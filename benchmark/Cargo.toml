@@ -1,0 +1,26 @@
+[package]
+name = "kxed-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "kxed-gates"
+path = "src/bin/gates.rs"
+
+[[bin]]
+name = "kxed-node"
+path = "src/bin/node.rs"
+
+[[bin]]
+name = "kxed-orchestrator"
+path = "src/bin/orchestrator.rs"
+
+[dependencies]
+bytes = "1"
+futures-util = "0.3"
+kxed = { path = "../crates/kxed", features = ["auth", "security", "session-memory"] }
+kxed-fabric = { path = "../crates/fabric" }
+kxed-presence = { path = "../crates/presence" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "process", "io-util", "sync", "signal"] }

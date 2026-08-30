@@ -1,0 +1,8 @@
+[package]
+name = "kxed-renamed-facade-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+backend = { package = "kxed", version = "=0.1.0" }

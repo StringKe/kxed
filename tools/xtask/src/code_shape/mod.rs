@@ -1,0 +1,127 @@
+mod comments;
+
+use crate::support;
+use anyhow::{bail, Context, Result};
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const MAX_FILE_LINES: usize = 350;
+const MAX_COMMENT_LINES: usize = 3;
+const SOURCE_SUFFIXES: &[&str] = &[
+    "c", "cc", "cpp", "css", "cjs", "cts", "env", "go", "h", "hpp", "java", "js", "jsx", "json",
+    "kt", "less", "mjs", "mts", "py", "rb", "rs", "scss", "sh", "swift", "toml", "ts", "tsx",
+    "yaml", "yml", "conf", "service",
+];
+const SOURCE_NAMES: &[&str] = &[
+    ".dockerignore",
+    "Caddyfile",
+    "Containerfile",
+    "Dockerfile",
+    "Justfile",
+    "Makefile",
+];
+const GENERATED_NAMES: &[&str] = &["npm-shrinkwrap.json", "package-lock.json", "pnpm-lock.yaml"];
+
+pub fn run(args: Vec<String>) -> Result<()> {
+    validate_args(&args)?;
+    let root = support::workspace_root();
+    let files = repository_files(&root)?;
+    let mut failures = Vec::new();
+    for path in &files {
+        failures.extend(audit_path(path)?);
+    }
+    if failures.is_empty() {
+        println!(
+            "PASS: {} code files are <= {MAX_FILE_LINES} lines and comment blocks are <= {MAX_COMMENT_LINES} lines",
+            files.len()
+        );
+        return Ok(());
+    }
+    for failure in failures {
+        eprintln!("FAIL: {failure}");
+    }
+    anyhow::bail!("code shape contract failed")
+}
+
+fn validate_args(args: &[String]) -> Result<()> {
+    if args.is_empty() {
+        return Ok(());
+    }
+    bail!("code-shape accepts no arguments")
+}
+
+fn repository_files(root: &Path) -> Result<Vec<PathBuf>> {
+    let output = support::output(
+        Command::new("git")
+            .args([
+                "ls-files",
+                "--cached",
+                "--others",
+                "--exclude-standard",
+                "-z",
+            ])
+            .current_dir(root),
+    )?;
+    let names = output.stdout.split(|byte| *byte == 0);
+    let mut files = Vec::new();
+    for name in names.filter(|name| !name.is_empty()) {
+        let name = std::str::from_utf8(name).context("git returned a non-UTF-8 path")?;
+        let path = root.join(Path::new(name));
+        if path.is_file() && is_source_file(&path) {
+            files.push(path);
+        }
+    }
+    Ok(files)
+}
+
+fn is_source_file(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
+    if GENERATED_NAMES.contains(&name) {
+        return false;
+    }
+    if SOURCE_NAMES.contains(&name)
+        || name.starts_with("Containerfile.")
+        || name.starts_with("Dockerfile.")
+    {
+        return true;
+    }
+    if let Some(extension) = path.extension().and_then(|value| value.to_str()) {
+        return SOURCE_SUFFIXES.contains(&extension);
+    }
+    let Ok(mut source) = File::open(path) else {
+        return false;
+    };
+    let mut prefix = [0_u8; 256];
+    let Ok(length) = source.read(&mut prefix) else {
+        return false;
+    };
+    prefix[..length].starts_with(b"#!")
+}
+
+fn audit_path(path: &Path) -> Result<Vec<String>> {
+    let source = std::fs::read_to_string(path)
+        .with_context(|| format!("could not read {}", path.display()))?;
+    let lines: Vec<_> = source.lines().collect();
+    let shown = path
+        .strip_prefix(support::workspace_root())
+        .unwrap_or(path)
+        .to_path_buf();
+    let mut failures = Vec::new();
+    if lines.len() > MAX_FILE_LINES {
+        failures.push(format!(
+            "{}:1: code file has {} lines",
+            shown.display(),
+            lines.len()
+        ));
+    }
+    failures.extend(comments::failures(&shown, &lines, MAX_COMMENT_LINES));
+    Ok(failures)
+}
+
+#[cfg(test)]
+mod tests;

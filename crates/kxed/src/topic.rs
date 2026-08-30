@@ -1,0 +1,229 @@
+use crate::{Reject, TopicId, TopicSink};
+use bytes::Bytes;
+use parking_lot::Mutex;
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::hash::BuildHasher;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, LazyLock};
+
+mod state;
+
+use state::{TopicPublished, TopicState};
+
+const TOPIC_SHARDS: usize = 64;
+pub(crate) const TOPICS_PER_CONNECTION_CAPACITY: usize = 256;
+const TOPIC_MEMBERSHIP_CAPACITY: usize = 65_536;
+const TOPIC_KEY_BYTE_CAPACITY: usize = 16 * 1024 * 1024;
+type TopicShard = Mutex<HashMap<Arc<str>, Arc<TopicState>>>;
+
+static EMPTY_TOPIC_SNAPSHOT: LazyLock<TopicSnapshot> = LazyLock::new(|| TopicSnapshot {
+    published: Arc::new(TopicPublished::empty()),
+    wire_topic: None,
+});
+
+#[derive(Clone)]
+pub(crate) struct TopicSnapshot {
+    published: Arc<TopicPublished>,
+    wire_topic: Option<TopicId>,
+}
+
+impl TopicSnapshot {
+    pub(crate) fn connections(&self) -> &HashMap<u64, Arc<TopicSink>> {
+        self.published.connections()
+    }
+
+    pub(crate) fn has_websocket(&self) -> bool {
+        self.published.has_websocket()
+    }
+
+    pub(crate) fn destination(&self, topic: &str) -> TopicId {
+        self.wire_topic.clone().unwrap_or_else(|| {
+            record_topic_destination_copy(topic);
+            TopicId(Bytes::copy_from_slice(topic.as_bytes()))
+        })
+    }
+}
+
+struct TopicOwner(Arc<str>);
+
+impl AsRef<[u8]> for TopicOwner {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct TopicFanout {
+    inner: Arc<TopicRegistry>,
+}
+
+struct TopicRegistry {
+    shards: Box<[TopicShard]>,
+    hash: std::collections::hash_map::RandomState,
+    memberships: Arc<tokio::sync::Semaphore>,
+    key_bytes: Arc<tokio::sync::Semaphore>,
+    connection_rejects: std::sync::atomic::AtomicU64,
+    process_rejects: std::sync::atomic::AtomicU64,
+    key_rejects: std::sync::atomic::AtomicU64,
+}
+
+impl TopicFanout {
+    pub(crate) fn new() -> Self {
+        Self {
+            inner: Arc::new(TopicRegistry {
+                shards: (0..TOPIC_SHARDS)
+                    .map(|_| Mutex::new(HashMap::new()))
+                    .collect(),
+                hash: std::collections::hash_map::RandomState::new(),
+                memberships: Arc::new(tokio::sync::Semaphore::new(TOPIC_MEMBERSHIP_CAPACITY)),
+                key_bytes: Arc::new(tokio::sync::Semaphore::new(TOPIC_KEY_BYTE_CAPACITY)),
+                connection_rejects: std::sync::atomic::AtomicU64::new(0),
+                process_rejects: std::sync::atomic::AtomicU64::new(0),
+                key_rejects: std::sync::atomic::AtomicU64::new(0),
+            }),
+        }
+    }
+
+    pub(crate) fn reserve(&self) -> std::result::Result<tokio::sync::OwnedSemaphorePermit, Reject> {
+        self.inner
+            .memberships
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| {
+                self.inner.process_rejects.fetch_add(1, Ordering::Relaxed);
+                Reject::Busy
+            })
+    }
+
+    pub(crate) fn record_connection_reject(&self) {
+        self.inner
+            .connection_rejects
+            .fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn join(
+        &self,
+        topic: &str,
+        id: u64,
+        sink: TopicSink,
+    ) -> std::result::Result<Arc<str>, Reject> {
+        let mut shard = self.shard(topic).lock();
+        if let Some((canonical, state)) = shard.get_key_value(topic) {
+            let canonical = canonical.clone();
+            state.insert(id, sink);
+            return Ok(canonical);
+        }
+        let key_bytes = self
+            .inner
+            .key_bytes
+            .clone()
+            .try_acquire_many_owned(topic.len() as u32)
+            .map_err(|_| {
+                self.inner.key_rejects.fetch_add(1, Ordering::Relaxed);
+                Reject::Busy
+            })?;
+        let canonical: Arc<str> = Arc::from(topic);
+        let wire_topic = TopicId(Bytes::from_owner(TopicOwner(canonical.clone())));
+        shard.insert(
+            canonical.clone(),
+            Arc::new(TopicState::new(topic, id, sink, wire_topic, key_bytes)),
+        );
+        Ok(canonical)
+    }
+
+    pub(crate) fn leave(&self, topic: &str, id: u64) {
+        let mut shard = self.shard(topic).lock();
+        let remove_topic = shard.get(topic).is_some_and(|state| state.remove(id) == 0);
+        if remove_topic {
+            shard.remove(topic);
+        }
+    }
+
+    pub(crate) fn leave_all(
+        &self,
+        id: u64,
+        topics: HashMap<Arc<str>, tokio::sync::OwnedSemaphorePermit>,
+    ) {
+        for (topic, permit) in topics {
+            self.leave(&topic, id);
+            drop(permit);
+        }
+    }
+
+    pub(crate) fn snapshot(&self, topic: &str) -> TopicSnapshot {
+        let state = self.shard(topic).lock().get(topic).cloned();
+        state
+            .map(|state| TopicSnapshot {
+                published: state.snapshot(),
+                wire_topic: Some(state.wire_topic()),
+            })
+            .unwrap_or_else(|| EMPTY_TOPIC_SNAPSHOT.clone())
+    }
+
+    pub(crate) fn prune_closed(&self, topic: &str, ids: &[u64]) {
+        let mut shard = self.shard(topic).lock();
+        let remove_topic = shard
+            .get(topic)
+            .is_some_and(|state| state.prune_closed(ids) == 0);
+        if remove_topic {
+            shard.remove(topic);
+        }
+    }
+
+    fn shard(&self, topic: &str) -> &TopicShard {
+        let index = self.inner.hash.hash_one(topic) as usize % self.inner.shards.len();
+        &self.inner.shards[index]
+    }
+
+    pub(crate) fn render_metrics(&self, output: &mut String) {
+        let active = TOPIC_MEMBERSHIP_CAPACITY - self.inner.memberships.available_permits();
+        let key_bytes = TOPIC_KEY_BYTE_CAPACITY - self.inner.key_bytes.available_permits();
+        let _ = writeln!(output, "# TYPE kxed_topic_memberships gauge");
+        let _ = writeln!(output, "kxed_topic_memberships {active}");
+        let _ = writeln!(output, "# TYPE kxed_topic_key_bytes gauge");
+        let _ = writeln!(output, "kxed_topic_key_bytes {key_bytes}");
+        let _ = writeln!(output, "# TYPE kxed_topic_admission_reject_total counter");
+        for (scope, value) in [
+            (
+                "connection",
+                self.inner.connection_rejects.load(Ordering::Relaxed),
+            ),
+            (
+                "process",
+                self.inner.process_rejects.load(Ordering::Relaxed),
+            ),
+            ("key_bytes", self.inner.key_rejects.load(Ordering::Relaxed)),
+        ] {
+            let _ = writeln!(
+                output,
+                "kxed_topic_admission_reject_total{{scope=\"{scope}\"}} {value}"
+            );
+        }
+    }
+}
+
+#[inline]
+fn record_topic_destination_copy(_topic: &str) {
+    #[cfg(test)]
+    if _topic == TOPIC_COPY_PROBE {
+        TOPIC_COPY_PROBE_COPIES.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+#[inline]
+pub(super) fn record_snapshot_entry_copies(_entries: usize) {
+    TOPIC_SNAPSHOT_ENTRY_COPIES.fetch_add(_entries, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+pub(crate) const TOPIC_COPY_PROBE: &str = "kxed-internal-topic-copy-probe";
+#[cfg(test)]
+pub(crate) static TOPIC_COPY_PROBE_COPIES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+#[cfg(test)]
+pub(crate) static TOPIC_SNAPSHOT_ENTRY_COPIES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+#[cfg(test)]
+pub(crate) const TOPIC_SNAPSHOT_COPY_PROBE: &str = "kxed-internal-topic-snapshot-copy-probe";

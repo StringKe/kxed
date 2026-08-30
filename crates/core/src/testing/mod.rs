@@ -1,0 +1,179 @@
+mod error;
+mod running;
+
+pub use error::PluginHarnessError;
+pub use running::RunningPluginHarness;
+
+use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
+use crate::{ConfigError, ConfigLoader, ConfigSection, RequestContext};
+use axum::extract::{Request, State};
+use axum::middleware::Next;
+use axum::response::Response;
+use axum::Router;
+use serde::Serialize;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+type InitialState = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
+
+#[must_use = "a plugin harness does nothing until boot is awaited"]
+pub struct PluginHarness {
+    config: Result<ConfigLoader, ConfigError>,
+    plugins: PluginRegistry,
+    initial_state: Vec<InitialState>,
+    shutdown_timeout: Duration,
+}
+
+impl PluginHarness {
+    pub fn new() -> Self {
+        Self {
+            config: Ok(ConfigLoader::testing()),
+            plugins: PluginRegistry::new(),
+            initial_state: Vec::new(),
+            shutdown_timeout: Duration::from_secs(2),
+        }
+    }
+
+    pub fn config<T>(mut self, section: T) -> Self
+    where
+        T: ConfigSection + Serialize,
+    {
+        self.config = self
+            .config
+            .and_then(|loader| loader.with_override(T::NAMESPACE, section));
+        self
+    }
+
+    pub fn config_override<T>(mut self, path: &str, value: T) -> Self
+    where
+        T: Serialize,
+    {
+        self.config = self
+            .config
+            .and_then(|loader| loader.with_override(path, value));
+        self
+    }
+
+    pub fn plugin<P>(mut self, plugin: P) -> Self
+    where
+        P: Plugin,
+    {
+        self.plugins.register(plugin);
+        self
+    }
+
+    pub fn register_all(mut self, plugins: PluginRegistry) -> Self {
+        self.plugins.extend(plugins);
+        self
+    }
+
+    pub fn state<T>(mut self, value: T) -> Self
+    where
+        T: Send + Sync + 'static,
+    {
+        self.initial_state
+            .push(Box::new(move |manager| manager.provide(value).map(|_| ())));
+        self
+    }
+
+    pub fn shutdown_timeout(mut self, timeout: Duration) -> Self {
+        self.shutdown_timeout = timeout;
+        self
+    }
+
+    pub async fn boot(self) -> Result<RunningPluginHarness, PluginHarnessError> {
+        let manager = self.boot_manager().await?;
+        Ok(RunningPluginHarness::new(manager))
+    }
+
+    pub async fn boot_http(
+        self,
+        http: Router,
+        websocket: Option<Router>,
+    ) -> Result<RunningPluginHarness, PluginHarnessError> {
+        let mut manager = self.boot_manager().await?;
+        let pipeline = match manager.seal_http_pipeline_for_testing() {
+            Ok(pipeline) => pipeline,
+            Err(primary) => {
+                let error = match manager.shutdown().await {
+                    Ok(()) => primary,
+                    Err(cleanup) => crate::plugin::PluginError::Rollback {
+                        primary: Box::new(primary),
+                        errors: vec![cleanup],
+                    },
+                };
+                return Err(error.into());
+            }
+        };
+        let graphs = pipeline
+            .apply(crate::plugin::PublicHttpGraphs::new(http, websocket))
+            .into_parts();
+        Ok(RunningPluginHarness::with_http(manager, graphs))
+    }
+
+    async fn boot_manager(self) -> Result<PluginManager, PluginHarnessError> {
+        let repository = self.config?.load()?;
+        let mut manager = PluginManager::new();
+        manager.set_shutdown_timeout(self.shutdown_timeout);
+        manager.provide_framework_state(repository)?;
+        for provide in self.initial_state {
+            provide(&mut manager)?;
+        }
+        manager.register_all(self.plugins)?;
+        manager.boot().await?;
+        Ok(manager)
+    }
+}
+
+#[derive(Clone)]
+struct HarnessRequestState {
+    app: crate::plugin::AppState,
+    next_request_id: Arc<AtomicU64>,
+}
+
+impl HarnessRequestState {
+    fn new(app: crate::plugin::AppState) -> Self {
+        Self {
+            app,
+            next_request_id: Arc::new(AtomicU64::new(1)),
+        }
+    }
+}
+
+pub(super) fn install_request_context(
+    app: crate::plugin::AppState,
+    http: Router,
+    websocket: Option<Router>,
+) -> (Router, Option<Router>) {
+    let state = HarnessRequestState::new(app);
+    let layer = axum::middleware::from_fn_with_state(state, request_context);
+    (
+        http.layer(layer.clone()),
+        websocket.map(|router| router.layer(layer)),
+    )
+}
+
+async fn request_context(
+    State(state): State<HarnessRequestState>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    if request.extensions().get::<RequestContext>().is_none() {
+        let id = state.next_request_id.fetch_add(1, Ordering::Relaxed);
+        request.extensions_mut().insert(RequestContext::new(
+            format!("plugin-harness-{id}"),
+            state.app,
+        ));
+    }
+    next.run(request).await
+}
+
+impl Default for PluginHarness {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests;

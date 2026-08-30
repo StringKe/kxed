@@ -1,0 +1,13 @@
+[package]
+name = "kxed-example-custom-tcp-framer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "kxed-custom-tcp-framer"
+path = "src/main.rs"
+
+[dependencies]
+kxed = { path = "../../crates/kxed" }

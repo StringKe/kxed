@@ -1,0 +1,25 @@
+cache_capacity = 4096
+public_paths = [
+    "/",
+    "/token",
+    "/session",
+    "/cache",
+    "/database",
+    "/healthz",
+    "/readyz",
+    "/metrics",
+]
+protected_paths = ["/private"]
+
+[[policies]]
+principal = { kind = "role", name = "admin" }
+domain = "example"
+object = "/private"
+object_match = "prefix"
+action = "GET"
+effect = "allow"
+
+[[grouping]]
+subject = "alice"
+role = "admin"
+domain = "example"

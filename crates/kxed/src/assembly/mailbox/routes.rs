@@ -1,0 +1,153 @@
+use super::super::{EventPlugin, PresencePlugin, RuntimeViewPlugin, RuntimeViewState};
+use super::{AdmissionPhase, AdmissionStatus, MailboxRouter};
+use crate::plugin::{PluginId, PluginResult};
+use crate::{AppMailbox, DispatchReg};
+use bytes::Bytes;
+use kxed_fabric::{
+    AskHandlerError, InboundMode, MailboxHandler, KIND_BROADCAST, KIND_BROADCAST_EVENT,
+    KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT, KIND_PRESENCE_EVICT,
+    KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_TASK_EXECUTE,
+};
+use kxed_task::TaskService;
+use std::sync::Arc;
+
+pub(super) fn build_app_mailbox(view: &RuntimeViewState) -> Arc<AppMailbox> {
+    let runtime = &view.runtime;
+    Arc::new(AppMailbox {
+        presence: runtime.presence.clone(),
+        topics: runtime.topics.clone(),
+        events: runtime.events.clone(),
+        fabric: runtime.fabric.clone(),
+        capabilities: runtime.capabilities,
+        connection_push_rejects: runtime.connection_push_rejects.clone(),
+    })
+}
+
+pub(super) fn register_presence_routes(
+    router: &mut MailboxRouter,
+    mailbox: &Arc<AppMailbox>,
+) -> PluginResult {
+    let owner = PluginId::of::<PresencePlugin>();
+    for kind in [KIND_PRESENCE_PUT, KIND_PRESENCE_EVICT, KIND_PRESENCE_SYNC] {
+        let presence = mailbox.presence.clone();
+        let handler = mailbox.clone();
+        router.register_admitted_tell(
+            kind,
+            owner,
+            move |mode, phase, envelope| {
+                if matches!(mode, InboundMode::RemoteTell) && phase == AdmissionPhase::Commit {
+                    match kind {
+                        KIND_PRESENCE_PUT => presence.apply_put(envelope),
+                        KIND_PRESENCE_EVICT => presence.apply_evict(envelope),
+                        KIND_PRESENCE_SYNC => presence.apply_sync(envelope),
+                        _ => unreachable!("fixed Presence route kind"),
+                    }?;
+                    return Ok(AdmissionStatus::Applied);
+                }
+                match kind {
+                    KIND_PRESENCE_PUT => presence.validate_put(envelope),
+                    KIND_PRESENCE_EVICT => presence.validate_evict(envelope),
+                    KIND_PRESENCE_SYNC => presence.validate_sync(envelope),
+                    _ => unreachable!("fixed Presence route kind"),
+                }?;
+                Ok(AdmissionStatus::Queued)
+            },
+            move |envelope| handler.route_tell(envelope),
+        )?;
+    }
+    for kind in [KIND_BROADCAST, KIND_BROADCAST_EVENT] {
+        register_tell(router, kind, owner, mailbox)?;
+    }
+    for kind in [KIND_CONNECTION_PUSH, KIND_CONNECTION_EVENT] {
+        register_connection_tell(router, kind, owner, mailbox)?;
+    }
+    Ok(())
+}
+
+pub(super) fn register_event_routes(
+    router: &mut MailboxRouter,
+    mailbox: &Arc<AppMailbox>,
+) -> PluginResult {
+    let owner = PluginId::of::<EventPlugin>();
+    register_tell(router, KIND_EVENT, owner, mailbox)
+}
+
+pub(super) fn register_dispatch_routes(
+    router: &mut MailboxRouter,
+    mailbox: &Arc<AppMailbox>,
+) -> PluginResult {
+    let owner = PluginId::of::<RuntimeViewPlugin>();
+    for registration in inventory::iter::<DispatchReg> {
+        register_ask(router, registration.kind, owner, mailbox)?;
+    }
+    Ok(())
+}
+
+pub(super) fn register_task_routes(
+    router: &mut MailboxRouter,
+    view: &RuntimeViewState,
+) -> PluginResult {
+    let Some(service) = view.runtime.plugin_state.get::<TaskService>() else {
+        return Ok(());
+    };
+    let owner = PluginId::of::<kxed_task::TaskPlugin>();
+    let service = service.clone();
+    router.register_ask(KIND_TASK_EXECUTE, owner, move |envelope| {
+        let service = service.clone();
+        Box::pin(async move {
+            service
+                .accept_remote_execution(envelope.payload)
+                .await
+                .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
+        })
+    })
+}
+
+fn register_tell(
+    router: &mut MailboxRouter,
+    kind: u16,
+    owner: PluginId,
+    mailbox: &Arc<AppMailbox>,
+) -> PluginResult {
+    let mailbox = mailbox.clone();
+    router.register_tell(kind, owner, move |envelope| mailbox.route_tell(envelope))
+}
+
+fn register_connection_tell(
+    router: &mut MailboxRouter,
+    kind: u16,
+    owner: PluginId,
+    mailbox: &Arc<AppMailbox>,
+) -> PluginResult {
+    let presence = mailbox.presence.clone();
+    let rejects = mailbox.connection_push_rejects.clone();
+    let handler = mailbox.clone();
+    router.register_admitted_tell(
+        kind,
+        owner,
+        move |mode, phase, envelope| {
+            let accepted = match &envelope.dest {
+                kxed_fabric::Dest::User(uid) => presence.validate_local_delivery(uid),
+                _ => Err(kxed_fabric::Reject::NoRoute),
+            };
+            if let Err(reject) = accepted {
+                if mode.is_remote() && phase == AdmissionPhase::Commit {
+                    rejects.record(reject);
+                }
+                return Err(reject);
+            }
+            Ok(AdmissionStatus::Queued)
+        },
+        move |envelope| handler.route_tell(envelope),
+    )
+}
+
+fn register_ask(
+    router: &mut MailboxRouter,
+    kind: u16,
+    owner: PluginId,
+    mailbox: &Arc<AppMailbox>,
+) -> PluginResult {
+    let mailbox = mailbox.clone();
+    router.register_ask(kind, owner, move |envelope| mailbox.on_ask(envelope))
+}

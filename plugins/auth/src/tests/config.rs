@@ -1,0 +1,97 @@
+use crate::{AuthConfig, AuthPlugin};
+use kxed_core::plugin::PluginManager;
+use kxed_core::ConfigLoader;
+use serde_json::json;
+
+#[test]
+fn argon2_combined_memory_and_work_budgets_are_enforced() {
+    let memory = ConfigLoader::testing()
+        .with_override("auth.password.max_concurrency", 9)
+        .unwrap()
+        .with_override("auth.password.max_memory_kib", 65_536)
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = memory
+        .section::<AuthConfig>()
+        .err()
+        .expect("combined memory budget must fail")
+        .to_string();
+    assert!(error.contains("512 MiB budget"), "{error}");
+
+    let work = ConfigLoader::testing()
+        .with_override("auth.password.max_concurrency", 8)
+        .unwrap()
+        .with_override("auth.password.max_memory_kib", 65_536)
+        .unwrap()
+        .with_override("auth.password.max_iterations", 9)
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = work
+        .section::<AuthConfig>()
+        .err()
+        .expect("combined work budget must fail")
+        .to_string();
+    assert!(error.contains("work budget"), "{error}");
+}
+
+#[test]
+fn oversized_or_ambiguous_jwt_values_are_rejected_by_typed_config() {
+    let oversized = ConfigLoader::testing()
+        .with_override(
+            "auth.jwt.keys",
+            [json!({
+                "kid": null,
+                "algorithm": "HS256",
+                "material": {
+                    "format": "hmac_base64",
+                    "value": "a".repeat(8_193)
+                }
+            })],
+        )
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(oversized.section::<AuthConfig>().is_err());
+
+    let padded = ConfigLoader::testing()
+        .with_override("auth.jwt.issuers", [" https://issuer.example"])
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(padded.section::<AuthConfig>().is_err());
+
+    let duplicate_subject = ConfigLoader::testing()
+        .with_override(
+            "auth.jwt.metadata_claims",
+            [json!({"name": "subject_copy", "claim": "sub"})],
+        )
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(duplicate_subject.section::<AuthConfig>().is_err());
+}
+
+#[tokio::test]
+async fn disabled_jwt_still_rejects_invalid_configured_key_material_at_startup() {
+    let secret = "invalid-base64-material";
+    let repository = ConfigLoader::testing()
+        .with_override(
+            "auth.jwt.keys",
+            [json!({
+                "kid": null,
+                "algorithm": "HS256",
+                "material": {"format": "hmac_base64", "value": secret}
+            })],
+        )
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository).unwrap();
+    manager.register(AuthPlugin::new()).unwrap();
+    let message = manager.boot().await.unwrap_err().to_string();
+    assert!(message.contains("JWT verification key"), "{message}");
+    assert!(!message.contains(secret));
+}

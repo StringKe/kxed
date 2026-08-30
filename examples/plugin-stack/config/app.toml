@@ -1,0 +1,3 @@
+name = "kxed plugin stack"
+resources = "local"
+demo_token_issuer = true

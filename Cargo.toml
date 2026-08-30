@@ -1,0 +1,60 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/fabric",
+    "crates/event",
+    "crates/task",
+    "crates/presence",
+    "crates/macros",
+    "crates/kxed",
+    "plugins/cache",
+    "plugins/auth",
+    "plugins/authz",
+    "plugins/redis",
+    "plugins/seaorm",
+    "plugins/session",
+    "plugins/security",
+    "plugins/livewire",
+    "benchmark",
+    "crates/smoke",
+    "examples/hello",
+    "examples/full-backend",
+    "examples/custom-tcp-framer",
+    "examples/plugin-lifecycle",
+    "examples/livewire-foundation",
+    "examples/plugin-stack",
+    "tools/xtask",
+]
+
+default-members = [
+    "crates/core",
+    "crates/fabric",
+    "crates/event",
+    "crates/task",
+    "crates/presence",
+    "crates/macros",
+    "crates/kxed",
+    "plugins/cache",
+    "plugins/auth",
+    "plugins/authz",
+    "plugins/redis",
+    "plugins/seaorm",
+    "plugins/session",
+    "plugins/security",
+    "plugins/livewire",
+    "benchmark",
+    "crates/smoke",
+    "examples/hello",
+    "examples/full-backend",
+    "examples/custom-tcp-framer",
+    "examples/plugin-lifecycle",
+    "examples/livewire-foundation",
+    "examples/plugin-stack",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "MIT"

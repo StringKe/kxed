@@ -1,0 +1,313 @@
+use super::*;
+
+impl Session {
+    #[allow(clippy::too_many_arguments)]
+    pub fn start(
+        peer: PeerHello,
+        stream: TcpStream,
+        handler: Arc<dyn MailboxHandler>,
+        accepting: Arc<dyn Fn(u16) -> bool + Send + Sync>,
+        inbound: InboundTracker,
+        asks: Arc<AskTable>,
+        acks: Arc<AckTable>,
+        metrics: Arc<Metrics>,
+        ask_handlers: Arc<Semaphore>,
+        failure_hook: SessionFailureHook,
+    ) -> Arc<Self> {
+        let _ = stream.set_nodelay(true);
+        let (app_tx, app_rx) = bounded::<Budgeted<WireFrame>>(APP_INBOUND);
+        let (reply_tx, reply_rx) = bounded::<QueuedReply>(REPLY_Q);
+        // 一个 queue entry 对应一个 ack id，正好是 32 个最大尺寸的 AckBatch frame。
+        let (ack_tx, ack_rx) = bounded::<u128>(CTRL_Q * ACK_BATCH_IDS);
+        let (cancel_tx, cancel_rx) = bounded::<u128>(crate::types::ASK_SLOTS);
+        let session = Arc::new(Self {
+            peer: peer.node,
+            generation: peer.generation,
+            capabilities: peer.capabilities,
+            outbound_credit: AtomicU32::new(0),
+            app_tx: Mutex::new(Some(app_tx)),
+            reply_tx: Mutex::new(Some(reply_tx)),
+            ack_tx: Mutex::new(Some(ack_tx)),
+            cancel_tx: Mutex::new(Some(cancel_tx)),
+            control_notify: Notify::new(),
+            credit_return: CreditReturn::new(),
+            pause_app: AtomicBool::new(false),
+            peer_accepting: AtomicBool::new(true),
+            peer_task_gates: AtomicU8::new(peer.task_gates.bits()),
+            closed: AtomicBool::new(false),
+            route_token: OnceLock::new(),
+            close_hook: OnceLock::new(),
+            app_q_len: AtomicU64::new(0),
+            close_notify: Notify::new(),
+            asks,
+            acks,
+            metrics: metrics.clone(),
+            failure_hook,
+            accepting,
+            inbound,
+            outbound_app_budget: ByteBudget::new(SESSION_APP_BYTES),
+            inbound_app_budget: ByteBudget::new(SESSION_APP_BYTES),
+            reply_slots: Arc::new(Semaphore::new(REPLY_Q)),
+            reply_budget: ByteBudget::new(REPLY_Q * MAX_REPLY_FRAME),
+            aborted: AtomicBool::new(false),
+            next_task: AtomicU64::new(1),
+            tasks: Mutex::new(HashMap::new()),
+            remote_asks: Arc::new(RemoteAskRegistry::new(metrics.clone())),
+        });
+        let (read, write) = stream.into_split();
+        let writer_session = session.clone();
+        let writer_task = tokio::spawn(async move {
+            writer(writer_session, write, app_rx, reply_rx, ack_rx, cancel_rx).await;
+        });
+        let reader_session = session.clone();
+        let reader_task = tokio::spawn(async move {
+            reader(reader_session, read, handler, ask_handlers).await;
+        });
+        session.register_task("writer", writer_task, false);
+        session.register_task("reader", reader_task, true);
+        session.release_credit(INITIAL_CREDIT);
+        session
+    }
+
+    pub fn pause_app(&self, pause: bool) {
+        self.pause_app.store(pause, Ordering::SeqCst);
+        if !pause {
+            self.close_notify.notify_waiters();
+        }
+    }
+
+    pub fn outbound_credit(&self) -> u32 {
+        self.outbound_credit.load(Ordering::Acquire)
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.closed.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_peer_accepting(&self, accepting: bool) {
+        self.peer_accepting.store(accepting, Ordering::Release);
+    }
+
+    pub(crate) fn peer_accepting(&self) -> bool {
+        self.peer_accepting.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_peer_task_gates(&self, gates: TaskAdmissionGates) {
+        self.peer_task_gates.store(gates.bits(), Ordering::Release);
+    }
+
+    pub(crate) fn peer_task_gates(&self) -> TaskAdmissionGates {
+        TaskAdmissionGates::from_bits(self.peer_task_gates.load(Ordering::Acquire))
+            .expect("stored peer Task admission gates")
+    }
+
+    pub(crate) fn reserve_app(&self, bytes: usize) -> Result<AppPermit<'_>, Reject> {
+        if self.is_closed() {
+            return Err(Reject::Closed);
+        }
+        if !self.try_take_credit() {
+            return Err(Reject::Busy);
+        }
+        let Some(bytes) = self.outbound_app_budget.try_acquire(bytes) else {
+            self.outbound_credit.fetch_add(1, Ordering::Release);
+            return Err(Reject::Busy);
+        };
+        Ok(AppPermit {
+            session: self,
+            bytes: Some(bytes),
+            restore_credit: true,
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn enqueue_app(&self, frame: Bytes) -> Result<(), Reject> {
+        self.enqueue_wire(WireFrame::contiguous(frame))
+    }
+
+    pub(crate) fn enqueue_wire(&self, frame: WireFrame) -> Result<(), Reject> {
+        self.reserve_app(frame.len())?.enqueue(frame)
+    }
+
+    pub(crate) fn close_outbound(&self) {
+        self.app_tx.lock().take();
+        self.credit_return.wake().notify_waiters();
+    }
+
+    fn enqueue_reserved(&self, queued: Budgeted<WireFrame>) -> Result<(), Reject> {
+        if self.is_closed() {
+            return Err(Reject::Closed);
+        }
+        let sender = self.app_tx.lock();
+        if self.is_closed() {
+            return Err(Reject::Closed);
+        }
+        let result = sender.as_ref().ok_or(Reject::Closed).and_then(|tx| {
+            tx.try_send(queued).map_err(|error| match error {
+                TrySendError::Full(_) => Reject::Busy,
+                TrySendError::Disconnected(_) => Reject::Closed,
+            })
+        });
+        match result {
+            Ok(()) => {
+                self.app_q_len.fetch_add(1, Ordering::Relaxed);
+                self.credit_return.wake().notify_one();
+                Ok(())
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    pub(super) fn try_reserve_reply(&self) -> Result<ReplyPermit, Reject> {
+        if self.is_closed() {
+            return Err(Reject::Closed);
+        }
+        let slot = self.reply_slots.clone().try_acquire_owned().map_err(|_| {
+            if self.is_closed() {
+                Reject::Closed
+            } else {
+                Reject::Busy
+            }
+        })?;
+        if self.is_closed() {
+            return Err(Reject::Closed);
+        }
+        let bytes = self
+            .reply_budget
+            .try_acquire(MAX_REPLY_FRAME)
+            .ok_or(Reject::Busy)?;
+        Ok(ReplyPermit { slot, bytes })
+    }
+
+    pub(super) async fn queue_ack(&self, id: u128) -> Result<(), ()> {
+        let tx = self.ack_tx.lock().as_ref().cloned().ok_or(())?;
+        tokio::select! {
+            result = tx.send_async(id) => result.map_err(|_| ()),
+            _ = self.close_notify.notified() => Err(()),
+        }?;
+        self.credit_return.wake().notify_one();
+        Ok(())
+    }
+
+    pub(crate) fn queue_ask_cancel(&self, corr: u128) {
+        if self.is_closed() {
+            return;
+        }
+        let result = self
+            .cancel_tx
+            .lock()
+            .as_ref()
+            .ok_or(TrySendError::Disconnected(corr))
+            .and_then(|tx| tx.try_send(corr));
+        match result {
+            Ok(()) => {
+                self.metrics.ask_cancel_sent.fetch_add(1, Ordering::Relaxed);
+                self.control_notify.notify_one();
+            }
+            Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {
+                self.metrics
+                    .ask_cancel_queue_reject
+                    .fetch_add(1, Ordering::Relaxed);
+                self.close();
+            }
+        }
+    }
+
+    fn try_take_credit(&self) -> bool {
+        let mut current = self.outbound_credit.load(Ordering::Acquire);
+        loop {
+            if current == 0 {
+                return false;
+            }
+            match self.outbound_credit.compare_exchange_weak(
+                current,
+                current - 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return true,
+                Err(value) => current = value,
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn grant_test_credit(&self, count: u32) {
+        self.outbound_credit.fetch_add(count, Ordering::Release);
+    }
+
+    pub(super) fn release_credit(&self, count: u32) {
+        self.credit_return.release(count);
+    }
+
+    pub(super) fn take_due_credit(&self) -> Option<u32> {
+        self.credit_return.take_due()
+    }
+
+    pub(super) fn close_queues(&self) {
+        self.set_peer_accepting(false);
+        if !self.closed.swap(true, Ordering::AcqRel) {
+            if let Some(hook) = self.close_hook.get() {
+                hook(self.peer, self.generation, self.route_token());
+            }
+            self.close_outbound();
+            self.reply_slots.close();
+            self.reply_tx.lock().take();
+            self.ack_tx.lock().take();
+            self.cancel_tx.lock().take();
+            self.asks.fail_peer(self.peer, AskErr::PeerDead);
+            self.acks.fail_peer(self.peer, AckErr::PeerDead);
+            self.credit_return.wake().notify_waiters();
+            self.control_notify.notify_waiters();
+            self.close_notify.notify_waiters();
+        }
+    }
+
+    pub fn close(&self) {
+        self.close_queues();
+        for task in self.tasks.lock().values() {
+            if task.abort_on_close {
+                task.abort.abort();
+            }
+        }
+    }
+}
+
+impl ReplyPermit {
+    pub(super) fn enqueue(self, session: &Session, frame: WireFrame) -> Result<(), Reject> {
+        if frame.len() > MAX_REPLY_FRAME || session.is_closed() {
+            return Err(if frame.len() > MAX_REPLY_FRAME {
+                Reject::TooLarge
+            } else {
+                Reject::Closed
+            });
+        }
+        let queued = QueuedReply {
+            frame,
+            _slot: self.slot,
+            _bytes: self.bytes,
+        };
+        session
+            .reply_tx
+            .lock()
+            .as_ref()
+            .ok_or(Reject::Closed)?
+            .try_send(queued)
+            .map_err(|error| match error {
+                TrySendError::Full(_) => Reject::Busy,
+                TrySendError::Disconnected(_) => Reject::Closed,
+            })?;
+        session.credit_return.wake().notify_one();
+        Ok(())
+    }
+}
+
+impl AppPermit<'_> {
+    pub(crate) fn enqueue(mut self, frame: WireFrame) -> Result<(), Reject> {
+        let permit = self.bytes.take().expect("app byte permit");
+        let result = self.session.enqueue_reserved(Budgeted::new(frame, permit));
+        if result.is_ok() {
+            self.restore_credit = false;
+        }
+        result
+    }
+}

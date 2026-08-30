@@ -1,0 +1,72 @@
+mod code_shape;
+mod compose;
+mod default_smoke;
+mod ec2_env;
+mod kustomize;
+mod package;
+mod protocol;
+mod support;
+
+use anyhow::{bail, Result};
+
+fn main() {
+    if let Err(error) = dispatch(std::env::args().skip(1).collect()) {
+        eprintln!("FAIL: {error:#}");
+        std::process::exit(1);
+    }
+}
+
+fn dispatch(mut args: Vec<String>) -> Result<()> {
+    if args.is_empty() {
+        print_help();
+        bail!("a command is required");
+    }
+    let command = args.remove(0);
+    match command.as_str() {
+        "code-shape" => code_shape::run(args),
+        "compose-contract" => no_arguments(&command, args, compose::run),
+        "package" => package::run(),
+        "protocol-smoke" => protocol::run_cli(args),
+        "default-process-smoke" => default_smoke::run(),
+        "ec2-env-contract" => no_arguments(&command, args, ec2_env::run),
+        "kustomize-contract" => {
+            let overlay = one_argument(&command, args)?;
+            kustomize::run(&overlay)
+        }
+        "yaml-parse" => kustomize::parse_files(&args),
+        "help" | "--help" | "-h" => {
+            print_help();
+            Ok(())
+        }
+        _ => bail!("unknown xtask command: {command}"),
+    }
+}
+
+fn no_arguments(command: &str, args: Vec<String>, run: fn() -> Result<()>) -> Result<()> {
+    if !args.is_empty() {
+        bail!("{command} accepts no arguments");
+    }
+    run()
+}
+
+fn one_argument(command: &str, args: Vec<String>) -> Result<String> {
+    if args.len() != 1 {
+        bail!("{command} requires exactly one argument");
+    }
+    Ok(args.into_iter().next().expect("length checked"))
+}
+
+fn print_help() {
+    println!(
+        "cargo xtask <command>\n\n\
+         commands:\n\
+           code-shape\n\
+           compose-contract\n\
+           package\n\
+           protocol-smoke [options]\n\
+           default-process-smoke\n\
+           ec2-env-contract\n\
+           kustomize-contract <overlay>\n\
+           yaml-parse <path>..."
+    );
+}

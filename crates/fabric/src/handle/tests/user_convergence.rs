@@ -1,0 +1,194 @@
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn empty_presence_uses_each_live_peer_once_during_convergence() {
+    let owner_handler = CountingHandler::new();
+    let source = FabricHandle::local_only(CountingHandler::new()).await;
+    let owner = FabricHandle::local_only(owner_handler.clone()).await;
+    connect_direct(&source, &owner).await.unwrap();
+    update_test_members(
+        &source,
+        &[live_peer(
+            owner.local_id().0,
+            owner.local_generation(),
+            NodeCapabilities::ALL,
+        )],
+    );
+
+    let uid = Uid(Bytes::from_static(b"converging-owner"));
+    owner
+        .presence()
+        .put(uid.clone(), owner.local_id(), 1)
+        .unwrap();
+    assert!(source.presence().owners(&uid).is_empty());
+    let local_attempts = Arc::new(AtomicU64::new(0));
+    let attempts = local_attempts.clone();
+    source.set_local_push(move |_, _, _, _| {
+        attempts.fetch_add(1, Ordering::Relaxed);
+        Err(Reject::NoRoute)
+    });
+
+    assert_eq!(
+        source.tell(
+            Dest::User(uid.clone()),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::from_static(b"before-put"),
+        ),
+        Ok(())
+    );
+    wait_for_tells(&owner_handler, 1).await;
+    assert_eq!(
+        source
+            .tell_acked(
+                Dest::User(uid.clone()),
+                crate::types::KIND_CONNECTION_PUSH,
+                Bytes::from_static(b"before-put-acked"),
+                Duration::from_secs(1),
+            )
+            .await,
+        Ok(())
+    );
+    wait_for_tells(&owner_handler, 2).await;
+    assert_eq!(local_attempts.load(Ordering::Relaxed), 2);
+
+    source
+        .presence()
+        .put(uid.clone(), owner.local_id(), 1)
+        .unwrap();
+    assert_eq!(
+        source.tell(
+            Dest::User(uid),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::from_static(b"after-put"),
+        ),
+        Ok(())
+    );
+    wait_for_tells(&owner_handler, 3).await;
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    assert_eq!(owner_handler.tells.load(Ordering::Relaxed), 3);
+    assert_eq!(local_attempts.load(Ordering::Relaxed), 2);
+
+    source.shutdown().await;
+    owner.shutdown().await;
+}
+
+#[tokio::test]
+async fn empty_presence_without_a_local_or_live_peer_path_is_no_route() {
+    let source = FabricHandle::local_only(CountingHandler::new()).await;
+    let local_attempts = Arc::new(AtomicU64::new(0));
+    let attempts = local_attempts.clone();
+    source.set_local_push(move |_, _, _, _| {
+        attempts.fetch_add(1, Ordering::Relaxed);
+        Err(Reject::NoRoute)
+    });
+    let uid = Uid(Bytes::from_static(b"offline"));
+
+    assert_eq!(
+        source.tell(
+            Dest::User(uid.clone()),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::new(),
+        ),
+        Err(Reject::NoRoute)
+    );
+    assert_eq!(
+        source
+            .tell_acked(
+                Dest::User(uid),
+                crate::types::KIND_CONNECTION_PUSH,
+                Bytes::new(),
+                Duration::from_millis(20),
+            )
+            .await,
+        Err(AckErr::NoRoute)
+    );
+    assert_eq!(local_attempts.load(Ordering::Relaxed), 2);
+    assert!(source
+        .render_metrics()
+        .contains("kxed_fabric_tell_reject_total{reason=\"no_route\"} 2"));
+    source.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn convergence_fallback_aggregates_busy_before_peer_dead() {
+    let source = FabricHandle::local_only(CountingHandler::new()).await;
+    let blocked = FabricHandle::local_only(CountingHandler::new()).await;
+    connect_direct(&source, &blocked).await.unwrap();
+    let blocked_id = blocked.local_id();
+    let missing = live_peer(u128::MAX, 1, NodeCapabilities::ALL);
+    update_test_members(
+        &source,
+        &[
+            live_peer(
+                blocked_id.0,
+                blocked.local_generation(),
+                NodeCapabilities::ALL,
+            ),
+            missing.clone(),
+        ],
+    );
+    source.set_local_push(|_, _, _, _| Err(Reject::NoRoute));
+    blocked.pause_all_peers(true);
+    for _ in 0..=crate::types::INITIAL_CREDIT {
+        let result = source.tell(Dest::Node(blocked_id), 30, Bytes::new());
+        if result == Err(Reject::Busy) {
+            break;
+        }
+    }
+    assert_eq!(source.outbound_credit(blocked_id), 0);
+
+    let uid = Uid(Bytes::from_static(b"fallback-errors"));
+    assert_eq!(
+        source.tell(
+            Dest::User(uid.clone()),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::new(),
+        ),
+        Err(Reject::Busy)
+    );
+    assert_eq!(
+        source
+            .tell_acked(
+                Dest::User(uid.clone()),
+                crate::types::KIND_CONNECTION_PUSH,
+                Bytes::new(),
+                Duration::from_millis(20),
+            )
+            .await,
+        Err(AckErr::Busy)
+    );
+
+    update_test_members(&source, std::slice::from_ref(&missing));
+    assert_eq!(
+        source.tell(
+            Dest::User(uid.clone()),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::new(),
+        ),
+        Err(Reject::PeerDead)
+    );
+    assert_eq!(
+        source
+            .tell_acked(
+                Dest::User(uid),
+                crate::types::KIND_CONNECTION_PUSH,
+                Bytes::new(),
+                Duration::from_millis(20),
+            )
+            .await,
+        Err(AckErr::PeerDead)
+    );
+    assert_eq!(source.metrics().ack_inflight.load(Ordering::Relaxed), 0);
+
+    blocked.pause_all_peers(false);
+    source.shutdown().await;
+    blocked.shutdown().await;
+}
+
+async fn wait_for_tells(handler: &CountingHandler, expected: u64) {
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while handler.tells.load(Ordering::Relaxed) < expected {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("remote User delivery");
+}

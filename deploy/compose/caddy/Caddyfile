@@ -1,0 +1,17 @@
+{
+	admin off
+	auto_https off
+}
+
+:8080 {
+	encode zstd gzip
+	route {
+		@metrics path /metrics
+		respond @metrics 404
+		reverse_proxy app:8080 {
+			health_uri /readyz
+			health_interval 10s
+			health_timeout 2s
+		}
+	}
+}

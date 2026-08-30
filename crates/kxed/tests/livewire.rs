@@ -1,0 +1,263 @@
+#![cfg(feature = "livewire")]
+
+use futures_util::StreamExt;
+use kxed::plugins::livewire::{
+    ComponentEvent, ComponentFuture, Effect, EventContext, Html, LiveComponent, LivewirePlugin,
+    MountContext, QueryContext, RenderContext, TextInput,
+};
+use kxed::{App, RuntimeConfig};
+use serde_json::{json, Value};
+
+#[path = "support/livewire.rs"]
+mod support;
+use support::{event, http, ws_send, Mounted};
+
+#[derive(Default)]
+struct Counter {
+    value: u64,
+    name: String,
+}
+
+impl LiveComponent for Counter {
+    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        context.subscribe("public:counter");
+        Box::pin(async { Ok(()) })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        event: ComponentEvent,
+        context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async move {
+            match event.target.as_str() {
+                "increment" => {
+                    self.value += 1;
+                    context.notify("success", "incremented");
+                    context.return_value(self.value);
+                    context.dispatch_self("counter:incremented", [json!(self.value)]);
+                    Ok(())
+                }
+                "field:name" => {
+                    self.name = event.payload["value"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string();
+                    Ok(())
+                }
+                _ => Err("unknown event".to_string()),
+            }
+        })
+    }
+
+    fn render(&self, context: RenderContext<'_>) -> Html {
+        let input = TextInput::make("name")
+            .label("Name")
+            .value(&self.name)
+            .required()
+            .live()
+            .render();
+        Html::trusted(format!(
+            "<section data-livewire-id=\"{}\" x-data=\"{{open:true}}\"><button data-livewire-click=\"increment\">{}</button>{}</section>",
+            context.component_id(),
+            self.value,
+            input.as_str()
+        ))
+    }
+
+    fn query<'a>(
+        &'a self,
+        event: ComponentEvent,
+        context: &'a mut QueryContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async move {
+            if event.target != "value" {
+                return Err("unknown query".to_string());
+            }
+            context.return_value(self.value);
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn get_query_post_and_websocket_share_the_livewire_runtime() {
+    let plugin = LivewirePlugin::new()
+        .page("/counter", Counter::default)
+        .expect("register counter page");
+    let livewire = plugin.runtime();
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .plugin(plugin)
+        .start()
+        .await
+        .expect("start Livewire app");
+
+    let capability = http(running.http, "GET", "/_livewire", None).await;
+    assert_eq!(capability.status, 200);
+    assert!(capability.body.contains("websocket"));
+    let asset = http(running.http, "GET", "/_livewire/runtime.js?v=test", None).await;
+    assert_eq!(asset.status, 200);
+    assert!(asset
+        .headers
+        .contains("cache-control: public, max-age=31536000, immutable"));
+    assert!(asset.body.contains("window.Alpine.morph"));
+    let css = http(
+        running.http,
+        "GET",
+        "/_livewire/assets/livewire.css?v=test",
+        None,
+    )
+    .await;
+    assert_eq!(css.status, 200);
+    assert!(css.body.contains(".kxed-input"));
+    let alpine = http(
+        running.http,
+        "GET",
+        "/_livewire/assets/vendor/alpine.min.js?v=test",
+        None,
+    )
+    .await;
+    assert_eq!(alpine.status, 200);
+
+    let page = http(running.http, "GET", "/counter?tab=one", None).await;
+    assert_eq!(page.status, 200);
+    assert!(!page.body.contains("cdn.jsdelivr.net"));
+    let morph_at = page.body.find("alpine-morph.min.js").unwrap();
+    let alpine_at = page.body.find("alpine.min.js").unwrap();
+    let runtime_at = page.body.find("/runtime.js").unwrap();
+    assert!(morph_at < alpine_at && alpine_at < runtime_at);
+    assert!(page.body.contains("data-livewire-model=\"field:name\""));
+    let mounted = Mounted::parse(&page.body);
+
+    let mut invalid = event(&mounted, 0, "invalid-1", "increment", json!({}));
+    invalid["version"] = json!(9);
+    let rejected = http(
+        running.http,
+        "POST",
+        "/_livewire",
+        Some(&invalid.to_string()),
+    )
+    .await;
+    assert_eq!(rejected.status, 400);
+
+    let mut first = event(&mounted, 0, "http-1", "root", json!({}));
+    first["calls"] = json!([{"method": "increment", "params": [], "metadata": {}}]);
+    let posted = http(running.http, "POST", "/_livewire", Some(&first.to_string())).await;
+    assert_eq!(posted.status, 200, "{}", posted.body);
+    let response: Value = serde_json::from_str(&posted.body).unwrap();
+    assert_eq!(response["revision"], 1);
+    assert_eq!(response["returns"], json!([1]));
+    assert_eq!(response["dispatches"][0]["name"], "counter:incremented");
+    assert_eq!(response["effects"][0]["kind"], "morph");
+    assert!(response["effects"][0]["html"]
+        .as_str()
+        .unwrap()
+        .contains(">1</button>"));
+
+    let mut query = event(&mounted, 1, "query-1", "value", json!({}));
+    query["kind"] = json!("query");
+    query["calls"] = json!([{"method": "value", "params": [], "metadata": {}}]);
+    let queried = http(
+        running.http,
+        "QUERY",
+        "/_livewire",
+        Some(&query.to_string()),
+    )
+    .await;
+    assert_eq!(queried.status, 200, "{}", queried.body);
+    let queried: Value = serde_json::from_str(&queried.body).unwrap();
+    assert_eq!(queried["revision"], 1);
+    assert_eq!(queried["returns"], json!([1]));
+    assert_eq!(queried["effects"], json!([]));
+
+    let url = format!("ws://{}/_livewire", running.http);
+    let (mut socket, _) = tokio_tungstenite::connect_async(url)
+        .await
+        .expect("WebSocket upgrade");
+    let mut connect = event(&mounted, 1, "connect-1", "connect", json!({}));
+    connect["kind"] = json!("connect");
+    connect["calls"] = json!([]);
+    ws_send(&mut socket, &connect).await;
+    let connected = socket.next().await.unwrap().unwrap();
+    let connected: Value = serde_json::from_str(connected.to_text().unwrap()).unwrap();
+    assert_eq!(connected["revision"], 1);
+    assert_eq!(connected["effects"][0]["kind"], "morph");
+    assert_eq!(connected["effects"][0]["target"], "livewire-notifications");
+
+    let mut partial = event(&mounted, 1, "partial-1", "root", json!({}));
+    partial["calls"] = json!([{"method": "increment", "params": [], "metadata": {}}, {"method": "missing", "params": [], "metadata": {}}]);
+    let failed = http(
+        running.http,
+        "POST",
+        "/_livewire",
+        Some(&partial.to_string()),
+    )
+    .await;
+    assert_eq!(failed.status, 200, "{}", failed.body);
+    let failed: Value = serde_json::from_str(&failed.body).unwrap();
+    assert_eq!(failed["event_id"], "partial-1");
+    assert_eq!(failed["revision"], 2);
+    assert_eq!(failed["error"]["operation_index"], 1);
+    ws_send(&mut socket, &partial).await;
+    let replay: Value =
+        serde_json::from_str(socket.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+    assert_eq!(replay, failed);
+
+    let mut second = event(&mounted, 2, "ws-1", "root", json!({}));
+    second["updates"] = json!([{"path": "field:name", "value": "Alice"}]);
+    second["calls"] = json!([]);
+    ws_send(&mut socket, &second).await;
+    let response = socket.next().await.unwrap().unwrap();
+    let response: Value = serde_json::from_str(response.to_text().unwrap()).unwrap();
+    assert_eq!(response["revision"], 3);
+    assert!(response["effects"][0]["html"]
+        .as_str()
+        .unwrap()
+        .contains("Alice"));
+
+    socket.close(None).await.expect("disconnect WebSocket");
+
+    let (mut resumed, _) =
+        tokio_tungstenite::connect_async(format!("ws://{}/_livewire", running.http))
+            .await
+            .expect("reconnect WebSocket");
+    let mut reconnect = event(&mounted, 3, "connect-2", "connect", json!({}));
+    reconnect["kind"] = json!("connect");
+    reconnect["calls"] = json!([]);
+    ws_send(&mut resumed, &reconnect).await;
+    let reconnected = resumed.next().await.unwrap().unwrap();
+    let reconnected: Value = serde_json::from_str(reconnected.to_text().unwrap()).unwrap();
+    assert_eq!(reconnected["revision"], 3);
+
+    let extension = Effect::custom("plugin:counter", json!({"value": 9})).unwrap();
+    assert_eq!(livewire.push("public:counter", extension).await.unwrap(), 1);
+    let pushed = resumed.next().await.unwrap().unwrap();
+    let pushed: Value = serde_json::from_str(pushed.to_text().unwrap()).unwrap();
+    assert_eq!(pushed["event_id"], Value::Null);
+    assert_eq!(pushed["effects"][0]["kind"], "plugin:counter");
+
+    let mut drop = event(&mounted, 3, "drop-1", "drop", json!({}));
+    drop["kind"] = json!("drop");
+    drop["calls"] = json!([]);
+    ws_send(&mut resumed, &drop).await;
+    let dropped = resumed.next().await.unwrap().unwrap();
+    let dropped: Value = serde_json::from_str(dropped.to_text().unwrap()).unwrap();
+    assert_eq!(dropped["event_id"], "drop-1");
+    assert_eq!(
+        livewire
+            .push(
+                "public:counter",
+                Effect::Event {
+                    name: "counter:late".to_string(),
+                    payload: json!({}),
+                },
+            )
+            .await
+            .unwrap(),
+        0
+    );
+    resumed.close(None).await.expect("close resumed WebSocket");
+    running.shutdown().await.expect("shutdown");
+}

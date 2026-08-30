@@ -1,0 +1,33 @@
+[Unit]
+Description=kxed full backend
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=kxed
+Group=kxed
+EnvironmentFile=/etc/kxed/kxed.env
+ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256
+ExecStart=/opt/kxed/bin/kxed-full-backend
+Restart=on-failure
+RestartSec=2s
+LimitNOFILE=65536
+KillSignal=SIGTERM
+TimeoutStopSec=20s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictRealtime=true
+SystemCallArchitectures=native
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

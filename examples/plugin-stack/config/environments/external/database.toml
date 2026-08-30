@@ -1,0 +1,11 @@
+url = ""
+max_connections = 20
+min_connections = 2
+startup_timeout_ms = 10000
+connect_timeout_ms = 5000
+acquire_timeout_ms = 5000
+idle_timeout_secs = 600
+max_lifetime_secs = 1800
+health_check_interval_secs = 30
+health_check_timeout_ms = 2000
+sqlx_logging = false

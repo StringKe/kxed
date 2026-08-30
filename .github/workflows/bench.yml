@@ -1,0 +1,41 @@
+name: Release benchmarks
+
+on:
+  workflow_dispatch:
+    inputs:
+      nodes:
+        description: Number of OS processes for the orchestrator
+        required: true
+        default: "10"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          rustup default 1.98.0
+      - name: Build release gates
+        run: cargo build --locked --release -p kxed-bench --bins
+      - name: Run single-process gates
+        run: |
+          mkdir -p benchmark-results
+          ./target/release/kxed-gates | tee benchmark-results/gates.txt
+      - name: Run multi-process orchestrator
+        env:
+          KXED_N: ${{ inputs.nodes }}
+        run: ./target/release/kxed-orchestrator | tee benchmark-results/orchestrator.txt
+      - name: Upload raw results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: kxed-bench-${{ github.run_id }}
+          path: benchmark-results
+          if-no-files-found: error
+          retention-days: 30

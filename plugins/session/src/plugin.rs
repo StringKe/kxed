@@ -1,0 +1,99 @@
+use crate::layer::{build_transform, HttpTransform};
+use crate::SessionConfig;
+use kxed_core::plugin::{
+    HttpStage, Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginStart,
+};
+use tower_sessions::SessionStore;
+
+type StoreInstaller =
+    Box<dyn FnOnce(&SessionConfig) -> kxed_core::plugin::PluginResult<HttpTransform> + Send>;
+
+enum StoreSource {
+    Provided(Option<StoreInstaller>),
+    #[cfg(feature = "redis")]
+    Redis,
+}
+
+pub struct SessionCapability;
+
+impl PluginCapability for SessionCapability {}
+
+pub struct SessionPlugin {
+    source: StoreSource,
+}
+
+impl SessionPlugin {
+    #[cfg(feature = "memory-store")]
+    pub fn new() -> Self {
+        let install: StoreInstaller = Box::new(|config| {
+            config
+                .validate_memory_budget()
+                .map_err(|error| kxed_core::plugin::PluginError::message(error.to_string()))?;
+            let store = tower_sessions_moka_store::MokaStore::new(Some(config.memory.max_capacity));
+            build_transform(store, config)
+        });
+        Self {
+            source: StoreSource::Provided(Some(install)),
+        }
+    }
+
+    pub fn with_store<Store>(store: Store) -> Self
+    where
+        Store: SessionStore,
+    {
+        let install: StoreInstaller = Box::new(move |config| build_transform(store, config));
+        Self {
+            source: StoreSource::Provided(Some(install)),
+        }
+    }
+
+    #[cfg(feature = "redis")]
+    pub fn redis() -> Self {
+        Self {
+            source: StoreSource::Redis,
+        }
+    }
+}
+
+#[cfg(feature = "memory-store")]
+impl Default for SessionPlugin {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Plugin for SessionPlugin {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.provide_capability::<SessionCapability>();
+        #[cfg(feature = "redis")]
+        if matches!(self.source, StoreSource::Redis) {
+            dependencies.require_capability::<kxed_plugin_redis::RedisCapability>();
+        }
+    }
+
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let config = ctx.config::<SessionConfig>()?;
+            let transform = match &mut self.source {
+                StoreSource::Provided(installer) => installer.take().ok_or_else(|| {
+                    kxed_core::plugin::PluginError::message(
+                        "session store installer was already consumed",
+                    )
+                })?(config.as_ref())?,
+                #[cfg(feature = "redis")]
+                StoreSource::Redis => redis_transform(&ctx, config.as_ref())?,
+            };
+            ctx.http_transform(HttpStage::Session, transform)
+        })
+    }
+}
+
+#[cfg(feature = "redis")]
+fn redis_transform(
+    ctx: &PluginStart,
+    config: &SessionConfig,
+) -> kxed_core::plugin::PluginResult<HttpTransform> {
+    let pool = ctx.state::<kxed_plugin_redis::RedisPool>()?;
+    let store = tower_sessions_redis_store::RedisStore::new(pool.as_ref().clone());
+    build_transform(store, config)
+}

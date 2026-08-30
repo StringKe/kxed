@@ -1,0 +1,78 @@
+use super::*;
+
+pub(super) fn validate_control_header(
+    kind: u16,
+    id: u128,
+    corr: u128,
+    dest_ty: u16,
+    dest_len: usize,
+    metadata_len: usize,
+) -> Result<(), CodecErr> {
+    if kind != 0
+        || id != 0
+        || corr != 0
+        || dest_ty != DEST_NODE
+        || dest_len != 0
+        || metadata_len != 0
+    {
+        return Err(CodecErr::BadControl);
+    }
+    Ok(())
+}
+
+pub fn validate_envelope(env: &Envelope) -> Result<(), CodecErr> {
+    let destination_len = dest_len(&env.dest);
+    if destination_len > MAX_DEST_LEN || env.payload.len() > MAX_PAYLOAD {
+        return Err(CodecErr::TooLarge);
+    }
+    Ok(())
+}
+
+pub fn validate_envelope_parts(parts: &EnvelopeParts) -> Result<(), CodecErr> {
+    validate_envelope(parts.envelope())?;
+    if parts.metadata().len() > MAX_METADATA {
+        return Err(CodecErr::TooLarge);
+    }
+    if !parts.metadata().is_empty()
+        && (!crate::types::is_task_transport_kind(parts.kind)
+            || !matches!(parts.dest, Dest::Local | Dest::Node(_)))
+    {
+        return Err(CodecErr::BadMetadata);
+    }
+    Ok(())
+}
+
+pub(crate) fn encoded_envelope_len(env: &Envelope) -> usize {
+    4 + FIXED_HEADER_REST + dest_len(&env.dest) + env.payload.len()
+}
+
+pub(crate) fn encoded_envelope_parts_len(parts: &EnvelopeParts) -> usize {
+    encoded_envelope_len(parts.envelope()) + parts.metadata().len()
+}
+
+pub(super) fn dest_len(dest: &Dest) -> usize {
+    match dest {
+        Dest::Local | Dest::Node(_) => 16,
+        Dest::User(uid) => uid.0.len(),
+        Dest::Topic(topic) => topic.0.len(),
+    }
+}
+
+pub(super) fn decode_dest(ty: u16, key: &Bytes) -> Result<Dest, CodecErr> {
+    match ty {
+        DEST_NODE => {
+            if key.is_empty() {
+                return Ok(Dest::Node(NodeId(0)));
+            }
+            if key.len() != 16 {
+                return Err(CodecErr::BadDest);
+            }
+            let mut b = [0u8; 16];
+            b.copy_from_slice(key);
+            Ok(Dest::Node(NodeId(u128::from_le_bytes(b))))
+        }
+        DEST_USER => Ok(Dest::User(Uid(key.clone()))),
+        DEST_TOPIC => Ok(Dest::Topic(TopicId(key.clone()))),
+        _ => Err(CodecErr::BadDest),
+    }
+}

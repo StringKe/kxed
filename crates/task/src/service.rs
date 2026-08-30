@@ -1,0 +1,180 @@
+use crate::entry::Entry;
+use crate::handle::TaskControl;
+use crate::registry::Registry;
+use crate::runtime::{run_scheduler, RuntimeShared};
+use crate::{
+    MapReduceTask, MapTask, NormalTask, TaskHandle, TaskId, TaskLookupError, TaskRegistrationError,
+    TaskRegistryError, TaskSettings, TaskSettingsError, TaskSpec, TaskSubmitError,
+};
+use std::any::TypeId;
+use std::fmt::{Display, Formatter};
+use std::marker::PhantomData;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::task::JoinHandle;
+
+mod admission;
+mod control;
+mod cron;
+mod lifecycle;
+mod remote;
+mod timing;
+use control::LocalControl;
+
+#[derive(Clone)]
+pub struct TaskService {
+    inner: Arc<ServiceInner>,
+}
+
+pub(super) struct ServiceInner {
+    settings: Arc<TaskSettings>,
+    registry: Arc<Registry>,
+    pub(super) runtime: Arc<RuntimeShared>,
+    scheduler: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl TaskService {
+    pub fn new(settings: TaskSettings) -> Result<Self, TaskServiceError> {
+        Self::with_adapter(settings, crate::InstalledTaskAdapter::local().inner())
+    }
+
+    pub fn with_adapter(
+        settings: TaskSettings,
+        adapter: Arc<dyn crate::TaskRouteAdapter>,
+    ) -> Result<Self, TaskServiceError> {
+        settings.validate()?;
+        let handle = tokio::runtime::Handle::try_current()
+            .map_err(|_| TaskServiceError::RuntimeUnavailable)?;
+        let settings = Arc::new(settings);
+        let runtime = RuntimeShared::new(settings.clone(), adapter);
+        let service = Self {
+            inner: Arc::new(ServiceInner {
+                settings,
+                registry: Arc::new(Registry::default()),
+                runtime,
+                scheduler: Mutex::new(None),
+            }),
+        };
+        crate::validate_registry()?.install(&service)?;
+        let task_runtime = service.inner.runtime.clone();
+        let scheduler = handle.spawn(async move { run_scheduler(task_runtime).await });
+        *service
+            .inner
+            .scheduler
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(scheduler);
+        Ok(service)
+    }
+
+    pub fn settings(&self) -> &TaskSettings {
+        &self.inner.settings
+    }
+
+    pub fn render_metrics(&self) -> String {
+        self.inner.runtime.render_metrics()
+    }
+
+    pub fn idle_metrics() -> String {
+        crate::metrics::TaskMetrics::render_idle()
+    }
+
+    pub(super) fn fail(&self, error: TaskSubmitError) -> TaskSubmitError {
+        self.inner.runtime.metrics.record_reject(&error);
+        error
+    }
+
+    pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegistrationError> {
+        self.inner.registry.register_normal::<T>()
+    }
+
+    pub fn register_map<T: MapTask>(&self) -> Result<(), TaskRegistrationError> {
+        self.inner.registry.register_map::<T>()
+    }
+
+    pub fn register_map_reduce<T: MapReduceTask>(&self) -> Result<(), TaskRegistrationError> {
+        self.inner.registry.register_map_reduce::<T>()
+    }
+
+    pub fn lookup<T: TaskSpec>(&self, id: TaskId) -> Result<TaskHandle<T>, TaskLookupError> {
+        let entry = self
+            .inner
+            .runtime
+            .lookup(id)
+            .ok_or(TaskLookupError::NotFound)?;
+        if entry.kind != T::KIND || entry.type_id != TypeId::of::<T>() {
+            return Err(TaskLookupError::TypeMismatch {
+                expected_kind: T::KIND,
+                actual_kind: entry.kind,
+            });
+        }
+        if entry.identity != T::IDENTITY || entry.version != T::VERSION {
+            return Err(TaskLookupError::SchemaMismatch {
+                expected_identity: T::IDENTITY,
+                expected_version: T::VERSION,
+                actual_identity: entry.identity,
+                actual_version: entry.version,
+            });
+        }
+        Ok(self.make_handle(entry))
+    }
+
+    fn make_handle<T: TaskSpec>(&self, entry: Arc<Entry>) -> TaskHandle<T> {
+        let id = entry.id;
+        let control: Arc<dyn TaskControl<T>> = Arc::new(LocalControl::<T> {
+            owner: self.inner.clone(),
+            entry,
+            marker: PhantomData,
+        });
+        TaskHandle::new(id, control)
+    }
+}
+
+static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+static PROCESS_ID: OnceLock<u64> = OnceLock::new();
+
+pub(crate) fn next_id() -> TaskId {
+    let high = *PROCESS_ID.get_or_init(|| {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64;
+        nanos ^ u64::from(std::process::id()).rotate_left(32)
+    });
+    let low = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    let mut bytes = [0_u8; 16];
+    bytes[..8].copy_from_slice(&high.to_be_bytes());
+    bytes[8..].copy_from_slice(&low.to_be_bytes());
+    TaskId::from_bytes(bytes)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TaskServiceError {
+    Settings(TaskSettingsError),
+    Registry(TaskRegistryError),
+    RuntimeUnavailable,
+}
+
+impl From<TaskSettingsError> for TaskServiceError {
+    fn from(error: TaskSettingsError) -> Self {
+        Self::Settings(error)
+    }
+}
+
+impl From<TaskRegistryError> for TaskServiceError {
+    fn from(error: TaskRegistryError) -> Self {
+        Self::Registry(error)
+    }
+}
+
+impl Display for TaskServiceError {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Settings(error) => Display::fmt(error, formatter),
+            Self::Registry(error) => Display::fmt(error, formatter),
+            Self::RuntimeUnavailable => formatter.write_str("TaskService requires a Tokio runtime"),
+        }
+    }
+}
+
+impl std::error::Error for TaskServiceError {}

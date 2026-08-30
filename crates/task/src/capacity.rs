@@ -1,0 +1,149 @@
+use crate::TaskSubmitError;
+use std::sync::Arc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+#[derive(Clone)]
+pub(crate) struct CapacityPool {
+    items: Arc<Semaphore>,
+    bytes: Arc<Semaphore>,
+    byte_limit: usize,
+}
+
+impl CapacityPool {
+    pub fn new(items: usize, bytes: usize) -> Self {
+        Self {
+            items: Arc::new(Semaphore::new(items)),
+            bytes: Arc::new(Semaphore::new(bytes)),
+            byte_limit: bytes,
+        }
+    }
+
+    pub fn accepts(&self, bytes: usize) -> bool {
+        bytes <= self.byte_limit && u32::try_from(bytes).is_ok()
+    }
+
+    pub fn used_items(&self, limit: usize) -> usize {
+        limit.saturating_sub(self.items.available_permits())
+    }
+
+    pub fn used_bytes(&self) -> usize {
+        self.byte_limit
+            .saturating_sub(self.bytes.available_permits())
+    }
+
+    pub async fn acquire_raw(&self, bytes: usize) -> Result<CapacityLease, TaskSubmitError> {
+        if !self.accepts(bytes) {
+            return Err(TaskSubmitError::TooLarge);
+        }
+        let count = u32::try_from(bytes).map_err(|_| TaskSubmitError::TooLarge)?;
+        let item = self
+            .items
+            .clone()
+            .acquire_owned()
+            .await
+            .map_err(|_| TaskSubmitError::Closed)?;
+        let bytes = if count == 0 {
+            None
+        } else {
+            Some(
+                self.bytes
+                    .clone()
+                    .acquire_many_owned(count)
+                    .await
+                    .map_err(|_| TaskSubmitError::Closed)?,
+            )
+        };
+        Ok(CapacityLease {
+            _item: item,
+            _bytes: bytes,
+        })
+    }
+}
+
+pub(crate) struct CapacityLease {
+    _item: OwnedSemaphorePermit,
+    _bytes: Option<OwnedSemaphorePermit>,
+}
+
+#[derive(Clone)]
+pub(crate) struct BytePool {
+    bytes: Arc<Semaphore>,
+    limit: usize,
+}
+
+impl BytePool {
+    pub fn new(limit: usize) -> Self {
+        Self {
+            bytes: Arc::new(Semaphore::new(limit)),
+            limit,
+        }
+    }
+
+    pub async fn acquire(&self, bytes: usize) -> Result<ByteLease, TaskSubmitError> {
+        if bytes > self.limit {
+            return Err(TaskSubmitError::TooLarge);
+        }
+        let count = u32::try_from(bytes).map_err(|_| TaskSubmitError::TooLarge)?;
+        let permit = if count == 0 {
+            None
+        } else {
+            Some(
+                self.bytes
+                    .clone()
+                    .acquire_many_owned(count)
+                    .await
+                    .map_err(|_| TaskSubmitError::Closed)?,
+            )
+        };
+        Ok(ByteLease(permit))
+    }
+
+    pub fn accepts(&self, bytes: usize) -> bool {
+        bytes <= self.limit && u32::try_from(bytes).is_ok()
+    }
+}
+
+pub(crate) struct ByteLease(Option<OwnedSemaphorePermit>);
+
+impl ByteLease {
+    pub fn shrink_bytes_to(&mut self, bytes: usize) -> bool {
+        let current = self.0.as_ref().map_or(0, OwnedSemaphorePermit::num_permits);
+        if bytes > current {
+            return false;
+        }
+        let excess = current - bytes;
+        if bytes == 0 {
+            self.0.take();
+        } else if excess > 0 {
+            let _ = self.0.as_mut().and_then(|permit| permit.split(excess));
+        }
+        true
+    }
+}
+
+impl CapacityLease {
+    pub fn bytes(&self) -> usize {
+        self._bytes
+            .as_ref()
+            .map_or(0, OwnedSemaphorePermit::num_permits)
+    }
+
+    pub fn shrink_bytes_to(&mut self, bytes: usize) -> bool {
+        let current = self.bytes();
+        if bytes > current {
+            return false;
+        }
+        let excess = current - bytes;
+        if excess == 0 {
+            return true;
+        }
+        if bytes == 0 {
+            self._bytes.take();
+            return true;
+        }
+        self._bytes
+            .as_mut()
+            .and_then(|permit| permit.split(excess))
+            .is_some()
+    }
+}

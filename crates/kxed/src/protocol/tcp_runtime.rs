@@ -1,0 +1,230 @@
+use super::tcp_codec;
+use super::ws_runtime::{log_connection_drain_timeout, new_admitted_connection};
+use crate::{
+    wait_for_watch, AppErr, BytePermits, ClientFrameReceiver, ConnInner, ConnectionOwnerGuard,
+    ConnectionProtocol, ConnectionWire, QueuedClientFrame, Runtime, Tcp, TcpFn, TcpFramer,
+    MAX_TCP_PAYLOAD,
+};
+use axum::http::StatusCode;
+use bytes::BytesMut;
+use std::sync::Arc;
+use tokio::io::AsyncWriteExt;
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
+
+pub(crate) fn spawn_tcp_accept(
+    listener: tokio::net::TcpListener,
+    handler: Option<TcpFn>,
+    framer: Arc<dyn TcpFramer>,
+    default_framer: bool,
+    max_frame_len: usize,
+    runtime: Arc<Runtime>,
+) -> JoinHandle<()> {
+    let mut shutdown = runtime.shutdown_tx.subscribe();
+    tokio::spawn(async move {
+        loop {
+            let accepted = tokio::select! {
+                _ = wait_for_watch(&mut shutdown) => break,
+                accepted = listener.accept() => accepted,
+            };
+            let (stream, _) = match accepted {
+                Ok(accepted) => accepted,
+                Err(error) => {
+                    if !*shutdown.borrow() {
+                        runtime.task_failed(format!("TCP accept: {error}"));
+                    }
+                    break;
+                }
+            };
+            let Some(handler) = handler.clone() else {
+                drop(stream);
+                continue;
+            };
+            let admission = match runtime.try_admit_connection(ConnectionProtocol::Tcp) {
+                Ok(admission) => admission,
+                Err(_) => {
+                    drop(stream);
+                    continue;
+                }
+            };
+            let (read, write) = stream.into_split();
+            let (ctx, receiver) =
+                new_admitted_connection(&runtime, ConnectionWire::Binary, &admission, None);
+            let connection_shutdown = runtime.shutdown_tx.subscribe();
+            let mut task_shutdown = connection_shutdown.clone();
+            let framer = framer.clone();
+            let task = async move {
+                let _owner = ConnectionOwnerGuard(ctx.inner.clone());
+                let mut connection_close = ctx.inner.termination.subscribe();
+                let writer_close = connection_close.clone();
+                let writer = tcp_writer(
+                    write,
+                    receiver,
+                    writer_close,
+                    framer.clone(),
+                    default_framer,
+                    max_frame_len,
+                );
+                tokio::pin!(writer);
+                let socket = Tcp {
+                    read,
+                    buffer: BytesMut::new(),
+                    framer,
+                    max_frame_len,
+                    ctx: ctx.clone(),
+                    shutdown: connection_shutdown,
+                };
+                let writer_finished = tokio::select! {
+                    biased;
+                    _ = wait_for_watch(&mut connection_close) => false,
+                    _ = wait_for_watch(&mut task_shutdown) => false,
+                    result = handler(socket, ctx.clone()) => {
+                        if let Err(error) = result {
+                            tracing::error!(
+                                category = "app_error",
+                                status = error.status().as_u16(),
+                                handler = "connection",
+                                protocol = "tcp",
+                                lifecycle = "finished",
+                                "protocol handler failed"
+                            );
+                        }
+                        false
+                    },
+                    result = &mut writer => {
+                        log_tcp_writer_result(result);
+                        true
+                    },
+                };
+                ctx.inner.terminate();
+                drop(ctx);
+                if !writer_finished {
+                    match tokio::time::timeout(ConnInner::DRAIN_TIMEOUT, &mut writer).await {
+                        Ok(result) => log_tcp_writer_result(result),
+                        Err(_) => log_connection_drain_timeout("tcp"),
+                    }
+                }
+            };
+            runtime.track_connection_task(task, "tcp", "connection", admission);
+        }
+    })
+}
+
+async fn tcp_writer(
+    mut write: tokio::net::tcp::OwnedWriteHalf,
+    mut receiver: ClientFrameReceiver,
+    termination: watch::Receiver<bool>,
+    framer: Arc<dyn TcpFramer>,
+    default_framer: bool,
+    max_frame_len: usize,
+) -> std::result::Result<(), AppErr> {
+    if default_framer {
+        return default_tcp_writer(write, receiver, termination).await;
+    }
+    custom_tcp_writer(
+        &mut write,
+        &mut receiver,
+        termination,
+        framer,
+        max_frame_len,
+    )
+    .await?;
+    write.shutdown().await?;
+    Ok(())
+}
+
+async fn default_tcp_writer(
+    mut write: tokio::net::tcp::OwnedWriteHalf,
+    mut receiver: ClientFrameReceiver,
+    mut termination: watch::Receiver<bool>,
+) -> std::result::Result<(), AppErr> {
+    let mut frames = std::collections::VecDeque::with_capacity(tcp_codec::OUTBOUND_BATCH_FRAMES);
+    let mut permits = Vec::with_capacity(tcp_codec::OUTBOUND_BATCH_FRAMES);
+    loop {
+        let Some(frame) = receiver.recv_or_terminate(&mut termination).await else {
+            break;
+        };
+        queue_default_frame(frame, &mut frames, &mut permits)?;
+        while frames.len() < tcp_codec::OUTBOUND_BATCH_FRAMES {
+            let Some(frame) = receiver.try_recv_ready() else {
+                break;
+            };
+            queue_default_frame(frame, &mut frames, &mut permits)?;
+        }
+        tcp_codec::write_outbound_batch(&mut write, &mut frames).await?;
+        permits.clear();
+    }
+    write.shutdown().await?;
+    Ok(())
+}
+
+fn queue_default_frame(
+    queued: QueuedClientFrame,
+    frames: &mut std::collections::VecDeque<tcp_codec::OutboundTcpFrame>,
+    permits: &mut Vec<BytePermits>,
+) -> std::result::Result<(), AppErr> {
+    let (frame, frame_permits) = queued.into_parts();
+    let bytes = frame.into_binary_payload()?;
+    frames.push_back(tcp_codec::OutboundTcpFrame::length_prefixed(bytes)?);
+    permits.push(frame_permits);
+    Ok(())
+}
+
+async fn custom_tcp_writer(
+    write: &mut tokio::net::tcp::OwnedWriteHalf,
+    receiver: &mut ClientFrameReceiver,
+    mut termination: watch::Receiver<bool>,
+    framer: Arc<dyn TcpFramer>,
+    max_frame_len: usize,
+) -> std::result::Result<(), AppErr> {
+    let mut framed = BytesMut::new();
+    while let Some(queued) = receiver.recv_or_terminate(&mut termination).await {
+        let (frame, _permits) = queued.into_parts();
+        let bytes = frame.into_binary_payload()?;
+        if bytes.len() > MAX_TCP_PAYLOAD {
+            return Err(AppErr::new(
+                StatusCode::BAD_REQUEST,
+                "TCP frame payload exceeds 64KiB",
+            ));
+        }
+        framed.clear();
+        if let Err(error) = framer.encode(&bytes, &mut framed) {
+            tracing::error!(
+                category = "app_error",
+                status = error.status().as_u16(),
+                handler = "framer",
+                protocol = "tcp",
+                lifecycle = "encode",
+                "protocol framer failed"
+            );
+            return Err(error);
+        }
+        if framed.is_empty() || framed.len() > max_frame_len {
+            return Err(AppErr::new(
+                StatusCode::BAD_REQUEST,
+                format!(
+                    "TcpFramer encoded {} bytes outside its 1..={} wire bound",
+                    framed.len(),
+                    max_frame_len
+                ),
+            ));
+        }
+        write.write_all(&framed).await?;
+        write.flush().await?;
+    }
+    Ok(())
+}
+
+fn log_tcp_writer_result(result: std::result::Result<(), AppErr>) {
+    match result {
+        Ok(()) => {}
+        Err(error) => tracing::debug!(
+            category = "app_error",
+            status = error.status().as_u16(),
+            handler = "writer",
+            protocol = "tcp",
+            lifecycle = "stopped",
+            "protocol writer stopped"
+        ),
+    }
+}

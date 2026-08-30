@@ -1,0 +1,38 @@
+//! kxed 的 typed、bounded、best-effort server-side Event 能力。
+
+mod codec;
+mod contract;
+mod fanout;
+mod handler;
+mod metrics;
+mod plugin;
+mod registry;
+mod service;
+#[cfg(feature = "testing")]
+pub mod testing;
+
+pub use bytes::Bytes;
+pub use contract::{EncodedEvent, Event, EventJsonError};
+#[doc(hidden)]
+pub use handler::in_event_handler;
+pub use kxed_fabric::Reject;
+pub use kxed_macros::{event, on};
+pub use metrics::EventMetricsSnapshot;
+pub use plugin::{EventCapability, EventPlugin};
+pub use registry::Events;
+pub use service::EventService;
+
+#[doc(hidden)]
+pub use codec::{event_json, event_json_result, postcard_bytes, postcard_from};
+#[doc(hidden)]
+pub use registry::{
+    __event_codec, event_json_from_parts, EventCodecReg, EventJson, EventJsonResult, EventOn,
+    EventOnOutcome, OnCall, OnFut,
+};
+#[doc(hidden)]
+pub use service::emit_event;
+
+#[doc(hidden)]
+pub use inventory as __inventory;
+#[doc(hidden)]
+pub use serde as __serde;

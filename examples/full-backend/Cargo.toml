@@ -1,0 +1,21 @@
+[package]
+name = "kxed-example-full-backend"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[[bin]]
+name = "kxed-full-backend"
+path = "src/main.rs"
+
+[dependencies]
+kxed = { path = "../../crates/kxed", features = [
+    "cache",
+    "redis",
+    "seaorm-postgres",
+    "seaorm-sqlite",
+    "security",
+    "session-memory",
+    "session-redis",
+] }

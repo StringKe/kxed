@@ -1,0 +1,23 @@
+[package]
+name = "kxed-package-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+kxed = { version = "=0.1.0", features = [
+    "authz",
+    "cache",
+    "livewire",
+    "redis-replicas",
+    "redis-rustls-ring",
+    "redis-sentinel",
+    "redis-unix-sockets",
+    "seaorm-mysql",
+    "seaorm-postgres",
+    "seaorm-sqlite",
+    "security",
+    "session-memory",
+    "session-redis",
+    "testing",
+] }

@@ -1,0 +1,122 @@
+use super::TaskService;
+use crate::codec::encode_bounded;
+use crate::runtime::{admit_encoded_root, EncodedRoot};
+use crate::{InstanceTrigger, TaskHandle, TaskOptions, TaskOrigin, TaskSpec, TaskSubmitError};
+use std::any::TypeId;
+use std::panic::AssertUnwindSafe;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, SystemTime};
+use tokio::time::Instant;
+
+use super::timing::Timing;
+
+impl TaskService {
+    pub async fn submit<T: TaskSpec>(
+        &self,
+        task: T,
+        trigger: InstanceTrigger,
+        options: TaskOptions,
+    ) -> Result<TaskHandle<T>, TaskSubmitError> {
+        self.check_external_admission()
+            .map_err(|error| self.fail(error))?;
+        self.check_linked_cancellation(&options)
+            .map_err(|error| self.fail(error))?;
+        options
+            .validate_for::<T>()
+            .map_err(|error| self.fail(TaskSubmitError::InvalidOptions(error)))?;
+        let runner = self
+            .inner
+            .registry
+            .runner::<T>()
+            .ok_or_else(|| self.fail(TaskSubmitError::NoExecutor))?;
+        let timing = Timing::new(trigger, &options, &self.inner.settings)
+            .map_err(|error| self.fail(error))?;
+        let route_limit = if timing.scheduled {
+            self.inner
+                .settings
+                .scheduled_bytes
+                .min(self.inner.settings.ready_bytes)
+        } else {
+            self.inner.settings.ready_bytes
+        };
+        let payload_limit = route_limit.min(T::MAX_ENCODED_INPUT_BYTES);
+        let payload =
+            std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(&task, payload_limit)))
+                .map_err(|_| self.fail(TaskSubmitError::Serialization))?
+                .map_err(|error| {
+                    self.fail(match error {
+                        postcard::Error::SerializeBufferFull => TaskSubmitError::TooLarge,
+                        _ => TaskSubmitError::Serialization,
+                    })
+                })?;
+        let admission_deadline = Instant::now() + self.inner.settings.admission_deadline;
+        let admitted = admit_encoded_root(
+            &self.inner.runtime,
+            EncodedRoot {
+                fixed_id: None,
+                kind: T::KIND,
+                identity: T::IDENTITY,
+                version: T::VERSION,
+                type_id: TypeId::of::<T>(),
+                payload,
+                runner,
+                origin: TaskOrigin::Instance(timing.trigger),
+                scheduled: timing.scheduled,
+                due: timing.due,
+                deadline: timing.deadline,
+                context_deadline: timing.context_deadline,
+                options,
+            },
+            admission_deadline,
+        )
+        .await
+        .map_err(|error| self.fail(error))?;
+        Ok(self.make_handle(admitted.entry))
+    }
+
+    pub async fn submit_at<T: TaskSpec>(
+        &self,
+        task: T,
+        when: SystemTime,
+        options: TaskOptions,
+    ) -> Result<TaskHandle<T>, TaskSubmitError> {
+        self.submit(task, InstanceTrigger::at(when), options).await
+    }
+
+    pub async fn submit_after<T: TaskSpec>(
+        &self,
+        task: T,
+        delay: Duration,
+        options: TaskOptions,
+    ) -> Result<TaskHandle<T>, TaskSubmitError> {
+        self.check_external_admission()
+            .map_err(|error| self.fail(error))?;
+        self.check_linked_cancellation(&options)
+            .map_err(|error| self.fail(error))?;
+        let trigger = InstanceTrigger::after(delay).map_err(|error| self.fail(error.into()))?;
+        self.submit(task, trigger, options).await
+    }
+
+    pub(super) fn check_external_admission(&self) -> Result<(), TaskSubmitError> {
+        if kxed_core::execution_origin() == kxed_core::ExecutionOrigin::EventHandler {
+            return Err(TaskSubmitError::ForbiddenOrigin);
+        }
+        if !self.inner.runtime.external_open.load(Ordering::Acquire) {
+            return Err(TaskSubmitError::Closed);
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_linked_cancellation(
+        &self,
+        options: &TaskOptions,
+    ) -> Result<(), TaskSubmitError> {
+        if options
+            .cancellation()
+            .is_some_and(crate::CancellationToken::is_cancelled)
+        {
+            return Err(TaskSubmitError::CancelledBeforeAdmission);
+        }
+        Ok(())
+    }
+}

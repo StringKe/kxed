@@ -1,0 +1,127 @@
+use super::*;
+
+#[derive(Deserialize)]
+struct BorrowedUid<'a>(#[serde(borrow)] &'a [u8]);
+
+#[derive(Deserialize)]
+struct BorrowedPut<'a> {
+    #[serde(borrow)]
+    uid: BorrowedUid<'a>,
+    node: u128,
+    generation: u64,
+    seq: u64,
+}
+
+#[derive(Deserialize)]
+struct BorrowedEvict<'a> {
+    #[serde(borrow)]
+    uid: BorrowedUid<'a>,
+    node: u128,
+    generation: u64,
+    seq: u64,
+}
+
+#[derive(Deserialize)]
+enum BorrowedSyncFrame<'a> {
+    Begin {
+        node: u128,
+        generation: u64,
+        revision: u64,
+        count: u64,
+    },
+    Entry {
+        node: u128,
+        generation: u64,
+        revision: u64,
+        #[serde(borrow)]
+        uid: BorrowedUid<'a>,
+        seq: u64,
+    },
+    End {
+        node: u128,
+        generation: u64,
+        revision: u64,
+        count: u64,
+    },
+    Empty {
+        node: u128,
+        generation: u64,
+        revision: u64,
+    },
+}
+
+pub(super) fn decode_put(payload: &Bytes) -> Option<Put> {
+    let put = postcard::from_bytes::<BorrowedPut<'_>>(payload).ok()?;
+    Some(Put {
+        uid: shared_uid(payload, put.uid.0)?,
+        node: put.node,
+        generation: put.generation,
+        seq: put.seq,
+    })
+}
+
+pub(super) fn decode_evict(payload: &Bytes) -> Option<Evict> {
+    let evict = postcard::from_bytes::<BorrowedEvict<'_>>(payload).ok()?;
+    Some(Evict {
+        uid: shared_uid(payload, evict.uid.0)?,
+        node: evict.node,
+        generation: evict.generation,
+        seq: evict.seq,
+    })
+}
+
+pub(super) fn decode_sync(payload: &Bytes) -> Option<SyncFrame> {
+    let frame = postcard::from_bytes::<BorrowedSyncFrame<'_>>(payload).ok()?;
+    Some(match frame {
+        BorrowedSyncFrame::Begin {
+            node,
+            generation,
+            revision,
+            count,
+        } => SyncFrame::Begin {
+            node,
+            generation,
+            revision,
+            count,
+        },
+        BorrowedSyncFrame::Entry {
+            node,
+            generation,
+            revision,
+            uid,
+            seq,
+        } => SyncFrame::Entry {
+            node,
+            generation,
+            revision,
+            uid: shared_uid(payload, uid.0)?,
+            seq,
+        },
+        BorrowedSyncFrame::End {
+            node,
+            generation,
+            revision,
+            count,
+        } => SyncFrame::End {
+            node,
+            generation,
+            revision,
+            count,
+        },
+        BorrowedSyncFrame::Empty {
+            node,
+            generation,
+            revision,
+        } => SyncFrame::Empty {
+            node,
+            generation,
+            revision,
+        },
+    })
+}
+
+fn shared_uid(payload: &Bytes, uid: &[u8]) -> Option<Uid> {
+    let start = (uid.as_ptr() as usize).checked_sub(payload.as_ptr() as usize)?;
+    let end = start.checked_add(uid.len())?;
+    (end <= payload.len()).then(|| Uid(payload.slice(start..end)))
+}

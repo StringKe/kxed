@@ -1,0 +1,273 @@
+use super::graph_worker::{
+    finish_graph_worker, run_child, run_mapper, run_reducer, GraphWorkerDone,
+};
+use super::worker::{finish_worker, run_worker, WorkerDone};
+use super::{admit_occurrence, CronAdmissionDone, RuntimeShared};
+use crate::capacity::{CapacityLease, CapacityPool};
+use crate::entry::{Entry, StoredOutcome, WorkItem};
+use crate::{TaskFuture, TaskStatus};
+use futures_util::StreamExt;
+use std::future::pending;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use tokio::time::Instant;
+
+pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
+    let mut workers =
+        futures_util::stream::FuturesUnordered::<TaskFuture<'static, SchedulerDone>>::new();
+    let mut linked = futures_util::stream::FuturesUnordered::new();
+    let mut promotion: Option<TaskFuture<'static, PromotionDone>> = None;
+    let mut promoting: Option<Arc<Entry>> = None;
+    let mut cron_admission: Option<TaskFuture<'static, CronAdmissionDone>> = None;
+    loop {
+        let now = Instant::now();
+        shared.expire_results(now);
+        shared.expire_ready_deadlines(now);
+        shared.settle_graphs(now);
+        for entry in shared.take_linked() {
+            linked.push(wait_linked(entry));
+        }
+        if shared.stopping.load(Ordering::Acquire) {
+            if let Some(entry) = promoting.take() {
+                shared.cancel(&entry);
+            }
+            promotion.take();
+            cron_admission.take();
+            shared.cancel_all();
+            workers.clear();
+            linked.clear();
+            shared.expire_all();
+            break;
+        }
+        if shared.draining.load(Ordering::Acquire) {
+            shared.cancel_scheduled();
+            if let Some(entry) = promoting.take() {
+                shared.cancel(&entry);
+                promotion.take();
+            }
+        } else {
+            shared.promote_retries(now);
+        }
+        if promotion.is_none() && !shared.draining.load(Ordering::Acquire) {
+            if let Some((entry, work)) = shared.pop_due(now) {
+                promoting = Some(entry.clone());
+                promotion = Some(promote(entry, work, shared.ready_pool.clone()));
+            }
+        }
+        if cron_admission.is_none() && shared.external_open.load(Ordering::Acquire) {
+            if let Some(pending) = shared.cron.take_due(now) {
+                cron_admission = Some(Box::pin(admit_occurrence(shared.clone(), pending)));
+            }
+        }
+        while workers.len() < shared.settings.running_concurrency {
+            if let Some(job) = shared.pop_reducer() {
+                workers.push(Box::pin(async move {
+                    SchedulerDone::Graph(run_reducer(job).await)
+                }));
+                continue;
+            }
+            if let Some((entry, work)) = shared.pop_ready() {
+                if work.deadline.is_some_and(|deadline| now >= deadline) {
+                    shared.finish(
+                        entry,
+                        TaskStatus::DeadlineExceeded,
+                        StoredOutcome::DeadlineExceeded,
+                    );
+                    continue;
+                }
+                shared.start_running(entry.clone());
+                if work.runner.mode() == crate::TaskMode::Normal {
+                    let adapter = shared.adapter.clone();
+                    workers.push(Box::pin(async move {
+                        SchedulerDone::Normal(Box::new(run_worker(entry, work, adapter).await))
+                    }));
+                } else {
+                    let job = shared.start_graph(entry, work);
+                    workers.push(Box::pin(async move {
+                        SchedulerDone::Graph(run_mapper(job).await)
+                    }));
+                }
+                continue;
+            }
+            if let Some((root, work)) = shared.pop_graph_child(now) {
+                let adapter = shared.adapter.clone();
+                workers.push(Box::pin(async move {
+                    SchedulerDone::Graph(run_child(root, work, adapter).await)
+                }));
+                continue;
+            }
+            break;
+        }
+        let timer = shared.next_timer(promotion.is_none(), cron_admission.is_none());
+        tokio::select! {
+            done = next_worker(&mut workers) => finish_done(&shared, done),
+            entry = next_linked(&mut linked) => {
+                if let Some(entry) = entry {
+                    shared.cancel(&entry);
+                }
+            },
+            done = next_promotion(&mut promotion) => {
+                promotion.take();
+                promoting = None;
+                finish_promotion(&shared, done);
+            }
+            _ = next_cron_admission(&mut cron_admission) => {
+                cron_admission.take();
+            }
+            _ = wait_timer(timer) => {},
+            _ = shared.notify.notified() => {},
+        }
+    }
+    shared.done.store(true, Ordering::Release);
+    shared.done_notify.notify_waiters();
+    shared.idle.notify_waiters();
+}
+
+fn promote(
+    entry: Arc<Entry>,
+    work: WorkItem,
+    pool: CapacityPool,
+) -> TaskFuture<'static, PromotionDone> {
+    Box::pin(async move {
+        let result = if entry.cancellation.is_cancelled() {
+            PromotionResult::Cancelled
+        } else if let Some(deadline) = work.deadline {
+            tokio::select! {
+                _ = entry.cancellation.cancelled() => PromotionResult::Cancelled,
+                result = tokio::time::timeout_at(deadline, pool.acquire_raw(work.payload.len())) => {
+                    match result {
+                        Err(_) => PromotionResult::Deadline,
+                        Ok(Ok(lease)) => PromotionResult::Ready(lease),
+                        Ok(Err(_)) => PromotionResult::Lost,
+                    }
+                }
+            }
+        } else {
+            tokio::select! {
+                _ = entry.cancellation.cancelled() => PromotionResult::Cancelled,
+                result = pool.acquire_raw(work.payload.len()) => match result {
+                    Ok(lease) => PromotionResult::Ready(lease),
+                    Err(_) => PromotionResult::Lost,
+                }
+            }
+        };
+        PromotionDone {
+            entry,
+            work,
+            result,
+        }
+    })
+}
+
+struct PromotionDone {
+    entry: Arc<Entry>,
+    work: WorkItem,
+    result: PromotionResult,
+}
+
+enum PromotionResult {
+    Ready(CapacityLease),
+    Cancelled,
+    Deadline,
+    Lost,
+}
+
+fn finish_promotion(shared: &RuntimeShared, mut done: PromotionDone) {
+    match done.result {
+        PromotionResult::Ready(lease) => {
+            done.work.payload_lease = lease;
+            if done.entry.put_promoted_work(done.work) {
+                shared.push_ready(done.entry);
+            }
+        }
+        PromotionResult::Cancelled => {
+            shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
+        }
+        PromotionResult::Deadline => {
+            shared.finish(
+                done.entry,
+                TaskStatus::DeadlineExceeded,
+                StoredOutcome::DeadlineExceeded,
+            );
+        }
+        PromotionResult::Lost => {
+            shared.finish(done.entry, TaskStatus::Lost, StoredOutcome::Lost);
+        }
+    }
+}
+
+async fn next_worker(
+    workers: &mut futures_util::stream::FuturesUnordered<TaskFuture<'static, SchedulerDone>>,
+) -> SchedulerDone {
+    if workers.is_empty() {
+        pending().await
+    } else {
+        workers.next().await.expect("worker set is non-empty")
+    }
+}
+
+enum SchedulerDone {
+    Normal(Box<WorkerDone>),
+    Graph(GraphWorkerDone),
+}
+
+fn finish_done(shared: &RuntimeShared, done: SchedulerDone) {
+    match done {
+        SchedulerDone::Normal(done) => finish_worker(shared, *done),
+        SchedulerDone::Graph(done) => finish_graph_worker(shared, done),
+    }
+}
+
+async fn next_promotion(
+    promotion: &mut Option<TaskFuture<'static, PromotionDone>>,
+) -> PromotionDone {
+    match promotion {
+        Some(future) => future.await,
+        None => pending().await,
+    }
+}
+
+async fn next_cron_admission(
+    admission: &mut Option<TaskFuture<'static, CronAdmissionDone>>,
+) -> CronAdmissionDone {
+    match admission {
+        Some(future) => future.await,
+        None => pending().await,
+    }
+}
+
+fn wait_linked(entry: Arc<Entry>) -> TaskFuture<'static, Option<Arc<Entry>>> {
+    Box::pin(async move {
+        let linked = entry.linked_cancellation()?;
+        loop {
+            let changed = entry.changed.notified();
+            if entry.is_terminal() {
+                return None;
+            }
+            tokio::select! {
+                _ = linked.cancelled() => return Some(entry),
+                _ = changed => {},
+            }
+        }
+    })
+}
+
+async fn next_linked(
+    linked: &mut futures_util::stream::FuturesUnordered<TaskFuture<'static, Option<Arc<Entry>>>>,
+) -> Option<Arc<Entry>> {
+    if linked.is_empty() {
+        pending().await
+    } else {
+        linked
+            .next()
+            .await
+            .expect("linked cancellation set is non-empty")
+    }
+}
+
+async fn wait_timer(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => pending().await,
+    }
+}

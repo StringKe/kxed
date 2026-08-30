@@ -1,0 +1,5 @@
+error[E0433]: cannot find `FabricConfig` in `kxed`
+ --> tests/ui/fail/fabric_config_private.rs:2:19
+  |
+2 |     let _ = kxed::FabricConfig::with_ephemeral_ports();
+  |                   ^^^^^^^^^^^^ could not find `FabricConfig` in `kxed`

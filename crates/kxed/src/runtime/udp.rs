@@ -1,0 +1,174 @@
+use super::types::Runtime;
+#[cfg(test)]
+use super::udp_bindings::UDP_BINDING_SHARDS;
+use super::udp_bindings::{UdpBinding, UDP_EXPIRY_BATCH};
+use crate::{Bytes, Reject, UdpFrameSink, Uid, MAX_UDP_PAYLOAD};
+use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Instant;
+
+impl Runtime {
+    pub(crate) fn push_udp(
+        &self,
+        src: SocketAddr,
+        bytes: Bytes,
+    ) -> std::result::Result<(), Reject> {
+        if bytes.len() > MAX_UDP_PAYLOAD {
+            return Err(Reject::TooLarge);
+        }
+        let sender = self.udp_out.load_full().ok_or(Reject::Closed)?;
+        sender.try_send(src, bytes)
+    }
+
+    pub(crate) fn bind_udp(
+        self: &Arc<Self>,
+        src: SocketAddr,
+        uid: Uid,
+    ) -> std::result::Result<(), Reject> {
+        if uid.0.len() > kxed_presence::MAX_UID_BYTES {
+            self.udp_bindings.record_too_large_reject();
+            return Err(Reject::TooLarge);
+        }
+        let udp_out = self.udp_out.load_full().ok_or_else(|| {
+            self.udp_bindings.record_closed_reject();
+            Reject::Closed
+        })?;
+        if !self.udp_bindings.open.load(Ordering::Acquire) {
+            self.udp_bindings.record_closed_reject();
+            return Err(Reject::Closed);
+        }
+
+        let lifecycle = self.udp_bindings.lifecycle.read();
+        if !self.udp_bindings.open.load(Ordering::Acquire) {
+            self.udp_bindings.record_closed_reject();
+            return Err(Reject::Closed);
+        }
+        let mut bindings = self.udp_bindings.shard(&src).lock();
+        let added = !bindings.contains_key(&src);
+        if added && !self.udp_bindings.try_reserve_new() {
+            self.udp_bindings.record_capacity_reject();
+            return Err(Reject::Busy);
+        }
+
+        let id = self.presence.conns.alloc();
+        let sink = UdpFrameSink::new(src, udp_out);
+        if let Err(error) =
+            self.presence
+                .bind_user_with_limit(uid.clone(), id, sink, MAX_UDP_PAYLOAD)
+        {
+            if added {
+                self.udp_bindings.release(1);
+            }
+            if let Err(rollback) = self.presence.unbind_user(&uid, id) {
+                tracing::warn!(?rollback, "failed UDP bind rollback was partial");
+            }
+            return Err(error);
+        }
+        let old = bindings.insert(
+            src,
+            UdpBinding {
+                uid,
+                id,
+                last_seen: Instant::now(),
+            },
+        );
+        drop(bindings);
+        drop(lifecycle);
+        if added {
+            self.connection_count_add(1);
+            self.publish_connection_count();
+        }
+        if let Some(old) = old {
+            if let Err(error) = self.presence.unbind_user(&old.uid, old.id) {
+                tracing::warn!(?error, "UDP address rebind presence eviction was partial");
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn touch_udp(&self, src: SocketAddr) {
+        if !self.udp_bindings.open.load(Ordering::Relaxed) {
+            return;
+        }
+        if let Some(binding) = self.udp_bindings.shard(&src).lock().get_mut(&src) {
+            binding.last_seen = Instant::now();
+        }
+    }
+
+    pub(crate) fn collect_expired_udp(
+        &self,
+        shard_index: usize,
+        expired: &mut Vec<UdpBinding>,
+    ) -> bool {
+        let _lifecycle = self.udp_bindings.lifecycle.read();
+        if !self.udp_bindings.open.load(Ordering::Acquire) {
+            return false;
+        }
+        let now = Instant::now();
+        let mut keys = [None; UDP_EXPIRY_BATCH];
+        let mut key_count = 0;
+        let mut shard = self.udp_bindings.shards[shard_index].lock();
+        for (src, binding) in shard.iter() {
+            if now.saturating_duration_since(binding.last_seen) < self.udp_idle_timeout {
+                continue;
+            }
+            keys[key_count] = Some(*src);
+            key_count += 1;
+            if key_count == UDP_EXPIRY_BATCH {
+                break;
+            }
+        }
+        for src in keys.into_iter().take(key_count).flatten() {
+            if let Some(binding) = shard.remove(&src) {
+                expired.push(binding);
+            }
+        }
+        key_count == UDP_EXPIRY_BATCH
+    }
+
+    pub(crate) fn finish_expired_udp(&self, expired: &mut Vec<UdpBinding>) {
+        let removed = expired.len() as u64;
+        if removed > 0 {
+            self.connection_count_sub(removed);
+            self.publish_connection_count();
+        }
+        for binding in expired.drain(..) {
+            if let Err(error) = self.presence.unbind_user(&binding.uid, binding.id) {
+                tracing::warn!(?error, "expired UDP presence eviction was partial");
+            }
+        }
+        self.udp_bindings.release(removed as usize);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn expire_udp(&self) {
+        let mut expired = Vec::with_capacity(UDP_EXPIRY_BATCH);
+        for shard in 0..UDP_BINDING_SHARDS {
+            while self.collect_expired_udp(shard, &mut expired) {
+                self.finish_expired_udp(&mut expired);
+            }
+            self.finish_expired_udp(&mut expired);
+        }
+    }
+
+    pub(crate) fn clear_udp_bindings(&self) {
+        self.udp_bindings.open.store(false, Ordering::Release);
+        drop(self.udp_out.swap(None));
+        let lifecycle = self.udp_bindings.lifecycle.write();
+        let removed = self.udp_bindings.count.swap(0, Ordering::AcqRel) as u64;
+        for shard in &self.udp_bindings.shards {
+            let bindings = std::mem::take(&mut *shard.lock());
+            for binding in bindings.into_values() {
+                if let Err(error) = self.presence.unbind_user(&binding.uid, binding.id) {
+                    tracing::warn!(?error, "shutdown UDP presence eviction was partial");
+                }
+            }
+        }
+        drop(lifecycle);
+        if removed > 0 {
+            self.connection_count_sub(removed);
+            self.publish_connection_count();
+        }
+    }
+}

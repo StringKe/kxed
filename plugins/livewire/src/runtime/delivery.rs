@@ -1,0 +1,47 @@
+use crate::{Assets, Effect, Html};
+
+use super::{outbound, RuntimeError, RuntimeInner};
+
+#[derive(Clone, Debug)]
+pub(super) struct EffectDelivery {
+    pub effect: Effect,
+    pub assets: Assets,
+}
+
+impl EffectDelivery {
+    pub fn new(effect: Effect) -> Self {
+        Self {
+            effect,
+            assets: Assets::default(),
+        }
+    }
+
+    pub fn morph(target: impl Into<String>, html: Html) -> Self {
+        let assets = html.assets().clone();
+        Self {
+            effect: Effect::Morph {
+                target: target.into(),
+                html: html.into_string(),
+            },
+            assets,
+        }
+    }
+}
+
+impl RuntimeInner {
+    pub(super) fn check_delivery(
+        &self,
+        delivery: &EffectDelivery,
+    ) -> Result<Vec<crate::AssetDescriptor>, RuntimeError> {
+        let assets = delivery.assets.descriptors();
+        outbound::validate_delivery(&delivery.effect, &assets, &self.config)?;
+        Ok(assets)
+    }
+
+    pub(super) fn register_delivery(&self, delivery: &EffectDelivery) {
+        self.assets
+            .lock()
+            .expect("Livewire asset registry")
+            .extend(&delivery.assets);
+    }
+}

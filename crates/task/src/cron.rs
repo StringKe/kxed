@@ -1,0 +1,116 @@
+use crate::{TaskFuture, TaskHandle, TaskId, TaskSpec};
+use std::fmt::{Debug, Formatter};
+use std::sync::Arc;
+
+mod error;
+mod id;
+
+pub use error::{CronControlError, CronLookupError, CronReadError, CronScheduleError};
+pub use id::{
+    CronOccurrenceCursor, CronOccurrenceId, CronScheduleId, ParseCronOccurrenceIdError,
+    ParseCronScheduleIdError,
+};
+
+pub const MAX_CRON_OCCURRENCE_PAGE: usize = 32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CronCancelOutcome {
+    Cancelled,
+    AlreadyCancelled,
+}
+
+pub struct CronOccurrence<T: TaskSpec> {
+    occurrence_id: CronOccurrenceId,
+    task_id: TaskId,
+    handle: TaskHandle<T>,
+}
+
+impl<T: TaskSpec> CronOccurrence<T> {
+    pub(crate) fn new(occurrence_id: CronOccurrenceId, handle: TaskHandle<T>) -> Self {
+        Self {
+            occurrence_id,
+            task_id: handle.id(),
+            handle,
+        }
+    }
+
+    pub const fn occurrence_id(&self) -> CronOccurrenceId {
+        self.occurrence_id
+    }
+
+    pub const fn task_id(&self) -> TaskId {
+        self.task_id
+    }
+
+    pub fn handle(&self) -> &TaskHandle<T> {
+        &self.handle
+    }
+
+    pub fn into_handle(self) -> TaskHandle<T> {
+        self.handle
+    }
+}
+
+impl<T: TaskSpec> Clone for CronOccurrence<T> {
+    fn clone(&self) -> Self {
+        Self {
+            occurrence_id: self.occurrence_id,
+            task_id: self.task_id,
+            handle: self.handle.clone(),
+        }
+    }
+}
+
+pub struct CronHandle<T: TaskSpec> {
+    id: CronScheduleId,
+    control: Arc<dyn CronControl<T>>,
+}
+
+impl<T: TaskSpec> CronHandle<T> {
+    pub(crate) fn new(id: CronScheduleId, control: Arc<dyn CronControl<T>>) -> Self {
+        Self { id, control }
+    }
+
+    pub const fn id(&self) -> CronScheduleId {
+        self.id
+    }
+
+    pub async fn cancel(&self) -> Result<CronCancelOutcome, CronControlError> {
+        self.control.cancel().await
+    }
+
+    pub async fn occurrences(
+        &self,
+        cursor: CronOccurrenceCursor,
+        limit: usize,
+    ) -> Result<Vec<CronOccurrence<T>>, CronReadError> {
+        self.control.occurrences(cursor, limit).await
+    }
+}
+
+impl<T: TaskSpec> Clone for CronHandle<T> {
+    fn clone(&self) -> Self {
+        Self {
+            id: self.id,
+            control: self.control.clone(),
+        }
+    }
+}
+
+impl<T: TaskSpec> Debug for CronHandle<T> {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("CronHandle")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
+    }
+}
+
+pub(crate) trait CronControl<T: TaskSpec>: Send + Sync + 'static {
+    fn cancel(&self) -> TaskFuture<'_, Result<CronCancelOutcome, CronControlError>>;
+    fn occurrences(
+        &self,
+        cursor: CronOccurrenceCursor,
+        limit: usize,
+    ) -> TaskFuture<'_, Result<Vec<CronOccurrence<T>>, CronReadError>>;
+}

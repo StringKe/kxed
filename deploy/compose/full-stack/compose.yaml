@@ -1,0 +1,188 @@
+name: kxed-full-stack
+
+services:
+  app:
+    image: ${KXED_IMAGE:-kxed-full-backend:local}
+    build:
+      context: ../../..
+      dockerfile: examples/full-backend/Dockerfile
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    environment:
+      KXED_ENV: production
+      KXED__SERVER__PUBLIC__ENABLED: "true"
+      KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
+      KXED__SERVER__TCP__BIND: 0.0.0.0:19443
+      KXED__SERVER__UDP__BIND: 0.0.0.0:19444
+      KXED__TASKS__EXECUTION__ENABLED: "true"
+      KXED__TASKS__CONCURRENCY: "256"
+      KXED__TASKS__SCHEDULING__ENABLED: "true"
+      KXED__FABRIC__CLUSTER__BIND: 127.0.0.1:7900
+      KXED__FABRIC__GOSSIP__BIND: 127.0.0.1:7901
+      KXED__FABRIC__SEEDS: ""
+      KXED_CONFIG_DIR: /run/kxed-config
+    secrets:
+      - source: resources_config
+        target: /run/kxed-config/resources.toml
+      - source: database_config
+        target: /run/kxed-config/database.toml
+      - source: redis_config
+        target: /run/kxed-config/redis.toml
+      - source: session_config
+        target: /run/kxed-config/session.toml
+    networks:
+      - frontend
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - --fail
+        - --silent
+        - http://127.0.0.1:8080/readyz
+      interval: 5s
+      timeout: 2s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.29.1-alpine@sha256:42a516af16b852e33b7682d5ef8acbd5d13fe08fecadc7ed98605ba5e3b26ab8
+    init: true
+    user: "nginx:nginx"
+    read_only: true
+    cap_drop:
+      - ALL
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+      - /var/cache/nginx:rw,noexec,nosuid,uid=101,gid=101,mode=0700,size=16m
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "127.0.0.1:${KXED_HTTP_PORT:-8080}:8080/tcp"
+      - "127.0.0.1:${KXED_TCP_PORT:-9443}:9443/tcp"
+      - "127.0.0.1:${KXED_UDP_PORT:-9444}:9444/udp"
+    networks:
+      - frontend
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - wget
+        - --quiet
+        - --output-document=/dev/null
+        - http://127.0.0.1:8080/readyz
+      interval: 5s
+      timeout: 2s
+      retries: 12
+      start_period: 2s
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
+    init: true
+    user: "70:70"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+      - /var/lib/postgresql/data:rw,nosuid,nodev,uid=70,gid=70,mode=0700,size=512m
+      - /var/run/postgresql:rw,nosuid,nodev,uid=70,gid=70,mode=0770,size=16m
+    environment:
+      POSTGRES_DB: kxed
+      POSTGRES_USER: kxed
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      PGDATA: /var/lib/postgresql/data
+    secrets:
+      - postgres_password
+    networks:
+      - data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready --quiet --username kxed --dbname kxed
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
+  redis:
+    image: redis:8.2.1-alpine@sha256:987c376c727652f99625c7d205a1cba3cb2c53b92b0b62aade2bd48ee1593232
+    init: true
+    user: "999:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+      - /data:rw,nosuid,nodev,noexec,uid=999,gid=1000,mode=0700,size=64m
+    command:
+      - /bin/sh
+      - -ec
+      - exec redis-server --save '' --appendonly no --requirepass "$$(cat /run/secrets/redis_password)"
+    secrets:
+      - redis_password
+    networks:
+      - data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -qx PONG
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 2s
+    restart: unless-stopped
+
+networks:
+  frontend:
+  data:
+    internal: true
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password
+  database_config:
+    file: ./secrets/database.toml
+  redis_password:
+    file: ./secrets/redis_password
+  redis_config:
+    file: ./secrets/redis.toml
+  session_config:
+    file: ./secrets/session.toml
+  resources_config:
+    file: ./secrets/resources.toml

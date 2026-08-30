@@ -1,0 +1,125 @@
+use kxed_core::plugin::{
+    LifecyclePhase, Plugin, PluginBuild, PluginDependencies, PluginFuture, PluginManager,
+    PluginStart,
+};
+use kxed_core::{ConfigLoader, ConfigRepository};
+use kxed_livewire::{
+    ClientKind, ClientMessage, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
+    LivewireRuntime, MountContext, RenderContext, Viewer, PROTOCOL_VERSION,
+};
+use kxed_plugin_cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
+use serde_json::json;
+use std::sync::Arc;
+
+struct ConsumerState {
+    cache: Arc<LocalCache>,
+}
+
+struct ConsumerPlugin {
+    repository: Option<ConfigRepository>,
+}
+
+struct DirectPage {
+    visits: u64,
+}
+
+impl LiveComponent for DirectPage {
+    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        assert_eq!(context.path(), "/direct");
+        Box::pin(async { Ok(()) })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async move {
+            if event.target != "visit" {
+                return Err("unexpected event".to_string());
+            }
+            self.visits += 1;
+            Ok(())
+        })
+    }
+
+    fn render(&self, _context: RenderContext<'_>) -> Html {
+        Html::text(&format!("visits={}", self.visits))
+    }
+}
+
+impl Plugin for ConsumerPlugin {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.require::<CachePlugin>();
+    }
+
+    fn build(&mut self, ctx: &mut PluginBuild) -> kxed_core::plugin::PluginResult {
+        let repository = self.repository.take().expect("config repository");
+        ctx.provide(repository)?;
+        Ok(())
+    }
+
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let cache = ctx.state::<LocalCache>()?;
+            ctx.provide(ConsumerState { cache })?;
+            Ok(())
+        })
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let repository = ConfigLoader::new()
+        .read_files(false)
+        .read_dotenv(false)
+        .read_process_environment(false)
+        .load()?;
+    let mut manager = PluginManager::new();
+    manager.register(CachePlugin::new())?;
+    manager.register(ConsumerPlugin {
+        repository: Some(repository),
+    })?;
+    manager.boot().await?;
+
+    assert!(manager.readiness().is_ready());
+    assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Ready);
+    let consumer = manager.app_state().require::<ConsumerState>()?;
+    let key: CacheKey = Arc::from("direct:consumer");
+    let value: CacheValue = Arc::from(&b"composable"[..]);
+    consumer.cache.insert(key.clone(), value.clone()).await;
+    let loaded = consumer.cache.get(&key).await.expect("cache value");
+    assert!(Arc::ptr_eq(&value, &loaded));
+
+    manager.shutdown().await?;
+    assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Stopped);
+    assert!(consumer.cache.get(&key).await.is_none());
+
+    let livewire = LivewireRuntime::default();
+    livewire.page("/direct", || DirectPage { visits: 0 })?;
+    let viewer = Viewer::anonymous();
+    let mounted = livewire.mount("/direct", None, viewer.clone()).await?;
+    let response = livewire
+        .handle(
+            ClientMessage {
+                version: PROTOCOL_VERSION,
+                connection: mounted.connection,
+                page: mounted.page,
+                csrf: mounted.csrf,
+                revision: mounted.revision,
+                event_id: "direct-visit".to_string(),
+                kind: ClientKind::Event,
+                target: "visit".to_string(),
+                payload: json!({}),
+            },
+            &viewer,
+        )
+        .await?;
+    assert!(response.effects[0]
+        .clone()
+        .morph_html()
+        .is_some_and(|html| html == "visits=1"));
+    livewire.shutdown().await?;
+    println!("PASS: direct core, cache, Livewire, and consumer plugin composition");
+    Ok(())
+}

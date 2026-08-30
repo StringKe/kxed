@@ -1,0 +1,187 @@
+use crate::entry::{Entry, WorkItem};
+use crate::TaskId;
+use std::cmp::{Ordering, Reverse};
+use std::collections::{BinaryHeap, HashMap, VecDeque};
+use std::sync::Arc;
+use tokio::time::Instant;
+
+#[derive(Default)]
+pub(super) struct ReadyQueue {
+    order: VecDeque<TaskId>,
+    entries: HashMap<TaskId, Arc<Entry>>,
+}
+
+impl ReadyQueue {
+    pub fn push(&mut self, entry: Arc<Entry>) {
+        if self.order.len() > self.entries.len().saturating_mul(2).saturating_add(64) {
+            self.order.retain(|id| self.entries.contains_key(id));
+        }
+        self.order.push_back(entry.id);
+        self.entries.insert(entry.id, entry);
+    }
+
+    pub fn remove(&mut self, id: TaskId) {
+        self.entries.remove(&id);
+    }
+
+    pub fn drain(&mut self) -> impl Iterator<Item = Arc<Entry>> + '_ {
+        self.entries.drain().map(|(_, entry)| entry)
+    }
+
+    pub fn pop(&mut self) -> Option<(Arc<Entry>, WorkItem)> {
+        while let Some(id) = self.order.pop_front() {
+            let Some(entry) = self.entries.remove(&id) else {
+                continue;
+            };
+            if let Some(work) = entry.take_ready_work() {
+                return Some((entry, work));
+            }
+        }
+        None
+    }
+
+    pub fn expire_due(&mut self, now: Instant) -> Vec<Arc<Entry>> {
+        let ids = self
+            .entries
+            .iter()
+            .filter_map(|(id, entry)| {
+                entry
+                    .queued_deadline()
+                    .is_some_and(|deadline| deadline <= now)
+                    .then_some(*id)
+            })
+            .collect::<Vec<_>>();
+        ids.into_iter()
+            .filter_map(|id| self.entries.remove(&id))
+            .collect()
+    }
+
+    pub fn next_deadline(&self) -> Option<Instant> {
+        self.entries
+            .values()
+            .filter_map(|entry| entry.queued_deadline())
+            .min()
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ScheduledQueue {
+    order: BinaryHeap<Reverse<ScheduleKey>>,
+    entries: HashMap<TaskId, Arc<Entry>>,
+}
+
+impl ScheduledQueue {
+    pub fn push(&mut self, due: Instant, entry: Arc<Entry>) {
+        if self.order.len() > self.entries.len().saturating_mul(2).saturating_add(64) {
+            self.order = self
+                .order
+                .drain()
+                .filter(|key| self.entries.contains_key(&key.0.id))
+                .collect();
+        }
+        self.order.push(Reverse(ScheduleKey { due, id: entry.id }));
+        self.entries.insert(entry.id, entry);
+    }
+
+    pub fn remove(&mut self, id: TaskId) {
+        self.entries.remove(&id);
+    }
+
+    pub fn drain(&mut self) -> impl Iterator<Item = Arc<Entry>> + '_ {
+        self.entries.drain().map(|(_, entry)| entry)
+    }
+
+    pub fn pop_due(&mut self, now: Instant) -> Option<(Arc<Entry>, WorkItem)> {
+        loop {
+            let key = self.order.peek()?.0;
+            if key.due > now {
+                return None;
+            }
+            self.order.pop();
+            let Some(entry) = self.entries.remove(&key.id) else {
+                continue;
+            };
+            if let Some(work) = entry.take_scheduled_work() {
+                return Some((entry, work));
+            }
+        }
+    }
+
+    pub fn next_due(&mut self) -> Option<Instant> {
+        while self
+            .order
+            .peek()
+            .is_some_and(|key| !self.entries.contains_key(&key.0.id))
+        {
+            self.order.pop();
+        }
+        self.order.peek().map(|key| key.0.due)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct RetryQueue {
+    order: BinaryHeap<Reverse<ScheduleKey>>,
+    entries: HashMap<TaskId, Arc<Entry>>,
+}
+
+impl RetryQueue {
+    pub fn push(&mut self, due: Instant, entry: Arc<Entry>) {
+        self.order.push(Reverse(ScheduleKey { due, id: entry.id }));
+        self.entries.insert(entry.id, entry);
+    }
+
+    pub fn remove(&mut self, id: TaskId) {
+        self.entries.remove(&id);
+    }
+
+    pub fn drain(&mut self) -> impl Iterator<Item = Arc<Entry>> + '_ {
+        self.entries.drain().map(|(_, entry)| entry)
+    }
+
+    pub fn promote_due(&mut self, now: Instant) -> Vec<Arc<Entry>> {
+        let mut ready = Vec::new();
+        while let Some(key) = self.order.peek().map(|key| key.0) {
+            if key.due > now {
+                break;
+            }
+            self.order.pop();
+            let Some(entry) = self.entries.remove(&key.id) else {
+                continue;
+            };
+            if entry.retry_ready() {
+                ready.push(entry);
+            }
+        }
+        ready
+    }
+
+    pub fn next_due(&mut self) -> Option<Instant> {
+        while self
+            .order
+            .peek()
+            .is_some_and(|key| !self.entries.contains_key(&key.0.id))
+        {
+            self.order.pop();
+        }
+        self.order.peek().map(|key| key.0.due)
+    }
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+struct ScheduleKey {
+    due: Instant,
+    id: TaskId,
+}
+
+impl Ord for ScheduleKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (self.due, self.id).cmp(&(other.due, other.id))
+    }
+}
+
+impl PartialOrd for ScheduleKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}

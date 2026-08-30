@@ -1,0 +1,93 @@
+pub(crate) const UDP_BINDING_SHARDS: usize = 64;
+const UDP_BINDING_CAPACITY: usize = 4096;
+pub(crate) const UDP_EXPIRY_BATCH: usize = 64;
+type UdpBindingShard = Mutex<HashMap<SocketAddr, UdpBinding>>;
+
+pub(crate) struct UdpBinding {
+    pub(super) uid: Uid,
+    pub(super) id: ConnId,
+    pub(super) last_seen: Instant,
+}
+
+pub(crate) struct UdpBindingRegistry {
+    pub(super) open: AtomicBool,
+    pub(super) lifecycle: RwLock<()>,
+    pub(super) shards: Box<[UdpBindingShard]>,
+    hash: std::collections::hash_map::RandomState,
+    pub(super) count: std::sync::atomic::AtomicUsize,
+    pub(super) capacity_rejects: std::sync::atomic::AtomicU64,
+    pub(super) closed_rejects: std::sync::atomic::AtomicU64,
+    pub(super) too_large_rejects: std::sync::atomic::AtomicU64,
+}
+
+impl UdpBindingRegistry {
+    pub(super) fn new() -> Self {
+        Self {
+            open: AtomicBool::new(true),
+            lifecycle: RwLock::new(()),
+            shards: (0..UDP_BINDING_SHARDS)
+                .map(|_| Mutex::new(HashMap::new()))
+                .collect(),
+            hash: std::collections::hash_map::RandomState::new(),
+            count: std::sync::atomic::AtomicUsize::new(0),
+            capacity_rejects: std::sync::atomic::AtomicU64::new(0),
+            closed_rejects: std::sync::atomic::AtomicU64::new(0),
+            too_large_rejects: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    fn shard_index(&self, src: &SocketAddr) -> usize {
+        self.hash.hash_one(src) as usize % self.shards.len()
+    }
+
+    pub(super) fn shard(&self, src: &SocketAddr) -> &UdpBindingShard {
+        &self.shards[self.shard_index(src)]
+    }
+
+    pub(super) fn try_reserve_new(&self) -> bool {
+        self.count
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+                (count < UDP_BINDING_CAPACITY).then_some(count + 1)
+            })
+            .is_ok()
+    }
+
+    pub(super) fn release(&self, removed: usize) {
+        if removed == 0 {
+            return;
+        }
+        let _ = self
+            .count
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+                Some(count.saturating_sub(removed))
+            });
+    }
+
+    pub(super) fn count(&self) -> usize {
+        self.count.load(Ordering::Acquire)
+    }
+
+    pub(super) fn record_capacity_reject(&self) {
+        self.capacity_rejects.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(super) fn record_closed_reject(&self) {
+        self.closed_rejects.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(super) fn record_too_large_reject(&self) {
+        self.too_large_rejects.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.count() == 0
+    }
+}
+use crate::{ConnId, Uid};
+use parking_lot::{Mutex, RwLock};
+use std::collections::HashMap;
+use std::hash::BuildHasher;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;

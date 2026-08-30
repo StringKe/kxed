@@ -1,0 +1,194 @@
+use crate::protocol;
+use crate::{
+    __event_codec, event_json_from_parts, event_json_result, postcard_bytes, validate_binary_frame,
+    Bytes, ClientFrame, ConnectionWire, Dest, Event, EventJsonError, Reject, Runtime, TopicFanout,
+    TopicSnapshot, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
+};
+use axum::extract::ws::Utf8Bytes;
+use kxed_presence::{EventJsonError as PresenceEventJsonError, FrameSendError, FrameSink};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+pub(crate) fn event_frame<E: Event>(event: &E) -> std::result::Result<ClientFrame, Reject> {
+    let body = postcard_bytes(event)?;
+    Ok(ClientFrame::event(__event_codec(E::IDENTITY), body))
+}
+
+pub(crate) fn websocket_event_frame<E: Event>(
+    event: &E,
+) -> std::result::Result<ClientFrame, Reject> {
+    let body = postcard_bytes(event)?;
+    let websocket = event_json_result(E::KIND, event).map_err(EventJsonError::reject)?;
+    Ok(ClientFrame::event_with_websocket(
+        __event_codec(E::IDENTITY),
+        body,
+        websocket,
+    ))
+}
+
+pub(crate) fn event_json_bytes(
+    frame: &ClientFrame,
+) -> std::result::Result<Bytes, PresenceEventJsonError> {
+    frame.websocket_bytes(|codec, body| {
+        event_json_from_parts(codec, body).map_err(map_event_json_error)
+    })
+}
+
+pub(crate) fn event_websocket_text(
+    frame: &ClientFrame,
+) -> std::result::Result<Utf8Bytes, PresenceEventJsonError> {
+    frame.websocket_text(|| {
+        let json = event_json_bytes(frame)?;
+        validated_websocket_text(json, || record_event_utf8_validation(frame))
+    })
+}
+
+pub(crate) fn validated_websocket_text(
+    json: Bytes,
+    on_validation: impl FnOnce(),
+) -> std::result::Result<Utf8Bytes, PresenceEventJsonError> {
+    if json.len() > protocol::http::MAX_WEBSOCKET_PAYLOAD {
+        return Err(PresenceEventJsonError::TooLarge);
+    }
+    on_validation();
+    Utf8Bytes::try_from(json).map_err(|_| PresenceEventJsonError::Encode)
+}
+
+#[inline]
+fn record_event_utf8_validation(_frame: &ClientFrame) {
+    #[cfg(test)]
+    if matches!(_frame, ClientFrame::Event { codec, .. } if *codec == UTF8_PROBE_CODEC) {
+        UTF8_PROBE_VALIDATIONS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+pub(crate) const UTF8_PROBE_CODEC: [u8; 16] = [0xa5; 16];
+#[cfg(test)]
+pub(crate) static UTF8_PROBE_VALIDATIONS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+pub(crate) fn event_json_reject(error: PresenceEventJsonError) -> Reject {
+    error.reject()
+}
+
+pub(crate) fn event_json_category(error: PresenceEventJsonError) -> &'static str {
+    match error {
+        PresenceEventJsonError::MissingCodec => "missing_codec",
+        PresenceEventJsonError::Decode => "decode",
+        PresenceEventJsonError::Encode => "encode",
+        PresenceEventJsonError::TooLarge => "too_large",
+    }
+}
+
+fn map_event_json_error(error: EventJsonError) -> PresenceEventJsonError {
+    match error {
+        EventJsonError::MissingCodec => PresenceEventJsonError::MissingCodec,
+        EventJsonError::Decode => PresenceEventJsonError::Decode,
+        EventJsonError::Encode => PresenceEventJsonError::Encode,
+        EventJsonError::TooLarge => PresenceEventJsonError::TooLarge,
+    }
+}
+
+pub(crate) fn push_with_runtime<E: Event>(
+    runtime: &Arc<Runtime>,
+    uid: &Uid,
+    event: &E,
+) -> std::result::Result<(), Reject> {
+    if !runtime.is_operational() {
+        return Err(Reject::Closed);
+    }
+    let ClientFrame::Event { codec, body, .. } = event_frame(event)? else {
+        unreachable!();
+    };
+    runtime
+        .fabric
+        .tell_tagged(Dest::User(uid.clone()), KIND_CONNECTION_EVENT, codec, body)
+}
+
+pub(crate) fn broadcast_with_runtime<E: Event>(
+    runtime: &Arc<Runtime>,
+    topic: &str,
+    event: &E,
+) -> std::result::Result<(), Reject> {
+    if !runtime.is_operational() {
+        return Err(Reject::Closed);
+    }
+    if topic.len() > u16::MAX as usize {
+        return Err(Reject::TooLarge);
+    }
+    let connections = runtime.topics.snapshot(topic);
+    let frame = if connections.has_websocket() {
+        websocket_event_frame(event)?
+    } else {
+        event_frame(event)?
+    };
+    let destination = connections.destination(topic);
+    let local = fanout_connections(&runtime.topics, topic, connections, frame.clone());
+    let ClientFrame::Event { codec, body, .. } = frame else {
+        unreachable!();
+    };
+    let remote =
+        runtime
+            .fabric
+            .tell_tagged(Dest::Topic(destination), KIND_BROADCAST_EVENT, codec, body);
+    if remote.is_ok() && matches!(local, Err(Reject::Busy)) {
+        runtime
+            .fabric
+            .metrics()
+            .topic_partial_busy
+            .fetch_add(1, Ordering::Relaxed);
+    }
+    remote.and(local)
+}
+
+pub(crate) fn fanout_local(
+    topics: &TopicFanout,
+    topic: &str,
+    frame: ClientFrame,
+) -> std::result::Result<(), Reject> {
+    let connections = topics.snapshot(topic);
+    fanout_connections(topics, topic, connections, frame)
+}
+
+fn fanout_connections(
+    topics: &TopicFanout,
+    topic: &str,
+    snapshot: TopicSnapshot,
+    frame: ClientFrame,
+) -> std::result::Result<(), Reject> {
+    let binary_wire_bytes = validate_binary_frame(&frame)?;
+    let websocket_wire_bytes = if snapshot.has_websocket() {
+        Some(ConnectionWire::WebSocket.validate(&frame)?)
+    } else {
+        None
+    };
+    let mut busy = false;
+    let mut closed = Vec::new();
+    let mut frame = Some(frame);
+    let mut sinks = snapshot.connections().iter().peekable();
+    while let Some((id, sink)) = sinks.next() {
+        let wire_bytes = match sink.wire {
+            ConnectionWire::Binary => binary_wire_bytes,
+            ConnectionWire::WebSocket => websocket_wire_bytes.unwrap_or(binary_wire_bytes),
+        };
+        let outbound = if sinks.peek().is_none() {
+            frame.take().expect("topic frame is available")
+        } else {
+            frame.as_ref().expect("topic frame is available").clone()
+        };
+        match sink.sender.try_send(outbound, wire_bytes) {
+            Ok(()) => {}
+            Err(FrameSendError::Full) => busy = true,
+            Err(FrameSendError::Closed) => closed.push(*id),
+        }
+    }
+    if !closed.is_empty() {
+        topics.prune_closed(topic, &closed);
+    }
+    if busy {
+        Err(Reject::Busy)
+    } else {
+        Ok(())
+    }
+}

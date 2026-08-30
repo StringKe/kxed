@@ -1,0 +1,5 @@
+error[E0609]: no field `node_id` on type `RuntimeConfig`
+ --> tests/ui/fail/runtime_config_node_id_private.rs:3:20
+  |
+3 |     let _ = config.node_id;
+  |                    ^^^^^^^ unknown field

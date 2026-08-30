@@ -1,0 +1,5 @@
+error: #[on(Event)] handler must return `()`; omit the return type or use `-> ()`
+ --> tests/ui/fail/on_non_unit.rs:7:34
+  |
+7 | async fn observe(_event: Notice) -> bool {
+  |                                  ^^^^^^^

@@ -1,0 +1,92 @@
+#[task(
+    mode = "normal",
+    output = (),
+    error = String,
+    max_input = 32,
+    max_result = 64,
+    kind = 62001
+)]
+struct EventScopeTask;
+
+impl NormalTask for EventScopeTask {
+    fn run(self, _ctx: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
+        Box::pin(async move { Ok(()) })
+    }
+}
+
+#[tokio::test]
+async fn event_handler_cannot_submit_a_task() {
+    let service = TaskService::new(TaskSettings::default()).expect("task service");
+    let submitted =
+        kxed_core::within_execution_origin(kxed_core::ExecutionOrigin::EventHandler, async {
+            EventScopeTask
+                .submit(&service, TaskOptions::new(64).unwrap())
+                .await
+        })
+        .await;
+    assert!(matches!(submitted, Err(TaskSubmitError::ForbiddenOrigin)));
+    service.shutdown().await.expect("task shutdown");
+}
+
+#[tokio::test]
+async fn topic_churn_defers_snapshot_entry_copies_and_reuses_sinks() {
+    let _probe_guard = TOPIC_WIRE_PROBE_TEST.lock().await;
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    let topic = crate::topic::TOPIC_SNAPSHOT_COPY_PROBE;
+    let (first, mut first_receiver) = new_connection(&runtime);
+    first.join(topic).expect("first join");
+    let held = runtime.topics.snapshot(topic);
+    let stable = held.connections().values().next().unwrap().clone();
+
+    crate::topic::TOPIC_SNAPSHOT_ENTRY_COPIES.store(0, Ordering::Relaxed);
+    let (second, second_receiver) = new_connection(&runtime);
+    second.join(topic).expect("transient join");
+    second.leave(topic).expect("transient leave");
+    assert_eq!(runtime.topics.snapshot(topic).connections().len(), 1);
+    assert_eq!(
+        crate::topic::TOPIC_SNAPSHOT_ENTRY_COPIES.load(Ordering::Relaxed),
+        0
+    );
+
+    second.join(topic).expect("second join");
+    let joined = runtime.topics.snapshot(topic);
+    assert_eq!(joined.connections().len(), 2);
+    assert!(joined
+        .connections()
+        .values()
+        .any(|sink| Arc::ptr_eq(sink, &stable)));
+    assert_eq!(
+        crate::topic::TOPIC_SNAPSHOT_ENTRY_COPIES.load(Ordering::Relaxed),
+        2
+    );
+
+    drop(second_receiver);
+    fanout_local(
+        &runtime.topics,
+        topic,
+        ClientFrame::Bytes(Bytes::from_static(b"probe")),
+    )
+    .expect("fanout with closed sink");
+    first_receiver.try_recv().expect("live sink frame");
+    assert_eq!(
+        crate::topic::TOPIC_SNAPSHOT_ENTRY_COPIES.load(Ordering::Relaxed),
+        2
+    );
+    let pruned = runtime.topics.snapshot(topic);
+    assert_eq!(pruned.connections().len(), 1);
+    assert!(Arc::ptr_eq(
+        pruned.connections().values().next().unwrap(),
+        &stable
+    ));
+    assert_eq!(
+        crate::topic::TOPIC_SNAPSHOT_ENTRY_COPIES.load(Ordering::Relaxed),
+        4
+    );
+
+    second.leave(topic).expect("closed leave");
+    first.leave(topic).expect("first leave");
+    runtime.shutdown().await.expect("shutdown");
+}

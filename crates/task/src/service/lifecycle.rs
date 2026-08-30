@@ -1,0 +1,116 @@
+use super::{ServiceInner, TaskService};
+use crate::TaskControlError;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+use tokio::task::JoinHandle;
+use tokio::time::Instant;
+
+impl TaskService {
+    pub fn close_external(&self) {
+        let _admission = self
+            .inner
+            .runtime
+            .admission
+            .write()
+            .unwrap_or_else(|error| error.into_inner());
+        self.inner
+            .runtime
+            .external_open
+            .store(false, Ordering::Release);
+        self.inner.runtime.cron.close();
+    }
+
+    pub async fn drain(&self) -> Result<(), TaskControlError> {
+        self.drain_for(self.inner.settings.control_deadline).await
+    }
+
+    pub async fn drain_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
+        self.close_external();
+        self.inner.runtime.draining.store(true, Ordering::Release);
+        self.inner.runtime.notify.notify_one();
+        let deadline = Instant::now() + timeout.min(self.inner.settings.control_deadline);
+        loop {
+            let idle = self.inner.runtime.idle.notified();
+            if self.inner.runtime.inflight.load(Ordering::Acquire) == 0 {
+                return Ok(());
+            }
+            tokio::time::timeout_at(deadline, idle)
+                .await
+                .map_err(|_| TaskControlError::Timeout)?;
+        }
+    }
+
+    pub async fn shutdown(&self) -> Result<(), TaskControlError> {
+        self.shutdown_for(self.inner.settings.control_deadline)
+            .await
+    }
+
+    pub async fn shutdown_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
+        self.close_external();
+        self.inner.runtime.stopping.store(true, Ordering::Release);
+        self.inner.runtime.notify.notify_one();
+        let deadline = Instant::now() + timeout.min(self.inner.settings.control_deadline);
+        let result = self.wait_scheduler(deadline).await;
+        if result.is_err() {
+            self.inner.abort_scheduler().await;
+            self.inner.runtime.force_cleanup();
+        }
+        result
+    }
+
+    async fn wait_scheduler(&self, deadline: Instant) -> Result<(), TaskControlError> {
+        loop {
+            let done = self.inner.runtime.done_notify.notified();
+            if self.inner.runtime.done.load(Ordering::Acquire) {
+                break;
+            }
+            tokio::time::timeout_at(deadline, done)
+                .await
+                .map_err(|_| TaskControlError::Timeout)?;
+        }
+        if let Some(mut handle) = self.inner.take_scheduler() {
+            match tokio::time::timeout_at(deadline, &mut handle).await {
+                Ok(Ok(())) => {}
+                Ok(Err(_)) => return Err(TaskControlError::OwnerUnavailable),
+                Err(_) => {
+                    handle.abort();
+                    let _ = handle.await;
+                    return Err(TaskControlError::Timeout);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+impl ServiceInner {
+    fn take_scheduler(&self) -> Option<JoinHandle<()>> {
+        self.scheduler
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+    }
+
+    async fn abort_scheduler(&self) {
+        if let Some(handle) = self.take_scheduler() {
+            handle.abort();
+            let _ = handle.await;
+        }
+    }
+}
+
+impl Drop for ServiceInner {
+    fn drop(&mut self) {
+        self.runtime.external_open.store(false, Ordering::Release);
+        self.runtime.stopping.store(true, Ordering::Release);
+        self.runtime.force_cleanup();
+        if let Some(handle) = self
+            .scheduler
+            .get_mut()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            handle.abort();
+        }
+    }
+}

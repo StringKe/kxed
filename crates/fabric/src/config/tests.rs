@@ -1,0 +1,137 @@
+use super::*;
+use std::collections::HashMap;
+
+#[test]
+fn empty_env_loopback() {
+    let c = FabricConfig::from_vars(|_| None).unwrap();
+    assert_eq!(c.cluster_bind, "127.0.0.1:7900".parse().unwrap());
+    assert_eq!(c.gossip_bind, "127.0.0.1:7901".parse().unwrap());
+    assert_eq!(c.cluster_advertise, c.cluster_bind);
+    assert!(c.seeds.is_empty());
+}
+
+#[test]
+fn explicit_bind_enables_seedless_first_node() {
+    let c =
+        FabricConfig::from_vars(|key| (key == "CLUSTER_BIND").then(|| "127.0.0.1:0".to_string()))
+            .unwrap();
+    assert!(c.seeds.is_empty());
+}
+
+#[test]
+fn pod_ip_alone_keeps_loopback_addresses() {
+    let c =
+        FabricConfig::from_vars(|key| (key == "POD_IP").then(|| "10.0.1.8".to_string())).unwrap();
+    assert_eq!(c.cluster_advertise, "127.0.0.1:7900".parse().unwrap());
+}
+
+#[test]
+fn multicast_pod_ip_is_not_a_valid_advertise_address() {
+    let result = FabricConfig::from_vars(|key| match key {
+        "CLUSTER_BIND" | "GOSSIP_BIND" => Some("0.0.0.0:0".to_string()),
+        "POD_IP" => Some("224.0.0.1".to_string()),
+        _ => None,
+    });
+    assert!(result.is_err());
+}
+
+#[test]
+fn wildcard_refuses_without_pod_ip() {
+    let mut values = HashMap::new();
+    values.insert("CLUSTER_BIND", "0.0.0.0:7900");
+    values.insert("GOSSIP_BIND", "0.0.0.0:7901");
+    assert!(FabricConfig::from_vars(|key| values.get(key).map(ToString::to_string)).is_err());
+}
+
+#[test]
+fn wildcard_with_pod_ip() {
+    let mut values = HashMap::new();
+    values.insert("CLUSTER_BIND", "0.0.0.0:7900");
+    values.insert("GOSSIP_BIND", "0.0.0.0:7901");
+    values.insert("POD_IP", "10.0.1.8");
+    let config = FabricConfig::from_vars(|key| values.get(key).map(ToString::to_string)).unwrap();
+    assert_eq!(config.cluster_advertise, "10.0.1.8:7900".parse().unwrap());
+}
+
+#[test]
+fn repository_accepts_canonical_fabric_paths() {
+    let repository = kxed_core::ConfigLoader::testing()
+        .with_override("fabric.cluster.bind", "0.0.0.0:7900")
+        .unwrap()
+        .with_override("fabric.gossip.bind", "0.0.0.0:7901")
+        .unwrap()
+        .with_override("fabric.pod_ip", "10.0.1.8")
+        .unwrap()
+        .with_override("fabric.seeds", ["seed.internal:7901"])
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = FabricConfig::from_repository(&repository).unwrap();
+    assert_eq!(config.cluster_advertise, "10.0.1.8:7900".parse().unwrap());
+    assert_eq!(config.seeds, ["seed.internal:7901"]);
+}
+
+#[test]
+fn repository_ignores_framework_capability_sections() {
+    let repository = kxed_core::ConfigLoader::testing()
+        .with_override("server.public.enabled", false)
+        .unwrap()
+        .with_override("tasks.execution.enabled", true)
+        .unwrap()
+        .with_override("tasks.scheduling.enabled", false)
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = FabricConfig::from_repository(&repository).unwrap();
+    assert_eq!(config.capabilities, NodeCapabilities::ALL);
+}
+
+#[test]
+fn repository_rejects_unknown_fabric_field() {
+    let repository = kxed_core::ConfigLoader::testing()
+        .with_override("fabric.clusterr.bind", "127.0.0.1:7900")
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = FabricConfig::from_repository(&repository).unwrap_err();
+    assert!(error.to_string().contains("clusterr"), "{error}");
+}
+
+#[test]
+fn ipv6_pod_ip_brackets() {
+    let address = socket_addr("2001:db8::1", 7900).unwrap();
+    assert_eq!(address, "[2001:db8::1]:7900".parse().unwrap());
+}
+
+#[test]
+fn seeds_kept_as_hostnames() {
+    let config = FabricConfig::from_vars(|key| {
+        (key == "CLUSTER_SEEDS").then(|| "kxed-gossip.default.svc.cluster.local:7901".to_string())
+    })
+    .unwrap();
+    assert_eq!(
+        config.seeds[0],
+        "kxed-gossip.default.svc.cluster.local:7901"
+    );
+}
+
+#[test]
+fn node_id_distinguishes_fixed_hex_from_decimal() {
+    let decimal = identity(Some("123"), Some("1")).unwrap();
+    let hexadecimal = identity(Some("000000000000000000000000000000ff"), Some("2")).unwrap();
+    assert_eq!(decimal.0, NodeId(123));
+    assert_eq!(hexadecimal.0, NodeId(255));
+    assert!(identity(Some("not-a-node-id"), Some("3")).is_err());
+}
+
+#[test]
+fn stable_identity_requires_a_positive_explicit_generation() {
+    for values in [
+        (Some("123"), None),
+        (None, Some("1")),
+        (Some("123"), Some("0")),
+        (Some(""), Some("")),
+    ] {
+        assert!(identity(values.0, values.1).is_err());
+    }
+}

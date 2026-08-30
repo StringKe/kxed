@@ -1,0 +1,44 @@
+import { KxedHooks } from '../extensions'
+import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedHookHandler, KxedHookOptions, KxedPlugin, KxedResult } from '../protocol'
+import { KxedRequests, type KxedRequestHost } from './requests'
+
+export interface KxedClientHost extends KxedRequestHost {
+  send(target: string, payload?: Record<string, unknown>): Promise<KxedResult>
+  navigate(url: string): Promise<KxedResult>
+  effect(kind: string, handler: (effect: Record<string, unknown>) => void): KxedDispose
+}
+
+export class KxedClient implements KxedBrowser {
+  readonly request: KxedRequests
+
+  constructor(
+    private readonly host: KxedClientHost,
+    private readonly hooks: KxedHooks,
+  ) {
+    this.request = new KxedRequests(host, hooks)
+  }
+
+  send(target: string, payload?: Record<string, unknown>) {
+    return this.host.send(target, payload)
+  }
+
+  navigate(url: string) {
+    return this.host.navigate(url)
+  }
+
+  effect(kind: string, handler: (effect: Record<string, unknown>) => void) {
+    return this.host.effect(kind, handler)
+  }
+
+  hook(name: string, handler: KxedHookHandler, options?: KxedHookOptions) {
+    return this.hooks.hook(name, handler, options)
+  }
+
+  directive(name: string, events: string[], handler: KxedDirectiveHandler) {
+    return this.hooks.directive(name, events, handler)
+  }
+
+  use(plugin: KxedPlugin) {
+    return this.hooks.use(this, plugin)
+  }
+}

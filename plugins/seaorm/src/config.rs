@@ -1,0 +1,172 @@
+use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
+use sea_orm::ConnectOptions;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::time::Duration;
+
+const MAX_CONNECTIONS: u32 = 256;
+const MAX_TIMEOUT_MS: u64 = 300_000;
+const MAX_HEALTH_INTERVAL_SECS: u64 = 86_400;
+const MAX_RETENTION_SECS: u64 = 31_536_000;
+const MAX_STATEMENT_TIMEOUT_MS: u64 = 86_400_000;
+const MAX_URL_BYTES: usize = 8_192;
+
+#[derive(Deserialize)]
+pub struct DatabaseConfig {
+    pub url: SecretString,
+    pub max_connections: u32,
+    pub min_connections: u32,
+    pub startup_timeout_ms: u64,
+    pub connect_timeout_ms: u64,
+    pub acquire_timeout_ms: u64,
+    pub idle_timeout_secs: Option<u64>,
+    pub max_lifetime_secs: Option<u64>,
+    pub statement_timeout_ms: Option<u64>,
+    pub health_check_interval_secs: u64,
+    pub health_check_timeout_ms: u64,
+    pub sqlx_logging: bool,
+}
+
+impl ConfigSection for DatabaseConfig {
+    const NAMESPACE: &'static str = "database";
+
+    fn defaults() -> Value {
+        json!({
+            "url": "",
+            "max_connections": 20,
+            "min_connections": 1,
+            "startup_timeout_ms": 10_000,
+            "connect_timeout_ms": 5_000,
+            "acquire_timeout_ms": 5_000,
+            "idle_timeout_secs": 600,
+            "max_lifetime_secs": 1_800,
+            "statement_timeout_ms": null,
+            "health_check_interval_secs": 30,
+            "health_check_timeout_ms": 2_000,
+            "sqlx_logging": false
+        })
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        validate_url(self.url.expose_secret())?;
+        validate_range(
+            "max_connections",
+            u64::from(self.max_connections),
+            1,
+            u64::from(MAX_CONNECTIONS),
+        )?;
+        if self.min_connections > self.max_connections {
+            return Err(section_error(
+                "min_connections must not exceed max_connections",
+            ));
+        }
+        for (name, value) in [
+            ("startup_timeout_ms", self.startup_timeout_ms),
+            ("connect_timeout_ms", self.connect_timeout_ms),
+            ("acquire_timeout_ms", self.acquire_timeout_ms),
+            ("health_check_timeout_ms", self.health_check_timeout_ms),
+        ] {
+            validate_range(name, value, 1, MAX_TIMEOUT_MS)?;
+        }
+        validate_range(
+            "health_check_interval_secs",
+            self.health_check_interval_secs,
+            1,
+            MAX_HEALTH_INTERVAL_SECS,
+        )?;
+        validate_optional(
+            "idle_timeout_secs",
+            self.idle_timeout_secs,
+            MAX_RETENTION_SECS,
+        )?;
+        validate_optional(
+            "max_lifetime_secs",
+            self.max_lifetime_secs,
+            MAX_RETENTION_SECS,
+        )?;
+        validate_optional(
+            "statement_timeout_ms",
+            self.statement_timeout_ms,
+            MAX_STATEMENT_TIMEOUT_MS,
+        )
+    }
+}
+
+fn validate_url(value: &str) -> Result<(), ConfigError> {
+    if value.is_empty()
+        || value.len() > MAX_URL_BYTES
+        || value.trim() != value
+        || value.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
+        || !supported_scheme(value)
+    {
+        Err(section_error(
+            "database URL is invalid or unsupported; url must use a compiled backend and not exceed 8192 bytes",
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn supported_scheme(value: &str) -> bool {
+    let Some((scheme, _)) = value.split_once(':') else {
+        return false;
+    };
+    (cfg!(feature = "postgres") && matches!(scheme, "postgres" | "postgresql"))
+        || (cfg!(feature = "mysql") && scheme == "mysql")
+        || (cfg!(feature = "sqlite") && scheme == "sqlite")
+}
+
+impl DatabaseConfig {
+    pub fn startup_timeout(&self) -> Duration {
+        Duration::from_millis(self.startup_timeout_ms)
+    }
+
+    pub fn health_check_interval(&self) -> Duration {
+        Duration::from_secs(self.health_check_interval_secs)
+    }
+
+    pub fn health_check_timeout(&self) -> Duration {
+        Duration::from_millis(self.health_check_timeout_ms)
+    }
+
+    pub(crate) fn connect_options(&self) -> ConnectOptions {
+        let mut options = ConnectOptions::new(self.url.expose_secret().to_owned());
+        options
+            .max_connections(self.max_connections)
+            .min_connections(self.min_connections)
+            .connect_timeout(Duration::from_millis(self.connect_timeout_ms))
+            .acquire_timeout(Duration::from_millis(self.acquire_timeout_ms))
+            .sqlx_logging(self.sqlx_logging)
+            .test_before_acquire(false);
+        options.idle_timeout(self.idle_timeout_secs.map(Duration::from_secs));
+        options.max_lifetime(self.max_lifetime_secs.map(Duration::from_secs));
+        if let Some(timeout) = self.statement_timeout_ms {
+            options.statement_timeout(Duration::from_millis(timeout));
+        }
+        options
+    }
+}
+
+fn validate_optional(name: &str, value: Option<u64>, max: u64) -> Result<(), ConfigError> {
+    if let Some(value) = value {
+        validate_range(name, value, 1, max)?;
+    }
+    Ok(())
+}
+
+fn validate_range(name: &str, value: u64, min: u64, max: u64) -> Result<(), ConfigError> {
+    if (min..=max).contains(&value) {
+        Ok(())
+    } else {
+        Err(section_error(format!(
+            "{name} must be between {min} and {max}"
+        )))
+    }
+}
+
+fn section_error(message: impl Into<String>) -> ConfigError {
+    ConfigError::Section {
+        namespace: DatabaseConfig::NAMESPACE,
+        message: message.into(),
+    }
+}

@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+topology="${1:-}"
+case "$topology" in
+  n1|nginx|caddy|split|full-stack) ;;
+  *)
+    echo "usage: $0 {n1|nginx|caddy|split|full-stack}" >&2
+    exit 2
+    ;;
+esac
+
+file="$root/deploy/compose/$topology/compose.yaml"
+project="kxed-smoke-${topology//[^a-z0-9]/}-$$"
+http_port="${KXED_HTTP_PORT:-18080}"
+tcp_port="${KXED_TCP_PORT:-19443}"
+udp_port="${KXED_UDP_PORT:-19444}"
+export KXED_HTTP_PORT="$http_port"
+export KXED_TCP_PORT="$tcp_port"
+export KXED_UDP_PORT="$udp_port"
+
+compose() {
+  docker compose --project-name "$project" -f "$file" "$@"
+}
+
+cleanup() {
+  compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+if [[ "$topology" == "full-stack" ]]; then
+  "$root/deploy/compose/full-stack/prepare-secrets.sh" >/dev/null
+fi
+
+up_args=(up --detach --wait)
+if [[ -n "${KXED_IMAGE:-}" ]]; then
+  up_args+=(--no-build)
+else
+  up_args+=(--build)
+fi
+compose "${up_args[@]}"
+
+app_service=app
+resource_mode=local
+redis_status=not_configured
+if [[ "$topology" == "split" ]]; then
+  app_service=public
+elif [[ "$topology" == "full-stack" ]]; then
+  resource_mode=external
+  redis_status=ready
+fi
+
+if [[ "$topology" == "full-stack" ]]; then
+  compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s <<'SCRIPT'
+    for file in /run/kxed-config/database.toml /run/kxed-config/redis.toml /run/kxed-config/session.toml /run/kxed-config/resources.toml; do
+      test -r "$file"
+    done
+SCRIPT
+fi
+
+compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s -- \
+  "$resource_mode" "$redis_status" <<'SCRIPT'
+    cookie=/tmp/kxed-plugin-cookie
+    first="$(curl --fail --silent --cookie-jar "$cookie" http://127.0.0.1:8080/plugins)"
+    second="$(curl --fail --silent --cookie "$cookie" http://127.0.0.1:8080/plugins)"
+    printf "%s\n" "$first" | grep -Fq "\"visits\":1"
+    printf "%s\n" "$second" | grep -Fq "\"visits\":2"
+    printf "%s\n" "$second" | grep -Fq "\"mode\":\"$1\""
+    printf "%s\n" "$second" | grep -Fq "\"cache\":\"ready\""
+    printf "%s\n" "$second" | grep -Fq "\"database\":\"ready\""
+    printf "%s\n" "$second" | grep -Fq "\"redis\":\"$2\""
+SCRIPT
+
+assert_nofile() {
+  local service="$1"
+  local limit
+  limit="$(compose exec --no-TTY "$service" /bin/sh -c 'ulimit -n')"
+  if ! [[ "$limit" =~ ^[0-9]+$ ]] || ((limit < 65536)); then
+    echo "FAIL: $topology $service has nofile=$limit" >&2
+    exit 1
+  fi
+}
+
+assert_nofile "$app_service"
+case "$topology" in
+  nginx|full-stack) assert_nofile nginx ;;
+  caddy) assert_nofile caddy ;;
+  split) assert_nofile background ;;
+esac
+args=(
+  --http-port "$http_port"
+  --tcp-port "$tcp_port"
+  --udp-port "$udp_port"
+)
+case "$topology" in
+  nginx|caddy|full-stack) args+=(--public-metrics-denied) ;;
+esac
+
+if ! cargo xtask protocol-smoke "${args[@]}"; then
+  compose ps >&2
+  compose logs --no-color >&2
+  exit 1
+fi
+
+assert_clean_stop() {
+  local service="$1"
+  local container_id
+  local exit_code
+  compose stop --timeout 20 "$service"
+  container_id="$(compose ps --all --quiet "$service")"
+  exit_code="$(docker container inspect --format '{{.State.ExitCode}}' "$container_id")"
+  if [[ "$exit_code" != "0" ]]; then
+    compose logs --no-color "$service" >&2
+    echo "FAIL: $topology $service exited with code $exit_code" >&2
+    exit 1
+  fi
+}
+
+case "$topology" in
+  nginx|full-stack) assert_clean_stop nginx ;;
+  caddy) assert_clean_stop caddy ;;
+esac
+assert_clean_stop "$app_service"
+[[ "$topology" == "split" ]] && assert_clean_stop background
+
+echo "PASS: $topology carried every public protocol and handled SIGTERM"

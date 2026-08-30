@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kxed
+resources:
+  - ../../app
+  - ../resources
+patches:
+  - target:
+      kind: Service
+      name: kxed-tcp
+    patch: |-
+      - op: add
+        path: /spec/type
+        value: LoadBalancer
+  - target:
+      kind: Service
+      name: kxed-udp
+    patch: |-
+      - op: add
+        path: /spec/type
+        value: LoadBalancer

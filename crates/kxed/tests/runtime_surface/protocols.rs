@@ -1,0 +1,160 @@
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn all_protocol_surfaces_and_shutdown() {
+    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
+    let running = App::new()
+        .runtime_config(runtime)
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .tcp_bind("127.0.0.1:0".parse().unwrap())
+        .udp_bind("127.0.0.1:0".parse().unwrap())
+        .udp_idle_timeout(Duration::from_millis(80))
+        .metrics_text("kxed_test_metric 7\n")
+        .routes(|router| {
+            router.get("/context", with_context);
+            router.ws("/socket", websocket);
+        })
+        .on_tcp(tcp)
+        .on_udp(udp)
+        .start()
+        .await
+        .expect("start");
+
+    let app = running.app_ctx();
+    let (status, body) = http_get(running.http, "/readyz").await;
+    assert_eq!(status, 200);
+    assert_eq!(body, "ready");
+    let (status, body) = http_get(running.http, "/context").await;
+    assert_eq!(status, 200);
+    assert_eq!(body, "context-ok");
+    let (status, body) = http_get(running.http, "/metrics").await;
+    assert_eq!(status, 200);
+    assert!(body.contains("kxed_fabric_tell_ok_total"));
+    assert!(body.contains("kxed_presence_uids"));
+    assert!(body.contains("kxed_task_remote_reject_total"));
+    assert!(body.contains("kxed_plugin_ready"));
+    assert!(body.ends_with("kxed_test_metric 7\n"));
+
+    ONCE_HITS.store(0, Ordering::SeqCst);
+    OnceEvent.emit().expect("emit once");
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while ONCE_HITS.load(Ordering::SeqCst) != 1 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    })
+    .await
+    .expect("local event handler");
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(ONCE_HITS.load(Ordering::SeqCst), 1);
+
+    PANIC_EVENT_HITS.store(0, Ordering::Release);
+    PanicThenContinue.emit().expect("first panic event");
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while PANIC_EVENT_HITS.load(Ordering::Acquire) != 1 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("panicking Event handler did not run");
+    PanicThenContinue.emit().expect("second panic event");
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while PANIC_EVENT_HITS.load(Ordering::Acquire) != 2 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("Event subscriber did not survive panic");
+    let (status, metrics) = http_get(running.http, "/metrics").await;
+    assert_eq!(status, 200);
+    assert_eq!(metric_value(&metrics, "kxed_event_panic_total"), 1);
+    assert_eq!(http_get(running.http, "/readyz").await.0, 200);
+
+    SLOW_RELEASE.store(false, Ordering::Release);
+    for sequence in 0..300 {
+        SlowEvent { sequence }.emit().expect("emit slow event");
+    }
+    let (_, metrics) = http_get(running.http, "/metrics").await;
+    let dropped = metric_value(&metrics, "kxed_event_drop_total");
+    assert!(
+        dropped > 0,
+        "event mailbox never reported overflow: {metrics}"
+    );
+    SLOW_RELEASE.store(true, Ordering::Release);
+
+    let ws_url = format!("ws://{}/socket", running.http);
+    let (mut ws, _) = tokio_tungstenite::connect_async(ws_url)
+        .await
+        .expect("websocket connect");
+    let first = ws.next().await.unwrap().unwrap();
+    assert!(first.is_text());
+    let json: serde_json::Value = serde_json::from_str(first.to_text().unwrap()).unwrap();
+    assert_eq!(json["kind"], "Notice");
+    assert_eq!(json["body"]["value"], 1);
+    let second = ws.next().await.unwrap().unwrap();
+    assert_eq!(second.into_data().as_ref(), &[0xff, 0x00]);
+    app.push(Uid(Bytes::from_static(WS_UID)), Notice { value: 4 })
+        .expect("push websocket");
+    let pushed = ws.next().await.unwrap().unwrap();
+    let json: serde_json::Value = serde_json::from_str(pushed.to_text().unwrap()).unwrap();
+    assert_eq!(json["body"]["value"], 4);
+
+    let mut tcp_client = tokio::net::TcpStream::connect(running.tcp.unwrap())
+        .await
+        .expect("tcp connect");
+    let first = read_tcp_frame(&mut tcp_client).await;
+    assert_eq!(
+        postcard::from_bytes::<Notice>(&first).unwrap(),
+        Notice { value: 2 }
+    );
+    assert!(read_tcp_frame(&mut tcp_client).await.is_empty());
+    app.push(Uid(Bytes::from_static(TCP_UID)), Notice { value: 5 })
+        .expect("push tcp");
+    let pushed = read_tcp_frame(&mut tcp_client).await;
+    assert_eq!(
+        postcard::from_bytes::<Notice>(&pushed).unwrap(),
+        Notice { value: 5 }
+    );
+
+    let udp_client = tokio::net::UdpSocket::bind("127.0.0.1:0")
+        .await
+        .expect("udp bind");
+    udp_client
+        .send_to(b"bind", running.udp.unwrap())
+        .await
+        .expect("udp send");
+    let reply = read_udp(&udp_client).await;
+    assert_eq!(
+        postcard::from_bytes::<Notice>(&reply).unwrap(),
+        Notice { value: 3 }
+    );
+    app.push(Uid(Bytes::from_static(UDP_UID)), Notice { value: 6 })
+        .expect("push udp");
+    let pushed = read_udp(&udp_client).await;
+    assert_eq!(
+        postcard::from_bytes::<Notice>(&pushed).unwrap(),
+        Notice { value: 6 }
+    );
+    udp_client
+        .send_to(b"limit", running.udp.unwrap())
+        .await
+        .expect("UDP limit probe");
+    assert_eq!(read_udp(&udp_client).await, b"limited");
+
+    ws.close(None).await.expect("close websocket");
+    drop(ws);
+    drop(tcp_client);
+    wait_for_no_route(&app, WS_UID).await;
+    wait_for_no_route(&app, TCP_UID).await;
+    wait_for_no_route(&app, UDP_UID).await;
+
+    let http = running.http;
+    running.shutdown().await.expect("shutdown");
+    tokio::time::timeout(Duration::from_secs(1), async {
+        loop {
+            if tokio::net::TcpStream::connect(http).await.is_err() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("HTTP listener remained open after shutdown");
+}

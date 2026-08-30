@@ -1,0 +1,60 @@
+use super::{EventPlugin, MailboxPlugin, PresencePlugin, RuntimeViewPlugin, TransportPlugin};
+use crate::plugin::{CleanupBarrier, PluginManager, PluginRegistry, PluginResult};
+use crate::App;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct DefaultAssembly;
+
+pub(crate) struct AssemblySettings {
+    pub(crate) capabilities: kxed_core::ProcessCapabilities,
+    pub(crate) http_max_in_flight: usize,
+    pub(crate) task: kxed_task::TaskSettings,
+    pub(crate) udp_idle_timeout: std::time::Duration,
+    pub(crate) fabric: crate::FabricHandle,
+}
+
+impl DefaultAssembly {
+    pub(crate) fn validate(app: &App) -> PluginResult {
+        EventPlugin::validate(&app.events)?;
+        kxed_task::validate_registry().map_err(|error| error.to_string())?;
+        crate::check_kind_collision().map_err(|error| error.to_string().into())
+    }
+
+    pub(crate) fn install(
+        app: &mut App,
+        plugins: &mut PluginManager,
+        settings: AssemblySettings,
+        custom: PluginRegistry,
+    ) -> PluginResult {
+        let AssemblySettings {
+            capabilities,
+            http_max_in_flight,
+            task,
+            udp_idle_timeout,
+            fabric,
+        } = settings;
+        let readiness = plugins.readiness();
+        let lifecycle = plugins.lifecycle();
+        plugins.register(PresencePlugin::new())?;
+        plugins.register(EventPlugin::new(std::mem::take(&mut app.events)))?;
+        let adapter = std::sync::Arc::new(super::FabricTaskAdapter::new(fabric));
+        plugins.register(kxed_task::TaskPlugin::new(task).with_adapter(adapter))?;
+        plugins.register(RuntimeViewPlugin::new(
+            udp_idle_timeout,
+            app.metrics.clone(),
+            readiness,
+            lifecycle,
+            http_max_in_flight,
+        ))?;
+        plugins.register_all(custom)?;
+
+        let mailbox_after = plugins.registered_ids()?;
+        plugins.register(MailboxPlugin::new(mailbox_after))?;
+        let transport_after = plugins.registered_ids()?;
+        plugins.register_with_cleanup(
+            TransportPlugin::from_app(app, capabilities, transport_after),
+            CleanupBarrier::Drain,
+        )?;
+        Ok(())
+    }
+}

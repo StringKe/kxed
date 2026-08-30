@@ -1,0 +1,273 @@
+pub use crate::parts::{EnvelopeParts, ReplyParts};
+use bytes::Bytes;
+use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+
+pub const MAX_PAYLOAD: usize = 64 * 1024;
+pub const MAX_METADATA: usize = 2 * 1024;
+pub const APP_INBOUND: usize = 256;
+pub(crate) const SESSION_APP_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const LOCAL_MAILBOX_BYTES: usize = 16 * 1024 * 1024;
+pub const ASK_SLOTS: usize = 1024;
+pub const ACK_SLOTS: usize = 1024;
+pub(crate) const FABRIC_TASK_SLOTS: usize = 1024;
+pub(crate) const HANDSHAKE_SLOTS: usize = 256;
+pub(crate) const TASK_FAILURE_MESSAGES: usize = 64;
+pub(crate) const TASK_FAILURE_MESSAGE_BYTES: usize = 512;
+pub const CTRL_Q: usize = 32;
+pub const REPLY_Q: usize = 1024;
+pub const INITIAL_CREDIT: u32 = 256;
+pub const CREDIT_BATCH: u32 = 32;
+pub const ACK_BATCH_IDS: usize = 32;
+pub const BATCH_FRAMES: usize = 32;
+pub const BATCH_BYTES: usize = 8 * 1024;
+pub const MAX_NODES: usize = 32;
+pub const KIND_RESERVED: u16 = 31;
+pub const KIND_JOB_STEAL: u16 = 1;
+pub const KIND_CRON_SEEN: u16 = 2;
+pub const KIND_PRESENCE_PUT: u16 = 3;
+pub const KIND_PRESENCE_EVICT: u16 = 4;
+pub const KIND_EVENT: u16 = 5;
+pub const KIND_BROADCAST: u16 = 6;
+pub const KIND_CONNECTION_PUSH: u16 = 7;
+pub const KIND_PRESENCE_SYNC: u16 = 8;
+pub const KIND_BROADCAST_EVENT: u16 = 9;
+pub const KIND_CONNECTION_EVENT: u16 = 10;
+pub const KIND_JOB_DELAY_SCHEDULE: u16 = 11;
+pub const KIND_JOB_DELAY_CANCEL: u16 = 12;
+pub const KIND_TASK_ROOT_ADMIT: u16 = 13;
+pub const KIND_TASK_CHILD_ADMIT: u16 = 14;
+pub const KIND_TASK_EXECUTE: u16 = 15;
+pub const KIND_TASK_SETTLE: u16 = 16;
+pub const KIND_TASK_CANCEL: u16 = 17;
+pub const KIND_TASK_STATUS: u16 = 18;
+pub const KIND_TASK_RESULT: u16 = 19;
+pub const KIND_TASK_TIMER_HANDOFF: u16 = 20;
+pub const KIND_TASK_CRON_ADMIT: u16 = 21;
+pub const KIND_TASK_CRON_CANCEL: u16 = 22;
+pub const KIND_TASK_CRON_LOOKUP: u16 = 23;
+pub const KIND_TASK_CRON_OCCURRENCES: u16 = 24;
+pub const KIND_TASK_CRON_SEEN_HANDOFF: u16 = 25;
+#[doc(hidden)]
+pub const HANDLER_PANIC_PAYLOAD: &[u8] = b"handler panic";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NodeId(pub u128);
+
+impl NodeId {
+    pub fn hex(self) -> String {
+        format!("{:032x}", self.0)
+    }
+
+    pub fn from_hex(s: &str) -> Option<Self> {
+        (s.len() == 32 && s.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .then(|| u128::from_str_radix(s, 16).ok().map(NodeId))
+            .flatten()
+    }
+
+    pub fn to_le_bytes(self) -> [u8; 16] {
+        self.0.to_le_bytes()
+    }
+}
+
+impl fmt::Display for NodeId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.hex())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct Uid(pub Bytes);
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TopicId(pub Bytes);
+
+impl TopicId {
+    pub fn as_str(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dest {
+    Local,
+    Node(NodeId),
+    User(Uid),
+    Topic(TopicId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reject {
+    Busy,
+    Closed,
+    PeerDead,
+    NoRoute,
+    TooLarge,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AskHandlerError {
+    Handler(Bytes),
+    TooLarge,
+}
+
+impl From<Bytes> for AskHandlerError {
+    fn from(value: Bytes) -> Self {
+        Self::Handler(value)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AskErr {
+    Busy,
+    Overloaded,
+    Timeout,
+    PeerDead,
+    Closed,
+    NoRoute,
+    TooLarge,
+    Handler(Bytes),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AckErr {
+    Busy,
+    Overloaded,
+    Timeout,
+    PeerDead,
+    Closed,
+    NoRoute,
+    TooLarge,
+}
+
+impl From<Reject> for AskErr {
+    fn from(r: Reject) -> Self {
+        match r {
+            Reject::Busy => AskErr::Busy,
+            Reject::Closed => AskErr::Closed,
+            Reject::PeerDead => AskErr::PeerDead,
+            Reject::NoRoute => AskErr::NoRoute,
+            Reject::TooLarge => AskErr::TooLarge,
+        }
+    }
+}
+
+impl From<Reject> for AckErr {
+    fn from(r: Reject) -> Self {
+        match r {
+            Reject::Busy => AckErr::Busy,
+            Reject::Closed => AckErr::Closed,
+            Reject::PeerDead => AckErr::PeerDead,
+            Reject::NoRoute => AckErr::NoRoute,
+            Reject::TooLarge => AckErr::TooLarge,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Envelope {
+    pub id: u128,
+    pub corr: u128,
+    pub kind: u16,
+    pub dest: Dest,
+    pub payload: Bytes,
+    pub want_ack: bool,
+    #[doc(hidden)]
+    pub source: Option<NodeId>,
+    #[doc(hidden)]
+    pub source_generation: Option<u64>,
+    #[doc(hidden)]
+    pub route_applied: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InboundMode {
+    LocalTell,
+    LocalAsk,
+    RemoteTell,
+    RemoteAsk,
+}
+
+impl InboundMode {
+    pub const fn is_ask(self) -> bool {
+        matches!(self, Self::LocalAsk | Self::RemoteAsk)
+    }
+
+    pub const fn is_remote(self) -> bool {
+        matches!(self, Self::RemoteTell | Self::RemoteAsk)
+    }
+}
+
+pub trait MailboxHandler: Send + Sync + 'static {
+    fn admit(&self, _mode: InboundMode, _env: &Envelope) -> Result<(), Reject> {
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    fn admit_envelope(&self, mode: InboundMode, env: &mut Envelope) -> Result<(), Reject> {
+        self.admit(mode, env)
+    }
+
+    #[doc(hidden)]
+    fn admit_parts(&self, mode: InboundMode, parts: &EnvelopeParts) -> Result<(), Reject> {
+        if !parts.metadata().is_empty() {
+            return Err(Reject::NoRoute);
+        }
+        self.admit(mode, parts.envelope())
+    }
+
+    #[doc(hidden)]
+    fn admit_envelope_parts(
+        &self,
+        mode: InboundMode,
+        parts: &mut EnvelopeParts,
+    ) -> Result<(), Reject> {
+        if !parts.metadata().is_empty() {
+            return Err(Reject::NoRoute);
+        }
+        self.admit_envelope(mode, parts.envelope_mut())
+    }
+
+    fn on_tell(&self, env: Envelope);
+
+    fn route_tell(&self, env: Envelope) -> Result<(), Reject> {
+        self.on_tell(env);
+        Ok(())
+    }
+
+    #[doc(hidden)]
+    fn route_tell_parts(&self, parts: EnvelopeParts) -> Result<(), Reject> {
+        if !parts.metadata().is_empty() {
+            return Err(Reject::NoRoute);
+        }
+        self.route_tell(parts.into_envelope())
+    }
+
+    fn on_ask(
+        &self,
+        env: Envelope,
+    ) -> Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>>;
+
+    #[doc(hidden)]
+    fn on_ask_parts(
+        &self,
+        parts: EnvelopeParts,
+    ) -> Pin<Box<dyn Future<Output = Result<ReplyParts, AskHandlerError>> + Send>> {
+        if !parts.metadata().is_empty() {
+            return Box::pin(async { Err(AskHandlerError::TooLarge) });
+        }
+        let future = self.on_ask(parts.into_envelope());
+        Box::pin(async move { future.await.and_then(ReplyParts::plain) })
+    }
+}
+
+#[doc(hidden)]
+pub const fn is_task_transport_kind(kind: u16) -> bool {
+    kind >= KIND_TASK_ROOT_ADMIT && kind <= KIND_TASK_CRON_SEEN_HANDOFF
+}
+
+pub type NodeCapabilities = kxed_core::ProcessCapabilities;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConnId(pub u64);

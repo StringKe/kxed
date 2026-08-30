@@ -1,0 +1,19 @@
+[package]
+name = "kxed-official-plugin-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+axum = "0.8"
+http-body-util = "0.1"
+kxed-core = { version = "=0.1.0", features = ["testing"] }
+kxed-plugin-auth = { version = "=0.1.0" }
+kxed-plugin-authz = { version = "=0.1.0" }
+kxed-plugin-cache = { version = "=0.1.0" }
+kxed-plugin-redis = { version = "=0.1.0" }
+kxed-plugin-seaorm = { version = "=0.1.0" }
+kxed-plugin-security = { version = "=0.1.0" }
+kxed-plugin-session = { version = "=0.1.0", features = ["memory-store"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }

@@ -1,0 +1,64 @@
+groups:
+  - name: kxed-runtime
+    rules:
+      - alert: KxedNotReady
+        expr: kxed_ready == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed process is not ready
+          description: The runtime has rejected readiness for 30 seconds. Remove it from traffic and inspect lifecycle, Fabric task, and cluster capacity logs.
+
+      - alert: KxedLiveNodesDeclined
+        expr: max_over_time(kxed_fabric_live_nodes[5m]) - kxed_fabric_live_nodes > 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed live-node view declined
+          description: The process has observed fewer live nodes than its five-minute maximum for 30 seconds. Confirm that the removal was planned and that the remaining mesh converged.
+
+      - alert: KxedMeshSessionMismatch
+        expr: kxed_fabric_sessions != clamp_min(kxed_fabric_live_nodes - 1, 0)
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric session count does not match the live-node view
+          description: A full mesh process should have one session for every other live process. Inspect gossip convergence, advertise addresses, NetworkPolicy, and Security Group rules.
+
+      - alert: KxedFabricBusyRatioHigh
+        expr: |
+          sum by (job) (rate(kxed_fabric_tell_busy_total[1m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_fabric_tell_ok_total[1m]))
+            + sum by (job) (rate(kxed_fabric_tell_busy_total[1m])),
+            0.000001
+          ) > 0.1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric Busy ratio exceeds 10 percent
+          description: Bounded Fabric admission has rejected more than 10 percent of attempted tells for one minute. Inspect queue depth, peer credit, inbound drops, and workload fan-out.
+
+      - alert: KxedFabricInboundDrop
+        expr: increase(kxed_fabric_inbound_drop_total[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric dropped an inbound frame
+          description: A bounded remote mailbox replaced or rejected work in the last five minutes. Treat the affected at-most-once operation as potentially lost.
+
+      - alert: KxedRuntimePanic
+        expr: |
+          increase(kxed_job_panic_total[5m]) > 0
+          or increase(kxed_event_panic_total[5m]) > 0
+          or increase(kxed_handler_panic_total[5m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: a kxed application task panicked
+          description: A Job, Event, or protocol handler panicked in the last five minutes. The panic was isolated, but the associated business operation did not complete normally.

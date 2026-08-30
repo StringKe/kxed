@@ -1,0 +1,38 @@
+# kxed-plugin-seaorm
+
+`kxed-plugin-seaorm` 是官方 SeaORM connection pool plugin，管理 startup、health probe 与 graceful close。
+
+```toml
+[dependencies]
+kxed-core = "0.1"
+kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["postgres"] }
+```
+
+数据库 features 为 `postgres`、`mysql` 和 `sqlite`。连接串使用未编译的 backend 时在建立 pool 前失败。应用可直接注册 `SeaOrmPlugin`，或通过 `kxed::plugins::seaorm` 便利 re-export 使用。
+
+## Config
+
+`database.url` 使用 `SecretString`，startup 和 health 错误只返回稳定类别，不输出连接串或 credentials。
+
+| key | default | contract |
+|---|---:|---|
+| `database.url` | `""` | 启用 plugin 时必须是已编译 backend 支持且不超过 8192 bytes 的 URL |
+| `database.max_connections` | `20` | `1..=256` |
+| `database.min_connections` | `1` | `0..=max_connections` |
+| `database.startup_timeout_ms` | `10000` | `1..=300000`，覆盖 connect 和失败回滚预算 |
+| `database.connect_timeout_ms` | `5000` | `1..=300000` |
+| `database.acquire_timeout_ms` | `5000` | `1..=300000` |
+| `database.idle_timeout_secs` | `600` | `null` 或 `1..=31536000` |
+| `database.max_lifetime_secs` | `1800` | `null` 或 `1..=31536000` |
+| `database.statement_timeout_ms` | `null` | `null` 或 `1..=86400000`，由支持该选项的 backend 应用 |
+| `database.health_check_interval_secs` | `30` | `1..=86400` |
+| `database.health_check_timeout_ms` | `2000` | `1..=300000` |
+| `database.sqlx_logging` | `false` | 交给 SeaORM/SQLx 的 statement logging 开关 |
+
+## State 与 lifecycle
+
+Plugin start 在 startup timeout 内建立 SeaORM pool，成功后发布 `DatabaseConnection`，state 冲突时在剩余 startup 预算内关闭新 pool。request acquire 不增加逐次 ping；managed periodic probe 负责 readiness，探测失败使 admission fail closed，恢复后重新 ready。
+
+shutdown 在 framework 剩余 deadline 内调用 SeaORM close。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query、transaction、entity 和 migration API 继续由 SeaORM 提供。
+
+API 文档：https://docs.rs/kxed-plugin-seaorm

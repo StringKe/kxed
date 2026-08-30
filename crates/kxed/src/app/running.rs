@@ -1,0 +1,110 @@
+use crate::plugin::{LifecyclePhase, PluginLifecycle, PluginReadiness};
+use crate::{
+    plugin, AppCtx, AppErr, ConfigError, ConfigRepository, ConfigSection, Result, Runtime,
+    RuntimeOwner,
+};
+use std::net::SocketAddr;
+use std::sync::Arc;
+
+pub struct Running {
+    pub http: SocketAddr,
+    pub ws: Option<SocketAddr>,
+    pub tcp: Option<SocketAddr>,
+    pub udp: Option<SocketAddr>,
+    pub(super) runtime: Arc<Runtime>,
+    pub(super) owner: Option<RuntimeOwner>,
+}
+
+impl Running {
+    pub fn http_addr(&self) -> SocketAddr {
+        self.http
+    }
+
+    pub fn ws_addr(&self) -> Option<SocketAddr> {
+        self.ws
+    }
+
+    pub fn tcp_addr(&self) -> Option<SocketAddr> {
+        self.tcp
+    }
+
+    pub fn udp_addr(&self) -> Option<SocketAddr> {
+        self.udp
+    }
+
+    pub fn app_ctx(&self) -> AppCtx {
+        AppCtx {
+            runtime: Arc::downgrade(&self.runtime),
+            request: None,
+        }
+    }
+
+    pub fn state<T>(&self) -> Option<Arc<T>>
+    where
+        T: Send + Sync + 'static,
+    {
+        self.runtime.plugin_state.get::<T>()
+    }
+
+    pub fn config<T>(&self) -> std::result::Result<Arc<T>, ConfigError>
+    where
+        T: ConfigSection,
+    {
+        let repository = self
+            .state::<ConfigRepository>()
+            .ok_or(ConfigError::Unavailable)?;
+        repository.section::<T>()
+    }
+
+    pub fn lifecycle_phase(&self) -> LifecyclePhase {
+        self.runtime
+            .plugin_lifecycle
+            .as_ref()
+            .map(PluginLifecycle::phase)
+            .unwrap_or(LifecyclePhase::Ready)
+    }
+
+    pub fn plugin_statuses(&self) -> Vec<plugin::PluginStatus> {
+        self.runtime
+            .plugin_readiness
+            .as_ref()
+            .map(PluginReadiness::statuses)
+            .unwrap_or_default()
+    }
+
+    pub async fn shutdown(mut self) -> Result<()> {
+        let mut owner = self
+            .owner
+            .take()
+            .ok_or_else(|| AppErr::message("runtime lifecycle is unavailable"))?;
+        owner.begin_shutdown();
+        self.runtime.begin_shutdown();
+        owner.disarm_drop_spawn();
+        let runtime = self.runtime.clone();
+        tokio::spawn(async move { owner.shutdown(runtime).await })
+            .await
+            .map_err(|error| AppErr::message(format!("runtime shutdown task failed: {error}")))?
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let Some(owner) = self.owner.as_mut() else {
+            return;
+        };
+        self.runtime.begin_shutdown();
+        owner.begin_shutdown();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            let mut owner = self.owner.take().expect("runtime owner is available");
+            owner.disarm_drop_spawn();
+            let runtime = self.runtime.clone();
+            handle.spawn(async move {
+                if let Err(error) = owner.shutdown(runtime).await {
+                    tracing::error!(error = %error, "runtime shutdown failed");
+                }
+            });
+        } else {
+            drop(self.owner.take());
+        }
+    }
+}

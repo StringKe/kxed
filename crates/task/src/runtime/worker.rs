@@ -1,0 +1,231 @@
+use super::{Execution, RuntimeShared};
+use crate::entry::{Entry, StoredOutcome, WorkItem};
+use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
+use futures_util::FutureExt;
+use std::panic::AssertUnwindSafe;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use tokio::time::Instant;
+
+pub(super) struct WorkerDone {
+    entry: Arc<Entry>,
+    work: WorkItem,
+    result: WorkerResult,
+}
+
+enum WorkerResult {
+    Execution(Execution),
+    Cancelled,
+    Panic,
+    AbsoluteDeadline,
+    AttemptTimeout,
+    Lost,
+}
+
+pub(super) fn run_worker(
+    entry: Arc<Entry>,
+    work: WorkItem,
+    adapter: Arc<dyn TaskRouteAdapter>,
+) -> TaskFuture<'static, WorkerDone> {
+    Box::pin(async move {
+        let context = TaskContext::new(
+            entry.id,
+            work.attempt,
+            TaskMode::Normal,
+            work.origin.clone(),
+            work.context_deadline,
+            entry.cancellation.clone(),
+            work.idempotency_key.clone(),
+        );
+        let runner = work.runner.clone();
+        let payload = work.payload.clone();
+        let result_limit = work.result_limit;
+        let kind = entry.kind;
+        let invocation = async move {
+            match super::dispatch::run(adapter, kind, runner, payload, context, result_limit).await
+            {
+                Ok(execution) => WorkerResult::Execution(execution),
+                Err(()) => WorkerResult::Lost,
+            }
+        };
+        let boundary = AssertUnwindSafe(invocation).catch_unwind();
+        let now = Instant::now();
+        let attempt = work
+            .retry
+            .attempt_timeout()
+            .and_then(|timeout| now.checked_add(timeout));
+        let timeout = effective_timeout(work.deadline, attempt);
+        let execution = async move {
+            match timeout {
+                None => match boundary.await {
+                    Ok(result) => result,
+                    Err(_) => WorkerResult::Panic,
+                },
+                Some((deadline, kind)) => match tokio::time::timeout_at(deadline, boundary).await {
+                    Err(_) => kind,
+                    Ok(Err(_)) => WorkerResult::Panic,
+                    Ok(Ok(result)) => result,
+                },
+            }
+        };
+        let result = tokio::select! {
+            _ = entry.cancellation.cancelled() => WorkerResult::Cancelled,
+            result = execution => result,
+        };
+        WorkerDone {
+            entry,
+            work,
+            result,
+        }
+    })
+}
+
+fn effective_timeout(
+    absolute: Option<Instant>,
+    attempt: Option<Instant>,
+) -> Option<(Instant, WorkerResult)> {
+    match (absolute, attempt) {
+        (Some(absolute), Some(attempt)) if absolute <= attempt => {
+            Some((absolute, WorkerResult::AbsoluteDeadline))
+        }
+        (Some(_), Some(attempt)) => Some((attempt, WorkerResult::AttemptTimeout)),
+        (Some(absolute), None) => Some((absolute, WorkerResult::AbsoluteDeadline)),
+        (None, Some(attempt)) => Some((attempt, WorkerResult::AttemptTimeout)),
+        (None, None) => None,
+    }
+}
+
+pub(super) fn finish_worker(shared: &RuntimeShared, done: WorkerDone) {
+    shared.stop_running(done.entry.id);
+    if done.entry.cancellation.is_cancelled() {
+        shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
+        return;
+    }
+    match done.result {
+        WorkerResult::Cancelled => {
+            shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
+        }
+        WorkerResult::AbsoluteDeadline => finish_deadline(shared, done.entry),
+        WorkerResult::AttemptTimeout => finish_attempt_timeout(shared, done.entry, done.work),
+        WorkerResult::Lost => {
+            shared.finish(done.entry, TaskStatus::Lost, StoredOutcome::Lost);
+        }
+        WorkerResult::Panic => finish_retryable(
+            shared,
+            done.entry,
+            done.work,
+            RetryableFailure::Panic,
+            StoredOutcome::FailedPanic,
+        ),
+        WorkerResult::Execution(Execution::Codec) => finish_retryable(
+            shared,
+            done.entry,
+            done.work,
+            RetryableFailure::Codec,
+            StoredOutcome::FailedCodec,
+        ),
+        WorkerResult::Execution(Execution::ResultTooLarge) => finish_failed(
+            shared,
+            done.entry,
+            StoredOutcome::FailedResultTooLarge {
+                limit: done.work.result_limit,
+            },
+        ),
+        WorkerResult::Execution(Execution::Success(value)) => {
+            shared.finish(
+                done.entry,
+                TaskStatus::Succeeded,
+                StoredOutcome::Succeeded(value),
+            );
+        }
+        WorkerResult::Execution(Execution::Business(error)) => {
+            finish_business(shared, done.entry, done.work, error);
+        }
+        WorkerResult::Execution(Execution::Reduce(_)) => {
+            finish_failed(shared, done.entry, StoredOutcome::FailedCodec);
+        }
+    }
+}
+
+fn finish_retryable(
+    shared: &RuntimeShared,
+    entry: Arc<Entry>,
+    work: WorkItem,
+    failure: RetryableFailure,
+    outcome: StoredOutcome,
+) {
+    if retry(shared, entry.clone(), work, failure).is_none() {
+        finish_failed(shared, entry, outcome);
+    }
+}
+
+fn finish_business(shared: &RuntimeShared, entry: Arc<Entry>, work: WorkItem, error: bytes::Bytes) {
+    let attempt = work.attempt;
+    if retry(shared, entry.clone(), work, RetryableFailure::Business).is_some() {
+        return;
+    }
+    let attempts = attempt.saturating_add(1);
+    let outcome = if attempts > 1 {
+        StoredOutcome::RetryExhausted {
+            attempts,
+            last: error,
+        }
+    } else {
+        StoredOutcome::FailedBusiness(error)
+    };
+    finish_failed(shared, entry, outcome);
+}
+
+fn finish_attempt_timeout(shared: &RuntimeShared, entry: Arc<Entry>, work: WorkItem) {
+    let attempt = work.attempt;
+    if retry(
+        shared,
+        entry.clone(),
+        work,
+        RetryableFailure::AttemptTimeout,
+    )
+    .is_none()
+    {
+        finish_failed(
+            shared,
+            entry,
+            StoredOutcome::FailedAttemptTimeout { attempt },
+        );
+    }
+}
+
+fn retry(
+    shared: &RuntimeShared,
+    entry: Arc<Entry>,
+    mut work: WorkItem,
+    failure: RetryableFailure,
+) -> Option<()> {
+    if shared.draining.load(Ordering::Acquire)
+        || !work.retry.retries(failure)
+        || work.attempt.saturating_add(1) >= work.retry.max_attempts()
+    {
+        return None;
+    }
+    let due = Instant::now() + work.retry.backoff();
+    if work.deadline.is_some_and(|deadline| due >= deadline) {
+        finish_deadline(shared, entry);
+        return Some(());
+    }
+    work.attempt += 1;
+    if entry.put_retry(work) {
+        shared.push_retry(due, entry);
+    }
+    Some(())
+}
+
+fn finish_failed(shared: &RuntimeShared, entry: Arc<Entry>, outcome: StoredOutcome) {
+    shared.finish(entry, TaskStatus::Failed, outcome);
+}
+
+fn finish_deadline(shared: &RuntimeShared, entry: Arc<Entry>) {
+    shared.finish(
+        entry,
+        TaskStatus::DeadlineExceeded,
+        StoredOutcome::DeadlineExceeded,
+    );
+}

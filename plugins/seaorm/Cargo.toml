@@ -1,0 +1,33 @@
+[package]
+name = "kxed-plugin-seaorm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "SeaORM database plugin for kxed"
+documentation = "https://docs.rs/kxed-plugin-seaorm"
+readme = "README.md"
+
+[features]
+default = ["postgres"]
+postgres = ["sea-orm/sqlx-postgres"]
+mysql = ["sea-orm/sqlx-mysql"]
+sqlite = ["sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35"]
+
+[dependencies]
+kxed-core = { version = "0.1.0", path = "../../crates/core" }
+sea-orm = { version = "2.0.2", default-features = false, features = [
+    "macros",
+    "runtime-tokio-rustls",
+    "with-chrono",
+    "with-json",
+    "with-rust_decimal",
+    "with-time",
+    "with-uuid",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["time"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

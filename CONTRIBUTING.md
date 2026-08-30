@@ -1,0 +1,87 @@
+# Contributing
+
+kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs/DESIGN.md)、[`docs/MODEL.md`](docs/MODEL.md)、[`docs/BENCH.md`](docs/BENCH.md) 和 [`docs/LAYOUT.md`](docs/LAYOUT.md) 共同定义。实现、测试、examples、部署资产和入口文档必须同时满足这些合同。
+
+已进入契约的 API、Plugin lifecycle、协议、配置、指标、部署矩阵和退出路径都是当前完成面。确实缺少当前运行证据时使用 `UNKNOWN`，并写清影响与解除条件，不能把功能改写成延后交付。
+
+## 产品边界
+
+- kxed 是普通 Rust backend framework，不是 CLI、生成器或独立分布式产品。
+- `kxed` 是官方便利组装，不是强制依赖边界；应用可以直接组合 capability crate、官方 Plugin package 和第三方 Plugin。
+- N=1 与 N>1 使用同一源码、binary、facade 和 handler，应用不选择 node identity、工作迁移或选主。
+- Fabric 是 Plugin 下方的 runtime substrate，不是 Plugin。启动和退出顺序始终是 `Fabric boot -> Plugin lifecycle -> Plugin shutdown -> Fabric shutdown`。
+- `App::new()` 绑定 facade 私有默认 assembly；Presence、Event、Task、Mailbox 和 Transport 与 custom Plugin 共用 lifecycle。
+- 进程能力只从 `server.public.enabled`、`tasks.execution.enabled` 和 `tasks.scheduling.enabled` 派生；部署 preset 不是 Rust API。
+- Config Repository 是框架、官方 Plugin 和业务 Plugin 的唯一配置入口，不增加平行的扁平环境变量解析。
+
+## 仓库规则
+
+- `crates/` 是 framework capability 与 facade，`plugins/` 是独立发布的官方集成，`examples/` 同时证明便利组装和 direct package 组合。
+- `benchmark/` 直接链接当前产品代码，不保存替代 runtime、传输原型或第二份 lockfile。
+- `deploy/compose`、`deploy/ec2`、`deploy/k8s` 和 `deploy/observability` 运行相同 full-backend image。
+- 每个代码文件最多 350 个物理行，每个连续注释块最多 3 行；按职责拆成有语义的 module，不使用数字分片绕过门禁。
+- 代码注释和 rustdoc 使用简体中文，只解释 WHY；技术术语、命令和 API 名称保持 English。
+- 保护 unrelated work，不重写他人变更。提交使用 Conventional Commits，并按可独立验证的逻辑部分增量提交。
+
+## 测试原则
+
+测试必须通过 API、编译结果、进程行为、协议 round-trip、状态、错误、指标或退出结果证明合同。不得读取产品源码文本、注释或函数拼写来断言实现存在，也不得用生成一段 consumer source string 代替真实 facade package 和行为验证。
+
+Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::PluginHarness`，也可以直接通过 `kxed-core` testing feature 使用同一 harness。跨 crate consumer 使用 `cargo xtask package` 从真实 crate tarball 在仓库外分别编译默认 `kxed` 组装和 direct `kxed-core`/官方 Plugin 组合。
+
+修复一类错误时搜索全部同模式位置。新增配置必须进入 typed `ConfigSection` 并覆盖 source precedence、错误脱敏和 fail-closed 测试；新增 Plugin 必须覆盖 dependency、readiness、task ownership、rollback 和 shutdown。
+
+## 本地门禁
+
+仓库固定使用 Rust `1.98.0`。提交前从仓库根目录运行：
+
+```bash
+cargo fmt --all -- --check
+cargo test --locked -p xtask
+cargo xtask code-shape
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace --all-targets --all-features
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle
+cargo test --locked -p kxed-example-plugin-stack
+cargo xtask default-process-smoke
+cargo xtask package
+deploy/compose/validate.sh
+tests/deploy/static.sh
+```
+
+依赖门禁固定为：
+
+```bash
+test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)"
+cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
+```
+
+这个 ignore 只覆盖 lockfile 中没有 active dependency path 的 `rkyv 0.7.46`。出现 active path 时必须立即删除 ignore 并修复，不能继续发布；package 从 lockfile 消失时也必须删除 ignore。原因、现状和解除条件见 [`SECURITY.md`](SECURITY.md)。任何其他 vulnerability 都是 `FAIL`。
+
+## 部署和性能验证
+
+Docker 或部署资产变化还要构建真实 image，并运行受影响 topology 的协议与退出测试：
+
+```bash
+docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .
+tests/deploy/container-smoke.sh
+tests/deploy/ec2-proxy-smoke.sh
+deploy/compose/smoke.sh n1
+```
+
+Compose 还可选择 `nginx`、`caddy`、`split` 或 `full-stack`。Gateway API schema 使用固定 v1.6.1 standard CRD；真实 Gateway runtime、Ingress、EC2 proxy 和 N=1 rollback 按对应部署 README 复现。
+
+性能或 Fabric hot path 变化必须运行 release 门禁并保留原始输出：
+
+```bash
+cargo build --locked --release -p kxed-bench --bins
+./target/release/kxed-gates
+KXED_N=10 ./target/release/kxed-orchestrator
+```
+
+只有与当前 revision、工作树、机器和命令对应的原始结果才能更新 [`docs/BENCH.md`](docs/BENCH.md) 的 `PASS` 或 `FAIL`。debug 数字、历史 artifact 或单对 socket benchmark 不能替代完整门禁。
+
+## Pull request 证据
+
+Pull request 描述必须列出行为变化、受影响合同、实际执行的命令与结果，并把未执行或缺少运行环境的项目标为 `UNKNOWN`。部分门禁失败时分别报告相关 `PASS` 与无关 `FAIL`，不能把整组描述成全绿。

@@ -1,0 +1,175 @@
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
+    let (a_fabric, a_presence, _) =
+        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
+    let uid = Uid(Bytes::from_static(b"late-join"));
+    let connection = a_presence.conns.alloc();
+    let (sender, mut receiver) = mpsc::channel(4);
+    a_presence
+        .bind_user(uid.clone(), connection, sender)
+        .expect("bind before peer joins");
+
+    let mut c_config = FabricConfig::with_ephemeral_ports().unwrap();
+    c_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    let (c_fabric, c_presence, c_mailbox) = boot_network_presence(c_config).await;
+
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if c_fabric
+                .presence()
+                .get_owner(&uid, a_fabric.local_id())
+                .is_some()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("late peer did not receive the existing route");
+
+    let pushed = ClientFrame::Bytes(Bytes::from_static(&[1, 2, 3]));
+    c_presence
+        .push_bytes(&uid, pushed.encode().unwrap())
+        .expect("route from the late-join snapshot");
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), receiver.recv())
+            .await
+            .unwrap(),
+        Some(pushed)
+    );
+
+    let sync_begins = c_mailbox.sync_begins();
+    let second_uid = Uid(Bytes::from_static(b"ordinary-mutation"));
+    let second_connection = a_presence.conns.alloc();
+    let (second_sender, _second_receiver) = mpsc::channel(1);
+    a_presence
+        .bind_user(second_uid.clone(), second_connection, second_sender)
+        .expect("ordinary bind broadcast");
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while c_fabric
+            .presence()
+            .get_owner(&second_uid, a_fabric.local_id())
+            .is_none()
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("ordinary bind event did not arrive");
+    tokio::time::sleep(Duration::from_millis(750)).await;
+    assert_eq!(
+        c_mailbox.sync_begins(),
+        sync_begins,
+        "a successful mutation triggered an immediate full snapshot"
+    );
+    a_presence
+        .unbind_user(&second_uid, second_connection)
+        .expect("ordinary unbind broadcast");
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while c_fabric
+            .presence()
+            .get_owner(&second_uid, a_fabric.local_id())
+            .is_some()
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("ordinary unbind event did not arrive");
+
+    c_mailbox.drop_next_evict();
+    a_presence
+        .unbind_user(&uid, connection)
+        .expect("unbind with deliberately dropped event");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if c_fabric
+                .presence()
+                .get_owner(&uid, a_fabric.local_id())
+                .is_none()
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("authoritative snapshot did not remove the stale route");
+
+    a_presence.shutdown().await.unwrap();
+    c_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    c_fabric.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn acked_user_delivery_reports_exact_route_while_plain_tell_keeps_fallback() {
+    let (a_fabric, a_presence, _) =
+        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+    b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Fabric pair did not converge");
+
+    let uid = Uid(Bytes::from_static(b"acked-user-route"));
+    let frame = ClientFrame::Bytes(Bytes::from_static(b"payload"));
+    let payload = frame.encode().unwrap();
+    assert_eq!(
+        b_fabric.tell(
+            Dest::User(uid.clone()),
+            KIND_CONNECTION_PUSH,
+            payload.clone()
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        b_fabric
+            .tell_acked(
+                Dest::User(uid.clone()),
+                KIND_CONNECTION_PUSH,
+                payload.clone(),
+                Duration::from_secs(1),
+            )
+            .await,
+        Err(AckErr::NoRoute)
+    );
+
+    let connection = a_presence.conns.alloc();
+    let (sender, mut receiver) = mpsc::channel(1);
+    a_presence
+        .bind_user(uid.clone(), connection, sender)
+        .expect("bind user");
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while b_fabric.presence().get(&uid).is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Presence Put did not converge");
+    assert_eq!(
+        b_fabric
+            .tell_acked(
+                Dest::User(uid.clone()),
+                KIND_CONNECTION_PUSH,
+                payload,
+                Duration::from_secs(1),
+            )
+            .await,
+        Ok(())
+    );
+    assert_eq!(receiver.recv().await, Some(frame));
+
+    a_presence.unbind_user(&uid, connection).unwrap();
+    a_presence.shutdown().await.unwrap();
+    b_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
+}
+use super::*;

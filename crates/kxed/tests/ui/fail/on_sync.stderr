@@ -1,0 +1,5 @@
+error: #[on] requires an async function
+ --> tests/ui/fail/on_sync.rs:6:1
+  |
+6 | fn observe(_event: Notice) {}
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^

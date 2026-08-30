@@ -1,0 +1,294 @@
+use crate::contract::TaskFuture;
+use crate::{
+    ChildKey, CronOccurrenceId, IdempotencyKey, InstanceTrigger, MapEmitError, TaskControlError,
+    TaskId, TaskMode,
+};
+use std::fmt::{Debug, Formatter};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
+use std::time::SystemTime;
+use tokio::sync::Notify;
+
+#[derive(Default)]
+struct CancellationSignal {
+    cancelled: AtomicBool,
+    notify: Notify,
+}
+
+impl CancellationSignal {
+    fn cancel(&self) {
+        if !self.cancelled.swap(true, Ordering::AcqRel) {
+            self.notify.notify_waiters();
+        }
+    }
+
+    fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    async fn cancelled(&self) {
+        loop {
+            let notified = self.notify.notified();
+            if self.is_cancelled() {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct CancellationToken {
+    signal: Arc<CancellationSignal>,
+}
+
+impl CancellationToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn cancel(&self) {
+        self.signal.cancel();
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.signal.is_cancelled()
+    }
+
+    pub async fn cancelled(&self) {
+        self.signal.cancelled().await;
+    }
+}
+
+impl Debug for CancellationToken {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("CancellationToken")
+            .field("cancelled", &self.is_cancelled())
+            .finish()
+    }
+}
+
+impl PartialEq for CancellationToken {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.signal, &other.signal)
+    }
+}
+
+impl Eq for CancellationToken {}
+
+pub(crate) struct Cancellation {
+    local: CancellationToken,
+    linked: Option<CancellationToken>,
+}
+
+impl Cancellation {
+    pub fn new(linked: Option<CancellationToken>) -> Self {
+        Self {
+            local: CancellationToken::new(),
+            linked,
+        }
+    }
+
+    pub fn cancel(&self) {
+        self.local.cancel();
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.local.is_cancelled()
+            || self
+                .linked
+                .as_ref()
+                .is_some_and(CancellationToken::is_cancelled)
+    }
+
+    pub async fn cancelled(&self) {
+        if let Some(linked) = &self.linked {
+            tokio::select! {
+                _ = self.local.cancelled() => {},
+                _ = linked.cancelled() => {},
+            }
+        } else {
+            self.local.cancelled().await;
+        }
+    }
+
+    pub fn linked(&self) -> Option<CancellationToken> {
+        self.linked.clone()
+    }
+}
+
+impl Default for Cancellation {
+    fn default() -> Self {
+        Self::new(None)
+    }
+}
+
+#[derive(Clone)]
+pub struct TaskContext {
+    id: TaskId,
+    attempt: u32,
+    mode: TaskMode,
+    origin: TaskOrigin,
+    deadline: Option<SystemTime>,
+    cancellation: Arc<Cancellation>,
+    idempotency_key: Option<IdempotencyKey>,
+}
+
+impl TaskContext {
+    pub(crate) fn new(
+        id: TaskId,
+        attempt: u32,
+        mode: TaskMode,
+        origin: TaskOrigin,
+        deadline: Option<SystemTime>,
+        cancellation: Arc<Cancellation>,
+        idempotency_key: Option<IdempotencyKey>,
+    ) -> Self {
+        Self {
+            id,
+            attempt,
+            mode,
+            origin,
+            deadline,
+            cancellation,
+            idempotency_key,
+        }
+    }
+
+    pub const fn id(&self) -> TaskId {
+        self.id
+    }
+
+    pub const fn attempt(&self) -> u32 {
+        self.attempt
+    }
+
+    pub const fn mode(&self) -> TaskMode {
+        self.mode
+    }
+
+    pub fn origin(&self) -> &TaskOrigin {
+        &self.origin
+    }
+
+    pub const fn deadline(&self) -> Option<SystemTime> {
+        self.deadline
+    }
+
+    pub fn idempotency_key(&self) -> Option<&IdempotencyKey> {
+        self.idempotency_key.as_ref()
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancellation.is_cancelled()
+    }
+
+    pub async fn cancelled(&self) {
+        self.cancellation.cancelled().await;
+    }
+}
+
+impl Debug for TaskContext {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("TaskContext")
+            .field("id", &self.id)
+            .field("attempt", &self.attempt)
+            .field("mode", &self.mode)
+            .field("origin", &self.origin)
+            .field("deadline", &self.deadline)
+            .field("idempotency_key", &self.idempotency_key)
+            .field("cancelled", &self.is_cancelled())
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum TaskOrigin {
+    Instance(InstanceTrigger),
+    Cron(CronOccurrenceId),
+}
+
+pub struct MapContext<C> {
+    task: TaskContext,
+    emitter: Arc<dyn ChildEmitter<C>>,
+}
+
+impl<C: 'static> MapContext<C> {
+    pub(crate) fn new(task: TaskContext, emitter: Arc<dyn ChildEmitter<C>>) -> Self {
+        Self { task, emitter }
+    }
+
+    pub fn task(&self) -> &TaskContext {
+        &self.task
+    }
+
+    pub async fn emit(&self, key: ChildKey, child: C) -> Result<(), MapEmitError> {
+        self.emitter.emit(key, child).await
+    }
+
+    pub async fn seal(&self) -> Result<(), MapEmitError> {
+        self.emitter.seal().await
+    }
+}
+
+impl<C: 'static> Debug for MapContext<C> {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("MapContext")
+            .field("task", &self.task)
+            .finish_non_exhaustive()
+    }
+}
+
+pub struct ReduceContext<T> {
+    task: TaskContext,
+    source: Arc<dyn ReduceSource<T>>,
+    completed: Arc<AtomicU32>,
+}
+
+impl<T: 'static> ReduceContext<T> {
+    pub(crate) fn new(task: TaskContext, source: Arc<dyn ReduceSource<T>>) -> Self {
+        Self {
+            task,
+            source,
+            completed: Arc::new(AtomicU32::new(0)),
+        }
+    }
+
+    pub fn task(&self) -> &TaskContext {
+        &self.task
+    }
+
+    pub fn completed(&self) -> u32 {
+        self.completed.load(Ordering::Acquire)
+    }
+
+    pub async fn next(&mut self) -> Result<Option<T>, TaskControlError> {
+        let value = self.source.next().await?;
+        if value.is_some() {
+            self.completed.fetch_add(1, Ordering::AcqRel);
+        }
+        Ok(value)
+    }
+}
+
+impl<T: 'static> Debug for ReduceContext<T> {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ReduceContext")
+            .field("task", &self.task)
+            .field("completed", &self.completed())
+            .finish_non_exhaustive()
+    }
+}
+
+pub(crate) trait ChildEmitter<C>: Send + Sync + 'static {
+    fn emit<'a>(&'a self, key: ChildKey, child: C) -> TaskFuture<'a, Result<(), MapEmitError>>;
+    fn seal(&self) -> TaskFuture<'_, Result<(), MapEmitError>>;
+}
+
+pub(crate) trait ReduceSource<T>: Send + Sync + 'static {
+    fn next(&self) -> TaskFuture<'_, Result<Option<T>, TaskControlError>>;
+}

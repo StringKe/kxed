@@ -1,0 +1,177 @@
+use super::*;
+
+pub fn decode_rest(mut rest: Bytes) -> Result<Frame, CodecErr> {
+    if rest.len() < FIXED_HEADER_REST {
+        return Err(CodecErr::Truncated);
+    }
+    if rest.len() > MAX_FRAME_REST {
+        return Err(CodecErr::TooLarge);
+    }
+    let flags = rest.get_u8();
+    let reserved = rest.get_u8();
+    let kind = rest.get_u16_le();
+    let id = rest.get_u128_le();
+    let corr = rest.get_u128_le();
+    let dest_ty = rest.get_u16_le();
+    let dest_len = rest.get_u16_le() as usize;
+    let metadata_len = rest.get_u16_le() as usize;
+    if reserved != 0 || flags & !(FLAG_TYPE_MASK | FLAG_WANT_ACK) != 0 {
+        return Err(CodecErr::BadFlags);
+    }
+    if metadata_len > MAX_METADATA
+        || rest.len()
+            < dest_len
+                .checked_add(metadata_len)
+                .ok_or(CodecErr::TooLarge)?
+    {
+        return Err(if metadata_len > MAX_METADATA {
+            CodecErr::TooLarge
+        } else {
+            CodecErr::Truncated
+        });
+    }
+    let dest_key = rest.copy_to_bytes(dest_len);
+    let metadata = rest.copy_to_bytes(metadata_len);
+    let payload = rest;
+    if payload.len() > MAX_PAYLOAD {
+        return Err(CodecErr::TooLarge);
+    }
+    let ty = flags & FLAG_TYPE_MASK;
+    if flags & FLAG_WANT_ACK != 0 && ty != FLAG_TELL {
+        return Err(CodecErr::BadFlags);
+    }
+    match ty {
+        FLAG_REJECT => {
+            if dest_ty != DEST_NODE
+                || dest_len != 0
+                || !metadata.is_empty()
+                || !payload.is_empty()
+                || (id == 0) == (corr == 0)
+            {
+                return Err(CodecErr::BadControl);
+            }
+            let reason = match kind {
+                0 => Reject::Busy,
+                1 => Reject::Closed,
+                2 => Reject::NoRoute,
+                3 => Reject::TooLarge,
+                _ => return Err(CodecErr::BadControl),
+            };
+            Ok(Frame::Reject {
+                id: if id == 0 { corr } else { id },
+                ask: id == 0,
+                reason,
+            })
+        }
+        FLAG_CREDIT => {
+            validate_control_header(kind, id, corr, dest_ty, dest_len, metadata_len)?;
+            if payload.len() != 4 {
+                return Err(CodecErr::BadControl);
+            }
+            let n = u32::from_le_bytes(payload[..4].try_into().unwrap());
+            if n == 0 {
+                return Err(CodecErr::BadControl);
+            }
+            Ok(Frame::Credit(n))
+        }
+        FLAG_CANCEL_ASK => {
+            if kind != 0
+                || id != 0
+                || corr == 0
+                || dest_ty != DEST_NODE
+                || dest_len != 0
+                || !metadata.is_empty()
+            {
+                return Err(CodecErr::BadControl);
+            }
+            if !payload.is_empty() {
+                return Err(CodecErr::BadControl);
+            }
+            Ok(Frame::CancelAsk { corr })
+        }
+        FLAG_ACK_BATCH => {
+            validate_control_header(kind, id, corr, dest_ty, dest_len, metadata_len)?;
+            if payload.len() < 2 {
+                return Err(CodecErr::BadControl);
+            }
+            let count = u16::from_le_bytes(payload[..2].try_into().unwrap()) as usize;
+            if count == 0 || count > ACK_BATCH_IDS || payload.len() != 2 + count * 16 {
+                return Err(CodecErr::BadControl);
+            }
+            let mut off = 2;
+            for _ in 0..count {
+                if off + 16 > payload.len() {
+                    return Err(CodecErr::BadControl);
+                }
+                let mut b = [0u8; 16];
+                b.copy_from_slice(&payload[off..off + 16]);
+                let id = u128::from_le_bytes(b);
+                if id == 0 {
+                    return Err(CodecErr::BadControl);
+                }
+                off += 16;
+            }
+            Ok(Frame::AckBatch(AckBatch {
+                ids: payload.slice(2..),
+            }))
+        }
+        FLAG_REPLY => {
+            if id != 0 || corr == 0 || dest_ty != DEST_NODE || dest_len != 0 || kind > 2 {
+                return Err(CodecErr::BadControl);
+            }
+            if kind == 2 {
+                if !metadata.is_empty() || !payload.is_empty() {
+                    return Err(CodecErr::BadControl);
+                }
+                Ok(Frame::ReplyTooLarge { corr })
+            } else {
+                let parts =
+                    ReplyParts::segmented(metadata, payload).map_err(|_| CodecErr::TooLarge)?;
+                Ok(Frame::Reply {
+                    corr,
+                    ok: kind == 0,
+                    parts,
+                })
+            }
+        }
+        FLAG_TELL | FLAG_ASK => {
+            if id == 0 || (dest_ty == DEST_NODE && dest_len != 16) {
+                return Err(CodecErr::BadControl);
+            }
+            let tagged_event = matches!(
+                kind,
+                crate::types::KIND_BROADCAST_EVENT | crate::types::KIND_CONNECTION_EVENT
+            );
+            if ty == FLAG_TELL && corr != 0 && !tagged_event {
+                return Err(CodecErr::BadControl);
+            }
+            if ty == FLAG_ASK && corr == 0 {
+                return Err(CodecErr::BadControl);
+            }
+            let dest = decode_dest(dest_ty, &dest_key)?;
+            let envelope = Envelope {
+                id,
+                corr,
+                kind,
+                dest,
+                payload,
+                want_ack: flags & FLAG_WANT_ACK != 0,
+                source: None,
+                source_generation: None,
+                route_applied: false,
+            };
+            let env =
+                EnvelopeParts::segmented(envelope, metadata).map_err(|error| match error {
+                    Reject::TooLarge => CodecErr::TooLarge,
+                    _ => CodecErr::BadMetadata,
+                })?;
+            validate_envelope_parts(&env)?;
+            if ty == FLAG_ASK {
+                Ok(Frame::Ask(env))
+            } else {
+                Ok(Frame::Tell(env))
+            }
+        }
+        _ => Err(CodecErr::BadDest),
+    }
+}

@@ -1,0 +1,243 @@
+use super::*;
+
+impl PresenceRuntime {
+    pub async fn drain(&self) -> Result<(), PresenceShutdownError> {
+        self.drain_until(TokioInstant::now() + SHUTDOWN_LIMIT).await
+    }
+
+    pub async fn drain_with_timeout(&self, timeout: Duration) -> Result<(), PresenceShutdownError> {
+        self.drain_until(TokioInstant::now() + timeout).await
+    }
+
+    async fn drain_until(&self, deadline: TokioInstant) -> Result<(), PresenceShutdownError> {
+        self.begin_shutdown();
+        let _lifecycle = self.lifecycle.lock().await;
+        if self.drained.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let revision = self.drain_local_bindings(deadline).await?;
+        self.send_final_empty_snapshot(revision, deadline).await?;
+        self.drained.store(true, Ordering::Release);
+        Ok(())
+    }
+
+    async fn drain_local_bindings(
+        &self,
+        deadline: TokioInstant,
+    ) -> Result<u64, PresenceShutdownError> {
+        let local = self.fabric.local_id();
+        let generation = self.fabric.local_generation();
+        self.conns.clear();
+        let entries = self.fabric.presence().owner_entries(local);
+
+        let mut rejected = 0_u64;
+        for (index, (uid, _)) in entries.into_iter().enumerate() {
+            if index % 256 == 0 {
+                if TokioInstant::now() >= deadline {
+                    return Err(PresenceShutdownError::FinalSnapshot(
+                        "shutdown deadline elapsed while draining bindings".to_string(),
+                    ));
+                }
+                tokio::task::yield_now().await;
+            }
+            let Some(entry) = self.fabric.presence().get_owner(&uid, local) else {
+                continue;
+            };
+            let evict = Evict {
+                uid,
+                node: entry.node.0,
+                generation,
+                seq: self.next_sequence(),
+            };
+            let payload = postcard::to_allocvec(&evict).map_err(|error| {
+                PresenceShutdownError::FinalSnapshot(format!("Evict encode failed: {error}"))
+            })?;
+            self.apply_evict_value(evict).map_err(|reject| {
+                PresenceShutdownError::FinalSnapshot(format!(
+                    "local Presence Evict was rejected: {reject:?}"
+                ))
+            })?;
+            self.change_revision.fetch_add(1, Ordering::Release);
+            if self
+                .fabric
+                .tell(
+                    Dest::Topic(TopicId(Bytes::from_static(PRESENCE_TOPIC))),
+                    KIND_PRESENCE_EVICT,
+                    Bytes::from(payload),
+                )
+                .is_err()
+            {
+                rejected += 1;
+            }
+        }
+        if rejected > 0 {
+            tracing::warn!(
+                rejected,
+                "presence shutdown Evict required final snapshot repair"
+            );
+        }
+        Ok(self.next_sequence())
+    }
+
+    async fn send_final_empty_snapshot(
+        &self,
+        revision: u64,
+        deadline: TokioInstant,
+    ) -> Result<(), PresenceShutdownError> {
+        let frame = SyncFrame::Empty {
+            node: self.fabric.local_id().0,
+            generation: self.fabric.local_generation(),
+            revision,
+        };
+        let payload = postcard::to_allocvec(&frame)
+            .map(Bytes::from)
+            .map_err(|error| {
+                PresenceShutdownError::FinalSnapshot(format!("Empty encode failed: {error}"))
+            })?;
+        let local = self.fabric.local_id();
+        let mut sends = self
+            .fabric
+            .live_nodes()
+            .into_iter()
+            .filter(|peer| *peer != local)
+            .map(|peer| self.send_final_empty_to_peer(peer, payload.clone(), deadline))
+            .collect::<FuturesUnordered<_>>();
+        while let Some(result) = sends.next().await {
+            result?;
+        }
+        Ok(())
+    }
+
+    async fn send_final_empty_to_peer(
+        &self,
+        peer: NodeId,
+        payload: Bytes,
+        deadline: TokioInstant,
+    ) -> Result<(), PresenceShutdownError> {
+        loop {
+            let remaining = deadline.saturating_duration_since(TokioInstant::now());
+            if remaining.is_zero() {
+                return Err(PresenceShutdownError::FinalSnapshot(
+                    "shutdown deadline elapsed".to_string(),
+                ));
+            }
+            let result = self
+                .fabric
+                .tell_acked(
+                    Dest::Node(peer),
+                    KIND_PRESENCE_SYNC,
+                    payload.clone(),
+                    remaining,
+                )
+                .await;
+            match result {
+                Ok(()) => return Ok(()),
+                Err(AckErr::PeerDead) => return Ok(()),
+                Err(AckErr::Busy | AckErr::Overloaded) => {
+                    tokio::time::sleep(Duration::from_millis(2).min(remaining)).await;
+                }
+                Err(error) => {
+                    return Err(PresenceShutdownError::FinalSnapshot(format!(
+                        "peer {peer}: {error:?}"
+                    )));
+                }
+            }
+        }
+    }
+
+    pub async fn shutdown(&self) -> Result<(), PresenceShutdownError> {
+        self.shutdown_with_timeout(SHUTDOWN_LIMIT).await
+    }
+
+    pub async fn shutdown_with_timeout(
+        &self,
+        timeout: Duration,
+    ) -> Result<(), PresenceShutdownError> {
+        let deadline = TokioInstant::now() + timeout;
+        let task = self.task.lock().take().map(AbortOnDropPresenceTask::new);
+        let drain = self.drain_until(deadline).await;
+        let task = match task {
+            Some(task) => task.finish(deadline).await,
+            None => Ok(()),
+        };
+        combine_presence_shutdown(drain, task)
+    }
+
+    pub fn abort(&self) {
+        self.begin_shutdown();
+        self.conns.clear();
+        self.fabric.presence().evict_node(self.fabric.local_id());
+        if let Some(task) = self.task.lock().as_ref() {
+            task.abort();
+        }
+    }
+}
+
+struct AbortOnDropPresenceTask {
+    task: Option<JoinHandle<()>>,
+}
+
+impl AbortOnDropPresenceTask {
+    fn new(task: JoinHandle<()>) -> Self {
+        Self { task: Some(task) }
+    }
+
+    async fn finish(mut self, deadline: TokioInstant) -> Result<(), PresenceShutdownError> {
+        let remaining = deadline.saturating_duration_since(TokioInstant::now());
+        let task = self.task.as_mut().expect("presence task");
+        match tokio::time::timeout(remaining, &mut *task).await {
+            Ok(Ok(())) => {
+                self.task.take();
+                Ok(())
+            }
+            Ok(Err(error)) if error.is_cancelled() => {
+                self.task.take();
+                Ok(())
+            }
+            Ok(Err(error)) => {
+                self.task.take();
+                Err(PresenceShutdownError::Task(error.to_string()))
+            }
+            Err(_) => {
+                task.abort();
+                let _ = task.await;
+                self.task.take();
+                Err(PresenceShutdownError::Timeout)
+            }
+        }
+    }
+}
+
+impl Drop for AbortOnDropPresenceTask {
+    fn drop(&mut self) {
+        if let Some(task) = &self.task {
+            task.abort();
+        }
+    }
+}
+
+impl Drop for PresenceRuntime {
+    fn drop(&mut self) {
+        self.closed.store(true, Ordering::Release);
+        self.close_notify.notify_waiters();
+        self.conns.clear();
+        self.fabric.presence().evict_node(self.fabric.local_id());
+        if let Some(task) = self.task.get_mut().take() {
+            task.abort();
+        }
+    }
+}
+
+fn combine_presence_shutdown(
+    drain: Result<(), PresenceShutdownError>,
+    task: Result<(), PresenceShutdownError>,
+) -> Result<(), PresenceShutdownError> {
+    match (drain, task) {
+        (Ok(()), Ok(())) => Ok(()),
+        (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+        (Err(drain), Err(task)) => Err(PresenceShutdownError::Multiple(vec![
+            drain.to_string(),
+            task.to_string(),
+        ])),
+    }
+}

@@ -1,0 +1,184 @@
+use super::*;
+
+pub(super) async fn boot_inner(
+    config: FabricConfig,
+    handler: Arc<dyn MailboxHandler>,
+    allow_network: bool,
+    accepting: AcceptingCheck,
+) -> Result<FabricHandle, ConfigError> {
+    boot_inner_with_seed_lookup(
+        config,
+        handler,
+        allow_network,
+        accepting,
+        Duration::from_millis(500),
+        system_seed_lookup,
+    )
+    .await
+}
+
+pub(super) async fn boot_inner_with_seed_lookup<Lookup, LookupFuture>(
+    mut config: FabricConfig,
+    handler: Arc<dyn MailboxHandler>,
+    allow_network: bool,
+    accepting: AcceptingCheck,
+    seed_refresh_interval: Duration,
+    seed_lookup: Lookup,
+) -> Result<FabricHandle, ConfigError>
+where
+    Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
+    LookupFuture: Future<Output = Vec<SocketAddr>> + Send + 'static,
+{
+    let (local_tx, local_rx) = bounded::<Budgeted<LocalMsg>>(4096);
+    let metrics = Arc::new(Metrics::default());
+    let asks = Arc::new(AskTable::new(metrics.clone()));
+    let acks = Arc::new(AckTable::new(metrics.clone()));
+    let (membership_epoch_tx, _) = watch::channel(0);
+    let inner = Arc::new(Inner {
+        local_id: config.node_id,
+        generation: config.generation,
+        capabilities: config.capabilities,
+        task_gates: AtomicU8::new(TaskAdmissionGates::OPEN.bits()),
+        accepting,
+        handler: handler.clone(),
+        local_tx,
+        local_budget: ByteBudget::new(LOCAL_MAILBOX_BYTES),
+        next_id: AtomicU64::new(1),
+        asks: asks.clone(),
+        acks: acks.clone(),
+        ask_handlers: Arc::new(Semaphore::new(ASK_SLOTS)),
+        handshakes: Arc::new(Semaphore::new(HANDSHAKE_SLOTS)),
+        inbound: InboundTracker::default(),
+        sessions: Mutex::new(HashMap::new()),
+        retired_sessions: Mutex::new(Vec::new()),
+        members: ArcSwap::from_pointee(MembershipProjection::empty()),
+        routing_update: Mutex::new(()),
+        remote_task_route: TaskRouteCache::new(),
+        next_session_route: AtomicU64::new(1),
+        presence: PresenceTable::new(),
+        metrics,
+        queue_depth: AtomicU32::new(0),
+        connection_count: AtomicU64::new(0),
+        closed: AtomicBool::new(false),
+        shutdown_done: AtomicBool::new(false),
+        over_capacity: AtomicBool::new(false),
+        shutdown_lock: TokioMutex::new(()),
+        task_failed: AtomicBool::new(false),
+        task_failure_count: AtomicU64::new(0),
+        task_failures: Mutex::new(Vec::new()),
+        close_notify: Notify::new(),
+        membership: Mutex::new(None),
+        membership_epoch: AtomicU64::new(0),
+        membership_epoch_tx: Mutex::new(Some(membership_epoch_tx)),
+        listener: Mutex::new(None),
+        gossip_addr: Mutex::new(None),
+        local_push: OnceLock::new(),
+        dialing: Mutex::new(HashSet::new()),
+        #[cfg(test)]
+        accepted_connections: AtomicU64::new(0),
+        #[cfg(test)]
+        dial_attempts: AtomicU64::new(0),
+        next_task: AtomicU64::new(1),
+        tasks: Mutex::new(HashMap::new()),
+    });
+    let handle = FabricHandle {
+        inner: inner.clone(),
+        _owner: Some(Arc::new(FabricOwner {
+            inner: Arc::downgrade(&inner),
+        })),
+    };
+    let task_handle = handle.detached();
+
+    if !allow_network {
+        register_required_task(
+            &inner,
+            "local-mailbox",
+            local_worker(task_handle.clone(), local_rx),
+        )?;
+        register_required_task(
+            &inner,
+            "deadline-wheel",
+            deadline_wheel(task_handle.clone()),
+        )?;
+        register_required_task(
+            &inner,
+            "busy-ratio",
+            busy_ratio_monitor(task_handle.clone()),
+        )?;
+        tracing::info!(capabilities = %config.capabilities, "fabric running local-only");
+        return Ok(handle);
+    }
+
+    let listener = TcpListener::bind(config.cluster_bind).await?;
+    let actual_cluster = listener.local_addr()?;
+    config.cluster_advertise =
+        advertised_with_actual_port(config.cluster_advertise, actual_cluster);
+    *inner.listener.lock() = Some(config.cluster_advertise);
+
+    let gossip_listen = reserve_gossip_addr(config.gossip_bind)?;
+    config.gossip_advertise = advertised_with_actual_port(config.gossip_advertise, gossip_listen);
+    config.gossip_bind = gossip_listen;
+    *inner.gossip_addr.lock() = Some(config.gossip_advertise);
+
+    let (membership, membership_termination) = Membership::spawn(
+        &config,
+        gossip_listen,
+        handle.is_accepting(),
+        handle.task_admission_gates(),
+    )
+    .await
+    .map_err(|error| ConfigError::Invalid(error.to_string()))?;
+    let membership = Arc::new(membership);
+    *inner.membership.lock() = Some(membership.clone());
+
+    tracing::info!(
+        capabilities = %config.capabilities,
+        fabric = %config.cluster_advertise,
+        gossip = %config.gossip_advertise,
+        "fabric network ready"
+    );
+    register_required_task(
+        &inner,
+        "local-mailbox",
+        local_worker(task_handle.clone(), local_rx),
+    )?;
+    register_required_task(
+        &inner,
+        "deadline-wheel",
+        deadline_wheel(task_handle.clone()),
+    )?;
+    register_required_task(
+        &inner,
+        "busy-ratio",
+        busy_ratio_monitor(task_handle.clone()),
+    )?;
+    register_required_task(&inner, "membership", async move {
+        if let Err(error) = membership_termination.await {
+            tracing::error!(error = %error, "fabric membership task terminated");
+        }
+    })?;
+    register_required_task(
+        &inner,
+        "accept-loop",
+        accept_loop(task_handle.clone(), listener),
+    )?;
+    register_required_task(
+        &inner,
+        "mesh-loop",
+        mesh_loop(task_handle.clone(), membership.clone()),
+    )?;
+    if !config.seeds.is_empty() {
+        register_required_task(
+            &inner,
+            "seed-refresh",
+            seed_refresh_loop(
+                task_handle,
+                membership,
+                config.seeds.clone(),
+                seed_refresh_interval,
+                seed_lookup,
+            ),
+        )?;
+    }
+    Ok(handle)
+}

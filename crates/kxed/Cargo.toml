@@ -1,0 +1,67 @@
+[package]
+name = "kxed"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "One-binary Rust backend framework for HTTP, WebSocket, TCP, UDP, Task, and events"
+documentation = "https://docs.rs/kxed"
+readme = "README.md"
+
+[features]
+default = []
+testing = ["kxed-core/testing"]
+auth = ["dep:kxed-plugin-auth"]
+authz = ["auth", "dep:kxed-plugin-authz"]
+cache = ["dep:kxed-plugin-cache"]
+livewire = ["dep:kxed-livewire"]
+redis = ["dep:kxed-plugin-redis"]
+redis-rustls = ["redis", "kxed-plugin-redis/rustls"]
+redis-rustls-ring = ["redis", "kxed-plugin-redis/rustls-ring"]
+redis-sentinel = ["redis", "kxed-plugin-redis/sentinel"]
+redis-replicas = ["redis", "kxed-plugin-redis/replicas"]
+redis-unix-sockets = ["redis", "kxed-plugin-redis/unix-sockets"]
+security = ["dep:kxed-plugin-security"]
+session-memory = ["dep:kxed-plugin-session", "kxed-plugin-session/memory-store"]
+session-redis = ["redis", "dep:kxed-plugin-session", "kxed-plugin-session/redis"]
+seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres"]
+seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql"]
+seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite"]
+
+[dependencies]
+arc-swap = "1"
+axum = { version = "0.8", features = ["ws"] }
+bytes = "1"
+inventory = "0.3"
+kxed-core = { version = "0.1.0", path = "../core" }
+kxed-event = { version = "0.1.0", path = "../event" }
+kxed-fabric = { version = "0.1.0", path = "../fabric" }
+kxed-macros = { version = "0.1.0", path = "../macros" }
+kxed-presence = { version = "0.1.0", path = "../presence" }
+kxed-task = { version = "0.1.0", path = "../task" }
+kxed-plugin-cache = { version = "0.1.0", path = "../../plugins/cache", optional = true }
+kxed-livewire = { version = "0.1.0", path = "../../plugins/livewire", optional = true }
+kxed-plugin-auth = { version = "0.1.0", path = "../../plugins/auth", optional = true }
+kxed-plugin-authz = { version = "0.1.0", path = "../../plugins/authz", optional = true }
+kxed-plugin-redis = { version = "0.1.0", path = "../../plugins/redis", optional = true }
+kxed-plugin-security = { version = "0.1.0", path = "../../plugins/security", optional = true }
+kxed-plugin-seaorm = { version = "0.1.0", path = "../../plugins/seaorm", optional = true, default-features = false }
+kxed-plugin-session = { version = "0.1.0", path = "../../plugins/session", optional = true, default-features = false }
+futures-util = "0.3"
+http-body = "1"
+humantime-serde = "1"
+metrics = "0.24"
+parking_lot = "0.12"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "io-util", "sync", "time"] }
+tower-http = { version = "0.6", features = ["trace"] }
+tracing = "0.1"
+
+[dev-dependencies]
+kxed-event = { version = "0.1.0", path = "../event", features = ["testing"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "test-util"] }
+tokio-tungstenite = "0.26"
+futures-util = "0.3"
+trybuild = "1"

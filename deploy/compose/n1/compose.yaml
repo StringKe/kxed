@@ -1,0 +1,51 @@
+name: kxed-n1
+
+services:
+  app:
+    image: ${KXED_IMAGE:-kxed-full-backend:local}
+    build:
+      context: ../../..
+      dockerfile: examples/full-backend/Dockerfile
+    init: true
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    environment:
+      KXED_ENV: production
+      KXED__SESSION__COOKIE__SECURE: "false"
+      KXED__SERVER__PUBLIC__ENABLED: "true"
+      KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
+      KXED__SERVER__TCP__BIND: 0.0.0.0:9443
+      KXED__SERVER__UDP__BIND: 0.0.0.0:9444
+      KXED__TASKS__EXECUTION__ENABLED: "true"
+      KXED__TASKS__CONCURRENCY: "256"
+      KXED__TASKS__SCHEDULING__ENABLED: "true"
+      KXED__FABRIC__CLUSTER__BIND: 127.0.0.1:7900
+      KXED__FABRIC__GOSSIP__BIND: 127.0.0.1:7901
+      KXED__FABRIC__SEEDS: ""
+    ports:
+      - "127.0.0.1:${KXED_HTTP_PORT:-8080}:8080/tcp"
+      - "127.0.0.1:${KXED_TCP_PORT:-9443}:9443/tcp"
+      - "127.0.0.1:${KXED_UDP_PORT:-9444}:9444/udp"
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - --fail
+        - --silent
+        - http://127.0.0.1:8080/readyz
+      interval: 5s
+      timeout: 2s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped

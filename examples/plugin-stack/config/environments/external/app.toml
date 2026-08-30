@@ -1,0 +1,2 @@
+resources = "external"
+demo_token_issuer = false

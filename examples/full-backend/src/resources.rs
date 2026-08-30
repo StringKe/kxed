@@ -1,0 +1,175 @@
+use kxed::plugins::cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
+use kxed::plugins::redis::{RedisPlugin, RedisPool};
+use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};
+use kxed::plugins::security::SecurityPlugin;
+use kxed::plugins::session::{Session, SessionPlugin};
+use kxed::prelude::*;
+use std::sync::Arc;
+
+#[derive(kxed::serde::Deserialize)]
+#[serde(crate = "kxed::serde", deny_unknown_fields)]
+struct ResourcesConfig {
+    mode: ResourceMode,
+}
+
+#[derive(Clone, Copy, kxed::serde::Deserialize, PartialEq, Eq)]
+#[serde(crate = "kxed::serde", rename_all = "snake_case")]
+pub(super) enum ResourceMode {
+    Local,
+    External,
+}
+
+impl ResourceMode {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::External => "external",
+        }
+    }
+}
+
+impl ConfigSection for ResourcesConfig {
+    const NAMESPACE: &'static str = "resources";
+
+    fn defaults() -> kxed::serde_json::Value {
+        kxed::serde_json::json!({ "mode": "local" })
+    }
+}
+
+#[derive(kxed::serde::Serialize)]
+#[serde(crate = "kxed::serde")]
+struct ResourceStatus {
+    mode: &'static str,
+    visits: u64,
+    cache: &'static str,
+    database: &'static str,
+    redis: &'static str,
+}
+
+pub(super) fn load_runtime() -> kxed::Result<RuntimeConfig> {
+    let repository = config_loader().load()?;
+    RuntimeConfig::from_repository(repository)
+}
+
+pub(super) fn mode(repository: &ConfigRepository) -> Result<ResourceMode, kxed::ConfigError> {
+    Ok(repository.section::<ResourcesConfig>()?.mode)
+}
+
+pub(super) fn install(app: App, mode: ResourceMode) -> App {
+    let app = app
+        .routes(|router| {
+            router.route("/plugins", get(status));
+        })
+        .plugin(SecurityPlugin::new())
+        .plugin(CachePlugin::new())
+        .plugin(SeaOrmPlugin::new());
+    match mode {
+        ResourceMode::Local => app.plugin(SessionPlugin::new()),
+        ResourceMode::External => app
+            .plugin(RedisPlugin::new())
+            .plugin(SessionPlugin::redis()),
+    }
+}
+
+async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, AppErr> {
+    let resources = ctx
+        .config::<ResourcesConfig>()
+        .map_err(|_| internal("resource configuration unavailable"))?;
+    let visits = session
+        .get::<u64>("visits")
+        .await
+        .map_err(|_| internal("session read failed"))?
+        .unwrap_or_default()
+        .saturating_add(1);
+    session
+        .insert("visits", visits)
+        .await
+        .map_err(|_| internal("session write failed"))?;
+
+    let cache = ctx
+        .state::<LocalCache>()
+        .ok_or_else(|| internal("cache unavailable"))?;
+    let key: CacheKey = Arc::from("full-backend:resource-check");
+    let value: CacheValue = Arc::from(&b"ready"[..]);
+    cache.insert(key.clone(), value.clone()).await;
+    let cached = cache
+        .get(&key)
+        .await
+        .is_some_and(|cached| Arc::ptr_eq(&cached, &value));
+    if !cached {
+        return Err(internal("cache verification failed"));
+    }
+
+    let redis = match resources.mode {
+        ResourceMode::Local => "not_configured",
+        ResourceMode::External => {
+            ctx.state::<RedisPool>()
+                .ok_or_else(|| internal("Redis pool unavailable"))?;
+            "ready"
+        }
+    };
+    let database = ctx
+        .state::<DatabaseConnection>()
+        .ok_or_else(|| internal("database unavailable"))?;
+    database
+        .ping()
+        .await
+        .map_err(|_| internal("database ping failed"))?;
+
+    Ok(Json(ResourceStatus {
+        mode: resources.mode.as_str(),
+        visits,
+        cache: "ready",
+        database: "ready",
+        redis,
+    }))
+}
+
+fn config_loader() -> ConfigLoader {
+    ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn internal(message: &'static str) -> AppErr {
+    AppErr::message(message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed::plugins::redis::RedisConfig;
+    use kxed::plugins::seaorm::DatabaseConfig;
+    use kxed::plugins::session::{CookieProtection, SessionConfig};
+
+    #[test]
+    fn local_configuration_is_self_contained_and_cookie_safe() {
+        let repository = repository("local").load().unwrap();
+        assert!(mode(&repository).unwrap() == ResourceMode::Local);
+        assert_eq!(
+            repository.get::<String>("database.url").unwrap(),
+            "sqlite::memory:"
+        );
+        let session = repository.section::<SessionConfig>().unwrap();
+        assert!(!session.cookie.secure);
+        assert!(matches!(
+            session.cookie.protection,
+            CookieProtection::Signed { .. }
+        ));
+    }
+
+    #[test]
+    fn external_configuration_fails_closed_without_secrets() {
+        let external = repository("external").load().unwrap();
+        assert!(mode(&external).unwrap() == ResourceMode::External);
+        assert!(external.section::<DatabaseConfig>().is_err());
+        assert!(external.section::<RedisConfig>().is_err());
+        assert!(external.section::<SessionConfig>().is_err());
+    }
+
+    fn repository(environment: &str) -> ConfigLoader {
+        config_loader()
+            .environment(environment)
+            .unwrap()
+            .read_dotenv(false)
+            .read_process_environment(false)
+    }
+}

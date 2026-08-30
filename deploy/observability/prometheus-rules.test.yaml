@@ -1,0 +1,21 @@
+rule_files:
+  - prometheus-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'kxed_event_panic_total{job="kxed",instance="public-1"}'
+        values: '0 0 0 0 0 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedRuntimePanic
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application task panicked
+              description: A Job, Event, or protocol handler panicked in the last five minutes. The panic was isolated, but the associated business operation did not complete normally.

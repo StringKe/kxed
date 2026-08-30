@@ -1,0 +1,120 @@
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn known_user_route_sends_only_to_the_canonical_owner() {
+    let handler_b = CountingHandler::new();
+    let handler_c = CountingHandler::new();
+    let a = FabricHandle::local_only(CountingHandler::new()).await;
+    let b = FabricHandle::local_only(handler_b.clone()).await;
+    let c = FabricHandle::local_only(handler_c.clone()).await;
+    connect_direct(&a, &b).await.unwrap();
+    connect_direct(&a, &c).await.unwrap();
+
+    let uid = Uid(Bytes::from_static(b"single-owner"));
+    a.presence().put(uid.clone(), a.local_id(), 1).unwrap();
+    a.presence().put(uid.clone(), b.local_id(), 2).unwrap();
+    a.presence().put(uid.clone(), c.local_id(), 3).unwrap();
+    let local_deliveries = Arc::new(AtomicU64::new(0));
+    let local_accepting = Arc::new(AtomicBool::new(false));
+    let local_count = local_deliveries.clone();
+    let accepting = local_accepting.clone();
+    a.set_local_push(move |_, _, _, _| {
+        local_count.fetch_add(1, Ordering::Relaxed);
+        accepting
+            .load(Ordering::Acquire)
+            .then_some(())
+            .ok_or(Reject::Busy)
+    });
+
+    assert_eq!(
+        a.tell(
+            Dest::User(uid.clone()),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::from_static(b"one"),
+        ),
+        Ok(())
+    );
+    wait_for_tells(&handler_c, 1).await;
+    assert_eq!(handler_b.tells.load(Ordering::Relaxed), 0);
+    assert_eq!(local_deliveries.load(Ordering::Relaxed), 0);
+
+    assert_eq!(
+        a.tell_acked(
+            Dest::User(uid.clone()),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::from_static(b"two"),
+            Duration::from_secs(1),
+        )
+        .await,
+        Ok(())
+    );
+    wait_for_tells(&handler_c, 2).await;
+    assert_eq!(handler_b.tells.load(Ordering::Relaxed), 0);
+
+    a.presence().put(uid.clone(), a.local_id(), 4).unwrap();
+    local_accepting.store(true, Ordering::Release);
+    assert_eq!(
+        a.tell(
+            Dest::User(uid),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::from_static(b"local"),
+        ),
+        Ok(())
+    );
+    assert_eq!(local_deliveries.load(Ordering::Relaxed), 1);
+    assert_eq!(handler_c.tells.load(Ordering::Relaxed), 2);
+
+    a.shutdown().await;
+    b.shutdown().await;
+    c.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn known_dead_owner_does_not_probe_a_live_non_owner() {
+    let remote_handler = CountingHandler::new();
+    let source = FabricHandle::local_only(CountingHandler::new()).await;
+    let remote = FabricHandle::local_only(remote_handler.clone()).await;
+    connect_direct(&source, &remote).await.unwrap();
+    update_test_members(
+        &source,
+        &[live_peer(
+            remote.local_id().0,
+            remote.local_generation(),
+            NodeCapabilities::ALL,
+        )],
+    );
+    let local_attempts = Arc::new(AtomicU64::new(0));
+    let attempts = local_attempts.clone();
+    source.set_local_push(move |_, _, _, _| {
+        attempts.fetch_add(1, Ordering::Relaxed);
+        Ok(())
+    });
+    let uid = Uid(Bytes::from_static(b"known-dead"));
+    source
+        .presence()
+        .put(uid.clone(), NodeId(u128::MAX), 1)
+        .unwrap();
+
+    assert_eq!(
+        source.tell(
+            Dest::User(uid.clone()),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::new(),
+        ),
+        Err(Reject::PeerDead)
+    );
+    assert_eq!(
+        source
+            .tell_acked(
+                Dest::User(uid),
+                crate::types::KIND_CONNECTION_PUSH,
+                Bytes::new(),
+                Duration::from_millis(20),
+            )
+            .await,
+        Err(AckErr::PeerDead)
+    );
+    assert_eq!(local_attempts.load(Ordering::Relaxed), 0);
+    assert_eq!(remote_handler.tells.load(Ordering::Relaxed), 0);
+
+    source.shutdown().await;
+    remote.shutdown().await;
+}

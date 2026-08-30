@@ -1,0 +1,9 @@
+[package]
+name = "kxed-example-hello"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+kxed = { path = "../../crates/kxed" }

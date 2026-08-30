@@ -1,0 +1,170 @@
+use super::RuntimeShared;
+use crate::entry::{Entry, WorkItem};
+use crate::idempotency::{Admission, Fingerprint, Reservation};
+use crate::registry::ErasedRunner;
+use crate::service::next_id;
+use crate::{CancellationToken, TaskId, TaskOptions, TaskOrigin, TaskSubmitError};
+use bytes::Bytes;
+use std::any::TypeId;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::SystemTime;
+use tokio::time::Instant;
+
+pub(crate) struct EncodedRoot {
+    pub fixed_id: Option<TaskId>,
+    pub kind: u16,
+    pub identity: &'static str,
+    pub version: u32,
+    pub type_id: TypeId,
+    pub payload: Bytes,
+    pub runner: Arc<dyn ErasedRunner>,
+    pub origin: TaskOrigin,
+    pub scheduled: bool,
+    pub due: Instant,
+    pub deadline: Option<Instant>,
+    pub context_deadline: Option<SystemTime>,
+    pub options: TaskOptions,
+}
+
+pub(crate) struct RootAdmission {
+    pub entry: Arc<Entry>,
+}
+
+enum Deduplication {
+    Existing(Arc<Entry>),
+    Fresh(Option<Reservation>),
+}
+
+pub(crate) async fn admit_encoded_root(
+    shared: &Arc<RuntimeShared>,
+    root: EncodedRoot,
+    admission_deadline: Instant,
+) -> Result<RootAdmission, TaskSubmitError> {
+    let reservation = match deduplicate(shared, &root, admission_deadline).await? {
+        Deduplication::Existing(entry) => {
+            return Ok(RootAdmission { entry });
+        }
+        Deduplication::Fresh(reservation) => reservation,
+    };
+    let queue_pool = if root.scheduled {
+        &shared.scheduled_pool
+    } else {
+        &shared.ready_pool
+    };
+    if !queue_pool.accepts(root.payload.len())
+        || !shared
+            .result_pool
+            .accepts(root.options.max_encoded_result_bytes())
+    {
+        return Err(TaskSubmitError::TooLarge);
+    }
+    let payload_lease = tokio::time::timeout_at(
+        admission_deadline,
+        queue_pool.acquire_raw(root.payload.len()),
+    )
+    .await
+    .map_err(|_| TaskSubmitError::AdmissionTimeout)??;
+    let result_lease = tokio::time::timeout_at(
+        admission_deadline,
+        shared
+            .result_pool
+            .acquire_raw(root.options.max_encoded_result_bytes()),
+    )
+    .await
+    .map_err(|_| TaskSubmitError::AdmissionTimeout)??;
+    let admission = shared
+        .admission
+        .read()
+        .unwrap_or_else(|error| error.into_inner());
+    if !shared.external_open.load(Ordering::Acquire) {
+        return Err(TaskSubmitError::Closed);
+    }
+    if root
+        .options
+        .cancellation()
+        .is_some_and(CancellationToken::is_cancelled)
+    {
+        return Err(TaskSubmitError::CancelledBeforeAdmission);
+    }
+    let id = root.fixed_id.unwrap_or_else(next_id);
+    if shared.lookup(id).is_some() {
+        return Err(TaskSubmitError::IdempotencyConflict);
+    }
+    let work = WorkItem {
+        payload: root.payload,
+        runner: root.runner,
+        origin: root.origin,
+        deadline: root.deadline,
+        context_deadline: root.context_deadline,
+        retry: root.options.retry(),
+        idempotency_key: root.options.idempotency_key().cloned(),
+        result_limit: root.options.max_encoded_result_bytes(),
+        attempt: 0,
+        payload_lease,
+    };
+    let entry = Entry::new(
+        id,
+        root.kind,
+        root.identity,
+        root.version,
+        root.type_id,
+        root.scheduled,
+        work,
+        root.options.cancellation().cloned(),
+        result_lease,
+        shared.inflight.clone(),
+        shared.idle.clone(),
+    );
+    let commit = || -> Result<(), TaskSubmitError> {
+        shared.register(&entry)?;
+        if root.scheduled {
+            shared.push_scheduled(root.due, entry.clone());
+        } else {
+            shared.push_ready(entry.clone());
+        }
+        Ok(())
+    };
+    if let Some(reservation) = reservation {
+        if !reservation.publish_with(entry.clone(), commit)? {
+            shared.rollback_admission(entry.id);
+            return Err(TaskSubmitError::IdempotencyConflict);
+        }
+    } else {
+        commit()?;
+    }
+    drop(admission);
+    Ok(RootAdmission { entry })
+}
+
+async fn deduplicate(
+    shared: &Arc<RuntimeShared>,
+    root: &EncodedRoot,
+    deadline: Instant,
+) -> Result<Deduplication, TaskSubmitError> {
+    let Some(key) = root.options.idempotency_key().cloned() else {
+        return Ok(Deduplication::Fresh(None));
+    };
+    let fingerprint = Fingerprint::from_parts(
+        root.kind,
+        root.version,
+        root.runner.mode(),
+        &root.payload,
+        root.origin.clone(),
+        &root.options,
+    );
+    match shared
+        .idempotency
+        .admit(
+            root.identity,
+            key,
+            fingerprint,
+            deadline,
+            root.options.cancellation().cloned(),
+        )
+        .await?
+    {
+        Admission::Existing(entry) => Ok(Deduplication::Existing(entry)),
+        Admission::Fresh(reservation) => Ok(Deduplication::Fresh(Some(reservation))),
+    }
+}

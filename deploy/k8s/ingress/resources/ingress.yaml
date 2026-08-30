@@ -1,0 +1,79 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kxed-http
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Exact
+            backend:
+              service:
+                name: kxed-http
+                port:
+                  number: 8080
+          - path: /healthz
+            pathType: Exact
+            backend:
+              service:
+                name: kxed-http
+                port:
+                  number: 8080
+          - path: /plugins
+            pathType: Exact
+            backend:
+              service:
+                name: kxed-http
+                port:
+                  number: 8080
+          - path: /readyz
+            pathType: Exact
+            backend:
+              service:
+                name: kxed-http
+                port:
+                  number: 8080
+          - path: /ws
+            pathType: Exact
+            backend:
+              service:
+                name: kxed-http
+                port:
+                  number: 8080
+          - path: /audit
+            pathType: Exact
+            backend:
+              service:
+                name: kxed-http
+                port:
+                  number: 8080
+          - path: /compute
+            pathType: Exact
+            backend:
+              service:
+                name: kxed-http
+                port:
+                  number: 8080
+          - path: /jobs
+            pathType: Prefix
+            backend:
+              service:
+                name: kxed-http
+                port:
+                  number: 8080
+          - path: /push
+            pathType: Prefix
+            backend:
+              service:
+                name: kxed-http
+                port:
+                  number: 8080
+          - path: /broadcast
+            pathType: Prefix
+            backend:
+              service:
+                name: kxed-http
+                port:
+                  number: 8080

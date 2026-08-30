@@ -1,0 +1,113 @@
+use crate::fanout::EventFanout;
+use crate::metrics::EventMetrics;
+use crate::registry::validate_events;
+use crate::service::{clear_active, install_active};
+use crate::{EventOn, EventService, Events};
+use kxed_core::plugin::{
+    Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain, PluginError,
+    PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
+};
+use kxed_fabric::FabricHandle;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EventCapability;
+
+impl PluginCapability for EventCapability {}
+
+pub struct EventPlugin {
+    declarations: Events,
+    service: Option<Arc<EventService>>,
+}
+
+impl EventPlugin {
+    pub fn new(declarations: Events) -> Self {
+        Self {
+            declarations,
+            service: None,
+        }
+    }
+
+    pub fn validate(declarations: &Events) -> PluginResult {
+        validate_events(declarations)
+    }
+
+    fn service(&self) -> PluginResult<&Arc<EventService>> {
+        self.service
+            .as_ref()
+            .ok_or_else(|| PluginError::message("EventService has not started"))
+    }
+
+    fn close(&mut self) {
+        if let Some(service) = self.service.take() {
+            service.deactivate();
+            clear_active(&service);
+            service.clear();
+        }
+    }
+}
+
+impl Default for EventPlugin {
+    fn default() -> Self {
+        Self::new(Events::default())
+    }
+}
+
+impl Plugin for EventPlugin {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.provide_capability::<EventCapability>();
+    }
+
+    fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
+        validate_events(&self.declarations)
+    }
+
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let fabric = ctx.state::<FabricHandle>()?;
+            let metrics = Arc::new(EventMetrics::default());
+            let (fanout, runners) = EventFanout::from_handlers(inventory::iter::<EventOn>, metrics);
+            let service = ctx.provide(EventService::new(
+                fabric.as_ref().clone(),
+                fanout,
+                Some(ctx.health()),
+            ))?;
+            self.service = Some(service.clone());
+            for (index, runner) in runners.into_iter().enumerate() {
+                ctx.spawn(format!("subscriber:{index}"), runner.run())?;
+            }
+            install_active(&service)
+        })
+    }
+
+    fn ready<'a>(&'a mut self, _ctx: PluginReady) -> PluginFuture<'a> {
+        Box::pin(async move {
+            self.service()?.activate();
+            Ok(())
+        })
+    }
+
+    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            if let Some(service) = &self.service {
+                service.deactivate();
+                clear_active(service);
+                service.clear();
+            }
+            Ok(())
+        })
+    }
+
+    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
+        Box::pin(async move {
+            self.close();
+            Ok(())
+        })
+    }
+}
+
+impl Drop for EventPlugin {
+    fn drop(&mut self) {
+        self.close();
+    }
+}

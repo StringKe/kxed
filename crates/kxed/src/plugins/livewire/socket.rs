@@ -1,0 +1,148 @@
+use super::{runtime_app_error, viewer};
+use crate::{AppErr, ConnCtx, Ws, WsFrame};
+use kxed_livewire::{
+    ClientMessage, ConnectedPage, Effect, LivewireRuntime, RuntimeConfig, ServerMessage, Viewer,
+};
+use std::sync::Arc;
+
+mod chunks;
+
+pub(super) async fn websocket(
+    mut socket: Ws,
+    connection: ConnCtx,
+    runtime: Arc<LivewireRuntime>,
+) -> Result<(), AppErr> {
+    let viewer = viewer(connection.identity().as_deref());
+    let Some(frame) = socket.recv().await? else {
+        return Ok(());
+    };
+    let connected = runtime
+        .connect(decode_frame(runtime.as_ref(), frame)?, &viewer)
+        .await
+        .map_err(runtime_app_error)?;
+    let mut lease = ConnectionLease {
+        runtime: runtime.clone(),
+        session: connected.session.clone(),
+        page: connected.page.clone(),
+    };
+    connected_loop(socket, runtime, viewer, connected, &mut lease).await
+}
+
+struct ConnectionLease {
+    runtime: Arc<LivewireRuntime>,
+    session: String,
+    page: String,
+}
+
+impl Drop for ConnectionLease {
+    fn drop(&mut self) {
+        self.runtime.disconnect(&self.session, &self.page);
+    }
+}
+
+async fn connected_loop(
+    mut socket: Ws,
+    runtime: Arc<LivewireRuntime>,
+    viewer: Viewer,
+    connected: ConnectedPage,
+    lease: &mut ConnectionLease,
+) -> Result<(), AppErr> {
+    let mut page = connected.page;
+    let session = connected.session;
+    let mut receiver = connected.receiver;
+    send(&socket, runtime.as_ref(), &connected.response).await?;
+    loop {
+        tokio::select! {
+            frame = socket.recv() => {
+                let Some(frame) = frame? else {
+                    return Ok(());
+                };
+                let response = runtime
+                    .handle(decode_frame(runtime.as_ref(), frame)?, &viewer)
+                    .await
+                    .map_err(runtime_app_error)?;
+                if response.page != page {
+                    runtime
+                        .transfer_connection(&session, &page, &response.page)
+                        .map_err(runtime_app_error)?;
+                    lease.page.clone_from(&response.page);
+                }
+                page = response.page.clone();
+                send(&socket, runtime.as_ref(), &response).await?;
+            }
+            push = receiver.recv() => match push {
+                Ok(push) if push.applies_to(&page) => {
+                    let response = runtime
+                        .push_response(&session, &page, &viewer, &push)
+                        .await
+                        .map_err(runtime_app_error)?;
+                    send(&socket, runtime.as_ref(), &response).await?;
+                }
+                Ok(_) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
+                    let response = runtime
+                        .effect_response(&session, &page, &viewer, Effect::Event {
+                        name: "livewire:realtime-lagged".to_string(),
+                        payload: serde_json::json!({}),
+                        })
+                        .await
+                        .map_err(runtime_app_error)?;
+                    send(&socket, runtime.as_ref(), &response).await?;
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return Ok(()),
+            }
+        }
+    }
+}
+
+async fn send(
+    socket: &Ws,
+    runtime: &LivewireRuntime,
+    response: &ServerMessage,
+) -> Result<(), AppErr> {
+    let json = String::from_utf8(
+        runtime
+            .encode_response(response)
+            .map_err(super::runtime_app_error)?,
+    )
+    .map_err(|error| {
+        AppErr::new(
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            error.to_string(),
+        )
+    })?;
+    let frames = chunks::frames(json, runtime.config().max_websocket_chunks).map_err(|total| {
+        AppErr::new(
+            axum::http::StatusCode::PAYLOAD_TOO_LARGE,
+            format!("Livewire response requires {total} WebSocket chunks"),
+        )
+    })?;
+    for frame in frames {
+        socket
+            .send_text_wait(frame)
+            .await
+            .map_err(super::reject_app_error)?;
+    }
+    Ok(())
+}
+
+fn decode_frame(runtime: &LivewireRuntime, frame: WsFrame) -> Result<ClientMessage, AppErr> {
+    let bytes = match frame {
+        WsFrame::Text(text) => text.as_bytes().to_vec(),
+        WsFrame::Binary(bytes) => bytes.to_vec(),
+    };
+    runtime
+        .decode_message(&bytes)
+        .map_err(|error| AppErr::new(axum::http::StatusCode::BAD_REQUEST, error.to_string()))
+}
+
+pub(super) fn validate_limits(config: RuntimeConfig) -> crate::plugin::PluginResult {
+    let capacity = chunks::capacity(config.max_websocket_chunks);
+    if config.max_response_bytes > capacity {
+        return Err(format!(
+            "Livewire max_response_bytes must not exceed the configured WebSocket chunk capacity {capacity}"
+        )
+        .into());
+    }
+    Ok(())
+}

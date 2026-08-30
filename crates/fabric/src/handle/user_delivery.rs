@@ -1,0 +1,155 @@
+use super::*;
+
+struct UserRoutes {
+    convergence: bool,
+    local: bool,
+    peers: NodeTargets,
+}
+
+impl UserRoutes {
+    fn peers(&self) -> &[NodeId] {
+        self.peers.as_slice()
+    }
+}
+
+impl FabricHandle {
+    fn user_routes(&self, uid: &Uid, kind: u16) -> UserRoutes {
+        let Some(owner) = self.inner.presence.get(uid) else {
+            return UserRoutes {
+                convergence: true,
+                local: capabilities_allow_kind(self.inner.capabilities, kind),
+                peers: self.live_delivery_peers(kind),
+            };
+        };
+        let mut peers = NodeTargets::new();
+        if owner.node != self.inner.local_id {
+            peers.push(owner.node);
+        }
+        UserRoutes {
+            convergence: false,
+            local: owner.node == self.inner.local_id
+                && capabilities_allow_kind(self.inner.capabilities, kind),
+            peers,
+        }
+    }
+
+    fn local_user_push(&self, uid: &Uid, envelope: &Envelope) -> Result<(), Reject> {
+        let hook = self.inner.local_push.get().ok_or(Reject::NoRoute)?;
+        hook(uid, envelope.kind, envelope.corr, envelope.payload.clone())
+    }
+
+    pub(super) fn tell_user(&self, uid: Uid, envelope: Envelope) -> Result<(), Reject> {
+        let routes = self.user_routes(&uid, envelope.kind);
+        let mut deliveries = RejectSummary::default();
+        if routes.local {
+            let local = self.local_user_push(&uid, &envelope);
+            if !routes.convergence || local != Err(Reject::NoRoute) {
+                deliveries.record(local);
+            }
+        }
+        if !routes.peers().is_empty() {
+            let kind = envelope.kind;
+            let targets = self.remote_sessions_for_kind(routes.peers(), kind);
+            let mut targets = targets.into_iter().peekable();
+            let parts = EnvelopeParts::plain(envelope).expect("validated user Tell");
+            let mut frame = Some(encode_wire(Frame::Tell(parts)));
+            while let Some(target) = targets.next() {
+                let outbound = if targets.peek().is_none() {
+                    frame.take().expect("user frame is available")
+                } else {
+                    frame.as_ref().expect("user frame is available").clone()
+                };
+                deliveries.record(
+                    target
+                        .session
+                        .and_then(|session| session.enqueue_wire(outbound)),
+                );
+            }
+        }
+        let result = deliveries.finish();
+        self.record_tell_result(&Dest::User(uid), result)
+    }
+
+    pub(super) async fn tell_user_acked(
+        &self,
+        uid: Uid,
+        envelope: Envelope,
+        deadline: Duration,
+    ) -> Result<(), AckErr> {
+        let routes = self.user_routes(&uid, envelope.kind);
+        let mut enqueue_results = RejectSummary::default();
+        let mut final_results = AckSummary::default();
+        let mut receivers = Vec::with_capacity(routes.peers().len());
+        if routes.local {
+            let local = self.local_user_push(&uid, &envelope);
+            if !routes.convergence || local != Err(Reject::NoRoute) {
+                enqueue_results.record(local);
+                final_results.record(local.map_err(Into::into));
+            }
+        }
+        if !routes.peers().is_empty() {
+            let id = envelope.id;
+            let kind = envelope.kind;
+            let targets = self.remote_sessions_for_kind(routes.peers(), kind);
+            let mut targets = targets.into_iter().peekable();
+            let parts = EnvelopeParts::plain(envelope).expect("validated user Tell");
+            let mut frame = Some(encode_wire(Frame::Tell(parts)));
+            while let Some(target) = targets.next() {
+                let peer = target.peer;
+                let session = match target.session {
+                    Ok(session) => session,
+                    Err(error) => {
+                        enqueue_results.record(Err(error));
+                        final_results.record(Err(error.into()));
+                        continue;
+                    }
+                };
+                let permit = match session
+                    .reserve_app(frame.as_ref().expect("user frame is available").len())
+                {
+                    Ok(permit) => permit,
+                    Err(error) => {
+                        enqueue_results.record(Err(error));
+                        final_results.record(Err(error.into()));
+                        continue;
+                    }
+                };
+                let receiver = match self.inner.acks.insert(peer, id, deadline) {
+                    Ok(receiver) => receiver,
+                    Err(error) => {
+                        final_results.record(Err(error));
+                        continue;
+                    }
+                };
+                let outbound = if targets.peek().is_none() {
+                    frame.take().expect("user frame is available")
+                } else {
+                    frame.as_ref().expect("user frame is available").clone()
+                };
+                match permit.enqueue(outbound) {
+                    Ok(()) => {
+                        enqueue_results.record(Ok(()));
+                        receivers.push((peer, receiver));
+                    }
+                    Err(error) => {
+                        self.inner.acks.remove(peer, id, error.into());
+                        enqueue_results.record(Err(error));
+                        final_results.record(Err(error.into()));
+                    }
+                }
+            }
+        }
+
+        if enqueue_results.is_empty() {
+            if final_results.is_empty() {
+                self.inner.metrics.record_reject(Reject::NoRoute);
+            }
+        } else {
+            let _ = self.record_tell_result(&Dest::User(uid), enqueue_results.finish());
+        }
+        for (_, receiver) in receivers {
+            final_results.record(receiver.await.unwrap_or(Err(AckErr::Closed)));
+        }
+        final_results.finish()
+    }
+}

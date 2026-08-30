@@ -1,0 +1,206 @@
+use crate::AppConfig;
+use kxed::axum::http::StatusCode;
+use kxed::prelude::*;
+use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
+use kxed_plugin_auth::{AuthConfig, JwtAlgorithm, JwtKeyMaterial};
+use kxed_plugin_cache::{CacheKey, CacheValue, LocalCache};
+use kxed_plugin_seaorm::DatabaseConnection;
+use kxed_plugin_session::Session;
+use std::sync::Arc;
+
+#[derive(Serialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct BackendInfo {
+    name: String,
+    environment: String,
+    resources: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct TokenResponse {
+    access_token: String,
+    token_type: &'static str,
+    expires_in: u64,
+}
+
+#[derive(Serialize)]
+#[serde(crate = "kxed::serde")]
+struct Claims<'a> {
+    sub: &'a str,
+    tenant: &'a str,
+    role: &'a str,
+    iss: &'a str,
+    aud: &'a str,
+    exp: u64,
+}
+
+#[derive(Serialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct VisitCount {
+    visits: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct CacheInput {
+    value: String,
+}
+
+#[derive(Serialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct CacheOutput {
+    key: String,
+    value: String,
+}
+
+#[derive(Serialize)]
+#[serde(crate = "kxed::serde")]
+pub(crate) struct Profile {
+    subject: String,
+    tenant: String,
+    scheme: String,
+}
+
+pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
+    let app = ctx
+        .config::<AppConfig>()
+        .map_err(|_| internal("application configuration unavailable"))?;
+    let repository = ctx
+        .state::<ConfigRepository>()
+        .ok_or_else(|| internal("configuration repository unavailable"))?;
+    Ok(Json(BackendInfo {
+        name: app.name.clone(),
+        environment: repository.environment().to_owned(),
+        resources: app.resources.as_str(),
+    }))
+}
+
+pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppErr> {
+    let app = ctx
+        .config::<AppConfig>()
+        .map_err(|_| internal("application configuration unavailable"))?;
+    if !app.demo_token_issuer {
+        return Err(AppErr::new(StatusCode::NOT_FOUND, "route not found"));
+    }
+    let auth = ctx
+        .config::<AuthConfig>()
+        .map_err(|_| internal("authentication configuration unavailable"))?;
+    let key = auth
+        .jwt
+        .keys
+        .first()
+        .ok_or_else(|| internal("JWT signing key unavailable"))?;
+    if key.algorithm != JwtAlgorithm::Hs256 {
+        return Err(internal("example token issuer requires HS256"));
+    }
+    let JwtKeyMaterial::HmacBase64 { value } = &key.material else {
+        return Err(internal("example token issuer requires an HMAC key"));
+    };
+    let issuer = auth
+        .jwt
+        .issuers
+        .first()
+        .ok_or_else(|| internal("JWT issuer unavailable"))?;
+    let audience = auth
+        .jwt
+        .audiences
+        .first()
+        .ok_or_else(|| internal("JWT audience unavailable"))?;
+    let mut header = Header::new(Algorithm::HS256);
+    header.kid.clone_from(&key.kid);
+    let expires_in = 600;
+    let claims = Claims {
+        sub: "alice",
+        tenant: "example",
+        role: "admin",
+        iss: issuer,
+        aud: audience,
+        exp: kxed_plugin_auth::jsonwebtoken::get_current_timestamp() + expires_in,
+    };
+    let encoding = EncodingKey::from_base64_secret(value.expose_secret())
+        .map_err(|_| internal("JWT signing key is invalid"))?;
+    let access_token =
+        encode(&header, &claims, &encoding).map_err(|_| internal("JWT signing failed"))?;
+    Ok(Json(TokenResponse {
+        access_token,
+        token_type: "Bearer",
+        expires_in,
+    }))
+}
+
+pub(crate) async fn session_visits(session: Session) -> Result<Json<VisitCount>, AppErr> {
+    let visits = session
+        .get::<u64>("visits")
+        .await
+        .map_err(|_| internal("session read failed"))?
+        .unwrap_or_default()
+        .saturating_add(1);
+    session
+        .insert("visits", visits)
+        .await
+        .map_err(|_| internal("session write failed"))?;
+    Ok(Json(VisitCount { visits }))
+}
+
+pub(crate) async fn cache_put(
+    Path(key): Path<String>,
+    ctx: AppCtx,
+    Json(input): Json<CacheInput>,
+) -> Result<Json<CacheOutput>, AppErr> {
+    let cache = cache(&ctx)?;
+    let cache_key: CacheKey = Arc::from(key.as_str());
+    let cache_value: CacheValue = Arc::from(input.value.as_bytes());
+    cache.insert(cache_key, cache_value).await;
+    Ok(Json(CacheOutput {
+        key,
+        value: input.value,
+    }))
+}
+
+pub(crate) async fn cache_get(
+    Path(key): Path<String>,
+    ctx: AppCtx,
+) -> Result<Json<CacheOutput>, AppErr> {
+    let cache = cache(&ctx)?;
+    let cache_key: CacheKey = Arc::from(key.as_str());
+    let value = cache
+        .get(&cache_key)
+        .await
+        .ok_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "cache entry not found"))?;
+    Ok(Json(CacheOutput {
+        key,
+        value: String::from_utf8_lossy(&value).into_owned(),
+    }))
+}
+
+pub(crate) async fn database_health(ctx: AppCtx) -> Result<&'static str, AppErr> {
+    let connection = ctx
+        .state::<DatabaseConnection>()
+        .ok_or_else(|| internal("database connection unavailable"))?;
+    connection
+        .ping()
+        .await
+        .map_err(|_| internal("database health check failed"))?;
+    Ok("database ready\n")
+}
+
+pub(crate) async fn private_profile(ctx: AppCtx) -> Result<Json<Profile>, AppErr> {
+    let identity = ctx
+        .identity()
+        .ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "identity unavailable"))?;
+    Ok(Json(Profile {
+        subject: identity.subject().to_owned(),
+        tenant: identity.tenant().unwrap_or_default().to_owned(),
+        scheme: identity.scheme().to_owned(),
+    }))
+}
+
+fn cache(ctx: &AppCtx) -> Result<Arc<LocalCache>, AppErr> {
+    ctx.state::<LocalCache>()
+        .ok_or_else(|| internal("cache unavailable"))
+}
+
+fn internal(message: &'static str) -> AppErr {
+    AppErr::message(message)
+}

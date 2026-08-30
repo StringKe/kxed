@@ -1,0 +1,308 @@
+# 仓库布局
+
+`kxed` workspace 交付 Rust backend framework、可独立组合的能力 crate、官方 integration plugin、可运行应用、benchmark 和部署示例。根 `Cargo.lock` 是 framework、example 和 benchmark 的唯一依赖锁。
+
+facade crate `kxed` 提供完整默认 assembly，但不是强制依赖边界。应用和第三方可以直接依赖 `kxed-core`、`kxed-task`、其他能力 crate、官方 `kxed-plugin-*` package 或第三方 plugin。facade feature 与 `kxed::plugins` 只缩短导入路径，不改变类型、生命周期或组合权。
+
+## 1. 分层和依赖方向
+
+```text
+application
+  |-- kxed facade
+  |     |-- App and protocol surface
+  |     `-- complete framework assembly
+  |
+  `-- direct assembly
+        |-- kxed-core lifecycle/config/testing contracts
+        |-- kxed-task and selected capability crates
+        `-- official or third-party plugin crates
+
+framework capability and plugin layer
+  -> narrow Fabric services
+  -> kxed-fabric substrate
+```
+
+Fabric 位于 Plugin 之下。它不注册 Plugin identity，不参加 Plugin dependency graph，也不作为应用可替换的业务模块。assembly 在 Plugin `build/start/ready` 前启动 `FabricKernel`，把窄能力接口注入 lifecycle host；Plugin graph 完成 drain 与 shutdown 后才停止 Fabric。
+
+合法 Cargo 依赖方向为：
+
+```text
+kxed-core <- kxed-fabric
+kxed-core + kxed-fabric <- kxed-task
+kxed-core + kxed-fabric <- kxed-event
+kxed-core + kxed-fabric <- kxed-presence
+capability crates + kxed-core <- kxed
+kxed-core <- official and third-party plugins
+official plugins <- optional kxed facade features
+```
+
+约束如下：
+
+- `kxed-core` 不依赖 facade、协议实现、Fabric 或 integration plugin；
+- `kxed-fabric` 不依赖 `kxed-task`、Event、Presence 或 facade；
+- `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade；
+- official plugin 依赖 `kxed-core` 和对应成熟生态库，不反向依赖 `kxed`；
+- `kxed` 负责默认 assembly 和便利 re-export，不复制能力 crate 的实现；
+- 第三方 package 不需要把 `kxed` 加入依赖图，也不需要使用 facade feature；
+- direct assembly 与 facade 使用同一 Plugin、Task、Config 和 request pipeline contract。
+
+## 2. 顶层目录
+
+```text
+Cargo.toml                 workspace members、feature 和共享依赖
+Cargo.lock                 唯一 locked dependency graph
+README.md                  用户入口、Quickstart 和文档索引
+CONTRIBUTING.md            贡献、代码规则和验证入口
+SECURITY.md                安全边界和漏洞报告
+
+crates/                    framework facade、kernel 和能力 crate
+  core/                    config、Plugin SPI、lifecycle、state、request pipeline、testing
+  fabric/                  membership、session、mailbox、credit、ack、cancel、transport
+  task/                    统一 Task registry、trigger、queue、executor、graph、result、metrics
+  event/                   typed Event registry、bounded fan-out 和 Event lifecycle
+  presence/                uid、connection、topic、push、broadcast 和收敛
+  kxed/                    App、默认 assembly、HTTP/WS/TCP/UDP API、prelude
+  macros/                  task、event、on、local 等 proc macro
+  smoke/                   facade 与 axum 对照 binary
+
+plugins/                   可直接依赖的官方 integration plugin
+  auth/                    JWT、Argon2 和 Identity
+  authz/                   Casbin authorization
+  cache/                   Moka bounded cache
+  redis/                   Fred Redis/Valkey client
+  seaorm/                  SeaORM PostgreSQL、MySQL、SQLite
+  security/                headers、CORS、body limit、timeout、rate limit
+  session/                 Tower Sessions memory 或 Redis store
+
+examples/                  可运行普通 backend
+  hello/                   最小 HTTP application
+  full-backend/            全协议、Task 三种 mode、四种 trigger、Event、Presence
+  custom-tcp-framer/       partial read、连续 frame 和自定义 framing
+  plugin-lifecycle/        custom Plugin、typed state、managed task、shutdown
+  plugin-stack/            Config、request hooks 和官方 integration 组合
+
+benchmark/                 唯一性能、容量和多进程行为资产
+  README.md                release gate、环境和复现命令
+  src/bin/gates.rs         单进程功能与性能 gate
+  src/bin/node.rs          多进程被测 backend
+  src/bin/orchestrator.rs  N=1 与 N>1 编排
+
+deploy/                    同一 example image 的配置示例
+  compose/                 N=1、NGINX、Caddy、split、依赖栈
+  ec2/                     systemd、environment、NGINX、Caddy
+  k8s/                     app、split、Gateway API、Ingress、rollback
+  observability/           Prometheus scrape 和 alert rules
+
+tests/                     workspace 级公开行为与 example QA
+  runtime/                 真实进程、协议、Task 和退出行为
+  deploy/                  image、proxy、Kustomize 和 schema 静态检查
+  repo/                    package、文档链接和仓库形状说明
+
+tools/xtask/               全 Rust 的 code-shape、package、consumer、smoke 驱动
+docs/                      产品规格、设计、模型、benchmark 和布局合同
+.github/workflows/         framework、package、benchmark、example QA
+```
+
+`experiments/` 不属于仓库。性能原型、可复现 workload、baseline 和 release threshold 全部归 `benchmark/`；证明完成后仍保留的实现进入语义 crate，不能以实验副本形成第二套 runtime。
+
+`target/`、临时日志、profile 输出和本机集群状态是生成资产，不属于源码或交付物。
+
+## 3. `kxed-core`
+
+`kxed-core` 是 framework contract kernel，不是只存放 Config 的杂项目录。它按职责包含：
+
+```text
+crates/core/src/
+  config/                  source、repository、schema owner、validation、secret
+  plugin/                  SPI、dependency/capability graph、registry、manager
+  lifecycle/               phase、activation、admission、drain、shutdown、health
+  state/                   typed App state 与 ownership
+  request/                 sealed pipeline、RequestContext、Identity、hooks
+  task_group/              managed async work 与 bounded blocking pool
+  testing/                 feature-gated Plugin 和 request harness
+  error.rs                 stable public error taxonomy
+  lib.rs                   curated public exports
+```
+
+职责边界：
+
+- Config 复用 `config`、`dotenvy`、`serde` 和 `secrecy`，core 只提供统一 merge、namespace ownership 和 typed validation；
+- Plugin manager 解析稳定依赖图，执行 build、start、ready、rollback、drain 和 reverse shutdown；
+- typed state 由 lifecycle owner 发布和释放，handler 只取得 `Arc<T>`；
+- request pipeline 在启动时组装并 seal，运行热路径不扫描 Plugin registry；
+- testing harness 运行真实 lifecycle clock、health、state 和 task ownership，不模拟另一套 manager；
+- core 不拥有 listener、成员身份、Task queue、Event fan-out 或 Presence route。
+
+## 4. `kxed-fabric`
+
+`kxed-fabric` 是有界执行 substrate，按协议和所有权组织：
+
+```text
+crates/fabric/src/
+  kernel/                  FabricKernel owner、startup、shutdown
+  membership/              live view、capability snapshot、generation
+  session/                 peer session、handshake、credit、writer、reader
+  mailbox/                 exact route、tell/ask、reply、cancel
+  transport/               frame codec、segmented write、payload budget
+  routing/                 bounded internal route selection
+  metrics/                 low-cardinality substrate metrics
+```
+
+Fabric public package 服务 custom assembly 和 framework capability crate，但低层 `NodeId`、session、ask/tell 和 work-selection 类型不由 `kxed::prelude` re-export。应用不通过 Fabric 选择 Task executor、Presence owner 或 Cron occurrence owner。
+
+Fabric 的 queue 同时限制 items 与 wire bytes；payload 使用 `Bytes` 分段持有，header、destination 和 body 不拼成重复大 buffer。membership 发布有界 immutable snapshot，Task、Event 和 Presence 只读 snapshot，不持有可变成员容器。
+
+## 5. `kxed-task`
+
+`kxed-task` 是一个完整能力 crate，不按 trigger 或 mode 拆分 package。它发布同一个 Task contract 和唯一 `TaskPlugin`：
+
+```text
+crates/task/src/
+  definition/              Task type、registry、payload/result contract
+  trigger/                 InstanceTrigger 与 CronSchedule
+  scheduler/               timer、occurrence、owner、handoff
+  queue/                   item/byte admission、priority、ready queue
+  executor/                Normal handler、attempt、deadline、cancel
+  graph/                   root、Normal child、stable key、terminal summary
+  map/                     bounded child emitter
+  reduce/                  ordered bounded result stream
+  result/                  opaque TaskId、handle、terminal result
+  runtime/                 shared owner、startup、drain、shutdown
+  metrics/                 kxed_task_* families
+  testing/                 deterministic clock、capacity、N=1/N>1 harness
+  plugin.rs                TaskPlugin lifecycle adapter
+  lib.rs                   curated direct-package API
+```
+
+mode 恰好是 `Normal`、`Map`、`MapReduce`，trigger family 恰好是 `Now`、`At`、`After`、`Cron`。一次性 public 类型是 `InstanceTrigger::{Now, At, After}`，Cron 使用独立 `CronSchedule` 和 `CronHandle`；所有路径仍进入同一 registry、admission、queue、result table、metrics 和 shutdown path。payload 在 admission 编码一次为 `Bytes`，以实际 encoded bytes 精确取得 permit；queue、timer、retry、child graph 和 handoff 只移动或 O(1) clone 同一 allocation。N=1 只省去 socket 与 Fabric frame。
+
+Map 只能产生 Normal child，等待全部 child terminal 后结束，不执行 reduce。MapReduce 复用相同 child flow，再按 ordinal 通过有界流执行 reduce。graph child 使用稳定 key 去重，payload、result、child count、graph bytes 和 reorder window 都有独立上限。
+
+`TaskId` 对应用不透明。direct consumer 与 facade consumer 获得相同 validation、capacity、cancel、retry、deadline 和错误语义。facade 只负责自动把 `TaskPlugin` 接入 assembly，不另写 Task runtime。
+
+## 6. Event 与 Presence 能力 crate
+
+`kxed-event` 拥有 typed registry、codec identity、subscriber queue、process fan-out、decode/panic isolation 和 metrics。Event 是 server-side best-effort notification，不与客户端 topic、Task 或 Fabric dynamic route 混为一套实现。facade 自动接入该能力，direct assembly 可独立组合。
+
+`kxed-presence` 拥有 uid route、connection binding、topic membership、push、broadcast、snapshot convergence、capacity 和 metrics。它依赖 Fabric 的窄 route service，不向业务公开 owner identity。HTTP/WebSocket/TCP/UDP connection lifecycle 通过公开 capability contract 调用 Presence，不复制 route table。
+
+Event 和 Presence 都有独立 package API 与 lifecycle owner。它们不是 facade 私有类型，也不要求 consumer 依赖 `kxed`。
+
+## 7. `kxed` facade 与默认 assembly
+
+`kxed` 拥有普通 backend 的最短入口：
+
+- `App` builder、`Running` 和 signal/shutdown ownership；
+- axum HTTP Router、WebSocket、业务 TCP、业务 UDP 公开 API；
+- Task、Event、Presence convenience surface；
+- opaque `RuntimeConfig` 和 repository composition；
+- official plugin feature 与 `kxed::plugins` re-export；
+- 精简 `kxed::prelude`。
+
+默认 assembly 是 `kxed` 内部 composition，不是需要应用构造、安装或命名的 plugin collection。`App::new()` 始终建立 Fabric、Task、Event、Presence、运维端点和 framework transport lifecycle；typed capability config 只决定对应 subservice 是否打开 admission。
+
+`crates/kxed/src/` 按产品职责组织：
+
+```text
+assembly/                  config -> Fabric -> lifecycle graph -> transport
+app/                       App builder、Running、startup、shutdown
+protocol/                  HTTP、WebSocket、TCP、UDP 与共享 connection primitives
+runtime/                   handler 可见的受限 runtime view
+plugins/                   official integration convenience re-export
+prelude.rs                 普通 backend 常用类型：TaskContext、JobCtx、InstanceTrigger、CronSchedule
+lib.rs                     facade public surface
+```
+
+HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。共同的 admission、connection、writer、payload budget 和 shutdown ownership 放在 `protocol/` 的语义 module 中；协议差异只留在各自 codec 和 handler adapter。
+
+`kxed::prelude` 导出 `TaskContext`（Task handler 上下文）和 `JobCtx`（无 request 时的 push/broadcast 定位器），不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
+
+## 8. 官方 integration plugin
+
+官方 package 与 facade 便利入口指向同一类型：
+
+| 目录 | facade feature | facade module | 主要实现 |
+|---|---|---|---|
+| `plugins/security` | `security` | `kxed::plugins::security` | tower-http、tower-governor |
+| `plugins/session` | `session-memory`、`session-redis` | `kxed::plugins::session` | Tower Sessions |
+| `plugins/auth` | `auth` | `kxed::plugins::auth` | jsonwebtoken、Argon2 |
+| `plugins/authz` | `authz` | `kxed::plugins::authz` | Casbin |
+| `plugins/cache` | `cache` | `kxed::plugins::cache` | Moka |
+| `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
+| `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | `kxed::plugins::seaorm` | SeaORM |
+
+facade convenience：
+
+```toml
+[dependencies]
+kxed = { version = "0.1", features = ["auth", "authz", "seaorm-postgres"] }
+```
+
+direct package composition：
+
+```toml
+[dependencies]
+kxed-core = "0.1"
+kxed-task = "0.1"
+kxed-plugin-auth = "0.1"
+kxed-plugin-authz = "0.1"
+kxed-plugin-seaorm = { version = "0.1", features = ["postgres"] }
+```
+
+feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外部连接。每个 integration 拥有自己的 `ConfigSection`、typed state、health、request hook、drain 和 shutdown。应用可以使用 facade 类型，也可以 direct depend、替换或不组合某个 integration。
+
+## 9. Examples、benchmark 与部署示例
+
+`examples/` 是普通 consumer，不使用 crate-private API：
+
+- `hello` 证明最小 facade backend；
+- `full-backend` 证明全部协议、Task mode/trigger、Event 和 Presence；
+- `custom-tcp-framer` 证明业务 codec 的 partial/multiple-frame 行为；
+- `plugin-lifecycle` 证明第三方 Plugin、testing harness 和退出顺序；
+- `plugin-stack` 同时证明 facade feature 与 direct official package composition。
+
+`benchmark/` 只测试当前 framework release binary。N=1 与 N>1 使用同一应用源码和 API，测量 throughput、latency、allocation、queue bytes、backpressure、Task graph、fan-out 和 graceful shutdown。benchmark 不保存替代 transport 或第二套执行 runtime。
+
+`deploy/` 只提供同一 `full-backend` image 的可复制配置示例：
+
+- Docker Compose N=1、NGINX、Caddy 和多进程组合；
+- EC2 systemd、NGINX、Caddy 和私网 Fabric；
+- Kubernetes ClusterIP、Gateway API、Ingress 和 rollback；
+- Prometheus scrape 与 alert rules。
+
+部署目录不定义 framework role，也不验收实际云账号、控制器、证书、网络策略或生产容量。manifest 只通过 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 和 replica 数选择同一 binary 的 capability。Kubernetes runtime 或 server-side dry-run 只允许在本机现有 OrbStack 集群显式使用 `--context orbstack`。
+
+## 10. 测试所有权
+
+测试只验证行为和公开合同：
+
+| 层级 | 责任 |
+|---|---|
+| crate unit/integration | registry、state machine、capacity、error、owned resource release |
+| `kxed-core` harness | dependency graph、rollback、health、request hook、managed task、shutdown |
+| `kxed-task` harness | virtual time、四种 trigger、三种 mode、retry、cancel、ordered reduce |
+| facade process tests | HTTP、WS、TCP、UDP、Event、Presence、Task、signals、metrics |
+| direct consumer tests | 不依赖 `kxed` 的 capability/plugin package 编译和运行 |
+| benchmark gates | release binary 的性能、内存、N=1/N>1 和退化阈值 |
+| deployment QA | example 文件、image、proxy 和 manifest 静态自洽 |
+
+测试不得读取 Rust 源代码内容、字符串或文件排版来推断 API 正确性。compile-fail test 验证真实 consumer 编译结果；runtime test 调用公开 API 并观察返回值、socket、metrics、health 和 shutdown。
+
+仓库自动化使用 Rust `xtask` 完成 code-shape、package archive、consumer、smoke 和 process orchestration，不用 Python 或 Ruby 复制 Cargo 已有的解析、构建和运行能力。
+
+## 11. 文件形状与发布门禁
+
+每个 Rust、JavaScript、TypeScript、Shell 和其他代码文件最多 350 个物理行。超限实现按 config、lifecycle、protocol、queue、graph、codec 等真实职责拆成语义 module，不能用编号文件分片规避门禁。
+
+代码注释和 rustdoc 使用简体中文，只解释 WHY；每个连续注释块最多 3 行。长协议、状态机和容量说明进入相邻 Markdown 文档。测试 fixture 是真实 package、typed value、request 或 frame，不是被测源码文本。
+
+任何代码或可执行配置提交前至少运行：
+
+```text
+cargo test --locked -p xtask
+cargo xtask code-shape
+```
+
+对应范围继续运行 `cargo fmt --all -- --check`、strict Clippy、workspace tests、rustdoc、package archive consumer、真实进程 smoke 和 [`BENCH.md`](BENCH.md) release gate。无法执行的检查标记 `UNKNOWN`，不能用静态阅读替代 PASS。
+
+每个公开 crate 必须具有独立 package metadata、README、docs.rs surface 和 archive consumer gate。facade consumer 与 direct package consumer 都是发布门禁，确保完整默认 assembly 与自由组合同时成立。

@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$repo_root"
+
+image="${KXED_IMAGE:-kxed-full-backend:local}"
+container="kxed-full-backend-smoke-$$"
+
+require_command() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "FAIL: required command not found: $1" >&2
+    exit 1
+  fi
+}
+
+cleanup() {
+  if docker container inspect "$container" >/dev/null 2>&1; then
+    docker container rm --force "$container" >/dev/null
+  fi
+}
+trap cleanup EXIT
+
+published_port() {
+  local container_port="$1"
+  local protocol="$2"
+  local address
+  address="$(docker port "$container" "$container_port/$protocol" | head -n 1)"
+  if [[ -z "$address" ]]; then
+    echo "FAIL: container did not publish $container_port/$protocol" >&2
+    exit 1
+  fi
+  printf '%s\n' "${address##*:}"
+}
+
+require_command docker
+require_command cargo
+
+docker run --detach \
+  --name "$container" \
+  --read-only \
+  --cap-drop ALL \
+  --security-opt no-new-privileges \
+  --publish 127.0.0.1::8080/tcp \
+  --publish 127.0.0.1::9443/tcp \
+  --publish 127.0.0.1::9444/udp \
+  "$image" >/dev/null
+
+http_port="$(published_port 8080 tcp)"
+tcp_port="$(published_port 9443 tcp)"
+udp_port="$(published_port 9444 udp)"
+
+if ! cargo xtask protocol-smoke \
+  --http-port "$http_port" \
+  --tcp-port "$tcp_port" \
+  --udp-port "$udp_port"; then
+  docker logs "$container" >&2
+  exit 1
+fi
+
+docker stop --time 20 "$container" >/dev/null
+exit_code="$(docker container inspect --format '{{.State.ExitCode}}' "$container")"
+if [[ "$exit_code" != "0" ]]; then
+  docker logs "$container" >&2
+  echo "FAIL: SIGTERM shutdown returned container exit code $exit_code" >&2
+  exit 1
+fi
+
+echo "PASS: container handled SIGTERM and exited with code 0"

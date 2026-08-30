@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kxed-mesh
+  labels:
+    app.kubernetes.io/name: kxed-full-backend
+    app.kubernetes.io/component: mesh
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: false
+  selector:
+    app.kubernetes.io/name: kxed-full-backend
+  ports:
+    - name: fabric
+      port: 7900
+      targetPort: fabric
+      protocol: TCP
+    - name: gossip
+      port: 7901
+      targetPort: gossip
+      protocol: UDP

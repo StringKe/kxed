@@ -1,0 +1,123 @@
+use crate::SecurityConfig;
+use axum::body::Body;
+use axum::http::header::{
+    ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE,
+};
+use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
+use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
+use std::time::Duration;
+use tower_governor::governor::GovernorConfigBuilder;
+use tower_governor::key_extractor::KeyExtractor;
+use tower_governor::GovernorLayer;
+use tower_http::cors::{AllowOrigin, Any, CorsLayer};
+use tower_http::limit::RequestBodyLimitLayer;
+use tower_http::sensitive_headers::{
+    SetSensitiveRequestHeadersLayer, SetSensitiveResponseHeadersLayer,
+};
+use tower_http::set_header::SetResponseHeaderLayer;
+use tower_http::timeout::TimeoutLayer;
+
+struct PreparedSecurity {
+    body_limit: usize,
+    timeout: Duration,
+    rate_period: Duration,
+    rate_burst: u32,
+    cors: CorsLayer,
+    response_headers: Vec<(HeaderName, HeaderValue)>,
+}
+
+pub(crate) fn build_transform<K>(
+    config: &SecurityConfig,
+    extractor: K,
+) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static>
+where
+    K: KeyExtractor + Send + Sync + 'static,
+    K::Key: Send + Sync + 'static,
+{
+    let prepared = prepare(config)?;
+    let mut defaults = GovernorConfigBuilder::default();
+    let mut builder = defaults.key_extractor(extractor);
+    builder
+        .period(prepared.rate_period)
+        .burst_size(prepared.rate_burst);
+    let governor = builder
+        .finish()
+        .ok_or_else(|| PluginError::message("security rate limiter configuration is invalid"))?;
+    let governor = GovernorLayer::<_, _, Body>::new(governor);
+    Ok(move |mut graphs: PublicHttpGraphs| {
+        graphs = graphs.layer_all(RequestBodyLimitLayer::new(prepared.body_limit));
+        graphs = graphs.layer_all(governor);
+        graphs = graphs.layer_all(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            prepared.timeout,
+        ));
+        graphs = graphs.layer_all(prepared.cors);
+        for (name, value) in prepared.response_headers {
+            graphs = graphs.layer_all(SetResponseHeaderLayer::overriding(name, value));
+        }
+        graphs = graphs.layer_all(SetSensitiveResponseHeadersLayer::new([SET_COOKIE]));
+        graphs.layer_all(SetSensitiveRequestHeadersLayer::new([
+            AUTHORIZATION,
+            COOKIE,
+            PROXY_AUTHORIZATION,
+        ]))
+    })
+}
+
+fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
+    let cors = build_cors(config)?;
+    let headers = &config.headers;
+    let response_headers = vec![
+        header("strict-transport-security", &headers.hsts)?,
+        header("content-security-policy", &headers.content_security_policy)?,
+        header("x-content-type-options", &headers.x_content_type_options)?,
+        header("referrer-policy", &headers.referrer_policy)?,
+    ];
+    let rate = u64::from(config.rate_limit.requests_per_second);
+    let rate_period = Duration::from_nanos(1_000_000_000_u64.div_ceil(rate));
+    Ok(PreparedSecurity {
+        body_limit: config.body_limit_bytes,
+        timeout: Duration::from_millis(config.request_timeout_ms),
+        rate_period,
+        rate_burst: config.rate_limit.burst,
+        cors,
+        response_headers,
+    })
+}
+
+fn build_cors(config: &SecurityConfig) -> PluginResult<CorsLayer> {
+    let origins = config
+        .cors
+        .allow_origins
+        .iter()
+        .map(|origin| HeaderValue::from_str(origin).map_err(|_| invalid_config()))
+        .collect::<PluginResult<Vec<_>>>()?;
+    let cors = CorsLayer::new()
+        .allow_methods([
+            Method::GET,
+            Method::HEAD,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([ACCEPT, AUTHORIZATION, CONTENT_TYPE])
+        .allow_credentials(config.cors.allow_credentials);
+    if config.cors.allow_origins.as_slice() == ["*"] {
+        Ok(cors.allow_origin(Any))
+    } else if origins.is_empty() {
+        Ok(cors)
+    } else {
+        Ok(cors.allow_origin(AllowOrigin::list(origins)))
+    }
+}
+
+fn header(name: &'static str, value: &str) -> PluginResult<(HeaderName, HeaderValue)> {
+    let value = HeaderValue::from_str(value).map_err(|_| invalid_config())?;
+    Ok((HeaderName::from_static(name), value))
+}
+
+fn invalid_config() -> PluginError {
+    PluginError::message("security configuration contains an invalid HTTP header value")
+}

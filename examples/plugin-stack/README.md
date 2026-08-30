@@ -1,0 +1,90 @@
+# 官方 Plugin 组合
+
+这个单二进制 backend 使用 `kxed` 的 `App` 便利 facade，同时直接依赖和注册独立发布的官方 plugin packages：
+
+- `SecurityPlugin` 提供 body limit、timeout、rate limit、CORS 和 security headers。
+- `SessionPlugin` 使用有容量和按记录过期策略的 Moka memory store，或复用 Redis store，并提供 signed cookie。
+- `AuthPlugin` 验证 JWT；Argon2 capacity 满时 fail fast，已接纳 CPU work 由 plugin 生命周期收口。
+- `AuthorizationPlugin` 使用 domain-aware RBAC 保护 `/private`。
+- `CachePlugin` 提供有 byte capacity 和 expiry 的 Moka cache。
+- `RedisPlugin` 管理 Redis pool、reconnect、health probe 和 shutdown。
+- `SeaOrmPlugin` 管理 SQLite 或 PostgreSQL connection pool、health probe 和 shutdown。
+
+应用从 `kxed-plugin-auth`、`kxed-plugin-authz`、`kxed-plugin-cache`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-security` 和 `kxed-plugin-session` 导入类型。`kxed::plugins` 提供相同类型的便利 re-export，但不是组合这些 plugin 的前置条件。同一个 binary 通过 typed `app.resources` 配置选择资源 plugin，HTTP 业务 API 不分叉。
+
+该 example 是根 workspace member，依赖根 `Cargo.lock`，没有 nested workspace 或第二份 lockfile。
+
+## 配置
+
+`ConfigLoader` 从 `config/*.toml` 按文件路径建立 namespace。加载顺序是基础配置、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}`、`KXED__...` process environment 和代码 override。示例用 `CARGO_MANIFEST_DIR` 固定配置根，因此可从仓库任意目录启动。
+
+例如修改 HTTP bind：
+
+```bash
+KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
+  cargo run --locked -p kxed-example-plugin-stack
+```
+
+配置中的 JWT 和 session key 仅用于本机示例。实际部署通过 secret-mounted TOML 或 process environment 提供独立高熵 key，不把 secret 写入 image。
+
+### Local resources
+
+`app.resources = "local"` 是默认配置。应用注册 `SessionPlugin::new()` 和 `SeaOrmPlugin::new()`，使用 `session.memory.max_capacity` 有界的 memory session 与 SQLite memory database，不需要外部服务。
+
+### External resources
+
+`KXED_ENV=external` 加载 `config/environments/external`：
+
+- `app.toml` 设置 `resources = "external"`。
+- `database.toml` 定义 PostgreSQL pool、timeout 和 health boundary，空 URL 强制启动失败。
+- `redis.toml` 定义 Redis pool、command queue、reconnect 和 health boundary，空 URL 强制启动失败。
+- `session.toml` 清空示例 key，强制部署提供独立 signed-cookie key。
+- `auth.toml` 清空示例 HMAC key，强制部署提供独立 JWT key。
+- `app.toml` 关闭公开的固定 identity token issuer。
+
+external 模式注册 `RedisPlugin::new()`、`SessionPlugin::redis()` 和 `SeaOrmPlugin::new()`。database、Redis、session cookie 和 JWT key 是启动必需配置。前三个值可直接使用 environment 注入：
+
+```bash
+KXED_ENV=external \
+KXED__DATABASE__URL="${DATABASE_URL:?DATABASE_URL is required}" \
+KXED__REDIS__URL="${REDIS_URL:?REDIS_URL is required}" \
+KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="${SESSION_KEY_BASE64:?SESSION_KEY_BASE64 is required}" \
+  cargo run --locked -p kxed-example-plugin-stack
+```
+
+JWT keys 是结构化列表。调用方应使用 secret 管理设施挂载完整的 `config/environments/external/auth.toml`，替换空 key；不要在命令行暴露 key。`DATABASE_URL`、`REDIS_URL` 和 `SESSION_KEY_BASE64` 同样必须来自 secret 管理设施，session key 解码后至少 64 bytes。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer 和缺少 secret 时 fail closed。
+
+## 运行
+
+```bash
+cargo run --locked -p kxed-example-plugin-stack
+curl --fail http://127.0.0.1:18080/
+curl --fail -c /tmp/kxed-plugin-stack.cookie http://127.0.0.1:18080/session
+curl --fail -b /tmp/kxed-plugin-stack.cookie http://127.0.0.1:18080/session
+curl --fail -X PUT \
+  -H 'content-type: application/json' \
+  -d '{"value":"cached profile"}' \
+  http://127.0.0.1:18080/cache/alice
+curl --fail http://127.0.0.1:18080/cache/alice
+curl --fail http://127.0.0.1:18080/database
+```
+
+`POST /token` 是只在 local 配置开启、只签发固定 Alice identity 的本机演示入口。external 配置对该路径返回 `404`。取得 token 后访问 RBAC 保护的 endpoint：
+
+```bash
+TOKEN="$(curl --silent --fail -X POST http://127.0.0.1:18080/token \
+  | jq -r .access_token)"
+curl --fail -H "authorization: Bearer ${TOKEN}" \
+  http://127.0.0.1:18080/private
+```
+
+没有 token 的 `/private` 返回 `401`，有效 Alice token 的 `GET /private` 通过 authentication 和 authorization。收到 SIGINT 或 SIGTERM 后，框架先 drain 和 shutdown plugin，再关闭 Fabric substrate。
+
+## 行为验证
+
+```bash
+cargo test --locked -p kxed-example-plugin-stack
+cargo clippy --locked -p kxed-example-plugin-stack --all-targets -- -D warnings
+```
+
+测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。

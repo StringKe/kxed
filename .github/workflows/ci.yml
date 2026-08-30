@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal --component rustfmt,clippy
+          rustup default 1.98.0
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Code shape
+        run: |
+          cargo test --locked -p xtask
+          cargo xtask code-shape
+      - name: Clippy
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Tests
+        run: cargo test --locked --workspace --all-targets --all-features
+      - name: Documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --workspace --all-features --no-deps
+      - name: Examples
+        run: cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle
+      - name: Zero-environment process smoke
+        run: cargo xtask default-process-smoke
+      - name: Package facade, internal crates, and official plugins
+        run: cargo xtask package
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          rustup default 1.98.0
+      - name: Build full backend image
+        run: docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:ci .
+      - name: Lint Dockerfile
+        run: docker run --rm --interactive hadolint/hadolint:v2.15.1-alpine < examples/full-backend/Dockerfile
+      - name: Smoke all public protocols and SIGTERM shutdown
+        env:
+          KXED_IMAGE: kxed-full-backend:ci
+        run: tests/deploy/container-smoke.sh
+      - name: Smoke NGINX and stock Caddy EC2 topologies
+        env:
+          KXED_IMAGE: kxed-full-backend:ci
+        run: tests/deploy/ec2-proxy-smoke.sh
+      - name: Smoke every Docker Compose topology
+        env:
+          KXED_IMAGE: kxed-full-backend:ci
+        run: |
+          for topology in n1 nginx caddy split full-stack; do
+            deploy/compose/smoke.sh "$topology"
+          done
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          rustup default 1.98.0
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked --version 0.22.2
+      - name: Prove ignored lock-only advisory is unreachable
+        run: test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)"
+      - name: Audit product dependencies
+        run: cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235

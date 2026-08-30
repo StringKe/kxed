@@ -1,0 +1,69 @@
+use super::config::{process_capabilities, ServerBindings, ServerSection, TasksSection};
+use crate::{ConfigLoader, ConfigRepository, Result};
+use kxed_fabric::FabricConfig as InternalFabricConfig;
+use kxed_task::TaskSettings;
+
+#[derive(Clone)]
+pub struct RuntimeConfig {
+    pub(crate) inner: InternalFabricConfig,
+    repository: ConfigRepository,
+    server: ServerBindings,
+    task: TaskSettings,
+}
+
+pub(crate) struct RuntimeConfigParts {
+    pub(crate) fabric: InternalFabricConfig,
+    pub(crate) repository: ConfigRepository,
+    pub(crate) server: ServerBindings,
+    pub(crate) task: TaskSettings,
+}
+
+impl RuntimeConfig {
+    pub fn load() -> Result<Self> {
+        Self::from_repository(ConfigLoader::new().load()?)
+    }
+
+    pub fn from_repository(repository: ConfigRepository) -> Result<Self> {
+        let server = repository.section::<ServerSection>()?;
+        let tasks = repository.section::<TasksSection>()?;
+        let mut inner = InternalFabricConfig::from_repository(&repository)?;
+        inner.capabilities = process_capabilities(&server, &tasks);
+        let server = ServerBindings::try_from(server.as_ref())?;
+        Ok(Self {
+            inner,
+            repository,
+            server,
+            task: tasks.settings()?,
+        })
+    }
+
+    /// 测试和 embedding 场景使用 loopback listener 与临时内部 runtime port。
+    pub fn ephemeral() -> Result<Self> {
+        let repository = ConfigLoader::testing()
+            .with_override("fabric.cluster.bind", "127.0.0.1:0")?
+            .with_override("fabric.gossip.bind", "127.0.0.1:0")?
+            .with_override("server.http.bind", "127.0.0.1:0")?
+            .with_override("server.tcp.bind", "127.0.0.1:0")?
+            .with_override("server.udp.bind", "127.0.0.1:0")?
+            .load()?;
+        Self::from_repository(repository)
+    }
+
+    pub fn repository(&self) -> &ConfigRepository {
+        &self.repository
+    }
+
+    pub(crate) fn into_parts(self) -> RuntimeConfigParts {
+        RuntimeConfigParts {
+            fabric: self.inner,
+            repository: self.repository,
+            server: self.server,
+            task: self.task,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn into_inner(self) -> InternalFabricConfig {
+        self.inner
+    }
+}

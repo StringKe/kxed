@@ -1,0 +1,5 @@
+error: #[dispatch] requires an async function
+ --> tests/ui/fail/dispatch_sync.rs:4:1
+  |
+4 | fn compute() -> std::result::Result<(), AppErr> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -1,0 +1,106 @@
+use axum::body::Body;
+use axum::http::header::{COOKIE, SET_COOKIE};
+use axum::http::{Request, StatusCode};
+use axum::routing::get;
+use axum::Router;
+use http_body_util::BodyExt;
+use kxed_core::plugin::LifecyclePhase;
+use kxed_core::testing::PluginHarness;
+use kxed_plugin_auth::{AuthPlugin, PasswordVerifier};
+use kxed_plugin_authz::{AuthorizationPlugin, AuthorizationService};
+use kxed_plugin_cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
+use kxed_plugin_security::SecurityPlugin;
+use kxed_plugin_session::{Session, SessionPlugin};
+use std::sync::Arc;
+use tower::ServiceExt;
+
+const HSTS: &str = "strict-transport-security";
+
+pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
+    let routes = Router::new()
+        .route("/public", get(counter))
+        .route("/auth-required", get(|| async { "private" }))
+        .route("/authorization-required", get(|| async { "private" }));
+    let mut running = PluginHarness::new()
+        .config_override("auth.required_paths", ["/auth-required"])
+        .config_override("authorization.public_paths", ["/public", "/auth-required"])
+        .plugin(AuthorizationPlugin::new())
+        .plugin(SecurityPlugin::new())
+        .plugin(SessionPlugin::new())
+        .plugin(CachePlugin::new())
+        .plugin(AuthPlugin::new())
+        .boot_http(routes, None)
+        .await?;
+
+    assert!(running.readiness().is_ready());
+    assert_eq!(running.lifecycle_phase(), LifecyclePhase::Ready);
+    assert!(running.state::<PasswordVerifier>().is_some());
+    assert!(running.state::<AuthorizationService>().is_some());
+
+    let cache = running.require_state::<LocalCache>()?;
+    let key: CacheKey = Arc::from("official:consumer");
+    let value: CacheValue = Arc::from(&b"shared"[..]);
+    cache.insert(key.clone(), value.clone()).await;
+    let loaded = cache.get(&key).await.expect("cache value");
+    assert!(Arc::ptr_eq(&value, &loaded));
+
+    let router = running.http().expect("HTTP graph");
+    let first = router.clone().oneshot(request("/public", None)).await?;
+    assert_eq!(first.status(), StatusCode::OK);
+    assert!(first.headers().contains_key(HSTS));
+    let cookie = first
+        .headers()
+        .get(SET_COOKIE)
+        .expect("session cookie")
+        .to_str()?
+        .split(';')
+        .next()
+        .expect("cookie pair")
+        .to_owned();
+    assert_eq!(body(first).await?, "0");
+
+    let second = router
+        .clone()
+        .oneshot(request("/public", Some(&cookie)))
+        .await?;
+    assert_eq!(body(second).await?, "1");
+    assert_eq!(
+        router
+            .clone()
+            .oneshot(request("/auth-required", None))
+            .await?
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        router
+            .oneshot(request("/authorization-required", None))
+            .await?
+            .status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    running.shutdown().await?;
+    assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);
+    assert!(cache.get(&key).await.is_none());
+    Ok(())
+}
+
+async fn counter(session: Session) -> String {
+    let value = session.get::<u64>("counter").await.unwrap().unwrap_or(0);
+    session.insert("counter", value + 1).await.unwrap();
+    value.to_string()
+}
+
+fn request(path: &str, cookie: Option<&str>) -> Request<Body> {
+    let mut request = Request::builder().uri(path);
+    if let Some(cookie) = cookie {
+        request = request.header(COOKIE, cookie);
+    }
+    request.body(Body::empty()).expect("request")
+}
+
+async fn body(response: axum::response::Response) -> Result<String, Box<dyn std::error::Error>> {
+    let bytes = response.into_body().collect().await?.to_bytes();
+    Ok(String::from_utf8(bytes.to_vec())?)
+}

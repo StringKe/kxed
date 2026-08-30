@@ -1,0 +1,153 @@
+use super::lifecycle::clear_active_runtime;
+use super::types::Runtime;
+use crate::plugin::{PluginManager, PluginReadiness, PluginResult};
+use crate::{AppErr, FabricHandle, HandlerSlot, InternalFabricConfig, Result};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+#[derive(Clone)]
+pub(crate) struct FabricState {
+    pub(crate) fabric: FabricHandle,
+    pub(crate) handler: Arc<HandlerSlot>,
+    pub(crate) capabilities: kxed_core::ProcessCapabilities,
+}
+
+pub(crate) struct FabricKernel {
+    state: FabricState,
+    stopped: bool,
+}
+
+impl FabricKernel {
+    pub(crate) async fn boot(
+        config: InternalFabricConfig,
+        readiness: PluginReadiness,
+    ) -> Result<Self> {
+        let handler = Arc::new(HandlerSlot::new());
+        let admission = readiness.clone();
+        let fabric =
+            FabricHandle::boot_gated(config, handler.clone(), move || admission.is_ready()).await?;
+        let state = FabricState {
+            capabilities: fabric.capabilities(),
+            fabric,
+            handler,
+        };
+        Ok(Self {
+            state,
+            stopped: false,
+        })
+    }
+
+    pub(crate) fn state(&self) -> FabricState {
+        self.state.clone()
+    }
+
+    pub(crate) async fn shutdown_by(
+        &mut self,
+        deadline: Instant,
+    ) -> std::result::Result<(), String> {
+        self.state.handler.close();
+        let stopped_gracefully = self.state.fabric.shutdown_by(deadline).await;
+        let failures = self.state.fabric.task_failures();
+        self.stopped = true;
+        if stopped_gracefully && failures.is_empty() {
+            return Ok(());
+        }
+        let mut errors = Vec::with_capacity(failures.len() + 1);
+        if !stopped_gracefully {
+            errors.push("Fabric shutdown exceeded the application deadline".to_string());
+        }
+        errors.extend(
+            failures
+                .into_iter()
+                .map(|failure| format!("Fabric task failed: {failure}")),
+        );
+        Err(errors.join("; "))
+    }
+}
+
+impl Drop for FabricKernel {
+    fn drop(&mut self) {
+        if !self.stopped {
+            self.state.handler.close();
+            self.state.fabric.emergency_stop();
+        }
+    }
+}
+
+pub(crate) struct RuntimeOwner {
+    plugins: Option<PluginManager>,
+    kernel: Option<FabricKernel>,
+}
+
+impl RuntimeOwner {
+    pub(crate) fn new(plugins: PluginManager, kernel: FabricKernel) -> Self {
+        Self {
+            plugins: Some(plugins),
+            kernel: Some(kernel),
+        }
+    }
+
+    pub(crate) fn plugins(&self) -> &PluginManager {
+        self.plugins.as_ref().expect("plugin owner is available")
+    }
+
+    pub(crate) fn plugins_mut(&mut self) -> &mut PluginManager {
+        self.plugins.as_mut().expect("plugin owner is available")
+    }
+
+    pub(crate) fn provide_kernel_state(&mut self) -> PluginResult {
+        let state = self
+            .kernel
+            .as_ref()
+            .expect("Fabric kernel owner is available")
+            .state();
+        self.plugins_mut()
+            .provide_framework_state(state.fabric.clone())?;
+        self.plugins_mut().provide_framework_state(state)
+    }
+
+    pub(crate) fn begin_shutdown(&mut self) {
+        if let Some(plugins) = &self.plugins {
+            plugins.begin_shutdown();
+        }
+    }
+
+    pub(crate) fn disarm_drop_spawn(&mut self) {
+        if let Some(plugins) = &mut self.plugins {
+            plugins.disarm_drop_spawn();
+        }
+    }
+
+    pub(crate) async fn shutdown(mut self, runtime: Arc<Runtime>) -> Result<()> {
+        let plugin_result = self.plugins_mut().shutdown().await;
+        runtime.end_operations();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let kernel_result = self
+            .kernel
+            .as_mut()
+            .expect("Fabric kernel owner is available")
+            .shutdown_by(deadline)
+            .await;
+        clear_active_runtime(&runtime);
+        match (plugin_result, kernel_result) {
+            (Ok(()), Ok(())) => Ok(()),
+            (Err(error), Ok(())) => Err(Box::new(error)),
+            (Ok(()), Err(error)) => Err(AppErr::message(error).into()),
+            (Err(plugin), Err(kernel)) => Err(AppErr::message(format!(
+                "plugin shutdown failed: {plugin}; Fabric kernel shutdown failed: {kernel}"
+            ))
+            .into()),
+        }
+    }
+}
+
+impl Drop for RuntimeOwner {
+    fn drop(&mut self) {
+        if let Some(mut plugins) = self.plugins.take() {
+            plugins.begin_shutdown();
+            plugins.disarm_drop_spawn();
+            drop(plugins);
+        }
+        drop(self.kernel.take());
+    }
+}

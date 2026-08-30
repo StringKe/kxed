@@ -1,0 +1,20 @@
+[package]
+name = "kxed-presence"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Connection presence and fan-out runtime for kxed"
+documentation = "https://docs.rs/kxed-presence"
+readme = "README.md"
+
+[dependencies]
+bytes = { version = "1", features = ["serde"] }
+futures-util = "0.3"
+kxed-core = { version = "0.1.0", path = "../core" }
+kxed-fabric = { version = "0.1.0", path = "../fabric" }
+parking_lot = "0.12"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt", "sync", "time"] }
+tracing = "0.1"

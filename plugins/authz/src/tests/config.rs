@@ -1,0 +1,106 @@
+use super::support::policy;
+use crate::AuthorizationConfig;
+use kxed_core::{ConfigLoader, ConfigSection};
+use serde_json::json;
+
+fn load(path: &str, value: serde_json::Value) -> Result<(), String> {
+    let repository = ConfigLoader::testing()
+        .with_override(path, value)
+        .unwrap()
+        .load()
+        .unwrap();
+    repository
+        .section::<AuthorizationConfig>()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[test]
+fn malformed_duplicate_and_conflicting_configuration_fails_closed() {
+    assert!(load("authorization.cache_capacity", json!(0)).is_err());
+    assert!(load(
+        "authorization.policies",
+        json!([policy(
+            "identity", "alice", "tenant-a", "relative", "exact", "GET", "allow"
+        )])
+    )
+    .is_err());
+    assert!(load(
+        "authorization.policies",
+        json!([policy(
+            "identity", "alice", "tenant-a", "/ok", "exact", "get", "allow"
+        )])
+    )
+    .is_err());
+
+    let duplicate = policy(
+        "identity", "alice", "tenant-a", "/ok", "exact", "GET", "allow",
+    );
+    assert!(load(
+        "authorization.policies",
+        json!([duplicate.clone(), duplicate])
+    )
+    .unwrap_err()
+    .contains("duplicate"));
+
+    let allow = policy(
+        "identity", "alice", "tenant-a", "/ok", "exact", "GET", "allow",
+    );
+    let deny = policy(
+        "identity", "alice", "tenant-a", "/ok", "exact", "GET", "deny",
+    );
+    assert!(load("authorization.policies", json!([allow, deny]))
+        .unwrap_err()
+        .contains("conflicting"));
+
+    let repository = ConfigLoader::testing()
+        .with_override("authorization.public_paths", ["/shared"])
+        .unwrap()
+        .with_override("authorization.protected_paths", ["/shared"])
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = match repository.section::<AuthorizationConfig>() {
+        Ok(_) => panic!("expected path conflict"),
+        Err(error) => error,
+    };
+    assert!(error.to_string().contains("conflict"));
+}
+
+#[test]
+fn grouping_and_all_authorization_fields_are_bounded() {
+    let long = "x".repeat(257);
+    assert!(load(
+        "authorization.policies",
+        json!([policy(
+            "role", &long, "tenant-a", "/ok", "exact", "GET", "allow"
+        )])
+    )
+    .is_err());
+    assert!(load(
+        "authorization.grouping",
+        json!([{"subject": "same", "role": "same", "domain": "tenant-a"}])
+    )
+    .is_err());
+    let grouping = json!({"subject": "alice", "role": "admin", "domain": "tenant-a"});
+    assert!(load(
+        "authorization.grouping",
+        json!([grouping.clone(), grouping])
+    )
+    .is_err());
+    assert!(load(
+        "authorization.public_paths",
+        json!([format!("/{}", "x".repeat(513))])
+    )
+    .is_err());
+}
+
+#[test]
+fn default_configuration_is_a_valid_default_deny_policy() {
+    let repository = ConfigLoader::testing().load().unwrap();
+    let config = repository.section::<AuthorizationConfig>().unwrap();
+    assert!(config.policies.is_empty());
+    assert!(config.grouping.is_empty());
+    assert!(config.public_paths.is_empty());
+    assert_eq!(AuthorizationConfig::NAMESPACE, "authorization");
+}

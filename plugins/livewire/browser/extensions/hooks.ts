@@ -1,0 +1,177 @@
+import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedHookHandler, KxedHookOptions, KxedPlugin } from '../protocol'
+
+interface HookEntry {
+  handler: KxedHookHandler
+  priority: number
+  sequence: number
+}
+
+const CORE_PRIORITY = 1000
+
+class KxedFrameScheduler {
+  private readonly tasks = new Map<string, () => void>()
+  private frame: number | null = null
+
+  schedule(key: string, task: () => void) {
+    this.tasks.set(key, task)
+    if (this.frame !== null) return
+    this.frame = requestAnimationFrame(() => this.flush())
+  }
+
+  cancel(key: string) {
+    this.tasks.delete(key)
+    if (this.tasks.size !== 0 || this.frame === null) return
+    cancelAnimationFrame(this.frame)
+    this.frame = null
+  }
+
+  private flush() {
+    this.frame = null
+    const tasks = [...this.tasks.values()]
+    this.tasks.clear()
+    for (const task of tasks) {
+      try {
+        task()
+      } catch (error) {
+        window.dispatchEvent(new CustomEvent('livewire:error', { detail: error }))
+      }
+    }
+  }
+}
+
+export class KxedHooks {
+  private readonly hooks = new Map<string, Set<HookEntry>>()
+  private readonly directives = new Map<string, { events: string[]; handler: KxedDirectiveHandler }>()
+  private readonly listeners = new Map<string, EventListener>()
+  private readonly plugins = new Map<string, KxedDispose>()
+  private readonly frames = new KxedFrameScheduler()
+  private sequence = 0
+  private hookSequence = 0
+
+  eventId() {
+    const bytes = new Uint8Array(16)
+    crypto.getRandomValues(bytes)
+    bytes[6] = (bytes[6] & 15) | 64
+    bytes[8] = (bytes[8] & 63) | 128
+    const hex = '0123456789abcdef'
+    let value = ''
+    for (let index = 0; index < bytes.length; index += 1) {
+      const byte = bytes[index]
+      value += hex[byte >> 4] + hex[byte & 15]
+    }
+    return value + '-' + (++this.sequence).toString(36)
+  }
+
+  hook(name: string, handler: KxedHookHandler, options: KxedHookOptions = {}): KxedDispose {
+    return this.addHook(name, handler, Math.max(-100, Math.min(100, options.priority || 0)))
+  }
+
+  core(name: string, handler: KxedHookHandler): KxedDispose {
+    return this.addHook(name, handler, CORE_PRIORITY)
+  }
+
+  private addHook(name: string, handler: KxedHookHandler, priority: number): KxedDispose {
+    let entries = this.hooks.get(name)
+    if (!entries) {
+      entries = new Set()
+      this.hooks.set(name, entries)
+    }
+    const entry = { handler, priority, sequence: this.hookSequence++ }
+    entries.add(entry)
+    return () => {
+      entries!.delete(entry)
+      if (entries!.size === 0) this.hooks.delete(name)
+    }
+  }
+
+  emit(name: string, detail?: unknown) {
+    const entries = this.hooks.get(name)
+    if (entries) {
+      const ordered = [...entries].sort((left, right) => right.priority - left.priority || left.sequence - right.sequence)
+      for (const entry of ordered) {
+        try {
+          entry.handler(detail)
+        } catch (error) {
+          window.dispatchEvent(new CustomEvent('livewire:error', { detail: error }))
+        }
+      }
+    }
+    window.dispatchEvent(new CustomEvent('kxed:' + name, { detail }))
+  }
+
+  morph(target: string, element: Element, html: string) {
+    this.emit('morph.updating', { target, element, html })
+    window.Alpine.morph(element, html, {
+      key: (candidate) => candidate.getAttribute('data-livewire-key') || candidate.getAttribute('data-livewire-id') || candidate.id || null,
+      lookahead: true,
+    })
+    this.emit('morph.updated', { target, element })
+  }
+
+  frame(key: string, task: () => void) {
+    this.frames.schedule(key, task)
+  }
+
+  cancelFrame(key: string) {
+    this.frames.cancel(key)
+  }
+
+  use(api: KxedBrowser, plugin: KxedPlugin): KxedDispose {
+    if (!/^[a-z][a-z0-9:_-]*$/.test(plugin.name)) throw new Error('Invalid Livewire plugin name')
+    const installed = this.plugins.get(plugin.name)
+    if (installed) return installed
+    const cleanup = plugin.setup(api)
+    const dispose = () => {
+      if (this.plugins.get(plugin.name) !== dispose) return
+      this.plugins.delete(plugin.name)
+      if (cleanup) cleanup()
+    }
+    this.plugins.set(plugin.name, dispose)
+    return dispose
+  }
+
+  destroy() {
+    for (const dispose of this.plugins.values()) dispose()
+  }
+
+  directive(name: string, events: string[], handler: KxedDirectiveHandler): KxedDispose {
+    if (!/^[a-z][a-z0-9-]*$/.test(name) || events.length === 0) throw new Error('Invalid Livewire directive')
+    const directive = { events: [...new Set(events)], handler }
+    this.directives.set(name, directive)
+    for (const event of events) this.listen(event)
+    return () => {
+      if (this.directives.get(name) === directive) this.directives.delete(name)
+    }
+  }
+
+  private listen(eventName: string) {
+    if (this.listeners.has(eventName)) return
+    const listener: EventListener = (event) => this.dispatchDirective(eventName, event)
+    this.listeners.set(eventName, listener)
+    document.addEventListener(eventName, listener)
+  }
+
+  private dispatchDirective(eventName: string, event: Event) {
+    if (!(event.target instanceof Element)) return
+    for (const [name, directive] of this.directives) {
+      if (!directive.events.includes(eventName)) continue
+      const element = event.target.closest<HTMLElement>('[data-livewire-' + name + ']')
+      if (!element) continue
+      try {
+        directive.handler(element, event, element.dataset[this.datasetName(name)] || '')
+      } catch (error) {
+        window.dispatchEvent(new CustomEvent('livewire:error', { detail: error }))
+      }
+    }
+  }
+
+  private datasetName(name: string) {
+    return (
+      'livewire' +
+      name
+        .split('-')
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join('')
+    )
+  }
+}

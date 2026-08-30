@@ -1,0 +1,210 @@
+use super::{
+    Builder, BuilderBlock, BuilderType, CheckboxList, CheckboxOption, FileUpload, KeyValue,
+    KeyValueEntry, Repeater, RepeaterItem, Select, SelectOption, Slider, TagsInput,
+    ToggleButtonOption, ToggleButtons,
+};
+use crate::{LiveBinding, Schema, TextInput};
+
+#[test]
+fn file_upload_uses_upload_directive_without_model_dispatch() {
+    let html = FileUpload::make("avatar")
+        .multiple()
+        .live()
+        .render()
+        .into_string();
+    assert!(html.contains("data-livewire-upload=\"field:avatar\""));
+    assert!(html.contains(" multiple"));
+    assert!(!html.contains("data-livewire-model"));
+    assert!(html.contains("x-on:kxed:upload-progress.dot.window"));
+    assert!(!html.contains("x-on:kxed:upload.progress.window"));
+}
+
+#[test]
+fn file_upload_failed_state_stays_visible() {
+    let html = FileUpload::make("avatar").render().into_string();
+    assert!(html.contains("{uploading:false,failed:false,progress:0}"));
+    assert!(html.contains("uploading || failed"));
+    assert!(html.contains("x-bind:data-failed=\"failed\""));
+    assert!(html.contains("failed=true"));
+    assert!(html.contains("class=\"kxed-upload-error\""));
+    assert!(html.contains("role=\"alert\""));
+    assert!(html.contains("Upload failed"));
+    assert!(!html.contains("if ($event.detail.field === &quot;field:avatar&quot;) uploading=false\""));
+}
+
+#[test]
+fn slider_renders_range_contract_and_live_binding() {
+    let html = Slider::make("volume")
+        .value("25")
+        .min("10")
+        .max("90")
+        .step("5")
+        .live_with(LiveBinding::new().on_change())
+        .render()
+        .into_string();
+    assert!(html.contains("type=\"range\""));
+    assert!(html.contains("min=\"10\""));
+    assert!(html.contains("max=\"90\""));
+    assert!(html.contains("step=\"5\""));
+    assert!(html.contains("data-livewire-model=\"field:volume\""));
+}
+
+#[test]
+fn tags_input_keeps_structured_value_metadata_and_semantic_chips() {
+    let html = TagsInput::make("tags")
+        .tags(["rust", "alpine"])
+        .separator("|")
+        .live()
+        .render()
+        .into_string();
+    assert!(html.contains("class=\"kxed-tags-input\""));
+    assert!(html.contains("class=\"kxed-tag\""));
+    assert!(html.contains("value=\"rust|alpine\""));
+    assert!(html.contains("data-livewire-value=\"tags\""));
+    assert!(html.contains("data-livewire-separator=\"|\""));
+}
+
+#[test]
+fn toggle_buttons_support_single_and_array_state_without_custom_javascript() {
+    let html = ToggleButtons::make("roles")
+        .options([
+            ToggleButtonOption::new("admin", "Admin"),
+            ToggleButtonOption::new("editor", "Editor"),
+        ])
+        .values(vec!["admin".to_string()])
+        .multiple()
+        .live()
+        .render()
+        .into_string();
+    assert!(html.contains("class=\"kxed-toggle-buttons\""));
+    assert!(html.contains("type=\"checkbox\""));
+    assert!(html.contains("value=\"admin\""));
+    assert!(html.contains(" checked"));
+    assert!(html.contains("data-livewire-value=\"array\""));
+    assert!(html.contains("data-livewire-model=\"field:roles\""));
+}
+
+#[test]
+fn checkbox_list_search_is_alpine_local_ui_state() {
+    let html = CheckboxList::make("countries")
+        .options([
+            CheckboxOption::new("ae", "United Arab Emirates"),
+            CheckboxOption::new("gb", "United Kingdom"),
+        ])
+        .searchable()
+        .search_placeholder("Find country")
+        .render()
+        .into_string();
+    assert!(html.contains("x-data=\"{search:&#39;&#39;}\""));
+    assert!(html.contains("x-model=\"search\""));
+    assert!(html.contains("placeholder=\"Find country\""));
+    assert!(html.contains("United Arab Emirates"));
+    assert!(!html.contains("data-livewire-model=\"field:countries:search\""));
+}
+
+#[test]
+fn select_supports_local_and_remote_search_dynamic_options_and_pagination() {
+    let local = Select::make("country")
+        .options([SelectOption::new("ae", "United Arab Emirates")])
+        .searchable()
+        .render()
+        .into_string();
+    assert!(local.contains("x-model=\"search\""));
+    assert!(local.contains("x-show="));
+
+    let remote = Select::make("country")
+        .options_with(|_| vec![SelectOption::new("gb", "United Kingdom")])
+        .remote_search()
+        .search_value("uni")
+        .loading(true)
+        .has_more(true)
+        .load_more_action("loadCountries")
+        .live()
+        .render()
+        .into_string();
+    assert!(remote.contains("data-livewire-model=\"field:country:search\""));
+    assert!(remote.contains("data-livewire-click=\"loadCountries\""));
+    assert!(remote.contains("role=\"status\""));
+    assert!(remote.contains("United Kingdom"));
+    assert!(!remote.contains("x-show="));
+}
+
+#[test]
+fn key_value_uses_nested_structured_update_targets_and_action_calls() {
+    let html = KeyValue::make("headers")
+        .entries([KeyValueEntry::new("accept", "application/json")])
+        .add_action("addHeader")
+        .delete_action("deleteHeader")
+        .live()
+        .render()
+        .into_string();
+    assert!(html.contains("class=\"kxed-key-value\""));
+    assert!(html.contains("data-livewire-model=\"field:headers.0.key\""));
+    assert!(html.contains("data-livewire-model=\"field:headers.0.value\""));
+    assert!(html.contains("data-livewire-click=\"addHeader\""));
+    assert!(html.contains("data-livewire-click=\"deleteHeader\""));
+}
+
+#[test]
+fn repeater_scopes_static_child_field_names_and_emits_stable_item_actions() {
+    let html = Repeater::make("members")
+        .items([
+            RepeaterItem::make("alice")
+                .label("Alice")
+                .schema(Schema::new().component(TextInput::make("email").live())),
+            RepeaterItem::make("bob")
+                .label("Bob")
+                .schema(Schema::new().component(TextInput::make("email").live())),
+        ])
+        .add_action("addMember")
+        .delete_action("deleteMember")
+        .reorder_action("reorderMember")
+        .render()
+        .into_string();
+    assert!(html.contains("name=\"members.0.email\""));
+    assert!(html.contains("data-livewire-model=\"field:members.1.email\""));
+    assert!(html.contains("data-livewire-key=\"repeater:members:alice\""));
+    assert!(html.contains("data-livewire-click=\"addMember\""));
+    assert!(html.contains("data-livewire-click=\"deleteMember\""));
+    assert!(html.contains("data-livewire-click=\"reorderMember\""));
+}
+
+#[test]
+fn repeater_defaults_to_owned_field_calls() {
+    let html = Repeater::make("members")
+        .schema(Schema::new().component(TextInput::make("email").live()))
+        .render()
+        .into_string();
+    assert!(html.contains("data-livewire-click=\"$field.add\""));
+    assert!(html.contains("data-livewire-params=\"[&quot;members&quot;]\""));
+}
+
+#[test]
+fn builder_scopes_typed_blocks_and_exposes_server_owned_block_actions() {
+    let html = Builder::make("content")
+        .blocks([BuilderBlock::make("hero-1", "hero")
+            .label("Hero")
+            .schema(Schema::new().component(TextInput::make("headline").live()))])
+        .types([
+            BuilderType::new("hero", "Hero"),
+            BuilderType::new("quote", "Quote"),
+        ])
+        .add_action("addBlock")
+        .delete_action("deleteBlock")
+        .reorder_action("reorderBlock")
+        .render()
+        .into_string();
+    assert!(html.contains("data-builder-type=\"hero\""));
+    assert!(html.contains("name=\"content.0.headline\""));
+    assert!(html.contains("data-livewire-model=\"field:content.0.headline\""));
+    assert!(html.contains("data-livewire-click=\"addBlock\""));
+}
+
+#[test]
+fn builder_defaults_to_owned_field_calls() {
+    let html = Builder::make("content")
+        .types([BuilderType::new("hero", "Hero")])
+        .render()
+        .into_string();
+    assert!(html.contains("data-livewire-click=\"$field.add\""));
+}

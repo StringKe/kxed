@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+
+runtime_repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+runtime_context="${KXED_RUNTIME_CONTEXT:-}"
+runtime_protocol_options=()
+
+runtime_require_command() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    echo "FAIL: required command not found: $1" >&2
+    exit 1
+  fi
+}
+
+runtime_kube() {
+  kubectl --context "$runtime_context" "$@"
+}
+
+runtime_require_environment() {
+  if [[ "$runtime_context" != kind-* ]]; then
+    echo "FAIL: KXED_RUNTIME_CONTEXT must name an explicit kind context" >&2
+    exit 1
+  fi
+  runtime_require_command docker
+  runtime_require_command kubectl
+  runtime_require_command cargo
+  cd "$runtime_repo_root" || exit 1
+}
+
+runtime_wait_rollouts() {
+  local deployment
+  for deployment in $(runtime_kube -n kxed get deployment \
+    -l app.kubernetes.io/name=kxed-full-backend \
+    -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}'); do
+    runtime_kube -n kxed rollout status "deployment/$deployment" --timeout=180s
+  done
+}
+
+runtime_fabric_topology_ready() {
+  local expected_nodes expected_sessions replicas pods actual_nodes metrics pod ready deleting
+  expected_nodes=0
+  replicas="$(runtime_kube -n kxed get deployment \
+    -l app.kubernetes.io/name=kxed-full-backend \
+    -o jsonpath='{range .items[*]}{.spec.replicas}{"\n"}{end}')" || return 1
+  while IFS= read -r replica_count; do
+    [[ -n "$replica_count" ]] || continue
+    expected_nodes=$((expected_nodes + replica_count))
+  done <<<"$replicas"
+  [[ "$expected_nodes" -gt 0 ]] || return 1
+  expected_sessions=$((expected_nodes - 1))
+  pods="$(runtime_kube -n kxed get pod \
+    -l app.kubernetes.io/name=kxed-full-backend \
+    -o jsonpath='{range .items[*]}{.metadata.name}{"|"}{.metadata.deletionTimestamp}{"|"}{range .status.conditions[?(@.type=="Ready")]}{.status}{end}{"\n"}{end}')" || return 1
+  actual_nodes=0
+  while IFS='|' read -r pod deleting ready; do
+    [[ -n "$pod" ]] || continue
+    [[ -z "$deleting" && "$ready" == "True" ]] || continue
+    actual_nodes=$((actual_nodes + 1))
+    metrics="$(runtime_kube -n kxed exec "pod/$pod" -- \
+      curl --fail --silent http://127.0.0.1:8080/metrics)" || return 1
+    grep -qx "kxed_fabric_live_nodes $expected_nodes" <<<"$metrics" || return 1
+    grep -qx "kxed_fabric_sessions $expected_sessions" <<<"$metrics" || return 1
+  done <<<"$pods"
+  [[ "$actual_nodes" -eq "$expected_nodes" ]]
+}
+
+runtime_dump_fabric_diagnostics() {
+  local pod
+  for pod in $(runtime_kube -n kxed get pod \
+    -l app.kubernetes.io/name=kxed-full-backend -o name); do
+    echo "DIAGNOSTICS: $pod Fabric metrics" >&2
+    runtime_kube -n kxed exec "$pod" -- \
+      curl --fail --silent http://127.0.0.1:8080/metrics 2>&1 | \
+      grep -E '^(kxed_ready|kxed_fabric_|kxed_presence_|kxed_job_)' >&2 || true
+    echo "DIAGNOSTICS: $pod logs" >&2
+    runtime_kube -n kxed logs "$pod" --tail=100 >&2 || true
+  done
+}
+
+runtime_wait_fabric_topology() {
+  local attempt
+  for ((attempt = 1; attempt <= 90; attempt += 1)); do
+    if runtime_fabric_topology_ready 2>/dev/null; then
+      return 0
+    fi
+    sleep 2
+  done
+  echo "FAIL: Fabric full mesh did not converge within 180 seconds" >&2
+  runtime_dump_fabric_diagnostics
+  return 1
+}
+
+runtime_prepare() {
+  runtime_require_environment
+  runtime_wait_rollouts
+  runtime_protocol_options=()
+  if runtime_kube -n kxed get deployment/kxed-background >/dev/null 2>&1; then
+    runtime_protocol_options+=(--public-only --min-mapper-pids 2)
+  fi
+  runtime_wait_fabric_topology
+}
+
+runtime_kind_node_address() {
+  local nodes count
+  nodes="$(runtime_kube get nodes \
+    -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}')"
+  count="$(awk 'NF { count++ } END { print count + 0 }' <<<"$nodes")"
+  if [[ "$count" -ne 1 ]]; then
+    echo "FAIL: runtime smoke requires one kind node" >&2
+    return 1
+  fi
+  docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$nodes"
+}
+
+runtime_run_protocol_smoke() {
+  local host="$1"
+  local http_port="$2"
+  local tcp_port="$3"
+  local udp_port="$4"
+  cargo xtask protocol-smoke \
+    --host "$host" \
+    "${runtime_protocol_options[@]}" \
+    --public-metrics-denied \
+    --http-port "$http_port" \
+    --tcp-port "$tcp_port" \
+    --udp-port "$udp_port"
+}
+
+runtime_check_private_metrics() {
+  local metrics_deployment private_metrics metric
+  metrics_deployment=kxed
+  if [[ "${#runtime_protocol_options[@]}" -ne 0 ]]; then
+    metrics_deployment=kxed-public
+  fi
+  private_metrics="$(runtime_kube -n kxed exec "deployment/$metrics_deployment" -- \
+    curl --fail --silent http://127.0.0.1:8080/metrics)"
+  for metric in \
+    kxed_ready \
+    kxed_connections \
+    kxed_fabric_sessions \
+    kxed_fabric_live_nodes \
+    kxed_job_delayed \
+    kxed_map_reduce_started_total; do
+    if ! grep -q "^${metric}" <<<"$private_metrics"; then
+      echo "FAIL: private Pod metrics lack $metric" >&2
+      return 1
+    fi
+  done
+  grep -q '^kxed_job_queue_depth' <<<"$private_metrics"
+  grep -q '^kxed_cron_fire_total' <<<"$private_metrics"
+  if [[ "${#runtime_protocol_options[@]}" -ne 0 ]]; then
+    grep -q '^kxed_job_queue_depth 0$' <<<"$private_metrics"
+    grep -q '^kxed_cron_fire_total 0$' <<<"$private_metrics"
+  fi
+}
+
+runtime_ready_app_pod() {
+  local pods pod deleting ready selected count
+  pods="$(runtime_kube -n kxed get pod \
+    -l app.kubernetes.io/name=kxed-full-backend,app.kubernetes.io/component=app \
+    -o jsonpath='{range .items[*]}{.metadata.name}{"|"}{.metadata.deletionTimestamp}{"|"}{range .status.conditions[?(@.type=="Ready")]}{.status}{end}{"\n"}{end}')" || return 1
+  selected=""
+  count=0
+  while IFS='|' read -r pod deleting ready; do
+    [[ -n "$pod" ]] || continue
+    if [[ -z "$deleting" && "$ready" == "True" ]]; then
+      selected="$pod"
+      count=$((count + 1))
+    fi
+  done <<<"$pods"
+  [[ "$count" -eq 1 ]] || return 1
+  printf '%s\n' "$selected"
+}
+
+runtime_service_points_to_app() {
+  local service="$1"
+  local app_pod="$2"
+  local selector endpoints kind pod ready terminating count
+  selector="$(runtime_kube -n kxed get service "$service" \
+    -o jsonpath='{.spec.selector.app\.kubernetes\.io/component}')" || return 1
+  [[ "$selector" == "app" ]] || return 1
+  endpoints="$(runtime_kube -n kxed get endpointslice \
+    -l "kubernetes.io/service-name=$service" \
+    -o jsonpath='{range .items[*].endpoints[*]}{.targetRef.kind}{"|"}{.targetRef.name}{"|"}{.conditions.ready}{"|"}{.conditions.terminating}{"\n"}{end}')" || return 1
+  count=0
+  while IFS='|' read -r kind pod ready terminating; do
+    [[ -n "$pod" ]] || continue
+    [[ "$kind" == "Pod" && "$pod" == "$app_pod" && "$ready" == "true" ]] || return 1
+    [[ -z "$terminating" || "$terminating" == "false" ]] || return 1
+    count=$((count + 1))
+  done <<<"$endpoints"
+  [[ "$count" -eq 1 ]]
+}
+
+runtime_wait_app_endpoints() {
+  local attempt app_pod service ready
+  for ((attempt = 1; attempt <= 90; attempt += 1)); do
+    ready=true
+    app_pod="$(runtime_ready_app_pod 2>/dev/null)" || ready=false
+    if [[ "$ready" == "true" ]]; then
+      for service in kxed-http kxed-tcp kxed-udp; do
+        if ! runtime_service_points_to_app "$service" "$app_pod" 2>/dev/null; then
+          ready=false
+          break
+        fi
+      done
+    fi
+    if [[ "$ready" == "true" ]]; then
+      echo "PASS: every public EndpointSlice points only to ready app Pod $app_pod"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "FAIL: public EndpointSlices did not converge to the ready N=1 app" >&2
+  runtime_kube -n kxed get pod,service,endpointslice -o wide >&2
+  return 1
+}

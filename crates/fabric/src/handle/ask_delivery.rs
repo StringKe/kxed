@@ -1,0 +1,197 @@
+use super::*;
+
+impl FabricHandle {
+    pub(super) async fn ask_inner(
+        &self,
+        dest: Dest,
+        kind: u16,
+        payload: Bytes,
+        deadline: Duration,
+    ) -> Result<Bytes, AskErr> {
+        plain_reply(
+            self.ask_parts_inner(dest, kind, Bytes::new(), payload, deadline)
+                .await,
+        )
+    }
+
+    pub(super) async fn ask_parts_inner(
+        &self,
+        dest: Dest,
+        kind: u16,
+        metadata: Bytes,
+        payload: Bytes,
+        deadline: Duration,
+    ) -> Result<ReplyParts, AskErr> {
+        let local = matches!(dest, Dest::Local)
+            || matches!(dest, Dest::Node(node) if node == self.inner.local_id);
+        if deadline.is_zero() {
+            return Err(AskErr::Timeout);
+        }
+        if self.inner.closed.load(Ordering::Acquire) {
+            return Err(AskErr::Closed);
+        }
+        if local && !kind_is_accepted(self.is_accepting(), self.task_admission_gates(), kind) {
+            return Err(AskErr::Busy);
+        }
+        let corr = self.next_id();
+        let peer = if local {
+            None
+        } else if let Dest::Node(peer) = dest {
+            Some(peer)
+        } else {
+            return Err(AskErr::NoRoute);
+        };
+        let remote_session = peer
+            .map(|peer| self.remote_session_for_kind(peer, kind))
+            .transpose()
+            .map_err(AskErr::from)?;
+        let envelope = Envelope {
+            id: corr,
+            corr,
+            kind,
+            dest: if local { Dest::Local } else { dest },
+            payload,
+            want_ack: false,
+            source: local.then_some(self.inner.local_id),
+            source_generation: local.then_some(self.inner.generation),
+            route_applied: false,
+        };
+        let mut parts = EnvelopeParts::segmented(envelope, metadata).map_err(AskErr::from)?;
+        let remote_permit = remote_session
+            .as_ref()
+            .map(|session| session.reserve_app(encoded_envelope_parts_len(&parts)))
+            .transpose()
+            .map_err(AskErr::from)?;
+        let receiver = match self.inner.asks.insert(corr, peer, deadline) {
+            Ok(receiver) => PendingAsk::new(
+                self.inner.asks.clone(),
+                corr,
+                receiver,
+                remote_session.clone(),
+            ),
+            Err(error) => {
+                if matches!(error, AskErr::Overloaded) {
+                    tracing::warn!(kind, "fabric ask table is overloaded");
+                }
+                return Err(error);
+            }
+        };
+        let send_result = if let Some(permit) = remote_permit {
+            permit.enqueue(encode_wire(Frame::Ask(parts)))
+        } else {
+            let Some(lease) = self.inner.inbound.try_enter() else {
+                self.inner.asks.complete(corr, Err(AskErr::Closed));
+                return receiver.await.unwrap_or(Err(AskErr::Closed));
+            };
+            self.inner
+                .handler
+                .admit_envelope_parts(InboundMode::LocalAsk, &mut parts)
+                .and_then(|()| {
+                    let bytes = self
+                        .inner
+                        .local_budget
+                        .try_acquire(encoded_envelope_parts_len(&parts))
+                        .ok_or(Reject::Busy)?;
+                    self.inner
+                        .local_tx
+                        .try_send(Budgeted::new(LocalMsg::Ask(parts, lease), bytes))
+                        .map_err(|error| match error {
+                            TrySendError::Full(_) => Reject::Busy,
+                            TrySendError::Disconnected(_) => Reject::Closed,
+                        })
+                })
+        };
+        if let Err(error) = send_result {
+            self.inner.asks.complete(corr, Err(error.into()));
+        }
+        receiver.await.unwrap_or(Err(AskErr::Closed))
+    }
+
+    pub(super) fn with_eligible<R>(
+        &self,
+        required: NodeCapabilities,
+        select: impl FnOnce(&[NodeId]) -> R,
+    ) -> R {
+        let members = self.inner.members.load();
+        let remote = members.eligible(required);
+        let mut nodes = [NodeId(0); MAX_NODES];
+        if self.is_accepting()
+            && self
+                .task_admission_gates()
+                .contains(TaskAdmissionGates::EXTERNAL_ROOT)
+            && self.inner.capabilities.contains(required)
+        {
+            let insertion = remote.partition_point(|node| *node < self.inner.local_id);
+            nodes[..insertion].copy_from_slice(&remote[..insertion]);
+            nodes[insertion] = self.inner.local_id;
+            nodes[insertion + 1..remote.len() + 1].copy_from_slice(&remote[insertion..]);
+            select(&nodes[..remote.len() + 1])
+        } else {
+            nodes[..remote.len()].copy_from_slice(remote);
+            select(&nodes[..remote.len()])
+        }
+    }
+
+    pub(super) fn eligible_nodes(&self, required: NodeCapabilities) -> Vec<NodeId> {
+        self.with_eligible(required, <[NodeId]>::to_vec)
+    }
+}
+
+struct PendingAsk {
+    table: Arc<AskTable>,
+    corr: u128,
+    receiver: tokio::sync::oneshot::Receiver<Result<ReplyParts, AskErr>>,
+    remote_session: Option<Arc<Session>>,
+    finished: bool,
+}
+
+impl PendingAsk {
+    fn new(
+        table: Arc<AskTable>,
+        corr: u128,
+        receiver: tokio::sync::oneshot::Receiver<Result<ReplyParts, AskErr>>,
+        remote_session: Option<Arc<Session>>,
+    ) -> Self {
+        Self {
+            table,
+            corr,
+            receiver,
+            remote_session,
+            finished: false,
+        }
+    }
+}
+
+impl Future for PendingAsk {
+    type Output = Result<Result<ReplyParts, AskErr>, tokio::sync::oneshot::error::RecvError>;
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        let result = std::pin::Pin::new(&mut self.receiver).poll(context);
+        if let std::task::Poll::Ready(ref output) = result {
+            self.finished = !matches!(output, Ok(Err(AskErr::Timeout)));
+        }
+        result
+    }
+}
+
+fn plain_reply(result: Result<ReplyParts, AskErr>) -> Result<Bytes, AskErr> {
+    match result {
+        Ok(parts) if parts.metadata().is_empty() => Ok(parts.into_parts().1),
+        Ok(_) => Err(AskErr::TooLarge),
+        Err(error) => Err(error),
+    }
+}
+
+impl Drop for PendingAsk {
+    fn drop(&mut self) {
+        self.table.cancel(self.corr);
+        if !self.finished {
+            if let Some(session) = &self.remote_session {
+                session.queue_ask_cancel(self.corr);
+            }
+        }
+    }
+}

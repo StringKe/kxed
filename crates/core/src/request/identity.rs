@@ -1,0 +1,168 @@
+use std::collections::HashSet;
+use std::fmt::{Display, Formatter};
+use std::sync::Arc;
+
+pub const MAX_IDENTITY_METADATA_ENTRIES: usize = 16;
+pub const MAX_IDENTITY_METADATA_KEY_BYTES: usize = 64;
+pub const MAX_IDENTITY_METADATA_VALUE_BYTES: usize = 256;
+const MAX_SUBJECT_BYTES: usize = 256;
+const MAX_TENANT_BYTES: usize = 256;
+const MAX_SCHEME_BYTES: usize = 64;
+
+type MetadataEntry = (Arc<str>, Arc<str>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Identity {
+    subject: Arc<str>,
+    tenant: Option<Arc<str>>,
+    scheme: Arc<str>,
+    metadata: Arc<[MetadataEntry]>,
+}
+
+impl Identity {
+    pub fn new(
+        subject: impl Into<Arc<str>>,
+        scheme: impl Into<Arc<str>>,
+    ) -> Result<Self, IdentityError> {
+        let subject = subject.into();
+        let scheme = scheme.into();
+        validate_field("subject", &subject, MAX_SUBJECT_BYTES)?;
+        validate_field("scheme", &scheme, MAX_SCHEME_BYTES)?;
+        Ok(Self {
+            subject,
+            tenant: None,
+            scheme,
+            metadata: Arc::from([]),
+        })
+    }
+
+    pub fn with_tenant(mut self, tenant: impl Into<Arc<str>>) -> Result<Self, IdentityError> {
+        let tenant = tenant.into();
+        validate_field("tenant", &tenant, MAX_TENANT_BYTES)?;
+        self.tenant = Some(tenant);
+        Ok(self)
+    }
+
+    pub fn with_metadata<I, K, V>(mut self, entries: I) -> Result<Self, IdentityError>
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: Into<Arc<str>>,
+        V: Into<Arc<str>>,
+    {
+        let mut metadata = Vec::new();
+        let mut keys = HashSet::new();
+        for (key, value) in entries {
+            if metadata.len() == MAX_IDENTITY_METADATA_ENTRIES {
+                return Err(IdentityError::TooManyMetadataEntries);
+            }
+            let key = key.into();
+            let value = value.into();
+            validate_field("metadata key", &key, MAX_IDENTITY_METADATA_KEY_BYTES)?;
+            validate_field("metadata value", &value, MAX_IDENTITY_METADATA_VALUE_BYTES)?;
+            if !keys.insert(key.clone()) {
+                return Err(IdentityError::DuplicateMetadataKey(key));
+            }
+            metadata.push((key, value));
+        }
+        self.metadata = metadata.into();
+        Ok(self)
+    }
+
+    pub fn subject(&self) -> &str {
+        &self.subject
+    }
+
+    pub fn tenant(&self) -> Option<&str> {
+        self.tenant.as_deref()
+    }
+
+    pub fn scheme(&self) -> &str {
+        &self.scheme
+    }
+
+    pub fn metadata(&self, key: &str) -> Option<&str> {
+        self.metadata
+            .iter()
+            .find_map(|(current, value)| (current.as_ref() == key).then_some(value.as_ref()))
+    }
+
+    pub fn metadata_len(&self) -> usize {
+        self.metadata.len()
+    }
+}
+
+fn validate_field(field: &'static str, value: &str, limit: usize) -> Result<(), IdentityError> {
+    if value.is_empty() {
+        return Err(IdentityError::Empty(field));
+    }
+    if value.len() > limit {
+        return Err(IdentityError::TooLong { field, limit });
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum IdentityError {
+    Empty(&'static str),
+    TooLong { field: &'static str, limit: usize },
+    TooManyMetadataEntries,
+    DuplicateMetadataKey(Arc<str>),
+}
+
+impl Display for IdentityError {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Empty(field) => write!(formatter, "identity {field} must not be empty"),
+            Self::TooLong { field, limit } => {
+                write!(formatter, "identity {field} must be <= {limit} bytes")
+            }
+            Self::TooManyMetadataEntries => write!(
+                formatter,
+                "identity metadata must contain <= {MAX_IDENTITY_METADATA_ENTRIES} entries"
+            ),
+            Self::DuplicateMetadataKey(key) => {
+                write!(formatter, "identity metadata key {key:?} is duplicated")
+            }
+        }
+    }
+}
+
+impl std::error::Error for IdentityError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clone_reuses_identity_allocations_and_metadata_is_bounded() {
+        let identity = Identity::new("subject", "bearer")
+            .unwrap()
+            .with_tenant("tenant")
+            .unwrap()
+            .with_metadata([("role", "admin")])
+            .unwrap();
+        let cloned = identity.clone();
+        assert!(Arc::ptr_eq(&identity.subject, &cloned.subject));
+        assert!(Arc::ptr_eq(&identity.metadata, &cloned.metadata));
+        assert_eq!(cloned.metadata("role"), Some("admin"));
+
+        let entries = (0..=MAX_IDENTITY_METADATA_ENTRIES)
+            .map(|index| (format!("key-{index}"), String::from("value")));
+        assert_eq!(
+            Identity::new("subject", "bearer")
+                .unwrap()
+                .with_metadata(entries),
+            Err(IdentityError::TooManyMetadataEntries)
+        );
+        let long_key = "k".repeat(MAX_IDENTITY_METADATA_KEY_BYTES + 1);
+        assert!(matches!(
+            Identity::new("subject", "bearer")
+                .unwrap()
+                .with_metadata([(long_key, String::from("value"))]),
+            Err(IdentityError::TooLong {
+                field: "metadata key",
+                ..
+            })
+        ));
+    }
+}

@@ -1,0 +1,66 @@
+.kxed-notifications {
+  position: fixed;
+  z-index: 1000;
+  top: 1rem;
+  right: 1rem;
+  display: grid;
+  width: min(24rem, calc(100vw - 2rem));
+  gap: 0.75rem;
+  pointer-events: none;
+}
+
+.kxed-notification {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  border: 1px solid var(--kxed-border, #d1d5db);
+  border-left: 0.3rem solid var(--kxed-primary, #4f46e5);
+  border-radius: var(--kxed-radius, 0.5rem);
+  padding: 0.8rem 0.9rem;
+  background: var(--kxed-surface, #fff);
+  color: var(--kxed-text, #111827);
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.15);
+  pointer-events: auto;
+}
+
+.kxed-notification[data-level="success"] {
+  border-left-color: var(--kxed-success, #16a34a);
+}
+
+.kxed-notification[data-level="warning"] {
+  border-left-color: var(--kxed-warning, #d97706);
+}
+
+.kxed-notification[data-level="error"],
+.kxed-notification[data-level="danger"] {
+  border-left-color: var(--kxed-danger, #dc2626);
+}
+
+.kxed-notification[data-read="true"] {
+  opacity: 0.7;
+}
+
+.kxed-notification > button {
+  min-width: 2rem;
+  min-height: 2rem;
+  border: 0;
+  border-radius: var(--kxed-radius, 0.5rem);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.kxed-notification > button:hover,
+.kxed-notification > button:focus-visible {
+  background: var(--kxed-subtle, #f4f4f5);
+}
+
+@media (max-width: 40rem) {
+  .kxed-notifications {
+    top: 0.75rem;
+    right: 0.75rem;
+    width: calc(100vw - 1.5rem);
+  }
+}

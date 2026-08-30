@@ -1,0 +1,178 @@
+struct SlowEcho;
+
+impl MailboxHandler for SlowEcho {
+    fn on_tell(&self, _env: Envelope) {}
+
+    fn on_ask(
+        &self,
+        env: Envelope,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Bytes, AskHandlerError>> + Send>>
+    {
+        Box::pin(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            Ok(env.payload)
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn local_ask_uses_the_shared_deadline_table() {
+    let h = FabricHandle::local_only(Arc::new(SlowEcho)).await;
+    let result = h
+        .ask(
+            Dest::Local,
+            40,
+            Bytes::from_static(b"slow"),
+            Duration::from_millis(10),
+        )
+        .await;
+    assert_eq!(result, Err(crate::AskErr::Timeout));
+    assert_eq!(
+        h.metrics()
+            .ask_inflight
+            .load(std::sync::atomic::Ordering::Relaxed),
+        0
+    );
+    h.shutdown().await;
+}
+
+struct OversizedReply;
+
+impl MailboxHandler for OversizedReply {
+    fn on_tell(&self, _env: Envelope) {}
+
+    fn on_ask(
+        &self,
+        _env: Envelope,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Bytes, AskHandlerError>> + Send>>
+    {
+        Box::pin(async { Ok(Bytes::from(vec![0; MAX_PAYLOAD + 1])) })
+    }
+}
+
+struct PanicReply;
+
+impl MailboxHandler for PanicReply {
+    fn on_tell(&self, _env: Envelope) {}
+
+    fn on_ask(
+        &self,
+        _env: Envelope,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Bytes, AskHandlerError>> + Send>>
+    {
+        Box::pin(async move { panic!("intentional ask handler panic") })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn panicking_handler_is_reported_locally_and_remotely() {
+    let expected = crate::AskErr::Handler(Bytes::from_static(b"handler panic"));
+    let local = FabricHandle::local_only(Arc::new(PanicReply)).await;
+    assert_eq!(
+        local
+            .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(1))
+            .await,
+        Err(expected.clone())
+    );
+    assert_eq!(
+        local
+            .metrics()
+            .ask_inflight
+            .load(std::sync::atomic::Ordering::Relaxed),
+        0
+    );
+    local.shutdown().await;
+
+    let (a, b) = tcp_pair(Arc::new(EchoHandler), Arc::new(PanicReply))
+        .await
+        .unwrap();
+    assert_eq!(
+        a.ask(
+            Dest::Node(b.local_id()),
+            40,
+            Bytes::new(),
+            Duration::from_secs(1)
+        )
+        .await,
+        Err(expected)
+    );
+    assert_eq!(
+        a.session_count(),
+        1,
+        "handler panic must not panic or close the session task"
+    );
+    assert_eq!(
+        a.metrics()
+            .ask_inflight
+            .load(std::sync::atomic::Ordering::Relaxed),
+        0
+    );
+    a.shutdown().await;
+    b.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn oversized_handler_reply_is_too_large_locally_and_remotely() {
+    let local = FabricHandle::local_only(Arc::new(OversizedReply)).await;
+    assert_eq!(
+        local
+            .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(1))
+            .await,
+        Err(crate::AskErr::TooLarge)
+    );
+    local.shutdown().await;
+
+    let (a, b) = tcp_pair(Arc::new(EchoHandler), Arc::new(OversizedReply))
+        .await
+        .unwrap();
+    assert_eq!(
+        a.ask(
+            Dest::Node(b.local_id()),
+            40,
+            Bytes::new(),
+            Duration::from_secs(1)
+        )
+        .await,
+        Err(crate::AskErr::TooLarge)
+    );
+    assert_eq!(
+        a.session_count(),
+        1,
+        "oversized reply must not panic the session task"
+    );
+    a.shutdown().await;
+    b.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn maximum_payload_is_valid_on_local_and_remote_node_paths() {
+    let local = FabricHandle::local_only(Arc::new(EchoHandler)).await;
+    let maximum = Bytes::from(vec![0; MAX_PAYLOAD]);
+    assert_eq!(local.tell(Dest::Local, 40, maximum.clone()), Ok(()));
+    assert_eq!(
+        local
+            .ask(Dest::Local, 40, maximum.clone(), Duration::from_secs(1))
+            .await
+            .map(|payload| payload.len()),
+        Ok(MAX_PAYLOAD)
+    );
+    local.shutdown().await;
+
+    let (a, b) = tcp_pair(Arc::new(EchoHandler), Arc::new(EchoHandler))
+        .await
+        .unwrap();
+    assert_eq!(
+        a.ask(
+            Dest::Node(b.local_id()),
+            40,
+            maximum.clone(),
+            Duration::from_secs(1)
+        )
+        .await
+        .map(|payload| payload.len()),
+        Ok(MAX_PAYLOAD)
+    );
+    assert_eq!(a.tell(Dest::Node(b.local_id()), 40, maximum), Ok(()));
+    a.shutdown().await;
+    b.shutdown().await;
+}

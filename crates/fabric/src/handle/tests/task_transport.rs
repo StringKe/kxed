@@ -1,0 +1,156 @@
+struct SegmentedHandler {
+    tells: Mutex<Vec<(Bytes, Bytes)>>,
+}
+
+impl SegmentedHandler {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            tells: Mutex::new(Vec::new()),
+        })
+    }
+}
+
+impl MailboxHandler for SegmentedHandler {
+    fn admit_envelope_parts(
+        &self,
+        _mode: InboundMode,
+        _parts: &mut EnvelopeParts,
+    ) -> Result<(), Reject> {
+        Ok(())
+    }
+
+    fn on_tell(&self, _envelope: Envelope) {}
+
+    fn route_tell_parts(&self, parts: EnvelopeParts) -> Result<(), Reject> {
+        let (envelope, metadata) = parts.into_parts();
+        self.tells.lock().push((metadata, envelope.payload));
+        Ok(())
+    }
+
+    fn on_ask(
+        &self,
+        _envelope: Envelope,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>> {
+        Box::pin(async { Err(AskHandlerError::TooLarge) })
+    }
+
+    fn on_ask_parts(
+        &self,
+        parts: EnvelopeParts,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<ReplyParts, AskHandlerError>> + Send>> {
+        let (envelope, metadata) = parts.into_parts();
+        Box::pin(async move { ReplyParts::segmented(metadata, envelope.payload) })
+    }
+}
+
+#[tokio::test]
+async fn segmented_task_transport_has_local_and_remote_parity() {
+    let local_handler = SegmentedHandler::new();
+    let local = local_with_capabilities(NodeCapabilities::ALL, local_handler.clone()).await;
+    let local_reply = local
+        .ask_segmented(
+            Dest::Local,
+            KIND_TASK_ROOT_ADMIT,
+            Bytes::from_static(b"meta"),
+            Bytes::from_static(b"body"),
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap();
+    assert_eq!(local_reply.metadata().as_ref(), b"meta");
+    assert_eq!(local_reply.payload().as_ref(), b"body");
+
+    let sender = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;
+    let remote_handler = SegmentedHandler::new();
+    let receiver = local_with_capabilities(NodeCapabilities::ALL, remote_handler.clone()).await;
+    connect_direct(&sender, &receiver).await.unwrap();
+    let reply = sender
+        .ask_segmented(
+            Dest::Node(receiver.local_id()),
+            KIND_TASK_ROOT_ADMIT,
+            Bytes::from_static(b"remote meta"),
+            Bytes::from_static(b"remote body"),
+            Duration::from_secs(1),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reply.metadata().as_ref(), b"remote meta");
+    assert_eq!(reply.payload().as_ref(), b"remote body");
+    sender
+        .tell_segmented(
+            Dest::Node(receiver.local_id()),
+            KIND_TASK_EXECUTE,
+            Bytes::from_static(b"tell meta"),
+            Bytes::from_static(b"tell body"),
+        )
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while remote_handler.tells.lock().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        remote_handler.tells.lock().as_slice(),
+        &[(
+            Bytes::from_static(b"tell meta"),
+            Bytes::from_static(b"tell body")
+        )]
+    );
+    local.shutdown().await;
+    sender.shutdown().await;
+    receiver.shutdown().await;
+}
+
+#[tokio::test]
+async fn peer_task_gates_change_without_replacing_the_session() {
+    let sender = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;
+    let receiver = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;
+    connect_direct(&sender, &receiver).await.unwrap();
+    let peer = receiver.local_id();
+    let session = sender.inner.sessions.lock().get(&peer).cloned().unwrap();
+    let credit = sender.outbound_credit(peer);
+
+    receiver.set_task_admission_gates(TaskAdmissionGates::INTERNAL_WORK);
+    session.set_peer_task_gates(TaskAdmissionGates::INTERNAL_WORK);
+    assert_eq!(
+        sender
+            .ask_segmented(
+                Dest::Node(peer),
+                KIND_TASK_ROOT_ADMIT,
+                Bytes::new(),
+                Bytes::new(),
+                Duration::from_secs(1),
+            )
+            .await,
+        Err(AskErr::Busy)
+    );
+    assert_eq!(sender.outbound_credit(peer), credit);
+    assert!(sender
+        .ask_segmented(
+            Dest::Node(peer),
+            KIND_TASK_EXECUTE,
+            Bytes::new(),
+            Bytes::new(),
+            Duration::from_secs(1),
+        )
+        .await
+        .is_ok());
+
+    receiver.set_task_admission_gates(TaskAdmissionGates::CLOSED);
+    session.set_peer_task_gates(TaskAdmissionGates::CLOSED);
+    assert!(sender
+        .ask_segmented(
+            Dest::Node(peer),
+            crate::types::KIND_TASK_STATUS,
+            Bytes::new(),
+            Bytes::new(),
+            Duration::from_secs(1),
+        )
+        .await
+        .is_ok());
+    assert_eq!(session.peer_task_gates(), TaskAdmissionGates::CLOSED);
+    sender.shutdown().await;
+    receiver.shutdown().await;
+}

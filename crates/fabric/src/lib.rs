@@ -1,0 +1,27 @@
+//! kxed Fabric：成员、tell/ask、信用、session。不进应用 prelude。
+
+mod ask_table;
+mod budget;
+mod codec;
+mod config;
+mod handle;
+mod inbound;
+mod membership;
+mod metrics;
+mod parts;
+mod session;
+mod task_gate;
+mod task_load;
+mod types;
+
+pub use config::{ConfigError, FabricConfig};
+pub use handle::{tcp_pair, CountingHandler, EchoHandler, FabricHandle};
+pub use metrics::Metrics;
+pub use parts::{EnvelopeParts, ReplyParts};
+pub use session::{PresenceEntry, PresenceTable};
+pub use task_gate::TaskAdmissionGates;
+pub use task_load::TaskLoadSnapshot;
+pub use types::*;
+
+#[cfg(test)]
+mod tests;

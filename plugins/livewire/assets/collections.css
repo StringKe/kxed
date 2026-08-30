@@ -1,0 +1,77 @@
+.kxed-select-list {
+  display: grid;
+  gap: 0.15rem;
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.kxed-select-option {
+  border: 0;
+  padding: 0.4rem 0.6rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.kxed-select-option[aria-selected="true"] {
+  background: var(--kxed-subtle);
+  font-weight: 600;
+}
+
+.kxed-wizard,
+.kxed-wizard-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.kxed-wizard-list {
+  grid-auto-flow: column;
+  justify-content: start;
+}
+
+.kxed-wizard-panel {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.kxed-builder {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.kxed-builder-block {
+  display: grid;
+  gap: 0.75rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.8rem;
+  background: var(--kxed-surface);
+}
+
+.kxed-builder-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-weight: 600;
+}
+
+.kxed-builder-actions,
+.kxed-builder-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.kxed-builder-actions button,
+.kxed-builder-types button {
+  border: 0;
+  padding: 0.3rem 0.45rem;
+  background: transparent;
+  color: var(--kxed-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

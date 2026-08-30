@@ -1,0 +1,65 @@
+# 参考
+
+## 成员 gossip
+
+- chitchat（Quickwit）：https://github.com/quickwit-oss/chitchat
+- ALGORITHM.md：https://github.com/quickwit-oss/chitchat/blob/main/ALGORITHM.md
+- Scuttlebutt：https://www.cs.cornell.edu/home/rvr/papers/flowgossip.pdf
+- Phi-accrual：https://www.researchgate.net/publication/29682135_The_ph_accrual_failure_detector
+- docs.rs ChitchatConfig：https://docs.rs/chitchat/latest/chitchat/struct.ChitchatConfig.html
+这些资料只用于解释内部机制的取舍，不定义另一套产品模型。`kxed` facade 的 `App::new()` 使用私有默认 assembly，各 capability 和 Plugin package 仍可直接组合；Gateway 只是可选部署入口。
+
+## 实时与 Presence
+
+- Phoenix Presence：https://github.com/phoenixframework/phoenix/blob/main/guides/real_time/presence.md
+- Phoenix.PubSub：https://hexdocs.pm/phoenix_pubsub/Phoenix.PubSub.html
+- PG2 adapter 源码：https://github.com/phoenixframework/phoenix_pubsub/blob/master/lib/phoenix/pubsub/pg2.ex
+- Phoenix.Tracker：https://hexdocs.pm/phoenix_pubsub/Phoenix.Tracker.html
+- Channel 指南：https://github.com/phoenixframework/phoenix/blob/v1.6.15/guides/real_time/channels.md
+
+## 触发 ≠ 执行、格子而非选主
+
+- Oban Cron：https://hexdocs.pm/oban/periodic_jobs.html
+- Horde：https://github.com/elixir-horde/horde
+- Quantum run_strategy：https://hexdocs.pm/quantum/configuration.html
+- Pekko Sharding：https://pekko.apache.org/docs/pekko/2.0/typed/cluster-sharding-concepts.html
+- Akka Sharded Daemon Process：https://doc.akka.io/docs/akka/current/typed/cluster-sharded-daemon-process.html
+- Akka Cluster Singleton（官方劝退当默认）：https://doc.akka.io/docs/akka/current/cluster-singleton.html
+- Akka 集群综述：https://akka.io/blog/how-does-akka-clustering-work
+
+## 身份寻址（对照「不标就本地」）
+
+- Orleans 总览：https://learn.microsoft.com/en-us/dotnet/orleans/overview
+- Orleans 官网：https://dotnet.github.io/orleans/
+- Orleans 与 ASP.NET 同进程：https://learn.microsoft.com/en-us/dotnet/orleans/host/client
+- Orleans 论文：https://www.microsoft.com/en-us/research/publication/orleans-distributed-virtual-actors-for-programmability-and-scalability/
+- Durable Objects：https://developers.cloudflare.com/durable-objects/concepts/what-are-durable-objects/
+- Durable Objects WebSocket：https://developers.cloudflare.com/durable-objects/best-practices/websockets/
+
+## 传输适配器与 EventBus
+
+- Vert.x Core / Clustered Event Bus：https://vertx.io/docs/4.5.32/vertx-core/java
+- Vert.x EventBus API：https://vertx.io/docs/apidocs/io/vertx/core/eventbus/EventBus.html
+
+## 入口（可选，不当 Bus）
+
+- Gateway API：https://gateway-api.sigs.k8s.io/
+- Envoy Gateway：https://github.com/envoyproxy/gateway
+- gateway-api-rs：https://github.com/kube-rs/gateway-api-rs
+
+## Fabric 形状
+
+- RSocket 交互模型（tell / ask / REQUEST_N）
+- Akka Artery：一对节点一条连接 + 批 flush
+- Erlang distribution：同节点零编码；mailbox 无界不抄
+- BEAM scheduler：https://blog.appsignal.com/2024/04/23/deep-diving-into-the-erlang-scheduler.html
+- OTP distributed applications（仍是 failover 一份应用）：https://github.com/erlang/otp/blob/master/system/doc/design_principles/distributed_applications.md
+- SD Erlang 规模上限：https://arxiv.org/abs/1704.07234
+
+## Rust 零件（整机没有）
+
+- Coerce：https://github.com/LeonHartley/Coerce-rs
+- ractor / ractor_cluster：https://github.com/slawlor/ractor
+- Kameo：https://github.com/tqwewe/kameo
+- Murmer：https://lib.rs/crates/murmer
+- Cruster（entity + singleton cron，和分格相反）：https://github.com/Effectful-Tech/cruster

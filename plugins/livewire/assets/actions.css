@@ -1,0 +1,53 @@
+.kxed-action {
+  display: inline-block;
+}
+
+.kxed-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.kxed-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(15 23 42 / 55%);
+}
+
+.kxed-modal-panel {
+  position: relative;
+  z-index: 1;
+  width: min(36rem, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 1rem;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  box-shadow: 0 1.5rem 4rem rgb(15 23 42 / 24%);
+}
+
+.kxed-modal-heading {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.kxed-modal-description {
+  margin: 0.5rem 0 0;
+  color: var(--kxed-muted);
+}
+
+.kxed-modal-body {
+  margin-top: 1rem;
+}
+
+.kxed-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}

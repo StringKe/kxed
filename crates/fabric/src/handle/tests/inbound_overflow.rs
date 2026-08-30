@@ -1,0 +1,265 @@
+struct OverflowHandler {
+    barrier_started: AtomicBool,
+    barrier_done: AtomicBool,
+    admitted_tells: AtomicU64,
+    admitted_asks: AtomicU64,
+    executed_asks: AtomicU64,
+    processed: Mutex<Vec<u64>>,
+    changed: Notify,
+    barrier_release: std::sync::Mutex<std::sync::mpsc::Receiver<()>>,
+}
+
+impl OverflowHandler {
+    const BARRIER: u64 = u64::MAX;
+
+    fn new() -> (Arc<Self>, std::sync::mpsc::Sender<()>) {
+        let (release, receiver) = std::sync::mpsc::channel();
+        (
+            Arc::new(Self {
+                barrier_started: AtomicBool::new(false),
+                barrier_done: AtomicBool::new(false),
+                admitted_tells: AtomicU64::new(0),
+                admitted_asks: AtomicU64::new(0),
+                executed_asks: AtomicU64::new(0),
+                processed: Mutex::new(Vec::new()),
+                changed: Notify::new(),
+                barrier_release: std::sync::Mutex::new(receiver),
+            }),
+            release,
+        )
+    }
+
+    async fn wait_for(&self, counter: &AtomicU64, expected: u64) {
+        while counter.load(Ordering::Acquire) < expected {
+            self.changed.notified().await;
+        }
+    }
+
+    async fn wait_flag(&self, flag: &AtomicBool) {
+        while !flag.load(Ordering::Acquire) {
+            self.changed.notified().await;
+        }
+    }
+
+    async fn wait_processed(&self, expected: usize) {
+        while self.processed.lock().len() < expected {
+            self.changed.notified().await;
+        }
+    }
+}
+
+impl MailboxHandler for OverflowHandler {
+    fn admit(&self, mode: InboundMode, envelope: &Envelope) -> Result<(), Reject> {
+        match mode {
+            InboundMode::RemoteTell if decode_sequence(&envelope.payload) != Self::BARRIER => {
+                self.admitted_tells.fetch_add(1, Ordering::Release);
+            }
+            InboundMode::RemoteAsk => {
+                self.admitted_asks.fetch_add(1, Ordering::Release);
+            }
+            _ => return Ok(()),
+        }
+        self.changed.notify_one();
+        Ok(())
+    }
+
+    fn on_tell(&self, envelope: Envelope) {
+        let sequence = decode_sequence(&envelope.payload);
+        if sequence == Self::BARRIER {
+            self.barrier_started.store(true, Ordering::Release);
+            self.changed.notify_one();
+            self.barrier_release
+                .lock()
+                .expect("barrier receiver lock")
+                .recv()
+                .expect("barrier release");
+            self.barrier_done.store(true, Ordering::Release);
+        } else {
+            self.processed.lock().push(sequence);
+        }
+        self.changed.notify_one();
+    }
+
+    fn on_ask(
+        &self,
+        envelope: Envelope,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>> {
+        self.executed_asks.fetch_add(1, Ordering::Release);
+        Box::pin(async move { Ok(envelope.payload) })
+    }
+}
+
+fn encode_sequence(sequence: u64) -> Bytes {
+    Bytes::copy_from_slice(&sequence.to_le_bytes())
+}
+
+fn decode_sequence(payload: &Bytes) -> u64 {
+    u64::from_le_bytes(payload.as_ref().try_into().expect("sequence payload"))
+}
+
+async fn pause_inbound_consumer(
+    sender: &FabricHandle,
+    receiver: &FabricHandle,
+    handler: &OverflowHandler,
+    release: std::sync::mpsc::Sender<()>,
+) {
+    let peer = receiver.local_id();
+    sender
+        .tell(
+            Dest::Node(peer),
+            40,
+            encode_sequence(OverflowHandler::BARRIER),
+        )
+        .expect("barrier Tell");
+    handler.wait_flag(&handler.barrier_started).await;
+    receiver.pause_all_peers(true);
+    release.send(()).expect("release barrier Tell");
+    handler.wait_flag(&handler.barrier_done).await;
+    while sender.outbound_credit(peer) != crate::types::INITIAL_CREDIT {
+        tokio::task::yield_now().await;
+    }
+}
+
+async fn tell_when_ready(sender: &FabricHandle, peer: NodeId, sequence: u64) {
+    loop {
+        match sender.tell(Dest::Node(peer), 40, encode_sequence(sequence)) {
+            Ok(()) => return,
+            Err(Reject::Busy) => tokio::task::yield_now().await,
+            Err(error) => panic!("unexpected Tell error: {error:?}"),
+        }
+    }
+}
+
+async fn wait_for_drop(handle: &FabricHandle, expected: u64) {
+    while handle.metrics().inbound_drop.load(Ordering::Acquire) < expected {
+        tokio::task::yield_now().await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
+    let (handler, release) = OverflowHandler::new();
+    let (sender, receiver) = tcp_pair(CountingHandler::new(), handler.clone())
+        .await
+        .expect("Fabric pair");
+    let peer = receiver.local_id();
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        pause_inbound_consumer(&sender, &receiver, handler.as_ref(), release),
+    )
+    .await
+    .expect("consumer pause barrier");
+    sender
+        .inner
+        .sessions
+        .lock()
+        .get(&peer)
+        .expect("sender session")
+        .grant_test_credit(1);
+
+    tokio::time::timeout(Duration::from_secs(2), async {
+        for sequence in 0..=crate::types::APP_INBOUND as u64 {
+            tell_when_ready(&sender, peer, sequence).await;
+        }
+        handler
+            .wait_for(
+                &handler.admitted_tells,
+                crate::types::APP_INBOUND as u64 + 1,
+            )
+            .await;
+        wait_for_drop(&receiver, 1).await;
+    })
+    .await
+    .expect("inbound Tell overflow");
+
+    assert_eq!(receiver.metrics().inbound_drop.load(Ordering::Acquire), 1);
+    assert_eq!(sender.session_count(), 1);
+    assert_eq!(receiver.session_count(), 1);
+    receiver.pause_all_peers(false);
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        handler.wait_processed(crate::types::APP_INBOUND),
+    )
+    .await
+    .expect("remaining Tell delivery");
+    assert_eq!(
+        *handler.processed.lock(),
+        (1..=crate::types::APP_INBOUND as u64).collect::<Vec<_>>()
+    );
+    assert_eq!(receiver.session_count(), 1);
+
+    sender.shutdown().await;
+    receiver.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
+    let (handler, release) = OverflowHandler::new();
+    let (sender, receiver) = tcp_pair(CountingHandler::new(), handler.clone())
+        .await
+        .expect("Fabric pair");
+    let peer = receiver.local_id();
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        pause_inbound_consumer(&sender, &receiver, handler.as_ref(), release),
+    )
+    .await
+    .expect("consumer pause barrier");
+    sender
+        .inner
+        .sessions
+        .lock()
+        .get(&peer)
+        .expect("sender session")
+        .grant_test_credit(1);
+
+    let ask_sender = sender.clone();
+    let ask = tokio::spawn(async move {
+        ask_sender
+            .ask(
+                Dest::Node(peer),
+                40,
+                encode_sequence(9_999),
+                Duration::from_secs(5),
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(2), async {
+        handler.wait_for(&handler.admitted_asks, 1).await;
+        for sequence in 0..crate::types::APP_INBOUND as u64 {
+            tell_when_ready(&sender, peer, sequence).await;
+        }
+        handler
+            .wait_for(&handler.admitted_tells, crate::types::APP_INBOUND as u64)
+            .await;
+        wait_for_drop(&receiver, 1).await;
+    })
+    .await
+    .expect("inbound Ask overflow");
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), ask)
+            .await
+            .expect("Ask Busy reply")
+            .expect("Ask task"),
+        Err(AskErr::Busy)
+    );
+    assert_eq!(handler.executed_asks.load(Ordering::Acquire), 0);
+    assert_eq!(receiver.metrics().inbound_drop.load(Ordering::Acquire), 1);
+    assert_eq!(receiver.session_count(), 1);
+
+    receiver.pause_all_peers(false);
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        handler.wait_processed(crate::types::APP_INBOUND),
+    )
+    .await
+    .expect("remaining Tell delivery");
+    assert_eq!(
+        *handler.processed.lock(),
+        (0..crate::types::APP_INBOUND as u64).collect::<Vec<_>>()
+    );
+    assert_eq!(receiver.session_count(), 1);
+
+    sender.shutdown().await;
+    receiver.shutdown().await;
+}

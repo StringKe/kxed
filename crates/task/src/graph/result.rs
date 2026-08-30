@@ -1,0 +1,183 @@
+use crate::capacity::{ByteLease, CapacityLease};
+use crate::codec::encode_bounded;
+use crate::entry::{StoredOutcome, StoredResult};
+use crate::{
+    ChildKey, ChildOutcomeOf, NormalTask, TaskControlError, TaskFailure, TaskOutcome, TaskStatus,
+};
+use bytes::Bytes;
+use std::sync::Arc;
+
+pub(crate) struct ChildResult {
+    key: ChildKey,
+    attempts: u32,
+    wire: Bytes,
+    _result_lease: CapacityLease,
+    _graph_lease: ByteLease,
+    _root_lease: CapacityLease,
+}
+
+impl ChildResult {
+    pub fn decode<C: NormalTask>(self) -> Result<Option<ChildOutcomeOf<C>>, TaskControlError> {
+        let stored = postcard::from_bytes::<StoredResult>(&self.wire).codec()?;
+        if stored.kind != C::KIND || stored.version != C::VERSION {
+            return Err(TaskControlError::OwnerUnavailable);
+        }
+        let outcome = decode_outcome::<C>(stored.outcome)?;
+        Ok(Some(crate::MapChildOutcome {
+            child_key: self.key,
+            attempts: self.attempts,
+            outcome: Arc::new(outcome),
+        }))
+    }
+}
+
+pub(crate) struct ChildResultInput {
+    pub kind: u16,
+    pub version: u32,
+    pub key: ChildKey,
+    pub attempts: u32,
+    pub result_lease: CapacityLease,
+    pub graph_lease: ByteLease,
+    pub root_lease: CapacityLease,
+    pub status: TaskStatus,
+    pub outcome: StoredOutcome,
+}
+
+pub(crate) fn store(input: ChildResultInput) -> (TaskStatus, ChildResult) {
+    let ChildResultInput {
+        kind,
+        version,
+        key,
+        attempts,
+        mut result_lease,
+        mut graph_lease,
+        mut root_lease,
+        status,
+        outcome,
+    } = input;
+    let limit = result_lease.bytes();
+    let (status, wire) = encode(kind, version, status, outcome, limit);
+    if !result_lease.shrink_bytes_to(wire.len())
+        || !graph_lease.shrink_bytes_to(wire.len())
+        || !root_lease.shrink_bytes_to(wire.len())
+    {
+        let wire = encode_bounded(
+            &StoredResult {
+                kind,
+                version,
+                outcome: StoredOutcome::Lost,
+            },
+            limit,
+        )
+        .unwrap_or_default();
+        let _ = result_lease.shrink_bytes_to(wire.len());
+        let _ = graph_lease.shrink_bytes_to(wire.len());
+        let _ = root_lease.shrink_bytes_to(wire.len());
+        return (
+            TaskStatus::Lost,
+            ChildResult {
+                key,
+                attempts,
+                wire,
+                _result_lease: result_lease,
+                _graph_lease: graph_lease,
+                _root_lease: root_lease,
+            },
+        );
+    }
+    (
+        status,
+        ChildResult {
+            key,
+            attempts,
+            wire,
+            _result_lease: result_lease,
+            _graph_lease: graph_lease,
+            _root_lease: root_lease,
+        },
+    )
+}
+
+fn encode(
+    kind: u16,
+    version: u32,
+    status: TaskStatus,
+    outcome: StoredOutcome,
+    limit: usize,
+) -> (TaskStatus, Bytes) {
+    if let Ok(wire) = encode_bounded(
+        &StoredResult {
+            kind,
+            version,
+            outcome,
+        },
+        limit,
+    ) {
+        return (status, wire);
+    }
+    if let Ok(wire) = encode_bounded(
+        &StoredResult {
+            kind,
+            version,
+            outcome: StoredOutcome::FailedResultTooLarge { limit },
+        },
+        limit,
+    ) {
+        return (TaskStatus::Failed, wire);
+    }
+    let wire = encode_bounded(
+        &StoredResult {
+            kind,
+            version,
+            outcome: StoredOutcome::Lost,
+        },
+        limit,
+    )
+    .unwrap_or_default();
+    (TaskStatus::Lost, wire)
+}
+
+fn decode_outcome<C: NormalTask>(
+    outcome: StoredOutcome,
+) -> Result<TaskOutcome<C::Output, C::Error>, TaskControlError> {
+    let outcome = match outcome {
+        StoredOutcome::Succeeded(bytes) => {
+            TaskOutcome::Succeeded(postcard::from_bytes(&bytes).codec()?)
+        }
+        StoredOutcome::FailedBusiness(bytes) => {
+            TaskOutcome::Failed(TaskFailure::Business(postcard::from_bytes(&bytes).codec()?))
+        }
+        StoredOutcome::RetryExhausted { attempts, last } => {
+            TaskOutcome::Failed(TaskFailure::RetryExhausted {
+                attempts,
+                last: postcard::from_bytes(&last).codec()?,
+            })
+        }
+        StoredOutcome::FailedPanic => TaskOutcome::Failed(TaskFailure::Panic),
+        StoredOutcome::FailedCodec => TaskOutcome::Failed(TaskFailure::Codec),
+        StoredOutcome::FailedResultTooLarge { limit } => {
+            TaskOutcome::Failed(TaskFailure::ResultTooLarge { limit })
+        }
+        StoredOutcome::FailedAttemptTimeout { attempt } => {
+            TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt })
+        }
+        StoredOutcome::Cancelled => TaskOutcome::Cancelled,
+        StoredOutcome::DeadlineExceeded => TaskOutcome::DeadlineExceeded,
+        StoredOutcome::Lost => TaskOutcome::Lost,
+        StoredOutcome::FailedMap(_)
+        | StoredOutcome::FailedMapNotSealed
+        | StoredOutcome::FailedChildren(_)
+        | StoredOutcome::FailedReduce(_) => return Err(TaskControlError::OwnerUnavailable),
+    };
+    Ok(outcome)
+}
+
+trait Codec<T> {
+    fn codec(self) -> Result<T, TaskControlError>;
+}
+
+impl<T> Codec<T> for Result<T, postcard::Error> {
+    fn codec(self) -> Result<T, TaskControlError> {
+        self.map_err(|_| TaskControlError::OwnerUnavailable)
+    }
+}

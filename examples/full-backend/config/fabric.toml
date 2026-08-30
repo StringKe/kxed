@@ -1,0 +1,8 @@
+cluster_id = "kxed-full-backend"
+seeds = []
+
+[cluster]
+bind = "127.0.0.1:7900"
+
+[gossip]
+bind = "127.0.0.1:7901"

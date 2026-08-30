@@ -1,0 +1,5 @@
+error: #[dispatch] is only supported on free functions without self
+ --> tests/ui/fail/dispatch_receiver.rs:7:22
+  |
+7 |     async fn compute(&self) -> std::result::Result<(), AppErr> {
+  |                      ^^^^^

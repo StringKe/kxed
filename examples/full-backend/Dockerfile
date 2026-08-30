@@ -1,0 +1,32 @@
+FROM rust:1.98.0-bookworm@sha256:82150a52ec202c1b14d7817e14516c392bb7f5cfebd88f1ed531cb37ebd39922 AS builder
+
+WORKDIR /src
+COPY . .
+RUN cargo build --locked --release -p kxed-example-full-backend
+
+FROM debian:bookworm-slim@sha256:88200866dfff7ea7f5cbcb6ec7c8a701889efe6fe859fe64d6990e4b07ea4171
+
+# Debian 安全软件包的 revision 跟随所选 base image repository。
+# hadolint ignore=DL3008,DL3009
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends ca-certificates curl \
+    && groupadd --gid 10001 kxed \
+    && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin kxed \
+    && find /var/lib/apt/lists -mindepth 1 -delete
+
+COPY --from=builder /src/target/release/kxed-full-backend /usr/local/bin/kxed-full-backend
+COPY examples/full-backend/config /etc/kxed
+
+ENV KXED_CONFIG_DIR=/etc/kxed \
+    KXED__SERVER__PUBLIC__ENABLED=true \
+    KXED__SERVER__HTTP__BIND=0.0.0.0:8080 \
+    KXED__SERVER__TCP__BIND=0.0.0.0:9443 \
+    KXED__SERVER__UDP__BIND=0.0.0.0:9444 \
+    KXED__JOBS__EXECUTOR__ENABLED=true \
+    KXED__CRON__SCHEDULER__ENABLED=true
+
+EXPOSE 8080/tcp 9443/tcp 9444/udp
+USER 10001:10001
+HEALTHCHECK --interval=10s --timeout=2s --start-period=5s --retries=3 \
+    CMD ["curl", "--fail", "--silent", "http://127.0.0.1:8080/healthz"]
+ENTRYPOINT ["/usr/local/bin/kxed-full-backend"]

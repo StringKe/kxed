@@ -1,0 +1,201 @@
+use crate::jwt_config::{JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use jsonwebtoken::{decode, decode_header, Algorithm, AlgorithmFamily, DecodingKey, Validation};
+use kxed_core::plugin::{PluginError, PluginResult};
+use kxed_core::{ExposeSecret, Identity};
+use serde_json::{Map, Value};
+use std::collections::HashMap;
+use std::sync::Arc;
+use zeroize::Zeroizing;
+
+pub(crate) struct JwtVerifier {
+    keys: Arc<[CompiledKey]>,
+    keyed: HashMap<Arc<str>, usize>,
+    require_type: bool,
+    identity: IdentityMapping,
+}
+
+struct CompiledKey {
+    kid: Option<Arc<str>>,
+    algorithm: Algorithm,
+    key: DecodingKey,
+    validation: Validation,
+}
+
+struct IdentityMapping {
+    tenant: Option<Arc<str>>,
+    metadata: Arc<[MetadataMapping]>,
+}
+
+struct MetadataMapping {
+    name: Arc<str>,
+    claim: Arc<str>,
+    required: bool,
+}
+
+impl JwtVerifier {
+    pub(crate) fn compile(config: &JwtConfig) -> PluginResult<Option<Self>> {
+        let mut keys = Vec::with_capacity(config.keys.len());
+        let mut keyed = HashMap::with_capacity(config.keys.len());
+        for source in &config.keys {
+            let index = keys.len();
+            let key = compile_key(source, config)?;
+            if let Some(kid) = &key.kid {
+                keyed.insert(kid.clone(), index);
+            }
+            keys.push(key);
+        }
+        if !config.enabled {
+            return Ok(None);
+        }
+        let metadata = config
+            .metadata_claims
+            .iter()
+            .map(|mapping| MetadataMapping {
+                name: Arc::from(mapping.name.as_str()),
+                claim: Arc::from(mapping.claim.as_str()),
+                required: mapping.required,
+            })
+            .collect::<Vec<_>>()
+            .into();
+        Ok(Some(Self {
+            keys: keys.into(),
+            keyed,
+            require_type: config.require_type,
+            identity: IdentityMapping {
+                tenant: config.tenant_claim.as_deref().map(Arc::from),
+                metadata,
+            },
+        }))
+    }
+
+    pub(crate) fn authenticate(&self, token: &str) -> Result<Arc<Identity>, ()> {
+        let header = decode_header(token).map_err(|_| ())?;
+        if self.require_type && header.typ.as_deref() != Some("JWT") {
+            return Err(());
+        }
+        if header.crit.as_ref().is_some_and(|items| !items.is_empty())
+            || header.jku.is_some()
+            || header.jwk.is_some()
+            || header.x5u.is_some()
+            || header.x5c.is_some()
+        {
+            return Err(());
+        }
+        let key = self.select_key(header.kid.as_deref()).ok_or(())?;
+        if header.alg != key.algorithm {
+            return Err(());
+        }
+        let data = decode::<Value>(token, &key.key, &key.validation).map_err(|_| ())?;
+        self.identity.build_identity(data.claims).map(Arc::new)
+    }
+
+    fn select_key(&self, kid: Option<&str>) -> Option<&CompiledKey> {
+        match kid {
+            Some(kid) if kid.len() <= 128 => {
+                self.keyed.get(kid).and_then(|index| self.keys.get(*index))
+            }
+            Some(_) => None,
+            None if self.keys.len() == 1 && self.keys[0].kid.is_none() => self.keys.first(),
+            None => None,
+        }
+    }
+}
+
+impl IdentityMapping {
+    fn build_identity(&self, claims: Value) -> Result<Identity, ()> {
+        let mut claims = match claims {
+            Value::Object(claims) => claims,
+            _ => return Err(()),
+        };
+        let subject = take_string(&mut claims, "sub", true)?.ok_or(())?;
+        let mut identity = Identity::new(subject, "bearer").map_err(|_| ())?;
+        if let Some(claim) = &self.tenant {
+            if let Some(tenant) = take_string(&mut claims, claim, true)? {
+                identity = identity.with_tenant(tenant).map_err(|_| ())?;
+            }
+        }
+        let mut metadata = Vec::with_capacity(self.metadata.len());
+        for mapping in self.metadata.iter() {
+            if let Some(value) = take_string(&mut claims, &mapping.claim, mapping.required)? {
+                metadata.push((mapping.name.clone(), Arc::<str>::from(value)));
+            }
+        }
+        identity.with_metadata(metadata).map_err(|_| ())
+    }
+}
+
+fn take_string(
+    claims: &mut Map<String, Value>,
+    name: &str,
+    required: bool,
+) -> Result<Option<String>, ()> {
+    match claims.remove(name) {
+        Some(Value::String(value)) if !value.is_empty() => Ok(Some(value)),
+        Some(_) => Err(()),
+        None if required => Err(()),
+        None => Ok(None),
+    }
+}
+
+fn compile_key(source: &JwtKeyConfig, config: &JwtConfig) -> PluginResult<CompiledKey> {
+    let algorithm = source.algorithm.into_jsonwebtoken();
+    let key = match (&source.material, source.algorithm.family()) {
+        (JwtKeyMaterial::HmacBase64 { value }, AlgorithmFamily::Hmac) => {
+            let bytes = STANDARD
+                .decode(value.expose_secret())
+                .map(Zeroizing::new)
+                .map_err(|_| invalid_key())?;
+            if bytes.len() < minimum_hmac_bytes(source.algorithm) {
+                return Err(invalid_key());
+            }
+            DecodingKey::from_secret(bytes.as_slice())
+        }
+        (JwtKeyMaterial::Pem { value }, AlgorithmFamily::Rsa) => {
+            DecodingKey::from_rsa_pem(value.expose_secret().as_bytes())
+                .map_err(|_| invalid_key())?
+        }
+        (JwtKeyMaterial::Pem { value }, AlgorithmFamily::Ec) => {
+            DecodingKey::from_ec_pem(value.expose_secret().as_bytes()).map_err(|_| invalid_key())?
+        }
+        (JwtKeyMaterial::Pem { value }, AlgorithmFamily::Ed) => {
+            DecodingKey::from_ed_pem(value.expose_secret().as_bytes()).map_err(|_| invalid_key())?
+        }
+        _ => return Err(invalid_key()),
+    };
+    let mut validation = Validation::new(algorithm);
+    validation.leeway = config.clock_skew_secs;
+    validation.reject_tokens_expiring_in_less_than = config.reject_expiring_in_less_than_secs;
+    validation.validate_exp = true;
+    validation.validate_nbf = config.validate_not_before;
+    validation.set_issuer(&config.issuers);
+    validation.set_audience(&config.audiences);
+    let mut required = vec!["sub", "iss", "aud"];
+    if config.require_expiration {
+        required.push("exp");
+    }
+    if config.require_not_before {
+        required.push("nbf");
+    }
+    validation.set_required_spec_claims(&required);
+    Ok(CompiledKey {
+        kid: source.kid.as_deref().map(Arc::from),
+        algorithm,
+        key,
+        validation,
+    })
+}
+
+fn minimum_hmac_bytes(algorithm: JwtAlgorithm) -> usize {
+    match algorithm {
+        JwtAlgorithm::Hs256 => 32,
+        JwtAlgorithm::Hs384 => 48,
+        JwtAlgorithm::Hs512 => 64,
+        _ => usize::MAX,
+    }
+}
+
+fn invalid_key() -> PluginError {
+    PluginError::message("JWT verification key is invalid for its configured algorithm")
+}

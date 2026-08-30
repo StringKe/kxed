@@ -1,0 +1,22 @@
+**/target/
+__pycache__/
+*.py[cod]
+**/*.rs.bk
+.DS_Store
+.idea
+.vscode
+*.swp
+
+# stdagent 本地运行态，不进版本库；生成的 target 配置随仓库提交
+.stdai/backups/
+.stdai/cache/
+.stdai/logs/
+.stdai/state.json
+
+# 各 target 的本地覆盖，不共享
+AGENTS.local.md
+AGENTS.override.md
+CLAUDE.local.md
+.claude/settings.local.json
+.kimi-code/local.toml
+.qwen/QWEN.local.md

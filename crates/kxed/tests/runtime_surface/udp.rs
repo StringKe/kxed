@@ -1,0 +1,120 @@
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
+    UDP_HANDLER_RELEASE.store(false, Ordering::Release);
+    UDP_HANDLER_HITS.store(0, Ordering::Release);
+    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
+    let running = App::new()
+        .runtime_config(runtime)
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .tcp_bind("127.0.0.1:0".parse().unwrap())
+        .udp_bind("127.0.0.1:0".parse().unwrap())
+        .on_udp(saturated_udp)
+        .start()
+        .await
+        .expect("start saturated UDP app");
+    let client = tokio::net::UdpSocket::bind("127.0.0.1:0")
+        .await
+        .expect("UDP client");
+    let target = running.udp.expect("UDP listener");
+
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while UDP_HANDLER_HITS.load(Ordering::Acquire) < 256 {
+            for _ in 0..64 {
+                client.send_to(b"load", target).await.expect("UDP load");
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("UDP handler capacity was not reached");
+    for _ in 0..32 {
+        client
+            .send_to(b"overflow", target)
+            .await
+            .expect("UDP overflow");
+    }
+    tokio::time::timeout(Duration::from_secs(1), async {
+        loop {
+            let (_, metrics) = http_get(running.http, "/metrics").await;
+            if metric_value(&metrics, "kxed_udp_drop_total") > 0 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("UDP overload was not counted");
+
+    UDP_HANDLER_RELEASE.store(true, Ordering::Release);
+    running.shutdown().await.expect("UDP saturation shutdown");
+}
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn udp_payload_limit_is_synchronous_and_loopback_safe() {
+    let running = App::new()
+        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .tcp_bind("127.0.0.1:0".parse().unwrap())
+        .udp_bind("127.0.0.1:0".parse().unwrap())
+        .on_udp(udp_payload_boundary)
+        .start()
+        .await
+        .expect("start UDP boundary app");
+    let client = tokio::net::UdpSocket::bind("127.0.0.1:0")
+        .await
+        .expect("UDP boundary client");
+    let app = running.app_ctx();
+    client
+        .send_to(b"boundary", running.udp.expect("UDP listener"))
+        .await
+        .expect("UDP boundary request");
+    let mut buffer = vec![0_u8; 65_536];
+    let (marker_len, _) =
+        tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buffer))
+            .await
+            .expect("UDP boundary marker timeout")
+            .expect("UDP boundary marker");
+    assert_eq!(&buffer[..marker_len], b"ok");
+    #[cfg(target_os = "linux")]
+    {
+        let (payload_len, _) =
+            tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buffer))
+                .await
+                .expect("UDP max payload timeout")
+                .expect("UDP max payload");
+        assert_eq!(payload_len, MAX_UDP_PAYLOAD);
+        assert!(buffer[..payload_len].iter().all(|byte| *byte == 7));
+    }
+
+    let maximum = UdpPushBoundary {
+        payload: vec![8_u8; MAX_UDP_PAYLOAD - 3],
+    };
+    assert_eq!(
+        postcard::to_allocvec(&maximum).unwrap().len(),
+        MAX_UDP_PAYLOAD
+    );
+    app.push(Uid(Bytes::from_static(UDP_BOUNDARY_UID)), maximum)
+        .expect("typed UDP push at portable maximum");
+    #[cfg(target_os = "linux")]
+    {
+        let (payload_len, _) =
+            tokio::time::timeout(Duration::from_secs(2), client.recv_from(&mut buffer))
+                .await
+                .expect("typed UDP max payload timeout")
+                .expect("typed UDP max payload");
+        assert_eq!(payload_len, MAX_UDP_PAYLOAD);
+        let pushed: UdpPushBoundary = postcard::from_bytes(&buffer[..payload_len]).unwrap();
+        assert_eq!(pushed.payload, vec![8_u8; MAX_UDP_PAYLOAD - 3]);
+    }
+    let oversized = UdpPushBoundary {
+        payload: vec![9_u8; MAX_UDP_PAYLOAD - 2],
+    };
+    assert_eq!(
+        postcard::to_allocvec(&oversized).unwrap().len(),
+        MAX_UDP_PAYLOAD + 1
+    );
+    assert_eq!(
+        app.push(Uid(Bytes::from_static(UDP_BOUNDARY_UID)), oversized),
+        Err(Reject::TooLarge)
+    );
+    running.shutdown().await.expect("UDP boundary shutdown");
+}

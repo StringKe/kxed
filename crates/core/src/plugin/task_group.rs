@@ -1,0 +1,284 @@
+mod blocking;
+mod finish;
+
+use blocking::BlockingTaskObservation;
+pub use blocking::PluginBlockingTask;
+
+use super::health::{PluginActivation, PluginHealth};
+use super::tasks::{
+    bounded_failure, run_service, run_work, PluginStopToken, PLUGIN_FAILURE_CAPACITY,
+};
+use super::{PluginError, PluginResult};
+use parking_lot::Mutex;
+use std::collections::HashMap;
+use std::future::Future;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Weak};
+use tokio::sync::{oneshot, watch};
+use tokio::task::JoinHandle;
+
+const MANAGED_TASK_CAPACITY: usize = 1024;
+const TASK_NAME_MAX_BYTES: usize = 256;
+
+#[derive(Clone, Copy)]
+enum TaskKind {
+    Service,
+    Work,
+}
+
+enum OwnedTaskKind {
+    Async(JoinHandle<()>),
+    Blocking(BlockingTaskObservation),
+}
+
+struct OwnedTask {
+    task: Option<OwnedTaskKind>,
+}
+
+impl OwnedTask {
+    fn asynchronous(task: JoinHandle<()>) -> Self {
+        Self {
+            task: Some(OwnedTaskKind::Async(task)),
+        }
+    }
+
+    fn blocking(task: BlockingTaskObservation) -> Self {
+        Self {
+            task: Some(OwnedTaskKind::Blocking(task)),
+        }
+    }
+
+    fn is_finished(&self) -> bool {
+        match self.task.as_ref() {
+            None => true,
+            Some(OwnedTaskKind::Async(task)) => task.is_finished(),
+            Some(OwnedTaskKind::Blocking(task)) => task.is_finished(),
+        }
+    }
+
+    fn into_kind(mut self) -> OwnedTaskKind {
+        self.task.take().expect("managed task is present")
+    }
+}
+
+impl Drop for OwnedTask {
+    fn drop(&mut self) {
+        if let Some(task) = self.task.take() {
+            match task {
+                OwnedTaskKind::Async(task) => task.abort(),
+                OwnedTaskKind::Blocking(task) => task.cancel(),
+            }
+        }
+    }
+}
+
+struct TaskState {
+    closed: bool,
+    tasks: HashMap<u64, OwnedTask>,
+    startups: Vec<ServiceStartup>,
+    completed: Vec<PluginError>,
+}
+
+struct ServiceStartup {
+    task: String,
+    report: oneshot::Receiver<Result<(), String>>,
+}
+
+#[derive(Clone)]
+pub(crate) struct TaskGroup {
+    plugin: &'static str,
+    health: PluginHealth,
+    activation: PluginActivation,
+    stop: watch::Sender<bool>,
+    next_id: Arc<AtomicU64>,
+    state: Arc<Mutex<TaskState>>,
+}
+
+#[derive(Clone)]
+pub struct PluginTasks {
+    group: TaskGroup,
+}
+
+impl PluginTasks {
+    /// 登记可协作取消的 async work；每次 poll 必须有界且不得执行 blocking I/O。
+    pub fn spawn<F>(&self, name: impl Into<String>, future: F) -> PluginResult
+    where
+        F: Future<Output = PluginResult> + Send + 'static,
+    {
+        self.group.spawn_kind(name, future, TaskKind::Work)
+    }
+
+    pub fn stop_token(&self) -> PluginStopToken {
+        self.group.token()
+    }
+}
+
+impl TaskGroup {
+    pub(crate) fn new(
+        plugin: &'static str,
+        health: PluginHealth,
+        activation: PluginActivation,
+    ) -> Self {
+        let (stop, _) = watch::channel(false);
+        Self {
+            plugin,
+            health,
+            activation,
+            stop,
+            next_id: Arc::new(AtomicU64::new(1)),
+            state: Arc::new(Mutex::new(TaskState {
+                closed: false,
+                tasks: HashMap::new(),
+                startups: Vec::new(),
+                completed: Vec::new(),
+            })),
+        }
+    }
+
+    pub(crate) fn scope(&self) -> PluginTasks {
+        PluginTasks {
+            group: self.clone(),
+        }
+    }
+
+    pub(crate) fn token(&self) -> PluginStopToken {
+        PluginStopToken {
+            receiver: self.stop.subscribe(),
+        }
+    }
+
+    pub(crate) fn spawn<F>(&self, name: impl Into<String>, future: F) -> PluginResult
+    where
+        F: Future<Output = PluginResult> + Send + 'static,
+    {
+        self.spawn_kind(name, future, TaskKind::Service)
+    }
+
+    fn spawn_kind<F>(&self, name: impl Into<String>, future: F, kind: TaskKind) -> PluginResult
+    where
+        F: Future<Output = PluginResult> + Send + 'static,
+    {
+        let handle = tokio::runtime::Handle::try_current().map_err(|error| {
+            PluginError::message(format!("managed task requires a Tokio runtime: {error}"))
+        })?;
+        let name = name.into();
+        if name.len() > TASK_NAME_MAX_BYTES {
+            return Err(PluginError::message(format!(
+                "plugin {} managed task name exceeds {TASK_NAME_MAX_BYTES} bytes",
+                self.plugin
+            )));
+        }
+        let mut state = self.state.lock();
+        state.tasks.retain(|_, task| !task.is_finished());
+        if state.closed {
+            return Err(PluginError::message(format!(
+                "plugin {} is no longer accepting managed tasks",
+                self.plugin
+            )));
+        }
+        if matches!(kind, TaskKind::Work)
+            && (!self.activation.is_active() || !self.health.is_ready())
+        {
+            return Err(PluginError::message(format!(
+                "plugin {} work requires active admission",
+                self.plugin
+            )));
+        }
+        if state.tasks.len() >= MANAGED_TASK_CAPACITY {
+            return Err(PluginError::message(format!(
+                "plugin {} reached its {MANAGED_TASK_CAPACITY} managed task limit",
+                self.plugin
+            )));
+        }
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let activation = self.activation.clone();
+        let stop = self.token();
+        let startup = match kind {
+            TaskKind::Service => {
+                let (startup, report) = oneshot::channel();
+                state.startups.push(ServiceStartup {
+                    task: name.clone(),
+                    report,
+                });
+                Some(startup)
+            }
+            TaskKind::Work => None,
+        };
+        let health = self.health.clone();
+        let plugin = self.plugin;
+        let task_name = name.clone();
+        let weak_state = Arc::downgrade(&self.state);
+        let (registered, registration) = oneshot::channel();
+        let task = handle.spawn(async move {
+            if registration.await.is_err() {
+                return;
+            }
+            let failure = match startup {
+                Some(startup) => run_service(activation, stop, startup, future).await,
+                None => run_work(future).await,
+            };
+            finish_task(weak_state, plugin, task_name, health, failure);
+        });
+        state.tasks.insert(id, OwnedTask::asynchronous(task));
+        drop(state);
+        let _ = registered.send(());
+        Ok(())
+    }
+
+    pub(crate) async fn wait_services_started(&self) -> PluginResult {
+        let startups = std::mem::take(&mut self.state.lock().startups);
+        let mut first_failure = None;
+        for startup in startups {
+            let failure = match startup.report.await {
+                Ok(Ok(())) => None,
+                Ok(Err(message)) => Some(message),
+                Err(_) => Some("did not reach its first poll".to_string()),
+            };
+            if first_failure.is_none() {
+                first_failure = failure.map(|message| PluginError::TaskFailed {
+                    plugin: self.plugin,
+                    task: startup.task,
+                    message,
+                });
+            }
+        }
+        first_failure.map_or(Ok(()), Err)
+    }
+
+    pub(crate) fn request_stop(&self) {
+        self.state.lock().closed = true;
+        let _ = self.stop.send(true);
+    }
+
+    pub(crate) fn abort_all(&self) {
+        self.request_stop();
+        let tasks = std::mem::take(&mut self.state.lock().tasks);
+        drop(tasks);
+    }
+}
+
+fn finish_task(
+    state: Weak<Mutex<TaskState>>,
+    plugin: &'static str,
+    task: String,
+    health: PluginHealth,
+    failure: Option<String>,
+) {
+    let failure = failure.map(bounded_failure);
+    if let Some(message) = &failure {
+        health.fail(format!("task {task}: {message}"));
+    }
+    let Some(state) = state.upgrade() else {
+        return;
+    };
+    let mut state = state.lock();
+    if let Some(message) = failure {
+        if state.completed.len() < PLUGIN_FAILURE_CAPACITY {
+            state.completed.push(PluginError::TaskFailed {
+                plugin,
+                task,
+                message,
+            });
+        }
+    }
+}

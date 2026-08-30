@@ -1,0 +1,279 @@
+use super::*;
+
+pub fn encode(frame: &Frame) -> Bytes {
+    match frame {
+        Frame::Tell(envelope) => {
+            let flags = FLAG_TELL | (u8::from(envelope.want_ack) * FLAG_WANT_ACK);
+            encode_envelope(envelope, flags)
+        }
+        Frame::Ask(envelope) => encode_envelope(envelope, FLAG_ASK),
+        Frame::Reply { corr, ok, parts } => encode_parts(
+            FLAG_REPLY,
+            u16::from(!ok),
+            0,
+            *corr,
+            DEST_NODE,
+            &[],
+            parts.metadata(),
+            parts.payload(),
+        ),
+        Frame::ReplyTooLarge { corr } => {
+            encode_parts(FLAG_REPLY, 2, 0, *corr, DEST_NODE, &[], &[], &[])
+        }
+        Frame::AckBatch(ids) => encode_ack_batch_values(ids.len(), ids.iter()),
+        Frame::Reject { id, ask, reason } => encode_reject(*id, *ask, *reason),
+        Frame::Credit(count) => encode_credit(*count),
+        Frame::CancelAsk { corr } => encode_cancel_ask(*corr),
+    }
+}
+
+pub(crate) fn encode_wire(frame: Frame) -> WireFrame {
+    match frame {
+        Frame::Tell(envelope) => {
+            let flags = FLAG_TELL | (u8::from(envelope.want_ack) * FLAG_WANT_ACK);
+            encode_envelope_wire(envelope, flags)
+        }
+        Frame::Ask(envelope) => encode_envelope_wire(envelope, FLAG_ASK),
+        Frame::Reply { corr, ok, parts } => {
+            let (metadata, payload) = parts.into_parts();
+            encode_parts_wire(
+                FLAG_REPLY,
+                u16::from(!ok),
+                0,
+                corr,
+                DEST_NODE,
+                Bytes::new(),
+                metadata,
+                payload,
+            )
+        }
+        frame => WireFrame::contiguous(encode(&frame)),
+    }
+}
+
+fn encode_envelope_wire(parts: EnvelopeParts, flags: u8) -> WireFrame {
+    let (envelope, metadata) = parts.into_parts();
+    let (destination_type, destination) = match envelope.dest {
+        Dest::Local => (DEST_NODE, Bytes::from_static(&[0; 16])),
+        Dest::Node(node) => (DEST_NODE, Bytes::copy_from_slice(&node.to_le_bytes())),
+        Dest::User(uid) => (DEST_USER, uid.0),
+        Dest::Topic(topic) => (DEST_TOPIC, topic.0),
+    };
+    encode_parts_wire(
+        flags,
+        envelope.kind,
+        envelope.id,
+        envelope.corr,
+        destination_type,
+        destination,
+        metadata,
+        envelope.payload,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_parts_wire(
+    flags: u8,
+    kind: u16,
+    id: u128,
+    corr: u128,
+    destination_type: u16,
+    destination: Bytes,
+    metadata: Bytes,
+    payload: Bytes,
+) -> WireFrame {
+    let header = begin_segmented_header(
+        flags,
+        kind,
+        id,
+        corr,
+        destination_type,
+        destination.len(),
+        metadata.len(),
+        payload.len(),
+    );
+    WireFrame::segmented(header, destination, metadata, payload)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn begin_segmented_header(
+    flags: u8,
+    kind: u16,
+    id: u128,
+    corr: u128,
+    destination_type: u16,
+    destination_len: usize,
+    metadata_len: usize,
+    payload_len: usize,
+) -> Bytes {
+    assert!(destination_len <= MAX_DEST_LEN);
+    assert!(metadata_len <= MAX_METADATA);
+    assert!(payload_len <= MAX_PAYLOAD);
+    let rest = FIXED_HEADER_REST + destination_len + metadata_len + payload_len;
+    assert!(rest <= MAX_FRAME_REST);
+    let mut header = BytesMut::with_capacity(4 + FIXED_HEADER_REST);
+    header.put_u32_le(rest as u32);
+    header.put_u8(flags);
+    header.put_u8(0);
+    header.put_u16_le(kind);
+    header.put_u128_le(id);
+    header.put_u128_le(corr);
+    header.put_u16_le(destination_type);
+    header.put_u16_le(destination_len as u16);
+    header.put_u16_le(metadata_len as u16);
+    header.freeze()
+}
+
+pub(crate) fn encode_ack_batch(ids: &[u128]) -> Bytes {
+    assert!(!ids.is_empty() && ids.len() <= ACK_BATCH_IDS && ids.iter().all(|id| *id != 0));
+    encode_ack_batch_values(ids.len(), ids.iter().copied())
+}
+
+fn encode_ack_batch_values(count: usize, ids: impl Iterator<Item = u128>) -> Bytes {
+    assert!(count > 0 && count <= ACK_BATCH_IDS);
+    let payload_len = 2 + count * 16;
+    let mut buffer = begin_frame(FLAG_ACK_BATCH, 0, 0, 0, DEST_NODE, 0, 0, payload_len);
+    buffer.put_u16_le(count as u16);
+    for id in ids {
+        assert!(id != 0);
+        buffer.put_u128_le(id);
+    }
+    buffer.freeze()
+}
+
+fn encode_envelope(parts: &EnvelopeParts, flags: u8) -> Bytes {
+    let envelope = parts.envelope();
+    match &envelope.dest {
+        Dest::Local => encode_parts(
+            flags,
+            envelope.kind,
+            envelope.id,
+            envelope.corr,
+            DEST_NODE,
+            &[0; 16],
+            parts.metadata(),
+            &envelope.payload,
+        ),
+        Dest::Node(node) => {
+            let destination = node.to_le_bytes();
+            encode_parts(
+                flags,
+                envelope.kind,
+                envelope.id,
+                envelope.corr,
+                DEST_NODE,
+                &destination,
+                parts.metadata(),
+                &envelope.payload,
+            )
+        }
+        Dest::User(uid) => encode_parts(
+            flags,
+            envelope.kind,
+            envelope.id,
+            envelope.corr,
+            DEST_USER,
+            &uid.0,
+            parts.metadata(),
+            &envelope.payload,
+        ),
+        Dest::Topic(topic) => encode_parts(
+            flags,
+            envelope.kind,
+            envelope.id,
+            envelope.corr,
+            DEST_TOPIC,
+            &topic.0,
+            parts.metadata(),
+            &envelope.payload,
+        ),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_parts(
+    flags: u8,
+    kind: u16,
+    id: u128,
+    corr: u128,
+    destination_type: u16,
+    destination: &[u8],
+    metadata: &[u8],
+    payload: &[u8],
+) -> Bytes {
+    let mut buffer = begin_frame(
+        flags,
+        kind,
+        id,
+        corr,
+        destination_type,
+        destination.len(),
+        metadata.len(),
+        payload.len(),
+    );
+    buffer.extend_from_slice(destination);
+    buffer.extend_from_slice(metadata);
+    buffer.extend_from_slice(payload);
+    buffer.freeze()
+}
+
+fn encode_reject(id: u128, ask: bool, reason: Reject) -> Bytes {
+    assert!(id != 0);
+    let kind = match reason {
+        Reject::Busy => 0,
+        Reject::Closed => 1,
+        Reject::NoRoute => 2,
+        Reject::TooLarge => 3,
+        Reject::PeerDead => panic!("PeerDead is local-only"),
+    };
+    encode_parts(
+        FLAG_REJECT,
+        kind,
+        if ask { 0 } else { id },
+        if ask { id } else { 0 },
+        DEST_NODE,
+        &[],
+        &[],
+        &[],
+    )
+}
+
+fn encode_credit(count: u32) -> Bytes {
+    let mut buffer = begin_frame(FLAG_CREDIT, 0, 0, 0, DEST_NODE, 0, 0, 4);
+    buffer.put_u32_le(count);
+    buffer.freeze()
+}
+
+fn encode_cancel_ask(corr: u128) -> Bytes {
+    assert!(corr != 0);
+    encode_parts(FLAG_CANCEL_ASK, 0, 0, corr, DEST_NODE, &[], &[], &[])
+}
+
+#[allow(clippy::too_many_arguments)]
+fn begin_frame(
+    flags: u8,
+    kind: u16,
+    id: u128,
+    corr: u128,
+    destination_type: u16,
+    destination_len: usize,
+    metadata_len: usize,
+    payload_len: usize,
+) -> BytesMut {
+    assert!(destination_len <= MAX_DEST_LEN);
+    assert!(metadata_len <= MAX_METADATA);
+    assert!(payload_len <= MAX_PAYLOAD);
+    let rest = FIXED_HEADER_REST + destination_len + metadata_len + payload_len;
+    assert!(rest <= MAX_FRAME_REST);
+    let mut buffer = BytesMut::with_capacity(4 + rest);
+    buffer.put_u32_le(rest as u32);
+    buffer.put_u8(flags);
+    buffer.put_u8(0);
+    buffer.put_u16_le(kind);
+    buffer.put_u128_le(id);
+    buffer.put_u128_le(corr);
+    buffer.put_u16_le(destination_type);
+    buffer.put_u16_le(destination_len as u16);
+    buffer.put_u16_le(metadata_len as u16);
+    buffer
+}

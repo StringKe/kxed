@@ -1,0 +1,277 @@
+use crate::config::section_error;
+use jsonwebtoken::{Algorithm, AlgorithmFamily};
+use kxed_core::{ConfigError, ExposeSecret, SecretString};
+use serde::Deserialize;
+use std::collections::HashSet;
+
+const MAX_KEYS: usize = 32;
+const MAX_ISSUERS: usize = 16;
+const MAX_AUDIENCES: usize = 16;
+const MAX_VALUE_BYTES: usize = 512;
+const MAX_KID_BYTES: usize = 128;
+const MAX_HMAC_BASE64_BYTES: usize = 8_192;
+const MAX_PEM_BYTES: usize = 65_536;
+
+#[derive(Deserialize)]
+pub struct JwtConfig {
+    pub enabled: bool,
+    #[serde(default)]
+    pub issuers: Vec<String>,
+    #[serde(default)]
+    pub audiences: Vec<String>,
+    pub clock_skew_secs: u64,
+    pub reject_expiring_in_less_than_secs: u64,
+    pub require_expiration: bool,
+    pub validate_not_before: bool,
+    pub require_not_before: bool,
+    pub require_type: bool,
+    #[serde(default)]
+    pub tenant_claim: Option<String>,
+    #[serde(default)]
+    pub metadata_claims: Vec<IdentityClaimConfig>,
+    #[serde(default)]
+    pub keys: Vec<JwtKeyConfig>,
+}
+
+#[derive(Deserialize)]
+pub struct JwtKeyConfig {
+    #[serde(default)]
+    pub kid: Option<String>,
+    pub algorithm: JwtAlgorithm,
+    pub material: JwtKeyMaterial,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "format", rename_all = "snake_case")]
+pub enum JwtKeyMaterial {
+    HmacBase64 { value: SecretString },
+    Pem { value: SecretString },
+}
+
+#[derive(Clone, Deserialize)]
+pub struct IdentityClaimConfig {
+    pub name: String,
+    pub claim: String,
+    #[serde(default)]
+    pub required: bool,
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+pub enum JwtAlgorithm {
+    #[serde(rename = "HS256")]
+    Hs256,
+    #[serde(rename = "HS384")]
+    Hs384,
+    #[serde(rename = "HS512")]
+    Hs512,
+    #[serde(rename = "RS256")]
+    Rs256,
+    #[serde(rename = "RS384")]
+    Rs384,
+    #[serde(rename = "RS512")]
+    Rs512,
+    #[serde(rename = "PS256")]
+    Ps256,
+    #[serde(rename = "PS384")]
+    Ps384,
+    #[serde(rename = "PS512")]
+    Ps512,
+    #[serde(rename = "ES256")]
+    Es256,
+    #[serde(rename = "ES384")]
+    Es384,
+    #[serde(rename = "EdDSA")]
+    EdDsa,
+}
+
+impl JwtConfig {
+    pub(crate) fn validate(&self) -> Result<(), ConfigError> {
+        validate_values("jwt.issuers", &self.issuers, MAX_ISSUERS)?;
+        validate_values("jwt.audiences", &self.audiences, MAX_AUDIENCES)?;
+        if self.clock_skew_secs > 300 {
+            return Err(section_error("jwt.clock_skew_secs must not exceed 300"));
+        }
+        if self.reject_expiring_in_less_than_secs > 300 {
+            return Err(section_error(
+                "jwt.reject_expiring_in_less_than_secs must not exceed 300",
+            ));
+        }
+        if self.require_not_before && !self.validate_not_before {
+            return Err(section_error(
+                "jwt.require_not_before requires jwt.validate_not_before=true",
+            ));
+        }
+        self.validate_identity_claims()?;
+        self.validate_keys()?;
+        if self.enabled
+            && (self.keys.is_empty() || self.issuers.is_empty() || self.audiences.is_empty())
+        {
+            return Err(section_error(
+                "enabled JWT authentication requires keys, issuers, and audiences",
+            ));
+        }
+        Ok(())
+    }
+
+    fn validate_identity_claims(&self) -> Result<(), ConfigError> {
+        if self.metadata_claims.len() > kxed_core::MAX_IDENTITY_METADATA_ENTRIES {
+            return Err(section_error(
+                "jwt.metadata_claims exceed the identity limit",
+            ));
+        }
+        if self
+            .tenant_claim
+            .as_deref()
+            .is_some_and(|name| !valid_claim(name))
+        {
+            return Err(section_error("jwt.tenant_claim is invalid"));
+        }
+        let mut names = HashSet::new();
+        let mut claims = HashSet::new();
+        for mapping in &self.metadata_claims {
+            if mapping.name.is_empty()
+                || mapping.name.len() > kxed_core::MAX_IDENTITY_METADATA_KEY_BYTES
+                || !valid_claim(&mapping.claim)
+            {
+                return Err(section_error(
+                    "jwt.metadata_claims contain an invalid mapping",
+                ));
+            }
+            if !names.insert(mapping.name.as_str()) || !claims.insert(mapping.claim.as_str()) {
+                return Err(section_error(
+                    "jwt.metadata_claims names and claims must be unique",
+                ));
+            }
+        }
+        if self.tenant_claim.as_deref() == Some("sub")
+            || claims.contains("sub")
+            || self
+                .tenant_claim
+                .as_ref()
+                .is_some_and(|tenant| claims.contains(tenant.as_str()))
+        {
+            return Err(section_error(
+                "jwt identity claims must not consume sub or another claim twice",
+            ));
+        }
+        Ok(())
+    }
+
+    fn validate_keys(&self) -> Result<(), ConfigError> {
+        if self.keys.len() > MAX_KEYS {
+            return Err(section_error("jwt.keys exceed 32 entries"));
+        }
+        let require_kid = self.keys.len() > 1;
+        let mut kids = HashSet::new();
+        for key in &self.keys {
+            if require_kid && key.kid.is_none() {
+                return Err(section_error(
+                    "each JWT key requires kid when multiple keys exist",
+                ));
+            }
+            if let Some(kid) = &key.kid {
+                if kid.is_empty() || kid.len() > MAX_KID_BYTES || !kids.insert(kid.as_str()) {
+                    return Err(section_error("JWT key kid is invalid or duplicated"));
+                }
+            }
+            key.validate()?;
+        }
+        Ok(())
+    }
+}
+
+impl JwtKeyConfig {
+    fn validate(&self) -> Result<(), ConfigError> {
+        let format_matches = matches!(
+            (self.algorithm.family(), &self.material),
+            (AlgorithmFamily::Hmac, JwtKeyMaterial::HmacBase64 { .. })
+                | (
+                    AlgorithmFamily::Rsa | AlgorithmFamily::Ec | AlgorithmFamily::Ed,
+                    JwtKeyMaterial::Pem { .. }
+                )
+        );
+        if !format_matches {
+            return Err(section_error("JWT key format does not match its algorithm"));
+        }
+        match &self.material {
+            JwtKeyMaterial::HmacBase64 { value } => {
+                validate_material(value.expose_secret(), MAX_HMAC_BASE64_BYTES, true)?;
+            }
+            JwtKeyMaterial::Pem { value } => {
+                validate_material(value.expose_secret(), MAX_PEM_BYTES, false)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+impl JwtAlgorithm {
+    pub(crate) fn into_jsonwebtoken(self) -> Algorithm {
+        match self {
+            Self::Hs256 => Algorithm::HS256,
+            Self::Hs384 => Algorithm::HS384,
+            Self::Hs512 => Algorithm::HS512,
+            Self::Rs256 => Algorithm::RS256,
+            Self::Rs384 => Algorithm::RS384,
+            Self::Rs512 => Algorithm::RS512,
+            Self::Ps256 => Algorithm::PS256,
+            Self::Ps384 => Algorithm::PS384,
+            Self::Ps512 => Algorithm::PS512,
+            Self::Es256 => Algorithm::ES256,
+            Self::Es384 => Algorithm::ES384,
+            Self::EdDsa => Algorithm::EdDSA,
+        }
+    }
+
+    pub(crate) fn family(self) -> AlgorithmFamily {
+        self.into_jsonwebtoken().family()
+    }
+}
+
+fn validate_values(name: &str, values: &[String], limit: usize) -> Result<(), ConfigError> {
+    if values.len() > limit
+        || values
+            .iter()
+            .any(|value| !valid_value(value, MAX_VALUE_BYTES))
+    {
+        return Err(section_error(format!(
+            "{name} are empty, oversized, or too numerous"
+        )));
+    }
+    if values.iter().collect::<HashSet<_>>().len() != values.len() {
+        return Err(section_error(format!("{name} contain duplicates")));
+    }
+    Ok(())
+}
+
+fn validate_material(
+    value: &str,
+    max_bytes: usize,
+    reject_whitespace: bool,
+) -> Result<(), ConfigError> {
+    if value.is_empty()
+        || value.len() > max_bytes
+        || value.bytes().any(|byte| byte == 0)
+        || (reject_whitespace && value.bytes().any(|byte| byte.is_ascii_whitespace()))
+    {
+        return Err(section_error(
+            "JWT key material is empty or exceeds its boundary",
+        ));
+    }
+    Ok(())
+}
+
+fn valid_value(value: &str, max_bytes: usize) -> bool {
+    !value.is_empty()
+        && value.len() <= max_bytes
+        && value.trim() == value
+        && !value.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
+}
+
+fn valid_claim(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b':'))
+}

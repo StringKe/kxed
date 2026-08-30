@@ -1,0 +1,286 @@
+use crate::handler::invoke_event_on;
+use crate::metrics::EventMetrics;
+use crate::{Bytes, EventOn};
+use kxed_core::plugin::PluginResult;
+use parking_lot::Mutex;
+use std::collections::HashMap;
+use std::hash::BuildHasher;
+use std::sync::Arc;
+use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
+
+const EVENT_FANOUT_SHARDS: usize = 64;
+const EVENT_QUEUE_CAPACITY: usize = 256;
+const EVENT_SUBSCRIBER_BYTE_CAPACITY: usize = 1024 * 1024;
+const EVENT_PROCESS_BYTE_CAPACITY: usize = 64 * 1024 * 1024;
+
+pub(crate) type EventSubscribers = Arc<[EventSubscriber]>;
+type EventFanoutShard = Mutex<HashMap<&'static str, EventSubscribers>>;
+
+enum EventByteLease {
+    Exclusive { _permit: OwnedSemaphorePermit },
+    Shared { _permit: Arc<OwnedSemaphorePermit> },
+}
+
+struct EventDelivery {
+    payload: Bytes,
+    process: Option<EventByteLease>,
+    subscriber: Option<OwnedSemaphorePermit>,
+}
+
+impl EventDelivery {
+    fn into_parts(self) -> (Bytes, Option<EventByteLease>, Option<OwnedSemaphorePermit>) {
+        (self.payload, self.process, self.subscriber)
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct EventSubscriber {
+    sender: mpsc::Sender<EventDelivery>,
+    bytes: Arc<Semaphore>,
+}
+
+impl EventSubscriber {
+    fn channel() -> (Self, mpsc::Receiver<EventDelivery>) {
+        let (sender, receiver) = mpsc::channel(EVENT_QUEUE_CAPACITY);
+        (
+            Self {
+                sender,
+                bytes: Arc::new(Semaphore::new(EVENT_SUBSCRIBER_BYTE_CAPACITY)),
+            },
+            receiver,
+        )
+    }
+
+    fn try_send(&self, payload: Bytes, process: Option<EventByteLease>) -> EventSendResult {
+        let Some(subscriber) = reserve_bytes(&self.bytes, payload.len()) else {
+            return EventSendResult::SubscriberBytes;
+        };
+        self.sender
+            .try_send(EventDelivery {
+                payload,
+                process,
+                subscriber,
+            })
+            .map(|_| EventSendResult::Sent)
+            .unwrap_or_else(|error| match error {
+                mpsc::error::TrySendError::Full(_) => EventSendResult::SubscriberItems,
+                mpsc::error::TrySendError::Closed(_) => EventSendResult::Closed,
+            })
+    }
+
+    fn is_closed(&self) -> bool {
+        self.sender.is_closed()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum EventSendResult {
+    Sent,
+    SubscriberItems,
+    SubscriberBytes,
+    Closed,
+}
+
+#[derive(Clone)]
+pub(crate) struct EventFanout {
+    inner: Arc<EventFanoutRegistry>,
+}
+
+struct EventFanoutRegistry {
+    shards: Box<[EventFanoutShard]>,
+    hash: std::collections::hash_map::RandomState,
+    process_bytes: Arc<Semaphore>,
+    metrics: Arc<EventMetrics>,
+}
+
+pub(crate) struct SubscriberRunner {
+    handler: &'static EventOn,
+    receiver: mpsc::Receiver<EventDelivery>,
+    metrics: Arc<EventMetrics>,
+}
+
+impl SubscriberRunner {
+    pub(crate) async fn run(mut self) -> PluginResult {
+        while let Some(delivery) = self.receiver.recv().await {
+            let (payload, process, subscriber) = delivery.into_parts();
+            invoke_event_on(self.handler, payload, &self.metrics).await;
+            drop((process, subscriber));
+        }
+        Ok(())
+    }
+}
+
+impl EventFanout {
+    pub(crate) fn from_handlers(
+        handlers: impl IntoIterator<Item = &'static EventOn>,
+        metrics: Arc<EventMetrics>,
+    ) -> (Self, Vec<SubscriberRunner>) {
+        let mut subscribers: HashMap<&'static str, Vec<EventSubscriber>> = HashMap::new();
+        let mut runners = Vec::new();
+        for handler in handlers {
+            let (subscriber, receiver) = EventSubscriber::channel();
+            subscribers
+                .entry(handler.identity)
+                .or_default()
+                .push(subscriber);
+            runners.push(SubscriberRunner {
+                handler,
+                receiver,
+                metrics: metrics.clone(),
+            });
+        }
+        (Self::from_subscribers(subscribers, metrics), runners)
+    }
+
+    fn from_subscribers(
+        subscribers: HashMap<&'static str, Vec<EventSubscriber>>,
+        metrics: Arc<EventMetrics>,
+    ) -> Self {
+        let hash = std::collections::hash_map::RandomState::new();
+        let shards: Box<[EventFanoutShard]> = (0..EVENT_FANOUT_SHARDS)
+            .map(|_| Mutex::new(HashMap::new()))
+            .collect();
+        for (identity, subscribers) in subscribers {
+            let index = hash.hash_one(identity) as usize % shards.len();
+            shards[index]
+                .lock()
+                .insert(identity, Arc::from(subscribers));
+        }
+        Self {
+            inner: Arc::new(EventFanoutRegistry {
+                shards,
+                hash,
+                process_bytes: Arc::new(Semaphore::new(EVENT_PROCESS_BYTE_CAPACITY)),
+                metrics,
+            }),
+        }
+    }
+
+    pub(crate) fn dispatch(&self, identity: &str, payload: Bytes) {
+        let Some(subscribers) = self.snapshot(identity) else {
+            return;
+        };
+        self.dispatch_snapshot(identity, subscribers, payload);
+    }
+
+    pub(crate) fn snapshot(&self, identity: &str) -> Option<EventSubscribers> {
+        self.shard(identity).lock().get(identity).cloned()
+    }
+
+    pub(crate) fn dispatch_snapshot(
+        &self,
+        identity: &str,
+        subscribers: EventSubscribers,
+        payload: Bytes,
+    ) {
+        if subscribers.is_empty() {
+            return;
+        }
+        let Some(process) = reserve_bytes(&self.inner.process_bytes, payload.len()) else {
+            self.inner.metrics.record_process_reject(subscribers.len());
+            return;
+        };
+        let closed = self.send(&subscribers, payload, process);
+        if closed {
+            self.prune_closed(identity);
+        }
+    }
+
+    pub(crate) fn clear(&self) {
+        for shard in &self.inner.shards {
+            shard.lock().clear();
+        }
+    }
+
+    pub(crate) fn metrics(&self) -> &Arc<EventMetrics> {
+        &self.inner.metrics
+    }
+
+    pub(crate) fn inflight_bytes(&self) -> usize {
+        EVENT_PROCESS_BYTE_CAPACITY - self.inner.process_bytes.available_permits()
+    }
+
+    fn send(
+        &self,
+        subscribers: &[EventSubscriber],
+        payload: Bytes,
+        process: Option<OwnedSemaphorePermit>,
+    ) -> bool {
+        if subscribers.len() == 1 {
+            let process = process.map(|permit| EventByteLease::Exclusive { _permit: permit });
+            return self.observe(subscribers[0].try_send(payload, process));
+        }
+        let process = process.map(Arc::new);
+        let mut payload = Some(payload);
+        let mut closed = false;
+        for (index, subscriber) in subscribers.iter().enumerate() {
+            let delivery = if index + 1 == subscribers.len() {
+                payload
+                    .take()
+                    .expect("event payload remains for final subscriber")
+            } else {
+                payload
+                    .as_ref()
+                    .expect("event payload remains while sharing")
+                    .clone()
+            };
+            let lease = process.as_ref().map(|permit| EventByteLease::Shared {
+                _permit: permit.clone(),
+            });
+            closed |= self.observe(subscriber.try_send(delivery, lease));
+        }
+        closed
+    }
+
+    fn observe(&self, result: EventSendResult) -> bool {
+        match result {
+            EventSendResult::Sent => false,
+            EventSendResult::SubscriberItems => {
+                self.inner.metrics.record_subscriber_items();
+                false
+            }
+            EventSendResult::SubscriberBytes => {
+                self.inner.metrics.record_subscriber_bytes();
+                false
+            }
+            EventSendResult::Closed => {
+                self.inner.metrics.record_closed();
+                true
+            }
+        }
+    }
+
+    fn prune_closed(&self, identity: &str) {
+        let mut shard = self.shard(identity).lock();
+        let Some((key, current)) = shard.get_key_value(identity) else {
+            return;
+        };
+        let key = *key;
+        let live = current
+            .iter()
+            .filter(|subscriber| !subscriber.is_closed())
+            .cloned()
+            .collect::<Vec<_>>();
+        if live.is_empty() {
+            shard.remove(identity);
+        } else if live.len() != current.len() {
+            shard.insert(key, Arc::from(live));
+        }
+    }
+
+    fn shard(&self, identity: &str) -> &EventFanoutShard {
+        let index = self.inner.hash.hash_one(identity) as usize % self.inner.shards.len();
+        &self.inner.shards[index]
+    }
+}
+
+fn reserve_bytes(budget: &Arc<Semaphore>, bytes: usize) -> Option<Option<OwnedSemaphorePermit>> {
+    if bytes == 0 {
+        return Some(None);
+    }
+    let bytes = u32::try_from(bytes).ok()?;
+    budget.clone().try_acquire_many_owned(bytes).ok().map(Some)
+}
+
+#[cfg(test)]
+mod tests;

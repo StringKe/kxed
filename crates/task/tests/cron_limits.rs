@@ -1,0 +1,185 @@
+mod support;
+
+use kxed_task::{
+    CronOccurrence, CronOccurrenceCursor, CronReadError, CronSchedule, CronScheduleError,
+    RetryPolicy, TaskOutcome, TaskService, TaskSettings, TaskSpec,
+};
+use std::time::Duration;
+use support::{options, settle, EchoTask, FlakyTask, TimeoutTask};
+
+fn settings() -> TaskSettings {
+    TaskSettings {
+        ready_items: 8,
+        ready_bytes: 8_192,
+        scheduled_items: 8,
+        scheduled_bytes: 8_192,
+        scheduled_horizon: Duration::from_secs(300),
+        running_concurrency: 2,
+        result_items: 8,
+        result_bytes: 8_192,
+        result_ttl: Duration::from_secs(5),
+        idempotency_items: 16,
+        idempotency_key_bytes: 4_096,
+        cron_schedules: 8,
+        cron_occurrences: 8,
+        graph_child_items: 16,
+        graph_child_payload_bytes: 16_384,
+        graph_child_result_items: 16,
+        graph_child_result_bytes: 16_384,
+        graph_per_root_children: 8,
+        graph_per_root_in_flight: 2,
+        graph_per_root_bytes: 8_192,
+        graph_total_bytes: 16_384,
+        graph_reorder_window: 2,
+        admission_deadline: Duration::from_secs(2),
+        control_deadline: Duration::from_secs(2),
+    }
+}
+
+fn schedule() -> CronSchedule {
+    CronSchedule::parse("* * * * * * *").unwrap()
+}
+
+async fn wait_occurrences<T: TaskSpec>(
+    handle: &kxed_task::CronHandle<T>,
+    count: usize,
+) -> Vec<CronOccurrence<T>> {
+    for _ in 0..128 {
+        let occurrences = handle
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap();
+        if occurrences.len() >= count {
+            return occurrences;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("Cron occurrence count did not reach {count}");
+}
+
+async fn wait_replacement<T: TaskSpec>(
+    handle: &kxed_task::CronHandle<T>,
+    previous: kxed_task::CronOccurrenceId,
+) -> CronOccurrence<T> {
+    for _ in 0..128 {
+        if let Some(occurrence) = handle
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|occurrence| occurrence.occurrence_id() != previous)
+        {
+            return occurrence;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("Cron retained capacity was not released after TTL");
+}
+
+#[tokio::test(start_paused = true)]
+async fn relative_timeout_and_retry_apply_per_occurrence() {
+    let service = TaskService::new(settings()).unwrap();
+    service.register_normal::<TimeoutTask>().unwrap();
+    service.register_normal::<FlakyTask>().unwrap();
+    let timed = service
+        .schedule_cron(
+            TimeoutTask,
+            schedule(),
+            options(128).with_timeout(Duration::from_secs(2)).unwrap(),
+        )
+        .await
+        .unwrap();
+    let retried = service
+        .schedule_cron(
+            FlakyTask { fail_before: 1 },
+            schedule(),
+            options(128).with_retry(RetryPolicy::fixed(2, Duration::ZERO).unwrap()),
+        )
+        .await
+        .unwrap();
+    tokio::time::advance(Duration::from_secs(1)).await;
+    let timed_occurrence = wait_occurrences(&timed, 1).await.remove(0);
+    let retried_occurrence = wait_occurrences(&retried, 1).await.remove(0);
+    assert_eq!(
+        retried_occurrence.handle().result().await.unwrap().as_ref(),
+        &TaskOutcome::Succeeded(1)
+    );
+    tokio::time::advance(Duration::from_secs(2)).await;
+    assert_eq!(
+        timed_occurrence.handle().result().await.unwrap().as_ref(),
+        &TaskOutcome::DeadlineExceeded
+    );
+    timed.cancel().await.unwrap();
+    retried.cancel().await.unwrap();
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn retained_occurrence_owns_capacity_until_ttl() {
+    let mut limits = settings();
+    limits.cron_occurrences = 1;
+    let service = TaskService::new(limits).unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    let cron = service
+        .schedule_cron(EchoTask(vec![1]), schedule(), options(128))
+        .await
+        .unwrap();
+    tokio::time::advance(Duration::from_secs(1)).await;
+    let first = wait_occurrences(&cron, 1).await.remove(0);
+    first.handle().result().await.unwrap();
+    tokio::time::advance(Duration::from_secs(1)).await;
+    settle().await;
+    let retained = cron
+        .occurrences(CronOccurrenceCursor::Start, 32)
+        .await
+        .unwrap();
+    assert_eq!(retained.len(), 1);
+    assert_eq!(retained[0].occurrence_id(), first.occurrence_id());
+
+    tokio::time::advance(Duration::from_secs(5)).await;
+    let replacement = wait_replacement(&cron, first.occurrence_id()).await;
+    assert_ne!(replacement.occurrence_id(), first.occurrence_id());
+    replacement.handle().result().await.unwrap();
+    cron.cancel().await.unwrap();
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn active_schedule_capacity_times_out_and_cancel_prevents_future_occurrences() {
+    let mut limits = settings();
+    limits.cron_schedules = 1;
+    let service = TaskService::new(limits).unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    let first = service
+        .schedule_cron(EchoTask(vec![1]), schedule(), options(128))
+        .await
+        .unwrap();
+    let contender_service = service.clone();
+    let contender = tokio::spawn(async move {
+        contender_service
+            .schedule_cron(EchoTask(vec![2]), schedule(), options(128))
+            .await
+    });
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_secs(2)).await;
+    assert!(matches!(
+        contender.await.unwrap(),
+        Err(CronScheduleError::AdmissionTimeout)
+    ));
+    first.cancel().await.unwrap();
+    tokio::time::advance(Duration::from_secs(2)).await;
+    settle().await;
+    assert!(
+        first
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .len()
+            <= 2
+    );
+    assert!(matches!(
+        first.occurrences(CronOccurrenceCursor::Start, 0).await,
+        Err(CronReadError::InvalidLimit)
+    ));
+    service.shutdown().await.unwrap();
+}

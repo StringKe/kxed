@@ -1,0 +1,8 @@
+.git
+.github
+.DS_Store
+target
+**/target
+deploy
+docs
+tests

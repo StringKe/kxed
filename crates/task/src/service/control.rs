@@ -1,0 +1,128 @@
+use super::ServiceInner;
+use crate::entry::{Entry, ResultSnapshot, StoredOutcome, StoredResult};
+use crate::handle::TaskControl;
+use crate::handle::TaskResult;
+use crate::{
+    CancelOutcome, ResultReadError, TaskControlError, TaskFailure, TaskFuture, TaskOutcome,
+    TaskSpec, TaskStatus, TaskStatusError,
+};
+use std::any::Any;
+use std::marker::PhantomData;
+use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
+
+pub(super) struct LocalControl<T: TaskSpec> {
+    pub owner: Arc<ServiceInner>,
+    pub entry: Arc<Entry>,
+    pub marker: PhantomData<T>,
+}
+
+impl<T: TaskSpec> TaskControl<T> for LocalControl<T> {
+    fn status(&self) -> TaskFuture<'_, Result<TaskStatus, TaskStatusError>> {
+        Box::pin(async move { Ok(self.entry.status()) })
+    }
+
+    fn result(&self) -> TaskFuture<'_, TaskResult<T>> {
+        Box::pin(async move {
+            loop {
+                let changed = self.entry.changed.notified();
+                match self.entry.result_snapshot() {
+                    ResultSnapshot::Pending => changed.await,
+                    ResultSnapshot::Expired => return Err(ResultReadError::ResultExpired),
+                    ResultSnapshot::Stored { wire, decoded } => {
+                        let outcome = decoded
+                            .get_or_try_init(|| async move {
+                                std::panic::catch_unwind(AssertUnwindSafe(|| decode::<T>(&wire)))
+                                    .map_err(|_| ResultReadError::Codec)?
+                            })
+                            .await?
+                            .clone();
+                        return outcome
+                            .downcast::<TaskOutcome<T::Output, T::Error>>()
+                            .map_err(|_| ResultReadError::Codec);
+                    }
+                }
+            }
+        })
+    }
+
+    fn cancel(&self) -> TaskFuture<'_, Result<CancelOutcome, TaskControlError>> {
+        Box::pin(async move {
+            let requested = self.owner.runtime.cancel(&self.entry);
+            if let CancelOutcome::TooLate { .. } = requested {
+                return Ok(requested);
+            }
+            let wait = async {
+                loop {
+                    let changed = self.entry.changed.notified();
+                    let status = self.entry.status();
+                    if status.is_terminal() {
+                        return if status == TaskStatus::Cancelled {
+                            CancelOutcome::Cancelled
+                        } else {
+                            CancelOutcome::TooLate { status }
+                        };
+                    }
+                    changed.await;
+                }
+            };
+            tokio::time::timeout(self.owner.settings.control_deadline, wait)
+                .await
+                .map_err(|_| TaskControlError::Timeout)
+        })
+    }
+}
+
+fn decode<T: TaskSpec>(wire: &[u8]) -> Result<Arc<dyn Any + Send + Sync>, ResultReadError> {
+    let stored = postcard::from_bytes::<StoredResult>(wire).codec()?;
+    if stored.kind != T::KIND || stored.version != T::VERSION {
+        return Err(ResultReadError::Codec);
+    }
+    let stored = stored.outcome;
+    let outcome = match stored {
+        StoredOutcome::Succeeded(bytes) => {
+            TaskOutcome::Succeeded(postcard::from_bytes::<T::Output>(&bytes).codec()?)
+        }
+        StoredOutcome::FailedBusiness(bytes) => TaskOutcome::Failed(TaskFailure::Business(
+            postcard::from_bytes::<T::Error>(&bytes).codec()?,
+        )),
+        StoredOutcome::FailedMap(bytes) => TaskOutcome::Failed(TaskFailure::Map(
+            postcard::from_bytes::<T::Error>(&bytes).codec()?,
+        )),
+        StoredOutcome::FailedMapNotSealed => TaskOutcome::Failed(TaskFailure::MapNotSealed),
+        StoredOutcome::FailedChildren(report) => {
+            TaskOutcome::Failed(TaskFailure::Children { report })
+        }
+        StoredOutcome::FailedReduce(bytes) => TaskOutcome::Failed(TaskFailure::Reduce(
+            postcard::from_bytes::<T::Error>(&bytes).codec()?,
+        )),
+        StoredOutcome::RetryExhausted { attempts, last } => {
+            TaskOutcome::Failed(TaskFailure::RetryExhausted {
+                attempts,
+                last: postcard::from_bytes::<T::Error>(&last).codec()?,
+            })
+        }
+        StoredOutcome::FailedPanic => TaskOutcome::Failed(TaskFailure::Panic),
+        StoredOutcome::FailedCodec => TaskOutcome::Failed(TaskFailure::Codec),
+        StoredOutcome::FailedResultTooLarge { limit } => {
+            TaskOutcome::Failed(TaskFailure::ResultTooLarge { limit })
+        }
+        StoredOutcome::FailedAttemptTimeout { attempt } => {
+            TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt })
+        }
+        StoredOutcome::Cancelled => TaskOutcome::Cancelled,
+        StoredOutcome::DeadlineExceeded => TaskOutcome::DeadlineExceeded,
+        StoredOutcome::Lost => TaskOutcome::Lost,
+    };
+    Ok(Arc::new(outcome))
+}
+
+trait CodecResult<T> {
+    fn codec(self) -> Result<T, ResultReadError>;
+}
+
+impl<T> CodecResult<T> for Result<T, postcard::Error> {
+    fn codec(self) -> Result<T, ResultReadError> {
+        self.map_err(|_| ResultReadError::Codec)
+    }
+}

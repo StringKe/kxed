@@ -1,0 +1,190 @@
+use super::*;
+use kxed_core::plugin::PluginManager;
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+use kxed_core::plugin::PluginPhase;
+use kxed_core::ConfigLoader;
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+use std::time::Duration;
+
+#[cfg(feature = "postgres")]
+const CONFIGURED_URL: &str = "postgres://alice:secret@localhost/example";
+#[cfg(all(not(feature = "postgres"), feature = "mysql"))]
+const CONFIGURED_URL: &str = "mysql://alice:secret@localhost/example";
+#[cfg(all(not(feature = "postgres"), not(feature = "mysql"), feature = "sqlite"))]
+const CONFIGURED_URL: &str = "sqlite:secret.db?mode=rwc";
+#[cfg(not(any(feature = "postgres", feature = "mysql", feature = "sqlite")))]
+const CONFIGURED_URL: &str = "unsupported://alice:secret@localhost/example";
+
+#[cfg(feature = "sqlite")]
+fn repository(url: &str) -> kxed_core::ConfigRepository {
+    ConfigLoader::testing()
+        .with_override("database.url", url)
+        .unwrap()
+        .load()
+        .unwrap()
+}
+
+#[test]
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn config_maps_pool_limits_and_disables_acquire_ping() {
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", CONFIGURED_URL)
+        .unwrap()
+        .with_override("database.max_connections", 37)
+        .unwrap()
+        .with_override("database.min_connections", 4)
+        .unwrap()
+        .with_override("database.connect_timeout_ms", 1_234)
+        .unwrap()
+        .with_override("database.acquire_timeout_ms", 2_345)
+        .unwrap()
+        .with_override("database.idle_timeout_secs", 345)
+        .unwrap()
+        .with_override("database.max_lifetime_secs", 456)
+        .unwrap()
+        .with_override("database.statement_timeout_ms", 3_456)
+        .unwrap()
+        .with_override("database.sqlx_logging", true)
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = repository.section::<DatabaseConfig>().unwrap();
+    let options = config.connect_options();
+    assert_eq!(options.get_max_connections(), Some(37));
+    assert_eq!(options.get_min_connections(), Some(4));
+    assert_eq!(
+        options.get_connect_timeout(),
+        Some(Duration::from_millis(1_234))
+    );
+    assert_eq!(
+        options.get_acquire_timeout(),
+        Some(Duration::from_millis(2_345))
+    );
+    assert_eq!(
+        options.get_idle_timeout(),
+        Some(Some(Duration::from_secs(345)))
+    );
+    assert_eq!(
+        options.get_max_lifetime(),
+        Some(Some(Duration::from_secs(456)))
+    );
+    assert_eq!(
+        options.get_statement_timeout(),
+        Some(Duration::from_millis(3_456))
+    );
+    assert!(options.get_sqlx_logging());
+    assert!(!options.get_test_before_acquire());
+}
+
+#[test]
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn invalid_pool_bounds_are_rejected() {
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", CONFIGURED_URL)
+        .unwrap()
+        .with_override("database.max_connections", 2)
+        .unwrap()
+        .with_override("database.min_connections", 3)
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = repository
+        .section::<DatabaseConfig>()
+        .err()
+        .expect("invalid pool bounds must fail");
+    assert!(error.to_string().contains("min_connections"));
+}
+
+#[test]
+fn empty_whitespace_and_oversized_urls_are_rejected_without_echoing_secrets() {
+    for value in [
+        "".to_owned(),
+        format!(" {CONFIGURED_URL}"),
+        "unsupported://alice:secret@localhost/example".to_owned(),
+        format!("{CONFIGURED_URL}{}", "x".repeat(8_192)),
+    ] {
+        let repository = ConfigLoader::testing()
+            .with_override("database.url", value)
+            .unwrap()
+            .load()
+            .unwrap();
+        let message = repository
+            .section::<DatabaseConfig>()
+            .err()
+            .expect("invalid URL bound must fail")
+            .to_string();
+        assert!(message.contains("8192 bytes"));
+        assert!(!message.contains("secret"));
+    }
+}
+
+#[test]
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn resource_amplifying_configuration_is_rejected() {
+    for (path, value) in [
+        ("database.max_connections", 257_u64),
+        ("database.startup_timeout_ms", 300_001),
+        ("database.health_check_interval_secs", 86_401),
+        ("database.idle_timeout_secs", 31_536_001),
+        ("database.statement_timeout_ms", 86_400_001),
+    ] {
+        let repository = ConfigLoader::testing()
+            .with_override("database.url", CONFIGURED_URL)
+            .unwrap()
+            .with_override(path, value)
+            .unwrap()
+            .load()
+            .unwrap();
+        assert!(repository.section::<DatabaseConfig>().is_err(), "{path}");
+    }
+}
+
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn shutdown_closes_the_published_sqlite_pool() {
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(repository("sqlite::memory:"))
+        .unwrap();
+    manager.register(SeaOrmPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let connection = manager.app_state().require::<DatabaseConnection>().unwrap();
+    connection.ping().await.unwrap();
+    manager.shutdown().await.unwrap();
+    assert!(connection.ping().await.is_err());
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+#[tokio::test]
+async fn startup_failure_never_exposes_database_credentials() {
+    #[cfg(feature = "postgres")]
+    let url = "postgres://alice:super-secret@127.0.0.1:1/database";
+    #[cfg(all(not(feature = "postgres"), feature = "mysql"))]
+    let url = "mysql://alice:super-secret@127.0.0.1:1/database";
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", url)
+        .unwrap()
+        .with_override("database.startup_timeout_ms", 250)
+        .unwrap()
+        .with_override("database.connect_timeout_ms", 100)
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository).unwrap();
+    manager.register(SeaOrmPlugin::new()).unwrap();
+    let error = manager.boot().await.unwrap_err();
+    let message = error.to_string();
+    assert!(
+        message.contains("database connection failed")
+            || message.contains("database startup timed out")
+    );
+    assert!(!message.contains("super-secret"));
+    assert!(matches!(
+        error,
+        kxed_core::plugin::PluginError::Lifecycle {
+            phase: PluginPhase::Start,
+            ..
+        }
+    ));
+}

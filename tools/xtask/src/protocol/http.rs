@@ -1,0 +1,230 @@
+mod response;
+
+use super::{retry, Options};
+use anyhow::{bail, ensure, Context, Result};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::time::Duration;
+
+pub use response::Response;
+
+const MAX_HTTP_RESPONSE_BYTES: u64 = 2 * 1_024 * 1_024;
+
+pub fn check(options: &Options) -> Result<()> {
+    retry("HTTP readiness", Duration::from_secs(30), || {
+        let response = request(options, "GET", "/readyz", None)?;
+        ensure!(
+            response.status == 200,
+            "readiness returned {}",
+            response.status
+        );
+        ensure!(response.body == b"ready", "unexpected readiness body");
+        Ok(())
+    })?;
+    let root = ok(options, "GET", "/", None)?;
+    ensure!(
+        contains(&root, b"HTTP + WebSocket + TCP + UDP + Task + Event"),
+        "root response omitted the protocol contract"
+    );
+    let audit = ok(
+        options,
+        "POST",
+        "/audit",
+        Some(br#"{"text":"protocol-smoke"}"#),
+    )?;
+    ensure!(
+        audit.starts_with(b"accepted; local audit count="),
+        "unexpected audit response"
+    );
+    let computed = ok_response(
+        options,
+        "POST",
+        "/compute",
+        Some(br#"{"text":" protocol smoke "}"#),
+    )?;
+    ensure!(
+        computed.body == b"PROTOCOL SMOKE\n",
+        "unexpected compute response"
+    );
+    let mapper_pids = computed
+        .headers
+        .get("x-kxed-mapper-pids")
+        .context("compute response omitted x-kxed-mapper-pids")?
+        .parse::<usize>()
+        .context("compute response had an invalid mapper PID count")?;
+    ensure!(
+        mapper_pids >= options.min_mapper_pids,
+        "compute used {mapper_pids} mapper PID(s), expected at least {}",
+        options.min_mapper_pids
+    );
+    check_jobs(options)?;
+    check_metrics(options)
+}
+
+fn check_jobs(options: &Options) -> Result<()> {
+    let body = br#"{"text":"protocol-smoke-report"}"#;
+    let immediate = ok(options, "POST", "/jobs/http-smoke-immediate", Some(body))?;
+    ensure!(
+        immediate == b"queued\n",
+        "unexpected immediate Task response"
+    );
+    let delayed = ok(
+        options,
+        "POST",
+        "/jobs/http-smoke-delayed?delay_ms=50",
+        Some(body),
+    )?;
+    ensure!(delayed == b"queued\n", "unexpected delayed Task response");
+    let invalid = request(
+        options,
+        "POST",
+        "/jobs/http-smoke-invalid?delay_ms=60001",
+        Some(body),
+    )?;
+    ensure!(
+        invalid.status == 400,
+        "out-of-range delayed Task returned {}",
+        invalid.status
+    );
+    Ok(())
+}
+
+fn check_metrics(options: &Options) -> Result<()> {
+    let response = request(options, "GET", "/metrics", None)?;
+    if options.public_metrics_denied {
+        ensure!(
+            matches!(response.status, 403 | 404),
+            "public metrics returned {}",
+            response.status
+        );
+        return Ok(());
+    }
+    ensure!(
+        response.status == 200,
+        "metrics returned {}",
+        response.status
+    );
+    for metric in [
+        "kxed_ready 1",
+        "kxed_connections",
+        "kxed_fabric_sessions",
+        "kxed_fabric_live_nodes",
+        "kxed_presence_uids",
+        "kxed_task_started_total",
+        "kxed_task_terminal_total",
+        "kxed_task_ready_items",
+        "full_backend_audit_events_total",
+    ] {
+        ensure!(
+            contains(&response.body, metric.as_bytes()),
+            "metrics omitted {metric}"
+        );
+    }
+    if options.public_only {
+        ensure!(
+            contains(&response.body, b"kxed_ready 1\n"),
+            "public-only process is not ready"
+        );
+    }
+    Ok(())
+}
+
+pub fn check_cron(options: &Options) -> Result<()> {
+    retry("Cron fire", Duration::from_secs(35), || {
+        let metrics = ok(options, "GET", "/metrics", None)?;
+        let value = metric_value(&metrics, "full_backend_audit_events_total")
+            .or_else(|_| metric_value(&metrics, "kxed_ready"))?;
+        ensure!(value > 0.0, "Cron/Task activity counter is {value}");
+        Ok(())
+    })
+}
+
+pub fn request(
+    options: &Options,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+) -> Result<Response> {
+    request_to(
+        &options.host,
+        options.http_port,
+        &options.http_host,
+        method,
+        path,
+        body,
+    )
+}
+
+pub fn request_to(
+    host: &str,
+    port: u16,
+    host_header: &str,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+) -> Result<Response> {
+    let mut stream = TcpStream::connect((host, port))
+        .with_context(|| format!("could not connect to {host}:{port}"))?;
+    stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+    stream.set_write_timeout(Some(Duration::from_secs(3)))?;
+    let body = body.unwrap_or_default();
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: {host_header}\r\nConnection: close\r\n"
+    )?;
+    if !body.is_empty() {
+        write!(
+            stream,
+            "Content-Type: application/json\r\nContent-Length: {}\r\n",
+            body.len()
+        )?;
+    }
+    stream.write_all(b"\r\n")?;
+    stream.write_all(body)?;
+    stream.flush()?;
+    let mut raw = Vec::new();
+    stream
+        .take(MAX_HTTP_RESPONSE_BYTES + 1)
+        .read_to_end(&mut raw)?;
+    ensure!(
+        raw.len() as u64 <= MAX_HTTP_RESPONSE_BYTES,
+        "HTTP response exceeded 2 MiB"
+    );
+    response::parse(&raw)
+}
+
+pub fn ok(options: &Options, method: &str, path: &str, body: Option<&[u8]>) -> Result<Vec<u8>> {
+    Ok(ok_response(options, method, path, body)?.body)
+}
+
+fn ok_response(
+    options: &Options,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+) -> Result<Response> {
+    let response = request(options, method, path, body)?;
+    ensure!(
+        response.status == 200,
+        "{method} {path} returned {} with {:?}",
+        response.status,
+        String::from_utf8_lossy(&response.body)
+    );
+    Ok(response)
+}
+
+fn metric_value(payload: &[u8], name: &str) -> Result<f64> {
+    let payload = std::str::from_utf8(payload)?;
+    for line in payload.lines() {
+        if let Some(value) = line.strip_prefix(&format!("{name} ")) {
+            return Ok(value.parse()?);
+        }
+    }
+    bail!("metric {name} is absent")
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}

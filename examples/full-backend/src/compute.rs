@@ -1,0 +1,248 @@
+use super::ClientMessage;
+use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use kxed::prelude::*;
+use std::collections::BTreeSet;
+use std::time::Duration;
+
+const MIN_PARTITIONS: usize = 64;
+const MAX_PARTITIONS: usize = 4096;
+const MAPPER_DELAY: Duration = Duration::from_millis(15);
+const PID_HEADER: HeaderName = HeaderName::from_static("x-kxed-mapper-pids");
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(crate = "kxed::serde")]
+struct ComputeOutput {
+    sequence: usize,
+    segment: String,
+    pid: u32,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(crate = "kxed::serde")]
+struct ComputeResult {
+    text: String,
+    pids: usize,
+}
+
+#[task(
+    mode = "normal",
+    output = ComputeOutput,
+    error = String,
+    max_input = 256,
+    max_result = 256,
+    kind = 6102
+)]
+#[derive(Debug)]
+struct ComputeChild {
+    sequence: usize,
+    character: Option<char>,
+}
+
+impl NormalTask for ComputeChild {
+    fn run(
+        self,
+        _: TaskContext,
+    ) -> TaskFuture<'static, std::result::Result<ComputeOutput, String>> {
+        Box::pin(async move {
+            tokio::time::sleep(MAPPER_DELAY).await;
+            Ok(ComputeOutput {
+                sequence: self.sequence,
+                segment: self
+                    .character
+                    .map(|character| character.to_uppercase().collect())
+                    .unwrap_or_default(),
+                pid: std::process::id(),
+            })
+        })
+    }
+}
+
+#[task(
+    mode = "map",
+    child = ComputeChild,
+    error = String,
+    max_input = 8192,
+    max_result = 256,
+    kind = 6103
+)]
+struct ComputeFanout {
+    text: String,
+}
+
+impl MapTask for ComputeFanout {
+    type Child = ComputeChild;
+
+    fn map(
+        self,
+        context: MapContext<Self::Child>,
+    ) -> TaskFuture<'static, std::result::Result<(), String>> {
+        Box::pin(async move {
+            for child in partitions(&self.text).map_err(|error| error.to_string())? {
+                context
+                    .emit(
+                        ChildKey::new(child.sequence.to_string())
+                            .map_err(|error| error.to_string())?,
+                        child,
+                    )
+                    .await
+                    .map_err(|error| error.to_string())?;
+            }
+            context.seal().await.map_err(|error| error.to_string())
+        })
+    }
+}
+
+#[task(
+    mode = "map_reduce",
+    child = ComputeChild,
+    output = ComputeResult,
+    error = String,
+    max_input = 8192,
+    max_result = 8192,
+    kind = 6104
+)]
+struct ComputeJob {
+    text: String,
+}
+
+impl MapReduceTask for ComputeJob {
+    type Child = ComputeChild;
+
+    fn map<'a>(
+        &'a mut self,
+        context: MapContext<Self::Child>,
+    ) -> TaskFuture<'a, std::result::Result<(), String>> {
+        let text = self.text.clone();
+        Box::pin(async move {
+            for child in partitions(&text).map_err(|error| error.to_string())? {
+                context
+                    .emit(
+                        ChildKey::new(child.sequence.to_string())
+                            .map_err(|error| error.to_string())?,
+                        child,
+                    )
+                    .await
+                    .map_err(|error| error.to_string())?;
+            }
+            context.seal().await.map_err(|error| error.to_string())
+        })
+    }
+
+    fn reduce<'a>(
+        &'a mut self,
+        mut context: ReduceContext<ChildOutcomeOf<Self::Child>>,
+    ) -> TaskFuture<'a, std::result::Result<ComputeResult, String>> {
+        Box::pin(async move {
+            let mut slots: Vec<Option<ComputeOutput>> = Vec::new();
+            let mut pids = BTreeSet::new();
+            while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
+                match child.outcome.as_ref() {
+                    TaskOutcome::Succeeded(output) => {
+                        pids.insert(output.pid);
+                        if slots.len() <= output.sequence {
+                            slots.resize_with(output.sequence + 1, || None);
+                        }
+                        slots[output.sequence] = Some(output.clone());
+                    }
+                    other => return Err(format!("compute child failed: {other:?}")),
+                }
+            }
+            let mut text = String::new();
+            for output in slots.into_iter().flatten() {
+                text.push_str(&output.segment);
+            }
+            Ok(ComputeResult {
+                text,
+                pids: pids.len(),
+            })
+        })
+    }
+}
+
+pub(super) async fn compute_report(
+    ctx: AppCtx,
+    Json(message): Json<ClientMessage>,
+) -> std::result::Result<(HeaderMap, String), AppErr> {
+    let service = task_service(&ctx)?;
+    let map_options = TaskOptions::new(256).map_err(|error| AppErr::message(error.to_string()))?;
+    let reduce_options =
+        TaskOptions::new(8192).map_err(|error| AppErr::message(error.to_string()))?;
+    let map = ComputeFanout {
+        text: message.text.clone(),
+    }
+    .submit(&service, map_options)
+    .await
+    .map_err(|error| AppErr::message(error.to_string()))?;
+    map.result()
+        .await
+        .map_err(|error| AppErr::message(error.to_string()))?;
+    let reduced = ComputeJob { text: message.text }
+        .submit(&service, reduce_options)
+        .await
+        .map_err(|error| AppErr::message(error.to_string()))?;
+    let outcome = reduced
+        .result()
+        .await
+        .map_err(|error| AppErr::message(error.to_string()))?;
+    let TaskOutcome::Succeeded(result) = outcome.as_ref() else {
+        return Err(AppErr::message(format!("compute failed: {outcome:?}")));
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        PID_HEADER,
+        HeaderValue::from_str(&result.pids.to_string())
+            .map_err(|error| AppErr::message(error.to_string()))?,
+    );
+    Ok((headers, format!("{}\n", result.text)))
+}
+
+fn task_service(ctx: &AppCtx) -> std::result::Result<std::sync::Arc<TaskService>, AppErr> {
+    ctx.state::<TaskService>()
+        .ok_or_else(|| AppErr::message("TaskService unavailable"))
+}
+
+fn partitions(text: &str) -> std::result::Result<Vec<ComputeChild>, AppErr> {
+    let mut inputs = Vec::with_capacity(MIN_PARTITIONS);
+    for (sequence, character) in text.trim().chars().enumerate() {
+        if sequence == MAX_PARTITIONS {
+            return Err(AppErr::new(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                format!("compute text exceeds {MAX_PARTITIONS} characters"),
+            ));
+        }
+        inputs.push(ComputeChild {
+            sequence,
+            character: Some(character),
+        });
+    }
+    inputs.extend((inputs.len()..MIN_PARTITIONS).map(|sequence| ComputeChild {
+        sequence,
+        character: None,
+    }));
+    Ok(inputs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partitions_preserve_unicode_and_supply_parallel_work() {
+        let inputs = partitions("  Straße  ").unwrap();
+        assert_eq!(inputs.len(), MIN_PARTITIONS);
+        let text = inputs
+            .iter()
+            .filter_map(|partition| partition.character)
+            .collect::<String>();
+        assert_eq!(text, "Straße");
+    }
+
+    #[test]
+    fn partitions_reject_work_beyond_the_operation_budget() {
+        let text = "x".repeat(MAX_PARTITIONS + 1);
+        assert_eq!(
+            partitions(&text).unwrap_err().status(),
+            StatusCode::PAYLOAD_TOO_LARGE
+        );
+    }
+}

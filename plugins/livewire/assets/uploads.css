@@ -1,0 +1,23 @@
+.kxed-upload-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  color: var(--kxed-muted);
+  font-size: 0.875rem;
+}
+
+.kxed-upload-progress progress {
+  flex: 1;
+  min-width: 4rem;
+  accent-color: var(--kxed-primary);
+}
+
+.kxed-upload-progress[data-failed="true"],
+.kxed-upload-error {
+  color: var(--kxed-danger);
+}
+
+.kxed-upload-error {
+  font-weight: 600;
+}

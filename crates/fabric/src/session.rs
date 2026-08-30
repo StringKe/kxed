@@ -1,0 +1,200 @@
+use crate::ask_table::{AckTable, AskTable};
+use crate::budget::{Budgeted, ByteBudget, BytePermit};
+use crate::codec::{
+    decode_rest, encode, encode_wire, encoded_envelope_parts_len, Frame, WireFrame, MAX_FRAME_REST,
+    MAX_REPLY_FRAME, WIRE_SEGMENTS,
+};
+use crate::inbound::{InboundLease, InboundTracker};
+use crate::metrics::Metrics;
+use crate::types::{
+    AckErr, AskErr, AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler,
+    NodeCapabilities, NodeId, Reject, ReplyParts, ACK_BATCH_IDS, APP_INBOUND, BATCH_BYTES,
+    BATCH_FRAMES, CREDIT_BATCH, CTRL_Q, HANDLER_PANIC_PAYLOAD, INITIAL_CREDIT, REPLY_Q,
+    SESSION_APP_BYTES,
+};
+use crate::TaskAdmissionGates;
+use bytes::{Buf, Bytes, BytesMut};
+use flume::{bounded, Receiver, Sender, TryRecvError, TrySendError};
+use futures_util::{stream::FuturesUnordered, FutureExt, StreamExt};
+use parking_lot::{Mutex, RwLock};
+use std::collections::{hash_map::RandomState, HashMap, HashSet};
+use std::future::Future;
+use std::hash::BuildHasher;
+use std::io::IoSlice;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::net::TcpStream;
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
+use tokio::task::{AbortHandle, JoinHandle};
+
+const CREDIT_FLUSH: Duration = Duration::from_millis(1);
+const HELLO_MAGIC: [u8; 4] = *b"KXED";
+const HELLO_VERSION: u8 = 4;
+const HELLO_LEN: usize = 33;
+pub(crate) type SessionCloseHook = Arc<dyn Fn(NodeId, u64, u64) + Send + Sync>;
+pub(crate) type SessionFailureHook = Arc<dyn Fn(String) + Send + Sync>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PeerHello {
+    pub node: NodeId,
+    pub generation: u64,
+    pub capabilities: NodeCapabilities,
+    pub task_gates: TaskAdmissionGates,
+}
+
+struct SessionTask {
+    abort: AbortHandle,
+    monitor: Option<JoinHandle<()>>,
+    abort_on_close: bool,
+}
+
+impl SessionTask {
+    fn abort(&self) {
+        self.abort.abort();
+        if let Some(monitor) = &self.monitor {
+            monitor.abort();
+        }
+    }
+
+    async fn shutdown(mut self) {
+        if self.abort_on_close {
+            self.abort.abort();
+        }
+        if let Some(monitor) = self.monitor.as_mut() {
+            let _ = monitor.await;
+        }
+    }
+
+    async fn force_shutdown(mut self) {
+        self.abort.abort();
+        if let Some(monitor) = self.monitor.as_mut() {
+            let _ = monitor.await;
+        }
+    }
+}
+
+impl Drop for SessionTask {
+    fn drop(&mut self) {
+        self.abort();
+    }
+}
+
+pub struct Session {
+    pub peer: NodeId,
+    pub generation: u64,
+    pub capabilities: NodeCapabilities,
+    outbound_credit: AtomicU32,
+    app_tx: Mutex<Option<Sender<Budgeted<WireFrame>>>>,
+    reply_tx: Mutex<Option<Sender<QueuedReply>>>,
+    ack_tx: Mutex<Option<Sender<u128>>>,
+    cancel_tx: Mutex<Option<Sender<u128>>>,
+    control_notify: Notify,
+    credit_return: CreditReturn,
+    pause_app: AtomicBool,
+    peer_accepting: AtomicBool,
+    peer_task_gates: AtomicU8,
+    closed: AtomicBool,
+    route_token: OnceLock<u64>,
+    close_hook: OnceLock<SessionCloseHook>,
+    pub app_q_len: AtomicU64,
+    close_notify: Notify,
+    asks: Arc<AskTable>,
+    acks: Arc<AckTable>,
+    metrics: Arc<Metrics>,
+    failure_hook: SessionFailureHook,
+    accepting: Arc<dyn Fn(u16) -> bool + Send + Sync>,
+    inbound: InboundTracker,
+    outbound_app_budget: ByteBudget,
+    inbound_app_budget: ByteBudget,
+    reply_slots: Arc<Semaphore>,
+    reply_budget: ByteBudget,
+    aborted: AtomicBool,
+    next_task: AtomicU64,
+    tasks: Mutex<HashMap<u64, SessionTask>>,
+    remote_asks: Arc<RemoteAskRegistry>,
+}
+
+pub(crate) struct AppPermit<'a> {
+    session: &'a Session,
+    bytes: Option<BytePermit>,
+    restore_credit: bool,
+}
+
+struct QueuedReply {
+    frame: WireFrame,
+    _slot: OwnedSemaphorePermit,
+    _bytes: BytePermit,
+}
+
+impl QueuedReply {
+    fn release(self) -> WireFrame {
+        self.frame
+    }
+}
+
+struct ReplyPermit {
+    slot: OwnedSemaphorePermit,
+    bytes: BytePermit,
+}
+
+impl Drop for AppPermit<'_> {
+    fn drop(&mut self) {
+        if self.restore_credit {
+            self.session.outbound_credit.fetch_add(1, Ordering::Release);
+        }
+    }
+}
+
+struct SessionShutdownGuard<'a> {
+    session: &'a Session,
+    armed: bool,
+}
+
+impl Drop for SessionShutdownGuard<'_> {
+    fn drop(&mut self) {
+        if self.armed {
+            self.session.abort();
+        }
+    }
+}
+
+mod ask;
+mod core;
+mod credit;
+mod hello;
+mod presence;
+mod read;
+mod remote_cancel;
+mod route;
+mod shutdown;
+mod task;
+mod write;
+mod write_vectored;
+
+pub use hello::exchange_hello;
+pub use presence::{PresenceEntry, PresenceTable};
+
+use ask::{drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_inbound};
+use credit::{CreditLease, CreditReturn};
+use read::{reader, RemoteInbound};
+use remote_cancel::{RemoteAskGuard, RemoteAskRegistration, RemoteAskRegistry};
+use write::{writer, FrameSet};
+use write_vectored::write_frame_set_all;
+
+#[cfg(test)]
+use hello::{decode_hello, encode_hello};
+#[cfg(test)]
+use read::read_frame;
+#[cfg(test)]
+use write::{drain_cancels, write_vectored_all, WriteBatch};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+
+    include!("session/tests.rs");
+}

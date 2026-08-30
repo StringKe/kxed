@@ -1,0 +1,208 @@
+#[cfg(test)]
+use super::admission::ConnectionProtocol;
+use super::admission::{ConnectionAdmission, CONNECTION_CAPACITY};
+use super::types::{Runtime, TrackedChildTask};
+use crate::Reject;
+use futures_util::FutureExt;
+use std::future::Future;
+use std::panic::AssertUnwindSafe;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Weak};
+
+impl Runtime {
+    pub(crate) fn handler_panicked(&self, protocol: &'static str, handler: &'static str) {
+        self.handler_panic.fetch_add(1, Ordering::Relaxed);
+        tracing::error!(
+            category = "panic",
+            status = "failed",
+            handler,
+            protocol,
+            lifecycle = "terminated",
+            "runtime child task failed"
+        );
+    }
+
+    pub(crate) fn task_failed(&self, error: String) {
+        self.ready.store(false, Ordering::SeqCst);
+        tracing::error!(error = %error, "kxed runtime task failed");
+        self.task_errors.lock().push(error);
+    }
+
+    pub(crate) fn close_connections(&self) {
+        let connections = self
+            .connections
+            .lock()
+            .values()
+            .filter_map(Weak::upgrade)
+            .collect::<Vec<_>>();
+        for connection in connections {
+            let _ = connection.close();
+        }
+    }
+
+    pub(crate) fn connections_added(&self, added: u64) {
+        if added == 0 {
+            return;
+        }
+        self.connection_count_add(added);
+        self.publish_connection_count();
+    }
+
+    pub(crate) fn connections_removed(&self, removed: u64) {
+        if removed == 0 {
+            return;
+        }
+        self.connection_count_sub(removed);
+        self.publish_connection_count();
+    }
+
+    pub(crate) fn connection_count_add(&self, added: u64) {
+        if added == 0 {
+            return;
+        }
+        let _ = self
+            .connection_count
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+                Some(count.saturating_add(added))
+            });
+    }
+
+    pub(crate) fn connection_count_sub(&self, removed: u64) {
+        if removed == 0 {
+            return;
+        }
+        let _ = self
+            .connection_count
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+                Some(count.saturating_sub(removed))
+            });
+    }
+
+    pub(crate) fn publish_connection_count(&self) {
+        if self
+            .connection_count_publishing
+            .swap(true, Ordering::AcqRel)
+        {
+            return;
+        }
+        loop {
+            let count = self.connection_count.load(Ordering::Acquire);
+            self.fabric.set_connection_count(count);
+            self.connection_count_publishing
+                .store(false, Ordering::Release);
+            if self.connection_count.load(Ordering::Acquire) == count
+                || self
+                    .connection_count_publishing
+                    .swap(true, Ordering::AcqRel)
+            {
+                return;
+            }
+        }
+    }
+
+    fn consume_completed_child_tasks(&self, reaped: usize) {
+        if reaped > 0 {
+            let _ = self.completed_child_tasks.fetch_update(
+                Ordering::AcqRel,
+                Ordering::Acquire,
+                |completed| Some(completed.saturating_sub(reaped)),
+            );
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reap_finished_child_tasks(&self) -> usize {
+        let reaped = self.child_tasks.lock().reap_finished();
+        self.consume_completed_child_tasks(reaped);
+        reaped
+    }
+
+    pub(super) fn reap_finished_child_tasks_if_hint(&self) -> usize {
+        let mut tasks = self.child_tasks.lock();
+        if self.completed_child_tasks.load(Ordering::Acquire) == 0 {
+            return 0;
+        }
+        let reaped = tasks.reap_finished();
+        drop(tasks);
+        self.consume_completed_child_tasks(reaped);
+        reaped
+    }
+
+    #[cfg(test)]
+    pub(crate) fn child_tasks_are_empty(&self) -> bool {
+        self.reap_finished_child_tasks();
+        self.child_tasks.lock().tasks.is_empty()
+    }
+
+    pub(crate) fn track_connection_task<F>(
+        self: &Arc<Self>,
+        future: F,
+        protocol: &'static str,
+        handler: &'static str,
+        admission: ConnectionAdmission,
+    ) -> bool
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let mut tasks = self.child_tasks.lock();
+        if !tasks.open || !self.is_operational() {
+            return false;
+        }
+        let mut reaped = 0;
+        if tasks.tasks.len() >= CONNECTION_CAPACITY {
+            reaped = tasks.reap_finished();
+            if tasks.tasks.len() >= CONNECTION_CAPACITY {
+                drop(tasks);
+                self.consume_completed_child_tasks(reaped);
+                return false;
+            }
+        }
+        let id = self.next_child_task.fetch_add(1, Ordering::Relaxed);
+        let runtime = Arc::downgrade(self);
+        let task = tokio::spawn(async move {
+            let panicked = AssertUnwindSafe(future).catch_unwind().await.is_err();
+            if let Some(runtime) = runtime.upgrade() {
+                if panicked {
+                    runtime.handler_panicked(protocol, handler);
+                }
+                runtime
+                    .completed_child_tasks
+                    .fetch_add(1, Ordering::Release);
+            }
+            admission
+        });
+        tasks.tasks.insert(id, TrackedChildTask::new(task));
+        drop(tasks);
+        self.consume_completed_child_tasks(reaped);
+        true
+    }
+
+    #[cfg(test)]
+    pub(crate) fn track_child_task<F>(
+        self: &Arc<Self>,
+        future: F,
+        protocol: &'static str,
+        handler: &'static str,
+    ) -> bool
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let kind = if protocol == "websocket" {
+            ConnectionProtocol::WebSocket
+        } else {
+            ConnectionProtocol::Tcp
+        };
+        let Ok(admission) = self.try_admit_connection(kind) else {
+            return false;
+        };
+        self.track_connection_task(future, protocol, handler, admission)
+    }
+}
+
+pub(crate) fn reject_status(reject: Reject) -> u16 {
+    match reject {
+        Reject::Busy | Reject::Closed | Reject::PeerDead => 503,
+        Reject::NoRoute => 404,
+        Reject::TooLarge => 413,
+    }
+}

@@ -1,0 +1,201 @@
+pub(crate) mod http;
+mod sockets;
+mod websocket;
+
+use anyhow::{bail, Result};
+use std::time::{Duration, Instant};
+
+pub struct Options {
+    pub host: String,
+    pub http_host: String,
+    pub public_only: bool,
+    pub public_metrics_denied: bool,
+    pub min_mapper_pids: usize,
+    pub http_port: u16,
+    pub tcp_port: u16,
+    pub udp_port: u16,
+    pub wait_for_cron: bool,
+}
+
+pub fn run_cli(args: Vec<String>) -> Result<()> {
+    let Some(options) = Options::parse(args)? else {
+        print_help();
+        return Ok(());
+    };
+    run(&options)
+}
+
+pub fn run(options: &Options) -> Result<()> {
+    http::check(options)?;
+    websocket::check(options)?;
+    sockets::check_tcp(options)?;
+    sockets::check_udp(options)?;
+    if options.wait_for_cron {
+        http::check_cron(options)?;
+    }
+    println!(
+        "PASS: HTTP, WebSocket, TCP, UDP, immediate/delayed Task, MapReduce, Event and Presence protocol smoke"
+    );
+    Ok(())
+}
+
+impl Options {
+    fn parse(args: Vec<String>) -> Result<Option<Self>> {
+        let mut options = Parsed::default();
+        let mut arguments = args.into_iter();
+        while let Some(argument) = arguments.next() {
+            let (key, inline) = argument
+                .split_once('=')
+                .map_or((argument.as_str(), None), |(key, value)| (key, Some(value)));
+            match key {
+                "--help" | "-h" => return Ok(None),
+                "--public-metrics-denied" => flag(inline, &mut options.metrics_denied)?,
+                "--wait-for-cron" => flag(inline, &mut options.wait_for_cron)?,
+                "--host" => options.host = Some(value(key, inline, &mut arguments)?),
+                "--http-host" => options.http_host = Some(value(key, inline, &mut arguments)?),
+                "--public-only" => flag(inline, &mut options.public_only)?,
+                "--http-port" => options.http_port = Some(port(key, inline, &mut arguments)?),
+                "--tcp-port" => options.tcp_port = Some(port(key, inline, &mut arguments)?),
+                "--udp-port" => options.udp_port = Some(port(key, inline, &mut arguments)?),
+                "--min-mapper-pids" => {
+                    options.min_mapper_pids = Some(positive(key, inline, &mut arguments)?)
+                }
+                _ => bail!("unknown protocol-smoke option: {argument}"),
+            }
+        }
+        let host = options.host.unwrap_or_else(|| "127.0.0.1".to_owned());
+        Ok(Some(Self {
+            http_host: options.http_host.unwrap_or_else(|| host.clone()),
+            host,
+            public_only: options.public_only,
+            public_metrics_denied: options.metrics_denied,
+            min_mapper_pids: options.min_mapper_pids.unwrap_or(1),
+            http_port: options
+                .http_port
+                .ok_or_else(|| anyhow::anyhow!("--http-port is required"))?,
+            tcp_port: options
+                .tcp_port
+                .ok_or_else(|| anyhow::anyhow!("--tcp-port is required"))?,
+            udp_port: options
+                .udp_port
+                .ok_or_else(|| anyhow::anyhow!("--udp-port is required"))?,
+            wait_for_cron: options.wait_for_cron,
+        }))
+    }
+}
+
+#[derive(Default)]
+struct Parsed {
+    host: Option<String>,
+    http_host: Option<String>,
+    public_only: bool,
+    metrics_denied: bool,
+    http_port: Option<u16>,
+    tcp_port: Option<u16>,
+    udp_port: Option<u16>,
+    min_mapper_pids: Option<usize>,
+    wait_for_cron: bool,
+}
+
+fn flag(value: Option<&str>, destination: &mut bool) -> Result<()> {
+    if value.is_some() {
+        bail!("boolean flags do not accept a value");
+    }
+    *destination = true;
+    Ok(())
+}
+
+fn value(
+    name: &str,
+    inline: Option<&str>,
+    arguments: &mut impl Iterator<Item = String>,
+) -> Result<String> {
+    inline
+        .map(str::to_owned)
+        .or_else(|| arguments.next())
+        .ok_or_else(|| anyhow::anyhow!("{name} requires a value"))
+}
+
+fn port(
+    name: &str,
+    inline: Option<&str>,
+    arguments: &mut impl Iterator<Item = String>,
+) -> Result<u16> {
+    value(name, inline, arguments)?
+        .parse()
+        .map_err(|error| anyhow::anyhow!("invalid {name}: {error}"))
+}
+
+fn positive(
+    name: &str,
+    inline: Option<&str>,
+    arguments: &mut impl Iterator<Item = String>,
+) -> Result<usize> {
+    let parsed = value(name, inline, arguments)?
+        .parse::<usize>()
+        .map_err(|error| anyhow::anyhow!("invalid {name}: {error}"))?;
+    if parsed == 0 {
+        bail!("{name} must be positive");
+    }
+    Ok(parsed)
+}
+
+pub(crate) fn retry<T>(
+    description: &str,
+    timeout: Duration,
+    mut operation: impl FnMut() -> Result<T>,
+) -> Result<T> {
+    let deadline = Instant::now() + timeout;
+    let mut last_error = None;
+    while Instant::now() < deadline {
+        match operation() {
+            Ok(value) => return Ok(value),
+            Err(error) => {
+                last_error = Some(error);
+                std::thread::sleep(Duration::from_millis(250));
+            }
+        }
+    }
+    let error = last_error
+        .map(|error| format!("{error:#}"))
+        .unwrap_or_else(|| "operation was not attempted".to_owned());
+    bail!("{description} did not become ready: {error}")
+}
+
+fn print_help() {
+    println!(
+        "{}",
+        concat!(
+            "cargo xtask protocol-smoke \\\n",
+            "  --http-port <port> --tcp-port <port> --udp-port <port> \\\n",
+            "  [--host <host>] [--http-host <host>] [--public-only] \\\n",
+            "  [--public-metrics-denied] [--wait-for-cron] [--min-mapper-pids <count>]"
+        )
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mapper_pid_threshold_is_positive_and_configurable() {
+        let options = Options::parse(vec![
+            "--http-port=1".to_owned(),
+            "--tcp-port=2".to_owned(),
+            "--udp-port=3".to_owned(),
+            "--min-mapper-pids=2".to_owned(),
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(options.min_mapper_pids, 2);
+
+        let invalid = Options::parse(vec![
+            "--http-port=1".to_owned(),
+            "--tcp-port=2".to_owned(),
+            "--udp-port=3".to_owned(),
+            "--min-mapper-pids=0".to_owned(),
+        ]);
+        assert!(invalid.is_err());
+    }
+}
