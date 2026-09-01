@@ -1,9 +1,35 @@
 use super::{CronAdmissionDone, CronPending};
+use crate::metrics::CronOccurrenceOutcome;
 use crate::runtime::{admit_encoded_root, EncodedRoot, RuntimeShared};
-use crate::{IdempotencyKey, TaskId, TaskOrigin};
+use crate::{IdempotencyKey, TaskId, TaskOrigin, TaskSubmitError};
 use std::sync::Arc;
 use std::time::SystemTime;
 use tokio::time::Instant;
+
+/// admission 失败按能否自愈分流：能自愈的等下一个 due instant 再试，
+/// 不能自愈的说明 schedule 本身（契约、参数）已经失效，必须停用。
+enum AdmissionFailure {
+    Transient,
+    Permanent,
+}
+
+/// 判定依据：cron 模板在 `schedule_cron` 时已经过 `validate_cron_for` 与 payload
+/// 编码校验，occurrence admission 阶段能看到的错误只剩运行期容量/时序问题（瞬时）
+/// 与结构性问题（永久，即使当前 admit_encoded_root 路径尚未产出也要归类完整）。
+fn classify(error: &TaskSubmitError) -> AdmissionFailure {
+    match error {
+        TaskSubmitError::Closed
+        | TaskSubmitError::AdmissionTimeout
+        | TaskSubmitError::IdempotencyConflict => AdmissionFailure::Transient,
+        TaskSubmitError::TooLarge
+        | TaskSubmitError::ForbiddenOrigin
+        | TaskSubmitError::CancelledBeforeAdmission
+        | TaskSubmitError::NoExecutor
+        | TaskSubmitError::InvalidTrigger(_)
+        | TaskSubmitError::InvalidOptions(_)
+        | TaskSubmitError::Serialization => AdmissionFailure::Permanent,
+    }
+}
 
 pub(crate) async fn admit_occurrence(
     shared: Arc<RuntimeShared>,
@@ -43,17 +69,43 @@ pub(crate) async fn admit_occurrence(
         options: pending.options.clone(),
     };
     let admission_deadline = Instant::now() + shared.settings.admission_deadline;
-    let admitted = tokio::select! {
+    let outcome = tokio::select! {
         biased;
-        admitted = admit_encoded_root(&shared, root, admission_deadline) => admitted.ok(),
+        result = admit_encoded_root(&shared, root, admission_deadline) => Some(result),
         _ = pending.record.cancelled() => None,
     };
-    let Some(admitted) = admitted else {
+    let Some(outcome) = outcome else {
         shared.cron.abandon(&pending.record);
         shared.notify.notify_one();
         return CronAdmissionDone::Retry;
     };
-    shared.cron.publish(&pending, &admitted.entry, slot);
+    let admitted = match outcome {
+        Ok(admitted) => admitted,
+        Err(error) => {
+            match classify(&error) {
+                AdmissionFailure::Transient => {
+                    pending.record.skip_admission(pending.scheduled);
+                    shared
+                        .metrics
+                        .record_occurrence(CronOccurrenceOutcome::Skipped);
+                }
+                AdmissionFailure::Permanent => {
+                    pending.record.reject_admission();
+                    shared
+                        .metrics
+                        .record_occurrence(CronOccurrenceOutcome::Cancelled);
+                }
+            }
+            shared.notify.notify_one();
+            return CronAdmissionDone::Retry;
+        }
+    };
+    let accepted = shared.cron.publish(&pending, &admitted.entry, slot);
+    shared.metrics.record_occurrence(if accepted {
+        CronOccurrenceOutcome::Accepted
+    } else {
+        CronOccurrenceOutcome::Cancelled
+    });
     shared.notify.notify_one();
     CronAdmissionDone::Accepted
 }

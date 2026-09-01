@@ -26,8 +26,8 @@ pub(crate) use config::{
 };
 pub use config::{
     MAX_HTTP_IN_FLIGHT_LIMIT, MAX_TASK_ADMISSION_TIMEOUT_LIMIT, MAX_TASK_CONCURRENCY_LIMIT,
-    MAX_TASK_SCHEDULED_CAPACITY_LIMIT, MAX_TASK_SCHEDULED_HORIZON_LIMIT,
-    MAX_UDP_IDLE_TIMEOUT_LIMIT,
+    MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT, MAX_TASK_SCHEDULED_CAPACITY_LIMIT,
+    MAX_TASK_SCHEDULED_HORIZON_LIMIT, MAX_UDP_IDLE_TIMEOUT_LIMIT,
 };
 pub(crate) use kernel::{FabricKernel, FabricState, RuntimeOwner};
 pub(crate) use lifecycle::{active_runtime_weak, install_active_runtime};

@@ -10,11 +10,9 @@ use support::EchoTask;
 
 #[tokio::test]
 async fn plugin_exposes_local_service_and_joins_scheduler_on_shutdown() {
-    let settings = TaskSettings {
-        scheduled_horizon: Duration::from_secs(60),
-        control_deadline: Duration::from_secs(2),
-        ..TaskSettings::default()
-    };
+    let mut settings = TaskSettings::default();
+    settings.scheduled_horizon = Duration::from_secs(60);
+    settings.control_deadline = Duration::from_secs(2);
     let mut app = PluginHarness::new()
         .plugin(TaskPlugin::new(settings))
         .boot()

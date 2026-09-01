@@ -31,32 +31,24 @@ fn graph_settings_and_result_ttl_relationships_fail_closed() {
         TaskSettings::default().result_ttl,
         Duration::from_secs(5 * 60)
     );
-    let limits = TaskSettings {
-        result_ttl: Duration::from_secs(24 * 60 * 60 + 1),
-        ..TaskSettings::default()
-    };
+    let mut limits = TaskSettings::default();
+    limits.result_ttl = Duration::from_secs(24 * 60 * 60 + 1);
     assert_eq!(
         limits.validate(),
         Err(TaskSettingsError {
             field: "result_ttl"
         })
     );
-    let defaults = TaskSettings::default();
-    let limits = TaskSettings {
-        graph_reorder_window: defaults.graph_per_root_in_flight - 1,
-        ..defaults
-    };
+    let mut limits = TaskSettings::default();
+    limits.graph_reorder_window = limits.graph_per_root_in_flight - 1;
     assert_eq!(
         limits.validate(),
         Err(TaskSettingsError {
             field: "graph_capacity_relationship"
         })
     );
-    let defaults = TaskSettings::default();
-    let limits = TaskSettings {
-        graph_per_root_children: defaults.graph_child_items + 1,
-        ..defaults
-    };
+    let mut limits = TaskSettings::default();
+    limits.graph_per_root_children = limits.graph_child_items + 1;
     assert_eq!(
         limits.validate(),
         Err(TaskSettingsError {

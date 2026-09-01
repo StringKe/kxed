@@ -62,11 +62,7 @@ impl CronRecord {
 
     pub(super) fn retain_failed_admission(&self, pending: &CronPending, task_id: TaskId) {
         let mut state = self.lock();
-        state.active = false;
-        state.admitting = false;
-        state.next_system = None;
-        state.next_due = None;
-        state.template.take();
+        deactivate(&mut state);
         if !state
             .occurrences
             .iter()
@@ -84,6 +80,32 @@ impl CronRecord {
         drop(state);
         self.cancelled.store(true, Ordering::Release);
         self.cancel_notify.notify_waiters();
+    }
+
+    /// 永久性 admission 错误（契约不存在、参数非法等重试无法自愈）：整条 schedule 停用，
+    /// 与 `retain_failed_admission` 的 kill 语义一致，但没有已创建的 occurrence 需要记账。
+    pub(super) fn reject_admission(&self) {
+        let mut state = self.lock();
+        deactivate(&mut state);
+        drop(state);
+        self.cancelled.store(true, Ordering::Release);
+        self.cancel_notify.notify_waiters();
+    }
+
+    /// 瞬时性 admission 错误（队列满、admission 超时等）：放弃这一次 occurrence，
+    /// 把 cursor 推进到下一个 due instant，schedule 保持 active 以便下次自然重试。
+    pub(super) fn skip_admission(&self, scheduled: SystemTime) {
+        let mut state = self.lock();
+        if !state.admitting || state.next_system != Some(scheduled) {
+            return;
+        }
+        let next = next_after(&state.schedule, scheduled);
+        state.next_due = next.and_then(|next| {
+            let delay = next.duration_since(scheduled).ok()?;
+            state.next_due?.checked_add(delay)
+        });
+        state.next_system = next;
+        state.admitting = false;
     }
 
     pub(super) fn cancel(&self) -> bool {
@@ -131,6 +153,15 @@ impl CronRecord {
     fn lock(&self) -> std::sync::MutexGuard<'_, super::CronRecordState> {
         self.state.lock().unwrap_or_else(|error| error.into_inner())
     }
+}
+
+/// `retain_failed_admission` 与 `reject_admission` 共用的永久停用状态迁移。
+fn deactivate(state: &mut super::CronRecordState) {
+    state.active = false;
+    state.admitting = false;
+    state.next_system = None;
+    state.next_due = None;
+    state.template.take();
 }
 
 fn next_after(schedule: &cron::Schedule, after: SystemTime) -> Option<SystemTime> {

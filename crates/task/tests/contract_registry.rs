@@ -13,12 +13,11 @@ use std::time::Duration;
 use support::{options, CountingTask, EchoTask, SERIALIZATIONS, SERIAL_TEST};
 
 fn settings() -> TaskSettings {
-    TaskSettings {
-        scheduled_horizon: Duration::from_secs(30),
-        admission_deadline: Duration::from_secs(2),
-        control_deadline: Duration::from_secs(2),
-        ..TaskSettings::default()
-    }
+    let mut settings = TaskSettings::default();
+    settings.scheduled_horizon = Duration::from_secs(30);
+    settings.admission_deadline = Duration::from_secs(2);
+    settings.control_deadline = Duration::from_secs(2);
+    settings
 }
 
 #[test]

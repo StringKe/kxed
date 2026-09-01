@@ -11,20 +11,19 @@ use support::{
 };
 
 fn settings() -> TaskSettings {
-    TaskSettings {
-        ready_items: 2,
-        ready_bytes: 2_048,
-        running_concurrency: 1,
-        graph_per_root_in_flight: 1,
-        result_items: 2,
-        result_bytes: 2_048,
-        result_ttl: Duration::from_secs(2),
-        idempotency_items: 2,
-        idempotency_key_bytes: 64,
-        admission_deadline: Duration::from_secs(1),
-        control_deadline: Duration::from_secs(1),
-        ..TaskSettings::default()
-    }
+    let mut settings = TaskSettings::default();
+    settings.ready_items = 2;
+    settings.ready_bytes = 2_048;
+    settings.running_concurrency = 1;
+    settings.graph_per_root_in_flight = 1;
+    settings.result_items = 2;
+    settings.result_bytes = 2_048;
+    settings.result_ttl = Duration::from_secs(2);
+    settings.idempotency_items = 2;
+    settings.idempotency_key_bytes = 64;
+    settings.admission_deadline = Duration::from_secs(1);
+    settings.control_deadline = Duration::from_secs(1);
+    settings
 }
 
 fn keyed(value: &str, limit: usize) -> TaskOptions {

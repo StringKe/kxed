@@ -133,12 +133,19 @@ impl<T: TaskSpec> CronControl<T> for LocalCronControl<T> {
             if self.owner.runtime.done.load(Ordering::Acquire) {
                 return Err(CronControlError::Closed);
             }
-            Ok(self
+            let outcome = self
                 .owner
                 .runtime
                 .cron
                 .cancel(self.record.id)
-                .unwrap_or(CronCancelOutcome::AlreadyCancelled))
+                .unwrap_or(CronCancelOutcome::AlreadyCancelled);
+            if outcome == CronCancelOutcome::Cancelled {
+                self.owner
+                    .runtime
+                    .metrics
+                    .record_occurrence(crate::metrics::CronOccurrenceOutcome::Cancelled);
+            }
+            Ok(outcome)
         })
     }
 

@@ -1,0 +1,186 @@
+use super::{run_stage, GraphWorkerDone, StageResult};
+use crate::entry::StoredOutcome;
+use crate::graph::{store_child_result, ChildResultInput, ChildWork, GraphRoot};
+use crate::runtime::{Execution, RuntimeShared};
+use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::Instant;
+
+pub(in crate::runtime) fn run_child(
+    root: Arc<GraphRoot>,
+    work: ChildWork,
+    adapter: Arc<dyn TaskRouteAdapter>,
+    default_remote_deadline: Duration,
+) -> TaskFuture<'static, GraphWorkerDone> {
+    Box::pin(async move {
+        let context = TaskContext::new(
+            work.id.context_id(),
+            work.attempt,
+            TaskMode::Normal,
+            root.origin.clone(),
+            root.context_deadline,
+            root.entry.cancellation.clone(),
+            root.idempotency_key.clone(),
+        );
+        let kind = work.kind;
+        let runner = work.runner.clone();
+        let payload = work.payload.clone();
+        let result_limit = work.result_limit;
+        let remote_deadline = crate::runtime::dispatch::remote_deadline(
+            Instant::now(),
+            root.deadline,
+            root.retry.attempt_timeout(),
+            default_remote_deadline,
+        );
+        let future = Box::pin(async move {
+            crate::runtime::dispatch::run(
+                adapter,
+                kind,
+                runner,
+                payload,
+                context,
+                result_limit,
+                remote_deadline,
+            )
+            .await
+        });
+        let result = match run_stage(&root, future, root.retry.attempt_timeout()).await {
+            StageResult::Value(Ok(execution)) => StageResult::Value(execution),
+            StageResult::Value(Err(())) | StageResult::Lost => StageResult::Lost,
+            StageResult::Cancelled => StageResult::Cancelled,
+            StageResult::Deadline => StageResult::Deadline,
+            StageResult::AttemptTimeout => StageResult::AttemptTimeout,
+            StageResult::Panic => StageResult::Panic,
+        };
+        GraphWorkerDone::Child(root, Box::new(work), result)
+    })
+}
+
+pub(super) fn finish_child(
+    shared: &RuntimeShared,
+    root: Arc<GraphRoot>,
+    work: Box<ChildWork>,
+    result: StageResult<Execution>,
+) {
+    if root.is_closed() {
+        return;
+    }
+    if matches!(result, StageResult::Cancelled) {
+        shared.finish_graph(root, TaskStatus::Cancelled, StoredOutcome::Cancelled);
+        return;
+    }
+    if matches!(result, StageResult::Deadline) {
+        shared.finish_graph(
+            root,
+            TaskStatus::DeadlineExceeded,
+            StoredOutcome::DeadlineExceeded,
+        );
+        return;
+    }
+    if let Some(failure) = retryable(&result) {
+        match retry_child(shared, &root, work, failure) {
+            Ok(()) => return,
+            Err(returned) => return finish_terminal_child(shared, root, returned, result),
+        }
+    }
+    finish_terminal_child(shared, root, work, result);
+}
+
+fn finish_terminal_child(
+    shared: &RuntimeShared,
+    root: Arc<GraphRoot>,
+    work: Box<ChildWork>,
+    result: StageResult<Execution>,
+) {
+    let work = *work;
+    let (status, outcome) = terminal_child(&work, result);
+    let id = work.id;
+    let attempt = work.attempt;
+    let attempts = attempt.saturating_add(1);
+    let (status, stored) = store_child_result(ChildResultInput {
+        kind: work.kind,
+        version: work.version,
+        key: work.key,
+        attempts,
+        result_lease: work.result_lease,
+        graph_lease: work.graph_lease,
+        root_lease: work.root_lease,
+        status,
+        outcome,
+    });
+    root.finish_child(id, attempt, status, stored);
+    shared.settle_graphs(Instant::now());
+}
+
+fn retryable(result: &StageResult<Execution>) -> Option<RetryableFailure> {
+    match result {
+        StageResult::AttemptTimeout => Some(RetryableFailure::AttemptTimeout),
+        StageResult::Panic => Some(RetryableFailure::Panic),
+        StageResult::Value(Execution::Codec) => Some(RetryableFailure::Codec),
+        StageResult::Value(Execution::Business(_)) => Some(RetryableFailure::Business),
+        _ => None,
+    }
+}
+
+fn retry_child(
+    shared: &RuntimeShared,
+    root: &Arc<GraphRoot>,
+    mut work: Box<ChildWork>,
+    failure: RetryableFailure,
+) -> Result<(), Box<ChildWork>> {
+    if shared.draining.load(Ordering::Acquire)
+        || !root.retry.retries(failure)
+        || work.attempt.saturating_add(1) >= root.retry.max_attempts()
+    {
+        return Err(work);
+    }
+    let due = Instant::now() + root.retry.backoff();
+    if root.deadline.is_some_and(|deadline| due >= deadline) {
+        return Err(work);
+    }
+    work.attempt += 1;
+    root.retry_child(due, *work);
+    Ok(())
+}
+
+fn terminal_child(work: &ChildWork, result: StageResult<Execution>) -> (TaskStatus, StoredOutcome) {
+    match result {
+        StageResult::Value(Execution::Success(bytes)) => {
+            (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes))
+        }
+        StageResult::Value(Execution::Business(bytes)) if work.attempt > 0 => (
+            TaskStatus::Failed,
+            StoredOutcome::RetryExhausted {
+                attempts: work.attempt + 1,
+                last: bytes,
+            },
+        ),
+        StageResult::Value(Execution::Business(bytes)) => {
+            (TaskStatus::Failed, StoredOutcome::FailedBusiness(bytes))
+        }
+        StageResult::AttemptTimeout => (
+            TaskStatus::Failed,
+            StoredOutcome::FailedAttemptTimeout {
+                attempt: work.attempt,
+            },
+        ),
+        StageResult::Panic => (TaskStatus::Failed, StoredOutcome::FailedPanic),
+        StageResult::Value(Execution::ResultTooLarge) => (
+            TaskStatus::Failed,
+            StoredOutcome::FailedResultTooLarge {
+                limit: work.result_limit,
+            },
+        ),
+        StageResult::Value(Execution::Codec | Execution::Reduce(_)) => {
+            (TaskStatus::Failed, StoredOutcome::FailedCodec)
+        }
+        StageResult::Cancelled => (TaskStatus::Cancelled, StoredOutcome::Cancelled),
+        StageResult::Deadline => (
+            TaskStatus::DeadlineExceeded,
+            StoredOutcome::DeadlineExceeded,
+        ),
+        StageResult::Lost => (TaskStatus::Lost, StoredOutcome::Lost),
+    }
+}

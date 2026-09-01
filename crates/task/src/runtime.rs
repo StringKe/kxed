@@ -1,5 +1,5 @@
 use crate::capacity::{BytePool, CapacityPool};
-use crate::entry::{Entry, StoredOutcome, WorkItem};
+use crate::entry::{Entry, StoredOutcome};
 use crate::graph::GraphRoot;
 use crate::idempotency::IdempotencyLedger;
 use crate::metrics::TaskMetrics;
@@ -12,7 +12,6 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, RwLock, Weak};
 use tokio::sync::Notify;
-use tokio::time::Instant;
 
 mod admission;
 mod cleanup;
@@ -23,6 +22,7 @@ mod graph;
 mod graph_worker;
 mod metrics;
 mod queues;
+mod shared_pools;
 mod worker;
 pub(crate) use admission::{admit_encoded_root, EncodedRoot};
 pub(crate) use cron::{
@@ -167,30 +167,6 @@ impl RuntimeShared {
         entry
     }
 
-    pub fn push_ready(&self, entry: Arc<Entry>) {
-        self.ready
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .push(entry);
-        self.notify.notify_one();
-    }
-
-    pub fn push_scheduled(&self, due: Instant, entry: Arc<Entry>) {
-        self.scheduled
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .push(due, entry);
-        self.notify.notify_one();
-    }
-
-    pub fn push_retry(&self, due: Instant, entry: Arc<Entry>) {
-        self.retry
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .push(due, entry);
-        self.notify.notify_one();
-    }
-
     pub fn cancel(&self, entry: &Arc<Entry>) -> CancelOutcome {
         let Some((_, wire)) =
             ResultLedger::prepare(entry, TaskStatus::Cancelled, StoredOutcome::Cancelled)
@@ -233,111 +209,5 @@ impl RuntimeShared {
             .mark_terminal(entry.id, retention.generation, retention.expires);
         self.metrics.record_terminal(entry.mode, status);
         true
-    }
-
-    fn remove_waiting(&self, id: TaskId) {
-        self.ready
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .remove(id);
-        self.scheduled
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .remove(id);
-        self.retry
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .remove(id);
-    }
-
-    pub(super) fn pop_ready(&self) -> Option<(Arc<Entry>, WorkItem)> {
-        self.ready
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .pop()
-    }
-
-    pub(super) fn pop_due(&self, now: Instant) -> Option<(Arc<Entry>, WorkItem)> {
-        self.scheduled
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .pop_due(now)
-    }
-
-    pub(super) fn promote_retries(&self, now: Instant) {
-        let ready = self
-            .retry
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .promote_due(now);
-        for entry in ready {
-            self.push_ready(entry);
-        }
-    }
-
-    pub(super) fn expire_ready_deadlines(&self, now: Instant) {
-        let entries = self
-            .ready
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .expire_due(now);
-        for entry in entries {
-            self.finish(
-                entry,
-                TaskStatus::DeadlineExceeded,
-                StoredOutcome::DeadlineExceeded,
-            );
-        }
-    }
-
-    pub(super) fn start_running(&self, entry: Arc<Entry>) {
-        self.metrics.record_started(entry.mode, &entry.origin);
-        self.running
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .insert(entry.id, entry);
-    }
-
-    pub(super) fn stop_running(&self, id: TaskId) {
-        self.running
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .remove(&id);
-    }
-
-    pub(super) fn next_timer(
-        &self,
-        include_scheduled: bool,
-        include_cron: bool,
-    ) -> Option<Instant> {
-        let scheduled = include_scheduled
-            .then(|| {
-                self.scheduled
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .next_due()
-            })
-            .flatten();
-        let ready = self
-            .ready
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .next_deadline();
-        let retry = self
-            .retry
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .next_due();
-        let result = self
-            .ledger
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .next_expiry();
-        let graph = self.next_graph_timer();
-        let cron = include_cron.then(|| self.cron.next_due()).flatten();
-        [scheduled, ready, retry, result, graph, cron]
-            .into_iter()
-            .flatten()
-            .min()
     }
 }

@@ -78,8 +78,11 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                 shared.start_running(entry.clone());
                 if work.runner.mode() == crate::TaskMode::Normal {
                     let adapter = shared.adapter.clone();
+                    let default_remote_deadline = shared.settings.remote_execute_deadline;
                     workers.push(Box::pin(async move {
-                        SchedulerDone::Normal(Box::new(run_worker(entry, work, adapter).await))
+                        SchedulerDone::Normal(Box::new(
+                            run_worker(entry, work, adapter, default_remote_deadline).await,
+                        ))
                     }));
                 } else {
                     let job = shared.start_graph(entry, work);
@@ -91,8 +94,11 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             }
             if let Some((root, work)) = shared.pop_graph_child(now) {
                 let adapter = shared.adapter.clone();
+                let default_remote_deadline = shared.settings.remote_execute_deadline;
                 workers.push(Box::pin(async move {
-                    SchedulerDone::Graph(run_child(root, work, adapter).await)
+                    SchedulerDone::Graph(
+                        run_child(root, work, adapter, default_remote_deadline).await,
+                    )
                 }));
                 continue;
             }

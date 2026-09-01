@@ -159,8 +159,9 @@ pub(crate) use runtime::{
 pub(crate) use runtime::{wait_for_shutdown_signal, wait_for_watch, RuntimeConfigParts};
 pub use runtime::{
     RuntimeConfig, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_TASK_ADMISSION_TIMEOUT_LIMIT,
-    MAX_TASK_CONCURRENCY_LIMIT, MAX_TASK_SCHEDULED_CAPACITY_LIMIT,
-    MAX_TASK_SCHEDULED_HORIZON_LIMIT, MAX_UDP_IDLE_TIMEOUT_LIMIT,
+    MAX_TASK_CONCURRENCY_LIMIT, MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT,
+    MAX_TASK_SCHEDULED_CAPACITY_LIMIT, MAX_TASK_SCHEDULED_HORIZON_LIMIT,
+    MAX_UDP_IDLE_TIMEOUT_LIMIT,
 };
 pub(crate) use serialization::postcard_bytes_with_limit;
 #[doc(hidden)]

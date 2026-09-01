@@ -8,32 +8,32 @@ use support::graph::{ChildBehavior, GraphChild, MapPlan};
 use support::settle;
 
 fn settings() -> TaskSettings {
-    TaskSettings {
-        ready_items: 8,
-        ready_bytes: 16_384,
-        scheduled_items: 8,
-        scheduled_bytes: 16_384,
-        scheduled_horizon: Duration::from_secs(60),
-        running_concurrency: 2,
-        result_items: 8,
-        result_bytes: 16_384,
-        result_ttl: Duration::from_secs(30),
-        idempotency_items: 8,
-        idempotency_key_bytes: 1_024,
-        cron_schedules: 4,
-        cron_occurrences: 4,
-        graph_child_items: 4,
-        graph_child_payload_bytes: 4_096,
-        graph_child_result_items: 4,
-        graph_child_result_bytes: 4_096,
-        graph_per_root_children: 1,
-        graph_per_root_in_flight: 1,
-        graph_per_root_bytes: 1_024,
-        graph_total_bytes: 4_096,
-        graph_reorder_window: 1,
-        admission_deadline: Duration::from_secs(2),
-        control_deadline: Duration::from_secs(2),
-    }
+    let mut settings = TaskSettings::default();
+    settings.ready_items = 8;
+    settings.ready_bytes = 16_384;
+    settings.scheduled_items = 8;
+    settings.scheduled_bytes = 16_384;
+    settings.scheduled_horizon = Duration::from_secs(60);
+    settings.running_concurrency = 2;
+    settings.result_items = 8;
+    settings.result_bytes = 16_384;
+    settings.result_ttl = Duration::from_secs(30);
+    settings.idempotency_items = 8;
+    settings.idempotency_key_bytes = 1_024;
+    settings.cron_schedules = 4;
+    settings.cron_occurrences = 4;
+    settings.graph_child_items = 4;
+    settings.graph_child_payload_bytes = 4_096;
+    settings.graph_child_result_items = 4;
+    settings.graph_child_result_bytes = 4_096;
+    settings.graph_per_root_children = 1;
+    settings.graph_per_root_in_flight = 1;
+    settings.graph_per_root_bytes = 1_024;
+    settings.graph_total_bytes = 4_096;
+    settings.graph_reorder_window = 1;
+    settings.admission_deadline = Duration::from_secs(2);
+    settings.control_deadline = Duration::from_secs(2);
+    settings
 }
 
 fn options() -> TaskOptions {

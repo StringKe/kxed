@@ -8,32 +8,32 @@ use std::time::Duration;
 use support::{gate, options, settle, wait_for, EchoTask, GateTask};
 
 fn settings() -> TaskSettings {
-    TaskSettings {
-        ready_items: 4,
-        ready_bytes: 1_024,
-        scheduled_items: 4,
-        scheduled_bytes: 1_024,
-        scheduled_horizon: Duration::from_secs(300),
-        running_concurrency: 1,
-        result_items: 4,
-        result_bytes: 1_024,
-        result_ttl: Duration::from_secs(30),
-        idempotency_items: 8,
-        idempotency_key_bytes: 1_024,
-        cron_schedules: 4,
-        cron_occurrences: 4,
-        graph_child_items: 8,
-        graph_child_payload_bytes: 8_192,
-        graph_child_result_items: 8,
-        graph_child_result_bytes: 8_192,
-        graph_per_root_children: 4,
-        graph_per_root_in_flight: 1,
-        graph_per_root_bytes: 8_192,
-        graph_total_bytes: 16_384,
-        graph_reorder_window: 2,
-        admission_deadline: Duration::from_secs(2),
-        control_deadline: Duration::from_secs(2),
-    }
+    let mut settings = TaskSettings::default();
+    settings.ready_items = 4;
+    settings.ready_bytes = 1_024;
+    settings.scheduled_items = 4;
+    settings.scheduled_bytes = 1_024;
+    settings.scheduled_horizon = Duration::from_secs(300);
+    settings.running_concurrency = 1;
+    settings.result_items = 4;
+    settings.result_bytes = 1_024;
+    settings.result_ttl = Duration::from_secs(30);
+    settings.idempotency_items = 8;
+    settings.idempotency_key_bytes = 1_024;
+    settings.cron_schedules = 4;
+    settings.cron_occurrences = 4;
+    settings.graph_child_items = 8;
+    settings.graph_child_payload_bytes = 8_192;
+    settings.graph_child_result_items = 8;
+    settings.graph_child_result_bytes = 8_192;
+    settings.graph_per_root_children = 4;
+    settings.graph_per_root_in_flight = 1;
+    settings.graph_per_root_bytes = 8_192;
+    settings.graph_total_bytes = 16_384;
+    settings.graph_reorder_window = 2;
+    settings.admission_deadline = Duration::from_secs(2);
+    settings.control_deadline = Duration::from_secs(2);
+    settings
 }
 
 fn blocked(id: u64, padding: usize) -> GateTask {

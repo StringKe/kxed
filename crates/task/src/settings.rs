@@ -2,6 +2,7 @@ use std::fmt::{Display, Formatter};
 use std::time::Duration;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TaskSettings {
     pub ready_items: usize,
     pub ready_bytes: usize,
@@ -27,6 +28,7 @@ pub struct TaskSettings {
     pub graph_reorder_window: usize,
     pub admission_deadline: Duration,
     pub control_deadline: Duration,
+    pub remote_execute_deadline: Duration,
 }
 
 impl Default for TaskSettings {
@@ -56,6 +58,7 @@ impl Default for TaskSettings {
             graph_reorder_window: 64,
             admission_deadline: Duration::from_secs(1),
             control_deadline: Duration::from_secs(1),
+            remote_execute_deadline: Duration::from_secs(5),
         }
     }
 }
@@ -101,6 +104,7 @@ impl TaskSettings {
             ("result_ttl", self.result_ttl),
             ("admission_deadline", self.admission_deadline),
             ("control_deadline", self.control_deadline),
+            ("remote_execute_deadline", self.remote_execute_deadline),
         ] {
             if value.is_zero() {
                 return Err(TaskSettingsError { field });
@@ -125,6 +129,11 @@ impl TaskSettings {
         if self.result_ttl > Duration::from_secs(24 * 60 * 60) {
             return Err(TaskSettingsError {
                 field: "result_ttl",
+            });
+        }
+        if self.remote_execute_deadline > Duration::from_secs(24 * 60 * 60) {
+            return Err(TaskSettingsError {
+                field: "remote_execute_deadline",
             });
         }
         if self.graph_per_root_children > self.graph_child_items

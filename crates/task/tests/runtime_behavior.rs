@@ -13,32 +13,32 @@ use support::{
 };
 
 fn settings() -> TaskSettings {
-    TaskSettings {
-        ready_items: 8,
-        ready_bytes: 4_096,
-        scheduled_items: 8,
-        scheduled_bytes: 4_096,
-        scheduled_horizon: Duration::from_secs(300),
-        running_concurrency: 2,
-        result_items: 8,
-        result_bytes: 4_096,
-        result_ttl: Duration::from_secs(30),
-        idempotency_items: 16,
-        idempotency_key_bytes: 4_096,
-        cron_schedules: 8,
-        cron_occurrences: 8,
-        graph_child_items: 16,
-        graph_child_payload_bytes: 16_384,
-        graph_child_result_items: 16,
-        graph_child_result_bytes: 16_384,
-        graph_per_root_children: 8,
-        graph_per_root_in_flight: 2,
-        graph_per_root_bytes: 16_384,
-        graph_total_bytes: 32_768,
-        graph_reorder_window: 4,
-        admission_deadline: Duration::from_secs(2),
-        control_deadline: Duration::from_secs(2),
-    }
+    let mut settings = TaskSettings::default();
+    settings.ready_items = 8;
+    settings.ready_bytes = 4_096;
+    settings.scheduled_items = 8;
+    settings.scheduled_bytes = 4_096;
+    settings.scheduled_horizon = Duration::from_secs(300);
+    settings.running_concurrency = 2;
+    settings.result_items = 8;
+    settings.result_bytes = 4_096;
+    settings.result_ttl = Duration::from_secs(30);
+    settings.idempotency_items = 16;
+    settings.idempotency_key_bytes = 4_096;
+    settings.cron_schedules = 8;
+    settings.cron_occurrences = 8;
+    settings.graph_child_items = 16;
+    settings.graph_child_payload_bytes = 16_384;
+    settings.graph_child_result_items = 16;
+    settings.graph_child_result_bytes = 16_384;
+    settings.graph_per_root_children = 8;
+    settings.graph_per_root_in_flight = 2;
+    settings.graph_per_root_bytes = 16_384;
+    settings.graph_total_bytes = 32_768;
+    settings.graph_reorder_window = 4;
+    settings.admission_deadline = Duration::from_secs(2);
+    settings.control_deadline = Duration::from_secs(2);
+    settings
 }
 
 #[tokio::test(start_paused = true)]

@@ -239,12 +239,20 @@ impl CronRuntime {
         state.schedules.clear();
     }
 
-    fn publish(&self, pending: &CronPending, entry: &Arc<Entry>, slot: OwnedSemaphorePermit) {
+    /// 返回 `true` 表示 occurrence 被正常接纳（cursor 已推进），`false` 表示提交时撞上
+    /// 并发状态竞态，走 `retain_failed_admission` 的永久 kill 分支。
+    fn publish(
+        &self,
+        pending: &CronPending,
+        entry: &Arc<Entry>,
+        slot: OwnedSemaphorePermit,
+    ) -> bool {
         let mut state = self.lock();
         if state.occurrences.contains_key(&entry.id) {
-            return;
+            return true;
         }
-        if !pending.record.commit(pending, entry.id) {
+        let committed = pending.record.commit(pending, entry.id);
+        if !committed {
             pending.record.retain_failed_admission(pending, entry.id);
         }
         state.occurrences.insert(
@@ -254,6 +262,7 @@ impl CronRuntime {
                 _slot: slot,
             },
         );
+        committed
     }
 
     fn abandon(&self, record: &Arc<CronRecord>) {
@@ -266,5 +275,71 @@ impl CronRuntime {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, CronRuntimeState> {
         self.state.lock().unwrap_or_else(|error| error.into_inner())
+    }
+}
+
+/// 外部集成测试驱动真实 cron 触发依赖真实 `SystemTime`，无法确定性地区分
+/// 「推进到下一个 due instant」与「原地重试同一个 occurrence」。这里直接构造
+/// `CronRecordState` 验证 `skip_admission` / `reject_admission` 的状态迁移。
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn deterministic_record(next_system: SystemTime, next_due: Instant) -> CronRecord {
+        CronRecord {
+            id: CronScheduleId::from_bytes([0; 16]),
+            kind: 1,
+            identity: "test.cron.record",
+            version: 1,
+            type_id: TypeId::of::<()>(),
+            cancelled: AtomicBool::new(false),
+            cancel_notify: Notify::new(),
+            state: Mutex::new(CronRecordState {
+                active: true,
+                admitting: true,
+                schedule: crate::CronSchedule::parse("* * * * * * *")
+                    .unwrap()
+                    .compiled(),
+                next_system: Some(next_system),
+                next_due: Some(next_due),
+                template: None,
+                seen: VecDeque::new(),
+                occurrences: VecDeque::new(),
+            }),
+        }
+    }
+
+    #[test]
+    fn skip_admission_advances_cursor_without_deactivating() {
+        let scheduled = SystemTime::now();
+        let due = Instant::now();
+        let record = deterministic_record(scheduled, due);
+
+        record.skip_admission(scheduled);
+
+        let state = record.state.lock().unwrap();
+        assert!(state.active, "transient failure must not kill the schedule");
+        assert!(!state.admitting);
+        assert_ne!(
+            state.next_system,
+            Some(scheduled),
+            "cursor must move past the failed occurrence, not retry it"
+        );
+        assert_ne!(state.next_due, Some(due));
+    }
+
+    #[test]
+    fn reject_admission_deactivates_and_clears_cursor() {
+        let scheduled = SystemTime::now();
+        let due = Instant::now();
+        let record = deterministic_record(scheduled, due);
+
+        record.reject_admission();
+
+        let state = record.state.lock().unwrap();
+        assert!(!state.active, "permanent failure must kill the schedule");
+        assert!(!state.admitting);
+        assert_eq!(state.next_system, None);
+        assert_eq!(state.next_due, None);
     }
 }

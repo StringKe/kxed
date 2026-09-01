@@ -5,6 +5,7 @@ use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::time::Instant;
 
 pub(super) struct WorkerDone {
@@ -26,6 +27,7 @@ pub(super) fn run_worker(
     entry: Arc<Entry>,
     work: WorkItem,
     adapter: Arc<dyn TaskRouteAdapter>,
+    default_remote_deadline: Duration,
 ) -> TaskFuture<'static, WorkerDone> {
     Box::pin(async move {
         let context = TaskContext::new(
@@ -41,19 +43,32 @@ pub(super) fn run_worker(
         let payload = work.payload.clone();
         let result_limit = work.result_limit;
         let kind = entry.kind;
+        let now = Instant::now();
+        let attempt_timeout = work.retry.attempt_timeout();
+        let remote_deadline = super::dispatch::remote_deadline(
+            now,
+            work.deadline,
+            attempt_timeout,
+            default_remote_deadline,
+        );
         let invocation = async move {
-            match super::dispatch::run(adapter, kind, runner, payload, context, result_limit).await
+            match super::dispatch::run(
+                adapter,
+                kind,
+                runner,
+                payload,
+                context,
+                result_limit,
+                remote_deadline,
+            )
+            .await
             {
                 Ok(execution) => WorkerResult::Execution(execution),
                 Err(()) => WorkerResult::Lost,
             }
         };
         let boundary = AssertUnwindSafe(invocation).catch_unwind();
-        let now = Instant::now();
-        let attempt = work
-            .retry
-            .attempt_timeout()
-            .and_then(|timeout| now.checked_add(timeout));
+        let attempt = attempt_timeout.and_then(|timeout| now.checked_add(timeout));
         let timeout = effective_timeout(work.deadline, attempt);
         let execution = async move {
             match timeout {

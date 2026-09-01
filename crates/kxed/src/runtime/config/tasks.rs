@@ -7,6 +7,7 @@ pub const MAX_TASK_CONCURRENCY_LIMIT: usize = 4_096;
 pub const MAX_TASK_SCHEDULED_CAPACITY_LIMIT: usize = 4_096;
 pub const MAX_TASK_SCHEDULED_HORIZON_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 pub const MAX_TASK_ADMISSION_TIMEOUT_LIMIT: Duration = Duration::from_secs(60);
+pub const MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(serde::Deserialize)]
 pub(crate) struct TasksSection {
@@ -23,6 +24,8 @@ pub(crate) struct TasksSection {
     admission_timeout: Duration,
     #[serde(with = "humantime_serde")]
     control_timeout: Duration,
+    #[serde(with = "humantime_serde")]
+    remote_execute_timeout: Duration,
 }
 
 #[derive(serde::Deserialize)]
@@ -86,32 +89,33 @@ impl TasksSection {
     }
 
     pub(crate) fn settings(&self) -> Result<TaskSettings, ConfigError> {
-        let settings = TaskSettings {
-            ready_items: self.ready.items,
-            ready_bytes: self.ready.bytes,
-            scheduled_items: self.scheduled.items,
-            scheduled_bytes: self.scheduled.bytes,
-            scheduled_horizon: self.scheduled.horizon,
-            running_concurrency: self.concurrency()?,
-            result_items: self.results.items,
-            result_bytes: self.results.bytes,
-            result_ttl: self.results.ttl,
-            idempotency_items: self.idempotency.items,
-            idempotency_key_bytes: self.idempotency.key_bytes,
-            cron_schedules: self.cron.schedules,
-            cron_occurrences: self.cron.occurrences,
-            graph_child_items: self.map.child_items,
-            graph_child_payload_bytes: self.map.child_payload_bytes,
-            graph_child_result_items: self.map.child_result_items,
-            graph_child_result_bytes: self.map.child_result_bytes,
-            graph_per_root_children: self.map.per_root_children,
-            graph_per_root_in_flight: self.map.per_root_in_flight,
-            graph_per_root_bytes: self.map.per_root_bytes,
-            graph_total_bytes: self.map.total_bytes,
-            graph_reorder_window: self.map.reorder_window,
-            admission_deadline: self.admission_timeout,
-            control_deadline: self.control_timeout,
-        };
+        // TaskSettings 是 non_exhaustive，跨 crate 只能从 default 出发逐字段覆盖。
+        let mut settings = TaskSettings::default();
+        settings.ready_items = self.ready.items;
+        settings.ready_bytes = self.ready.bytes;
+        settings.scheduled_items = self.scheduled.items;
+        settings.scheduled_bytes = self.scheduled.bytes;
+        settings.scheduled_horizon = self.scheduled.horizon;
+        settings.running_concurrency = self.concurrency()?;
+        settings.result_items = self.results.items;
+        settings.result_bytes = self.results.bytes;
+        settings.result_ttl = self.results.ttl;
+        settings.idempotency_items = self.idempotency.items;
+        settings.idempotency_key_bytes = self.idempotency.key_bytes;
+        settings.cron_schedules = self.cron.schedules;
+        settings.cron_occurrences = self.cron.occurrences;
+        settings.graph_child_items = self.map.child_items;
+        settings.graph_child_payload_bytes = self.map.child_payload_bytes;
+        settings.graph_child_result_items = self.map.child_result_items;
+        settings.graph_child_result_bytes = self.map.child_result_bytes;
+        settings.graph_per_root_children = self.map.per_root_children;
+        settings.graph_per_root_in_flight = self.map.per_root_in_flight;
+        settings.graph_per_root_bytes = self.map.per_root_bytes;
+        settings.graph_total_bytes = self.map.total_bytes;
+        settings.graph_reorder_window = self.map.reorder_window;
+        settings.admission_deadline = self.admission_timeout;
+        settings.control_deadline = self.control_timeout;
+        settings.remote_execute_deadline = self.remote_execute_timeout;
         settings
             .validate()
             .map_err(|error| config_error(Self::NAMESPACE, error.to_string()))?;
@@ -159,7 +163,8 @@ impl ConfigSection for TasksSection {
                 "reorder_window": defaults.graph_reorder_window
             },
             "admission_timeout": "1s",
-            "control_timeout": "1s"
+            "control_timeout": "1s",
+            "remote_execute_timeout": "5s"
         })
     }
 

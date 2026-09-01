@@ -12,23 +12,22 @@ use support::{
 };
 
 fn settings() -> TaskSettings {
-    TaskSettings {
-        ready_items: 16,
-        ready_bytes: 16_384,
-        scheduled_items: 16,
-        scheduled_bytes: 16_384,
-        scheduled_horizon: Duration::from_secs(120),
-        running_concurrency: 4,
-        graph_per_root_in_flight: 4,
-        result_items: 16,
-        result_bytes: 16_384,
-        result_ttl: Duration::from_secs(5),
-        idempotency_items: 32,
-        idempotency_key_bytes: 4_096,
-        admission_deadline: Duration::from_secs(1),
-        control_deadline: Duration::from_secs(1),
-        ..TaskSettings::default()
-    }
+    let mut settings = TaskSettings::default();
+    settings.ready_items = 16;
+    settings.ready_bytes = 16_384;
+    settings.scheduled_items = 16;
+    settings.scheduled_bytes = 16_384;
+    settings.scheduled_horizon = Duration::from_secs(120);
+    settings.running_concurrency = 4;
+    settings.graph_per_root_in_flight = 4;
+    settings.result_items = 16;
+    settings.result_bytes = 16_384;
+    settings.result_ttl = Duration::from_secs(5);
+    settings.idempotency_items = 32;
+    settings.idempotency_key_bytes = 4_096;
+    settings.admission_deadline = Duration::from_secs(1);
+    settings.control_deadline = Duration::from_secs(1);
+    settings
 }
 
 fn key(value: &str) -> IdempotencyKey {
