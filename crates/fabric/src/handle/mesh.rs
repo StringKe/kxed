@@ -1,5 +1,10 @@
 use super::*;
 
+mod members;
+
+use members::has_current_session;
+pub(super) use members::update_members;
+
 pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>) {
     let mut interval = tokio::time::interval(Duration::from_millis(100));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -83,152 +88,6 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             }
         }
     }
-}
-
-pub(super) fn update_members(handle: &FabricHandle, observed: &LivePeerSnapshot) {
-    let peers = &observed.peers;
-    let next = Arc::new(MembershipProjection::from_peers(
-        allowed_peers(handle.inner.local_id, peers)
-            .into_iter()
-            .map(|peer| (peer.id, peer))
-            .collect(),
-    ));
-    handle
-        .inner
-        .metrics
-        .live_nodes
-        .store(observed.observed_nodes as u64, Ordering::Relaxed);
-    let observed_nodes = observed.observed_nodes;
-    let over_capacity = observed_nodes > MAX_NODES;
-    let was_over_capacity = handle
-        .inner
-        .over_capacity
-        .swap(over_capacity, Ordering::AcqRel);
-    if over_capacity && !was_over_capacity {
-        tracing::error!(
-            nodes = observed_nodes,
-            max = MAX_NODES,
-            "Fabric node limit exceeded"
-        );
-    } else if !over_capacity && was_over_capacity {
-        tracing::info!(
-            nodes = observed_nodes,
-            "Fabric node count returned within limit"
-        );
-    }
-
-    let (previous, retired) = {
-        let _routing_update = handle.inner.routing_update.lock();
-        {
-            let sessions = handle.inner.sessions.lock();
-            for (node, session) in sessions.iter() {
-                let current = next.get(node).filter(|peer| {
-                    peer.generation == session.generation
-                        && peer.capabilities == session.capabilities
-                });
-                if current.is_none_or(|peer| !peer.accepting) {
-                    session.set_peer_accepting(false);
-                }
-                if let Some(peer) = current {
-                    session.set_peer_task_gates(peer.task_gates);
-                }
-                if current.is_none() {
-                    session.close_outbound();
-                }
-            }
-        }
-        let previous = handle.inner.members.swap(next.clone());
-        let (retired, remote_task_route) = {
-            let mut sessions = handle.inner.sessions.lock();
-            let stale: Vec<_> = sessions
-                .iter()
-                .filter_map(|(node, session)| {
-                    (session.is_closed()
-                        || next
-                            .get(node)
-                            .filter(|peer| {
-                                peer.generation == session.generation
-                                    && peer.capabilities == session.capabilities
-                            })
-                            .is_none())
-                    .then_some(*node)
-                })
-                .collect();
-            let retired: Vec<_> = stale
-                .into_iter()
-                .filter_map(|node| sessions.remove(&node))
-                .collect();
-            for (node, session) in sessions.iter() {
-                if let Some(peer) = next.get(node) {
-                    session.set_peer_accepting(peer.accepting);
-                    session.set_peer_task_gates(peer.task_gates);
-                }
-            }
-            handle
-                .inner
-                .metrics
-                .sessions
-                .store(sessions.len() as u64, Ordering::Relaxed);
-            let route = best_remote_task(&next.peers, &sessions);
-            (retired, route)
-        };
-        handle.inner.remote_task_route.store(remote_task_route);
-        (previous, retired)
-    };
-    if membership_routing_changed(&previous.peers, &next.peers) {
-        let epoch = handle.inner.membership_epoch.fetch_add(1, Ordering::AcqRel) + 1;
-        if let Some(sender) = handle.inner.membership_epoch_tx.lock().as_ref() {
-            sender.send_replace(epoch);
-        }
-    }
-    for (node, old) in previous.iter() {
-        match next.get(node) {
-            None => {
-                tracing::info!(peer = %node, "Fabric member left");
-                handle.inner.presence.evict_node(*node);
-            }
-            Some(new) if new.generation != old.generation => {
-                tracing::info!(peer = %node, generation = new.generation, "Fabric member restarted");
-                handle.inner.presence.evict_node(*node);
-            }
-            _ => {}
-        }
-    }
-    for node in next.keys().filter(|node| !previous.contains_key(node)) {
-        tracing::info!(peer = %node, "Fabric member joined");
-    }
-
-    for session in retired {
-        retire_session(&handle.inner, session);
-    }
-}
-
-fn membership_routing_changed(
-    previous: &HashMap<NodeId, LivePeer>,
-    next: &HashMap<NodeId, LivePeer>,
-) -> bool {
-    previous.len() != next.len()
-        || previous.iter().any(|(node, old)| {
-            next.get(node).is_none_or(|new| {
-                old.generation != new.generation
-                    || old.capabilities != new.capabilities
-                    || old.accepting != new.accepting
-                    || old.task_gates != new.task_gates
-            })
-        })
-}
-
-fn has_current_session(inner: &Inner, peer: &LivePeer) -> bool {
-    inner
-        .sessions
-        .lock()
-        .get(&peer.id)
-        .map(|session| {
-            !session.is_closed()
-                && session.generation == peer.generation
-                && session.capabilities == peer.capabilities
-        })
-        .unwrap_or(false)
 }
 
 pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool {
