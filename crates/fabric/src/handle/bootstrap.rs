@@ -39,6 +39,8 @@ where
         generation: config.generation,
         capabilities: config.capabilities,
         task_gates: AtomicU8::new(TaskAdmissionGates::OPEN.bits()),
+        resident_hosting: AtomicBool::new(false),
+        clustered: !config.seeds.is_empty(),
         accepting,
         handler: handler.clone(),
         local_tx,

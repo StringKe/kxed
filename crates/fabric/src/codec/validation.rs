@@ -34,7 +34,7 @@ pub fn validate_envelope_parts(parts: &EnvelopeParts) -> Result<(), CodecErr> {
         return Err(CodecErr::TooLarge);
     }
     if !parts.metadata().is_empty()
-        && (!crate::types::is_task_transport_kind(parts.kind)
+        && (!crate::types::allows_metadata_kind(parts.kind)
             || !matches!(parts.dest, Dest::Local | Dest::Node(_)))
     {
         return Err(CodecErr::BadMetadata);

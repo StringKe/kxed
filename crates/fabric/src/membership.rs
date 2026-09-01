@@ -231,6 +231,9 @@ pub struct LivePeer {
     pub task_gates: TaskAdmissionGates,
     pub queue_depth: u32,
     pub conn_count: u64,
+    /// Resident 放置候选资格位，来自 gossip kv。旧版本进程不发这个 key，
+    /// 缺失时必须默认 false 而不是丢弃整条 peer（纯增量兼容）。
+    pub resident_hosting: bool,
 }
 
 pub struct LivePeerSnapshot {
@@ -262,6 +265,7 @@ fn parse_live_peer(id: &ChitchatId, state: &NodeState) -> Option<LivePeer> {
             .get("conn_count")
             .and_then(|value| value.parse().ok())
             .unwrap_or(0),
+        resident_hosting: state.get("resident_hosting") == Some("true"),
     })
 }
 
@@ -306,6 +310,9 @@ fn parse_hex_node(value: &str) -> Option<NodeId> {
         .then(|| NodeId::from_hex(value))
         .flatten()
 }
+
+#[cfg(test)]
+mod tests;
 
 #[allow(dead_code)]
 pub struct MemMembership {

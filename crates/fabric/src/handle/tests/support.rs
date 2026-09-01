@@ -71,6 +71,7 @@ fn live_peer(id: u128, generation: u64, capabilities: NodeCapabilities) -> LiveP
         task_gates: TaskAdmissionGates::OPEN,
         queue_depth: id as u32,
         conn_count: id as u64,
+        resident_hosting: true,
     }
 }
 

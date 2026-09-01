@@ -9,6 +9,7 @@ mod inbound;
 mod membership;
 mod metrics;
 mod parts;
+pub mod placement;
 mod session;
 mod task_gate;
 mod task_load;

@@ -1,4 +1,4 @@
-use crate::types::{is_task_transport_kind, AskHandlerError, Dest, Envelope, Reject};
+use crate::types::{allows_metadata_kind, AskHandlerError, Dest, Envelope, Reject};
 use crate::types::{MAX_METADATA, MAX_PAYLOAD};
 use bytes::Bytes;
 
@@ -23,7 +23,7 @@ impl EnvelopeParts {
             return Err(Reject::TooLarge);
         }
         if !metadata.is_empty()
-            && (!is_task_transport_kind(envelope.kind)
+            && (!allows_metadata_kind(envelope.kind)
                 || !matches!(envelope.dest, Dest::Local | Dest::Node(_)))
         {
             return Err(Reject::NoRoute);

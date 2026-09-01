@@ -15,7 +15,8 @@ use crate::types::{
     InboundMode, MailboxHandler, NodeCapabilities, NodeId, Reject, ReplyParts, TopicId, Uid,
     ASK_SLOTS, FABRIC_TASK_SLOTS, HANDLER_PANIC_PAYLOAD, HANDSHAKE_SLOTS, KIND_BROADCAST,
     KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_CRON_SEEN,
-    KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE, KIND_JOB_STEAL, KIND_TASK_CHILD_ADMIT,
+    KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE, KIND_JOB_STEAL, KIND_LIVEWIRE,
+    KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY, KIND_RESIDENT_RELEASE, KIND_TASK_CHILD_ADMIT,
     KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_ROOT_ADMIT,
     KIND_TASK_SETTLE, KIND_TASK_TIMER_HANDOFF, LOCAL_MAILBOX_BYTES, MAX_NODES, MAX_PAYLOAD,
     TASK_FAILURE_MESSAGES, TASK_FAILURE_MESSAGE_BYTES,
@@ -114,6 +115,11 @@ struct Inner {
     generation: u64,
     capabilities: NodeCapabilities,
     task_gates: AtomicU8,
+    /// Resident 放置候选资格位，独立于 capability bit：滚动升级期间
+    /// 旧进程不发这个 kv，握手与 membership 解析都不能因它失败而拒绝整条 peer。
+    resident_hosting: AtomicBool,
+    /// 启动配置里 `fabric.seeds` 是否非空，决定候选集是否需要跨进程视图。
+    clustered: bool,
     accepting: AcceptingCheck,
     handler: Arc<dyn MailboxHandler>,
     local_tx: Sender<Budgeted<LocalMsg>>,
@@ -205,6 +211,7 @@ mod kind_policy;
 mod membership_projection;
 mod mesh;
 mod node_delivery;
+mod placement_api;
 mod public_api;
 mod results;
 mod routing;
@@ -255,4 +262,5 @@ mod tests {
     include!("handle/tests/network.rs");
     include!("handle/tests/ask_cancel.rs");
     include!("handle/tests/task_transport.rs");
+    include!("handle/tests/placement.rs");
 }

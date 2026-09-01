@@ -10,6 +10,7 @@ readme = "README.md"
 
 [dependencies]
 arc-swap = "1"
+blake3 = "1"
 bytes = { version = "1", features = ["serde"] }
 chitchat = "0.13"
 flume = "0.11"

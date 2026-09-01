@@ -57,6 +57,9 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
                 &crate::membership::task_gate_gossip_value(handle.task_admission_gates()),
             )
             .await;
+        membership
+            .set_kv("resident_hosting", &handle.resident_hosting().to_string())
+            .await;
 
         for peer in peers.values() {
             if handle.inner.local_id >= peer.id

@@ -23,7 +23,6 @@ pub const ACK_BATCH_IDS: usize = 32;
 pub const BATCH_FRAMES: usize = 32;
 pub const BATCH_BYTES: usize = 8 * 1024;
 pub const MAX_NODES: usize = 32;
-pub const KIND_RESERVED: u16 = 31;
 pub const KIND_JOB_STEAL: u16 = 1;
 pub const KIND_CRON_SEEN: u16 = 2;
 pub const KIND_PRESENCE_PUT: u16 = 3;
@@ -49,6 +48,13 @@ pub const KIND_TASK_CRON_CANCEL: u16 = 22;
 pub const KIND_TASK_CRON_LOOKUP: u16 = 23;
 pub const KIND_TASK_CRON_OCCURRENCES: u16 = 24;
 pub const KIND_TASK_CRON_SEEN_HANDOFF: u16 = 25;
+pub const KIND_RESIDENT_CALL: u16 = 26;
+pub const KIND_RESIDENT_NOTIFY: u16 = 27;
+pub const KIND_RESIDENT_RELEASE: u16 = 28;
+pub const KIND_LIVEWIRE: u16 = 29;
+/// 26-29 已分给 Resident（26-28）与 Livewire（29），KIND_RESERVED 用完后只剩 30 空闲；
+/// 下一个需要 wire kind 的能力要么复用某个已有 kind 的 op 判别式，要么提升 KIND_RESERVED（wire 不兼容改动）。
+pub const KIND_RESERVED: u16 = 31;
 #[doc(hidden)]
 pub const HANDLER_PANIC_PAYLOAD: &[u8] = b"handler panic";
 
@@ -265,6 +271,14 @@ pub trait MailboxHandler: Send + Sync + 'static {
 #[doc(hidden)]
 pub const fn is_task_transport_kind(kind: u16) -> bool {
     kind >= KIND_TASK_ROOT_ADMIT && kind <= KIND_TASK_CRON_SEEN_HANDOFF
+}
+
+/// 决定 metadata 分段是否允许附着在这个 kind 上。故意不拓宽
+/// `is_task_transport_kind` 的 13..=25 区间——那段同时被 `kind_policy.rs` 用作
+/// accepting 绕过闸门，拓宽会静默改变 26/27/28 的 admission 语义。
+#[doc(hidden)]
+pub const fn allows_metadata_kind(kind: u16) -> bool {
+    is_task_transport_kind(kind) || kind == KIND_LIVEWIRE
 }
 
 pub type NodeCapabilities = kxed_core::ProcessCapabilities;
