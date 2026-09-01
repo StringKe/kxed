@@ -1,16 +1,17 @@
-use super::{assets, mount_error_response, runtime_error_response, session_cookie, viewer};
-use crate::{AppCtx, Identity};
+use super::{assets, runtime_error_response, viewer};
+use crate::AppCtx;
 use axum::body::Body;
-use axum::extract::{OriginalUri, Request};
+use axum::extract::Request;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::Router;
-use kxed_livewire::{
-    ClientKind, ClientMessage, Layout, LivewireRuntime, ProtocolError, UploadCredentials,
-};
+use kxed_livewire::{ClientKind, ClientMessage, Layout, LivewireRuntime, ProtocolError};
 use std::sync::Arc;
+
+mod page;
+mod upload;
 
 pub(super) fn router(endpoint: &str, runtime: Arc<LivewireRuntime>, layout: Layout) -> Router {
     let post_runtime = runtime.clone();
@@ -45,7 +46,7 @@ pub(super) fn router(endpoint: &str, runtime: Arc<LivewireRuntime>, layout: Layo
         &format!("{endpoint}/upload"),
         post(move |ctx: AppCtx, request: Request| {
             let runtime = upload_runtime.clone();
-            async move { upload(runtime.as_ref(), ctx, request).await }
+            async move { upload::upload(runtime.as_ref(), ctx, request).await }
         }),
     );
     router = router.route(&format!("{endpoint}/runtime.js"), get(assets::runtime));
@@ -63,148 +64,9 @@ pub(super) fn router(endpoint: &str, runtime: Arc<LivewireRuntime>, layout: Layo
         ),
     );
     for path in runtime.paths() {
-        router = page_route(router, endpoint, path, runtime.clone(), layout.clone());
+        router = page::page_route(router, endpoint, path, runtime.clone(), layout.clone());
     }
     router
-}
-
-async fn upload(
-    runtime: &LivewireRuntime,
-    ctx: AppCtx,
-    request: Request,
-) -> axum::response::Response {
-    let headers = request.headers();
-    let credentials = match upload_credentials(headers) {
-        Ok(credentials) => credentials,
-        Err(()) => return runtime_error_response(kxed_livewire::RuntimeError::InvalidUpload),
-    };
-    let limit = runtime.config().max_upload_bytes;
-    let bytes = match axum::body::to_bytes(request.into_body(), limit).await {
-        Ok(bytes) => bytes.to_vec(),
-        Err(_) => {
-            return runtime_error_response(kxed_livewire::RuntimeError::ResourceLimit {
-                resource: "upload_bytes",
-                limit,
-            })
-        }
-    };
-    let identity = ctx.identity();
-    match runtime
-        .upload(credentials, bytes, &viewer(identity.as_deref()))
-        .await
-    {
-        Ok(uploaded) => (StatusCode::OK, axum::Json(uploaded)).into_response(),
-        Err(error) => runtime_error_response(error),
-    }
-}
-
-fn upload_credentials(headers: &axum::http::HeaderMap) -> Result<UploadCredentials, ()> {
-    let text = |name: &'static str| {
-        headers
-            .get(name)
-            .and_then(|value| value.to_str().ok())
-            .filter(|value| !value.is_empty())
-            .ok_or(())
-    };
-    Ok(UploadCredentials {
-        page: text("x-kxed-page")?.to_string(),
-        connection: text("x-kxed-connection")?.to_string(),
-        csrf: text("x-kxed-csrf")?.to_string(),
-        revision: text("x-kxed-revision")?.parse().map_err(|_| ())?,
-        field: percent_decode(text("x-kxed-upload-field")?)?,
-        name: percent_decode(text("x-kxed-upload-name")?)?,
-        content_type: percent_decode(
-            headers
-                .get("x-kxed-upload-type")
-                .and_then(|value| value.to_str().ok())
-                .unwrap_or(""),
-        )?,
-    })
-}
-
-fn percent_decode(value: &str) -> Result<String, ()> {
-    let bytes = value.as_bytes();
-    let mut output = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            if index + 2 >= bytes.len() {
-                return Err(());
-            }
-            let high = hex(bytes[index + 1]).ok_or(())?;
-            let low = hex(bytes[index + 2]).ok_or(())?;
-            output.push(high * 16 + low);
-            index += 3;
-        } else {
-            output.push(bytes[index]);
-            index += 1;
-        }
-    }
-    String::from_utf8(output).map_err(|_| ())
-}
-
-fn hex(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
-}
-
-fn page_route(
-    router: Router,
-    endpoint: &str,
-    path: String,
-    runtime: Arc<LivewireRuntime>,
-    layout: Layout,
-) -> Router {
-    let route = path.clone();
-    let endpoint = endpoint.to_string();
-    router.route(
-        &route,
-        get(
-            move |ctx: AppCtx, OriginalUri(uri): OriginalUri, headers: axum::http::HeaderMap| {
-                let runtime = runtime.clone();
-                let layout = layout.clone().endpoint(endpoint.clone());
-                async move {
-                    let identity = ctx.identity();
-                    render_page(
-                        runtime,
-                        layout,
-                        uri.path(),
-                        uri.query(),
-                        identity.as_deref(),
-                        headers,
-                    )
-                    .await
-                }
-            },
-        ),
-    )
-}
-
-async fn render_page(
-    runtime: Arc<LivewireRuntime>,
-    layout: Layout,
-    path: &str,
-    query: Option<&str>,
-    identity: Option<&Identity>,
-    headers: axum::http::HeaderMap,
-) -> axum::response::Response {
-    match session_cookie::mount(runtime.as_ref(), path, query, viewer(identity), &headers).await {
-        Ok(mounted) => match layout.document(path, &mounted).to_html() {
-            Ok(html) => match runtime.check_document_html(&html) {
-                Ok(()) => session_cookie::page_response(html, &mounted.session),
-                Err(error) => {
-                    let _ = runtime.drop_page(&mounted.page).await;
-                    runtime_error_response(error)
-                }
-            },
-            Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-        },
-        Err(error) => mount_error_response(error),
-    }
 }
 
 async fn handle(

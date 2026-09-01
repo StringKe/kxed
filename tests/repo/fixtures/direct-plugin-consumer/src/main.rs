@@ -4,8 +4,9 @@ use kxed_core::plugin::{
 };
 use kxed_core::{ConfigLoader, ConfigRepository};
 use kxed_livewire::{
-    ClientKind, ClientMessage, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
-    LivewireRuntime, MountContext, RenderContext, Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, Effect,
+    EventContext, Html, LiveComponent, LivewireRuntime, MountContext, RenderContext, Viewer,
+    PROTOCOL_VERSION,
 };
 use kxed_plugin_cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
 use serde_json::json;
@@ -103,22 +104,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .handle(
             ClientMessage {
                 version: PROTOCOL_VERSION,
-                connection: mounted.connection,
-                page: mounted.page,
-                csrf: mounted.csrf,
+                connection: mounted.connection.clone(),
+                page: mounted.page.clone(),
+                csrf: mounted.csrf.clone(),
                 revision: mounted.revision,
                 event_id: "direct-visit".to_string(),
                 kind: ClientKind::Event,
                 target: "visit".to_string(),
                 payload: json!({}),
+                updates: Vec::new(),
+                calls: vec![ComponentCall {
+                    method: "visit".to_string(),
+                    params: Vec::new(),
+                    metadata: json!(null),
+                }],
             },
             &viewer,
         )
         .await?;
-    assert!(response.effects[0]
-        .clone()
-        .morph_html()
-        .is_some_and(|html| html == "visits=1"));
+    assert!(
+        matches!(&response.effects[0], Effect::Morph { target, html } if target == &mounted.page && html.contains("visits=1"))
+    );
     livewire.shutdown().await?;
     println!("PASS: direct core, cache, Livewire, and consumer plugin composition");
     Ok(())

@@ -24,16 +24,18 @@ pub use kxed_livewire::{
 use crate::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDrain, PluginFuture, PluginShutdown, PluginStart,
 };
-use crate::{AppErr, Identity, PluginRoutes};
+use crate::{Identity, PluginRoutes};
 use axum::extract::Json;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use kxed_livewire::LivewireRuntime;
 
 mod assets;
+mod errors;
 mod http;
 mod session_cookie;
 mod socket;
+
+use errors::{mount_error_response, reject_app_error, runtime_app_error, runtime_error_response};
 
 const DEFAULT_ENDPOINT: &str = "/_livewire";
 
@@ -183,75 +185,4 @@ pub(super) fn viewer(identity: Option<&Identity>) -> Viewer {
         }
         None => Viewer::anonymous(),
     }
-}
-
-fn runtime_error_response(error: RuntimeError) -> axum::response::Response {
-    let status = runtime_status(&error);
-    (
-        status,
-        Json(serde_json::json!({ "error": error.to_string() })),
-    )
-        .into_response()
-}
-
-fn mount_error_response(error: MountError) -> axum::response::Response {
-    let status = match error {
-        MountError::NotFound => StatusCode::NOT_FOUND,
-        MountError::Capacity | MountError::Draining => StatusCode::SERVICE_UNAVAILABLE,
-        MountError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
-        MountError::Component(_) => StatusCode::UNPROCESSABLE_ENTITY,
-        MountError::PrivateTopicUnauthorized | MountError::SessionUnauthorized => {
-            StatusCode::FORBIDDEN
-        }
-        MountError::InvalidPath
-        | MountError::DuplicatePath(_)
-        | MountError::AmbiguousPath { .. }
-        | MountError::TooManyTopics
-        | MountError::Entropy
-        | MountError::TokenCollision
-        | MountError::SessionUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
-    };
-    http::json_bytes(
-        status,
-        serde_json::to_vec(&serde_json::json!({ "error": error.to_string() }))
-            .expect("Livewire mount error JSON"),
-    )
-}
-
-pub(super) fn runtime_app_error(error: RuntimeError) -> AppErr {
-    AppErr::new(runtime_status(&error), error.to_string())
-}
-
-fn runtime_status(error: &RuntimeError) -> StatusCode {
-    match error {
-        RuntimeError::PageNotFound => StatusCode::NOT_FOUND,
-        RuntimeError::Unauthorized => StatusCode::FORBIDDEN,
-        RuntimeError::NotificationNotFound => StatusCode::NOT_FOUND,
-        RuntimeError::Revision { .. } | RuntimeError::EventIdConflict => StatusCode::CONFLICT,
-        RuntimeError::InvalidNavigation
-        | RuntimeError::InvalidNotification
-        | RuntimeError::InvalidUpload
-        | RuntimeError::InvalidMessage => StatusCode::BAD_REQUEST,
-        RuntimeError::Navigation(MountError::NotFound) => StatusCode::NOT_FOUND,
-        RuntimeError::Navigation(_) => StatusCode::UNPROCESSABLE_ENTITY,
-        RuntimeError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
-        RuntimeError::ConnectRequired => StatusCode::BAD_REQUEST,
-        RuntimeError::Entropy | RuntimeError::SessionNotFound | RuntimeError::TokenCollision => {
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
-        RuntimeError::UnsupportedKind | RuntimeError::Component(_) | RuntimeError::Upload(_) => {
-            StatusCode::UNPROCESSABLE_ENTITY
-        }
-        RuntimeError::UploadUnavailable => StatusCode::SERVICE_UNAVAILABLE,
-        RuntimeError::InvalidResponse(_) | RuntimeError::Serialization(_) => {
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
-    }
-}
-
-fn reject_app_error(error: crate::Reject) -> AppErr {
-    AppErr::new(
-        StatusCode::SERVICE_UNAVAILABLE,
-        format!("Livewire connection rejected output: {error:?}"),
-    )
 }

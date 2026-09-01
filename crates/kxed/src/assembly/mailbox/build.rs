@@ -19,6 +19,8 @@ pub(crate) fn build_mailbox_router(view: &RuntimeViewState) -> PluginResult<Arc<
         remote_task_rejects: view.runtime.remote_task_rejects.clone(),
         tell: HashMap::new(),
         ask: HashMap::new(),
+        tell_parts: HashMap::new(),
+        ask_parts: HashMap::new(),
     };
     register_presence_routes(&mut router, &mailbox)?;
     register_event_routes(&mut router, &mailbox)?;

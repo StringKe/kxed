@@ -6,7 +6,8 @@ use crate::plugin::{
 use crate::{FabricState, ReceiverRejectMetrics};
 use bytes::Bytes;
 use kxed_fabric::{
-    AskHandlerError, Envelope, InboundMode, MailboxHandler, Reject, KIND_TASK_EXECUTE,
+    AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
+    KIND_TASK_EXECUTE,
 };
 use std::collections::HashMap;
 use std::future::Future;
@@ -15,9 +16,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 mod build;
+mod parts;
 mod routes;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use build::build_mailbox_router;
+use parts::{AskPartsHandler, TellPartsHandler};
 
 type AskFuture = Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send + 'static>>;
 type Admission = Arc<
@@ -55,6 +60,8 @@ pub(crate) struct MailboxRouter {
     remote_task_rejects: Arc<ReceiverRejectMetrics>,
     tell: HashMap<u16, Route<TellHandler>>,
     ask: HashMap<u16, Route<AskHandler>>,
+    tell_parts: HashMap<u16, Route<TellPartsHandler>>,
+    ask_parts: HashMap<u16, Route<AskPartsHandler>>,
 }
 
 pub(crate) struct MailboxPlugin {
@@ -220,6 +227,18 @@ impl MailboxHandler for MailboxRouter {
         Ok(())
     }
 
+    fn admit_parts(&self, mode: InboundMode, parts: &EnvelopeParts) -> Result<(), Reject> {
+        self.parts_admit(mode, parts)
+    }
+
+    fn admit_envelope_parts(
+        &self,
+        mode: InboundMode,
+        parts: &mut EnvelopeParts,
+    ) -> Result<(), Reject> {
+        self.parts_admit_envelope(mode, parts)
+    }
+
     fn on_tell(&self, envelope: Envelope) {
         if let Err(reject) = self.route_tell(envelope) {
             tracing::warn!(?reject, "mailbox route rejected accepted Tell");
@@ -231,6 +250,10 @@ impl MailboxHandler for MailboxRouter {
             Some(route) => (route.handler)(envelope),
             None => Err(Reject::NoRoute),
         }
+    }
+
+    fn route_tell_parts(&self, parts: EnvelopeParts) -> Result<(), Reject> {
+        self.parts_route_tell(parts)
     }
 
     fn on_ask(&self, envelope: Envelope) -> AskFuture {
@@ -245,6 +268,13 @@ impl MailboxHandler for MailboxRouter {
                 Box::pin(async { Err(AskHandlerError::from(Bytes::from_static(NO_ROUTE_REPLY))) })
             }
         }
+    }
+
+    fn on_ask_parts(
+        &self,
+        parts: EnvelopeParts,
+    ) -> Pin<Box<dyn Future<Output = Result<ReplyParts, AskHandlerError>> + Send>> {
+        self.parts_on_ask(parts)
     }
 }
 
