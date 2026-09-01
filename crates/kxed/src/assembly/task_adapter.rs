@@ -35,10 +35,20 @@ impl TaskRouteAdapter for FabricTaskAdapter {
     fn execute_remote(&self, request: Bytes, deadline: Duration) -> RemoteExecuteFuture {
         let fabric = self.fabric.clone();
         Box::pin(async move {
-            let dest = Dest::Node(fabric.least_busy());
-            if dest == Dest::Node(fabric.local_id()) {
+            // 与 route() 用同一个活体快照（eligible_task_load_snapshot）选目标，
+            // 过滤掉本机后取 (depth, node) 最小者；不再读 least_busy() 的独立缓存，
+            // 避免两次判定各自看到不同的“最新状态”而互相矛盾导致 NoExecutor 误判。
+            let local = fabric.local_id();
+            let target = fabric
+                .eligible_task_load_snapshot()
+                .iter()
+                .filter(|(node, _)| *node != local)
+                .min_by_key(|(node, depth)| (*depth, *node))
+                .map(|(node, _)| *node);
+            let Some(target) = target else {
                 return Err(TaskSubmitError::NoExecutor);
-            }
+            };
+            let dest = Dest::Node(target);
             match fabric.ask(dest, KIND_TASK_EXECUTE, request, deadline).await {
                 Ok(reply) => Ok(reply),
                 Err(AskErr::Busy | AskErr::Overloaded | AskErr::Timeout) => {
