@@ -1,0 +1,127 @@
+use super::SessionState;
+use crate::Viewer;
+use std::collections::{HashMap, VecDeque};
+use std::time::Instant;
+use tokio::sync::broadcast;
+
+use super::super::lease::PageLease;
+use super::super::{opaque_token, LivewireRuntime, RuntimeError, RuntimeInner};
+
+impl RuntimeInner {
+    pub(in super::super) fn register_page(
+        &self,
+        requested: Option<&str>,
+        page: &str,
+        viewer: &Viewer,
+        replacing_page: Option<&str>,
+    ) -> Result<String, RuntimeError> {
+        let mut sessions = self.sessions.lock().expect("Livewire sessions");
+        if let Some(session) = requested {
+            let state = sessions
+                .get_mut(session)
+                .ok_or(RuntimeError::SessionNotFound)?;
+            if &state.viewer != viewer {
+                return Err(RuntimeError::Unauthorized);
+            }
+            if state.pages.len() >= self.config.max_pages_per_session
+                && !replacing_page.is_some_and(|old| state.pages.contains_key(old))
+            {
+                return Err(RuntimeError::ResourceLimit {
+                    resource: "recoverable pages per session",
+                    limit: self.config.max_pages_per_session,
+                });
+            }
+            state.pages.insert(
+                page.to_string(),
+                PageLease {
+                    last_seen: Instant::now(),
+                    active_connections: 0,
+                },
+            );
+            return Ok(session.to_string());
+        }
+        if self.config.max_pages_per_session == 0 {
+            return Err(RuntimeError::ResourceLimit {
+                resource: "recoverable pages per session",
+                limit: 0,
+            });
+        }
+        let session = opaque_token().map_err(|_| RuntimeError::Entropy)?;
+        let (sender, _) = broadcast::channel(self.config.notification_channel_capacity.max(1));
+        let mut pages = HashMap::new();
+        pages.insert(
+            page.to_string(),
+            PageLease {
+                last_seen: Instant::now(),
+                active_connections: 0,
+            },
+        );
+        let previous = sessions.insert(
+            session.clone(),
+            SessionState {
+                viewer: viewer.clone(),
+                pages,
+                notifications: VecDeque::new(),
+                sender,
+            },
+        );
+        if previous.is_some() {
+            return Err(RuntimeError::TokenCollision);
+        }
+        Ok(session)
+    }
+
+    pub(in super::super) fn remove_page(&self, session: &str, page: &str) {
+        let mut sessions = self.sessions.lock().expect("Livewire sessions");
+        let remove_session = if let Some(state) = sessions.get_mut(session) {
+            state.pages.remove(page);
+            for notification in &mut state.notifications {
+                notification.visible_pages.remove(page);
+            }
+            state.pages.is_empty()
+        } else {
+            false
+        };
+        if remove_session {
+            sessions.remove(session);
+        }
+    }
+
+    pub(in super::super) fn touch_page(
+        &self,
+        session: &str,
+        page: &str,
+    ) -> Result<(), RuntimeError> {
+        let mut sessions = self.sessions.lock().expect("Livewire sessions");
+        let lease = sessions
+            .get_mut(session)
+            .ok_or(RuntimeError::SessionNotFound)?
+            .pages
+            .get_mut(page)
+            .ok_or(RuntimeError::PageNotFound)?;
+        lease.last_seen = Instant::now();
+        Ok(())
+    }
+}
+
+impl LivewireRuntime {
+    pub(in super::super) async fn touch_retired_page(
+        &self,
+        page: &str,
+        viewer: &Viewer,
+    ) -> Result<(), RuntimeError> {
+        let state = self
+            .inner
+            .pages
+            .lock()
+            .expect("Livewire pages")
+            .get(page)
+            .cloned()
+            .ok_or(RuntimeError::PageNotFound)?;
+        let state = state.lock().await;
+        if &state.viewer != viewer {
+            return Err(RuntimeError::Unauthorized);
+        }
+        self.inner.touch_page(&state.session, page)
+    }
+}
