@@ -1,4 +1,5 @@
 import type { KxedResult } from '../protocol'
+import { fieldValue } from './field-value'
 
 export interface KxedInteractionHost {
   currentPage(): string
@@ -82,7 +83,7 @@ export class KxedInteractions {
       if (this.debounce.get(element) === timer) this.debounce.delete(element)
       if (!element.isConnected || !(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
       const path = element.dataset.livewireModel || ''
-      if (path) pending.set(path, this.value(element))
+      if (path) pending.set(path, fieldValue(element))
     }
     this.timers.clear()
     return [...pending].map(([path, value]) => ({ path, value }))
@@ -101,7 +102,7 @@ export class KxedInteractions {
       window.clearTimeout(previous)
       this.timers.delete(previous)
     }
-    const value = this.value(input)
+    const value = fieldValue(input)
     const scope = this.host.currentPage()
     const timer = window.setTimeout(
       () => {
@@ -114,33 +115,6 @@ export class KxedInteractions {
     )
     this.debounce.set(input, timer)
     this.timers.set(timer, input)
-  }
-
-  private value(input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): unknown {
-    if (input.dataset.livewireValue === 'tags') {
-      const separator = input.dataset.livewireSeparator || ','
-      return input.value
-        .split(separator)
-        .map((value) => value.trim())
-        .filter(Boolean)
-    }
-    if (input.dataset.livewireValue === 'array') {
-      if (input instanceof HTMLSelectElement) {
-        const values: string[] = []
-        for (let index = 0; index < input.options.length; index += 1) if (input.options[index].selected) values.push(input.options[index].value)
-        return values
-      }
-      const wrapper = input.closest<HTMLElement>('[data-livewire-field]')
-      const candidates = wrapper?.querySelectorAll<HTMLInputElement>('[data-livewire-model]') || []
-      const values: string[] = []
-      for (let index = 0; index < candidates.length; index += 1) {
-        const candidate = candidates[index]
-        if (candidate.dataset.livewireModel === input.dataset.livewireModel && candidate.checked) values.push(candidate.value)
-      }
-      return values
-    }
-    if (input instanceof HTMLInputElement && input.type === 'checkbox') return input.checked
-    return input.value
   }
 
   private json(value: string | undefined, fallback: unknown) {

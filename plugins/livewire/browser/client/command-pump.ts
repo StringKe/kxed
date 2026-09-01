@@ -1,0 +1,167 @@
+import { BusyState } from '../dom'
+import { KxedHooks } from '../extensions'
+import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } from '../protocol'
+import type { TransportManager } from '../transports'
+import { claimPostReplay, COMMAND_TIMEOUT_MS } from './command-deadline'
+import { CommandQueue } from './command-queue'
+import { LivewirePageState } from './page-state'
+
+const EMPTY = Object.freeze({})
+
+type Envelope = (command: Command, id?: string) => WireMessage
+
+// 承载命令队列的发送、超时重放与连接握手推进，不解读响应内容（响应解码与 effect 派发属于 ResponseApply）。
+export class CommandPump {
+  private readonly commands = new CommandQueue()
+  private readonly busy = new BusyState()
+  private paused = false
+  private closed = false
+  connectEventId = ''
+
+  constructor(
+    private readonly hooks: KxedHooks,
+    private readonly transports: TransportManager,
+    private readonly state: LivewirePageState,
+    private readonly envelope: Envelope,
+  ) {}
+
+  setClosed() {
+    this.closed = true
+  }
+
+  enqueue(command: Command): Promise<KxedResult> {
+    return new Promise((resolve, reject) => {
+      this.hooks.emit('message.enqueued', { kind: command.kind, target: command.target, scope: command.scope })
+      this.commands.enqueue(command, { resolve, reject }, (target, loading) => this.busy.set(target, loading))
+      this.pump()
+    })
+  }
+
+  pump() {
+    if (this.closed || this.paused || this.commands.active() || this.commands.empty() || !this.state.read()) return
+    const command = this.commands.next(this.state.page, (stale) => this.rejectCommand(stale, new Error('Livewire page changed')))
+    if (!command) return
+    const outgoing = this.envelope(command)
+    const timer = window.setTimeout(() => this.commandTimeout(outgoing.event_id), COMMAND_TIMEOUT_MS)
+    const socketReady = this.transports.websocketReady()
+    if (command.preferredTransport === 'websocket' && !socketReady) {
+      window.clearTimeout(timer)
+      this.busy.set(command.loading, false)
+      ;(command.waiters || []).forEach((waiter) => waiter.reject(new Error('Livewire WebSocket is unavailable')))
+      this.pump()
+      return
+    }
+    const transport = command.preferredTransport === 'query' ? 'query' : command.preferredTransport === 'post' || !socketReady ? 'http' : 'websocket'
+    const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport }
+    this.commands.activate(active)
+    this.hooks.emit('message.sent', outgoing)
+    if (active.transport === 'websocket') this.transports.websocketSend(outgoing)
+    else if (active.transport === 'query') void this.transports.query(outgoing)
+    else void this.transports.post(outgoing)
+  }
+
+  private commandTimeout(id: string) {
+    const active = this.commands.active()
+    if (active?.eventId !== id) return
+    if (claimPostReplay(active)) {
+      active.timer = window.setTimeout(() => this.commandTimeout(id), COMMAND_TIMEOUT_MS)
+      this.hooks.emit('message.retrying', active.outgoing)
+      void this.transports.replayPost(active.outgoing)
+      return
+    }
+    this.paused = true
+    const error = new Error('Livewire command timed out')
+    if (active.transport === 'http') this.transports.cancelPost(id)
+    this.failActive(id, error, false)
+    this.commands.drain((queued) => this.rejectCommand(queued, error))
+    this.transports.stop()
+    if (active.transport !== 'http') this.transports.start()
+  }
+
+  failActive(id: string, error: unknown, continueQueue = true) {
+    const entry = this.commands.finish(id)
+    if (!entry) return
+    window.clearTimeout(entry.timer)
+    this.busy.set(entry.loading, false)
+    ;(entry.waiters || []).forEach((waiter) => waiter.reject(error))
+    window.dispatchEvent(new CustomEvent('livewire:error', { detail: error }))
+    this.hooks.emit('message.failed', { eventId: id, target: entry.target, error })
+    if (continueQueue) this.pump()
+  }
+
+  complete(id: string, response: WireResponse) {
+    const entry = this.commands.finish(id)
+    if (!entry) return
+    window.clearTimeout(entry.timer)
+    this.busy.set(entry.loading, false)
+    const returns = response.returns
+    const result = { value: returns.length ? returns[0] : null, returns, revision: response.revision }
+    ;(entry.waiters || []).forEach((waiter) => waiter.resolve(result))
+    this.hooks.emit('message.completed', { eventId: id, target: entry.target, result })
+    this.pump()
+  }
+
+  transportOpened() {
+    if (this.closed || !this.state.read()) return
+    this.connectEventId = this.hooks.eventId()
+    this.transports.websocketSend(this.envelope({ scope: this.state.page, target: 'connect', payload: EMPTY, kind: 'connect', loading: null, replace: false, operation: 'none' }, this.connectEventId))
+  }
+
+  transportDisconnected() {
+    if (this.closed) return
+    const active = this.commands.active()
+    if (active?.transport === 'websocket') {
+      if (active.preferredTransport === 'websocket') {
+        this.failActive(active.eventId, new Error('Livewire WebSocket disconnected'))
+      } else {
+        active.transport = 'http'
+        void this.transports.post(active.outgoing)
+      }
+    }
+    window.dispatchEvent(new CustomEvent('livewire:disconnected'))
+  }
+
+  completeHandshake() {
+    if (!this.transports.websocketMarkReady()) {
+      window.dispatchEvent(new CustomEvent('livewire:error', { detail: new Error('Livewire WebSocket handshake completed in an invalid state') }))
+      return
+    }
+    this.paused = false
+    this.connectEventId = ''
+    window.dispatchEvent(new CustomEvent('livewire:connected'))
+    this.pump()
+  }
+
+  pending(eventId: string) {
+    return this.commands.pending(eventId)
+  }
+
+  finished(eventId: string) {
+    return this.commands.finished(eventId)
+  }
+
+  has(eventId: string) {
+    return this.commands.has(eventId)
+  }
+
+  abortForRecovery(command: ActiveCommand, error: Error) {
+    this.paused = true
+    this.failActive(command.eventId, error, false)
+    this.commands.drain((queued) => this.rejectCommand(queued, error))
+    this.transports.stop()
+  }
+
+  transitionCommands(from: string, to: string) {
+    this.commands.transition(from, to, (command) => this.rejectCommand(command, new Error('Livewire page changed')))
+  }
+
+  drain(error: Error) {
+    this.commands.drain((command) => this.rejectCommand(command, error))
+  }
+
+  rejectCommand(command: Command, error: Error) {
+    if ('timer' in command && typeof command.timer === 'number') window.clearTimeout(command.timer)
+    this.busy.set(command.loading, false)
+    ;(command.waiters || []).forEach((waiter) => waiter.reject(error))
+  }
+}

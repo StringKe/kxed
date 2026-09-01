@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { fieldValue } from '../dom/field-value.ts'
 import { KxedInteractions } from '../dom/interactions.ts'
 
 class FakeInput {
@@ -37,15 +38,14 @@ test('model values preserve checkbox groups and multiple selects as arrays', () 
   first.wrapper = wrapper
   second.wrapper = wrapper
   third.wrapper = wrapper
-  const interactions = new KxedInteractions({})
   const tags = new FakeInput('field:tags', 'rust | alpine |  | livewire', false)
   tags.dataset.livewireValue = 'tags'
   tags.dataset.livewireSeparator = '|'
 
-  assert.deepEqual(interactions.value(first), ['admin'])
-  assert.deepEqual(interactions.value(tags), ['rust', 'alpine', 'livewire'])
+  assert.deepEqual(fieldValue(first), ['admin'])
+  assert.deepEqual(fieldValue(tags), ['rust', 'alpine', 'livewire'])
   assert.deepEqual(
-    interactions.value(
+    fieldValue(
       new FakeSelect([
         { selected: true, value: 'ae' },
         { selected: false, value: 'us' },

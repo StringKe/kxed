@@ -1,0 +1,138 @@
+import { assetRegistry } from '../assets'
+import type { KxedInteractions } from '../dom/interactions'
+import { KxedEffects, KxedHooks } from '../extensions'
+import { decodeWireResponse, wireResponseEventId, type ActiveCommand, type WireResponse } from '../protocol'
+import { CommandPump } from './command-pump'
+import { KxedCommandError } from './errors'
+import { LivewirePageState } from './page-state'
+import { dispatchServerEvents, recoverNavigationLocation } from './response'
+
+// 解码 wire response、校验 revision/page 并派发 effect 与 server dispatch，命令队列完成/失败/重试委托给 CommandPump。
+export class ResponseApply {
+  private responses = Promise.resolve()
+
+  constructor(
+    private readonly hooks: KxedHooks,
+    private readonly state: LivewirePageState,
+    private readonly effects: KxedEffects,
+    private readonly interactions: KxedInteractions,
+    private readonly pump: CommandPump,
+  ) {}
+
+  receive(response: unknown) {
+    this.responses = this.responses
+      .then(() => this.apply(response))
+      .catch((error) => {
+        window.dispatchEvent(new CustomEvent('livewire:error', { detail: error }))
+      })
+    return this.responses
+  }
+
+  private async apply(value: unknown) {
+    let response: WireResponse
+    try {
+      response = decodeWireResponse(value)
+    } catch (error) {
+      this.rejectResponse(value, error instanceof Error ? error : new Error('Invalid Livewire response'))
+      return
+    }
+    const command = typeof response.event_id === 'string' ? this.pump.pending(response.event_id) : undefined
+    const connecting = response.event_id === this.pump.connectEventId
+    if (!response.event_id && response.page !== this.state.page) {
+      this.report(new Error('Livewire push belongs to a different page'))
+      return
+    }
+    if (connecting && response.page !== this.state.page) {
+      this.rejectResponse(response, new Error('Livewire connect response changed page'))
+      return
+    }
+    if (response.event_id && !connecting && !command) {
+      if (this.pump.finished(response.event_id)) return
+      this.report(new Error('Unexpected Livewire response event'))
+      return
+    }
+    if (response.page !== this.state.page && command?.kind !== 'navigate') {
+      this.rejectResponse(response, new Error('Livewire response changed page outside navigation'))
+      return
+    }
+    if (response.page !== this.state.page && (!response.connection || !response.csrf)) return this.rejectResponse(response, new Error('Livewire navigation response omitted page credentials'))
+    if (connecting && response.revision < this.state.revision) {
+      this.hooks.emit('message.received', response)
+      this.pump.completeHandshake()
+      return
+    }
+    if (response.page === this.state.page && response.revision < this.state.revision) {
+      if (command) this.pump.failActive(command.eventId, new Error('Stale Livewire response'))
+      return
+    }
+    try {
+      await assetRegistry.install(response.assets, this.state.endpoint)
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error('Livewire asset installation failed')
+      if (command?.kind === 'navigate') this.recoverCommand(response, command, failure)
+      else this.rejectResponse(response, failure)
+      return
+    }
+    let element = this.state.root()
+    if (!element) return this.rejectResponse(response, new Error('Missing Livewire page root'))
+    const previousPage = this.state.page
+    if (response.page !== previousPage) this.transitionPage(previousPage, response.page)
+    this.state.page = response.page
+    this.state.revision = response.revision
+    element.dataset.livewirePage = this.state.page
+    element.dataset.livewireRevision = String(this.state.revision)
+    if (response.connection) {
+      this.state.connection = response.connection
+      element.dataset.livewireConnection = this.state.connection
+    }
+    if (response.csrf) {
+      this.state.csrf = response.csrf
+      element.dataset.livewireCsrf = this.state.csrf
+    }
+    if (previousPage !== this.state.page) this.hooks.emit('page.changed', { from: previousPage, to: this.state.page })
+    const effects = command?.superseded ? response.effects.filter((effect: any) => effect.kind !== 'morph' && effect.kind !== 'validation') : response.effects
+    try {
+      await this.effects.applyAll(effects)
+      element = this.state.root()
+      if (!element) throw new Error('Missing Livewire page root after morph')
+      dispatchServerEvents(response.dispatches, element)
+    } catch (error) {
+      const failure = error instanceof Error ? error : new Error('Livewire morph failed')
+      if (command) this.recoverCommand(response, command, failure)
+      else this.report(failure)
+      return
+    }
+    this.hooks.emit('message.received', response)
+    if (response.event_id === this.pump.connectEventId) {
+      this.pump.completeHandshake()
+    } else if (response.event_id && response.error) {
+      this.pump.failActive(response.event_id, new KxedCommandError(response.error, response.returns, response.revision))
+    } else if (response.event_id) this.pump.complete(response.event_id, response)
+  }
+
+  private rejectResponse(response: unknown, error: Error) {
+    const eventId = wireResponseEventId(response)
+    if (eventId && this.pump.has(eventId)) this.pump.failActive(eventId, error)
+    else this.report(error)
+  }
+
+  private recoverCommand(response: WireResponse, command: ActiveCommand, error: Error) {
+    this.pump.abortForRecovery(command, error)
+    if (command.kind !== 'navigate') return
+    try {
+      recoverNavigationLocation(response.effects)
+    } catch (recoveryError) {
+      this.report(recoveryError)
+    }
+  }
+
+  private report(error: unknown) {
+    window.dispatchEvent(new CustomEvent('livewire:error', { detail: error }))
+  }
+
+  private transitionPage(from: string, to: string) {
+    this.effects.clear()
+    this.interactions.clear()
+    this.pump.transitionCommands(from, to)
+  }
+}
