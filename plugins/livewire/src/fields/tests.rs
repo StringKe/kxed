@@ -29,7 +29,9 @@ fn file_upload_failed_state_stays_visible() {
     assert!(html.contains("class=\"kxed-upload-error\""));
     assert!(html.contains("role=\"alert\""));
     assert!(html.contains("Upload failed"));
-    assert!(!html.contains("if ($event.detail.field === &quot;field:avatar&quot;) uploading=false\""));
+    assert!(
+        !html.contains("if ($event.detail.field === &quot;field:avatar&quot;) uploading=false\"")
+    );
 }
 
 #[test]

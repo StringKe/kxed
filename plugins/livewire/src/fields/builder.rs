@@ -141,10 +141,26 @@ impl Builder {
             let mut actions = HtmlDiv::new().class(ElementKind::BuilderActions.default_classes());
             let reorder = named_action(&self.reorder_action, crate::FIELD_REORDER, &ctx);
             if index > 0 {
-                actions = actions.child(block_action(&reorder, "Move up", &prepared.name, index, key, kind, -1));
+                actions = actions.child(block_action(
+                    &reorder,
+                    "Move up",
+                    &prepared.name,
+                    index,
+                    key,
+                    kind,
+                    -1,
+                ));
             }
             if index + 1 < blocks.len() {
-                actions = actions.child(block_action(&reorder, "Move down", &prepared.name, index, key, kind, 1));
+                actions = actions.child(block_action(
+                    &reorder,
+                    "Move down",
+                    &prepared.name,
+                    index,
+                    key,
+                    kind,
+                    1,
+                ));
             }
             actions = actions.child(block_action(
                 &named_action(&self.delete_action, crate::FIELD_REMOVE, &ctx),
@@ -201,7 +217,10 @@ impl Builder {
 }
 
 fn named_action(action: &Option<Closure<String>>, default: &str, ctx: &ClosureCtx<'_>) -> String {
-    action.as_ref().map(|action| action.get(ctx)).unwrap_or_else(|| default.to_string())
+    action
+        .as_ref()
+        .map(|action| action.get(ctx))
+        .unwrap_or_else(|| default.to_string())
 }
 
 fn owned_blocks(types: &[BuilderType], ctx: &ClosureCtx<'_>, name: &str) -> Vec<BuilderBlock> {
@@ -212,7 +231,11 @@ fn owned_blocks(types: &[BuilderType], ctx: &ClosureCtx<'_>, name: &str) -> Vec<
         .iter()
         .enumerate()
         .map(|(index, item)| {
-            let kind = item.get("kind").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+            let kind = item
+                .get("kind")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_string();
             let key = item
                 .get("id")
                 .and_then(serde_json::Value::as_str)

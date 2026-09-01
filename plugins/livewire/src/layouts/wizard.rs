@@ -77,8 +77,11 @@ impl Wizard {
                     .data("livewire-click", crate::FIELD_SELECT)
                     .data(
                         "livewire-params",
-                        serde_json::to_string(&[serde_json::json!(name.as_str()), serde_json::json!(index)])
-                            .expect("wizard step params serialize"),
+                        serde_json::to_string(&[
+                            serde_json::json!(name.as_str()),
+                            serde_json::json!(index),
+                        ])
+                        .expect("wizard step params serialize"),
                     )
                     .child(Html::text(&step.label.get(context))),
             );
@@ -101,7 +104,8 @@ impl Wizard {
                     .data("livewire-click", crate::FIELD_PREV)
                     .data(
                         "livewire-params",
-                        serde_json::to_string(&[name.as_str()]).expect("wizard prev params serialize"),
+                        serde_json::to_string(&[name.as_str()])
+                            .expect("wizard prev params serialize"),
                     )
                     .child(Html::text("Back")),
             );
@@ -113,7 +117,8 @@ impl Wizard {
                     .data("livewire-click", crate::FIELD_NEXT)
                     .data(
                         "livewire-params",
-                        serde_json::to_string(&[name.as_str()]).expect("wizard next params serialize"),
+                        serde_json::to_string(&[name.as_str()])
+                            .expect("wizard next params serialize"),
                     )
                     .child(Html::text("Next")),
             );

@@ -31,7 +31,9 @@ impl LiveComponent for RedirectPage {
 #[tokio::test]
 async fn successful_action_can_return_a_browser_redirect() {
     let runtime = LivewireRuntime::default();
-    runtime.page("/form", || RedirectPage(Arc::new(AtomicU64::new(0)))).unwrap();
+    runtime
+        .page("/form", || RedirectPage(Arc::new(AtomicU64::new(0))))
+        .unwrap();
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/form", None, viewer.clone()).await.unwrap();
     let response = runtime

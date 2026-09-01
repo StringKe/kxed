@@ -57,7 +57,12 @@ fn apply_call(store: &mut Value, target: &str, params: &[Value]) -> FieldApply {
             FieldApply::Consumed
         }
         FIELD_REORDER => {
-            reorder_item(store, name, index_param(params.get(1)), params.get(2).and_then(Value::as_i64).unwrap_or(0));
+            reorder_item(
+                store,
+                name,
+                index_param(params.get(1)),
+                params.get(2).and_then(Value::as_i64).unwrap_or(0),
+            );
             FieldApply::Consumed
         }
         FIELD_SELECT => {
@@ -74,7 +79,9 @@ fn apply_call(store: &mut Value, target: &str, params: &[Value]) -> FieldApply {
         }
         FIELD_LOAD_MORE => {
             let page_key = format!("{name}:page");
-            let page = get_path(store, &page_key).and_then(Value::as_u64).unwrap_or(0);
+            let page = get_path(store, &page_key)
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
             set_path(store, &page_key, json!(page.saturating_add(1)));
             FieldApply::Consumed
         }
@@ -106,7 +113,10 @@ fn array_mut<'a>(store: &'a mut Value, name: &str) -> &'a mut Vec<Value> {
     if !object.get(name).is_some_and(Value::is_array) {
         object.insert(name.to_string(), json!([]));
     }
-    object.get_mut(name).and_then(Value::as_array_mut).expect("field store array")
+    object
+        .get_mut(name)
+        .and_then(Value::as_array_mut)
+        .expect("field store array")
 }
 
 fn push_item(store: &mut Value, name: &str, item: Option<Value>) {
@@ -219,7 +229,13 @@ fn descend<'a>(current: &'a mut Value, segment: &str, next_is_index: bool) -> &'
         *current = json!({});
     }
     let object = current.as_object_mut().expect("path object");
-    object.entry(segment.to_string()).or_insert_with(|| if next_is_index { json!([]) } else { json!({}) })
+    object.entry(segment.to_string()).or_insert_with(|| {
+        if next_is_index {
+            json!([])
+        } else {
+            json!({})
+        }
+    })
 }
 
 #[cfg(test)]
@@ -249,17 +265,41 @@ mod tests {
     #[test]
     fn collection_calls_own_array_state_without_page_handlers() {
         let mut store = json!({});
-        assert_eq!(apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])), FieldApply::Consumed);
-        assert_eq!(apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])), FieldApply::Consumed);
+        assert_eq!(
+            apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])),
+            FieldApply::Consumed
+        );
+        assert_eq!(
+            apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])),
+            FieldApply::Consumed
+        );
         assert_eq!(store["members"].as_array().map(Vec::len), Some(2));
-        assert_eq!(apply_field_operation(&mut store, &call(FIELD_REMOVE, vec![json!("members"), json!(0)])), FieldApply::Consumed);
+        assert_eq!(
+            apply_field_operation(
+                &mut store,
+                &call(FIELD_REMOVE, vec![json!("members"), json!(0)])
+            ),
+            FieldApply::Consumed
+        );
         assert_eq!(store["members"].as_array().map(Vec::len), Some(1));
-        assert_eq!(apply_field_operation(&mut store, &update("field:members.0.email", json!("a@b.c"))), FieldApply::Written);
+        assert_eq!(
+            apply_field_operation(&mut store, &update("field:members.0.email", json!("a@b.c"))),
+            FieldApply::Written
+        );
         assert_eq!(store["members"][0]["email"], json!("a@b.c"));
         assert_eq!(store["members"][0]["id"], json!("2"));
-        assert_eq!(apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])), FieldApply::Consumed);
+        assert_eq!(
+            apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])),
+            FieldApply::Consumed
+        );
         assert_eq!(store["members"][1]["id"], json!("3"));
-        assert_eq!(apply_field_operation(&mut store, &call(FIELD_REORDER, vec![json!("members"), json!(1), json!(-1)])), FieldApply::Consumed);
+        assert_eq!(
+            apply_field_operation(
+                &mut store,
+                &call(FIELD_REORDER, vec![json!("members"), json!(1), json!(-1)])
+            ),
+            FieldApply::Consumed
+        );
         assert_eq!(store["members"][0]["id"], json!("3"));
         assert_eq!(store["members"][1]["email"], json!("a@b.c"));
     }
@@ -267,11 +307,23 @@ mod tests {
     #[test]
     fn wizard_and_select_calls_persist_in_the_store() {
         let mut store = json!({});
-        assert_eq!(apply_field_operation(&mut store, &call(FIELD_NEXT, vec![json!("onboarding")])), FieldApply::Consumed);
+        assert_eq!(
+            apply_field_operation(&mut store, &call(FIELD_NEXT, vec![json!("onboarding")])),
+            FieldApply::Consumed
+        );
         assert_eq!(store["onboarding"], json!(1));
-        assert_eq!(apply_field_operation(&mut store, &call(FIELD_SELECT, vec![json!("status"), json!("open")])), FieldApply::Consumed);
+        assert_eq!(
+            apply_field_operation(
+                &mut store,
+                &call(FIELD_SELECT, vec![json!("status"), json!("open")])
+            ),
+            FieldApply::Consumed
+        );
         assert_eq!(store["status"], json!("open"));
-        assert_eq!(apply_field_operation(&mut store, &call(FIELD_LOAD_MORE, vec![json!("status")])), FieldApply::Consumed);
+        assert_eq!(
+            apply_field_operation(&mut store, &call(FIELD_LOAD_MORE, vec![json!("status")])),
+            FieldApply::Consumed
+        );
         assert_eq!(store["status:page"], json!(1));
     }
 }

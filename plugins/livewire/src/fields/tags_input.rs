@@ -66,8 +66,11 @@ impl TagsInput {
                         .data("livewire-click", crate::FIELD_REMOVE)
                         .data(
                             "livewire-params",
-                            serde_json::to_string(&[serde_json::json!(prepared.name.as_str()), serde_json::json!(index)])
-                                .expect("tag remove params serialize"),
+                            serde_json::to_string(&[
+                                serde_json::json!(prepared.name.as_str()),
+                                serde_json::json!(index),
+                            ])
+                            .expect("tag remove params serialize"),
                         )
                         .child(Html::text("×")),
                 )

@@ -104,8 +104,12 @@ impl KeyValue {
                 .iter()
                 .map(|item| {
                     KeyValueEntry::new(
-                        item.get("key").and_then(serde_json::Value::as_str).unwrap_or(""),
-                        item.get("value").and_then(serde_json::Value::as_str).unwrap_or(""),
+                        item.get("key")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or(""),
+                        item.get("value")
+                            .and_then(serde_json::Value::as_str)
+                            .unwrap_or(""),
                     )
                 })
                 .collect();
@@ -188,7 +192,8 @@ impl KeyValue {
                 )
                 .data(
                     "livewire-params",
-                    serde_json::to_string(&[prepared.name.as_str()]).expect("key value add params serialize"),
+                    serde_json::to_string(&[prepared.name.as_str()])
+                        .expect("key value add params serialize"),
                 )
                 .child(Html::text(&self.add_label.get(&ctx))),
         );

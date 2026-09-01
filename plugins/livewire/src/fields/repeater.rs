@@ -124,10 +124,24 @@ impl Repeater {
             let mut actions = HtmlDiv::new().class(ElementKind::RepeaterActions.default_classes());
             let reorder = action_name(&self.reorder_action, crate::FIELD_REORDER, &ctx);
             if index > 0 {
-                actions = actions.child(item_action(&reorder, "Move up", &prepared.name, index, key, -1));
+                actions = actions.child(item_action(
+                    &reorder,
+                    "Move up",
+                    &prepared.name,
+                    index,
+                    key,
+                    -1,
+                ));
             }
             if index + 1 < items.len() {
-                actions = actions.child(item_action(&reorder, "Move down", &prepared.name, index, key, 1));
+                actions = actions.child(item_action(
+                    &reorder,
+                    "Move down",
+                    &prepared.name,
+                    index,
+                    key,
+                    1,
+                ));
             }
             actions = actions.child(item_action(
                 &action_name(&self.delete_action, crate::FIELD_REMOVE, &ctx),
@@ -154,10 +168,14 @@ impl Repeater {
             HtmlButton::new()
                 .class(ElementKind::RepeaterAdd.default_classes())
                 .r#type("button")
-                .data("livewire-click", action_name(&self.add_action, crate::FIELD_ADD, &ctx))
+                .data(
+                    "livewire-click",
+                    action_name(&self.add_action, crate::FIELD_ADD, &ctx),
+                )
                 .data(
                     "livewire-params",
-                    serde_json::to_string(&[prepared.name.as_str()]).expect("repeater add params serialize"),
+                    serde_json::to_string(&[prepared.name.as_str()])
+                        .expect("repeater add params serialize"),
                 )
                 .child(Html::text(&self.add_label.get(&ctx))),
         );
@@ -192,7 +210,10 @@ fn owned_items(schema: &SchemaSource, ctx: &ClosureCtx<'_>, name: &str) -> Vec<R
 }
 
 fn action_name(action: &Option<Closure<String>>, default: &str, ctx: &ClosureCtx<'_>) -> String {
-    action.as_ref().map(|action| action.get(ctx)).unwrap_or_else(|| default.to_string())
+    action
+        .as_ref()
+        .map(|action| action.get(ctx))
+        .unwrap_or_else(|| default.to_string())
 }
 
 fn item_action(
@@ -212,7 +233,10 @@ fn item_action(
         .r#type("button")
         .aria("label", label)
         .data("livewire-click", action)
-        .data("livewire-params", serde_json::to_string(&params).expect("repeater action params serialize"))
+        .data(
+            "livewire-params",
+            serde_json::to_string(&params).expect("repeater action params serialize"),
+        )
         .child(Html::text(label))
 }
 

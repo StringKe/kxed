@@ -34,8 +34,10 @@ fn tabs_render_accessible_alpine_local_state_without_server_binding() {
 fn wizard_emits_owned_step_calls_and_renders_the_active_schema() {
     let html = crate::Wizard::make("onboarding")
         .steps([
-            crate::Step::make("Profile").schema(crate::Schema::new().component(TextInput::make("name"))),
-            crate::Step::make("Team").schema(crate::Schema::new().component(TextInput::make("role"))),
+            crate::Step::make("Profile")
+                .schema(crate::Schema::new().component(TextInput::make("name"))),
+            crate::Step::make("Team")
+                .schema(crate::Schema::new().component(TextInput::make("role"))),
         ])
         .render()
         .into_string();

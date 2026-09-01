@@ -1,6 +1,6 @@
 use super::select::{Select, SelectOption};
-use crate::schema::{ClosureCtx, ElementKind};
 use crate::elements::HtmlAttributes;
+use crate::schema::{ClosureCtx, ElementKind};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlP, ToHtml};
 
 pub(super) fn render_combobox(
@@ -29,13 +29,22 @@ pub(super) fn render_combobox(
         search = search
             .data("livewire-model", search_target)
             .data("livewire-events", "input")
-            .data("livewire-debounce", field.field.debounce.get(ctx).to_string());
+            .data(
+                "livewire-debounce",
+                field.field.debounce.get(ctx).to_string(),
+            );
     }
     let mut list = HtmlDiv::new()
         .class(ElementKind::SelectList.default_classes())
         .role("listbox");
     for option in configured_options {
-        list = list.child(option_button(option, ctx, name, selected_values, searchable && !remote_search));
+        list = list.child(option_button(
+            option,
+            ctx,
+            name,
+            selected_values,
+            searchable && !remote_search,
+        ));
     }
     let mut panel = HtmlDiv::new()
         .class(ElementKind::SelectPanel.default_classes())
@@ -77,7 +86,8 @@ pub(super) fn render_combobox(
                 .data("livewire-click", action)
                 .data(
                     "livewire-params",
-                    serde_json::to_string(&[name, search_value]).expect("select load more params serialize"),
+                    serde_json::to_string(&[name, search_value])
+                        .expect("select load more params serialize"),
                 )
                 .child(Html::text(&field.load_more_label.get(ctx))),
         );

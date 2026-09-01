@@ -262,6 +262,8 @@ mod connection_tests;
 #[cfg(test)]
 mod drop_tests;
 #[cfg(test)]
+mod field_store_tests;
+#[cfg(test)]
 mod lease_tests;
 #[cfg(test)]
 mod mount_tests;
@@ -287,5 +289,3 @@ mod session_tests;
 mod tests;
 #[cfg(test)]
 mod upload_tests;
-#[cfg(test)]
-mod field_store_tests;

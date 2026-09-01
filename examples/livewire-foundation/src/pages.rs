@@ -1,6 +1,10 @@
 use crate::form;
-use kxed::plugins::livewire::elements::{HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlSection, ToHtml};
-use kxed::plugins::livewire::{ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, MountContext, RenderContext};
+use kxed::plugins::livewire::elements::{
+    HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlSection, ToHtml,
+};
+use kxed::plugins::livewire::{
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, MountContext, RenderContext,
+};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub static SAVES: AtomicU64 = AtomicU64::new(0);
@@ -26,7 +30,10 @@ impl LiveComponent for PageA {
         Box::pin(async move {
             match event.target.as_str() {
                 "field:name" => {
-                    self.name = event.payload["value"].as_str().unwrap_or_default().to_string();
+                    self.name = event.payload["value"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_string();
                     if self.name.trim().is_empty() {
                         context.invalidate("name", "Name is required");
                     }
@@ -36,7 +43,9 @@ impl LiveComponent for PageA {
                     self.count += 1;
                     context.notify("success", format!("Count is {}", self.count));
                 }
-                "save" if self.name.trim().is_empty() => context.invalidate("name", "Name is required"),
+                "save" if self.name.trim().is_empty() => {
+                    context.invalidate("name", "Name is required")
+                }
                 "save" => {
                     SAVES.fetch_add(1, Ordering::AcqRel);
                     context.redirect("/b");
@@ -51,15 +60,47 @@ impl LiveComponent for PageA {
         HtmlSection::new()
             .attr("x-data", "{open:true}")
             .child(HtmlH1::new().child(Html::text("Page A")))
-            .child(HtmlButton::new().r#type("button").attr("x-on:click", "open=!open").child(Html::text("Toggle local panel")))
-            .child(HtmlP::new().attr("x-show", "open").data("local-panel", "").child(Html::text("Alpine local state")))
+            .child(
+                HtmlButton::new()
+                    .r#type("button")
+                    .attr("x-on:click", "open=!open")
+                    .child(Html::text("Toggle local panel")),
+            )
+            .child(
+                HtmlP::new()
+                    .attr("x-show", "open")
+                    .data("local-panel", "")
+                    .child(Html::text("Alpine local state")),
+            )
             .child(form::page_a(context, &self.name))
-            .child(HtmlP::new().child(Html::text(
-                &self.avatar.as_ref().and_then(|file| file["name"].as_str()).map(|name| format!("Uploaded {name}")).unwrap_or_default(),
-            )))
-            .child(HtmlButton::new().r#type("button").data("livewire-click", "increment").child(Html::text(&format!("Count {}", self.count))))
-            .child(HtmlA::new().href("/b").data("livewire-navigate", "").child(Html::text("Page B")))
-            .child(HtmlDiv::new().id("lw-clock").data("livewire-id", "clock").child(Html::text("Waiting for realtime")))
+            .child(
+                HtmlP::new().child(Html::text(
+                    &self
+                        .avatar
+                        .as_ref()
+                        .and_then(|file| file["name"].as_str())
+                        .map(|name| format!("Uploaded {name}"))
+                        .unwrap_or_default(),
+                )),
+            )
+            .child(
+                HtmlButton::new()
+                    .r#type("button")
+                    .data("livewire-click", "increment")
+                    .child(Html::text(&format!("Count {}", self.count))),
+            )
+            .child(
+                HtmlA::new()
+                    .href("/b")
+                    .data("livewire-navigate", "")
+                    .child(Html::text("Page B")),
+            )
+            .child(
+                HtmlDiv::new()
+                    .id("lw-clock")
+                    .data("livewire-id", "clock")
+                    .child(Html::text("Waiting for realtime")),
+            )
             .to_html()
     }
 }
@@ -67,7 +108,11 @@ impl LiveComponent for PageA {
 pub struct PageB;
 
 impl LiveComponent for PageB {
-    fn event<'a>(&'a mut self, event: ComponentEvent, context: &'a mut EventContext<'_>) -> ComponentFuture<'a> {
+    fn event<'a>(
+        &'a mut self,
+        event: ComponentEvent,
+        context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if event.target != "ping" {
                 return Err(format!("unknown event {}", event.target));
@@ -81,11 +126,38 @@ impl LiveComponent for PageB {
         HtmlSection::new()
             .attr("x-data", "{open:true}")
             .child(HtmlH1::new().child(Html::text("Page B")))
-            .child(HtmlP::new().data("save-count", SAVES.load(Ordering::Acquire).to_string()).child(Html::text(&format!("saves {}", SAVES.load(Ordering::Acquire)))))
-            .child(HtmlButton::new().r#type("button").attr("x-on:click", "open=!open").child(Html::text("Toggle local panel")))
-            .child(HtmlP::new().attr("x-show", "open").data("local-panel", "").child(Html::text("Alpine local state")))
-            .child(HtmlButton::new().r#type("button").data("livewire-click", "ping").child(Html::text("Ping")))
-            .child(HtmlA::new().href("/a?tab=return").data("livewire-navigate", "").child(Html::text("Page A")))
+            .child(
+                HtmlP::new()
+                    .data("save-count", SAVES.load(Ordering::Acquire).to_string())
+                    .child(Html::text(&format!(
+                        "saves {}",
+                        SAVES.load(Ordering::Acquire)
+                    ))),
+            )
+            .child(
+                HtmlButton::new()
+                    .r#type("button")
+                    .attr("x-on:click", "open=!open")
+                    .child(Html::text("Toggle local panel")),
+            )
+            .child(
+                HtmlP::new()
+                    .attr("x-show", "open")
+                    .data("local-panel", "")
+                    .child(Html::text("Alpine local state")),
+            )
+            .child(
+                HtmlButton::new()
+                    .r#type("button")
+                    .data("livewire-click", "ping")
+                    .child(Html::text("Ping")),
+            )
+            .child(
+                HtmlA::new()
+                    .href("/a?tab=return")
+                    .data("livewire-navigate", "")
+                    .child(Html::text("Page A")),
+            )
             .to_html()
     }
 }
@@ -98,7 +170,11 @@ impl LiveComponent for PagePrivate {
         Box::pin(async { Ok(()) })
     }
 
-    fn event<'a>(&'a mut self, _event: ComponentEvent, _context: &'a mut EventContext<'_>) -> ComponentFuture<'a> {
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
         Box::pin(async { Ok(()) })
     }
 

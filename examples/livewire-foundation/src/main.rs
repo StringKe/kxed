@@ -24,7 +24,10 @@ async fn main() -> kxed::Result<()> {
                 }
                 let token = format!("memory:{}/{}", request.page, request.name);
                 let size = request.bytes.len() as u64;
-                upload_store.lock().expect("upload store").insert(token.clone(), request.bytes);
+                upload_store
+                    .lock()
+                    .expect("upload store")
+                    .insert(token.clone(), request.bytes);
                 Ok(UploadedFile {
                     token,
                     name: request.name,
@@ -50,7 +53,9 @@ async fn main() -> kxed::Result<()> {
                         html: HtmlDiv::new()
                             .id("lw-clock")
                             .data("livewire-id", "clock")
-                            .child(kxed::plugins::livewire::Html::text(&format!("Realtime {tick}")))
+                            .child(kxed::plugins::livewire::Html::text(&format!(
+                                "Realtime {tick}"
+                            )))
                             .to_html()
                             .into_string(),
                     },
