@@ -20,7 +20,7 @@ pub(super) fn router(endpoint: &str, runtime: Arc<LivewireRuntime>, layout: Layo
         async move {
             match decode(runtime.as_ref(), request).await {
                 Ok(message) => handle(runtime.as_ref(), ctx, message).await,
-                Err(response) => response,
+                Err(response) => *response,
             }
         }
     })
@@ -35,7 +35,7 @@ pub(super) fn router(endpoint: &str, runtime: Arc<LivewireRuntime>, layout: Layo
                     handle(runtime.as_ref(), ctx, message).await
                 }
                 Ok(_) => protocol_error_response(ProtocolError::InvalidOperations),
-                Err(response) => response,
+                Err(response) => *response,
             }
         }
     });
@@ -222,17 +222,22 @@ async fn handle(
     }
 }
 
+// Err 分支携带完整 axum Response（>= 128 字节），装箱避免 Ok 路径为罕见错误路径付出栈拷贝成本。
 async fn decode(
     runtime: &LivewireRuntime,
     request: Request,
-) -> Result<ClientMessage, axum::response::Response> {
+) -> Result<ClientMessage, Box<axum::response::Response>> {
     let limit = runtime.config().max_request_bytes;
     let body = axum::body::to_bytes(request.into_body(), limit)
         .await
-        .map_err(|_| protocol_error_response(ProtocolError::MessageTooLarge { limit }))?;
+        .map_err(|_| {
+            Box::new(protocol_error_response(ProtocolError::MessageTooLarge {
+                limit,
+            }))
+        })?;
     runtime
         .decode_message(&body)
-        .map_err(protocol_error_response)
+        .map_err(|error| Box::new(protocol_error_response(error)))
 }
 
 fn protocol_error_response(error: ProtocolError) -> axum::response::Response {

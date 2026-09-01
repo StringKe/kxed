@@ -158,7 +158,7 @@ async fn chunked_message(
         if parts.iter().all(Option::is_some) {
             let mut bytes = Vec::new();
             for part in parts {
-                for pair in part.unwrap().as_bytes().chunks_exact(2) {
+                for pair in part.unwrap().as_bytes().as_chunks::<2>().0 {
                     bytes.push(u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap());
                 }
             }

@@ -74,7 +74,7 @@ mod tests {
             assert!(frame.len() <= crate::protocol::http::MAX_WEBSOCKET_PAYLOAD);
             let value: serde_json::Value = serde_json::from_str(&frame).unwrap();
             let data = value["data"].as_str().unwrap().as_bytes();
-            for pair in data.chunks_exact(2) {
+            for pair in data.as_chunks::<2>().0 {
                 let digits = std::str::from_utf8(pair).unwrap();
                 decoded.push(u8::from_str_radix(digits, 16).unwrap());
             }
@@ -84,7 +84,9 @@ mod tests {
 
     #[test]
     fn rejects_more_chunks_than_the_browser_can_reassemble() {
-        let original = "x".repeat(capacity(2) + 1);
+        // 早退阈值是 MAX_WEBSOCKET_PAYLOAD 而非 capacity(max_chunks)：只要能塞进单个
+        // WS 帧就直接不分块发送，所以要触发 Err 必须先越过这个阈值再谈 max_chunks。
+        let original = "x".repeat(crate::protocol::http::MAX_WEBSOCKET_PAYLOAD + 1);
         assert_eq!(frames(original, 2), Err(3));
         assert_eq!(
             capacity(kxed_livewire::MAX_BROWSER_RESPONSE_CHUNKS),
