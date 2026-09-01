@@ -27,3 +27,10 @@ pub fn local(attr: TokenStream, item: TokenStream) -> TokenStream {
 pub fn dispatch(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::dispatch(attr, item)
 }
+
+/// 在业务手写的 `impl Resident for Type { .. }` 块上补齐 `NAMESPACE`、
+/// `KIND`、`VERSION`、字节上限与 `IDLE_TIMEOUT`，并注册 `ResidentDecl`。
+#[proc_macro_attribute]
+pub fn resident(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand::resident(attr, item)
+}

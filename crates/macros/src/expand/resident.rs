@@ -1,0 +1,222 @@
+//! `#[resident]` 落在 `impl Resident for Type { .. }` 块上而不是 struct 上：
+//! `Resident` 把元数据常量和 `activate`/`handle` 放进同一个 trait，Rust 不
+//! 允许拆成两个 `impl` 块，只能补齐业务手写块里缺的常量。
+
+mod duration;
+mod kind;
+
+use crate::support::resident_path;
+use proc_macro::TokenStream;
+use quote::quote;
+use syn::{parse_macro_input, ImplItem, ItemImpl, LitInt, LitStr, Type};
+
+#[derive(Default)]
+struct Arguments {
+    namespace: Option<LitStr>,
+    call: Option<Type>,
+    reply: Option<Type>,
+    error: Option<Type>,
+    max_call: Option<usize>,
+    max_reply: Option<usize>,
+    idle: Option<LitStr>,
+    version: Option<u32>,
+    kind: Option<u16>,
+}
+
+pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let resident = match resident_path() {
+        Ok(path) => path,
+        Err(error) => return error,
+    };
+    let input = parse_macro_input!(item as ItemImpl);
+    let self_ty: Type = (*input.self_ty).clone();
+    if let Err(error) = validate_impl(&input) {
+        return error.to_compile_error().into();
+    }
+    let arguments = match parse_arguments(attr) {
+        Ok(arguments) => arguments,
+        Err(error) => return error.to_compile_error().into(),
+    };
+    let idle = match arguments.idle.as_ref().map(duration::parse_idle) {
+        Some(Ok(tokens)) => tokens,
+        Some(Err(error)) => return error.to_compile_error().into(),
+        None => return missing("idle"),
+    };
+    let (call, reply, error_ty) = match (&arguments.call, &arguments.reply, &arguments.error) {
+        (Some(call), Some(reply), Some(error)) => (call, reply, error),
+        _ => return missing("call, reply and error"),
+    };
+    let (max_call, max_reply) = match (arguments.max_call, arguments.max_reply) {
+        (Some(call), Some(reply)) => (call, reply),
+        _ => return missing("max_call and max_reply"),
+    };
+    render(
+        input,
+        &resident.tokens,
+        RenderArgs {
+            self_ty: &self_ty,
+            call,
+            reply,
+            error: error_ty,
+            max_call,
+            max_reply,
+            idle,
+            version: arguments.version.unwrap_or(1),
+            namespace: arguments.namespace.clone(),
+            kind: arguments.kind,
+        },
+    )
+    .into()
+}
+
+struct RenderArgs<'a> {
+    self_ty: &'a Type,
+    call: &'a Type,
+    reply: &'a Type,
+    error: &'a Type,
+    max_call: usize,
+    max_reply: usize,
+    idle: proc_macro2::TokenStream,
+    version: u32,
+    namespace: Option<LitStr>,
+    kind: Option<u16>,
+}
+
+fn validate_impl(input: &ItemImpl) -> syn::Result<()> {
+    if !input.generics.params.is_empty() || input.generics.where_clause.is_some() {
+        return Err(syn::Error::new_spanned(
+            &input.generics,
+            "#[resident] requires a non-generic impl block",
+        ));
+    }
+    let Some((_, path, _)) = &input.trait_ else {
+        return Err(syn::Error::new_spanned(
+            input,
+            "#[resident] must be applied to `impl Resident for Type { .. }`",
+        ));
+    };
+    match path.segments.last() {
+        Some(segment) if segment.ident == "Resident" => Ok(()),
+        _ => Err(syn::Error::new_spanned(
+            path,
+            "#[resident] must be applied to an `impl Resident for Type` block",
+        )),
+    }
+}
+
+fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
+    let mut arguments = Arguments::default();
+    let parser = syn::meta::parser(|meta| {
+        if meta.path.is_ident("namespace") {
+            set_once(&mut arguments.namespace, meta.value()?.parse()?, &meta)
+        } else if meta.path.is_ident("call") {
+            set_once(&mut arguments.call, meta.value()?.parse()?, &meta)
+        } else if meta.path.is_ident("reply") {
+            set_once(&mut arguments.reply, meta.value()?.parse()?, &meta)
+        } else if meta.path.is_ident("error") {
+            set_once(&mut arguments.error, meta.value()?.parse()?, &meta)
+        } else if meta.path.is_ident("max_call") {
+            set_once(&mut arguments.max_call, parse_integer(&meta)?, &meta)
+        } else if meta.path.is_ident("max_reply") {
+            set_once(&mut arguments.max_reply, parse_integer(&meta)?, &meta)
+        } else if meta.path.is_ident("idle") {
+            set_once(&mut arguments.idle, meta.value()?.parse()?, &meta)
+        } else if meta.path.is_ident("version") {
+            set_once(&mut arguments.version, parse_integer(&meta)?, &meta)
+        } else if meta.path.is_ident("kind") {
+            set_once(&mut arguments.kind, parse_integer(&meta)?, &meta)
+        } else {
+            Err(meta.error("unsupported #[resident] argument"))
+        }
+    });
+    syn::parse::Parser::parse(parser, attr)?;
+    Ok(arguments)
+}
+
+fn parse_integer<T>(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<T>
+where
+    T: std::str::FromStr,
+    T::Err: std::fmt::Display,
+{
+    let value: LitInt = meta.value()?.parse()?;
+    value
+        .base10_parse()
+        .map_err(|_| syn::Error::new_spanned(value, "invalid #[resident] integer"))
+}
+
+fn set_once<T>(
+    slot: &mut Option<T>,
+    value: T,
+    meta: &syn::meta::ParseNestedMeta<'_>,
+) -> syn::Result<()> {
+    if slot.replace(value).is_some() {
+        Err(meta.error("duplicate #[resident] argument"))
+    } else {
+        Ok(())
+    }
+}
+
+fn missing(names: &str) -> TokenStream {
+    syn::Error::new(
+        proc_macro2::Span::call_site(),
+        format!("#[resident] requires {names}"),
+    )
+    .to_compile_error()
+    .into()
+}
+
+fn render(
+    mut input: ItemImpl,
+    resident: &proc_macro2::TokenStream,
+    args: RenderArgs<'_>,
+) -> proc_macro2::TokenStream {
+    let RenderArgs {
+        self_ty,
+        call,
+        reply,
+        error,
+        max_call,
+        max_reply,
+        idle,
+        version,
+        namespace,
+        kind,
+    } = args;
+    let identity = quote!(concat!(module_path!(), "::", stringify!(#self_ty)));
+    let namespace = namespace
+        .map(|literal| quote!(#literal))
+        .unwrap_or_else(|| quote!(stringify!(#self_ty)));
+    let kind_expr = kind
+        .map(|kind| quote!(#kind))
+        .unwrap_or_else(|| kind::embedded_kind_of(&identity));
+    let generated: ItemImpl = syn::parse_quote! {
+        impl #resident::Resident for #self_ty {
+            type Call = #call;
+            type Reply = #reply;
+            type Error = #error;
+            const NAMESPACE: &'static str = #namespace;
+            const KIND: u16 = #kind_expr;
+            const VERSION: u32 = #version;
+            const MAX_ENCODED_CALL_BYTES: usize = #max_call;
+            const MAX_ENCODED_REPLY_BYTES: usize = #max_reply;
+            const IDLE_TIMEOUT: ::std::time::Duration = #idle;
+        }
+    };
+    let mut items: Vec<ImplItem> = generated.items;
+    items.append(&mut input.items);
+    input.items = items;
+    quote! {
+        #input
+
+        #resident::__inventory::submit! {
+            #resident::ResidentDecl {
+                kind: <#self_ty as #resident::Resident>::KIND,
+                namespace: <#self_ty as #resident::Resident>::NAMESPACE,
+                version: <#self_ty as #resident::Resident>::VERSION,
+                max_call_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_CALL_BYTES,
+                max_reply_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_REPLY_BYTES,
+                idle_timeout: <#self_ty as #resident::Resident>::IDLE_TIMEOUT,
+            }
+        }
+    }
+}

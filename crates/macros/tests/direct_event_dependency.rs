@@ -5,6 +5,7 @@ use std::process::Command;
 fn renamed_dependencies_own_macro_expansion() {
     run_fixture("renamed-event");
     run_fixture("renamed-facade");
+    run_fixture("renamed-resident");
     run_fixture("renamed-task");
 }
 

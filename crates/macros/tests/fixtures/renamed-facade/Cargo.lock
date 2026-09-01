@@ -686,6 +686,7 @@ dependencies = [
  "kxed-fabric",
  "kxed-macros",
  "kxed-presence",
+ "kxed-resident",
  "kxed-task",
  "metrics",
  "parking_lot",
@@ -774,6 +775,23 @@ dependencies = [
  "futures-util",
  "kxed-core",
  "kxed-fabric",
+ "parking_lot",
+ "postcard",
+ "serde",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "kxed-resident"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "inventory",
+ "kxed-core",
+ "kxed-fabric",
+ "kxed-macros",
  "parking_lot",
  "postcard",
  "serde",

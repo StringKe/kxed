@@ -8,6 +8,7 @@ use syn::{parse_quote, punctuated::Punctuated, Ident, ItemStruct, LitStr, Meta, 
 const FACADE_PACKAGE: &str = "kxed";
 const EVENT_PACKAGE: &str = "kxed-event";
 const TASK_PACKAGE: &str = "kxed-task";
+const RESIDENT_PACKAGE: &str = "kxed-resident";
 
 pub(crate) struct CratePath {
     pub(crate) tokens: proc_macro2::TokenStream,
@@ -51,6 +52,25 @@ pub(crate) fn task_path() -> Result<CratePath, TokenStream> {
         Err(facade_error) => Err(syn::Error::new(
             Span::call_site(),
             format!("#[task] requires kxed-task or kxed: {task_error}; {facade_error}"),
+        )
+        .to_compile_error()
+        .into()),
+    }
+}
+
+/// `#[resident]` 先找直接依赖 `kxed-resident`，找不到再回退到 facade
+/// `kxed`，形状与 [`task_path`] 完全一致，使 `kxed-resident` 自己的测试
+/// 与依赖 facade 的业务 crate 都能直接使用宏。
+pub(crate) fn resident_path() -> Result<CratePath, TokenStream> {
+    let resident_error = match dependency_path(RESIDENT_PACKAGE) {
+        Ok(path) => return Ok(path),
+        Err(error) => error,
+    };
+    match dependency_path(FACADE_PACKAGE) {
+        Ok(path) => Ok(path),
+        Err(facade_error) => Err(syn::Error::new(
+            Span::call_site(),
+            format!("#[resident] requires kxed-resident or kxed: {resident_error}; {facade_error}"),
         )
         .to_compile_error()
         .into()),

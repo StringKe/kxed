@@ -1,0 +1,13 @@
+[package]
+name = "renamed-resident-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+resident_runtime = { package = "kxed-resident", path = "../../../../resident" }
+kxed-task = { path = "../../../../task" }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt"] }
