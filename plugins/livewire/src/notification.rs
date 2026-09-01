@@ -9,8 +9,11 @@ pub struct Notification {
     pub read: bool,
 }
 
+/// 通知列表的自定义渲染回调，产出替换默认样式的 `Html`。
+type NotificationRenderFn = Arc<dyn Fn(&[Notification]) -> Html + Send + Sync>;
+
 #[derive(Clone)]
-pub struct NotificationRenderer(Arc<dyn Fn(&[Notification]) -> Html + Send + Sync>);
+pub struct NotificationRenderer(NotificationRenderFn);
 
 impl NotificationRenderer {
     pub fn new<F>(renderer: F) -> Self

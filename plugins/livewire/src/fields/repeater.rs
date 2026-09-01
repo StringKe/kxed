@@ -4,7 +4,6 @@ use crate::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaSource,
 };
 use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
-use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct RepeaterItem {
@@ -36,7 +35,7 @@ impl RepeaterItem {
 pub struct Repeater {
     pub(super) field: Field,
     items: Vec<RepeaterItem>,
-    items_resolver: Option<Arc<dyn Fn(&ClosureCtx<'_>) -> Vec<RepeaterItem> + Send + Sync>>,
+    items_resolver: Closure<Vec<RepeaterItem>>,
     item_schema: SchemaSource,
     add_action: Option<Closure<String>>,
     delete_action: Option<Closure<String>>,
@@ -49,7 +48,7 @@ impl Repeater {
         Self {
             field: Field::new(name, ElementKind::Repeater),
             items: Vec::new(),
-            items_resolver: None,
+            items_resolver: Closure::value(Vec::new()),
             item_schema: Schema::new().into_schema(),
             add_action: None,
             delete_action: None,
@@ -72,7 +71,7 @@ impl Repeater {
         mut self,
         items: impl Fn(&ClosureCtx<'_>) -> Vec<RepeaterItem> + Send + Sync + 'static,
     ) -> Self {
-        self.items_resolver = Some(Arc::new(items));
+        self.items_resolver = Closure::new(items);
         self
     }
 
@@ -104,9 +103,7 @@ impl Repeater {
         let prepared = self.field.prepare(context);
         let ctx = prepared.ctx();
         let mut items = self.items.clone();
-        if let Some(resolve) = &self.items_resolver {
-            items.extend(resolve(&ctx));
-        }
+        items.extend(self.items_resolver.get(&ctx));
         if items.is_empty() {
             items = owned_items(&self.item_schema, &ctx, &prepared.name);
         }

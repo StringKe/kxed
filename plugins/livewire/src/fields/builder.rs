@@ -4,7 +4,6 @@ use crate::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaSource,
 };
 use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
-use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct BuilderBlock {
@@ -60,7 +59,7 @@ impl BuilderType {
 pub struct Builder {
     pub(super) field: Field,
     blocks: Vec<BuilderBlock>,
-    blocks_resolver: Option<Arc<dyn Fn(&ClosureCtx<'_>) -> Vec<BuilderBlock> + Send + Sync>>,
+    blocks_resolver: Closure<Vec<BuilderBlock>>,
     types: Vec<BuilderType>,
     add_action: Option<Closure<String>>,
     delete_action: Option<Closure<String>>,
@@ -72,7 +71,7 @@ impl Builder {
         Self {
             field: Field::new(name, ElementKind::Builder),
             blocks: Vec::new(),
-            blocks_resolver: None,
+            blocks_resolver: Closure::value(Vec::new()),
             types: Vec::new(),
             add_action: None,
             delete_action: None,
@@ -89,7 +88,7 @@ impl Builder {
         mut self,
         blocks: impl Fn(&ClosureCtx<'_>) -> Vec<BuilderBlock> + Send + Sync + 'static,
     ) -> Self {
-        self.blocks_resolver = Some(Arc::new(blocks));
+        self.blocks_resolver = Closure::new(blocks);
         self
     }
 
@@ -121,9 +120,7 @@ impl Builder {
         let prepared = self.field.prepare(context);
         let ctx = prepared.ctx();
         let mut blocks = self.blocks.clone();
-        if let Some(resolve) = &self.blocks_resolver {
-            blocks.extend(resolve(&ctx));
-        }
+        blocks.extend(self.blocks_resolver.get(&ctx));
         if blocks.is_empty() {
             blocks = owned_blocks(&self.types, &ctx, &prepared.name);
         }

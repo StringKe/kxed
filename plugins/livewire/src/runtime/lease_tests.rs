@@ -23,18 +23,21 @@ async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
     runtime
         .transfer_connection(&mounted.session, &mounted.page, &navigated.page)
         .unwrap();
-    let sessions = runtime.inner.sessions.lock().unwrap();
-    let session = sessions.get(&mounted.session).unwrap();
-    assert!(!session.pages.contains_key(&mounted.page));
-    assert_eq!(
-        session
-            .pages
-            .get(&navigated.page)
-            .unwrap()
-            .active_connections,
-        1
-    );
-    drop(sessions);
+    // 用块作用域而不是显式 drop：确保 guard 的 storage 在离开块时就结束，
+    // 不给 clippy 的 await_holding_lock 分析留下跨越后续 await 的机会。
+    {
+        let sessions = runtime.inner.sessions.lock().unwrap();
+        let session = sessions.get(&mounted.session).unwrap();
+        assert!(!session.pages.contains_key(&mounted.page));
+        assert_eq!(
+            session
+                .pages
+                .get(&navigated.page)
+                .unwrap()
+                .active_connections,
+            1
+        );
+    }
 
     let stale = Instant::now() - Duration::from_millis(500);
     runtime

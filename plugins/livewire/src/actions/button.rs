@@ -133,7 +133,7 @@ impl Button {
         }
         let mut button = HtmlButton::new()
             .with_attributes(attributes)
-            .r#type(&self.button_type.get(ctx))
+            .r#type(self.button_type.get(ctx))
             .child(Html::text(&self.label.get(ctx)));
         let action = self.action.get(ctx);
         if !action.is_empty() {

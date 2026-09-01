@@ -3,17 +3,32 @@ use crate::elements::HtmlAttributes;
 use crate::schema::{ClosureCtx, ElementKind};
 use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlP, ToHtml};
 
+/// combobox 渲染所需的已求值状态，从 `Select::render_with_context` 里对 closure
+/// 求值后传入，与 `field`（静态配置）和 `ctx`（求值上下文）职责分开。
+pub(super) struct ComboboxState<'a> {
+    pub name: &'a str,
+    pub control: HtmlAttributes,
+    pub selected_values: &'a [String],
+    pub configured_options: &'a [SelectOption],
+    pub searchable: bool,
+    pub remote_search: bool,
+    pub search_value: &'a str,
+}
+
 pub(super) fn render_combobox(
     field: &Select,
-    name: &str,
-    control: HtmlAttributes,
     ctx: &ClosureCtx<'_>,
-    selected_values: &[String],
-    configured_options: &[SelectOption],
-    searchable: bool,
-    remote_search: bool,
-    search_value: &str,
+    state: ComboboxState<'_>,
 ) -> Html {
+    let ComboboxState {
+        name,
+        control,
+        selected_values,
+        configured_options,
+        searchable,
+        remote_search,
+        search_value,
+    } = state;
     let mut search = HtmlInput::new()
         .class(ElementKind::OptionsSearch.default_classes())
         .r#type("search")
@@ -62,7 +77,7 @@ pub(super) fn render_combobox(
                 .id(name)
                 .r#type("hidden")
                 .name(name)
-                .value(&selected_values.join(",")),
+                .value(selected_values.join(",")),
         )
         .child(list);
     if field.loading.get(ctx) {

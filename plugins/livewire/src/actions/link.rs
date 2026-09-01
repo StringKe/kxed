@@ -71,7 +71,7 @@ impl Link {
         let mut link = HtmlA::new()
             .with_attributes(attributes)
             .class(self.color.get(ctx).class())
-            .href(&self.url.get(ctx))
+            .href(self.url.get(ctx))
             .child(Html::text(&self.label.get(ctx)));
         if let Some(target) = &self.target {
             link = link.target(target.get(ctx));

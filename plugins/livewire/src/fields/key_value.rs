@@ -4,7 +4,6 @@ use crate::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, ToHtml};
-use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct KeyValueEntry {
@@ -24,7 +23,7 @@ impl KeyValueEntry {
 pub struct KeyValue {
     pub(super) field: Field,
     entries: Vec<KeyValueEntry>,
-    entries_resolver: Option<Arc<dyn Fn(&ClosureCtx<'_>) -> Vec<KeyValueEntry> + Send + Sync>>,
+    entries_resolver: Closure<Vec<KeyValueEntry>>,
     key_placeholder: Closure<String>,
     value_placeholder: Closure<String>,
     add_action: Option<Closure<String>>,
@@ -37,7 +36,7 @@ impl KeyValue {
         Self {
             field: Field::new(name, ElementKind::KeyValue),
             entries: Vec::new(),
-            entries_resolver: None,
+            entries_resolver: Closure::value(Vec::new()),
             key_placeholder: Closure::value("Key".to_string()),
             value_placeholder: Closure::value("Value".to_string()),
             add_action: None,
@@ -55,7 +54,7 @@ impl KeyValue {
         mut self,
         entries: impl Fn(&ClosureCtx<'_>) -> Vec<KeyValueEntry> + Send + Sync + 'static,
     ) -> Self {
-        self.entries_resolver = Some(Arc::new(entries));
+        self.entries_resolver = Closure::new(entries);
         self
     }
 
@@ -92,9 +91,7 @@ impl KeyValue {
         let prepared = self.field.prepare(context);
         let ctx = prepared.ctx();
         let mut entries = self.entries.clone();
-        if let Some(resolve) = &self.entries_resolver {
-            entries.extend(resolve(&ctx));
-        }
+        entries.extend(self.entries_resolver.get(&ctx));
         let stored = match ctx.get(&prepared.name) {
             Some(serde_json::Value::Array(items)) => items.clone(),
             _ => Vec::new(),

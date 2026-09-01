@@ -4,7 +4,6 @@ use crate::schema::{
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlOption, HtmlSelect, ToHtml};
-use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct SelectOption {
@@ -37,7 +36,7 @@ pub struct Select {
     value: Option<Closure<String>>,
     values: Vec<Closure<String>>,
     options: Vec<SelectOption>,
-    options_resolver: Option<Arc<dyn Fn(&ClosureCtx<'_>) -> Vec<SelectOption> + Send + Sync>>,
+    options_resolver: Closure<Vec<SelectOption>>,
     multiple: Closure<bool>,
     searchable: Closure<bool>,
     remote_search: Closure<bool>,
@@ -58,7 +57,7 @@ impl Select {
             value: None,
             values: Vec::new(),
             options: Vec::new(),
-            options_resolver: None,
+            options_resolver: Closure::value(Vec::new()),
             multiple: Closure::value(false),
             searchable: Closure::value(false),
             remote_search: Closure::value(false),
@@ -92,7 +91,7 @@ impl Select {
         mut self,
         options: impl Fn(&ClosureCtx<'_>) -> Vec<SelectOption> + Send + Sync + 'static,
     ) -> Self {
-        self.options_resolver = Some(Arc::new(options));
+        self.options_resolver = Closure::new(options);
         self
     }
 
@@ -203,20 +202,20 @@ impl Select {
             .map(str::to_string)
             .unwrap_or_else(|| self.search_value.get(&ctx));
         let mut configured_options = self.options.clone();
-        if let Some(resolve) = &self.options_resolver {
-            configured_options.extend(resolve(&ctx));
-        }
+        configured_options.extend(self.options_resolver.get(&ctx));
         if searchable || self.loading.get(&ctx) || self.has_more.get(&ctx) {
             let panel = super::select_panel::render_combobox(
                 self,
-                &prepared.name,
-                prepared.control_attributes(),
                 &ctx,
-                &selected_values,
-                &configured_options,
-                searchable,
-                remote_search,
-                &search_value,
+                super::select_panel::ComboboxState {
+                    name: &prepared.name,
+                    control: prepared.control_attributes(),
+                    selected_values: &selected_values,
+                    configured_options: &configured_options,
+                    searchable,
+                    remote_search,
+                    search_value: &search_value,
+                },
             );
             return prepared.wrap(panel, FieldChrome::Group, None);
         }

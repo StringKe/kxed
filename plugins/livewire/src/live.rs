@@ -16,8 +16,11 @@ pub struct Viewer {
     tenant: Option<Arc<str>>,
 }
 
+/// topic 订阅鉴权回调：给定 viewer 与目标 topic，判断是否放行。
+type TopicAuthorizerFn = Arc<dyn Fn(&Viewer, &str) -> bool + Send + Sync>;
+
 #[derive(Clone)]
-pub struct TopicAuthorizer(Arc<dyn Fn(&Viewer, &str) -> bool + Send + Sync>);
+pub struct TopicAuthorizer(TopicAuthorizerFn);
 
 impl TopicAuthorizer {
     pub fn new(authorize: impl Fn(&Viewer, &str) -> bool + Send + Sync + 'static) -> Self {

@@ -78,11 +78,11 @@ impl RuntimeInner {
             .filter(|effect| self.check_effect(effect).is_ok())
             .cloned()
             .collect::<Vec<_>>();
-        let recoverable_assets = self
-            .check_assets(&response.assets)
-            .is_ok()
-            .then(|| response.assets.clone())
-            .unwrap_or_default();
+        let recoverable_assets = if self.check_assets(&response.assets).is_ok() {
+            response.assets.clone()
+        } else {
+            Default::default()
+        };
         response.returns.clear();
         response.dispatches.clear();
         response.assets.clear();
