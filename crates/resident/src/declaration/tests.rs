@@ -1,0 +1,87 @@
+use super::*;
+
+fn decl(kind: u16, namespace: &'static str) -> &'static mut ResidentDecl {
+    Box::leak(Box::new(ResidentDecl {
+        kind,
+        namespace,
+        version: 1,
+        max_call_bytes: 1_024,
+        max_reply_bytes: 1_024,
+        idle_timeout: Duration::from_secs(60),
+    }))
+}
+
+#[test]
+fn accepts_disjoint_kinds_and_namespaces() {
+    let a = decl(1_000, "tests.a");
+    let b = decl(1_001, "tests.b");
+    assert_eq!(validate([&*a, &*b]), Ok(()));
+}
+
+#[test]
+fn rejects_reserved_kind() {
+    let reserved = decl(KIND_RESERVED, "tests.reserved");
+    assert_eq!(
+        validate([&*reserved]),
+        Err(ResidentRegistrationError::ReservedKind {
+            kind: KIND_RESERVED,
+            namespace: "tests.reserved",
+        })
+    );
+}
+
+#[test]
+fn rejects_duplicate_kind_across_namespaces() {
+    let first = decl(1_000, "tests.first");
+    let second = decl(1_000, "tests.second");
+    assert_eq!(
+        validate([&*first, &*second]),
+        Err(ResidentRegistrationError::DuplicateKind {
+            kind: 1_000,
+            first: "tests.first",
+            second: "tests.second",
+        })
+    );
+}
+
+#[test]
+fn rejects_duplicate_namespace_across_kinds() {
+    let first = decl(1_000, "tests.same");
+    let second = decl(1_001, "tests.same");
+    assert_eq!(
+        validate([&*first, &*second]),
+        Err(ResidentRegistrationError::DuplicateNamespace {
+            namespace: "tests.same"
+        })
+    );
+}
+
+#[test]
+fn rejects_invalid_namespace() {
+    let empty = decl(1_000, "");
+    assert!(matches!(
+        validate([&*empty]),
+        Err(ResidentRegistrationError::InvalidNamespace { .. })
+    ));
+    let whitespace = decl(1_001, "has space");
+    assert!(matches!(
+        validate([&*whitespace]),
+        Err(ResidentRegistrationError::InvalidNamespace { .. })
+    ));
+}
+
+#[test]
+fn rejects_call_and_reply_bytes_out_of_bounds() {
+    let zero_call = decl(1_000, "tests.zero-call");
+    zero_call.max_call_bytes = 0;
+    assert!(matches!(
+        validate([&*zero_call]),
+        Err(ResidentRegistrationError::CallBytes { .. })
+    ));
+    let oversized_reply = decl(1_001, "tests.oversized-reply");
+    oversized_reply.max_reply_bytes = MAX_PAYLOAD + 1;
+    assert!(matches!(
+        validate([&*oversized_reply]),
+        Err(ResidentRegistrationError::ReplyBytes { .. })
+    ));
+}

@@ -1,0 +1,162 @@
+//! Prometheus 文本渲染，与计数记录方法分开维护：渲染只读取原子计数，不参与
+//! 任何写路径的并发语义（与 `kxed-task` 的 `metrics/render.rs` 同一形状）。
+
+use super::{
+    ActivateOutcome, ActivateRejectReason, CallOutcome, MailboxRejectReason, ResidentMetrics,
+};
+use crate::DeactivateReason;
+use std::fmt::Write as _;
+use std::sync::atomic::Ordering;
+
+const ACTIVATE_OUTCOMES: [&str; 4] = ["ok", "business", "panic", "timeout"];
+const ACTIVATE_REJECT_REASONS: [&str; 1] = ["capacity"];
+const DEACTIVATE_REASONS: [&str; 5] = ["idle", "relocated", "stopped", "shutdown", "superseded"];
+const CALL_OUTCOMES: [&str; 11] = [
+    "ok",
+    "business",
+    "activate",
+    "unavailable",
+    "busy",
+    "timeout",
+    "too_large",
+    "codec",
+    "superseded",
+    "closed",
+    "panic",
+];
+const MAILBOX_REJECT_REASONS: [&str; 2] = ["full", "closed"];
+
+impl ResidentMetrics {
+    pub fn render(&self, active: usize, instances_limit: usize) -> String {
+        let mut output = String::new();
+        write_gauge(&mut output, "kxed_resident_active", active);
+        write_gauge(
+            &mut output,
+            "kxed_resident_instances_limit",
+            instances_limit,
+        );
+        write_single_labeled(
+            &mut output,
+            "kxed_resident_activate_total",
+            "outcome",
+            &ACTIVATE_OUTCOMES,
+            &self.activate,
+        );
+        write_single_labeled(
+            &mut output,
+            "kxed_resident_activate_reject_total",
+            "reason",
+            &ACTIVATE_REJECT_REASONS,
+            &self.activate_reject,
+        );
+        write_single_labeled(
+            &mut output,
+            "kxed_resident_deactivate_total",
+            "reason",
+            &DEACTIVATE_REASONS,
+            &self.deactivate,
+        );
+        write_counter(
+            &mut output,
+            "kxed_resident_deactivate_forced_total",
+            self.deactivate_forced.load(Ordering::Relaxed),
+        );
+        write_single_labeled(
+            &mut output,
+            "kxed_resident_call_total",
+            "outcome",
+            &CALL_OUTCOMES,
+            &self.call,
+        );
+        write_single_labeled(
+            &mut output,
+            "kxed_resident_mailbox_reject_total",
+            "reason",
+            &MAILBOX_REJECT_REASONS,
+            &self.mailbox_reject,
+        );
+        write_counter(
+            &mut output,
+            "kxed_resident_mailbox_dropped_total",
+            self.mailbox_dropped.load(Ordering::Relaxed),
+        );
+        write_counter(
+            &mut output,
+            "kxed_resident_superseded_total",
+            self.superseded.load(Ordering::Relaxed),
+        );
+        output
+    }
+}
+
+pub(super) fn activate_index(outcome: ActivateOutcome) -> usize {
+    match outcome {
+        ActivateOutcome::Ok => 0,
+        ActivateOutcome::Business => 1,
+        ActivateOutcome::Panic => 2,
+        ActivateOutcome::Timeout => 3,
+    }
+}
+
+pub(super) fn activate_reject_index(reason: ActivateRejectReason) -> usize {
+    match reason {
+        ActivateRejectReason::Capacity => 0,
+    }
+}
+
+pub(super) fn deactivate_index(reason: DeactivateReason) -> usize {
+    match reason {
+        DeactivateReason::Idle => 0,
+        DeactivateReason::Relocated => 1,
+        DeactivateReason::Stopped => 2,
+        DeactivateReason::Shutdown => 3,
+        DeactivateReason::Superseded => 4,
+    }
+}
+
+pub(super) fn call_index(outcome: CallOutcome) -> usize {
+    match outcome {
+        CallOutcome::Ok => 0,
+        CallOutcome::Business => 1,
+        CallOutcome::Activate => 2,
+        CallOutcome::Unavailable => 3,
+        CallOutcome::Busy => 4,
+        CallOutcome::Timeout => 5,
+        CallOutcome::TooLarge => 6,
+        CallOutcome::Codec => 7,
+        CallOutcome::Superseded => 8,
+        CallOutcome::Closed => 9,
+        CallOutcome::Panic => 10,
+    }
+}
+
+pub(super) fn mailbox_reject_index(reason: MailboxRejectReason) -> usize {
+    match reason {
+        MailboxRejectReason::Full => 0,
+        MailboxRejectReason::Closed => 1,
+    }
+}
+
+fn write_gauge(output: &mut String, name: &str, value: usize) {
+    let _ = writeln!(output, "# TYPE {name} gauge");
+    let _ = writeln!(output, "{name} {value}");
+}
+
+fn write_counter(output: &mut String, name: &str, value: u64) {
+    let _ = writeln!(output, "# TYPE {name} counter");
+    let _ = writeln!(output, "{name} {value}");
+}
+
+fn write_single_labeled(
+    output: &mut String,
+    name: &str,
+    label: &str,
+    values: &[&str],
+    slots: &[std::sync::atomic::AtomicU64],
+) {
+    let _ = writeln!(output, "# TYPE {name} counter");
+    for (index, value_name) in values.iter().enumerate() {
+        let value = slots[index].load(Ordering::Relaxed);
+        let _ = writeln!(output, "{name}{{{label}=\"{value_name}\"}} {value}");
+    }
+}

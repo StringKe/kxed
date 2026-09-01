@@ -2043,12 +2043,14 @@ dependencies = [
  "kxed-plugin-security",
  "kxed-plugin-session",
  "kxed-presence",
+ "kxed-resident",
  "kxed-task",
  "metrics",
  "parking_lot",
  "postcard",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "tokio-tungstenite 0.26.2",
  "tower-http",
@@ -2311,6 +2313,24 @@ dependencies = [
  "parking_lot",
  "postcard",
  "serde",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "kxed-resident"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "futures-util",
+ "inventory",
+ "kxed-core",
+ "kxed-fabric",
+ "kxed-macros",
+ "parking_lot",
+ "postcard",
+ "serde",
+ "serde_json",
  "tokio",
  "tracing",
 ]

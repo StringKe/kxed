@@ -1,0 +1,206 @@
+//! 业务实现的 `Resident` trait 与运行期上下文 `ResidentCtx`。
+
+use crate::metrics::ResidentMetrics;
+use crate::{ResidentError, ResidentId};
+use kxed_core::plugin::AppState;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// Resident handler 返回的装箱 future，形状与 `kxed-task` 的 `TaskFuture` 一致。
+pub type ResidentFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+
+/// 一次激活为何被停用；业务在 [`Resident::deactivate`] 里据此决定是否落盘。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeactivateReason {
+    /// 超过 `IDLE_TIMEOUT` 没有调用。
+    Idle,
+    /// 归属迁移到其他进程，或收到释放请求。
+    Relocated,
+    /// 业务调用 `ResidentRef::stop` 或 `ctx.stop()`。
+    Stopped,
+    /// plugin drain 或 shutdown。
+    Shutdown,
+    /// 业务用 `ctx.supersede()` 报告持久层 CAS 失败。
+    Superseded,
+}
+
+/// 业务实现的有状态长期实体。同一实体的 `handle` 调用严格串行执行。
+pub trait Resident: Sized + Send + 'static {
+    /// 调用入参类型。
+    type Call: Serialize + DeserializeOwned + Send + 'static;
+    /// 调用返回类型。
+    type Reply: Serialize + DeserializeOwned + Send + 'static;
+    /// 业务错误类型；需要 `Clone` 以便在重定向失败时原样返回给调用方。
+    type Error: Serialize + DeserializeOwned + Clone + Send + 'static;
+
+    /// 全局唯一 ASCII 命名空间，参与放置 key digest；改名等于换一类实体。
+    const NAMESPACE: &'static str;
+    /// wire kind，必须大于 `kxed_fabric::KIND_RESERVED`。
+    const KIND: u16;
+    /// 声明版本；owner 侧版本不匹配时调用方收到 `NotRegistered`。
+    const VERSION: u32;
+    /// `Call` 编码后的字节上限，超过直接在调用方本地拒绝。
+    const MAX_ENCODED_CALL_BYTES: usize;
+    /// `Reply` 编码后的字节上限，超过在 owner 侧拒绝并回传 `TooLarge`。
+    const MAX_ENCODED_REPLY_BYTES: usize;
+    /// 超过该时长没有调用即停用；`Duration::ZERO` 表示常驻直到迁移或 drain。
+    const IDLE_TIMEOUT: Duration;
+
+    /// 在 owner 进程上从业务存储重建状态；框架不会跨进程搬运内存状态。
+    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Self::Error>>;
+
+    /// 处理一次调用；`&mut self` 的独占性由「每实体一个 task 一个 inbox」保证。
+    fn handle<'a>(
+        &'a mut self,
+        call: Self::Call,
+        ctx: &'a ResidentCtx,
+    ) -> ResidentFuture<'a, Result<Self::Reply, Self::Error>>;
+
+    /// 停用前的收尾；默认什么都不做。
+    fn deactivate<'a>(&'a mut self, reason: DeactivateReason) -> ResidentFuture<'a, ()> {
+        let _ = reason;
+        Box::pin(async {})
+    }
+}
+
+/// 传给 `Resident::activate` / `Resident::handle` 的运行期上下文；全部公开
+/// 方法的返回类型闭包在 `&ResidentId` / `&'static str` / `u64` / `bool` 之
+/// 内，不暴露 `NodeId`、`Dest`、`FabricHandle`、generation 或 owner。
+pub struct ResidentCtx {
+    id: ResidentId,
+    namespace: &'static str,
+    fence: u64,
+    stop: Arc<AtomicBool>,
+    superseded: Arc<AtomicBool>,
+    state: AppState,
+    metrics: Arc<ResidentMetrics>,
+}
+
+impl ResidentCtx {
+    pub(crate) fn new(
+        id: ResidentId,
+        namespace: &'static str,
+        fence: u64,
+        stop: Arc<AtomicBool>,
+        superseded: Arc<AtomicBool>,
+        state: AppState,
+        metrics: Arc<ResidentMetrics>,
+    ) -> Self {
+        Self {
+            id,
+            namespace,
+            fence,
+            stop,
+            superseded,
+            state,
+            metrics,
+        }
+    }
+
+    /// 当前实体的标识。
+    pub fn id(&self) -> &ResidentId {
+        &self.id
+    }
+
+    /// 当前实体的 `Resident::NAMESPACE`。
+    pub fn namespace(&self) -> &'static str {
+        self.namespace
+    }
+
+    /// 不透明抢占 token，同一进程内单调，不同并发激活取值不同；用于对外部
+    /// 存储做 compare-and-set，不保证跨节点单调，禁止用于大小比较。
+    pub fn fence(&self) -> u64 {
+        self.fence
+    }
+
+    /// 主动请求停用；当前 handle 结束后进入 Yielding，下一次调用重新 activate。
+    pub fn stop(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
+
+    /// 业务发现自己的 CAS 被抢占时调用；本次激活会以 `Superseded` 停用，
+    /// 排队等待中的调用会得到 `ResidentCallError::Superseded`。
+    pub fn supersede(&self) {
+        if !self.superseded.swap(true, Ordering::AcqRel) {
+            self.metrics.record_superseded();
+        }
+    }
+
+    /// 与 [`crate::ResidentService`] 内部持有的同一张 `AppState` 表；
+    /// 类型未通过 `PluginStart::provide` 安装时返回 [`ResidentError::StateMissing`]。
+    pub fn state<T: Send + Sync + 'static>(&self) -> Result<Arc<T>, ResidentError> {
+        self.state
+            .get::<T>()
+            .ok_or(ResidentError::StateMissing(std::any::type_name::<T>()))
+    }
+
+    /// 是否已经请求停用。
+    pub fn stopping(&self) -> bool {
+        self.stop.load(Ordering::Acquire)
+    }
+
+    /// 供 `actor.rs` 的运行循环在每次 `handle` 返回后检查是否需要转入
+    /// `Superseded` 停用；不对业务公开，业务只应通过 `supersede()` 触发。
+    pub(crate) fn superseded(&self) -> bool {
+        self.superseded.load(Ordering::Acquire)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stop_and_supersede_flags_are_observable_through_the_shared_atomics() {
+        let id = ResidentId::new("room-1").expect("valid id");
+        let stop = Arc::new(AtomicBool::new(false));
+        let superseded = Arc::new(AtomicBool::new(false));
+        let metrics = Arc::new(ResidentMetrics::default());
+        let ctx = ResidentCtx::new(
+            id.clone(),
+            "chat.room",
+            7,
+            stop.clone(),
+            superseded.clone(),
+            AppState::default(),
+            metrics.clone(),
+        );
+        assert_eq!(ctx.id(), &id);
+        assert_eq!(ctx.namespace(), "chat.room");
+        assert_eq!(ctx.fence(), 7);
+        assert!(!ctx.stopping());
+        ctx.stop();
+        assert!(ctx.stopping());
+        assert!(stop.load(Ordering::Acquire));
+        assert!(!ctx.superseded());
+        assert_eq!(metrics.snapshot(0, 0).superseded_total, 0);
+        ctx.supersede();
+        assert!(ctx.superseded());
+        assert!(superseded.load(Ordering::Acquire));
+        assert_eq!(metrics.snapshot(0, 0).superseded_total, 1);
+        ctx.supersede();
+        assert_eq!(metrics.snapshot(0, 0).superseded_total, 1);
+    }
+
+    #[test]
+    fn state_reports_missing_type_by_name() {
+        let ctx = ResidentCtx::new(
+            ResidentId::new("room-1").expect("valid id"),
+            "chat.room",
+            1,
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+            AppState::default(),
+            Arc::new(ResidentMetrics::default()),
+        );
+        assert_eq!(
+            ctx.state::<u64>(),
+            Err(ResidentError::StateMissing(std::any::type_name::<u64>()))
+        );
+    }
+}

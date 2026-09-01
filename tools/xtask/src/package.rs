@@ -26,6 +26,11 @@ const PACKAGES: &[Package] = &[
         dependencies: &["kxed-core"],
     },
     Package {
+        name: "kxed-resident",
+        path: "crates/resident",
+        dependencies: &["kxed-core", "kxed-fabric", "kxed-macros"],
+    },
+    Package {
         name: "kxed-macros",
         path: "crates/macros",
         dependencies: &[],
@@ -91,6 +96,7 @@ const PACKAGES: &[Package] = &[
         dependencies: &[
             "kxed-core",
             "kxed-fabric",
+            "kxed-resident",
             "kxed-task",
             "kxed-event",
             "kxed-presence",
