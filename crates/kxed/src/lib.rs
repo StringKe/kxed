@@ -63,6 +63,17 @@ pub use kxed_fabric::AskHandlerError;
 use kxed_fabric::NodeCapabilities;
 pub use kxed_fabric::{Reject, Uid};
 pub use kxed_macros::{dispatch, event, local, on};
+pub use kxed_resident::{
+    resident, DeactivateReason, Resident, ResidentCallError, ResidentCapability, ResidentCtx,
+    ResidentError, ResidentFuture, ResidentId, ResidentIdError, ResidentMetricsSnapshot,
+    ResidentPlugin, ResidentRef, ResidentRegistrationError, ResidentService, ResidentSettings,
+    ResidentSettingsError, MAX_RESIDENT_CALL_TIMEOUT, MAX_RESIDENT_CLAIM_GRACE,
+    MAX_RESIDENT_DEACTIVATE_TIMEOUT, MAX_RESIDENT_IDLE_TIMEOUT, MAX_RESIDENT_ID_BUDGET,
+    MAX_RESIDENT_ID_BYTES, MAX_RESIDENT_INSTANCES, MAX_RESIDENT_LEASE_TICK, MAX_RESIDENT_LEASE_TTL,
+    MAX_RESIDENT_MAILBOX, MAX_RESIDENT_REDIRECTS, MAX_RESIDENT_RELEASE_TIMEOUT,
+};
+#[doc(hidden)]
+pub use kxed_resident::{validate_residents, ResidentDecl};
 pub use kxed_task::{
     task, CancelOutcome, ChildKey, ChildOutcomeOf, CronCancelOutcome, CronControlError, CronHandle,
     CronLookupError, CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronReadError,
@@ -94,6 +105,7 @@ pub mod plugin;
 pub mod plugins;
 pub mod prelude;
 mod protocol;
+mod residents;
 mod runtime;
 mod serialization;
 mod topic;
@@ -145,6 +157,7 @@ pub use protocol::{
     Datagram, LengthPrefixTcpFramer, PluginRoutes, Router, Tcp, TcpFramer, UdpCtx, Ws, WsFrame,
     MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
 };
+pub use residents::{resident, ResidentCtxExt};
 pub(crate) use runtime::{
     active_runtime_weak, compose_runtime, install_active_runtime, reject_status,
     validate_task_concurrency, validate_udp_idle_timeout, ConnectionAdmission, ConnectionProtocol,
@@ -191,5 +204,6 @@ mod tests {
     include!("tests/jobs.rs");
     include!("tests/events.rs");
     include!("tests/config.rs");
+    include!("tests/config_residents.rs");
     include!("tests/kernel.rs");
 }

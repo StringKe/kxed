@@ -42,6 +42,56 @@ impl NormalTask for Work {
     }
 }
 
+#[derive(Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
+struct CompileRoomCall;
+
+#[derive(Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
+struct CompileRoomReply;
+
+struct CompileRoom;
+
+#[kxed::resident(
+    namespace = "kxed.tests.compile_room",
+    call = CompileRoomCall,
+    reply = CompileRoomReply,
+    error = String,
+    max_call = 64,
+    max_reply = 64,
+    idle = "1m",
+    version = 1,
+)]
+impl Resident for CompileRoom {
+    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
+        Box::pin(async { Ok(CompileRoom) })
+    }
+
+    fn handle<'a>(
+        &'a mut self,
+        _call: CompileRoomCall,
+        _ctx: &'a ResidentCtx,
+    ) -> ResidentFuture<'a, Result<CompileRoomReply, String>> {
+        Box::pin(async { Ok(CompileRoomReply) })
+    }
+}
+
+/// 只依赖 `kxed::prelude::*` 就能给 `ResidentCallError<E>` 穷举 match，
+/// 证明这个类型确实经由 prelude 可达，不需要额外 `use kxed_resident::*`。
+fn describe_resident_call_error(error: ResidentCallError<String>) -> &'static str {
+    match error {
+        ResidentCallError::Business(_) => "business",
+        ResidentCallError::Activate(_) => "activate",
+        ResidentCallError::Unavailable => "unavailable",
+        ResidentCallError::Busy => "busy",
+        ResidentCallError::Superseded => "superseded",
+        ResidentCallError::Timeout => "timeout",
+        ResidentCallError::TooLarge => "too_large",
+        ResidentCallError::Codec => "codec",
+        ResidentCallError::NotRegistered => "not_registered",
+        ResidentCallError::Closed => "closed",
+        ResidentCallError::Panic => "panic",
+    }
+}
+
 #[dispatch]
 async fn calculate(value: u32) -> Result<u32, AppErr> {
     Ok(value + 1)
@@ -144,6 +194,19 @@ fn design_facade_is_constructible() {
         Ok(())
     }
     main_result_shape().unwrap();
+}
+
+#[test]
+fn resident_types_are_reachable_from_the_prelude() {
+    // `ResidentId` / `ResidentRef` 只经 `use kxed::prelude::*` 到达，不需要
+    // 任何 `use kxed_resident::*`。没有进程内 `ACTIVE` service 时，`new` 返回
+    // `Err`，这里只断言类型可用，不断言具体的服务生命周期。
+    let id = ResidentId::new("compile-room").expect("valid resident id");
+    assert!(ResidentRef::<CompileRoom>::new(id).is_err());
+    assert_eq!(
+        describe_resident_call_error(ResidentCallError::Unavailable),
+        "unavailable"
+    );
 }
 
 #[test]

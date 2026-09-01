@@ -25,6 +25,7 @@ impl App {
             repository,
             server,
             mut task,
+            resident,
         } = runtime_config.into_parts();
         self.http_addr.get_or_insert(server.http);
         if self.ws_addr.is_none() {
@@ -60,6 +61,7 @@ impl App {
                 capabilities,
                 http_max_in_flight: server.http_max_in_flight,
                 task,
+                resident,
                 udp_idle_timeout,
                 fabric,
             },

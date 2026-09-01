@@ -19,6 +19,13 @@ impl Runtime {
                 .map(|service| service.render_metrics())
                 .unwrap_or_else(crate::TaskService::idle_metrics),
         );
+        output.push_str(
+            &self
+                .plugin_state
+                .get::<crate::ResidentService>()
+                .map(|service| service.render_metrics())
+                .unwrap_or_else(crate::ResidentService::idle_metrics),
+        );
         self.connection_push_rejects
             .render(&mut output, "kxed_connection_push_reject_total");
         self.connection_admission_rejects.render(&mut output);

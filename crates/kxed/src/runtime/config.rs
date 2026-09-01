@@ -3,8 +3,10 @@ use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::sync::watch;
 
+mod residents;
 mod tasks;
 
+pub(crate) use residents::ResidentsSection;
 pub(crate) use tasks::{validate_task_concurrency, TasksSection};
 pub use tasks::{
     MAX_TASK_ADMISSION_TIMEOUT_LIMIT, MAX_TASK_CONCURRENCY_LIMIT,

@@ -9,6 +9,7 @@ pub(crate) struct AssemblySettings {
     pub(crate) capabilities: kxed_core::ProcessCapabilities,
     pub(crate) http_max_in_flight: usize,
     pub(crate) task: kxed_task::TaskSettings,
+    pub(crate) resident: kxed_resident::ResidentSettings,
     pub(crate) udp_idle_timeout: std::time::Duration,
     pub(crate) fabric: crate::FabricHandle,
 }
@@ -30,6 +31,7 @@ impl DefaultAssembly {
             capabilities,
             http_max_in_flight,
             task,
+            resident,
             udp_idle_timeout,
             fabric,
         } = settings;
@@ -37,6 +39,7 @@ impl DefaultAssembly {
         let lifecycle = plugins.lifecycle();
         plugins.register(PresencePlugin::new())?;
         plugins.register(EventPlugin::new(std::mem::take(&mut app.events)))?;
+        plugins.register(kxed_resident::ResidentPlugin::new(resident))?;
         let adapter = std::sync::Arc::new(super::FabricTaskAdapter::new(fabric));
         plugins.register(kxed_task::TaskPlugin::new(task).with_adapter(adapter))?;
         plugins.register(RuntimeViewPlugin::new(

@@ -4,12 +4,16 @@ use std::collections::HashMap;
 
 pub(crate) fn check_kind_collision() -> Result<()> {
     kxed_task::validate_registry().map_err(|error| error.to_string())?;
+    kxed_resident::validate_residents().map_err(|error| error.to_string())?;
     let mut seen = HashMap::new();
     for declaration in inventory::iter::<kxed_task::TaskDeclaration> {
         insert_kind(&mut seen, declaration.kind, declaration.identity)?;
     }
     for registration in inventory::iter::<DispatchReg> {
         insert_kind(&mut seen, registration.kind, registration.name)?;
+    }
+    for declaration in inventory::iter::<kxed_resident::ResidentDecl> {
+        insert_kind(&mut seen, declaration.kind, declaration.namespace)?;
     }
     initialize_dispatch_registry();
     Ok(())

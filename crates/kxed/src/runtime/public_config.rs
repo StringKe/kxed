@@ -1,6 +1,9 @@
-use super::config::{process_capabilities, ServerBindings, ServerSection, TasksSection};
+use super::config::{
+    process_capabilities, ResidentsSection, ServerBindings, ServerSection, TasksSection,
+};
 use crate::{ConfigLoader, ConfigRepository, Result};
 use kxed_fabric::FabricConfig as InternalFabricConfig;
+use kxed_resident::ResidentSettings;
 use kxed_task::TaskSettings;
 
 #[derive(Clone)]
@@ -9,6 +12,7 @@ pub struct RuntimeConfig {
     repository: ConfigRepository,
     server: ServerBindings,
     task: TaskSettings,
+    resident: ResidentSettings,
 }
 
 pub(crate) struct RuntimeConfigParts {
@@ -16,6 +20,7 @@ pub(crate) struct RuntimeConfigParts {
     pub(crate) repository: ConfigRepository,
     pub(crate) server: ServerBindings,
     pub(crate) task: TaskSettings,
+    pub(crate) resident: ResidentSettings,
 }
 
 impl RuntimeConfig {
@@ -26,6 +31,7 @@ impl RuntimeConfig {
     pub fn from_repository(repository: ConfigRepository) -> Result<Self> {
         let server = repository.section::<ServerSection>()?;
         let tasks = repository.section::<TasksSection>()?;
+        let residents = repository.section::<ResidentsSection>()?;
         let mut inner = InternalFabricConfig::from_repository(&repository)?;
         inner.capabilities = process_capabilities(&server, &tasks);
         let server = ServerBindings::try_from(server.as_ref())?;
@@ -34,6 +40,7 @@ impl RuntimeConfig {
             repository,
             server,
             task: tasks.settings()?,
+            resident: residents.settings()?,
         })
     }
 
@@ -59,6 +66,7 @@ impl RuntimeConfig {
             repository: self.repository,
             server: self.server,
             task: self.task,
+            resident: self.resident,
         }
     }
 
