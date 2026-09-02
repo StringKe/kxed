@@ -2,23 +2,104 @@
 
 ## 产品定位
 
-Fabric 是 kxed runtime 的底层 substrate，不是 Plugin、业务 API 或可单独部署的产品。`FabricKernel` 在 facade 私有默认 assembly 进入 Plugin build 前启动，为 Presence、Event、Task、Mailbox 和 Transport 提供本机投递、成员、session 与背压；全部 Plugin 停止后，Fabric 才用独立 deadline 最后关闭。
+Fabric 是 kxed runtime 的底层 substrate，不是 Plugin、业务 API 或可单独部署的产品。`FabricKernel` 在 facade 私有默认 assembly 进入 Plugin build 前启动，为 Presence、Event、Task、Resident、Mailbox 和 Transport 提供本机投递、成员、session、放置视图与背压；全部 Plugin 停止后，Fabric 才用独立 deadline 最后关闭。
 
-N=1 与 N>1 使用同一套 App 和 handler。N=1 的本机投递直接走 mailbox，不进入 socket；增加相同 binary 后，只有显式 Job、result dispatch、Event、push 与 broadcast 需要通过私网 session 到达其他执行面。业务代码不选择 node、不操作成员、不调用 `tell` 或 `ask`。
+N=1 与 N>1 使用同一套 App 和 handler。N=1 的本机投递直接走 mailbox，不进入 socket；增加相同 binary 后，只有下文列出的 wire kind 需要通过私网 session 到达其他执行面。业务代码不选择 node、不操作成员、不调用 `tell` 或 `ask`。
 
 ## 传输结论
 
 kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品实现位于 `crates/fabric`：
 
 - 本机路径使用有界 mailbox 和 oneshot，不进入 codec、socket 或 serde。
-- 节点间数据面使用 TCP length-prefix，一对活节点一条多路 session。
+- 节点间数据面使用 TCP length-prefix，一对活节点一条多路 session；握手帧只携带 magic、version、capability mask、`NodeId`、generation 与 Task admission gates。
 - `tell` 由条数信用控制；无信用立即返回 `Busy`，不等待业务 handler。
 - `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。
 - control、Reply 和应用流量分队列调度；普通 batch 在 32 帧、8KiB 或首帧后 1ms 中最先达到的条件触发，`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。
+- 单帧 payload 上限 64KiB，metadata 分段上限 2KiB；metadata 只允许附着在 Task 传输 kind 13 到 25 和 `KIND_LIVEWIRE`（29）上，其他 kind 携带 metadata 会被拒绝。
 - 成员面使用 chitchat 的 UDP transport，成员真相与 TCP session 状态分离。
-- `AckBatch` 是显式 opt-in QoS，不改变默认 tell 的信用语义。
+- `AckBatch` 是显式 opt-in QoS（`tell_acked`），不改变默认 tell 的信用语义。
 
-这些机制属于底层能力。普通应用可以选择 `kxed` 便利组装，替代 runtime 和底层集成也可以直接依赖 `kxed-fabric`；默认业务表面和 `kxed::prelude` 不暴露 `tell`、`ask` 或 `NodeId`。
+### 依赖边界
+
+普通应用只依赖 `kxed`，从 `kxed::prelude` 获得 handler、Task、Event、Resident 和 push/broadcast API；`kxed::prelude` 与 facade 根命名空间都不导出 `FabricHandle`、`NodeId`、`tell`、`ask`、membership 或 session。
+
+`kxed-fabric` 作为独立 crate 只有一个合法的直接依赖方：替代 runtime 与底层集成，也就是不使用 facade 默认 assembly、自己组装 lifecycle 与 mailbox 的代码，以及 `benchmark/` 这类直接验证 substrate 的资产。普通业务不应依赖它：依赖后拿到的 `NodeId`、`tell`、`ask`、`live_nodes` 和 capability 查询不受 prelude 守门保护，业务会与进程身份、成员变化和 wire kind 编号耦合，`N=1` 与 `N>1` 行为一致的承诺也不再由框架保证。
+
+## 哪些流量跨执行面
+
+wire kind 定义在 `crates/fabric/src/types.rs`，`0..=31` 为框架保留段（`KIND_RESERVED = 31`），`> 31` 由 `kxed_core::kind_of` 从 `#[dispatch]` 与 Task identity 派生，派生结果落入保留段时会被推到 `32` 以上。N>1 时当前真实跨进程的集合如下：
+
+| kind | 值 | 语义 | 生产者 -> 消费者 | 传输原语 |
+|---|---|---|---|---|
+| `KIND_PRESENCE_PUT` | 3 | Presence route 发布 | `kxed-presence` -> 每个活进程 | `tell`，`Dest::Topic` |
+| `KIND_PRESENCE_EVICT` | 4 | Presence route 删除 | `kxed-presence` -> 每个活进程 | `tell`，`Dest::Topic` |
+| `KIND_EVENT` | 5 | Event 投递 | `kxed-event` -> 每个活进程各一次 | `tell`，`Dest::Topic` |
+| `KIND_CONNECTION_PUSH` | 7 | 单连接 push | `kxed-presence` -> canonical owner | `tell`，`Dest::User` |
+| `KIND_PRESENCE_SYNC` | 8 | Presence 对账与退出同步 | `kxed-presence` -> 指定 peer | `tell` / `tell_acked`，`Dest::Node` |
+| `KIND_BROADCAST_EVENT` | 9 | 带 Event 编码的 topic broadcast | facade -> 每个具备 `PUBLIC_CONNECTIONS` 的活进程 | `tell_tagged`，`Dest::Topic` |
+| `KIND_CONNECTION_EVENT` | 10 | 带 Event 编码的单连接 push | facade -> canonical owner | `tell_tagged`，`Dest::User` |
+| `KIND_TASK_EXECUTE` | 15 | Task 远端执行 | facade `FabricTaskAdapter` -> 负载最低的 Task executor | `ask`，`Dest::Node` |
+| `KIND_TASK_CRON_SEEN_HANDOFF` | 25 | Cron owner 切换时的 Seen window 交接 | facade `FabricCronPlacement` -> HRW 新 owner | `ask`，`Dest::Node` |
+| `KIND_RESIDENT_CALL` | 26 | Resident call | `kxed-resident` -> HRW owner | `ask`，`Dest::Node` |
+| `KIND_RESIDENT_NOTIFY` | 27 | Resident notify，at-most-once | `kxed-resident` -> HRW owner | `tell_acked`，`Dest::Node` |
+| `KIND_RESIDENT_RELEASE` | 28 | 接管前向前任索取 release 结论 | `kxed-resident` -> 前任 owner | `ask`，`Dest::Node` |
+| `> 31` | 派生 | `#[dispatch]` 远端执行 | facade -> `least_busy()` 选出的 Task executor | `ask`，`Dest::Node` |
+
+`Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`Dest::User` 只投给 Presence route 指向的 canonical owner，没有 route 时返回 `NoRoute`。
+
+HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP 固定在接入进程且不热迁移，UDP 不跨进程。facade mailbox 对没有注册 route 的 kind 一律返回 `NoRoute`，不存在隐式转发。
+
+### 能力校验
+
+`crates/fabric/src/handle/kind_policy.rs` 在发送侧与接收侧用同一套规则决定一个 kind 能否进入某个进程；不满足时发送侧返回 `Busy`，不会把帧投给对端。
+
+| 要求 | kind |
+|---|---|
+| 对端必须具备 `TASK_EXECUTION` | 1、11、12、15、26、27、28 |
+| 对端必须具备 `TASK_SCHEDULING` | 2、14、20、21、25 |
+| 对端必须具备 `PUBLIC_CONNECTIONS` | 6、7、9、10、29 |
+| 对端必须 `accepting` 且开启 `EXTERNAL_ROOT` gate | 13、20、21、25 |
+| 对端必须开启 `INTERNAL_WORK` gate，不看 `accepting` | 14、15、16、28 |
+| 忽略 `accepting` 与 gate，始终接受 | 13 到 25 中未列于上两行的 kind、29 |
+| 只要求对端 `accepting` | 其余全部 kind，包括 26、27 与 `> 31` |
+
+`KIND_RESIDENT_RELEASE` 挂在 `INTERNAL_WORK` 上，是为了让 drain 中的进程仍能回答接管方的 release 询问；`KIND_RESIDENT_CALL` 与 `KIND_RESIDENT_NOTIFY` 只看 `accepting`，drain 一开始就拒绝新的业务调用。
+
+### 已保留、未启用
+
+下列 kind 已在 `types.rs` 分配编号并进入 `kind_policy` 校验，但当前工作树没有任何生产者或 route 消费者；它们在 wire 上不会出现，facade mailbox 收到时返回 `NoRoute`：
+
+- `KIND_JOB_STEAL`（1）、`KIND_CRON_SEEN`（2）、`KIND_JOB_DELAY_SCHEDULE`（11）、`KIND_JOB_DELAY_CANCEL`（12）：早期 Job 与 Cron 协议保留位，`KIND_CRON_SEEN` 只在 `kxed-fabric` 自身的网络测试里作为样本 kind 使用。
+- `KIND_BROADCAST`（6）：facade mailbox 为它注册了 topic fanout route，并在 `kxed_topic_partial_busy_total` 中计数，但产品代码没有生产者；`broadcast` API 一律走 `KIND_BROADCAST_EVENT`，这个 kind 只在 facade 测试里出现。
+- Task 传输段 13 到 25 中除 15 与 25 之外的 11 个 kind（`ROOT_ADMIT`、`CHILD_ADMIT`、`SETTLE`、`CANCEL`、`STATUS`、`RESULT`、`TIMER_HANDOFF`、`CRON_ADMIT`、`CRON_CANCEL`、`CRON_LOOKUP`、`CRON_OCCURRENCES`）：Task 内存态执行只把远端执行与 Cron Seen handoff 放到 wire 上，其余 admission、settle、status、result 与 timer 都在 coordinator 进程本地完成，coordinator crash 不接管，Task 终态为 `Lost`。
+- `KIND_LIVEWIRE`（29）：为 Livewire page 跨进程转发预留，要求对端具备 `PUBLIC_CONNECTIONS`，允许 metadata 分段，并且在 drain 期间仍被接受以便继续服务既有 page。`plugins/livewire` 当前不依赖 `kxed-fabric`，也没有任何代码发送或路由这个 kind。
+- 编号 30 与未使用的 0 是保留段内的空闲值（codec 不拒绝 kind 0）；再增加 wire kind 只能复用某个已有 kind 的 op 判别式，或提升 `KIND_RESERVED`，后者是 wire 不兼容改动。
+
+Livewire 在 N>1 下是「N>1 只增加执行面」的例外：page 状态保存在渲染它的进程内存中，page token 不编码节点，多进程部署必须使用 sticky session（LB 亲和）把同一浏览器会话固定到同一进程；持有 page 的进程退出后，客户端重连到其他进程会因 page 不存在而失败，用户需要重新加载页面。`crates/fabric/src/placement.rs` 的 Pinned 内核（`pinned_tag` / `pinned_resolve`，按 `(NodeId, generation)` 精确匹配、成员加入零扰动）是为这个场景准备的，但当前没有产品消费者。把 Pinned tag 写进 page token、其他进程按 tag 用 `KIND_LIVEWIRE` 转发或要求 remount 是目标设计，尚未落地；在此之前 sticky session 是唯一支持的多进程部署方式。
+
+## 成员面与放置视图
+
+每个进程通过 chitchat 发布以下 gossip KV，mesh loop 每 100ms 刷新一次；新发现或换代的 peer 立即被主动 gossip 一次，轮询 gossip 在启动前 3 秒每 100ms 一次、之后每 500ms 一次，chitchat 自身的 gossip 间隔也是 500ms：
+
+| key | 编码 | 缺失或非法时 |
+|---|---|---|
+| `fabric_addr` | Fabric TCP advertise 地址 | 丢弃整条 peer |
+| `capabilities` | 6 位小写十六进制 capability mask | 丢弃整条 peer |
+| `task_gates` | 2 位小写十六进制 admission gates | 丢弃整条 peer |
+| `accepting` | `true` / `false` | 视为 `false` |
+| `queue_depth`、`conn_count` | 十进制 | 视为 `0`，只用于负载与观测 |
+| `resident_hosting` | `true` / `false` | 视为 `false`，peer 仍保留 |
+| `placement_view` | 16 位小写十六进制 blake3 指纹 | 视为 `None`，peer 仍保留，但永远不与本机一致 |
+
+`resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。`placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。
+
+放置有两套内核：可以从业务存储重建的实体用 HRW（Resident 与 Cron owner，`hrw_winner`），加入节点只把约 `1/N` 的 key 移交给新节点；不可重建的实体用 Pinned（预留给 Livewire page），只做精确查找、从不重新打分。
+
+### `fabric.placement.quorum` 的传输面含义
+
+`fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricConfig` 解析时 fail-closed：默认 `1`；`fabric.seeds` 为空是单进程部署，只接受 `1`；`fabric.seeds` 非空时必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。运行时 `PlacementAgreement { view, agreeing, quorum }` 中 `agreeing` 是发布了与本机相同 `placement_view` 的成员数含本机，`agreeing >= quorum` 时成立。
+
+quorum 不是传输层屏障：不成立时 TCP session 照常建立，`tell`、`ask`、push、broadcast 与 Event 照常投递，只有放置决策 fail-closed。`resident_hosts()` 返回 degraded 及原因（`Quorum`、`Empty`、活进程超过 32 时 `OverLimit`），Resident 拒绝新的激活与接管；Cron 的 `ownership()` 返回 `Unavailable`，既不创建 occurrence 也不发起 `KIND_TASK_CRON_SEEN_HANDOFF`，发起中的 handoff 报 `Unreachable`。放置决策只读 membership 投影，不读 TCP session 状态，因为 session 是否建立在每个节点上不对称，用它做放置会直接制造双 owner。
 
 ## 所有权和数据路径
 
@@ -26,7 +107,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 
 wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所有权，queue budget 按完整 wire bytes 计量。writer 使用有界 vectored I/O 跨 segment 和 frame 推进 partial write，不为每个 peer 深复制 payload，也不把 batch flatten 成第二份大 buffer。reader 只有在 length-prefix、完整 frame 和 codec 都通过后才交付 `Envelope`；EOF 半帧或非法 frame 会拆除 session，不把半条消息交给 handler。
 
-全部路径都有条数与 byte budget。credit、count slot 和 byte permit 在 admission 时一起保留，并由 queued 或 in-flight owner 持有到完成或 drop。成功接纳、mailbox Ack 和业务 handler 完成是三种不同证据；任何一个都不提供 crash durability。
+全部路径都有条数与 byte budget。credit、count slot 和 byte permit 在 admission 时一起保留，并由 queued 或 in-flight owner 持有到完成或 drop。成功接纳、mailbox Ack 和业务 handler 完成是三种不同证据；任何一个都不提供 crash durability。`ask` 与 `tell_acked` 的 `Interrupted` 表示帧已交给传输层但应答未到达，对端 handler 可能已经执行，调用方只能按业务幂等性决定是否重试。
 
 ## 为什么没有直接采用 RPC 或 actor 框架
 
@@ -42,6 +123,7 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 |---|---|---|
 | tokio、bytes、flume | runtime、socket、字节和有界 channel | 是实现零件，不定义 kxed 的消息与过载语义 |
 | chitchat | UDP gossip、成员代际和 live view | 只负责成员面，不承载业务数据面 |
+| blake3 | 放置 key、视图指纹与 Pinned tag 的哈希内核 | 只提供确定性哈希，不定义候选集与 quorum 语义 |
 | quinn | QUIC transport | 证书、stream 和流控不替代 tell 信用与本机短路 |
 | tarpc | request/response RPC | 无原生有界 tell；本机仍经过 RPC 调度 |
 | tonic / gRPC | unary 和 streaming RPC | 无 kxed tell 语义；过载和本机路径不匹配 |
@@ -49,22 +131,24 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 | actor cluster | actor 远程和监督模型 | 会把业务编程模型绑定为 actor |
 | Aeron | 高吞吐 transport | 运行和运维模型不符合普通 backend 单二进制部署 |
 
-因此 kxed 复用 tokio、bytes、flume 和 chitchat，自持有 `Envelope`、`Dest`、frame codec、信用、AckBatch、ask table、session 调度和生命周期。
+因此 kxed 复用 tokio、bytes、flume、chitchat 和 blake3，自持有 `Envelope`、`Dest`、frame codec、信用、AckBatch、ask table、session 调度、放置内核和生命周期。
 
 ## 安全与可观测性
 
-Fabric TCP 与 chitchat UDP 没有应用层 mTLS 或 gossip HMAC，只能部署在同一应用的可信私网。EC2 用 Security Group 自引用限制 `7900/tcp`、`7901/udp`，Kubernetes 用 NetworkPolicy 限制同 namespace 和 app label；NGINX、Caddy、Gateway API、Ingress 与公网 LoadBalancer 都不得发布这两个端口。
+Fabric TCP 与 chitchat UDP 没有应用层 mTLS 或 gossip HMAC：`kxed-fabric` 不依赖任何 TLS 或 MAC 库，TCP 握手只校验 magic、version 与字段合法性，chitchat `cluster_id` 只用于隔离 gossip 集群，不是认证凭据。因此这两个端口只能部署在同一应用的可信私网。EC2 用 Security Group 自引用限制 `7900/tcp`、`7901/udp`，N=1 环境文件把它们留在 loopback；Kubernetes 用 NetworkPolicy 只允许同 namespace、带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 访问；NGINX、Caddy、Gateway API、Ingress 与公网 LoadBalancer 都不得发布这两个端口。
 
-`/metrics` 输出 live process、session、tell、ask、ack、credit、inbound drop 和 failure series。公网入口不路由 `/metrics`，EC2 从 loopback、Kubernetes 从 Pod 网络抓取。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
+`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_sessions`、tell、ask、ask cancel、ack、credit、inbound drop、handshake reject、task reject 和 task failure series；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。公网入口对 `/metrics` 固定返回 404，EC2 从 loopback、Kubernetes 从 Pod 网络抓取。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
 
 ## 产品验证
 
 传输结论由顶层 [`benchmark/`](../benchmark/README.md) 直接链接当前产品代码验证，不保留或执行已被替代的 transport prototype。所有命令从仓库根目录运行，并共享根 `Cargo.lock`：
 
 ```bash
-cargo run --locked --release -p kxed-bench --bin kxed-gates
 cargo build --locked --release -p kxed-bench --bins
+./target/release/kxed-gates
 KXED_N=10 ./target/release/kxed-orchestrator
 ```
 
 B1-B4b、N=1/2/4/8/10 容量、O1-O6、固定参数、实测结果和证据边界只以 [`BENCH.md`](BENCH.md) 为准。当前工作树缺少 release build、`kxed-gates` 和 `kxed-orchestrator` 的原始输出，因此这些运行时性能与多进程结果是 `UNKNOWN`；只有对应命令退出 0 并保存 revision、环境和原始输出后才能解除。
+
+Resident 的多进程 harness 只覆盖进程冻结与 crash 两类故障；网络分区下 Fabric session 断开而 gossip 仍可达、或 gossip 断开而 session 仍存活时的放置行为没有运行证据，标记为 `UNKNOWN`。解除条件：在多进程 harness 中注入单向或双向分区，并证明分区两侧至多一侧的 `PlacementAgreement` 成立。

@@ -30,6 +30,8 @@ Fabric TCP 和 chitchat UDP 没有应用层 mTLS 或 gossip HMAC。`7900/tcp` �
 
 NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的 HTTP/WS 示例可自动管理 HTTPS；NGINX 与业务 TCP/UDP 示例默认不增加传输加密。生产必须在 load balancer、reverse proxy 或业务协议中建立所需的机密性与对端认证。
 
+Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric kind 一致，没有额外弱化：`resident_hosting` 成员事实经 chitchat gossip 传播，与其他成员字段一样没有独立 HMAC；`KIND_RESIDENT_RELEASE`（TCP ask）不携带请求方身份，接收侧只依据自己的所有权视图判定 `Released`/`Retained`/`Absent`/`Busy`。因此任何已进入私网的对端都可以向持有 `TASK_EXECUTION` capability 的 owner 发出伪造的 release 请求，发送方本身不需要任何 capability；接收方只依据自己的放置视图决定：视图仍判定自己是 owner 时回 `Retained`、实体不受影响，否则该实体被 `Relocated` 停用；进程级租约在任何情况下都不受影响；这与已进入私网的攻击者能够伪造其他 task/job 帧属于同一类风险，不是额外的信任降级，其防护同样依赖上述私网隔离措施而非应用层校验。
+
 容器以固定非 root UID/GID 运行，root filesystem 只读，使用 RuntimeDefault seccomp，删除全部 Linux capabilities，禁用 privilege escalation，并且不自动挂载 ServiceAccount token。这些默认值是部署纵深防御，不替代应用级认证和授权。
 
 ## 依赖与 advisory 门禁

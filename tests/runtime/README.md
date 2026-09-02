@@ -6,4 +6,6 @@
 cargo xtask default-process-smoke
 ```
 
-门禁要求默认端口在运行前可用。full-backend 必须严格监听 `127.0.0.1:8080`、`127.0.0.1:9443`、`127.0.0.1:9444`、`127.0.0.1:7900` 和 `127.0.0.1:7901`，并调用同一个 Rust `protocol-smoke` 命令验证 HTTP、WebSocket、TCP、UDP、immediate/delayed Job、MapReduce、Cron、Event 和 Presence。随后门禁检查 `live_nodes=1`、`sessions=0`，并分别向两个进程发送 SIGTERM，要求 20 秒内以 code 0 退出。
+门禁要求默认端口在运行前可用。full-backend 启动后，其默认端口必须被占用且可经 `127.0.0.1` 访问（`127.0.0.1:8080`、`127.0.0.1:9443`、`127.0.0.1:9444`、`127.0.0.1:7900` 与 `127.0.0.1:7901`；harness 只断言 `AddrInUse` 与 `127.0.0.1` 可达，不校验进程实际绑定的具体地址），并调用同一个 Rust `protocol-smoke` 命令验证 HTTP、WebSocket、TCP、UDP、immediate/delayed Task、MapReduce、Cron、Event 和 Presence。随后门禁检查 `kxed_fabric_live_nodes=1`、`kxed_fabric_sessions=0` 两个 `/metrics` 指标，并分别向 full-backend 和 hello 两个进程发送 SIGTERM，要求各自在 20 秒内以 code 0 退出；hello 只验证默认 HTTP 响应体与 SIGTERM 退出，不启动业务协议或 Fabric 端口。
+
+本目录只做 `N=1` 单进程验证：覆盖单个零环境进程的默认端口、协议 round-trip 与退出行为，不启动第二个节点、不验证跨进程放置、接管或路由。多进程（含 Resident owner SIGKILL crash 与 SIGSTOP 冻结）harness 由 `benchmark/` 的 `kxed-resident-node` 与 `kxed-resident-orchestrator` 两个 bin 承担，属于性能与容量资产，不在本目录覆盖范围内，运行方式与 R0-R5 场景见 [`benchmark/README.md`](../../benchmark/README.md)。

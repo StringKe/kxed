@@ -6,7 +6,9 @@ description: 新增或修改官方 plugin 与 capability crate 时的依赖、�
 
 ## 依赖与位置
 
-官方集成放在 `plugins/<name>/`，package 名 `kxed-plugin-<name>`（UI engine 为 `kxed-livewire`）。只依赖 `kxed-core` 和对应成熟生态库，不依赖 facade `kxed`。
+官方集成放在 `plugins/<name>/`，package 名 `kxed-plugin-<name>`（UI engine 为 `kxed-livewire`）。只依赖 `kxed-core`、对应成熟生态库和其他官方 plugin 的前向依赖，不依赖 facade `kxed`，不依赖也不访问 Fabric。
+
+capability crate 放在 `crates/<name>/`，package 名 `kxed-<name>`，只依赖 `kxed-core` 与 `kxed-fabric`，可依赖 `kxed-macros`，由 facade 作为非可选依赖接入默认 assembly；`NodeId`、`Dest`、`FabricHandle` 和 owner 选择不进入公开 API。
 
 ## 配置
 
@@ -24,7 +26,7 @@ shutdown <- reverse shutdown <- reverse drain <- stop admission
 
 ## 测试
 
-覆盖 dependency、readiness、task ownership、rollback、shutdown，以及 config 的 source precedence、错误脱敏和 fail-closed。使用 `kxed::testing::PluginHarness` 或 `kxed-core` testing feature 的同一 harness。
+覆盖 dependency、readiness、task ownership、resident 归属、rollback、shutdown，以及 config 的 source precedence、错误脱敏和 fail-closed。使用 `kxed::testing::PluginHarness` 或 `kxed-core` testing feature 的同一 harness。
 
 ## Facade 接线
 

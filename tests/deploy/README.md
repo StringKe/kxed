@@ -1,6 +1,6 @@
 # 部署验证
 
-`static.sh` 不创建云资源。它用Kustomize渲染和parsed-object合同逐项检查app、split、两阶段N=1 rollback、capability开关、probe、20s退出窗口、非root容器、只读root filesystem、私网Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及Gateway API的HTTP、TCP、UDP listener和Route。它还通过Docker或隔离shell解析EC2 env preset，验证proxy fd上限、YAML、GitHub Action commit pin、Dependabot、Cargo `--locked`、systemd和Dockerfile，并在工具可用时运行promtool、kubeconform、yamllint、Caddy与NGINX校验。
+`static.sh` 不创建云资源。它用Kustomize渲染和parsed-object合同逐项检查app、split、两阶段N=1 rollback、capability开关、probe、20s退出窗口、非root容器、只读root filesystem、私网Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及Gateway API的HTTP、TCP、UDP listener和Route。它还通过 Rust xtask 的 `ec2-env-contract` 解析EC2 env preset，验证proxy fd上限、YAML、GitHub Action commit pin、Dependabot、Cargo `--locked`、systemd和Dockerfile，并在工具可用时运行promtool、kubeconform、yamllint与Caddy校验；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验，否则 SKIP。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。
 
 YAML 解析、Kustomize 合同和全协议 client 均由 Rust `xtask` 提供。Shell 只编排 kubectl、Docker、proxy 等外部进程，不再调用仓库内 Python 或 Ruby 驱动。
 

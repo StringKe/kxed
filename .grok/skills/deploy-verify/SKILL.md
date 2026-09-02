@@ -42,6 +42,7 @@ Gateway API schema 固定使用 v1.6.1 standard CRD。真实 runtime 或 server-
 - Fabric `7900/tcp` 与 `7901/udp` 不进入公网 load balancer，只存在于同一应用的可信私网。
 - 生产 image 必须固定 registry `@sha256:` digest。
 - manifest 只通过 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 和 replica 数选择同一 binary 的 capability。
+- `KXED__FABRIC__PLACEMENT__QUORUM` 与 seeds 配对：seeds 非空的 preset 必须 ≥ 2，EC2 单进程 env 不设置该键，k8s `rollback` 单副本设为 `1`；`ec2-env-contract` 与 `kustomize-contract` 校验这一配对。
 
 ## Done means
 

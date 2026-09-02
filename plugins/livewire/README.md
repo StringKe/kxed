@@ -35,6 +35,8 @@ event 默认 render 权威 page root。`EventContext::morph(target, html)` 在�
 
 默认 server 上限是 64 KiB request、128 operations、12 MiB response、8 MiB 单段 HTML、128 returns、128 assets、256 effects、256 dispatches 和 512 WebSocket chunks。browser response decoder 的总上限是 16 MiB，HTML 8 MiB，JSON depth 32、node 65,536；kxed adapter 以每 chunk 24 KiB 计算 WebSocket capacity，默认 512 chunks 对应 12 MiB。
 
+部署边界：page 状态保存在持有该 page 的进程内存中，框架不跨进程复制或搬运。多进程部署（`N>1`）必须在 load balancer 或反向代理配置 sticky session，把同一浏览器 session 固定到最初建立连接的进程；持有 page 的进程退出或重启后，该 page 状态随之丢失，客户端重连到其他进程会因 page 不存在而失败，需要重新加载页面在新进程上重新 mount。
+
 完整合同与直接使用示例见仓库中的 `docs/LIVEWIRE.md`。
 
 browser runtime 使用 Vite+ library toolchain：

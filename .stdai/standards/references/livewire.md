@@ -1,7 +1,7 @@
 ---
 type: references
 name: livewire
-description: kxed-livewire 与 kxed 的所有权分工、wire protocol 行为和容量上限
+description: kxed-livewire 与 kxed 的所有权分工、多进程边界、wire protocol 行为和容量上限
 applyTo:
   - "plugins/livewire/**"
   - "examples/livewire-foundation/**"
@@ -12,6 +12,14 @@ applyTo:
 engine 拥有 page 与 component registry、`mount -> event -> render -> drop` 生命周期、component 与 URL 与 validation state、HTML rendering 与 escaping 与 stable DOM identity 与 morph、Layout 与标准 CSS 与 Alpine.js 与 browser runtime 资产、event 与 navigation 与 redirect 与 notification 与 realtime wire protocol、CSRF 与 revision 与 event 去重与 payload validation 与 private topic policy、connection 与 subscription recovery。
 
 kxed 拥有 listener 与 HTTP/WebSocket transport 与 request pipeline、plugin start/ready/drain/shutdown/health 与 managed task、`RequestContext` 与 `Identity` 与 Session 与 Authentication 与 Authorization、connection admission 与 outbound bounds 与 Presence 与 topic 与 push 与 broadcast、runtime shutdown 与 metrics 与 typed configuration repository。
+
+## 多进程
+
+engine 只依赖 `serde`、`serde_json`、`tokio` 的 `sync` feature 与 `getrandom`，不依赖 facade `kxed`、`kxed-core`，也不访问 Fabric。page 状态只保存在持有该 page 的进程内存中，page token 是 `getrandom` 生成的不透明随机值，不编码进程或节点；框架不跨进程复制、搬运或转发 page。
+
+Livewire 因此是「N>1 只增加执行面」的例外：多进程部署必须在 load balancer 或反向代理配置 sticky session，把同一浏览器 session 固定到最初建立连接的进程。持有 page 的进程退出或重启后，该 page 状态丢失，客户端重连到其他进程会因 page 不存在而失败，需要重新加载页面在新进程上重新 mount。
+
+目标设计（未落地）：把 `kxed-fabric` 的 Pinned 放置 tag（按 `(NodeId, generation)` 精确匹配、加入节点零扰动）写入 page token，由其他进程转发或要求 remount。当前 `pinned_tag`、`pinned_resolve` 与 `KIND_LIVEWIRE` 没有产品消费者，不得把它们写成已有行为。
 
 ## 产品层求值
 

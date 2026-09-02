@@ -1,6 +1,6 @@
 # Repository code rules
 
-`cargo xtask code-shape` 扫描 Git 已跟踪和未忽略的新代码文件，强制每个文件最多 350 行、每个连续 comment block 最多 3 行。范围包括 Rust、shell、常见脚本和编译语言源码，以及 Cargo、JSON、YAML、service、env、proxy、Dockerfile、Caddyfile 和 Makefile 等可执行配置；Markdown、lockfile 和生成目录不按代码文件计数。
+`cargo xtask code-shape` 扫描 Git 已跟踪和未忽略的代码文件，强制每个文件最多 350 行、每个连续 comment block 最多 3 行。范围包括 Rust、shell、常见脚本和编译语言源码，以及 Cargo、JSON、YAML、service、env、proxy、Dockerfile、Caddyfile 和 Makefile 等可执行配置；Markdown、lockfile 和生成目录不按代码文件计数。
 
 ```bash
 cargo test --locked -p xtask
@@ -13,7 +13,15 @@ cargo xtask code-shape
 cargo xtask default-process-smoke
 ```
 
-发布包门禁把清单中的 publishable product crates 打成 `.crate`、检查 package metadata 与 README，再解包到仓库外临时目录。它会编译并运行只声明 `kxed` 的 [`facade consumer`](fixtures/package-consumer)，也会编译并运行直接组合 `kxed-core`、官方 cache plugin 与第三方 Plugin 的 [`plugin consumer`](fixtures/plugin-consumer)。这些门禁验证真实 lifecycle 和 API 行为，不解析或断言 Rust 源代码文本。
+发布包门禁把清单中的 publishable product crates 打成 `.crate`、检查 package metadata（`documentation` 指向 `docs.rs`、`readme` 字段指向的文件存在）与 README，再解包到仓库外临时目录，用 `[patch.crates-io]` 把解包路径接回五个 fixture consumer，逐个执行 `cargo generate-lockfile`、`cargo check --locked` 和 `cargo run --locked`：
+
+- [`package-consumer`](fixtures/package-consumer) 只声明 `kxed`（启用 `authz`、`cache`、`livewire`、`redis-*`、`seaorm-*`、`security`、`session-*`、`testing` 等 feature），验证默认 assembly 的 `App` 生命周期、HTTP route、`#[event]`、`#[task]` 与 `TaskService`。
+- [`plugin-consumer`](fixtures/plugin-consumer) 只依赖 `kxed-core` 与官方 `kxed-plugin-cache`，直接用 `PluginManager` 组合第三方 `Plugin` 实现，验证不经 facade 也能完成 boot、readiness、state 注入与 shutdown。
+- [`official-plugin-consumer`](fixtures/official-plugin-consumer) 直接依赖全部官方 plugin（`auth`、`authz`、`cache`、`redis`、`seaorm`、`security`、`session`），既用 `PluginHarness` 验证 HTTP 鉴权、授权、session 与 cache 协作，也验证缺少 `redis`、`database` 配置段时 `RedisPlugin`、`SeaOrmPlugin` 按 fail-closed 语义在 start 阶段拒绝 boot。
+- [`direct-plugin-consumer`](fixtures/direct-plugin-consumer) 直接依赖 `kxed-core`、`kxed-livewire` 与 `kxed-plugin-cache`（不经 facade），验证 Livewire `LiveComponent` mount、事件分发与 morph 响应。
+- [`renamed-facade-consumer`](fixtures/renamed-facade-consumer) 把 `kxed` 依赖重命名为 `backend`，验证 `#[event]`、`#[on]`、`#[task]`、`#[dispatch]`、`#[local]` 等宏在 facade 改名后仍能正确展开并运行。
+
+这些门禁验证真实 lifecycle 和 API 行为，不解析或断言 Rust 源代码文本。
 
 ```bash
 cargo xtask package

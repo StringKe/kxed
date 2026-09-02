@@ -17,7 +17,7 @@
 - Phoenix.Tracker：https://hexdocs.pm/phoenix_pubsub/Phoenix.Tracker.html
 - Channel 指南：https://github.com/phoenixframework/phoenix/blob/v1.6.15/guides/real_time/channels.md
 
-## 触发 ≠ 执行、格子而非选主
+## 触发不等于执行、格子而非选主
 
 - Oban Cron：https://hexdocs.pm/oban/periodic_jobs.html
 - Horde：https://github.com/elixir-horde/horde
@@ -26,6 +26,8 @@
 - Akka Sharded Daemon Process：https://doc.akka.io/docs/akka/current/typed/cluster-sharded-daemon-process.html
 - Akka Cluster Singleton（官方劝退当默认）：https://doc.akka.io/docs/akka/current/cluster-singleton.html
 - Akka 集群综述：https://akka.io/blog/how-does-akka-clustering-work
+
+`kxed-resident` 与 Cron owner 是这一立场的落地形态：HRW 在放置视图上现算归属而不选主，`fabric.placement.quorum` 成立才有效放置视图，接管门控非对称：本进程夺权前必须对全部前任发起 `KIND_RESIDENT_RELEASE` 握手拿到明确清除或等到租约过期，前任让出时不需要对称地征求继任者同意。
 
 ## 身份寻址（对照「不标就本地」）
 
@@ -53,7 +55,7 @@
 - Akka Artery：一对节点一条连接 + 批 flush
 - Erlang distribution：同节点零编码；mailbox 无界不抄
 - BEAM scheduler：https://blog.appsignal.com/2024/04/23/deep-diving-into-the-erlang-scheduler.html
-- OTP distributed applications（仍是 failover 一份应用）：https://github.com/erlang/otp/blob/master/system/doc/design_principles/distributed_applications.md
+- OTP distributed applications（对照：整份应用 failover 到备用节点，和 kxed 逐条 schedule/entity 用 HRW 独立选 owner 的格子路数相反）：https://github.com/erlang/otp/blob/master/system/doc/design_principles/distributed_applications.md
 - SD Erlang 规模上限：https://arxiv.org/abs/1704.07234
 
 ## Rust 零件（整机没有）

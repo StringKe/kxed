@@ -10,7 +10,7 @@ kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs
 - `kxed` 是官方便利组装，不是强制依赖边界；应用可以直接组合 capability crate、官方 Plugin package 和第三方 Plugin。
 - N=1 与 N>1 使用同一源码、binary、facade 和 handler，应用不选择 node identity、工作迁移或选主。
 - Fabric 是 Plugin 下方的 runtime substrate，不是 Plugin。启动和退出顺序始终是 `Fabric boot -> Plugin lifecycle -> Plugin shutdown -> Fabric shutdown`。
-- `App::new()` 绑定 facade 私有默认 assembly；Presence、Event、Task、Mailbox 和 Transport 与 custom Plugin 共用 lifecycle。
+- `App::new()` 绑定 facade 私有默认 assembly；Presence、Event、Task、Resident、Mailbox 和 Transport 与 custom Plugin 共用 lifecycle。
 - 进程能力只从 `server.public.enabled`、`tasks.execution.enabled` 和 `tasks.scheduling.enabled` 派生；部署 preset 不是 Rust API。
 - Config Repository 是框架、官方 Plugin 和业务 Plugin 的唯一配置入口，不增加平行的扁平环境变量解析。
 
@@ -21,7 +21,7 @@ kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs
 - `deploy/compose`、`deploy/ec2`、`deploy/k8s` 和 `deploy/observability` 运行相同 full-backend image。
 - 每个代码文件最多 350 个物理行，每个连续注释块最多 3 行；按职责拆成有语义的 module，不使用数字分片绕过门禁。
 - 代码注释和 rustdoc 使用简体中文，只解释 WHY；技术术语、命令和 API 名称保持 English。
-- 保护 unrelated work，不重写他人变更。提交使用 Conventional Commits，并按可独立验证的逻辑部分增量提交。
+- 保护 unrelated work，不重写他人变更。提交使用 Conventional Commits 中文变体 `type(scope): 简体中文 subject`：`type` 取 feat/fix/docs/style/refactor/perf/test/build/ci/chore，`scope` 为模块或域的英文短名且必填，均小写；subject 与 body 用简体中文，术语、命令、路径和 API 名保持 English。按可独立验证的逻辑部分增量提交。
 
 ## 测试原则
 
@@ -57,7 +57,9 @@ test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)"
 cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 ```
 
-这个 ignore 只覆盖 lockfile 中没有 active dependency path 的 `rkyv 0.7.46`。出现 active path 时必须立即删除 ignore 并修复，不能继续发布；package 从 lockfile 消失时也必须删除 ignore。原因、现状和解除条件见 [`SECURITY.md`](SECURITY.md)。任何其他 vulnerability 都是 `FAIL`。
+这个 ignore 只覆盖 lockfile 中没有 active dependency path 的 `rkyv 0.7.46`。出现 active path 时必须立即删除 ignore 并修复，不能继续发布；package 从 lockfile 消失时也必须删除 ignore。原因、现状和解除条件见 [`SECURITY.md`](SECURITY.md)。
+
+`cargo audit` 还会对当前 active graph 中的 `Casbin -> Rhai -> smartstring 1.0.1` 报告 `RUSTSEC-2026-0249` unmaintained warning，这不是 vulnerability，不使用 ignore，因此安全状态不能表述为 `no advisory`。除上述两项外，任何 vulnerability 都是 `FAIL`。
 
 ## 部署和性能验证
 
