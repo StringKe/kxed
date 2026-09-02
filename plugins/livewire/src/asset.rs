@@ -1,5 +1,6 @@
 use crate::HeadTag;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 mod render;
@@ -55,7 +56,7 @@ pub struct Script {
     pub order: ScriptOrder,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ScriptOrder {
     BeforeAlpine,
@@ -64,15 +65,15 @@ pub enum ScriptOrder {
     Application,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AssetDescriptorSource {
     File { url: String },
-    Inline { content: &'static str },
-    Remote { url: &'static str },
+    Inline { content: Cow<'static, str> },
+    Remote { url: Cow<'static, str> },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AssetDescriptor {
     Style {
@@ -210,6 +211,36 @@ impl Assets {
 
     pub fn descriptors(&self) -> Vec<AssetDescriptor> {
         render::render_descriptors(&self.styles, &self.scripts)
+    }
+
+    /// 全部源 key 的集合；key 由源类型与内容哈希构成，作为预热集合与降级判定的键。
+    pub(crate) fn source_keys(&self) -> HashSet<String> {
+        self.styles
+            .iter()
+            .map(|asset| asset.source.key())
+            .chain(self.scripts.iter().map(|asset| asset.source.key()))
+            .collect()
+    }
+
+    /// 把不在预热集合内的 File 源改写为 Inline：渲染期才出现的 file 资产只登记在
+    /// 创建它的节点注册表里，其他节点 GET /assets 无法命中；Inline 源由浏览器
+    /// 直接内联应用，且 registry 对 style 与 script 都完整支持。
+    pub(crate) fn downgrade_unprewarmed(&mut self, prewarmed: &HashSet<String>) {
+        for style in &mut self.styles {
+            downgrade_unprewarmed_source(&mut style.source, prewarmed);
+        }
+        for script in &mut self.scripts {
+            downgrade_unprewarmed_source(&mut script.source, prewarmed);
+        }
+    }
+}
+
+fn downgrade_unprewarmed_source(source: &mut AssetSource, prewarmed: &HashSet<String>) {
+    if !matches!(source, AssetSource::File { .. }) || prewarmed.contains(&source.key()) {
+        return;
+    }
+    if let AssetSource::File { content, .. } = source {
+        *source = AssetSource::Inline(content);
     }
 }
 

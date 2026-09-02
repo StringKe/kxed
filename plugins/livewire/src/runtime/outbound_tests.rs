@@ -89,7 +89,7 @@ fn response_root_contract_is_enforced() {
 #[test]
 fn effect_dispatch_and_asset_contracts_are_enforced() {
     let runtime = LivewireRuntime::default();
-    let oversized_inline = Box::leak(
+    let oversized_inline = &*Box::leak(
         "x".repeat(crate::MAX_BROWSER_JSON_STRING_BYTES + 1)
             .into_boxed_str(),
     );
@@ -134,29 +134,31 @@ fn effect_dispatch_and_asset_contracts_are_enforced() {
         },
         with_asset(AssetDescriptor::Style {
             key: String::new(),
-            source: AssetDescriptorSource::Inline { content: "" },
+            source: AssetDescriptorSource::Inline { content: "".into() },
         }),
         with_asset(AssetDescriptor::Style {
             key: "large".to_string(),
             source: AssetDescriptorSource::Inline {
-                content: oversized_inline,
+                content: oversized_inline.into(),
             },
         }),
         with_asset(AssetDescriptor::Style {
             key: "unsafe".to_string(),
             source: AssetDescriptorSource::Remote {
-                url: "data:text/css,body{}",
+                url: "data:text/css,body{}".into(),
             },
         }),
         with_asset(AssetDescriptor::Style {
             key: "space".to_string(),
             source: AssetDescriptorSource::Remote {
-                url: "http://exa mple.test/app.css",
+                url: "http://exa mple.test/app.css".into(),
             },
         }),
         with_asset(AssetDescriptor::Style {
             key: "authority".to_string(),
-            source: AssetDescriptorSource::Remote { url: "http://[" },
+            source: AssetDescriptorSource::Remote {
+                url: "http://[".into(),
+            },
         }),
         with_asset(AssetDescriptor::Style {
             key: "file".to_string(),

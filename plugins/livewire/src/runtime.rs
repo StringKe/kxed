@@ -1,10 +1,10 @@
+use crate::address::PageAddressing;
 use crate::{
     ClientKind, Html, HtmlDiv, LiveComponent, MountContext, MountReason, NotificationRenderer,
     RenderContext, RenderOperation, ServerMessage, ToHtml, Viewer,
 };
-use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -28,13 +28,17 @@ mod outbound_tests;
 mod push_response;
 mod query;
 mod realtime;
+mod relay;
 mod remount;
 mod retired;
 mod routes;
 mod session;
 mod upload;
-use model::{navigation_target, opaque_token};
+pub use delivery::EffectDelivery;
+use model::navigation_target;
+pub(crate) use model::opaque_token;
 pub use model::{LivewireLimits, MountError, MountedPage, RuntimeError};
+pub use relay::{ClusterRelay, RelayFrame, RelayTarget};
 pub use remount::Remounted;
 use routes::RouteRegistry;
 use session::SessionState;
@@ -51,9 +55,14 @@ pub struct LivewireRuntime {
 struct RuntimeInner {
     config: LivewireLimits,
     accepting: AtomicBool,
-    /// recovery 开关：关闭时不渲染 store 块与 restore 标记，死 page 保持 404，
-    /// 保证 N=1 的 HTML 与响应逐字节同开关开启前。
+    /// recovery 开关：关闭时不渲染 store 块与 restore 标记，死 page 保持 404，N=1 的 HTML 与响应逐字节同开关开启前。
     recovery: AtomicBool,
+    /// page 与 session token 的归址策略；默认 LocalAddressing，宿主在集群转发开启时注入。
+    addressing: Mutex<Arc<dyn PageAddressing>>,
+    /// 宿主集群扇出回调；未注入时 push/realtime/broadcast 只做本地投递。
+    cluster_relay: Mutex<Option<relay::ClusterRelay>>,
+    /// build 期预热集合；None 表示未预热，渲染期 file 资产不做 Inline 降级，行为与今天一致。
+    prewarmed_assets: Mutex<Option<Arc<HashSet<String>>>>,
     routes: Mutex<RouteRegistry>,
     pages: Mutex<HashMap<String, Arc<AsyncMutex<PageState>>>>,
     sessions: Mutex<HashMap<String, SessionState>>,
@@ -136,7 +145,7 @@ impl LivewireRuntime {
             .expect("Livewire route registry")
             .resolve(path)
             .ok_or(MountError::NotFound)?;
-        let page = opaque_token().map_err(|_| MountError::Entropy)?;
+        let page = self.inner.mint_page_token()?;
         let connection = opaque_token().map_err(|_| MountError::Entropy)?;
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
         let mut component = (matched.factory)();
@@ -183,7 +192,15 @@ impl LivewireRuntime {
             .styles(component.styles())
             .scripts(component.scripts());
         assets.extend(html.assets());
-        let descriptors = assets.descriptors();
+        // 预热集合外的渲染期 file 资产在其他节点注册表里不存在，响应改带 Inline 内容，
+        // 使资产引用与 mount 顺序无关；注册表仍登记原始 File 源供本机 GET 服务。
+        let prewarmed = self.inner.prewarmed_keys();
+        let downgraded = prewarmed.as_ref().map(|keys| {
+            let mut response_assets = assets.clone();
+            response_assets.downgrade_unprewarmed(keys);
+            response_assets
+        });
+        let descriptors = downgraded.as_ref().unwrap_or(&assets).descriptors();
         if let Err(error) = self
             .inner
             .check_html(html.as_str())
@@ -229,6 +246,7 @@ impl LivewireRuntime {
                         Ok(session)
                     }
                     Err(RuntimeError::Unauthorized) => Err(MountError::SessionUnauthorized),
+                    Err(RuntimeError::Addressing) => Err(MountError::Addressing),
                     Err(RuntimeError::ResourceLimit { resource, limit }) => {
                         Err(MountError::ResourceLimit { resource, limit })
                     }
@@ -256,7 +274,7 @@ impl LivewireRuntime {
             revision: 0,
             html,
             topics,
-            assets,
+            assets: downgraded.unwrap_or(assets),
         })
     }
 }
@@ -292,6 +310,8 @@ fn render_page(
     root.to_html()
 }
 
+#[cfg(test)]
+mod address_tests;
 #[cfg(test)]
 mod batch_tests;
 #[cfg(test)]

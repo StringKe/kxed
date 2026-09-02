@@ -5,7 +5,7 @@ use std::time::Instant;
 use tokio::sync::broadcast;
 
 use super::super::lease::PageLease;
-use super::super::{opaque_token, LivewireRuntime, RuntimeError, RuntimeInner};
+use super::super::{LivewireRuntime, RuntimeError, RuntimeInner};
 
 impl RuntimeInner {
     pub(in super::super) fn register_page(
@@ -47,7 +47,7 @@ impl RuntimeInner {
                 limit: 0,
             });
         }
-        let session = opaque_token().map_err(|_| RuntimeError::Entropy)?;
+        let session = self.mint_session_token()?;
         let (sender, _) = broadcast::channel(self.config.notification_channel_capacity.max(1));
         let mut pages = HashMap::new();
         pages.insert(

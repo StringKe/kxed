@@ -88,6 +88,17 @@ impl Default for LivewireRuntime {
     }
 }
 
+impl super::RuntimeInner {
+    /// session token 与 page token 携带同一个归址 tag，因此同样经注入的 addressing
+    /// 铸造；Unavailable 阻止创建无法被集群归址的 session。
+    pub(super) fn mint_session_token(&self) -> Result<String, RuntimeError> {
+        self.mint_token().map_err(|error| match error {
+            crate::address::AddressError::Entropy => RuntimeError::Entropy,
+            crate::address::AddressError::Unavailable => RuntimeError::Addressing,
+        })
+    }
+}
+
 impl LivewireRuntime {
     pub async fn connect(
         &self,

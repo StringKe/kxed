@@ -2,8 +2,9 @@ use crate::{Assets, Effect, Html};
 
 use super::{outbound, RuntimeError, RuntimeInner};
 
+/// 一次 effect 投递连同它渲染所需的 assets；同时是跨节点 Relay 扇出的载荷单位。
 #[derive(Clone, Debug)]
-pub(super) struct EffectDelivery {
+pub struct EffectDelivery {
     pub effect: Effect,
     pub assets: Assets,
 }

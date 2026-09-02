@@ -85,7 +85,7 @@ pub(super) fn with_return(value: Value) -> ServerMessage {
 pub(super) fn asset(url: &'static str) -> AssetDescriptor {
     AssetDescriptor::Script {
         key: "remote".to_string(),
-        source: AssetDescriptorSource::Remote { url },
+        source: AssetDescriptorSource::Remote { url: url.into() },
         defer: true,
         module: false,
         order: ScriptOrder::Application,

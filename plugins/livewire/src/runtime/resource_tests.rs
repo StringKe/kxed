@@ -250,7 +250,9 @@ fn dispatch(name: &str) -> crate::Dispatch {
 fn asset(key: &str) -> AssetDescriptor {
     AssetDescriptor::Script {
         key: key.to_string(),
-        source: AssetDescriptorSource::Inline { content: "x" },
+        source: AssetDescriptorSource::Inline {
+            content: "x".into(),
+        },
         defer: true,
         module: false,
         order: ScriptOrder::Application,

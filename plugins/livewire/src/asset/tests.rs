@@ -1,4 +1,5 @@
 use super::*;
+use std::borrow::Cow;
 
 #[test]
 fn file_macro_bundles_content_and_preserves_logical_path() {
@@ -96,4 +97,76 @@ fn descriptors_keep_source_kind_hash_and_script_contract() {
     assert_eq!(descriptors[3]["defer"], false);
     assert_eq!(descriptors[3]["module"], true);
     assert_eq!(descriptors[3]["order"], "application");
+}
+
+#[test]
+fn descriptor_sources_round_trip_through_json_with_owned_cow() {
+    for (wire, expected) in [
+        (
+            serde_json::json!({"kind": "file", "url": "assets/abc/x.css"}),
+            AssetDescriptorSource::File {
+                url: "assets/abc/x.css".to_string(),
+            },
+        ),
+        (
+            serde_json::json!({"kind": "inline", "content": "body{}"}),
+            AssetDescriptorSource::Inline {
+                content: Cow::Owned("body{}".to_string()),
+            },
+        ),
+        (
+            serde_json::json!({"kind": "remote", "url": "https://example.test/x.css"}),
+            AssetDescriptorSource::Remote {
+                url: Cow::Owned("https://example.test/x.css".to_string()),
+            },
+        ),
+    ] {
+        let decoded: AssetDescriptorSource = serde_json::from_value(wire).unwrap();
+        assert_eq!(decoded, expected);
+    }
+}
+
+#[test]
+fn borrowed_cow_content_serializes_like_plain_strings() {
+    let source = AssetDescriptorSource::Inline {
+        content: Cow::Borrowed(".x{}"),
+    };
+    assert_eq!(
+        serde_json::to_value(&source).unwrap(),
+        serde_json::json!({"kind": "inline", "content": ".x{}"})
+    );
+    assert_eq!(
+        AssetDescriptorSource::Inline {
+            content: ".x{}".into()
+        },
+        source
+    );
+}
+
+#[test]
+fn downgrade_rewrites_only_unprewarmed_file_sources() {
+    let mut assets = Assets::default()
+        .styles([
+            crate::style!(file: "tests/fixtures/plugin.css"),
+            crate::style!(inline: ".inline{}"),
+        ])
+        .scripts([crate::script!(file: "assets/livewire.css")]);
+    let livewire = crate::script!(file: "assets/livewire.css").source;
+    let fixture = crate::style!(file: "tests/fixtures/plugin.css").source;
+    let AssetSource::File {
+        content: fixture_content,
+        ..
+    } = fixture
+    else {
+        unreachable!("style macro builds file sources");
+    };
+    let prewarmed: HashSet<String> = [livewire.key()].into();
+    assets.downgrade_unprewarmed(&prewarmed);
+    let keys: Vec<String> = assets.source_keys().into_iter().collect();
+    assert!(keys.iter().any(|key| key.starts_with("inline:")));
+    assert!(keys.contains(&livewire.key()));
+    assert!(matches!(
+        &assets.styles[0].source,
+        AssetSource::Inline(inlined) if *inlined == fixture_content
+    ));
 }

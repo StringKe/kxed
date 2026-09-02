@@ -1,4 +1,5 @@
 pub mod actions;
+mod address;
 mod asset;
 #[path = "protocol/error.rs"]
 mod command_error;
@@ -20,6 +21,7 @@ pub mod schema;
 mod upload;
 
 pub use actions::{Action, Button, Link, Modal};
+pub use address::{AddressError, LocalAddressing, PageAddressing};
 pub use asset::{
     content_hash, AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, Script, ScriptOrder,
     Style,
@@ -56,8 +58,9 @@ pub use protocol::{
 };
 pub use render::RenderContext;
 pub use runtime::{
-    ConnectOutcome, ConnectedPage, LivewireLimits, LivewireRuntime, MountError, MountedPage,
-    Remounted, RuntimeError, SessionPush, UploadCredentials,
+    ClusterRelay, ConnectOutcome, ConnectedPage, EffectDelivery, LivewireLimits, LivewireRuntime,
+    MountError, MountedPage, RelayFrame, RelayTarget, Remounted, RuntimeError, SessionPush,
+    UploadCredentials,
 };
 pub use schema::{
     Closure, ClosureCtx, Color, ElementKind, IntoClosure, IntoSchema, LiveBinding, RenderOperation,

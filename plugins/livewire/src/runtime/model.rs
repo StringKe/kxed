@@ -200,6 +200,8 @@ pub enum MountError {
     NotFound,
     Capacity,
     Draining,
+    /// 宿主归址不可用：宁可不创建 page，也不创建无法被集群归址的 page。
+    Addressing,
     TooManyTopics,
     PrivateTopicUnauthorized,
     Entropy,
@@ -227,6 +229,8 @@ pub enum RuntimeError {
     Entropy,
     SessionNotFound,
     TokenCollision,
+    /// 宿主归址不可用：无法铸造可路由 session token 时阻止 session 创建。
+    Addressing,
     NotificationNotFound,
     InvalidNotification,
     InvalidNavigation,
@@ -261,7 +265,7 @@ macro_rules! display_debug {
 display_debug!(MountError);
 display_debug!(RuntimeError);
 
-pub(super) fn opaque_token() -> Result<String, getrandom::Error> {
+pub(crate) fn opaque_token() -> Result<String, getrandom::Error> {
     let mut bytes = [0_u8; 16];
     getrandom::fill(&mut bytes)?;
     let mut token = String::with_capacity(bytes.len() * 2);

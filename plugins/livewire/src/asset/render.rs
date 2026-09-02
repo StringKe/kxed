@@ -2,6 +2,7 @@ use super::{
     content_hash, AssetDescriptor, AssetDescriptorSource, AssetSource, Script, ScriptOrder, Style,
 };
 use crate::HeadTag;
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
 pub(super) fn render_assets(endpoint: &str, styles: &[Style], scripts: &[Script]) -> Vec<HeadTag> {
@@ -69,8 +70,10 @@ fn descriptor_source(source: AssetSource) -> AssetDescriptorSource {
                 source.public_path().expect("file asset path")
             ),
         },
-        AssetSource::Inline(content) => AssetDescriptorSource::Inline { content },
-        AssetSource::Remote(url) => AssetDescriptorSource::Remote { url },
+        AssetSource::Inline(content) => AssetDescriptorSource::Inline {
+            content: content.into(),
+        },
+        AssetSource::Remote(url) => AssetDescriptorSource::Remote { url: url.into() },
     }
 }
 
@@ -82,7 +85,7 @@ fn head_tag(endpoint: &str, asset: AssetDescriptor) -> HeadTag {
                     ("data-inline".to_string(), "true".to_string()),
                     ("data-kxed-asset".to_string(), key),
                 ]),
-                content,
+                content: static_head_content(content),
             },
             source => {
                 let mut tag = HeadTag::link("stylesheet", source_url(endpoint, &source));
@@ -117,7 +120,7 @@ fn head_tag(endpoint: &str, asset: AssetDescriptor) -> HeadTag {
                     attributes.insert("data-inline".to_string(), "true".to_string());
                     HeadTag::Script {
                         attributes,
-                        content: Some(content),
+                        content: Some(static_head_content(content)),
                     }
                 }
                 source => {
@@ -132,12 +135,21 @@ fn head_tag(endpoint: &str, asset: AssetDescriptor) -> HeadTag {
     }
 }
 
+/// head_tags 的输入恒由编译期 AssetSource 派生，content 按构造恒为 Borrowed；
+/// Owned 分支只为满足 HeadTag 的 'static 签名存在，按构造不可达。
+fn static_head_content(content: Cow<'static, str>) -> &'static str {
+    match content {
+        Cow::Borrowed(content) => content,
+        Cow::Owned(content) => Box::leak(content.into_boxed_str()),
+    }
+}
+
 fn source_url(endpoint: &str, source: &AssetDescriptorSource) -> String {
     match source {
         AssetDescriptorSource::File { url } => {
             format!("{}/{}", endpoint.trim_end_matches('/'), url)
         }
-        AssetDescriptorSource::Remote { url } => (*url).to_string(),
+        AssetDescriptorSource::Remote { url } => url.to_string(),
         AssetDescriptorSource::Inline { .. } => unreachable!("inline assets have no URL"),
     }
 }

@@ -52,7 +52,9 @@ fn typed_string_and_collection_boundaries_are_exact() {
         }],
         assets: vec![AssetDescriptor::Style {
             key: "k".repeat(crate::MAX_BROWSER_ASSET_KEY_BYTES),
-            source: AssetDescriptorSource::Remote { url: maximum_url },
+            source: AssetDescriptorSource::Remote {
+                url: maximum_url.into(),
+            },
         }],
         effects: vec![
             Effect::Morph {
@@ -87,7 +89,7 @@ fn typed_string_and_collection_boundaries_are_exact() {
         },
         with_asset(AssetDescriptor::Style {
             key: "k".repeat(crate::MAX_BROWSER_ASSET_KEY_BYTES + 1),
-            source: AssetDescriptorSource::Inline { content: "" },
+            source: AssetDescriptorSource::Inline { content: "".into() },
         }),
         with_effect(Effect::Morph {
             target: "t".repeat(crate::MAX_BROWSER_WIRE_FIELD_BYTES + 1),

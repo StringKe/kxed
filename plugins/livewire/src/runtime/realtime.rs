@@ -1,4 +1,5 @@
 use super::delivery::EffectDelivery;
+use super::relay::RelayTarget;
 use super::session::SessionPush;
 use super::{LivewireRuntime, RuntimeError};
 use crate::{Effect, Html};
@@ -63,6 +64,9 @@ impl LivewireRuntime {
             });
         }
         self.inner.register_delivery(&delivery);
+        // 本地投递完成后交给宿主向其余 live 节点扇出；未注入 ClusterRelay（N=1）时是 no-op。
+        self.inner
+            .relay_delivery(RelayTarget::Topic(topic.to_string()), &delivery);
         Ok(delivered)
     }
     pub async fn realtime(
@@ -97,6 +101,8 @@ impl LivewireRuntime {
                 delivery: EffectDelivery::new(effect.clone()),
             });
         }
+        self.inner
+            .relay_delivery(RelayTarget::All, &EffectDelivery::new(effect.clone()));
         Ok(delivered)
     }
 }

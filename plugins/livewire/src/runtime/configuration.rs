@@ -1,8 +1,32 @@
+use super::relay::ClusterRelay;
 use super::{routes::RouteRegistry, upload, LivewireRuntime, MountError, RuntimeInner};
+use crate::address::{AddressError, LocalAddressing, PageAddressing};
 use crate::{LiveComponent, NotificationRenderer, TopicAuthorizer};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+
+impl RuntimeInner {
+    /// page 与 session token 统一经注入的归址铸造；默认 LocalAddressing 产出与
+    /// opaque_token() 相同的 32 hex，宿主注入后决定是否内嵌 Pinned tag。
+    pub(super) fn mint_token(&self) -> Result<String, AddressError> {
+        self.addressing.lock().expect("Livewire addressing").mint()
+    }
+
+    pub(super) fn mint_page_token(&self) -> Result<String, MountError> {
+        self.mint_token().map_err(|error| match error {
+            AddressError::Entropy => MountError::Entropy,
+            AddressError::Unavailable => MountError::Addressing,
+        })
+    }
+
+    pub(super) fn prewarmed_keys(&self) -> Option<Arc<HashSet<String>>> {
+        self.prewarmed_assets
+            .lock()
+            .expect("Livewire prewarmed assets")
+            .clone()
+    }
+}
 
 impl LivewireRuntime {
     pub fn try_new(config: super::LivewireLimits) -> Result<Self, String> {
@@ -16,6 +40,9 @@ impl LivewireRuntime {
                 config,
                 accepting: AtomicBool::new(true),
                 recovery: AtomicBool::new(false),
+                addressing: Mutex::new(Arc::new(LocalAddressing)),
+                cluster_relay: Mutex::new(None),
+                prewarmed_assets: Mutex::new(None),
                 routes: Mutex::new(RouteRegistry::default()),
                 pages: Mutex::new(HashMap::new()),
                 sessions: Mutex::new(HashMap::new()),
@@ -55,6 +82,22 @@ impl LivewireRuntime {
     /// 依据 `livewire.recovery` 配置与 `is_clustered()` 判定后调用一次。
     pub fn recovery(&self, enabled: bool) {
         self.inner.recovery.store(enabled, Ordering::Release);
+    }
+
+    /// 注入宿主归址策略：page 与 session token 的字节从此由宿主决定（集群模式下
+    /// 内嵌 Pinned tag）。未注入时使用 LocalAddressing，token 与今天逐字节相同。
+    pub fn addressing(&self, addressing: Arc<dyn PageAddressing>) {
+        *self.inner.addressing.lock().expect("Livewire addressing") = addressing;
+    }
+
+    /// 注入集群扇出回调：服务端主动投递完成后经它把 effect 连同 assets 交给宿主
+    /// 跨节点转发。未注入时引擎不做任何跨节点动作。
+    pub fn cluster_relay(&self, relay: ClusterRelay) {
+        *self
+            .inner
+            .cluster_relay
+            .lock()
+            .expect("Livewire cluster relay") = Some(relay);
     }
 
     pub fn notification_renderer(&self, renderer: NotificationRenderer) {

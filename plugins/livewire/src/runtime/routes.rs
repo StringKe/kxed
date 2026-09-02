@@ -1,4 +1,5 @@
-use super::{ComponentFactory, MountError};
+use super::{ComponentFactory, LivewireRuntime, MountError};
+use crate::Assets;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -226,5 +227,34 @@ fn segment_priority(segment: &RouteSegment) -> u8 {
         RouteSegment::Static(_) => 3,
         RouteSegment::Parameter(_) => 2,
         RouteSegment::Tail(_) => 1,
+    }
+}
+
+impl LivewireRuntime {
+    /// build 期对每条已注册路由调用一次 factory（只构造组件，不跑 mount，无业务副作用），把 styles/scripts 写进注册表并记录预热集合，各节点的注册表从此与 mount 顺序无关。
+    /// 预热集合同时是 Inline 降级的判定基准。
+    /// 只在集群转发开启时调用；未调用时引擎行为与今天逐字节一致。
+    pub fn prewarm_assets(&self) {
+        let mut prewarmed = Assets::default();
+        {
+            let routes = self.inner.routes.lock().expect("Livewire route registry");
+            for entry in &routes.entries {
+                let component = (entry.factory)();
+                prewarmed = std::mem::take(&mut prewarmed)
+                    .styles(component.styles())
+                    .scripts(component.scripts());
+            }
+        }
+        let keys = prewarmed.source_keys();
+        self.inner
+            .assets
+            .lock()
+            .expect("Livewire asset registry")
+            .extend(&prewarmed);
+        *self
+            .inner
+            .prewarmed_assets
+            .lock()
+            .expect("Livewire prewarmed assets") = Some(Arc::new(keys));
     }
 }
