@@ -17,6 +17,14 @@ path = "src/bin/node.rs"
 name = "kxed-orchestrator"
 path = "src/bin/orchestrator.rs"
 
+[[bin]]
+name = "kxed-resident-node"
+path = "src/bin/resident_node.rs"
+
+[[bin]]
+name = "kxed-resident-orchestrator"
+path = "src/bin/resident_orchestrator.rs"
+
 [dependencies]
 bytes = "1"
 futures-util = "0.3"

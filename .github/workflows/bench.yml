@@ -25,12 +25,19 @@ jobs:
         run: cargo build --locked --release -p kxed-bench --bins
       - name: Run single-process gates
         run: |
+          set -o pipefail
           mkdir -p benchmark-results
           ./target/release/kxed-gates | tee benchmark-results/gates.txt
       - name: Run multi-process orchestrator
         env:
           KXED_N: ${{ inputs.nodes }}
-        run: ./target/release/kxed-orchestrator | tee benchmark-results/orchestrator.txt
+        run: |
+          set -o pipefail
+          ./target/release/kxed-orchestrator | tee benchmark-results/orchestrator.txt
+      - name: Run resident multi-process gate
+        run: |
+          set -o pipefail
+          ./target/release/kxed-resident-orchestrator | tee benchmark-results/resident.txt
       - name: Upload raw results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
