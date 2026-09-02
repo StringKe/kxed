@@ -170,3 +170,54 @@ fn metadata_larger_than_max_metadata_is_rejected_before_reaching_the_router() {
     );
     assert_eq!(result.err(), Some(Reject::TooLarge));
 }
+
+#[test]
+fn a_drained_router_still_admits_presence_control_frames_but_rejects_business_tells() {
+    let mut router = bare_router();
+    let applied = Arc::new(Mutex::new(Vec::new()));
+    for kind in [
+        kxed_fabric::KIND_PRESENCE_PUT,
+        kxed_fabric::KIND_PRESENCE_EVICT,
+        kxed_fabric::KIND_PRESENCE_SYNC,
+        kxed_fabric::KIND_EVENT,
+    ] {
+        let applied = applied.clone();
+        router
+            .register_admitted_tell(
+                kind,
+                PluginId::of::<Owner>(),
+                move |_mode, _phase, envelope| {
+                    applied.lock().unwrap().push(envelope.kind);
+                    Ok(AdmissionStatus::Applied)
+                },
+                |_envelope| Ok(()),
+            )
+            .expect("register admitted tell");
+    }
+    router.open.store(false, Ordering::Release);
+
+    for kind in [
+        kxed_fabric::KIND_PRESENCE_PUT,
+        kxed_fabric::KIND_PRESENCE_EVICT,
+        kxed_fabric::KIND_PRESENCE_SYNC,
+    ] {
+        let mut envelope = envelope(kind, Bytes::from_static(b"presence"));
+        router
+            .admit_envelope(InboundMode::RemoteTell, &mut envelope)
+            .expect("presence control frame is applied while draining");
+        assert!(envelope.route_applied);
+    }
+    let mut business = envelope(kxed_fabric::KIND_EVENT, Bytes::from_static(b"event"));
+    assert_eq!(
+        router.admit_envelope(InboundMode::RemoteTell, &mut business),
+        Err(Reject::Busy)
+    );
+    assert_eq!(
+        *applied.lock().unwrap(),
+        vec![
+            kxed_fabric::KIND_PRESENCE_PUT,
+            kxed_fabric::KIND_PRESENCE_EVICT,
+            kxed_fabric::KIND_PRESENCE_SYNC
+        ]
+    );
+}

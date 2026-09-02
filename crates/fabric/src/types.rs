@@ -280,6 +280,16 @@ pub const fn is_task_transport_kind(kind: u16) -> bool {
 pub const fn allows_metadata_kind(kind: u16) -> bool {
     is_task_transport_kind(kind) || kind == KIND_LIVEWIRE
 }
+/// Presence 的 Put/Evict/Sync 是集群状态同步而不是新工作：在 admission 关闭的
+/// 进程上仍同步应用到路由表，退出中的进程才能收下对端的最终 Empty snapshot。
+#[doc(hidden)]
+pub const fn is_presence_control_kind(kind: u16) -> bool {
+    matches!(
+        kind,
+        KIND_PRESENCE_PUT | KIND_PRESENCE_EVICT | KIND_PRESENCE_SYNC
+    )
+}
+
 
 pub type NodeCapabilities = kxed_core::ProcessCapabilities;
 

@@ -11,11 +11,11 @@ use crate::session::{
     exchange_hello, PeerHello, PresenceTable, Session, SessionCloseHook, SessionFailureHook,
 };
 use crate::types::{
-    is_task_transport_kind, AckErr, AskErr, AskHandlerError, Dest, Envelope, EnvelopeParts,
-    InboundMode, MailboxHandler, NodeCapabilities, NodeId, Reject, ReplyParts, TopicId, Uid,
-    ASK_SLOTS, FABRIC_TASK_SLOTS, HANDLER_PANIC_PAYLOAD, HANDSHAKE_SLOTS, KIND_BROADCAST,
-    KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_CRON_SEEN,
-    KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE, KIND_JOB_STEAL, KIND_LIVEWIRE,
+    is_presence_control_kind, is_task_transport_kind, AckErr, AskErr, AskHandlerError, Dest,
+    Envelope, EnvelopeParts, InboundMode, MailboxHandler, NodeCapabilities, NodeId, Reject,
+    ReplyParts, TopicId, Uid, ASK_SLOTS, FABRIC_TASK_SLOTS, HANDLER_PANIC_PAYLOAD, HANDSHAKE_SLOTS,
+    KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH,
+    KIND_CRON_SEEN, KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE, KIND_JOB_STEAL, KIND_LIVEWIRE,
     KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY, KIND_RESIDENT_RELEASE, KIND_TASK_CHILD_ADMIT,
     KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_ROOT_ADMIT,
     KIND_TASK_SETTLE, KIND_TASK_TIMER_HANDOFF, LOCAL_MAILBOX_BYTES, MAX_NODES, MAX_PAYLOAD,

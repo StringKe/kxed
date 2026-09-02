@@ -6,8 +6,8 @@ use crate::plugin::{
 use crate::{FabricState, ReceiverRejectMetrics};
 use bytes::Bytes;
 use kxed_fabric::{
-    AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
-    KIND_TASK_EXECUTE,
+    is_presence_control_kind, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
+    MailboxHandler, Reject, ReplyParts, KIND_TASK_EXECUTE,
 };
 use std::collections::HashMap;
 use std::future::Future;
@@ -286,7 +286,7 @@ impl MailboxRouter {
         phase: AdmissionPhase,
         envelope: &Envelope,
     ) -> Result<AdmissionStatus, Reject> {
-        if !self.open.load(Ordering::Acquire) {
+        if !self.open.load(Ordering::Acquire) && !is_presence_control_kind(envelope.kind) {
             return Err(Reject::Busy);
         }
         let admission = if mode.is_ask() {

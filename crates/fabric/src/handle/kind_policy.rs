@@ -53,6 +53,7 @@ pub(super) fn kind_is_accepted(accepting: bool, gates: TaskAdmissionGates, kind:
         // drain 期间仍服务既有 page，只拒新 mount；不挂 INTERNAL_WORK，
         // 否则 livewire 可用性会变成 Task 准入策略的函数。
         None if kind == KIND_LIVEWIRE => true,
+        None if is_presence_control_kind(kind) => true,
         None => accepting,
     }
 }
@@ -61,8 +62,9 @@ pub(super) fn kind_is_accepted(accepting: bool, gates: TaskAdmissionGates, kind:
 mod tests {
     use super::*;
     use crate::types::{
-        KIND_RESERVED, KIND_TASK_CANCEL, KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_LOOKUP,
-        KIND_TASK_CRON_OCCURRENCES, KIND_TASK_RESULT, KIND_TASK_STATUS,
+        KIND_EVENT, KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_RESERVED,
+        KIND_TASK_CANCEL, KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_LOOKUP, KIND_TASK_CRON_OCCURRENCES,
+        KIND_TASK_RESULT, KIND_TASK_STATUS,
     };
 
     #[test]
@@ -183,6 +185,20 @@ mod tests {
             true,
             TaskAdmissionGates::OPEN,
             KIND_LIVEWIRE
+        ));
+    }
+
+    #[test]
+    fn presence_control_kinds_stay_accepted_while_admission_is_closed() {
+        for kind in [KIND_PRESENCE_PUT, KIND_PRESENCE_EVICT, KIND_PRESENCE_SYNC] {
+            assert_eq!(required_capability(kind), None);
+            assert_eq!(task_gate_for_kind(kind), None);
+            assert!(kind_is_accepted(false, TaskAdmissionGates::CLOSED, kind));
+        }
+        assert!(!kind_is_accepted(
+            false,
+            TaskAdmissionGates::CLOSED,
+            KIND_EVENT
         ));
     }
 }
