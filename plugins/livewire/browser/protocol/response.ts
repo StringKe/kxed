@@ -15,7 +15,14 @@ export interface WireCommandError {
   target: string
 }
 
-export type WireEffect = { kind: 'morph'; target: string; html: string } | { kind: 'redirect'; url: string } | { kind: 'navigate'; url: string } | { kind: 'validation'; errors: unknown } | { kind: 'event'; name: string; payload: unknown } | { kind: string; payload: unknown }
+export type WireEffect =
+  | { kind: 'morph'; target: string; html: string }
+  | { kind: 'redirect'; url: string }
+  | { kind: 'navigate'; url: string }
+  | { kind: 'validation'; errors: unknown }
+  | { kind: 'event'; name: string; payload: unknown }
+  | { kind: 'remount'; reason: 'gone' | 'unavailable' }
+  | { kind: string; payload: unknown }
 
 export interface WireResponse {
   version: 1
@@ -32,7 +39,8 @@ export interface WireResponse {
 }
 
 const RESPONSE_KEYS = ['version', 'page', 'connection', 'csrf', 'event_id', 'revision', 'returns', 'dispatches', 'error', 'assets', 'effects'] as const
-const EFFECT_KEYS = ['kind', 'target', 'html', 'url', 'errors', 'name', 'payload'] as const
+const EFFECT_KEYS = ['kind', 'target', 'html', 'url', 'errors', 'name', 'payload', 'reason'] as const
+const REMOUNT_REASONS = new Set(['gone', 'unavailable'])
 
 export function decodeWireResponse(value: unknown): WireResponse {
   auditJsonFrame(value)
@@ -120,6 +128,12 @@ function decodeEffect(value: unknown, path: string): WireEffect {
   if (kind === 'event') {
     const effect = readRecord(value, path, ['kind', 'name', 'payload'])
     return { kind, name: readString(effect.name, `${path}.name`, MAX_WIRE_FIELD_BYTES), payload: validateJsonPayload(effect.payload, `${path}.payload`) }
+  }
+  if (kind === 'remount') {
+    const effect = readRecord(value, path, ['kind', 'reason'])
+    const reason = readString(effect.reason, `${path}.reason`, MAX_EFFECT_KIND_BYTES)
+    if (!REMOUNT_REASONS.has(reason)) invalid(`${path}.reason`, 'must be gone or unavailable')
+    return { kind, reason: reason as 'gone' | 'unavailable' }
   }
   const effect = readRecord(value, path, ['kind', 'payload'])
   return { kind, payload: validateJsonPayload(effect.payload, `${path}.payload`) }

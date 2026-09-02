@@ -2,12 +2,14 @@ import { assetRegistry } from '../assets'
 import type { KxedInteractions } from '../dom/interactions'
 import { KxedEffects, KxedHooks } from '../extensions'
 import { decodeWireResponse, wireResponseEventId, type ActiveCommand, type WireResponse } from '../protocol'
+import type { RemountController } from './page-remount'
 import { CommandPump } from './command-pump'
 import { KxedCommandError } from './errors'
 import { LivewirePageState } from './page-state'
 import { dispatchServerEvents, recoverNavigationLocation } from './response'
 
 // 解码 wire response、校验 revision/page 并派发 effect 与 server dispatch，命令队列完成/失败/重试委托给 CommandPump。
+// Effect::Remount 是控制信号：在 asset/effect 应用之前拦截并移交 RemountController，绝不进入 applyAll。
 export class ResponseApply {
   private responses = Promise.resolve()
 
@@ -17,6 +19,7 @@ export class ResponseApply {
     private readonly effects: KxedEffects,
     private readonly interactions: KxedInteractions,
     private readonly pump: CommandPump,
+    private readonly remount: RemountController,
   ) {}
 
   receive(response: unknown) {
@@ -51,8 +54,14 @@ export class ResponseApply {
       this.report(new Error('Unexpected Livewire response event'))
       return
     }
-    if (response.page !== this.state.page && command?.kind !== 'navigate') {
+    if (response.page !== this.state.page && command?.kind !== 'navigate' && command?.kind !== 'remount') {
       this.rejectResponse(response, new Error('Livewire response changed page outside navigation'))
+      return
+    }
+    // Remount 信号先于凭据/revision 守卫消费：合成响应回显 page 与 revision，本身即无需绕过守卫。
+    if (response.effects.some((effect: any) => effect?.kind === 'remount')) {
+      void this.remount.request()
+      if (command) this.pump.failActive(command.eventId, new Error('Livewire page is remounting'))
       return
     }
     if (response.page !== this.state.page && (!response.connection || !response.csrf)) return this.rejectResponse(response, new Error('Livewire navigation response omitted page credentials'))

@@ -42,11 +42,16 @@ test('websocket transport owns reconnect and framing', () => {
   globalThis.WebSocket = FakeWebSocket
   globalThis.window = {
     location: { href: 'https://example.test/page' },
+    addEventListener() {},
     setTimeout(callback) {
       timers.push(callback)
       return timers.length
     },
     clearTimeout() {},
+  }
+  globalThis.document = {
+    visibilityState: 'visible',
+    addEventListener() {},
   }
 
   const transport = new WebSocketTransport(
@@ -68,6 +73,7 @@ test('websocket transport owns reconnect and framing', () => {
   assert.equal(transport.currentState(), 'handshaking')
   assert.equal(transport.ready(), false)
   assert.equal(transport.send({ kind: 'event', event_id: 'blocked' }), false)
+  assert.equal(transport.send({ kind: 'remount', event_id: 'blocked' }), false)
   assert.equal(transport.send({ kind: 'connect', event_id: 'connect' }), true)
   assert.equal(transport.markReady(), true)
   assert.equal(transport.currentState(), 'ready')

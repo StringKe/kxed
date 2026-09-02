@@ -29,31 +29,25 @@
         {
           "path": "members.0.email",
           "value": "a@b.c",
-          "store": { "members": [ { "email": "a@b.c" } ] }
+          "store": { "members": [{ "email": "a@b.c" }] }
         },
         {
           "path": "members.1.email",
           "value": "d@e.f",
-          "store": { "members": [ { "email": "a@b.c" }, { "email": "d@e.f" } ] }
+          "store": { "members": [{ "email": "a@b.c" }, { "email": "d@e.f" }] }
         },
         {
           "path": "members.0.roles.0.active",
           "value": true,
           "store": {
-            "members": [
-              { "email": "a@b.c", "roles": [ { "active": true } ] },
-              { "email": "d@e.f" }
-            ]
+            "members": [{ "email": "a@b.c", "roles": [{ "active": true }] }, { "email": "d@e.f" }]
           }
         },
         {
           "path": "members.0.roles.0.level",
           "value": "admin",
           "store": {
-            "members": [
-              { "email": "a@b.c", "roles": [ { "active": true, "level": "admin" } ] },
-              { "email": "d@e.f" }
-            ]
+            "members": [{ "email": "a@b.c", "roles": [{ "active": true, "level": "admin" }] }, { "email": "d@e.f" }]
           }
         }
       ]
@@ -64,12 +58,12 @@
         {
           "path": "grid.0.rows.1.active",
           "value": true,
-          "store": { "grid": [ { "rows": [ {}, { "active": true } ] } ] }
+          "store": { "grid": [{ "rows": [{}, { "active": true }] }] }
         },
         {
           "path": "grid.0.rows.1.label",
           "value": "row",
-          "store": { "grid": [ { "rows": [ {}, { "active": true, "label": "row" } ] } ] }
+          "store": { "grid": [{ "rows": [{}, { "active": true, "label": "row" }] }] }
         }
       ]
     },
@@ -78,18 +72,18 @@
       "steps": [
         {
           "path": "tags",
-          "value": [ "rust", "web" ],
-          "store": { "tags": [ "rust", "web" ] }
+          "value": ["rust", "web"],
+          "store": { "tags": ["rust", "web"] }
         },
         {
           "path": "tags.0",
           "value": "kxed",
-          "store": { "tags": [ "kxed", "web" ] }
+          "store": { "tags": ["kxed", "web"] }
         },
         {
           "path": "tags.9",
           "value": "ignored",
-          "store": { "tags": [ "kxed", "web" ] }
+          "store": { "tags": ["kxed", "web"] }
         }
       ]
     }

@@ -8,7 +8,18 @@ export interface UploadProgress {
   percent: number
 }
 
+// 上传命中已死 page 时服务端返回 200 + Remount 信号（不是 4xx），
+// 用类型化错误把它与普通失败区分开，调用方据此触发一次重挂后重试。
+export class LivewireUploadGoneError extends Error {
+  constructor() {
+    super('Livewire page is gone; remount required')
+    this.name = 'LivewireUploadGoneError'
+  }
+}
+
 export class UploadTransport {
+  private readonly active = new Set<XMLHttpRequest>()
+
   upload(field: string, file: File, signal: AbortSignal | undefined, progress: (detail: UploadProgress) => void): Promise<KxedUploadedFile> {
     return new Promise((resolve, reject) => {
       const root = document.querySelector<HTMLElement>('[data-livewire-page]')
@@ -21,6 +32,7 @@ export class UploadTransport {
       if (!endpoint || !page || !connection || !csrf) return reject(new Error('Missing Livewire upload credentials'))
       const request = new XMLHttpRequest()
       const abort = () => request.abort()
+      this.active.add(request)
       request.open('POST', endpoint + '/upload')
       request.timeout = 120_000
       request.withCredentials = true
@@ -39,6 +51,7 @@ export class UploadTransport {
       request.addEventListener('load', () => {
         cleanup()
         if (request.status < 200 || request.status >= 300) return reject(responseError(request))
+        if (uploadGoneSignal(request)) return reject(new LivewireUploadGoneError())
         try {
           resolve(decodeUploadedFile(request.responseText))
         } catch (error) {
@@ -57,11 +70,20 @@ export class UploadTransport {
         cleanup()
         reject(new Error('Livewire upload aborted'))
       })
-      const cleanup = () => signal?.removeEventListener('abort', abort)
+      const cleanup = () => {
+        this.active.delete(request)
+        signal?.removeEventListener('abort', abort)
+      }
       if (signal?.aborted) return reject(new Error('Livewire upload aborted'))
       signal?.addEventListener('abort', abort, { once: true })
       request.send(file)
     })
+  }
+
+  // 重挂前中止全部在途上传：旧 page 的 XHR 已无归属，放任完成只会在共享存储留下孤儿对象。
+  stop() {
+    for (const request of this.active) request.abort()
+    this.active.clear()
   }
 }
 
@@ -73,10 +95,26 @@ function decodeUploadedFile(source: string): KxedUploadedFile {
   return { token: file.token, name: file.name, content_type: file.content_type, size: file.size }
 }
 
-function responseError(request: XMLHttpRequest) {
+function responseError(request: XMLHttpRequest): Error & { code?: string } {
   try {
     const value = JSON.parse(request.responseText) as { error?: unknown }
     if (typeof value.error === 'string') return new Error(value.error)
+    if (value.error && typeof value.error === 'object') {
+      const detail = value.error as { code?: unknown; message?: unknown }
+      const error = new Error(typeof detail.message === 'string' && detail.message ? detail.message : 'Livewire upload failed with HTTP ' + request.status) as Error & { code?: string }
+      if (typeof detail.code === 'string') error.code = detail.code
+      return error
+    }
   } catch {}
   return new Error('Livewire upload failed with HTTP ' + request.status)
+}
+
+function uploadGoneSignal(request: XMLHttpRequest): boolean {
+  try {
+    const value = JSON.parse(request.responseText) as { effects?: unknown; error?: { code?: unknown } }
+    if (value?.error?.code === 'page_gone') return true
+    return Array.isArray(value?.effects) && value.effects.some((effect) => (effect as { kind?: unknown } | null)?.kind === 'remount')
+  } catch {
+    return false
+  }
 }

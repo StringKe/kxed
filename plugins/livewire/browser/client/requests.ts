@@ -1,10 +1,11 @@
 import type { DispatchRequest, KxedCall, KxedCallOptions, KxedCapabilities, KxedMutationOptions, KxedMutationRequest, KxedQueryRequest, KxedRequestBrowser, KxedResult, KxedUploadOptions, MutationPolicy, WireCall, WireUpdate } from '../protocol'
 import type { KxedHooks } from '../extensions'
-import { UploadTransport } from '../transports/upload'
+import { LivewireUploadGoneError, UploadTransport } from '../transports/upload'
 
 export interface KxedRequestHost {
   capabilities(): Promise<KxedCapabilities>
   dispatch(request: DispatchRequest): Promise<KxedResult>
+  remount(): Promise<boolean>
 }
 
 export class KxedRequests implements KxedRequestBrowser {
@@ -43,7 +44,15 @@ export class KxedRequests implements KxedRequestBrowser {
     return this.mutate(request, options.transport || 'auto')
   }
 
-  async upload(field: string, files: FileList | readonly File[], options: KxedUploadOptions = {}) {
+  upload(field: string, files: FileList | readonly File[], options: KxedUploadOptions = {}) {
+    return this.uploadOnce(field, files, options, true)
+  }
+
+  abortUploads() {
+    this.uploads.stop()
+  }
+
+  private async uploadOnce(field: string, files: FileList | readonly File[], options: KxedUploadOptions, allowRetry: boolean) {
     if (!field) throw new Error('Livewire upload field is required')
     const selected = Array.from(files)
     if (selected.length === 0) throw new Error('Livewire upload requires at least one file')
@@ -56,6 +65,10 @@ export class KxedRequests implements KxedRequestBrowser {
       this.hooks.emit('upload.completed', { field, files: uploaded, result })
       return result
     } catch (error) {
+      // page_gone：重挂恢复凭据后重试一次，第二次 Gone 直接失败，避免循环重挂。
+      if (allowRetry && !options.signal?.aborted && error instanceof LivewireUploadGoneError && (await this.host.remount())) {
+        return this.uploadOnce(field, files, options, false)
+      }
       this.hooks.emit('upload.failed', { field, error })
       throw error
     }

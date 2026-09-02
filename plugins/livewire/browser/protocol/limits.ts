@@ -15,3 +15,5 @@ export const MAX_WIRE_FIELD_BYTES = 256
 export const MAX_EFFECT_KIND_BYTES = 64
 export const MAX_URL_BYTES = 16 * 1024
 export const MAX_ASSET_KEY_BYTES = 1024
+export const DEFAULT_RESTORE_OPERATIONS = 128
+export const MAX_RESTORE_REQUEST_BYTES = 48 * 1024

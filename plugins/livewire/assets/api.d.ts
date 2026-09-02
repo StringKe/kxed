@@ -1,7 +1,22 @@
 //#region browser/api.d.ts
 type RequestMode = 'get' | 'query' | 'post' | 'websocket';
 type MutationPolicy = 'auto' | 'post' | 'websocket';
-type CommandKind = 'connect' | 'event' | 'query' | 'navigate' | 'drop';
+type CommandKind = 'connect' | 'event' | 'query' | 'navigate' | 'drop' | 'remount';
+interface KxedLimits {
+  operations: number;
+  request_bytes: number;
+  store_bytes: number;
+}
+interface KxedRemountedDetail {
+  restored: number;
+  truncated: string[];
+}
+interface KxedRestoreTruncatedDetail {
+  paths: string[];
+}
+interface KxedOfflineDetail {
+  attempts: number;
+}
 interface KxedBrowser {
   readonly request: KxedRequestBrowser;
   send(target: string, payload?: Record<string, unknown>): Promise<KxedResult>;
@@ -24,6 +39,7 @@ interface KxedRequestBrowser {
 interface KxedCapabilities {
   protocol: number;
   transport: RequestMode[];
+  limits?: KxedLimits;
 }
 interface KxedCall {
   method: string;
@@ -95,4 +111,4 @@ declare global {
   }
 }
 //#endregion
-export { AlpineMorphOptions, AlpineRuntime, CommandKind, KxedBrowser, KxedCall, KxedCallOptions, KxedCapabilities, KxedCommandError, KxedDirectiveHandler, KxedDispose, KxedHookHandler, KxedHookOptions, KxedMutationOptions, KxedMutationRequest, KxedPlugin, KxedQueryRequest, KxedRequestBrowser, KxedResult, KxedUpdate, KxedUploadOptions, KxedUploadedFile, MutationPolicy, RequestMode };
+export { AlpineMorphOptions, AlpineRuntime, CommandKind, KxedBrowser, KxedCall, KxedCallOptions, KxedCapabilities, KxedCommandError, KxedDirectiveHandler, KxedDispose, KxedHookHandler, KxedHookOptions, KxedLimits, KxedMutationOptions, KxedMutationRequest, KxedOfflineDetail, KxedPlugin, KxedQueryRequest, KxedRemountedDetail, KxedRequestBrowser, KxedRestoreTruncatedDetail, KxedResult, KxedUpdate, KxedUploadOptions, KxedUploadedFile, MutationPolicy, RequestMode };

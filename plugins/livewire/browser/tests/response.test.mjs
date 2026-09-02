@@ -44,6 +44,13 @@ test('response decoder validates and normalizes the complete server envelope', (
   assert.deepEqual(decodeWireResponse(response()), { version: 1, page: 'page-a', revision: 4, returns: [], dispatches: [], assets: [], effects: [] })
 })
 
+test('response decoder validates the remount effect and rejects malformed reasons', () => {
+  assert.deepEqual(decodeWireResponse(response({ effects: [{ kind: 'remount', reason: 'gone' }] })).effects, [{ kind: 'remount', reason: 'gone' }])
+  assert.deepEqual(decodeWireResponse(response({ effects: [{ kind: 'remount', reason: 'unavailable' }] })).effects, [{ kind: 'remount', reason: 'unavailable' }])
+  const invalid = [response({ effects: [{ kind: 'remount', reason: 'expired' }] }), response({ effects: [{ kind: 'remount' }] }), response({ effects: [{ kind: 'remount', reason: 7 }] }), response({ effects: [{ kind: 'remount', reason: 'gone', payload: null }] })]
+  for (const value of invalid) assert.throws(() => decodeWireResponse(value), /Invalid Livewire response/)
+})
+
 test('response decoder rejects invalid envelope fields and layered protocol shapes', () => {
   const invalid = [
     null,

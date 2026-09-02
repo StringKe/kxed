@@ -20,7 +20,15 @@ export interface MutationDispatchRequest {
   calls: WireCall[]
 }
 
-export type DispatchRequest = QueryDispatchRequest | MutationDispatchRequest
+// remount 只走 HTTP POST（需要 Set-Cookie），target 承载要重挂的完整 URL，updates 只允许 field: 前缀。
+export interface RemountDispatchRequest {
+  kind: 'remount'
+  transport: 'post'
+  updates: WireUpdate[]
+  calls: []
+}
+
+export type DispatchRequest = QueryDispatchRequest | MutationDispatchRequest | RemountDispatchRequest
 
 export interface Command {
   scope: string

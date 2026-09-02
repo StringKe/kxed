@@ -4,8 +4,10 @@ import { KxedEffects, KxedHooks } from '../extensions'
 import { createWireMessage, type Command, type DispatchRequest, type KxedBrowser, type KxedCapabilities, type KxedDispose, type WireMessage } from '../protocol'
 import { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
+import { RemountController } from './page-remount'
 import { LivewirePageState } from './page-state'
 import { ResponseApply } from './response-apply'
+import type { KxedRequests } from './requests'
 
 const EMPTY = Object.freeze({})
 
@@ -15,7 +17,9 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly effects: KxedEffects
   private readonly state = new LivewirePageState()
   private readonly pump: CommandPump
+  private readonly remountController: RemountController
   private readonly responseApply: ResponseApply
+  private readonly requests: KxedRequests
   private alpineReady = false
   readonly api: KxedBrowser
 
@@ -30,11 +34,22 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
         opened: () => this.pump.transportOpened(),
         disconnected: () => this.pump.transportDisconnected(),
         malformed: (error) => window.dispatchEvent(new CustomEvent('livewire:error', { detail: error })),
+        exhausted: (attempts) => window.dispatchEvent(new CustomEvent('livewire:offline', { detail: { attempts } })),
       },
     )
     this.pump = new CommandPump(hooks, this.transports, this.state, (command, id) => this.envelope(command, id))
-    this.responseApply = new ResponseApply(hooks, this.state, this.effects, this.interactions, this.pump)
-    this.api = Object.freeze(new KxedClient(this, hooks))
+    this.remountController = new RemountController({
+      hooks,
+      state: this.state,
+      pump: this.pump,
+      interactions: this.interactions,
+      transports: this.transports,
+      abortUploads: () => this.requests.abortUploads(),
+    })
+    this.responseApply = new ResponseApply(hooks, this.state, this.effects, this.interactions, this.pump, this.remountController)
+    const client = new KxedClient(this, hooks)
+    this.requests = client.request
+    this.api = Object.freeze(client)
   }
 
   start() {
@@ -90,6 +105,10 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     return this.pump.enqueue({ scope: this.state.page, target: url, payload: EMPTY, kind: 'navigate', loading: this.state.root(), replace: true, operation: 'none' })
   }
 
+  remount() {
+    return this.remountController.request()
+  }
+
   private initializeAlpine() {
     if (this.alpineReady || !window.Alpine) return
     window.Alpine.magic('kxed', () => this.api)
@@ -99,6 +118,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
 
   private drop() {
     this.pump.setClosed()
+    this.remountController.stop()
     this.effects.clear()
     this.interactions.clear()
     this.pump.drain(new Error('Livewire page closed'))

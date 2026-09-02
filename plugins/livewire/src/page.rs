@@ -230,6 +230,9 @@ mod tests {
             "getElementById",
             "Unsafe navigate URL",
             "kxed:effect",
+            // remount 与 store 快照是恢复合同：TS 改了但忘跑 vp run bundle 时在这里直接 FAIL。
+            "remount",
+            "data-livewire-store",
         ] {
             assert!(RUNTIME_JS.contains(required), "missing {required}");
         }

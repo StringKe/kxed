@@ -1,6 +1,25 @@
 export type RequestMode = 'get' | 'query' | 'post' | 'websocket'
 export type MutationPolicy = 'auto' | 'post' | 'websocket'
-export type CommandKind = 'connect' | 'event' | 'query' | 'navigate' | 'drop'
+export type CommandKind = 'connect' | 'event' | 'query' | 'navigate' | 'drop' | 'remount'
+
+export interface KxedLimits {
+  operations: number
+  request_bytes: number
+  store_bytes: number
+}
+
+export interface KxedRemountedDetail {
+  restored: number
+  truncated: string[]
+}
+
+export interface KxedRestoreTruncatedDetail {
+  paths: string[]
+}
+
+export interface KxedOfflineDetail {
+  attempts: number
+}
 
 export interface KxedBrowser {
   readonly request: KxedRequestBrowser
@@ -26,6 +45,7 @@ export interface KxedRequestBrowser {
 export interface KxedCapabilities {
   protocol: number
   transport: RequestMode[]
+  limits?: KxedLimits
 }
 
 export interface KxedCall {

@@ -11,10 +11,12 @@ const EMPTY = Object.freeze({})
 type Envelope = (command: Command, id?: string) => WireMessage
 
 // 承载命令队列的发送、超时重放与连接握手推进，不解读响应内容（响应解码与 effect 派发属于 ResponseApply）。
+// paused 三态：false 正常；'remount' 只放行 kind === 'remount' 的命令；'fatal' 冻结整条队列，
+// 只能由 WS 重连握手（completeHandshake）解除。
 export class CommandPump {
   private readonly commands = new CommandQueue()
   private readonly busy = new BusyState()
-  private paused = false
+  private paused: false | 'remount' | 'fatal' = false
   private closed = false
   connectEventId = ''
 
@@ -38,26 +40,32 @@ export class CommandPump {
   }
 
   pump() {
-    if (this.closed || this.paused || this.commands.active() || this.commands.empty() || !this.state.read()) return
-    const command = this.commands.next(this.state.page, (stale) => this.rejectCommand(stale, new Error('Livewire page changed')))
-    if (!command) return
-    const outgoing = this.envelope(command)
-    const timer = window.setTimeout(() => this.commandTimeout(outgoing.event_id), COMMAND_TIMEOUT_MS)
-    const socketReady = this.transports.websocketReady()
-    if (command.preferredTransport === 'websocket' && !socketReady) {
-      window.clearTimeout(timer)
-      this.busy.set(command.loading, false)
-      ;(command.waiters || []).forEach((waiter) => waiter.reject(new Error('Livewire WebSocket is unavailable')))
-      this.pump()
+    for (;;) {
+      if (this.closed || this.paused === 'fatal' || this.commands.active() || this.commands.empty() || !this.state.read()) return
+      const command = this.commands.next(this.state.page, (stale) => this.rejectCommand(stale, new Error('Livewire page changed')))
+      if (!command) return
+      if (this.paused === 'remount' && command.kind !== 'remount') {
+        this.rejectCommand(command, new Error('Livewire page is remounting'))
+        continue
+      }
+      const outgoing = this.envelope(command)
+      const timer = window.setTimeout(() => this.commandTimeout(outgoing.event_id), COMMAND_TIMEOUT_MS)
+      const socketReady = this.transports.websocketReady()
+      if (command.preferredTransport === 'websocket' && !socketReady) {
+        window.clearTimeout(timer)
+        this.busy.set(command.loading, false)
+        ;(command.waiters || []).forEach((waiter) => waiter.reject(new Error('Livewire WebSocket is unavailable')))
+        continue
+      }
+      const transport = command.preferredTransport === 'query' ? 'query' : command.preferredTransport === 'post' || !socketReady ? 'http' : 'websocket'
+      const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport }
+      this.commands.activate(active)
+      this.hooks.emit('message.sent', outgoing)
+      if (active.transport === 'websocket') this.transports.websocketSend(outgoing)
+      else if (active.transport === 'query') void this.transports.query(outgoing)
+      else void this.transports.post(outgoing)
       return
     }
-    const transport = command.preferredTransport === 'query' ? 'query' : command.preferredTransport === 'post' || !socketReady ? 'http' : 'websocket'
-    const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport }
-    this.commands.activate(active)
-    this.hooks.emit('message.sent', outgoing)
-    if (active.transport === 'websocket') this.transports.websocketSend(outgoing)
-    else if (active.transport === 'query') void this.transports.query(outgoing)
-    else void this.transports.post(outgoing)
   }
 
   private commandTimeout(id: string) {
@@ -69,13 +77,15 @@ export class CommandPump {
       void this.transports.replayPost(active.outgoing)
       return
     }
-    this.paused = true
+    this.paused = 'fatal'
     const error = new Error('Livewire command timed out')
     if (active.transport === 'http') this.transports.cancelPost(id)
     this.failActive(id, error, false)
     this.commands.drain((queued) => this.rejectCommand(queued, error))
     this.transports.stop()
-    if (active.transport !== 'http') this.transports.start()
+    // http 命令超时同样要重启 transport：paused 只在 completeHandshake 里清除，
+    // 不重启会让 WS 永远无法重连，页面在两次 8s 超时后永久冻结。
+    this.transports.start()
   }
 
   failActive(id: string, error: unknown, continueQueue = true) {
@@ -145,10 +155,25 @@ export class CommandPump {
   }
 
   abortForRecovery(command: ActiveCommand, error: Error) {
-    this.paused = true
+    this.paused = 'fatal'
     this.failActive(command.eventId, error, false)
     this.commands.drain((queued) => this.rejectCommand(queued, error))
     this.transports.stop()
+  }
+
+  // 重挂入口把泵切到 'remount' 态：只有 remount 命令可以发出，其余排队命令被就地拒绝。
+  pauseForRemount() {
+    this.paused = 'remount'
+  }
+
+  // 重挂成功或失败后解除 'remount' 态并重启 transport：旧 WS 挂在旧 page token 上，
+  // 必须重连才能用新 token 完成握手。
+  resumeFromRemount() {
+    if (this.paused !== 'remount') return
+    this.paused = false
+    this.transports.stop()
+    this.transports.start()
+    this.pump()
   }
 
   transitionCommands(from: string, to: string) {

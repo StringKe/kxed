@@ -8,23 +8,35 @@ export interface WebSocketLifecycle {
   opened(): void
   disconnected(): void
   malformed(error: unknown): void
+  exhausted(attempts: number): void
 }
 
 export class WebSocketTransport {
+  // 上限只把连续失败的 WS 降级为 HTTP-only，绝不熄火命令泵；真正的结构性放弃由 RemountController 预算承担。
+  private static readonly MAX_RECONNECT_ATTEMPTS = 8
+  private static readonly BASE_BACKOFF_MS = 250
+  private static readonly MAX_BACKOFF_MS = 30000
   private readonly assembler = new MessageAssembler()
   private socket: WebSocket | null = null
   private reconnectTimer: number | null = null
   private reconnectAttempt = 0
   private state: WebSocketTransportState = 'idle'
+  private degraded = false
+  private triggersBound = false
 
   constructor(
     private readonly endpoint: () => string,
     private readonly receive: TransportReceiver,
     private readonly lifecycle: WebSocketLifecycle,
+    private readonly jitter: () => number = Math.random,
   ) {}
 
   start() {
     if (this.state !== 'idle' && this.state !== 'stopped') return
+    // stop() 把状态置为 'stopped'，connect() 会拒绝它；重开前必须归位 'idle'，
+    // 否则 commandTimeout / 重挂完成后的 transports.start() 永远连不回去。
+    this.state = 'idle'
+    this.bindRetryTriggers()
     this.connect()
   }
 
@@ -55,7 +67,8 @@ export class WebSocketTransport {
 
   send(message: WireMessage) {
     const handshake = this.state === 'handshaking' && message.kind === 'connect'
-    if (message.kind === 'query' || (!handshake && !this.ready())) return false
+    // remount 只走 HTTP：需要 Set-Cookie 覆盖旧 session，WS 帧拿不到 Set-Cookie。
+    if (message.kind === 'query' || message.kind === 'remount' || (!handshake && !this.ready())) return false
     try {
       this.socket!.send(JSON.stringify(message))
       return true
@@ -105,12 +118,45 @@ export class WebSocketTransport {
 
   private scheduleReconnect() {
     if (this.state === 'stopped' || this.reconnectTimer !== null) return
+    if (this.reconnectAttempt >= WebSocketTransport.MAX_RECONNECT_ATTEMPTS) {
+      this.degraded = true
+      this.lifecycle.exhausted(this.reconnectAttempt)
+      this.reconnectAttempt = Math.floor(WebSocketTransport.MAX_RECONNECT_ATTEMPTS / 2)
+    }
     this.state = 'backoff'
-    const delay = Math.min(30000, 250 * 2 ** this.reconnectAttempt++)
+    const base = Math.min(WebSocketTransport.MAX_BACKOFF_MS, WebSocketTransport.BASE_BACKOFF_MS * 2 ** this.reconnectAttempt++)
+    const delay = Math.round(base * (0.75 + this.jitter() / 2))
     this.reconnectTimer = window.setTimeout(() => {
       this.reconnectTimer = null
       this.connect()
     }, delay)
+  }
+
+  // 三个即时重试触发点：网络恢复、回到可见、以及降级后的首次用户交互；
+  // 命中时清零退避立即重连，避免可恢复的传输故障拖满整个退避周期。
+  private bindRetryTriggers() {
+    if (this.triggersBound) return
+    this.triggersBound = true
+    window.addEventListener('online', () => this.resumeImmediate())
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.resumeImmediate()
+    })
+    const interaction = () => {
+      if (this.degraded) this.resumeImmediate()
+    }
+    document.addEventListener('pointerdown', interaction)
+    document.addEventListener('keydown', interaction)
+  }
+
+  private resumeImmediate() {
+    if (this.state !== 'backoff') return
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer)
+      this.reconnectTimer = null
+    }
+    this.reconnectAttempt = 0
+    this.degraded = false
+    this.connect()
   }
 
   private url() {

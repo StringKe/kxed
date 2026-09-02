@@ -43,7 +43,7 @@ export class KxedInteractions {
       const params = this.json(form.dataset.livewireParams, [])
       const metadata = this.json(form.dataset.livewireMetadata, {})
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livewire submit arguments')
-      void this.host.call(target, form, params, metadata as Record<string, unknown>, this.takePendingUpdates()).catch(() => {})
+      void this.host.call(target, form, params, metadata as Record<string, unknown>, this.flushPendingTimers()).catch(() => {})
     } catch (error) {
       window.dispatchEvent(new CustomEvent('livewire:error', { detail: error }))
     }
@@ -70,20 +70,22 @@ export class KxedInteractions {
       const params = this.json(action.dataset.livewireParams, [])
       const metadata = this.json(action.dataset.livewireMetadata, {})
       if (!Array.isArray(params) || !metadata || Array.isArray(metadata) || typeof metadata !== 'object') throw new Error('Invalid Livewire action arguments')
-      void this.host.call(target, action, params, metadata as Record<string, unknown>, this.takePendingUpdates()).catch(() => {})
+      void this.host.call(target, action, params, metadata as Record<string, unknown>, this.flushPendingTimers()).catch(() => {})
     } catch (error) {
       window.dispatchEvent(new CustomEvent('livewire:error', { detail: error }))
     }
   }
 
-  private takePendingUpdates() {
+  // 把 debounce 中的值先算进来：submit/click 批次与重挂前的表单态抓取共用同一份 pending。
+  flushPendingTimers() {
     const pending = new Map<string, unknown>()
     for (const [timer, element] of this.timers) {
       window.clearTimeout(timer)
       if (this.debounce.get(element) === timer) this.debounce.delete(element)
       if (!element.isConnected || !(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
       const path = element.dataset.livewireModel || ''
-      if (path) pending.set(path, fieldValue(element))
+      const value = fieldValue(element)
+      if (path && value !== undefined) pending.set(path, value)
     }
     this.timers.clear()
     return [...pending].map(([path, value]) => ({ path, value }))
@@ -103,6 +105,7 @@ export class KxedInteractions {
       this.timers.delete(previous)
     }
     const value = fieldValue(input)
+    if (value === undefined) return
     const scope = this.host.currentPage()
     const timer = window.setTimeout(
       () => {
