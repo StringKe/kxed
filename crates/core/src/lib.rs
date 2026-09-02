@@ -4,6 +4,7 @@
 mod capability;
 mod config;
 mod execution;
+mod kind;
 pub mod plugin;
 mod request;
 #[cfg(any(test, feature = "testing"))]
@@ -16,6 +17,8 @@ pub use config::{
 };
 #[doc(hidden)]
 pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};
+#[doc(hidden)]
+pub use kind::kind_of;
 pub use request::{
     Identity, IdentityError, IdentitySetError, RequestContext, MAX_IDENTITY_METADATA_ENTRIES,
     MAX_IDENTITY_METADATA_KEY_BYTES, MAX_IDENTITY_METADATA_VALUE_BYTES,

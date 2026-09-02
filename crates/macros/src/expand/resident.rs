@@ -3,7 +3,6 @@
 //! 允许拆成两个 `impl` 块，只能补齐业务手写块里缺的常量。
 
 mod duration;
-mod kind;
 
 use crate::support::resident_path;
 use proc_macro::TokenStream;
@@ -188,7 +187,7 @@ fn render(
         .unwrap_or_else(|| quote!(stringify!(#self_ty)));
     let kind_expr = kind
         .map(|kind| quote!(#kind))
-        .unwrap_or_else(|| kind::embedded_kind_of(&identity));
+        .unwrap_or_else(|| quote!(#resident::__resident_kind_of(#identity)));
     let generated: ItemImpl = syn::parse_quote! {
         impl #resident::Resident for #self_ty {
             type Call = #call;
@@ -216,6 +215,7 @@ fn render(
                 max_call_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_CALL_BYTES,
                 max_reply_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_REPLY_BYTES,
                 idle_timeout: <#self_ty as #resident::Resident>::IDLE_TIMEOUT,
+                erased: #resident::erased_resident::<#self_ty>,
             }
         }
     }
