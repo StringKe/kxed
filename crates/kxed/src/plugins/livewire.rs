@@ -10,15 +10,15 @@ pub use kxed_livewire::{
     Color, ColorPicker, CommandError, ComponentCall, ComponentEvent, ComponentFuture,
     ComponentOperation, ComponentUpdate, DatePicker, DateTimePicker, Dispatch, Document,
     DocumentError, Effect, EventContext, Fieldset, FileUpload, Grid, Group, HeadTag, Hidden, Html,
-    IntoClosure, KeyValue, KeyValueEntry, Layout, Link, LiveBinding, LiveComponent, Modal,
-    MountContext, MountError, MountedPage, Notification, NotificationRenderer, NumberInput,
+    IntoClosure, KeyValue, KeyValueEntry, Layout, Link, LiveBinding, LiveComponent, LivewireLimits,
+    Modal, MountContext, MountError, MountedPage, Notification, NotificationRenderer, NumberInput,
     Placeholder, QueryContext, Radio, RadioOption, RenderContext, Repeater, RepeaterItem,
-    RuntimeConfig, RuntimeError, Schema, Script, ScriptOrder, Section, Select, SelectOption,
-    ServerMessage, Size, Slider, Slot, Step, Style, Tab, Tabs, TagsInput, TextInput, Textarea,
-    TimePicker, Toggle, ToggleButtonOption, ToggleButtons, TopicAuthorizer, UploadCredentials,
-    UploadHandler, UploadRequest, UploadedFile, Variant, Viewer, Wizard, ALPINE_VERSION,
-    ASSET_VERSION, FIELD_ADD, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
-    FIELD_SELECT, PROTOCOL_VERSION, STYLE_CSS,
+    RuntimeError, Schema, Script, ScriptOrder, Section, Select, SelectOption, ServerMessage, Size,
+    Slider, Slot, Step, Style, Tab, Tabs, TagsInput, TextInput, Textarea, TimePicker, Toggle,
+    ToggleButtonOption, ToggleButtons, TopicAuthorizer, UploadCredentials, UploadHandler,
+    UploadRequest, UploadedFile, Variant, Viewer, Wizard, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD,
+    FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT,
+    PROTOCOL_VERSION, STYLE_CSS,
 };
 
 use crate::plugin::{
@@ -54,7 +54,7 @@ impl LivewirePlugin {
         }
     }
 
-    pub fn with_config(config: RuntimeConfig) -> Result<Self, String> {
+    pub fn with_config(config: LivewireLimits) -> Result<Self, String> {
         Ok(Self {
             endpoint: DEFAULT_ENDPOINT.to_string(),
             runtime: LivewireRuntime::try_new(config)?,

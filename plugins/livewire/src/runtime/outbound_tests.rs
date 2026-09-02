@@ -9,29 +9,29 @@ mod limits;
 
 #[test]
 fn try_new_rejects_every_zero_runtime_budget() {
-    let base = RuntimeConfig::default();
+    let base = LivewireLimits::default();
     let invalid = [
-        RuntimeConfig {
+        LivewireLimits {
             max_dedup_events: 0,
             ..base
         },
-        RuntimeConfig {
+        LivewireLimits {
             max_retired_events: 0,
             ..base
         },
-        RuntimeConfig {
+        LivewireLimits {
             max_notifications_per_session: 0,
             ..base
         },
-        RuntimeConfig {
+        LivewireLimits {
             notification_channel_capacity: 0,
             ..base
         },
-        RuntimeConfig {
+        LivewireLimits {
             resume_ttl: Duration::ZERO,
             ..base
         },
-        RuntimeConfig {
+        LivewireLimits {
             sweep_interval: Duration::ZERO,
             ..base
         },

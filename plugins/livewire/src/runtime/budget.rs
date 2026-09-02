@@ -104,7 +104,7 @@ impl RuntimeInner {
 }
 
 impl LivewireRuntime {
-    pub fn config(&self) -> super::RuntimeConfig {
+    pub fn config(&self) -> super::LivewireLimits {
         self.inner.config
     }
 

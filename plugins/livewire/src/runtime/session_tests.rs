@@ -279,9 +279,9 @@ async fn custom_notification_renderer_owns_the_server_html() {
 
 #[tokio::test]
 async fn explicit_drop_unsubscribes_while_disconnect_can_resume_until_ttl() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         resume_ttl: Duration::from_secs(60),
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     runtime.page("/counter", || Subscribed).unwrap();
@@ -323,9 +323,9 @@ async fn explicit_drop_unsubscribes_while_disconnect_can_resume_until_ttl() {
 
 #[tokio::test]
 async fn expired_session_drops_its_resumable_page() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         resume_ttl: Duration::from_nanos(1),
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     runtime.page("/counter", || Subscribed).unwrap();

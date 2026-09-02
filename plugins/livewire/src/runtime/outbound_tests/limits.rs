@@ -37,9 +37,9 @@ fn nested_json_boundaries_match_the_browser_frame_budget() {
 
 #[test]
 fn typed_string_and_collection_boundaries_are_exact() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         max_response_bytes: crate::MAX_BROWSER_RESPONSE_BYTES,
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     let maximum_url = leaked_http_url(crate::MAX_BROWSER_URL_BYTES);

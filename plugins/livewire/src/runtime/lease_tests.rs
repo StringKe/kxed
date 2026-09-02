@@ -4,9 +4,9 @@ use std::time::{Duration, Instant};
 
 #[tokio::test]
 async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         resume_ttl: Duration::from_secs(1),
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     runtime.page("/a", || Subscribed).unwrap();

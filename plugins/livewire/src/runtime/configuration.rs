@@ -5,12 +5,12 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
 impl LivewireRuntime {
-    pub fn try_new(config: super::RuntimeConfig) -> Result<Self, String> {
+    pub fn try_new(config: super::LivewireLimits) -> Result<Self, String> {
         config.validate()?;
         Ok(Self::from_validated_config(config))
     }
 
-    pub(super) fn from_validated_config(config: super::RuntimeConfig) -> Self {
+    pub(super) fn from_validated_config(config: super::LivewireLimits) -> Self {
         Self {
             inner: Arc::new(RuntimeInner {
                 config,

@@ -3,7 +3,7 @@ use std::fmt::{Display, Formatter};
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug)]
-pub struct RuntimeConfig {
+pub struct LivewireLimits {
     pub max_pages: usize,
     pub max_pages_per_session: usize,
     pub max_topics_per_page: usize,
@@ -25,7 +25,7 @@ pub struct RuntimeConfig {
     pub sweep_interval: Duration,
 }
 
-impl Default for RuntimeConfig {
+impl Default for LivewireLimits {
     fn default() -> Self {
         Self {
             max_pages: 4096,
@@ -51,7 +51,7 @@ impl Default for RuntimeConfig {
     }
 }
 
-impl RuntimeConfig {
+impl LivewireLimits {
     pub fn validate(&self) -> Result<(), String> {
         for (name, value) in [
             ("max_pages", self.max_pages),

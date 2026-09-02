@@ -61,9 +61,9 @@ async fn upload_authenticates_page_and_delegates_storage() {
 
 #[tokio::test]
 async fn upload_rejects_unconfigured_storage_and_oversized_bodies() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         max_upload_bytes: 2,
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     runtime

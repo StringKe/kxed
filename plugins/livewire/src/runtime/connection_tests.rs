@@ -78,9 +78,9 @@ fn connect_message(mounted: &MountedPage) -> ClientMessage {
 
 #[tokio::test]
 async fn active_connection_prevents_expiry_until_disconnect() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         resume_ttl: Duration::from_millis(5),
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     runtime.page("/page", || Page).unwrap();
@@ -204,9 +204,9 @@ async fn pushed_effect_uses_the_current_page_revision() {
 
 #[tokio::test]
 async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         resume_ttl: Duration::from_millis(5),
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     let drops = Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -276,9 +276,9 @@ async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
 
 #[tokio::test]
 async fn valid_query_refreshes_only_its_page_lease() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         resume_ttl: Duration::from_secs(1),
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     runtime.page("/page", || Page).unwrap();

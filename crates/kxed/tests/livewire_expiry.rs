@@ -1,8 +1,8 @@
 #![cfg(feature = "livewire")]
 
 use kxed::plugins::livewire::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivewirePlugin,
-    RenderContext, RuntimeConfig as LivewireRuntimeConfig, Viewer,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivewireLimits,
+    LivewirePlugin, RenderContext, Viewer,
 };
 use kxed::{App, RuntimeConfig};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -34,10 +34,10 @@ impl LiveComponent for ExpiringPage {
 async fn plugin_managed_sweep_expires_an_unconnected_page() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
-    let plugin = LivewirePlugin::with_config(LivewireRuntimeConfig {
+    let plugin = LivewirePlugin::with_config(LivewireLimits {
         resume_ttl: Duration::from_millis(5),
         sweep_interval: Duration::from_millis(5),
-        ..LivewireRuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap()
     .page("/expiring", move || ExpiringPage(component_drops.clone()))

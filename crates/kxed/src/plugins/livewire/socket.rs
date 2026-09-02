@@ -1,7 +1,7 @@
 use super::{runtime_app_error, viewer};
 use crate::{AppErr, ConnCtx, Ws, WsFrame};
 use kxed_livewire::{
-    ClientMessage, ConnectedPage, Effect, LivewireRuntime, RuntimeConfig, ServerMessage, Viewer,
+    ClientMessage, ConnectedPage, Effect, LivewireLimits, LivewireRuntime, ServerMessage, Viewer,
 };
 use std::sync::Arc;
 
@@ -136,7 +136,7 @@ fn decode_frame(runtime: &LivewireRuntime, frame: WsFrame) -> Result<ClientMessa
         .map_err(|error| AppErr::new(axum::http::StatusCode::BAD_REQUEST, error.to_string()))
 }
 
-pub(super) fn validate_limits(config: RuntimeConfig) -> crate::plugin::PluginResult {
+pub(super) fn validate_limits(config: LivewireLimits) -> crate::plugin::PluginResult {
     let capacity = chunks::capacity(config.max_websocket_chunks);
     if config.max_response_bytes > capacity {
         return Err(format!(

@@ -7,7 +7,7 @@ mod lifecycle;
 
 #[test]
 fn default_limits_fit_the_browser_contract() {
-    let config = RuntimeConfig::default();
+    let config = LivewireLimits::default();
     config.validate().unwrap();
     assert_eq!(config.max_response_bytes, 12 * 1024 * 1024);
     assert_eq!(config.max_html_bytes, 8 * 1024 * 1024);
@@ -15,33 +15,33 @@ fn default_limits_fit_the_browser_contract() {
     assert_eq!(config.max_effects_per_response, 256);
     assert_eq!(config.max_dispatches_per_response, 256);
 
-    let invalid = RuntimeConfig {
+    let invalid = LivewireLimits {
         max_response_bytes: crate::MAX_BROWSER_RESPONSE_BYTES + 1,
         ..config
     };
     assert!(invalid.validate().is_err());
     for invalid in [
-        RuntimeConfig {
+        LivewireLimits {
             max_html_bytes: crate::MAX_BROWSER_HTML_BYTES + 1,
             ..config
         },
-        RuntimeConfig {
+        LivewireLimits {
             max_operations_per_message: crate::MAX_BROWSER_OPERATIONS + 1,
             ..config
         },
-        RuntimeConfig {
+        LivewireLimits {
             max_returns_per_response: crate::MAX_BROWSER_RETURNS + 1,
             ..config
         },
-        RuntimeConfig {
+        LivewireLimits {
             max_effects_per_response: crate::MAX_BROWSER_EFFECTS + 1,
             ..config
         },
-        RuntimeConfig {
+        LivewireLimits {
             max_assets_per_response: crate::MAX_BROWSER_ASSETS + 1,
             ..config
         },
-        RuntimeConfig {
+        LivewireLimits {
             max_dispatches_per_response: crate::MAX_BROWSER_DISPATCHES + 1,
             ..config
         },
@@ -110,14 +110,14 @@ impl LiveComponent for AssetHeavy {
 
 #[test]
 fn response_limits_replace_unsendable_batches_with_a_terminal_error() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         max_response_bytes: 8 * 1024,
         max_html_bytes: 128,
         max_returns_per_response: 1,
         max_effects_per_response: 1,
         max_assets_per_response: 1,
         max_dispatches_per_response: 1,
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     let base = response();
@@ -166,9 +166,9 @@ fn response_limits_replace_unsendable_batches_with_a_terminal_error() {
 
 #[tokio::test]
 async fn oversized_event_consumes_one_revision_and_replays_the_sendable_error() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         max_html_bytes: 256,
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     runtime

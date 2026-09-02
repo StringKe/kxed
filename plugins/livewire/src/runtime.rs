@@ -33,7 +33,7 @@ mod routes;
 mod session;
 mod upload;
 use model::{navigation_target, opaque_token};
-pub use model::{MountError, MountedPage, RuntimeConfig, RuntimeError};
+pub use model::{LivewireLimits, MountError, MountedPage, RuntimeError};
 use routes::RouteRegistry;
 use session::SessionState;
 pub use session::{ConnectedPage, SessionPush};
@@ -47,7 +47,7 @@ pub struct LivewireRuntime {
 }
 
 struct RuntimeInner {
-    config: RuntimeConfig,
+    config: LivewireLimits,
     accepting: AtomicBool,
     routes: Mutex<RouteRegistry>,
     pages: Mutex<HashMap<String, Arc<AsyncMutex<PageState>>>>,

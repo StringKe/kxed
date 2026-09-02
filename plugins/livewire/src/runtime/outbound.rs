@@ -1,4 +1,4 @@
-use super::{navigation_target, RuntimeConfig, RuntimeError};
+use super::{navigation_target, LivewireLimits, RuntimeError};
 use crate::{
     AssetDescriptor, AssetDescriptorSource, Dispatch, Effect, ServerMessage, MAX_BROWSER_ASSETS,
     MAX_BROWSER_ASSET_KEY_BYTES, MAX_BROWSER_DISPATCHES, MAX_BROWSER_DISPATCH_PARAMS,
@@ -15,7 +15,10 @@ use url::{is_content_addressed_asset, validate_http_url};
 
 pub(super) const RESPONSE_RESERVE_BYTES: usize = 4096;
 
-pub(super) fn validate_effect(effect: &Effect, config: &RuntimeConfig) -> Result<(), RuntimeError> {
+pub(super) fn validate_effect(
+    effect: &Effect,
+    config: &LivewireLimits,
+) -> Result<(), RuntimeError> {
     let mut budget = JsonBudget { nodes: 6 };
     effect_fields(effect, &mut budget, config)?;
     let limit = response_limit(config).saturating_sub(RESPONSE_RESERVE_BYTES);
@@ -24,7 +27,7 @@ pub(super) fn validate_effect(effect: &Effect, config: &RuntimeConfig) -> Result
 
 pub(super) fn validate_assets(
     assets: &[AssetDescriptor],
-    config: &RuntimeConfig,
+    config: &LivewireLimits,
 ) -> Result<(), RuntimeError> {
     check_len(
         assets.len(),
@@ -41,7 +44,7 @@ pub(super) fn validate_assets(
 pub(super) fn validate_delivery(
     effect: &Effect,
     assets: &[AssetDescriptor],
-    config: &RuntimeConfig,
+    config: &LivewireLimits,
 ) -> Result<(), RuntimeError> {
     check_len(
         assets.len(),
@@ -59,13 +62,13 @@ pub(super) fn validate_delivery(
 
 pub(super) fn validate_response(
     response: &ServerMessage,
-    config: &RuntimeConfig,
+    config: &LivewireLimits,
 ) -> Result<usize, RuntimeError> {
     response_fields(response, config)?;
     serialized_len(response, response_limit(config), "response bytes")
 }
 
-fn response_fields(response: &ServerMessage, config: &RuntimeConfig) -> Result<(), RuntimeError> {
+fn response_fields(response: &ServerMessage, config: &LivewireLimits) -> Result<(), RuntimeError> {
     let mut budget = JsonBudget::default();
     budget.node(0)?;
     budget.node(1)?;
@@ -147,7 +150,7 @@ fn response_fields(response: &ServerMessage, config: &RuntimeConfig) -> Result<(
 
 fn response_collections(
     response: &ServerMessage,
-    config: &RuntimeConfig,
+    config: &LivewireLimits,
     budget: &mut JsonBudget,
 ) -> Result<(), RuntimeError> {
     check_len(
@@ -211,7 +214,7 @@ fn dispatch_fields(dispatch: &Dispatch, budget: &mut JsonBudget) -> Result<(), R
 fn effect_fields(
     effect: &Effect,
     budget: &mut JsonBudget,
-    config: &RuntimeConfig,
+    config: &LivewireLimits,
 ) -> Result<(), RuntimeError> {
     budget.node(2)?;
     budget.node(3)?;
@@ -302,6 +305,6 @@ fn asset_source_fields(
     }
 }
 
-fn response_limit(config: &RuntimeConfig) -> usize {
+fn response_limit(config: &LivewireLimits) -> usize {
     config.max_response_bytes.min(MAX_BROWSER_RESPONSE_BYTES)
 }

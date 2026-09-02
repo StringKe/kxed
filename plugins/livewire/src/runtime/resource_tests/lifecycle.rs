@@ -3,11 +3,11 @@ use super::*;
 #[tokio::test]
 async fn mount_limits_html_assets_and_recoverable_pages_without_leaking_components() {
     let drops = Arc::new(AtomicUsize::new(0));
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         max_pages_per_session: 1,
         max_html_bytes: 256,
         max_assets_per_response: 1,
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     let probe = drops.clone();
@@ -54,10 +54,10 @@ async fn mount_limits_html_assets_and_recoverable_pages_without_leaking_componen
 
 #[tokio::test]
 async fn oversized_event_navigation_keeps_the_old_page_and_does_not_commit_a_new_page() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         max_response_bytes: 8 * 1024,
         max_html_bytes: 4 * 1024,
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     runtime
@@ -117,10 +117,10 @@ async fn oversized_event_navigation_keeps_the_old_page_and_does_not_commit_a_new
 
 #[tokio::test]
 async fn navigation_can_replace_the_page_at_global_and_session_capacity() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         max_pages: 1,
         max_pages_per_session: 1,
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     for path in ["/a", "/b"] {

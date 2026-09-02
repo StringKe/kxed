@@ -68,7 +68,7 @@ pub struct ConnectedPage {
 
 impl Default for LivewireRuntime {
     fn default() -> Self {
-        Self::from_validated_config(super::RuntimeConfig::default())
+        Self::from_validated_config(super::LivewireLimits::default())
     }
 }
 

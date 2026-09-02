@@ -44,9 +44,9 @@ async fn notification_actions_render_each_target_page_visibility() {
 
 #[tokio::test]
 async fn synchronous_notify_and_broadcast_skip_an_expired_page() {
-    let runtime = LivewireRuntime::try_new(RuntimeConfig {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
         resume_ttl: Duration::from_millis(5),
-        ..RuntimeConfig::default()
+        ..LivewireLimits::default()
     })
     .unwrap();
     runtime.page("/notifications", || Subscribed).unwrap();

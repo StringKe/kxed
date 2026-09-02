@@ -55,7 +55,7 @@ pub use protocol::{
 };
 pub use render::RenderContext;
 pub use runtime::{
-    ConnectedPage, LivewireRuntime, MountError, MountedPage, RuntimeConfig, RuntimeError,
+    ConnectedPage, LivewireLimits, LivewireRuntime, MountError, MountedPage, RuntimeError,
     SessionPush, UploadCredentials,
 };
 pub use schema::{
