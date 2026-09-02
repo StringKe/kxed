@@ -1,6 +1,5 @@
-//! `kxed_resident_*` 计数器。设计 §9.1 里只属于跨节点阶段的标签（wire
-//! `scope`、`redirect_total`、`release_total` 等）本 slice 没有真实自增
-//! 点，按证据规则不提前声明，留到跨节点 phase 补齐（参见 crate 文档）。
+//! `kxed_resident_*` 计数器；`redirect_total` 与 `release_total` 是跨节点
+//! phase（wire 路由）在这里获得的第一个真实自增点。
 
 use crate::DeactivateReason;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,10 +15,12 @@ pub(crate) enum ActivateOutcome {
     Timeout,
 }
 
-/// 冷激活准入被拒绝的原因；本 slice 只有容量耗尽这一条真实路径。
+/// 冷激活准入被拒绝的原因；`not_registered`（wire 分发校验）与
+/// `claim_timeout`（接管门控）留到各自的 slice 再补真实自增点。
 #[derive(Clone, Copy)]
 pub(crate) enum ActivateRejectReason {
     Capacity,
+    Degraded,
 }
 
 /// `ResidentRef::call_until` 的唯一出口，按最终返回值分支记录，metrics 与
@@ -37,6 +38,7 @@ pub(crate) enum CallOutcome {
     Superseded,
     Closed,
     Panic,
+    NotRegistered,
 }
 
 /// 邮箱投递失败的两种真实原因：容量满，或者 actor 已经退出。
@@ -46,16 +48,27 @@ pub(crate) enum MailboxRejectReason {
     Closed,
 }
 
+/// `service/inbound.rs::accept_release` 的唯一出口，四选一（设计 §5.3）。
+#[derive(Clone, Copy)]
+pub(crate) enum ReleaseOutcome {
+    Released,
+    Retained,
+    Absent,
+    Busy,
+}
+
 #[derive(Default)]
 pub(crate) struct ResidentMetrics {
     activate: [AtomicU64; 4],
-    activate_reject: [AtomicU64; 1],
+    activate_reject: [AtomicU64; 2],
     deactivate: [AtomicU64; 5],
     deactivate_forced: AtomicU64,
-    call: [AtomicU64; 11],
+    call: [AtomicU64; 12],
     mailbox_reject: [AtomicU64; 2],
     mailbox_dropped: AtomicU64,
     superseded: AtomicU64,
+    redirect: AtomicU64,
+    release: [AtomicU64; 4],
 }
 
 impl ResidentMetrics {
@@ -91,6 +104,16 @@ impl ResidentMetrics {
         self.superseded.fetch_add(1, Ordering::Relaxed);
     }
 
+    /// `ResidentRef::call` 收到 `NotOwner` 或传输层拒绝、准备按新视图重新
+    /// `route` 时的唯一自增点；`Timeout` 与到达重定向上限都不会走到这里。
+    pub fn record_redirect(&self) {
+        self.redirect.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_release(&self, outcome: ReleaseOutcome) {
+        self.release[render::release_index(outcome)].fetch_add(1, Ordering::Relaxed);
+    }
+
     pub fn snapshot(&self, active: usize, instances_limit: usize) -> ResidentMetricsSnapshot {
         ResidentMetricsSnapshot {
             active,
@@ -106,8 +129,14 @@ impl ResidentMetrics {
             activate_reject_capacity: self.activate_reject
                 [render::activate_reject_index(ActivateRejectReason::Capacity)]
             .load(Ordering::Relaxed),
+            activate_reject_degraded: self.activate_reject
+                [render::activate_reject_index(ActivateRejectReason::Degraded)]
+            .load(Ordering::Relaxed),
             deactivate_idle: self.deactivate[render::deactivate_index(DeactivateReason::Idle)]
                 .load(Ordering::Relaxed),
+            deactivate_relocated: self.deactivate
+                [render::deactivate_index(DeactivateReason::Relocated)]
+            .load(Ordering::Relaxed),
             deactivate_stopped: self.deactivate
                 [render::deactivate_index(DeactivateReason::Stopped)]
             .load(Ordering::Relaxed),
@@ -127,11 +156,22 @@ impl ResidentMetrics {
             call_superseded: self.call[render::call_index(CallOutcome::Superseded)]
                 .load(Ordering::Relaxed),
             call_panic: self.call[render::call_index(CallOutcome::Panic)].load(Ordering::Relaxed),
+            call_not_registered: self.call[render::call_index(CallOutcome::NotRegistered)]
+                .load(Ordering::Relaxed),
             mailbox_reject_full: self.mailbox_reject
                 [render::mailbox_reject_index(MailboxRejectReason::Full)]
             .load(Ordering::Relaxed),
             mailbox_dropped: self.mailbox_dropped.load(Ordering::Relaxed),
             superseded_total: self.superseded.load(Ordering::Relaxed),
+            redirect_total: self.redirect.load(Ordering::Relaxed),
+            release_released: self.release[render::release_index(ReleaseOutcome::Released)]
+                .load(Ordering::Relaxed),
+            release_retained: self.release[render::release_index(ReleaseOutcome::Retained)]
+                .load(Ordering::Relaxed),
+            release_absent: self.release[render::release_index(ReleaseOutcome::Absent)]
+                .load(Ordering::Relaxed),
+            release_busy: self.release[render::release_index(ReleaseOutcome::Busy)]
+                .load(Ordering::Relaxed),
         }
     }
 }
@@ -147,7 +187,9 @@ pub struct ResidentMetricsSnapshot {
     pub activate_panic: u64,
     pub activate_timeout: u64,
     pub activate_reject_capacity: u64,
+    pub activate_reject_degraded: u64,
     pub deactivate_idle: u64,
+    pub deactivate_relocated: u64,
     pub deactivate_stopped: u64,
     pub deactivate_shutdown: u64,
     pub deactivate_superseded: u64,
@@ -158,7 +200,13 @@ pub struct ResidentMetricsSnapshot {
     pub call_too_large: u64,
     pub call_superseded: u64,
     pub call_panic: u64,
+    pub call_not_registered: u64,
     pub mailbox_reject_full: u64,
     pub mailbox_dropped: u64,
     pub superseded_total: u64,
+    pub redirect_total: u64,
+    pub release_released: u64,
+    pub release_retained: u64,
+    pub release_absent: u64,
+    pub release_busy: u64,
 }

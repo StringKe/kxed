@@ -2,16 +2,17 @@
 //! 任何写路径的并发语义（与 `kxed-task` 的 `metrics/render.rs` 同一形状）。
 
 use super::{
-    ActivateOutcome, ActivateRejectReason, CallOutcome, MailboxRejectReason, ResidentMetrics,
+    ActivateOutcome, ActivateRejectReason, CallOutcome, MailboxRejectReason, ReleaseOutcome,
+    ResidentMetrics,
 };
 use crate::DeactivateReason;
 use std::fmt::Write as _;
 use std::sync::atomic::Ordering;
 
 const ACTIVATE_OUTCOMES: [&str; 4] = ["ok", "business", "panic", "timeout"];
-const ACTIVATE_REJECT_REASONS: [&str; 1] = ["capacity"];
+const ACTIVATE_REJECT_REASONS: [&str; 2] = ["capacity", "degraded"];
 const DEACTIVATE_REASONS: [&str; 5] = ["idle", "relocated", "stopped", "shutdown", "superseded"];
-const CALL_OUTCOMES: [&str; 11] = [
+const CALL_OUTCOMES: [&str; 12] = [
     "ok",
     "business",
     "activate",
@@ -23,8 +24,10 @@ const CALL_OUTCOMES: [&str; 11] = [
     "superseded",
     "closed",
     "panic",
+    "not_registered",
 ];
 const MAILBOX_REJECT_REASONS: [&str; 2] = ["full", "closed"];
+const RELEASE_OUTCOMES: [&str; 4] = ["released", "retained", "absent", "busy"];
 
 impl ResidentMetrics {
     pub fn render(&self, active: usize, instances_limit: usize) -> String {
@@ -85,6 +88,18 @@ impl ResidentMetrics {
             "kxed_resident_superseded_total",
             self.superseded.load(Ordering::Relaxed),
         );
+        write_counter(
+            &mut output,
+            "kxed_resident_redirect_total",
+            self.redirect.load(Ordering::Relaxed),
+        );
+        write_single_labeled(
+            &mut output,
+            "kxed_resident_release_total",
+            "outcome",
+            &RELEASE_OUTCOMES,
+            &self.release,
+        );
         output
     }
 }
@@ -101,6 +116,7 @@ pub(super) fn activate_index(outcome: ActivateOutcome) -> usize {
 pub(super) fn activate_reject_index(reason: ActivateRejectReason) -> usize {
     match reason {
         ActivateRejectReason::Capacity => 0,
+        ActivateRejectReason::Degraded => 1,
     }
 }
 
@@ -127,6 +143,7 @@ pub(super) fn call_index(outcome: CallOutcome) -> usize {
         CallOutcome::Superseded => 8,
         CallOutcome::Closed => 9,
         CallOutcome::Panic => 10,
+        CallOutcome::NotRegistered => 11,
     }
 }
 
@@ -134,6 +151,15 @@ pub(super) fn mailbox_reject_index(reason: MailboxRejectReason) -> usize {
     match reason {
         MailboxRejectReason::Full => 0,
         MailboxRejectReason::Closed => 1,
+    }
+}
+
+pub(super) fn release_index(outcome: ReleaseOutcome) -> usize {
+    match outcome {
+        ReleaseOutcome::Released => 0,
+        ReleaseOutcome::Retained => 1,
+        ReleaseOutcome::Absent => 2,
+        ReleaseOutcome::Busy => 3,
     }
 }
 

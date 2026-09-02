@@ -21,12 +21,15 @@ pub fn key_digest(namespace: &str, id: &str) -> [u8; 16] {
 }
 
 /// 候选集的确定性指纹：先排序再哈希，因此只依赖集合本身，与调用方传入的顺序无关。
-pub fn view_digest(nodes: &[NodeId]) -> u64 {
-    let mut sorted = nodes.to_vec();
-    sorted.sort_unstable();
+/// `generation` 参与摘要——同一 `NodeId` 原地重启会换代，必须让读者据此重新验证
+/// HRW 归属；但 `hrw_winner` 不接受 generation，重启不会重排与该节点无关的 key。
+pub fn view_digest(entries: &[(NodeId, u64)]) -> u64 {
+    let mut sorted = entries.to_vec();
+    sorted.sort_unstable_by_key(|(node, _)| *node);
     let mut hasher = blake3::Hasher::new();
-    for node in &sorted {
+    for (node, generation) in &sorted {
         hasher.update(&node.0.to_be_bytes());
+        hasher.update(&generation.to_be_bytes());
     }
     u64::from_be_bytes(
         hasher.finalize().as_bytes()[..8]

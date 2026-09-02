@@ -3,12 +3,14 @@
 //! 定 `default-process-smoke` 的固定端口占用假设不受影响。
 
 use crate::declaration::{validate_residents, ResidentDecl};
+use crate::placement::watch;
 use crate::service::{clear_active, install_active};
 use crate::{ResidentService, ResidentSettings};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain, PluginError,
     PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
 };
+use kxed_fabric::FabricHandle;
 use std::sync::Arc;
 
 /// 其他 Plugin 用 `dependencies.require_capability::<ResidentCapability>()`
@@ -21,6 +23,7 @@ impl PluginCapability for ResidentCapability {}
 pub struct ResidentPlugin {
     settings: ResidentSettings,
     service: Option<Arc<ResidentService>>,
+    fabric: Option<FabricHandle>,
 }
 
 impl ResidentPlugin {
@@ -28,6 +31,7 @@ impl ResidentPlugin {
         Self {
             settings,
             service: None,
+            fabric: None,
         }
     }
 
@@ -66,19 +70,63 @@ impl Plugin for ResidentPlugin {
             if !Self::has_declarations() {
                 return Ok(());
             }
-            let service =
-                ctx.provide(ResidentService::new(self.settings.clone(), ctx.app_state()))?;
+            let fabric = ctx.state::<FabricHandle>()?;
+            // 不发布这个 kv，本机就不在自己的候选集里，degraded 恒真、租约永不
+            // 刷新，连 N=1 的调用都会拿到 Unavailable。
+            fabric.set_resident_hosting(self.settings.hosting_enabled);
+            let service = ctx.provide(ResidentService::with_fabric(
+                self.settings.clone(),
+                ctx.app_state(),
+                fabric.as_ref().clone(),
+            ))?;
             self.service = Some(service.clone());
-            install_active(&service).map_err(PluginError::message)
+            self.fabric = Some(fabric.as_ref().clone());
+            install_active(&service).map_err(PluginError::message)?;
+            let watch_fabric = fabric.as_ref().clone();
+            let placement = service.placement();
+            let table = service.table();
+            let lease_tick = self.settings.placement_lease_tick;
+            let lease_ttl = self.settings.placement_lease_ttl;
+            let stop = ctx.stop_token();
+            ctx.spawn("resident-placement-watch", async move {
+                watch::run(watch_fabric, placement, table, lease_tick, lease_ttl, stop).await;
+                Ok(())
+            })
         })
     }
 
     fn ready<'a>(&'a mut self, _ctx: PluginReady) -> PluginFuture<'a> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async move {
+            let (Some(service), Some(fabric)) = (&self.service, &self.fabric) else {
+                return Ok(());
+            };
+            // `fabric.node_id` 是否显式配置只在 facade 层 config loader 解析
+            // 时短暂存在，本 crate 拿不到，这里用 `is_clustered()` 近似：
+            // seeds 非空就 warn，node_id 确实已固定的部署会有已知误报。
+            let unstable = fabric.is_clustered();
+            // 这里不再同步补算放置视图：`is_accepting()` 在本 Plugin 自己的
+            // `ready()` 阶段仍未翻真，补算等价于白跑一次 tick。真正兜底见
+            // `crate::reference::resolve_route` 与 `watch.rs` 的 degraded 重算。
+            if unstable {
+                tracing::warn!(
+                    "resident placement: fabric.seeds is configured without a verified explicit \
+                     fabric.node_id; a process restart may reshuffle entity ownership more than \
+                     necessary because fresh_id() picks a new NodeId on every boot"
+                );
+            }
+            service
+                .placement()
+                .metrics()
+                .set_unstable_identity(unstable);
+            Ok(())
+        })
     }
 
     fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
+            if let Some(fabric) = &self.fabric {
+                fabric.set_resident_hosting(false);
+            }
             if let Some(service) = &self.service {
                 service.drain();
             }

@@ -1,16 +1,21 @@
 //! 业务持有的客户端句柄 [`ResidentRef`]。不带生命周期，可以自由跨 await
 //! 点持有并 clone；克隆只复制 `Arc<ResidentService>` 与 `ResidentId`。
 
+mod remote;
+#[cfg(test)]
+mod tests;
+
 use crate::actor::Envelope;
 use crate::error::{ResidentCallError, ResidentError};
 use crate::metrics::CallOutcome;
-use crate::service::{active_service, ResidentService};
+use crate::service::{active_service, ResidentService, RouteError, RouteTarget};
 use crate::table::{ResidentEnvelope, ResidentHandle};
 use crate::{Resident, ResidentId};
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::oneshot;
+use tokio::time::Instant;
 
 /// 指向一个具体 Resident 实例的客户端句柄；私有字段只包含
 /// `ResidentId` 与 `Arc<ResidentService>`，不携带 `NodeId` 或 `Dest`。
@@ -56,21 +61,37 @@ impl<R: Resident> ResidentRef<R> {
         result
     }
 
-    /// 单向投递：`Ok` 只表示 owner 已把调用放进 mailbox，不表示已经执行；
-    /// 也不等待任何结果，因此不参与 `kxed_resident_call_total` 计数——那个
-    /// 指标只描述 `call_until` 的执行结局，notify 从不拥有一个执行结局。
+    /// 单向投递：`Ok` 只表示 owner 已把调用放进 mailbox，不表示已经执行，
+    /// 因此不参与 `kxed_resident_call_total` 计数。notify 不重定向：
+    /// `NotOwner` 在 owner 侧就地拒绝这次 tell，不像 `call` 那样自动重试。
     pub async fn notify(&self, call: R::Call) -> Result<(), ResidentCallError<R::Error>> {
         check_call_size::<R>(&call)?;
-        let handle = self
-            .service
-            .resolve::<R>(&self.id)
-            .map_err(map_resident_error)?;
-        let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify { call });
-        send_envelope::<R>(&handle, envelope, &self.service)
+        let deadline = Instant::now() + self.service.settings().call_timeout;
+        match resolve_route::<R>(&self.service, &self.id, deadline).await? {
+            RouteTarget::Local(handle) => {
+                let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify { call });
+                send_envelope::<R>(&handle, envelope, &self.service)
+            }
+            RouteTarget::Foreign(node) => {
+                let fabric = self
+                    .service
+                    .fabric()
+                    .ok_or(ResidentCallError::Unavailable)?;
+                remote::notify::<R>(
+                    fabric,
+                    node,
+                    &self.id,
+                    call,
+                    self.service.settings().call_timeout,
+                )
+                .await
+            }
+        }
     }
 
     /// 请求 owner 停用该实体；实体当前不存在（未激活）直接返回 `Ok(false)`，
-    /// 不会为了停用而冷激活一个新实例。
+    /// 不会为了停用而冷激活一个新实例。只作用于本机——不重定向到远端
+    /// owner，业务要停用一个当前不在本机的实体需要自行在该 owner 进程上调用。
     pub async fn stop(&self) -> Result<bool, ResidentCallError<R::Error>> {
         let Some(handle) = self.service.find::<R>(&self.id) else {
             return Ok(false);
@@ -81,16 +102,59 @@ impl<R: Resident> ResidentRef<R> {
         Ok(reply_rx.await.unwrap_or(false))
     }
 
+    /// 重定向循环：`route()` 的「判定」与「选目标」共享同一次视图快照
+    /// （见 `service.rs::route`）；这里只在收到 `NotOwner` 或远端传输层拒
+    /// 绝时重新 `route` 一次，`Timeout` 永远终局，全程共享同一个 `deadline`。
     async fn call_inner(
         &self,
         call: R::Call,
         deadline: Duration,
     ) -> Result<R::Reply, ResidentCallError<R::Error>> {
         check_call_size::<R>(&call)?;
-        let handle = self
-            .service
-            .resolve::<R>(&self.id)
-            .map_err(map_resident_error)?;
+        let started = tokio::time::Instant::now();
+        let call_deadline = started + deadline;
+        let mut redirects_left = self.service.settings().placement_max_redirects;
+        loop {
+            if started.elapsed() >= deadline {
+                return Err(ResidentCallError::Timeout);
+            }
+            // `resolve_route` 可能因为等待 `primed` 而消耗掉 deadline 里的一
+            // 部分时间，因此 `remaining` 必须在它返回之后重新计算，不能沿用
+            // loop 顶部的旧值。
+            let target = resolve_route::<R>(&self.service, &self.id, call_deadline).await?;
+            let remaining = match deadline.checked_sub(started.elapsed()) {
+                Some(remaining) if !remaining.is_zero() => remaining,
+                _ => return Err(ResidentCallError::Timeout),
+            };
+            match target {
+                RouteTarget::Local(handle) => {
+                    return self.call_local(handle, call, remaining).await
+                }
+                RouteTarget::Foreign(node) => {
+                    let Some(fabric) = self.service.fabric() else {
+                        return Err(ResidentCallError::Unavailable);
+                    };
+                    match remote::call::<R>(fabric, node, &self.id, &call, remaining).await {
+                        remote::RemoteCallOutcome::Result(result) => return result,
+                        remote::RemoteCallOutcome::Redirect => {
+                            if redirects_left == 0 {
+                                return Err(ResidentCallError::Unavailable);
+                            }
+                            redirects_left -= 1;
+                            self.service.metrics().record_redirect();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    async fn call_local(
+        &self,
+        handle: ResidentHandle,
+        call: R::Call,
+        deadline: Duration,
+    ) -> Result<R::Reply, ResidentCallError<R::Error>> {
         let (reply_tx, reply_rx) = oneshot::channel();
         let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Call {
             call,
@@ -158,6 +222,27 @@ fn map_resident_error<E>(error: ResidentError) -> ResidentCallError<E> {
     }
 }
 
+/// `route()` 与「等 primed」的唯一交汇点：`Bootstrapping` 不是终局，在
+/// `deadline` 内等放置视图完成首次刷新后重新 `route`，deadline 到了仍未
+/// primed 才是真正的 `Unavailable`。非集群路径恒为 `Local`，不会走到等待。
+async fn resolve_route<R: Resident>(
+    service: &Arc<ResidentService>,
+    id: &ResidentId,
+    deadline: Instant,
+) -> Result<RouteTarget, ResidentCallError<R::Error>> {
+    loop {
+        match service.route::<R>(id) {
+            Ok(target) => return Ok(target),
+            Err(RouteError::Resident(error)) => return Err(map_resident_error(error)),
+            Err(RouteError::Bootstrapping) => {
+                if !service.placement().wait_primed(deadline).await {
+                    return Err(ResidentCallError::Unavailable);
+                }
+            }
+        }
+    }
+}
+
 fn outcome_of<T, E>(result: &Result<T, ResidentCallError<E>>) -> CallOutcome {
     match result {
         Ok(_) => CallOutcome::Ok,
@@ -169,10 +254,7 @@ fn outcome_of<T, E>(result: &Result<T, ResidentCallError<E>>) -> CallOutcome {
         Err(ResidentCallError::Timeout) => CallOutcome::Timeout,
         Err(ResidentCallError::TooLarge) => CallOutcome::TooLarge,
         Err(ResidentCallError::Codec) => CallOutcome::Codec,
-        // `resolve()` 在本 slice 只会产出 Closed/Busy；NotRegistered 属于
-        // wire 分发校验，本地泛型调用路径永远不会构造它，这里只是满足
-        // 穷举匹配，折叠到语义最接近的 Closed。
-        Err(ResidentCallError::NotRegistered) => CallOutcome::Closed,
+        Err(ResidentCallError::NotRegistered) => CallOutcome::NotRegistered,
         Err(ResidentCallError::Closed) => CallOutcome::Closed,
         Err(ResidentCallError::Panic) => CallOutcome::Panic,
     }

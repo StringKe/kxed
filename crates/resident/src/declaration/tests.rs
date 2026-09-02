@@ -1,5 +1,12 @@
 use super::*;
 
+/// 这些 `validate()` 单测只检查 kind/namespace/字节上限，从不触发擦除派
+/// 发，因此 `erased` 只需要是一个合法的 fn 指针；真正被调用会立刻暴露测
+/// 试写错了地方。
+fn dummy_erased() -> Arc<dyn ErasedResident> {
+    unreachable!("declaration validate() tests never invoke the erased vtable")
+}
+
 fn decl(kind: u16, namespace: &'static str) -> &'static mut ResidentDecl {
     Box::leak(Box::new(ResidentDecl {
         kind,
@@ -8,6 +15,7 @@ fn decl(kind: u16, namespace: &'static str) -> &'static mut ResidentDecl {
         max_call_bytes: 1_024,
         max_reply_bytes: 1_024,
         idle_timeout: Duration::from_secs(60),
+        erased: dummy_erased,
     }))
 }
 

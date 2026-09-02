@@ -9,7 +9,7 @@ documentation = "https://docs.rs/kxed-resident"
 readme = "README.md"
 
 [dependencies]
-bytes = "1"
+bytes = { version = "1", features = ["serde"] }
 futures-util = "0.3"
 inventory = "0.3"
 kxed-core = { version = "0.1.0", path = "../core" }

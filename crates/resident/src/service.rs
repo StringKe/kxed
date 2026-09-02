@@ -2,20 +2,24 @@
 //! 活与全局 `ACTIVE` 安装都在这里；与 `crates/event/src/service.rs` 的
 //! `ACTIVE_EVENT` 同形。
 
-use crate::actor::{self, ActorArgs};
-use crate::error::ResidentError;
-use crate::metrics::{ActivateRejectReason, ResidentMetrics, ResidentMetricsSnapshot};
+use crate::metrics::{ResidentMetrics, ResidentMetricsSnapshot};
+use crate::placement::{PlacementMetricsSnapshot, PlacementState};
 use crate::settings::ResidentSettings;
-use crate::table::{ReserveError, ResidentHandle, ResidentKey, ResidentSlot, ResidentTable};
+use crate::table::{ResidentHandle, ResidentKey, ResidentTable};
 use crate::{Resident, ResidentId, ResidentRef};
 use kxed_core::plugin::AppState;
-use parking_lot::RwLock;
+use kxed_fabric::FabricHandle;
+#[cfg(test)]
+use kxed_fabric::NodeId;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Weak};
-use tokio::sync::{mpsc, Notify};
+use std::sync::Arc;
 
-static ACTIVE_RESIDENT: LazyLock<RwLock<Weak<ResidentService>>> =
-    LazyLock::new(|| RwLock::new(Weak::new()));
+mod active;
+pub(crate) mod inbound;
+mod route;
+
+pub(crate) use active::{active_service, clear_active, install_active};
+pub(crate) use route::{RouteError, RouteTarget};
 
 /// 本机 Resident 运行期；一个进程只有一个安装成 `ACTIVE` 的实例，但测试可以
 /// 直接持有 `Arc<ResidentService>` 而不安装它，用 [`ResidentService::of`]
@@ -26,13 +30,37 @@ pub struct ResidentService {
     state: AppState,
     fence_source: AtomicU64,
     metrics: Arc<ResidentMetrics>,
+    placement: Arc<PlacementState>,
+    fabric: Option<FabricHandle>,
     closed: AtomicBool,
 }
 
 impl ResidentService {
-    /// 构造一个独立的运行期；`ResidentPlugin::start` 经 `PluginStart::provide`
-    /// 把它包进 `Arc`，直接持有 service 的测试用 `Arc::new` 自己包一次。
+    /// 构造一个独立的运行期，不接入放置：没有 `FabricHandle` 就没有集群概
+    /// 念，`route()` 恒为 `Local`。直接持有 service 的测试用 `Arc::new` 自
+    /// 己包一次；`ResidentPlugin::start` 经 `provide`。
     pub fn new(settings: ResidentSettings, state: AppState) -> Self {
+        Self::build(settings, state, Arc::new(PlacementState::disabled()), None)
+    }
+
+    /// 接入放置的运行期；`ResidentPlugin::start` 与真实生产路径都经这条构
+    /// 造。watch loop 由调用方另行 spawn；`fabric` 同时留作出站路由
+    /// （`reference.rs`）向非本机 owner 发 `ask`/`tell_acked` 用。
+    pub(crate) fn with_fabric(
+        settings: ResidentSettings,
+        state: AppState,
+        fabric: FabricHandle,
+    ) -> Self {
+        let placement = PlacementState::clustered(fabric.local_id(), tokio::time::Instant::now());
+        Self::build(settings, state, Arc::new(placement), Some(fabric))
+    }
+
+    fn build(
+        settings: ResidentSettings,
+        state: AppState,
+        placement: Arc<PlacementState>,
+        fabric: Option<FabricHandle>,
+    ) -> Self {
         let table = ResidentTable::new(settings.capacity_instances, settings.capacity_id_bytes);
         Self {
             settings,
@@ -40,6 +68,8 @@ impl ResidentService {
             state,
             fence_source: AtomicU64::new(1),
             metrics: Arc::new(ResidentMetrics::default()),
+            placement,
+            fabric,
             closed: AtomicBool::new(false),
         }
     }
@@ -50,22 +80,34 @@ impl ResidentService {
         ResidentRef::from_service(Arc::clone(self), id)
     }
 
-    /// Prometheus 文本；`unwrap_or_else(ResidentService::idle_metrics)` 让
-    /// 没有 Resident 声明时全部指标行仍以 0 值存在。
+    /// Prometheus 文本；`unwrap_or_else(ResidentService::idle_metrics)` 让没
+    /// 有 Resident 声明时全部指标行仍以 0 值存在。`kxed_placement_*` 与
+    /// `kxed_resident_*` 共享这一个 host 拼接点。
     pub fn render_metrics(&self) -> String {
-        self.metrics
-            .render(self.table.active(), self.settings.capacity_instances)
+        let mut output = self
+            .metrics
+            .render(self.table.active(), self.settings.capacity_instances);
+        output.push_str(&self.placement.metrics().render());
+        output
     }
 
     /// 进程内没有安装 `ResidentService` 时使用的全 0 指标文本。
     pub fn idle_metrics() -> String {
-        ResidentMetrics::default().render(0, ResidentSettings::default().capacity_instances)
+        let mut output =
+            ResidentMetrics::default().render(0, ResidentSettings::default().capacity_instances);
+        output.push_str(&crate::placement::PlacementMetrics::default().render());
+        output
     }
 
     /// 供测试做值断言的类型化指标快照。
     pub fn metrics_snapshot(&self) -> ResidentMetricsSnapshot {
         self.metrics
             .snapshot(self.table.active(), self.settings.capacity_instances)
+    }
+
+    /// 供测试做值断言的放置指标快照（`kxed_placement_*`）。
+    pub fn placement_metrics_snapshot(&self) -> PlacementMetricsSnapshot {
+        self.placement.metrics().snapshot()
     }
 
     /// 当前在本机激活的实体数。
@@ -91,53 +133,6 @@ impl ResidentService {
         self.drain();
     }
 
-    pub(crate) fn resolve<R: Resident>(
-        &self,
-        id: &ResidentId,
-    ) -> Result<ResidentHandle, ResidentError> {
-        if self.is_closed() {
-            return Err(ResidentError::Closed);
-        }
-        let key = ResidentKey {
-            kind: R::KIND,
-            id: id.clone(),
-        };
-        let digest = ResidentTable::digest_of(R::NAMESPACE, id.as_str());
-        if let Some(handle) = self.table.get(&key, &digest) {
-            return Ok(handle);
-        }
-        let (instance, id_bytes) =
-            self.table
-                .try_reserve(id.as_str().len())
-                .map_err(|_: ReserveError| {
-                    self.metrics
-                        .record_activate_reject(ActivateRejectReason::Capacity);
-                    ResidentError::Busy
-                })?;
-        let fence = self.fence_source.fetch_add(1, Ordering::Relaxed);
-        let (inbox, receiver) = mpsc::channel(self.settings.capacity_mailbox);
-        let shutdown = Arc::new(Notify::new());
-        let args = ActorArgs {
-            id: id.clone(),
-            fence,
-            receiver,
-            shutdown: shutdown.clone(),
-            activate_timeout: self.settings.activate_timeout,
-            call_timeout: self.settings.call_timeout,
-            deactivate_timeout: self.settings.deactivate_timeout,
-            state: self.state.clone(),
-            metrics: self.metrics.clone(),
-            table: self.table.clone(),
-            key: key.clone(),
-            digest,
-        };
-        let handle = self.table.insert_if_absent(key, &digest, move || {
-            actor::spawn::<R>(args);
-            ResidentSlot::new(inbox, shutdown, fence, instance, id_bytes)
-        });
-        Ok(handle)
-    }
-
     /// 不触发冷激活的查找；`ResidentRef::stop` 用它区分「实体不存在」与
     /// 「实体存在但需要停用」。
     pub(crate) fn find<R: Resident>(&self, id: &ResidentId) -> Option<ResidentHandle> {
@@ -156,35 +151,53 @@ impl ResidentService {
     pub(crate) fn settings(&self) -> &ResidentSettings {
         &self.settings
     }
-}
 
-/// 把 `service` 安装为本进程的 `ACTIVE` Resident 运行期；已安装另一个实例
-/// 时拒绝，与 `crates/event` 的 `install_active` 同一约束。
-pub(crate) fn install_active(service: &Arc<ResidentService>) -> Result<(), &'static str> {
-    let mut active = ACTIVE_RESIDENT.write();
-    if let Some(current) = active.upgrade() {
-        if Arc::ptr_eq(&current, service) {
-            return Ok(());
-        }
-        return Err("another ResidentService is already installed in this process");
+    /// `ResidentPlugin::start` 用它把放置状态交给 `placement::watch::run`；
+    /// 不对业务公开——放置属于框架内部机制，不进 `kxed::prelude`。
+    pub(crate) fn placement(&self) -> Arc<PlacementState> {
+        self.placement.clone()
     }
-    *active = Arc::downgrade(service);
-    Ok(())
-}
 
-pub(crate) fn clear_active(service: &Arc<ResidentService>) {
-    let mut active = ACTIVE_RESIDENT.write();
-    let owns_slot = active
-        .upgrade()
-        .is_none_or(|current| Arc::ptr_eq(&current, service));
-    if owns_slot {
-        *active = Weak::new();
+    pub(crate) fn table(&self) -> Arc<ResidentTable> {
+        self.table.clone()
     }
-}
 
-pub(crate) fn active_service() -> Result<Arc<ResidentService>, ResidentError> {
-    ACTIVE_RESIDENT
-        .read()
-        .upgrade()
-        .ok_or(ResidentError::Closed)
+    /// 出站路由（`reference.rs`）用它向非本机 owner 发 `ask`/`tell_acked`；
+    /// `ResidentService::new` 构造的独立运行期没有集群概念，恒为 `None`，
+    /// `route()` 也恒为 `Local`，两者一致，调用方不会真的走到 `None` 分支。
+    pub(crate) fn fabric(&self) -> Option<&FabricHandle> {
+        self.fabric.as_ref()
+    }
+
+    /// 测试专用：接入集群但不接 `FabricHandle`、不 spawn watch loop，调用方
+    /// 拿着返回的 `Arc<PlacementState>` 手动驱动视图，构造「本机不再是
+    /// owner」的场景。
+    #[cfg(test)]
+    pub(crate) fn for_clustered_test(
+        settings: ResidentSettings,
+        state: AppState,
+        local: NodeId,
+    ) -> (Self, Arc<PlacementState>) {
+        let placement = Arc::new(PlacementState::clustered(
+            local,
+            tokio::time::Instant::now(),
+        ));
+        (
+            Self::build(settings, state, placement.clone(), None),
+            placement,
+        )
+    }
+
+    /// 测试专用：真实接 `FabricHandle`（出站会走真实 `ask`/`tell_acked`），
+    /// 但放置结果恒为 `Foreign(target)`，不依赖真实 gossip 收敛的时序。
+    #[cfg(test)]
+    pub(crate) fn with_fixed_foreign(
+        settings: ResidentSettings,
+        state: AppState,
+        fabric: FabricHandle,
+        target: NodeId,
+    ) -> Self {
+        let placement = PlacementState::fixed_foreign(fabric.local_id(), target);
+        Self::build(settings, state, Arc::new(placement), Some(fabric))
+    }
 }

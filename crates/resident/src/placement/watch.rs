@@ -1,0 +1,95 @@
+//! 放置视图 watch loop：唯一消费 `subscribe_membership()` 的地方，把 epoch
+//! 变化或 `lease_tick` 超时都当作「重算一次」的信号，不消费具体 epoch
+//! 值——连续变更被自然合并。N=1 无声明时不会 spawn；有声明时不发帧、不建 session。
+
+use super::{PlacementState, PlacementView};
+use crate::table::ResidentTable;
+use kxed_core::plugin::PluginStopToken;
+use kxed_fabric::placement::hrw_winner;
+use kxed_fabric::FabricHandle;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::Instant;
+
+/// 差分 pass 每轮最多检查这么多个已激活 slot（设计 §4.3 的「有界」上限）。
+/// 差分 pass 只做主动 deactivate 与资源回收，不承担安全性——`admit()` 才
+/// 是热路径唯一的正确性闸门，跳过的 slot 会在自己下一次被调用时正确处理。
+const MAX_YIELD_SWEEP: usize = 256;
+
+/// degraded 期间两次 tick 之间的上限间隔：既覆盖启动期「视图还没算过第一
+/// 次」，也覆盖候选集超过 `MAX_NODES` 之类需要尽快恢复的场景，两者都不应
+/// 该等满一个正常心跳周期——正常心跳周期是给稳态设计的，不是给恢复设计的。
+const DEGRADED_RETICK: Duration = Duration::from_millis(25);
+
+/// 跑到 `stop` 被取消为止——`PluginManager` 的 Service-kind managed task 约
+/// 定优雅停机要能感知取消信号，否则 `shutdown()` 只能等到超时强制 abort。
+/// 这个 loop 不持有跨 await 的锁，取消发生在哪个 select 分支都是安全退出点。
+pub(crate) async fn run(
+    fabric: FabricHandle,
+    placement: Arc<PlacementState>,
+    table: Arc<ResidentTable>,
+    lease_tick: Duration,
+    lease_ttl: Duration,
+    stop: PluginStopToken,
+) {
+    let mut epoch_rx = fabric.subscribe_membership();
+    loop {
+        let degraded = tick(&fabric, &placement, &table, lease_ttl, Instant::now());
+        // degraded 时缩短到 `min(lease_tick, 25ms)`：租约刷新仍然只在非
+        // degraded 时发生（见 tick()），这条只影响「多快重新尝试」，不影响
+        // admit() 的安全性论证。
+        let sleep_for = if degraded {
+            lease_tick.min(DEGRADED_RETICK)
+        } else {
+            lease_tick
+        };
+        tokio::select! {
+            _ = epoch_rx.changed() => {}
+            () = tokio::time::sleep(sleep_for) => {}
+            () = stop.cancelled() => return,
+        }
+    }
+}
+
+/// 单次重算：构建下一份视图、按需发布、按需做有界差分 sweep、刷新租约。全
+/// 部同步执行，第一次 tick 在 loop 入口就会立刻完成，不依赖定时器触发。返
+/// 回值是新视图的 degraded 状态，供调用方决定下一次 tick 的间隔。
+fn tick(
+    fabric: &FabricHandle,
+    placement: &PlacementState,
+    table: &ResidentTable,
+    lease_ttl: Duration,
+    now: Instant,
+) -> bool {
+    let hosts = fabric.resident_hosts();
+    let degraded = hosts.degraded();
+    let candidates: Vec<(kxed_fabric::NodeId, u64)> = hosts.as_slice().to_vec();
+    let previous = *placement.view();
+    let next = PlacementView::build(fabric.local_id(), &previous, &candidates, degraded, now);
+    // 先发布新视图——旧 `verified_epoch` 从这一刻起立即失效，即使差分 pass
+    // 还没跑完，失去所有权的 slot 也会在 `admit()` 的 HRW 重算里被拒绝。
+    let republished = next.epoch() != previous.epoch();
+    let should_sweep = republished && !next.degraded();
+    let sweep_view = should_sweep.then_some(next);
+    let next_degraded = next.degraded();
+    placement.publish(next);
+    if let Some(view) = sweep_view {
+        sweep_yield(&view, table);
+    }
+    // 租约刷新永远排在视图发布之后，见上。degraded 时不刷新——冻结的进程
+    // 与 degraded 的进程都必须走向「租约自然过期、admit 一律失败」。
+    if !next_degraded {
+        placement.refresh_lease(now, lease_ttl);
+    }
+    next_degraded
+}
+
+/// 把不再归本机的已激活 slot 标记 relocate；degraded 时调用方不会走到这
+/// 里（design §4.4：拒绝新 claim 与新的冷激活，但不主动杀死已有 resident）。
+fn sweep_yield(view: &PlacementView, table: &ResidentTable) {
+    for entry in table.sample_active(MAX_YIELD_SWEEP) {
+        if hrw_winner(entry.key_digest, view.nodes()) != Some(view.local()) {
+            entry.relocate.notify_one();
+        }
+    }
+}

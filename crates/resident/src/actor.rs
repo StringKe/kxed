@@ -37,6 +37,7 @@ pub(crate) struct ActorArgs {
     pub fence: u64,
     pub receiver: mpsc::Receiver<ResidentEnvelope>,
     pub shutdown: Arc<Notify>,
+    pub relocate: Arc<Notify>,
     pub activate_timeout: Duration,
     pub call_timeout: Duration,
     pub deactivate_timeout: Duration,
@@ -63,6 +64,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         fence,
         mut receiver,
         shutdown,
+        relocate,
         activate_timeout,
         call_timeout,
         deactivate_timeout,
@@ -114,8 +116,15 @@ async fn run<R: Resident>(args: ActorArgs) {
         state,
         metrics.clone(),
     );
-    let reason =
-        active_loop::<R>(&mut resident, &ctx, &mut receiver, &shutdown, call_timeout).await;
+    let reason = active_loop::<R>(
+        &mut resident,
+        &ctx,
+        &mut receiver,
+        &shutdown,
+        &relocate,
+        call_timeout,
+    )
+    .await;
 
     let deactivated = timeout(
         deactivate_timeout,
@@ -150,11 +159,16 @@ async fn active_loop<R: Resident>(
     ctx: &ResidentCtx,
     receiver: &mut mpsc::Receiver<ResidentEnvelope>,
     shutdown: &Notify,
+    relocate: &Notify,
     call_timeout: Duration,
 ) -> DeactivateReason {
     loop {
         let envelope = tokio::select! {
             _ = shutdown.notified() => return DeactivateReason::Shutdown,
+            // watch loop 差分 pass 的主动信号：只做资源回收，不承担安全
+            // 性——即使这个分支从未触发，`admit()` 仍然会在下一次调用时
+            // 正确拒绝一个已经不归本机的 key。
+            _ = relocate.notified() => return DeactivateReason::Relocated,
             received = receive_with_idle(receiver, R::IDLE_TIMEOUT) => match received {
                 Some(envelope) => envelope,
                 None => return DeactivateReason::Idle,

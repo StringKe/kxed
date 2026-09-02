@@ -63,6 +63,8 @@ pub use kxed_fabric::AskHandlerError;
 use kxed_fabric::NodeCapabilities;
 pub use kxed_fabric::{Reject, Uid};
 pub use kxed_macros::{dispatch, event, local, on};
+#[doc(hidden)]
+pub use kxed_resident::erased_resident;
 pub use kxed_resident::{
     resident, DeactivateReason, Resident, ResidentCallError, ResidentCapability, ResidentCtx,
     ResidentError, ResidentFuture, ResidentId, ResidentIdError, ResidentMetricsSnapshot,
@@ -185,6 +187,8 @@ pub(crate) use topic::{TOPIC_COPY_PROBE, TOPIC_COPY_PROBE_COPIES};
 
 #[doc(hidden)]
 pub use kxed_event::__inventory;
+#[doc(hidden)]
+pub use kxed_resident::__resident_kind_of;
 #[doc(hidden)]
 pub use kxed_task::__task_kind_of;
 #[doc(hidden)]

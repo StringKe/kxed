@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 mod build;
 mod parts;
+mod resident_routes;
 mod routes;
 #[cfg(test)]
 mod tests;

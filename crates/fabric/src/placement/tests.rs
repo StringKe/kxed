@@ -16,21 +16,28 @@ fn key_digest_length_prefix_avoids_concatenation_ambiguity() {
 
 #[test]
 fn view_digest_is_deterministic() {
-    let nodes = [node(1), node(2), node(3)];
+    let nodes = [(node(1), 1), (node(2), 1), (node(3), 1)];
     assert_eq!(view_digest(&nodes), view_digest(&nodes));
 }
 
 #[test]
 fn view_digest_is_order_independent() {
-    let ascending = [node(1), node(2), node(3)];
-    let shuffled = [node(3), node(1), node(2)];
+    let ascending = [(node(1), 1), (node(2), 1), (node(3), 1)];
+    let shuffled = [(node(3), 1), (node(1), 1), (node(2), 1)];
     assert_eq!(view_digest(&ascending), view_digest(&shuffled));
 }
 
 #[test]
 fn view_digest_changes_with_membership() {
-    let a = [node(1), node(2)];
-    let b = [node(1), node(3)];
+    let a = [(node(1), 1), (node(2), 1)];
+    let b = [(node(1), 1), (node(3), 1)];
+    assert_ne!(view_digest(&a), view_digest(&b));
+}
+
+#[test]
+fn view_digest_changes_with_generation_but_node_set_is_unchanged() {
+    let a = [(node(1), 1), (node(2), 1)];
+    let b = [(node(1), 2), (node(2), 1)];
     assert_ne!(view_digest(&a), view_digest(&b));
 }
 

@@ -5,18 +5,22 @@ mod contract;
 mod declaration;
 mod error;
 mod id;
+mod kind;
 mod metrics;
+mod placement;
 mod plugin;
 mod reference;
 mod service;
 mod settings;
 mod table;
+mod wire;
 
 pub use contract::{DeactivateReason, Resident, ResidentCtx, ResidentFuture};
 pub use error::{ResidentCallError, ResidentError, ResidentRegistrationError};
 pub use id::{ResidentId, ResidentIdError, MAX_RESIDENT_ID_BYTES};
 pub use kxed_macros::resident;
 pub use metrics::ResidentMetricsSnapshot;
+pub use placement::PlacementMetricsSnapshot;
 pub use plugin::{ResidentCapability, ResidentPlugin};
 pub use reference::ResidentRef;
 pub use service::ResidentService;
@@ -29,8 +33,17 @@ pub use settings::{
 
 #[doc(hidden)]
 pub use declaration::{validate_residents, ResidentDecl};
+#[doc(hidden)]
+pub use service::inbound::{dispatch_call, dispatch_notify, dispatch_release, erased_resident};
+#[doc(hidden)]
+pub use wire::{
+    decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame,
+    ResidentReleaseReply, WireError, MAX_PAYLOAD as WIRE_MAX_PAYLOAD,
+};
 
 #[doc(hidden)]
 pub use inventory as __inventory;
+#[doc(hidden)]
+pub use kind::__resident_kind_of;
 #[doc(hidden)]
 pub use serde as __serde;

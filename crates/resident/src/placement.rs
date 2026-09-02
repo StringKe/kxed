@@ -1,0 +1,228 @@
+//! 放置视图与 admit() 准入闸门（设计 §4）。归属不是被存储的，是被 HRW 计算
+//! 出来的：这里只维护「本进程当前看到的候选集长什么样」与「这次调用是否被
+//! 允许」，不做任何跨进程通信——那是 [`watch`] 与更后面的 wire slice 的事。
+
+use kxed_fabric::placement::hrw_winner;
+use kxed_fabric::NodeId;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::Instant;
+
+pub(crate) mod claim;
+mod metrics;
+#[cfg(test)]
+mod tests;
+mod view;
+pub(crate) mod watch;
+
+pub use metrics::PlacementMetricsSnapshot;
+pub(crate) use metrics::{ClaimOutcome, PlacementMetrics};
+pub(crate) use view::PlacementView;
+
+/// 进程级放置租约：冻结的进程收不到撤销信号，但租约会在 `lease_ttl` 后自然
+/// 过期，`admit()` 无条件拒绝——这是「恢复后到重新验证视图之间零服务」承诺
+/// 的唯一来源。相对固定参考点存成 `AtomicU64`，校验是一次无锁原子读。
+struct PlacementLease {
+    reference: Instant,
+    deadline_nanos: AtomicU64,
+}
+
+impl PlacementLease {
+    fn new(now: Instant) -> Self {
+        Self {
+            reference: now,
+            deadline_nanos: AtomicU64::new(0),
+        }
+    }
+
+    fn refresh(&self, now: Instant, ttl: Duration) {
+        let elapsed = now.saturating_duration_since(self.reference).as_nanos();
+        let deadline = elapsed
+            .saturating_add(ttl.as_nanos())
+            .min(u128::from(u64::MAX));
+        self.deadline_nanos
+            .store(deadline as u64, Ordering::Release);
+    }
+
+    fn valid(&self, now: Instant) -> bool {
+        let elapsed = now.saturating_duration_since(self.reference).as_nanos();
+        elapsed < u128::from(self.deadline_nanos.load(Ordering::Acquire))
+    }
+}
+
+/// 一次放置判定的结果：本机是否是 owner，不是则直接给出当前视图认为的
+/// owner——「判定」与「选目标」在同一次 `view()` 读取里一次性做完，不拆成
+/// 两次独立快照，两次读取之间视图可能已经变了。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Locate {
+    /// 附带 admit 时读到的 epoch，用来给新建的 slot 预置 `verified_epoch`，
+    /// 避免它在下一次调用时立刻发生一次可以避免的 HRW 重算。
+    Local(u64),
+    /// 当前视图判定的 owner 不是本机；调用方据此决定是走远端 `ask` 还是把
+    /// 请求判成 `NotOwner`——本类型本身不携带这个区别，由调用方选择。
+    Foreign(NodeId),
+    LeaseExpired,
+    Degraded,
+    /// 自进程启动以来还没成功刷新过第一次租约（`!primed`）：这是「还不知道
+    /// 谁是 owner」，不是「判定为不可用」，调用方应等
+    /// [`PlacementState::wait_primed`]，不计入 `..._lease_expired_total`。
+    Bootstrapping,
+}
+
+/// 一个进程的放置状态：租约 + 当前视图 + `kxed_placement_*` 指标。没有
+/// `FabricHandle` 的构造路径（[`PlacementState::disabled`]）admit 恒为真，
+/// 行为与放置 slice 之前完全一致。
+pub(crate) struct PlacementState {
+    clustering_enabled: bool,
+    lease: PlacementLease,
+    view: parking_lot::RwLock<Arc<PlacementView>>,
+    metrics: Arc<PlacementMetrics>,
+    /// 进程构造这份放置状态的时刻；接管门控（`claim.rs`）步骤 1 的等待锚
+    /// 之一，覆盖「视图早已稳定但进程刚重启」时不能误判成零 RTT 的场景。
+    ready_at: Instant,
+    /// 自进程启动以来是否成功刷新过一次租约；`disabled()` 恒为 `true`（没
+    /// 有 bootstrap 阶段可言），`clustered()` 从 `false` 起步，只在
+    /// [`Self::refresh_lease`] 的成功路径翻真，永不复位。
+    primed: AtomicBool,
+    /// `primed` 从假变真时唤醒的等待者；`tokio::sync::Notify` 的
+    /// first-poll-checks-generation 语义保证「创建 `notified()` 到真正
+    /// `.await` 之间」这段窗口不会漏掉一次并发的 `notify_waiters()`。
+    primed_notify: tokio::sync::Notify,
+}
+
+impl PlacementState {
+    pub(crate) fn disabled() -> Self {
+        let now = Instant::now();
+        Self {
+            clustering_enabled: false,
+            lease: PlacementLease::new(now),
+            view: parking_lot::RwLock::new(Arc::new(PlacementView::bootstrap(NodeId(0), now))),
+            metrics: Arc::new(PlacementMetrics::default()),
+            ready_at: now,
+            primed: AtomicBool::new(true),
+            primed_notify: tokio::sync::Notify::new(),
+        }
+    }
+
+    pub(crate) fn clustered(local: NodeId, now: Instant) -> Self {
+        Self {
+            clustering_enabled: true,
+            lease: PlacementLease::new(now),
+            view: parking_lot::RwLock::new(Arc::new(PlacementView::bootstrap(local, now))),
+            metrics: Arc::new(PlacementMetrics::default()),
+            ready_at: now,
+            primed: AtomicBool::new(false),
+            primed_notify: tokio::sync::Notify::new(),
+        }
+    }
+
+    pub(crate) fn metrics(&self) -> &Arc<PlacementMetrics> {
+        &self.metrics
+    }
+
+    /// 接管门控步骤 1 的等待锚：`max(view.since(), ready_at)`。
+    fn ready_at(&self) -> Instant {
+        self.ready_at
+    }
+
+    fn view(&self) -> Arc<PlacementView> {
+        self.view.read().clone()
+    }
+
+    /// watch loop 只在非 degraded 时调用这个函数（见 `watch.rs::tick`），因
+    /// 此「成功刷新」本身就是「视图健康」的证据：第一次调用即把 `primed`
+    /// 从假翻真，并唤醒所有正在等待首次放置就绪的调用方。
+    pub(crate) fn refresh_lease(&self, now: Instant, ttl: Duration) {
+        self.lease.refresh(now, ttl);
+        if !self.primed.swap(true, Ordering::AcqRel) {
+            self.primed_notify.notify_waiters();
+        }
+    }
+
+    /// 在 `deadline` 之前等待 `primed` 变真；超时仍未 primed 返回 `false`，
+    /// 调用方据此判定为终局的 `Unavailable`。`primed` 只会从假变真一次，不
+    /// 会复位，所以不需要循环重试，只需处理一次「检查 -> 等待」的竞态。
+    pub(crate) async fn wait_primed(&self, deadline: Instant) -> bool {
+        if self.primed.load(Ordering::Acquire) {
+            return true;
+        }
+        let notified = self.primed_notify.notified();
+        let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+            return self.primed.load(Ordering::Acquire);
+        };
+        let _ = tokio::time::timeout(remaining, notified).await;
+        self.primed.load(Ordering::Acquire)
+    }
+
+    /// 冷激活（还没有 slot，因此没有 `verified_epoch` 记忆化）：直接走 HRW。
+    pub(crate) fn locate_new(&self, digest: &[u8; 16], now: Instant) -> Locate {
+        if !self.clustering_enabled {
+            return Locate::Local(0);
+        }
+        if !self.lease.valid(now) {
+            if !self.primed.load(Ordering::Acquire) {
+                return Locate::Bootstrapping;
+            }
+            self.metrics.record_lease_expired();
+            return Locate::LeaseExpired;
+        }
+        let view = self.view();
+        if view.degraded() {
+            return Locate::Degraded;
+        }
+        locate_in(&view, digest)
+    }
+
+    /// 已存在 slot 的判定：先查 `verified_epoch` 记忆化命中，未命中且未
+    /// degraded 才算一次 HRW 并回写。命中时只有两次原子读加一次比较：租约
+    /// 校验一次，`view` 指针一次；`verified_epoch` 的读写各自独立原子。
+    pub(crate) fn locate_existing(
+        &self,
+        digest: &[u8; 16],
+        verified_epoch: &AtomicU64,
+        now: Instant,
+    ) -> Locate {
+        if !self.clustering_enabled {
+            return Locate::Local(0);
+        }
+        if !self.lease.valid(now) {
+            if !self.primed.load(Ordering::Acquire) {
+                return Locate::Bootstrapping;
+            }
+            self.metrics.record_lease_expired();
+            return Locate::LeaseExpired;
+        }
+        let view = self.view();
+        if verified_epoch.load(Ordering::Acquire) == view.epoch() {
+            return Locate::Local(view.epoch());
+        }
+        if view.degraded() {
+            return Locate::Degraded;
+        }
+        let outcome = locate_in(&view, digest);
+        if let Locate::Local(epoch) = outcome {
+            verified_epoch.store(epoch, Ordering::Release);
+        }
+        outcome
+    }
+
+    /// watch loop 专用：发布新视图（先于租约刷新——旧 `verified_epoch` 从这
+    /// 一刻起立即失效）。
+    pub(crate) fn publish(&self, next: PlacementView) {
+        self.metrics.set_epoch(next.epoch());
+        self.metrics.set_candidates(next.nodes().len());
+        self.metrics.set_degraded(next.degraded());
+        *self.view.write() = Arc::new(next);
+    }
+}
+
+/// `locate_new` 与 `locate_existing` 共用的 HRW 求解：给定同一份视图快照，
+/// 一次性算出「本机是不是 owner」与「不是的话谁是」。
+fn locate_in(view: &PlacementView, digest: &[u8; 16]) -> Locate {
+    match hrw_winner(*digest, view.nodes()) {
+        Some(node) if node == view.local() => Locate::Local(view.epoch()),
+        Some(node) => Locate::Foreign(node),
+        None => Locate::Degraded,
+    }
+}

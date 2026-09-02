@@ -7,9 +7,15 @@ use kxed_fabric::placement::key_digest;
 use parking_lot::RwLock;
 use std::any::Any;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit, Semaphore};
+
+/// `ResidentTable::wait_absent` 的轮询间隔；`accept_release` 用它在
+/// `release_timeout` 内等待一个 slot 真正完成停用。没有完成通知信道，
+/// `release_timeout` 本身已经是这条等待的硬上限，5ms 粒度可忽略不计。
+const WAIT_ABSENT_POLL: Duration = Duration::from_millis(5);
 
 pub(crate) const RESIDENT_SHARDS: usize = 32;
 
@@ -25,39 +31,60 @@ pub(crate) struct ResidentKey {
 /// 共同决定（都由同一个 `R::KIND` 钉住），downcast 失败即框架不变量被打破。
 pub(crate) type ResidentEnvelope = Box<dyn Any + Send>;
 
-/// 一个已激活实体在本机的全部资源：邮箱、关停信号、fence 与容量凭证。
-/// `_instance` / `_id_bytes` 用 RAII 持有容量许可证，slot 被移除时随
-/// `Drop` 一并归还。设计 §5 的 `yielding` 接管门控属于下一 phase 的跨节点场景，这里不先声明一个永远不会被翻转的字段。
+/// 一个已激活实体在本机的全部资源：邮箱、关停信号、fence 与容量凭证，随
+/// `Drop` 归还。`key_digest` 与放置 HRW 共用同一次哈希，`verified_epoch` 是
+/// `admit()` 的记忆化标记，`relocate` 是差分 pass 触发 `Relocated` 的信号。
 pub(crate) struct ResidentSlot {
     pub inbox: mpsc::Sender<ResidentEnvelope>,
     pub shutdown: Arc<Notify>,
+    pub relocate: Arc<Notify>,
     pub fence: u64,
+    pub key_digest: [u8; 16],
+    pub verified_epoch: Arc<AtomicU64>,
     _instance: OwnedSemaphorePermit,
     _id_bytes: OwnedSemaphorePermit,
 }
 
 impl ResidentSlot {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         inbox: mpsc::Sender<ResidentEnvelope>,
         shutdown: Arc<Notify>,
+        relocate: Arc<Notify>,
         fence: u64,
+        key_digest: [u8; 16],
+        verified_epoch: u64,
         instance: OwnedSemaphorePermit,
         id_bytes: OwnedSemaphorePermit,
     ) -> Self {
         Self {
             inbox,
             shutdown,
+            relocate,
             fence,
+            key_digest,
+            verified_epoch: Arc::new(AtomicU64::new(verified_epoch)),
             _instance: instance,
             _id_bytes: id_bytes,
         }
     }
 }
 
-/// 一个已存在实体的把手快照，供调用方在不持有分片锁的情况下投递消息。
+/// 一个已存在实体的把手快照，供调用方在不持有分片锁的情况下投递消息、做
+/// `verified_epoch` 记忆化，以及（`relocate`）触发一次 `Relocated` 停
+/// 用——`accept_release` 用它把不再是 owner 但仍有 slot 的实体推向 Yielding。
 #[derive(Clone)]
 pub(crate) struct ResidentHandle {
     pub inbox: mpsc::Sender<ResidentEnvelope>,
+    pub verified_epoch: Arc<AtomicU64>,
+    pub relocate: Arc<Notify>,
+}
+
+/// watch loop 差分 pass 采样到的一条已激活记录；只携带 sweep 需要的两样东
+/// 西，不携带 `ResidentKey`——sweep 只需要判断「还归不归我」与「怎么通知它」。
+pub(crate) struct ActiveEntry {
+    pub key_digest: [u8; 16],
+    pub relocate: Arc<Notify>,
 }
 
 /// 容量耗尽时的拒绝原因；细分到具体预算，供 metrics 与错误映射复用。
@@ -67,11 +94,77 @@ pub(crate) enum ReserveError {
     IdBytes,
 }
 
+/// 接管门控（`placement/claim.rs`）进行状态；只在 `Absent -> Claiming` 转
+/// 换期间存在。`Cleared` 是握手完成到调用方真正 `insert_if_absent` 之间
+/// 的短暂中间态——门控本身从不安装 slot，只负责「现在可以安全激活了」。
+enum ClaimState {
+    InFlight,
+    Cleared,
+}
+
+/// `route()` 调用 [`ClaimSet::begin`] 之后要做的事。
+pub(crate) enum ClaimAdmission {
+    /// 无需（或已经完成）握手，调用方直接继续 reserve+spawn。
+    Proceed,
+    /// 本次调用是这个 key 的握手发起者，需要自行 spawn 后台任务。
+    Started,
+    /// 已有握手在跑，调用方不重复发起，只需要返回可重试错误。
+    Pending,
+    /// 有界容量已满。
+    Full,
+}
+
+/// 接管门控 in-flight 的 key 集合（设计 §5.2）：有界，防止大量互不相关的
+/// 冷 key 同时触发探测把并发 ask 打爆；容量与实例上限同阶，因为每个成功
+/// 的 claim 最终都会消耗恰好一个实例名额。
+struct ClaimSet {
+    entries: RwLock<HashMap<ResidentKey, ClaimState>>,
+    capacity: usize,
+}
+
+impl ClaimSet {
+    fn new(capacity: usize) -> Self {
+        Self {
+            entries: RwLock::new(HashMap::new()),
+            capacity,
+        }
+    }
+
+    fn begin(&self, key: &ResidentKey) -> ClaimAdmission {
+        let mut entries = self.entries.write();
+        match entries.get(key) {
+            Some(ClaimState::Cleared) => {
+                entries.remove(key);
+                ClaimAdmission::Proceed
+            }
+            Some(ClaimState::InFlight) => ClaimAdmission::Pending,
+            None => {
+                if entries.len() >= self.capacity {
+                    return ClaimAdmission::Full;
+                }
+                entries.insert(key.clone(), ClaimState::InFlight);
+                ClaimAdmission::Started
+            }
+        }
+    }
+
+    fn mark_cleared(&self, key: &ResidentKey) {
+        if let Some(state) = self.entries.write().get_mut(key) {
+            *state = ClaimState::Cleared;
+        }
+    }
+
+    fn abandon(&self, key: &ResidentKey) {
+        self.entries.write().remove(key);
+    }
+}
+
 pub(crate) struct ResidentTable {
     shards: [RwLock<HashMap<ResidentKey, ResidentSlot>>; RESIDENT_SHARDS],
     instances: Arc<Semaphore>,
     id_bytes: Arc<Semaphore>,
     active: AtomicUsize,
+    claims: ClaimSet,
 }
 
 impl ResidentTable {
@@ -81,7 +174,25 @@ impl ResidentTable {
             instances: Arc::new(Semaphore::new(instance_limit)),
             id_bytes: Arc::new(Semaphore::new(id_byte_limit)),
             active: AtomicUsize::new(0),
+            claims: ClaimSet::new(instance_limit),
         }
+    }
+
+    /// 接管门控入口（设计 §5.2）：`route()` 在「placement 判定本机是 owner
+    /// 但本机没有 slot」时调用；只有 `Proceed` 允许立即 reserve+spawn。
+    pub fn claim_begin(&self, key: &ResidentKey) -> ClaimAdmission {
+        self.claims.begin(key)
+    }
+
+    /// 后台握手任务（`placement/claim.rs::run_handshake`）全部前任清除后
+    /// 调用；下一次 `route()` 会把这个 key 转成 `Proceed` 并消费掉这条记录。
+    pub fn claim_mark_cleared(&self, key: &ResidentKey) {
+        self.claims.mark_cleared(key);
+    }
+
+    /// 门控超时放弃，或 `route()` 判定 `Full` 时不需要保留占位。
+    pub fn claim_abandon(&self, key: &ResidentKey) {
+        self.claims.abandon(key);
     }
 
     pub fn active(&self) -> usize {
@@ -104,7 +215,39 @@ impl ResidentTable {
         let shard = self.shards[Self::shard_index(digest)].read();
         shard.get(key).map(|slot| ResidentHandle {
             inbox: slot.inbox.clone(),
+            verified_epoch: slot.verified_epoch.clone(),
+            relocate: slot.relocate.clone(),
         })
+    }
+
+    /// `accept_release` 在 `release_timeout` 内轮询等待一个 slot 真正从表
+    /// 里消失；没有专门的完成通知信道，见 `WAIT_ABSENT_POLL` 的取舍说明。
+    pub async fn wait_absent(&self, key: &ResidentKey, digest: &[u8; 16]) {
+        loop {
+            if self.get(key, digest).is_none() {
+                return;
+            }
+            tokio::time::sleep(WAIT_ABSENT_POLL).await;
+        }
+    }
+
+    /// watch loop 差分 pass 用：至多采样 `limit` 条已激活记录，任意顺序。
+    /// 有界是这个 sweep 唯一需要满足的性质——它不承担安全性，跳过的记录会
+    /// 在自己的下一次调用里被 `admit()` 正确处理。
+    pub fn sample_active(&self, limit: usize) -> Vec<ActiveEntry> {
+        let mut sampled = Vec::new();
+        for shard in &self.shards {
+            for slot in shard.read().values() {
+                if sampled.len() >= limit {
+                    return sampled;
+                }
+                sampled.push(ActiveEntry {
+                    key_digest: slot.key_digest,
+                    relocate: slot.relocate.clone(),
+                });
+            }
+        }
+        sampled
     }
 
     /// 尝试预留一个实例名额与该 id 的字节预算；容量耗尽时立即失败，不排队
@@ -140,11 +283,15 @@ impl ResidentTable {
         if let Some(existing) = shard.get(&key) {
             return ResidentHandle {
                 inbox: existing.inbox.clone(),
+                verified_epoch: existing.verified_epoch.clone(),
+                relocate: existing.relocate.clone(),
             };
         }
         let slot = make_slot();
         let handle = ResidentHandle {
             inbox: slot.inbox.clone(),
+            verified_epoch: slot.verified_epoch.clone(),
+            relocate: slot.relocate.clone(),
         };
         shard.insert(key, slot);
         drop(shard);
