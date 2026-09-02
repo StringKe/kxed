@@ -1,3 +1,4 @@
+use super::connection_tests::connect_attached;
 use super::session_tests::{message, Subscribed};
 use super::*;
 use serde_json::json;
@@ -20,10 +21,12 @@ async fn topic_push_targets_open_subscribers_and_drop_unsubscribes() {
         .mount("/counter", None, viewer.clone())
         .await
         .unwrap();
-    let mut connected = runtime
-        .connect(message(&mounted, ClientKind::Connect, "connect"), &viewer)
-        .await
-        .unwrap();
+    let mut connected = connect_attached(
+        &runtime,
+        message(&mounted, ClientKind::Connect, "connect"),
+        &viewer,
+    )
+    .await;
     let pushed = Effect::Event {
         name: "counter:pushed".to_string(),
         payload: json!({}),
@@ -58,20 +61,18 @@ async fn server_notify_realtime_and_broadcast_reach_all_matching_pages() {
         .mount_in_session("/counter", None, viewer.clone(), Some(&first.session))
         .await
         .unwrap();
-    let mut first_connection = runtime
-        .connect(
-            message(&first, ClientKind::Connect, "connect-first"),
-            &viewer,
-        )
-        .await
-        .unwrap();
-    let mut second_connection = runtime
-        .connect(
-            message(&second, ClientKind::Connect, "connect-second"),
-            &viewer,
-        )
-        .await
-        .unwrap();
+    let mut first_connection = connect_attached(
+        &runtime,
+        message(&first, ClientKind::Connect, "connect-first"),
+        &viewer,
+    )
+    .await;
+    let mut second_connection = connect_attached(
+        &runtime,
+        message(&second, ClientKind::Connect, "connect-second"),
+        &viewer,
+    )
+    .await;
 
     let notification = runtime.notify(&first.session, "success", "saved").unwrap();
     for connection in [&mut first_connection, &mut second_connection] {

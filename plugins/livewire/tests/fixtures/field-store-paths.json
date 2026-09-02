@@ -1,0 +1,97 @@
+{
+  "comment": "setPath 合同的共享向量：Rust（schema/store.rs 的 apply_field_operation）与浏览器（dom/field-value.ts 的 setPath）各读同一份断言。每个 case 从空 store 开始，按 steps 顺序应用 path=value 并断言 store 相等。",
+  "cases": [
+    {
+      "name": "scalar_top_level",
+      "steps": [
+        { "path": "name", "value": "alice", "store": { "name": "alice" } },
+        { "path": "volume", "value": 42, "store": { "name": "alice", "volume": 42 } }
+      ]
+    },
+    {
+      "name": "nested_object_paths_create_intermediate_layers",
+      "steps": [
+        {
+          "path": "address.city",
+          "value": "Dubai",
+          "store": { "address": { "city": "Dubai" } }
+        },
+        {
+          "path": "address.zip",
+          "value": "00000",
+          "store": { "address": { "city": "Dubai", "zip": "00000" } }
+        }
+      ]
+    },
+    {
+      "name": "numeric_segments_descend_arrays",
+      "steps": [
+        {
+          "path": "members.0.email",
+          "value": "a@b.c",
+          "store": { "members": [ { "email": "a@b.c" } ] }
+        },
+        {
+          "path": "members.1.email",
+          "value": "d@e.f",
+          "store": { "members": [ { "email": "a@b.c" }, { "email": "d@e.f" } ] }
+        },
+        {
+          "path": "members.0.roles.0.active",
+          "value": true,
+          "store": {
+            "members": [
+              { "email": "a@b.c", "roles": [ { "active": true } ] },
+              { "email": "d@e.f" }
+            ]
+          }
+        },
+        {
+          "path": "members.0.roles.0.level",
+          "value": "admin",
+          "store": {
+            "members": [
+              { "email": "a@b.c", "roles": [ { "active": true, "level": "admin" } ] },
+              { "email": "d@e.f" }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "deep_mixed_containers_keep_existing_shapes",
+      "steps": [
+        {
+          "path": "grid.0.rows.1.active",
+          "value": true,
+          "store": { "grid": [ { "rows": [ {}, { "active": true } ] } ] }
+        },
+        {
+          "path": "grid.0.rows.1.label",
+          "value": "row",
+          "store": { "grid": [ { "rows": [ {}, { "active": true, "label": "row" } ] } ] }
+        }
+      ]
+    },
+    {
+      "name": "scalar_slot_at_array_terminal_never_grows_the_array",
+      "steps": [
+        {
+          "path": "tags",
+          "value": [ "rust", "web" ],
+          "store": { "tags": [ "rust", "web" ] }
+        },
+        {
+          "path": "tags.0",
+          "value": "kxed",
+          "store": { "tags": [ "kxed", "web" ] }
+        },
+        {
+          "path": "tags.9",
+          "value": "ignored",
+          "store": { "tags": [ "kxed", "web" ] }
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,8 @@
 use crate::Html;
 
+mod json_script;
+pub(crate) use json_script::json_script;
+
 #[doc(hidden)]
 pub fn append_html(output: &mut String, html: &Html) {
     output.push_str(html.as_str());

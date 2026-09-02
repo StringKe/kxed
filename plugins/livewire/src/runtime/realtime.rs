@@ -7,6 +7,7 @@ use std::time::Instant;
 
 impl LivewireRuntime {
     pub async fn push(&self, topic: &str, effect: Effect) -> Result<usize, RuntimeError> {
+        reject_remount(&effect)?;
         self.push_delivery(topic, EffectDelivery::new(effect)).await
     }
 
@@ -43,10 +44,13 @@ impl LivewireRuntime {
                 continue;
             };
             include_pages.retain(|page| {
-                state
-                    .pages
-                    .get(page)
-                    .is_some_and(|lease| lease.is_live(now, self.inner.config.resume_ttl))
+                state.pages.get(page).is_some_and(|lease| {
+                    lease.is_live(
+                        now,
+                        self.inner.config.resume_ttl,
+                        self.inner.config.connection_ttl,
+                    )
+                })
             });
             if include_pages.is_empty() {
                 continue;
@@ -61,7 +65,6 @@ impl LivewireRuntime {
         self.inner.register_delivery(&delivery);
         Ok(delivered)
     }
-
     pub async fn realtime(
         &self,
         topic: &str,
@@ -73,12 +76,17 @@ impl LivewireRuntime {
     }
 
     pub fn broadcast(&self, effect: Effect) -> Result<usize, RuntimeError> {
+        reject_remount(&effect)?;
         self.inner.check_effect(&effect)?;
         let sessions = self.inner.sessions.lock().expect("Livewire sessions");
         let mut delivered = 0;
         let now = Instant::now();
         for state in sessions.values() {
-            let include_pages = state.live_pages(now, self.inner.config.resume_ttl);
+            let include_pages = state.live_pages(
+                now,
+                self.inner.config.resume_ttl,
+                self.inner.config.connection_ttl,
+            );
             if include_pages.is_empty() {
                 continue;
             }
@@ -91,4 +99,11 @@ impl LivewireRuntime {
         }
         Ok(delivered)
     }
+}
+
+fn reject_remount(effect: &Effect) -> Result<(), RuntimeError> {
+    if matches!(effect, Effect::Remount { .. }) {
+        return Err(RuntimeError::InvalidResponse("remount effect"));
+    }
+    Ok(())
 }

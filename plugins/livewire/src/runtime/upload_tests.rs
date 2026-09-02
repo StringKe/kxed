@@ -93,3 +93,119 @@ async fn upload_rejects_unconfigured_storage_and_oversized_bodies() {
         Err(RuntimeError::UploadUnavailable)
     );
 }
+
+#[tokio::test]
+async fn upload_after_the_handler_wrote_bytes_reports_a_race_not_a_missing_page() {
+    let runtime = LivewireRuntime::default();
+    runtime
+        .page("/upload", || Counter {
+            value: 0,
+            dropped: Arc::new(AtomicBool::new(false)),
+        })
+        .unwrap();
+    let racer = runtime.clone();
+    runtime.upload_handler(UploadHandler::new(move |request| {
+        let racer = racer.clone();
+        let page = request.page.clone();
+        async move {
+            // handler 运行期间 page 被回收：字节已写出，副作用已发生。
+            let _ = racer.drop_page(&page).await;
+            Ok(UploadedFile {
+                token: "stored/avatar".to_string(),
+                name: request.name,
+                content_type: request.content_type,
+                size: request.bytes.len() as u64,
+            })
+        }
+    }));
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/upload", None, viewer.clone())
+        .await
+        .unwrap();
+    assert_eq!(
+        runtime
+            .upload(credentials(&mounted), b"png".to_vec(), &viewer)
+            .await,
+        Err(RuntimeError::UploadRaced)
+    );
+}
+
+#[tokio::test]
+async fn upload_authorize_and_commit_round_trip_through_the_pending_ticket_table() {
+    let runtime = LivewireRuntime::default();
+    runtime
+        .page("/upload", || Counter {
+            value: 0,
+            dropped: Arc::new(AtomicBool::new(false)),
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/upload", None, viewer.clone())
+        .await
+        .unwrap();
+    let ticket = runtime
+        .upload_authorize(&credentials(&mounted), &viewer, 3)
+        .await
+        .unwrap();
+    let uploaded = UploadedFile {
+        token: "stored/avatar".to_string(),
+        name: "头像.png".to_string(),
+        content_type: "image/png".to_string(),
+        size: 3,
+    };
+    runtime
+        .upload_commit(ticket, &uploaded, &viewer)
+        .await
+        .unwrap();
+    // 票据一次性：重放或未知票据都是 PageNotFound，供宿主走重挂路径。
+    assert_eq!(
+        runtime.upload_commit(ticket, &uploaded, &viewer).await,
+        Err(RuntimeError::PageNotFound)
+    );
+    assert_eq!(
+        runtime.upload_commit(42, &uploaded, &viewer).await,
+        Err(RuntimeError::PageNotFound)
+    );
+    // viewer 与 session 归属不一致时 authorize 拒绝。
+    assert_eq!(
+        runtime
+            .upload_authorize(&credentials(&mounted), &Viewer::authenticated("mallory"), 3)
+            .await,
+        Err(RuntimeError::Unauthorized)
+    );
+}
+
+#[tokio::test]
+async fn upload_authorize_refuses_new_tickets_when_the_pending_table_is_full() {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
+        max_pending_uploads: 1,
+        ..LivewireLimits::default()
+    })
+    .unwrap();
+    runtime
+        .page("/upload", || Counter {
+            value: 0,
+            dropped: Arc::new(AtomicBool::new(false)),
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/upload", None, viewer.clone())
+        .await
+        .unwrap();
+    runtime
+        .upload_authorize(&credentials(&mounted), &viewer, 3)
+        .await
+        .unwrap();
+    assert_eq!(
+        runtime
+            .upload_authorize(&credentials(&mounted), &viewer, 3)
+            .await,
+        Err(RuntimeError::ResourceLimit {
+            resource: "pending uploads",
+            limit: 1
+        })
+    );
+}

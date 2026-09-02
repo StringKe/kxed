@@ -12,6 +12,7 @@ pub struct RenderContext<'a> {
     schema_state: Option<&'a Value>,
     viewer: Option<&'a Viewer>,
     operation: RenderOperation,
+    restore: bool,
 }
 
 impl<'a> RenderContext<'a> {
@@ -23,6 +24,7 @@ impl<'a> RenderContext<'a> {
             schema_state: None,
             viewer: None,
             operation: RenderOperation::Direct,
+            restore: false,
         }
     }
 
@@ -38,6 +40,7 @@ impl<'a> RenderContext<'a> {
             schema_state: None,
             viewer: None,
             operation: RenderOperation::Direct,
+            restore: false,
         }
     }
 
@@ -54,7 +57,13 @@ impl<'a> RenderContext<'a> {
             schema_state: Some(schema_state),
             viewer: Some(viewer),
             operation,
+            restore: self.restore,
         }
+    }
+
+    pub(crate) const fn restore_enabled(mut self, enabled: bool) -> Self {
+        self.restore = enabled;
+        self
     }
 
     pub const fn component_id(&self) -> &'a str {
@@ -82,9 +91,13 @@ impl<'a> RenderContext<'a> {
 
     pub fn render(&self, component: impl SchemaComponent) -> Html {
         let context = match (self.schema_state, self.viewer) {
-            (Some(state), Some(viewer)) => {
-                ClosureCtx::for_render(self.validation_errors, state, viewer, self.operation)
-            }
+            (Some(state), Some(viewer)) => ClosureCtx::for_render(
+                self.validation_errors,
+                state,
+                viewer,
+                self.operation,
+                self.restore,
+            ),
             _ => ClosureCtx::with_validation("", None, self.validation_errors),
         };
         component.render_schema(&context)

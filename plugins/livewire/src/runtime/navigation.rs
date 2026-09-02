@@ -1,5 +1,5 @@
 use super::delivery::EffectDelivery;
-use super::{navigation_target, LivewireRuntime, MountedPage};
+use super::{navigation_target, LivewireRuntime, MountReason, MountedPage};
 use crate::{
     Assets, CommandError, Dispatch, Effect, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
@@ -64,9 +64,16 @@ impl LivewireRuntime {
         old_page: &str,
     ) -> Result<MountedPage, RuntimeError> {
         let (path, query) = navigation_target(url)?;
-        self.mount_internal(path, query, viewer, Some(session), Some(old_page))
-            .await
-            .map_err(RuntimeError::Navigation)
+        self.mount_internal(
+            path,
+            query,
+            viewer,
+            Some(session),
+            Some(old_page),
+            MountReason::Navigate,
+        )
+        .await
+        .map_err(RuntimeError::Navigation)
     }
 
     pub(super) async fn complete_navigation(
@@ -125,7 +132,7 @@ pub(super) fn navigation_response(
         },
     ];
     effects.extend(payload.effects.iter().filter_map(|effect| match effect {
-        Effect::Navigate { .. } | Effect::Redirect { .. } => None,
+        Effect::Navigate { .. } | Effect::Redirect { .. } | Effect::Remount { .. } => None,
         Effect::Morph { target, .. }
             if target == old_page
                 || target == &mounted.page

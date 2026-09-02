@@ -250,9 +250,20 @@ fn effect_fields(
             budget.field(name, 3, MAX_BROWSER_WIRE_FIELD_BYTES, false, "effect name")?;
             budget.json(payload, 3)
         }
+        // Remount 只由框架合成，reason 是两值枚举，序列化体积固定为两字段。
+        Effect::Remount { .. } => Ok(()),
         Effect::Custom { kind, payload } => {
             check_text(kind, MAX_BROWSER_EFFECT_KIND_BYTES, false, "effect kind")?;
-            if ["morph", "redirect", "navigate", "validation", "event"].contains(&kind.as_str()) {
+            if [
+                "morph",
+                "redirect",
+                "navigate",
+                "validation",
+                "event",
+                "remount",
+            ]
+            .contains(&kind.as_str())
+            {
                 return invalid("custom effect kind");
             }
             budget.json(payload, 3)

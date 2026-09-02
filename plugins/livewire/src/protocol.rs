@@ -3,7 +3,7 @@ mod effect;
 mod limits;
 
 pub use client::{ClientKind, ClientMessage, ComponentCall, ComponentUpdate};
-pub use effect::{Dispatch, Effect, ServerMessage};
+pub use effect::{Dispatch, Effect, RemountReason, ServerMessage};
 pub use limits::{
     DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS, DEFAULT_MAX_RESPONSE_BYTES, MAX_BROWSER_ASSETS,
     MAX_BROWSER_ASSET_KEY_BYTES, MAX_BROWSER_DISPATCHES, MAX_BROWSER_DISPATCH_PARAMS,
@@ -12,7 +12,7 @@ pub use limits::{
     MAX_BROWSER_JSON_OBJECT_PROPERTIES, MAX_BROWSER_JSON_STRING_BYTES, MAX_BROWSER_OPERATIONS,
     MAX_BROWSER_RESPONSE_BYTES, MAX_BROWSER_RESPONSE_CHUNKS, MAX_BROWSER_RETURNS,
     MAX_BROWSER_SAFE_INTEGER, MAX_BROWSER_URL_BYTES, MAX_BROWSER_WIRE_FIELD_BYTES,
-    MAX_CLIENT_MESSAGE_BYTES, PROTOCOL_VERSION,
+    MAX_CLIENT_MESSAGE_BYTES, MAX_REMOUNT_TARGET_BYTES, PROTOCOL_VERSION,
 };
 
 use std::fmt::{Display, Formatter};
@@ -45,7 +45,7 @@ impl Display for ProtocolError {
                 write!(formatter, "Livewire field {field} must not be empty")
             }
             Self::FieldTooLong(field) => {
-                write!(formatter, "Livewire field {field} exceeds 256 bytes")
+                write!(formatter, "Livewire field {field} exceeds its byte limit")
             }
             Self::MessageTooLarge { limit } => {
                 write!(formatter, "Livewire message exceeds {limit} bytes")

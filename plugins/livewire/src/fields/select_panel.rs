@@ -13,6 +13,7 @@ pub(super) struct ComboboxState<'a> {
     pub searchable: bool,
     pub remote_search: bool,
     pub search_value: &'a str,
+    pub multiple: bool,
 }
 
 pub(super) fn render_combobox(
@@ -28,6 +29,7 @@ pub(super) fn render_combobox(
         searchable,
         remote_search,
         search_value,
+        multiple,
     } = state;
     let mut search = HtmlInput::new()
         .class(ElementKind::OptionsSearch.default_classes())
@@ -61,6 +63,12 @@ pub(super) fn render_combobox(
             searchable && !remote_search,
         ));
     }
+    // 多选值以逗号拼接进 hidden input；恢复期浏览器按 array 形状拆分，
+    // 不加标记会把 "a,b" 当成单个字符串写回 store。
+    let mut hidden_control = control;
+    if ctx.restore_enabled() && multiple {
+        hidden_control = hidden_control.data("livewire-value", "array");
+    }
     let mut panel = HtmlDiv::new()
         .class(ElementKind::SelectPanel.default_classes())
         .attr(
@@ -73,7 +81,7 @@ pub(super) fn render_combobox(
         .child(search)
         .child(
             HtmlInput::new()
-                .with_attributes(control)
+                .with_attributes(hidden_control)
                 .id(name)
                 .r#type("hidden")
                 .name(name)

@@ -36,6 +36,7 @@ impl RuntimeInner {
                 PageLease {
                     last_seen: Instant::now(),
                     active_connections: 0,
+                    connection_seen: Instant::now(),
                 },
             );
             return Ok(session.to_string());
@@ -54,6 +55,7 @@ impl RuntimeInner {
             PageLease {
                 last_seen: Instant::now(),
                 active_connections: 0,
+                connection_seen: Instant::now(),
             },
         );
         let previous = sessions.insert(

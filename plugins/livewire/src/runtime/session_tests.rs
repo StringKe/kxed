@@ -1,3 +1,4 @@
+use super::connection_tests::connect_attached;
 use super::*;
 use crate::{ComponentCall, ComponentFuture, Html};
 use serde_json::json;
@@ -80,10 +81,12 @@ async fn notification_mailbox_survives_pages_in_the_same_session() {
             .to_string(),
         effect => panic!("expected notification, got {effect:?}"),
     };
-    let connected = runtime
-        .connect(message(&second, ClientKind::Connect, "connect"), &viewer)
-        .await
-        .unwrap();
+    let connected = connect_attached(
+        &runtime,
+        message(&second, ClientKind::Connect, "connect"),
+        &viewer,
+    )
+    .await;
     assert!(
         matches!(&connected.response.effects[0], Effect::Morph { html, .. } if html.contains(&id))
     );
@@ -121,25 +124,24 @@ async fn navigation_drops_old_toasts_but_new_page_keeps_receiving_notifications(
     assert!(
         matches!(&navigated.effects[1], Effect::Morph { target, html } if target == "livewire-notifications" && !html.contains("data-notification-id"))
     );
-    let connected = runtime
-        .connect(
-            ClientMessage {
-                version: PROTOCOL_VERSION,
-                connection: navigated.connection.clone().unwrap(),
-                page: navigated.page.clone(),
-                csrf: navigated.csrf.clone().unwrap(),
-                revision: navigated.revision,
-                event_id: "connect-new-page".to_string(),
-                kind: ClientKind::Connect,
-                target: "connect".to_string(),
-                payload: json!({}),
-                updates: Vec::new(),
-                calls: Vec::new(),
-            },
-            &viewer,
-        )
-        .await
-        .unwrap();
+    let connected = connect_attached(
+        &runtime,
+        ClientMessage {
+            version: PROTOCOL_VERSION,
+            connection: navigated.connection.clone().unwrap(),
+            page: navigated.page.clone(),
+            csrf: navigated.csrf.clone().unwrap(),
+            revision: navigated.revision,
+            event_id: "connect-new-page".to_string(),
+            kind: ClientKind::Connect,
+            target: "connect".to_string(),
+            payload: json!({}),
+            updates: Vec::new(),
+            calls: Vec::new(),
+        },
+        &viewer,
+    )
+    .await;
     assert!(connected.response.effects.is_empty());
 
     let notification = runtime

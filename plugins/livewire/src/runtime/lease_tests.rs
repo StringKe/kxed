@@ -101,3 +101,91 @@ async fn websocket_navigation_moves_the_connection_lease_to_the_new_page() {
         Err(RuntimeError::PageNotFound)
     );
 }
+
+#[tokio::test]
+async fn stale_connections_only_survive_through_their_connection_freshness() {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
+        resume_ttl: Duration::from_secs(1),
+        connection_ttl: Duration::from_millis(50),
+        ..LivewireLimits::default()
+    })
+    .unwrap();
+    runtime.page("/a", || Subscribed).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/a", None, viewer.clone()).await.unwrap();
+    runtime
+        .connect(message(&mounted, ClientKind::Connect, "connect"), &viewer)
+        .await
+        .unwrap();
+
+    // last_seen 过期但连接新鲜：活跃连接继续保活。
+    runtime
+        .inner
+        .sessions
+        .lock()
+        .unwrap()
+        .get_mut(&mounted.session)
+        .unwrap()
+        .pages
+        .get_mut(&mounted.page)
+        .unwrap()
+        .last_seen = Instant::now() - Duration::from_secs(2);
+    assert_eq!(runtime.sweep_expired().await, 0);
+
+    // keepalive 停止后 page 已到死线：宿主的一次 touch_connection 即可复活。
+    let stale = Instant::now() - Duration::from_secs(10);
+    {
+        let mut sessions = runtime.inner.sessions.lock().unwrap();
+        let lease = sessions
+            .get_mut(&mounted.session)
+            .unwrap()
+            .pages
+            .get_mut(&mounted.page)
+            .unwrap();
+        lease.connection_seen = stale;
+        lease.last_seen = stale;
+    }
+    runtime
+        .touch_connection(&mounted.session, &mounted.page)
+        .unwrap();
+    assert_eq!(runtime.sweep_expired().await, 0);
+
+    // 没有后续 keepalive 也没有命令流量：connection_ttl 到期后不再被活跃连接保活。
+    runtime
+        .inner
+        .sessions
+        .lock()
+        .unwrap()
+        .get_mut(&mounted.session)
+        .unwrap()
+        .pages
+        .get_mut(&mounted.page)
+        .unwrap()
+        .connection_seen = Instant::now() - Duration::from_millis(60);
+    assert_eq!(runtime.sweep_expired().await, 1);
+    assert!(!runtime
+        .inner
+        .pages
+        .lock()
+        .unwrap()
+        .contains_key(&mounted.page));
+}
+
+#[tokio::test]
+async fn touch_connection_requires_a_live_session_and_page() {
+    let runtime = LivewireRuntime::default();
+    runtime.page("/a", || Subscribed).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/a", None, viewer.clone()).await.unwrap();
+    assert_eq!(
+        runtime.touch_connection("ghost", &mounted.page),
+        Err(RuntimeError::SessionNotFound)
+    );
+    assert_eq!(
+        runtime.touch_connection(&mounted.session, "ghost"),
+        Err(RuntimeError::PageNotFound)
+    );
+    runtime
+        .touch_connection(&mounted.session, &mounted.page)
+        .unwrap();
+}

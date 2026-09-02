@@ -2,6 +2,16 @@ use super::Viewer;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+/// 本次 mount 的触发来源。业务据此在 Remount 时抑制 mount() 的一次性副作用
+/// （写草稿行、占号、审计），因为重挂不等于业务首次初始化。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MountReason {
+    Initial,
+    Navigate,
+    Remount,
+}
+
 pub struct MountContext<'a> {
     path: String,
     route_pattern: Arc<str>,
@@ -9,6 +19,7 @@ pub struct MountContext<'a> {
     query: Option<String>,
     viewer: &'a Viewer,
     topics: Vec<String>,
+    reason: MountReason,
 }
 
 impl<'a> MountContext<'a> {
@@ -18,6 +29,7 @@ impl<'a> MountContext<'a> {
         params: BTreeMap<String, String>,
         query: Option<&str>,
         viewer: &'a Viewer,
+        reason: MountReason,
     ) -> Self {
         Self {
             path: path.to_string(),
@@ -26,7 +38,12 @@ impl<'a> MountContext<'a> {
             query: query.map(str::to_string),
             viewer,
             topics: Vec::new(),
+            reason,
         }
+    }
+
+    pub fn reason(&self) -> MountReason {
+        self.reason
     }
 
     pub fn path(&self) -> &str {

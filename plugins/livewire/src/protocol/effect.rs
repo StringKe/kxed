@@ -1,7 +1,7 @@
 use super::limits::MAX_BROWSER_EFFECT_KIND_BYTES;
 use super::ProtocolError;
 use serde::ser::SerializeMap;
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -34,13 +34,44 @@ pub struct Dispatch {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Effect {
-    Morph { target: String, html: String },
-    Redirect { url: String },
-    Navigate { url: String },
-    Validation { errors: Value },
-    Event { name: String, payload: Value },
-    Custom { kind: String, payload: Value },
+    Morph {
+        target: String,
+        html: String,
+    },
+    Redirect {
+        url: String,
+    },
+    Navigate {
+        url: String,
+    },
+    Validation {
+        errors: Value,
+    },
+    Event {
+        name: String,
+        payload: Value,
+    },
+    /// 宿主 incarnation 已消失，浏览器必须带表单态原地重挂。reason 只用于观测，
+    /// 浏览器不按 reason 分支；该变体由框架合成，业务入口全部被拒绝。
+    Remount {
+        reason: RemountReason,
+    },
+    Custom {
+        kind: String,
+        payload: Value,
+    },
+}
+
+/// 触发重挂的宿主侧证据。Gone 表示 owner incarnation 确认消失，Unavailable 表示
+/// 宿主暂时无法继续服务当前 page（drain、远端附件失效等）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum RemountReason {
+    Gone,
+    Unavailable,
 }
 
 impl Effect {
@@ -49,7 +80,16 @@ impl Effect {
         if kind.is_empty() || kind.len() > MAX_BROWSER_EFFECT_KIND_BYTES {
             return Err(ProtocolError::InvalidEffectKind);
         }
-        if ["morph", "redirect", "navigate", "validation", "event"].contains(&kind.as_str()) {
+        if [
+            "morph",
+            "redirect",
+            "navigate",
+            "validation",
+            "event",
+            "remount",
+        ]
+        .contains(&kind.as_str())
+        {
             return Err(ProtocolError::ReservedEffectKind);
         }
         Ok(Self::Custom { kind, payload })
@@ -66,6 +106,7 @@ impl Serialize for Effect {
             Self::Redirect { .. }
             | Self::Navigate { .. }
             | Self::Validation { .. }
+            | Self::Remount { .. }
             | Self::Custom { .. } => 2,
         };
         let mut map = serializer.serialize_map(Some(fields))?;
@@ -91,6 +132,10 @@ impl Serialize for Effect {
                 map.serialize_entry("kind", "event")?;
                 map.serialize_entry("name", name)?;
                 map.serialize_entry("payload", payload)?;
+            }
+            Self::Remount { reason } => {
+                map.serialize_entry("kind", "remount")?;
+                map.serialize_entry("reason", reason)?;
             }
             Self::Custom { kind, payload } => {
                 map.serialize_entry("kind", kind)?;

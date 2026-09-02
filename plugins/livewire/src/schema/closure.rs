@@ -21,6 +21,7 @@ pub struct ClosureCtx<'a> {
     schema_state: Option<&'a Value>,
     viewer: Option<&'a Viewer>,
     operation: RenderOperation,
+    restore: bool,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -33,6 +34,7 @@ impl<'a> ClosureCtx<'a> {
             schema_state: None,
             viewer: None,
             operation: RenderOperation::Direct,
+            restore: false,
         }
     }
 
@@ -45,6 +47,7 @@ impl<'a> ClosureCtx<'a> {
             schema_state: None,
             viewer: None,
             operation: RenderOperation::Direct,
+            restore: false,
         }
     }
 
@@ -61,6 +64,7 @@ impl<'a> ClosureCtx<'a> {
             schema_state: None,
             viewer: None,
             operation: RenderOperation::Direct,
+            restore: false,
         }
     }
 
@@ -69,6 +73,7 @@ impl<'a> ClosureCtx<'a> {
         schema_state: &'a Value,
         viewer: &'a Viewer,
         operation: RenderOperation,
+        restore: bool,
     ) -> Self {
         Self {
             name: "",
@@ -78,6 +83,7 @@ impl<'a> ClosureCtx<'a> {
             schema_state: Some(schema_state),
             viewer: Some(viewer),
             operation,
+            restore,
         }
     }
 
@@ -94,6 +100,7 @@ impl<'a> ClosureCtx<'a> {
             schema_state: self.schema_state,
             viewer: self.viewer,
             operation: self.operation,
+            restore: self.restore,
         }
     }
 
@@ -115,6 +122,11 @@ impl<'a> ClosureCtx<'a> {
 
     pub const fn operation(&self) -> RenderOperation {
         self.operation
+    }
+
+    /// 恢复开关是否开启：开启时 schema 控件渲染 restore 标记，浏览器据此回传表单态。
+    pub const fn restore_enabled(&self) -> bool {
+        self.restore
     }
 
     pub fn get(&self, path: &str) -> Option<&'a Value> {
@@ -140,6 +152,7 @@ impl<'a> ClosureCtx<'a> {
             schema_state: self.schema_state,
             viewer: self.viewer,
             operation: self.operation,
+            restore: self.restore,
         }
     }
 
@@ -300,7 +313,7 @@ mod tests {
         let state =
             serde_json::json!({"status": "active", "address": {"city": "Dubai"}, "rows": [7]});
         let viewer = Viewer::authenticated("alice");
-        let root = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Event);
+        let root = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Event, false);
         let ctx = root.for_field("name", Some("Alice"));
 
         assert_eq!(ctx.get("status").and_then(Value::as_str), Some("active"));

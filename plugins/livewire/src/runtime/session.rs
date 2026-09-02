@@ -2,6 +2,7 @@ mod registry;
 
 use super::delivery::EffectDelivery;
 use super::lease::PageLease;
+use super::remount::connect_remount_signal;
 use super::{LivewireRuntime, RuntimeError};
 use crate::{
     Assets, ClientKind, ClientMessage, Effect, Notification, ServerMessage, Viewer,
@@ -19,10 +20,15 @@ pub(super) struct SessionState {
 }
 
 impl SessionState {
-    pub(super) fn live_pages(&self, now: Instant, ttl: std::time::Duration) -> HashSet<String> {
+    pub(super) fn live_pages(
+        &self,
+        now: Instant,
+        ttl: std::time::Duration,
+        connection_ttl: std::time::Duration,
+    ) -> HashSet<String> {
         self.pages
             .iter()
-            .filter(|(_, lease)| lease.is_live(now, ttl))
+            .filter(|(_, lease)| lease.is_live(now, ttl, connection_ttl))
             .map(|(page, _)| page.clone())
             .collect()
     }
@@ -59,11 +65,21 @@ impl SessionPush {
     }
 }
 
+#[derive(Debug)]
 pub struct ConnectedPage {
     pub page: String,
     pub session: String,
     pub response: ServerMessage,
     pub receiver: broadcast::Receiver<SessionPush>,
+}
+
+/// WS 握手的结果。Remount 携带一条已通过预算校验的合成响应，宿主把它作为
+/// WS 帧发给浏览器后正常关闭；Attached 保持既有握手语义。
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum ConnectOutcome {
+    Attached(ConnectedPage),
+    Remount(ServerMessage),
 }
 
 impl Default for LivewireRuntime {
@@ -77,7 +93,7 @@ impl LivewireRuntime {
         &self,
         message: ClientMessage,
         viewer: &Viewer,
-    ) -> Result<ConnectedPage, RuntimeError> {
+    ) -> Result<ConnectOutcome, RuntimeError> {
         message
             .validate_with_limits(
                 self.inner.config.max_request_bytes,
@@ -94,8 +110,17 @@ impl LivewireRuntime {
             .lock()
             .expect("Livewire pages")
             .get(&message.page)
-            .cloned()
-            .ok_or(RuntimeError::PageNotFound)?;
+            .cloned();
+        let Some(page) = page else {
+            // recovery 关闭时保持既有的 PageNotFound 语义，N=1 的响应逐字节不变；
+            // 开启时死 page 转成一条可回显的 Remount 帧，浏览器带表单态原地重挂。
+            if self.inner.recovery_enabled() {
+                let signal = connect_remount_signal(&message);
+                self.inner.check_response(&signal)?;
+                return Ok(ConnectOutcome::Remount(signal));
+            }
+            return Err(RuntimeError::PageNotFound);
+        };
         let page_state = page.lock().await;
         if page_state.connection != message.connection
             || page_state.csrf != message.csrf
@@ -160,13 +185,28 @@ impl LivewireRuntime {
             .get_mut(&message.page)
             .ok_or(RuntimeError::PageNotFound)?;
         lease.last_seen = Instant::now();
+        lease.connection_seen = Instant::now();
         lease.active_connections = lease.active_connections.saturating_add(1);
-        Ok(ConnectedPage {
+        Ok(ConnectOutcome::Attached(ConnectedPage {
             page: message.page.clone(),
             session: page_state.session.clone(),
             response,
             receiver,
-        })
+        }))
+    }
+
+    /// 刷新活跃连接的可达时刻。宿主在本地 WS 每帧与远端 keepalive 上调用；
+    /// 长时间无帧的连接到期后 page 不再被 `active_connections` 无条件保活。
+    pub fn touch_connection(&self, session: &str, page: &str) -> Result<(), RuntimeError> {
+        let mut sessions = self.inner.sessions.lock().expect("Livewire sessions");
+        let lease = sessions
+            .get_mut(session)
+            .ok_or(RuntimeError::SessionNotFound)?
+            .pages
+            .get_mut(page)
+            .ok_or(RuntimeError::PageNotFound)?;
+        lease.connection_seen = Instant::now();
+        Ok(())
     }
 
     pub fn disconnect(&self, session: &str, page: &str) {
@@ -207,6 +247,7 @@ impl LivewireRuntime {
             .ok_or(RuntimeError::PageNotFound)?;
         new.active_connections = new.active_connections.saturating_add(1);
         new.last_seen = Instant::now();
+        new.connection_seen = Instant::now();
         Ok(())
     }
 }

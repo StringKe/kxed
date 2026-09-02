@@ -60,6 +60,17 @@ impl LiveComponent for DroppedPage {
     }
 }
 
+pub(super) async fn connect_attached(
+    runtime: &LivewireRuntime,
+    message: ClientMessage,
+    viewer: &Viewer,
+) -> ConnectedPage {
+    match runtime.connect(message, viewer).await.unwrap() {
+        ConnectOutcome::Attached(page) => page,
+        ConnectOutcome::Remount(_) => panic!("expected attached page"),
+    }
+}
+
 fn connect_message(mounted: &MountedPage) -> ClientMessage {
     ClientMessage {
         version: PROTOCOL_VERSION,
@@ -86,10 +97,7 @@ async fn active_connection_prevents_expiry_until_disconnect() {
     runtime.page("/page", || Page).unwrap();
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime.mount("/page", None, viewer.clone()).await.unwrap();
-    let connected = runtime
-        .connect(connect_message(&mounted), &viewer)
-        .await
-        .unwrap();
+    let connected = connect_attached(&runtime, connect_message(&mounted), &viewer).await;
     runtime
         .inner
         .sessions
@@ -169,10 +177,7 @@ async fn pushed_effect_uses_the_current_page_revision() {
     runtime.page("/page", || Page).unwrap();
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime.mount("/page", None, viewer.clone()).await.unwrap();
-    let mut connected = runtime
-        .connect(connect_message(&mounted), &viewer)
-        .await
-        .unwrap();
+    let mut connected = connect_attached(&runtime, connect_message(&mounted), &viewer).await;
     let mut mutation = connect_message(&mounted);
     mutation.kind = ClientKind::Event;
     mutation.event_id = "post-1".to_string();
@@ -220,13 +225,10 @@ async fn one_connected_page_does_not_keep_a_disconnected_sibling_alive() {
         .mount_in_session("/lease", None, viewer.clone(), Some(&first.session))
         .await
         .unwrap();
-    let mut first_connection = runtime
-        .connect(connect_message(&first), &viewer)
-        .await
-        .unwrap();
+    let mut first_connection = connect_attached(&runtime, connect_message(&first), &viewer).await;
     let mut second_connect = connect_message(&second);
     second_connect.event_id = "connect-2".to_string();
-    let mut second_connection = runtime.connect(second_connect, &viewer).await.unwrap();
+    let mut second_connection = connect_attached(&runtime, second_connect, &viewer).await;
     runtime.disconnect(&second.session, &second.page);
     runtime
         .inner

@@ -6,7 +6,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 mod mount;
-pub use mount::MountContext;
+pub use mount::{MountContext, MountReason};
 
 pub type ComponentFuture<'a, T = Result<(), String>> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
@@ -161,6 +161,9 @@ impl<'a> EventContext<'a> {
     pub fn effect(&mut self, effect: Effect) {
         match effect {
             Effect::Navigate { url } => self.navigate(url),
+            // Remount 是框架控制信号：业务伪造它等于构造一个无凭据的换页写入端点，
+            // 在事件管线入口静默丢弃，push/broadcast 路径另行返回错误。
+            Effect::Remount { .. } => {}
             effect => self.effects.push(effect),
         }
     }

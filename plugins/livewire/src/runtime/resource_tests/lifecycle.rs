@@ -6,6 +6,7 @@ async fn mount_limits_html_assets_and_recoverable_pages_without_leaking_componen
     let runtime = LivewireRuntime::try_new(LivewireLimits {
         max_pages_per_session: 1,
         max_html_bytes: 256,
+        max_store_bytes: 256,
         max_assets_per_response: 1,
         ..LivewireLimits::default()
     })
@@ -57,6 +58,7 @@ async fn oversized_event_navigation_keeps_the_old_page_and_does_not_commit_a_new
     let runtime = LivewireRuntime::try_new(LivewireLimits {
         max_response_bytes: 8 * 1024,
         max_html_bytes: 4 * 1024,
+        max_store_bytes: 4 * 1024,
         ..LivewireLimits::default()
     })
     .unwrap();

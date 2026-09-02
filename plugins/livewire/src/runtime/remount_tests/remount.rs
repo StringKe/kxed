@@ -1,0 +1,177 @@
+use super::super::*;
+use super::support::*;
+use crate::{ClientKind, RemountReason};
+use serde_json::json;
+use std::sync::{Arc, Mutex};
+
+#[tokio::test]
+async fn remount_rebuilds_the_page_with_restored_form_state() {
+    let runtime = form_runtime(Arc::new(Mutex::new(Vec::new())));
+    let viewer = Viewer::anonymous();
+    let dead = runtime.mount("/form", None, viewer.clone()).await.unwrap();
+    let event = crate::ClientMessage {
+        version: crate::PROTOCOL_VERSION,
+        connection: dead.connection.clone(),
+        page: dead.page.clone(),
+        csrf: dead.csrf.clone(),
+        revision: 0,
+        event_id: "e1".to_string(),
+        kind: ClientKind::Event,
+        target: "field:name".to_string(),
+        payload: json!({"value": "alice"}),
+        updates: vec![field_update("field:name", json!("alice"))],
+        calls: Vec::new(),
+    };
+    runtime.handle(event, &viewer).await.unwrap();
+
+    // 旧 page 仍注册在 session 里：重挂产物必须继承同一个 session。
+    let remounted = runtime
+        .remount(
+            remount_message(
+                &dead.page,
+                3,
+                "r1",
+                "/form?reply=1",
+                vec![
+                    field_update("field:name", json!("restored")),
+                    field_update("field:note", json!("typed")),
+                ],
+            ),
+            &viewer,
+            Some(&dead.session),
+        )
+        .await
+        .unwrap();
+    assert!(!remounted.session_changed);
+    assert_eq!(remounted.session, dead.session);
+    assert_eq!(remounted.restored, 2);
+    let response = &remounted.response;
+    assert_ne!(response.page, dead.page);
+    assert_eq!(response.revision, 0);
+    assert_eq!(response.event_id.as_deref(), Some("r1"));
+    assert!(response.connection.is_some() && response.csrf.is_some());
+    assert!(matches!(
+        &response.effects[..],
+        [Effect::Morph { target, .. }] if target == &dead.page
+    ));
+    let html = morph_html(response);
+    assert!(html.contains(STORE_SCRIPT));
+    assert!(html.contains("\"name\":\"restored\""));
+    assert!(html.contains("\"note\":\"typed\""));
+    assert!(html.contains("value=\"restored\""));
+    // 旧 page 让位：registry 里只剩重挂产物。
+    let pages = runtime.inner.pages.lock().unwrap();
+    assert!(!pages.contains_key(&dead.page));
+    assert!(pages.contains_key(&response.page));
+}
+
+#[tokio::test]
+async fn remount_forks_a_fresh_session_when_the_cookie_is_dead() {
+    let runtime = form_runtime(Arc::new(Mutex::new(Vec::new())));
+    let viewer = Viewer::anonymous();
+    let remounted = runtime
+        .remount(
+            remount_message("dead-page-token", 0, "r1", "/form", Vec::new()),
+            &viewer,
+            Some("not-a-real-session"),
+        )
+        .await
+        .unwrap();
+    assert!(remounted.session_changed);
+    assert_ne!(remounted.session, "not-a-real-session");
+    assert_eq!(remounted.restored, 0);
+}
+
+#[tokio::test]
+async fn remount_rejects_updates_outside_the_field_namespace() {
+    let runtime = form_runtime(Arc::new(Mutex::new(Vec::new())));
+    let viewer = Viewer::anonymous();
+    let error = runtime
+        .remount(
+            remount_message(
+                "dead-page-token",
+                0,
+                "r1",
+                "/form",
+                vec![field_update("component.value", json!("x"))],
+            ),
+            &viewer,
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error, RuntimeError::InvalidMessage);
+    // 防御失败后不留下半注册的 page。
+    assert!(runtime.inner.pages.lock().unwrap().is_empty());
+    assert!(runtime.inner.sessions.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn connect_on_dead_page_sends_an_echoing_remount_frame_when_recovery_is_on() {
+    let runtime = form_runtime(Arc::new(Mutex::new(Vec::new())));
+    let viewer = Viewer::anonymous();
+    let dead = runtime.mount("/form", None, viewer.clone()).await.unwrap();
+    runtime.drop_page(&dead.page).await.unwrap();
+    let message = remount_message(&dead.page, 7, "c1", "/form", Vec::new());
+    let message = crate::ClientMessage {
+        kind: ClientKind::Connect,
+        target: "connect".to_string(),
+        connection: dead.connection.clone(),
+        csrf: dead.csrf.clone(),
+        ..message
+    };
+    match runtime.connect(message, &viewer).await.unwrap() {
+        ConnectOutcome::Remount(signal) => {
+            assert_eq!(signal.page, dead.page);
+            assert_eq!(signal.revision, 7);
+            assert_eq!(
+                serde_json::to_value(&signal.effects).unwrap(),
+                json!([{ "kind": "remount", "reason": "gone" }])
+            );
+        }
+        ConnectOutcome::Attached(_) => panic!("dead page must not attach"),
+    }
+}
+
+#[tokio::test]
+async fn forged_remount_effects_never_reach_the_browser() {
+    let runtime = form_runtime(Arc::new(Mutex::new(Vec::new())));
+    assert_eq!(
+        runtime
+            .push(
+                "public:x",
+                Effect::Remount {
+                    reason: RemountReason::Gone
+                }
+            )
+            .await,
+        Err(RuntimeError::InvalidResponse("remount effect"))
+    );
+    assert_eq!(
+        runtime.broadcast(Effect::Remount {
+            reason: RemountReason::Unavailable
+        }),
+        Err(RuntimeError::InvalidResponse("remount effect"))
+    );
+    // Effect::Custom 字段是 pub，outbound 的保留字校验是最后一道防线。
+    let forged = ServerMessage {
+        version: crate::PROTOCOL_VERSION,
+        page: "p".to_string(),
+        connection: None,
+        csrf: None,
+        event_id: None,
+        revision: 0,
+        returns: Vec::new(),
+        dispatches: Vec::new(),
+        error: None,
+        assets: Vec::new(),
+        effects: vec![Effect::Custom {
+            kind: "remount".to_string(),
+            payload: json!({}),
+        }],
+    };
+    assert_eq!(
+        runtime.encode_response(&forged),
+        Err(RuntimeError::InvalidResponse("custom effect kind"))
+    );
+}

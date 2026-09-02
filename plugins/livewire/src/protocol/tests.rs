@@ -95,4 +95,75 @@ fn custom_effect_serializes_with_its_registered_kind() {
         Effect::custom("morph", Value::Null),
         Err(ProtocolError::ReservedEffectKind)
     ));
+    assert!(matches!(
+        Effect::custom("remount", Value::Null),
+        Err(ProtocolError::ReservedEffectKind)
+    ));
+}
+
+#[test]
+fn remount_effect_serializes_as_a_two_field_control_signal() {
+    assert_eq!(
+        serde_json::to_value(Effect::Remount {
+            reason: crate::RemountReason::Gone
+        })
+        .unwrap(),
+        serde_json::json!({"kind": "remount", "reason": "gone"})
+    );
+    assert_eq!(
+        serde_json::to_value(Effect::Remount {
+            reason: crate::RemountReason::Unavailable
+        })
+        .unwrap(),
+        serde_json::json!({"kind": "remount", "reason": "unavailable"})
+    );
+}
+
+#[test]
+fn remount_accepts_field_updates_and_a_long_navigation_target() {
+    let updates = r#"[{"path":"field:name","value":"alice"},{"path":"field:members.0.email","value":"a@b.c"}]"#;
+    let long_target = format!("/list?{}", "f=x&".repeat(200));
+    assert!(long_target.len() > 256 && long_target.len() <= MAX_REMOUNT_TARGET_BYTES);
+    let input = r#"{"version":1,"connection":"c","page":"dead","csrf":"x","revision":0,"event_id":"e","kind":"remount","target":"TARGET","updates":UPDATES}"#
+        .replace("TARGET", &long_target)
+        .replace("UPDATES", updates);
+    let message = ClientMessage::decode(input.as_bytes()).unwrap();
+    assert_eq!(message.kind, ClientKind::Remount);
+    assert_eq!(message.updates.len(), 2);
+}
+
+#[test]
+fn remount_rejects_calls_and_updates_outside_the_field_namespace() {
+    let with_calls = br#"{"version":1,"connection":"c","page":"dead","csrf":"x","revision":0,"event_id":"e","kind":"remount","target":"/form","calls":[{"method":"save"}]}"#;
+    assert!(matches!(
+        ClientMessage::decode(with_calls),
+        Err(ProtocolError::InvalidOperations)
+    ));
+    let with_plain_update = br#"{"version":1,"connection":"c","page":"dead","csrf":"x","revision":0,"event_id":"e","kind":"remount","target":"/form","updates":[{"path":"component.value","value":1}]}"#;
+    assert!(matches!(
+        ClientMessage::decode(with_plain_update),
+        Err(ProtocolError::InvalidOperations)
+    ));
+}
+
+#[test]
+fn remount_target_budget_applies_only_to_remount() {
+    let long_target = format!("/list?{}", "f=x&".repeat(200));
+    assert!(long_target.len() > 256);
+    let remount = r#"{"version":1,"connection":"c","page":"dead","csrf":"x","revision":0,"event_id":"e","kind":"remount","target":"TARGET"}"#
+        .replace("TARGET", &long_target);
+    assert!(ClientMessage::decode(remount.as_bytes()).is_ok());
+    let event = r#"{"version":1,"connection":"c","page":"p","csrf":"x","revision":0,"event_id":"e","kind":"event","target":"TARGET","calls":[{"method":"save"}]}"#
+        .replace("TARGET", &long_target);
+    assert!(matches!(
+        ClientMessage::decode(event.as_bytes()),
+        Err(ProtocolError::FieldTooLong(_))
+    ));
+    let oversized_target = format!("/{}", "f".repeat(MAX_REMOUNT_TARGET_BYTES));
+    let oversized = r#"{"version":1,"connection":"c","page":"dead","csrf":"x","revision":0,"event_id":"e","kind":"remount","target":"TARGET"}"#
+        .replace("TARGET", &oversized_target);
+    assert!(matches!(
+        ClientMessage::decode(oversized.as_bytes()),
+        Err(ProtocolError::FieldTooLong(_))
+    ));
 }

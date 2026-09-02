@@ -215,6 +215,7 @@ impl Select {
                     searchable,
                     remote_search,
                     search_value: &search_value,
+                    multiple,
                 },
             );
             return prepared.wrap(panel, FieldChrome::Group, None);

@@ -1,3 +1,4 @@
+use super::connection_tests::connect_attached;
 use super::*;
 use crate::elements::{HtmlDiv, ToHtml};
 use crate::{
@@ -101,10 +102,12 @@ async fn notification_and_realtime_html_deliver_their_assets() {
         .unwrap();
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime.mount("/push", None, viewer.clone()).await.unwrap();
-    let mut connected = runtime
-        .connect(connect_command(&mounted, "connect-assets"), &viewer)
-        .await
-        .unwrap();
+    let mut connected = connect_attached(
+        &runtime,
+        connect_command(&mounted, "connect-assets"),
+        &viewer,
+    )
+    .await;
 
     runtime.notify(&mounted.session, "info", "saved").unwrap();
     let notification = connected.receiver.recv().await.unwrap();

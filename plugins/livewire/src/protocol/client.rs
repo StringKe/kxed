@@ -1,4 +1,6 @@
-use super::limits::{DEFAULT_MAX_OPERATIONS, MAX_CLIENT_MESSAGE_BYTES, PROTOCOL_VERSION};
+use super::limits::{
+    DEFAULT_MAX_OPERATIONS, MAX_CLIENT_MESSAGE_BYTES, MAX_REMOUNT_TARGET_BYTES, PROTOCOL_VERSION,
+};
 use super::ProtocolError;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -83,7 +85,6 @@ impl ClientMessage {
             ("page", self.page.as_str()),
             ("csrf", self.csrf.as_str()),
             ("event_id", self.event_id.as_str()),
-            ("target", self.target.as_str()),
         ] {
             if value.is_empty() {
                 return Err(ProtocolError::EmptyField(field));
@@ -91,6 +92,18 @@ impl ClientMessage {
             if value.len() > 256 {
                 return Err(ProtocolError::FieldTooLong(field));
             }
+        }
+        if self.target.is_empty() {
+            return Err(ProtocolError::EmptyField("target"));
+        }
+        // remount 的 target 是要重新挂载的完整 URL，256 字节装不下带筛选、搜索词
+        // 与分页游标的列表页；其余 kind 维持既有上限。
+        let target_limit = match self.kind {
+            ClientKind::Remount => MAX_REMOUNT_TARGET_BYTES,
+            _ => 256,
+        };
+        if self.target.len() > target_limit {
+            return Err(ProtocolError::FieldTooLong("target"));
         }
         if self.updates.len() + self.calls.len() > max_operations {
             return Err(ProtocolError::TooManyOperations {
@@ -106,6 +119,18 @@ impl ClientMessage {
             }
             ClientKind::Query if !self.updates.is_empty() => {
                 return Err(ProtocolError::InvalidOperations);
+            }
+            ClientKind::Remount if !self.calls.is_empty() => {
+                return Err(ProtocolError::InvalidOperations);
+            }
+            ClientKind::Remount => {
+                // 重挂不携带可跨进程验证的凭据，绝不能成为写入端点：只允许 field:
+                // 前缀的表单态回传，其余 update 与全部 calls 在协议层直接拒绝。
+                for update in &self.updates {
+                    if !update.path.starts_with("field:") {
+                        return Err(ProtocolError::InvalidOperations);
+                    }
+                }
             }
             ClientKind::Connect | ClientKind::Navigate | ClientKind::Drop
                 if !self.updates.is_empty() || !self.calls.is_empty() =>
@@ -136,10 +161,13 @@ fn validate_operation_name(field: &'static str, value: &str) -> Result<(), Proto
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ClientKind {
     Connect,
     Event,
     Query,
     Navigate,
     Drop,
+    /// 携带服务端渲染的表单态快照，在全新 incarnation 上重建 page。
+    Remount,
 }

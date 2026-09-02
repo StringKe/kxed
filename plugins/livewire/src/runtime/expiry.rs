@@ -11,7 +11,9 @@ impl RuntimeInner {
                 state
                     .pages
                     .iter()
-                    .filter(|(_, lease)| !lease.is_live(now, self.config.resume_ttl))
+                    .filter(|(_, lease)| {
+                        !lease.is_live(now, self.config.resume_ttl, self.config.connection_ttl)
+                    })
                     .map(|(page, _)| (session.clone(), page.clone()))
                     .collect::<Vec<_>>()
             })
@@ -23,7 +25,9 @@ impl RuntimeInner {
         let expired = sessions
             .get(session)
             .and_then(|state| state.pages.get(page))
-            .is_some_and(|lease| !lease.is_live(now, self.config.resume_ttl));
+            .is_some_and(|lease| {
+                !lease.is_live(now, self.config.resume_ttl, self.config.connection_ttl)
+            });
         if !expired {
             return false;
         }

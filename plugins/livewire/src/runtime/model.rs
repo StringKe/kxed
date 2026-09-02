@@ -23,6 +23,12 @@ pub struct LivewireLimits {
     pub notification_channel_capacity: usize,
     pub resume_ttl: Duration,
     pub sweep_interval: Duration,
+    /// 活跃连接被视为存活的窗口；本地连接每帧刷新，远端连接由宿主 keepalive 刷新。
+    pub connection_ttl: Duration,
+    /// page root 内 store 快照 JSON 的字节预算，超出时省略该块并标记 truncated。
+    pub max_store_bytes: usize,
+    /// 转发上传在 owner 侧挂起的凭据票据上限。
+    pub max_pending_uploads: usize,
 }
 
 impl Default for LivewireLimits {
@@ -47,6 +53,9 @@ impl Default for LivewireLimits {
             notification_channel_capacity: 128,
             resume_ttl: Duration::from_secs(300),
             sweep_interval: Duration::from_secs(30),
+            connection_ttl: Duration::from_secs(30),
+            max_store_bytes: 256 * 1024,
+            max_pending_uploads: 256,
         }
     }
 }
@@ -83,6 +92,8 @@ impl LivewireLimits {
                 "notification_channel_capacity",
                 self.notification_channel_capacity,
             ),
+            ("max_store_bytes", self.max_store_bytes),
+            ("max_pending_uploads", self.max_pending_uploads),
         ] {
             if value == 0 {
                 return Err(format!("Livewire {name} must be greater than zero"));
@@ -154,10 +165,14 @@ impl LivewireLimits {
         for (name, value) in [
             ("resume_ttl", self.resume_ttl),
             ("sweep_interval", self.sweep_interval),
+            ("connection_ttl", self.connection_ttl),
         ] {
             if value.is_zero() {
                 return Err(format!("Livewire {name} must be greater than zero"));
             }
+        }
+        if self.max_store_bytes > self.max_html_bytes {
+            return Err("Livewire max_store_bytes must not exceed max_html_bytes".to_string());
         }
         Ok(())
     }
@@ -218,6 +233,8 @@ pub enum RuntimeError {
     InvalidMessage,
     InvalidUpload,
     UploadUnavailable,
+    /// handler 已写完字节后才发现 page 被替换；可重试会产生重复上传副作用，故独立于 PageNotFound。
+    UploadRaced,
     Upload(String),
     InvalidResponse(&'static str),
     ResourceLimit {

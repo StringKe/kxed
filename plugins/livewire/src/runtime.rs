@@ -1,6 +1,6 @@
 use crate::{
-    ClientKind, Html, HtmlDiv, LiveComponent, MountContext, NotificationRenderer, RenderContext,
-    RenderOperation, ServerMessage, ToHtml, Viewer,
+    ClientKind, Html, HtmlDiv, LiveComponent, MountContext, MountReason, NotificationRenderer,
+    RenderContext, RenderOperation, ServerMessage, ToHtml, Viewer,
 };
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicBool;
@@ -28,15 +28,17 @@ mod outbound_tests;
 mod push_response;
 mod query;
 mod realtime;
+mod remount;
 mod retired;
 mod routes;
 mod session;
 mod upload;
 use model::{navigation_target, opaque_token};
 pub use model::{LivewireLimits, MountError, MountedPage, RuntimeError};
+pub use remount::Remounted;
 use routes::RouteRegistry;
 use session::SessionState;
-pub use session::{ConnectedPage, SessionPush};
+pub use session::{ConnectOutcome, ConnectedPage, SessionPush};
 pub use upload::UploadCredentials;
 
 type ComponentFactory = Arc<dyn Fn() -> Box<dyn LiveComponent> + Send + Sync>;
@@ -49,14 +51,24 @@ pub struct LivewireRuntime {
 struct RuntimeInner {
     config: LivewireLimits,
     accepting: AtomicBool,
+    /// recovery 开关：关闭时不渲染 store 块与 restore 标记，死 page 保持 404，
+    /// 保证 N=1 的 HTML 与响应逐字节同开关开启前。
+    recovery: AtomicBool,
     routes: Mutex<RouteRegistry>,
     pages: Mutex<HashMap<String, Arc<AsyncMutex<PageState>>>>,
     sessions: Mutex<HashMap<String, SessionState>>,
+    pending_uploads: Mutex<upload::PendingUploads>,
     notification_renderer: Mutex<NotificationRenderer>,
     topic_authorizer: Mutex<crate::TopicAuthorizer>,
     upload_handler: Mutex<Option<crate::UploadHandler>>,
     assets: Mutex<crate::Assets>,
     retired: Mutex<VecDeque<retired::RetiredEvent>>,
+}
+
+impl RuntimeInner {
+    pub(super) fn recovery_enabled(&self) -> bool {
+        self.recovery.load(Ordering::Acquire)
+    }
 }
 
 struct PageState {
@@ -89,7 +101,8 @@ impl LivewireRuntime {
         query: Option<&str>,
         viewer: Viewer,
     ) -> Result<MountedPage, MountError> {
-        self.mount_internal(path, query, viewer, None, None).await
+        self.mount_internal(path, query, viewer, None, None, MountReason::Initial)
+            .await
     }
 
     pub async fn mount_in_session(
@@ -99,7 +112,7 @@ impl LivewireRuntime {
         viewer: Viewer,
         session: Option<&str>,
     ) -> Result<MountedPage, MountError> {
-        self.mount_internal(path, query, viewer, session, None)
+        self.mount_internal(path, query, viewer, session, None, MountReason::Initial)
             .await
     }
 
@@ -110,6 +123,7 @@ impl LivewireRuntime {
         viewer: Viewer,
         session: Option<&str>,
         replacing_page: Option<&str>,
+        reason: MountReason,
     ) -> Result<MountedPage, MountError> {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(MountError::Draining);
@@ -126,7 +140,14 @@ impl LivewireRuntime {
         let connection = opaque_token().map_err(|_| MountError::Entropy)?;
         let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
         let mut component = (matched.factory)();
-        let mut context = MountContext::new(path, matched.pattern, matched.params, query, &viewer);
+        let mut context = MountContext::new(
+            path,
+            matched.pattern,
+            matched.params,
+            query,
+            &viewer,
+            reason,
+        );
         component
             .mount(&mut context)
             .await
@@ -155,6 +176,8 @@ impl LivewireRuntime {
             &viewer,
             RenderOperation::Mount,
             &serde_json::Value::Object(Default::default()),
+            self.inner.recovery_enabled(),
+            self.inner.config.max_store_bytes,
         );
         let mut assets = crate::Assets::default()
             .styles(component.styles())
@@ -244,15 +267,29 @@ fn render_page(
     viewer: &Viewer,
     operation: RenderOperation,
     field_store: &serde_json::Value,
+    restore: bool,
+    max_store_bytes: usize,
 ) -> Html {
     let page = context.component_id();
     let schema_state = crate::schema::store::merge_schema(component.schema_state(), field_store);
-    let body = component.render(context.with_schema(&schema_state, viewer, operation));
-    HtmlDiv::new()
+    let body = component.render(
+        context
+            .with_schema(&schema_state, viewer, operation)
+            .restore_enabled(restore),
+    );
+    let mut root = HtmlDiv::new()
         .id(format!("lw-{page}"))
         .data("livewire-id", page)
-        .child(body)
-        .to_html()
+        .child(body);
+    if restore && field_store.as_object().is_some_and(|map| !map.is_empty()) {
+        // 快照是客户端自己写进 field_store 的值的回显，不是组件状态导出；
+        // 挂在 page root 尾部供浏览器在重挂时整块抓取。
+        root = match crate::markup::json_script(field_store, max_store_bytes) {
+            Some(script) => root.child(script),
+            None => root.data("livewire-store-truncated", "1"),
+        };
+    }
+    root.to_html()
 }
 
 #[cfg(test)]
@@ -277,6 +314,8 @@ mod query_tests;
 mod realtime_tests;
 #[cfg(test)]
 mod redirect_tests;
+#[cfg(test)]
+mod remount_tests;
 #[cfg(test)]
 mod render_tests;
 #[cfg(test)]

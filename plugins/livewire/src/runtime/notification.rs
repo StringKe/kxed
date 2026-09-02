@@ -26,7 +26,11 @@ impl RuntimeInner {
         let state = sessions
             .get_mut(session)
             .ok_or(RuntimeError::SessionNotFound)?;
-        let visible_pages = state.live_pages(Instant::now(), self.config.resume_ttl);
+        let visible_pages = state.live_pages(
+            Instant::now(),
+            self.config.resume_ttl,
+            self.config.connection_ttl,
+        );
         let mut next = state.notifications.clone();
         for notification in notifications {
             next.push_back(SessionNotification {
@@ -82,7 +86,11 @@ impl RuntimeInner {
         let state = sessions
             .get_mut(session)
             .ok_or(RuntimeError::SessionNotFound)?;
-        let visible_pages = state.live_pages(Instant::now(), self.config.resume_ttl);
+        let visible_pages = state.live_pages(
+            Instant::now(),
+            self.config.resume_ttl,
+            self.config.connection_ttl,
+        );
         let added = !notifications.is_empty();
         let mut next = state.notifications.clone();
         for notification in notifications {
@@ -187,7 +195,11 @@ impl LivewireRuntime {
             message: message.into(),
             read: false,
         };
-        let visible_pages = state.live_pages(Instant::now(), self.inner.config.resume_ttl);
+        let visible_pages = state.live_pages(
+            Instant::now(),
+            self.inner.config.resume_ttl,
+            self.inner.config.connection_ttl,
+        );
         let mut next = state.notifications.clone();
         next.push_back(SessionNotification {
             notification: notification.clone(),
@@ -251,7 +263,11 @@ impl LivewireRuntime {
         }
         let current = self.inner.notification_effect_from(&next, page);
         self.inner.check_delivery(&current)?;
-        let visible_pages = state.live_pages(Instant::now(), self.inner.config.resume_ttl);
+        let visible_pages = state.live_pages(
+            Instant::now(),
+            self.inner.config.resume_ttl,
+            self.inner.config.connection_ttl,
+        );
         let pushes = visible_pages
             .iter()
             .filter(|target| target.as_str() != page)

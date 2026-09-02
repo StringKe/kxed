@@ -36,7 +36,7 @@ pub use html::{escape_attribute, escape_text, Html};
 pub use layouts::{Fieldset, Grid, Group, Section, Step, Tab, Tabs, Wizard};
 pub use live::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, LiveComponent, MountContext,
-    QueryContext, TopicAuthorizer, Viewer,
+    MountReason, QueryContext, TopicAuthorizer, Viewer,
 };
 #[doc(hidden)]
 pub use markup::append_html;
@@ -44,19 +44,20 @@ pub use notification::{Notification, NotificationRenderer};
 pub use page::{Layout, ALPINE_VERSION, ASSET_VERSION, RUNTIME_JS, STYLE_CSS};
 pub use protocol::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Dispatch, Effect, ProtocolError,
-    ServerMessage, DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS, DEFAULT_MAX_RESPONSE_BYTES,
-    MAX_BROWSER_ASSETS, MAX_BROWSER_ASSET_KEY_BYTES, MAX_BROWSER_DISPATCHES,
-    MAX_BROWSER_DISPATCH_PARAMS, MAX_BROWSER_EFFECTS, MAX_BROWSER_EFFECT_KIND_BYTES,
-    MAX_BROWSER_HTML_BYTES, MAX_BROWSER_JSON_ARRAY_ITEMS, MAX_BROWSER_JSON_DEPTH,
-    MAX_BROWSER_JSON_NODES, MAX_BROWSER_JSON_OBJECT_PROPERTIES, MAX_BROWSER_JSON_STRING_BYTES,
-    MAX_BROWSER_OPERATIONS, MAX_BROWSER_RESPONSE_BYTES, MAX_BROWSER_RESPONSE_CHUNKS,
-    MAX_BROWSER_RETURNS, MAX_BROWSER_SAFE_INTEGER, MAX_BROWSER_URL_BYTES,
-    MAX_BROWSER_WIRE_FIELD_BYTES, MAX_CLIENT_MESSAGE_BYTES, PROTOCOL_VERSION,
+    RemountReason, ServerMessage, DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS,
+    DEFAULT_MAX_RESPONSE_BYTES, MAX_BROWSER_ASSETS, MAX_BROWSER_ASSET_KEY_BYTES,
+    MAX_BROWSER_DISPATCHES, MAX_BROWSER_DISPATCH_PARAMS, MAX_BROWSER_EFFECTS,
+    MAX_BROWSER_EFFECT_KIND_BYTES, MAX_BROWSER_HTML_BYTES, MAX_BROWSER_JSON_ARRAY_ITEMS,
+    MAX_BROWSER_JSON_DEPTH, MAX_BROWSER_JSON_NODES, MAX_BROWSER_JSON_OBJECT_PROPERTIES,
+    MAX_BROWSER_JSON_STRING_BYTES, MAX_BROWSER_OPERATIONS, MAX_BROWSER_RESPONSE_BYTES,
+    MAX_BROWSER_RESPONSE_CHUNKS, MAX_BROWSER_RETURNS, MAX_BROWSER_SAFE_INTEGER,
+    MAX_BROWSER_URL_BYTES, MAX_BROWSER_WIRE_FIELD_BYTES, MAX_CLIENT_MESSAGE_BYTES,
+    MAX_REMOUNT_TARGET_BYTES, PROTOCOL_VERSION,
 };
 pub use render::RenderContext;
 pub use runtime::{
-    ConnectedPage, LivewireLimits, LivewireRuntime, MountError, MountedPage, RuntimeError,
-    SessionPush, UploadCredentials,
+    ConnectOutcome, ConnectedPage, LivewireLimits, LivewireRuntime, MountError, MountedPage,
+    Remounted, RuntimeError, SessionPush, UploadCredentials,
 };
 pub use schema::{
     Closure, ClosureCtx, Color, ElementKind, IntoClosure, IntoSchema, LiveBinding, RenderOperation,

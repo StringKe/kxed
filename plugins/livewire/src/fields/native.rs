@@ -190,6 +190,8 @@ impl FileUpload {
                     .without("data-livewire-model")
                     .without("data-livewire-events")
                     .without("data-livewire-debounce")
+                    // file input 的 value 是文件名，没有恢复价值；descriptor 已进 store。
+                    .without("data-livewire-restore")
                     .data("livewire-upload", format!("field:{}", prepared.name)),
             )
             .id(&prepared.name)

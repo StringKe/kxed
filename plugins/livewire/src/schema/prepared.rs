@@ -79,6 +79,11 @@ impl<'a> PreparedField<'a> {
                     self.field.debounce.get(&ctx).to_string(),
                 );
         }
+        if ctx.restore_enabled() {
+            // 与 data-livewire-model 解耦：浏览器靠它回传「当前 DOM 值 != 服务端
+            // 渲染 default」的脏值，覆盖非 .live() 字段的服务端盲区。
+            attributes = attributes.data("livewire-restore", format!("field:{}", self.name));
+        }
         for (directive, expression) in &self.field.alpine {
             attributes = attributes.attr(directive.get(&ctx), expression.get(&ctx));
         }

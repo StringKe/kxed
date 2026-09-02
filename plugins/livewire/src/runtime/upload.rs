@@ -1,5 +1,11 @@
 use super::*;
 use crate::{UploadRequest, UploadedFile};
+use std::sync::Weak;
+use std::time::Duration;
+
+/// 挂起票据的生命周期。owner 只承诺在这段窗口内保留取回 page 的能力，
+/// 超时未 commit 的票据连同凭据一起作废。
+const PENDING_UPLOAD_TTL: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Debug)]
 pub struct UploadCredentials {
@@ -10,6 +16,55 @@ pub struct UploadCredentials {
     pub field: String,
     pub name: String,
     pub content_type: String,
+}
+
+/// owner 侧挂起的上传凭据。存 Weak 而不是 Arc：page 被回收后 upgrade 失败
+/// 即判 PageNotFound，票据不会把死 page 钉在内存里。
+pub(super) struct PendingUpload {
+    page: Weak<AsyncMutex<PageState>>,
+    credentials: UploadCredentials,
+    created_at: std::time::Instant,
+}
+
+#[derive(Default)]
+pub(super) struct PendingUploads {
+    next_ticket: u64,
+    entries: HashMap<u64, PendingUpload>,
+}
+
+impl PendingUploads {
+    pub(super) fn issue(
+        &mut self,
+        page: &Arc<AsyncMutex<PageState>>,
+        credentials: UploadCredentials,
+        limit: usize,
+    ) -> Result<u64, RuntimeError> {
+        let now = std::time::Instant::now();
+        self.entries
+            .retain(|_, entry| now.duration_since(entry.created_at) < PENDING_UPLOAD_TTL);
+        if self.entries.len() >= limit {
+            return Err(RuntimeError::ResourceLimit {
+                resource: "pending uploads",
+                limit,
+            });
+        }
+        self.next_ticket = self.next_ticket.wrapping_add(1);
+        let ticket = self.next_ticket;
+        self.entries.insert(
+            ticket,
+            PendingUpload {
+                page: Arc::downgrade(page),
+                credentials,
+                created_at: now,
+            },
+        );
+        Ok(ticket)
+    }
+
+    pub(super) fn take(&mut self, ticket: u64) -> Option<PendingUpload> {
+        let entry = self.entries.remove(&ticket)?;
+        (entry.created_at.elapsed() < PENDING_UPLOAD_TTL).then_some(entry)
+    }
 }
 
 impl LivewireRuntime {
@@ -64,11 +119,77 @@ impl LivewireRuntime {
             .get(&credentials.page)
             .is_some_and(|current| Arc::ptr_eq(current, &page));
         if !registered {
-            return Err(RuntimeError::PageNotFound);
+            // handler 已经写完字节：判 404 会诱导重试并产生重复上传副作用，
+            // 因此 handler 之后的丢失独立成 UploadRaced。
+            return Err(RuntimeError::UploadRaced);
         }
         let state = page.lock().await;
         verify(&state, &credentials, viewer)?;
         Ok(uploaded)
+    }
+
+    /// 转发上传的第一段：owner 校验凭据并挂起票据，字节由接入节点本地接收。
+    /// 票据只是取回句柄，不跨进程可验证。
+    pub async fn upload_authorize(
+        &self,
+        credentials: &UploadCredentials,
+        viewer: &Viewer,
+        size: usize,
+    ) -> Result<u64, RuntimeError> {
+        validate_upload(credentials, size, self.inner.config.max_upload_bytes)?;
+        let page = self
+            .inner
+            .pages
+            .lock()
+            .expect("Livewire pages")
+            .get(&credentials.page)
+            .cloned()
+            .ok_or(RuntimeError::PageNotFound)?;
+        {
+            let state = page.lock().await;
+            verify(&state, credentials, viewer)?;
+            self.inner.touch_page(&state.session, &credentials.page)?;
+        }
+        self.inner
+            .pending_uploads
+            .lock()
+            .expect("Livewire pending uploads")
+            .issue(
+                &page,
+                credentials.clone(),
+                self.inner.config.max_pending_uploads,
+            )
+    }
+
+    /// 转发上传的第三段：handler 写完字节后由接入节点持票据回 owner 二次校验。
+    /// Weak::upgrade 加 Arc::ptr_eq 精确复刻本地路径的注册检查，不降级语义。
+    pub async fn upload_commit(
+        &self,
+        ticket: u64,
+        uploaded: &UploadedFile,
+        viewer: &Viewer,
+    ) -> Result<(), RuntimeError> {
+        validate_result(uploaded)?;
+        let entry = self
+            .inner
+            .pending_uploads
+            .lock()
+            .expect("Livewire pending uploads")
+            .take(ticket)
+            .ok_or(RuntimeError::PageNotFound)?;
+        let page = entry.page.upgrade().ok_or(RuntimeError::PageNotFound)?;
+        let registered = self
+            .inner
+            .pages
+            .lock()
+            .expect("Livewire pages")
+            .get(&entry.credentials.page)
+            .is_some_and(|current| Arc::ptr_eq(current, &page));
+        if !registered {
+            return Err(RuntimeError::UploadRaced);
+        }
+        let state = page.lock().await;
+        verify(&state, &entry.credentials, viewer)
     }
 }
 

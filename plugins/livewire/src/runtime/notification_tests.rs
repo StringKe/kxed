@@ -1,3 +1,4 @@
+use super::connection_tests::connect_attached;
 use super::session_tests::{message, Subscribed};
 use super::*;
 use serde_json::json;
@@ -20,13 +21,12 @@ async fn notification_actions_render_each_target_page_visibility() {
         .await
         .unwrap();
     let shared = runtime.notify(&first.session, "success", "shared").unwrap();
-    let mut first_connection = runtime
-        .connect(
-            message(&first, ClientKind::Connect, "connect-first"),
-            &viewer,
-        )
-        .await
-        .unwrap();
+    let mut first_connection = connect_attached(
+        &runtime,
+        message(&first, ClientKind::Connect, "connect-first"),
+        &viewer,
+    )
+    .await;
 
     let mut close = message(&second, ClientKind::Event, "$notifications.close");
     close.calls[0].params = vec![json!({"id": shared.id.clone()})];
@@ -55,13 +55,12 @@ async fn synchronous_notify_and_broadcast_skip_an_expired_page() {
         .mount("/notifications", None, viewer.clone())
         .await
         .unwrap();
-    let mut connected = runtime
-        .connect(
-            message(&mounted, ClientKind::Connect, "connect-expiring"),
-            &viewer,
-        )
-        .await
-        .unwrap();
+    let mut connected = connect_attached(
+        &runtime,
+        message(&mounted, ClientKind::Connect, "connect-expiring"),
+        &viewer,
+    )
+    .await;
     runtime.disconnect(&mounted.session, &mounted.page);
     runtime
         .inner
