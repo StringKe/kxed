@@ -181,13 +181,14 @@ fn render(
         namespace,
         kind,
     } = args;
-    let identity = quote!(concat!(module_path!(), "::", stringify!(#self_ty)));
     let namespace = namespace
         .map(|literal| quote!(#literal))
         .unwrap_or_else(|| quote!(stringify!(#self_ty)));
+    // KIND 只从 NAMESPACE 派生：namespace 才是实体类别的身份，把类型移到别的
+    // module 不能悄悄改变 wire kind，否则滚动升级期间新旧进程互相 NotRegistered。
     let kind_expr = kind
         .map(|kind| quote!(#kind))
-        .unwrap_or_else(|| quote!(#resident::__resident_kind_of(#identity)));
+        .unwrap_or_else(|| quote!(#resident::__resident_kind_of(#namespace)));
     let generated: ItemImpl = syn::parse_quote! {
         impl #resident::Resident for #self_ty {
             type Call = #call;

@@ -52,7 +52,6 @@ impl Resident for Room {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let identity = concat!(module_path!(), "::", "Room");
     assert_eq!(<Room as Resident>::NAMESPACE, "chat.room");
     assert_eq!(<Room as Resident>::VERSION, 1);
     assert_eq!(<Room as Resident>::MAX_ENCODED_CALL_BYTES, 16_384);
@@ -62,8 +61,16 @@ async fn main() {
         std::time::Duration::from_secs(600)
     );
     assert!(<Room as Resident>::KIND > 31);
-    // 与 #[task] 的 KIND 派生同源：同一 identity 字符串必须落在同一个哈希值上。
-    assert_eq!(<Room as Resident>::KIND, kxed_task::__task_kind_of(identity));
+    // KIND 只从 NAMESPACE 派生，且与 #[task] 的派生同源：同一字符串落在同一个哈希值上，
+    // 与声明所在的 module path 无关。
+    assert_eq!(
+        <Room as Resident>::KIND,
+        resident_runtime::__resident_kind_of("chat.room")
+    );
+    assert_eq!(
+        <Room as Resident>::KIND,
+        kxed_task::__task_kind_of("chat.room")
+    );
 
     let registered = resident_runtime::__inventory::iter::<ResidentDecl>
         .into_iter()
