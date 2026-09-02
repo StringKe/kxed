@@ -106,6 +106,55 @@ async fn pinned_resolve_loses_incarnation_once_local_stops_hosting() {
 }
 
 #[tokio::test]
+async fn is_clustered_is_false_for_a_seedless_single_process() {
+    let handle = placement_capable_handle().await;
+    assert!(!handle.is_clustered());
+}
+
+#[tokio::test]
+async fn is_clustered_reports_seeded_boot_even_without_network() {
+    // allow_network=false 时 seeds 只决定 clustered 标志，不发起拨号；
+    // 用不可达地址证明该判定不依赖对端真的在线。
+    let mut config = FabricConfig::with_ephemeral_ports().expect("seeds config");
+    config.seeds = vec!["127.0.0.1:9".to_string()];
+    let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
+        .await
+        .expect("seeded fabric");
+    assert!(handle.is_clustered());
+}
+
+#[tokio::test]
+async fn pinned_resolve_round_trips_every_incarnation_in_a_multi_member_view() {
+    let handle = placement_capable_handle().await;
+    handle.set_resident_hosting(true);
+    update_test_members(
+        &handle,
+        &[eligible_peer(300), eligible_peer(400), eligible_peer(500)],
+    );
+    let hosts = handle.resident_hosts();
+    assert!(hosts.len() >= 4);
+    for &(node, generation) in hosts.as_slice() {
+        let tag = placement::pinned_tag(node, generation);
+        assert_eq!(placement::pinned_resolve(tag, hosts.as_slice()), Some(node));
+    }
+}
+
+#[tokio::test]
+async fn pinned_resolve_fails_closed_for_a_tag_from_a_missing_incarnation() {
+    let handle = placement_capable_handle().await;
+    handle.set_resident_hosting(true);
+    update_test_members(&handle, &[eligible_peer(300)]);
+    let hosts = handle.resident_hosts();
+    // tag 冲突或伪造 token 的后果合同：解析不到就 None，上层只得到 PageNotFound -> 重挂。
+    let stranger = placement::pinned_tag(NodeId(999), 7);
+    assert_ne!(
+        stranger,
+        placement::pinned_tag(handle.local_id(), handle.local_generation())
+    );
+    assert_eq!(placement::pinned_resolve(stranger, hosts.as_slice()), None);
+}
+
+#[tokio::test]
 async fn resident_hosting_gossip_gap_excludes_peer_without_dropping_others() {
     let handle = placement_capable_handle().await;
     handle.set_resident_hosting(true);
