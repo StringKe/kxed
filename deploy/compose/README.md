@@ -48,7 +48,7 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | 业务 TCP listener |
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | 业务 UDP listener |
 
-普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。
+普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。`split` 是两进程拓扑，两个服务都设置 `KXED__FABRIC__PLACEMENT__QUORUM: "2"`：任一进程失联时放置视图 degraded，Resident 与 Cron owner 判定返回 `Unavailable` 而不是制造双 owner。
 
 split topology 使用确定的 bridge 地址作为 Fabric advertise 地址，默认 subnet 为 `172.31.0.0/24`。与本机网络冲突时必须同时覆盖 subnet 和两个地址：
 

@@ -1,6 +1,6 @@
 # kxed
 
-kxed 是 Rust backend framework。开发者在一份代码中编写 HTTP、WebSocket、业务 TCP、业务 UDP、Job、Cron 和 Event，构建一个 binary，并用同一套 API 运行一个或多个进程。
+kxed 是 Rust backend framework。开发者在一份代码中编写 HTTP、WebSocket、业务 TCP、业务 UDP、Task、Cron、Event 和 Resident，构建一个 binary，并用同一套 API 运行一个或多个进程。
 
 `N=1` 就是一台普通 backend 进程。增加同一 binary 的进程只增加执行面，不改变 handler、业务类型或应用结构。成员关系、mesh、`NodeId`、steal、`tell`、`ask` 和选主属于框架内部 Fabric，不进入 `kxed::prelude`。
 
@@ -46,7 +46,7 @@ kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memo
 
 - `routes`、`axum_router` 和 `ws` 组装 HTTP 与 WebSocket；
 - `on_tcp`、`tcp_framer` 和 `on_udp` 组装业务 TCP 与业务 UDP；
-- `jobs`、`events` 和 `schedule` 校验宏注册；
+- `events` 配置 Event 声明注册，`#[task]`、`#[event]` 和 `#[resident]` 宏声明经对应 plugin 装配；
 - `plugin` 注册业务插件或官方插件；
 - `start` 返回可显式关闭的 `Running`，`run` 等待 SIGINT 或 SIGTERM 后走同一退出路径。
 
@@ -61,6 +61,7 @@ kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memo
 | Task | `#[task]`、`TaskService`、Now/At/After/Cron | 唯一后台工作模型，三种 mode 与四种 trigger |
 | Result dispatch | `#[dispatch] async fn` | 在可执行进程完成函数并返回 typed result |
 | Event | `#[event]`、`emit()`、`#[on(T)]` | 每个活进程的订阅者各尝试执行一次 |
+| Resident | `#[resident]`、`ResidentRef::call/call_until/notify/stop` | 每个实体全局至多单 owner，调用严格串行，激活从业务存储重建 |
 | 连接通知 | `push(uid, event)`、`broadcast(topic, event)` | 定位连接所在进程后写入客户端 queue |
 
 Task、result dispatch、Event 和客户端通知是不同生命周期。Task 不是持久队列；需要持久接纳、retry 或故障恢复时，业务先写 durable outbox，并以业务键保证幂等。
@@ -137,12 +138,14 @@ ConfigLoader::with_default
 | `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | `127.0.0.1:7900` |
 | `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `127.0.0.1:7901` |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 |
+| `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`seeds` 为空时必须为 `1`，`seeds` 非空时必须 `>= 2` |
+| `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 
 旧的扁平环境变量和职责枚举入口会被明确拒绝，避免同一配置被两套规则解释。非法、非 UTF-8 或未知 typed field 在启动期 fail closed。
 
 ## N=1、N>1 与部署 preset
 
-零配置全部 listener 绑定 loopback，seeds 为空，可以直接作为 N=1 backend。N>1 只需为相同 binary 配置可信私网 bind、advertise 和 seeds。业务代码不出现节点身份或选主。
+零配置全部 listener 绑定 loopback，seeds 为空，可以直接作为 N=1 backend。N>1 只需为相同 binary 配置可信私网 bind、advertise 和 seeds。业务代码不出现节点身份或选主。Livewire 这类有状态 page 应用是 N>1 的例外，见 [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md) 的 sticky session 要求。
 
 运行组件由三个 typed config switch 派生为框架内部 process capabilities：
 
@@ -156,6 +159,8 @@ ConfigLoader::with_default
 
 Fabric TCP `7900` 和 gossip UDP `7901` 没有应用层 mTLS 或 HMAC，必须限制在同一应用的可信私网。产品最多支持 32 个活进程；超过上限时 readiness fail closed。
 
+Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视图：每个进程发布自己的视图指纹，只有与本机指纹一致的成员数达到 `fabric.placement.quorum` 时才放置。N 进程部署把 quorum 设为 `N/2 + 1`，两进程部署设为 `2` 且没有容错；未达 quorum 的进程拒绝新的实体激活与 Cron occurrence，不制造双 owner。详见 [`docs/RESIDENT.md`](docs/RESIDENT.md)。
+
 ## 生命周期和运维
 
 框架保留三个 HTTP endpoint 的全部 method 和 fallback：
@@ -164,16 +169,16 @@ Fabric TCP `7900` 和 gossip UDP `7901` 没有应用层 mTLS 或 HMAC，必须�
 - `GET /readyz`：plugin、listener、Fabric 和容量状态可接纳流量；
 - `GET /metrics`：Prometheus text exposition。
 
-`Running::shutdown().await` 与 `App::run()` 的 signal 路径先关闭 admission 和 readiness，再逆序 drain/shutdown 全部 plugin，最后给 Fabric 独立的退出窗口。Plugin 总 deadline 为 12 秒，Fabric final shutdown 为 3 秒，部署终止窗口为 20 秒，为 signal、调度和收尾保留 5 秒余量；Job 最多等待 5 秒，单条 WS/TCP 普通 FIFO drain 最多 1 秒且不越过全局 deadline。Tokio runtime 外的隐式 Drop 只能 emergency stop，服务和测试应显式等待退出。
+`Running::shutdown().await` 与 `App::run()` 的 signal 路径先关闭 admission 和 readiness，再逆序 drain/shutdown 全部 plugin，最后给 Fabric 独立的退出窗口。Plugin 总 deadline 为 12 秒，Fabric final shutdown 为 3 秒，部署终止窗口为 20 秒，为 signal、调度和收尾保留 5 秒余量；Task 最多等待 5 秒，单条 WS/TCP 普通 FIFO drain 最多 1 秒且不越过全局 deadline。Tokio runtime 外的隐式 Drop 只能 emergency stop，服务和测试应显式等待退出。
 
 框架持有的 async task 在 deadline 后会 abort 并 join。已经开始执行的同步 blocking closure 无法被 Rust 安全终止，超时后由进程级有界 worker 继续持有直至返回，可能晚于 App 或 Fabric 完成退出；plugin 不得把无限阻塞操作放入该边界。
 
-核心指标包含 runtime、plugin readiness、Fabric、Job、Cron、Presence、Event、topic、连接与 UDP 的固定 series。日志记录稳定 lifecycle、peer、kind、protocol 和错误类别，不记录 payload、body、uid 原值或 panic message。完整指标、告警和退出合同见 [`docs/SPEC.md`](docs/SPEC.md) 与 [`deploy/observability`](deploy/observability/README.md)。
+核心指标包含 runtime、plugin readiness、Fabric、Task、Cron、Presence、Event、topic、连接与 UDP 的固定 series。日志记录稳定 lifecycle、peer、kind、protocol 和错误类别，不记录 payload、body、uid 原值或 panic message。完整指标、告警和退出合同见 [`docs/SPEC.md`](docs/SPEC.md) 与 [`deploy/observability`](deploy/observability/README.md)。
 
 ## Examples
 
 - [`examples/hello`](examples/hello/README.md)：最小 HTTP backend；
-- [`examples/full-backend`](examples/full-backend/README.md)：HTTP、WebSocket、TCP、UDP、即时和延时 Job、MapReduce、Cron、Event、push、broadcast 及 Security、Session、Cache、SeaORM、可选 Redis；
+- [`examples/full-backend`](examples/full-backend/README.md)：HTTP、WebSocket、TCP、UDP、即时和延时 Task、MapReduce、Cron、Event、push、broadcast 及 Security、Session、Cache、SeaORM、可选 Redis；
 - [`examples/custom-tcp-framer`](examples/custom-tcp-framer/README.md)：newline-delimited 自定义业务 TCP framing；
 - [`examples/plugin-lifecycle`](examples/plugin-lifecycle/README.md)：custom Plugin、typed state、managed service/work task 和测试 harness；
 - [`examples/plugin-stack`](examples/plugin-stack/README.md)：使用 `kxed` App 并直接依赖官方 security、session、auth、authz、cache、Redis 和 SeaORM packages，可在同一 binary 中选择本机或外部资源。
@@ -222,4 +227,6 @@ KXED_N=10 ./target/release/kxed-orchestrator
 - [`docs/MODEL.md`](docs/MODEL.md)：开发者心智模型；
 - [`docs/BENCH.md`](docs/BENCH.md)：容量预算、性能门槛和证据；
 - [`docs/LAYOUT.md`](docs/LAYOUT.md)：仓库所有权和依赖方向；
+- [`docs/RESIDENT.md`](docs/RESIDENT.md)：有状态实体的放置、quorum、接管门控和容错边界；
+- [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)：server-rendered UI engine 的所有权、wire protocol、容量和多进程边界；
 - [`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md)：Fabric 传输边界和验证。

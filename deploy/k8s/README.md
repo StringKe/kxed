@@ -137,7 +137,7 @@ KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
 
 ## 回到 N=1
 
-N=1 rollback 不切换 binary、业务 API 或 feature。选择与当前入口一致的 rollback overlay；三者都渲染一个默认 capability 的 `app` Deployment，固定 `replicas: 1` 并把 `KXED__FABRIC__SEEDS` 设为空值：
+N=1 rollback 不切换 binary、业务 API 或 feature。选择与当前入口一致的 rollback overlay；三者都渲染一个默认 capability 的 `app` Deployment，固定 `replicas: 1`、把 `KXED__FABRIC__SEEDS` 设为空值并把 `KXED__FABRIC__PLACEMENT__QUORUM` 设为 `1`：
 
 | 当前入口 | rollback overlay |
 |---|---|

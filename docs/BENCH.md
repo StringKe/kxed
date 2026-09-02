@@ -89,24 +89,20 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 只有 binary 输出 `GATES PASS` 且退出码为 0 才算通过。单条指标满足但容量 sweep 失败时，整个 binary 仍是 `FAIL`。
 
-### 3.2 Framework Task 门禁
+### 3.2 Framework 门禁
 
-`kxed-gates` 启动 facade 私有默认 assembly，通过公开 `TaskService` 执行三种 `TaskMode`、三种 `InstanceTrigger` 和独立 `CronSchedule`，并从公开 `/metrics` 复核 item、精确 byte、root、child、running、result reservation、Cron schedule/occurrence 与 outcome。测量结束时所有非 TTL 保留 gauge 必须归零；测试推进受控时钟越过 `tasks.results.ttl` 后，result item/byte gauge 也必须归零。
+`kxed-gates` 启动 facade 私有默认 assembly，`tasks.concurrency` 为 16，装载 SecurityPlugin、SessionPlugin 与 AuthPlugin，通过公开 `TaskService` 与 `MapReduce` API 测量 Normal 与 MapReduce 路径，并从公开 `/metrics` 复核 outcome counter 与 gauge 收敛。
 
 | ID | 固定负载 | PASS 条件 |
 |---|---|---|
-| T0 | typed config cache、完整 Plugin lifecycle、Security header、memory Session persistence、JWT identity，以及封闭的 `TaskMode`、`InstanceTrigger` 与 `CronSchedule` 类型 | lifecycle 为 Ready，所有注册 Plugin ready且failure count为0；HTTP与identity行为断言全部通过；Task mode恰好3种，trigger family恰好4种且Cron不能作为一次性trigger提交 |
-| T1 | 8192 个 `Normal + Now` Task，16 个 worker；保存TaskId后typed lookup，并让两个waiter读取同一结果 | 全部terminal为`Succeeded`且checksum正确；`TaskHandle<T>::result()`返回`Arc<TaskOutcome<T>>`且两个waiter指针相同；正确type lookup成功、错误type为`TypeMismatch`；吞吐 ≥ 20,000 Task/s |
-| T2 | admission 512 个 `Normal + After(60s)` 并逐个cancel，再运行过去At、`After(0)`与`After(10ms)`；覆盖linked token、retry和idempotency key | admission与cancel各 ≥ 1,000 Task/s；重复cancel稳定、handle Drop不取消、linked token传播；过去At立即、After(0)在encode前拒绝、due latency ≤ 250,000us；相同key/digest/options返回已有handle，冲突返回`IdempotencyConflict`；retry不越过root deadline |
-| T3 | `Map` 产生有界 Normal child，并分别运行all-success与mixed success/business failure/cancel/deadline exceeded/Lost | 全部accepted child terminal；只返回固定字段`{accepted,succeeded,failed,cancelled,deadline_exceeded,lost,attempts}`且terminal计数和等于accepted；all-success为`Succeeded(report)`，任一child非成功为`Failed(TaskFailure::Children { report })`且report可取得；不含per-child数据；reducer调用计数为0；吞吐仅输出`INFO` |
-| T4 | 并行运行2个`MapReduce` root，每个256 children、每root并发8、全Runtime并发12，child outcome混合success/failure/cancel/deadline/Lost，再主动cancel第3个root | reducer按ordinal收到完整bounded mixed-outcome stream；每个sealed且root未terminal的graph只调用一次；吞吐 ≥ 200 children/s；观测全局并发为9..12；cancel与最终inflight收口正确 |
-| T5 | 填满result store后运行已accepted Task，并受控竞态cancel/deadline/shutdown、最后一个child/result、stale/duplicate attempt、pending TTL与public TTL | admission已预留的Task不等待result capacity即可terminal；pending reservation不被TTL eviction；graph pin让最后child outcome存活到summary/reduce；每例只有一个terminal winner，late result不改status，pending只减一次，全部item与精确byte permit释放，非TTL gauge归零 |
-| T6 | UTC Cron 5/6/7 field parse、typed `schedule_cron`/lookup、重复scan/owner transfer、1024 schedule/occurrence边界与schedule cancel | normalization分别得到`0 + 5 fields + *`、`6 fields + *`和原7 fields；timezone/local-time拒绝；一次调用只产生一个`CronHandle<T>`，每个UTC instant至多一个occurrence且accepted occurrence恰好一个独立TaskId；错误type lookup拒绝；cancel只阻止future occurrence |
-| T7 | N=1和N=2分别运行execution+scheduling、execution-only、scheduling-only、两项都关闭 | 两个config key可独立启停；execution-only只运行handler/Normal child，scheduling-only拥有timer/graph并路由到execution peer，两项关闭仍保留typed client/lookup/health/metrics且同步拒绝执行；N=1仍encode一次但socket/Fabric frame为0 |
+| F0 | 真实 `App` 验证 typed config cache、未知嵌套字段拒绝、release 合同 config 值、完整 Plugin lifecycle、Security response header、memory Session cookie 属性与 bounded record 重载、JWT identity 与无凭证 fail closed | lifecycle 为 `Ready`，SecurityPlugin、SessionPlugin、AuthPlugin 全部 ready 且 failure count 为 0；HTTP 与 identity 断言全部通过 |
+| F1 | 8192 个 `Normal + Now` Task，16 worker，逐个 submit 并等待 `TaskHandle` result，按 sequence 校验 checksum | 全部完成且 checksum 正确；吞吐 ≥ 20,000 Task/s |
+| F2 | admission 512 个 `Normal + After(60s)` Task 并逐个 cancel，重复 cancel 已 cancel 的 handle，再运行一个 `After(10ms)` Task | admission 与 cancel 各 ≥ 1,000 Task/s；重复 cancel 稳定返回 `Cancelled`；被 cancel 的 Task 未执行；due latency ≤ 250,000us |
+| F3 | 并行运行 2 个 `MapReduce` root，每 root 256 partitions、root 内 `max_in_flight` 8，随后运行第 3 个 root 并在 20ms 后主动 cancel | 两个 root 的 ordered reduce checksum 正确；吞吐 ≥ 200 partitions/s；观测的全局 max inflight 在 9..=12；本地 partition value 的 serialize 调用为 0；cancel 返回 `MapReduceError::Cancelled` 并报告 completed 数，结束后无 mapper 残留 |
 
-T1-T7 必须共同证明 `InstanceTrigger::Now/At/After`、独立 `CronSchedule`、`TaskMode::Normal/Map/MapReduce`、公开terminal使用`Lost`、`ResultExpired`只作为`ResultReadError`、Cron schedule/occurrence cardinality、stable Map child key、TaskOptions/retry/idempotency/cancellation、双admission gate和drain。所有accepted Task input恰好encode一次为`Bytes`；queue、timer、retry与handoff只move或O(1) clone同一allocation，result各自bounded encode一次。N=1只断言socket/Fabric frame与remote route为0，不能跳过admission encode；N>1由独立behavior test证明acknowledged handoff、generation/attempt fencing与相同payload ownership。未执行任一对应测试时该项为`UNKNOWN`。
+测量结束后从 `/metrics` 复核：delayed admitted ≥ 513、delayed cancelled ≥ 512、delayed due ≥ 1、MapReduce success ≥ 2、MapReduce cancelled ≥ 1、partition route local ≥ 512 且 remote = 0、admission reject = 0，且 `kxed_map_reduce_operations` 与 `kxed_map_reduce_partitions_inflight` 两个 gauge 收敛为 0。
 
-Task指标只使用`kxed_task_*` family，至少覆盖ready/scheduled items和bytes、running、roots、children、result items/bytes/reserved bytes、Cron schedules/occurrences、mode/trigger start、terminal status、reject、attempt、ignored settlement、route、cancel、result read、Cron occurrence/migration与duration。不得用分散任务指标或应用counter代替。
+F0-F3 只覆盖 Normal Now、Normal After 与 MapReduce 的 release 性能路径。`At` trigger、Map 模式、Cron schedule、result TTL、idempotency、retry、linked cancellation、typed lookup 与 `tasks.execution.enabled`/`tasks.scheduling.enabled` 矩阵等框架合同不在本 binary 内，由 workspace tests 证明，见第 4 节对应行。
 
 ### 3.3 N=1/2/4/8/10 容量门禁
 
@@ -145,6 +141,21 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 
 TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membership death 证据。`received_delta` 必须来自本次命令前后的新差值，历史累计量不能通过 O2 或 O5。
 
+### 3.5 Resident 多进程门禁
+
+`kxed-resident-orchestrator` 启动 3 个真实 `kxed-resident-node` 进程（普通 `kxed::App`，声明一个以文件为存储的 `Counter` Resident，`fabric.placement.quorum = 2`，`lease_tick 100ms`、`lease_ttl 500ms`、`claim_grace 200ms`），通过每个进程的 `POST /counter/room-1` 驱动同一实体。全局账本要求每次成功调用恰好加一：结果未知（504/502）的调用允许后续值最多跳过等量个数，任何回退、重复或跳号都是 FAIL。
+
+| ID | 行为 | PASS 条件 |
+|---|---|---|
+| R0 | 3 进程汇合，`kxed_fabric_live_nodes = 3` 且 `kxed_placement_degraded = 0` | ≤ 15000ms |
+| R1 | 每个进程各发 5 轮调用 | 全部由同一个 pid 执行，计数严格连续 |
+| R2 | SIGSTOP owner，其余进程继续调用 | 接管在 20s 内完成，新 owner 唯一，冻结进程不回答任何调用 |
+| R3 | SIGCONT 旧 owner，等待其 `kxed_placement_lease_teardown_total ≥ 1` 与 `kxed_resident_deactivate_total{reason="relocated"} ≥ 1`，随后 3s 内向全部进程持续调用 | 计数不回退、不重复；恢复进程必须先回收残留实例再重新参与 |
+| R4 | SIGKILL 当前 owner，其余进程调用 6 次 | 接管在 20s 内完成，新 owner 唯一，计数延续 |
+| R5 | 向存活进程发 SIGTERM | 20s 内全部退出码为 0 |
+
+R3 直接覆盖两类曾经存在的双 owner 路径：恢复进程复用陈旧内存实例，以及恢复进程凭「视图没变」跳过接管握手。网络分区不在本门禁内，见 `RESIDENT.md` 第 7 节。
+
 ## 4. 功能门禁
 
 性能数字不能替代以下行为证明：
@@ -156,10 +167,11 @@ TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membe
 | Package consumers | facade私有默认assembly与直接`kxed-core`/`kxed-task`/官方plugin依赖都从真实archive编译运行；两条路径使用同一`TaskPlugin`合同 | `cargo xtask package` |
 | Task modes与trigger | Normal、Map、MapReduce恰好三种mode；Now、At、After、Cron恰好四种trigger；过去At立即、After(0)非法；Map只产生Normal child并以固定计数MapReport区分all-success与Children failure；MapReduce复用同一map流程后对mixed child outcomes只做一次ordered bounded streaming reduce | workspace tests、`cargo xtask default-process-smoke` |
 | Task typed API与result | opaque TaskId的typed lookup与type mismatch；一次Task返回`TaskHandle<T>`，一次Cron schedule返回`CronHandle<T>`；handle result为共享`Arc<TaskOutcome<T>>`；公开status含Lost；ResultExpired仅为ResultReadError；result TTL与无持久化边界 | workspace Task contract tests |
-| Task options与Cron | TaskOptions execution deadline、retry、idempotency和linked cancellation；UTC 5/6/7 Cron normalization；schedule/occurrence一对多cardinality、typed lookup、稳定occurrence id和schedule cancel边界 | workspace Task contract tests、controlled-clock tests |
+| Task options与Cron | TaskOptions execution deadline、retry、idempotency和linked cancellation；UTC 5/6/7 Cron normalization与timezone/local-time拒绝；schedule/occurrence一对多cardinality、typed lookup、稳定occurrence id和schedule cancel边界 | workspace Task contract tests、controlled-clock tests |
 | Task竞态与ownership | cancel/deadline/shutdown与最后result/reducer、stale/duplicate settlement、external/internal gate drain、admission预留result ownership、pending非TTL eviction、graph pin、所有terminal与rollback路径permit release、exact byte accounting、input一次encode为Bytes、N=1/N>1 O(1) clone | workspace deterministic race tests、N=2 behavior tests |
 | Task capability | `tasks.execution.enabled`与`tasks.scheduling.enabled`独立；execution-only、scheduling-only、全开和全关保持同一TaskPlugin、typed client、lookup、health与metrics合同 | workspace config matrix tests、N=2 behavior tests |
-| 真实进程产品表面 | HTTP、WS、TCP、UDP、Task、Event、Presence 和 SIGTERM | `cargo xtask default-process-smoke` |
+| Task metrics family | 公开`/metrics`的Task指标只使用`kxed_task_*` family，至少覆盖ready/scheduled items和bytes、running、roots、children、result items/bytes/reserved bytes、Cron schedules/occurrences、mode/trigger start、terminal status、reject、attempt、ignored settlement、route、cancel、result read、Cron occurrence/migration与duration，不得用分散任务指标或应用counter代替 | workspace Task contract tests |
+| 真实进程产品表面 | HTTP、WS、TCP、UDP、Task、MapReduce、Cron、Event、Presence 和 SIGTERM | `cargo xtask default-process-smoke` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
 | 仓库形状 | 每个代码文件 ≤350 行，连续注释块 ≤3 行 | `cargo test --locked -p xtask`、`cargo xtask code-shape` |
 
@@ -192,9 +204,12 @@ mkdir -p benchmark-results
 cargo build --locked --release -p kxed-bench --bins
 ./target/release/kxed-gates | tee benchmark-results/gates.txt
 KXED_N=10 ./target/release/kxed-orchestrator | tee benchmark-results/orchestrator.txt
+./target/release/kxed-resident-orchestrator | tee benchmark-results/resident.txt
 ```
 
-`kxed-orchestrator` 默认从同目录解析 `kxed-node`。需要指定已构建 binary 时设置 `KXED_NODE_BIN` 为真实文件路径。任何非零退出码都必须保留为失败证据，不得只复制最后一行输出。
+三个 binary 的成功标记分别是 `GATES PASS`、`ORCH PASS` 与 `RESIDENT PASS`；失败时以非零退出码结束并输出 `FAIL` 诊断行。
+
+`kxed-orchestrator` 默认从同目录解析 `kxed-node`，`kxed-resident-orchestrator` 默认从同目录解析 `kxed-resident-node`。需要指定已构建 binary 时分别设置 `KXED_NODE_BIN` 或 `KXED_RESIDENT_NODE_BIN` 为真实文件路径。`kxed-resident-orchestrator` 失败时保留临时目录并打印路径，其中 `node-*.log` 是进程侧 stderr，`store/` 是 Resident 的文件存储。任何非零退出码都必须保留为失败证据，不得只复制最后一行输出。
 
 GitHub Actions 的 `.github/workflows/bench.yml` 是手工 release benchmark 入口：
 
@@ -202,7 +217,7 @@ GitHub Actions 的 `.github/workflows/bench.yml` 是手工 release benchmark 入
 gh workflow run bench.yml -f nodes=10
 ```
 
-workflow 构建三个 release binary，运行两组门禁，并把 `benchmark-results/` 上传为保留 30 天的 artifact。artifact 必须与 commit SHA、runner、Rust toolchain 和 workflow run 对应后，才能作为该 revision 的证据。
+workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-results/` 上传为保留 30 天的 artifact。artifact 必须与 commit SHA、runner、Rust toolchain 和 workflow run 对应后，才能作为该 revision 的证据。
 
 ## 6. 当前证据
 
@@ -216,7 +231,7 @@ workflow 构建三个 release binary，运行两组门禁，并把 `benchmark-re
 | 仓库 code-shape | `PASS` | `cargo xtask code-shape`：800 个代码文件，退出码 0 |
 | 触及 crate 的 Clippy | `PASS` | `cargo clippy --locked -p kxed --lib -- -D warnings` 与 `cargo clippy --locked -p kxed-task --lib -- -D warnings` 均退出码 0 |
 | kxed-task 合同测试 | `PASS` | `cargo test --locked -p kxed-task` 全部 binary 退出码 0，含 Map/MapReduce/Cron 与 remote_execute 4 passed |
-| facade TaskPlugin 与 `/metrics` | `PASS` | `cargo test --locked -p kxed --test task_plugin` 两次均为 4 passed；真实 App GET `/metrics` 含 SPEC §13 `kxed_task_*` family，Normal Now 成功后 `started_total{mode="normal",trigger="now"}` 与 `terminal_total{mode="normal",status="succeeded"}` 各加 1 |
+| facade TaskPlugin 与 `/metrics` | `PASS` | `cargo test --locked -p kxed --test task_plugin` 两次均为 4 passed；真实 App GET `/metrics` 含 SPEC 第 14 节 `kxed_task_*` family，Normal Now 成功后 `started_total{mode="normal",trigger="now"}` 与 `terminal_total{mode="normal",status="succeeded"}` 各加 1 |
 | full-backend | `PASS` | `cargo check --locked -p kxed-example-full-backend` 两次退出码 0；源码以 `#[task]` 覆盖 Normal/Map/MapReduce，并用 `submit`/`submit_at`/`submit_after`/`schedule_cron` |
 | 非 Livewire workspace tests | `PASS` | `cargo test --locked --workspace --all-targets --exclude kxed-livewire --exclude kxed-example-livewire-foundation` 退出码 0 |
 | 非 Livewire rustdoc | `PASS` | `RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps --exclude kxed-livewire --exclude kxed-example-livewire-foundation` 退出码 0 |
@@ -231,7 +246,7 @@ workflow 构建三个 release binary，运行两组门禁，并把 `benchmark-re
 | 全量 rustdoc `--all-features` | `UNKNOWN` | 未执行无 exclude 的 `RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps`。解除条件：同上，且 Livewire rustdoc `-D warnings` 通过 |
 | Package consumers | `UNKNOWN` | 已执行 `cargo xtask package`，退出码 1；`kxed-presence`/`kxed-event` 打包已通过，失败在 `tests/repo/fixtures/direct-plugin-consumer` 对 Livewire `ClientMessage`/`Effect::morph_html` 的编译。本线不修改 Livewire consumer。解除条件：该 fixture 与已打包 `kxed-livewire` 公开 API 一致后同一命令退出码 0 |
 | B1-B4b 与容量 sweep | `UNKNOWN` | 没有本次 `kxed-gates` 原始输出和退出码。解除条件：用当前 release binary 跑完 gates 并保存 `gates.txt` |
-| T0-T7 Task 门禁 | `UNKNOWN` | 没有本次 `kxed-gates` Task gate 原始输出；双 App N=2 Fabric 成员面未跑。解除条件：运行 Task gates，并在可起双进程时补 N=2 acknowledged Fabric handoff |
+| F0-F3 Framework 门禁 | `UNKNOWN` | 没有本次 `kxed-gates` framework gate 原始输出。解除条件：用当前 release binary 跑完 gates 并保存 `gates.txt` |
 | O1-O6 多进程运行 | `UNKNOWN` | 没有本次 `kxed-orchestrator` 原始输出和退出码。解除条件：N>=10 真实 OS 进程编排 |
 | GitHub benchmark run | `UNKNOWN` | 未取得与当前工作树对应的 workflow artifact |
 
@@ -245,7 +260,7 @@ SPEC 第 15 节原命令里，`cargo fmt --all -- --check` 与 `clippy --workspa
 - OS、architecture、CPU、logical CPU、memory、`rustc -Vv` 和 `cargo -V`；
 - 完整构建和运行命令、环境变量、开始时间与退出码；
 - `gates.txt` 和 `orchestrator.txt` 原始输出；
-- B/T/C/O 每个指标的阈值与 `PASS`、`FAIL` 或 `INFO`；
+- B/F/C/O 每个指标的阈值与 `PASS`、`FAIL` 或 `INFO`；
 - runner contention、CPU governor、container/VM 限额等会影响比较的环境条件。
 
 没有这些字段的单个吞吐数字、截图、日志摘录或其他 revision 的结果不能覆盖第 6 节状态。

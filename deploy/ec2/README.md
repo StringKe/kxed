@@ -164,7 +164,7 @@ curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_live_nodes 1$'
 curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_sessions 0$'
 ```
 
-扩回 N>1 时再恢复私网 seed 记录和非空 `KXED__FABRIC__SEEDS`，启动其他相同 binary，并等待所有实例成员视图收敛后加入 target group。
+扩回 N>1 时再恢复私网 seed 记录和非空 `KXED__FABRIC__SEEDS`，启动其他相同 binary，并等待所有实例成员视图收敛后加入 target group。各 env 文件的 `KXED__FABRIC__PLACEMENT__QUORUM` 按同一执行面的实例总数取 `N/2 + 1`：示例 `kxed-caddy.env`、`kxed-nginx.env` 为 `2`（2 到 3 个 app 实例），`kxed-public-*.env` 与 `kxed-background.env` 为 `3`（public 与 background 合计 4 到 5 个实例）。实例数变化时同步改 quorum；quorum 大于实际实例数时放置视图 degraded，Resident 与 Cron owner 判定返回 `Unavailable`。
 
 配置和入口静态校验由 `tests/deploy/static.sh` 执行。Prometheus 抓取、告警规则和处置合同见 [`deploy/observability`](../observability/README.md)。
 

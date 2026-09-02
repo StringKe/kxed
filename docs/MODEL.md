@@ -175,7 +175,7 @@ Task 只有两个正交维度：
 
 Task definition 使用稳定 type identity 和显式 versioned payload schema。启动统一校验 duplicate kind、reserved kind、缺失 handler、mode/child contract、payload/result 上限和 Cron expression。payload 在 admission 编码一次为共享 `Bytes`，以实际 encoded bytes 精确取得 permit；queue、timer、retry、child graph 和 handoff 后续只移动或 O(1) clone 同一 allocation。N=1 只跳过 socket 与 Fabric frame，不跳过这次统一编码和 handler 前解码。
 
-`TaskOptions` 在 admission 时冻结 execution deadline、`RetryPolicy`、bounded idempotency key 和显式 cancellation linkage。handle Drop 不取消 Task；只有显式 `cancel()` 或 linked `CancellationToken` 传播取消，admission 前已经 cancelled 的 token 同步拒绝且不创建 TaskId。Map/MapReduce child 始终链接 root cancellation，不能 detached。`cancel()` 幂等并与 handler result、最后 child settlement、reducer commit、deadline 和 shutdown争夺同一个 terminal CAS；terminal 后返回 `TooLate`，瞬时无法访问 coordinator 返回 `CancelError::Unavailable` 且不改变 status。retry policy 有明确的最大 attempt、backoff、单 attempt deadline 和可重试 typed failure set，作用于 Normal root 和 Normal child；mapper与reducer failure不隐式重放。同一 instance 的全部 attempt 保持同一 `TaskId`，只发布一个 terminal outcome。timeout 或调用方取消不证明外部副作用没有发生；有副作用的 handler 必须以 `TaskId` 或业务 key 保证幂等。
+`TaskOptions` 在 admission 时冻结 execution deadline、`RetryPolicy`、bounded idempotency key 和显式 cancellation linkage；relative execution timeout 与单 attempt deadline 的上限都是 24h。handle Drop 不取消 Task；只有显式 `cancel()` 或 linked `CancellationToken` 传播取消，admission 前已经 cancelled 的 token 同步拒绝且不创建 TaskId。Map/MapReduce child 始终链接 root cancellation，不能 detached。`cancel()` 幂等并与 handler result、最后 child settlement、reducer commit、deadline 和 shutdown争夺同一个 terminal CAS；terminal 后返回 `TooLate`，瞬时无法访问 coordinator 返回 `CancelError::Unavailable` 且不改变 status。retry policy 有明确的最大 attempt、backoff、单 attempt deadline 和可重试 typed failure set，作用于 Normal root 和 Normal child；mapper与reducer failure不隐式重放。同一 instance 的全部 attempt 保持同一 `TaskId`，只发布一个 terminal outcome。timeout 或调用方取消不证明外部副作用没有发生；有副作用的 handler 必须以 `TaskId` 或业务 key 保证幂等。
 
 非空 idempotency key 以 `(declaration identity, key)` 为 scope。retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，不创建第二个 Task；内容不同返回 `IdempotencyConflict`。linked cancellation 的 fingerprint 只区分有或无，不比较进程内 token identity；首次 fresh admission 的 token 是该 Task 的唯一 canonical linkage，重复提交不会替换或合并 token。已经 cancelled 的 token 仍先于 payload encode 和 dedupe lookup同步拒绝。框架不因 unknown completion 自动 retry；内存 dedupe 只在同一 coordinator generation和已收敛 membership snapshot内成立，不跨进程重启、分区或membership收敛窗口提供 exactly-once。
 
@@ -218,7 +218,7 @@ Task runtime 从 Fabric 的有界 capability snapshot 选择 accepting executor�
 
 每个 scheduled instance 或 graph 有一个内部 owner，但没有全局 leader。owner 负责 timer 或 graph 状态，不拥有业务身份。graceful drain 会停止新 admission，有界 handoff 未到期 timer 与 Cron Seen，再在本机等待已接纳 graph；active graph 不跨进程搬运。owner 突然丢失时 graph 进入 `Lost`，不会伪装成 durable scheduler。
 
-## 7. Event 与 Presence
+## 7. Event、Presence 与 Resident
 
 ### 7.1 Event
 
@@ -242,6 +242,18 @@ broadcast(topic, event) -> active processes -> matching local connections
 HTTP 用 `AppCtx`，连接 handler 用 `ConnCtx`，Task handler 用 `JobCtx::current()`；三者调用同一 `push`/`broadcast` 合同。`JobCtx` 不是 `TaskContext`：后者只描述当前 Task instance。uid、topic 和 payload 都有长度与总 bytes 上限。连接 rebind、unbind、close、UDP idle expiry 和 owner loss按单调 sequence 收敛。业务只能看到 opaque uid 和 typed result，不能看到 route 的 `NodeId`。跨进程接纳成功只表示远端有界路径已接纳，不表示客户端已经收到。
 
 push 没有活动 route 时返回 `NoRoute`，不会写离线队列。broadcast 可能部分接纳；本机和远端 rejection 都进入低基数 metrics。需要可靠通知的业务把消息写入自己的持久存储，并在连接恢复后读取。
+
+### 7.3 Resident
+
+Resident 是有状态长期实体：账号、房间、会话这类需要串行处理且状态可以从存储重建的对象。业务实现 `Resident` trait 并用 `#[kxed::resident(...)]` 声明，通过 `ResidentRef<R>` 的 `call`/`notify` 访问：
+
+```text
+resident::<Room>(id).call(RoomCall::Join { .. }) -> owner process -> Room::handle
+```
+
+框架保证任意时刻同一 `(NAMESPACE, id)` 至多有一个激活实例，`handle` 串行执行；`N=1` 时 owner 恒为本机，`N>1` 时由放置视图上的 HRW 决定，视图变化时实体在旧 owner 以 `Relocated` 停用、在新 owner 重新 `activate`。框架不搬运内存状态：`activate` 从业务存储重建，`deactivate` 决定是否落盘，`ctx.fence()` 供存储层做 compare-and-set。
+
+多进程下放置只在参与者看到同一份成员视图时有效（`fabric.placement.quorum`），未达 quorum 的进程返回 `Unavailable` 而不是制造第二个 owner。`Timeout` 与 `Interrupted` 表示 owner 可能已经执行，是否重试由业务按幂等性决定。业务看不到 `NodeId` 或 owner 选择；完整合同见 [`RESIDENT.md`](RESIDENT.md)。
 
 ## 8. 有界资源与性能合同
 
