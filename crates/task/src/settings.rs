@@ -17,6 +17,17 @@ pub struct TaskSettings {
     pub idempotency_key_bytes: usize,
     pub cron_schedules: usize,
     pub cron_occurrences: usize,
+    /// `take_due_owned` 单轮最多检查的 due schedule 数，上限 32。
+    pub cron_scan_limit: usize,
+    /// owner 侧落后超过这个 instant 数就直接跳到 `next_after(now)`，不再逐个
+    /// 补跑，给隐式 catch-up replay 加上边界；上限 32。
+    pub cron_catch_up_limit: usize,
+    /// `Owned -> Foreign` 翻转时，单轮最多向新 owner 发送 seen window handoff
+    /// 的 schedule 数；上限 32，与 `cron_scan_limit` 共用同一个安全边界。
+    pub cron_transfer_limit: usize,
+    /// `false` 时本进程不参与 cron 触发（`take_due_owned` 只推进 cursor，
+    /// 不产生 admission），但 `schedule_cron` 仍然正常注册，不报错。
+    pub scheduling_enabled: bool,
     pub graph_child_items: usize,
     pub graph_child_payload_bytes: usize,
     pub graph_child_result_items: usize,
@@ -47,6 +58,10 @@ impl Default for TaskSettings {
             idempotency_key_bytes: 1_024 * 1_024,
             cron_schedules: 1_024,
             cron_occurrences: 1_024,
+            cron_scan_limit: 32,
+            cron_catch_up_limit: 32,
+            cron_transfer_limit: 32,
+            scheduling_enabled: true,
             graph_child_items: 4_096,
             graph_child_payload_bytes: 128 * 1_024 * 1_024,
             graph_child_result_items: 4_096,
@@ -98,6 +113,15 @@ impl TaskSettings {
             return Err(TaskSettingsError {
                 field: "cron_capacity",
             });
+        }
+        for (field, value) in [
+            ("cron_scan_limit", self.cron_scan_limit),
+            ("cron_catch_up_limit", self.cron_catch_up_limit),
+            ("cron_transfer_limit", self.cron_transfer_limit),
+        ] {
+            if !(1..=32).contains(&value) {
+                return Err(TaskSettingsError { field });
+            }
         }
         for (field, value) in [
             ("scheduled_horizon", self.scheduled_horizon),

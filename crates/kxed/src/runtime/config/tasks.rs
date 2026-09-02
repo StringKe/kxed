@@ -113,6 +113,7 @@ impl TasksSection {
         settings.graph_per_root_bytes = self.map.per_root_bytes;
         settings.graph_total_bytes = self.map.total_bytes;
         settings.graph_reorder_window = self.map.reorder_window;
+        settings.scheduling_enabled = self.scheduling.enabled;
         settings.admission_deadline = self.admission_timeout;
         settings.control_deadline = self.control_timeout;
         settings.remote_execute_deadline = self.remote_execute_timeout;

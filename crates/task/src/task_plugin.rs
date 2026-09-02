@@ -1,9 +1,10 @@
-use crate::{TaskRouteAdapter, TaskService, TaskSettings};
+use crate::{CronPlacement, LocalCronPlacement, TaskRouteAdapter, TaskService, TaskSettings};
 use std::sync::Arc;
 
 pub struct TaskPlugin {
     settings: TaskSettings,
     adapter: Arc<dyn TaskRouteAdapter>,
+    cron_placement: Arc<dyn CronPlacement>,
     service: Option<TaskService>,
     drained: bool,
 }
@@ -13,6 +14,7 @@ impl TaskPlugin {
         Self {
             settings,
             adapter: crate::InstalledTaskAdapter::local().inner(),
+            cron_placement: Arc::new(LocalCronPlacement),
             service: None,
             drained: false,
         }
@@ -20,6 +22,13 @@ impl TaskPlugin {
 
     pub fn with_adapter(mut self, adapter: Arc<dyn TaskRouteAdapter>) -> Self {
         self.adapter = adapter;
+        self
+    }
+
+    /// N>1 facade 用它注入 HRW 归属判定；不设置时恒 `LocalCronPlacement`，
+    /// 行为与不接入 Fabric 的历史版本一致。
+    pub fn with_cron_placement(mut self, cron_placement: Arc<dyn CronPlacement>) -> Self {
+        self.cron_placement = cron_placement;
         self
     }
 }
@@ -41,8 +50,12 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         ctx: kxed_core::plugin::PluginStart,
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
-            let service = TaskService::with_adapter(self.settings.clone(), self.adapter.clone())
-                .map_err(|error| error.to_string())?;
+            let service = TaskService::with_adapter_and_placement(
+                self.settings.clone(),
+                self.adapter.clone(),
+                self.cron_placement.clone(),
+            )
+            .map_err(|error| error.to_string())?;
             if let Err(error) = ctx.provide(service.clone()) {
                 let cleanup = service.shutdown().await;
                 return match cleanup {

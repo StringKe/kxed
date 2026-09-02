@@ -3,8 +3,9 @@ use crate::handle::TaskControl;
 use crate::registry::Registry;
 use crate::runtime::{run_scheduler, RuntimeShared};
 use crate::{
-    MapReduceTask, MapTask, NormalTask, TaskHandle, TaskId, TaskLookupError, TaskRegistrationError,
-    TaskRegistryError, TaskSettings, TaskSettingsError, TaskSpec, TaskSubmitError,
+    CronPlacement, LocalCronPlacement, MapReduceTask, MapTask, NormalTask, TaskHandle, TaskId,
+    TaskLookupError, TaskRegistrationError, TaskRegistryError, TaskSettings, TaskSettingsError,
+    TaskSpec, TaskSubmitError,
 };
 use std::any::TypeId;
 use std::fmt::{Display, Formatter};
@@ -17,6 +18,8 @@ use tokio::task::JoinHandle;
 mod admission;
 mod control;
 mod cron;
+mod cron_handoff;
+mod cron_identity;
 mod lifecycle;
 mod remote;
 mod timing;
@@ -43,11 +46,21 @@ impl TaskService {
         settings: TaskSettings,
         adapter: Arc<dyn crate::TaskRouteAdapter>,
     ) -> Result<Self, TaskServiceError> {
+        Self::with_adapter_and_placement(settings, adapter, Arc::new(LocalCronPlacement))
+    }
+
+    /// facade 用它注入 Fabric 归属判定；测试用它注入受控 `CronPlacement` 观察
+    /// `Owned` / `Foreign` / `Unavailable` 三种结果各自的行为。
+    pub fn with_adapter_and_placement(
+        settings: TaskSettings,
+        adapter: Arc<dyn crate::TaskRouteAdapter>,
+        cron_placement: Arc<dyn CronPlacement>,
+    ) -> Result<Self, TaskServiceError> {
         settings.validate()?;
         let handle = tokio::runtime::Handle::try_current()
             .map_err(|_| TaskServiceError::RuntimeUnavailable)?;
         let settings = Arc::new(settings);
-        let runtime = RuntimeShared::new(settings.clone(), adapter);
+        let runtime = RuntimeShared::new(settings.clone(), adapter, cron_placement);
         let service = Self {
             inner: Arc::new(ServiceInner {
                 settings,

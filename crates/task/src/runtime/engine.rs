@@ -2,7 +2,7 @@ use super::graph_worker::{
     finish_graph_worker, run_child, run_mapper, run_reducer, GraphWorkerDone,
 };
 use super::worker::{finish_worker, run_worker, WorkerDone};
-use super::{admit_occurrence, CronAdmissionDone, RuntimeShared};
+use super::{admit_occurrence, send_handoff, CronAdmissionDone, RuntimeShared};
 use crate::capacity::{CapacityLease, CapacityPool};
 use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::{TaskFuture, TaskStatus};
@@ -16,6 +16,8 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
     let mut workers =
         futures_util::stream::FuturesUnordered::<TaskFuture<'static, SchedulerDone>>::new();
     let mut linked = futures_util::stream::FuturesUnordered::new();
+    let mut cron_handoffs =
+        futures_util::stream::FuturesUnordered::<TaskFuture<'static, ()>>::new();
     let mut promotion: Option<TaskFuture<'static, PromotionDone>> = None;
     let mut promoting: Option<Arc<Entry>> = None;
     let mut cron_admission: Option<TaskFuture<'static, CronAdmissionDone>> = None;
@@ -36,6 +38,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             shared.cancel_all();
             workers.clear();
             linked.clear();
+            cron_handoffs.clear();
             shared.expire_all();
             break;
         }
@@ -55,7 +58,18 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             }
         }
         if cron_admission.is_none() && shared.external_open.load(Ordering::Acquire) {
-            if let Some(pending) = shared.cron.take_due(now) {
+            let mut handoffs = Vec::new();
+            let due = shared.cron.take_due_owned(
+                now,
+                shared.cron_placement.as_ref(),
+                &shared.settings,
+                &shared.metrics,
+                &mut handoffs,
+            );
+            for intent in handoffs {
+                cron_handoffs.push(send_handoff(shared.clone(), intent));
+            }
+            if let Some(pending) = due {
                 cron_admission = Some(Box::pin(admit_occurrence(shared.clone(), pending)));
             }
         }
@@ -120,6 +134,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             _ = next_cron_admission(&mut cron_admission) => {
                 cron_admission.take();
             }
+            _ = next_cron_handoff(&mut cron_handoffs) => {},
             _ = wait_timer(timer) => {},
             _ = shared.notify.notified() => {},
         }
@@ -239,6 +254,18 @@ async fn next_cron_admission(
     match admission {
         Some(future) => future.await,
         None => pending().await,
+    }
+}
+
+/// handoff 发送是尽力而为的旁路：driven 到完成只是为了让 metrics 落地，
+/// 空集合时永远 pending，不占用 `select!` 的一个分支去空转。
+async fn next_cron_handoff(
+    handoffs: &mut futures_util::stream::FuturesUnordered<TaskFuture<'static, ()>>,
+) {
+    if handoffs.is_empty() {
+        pending().await
+    } else {
+        handoffs.next().await.expect("handoff set is non-empty");
     }
 }
 

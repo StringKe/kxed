@@ -6,18 +6,25 @@ use crate::{CronCancelOutcome, TaskId, TaskOptions};
 use bytes::Bytes;
 use std::any::TypeId;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU8};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::SystemTime;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
 mod admission;
+mod handoff;
+mod owner;
 mod record;
+#[cfg(test)]
+mod tests;
 pub(crate) use admission::admit_occurrence;
+pub(crate) use handoff::{send_handoff, HandoffIntent, SeenHandoffReply, SeenHandoffRequest};
 pub(crate) use record::initial_occurrence;
 
-const SEEN_LIMIT: usize = 8;
+/// seen window 容量：与 `docs/SPEC.md` 承诺的 8 一致，`record.rs` 的接纳前查重
+/// 与 handoff 的合并逻辑共用同一个上限。
+pub(crate) const SEEN_LIMIT: usize = 8;
 
 pub(crate) struct CronRuntime {
     state: Mutex<CronRuntimeState>,
@@ -45,6 +52,10 @@ pub(crate) struct CronRecord {
     pub type_id: TypeId,
     cancelled: AtomicBool,
     cancel_notify: Notify,
+    /// `owner.rs` 用它检测 `Owned <-> Foreign` 翻转：0 = 尚未观测过，
+    /// 1 = 上次观测为 `Owned`，2 = `Foreign`。只在两次真实判定之间比较，
+    /// `Unavailable` 不更新它，避免把「判定暂时不可得」误记成一次迁移。
+    last_ownership: AtomicU8,
     state: Mutex<CronRecordState>,
 }
 
@@ -57,6 +68,12 @@ struct CronRecordState {
     template: Option<CronTemplate>,
     seen: VecDeque<CronOccurrenceId>,
     occurrences: VecDeque<OccurrenceRef>,
+    /// 本进程作为 owner 成功 `commit` 的次数，单调递增，是本进程发出的
+    /// handoff 快照所携带的 `revision`——只反映「我自己的处理进度」，
+    /// 不是跨进程的全局序号。
+    revision: u64,
+    /// 接收侧已经应用过的最高 handoff `revision`，用来拒绝 late/重复交接。
+    applied_revision: u64,
 }
 
 struct CronTemplate {
@@ -150,6 +167,7 @@ impl CronRuntime {
             type_id: new.type_id,
             cancelled: AtomicBool::new(false),
             cancel_notify: Notify::new(),
+            last_ownership: AtomicU8::new(0),
             state: Mutex::new(CronRecordState {
                 active: true,
                 admitting: false,
@@ -165,6 +183,8 @@ impl CronRuntime {
                 }),
                 seen: VecDeque::with_capacity(SEEN_LIMIT),
                 occurrences: VecDeque::new(),
+                revision: 0,
+                applied_revision: 0,
             }),
         });
         self.lock().schedules.insert(new.id, record.clone());
@@ -173,6 +193,20 @@ impl CronRuntime {
 
     pub fn lookup(&self, id: CronScheduleId) -> Option<Arc<CronRecord>> {
         self.lock().schedules.get(&id).cloned()
+    }
+
+    /// `schedule_cron` 幂等命中一条已 cancel、仅为 result TTL 保留的 record 时调用：
+    /// 腾出 id 槽位以便正常插入新 record。`ptr_eq` 守卫避免误删并发场景下已经
+    /// 被替换成另一个 record 的同 id 槽位（见 `remove_occurrence` 同类守卫）。
+    pub fn remove_stale(&self, record: &Arc<CronRecord>) {
+        let mut state = self.lock();
+        if state
+            .schedules
+            .get(&record.id)
+            .is_some_and(|current| Arc::ptr_eq(current, record))
+        {
+            state.schedules.remove(&record.id);
+        }
     }
 
     pub fn cancel(&self, id: CronScheduleId) -> Option<CronCancelOutcome> {
@@ -197,26 +231,19 @@ impl CronRuntime {
             .min()
     }
 
-    pub fn take_due(&self, now: Instant) -> Option<CronPending> {
-        let state = self.lock();
-        let record = state
-            .schedules
-            .values()
-            .filter_map(|record| record.due().map(|due| (due, record)))
-            .filter(|(due, _)| *due <= now)
-            .min_by_key(|(due, _)| *due)?
-            .1
-            .clone();
-        drop(state);
-        record.take_due()
-    }
-
     pub fn remove_occurrence(&self, task_id: TaskId) {
         let mut state = self.lock();
         let ownership = state.occurrences.remove(&task_id);
         if let Some(record) = ownership.and_then(|item| item.record.upgrade()) {
             record.remove_occurrence(task_id);
-            if record.removable() {
+            // `record.id` 现在可能已被 `remove_stale` 之后插入的另一个 record 复用，
+            // 只有当前槽位仍然是这个已过期 record 本身时才能安全清理它。
+            let stale = record.removable()
+                && state
+                    .schedules
+                    .get(&record.id)
+                    .is_some_and(|current| Arc::ptr_eq(current, &record));
+            if stale {
                 state.schedules.remove(&record.id);
             }
         }
@@ -268,78 +295,17 @@ impl CronRuntime {
     fn abandon(&self, record: &Arc<CronRecord>) {
         record.abandon();
         let mut state = self.lock();
-        if record.removable() {
+        let stale = record.removable()
+            && state
+                .schedules
+                .get(&record.id)
+                .is_some_and(|current| Arc::ptr_eq(current, record));
+        if stale {
             state.schedules.remove(&record.id);
         }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, CronRuntimeState> {
         self.state.lock().unwrap_or_else(|error| error.into_inner())
-    }
-}
-
-/// 外部集成测试驱动真实 cron 触发依赖真实 `SystemTime`，无法确定性地区分
-/// 「推进到下一个 due instant」与「原地重试同一个 occurrence」。这里直接构造
-/// `CronRecordState` 验证 `skip_admission` / `reject_admission` 的状态迁移。
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn deterministic_record(next_system: SystemTime, next_due: Instant) -> CronRecord {
-        CronRecord {
-            id: CronScheduleId::from_bytes([0; 16]),
-            kind: 1,
-            identity: "test.cron.record",
-            version: 1,
-            type_id: TypeId::of::<()>(),
-            cancelled: AtomicBool::new(false),
-            cancel_notify: Notify::new(),
-            state: Mutex::new(CronRecordState {
-                active: true,
-                admitting: true,
-                schedule: crate::CronSchedule::parse("* * * * * * *")
-                    .unwrap()
-                    .compiled(),
-                next_system: Some(next_system),
-                next_due: Some(next_due),
-                template: None,
-                seen: VecDeque::new(),
-                occurrences: VecDeque::new(),
-            }),
-        }
-    }
-
-    #[test]
-    fn skip_admission_advances_cursor_without_deactivating() {
-        let scheduled = SystemTime::now();
-        let due = Instant::now();
-        let record = deterministic_record(scheduled, due);
-
-        record.skip_admission(scheduled);
-
-        let state = record.state.lock().unwrap();
-        assert!(state.active, "transient failure must not kill the schedule");
-        assert!(!state.admitting);
-        assert_ne!(
-            state.next_system,
-            Some(scheduled),
-            "cursor must move past the failed occurrence, not retry it"
-        );
-        assert_ne!(state.next_due, Some(due));
-    }
-
-    #[test]
-    fn reject_admission_deactivates_and_clears_cursor() {
-        let scheduled = SystemTime::now();
-        let due = Instant::now();
-        let record = deterministic_record(scheduled, due);
-
-        record.reject_admission();
-
-        let state = record.state.lock().unwrap();
-        assert!(!state.active, "permanent failure must kill the schedule");
-        assert!(!state.admitting);
-        assert_eq!(state.next_system, None);
-        assert_eq!(state.next_due, None);
     }
 }

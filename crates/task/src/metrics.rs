@@ -15,6 +15,8 @@ pub(crate) struct TaskMetrics {
     read: [AtomicU64; 4],
     occurrence: [AtomicU64; 3],
     migration: AtomicU64,
+    placement_unavailable: AtomicU64,
+    seen_transfer: [AtomicU64; 4],
     duration_nanos: AtomicU64,
 }
 
@@ -24,6 +26,16 @@ pub(crate) enum CronOccurrenceOutcome {
     Accepted,
     Skipped,
     Cancelled,
+}
+
+/// seen window handoff 的四种真实结局，发送侧按 ask 结果记、接收侧按自己
+/// 计算出的应答记；与 render.rs 的 `SEEN_TRANSFERS` 顺序一一对应。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SeenTransferOutcome {
+    Applied,
+    Stale,
+    Unknown,
+    Failed,
 }
 
 #[derive(Default)]
@@ -69,5 +81,21 @@ impl TaskMetrics {
 
     pub fn record_occurrence(&self, outcome: CronOccurrenceOutcome) {
         self.occurrence[render::occurrence_index(outcome)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// `placement.ownership()` 返回 `Unavailable`（候选集为空或暂不可得）时计数；
+    /// 这类记录既不触发也不推进 cursor，与 `Foreign` 的「跳过并推进」区分开。
+    pub fn record_placement_unavailable(&self) {
+        self.placement_unavailable.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// `owner.rs` 每观测到一次 `Owned <-> Foreign` 真实翻转就计一次，
+    /// 与判定暂时 `Unavailable` 无关。
+    pub fn record_migration(&self) {
+        self.migration.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_seen_transfer(&self, outcome: SeenTransferOutcome) {
+        self.seen_transfer[render::seen_transfer_index(outcome)].fetch_add(1, Ordering::Relaxed);
     }
 }

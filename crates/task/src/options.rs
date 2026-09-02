@@ -4,6 +4,7 @@ use std::fmt::{Display, Formatter};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+mod cron_identity;
 mod error;
 
 pub use error::TaskOptionsError;

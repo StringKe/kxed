@@ -1,4 +1,5 @@
-use super::{next_id, ServiceInner, TaskService};
+use super::cron_identity::derive_schedule_id;
+use super::{ServiceInner, TaskService};
 use crate::codec::encode_bounded;
 use crate::cron::CronControl;
 use crate::runtime::{initial_occurrence, CronRecord, NewCronRecord};
@@ -40,6 +41,18 @@ impl TaskService {
                     postcard::Error::SerializeBufferFull => CronScheduleError::TooLarge,
                     _ => CronScheduleError::Serialization,
                 })?;
+        // id 只由 (T, normalized 表达式, payload, options) 派生，在 acquire_schedule
+        // 之前就完全可得，因此去重检查提前到这里：命中 active record 直接幂等返回，
+        // 不消耗第二个 schedule slot 或 payload lease。
+        let id = derive_schedule_id::<T>(schedule.normalized(), &payload, &options);
+        if let Some(existing) = self.inner.runtime.cron.lookup(id) {
+            if existing.is_active() {
+                return Ok(self.make_cron_handle(existing));
+            }
+            // 命中的是已 cancel、仅为 result TTL 保留的 record：腾出 id 槽位，
+            // 走下面与「未命中」相同的正常插入路径。
+            self.inner.runtime.cron.remove_stale(&existing);
+        }
         let compiled = schedule.compiled();
         let (next_system, next_due) = initial_occurrence(&compiled).ok_or(
             CronScheduleError::InvalidSchedule(TriggerError::CronNoFuture),
@@ -59,7 +72,6 @@ impl TaskService {
             .read()
             .unwrap_or_else(|error| error.into_inner());
         self.check_cron_admission()?;
-        let id = CronScheduleId::from_bytes(*next_id().as_bytes());
         let record = self.inner.runtime.cron.insert(NewCronRecord {
             id,
             kind: T::KIND,

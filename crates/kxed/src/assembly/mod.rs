@@ -1,3 +1,4 @@
+mod cron_placement;
 mod default;
 mod mailbox;
 mod state;
@@ -10,6 +11,7 @@ pub(crate) use default::DefaultAssembly;
 pub(crate) use kxed_event::EventPlugin;
 pub(crate) use kxed_presence::PresencePlugin;
 
+pub(crate) use cron_placement::FabricCronPlacement;
 pub(crate) use default::AssemblySettings;
 #[cfg(test)]
 pub(crate) use mailbox::build_mailbox_router;

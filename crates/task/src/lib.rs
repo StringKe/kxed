@@ -17,6 +17,7 @@ mod metrics;
 mod mode;
 mod options;
 mod outcome;
+mod placement;
 mod registry;
 mod result_store;
 mod runtime;
@@ -55,6 +56,9 @@ pub use options::{
     MAX_RETRY_BACKOFF, MIN_ENCODED_RESULT_BYTES,
 };
 pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOutcome};
+pub use placement::{
+    CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement, LocalCronPlacement,
+};
 pub use registry::TaskRegistrationError;
 pub use service::{TaskService, TaskServiceError};
 pub use settings::{TaskSettings, TaskSettingsError};

@@ -5,7 +5,10 @@ use crate::idempotency::IdempotencyLedger;
 use crate::metrics::TaskMetrics;
 use crate::result_store::ResultLedger;
 use crate::runtime::cron::CronRuntime;
-use crate::{CancelOutcome, TaskId, TaskRouteAdapter, TaskSettings, TaskStatus, TaskSubmitError};
+use crate::{
+    CancelOutcome, CronPlacement, TaskId, TaskRouteAdapter, TaskSettings, TaskStatus,
+    TaskSubmitError,
+};
 use bytes::Bytes;
 use std::collections::HashMap;
 use std::collections::VecDeque;
@@ -26,7 +29,8 @@ mod shared_pools;
 mod worker;
 pub(crate) use admission::{admit_encoded_root, EncodedRoot};
 pub(crate) use cron::{
-    admit_occurrence, initial_occurrence, CronAdmissionDone, CronRecord, NewCronRecord,
+    admit_occurrence, initial_occurrence, send_handoff, CronAdmissionDone, CronRecord,
+    NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
 };
 pub(crate) use engine::run_scheduler;
 use queues::{ReadyQueue, RetryQueue, ScheduledQueue};
@@ -46,6 +50,7 @@ pub(crate) struct RuntimeShared {
     pub result_pool: CapacityPool,
     pub idempotency: Arc<IdempotencyLedger>,
     pub cron: Arc<CronRuntime>,
+    pub cron_placement: Arc<dyn CronPlacement>,
     pub graph_child_payload_pool: CapacityPool,
     pub graph_child_result_pool: CapacityPool,
     pub graph_bytes_pool: BytePool,
@@ -72,7 +77,11 @@ pub(crate) struct RuntimeShared {
 }
 
 impl RuntimeShared {
-    pub fn new(settings: Arc<TaskSettings>, adapter: Arc<dyn TaskRouteAdapter>) -> Arc<Self> {
+    pub fn new(
+        settings: Arc<TaskSettings>,
+        adapter: Arc<dyn TaskRouteAdapter>,
+        cron_placement: Arc<dyn CronPlacement>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             ready_pool: CapacityPool::new(settings.ready_items, settings.ready_bytes),
             scheduled_pool: CapacityPool::new(settings.scheduled_items, settings.scheduled_bytes),
@@ -86,6 +95,7 @@ impl RuntimeShared {
                 settings.cron_occurrences,
                 settings.scheduled_bytes,
             ),
+            cron_placement,
             graph_child_payload_pool: CapacityPool::new(
                 settings.graph_child_items,
                 settings.graph_child_payload_bytes,

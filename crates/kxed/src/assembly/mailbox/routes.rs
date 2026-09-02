@@ -6,7 +6,7 @@ use bytes::Bytes;
 use kxed_fabric::{
     AskHandlerError, InboundMode, MailboxHandler, KIND_BROADCAST, KIND_BROADCAST_EVENT,
     KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT, KIND_PRESENCE_EVICT,
-    KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_TASK_EXECUTE,
+    KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE,
 };
 use kxed_task::TaskService;
 use std::sync::Arc;
@@ -91,12 +91,22 @@ pub(super) fn register_task_routes(
         return Ok(());
     };
     let owner = PluginId::of::<kxed_task::TaskPlugin>();
-    let service = service.clone();
+    let execute_service = service.clone();
     router.register_ask(KIND_TASK_EXECUTE, owner, move |envelope| {
-        let service = service.clone();
+        let service = execute_service.clone();
         Box::pin(async move {
             service
                 .accept_remote_execution(envelope.payload)
+                .await
+                .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
+        })
+    })?;
+    let handoff_service = service.clone();
+    router.register_ask(KIND_TASK_CRON_SEEN_HANDOFF, owner, move |envelope| {
+        let service = handoff_service.clone();
+        Box::pin(async move {
+            service
+                .accept_seen_handoff(envelope.payload)
                 .await
                 .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
         })

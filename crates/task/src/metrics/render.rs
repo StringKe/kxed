@@ -1,4 +1,4 @@
-use super::{CronOccurrenceOutcome, TaskGaugeSnapshot, TaskMetrics};
+use super::{CronOccurrenceOutcome, SeenTransferOutcome, TaskGaugeSnapshot, TaskMetrics};
 use crate::{TaskMode, TaskOrigin, TaskStatus, TaskSubmitError};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,6 +30,7 @@ const ROUTES: [&str; 2] = ["local", "remote"];
 const CANCELS: [&str; 2] = ["cancelled", "too_late"];
 const READS: [&str; 4] = ["ok", "expired", "mismatch", "not_found"];
 const OCCURRENCES: [&str; 3] = ["accepted", "skipped", "cancelled"];
+const SEEN_TRANSFERS: [&str; 4] = ["applied", "stale", "unknown", "failed"];
 
 /// Prometheus 文本渲染：与计数记录方法分开维护，因为渲染只读取原子计数，
 /// 不参与任何写路径的并发语义。
@@ -139,11 +140,27 @@ impl TaskMetrics {
             &OCCURRENCES,
             &self.occurrence,
         );
+        write_single_labeled(
+            &mut output,
+            "kxed_task_cron_seen_transfer_total",
+            "outcome",
+            &SEEN_TRANSFERS,
+            &self.seen_transfer,
+        );
         let _ = writeln!(output, "# TYPE kxed_task_cron_migration_total counter");
         let _ = writeln!(
             output,
             "kxed_task_cron_migration_total {}",
             self.migration.load(Ordering::Relaxed)
+        );
+        let _ = writeln!(
+            output,
+            "# TYPE kxed_task_cron_placement_unavailable_total counter"
+        );
+        let _ = writeln!(
+            output,
+            "kxed_task_cron_placement_unavailable_total {}",
+            self.placement_unavailable.load(Ordering::Relaxed)
         );
         let _ = writeln!(output, "# TYPE kxed_task_duration_seconds counter");
         let _ = writeln!(
@@ -191,6 +208,15 @@ pub(super) fn occurrence_index(outcome: CronOccurrenceOutcome) -> usize {
         CronOccurrenceOutcome::Accepted => 0,
         CronOccurrenceOutcome::Skipped => 1,
         CronOccurrenceOutcome::Cancelled => 2,
+    }
+}
+
+pub(super) fn seen_transfer_index(outcome: SeenTransferOutcome) -> usize {
+    match outcome {
+        SeenTransferOutcome::Applied => 0,
+        SeenTransferOutcome::Stale => 1,
+        SeenTransferOutcome::Unknown => 2,
+        SeenTransferOutcome::Failed => 3,
     }
 }
 
