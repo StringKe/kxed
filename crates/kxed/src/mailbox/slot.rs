@@ -1,6 +1,10 @@
 use super::DispatchFut;
 use bytes::Bytes;
-use kxed_fabric::{AskHandlerError, Envelope, InboundMode, MailboxHandler, Reject};
+use kxed_fabric::{
+    AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
+};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -52,6 +56,32 @@ impl MailboxHandler for HandlerSlot {
             .admit_envelope(mode, envelope)
     }
 
+    // fabric 内核只握有 HandlerSlot：parts 方法不在此转发，segmented 帧会死在
+    // trait 默认拒绝上，router 的 parts 表在真实 wire 路径永远不可达。
+    fn admit_parts(&self, mode: InboundMode, parts: &EnvelopeParts) -> Result<(), Reject> {
+        if self.closed.load(Ordering::Acquire) {
+            return Err(Reject::Busy);
+        }
+        self.inner
+            .get()
+            .ok_or(Reject::Busy)?
+            .admit_parts(mode, parts)
+    }
+
+    fn admit_envelope_parts(
+        &self,
+        mode: InboundMode,
+        parts: &mut EnvelopeParts,
+    ) -> Result<(), Reject> {
+        if self.closed.load(Ordering::Acquire) {
+            return Err(Reject::Busy);
+        }
+        self.inner
+            .get()
+            .ok_or(Reject::Busy)?
+            .admit_envelope_parts(mode, parts)
+    }
+
     fn on_tell(&self, envelope: Envelope) {
         if let Err(reject) = self.route_tell(envelope) {
             tracing::warn!(?reject, "runtime mailbox rejected accepted Tell");
@@ -63,6 +93,16 @@ impl MailboxHandler for HandlerSlot {
             return Err(Reject::Busy);
         }
         self.inner.get().ok_or(Reject::Busy)?.route_tell(envelope)
+    }
+
+    fn route_tell_parts(&self, parts: EnvelopeParts) -> Result<(), Reject> {
+        if self.closed.load(Ordering::Acquire) {
+            return Err(Reject::Busy);
+        }
+        self.inner
+            .get()
+            .ok_or(Reject::Busy)?
+            .route_tell_parts(parts)
     }
 
     fn on_ask(&self, envelope: Envelope) -> DispatchFut {
@@ -81,5 +121,25 @@ impl MailboxHandler for HandlerSlot {
             },
             |handler| handler.on_ask(envelope),
         )
+    }
+
+    // lifecycle 守卫沿用 on_ask 的字面错误，segmented 与否不影响关闭/启动期的回答。
+    fn on_ask_parts(
+        &self,
+        parts: EnvelopeParts,
+    ) -> Pin<Box<dyn Future<Output = Result<ReplyParts, AskHandlerError>> + Send>> {
+        if self.closed.load(Ordering::Acquire) {
+            return Box::pin(async {
+                Err(AskHandlerError::from(Bytes::from_static(b"runtime closed")))
+            });
+        }
+        match self.inner.get() {
+            Some(handler) => handler.on_ask_parts(parts),
+            None => Box::pin(async {
+                Err(AskHandlerError::from(Bytes::from_static(
+                    b"runtime booting",
+                )))
+            }),
+        }
     }
 }
