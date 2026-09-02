@@ -27,6 +27,9 @@ pub struct ResidentCallFrame {
     pub id: ResidentId,
     pub call: Bytes,
     pub reply_limit: u32,
+    /// notify 已被接收侧转发的次数；接收侧最多转发一跳，避免两个视图不一致的
+    /// 进程把同一条 notify 无限互相转发。`call` 恒为 0，重定向由发起方自己做。
+    pub hops: u8,
 }
 
 /// `KIND_RESIDENT_CALL` 的应答；`NotOwner` 是正常业务分支而不是传输层错

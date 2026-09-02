@@ -37,8 +37,10 @@ async fn run() -> Result<(), String> {
     let cluster_id = format!("kxed-bench-{}-{}", std::process::id(), epoch_ms());
     let overall_started = Instant::now();
 
+    // 首节点没有 seeds，quorum 只能是 1；其余节点按目标规模的多数派配置。
+    let quorum = count / 2 + 1;
     let mut nodes = Vec::<NodeProcess>::new();
-    nodes.push(spawn_node(&node_bin, temp.path(), 0, "", &cluster_id)?);
+    nodes.push(spawn_node(&node_bin, temp.path(), 0, "", &cluster_id, 1)?);
     let first_announce = wait_announce(&mut nodes[0], Duration::from_secs(1)).await?;
     let seed = first_announce.gossip.to_string();
     for index in 1..count {
@@ -48,6 +50,7 @@ async fn run() -> Result<(), String> {
             index,
             &seed,
             &cluster_id,
+            quorum,
         )?);
     }
     wait_cluster(&mut nodes, count, Duration::from_millis(2000)).await?;
@@ -102,6 +105,7 @@ async fn run() -> Result<(), String> {
         count,
         &seed,
         &cluster_id,
+        quorum,
     )?);
     wait_cluster(&mut nodes, count + 1, Duration::from_millis(2000)).await?;
     let o1c_ms = late_started.elapsed().as_millis();
@@ -187,6 +191,7 @@ async fn run() -> Result<(), String> {
         count + 1,
         &seed,
         &cluster_id,
+        quorum,
     )?);
     wait_cluster(&mut nodes, count + 1, Duration::from_millis(2000)).await?;
     let stopped_pid = nodes

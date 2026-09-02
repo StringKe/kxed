@@ -108,6 +108,7 @@ pub(super) fn spawn_node(
     index: usize,
     seed: &str,
     cluster_id: &str,
+    quorum: usize,
 ) -> Result<NodeProcess, String> {
     let announce = temp.join(format!("node-{index}.announce"));
     let status = temp.join(format!("node-{index}.status"));
@@ -118,6 +119,7 @@ pub(super) fn spawn_node(
         .env("KXED__FABRIC__CLUSTER__ADVERTISE", "127.0.0.1:0")
         .env("KXED__FABRIC__GOSSIP__ADVERTISE", "127.0.0.1:0")
         .env("KXED__FABRIC__SEEDS", seed)
+        .env("KXED__FABRIC__PLACEMENT__QUORUM", quorum.to_string())
         .env("KXED__FABRIC__CLUSTER_ID", cluster_id)
         .env("KXED_ANNOUNCE", &announce)
         .env("KXED_STATUS", &status)

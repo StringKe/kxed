@@ -5,7 +5,7 @@
 use super::{ResidentService, RouteError, RouteTarget};
 use crate::actor::Envelope;
 use crate::error::{ResidentCallError, ResidentError};
-use crate::metrics::{MailboxRejectReason, ReleaseOutcome};
+use crate::metrics::{MailboxRejectReason, NotifyDropReason, ReleaseOutcome};
 use crate::placement::Locate;
 use crate::table::{ResidentEnvelope, ResidentKey, ResidentTable};
 use crate::wire::{
@@ -14,14 +14,17 @@ use crate::wire::{
 };
 use crate::{Resident, ResidentFuture, ResidentId};
 use bytes::Bytes;
-use kxed_fabric::Reject;
 use std::marker::PhantomData;
 use std::sync::Arc;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::oneshot;
 
+mod notify;
 #[cfg(test)]
 mod tests;
+
+pub use notify::dispatch_notify;
+pub use notify::NotifyOutcome;
 
 /// kind -> 具体 `Resident` 类型的擦除入口；`#[resident]` 宏用
 /// `crate::erased_resident::<Self>` 生成 `ResidentDecl::erased`。`pub` 只是
@@ -35,12 +38,7 @@ pub trait ErasedResident: Send + Sync {
         call: Bytes,
         reply_limit: u32,
     ) -> ResidentFuture<'static, Bytes>;
-    fn notify(
-        &self,
-        service: Arc<ResidentService>,
-        id: ResidentId,
-        call: Bytes,
-    ) -> Result<(), Reject>;
+    fn notify(&self, service: Arc<ResidentService>, id: ResidentId, call: Bytes) -> NotifyOutcome;
     fn release(
         &self,
         service: Arc<ResidentService>,
@@ -63,12 +61,7 @@ impl<R: Resident> ErasedResident for TypedResident<R> {
         )
     }
 
-    fn notify(
-        &self,
-        service: Arc<ResidentService>,
-        id: ResidentId,
-        call: Bytes,
-    ) -> Result<(), Reject> {
+    fn notify(&self, service: Arc<ResidentService>, id: ResidentId, call: Bytes) -> NotifyOutcome {
         accept_notify::<R>(&service, id, call)
     }
 
@@ -107,15 +100,6 @@ pub async fn dispatch_call(service: Arc<ResidentService>, payload: Bytes) -> Byt
     }
 }
 
-/// `KIND_RESIDENT_NOTIFY` 的 owner 侧入口；`tell` 处理器要求同步返回，整条
-/// 路径（解码、`route`、`try_send`）本身就不含任何 `.await`。
-#[doc(hidden)]
-pub fn dispatch_notify(service: Arc<ResidentService>, payload: Bytes) -> Result<(), Reject> {
-    let frame: ResidentCallFrame = wire::decode_bounded(&payload).map_err(|_| Reject::NoRoute)?;
-    let entry = lookup_versioned(frame.kind, frame.version).ok_or(Reject::NoRoute)?;
-    entry.erased.notify(service, frame.id, frame.call)
-}
-
 /// `KIND_RESIDENT_RELEASE` 的 owner 侧入口。
 #[doc(hidden)]
 pub async fn dispatch_release(service: Arc<ResidentService>, payload: Bytes) -> Bytes {
@@ -129,7 +113,7 @@ pub async fn dispatch_release(service: Arc<ResidentService>, payload: Bytes) -> 
     }
 }
 
-fn lookup_versioned(
+pub(super) fn lookup_versioned(
     kind: u16,
     version: u32,
 ) -> Option<&'static crate::declaration::RegisteredResident> {
@@ -210,6 +194,8 @@ fn map_call_error<R: Resident>(error: ResidentCallError<R::Error>) -> ResidentCa
         // owner 侧 handler 自己的超时不是「不是 owner」，也没有专门的
         // wire 变体；`Busy` 是最接近的语义——可重试，不隐含 owner 切换。
         ResidentCallError::Timeout => ResidentCallReply::Busy,
+        // owner 侧本地投递不经过传输层，永远不会产生这个变体。
+        ResidentCallError::Interrupted => ResidentCallReply::Busy,
         ResidentCallError::Unavailable | ResidentCallError::Closed => ResidentCallReply::NotOwner,
         ResidentCallError::NotRegistered => ResidentCallReply::NotRegistered,
     }
@@ -220,31 +206,35 @@ fn encode_error_bytes<R: Resident>(error: &R::Error) -> Option<Bytes> {
 }
 
 /// owner 侧处理一次 `KIND_RESIDENT_NOTIFY`：全程没有 `.await`，与 fabric
-/// `register_tell` 的同步处理器签名天然匹配。
+/// `register_tell` 的同步处理器签名天然匹配。本机不是 owner 时只报告当前视图
+/// 认为的 owner，转发与否由 [`notify::dispatch_notify`] 按 `hops` 决定。
 pub(crate) fn accept_notify<R: Resident>(
     service: &Arc<ResidentService>,
     id: ResidentId,
     call: Bytes,
-) -> Result<(), Reject> {
-    let call: R::Call = wire::decode_bounded(&call).map_err(|_| Reject::TooLarge)?;
+) -> NotifyOutcome {
+    let Ok(call) = wire::decode_bounded::<R::Call>(&call) else {
+        return NotifyOutcome::Dropped(NotifyDropReason::Codec);
+    };
     let handle = match service.route::<R>(&id) {
         Ok(RouteTarget::Local(handle)) => handle,
-        _ => return Err(Reject::NoRoute),
+        Ok(RouteTarget::Foreign(node)) => return NotifyOutcome::Forward(node),
+        Err(_) => return NotifyOutcome::Dropped(NotifyDropReason::Unavailable),
     };
     let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify { call });
     match handle.inbox.try_send(envelope) {
-        Ok(()) => Ok(()),
+        Ok(()) => NotifyOutcome::Queued,
         Err(TrySendError::Full(_)) => {
             service
                 .metrics()
                 .record_mailbox_reject(MailboxRejectReason::Full);
-            Err(Reject::Busy)
+            NotifyOutcome::Dropped(NotifyDropReason::Mailbox)
         }
         Err(TrySendError::Closed(_)) => {
             service
                 .metrics()
                 .record_mailbox_reject(MailboxRejectReason::Closed);
-            Err(Reject::Busy)
+            NotifyOutcome::Dropped(NotifyDropReason::Mailbox)
         }
     }
 }

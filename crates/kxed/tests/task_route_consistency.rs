@@ -80,6 +80,7 @@ fn executor_fabric_config(seeds: Vec<String>) -> FabricConfig {
         cluster_advertise: cluster_addr,
         gossip_advertise: gossip_addr,
         seeds,
+        placement_quorum: 1,
     }
 }
 
@@ -120,6 +121,8 @@ fn scheduler_config(seeds: &[String]) -> RuntimeConfig {
     if !seeds.is_empty() {
         loader = loader
             .with_override("fabric.seeds", seeds.to_vec())
+            .unwrap()
+            .with_override("fabric.placement.quorum", 2)
             .unwrap();
     }
     let repository = loader.load().unwrap();

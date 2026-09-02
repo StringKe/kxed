@@ -181,6 +181,16 @@ fn validate_environment(
         env_text("KXED__FABRIC__SEEDS", &["value"]) == Some(expected_seed),
         format!("Deployment/{name} must use the selected mesh seed contract"),
     )?;
+    let quorum = env_text("KXED__FABRIC__PLACEMENT__QUORUM", &["value"])
+        .and_then(|value| value.parse::<u16>().ok());
+    contract(
+        if rollback {
+            quorum == Some(1)
+        } else {
+            quorum.is_some_and(|quorum| quorum >= 2)
+        },
+        format!("Deployment/{name} must declare a placement quorum matching its seed contract"),
+    )?;
     validate_capabilities(env, component, name)
 }
 

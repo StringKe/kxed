@@ -17,7 +17,12 @@ impl FabricCronPlacement {
 }
 
 impl CronPlacement for FabricCronPlacement {
+    /// 与 Resident 放置共用同一条 fail-closed 规则：视图一致性 quorum 不成立时
+    /// 本机既不触发也不推进，否则被隔离的进程会与多数派各自触发同一 occurrence。
     fn ownership(&self, schedule: &[u8; 16]) -> CronOwnership {
+        if !self.fabric.placement_agreement().holds() {
+            return CronOwnership::Unavailable;
+        }
         let digest = placement::key_digest("kxed.cron", &hex(schedule));
         self.fabric.with_eligible_task_schedulers(|nodes| {
             match placement::hrw_winner(digest, nodes) {
@@ -42,7 +47,7 @@ impl CronPlacement for FabricCronPlacement {
         let target = self
             .fabric
             .with_eligible_task_schedulers(|nodes| placement::hrw_winner(digest, nodes))
-            .filter(|owner| *owner != local);
+            .filter(|owner| *owner != local && self.fabric.placement_agreement().holds());
         let fabric = self.fabric.clone();
         Box::pin(async move {
             let Some(target) = target else {
@@ -69,4 +74,85 @@ fn hex(bytes: &[u8; 16]) -> String {
         let _ = write!(out, "{byte:02x}");
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_fabric::{EchoHandler, FabricConfig, NodeCapabilities};
+    use std::sync::Arc;
+
+    fn config(seeds: Vec<String>) -> FabricConfig {
+        let mut config = FabricConfig::with_ephemeral_ports().expect("ephemeral config");
+        config.capabilities = NodeCapabilities::ALL;
+        config.seeds = seeds;
+        config.placement_quorum = 2;
+        config
+    }
+
+    async fn wait_until(mut predicate: impl FnMut() -> bool, what: &str) {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        while !predicate() {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "{what} did not happen in time"
+            );
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn ownership_is_unavailable_below_quorum_and_unique_once_the_cluster_agrees() {
+        let first = FabricHandle::boot(config(Vec::new()), Arc::new(EchoHandler))
+            .await
+            .expect("boot first");
+        let first_placement = FabricCronPlacement::new(first.clone());
+        let schedule = [7u8; 16];
+        assert_eq!(
+            first_placement.ownership(&schedule),
+            CronOwnership::Unavailable,
+            "孤立进程不得触发任何 cron"
+        );
+
+        let seeds = vec![first.gossip_advertise().unwrap().to_string()];
+        let second = FabricHandle::boot(config(seeds), Arc::new(EchoHandler))
+            .await
+            .expect("boot second");
+        let second_placement = FabricCronPlacement::new(second.clone());
+        wait_until(
+            || first.placement_agreement().holds() && second.placement_agreement().holds(),
+            "two processes agreeing on one placement view",
+        )
+        .await;
+        let verdicts = [
+            first_placement.ownership(&schedule),
+            second_placement.ownership(&schedule),
+        ];
+        assert!(verdicts.contains(&CronOwnership::Owned), "{verdicts:?}");
+        assert!(verdicts.contains(&CronOwnership::Foreign), "{verdicts:?}");
+        for other in [[1u8; 16], [2u8; 16], [3u8; 16]] {
+            let a = first_placement.ownership(&other);
+            let b = second_placement.ownership(&other);
+            assert_ne!(
+                a, b,
+                "同一 schedule 在两个进程上不得同时 Owned 或同时 Foreign"
+            );
+        }
+
+        second.shutdown().await;
+        wait_until(
+            || first_placement.ownership(&schedule) == CronOwnership::Unavailable,
+            "survivor falling back to Unavailable once it is alone",
+        )
+        .await;
+        let reply = first_placement
+            .send_seen_handoff(
+                &schedule,
+                Bytes::from_static(b"x"),
+                Duration::from_millis(200),
+            )
+            .await;
+        assert_eq!(reply, Err(CronHandoffError::Unreachable));
+        first.shutdown().await;
+    }
 }

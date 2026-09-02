@@ -72,6 +72,7 @@ fn live_peer(id: u128, generation: u64, capabilities: NodeCapabilities) -> LiveP
         queue_depth: id as u32,
         conn_count: id as u64,
         resident_hosting: true,
+        placement_view: None,
     }
 }
 

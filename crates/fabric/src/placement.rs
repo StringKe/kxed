@@ -2,10 +2,44 @@
 //! Resident 可以从业务存储重建，加入节点触发的再平衡是正确行为，用 HRW；
 //! Livewire page 不可重建，加入节点必须零扰动，用 Pinned。两者互不复用彼此的函数。
 
-use crate::types::NodeId;
+use crate::task_gate::TaskAdmissionGates;
+use crate::types::{NodeCapabilities, NodeId};
 
 const KEY_DIGEST_CONTEXT: &str = "kxed.placement.key.v1";
 const PIN_TAG_CONTEXT: &str = "kxed.placement.pin.v1";
+const PROJECTION_CONTEXT: &str = "kxed.placement.view.v1";
+
+/// 参与放置视图一致性摘要的单个成员事实。只收会改变任何候选集的字段，
+/// `queue_depth`/`conn_count` 这类每 tick 变化的负载值不参与，否则集群永远达不成一致。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MemberFacts {
+    pub node: NodeId,
+    pub generation: u64,
+    pub accepting: bool,
+    pub task_gates: TaskAdmissionGates,
+    pub capabilities: NodeCapabilities,
+    pub resident_hosting: bool,
+}
+
+/// 一个进程「眼中的集群」的确定性指纹：先按 NodeId 排序再哈希，只依赖成员事实集合本身。
+/// 每个进程把它作为 gossip kv 发布；两个进程发布相同指纹，就意味着它们会对任何 key 算出相同的 HRW 赢家。
+pub fn projection_digest(members: &[MemberFacts]) -> u64 {
+    let mut sorted = members.to_vec();
+    sorted.sort_unstable_by_key(|facts| facts.node);
+    let mut hasher = blake3::Hasher::new_derive_key(PROJECTION_CONTEXT);
+    for facts in &sorted {
+        hasher.update(&facts.node.0.to_be_bytes());
+        hasher.update(&facts.generation.to_be_bytes());
+        hasher.update(&[u8::from(facts.accepting), facts.task_gates.bits()]);
+        hasher.update(&facts.capabilities.bits().to_be_bytes());
+        hasher.update(&[u8::from(facts.resident_hosting)]);
+    }
+    u64::from_be_bytes(
+        hasher.finalize().as_bytes()[..8]
+            .try_into()
+            .expect("blake3 输出至少 8 字节"),
+    )
+}
 
 /// 把 `(namespace, id)` 派生成 16 字节 key，长度前缀防止跨字段拼接歧义
 /// （否则 `("ab", "cd")` 与 `("a", "bcd")` 会撞到同一段字节流）。

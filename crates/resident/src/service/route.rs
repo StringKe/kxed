@@ -76,7 +76,7 @@ impl ResidentService {
             }
             Locate::Bootstrapping => return Err(RouteError::Bootstrapping),
         };
-        self.admit_claim(&key, &digest, now)?;
+        self.admit_claim(&key, verified_epoch, now)?;
         let (instance, id_bytes) =
             self.table
                 .try_reserve(id.as_str().len())
@@ -126,16 +126,16 @@ impl ResidentService {
     fn admit_claim(
         &self,
         key: &ResidentKey,
-        digest: &[u8; 16],
+        epoch: u64,
         now: tokio::time::Instant,
     ) -> Result<(), ResidentError> {
         if claim::can_skip_probe(&self.placement, &self.settings, now) {
             return Ok(());
         }
-        match self.table.claim_begin(key) {
+        match self.table.claim_begin(key, epoch) {
             ClaimAdmission::Proceed => Ok(()),
             ClaimAdmission::Started => {
-                self.spawn_claim_handshake(key.clone(), *digest);
+                self.spawn_claim_handshake(key.clone());
                 Err(ResidentError::Unavailable)
             }
             ClaimAdmission::Pending => Err(ResidentError::Unavailable),
@@ -150,7 +150,7 @@ impl ResidentService {
     /// 唯一的握手发起点：只在 `admit_claim` 把这个 key 从「无记录」转成
     /// `InFlight` 的那一次调用触发，克隆出的资源与 `route()` 本身完全解
     /// 耦——即使这次调用的 `ResidentRef` 早已放弃等待，握手仍然独立完成。
-    fn spawn_claim_handshake(&self, key: ResidentKey, digest: [u8; 16]) {
+    fn spawn_claim_handshake(&self, key: ResidentKey) {
         let Some(fabric) = self.fabric.clone() else {
             // `can_skip_probe` 在没有集群（未接 fabric）时恒为真，不会走
             // 到这里；防御性兜底，避免真的发生时把 key 卡死在 InFlight。
@@ -161,7 +161,7 @@ impl ResidentService {
         let table = self.table.clone();
         let settings = self.settings.clone();
         tokio::spawn(async move {
-            claim::run_handshake(fabric, placement, table, key, digest, settings).await;
+            claim::run_handshake(fabric, placement, table, key, settings).await;
         });
     }
 }

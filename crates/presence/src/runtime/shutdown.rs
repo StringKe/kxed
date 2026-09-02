@@ -132,7 +132,8 @@ impl PresenceRuntime {
                 .await;
             match result {
                 Ok(()) => return Ok(()),
-                Err(AckErr::PeerDead) => return Ok(()),
+                // 对端已经不在或在收到快照前断开：它的 presence 反正会被 evict。
+                Err(AckErr::PeerDead | AckErr::Interrupted) => return Ok(()),
                 Err(AckErr::Busy | AckErr::Overloaded) => {
                     tokio::time::sleep(Duration::from_millis(2).min(remaining)).await;
                 }

@@ -133,17 +133,17 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
         cluster_advertise: cluster_addr,
         gossip_advertise: gossip_addr,
         seeds,
+        placement_quorum: 2,
     }
 }
 
-/// 稳定窗口拉到几秒（保留默认的 `lease_tick`/`release_timeout` 数量级)，
-/// 给真实网络往返留出充裕时间，不会在测试还没打完真实 ask 之前就命中
-/// `can_skip_probe` 的「视图已经稳定」短路——那条短路本身另有白盒测试。
-fn wide_stability_settings() -> ResidentSettings {
+/// takeover window（`lease_ttl + claim_grace`）压到 1.3s：既给真实网络往返留出
+/// 充裕时间，又让「视图稳定后零 RTT 激活」能在测试里等到。
+fn probe_settings() -> ResidentSettings {
     ResidentSettings {
         placement_lease_tick: Duration::from_millis(50),
-        placement_lease_ttl: Duration::from_secs(5),
-        placement_claim_grace: Duration::from_secs(2),
+        placement_lease_ttl: Duration::from_secs(1),
+        placement_claim_grace: Duration::from_millis(300),
         placement_release_timeout: Duration::from_millis(300),
         call_timeout: Duration::from_secs(3),
         ..ResidentSettings::default()
@@ -174,14 +174,24 @@ fn id_favoring(local: NodeId, other: NodeId, start: usize) -> ResidentId {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn claim_gate_covers_skip_absent_and_retained_over_a_real_wire_path() {
-    let settings = wide_stability_settings();
+async fn claim_gate_covers_absent_retained_and_skip_over_a_real_wire_path() {
+    let settings = probe_settings();
 
-    // 步骤 1：N=1，稳态冷激活跳过探测——零 RTT，`claim_skipped` 直接自增。
-    let owner_fabric =
-        FabricHandle::boot(node_config(Vec::new()), Arc::new(kxed_fabric::EchoHandler))
-            .await
-            .expect("boot owner fabric");
+    // 一个假前任先起来并申报 hosting；owner 以它为 seed 加入，quorum = 2。
+    let predecessor = Arc::new(ScriptedPredecessor::new());
+    let predecessor_fabric = FabricHandle::boot(node_config(Vec::new()), predecessor.clone())
+        .await
+        .expect("boot predecessor fabric");
+    predecessor_fabric.set_resident_hosting(true);
+    let owner_fabric = FabricHandle::boot(
+        node_config(vec![predecessor_fabric
+            .gossip_advertise()
+            .unwrap()
+            .to_string()]),
+        Arc::new(kxed_fabric::EchoHandler),
+    )
+    .await
+    .expect("boot owner fabric");
     owner_fabric.set_resident_hosting(true);
     let mut manager = PluginManager::new();
     manager.provide(owner_fabric.clone()).unwrap();
@@ -193,38 +203,45 @@ async fn claim_gate_covers_skip_absent_and_retained_over_a_real_wire_path() {
         .app_state()
         .require::<kxed_resident::ResidentService>()
         .unwrap();
-
-    let solo_id = ResidentId::new("room-solo").unwrap();
-    owner.of::<Room>(solo_id).call(Unit).await.unwrap();
-    assert_eq!(owner.active(), 1);
-    assert_eq!(owner.placement_metrics_snapshot().claim_skipped, 1);
-
-    // 步骤 2：一个假前任加入 owner 的真实 gossip 集群并申报 hosting，owner
-    // 的候选集从此不再只有自己，`can_skip_probe` 的第一条短路失效。
-    let predecessor = Arc::new(ScriptedPredecessor::new());
-    let predecessor_fabric = FabricHandle::boot(
-        node_config(vec![owner_fabric.gossip_advertise().unwrap().to_string()]),
-        predecessor.clone(),
-    )
-    .await
-    .expect("boot predecessor fabric");
-    predecessor_fabric.set_resident_hosting(true);
     wait_until(
-        || owner_fabric.resident_hosts().len() == 2,
+        || {
+            let hosts = owner_fabric.resident_hosts();
+            hosts.len() == 2 && !hosts.degraded()
+        },
         Duration::from_secs(10),
-        "owner discovering the predecessor as a candidate",
+        "owner reaching quorum with the predecessor",
     )
     .await;
 
-    // 步骤 3：假前任对这个 id 回 `Absent`——owner 的真实握手必须据此直接
-    // 激活，走完整条 ask -> 解码 -> 清空前任集合的路径。
+    // 步骤 1：刚 join 不能零 RTT。假前任对这个 id 回 `Absent`；owner 的真实
+    // 握手走完整条 ask -> 解码 -> 清空前任集合 -> 启动静默期的路径后才激活。
     let absent_id = id_favoring(owner_fabric.local_id(), predecessor_fabric.local_id(), 0);
     predecessor.script(&absent_id, vec![ResidentReleaseReply::Absent]);
     activate_with_retries(&owner, absent_id).await;
-    assert!(owner.placement_metrics_snapshot().claim_absent >= 1);
+    let snapshot = owner.placement_metrics_snapshot();
+    assert!(snapshot.claim_absent >= 1);
+    assert_eq!(snapshot.claim_skipped, 0);
 
-    // 步骤 4：假前任先回两次 `Retained` 再回 `Released`——owner 必须真实退
-    // 避重试，不能把 `Retained` 当成清除信号，最终仍然成功。
+    // 步骤 2：让视图再变一次（假前任退出又回到候选集），使稳定窗口重新计时；
+    // 假前任先回两次 `Retained` 再回 `Released`；owner 必须真实退避重试，
+    // 不能把 `Retained` 当成清除信号，最终仍然成功。
+    predecessor_fabric.set_resident_hosting(false);
+    wait_until(
+        || owner_fabric.resident_hosts().len() == 1,
+        Duration::from_secs(10),
+        "owner noticing the predecessor left the candidate set",
+    )
+    .await;
+    predecessor_fabric.set_resident_hosting(true);
+    wait_until(
+        || {
+            let hosts = owner_fabric.resident_hosts();
+            hosts.len() == 2 && !hosts.degraded()
+        },
+        Duration::from_secs(10),
+        "owner noticing the predecessor rejoined",
+    )
+    .await;
     let retained_id = id_favoring(
         owner_fabric.local_id(),
         predecessor_fabric.local_id(),
@@ -243,6 +260,15 @@ async fn claim_gate_covers_skip_absent_and_retained_over_a_real_wire_path() {
     assert!(snapshot.claim_retained >= 2);
     assert!(snapshot.claim_released >= 1);
 
+    // 步骤 3：视图稳定超过一个 takeover window 后，冷激活零 RTT 直接放行。
+    tokio::time::sleep(settings.placement_lease_ttl + settings.placement_claim_grace).await;
+    let stable_id = id_favoring(
+        owner_fabric.local_id(),
+        predecessor_fabric.local_id(),
+        20_000,
+    );
+    owner.of::<Room>(stable_id).call(Unit).await.unwrap();
+    assert!(owner.placement_metrics_snapshot().claim_skipped >= 1);
     assert_eq!(owner.active(), 3);
 
     manager.begin_shutdown();

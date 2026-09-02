@@ -64,6 +64,8 @@ fn repository_accepts_canonical_fabric_paths() {
         .unwrap()
         .with_override("fabric.seeds", ["seed.internal:7901"])
         .unwrap()
+        .with_override("fabric.placement.quorum", 2)
+        .unwrap()
         .load()
         .unwrap();
     let config = FabricConfig::from_repository(&repository).unwrap();
@@ -105,8 +107,10 @@ fn ipv6_pod_ip_brackets() {
 
 #[test]
 fn seeds_kept_as_hostnames() {
-    let config = FabricConfig::from_vars(|key| {
-        (key == "CLUSTER_SEEDS").then(|| "kxed-gossip.default.svc.cluster.local:7901".to_string())
+    let config = FabricConfig::from_vars(|key| match key {
+        "CLUSTER_SEEDS" => Some("kxed-gossip.default.svc.cluster.local:7901".to_string()),
+        "PLACEMENT_QUORUM" => Some("2".to_string()),
+        _ => None,
     })
     .unwrap();
     assert_eq!(
@@ -134,4 +138,59 @@ fn stable_identity_requires_a_positive_explicit_generation() {
     ] {
         assert!(identity(values.0, values.1).is_err());
     }
+}
+
+#[test]
+fn seedless_config_defaults_to_a_quorum_of_one() {
+    let config = FabricConfig::from_vars(|_| None).unwrap();
+    assert_eq!(config.placement_quorum, 1);
+}
+
+#[test]
+fn clustered_config_refuses_a_quorum_below_two() {
+    for quorum in [None, Some("1"), Some("0"), Some("x")] {
+        let result = FabricConfig::from_vars(|key| match key {
+            "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+            "PLACEMENT_QUORUM" => quorum.map(str::to_string),
+            _ => None,
+        });
+        assert!(
+            result.is_err(),
+            "quorum {quorum:?} must be rejected with seeds"
+        );
+    }
+    let config = FabricConfig::from_vars(|key| match key {
+        "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+        "PLACEMENT_QUORUM" => Some("2".to_string()),
+        _ => None,
+    })
+    .unwrap();
+    assert_eq!(config.placement_quorum, 2);
+}
+
+#[test]
+fn seedless_config_refuses_a_quorum_it_can_never_reach() {
+    let result =
+        FabricConfig::from_vars(|key| (key == "PLACEMENT_QUORUM").then(|| "2".to_string()));
+    assert!(result.is_err());
+}
+
+#[test]
+fn repository_quorum_follows_the_same_fail_closed_rule() {
+    let repository = kxed_core::ConfigLoader::testing()
+        .with_override("fabric.seeds", ["seed.internal:7901"])
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = FabricConfig::from_repository(&repository).unwrap_err();
+    assert!(error.to_string().contains("quorum"), "{error}");
+    let repository = kxed_core::ConfigLoader::testing()
+        .with_override("fabric.seeds", ["seed.internal:7901"])
+        .unwrap()
+        .with_override("fabric.placement.quorum", 3)
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = FabricConfig::from_repository(&repository).unwrap();
+    assert_eq!(config.placement_quorum, 3);
 }

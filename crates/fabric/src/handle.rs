@@ -120,6 +120,8 @@ struct Inner {
     resident_hosting: AtomicBool,
     /// 启动配置里 `fabric.seeds` 是否非空，决定候选集是否需要跨进程视图。
     clustered: bool,
+    /// `fabric.placement.quorum`：放置视图一致性所需的成员数（含本机）。
+    placement_quorum: usize,
     accepting: AcceptingCheck,
     handler: Arc<dyn MailboxHandler>,
     local_tx: Sender<Budgeted<LocalMsg>>,
@@ -222,6 +224,7 @@ mod tasks;
 mod user_delivery;
 
 pub use direct::{tcp_pair, CountingHandler, EchoHandler};
+pub use placement_api::{DegradedReason, PlacementAgreement, ResidentHosts};
 
 use accept::accept_loop;
 use bootstrap::boot_inner;
@@ -263,4 +266,6 @@ mod tests {
     include!("handle/tests/ask_cancel.rs");
     include!("handle/tests/task_transport.rs");
     include!("handle/tests/placement.rs");
+    include!("handle/tests/quorum.rs");
+    include!("handle/tests/interrupted.rs");
 }

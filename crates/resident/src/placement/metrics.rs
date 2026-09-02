@@ -1,16 +1,18 @@
 //! `kxed_placement_*` 指标：放置子系统本身（视图、租约、接管门控），不是
 //! 某个具体 Resident 实例的生命周期。
 
+use kxed_fabric::{DegradedReason, PlacementAgreement};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-const CLAIM_OUTCOMES: [&str; 6] = [
+const CLAIM_OUTCOMES: [&str; 7] = [
     "skipped",
     "released",
     "absent",
     "retained",
     "lease_wait",
     "timeout",
+    "stale",
 ];
 
 /// `placement/claim.rs` 门控的每一次真实结局（设计 §5.2、任务 metrics 表）；
@@ -23,6 +25,8 @@ pub(crate) enum ClaimOutcome {
     Retained,
     LeaseWait,
     Timeout,
+    /// 握手期间视图 epoch 变了：前任集合已经过时，放弃并由下一次冷激活重发。
+    Stale,
 }
 
 fn claim_index(outcome: ClaimOutcome) -> usize {
@@ -33,6 +37,17 @@ fn claim_index(outcome: ClaimOutcome) -> usize {
         ClaimOutcome::Retained => 3,
         ClaimOutcome::LeaseWait => 4,
         ClaimOutcome::Timeout => 5,
+        ClaimOutcome::Stale => 6,
+    }
+}
+
+const DEGRADED_REASONS: [&str; 3] = ["empty", "over_limit", "quorum"];
+
+fn degraded_reason_index(reason: DegradedReason) -> usize {
+    match reason {
+        DegradedReason::Empty => 0,
+        DegradedReason::OverLimit => 1,
+        DegradedReason::Quorum => 2,
     }
 }
 
@@ -41,9 +56,14 @@ pub(crate) struct PlacementMetrics {
     epoch: AtomicU64,
     candidates: AtomicU64,
     degraded: AtomicBool,
+    /// 0 = 未 degraded，否则 `degraded_reason_index + 1`。
+    degraded_reason: AtomicU64,
+    quorum_agreeing: AtomicU64,
+    quorum_required: AtomicU64,
     lease_expired_total: AtomicU64,
+    lease_teardown_total: AtomicU64,
     unstable_identity: AtomicBool,
-    claim: [AtomicU64; 6],
+    claim: [AtomicU64; 7],
 }
 
 impl PlacementMetrics {
@@ -59,10 +79,28 @@ impl PlacementMetrics {
         self.degraded.store(degraded, Ordering::Relaxed);
     }
 
+    pub(crate) fn set_degraded_reason(&self, reason: Option<DegradedReason>) {
+        let encoded = reason.map_or(0, |reason| degraded_reason_index(reason) as u64 + 1);
+        self.degraded_reason.store(encoded, Ordering::Relaxed);
+    }
+
+    pub(crate) fn set_agreement(&self, agreement: PlacementAgreement) {
+        self.quorum_agreeing
+            .store(agreement.agreeing as u64, Ordering::Relaxed);
+        self.quorum_required
+            .store(agreement.quorum as u64, Ordering::Relaxed);
+    }
+
     /// `admit()` 因 `lease_deadline` 过期返回 false 时的唯一自增点：进程被
     /// cgroup CPU throttling 或事件循环阻塞冻结的可观测信号。
     pub(crate) fn record_lease_expired(&self) {
         self.lease_expired_total.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 租约曾失效、视图恢复后把全部已激活实体标记 Relocated 的次数：失效期间
+    /// 别的进程可能已经接管，进程内残留的实例状态不能再当作 owner 使用。
+    pub(crate) fn record_lease_teardown(&self) {
+        self.lease_teardown_total.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn set_unstable_identity(&self, unstable: bool) {
@@ -93,10 +131,34 @@ impl PlacementMetrics {
             "kxed_placement_degraded",
             u64::from(self.degraded.load(Ordering::Relaxed)),
         );
+        let reason = self.degraded_reason.load(Ordering::Relaxed);
+        let _ = writeln!(output, "# TYPE kxed_placement_degraded_reason gauge");
+        for (index, name) in DEGRADED_REASONS.iter().enumerate() {
+            let active = u64::from(reason == index as u64 + 1);
+            let _ = writeln!(
+                output,
+                "kxed_placement_degraded_reason{{reason=\"{name}\"}} {active}"
+            );
+        }
+        write_gauge(
+            &mut output,
+            "kxed_placement_quorum_agreeing",
+            self.quorum_agreeing.load(Ordering::Relaxed),
+        );
+        write_gauge(
+            &mut output,
+            "kxed_placement_quorum_required",
+            self.quorum_required.load(Ordering::Relaxed),
+        );
         write_counter(
             &mut output,
             "kxed_placement_lease_expired_total",
             self.lease_expired_total.load(Ordering::Relaxed),
+        );
+        write_counter(
+            &mut output,
+            "kxed_placement_lease_teardown_total",
+            self.lease_teardown_total.load(Ordering::Relaxed),
         );
         write_gauge(
             &mut output,
@@ -118,7 +180,16 @@ impl PlacementMetrics {
             epoch: self.epoch.load(Ordering::Relaxed),
             candidates: self.candidates.load(Ordering::Relaxed),
             degraded: self.degraded.load(Ordering::Relaxed),
+            degraded_reason: match self.degraded_reason.load(Ordering::Relaxed) {
+                1 => Some(DegradedReason::Empty),
+                2 => Some(DegradedReason::OverLimit),
+                3 => Some(DegradedReason::Quorum),
+                _ => None,
+            },
+            quorum_agreeing: self.quorum_agreeing.load(Ordering::Relaxed),
+            quorum_required: self.quorum_required.load(Ordering::Relaxed),
             lease_expired_total: self.lease_expired_total.load(Ordering::Relaxed),
+            lease_teardown_total: self.lease_teardown_total.load(Ordering::Relaxed),
             unstable_identity: self.unstable_identity.load(Ordering::Relaxed),
             claim_skipped: self.claim[claim_index(ClaimOutcome::Skipped)].load(Ordering::Relaxed),
             claim_released: self.claim[claim_index(ClaimOutcome::Released)].load(Ordering::Relaxed),
@@ -127,6 +198,7 @@ impl PlacementMetrics {
             claim_lease_wait: self.claim[claim_index(ClaimOutcome::LeaseWait)]
                 .load(Ordering::Relaxed),
             claim_timeout: self.claim[claim_index(ClaimOutcome::Timeout)].load(Ordering::Relaxed),
+            claim_stale: self.claim[claim_index(ClaimOutcome::Stale)].load(Ordering::Relaxed),
         }
     }
 }
@@ -162,7 +234,11 @@ pub struct PlacementMetricsSnapshot {
     pub epoch: u64,
     pub candidates: u64,
     pub degraded: bool,
+    pub degraded_reason: Option<DegradedReason>,
+    pub quorum_agreeing: u64,
+    pub quorum_required: u64,
     pub lease_expired_total: u64,
+    pub lease_teardown_total: u64,
     pub unstable_identity: bool,
     pub claim_skipped: u64,
     pub claim_released: u64,
@@ -170,4 +246,5 @@ pub struct PlacementMetricsSnapshot {
     pub claim_retained: u64,
     pub claim_lease_wait: u64,
     pub claim_timeout: u64,
+    pub claim_stale: u64,
 }

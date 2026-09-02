@@ -14,6 +14,7 @@ fn frame(call: Bytes) -> ResidentCallFrame {
         id: ResidentId::new("room-1").expect("valid id"),
         call,
         reply_limit: 4_096,
+        hops: 0,
     }
 }
 

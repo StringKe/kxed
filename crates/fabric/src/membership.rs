@@ -1,4 +1,5 @@
 use crate::config::FabricConfig;
+use crate::placement::MemberFacts;
 use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
 use crate::TaskAdmissionGates;
 use chitchat::transport::UdpTransport;
@@ -234,6 +235,23 @@ pub struct LivePeer {
     /// Resident 放置候选资格位，来自 gossip kv。旧版本进程不发这个 key，
     /// 缺失时必须默认 false 而不是丢弃整条 peer（纯增量兼容）。
     pub resident_hosting: bool,
+    /// 对端发布的放置视图指纹（`placement::projection_digest`）。缺失或格式错误
+    /// 记为 `None`：它永远不与本机一致，但不因此丢弃整条 peer。
+    pub placement_view: Option<u64>,
+}
+
+impl LivePeer {
+    /// 本 peer 参与视图指纹计算的事实子集。
+    pub fn facts(&self) -> MemberFacts {
+        MemberFacts {
+            node: self.id,
+            generation: self.generation,
+            accepting: self.accepting,
+            task_gates: self.task_gates,
+            capabilities: self.capabilities,
+            resident_hosting: self.resident_hosting,
+        }
+    }
 }
 
 pub struct LivePeerSnapshot {
@@ -266,37 +284,8 @@ fn parse_live_peer(id: &ChitchatId, state: &NodeState) -> Option<LivePeer> {
             .and_then(|value| value.parse().ok())
             .unwrap_or(0),
         resident_hosting: state.get("resident_hosting") == Some("true"),
+        placement_view: state.get("placement_view").and_then(parse_placement_view),
     })
-}
-
-pub(crate) fn capability_gossip_value(capabilities: NodeCapabilities) -> String {
-    format!("{:06x}", capabilities.bits())
-}
-
-pub(crate) fn parse_capabilities(value: &str) -> Option<NodeCapabilities> {
-    if value.len() != 6
-        || !value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
-        return None;
-    }
-    NodeCapabilities::from_bits(u32::from_str_radix(value, 16).ok()?)
-}
-
-pub(crate) fn task_gate_gossip_value(gates: TaskAdmissionGates) -> String {
-    format!("{:02x}", gates.bits())
-}
-
-pub(crate) fn parse_task_gates(value: &str) -> Option<TaskAdmissionGates> {
-    if value.len() != 2
-        || !value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    {
-        return None;
-    }
-    TaskAdmissionGates::from_bits(u8::from_str_radix(value, 16).ok()?)
 }
 
 fn retain_peer(peer: LivePeer, peers: &mut Vec<LivePeer>) {
@@ -311,8 +300,14 @@ fn parse_hex_node(value: &str) -> Option<NodeId> {
         .flatten()
 }
 
+mod gossip_values;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use gossip_values::{
+    capability_gossip_value, parse_capabilities, parse_placement_view, parse_task_gates,
+    placement_view_gossip_value, task_gate_gossip_value,
+};
 
 #[allow(dead_code)]
 pub struct MemMembership {

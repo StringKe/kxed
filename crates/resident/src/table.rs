@@ -94,70 +94,12 @@ pub(crate) enum ReserveError {
     IdBytes,
 }
 
-/// 接管门控（`placement/claim.rs`）进行状态；只在 `Absent -> Claiming` 转
-/// 换期间存在。`Cleared` 是握手完成到调用方真正 `insert_if_absent` 之间
-/// 的短暂中间态——门控本身从不安装 slot，只负责「现在可以安全激活了」。
-enum ClaimState {
-    InFlight,
-    Cleared,
-}
+mod claims;
+#[cfg(test)]
+mod tests;
 
-/// `route()` 调用 [`ClaimSet::begin`] 之后要做的事。
-pub(crate) enum ClaimAdmission {
-    /// 无需（或已经完成）握手，调用方直接继续 reserve+spawn。
-    Proceed,
-    /// 本次调用是这个 key 的握手发起者，需要自行 spawn 后台任务。
-    Started,
-    /// 已有握手在跑，调用方不重复发起，只需要返回可重试错误。
-    Pending,
-    /// 有界容量已满。
-    Full,
-}
-
-/// 接管门控 in-flight 的 key 集合（设计 §5.2）：有界，防止大量互不相关的
-/// 冷 key 同时触发探测把并发 ask 打爆；容量与实例上限同阶，因为每个成功
-/// 的 claim 最终都会消耗恰好一个实例名额。
-struct ClaimSet {
-    entries: RwLock<HashMap<ResidentKey, ClaimState>>,
-    capacity: usize,
-}
-
-impl ClaimSet {
-    fn new(capacity: usize) -> Self {
-        Self {
-            entries: RwLock::new(HashMap::new()),
-            capacity,
-        }
-    }
-
-    fn begin(&self, key: &ResidentKey) -> ClaimAdmission {
-        let mut entries = self.entries.write();
-        match entries.get(key) {
-            Some(ClaimState::Cleared) => {
-                entries.remove(key);
-                ClaimAdmission::Proceed
-            }
-            Some(ClaimState::InFlight) => ClaimAdmission::Pending,
-            None => {
-                if entries.len() >= self.capacity {
-                    return ClaimAdmission::Full;
-                }
-                entries.insert(key.clone(), ClaimState::InFlight);
-                ClaimAdmission::Started
-            }
-        }
-    }
-
-    fn mark_cleared(&self, key: &ResidentKey) {
-        if let Some(state) = self.entries.write().get_mut(key) {
-            *state = ClaimState::Cleared;
-        }
-    }
-
-    fn abandon(&self, key: &ResidentKey) {
-        self.entries.write().remove(key);
-    }
-}
+pub(crate) use claims::ClaimAdmission;
+use claims::ClaimSet;
 
 pub(crate) struct ResidentTable {
     shards: [RwLock<HashMap<ResidentKey, ResidentSlot>>; RESIDENT_SHARDS],
@@ -165,6 +107,9 @@ pub(crate) struct ResidentTable {
     id_bytes: Arc<Semaphore>,
     active: AtomicUsize,
     claims: ClaimSet,
+    /// 差分 sweep 上次停下的位置（按 shard 顺序展平后的下标）；有界 sweep 只有
+    /// 轮转才能覆盖全部 slot，否则超出 limit 的 slot 永远不会被主动回收。
+    sweep_cursor: AtomicUsize,
 }
 
 impl ResidentTable {
@@ -175,19 +120,20 @@ impl ResidentTable {
             id_bytes: Arc::new(Semaphore::new(id_byte_limit)),
             active: AtomicUsize::new(0),
             claims: ClaimSet::new(instance_limit),
+            sweep_cursor: AtomicUsize::new(0),
         }
     }
 
     /// 接管门控入口（设计 §5.2）：`route()` 在「placement 判定本机是 owner
     /// 但本机没有 slot」时调用；只有 `Proceed` 允许立即 reserve+spawn。
-    pub fn claim_begin(&self, key: &ResidentKey) -> ClaimAdmission {
-        self.claims.begin(key)
+    pub fn claim_begin(&self, key: &ResidentKey, epoch: u64) -> ClaimAdmission {
+        self.claims.begin(key, epoch)
     }
 
     /// 后台握手任务（`placement/claim.rs::run_handshake`）全部前任清除后
-    /// 调用；下一次 `route()` 会把这个 key 转成 `Proceed` 并消费掉这条记录。
-    pub fn claim_mark_cleared(&self, key: &ResidentKey) {
-        self.claims.mark_cleared(key);
+    /// 调用；同 `epoch` 的下一次 `route()` 把这个 key 转成 `Proceed` 并消费掉。
+    pub fn claim_mark_cleared(&self, key: &ResidentKey, epoch: u64) {
+        self.claims.mark_cleared(key, epoch);
     }
 
     /// 门控超时放弃，或 `route()` 判定 `Full` 时不需要保留占位。
@@ -231,14 +177,31 @@ impl ResidentTable {
         }
     }
 
-    /// watch loop 差分 pass 用：至多采样 `limit` 条已激活记录，任意顺序。
-    /// 有界是这个 sweep 唯一需要满足的性质——它不承担安全性，跳过的记录会
-    /// 在自己的下一次调用里被 `admit()` 正确处理。
-    pub fn sample_active(&self, limit: usize) -> Vec<ActiveEntry> {
-        let mut sampled = Vec::new();
+    /// 租约失效后的全量回收：对每个已激活 slot 发 relocate。只在租约失效这个
+    /// 罕见事件上走 O(active) 扫描，不参与常规 tick。
+    pub fn relocate_all(&self) {
         for shard in &self.shards {
             for slot in shard.read().values() {
+                slot.relocate.notify_one();
+            }
+        }
+    }
+
+    /// watch loop 差分 pass 用：从上次停下的位置起至多采样 `limit` 条已激活
+    /// 记录，走到末尾就回绕。sweep 不承担安全性，跳过的记录会在自己的下一次
+    /// 调用里被 `admit()` 正确处理；轮转只保证每条记录最终都会被主动回收。
+    pub fn sample_active(&self, limit: usize) -> Vec<ActiveEntry> {
+        let skip = self.sweep_cursor.load(Ordering::Relaxed);
+        let mut sampled = Vec::new();
+        let mut seen = 0usize;
+        for shard in &self.shards {
+            for slot in shard.read().values() {
+                seen += 1;
+                if seen <= skip {
+                    continue;
+                }
                 if sampled.len() >= limit {
+                    self.sweep_cursor.store(seen - 1, Ordering::Relaxed);
                     return sampled;
                 }
                 sampled.push(ActiveEntry {
@@ -246,6 +209,10 @@ impl ResidentTable {
                     relocate: slot.relocate.clone(),
                 });
             }
+        }
+        self.sweep_cursor.store(0, Ordering::Relaxed);
+        if sampled.is_empty() && skip > 0 {
+            return self.sample_active(limit);
         }
         sampled
     }

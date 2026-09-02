@@ -17,8 +17,11 @@ pub enum ResidentCallError<E> {
     Busy,
     /// 处理期间本次激活被停用或被抢占，本调用未完成。
     Superseded,
-    /// 超过调用截止时间仍未得到答复。
+    /// 超过调用截止时间仍未得到答复。owner 可能已经执行，结果未知。
     Timeout,
+    /// 请求已发往 owner，应答到达前连接或进程关闭。owner 可能已经执行，结果
+    /// 未知；framework 不重发，是否重试由业务按幂等性决定。
+    Interrupted,
     /// 编码超过 `MAX_ENCODED_CALL_BYTES` / `MAX_ENCODED_REPLY_BYTES`。
     TooLarge,
     /// 编解码失败。
@@ -44,6 +47,9 @@ impl<E: Display> Display for ResidentCallError<E> {
             Self::Busy => formatter.write_str("resident capacity is exhausted"),
             Self::Superseded => formatter.write_str("this resident activation was superseded"),
             Self::Timeout => formatter.write_str("resident call timed out"),
+            Self::Interrupted => {
+                formatter.write_str("resident call was interrupted before a reply arrived")
+            }
             Self::TooLarge => formatter.write_str("resident call or reply exceeds its byte limit"),
             Self::Codec => {
                 formatter.write_str("resident call or reply could not be encoded or decoded")

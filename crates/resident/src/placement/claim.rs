@@ -1,12 +1,11 @@
-//! 接管门控（设计 §5.2）：`Absent -> Claiming` 必须过的唯一闸门，是「不产
-//! 生双 owner」的全部来源。`route()` 同步非阻塞：[`can_skip_probe`] 命中
-//! 时零 RTT 直接激活，未命中时门控转入后台 [`run_handshake`] 独立推进。
+//! 接管门控：`Absent -> Claiming` 必须过的唯一闸门。视图一致性 quorum 保证非 degraded 节点在同一份视图上算 HRW，
+//! 门控只需覆盖租约 TTL 内的视图切换窗口。`route()` 同步非阻塞：[`can_skip_probe`] 命中时零 RTT 直接激活，
+//! 未命中时门控转入后台 [`run_handshake`] 独立推进。
 
 use super::{ClaimOutcome, PlacementState, PlacementView};
 use crate::settings::ResidentSettings;
 use crate::table::{ResidentKey, ResidentTable};
 use crate::wire::{self, ResidentReleaseFrame, ResidentReleaseReply};
-use kxed_fabric::placement::hrw_winner;
 use kxed_fabric::{AskErr, Dest, FabricHandle, NodeId, KIND_RESIDENT_RELEASE};
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,45 +15,40 @@ use tokio::time::Instant;
 /// 来自「绝不把未明确清除的前任当成已清除」。
 const RETRY_BACKOFF: Duration = Duration::from_millis(120);
 
-/// 步骤 1（设计 §5.2）：是否可以跳过探测直接激活。命中时顺带记录
-/// `kxed_placement_claim_total{outcome="skipped"}`——这是唯一在「要不要发
-/// 起门控」之前就完成的记账，其余 outcome 全部来自真实握手往返或超时。
+/// 一个前任的租约在它离开视图之后最多还能存活多久；也是本进程启动后
+/// 「看不见的前任」可能仍持有 key 的静默期。
+fn takeover_window(settings: &ResidentSettings) -> Duration {
+    settings.placement_lease_ttl + settings.placement_claim_grace
+}
+
+/// 步骤 1：是否可以跳过探测直接激活。只有两种情况：`fabric.seeds` 为空的单进程部署按定义没有前任；
+/// 或者视图与本进程都已稳定超过一个 takeover window，任何前任的租约必然已经过期。
+/// 「当前视图只有本机」不是理由：刚 join、gossip 尚未收敛的进程也只看得见自己。
 pub(crate) fn can_skip_probe(
     placement: &PlacementState,
     settings: &ResidentSettings,
     now: Instant,
 ) -> bool {
     let view = placement.view();
-    let local = view.local();
-    let without_local = view.nodes().iter().filter(|&&node| node != local).count();
     let stable_since = view.since().max(placement.ready_at());
-    let stable_enough =
-        now >= stable_since + settings.placement_lease_ttl + settings.placement_claim_grace;
-    let skip = without_local == 0 || stable_enough;
+    let stable_enough = now >= stable_since + takeover_window(settings);
+    let skip = placement.is_single_process() || stable_enough;
     if skip {
         placement.metrics().record_claim(ClaimOutcome::Skipped);
     }
     skip
 }
 
-/// 步骤 2：推导前任集合（设计 §5.2）。第一项覆盖 leave 与快速抖动，第二
-/// 项（当前视图去掉本机）覆盖 join——本机刚上线，在任者是「假如没有我」
-/// 的赢家。去重、剔除本机；找不到任何赢家（空候选集）的历史快照直接跳过。
-fn predecessors(view: &PlacementView, digest: &[u8; 16], local: NodeId) -> Vec<NodeId> {
-    let mut raw: Vec<NodeId> = view
-        .recent_candidates()
-        .filter_map(|nodes| hrw_winner(*digest, nodes))
-        .collect();
-    let without_local: Vec<NodeId> = view
+/// 步骤 2：前任全集 = 当前候选集去掉本机，并上一个 takeover window 内离开的节点。
+/// 不按 HRW 排名裁剪：join 之前的视图不含本机，任何成员都可能是那份视图的赢家。
+fn predecessors(view: &PlacementView, local: NodeId, since: Instant) -> Vec<NodeId> {
+    let mut found: Vec<NodeId> = view
         .nodes()
         .iter()
         .copied()
-        .filter(|&n| n != local)
+        .filter(|&node| node != local)
         .collect();
-    raw.extend(hrw_winner(*digest, &without_local));
-
-    let mut found = Vec::with_capacity(raw.len());
-    for node in raw {
+    for node in view.recently_left(since) {
         if node != local && !found.contains(&node) {
             found.push(node);
         }
@@ -62,31 +56,39 @@ fn predecessors(view: &PlacementView, digest: &[u8; 16], local: NodeId) -> Vec<N
     found
 }
 
-/// 后台握手任务体（设计 §5.2 步骤 3-4）：并发解析每一个前任，全部清除后
-/// 把 `key` 标记为 `Cleared`；任一前任在整体 deadline 内未清除则放弃这次
-/// 门控——`route()` 的下一次冷激活会重新发起一轮全新的门控。
+/// 后台握手任务体：并发解析每一个前任；全部清除后再等到进程启动满一个 takeover window
+/// （覆盖启动前就已离开、本进程从未见过的前任），且视图 epoch 未变，才把 `key` 标记为该 epoch 下 `Cleared`。
+/// 任何一步失败都放弃这次门控，`route()` 的下一次冷激活重新发起。
 pub(crate) async fn run_handshake(
     fabric: FabricHandle,
     placement: Arc<PlacementState>,
     table: Arc<ResidentTable>,
     key: ResidentKey,
-    digest: [u8; 16],
     settings: ResidentSettings,
 ) {
     let view = placement.view();
     let local = view.local();
-    let targets = predecessors(&view, &digest, local);
-    let deadline = Instant::now() + settings.placement_lease_ttl + settings.placement_claim_grace;
+    let epoch = view.epoch();
+    let now = Instant::now();
+    let window = takeover_window(&settings);
+    let targets = predecessors(&view, local, now.checked_sub(window).unwrap_or(now));
+    let deadline = now + window;
     let resolutions = futures_util::future::join_all(targets.into_iter().map(|predecessor| {
         resolve_predecessor(&fabric, &placement, &key, predecessor, deadline, &settings)
     }))
     .await;
-    if resolutions.into_iter().all(|cleared| cleared) {
-        table.claim_mark_cleared(&key);
-    } else {
+    if !resolutions.into_iter().all(|cleared| cleared) {
         placement.metrics().record_claim(ClaimOutcome::Timeout);
         table.claim_abandon(&key);
+        return;
     }
+    tokio::time::sleep_until(placement.ready_at() + window).await;
+    if placement.view().epoch() != epoch {
+        placement.metrics().record_claim(ClaimOutcome::Stale);
+        table.claim_abandon(&key);
+        return;
+    }
+    table.claim_mark_cleared(&key, epoch);
 }
 
 /// 单个前任的释放解析：明确回复直接决定结局；只有传输层错误（联系不上）

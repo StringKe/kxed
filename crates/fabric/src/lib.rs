@@ -17,6 +17,7 @@ mod types;
 
 pub use config::{ConfigError, FabricConfig};
 pub use handle::{tcp_pair, CountingHandler, EchoHandler, FabricHandle};
+pub use handle::{DegradedReason, PlacementAgreement, ResidentHosts};
 pub use metrics::Metrics;
 pub use parts::{EnvelopeParts, ReplyParts};
 pub use session::{PresenceEntry, PresenceTable};

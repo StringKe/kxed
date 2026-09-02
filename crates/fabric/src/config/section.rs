@@ -12,6 +12,19 @@ pub(super) struct FabricSection {
     pub(super) pod_ip: Option<String>,
     pub(super) node_id: Option<Scalar>,
     pub(super) generation: Option<Scalar>,
+    #[serde(default)]
+    pub(super) placement: Placement,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Placement {
+    pub(super) quorum: u16,
+}
+
+impl Default for Placement {
+    fn default() -> Self {
+        Self { quorum: 1 }
+    }
 }
 
 #[derive(Deserialize)]
@@ -71,7 +84,8 @@ impl ConfigSection for FabricSection {
             "cluster_id": "kxed",
             "pod_ip": null,
             "node_id": null,
-            "generation": null
+            "generation": null,
+            "placement": { "quorum": 1 }
         })
     }
 }

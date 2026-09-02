@@ -123,3 +123,56 @@ fn pinned_resolve_returns_none_when_incarnation_left() {
     let live = [(node(7), 4), (node(8), 1)];
     assert_eq!(pinned_resolve(tag, &live), None);
 }
+
+fn facts(id: u128, generation: u64, accepting: bool) -> MemberFacts {
+    MemberFacts {
+        node: node(id),
+        generation,
+        accepting,
+        task_gates: TaskAdmissionGates::OPEN,
+        capabilities: NodeCapabilities::ALL,
+        resident_hosting: true,
+    }
+}
+
+#[test]
+fn projection_digest_is_order_independent() {
+    let a = [facts(1, 1, true), facts(2, 1, true), facts(3, 1, true)];
+    let b = [facts(3, 1, true), facts(1, 1, true), facts(2, 1, true)];
+    assert_eq!(projection_digest(&a), projection_digest(&b));
+}
+
+#[test]
+fn projection_digest_changes_with_any_placement_relevant_fact() {
+    let base = [facts(1, 1, true), facts(2, 1, true)];
+    let generation = [facts(1, 2, true), facts(2, 1, true)];
+    let accepting = [facts(1, 1, false), facts(2, 1, true)];
+    let mut hosting = base;
+    hosting[1].resident_hosting = false;
+    let mut gates = base;
+    gates[0].task_gates = TaskAdmissionGates::CLOSED;
+    let mut capabilities = base;
+    capabilities[0].capabilities = NodeCapabilities::TASK_EXECUTION;
+    let digests = [
+        projection_digest(&base),
+        projection_digest(&generation),
+        projection_digest(&accepting),
+        projection_digest(&hosting),
+        projection_digest(&gates),
+        projection_digest(&capabilities),
+    ];
+    for (i, left) in digests.iter().enumerate() {
+        for right in &digests[i + 1..] {
+            assert_ne!(left, right);
+        }
+    }
+}
+
+#[test]
+fn projection_digest_differs_from_view_digest_on_the_same_nodes() {
+    let members = [facts(1, 1, true), facts(2, 1, true)];
+    assert_ne!(
+        projection_digest(&members),
+        view_digest(&[(node(1), 1), (node(2), 1)])
+    );
+}

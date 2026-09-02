@@ -63,6 +63,10 @@ fn tick(
 ) -> bool {
     let hosts = fabric.resident_hosts();
     let degraded = hosts.degraded();
+    placement.metrics().set_agreement(hosts.agreement());
+    placement
+        .metrics()
+        .set_degraded_reason(hosts.degraded_reason());
     let candidates: Vec<(kxed_fabric::NodeId, u64)> = hosts.as_slice().to_vec();
     let previous = *placement.view();
     let next = PlacementView::build(fabric.local_id(), &previous, &candidates, degraded, now);
@@ -78,10 +82,29 @@ fn tick(
     }
     // 租约刷新永远排在视图发布之后，见上。degraded 时不刷新——冻结的进程
     // 与 degraded 的进程都必须走向「租约自然过期、admit 一律失败」。
-    if !next_degraded {
-        placement.refresh_lease(now, lease_ttl);
+    if next_degraded {
+        return true;
     }
-    next_degraded
+    if placement.lease_lapsed(now) && !teardown_after_lapse(placement, table) {
+        return true;
+    }
+    placement.refresh_lease(now, lease_ttl);
+    false
+}
+
+/// 租约失效期间别的进程可能已经接管本机的实体：残留的 actor 拿着过期的内存
+/// 状态，一旦续约就会以「owner」身份继续服务，形成双 owner。因此先把全部实体
+/// 标记 Relocated，等它们都停用完毕（`active == 0`）才允许续约。
+fn teardown_after_lapse(placement: &PlacementState, table: &ResidentTable) -> bool {
+    if table.active() == 0 {
+        return true;
+    }
+    if !placement.begin_lease_teardown() {
+        return false;
+    }
+    placement.metrics().record_lease_teardown();
+    table.relocate_all();
+    false
 }
 
 /// 把不再归本机的已激活 slot 标记 relocate；degraded 时调用方不会走到这

@@ -149,6 +149,7 @@ fn ack_priority(error: &AckErr) -> u8 {
         AckErr::PeerDead => 4,
         AckErr::Timeout => 5,
         AckErr::NoRoute => 6,
+        AckErr::Interrupted => 7,
     }
 }
 
@@ -172,8 +173,8 @@ pub(super) fn emergency_stop_inner(inner: &Inner) {
     }
     inner.metrics.sessions.store(0, Ordering::Relaxed);
 
-    inner.asks.fail_all(AskErr::Closed);
-    inner.acks.fail_all(AckErr::Closed);
+    inner.asks.fail_all(AskErr::Interrupted);
+    inner.acks.fail_all(AckErr::Interrupted);
     drop(std::mem::take(&mut *inner.tasks.lock()));
     if let Some(membership) = inner.membership.lock().take() {
         membership.abort();

@@ -60,6 +60,12 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
         membership
             .set_kv("resident_hosting", &handle.resident_hosting().to_string())
             .await;
+        membership
+            .set_kv(
+                "placement_view",
+                &crate::membership::placement_view_gossip_value(handle.local_projection_digest()),
+            )
+            .await;
 
         for peer in peers.values() {
             if handle.inner.local_id >= peer.id

@@ -5,30 +5,8 @@
 use kxed_fabric::{NodeId, MAX_NODES};
 use tokio::time::Instant;
 
-/// 接管门控（`claim.rs`）回看历史视图推导前任集合时用到的窗口大小。
+/// 去抖用的历史 digest 窗口大小，只服务于测试与诊断，不参与接管门控。
 const RECENT_DIGESTS: usize = 4;
-
-/// 一次历史候选集快照（不含当前视图本身）：接管门控用它事后对任意 key 重
-/// 算「那个时刻谁会赢」。空槽（`len == 0`）表示进程还没经历过这么多次视
-/// 图变化，调用方必须过滤掉，不能当成一次「候选集为空」参与 HRW。
-#[derive(Clone, Copy)]
-struct RecentCandidates {
-    nodes: [NodeId; MAX_NODES],
-    len: usize,
-}
-
-impl RecentCandidates {
-    fn empty(local: NodeId) -> Self {
-        Self {
-            nodes: [local; MAX_NODES],
-            len: 0,
-        }
-    }
-
-    fn as_slice(&self) -> &[NodeId] {
-        &self.nodes[..self.len]
-    }
-}
 
 /// 一次放置视图快照：候选集（含本机，按 NodeId 升序）、epoch、degraded 与去
 /// 抖历史。全部字段只读，每次 membership 变化产出一份新快照，不原地修改。
@@ -43,7 +21,6 @@ pub(crate) struct PlacementView {
     since: Instant,
     left_at: [Option<(NodeId, Instant)>; MAX_NODES],
     recent: [u64; RECENT_DIGESTS],
-    recent_candidates: [RecentCandidates; RECENT_DIGESTS],
 }
 
 impl PlacementView {
@@ -61,7 +38,6 @@ impl PlacementView {
             since: now,
             left_at: [None; MAX_NODES],
             recent: [0; RECENT_DIGESTS],
-            recent_candidates: [RecentCandidates::empty(local); RECENT_DIGESTS],
         }
     }
 
@@ -93,7 +69,6 @@ impl PlacementView {
                 since: previous.since,
                 left_at: previous.left_at,
                 recent: previous.recent,
-                recent_candidates: previous.recent_candidates,
             };
         }
         let mut left_at = previous.left_at;
@@ -108,12 +83,6 @@ impl PlacementView {
         let mut recent = previous.recent;
         recent.rotate_right(1);
         recent[0] = previous.digest;
-        let mut recent_candidates = previous.recent_candidates;
-        recent_candidates.rotate_right(1);
-        recent_candidates[0] = RecentCandidates {
-            nodes: previous.nodes,
-            len: previous.len,
-        };
         Self {
             nodes,
             len,
@@ -124,7 +93,6 @@ impl PlacementView {
             since: now,
             left_at,
             recent,
-            recent_candidates,
         }
     }
 
@@ -160,13 +128,15 @@ impl PlacementView {
         &self.recent
     }
 
-    /// 最近 4 次视图变化之前的候选集快照，供接管门控推导前任集合；覆盖多
-    /// 次连续抖动导致的多跳前任链，见设计 §5.2 步骤 2。
-    pub(crate) fn recent_candidates(&self) -> impl Iterator<Item = &[NodeId]> {
-        self.recent_candidates
+    /// 在 `since` 之后离开候选集、且尚未回来的节点。接管门控把它们与当前
+    /// 候选集并在一起当作「可能仍持有某个 key」的前任全集，不按 HRW 排名裁剪：
+    /// 任何在租约寿命内出现过的成员都可能是某个已消失视图的赢家。
+    pub(crate) fn recently_left(&self, since: Instant) -> impl Iterator<Item = NodeId> + '_ {
+        self.left_at
             .iter()
-            .filter(|snapshot| snapshot.len > 0)
-            .map(RecentCandidates::as_slice)
+            .flatten()
+            .filter(move |(_, at)| *at >= since)
+            .map(|(node, _)| *node)
     }
 
     /// 某节点最近一次从候选集消失的时刻；`None` 表示它仍在视图里，或者从未

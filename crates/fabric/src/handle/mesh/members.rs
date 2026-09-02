@@ -129,6 +129,8 @@ fn membership_routing_changed(
                     || old.capabilities != new.capabilities
                     || old.accepting != new.accepting
                     || old.task_gates != new.task_gates
+                    || old.resident_hosting != new.resident_hosting
+                    || old.placement_view != new.placement_view
             })
         })
 }

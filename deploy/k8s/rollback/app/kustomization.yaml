@@ -21,3 +21,5 @@ patches:
                 env:
                   - name: KXED__FABRIC__SEEDS
                     value: ""
+                  - name: KXED__FABRIC__PLACEMENT__QUORUM
+                    value: "1"

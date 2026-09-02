@@ -1,11 +1,38 @@
 use super::*;
+use crate::placement::{projection_digest, MemberFacts};
+
+/// 放置 fail-closed 的原因；`None` 表示可以放置。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DegradedReason {
+    /// 候选集为空（本机未 hosting 且没有任何合格对端）。
+    Empty,
+    /// 本机已越过 `MAX_NODES` 上限。
+    OverLimit,
+    /// 与本机发布相同视图指纹的成员数（含本机）低于 `fabric.placement.quorum`。
+    Quorum,
+}
+
+/// 视图一致性判定：本机的投影指纹、与之一致的成员数（含本机）和所需 quorum。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlacementAgreement {
+    pub view: u64,
+    pub agreeing: usize,
+    pub quorum: usize,
+}
+
+impl PlacementAgreement {
+    pub fn holds(&self) -> bool {
+        self.agreeing >= self.quorum
+    }
+}
 
 /// 定长 32 项的放置候选快照，含本机，按 NodeId 升序。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResidentHosts {
     entries: [(NodeId, u64); MAX_NODES],
     len: usize,
-    degraded: bool,
+    degraded: Option<DegradedReason>,
+    agreement: PlacementAgreement,
 }
 
 impl ResidentHosts {
@@ -21,18 +48,71 @@ impl ResidentHosts {
         self.len == 0
     }
 
-    /// true 表示候选集为空或本机已越过 `MAX_NODES` 上限，放置必须 fail-closed。
+    /// true 表示放置必须 fail-closed，原因见 [`Self::degraded_reason`]。
     pub fn degraded(&self) -> bool {
+        self.degraded.is_some()
+    }
+
+    pub fn degraded_reason(&self) -> Option<DegradedReason> {
         self.degraded
+    }
+
+    pub fn agreement(&self) -> PlacementAgreement {
+        self.agreement
     }
 }
 
 impl FabricHandle {
+    fn local_facts(&self) -> MemberFacts {
+        MemberFacts {
+            node: self.inner.local_id,
+            generation: self.inner.generation,
+            accepting: self.is_accepting(),
+            task_gates: self.task_admission_gates(),
+            capabilities: self.inner.capabilities,
+            resident_hosting: self.resident_hosting(),
+        }
+    }
+
+    fn projection_digest_of(&self, members: &MembershipProjection) -> u64 {
+        let mut facts: Vec<MemberFacts> = members.values().map(LivePeer::facts).collect();
+        facts.push(self.local_facts());
+        projection_digest(&facts)
+    }
+
+    /// 本机当前 membership 投影（含本机事实）的指纹；mesh loop 每 tick 把它作为
+    /// gossip kv `placement_view` 发布，对端据此判断是否与本机看到同一个集群。
+    #[doc(hidden)]
+    pub fn local_projection_digest(&self) -> u64 {
+        self.projection_digest_of(&self.inner.members.load())
+    }
+
+    /// 视图一致性判定。`quorum` 为 1（单进程部署）时恒成立。
+    #[doc(hidden)]
+    pub fn placement_agreement(&self) -> PlacementAgreement {
+        let members = self.inner.members.load();
+        self.agreement_of(&members)
+    }
+
+    fn agreement_of(&self, members: &MembershipProjection) -> PlacementAgreement {
+        let view = self.projection_digest_of(members);
+        let agreeing = 1 + members
+            .values()
+            .filter(|peer| peer.placement_view == Some(view))
+            .count();
+        PlacementAgreement {
+            view,
+            agreeing,
+            quorum: self.inner.placement_quorum,
+        }
+    }
+
     /// 候选集只读 membership 投影，是确定性纯函数；不用
     /// `eligible_task_load_snapshot()`，它额外要求活跃 TCP session，
     /// 这是每节点非对称的事实，用它做放置会直接制造双 owner。
     pub fn resident_hosts(&self) -> ResidentHosts {
         let members = self.inner.members.load();
+        let agreement = self.agreement_of(&members);
         let mut candidates: Vec<(NodeId, u64)> = members
             .values()
             .filter(|peer| {
@@ -59,10 +139,20 @@ impl FabricHandle {
         let mut entries = [(NodeId(0), 0u64); MAX_NODES];
         let len = candidates.len().min(MAX_NODES);
         entries[..len].copy_from_slice(&candidates[..len]);
+        let degraded = if !self.within_node_limit() {
+            Some(DegradedReason::OverLimit)
+        } else if len == 0 {
+            Some(DegradedReason::Empty)
+        } else if !agreement.holds() {
+            Some(DegradedReason::Quorum)
+        } else {
+            None
+        };
         ResidentHosts {
             entries,
             len,
-            degraded: !self.within_node_limit() || len == 0,
+            degraded,
+            agreement,
         }
     }
 

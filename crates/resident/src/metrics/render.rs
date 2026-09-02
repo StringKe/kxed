@@ -2,8 +2,8 @@
 //! 任何写路径的并发语义（与 `kxed-task` 的 `metrics/render.rs` 同一形状）。
 
 use super::{
-    ActivateOutcome, ActivateRejectReason, CallOutcome, MailboxRejectReason, ReleaseOutcome,
-    ResidentMetrics,
+    ActivateOutcome, ActivateRejectReason, CallOutcome, MailboxRejectReason, NotifyDropReason,
+    ReleaseOutcome, ResidentMetrics,
 };
 use crate::DeactivateReason;
 use std::fmt::Write as _;
@@ -12,7 +12,7 @@ use std::sync::atomic::Ordering;
 const ACTIVATE_OUTCOMES: [&str; 4] = ["ok", "business", "panic", "timeout"];
 const ACTIVATE_REJECT_REASONS: [&str; 2] = ["capacity", "degraded"];
 const DEACTIVATE_REASONS: [&str; 5] = ["idle", "relocated", "stopped", "shutdown", "superseded"];
-const CALL_OUTCOMES: [&str; 12] = [
+const CALL_OUTCOMES: [&str; 13] = [
     "ok",
     "business",
     "activate",
@@ -25,8 +25,17 @@ const CALL_OUTCOMES: [&str; 12] = [
     "closed",
     "panic",
     "not_registered",
+    "interrupted",
 ];
 const MAILBOX_REJECT_REASONS: [&str; 2] = ["full", "closed"];
+const NOTIFY_DROP_REASONS: [&str; 6] = [
+    "relocated",
+    "unavailable",
+    "codec",
+    "unregistered",
+    "mailbox",
+    "forward_failed",
+];
 const RELEASE_OUTCOMES: [&str; 4] = ["released", "retained", "absent", "busy"];
 
 impl ResidentMetrics {
@@ -82,6 +91,18 @@ impl ResidentMetrics {
             &mut output,
             "kxed_resident_mailbox_dropped_total",
             self.mailbox_dropped.load(Ordering::Relaxed),
+        );
+        write_counter(
+            &mut output,
+            "kxed_resident_notify_forwarded_total",
+            self.notify_forwarded.load(Ordering::Relaxed),
+        );
+        write_single_labeled(
+            &mut output,
+            "kxed_resident_notify_dropped_total",
+            "reason",
+            &NOTIFY_DROP_REASONS,
+            &self.notify_dropped,
         );
         write_counter(
             &mut output,
@@ -144,6 +165,18 @@ pub(super) fn call_index(outcome: CallOutcome) -> usize {
         CallOutcome::Closed => 9,
         CallOutcome::Panic => 10,
         CallOutcome::NotRegistered => 11,
+        CallOutcome::Interrupted => 12,
+    }
+}
+
+pub(super) fn notify_drop_index(reason: NotifyDropReason) -> usize {
+    match reason {
+        NotifyDropReason::Relocated => 0,
+        NotifyDropReason::Unavailable => 1,
+        NotifyDropReason::Codec => 2,
+        NotifyDropReason::Unregistered => 3,
+        NotifyDropReason::Mailbox => 4,
+        NotifyDropReason::ForwardFailed => 5,
     }
 }
 

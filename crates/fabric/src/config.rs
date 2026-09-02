@@ -31,6 +31,9 @@ pub struct FabricConfig {
     pub cluster_advertise: SocketAddr,
     pub gossip_advertise: SocketAddr,
     pub seeds: Vec<String>,
+    /// 放置视图一致性 quorum：与本机发布相同视图指纹的成员数（含本机）低于它时，
+    /// 本机的 Resident/Cron 放置一律 degraded。`seeds` 非空时必须 >= 2，否则孤立进程会自认 owner。
+    pub placement_quorum: u16,
 }
 
 impl FabricConfig {
@@ -82,6 +85,7 @@ impl FabricConfig {
             ));
         }
         let seeds = parse_seed_list(seeds_value)?;
+        let placement_quorum = placement_quorum(get("PLACEMENT_QUORUM")?.as_deref(), &seeds)?;
         let node_id = get("NODE_ID")?;
         let generation = get("GENERATION")?;
         let (node_id, generation) = match (node_id, generation) {
@@ -113,6 +117,7 @@ impl FabricConfig {
             cluster_advertise,
             gossip_advertise,
             seeds,
+            placement_quorum,
         })
     }
 
@@ -133,6 +138,9 @@ impl FabricConfig {
         let node_id = settings.node_id.as_ref().map(|value| value.as_str());
         let generation = settings.generation.as_ref().map(|value| value.as_str());
         let (node_id, generation) = identity(node_id.as_deref(), generation.as_deref())?;
+        let seeds = parse_seed_list(settings.seeds.as_text())?;
+        let placement_quorum =
+            placement_quorum(Some(&settings.placement.quorum.to_string()), &seeds)?;
         Ok(Self {
             node_id,
             generation,
@@ -142,7 +150,8 @@ impl FabricConfig {
             gossip_bind,
             cluster_advertise,
             gossip_advertise,
-            seeds: parse_seed_list(settings.seeds.as_text())?,
+            seeds,
+            placement_quorum,
         })
     }
 
@@ -154,6 +163,30 @@ impl FabricConfig {
         c.gossip_advertise = c.gossip_bind;
         Ok(c)
     }
+}
+
+/// quorum 只能在「有对端」时保护任何东西：`seeds` 为空是单进程部署，固定 1；
+/// `seeds` 非空却允许 1 会让被隔离的进程继续自认 owner，所以 fail-closed 拒绝启动。
+fn placement_quorum(value: Option<&str>, seeds: &[String]) -> Result<u16, ConfigError> {
+    let quorum = match value.map(str::trim).filter(|value| !value.is_empty()) {
+        None => 1,
+        Some(value) => value
+            .parse::<u16>()
+            .ok()
+            .filter(|quorum| *quorum >= 1)
+            .ok_or_else(|| ConfigError::Invalid("fabric.placement.quorum".into()))?,
+    };
+    if !seeds.is_empty() && quorum < 2 {
+        return Err(ConfigError::Invalid(
+            "fabric.placement.quorum must be >= 2 when fabric.seeds is configured".into(),
+        ));
+    }
+    if seeds.is_empty() && quorum > 1 {
+        return Err(ConfigError::Invalid(
+            "fabric.placement.quorum > 1 requires fabric.seeds; a seedless process can never reach it".into(),
+        ));
+    }
+    Ok(quorum)
 }
 
 fn validate_advertise(cluster: SocketAddr, gossip: SocketAddr) -> Result<(), ConfigError> {

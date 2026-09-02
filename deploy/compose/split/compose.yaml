@@ -35,6 +35,7 @@ services:
       KXED__FABRIC__GOSSIP__BIND: 0.0.0.0:7901
       KXED__FABRIC__GOSSIP__ADVERTISE: ${KXED_PUBLIC_IP:-172.31.0.10}:7901
       KXED__FABRIC__SEEDS: background:7901
+      KXED__FABRIC__PLACEMENT__QUORUM: "2"
     ports:
       - "127.0.0.1:${KXED_HTTP_PORT:-8080}:8080/tcp"
       - "127.0.0.1:${KXED_TCP_PORT:-9443}:9443/tcp"
@@ -85,6 +86,7 @@ services:
       KXED__FABRIC__GOSSIP__BIND: 0.0.0.0:7901
       KXED__FABRIC__GOSSIP__ADVERTISE: ${KXED_BACKGROUND_IP:-172.31.0.11}:7901
       KXED__FABRIC__SEEDS: public:7901
+      KXED__FABRIC__PLACEMENT__QUORUM: "2"
     networks:
       fabric:
         ipv4_address: ${KXED_BACKGROUND_IP:-172.31.0.11}

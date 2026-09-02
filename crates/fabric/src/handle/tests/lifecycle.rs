@@ -280,7 +280,8 @@ async fn deadline_shutdown_forces_and_joins_inbound_session_tasks() {
         .await
         .expect("remote ask caller remained detached")
         .expect("remote ask caller panicked");
-    assert!(matches!(result, Err(AskErr::PeerDead | AskErr::Closed)));
+    // handler 已经开始执行，shutdown 只能把它终局成 Interrupted，不能伪装成发送前拒绝。
+    assert_eq!(result, Err(AskErr::Interrupted));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -311,7 +312,7 @@ async fn deadline_shutdown_joins_network_tasks_and_releases_sockets() {
     assert!(handle.inner.sessions.lock().is_empty());
     assert_eq!(
         ask.await.expect("local ask caller panicked"),
-        Err(AskErr::Closed)
+        Err(AskErr::Interrupted)
     );
 
     let rebound_tcp = TcpListener::bind(tcp).await.expect("released TCP listener");

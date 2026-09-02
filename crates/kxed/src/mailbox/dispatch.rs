@@ -112,6 +112,11 @@ pub(crate) fn app_error_from_ask(error: AskErr) -> AppErr {
         AskErr::NoRoute => dispatch_error_from_reject(Reject::NoRoute),
         AskErr::TooLarge => dispatch_error_from_reject(Reject::TooLarge),
         AskErr::Timeout => dispatch_timeout_error(),
+        // 与超时同级：请求可能已被对端执行，HTTP 语义上同样是网关层无法确认结果。
+        AskErr::Interrupted => AppErr::new(
+            StatusCode::BAD_GATEWAY,
+            "dispatch was interrupted before a reply arrived",
+        ),
         AskErr::Handler(bytes) => AppErr::message(String::from_utf8_lossy(&bytes)),
     }
 }

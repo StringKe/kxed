@@ -31,8 +31,8 @@ impl FabricHandle {
         let sessions = take_fabric_sessions(&self.inner);
         graceful &= shutdown_fabric_sessions(&sessions, deadline).await;
         self.inner.metrics.sessions.store(0, Ordering::Relaxed);
-        self.inner.asks.fail_all(AskErr::Closed);
-        self.inner.acks.fail_all(AckErr::Closed);
+        self.inner.asks.fail_all(AskErr::Interrupted);
+        self.inner.acks.fail_all(AckErr::Interrupted);
 
         let membership = self.inner.membership.lock().take();
         if let Some(membership) = membership {

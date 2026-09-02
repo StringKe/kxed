@@ -61,6 +61,8 @@ spec:
               value: 0.0.0.0:7901
             - name: KXED__FABRIC__SEEDS
               value: kxed-mesh.kxed.svc.cluster.local:7901
+            - name: KXED__FABRIC__PLACEMENT__QUORUM
+              value: "2"
             - name: KXED__SERVER__HTTP__BIND
               value: 0.0.0.0:8080
             - name: KXED__SERVER__TCP__BIND

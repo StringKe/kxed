@@ -51,7 +51,8 @@ impl ResidentService {
         state: AppState,
         fabric: FabricHandle,
     ) -> Self {
-        let placement = PlacementState::clustered(fabric.local_id(), tokio::time::Instant::now());
+        let placement = PlacementState::clustered(fabric.local_id(), tokio::time::Instant::now())
+            .single_process(!fabric.is_clustered());
         Self::build(settings, state, Arc::new(placement), Some(fabric))
     }
 
@@ -171,17 +172,16 @@ impl ResidentService {
 
     /// 测试专用：接入集群但不接 `FabricHandle`、不 spawn watch loop，调用方
     /// 拿着返回的 `Arc<PlacementState>` 手动驱动视图，构造「本机不再是
-    /// owner」的场景。
+    /// owner」的场景。没有 fabric 就没有前任可探测，接管门控按单进程短路。
     #[cfg(test)]
     pub(crate) fn for_clustered_test(
         settings: ResidentSettings,
         state: AppState,
         local: NodeId,
     ) -> (Self, Arc<PlacementState>) {
-        let placement = Arc::new(PlacementState::clustered(
-            local,
-            tokio::time::Instant::now(),
-        ));
+        let placement = Arc::new(
+            PlacementState::clustered(local, tokio::time::Instant::now()).single_process(true),
+        );
         (
             Self::build(settings, state, placement.clone(), None),
             placement,

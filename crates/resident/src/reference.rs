@@ -61,9 +61,9 @@ impl<R: Resident> ResidentRef<R> {
         result
     }
 
-    /// 单向投递：`Ok` 只表示 owner 已把调用放进 mailbox，不表示已经执行，
-    /// 因此不参与 `kxed_resident_call_total` 计数。notify 不重定向：
-    /// `NotOwner` 在 owner 侧就地拒绝这次 tell，不像 `call` 那样自动重试。
+    /// 单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 mailbox；远端时 `Ok` 只表示 owner 进程的传输层已收下。
+    /// 视图切换窗口内接收方若已不是 owner，会转发恰好一跳，再不命中则丢弃并计入 `kxed_resident_notify_dropped_total`。
+    /// 不参与 `kxed_resident_call_total`。
     pub async fn notify(&self, call: R::Call) -> Result<(), ResidentCallError<R::Error>> {
         check_call_size::<R>(&call)?;
         let deadline = Instant::now() + self.service.settings().call_timeout;
@@ -252,6 +252,7 @@ fn outcome_of<T, E>(result: &Result<T, ResidentCallError<E>>) -> CallOutcome {
         Err(ResidentCallError::Busy) => CallOutcome::Busy,
         Err(ResidentCallError::Superseded) => CallOutcome::Superseded,
         Err(ResidentCallError::Timeout) => CallOutcome::Timeout,
+        Err(ResidentCallError::Interrupted) => CallOutcome::Interrupted,
         Err(ResidentCallError::TooLarge) => CallOutcome::TooLarge,
         Err(ResidentCallError::Codec) => CallOutcome::Codec,
         Err(ResidentCallError::NotRegistered) => CallOutcome::NotRegistered,

@@ -129,11 +129,16 @@ pub enum AskErr {
     Busy,
     Overloaded,
     Timeout,
+    /// 发送前就没有可用 session：请求从未离开本机，重发是安全的。
     PeerDead,
+    /// 发送前本机已关闭或本地 handler 池已关闭：请求从未到达 handler。
     Closed,
     NoRoute,
     TooLarge,
     Handler(Bytes),
+    /// 请求已交给传输层，session 或本机在应答到达前关闭：对端 handler 可能已经
+    /// 执行，调用方不能当作「未送达」重发，只能按业务的幂等性自行决定。
+    Interrupted,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,6 +150,8 @@ pub enum AckErr {
     Closed,
     NoRoute,
     TooLarge,
+    /// 与 [`AskErr::Interrupted`] 同义：帧已交给传输层，ack 到达前 session 关闭。
+    Interrupted,
 }
 
 impl From<Reject> for AskErr {
@@ -273,13 +280,6 @@ pub const fn is_task_transport_kind(kind: u16) -> bool {
     kind >= KIND_TASK_ROOT_ADMIT && kind <= KIND_TASK_CRON_SEEN_HANDOFF
 }
 
-/// 决定 metadata 分段是否允许附着在这个 kind 上。故意不拓宽
-/// `is_task_transport_kind` 的 13..=25 区间——那段同时被 `kind_policy.rs` 用作
-/// accepting 绕过闸门，拓宽会静默改变 26/27/28 的 admission 语义。
-#[doc(hidden)]
-pub const fn allows_metadata_kind(kind: u16) -> bool {
-    is_task_transport_kind(kind) || kind == KIND_LIVEWIRE
-}
 /// Presence 的 Put/Evict/Sync 是集群状态同步而不是新工作：在 admission 关闭的
 /// 进程上仍同步应用到路由表，退出中的进程才能收下对端的最终 Empty snapshot。
 #[doc(hidden)]
@@ -290,6 +290,13 @@ pub const fn is_presence_control_kind(kind: u16) -> bool {
     )
 }
 
+/// 决定 metadata 分段是否允许附着在这个 kind 上。故意不拓宽
+/// `is_task_transport_kind` 的 13..=25 区间——那段同时被 `kind_policy.rs` 用作
+/// accepting 绕过闸门，拓宽会静默改变 26/27/28 的 admission 语义。
+#[doc(hidden)]
+pub const fn allows_metadata_kind(kind: u16) -> bool {
+    is_task_transport_kind(kind) || kind == KIND_LIVEWIRE
+}
 
 pub type NodeCapabilities = kxed_core::ProcessCapabilities;
 

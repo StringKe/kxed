@@ -39,6 +39,7 @@ pub(crate) enum CallOutcome {
     Closed,
     Panic,
     NotRegistered,
+    Interrupted,
 }
 
 /// 邮箱投递失败的两种真实原因：容量满，或者 actor 已经退出。
@@ -46,6 +47,19 @@ pub(crate) enum CallOutcome {
 pub(crate) enum MailboxRejectReason {
     Full,
     Closed,
+}
+
+/// 跨节点 notify 在接收侧被丢弃的原因；`Relocated` 是「已转发一跳仍不是 owner」。
+/// `pub` 只为满足 `NotifyOutcome` 的可见性约束，非业务 API。
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotifyDropReason {
+    Relocated,
+    Unavailable,
+    Codec,
+    Unregistered,
+    Mailbox,
+    ForwardFailed,
 }
 
 /// `service/inbound.rs::accept_release` 的唯一出口，四选一（设计 §5.3）。
@@ -63,9 +77,11 @@ pub(crate) struct ResidentMetrics {
     activate_reject: [AtomicU64; 2],
     deactivate: [AtomicU64; 5],
     deactivate_forced: AtomicU64,
-    call: [AtomicU64; 12],
+    call: [AtomicU64; 13],
     mailbox_reject: [AtomicU64; 2],
     mailbox_dropped: AtomicU64,
+    notify_forwarded: AtomicU64,
+    notify_dropped: [AtomicU64; 6],
     superseded: AtomicU64,
     redirect: AtomicU64,
     release: [AtomicU64; 4],
@@ -98,6 +114,16 @@ impl ResidentMetrics {
 
     pub fn record_mailbox_dropped(&self) {
         self.mailbox_dropped.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_notify_forwarded(&self) {
+        self.notify_forwarded.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 接收侧无法把一条 notify 交给本机 actor 时的唯一自增点：notify 是
+    /// at-most-once，这里是它「丢了」的全部可观测证据。
+    pub fn record_notify_dropped(&self, reason: NotifyDropReason) {
+        self.notify_dropped[render::notify_drop_index(reason)].fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn record_superseded(&self) {
@@ -156,12 +182,26 @@ impl ResidentMetrics {
             call_superseded: self.call[render::call_index(CallOutcome::Superseded)]
                 .load(Ordering::Relaxed),
             call_panic: self.call[render::call_index(CallOutcome::Panic)].load(Ordering::Relaxed),
+            call_interrupted: self.call[render::call_index(CallOutcome::Interrupted)]
+                .load(Ordering::Relaxed),
             call_not_registered: self.call[render::call_index(CallOutcome::NotRegistered)]
                 .load(Ordering::Relaxed),
             mailbox_reject_full: self.mailbox_reject
                 [render::mailbox_reject_index(MailboxRejectReason::Full)]
             .load(Ordering::Relaxed),
             mailbox_dropped: self.mailbox_dropped.load(Ordering::Relaxed),
+            notify_forwarded: self.notify_forwarded.load(Ordering::Relaxed),
+            notify_dropped_relocated: self.notify_dropped
+                [render::notify_drop_index(NotifyDropReason::Relocated)]
+            .load(Ordering::Relaxed),
+            notify_dropped_forward_failed: self.notify_dropped
+                [render::notify_drop_index(NotifyDropReason::ForwardFailed)]
+            .load(Ordering::Relaxed),
+            notify_dropped_total: self
+                .notify_dropped
+                .iter()
+                .map(|slot| slot.load(Ordering::Relaxed))
+                .sum(),
             superseded_total: self.superseded.load(Ordering::Relaxed),
             redirect_total: self.redirect.load(Ordering::Relaxed),
             release_released: self.release[render::release_index(ReleaseOutcome::Released)]
@@ -200,9 +240,14 @@ pub struct ResidentMetricsSnapshot {
     pub call_too_large: u64,
     pub call_superseded: u64,
     pub call_panic: u64,
+    pub call_interrupted: u64,
     pub call_not_registered: u64,
     pub mailbox_reject_full: u64,
     pub mailbox_dropped: u64,
+    pub notify_forwarded: u64,
+    pub notify_dropped_relocated: u64,
+    pub notify_dropped_forward_failed: u64,
+    pub notify_dropped_total: u64,
     pub superseded_total: u64,
     pub redirect_total: u64,
     pub release_released: u64,
