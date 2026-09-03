@@ -81,6 +81,7 @@ fn executor_fabric_config(seeds: Vec<String>) -> FabricConfig {
         gossip_advertise: gossip_addr,
         seeds,
         placement_quorum: 1,
+        psk: None,
     }
 }
 

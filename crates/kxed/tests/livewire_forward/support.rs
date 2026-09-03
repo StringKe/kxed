@@ -211,6 +211,7 @@ pub(crate) async fn peer_fabric(node: u128) -> FabricHandle {
         gossip_advertise: gossip_addr,
         seeds: vec![],
         placement_quorum: 1,
+        psk: None,
     };
     FabricHandle::boot(
         config,

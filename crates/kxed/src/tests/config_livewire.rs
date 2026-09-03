@@ -141,7 +141,7 @@ mod typed_section_contract {
 #[cfg(not(feature = "livewire"))]
 mod feature_off_contract {
     use super::repository_with;
-    use crate::runtime::public_config::RuntimeConfig;
+    use crate::RuntimeConfig;
     use serde_json::json;
 
     #[test]

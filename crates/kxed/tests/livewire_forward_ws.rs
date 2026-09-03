@@ -151,8 +151,10 @@ impl MailboxHandler for WsOwner {
 }
 
 async fn ws_peer_fabric(node: u128, owner: Arc<WsOwner>) -> FabricHandle {
-    let cluster_addr = support::reserve_loopback_port();
-    let gossip_addr = support::reserve_loopback_port();
+    let (cluster_addr, gossip_addr) = (
+        support::reserve_loopback_port(),
+        support::reserve_loopback_port(),
+    );
     let config = FabricConfig {
         node_id: NodeId(node),
         generation: 1,
@@ -164,6 +166,7 @@ async fn ws_peer_fabric(node: u128, owner: Arc<WsOwner>) -> FabricHandle {
         gossip_advertise: gossip_addr,
         seeds: vec![],
         placement_quorum: 1,
+        psk: None,
     };
     FabricHandle::boot(config, owner).await.expect("peer boot")
 }
@@ -317,11 +320,7 @@ async fn foreign_websocket_is_proxied_to_the_owner_and_pushes_return() {
     assert_eq!(response["event_id"], "ws-e1");
     assert_eq!(response["revision"], 8, "{}", response);
 
-    // owner 侧推送泵路径：以握手登记的通道号向接入节点回推一帧。
-    let channel = owner
-        .channel()
-        .filter(|channel| *channel >= 1)
-        .expect("channel >= 1 recorded at connect");
+    let channel = owner.channel().filter(|c| *c >= 1).expect("channel >= 1");
     let header = json!({
         "version": 1, "epoch": [1, 2, 3, 4, 5, 6, 7, 8],
         "op": "Message", "channel": channel, "subject": null, "tenant": null,

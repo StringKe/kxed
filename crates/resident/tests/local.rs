@@ -284,7 +284,8 @@ async fn fence_differs_across_activations_of_the_same_entity() {
     let Reply::Fence(second_fence) = counter.call(Call::WhichFence).await.unwrap() else {
         panic!("expected a Fence reply");
     };
-    assert_ne!(first_fence, second_fence);
+    assert!(second_fence > first_fence);
+    assert_ne!(first_fence >> 32, 0);
 }
 
 #[tokio::test]

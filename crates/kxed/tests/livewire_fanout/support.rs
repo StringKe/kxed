@@ -108,6 +108,7 @@ pub(crate) async fn boot_peer(node: u128, handler: Arc<ScriptedPeer>) -> kxed_fa
             gossip_advertise: addr,
             seeds: vec![],
             placement_quorum: 1,
+            psk: None,
         },
         handler,
     )

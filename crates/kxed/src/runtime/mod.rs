@@ -20,7 +20,7 @@ pub(crate) use admission::{CONNECTION_CAPACITY, HTTP_OPERATIONS_CAPACITY};
 #[cfg(test)]
 pub(crate) use boot::boot_runtime;
 pub(crate) use compose::{compose_runtime, RuntimeComponents, RuntimeSettings};
-#[cfg(test)]
+#[cfg(all(test, feature = "livewire"))]
 pub(crate) use config::livewire::SwitchMode;
 #[cfg(feature = "livewire")]
 pub(crate) use config::LivewireSection;

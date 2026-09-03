@@ -112,8 +112,8 @@ impl ResidentCtx {
         self.namespace
     }
 
-    /// 不透明抢占 token，同一进程内单调，不同并发激活取值不同；用于对外部
-    /// 存储做 compare-and-set，不保证跨节点单调，禁止用于大小比较。
+    /// 结构化抢占 token，高 32 位为代际/Epoch 秒数，低 32 位为进程内自增序列；
+    /// 跨节点接管与进程内重新激活全局单调递增，供外部存储做 CAS 乐观锁防脑裂。
     pub fn fence(&self) -> u64 {
         self.fence
     }

@@ -63,11 +63,19 @@ impl ResidentService {
         fabric: Option<FabricHandle>,
     ) -> Self {
         let table = ResidentTable::new(settings.capacity_instances, settings.capacity_id_bytes);
+        let epoch_secs = match &fabric {
+            Some(f) => f.local_generation() / 1000,
+            None => std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+        };
+        let initial_fence = (epoch_secs << 32) | 1;
         Self {
             settings,
             table: Arc::new(table),
             state,
-            fence_source: AtomicU64::new(1),
+            fence_source: AtomicU64::new(initial_fence),
             metrics: Arc::new(ResidentMetrics::default()),
             placement,
             fabric,
