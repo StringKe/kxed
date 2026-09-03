@@ -209,3 +209,73 @@ async fn upload_authorize_refuses_new_tickets_when_the_pending_table_is_full() {
         })
     );
 }
+
+#[tokio::test]
+async fn upload_via_handler_runs_storage_without_a_local_page() {
+    let runtime = LivewireRuntime::default();
+    runtime.upload_handler(UploadHandler::new(|request| async move {
+        assert_eq!(request.field, "field:avatar");
+        assert_eq!(request.viewer.subject(), Some("alice"));
+        Ok(UploadedFile {
+            token: "shared/object".to_string(),
+            name: request.name,
+            content_type: request.content_type,
+            size: request.bytes.len() as u64,
+        })
+    }));
+    let viewer = Viewer::authenticated("alice");
+    let credentials = UploadCredentials {
+        page: "tagged-token-owned-elsewhere".to_string(),
+        connection: "conn".to_string(),
+        csrf: "csrf".to_string(),
+        revision: 3,
+        field: "field:avatar".to_string(),
+        name: "avatar.png".to_string(),
+        content_type: "image/png".to_string(),
+    };
+    let uploaded = runtime
+        .upload_via_handler(credentials, b"png".to_vec(), &viewer)
+        .await
+        .unwrap();
+    assert_eq!(uploaded.token, "shared/object");
+    assert_eq!(uploaded.size, 3);
+}
+
+#[tokio::test]
+async fn upload_via_handler_requires_a_handler_and_respects_the_byte_limit() {
+    let runtime = LivewireRuntime::default();
+    let viewer = Viewer::authenticated("alice");
+    let credentials = UploadCredentials {
+        page: "p".to_string(),
+        connection: "c".to_string(),
+        csrf: "s".to_string(),
+        revision: 0,
+        field: "field:a".to_string(),
+        name: "a.bin".to_string(),
+        content_type: "application/octet-stream".to_string(),
+    };
+    assert_eq!(
+        runtime
+            .upload_via_handler(credentials.clone(), Vec::new(), &viewer)
+            .await,
+        Err(RuntimeError::UploadUnavailable)
+    );
+    runtime.upload_handler(UploadHandler::new(|_request| async move {
+        Ok(UploadedFile {
+            token: "t".to_string(),
+            name: "n".to_string(),
+            content_type: "text/plain".to_string(),
+            size: 0,
+        })
+    }));
+    let limit = runtime.config().max_upload_bytes;
+    assert_eq!(
+        runtime
+            .upload_via_handler(credentials, vec![0u8; limit + 1], &viewer)
+            .await,
+        Err(RuntimeError::ResourceLimit {
+            resource: "upload_bytes",
+            limit
+        })
+    );
+}

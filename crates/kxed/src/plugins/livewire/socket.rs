@@ -1,7 +1,8 @@
 use super::{runtime_app_error, viewer};
 use crate::{AppErr, ConnCtx, Ws, WsFrame};
 use kxed_livewire::{
-    ClientMessage, ConnectedPage, Effect, LivewireLimits, LivewireRuntime, ServerMessage, Viewer,
+    ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivewireLimits, LivewireRuntime,
+    ServerMessage, Viewer,
 };
 use std::sync::Arc;
 
@@ -16,10 +17,20 @@ pub(super) async fn websocket(
     let Some(frame) = socket.recv().await? else {
         return Ok(());
     };
-    let connected = runtime
+    // recovery 开启后死 page 的 connect 会拿到一条合成 Remount 帧：发完即正常
+    // 关闭，浏览器带表单态原地重挂。代理与远端 attachment 属于 S6。
+    let connected = match runtime
         .connect(decode_frame(runtime.as_ref(), frame)?, &viewer)
         .await
-        .map_err(runtime_app_error)?;
+        .map_err(runtime_app_error)?
+    {
+        ConnectOutcome::Remount(signal) => {
+            send(&socket, runtime.as_ref(), &signal).await?;
+            return Ok(());
+        }
+        ConnectOutcome::Attached(connected) => connected,
+        _ => return Ok(()),
+    };
     let mut lease = ConnectionLease {
         runtime: runtime.clone(),
         session: connected.session.clone(),
@@ -57,6 +68,9 @@ async fn connected_loop(
                 let Some(frame) = frame? else {
                     return Ok(());
                 };
+                runtime
+                    .touch_connection(&session, &page)
+                    .map_err(runtime_app_error)?;
                 let response = runtime
                     .handle(decode_frame(runtime.as_ref(), frame)?, &viewer)
                     .await
@@ -72,6 +86,9 @@ async fn connected_loop(
             }
             push = receiver.recv() => match push {
                 Ok(push) if push.applies_to(&page) => {
+                    runtime
+                        .touch_connection(&session, &page)
+                        .map_err(runtime_app_error)?;
                     let response = runtime
                         .push_response(&session, &page, &viewer, &push)
                         .await

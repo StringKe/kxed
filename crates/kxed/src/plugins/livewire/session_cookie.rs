@@ -1,7 +1,13 @@
+use super::forward::{LivewireForward, LwOp, LwReply, RemountOutcome};
+use super::http::{json_bytes, protocol_error_response};
+use super::placement::Locality;
+use super::{runtime_error_response, viewer};
+use crate::AppCtx;
 use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
-use axum::http::{HeaderMap, HeaderValue};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use kxed_livewire::{LivewireRuntime, MountError, MountedPage, Viewer};
+use kxed_livewire::{LivewireRuntime, MountError, MountedPage, RuntimeError, Viewer};
+use std::sync::Arc;
 
 const COOKIE_NAME: &str = "kxed_livewire_session";
 
@@ -31,12 +37,23 @@ pub(super) async fn mount(
 
 pub(super) fn page_response(html: String, session: &str) -> Response {
     let mut response = ([(CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response();
+    apply(&mut response, session);
+    response
+}
+
+pub(super) fn requested_session(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(session_token)
+}
+
+pub(super) fn apply(response: &mut Response, session: &str) {
     let cookie = format!("{COOKIE_NAME}={session}; Path=/; HttpOnly; SameSite=Lax");
     response.headers_mut().insert(
         SET_COOKIE,
         HeaderValue::from_str(&cookie).expect("opaque Livewire session token is a valid cookie"),
     );
-    response
 }
 
 fn session_token(header: &str) -> Option<&str> {
@@ -45,10 +62,99 @@ fn session_token(header: &str) -> Option<&str> {
         .filter_map(|part| part.trim().split_once('='))
         .find_map(|(name, value)| {
             (name == COOKIE_NAME
-                && value.len() == 32
+                && matches!(value.len(), 32 | 48)
                 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
             .then_some(value)
         })
+}
+
+/// remount 的路由按 session tag 而不是 page tag：触发重挂的那个 page tag 必然
+/// 已死，按它路由会形成 404 死循环；转发失败宁可 session 分叉也不让页面死亡。
+pub(super) async fn remount_command(
+    runtime: Arc<LivewireRuntime>,
+    forward: Arc<LivewireForward>,
+    ctx: AppCtx,
+    body: Vec<u8>,
+    headers: &HeaderMap,
+) -> Response {
+    let cookie = requested_session(headers);
+    let locality = cookie.map(|session| forward.locate(session));
+    if let Some(Locality::Foreign(node)) = locality {
+        if let Ok(payload) = super::http::raw_message_payload(body.clone(), cookie) {
+            let identity = ctx.identity();
+            let request_viewer = viewer(identity.as_deref());
+            match forward
+                .ask_owner(node, LwOp::Message, &request_viewer, payload.into())
+                .await
+            {
+                Ok((
+                    LwReply::Inline {
+                        http_status,
+                        session,
+                    },
+                    reply_body,
+                )) => {
+                    forward.record_ok(LwOp::Message);
+                    return super::http::status_with_cookie(
+                        http_status,
+                        reply_body,
+                        session.as_deref(),
+                    );
+                }
+                Ok((LwReply::Stream { .. }, _)) => {
+                    return super::http::retry_after(StatusCode::BAD_GATEWAY)
+                }
+                Ok(_) => {}
+                // 转发失败时 owner 上的 session 可能仍然活着，本地新建就是分叉。
+                Err(_) => forward
+                    .metrics()
+                    .record_remount(RemountOutcome::SessionForked),
+            }
+        }
+    }
+    let session_for_remount = match locality {
+        Some(Locality::Local) => cookie,
+        _ => None,
+    };
+    local_remount(runtime, ctx, body, session_for_remount, &forward).await
+}
+
+async fn local_remount(
+    runtime: Arc<LivewireRuntime>,
+    ctx: AppCtx,
+    body: Vec<u8>,
+    session: Option<&str>,
+    forward: &Arc<LivewireForward>,
+) -> Response {
+    let message = match runtime.decode_message(&body) {
+        Ok(message) => message,
+        Err(error) => return protocol_error_response(error),
+    };
+    let identity = ctx.identity();
+    let request_viewer = viewer(identity.as_deref());
+    match runtime.remount(message, &request_viewer, session).await {
+        Ok(remounted) => {
+            let body = match runtime.encode_response(&remounted.response) {
+                Ok(body) => body,
+                Err(error) => return runtime_error_response(error),
+            };
+            forward.metrics().record_remount(RemountOutcome::Ok);
+            let mut response = json_bytes(StatusCode::OK, body);
+            if remounted.session_changed {
+                apply(&mut response, &remounted.session);
+            }
+            response
+        }
+        Err(error) => {
+            let outcome = match error {
+                RuntimeError::ResourceLimit { .. }
+                | RuntimeError::Navigation(MountError::Capacity) => RemountOutcome::Capacity,
+                _ => RemountOutcome::Invalid,
+            };
+            forward.metrics().record_remount(outcome);
+            runtime_error_response(error)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -62,5 +168,23 @@ mod tests {
             Some("0123456789abcdef0123456789abcdef")
         );
         assert_eq!(session_token("kxed_livewire_session=../../secret"), None);
+    }
+
+    #[test]
+    fn accepts_pinned_session_tokens_and_rejects_broken_lengths() {
+        let token = format!(
+            "{}{}",
+            "0123456789abcdef", "fedcba98765432100123456789abcdef"
+        );
+        assert_eq!(
+            session_token(&format!("kxed_livewire_session={token}")),
+            Some(token.as_str())
+        );
+        assert_eq!(session_token("kxed_livewire_session=short"), None);
+        let too_long = format!("{token}0");
+        assert_eq!(
+            session_token(&format!("kxed_livewire_session={too_long}")),
+            None
+        );
     }
 }

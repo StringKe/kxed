@@ -209,5 +209,6 @@ mod tests {
     include!("tests/events.rs");
     include!("tests/config.rs");
     include!("tests/config_residents.rs");
+    include!("tests/config_livewire.rs");
     include!("tests/kernel.rs");
 }

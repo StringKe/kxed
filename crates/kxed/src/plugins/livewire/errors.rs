@@ -16,7 +16,16 @@ pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Res
 }
 
 pub(super) fn mount_error_response(error: MountError) -> axum::response::Response {
-    let status = match error {
+    let status = mount_status(&error);
+    http::json_bytes(
+        status,
+        serde_json::to_vec(&serde_json::json!({ "error": error.to_string() }))
+            .expect("Livewire mount error JSON"),
+    )
+}
+
+pub(super) fn mount_status(error: &MountError) -> StatusCode {
+    match error {
         MountError::NotFound => StatusCode::NOT_FOUND,
         MountError::Capacity | MountError::Draining => StatusCode::SERVICE_UNAVAILABLE,
         MountError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
@@ -31,24 +40,23 @@ pub(super) fn mount_error_response(error: MountError) -> axum::response::Respons
         | MountError::Entropy
         | MountError::TokenCollision
         | MountError::SessionUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
-    };
-    http::json_bytes(
-        status,
-        serde_json::to_vec(&serde_json::json!({ "error": error.to_string() }))
-            .expect("Livewire mount error JSON"),
-    )
+        // 归址不可用时宁可不创建 page：给可重试的 503 而不是 500。
+        MountError::Addressing => StatusCode::SERVICE_UNAVAILABLE,
+    }
 }
 
 pub(super) fn runtime_app_error(error: RuntimeError) -> AppErr {
     AppErr::new(runtime_status(&error), error.to_string())
 }
 
-fn runtime_status(error: &RuntimeError) -> StatusCode {
+pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
     match error {
         RuntimeError::PageNotFound => StatusCode::NOT_FOUND,
         RuntimeError::Unauthorized => StatusCode::FORBIDDEN,
         RuntimeError::NotificationNotFound => StatusCode::NOT_FOUND,
         RuntimeError::Revision { .. } | RuntimeError::EventIdConflict => StatusCode::CONFLICT,
+        // handler 已写完字节后 page 才被替换：可重试会重复上传副作用，独立成 409。
+        RuntimeError::UploadRaced => StatusCode::CONFLICT,
         RuntimeError::InvalidNavigation
         | RuntimeError::InvalidNotification
         | RuntimeError::InvalidUpload
@@ -67,6 +75,7 @@ fn runtime_status(error: &RuntimeError) -> StatusCode {
         RuntimeError::InvalidResponse(_) | RuntimeError::Serialization(_) => {
             StatusCode::INTERNAL_SERVER_ERROR
         }
+        RuntimeError::Addressing => StatusCode::SERVICE_UNAVAILABLE,
     }
 }
 

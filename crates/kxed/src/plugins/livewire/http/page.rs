@@ -1,8 +1,12 @@
-use super::super::{mount_error_response, runtime_error_response, session_cookie, viewer};
+use super::super::forward::{LivewireForward, LwOp, LwRender, LwReply};
+use super::super::placement::Locality;
+use super::super::{session_cookie, viewer};
+use super::{admit, failure_response, rejection_response, retry_after, status_with_cookie};
 use crate::{AppCtx, Identity};
 use axum::extract::OriginalUri;
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
+use axum::http::header::CONTENT_TYPE;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use kxed_livewire::{Layout, LivewireRuntime};
@@ -14,6 +18,7 @@ pub(super) fn page_route(
     path: String,
     runtime: Arc<LivewireRuntime>,
     layout: Layout,
+    forward: Option<Arc<LivewireForward>>,
 ) -> Router {
     let route = path.clone();
     let endpoint = endpoint.to_string();
@@ -23,11 +28,13 @@ pub(super) fn page_route(
             move |ctx: AppCtx, OriginalUri(uri): OriginalUri, headers: axum::http::HeaderMap| {
                 let runtime = runtime.clone();
                 let layout = layout.clone().endpoint(endpoint.clone());
+                let forward = forward.clone();
                 async move {
                     let identity = ctx.identity();
                     render_page(
                         runtime,
                         layout,
+                        forward,
                         uri.path(),
                         uri.query(),
                         identity.as_deref(),
@@ -43,22 +50,145 @@ pub(super) fn page_route(
 async fn render_page(
     runtime: Arc<LivewireRuntime>,
     layout: Layout,
+    forward: Option<Arc<LivewireForward>>,
     path: &str,
     query: Option<&str>,
     identity: Option<&Identity>,
-    headers: axum::http::HeaderMap,
-) -> axum::response::Response {
-    match session_cookie::mount(runtime.as_ref(), path, query, viewer(identity), &headers).await {
+    headers: HeaderMap,
+) -> Response {
+    let Some(forward) = forward else {
+        return local_render(runtime, layout, path, query, identity, &headers).await;
+    };
+    let cookie = session_cookie::requested_session(&headers);
+    match forward.locate(cookie.unwrap_or_default()) {
+        Locality::Local | Locality::Gone | Locality::Unsettled => {
+            // Gone/Unsettled 的旧 session 在本机必然查不到，session_cookie::mount
+            // 的 SessionUnavailable 回落会给出全新 session 并覆盖 cookie。
+            local_render(runtime, layout, path, query, identity, &headers).await
+        }
+        Locality::Foreign(node) => {
+            let _admission = match admit(&forward, &headers).await {
+                Ok(admission) => admission,
+                Err(rejected) => return rejection_response(&rejected),
+            };
+            let target = RenderTarget {
+                path,
+                query,
+                cookie,
+                identity,
+                headers: &headers,
+            };
+            forwarded_render(runtime, layout, forward, node, target).await
+        }
+    }
+}
+
+struct RenderTarget<'a> {
+    path: &'a str,
+    query: Option<&'a str>,
+    cookie: Option<&'a str>,
+    identity: Option<&'a Identity>,
+    headers: &'a HeaderMap,
+}
+
+async fn forwarded_render(
+    runtime: Arc<LivewireRuntime>,
+    layout: Layout,
+    forward: Arc<LivewireForward>,
+    node: kxed_fabric::NodeId,
+    target: RenderTarget<'_>,
+) -> Response {
+    let payload = match serde_json::to_vec(&LwRender {
+        path: target.path.to_string(),
+        query: target.query.map(str::to_string),
+        session: target.cookie.map(str::to_string),
+    }) {
+        Ok(payload) => payload,
+        Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
+    };
+    let request_viewer = viewer(target.identity);
+    match forward
+        .ask_owner(node, LwOp::Render, &request_viewer, payload.into())
+        .await
+    {
+        Ok((
+            LwReply::Inline {
+                http_status,
+                session,
+            },
+            body,
+        )) => {
+            forward.record_ok(LwOp::Render);
+            if http_status == 200 {
+                html_response(body, session.as_deref())
+            } else {
+                // owner 侧 mount 失败（路径不存在等）保持 owner 给出的 HTTP 状态。
+                status_with_cookie(http_status, body, session.as_deref())
+            }
+        }
+        Ok((reply @ LwReply::Stream { .. }, _)) => {
+            match forward.fetch_stream(node, &reply, &request_viewer).await {
+                Ok((http_status, session, body)) => {
+                    forward.record_ok(LwOp::Render);
+                    if http_status == 200 {
+                        html_response(body, session.as_deref())
+                    } else {
+                        status_with_cookie(http_status, body, session.as_deref())
+                    }
+                }
+                Err(failure) => failure_response(&forward, LwOp::Render, &failure),
+            }
+        }
+        Ok((LwReply::Missing, _)) | Ok((LwReply::Draining, _)) => {
+            // owner 上的 session 已消失或 owner 在 drain：本机全新 mount 兜底，
+            // 这正是首屏永不 5xx 的关键回落。
+            local_render(
+                runtime,
+                layout,
+                target.path,
+                target.query,
+                target.identity,
+                target.headers,
+            )
+            .await
+        }
+        Ok((LwReply::Busy, _)) => retry_after(StatusCode::SERVICE_UNAVAILABLE),
+        Err(failure) => failure_response(&forward, LwOp::Render, &failure),
+    }
+}
+
+async fn local_render(
+    runtime: Arc<LivewireRuntime>,
+    layout: Layout,
+    path: &str,
+    query: Option<&str>,
+    identity: Option<&Identity>,
+    headers: &HeaderMap,
+) -> Response {
+    match session_cookie::mount(runtime.as_ref(), path, query, viewer(identity), headers).await {
         Ok(mounted) => match layout.document(path, &mounted).to_html() {
             Ok(html) => match runtime.check_document_html(&html) {
                 Ok(()) => session_cookie::page_response(html, &mounted.session),
                 Err(error) => {
                     let _ = runtime.drop_page(&mounted.page).await;
-                    runtime_error_response(error)
+                    super::super::runtime_error_response(error)
                 }
             },
             Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
         },
-        Err(error) => mount_error_response(error),
+        Err(error) => super::super::mount_error_response(error),
     }
+}
+
+fn html_response(body: bytes::Bytes, session: Option<&str>) -> Response {
+    let mut response = (
+        StatusCode::OK,
+        [(CONTENT_TYPE, "text/html; charset=utf-8")],
+        body,
+    )
+        .into_response();
+    if let Some(session) = session {
+        session_cookie::apply(&mut response, session);
+    }
+    response
 }

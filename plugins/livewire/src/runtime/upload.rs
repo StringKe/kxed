@@ -128,6 +128,42 @@ impl LivewireRuntime {
         Ok(uploaded)
     }
 
+    /// 转发上传的第二段：接入节点只执行 handler 段，页凭据校验由 owner 的
+    /// authorize/commit 两段完成。handler 按合同写共享存储，任何节点执行等价，
+    /// 因此本方法不做本地页校验、也不 touch page。
+    pub async fn upload_via_handler(
+        &self,
+        credentials: UploadCredentials,
+        bytes: Vec<u8>,
+        viewer: &Viewer,
+    ) -> Result<UploadedFile, RuntimeError> {
+        validate_upload(
+            &credentials,
+            bytes.len(),
+            self.inner.config.max_upload_bytes,
+        )?;
+        let handler = self
+            .inner
+            .upload_handler
+            .lock()
+            .expect("Livewire upload handler")
+            .clone()
+            .ok_or(RuntimeError::UploadUnavailable)?;
+        let uploaded = handler
+            .upload(UploadRequest {
+                page: credentials.page.clone(),
+                field: credentials.field.clone(),
+                name: credentials.name.clone(),
+                content_type: credentials.content_type.clone(),
+                bytes,
+                viewer: viewer.clone(),
+            })
+            .await
+            .map_err(RuntimeError::Upload)?;
+        validate_result(&uploaded)?;
+        Ok(uploaded)
+    }
+
     /// 转发上传的第一段：owner 校验凭据并挂起票据，字节由接入节点本地接收。
     /// 票据只是取回句柄，不跨进程可验证。
     pub async fn upload_authorize(

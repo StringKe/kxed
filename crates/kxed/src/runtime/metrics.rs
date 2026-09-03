@@ -4,6 +4,9 @@ use crate::plugin::LifecyclePhase;
 use std::fmt::Write as _;
 use std::sync::atomic::Ordering;
 
+#[cfg(feature = "livewire")]
+pub(crate) mod livewire;
+
 impl Runtime {
     pub(crate) fn render_metrics(&self) -> String {
         let mut output = self.fabric.render_metrics();
@@ -26,6 +29,7 @@ impl Runtime {
                 .map(|service| service.render_metrics())
                 .unwrap_or_else(crate::ResidentService::idle_metrics),
         );
+        self.render_livewire_metrics(&mut output);
         self.connection_push_rejects
             .render(&mut output, "kxed_connection_push_reject_total");
         self.connection_admission_rejects.render(&mut output);
@@ -107,6 +111,28 @@ impl Runtime {
             }
         }
         output
+    }
+
+    #[cfg(not(feature = "livewire"))]
+    fn render_livewire_metrics(&self, _output: &mut String) {}
+
+    #[cfg(feature = "livewire")]
+    fn render_livewire_metrics(&self, output: &mut String) {
+        if !output.ends_with('\n') {
+            output.push('\n');
+        }
+        let forward = self
+            .plugin_state
+            .get::<crate::plugins::livewire::LivewireForward>();
+        match forward {
+            Some(forward) => {
+                output.push_str(&forward.metrics().render());
+                output.push_str(&forward.stage().render());
+            }
+            None => {
+                output.push_str(&livewire::idle_metrics());
+            }
+        }
     }
 
     fn render_plugin_metrics(&self, output: &mut String) {

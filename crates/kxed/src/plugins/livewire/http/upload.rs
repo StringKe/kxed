@@ -1,17 +1,25 @@
+use super::super::forward::{
+    LivewireForward, LwOp, LwReply, LwUploadAuth, LwUploadCommit, LwUploadCredentials,
+};
+use super::super::placement::Locality;
 use super::super::{runtime_error_response, viewer};
+use super::{failure_response, retry_after};
 use crate::AppCtx;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use kxed_livewire::{LivewireRuntime, UploadCredentials};
+use kxed_fabric::NodeId;
+use kxed_livewire::LivewireRuntime;
+use std::sync::Arc;
 
 pub(super) async fn upload(
     runtime: &LivewireRuntime,
+    forward: Option<Arc<super::super::forward::LivewireForward>>,
     ctx: AppCtx,
     request: Request,
 ) -> axum::response::Response {
-    let headers = request.headers();
-    let credentials = match upload_credentials(headers) {
+    let headers = request.headers().clone();
+    let credentials = match upload_credentials(&headers) {
         Ok(credentials) => credentials,
         Err(()) => return runtime_error_response(kxed_livewire::RuntimeError::InvalidUpload),
     };
@@ -26,16 +34,120 @@ pub(super) async fn upload(
         }
     };
     let identity = ctx.identity();
-    match runtime
-        .upload(credentials, bytes, &viewer(identity.as_deref()))
+    let request_viewer = viewer(identity.as_deref());
+    let Some(forward) = forward else {
+        return local_upload(runtime, credentials, bytes, &request_viewer).await;
+    };
+    match forward.locate(&credentials.page) {
+        Locality::Local => local_upload(runtime, credentials, bytes, &request_viewer).await,
+        Locality::Gone => gone_signal(StatusCode::OK),
+        Locality::Unsettled => retry_after(StatusCode::SERVICE_UNAVAILABLE),
+        Locality::Foreign(node) => {
+            forwarded_upload(runtime, &forward, node, credentials, bytes, &request_viewer).await
+        }
+    }
+}
+
+/// 外来 page 的上传三段式（final_design §3.5）：owner 校验凭据并挂票据，
+/// 本机只执行 handler 段（handler 按合同写共享存储），最后回 owner 二次校验。
+/// 字节永不过 mesh，mesh 上只走凭据、票据与 UploadedFile 摘要。
+async fn forwarded_upload(
+    runtime: &LivewireRuntime,
+    forward: &Arc<LivewireForward>,
+    node: NodeId,
+    credentials: kxed_livewire::UploadCredentials,
+    bytes: Vec<u8>,
+    viewer: &kxed_livewire::Viewer,
+) -> axum::response::Response {
+    let auth = match serde_json::to_vec(&LwUploadAuth {
+        credentials: LwUploadCredentials::from(&credentials),
+        size: bytes.len(),
+    }) {
+        Ok(payload) => payload,
+        Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
+    };
+    let ticket = match forward
+        .ask_owner(node, LwOp::UploadAuth, viewer, auth.into())
         .await
     {
+        Ok((
+            LwReply::Inline {
+                http_status: 200, ..
+            },
+            body,
+        )) => {
+            forward.record_ok(LwOp::UploadAuth);
+            match decode_ticket(&body) {
+                Some(ticket) => ticket,
+                None => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
+            }
+        }
+        Ok((LwReply::Missing, _)) => {
+            return runtime_error_response(kxed_livewire::RuntimeError::PageNotFound)
+        }
+        Ok(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
+        Err(failure) => return failure_response(forward, LwOp::UploadAuth, &failure),
+    };
+    let uploaded = match runtime.upload_via_handler(credentials, bytes, viewer).await {
+        Ok(uploaded) => uploaded,
+        Err(error) => return runtime_error_response(error),
+    };
+    let commit = match serde_json::to_vec(&LwUploadCommit {
+        ticket,
+        uploaded: uploaded.clone(),
+    }) {
+        Ok(payload) => payload,
+        Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
+    };
+    match forward
+        .ask_owner(node, LwOp::UploadCommit, viewer, commit.into())
+        .await
+    {
+        Ok((LwReply::Inline { .. }, _)) => {
+            forward.record_ok(LwOp::UploadCommit);
+            (StatusCode::OK, axum::Json(uploaded)).into_response()
+        }
+        // 票据已随 TTL 或 page 回收消失，而 handler 已写完字节：raced 语义，
+        // 不诱导重试上传。
+        Ok((LwReply::Missing, _)) => {
+            runtime_error_response(kxed_livewire::RuntimeError::UploadRaced)
+        }
+        Ok(_) => retry_after(StatusCode::SERVICE_UNAVAILABLE),
+        Err(failure) => failure_response(forward, LwOp::UploadCommit, &failure),
+    }
+}
+
+fn decode_ticket(body: &[u8]) -> Option<u64> {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()?
+        .get("ticket")?
+        .as_u64()
+}
+
+async fn local_upload(
+    runtime: &LivewireRuntime,
+    credentials: kxed_livewire::UploadCredentials,
+    bytes: Vec<u8>,
+    request_viewer: &kxed_livewire::Viewer,
+) -> axum::response::Response {
+    match runtime.upload(credentials, bytes, request_viewer).await {
         Ok(uploaded) => (StatusCode::OK, axum::Json(uploaded)).into_response(),
         Err(error) => runtime_error_response(error),
     }
 }
 
-fn upload_credentials(headers: &axum::http::HeaderMap) -> Result<UploadCredentials, ()> {
+fn gone_signal(status: StatusCode) -> axum::response::Response {
+    (
+        status,
+        [("content-type", "application/json; charset=utf-8")],
+        super::super::forward::upload_gone_body(),
+    )
+        .into_response()
+}
+
+fn upload_credentials(
+    headers: &axum::http::HeaderMap,
+) -> Result<kxed_livewire::UploadCredentials, ()> {
     let text = |name: &'static str| {
         headers
             .get(name)
@@ -43,7 +155,7 @@ fn upload_credentials(headers: &axum::http::HeaderMap) -> Result<UploadCredentia
             .filter(|value| !value.is_empty())
             .ok_or(())
     };
-    Ok(UploadCredentials {
+    Ok(kxed_livewire::UploadCredentials {
         page: text("x-kxed-page")?.to_string(),
         connection: text("x-kxed-connection")?.to_string(),
         csrf: text("x-kxed-csrf")?.to_string(),
