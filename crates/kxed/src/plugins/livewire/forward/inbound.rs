@@ -1,15 +1,15 @@
 //! owner 侧入站处理：把 KIND_LIVEWIRE 的 segmented ask 翻译成 engine 调用并回 LwReply。
 
+use super::attach::LivewireAttachments;
+use super::failure::{owner_outcome, InboundFailure};
 use super::stage::{inline_or_stream, StreamStage};
 use super::wire::{
-    ForwardWireError, LwHeader, LwMessage, LwOp, LwRender, LwReply, LwUploadAuth, LwUploadCommit,
-    LwUploadCredentials,
+    LwHeader, LwMessage, LwOp, LwRender, LwReply, LwUploadAuth, LwUploadCommit, LwUploadCredentials,
 };
 use crate::plugin::PluginId;
-use crate::plugins::livewire::errors;
-use crate::runtime::metrics::livewire::{ForwardOp, ForwardOutcome, LivewireMetrics};
+use crate::runtime::metrics::livewire::{ForwardOp, LivewireMetrics};
 use bytes::Bytes;
-use kxed_fabric::{AskHandlerError, EnvelopeParts, ReplyParts};
+use kxed_fabric::{AskHandlerError, EnvelopeParts, NodeId, ReplyParts};
 use kxed_livewire::{
     ClientKind, Layout, LivewireRuntime, MountError, RuntimeError, UploadCredentials,
 };
@@ -28,6 +28,7 @@ pub(crate) struct LivewireInbound {
     layout: Layout,
     stage: Arc<StreamStage>,
     metrics: Arc<LivewireMetrics>,
+    attach: Arc<LivewireAttachments>,
 }
 
 impl LivewireInbound {
@@ -36,12 +37,14 @@ impl LivewireInbound {
         layout: Layout,
         stage: Arc<StreamStage>,
         metrics: Arc<LivewireMetrics>,
+        attach: Arc<LivewireAttachments>,
     ) -> Self {
         Self {
             runtime,
             layout,
             stage,
             metrics,
+            attach,
         }
     }
 
@@ -58,13 +61,25 @@ impl LivewireInbound {
             AskHandlerError::from(Bytes::from_static(error.message().as_bytes()))
         })?;
         let payload = parts.envelope().payload.clone();
+        let source: Option<NodeId> = parts.envelope().source;
         let op = header.op;
         let started = Instant::now();
         let outcome: Result<(LwReply, Bytes), InboundFailure> = match op {
             LwOp::Render => self.render(&header, &payload).await,
+            // channel 非 0 的 Message 是接入节点代理的 WS 帧；channel 0 是
+            // HTTP POST/QUERY 转发的 LwMessage 信封。
+            LwOp::Message if header.channel != 0 => {
+                self.attach.message(&header, source, &payload).await
+            }
+            LwOp::Connect => self.attach.connect(&header, source, &payload).await,
+            LwOp::Detach => Ok(self.attach.detach_from_header(&header, source)),
             LwOp::Message => self.message(&header, &payload).await,
             LwOp::UploadAuth => self.upload_auth(&header, &payload).await,
             LwOp::UploadCommit => self.upload_commit(&header, &payload).await,
+            LwOp::Notify | LwOp::NotificationAction => {
+                super::super::notify::session_reply(&self.runtime, op, &payload).await
+            }
+            LwOp::Relay => Err(InboundFailure::Wire),
             LwOp::Fetch { stream, index } => self.fetch(stream, index).await,
         };
         self.metrics
@@ -244,95 +259,17 @@ impl From<LwUploadCredentials> for UploadCredentials {
     }
 }
 
-impl ForwardWireError {
-    pub(crate) fn message(self) -> &'static str {
-        match self {
-            ForwardWireError::HeaderTooLarge => "livewire header too large",
-            ForwardWireError::ReplyTooLarge => "livewire reply too large",
-            ForwardWireError::Payload => "livewire payload invalid",
-        }
-    }
-}
-
-pub(crate) enum InboundFailure {
-    Mount(MountError),
-    Runtime(RuntimeError),
-    Wire,
-    Document,
-    StreamGone,
-    Payload,
-}
-
-impl From<MountError> for InboundFailure {
-    fn from(error: MountError) -> Self {
-        InboundFailure::Mount(error)
-    }
-}
-
-impl From<RuntimeError> for InboundFailure {
-    fn from(error: RuntimeError) -> Self {
-        InboundFailure::Runtime(error)
-    }
-}
-
-impl From<ForwardWireError> for InboundFailure {
-    fn from(_: ForwardWireError) -> Self {
-        InboundFailure::Wire
-    }
-}
-
-impl From<InboundFailure> for LwReply {
-    fn from(error: InboundFailure) -> Self {
-        match error {
-            InboundFailure::Mount(ref mount) => mount_reply(mount),
-            InboundFailure::Runtime(ref runtime) => runtime_reply(runtime),
-            InboundFailure::Document | InboundFailure::Payload => LwReply::Inline {
-                http_status: 500,
-                session: None,
-            },
-            InboundFailure::Wire | InboundFailure::StreamGone => LwReply::Busy,
-        }
-    }
-}
-
-fn mount_reply(error: &MountError) -> LwReply {
-    match error {
-        MountError::Capacity | MountError::Addressing => LwReply::Busy,
-        MountError::Draining => LwReply::Draining,
-        _ => LwReply::Inline {
-            http_status: errors::mount_status(error).as_u16(),
-            session: None,
-        },
-    }
-}
-
-fn runtime_reply(error: &RuntimeError) -> LwReply {
-    match error {
-        RuntimeError::PageNotFound | RuntimeError::SessionNotFound => LwReply::Missing,
-        RuntimeError::UploadUnavailable | RuntimeError::Addressing => LwReply::Busy,
-        _ => LwReply::Inline {
-            http_status: errors::runtime_status(error).as_u16(),
-            session: None,
-        },
-    }
-}
-
 fn owner_op(op: LwOp) -> ForwardOp {
     match op {
         LwOp::Render => ForwardOp::Render,
         LwOp::Message => ForwardOp::Message,
+        LwOp::Connect => ForwardOp::Connect,
+        LwOp::Detach => ForwardOp::Detach,
         LwOp::UploadAuth => ForwardOp::UploadAuth,
         LwOp::UploadCommit => ForwardOp::UploadCommit,
+        LwOp::Notify => ForwardOp::Notify,
+        LwOp::NotificationAction => ForwardOp::NotificationAction,
+        LwOp::Relay => ForwardOp::Relay,
         LwOp::Fetch { .. } => ForwardOp::Fetch,
-    }
-}
-
-fn owner_outcome(outcome: &Result<(LwReply, Bytes), InboundFailure>) -> ForwardOutcome {
-    match outcome {
-        Ok((LwReply::Missing, _)) => ForwardOutcome::Missing,
-        Ok((LwReply::Draining, _)) => ForwardOutcome::Draining,
-        Ok((LwReply::Busy, _)) => ForwardOutcome::Busy,
-        Ok(_) => ForwardOutcome::Ok,
-        Err(_) => ForwardOutcome::Busy,
     }
 }

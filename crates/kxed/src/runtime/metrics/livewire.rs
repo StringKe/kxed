@@ -8,17 +8,27 @@ use std::sync::Arc;
 pub(crate) enum ForwardOp {
     Render,
     Message,
+    Connect,
+    Detach,
     UploadAuth,
     UploadCommit,
+    Notify,
+    NotificationAction,
+    Relay,
     Fetch,
 }
 
 impl ForwardOp {
-    pub(crate) const ALL: [ForwardOp; 5] = [
+    pub(crate) const ALL: [ForwardOp; 10] = [
         ForwardOp::Render,
         ForwardOp::Message,
+        ForwardOp::Connect,
+        ForwardOp::Detach,
         ForwardOp::UploadAuth,
         ForwardOp::UploadCommit,
+        ForwardOp::Notify,
+        ForwardOp::NotificationAction,
+        ForwardOp::Relay,
         ForwardOp::Fetch,
     ];
 
@@ -26,8 +36,13 @@ impl ForwardOp {
         match self {
             ForwardOp::Render => "render",
             ForwardOp::Message => "message",
+            ForwardOp::Connect => "connect",
+            ForwardOp::Detach => "detach",
             ForwardOp::UploadAuth => "upload_auth",
             ForwardOp::UploadCommit => "upload_commit",
+            ForwardOp::Notify => "notify",
+            ForwardOp::NotificationAction => "notification_action",
+            ForwardOp::Relay => "relay",
             ForwardOp::Fetch => "fetch",
         }
     }
@@ -127,11 +142,15 @@ impl RemountOutcome {
 
 const LOCATE_RESULTS: [&str; 4] = ["local", "foreign", "gone", "unsettled"];
 
+const RELAY_TARGETS: [&str; 2] = ["topic", "all"];
+const RELAY_OUTCOMES: [&str; 3] = ["sent", "rejected", "delivered"];
+
 pub(crate) struct LivewireMetrics {
     locate: [AtomicU64; 4],
     forward: Vec<[AtomicU64; 12]>,
-    forward_micros: [AtomicU64; 5],
+    forward_micros: [AtomicU64; 10],
     remount: [AtomicU64; 4],
+    relay: [[AtomicU64; RELAY_OUTCOMES.len()]; RELAY_TARGETS.len()],
     inflight_rejected: AtomicU64,
     rate_rejected: AtomicU64,
 }
@@ -145,6 +164,7 @@ impl LivewireMetrics {
                 .collect(),
             forward_micros: Default::default(),
             remount: Default::default(),
+            relay: Default::default(),
             inflight_rejected: AtomicU64::new(0),
             rate_rejected: AtomicU64::new(0),
         }
@@ -166,6 +186,18 @@ impl LivewireMetrics {
 
     pub(crate) fn record_remount(&self, outcome: RemountOutcome) {
         self.remount[outcome.index()].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// ClusterRelay 扇出观测：sent/rejected 是发送侧每个 peer 的 tell 结果，
+    /// delivered 是接收侧每次本地投递。
+    pub(crate) fn record_relay(&self, target: &str, outcome: &str) {
+        let Some(target_index) = RELAY_TARGETS.iter().position(|label| *label == target) else {
+            return;
+        };
+        let Some(outcome_index) = RELAY_OUTCOMES.iter().position(|label| *label == outcome) else {
+            return;
+        };
+        self.relay[target_index][outcome_index].fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn record_inflight_rejected(&self) {
@@ -220,6 +252,16 @@ impl LivewireMetrics {
                 outcome.as_str(),
                 self.remount[outcome.index()].load(Ordering::Relaxed)
             );
+        }
+        let _ = writeln!(out, "# TYPE kxed_livewire_relay_total counter");
+        for (target_index, target) in RELAY_TARGETS.iter().enumerate() {
+            for (outcome_index, outcome) in RELAY_OUTCOMES.iter().enumerate() {
+                let _ = writeln!(
+                    out,
+                    "kxed_livewire_relay_total{{target=\"{target}\",outcome=\"{outcome}\"}} {}",
+                    self.relay[target_index][outcome_index].load(Ordering::Relaxed)
+                );
+            }
         }
         let _ = writeln!(
             out,

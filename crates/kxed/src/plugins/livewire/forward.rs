@@ -1,31 +1,40 @@
 //! 接入节点侧转发器：按 Pinned tag 归址，单跳 ask owner，原始字节直进直出。
 
+mod attach;
 mod budget;
+mod codec;
+mod failure;
 mod inbound;
+mod socket;
 mod stage;
 mod wire;
 
+pub(crate) use attach::LivewireAttachments;
 pub(crate) use budget::{Admission, AdmissionRejected};
+pub(crate) use codec::{assets_from_descriptors, effect_from_value, effect_to_value};
+pub(crate) use failure::InboundFailure;
 pub(crate) use inbound::LivewireInbound;
 pub(crate) use stage::StreamStage;
 pub(crate) use wire::ForwardWireError;
 pub(crate) use wire::{
-    LwMessage, LwOp, LwRender, LwReply, LwUploadAuth, LwUploadCommit, LwUploadCredentials,
+    LwHeader, LwMessage, LwNotificationAction, LwNotify, LwOp, LwRelay, LwRelayBody,
+    LwRelayDelivery, LwRelayTarget, LwRender, LwReply, LwUploadAuth, LwUploadCommit,
+    LwUploadCredentials, LW_INLINE_BYTES,
 };
 
 use super::placement::{FabricAddressing, FabricPlacement, Locality};
+use super::socket::LivewireChannels;
 use crate::runtime::metrics::livewire::{ForwardOp, ForwardOutcome, LivewireMetrics};
 use crate::FabricHandle;
 use budget::AdmissionGate;
 use bytes::{Bytes, BytesMut};
 use futures_util::StreamExt;
-use kxed_fabric::{AskErr, Dest, NodeId, KIND_LIVEWIRE};
+use kxed_fabric::{AskErr, NodeId};
 use kxed_livewire::{
     Layout, LivewireRuntime, LocalAddressing, PageAddressing, Viewer, PROTOCOL_VERSION,
 };
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-use wire::LwHeader;
+use std::time::Duration;
 
 pub(crate) const RETRY_AFTER: &str = "1";
 
@@ -40,9 +49,12 @@ pub(crate) struct LivewireForward {
     stage: Arc<StreamStage>,
     gate: Arc<AdmissionGate>,
     metrics: Arc<LivewireMetrics>,
+    channels: Arc<LivewireChannels>,
+    attachments: Arc<LivewireAttachments>,
     epoch: [u8; 8],
     timeout: Duration,
     stream_window: usize,
+    connection_ttl: Duration,
     recovery: bool,
 }
 
@@ -59,12 +71,24 @@ impl LivewireForward {
         max_inflight: usize,
         source_rps: usize,
         recovery: bool,
+        max_channels: usize,
+        max_attachments: usize,
+        connection_ttl: Duration,
     ) -> Self {
         let metrics = Arc::new(LivewireMetrics::new());
         let addressing = Arc::new(FabricAddressing::new(fabric.clone()));
         let placement = FabricPlacement::new(fabric.clone(), gone_grace, metrics.clone());
         let stage = Arc::new(StreamStage::new(stream_budget_bytes, stage::STREAM_TTL));
+        let epoch = entropy_epoch();
         Self {
+            channels: Arc::new(LivewireChannels::new(max_channels)),
+            attachments: Arc::new(LivewireAttachments::new(
+                fabric.clone(),
+                runtime.clone(),
+                epoch,
+                max_attachments,
+                connection_ttl,
+            )),
             fabric,
             runtime,
             layout,
@@ -73,9 +97,10 @@ impl LivewireForward {
             stage,
             gate: Arc::new(AdmissionGate::new(max_inflight, source_rps)),
             metrics,
-            epoch: entropy_epoch(),
+            epoch,
             timeout,
             stream_window,
+            connection_ttl,
             recovery,
         }
     }
@@ -92,12 +117,44 @@ impl LivewireForward {
         self.metrics.clone()
     }
 
+    pub(crate) fn epoch(&self) -> [u8; 8] {
+        self.epoch
+    }
+
+    pub(crate) fn runtime(&self) -> Arc<LivewireRuntime> {
+        self.runtime.clone()
+    }
+
+    pub(crate) fn channels(&self) -> Arc<LivewireChannels> {
+        self.channels.clone()
+    }
+
+    pub(crate) fn attachments(&self) -> Arc<LivewireAttachments> {
+        self.attachments.clone()
+    }
+
+    pub(crate) fn subscribe_membership(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.fabric.subscribe_membership()
+    }
+
+    pub(crate) fn node_live(&self, node: NodeId) -> bool {
+        self.fabric
+            .live_node_generations()
+            .iter()
+            .any(|(live, _)| *live == node)
+    }
+
+    pub(crate) fn connection_ttl(&self) -> Duration {
+        self.connection_ttl
+    }
+
     pub(crate) fn inbound(&self) -> LivewireInbound {
         LivewireInbound::new(
             self.runtime.clone(),
             self.layout.clone(),
             self.stage(),
             self.metrics(),
+            self.attachments.clone(),
         )
     }
 
@@ -129,27 +186,11 @@ impl LivewireForward {
         viewer: &Viewer,
         payload: Bytes,
     ) -> Result<(LwReply, Bytes), ForwardFailure> {
-        let label = wire_op_label(op);
-        let header = LwHeader::from_viewer(self.epoch, op, viewer);
-        let metadata = header.encode().map_err(ForwardFailure::Wire)?;
-        let started = Instant::now();
-        let result = self
-            .fabric
-            .ask_segmented(
-                Dest::Node(node),
-                KIND_LIVEWIRE,
-                metadata,
-                payload,
-                self.timeout,
-            )
-            .await;
-        self.metrics
-            .record_forward_micros(label, started.elapsed().as_micros() as u64);
-        let parts = result.map_err(ForwardFailure::Ask)?;
-        let reply = LwReply::decode(parts.metadata()).map_err(ForwardFailure::Wire)?;
-        Ok((reply, parts.into_parts().1))
+        self.ask_socket(node, op, 0, viewer, payload).await
     }
 
+    /// 带 WS 通道号的 ask：channel 非 0 表示来自接入节点的代理会话，
+    /// owner 侧据此与 HTTP 转发的 LwMessage 分流。
     pub(crate) async fn fetch_stream(
         &self,
         node: NodeId,
@@ -206,8 +247,14 @@ pub(crate) fn wire_op_label(op: LwOp) -> ForwardOp {
     match op {
         LwOp::Render => ForwardOp::Render,
         LwOp::Message => ForwardOp::Message,
+        LwOp::Connect => ForwardOp::Connect,
+        LwOp::Detach => ForwardOp::Detach,
         LwOp::UploadAuth => ForwardOp::UploadAuth,
         LwOp::UploadCommit => ForwardOp::UploadCommit,
+        LwOp::Notify => ForwardOp::Notify,
+        LwOp::NotificationAction => ForwardOp::NotificationAction,
+        // Relay 是 tell-only，正常不进 ask 计量；独立成行保证穷举映射不说谎。
+        LwOp::Relay => ForwardOp::Relay,
         LwOp::Fetch { .. } => ForwardOp::Fetch,
     }
 }

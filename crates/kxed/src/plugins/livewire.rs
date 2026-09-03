@@ -33,13 +33,16 @@ use std::sync::Arc;
 
 mod assets;
 mod errors;
+pub(crate) mod fanout;
 mod forward;
 mod http;
+pub(crate) mod notify;
 mod placement;
 mod session_cookie;
 mod socket;
 
 pub(crate) use forward::{LivewireForward, LivewireInbound};
+pub use notify::LivewireFanout;
 
 use errors::{mount_error_response, reject_app_error, runtime_app_error, runtime_error_response};
 
@@ -137,10 +140,16 @@ impl Plugin for LivewirePlugin {
         }
         validate_cross_limits(&section, &self.runtime.config(), clustered)?;
         let runtime = ctx.provide(self.runtime.clone())?;
+        // WS 路由只能在 build 期挂上，而转发器到 start 期才存在：槽位在此
+        // 占位，start 期填充。N=1 / forward 关闭时槽位恒空，走纯本地路径。
+        let forward_slot = ctx.provide(socket::ForwardSlot::new())?;
+        let slot = forward_slot.clone();
         let routes = ctx.state::<PluginRoutes>()?;
         routes.ws_with_get(
             &self.endpoint,
-            move |socket, connection| socket::websocket(socket, connection, runtime.clone()),
+            move |socket, connection| {
+                socket::websocket(socket, connection, runtime.clone(), slot.clone())
+            },
             |_request| async {
                 Json(serde_json::json!({
                     "protocol": PROTOCOL_VERSION,
@@ -173,14 +182,32 @@ impl Plugin for LivewirePlugin {
                     forward_section.max_inflight,
                     forward_section.source_rps,
                     recovery,
+                    forward_section.max_channels,
+                    forward_section.max_attachments,
+                    forward_section.connection_ttl,
                 );
                 runtime.addressing(forwarder.addressing());
                 runtime.prewarm_assets();
+                runtime.cluster_relay(fanout::relay_closure(
+                    fabric.clone(),
+                    forwarder.stage(),
+                    forwarder.metrics(),
+                    forwarder.epoch(),
+                ));
                 let inbound = forwarder.inbound();
                 let forwarder: Arc<LivewireForward> = ctx.provide(forwarder)?;
+                ctx.state::<socket::ForwardSlot>()?.set(forwarder.clone());
                 ctx.provide(inbound)?;
+                ctx.provide(notify::LivewireFanout::new(
+                    runtime.clone(),
+                    Some(forwarder.clone()),
+                ))?;
+                let attachments = forwarder.attachments();
+                ctx.provide(attachments.clone())?;
+                spawn_attach_reaper(&ctx, attachments, forward_section.connection_ttl)?;
                 Some(forwarder)
             } else {
+                ctx.provide(notify::LivewireFanout::new(runtime.clone(), None))?;
                 None
             };
             let endpoint = self.endpoint.clone();
@@ -203,8 +230,13 @@ impl Plugin for LivewirePlugin {
         })
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         self.runtime.begin_drain();
+        // drain 中的进程不再为远端连接保活 page：全部 attachment 立即回收，
+        // 各节点的浏览器会重连到存活节点并按 recovery 合同原地重挂。
+        if let Ok(attachments) = ctx.state::<forward::LivewireAttachments>() {
+            attachments.reap_all();
+        }
         Box::pin(async { Ok(()) })
     }
 
@@ -216,6 +248,26 @@ impl Plugin for LivewirePlugin {
                 .map_err(|error| error.to_string().into())
         })
     }
+}
+
+/// attachment 回收器：peer 离开 live 集合与 keepalive 停止（ttl 过期）
+/// 的清理都由这个周期任务执行，间隔取 connection_ttl 的三分之一。
+fn spawn_attach_reaper(
+    ctx: &PluginStart,
+    attachments: Arc<forward::LivewireAttachments>,
+    connection_ttl: std::time::Duration,
+) -> crate::plugin::PluginResult {
+    let interval = (connection_ttl / 3).max(std::time::Duration::from_secs(1));
+    let stop = ctx.stop_token();
+    ctx.spawn("livewire-attach-reaper", async move {
+        loop {
+            tokio::select! {
+                _ = stop.cancelled() => return Ok(()),
+                _ = tokio::time::sleep(interval) => {}
+            }
+            attachments.reap();
+        }
+    })
 }
 
 fn validate_cross_limits(

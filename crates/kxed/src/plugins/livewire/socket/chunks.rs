@@ -2,6 +2,12 @@ use serde::Serialize;
 
 const CHUNK_BYTES: usize = 24 * 1024;
 
+/// 本地路径的单帧早退阈值：浏览器侧 WS 帧上限。
+pub(crate) const LOCAL_THRESHOLD: usize = crate::protocol::http::MAX_WEBSOCKET_PAYLOAD;
+/// 代理路径的单帧早退阈值：owner 产出的每一帧都必须塞得进一个 fabric payload，
+/// 留出 metadata 与分帧余量，接入节点原样转发即可，无需二次分块。
+pub(crate) const PROXY_THRESHOLD: usize = kxed_fabric::MAX_PAYLOAD - 2048;
+
 #[derive(Serialize)]
 struct ChunkFrame<'a> {
     #[serde(rename = "$kxed")]
@@ -18,7 +24,15 @@ pub(super) fn capacity(max_chunks: usize) -> usize {
 }
 
 pub(super) fn frames(json: String, max_chunks: usize) -> Result<Vec<String>, usize> {
-    if json.len() <= crate::protocol::http::MAX_WEBSOCKET_PAYLOAD {
+    frames_with(LOCAL_THRESHOLD, json, max_chunks)
+}
+
+pub(crate) fn frames_with(
+    threshold: usize,
+    json: String,
+    max_chunks: usize,
+) -> Result<Vec<String>, usize> {
+    if json.len() <= threshold {
         return (max_chunks > 0).then_some(vec![json]).ok_or(0);
     }
     let id = format!(
@@ -92,5 +106,20 @@ mod tests {
             capacity(kxed_livewire::MAX_BROWSER_RESPONSE_CHUNKS),
             kxed_livewire::DEFAULT_MAX_RESPONSE_BYTES
         );
+    }
+
+    #[test]
+    fn proxy_threshold_keeps_every_frame_inside_one_fabric_payload() {
+        // 代理路径以 MAX_PAYLOAD - 2048 为早退阈值：单帧与分块帧都塞得进
+        // 一个 fabric payload，接入节点才能作为纯字节管道原样转发。
+        let original = "x".repeat(PROXY_THRESHOLD + 1);
+        let frames = frames_with(PROXY_THRESHOLD, original, 16).unwrap();
+        assert!(frames.len() > 1);
+        for frame in &frames {
+            assert!(frame.len() <= kxed_fabric::MAX_PAYLOAD);
+        }
+        let single = frames_with(PROXY_THRESHOLD, "x".repeat(PROXY_THRESHOLD), 16).unwrap();
+        assert_eq!(single.len(), 1);
+        assert!(single[0].len() <= kxed_fabric::MAX_PAYLOAD);
     }
 }

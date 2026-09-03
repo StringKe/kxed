@@ -1,26 +1,84 @@
-use super::{runtime_app_error, viewer};
+use super::{
+    forward::{gone_response_body, LivewireForward},
+    placement::Locality,
+    runtime_app_error, viewer,
+};
 use crate::{AppErr, ConnCtx, Ws, WsFrame};
 use kxed_livewire::{
     ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivewireLimits, LivewireRuntime,
     ServerMessage, Viewer,
 };
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 mod chunks;
+mod proxy;
+
+pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
+pub(crate) use proxy::LivewireChannels;
+
+/// build 期注册、start 期填充的转发器槽位：WS 路由必须在 build 期挂上，
+/// 而 LivewireForward 到 start 期才存在。槽位恒空即 N=1 / forward 关闭，
+/// WS 处理与今天逐字节一致。
+pub(super) struct ForwardSlot(OnceLock<Arc<LivewireForward>>);
+
+impl ForwardSlot {
+    pub(super) fn new() -> Self {
+        Self(OnceLock::new())
+    }
+
+    pub(super) fn set(&self, forward: Arc<LivewireForward>) {
+        let _ = self.0.set(forward);
+    }
+
+    fn get(&self) -> Option<Arc<LivewireForward>> {
+        self.0.get().cloned()
+    }
+}
 
 pub(super) async fn websocket(
     mut socket: Ws,
     connection: ConnCtx,
     runtime: Arc<LivewireRuntime>,
+    forward_slot: Arc<ForwardSlot>,
 ) -> Result<(), AppErr> {
     let viewer = viewer(connection.identity().as_deref());
     let Some(frame) = socket.recv().await? else {
         return Ok(());
     };
+    let Some(forward) = forward_slot.get() else {
+        let message = decode_frame(runtime.as_ref(), frame)?;
+        return local_websocket(socket, runtime, viewer, message).await;
+    };
+    let raw = frame_bytes(frame);
+    let message = decode_frame_bytes(runtime.as_ref(), &raw)?;
+    match forward.locate(&message.page) {
+        Locality::Foreign(owner) => {
+            proxy::run(socket, runtime, forward, owner, viewer, message, raw).await
+        }
+        // recovery 开启时本机未命中的死 page 转成一条可回显的 Remount 帧：
+        // 发完即正常关闭，浏览器带表单态原地重挂。
+        Locality::Gone if forward.recovery_enabled() => {
+            let body = gone_response_body(&message.page, message.revision);
+            proxy::send_body(&socket, runtime.as_ref(), &body).await?;
+            Ok(())
+        }
+        // 放置视图尚未验证到可以宣告缺席：直接关闭，浏览器按退避重连。
+        Locality::Unsettled => Ok(()),
+        _ => local_websocket(socket, runtime, viewer, message).await,
+    }
+}
+
+/// 本地路径：与 forward 引入前完全一致，包括 PageNotFound 的 404 关闭语义。
+async fn local_websocket(
+    socket: Ws,
+    runtime: Arc<LivewireRuntime>,
+    viewer: Viewer,
+    message: ClientMessage,
+) -> Result<(), AppErr> {
     // recovery 开启后死 page 的 connect 会拿到一条合成 Remount 帧：发完即正常
-    // 关闭，浏览器带表单态原地重挂。代理与远端 attachment 属于 S6。
+    // 关闭，浏览器带表单态原地重挂。
     let connected = match runtime
-        .connect(decode_frame(runtime.as_ref(), frame)?, &viewer)
+        .connect(message, &viewer)
         .await
         .map_err(runtime_app_error)?
     {
@@ -143,13 +201,20 @@ async fn send(
     Ok(())
 }
 
-fn decode_frame(runtime: &LivewireRuntime, frame: WsFrame) -> Result<ClientMessage, AppErr> {
-    let bytes = match frame {
+pub(super) fn frame_bytes(frame: WsFrame) -> Vec<u8> {
+    match frame {
         WsFrame::Text(text) => text.as_bytes().to_vec(),
         WsFrame::Binary(bytes) => bytes.to_vec(),
-    };
+    }
+}
+
+fn decode_frame(runtime: &LivewireRuntime, frame: WsFrame) -> Result<ClientMessage, AppErr> {
+    decode_frame_bytes(runtime, &frame_bytes(frame))
+}
+
+fn decode_frame_bytes(runtime: &LivewireRuntime, bytes: &[u8]) -> Result<ClientMessage, AppErr> {
     runtime
-        .decode_message(&bytes)
+        .decode_message(bytes)
         .map_err(|error| AppErr::new(axum::http::StatusCode::BAD_REQUEST, error.to_string()))
 }
 

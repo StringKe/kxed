@@ -15,9 +15,22 @@ pub(crate) const LW_HEADER_MAX: usize = MAX_METADATA;
 pub(crate) enum LwOp {
     Render,
     Message,
+    /// WS 代理握手：payload 是浏览器首帧的原始字节，owner 侧据此建 attachment。
+    Connect,
+    /// WS 代理收尾：owner 侧解除 attachment 并归还连接计数。
+    Detach,
     UploadAuth,
     UploadCommit,
-    Fetch { stream: u64, index: u32 },
+    /// session 扇出：owner 侧执行 engine notify 并回传生成的 Notification。
+    Notify,
+    /// session 扇出：owner 侧执行 engine notification_action 并回传产生的 Effect。
+    NotificationAction,
+    /// 服务端主动路径的集群扇出：payload 是 LwRelay，接收侧调本地投递，一跳封顶。
+    Relay,
+    Fetch {
+        stream: u64,
+        index: u32,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -171,4 +184,61 @@ pub(crate) enum ForwardWireError {
     HeaderTooLarge,
     ReplyTooLarge,
     Payload,
+}
+
+/// Relay 扇出目标。Topic 与 engine 的 RelayTarget::Topic 对应，All 达全部 live page。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum LwRelayTarget {
+    Topic(String),
+    All,
+}
+
+/// 扇出单位是 effect 连同 assets 的描述符：接收侧按描述符重建资产注册，
+/// 只传 effect 会让接收节点的 ServerMessage.assets 为空、morph 进无样式 DOM。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct LwRelayDelivery {
+    pub effect: serde_json::Value,
+    pub assets: Vec<kxed_livewire::AssetDescriptor>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct LwRelay {
+    pub target: LwRelayTarget,
+    pub delivery: LwRelayDelivery,
+}
+
+/// Relay tell 的载荷形态：小载荷直接内联完整 LwRelay 对象；超过 LW_INLINE_BYTES
+/// 时发送侧把 LwRelay 的序列化字节暂存进自己的 StreamStage，接收侧按 stream 头
+/// 用 Fetch ask 拉回重组（与 reply 溢出共用同一条拉取路径）。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum LwRelayBody {
+    Inline(LwRelay),
+    Stream { stream: u64, chunks: u32 },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct LwNotify {
+    pub session: String,
+    pub level: String,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(crate) struct LwNotificationAction {
+    pub session: String,
+    pub page: String,
+    pub id: String,
+    pub close: bool,
+}
+
+impl LwRelay {
+    pub(crate) fn encode(&self) -> Result<Vec<u8>, ForwardWireError> {
+        serde_json::to_vec(self).map_err(|_| ForwardWireError::Payload)
+    }
+
+    pub(crate) fn decode(bytes: &[u8]) -> Result<Self, ForwardWireError> {
+        serde_json::from_slice(bytes).map_err(|_| ForwardWireError::Payload)
+    }
 }
