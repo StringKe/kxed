@@ -523,6 +523,19 @@ ConfigLoader::with_default
 | `residents.placement.claim_grace` | `KXED__RESIDENTS__PLACEMENT__CLAIM_GRACE` | `1s`，不超过 `30s` |
 | `residents.placement.release_timeout` | `KXED__RESIDENTS__PLACEMENT__RELEASE_TIMEOUT` | `1s`，不超过 `60s` 且小于 `call_timeout` |
 | `residents.placement.max_redirects` | `KXED__RESIDENTS__PLACEMENT__MAX_REDIRECTS` | `3`，范围 0..=8 |
+| `livewire.recovery.mode` | `KXED__LIVEWIRE__RECOVERY__MODE` | `auto`，可选 `true` / `false`（`auto` 随 `fabric.seeds` 开启） |
+| `livewire.recovery.max_store_bytes` | `KXED__LIVEWIRE__RECOVERY__MAX_STORE_BYTES` | `256KiB`，范围 `4KiB`..=`4MiB` |
+| `livewire.forward.enabled` | `KXED__LIVEWIRE__FORWARD__ENABLED` | `auto`，可选 `true` / `false`（`auto` 随 `fabric.seeds` 开启） |
+| `livewire.forward.timeout` | `KXED__LIVEWIRE__FORWARD__TIMEOUT` | `5s`，范围 `100ms`..=`30s` 且小于前端 8s 超时 |
+| `livewire.forward.gone_grace` | `KXED__LIVEWIRE__FORWARD__GONE_GRACE` | `3s`，范围 `500ms`..=`60s` |
+| `livewire.forward.stream_window` | `KXED__LIVEWIRE__FORWARD__STREAM_WINDOW` | `8`，范围 1..=32 |
+| `livewire.forward.stream_budget_bytes` | `KXED__LIVEWIRE__FORWARD__STREAM_BUDGET_BYTES` | `64MiB`，范围 `1MiB`..=`512MiB` |
+| `livewire.forward.max_inflight` | `KXED__LIVEWIRE__FORWARD__MAX_INFLIGHT` | `256`，范围 1..=1024 |
+| `livewire.forward.source_rps` | `KXED__LIVEWIRE__FORWARD__SOURCE_RPS` | `32`，范围 1..=4096 |
+| `livewire.forward.max_channels` | `KXED__LIVEWIRE__FORWARD__MAX_CHANNELS` | `4096`，范围 1..=65536 |
+| `livewire.forward.max_attachments` | `KXED__LIVEWIRE__FORWARD__MAX_ATTACHMENTS` | `4096`，范围 1..=65536 |
+| `livewire.forward.connection_ttl` | `KXED__LIVEWIRE__FORWARD__CONNECTION_TTL` | `30s`，范围 `5s`..=`300s` |
+| `livewire.forward.max_pending_uploads` | `KXED__LIVEWIRE__FORWARD__MAX_PENDING_UPLOADS` | `256`，范围 1..=4096 |
 
 Cron 单轮 scan、catch-up 和 transfer 的上限 32 是代码常量，内部按 `1..=32` 校验，不提供配置项。
 
@@ -588,6 +601,7 @@ Presence 的 normal drain 在统一绝对 deadline 内流式发布本机 Evict�
 - Presence：uid 数和远端 connection push reject。
 - Resident 与放置：`kxed_resident_active`、`kxed_resident_instances_limit`、`kxed_resident_activate_total{outcome}`、`kxed_resident_activate_reject_total{reason}`、`kxed_resident_deactivate_total{reason}`、`kxed_resident_deactivate_forced_total`、`kxed_resident_call_total{outcome}`、`kxed_resident_mailbox_reject_total{reason}`、`kxed_resident_mailbox_dropped_total`、`kxed_resident_notify_forwarded_total`、`kxed_resident_notify_dropped_total{reason}`、`kxed_resident_superseded_total`、`kxed_resident_redirect_total`、`kxed_resident_release_total{outcome}`、`kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded`、`kxed_placement_degraded_reason{reason}`、`kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required`、`kxed_placement_lease_expired_total`、`kxed_placement_lease_teardown_total`、`kxed_placement_unstable_identity` 和 `kxed_placement_claim_total{outcome}`。
 - Fan-out：Event drop、Event inflight bytes、Event admission/decode reject、Event panic、UDP drop、UDP binding 数与 admission reject、topic membership、topic admission reject 和 topic partial busy。
+- Livewire：`kxed_livewire_locate_total{result}`、`kxed_livewire_forward_total{op,outcome}`、`kxed_livewire_relay_total{outcome}`。
 
 `metrics_renderer` 或 `metrics_text` 的输出追加到核心文本，不替换核心指标。facade 重导出的 `metrics` 宏不自动把任意业务 recorder 连接到该 endpoint；应用需要把自己的 recorder render function 传给 `metrics_renderer`。
 

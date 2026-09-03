@@ -18,9 +18,11 @@ cargo xtask code-shape
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-targets --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
+cd plugins/livewire && vp check && vp test && vp run bundle && git diff --exit-code assets/
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
+cargo xtask livewire-cluster-smoke
 cargo xtask package
 deploy/compose/validate.sh
 tests/deploy/static.sh
@@ -33,14 +35,14 @@ test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)"
 cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 ```
 
-`RUSTSEC-2026-0235` 的 ignore 只在第一条命令证明 all-features、all-targets product graph 没有 active path 时成立；`rkyv 0.7.46` 进入 active path 或从 `Cargo.lock` 消失时必须删除 ignore，进入 active path 还要标 `FAIL` 并升级、替换或关闭引入它的 feature。
+`RUSTSEC-2026-0235` 的 ignore 仅在前命证明无 active path 时成立；进入 active path 标 `FAIL` 并整改，移出 `Cargo.lock` 时删除 ignore。
 
-`smartstring 1.0.1`（Casbin -> Rhai）的 `RUSTSEC-2026-0249` 是 unmaintained warning，只跟踪不 ignore，安全状态不得写成 `no advisory`；其他 vulnerability 一律 `FAIL`。
+`smartstring 1.0.1` 的 `RUSTSEC-2026-0249` 是 unmaintained warning，只跟踪不 ignore；其他漏洞一律 `FAIL`。
 
 ## 额外触发
 
-Docker 或部署资产变化跑 `deploy-verify` skill；性能、Fabric hot path 或放置逻辑变化跑 `bench-gate` skill。
+部署变化跑 `deploy-verify` skill；性能或 Fabric 变化跑 `bench-gate` skill。
 
 ## 证据词汇
 
-`PASS` 已运行且通过，`FAIL` 已运行且失败，`SKIP` 明确不适用，`UNKNOWN` 当前环境无法验证。部分失败时分别报告，不把整组写成全绿。
+`PASS` 已测通过，`FAIL` 失败，`SKIP` 不适用，`UNKNOWN` 无法验证。部分失败分别报告，不混写全绿。

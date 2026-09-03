@@ -15,11 +15,9 @@ kxed 拥有 listener 与 HTTP/WebSocket transport 与 request pipeline、plugin 
 
 ## 多进程
 
-engine 只依赖 `serde`、`serde_json`、`tokio` 的 `sync` feature 与 `getrandom`，不依赖 facade `kxed`、`kxed-core`，也不访问 Fabric。page 状态只保存在持有该 page 的进程内存中，page token 是 `getrandom` 生成的不透明随机值，不编码进程或节点；框架不跨进程复制、搬运或转发 page。
+engine 纯内存保持 page 状态，不直接依赖 Fabric。facade 通过 Pinned tag（按 `(NodeId, generation)` 编码）实现 HTTP/WebSocket 跨节点透明代理转发；节点宕机或实例丢失时由 recovery 机制驱动 store 快照重挂恢复。
 
-Livewire 因此是「N>1 只增加执行面」的例外：多进程部署必须在 load balancer 或反向代理配置 sticky session，把同一浏览器 session 固定到最初建立连接的进程。持有 page 的进程退出或重启后，该 page 状态丢失，客户端重连到其他进程会因 page 不存在而失败，需要重新加载页面在新进程上重新 mount。
-
-目标设计（未落地）：把 `kxed-fabric` 的 Pinned 放置 tag（按 `(NodeId, generation)` 精确匹配、加入节点零扰动）写入 page token，由其他进程转发或要求 remount。当前 `pinned_tag`、`pinned_resolve` 与 `KIND_LIVEWIRE` 没有产品消费者，不得把它们写成已有行为。
+N>1 部署下 UploadHandler 必须写入全集群可访问的共享存储（如对象存储或共享卷）；集群节点数与 maxSurge 之和必须小于 32；托管 Livewire 的进程必须具有 PUBLIC_CONNECTIONS 能力。
 
 ## 产品层求值
 

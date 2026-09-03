@@ -45,7 +45,7 @@ typed config
 
 退出按相反依赖方向收口：先关闭公开 admission 和 Plugin 工作，再停止 Fabric。Plugin 不建立第二套成员网络，不自行绑定 framework listener，也不持有可以绕过生命周期的 Fabric handle。Task、Event 和 Presence 通过 framework 注入的窄接口使用 Fabric。
 
-进程间能力是 N>1 的内部实现。请求落到哪个进程，普通 HTTP、WebSocket、TCP 和 UDP handler 就在哪个进程执行；只有显式 Task、Event、push 和 broadcast 可以使用跨进程路径。
+进程间能力是 N>1 的内部实现。请求落到哪个进程，普通 HTTP、WebSocket、TCP 和 UDP handler 就在哪个进程执行；只有显式 Task、Event、push、broadcast 以及 Livewire（通过 Pinned 归址在集群内透明代理并在节点故障时通过 store 快照重挂恢复）可以使用跨进程路径。
 
 ## 3. Plugin 生命周期
 

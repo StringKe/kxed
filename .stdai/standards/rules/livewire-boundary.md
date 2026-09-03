@@ -6,12 +6,13 @@ priority: high
 applyTo:
   - "plugins/livewire/**"
   - "examples/livewire-foundation/**"
+  - "examples/livewire-cluster/**"
   - "crates/kxed/tests/livewire*.rs"
 ---
 
-`kxed-livewire` 是可独立依赖的 server-rendered UI engine，不依赖 facade `kxed`，也不直接依赖或访问 Fabric。组件树不直接执行 SQL，写操作在 event handler 中经应用 service 完成。
+`kxed-livewire` 是可独立依赖的 server-rendered UI engine，不依赖 facade 或 Fabric。组件树不直接执行 SQL，写操作在 handler 中经 service 完成。
 
-page 状态只在持有它的进程内存中，token 不编码节点；`N>1` 依赖 sticky session，进程退出后客户端重新加载页面。Pinned tag 转发或 remount 是未落地的目标设计，不得写成已有行为。
+page 状态在持有进程内存中；facade 注入 Pinned tag 转发与 store 快照重挂。N>1 部署下 UploadHandler 必须写全集群可读共享存储。
 
 样式使用普通 CSS 文件、语义 class 或组件内 `style!`，禁止 Tailwind CSS、utility CSS framework 和 PostCSS。
 

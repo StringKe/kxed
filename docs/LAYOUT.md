@@ -309,7 +309,8 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `custom-tcp-framer` 证明业务 codec 的 partial/multiple-frame 行为；
 - `plugin-lifecycle` 证明第三方 Plugin、testing harness 和退出顺序；
 - `plugin-stack` 同时证明 facade feature 与 direct official package composition；
-- `livewire-foundation` 证明官方 Livewire UI engine 底座的字段、morph、navigate、notify、upload 与 realtime 页面。
+- `livewire-foundation` 证明官方 Livewire UI engine 底座的字段、morph、navigate、notify、upload 与 realtime 页面；
+- `livewire-cluster` 证明 Livewire 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂。
 
 `benchmark/` 只测试当前 framework release binary。N=1 与 N>1 使用同一应用源码和 API，测量 throughput、latency、allocation、queue bytes、backpressure、Task graph、fan-out 和 graceful shutdown。benchmark 不保存替代 transport 或第二套执行 runtime。
 

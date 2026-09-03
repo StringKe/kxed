@@ -19,3 +19,20 @@ tests:
             exp_annotations:
               summary: a kxed application task panicked
               description: A Job, Event, or protocol handler panicked in the last five minutes. The panic was isolated, but the associated business operation did not complete normally.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_livewire_forward_total{job="kxed",instance="public-1",op="message",outcome="ok"}'
+        values: '0 10 20 30 40 50 60'
+      - series: 'kxed_livewire_forward_total{job="kxed",instance="public-1",op="message",outcome="timeout"}'
+        values: '0 2 4 6 8 10 12'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedLivewireForwardFailureHigh
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Livewire forwarding failure ratio exceeds 5 percent
+              description: More than 5 percent of forwarded Livewire HTTP or WebSocket operations failed in the last minute. Inspect peer liveness, cluster mesh, and admission budgets.
