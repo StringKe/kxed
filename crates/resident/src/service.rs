@@ -63,12 +63,13 @@ impl ResidentService {
         fabric: Option<FabricHandle>,
     ) -> Self {
         let table = ResidentTable::new(settings.capacity_instances, settings.capacity_id_bytes);
+        let now_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
         let epoch_secs = match &fabric {
-            Some(f) => f.local_generation() / 1000,
-            None => std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs(),
+            Some(f) if f.local_generation() > 1_000_000_000_000 => f.local_generation() / 1000,
+            _ => now_secs,
         };
         let initial_fence = (epoch_secs << 32) | 1;
         Self {
