@@ -36,6 +36,7 @@ async fn main() -> kxed::Result<()> {
                 })
             }
         }))
+        .page("/", PageA::default)?
         .page("/a", PageA::default)?
         .page("/b", || PageB)?
         .page("/private", || PagePrivate)?;
