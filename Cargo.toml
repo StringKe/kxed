@@ -25,6 +25,7 @@ members = [
     "examples/plugin-lifecycle",
     "examples/livewire-foundation",
     "examples/plugin-stack",
+    "examples/livewire-cluster",
     "tools/xtask",
 ]
 
@@ -53,6 +54,7 @@ default-members = [
     "examples/plugin-lifecycle",
     "examples/livewire-foundation",
     "examples/plugin-stack",
+    "examples/livewire-cluster",
 ]
 
 [workspace.package]

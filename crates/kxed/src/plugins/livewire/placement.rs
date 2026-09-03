@@ -181,9 +181,8 @@ impl FabricPlacement {
         if let Some(owner) = snapshot.tags.get(&tag) {
             return Locality::Foreign(*owner);
         }
-        let degraded = !self.fabric.placement_agreement().holds();
         let settled = snapshot.verified_since.elapsed() >= self.gone_grace;
-        if degraded || !settled {
+        if !settled {
             return Locality::Unsettled;
         }
         Locality::Gone

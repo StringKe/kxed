@@ -3,6 +3,7 @@ mod compose;
 mod default_smoke;
 mod ec2_env;
 mod kustomize;
+mod livewire_cluster_smoke;
 mod package;
 mod protocol;
 mod support;
@@ -28,6 +29,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "package" => package::run(),
         "protocol-smoke" => protocol::run_cli(args),
         "default-process-smoke" => default_smoke::run(),
+        "livewire-cluster-smoke" => no_arguments(&command, args, livewire_cluster_smoke::run),
         "ec2-env-contract" => no_arguments(&command, args, ec2_env::run),
         "kustomize-contract" => {
             let overlay = one_argument(&command, args)?;
@@ -65,6 +67,7 @@ fn print_help() {
            package\n\
            protocol-smoke [options]\n\
            default-process-smoke\n\
+           livewire-cluster-smoke\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\
            yaml-parse <path>..."

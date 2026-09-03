@@ -163,6 +163,18 @@ pub fn request_to(
     path: &str,
     body: Option<&[u8]>,
 ) -> Result<Response> {
+    request_with_headers_to(host, port, host_header, method, path, &[], body)
+}
+
+pub fn request_with_headers_to(
+    host: &str,
+    port: u16,
+    host_header: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: Option<&[u8]>,
+) -> Result<Response> {
     let mut stream = TcpStream::connect((host, port))
         .with_context(|| format!("could not connect to {host}:{port}"))?;
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
@@ -172,12 +184,18 @@ pub fn request_to(
         stream,
         "{method} {path} HTTP/1.1\r\nHost: {host_header}\r\nConnection: close\r\n"
     )?;
+    let mut has_content_type = false;
+    for (name, value) in headers {
+        if name.eq_ignore_ascii_case("content-type") {
+            has_content_type = true;
+        }
+        write!(stream, "{name}: {value}\r\n")?;
+    }
     if !body.is_empty() {
-        write!(
-            stream,
-            "Content-Type: application/json\r\nContent-Length: {}\r\n",
-            body.len()
-        )?;
+        if !has_content_type {
+            write!(stream, "Content-Type: application/json\r\n")?;
+        }
+        write!(stream, "Content-Length: {}\r\n", body.len())?;
     }
     stream.write_all(b"\r\n")?;
     stream.write_all(body)?;
