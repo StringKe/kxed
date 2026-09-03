@@ -134,6 +134,7 @@ ConfigLoader::with_default
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | `127.0.0.1:9443` |
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | `127.0.0.1:9444` |
 | `server.udp.idle_timeout` | `KXED__SERVER__UDP__IDLE_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h` |
+| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立运维端口提供 `/healthz`、`/readyz` 和 `/metrics` |
 | `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` |
 | `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` |
 | `tasks.concurrency` | `KXED__TASKS__CONCURRENCY` | `64`，范围 1..=4096 |
@@ -141,6 +142,7 @@ ConfigLoader::with_default
 | `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `127.0.0.1:7901` |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 |
 | `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`seeds` 为空时必须为 `1`，`seeds` 非空时必须 `>= 2` |
+| `fabric.psk` | `KXED__FABRIC__PSK` | 空，至少 8 字符，启用 TCP 7900 Nonce 认证与 UDP 7901 防串扰 |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 
 旧的扁平环境变量和职责枚举入口会被明确拒绝，避免同一配置被两套规则解释。非法、非 UTF-8 或未知 typed field 在启动期 fail closed。
@@ -159,7 +161,7 @@ ConfigLoader::with_default
 
 这些名称只描述部署 workload，不是 public enum、环境变量枚举、业务 API 或另一种 runtime。`background` 的 HTTP listener 只保留 `/healthz`、`/readyz` 和 `/metrics`；`public` 与 `background` 仍运行相同 image、inventory、Event plugin 和 Fabric substrate。execution 与 scheduling 独立开关。
 
-Fabric TCP `7900` 和 gossip UDP `7901` 没有应用层 mTLS 或 HMAC，必须限制在同一应用的可信私网。产品最多支持 32 个活进程；超过上限时 readiness fail closed。
+Fabric TCP `7900` 和 gossip UDP `7901` 支持通过 `fabric.psk` 启用对称预共享密钥安全加固（双向质询握手与集群凭据隔离），握手后零运行时数据开销；集群端口部署必须限制在同一应用的可信私网。产品最多支持 32 个活进程；超过上限时 readiness fail closed。
 
 Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视图：每个进程发布自己的视图指纹，只有与本机指纹一致的成员数达到 `fabric.placement.quorum` 时才放置。N 进程部署把 quorum 设为 `N/2 + 1`，两进程部署设为 `2` 且没有容错；未达 quorum 的进程拒绝新的实体激活与 Cron occurrence，不制造双 owner。详见 [`docs/RESIDENT.md`](docs/RESIDENT.md)。
 

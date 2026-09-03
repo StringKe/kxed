@@ -251,7 +251,7 @@ Resident 是有状态长期实体：账号、房间、会话这类需要串行�
 resident::<Room>(id).call(RoomCall::Join { .. }) -> owner process -> Room::handle
 ```
 
-框架保证任意时刻同一 `(NAMESPACE, id)` 至多有一个激活实例，`handle` 串行执行；`N=1` 时 owner 恒为本机，`N>1` 时由放置视图上的 HRW 决定，视图变化时实体在旧 owner 以 `Relocated` 停用、在新 owner 重新 `activate`。框架不搬运内存状态：`activate` 从业务存储重建，`deactivate` 决定是否落盘，`ctx.fence()` 供存储层做 compare-and-set。
+框架保证任意时刻同一 `(NAMESPACE, id)` 至多有一个激活实例，`handle` 串行执行；`N=1` 时 owner 恒为本机，`N>1` 时由放置视图上的 HRW 决定，视图变化时实体在旧 owner 以 `Relocated` 停用、在新 owner 重新 `activate`。框架不搬运内存状态：`activate` 从业务存储重建，`deactivate` 决定是否落盘，`ctx.fence()` 跨节点全局单调递增，供存储层做 compare-and-set 乐观并发控制防脑裂写冲突。
 
 多进程下放置只在参与者看到同一份成员视图时有效（`fabric.placement.quorum`），未达 quorum 的进程返回 `Unavailable` 而不是制造第二个 owner。`Timeout` 与 `Interrupted` 表示 owner 可能已经执行，是否重试由业务按幂等性决定。业务看不到 `NodeId` 或 owner 选择；完整合同见 [`RESIDENT.md`](RESIDENT.md)。
 

@@ -473,6 +473,7 @@ ConfigLoader::with_default
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | `127.0.0.1:9443` |
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | `127.0.0.1:9444` |
 | `server.udp.idle_timeout` | `KXED__SERVER__UDP__IDLE_TIMEOUT` | `30s`，范围大于 0 且不超过 `1h` |
+| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，将 `/healthz`、`/readyz`、`/metrics` 与公网业务端口物理隔离 |
 | `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` |
 | `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` |
 | `tasks.concurrency` | `KXED__TASKS__CONCURRENCY` | `64`，范围 1..=4096 |
@@ -510,6 +511,7 @@ ConfigLoader::with_default
 | `fabric.node_id` | `KXED__FABRIC__NODE_ID` | 与 generation 同时省略或设置 |
 | `fabric.generation` | `KXED__FABRIC__GENERATION` | 正整数，稳定 identity 每次重启严格递增 |
 | `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`fabric.seeds` 非空时必须 `>= 2`，为空时必须为 `1` |
+| `fabric.psk` | `KXED__FABRIC__PSK` | 空，至少 8 字符；配置时启用 TCP 7900 双向 Nonce 质询-应答认证与 Gossip UDP 7901 凭据绑定防串扰 |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 | `residents.capacity.instances` | `KXED__RESIDENTS__CAPACITY__INSTANCES` | `16384`，范围 1..=262144 |
 | `residents.capacity.mailbox` | `KXED__RESIDENTS__CAPACITY__MAILBOX` | `64`，范围 1..=4096 |

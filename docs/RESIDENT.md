@@ -61,7 +61,7 @@ Active -> Idle | Relocated | Stopped | Shutdown | Superseded -> deactivate -> Ab
 - `deactivate` 超过 `residents.deactivate_timeout` 被 abort；该值不得大于 `call_timeout`。
 - `IDLE_TIMEOUT` 内没有调用即以 `Idle` 停用；`Duration::ZERO` 表示常驻。
 - `ctx.stop()` 与 `ResidentRef::stop` 以 `Stopped` 停用，下一次调用重新 `activate`。`ResidentRef::stop` 只作用于本机，不重定向。
-- `ctx.fence()` 是本进程内单调递增的不透明 token，供业务对外部存储做 compare-and-set；不保证跨进程单调，禁止比较大小。业务发现 CAS 被抢占时调用 `ctx.supersede()`，本次激活以 `Superseded` 停用，排队中的调用收到 `Superseded`。
+- `ctx.fence()` 是 64 位单调递增 token（高 32 位绑定节点代际 Epoch 秒数，低 32 位绑定进程内自增序号），跨节点接管与重启均保持全局单调递增（`new_fence > old_fence`），供业务对外部数据库做乐观锁防脑裂写入（如 `UPDATE ... WHERE id = $1 AND fence < $new_fence`）。业务发现 CAS 被抢占时调用 `ctx.supersede()`，本次激活以 `Superseded` 停用，排队中的调用收到 `Superseded`。
 - plugin drain 或 shutdown 以 `Shutdown` 停用全部实体；`ResidentPlugin` 没有任何声明时立即空转，不 provide service、不 spawn task。
 
 ## 4. 调用语义

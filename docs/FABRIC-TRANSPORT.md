@@ -135,9 +135,9 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 
 ## 安全与可观测性
 
-Fabric TCP 与 chitchat UDP 没有应用层 mTLS 或 gossip HMAC：`kxed-fabric` 不依赖任何 TLS 或 MAC 库，TCP 握手只校验 magic、version 与字段合法性，chitchat `cluster_id` 只用于隔离 gossip 集群，不是认证凭据。因此这两个端口只能部署在同一应用的可信私网。EC2 用 Security Group 自引用限制 `7900/tcp`、`7901/udp`，N=1 环境文件把它们留在 loopback；Kubernetes 用 NetworkPolicy 只允许同 namespace、带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 访问；NGINX、Caddy、Gateway API、Ingress 与公网 LoadBalancer 都不得发布这两个端口。
+Fabric TCP 与 chitchat UDP 支持可选 PSK（预共享密钥，`fabric.psk`）：启用时，TCP 握手通过 BLAKE3 派生密钥执行双向 Nonce 质询-应答（49 字节握手包带 `KXEA` 魔数与 16 字节 MAC），鉴权失败立即断开并累加 `kxed_fabric_auth_reject_total` 指标，握手完成后所有数据帧保持零额外开销；同时 Gossip UDP 7901 的 `cluster_id` 与 PSK 派生指纹深度绑定，非匹配包在 Chitchat 第一包直接按 BadCluster 丢弃。未配置 PSK 时严格平滑回退为开发与测试轻量握手。生产部署配合 Security Group 与 NetworkPolicy 形成纵深防护。
 
-`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_sessions`、tell、ask、ask cancel、ack、credit、inbound drop、handshake reject、task reject 和 task failure series；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。公网入口对 `/metrics` 固定返回 404，EC2 从 loopback、Kubernetes 从 Pod 网络抓取。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
+`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_sessions`、tell、ask、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、task reject 和 task failure series；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。支持通过 `server.management.bind`（`KXED__SERVER__MANAGEMENT__BIND`）将 `/metrics`、`/healthz`、`/readyz` 独立暴露在专属管理端口，实现与公网业务端口的物理隔离。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
 
 ## 产品验证
 
