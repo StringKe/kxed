@@ -25,6 +25,7 @@ pub struct Metrics {
     pub connections: AtomicU64,
     pub topic_partial_busy: AtomicU64,
     pub handshake_reject: AtomicU64,
+    pub auth_reject: AtomicU64,
     pub task_reject: AtomicU64,
     pub task_failure: AtomicU64,
     tell_ok_by_dest: [AtomicU64; 4],
@@ -54,6 +55,7 @@ impl Default for Metrics {
             connections: AtomicU64::new(0),
             topic_partial_busy: AtomicU64::new(0),
             handshake_reject: AtomicU64::new(0),
+            auth_reject: AtomicU64::new(0),
             task_reject: AtomicU64::new(0),
             task_failure: AtomicU64::new(0),
             tell_ok_by_dest: std::array::from_fn(|_| AtomicU64::new(0)),
@@ -204,6 +206,12 @@ impl Metrics {
             "kxed_fabric_handshake_reject_total",
             "counter",
             &self.handshake_reject,
+        );
+        render_scalar(
+            &mut out,
+            "kxed_fabric_auth_reject_total",
+            "counter",
+            &self.auth_reject,
         );
         render_scalar(
             &mut out,

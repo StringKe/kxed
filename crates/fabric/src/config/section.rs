@@ -13,6 +13,8 @@ pub(super) struct FabricSection {
     pub(super) node_id: Option<Scalar>,
     pub(super) generation: Option<Scalar>,
     #[serde(default)]
+    pub(super) psk: Option<kxed_core::SecretString>,
+    #[serde(default)]
     pub(super) placement: Placement,
 }
 
@@ -85,6 +87,7 @@ impl ConfigSection for FabricSection {
             "pod_ip": null,
             "node_id": null,
             "generation": null,
+            "psk": null,
             "placement": { "quorum": 1 }
         })
     }

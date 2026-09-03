@@ -62,6 +62,7 @@ where
         metrics,
         queue_depth: AtomicU32::new(0),
         connection_count: AtomicU64::new(0),
+        auth_key: config.psk.as_ref().map(crate::auth::AuthKey::from_secret),
         closed: AtomicBool::new(false),
         shutdown_done: AtomicBool::new(false),
         over_capacity: AtomicBool::new(false),

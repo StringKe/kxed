@@ -12,7 +12,12 @@ async fn connect_direct(left: &FabricHandle, right: &FabricHandle) -> std::io::R
     let right_inner = right.inner.clone();
     let accept = tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await?;
-        let remote = exchange_hello(&mut stream, local_hello(&right_inner)).await?;
+        let remote = exchange_hello(
+            &mut stream,
+            local_hello(&right_inner),
+            right_inner.auth_key.as_ref(),
+        )
+        .await?;
         let session = Session::start(
             remote,
             stream,
@@ -29,7 +34,8 @@ async fn connect_direct(left: &FabricHandle, right: &FabricHandle) -> std::io::R
         Ok::<_, std::io::Error>(())
     });
     let mut stream = TcpStream::connect(address).await?;
-    let remote = exchange_hello(&mut stream, local_hello(&left.inner)).await?;
+    let remote =
+        exchange_hello(&mut stream, local_hello(&left.inner), left.inner.auth_key.as_ref()).await?;
     let session = Session::start(
         remote,
         stream,

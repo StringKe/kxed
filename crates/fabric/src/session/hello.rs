@@ -1,19 +1,122 @@
 use super::*;
+use crate::auth::{generate_nonce, AuthKey, MAC_LEN, NONCE_LEN};
+
+const HELLO_MAGIC_PLAIN: [u8; 4] = HELLO_MAGIC;
+const HELLO_MAGIC_AUTH: [u8; 4] = *b"KXEA";
 
 pub async fn exchange_hello(
+    stream: &mut TcpStream,
+    local: PeerHello,
+    auth: Option<&AuthKey>,
+) -> std::io::Result<PeerHello> {
+    match auth {
+        None => exchange_hello_plain(stream, local).await,
+        Some(auth_key) => exchange_hello_authenticated(stream, local, auth_key).await,
+    }
+}
+
+async fn exchange_hello_plain(
     stream: &mut TcpStream,
     local: PeerHello,
 ) -> std::io::Result<PeerHello> {
     let local_bytes = encode_hello(local);
     stream.write_all(&local_bytes).await?;
+
+    let mut magic = [0u8; 4];
+    stream.read_exact(&mut magic).await?;
+    if magic == HELLO_MAGIC_AUTH {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "peer requires PSK authentication",
+        ));
+    }
+    if magic != HELLO_MAGIC_PLAIN {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "invalid fabric magic",
+        ));
+    }
+
+    let mut rest = [0u8; HELLO_LEN - 4];
+    stream.read_exact(&mut rest).await?;
     let mut remote_bytes = [0u8; HELLO_LEN];
-    stream.read_exact(&mut remote_bytes).await?;
+    remote_bytes[..4].copy_from_slice(&magic);
+    remote_bytes[4..].copy_from_slice(&rest);
+
     decode_hello(remote_bytes)
 }
 
+async fn exchange_hello_authenticated(
+    stream: &mut TcpStream,
+    local: PeerHello,
+    auth_key: &AuthKey,
+) -> std::io::Result<PeerHello> {
+    let local_nonce = generate_nonce();
+    let local_hello_bytes = encode_hello_with_magic(local, HELLO_MAGIC_AUTH);
+
+    let mut send_buf = [0u8; HELLO_LEN + NONCE_LEN];
+    send_buf[..HELLO_LEN].copy_from_slice(&local_hello_bytes);
+    send_buf[HELLO_LEN..].copy_from_slice(&local_nonce);
+    stream.write_all(&send_buf).await?;
+
+    let mut magic = [0u8; 4];
+    stream.read_exact(&mut magic).await?;
+    if magic != HELLO_MAGIC_AUTH {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "peer is not using PSK authentication",
+        ));
+    }
+
+    let mut rest_buf = [0u8; (HELLO_LEN - 4) + NONCE_LEN];
+    stream.read_exact(&mut rest_buf).await?;
+
+    let mut remote_hello_bytes = [0u8; HELLO_LEN];
+    remote_hello_bytes[..4].copy_from_slice(&magic);
+    remote_hello_bytes[4..].copy_from_slice(&rest_buf[..(HELLO_LEN - 4)]);
+    let remote_hello = decode_hello_with_magic(remote_hello_bytes, HELLO_MAGIC_AUTH)?;
+
+    let mut remote_nonce = [0u8; NONCE_LEN];
+    remote_nonce.copy_from_slice(&rest_buf[(HELLO_LEN - 4)..]);
+
+    let mut local_mac_input = Vec::with_capacity(HELLO_LEN * 2 + NONCE_LEN * 2);
+    local_mac_input.extend_from_slice(&local_hello_bytes);
+    local_mac_input.extend_from_slice(&remote_hello_bytes);
+    local_mac_input.extend_from_slice(&local_nonce);
+    local_mac_input.extend_from_slice(&remote_nonce);
+    let local_mac = auth_key.compute_mac(&local_mac_input);
+    stream.write_all(&local_mac).await?;
+
+    let mut remote_mac = [0u8; MAC_LEN];
+    stream.read_exact(&mut remote_mac).await?;
+
+    let mut expected_mac_input = Vec::with_capacity(HELLO_LEN * 2 + NONCE_LEN * 2);
+    expected_mac_input.extend_from_slice(&remote_hello_bytes);
+    expected_mac_input.extend_from_slice(&local_hello_bytes);
+    expected_mac_input.extend_from_slice(&remote_nonce);
+    expected_mac_input.extend_from_slice(&local_nonce);
+
+    if !auth_key.verify_mac(&expected_mac_input, &remote_mac) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "Fabric PSK verification failed",
+        ));
+    }
+
+    Ok(remote_hello)
+}
+
 pub(super) fn encode_hello(hello: PeerHello) -> [u8; HELLO_LEN] {
+    encode_hello_with_magic(hello, HELLO_MAGIC_PLAIN)
+}
+
+pub(super) fn decode_hello(bytes: [u8; HELLO_LEN]) -> std::io::Result<PeerHello> {
+    decode_hello_with_magic(bytes, HELLO_MAGIC_PLAIN)
+}
+
+pub(super) fn encode_hello_with_magic(hello: PeerHello, magic: [u8; 4]) -> [u8; HELLO_LEN] {
     let mut bytes = [0u8; HELLO_LEN];
-    bytes[..4].copy_from_slice(&HELLO_MAGIC);
+    bytes[..4].copy_from_slice(&magic);
     bytes[4] = HELLO_VERSION;
     bytes[5..8].copy_from_slice(&hello.capabilities.bits().to_le_bytes()[..3]);
     bytes[8..24].copy_from_slice(&hello.node.to_le_bytes());
@@ -22,8 +125,11 @@ pub(super) fn encode_hello(hello: PeerHello) -> [u8; HELLO_LEN] {
     bytes
 }
 
-pub(super) fn decode_hello(bytes: [u8; HELLO_LEN]) -> std::io::Result<PeerHello> {
-    if bytes[..4] != HELLO_MAGIC || bytes[4] != HELLO_VERSION {
+pub(super) fn decode_hello_with_magic(
+    bytes: [u8; HELLO_LEN],
+    expected_magic: [u8; 4],
+) -> std::io::Result<PeerHello> {
+    if bytes[..4] != expected_magic || bytes[4] != HELLO_VERSION {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "invalid fabric hello",

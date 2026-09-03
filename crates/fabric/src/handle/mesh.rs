@@ -173,7 +173,11 @@ async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io::Result<()>
             })??;
     let remote = tokio::time::timeout(
         Duration::from_secs(2),
-        exchange_hello(&mut stream, local_hello(&handle.inner)),
+        exchange_hello(
+            &mut stream,
+            local_hello(&handle.inner),
+            handle.inner.auth_key.as_ref(),
+        ),
     )
     .await
     .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric hello timeout"))??;

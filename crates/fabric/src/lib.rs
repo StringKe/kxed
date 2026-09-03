@@ -1,6 +1,7 @@
 //! kxed Fabric：成员、tell/ask、信用、session。不进应用 prelude。
 
 mod ask_table;
+pub mod auth;
 mod budget;
 mod codec;
 mod config;
@@ -10,7 +11,7 @@ mod membership;
 mod metrics;
 mod parts;
 pub mod placement;
-mod session;
+pub mod session;
 mod task_gate;
 mod task_load;
 mod types;
@@ -20,7 +21,7 @@ pub use handle::{tcp_pair, CountingHandler, EchoHandler, FabricHandle};
 pub use handle::{DegradedReason, PlacementAgreement, ResidentHosts};
 pub use metrics::Metrics;
 pub use parts::{EnvelopeParts, ReplyParts};
-pub use session::{PresenceEntry, PresenceTable};
+pub use session::{exchange_hello, PeerHello, PresenceEntry, PresenceTable};
 pub use task_gate::TaskAdmissionGates;
 pub use task_load::TaskLoadSnapshot;
 pub use types::*;

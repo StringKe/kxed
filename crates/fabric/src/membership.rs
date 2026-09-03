@@ -42,9 +42,22 @@ impl Membership {
             initial_interval: Duration::from_millis(500),
             dead_node_grace_period: Duration::from_secs(3600),
         };
+        let cluster_id = match cfg.psk.as_ref() {
+            Some(secret) => {
+                let key = crate::auth::AuthKey::from_secret(secret);
+                let mac = key.compute_mac(cfg.cluster_id.as_bytes());
+                let mut suffix = String::with_capacity(16);
+                for b in &mac[..8] {
+                    use std::fmt::Write;
+                    let _ = write!(suffix, "{b:02x}");
+                }
+                format!("{}:{suffix}", cfg.cluster_id)
+            }
+            None => cfg.cluster_id.clone(),
+        };
         let config = ChitchatConfig {
             chitchat_id,
-            cluster_id: cfg.cluster_id.clone(),
+            cluster_id,
             gossip_interval: Duration::from_millis(500),
             listen_addr: gossip_listen,
             seed_nodes: cfg.seeds.clone(),

@@ -142,6 +142,7 @@ struct Inner {
     metrics: Arc<Metrics>,
     queue_depth: AtomicU32,
     connection_count: AtomicU64,
+    auth_key: Option<crate::auth::AuthKey>,
     closed: AtomicBool,
     shutdown_done: AtomicBool,
     over_capacity: AtomicBool,

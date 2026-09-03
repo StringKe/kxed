@@ -12,7 +12,12 @@ pub async fn tcp_pair(
     let accept_inner = b.inner.clone();
     let accept = tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await?;
-        let remote = exchange_hello(&mut stream, local_hello(&accept_inner)).await?;
+        let remote = exchange_hello(
+            &mut stream,
+            local_hello(&accept_inner),
+            accept_inner.auth_key.as_ref(),
+        )
+        .await?;
         let session = Session::start(
             remote,
             stream,
@@ -29,7 +34,12 @@ pub async fn tcp_pair(
         Ok::<_, std::io::Error>(())
     });
     let mut stream = TcpStream::connect(address).await?;
-    let remote = exchange_hello(&mut stream, local_hello(&a.inner)).await?;
+    let remote = exchange_hello(
+        &mut stream,
+        local_hello(&a.inner),
+        a.inner.auth_key.as_ref(),
+    )
+    .await?;
     let session = Session::start(
         remote,
         stream,

@@ -31,6 +31,7 @@ pub struct FabricConfig {
     pub cluster_advertise: SocketAddr,
     pub gossip_advertise: SocketAddr,
     pub seeds: Vec<String>,
+    pub psk: Option<kxed_core::SecretString>,
     /// 放置视图一致性 quorum：与本机发布相同视图指纹的成员数（含本机）低于它时，
     /// 本机的 Resident/Cron 放置一律 degraded。`seeds` 非空时必须 >= 2，否则孤立进程会自认 owner。
     pub placement_quorum: u16,
@@ -107,6 +108,11 @@ impl FabricConfig {
                 ))
             }
         };
+        let psk = validate_psk(
+            get("PSK")?
+                .or(get("FABRIC_PSK")?)
+                .map(kxed_core::SecretString::from),
+        )?;
         Ok(Self {
             node_id,
             generation,
@@ -117,6 +123,7 @@ impl FabricConfig {
             cluster_advertise,
             gossip_advertise,
             seeds,
+            psk,
             placement_quorum,
         })
     }
@@ -141,6 +148,7 @@ impl FabricConfig {
         let seeds = parse_seed_list(settings.seeds.as_text())?;
         let placement_quorum =
             placement_quorum(Some(&settings.placement.quorum.to_string()), &seeds)?;
+        let psk = validate_psk(settings.psk.clone())?;
         Ok(Self {
             node_id,
             generation,
@@ -151,6 +159,7 @@ impl FabricConfig {
             cluster_advertise,
             gossip_advertise,
             seeds,
+            psk,
             placement_quorum,
         })
     }
@@ -163,6 +172,24 @@ impl FabricConfig {
         c.gossip_advertise = c.gossip_bind;
         Ok(c)
     }
+}
+
+fn validate_psk(
+    psk: Option<kxed_core::SecretString>,
+) -> Result<Option<kxed_core::SecretString>, ConfigError> {
+    if let Some(ref s) = psk {
+        use kxed_core::ExposeSecret;
+        let secret = s.expose_secret();
+        if secret.trim().is_empty() {
+            return Err(ConfigError::Invalid("fabric.psk cannot be empty".into()));
+        }
+        if secret.len() < 8 {
+            return Err(ConfigError::Invalid(
+                "fabric.psk must be at least 8 characters".into(),
+            ));
+        }
+    }
+    Ok(psk)
 }
 
 /// quorum 只能在「有对端」时保护任何东西：`seeds` 为空是单进程部署，固定 1；

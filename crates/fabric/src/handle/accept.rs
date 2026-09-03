@@ -30,11 +30,23 @@ pub(super) async fn accept_loop(handle: FabricHandle, listener: TcpListener) {
             let _handshake = handshake;
             let remote = match tokio::time::timeout(
                 Duration::from_secs(2),
-                exchange_hello(&mut stream, local_hello(&child_handle.inner)),
+                exchange_hello(
+                    &mut stream,
+                    local_hello(&child_handle.inner),
+                    child_handle.inner.auth_key.as_ref(),
+                ),
             )
             .await
             {
                 Ok(Ok(remote)) => remote,
+                Ok(Err(err)) if err.kind() == std::io::ErrorKind::PermissionDenied => {
+                    child_handle
+                        .inner
+                        .metrics
+                        .auth_reject
+                        .fetch_add(1, Ordering::Relaxed);
+                    return;
+                }
                 _ => return,
             };
             if !peer_is_current_and_allowed(&child_handle.inner, remote) {

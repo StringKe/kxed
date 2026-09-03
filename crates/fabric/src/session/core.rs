@@ -2,7 +2,7 @@ use super::*;
 
 impl Session {
     #[allow(clippy::too_many_arguments)]
-    pub fn start(
+    pub(crate) fn start(
         peer: PeerHello,
         stream: TcpStream,
         handler: Arc<dyn MailboxHandler>,
