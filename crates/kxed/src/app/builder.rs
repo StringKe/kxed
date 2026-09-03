@@ -22,6 +22,7 @@ pub struct App {
     pub(crate) ws_addr: Option<SocketAddr>,
     pub(crate) tcp_addr: Option<SocketAddr>,
     pub(crate) udp_addr: Option<SocketAddr>,
+    pub(crate) management_addr: Option<SocketAddr>,
     pub(crate) runtime_config: Option<RuntimeConfig>,
     pub(crate) task_concurrency: Option<usize>,
     pub(crate) udp_idle_timeout: Option<Duration>,
@@ -43,6 +44,7 @@ impl App {
             ws_addr: None,
             tcp_addr: None,
             udp_addr: None,
+            management_addr: None,
             runtime_config: None,
             task_concurrency: None,
             udp_idle_timeout: None,
@@ -124,6 +126,11 @@ impl App {
 
     pub fn udp_bind(mut self, addr: SocketAddr) -> Self {
         self.udp_addr = Some(addr);
+        self
+    }
+
+    pub fn management_bind(mut self, addr: SocketAddr) -> Self {
+        self.management_addr = Some(addr);
         self
     }
 

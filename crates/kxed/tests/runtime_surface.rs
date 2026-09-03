@@ -21,3 +21,4 @@ include!("runtime_surface/http_pipeline_support.rs");
 include!("runtime_surface/http_pipeline.rs");
 include!("runtime_surface/default_assembly.rs");
 include!("runtime_surface/helpers.rs");
+include!("runtime_surface/management.rs");

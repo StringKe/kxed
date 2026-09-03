@@ -16,6 +16,7 @@ pub(super) struct BoundSockets {
     pub(super) ws_listener: Option<(TcpListener, SocketAddr)>,
     pub(super) tcp_listener: Option<(TcpListener, SocketAddr)>,
     pub(super) udp_socket: Option<(UdpSocket, SocketAddr)>,
+    pub(super) management_listener: Option<(TcpListener, SocketAddr)>,
 }
 
 impl TransportPlugin {
@@ -32,6 +33,7 @@ impl TransportPlugin {
             ws_listener,
             tcp_listener,
             udp_socket,
+            management_listener,
         } = sockets;
         let metrics_runtime = Arc::downgrade(&runtime);
         let readiness_runtime = Arc::downgrade(&runtime);
@@ -50,8 +52,14 @@ impl TransportPlugin {
         });
         let has_ws = !router.ws.is_empty();
         let separate_ws = ws_listener.is_some();
+        let separate_mgmt = management_listener.is_some();
+        let public_health = if separate_mgmt {
+            AxumRouter::new()
+        } else {
+            health.clone()
+        };
         let (http_router, separate_ws_router) = merge_public_routes(
-            health,
+            public_health,
             router,
             pipeline,
             runtime.clone(),
@@ -63,6 +71,9 @@ impl TransportPlugin {
             http_listener,
             track_http_requests(http_router, runtime.clone()),
         );
+        if let Some((mgmt_listener, _)) = management_listener {
+            self.spawn_management(runtime.clone(), mgmt_listener, health);
+        }
         self.spawn_websocket(
             runtime.clone(),
             actual_http,
@@ -76,6 +87,15 @@ impl TransportPlugin {
     }
 
     fn spawn_http(&self, runtime: Arc<Runtime>, listener: TcpListener, router: AxumRouter) {
+        runtime.tasks.lock().push(RuntimeTask::Http(http_serve(
+            listener,
+            router,
+            runtime.shutdown_tx.subscribe(),
+            runtime.ready.clone(),
+        )));
+    }
+
+    fn spawn_management(&self, runtime: Arc<Runtime>, listener: TcpListener, router: AxumRouter) {
         runtime.tasks.lock().push(RuntimeTask::Http(http_serve(
             listener,
             router,

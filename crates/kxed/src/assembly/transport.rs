@@ -17,6 +17,7 @@ pub(crate) struct TransportState {
     pub(crate) ws: Option<SocketAddr>,
     pub(crate) tcp: Option<SocketAddr>,
     pub(crate) udp: Option<SocketAddr>,
+    pub(crate) management: Option<SocketAddr>,
 }
 
 pub(crate) struct TransportPlugin {
@@ -32,6 +33,7 @@ pub(crate) struct TransportPlugin {
     ws_addr: Option<SocketAddr>,
     tcp_addr: Option<SocketAddr>,
     udp_addr: Option<SocketAddr>,
+    management_addr: Option<SocketAddr>,
     pub(super) public_enabled: bool,
 }
 
@@ -54,6 +56,7 @@ impl TransportPlugin {
             ws_addr: app.ws_addr,
             tcp_addr: app.tcp_addr,
             udp_addr: app.udp_addr,
+            management_addr: app.management_addr,
             public_enabled: capabilities
                 .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS),
         }
@@ -226,6 +229,10 @@ impl TransportPlugin {
             }
             None => None,
         };
+        let management_listener = match self.management_addr {
+            Some(addr) => Some(http_bind(addr).await.map_err(|error| error.to_string())?),
+            None => None,
+        };
         let addresses = TransportState {
             http: actual_http,
             ws: ws_listener
@@ -234,6 +241,7 @@ impl TransportPlugin {
                 .or((self.public_enabled && !router.ws.is_empty()).then_some(actual_http)),
             tcp: tcp_listener.as_ref().map(|(_, addr)| *addr),
             udp: udp_socket.as_ref().map(|(_, addr)| *addr),
+            management: management_listener.as_ref().map(|(_, addr)| *addr),
         };
         Ok((
             addresses,
@@ -246,6 +254,7 @@ impl TransportPlugin {
                     ws_listener,
                     tcp_listener,
                     udp_socket,
+                    management_listener,
                 },
             },
         ))

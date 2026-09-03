@@ -59,6 +59,7 @@ pub(crate) struct ServerBindings {
     pub(crate) tcp: SocketAddr,
     pub(crate) udp: SocketAddr,
     pub(crate) udp_idle_timeout: Duration,
+    pub(crate) management: Option<SocketAddr>,
 }
 
 #[derive(serde::Deserialize)]
@@ -70,6 +71,8 @@ pub(super) struct ServerSection {
     websocket: OptionalListenerSection,
     tcp: ListenerSection,
     udp: UdpListenerSection,
+    #[serde(default)]
+    management: OptionalListenerSection,
 }
 
 #[derive(serde::Deserialize)]
@@ -116,7 +119,8 @@ impl ConfigSection for ServerSection {
             "udp": {
                 "bind": "127.0.0.1:9444",
                 "idle_timeout": "30s"
-            }
+            },
+            "management": { "bind": null }
         })
     }
 
@@ -146,6 +150,10 @@ impl TryFrom<&ServerSection> for ServerBindings {
             tcp: config_addr("server.tcp.bind", &config.tcp.bind)?,
             udp: config_addr("server.udp.bind", &config.udp.bind)?,
             udp_idle_timeout: config.udp.idle_timeout,
+            management: optional_config_addr(
+                "server.management.bind",
+                config.management.bind.as_deref(),
+            )?,
         })
     }
 }

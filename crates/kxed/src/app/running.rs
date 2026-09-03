@@ -11,6 +11,7 @@ pub struct Running {
     pub ws: Option<SocketAddr>,
     pub tcp: Option<SocketAddr>,
     pub udp: Option<SocketAddr>,
+    pub management: Option<SocketAddr>,
     pub(super) runtime: Arc<Runtime>,
     pub(super) owner: Option<RuntimeOwner>,
 }
@@ -30,6 +31,10 @@ impl Running {
 
     pub fn udp_addr(&self) -> Option<SocketAddr> {
         self.udp
+    }
+
+    pub fn management_addr(&self) -> Option<SocketAddr> {
+        self.management
     }
 
     pub fn app_ctx(&self) -> AppCtx {

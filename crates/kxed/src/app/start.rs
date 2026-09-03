@@ -33,6 +33,9 @@ impl App {
         }
         self.tcp_addr.get_or_insert(server.tcp);
         self.udp_addr.get_or_insert(server.udp);
+        if self.management_addr.is_none() {
+            self.management_addr = server.management;
+        }
         let capabilities = config.capabilities;
         if let Some(concurrency) = self.task_concurrency {
             task.running_concurrency = validate_task_concurrency(concurrency)?;
@@ -82,6 +85,7 @@ impl App {
             ws: transport.ws,
             tcp: transport.tcp,
             udp: transport.udp,
+            management: transport.management,
         })
     }
 }
