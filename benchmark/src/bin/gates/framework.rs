@@ -73,6 +73,8 @@ fn runtime_config() -> Result<RuntimeConfig, String> {
         .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.udp.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("tasks.concurrency", 16))
+        .and_then(|loader| loader.with_override("tasks.map.per_root_in_flight", 12))
+        .and_then(|loader| loader.with_override("tasks.results.items", 16_384))
         .and_then(|loader| loader.with_override("auth.default_policy", "required"))
         .and_then(|loader| loader.with_override("auth.anonymous_paths", ["/session"]))
         .and_then(|loader| loader.with_override("auth.jwt.enabled", true))

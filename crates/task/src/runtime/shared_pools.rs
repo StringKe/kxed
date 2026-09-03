@@ -87,7 +87,6 @@ impl RuntimeShared {
     }
 
     pub(super) fn start_running(&self, entry: Arc<Entry>) {
-        self.metrics.record_started(entry.mode, &entry.origin);
         self.running
             .lock()
             .unwrap_or_else(|error| error.into_inner())

@@ -181,9 +181,13 @@ impl RuntimeShared {
         let Some((_, wire)) =
             ResultLedger::prepare(entry, TaskStatus::Cancelled, StoredOutcome::Cancelled)
         else {
-            return CancelOutcome::TooLate {
-                status: entry.status(),
-            };
+            let status = entry.status();
+            if status == TaskStatus::Cancelled {
+                self.metrics.record_cancel(false);
+                return CancelOutcome::Cancelled;
+            }
+            self.metrics.record_cancel(true);
+            return CancelOutcome::TooLate { status };
         };
         let (outcome, retention) = self
             .ledger

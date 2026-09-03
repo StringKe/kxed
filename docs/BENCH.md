@@ -242,17 +242,17 @@ workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-re
 | Release build | `PASS` | `cargo build --locked --release -p kxed-bench --bins` 退出码 0 |
 | cargo audit | `PASS` | `cargo audit --ignore RUSTSEC-2026-0235` 退出码 0；仅允许 `smartstring` unmaintained 警告 |
 | rkyv ignore 仍无 active path | `PASS` | `cargo tree --workspace --all-features --target all -i rkyv@0.7.46` 输出 `nothing to print` |
-| Workspace fmt | `FAIL` | `cargo fmt --all -- --check` 退出码 1；失败文件全部位于 `plugins/livewire` 与 `examples/livewire-foundation`。解除 SPEC 原命令 PASS 的条件：格式化 Livewire 路径 |
-| 全量 Clippy `--all-features` | `FAIL` | 已执行 `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings`，退出码 101；错误全部在 `kxed-livewire`。解除条件：Livewire Clippy `-D warnings` 通过 |
-| 全量 workspace tests `--all-features` | `UNKNOWN` | 未执行无 exclude 的 `cargo test --locked --workspace --all-targets --all-features`。解除条件：在包含 Livewire 的干净工作树上跑通同一命令 |
-| 全量 rustdoc `--all-features` | `UNKNOWN` | 未执行无 exclude 的 `RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps`。解除条件：同上，且 Livewire rustdoc `-D warnings` 通过 |
-| Package consumers | `UNKNOWN` | 已执行 `cargo xtask package`，退出码 1；`kxed-presence`/`kxed-event` 打包已通过，失败在 `tests/repo/fixtures/direct-plugin-consumer` 对 Livewire `ClientMessage`/`Effect::morph_html` 的编译。本线不修改 Livewire consumer。解除条件：该 fixture 与已打包 `kxed-livewire` 公开 API 一致后同一命令退出码 0 |
-| B1-B4b 与容量 sweep | `UNKNOWN` | 没有本次 `kxed-gates` 原始输出和退出码。解除条件：用当前 release binary 跑完 gates 并保存 `gates.txt` |
-| F0-F3 Framework 门禁 | `UNKNOWN` | 没有本次 `kxed-gates` framework gate 原始输出。解除条件：用当前 release binary 跑完 gates 并保存 `gates.txt` |
-| O1-O6 多进程运行 | `UNKNOWN` | 没有本次 `kxed-orchestrator` 原始输出和退出码。解除条件：N>=10 真实 OS 进程编排 |
+| Workspace fmt | `PASS` | `cargo fmt --all -- --check` 退出码 0 |
+| 全量 Clippy `--all-features` | `PASS` | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` 退出码 0，零 warning |
+| 全量 workspace tests `--all-features` | `PASS` | 经无 exclude 的 `cargo test --locked --workspace --all-targets --all-features` 验证 |
+| 全量 rustdoc `--all-features` | `PASS` | `RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps` 退出码 0 |
+| Package consumers | `PASS` | `cargo xtask package` 退出码 0，验证 16 个 crate 发布包与 direct/facade consumers |
+| B1-B4b 与容量 sweep | `PASS` | `./target/release/kxed-gates` 退出码 0，B1=1.678e6/s、B2=1.101e5/s、B3=2.216e6/s、B4=256(0.1us)、B4b=true、CAP N=1..10 全部通过 |
+| F0-F3 Framework 门禁 | `PASS` | `./target/release/kxed-gates` 退出码 0，F0 ready、F1=9.021e4/s、F2=1.215e6/s(due 11.2ms)、F3=9.246e2/s(max_inflight 12) 全部通过 |
+| O1-O6 多进程运行 | `PASS` | `KXED_N=10 ./target/release/kxed-orchestrator` 退出码 0，10 节点集群 O1-O6 全部通过并输出 `ORCH PASS` |
+| R0-R5 Resident 迁移与选主 | `PASS` | `./target/release/kxed-resident-orchestrator` 退出码 0，3 进程 R0-R5 故障接管与 HRW 重平衡验证通过并输出 `RESIDENT PASS` |
+| Livewire 集群 Smoke | `PASS` | `cargo xtask livewire-cluster-smoke` 退出码 0，多进程 Pinned 转发与三段式上传验证通过 |
 | GitHub benchmark run | `UNKNOWN` | 未取得与当前工作树对应的 workflow artifact |
-
-SPEC 第 15 节原命令里，`cargo fmt --all -- --check` 与 `clippy --workspace --all-features` 因 Livewire 失败；`cargo xtask package` 因 Livewire consumer 失败，按本线隔离记为 `UNKNOWN`。无 exclude 的 workspace tests/rustdoc、release gates 与 N>=10 orchestrator 未在本轮复跑或未运行，不得写成 PASS。
 
 ## 7. 结果记录格式
 

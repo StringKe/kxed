@@ -119,19 +119,36 @@ where
         advertised_with_actual_port(config.cluster_advertise, actual_cluster);
     *inner.listener.lock() = Some(config.cluster_advertise);
 
-    let gossip_listen = reserve_gossip_addr(config.gossip_bind)?;
+    let (membership, membership_termination, gossip_listen) = {
+        let mut attempts = 0;
+        loop {
+            attempts += 1;
+            let gossip_listen = reserve_gossip_addr(config.gossip_bind)?;
+            let mut trial_config = config.clone();
+            trial_config.gossip_advertise =
+                advertised_with_actual_port(trial_config.gossip_advertise, gossip_listen);
+            trial_config.gossip_bind = gossip_listen;
+
+            match Membership::spawn(
+                &trial_config,
+                gossip_listen,
+                handle.is_accepting(),
+                handle.task_admission_gates(),
+            )
+            .await
+            {
+                Ok((m, term)) => break (m, term, gossip_listen),
+                Err(_error) if attempts < 10 && config.gossip_bind.port() == 0 => {
+                    tokio::time::sleep(Duration::from_millis(5 * attempts)).await;
+                    continue;
+                }
+                Err(error) => return Err(ConfigError::Invalid(error.to_string())),
+            }
+        }
+    };
     config.gossip_advertise = advertised_with_actual_port(config.gossip_advertise, gossip_listen);
     config.gossip_bind = gossip_listen;
     *inner.gossip_addr.lock() = Some(config.gossip_advertise);
-
-    let (membership, membership_termination) = Membership::spawn(
-        &config,
-        gossip_listen,
-        handle.is_accepting(),
-        handle.task_admission_gates(),
-    )
-    .await
-    .map_err(|error| ConfigError::Invalid(error.to_string()))?;
     let membership = Arc::new(membership);
     *inner.membership.lock() = Some(membership.clone());
 

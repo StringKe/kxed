@@ -108,12 +108,18 @@ impl FabricHandle {
             self.inner.metrics.record_reject(Reject::Closed);
             return Err(Reject::Closed);
         }
-        match envelope.dest.clone() {
+        match &envelope.dest {
             Dest::Local => self.local_tell(envelope),
-            Dest::Node(node) if node == self.inner.local_id => self.local_tell(envelope),
-            Dest::Node(peer) => self.remote_tell(peer, envelope),
-            Dest::User(uid) => self.tell_user(uid, envelope),
-            Dest::Topic(topic) => self.tell_topic(topic, envelope),
+            Dest::Node(node) if *node == self.inner.local_id => self.local_tell(envelope),
+            Dest::Node(peer) => self.remote_tell(*peer, envelope),
+            Dest::User(uid) => {
+                let uid = uid.clone();
+                self.tell_user(uid, envelope)
+            }
+            Dest::Topic(topic) => {
+                let topic = topic.clone();
+                self.tell_topic(topic, envelope)
+            }
         }
     }
 
@@ -154,14 +160,20 @@ impl FabricHandle {
             return Err(AckErr::Closed);
         }
         envelope.want_ack = true;
-        match envelope.dest.clone() {
+        match &envelope.dest {
             Dest::Local => self.local_tell(envelope).map_err(Into::into),
-            Dest::Node(node) if node == self.inner.local_id => {
+            Dest::Node(node) if *node == self.inner.local_id => {
                 self.local_tell(envelope).map_err(Into::into)
             }
-            Dest::Node(peer) => self.remote_tell_acked(peer, envelope, deadline).await,
-            Dest::User(uid) => self.tell_user_acked(uid, envelope, deadline).await,
-            Dest::Topic(topic) => self.tell_topic_acked(topic, envelope, deadline).await,
+            Dest::Node(peer) => self.remote_tell_acked(*peer, envelope, deadline).await,
+            Dest::User(uid) => {
+                let uid = uid.clone();
+                self.tell_user_acked(uid, envelope, deadline).await
+            }
+            Dest::Topic(topic) => {
+                let topic = topic.clone();
+                self.tell_topic_acked(topic, envelope, deadline).await
+            }
         }
     }
 

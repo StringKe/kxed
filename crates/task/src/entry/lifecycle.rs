@@ -130,6 +130,9 @@ impl Entry {
     ) -> (CancelOutcome, bool) {
         let mut state = self.lock();
         if state.phase == Phase::Terminal {
+            if state.status == TaskStatus::Cancelled {
+                return (CancelOutcome::Cancelled, false);
+            }
             return (
                 CancelOutcome::TooLate {
                     status: state.status,

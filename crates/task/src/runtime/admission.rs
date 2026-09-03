@@ -118,6 +118,7 @@ pub(crate) async fn admit_encoded_root(
     );
     let commit = || -> Result<(), TaskSubmitError> {
         shared.register(&entry)?;
+        shared.metrics.record_started(entry.mode, &entry.origin);
         if root.scheduled {
             shared.push_scheduled(root.due, entry.clone());
         } else {

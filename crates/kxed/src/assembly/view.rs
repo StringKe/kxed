@@ -52,6 +52,11 @@ impl Plugin for RuntimeViewPlugin {
             let events = ctx.state::<EventService>()?;
             let app_state = ctx.app_state();
             let topics = TopicFanout::new();
+            let task_service = ctx.state::<kxed_task::TaskService>().ok();
+            let mut map_settings = crate::map_reduce::MapReduceSettings::default();
+            if let Some(service) = task_service {
+                map_settings.partition_capacity = service.settings().graph_per_root_in_flight;
+            }
             let runtime = compose_runtime(
                 RuntimeComponents {
                     fabric: kernel.fabric.clone(),
@@ -61,7 +66,7 @@ impl Plugin for RuntimeViewPlugin {
                     events,
                     remote_task_rejects: Arc::new(ReceiverRejectMetrics::default()),
                     connection_push_rejects: Arc::new(ReceiverRejectMetrics::default()),
-                    map_reduce: crate::map_reduce::MapReduceRuntime::new(Default::default()),
+                    map_reduce: crate::map_reduce::MapReduceRuntime::new(map_settings),
                 },
                 RuntimeSettings {
                     plugin_state: app_state,

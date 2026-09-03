@@ -4,8 +4,8 @@ mod routing;
 mod runtime;
 
 pub use error::MapReduceError;
-pub(crate) use runtime::MapReduceRuntime;
 pub use runtime::MAX_MAP_REDUCE_DEADLINE_LIMIT;
+pub(crate) use runtime::{MapReduceRuntime, MapReduceSettings};
 
 use serde::de::DeserializeOwned;
 use serde::Serialize;
