@@ -12,7 +12,7 @@ fn repository_with(overrides: &[(&str, serde_json::Value)]) -> ConfigRepository 
 
 #[cfg(feature = "livewire")]
 mod typed_section_contract {
-    use crate::runtime::{LivewireSection, SwitchMode};
+    use crate::plugins::livewire::{LivewireSection, SwitchMode};
     use crate::ConfigError;
     use serde_json::json;
     use std::time::Duration;

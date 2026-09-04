@@ -15,7 +15,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 - `tell` 由条数信用控制；无信用立即返回 `Busy`，不等待业务 handler。
 - `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。deadline 由共享 10ms deadline wheel 驱动判定超时，是「不早于」而不是「不晚于」：落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算。
 - control、Reply 和应用流量分队列调度；普通 batch 在 32 帧、8KiB 或首帧后 1ms 中最先达到的条件触发，`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。
-- 单帧 payload 上限 64KiB，metadata 分段上限 2KiB；metadata 只允许附着在 Task 传输 kind 13 到 25 和 `KIND_LIVEWIRE`（29）上，其他 kind 携带 metadata 会被拒绝。
+- 单帧 payload 上限 64KiB，metadata 分段上限 2KiB；metadata 只允许附着在 Task 传输 kind 13 到 25 和 `KIND_PLUGIN_SESSION`（29）上，其他 kind 携带 metadata 会被拒绝。
 - 成员面使用 chitchat 的 UDP transport，成员真相与 TCP session 状态分离。
 - `AckBatch` 是显式 opt-in QoS（`tell_acked`），不改变默认 tell 的信用语义。
 
@@ -44,7 +44,7 @@ wire kind 定义在 `crates/fabric/src/types.rs`，`0..=31` 为框架保留段�
 | `KIND_RESIDENT_CALL` | 26 | Resident call | `kxed-resident` -> HRW owner | `ask`，`Dest::Node` |
 | `KIND_RESIDENT_NOTIFY` | 27 | Resident notify，at-most-once | `kxed-resident` -> HRW owner | `tell_acked`，`Dest::Node` |
 | `KIND_RESIDENT_RELEASE` | 28 | 接管前向前任索取 release 结论，应答带前任 fence 高水位 | `kxed-resident` -> 前任 owner | `ask`，`Dest::Node` |
-| `KIND_LIVEWIRE` | 29 | Livewire page 跨节点消息代理、WebSocket 中继、上传票据与集群扇出 | facade livewire adapter -> Pinned owner 或每个具备 `PUBLIC_CONNECTIONS` 的活进程 | `ask` / `tell_segmented`，`Dest::Node` |
+| `KIND_PLUGIN_SESSION` | 29 | plugin 拥有的会话流量，当前的占用者是 Livewire page 跨进程消息代理、WebSocket 中继、上传票据与集群扇出 | host 注入的 mesh 实现 -> Pinned owner 或每个具备 `PUBLIC_CONNECTIONS` 的活进程 | `ask` / `tell_segmented`，`Dest::Node` |
 | `KIND_PLACEMENT_VIEW` | 30 | 放置视图指纹的定向推送，供 `agreement_of` 判定新鲜度 | `kxed-fabric` mesh tick -> 每个成员 | `tell`，`Dest::Node`；在应用 mailbox 前被拦截吸收，drain 期间也回答 |
 | `> 31` | 派生 | `#[dispatch]` 远端执行 | facade -> `least_busy()` 选出的 Task executor | `ask`，`Dest::Node` |
 
@@ -79,7 +79,7 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 保留段不会被回收给用户声明：删除这些编号会让 `kxed_core::kind_of` 的派生结果落进 16 到 24，将来实现跨进程 Task status/result/cancel 与 timer 交接时就是 wire 不兼容改动。
 
-Livewire 在 N>1 下仍是「N>1 只增加执行面」的例外，但例外的形式是透明代理而不是 LB 亲和：page 状态保存在渲染它的进程内存中，`N>1` 或显式开启 `livewire.forward.enabled` 时 page token 前 16 hex 编码 `pinned_tag(NodeId, generation)`。非 owner 节点收到请求后按该 tag 用 `KIND_LIVEWIRE` 向 owner 转发 HTTP 消息、双向中继 WebSocket 帧、申请上传票据并广播 push/broadcast/notify，浏览器不需要 sticky session。owner 退出后接入节点返回 `Effect::Remount` 信号，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [`LIVEWIRE.md`](LIVEWIRE.md) 第 8 节。Pinned 内核（`crates/fabric/src/placement.rs` 的 `pinned_tag` / `pinned_resolve`）按 `(NodeId, generation)` 精确匹配、成员加入零扰动，也不受 `fabric.placement.quorum` 约束，因此放置面 degraded 期间 page 继续可用，而页面内的 Resident 调用返回 `Unavailable`。
+Livewire 在 N>1 下仍是「N>1 只增加执行面」的例外，但例外的形式是透明代理而不是 LB 亲和：page 状态保存在渲染它的进程内存中，`N>1` 或显式开启 `livewire.forward.enabled` 时 page token 前 16 hex 编码 `pinned_tag(NodeId, generation)`。非 owner 节点收到请求后按该 tag 用 `KIND_PLUGIN_SESSION` 向 owner 转发 HTTP 消息、双向中继 WebSocket 帧、申请上传票据并广播 push/broadcast/notify，浏览器不需要 sticky session。owner 退出后接入节点返回 `Effect::Remount` 信号，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [`LIVEWIRE.md`](LIVEWIRE.md) 第 8 节。Pinned 内核（`crates/fabric/src/placement.rs` 的 `pinned_tag` / `pinned_resolve`）按 `(NodeId, generation)` 精确匹配、成员加入零扰动，也不受 `fabric.placement.quorum` 约束，因此放置面 degraded 期间 page 继续可用，而页面内的 Resident 调用返回 `Unavailable`。
 
 ## 成员面与放置视图
 

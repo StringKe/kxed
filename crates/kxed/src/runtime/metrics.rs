@@ -4,8 +4,6 @@ use crate::plugin::LifecyclePhase;
 use std::fmt::Write as _;
 use std::sync::atomic::Ordering;
 
-#[cfg(feature = "livewire")]
-pub(crate) mod livewire;
 pub(crate) mod recorder;
 
 impl Runtime {
@@ -141,11 +139,10 @@ impl Runtime {
             .get::<crate::plugins::livewire::LivewireForward>();
         match forward {
             Some(forward) => {
-                output.push_str(&forward.metrics().render());
-                output.push_str(&forward.stage().render());
+                output.push_str(&forward.render_metrics());
             }
             None => {
-                output.push_str(&livewire::idle_metrics());
+                output.push_str(&crate::plugins::livewire::idle_metrics());
             }
         }
     }

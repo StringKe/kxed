@@ -163,7 +163,7 @@ mod slot_parts_tests {
     // router 侧全部 parts 测试都证明不了真实 wire 路径可达。
     use super::slot::HandlerSlot;
     use crate::{AskHandlerError, Bytes, Dest, Envelope, MailboxHandler, Reject};
-    use kxed_fabric::{EnvelopeParts, InboundMode, ReplyParts, KIND_LIVEWIRE};
+    use kxed_fabric::{EnvelopeParts, InboundMode, ReplyParts, KIND_PLUGIN_SESSION};
     use std::future::Future;
     use std::pin::Pin;
     use std::sync::{Arc, Mutex};
@@ -214,7 +214,7 @@ mod slot_parts_tests {
             Envelope {
                 id: 1,
                 corr: 0,
-                kind: KIND_LIVEWIRE,
+                kind: KIND_PLUGIN_SESSION,
                 dest: Dest::Local,
                 payload: Bytes::from_static(b"body"),
                 want_ack: false,
@@ -224,7 +224,7 @@ mod slot_parts_tests {
             },
             Bytes::from_static(b"route-header"),
         )
-        .expect("KIND_LIVEWIRE 允许携带 metadata")
+        .expect("KIND_PLUGIN_SESSION 允许携带 metadata")
     }
 
     #[tokio::test]

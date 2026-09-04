@@ -12,7 +12,7 @@ use kxed::plugins::livewire::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivewirePlugin,
     MountContext, RenderContext,
 };
-use kxed_fabric::{Dest, KIND_LIVEWIRE};
+use kxed_fabric::{Dest, KIND_PLUGIN_SESSION};
 use owner::{ws_peer_fabric, WsOwner};
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -188,7 +188,7 @@ async fn foreign_websocket_is_proxied_to_the_owner_and_pushes_return() {
         });
         peer.tell_segmented(
             Dest::Node(app_node),
-            KIND_LIVEWIRE,
+            KIND_PLUGIN_SESSION,
             bytes::Bytes::from(header.to_string()),
             bytes::Bytes::from(push.to_string()),
         )

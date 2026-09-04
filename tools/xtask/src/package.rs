@@ -96,6 +96,17 @@ const PACKAGES: &[Package] = &[
         dependencies: &["kxed-livewire"],
     },
     Package {
+        name: "kxed-plugin-livewire",
+        path: "plugins/livewire/plugin",
+        dependencies: &[
+            "kxed-core",
+            "kxed-livewire",
+            "kxed-livewire-sdui",
+            "kxed-plugin-authz",
+            "kxed-plugin-security",
+        ],
+    },
+    Package {
         name: "kxed",
         path: "crates/kxed",
         dependencies: &[
@@ -115,6 +126,7 @@ const PACKAGES: &[Package] = &[
             "kxed-plugin-session",
             "kxed-livewire",
             "kxed-livewire-sdui",
+            "kxed-plugin-livewire",
         ],
     },
 ];

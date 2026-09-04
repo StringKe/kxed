@@ -1,6 +1,6 @@
 //! HRW 与 Pinned 共用 blake3 哈希内核，但服务不同的重建假设：
 //! Resident 可以从业务存储重建，加入节点触发的再平衡是正确行为，用 HRW；
-//! Livewire page 不可重建，加入节点必须零扰动，用 Pinned。两者互不复用彼此的函数。
+//! plugin 持有的会话状态不可重建，加入节点必须零扰动，用 Pinned。两者互不复用彼此的函数。
 
 use crate::task_gate::TaskAdmissionGates;
 use crate::types::{NodeCapabilities, NodeId};

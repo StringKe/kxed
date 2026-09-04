@@ -12,17 +12,17 @@ readme = "README.md"
 default = []
 testing = ["kxed-core/testing"]
 auth = ["dep:kxed-plugin-auth"]
-authz = ["auth", "dep:kxed-plugin-authz"]
+authz = ["auth", "dep:kxed-plugin-authz", "kxed-plugin-livewire?/authz"]
 cache = ["dep:kxed-plugin-cache"]
-livewire = ["dep:kxed-livewire"]
-livewire-sdui = ["livewire", "dep:kxed-livewire-sdui"]
+livewire = ["dep:kxed-plugin-livewire"]
+livewire-sdui = ["livewire", "kxed-plugin-livewire/sdui"]
 redis = ["dep:kxed-plugin-redis"]
 redis-rustls = ["redis", "kxed-plugin-redis/rustls"]
 redis-rustls-ring = ["redis", "kxed-plugin-redis/rustls-ring"]
 redis-sentinel = ["redis", "kxed-plugin-redis/sentinel"]
 redis-replicas = ["redis", "kxed-plugin-redis/replicas"]
 redis-unix-sockets = ["redis", "kxed-plugin-redis/unix-sockets"]
-security = ["dep:kxed-plugin-security"]
+security = ["dep:kxed-plugin-security", "kxed-plugin-livewire?/security"]
 session-memory = ["dep:kxed-plugin-session", "kxed-plugin-session/memory-store"]
 session-redis = ["redis", "dep:kxed-plugin-session", "kxed-plugin-session/redis"]
 seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres"]
@@ -43,10 +43,9 @@ kxed-presence = { version = "0.1.0", path = "../../capabilities/presence" }
 kxed-resident = { version = "0.1.0", path = "../../capabilities/resident" }
 kxed-task = { version = "0.1.0", path = "../../capabilities/task" }
 kxed-plugin-cache = { version = "0.1.0", path = "../../plugins/cache", optional = true }
-kxed-livewire = { version = "0.1.0", path = "../../plugins/livewire/engine", optional = true }
-kxed-livewire-sdui = { version = "0.1.0", path = "../../plugins/livewire/sdui", optional = true }
 kxed-plugin-auth = { version = "0.1.0", path = "../../plugins/auth", optional = true }
 kxed-plugin-authz = { version = "0.1.0", path = "../../plugins/authz", optional = true }
+kxed-plugin-livewire = { version = "0.1.0", path = "../../plugins/livewire/plugin", optional = true }
 kxed-plugin-redis = { version = "0.1.0", path = "../../plugins/redis", optional = true }
 kxed-plugin-security = { version = "0.1.0", path = "../../plugins/security", optional = true }
 kxed-plugin-seaorm = { version = "0.1.0", path = "../../plugins/seaorm", optional = true, default-features = false }

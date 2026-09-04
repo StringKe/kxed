@@ -169,7 +169,7 @@ async fn inbound_relay_lands_on_local_pages_without_echo() {
     let header = r#"{"version":1,"epoch":[0,0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null}"#;
     peer.tell_segmented(
         kxed_fabric::Dest::Node(target),
-        kxed_fabric::KIND_LIVEWIRE,
+        kxed_fabric::KIND_PLUGIN_SESSION,
         bytes::Bytes::from(header),
         bytes::Bytes::from(serde_json::to_vec(&relay).unwrap()),
     )
@@ -282,7 +282,7 @@ async fn inbound_notify_and_action_execute_on_the_owner() {
         async move {
             peer.ask_segmented(
                 kxed_fabric::Dest::Node(target),
-                kxed_fabric::KIND_LIVEWIRE,
+                kxed_fabric::KIND_PLUGIN_SESSION,
                 bytes::Bytes::from(header),
                 bytes::Bytes::from(payload),
                 Duration::from_secs(5),

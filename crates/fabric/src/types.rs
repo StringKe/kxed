@@ -56,7 +56,10 @@ pub const KIND_TASK_CRON_SEEN_HANDOFF: u16 = 25;
 pub const KIND_RESIDENT_CALL: u16 = 26;
 pub const KIND_RESIDENT_NOTIFY: u16 = 27;
 pub const KIND_RESIDENT_RELEASE: u16 = 28;
-pub const KIND_LIVEWIRE: u16 = 29;
+/// plugin 拥有的会话流量。Fabric 只保证三条通用属性，不认识任何 plugin 的报文语义：
+/// 承载它的进程必须具备 `PUBLIC_CONNECTIONS`；drain 期间继续放行以服务既有会话，
+/// 新建由业务层自己拒；路由头允许走独立的 metadata 段。
+pub const KIND_PLUGIN_SESSION: u16 = 29;
 /// 放置视图指纹的定向推送：mesh 每 tick 在 TCP session 上把本机 digest 推给每个 peer，
 /// 让 agreement 只数「一个 TTL 内经 TCP 证实过」的对端，而不是 gossip 缓存副本。
 pub const KIND_PLACEMENT_VIEW: u16 = 30;
@@ -306,7 +309,7 @@ pub const fn is_bulk_fanout_kind(kind: u16) -> bool {
 /// accepting 绕过闸门，拓宽会静默改变 26/27/28 的 admission 语义。
 #[doc(hidden)]
 pub const fn allows_metadata_kind(kind: u16) -> bool {
-    is_task_transport_kind(kind) || kind == KIND_LIVEWIRE
+    is_task_transport_kind(kind) || kind == KIND_PLUGIN_SESSION
 }
 
 pub type NodeCapabilities = kxed_core::ProcessCapabilities;

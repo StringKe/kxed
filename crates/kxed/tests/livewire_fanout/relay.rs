@@ -29,7 +29,7 @@ fn tell_relay(peer: &kxed_fabric::FabricHandle, target: kxed_fabric::NodeId, bod
     let header = r#"{"version":1,"epoch":[0,0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null}"#;
     peer.tell_segmented(
         kxed_fabric::Dest::Node(target),
-        kxed_fabric::KIND_LIVEWIRE,
+        kxed_fabric::KIND_PLUGIN_SESSION,
         bytes::Bytes::from(header),
         bytes::Bytes::from(serde_json::to_vec(body).unwrap()),
     )

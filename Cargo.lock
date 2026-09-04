@@ -2078,12 +2078,11 @@ dependencies = [
  "kxed-core",
  "kxed-event",
  "kxed-fabric",
- "kxed-livewire",
- "kxed-livewire-sdui",
  "kxed-macros",
  "kxed-plugin-auth",
  "kxed-plugin-authz",
  "kxed-plugin-cache",
+ "kxed-plugin-livewire",
  "kxed-plugin-redis",
  "kxed-plugin-seaorm",
  "kxed-plugin-security",
@@ -2313,6 +2312,27 @@ version = "0.1.0"
 dependencies = [
  "kxed-core",
  "moka",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "kxed-plugin-livewire"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "const-hex",
+ "futures-util",
+ "humantime-serde",
+ "kxed-core",
+ "kxed-livewire",
+ "kxed-livewire-sdui",
+ "kxed-plugin-authz",
+ "kxed-plugin-security",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tokio",

@@ -39,6 +39,8 @@ Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bound
 
 `KIND_JOB_STEAL` 是保留 kind，没有生产者。
 
+`KIND_PLUGIN_SESSION`（29）是保留段里唯一留给 plugin 会话流量的槽位。Fabric 只对它保证三条通用属性：承载它的进程必须具备 `PUBLIC_CONNECTIONS`；drain 期间继续放行以服务既有会话，新建由业务层自己拒；路由头允许走独立的 metadata 段。Fabric 不认识占用它的 plugin 的报文语义，plugin 侧自己声明同一个编号并用编译期断言与这里绑定。
+
 ## 容量
 
 全部是编译期常量，不走配置：单帧 payload 上限 64 KiB、metadata 上限 2 KiB；应用入站队列 256；ask 与 ack 各 1024 槽；控制队列 32、回复队列 1024；初始信用 256、信用批 32；批量发送 32 帧或 8 KiB 先到为准；集群上限 32 个节点。

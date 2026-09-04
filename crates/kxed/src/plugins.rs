@@ -16,7 +16,9 @@ pub mod cache {
 }
 
 #[cfg(feature = "livewire")]
-pub mod livewire;
+pub mod livewire {
+    pub use kxed_plugin_livewire::*;
+}
 
 #[cfg(feature = "redis")]
 pub mod redis {

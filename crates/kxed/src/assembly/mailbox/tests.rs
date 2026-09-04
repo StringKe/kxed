@@ -40,7 +40,7 @@ fn registered_tell_parts_kind_receives_full_metadata_and_payload() {
     let seen_write = seen.clone();
     router
         .register_tell_parts(
-            kxed_fabric::KIND_LIVEWIRE,
+            kxed_fabric::KIND_PLUGIN_SESSION,
             PluginId::of::<Owner>(),
             move |parts| {
                 let (env, metadata) = parts.into_parts();
@@ -51,10 +51,13 @@ fn registered_tell_parts_kind_receives_full_metadata_and_payload() {
         .expect("register tell_parts");
 
     let parts = EnvelopeParts::segmented(
-        envelope(kxed_fabric::KIND_LIVEWIRE, Bytes::from_static(b"payload")),
+        envelope(
+            kxed_fabric::KIND_PLUGIN_SESSION,
+            Bytes::from_static(b"payload"),
+        ),
         Bytes::from_static(b"metadata"),
     )
-    .expect("segmented parts allowed for KIND_LIVEWIRE");
+    .expect("segmented parts allowed for KIND_PLUGIN_SESSION");
 
     router
         .admit_parts(InboundMode::LocalTell, &parts)
@@ -71,7 +74,7 @@ async fn registered_ask_parts_kind_receives_full_metadata_and_payload() {
     let mut router = bare_router();
     router
         .register_ask_parts(
-            kxed_fabric::KIND_LIVEWIRE,
+            kxed_fabric::KIND_PLUGIN_SESSION,
             PluginId::of::<Owner>(),
             |parts| {
                 Box::pin(async move {
@@ -85,12 +88,12 @@ async fn registered_ask_parts_kind_receives_full_metadata_and_payload() {
 
     let parts = EnvelopeParts::segmented(
         envelope(
-            kxed_fabric::KIND_LIVEWIRE,
+            kxed_fabric::KIND_PLUGIN_SESSION,
             Bytes::from_static(b"ask-payload"),
         ),
         Bytes::from_static(b"ask-metadata"),
     )
-    .expect("segmented parts allowed for KIND_LIVEWIRE");
+    .expect("segmented parts allowed for KIND_PLUGIN_SESSION");
 
     router
         .admit_parts(InboundMode::LocalAsk, &parts)
@@ -134,12 +137,12 @@ async fn unregistered_kind_with_metadata_keeps_original_reject_behavior() {
 #[test]
 fn same_kind_may_register_in_both_ask_and_tell_parts_tables() {
     let mut router = bare_router();
-    let kind = kxed_fabric::KIND_LIVEWIRE;
+    let kind = kxed_fabric::KIND_PLUGIN_SESSION;
     let parts = EnvelopeParts::segmented(
         envelope(kind, Bytes::from_static(b"payload")),
         Bytes::from_static(b"metadata"),
     )
-    .expect("segmented parts allowed for KIND_LIVEWIRE");
+    .expect("segmented parts allowed for KIND_PLUGIN_SESSION");
 
     router
         .register_tell_parts(kind, PluginId::of::<Owner>(), |_parts| Ok(()))
@@ -165,7 +168,10 @@ fn same_kind_may_register_in_both_ask_and_tell_parts_tables() {
 fn metadata_larger_than_max_metadata_is_rejected_before_reaching_the_router() {
     let oversized = Bytes::from(vec![0_u8; MAX_METADATA + 1]);
     let result = EnvelopeParts::segmented(
-        envelope(kxed_fabric::KIND_LIVEWIRE, Bytes::from_static(b"payload")),
+        envelope(
+            kxed_fabric::KIND_PLUGIN_SESSION,
+            Bytes::from_static(b"payload"),
+        ),
         oversized,
     );
     assert_eq!(result.err(), Some(Reject::TooLarge));

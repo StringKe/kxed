@@ -3,13 +3,9 @@ use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::sync::watch;
 
-#[cfg(feature = "livewire")]
-pub(crate) mod livewire;
 mod residents;
 mod tasks;
 
-#[cfg(feature = "livewire")]
-pub(crate) use livewire::LivewireSection;
 pub(crate) use residents::ResidentsSection;
 pub(crate) use tasks::{validate_task_concurrency, TasksSection};
 pub use tasks::{

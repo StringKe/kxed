@@ -21,7 +21,7 @@
 application -> kxed facade -> kxed-livewire -> kxed public plugin and transport contracts
 ```
 
-engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> kxed-livewire -> kxed` 的 Cargo cycle；第三方依赖按成熟度和维护状态选择。facade adapter 把公开 HTTP、WebSocket、Identity、Presence、topic、push 和 plugin lifecycle host contract 注入 engine。engine 继续与 Fabric 解耦；facade adapter 通过 Fabric 的 Pinned tag 归址与 `KIND_LIVEWIRE` 消息面完成跨节点代理与重挂，见「多进程与部署」和「kxed 通用接缝」。
+engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> kxed-livewire -> kxed` 的 Cargo cycle；第三方依赖按成熟度和维护状态选择。facade adapter 把公开 HTTP、WebSocket、Identity、Presence、topic、push 和 plugin lifecycle host contract 注入 engine。engine 继续与 Fabric 解耦；facade adapter 通过 Fabric 的 Pinned tag 归址与 `KIND_PLUGIN_SESSION` 消息面完成跨节点代理与重挂，见「多进程与部署」和「kxed 通用接缝」。
 
 ## 2. 固定边界
 
@@ -316,8 +316,8 @@ pinned tag 是固定 context 的 blake3 派生值，没有完整性绑定：任�
 
 当网关或轮询负载均衡把后续请求打到非 owner 节点时，facade 自动进行 Locality 判定并透明代理：
 
-1. **HTTP 消息转发**：外来节点通过 Fabric `KIND_LIVEWIRE`（kind 29）segmented 帧向 owner 节点发起 `ask_owner(Message)`；大报文通过两阶段分段流式传输（stream stage）；owner 执行 handler 并将 morph 结果返回给代理节点输出给浏览器。
-2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `KIND_LIVEWIRE` 的 `Connect`/`Message` ask 与回推 tell 在 mesh 上双向代理客户端帧与服务端 response/push 流。
+1. **HTTP 消息转发**：外来节点通过 Fabric `KIND_PLUGIN_SESSION`（kind 29）segmented 帧向 owner 节点发起 `ask_owner(Message)`；大报文通过两阶段分段流式传输（stream stage）；owner 执行 handler 并将 morph 结果返回给代理节点输出给浏览器。
+2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `KIND_PLUGIN_SESSION` 的 `Connect`/`Message` ask 与回推 tell 在 mesh 上双向代理客户端帧与服务端 response/push 流。
 3. **上传三段式**：外来节点收到 `POST /_livewire/upload` 时，首先向 owner 节点申请票据（`UploadAuth` 校验 page/CSRF/revision 凭据）；凭据合法后在本机调用 `UploadHandler` 将文件字节写入全集群共享存储；最后向 owner 发起 `UploadCommit` 挂载已上传文件。原始文件字节永不过 mesh，mesh 只传输凭据、票据和摘要。
 4. **集群扇出**：`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递。跨节点 relay 是尽力而为的 tell，不 ack、不重传：发送侧对端 peer credit 耗尽时整帧丢弃，`LwRelay` 携带按 `(NodeId, Topic)` 递增的 `seq`，接收侧发现 `seq` 不连续即判定发生过丢帧，在本地投递前先补一条 `livewire:realtime-lagged` effect 帧，语义与本机 broadcast lagging 一致。分块帧在接入节点重组成整条消息后才投递给浏览器；通道满或组装冲突同样整条丢弃并补 `livewire:realtime-lagged`，不会出现半份组装。owner 回推的帧携带接入节点 epoch，接入节点校验后才投递。`notify` 与 `notification_action` 不广播：按 session token 的 pinned tag 单跳 `ask` 归属节点，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`、不重试、不广播。
 

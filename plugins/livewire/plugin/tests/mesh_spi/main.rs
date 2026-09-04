@@ -1,0 +1,203 @@
+//! 跨进程 SPI 的合同：host 注入的 `LivewireMesh` 是 plugin 判定集群形态、铸造归址
+//! token 与 fail-closed 的唯一依据。整组用例不链接 facade 也不链接 Fabric，
+//! 依赖方向因此由能否编译并跑通来证明，而不是由声明来证明。
+
+mod scripted;
+
+use kxed_core::testing::PluginHarness;
+use kxed_livewire::LivewireRuntime;
+use kxed_plugin_livewire::{LivewireForward, LivewirePlugin, MountError, Viewer};
+use scripted::{plugin, FailAfterLivewire, Neighbour, ScriptedMesh, Timeline, PINNED_TAG};
+use std::sync::{Arc, Mutex};
+
+async fn mint_token(runtime: &LivewireRuntime) -> String {
+    runtime
+        .mount("/probe", None, Viewer::anonymous())
+        .await
+        .expect("mount the probe page")
+        .page
+}
+
+fn timeline() -> Timeline {
+    Arc::new(Mutex::new(Vec::new()))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_clustered_host_mesh_turns_the_forwarder_on() {
+    let mut running = PluginHarness::new()
+        .state(ScriptedMesh::clustered().installed())
+        .plugin(plugin())
+        .boot()
+        .await
+        .expect("boot livewire against a scripted mesh");
+
+    running
+        .require_state::<LivewireForward>()
+        .expect("forward auto resolves on once the host reports a cluster");
+    let status = running
+        .status::<LivewirePlugin>()
+        .expect("livewire reports a readiness status");
+    assert!(status.ready, "{status:?}");
+    assert_eq!(status.failure_count, 0, "{status:?}");
+    assert_eq!(running.ws_route_paths(), ["/_livewire"]);
+
+    running.shutdown().await.expect("shutdown livewire");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_single_process_host_mesh_keeps_the_forwarder_out_of_state() {
+    let mut running = PluginHarness::new()
+        .state(ScriptedMesh::single_process().installed())
+        .plugin(plugin())
+        .boot()
+        .await
+        .expect("boot livewire against a single process mesh");
+
+    assert!(
+        running.state::<LivewireForward>().is_none(),
+        "N=1 不该付出转发器的代价"
+    );
+    running
+        .require_state::<LivewireRuntime>()
+        .expect("the page runtime is available either way");
+
+    running.shutdown().await.expect("shutdown livewire");
+}
+
+/// 归址证据：token 前缀必须是 host 报告的 incarnation 标签，进程换代之后旧 token
+/// 才解析不到任何存活进程。没有 host 注入这一层，前缀就退化成纯随机。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn page_tokens_carry_the_incarnation_the_host_reported() {
+    let pinned = plugin();
+    let pinned_runtime = pinned.runtime();
+    let mut running = PluginHarness::new()
+        .state(ScriptedMesh::clustered().installed())
+        .plugin(pinned)
+        .boot()
+        .await
+        .expect("boot the clustered host");
+    let token = mint_token(&pinned_runtime).await;
+    running
+        .shutdown()
+        .await
+        .expect("shutdown the clustered host");
+
+    assert_eq!(token.len(), 48, "{token}");
+    assert_eq!(&token[..16], const_hex::encode(PINNED_TAG), "{token}");
+
+    let local = plugin();
+    let local_runtime = local.runtime();
+    let mut running = PluginHarness::new()
+        .state(ScriptedMesh::single_process().installed())
+        .plugin(local)
+        .boot()
+        .await
+        .expect("boot the single process host");
+    let token = mint_token(&local_runtime).await;
+    running
+        .shutdown()
+        .await
+        .expect("shutdown the single process host");
+
+    assert_eq!(token.len(), 32, "{token}");
+}
+
+/// Pinned 放置下任何进程都可能成为 owner：接不了公开连接的进程铸造的 token
+/// 对全集群永远失效，因此转发必须在 build 期就把进程拒停。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn forward_without_public_connections_fails_the_boot_closed() {
+    let timeline = timeline();
+    let boot = PluginHarness::new()
+        .state(
+            ScriptedMesh::clustered()
+                .without_public_connections()
+                .installed(),
+        )
+        .plugin(Neighbour(timeline.clone()))
+        .plugin(plugin())
+        .boot()
+        .await;
+
+    let error = match boot {
+        Ok(mut running) => {
+            running.shutdown().await.ok();
+            panic!("a host without public connections must not start livewire forward");
+        }
+        Err(error) => error.to_string(),
+    };
+    assert!(error.contains("PUBLIC_CONNECTIONS"), "{error}");
+    assert!(error.contains("livewire.forward"), "{error}");
+    assert_eq!(
+        timeline.lock().expect("timeline").as_slice(),
+        ["neighbour.build"],
+        "build 期拒绝必须停在任何 plugin start 之前"
+    );
+}
+
+/// rollback 证据：Livewire 已经完成 start 之后邻居失败，它必须被回收到排干状态，
+/// 而不是把一个还在接受挂载的 page runtime 留在失败的进程里。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_start_failure_behind_livewire_rolls_the_page_runtime_back() {
+    let timeline = timeline();
+    let livewire = plugin();
+    let runtime = livewire.runtime();
+    let boot = PluginHarness::new()
+        .state(ScriptedMesh::clustered().installed())
+        .plugin(Neighbour(timeline.clone()))
+        .plugin(livewire)
+        .plugin(FailAfterLivewire)
+        .boot()
+        .await;
+
+    match boot {
+        Ok(mut running) => {
+            running.shutdown().await.ok();
+            panic!("the scripted start failure must fail the boot");
+        }
+        Err(error) => assert!(
+            error.to_string().contains("scripted start failure"),
+            "{error}"
+        ),
+    }
+
+    assert_eq!(
+        timeline.lock().expect("timeline").as_slice(),
+        ["neighbour.build", "neighbour.start", "neighbour.shutdown"]
+    );
+    assert_eq!(
+        runtime
+            .mount("/probe", None, Viewer::anonymous())
+            .await
+            .err(),
+        Some(MountError::Draining)
+    );
+}
+
+/// shutdown 证据：`livewire-page-sweep` 与 `livewire-attach-reaper` 属于本 plugin
+/// 的 task group，shutdown 必须在 harness 的超时内 join 完它们并排干 page runtime。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn shutdown_joins_the_plugin_tasks_and_drains_the_page_runtime() {
+    let livewire = plugin();
+    let runtime = livewire.runtime();
+    let mut running = PluginHarness::new()
+        .state(ScriptedMesh::clustered().installed())
+        .plugin(livewire)
+        .boot()
+        .await
+        .expect("boot livewire");
+    mint_token(&runtime).await;
+
+    running
+        .shutdown()
+        .await
+        .expect("shutdown joins plugin tasks");
+
+    assert!(running.is_shutdown());
+    assert_eq!(
+        runtime
+            .mount("/probe", None, Viewer::anonymous())
+            .await
+            .err(),
+        Some(MountError::Draining)
+    );
+}

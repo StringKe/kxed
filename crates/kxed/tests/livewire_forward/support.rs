@@ -167,7 +167,7 @@ impl MailboxHandler for ScriptedOwner {
     fn on_tell(&self, _env: Envelope) {}
 
     // trait 默认实现对非空 metadata 的 parts 一律 NoRoute；脚本 owner 必须显式
-    // 放行 KIND_LIVEWIRE 的 segmented 帧，等价于 mailbox router 的 parts 表。
+    // 放行 KIND_PLUGIN_SESSION 的 segmented 帧，等价于 mailbox router 的 parts 表。
     fn admit_parts(
         &self,
         _mode: InboundMode,

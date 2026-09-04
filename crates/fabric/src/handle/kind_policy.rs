@@ -18,7 +18,7 @@ pub(super) fn required_capability(kind: u16) -> Option<NodeCapabilities> {
         | KIND_CONNECTION_PUSH
         | KIND_BROADCAST_EVENT
         | KIND_CONNECTION_EVENT
-        | KIND_LIVEWIRE => Some(NodeCapabilities::PUBLIC_CONNECTIONS),
+        | KIND_PLUGIN_SESSION => Some(NodeCapabilities::PUBLIC_CONNECTIONS),
         _ => None,
     }
 }
@@ -50,9 +50,9 @@ pub(super) fn kind_is_accepted(accepting: bool, gates: TaskAdmissionGates, kind:
         }
         Some(_) => false,
         None if is_task_transport_kind(kind) => true,
-        // drain 期间仍服务既有 page，只拒新 mount；不挂 INTERNAL_WORK，
-        // 否则 livewire 可用性会变成 Task 准入策略的函数。
-        None if kind == KIND_LIVEWIRE => true,
+        // drain 期间仍服务既有会话，只拒新建；不挂 INTERNAL_WORK，
+        // 否则会话面的可用性会变成 Task 准入策略的函数。
+        None if kind == KIND_PLUGIN_SESSION => true,
         // 放置探针在 drain 期间也必须回答，否则对端会因为收不到本机指纹
         // 把本机踢出 agreement，退出中的进程反过来把整个集群推进 degraded。
         None if kind == KIND_PLACEMENT_VIEW => true,
@@ -136,7 +136,7 @@ mod tests {
     }
 
     #[test]
-    fn resident_and_livewire_kinds_have_exact_capability_policy() {
+    fn resident_and_plugin_session_kinds_have_exact_capability_policy() {
         for kind in [
             KIND_RESIDENT_CALL,
             KIND_RESIDENT_NOTIFY,
@@ -148,7 +148,7 @@ mod tests {
             );
         }
         assert_eq!(
-            required_capability(KIND_LIVEWIRE),
+            required_capability(KIND_PLUGIN_SESSION),
             Some(NodeCapabilities::PUBLIC_CONNECTIONS)
         );
     }
@@ -177,17 +177,17 @@ mod tests {
     }
 
     #[test]
-    fn livewire_kind_stays_accepted_during_drain_without_internal_work_gate() {
-        assert_eq!(task_gate_for_kind(KIND_LIVEWIRE), None);
+    fn plugin_session_kind_stays_accepted_during_drain_without_internal_work_gate() {
+        assert_eq!(task_gate_for_kind(KIND_PLUGIN_SESSION), None);
         assert!(kind_is_accepted(
             false,
             TaskAdmissionGates::CLOSED,
-            KIND_LIVEWIRE
+            KIND_PLUGIN_SESSION
         ));
         assert!(kind_is_accepted(
             true,
             TaskAdmissionGates::OPEN,
-            KIND_LIVEWIRE
+            KIND_PLUGIN_SESSION
         ));
     }
 

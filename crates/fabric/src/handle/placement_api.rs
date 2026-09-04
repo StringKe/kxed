@@ -167,8 +167,8 @@ impl FabricHandle {
         }
     }
 
-    /// 是否把本机纳入放置候选集。默认 false：只有真正装了 Resident/Livewire
-    /// runtime 的进程才应当被 HRW/Pinned 选中。
+    /// 是否把本机纳入放置候选集。默认 false：只有真正装了 Resident runtime 或
+    /// 有状态会话 plugin 的进程才应当被 HRW/Pinned 选中。
     #[doc(hidden)]
     pub fn set_resident_hosting(&self, hosting: bool) {
         self.inner
