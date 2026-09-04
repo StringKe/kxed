@@ -95,8 +95,9 @@ impl fmt::Display for NodeId {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub struct Uid(pub Bytes);
+/// `Uid` 与 `Reject` 由 kxed-core 拥有，Fabric 与 handler 共用同一个定义，
+/// 使 handler 错误映射不必反向依赖 Fabric。
+pub use kxed_core::{Reject, Uid};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TopicId(pub Bytes);
@@ -113,15 +114,6 @@ pub enum Dest {
     Node(NodeId),
     User(Uid),
     Topic(TopicId),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reject {
-    Busy,
-    Closed,
-    PeerDead,
-    NoRoute,
-    TooLarge,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

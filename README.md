@@ -75,7 +75,7 @@ Task、result dispatch、Event 和客户端通知是不同生命周期。Task �
 
 Fabric 是 plugin 系统下方的执行底座，不是 plugin。`FabricKernel` 在 plugin lifecycle 前启动，向框架内建组件提供 bounded mailbox、成员、session、路由和 backpressure，并在全部 plugin 停止后才关闭。Fabric 没有 plugin identity，不进入依赖图，也不出现在 `Running::plugin_statuses()`。
 
-业务扩展可以实现 `kxed::plugin::Plugin`，通过 `App::plugin(...)` 注册。不使用 facade 的应用可以直接依赖 `kxed-core`，实现同一个 Plugin contract 并建立自己的组合根。依赖图支持 concrete plugin dependency 和 typed capability dependency；生命周期固定为：
+业务扩展可以实现 `kxed::plugin::Plugin`，通过 `App::plugin(...)` 注册。不使用 facade 的应用可以直接依赖 `kxed-core`，实现同一个 Plugin contract 并建立自己的组合根。`kxed-core` 同时拥有 handler 合同：plugin 用 `http_transform` 加 `merge_main` 挂 HTTP 路由，handler 取 `AppCtx` 返回 `AppErr`；用 framework state 里的 `WsRoutes` 注册签名为 `Fn(Ws)` 的 WebSocket handler。依赖图支持 concrete plugin dependency 和 typed capability dependency；生命周期固定为：
 
 ```text
 dependencies -> build -> start -> ready -> admission

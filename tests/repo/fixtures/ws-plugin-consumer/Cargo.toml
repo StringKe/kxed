@@ -1,0 +1,16 @@
+[package]
+name = "kxed-ws-plugin-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+bytes = "1"
+futures-util = "0.3"
+http-body-util = "0.1"
+kxed-core = { version = "=0.1.0", features = ["testing"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync"] }
+tokio-tungstenite = "0.26"
+tower = { version = "0.5", features = ["util"] }

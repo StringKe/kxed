@@ -1,0 +1,47 @@
+use crate::{Identity, Reject, RequestContext, Uid};
+use bytes::Bytes;
+use futures_util::future::BoxFuture;
+use std::sync::Arc;
+
+/// 连接对 handler 暴露的写入面。kernel 只描述能力，实现由 facade 在真实 runtime 上提供，
+/// 第三方 plugin 因此能只依赖 kxed-core 写出完整的 WebSocket handler。异步方法返回
+/// `BoxFuture` 以保持 object-safe，泛型 event 发送留在 facade 扩展 trait。
+pub trait ConnectionSink: Send + Sync + 'static {
+    fn request_context(&self) -> Option<&RequestContext>;
+
+    fn send_bytes(&self, bytes: Bytes) -> Result<(), Reject>;
+
+    fn send_text(&self, text: String) -> Result<(), Reject>;
+
+    /// 唯一的等待型发送。实现必须同时受有界超时与连接 termination 收口，不允许无限等待。
+    fn send_text_wait(&self, text: String) -> BoxFuture<'_, Result<(), Reject>>;
+
+    fn bind(&self, uid: Uid) -> Result<(), Reject>;
+
+    fn unbind(&self) -> Result<(), Reject>;
+
+    fn join(&self, topic: &str) -> Result<(), Reject>;
+
+    fn leave(&self, topic: &str) -> Result<(), Reject>;
+
+    fn close(&self) -> Result<(), Reject>;
+
+    /// 请求终止连接，实现必须幂等。
+    fn terminate(&self);
+
+    fn is_terminated(&self) -> bool;
+
+    fn identity(&self) -> Option<Arc<Identity>> {
+        self.request_context()?.identity()
+    }
+}
+
+impl dyn ConnectionSink {
+    /// 泛型取 state 无法进入 object-safe trait，作为 `dyn` 的固有方法提供。
+    pub fn state<T>(&self) -> Option<Arc<T>>
+    where
+        T: Send + Sync + 'static,
+    {
+        self.request_context()?.state::<T>()
+    }
+}

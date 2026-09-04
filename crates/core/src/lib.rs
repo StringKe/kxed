@@ -1,14 +1,18 @@
 //! kxed facade 与官方 plugin 共用的 framework kernel。
-//! 负责配置、进程能力、plugin SPI、lifecycle、health 和 task ownership。
+//! 负责配置、进程能力、plugin SPI、lifecycle、health、task ownership，
+//! 以及 handler 上下文、错误类型与 WebSocket transport 合同。
 
 mod capability;
 mod config;
 mod execution;
+mod handler;
 mod kind;
 pub mod plugin;
 mod request;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+mod transport;
+mod wire;
 
 pub use capability::{ProcessCapabilities, ProcessTopology};
 
@@ -17,9 +21,15 @@ pub use config::{
 };
 #[doc(hidden)]
 pub use execution::{execution_origin, within_execution_origin, ExecutionOrigin};
+pub use handler::{AppCtx, AppErr};
 #[doc(hidden)]
 pub use kind::kind_of;
 pub use request::{
     Identity, IdentityError, IdentitySetError, RequestContext, MAX_IDENTITY_METADATA_ENTRIES,
     MAX_IDENTITY_METADATA_KEY_BYTES, MAX_IDENTITY_METADATA_VALUE_BYTES,
 };
+pub use transport::{
+    is_reserved_http_path, ConnectionSink, Ws, WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes,
+    RESERVED_HTTP_PATHS,
+};
+pub use wire::{Reject, Uid};

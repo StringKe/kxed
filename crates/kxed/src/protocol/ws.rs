@@ -1,95 +1,27 @@
-use crate::{wait_for_watch, AppErr, ConnCtx, Event, Reject, Uid};
-use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
-use axum::http::StatusCode;
-use bytes::Bytes;
-use futures_util::StreamExt;
-use tokio::sync::watch;
+use crate::{
+    event_json_reject, event_json_result, validated_websocket_text, Event, EventJsonError, Reject,
+};
+use kxed_core::ConnectionSink;
 
-pub struct Ws {
-    pub(crate) stream: futures_util::stream::SplitStream<WebSocket>,
-    pub(crate) ctx: ConnCtx,
-    pub(crate) shutdown: watch::Receiver<bool>,
+/// `Ws` 与 `WsFrame` 由 kxed-core 拥有：只依赖 kernel 的 plugin 也能写出完整的
+/// WebSocket handler，写入面走 `Ws` 自带的 `ConnectionSink`。
+pub use kxed_core::{Ws, WsFrame};
+
+/// `Event` 属于 capability crate，进不了 kernel 的 `Ws`：facade 用扩展 trait 补回
+/// 类型化 Event 发送，编码与超限判定沿用 `ConnCtx::send` 的同一条 WebSocket 路径。
+pub trait WsExt {
+    fn send<E: Event>(&self, event: E) -> std::result::Result<(), Reject>;
 }
 
-impl Ws {
-    pub async fn recv(&mut self) -> std::result::Result<Option<WsFrame>, AppErr> {
-        if self.ctx.inner.termination.is_requested() {
-            tokio::task::yield_now().await;
-            return Ok(None);
+impl WsExt for Ws {
+    fn send<E: Event>(&self, event: E) -> std::result::Result<(), Reject> {
+        let sink: &dyn ConnectionSink = self.sink().as_ref();
+        // 先判 termination：连接已关时不为一次注定丢弃的编码付出代价。
+        if sink.is_terminated() {
+            return Err(Reject::Closed);
         }
-        loop {
-            let message = tokio::select! {
-                _ = wait_for_watch(&mut self.shutdown) => {
-                    self.ctx.inner.terminate();
-                    return Ok(None);
-                }
-                message = self.stream.next() => message,
-            };
-            match message {
-                Some(Ok(Message::Text(text))) => return Ok(Some(WsFrame::Text(text))),
-                Some(Ok(Message::Binary(bytes))) => return Ok(Some(WsFrame::Binary(bytes))),
-                Some(Ok(Message::Close(_))) | None => {
-                    self.ctx.inner.terminate();
-                    return Ok(None);
-                }
-                Some(Ok(Message::Ping(_))) | Some(Ok(Message::Pong(_))) => continue,
-                Some(Err(error)) => {
-                    self.ctx.inner.terminate();
-                    return Err(AppErr::message(error.to_string()));
-                }
-            }
-        }
-    }
-
-    pub fn send<E: Event>(&self, event: E) -> std::result::Result<(), Reject> {
-        self.ctx.send(event)
-    }
-
-    pub fn send_bytes(&self, bytes: Bytes) -> std::result::Result<(), Reject> {
-        self.ctx.send_bytes(bytes)
-    }
-
-    pub fn send_text(&self, text: impl Into<String>) -> std::result::Result<(), Reject> {
-        self.ctx.send_text(text)
-    }
-
-    /// 唯一的等待型发送：等待最多 1 秒，超时返回 `Busy`，连接 terminate 时立即返回 `Closed`。
-    pub async fn send_text_wait(&self, text: impl Into<String>) -> std::result::Result<(), Reject> {
-        self.ctx.inner.send_text_wait(text.into()).await
-    }
-
-    pub fn bind(&self, uid: Uid) -> std::result::Result<(), Reject> {
-        self.ctx.bind(uid)
-    }
-
-    pub fn unbind(&self) -> std::result::Result<(), Reject> {
-        self.ctx.unbind()
-    }
-
-    pub fn join(&self, topic: &str) -> std::result::Result<(), Reject> {
-        self.ctx.join(topic)
-    }
-
-    pub fn leave(&self, topic: &str) -> std::result::Result<(), Reject> {
-        self.ctx.leave(topic)
-    }
-
-    pub fn close(&self) -> std::result::Result<(), Reject> {
-        self.ctx.close()
-    }
-}
-
-pub enum WsFrame {
-    Text(Utf8Bytes),
-    Binary(Bytes),
-}
-
-impl WsFrame {
-    pub fn json<T: serde::de::DeserializeOwned>(&self) -> std::result::Result<T, AppErr> {
-        match self {
-            Self::Text(text) => serde_json::from_str(text.as_str()),
-            Self::Binary(bytes) => serde_json::from_slice(bytes),
-        }
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))
+        let json = event_json_result(E::KIND, &event).map_err(EventJsonError::reject)?;
+        let text = validated_websocket_text(json, || {}).map_err(event_json_reject)?;
+        sink.send_text(text.as_str().to_owned())
     }
 }

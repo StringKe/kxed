@@ -38,10 +38,7 @@ impl Running {
     }
 
     pub fn app_ctx(&self) -> AppCtx {
-        AppCtx {
-            runtime: Arc::downgrade(&self.runtime),
-            request: None,
-        }
+        AppCtx::new(self.runtime.plugin_state.clone())
     }
 
     pub fn state<T>(&self) -> Option<Arc<T>>

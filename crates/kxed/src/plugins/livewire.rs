@@ -167,9 +167,7 @@ impl Plugin for LivewirePlugin {
         let routes = ctx.state::<PluginRoutes>()?;
         routes.ws_with_get(
             &self.endpoint,
-            move |socket, connection| {
-                socket::websocket(socket, connection, runtime.clone(), slot.clone())
-            },
+            move |socket| socket::websocket(socket, runtime.clone(), slot.clone()),
             // limits 只有 build 期拿得到：GET 是浏览器唯一的能力发现入口，
             // 不返回它浏览器只能按硬编码常量截断请求。
             move |_request| {

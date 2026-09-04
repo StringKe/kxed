@@ -124,7 +124,7 @@ pub(crate) use connection::{
     create_connection, validate_binary_frame, ConnInner, ConnectionOwnerGuard,
     ConnectionTermination, ConnectionWire, TopicSink,
 };
-pub use context::AppCtx;
+pub use context::{AppCtx, AppCtxExt};
 pub(crate) use context::{HttpRequestBody, HttpRequestGuard};
 pub(crate) use events::{
     broadcast_with_runtime, event_frame, event_json_category, event_json_reject,
@@ -162,16 +162,16 @@ pub(crate) use protocol::{
 #[cfg(test)]
 pub(crate) use protocol::{new_connection, new_ws_connection};
 pub use protocol::{
-    Datagram, LengthPrefixTcpFramer, PluginRoutes, Router, Tcp, TcpFramer, UdpCtx, Ws, WsFrame,
-    MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
+    Datagram, LengthPrefixTcpFramer, PluginRoutes, Router, Tcp, TcpFramer, UdpCtx, Ws, WsExt,
+    WsFrame, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
 };
 pub use residents::{resident, ResidentCtxExt};
 pub(crate) use runtime::{
     active_runtime_weak, compose_runtime, install_active_runtime, reject_status,
     validate_task_concurrency, validate_udp_idle_timeout, ConnectionAdmission, ConnectionProtocol,
     FabricKernel, FabricState, HttpRequestAdmission, ReceiverRejectMetrics, Runtime,
-    RuntimeComponents, RuntimeOwner, RuntimeSettings, RuntimeTask, TcpFn, UdpFn, WsGetFn, WsRoute,
-    APP_SLOT, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
+    RuntimeComponents, RuntimeOwner, RuntimeSettings, RuntimeTask, TcpFn, UdpFn, WsHandler,
+    WsRoute, APP_SLOT, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
 };
 #[cfg(test)]
 pub(crate) use runtime::{

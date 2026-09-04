@@ -3,7 +3,7 @@ use crate::{
     create_connection, event_json_category, event_websocket_text, reject_status,
     validate_binary_frame, wait_for_watch, AxumRouter, ClientFrameReceiver, ConnCtx, ConnInner,
     ConnectionAdmission, ConnectionFrame, ConnectionOwnerGuard, ConnectionProtocol, ConnectionWire,
-    HttpRequestBody, HttpRequestGuard, Reject, RequestContext, Runtime, Ws, WsRoute,
+    HttpRequestBody, HttpRequestGuard, Reject, RequestContext, Runtime, Ws, WsHandler, WsRoute,
 };
 use axum::extract::ws::{Message, WebSocket};
 use axum::extract::{Request, WebSocketUpgrade};
@@ -12,6 +12,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get as axum_get;
 use futures_util::{SinkExt, StreamExt};
+use kxed_core::ConnectionSink;
 use kxed_presence::ClientFrame;
 use std::sync::Arc;
 use tokio::sync::watch;
@@ -59,7 +60,6 @@ pub(crate) fn track_http_requests(router: AxumRouter, runtime: Arc<Runtime>) -> 
                         .into_response();
                     return attach_request_guard(response, guard);
                 }
-                request.extensions_mut().insert(guard.runtime_context());
                 request.extensions_mut().insert(guard.request_context());
                 let response = next.run(request).await;
                 attach_request_guard(response, guard)
@@ -146,16 +146,17 @@ pub(crate) fn mount_ws_routes(
                                     let writer_close = connection_close.clone();
                                     let writer = ws_writer(sink, receiver, writer_close);
                                     tokio::pin!(writer);
-                                    let ws = Ws {
-                                        stream,
-                                        ctx: ctx.clone(),
-                                        shutdown,
+                                    let socket_sink: Arc<dyn ConnectionSink> = ctx.inner.clone();
+                                    let ws = Ws::new(stream, socket_sink, shutdown);
+                                    let invocation = match handler {
+                                        WsHandler::App(handler) => handler(ws, ctx.clone()),
+                                        WsHandler::Plugin(handler) => handler(ws),
                                     };
                                     let writer_finished = tokio::select! {
                                         biased;
                                         _ = wait_for_watch(&mut connection_close) => false,
                                         _ = wait_for_watch(&mut task_shutdown) => false,
-                                        result = handler(ws, ctx.clone()) => {
+                                        result = invocation => {
                                             if let Err(error) = result {
                                                 tracing::error!(
                                                     category = "app_error",

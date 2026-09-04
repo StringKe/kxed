@@ -5,7 +5,9 @@ pub use error::PluginHarnessError;
 pub use running::RunningPluginHarness;
 
 use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
-use crate::{ConfigError, ConfigLoader, ConfigSection, ProcessTopology, RequestContext};
+use crate::{
+    ConfigError, ConfigLoader, ConfigSection, ProcessTopology, RequestContext, WsRoute, WsRoutes,
+};
 use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
@@ -92,8 +94,8 @@ impl PluginHarness {
     }
 
     pub async fn boot(self) -> Result<RunningPluginHarness, PluginHarnessError> {
-        let manager = self.boot_manager().await?;
-        Ok(RunningPluginHarness::new(manager))
+        let (manager, ws_routes) = self.boot_manager().await?;
+        Ok(RunningPluginHarness::new(manager, ws_routes))
     }
 
     pub async fn boot_http(
@@ -101,7 +103,7 @@ impl PluginHarness {
         http: Router,
         websocket: Option<Router>,
     ) -> Result<RunningPluginHarness, PluginHarnessError> {
-        let mut manager = self.boot_manager().await?;
+        let (mut manager, ws_routes) = self.boot_manager().await?;
         let pipeline = match manager.seal_http_pipeline_for_testing() {
             Ok(pipeline) => pipeline,
             Err(primary) => {
@@ -118,21 +120,25 @@ impl PluginHarness {
         let graphs = pipeline
             .apply(crate::plugin::PublicHttpGraphs::new(http, websocket))
             .into_parts();
-        Ok(RunningPluginHarness::with_http(manager, graphs))
+        Ok(RunningPluginHarness::with_http(manager, graphs, ws_routes))
     }
 
-    async fn boot_manager(self) -> Result<PluginManager, PluginHarnessError> {
+    /// harness 与真实进程一样在 boot 后 seal 一次 WebSocket 路由表，
+    /// 注册 WS 路由的 plugin 因此能在 harness 下完整走完 lifecycle。
+    async fn boot_manager(self) -> Result<(PluginManager, Vec<WsRoute>), PluginHarnessError> {
         let repository = self.config?.load()?;
         let mut manager = PluginManager::new();
         manager.set_shutdown_timeout(self.shutdown_timeout);
         manager.provide_framework_state(repository)?;
         manager.provide_framework_state(self.topology)?;
+        manager.provide_framework_state(WsRoutes::default())?;
         for provide in self.initial_state {
             provide(&mut manager)?;
         }
         manager.register_all(self.plugins)?;
         manager.boot().await?;
-        Ok(manager)
+        let ws_routes = manager.app_state().require::<WsRoutes>()?.seal()?;
+        Ok((manager, ws_routes))
     }
 }
 
@@ -187,3 +193,5 @@ impl Default for PluginHarness {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ws_route_tests;

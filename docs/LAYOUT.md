@@ -40,7 +40,7 @@ official plugins <- optional kxed facade features
 
 约束如下：
 
-- `kxed-core` 不依赖 facade、协议实现、Fabric 或 integration plugin；
+- `kxed-core` 拥有 handler context `AppCtx`、HTTP 错误域 `AppErr` 与 `Ws` / `WsFrame` / `WsRoutes` / `ConnectionSink` 组成的 WebSocket 合同，不依赖 facade、transport 实现、Fabric 或 integration plugin；
 - `kxed-fabric` 不依赖 `kxed-task`、Event、Presence、Resident 或 facade；
 - `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter.rs`、`cron_placement.rs`）；
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
@@ -128,12 +128,15 @@ docs/                      产品规格、设计、模型、benchmark 和布局�
 ```text
 crates/core/src/
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
+  handler/                 AppCtx handler 上下文与 AppErr HTTP 错误域
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
   request/                 sealed pipeline、RequestContext、Identity 与 hooks
-  testing/                 feature-gated Plugin 与 request harness
+  testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness
+  transport/               ConnectionSink 写入面 SPI、Ws/WsFrame handler 句柄与 WsRoutes 路由表
   capability.rs            ProcessCapabilities 进程 capability 开关
   execution.rs             ExecutionOrigin 执行来源标记
   kind.rs                  跨 crate kind 识别 helper
+  wire.rs                  Uid 与 Reject 投递基元
   lib.rs                   curated public exports
 ```
 
@@ -144,7 +147,10 @@ crates/core/src/
 - typed state 由 lifecycle owner 发布和释放，handler 只取得 `Arc<T>`；
 - request pipeline 在启动时组装并 seal，运行热路径不扫描 Plugin registry；
 - testing harness 运行真实 lifecycle clock、health、state 和 task ownership，不模拟另一套 manager；
-- core 不拥有 listener、成员身份、Task queue、Event fan-out 或 Presence route。
+- handler 用 `AppCtx` 取 typed state、config 与 identity，用 `AppErr` 返回 HTTP 状态，两者都不需要 facade；
+- WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`，路由表在 boot 后 seal 一次，`/healthz`、`/readyz`、`/metrics` 与重复路径被拒；
+- `Ws` 的写入面是 object-safe 的 `ConnectionSink`，实现由 host runtime 提供，core 因此不认识任何具体连接类型；
+- core 不拥有 listener、连接实现、成员身份、Task queue、Event fan-out 或 Presence route。
 
 ## 4. `kxed-fabric`
 
@@ -248,7 +254,7 @@ Event、Presence 和 Resident 都有独立 package API 与 lifecycle owner。它
 ```text
 app/                       App builder、Running、startup 与 shutdown
 assembly/                  默认 assembly：config -> Fabric -> lifecycle graph -> transport
-connection/                connection 创建、wire 校验与公开 ConnCtx
+connection/                connection 创建、wire 校验、公开 ConnCtx 与 ConnectionSink 实现
 mailbox/                   业务 dispatch registry、handler slot 与 local/remote dispatch
 map_reduce/                Mapper、MapReduce 驱动、routing 与 runtime
 plugin/                    kxed-core Plugin SPI re-export
@@ -257,8 +263,8 @@ protocol/                  HTTP、WebSocket、TCP、UDP codec 与 connection run
 runtime/                   RuntimeConfig、runtime kernel、admission 与 lifecycle owner
 tests/                     facade 行为测试
 topic/                     connection topic membership 与 fanout snapshot
-api.rs                     framework Result、AppErr 与 JobCtx
-context.rs                 AppCtx handler 上下文
+api.rs                     framework Result、JobCtx 与 kxed-core AppErr re-export
+context.rs                 HTTP request guard、AppCtxExt 与 kxed-core AppCtx re-export
 events.rs                  Event websocket frame、push 与 broadcast 适配
 jobs.rs                    Task、Dispatch 与 Resident kind 注册校验
 outbound.rs                connection outbound frame 队列与 byte permits
@@ -347,7 +353,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 | `kxed-task` harness | virtual time、四种 trigger、三种 mode、retry、cancel、ordered reduce |
 | `kxed-fabric` / `kxed-resident` tests | quorum 判定、接管门控边界、真实 gossip 上的 release 握手与 notify 转发、wire round-trip |
 | facade process tests | HTTP、WS、TCP、UDP、Event、Presence、Task、signals、metrics |
-| direct consumer tests | 不依赖 `kxed` 的 capability/plugin package 编译和运行 |
+| direct consumer tests | 不依赖 `kxed` 的 capability/plugin package 编译和运行，含只依赖 `kxed-core` 的 plugin 注册 HTTP 路由与 WebSocket handler |
 | benchmark gates | release binary 的性能、内存、N=1/N>1 和退化阈值 |
 | deployment QA | example 文件、image、proxy 和 manifest 静态自洽 |
 

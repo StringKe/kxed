@@ -7,7 +7,7 @@ use crate::plugin::{
 };
 use crate::{
     http_bind, App, PluginError, PluginId, PluginRoutes, Router, Runtime, TcpFn, TcpFramer, UdpFn,
-    MAX_TCP_PAYLOAD,
+    WsRoute, MAX_TCP_PAYLOAD,
 };
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
@@ -113,7 +113,7 @@ impl Plugin for TransportPlugin {
                 .as_mut()
                 .ok_or_else(|| PluginError::message("transport routes were already consumed"))?
                 .ws
-                .extend(routes);
+                .extend(routes.into_iter().map(WsRoute::from));
             let (addresses, pending) = self.prepare_servers(runtime.clone()).await?;
             ctx.provide(addresses)?;
             self.runtime = Some(runtime);

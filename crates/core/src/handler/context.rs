@@ -1,0 +1,126 @@
+use crate::handler::AppErr;
+use crate::plugin::AppState;
+use crate::{ConfigError, ConfigRepository, ConfigSection, Identity, RequestContext};
+use axum::extract::FromRequestParts;
+use axum::http::{request::Parts, StatusCode};
+use std::sync::Arc;
+
+/// handler 与 plugin 共用的应用上下文。只带 `AppState` 与可选的 `RequestContext`，
+/// 让第三方 plugin 依赖 kxed-core 就能取到 state、config 与 identity。
+#[derive(Clone)]
+pub struct AppCtx {
+    request: Option<RequestContext>,
+    state: AppState,
+}
+
+impl AppCtx {
+    /// 构造没有 request scope 的上下文，供 lifecycle 与后台任务使用。
+    pub fn new(state: AppState) -> Self {
+        Self {
+            request: None,
+            state,
+        }
+    }
+
+    /// 从 request 构造上下文，state 直接沿用该 request 携带的同一份 `AppState`。
+    pub fn with_request(request: RequestContext) -> Self {
+        let state = request.app_state();
+        Self {
+            request: Some(request),
+            state,
+        }
+    }
+
+    pub fn app_state(&self) -> AppState {
+        self.state.clone()
+    }
+
+    pub fn state<T>(&self) -> Option<Arc<T>>
+    where
+        T: Send + Sync + 'static,
+    {
+        self.state.get::<T>()
+    }
+
+    pub fn config<T>(&self) -> std::result::Result<Arc<T>, ConfigError>
+    where
+        T: ConfigSection,
+    {
+        let repository = self
+            .state::<ConfigRepository>()
+            .ok_or(ConfigError::Unavailable)?;
+        repository.section::<T>()
+    }
+
+    pub fn request_context(&self) -> Option<&RequestContext> {
+        self.request.as_ref()
+    }
+
+    pub fn identity(&self) -> Option<Arc<Identity>> {
+        self.request.as_ref()?.identity()
+    }
+}
+
+impl<S> FromRequestParts<S> for AppCtx
+where
+    S: Send + Sync,
+{
+    type Rejection = AppErr;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        _state: &S,
+    ) -> std::result::Result<Self, Self::Rejection> {
+        parts
+            .extensions
+            .get::<RequestContext>()
+            .cloned()
+            .map(Self::with_request)
+            .ok_or_else(|| {
+                AppErr::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "framework request context is unavailable",
+                )
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ConfigLoader;
+
+    #[derive(serde::Deserialize)]
+    struct ProbeConfig {
+        limit: usize,
+    }
+
+    impl ConfigSection for ProbeConfig {
+        const NAMESPACE: &'static str = "handler_probe";
+
+        fn defaults() -> serde_json::Value {
+            serde_json::json!({"limit": 7})
+        }
+    }
+
+    #[test]
+    fn request_scoped_and_detached_contexts_share_one_app_state() {
+        let state = AppState::default();
+        state
+            .insert("test", ConfigLoader::testing().load().unwrap())
+            .unwrap();
+        let request = RequestContext::new("request", state.clone());
+        let identity = Arc::new(Identity::new("subject", "session").unwrap());
+        request.set_identity(identity.clone()).unwrap();
+
+        let scoped = AppCtx::with_request(request);
+        assert!(scoped.request_context().is_some());
+        assert!(Arc::ptr_eq(&scoped.identity().unwrap(), &identity));
+        assert_eq!(scoped.config::<ProbeConfig>().unwrap().limit, 7);
+
+        let detached = AppCtx::new(state);
+        assert!(detached.request_context().is_none());
+        assert!(detached.identity().is_none());
+        assert_eq!(detached.config::<ProbeConfig>().unwrap().limit, 7);
+    }
+}

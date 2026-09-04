@@ -15,6 +15,7 @@ use tokio::sync::watch;
 
 mod create;
 mod public_context;
+mod sink;
 pub(crate) use create::create_connection;
 pub use public_context::ConnCtx;
 

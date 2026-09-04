@@ -3,7 +3,7 @@ use super::{
     placement::Locality,
     runtime_app_error, viewer,
 };
-use crate::{AppErr, ConnCtx, Ws, WsFrame};
+use crate::{AppErr, Ws, WsFrame};
 use kxed_livewire::{
     ClientMessage, ConnectOutcome, ConnectedPage, Effect, LivewireLimits, LivewireRuntime,
     ServerMessage, Viewer,
@@ -38,11 +38,10 @@ impl ForwardSlot {
 
 pub(super) async fn websocket(
     mut socket: Ws,
-    connection: ConnCtx,
     runtime: Arc<LivewireRuntime>,
     forward_slot: Arc<ForwardSlot>,
 ) -> Result<(), AppErr> {
-    let viewer = viewer(connection.identity().as_deref());
+    let viewer = viewer(socket.identity().as_deref());
     let Some(frame) = socket.recv().await? else {
         return Ok(());
     };

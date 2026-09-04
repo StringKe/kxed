@@ -39,7 +39,7 @@ pub(crate) use operations::reject_status;
 pub use public_config::RuntimeConfig;
 pub(crate) use public_config::RuntimeConfigParts;
 pub(crate) use types::{
-    ReceiverRejectMetrics, Runtime, RuntimeTask, TcpFn, UdpFn, WsGetFn, WsRoute, APP_SLOT,
+    ReceiverRejectMetrics, Runtime, RuntimeTask, TcpFn, UdpFn, WsHandler, WsRoute, APP_SLOT,
     UDP_HANDLER_CAPACITY,
 };
 #[cfg(test)]

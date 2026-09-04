@@ -2,7 +2,7 @@ use crate::plugin::{
     AppState, LifecyclePhase, Plugin, PluginId, PluginLifecycle, PluginManager, PluginReadiness,
     PluginResult, PluginStatus,
 };
-use crate::{ConfigError, ConfigRepository, ConfigSection};
+use crate::{ConfigError, ConfigRepository, ConfigSection, WsRoute};
 use axum::Router;
 use std::sync::Arc;
 
@@ -11,26 +11,33 @@ pub struct RunningPluginHarness {
     manager: PluginManager,
     http: Option<Router>,
     websocket: Option<Router>,
+    ws_routes: Vec<WsRoute>,
     shutdown_complete: bool,
 }
 
 impl RunningPluginHarness {
-    pub(super) fn new(manager: PluginManager) -> Self {
+    pub(super) fn new(manager: PluginManager, ws_routes: Vec<WsRoute>) -> Self {
         Self {
             manager,
             http: None,
             websocket: None,
+            ws_routes,
             shutdown_complete: false,
         }
     }
 
-    pub(super) fn with_http(manager: PluginManager, graphs: (Router, Option<Router>)) -> Self {
+    pub(super) fn with_http(
+        manager: PluginManager,
+        graphs: (Router, Option<Router>),
+        ws_routes: Vec<WsRoute>,
+    ) -> Self {
         let app = manager.app_state();
         let (http, websocket) = super::install_request_context(app, graphs.0, graphs.1);
         Self {
             manager,
             http: Some(http),
             websocket,
+            ws_routes,
             shutdown_complete: false,
         }
     }
@@ -97,6 +104,18 @@ impl RunningPluginHarness {
 
     pub fn websocket(&self) -> Option<Router> {
         self.websocket.clone()
+    }
+
+    /// boot 后 seal 出来的 plugin WebSocket 路由，按注册顺序返回。
+    pub fn ws_routes(&self) -> &[WsRoute] {
+        &self.ws_routes
+    }
+
+    pub fn ws_route_paths(&self) -> Vec<&str> {
+        self.ws_routes
+            .iter()
+            .map(|route| route.path.as_str())
+            .collect()
     }
 
     pub fn is_shutdown(&self) -> bool {

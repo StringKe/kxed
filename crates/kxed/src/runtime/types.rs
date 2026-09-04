@@ -7,10 +7,10 @@ use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
 use crate::{
     AppErr, ConnCtx, ConnInner, Datagram, DatagramSender, EventService, FabricHandle,
-    NodeCapabilities, PresenceRuntime, Reject, RequestContext, Tcp, TopicFanout, UdpCtx, Ws,
+    NodeCapabilities, PresenceRuntime, Reject, Tcp, TopicFanout, UdpCtx, Ws,
 };
 use arc_swap::ArcSwapOption;
-use axum::response::Response;
+use kxed_core::{WsGetFn, WsHandlerFn};
 use parking_lot::{Mutex, RwLock};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -26,14 +26,31 @@ use tokio::task::JoinHandle;
 pub(crate) const UDP_HANDLER_CAPACITY: usize = 256;
 pub(crate) type HandlerFut = Pin<Box<dyn Future<Output = std::result::Result<(), AppErr>> + Send>>;
 pub(crate) type WsFn = Arc<dyn Fn(Ws, ConnCtx) -> HandlerFut + Send + Sync>;
-pub(crate) type WsGetFn =
-    Arc<dyn Fn(RequestContext) -> Pin<Box<dyn Future<Output = Response> + Send>> + Send + Sync>;
+
+/// 应用注册的 handler 额外拿到 `ConnCtx`，plugin 注册的只拿到 kernel 契约里的 `Ws`。
+/// 两种来源挂在同一张 WebSocket 路由表上，调用方式由这个枚举区分。
+#[derive(Clone)]
+pub(crate) enum WsHandler {
+    App(WsFn),
+    Plugin(WsHandlerFn),
+}
 
 pub(crate) struct WsRoute {
     pub(crate) path: String,
-    pub(crate) handler: WsFn,
+    pub(crate) handler: WsHandler,
     pub(crate) get: Option<WsGetFn>,
 }
+
+impl From<kxed_core::WsRoute> for WsRoute {
+    fn from(route: kxed_core::WsRoute) -> Self {
+        Self {
+            path: route.path,
+            handler: WsHandler::Plugin(route.handler),
+            get: route.get,
+        }
+    }
+}
+
 pub(crate) type TcpFn = Arc<dyn Fn(Tcp, ConnCtx) -> HandlerFut + Send + Sync>;
 pub(crate) type UdpFn = Arc<dyn Fn(Datagram, UdpCtx) -> HandlerFut + Send + Sync>;
 

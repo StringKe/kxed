@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Framework kernel for kxed configuration, plugins, lifecycle, health, and process capabilities"
+description = "Framework kernel for kxed configuration, plugins, lifecycle, health, process capabilities, handler context, and WebSocket transport contract"
 documentation = "https://docs.rs/kxed-core"
 readme = "README.md"
 
@@ -13,8 +13,9 @@ default = []
 testing = []
 
 [dependencies]
-axum = "0.8"
+axum = { version = "0.8", features = ["ws"] }
 bitflags = "2"
+bytes = { version = "1", features = ["serde"] }
 dotenvy = "0.15"
 config = { version = "0.15", default-features = false, features = ["toml"] }
 futures-util = "0.3"

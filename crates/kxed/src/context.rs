@@ -1,17 +1,13 @@
 use crate::{
-    broadcast_with_runtime, push_with_runtime, AppErr, ConfigError, ConfigRepository,
-    ConfigSection, Event, HttpRequestAdmission, Identity, Reject, RequestContext, Runtime, Uid,
+    broadcast_with_runtime, push_with_runtime, Event, HttpRequestAdmission, Reject, RequestContext,
+    Runtime, Uid,
 };
-use axum::extract::FromRequestParts;
-use axum::http::{request::Parts, StatusCode};
 use bytes::Bytes;
 use std::pin::Pin;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
-#[derive(Clone)]
-pub(crate) struct HttpRuntimeContext {
-    runtime: Weak<Runtime>,
-}
+/// `AppCtx` 由 kxed-core 拥有：只依赖 kernel 的 plugin 也能取到 state、config 与 identity。
+pub use kxed_core::AppCtx;
 
 pub(crate) struct HttpRequestGuard {
     runtime: Arc<Runtime>,
@@ -31,12 +27,6 @@ impl HttpRequestGuard {
             runtime,
             request,
             _admission: admission,
-        }
-    }
-
-    pub(crate) fn runtime_context(&self) -> HttpRuntimeContext {
-        HttpRuntimeContext {
-            runtime: Arc::downgrade(&self.runtime),
         }
     }
 
@@ -96,89 +86,33 @@ impl axum::body::HttpBody for HttpRequestBody {
     }
 }
 
-#[derive(Clone)]
-pub struct AppCtx {
-    pub(crate) runtime: Weak<Runtime>,
-    pub(crate) request: Option<RequestContext>,
+/// `Event` 属于 capability crate，进不了 kernel 的 `AppCtx`：facade 用扩展 trait 补回
+/// 面向 uid 与 topic 的类型化投递。
+pub trait AppCtxExt {
+    fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject>;
+
+    fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject>;
 }
 
-impl AppCtx {
-    pub fn current() -> std::result::Result<Self, AppErr> {
-        let runtime = Runtime::current()?;
-        Ok(Self {
-            runtime: Arc::downgrade(&runtime),
-            request: None,
-        })
+impl AppCtxExt for AppCtx {
+    fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject> {
+        push_with_runtime(&operational_runtime(self)?, &uid, &event)
     }
 
-    fn runtime(&self) -> std::result::Result<Arc<Runtime>, Reject> {
-        let runtime = self.runtime.upgrade().ok_or(Reject::Closed)?;
-        if runtime.is_operational() {
-            Ok(runtime)
-        } else {
-            Err(Reject::Closed)
-        }
-    }
-
-    pub fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject> {
-        push_with_runtime(&self.runtime()?, &uid, &event)
-    }
-
-    pub fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject> {
-        broadcast_with_runtime(&self.runtime()?, topic, &event)
-    }
-
-    pub fn state<T>(&self) -> Option<Arc<T>>
-    where
-        T: Send + Sync + 'static,
-    {
-        if let Some(request) = &self.request {
-            request.state::<T>()
-        } else {
-            self.runtime.upgrade()?.plugin_state.get::<T>()
-        }
-    }
-
-    pub fn config<T>(&self) -> std::result::Result<Arc<T>, ConfigError>
-    where
-        T: ConfigSection,
-    {
-        let repository = self
-            .state::<ConfigRepository>()
-            .ok_or(ConfigError::Unavailable)?;
-        repository.section::<T>()
-    }
-
-    pub fn request_context(&self) -> Option<&RequestContext> {
-        self.request.as_ref()
-    }
-
-    pub fn identity(&self) -> Option<Arc<Identity>> {
-        self.request.as_ref()?.identity()
+    fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject> {
+        broadcast_with_runtime(&operational_runtime(self)?, topic, &event)
     }
 }
 
-impl<S> FromRequestParts<S> for AppCtx
-where
-    S: Send + Sync,
-{
-    type Rejection = AppErr;
-
-    async fn from_request_parts(
-        parts: &mut Parts,
-        _state: &S,
-    ) -> std::result::Result<Self, Self::Rejection> {
-        let request = parts.extensions.get::<RequestContext>().cloned();
-        let runtime = parts.extensions.get::<HttpRuntimeContext>().cloned();
-        match (request, runtime) {
-            (Some(request), Some(runtime)) => Ok(Self {
-                runtime: runtime.runtime,
-                request: Some(request),
-            }),
-            _ => Err(AppErr::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "framework request context is unavailable",
-            )),
-        }
+/// `AppState` 在停机后仍然可达，所以投递必须按 runtime 的运行状态判定，
+/// 而不是按 runtime 是否还活着。
+fn operational_runtime(ctx: &AppCtx) -> std::result::Result<Arc<Runtime>, Reject> {
+    let view = ctx
+        .state::<crate::assembly::RuntimeViewState>()
+        .ok_or(Reject::Closed)?;
+    if view.runtime.is_operational() {
+        Ok(view.runtime.clone())
+    } else {
+        Err(Reject::Closed)
     }
 }

@@ -30,7 +30,7 @@ explicit cross-process operation -> private Fabric
 
 | Crate | 所有权 |
 |---|---|
-| `kxed-core` | Config Repository、plugin SPI、request pipeline、health、lifecycle 与测试 harness |
+| `kxed-core` | Config Repository、plugin SPI、request pipeline、health、lifecycle、`AppCtx`/`AppErr` handler 合同、`Ws`/`WsRoutes`/`ConnectionSink` WebSocket 合同与测试 harness |
 | `kxed` | facade、App、Router、协议上下文、运行时组合、prelude |
 | `kxed-macros` | `#[local]`、`#[task]`、`#[dispatch]`、`#[event]`、`#[on]`、`#[resident]` |
 | `kxed-event` | typed Event registry、bounded fan-out 和 subscriber lifecycle |
