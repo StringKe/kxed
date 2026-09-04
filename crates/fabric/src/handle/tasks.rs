@@ -88,11 +88,7 @@ fn truncate_task_failure(mut message: String) -> String {
     if message.len() <= TASK_FAILURE_MESSAGE_BYTES {
         return message;
     }
-    let mut end = TASK_FAILURE_MESSAGE_BYTES;
-    while !message.is_char_boundary(end) {
-        end -= 1;
-    }
-    message.truncate(end);
+    message.truncate(message.floor_char_boundary(TASK_FAILURE_MESSAGE_BYTES));
     message
 }
 

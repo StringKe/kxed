@@ -1,6 +1,6 @@
 use super::helpers::{contract, display_name, integer, text};
 use anyhow::Result;
-use serde_yaml::Value;
+use serde_yaml_ng::Value;
 
 /// 滚动更新期间放置面必须保持一致，靠两条只依赖 manifest 数字的不变量成立：
 /// quorum 严格大于滚动峰值节点数的一半，且单个 Deployment 滚动不会把活节点压到

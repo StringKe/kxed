@@ -7,8 +7,9 @@ kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
 
 ## 结构
 
-- `crates/`：`kxed-core`、`kxed-fabric`、capability crates（task、event、presence、resident）、macros、facade `kxed` 与 smoke。
-- `plugins/`：独立发布的官方集成，含 SDUI framework `kxed-livewire`。
+- `crates/`：契约内核与 facade，均不实现 Plugin，含 `kxed-core`、`kxed-fabric`、`kxed-macros`、facade `kxed` 与 smoke。
+- `capabilities/`：默认 assembly 无条件注册的 capability Plugin，含 task、event、presence、resident。
+- `plugins/`：optional facade feature 选入的官方集成，含 SDUI framework `kxed-livewire`。
 - `examples/`：普通 consumer。
 - `benchmark/`：唯一性能、容量与多进程资产。
 - `deploy/`：compose、ec2、k8s、observability，同一 full-backend image。

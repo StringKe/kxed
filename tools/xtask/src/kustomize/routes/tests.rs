@@ -1,9 +1,9 @@
 use super::validate_ingress;
 use serde_json::{json, Value as JsonValue};
-use serde_yaml::Value;
+use serde_yaml_ng::Value;
 
 fn document(value: JsonValue) -> Value {
-    serde_yaml::to_value(value).unwrap()
+    serde_yaml_ng::to_value(value).unwrap()
 }
 
 fn public_paths() -> Vec<JsonValue> {

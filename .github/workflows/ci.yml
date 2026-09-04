@@ -28,25 +28,32 @@ jobs:
           cargo test --locked -p xtask
           cargo xtask code-shape
       - name: Clippy
+        env:
+          CARGO_TARGET_DIR: target/all-features
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Tests
+        env:
+          CARGO_TARGET_DIR: target/all-features
         run: cargo test --locked --workspace --all-targets --all-features
       - name: Documentation
         env:
+          CARGO_TARGET_DIR: target/all-features
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --all-features --no-deps
       - name: Examples
         run: cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
-      - name: Browser runtime gate
-        run: |
-          export PATH="$HOME/.vite-plus/bin:$PATH"
-          cd plugins/livewire && vp check && vp test && vp run bundle && git diff --exit-code assets/
+      - name: Plugin stack composition
+        run: cargo test --locked -p kxed-example-plugin-stack
       - name: Zero-environment process smoke
         run: cargo xtask default-process-smoke
       - name: Livewire cluster smoke
         run: cargo xtask livewire-cluster-smoke
       - name: Package facade, internal crates, and official plugins
         run: cargo xtask package
+      - name: Browser runtime gate
+        run: |
+          export PATH="$HOME/.vite-plus/bin:$PATH"
+          cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 
   image:
     runs-on: ubuntu-latest

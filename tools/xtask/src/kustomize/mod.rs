@@ -9,7 +9,7 @@ mod workloads;
 use anyhow::{bail, Context, Result};
 use helpers::{boolean, contract, display_name, integer, one, sequence, text};
 use serde::Deserialize;
-use serde_yaml::Value;
+use serde_yaml_ng::Value;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read};
@@ -46,7 +46,7 @@ pub fn parse_files(paths: &[String]) -> Result<()> {
 
 fn parse_documents(source: &str, label: &str) -> Result<Vec<Value>> {
     let mut documents = Vec::new();
-    for document in serde_yaml::Deserializer::from_str(source) {
+    for document in serde_yaml_ng::Deserializer::from_str(source) {
         let value =
             Value::deserialize(document).with_context(|| format!("invalid YAML in {label}"))?;
         if !value.is_null() {

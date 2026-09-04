@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 
 #[cfg(feature = "livewire")]
 pub(crate) mod livewire;
+pub(crate) mod recorder;
 
 impl Runtime {
     pub(crate) fn render_metrics(&self) -> String {
@@ -113,6 +114,7 @@ impl Runtime {
             "kxed_handler_panic_total {}",
             self.handler_panic.load(Ordering::Relaxed)
         );
+        recorder::render_into(&mut output);
         if let Some(render) = &self.metrics_override {
             let custom = render();
             if !output.ends_with('\n') {

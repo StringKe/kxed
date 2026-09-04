@@ -52,26 +52,14 @@ pub(crate) fn upload_gone_body() -> Bytes {
 
 pub(crate) fn entropy_epoch() -> [u8; 8] {
     // 进程 epoch 只要求每次 boot 不同：复用 engine 熵源铸造一个随机 token，
-    // 取其随机半段的前 8 字节。
+    // 取其随机半段的前 8 字节。熵源不可用时退回全零，调用方按同一进程处理。
     let token = LocalAddressing.mint().unwrap_or_default();
     let random = token.as_bytes();
     let start = random.len().saturating_sub(32);
-    let mut epoch = [0u8; 8];
-    for (slot, index) in epoch.iter_mut().zip(0usize..8usize) {
-        let high = hex_nibble(random.get(start + index * 2).copied().unwrap_or(b'0')).unwrap_or(0);
-        let low =
-            hex_nibble(random.get(start + index * 2 + 1).copied().unwrap_or(b'0')).unwrap_or(0);
-        *slot = high * 16 + low;
-    }
-    epoch
-}
-
-fn hex_nibble(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        _ => None,
-    }
+    random
+        .get(start..start + 16)
+        .and_then(|digits| const_hex::decode_to_array(digits).ok())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

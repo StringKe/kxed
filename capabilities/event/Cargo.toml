@@ -1,0 +1,31 @@
+[package]
+name = "kxed-event"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Typed bounded event capability for kxed"
+documentation = "https://docs.rs/kxed-event"
+readme = "README.md"
+
+[features]
+default = []
+testing = []
+
+[dependencies]
+bytes = "1"
+futures-util = "0.3"
+inventory = "0.3"
+kxed-core = { version = "0.1.0", path = "../../crates/core" }
+kxed-fabric = { version = "0.1.0", path = "../../crates/fabric" }
+kxed-macros = { version = "0.1.0", path = "../../crates/macros" }
+parking_lot = "0.12"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "sync"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }

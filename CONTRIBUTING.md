@@ -17,7 +17,7 @@ kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs
 
 ## 仓库规则
 
-- `crates/` 是 framework capability 与 facade，`plugins/` 是独立发布的官方集成，`examples/` 同时证明便利组装和 direct package 组合。
+- `crates/` 是契约内核与 facade，都不实现 Plugin；`capabilities/` 是默认 assembly 无条件注册的 Plugin；`plugins/` 是 optional facade feature 选入的官方集成；`examples/` 同时证明便利组装和 direct package 组合。
 - `benchmark/` 直接链接当前产品代码，不保存替代 runtime、传输原型或第二份 lockfile。
 - `deploy/compose`、`deploy/ec2`、`deploy/k8s` 和 `deploy/observability` 运行相同 full-backend image。
 - 每个代码文件最多 350 个物理行，每个连续注释块最多 3 行；按职责拆成有语义的 module，不使用数字分片绕过门禁。
@@ -40,18 +40,22 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-cargo test --locked --workspace --all-targets --all-features
-RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
+CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
+CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
-cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
 cargo xtask package
+cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
+
+`--all-features` 三条用独立的 `CARGO_TARGET_DIR`。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存。
+
+example check、`plugin-stack` 测试、两个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
 
 首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livewire/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js`、source map 与 `assets/api.d.ts`。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livewire-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livewire 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。
 

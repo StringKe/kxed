@@ -218,15 +218,15 @@ Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视�
 cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-cargo test --locked --workspace --all-targets --all-features
-RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
+CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
+CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
 cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
-cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
 cargo xtask package
+cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```

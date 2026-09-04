@@ -40,6 +40,8 @@ pub(crate) struct RuntimeSettings {
 }
 
 pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSettings) -> Arc<Runtime> {
+    // 埋点在 plugin init 和 handler 里随时发生，recorder 必须先于 runtime 可见就位。
+    super::metrics::recorder::install();
     let (shutdown_tx, _) = watch::channel(false);
     Arc::new(Runtime {
         plugin_state: settings.plugin_state,

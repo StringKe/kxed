@@ -1,7 +1,8 @@
 use kxed::plugins::livewire::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
-use kxed::plugins::livewire::{
+use kxed::plugins::livewire::sdui::{
     Action, ComponentEvent, ComponentFuture, EventContext, FileUpload, Html, LiveComponent,
-    MountContext, RenderContext, Repeater, Schema, Select, SelectOption, Step, TextInput, Wizard,
+    MountContext, RenderContext, Repeater, Schema, SchemaRender, Select, SelectOption, Step,
+    TextInput, Wizard,
 };
 
 #[derive(Default)]

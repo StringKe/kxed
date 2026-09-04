@@ -1,5 +1,5 @@
 use anyhow::{bail, Result};
-use serde_yaml::Value;
+use serde_yaml_ng::Value;
 use std::collections::HashMap;
 
 pub(crate) fn contract(condition: bool, message: impl Into<String>) -> Result<()> {

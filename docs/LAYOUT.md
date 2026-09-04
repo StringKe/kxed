@@ -42,7 +42,7 @@ official plugins <- optional kxed facade features
 
 - `kxed-core` 不依赖 facade、协议实现、Fabric 或 integration plugin；
 - `kxed-fabric` 不依赖 `kxed-task`、Event、Presence、Resident 或 facade；
-- `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`crates/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter.rs`、`cron_placement.rs`）；
+- `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter.rs`、`cron_placement.rs`）；
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
 - official plugin 依赖 `kxed-core` 和对应成熟生态库，不反向依赖 `kxed`；
 - `kxed-livewire` 是不依赖 `kxed-core` 的 SDUI 组件 runtime，`kxed-livewire-sdui` 在其上提供 schema 层；runtime 层不认识任何字段或布局类型，两者都不反向依赖 facade 或 Fabric；
@@ -59,18 +59,20 @@ README.md                  用户入口、Quickstart 和文档索引
 CONTRIBUTING.md            贡献、代码规则和验证入口
 SECURITY.md                安全边界和漏洞报告
 
-crates/                    framework facade、kernel 和能力 crate
+crates/                    契约内核与 facade，均不实现 Plugin
   core/                    config、Plugin SPI、lifecycle、state、request pipeline、testing
   fabric/                  membership、session、mailbox、credit、ack、cancel、transport
+  macros/                  task、event、on、local、resident 等 proc macro
+  kxed/                    App、默认 assembly、HTTP/WS/TCP/UDP API、prelude
+  smoke/                   facade 与 axum 对照 binary
+
+capabilities/              默认 assembly 无条件注册的 capability Plugin
   task/                    统一 Task registry、trigger、queue、executor、graph、result、metrics
   event/                   typed Event registry、bounded fan-out 和 Event lifecycle
   presence/                uid route、connection binding、push/broadcast sink 与收敛
   resident/                有状态实体 registry、actor、HRW 放置、租约、接管门控、wire
-  kxed/                    App、默认 assembly、HTTP/WS/TCP/UDP API、prelude
-  macros/                  task、event、on、local、resident 等 proc macro
-  smoke/                   facade 与 axum 对照 binary
 
-plugins/                   可直接依赖的官方 integration plugin
+plugins/                   optional facade feature 选入的官方 integration plugin
   auth/                    JWT、Argon2 和 Identity
   authz/                   Casbin authorization
   cache/                   Moka bounded cache
@@ -178,7 +180,7 @@ Fabric 的 queue 同时限制 items 与 wire bytes；payload 使用 `Bytes` 分�
 `kxed-task` 是一个完整能力 crate，不按 trigger 或 mode 拆分 package。它发布同一个 Task contract 和唯一 `TaskPlugin`：
 
 ```text
-crates/task/src/
+capabilities/task/src/
   cron/                    Cron schedule/occurrence id、control 与 error
   declaration/             Tasks、TaskDeclaration、registry 收集与校验
   entry/                   task entry lifecycle、outcome 与 result 记账

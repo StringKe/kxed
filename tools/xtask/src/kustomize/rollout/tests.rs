@@ -1,8 +1,8 @@
 use super::validate;
-use serde_yaml::Value;
+use serde_yaml_ng::Value;
 
 fn deployment(name: &str, replicas: i64, surge: i64, unavailable: i64, quorum: i64) -> Value {
-    serde_yaml::from_str(&format!(
+    serde_yaml_ng::from_str(&format!(
         "metadata:\n  name: {name}\nspec:\n  replicas: {replicas}\n  strategy:\n    type: RollingUpdate\n    rollingUpdate:\n      maxSurge: {surge}\n      maxUnavailable: {unavailable}\n  template:\n    spec:\n      containers:\n        - env:\n            - name: KXED__FABRIC__PLACEMENT__QUORUM\n              value: \"{quorum}\"\n"
     ))
     .expect("fixture is valid YAML")

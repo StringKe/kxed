@@ -1,6 +1,8 @@
 # crates
 
-这里是 kxed framework kernel 与 facade 的源码树。`kxed` 是官方默认组合与便利 facade；各 capability package 也可以被应用和第三方 plugin 直接依赖、组合或替换。
+这里是 kxed 的契约内核与 facade。判据是不实现 `Plugin`：`kxed-core` 定义 Plugin SPI 与 pipeline 合同，`kxed-fabric` 是 N=1 与 N>1 共用的执行 substrate，`kxed-macros` 只做声明展开，`kxed` 是默认 assembly 与 re-export 的 facade。
+
+默认 assembly 必装的 capability Plugin 在 [`capabilities/`](../capabilities/README.md)，optional facade feature 选入的官方 plugin 在 [`plugins/`](../plugins)。
 
 ## 依赖方向
 
@@ -20,10 +22,6 @@ Fabric 是 N=1 与 N>1 共同使用的底层 substrate，不是 N>1 专用模式
 | `core` | `kxed-core` | Config Repository、Plugin SPI、request pipeline、health、lifecycle 与测试 harness |
 | `kxed` | `kxed` | 应用 facade、App、Running、私有默认 assembly、协议 API、官方 Plugin re-export 与 prelude |
 | `fabric` | `kxed-fabric` | bounded mailbox、membership、session、codec、credit、ask/ack、shutdown substrate 与 HRW/Pinned 放置候选集、quorum 判定内核 |
-| `event` | `kxed-event` | typed Event registry、bounded fan-out 和 Event lifecycle |
-| `task` | `kxed-task` | 唯一 Task capability：registry、trigger、queue、Cron（owner 判定经 `CronPlacement` SPI 由 facade 注入）、Map、result 与 drain |
-| `presence` | `kxed-presence` | uid route、connection binding、canonical owner 收敛与 outbound sink |
-| `resident` | `kxed-resident` | 有状态长期实体的声明、HRW 放置、进程级租约、接管门控与跨进程 call/notify |
 | `macros` | `kxed-macros` | `task`、`dispatch`、`event`、`on`、`local` 和 `resident` macros |
 | `smoke` | `kxed-smoke` | facade HTTP runtime smoke 与 axum 对照 binary |
 

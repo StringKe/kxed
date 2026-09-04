@@ -7,7 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
-resident_runtime = { package = "kxed-resident", path = "../../../../resident" }
-kxed-task = { path = "../../../../task" }
+resident_runtime = { package = "kxed-resident", path = "../../../../../capabilities/resident" }
+kxed-task = { path = "../../../../../capabilities/task" }
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt"] }

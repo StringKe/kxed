@@ -7,5 +7,5 @@ publish = false
 [workspace]
 
 [dependencies]
-task_runtime = { package = "kxed-task", path = "../../../../task" }
+task_runtime = { package = "kxed-task", path = "../../../../../capabilities/task" }
 tokio = { version = "1", features = ["macros", "rt"] }

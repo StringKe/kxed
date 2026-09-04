@@ -727,7 +727,11 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | Placement | `kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded`、`kxed_placement_degraded_reason{reason}`、`kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required`、`kxed_placement_lease_expired_total`、`kxed_placement_lease_teardown_total`、`kxed_placement_unstable_identity`、`kxed_placement_readiness`、`kxed_placement_claim_total{outcome}` |
 | Livewire | `kxed_livewire_locate_total{result}`、`kxed_livewire_forward_total{op,outcome}`、`kxed_livewire_forward_micros_total{op}`、`kxed_livewire_forward_inflight_rejected_total`、`kxed_livewire_forward_rate_rejected_total`、`kxed_livewire_relay_total{outcome}`、`kxed_livewire_remount_total{outcome}` |
 
-Livewire 一行只在启用 `livewire` feature 时出现，其余 family 在所有 capability preset 上稳定存在。custom renderer 输出追加到核心文本。facade 的 `metrics` re-export 只提供应用埋点 API，不隐式安装 recorder。
+Livewire 一行只在启用 `livewire` feature 时出现，其余 family 在所有 capability preset 上稳定存在。
+
+`kxed_*` family 全部由固定 renderer 手写产出，不经过 `metrics` registry。facade 在 runtime 组装时安装进程级 Prometheus recorder，应用用 `metrics` re-export 打的点无需额外配置就出现在 `/metrics`。recorder 不带 HTTP listener，只提供渲染 handle；`metrics::set_global_recorder` 进程内只能成功一次，因此 handle 在首次组装时缓存，`APP_SLOT` 顺序运行的后续 App 复用同一个 recorder，应用计数跨 App 连续累积。应用自行安装了 global recorder 时 facade 不抢占，记一条 warn 并把应用埋点留给应用自己的 exporter 渲染。
+
+`/metrics` 的文本顺序是核心 `kxed_*` 文本、应用埋点、custom renderer 输出；custom renderer 始终是最后一段。应用没有埋点时中间一段为空，不产生额外行。
 
 核心 metric family 在所有 capability preset 上稳定存在。`TaskPlugin` 始终安装；execution 或 scheduling admission 关闭时对应 `kxed_task_*` gauge/counter仍以0输出。固定schema避免scrape、recording rule和dashboard因部署preset改变；0不表示某项admission已开启。
 
@@ -837,15 +841,15 @@ Pod 通过 downward API 注入 `KXED__FABRIC__POD_IP`，bind 使用 wildcard，�
 cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-cargo test --locked --workspace --all-targets --all-features
-RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
+CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
+CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
-cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
 cargo xtask package
+cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 ```
 
 `cargo xtask code-shape` 扫描整个仓库的源码与可执行配置，并拒绝多余参数。门禁强制每个代码文件最多 350 个物理行、每个连续注释块最多 3 行。超限代码必须按职责拆成有语义的 module，不使用数字分片规避门禁。

@@ -1,0 +1,195 @@
+use std::time::Duration;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct TaskSettings {
+    pub ready_items: usize,
+    pub ready_bytes: usize,
+    pub scheduled_items: usize,
+    pub scheduled_bytes: usize,
+    pub scheduled_horizon: Duration,
+    pub running_concurrency: usize,
+    /// 入站远端执行使用独立于本机 scheduler 的并发 lane：共用一个信号量会让入站
+    /// 流量饿死 graph coordinator。`None` 表示跟随 `running_concurrency`，此时
+    /// 同时充当 coordinator 与 executor 的进程最坏并发是它的两倍。
+    pub remote_running_concurrency: Option<usize>,
+    pub result_items: usize,
+    pub result_bytes: usize,
+    pub result_ttl: Duration,
+    pub idempotency_items: usize,
+    pub idempotency_key_bytes: usize,
+    pub cron_schedules: usize,
+    pub cron_occurrences: usize,
+    /// `take_due_owned` 单轮最多检查的 due schedule 数，上限 32。
+    pub cron_scan_limit: usize,
+    /// owner 侧落后超过这个 instant 数就直接跳到 `next_after(now)`，不再逐个
+    /// 补跑，给隐式 catch-up replay 加上边界；上限 32。
+    pub cron_catch_up_limit: usize,
+    /// `Owned -> Foreign` 翻转时，单轮最多向新 owner 发送 seen window handoff
+    /// 的 schedule 数；上限 32，与 `cron_scan_limit` 共用同一个安全边界。
+    pub cron_transfer_limit: usize,
+    /// `false` 时本进程不参与 cron 触发（`take_due_owned` 只推进 cursor，
+    /// 不产生 admission），但 `schedule_cron` 仍然正常注册，不报错。
+    pub scheduling_enabled: bool,
+    pub graph_child_items: usize,
+    pub graph_child_payload_bytes: usize,
+    pub graph_child_result_items: usize,
+    pub graph_child_result_bytes: usize,
+    pub graph_per_root_children: usize,
+    pub graph_per_root_in_flight: usize,
+    pub graph_per_root_bytes: usize,
+    pub graph_total_bytes: usize,
+    pub graph_reorder_window: usize,
+    pub admission_deadline: Duration,
+    pub control_deadline: Duration,
+    pub remote_execute_deadline: Duration,
+}
+
+impl Default for TaskSettings {
+    fn default() -> Self {
+        Self {
+            ready_items: 1_024,
+            ready_bytes: 64 * 1_024 * 1_024,
+            scheduled_items: 4_096,
+            scheduled_bytes: 128 * 1_024 * 1_024,
+            scheduled_horizon: Duration::from_secs(30 * 24 * 60 * 60),
+            running_concurrency: 64,
+            remote_running_concurrency: None,
+            result_items: 4_096,
+            result_bytes: 128 * 1_024 * 1_024,
+            result_ttl: Duration::from_secs(5 * 60),
+            idempotency_items: 4_096,
+            idempotency_key_bytes: 1_024 * 1_024,
+            cron_schedules: 1_024,
+            cron_occurrences: 1_024,
+            cron_scan_limit: 32,
+            cron_catch_up_limit: 32,
+            cron_transfer_limit: 32,
+            scheduling_enabled: true,
+            graph_child_items: 4_096,
+            graph_child_payload_bytes: 128 * 1_024 * 1_024,
+            graph_child_result_items: 4_096,
+            graph_child_result_bytes: 128 * 1_024 * 1_024,
+            graph_per_root_children: 1_024,
+            graph_per_root_in_flight: 32,
+            graph_per_root_bytes: 64 * 1_024 * 1_024,
+            graph_total_bytes: 256 * 1_024 * 1_024,
+            graph_reorder_window: 64,
+            admission_deadline: Duration::from_secs(1),
+            control_deadline: Duration::from_secs(1),
+            remote_execute_deadline: Duration::from_secs(5),
+        }
+    }
+}
+
+impl TaskSettings {
+    pub fn validate(&self) -> Result<(), TaskSettingsError> {
+        for (field, value) in [
+            ("ready_items", self.ready_items),
+            ("ready_bytes", self.ready_bytes),
+            ("scheduled_items", self.scheduled_items),
+            ("scheduled_bytes", self.scheduled_bytes),
+            ("running_concurrency", self.running_concurrency),
+            ("result_items", self.result_items),
+            ("result_bytes", self.result_bytes),
+            ("idempotency_items", self.idempotency_items),
+            ("idempotency_key_bytes", self.idempotency_key_bytes),
+            ("cron_schedules", self.cron_schedules),
+            ("cron_occurrences", self.cron_occurrences),
+            ("graph_child_items", self.graph_child_items),
+            ("graph_child_payload_bytes", self.graph_child_payload_bytes),
+            ("graph_child_result_items", self.graph_child_result_items),
+            ("graph_child_result_bytes", self.graph_child_result_bytes),
+            ("graph_per_root_children", self.graph_per_root_children),
+            ("graph_per_root_in_flight", self.graph_per_root_in_flight),
+            ("graph_per_root_bytes", self.graph_per_root_bytes),
+            ("graph_total_bytes", self.graph_total_bytes),
+            ("graph_reorder_window", self.graph_reorder_window),
+        ] {
+            if value == 0
+                || value > tokio::sync::Semaphore::MAX_PERMITS
+                || value > u32::MAX as usize
+            {
+                return Err(TaskSettingsError { field });
+            }
+        }
+        if self.remote_running_concurrency.is_some_and(|value| {
+            value == 0 || value > tokio::sync::Semaphore::MAX_PERMITS || value > u32::MAX as usize
+        }) {
+            return Err(TaskSettingsError {
+                field: "remote_running_concurrency",
+            });
+        }
+        if self.cron_schedules > 1_024 || self.cron_occurrences > 1_024 {
+            return Err(TaskSettingsError {
+                field: "cron_capacity",
+            });
+        }
+        for (field, value) in [
+            ("cron_scan_limit", self.cron_scan_limit),
+            ("cron_catch_up_limit", self.cron_catch_up_limit),
+            ("cron_transfer_limit", self.cron_transfer_limit),
+        ] {
+            if !(1..=32).contains(&value) {
+                return Err(TaskSettingsError { field });
+            }
+        }
+        for (field, value) in [
+            ("scheduled_horizon", self.scheduled_horizon),
+            ("result_ttl", self.result_ttl),
+            ("admission_deadline", self.admission_deadline),
+            ("control_deadline", self.control_deadline),
+            ("remote_execute_deadline", self.remote_execute_deadline),
+        ] {
+            if value.is_zero() {
+                return Err(TaskSettingsError { field });
+            }
+        }
+        if std::time::Instant::now()
+            .checked_add(self.scheduled_horizon)
+            .is_none()
+        {
+            return Err(TaskSettingsError {
+                field: "scheduled_horizon",
+            });
+        }
+        if std::time::SystemTime::now()
+            .checked_add(self.scheduled_horizon)
+            .is_none()
+        {
+            return Err(TaskSettingsError {
+                field: "scheduled_horizon",
+            });
+        }
+        if self.result_ttl > Duration::from_secs(24 * 60 * 60) {
+            return Err(TaskSettingsError {
+                field: "result_ttl",
+            });
+        }
+        if self.remote_execute_deadline > Duration::from_secs(24 * 60 * 60) {
+            return Err(TaskSettingsError {
+                field: "remote_execute_deadline",
+            });
+        }
+        if self.graph_per_root_children > self.graph_child_items
+            || self.graph_per_root_in_flight > self.graph_per_root_children
+            || self.graph_per_root_in_flight > self.running_concurrency
+            || self.graph_reorder_window < self.graph_per_root_in_flight
+            || self.graph_reorder_window > self.graph_per_root_children
+            || self.graph_per_root_bytes > self.graph_total_bytes
+            || self.graph_child_payload_bytes > self.graph_total_bytes
+            || self.graph_child_result_bytes > self.graph_total_bytes
+        {
+            return Err(TaskSettingsError {
+                field: "graph_capacity_relationship",
+            });
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("invalid Task setting: {field}")]
+pub struct TaskSettingsError {
+    pub field: &'static str,
+}

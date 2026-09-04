@@ -7,4 +7,4 @@ publish = false
 [workspace]
 
 [dependencies]
-events = { package = "kxed-event", path = "../../../../event" }
+events = { package = "kxed-event", path = "../../../../../capabilities/event" }

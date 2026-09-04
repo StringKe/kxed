@@ -3,7 +3,7 @@ mod tests;
 
 use super::helpers::{contract, integer, keyed_by, one, sequence, sequence_or_empty, text};
 use anyhow::Result;
-use serde_yaml::Value;
+use serde_yaml_ng::Value;
 use std::collections::HashMap;
 
 pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {

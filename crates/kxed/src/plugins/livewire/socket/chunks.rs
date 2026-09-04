@@ -55,23 +55,13 @@ pub(crate) fn frames_with(
                 index,
                 total,
                 encoding: "hex",
-                data: encode_hex(data),
+                data: const_hex::encode(data),
             };
             let frame = serde_json::to_string(&frame).expect("Livewire chunk frame serialization");
             debug_assert!(frame.len() <= crate::protocol::http::MAX_WEBSOCKET_PAYLOAD);
             frame
         })
         .collect())
-}
-
-fn encode_hex(bytes: &[u8]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut encoded = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        encoded.push(HEX[(byte >> 4) as usize] as char);
-        encoded.push(HEX[(byte & 15) as usize] as char);
-    }
-    encoded
 }
 
 #[cfg(test)]
@@ -87,11 +77,8 @@ mod tests {
         for frame in frames {
             assert!(frame.len() <= crate::protocol::http::MAX_WEBSOCKET_PAYLOAD);
             let value: serde_json::Value = serde_json::from_str(&frame).unwrap();
-            let data = value["data"].as_str().unwrap().as_bytes();
-            for pair in data.as_chunks::<2>().0 {
-                let digits = std::str::from_utf8(pair).unwrap();
-                decoded.push(u8::from_str_radix(digits, 16).unwrap());
-            }
+            let data = value["data"].as_str().unwrap();
+            decoded.extend(const_hex::decode(data).unwrap());
         }
         assert_eq!(String::from_utf8(decoded).unwrap(), original);
     }

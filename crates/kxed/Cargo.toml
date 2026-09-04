@@ -15,6 +15,7 @@ auth = ["dep:kxed-plugin-auth"]
 authz = ["auth", "dep:kxed-plugin-authz"]
 cache = ["dep:kxed-plugin-cache"]
 livewire = ["dep:kxed-livewire"]
+livewire-sdui = ["livewire", "dep:kxed-livewire-sdui"]
 redis = ["dep:kxed-plugin-redis"]
 redis-rustls = ["redis", "kxed-plugin-redis/rustls"]
 redis-rustls-ring = ["redis", "kxed-plugin-redis/rustls-ring"]
@@ -32,16 +33,18 @@ seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite"]
 arc-swap = "1"
 axum = { version = "0.8", features = ["ws"] }
 bytes = "1"
+const-hex = "1"
 inventory = "0.3"
 kxed-core = { version = "0.1.0", path = "../core" }
-kxed-event = { version = "0.1.0", path = "../event" }
+kxed-event = { version = "0.1.0", path = "../../capabilities/event" }
 kxed-fabric = { version = "0.1.0", path = "../fabric" }
 kxed-macros = { version = "0.1.0", path = "../macros" }
-kxed-presence = { version = "0.1.0", path = "../presence" }
-kxed-resident = { version = "0.1.0", path = "../resident" }
-kxed-task = { version = "0.1.0", path = "../task" }
+kxed-presence = { version = "0.1.0", path = "../../capabilities/presence" }
+kxed-resident = { version = "0.1.0", path = "../../capabilities/resident" }
+kxed-task = { version = "0.1.0", path = "../../capabilities/task" }
 kxed-plugin-cache = { version = "0.1.0", path = "../../plugins/cache", optional = true }
-kxed-livewire = { version = "0.1.0", path = "../../plugins/livewire", optional = true }
+kxed-livewire = { version = "0.1.0", path = "../../plugins/livewire/engine", optional = true }
+kxed-livewire-sdui = { version = "0.1.0", path = "../../plugins/livewire/sdui", optional = true }
 kxed-plugin-auth = { version = "0.1.0", path = "../../plugins/auth", optional = true }
 kxed-plugin-authz = { version = "0.1.0", path = "../../plugins/authz", optional = true }
 kxed-plugin-redis = { version = "0.1.0", path = "../../plugins/redis", optional = true }
@@ -52,7 +55,9 @@ futures-util = "0.3"
 http-body = "1"
 humantime-serde = "1"
 metrics = "0.24"
+metrics-exporter-prometheus = { version = "0.18", default-features = false }
 parking_lot = "0.12"
+percent-encoding = "2"
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -61,7 +66,7 @@ tower-http = { version = "0.6", features = ["limit", "timeout", "trace"] }
 tracing = "0.1"
 
 [dev-dependencies]
-kxed-event = { version = "0.1.0", path = "../event", features = ["testing"] }
+kxed-event = { version = "0.1.0", path = "../../capabilities/event", features = ["testing"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "test-util"] }
 tokio-tungstenite = "0.26"

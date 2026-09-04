@@ -5,7 +5,6 @@ use kxed_fabric::{
 use kxed_task::{
     CronAnnounceFuture, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement,
 };
-use std::fmt::Write as _;
 use std::time::Duration;
 
 /// facade 私有归属判定：把 cron schedule id 喂给 Fabric 的 HRW，`kxed-task`
@@ -175,11 +174,7 @@ impl CronPlacement for FabricCronPlacement {
 /// `key_digest` 只接受 `&str`，cron schedule id 是内容派生的原始字节，
 /// 这里做一次无歧义的定长十六进制编码。
 fn hex(bytes: &[u8; 16]) -> String {
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
+    const_hex::encode(bytes)
 }
 
 #[cfg(test)]

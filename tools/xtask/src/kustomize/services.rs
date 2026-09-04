@@ -3,7 +3,7 @@ use super::helpers::{
 };
 use super::operations::MANAGEMENT_PORT;
 use anyhow::Result;
-use serde_yaml::Value;
+use serde_yaml_ng::Value;
 
 pub(crate) fn validate_public(documents: &[Value], overlay: &str) -> Result<()> {
     let expected_component = if overlay.contains("/split") {

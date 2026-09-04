@@ -1,6 +1,6 @@
 use super::helpers::{boolean, contract, sequence, text};
 use anyhow::Result;
-use serde_yaml::Value;
+use serde_yaml_ng::Value;
 
 pub(crate) fn validate_image(container: &Value, name: &str) -> Result<()> {
     let image = text(container, &["image"]).unwrap_or_default();

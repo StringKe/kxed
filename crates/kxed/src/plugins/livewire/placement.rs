@@ -33,40 +33,12 @@ impl Locality {
 /// token 形状判定：48 hex 且前 16 字符是本设计铸造的 tag 才参与归址，
 /// 旧格式与畸形 token 一律判 Local，由本地 engine 走既有的 PageNotFound 语义。
 pub(crate) fn pinned_tag_of(token: &str) -> Option<[u8; 8]> {
-    if token.len() != PINNED_TOKEN_LEN {
+    // 整串必须是十六进制字符：const-hex 会剥掉 `0x` 前缀，先把 token 的字符集
+    // 收死，前 16 字符解出的 tag 才一定是铸造时写进去的那一个。
+    if token.len() != PINNED_TOKEN_LEN || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
-    let mut tag = [0u8; 8];
-    for (index, pair) in token.as_bytes().chunks(2).enumerate() {
-        if index >= 8 {
-            break;
-        }
-        let high = hex_value(pair[0])?;
-        let low = hex_value(pair[1])?;
-        tag[index] = high * 16 + low;
-    }
-    if !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    Some(tag)
-}
-
-fn hex_value(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
-}
-
-pub(crate) fn hex_encode(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        use std::fmt::Write as _;
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
+    const_hex::decode_to_array(&token.as_bytes()[..16]).ok()
 }
 
 /// 集群归址铸造：tag 指向本机 incarnation，随机半段复用 engine 的熵源，
@@ -91,7 +63,7 @@ impl FabricAddressing {
 
 impl PageAddressing for FabricAddressing {
     fn mint(&self) -> Result<String, AddressError> {
-        let tag = hex_encode(&self.local_tag());
+        let tag = const_hex::encode(self.local_tag());
         let random = self.random.mint()?;
         Ok(format!("{tag}{random}"))
     }
@@ -195,7 +167,11 @@ mod tests {
     #[test]
     fn pinned_token_requires_the_full_shape() {
         let tag = [0xab, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07];
-        let token = format!("{}{}", hex_encode(&tag), "0123456789abcdef0123456789abcdef");
+        let token = format!(
+            "{}{}",
+            const_hex::encode(tag),
+            "0123456789abcdef0123456789abcdef"
+        );
         assert_eq!(pinned_tag_of(&token), Some(tag));
         assert_eq!(pinned_tag_of(&token[..47]), None);
         assert_eq!(pinned_tag_of(&format!("{token}0")), None);

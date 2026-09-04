@@ -30,5 +30,5 @@ bytes = "1"
 futures-util = "0.3"
 kxed = { path = "../crates/kxed", features = ["auth", "security", "session-memory"] }
 kxed-fabric = { path = "../crates/fabric" }
-kxed-presence = { path = "../crates/presence" }
+kxed-presence = { path = "../capabilities/presence" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "process", "io-util", "sync", "signal"] }

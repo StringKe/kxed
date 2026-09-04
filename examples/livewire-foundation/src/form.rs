@@ -1,7 +1,7 @@
-use kxed::plugins::livewire::{
+use kxed::plugins::livewire::sdui::{
     Action, Builder, BuilderType, Checkbox, ClosureCtx, FileUpload, Html, KeyValue, Modal,
-    RenderContext, Repeater, Schema, Select, SelectOption, Slider, Step, TagsInput, TextInput,
-    Wizard,
+    RenderContext, Repeater, Schema, SchemaRender, Select, SelectOption, Slider, Step, TagsInput,
+    TextInput, Wizard,
 };
 
 const COUNTRIES: &[(&str, &str)] = &[

@@ -1,6 +1,6 @@
 use super::helpers::{contract, text};
 use anyhow::Result;
-use serde_yaml::Value;
+use serde_yaml_ng::Value;
 use std::collections::HashMap;
 
 pub(crate) const MANAGEMENT_BIND: &str = "0.0.0.0:9090";

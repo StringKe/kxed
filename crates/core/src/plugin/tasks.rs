@@ -116,10 +116,6 @@ pub(super) fn bounded_failure(mut message: String) -> String {
     if message.len() <= PLUGIN_FAILURE_MESSAGE_BYTES {
         return message;
     }
-    let mut end = PLUGIN_FAILURE_MESSAGE_BYTES;
-    while !message.is_char_boundary(end) {
-        end -= 1;
-    }
-    message.truncate(end);
+    message.truncate(message.floor_char_boundary(PLUGIN_FAILURE_MESSAGE_BYTES));
     message
 }

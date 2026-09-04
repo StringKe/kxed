@@ -27,7 +27,7 @@ const PACKAGES: &[Package] = &[
     },
     Package {
         name: "kxed-resident",
-        path: "crates/resident",
+        path: "capabilities/resident",
         dependencies: &["kxed-core", "kxed-fabric", "kxed-macros"],
     },
     Package {
@@ -37,17 +37,17 @@ const PACKAGES: &[Package] = &[
     },
     Package {
         name: "kxed-task",
-        path: "crates/task",
+        path: "capabilities/task",
         dependencies: &["kxed-core", "kxed-macros"],
     },
     Package {
         name: "kxed-event",
-        path: "crates/event",
+        path: "capabilities/event",
         dependencies: &["kxed-core", "kxed-fabric", "kxed-macros"],
     },
     Package {
         name: "kxed-presence",
-        path: "crates/presence",
+        path: "capabilities/presence",
         dependencies: &["kxed-core", "kxed-fabric"],
     },
     Package {
@@ -87,8 +87,13 @@ const PACKAGES: &[Package] = &[
     },
     Package {
         name: "kxed-livewire",
-        path: "plugins/livewire",
+        path: "plugins/livewire/engine",
         dependencies: &[],
+    },
+    Package {
+        name: "kxed-livewire-sdui",
+        path: "plugins/livewire/sdui",
+        dependencies: &["kxed-livewire"],
     },
     Package {
         name: "kxed",
@@ -109,6 +114,7 @@ const PACKAGES: &[Package] = &[
             "kxed-plugin-security",
             "kxed-plugin-session",
             "kxed-livewire",
+            "kxed-livewire-sdui",
         ],
     },
 ];

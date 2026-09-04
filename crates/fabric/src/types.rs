@@ -70,14 +70,18 @@ pub const HANDLER_PANIC_PAYLOAD: &[u8] = b"handler panic";
 pub struct NodeId(pub u128);
 
 impl NodeId {
+    /// wire 与 gossip 上的 node 标识固定是 32 位小写十六进制大端表示。
     pub fn hex(self) -> String {
-        format!("{:032x}", self.0)
+        const_hex::encode(self.0.to_be_bytes())
     }
 
+    /// `const_hex` 会剥掉 `0x` 前缀，长度前置校验把它挡在外面：node 标识在 wire、
+    /// gossip 和配置里只有裸 32 位一种写法。
     pub fn from_hex(s: &str) -> Option<Self> {
-        (s.len() == 32 && s.bytes().all(|byte| byte.is_ascii_hexdigit()))
-            .then(|| u128::from_str_radix(s, 16).ok().map(NodeId))
+        (s.len() == 32)
+            .then(|| const_hex::decode_to_array::<_, 16>(s).ok())
             .flatten()
+            .map(|bytes| NodeId(u128::from_be_bytes(bytes)))
     }
 
     pub fn to_le_bytes(self) -> [u8; 16] {

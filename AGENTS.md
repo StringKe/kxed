@@ -7,8 +7,9 @@ kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
 
 ## 结构
 
-- `crates/`：`kxed-core`、`kxed-fabric`、capability crates（task、event、presence、resident）、macros、facade `kxed` 与 smoke。
-- `plugins/`：独立发布的官方集成，含 SDUI framework `kxed-livewire`。
+- `crates/`：契约内核与 facade，均不实现 Plugin，含 `kxed-core`、`kxed-fabric`、`kxed-macros`、facade `kxed` 与 smoke。
+- `capabilities/`：默认 assembly 无条件注册的 capability Plugin，含 task、event、presence、resident。
+- `plugins/`：optional facade feature 选入的官方集成，含 SDUI framework `kxed-livewire`。
 - `examples/`：普通 consumer。
 - `benchmark/`：唯一性能、容量与多进程资产。
 - `deploy/`：compose、ec2、k8s、observability，同一 full-backend image。
@@ -59,7 +60,7 @@ official plugins <- optional facade features
 
 - `kxed-core` 不依赖 facade transport 实现、Fabric 或 integration plugin（axum/tower 仅为 pipeline 合同）。
 - `kxed-fabric` 不依赖 `kxed-task`、Event、Presence、Resident、facade；`kxed-task` 是 Task 语义的唯一 owner。
-- `kxed-task` 不依赖 `kxed-fabric`。Task 的 Fabric 接线经 `kxed-core` SPI（`crates/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter.rs`、`cron_placement.rs`），给 `crates/task/Cargo.toml` 添加 `kxed-fabric` 是被禁止的。
+- `kxed-task` 不依赖 `kxed-fabric`。Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter.rs`、`cron_placement.rs`），给 `capabilities/task/Cargo.toml` 添加 `kxed-fabric` 是被禁止的。
 - 官方 plugin 至多依赖 `kxed-core`、成熟生态库与官方 plugin 前向依赖，绝不反向依赖 `kxed` 或 `kxed-fabric`；`kxed-livewire` 是不依赖 `kxed-core` 的独立 SDUI framework，同样不反向依赖 facade 或 Fabric。
 - `kxed` 只做默认 assembly 与 re-export，不复制能力实现；facade feature 只选择依赖，不绕过 lifecycle。
 
@@ -108,18 +109,22 @@ kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-cargo test --locked --workspace --all-targets --all-features
-RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
+CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
+CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
-cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
 cargo xtask package
+cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
+
+`--all-features` 三条用独立的 `CARGO_TARGET_DIR`。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存，重复跑门禁只编译真正改动的部分。
+
+example check、`plugin-stack` 测试、两个 smoke 与 `package` 都用 default features，必须连续执行，中间不插入 all-features 命令。
 
 ## 依赖 advisory
 

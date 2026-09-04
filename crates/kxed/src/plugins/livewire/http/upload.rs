@@ -294,32 +294,45 @@ fn upload_credentials(headers: &axum::http::HeaderMap) -> Result<UploadCredentia
     })
 }
 
+/// header 里的百分号编码必须严格：`percent_decode_str` 会把 `%zz` 与孤立的 `%`
+/// 原样保留，先按 RFC 3986 校验转义形状，畸形输入仍旧整条拒绝。
 fn percent_decode(value: &str) -> Result<String, ()> {
-    let bytes = value.as_bytes();
-    let mut output = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            if index + 2 >= bytes.len() {
-                return Err(());
-            }
-            let high = hex(bytes[index + 1]).ok_or(())?;
-            let low = hex(bytes[index + 2]).ok_or(())?;
-            output.push(high * 16 + low);
-            index += 3;
-        } else {
-            output.push(bytes[index]);
-            index += 1;
-        }
+    if !escapes_are_well_formed(value.as_bytes()) {
+        return Err(());
     }
-    String::from_utf8(output).map_err(|_| ())
+    percent_encoding::percent_decode_str(value)
+        .decode_utf8()
+        .map(|decoded| decoded.into_owned())
+        .map_err(|_| ())
 }
 
-fn hex(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
+fn escapes_are_well_formed(bytes: &[u8]) -> bool {
+    let mut index = 0;
+    while let Some(offset) = bytes[index..].iter().position(|byte| *byte == b'%') {
+        let start = index + offset;
+        match bytes.get(start + 1..start + 3) {
+            Some(pair) if pair.iter().all(u8::is_ascii_hexdigit) => index = start + 3,
+            _ => return false,
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::percent_decode;
+
+    #[test]
+    fn malformed_percent_escapes_are_rejected_before_decoding() {
+        assert_eq!(
+            percent_decode("field%3Aavatar"),
+            Ok("field:avatar".to_string())
+        );
+        assert_eq!(percent_decode("%E4%B8%ad"), Ok("中".to_string()));
+        // 上传 header 不可信：截断的转义、非十六进制字符与解不出 UTF-8 的字节
+        // 都整条拒绝，绝不退化成原样透传。
+        for malformed in ["%", "a%", "%2", "%zz", "%2z", "%+f", "%FF"] {
+            assert_eq!(percent_decode(malformed), Err(()), "{malformed}");
+        }
     }
 }

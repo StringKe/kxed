@@ -1,25 +1,24 @@
-pub use kxed_livewire::actions;
 pub use kxed_livewire::elements;
-pub use kxed_livewire::fields;
-pub use kxed_livewire::layouts;
-pub use kxed_livewire::schema;
+pub use kxed_livewire::store;
 pub use kxed_livewire::{html, script, style};
 pub use kxed_livewire::{
-    Action, AddressError, AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, Builder,
-    BuilderBlock, BuilderType, Button, Checkbox, CheckboxList, CheckboxOption, ClientKind, Closure,
-    ClosureCtx, Color, ColorPicker, CommandError, ComponentCall, ComponentEvent, ComponentFuture,
-    ComponentOperation, ComponentUpdate, DatePicker, DateTimePicker, Dispatch, Document,
-    DocumentError, Effect, EventContext, Fieldset, FileUpload, Grid, Group, HeadTag, Hidden, Html,
-    IntoClosure, KeyValue, KeyValueEntry, Layout, Link, LiveBinding, LiveComponent, LivewireLimits,
-    LocalAddressing, Modal, MountContext, MountError, MountedPage, Notification,
-    NotificationRenderer, NumberInput, PageAddressing, Placeholder, QueryContext, Radio,
-    RadioOption, RenderContext, Repeater, RepeaterItem, RuntimeError, Schema, Script, ScriptOrder,
-    Section, Select, SelectOption, ServerMessage, Size, Slider, Slot, Step, Style, Tab, Tabs,
-    TagsInput, TextInput, Textarea, TimePicker, Toggle, ToggleButtonOption, ToggleButtons,
-    TopicAuthorizer, UploadCredentials, UploadHandler, UploadRequest, UploadedFile, Variant,
-    Viewer, Wizard, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_LOAD_MORE, FIELD_NEXT,
-    FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, PROTOCOL_VERSION, STYLE_CSS,
+    AddressError, AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, ClientKind,
+    ClientMessage, CommandError, ComponentCall, ComponentEvent, ComponentFuture,
+    ComponentOperation, ComponentUpdate, Dispatch, Document, DocumentError, Effect, EventContext,
+    HeadTag, Html, Layout, LiveComponent, LivewireLimits, LocalAddressing, MountContext,
+    MountError, MountReason, MountedPage, Notification, NotificationRenderer, PageAddressing,
+    QueryContext, RenderContext, RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage,
+    Slot, Style, TopicAuthorizer, UploadCredentials, UploadHandler, UploadRequest, UploadedFile,
+    Viewer, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
+    FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, PROTOCOL_VERSION, STYLE_CSS,
 };
+
+/// schema 层：`livewire-sdui` feature 打开后可用。它整体 re-export runtime 层，
+/// 因此产品页面只从这一个 module 取类型。
+#[cfg(feature = "livewire-sdui")]
+pub mod sdui {
+    pub use kxed_livewire_sdui::*;
+}
 
 use crate::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture, PluginShutdown,

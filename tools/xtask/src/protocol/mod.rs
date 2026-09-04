@@ -1,6 +1,7 @@
 pub(crate) mod http;
 mod sockets;
 mod websocket;
+pub(crate) mod ws_client;
 
 use anyhow::{bail, Result};
 use std::time::{Duration, Instant};

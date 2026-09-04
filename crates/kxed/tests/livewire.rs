@@ -1,9 +1,11 @@
-#![cfg(feature = "livewire")]
+// Counter 页面用 schema 层的 TextInput 证明 `field:*` wire 契约端到端成立，因此整文件按 sdui feature 编译。
+#![cfg(feature = "livewire-sdui")]
 
 use futures_util::StreamExt;
+use kxed::plugins::livewire::sdui::TextInput;
 use kxed::plugins::livewire::{
     ComponentEvent, ComponentFuture, Effect, EventContext, Html, LiveComponent, LivewirePlugin,
-    MountContext, QueryContext, RenderContext, TextInput,
+    MountContext, QueryContext, RenderContext,
 };
 use kxed::{App, RuntimeConfig};
 use serde_json::{json, Value};
