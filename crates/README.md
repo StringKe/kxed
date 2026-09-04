@@ -22,12 +22,14 @@ Fabric 是 N=1 与 N>1 共同使用的底层 substrate，不是 N>1 专用模式
 | `fabric` | `kxed-fabric` | bounded mailbox、membership、session、codec、credit、ask/ack、shutdown substrate 与 HRW/Pinned 放置候选集、quorum 判定内核 |
 | `event` | `kxed-event` | typed Event registry、bounded fan-out 和 Event lifecycle |
 | `task` | `kxed-task` | 唯一 Task capability：registry、trigger、queue、Cron（owner 判定经 `CronPlacement` SPI 由 facade 注入）、Map、result 与 drain |
-| `presence` | `kxed-presence` | uid、connection、topic 与 outbound fan-out |
+| `presence` | `kxed-presence` | uid route、connection binding、canonical owner 收敛与 outbound sink |
 | `resident` | `kxed-resident` | 有状态长期实体的声明、HRW 放置、进程级租约、接管门控与跨进程 call/notify |
 | `macros` | `kxed-macros` | `task`、`dispatch`、`event`、`on`、`local` 和 `resident` macros |
 | `smoke` | `kxed-smoke` | facade HTTP runtime smoke 与 axum 对照 binary |
 
 目录名通常等于 package 名去掉 `kxed-`；facade 的目录和 package 都叫 `kxed`。
+
+topic membership、`push` 与 `broadcast` 在 facade 的 `topic/` 与 `events.rs` 上实现，只消费 `kxed-presence` 的 uid route 与 sink。
 
 facade 私有默认 assembly 始终把 Presence、Event、Resident、Task、runtime view、Mailbox 和 Transport 注册到同一个 PluginManager。typed config 只改变 execution、scheduling 和公开连接 capability；所有已链接的声明仍统一校验。HTTP、WebSocket、业务 TCP 与业务 UDP 属于 Transport Plugin。业务与官方 Plugin 也通过 `App::plugin(...)` 进入同一 dependency graph、readiness、managed task 和逆序 shutdown。
 

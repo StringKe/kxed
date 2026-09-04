@@ -1,6 +1,8 @@
 # kxed-presence
 
-`kxed-presence` 是可独立依赖的 connection presence 与 fan-out runtime，提供 uid、connection、topic、push、broadcast 和 bounded outbound 合同。
+`kxed-presence` 是可独立依赖的 connection presence runtime，提供 uid route、connection binding、canonical owner 收敛与 bounded outbound sink 合同。
+
+topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 assembly 在 uid route 与 `FrameSink` 之上实现。本 crate 的公开面是 `ConnMap`、`PresenceRuntime`、`PresencePlugin`、`PresenceService`、`PresenceHandler`、`ClientFrame`、`FrameSink` 与 `FrameValidator`。
 
 ```toml
 [dependencies]
@@ -30,6 +32,8 @@ plugins.shutdown().await?;
 # }
 ```
 
-composition root 负责 Fabric 的创建和最终关闭；`PresencePlugin` 负责 Presence runtime、reconcile task、drain 和 shutdown。
+composition root 负责 Fabric 的创建和最终关闭；`PresencePlugin` 负责 Presence runtime、reconcile task、drain 和 shutdown。drain 与 shutdown 各取 `min(lifecycle 剩余预算, 1s)`，持续 Busy 的对端不能吃掉整个退出预算。
+
+`ConnMap::wire_drops()` 报告同一个 uid 上因为 wire 无法表示该帧而被单独跳过的 sink 次数。跳过是按 sink 降级：其余 sink 与跨节点扇出照常投递，调用方仍收到该 wire 的错误。
 
 API 文档：https://docs.rs/kxed-presence

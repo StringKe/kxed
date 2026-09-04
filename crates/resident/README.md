@@ -63,6 +63,8 @@ impl Resident for Counter {
 }
 ```
 
-`kxed` facade 通过 `#[kxed::resident(...)]` 宏声明并注册 `inventory::submit!`，默认 `KIND` 只由 `NAMESPACE` 派生，与类型所在 module 无关；直接依赖 `kxed-resident` 的调用方需要自行选择一个大于 `kxed_fabric::KIND_RESERVED`（31）的 `KIND` 常量。
+`kxed` facade 通过 `#[kxed::resident(...)]` 宏声明并注册 `inventory::submit!`，默认 `KIND` 只由 `NAMESPACE` 派生，与类型所在 module 无关；直接依赖 `kxed-resident` 的调用方需要自行选择一个大于 `kxed_fabric::KIND_RESERVED`（31）的 `KIND` 常量。把 `IDLE_TIMEOUT` 写成 `IDLE_TIMEOUT_UNSET` 表示不在声明里定 idle，运行期改用进程级 `residents.idle_timeout`。
+
+`ctx.fence()` 是给业务存储做 `WHERE fence < $new_fence` 条件写的单调 token：高 32 位是本次激活时刻的 unix 秒，低 32 位是同秒内自增。跨节点单调由前任在 release 应答里回报的 fence 高水位和至少 1 秒的接管窗口共同保证，前提是集群时钟偏斜小于一个接管窗口。
 
 `N>1` 时放置只在参与进程看到同一份成员视图时有效：每个进程发布自己的视图指纹，与本机一致的成员数达到 `fabric.placement.quorum` 才放置，否则视图 degraded、新激活与接管一律 `Unavailable`。进程租约失效后视图恢复时，残留实例先以 `Relocated` 停用再续约；`Absent -> Activating` 只经过一个接管门控，新 owner 必须先取得全部前任的 release 结论。`call` 的 `Timeout` 与 `Interrupted` 是终局，`notify` 是 at-most-once 且只转发一跳。`ResidentPlugin::start` 在没有任何 `#[resident]` 声明时立即空转，不 provide service、不 spawn task。完整合同见仓库 `docs/RESIDENT.md`。

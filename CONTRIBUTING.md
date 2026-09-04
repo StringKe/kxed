@@ -1,6 +1,6 @@
 # Contributing
 
-kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs/DESIGN.md)、[`docs/MODEL.md`](docs/MODEL.md)、[`docs/BENCH.md`](docs/BENCH.md) 和 [`docs/LAYOUT.md`](docs/LAYOUT.md) 共同定义。实现、测试、examples、部署资产和入口文档必须同时满足这些合同。
+kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs/DESIGN.md)、[`docs/MODEL.md`](docs/MODEL.md)、[`docs/BENCH.md`](docs/BENCH.md)、[`docs/LAYOUT.md`](docs/LAYOUT.md)、[`docs/RESIDENT.md`](docs/RESIDENT.md)、[`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)、[`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md) 和 [`SECURITY.md`](SECURITY.md) 共同定义。实现、测试、examples、部署资产和入口文档必须同时满足这些合同。
 
 已进入契约的 API、Plugin lifecycle、协议、配置、指标、部署矩阵和退出路径都是当前完成面。确实缺少当前运行证据时使用 `UNKNOWN`，并写清影响与解除条件，不能把功能改写成延后交付。
 
@@ -42,13 +42,17 @@ cargo xtask code-shape
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-targets --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
+cd plugins/livewire && vp check && vp test && vp run bundle && git diff --exit-code assets/
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
+cargo xtask livewire-cluster-smoke
 cargo xtask package
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
+
+首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livewire` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js`、source map 与 `assets/api.d.ts`。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livewire-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livewire 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。
 
 依赖门禁固定为：
 
@@ -80,7 +84,10 @@ Compose 还可选择 `nginx`、`caddy`、`split` 或 `full-stack`。Gateway API 
 cargo build --locked --release -p kxed-bench --bins
 ./target/release/kxed-gates
 KXED_N=10 ./target/release/kxed-orchestrator
+./target/release/kxed-resident-orchestrator
 ```
+
+Resident 放置、租约、接管门控或 fence 变化必须包含 `kxed-resident-orchestrator`：它是唯一用 3 个真实进程覆盖 SIGSTOP 接管、SIGCONT 残留回收、SIGKILL 接管与 fence 单调的门禁，并在 `KXED__FABRIC__PSK` 下运行。
 
 只有与当前 revision、工作树、机器和命令对应的原始结果才能更新 [`docs/BENCH.md`](docs/BENCH.md) 的 `PASS` 或 `FAIL`。debug 数字、历史 artifact 或单对 socket benchmark 不能替代完整门禁。
 

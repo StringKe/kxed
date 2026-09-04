@@ -204,7 +204,7 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 
 browser decoder 还限制 JSON depth 32、总 node 65,536、单 object 256 properties、单 array 4,096 items、通用 string 1 MiB、单 dispatch 128 params、wire field 256 UTF-8 bytes、effect kind 64 bytes、URL 16 KiB 和 asset key 1 KiB。server `LivewireLimits` 暴露对应的 request、response、HTML、数量和 chunk 限额；custom config 不能超过 64 KiB request、128 operations、browser 的 16 MiB response、8 MiB HTML、128 returns、128 assets、256 effects、256 dispatches 和 512 chunks 硬上限，response limit 不能低于 8 KiB，HTML 同时不能超过 server response limit。kxed adapter 还要求 response limit 不超过 `max_websocket_chunks × 24 KiB`，所以默认 512 chunks 对应 12 MiB WebSocket response capacity。超限 command 返回可发送的 terminal `resource_limit` outcome；navigation 额外预留 4 KiB 给失败结果，不能生成一个客户端无法接收的错误响应。
 
-`connection`、`page` 和 CSRF 都是 opaque、不可预测并与 session/identity 绑定的值：三者各由 16 字节 `getrandom` 随机数编码为 32 个 hex 字符，不编码节点、generation、进程地址或任何可推导的信息。`revision` 只在同一个 page 内单调递增；navigate 挂载新 page 后可以从 0 重新开始，浏览器不得跨 page 比较 revision。过期 request 返回 conflict。`event_id` 在有界窗口内去重，重复提交不能重复执行业务 action。page 级 revision 要求客户端同一时间只发送一个命令；尚未发送的同 target `live` event 可以替换，已经发送的 event 不能假装被浏览器取消。
+`connection` 和 CSRF 是 opaque、不可预测并与 session/identity 绑定的值：两者各由 16 字节 `getrandom` 随机数编码为 32 个 hex 字符。`page` 在 `N=1` 且未开启 `livewire.forward.enabled` 时同样是 32 hex 的纯随机值；开启转发后前置 16 hex 的 pinned tag，见 8.1 节。`revision` 只在同一个 page 内单调递增；navigate 挂载新 page 后可以从 0 重新开始，浏览器不得跨 page 比较 revision。过期 request 返回 conflict。`event_id` 在有界窗口内去重，重复提交不能重复执行业务 action。page 级 revision 要求客户端同一时间只发送一个命令；尚未发送的同 target `live` event 可以替换，已经发送的 event 不能假装被浏览器取消。
 
 ## 6. Render 和 morph
 
@@ -284,6 +284,8 @@ expiry/shutdown -> drop -> leave all topics -> release state
 
 在 `N=1` 单进程模式下，page token 是 32 hex 的随机值；在 `N>1`（配置 `fabric.seeds`）或显式开启 `livewire.forward.enabled` 时，facade 注入 `FabricAddressing`，mint 出 48 hex 的 token：前 16 hex 是 `pinned_tag(NodeId, generation)`，后 32 hex 保持随机熵。
 
+pinned tag 是固定 context 的 blake3 派生值，没有完整性绑定：任何持有本节点合法 token 的用户都能读出该节点的 tag，并构造带同一 tag、随机后缀的伪造 token。伪造的后果被限制在两处：owner 节点查不到该 page，返回 `PageNotFound`；接入节点最多在本地新建一个 page，并受 `livewire.forward` 的准入闸与 `max_pages` 约束。owner 侧的 `mount_in_session` 在 session 失效时返回 `Missing`，因此伪造的 session cookie 不能指定由哪个节点承担渲染与 page 配额。残余风险是每个请求可以定向到某一个节点发起一次跨节点 Render ask，该面已经落在准入闸的限流范围内。要消除它需要一个全集群一致、外部 HTTP 客户端拿不到的密钥来给 tag 加 MAC；`FabricHandle` 当前不暴露这样的 secret，因此该加固状态是 `UNKNOWN`，解除条件是 Fabric 提供由 `fabric.psk` 派生的只读 cluster secret，并同步调整本节的 token 长度合同。
+
 ### 8.2 跨节点透明代理与集群扇出
 
 当网关或轮询负载均衡把后续请求打到非 owner 节点时，facade 自动进行 Locality 判定并透明代理：
@@ -291,26 +293,39 @@ expiry/shutdown -> drop -> leave all topics -> release state
 1. **HTTP 消息转发**：外来节点通过 Fabric `KIND_LIVEWIRE`（kind 29）segmented 帧向 owner 节点发起 `ask_owner(Message)`；大报文通过两阶段分段流式传输（stream stage）；owner 执行 handler 并将 morph 结果返回给代理节点输出给浏览器。
 2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `ClusterRelay` 在 mesh 上双向代理客户端帧与服务端 response/push 流。
 3. **上传三段式**：外来节点收到 `POST /_livewire/upload` 时，首先向 owner 节点申请票据（`UploadAuth` 校验 page/CSRF/revision 凭据）；凭据合法后在本机调用 `UploadHandler` 将文件字节写入全集群共享存储；最后向 owner 发起 `UploadCommit` 挂载已上传文件。原始文件字节永不过 mesh，mesh 只传输凭据、票据和摘要。
-4. **集群扇出**：`push`、`broadcast` 和 `notify` 经 Fabric 广播到全集群所有存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递。
+4. **集群扇出**：`push`、`broadcast` 和 `notify` 经 Fabric 广播到全集群所有存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递。分块帧在接入节点重组成整条消息后才投递给浏览器；通道满或组装冲突时整条丢弃并补一条 `livewire:realtime-lagged` effect 帧，语义与本机 broadcast lagging 一致，不会出现半份组装。owner 回推的帧携带接入节点 epoch，接入节点校验后才投递。
+
+Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.quorum` 约束（见 [`RESIDENT.md`](RESIDENT.md) 第 5 节）。因此放置面 degraded 期间 page 继续可用，而同一页面内发起的 Resident 调用返回 `Unavailable`。
+
+接入节点的转发准入闸对 HTTP 转发、WebSocket 中继和 `POST /_livewire/upload` 统一生效：并发闸 `try_acquire` 失败直接 503 不排队，按来源限流使用定长 4096 桶的令牌桶。限流 key 默认不采信 `X-Forwarded-For`，改为请求自带的 page 或 session token；只有把 `livewire.forward.trusted_proxy` 设为 `forwarded_headers` 才取该 header 的首段，语义与 `security.trusted_proxy.policy` 一致。
 
 ### 8.3 状态恢复合同与「能保/不能保表」
 
+`livewire.recovery.max_store_bytes` 与 `livewire.forward.max_pending_uploads` 在 plugin start 期经 `LivewireRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数。
+
 当 owner 节点崩溃、优雅下线（drain）或实例被置换时，旧 page 状态随之消失。开启 `livewire.recovery`（默认 `auto`）后，系统由 `Effect::Remount` 驱动 store 快照重挂：
 
-- 当代理节点确认 owner 节点已离线并走完 `gone_grace` 时，返回 `StatusCode::OK` 且携带 `{"kind":"remount","reason":"gone"}` 的 remount 信号；
+- 当代理节点确认 owner 节点已离线并走完 `gone_grace` 时，返回 `StatusCode::OK` 且携带 `{"kind":"remount","reason":"gone"}` 的 remount 信号；owner 可达但拒绝服务时 `reason` 为 `unavailable`；
+- 信号体回显触发命令的 `event_id`。HTTP 转发、WebSocket 代理与本机死 page 三条合成路径都回显，没有触发命令的推送帧不带该字段。浏览器靠它让在途命令失败并复位命令队列；缺了它 remount 命令发不出去；
 - 浏览器 runtime 拦截 remount 信号后，抓取当前 DOM 表单脏值并与服务端此前同步的 `data-livewire-store` 快照合并，发起全新的 `remount` 请求；
-- 新节点重新 `mount` 组件，重挂后恢复表单输入值与页面布局。
+- 新节点重新 `mount` 组件，重挂后恢复表单输入值与页面布局。重挂在 `resume_ttl` 内按 `(旧 page token, event_id)` 幂等回放，重复提交返回同一结果而不新建 page；
+- `livewire.forward` 关闭而 `livewire.recovery` 开启时，`ClientKind::Remount` 的 POST 直接走本地重挂并返回 morph，不会再回一条 remount 信号。
+
+服务端 store 快照超过 `livewire.recovery.max_store_bytes` 时页面根节点带 `data-livewire-store-truncated`。浏览器消费该标记：超预算时派发 `livewire:restore-truncated`，detail 为 `{paths, store}`；`livewire:remounted` 的 detail 为 `{restored, truncated, store}`。
+
+字段可以用 `.sensitive()` 标记为敏感、用 `.restorable()` 撤销该标记。`TextInput::password()` 默认敏感：值不进 `data-livewire-store` 快照，控件也不带 `data-livewire-restore`，因此重挂后该字段为空。需要旧行为的调用方在 `.password()` 之后显式接 `.restorable()`。
 
 #### 能保/不能保表
 
 | 类别 | 项目 | 行为与原因 |
 | :--- | :--- | :--- |
-| **能保** | 表单已输入字段（field_store） | 服务端实时回显 store 快照，重挂时合并回组件 schema 字段 |
+| **能保** | 表单已输入字段（field_store） | 服务端实时回显 store 快照，重挂时合并回组件 schema 字段；标记 `.sensitive()` 的字段除外 |
 | **能保** | 客户端 DOM 脏值与未防抖输入 | 浏览器 `captureFormState` 在重挂前抓取 pending 键入优先覆盖 |
 | **能保** | 页面 URL、路由与 Query | 浏览器携带当前页面真实 path 发起 remount 请求 |
 | **不能保** | Rust 组件 struct 私有内存字段 | 纯内存字段未持久化，重挂时执行全新 `mount` 重新初始化 |
 | **不能保** | Alpine 局部前端态 | 纯前端 UI 状态（如 `x-data="{open:true}"` 模态框展开状态）重置为初始 DOM 默认值 |
 | **不能保** | 进行中的大文件上传流进度 | 上传网络连接中断，需客户端重新发起文件上传 |
+| **不能保** | `.sensitive()` 字段与 `password()` 输入 | 值不进 store 快照，重挂后为空；显式 `.restorable()` 可换回可恢复行为 |
 | **不能保** | 已退役的 event id 去重环 | 实例重建后拥有全新的去重 ring，不追溯历史 event id |
 | **不能保** | 节点崩溃瞬间网络中断的未送达通知 | 随旧进程 session mailbox 丢失 |
 
@@ -321,6 +336,8 @@ expiry/shutdown -> drop -> leave all topics -> release state
 1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。
 2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和必须严格小于 32（Fabric `MAX_NODES = 32` 硬上限，`NodeId` 位图与投影容量约束）。
 3. **能力要求**：托管 Livewire 的进程必须具有 `PUBLIC_CONNECTIONS` capability（`server.public.enabled: true`），否则启动时 fail-closed 拒绝启动。
+4. **与官方 SecurityPlugin 同时装载**：CSP 必须放行 script、style 与 connect，`security.body_limit_bytes` 必须不小于 Livewire 的 `max_upload_bytes`，否则进程启动期 fail-closed。推荐策略：`default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; frame-ancestors 'none'`。校验取 `SecurityPlugin` 发布到 `AppState` 的生效策略，运维没有显式写 `security` 段时也覆盖默认组合。
+5. **共享密钥**：`fabric.psk` 只保护 mesh 端点准入，不给 page token 提供完整性；Livewire 的伪造边界见 8.1 节。
 
 ## 9. 安全合同
 
@@ -368,6 +385,8 @@ kxed adapter 通过两个不绑定 Livewire 产品语义的通用能力接入 en
 8. anonymous connection 订阅 private topic 得到明确拒绝且没有 membership 残留。
 9. 未连接的 page 在 `resume_ttl` 后被 managed sweep 丢弃，`drop_component` 被调用。
 
-多进程场景（跨节点透明代理、节点宕机 remount 恢复、上传三段式与 WebSocket 代理）的验收为 PASS：由 `crates/kxed/tests/livewire_forward`、`livewire_fanout` 与 `cargo xtask livewire-cluster-smoke` 真实多进程用例证明合同。
+多进程场景由 `crates/kxed/tests/livewire_forward`、`livewire_fanout` 与 `cargo xtask livewire-cluster-smoke` 证明。cluster smoke 启动两个真实 OS 进程，等 `kxed_fabric_live_nodes` 收敛后依次断言：非 owner 节点上的事件转发、三段式上传落共享目录、转发指标非零、owner 被 SIGKILL 后 gone 信号携带 `event_id`、带 store 快照与 DOM 脏值的 `ClientKind::Remount` POST 拿回真 morph 并恢复表单值、同 `event_id` 重放返回同一结果、以及新 mount 的 token 仍是 48 hex 且指向存活节点。
+
+WebSocket 跨节点代理的真实双进程运行证据仍是 `UNKNOWN`：cluster smoke 只走 HTTP 转发路径，中继逻辑由同进程 scripted peer 测试覆盖。解除条件是在 cluster smoke 中建立一条落在非 owner 节点的 WebSocket 连接，并验证跨进程 push 与 broadcast 扇出。
 
 通过以上验收后，才能在独立阶段实现共享 schema 驱动的 `form()`、`table()` 和 List/Create/Edit/View Admin Resource。

@@ -45,7 +45,7 @@ typed config
 
 退出按相反依赖方向收口：先关闭公开 admission 和 Plugin 工作，再停止 Fabric。Plugin 不建立第二套成员网络，不自行绑定 framework listener，也不持有可以绕过生命周期的 Fabric handle。Task、Event 和 Presence 通过 framework 注入的窄接口使用 Fabric。
 
-进程间能力是 N>1 的内部实现。请求落到哪个进程，普通 HTTP、WebSocket、TCP 和 UDP handler 就在哪个进程执行；只有显式 Task、Event、push、broadcast 以及 Livewire（通过 Pinned 归址在集群内透明代理并在节点故障时通过 store 快照重挂恢复）可以使用跨进程路径。
+进程间能力是 N>1 的内部实现。请求落到哪个进程，普通 HTTP、WebSocket、TCP 和 UDP handler 就在哪个进程执行；只有显式 Task、result dispatch、Event、push、broadcast、Resident（`call`/`notify` 由 HRW 路由到 owner 进程）以及 Livewire（通过 Pinned 归址在集群内透明代理并在节点故障时通过 store 快照重挂恢复）可以使用跨进程路径。
 
 ## 3. Plugin 生命周期
 
@@ -177,7 +177,7 @@ Task definition 使用稳定 type identity 和显式 versioned payload schema。
 
 `TaskOptions` 在 admission 时冻结 execution deadline、`RetryPolicy`、bounded idempotency key 和显式 cancellation linkage；relative execution timeout 与单 attempt deadline 的上限都是 24h。handle Drop 不取消 Task；只有显式 `cancel()` 或 linked `CancellationToken` 传播取消，admission 前已经 cancelled 的 token 同步拒绝且不创建 TaskId。Map/MapReduce child 始终链接 root cancellation，不能 detached。`cancel()` 幂等并与 handler result、最后 child settlement、reducer commit、deadline 和 shutdown争夺同一个 terminal CAS；terminal 后返回 `TooLate`，瞬时无法访问 coordinator 返回 `CancelError::Unavailable` 且不改变 status。retry policy 有明确的最大 attempt、backoff、单 attempt deadline 和可重试 typed failure set，作用于 Normal root 和 Normal child；mapper与reducer failure不隐式重放。同一 instance 的全部 attempt 保持同一 `TaskId`，只发布一个 terminal outcome。timeout 或调用方取消不证明外部副作用没有发生；有副作用的 handler 必须以 `TaskId` 或业务 key 保证幂等。
 
-非空 idempotency key 以 `(declaration identity, key)` 为 scope。retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，不创建第二个 Task；内容不同返回 `IdempotencyConflict`。linked cancellation 的 fingerprint 只区分有或无，不比较进程内 token identity；首次 fresh admission 的 token 是该 Task 的唯一 canonical linkage，重复提交不会替换或合并 token。已经 cancelled 的 token 仍先于 payload encode 和 dedupe lookup同步拒绝。框架不因 unknown completion 自动 retry；内存 dedupe 只在同一 coordinator generation和已收敛 membership snapshot内成立，不跨进程重启、分区或membership收敛窗口提供 exactly-once。
+非空 idempotency key 以 `(declaration identity, key)` 为 scope。retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，不创建第二个 Task；内容不同返回 `IdempotencyConflict`。linked cancellation 的 fingerprint 只区分有或无，不比较进程内 token identity；首次 fresh admission 的 token 是该 Task 的唯一 canonical linkage，重复提交不会替换或合并 token。已经 cancelled 的 token 仍先于 payload encode 和 dedupe lookup同步拒绝。框架不因 unknown completion 自动 retry；内存 dedupe 的作用域是提交进程加 result TTL，不跨进程去重，因此 N>1 下同一个 key 在两个进程上分别提交会各自创建一个 Task，两个 handler 都会执行。跨进程、跨重启或跨分区的幂等由业务 durable outbox 与条件写负责。
 
 `TaskService::lookup::<T>(TaskId) -> Result<TaskHandle<T>, TaskLookupError>` 是唯一公开 Task lookup。它校验 declaration identity、result type identity 和 schema version；错误类型返回 `TypeMismatch`，不存在或 retention 已清理返回 `NotFound`。Cron 使用 `lookup_schedule::<T>(CronScheduleId)`；`CronHandle<T>::occurrences(cursor, limit)` 只返回 retained window 内、数量受全局 maximum 限制的 typed occurrence 和 handle。`TaskHandle<T>::result()` 返回 `Result<Arc<TaskOutcome<T>>, ResultReadError>`，多个 waiter O(1) clone 同一个 outcome allocation。公开 terminal outcome 与 status 只使用 `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded` 和 `Lost`；`ResultReadError::ResultExpired` 只表示读取时 retention 已清理，不是 Task status、outcome 或 failure。
 
@@ -216,7 +216,7 @@ MapReduce 的 deadline 覆盖 map、child、ordered wait 和 reduce 全流程。
 
 Task runtime 从 Fabric 的有界 capability snapshot 选择 accepting executor，业务不能指定进程。选择只读取 lock-free snapshot 和 queue load，不在每次提交扫描、复制或排序全部成员。local 和 remote 路径都复用 admission 已经生成的 payload `Bytes`；remote 只增加有界路由 metadata 和 Fabric frame，不重新编码业务 payload。
 
-每个 scheduled instance 或 graph 有一个内部 owner，但没有全局 leader。owner 负责 timer 或 graph 状态，不拥有业务身份。graceful drain 会停止新 admission，有界 handoff 未到期 timer 与 Cron Seen，再在本机等待已接纳 graph；active graph 不跨进程搬运。owner 突然丢失时 graph 进入 `Lost`，不会伪装成 durable scheduler。
+每个 scheduled instance 或 graph 有一个内部 owner，但没有全局 leader。owner 负责 timer 或 graph 状态，不拥有业务身份。graceful drain 会停止新 admission，把 Cron Seen window 交接给仍在接纳的 owner，再在本机等待已接纳 graph；active graph 与未到期 timer 都不跨进程搬运，越过退出窗口才到期的定时项被结算为 `Cancelled`。本进程 coordinator 观察到容量租约丢失或 graph 不可恢复时提交 `Lost`；coordinator 进程本身 crash 时 handle 随进程内存消失，没有第二个进程替它提交 `Lost`，框架不伪装成 durable scheduler。
 
 ## 7. Event、Presence 与 Resident
 
@@ -251,7 +251,7 @@ Resident 是有状态长期实体：账号、房间、会话这类需要串行�
 resident::<Room>(id).call(RoomCall::Join { .. }) -> owner process -> Room::handle
 ```
 
-框架保证任意时刻同一 `(NAMESPACE, id)` 至多有一个激活实例，`handle` 串行执行；`N=1` 时 owner 恒为本机，`N>1` 时由放置视图上的 HRW 决定，视图变化时实体在旧 owner 以 `Relocated` 停用、在新 owner 重新 `activate`。框架不搬运内存状态：`activate` 从业务存储重建，`deactivate` 决定是否落盘，`ctx.fence()` 跨节点全局单调递增，供存储层做 compare-and-set 乐观并发控制防脑裂写冲突。
+框架保证任意时刻同一 `(NAMESPACE, id)` 至多有一个激活实例，`handle` 串行执行；`N=1` 时 owner 恒为本机，`N>1` 时由放置视图上的 HRW 决定，视图变化时实体在旧 owner 以 `Relocated` 停用、在新 owner 重新 `activate`。框架不搬运内存状态：`activate` 从业务存储重建，`deactivate` 决定是否落盘，`ctx.fence()` 供存储层做 compare-and-set 乐观并发控制防脑裂写冲突。fence 的高 32 位是本次激活时刻的 unix 秒，低 32 位是同秒内自增；跨节点单调由「前任在 release 应答里回报 fence 高水位」和「接管窗口至少 1 秒」共同保证，前提是集群时钟偏斜小于一个 takeover window，因此生产部署必须开启 NTP 或等价时间同步。
 
 多进程下放置只在参与者看到同一份成员视图时有效（`fabric.placement.quorum`），未达 quorum 的进程返回 `Unavailable` 而不是制造第二个 owner。`Timeout` 与 `Interrupted` 表示 owner 可能已经执行，是否重试由业务按幂等性决定。业务看不到 `NodeId` 或 owner 选择；完整合同见 [`RESIDENT.md`](RESIDENT.md)。
 
@@ -278,7 +278,7 @@ Task 使用统一的 `kxed_task_*` 指标族，label 限定为 mode、trigger、
 
 1. readiness fail closed，并关闭 HTTP、WebSocket、TCP、UDP、Task、Event 和 Plugin work admission。
 2. transport 停止 listener，等待 HTTP body、连接 handler、writer 和 UDP work，并清理 Presence。
-3. Task 先关闭 external root gate 和 Cron occurrence admission，允许已接纳 Map/MapReduce root 通过 internal child gate继续提交自身Normal child、retry和settlement；handoff未到期timer与Cron Seen，并在本机等待已接纳graph到统一deadline。drain完成或deadline到达后才关闭internal gate，deadline路径cancel非terminal graph、跳过未开始reduce、abort并joinowned task，所有permit恰好释放一次。
+3. Task 先关闭 external root gate 和 Cron occurrence admission，允许已接纳 Map/MapReduce root 通过 internal child gate继续提交自身Normal child、retry和settlement；把 Cron Seen window 交接给仍在接纳的 owner，并在本机等待已接纳graph到统一deadline。未到期的 At/After timer 在任何 N 下都不做跨进程 handoff：越过退出窗口才到期的定时项被结算为 `Cancelled` 并报告。drain完成或deadline到达后才关闭internal gate，deadline路径cancel非terminal graph、跳过未开始reduce、abort并joinowned task，所有permit恰好释放一次。
 4. Event、custom Plugin 和官方 Plugin 完成 drain；manager abort 并 join超时的 owned async task。
 5. Plugin graph 逆拓扑 shutdown，聚合全部错误并释放 typed state。
 6. Fabric 最后关闭 session、mailbox、ack、cancel、membership 和 owned task。

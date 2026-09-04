@@ -4,7 +4,7 @@
 
 ## 拓扑
 
-| 目录 | 进程 | HTTP 和 WebSocket | 业务 TCP | 业务 UDP | Job 和 Cron |
+| 目录 | 进程 | HTTP 和 WebSocket | 业务 TCP | 业务 UDP | Task 和 Cron |
 |---|---|---|---|---|---|
 | `n1` | 一个普通 backend | 应用直连 | 应用直连 | 应用直连 | 同一进程 |
 | `nginx` | backend + NGINX | NGINX | NGINX stream | NGINX stream | backend |
@@ -24,7 +24,7 @@ curl --fail http://127.0.0.1:8080/readyz
 docker compose -f deploy/compose/n1/compose.yaml down
 ```
 
-将 `n1` 替换为 `nginx`、`caddy` 或 `split` 即可运行相应拓扑。同一时刻运行多个拓扑时，通过环境变量修改 host 端口：
+将 `n1` 替换为 `nginx`、`caddy` 或 `split` 即可运行相应拓扑。`split` 与 `full-stack` 先运行各自的 `prepare-secrets.sh`；`deploy/compose/smoke.sh` 与 `validate.sh` 会自动执行这一步。同一时刻运行多个拓扑时，通过环境变量修改 host 端口：
 
 ```bash
 KXED_HTTP_PORT=18080 \
@@ -49,6 +49,16 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | 业务 UDP listener |
 
 普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。`split` 是两进程拓扑，两个服务都设置 `KXED__FABRIC__PLACEMENT__QUORUM: "2"`：任一进程失联时放置视图 degraded，Resident 与 Cron owner 判定返回 `Unavailable` 而不是制造双 owner。
+
+`split` 另外演示两个生产安全特性。`prepare-secrets.sh` 生成一个 32 字节随机 PSK 并渲染成 `secrets/fabric.toml`，两个服务通过 Compose secret 挂到 `/run/kxed-config/fabric.toml` 并用 `KXED_CONFIG_DIR` 读取；仓库里不出现明文，`secrets/` 目录整体被 Git 忽略。两个服务同时设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，把 `/healthz`、`/readyz`、`/metrics` 移到运维端口，healthcheck 打这个端口，host 侧只把 `9090` 发布到 `127.0.0.1`。因此公网端口 `8080` 对这三个路径返回 404。启动前先生成密钥：
+
+```bash
+deploy/compose/split/prepare-secrets.sh
+docker compose -f deploy/compose/split/compose.yaml up --build --wait
+curl --fail http://127.0.0.1:9090/readyz
+```
+
+PSK 的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。`public` 关掉 `tasks.execution`，因此声明了 `#[resident]` 的应用要用这套拓扑时必须同时给 `public` 设 `KXED__RESIDENTS__HOSTING__ENABLED=false`，否则该进程启动即失败。
 
 split topology 使用确定的 bridge 地址作为 Fabric advertise 地址，默认 subnet 为 `172.31.0.0/24`。与本机网络冲突时必须同时覆盖 subnet 和两个地址：
 
@@ -82,7 +92,7 @@ docker compose -f deploy/compose/full-stack/compose.yaml down
 
 每个服务都固定非 root 用户、read-only root filesystem、`cap_drop: ALL`、`no-new-privileges`、有界 tmpfs、healthcheck 和 `20s` stop grace period。代理拒绝公开 `/metrics`；监控只能通过受控容器网络或应用内部 listener 抓取。
 
-Compose 停止时先让入口停止接收流量，再向应用发送 SIGTERM。应用必须在20s内完成readiness下线、连接drain、Job接纳关闭和Plugin逆序shutdown；内部12s Plugin加3s Fabric deadline之外保留5s容器调度余量：
+Compose 停止时先让入口停止接收流量，再向应用发送 SIGTERM。应用必须在 20s 内完成 readiness 下线、连接 drain、Task 接纳关闭和 Plugin 逆序 shutdown；内部 12s Plugin 加 3s Fabric deadline 之外保留 5s 容器调度余量：
 
 ```bash
 docker compose -f deploy/compose/nginx/compose.yaml stop --timeout 20 nginx

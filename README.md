@@ -142,14 +142,14 @@ ConfigLoader::with_default
 | `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `127.0.0.1:7901` |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 |
 | `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`seeds` 为空时必须为 `1`，`seeds` 非空时必须 `>= 2` |
-| `fabric.psk` | `KXED__FABRIC__PSK` | 空，至少 8 字符，启用 TCP 7900 Nonce 认证与 UDP 7901 防串扰 |
+| `fabric.psk` | `KXED__FABRIC__PSK` | 空，至少 8 字符，为 TCP 7900 握手加连接绑定 MAC 质询、为 UDP 7901 的 gossip kv 加 keyed MAC |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 
 旧的扁平环境变量和职责枚举入口会被明确拒绝，避免同一配置被两套规则解释。非法、非 UTF-8 或未知 typed field 在启动期 fail closed。
 
 ## N=1、N>1 与部署 preset
 
-零配置全部 listener 绑定 loopback，seeds 为空，可以直接作为 N=1 backend。N>1 只需为相同 binary 配置可信私网 bind、advertise 和 seeds。业务代码不出现节点身份或选主。Livewire 这类有状态 page 应用是 N>1 的例外，见 [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md) 的 sticky session 要求。
+零配置全部 listener 绑定 loopback，seeds 为空，可以直接作为 N=1 backend。N>1 只需为相同 binary 配置可信私网 bind、advertise 和 seeds。业务代码不出现节点身份或选主。Livewire 这类有状态 page 应用是 N>1 的例外，但例外形式是透明代理而不是 LB 亲和：page token 编码 owner 的 pinned tag，接入节点自动把消息代理给 owner，owner 退出后浏览器带 store 快照重挂，不需要 sticky session，见 [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md) 第 8 节。
 
 运行组件由三个 typed config switch 派生为框架内部 process capabilities：
 
@@ -159,9 +159,9 @@ ConfigLoader::with_default
 | `public` | `true` | `false` | `false` |
 | `background` | `false` | `true` | `true` |
 
-这些名称只描述部署 workload，不是 public enum、环境变量枚举、业务 API 或另一种 runtime。`background` 的 HTTP listener 只保留 `/healthz`、`/readyz` 和 `/metrics`；`public` 与 `background` 仍运行相同 image、inventory、Event plugin 和 Fabric substrate。execution 与 scheduling 独立开关。
+这些名称只描述部署 workload，不是 public enum、环境变量枚举、业务 API 或另一种 runtime。`background` 关闭公开连接，它的 HTTP listener 只提供 `/healthz`、`/readyz` 和 `/metrics`。配置 `server.management.bind` 时这三个 endpoint 在该 listener 与运维端口上同时提供；只有 `server.public.enabled = true` 时它们才从业务端口移除，物理隔离到运维端口。`public` 与 `background` 仍运行相同 image、inventory、Event plugin 和 Fabric substrate。execution 与 scheduling 独立开关。声明了 `#[resident]` 的应用不能用 `public` preset：`residents.hosting.enabled = true` 要求 `tasks.execution.enabled = true`，两者矛盾时进程启动失败，需要显式把 `residents.hosting.enabled` 设为 `false` 才能让该进程只做调用方。
 
-Fabric TCP `7900` 和 gossip UDP `7901` 支持通过 `fabric.psk` 启用对称预共享密钥安全加固（双向质询握手与集群凭据隔离），握手后零运行时数据开销；集群端口部署必须限制在同一应用的可信私网。产品最多支持 32 个活进程；超过上限时 readiness fail closed。
+Fabric TCP `7900` 和 gossip UDP `7901` 支持通过 `fabric.psk` 启用对称预共享密钥：TCP 握手取得连接绑定的双向 MAC 质询，gossip 的每个被解析 kv 带 keyed MAC，握手后的数据帧不加密也无完整性保护。因此 PSK 是端点准入而不是通道安全，集群端口无论是否配置 PSK 都必须限制在同一应用的可信私网，边界与轮换流程见 [`SECURITY.md`](SECURITY.md)。产品最多支持 32 个活进程；超过上限时 readiness fail closed。
 
 Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视图：每个进程发布自己的视图指纹，只有与本机指纹一致的成员数达到 `fabric.placement.quorum` 时才放置。N 进程部署把 quorum 设为 `N/2 + 1`，两进程部署设为 `2` 且没有容错；未达 quorum 的进程拒绝新的实体激活与 Cron occurrence，不制造双 owner。详见 [`docs/RESIDENT.md`](docs/RESIDENT.md)。
 
@@ -170,10 +170,10 @@ Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视�
 框架保留三个 HTTP endpoint 的全部 method 和 fallback：
 
 - `GET /healthz`：进程存活；
-- `GET /readyz`：plugin、listener、Fabric 和容量状态可接纳流量；
+- `GET /readyz`：plugin、listener、Fabric 和容量状态可接纳流量；发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后返回 503；
 - `GET /metrics`：Prometheus text exposition。
 
-`Running::shutdown().await` 与 `App::run()` 的 signal 路径先关闭 admission 和 readiness，再逆序 drain/shutdown 全部 plugin，最后给 Fabric 独立的退出窗口。Plugin 总 deadline 为 12 秒，Fabric final shutdown 为 3 秒，部署终止窗口为 20 秒，为 signal、调度和收尾保留 5 秒余量；Task 最多等待 5 秒，单条 WS/TCP 普通 FIFO drain 最多 1 秒且不越过全局 deadline。Tokio runtime 外的隐式 Drop 只能 emergency stop，服务和测试应显式等待退出。
+`Running::shutdown().await` 与 `App::run()` 的 signal 路径先关闭 admission 和 readiness，再逆序 drain/shutdown 全部 plugin，最后给 Fabric 独立的退出窗口。Plugin 总 deadline 为 12 秒，Fabric final shutdown 为 3 秒，部署终止窗口为 20 秒，为 signal、调度和收尾保留 5 秒余量；Task graph 在同一个 12 秒绝对窗口内 drain，Presence 的 drain 与 shutdown 各取 `min(剩余预算, 1 秒)`，单条 WS/TCP 普通 FIFO drain 最多 1 秒且不越过全局 deadline。Tokio runtime 外的隐式 Drop 只能 emergency stop，服务和测试应显式等待退出。
 
 框架持有的 async task 在 deadline 后会 abort 并 join。已经开始执行的同步 blocking closure 无法被 Rust 安全终止，超时后由进程级有界 worker 继续持有直至返回，可能晚于 App 或 Fabric 完成退出；plugin 不得把无限阻塞操作放入该边界。
 
@@ -185,7 +185,9 @@ Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视�
 - [`examples/full-backend`](examples/full-backend/README.md)：HTTP、WebSocket、TCP、UDP、即时和延时 Task、MapReduce、Cron、Event、push、broadcast 及 Security、Session、Cache、SeaORM、可选 Redis；
 - [`examples/custom-tcp-framer`](examples/custom-tcp-framer/README.md)：newline-delimited 自定义业务 TCP framing；
 - [`examples/plugin-lifecycle`](examples/plugin-lifecycle/README.md)：custom Plugin、typed state、managed service/work task 和测试 harness；
-- [`examples/plugin-stack`](examples/plugin-stack/README.md)：使用 `kxed` App 并直接依赖官方 security、session、auth、authz、cache、Redis 和 SeaORM packages，可在同一 binary 中选择本机或外部资源。
+- [`examples/plugin-stack`](examples/plugin-stack/README.md)：使用 `kxed` App 并直接依赖官方 security、session、auth、authz、cache、Redis 和 SeaORM packages，可在同一 binary 中选择本机或外部资源；
+- [`examples/livewire-foundation`](examples/livewire-foundation)：官方 Livewire 底座单进程示例，覆盖字段、morph、navigate、notify、upload 和 realtime；
+- [`examples/livewire-cluster`](examples/livewire-cluster)：Livewire 在 N>1 下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂，是 `cargo xtask livewire-cluster-smoke` 的被测应用。
 
 ## 部署
 
@@ -207,19 +209,23 @@ cargo xtask code-shape
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-targets --all-features
 RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
+cd plugins/livewire && vp check && vp test && vp run bundle && git diff --exit-code assets/
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
+cargo xtask livewire-cluster-smoke
 cargo xtask package
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
 
-release 性能与 N>=10 多进程门禁：
+release 性能与多进程门禁：
 
 ```bash
 cargo build --locked --release -p kxed-bench --bins
 ./target/release/kxed-gates
 KXED_N=10 ./target/release/kxed-orchestrator
+./target/release/kxed-resident-orchestrator
 ```
 
 `benchmark/` 直接链接当前产品代码，属于根 workspace 并使用根 `Cargo.lock`。固定预算、阈值、命令和当前证据只以 [`docs/BENCH.md`](docs/BENCH.md) 为准；没有当前 revision 的 release 原始输出时，性能状态是 `UNKNOWN`。

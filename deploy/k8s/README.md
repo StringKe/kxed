@@ -1,6 +1,6 @@
 # Kubernetes 部署
 
-所有目录运行 `examples/full-backend` 生成的同一个 image。`app` 是普通 backend，每个 Pod 默认同时提供公网协议、Job 和 Cron；`split` 使用配置开关把公网连接与后台执行分到 `public`、`background` Pod。业务代码、二进制、API 和 facade 完全相同。
+所有目录运行 `examples/full-backend` 生成的同一个 image。`app` 是普通 backend，每个 Pod 默认同时提供公网协议、Task 和 Cron；`split` 使用配置开关把公网连接与后台执行分到 `public`、`background` Pod。业务代码、二进制、API 和 facade 完全相同。
 
 ## 构建 image
 
@@ -46,6 +46,16 @@ kubectl apply -k deploy/k8s/app
 kubectl apply -k deploy/k8s/split
 ```
 
+`split` 的两个 Deployment 用 `secretKeyRef` 读取 Fabric 预共享密钥，因此 apply 之前必须先创建 Secret，否则 Pod 停在 `CreateContainerConfigError`：
+
+```bash
+kubectl create namespace kxed --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n kxed create secret generic kxed-fabric \
+  --from-literal=psk="$(openssl rand -hex 32)"
+```
+
+`secretKeyRef` 故意不加 `optional: true`：Secret 名字写错时 Pod 起不来，而不是静默退回没有认证的 mesh。`app` 与 `rollback` overlay 不引入这个前置条件，`rollback` 是 seeds 为空的单节点紧急路径。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
+
 Gateway API 与 Ingress overlay 已包含 workload。一次部署只应用下面四个目录之一，不能再单独重复应用 `app` 或 `split`：
 
 ```bash
@@ -57,9 +67,11 @@ kubectl apply -k deploy/k8s/ingress/split
 
 从第一天就以 N=1 运行时，直接选择后文与入口匹配的最终 rollback overlay。它不是另一套 runtime，只是把同一个默认 `app` Deployment 固定为一个 replica 和空 seeds；扩到 N>1 时 apply 普通 `app` 或 `split` overlay。
 
-Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架据此生成 Fabric 和 gossip advertise 地址，并用 headless `kxed-mesh` 发现 seed。`publishNotReadyAddresses` 保持 `false`，readiness 只依赖本 Pod listener、gossip task 和 advertise 完成，不依赖成员汇合；同时启动的 Pod 会先各自 ready，再通过 DNS seed 汇合。Fabric TCP `7900` 和 gossip UDP `7901` 只由同 namespace、带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 访问，不经过 Gateway、Ingress 或公网 LoadBalancer。Fabric 没有应用层 mTLS 或 gossip HMAC，跨 namespace 或跨信任域部署必须先提供等价的受控私网边界。
+Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架据此生成 Fabric 和 gossip advertise 地址，并用 headless `kxed-mesh` 发现 seed。`publishNotReadyAddresses` 保持 `false`，readiness 只依赖本 Pod listener、gossip task 和 advertise 完成，不依赖成员汇合；同时启动的 Pod 会先各自 ready，再通过 DNS seed 汇合。Fabric TCP `7900` 和 gossip UDP `7901` 只由同 namespace、带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 访问，不经过 Gateway、Ingress 或公网 LoadBalancer。Fabric 没有 mTLS，握手后的数据帧也不加密；`split` 配置的 `fabric.psk` 只增加端点准入。跨 namespace 或跨信任域部署必须先提供等价的受控私网边界。
 
-公开 Gateway API 和 Ingress 只匹配 full-backend 的业务路径以及 `/healthz`、`/readyz`，不匹配 `/metrics`。每个 Pod 都声明 `prometheus.io/scrape=true`、端口 `8080` 和路径 `/metrics`；Prometheus 使用 Pod discovery 直接抓取这些 Pod。`split` 必须同时抓 `public` 和 `background` Pod，不能只抓公开的 `kxed-http` Service。规则和标签合同见 [`deploy/observability`](../observability/README.md)。
+公开 Gateway API 和 Ingress 只匹配 full-backend 的业务路径以及 `/healthz`、`/readyz`，不匹配 `/metrics`。每个 Pod 都声明 `prometheus.io/scrape=true` 和路径 `/metrics`；Prometheus 使用 Pod discovery 直接抓取这些 Pod。`split` 必须同时抓 `public` 和 `background` Pod，不能只抓公开的 `kxed-http` Service。规则和标签合同见 [`deploy/observability`](../observability/README.md)。
+
+抓取端口按 overlay 不同：`app` 与 `rollback` 用业务端口 `8080`，`split` 设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，三个探针与 `prometheus.io/port` 都指向名为 `management` 的容器端口 `9090`。`public` workload 的 `/healthz`、`/readyz`、`/metrics` 从业务端口移除，只留在 `9090`；`background` workload 关闭了公开连接，它的 `8080` 本身就是运维面，两个端口都提供这三个 endpoint，`8080` 不被任何 Service 选中。NetworkPolicy 只对集群内放行 `9090`，没有任何 Service、Ingress 或 Route 指向该端口。运维端口上的请求同样建立 request context、带 `x-request-id` 并计入 `kxed_connections`。
 
 清单不保存证书或私钥，示例 HTTP listener 是明文 `80/tcp`，业务 TCP、UDP 也不自动增加传输加密。公网部署必须由平台 LoadBalancer、Gateway/Ingress controller 或业务协议终止所需的 TLS 和对端认证；证书 Secret 由集群的密钥与证书流程提供，不能提交到本目录。
 
@@ -99,7 +111,7 @@ KXED_RUNTIME_CONTEXT=kind-kxed-runtime \
   tests/deploy/gateway-api-runtime.sh
 ```
 
-该脚本要求已经按上面的固定版本安装 controller、把 `kxed-full-backend:local` load 进名为 `kxed-runtime` 的单节点 kind 集群，并 apply 一个 Gateway API overlay。它还保持 WebSocket uid 在线，验证 HTTP dispatch 的 Job 能把 Event push 回该连接，验证 result dispatch、UDP Presence push 和 public metrics 拒绝，并从 Pod 内抓取 private metrics；`split` 会实际经过 `public -> background -> public`。云集群有 LoadBalancer 实现，因此交付门槛仍是 Gateway 顶层 `Programmed=True`。
+该脚本要求已经按上面的固定版本安装 controller、把 `kxed-full-backend:local` load 进名为 `kxed-runtime` 的单节点 kind 集群，并 apply 一个 Gateway API overlay。它还保持 WebSocket uid 在线，验证 HTTP 提交的 Task 能把 Event push 回该连接，验证 result dispatch、UDP Presence push 和 public metrics 拒绝，并从 Pod 内抓取 private metrics；`split` 会实际经过 `public -> background -> public`。云集群有 LoadBalancer 实现，因此交付门槛仍是 Gateway 顶层 `Programmed=True`。
 
 官方路由语义：
 
@@ -129,11 +141,17 @@ KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
 | `public` | `true` | `false` | `false` |
 | `background` | `false` | `true` | `true` |
 
-`app` 不设置三个开关，因此同时验证普通 backend 的零配置默认值。`public` 和 `background` 只是部署 preset，不进入业务 API、Facade 或 Fabric identity。`background` 仍在 `8080` 保留 health、readiness 和 metrics，但 public Service 不选择这些 Pod。
+`app` 不设置三个开关，因此同时验证普通 backend 的零配置默认值。`public` 和 `background` 只是部署 preset，不进入业务 API、Facade 或 Fabric identity。`background` 仍提供 health、readiness 和 metrics，但 public Service 不选择这些 Pod。
 
-`startupProbe` 和 `livenessProbe` 使用 `/healthz`，`readinessProbe` 使用 `/readyz`。滚动发布设置 `maxUnavailable: 0`；Pod进入terminating时endpoint会被移出Service，应用收到SIGTERM后停止接入、handoff future delayed Job并最多抽空未开始Job 5s，再关闭Fabric session。Pod有20s退出窗口，比内部最坏deadline多5s余量；PodDisruptionBudget要求每种workload至少保留一个副本。容器以固定非root UID/GID运行，root filesystem只读，关闭privilege escalation、删除全部Linux capabilities，并且不挂载ServiceAccount token。
+`public` 关掉 `tasks.execution`，因此声明了 `#[resident]` 的应用要用这套 overlay 时必须同时给 `public` 设 `KXED__RESIDENTS__HOSTING__ENABLED=false`，否则该 Pod 启动即失败：Resident 放置候选集要求 Task execution capability，宣称 `resident_hosting` 却关掉执行面的进程永远进不了自己的候选集。full-backend 示例没有 Resident 声明，因此本目录不设置该变量。
 
-滚动替换、20秒退出窗口耗尽或Pod故障都可能丢失内存immediate/delayed Job。要求持久接纳、重试或故障恢复的业务必须在部署前使用durable outbox和幂等键，不能把Deployment rollout当作Job durability。
+`startupProbe` 和 `livenessProbe` 使用 `/healthz`，`readinessProbe` 使用 `/readyz`。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。Pod 进入 terminating 时 endpoint 先被移出 Service，应用收到 SIGTERM 后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。Pod 有 20s 退出窗口，比内部最坏 deadline 多 5 秒余量；PodDisruptionBudget 要求每种 workload 至少保留一个副本。容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
+
+滚动策略受一条静态不变量约束，由 `cargo xtask kustomize-contract` 强制：同一 overlay 内 `2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - max(maxUnavailable) >= quorum`。`app` 是单 Deployment、quorum 2，用 `maxUnavailable: 0` 与 `maxSurge: 1`。`split` 是 2+2 副本、quorum 3，两个 Deployment 都必须用 `maxUnavailable: 1` 与 `maxSurge: 0`：留 `maxSurge: 1` 会让活节点冲到 6，两组不相交的 3 人组可以同时满足 quorum 并各自激活同一个 Resident。代价是滚动期间 public 可服务副本从 2 降到 1；要同时拿回滚动期可用性与故障容忍需要 3+3 副本加 quorum 5。
+
+该不变量不计入已收到 SIGTERM 但仍在 gossip 里的 Terminating Pod，因为 Deployment controller 只保证非 Terminating 的 Pod 数不超过 `replicas + maxSurge`。这一段尾项由运行期的 `kxed_fabric_placement_quorum_undersized` 与 `KxedPlacementQuorumUndersized` 告警兜底。
+
+滚动替换、20 秒退出窗口耗尽或 Pod 故障都可能丢失内存态的 Task 与未到期定时项。未到期的 At/After timer 在任何 N 下都不做跨进程 handoff，越过退出窗口才到期的定时项被结算为 `Cancelled`。要求持久接纳、重试或故障恢复的业务必须在部署前使用 durable outbox 和幂等键，不能把 Deployment rollout 当作 Task durability。
 
 ## 回到 N=1
 
@@ -250,4 +268,4 @@ kubectl -n kxed get deployment \
   -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.spec.template.spec.terminationGracePeriodSeconds}{"\n"}{end}'
 ```
 
-生产的第一条命令必须只输出带 `@sha256:` 的 image，最后一条必须全部输出 `20`。Gateway 或 Ingress 的公网地址请求 `/metrics` 必须返回 403 或 404；Pod 内请求必须返回完整指标。
+生产的第一条命令必须只输出带 `@sha256:` 的 image，最后一条必须全部输出 `20`。Gateway 或 Ingress 的公网地址请求 `/metrics` 必须返回 403 或 404；Pod 内请求必须返回完整指标。`split` 的 Pod 把这三个 endpoint 移到了 `9090`，上面的 `curl` 需要相应改用 `http://127.0.0.1:9090`，此时公网端口 `8080` 对它们返回 404。

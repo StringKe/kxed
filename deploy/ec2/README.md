@@ -45,7 +45,19 @@ sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system
 | public | `true` | `false` | `false` |
 | background | `false` | `true` | `true` |
 
-每台实例都运行同一个 binary。N=1 文件把 Fabric 和 gossip 留在 loopback，seeds 为空，可以直接作为普通 backend 使用。N>1 文件中的 `10.0.1.10` 必须改为当前实例的私网地址，`kxed-seed.internal` 必须解析到至少一个存活 seed 的私网地址。`KXED__FABRIC__CLUSTER__ADVERTISE` 和 `KXED__FABRIC__GOSSIP__ADVERTISE` 只能发布其他实例可达的私网地址，不能发布 `0.0.0.0`、`127.0.0.1` 或公网反向代理地址。
+每台实例都运行同一个 binary。五个 distributed preset 另外设置 `KXED_CONFIG_DIR=/etc/kxed/config`，Fabric 预共享密钥由运维放进该目录的 TOML 文件，env 文件本身不承载密钥：
+
+```bash
+sudo install -d -o root -g kxed -m 0750 /etc/kxed/config
+printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
+  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/fabric.toml
+```
+
+同一执行面的全部实例必须写入同一个值。这条路径是 fail-open 的：`kxed.service` 是全部 preset 共用的一份 unit，文件缺失时 config loader 直接跳过该目录，进程照常以没有认证的 mesh 启动。检测依赖 `kxed_fabric_gossip_auth_reject_total` 与对应告警规则，密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
+
+三个拆分角色 preset（`kxed-public-nginx.env`、`kxed-public-caddy.env`、`kxed-background.env`）还设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，本机 Prometheus agent 与 target group health check 都改用这个只在 loopback 的运维端口。两个 `public` preset 的业务端口 `8080` 对 `/healthz`、`/readyz`、`/metrics` 返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 也绑在 loopback 并同样提供这三个路径。
+
+N=1 文件把 Fabric 和 gossip 留在 loopback，seeds 为空，可以直接作为普通 backend 使用。N>1 文件中的 `10.0.1.10` 必须改为当前实例的私网地址，`kxed-seed.internal` 必须解析到至少一个存活 seed 的私网地址。`KXED__FABRIC__CLUSTER__ADVERTISE` 和 `KXED__FABRIC__GOSSIP__ADVERTISE` 只能发布其他实例可达的私网地址，不能发布 `0.0.0.0`、`127.0.0.1` 或公网反向代理地址。
 
 ```bash
 sudo install -o root -g kxed -m 0640 deploy/ec2/kxed-n1-nginx.env /etc/kxed/kxed.env
@@ -59,9 +71,9 @@ systemctl cat kxed | grep '^KillSignal=SIGTERM$'
 systemctl cat kxed | grep '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256$'
 ```
 
-`LimitNOFILE` 必须是 `65536`，`TimeoutStopUSec` 必须是 `20s`。替换 binary 时必须在同一次维护操作中安装对应的 `/etc/kxed/kxed.sha256`，再 restart；checksum 门禁失败时保留旧进程或保持服务停止，不能跳过 `ExecStartPre`。主机 Prometheus agent 只抓 loopback `8080/metrics`；不把该端口加入公网 Security Group 或 load balancer target group。
+`LimitNOFILE` 必须是 `65536`，`TimeoutStopUSec` 必须是 `20s`。替换 binary 时必须在同一次维护操作中安装对应的 `/etc/kxed/kxed.sha256`，再 restart；checksum 门禁失败时保留旧进程或保持服务停止，不能跳过 `ExecStartPre`。主机 Prometheus agent 只抓 loopback metrics：`app` 与 N=1 preset 抓 `8080`，三个拆分角色 preset 抓 `9090`；两个端口都不加入公网 Security Group 或 load balancer target group。
 
-普通 `app` preset 不设置 capability 开关，框架默认同时开启公网连接、Job executor 和 Cron scheduler。`split` 中，public preset 通过 `KXED__TASKS__EXECUTION__ENABLED=false` 和 `KXED__TASKS__SCHEDULING__ENABLED=false` 只持有公网协议连接；background preset 通过 `KXED__SERVER__PUBLIC__ENABLED=false` 只执行 Job 和 Cron。两组仍运行同一个二进制和同一份业务代码。background 的 `KXED__SERVER__HTTP__BIND` 只为本机 health、readiness 和 metrics 服务，不对公网发布。
+普通 `app` preset 不设置 capability 开关，框架默认同时开启公网连接、Task executor 和 Cron scheduler。`split` 中，public preset 通过 `KXED__TASKS__EXECUTION__ENABLED=false` 和 `KXED__TASKS__SCHEDULING__ENABLED=false` 只持有公网协议连接；background preset 通过 `KXED__SERVER__PUBLIC__ENABLED=false` 只执行 Task 和 Cron。两组仍运行同一个二进制和同一份业务代码。声明了 `#[resident]` 的应用要用 public preset 时必须同时设 `KXED__RESIDENTS__HOSTING__ENABLED=false`，否则该进程启动即失败。
 
 ## NGINX：HTTP、WebSocket、TCP 和 UDP
 
@@ -135,11 +147,11 @@ test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0
 sudo ss -lntup | grep -E ':(80|7900|7901|9443|9444|19443|19444)[[:space:]]'
 ```
 
-NGINX 形状应看到 public `80/9443/9444` 和 loopback upstream `8080/19443/19444`；Caddy 形状应看到 public `80/9443/9444` 和 loopback `8080`。`7900/7901` 可以监听实例网卡，但必须由 Security Group 自引用规则证明只在同一应用执行面可达。target group 的 health check 使用公开 `/readyz` 或受控 health port，不能用 `/healthz` 代替 readiness。
+NGINX 形状应看到 public `80/9443/9444` 和 loopback upstream `8080/19443/19444`；Caddy 形状应看到 public `80/9443/9444` 和 loopback `8080`。三个拆分角色 preset 另有 loopback `9090`，上面三条 loopback `curl` 需要相应改用 `http://127.0.0.1:9090`。`7900/7901` 可以监听实例网卡，但必须由 Security Group 自引用规则证明只在同一应用执行面可达。target group 的 health check 使用公开 `/readyz` 或受控 health port，不能用 `/healthz` 代替 readiness。
 
 ## 发布和退出
 
-发布 app 或 public 实例时，先从所有 target group 注销目标并等待 AWS 把目标置为 draining，确认不再接收新请求后再停止进程。需要保留活动 UDP reply 映射时，等待时间至少覆盖 NGINX 的 60s UDP timeout。background 不在公网 target group，可直接进入进程退出流程。systemd发送SIGTERM，应用停止接入并handoff future delayed Job，未开始Job最多抽空5s，再关闭Fabric session；`TimeoutStopSec=20s`比内部最坏deadline多5s余量。只有进程正常退出后才能终止EC2：
+发布 app 或 public 实例时，先从所有 target group 注销目标并等待 AWS 把目标置为 draining，确认不再接收新请求后再停止进程。需要保留活动 UDP reply 映射时，等待时间至少覆盖 NGINX 的 60s UDP timeout。background 不在公网 target group，可直接进入进程退出流程。systemd 发送 SIGTERM，应用关闭 admission，在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session；未到期的定时项不做跨进程 handoff，越窗才到期的会被结算为 `Cancelled`。`TimeoutStopSec=20s` 比内部最坏 deadline 多 5 秒余量。只有进程正常退出后才能终止EC2：
 
 ```bash
 sudo systemctl stop kxed
@@ -152,7 +164,7 @@ journalctl -u kxed --since "10 minutes ago"
 
 N=1 rollback 不切换 binary、业务 API 或 feature。目标状态是一个使用默认 capability 的 app 实例、`KXED__FABRIC__SEEDS=` 为空、没有仍运行的 peer：
 
-1. 先确认要求持久接纳的业务已使用 durable outbox 和幂等键。滚动替换、SIGTERM 超时或实例故障都可能丢失内存 Job。
+1. 先确认要求持久接纳的业务已使用 durable outbox 和幂等键。滚动替换、SIGTERM 超时或实例故障都可能丢失内存态的 Task 与未到期定时项。
 2. 从 target group 注销全部实例并等待 draining；选择一个保留实例，停止其余 app、public 和 background 进程，并从 seed DNS 中移除这些 peer。
 3. 在保留实例安装与入口匹配的 `kxed-n1-nginx.env` 或 `kxed-n1-caddy.env`。它们依赖默认 capability，使用 loopback Fabric 和空 seeds；split 不能只保留 public 或 background，必须转换为普通 app preset。
 4. 重启保留实例，确认 readiness、成员数和 session 数后再把它注册回 target group。
@@ -168,7 +180,7 @@ curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_sessions 0$'
 
 配置和入口静态校验由 `tests/deploy/static.sh` 执行。Prometheus 抓取、告警规则和处置合同见 [`deploy/observability`](../observability/README.md)。
 
-构建 full-backend image 后，可以真实并行启动应用与 NGINX、stock Caddy，验证 HTTP、WebSocket、TCP、UDP request/reply 与 UDP Presence push、Job push、result dispatch、公开 metrics 拒绝、端口所有权和 SIGTERM：
+构建 full-backend image 后，可以真实并行启动应用与 NGINX、stock Caddy，验证 HTTP、WebSocket、TCP、UDP request/reply 与 UDP Presence push、Task push、result dispatch、公开 metrics 拒绝、端口所有权和 SIGTERM：
 
 ```bash
 docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .

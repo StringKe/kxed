@@ -50,7 +50,9 @@ shutdown <- reverse shutdown <- reverse drain <- stop admission
 | `public` | `true` | `false` | `false` |
 | `background` | `false` | `true` | `true` |
 
-preset 只描述部署 workload，不是 public enum、环境变量枚举、业务 API 或另一种 runtime。`background` 的 HTTP listener 只保留 `/healthz`、`/readyz` 和 `/metrics`。产品最多支持 32 个活进程，超过上限时 readiness fail closed。
+preset 只描述部署 workload，不是 public enum、环境变量枚举、业务 API 或另一种 runtime。`background` 的 HTTP listener 只保留 `/healthz`、`/readyz` 和 `/metrics`。配置 `server.management.bind` 时这三个 endpoint 在运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。产品最多支持 32 个活进程，超过上限时 readiness fail closed。
+
+声明了 `#[resident]` 的进程要求 `residents.hosting.enabled` 与 `tasks.execution.enabled` 同时为 `true`，因此这类应用不能直接用 `public` preset，必须显式关掉 `residents.hosting.enabled`。
 
 ## Task
 
@@ -64,15 +66,17 @@ Task 不是持久队列。需要持久接纳、retry 或故障恢复时，业务
 
 `kxed-resident` 是有状态长期实体的唯一 owner。归属由放置视图上的 HRW 现算，不复制、不存储、不 gossip；框架不搬运内存状态，`activate` 从业务存储重建，`deactivate` 决定落盘，`ctx.fence()` 供存储 CAS。`ResidentCtx` 与 `ResidentRef` 不暴露 `NodeId`、`Dest`、`FabricHandle` 或 owner 选择。
 
-多进程放置只在参与者看到同一份成员视图时有效：每个进程发布 `placement_view` 指纹，一致成员数达到 `fabric.placement.quorum`（seeds 非空必须 `>= 2`，N 进程取 `N/2 + 1`）才放置；未达 quorum 的进程拒绝新激活与接管，Cron owner 同样返回 `Unavailable`。`Absent -> Activating` 只经过一个接管门控（单进程或视图稳定超过 `lease_ttl + claim_grace` 才跳过探测）。`Timeout` 与 `Interrupted` 是终局，框架不重发；notify 是 at-most-once 且只转发一跳。完整合同见 `docs/RESIDENT.md`。
+`ctx.fence()` 的高 32 位是本次激活时刻的 unix 秒，低 32 位是同秒自增。跨节点单调由前任在 release 应答里回报的 fence 高水位与至少 1 秒的 takeover window 共同保证，前提是集群时钟偏斜小于一个 takeover window。
+
+多进程放置只在参与者看到同一份成员视图时有效：每个进程发布 `placement_view` 指纹，一致成员数达到 `fabric.placement.quorum`（seeds 非空必须 `>= 2`，N 进程取 `N/2 + 1`）才放置；未达 quorum 的进程拒绝新激活与接管，Cron owner 同样返回 `Unavailable`。`Absent -> Activating` 只经过一个接管门控，takeover window 是 `max(lease_ttl + claim_grace, 1s)`；只有从未观察到远端成员的单进程部署，或视图稳定超过一个 takeover window，才跳过探测。`Timeout` 与 `Interrupted` 是终局，框架不重发；远端 owner 预算耗尽返回 `Busy` 而不是 `Unavailable`；notify 是 at-most-once 且只转发一跳。完整合同见 `docs/RESIDENT.md`。
 
 ## 退出
 
-`Running::shutdown().await` 与 `App::run()` 的 signal 路径先关闭 admission 和 readiness，再逆序 drain/shutdown 全部 plugin，最后给 Fabric 独立退出窗口。plugin 总 deadline 12 秒，Fabric final shutdown 3 秒，部署终止窗口 20 秒；Job 最多等待 5 秒，单条 WS/TCP 普通 FIFO drain 最多 1 秒且不越过全局 deadline。已开始执行的同步 blocking closure 无法安全终止，超时后由进程级有界 worker 继续持有。
+`Running::shutdown().await` 与 `App::run()` 的 signal 路径先关闭 admission 和 readiness，再逆序 drain/shutdown 全部 plugin，最后给 Fabric 独立退出窗口。plugin 总 deadline 12 秒，Fabric final shutdown 3 秒，部署终止窗口 20 秒。Task graph 在同一个 12 秒绝对窗口内 drain，`MailboxPlugin` 在关闭本机 route admission 前先驱动一次 Task completion barrier；Presence 的 drain 与 shutdown 各取 `min(剩余预算, 1 秒)`；单条 WS/TCP 普通 FIFO drain 最多 1 秒且不越过全局 deadline。未到期的 At/After timer 不做跨进程 handoff，越窗才到期的定时项结算为 `Cancelled`。已开始执行的同步 blocking closure 无法安全终止，超时后由进程级有界 worker 继续持有。
 
 ## 运维端点
 
-`GET /healthz` 进程存活，`GET /readyz` 可接纳流量，`GET /metrics` Prometheus text exposition。日志记录稳定 lifecycle、peer、kind、protocol 和错误类别，不记录 payload、body、uid 原值或 panic message。
+`GET /healthz` 进程存活，`GET /readyz` 可接纳流量，`GET /metrics` Prometheus text exposition。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503。三个路径不进 sealed HTTP pipeline，官方 Security/Session/Auth/Authz transform 对它们不生效，改由框架固定的 4096 bytes 请求体上限与 5 秒超时保护。日志记录稳定 lifecycle、peer、kind、protocol 和错误类别，不记录 payload、body、uid 原值或 panic message。
 
 ## 合同文档
 

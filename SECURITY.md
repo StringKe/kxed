@@ -21,7 +21,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 
 ## Fabric 与部署边界
 
-Fabric TCP 和 chitchat UDP 没有应用层 mTLS 或 gossip HMAC。`7900/tcp` 与 `7901/udp` 只能存在于同一应用的可信私网：
+Fabric TCP 和 chitchat UDP 没有 mTLS，握手完成后的数据帧没有加密也没有完整性保护。可选的 `fabric.psk` 只增加端点准入，不把这两个端口变成公网可暴露的通道。`7900/tcp` 与 `7901/udp` 在任何配置下都只能存在于同一应用的可信私网：
 
 - EC2 使用 Security Group 自引用，只允许 kxed 实例之间访问。
 - Kubernetes 使用 NetworkPolicy，只允许同 namespace 和 app label 的 Pod 访问。
@@ -30,7 +30,41 @@ Fabric TCP 和 chitchat UDP 没有应用层 mTLS 或 gossip HMAC。`7900/tcp` �
 
 NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的 HTTP/WS 示例可自动管理 HTTPS；NGINX 与业务 TCP/UDP 示例默认不增加传输加密。生产必须在 load balancer、reverse proxy 或业务协议中建立所需的机密性与对端认证。
 
-Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric kind 一致，没有额外弱化：`resident_hosting` 成员事实经 chitchat gossip 传播，与其他成员字段一样没有独立 HMAC；`KIND_RESIDENT_RELEASE`（TCP ask）不携带请求方身份，接收侧只依据自己的所有权视图判定 `Released`/`Retained`/`Absent`/`Busy`。因此任何已进入私网的对端都可以向持有 `TASK_EXECUTION` capability 的 owner 发出伪造的 release 请求，发送方本身不需要任何 capability；接收方只依据自己的放置视图决定：视图仍判定自己是 owner 时回 `Retained`、实体不受影响，否则该实体被 `Relocated` 停用；进程级租约在任何情况下都不受影响；这与已进入私网的攻击者能够伪造其他 task/job 帧属于同一类风险，不是额外的信任降级，其防护同样依赖上述私网隔离措施而非应用层校验。
+### `fabric.psk` 的安全属性
+
+`fabric.psk`（`KXED__FABRIC__PSK`，至少 8 字符）是可选的、全集群共享的对称预共享密钥，经 `blake3::derive_key` 派生成 32 字节 MAC key，只用于认证，不用于加密。它提供两件事：
+
+- Fabric TCP 握手的双向 MAC 质询。MAC 的输入包含角色 domain 前缀、本条 TCP 连接的两端 socket 地址和两侧的 Hello 与 nonce，因此一侧的 MAC 不能当作另一侧的应答，一条连接上的 MAC 也不能搬到另一条连接上。responder 先验证对端 MAC 再发送自己的，不持密钥的探测方拿不到任何可搬运的 MAC。dial 与 accept 两侧的失败都断开连接并累加 `kxed_fabric_auth_reject_total`。
+- gossip kv 的 keyed MAC。`cluster_id` 追加 PSK 派生后缀让非匹配报文在 chitchat 第一包按 BadCluster 丢弃；此外每个被 Fabric 解析的 kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 MAC，验不过按该 kv 缺失处理。因为 `fabric_addr` 缺失会丢弃整条 peer，未认证成员既进不了 membership 投影，也不计入活节点数，无法凭空把集群顶到 32 节点上限，失败次数计入 `kxed_fabric_gossip_auth_reject_total`。
+
+边界必须一并记住：
+
+- 握手后的数据帧明文且无完整性保护，已在链路上的第三方可以读取、修改或丢弃任意帧。
+- 连接绑定挡住纯中继，挡不住能逐字节保留 TCP 四元组的透明 MITM，例如同一台机器上的内核转发或被劫持的路由器。
+- gossip datagram 本身仍未认证，攻击者可以重放或丢弃报文，只是无法让伪造成员进入投影。
+- 密钥是静态对称密钥，没有前向保密。泄露等价于取得整个执行面的成员资格，必须按下面的流程轮换。
+
+因此 PSK 的定位是端点准入与纵深防护，不是通道安全，也不替代 Security Group、NetworkPolicy 或等价的网络隔离。
+
+### PSK 灰度与轮换
+
+进程只接受一个 PSK，没有「同时接受新旧两个密钥」的过渡态。启用、更换或停用 PSK 的三种操作对集群的影响相同：持不同密钥的两组进程互相既建不了 session，也认不了对方的 gossip kv，等价于把集群切成两个互不可见的半区。
+
+按 `fabric.placement.quorum = N/2 + 1` 配置的集群在这个窗口里是 fail-closed 的：两个半区都达不到多数派，`resident_hosts()` 全部 degraded，Resident 与 Cron 一律返回 `Unavailable`，发布 `resident_hosting` 的进程在连续 degraded 30 秒后 `/readyz` 返回 503 并被摘流量。它不会产生双 owner，但有状态实体在窗口内不可用。HTTP、WebSocket、业务 TCP/UDP 与本机 Task 执行不受影响。
+
+因此推荐流程是：
+
+1. 用密码学随机源生成新密钥（例如 `openssl rand -hex 32`），放进 secret manager、Kubernetes Secret 或只有部署账号可读的配置文件；仓库、env 文件与镜像里不出现明文。
+2. 选择一个允许有状态实体短暂不可用的窗口，或先把 Resident 与 Cron 负载排空。
+3. 整批替换全部进程的密钥并重启，不做半量滚动。滚动更新只保证 quorum 不被破坏，不能让持不同密钥的进程互相可见。
+4. 用 `kxed_fabric_live_nodes` 回到预期节点数、`kxed_placement_degraded` 回到 0、`kxed_fabric_auth_reject_total` 与 `kxed_fabric_gossip_auth_reject_total` 停止增长确认收敛。
+5. 疑似泄露时按同一流程立即轮换，并复核该密钥有效期内 Fabric 私网的访问记录。
+
+wire 合同变更（frame 结构、wire kind 语义、握手 transcript、gossip kv 格式）与密钥变更受同一条约束：集群内不能同时运行两种 wire 合同的 binary，必须整批替换。
+
+`deploy/` 的示例只演示密钥的引用方式，不携带密钥：Compose 的 `split` 拓扑由 `prepare-secrets.sh` 生成随机 PSK 并渲染成被 gitignore 的 `secrets/fabric.toml`，通过 compose secret 挂载后用 `KXED_CONFIG_DIR` 读取；Kubernetes 的 `split` overlay 用 `secretKeyRef(kxed-fabric/psk)` 且不加 `optional: true`，Secret 名字写错时 Pod 停在 `CreateContainerConfigError` 而不是静默退回无认证的 mesh；EC2 的 distributed preset 只声明 `KXED_CONFIG_DIR=/etc/kxed/config`，密钥文件由运维投放。EC2 这条路径是 fail-open 的：文件缺失时进程照常以无认证 mesh 启动，检测依赖 `kxed_fabric_gossip_auth_reject_total` 与对应告警规则。
+
+Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric kind 一致，没有额外弱化。`resident_hosting` 成员事实经 chitchat gossip 传播，与其他成员字段共用同一套 kv 认证，未配置 PSK 时没有认证，配置后带 keyed MAC。`KIND_RESIDENT_RELEASE`（TCP ask）不携带请求方身份，接收侧只依据自己的所有权视图判定 `Released`/`Retained`/`Absent`/`Busy`。因此任何已建立 Fabric session 的对端都可以向持有 `TASK_EXECUTION` capability 的 owner 发出伪造的 release 请求，发送方本身不需要任何 capability。建立 session 的门槛取决于是否配置 PSK：未配置时只需要能连上 `7900/tcp`，配置后还需要持有密钥。接收方的处理是固定的：视图仍判定自己是 owner 时回 `Retained` 且实体不受影响，否则该实体被 `Relocated` 停用，进程级租约在任何情况下都不受影响。这与已进入私网的攻击者能够伪造其他 Task 帧属于同一类风险，不是额外的信任降级，防护同样依赖上述网络隔离而不是应用层校验。
 
 容器以固定非 root UID/GID 运行，root filesystem 只读，使用 RuntimeDefault seccomp，删除全部 Linux capabilities，禁用 privilege escalation，并且不自动挂载 ServiceAccount token。这些默认值是部署纵深防御，不替代应用级认证和授权。
 

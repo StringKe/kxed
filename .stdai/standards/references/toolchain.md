@@ -12,10 +12,11 @@ description: xtask 子命令、单测调用方式、example 运行命令与零�
 code-shape                    文件行数与注释块门禁
 package                       打 .crate 并在仓库外编译 facade consumer 与 direct plugin consumer
 default-process-smoke         空环境启动真实 example 进程，验证默认端口、全协议和 SIGTERM 退出
-protocol-smoke --http-port <p> --tcp-port <p> --udp-port <p> [--host <h>] [--http-host <h>] [--public-only] [--public-metrics-denied] [--wait-for-cron] [--min-mapper-pids <n>]
-compose-contract              Docker Compose 静态合同
-ec2-env-contract              EC2 environment 文件合同，含 N>1 preset 的 fabric.placement.quorum 与 seeds 配对
-kustomize-contract <overlay>  Kustomize overlay 合同，含 Deployment 的 quorum 与 seeds 配对
+livewire-cluster-smoke        两个真实进程验证 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂
+protocol-smoke --http-port <p> --tcp-port <p> --udp-port <p> [--host <h>] [--http-host <h>] [--public-only] [--management-port <p>] [--public-metrics-denied] [--wait-for-cron] [--min-mapper-pids <n>]
+compose-contract              Docker Compose 静态合同，含 split 的 PSK 引用与运维端口隔离
+ec2-env-contract              EC2 environment 文件合同，含 N>1 preset 的 fabric.placement.quorum 与 seeds 配对、PSK 只经 KXED_CONFIG_DIR 注入
+kustomize-contract <overlay>  Kustomize overlay 合同，含 quorum 与 seeds 配对、滚动策略与 quorum 的静态不变量
 yaml-parse <path>...          YAML 解析检查
 ```
 
@@ -44,9 +45,10 @@ cargo test --locked -p xtask code_shape
 | `plugin-lifecycle` | `cargo test --locked -p kxed-example-plugin-lifecycle` |
 | `plugin-stack` | `cargo run --locked -p kxed-example-plugin-stack` |
 | `livewire-foundation` | `cargo run --locked -p kxed-example-livewire-foundation` |
+| `livewire-cluster` | `cargo xtask livewire-cluster-smoke` |
 
-零配置默认端口：HTTP `8080`、TCP `9443`、UDP `9444`、Fabric cluster `7900`、gossip `7901`，全部绑定 loopback。
+零配置默认端口：HTTP `8080`、TCP `9443`、UDP `9444`、Fabric cluster `7900`、gossip `7901`，全部绑定 loopback。`server.management.bind` 默认为空；配置后 `/healthz`、`/readyz`、`/metrics` 移到该端口，`protocol-smoke` 用 `--management-port` 从那里取 readiness 与 metrics，并断言公网端口对这三个路径返回 404。
 
 ## CI 分工
 
-`.github/workflows/ci.yml` 的 rust job 按 `verification-gates` 的顺序运行其中除 `kxed-example-plugin-stack`、`deploy/compose/validate.sh` 与 `tests/deploy/static.sh` 之外的命令；image job 用真实 image 运行 `tests/deploy/container-smoke.sh`、`tests/deploy/ec2-proxy-smoke.sh` 与 `deploy/compose/smoke.sh`；security job 与 rust、image job 并列，执行依赖 advisory 门禁：先运行 reachability gate 证明被 ignore 的 `rkyv@0.7.46` 在 all-features、all-targets product graph 无 active path，再运行 `cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235`。
+`.github/workflows/ci.yml` 的 rust job 按 `verification-gates` 的顺序运行其中除 `cargo test -p kxed-example-plugin-stack`、`deploy/compose/validate.sh` 与 `tests/deploy/static.sh` 之外的命令，`kxed-example-plugin-stack` 由 workspace test 覆盖；image job 用真实 image 运行 `tests/deploy/container-smoke.sh`、`tests/deploy/ec2-proxy-smoke.sh` 与 `deploy/compose/smoke.sh`；security job 与 rust、image job 并列，执行依赖 advisory 门禁：先运行 reachability gate 证明被 ignore 的 `rkyv@0.7.46` 在 all-features、all-targets product graph 无 active path，再运行 `cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235`。

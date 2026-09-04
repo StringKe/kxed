@@ -5,6 +5,7 @@ description: kxed-livewire 与 kxed 的所有权分工、多进程边界、wire 
 applyTo:
   - "plugins/livewire/**"
   - "examples/livewire-foundation/**"
+  - "examples/livewire-cluster/**"
 ---
 
 ## 所有权
@@ -15,9 +16,15 @@ kxed 拥有 listener 与 HTTP/WebSocket transport 与 request pipeline、plugin 
 
 ## 多进程
 
-engine 纯内存保持 page 状态，不直接依赖 Fabric。facade 通过 Pinned tag（按 `(NodeId, generation)` 编码）实现 HTTP/WebSocket 跨节点透明代理转发；节点宕机或实例丢失时由 recovery 机制驱动 store 快照重挂恢复。
+engine 纯内存保持 page 状态，不直接依赖 Fabric。facade 通过 Pinned tag（按 `(NodeId, generation)` 编码，占 page token 前 16 hex）实现 HTTP/WebSocket 跨节点透明代理转发，浏览器不需要 sticky session。owner 退出后接入节点返回带 `event_id` 的 remount 信号，浏览器带 store 快照与 DOM 脏值在新节点重挂，重挂在 `resume_ttl` 内按 `(旧 page token, event_id)` 幂等回放。
 
-N>1 部署下 UploadHandler 必须写入全集群可访问的共享存储（如对象存储或共享卷）；集群节点数与 maxSurge 之和必须小于 32；托管 Livewire 的进程必须具有 PUBLIC_CONNECTIONS 能力。
+pinned tag 是固定 context 的 blake3 派生值，没有完整性绑定：伪造 token 只能得到 owner 侧 `PageNotFound` 或接入节点本地建页，并受转发准入闸与 `max_pages` 约束。
+
+转发准入闸对 HTTP 转发、WebSocket 中继与 `POST /_livewire/upload` 统一生效：并发闸失败直接 503，按来源限流用定长 4096 桶的令牌桶。限流 key 默认不采信 `X-Forwarded-For`，取请求自带的 page 或 session token；设 `livewire.forward.trusted_proxy = forwarded_headers` 才取该 header 首段。WebSocket 代理按本机通道号取 key，超速是背压等待而不是断连。
+
+字段可以用 `.sensitive()` 标记为敏感、用 `.restorable()` 撤销；`TextInput::password()` 默认敏感，值不进 store 快照，重挂后为空。
+
+N>1 部署下 UploadHandler 必须写入全集群可访问的共享存储（如对象存储或共享卷）；集群节点数与 maxSurge 之和必须小于 32；托管 Livewire 的进程必须具有 PUBLIC_CONNECTIONS 能力。与官方 `SecurityPlugin` 同时装载时，CSP 必须放行 script、style 与 connect，`security.body_limit_bytes` 不得低于 Livewire 的 `max_upload_bytes`，否则启动期 fail-closed。
 
 ## 产品层求值
 
@@ -49,4 +56,4 @@ browser response decoder：16 MiB 总量、8 MiB HTML、JSON depth 32、node 65,
 
 kxed adapter 以每 chunk 24 KiB 计算 WebSocket capacity，默认 512 chunks 对应 12 MiB。
 
-超出 browser protocol 上限或包含零容量的配置在启动前返回错误。
+`livewire.recovery.max_store_bytes` 与 `livewire.forward.max_pending_uploads` 在 plugin start 期注入 engine，分别约束 store 快照体积与待提交上传票据数。超出 browser protocol 上限或包含零容量的配置在启动前返回错误。

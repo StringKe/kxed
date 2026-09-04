@@ -62,7 +62,7 @@ crates/                    framework facade、kernel 和能力 crate
   fabric/                  membership、session、mailbox、credit、ack、cancel、transport
   task/                    统一 Task registry、trigger、queue、executor、graph、result、metrics
   event/                   typed Event registry、bounded fan-out 和 Event lifecycle
-  presence/                uid、connection、topic、push、broadcast 和收敛
+  presence/                uid route、connection binding、push/broadcast sink 与收敛
   resident/                有状态实体 registry、actor、HRW 放置、租约、接管门控、wire
   kxed/                    App、默认 assembly、HTTP/WS/TCP/UDP API、prelude
   macros/                  task、event、on、local、resident 等 proc macro
@@ -85,14 +85,15 @@ examples/                  可运行普通 backend
   plugin-lifecycle/        custom Plugin、typed state、managed task、shutdown
   plugin-stack/            Config、request hooks 和官方 integration 组合
   livewire-foundation/     官方 Livewire 底座单进程示例：字段、morph、navigate、notify、upload、realtime
+  livewire-cluster/        Livewire N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
 
 benchmark/                 唯一性能、容量和多进程行为资产
   README.md                release gate、环境和复现命令
-  src/bin/gates.rs                 单进程功能与性能 gate
+  src/bin/gates.rs                 单进程功能与性能 gate（host、capacity、framework 子模块）
   src/bin/node.rs                  多进程被测 backend
   src/bin/orchestrator.rs          N=1 与 N>1 编排
   src/bin/resident_node.rs         Resident 接管被测 backend：存储重建与计数延续
-  src/bin/resident_orchestrator.rs Resident 稳态、owner 冻结与 crash 接管门禁（http、process 子模块）
+  src/bin/resident_orchestrator.rs Resident 稳态、owner 冻结与 crash 接管门禁（phases、ledger、http、process 子模块）
 
 deploy/                    同一 example image 的配置示例
   compose/                 N=1、NGINX、Caddy、split、依赖栈
@@ -105,7 +106,7 @@ tests/                     workspace 级公开行为与 example QA
   deploy/                  image、proxy、Kustomize 和 schema 静态检查
   repo/                    package、文档链接和仓库形状说明
 
-tools/xtask/               全 Rust 的 code-shape、package、consumer、smoke 驱动
+tools/xtask/               全 Rust 的 code-shape、package、consumer、smoke 驱动与 compose/EC2/Kustomize 契约校验
 docs/                      产品规格、设计、模型、benchmark 和布局合同
 .github/workflows/         framework、package、benchmark、example QA
 ```
@@ -153,6 +154,7 @@ crates/fabric/src/
   placement/               HRW 与 Pinned 候选集、placement 视图摘要、quorum 判定
   session/                 peer session：hello、credit、read/write、ask、route、presence、remote cancel、shutdown
   tests/                   真实 gossip、session 与 quorum 行为集成测试
+  auth.rs                  PSK 派生、握手 transcript MAC 与 gossip kv MAC
   budget.rs                进程级 wire byte budget
   inbound.rs               inbound lease 与 idle 收敛
   metrics.rs               low-cardinality substrate metrics
@@ -182,7 +184,7 @@ crates/task/src/
   options/                 TaskOptions、RetryPolicy、IdempotencyKey 与 cron identity
   registry/                registration error 与 child graph registry
   runtime/                 engine、worker、queues、dispatch、cron owner 与 graph worker
-  service/                 TaskService admission、control、cron handoff 与 remote execute
+  service/                 TaskService admission、control、Cron 模板宣告与 handoff、remote execute
   adapter.rs               local/remote TaskRoute adapter
   capacity.rs              admission 容量上限
   codec.rs                 payload encode/decode
@@ -214,7 +216,9 @@ Map 只能产生 Normal child，等待全部 child terminal 后结束，不执�
 
 `kxed-event` 拥有 typed registry、codec identity、subscriber queue、process fan-out、decode/panic isolation 和 metrics。Event 是 server-side best-effort notification，不与客户端 topic、Task 或 Fabric dynamic route 混为一套实现。facade 自动接入该能力，direct assembly 可独立组合。
 
-`kxed-presence` 拥有 uid route、connection binding、topic membership、push、broadcast、snapshot convergence、capacity 和 metrics。它依赖 Fabric 的窄 route service，不向业务公开 owner identity。HTTP/WebSocket/TCP/UDP connection lifecycle 通过公开 capability contract 调用 Presence，不复制 route table。
+`kxed-presence` 拥有 uid route、connection binding、`FrameSink` 抽象、snapshot convergence、capacity 和 metrics。它依赖 Fabric 的窄 route service，不向业务公开 owner identity。HTTP/WebSocket/TCP/UDP connection lifecycle 通过公开 capability contract 调用 Presence，不复制 route table。
+
+topic membership、`push` 与 `broadcast` 的实现属于 facade：topic 表与 fanout 在 `crates/kxed/src/topic.rs` 与 `topic/`，push/broadcast 的 Event 编码与跨节点扇出在 `crates/kxed/src/events.rs`。`kxed-presence` 只提供它们需要的 uid route 与 sink，本身没有 topic 模块。
 
 `kxed-resident` 拥有 `#[resident]` 声明 registry、每实体 actor 与 inbox、HRW 放置视图、进程租约、接管门控、`KIND_RESIDENT_CALL`/`KIND_RESIDENT_NOTIFY`/`KIND_RESIDENT_RELEASE` wire 与 `kxed_resident_*`/`kxed_placement_*` metrics。放置正确性依赖 Fabric 的视图一致性 quorum（`fabric.placement.quorum`）：候选集与 quorum 判定由 `kxed-fabric` 从 membership 投影计算，`kxed-resident` 只消费结果。行为合同见 [`RESIDENT.md`](RESIDENT.md)。
 

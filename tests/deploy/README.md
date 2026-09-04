@@ -1,6 +1,6 @@
 # 部署验证
 
-`static.sh` 不创建云资源。它用Kustomize渲染和parsed-object合同逐项检查app、split、两阶段N=1 rollback、capability开关、probe、20s退出窗口、非root容器、只读root filesystem、私网Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及Gateway API的HTTP、TCP、UDP listener和Route。它还通过 Rust xtask 的 `ec2-env-contract` 解析EC2 env preset，验证proxy fd上限、YAML、GitHub Action commit pin、Dependabot、Cargo `--locked`、systemd和Dockerfile，并在工具可用时运行promtool、kubeconform、yamllint与Caddy校验；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验，否则 SKIP。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。
+`static.sh` 不创建云资源。它用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、20s 退出窗口、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。它还校验运维端口只走私网、`fabric.psk` 只经 Secret 或配置目录引用（deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`），以及滚动策略与 `fabric.placement.quorum` 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - max(maxUnavailable) >= quorum`。它还通过 Rust xtask 的 `ec2-env-contract` 解析EC2 env preset，验证proxy fd上限、YAML、GitHub Action commit pin、Dependabot、Cargo `--locked`、systemd和Dockerfile，并在工具可用时运行promtool、kubeconform、yamllint与Caddy校验；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验，否则 SKIP。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。
 
 YAML 解析、Kustomize 合同和全协议 client 均由 Rust `xtask` 提供。Shell 只编排 kubectl、Docker、proxy 等外部进程，不再调用仓库内 Python 或 Ruby 驱动。
 
@@ -22,7 +22,7 @@ KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh
 
 `kubeconform` 显式跳过 `GatewayClass`、`Gateway`、`HTTPRoute`、`TCPRoute` 和 `UDPRoute`，严格验证 Deployment、Service、Ingress、NetworkPolicy 等内置资源，不把缺失的第三方 schema 当成 Gateway API 证据。CI 另外创建临时 kind 集群，安装固定的 Gateway API v1.6.1 Standard CRD，然后运行 `gateway-api-server-dry-run.sh`；错误的 Route apiVersion 或字段会由 Kubernetes API server 拒绝。真实部署还必须检查 controller 写入的 `Accepted`、`ResolvedRefs`、`Programmed` condition；schema 验证不能替代这些运行时证据。
 
-`gateway-api-runtime.sh` 针对显式指定的单节点 kind context，检查 kxed rollout、GatewayClass、三种 listener、三条 Route 和 Envoy 生成的 NodePort，然后通过 Envoy 数据面验证 HTTP、WebSocket、TCP、UDP。协议流程还会保持 WebSocket uid 在线，从 HTTP dispatch Job，并要求 Job 产生的 Event push 回该连接；split 因此会真实经过 `public -> background -> public`。`.github/workflows/gateway-runtime.yml` 用 Gateway API v1.6.1、Envoy Gateway v1.9.0 和实际 full-backend image 自动验证普通 app、split preset，以及先启动 app 再切换 Service 的两阶段 N=1 rollback。最终 selector 更新后，`wait-app-endpoints.sh` 要求 HTTP、TCP、UDP 三个 EndpointSlice 都只指向唯一 ready app Pod，旧 workload 才能以前台级联方式删除。手工复现时，按 [`deploy/k8s`](../../deploy/k8s/README.md) 完成 controller、image 和 overlay 安装后运行：
+`gateway-api-runtime.sh` 针对显式指定的单节点 kind context，检查 kxed rollout、GatewayClass、三种 listener、三条 Route 和 Envoy 生成的 NodePort，然后通过 Envoy 数据面验证 HTTP、WebSocket、TCP、UDP。协议流程还会保持 WebSocket uid 在线，从 HTTP 提交 Task，并要求 Task 产生的 Event push 回该连接；split 因此会真实经过 `public -> background -> public`。`.github/workflows/gateway-runtime.yml` 用 Gateway API v1.6.1、Envoy Gateway v1.9.0 和实际 full-backend image 自动验证普通 app、split preset，以及先启动 app 再切换 Service 的两阶段 N=1 rollback。最终 selector 更新后，`wait-app-endpoints.sh` 要求 HTTP、TCP、UDP 三个 EndpointSlice 都只指向唯一 ready app Pod，旧 workload 才能以前台级联方式删除。手工复现时，按 [`deploy/k8s`](../../deploy/k8s/README.md) 完成 controller、image 和 overlay 安装后运行：
 
 ```bash
 KXED_RUNTIME_CONTEXT=kind-kxed-runtime \
@@ -45,14 +45,14 @@ docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .
 tests/deploy/container-smoke.sh
 ```
 
-脚本以随机loopback host port启动只读、无Linux capability、禁止privilege escalation的容器，验证HTTP、WebSocket、`u32le` TCP、UDP、Event、immediate/delayed Job、MapReduce、push和core metrics，随后发送SIGTERM并要求进程在20s内以code 0退出。用其他tag时设置`KXED_IMAGE`：
+脚本以随机 loopback host port 启动只读、无 Linux capability、禁止 privilege escalation 的容器，验证 HTTP、WebSocket、`u32le` TCP、UDP、Event、immediate/delayed Task、MapReduce、push 和 core metrics，随后发送 SIGTERM 并要求进程在 20s 内以 code 0 退出。用其他tag时设置`KXED_IMAGE`：
 
 ```bash
 KXED_IMAGE=kxed-full-backend:ci \
   tests/deploy/container-smoke.sh
 ```
 
-EC2 proxy 冒烟会在同一个容器 network namespace 并行启动应用和真实 proxy。NGINX 路径验证独立 upstream/public bind 不冲突，并让 HTTP、WebSocket、TCP、UDP 全部经过 NGINX；stock Caddy 路径验证 HTTP、WebSocket reverse proxy 与直接业务 TCP、UDP 可以同时工作。两条路径也会验证 Job -> Event push 和应用 SIGTERM：
+EC2 proxy 冒烟会在同一个容器 network namespace 并行启动应用和真实 proxy。NGINX 路径验证独立 upstream/public bind 不冲突，并让 HTTP、WebSocket、TCP、UDP 全部经过 NGINX；stock Caddy 路径验证 HTTP、WebSocket reverse proxy 与直接业务 TCP、UDP 可以同时工作。两条路径也会验证 Task -> Event push 和应用 SIGTERM：
 
 ```bash
 tests/deploy/ec2-proxy-smoke.sh
