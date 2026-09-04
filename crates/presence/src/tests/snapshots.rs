@@ -65,6 +65,7 @@ async fn incomplete_or_stale_snapshots_never_delete_newer_routes() {
             count: 0,
         })
         .unwrap();
+    presence.sweep_owner_routes().await;
     assert_eq!(
         fabric.presence().get_owner(&newer, node).unwrap().seq,
         newer_put
@@ -105,6 +106,7 @@ async fn incomplete_or_stale_snapshots_never_delete_newer_routes() {
             count: 1,
         })
         .unwrap();
+    presence.sweep_owner_routes().await;
     assert!(fabric.presence().get_owner(&newer, node).is_none());
 
     presence.shutdown().await.unwrap();

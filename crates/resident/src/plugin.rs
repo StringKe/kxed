@@ -71,6 +71,7 @@ impl Plugin for ResidentPlugin {
                 return Ok(());
             }
             let fabric = ctx.state::<FabricHandle>()?;
+            hosting_requires_task_execution(&fabric, self.settings.hosting_enabled)?;
             // 不发布这个 kv，本机就不在自己的候选集里，degraded 恒真、租约永不
             // 刷新，连 N=1 的调用都会拿到 Unavailable。
             fabric.set_resident_hosting(self.settings.hosting_enabled);
@@ -100,18 +101,17 @@ impl Plugin for ResidentPlugin {
             let (Some(service), Some(fabric)) = (&self.service, &self.fabric) else {
                 return Ok(());
             };
-            // `fabric.node_id` 是否显式配置只在 facade 层 config loader 解析
-            // 时短暂存在，本 crate 拿不到，这里用 `is_clustered()` 近似：
-            // seeds 非空就 warn，node_id 确实已固定的部署会有已知误报。
-            let unstable = fabric.is_clustered();
+            // 只有「按集群运行」且「NodeId 每次重启都重新生成」两条同时成立，
+            // 重启才会无谓地重排实体归属；显式配置了 fabric.node_id 的部署不报。
+            let unstable = fabric.in_cluster() && !fabric.has_explicit_identity();
             // 这里不再同步补算放置视图：`is_accepting()` 在本 Plugin 自己的
             // `ready()` 阶段仍未翻真，补算等价于白跑一次 tick。真正兜底见
             // `crate::reference::resolve_route` 与 `watch.rs` 的 degraded 重算。
             if unstable {
                 tracing::warn!(
-                    "resident placement: fabric.seeds is configured without a verified explicit \
-                     fabric.node_id; a process restart may reshuffle entity ownership more than \
-                     necessary because fresh_id() picks a new NodeId on every boot"
+                    "resident placement: this process runs in a cluster without an explicit \
+                     fabric.node_id / fabric.generation pair; a process restart reshuffles entity \
+                     ownership more than necessary because fresh_id() picks a new NodeId on every boot"
                 );
             }
             service
@@ -146,4 +146,22 @@ impl Drop for ResidentPlugin {
     fn drop(&mut self) {
         self.close();
     }
+}
+
+/// `resident_hosts()` 要求候选节点同时具备 `TASK_EXECUTION`，所以关掉 Task
+/// 执行面却仍宣称 `resident_hosting=true` 的进程永远进不了自己的候选集：本机
+/// 调用恒 `Unavailable`，对端还会因为这条 kv 误以为它是候选。启动期拒绝。
+fn hosting_requires_task_execution(fabric: &FabricHandle, hosting_enabled: bool) -> PluginResult {
+    if !hosting_enabled
+        || fabric
+            .capabilities()
+            .contains(kxed_fabric::NodeCapabilities::TASK_EXECUTION)
+    {
+        return Ok(());
+    }
+    Err(PluginError::message(
+        "residents.hosting.enabled requires tasks.execution.enabled: a process without the \
+         TASK_EXECUTION capability can never be a resident placement candidate; enable \
+         tasks.execution or set residents.hosting.enabled=false",
+    ))
 }

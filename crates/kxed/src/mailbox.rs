@@ -3,6 +3,9 @@ mod slot;
 
 #[cfg(test)]
 pub(crate) use dispatch::app_error_from_ask;
+#[cfg(test)]
+pub(crate) use dispatch::dispatch_registration;
+#[cfg(not(test))]
 use dispatch::dispatch_registration;
 pub(crate) use dispatch::initialize_dispatch_registry;
 pub use dispatch::{

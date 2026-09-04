@@ -14,6 +14,7 @@ pub(crate) struct TaskMetrics {
     cancel: [AtomicU64; 2],
     read: [AtomicU64; 4],
     occurrence: [AtomicU64; 3],
+    remote: [AtomicU64; 4],
     migration: AtomicU64,
     placement_unavailable: AtomicU64,
     seen_transfer: [AtomicU64; 4],
@@ -26,6 +27,17 @@ pub(crate) enum CronOccurrenceOutcome {
     Accepted,
     Skipped,
     Cancelled,
+}
+
+/// 一次远端执行 attempt 在 coordinator 侧的结局，与 render.rs 的 `REMOTE_OUTCOMES`
+/// 顺序一一对应。`fallback` 覆盖全部「远端确定没有跑过 handler」的原因，
+/// 包含 schema 不匹配、远端 admission 拒绝与请求从未离开本机。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RemoteExecuteOutcome {
+    Executed,
+    Fallback,
+    Indeterminate,
+    Panic,
 }
 
 /// seen window handoff 的四种真实结局，发送侧按 ask 结果记、接收侧按自己
@@ -93,6 +105,10 @@ impl TaskMetrics {
     /// 与判定暂时 `Unavailable` 无关。
     pub fn record_migration(&self) {
         self.migration.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_remote_execute(&self, outcome: RemoteExecuteOutcome) {
+        self.remote[render::remote_execute_index(outcome)].fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn record_seen_transfer(&self, outcome: SeenTransferOutcome) {

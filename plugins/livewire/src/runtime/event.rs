@@ -206,7 +206,7 @@ impl LivewireRuntime {
                 crate::RenderOperation::Event,
                 &state.field_store,
                 self.inner.recovery_enabled(),
-                self.inner.config.max_store_bytes,
+                self.inner.max_store_bytes(),
             );
             assets.extend(rendered.assets());
             effects.insert(

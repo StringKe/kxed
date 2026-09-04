@@ -117,6 +117,17 @@ macro_rules! field_builders {
                 self.field.error = Some(error.into_closure());
                 self
             }
+            /// 把字段标记为敏感：值不进 page root 的 store 快照，控件也不带
+            /// data-livewire-restore，因此重挂时不会被写进 DOM 或回传服务端。
+            pub fn sensitive(mut self) -> Self {
+                self.field.sensitive = true;
+                self
+            }
+            /// 撤销敏感标记，恢复默认的 store 快照与重挂回传行为。
+            pub fn restorable(mut self) -> Self {
+                self.field.sensitive = false;
+                self
+            }
             $crate::schema::field_api::field_class_builders!();
             $crate::schema::field_api::field_input_attribute_builders!();
             pub fn extra_attribute(

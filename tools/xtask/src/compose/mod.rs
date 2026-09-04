@@ -1,3 +1,4 @@
+mod operations;
 #[cfg(test)]
 mod tests;
 
@@ -148,11 +149,12 @@ fn validate_application(
         name,
     )?;
     let config_dir = env.get("KXED_CONFIG_DIR").and_then(Value::as_str);
-    let expected_dir = (topology == "full-stack").then_some("/run/kxed-config");
+    let expected_dir = matches!(topology, "full-stack" | "split").then_some("/run/kxed-config");
     contract(
         config_dir == expected_dir,
         format!("{topology}/{name} has the wrong config directory"),
     )?;
+    operations::validate(topology, name, service, env, topology == "split")?;
     if topology != "full-stack" {
         expect_env(
             env,
@@ -241,7 +243,7 @@ fn member<'a>(services: &'a Map<String, Value>, name: &str, topology: &str) -> R
         .with_context(|| format!("{topology} lacks service {name}"))
 }
 
-fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
 }
 
@@ -251,7 +253,7 @@ fn integer(value: &Value, path: &[&str]) -> Option<i64> {
         .and_then(Value::as_i64)
 }
 
-fn contract(condition: bool, message: String) -> Result<()> {
+pub(crate) fn contract(condition: bool, message: String) -> Result<()> {
     if !condition {
         bail!(message);
     }

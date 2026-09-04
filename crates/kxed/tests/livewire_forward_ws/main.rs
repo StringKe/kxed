@@ -2,174 +2,23 @@
 
 // 复用 S5 的 harness；本测试只用其中一部分，未用到的助手会触发 dead_code。
 #[allow(dead_code)]
-#[path = "livewire_forward/support.rs"]
+#[path = "../livewire_forward/support.rs"]
 mod support;
+
+mod owner;
 
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livewire::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivewirePlugin,
     MountContext, RenderContext,
 };
-use kxed_fabric::{
-    AskHandlerError, Dest, EnvelopeParts, FabricConfig, FabricHandle, InboundMode, MailboxHandler,
-    NodeCapabilities, NodeId, ReplyParts, KIND_LIVEWIRE,
-};
+use kxed_fabric::{Dest, KIND_LIVEWIRE};
+use owner::{ws_peer_fabric, WsOwner};
 use serde_json::{json, Value};
-use std::future::Future;
-use std::pin::Pin;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio_tungstenite::tungstenite::Message;
 
 use support::{config_with, peer_tag, wait_convergence};
-
-/// 脚本化 owner：用真实 ServerMessage JSON 回答代理握手与消息，记录 op
-/// 次数与握手携带的回推通道号，供测试断言与手动回推。
-struct WsOwner {
-    seen: Mutex<Vec<&'static str>>,
-    channel: Mutex<Option<u64>>,
-}
-
-impl WsOwner {
-    fn new() -> Arc<Self> {
-        Arc::new(Self {
-            seen: Mutex::new(Vec::new()),
-            channel: Mutex::new(None),
-        })
-    }
-
-    fn count(&self, op: &str) -> usize {
-        self.seen
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|seen| **seen == op)
-            .count()
-    }
-
-    fn channel(&self) -> Option<u64> {
-        *self.channel.lock().unwrap()
-    }
-
-    async fn wait_for(&self, op: &str, minimum: usize) {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-        while self.count(op) < minimum {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "owner never saw {op}"
-            );
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    }
-}
-
-fn reply(metadata: &'static str, body: Value) -> ReplyParts {
-    let metadata = bytes::Bytes::from_static(metadata.as_bytes());
-    ReplyParts::segmented(metadata, bytes::Bytes::from(body.to_string())).expect("owner reply")
-}
-
-fn owner_frame(request: &[u8], revision: u64) -> Value {
-    // ask payload 是浏览器原始帧：owner 从中取 page 与 event_id 回显。
-    let frame: Value = serde_json::from_slice(request).expect("client frame");
-    json!({
-        "version": 1,
-        "page": frame["page"],
-        "event_id": frame["event_id"],
-        "revision": revision,
-        "effects": [],
-    })
-}
-
-impl MailboxHandler for WsOwner {
-    fn on_tell(&self, _env: kxed_fabric::Envelope) {}
-
-    fn admit_parts(
-        &self,
-        _mode: InboundMode,
-        _parts: &EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
-        Ok(())
-    }
-
-    fn admit_envelope_parts(
-        &self,
-        _mode: InboundMode,
-        _parts: &mut EnvelopeParts,
-    ) -> Result<(), kxed_fabric::Reject> {
-        Ok(())
-    }
-    fn on_ask(
-        &self,
-        _env: kxed_fabric::Envelope,
-    ) -> Pin<Box<dyn Future<Output = Result<bytes::Bytes, AskHandlerError>> + Send>> {
-        Box::pin(async { Err(AskHandlerError::TooLarge) })
-    }
-
-    fn on_ask_parts(
-        &self,
-        parts: EnvelopeParts,
-    ) -> Pin<Box<dyn Future<Output = Result<ReplyParts, AskHandlerError>> + Send>> {
-        const META_OK: &str = r#"{"Inline":{"http_status":200,"session":null}}"#;
-        let header: Value = serde_json::from_slice(parts.metadata()).expect("LwHeader JSON");
-        let op = header["op"].as_str().unwrap_or_default().to_string();
-        let channel = header["channel"].as_u64().unwrap_or_default();
-        let payload = parts.envelope().payload.clone();
-        match op.as_str() {
-            "Connect" => {
-                *self.channel.lock().unwrap() = Some(channel);
-                self.seen.lock().unwrap().push("Connect");
-                let body = owner_frame(&payload, 7);
-                Box::pin(async move { Ok(reply(META_OK, body)) })
-            }
-            "Message" => {
-                self.seen.lock().unwrap().push("Message");
-                let body = owner_frame(&payload, 8);
-                Box::pin(async move { Ok(reply(META_OK, body)) })
-            }
-            "Detach" => {
-                self.seen.lock().unwrap().push("Detach");
-                Box::pin(async move { Ok(reply(META_OK, json!(null))) })
-            }
-            _ => Box::pin(async move { Ok(reply(META_OK, json!(null))) }),
-        }
-    }
-
-    fn route_tell_parts(&self, parts: EnvelopeParts) -> Result<(), kxed_fabric::Reject> {
-        // mesh 控制帧不带 metadata：解析失败的一律忽略。
-        let Ok(header) = serde_json::from_slice::<Value>(parts.metadata()) else {
-            return Ok(());
-        };
-        match header["op"].as_str() {
-            Some("Message") if parts.envelope().payload.is_empty() => {
-                self.seen.lock().unwrap().push("Keepalive");
-            }
-            Some("Detach") => self.seen.lock().unwrap().push("Detach"),
-            _ => {}
-        }
-        Ok(())
-    }
-}
-
-async fn ws_peer_fabric(node: u128, owner: Arc<WsOwner>) -> FabricHandle {
-    let (cluster_addr, gossip_addr) = (
-        support::reserve_loopback_port(),
-        support::reserve_loopback_port(),
-    );
-    let config = FabricConfig {
-        node_id: NodeId(node),
-        generation: 1,
-        cluster_id: "kxed".to_string(),
-        capabilities: NodeCapabilities::PUBLIC_CONNECTIONS,
-        cluster_bind: cluster_addr,
-        gossip_bind: gossip_addr,
-        cluster_advertise: cluster_addr,
-        gossip_advertise: gossip_addr,
-        seeds: vec![],
-        placement_quorum: 1,
-        psk: None,
-    };
-    FabricHandle::boot(config, owner).await.expect("peer boot")
-}
 
 struct ForwardPage;
 
@@ -217,6 +66,13 @@ async fn ws_next(socket: &mut WsSocket) -> Option<Value> {
         Message::Text(text) => Some(serde_json::from_str(text.as_str()).expect("JSON frame")),
         _ => None,
     }
+}
+
+/// 短窗口内没有任何帧到达即认为投递被丢弃：代理会话没有其它周期性出站帧。
+async fn ws_idle(socket: &mut WsSocket) -> bool {
+    tokio::time::timeout(Duration::from_millis(500), socket.next())
+        .await
+        .is_err()
 }
 
 fn event_frame(page: &str, event_id: &str) -> Value {
@@ -321,21 +177,31 @@ async fn foreign_websocket_is_proxied_to_the_owner_and_pushes_return() {
     assert_eq!(response["revision"], 8, "{}", response);
 
     let channel = owner.channel().filter(|c| *c >= 1).expect("channel >= 1");
-    let header = json!({
-        "version": 1, "epoch": [1, 2, 3, 4, 5, 6, 7, 8],
-        "op": "Message", "channel": channel, "subject": null, "tenant": null,
-    });
     let push = json!({
         "version": 1, "page": foreign, "event_id": Value::Null, "revision": 9,
         "effects": [{"kind": "plugin:push"}],
     });
-    peer.tell_segmented(
-        Dest::Node(app_node),
-        KIND_LIVEWIRE,
-        bytes::Bytes::from(header.to_string()),
-        bytes::Bytes::from(push.to_string()),
-    )
-    .expect("owner push tell accepted");
+    let send_push = |epoch: Value| {
+        let header = json!({
+            "version": 1, "epoch": epoch,
+            "op": "Message", "channel": channel, "subject": null, "tenant": null,
+        });
+        peer.tell_segmented(
+            Dest::Node(app_node),
+            KIND_LIVEWIRE,
+            bytes::Bytes::from(header.to_string()),
+            bytes::Bytes::from(push.to_string()),
+        )
+        .expect("owner push tell accepted");
+    };
+    // 通道号在接入节点重启后从 1 重新分配：不带本进程 epoch 的回推必须被丢弃，
+    // 否则旧 attachment 的整份渲染会投给新连上的浏览器。
+    send_push(json!([1, 2, 3, 4, 5, 6, 7, 8]));
+    assert!(
+        ws_idle(&mut socket).await,
+        "a push carrying a foreign epoch must never reach the browser"
+    );
+    send_push(owner.epoch());
     let pushed = ws_next(&mut socket).await.expect("pushed frame");
     assert_eq!(pushed["effects"][0]["kind"], "plugin:push", "{}", pushed);
 

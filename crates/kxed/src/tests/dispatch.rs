@@ -33,6 +33,15 @@ async fn mapped_dispatch(value: u32) -> std::result::Result<u32, StructuredDispa
     Ok(value * 2)
 }
 
+/// 派生 kind 与 `#[task]` / `#[resident]` 共用同一张 u16 表，碰撞时改函数名会
+/// 连带改掉全部调用点；显式 kind 是唯一不动 API 的补救。
+const PINNED_DISPATCH_KIND: u16 = 60_001;
+
+#[dispatch(kind = 60_001)]
+async fn pinned_dispatch(value: u32) -> std::result::Result<u32, StructuredDispatchError> {
+    Ok(value + 1)
+}
+
 static LOCAL_DISPATCH_DROPPED: AtomicBool = AtomicBool::new(false);
 
 struct LocalDispatchDrop;
@@ -168,5 +177,24 @@ async fn local_dispatch_uses_the_default_deadline_and_cancels_work() {
         })
     );
     assert!(LOCAL_DISPATCH_DROPPED.load(Ordering::Acquire));
+    local.shutdown().await.expect("local shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_explicit_dispatch_kind_replaces_the_derived_one() {
+    let _app_guard = APP_SLOT.clone().lock_owned().await;
+    let derived = __task_kind_of(concat!(module_path!(), "::pinned_dispatch"));
+    assert_ne!(derived, PINNED_DISPATCH_KIND);
+    assert!(crate::mailbox::dispatch_registration(derived).is_none());
+    let registration = crate::mailbox::dispatch_registration(PINNED_DISPATCH_KIND)
+        .expect("the explicit kind is the registered one");
+    assert_eq!(
+        registration.name,
+        concat!(module_path!(), "::pinned_dispatch")
+    );
+
+    let local = dispatch_runtime(500, None).await;
+    *ACTIVE_RUNTIME.write() = Arc::downgrade(&local);
+    assert_eq!(pinned_dispatch(41).await, Ok(42));
     local.shutdown().await.expect("local shutdown");
 }

@@ -1,0 +1,165 @@
+mod settlement {
+    use super::*;
+    use std::pin::Pin;
+
+    struct PendingAsk {
+        started: Arc<Notify>,
+    }
+
+    impl MailboxHandler for PendingAsk {
+        fn on_tell(&self, _envelope: Envelope) {}
+
+        fn on_ask(
+            &self,
+            _envelope: Envelope,
+        ) -> Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>> {
+            let started = self.started.clone();
+            Box::pin(async move {
+                started.notify_waiters();
+                std::future::pending().await
+            })
+        }
+    }
+
+    async fn local_pair(handler: Arc<dyn MailboxHandler>) -> (FabricHandle, FabricHandle) {
+        let left = boot_inner(
+            FabricConfig::with_ephemeral_ports().expect("settlement config"),
+            handler,
+            false,
+            Arc::new(|| true),
+        )
+        .await
+        .expect("settlement fabric");
+        let right = boot_inner(
+            FabricConfig::with_ephemeral_ports().expect("settlement config"),
+            CountingHandler::new(),
+            false,
+            Arc::new(|| true),
+        )
+        .await
+        .expect("settlement fabric");
+        connect_direct(&left, &right)
+            .await
+            .expect("settlement session");
+        (left, right)
+    }
+
+    async fn wait_for(label: &str, condition: impl Fn() -> bool) {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !condition() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("{label}"));
+    }
+
+    /// corr 从 1 起自增且完全可预测，所以任何一条 session 的对端都能猜到本机
+    /// 在途 ask 的 corr。伪造的 Reply 必须被丢弃，本机 ask 继续等真结果。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_peer_session_cannot_settle_a_local_ask() {
+        let started = Arc::new(Notify::new());
+        let handler = Arc::new(PendingAsk {
+            started: started.clone(),
+        });
+        let (left, right) = local_pair(handler).await;
+        let corr = u128::from(left.inner.next_id.load(Ordering::Relaxed));
+        let asking = left.clone();
+        let ask = tokio::spawn(async move {
+            asking
+                .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(30))
+                .await
+        });
+        tokio::time::timeout(Duration::from_secs(5), started.notified())
+            .await
+            .expect("local ask handler never started");
+
+        let session = right
+            .inner
+            .sessions
+            .lock()
+            .get(&left.local_id())
+            .cloned()
+            .expect("peer session");
+        session
+            .enqueue_app(crate::codec::encode(&Frame::Reply {
+                corr,
+                ok: true,
+                parts: ReplyParts::plain(Bytes::from_static(b"forged")).expect("forged reply"),
+            }))
+            .expect("forged reply enqueued");
+
+        wait_for("forged reply was not counted", || {
+            left.metrics().foreign_settle.load(Ordering::Relaxed) > 0
+        })
+        .await;
+        assert!(!ask.is_finished(), "a forged Reply settled a local ask");
+
+        ask.abort();
+        left.shutdown().await;
+        right.shutdown().await;
+    }
+
+    /// 重复入站 session 被 install_session 拒绝时只能退休它自己：同一 peer 上
+    /// 那条健康 session 的在途 ask 不得被结算成不可重试的 Interrupted。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_rejected_duplicate_session_keeps_the_live_session_asks() {
+        let started = Arc::new(Notify::new());
+        let dialer = FabricHandle::boot(
+            controlled_config(100, "settlement-duplicate"),
+            Arc::new(PendingAsk {
+                started: started.clone(),
+            }),
+        )
+        .await
+        .expect("dialer fabric");
+        let mut acceptor_config = controlled_config(200, "settlement-duplicate");
+        acceptor_config.seeds = vec![dialer.gossip_advertise().expect("gossip").to_string()];
+        let acceptor = FabricHandle::boot(acceptor_config, CountingHandler::new())
+            .await
+            .expect("acceptor fabric");
+        wait_for_pair(&dialer, &acceptor).await;
+
+        let peer = dialer.local_id();
+        let asking = acceptor.clone();
+        let ask = tokio::spawn(async move {
+            asking
+                .ask(Dest::Node(peer), 40, Bytes::new(), Duration::from_secs(30))
+                .await
+        });
+        tokio::time::timeout(Duration::from_secs(5), started.notified())
+            .await
+            .expect("remote ask handler never started");
+        let live = current_session(&acceptor, peer).expect("live session");
+
+        let mut duplicate = TcpStream::connect(acceptor.cluster_advertise().expect("fabric addr"))
+            .await
+            .expect("duplicate connection");
+        exchange_hello(
+            &mut duplicate,
+            PeerHello {
+                node: peer,
+                generation: dialer.local_generation(),
+                capabilities: dialer.capabilities(),
+                task_gates: dialer.task_admission_gates(),
+            },
+            None,
+            HandshakeRole::Initiator,
+        )
+        .await
+        .expect("duplicate hello");
+
+        assert!(
+            tokio::time::timeout(Duration::from_millis(500), ask)
+                .await
+                .is_err(),
+            "a rejected duplicate session settled the live session in-flight ask"
+        );
+        assert!(!live.is_closed(), "the live session was retired");
+        assert_eq!(acceptor.session_count(), 1);
+
+        drop(duplicate);
+        acceptor.shutdown().await;
+        dialer.shutdown().await;
+    }
+}

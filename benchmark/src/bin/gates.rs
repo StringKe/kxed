@@ -2,6 +2,8 @@
 mod capacity;
 #[path = "gates/framework.rs"]
 mod framework;
+#[path = "gates/host.rs"]
+mod host;
 
 use kxed_bench::{b1_local_tell, b2_local_ask, b3_tcp_tell, b4_busy, b4b_ok};
 
@@ -39,6 +41,8 @@ fn gates_main() {
 
 async fn run_gates() -> Vec<String> {
     let mut failures = Vec::<String>::new();
+    host::print(&host::measure().await);
+
     let b1 = b1_local_tell().await;
     println!("B1 {b1:.3e} tell/s");
     if !b1.is_finite() || b1 < 1_000_000.0 {

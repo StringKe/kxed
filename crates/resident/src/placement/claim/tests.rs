@@ -1,8 +1,16 @@
+mod fencing;
 mod handshake;
 
 use super::*;
 use crate::settings::ResidentSettings;
+use crate::table::ResidentKey;
+use crate::ResidentId;
+use bytes::Bytes;
 use kxed_fabric::placement::key_digest;
+use kxed_fabric::{AskHandlerError, Envelope, MailboxHandler};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::AtomicUsize;
 
 fn node(id: u128) -> NodeId {
     NodeId(id)
@@ -152,4 +160,86 @@ fn a_lease_lapse_restarts_the_takeover_window_even_if_the_view_never_changed() {
         resumed + window - Duration::from_nanos(1)
     ));
     assert!(can_skip_probe(&state, &settings, resumed + window));
+}
+
+#[test]
+fn observing_a_peer_permanently_disables_the_single_process_shortcut() {
+    let local = node(1);
+    let t0 = Instant::now();
+    let state = PlacementState::clustered(local, t0).single_process(true);
+    let view = PlacementView::build(local, &state.view(), &[(local, 1)], false, t0);
+    state.publish(view);
+    assert!(can_skip_probe(&state, &settings(), t0));
+
+    // seeds 为空的进程也可能被对端当作 seed 主动 gossip 进来；此后「按定义
+    // 没有前任」不再成立，零 RTT 短路必须永久关闭。
+    state.observe_cluster_peers();
+    assert!(!can_skip_probe(&state, &settings(), t0));
+    let window = settings().placement_lease_ttl + settings().placement_claim_grace;
+    assert!(can_skip_probe(&state, &settings(), t0 + window));
+}
+
+#[test]
+fn the_takeover_window_is_never_shorter_than_one_fence_second() {
+    let tight = ResidentSettings {
+        placement_lease_tick: Duration::from_millis(100),
+        placement_lease_ttl: Duration::from_millis(500),
+        placement_claim_grace: Duration::from_millis(200),
+        placement_release_timeout: Duration::from_millis(300),
+        call_timeout: Duration::from_secs(2),
+        deactivate_timeout: Duration::from_secs(1),
+        ..ResidentSettings::default()
+    };
+    assert_eq!(tight.validate(), Ok(()));
+    // fence 的秒基数只有等满一整秒才能保证严格增长，所以不经握手的放行路径
+    // 不能比一秒更短，哪怕配置把 lease_ttl + claim_grace 压到 700ms。
+    assert_eq!(takeover_window(&tight), Duration::from_secs(1));
+    assert_eq!(
+        takeover_window(&settings()),
+        Duration::from_secs(3) + Duration::from_secs(1)
+    );
+}
+
+type AskFuture = Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>>;
+
+/// 按脚本依次回复的假前任：把 `Dest::Node(predecessor)` 指向 fabric 自己的
+/// `local_id`，让 `ask` 走本地分发而不需要真实网络或 gossip。
+struct ScriptedRelease {
+    calls: Arc<AtomicUsize>,
+    script: Vec<ResidentReleaseOutcome>,
+    /// 前任回报的 fence 高水位；接管方必须据此把自己的下一枚 fence 抬到它之上。
+    fence: u64,
+}
+
+impl MailboxHandler for ScriptedRelease {
+    fn on_tell(&self, _envelope: Envelope) {}
+
+    fn on_ask(&self, _envelope: Envelope) -> AskFuture {
+        let index = self
+            .calls
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let outcome = *self
+            .script
+            .get(index)
+            .unwrap_or_else(|| self.script.last().expect("non-empty script"));
+        let reply = ResidentReleaseReply::new(outcome, self.fence);
+        Box::pin(
+            async move { Ok(wire::encode_bounded(&reply, wire::MAX_PAYLOAD).expect("reply fits")) },
+        )
+    }
+}
+
+fn room_key() -> ResidentKey {
+    ResidentKey {
+        kind: 40_900,
+        id: ResidentId::new("room-1").expect("valid id"),
+    }
+}
+
+fn fast_settings() -> ResidentSettings {
+    ResidentSettings {
+        placement_lease_ttl: Duration::from_millis(200),
+        placement_claim_grace: Duration::from_millis(50),
+        ..ResidentSettings::default()
+    }
 }

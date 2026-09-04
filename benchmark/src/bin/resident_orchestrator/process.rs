@@ -70,8 +70,14 @@ pub(super) struct Settings<'a> {
     pub quorum: usize,
 }
 
-/// `lease_ttl + claim_grace` 是接管窗口；这里把它压到 700ms，让冻结与 crash 场景
-/// 在秒级内完成，同时仍满足 `lease_ttl >= 4 * lease_tick` 与 `release_timeout < call_timeout`。
+/// 全部多进程门禁里唯一一组开着 `fabric.psk` 的进程：PSK 改变握手 transcript 与
+/// gossip kv 取值格式，只有真实跑一遍才能证明 mesh 形成、冻结重连与 crash 接管
+/// 在认证通道上同样成立。取值只需满足最小长度，harness 之外不复用。
+const PSK: &str = "kxed-resident-harness-psk";
+
+/// `lease_ttl + claim_grace` 是接管窗口，框架另有 1s 下限（新 owner 的 fence 秒
+/// 基数必须严格大于前任），所以这里配的 700ms 实际按 1s 生效；配置本身仍要满足
+/// `lease_ttl >= 4 * lease_tick` 与 `release_timeout < call_timeout`。
 const RESIDENT_ENV: &[(&str, &str)] = &[
     ("KXED__RESIDENTS__PLACEMENT__LEASE_TICK", "100ms"),
     ("KXED__RESIDENTS__PLACEMENT__LEASE_TTL", "500ms"),
@@ -82,7 +88,7 @@ const RESIDENT_ENV: &[(&str, &str)] = &[
 ];
 
 pub(super) fn takeover_window() -> Duration {
-    Duration::from_millis(700)
+    Duration::from_secs(1)
 }
 
 pub(super) fn spawn(
@@ -113,6 +119,7 @@ pub(super) fn spawn(
             settings.quorum.to_string(),
         )
         .env("KXED__FABRIC__CLUSTER_ID", settings.cluster_id)
+        .env("KXED__FABRIC__PSK", PSK)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::from(log_file(settings.store, index)?));

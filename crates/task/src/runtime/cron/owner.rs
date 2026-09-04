@@ -71,7 +71,10 @@ impl CronRuntime {
                     }
                     advance_like_foreign(&record, metrics);
                 }
-                CronOwnership::Unavailable => metrics.record_placement_unavailable(),
+                CronOwnership::Unavailable => {
+                    record.defer_for_placement(now);
+                    metrics.record_placement_unavailable();
+                }
             }
         }
         None

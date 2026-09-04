@@ -15,6 +15,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+mod barrier;
 mod build;
 mod parts;
 mod resident_routes;
@@ -103,6 +104,7 @@ impl Plugin for MailboxPlugin {
 
     fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
+            barrier::run_task_barrier(&ctx).await;
             if let Some(router) = &self.router {
                 router.open.store(false, Ordering::Release);
             }

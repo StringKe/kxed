@@ -222,15 +222,7 @@ impl PluginManager {
             }
         }
         if !self.readiness.set_accepting(true) {
-            let position = self
-                .order
-                .iter()
-                .copied()
-                .find(|position| !self.nodes[*position].health.is_ready())
-                .expect("failed admission activation has an unhealthy plugin");
-            let name = self.nodes[position].registration.id.name();
-            let source = PluginError::message(self.nodes[position].health.failures().join("; "));
-            let primary = PluginError::lifecycle(name, PluginPhase::Ready, source);
+            let primary = self.activation_rejection();
             return Err(self.rollback(primary).await);
         }
         self.state = ManagerState::Ready;
@@ -242,6 +234,25 @@ impl PluginManager {
         self.build()?;
         self.start().await?;
         self.ready().await
+    }
+
+    // 并发 health probe 可以在 set_accepting 被拒绝之后立刻恢复，此时没有不健康 plugin 可归因，仍必须 fail-closed 走 rollback
+    fn activation_rejection(&self) -> PluginError {
+        let unhealthy = self
+            .order
+            .iter()
+            .copied()
+            .find(|position| !self.nodes[*position].health.is_ready());
+        match unhealthy {
+            Some(position) => PluginError::lifecycle(
+                self.nodes[position].registration.id.name(),
+                PluginPhase::Ready,
+                PluginError::message(self.nodes[position].health.failures().join("; ")),
+            ),
+            None => PluginError::message(
+                "admission activation was rejected by a concurrent plugin health change",
+            ),
+        }
     }
 
     pub(super) fn ensure(&self, expected: ManagerState, operation: &'static str) -> PluginResult {

@@ -54,6 +54,7 @@ inventory::submit! {
     ResidentDecl {
         kind: Room::KIND,
         namespace: Room::NAMESPACE,
+        type_path: concat!(module_path!(), "::Room"),
         version: Room::VERSION,
         max_call_bytes: Room::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Room::MAX_ENCODED_REPLY_BYTES,
@@ -84,19 +85,16 @@ impl MailboxHandler for RecordingOwner {
     }
 }
 
-fn reserve_loopback_port() -> SocketAddr {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("reserve loopback port");
-    listener.local_addr().expect("loopback local_addr")
-}
-
 fn unique_node_id() -> NodeId {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     NodeId(u128::from(NEXT.fetch_add(1, Ordering::Relaxed)))
 }
 
 fn node_config(seeds: Vec<String>) -> FabricConfig {
-    let cluster_addr = reserve_loopback_port();
-    let gossip_addr = reserve_loopback_port();
+    // 端口交给内核在 bind 时选：先预留再 bind 会在两步之间留一个窗口，
+    // 并行用例可能抢到同一个号，boot 随机以 AddrInUse 失败。
+    let cluster_addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let gossip_addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
     FabricConfig {
         node_id: unique_node_id(),
         generation: 1,
@@ -109,6 +107,7 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
         seeds,
         placement_quorum: 2,
         psk: None,
+        explicit_identity: true,
     }
 }
 

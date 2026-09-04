@@ -1,8 +1,11 @@
 mod support;
 
-use kxed_task::{CronCancelOutcome, CronOccurrenceCursor, CronSchedule, TaskService, TaskSettings};
+use kxed_task::{
+    CronCancelOutcome, CronOccurrenceCursor, CronSchedule, InstanceTrigger, TaskOutcome,
+    TaskService, TaskSettings,
+};
 use std::time::Duration;
-use support::{options, settle, EchoTask};
+use support::{gate, options, settle, EchoTask, GateTask};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -125,5 +128,65 @@ async fn permanent_admission_failure_deactivates_schedule() {
         cron.cancel().await.unwrap(),
         CronCancelOutcome::AlreadyCancelled
     );
+    service.shutdown().await.unwrap();
+}
+
+/// occurrence 槽位耗尽只能跳过这一次触发。在槽位上挂起会顶死 engine 里唯一的
+/// in-flight cron admission，把所有 schedule 的触发、cursor 推进与归属翻转检测
+/// 一起冻住，而占住槽位的那个 occurrence 可能要跑很久。
+#[tokio::test(start_paused = true)]
+async fn a_saturated_occurrence_slot_skips_instead_of_freezing_the_cron_loop() {
+    let mut limits = settings();
+    limits.cron_occurrences = 1;
+    let service = TaskService::new(limits).unwrap();
+    service.register_normal::<GateTask>().unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    let blocking = service
+        .schedule_cron(
+            GateTask {
+                id: 9_300,
+                padding: Vec::new(),
+                cooperative: false,
+            },
+            schedule(),
+            options(128),
+        )
+        .await
+        .unwrap();
+
+    tokio::time::advance(Duration::from_secs(1)).await;
+    settle().await;
+    assert_eq!(
+        blocking
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .len(),
+        1,
+        "第一次触发必须拿到唯一的 occurrence 槽位并挂在 handler 里"
+    );
+
+    let before = occurrence_total(&service.render_metrics(), "skipped");
+    for _ in 0..2 {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        settle().await;
+    }
+
+    assert!(
+        occurrence_total(&service.render_metrics(), "skipped") >= before + 2,
+        "槽位被占满时每个 due instant 都要跳过，而不是停在原地等槽位"
+    );
+    let echo = service
+        .submit(EchoTask(vec![5]), InstanceTrigger::Now, options(128))
+        .await
+        .unwrap();
+    settle().await;
+    assert_eq!(
+        echo.result().await.unwrap().as_ref(),
+        &TaskOutcome::Succeeded(vec![5]),
+        "cron 侧的槽位争用不得阻塞调度器主循环"
+    );
+
+    gate(9_300).notify_waiters();
     service.shutdown().await.unwrap();
 }

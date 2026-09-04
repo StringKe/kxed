@@ -15,6 +15,9 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::time::timeout;
 
+#[cfg(test)]
+mod tests;
+
 /// actor 邮箱里按 `R` 类型化的消息；投递方与消费方由同一个 `R::KIND` 钉在
 /// 同一个 slot 上，因此 downcast 回这个类型总是成功。
 pub(crate) enum Envelope<R: Resident> {
@@ -41,6 +44,9 @@ pub(crate) struct ActorArgs {
     pub activate_timeout: Duration,
     pub call_timeout: Duration,
     pub deactivate_timeout: Duration,
+    /// 已解析的空闲超时：声明里写了 `idle` 就是声明值，省略时是进程级
+    /// `residents.idle_timeout`（见 `contract::effective_idle_timeout`）。
+    pub idle_timeout: Duration,
     pub state: AppState,
     pub metrics: Arc<ResidentMetrics>,
     pub table: Arc<ResidentTable>,
@@ -68,6 +74,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         activate_timeout,
         call_timeout,
         deactivate_timeout,
+        idle_timeout,
         state,
         metrics,
         table,
@@ -123,6 +130,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         &shutdown,
         &relocate,
         call_timeout,
+        idle_timeout,
     )
     .await;
 
@@ -161,15 +169,19 @@ async fn active_loop<R: Resident>(
     shutdown: &Notify,
     relocate: &Notify,
     call_timeout: Duration,
+    idle_timeout: Duration,
 ) -> DeactivateReason {
     loop {
+        // `biased` 让让出信号优先于邮箱：被判定迁移的实例继续处理已排队的调
+        // 用，会把「标记 Relocated 即让出」的时限拉长到新 owner 已经激活之后。
         let envelope = tokio::select! {
+            biased;
             _ = shutdown.notified() => return DeactivateReason::Shutdown,
             // watch loop 差分 pass 的主动信号：只做资源回收，不承担安全
             // 性——即使这个分支从未触发，`admit()` 仍然会在下一次调用时
             // 正确拒绝一个已经不归本机的 key。
             _ = relocate.notified() => return DeactivateReason::Relocated,
-            received = receive_with_idle(receiver, R::IDLE_TIMEOUT) => match received {
+            received = receive_with_idle(receiver, idle_timeout) => match received {
                 Some(envelope) => envelope,
                 None => return DeactivateReason::Idle,
             },

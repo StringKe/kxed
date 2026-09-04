@@ -10,8 +10,10 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxUnavailable: 0
-      maxSurge: 1
+      # 两个 Deployment 同时滚动时活节点最多仍是 4，quorum 3 因此始终是严格多数；
+      # maxSurge 1 会让活节点冲到 6，两组不相交的 3 人组可以同时满足 quorum。
+      maxUnavailable: 1
+      maxSurge: 0
   selector:
     matchLabels:
       app.kubernetes.io/name: kxed-full-backend
@@ -23,7 +25,7 @@ spec:
         app.kubernetes.io/component: public
       annotations:
         prometheus.io/path: /metrics
-        prometheus.io/port: "8080"
+        prometheus.io/port: "9090"
         prometheus.io/scrape: "true"
     spec:
       serviceAccountName: kxed
@@ -69,6 +71,14 @@ spec:
               value: kxed-mesh.kxed.svc.cluster.local:7901
             - name: KXED__FABRIC__PLACEMENT__QUORUM
               value: "3"
+            # PSK 只能来自集群外部创建的 Secret；写进 manifest 就等于把共享密钥提交进仓库。
+            - name: KXED__FABRIC__PSK
+              valueFrom:
+                secretKeyRef:
+                  name: kxed-fabric
+                  key: psk
+            - name: KXED__SERVER__MANAGEMENT__BIND
+              value: 0.0.0.0:9090
             - name: KXED__SERVER__HTTP__BIND
               value: 0.0.0.0:8080
             - name: KXED__SERVER__TCP__BIND
@@ -85,6 +95,9 @@ spec:
             - name: business-udp
               containerPort: 9444
               protocol: UDP
+            - name: management
+              containerPort: 9090
+              protocol: TCP
             - name: fabric
               containerPort: 7900
               protocol: TCP
@@ -94,20 +107,20 @@ spec:
           startupProbe:
             httpGet:
               path: /healthz
-              port: http
+              port: management
             failureThreshold: 30
             periodSeconds: 1
           readinessProbe:
             httpGet:
               path: /readyz
-              port: http
+              port: management
             periodSeconds: 5
             timeoutSeconds: 2
             failureThreshold: 2
           livenessProbe:
             httpGet:
               path: /healthz
-              port: http
+              port: management
             periodSeconds: 10
             timeoutSeconds: 2
             failureThreshold: 3

@@ -1,4 +1,4 @@
-use super::parse;
+use super::{parse, validate, Listener, Network, Preset, Workload};
 
 #[test]
 fn parses_the_supported_environment_subset() {
@@ -23,4 +23,66 @@ fn rejects_duplicate_keys() {
 fn rejects_quoted_values() {
     let error = parse("KXED_ENV=\"production\"\n").unwrap_err();
     assert!(error.to_string().contains("strict KEY=value subset"));
+}
+
+fn preset(network: Network, workload: Workload) -> Preset {
+    Preset {
+        file: "fixture.env",
+        network,
+        workload,
+        listener: Listener::None,
+    }
+}
+
+fn background(extra: &str) -> String {
+    format!(
+        "KXED_ENV=production\n\
+         KXED__SERVER__PUBLIC__ENABLED=false\n\
+         KXED__TASKS__EXECUTION__ENABLED=true\n\
+         KXED__TASKS__CONCURRENCY=256\n\
+         KXED__TASKS__SCHEDULING__ENABLED=true\n\
+         KXED__FABRIC__CLUSTER_ID=kxed-production\n\
+         KXED__FABRIC__CLUSTER__BIND=0.0.0.0:7900\n\
+         KXED__FABRIC__GOSSIP__BIND=0.0.0.0:7901\n\
+         KXED__FABRIC__CLUSTER__ADVERTISE=10.0.1.10:7900\n\
+         KXED__FABRIC__GOSSIP__ADVERTISE=10.0.1.10:7901\n\
+         KXED__FABRIC__SEEDS=kxed-seed.internal:7901\n\
+         KXED__FABRIC__PLACEMENT__QUORUM=3\n\
+         KXED__SERVER__HTTP__BIND=127.0.0.1:8080\n\
+         {extra}"
+    )
+}
+
+#[test]
+fn a_split_role_declares_a_mounted_secret_directory_and_a_loopback_operations_port() {
+    let source = background(
+        "KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\nKXED_CONFIG_DIR=/etc/kxed/config\n",
+    );
+    let env = parse(&source).unwrap();
+    validate(&env, &preset(Network::Distributed, Workload::Background)).unwrap();
+}
+
+#[test]
+fn rejects_a_literal_psk_in_the_environment_file() {
+    let source = background(
+        "KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\n\
+         KXED_CONFIG_DIR=/etc/kxed/config\n\
+         KXED__FABRIC__PSK=shared-cluster-secret\n",
+    );
+    let env = parse(&source).unwrap();
+    let error = validate(&env, &preset(Network::Distributed, Workload::Background)).unwrap_err();
+    assert!(error.to_string().contains("KXED__FABRIC__PSK"), "{error}");
+}
+
+#[test]
+fn rejects_publishing_the_operations_port_beyond_loopback() {
+    let source = background(
+        "KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090\nKXED_CONFIG_DIR=/etc/kxed/config\n",
+    );
+    let env = parse(&source).unwrap();
+    let error = validate(&env, &preset(Network::Distributed, Workload::Background)).unwrap_err();
+    assert!(
+        error.to_string().contains("KXED__SERVER__MANAGEMENT__BIND"),
+        "{error}"
+    );
 }

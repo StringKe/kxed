@@ -4,6 +4,7 @@ mod actor;
 mod contract;
 mod declaration;
 mod error;
+mod fence;
 mod id;
 mod kind;
 mod metrics;
@@ -15,8 +16,8 @@ mod settings;
 mod table;
 mod wire;
 
-pub use contract::{DeactivateReason, Resident, ResidentCtx, ResidentFuture};
-pub use error::{ResidentCallError, ResidentError, ResidentRegistrationError};
+pub use contract::{DeactivateReason, Resident, ResidentCtx, ResidentFuture, IDLE_TIMEOUT_UNSET};
+pub use error::{ResidentCallError, ResidentError, ResidentIdentity, ResidentRegistrationError};
 pub use id::{ResidentId, ResidentIdError, MAX_RESIDENT_ID_BYTES};
 pub use kxed_macros::resident;
 pub use metrics::ResidentMetricsSnapshot;
@@ -38,7 +39,7 @@ pub use service::inbound::{dispatch_call, dispatch_notify, dispatch_release, era
 #[doc(hidden)]
 pub use wire::{
     decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame,
-    ResidentReleaseReply, WireError, MAX_PAYLOAD as WIRE_MAX_PAYLOAD,
+    ResidentReleaseOutcome, ResidentReleaseReply, WireError, MAX_PAYLOAD as WIRE_MAX_PAYLOAD,
 };
 
 #[doc(hidden)]

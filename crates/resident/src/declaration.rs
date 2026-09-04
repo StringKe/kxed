@@ -2,9 +2,9 @@
 //! `Resident` 类型」的擦除入口（设计 §2.6、§6.1）。
 
 use crate::service::inbound::ErasedResident;
-use crate::ResidentRegistrationError;
+use crate::{ResidentIdentity, ResidentRegistrationError};
 use kxed_fabric::{KIND_RESERVED, MAX_PAYLOAD};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -23,6 +23,9 @@ const MAX_DECLARED_BYTES: usize = MAX_PAYLOAD - WIRE_HEADER_RESERVE;
 pub struct ResidentDecl {
     pub kind: u16,
     pub namespace: &'static str,
+    /// 声明处的 `module_path!()::TypeName`；只用于把重复 kind / namespace 的
+    /// 启动期错误定位到具体那两处代码。
+    pub type_path: &'static str,
     pub version: u32,
     pub max_call_bytes: usize,
     pub max_reply_bytes: usize,
@@ -31,6 +34,16 @@ pub struct ResidentDecl {
 }
 
 inventory::collect!(ResidentDecl);
+
+impl ResidentDecl {
+    fn identity(&self) -> ResidentIdentity {
+        ResidentIdentity {
+            type_path: self.type_path,
+            namespace: self.namespace,
+            kind: self.kind,
+        }
+    }
+}
 
 /// 一条已校验、已实例化的注册记录；`lookup` 是 `service/inbound.rs` 的唯一
 /// 消费者。
@@ -76,20 +89,23 @@ pub(crate) fn lookup(kind: u16) -> Option<&'static RegisteredResident> {
 fn validate(
     declarations: impl IntoIterator<Item = &'static ResidentDecl>,
 ) -> Result<(), ResidentRegistrationError> {
-    let mut by_kind: HashMap<u16, &'static str> = HashMap::new();
-    let mut namespaces: HashSet<&'static str> = HashSet::new();
+    let mut by_kind: HashMap<u16, ResidentIdentity> = HashMap::new();
+    let mut by_namespace: HashMap<&'static str, ResidentIdentity> = HashMap::new();
     for decl in declarations {
         validate_one(decl)?;
-        if let Some(first) = by_kind.insert(decl.kind, decl.namespace) {
+        let identity = decl.identity();
+        if let Some(first) = by_kind.insert(decl.kind, identity) {
             return Err(ResidentRegistrationError::DuplicateKind {
                 kind: decl.kind,
                 first,
-                second: decl.namespace,
+                second: identity,
             });
         }
-        if !namespaces.insert(decl.namespace) {
+        if let Some(first) = by_namespace.insert(decl.namespace, identity) {
             return Err(ResidentRegistrationError::DuplicateNamespace {
                 namespace: decl.namespace,
+                first,
+                second: identity,
             });
         }
     }

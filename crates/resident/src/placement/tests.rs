@@ -21,7 +21,7 @@ impl PlacementState {
         lease.refresh(now, Duration::from_secs(3600));
         Self {
             clustering_enabled: true,
-            single_process: false,
+            single_process: AtomicBool::new(false),
             lease,
             view: parking_lot::RwLock::new(Arc::new(view)),
             metrics: Arc::new(PlacementMetrics::default()),
@@ -29,6 +29,7 @@ impl PlacementState {
             primed: AtomicBool::new(true),
             lease_teardown: AtomicBool::new(false),
             quiet_since: parking_lot::Mutex::new(now),
+            lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
         }
     }

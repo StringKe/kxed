@@ -226,6 +226,7 @@ pub(crate) struct Runtime {
     pub(crate) plugin_readiness: Option<PluginReadiness>,
     pub(crate) plugin_lifecycle: Option<PluginLifecycle>,
     pub(crate) fabric: FabricHandle,
+    pub(crate) placement_readiness: super::placement::PlacementReadiness,
     pub(crate) capabilities: NodeCapabilities,
     pub(crate) presence: Arc<PresenceRuntime>,
     pub(crate) ready: Arc<AtomicBool>,

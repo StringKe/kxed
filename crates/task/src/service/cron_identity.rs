@@ -1,18 +1,20 @@
 use crate::cron::CronScheduleId;
-use crate::{TaskOptions, TaskSpec};
+use crate::TaskOptions;
 
-/// `CronScheduleId` 必须是 `(T, normalized 表达式, payload, options)` 的纯函数：
-/// 只有这样，N 个进程各自 `schedule_cron` 相同内容时才会算出同一个 id，
-/// HRW owner 判定与幂等去重才有意义。旧实现用进程内单调 id，天然跨进程分叉。
-pub(crate) fn derive_schedule_id<T: TaskSpec>(
+/// `CronScheduleId` 必须是 `(identity, VERSION, normalized 表达式, payload,
+/// options)` 的纯函数：只有这样，N 个进程各自接纳同一条 schedule 时才会算出
+/// 同一个 id，HRW owner 判定、跨进程宣告去重与幂等命中才有意义。
+pub(crate) fn derive_schedule_id_parts(
+    identity: &str,
+    version: u32,
     normalized: &str,
     payload: &[u8],
     options: &TaskOptions,
 ) -> CronScheduleId {
     let mut hasher = blake3::Hasher::new_derive_key("kxed.task.cron.schedule-id.v1");
-    hasher.update(&(T::IDENTITY.len() as u64).to_be_bytes());
-    hasher.update(T::IDENTITY.as_bytes());
-    hasher.update(&T::VERSION.to_be_bytes());
+    hasher.update(&(identity.len() as u64).to_be_bytes());
+    hasher.update(identity.as_bytes());
+    hasher.update(&version.to_be_bytes());
     hasher.update(&(normalized.len() as u64).to_be_bytes());
     hasher.update(normalized.as_bytes());
     hasher.update(blake3::hash(payload).as_bytes());
@@ -25,38 +27,32 @@ pub(crate) fn derive_schedule_id<T: TaskSpec>(
 
 #[cfg(test)]
 mod tests {
-    use super::derive_schedule_id;
-    use crate::{TaskMode, TaskOptions, TaskSpec};
-    use serde::{Deserialize, Serialize};
+    use super::derive_schedule_id_parts;
+    use crate::TaskOptions;
 
-    #[derive(Serialize, Deserialize)]
-    struct Probe;
-
-    impl TaskSpec for Probe {
-        type Output = ();
-        type Error = ();
-
-        const KIND: u16 = 9000;
-        const IDENTITY: &'static str = "test.cron-identity.probe";
-        const VERSION: u32 = 1;
-        const MODE: TaskMode = TaskMode::Normal;
-        const MAX_ENCODED_INPUT_BYTES: usize = 64;
-        const MAX_ENCODED_RESULT_BYTES: usize = 64;
-    }
+    const IDENTITY: &str = "test.cron-identity.probe";
 
     #[test]
     fn same_inputs_derive_the_same_id() {
         let options = TaskOptions::default();
-        let left = derive_schedule_id::<Probe>("0 * * * * * *", b"payload", &options);
-        let right = derive_schedule_id::<Probe>("0 * * * * * *", b"payload", &options);
+        let left = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload", &options);
+        let right = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload", &options);
         assert_eq!(left, right);
     }
 
     #[test]
     fn different_payload_derives_a_different_id() {
         let options = TaskOptions::default();
-        let left = derive_schedule_id::<Probe>("0 * * * * * *", b"payload-a", &options);
-        let right = derive_schedule_id::<Probe>("0 * * * * * *", b"payload-b", &options);
+        let left = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload-a", &options);
+        let right = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload-b", &options);
+        assert_ne!(left, right);
+    }
+
+    #[test]
+    fn different_declaration_version_derives_a_different_id() {
+        let options = TaskOptions::default();
+        let left = derive_schedule_id_parts(IDENTITY, 1, "0 * * * * * *", b"payload", &options);
+        let right = derive_schedule_id_parts(IDENTITY, 2, "0 * * * * * *", b"payload", &options);
         assert_ne!(left, right);
     }
 }

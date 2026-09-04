@@ -13,6 +13,7 @@ pub struct ConnMap {
     shards: Box<[Mutex<HashMap<Uid, ConnList>>]>,
     hash: RandomState,
     next: AtomicU64,
+    wire_drops: AtomicU64,
 }
 
 impl ConnMap {
@@ -23,7 +24,13 @@ impl ConnMap {
                 .collect(),
             hash: RandomState::new(),
             next: AtomicU64::new(1),
+            wire_drops: AtomicU64::new(0),
         }
+    }
+
+    /// 同一 uid 上因该 wire 无法表示这一帧而被单独跳过的 sink 次数。
+    pub fn wire_drops(&self) -> u64 {
+        self.wire_drops.load(Ordering::Relaxed)
     }
 
     pub fn alloc(&self) -> ConnId {
@@ -121,40 +128,31 @@ impl ConnMap {
         let payload_len = match &frame {
             ClientFrame::Event { body, .. } | ClientFrame::Bytes(body) => body.len(),
         };
-        let mut binary_wire_bytes = None;
-        let mut websocket_wire_bytes = None;
-        for connection in connections.iter() {
-            if payload_len > connection.max_payload {
-                return Err(Reject::TooLarge.into());
-            }
-            if let Some(validate) = connection.validator {
-                let wire_bytes = match validate.wire {
-                    FrameWire::Binary => &mut binary_wire_bytes,
-                    FrameWire::WebSocket => &mut websocket_wire_bytes,
-                };
-                if wire_bytes.is_none() {
-                    *wire_bytes = Some(validate.call(&frame)?);
-                }
-            }
-        }
+        let mut binary = None;
+        let mut websocket = None;
         let mut busy = false;
         let mut live = false;
         let mut closed = false;
+        let mut rejected = None;
         let mut frame = Some(frame);
         let mut connections = connections.iter().peekable();
         while let Some(connection) = connections.next() {
-            let wire_bytes = match connection.validator.map(|validator| validator.wire) {
-                Some(FrameWire::Binary) => binary_wire_bytes.unwrap_or(payload_len),
-                Some(FrameWire::WebSocket) => websocket_wire_bytes.unwrap_or(payload_len),
-                None => payload_len,
+            let source = frame.as_ref().expect("connection frame is available");
+            let wire_bytes =
+                admit_wire(connection, source, payload_len, &mut binary, &mut websocket);
+            // 一条 sink 无法表示这一帧时只跳过它，其余 wire 照常投递。
+            let wire_bytes = match wire_bytes {
+                Ok(wire_bytes) => wire_bytes,
+                Err(error) => {
+                    self.wire_drops.fetch_add(1, Ordering::Relaxed);
+                    rejected = Some(error);
+                    continue;
+                }
             };
             let outbound = if connections.peek().is_none() {
                 frame.take().expect("connection frame is available")
             } else {
-                frame
-                    .as_ref()
-                    .expect("connection frame is available")
-                    .clone()
+                source.clone()
             };
             match connection.sink.try_send(outbound, wire_bytes) {
                 Ok(()) => live = true,
@@ -168,12 +166,11 @@ impl ConnMap {
         if closed {
             self.prune_closed(uid);
         }
-        if !live {
-            Err(Reject::NoRoute.into())
-        } else if busy {
-            Err(Reject::Busy.into())
-        } else {
-            Ok(())
+        match (rejected, live, busy) {
+            (Some(error), _, _) => Err(error),
+            (None, false, _) => Err(Reject::NoRoute.into()),
+            (None, true, true) => Err(Reject::Busy.into()),
+            (None, true, false) => Ok(()),
         }
     }
 
@@ -238,4 +235,25 @@ impl Default for ConnMap {
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// 每种 wire 的校验结果只算一次并被同 uid 的其余 sink 复用。
+fn admit_wire(
+    connection: &ConnEntry,
+    frame: &ClientFrame,
+    payload_len: usize,
+    binary: &mut Option<Result<usize, FrameDeliveryError>>,
+    websocket: &mut Option<Result<usize, FrameDeliveryError>>,
+) -> Result<usize, FrameDeliveryError> {
+    if payload_len > connection.max_payload {
+        return Err(Reject::TooLarge.into());
+    }
+    let Some(validate) = connection.validator else {
+        return Ok(payload_len);
+    };
+    let cached = match validate.wire {
+        FrameWire::Binary => binary,
+        FrameWire::WebSocket => websocket,
+    };
+    *cached.get_or_insert_with(|| validate.call(frame))
 }

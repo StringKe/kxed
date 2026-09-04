@@ -1,7 +1,7 @@
 use crate::{
     event_frame, event_json_reject, event_json_result, event_websocket_text, frame_send_reject,
-    validated_websocket_text, ClientFrameSender, Event, EventJsonError, Reject, RequestContext,
-    Runtime, TopicFanout, Uid, TOPICS_PER_CONNECTION_CAPACITY,
+    validated_websocket_text, wait_for_watch, ClientFrameSender, Event, EventJsonError, Reject,
+    RequestContext, Runtime, TopicFanout, Uid, TOPICS_PER_CONNECTION_CAPACITY,
 };
 use bytes::Bytes;
 use kxed_fabric::ConnId;
@@ -34,6 +34,8 @@ pub(crate) struct ConnInner {
 
 impl ConnInner {
     pub(crate) const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
+    /// 等待型发送与 per-connection drain 共用同一个 1s 有界窗口。
+    pub(crate) const SEND_WAIT_LIMIT: Duration = Duration::from_secs(1);
 
     fn send_frame(&self, frame: ClientFrame) -> std::result::Result<(), Reject> {
         if self.termination.is_requested() {
@@ -78,6 +80,7 @@ impl ConnInner {
             .map_err(frame_send_reject)
     }
 
+    /// 唯一的等待型发送路径，等待被 SEND_WAIT_LIMIT 与连接 termination 双重收口。
     pub(crate) async fn send_text_wait(&self, text: String) -> std::result::Result<(), Reject> {
         if self.termination.is_requested() {
             return Err(Reject::Closed);
@@ -86,10 +89,13 @@ impl ConnInner {
             return Err(Reject::NoRoute);
         }
         let text = validated_websocket_text(Bytes::from(text), || {}).map_err(event_json_reject)?;
-        self.out
-            .send_local_websocket_text(text)
-            .await
-            .map_err(frame_send_reject)
+        let mut terminated = self.termination.subscribe();
+        tokio::select! {
+            biased;
+            _ = wait_for_watch(&mut terminated) => Err(Reject::Closed),
+            _ = tokio::time::sleep(Self::SEND_WAIT_LIMIT) => Err(Reject::Busy),
+            result = self.out.send_local_websocket_text(text) => result.map_err(frame_send_reject),
+        }
     }
 
     fn bind(&self, uid: Uid) -> std::result::Result<(), Reject> {

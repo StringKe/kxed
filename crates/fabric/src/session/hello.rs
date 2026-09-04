@@ -1,5 +1,5 @@
 use super::*;
-use crate::auth::{generate_nonce, AuthKey, MAC_LEN, NONCE_LEN};
+use crate::auth::{generate_nonce, AuthKey, HandshakeBinding, HandshakeRole, MAC_LEN, NONCE_LEN};
 
 const HELLO_MAGIC_PLAIN: [u8; 4] = HELLO_MAGIC;
 const HELLO_MAGIC_AUTH: [u8; 4] = *b"KXEA";
@@ -8,10 +8,11 @@ pub async fn exchange_hello(
     stream: &mut TcpStream,
     local: PeerHello,
     auth: Option<&AuthKey>,
+    role: HandshakeRole,
 ) -> std::io::Result<PeerHello> {
     match auth {
         None => exchange_hello_plain(stream, local).await,
-        Some(auth_key) => exchange_hello_authenticated(stream, local, auth_key).await,
+        Some(auth_key) => exchange_hello_authenticated(stream, local, auth_key, role).await,
     }
 }
 
@@ -46,11 +47,67 @@ async fn exchange_hello_plain(
     decode_hello(remote_bytes)
 }
 
+/// PSK transcript：角色前缀 + 连接绑定 + 按角色而不是按本端排序的 hello/nonce。
+/// 两侧对同一条连接算出的字节序列一致，跨连接搬运则不一致。
+struct AuthTranscript {
+    binding: HandshakeBinding,
+    initiator_hello: [u8; HELLO_LEN],
+    responder_hello: [u8; HELLO_LEN],
+    initiator_nonce: [u8; NONCE_LEN],
+    responder_nonce: [u8; NONCE_LEN],
+}
+
+impl AuthTranscript {
+    fn mac_input(&self, role: HandshakeRole) -> Vec<u8> {
+        let mut input = Vec::with_capacity(128 + HELLO_LEN * 2 + NONCE_LEN * 2);
+        input.extend_from_slice(role.domain());
+        input.push(0);
+        self.binding.write_into(&mut input);
+        input.extend_from_slice(&self.initiator_hello);
+        input.extend_from_slice(&self.responder_hello);
+        input.extend_from_slice(&self.initiator_nonce);
+        input.extend_from_slice(&self.responder_nonce);
+        input
+    }
+}
+
+fn auth_transcript(
+    role: HandshakeRole,
+    binding: HandshakeBinding,
+    local_hello: [u8; HELLO_LEN],
+    local_nonce: [u8; NONCE_LEN],
+    remote_hello: [u8; HELLO_LEN],
+    remote_nonce: [u8; NONCE_LEN],
+) -> AuthTranscript {
+    match role {
+        HandshakeRole::Initiator => AuthTranscript {
+            binding,
+            initiator_hello: local_hello,
+            responder_hello: remote_hello,
+            initiator_nonce: local_nonce,
+            responder_nonce: remote_nonce,
+        },
+        HandshakeRole::Responder => AuthTranscript {
+            binding,
+            initiator_hello: remote_hello,
+            responder_hello: local_hello,
+            initiator_nonce: remote_nonce,
+            responder_nonce: local_nonce,
+        },
+    }
+}
+
+fn permission_denied(message: &'static str) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::PermissionDenied, message)
+}
+
 async fn exchange_hello_authenticated(
     stream: &mut TcpStream,
     local: PeerHello,
     auth_key: &AuthKey,
+    role: HandshakeRole,
 ) -> std::io::Result<PeerHello> {
+    let binding = HandshakeBinding::from_stream(role, stream.local_addr()?, stream.peer_addr()?);
     let local_nonce = generate_nonce();
     let local_hello_bytes = encode_hello_with_magic(local, HELLO_MAGIC_AUTH);
 
@@ -62,10 +119,7 @@ async fn exchange_hello_authenticated(
     let mut magic = [0u8; 4];
     stream.read_exact(&mut magic).await?;
     if magic != HELLO_MAGIC_AUTH {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "peer is not using PSK authentication",
-        ));
+        return Err(permission_denied("peer is not using PSK authentication"));
     }
 
     let mut rest_buf = [0u8; (HELLO_LEN - 4) + NONCE_LEN];
@@ -79,31 +133,45 @@ async fn exchange_hello_authenticated(
     let mut remote_nonce = [0u8; NONCE_LEN];
     remote_nonce.copy_from_slice(&rest_buf[(HELLO_LEN - 4)..]);
 
-    let mut local_mac_input = Vec::with_capacity(HELLO_LEN * 2 + NONCE_LEN * 2);
-    local_mac_input.extend_from_slice(&local_hello_bytes);
-    local_mac_input.extend_from_slice(&remote_hello_bytes);
-    local_mac_input.extend_from_slice(&local_nonce);
-    local_mac_input.extend_from_slice(&remote_nonce);
-    let local_mac = auth_key.compute_mac(&local_mac_input);
-    stream.write_all(&local_mac).await?;
+    let transcript = auth_transcript(
+        role,
+        binding,
+        local_hello_bytes,
+        local_nonce,
+        remote_hello_bytes,
+        remote_nonce,
+    );
+    let local_mac = auth_key.compute_mac(&transcript.mac_input(role));
+    let expected_input = transcript.mac_input(role.peer());
 
-    let mut remote_mac = [0u8; MAC_LEN];
-    stream.read_exact(&mut remote_mac).await?;
-
-    let mut expected_mac_input = Vec::with_capacity(HELLO_LEN * 2 + NONCE_LEN * 2);
-    expected_mac_input.extend_from_slice(&remote_hello_bytes);
-    expected_mac_input.extend_from_slice(&local_hello_bytes);
-    expected_mac_input.extend_from_slice(&remote_nonce);
-    expected_mac_input.extend_from_slice(&local_nonce);
-
-    if !auth_key.verify_mac(&expected_mac_input, &remote_mac) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            "Fabric PSK verification failed",
-        ));
+    // responder 先验后发：不持 PSK 的探测方拿不到任何可搬运的 MAC。
+    if role == HandshakeRole::Responder {
+        verify_peer_mac(stream, auth_key, &expected_input).await?;
+        stream.write_all(&local_mac).await?;
+    } else {
+        stream.write_all(&local_mac).await?;
+        verify_peer_mac(stream, auth_key, &expected_input).await?;
     }
 
     Ok(remote_hello)
+}
+
+/// 对端在 MAC 交换阶段直接断开与 MAC 不符是同一件事：握手没有认证成立。
+/// 统一成 PermissionDenied，两侧才都能计入 kxed_fabric_auth_reject_total。
+async fn verify_peer_mac(
+    stream: &mut TcpStream,
+    auth_key: &AuthKey,
+    expected_input: &[u8],
+) -> std::io::Result<()> {
+    let mut remote_mac = [0u8; MAC_LEN];
+    if stream.read_exact(&mut remote_mac).await.is_err() {
+        return Err(permission_denied("Fabric PSK handshake was cut short"));
+    }
+    if auth_key.verify_mac(expected_input, &remote_mac) {
+        Ok(())
+    } else {
+        Err(permission_denied("Fabric PSK verification failed"))
+    }
 }
 
 pub(super) fn encode_hello(hello: PeerHello) -> [u8; HELLO_LEN] {

@@ -1,8 +1,26 @@
 use super::*;
 
 impl PresenceRuntime {
+    /// LWW sequence 是混合逻辑时钟：高位跟随本次变更的墙钟毫秒，低位在同毫秒内递增，
+    /// 并吸收已观测到的远端 sequence，因此不依赖进程启动时刻，也不依赖跨主机时钟同步。
     pub(crate) fn next_sequence(&self) -> u64 {
-        self.seq.fetch_add(1, Ordering::Relaxed)
+        let wall = wall_sequence();
+        let mut current = self.seq.load(Ordering::Relaxed);
+        loop {
+            let next = current.saturating_add(1).max(wall);
+            match self
+                .seq
+                .compare_exchange_weak(current, next, Ordering::AcqRel, Ordering::Relaxed)
+            {
+                Ok(_) => return next,
+                Err(observed) => current = observed,
+            }
+        }
+    }
+
+    /// 观测到的每一个远端 sequence 都抬高本地时钟，让「已知旧 owner 的新 bind」必然胜出。
+    pub(crate) fn observe_sequence(&self, seq: u64) {
+        self.seq.fetch_max(seq, Ordering::AcqRel);
     }
 
     pub(super) fn request_recovery(&self) {
@@ -48,6 +66,7 @@ impl PresenceRuntime {
     pub(crate) fn apply_put_value(&self, put: Put) -> Result<(), Reject> {
         let _apply = self.apply.lock();
         let node = NodeId(put.node);
+        self.observe_sequence(put.seq);
         self.accept_event(node, put.generation, put.seq, || {
             self.fabric.presence().put(put.uid, node, put.seq)
         })?;
@@ -57,6 +76,7 @@ impl PresenceRuntime {
     pub(crate) fn apply_evict_value(&self, evict: Evict) -> Result<(), Reject> {
         let _apply = self.apply.lock();
         let node = NodeId(evict.node);
+        self.observe_sequence(evict.seq);
         self.accept_event(node, evict.generation, evict.seq, || {
             self.fabric.presence().evict(&evict.uid, node, evict.seq);
             Ok(())
@@ -66,6 +86,7 @@ impl PresenceRuntime {
 
     pub(crate) fn apply_sync_frame(&self, frame: SyncFrame) -> Result<(), Reject> {
         let _apply = self.apply.lock();
+        self.observe_sequence(sync_frame_sequence(&frame));
         match frame {
             SyncFrame::Begin {
                 node,
@@ -201,7 +222,7 @@ impl PresenceRuntime {
                 }
                 version.revision = revision;
                 drop(versions);
-                self.fabric.presence().finish_owner_sync(node, revision);
+                self.fabric.presence().defer_owner_sync(node, revision);
             }
             SyncFrame::Empty {
                 node,
@@ -229,9 +250,28 @@ impl PresenceRuntime {
                 }
                 version.revision = revision;
                 drop(versions);
-                self.fabric.presence().finish_owner_sync(node, revision);
+                self.fabric.presence().defer_owner_sync(node, revision);
             }
         }
         Ok(())
     }
+}
+
+/// snapshot revision 与 Put/Evict 的 seq 取自同一个混合时钟，因此同样参与时钟推进。
+fn sync_frame_sequence(frame: &SyncFrame) -> u64 {
+    match frame {
+        SyncFrame::Begin { revision, .. }
+        | SyncFrame::End { revision, .. }
+        | SyncFrame::Empty { revision, .. } => *revision,
+        SyncFrame::Entry { revision, seq, .. } => (*revision).max(*seq),
+    }
+}
+
+fn wall_sequence() -> u64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
+    millis << 16
 }

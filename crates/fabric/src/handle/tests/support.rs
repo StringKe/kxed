@@ -16,6 +16,7 @@ async fn connect_direct(left: &FabricHandle, right: &FabricHandle) -> std::io::R
             &mut stream,
             local_hello(&right_inner),
             right_inner.auth_key.as_ref(),
+            HandshakeRole::Responder,
         )
         .await?;
         let session = Session::start(
@@ -34,8 +35,13 @@ async fn connect_direct(left: &FabricHandle, right: &FabricHandle) -> std::io::R
         Ok::<_, std::io::Error>(())
     });
     let mut stream = TcpStream::connect(address).await?;
-    let remote =
-        exchange_hello(&mut stream, local_hello(&left.inner), left.inner.auth_key.as_ref()).await?;
+    let remote = exchange_hello(
+        &mut stream,
+        local_hello(&left.inner),
+        left.inner.auth_key.as_ref(),
+        HandshakeRole::Initiator,
+    )
+    .await?;
     let session = Session::start(
         remote,
         stream,
@@ -88,6 +94,7 @@ fn update_test_members(handle: &FabricHandle, peers: &[LivePeer]) {
         &LivePeerSnapshot {
             peers: peers.to_vec(),
             observed_nodes: peers.len() + 1,
+            auth_rejects: 0,
         },
     );
 }

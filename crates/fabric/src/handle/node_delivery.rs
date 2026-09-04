@@ -211,15 +211,20 @@ impl FabricHandle {
                         return Err(ack_error);
                     }
                 };
-                let receiver = match self.inner.acks.insert(peer, id, deadline) {
-                    Ok(receiver) => receiver,
-                    Err(error) => {
-                        for (registered, _) in &receivers {
-                            self.inner.acks.remove(*registered, id, error.clone());
+                let receiver =
+                    match self
+                        .inner
+                        .acks
+                        .insert(peer, session.route_token(), id, deadline)
+                    {
+                        Ok(receiver) => receiver,
+                        Err(error) => {
+                            for (registered, _) in &receivers {
+                                self.inner.acks.remove(*registered, id, error.clone());
+                            }
+                            return Err(error);
                         }
-                        return Err(error);
-                    }
-                };
+                    };
                 receivers.push_back((peer, receiver));
                 let outbound = if targets.peek().is_none() {
                     frame.take().expect("topic frame is available")
@@ -308,7 +313,10 @@ impl FabricHandle {
                 return Err(error.into());
             }
         };
-        let receiver = self.inner.acks.insert(peer, id, deadline)?;
+        let receiver = self
+            .inner
+            .acks
+            .insert(peer, session.route_token(), id, deadline)?;
         let parts = EnvelopeParts::plain(envelope).expect("validated acknowledged Tell");
         let sent = permit.enqueue(encode_wire(Frame::Tell(parts)));
         let sent = self.record_tell_result(&dest, sent);

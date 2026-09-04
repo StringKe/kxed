@@ -2,7 +2,9 @@ use super::graph_worker::{
     finish_graph_worker, run_child, run_mapper, run_reducer, GraphWorkerDone,
 };
 use super::worker::{finish_worker, run_worker, WorkerDone};
-use super::{admit_occurrence, send_handoff, CronAdmissionDone, RuntimeShared};
+use super::{
+    admit_occurrence, announce_owned_templates, send_handoff, CronAdmissionDone, RuntimeShared,
+};
 use crate::capacity::{CapacityLease, CapacityPool};
 use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::{TaskFuture, TaskStatus};
@@ -10,7 +12,13 @@ use futures_util::StreamExt;
 use std::future::pending;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::time::Instant;
+
+/// schedule 模板的重宣告周期。够慢，不会让 mesh 被模板流量占住；够快，
+/// 晚加入的进程在几十秒内就补齐本地 record，不会长期错过自己被判为 owner 的
+/// schedule。
+const CRON_ANNOUNCE_INTERVAL: Duration = Duration::from_secs(30);
 
 pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
     let mut workers =
@@ -21,6 +29,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
     let mut promotion: Option<TaskFuture<'static, PromotionDone>> = None;
     let mut promoting: Option<Arc<Entry>> = None;
     let mut cron_admission: Option<TaskFuture<'static, CronAdmissionDone>> = None;
+    let mut next_announce = Instant::now() + CRON_ANNOUNCE_INTERVAL;
     loop {
         let now = Instant::now();
         shared.expire_results(now);
@@ -42,16 +51,13 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             shared.expire_all();
             break;
         }
+        // drain 只清掉窗口内无论如何都跑不完的定时项，窗口内到期的照常提升并执行；
+        // retry 队列在 drain 期间完全不动，internal gate 仍然接纳它们。
         if shared.draining.load(Ordering::Acquire) {
-            shared.cancel_scheduled();
-            if let Some(entry) = promoting.take() {
-                shared.cancel(&entry);
-                promotion.take();
-            }
-        } else {
-            shared.promote_retries(now);
+            shared.cancel_scheduled_beyond_drain();
         }
-        if promotion.is_none() && !shared.draining.load(Ordering::Acquire) {
+        shared.promote_retries(now);
+        if promotion.is_none() {
             if let Some((entry, work)) = shared.pop_due(now) {
                 promoting = Some(entry.clone());
                 promotion = Some(promote(entry, work, shared.ready_pool.clone()));
@@ -71,6 +77,10 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             }
             if let Some(pending) = due {
                 cron_admission = Some(Box::pin(admit_occurrence(shared.clone(), pending)));
+            }
+            if now >= next_announce {
+                next_announce = now + CRON_ANNOUNCE_INTERVAL;
+                cron_handoffs.push(announce_owned_templates(shared.clone()));
             }
         }
         while workers.len() < shared.settings.running_concurrency {
@@ -92,10 +102,12 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                 shared.start_running(entry.clone());
                 if work.runner.mode() == crate::TaskMode::Normal {
                     let adapter = shared.adapter.clone();
+                    let metrics = shared.metrics.clone();
                     let default_remote_deadline = shared.settings.remote_execute_deadline;
                     workers.push(Box::pin(async move {
                         SchedulerDone::Normal(Box::new(
-                            run_worker(entry, work, adapter, default_remote_deadline).await,
+                            run_worker(entry, work, adapter, metrics, default_remote_deadline)
+                                .await,
                         ))
                     }));
                 } else {
@@ -108,17 +120,24 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             }
             if let Some((root, work)) = shared.pop_graph_child(now) {
                 let adapter = shared.adapter.clone();
+                let metrics = shared.metrics.clone();
                 let default_remote_deadline = shared.settings.remote_execute_deadline;
                 workers.push(Box::pin(async move {
                     SchedulerDone::Graph(
-                        run_child(root, work, adapter, default_remote_deadline).await,
+                        run_child(root, work, adapter, metrics, default_remote_deadline).await,
                     )
                 }));
                 continue;
             }
             break;
         }
-        let timer = shared.next_timer(promotion.is_none(), cron_admission.is_none());
+        let timer = [
+            shared.next_timer(promotion.is_none(), cron_admission.is_none()),
+            Some(next_announce),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
         tokio::select! {
             done = next_worker(&mut workers) => finish_done(&shared, done),
             entry = next_linked(&mut linked) => {

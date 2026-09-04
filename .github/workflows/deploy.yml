@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - deploy/**
+      - examples/full-backend/Dockerfile
       - tests/deploy/**
       - tools/xtask/**
       - Cargo.toml
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - deploy/**
+      - examples/full-backend/Dockerfile
       - tests/deploy/**
       - tools/xtask/**
       - Cargo.toml

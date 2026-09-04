@@ -102,19 +102,16 @@ export class TransportManager {
       await delay(Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + this.jitter() / 2)))
       return false
     }
-    // 4xx（除 408/429）与重试耗尽的 5xx 必须显式失败；非 HTTP 错误（abort/网络断开）
-    // 保持既有语义，交给 commandTimeout 或重挂路径处理。
-    if (error instanceof LivewireHttpError && isPermanentPostFailure(error.status)) this.fail(message.event_id, error)
+    // 走到这里说明重试已经用尽或状态码不可重试：任何 HTTP 失败都必须显式失败，
+    // 静默返回会让 429/503 一路挂到 8s commandTimeout 再进 'fatal'。非 HTTP 错误
+    // （abort/网络断开）保持既有语义，交给 commandTimeout 或重挂路径处理。
+    if (error instanceof LivewireHttpError) this.fail(message.event_id, error)
     return true
   }
 }
 
 function isRetryablePostFailure(status: number): boolean {
   return status >= 500 || status === 408 || status === 429
-}
-
-function isPermanentPostFailure(status: number): boolean {
-  return status >= 400 && status < 500 && status !== 408 && status !== 429
 }
 
 function delay(ms: number) {

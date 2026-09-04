@@ -130,9 +130,9 @@ fn valid_key(key: &str) -> bool {
 }
 
 fn valid_value(value: &str) -> bool {
-    value
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-'))
+    value.bytes().all(|byte| {
+        byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-' | b'/')
+    })
 }
 
 fn validate(env: &Environment, preset: &Preset) -> Result<()> {
@@ -145,7 +145,30 @@ fn validate(env: &Environment, preset: &Preset) -> Result<()> {
     validate_network(env, preset.network)?;
     validate_workload(env, preset.workload)?;
     validate_listener(env, preset.listener)?;
+    validate_operations(env, preset)?;
     Ok(())
+}
+
+/// PSK 是全 mesh 共享密钥，写进 `EnvironmentFile` 会同时落进仓库和 `/proc/<pid>/environ`；
+/// N>1 preset 因此只声明挂载目录，由运维在 `/etc/kxed/config/fabric.toml` 里提供取值。
+/// 拆分角色的 preset 另外把 ops endpoint 移到只监听 loopback 的运维端口。
+fn validate_operations(env: &Environment, preset: &Preset) -> Result<()> {
+    absent(env, "KXED__FABRIC__PSK")?;
+    let management = "KXED__SERVER__MANAGEMENT__BIND";
+    match (preset.network, preset.workload) {
+        (Network::Local, _) => {
+            absent(env, "KXED_CONFIG_DIR")?;
+            absent(env, management)
+        }
+        (Network::Distributed, Workload::App) => {
+            expect(env, "KXED_CONFIG_DIR", "/etc/kxed/config")?;
+            absent(env, management)
+        }
+        (Network::Distributed, _) => {
+            expect(env, "KXED_CONFIG_DIR", "/etc/kxed/config")?;
+            expect(env, management, "127.0.0.1:9090")
+        }
+    }
 }
 
 fn allowed_key(key: &str) -> bool {

@@ -1,0 +1,53 @@
+use super::{ConfigLoader, ConfigSection};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+#[derive(Debug, Deserialize)]
+struct ToggleConfig {
+    enabled: bool,
+    label: String,
+}
+
+impl ConfigSection for ToggleConfig {
+    const NAMESPACE: &'static str = "toggle";
+
+    fn defaults() -> Value {
+        json!({ "enabled": false, "label": "compiled" })
+    }
+}
+
+#[test]
+fn coerced_values_keep_the_section_readable() {
+    let repository = ConfigLoader::testing()
+        .with_override("toggle.enabled", 1)
+        .unwrap()
+        .load()
+        .unwrap();
+    let section = repository.section::<ToggleConfig>().unwrap();
+    assert!(section.enabled);
+    assert_eq!(section.label, "compiled");
+}
+
+#[test]
+fn coerced_values_do_not_disable_unknown_field_rejection() {
+    let repository = ConfigLoader::testing()
+        .with_override("toggle.enabled", 1)
+        .unwrap()
+        .with_override("toggle.labell", "typo")
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = repository.section::<ToggleConfig>().unwrap_err();
+    assert!(error.to_string().contains("labell"), "{error}");
+}
+
+#[test]
+fn coerced_values_do_not_disable_validation_errors() {
+    let repository = ConfigLoader::testing()
+        .with_override("toggle.enabled", "not-a-bool")
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = repository.section::<ToggleConfig>().unwrap_err();
+    assert!(error.to_string().contains("toggle"), "{error}");
+}

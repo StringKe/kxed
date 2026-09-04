@@ -11,8 +11,8 @@ use kxed_fabric::{
 };
 use kxed_resident::{
     decode_bounded, encode_bounded, Resident, ResidentCtx, ResidentDecl, ResidentFuture,
-    ResidentId, ResidentPlugin, ResidentReleaseFrame, ResidentReleaseReply, ResidentSettings,
-    WIRE_MAX_PAYLOAD,
+    ResidentId, ResidentPlugin, ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply,
+    ResidentSettings, WIRE_MAX_PAYLOAD,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -56,6 +56,7 @@ inventory::submit! {
     ResidentDecl {
         kind: Room::KIND,
         namespace: Room::NAMESPACE,
+        type_path: concat!(module_path!(), "::Room"),
         version: Room::VERSION,
         max_call_bytes: Room::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Room::MAX_ENCODED_REPLY_BYTES,
@@ -70,17 +71,20 @@ type AskFuture = Pin<Box<dyn Future<Output = Result<Bytes, kxed_fabric::AskHandl
 /// 持有 slot：`ACTIVE_RESIDENT` 是进程级单例（kxed 的 `N>1` 是多进程不是
 /// 多实例同进程），裸 `FabricHandle` 已经足以驱动 owner 侧的真实握手。
 struct ScriptedPredecessor {
-    scripts: Mutex<HashMap<String, Vec<ResidentReleaseReply>>>,
+    scripts: Mutex<HashMap<String, Vec<ResidentReleaseOutcome>>>,
+    /// 假前任回报的 fence 高水位；接管方必须发出比它更大的 fence。
+    fence: u64,
 }
 
 impl ScriptedPredecessor {
-    fn new() -> Self {
+    fn new(fence: u64) -> Self {
         Self {
             scripts: Mutex::new(HashMap::new()),
+            fence,
         }
     }
 
-    fn script(&self, id: &ResidentId, replies: Vec<ResidentReleaseReply>) {
+    fn script(&self, id: &ResidentId, replies: Vec<ResidentReleaseOutcome>) {
         self.scripts
             .lock()
             .unwrap()
@@ -92,27 +96,23 @@ impl MailboxHandler for ScriptedPredecessor {
     fn on_tell(&self, _envelope: Envelope) {}
 
     fn on_ask(&self, envelope: Envelope) -> AskFuture {
-        let reply = if envelope.kind == KIND_RESIDENT_RELEASE {
+        let outcome = if envelope.kind == KIND_RESIDENT_RELEASE {
             match decode_bounded::<ResidentReleaseFrame>(&envelope.payload) {
                 Ok(frame) => {
                     let mut scripts = self.scripts.lock().unwrap();
                     match scripts.get_mut(frame.id.as_str()) {
                         Some(remaining) if !remaining.is_empty() => remaining.remove(0),
-                        _ => ResidentReleaseReply::Absent,
+                        _ => ResidentReleaseOutcome::Absent,
                     }
                 }
-                Err(_) => ResidentReleaseReply::Absent,
+                Err(_) => ResidentReleaseOutcome::Absent,
             }
         } else {
-            ResidentReleaseReply::Absent
+            ResidentReleaseOutcome::Absent
         };
+        let reply = ResidentReleaseReply::new(outcome, self.fence);
         Box::pin(async move { Ok(encode_bounded(&reply, WIRE_MAX_PAYLOAD).expect("reply fits")) })
     }
-}
-
-fn reserve_loopback_port() -> SocketAddr {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("reserve loopback port");
-    listener.local_addr().expect("loopback local_addr")
 }
 
 fn unique_node_id() -> NodeId {
@@ -121,8 +121,10 @@ fn unique_node_id() -> NodeId {
 }
 
 fn node_config(seeds: Vec<String>) -> FabricConfig {
-    let cluster_addr = reserve_loopback_port();
-    let gossip_addr = reserve_loopback_port();
+    // 端口交给内核在 bind 时选：先预留再 bind 会在两步之间留一个窗口，
+    // 并行用例可能抢到同一个号，boot 随机以 AddrInUse 失败。
+    let cluster_addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
+    let gossip_addr: SocketAddr = "127.0.0.1:0".parse().unwrap();
     FabricConfig {
         node_id: unique_node_id(),
         generation: 1,
@@ -135,6 +137,7 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
         seeds,
         placement_quorum: 2,
         psk: None,
+        explicit_identity: true,
     }
 }
 
@@ -179,7 +182,7 @@ async fn claim_gate_covers_absent_retained_and_skip_over_a_real_wire_path() {
     let settings = probe_settings();
 
     // 一个假前任先起来并申报 hosting；owner 以它为 seed 加入，quorum = 2。
-    let predecessor = Arc::new(ScriptedPredecessor::new());
+    let predecessor = Arc::new(ScriptedPredecessor::new(0));
     let predecessor_fabric = FabricHandle::boot(node_config(Vec::new()), predecessor.clone())
         .await
         .expect("boot predecessor fabric");
@@ -217,7 +220,7 @@ async fn claim_gate_covers_absent_retained_and_skip_over_a_real_wire_path() {
     // 步骤 1：刚 join 不能零 RTT。假前任对这个 id 回 `Absent`；owner 的真实
     // 握手走完整条 ask -> 解码 -> 清空前任集合 -> 启动静默期的路径后才激活。
     let absent_id = id_favoring(owner_fabric.local_id(), predecessor_fabric.local_id(), 0);
-    predecessor.script(&absent_id, vec![ResidentReleaseReply::Absent]);
+    predecessor.script(&absent_id, vec![ResidentReleaseOutcome::Absent]);
     activate_with_retries(&owner, absent_id).await;
     let snapshot = owner.placement_metrics_snapshot();
     assert!(snapshot.claim_absent >= 1);
@@ -251,9 +254,9 @@ async fn claim_gate_covers_absent_retained_and_skip_over_a_real_wire_path() {
     predecessor.script(
         &retained_id,
         vec![
-            ResidentReleaseReply::Retained,
-            ResidentReleaseReply::Retained,
-            ResidentReleaseReply::Released,
+            ResidentReleaseOutcome::Retained,
+            ResidentReleaseOutcome::Retained,
+            ResidentReleaseOutcome::Released,
         ],
     );
     activate_with_retries(&owner, retained_id).await;

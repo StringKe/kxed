@@ -190,11 +190,7 @@ impl LivewireRuntime {
             .pending_uploads
             .lock()
             .expect("Livewire pending uploads")
-            .issue(
-                &page,
-                credentials.clone(),
-                self.inner.config.max_pending_uploads,
-            )
+            .issue(&page, credentials.clone(), self.inner.max_pending_uploads())
     }
 
     /// 转发上传的第三段：handler 写完字节后由接入节点持票据回 owner 二次校验。

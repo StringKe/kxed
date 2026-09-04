@@ -1,7 +1,7 @@
 use super::assets;
 use super::forward::{
-    gone_response_body, unavailable_response_body, Admission, AdmissionRejected, ForwardFailure,
-    LivewireForward, LwMessage, LwOp, LwReply, RETRY_AFTER,
+    gone_response_body, unavailable_response_body, ForwardFailure, LivewireForward, LwMessage,
+    LwOp, LwReply, RETRY_AFTER,
 };
 use super::placement::Locality;
 use super::{runtime_error_response, session_cookie, viewer};
@@ -9,7 +9,7 @@ use crate::AppCtx;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::Router;
@@ -17,8 +17,11 @@ use kxed_livewire::{ClientKind, Layout, LivewireRuntime, ProtocolError, RuntimeE
 use serde_json::value::RawValue;
 use std::sync::Arc;
 
+mod admit;
 mod page;
 mod upload;
+
+pub(super) use admit::{admit, rejection_response};
 
 pub(super) fn router(
     endpoint: &str,
@@ -99,6 +102,11 @@ async fn command(
         Err(_) => return protocol_error_response(ProtocolError::MessageTooLarge { limit }),
     };
     let Some(forward) = forward else {
+        // forward 关闭时归址不存在，但 recovery 仍会把死 page 翻成 Remount 信号：
+        // Remount POST 必须走真正的重挂，否则浏览器只会收到又一条同样的信号。
+        if recovery && !require_query && local_remount_probe(&body) {
+            return session_cookie::local_remount_command(runtime, ctx, body, &headers).await;
+        }
         return handle_local(runtime.as_ref(), ctx, body, recovery).await;
     };
     let Ok(probe) = serde_json::from_slice::<MessageProbe>(&body) else {
@@ -128,7 +136,11 @@ async fn handle_local(
         Err(error) => return protocol_error_response(error),
     };
     let identity = ctx.identity();
-    let dead_page = (message.page.clone(), message.revision);
+    let dead_page = (
+        message.page.clone(),
+        message.revision,
+        message.event_id.clone(),
+    );
     match runtime.handle(message, &viewer(identity.as_deref())).await {
         Ok(response) => match runtime.encode_response(&response) {
             Ok(bytes) => json_bytes(StatusCode::OK, bytes),
@@ -138,7 +150,7 @@ async fn handle_local(
             // recovery 开启时 owner 侧 handler 尚未运行，死 page 转成可重挂信号。
             remount_reply(
                 StatusCode::OK,
-                super::forward::gone_response_body(&dead_page.0, dead_page.1),
+                gone_response_body(&dead_page.0, dead_page.1, Some(&dead_page.2)),
             )
         }
         Err(error) => runtime_error_response(error),
@@ -160,7 +172,7 @@ async fn message_command(
             if forward.recovery_enabled() {
                 return remount_reply(
                     StatusCode::OK,
-                    gone_response_body(&probe.page, probe.revision),
+                    gone_response_body(&probe.page, probe.revision, Some(&probe.event_id)),
                 );
             }
             handle_local(runtime.as_ref(), ctx, body, recovery).await
@@ -225,7 +237,7 @@ async fn deliver_owner(
             if forward.recovery_enabled() {
                 return remount_reply(
                     StatusCode::OK,
-                    gone_response_body(&probe.page, probe.revision),
+                    gone_response_body(&probe.page, probe.revision, Some(&probe.event_id)),
                 );
             }
             runtime_error_response(RuntimeError::PageNotFound)
@@ -234,7 +246,7 @@ async fn deliver_owner(
             if forward.recovery_enabled() {
                 return remount_reply(
                     StatusCode::OK,
-                    unavailable_response_body(&probe.page, probe.revision),
+                    unavailable_response_body(&probe.page, probe.revision, Some(&probe.event_id)),
                 );
             }
             retry_after(StatusCode::SERVICE_UNAVAILABLE)
@@ -244,17 +256,9 @@ async fn deliver_owner(
     }
 }
 
-async fn admit(
-    forward: &Arc<LivewireForward>,
-    headers: &HeaderMap,
-) -> Result<Admission, AdmissionRejected> {
-    let source = headers
-        .get("x-forwarded-for")
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(',').next())
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
-    forward.admit(source).await
+fn local_remount_probe(body: &[u8]) -> bool {
+    serde_json::from_slice::<MessageProbe>(body)
+        .is_ok_and(|probe| probe.kind == ClientKind::Remount)
 }
 
 pub(super) fn status_with_cookie(
@@ -283,13 +287,6 @@ pub(super) fn failure_response(
     let status =
         StatusCode::from_u16(failure.http_status()).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
     retry_after(status)
-}
-
-pub(super) fn rejection_response(rejected: &AdmissionRejected) -> axum::response::Response {
-    match rejected {
-        AdmissionRejected::Inflight => retry_after(StatusCode::SERVICE_UNAVAILABLE),
-        AdmissionRejected::Rate => retry_after(StatusCode::TOO_MANY_REQUESTS),
-    }
 }
 
 pub(super) fn retry_after(status: StatusCode) -> axum::response::Response {
@@ -341,4 +338,8 @@ pub(super) struct MessageProbe {
     pub page: String,
     pub kind: ClientKind,
     pub revision: u64,
+    /// 合成的 Remount 信号必须回显它：浏览器靠 event_id 让在途命令失败，
+    /// 否则 remount 命令永远发不出去。
+    #[serde(default)]
+    pub event_id: String,
 }

@@ -2,48 +2,10 @@
 //! 启动静默期、epoch 绑定与视图变化时的放弃。
 
 use super::super::*;
-use super::{node, settings};
-use crate::settings::ResidentSettings;
+use super::{fast_settings, node, room_key, settings, AskFuture, ScriptedRelease};
 use crate::table::{ClaimAdmission, ResidentTable};
-use crate::ResidentId;
-use bytes::Bytes;
-use kxed_fabric::{AskHandlerError, Envelope, MailboxHandler};
-use std::future::Future;
-use std::pin::Pin;
+use kxed_fabric::{Envelope, MailboxHandler};
 use std::sync::atomic::AtomicUsize;
-
-type AskFuture = Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>>;
-
-/// 按脚本依次回复的假前任：把 `Dest::Node(predecessor)` 指向 fabric 自己的
-/// `local_id`，让 `ask` 走本地分发而不需要真实网络或 gossip。
-struct ScriptedRelease {
-    calls: Arc<AtomicUsize>,
-    script: Vec<ResidentReleaseReply>,
-}
-
-impl MailboxHandler for ScriptedRelease {
-    fn on_tell(&self, _envelope: Envelope) {}
-
-    fn on_ask(&self, _envelope: Envelope) -> AskFuture {
-        let index = self
-            .calls
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let reply = *self
-            .script
-            .get(index)
-            .unwrap_or_else(|| self.script.last().expect("non-empty script"));
-        Box::pin(
-            async move { Ok(wire::encode_bounded(&reply, wire::MAX_PAYLOAD).expect("reply fits")) },
-        )
-    }
-}
-
-fn room_key() -> ResidentKey {
-    ResidentKey {
-        kind: 40_900,
-        id: ResidentId::new("room-1").expect("valid id"),
-    }
-}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn retained_replies_are_never_treated_as_cleared_and_the_gate_keeps_retrying() {
@@ -51,10 +13,11 @@ async fn retained_replies_are_never_treated_as_cleared_and_the_gate_keeps_retryi
     let handler = Arc::new(ScriptedRelease {
         calls: calls.clone(),
         script: vec![
-            ResidentReleaseReply::Retained,
-            ResidentReleaseReply::Retained,
-            ResidentReleaseReply::Released,
+            ResidentReleaseOutcome::Retained,
+            ResidentReleaseOutcome::Retained,
+            ResidentReleaseOutcome::Released,
         ],
+        fence: 0,
     });
     let fabric = FabricHandle::local_only(handler).await;
     // placement 眼中的「本机」与 fabric 的真实身份刻意不同：`with_fixed_
@@ -74,9 +37,11 @@ async fn retained_replies_are_never_treated_as_cleared_and_the_gate_keeps_retryi
     let key = room_key();
     let deadline = Instant::now() + Duration::from_secs(5);
 
+    let fence = FenceSource::new();
     let cleared = resolve_predecessor(
         &fabric,
         &placement,
+        &fence,
         &key,
         predecessor,
         deadline,
@@ -91,19 +56,12 @@ async fn retained_replies_are_never_treated_as_cleared_and_the_gate_keeps_retryi
     assert_eq!(snapshot.claim_released, 1);
 }
 
-fn fast_settings() -> ResidentSettings {
-    ResidentSettings {
-        placement_lease_ttl: Duration::from_millis(200),
-        placement_claim_grace: Duration::from_millis(50),
-        ..ResidentSettings::default()
-    }
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
     let handler = Arc::new(ScriptedRelease {
         calls: Arc::new(AtomicUsize::new(0)),
-        script: vec![ResidentReleaseReply::Absent],
+        script: vec![ResidentReleaseOutcome::Absent],
+        fence: 0,
     });
     let fabric = FabricHandle::local_only(handler).await;
     let local = node(1);
@@ -118,19 +76,23 @@ async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
         now,
     );
     placement.publish(view);
-    let epoch = placement.view().epoch();
+    let stamp = stamp_of(&placement);
     let table = Arc::new(ResidentTable::new(4, 4_096));
     let key = room_key();
+    let now = Instant::now();
+    let ttl = takeover_window(&fast_settings());
     assert!(matches!(
-        table.claim_begin(&key, epoch),
+        table.claim_begin(&key, stamp, now, ttl),
         ClaimAdmission::Started
     ));
 
     let started = Instant::now();
+    let fence = Arc::new(FenceSource::new());
     run_handshake(
         fabric,
         placement.clone(),
         table.clone(),
+        fence.clone(),
         key.clone(),
         fast_settings(),
     )
@@ -142,22 +104,28 @@ async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
         started.elapsed() >= quiet,
         "启动静默期必须覆盖本进程从未见过的前任"
     );
-    // 同 epoch 放行且只放行一次；陈旧 epoch 的 Cleared 不放行，原地变成新一轮握手。
+    // 同代次放行且只放行一次；放行之后 slot 还没装好，并发调用只能等待。
+    let now = Instant::now();
     assert!(matches!(
-        table.claim_begin(&key, epoch),
+        table.claim_begin(&key, stamp, now, ttl),
         ClaimAdmission::Proceed
     ));
     assert!(matches!(
-        table.claim_begin(&key, epoch),
+        table.claim_begin(&key, stamp, now, ttl),
+        ClaimAdmission::Pending
+    ));
+    table.claim_finish(&key);
+    // 陈旧代次的 Cleared 不放行，原地变成新一轮握手。
+    let stale = ClaimStamp {
+        epoch: stamp.epoch + 1,
+        lease_generation: stamp.lease_generation,
+    };
+    assert!(matches!(
+        table.claim_begin(&key, stale, now, ttl),
         ClaimAdmission::Started
     ));
-    table.claim_mark_cleared(&key, epoch);
     assert!(matches!(
-        table.claim_begin(&key, epoch + 1),
-        ClaimAdmission::Started
-    ));
-    assert!(matches!(
-        table.claim_begin(&key, epoch + 1),
+        table.claim_begin(&key, stale, now, ttl),
         ClaimAdmission::Pending
     ));
 }
@@ -166,7 +134,8 @@ async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
 async fn run_handshake_abandons_when_the_view_changes_before_it_completes() {
     let handler = Arc::new(ScriptedRelease {
         calls: Arc::new(AtomicUsize::new(0)),
-        script: vec![ResidentReleaseReply::Absent],
+        script: vec![ResidentReleaseOutcome::Absent],
+        fence: 0,
     });
     let fabric = FabricHandle::local_only(handler).await;
     let local = node(1);
@@ -180,17 +149,19 @@ async fn run_handshake_abandons_when_the_view_changes_before_it_completes() {
         Instant::now(),
     );
     placement.publish(view);
-    let epoch = placement.view().epoch();
+    let stamp = stamp_of(&placement);
     let table = Arc::new(ResidentTable::new(4, 4_096));
     let key = room_key();
+    let ttl = takeover_window(&fast_settings());
     assert!(matches!(
-        table.claim_begin(&key, epoch),
+        table.claim_begin(&key, stamp, Instant::now(), ttl),
         ClaimAdmission::Started
     ));
     let handshake = tokio::spawn(run_handshake(
         fabric,
         placement.clone(),
         table.clone(),
+        Arc::new(FenceSource::new()),
         key.clone(),
         fast_settings(),
     ));
@@ -208,7 +179,7 @@ async fn run_handshake_abandons_when_the_view_changes_before_it_completes() {
 
     assert_eq!(placement.metrics().snapshot().claim_stale, 1);
     assert!(matches!(
-        table.claim_begin(&key, epoch),
+        table.claim_begin(&key, stamp, Instant::now(), ttl),
         ClaimAdmission::Started
     ));
 }
@@ -256,7 +227,17 @@ async fn unreachable_predecessor_is_not_cleared_one_millisecond_before_its_lease
         let placement = placement.clone();
         let deadline = safe_at + Duration::from_secs(10);
         async move {
-            resolve_predecessor(&fabric, &placement, &key, predecessor, deadline, &settings).await
+            let fence = FenceSource::new();
+            resolve_predecessor(
+                &fabric,
+                &placement,
+                &fence,
+                &key,
+                predecessor,
+                deadline,
+                &settings,
+            )
+            .await
         }
     });
 

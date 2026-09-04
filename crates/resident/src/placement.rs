@@ -75,9 +75,10 @@ pub(crate) enum Locate {
 /// 行为与放置 slice 之前完全一致。
 pub(crate) struct PlacementState {
     clustering_enabled: bool,
-    /// `fabric.seeds` 为空：进程按定义没有对端，接管门控没有任何前任可探测，
-    /// 可以零 RTT 激活。这是「不发探测」唯一允许的短路，不能用「当前视图只有本机」代替。
-    single_process: bool,
+    /// `fabric.seeds` 为空且从未观察到任何对端：进程按定义没有前任可探测，可以
+    /// 零 RTT 激活。这是「不发探测」唯一允许的短路，不能用「当前视图只有本机」
+    /// 代替；一旦 gossip 里出现别的活成员就永久作废（[`Self::observe_cluster_peers`]）。
+    single_process: AtomicBool,
     lease: PlacementLease,
     view: parking_lot::RwLock<Arc<PlacementView>>,
     metrics: Arc<PlacementMetrics>,
@@ -93,6 +94,9 @@ pub(crate) struct PlacementState {
     /// 最近一次从租约失效中恢复的时刻：失效期间本进程什么都没观察到，视图看似
     /// 稳定并不能证明没有前任，接管窗口必须从这里重新起算。
     quiet_since: parking_lot::Mutex<Instant>,
+    /// 租约代次，每次从失效中恢复加一。视图 epoch 看不见「冻结期间别的进程接管
+    /// 了本机实体」这条变化，接管门控的 `Cleared` 结论必须同时绑定这个代次。
+    lease_generation: AtomicU64,
     /// `primed` 从假变真时唤醒的等待者；`tokio::sync::Notify` 的
     /// first-poll-checks-generation 语义保证「创建 `notified()` 到真正
     /// `.await` 之间」这段窗口不会漏掉一次并发的 `notify_waiters()`。
@@ -104,7 +108,7 @@ impl PlacementState {
         let now = Instant::now();
         Self {
             clustering_enabled: false,
-            single_process: true,
+            single_process: AtomicBool::new(true),
             lease: PlacementLease::new(now),
             view: parking_lot::RwLock::new(Arc::new(PlacementView::bootstrap(NodeId(0), now))),
             metrics: Arc::new(PlacementMetrics::default()),
@@ -112,6 +116,7 @@ impl PlacementState {
             primed: AtomicBool::new(true),
             lease_teardown: AtomicBool::new(false),
             quiet_since: parking_lot::Mutex::new(now),
+            lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
         }
     }
@@ -119,7 +124,7 @@ impl PlacementState {
     pub(crate) fn clustered(local: NodeId, now: Instant) -> Self {
         Self {
             clustering_enabled: true,
-            single_process: false,
+            single_process: AtomicBool::new(false),
             lease: PlacementLease::new(now),
             view: parking_lot::RwLock::new(Arc::new(PlacementView::bootstrap(local, now))),
             metrics: Arc::new(PlacementMetrics::default()),
@@ -127,18 +132,32 @@ impl PlacementState {
             primed: AtomicBool::new(false),
             lease_teardown: AtomicBool::new(false),
             quiet_since: parking_lot::Mutex::new(now),
+            lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
         }
     }
 
-    /// `ResidentService::with_fabric` 在 `fabric.seeds` 为空时调用。
-    pub(crate) fn single_process(mut self, single_process: bool) -> Self {
-        self.single_process = single_process;
+    /// `ResidentService::with_fabric` 按 `fabric.seeds` 是否为空设置初值。
+    pub(crate) fn single_process(self, single_process: bool) -> Self {
+        self.single_process.store(single_process, Ordering::Release);
         self
     }
 
+    /// membership 里出现了本机之外的活成员：`fabric.seeds` 为空不再能证明
+    /// 「没有前任」（对端可以把本机当 seed 主动 gossip 进来），接管门控必须
+    /// 重新生效。只能单向翻假，否则一次瞬时的成员抖动就会把门控重新关掉。
+    pub(crate) fn observe_cluster_peers(&self) {
+        self.single_process.store(false, Ordering::Release);
+    }
+
     pub(crate) fn is_single_process(&self) -> bool {
-        self.single_process
+        self.single_process.load(Ordering::Acquire)
+    }
+
+    /// 当前租约代次；接管门控用它给 `Cleared` 结论加上「租约没有失效过」这条
+    /// 前提，见 [`Self::refresh_lease`]。
+    pub(crate) fn lease_generation(&self) -> u64 {
+        self.lease_generation.load(Ordering::Acquire)
     }
 
     pub(crate) fn metrics(&self) -> &Arc<PlacementMetrics> {
@@ -160,6 +179,7 @@ impl PlacementState {
     pub(crate) fn refresh_lease(&self, now: Instant, ttl: Duration) {
         if self.lease_lapsed(now) {
             *self.quiet_since.lock() = now;
+            self.lease_generation.fetch_add(1, Ordering::AcqRel);
         }
         self.lease.refresh(now, ttl);
         self.lease_teardown.store(false, Ordering::Release);

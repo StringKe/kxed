@@ -1,99 +1,18 @@
 //! 接入节点侧 WS 代理：浏览器连接在本节点终止，握手帧与后续帧按首帧 page
 //! 的 pinned tag 单跳转发到 owner，owner 产出的最终帧原样写回浏览器。
 
+use super::channels::{ChannelReceiver, ChannelRegistration};
 use super::chunks::{frames_with, PROXY_THRESHOLD};
-use crate::plugins::livewire::forward::{gone_response_body, unavailable_response_body};
+use crate::plugins::livewire::forward::{
+    gone_response_body, lagged_push_body, unavailable_response_body,
+};
 use crate::plugins::livewire::forward::{ForwardFailure, LivewireForward, LwOp, LwReply};
 use crate::plugins::livewire::reject_app_error;
 use crate::{AppErr, Ws};
 use bytes::Bytes;
 use kxed_fabric::{NodeId, MAX_PAYLOAD};
 use kxed_livewire::{ClientMessage, LivewireRuntime, Viewer};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use tokio::sync::mpsc;
-
-/// 回推通道的排队深度：socket 写停滞时拒收新帧而非无界堆积。
-const CHANNEL_BUFFER: usize = 32;
-
-/// 接入节点的 WS 通道登记表：通道号从 1 开始，0 表示无回推通道。
-pub(crate) struct LivewireChannels {
-    inner: Mutex<ChannelsInner>,
-    max_channels: usize,
-}
-
-struct ChannelsInner {
-    next: u64,
-    map: HashMap<u64, mpsc::Sender<String>>,
-}
-
-pub(crate) struct ChannelRegistration {
-    channel: u64,
-    channels: Arc<LivewireChannels>,
-}
-
-impl ChannelRegistration {
-    pub(crate) fn channel(&self) -> u64 {
-        self.channel
-    }
-}
-
-impl Drop for ChannelRegistration {
-    fn drop(&mut self) {
-        self.channels
-            .inner
-            .lock()
-            .expect("Livewire channels")
-            .map
-            .remove(&self.channel);
-    }
-}
-
-pub(crate) struct ChannelFull;
-
-impl LivewireChannels {
-    pub(crate) fn new(max_channels: usize) -> Self {
-        Self {
-            inner: Mutex::new(ChannelsInner {
-                next: 0,
-                map: HashMap::new(),
-            }),
-            max_channels,
-        }
-    }
-
-    pub(crate) fn register(
-        self: &Arc<Self>,
-    ) -> Result<(ChannelRegistration, mpsc::Receiver<String>), ChannelFull> {
-        let mut guard = self.inner.lock().expect("Livewire channels");
-        if guard.map.len() >= self.max_channels {
-            return Err(ChannelFull);
-        }
-        let mut channel = guard.next.wrapping_add(1).max(1);
-        while guard.map.contains_key(&channel) {
-            channel = channel.wrapping_add(1).max(1);
-        }
-        let (tx, rx) = mpsc::channel(CHANNEL_BUFFER);
-        guard.map.insert(channel, tx);
-        guard.next = channel;
-        Ok((
-            ChannelRegistration {
-                channel,
-                channels: self.clone(),
-            },
-            rx,
-        ))
-    }
-
-    /// owner 推送泵回推的帧投递到对应通道；通道已注销或排队满即丢弃，
-    /// 语义同本地 broadcast lagging，浏览器靠重连与去重环恢复。
-    pub(crate) fn deliver(&self, channel: u64, frame: String) {
-        let guard = self.inner.lock().expect("Livewire channels");
-        if let Some(tx) = guard.map.get(&channel) {
-            let _ = tx.try_send(frame);
-        }
-    }
-}
+use std::sync::Arc;
 
 /// 代理会话入口：owner 判定由 socket.rs 给出，本模块负责握手转发、帧循环
 /// 与收尾 Detach。
@@ -106,10 +25,12 @@ pub(super) async fn run(
     message: ClientMessage,
     raw: Vec<u8>,
 ) -> Result<(), AppErr> {
-    let Ok((registration, push_rx)) = forward.channels().register() else {
+    let Ok((registration, pushes)) = forward.channels().register() else {
         return Ok(());
     };
-    let Ok(admission) = forward.admit(None).await else {
+    // 代理会话的限流 key 是本机通道号：不采信任何客户端 header，也不让全节点
+    // 的代理会话挤在同一个桶里。
+    let Ok(admission) = forward.admit_session(registration.channel()).await else {
         return Ok(());
     };
     let reply = forward
@@ -122,8 +43,12 @@ pub(super) async fn run(
         )
         .await;
     drop(admission);
-    let echo = (message.page.clone(), message.revision);
-    let handshake = match resolve(&forward, owner, &viewer, reply, echo).await {
+    let echo = TrackedPage {
+        page: message.page.clone(),
+        revision: message.revision,
+        event_id: message.event_id.clone(),
+    };
+    let handshake = match resolve(&forward, owner, &viewer, reply, echo.clone()).await {
         Outcome::Body(body) => body,
         Outcome::Remount(body) => {
             let _ = send_body(&socket, runtime.as_ref(), &body).await;
@@ -131,7 +56,11 @@ pub(super) async fn run(
         }
         Outcome::Close => return Ok(()),
     };
-    let tracked = reply_probe(&handshake).unwrap_or((message.page.clone(), message.revision));
+    let mut tracked = echo;
+    if let Some(next) = reply_probe(&handshake) {
+        tracked.page = next.0;
+        tracked.revision = next.1;
+    }
     if send_body(&socket, runtime.as_ref(), &handshake)
         .await
         .is_err()
@@ -149,7 +78,7 @@ pub(super) async fn run(
         owner,
         viewer,
         registration,
-        push_rx,
+        pushes,
         tracked,
     };
     proxy_session(deps).await;
@@ -163,8 +92,17 @@ struct ProxyDeps {
     owner: NodeId,
     viewer: Viewer,
     registration: ChannelRegistration,
-    push_rx: mpsc::Receiver<String>,
-    tracked: (String, u64),
+    pushes: ChannelReceiver,
+    tracked: TrackedPage,
+}
+
+/// 合成 Remount 信号需要的回显：page 与 revision 来自回程帧，event_id 来自
+/// 触发该回合的浏览器帧。三者缺一浏览器都无法让在途命令失败。
+#[derive(Clone, Default)]
+pub(super) struct TrackedPage {
+    page: String,
+    revision: u64,
+    event_id: String,
 }
 
 /// 单次回程统一处置：Missing/Draining 按 §3.9 合成 Remount 帧，其余 Close。
@@ -173,7 +111,7 @@ async fn resolve(
     owner: NodeId,
     viewer: &Viewer,
     reply: Result<(LwReply, Bytes), ForwardFailure>,
-    echo: (String, u64),
+    echo: TrackedPage,
 ) -> Outcome {
     match reply {
         Ok((
@@ -188,12 +126,12 @@ async fn resolve(
                 _ => Outcome::Close,
             }
         }
-        Ok((LwReply::Missing, _)) if forward.recovery_enabled() => {
-            Outcome::Remount(gone_response_body(&echo.0, echo.1))
-        }
-        Ok((LwReply::Draining, _)) if forward.recovery_enabled() => {
-            Outcome::Remount(unavailable_response_body(&echo.0, echo.1))
-        }
+        Ok((LwReply::Missing, _)) if forward.recovery_enabled() => Outcome::Remount(
+            gone_response_body(&echo.page, echo.revision, Some(&echo.event_id)),
+        ),
+        Ok((LwReply::Draining, _)) if forward.recovery_enabled() => Outcome::Remount(
+            unavailable_response_body(&echo.page, echo.revision, Some(&echo.event_id)),
+        ),
         _ => Outcome::Close,
     }
 }
@@ -214,7 +152,7 @@ async fn proxy_session(deps: ProxyDeps) {
         owner,
         viewer,
         registration,
-        mut push_rx,
+        mut pushes,
         mut tracked,
     } = deps;
     let mut membership = forward.subscribe_membership();
@@ -228,7 +166,12 @@ async fn proxy_session(deps: ProxyDeps) {
                     if bytes.len() > MAX_PAYLOAD {
                         break;
                     }
-                    let Ok(admission) = forward.admit(None).await else {
+                    if let Some(event_id) = frame_event_id(&bytes) {
+                        tracked.event_id = event_id;
+                    }
+                    // 帧级拒绝必须是背压而不是断连：等到令牌可用再转发，等不到才收尾。
+                    let Ok(admission) = forward.admit_session_wait(registration.channel()).await
+                    else {
                         break;
                     };
                     let reply = forward
@@ -257,18 +200,32 @@ async fn proxy_session(deps: ProxyDeps) {
                 }
                 Ok(None) | Err(_) => break,
             },
-            frame = push_rx.recv() => {
-                let Some(frame) = frame else {
+            message = pushes.frames.recv() => {
+                let Some(message) = message else {
                     break;
                 };
-                if socket.send_text_wait(frame).await.is_err() {
+                if pushes.take_lagged() {
+                    let lagged = lagged_push_body(&tracked.page, tracked.revision);
+                    if send_body(&socket, runtime.as_ref(), &lagged).await.is_err() {
+                        break;
+                    }
+                }
+                let mut written = Ok(());
+                for frame in message {
+                    written = socket.send_text_wait(frame).await.map(|_| ());
+                    if written.is_err() {
+                        break;
+                    }
+                }
+                if written.is_err() {
                     break;
                 }
             }
             changed = membership.changed() => {
                 if changed.is_err() || !forward.node_live(owner) {
                     if forward.recovery_enabled() {
-                        let body = gone_response_body(&tracked.0, tracked.1);
+                        let body =
+                            gone_response_body(&tracked.page, tracked.revision, Some(&tracked.event_id));
                         let _ = send_body(&socket, runtime.as_ref(), &body).await;
                     }
                     break;
@@ -292,13 +249,13 @@ async fn deliver_reply(
     owner: NodeId,
     viewer: &Viewer,
     reply: Result<(LwReply, Bytes), ForwardFailure>,
-    tracked: &mut (String, u64),
+    tracked: &mut TrackedPage,
 ) -> bool {
-    let echo = (tracked.0.clone(), tracked.1);
-    match resolve(forward, owner, viewer, reply, echo).await {
+    match resolve(forward, owner, viewer, reply, tracked.clone()).await {
         Outcome::Body(body) => {
             if let Some(next) = reply_probe(&body) {
-                *tracked = next;
+                tracked.page = next.0;
+                tracked.revision = next.1;
             }
             send_body(socket, runtime, &body).await.is_ok()
         }
@@ -340,6 +297,18 @@ pub(super) async fn send_body(
 struct ReplyProbe {
     page: String,
     revision: u64,
+}
+
+#[derive(serde::Deserialize)]
+struct FrameProbe {
+    event_id: String,
+}
+
+fn frame_event_id(bytes: &[u8]) -> Option<String> {
+    serde_json::from_slice::<FrameProbe>(bytes)
+        .ok()
+        .map(|probe| probe.event_id)
+        .filter(|event_id| !event_id.is_empty())
 }
 
 fn reply_probe(body: &[u8]) -> Option<(String, u64)> {

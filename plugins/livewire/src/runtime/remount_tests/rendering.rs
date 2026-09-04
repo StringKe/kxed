@@ -176,3 +176,125 @@ async fn mount_reasons_distinguish_initial_navigate_and_remount() {
     );
     assert_eq!(remounted.restored, 0);
 }
+
+/// 敏感字段页：password 默认敏感，显式 restorable() 的 password 回到默认行为。
+struct SecretsPage;
+
+impl LiveComponent for SecretsPage {
+    fn mount<'a>(
+        &'a mut self,
+        _context: &'a mut crate::MountContext<'_>,
+    ) -> crate::ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut crate::EventContext<'_>,
+    ) -> crate::ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn render(&self, context: crate::RenderContext<'_>) -> crate::Html {
+        crate::Html::fragment([
+            context.render(crate::TextInput::make("name").live()),
+            context.render(crate::TextInput::make("password").password().live()),
+            context.render(crate::TextInput::make("pin").password().restorable()),
+        ])
+    }
+}
+
+fn write(mounted: &MountedPage, revision: u64, path: &str, value: &str) -> crate::ClientMessage {
+    crate::ClientMessage {
+        version: crate::PROTOCOL_VERSION,
+        connection: mounted.connection.clone(),
+        page: mounted.page.clone(),
+        csrf: mounted.csrf.clone(),
+        revision,
+        event_id: format!("e{revision}-{path}"),
+        kind: ClientKind::Event,
+        target: format!("field:{path}"),
+        payload: json!({"value": value}),
+        updates: vec![field_update(&format!("field:{path}"), json!(value))],
+        calls: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn sensitive_fields_stay_out_of_the_store_snapshot_and_carry_no_restore_marker() {
+    let runtime = LivewireRuntime::default();
+    runtime.recovery(true);
+    runtime.page("/secrets", || SecretsPage).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/secrets", None, viewer.clone())
+        .await
+        .unwrap();
+    assert!(mounted
+        .html
+        .as_str()
+        .contains("data-livewire-restore=\"field:name\""));
+    assert!(!mounted
+        .html
+        .as_str()
+        .contains("data-livewire-restore=\"field:password\""));
+    // restorable() 撤销敏感标记，password 类型本身不再决定恢复行为。
+    assert!(mounted
+        .html
+        .as_str()
+        .contains("data-livewire-restore=\"field:pin\""));
+
+    runtime
+        .handle(write(&mounted, 0, "name", "alice"), &viewer)
+        .await
+        .unwrap();
+    runtime
+        .handle(write(&mounted, 1, "pin", "0000"), &viewer)
+        .await
+        .unwrap();
+    let response = runtime
+        .handle(write(&mounted, 2, "password", "hunter2"), &viewer)
+        .await
+        .unwrap();
+    // 控件自身仍回显当前值（morph 不能把用户正在输入的框清空），
+    // 被剥掉的是会被持久化并在重挂时回传的那两条：store 快照与 restore 标记。
+    let html = morph_html(&response);
+    let snapshot = html.split_once(STORE_SCRIPT).expect("store snapshot").1;
+    let snapshot = snapshot
+        .split_once("</script>")
+        .expect("store snapshot end")
+        .0;
+    assert_eq!(snapshot, "{\"name\":\"alice\",\"pin\":\"0000\"}");
+    assert!(
+        !html.contains("data-livewire-restore=\"field:password\""),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn host_limits_replace_the_construction_time_store_budget() {
+    let runtime = LivewireRuntime::default();
+    runtime.recovery(true);
+    runtime
+        .page("/form", || FormPage {
+            reasons: Arc::new(Mutex::new(Vec::new())),
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/form", None, viewer.clone()).await.unwrap();
+    let bulk = "a".repeat(128);
+    let baseline = runtime
+        .handle(write(&mounted, 0, "name", &bulk), &viewer)
+        .await
+        .unwrap();
+    assert!(morph_html(&baseline).contains(STORE_SCRIPT));
+
+    // 同一份 field_store 在注入更小的 max_store_bytes 之后必须改挂截断标记。
+    runtime.host_limits(64, 256);
+    let bounded = runtime
+        .handle(write(&mounted, 1, "name", &bulk), &viewer)
+        .await
+        .unwrap();
+    assert!(morph_html(&bounded).contains("data-livewire-store-truncated=\"1\""));
+}

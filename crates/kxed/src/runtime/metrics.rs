@@ -12,6 +12,12 @@ impl Runtime {
         let mut output = self.fabric.render_metrics();
         let _ = writeln!(output, "# TYPE kxed_ready gauge");
         let _ = writeln!(output, "kxed_ready {}", u8::from(self.is_ready()));
+        let _ = writeln!(output, "# TYPE kxed_placement_readiness gauge");
+        let _ = writeln!(
+            output,
+            "kxed_placement_readiness {}",
+            u8::from(self.placement_is_ready())
+        );
         self.render_plugin_metrics(&mut output);
         self.remote_task_rejects
             .render(&mut output, "kxed_task_remote_reject_total");
@@ -32,6 +38,12 @@ impl Runtime {
         self.render_livewire_metrics(&mut output);
         self.connection_push_rejects
             .render(&mut output, "kxed_connection_push_reject_total");
+        let _ = writeln!(output, "# TYPE kxed_connection_wire_drop_total counter");
+        let _ = writeln!(
+            output,
+            "kxed_connection_wire_drop_total {}",
+            self.presence.conns.wire_drops()
+        );
         self.connection_admission_rejects.render(&mut output);
         let http_in_flight = self
             .http_max_in_flight

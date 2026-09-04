@@ -96,17 +96,42 @@ impl Display for ResidentError {
 
 impl std::error::Error for ResidentError {}
 
+/// 一条 `#[resident]` 声明的可定位身份。冲突报错只给 `NAMESPACE` 是不够的：
+/// 两个不同 module 的同名类型省略 `namespace` 时，两条声明的 `NAMESPACE` 与
+/// `KIND` 完全相同，只有类型路径能指向具体是哪两处代码。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResidentIdentity {
+    /// 声明处的 `module_path!()::TypeName`。
+    pub type_path: &'static str,
+    pub namespace: &'static str,
+    pub kind: u16,
+}
+
+impl Display for ResidentIdentity {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{} (namespace {}, kind {})",
+            self.type_path, self.namespace, self.kind
+        )
+    }
+}
+
 /// `#[resident]` 声明在启动期校验失败的原因。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ResidentRegistrationError {
     /// 两个声明使用了同一个 wire `KIND`。
     DuplicateKind {
         kind: u16,
-        first: &'static str,
-        second: &'static str,
+        first: ResidentIdentity,
+        second: ResidentIdentity,
     },
     /// 两个声明使用了同一个 `NAMESPACE`。
-    DuplicateNamespace { namespace: &'static str },
+    DuplicateNamespace {
+        namespace: &'static str,
+        first: ResidentIdentity,
+        second: ResidentIdentity,
+    },
     /// `KIND` 落在 `kxed_fabric::KIND_RESERVED` 及以下的保留段。
     ReservedKind { kind: u16, namespace: &'static str },
     /// `NAMESPACE` 为空、含空白字符、非 ASCII 或超长。
@@ -130,11 +155,11 @@ impl Display for ResidentRegistrationError {
         match self {
             Self::DuplicateKind { kind, first, second } => write!(
                 formatter,
-                "resident kind {kind} is declared by both {first} and {second}; specify a distinct non-reserved #[resident] kind"
+                "resident kind {kind} is declared by both {first} and {second}; give one of them a distinct #[resident] namespace or kind"
             ),
-            Self::DuplicateNamespace { namespace } => write!(
+            Self::DuplicateNamespace { namespace, first, second } => write!(
                 formatter,
-                "resident namespace {namespace} is declared more than once"
+                "resident namespace {namespace} is declared by both {first} and {second}; give one of them a distinct #[resident] namespace"
             ),
             Self::ReservedKind { kind, namespace } => write!(
                 formatter,

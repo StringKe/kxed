@@ -29,6 +29,14 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
         TaskMode::Map
     }
 
+    fn identity(&self) -> &'static str {
+        <T as crate::TaskSpec>::IDENTITY
+    }
+
+    fn version(&self) -> u32 {
+        <T as crate::TaskSpec>::VERSION
+    }
+
     fn execute_mapper(
         &self,
         payload: Bytes,
@@ -68,6 +76,14 @@ impl<T> MapReduceRunner<T> {
 impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
     fn mode(&self) -> TaskMode {
         TaskMode::MapReduce
+    }
+
+    fn identity(&self) -> &'static str {
+        <T as crate::TaskSpec>::IDENTITY
+    }
+
+    fn version(&self) -> u32 {
+        <T as crate::TaskSpec>::VERSION
     }
 
     fn execute_mapper(

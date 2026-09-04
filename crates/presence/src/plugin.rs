@@ -1,7 +1,9 @@
+use crate::types::SHUTDOWN_LIMIT;
 use crate::PresenceRuntime;
 use kxed_core::plugin::{Plugin, PluginDrain, PluginFuture, PluginShutdown, PluginStart};
 use kxed_fabric::FabricHandle;
 use std::sync::Arc;
+use std::time::Duration;
 
 #[derive(Clone)]
 pub struct PresenceService {
@@ -53,7 +55,7 @@ impl Plugin for PresencePlugin {
             if let Some(service) = &self.service {
                 service
                     .runtime
-                    .drain_with_timeout(ctx.remaining())
+                    .drain_with_timeout(presence_budget(ctx.remaining()))
                     .await
                     .map_err(|error| error.to_string())?;
             }
@@ -68,7 +70,7 @@ impl Plugin for PresencePlugin {
             };
             let result = service
                 .runtime
-                .shutdown_with_timeout(ctx.remaining())
+                .shutdown_with_timeout(presence_budget(ctx.remaining()))
                 .await
                 .map_err(|error| error.to_string().into());
             self.service.take();
@@ -83,4 +85,9 @@ impl Drop for PresencePlugin {
             service.runtime.abort();
         }
     }
+}
+
+/// Presence 退出重试上限是本 crate 自己的 SHUTDOWN_LIMIT，不放大成 lifecycle 的全局预算。
+fn presence_budget(remaining: Duration) -> Duration {
+    remaining.min(SHUTDOWN_LIMIT)
 }

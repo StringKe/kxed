@@ -34,6 +34,7 @@ pub(super) async fn accept_loop(handle: FabricHandle, listener: TcpListener) {
                     &mut stream,
                     local_hello(&child_handle.inner),
                     child_handle.inner.auth_key.as_ref(),
+                    HandshakeRole::Responder,
                 ),
             )
             .await
@@ -45,6 +46,7 @@ pub(super) async fn accept_loop(handle: FabricHandle, listener: TcpListener) {
                         .metrics
                         .auth_reject
                         .fetch_add(1, Ordering::Relaxed);
+                    tracing::warn!(%remote_addr, error = %err, "Fabric inbound handshake rejected");
                     return;
                 }
                 _ => return,

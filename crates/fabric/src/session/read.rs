@@ -45,24 +45,49 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     return;
                 }
             }
-            Ok(Frame::AckBatch(ids)) => session.acks.complete_batch(session.peer, ids.iter()),
-            Ok(Frame::Reject { id, ask, reason }) => {
-                if ask {
-                    session.asks.complete(id, Err(reason.into()));
-                } else {
-                    session.acks.remove(session.peer, id, reason.into());
+            Ok(Frame::AckBatch(ids)) => {
+                if let Some(route) = session.settle_route() {
+                    session.acks.complete_batch(session.peer, route, ids.iter());
                 }
             }
+            Ok(Frame::Reject { id, ask, reason }) => {
+                let Some(route) = session.settle_route() else {
+                    continue;
+                };
+                let outcome = if ask {
+                    session
+                        .asks
+                        .complete_from(session.peer, route, id, Err(reason.into()))
+                } else {
+                    session
+                        .acks
+                        .remove_from(session.peer, route, id, reason.into())
+                };
+                record_settle(&session, outcome, id);
+            }
             Ok(Frame::Reply { corr, ok, parts }) => {
+                let Some(route) = session.settle_route() else {
+                    continue;
+                };
                 let result = if ok {
                     Ok(parts)
                 } else {
                     Err(AskErr::Handler(parts.into_parts().1))
                 };
-                session.asks.complete(corr, result);
+                let outcome = session
+                    .asks
+                    .complete_from(session.peer, route, corr, result);
+                record_settle(&session, outcome, corr);
             }
             Ok(Frame::ReplyTooLarge { corr }) => {
-                session.asks.complete(corr, Err(AskErr::TooLarge));
+                let Some(route) = session.settle_route() else {
+                    continue;
+                };
+                let outcome =
+                    session
+                        .asks
+                        .complete_from(session.peer, route, corr, Err(AskErr::TooLarge));
+                record_settle(&session, outcome, corr);
             }
             Ok(Frame::CancelAsk { corr }) => {
                 session
@@ -197,6 +222,22 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                 return;
             }
         }
+    }
+}
+
+/// corr 由发起方从 1 起自增，完全可预测；只要有一条 session 的对端就能猜到它。
+/// 因此非本 session 登记的结算一律丢弃并计数，不给业务返回伪造结果。
+fn record_settle(session: &Session, outcome: Settle, corr: u128) {
+    if outcome == Settle::Foreign {
+        session
+            .metrics
+            .foreign_settle
+            .fetch_add(1, Ordering::Relaxed);
+        tracing::warn!(
+            peer = %session.peer,
+            corr,
+            "fabric settlement from a foreign session dropped"
+        );
     }
 }
 

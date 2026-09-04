@@ -254,8 +254,12 @@ impl Session {
             self.reply_tx.lock().take();
             self.ack_tx.lock().take();
             self.cancel_tx.lock().take();
-            self.asks.fail_peer(self.peer, AskErr::Interrupted);
-            self.acks.fail_peer(self.peer, AckErr::Interrupted);
+            if let Some(route) = self.settle_route() {
+                self.asks
+                    .fail_session(self.peer, route, AskErr::Interrupted);
+                self.acks
+                    .fail_session(self.peer, route, AckErr::Interrupted);
+            }
             self.credit_return.wake().notify_waiters();
             self.control_notify.notify_waiters();
             self.close_notify.notify_waiters();

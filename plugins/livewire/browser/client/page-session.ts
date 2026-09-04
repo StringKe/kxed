@@ -34,7 +34,12 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
         opened: () => this.pump.transportOpened(),
         disconnected: () => this.pump.transportDisconnected(),
         malformed: (error) => window.dispatchEvent(new CustomEvent('livewire:error', { detail: error })),
-        exhausted: (attempts) => window.dispatchEvent(new CustomEvent('livewire:offline', { detail: { attempts } })),
+        exhausted: (attempts) => {
+          // WS 退避耗尽即宣告该部署没有可用 WS：命令泵必须降级为 HTTP-only 继续工作，
+          // 否则 'fatal' 只剩一条永远走不通的 WS 握手出口。
+          this.pump.resumeDegraded()
+          window.dispatchEvent(new CustomEvent('livewire:offline', { detail: { attempts } }))
+        },
       },
     )
     this.pump = new CommandPump(hooks, this.transports, this.state, (command, id) => this.envelope(command, id))

@@ -35,8 +35,14 @@ impl Runtime {
 
     pub(crate) fn is_ready(&self) -> bool {
         self.is_accepting()
+            && self.placement_is_ready()
             && self.task_errors.lock().is_empty()
             && self.tasks.lock().iter().all(|task| !task.is_finished())
+    }
+
+    /// 长期 degraded 的放置面意味着本机对 Resident 与 Cron 只会返回 Unavailable，此时不能再向 LB 声明可接流量。
+    pub(crate) fn placement_is_ready(&self) -> bool {
+        self.placement_readiness.is_ready(&self.fabric)
     }
 
     pub(crate) fn is_accepting(&self) -> bool {

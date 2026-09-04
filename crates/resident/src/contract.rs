@@ -14,6 +14,21 @@ use std::time::Duration;
 /// Resident handler 返回的装箱 future，形状与 `kxed-task` 的 `TaskFuture` 一致。
 pub type ResidentFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
+/// `IDLE_TIMEOUT` 的「未声明」标记：`#[resident]` 省略 `idle` 时写入这个值，
+/// 运行期改用进程级 `residents.idle_timeout`。取 `Duration::MAX` 是因为它不
+/// 可能是任何真实的空闲超时（约 584 亿年）。
+pub const IDLE_TIMEOUT_UNSET: Duration = Duration::MAX;
+
+/// 一个实体实际生效的空闲超时。声明里写了 `idle` 就以声明为准；省略时回退到
+/// 进程级 `residents.idle_timeout`，这是该配置项唯一的消费点。
+pub(crate) fn effective_idle_timeout<R: Resident>(process_default: Duration) -> Duration {
+    if R::IDLE_TIMEOUT == IDLE_TIMEOUT_UNSET {
+        process_default
+    } else {
+        R::IDLE_TIMEOUT
+    }
+}
+
 /// 一次激活为何被停用；业务在 [`Resident::deactivate`] 里据此决定是否落盘。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DeactivateReason {
@@ -48,7 +63,8 @@ pub trait Resident: Sized + Send + 'static {
     const MAX_ENCODED_CALL_BYTES: usize;
     /// `Reply` 编码后的字节上限，超过在 owner 侧拒绝并回传 `TooLarge`。
     const MAX_ENCODED_REPLY_BYTES: usize;
-    /// 超过该时长没有调用即停用；`Duration::ZERO` 表示常驻直到迁移或 drain。
+    /// 超过该时长没有调用即停用；`Duration::ZERO` 表示常驻直到迁移或 drain，
+    /// [`IDLE_TIMEOUT_UNSET`] 表示改用进程级 `residents.idle_timeout`。
     const IDLE_TIMEOUT: Duration;
 
     /// 在 owner 进程上从业务存储重建状态；框架不会跨进程搬运内存状态。
@@ -112,8 +128,9 @@ impl ResidentCtx {
         self.namespace
     }
 
-    /// 结构化抢占 token，高 32 位为代际/Epoch 秒数，低 32 位为进程内自增序列；
-    /// 跨节点接管与进程内重新激活全局单调递增，供外部存储做 CAS 乐观锁防脑裂。
+    /// 结构化抢占 token，供外部存储做 `UPDATE ... WHERE fence < $new` 的 CAS 乐观锁防脑裂：高 32 位为本次激活时刻的 unix 秒，低 32 位为同一秒内的自增序列。
+    /// 跨节点接管与进程内重新激活都严格递增：接管方经 `KIND_RESIDENT_RELEASE` 应答吸收前任高水位，未经握手的放行路径靠 takeover window 抬高秒基数。
+    /// 因此单调性以「集群时钟偏斜小于一个 takeover window」为前提。
     pub fn fence(&self) -> u64 {
         self.fence
     }

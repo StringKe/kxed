@@ -3,9 +3,10 @@
 //! 未命中时门控转入后台 [`run_handshake`] 独立推进。
 
 use super::{ClaimOutcome, PlacementState, PlacementView};
+use crate::fence::FenceSource;
 use crate::settings::ResidentSettings;
-use crate::table::{ResidentKey, ResidentTable};
-use crate::wire::{self, ResidentReleaseFrame, ResidentReleaseReply};
+use crate::table::{ClaimStamp, ResidentKey, ResidentTable};
+use crate::wire::{self, ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply};
 use kxed_fabric::{AskErr, Dest, FabricHandle, NodeId, KIND_RESIDENT_RELEASE};
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,10 +16,23 @@ use tokio::time::Instant;
 /// 来自「绝不把未明确清除的前任当成已清除」。
 const RETRY_BACKOFF: Duration = Duration::from_millis(120);
 
+/// fence 的高 32 位是激活时刻的 unix 秒。凡是拿不到前任 fence 高水位就放行的
+/// 路径（零 RTT 跳过、`lease_wait`），必须等满一整秒才能保证接管方的激活秒严格
+/// 大于前任的激活秒，否则同一秒内接管会发出比前任更小的 fence。
+const FENCE_SECOND: Duration = Duration::from_secs(1);
+
 /// 一个前任的租约在它离开视图之后最多还能存活多久；也是本进程启动后
-/// 「看不见的前任」可能仍持有 key 的静默期。
-fn takeover_window(settings: &ResidentSettings) -> Duration {
-    settings.placement_lease_ttl + settings.placement_claim_grace
+/// 「看不见的前任」可能仍持有 key 的静默期。下界 [`FENCE_SECOND`] 见其说明。
+pub(crate) fn takeover_window(settings: &ResidentSettings) -> Duration {
+    (settings.placement_lease_ttl + settings.placement_claim_grace).max(FENCE_SECOND)
+}
+
+/// 当前放置代次；`Cleared` 结论只在同一份 `(epoch, lease_generation)` 下有效。
+fn stamp_of(placement: &PlacementState) -> ClaimStamp {
+    ClaimStamp {
+        epoch: placement.view().epoch(),
+        lease_generation: placement.lease_generation(),
+    }
 }
 
 /// 步骤 1：是否可以跳过探测直接激活。只有两种情况：`fabric.seeds` 为空的单进程部署按定义没有前任；
@@ -56,25 +70,34 @@ fn predecessors(view: &PlacementView, local: NodeId, since: Instant) -> Vec<Node
     found
 }
 
-/// 后台握手任务体：并发解析每一个前任；全部清除后再等到进程启动满一个 takeover window
-/// （覆盖启动前就已离开、本进程从未见过的前任），且视图 epoch 未变，才把 `key` 标记为该 epoch 下 `Cleared`。
+/// 后台握手任务体：并发解析每一个前任；全部清除后再等到本进程静默满一个 takeover window
+/// （覆盖启动前就已离开、本进程从未见过的前任），且放置代次未变，才把 `key` 标记为该代次下 `Cleared`。
 /// 任何一步失败都放弃这次门控，`route()` 的下一次冷激活重新发起。
 pub(crate) async fn run_handshake(
     fabric: FabricHandle,
     placement: Arc<PlacementState>,
     table: Arc<ResidentTable>,
+    fence: Arc<FenceSource>,
     key: ResidentKey,
     settings: ResidentSettings,
 ) {
     let view = placement.view();
     let local = view.local();
-    let epoch = view.epoch();
+    let stamp = stamp_of(&placement);
     let now = Instant::now();
     let window = takeover_window(&settings);
     let targets = predecessors(&view, local, now.checked_sub(window).unwrap_or(now));
     let deadline = now + window;
     let resolutions = futures_util::future::join_all(targets.into_iter().map(|predecessor| {
-        resolve_predecessor(&fabric, &placement, &key, predecessor, deadline, &settings)
+        resolve_predecessor(
+            &fabric,
+            &placement,
+            &fence,
+            &key,
+            predecessor,
+            deadline,
+            &settings,
+        )
     }))
     .await;
     if !resolutions.into_iter().all(|cleared| cleared) {
@@ -82,13 +105,28 @@ pub(crate) async fn run_handshake(
         table.claim_abandon(&key);
         return;
     }
-    tokio::time::sleep_until(placement.ready_at() + window).await;
-    if placement.view().epoch() != epoch {
+    if !wait_quiet(&placement, stamp, window).await {
         placement.metrics().record_claim(ClaimOutcome::Stale);
         table.claim_abandon(&key);
         return;
     }
-    table.claim_mark_cleared(&key, epoch);
+    table.claim_mark_cleared(&key, stamp, Instant::now() + window);
+}
+
+/// 等到「本进程连续静默满一个 takeover window」。锚点 `ready_at()` 会在等待期间
+/// 因为租约失效恢复被推后，所以每次醒来都要重新求值；代次一变就说明这次门控的
+/// 前提已经作废，返回 false 让调用方放弃。
+async fn wait_quiet(placement: &PlacementState, stamp: ClaimStamp, window: Duration) -> bool {
+    loop {
+        if stamp_of(placement) != stamp {
+            return false;
+        }
+        let target = placement.ready_at() + window;
+        if Instant::now() >= target {
+            return true;
+        }
+        tokio::time::sleep_until(target).await;
+    }
 }
 
 /// 单个前任的释放解析：明确回复直接决定结局；只有传输层错误（联系不上）
@@ -97,6 +135,7 @@ pub(crate) async fn run_handshake(
 async fn resolve_predecessor(
     fabric: &FabricHandle,
     placement: &Arc<PlacementState>,
+    fence: &FenceSource,
     key: &ResidentKey,
     predecessor: NodeId,
     deadline: Instant,
@@ -110,7 +149,7 @@ async fn resolve_predecessor(
         let remaining = deadline
             .saturating_duration_since(now)
             .min(settings.placement_release_timeout);
-        match ask_release(fabric, predecessor, key, remaining).await {
+        match ask_release(fabric, fence, predecessor, key, remaining).await {
             ReleaseAskOutcome::Cleared(outcome) => {
                 placement.metrics().record_claim(outcome);
                 return true;
@@ -156,6 +195,7 @@ enum ReleaseAskOutcome {
 
 async fn ask_release(
     fabric: &FabricHandle,
+    fence: &FenceSource,
     predecessor: NodeId,
     key: &ResidentKey,
     deadline: Duration,
@@ -177,12 +217,21 @@ async fn ask_release(
         .await
     {
         Ok(bytes) => match wire::decode_bounded::<ResidentReleaseReply>(&bytes) {
-            Ok(ResidentReleaseReply::Released) => {
-                ReleaseAskOutcome::Cleared(ClaimOutcome::Released)
-            }
-            Ok(ResidentReleaseReply::Absent) => ReleaseAskOutcome::Cleared(ClaimOutcome::Absent),
-            Ok(ResidentReleaseReply::Retained | ResidentReleaseReply::Busy) => {
-                ReleaseAskOutcome::Retry
+            Ok(reply) => {
+                // 无论结局如何都吸收前任的 fence 高水位：本机后续发放的 fence
+                // 必须大于它，否则同一秒内接管会让业务的乐观锁拒绝新 owner。
+                fence.observe(reply.fence);
+                match reply.outcome {
+                    ResidentReleaseOutcome::Released => {
+                        ReleaseAskOutcome::Cleared(ClaimOutcome::Released)
+                    }
+                    ResidentReleaseOutcome::Absent => {
+                        ReleaseAskOutcome::Cleared(ClaimOutcome::Absent)
+                    }
+                    ResidentReleaseOutcome::Retained | ResidentReleaseOutcome::Busy => {
+                        ReleaseAskOutcome::Retry
+                    }
+                }
             }
             Err(_) => ReleaseAskOutcome::Unreachable,
         },

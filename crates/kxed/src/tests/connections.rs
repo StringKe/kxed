@@ -146,3 +146,70 @@ async fn non_http_connection_has_no_request_identity() {
     drop(connection);
     runtime.shutdown().await.expect("shutdown");
 }
+
+#[tokio::test]
+async fn oversized_websocket_json_only_skips_the_websocket_sink_of_a_shared_uid() {
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    let uid = Uid(Bytes::from_static(b"mixed-wire-uid"));
+    let (ws, mut ws_receiver) = new_ws_connection(&runtime);
+    let (binary, mut binary_receiver) = new_connection(&runtime);
+    ws.bind(uid.clone()).expect("bind WebSocket");
+    binary.bind(uid.clone()).expect("bind binary connection");
+
+    let event = JsonExpansionProbe {
+        payload: "\"\\".repeat(20_000),
+    };
+    let postcard = postcard::to_allocvec(&event).expect("postcard");
+    let drops_before = runtime.presence.conns.wire_drops();
+    assert_eq!(
+        runtime
+            .presence
+            .deliver_local(&uid, event_frame(&event).expect("portable Event frame")),
+        Err(Reject::TooLarge)
+    );
+    assert_eq!(runtime.presence.conns.wire_drops(), drops_before + 1);
+    let ClientFrame::Event { body, .. } = binary_receiver.try_recv().expect("binary uid frame")
+    else {
+        panic!("binary connection did not receive a typed Event");
+    };
+    assert_eq!(body, postcard);
+    assert!(ws_receiver.try_recv().is_err());
+
+    ws.close().expect("close WebSocket");
+    binary.close().expect("close binary connection");
+    runtime.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test]
+async fn waiting_websocket_send_is_bounded_by_the_connection_window() {
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    let (ws, mut receiver) = new_ws_connection(&runtime);
+    // 占满 1MiB 连接字节预算，等待型发送因此拿不到 permit。
+    let filler = "f".repeat(crate::protocol::http::MAX_WEBSOCKET_PAYLOAD);
+    while ws.send_text(filler.clone()).is_ok() {}
+
+    let started = std::time::Instant::now();
+    assert_eq!(
+        ws.inner.send_text_wait("blocked".to_string()).await,
+        Err(Reject::Busy)
+    );
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed >= ConnInner::SEND_WAIT_LIMIT && elapsed < Duration::from_secs(3),
+        "waiting send was not bounded: {elapsed:?}"
+    );
+
+    ws.close().expect("close WebSocket");
+    assert_eq!(
+        ws.inner.send_text_wait("terminated".to_string()).await,
+        Err(Reject::Closed)
+    );
+    while receiver.try_recv_websocket_text().is_ok() {}
+    runtime.shutdown().await.expect("shutdown");
+}

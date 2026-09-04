@@ -6,7 +6,8 @@ use bytes::Bytes;
 use kxed_fabric::{
     AskHandlerError, InboundMode, MailboxHandler, KIND_BROADCAST, KIND_BROADCAST_EVENT,
     KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT, KIND_PRESENCE_EVICT,
-    KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE,
+    KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_SEEN_HANDOFF,
+    KIND_TASK_EXECUTE,
 };
 use kxed_task::TaskService;
 use std::sync::Arc;
@@ -107,6 +108,18 @@ pub(super) fn register_task_routes(
         Box::pin(async move {
             service
                 .accept_seen_handoff(envelope.payload)
+                .await
+                .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
+        })
+    })?;
+    // schedule 模板的接收端：没有它，运行期在单个进程注册的 schedule 只存在于
+    // 那一个进程，HRW 选中的 owner 上没有 record，schedule 永不触发。
+    let admit_service = service.clone();
+    router.register_ask(KIND_TASK_CRON_ADMIT, owner, move |envelope| {
+        let service = admit_service.clone();
+        Box::pin(async move {
+            service
+                .accept_cron_admit(envelope.payload)
                 .await
                 .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
         })

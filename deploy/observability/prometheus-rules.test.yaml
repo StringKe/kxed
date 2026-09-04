@@ -36,3 +36,84 @@ tests:
             exp_annotations:
               summary: kxed Livewire forwarding failure ratio exceeds 5 percent
               description: More than 5 percent of forwarded Livewire HTTP or WebSocket operations failed in the last minute. Inspect peer liveness, cluster mesh, and admission budgets.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_foreign_settle_total{job="kxed",instance="public-1"}'
+        values: '0 0 0 0 0 3 3'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedFabricForeignSettle
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed Fabric discarded a settlement from the wrong session
+              description: An inbound Reply, Reject, or AckBatch referenced a correlation id that was not registered on the session it arrived on. Treat this as a protocol violation or a forged settlement attempt and inspect the peer that sent it.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_fabric_placement_quorum_undersized{job="kxed",instance="public-1"}'
+        values: '0 0 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedPlacementQuorumUndersized
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed placement quorum is not a majority
+              description: fabric.placement.quorum is not greater than half of the live nodes, so a symmetric partition can elect two owners for the same entity. Raise fabric.placement.quorum above half of the deployed replica count.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_placement_readiness{job="kxed",instance="public-1"}'
+        values: '1 1 0 0 0 0 0'
+      - series: 'kxed_fabric_gossip_auth_reject_total{job="kxed",instance="public-1"}'
+        values: '0 0 2 2 2 2 2'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedPlacementUnavailable
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed placement surface is unavailable
+              description: This process hosts residents and its placement view has been degraded past the readiness window, so every Resident call returns Unavailable. Inspect fabric.psk agreement, placement quorum, tasks.execution, and gossip convergence.
+      - eval_time: 6m
+        alertname: KxedFabricGossipAuthReject
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed Fabric rejected unauthenticated gossip values
+              description: fabric.psk is configured and at least one gossip member published key-value pairs without a valid MAC for one minute. Those members are excluded from membership. Inspect for a PSK mismatch during rollout or for an unauthorised process on the gossip port.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_placement_degraded_reason{job="kxed",instance="background-1",reason="quorum"}'
+        values: '0 0 1 1 1 1 1'
+      - series: 'kxed_placement_degraded_reason{job="kxed",instance="background-1",reason="empty"}'
+        values: '0 0 0 0 0 0 0'
+      - series: 'kxed_placement_degraded_reason{job="kxed",instance="background-1",reason="over_limit"}'
+        values: '0 0 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: KxedPlacementDegraded
+        exp_alerts:
+          - exp_labels:
+              instance: background-1
+              job: kxed
+              reason: quorum
+              severity: warning
+            exp_annotations:
+              summary: kxed placement view has been degraded for two minutes (quorum)
+              description: 'Every Resident call on this process returns Unavailable and its HRW Cron schedules stop creating occurrences. reason=quorum means fewer members publish this projection digest than fabric.placement.quorum requires, so inspect gossip convergence, fabric.psk agreement, and the replica count behind the quorum. reason=empty means no live member advertises both resident hosting and tasks.execution. reason=over_limit means the cluster exceeded the 32 node ceiling.'

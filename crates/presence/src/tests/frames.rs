@@ -19,7 +19,7 @@ fn full_connection_outbound_reports_busy() {
 }
 
 #[test]
-fn per_connection_payload_limit_rejects_before_partial_fanout() {
+fn per_connection_payload_limit_only_skips_the_connection_that_cannot_hold_the_frame() {
     let connections = ConnMap::new();
     let uid = Uid(Bytes::from_static(b"mixed-transports"));
     let (small_sender, mut small_receiver) = mpsc::channel(1);
@@ -27,12 +27,14 @@ fn per_connection_payload_limit_rejects_before_partial_fanout() {
     connections.bind_with_limit(uid.clone(), connections.alloc(), small_sender, 5);
     connections.bind_with_limit(uid.clone(), connections.alloc(), large_sender, 10);
 
+    let frame = ClientFrame::Bytes(Bytes::from(vec![0; 6]));
     assert_eq!(
-        connections.send_all(&uid, ClientFrame::Bytes(Bytes::from(vec![0; 6]))),
+        connections.send_all(&uid, frame.clone()),
         Err(Reject::TooLarge)
     );
+    assert_eq!(connections.wire_drops(), 1);
     assert!(small_receiver.try_recv().is_err());
-    assert!(large_receiver.try_recv().is_err());
+    assert_eq!(large_receiver.try_recv().unwrap(), frame);
 }
 
 #[test]

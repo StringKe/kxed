@@ -175,3 +175,25 @@ async fn forged_remount_effects_never_reach_the_browser() {
         Err(RuntimeError::InvalidResponse("custom effect kind"))
     );
 }
+
+#[tokio::test]
+async fn a_replayed_remount_returns_the_first_product_instead_of_minting_a_second_page() {
+    let runtime = form_runtime(Arc::new(Mutex::new(Vec::new())));
+    let viewer = Viewer::anonymous();
+    let dead = runtime.mount("/form", None, viewer.clone()).await.unwrap();
+    let replayed = || remount_message(&dead.page, 0, "r1", "/form", Vec::new());
+    let first = runtime
+        .remount(replayed(), &viewer, Some(&dead.session))
+        .await
+        .unwrap();
+    let second = runtime
+        .remount(replayed(), &viewer, Some(&dead.session))
+        .await
+        .unwrap();
+    assert_eq!(second.response.page, first.response.page);
+    assert_eq!(second.response.connection, first.response.connection);
+    assert_eq!(second.session, first.session);
+    assert_eq!(second.session_changed, first.session_changed);
+    // 重放不得再建一页：新建的 page 无人 drop，会一直占住 max_pages_per_session。
+    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+}

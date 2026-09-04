@@ -67,12 +67,13 @@ pub use kxed_macros::{dispatch, event, local, on};
 pub use kxed_resident::erased_resident;
 pub use kxed_resident::{
     resident, DeactivateReason, Resident, ResidentCallError, ResidentCapability, ResidentCtx,
-    ResidentError, ResidentFuture, ResidentId, ResidentIdError, ResidentMetricsSnapshot,
-    ResidentPlugin, ResidentRef, ResidentRegistrationError, ResidentService, ResidentSettings,
-    ResidentSettingsError, MAX_RESIDENT_CALL_TIMEOUT, MAX_RESIDENT_CLAIM_GRACE,
-    MAX_RESIDENT_DEACTIVATE_TIMEOUT, MAX_RESIDENT_IDLE_TIMEOUT, MAX_RESIDENT_ID_BUDGET,
-    MAX_RESIDENT_ID_BYTES, MAX_RESIDENT_INSTANCES, MAX_RESIDENT_LEASE_TICK, MAX_RESIDENT_LEASE_TTL,
-    MAX_RESIDENT_MAILBOX, MAX_RESIDENT_REDIRECTS, MAX_RESIDENT_RELEASE_TIMEOUT,
+    ResidentError, ResidentFuture, ResidentId, ResidentIdError, ResidentIdentity,
+    ResidentMetricsSnapshot, ResidentPlugin, ResidentRef, ResidentRegistrationError,
+    ResidentService, ResidentSettings, ResidentSettingsError, IDLE_TIMEOUT_UNSET,
+    MAX_RESIDENT_CALL_TIMEOUT, MAX_RESIDENT_CLAIM_GRACE, MAX_RESIDENT_DEACTIVATE_TIMEOUT,
+    MAX_RESIDENT_IDLE_TIMEOUT, MAX_RESIDENT_ID_BUDGET, MAX_RESIDENT_ID_BYTES,
+    MAX_RESIDENT_INSTANCES, MAX_RESIDENT_LEASE_TICK, MAX_RESIDENT_LEASE_TTL, MAX_RESIDENT_MAILBOX,
+    MAX_RESIDENT_REDIRECTS, MAX_RESIDENT_RELEASE_TIMEOUT,
 };
 #[doc(hidden)]
 pub use kxed_resident::{validate_residents, ResidentDecl};

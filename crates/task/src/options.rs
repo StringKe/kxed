@@ -152,6 +152,19 @@ impl TaskOptions {
         Ok(())
     }
 
+    /// wire 上重建的 cron options：结果上限已经按接收侧注册表核对过，
+    /// 这里只补齐与 `validate_cron_for` 相同的其余 cron 约束。
+    pub(crate) fn validate_cron_wire(&self) -> Result<(), TaskOptionsError> {
+        self.validate_inner(false)?;
+        if self.deadline.is_some() {
+            return Err(TaskOptionsError::CronAbsoluteDeadline);
+        }
+        if self.cancellation.is_some() {
+            return Err(TaskOptionsError::CronLinkedCancellation);
+        }
+        Ok(())
+    }
+
     pub(crate) fn validate_cron_for<T: TaskSpec>(&self) -> Result<(), TaskOptionsError> {
         self.validate_inner(false)?;
         if self.max_encoded_result_bytes > T::MAX_ENCODED_RESULT_BYTES {

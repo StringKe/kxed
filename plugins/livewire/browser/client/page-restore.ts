@@ -10,6 +10,9 @@ export interface RestoreLimits {
 export interface RestoreCapture {
   updates: WireUpdate[]
   truncated: string[]
+  // 服务端 store 快照超过 max_store_bytes 时只挂 data-livewire-store-truncated；
+  // 不读这个标记，恢复就从 fail-loud 静默降级成丢掉全部服务端已知字段值。
+  storeTruncated: boolean
 }
 
 export interface CapturedViewport {
@@ -86,6 +89,10 @@ function readStoreSnapshot(root: HTMLElement | null): Record<string, unknown> {
   }
 }
 
+function serverTruncated(root: HTMLElement | null): boolean {
+  return Boolean(root && root.getAttribute?.('data-livewire-store-truncated'))
+}
+
 // 恢复集合 = 服务端 store 快照 ∪ DOM 脏值覆盖 ∪ debounce 未触发的键入；
 // 输出的 updates 全部带 field: 前缀，脏值路径排序优先，其余按字典序，超出 limits 丢弃并上报。
 export function captureFormState(root: HTMLElement | null, pending: { path: string; value: unknown }[], limits: RestoreLimits): RestoreCapture {
@@ -115,10 +122,10 @@ export function captureFormState(root: HTMLElement | null, pending: { path: stri
       dirtyPaths.push(path)
     }
   }
-  return flattenStore(store, dirtyPaths, limits)
+  return flattenStore(store, dirtyPaths, limits, serverTruncated(root))
 }
 
-function flattenStore(store: Record<string, unknown> | unknown[], dirtyPaths: string[], limits: RestoreLimits): RestoreCapture {
+function flattenStore(store: Record<string, unknown> | unknown[], dirtyPaths: string[], limits: RestoreLimits, storeTruncated: boolean): RestoreCapture {
   const entries: { path: string; value: unknown; dirty: boolean }[] = []
   walkStore(store, '', dirtyPaths, entries)
   entries.sort((left, right) => Number(right.dirty) - Number(left.dirty) || comparePaths(left.path, right.path))
@@ -135,7 +142,7 @@ function flattenStore(store: Record<string, unknown> | unknown[], dirtyPaths: st
     updates.push(update)
     bytes += size
   }
-  return { updates, truncated }
+  return { updates, truncated, storeTruncated }
 }
 
 function walkStore(value: unknown, prefix: string, dirtyPaths: string[], entries: { path: string; value: unknown; dirty: boolean }[]): void {

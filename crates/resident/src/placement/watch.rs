@@ -33,12 +33,20 @@ pub(crate) async fn run(
     stop: PluginStopToken,
 ) {
     let mut epoch_rx = fabric.subscribe_membership();
+    let mut sweep_pending = false;
     loop {
-        let degraded = tick(&fabric, &placement, &table, lease_ttl, Instant::now());
-        // degraded 时缩短到 `min(lease_tick, 25ms)`：租约刷新仍然只在非
-        // degraded 时发生（见 tick()），这条只影响「多快重新尝试」，不影响
-        // admit() 的安全性论证。
-        let sleep_for = if degraded {
+        let outcome = tick(
+            &fabric,
+            &placement,
+            &table,
+            lease_ttl,
+            Instant::now(),
+            sweep_pending,
+        );
+        sweep_pending = outcome.sweep_pending;
+        // degraded 与 sweep 未跑完时都缩短到 `min(lease_tick, 25ms)`。租约刷新仍然只在非 degraded 时发生（见 tick()），
+        // 这条只影响「多快重新尝试」，不影响 admit() 的安全性论证；否则一个托管上万实体的节点要几十秒才能让出全部陈旧 slot。
+        let sleep_for = if outcome.degraded || outcome.sweep_pending {
             lease_tick.min(DEGRADED_RETICK)
         } else {
             lease_tick
@@ -51,16 +59,29 @@ pub(crate) async fn run(
     }
 }
 
+/// 一次 tick 的结论：新视图是否 degraded，以及差分 sweep 是否还没轮完一圈。
+struct TickOutcome {
+    degraded: bool,
+    sweep_pending: bool,
+}
+
 /// 单次重算：构建下一份视图、按需发布、按需做有界差分 sweep、刷新租约。全
-/// 部同步执行，第一次 tick 在 loop 入口就会立刻完成，不依赖定时器触发。返
-/// 回值是新视图的 degraded 状态，供调用方决定下一次 tick 的间隔。
+/// 部同步执行，第一次 tick 在 loop 入口就会立刻完成，不依赖定时器触发。
 fn tick(
     fabric: &FabricHandle,
     placement: &PlacementState,
     table: &ResidentTable,
     lease_ttl: Duration,
     now: Instant,
-) -> bool {
+    sweep_pending: bool,
+) -> TickOutcome {
+    // seeds 为空的进程也可能被对端当作 seed 主动 gossip 进来；`in_cluster()`
+    // 一旦在 membership 投影里见过远端成员就永久成立，「没有前任」这条零 RTT
+    // 短路随之作废，成员抖动也不会把它重新打开。
+    if fabric.in_cluster() {
+        placement.observe_cluster_peers();
+    }
+    table.claim_sweep(now);
     let hosts = fabric.resident_hosts();
     let degraded = hosts.degraded();
     placement.metrics().set_agreement(hosts.agreement());
@@ -73,23 +94,35 @@ fn tick(
     // 先发布新视图——旧 `verified_epoch` 从这一刻起立即失效，即使差分 pass
     // 还没跑完，失去所有权的 slot 也会在 `admit()` 的 HRW 重算里被拒绝。
     let republished = next.epoch() != previous.epoch();
-    let should_sweep = republished && !next.degraded();
-    let sweep_view = should_sweep.then_some(next);
+    if republished {
+        table.begin_sweep_round();
+    }
+    let mut pending = sweep_pending || republished;
+    let sweep_view = (pending && !next.degraded()).then_some(next);
     let next_degraded = next.degraded();
     placement.publish(next);
     if let Some(view) = sweep_view {
-        sweep_yield(&view, table);
+        pending = !sweep_yield(&view, table, MAX_YIELD_SWEEP);
     }
     // 租约刷新永远排在视图发布之后，见上。degraded 时不刷新——冻结的进程
     // 与 degraded 的进程都必须走向「租约自然过期、admit 一律失败」。
     if next_degraded {
-        return true;
+        return TickOutcome {
+            degraded: true,
+            sweep_pending: pending,
+        };
     }
     if placement.lease_lapsed(now) && !teardown_after_lapse(placement, table) {
-        return true;
+        return TickOutcome {
+            degraded: true,
+            sweep_pending: pending,
+        };
     }
     placement.refresh_lease(now, lease_ttl);
-    false
+    TickOutcome {
+        degraded: false,
+        sweep_pending: pending,
+    }
 }
 
 /// 租约失效期间别的进程可能已经接管本机的实体：残留的 actor 拿着过期的内存
@@ -109,10 +142,16 @@ fn teardown_after_lapse(placement: &PlacementState, table: &ResidentTable) -> bo
 
 /// 把不再归本机的已激活 slot 标记 relocate；degraded 时调用方不会走到这
 /// 里（design §4.4：拒绝新 claim 与新的冷激活，但不主动杀死已有 resident）。
-fn sweep_yield(view: &PlacementView, table: &ResidentTable) {
-    for entry in table.sample_active(MAX_YIELD_SWEEP) {
+/// 返回值是「本轮是否已经覆盖全部 slot」，false 表示还要继续轮转。
+fn sweep_yield(view: &PlacementView, table: &ResidentTable, limit: usize) -> bool {
+    let batch = table.sample_active(limit);
+    for entry in &batch.entries {
         if hrw_winner(entry.key_digest, view.nodes()) != Some(view.local()) {
             entry.relocate.notify_one();
         }
     }
+    batch.completed
 }
+
+#[cfg(test)]
+mod tests;

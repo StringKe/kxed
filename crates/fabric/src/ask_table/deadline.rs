@@ -37,6 +37,10 @@ where
         self.compact_if_needed();
     }
 
+    pub(super) fn get(&self, key: &K) -> Option<&V> {
+        self.slots.get(key)
+    }
+
     pub(super) fn remove(&mut self, key: &K) -> Option<V> {
         let value = self.slots.remove(key);
         self.compact_if_needed();

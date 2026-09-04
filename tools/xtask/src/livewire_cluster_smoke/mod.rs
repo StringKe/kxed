@@ -1,4 +1,5 @@
 mod assert;
+mod remount;
 mod spawn;
 
 use anyhow::{bail, Result};

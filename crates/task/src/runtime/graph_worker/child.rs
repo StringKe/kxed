@@ -1,6 +1,7 @@
 use super::{run_stage, GraphWorkerDone, StageResult};
 use crate::entry::StoredOutcome;
 use crate::graph::{store_child_result, ChildResultInput, ChildWork, GraphRoot};
+use crate::runtime::dispatch::{Dispatch, Dispatched};
 use crate::runtime::{Execution, RuntimeShared};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use std::sync::atomic::Ordering;
@@ -12,6 +13,7 @@ pub(in crate::runtime) fn run_child(
     root: Arc<GraphRoot>,
     work: ChildWork,
     adapter: Arc<dyn TaskRouteAdapter>,
+    metrics: Arc<crate::metrics::TaskMetrics>,
     default_remote_deadline: Duration,
 ) -> TaskFuture<'static, GraphWorkerDone> {
     Box::pin(async move {
@@ -35,7 +37,7 @@ pub(in crate::runtime) fn run_child(
             default_remote_deadline,
         );
         let future = Box::pin(async move {
-            crate::runtime::dispatch::run(
+            crate::runtime::dispatch::run(Dispatch {
                 adapter,
                 kind,
                 runner,
@@ -43,12 +45,14 @@ pub(in crate::runtime) fn run_child(
                 context,
                 result_limit,
                 remote_deadline,
-            )
+                metrics,
+            })
             .await
         });
         let result = match run_stage(&root, future, root.retry.attempt_timeout()).await {
-            StageResult::Value(Ok(execution)) => StageResult::Value(execution),
-            StageResult::Value(Err(())) | StageResult::Lost => StageResult::Lost,
+            StageResult::Value(Dispatched::Execution(execution)) => StageResult::Value(execution),
+            StageResult::Value(Dispatched::Panic) => StageResult::Panic,
+            StageResult::Value(Dispatched::Indeterminate) => StageResult::AttemptTimeout,
             StageResult::Cancelled => StageResult::Cancelled,
             StageResult::Deadline => StageResult::Deadline,
             StageResult::AttemptTimeout => StageResult::AttemptTimeout,
@@ -130,7 +134,9 @@ fn retry_child(
     mut work: Box<ChildWork>,
     failure: RetryableFailure,
 ) -> Result<(), Box<ChildWork>> {
-    if shared.draining.load(Ordering::Acquire)
+    // 与 Normal root 同一条规则：drain 期间 internal gate 继续接纳已接纳 graph
+    // 的 child retry，只有 stopping 才停手。
+    if shared.stopping.load(Ordering::Acquire)
         || !root.retry.retries(failure)
         || work.attempt.saturating_add(1) >= root.retry.max_attempts()
     {
@@ -181,6 +187,5 @@ fn terminal_child(work: &ChildWork, result: StageResult<Execution>) -> (TaskStat
             TaskStatus::DeadlineExceeded,
             StoredOutcome::DeadlineExceeded,
         ),
-        StageResult::Lost => (TaskStatus::Lost, StoredOutcome::Lost),
     }
 }

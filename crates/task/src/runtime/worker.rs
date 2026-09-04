@@ -1,3 +1,4 @@
+use super::dispatch::{Dispatch, Dispatched};
 use super::{Execution, RuntimeShared};
 use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
@@ -20,13 +21,13 @@ enum WorkerResult {
     Panic,
     AbsoluteDeadline,
     AttemptTimeout,
-    Lost,
 }
 
 pub(super) fn run_worker(
     entry: Arc<Entry>,
     work: WorkItem,
     adapter: Arc<dyn TaskRouteAdapter>,
+    metrics: Arc<crate::metrics::TaskMetrics>,
     default_remote_deadline: Duration,
 ) -> TaskFuture<'static, WorkerDone> {
     Box::pin(async move {
@@ -52,7 +53,7 @@ pub(super) fn run_worker(
             default_remote_deadline,
         );
         let invocation = async move {
-            match super::dispatch::run(
+            match super::dispatch::run(Dispatch {
                 adapter,
                 kind,
                 runner,
@@ -60,11 +61,13 @@ pub(super) fn run_worker(
                 context,
                 result_limit,
                 remote_deadline,
-            )
+                metrics,
+            })
             .await
             {
-                Ok(execution) => WorkerResult::Execution(execution),
-                Err(()) => WorkerResult::Lost,
+                Dispatched::Execution(execution) => WorkerResult::Execution(execution),
+                Dispatched::Panic => WorkerResult::Panic,
+                Dispatched::Indeterminate => WorkerResult::AttemptTimeout,
             }
         };
         let boundary = AssertUnwindSafe(invocation).catch_unwind();
@@ -122,9 +125,6 @@ pub(super) fn finish_worker(shared: &RuntimeShared, done: WorkerDone) {
         }
         WorkerResult::AbsoluteDeadline => finish_deadline(shared, done.entry),
         WorkerResult::AttemptTimeout => finish_attempt_timeout(shared, done.entry, done.work),
-        WorkerResult::Lost => {
-            shared.finish(done.entry, TaskStatus::Lost, StoredOutcome::Lost);
-        }
         WorkerResult::Panic => finish_retryable(
             shared,
             done.entry,
@@ -215,7 +215,9 @@ fn retry(
     mut work: WorkItem,
     failure: RetryableFailure,
 ) -> Option<()> {
-    if shared.draining.load(Ordering::Acquire)
+    // drain 期间 internal gate 继续接纳 retry：只有 stopping 才真的停手，
+    // 否则滚动重启窗口内带 retry 的 Task 会被整批判成不可重试。
+    if shared.stopping.load(Ordering::Acquire)
         || !work.retry.retries(failure)
         || work.attempt.saturating_add(1) >= work.retry.max_attempts()
     {

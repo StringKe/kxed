@@ -41,3 +41,130 @@ async fn management_listener_isolates_metrics_and_health_from_public_http() {
 
     running.shutdown().await.expect("shutdown");
 }
+
+async fn http_request(
+    addr: std::net::SocketAddr,
+    request_line: &str,
+    body: &str,
+) -> (u16, String, String) {
+    let mut stream = tokio::net::TcpStream::connect(addr)
+        .await
+        .expect("HTTP connect");
+    let request = format!(
+        "{request_line} HTTP/1.1\r\nHost: {addr}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream
+        .write_all(request.as_bytes())
+        .await
+        .expect("HTTP request");
+    let mut response = Vec::new();
+    stream
+        .read_to_end(&mut response)
+        .await
+        .expect("HTTP response");
+    let response = String::from_utf8_lossy(&response).into_owned();
+    let status = response
+        .lines()
+        .next()
+        .expect("HTTP status")
+        .split_whitespace()
+        .nth(1)
+        .unwrap()
+        .parse()
+        .unwrap();
+    let (head, body) = response
+        .split_once("\r\n\r\n")
+        .map(|(head, body)| (head.to_string(), body.to_string()))
+        .unwrap_or((response.clone(), String::new()));
+    (status, head.to_lowercase(), body)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn management_requests_carry_the_same_request_tracking_as_public_operations() {
+    let running = App::new()
+        .runtime_config(test_runtime_config(true, true, true))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .management_bind("127.0.0.1:0".parse().unwrap())
+        .start()
+        .await
+        .expect("start");
+    let mgmt_addr = running.management_addr().expect("management listener");
+
+    let (status, head, body) = http_request(mgmt_addr, "GET /metrics", "").await;
+    assert_eq!(status, 200);
+    assert!(head.contains("x-request-id:"), "{head}");
+    assert!(body.contains("kxed_http_operations_limit"), "{body}");
+
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn operations_endpoints_reject_oversized_request_bodies() {
+    let running = App::new()
+        .runtime_config(test_runtime_config(true, true, true))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .management_bind("127.0.0.1:0".parse().unwrap())
+        .routes(|router| {
+            router.get("/api/hello", || async { "world" });
+        })
+        .start()
+        .await
+        .expect("start");
+    let mgmt_addr = running.management_addr().expect("management listener");
+    let oversized = "x".repeat(8 * 1024);
+
+    let (status, _, _) = http_request(mgmt_addr, "POST /healthz", &oversized).await;
+    assert_eq!(status, 413);
+
+    let (status, _, _) = http_request(mgmt_addr, "POST /healthz", "small").await;
+    assert_eq!(status, 405);
+
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn public_operations_endpoints_are_bounded_without_a_management_listener() {
+    let running = App::new()
+        .runtime_config(test_runtime_config(true, true, true))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .start()
+        .await
+        .expect("start");
+    let public_addr = running.http_addr();
+
+    let (status, _, body) = http_request(public_addr, "GET /metrics", "").await;
+    assert_eq!(status, 200);
+    assert!(body.contains("kxed_placement_readiness"), "{body}");
+    assert!(body.contains("kxed_connection_wire_drop_total"), "{body}");
+
+    let oversized = "x".repeat(8 * 1024);
+    let (status, _, _) = http_request(public_addr, "POST /metrics", &oversized).await;
+    assert_eq!(status, 413);
+
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn background_processes_keep_operations_endpoints_on_the_public_listener() {
+    let running = App::new()
+        .runtime_config(test_runtime_config(false, true, true))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .management_bind("127.0.0.1:0".parse().unwrap())
+        .start()
+        .await
+        .expect("start");
+    let public_addr = running.http_addr();
+    let mgmt_addr = running.management_addr().expect("management listener");
+
+    for addr in [public_addr, mgmt_addr] {
+        let (status, body) = http_get(addr, "/healthz").await;
+        assert_eq!(status, 200);
+        assert_eq!(body, "ok");
+        let (status, body) = http_get(addr, "/metrics").await;
+        assert_eq!(status, 200);
+        assert!(body.contains("kxed_"), "{body}");
+    }
+
+    running.shutdown().await.expect("shutdown");
+}

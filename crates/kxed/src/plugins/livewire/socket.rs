@@ -10,11 +10,12 @@ use kxed_livewire::{
 };
 use std::sync::{Arc, OnceLock};
 
+mod channels;
 mod chunks;
 mod proxy;
 
+pub(crate) use channels::LivewireChannels;
 pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
-pub(crate) use proxy::LivewireChannels;
 
 /// build 期注册、start 期填充的转发器槽位：WS 路由必须在 build 期挂上，
 /// 而 LivewireForward 到 start 期才存在。槽位恒空即 N=1 / forward 关闭，
@@ -58,7 +59,7 @@ pub(super) async fn websocket(
         // recovery 开启时本机未命中的死 page 转成一条可回显的 Remount 帧：
         // 发完即正常关闭，浏览器带表单态原地重挂。
         Locality::Gone if forward.recovery_enabled() => {
-            let body = gone_response_body(&message.page, message.revision);
+            let body = gone_response_body(&message.page, message.revision, Some(&message.event_id));
             proxy::send_body(&socket, runtime.as_ref(), &body).await?;
             Ok(())
         }

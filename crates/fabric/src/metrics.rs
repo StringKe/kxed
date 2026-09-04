@@ -26,6 +26,9 @@ pub struct Metrics {
     pub topic_partial_busy: AtomicU64,
     pub handshake_reject: AtomicU64,
     pub auth_reject: AtomicU64,
+    pub gossip_auth_reject: AtomicU64,
+    pub foreign_settle: AtomicU64,
+    pub placement_quorum_undersized: AtomicU64,
     pub task_reject: AtomicU64,
     pub task_failure: AtomicU64,
     tell_ok_by_dest: [AtomicU64; 4],
@@ -56,6 +59,9 @@ impl Default for Metrics {
             topic_partial_busy: AtomicU64::new(0),
             handshake_reject: AtomicU64::new(0),
             auth_reject: AtomicU64::new(0),
+            gossip_auth_reject: AtomicU64::new(0),
+            foreign_settle: AtomicU64::new(0),
+            placement_quorum_undersized: AtomicU64::new(0),
             task_reject: AtomicU64::new(0),
             task_failure: AtomicU64::new(0),
             tell_ok_by_dest: std::array::from_fn(|_| AtomicU64::new(0)),
@@ -215,6 +221,24 @@ impl Metrics {
         );
         render_scalar(
             &mut out,
+            "kxed_fabric_gossip_auth_reject_total",
+            "counter",
+            &self.gossip_auth_reject,
+        );
+        render_scalar(
+            &mut out,
+            "kxed_fabric_foreign_settle_total",
+            "counter",
+            &self.foreign_settle,
+        );
+        render_scalar(
+            &mut out,
+            "kxed_fabric_placement_quorum_undersized",
+            "gauge",
+            &self.placement_quorum_undersized,
+        );
+        render_scalar(
+            &mut out,
             "kxed_fabric_task_reject_total",
             "counter",
             &self.task_reject,
@@ -281,6 +305,9 @@ mod tests {
         assert!(text.contains("kxed_fabric_ask_cancel_unknown_total 0"));
         assert!(text.contains("kxed_fabric_ask_cancel_queue_reject_total 0"));
         assert!(text.contains("kxed_fabric_ask_cancel_tombstone_evicted_total 0"));
+        assert!(text.contains("kxed_fabric_gossip_auth_reject_total 0"));
+        assert!(text.contains("kxed_fabric_foreign_settle_total 0"));
+        assert!(text.contains("kxed_fabric_placement_quorum_undersized 0"));
         assert!(text.contains("kxed_connections 0"));
         assert!(text.contains("kxed_fabric_credit{peer=\"00000000000000000000000000000002\"} 31"));
     }

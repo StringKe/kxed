@@ -138,31 +138,71 @@ where
         .map_err(|_| ConfigError::section(T::NAMESPACE, "typed cache mismatch"))
 }
 
+enum SectionFailure<E> {
+    Unknown(String),
+    Invalid(E),
+}
+
 fn deserialize_section<T>(values: &Config) -> Result<T, ConfigError>
 where
     T: ConfigSection,
 {
     let value = values
         .get::<Value>(T::NAMESPACE)
-        .map_err(|error| ConfigError::section(T::NAMESPACE, super::error::sanitized(&error)))?;
+        .map_err(section_error::<T>)?;
+    match tracked_deserialize::<T, _>(value.into_deserializer()) {
+        Ok(section) => Ok(section),
+        Err(SectionFailure::Unknown(path)) => Err(unknown_field::<T>(&path)),
+        Err(SectionFailure::Invalid(_)) => coerced_section::<T>(values),
+    }
+}
+
+// JSON 路径拒绝的取值可能只是需要 config-rs 的类型强制转换，这条回退必须保持同样的 unknown-field fail-closed。
+fn coerced_section<T>(values: &Config) -> Result<T, ConfigError>
+where
+    T: ConfigSection,
+{
+    let value = values
+        .get::<config::Value>(T::NAMESPACE)
+        .map_err(section_error::<T>)?;
+    match tracked_deserialize::<T, _>(value) {
+        Ok(section) => Ok(section),
+        Err(SectionFailure::Unknown(path)) => Err(unknown_field::<T>(&path)),
+        // 只有 Config::get 会把 namespace 补进 config-rs 的错误信息，错误归属靠这条路径保留。
+        Err(SectionFailure::Invalid(_)) => values.get(T::NAMESPACE).map_err(section_error::<T>),
+    }
+}
+
+fn section_error<T>(error: config::ConfigError) -> ConfigError
+where
+    T: ConfigSection,
+{
+    ConfigError::section(T::NAMESPACE, super::error::sanitized(&error))
+}
+
+fn tracked_deserialize<'de, T, D>(deserializer: D) -> Result<T, SectionFailure<D::Error>>
+where
+    T: DeserializeOwned,
+    D: serde::Deserializer<'de>,
+{
     let mut unknown = None;
-    let parsed = serde_ignored::deserialize(value.into_deserializer(), |path| {
+    let parsed = serde_ignored::deserialize(deserializer, |path| {
         if unknown.is_none() {
             unknown = Some(path.to_string());
         }
     });
-    match parsed {
-        Ok(section) => match unknown {
-            Some(path) => Err(ConfigError::section(
-                T::NAMESPACE,
-                format!("unknown typed field `{path}`"),
-            )),
-            None => Ok(section),
-        },
-        Err(_) => values
-            .get(T::NAMESPACE)
-            .map_err(|error| ConfigError::section(T::NAMESPACE, super::error::sanitized(&error))),
+    match (parsed, unknown) {
+        (_, Some(path)) => Err(SectionFailure::Unknown(path)),
+        (Ok(section), None) => Ok(section),
+        (Err(error), None) => Err(SectionFailure::Invalid(error)),
     }
+}
+
+fn unknown_field<T>(path: &str) -> ConfigError
+where
+    T: ConfigSection,
+{
+    ConfigError::section(T::NAMESPACE, format!("unknown typed field `{path}`"))
 }
 
 impl Debug for ConfigRepository {

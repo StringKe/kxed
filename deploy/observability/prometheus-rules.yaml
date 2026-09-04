@@ -77,3 +77,48 @@ groups:
         annotations:
           summary: kxed Livewire forwarding failure ratio exceeds 5 percent
           description: More than 5 percent of forwarded Livewire HTTP or WebSocket operations failed in the last minute. Inspect peer liveness, cluster mesh, and admission budgets.
+
+      - alert: KxedFabricForeignSettle
+        expr: increase(kxed_fabric_foreign_settle_total[5m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed Fabric discarded a settlement from the wrong session
+          description: An inbound Reply, Reject, or AckBatch referenced a correlation id that was not registered on the session it arrived on. Treat this as a protocol violation or a forged settlement attempt and inspect the peer that sent it.
+
+      - alert: KxedFabricGossipAuthReject
+        expr: kxed_fabric_gossip_auth_reject_total > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed Fabric rejected unauthenticated gossip values
+          description: fabric.psk is configured and at least one gossip member published key-value pairs without a valid MAC for one minute. Those members are excluded from membership. Inspect for a PSK mismatch during rollout or for an unauthorised process on the gossip port.
+
+      - alert: KxedPlacementQuorumUndersized
+        expr: kxed_fabric_placement_quorum_undersized == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed placement quorum is not a majority
+          description: fabric.placement.quorum is not greater than half of the live nodes, so a symmetric partition can elect two owners for the same entity. Raise fabric.placement.quorum above half of the deployed replica count.
+
+      - alert: KxedPlacementUnavailable
+        expr: kxed_placement_readiness == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed placement surface is unavailable
+          description: This process hosts residents and its placement view has been degraded past the readiness window, so every Resident call returns Unavailable. Inspect fabric.psk agreement, placement quorum, tasks.execution, and gossip convergence.
+
+      # reason 标签是处置入口，所以告警建在 _reason 序列上而不是 kxed_placement_degraded。
+      - alert: KxedPlacementDegraded
+        expr: kxed_placement_degraded_reason == 1
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed placement view has been degraded for two minutes ({{ $labels.reason }})
+          description: 'Every Resident call on this process returns Unavailable and its HRW Cron schedules stop creating occurrences. reason=quorum means fewer members publish this projection digest than fabric.placement.quorum requires, so inspect gossip convergence, fabric.psk agreement, and the replica count behind the quorum. reason=empty means no live member advertises both resident hosting and tasks.execution. reason=over_limit means the cluster exceeded the 32 node ceiling.'

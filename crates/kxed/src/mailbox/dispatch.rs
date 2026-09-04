@@ -39,7 +39,7 @@ pub(crate) fn initialize_dispatch_registry() {
     LazyLock::force(&DISPATCH_REGISTRY);
 }
 
-pub(super) fn dispatch_registration(kind: u16) -> Option<&'static DispatchReg> {
+pub(crate) fn dispatch_registration(kind: u16) -> Option<&'static DispatchReg> {
     DISPATCH_REGISTRY.get(&kind).copied()
 }
 

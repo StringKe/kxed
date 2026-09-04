@@ -34,6 +34,9 @@ pub(crate) struct Field {
     pub wrapper_data: Closure<String>,
     pub visible: Closure<bool>,
     pub alpine: Vec<(Closure<String>, Closure<String>)>,
+    /// 敏感字段不进 store 快照也不带 restore 标记：一次重挂就会把明文写进 DOM，
+    /// 再经浏览器脏值回传灌回 field_store。
+    pub sensitive: bool,
     pub assets: Assets,
 }
 
@@ -76,6 +79,7 @@ impl Field {
             wrapper_data: Closure::value("{}".to_string()),
             visible: Closure::value(true),
             alpine: Vec::new(),
+            sensitive: false,
             assets: Assets::default(),
         }
     }

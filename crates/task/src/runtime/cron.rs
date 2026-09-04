@@ -6,20 +6,27 @@ use crate::{CronCancelOutcome, TaskId, TaskOptions};
 use bytes::Bytes;
 use std::any::TypeId;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU8};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::SystemTime;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
 mod admission;
+mod admit;
 mod handoff;
 mod owner;
 mod record;
 #[cfg(test)]
 mod tests;
 pub(crate) use admission::admit_occurrence;
-pub(crate) use handoff::{send_handoff, HandoffIntent, SeenHandoffReply, SeenHandoffRequest};
+pub(crate) use admit::{
+    announce_new_schedule, announce_owned_templates, CronAdmitReply, CronAdmitRequest,
+    CronTemplateSnapshot,
+};
+pub(crate) use handoff::{
+    deliver_handoff, send_handoff, HandoffIntent, SeenHandoffReply, SeenHandoffRequest,
+};
 pub(crate) use record::initial_occurrence;
 
 /// seen window 容量：与 `docs/SPEC.md` 承诺的 8 一致，`record.rs` 的接纳前查重
@@ -31,6 +38,9 @@ pub(crate) struct CronRuntime {
     schedule_slots: Arc<Semaphore>,
     template_bytes: BytePool,
     occurrence_slots: Arc<Semaphore>,
+    /// 重宣告在全部 schedule 上轮转，单轮只取 `cron_scan_limit` 条，
+    /// schedule 数与成员数相乘不会把 mesh 打满。
+    announce_cursor: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -50,6 +60,8 @@ pub(crate) struct CronRecord {
     pub identity: &'static str,
     pub version: u32,
     pub type_id: TypeId,
+    /// 归一化后的 cron 表达式，重宣告时按原样发出，接收侧据它派生同一个 id。
+    pub expression: Arc<str>,
     cancelled: AtomicBool,
     cancel_notify: Notify,
     /// `owner.rs` 用它检测 `Owned <-> Foreign` 翻转：0 = 尚未观测过，
@@ -65,6 +77,10 @@ struct CronRecordState {
     schedule: cron::Schedule,
     next_system: Option<SystemTime>,
     next_due: Option<Instant>,
+    /// placement 判定为 `Unavailable` 时把这条 record 的下一次扫描推后到这里。
+    /// 不推进 cursor（fail-closed 要求），只让主循环退避：否则 `next_due` 永远
+    /// 停在过去，`sleep_until` 立即返回，调度循环会占满一个核心。
+    placement_retry: Option<Instant>,
     template: Option<CronTemplate>,
     seen: VecDeque<CronOccurrenceId>,
     occurrences: VecDeque<OccurrenceRef>,
@@ -96,6 +112,7 @@ pub(crate) struct NewCronRecord {
     pub identity: &'static str,
     pub version: u32,
     pub type_id: TypeId,
+    pub expression: Arc<str>,
     pub schedule: cron::Schedule,
     pub next_system: SystemTime,
     pub next_due: Instant,
@@ -127,6 +144,7 @@ impl CronRuntime {
             schedule_slots: Arc::new(Semaphore::new(schedules)),
             template_bytes: BytePool::new(template_bytes),
             occurrence_slots: Arc::new(Semaphore::new(occurrences)),
+            announce_cursor: AtomicUsize::new(0),
         })
     }
 
@@ -165,6 +183,7 @@ impl CronRuntime {
             identity: new.identity,
             version: new.version,
             type_id: new.type_id,
+            expression: new.expression,
             cancelled: AtomicBool::new(false),
             cancel_notify: Notify::new(),
             last_ownership: AtomicU8::new(0),
@@ -174,6 +193,7 @@ impl CronRuntime {
                 schedule: new.schedule,
                 next_system: Some(new.next_system),
                 next_due: Some(new.next_due),
+                placement_retry: None,
                 template: Some(CronTemplate {
                     payload: new.payload,
                     runner: new.runner,
@@ -276,6 +296,9 @@ impl CronRuntime {
     ) -> bool {
         let mut state = self.lock();
         if state.occurrences.contains_key(&entry.id) {
+            // 这个 occurrence TaskId 已经登记过：不能再 commit 一次，但也不能留下
+            // `admitting = true` 的悬挂状态，否则这条 schedule 从此不再 due。
+            pending.record.abandon();
             return true;
         }
         let committed = pending.record.commit(pending, entry.id);

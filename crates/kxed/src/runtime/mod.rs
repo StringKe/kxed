@@ -7,6 +7,7 @@ mod kernel;
 mod lifecycle;
 pub(crate) mod metrics;
 mod operations;
+mod placement;
 mod public_config;
 #[path = "drop.rs"]
 mod runtime_drop;

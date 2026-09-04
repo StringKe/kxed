@@ -9,8 +9,8 @@ use crate::metrics::{MailboxRejectReason, NotifyDropReason, ReleaseOutcome};
 use crate::placement::Locate;
 use crate::table::{ResidentEnvelope, ResidentKey, ResidentTable};
 use crate::wire::{
-    self, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame, ResidentReleaseReply,
-    MAX_PAYLOAD,
+    self, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame, ResidentReleaseOutcome,
+    ResidentReleaseReply, MAX_PAYLOAD,
 };
 use crate::{Resident, ResidentFuture, ResidentId};
 use bytes::Bytes;
@@ -103,14 +103,21 @@ pub async fn dispatch_call(service: Arc<ResidentService>, payload: Bytes) -> Byt
 /// `KIND_RESIDENT_RELEASE` 的 owner 侧入口。
 #[doc(hidden)]
 pub async fn dispatch_release(service: Arc<ResidentService>, payload: Bytes) -> Bytes {
+    let fence = service.fence().high_water();
     let frame: ResidentReleaseFrame = match wire::decode_bounded(&payload) {
         Ok(frame) => frame,
-        Err(_) => return encode_release(&ResidentReleaseReply::Absent),
+        Err(_) => return encode_release(&absent(fence)),
     };
     match crate::declaration::lookup(frame.kind) {
         Some(entry) => entry.erased.release(service, frame.id).await,
-        None => encode_release(&ResidentReleaseReply::Absent),
+        None => encode_release(&absent(fence)),
     }
+}
+
+/// 「本机没有这个实体」的应答仍然携带 fence 高水位：本机可能刚刚才把它停用，
+/// 接管方必须拿到这个值才能发出更大的 fence。
+fn absent(fence: u64) -> ResidentReleaseReply {
+    ResidentReleaseReply::new(ResidentReleaseOutcome::Absent, fence)
 }
 
 pub(super) fn lookup_versioned(
@@ -151,6 +158,9 @@ pub(crate) async fn accept_call<R: Resident>(
         Err(RouteError::Resident(ResidentError::NotRegistered)) => {
             return ResidentCallReply::NotRegistered
         }
+        // 容量类拒绝不是「不是 owner」：折成 `NotOwner` 会让调用方按同一份视
+        // 图把重定向预算全部耗光，最终得到 `Unavailable` 而不是可区分的 `Busy`。
+        Err(RouteError::Resident(ResidentError::Busy)) => return ResidentCallReply::Busy,
         // `Bootstrapping` 与其余 `ResidentError` 一样回 `NotOwner`：远端调用
         // 方有自己的重定向预算，会照常重试，不需要本机在这里挂起连接等待。
         Err(_) => return ResidentCallReply::NotOwner,
@@ -254,7 +264,7 @@ pub(crate) async fn accept_release<R: Resident>(
     let table = service.table();
     let Some(handle) = table.get(&key, &digest) else {
         service.metrics().record_release(ReleaseOutcome::Absent);
-        return ResidentReleaseReply::Absent;
+        return absent(service.fence().high_water());
     };
     let now = tokio::time::Instant::now();
     if matches!(
@@ -264,18 +274,27 @@ pub(crate) async fn accept_release<R: Resident>(
         Locate::Local(_)
     ) {
         service.metrics().record_release(ReleaseOutcome::Retained);
-        return ResidentReleaseReply::Retained;
+        return reply_with_fence(service, ResidentReleaseOutcome::Retained);
     }
     handle.relocate.notify_one();
     let release_timeout = service.settings().placement_release_timeout;
     match tokio::time::timeout(release_timeout, table.wait_absent(&key, &digest)).await {
         Ok(()) => {
             service.metrics().record_release(ReleaseOutcome::Released);
-            ResidentReleaseReply::Released
+            reply_with_fence(service, ResidentReleaseOutcome::Released)
         }
         Err(_elapsed) => {
             service.metrics().record_release(ReleaseOutcome::Busy);
-            ResidentReleaseReply::Busy
+            reply_with_fence(service, ResidentReleaseOutcome::Busy)
         }
     }
+}
+
+/// fence 高水位在停用完成之后才读：这样它必然覆盖本机对该实体发放过的最后
+/// 一个 fence，接管方 `max + 1` 之后的写入一定赢过前任的任何迟到写入。
+fn reply_with_fence(
+    service: &Arc<ResidentService>,
+    outcome: ResidentReleaseOutcome,
+) -> ResidentReleaseReply {
+    ResidentReleaseReply::new(outcome, service.fence().high_water())
 }

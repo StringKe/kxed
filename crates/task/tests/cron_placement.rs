@@ -4,6 +4,7 @@ use kxed_task::{
     CronHandoffError, CronHandoffFuture, CronOccurrenceCursor, CronOwnership, CronPlacement,
     CronSchedule, InstalledTaskAdapter, TaskService, TaskSettings,
 };
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use support::{options, settle, EchoTask};
@@ -167,32 +168,6 @@ async fn unavailable_ownership_neither_triggers_nor_advances() {
     service.shutdown().await.unwrap();
 }
 
-/// `scheduling_enabled = false`：`schedule_cron` 仍然正常返回 handle，本进程
-/// 从不触发，但 cursor 仍然前进（`skipped` 计数上涨）。
-#[tokio::test(start_paused = true)]
-async fn scheduling_disabled_never_triggers_but_still_advances() {
-    let mut disabled = settings();
-    disabled.scheduling_enabled = false;
-    let service = TaskService::new(disabled).unwrap();
-    service.register_normal::<EchoTask>().unwrap();
-    let before = occurrence_total(&service.render_metrics(), "skipped");
-    let cron = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
-        .await
-        .unwrap();
-
-    tokio::time::advance(Duration::from_secs(2)).await;
-    settle().await;
-
-    assert!(cron
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
-    assert!(occurrence_total(&service.render_metrics(), "skipped") > before);
-    service.shutdown().await.unwrap();
-}
-
 /// owner 侧落后超过 `cron_catch_up_limit` 个 instant：直接跳到 `next_after(now)`
 /// 而不是逐个补跑，第一次真正触发的 occurrence 必须锚定在跳跃之后，而不是
 /// 积压开始的那个最早 instant。
@@ -283,4 +258,60 @@ async fn same_schedule_id_triggers_only_on_the_owning_process() {
         .is_empty());
     owner.shutdown().await.unwrap();
     non_owner.shutdown().await.unwrap();
+}
+
+/// 归属判定长期 `Unavailable` 时 due 时间不能停在原地：那会让调度器主循环
+/// 每一轮都立刻重新判定同一条 record，把一个 CPU 烧满而不产生任何进展。
+struct CountingPlacement(Arc<AtomicUsize>);
+
+impl CronPlacement for CountingPlacement {
+    fn ownership(&self, _schedule: &[u8; 16]) -> CronOwnership {
+        self.0.fetch_add(1, Ordering::AcqRel);
+        CronOwnership::Unavailable
+    }
+
+    fn send_seen_handoff(
+        &self,
+        _schedule: &[u8; 16],
+        _payload: bytes::Bytes,
+        _deadline: Duration,
+    ) -> CronHandoffFuture {
+        Box::pin(async { Err(CronHandoffError::Unreachable) })
+    }
+}
+
+#[tokio::test]
+async fn unavailable_ownership_backs_off_instead_of_spinning() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let service = TaskService::with_adapter_and_placement(
+        settings(),
+        InstalledTaskAdapter::local().inner(),
+        Arc::new(CountingPlacement(calls.clone())),
+    )
+    .unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    service
+        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .await
+        .unwrap();
+
+    // 先等第一次判定发生（并行构建下调度器可能迟迟拿不到 CPU），再在一个固定
+    // 窗口里量重判频率：退避成立时这个窗口里只该有个位数次重判。
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while calls.load(Ordering::Acquire) == 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "退避不等于放弃：必须继续周期性重新判定归属"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let baseline = calls.load(Ordering::Acquire);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let observed = calls.load(Ordering::Acquire) - baseline;
+    assert!(
+        observed <= 20,
+        "quorum 不成立时 500ms 内重判 {observed} 次，说明没有退避而是在空转"
+    );
+    service.shutdown().await.unwrap();
 }

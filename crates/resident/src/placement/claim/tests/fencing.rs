@@ -1,0 +1,106 @@
+//! fence 的跨节点合同：接管方必须吸收前任回报的 fence 高水位，且租约在静默期
+//! 里失效过一次时整轮握手作废——那段缺席时间里别的进程完全可能已经接管。
+
+use super::super::*;
+use super::{fast_settings, node, room_key, ScriptedRelease};
+use crate::table::{ClaimAdmission, ResidentTable};
+use std::sync::atomic::AtomicUsize;
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
+    const PREDECESSOR_FENCE: u64 = u64::MAX / 2;
+    let handler = Arc::new(ScriptedRelease {
+        calls: Arc::new(AtomicUsize::new(0)),
+        script: vec![ResidentReleaseOutcome::Released],
+        fence: PREDECESSOR_FENCE,
+    });
+    let fabric = FabricHandle::local_only(handler).await;
+    let local = node(1);
+    let predecessor = fabric.local_id();
+    let placement = Arc::new(PlacementState::clustered(local, Instant::now()));
+    let view = PlacementView::build(
+        local,
+        &placement.view(),
+        &[(local, 1), (predecessor, 1)],
+        false,
+        Instant::now(),
+    );
+    placement.publish(view);
+    let table = Arc::new(ResidentTable::new(4, 4_096));
+    let key = room_key();
+    let fence = Arc::new(FenceSource::new());
+    assert!(fence.next() < PREDECESSOR_FENCE);
+    let stamp = stamp_of(&placement);
+    let ttl = takeover_window(&fast_settings());
+    assert!(matches!(
+        table.claim_begin(&key, stamp, Instant::now(), ttl),
+        ClaimAdmission::Started
+    ));
+
+    run_handshake(
+        fabric,
+        placement.clone(),
+        table.clone(),
+        fence.clone(),
+        key.clone(),
+        fast_settings(),
+    )
+    .await;
+
+    // 前任的 fence 可以比本机刚发放的还大（它启动更早，或在同一秒里发放过很
+    // 多次）；接管方必须吸收它的高水位，否则新 owner 的写入会被业务的乐观锁
+    // 永久拒绝。
+    assert!(fence.next() > PREDECESSOR_FENCE);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lease_lapse_during_the_quiet_period_abandons_the_handshake() {
+    let handler = Arc::new(ScriptedRelease {
+        calls: Arc::new(AtomicUsize::new(0)),
+        script: vec![ResidentReleaseOutcome::Absent],
+        fence: 0,
+    });
+    let fabric = FabricHandle::local_only(handler).await;
+    let local = node(1);
+    let predecessor = fabric.local_id();
+    let placement = Arc::new(PlacementState::clustered(local, Instant::now()));
+    let view = PlacementView::build(
+        local,
+        &placement.view(),
+        &[(local, 1), (predecessor, 1)],
+        false,
+        Instant::now(),
+    );
+    placement.publish(view);
+    placement.refresh_lease(Instant::now(), Duration::from_millis(10));
+    let stamp = stamp_of(&placement);
+    let table = Arc::new(ResidentTable::new(4, 4_096));
+    let key = room_key();
+    let ttl = takeover_window(&fast_settings());
+    assert!(matches!(
+        table.claim_begin(&key, stamp, Instant::now(), ttl),
+        ClaimAdmission::Started
+    ));
+    let handshake = tokio::spawn(run_handshake(
+        fabric,
+        placement.clone(),
+        table.clone(),
+        Arc::new(FenceSource::new()),
+        key.clone(),
+        fast_settings(),
+    ));
+
+    // 冻结恢复：视图指纹与 epoch 都没变，只有租约代次前进了——而缺席的这段
+    // 时间里别的进程完全可能已经接管本机的实体。
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let resumed = Instant::now();
+    assert!(placement.lease_lapsed(resumed));
+    placement.refresh_lease(resumed, Duration::from_secs(30));
+    handshake.await.expect("handshake task");
+
+    assert_eq!(placement.metrics().snapshot().claim_stale, 1);
+    assert!(matches!(
+        table.claim_begin(&key, stamp_of(&placement), Instant::now(), ttl),
+        ClaimAdmission::Started
+    ));
+}

@@ -117,7 +117,7 @@ test('capture without a store block still remounts with DOM dirty values', () =>
   const capture = captureFormState(new FakeRoot(null, [dirty]), [], restoreLimits())
   assert.deepEqual(capture.updates, [{ path: 'field:name', value: 'Alice' }])
   const empty = captureFormState(new FakeRoot(null, []), [], restoreLimits())
-  assert.deepEqual(empty, { updates: [], truncated: [] })
+  assert.deepEqual(empty, { updates: [], truncated: [], storeTruncated: false })
 })
 
 test('capture reads radio groups, checkbox arrays and combobox hidden values', () => {
@@ -170,4 +170,14 @@ test('restore limits fall back to safe defaults and derive the byte budget', () 
   assert.deepEqual(restoreLimits(), { operations: 128, requestBytes: 48 * 1024 })
   assert.deepEqual(restoreLimits(64, 65536), { operations: 64, requestBytes: 49152 })
   assert.deepEqual(restoreLimits(Number.NaN, -1), { operations: 128, requestBytes: 48 * 1024 })
+})
+
+test('capture surfaces the server side store truncation marker', () => {
+  const root = new FakeRoot({ name: 'alice' }, [])
+  root.getAttribute = (name) => (name === 'data-livewire-store-truncated' ? '1' : null)
+  const capture = captureFormState(root, [], restoreLimits())
+  assert.equal(capture.storeTruncated, true)
+  assert.deepEqual(capture.updates, [{ path: 'field:name', value: 'alice' }])
+  const intact = captureFormState(new FakeRoot({ name: 'alice' }, []), [], restoreLimits())
+  assert.equal(intact.storeTruncated, false)
 })

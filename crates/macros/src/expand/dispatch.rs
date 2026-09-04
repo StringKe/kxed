@@ -1,12 +1,13 @@
-use crate::support::{facade_path, reject_arguments};
+use crate::support::facade_path;
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
-use syn::{parse_macro_input, FnArg, ItemFn, Pat, PatType};
+use syn::{parse_macro_input, FnArg, ItemFn, LitInt, Pat, PatType};
 
-pub(crate) fn expand(_attr: TokenStream, item: TokenStream) -> TokenStream {
-    if let Some(error) = reject_arguments(_attr, "dispatch") {
-        return error;
-    }
+pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let explicit_kind = match parse_kind(attr) {
+        Ok(kind) => kind,
+        Err(error) => return error.to_compile_error().into(),
+    };
     let facade = match facade_path() {
         Ok(path) => path,
         Err(error) => return error,
@@ -63,7 +64,10 @@ pub(crate) fn expand(_attr: TokenStream, item: TokenStream) -> TokenStream {
     }
     let name = &sig.ident;
     let identity = quote! { concat!(module_path!(), "::", stringify!(#name)) };
-    let kind = quote! { #kxed::__task_kind_of(#identity) };
+    let kind = match explicit_kind {
+        Some(kind) => quote! { #kind },
+        None => quote! { #kxed::__task_kind_of(#identity) },
+    };
     let local_name = format_ident!("__kxed_local_{name}");
     let reg_fn = format_ident!("__kxed_dispatch_{name}");
     let kind_const = format_ident!("__KXED_DISPATCH_KIND_{}", name.to_string().to_uppercase());
@@ -180,6 +184,32 @@ pub(crate) fn expand(_attr: TokenStream, item: TokenStream) -> TokenStream {
         }
     };
     expanded.into()
+}
+
+/// `#[dispatch]`、`#[task]` 与 `#[resident]` 共用同一张 u16 kind 表，派生 kind
+/// 碰撞时改函数名会连带改掉调用点，所以这里和 `#[task]` 一样支持显式 kind。
+fn parse_kind(attr: TokenStream) -> syn::Result<Option<u16>> {
+    if attr.is_empty() {
+        return Ok(None);
+    }
+    let mut kind = None;
+    let parser = syn::meta::parser(|meta| {
+        if !meta.path.is_ident("kind") {
+            return Err(meta.error("unsupported #[dispatch] argument"));
+        }
+        if kind.is_some() {
+            return Err(meta.error("duplicate #[dispatch] kind"));
+        }
+        let value: LitInt = meta.value()?.parse()?;
+        kind = Some(
+            value
+                .base10_parse::<u16>()
+                .map_err(|_| syn::Error::new_spanned(value, "invalid #[dispatch] kind"))?,
+        );
+        Ok(())
+    });
+    syn::parse::Parser::parse(parser, attr)?;
+    Ok(kind)
 }
 
 fn dispatch_result_types(output: &syn::ReturnType) -> Option<(&syn::Type, &syn::Type)> {

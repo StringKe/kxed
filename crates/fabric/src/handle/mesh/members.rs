@@ -13,7 +13,16 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
         .metrics
         .live_nodes
         .store(observed.observed_nodes as u64, Ordering::Relaxed);
+    handle
+        .inner
+        .metrics
+        .gossip_auth_reject
+        .store(observed.auth_rejects, Ordering::Relaxed);
+    if !next.peers.is_empty() {
+        handle.inner.observed_peers.store(true, Ordering::Release);
+    }
     let observed_nodes = observed.observed_nodes;
+    record_quorum_fit(handle, observed_nodes);
     let over_capacity = observed_nodes > MAX_NODES;
     let was_over_capacity = handle
         .inner
@@ -115,6 +124,34 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
 
     for session in retired {
         retire_session(&handle.inner, session);
+    }
+}
+
+/// quorum 只有在超过活节点数的一半时才能保证唯一 owner。配置层只知道本机
+/// seeds，比不了实际规模，所以在这里按每 tick 的活节点数给出可观测信号。
+fn record_quorum_fit(handle: &FabricHandle, observed_nodes: usize) {
+    let undersized = observed_nodes > 1 && handle.inner.placement_quorum <= observed_nodes / 2;
+    let was_undersized = handle
+        .inner
+        .quorum_undersized
+        .swap(undersized, Ordering::AcqRel);
+    handle
+        .inner
+        .metrics
+        .placement_quorum_undersized
+        .store(u64::from(undersized), Ordering::Relaxed);
+    if undersized && !was_undersized {
+        tracing::error!(
+            quorum = handle.inner.placement_quorum,
+            nodes = observed_nodes,
+            "fabric.placement.quorum is not a majority of the live nodes; a symmetric partition can elect two owners"
+        );
+    } else if !undersized && was_undersized {
+        tracing::info!(
+            quorum = handle.inner.placement_quorum,
+            nodes = observed_nodes,
+            "fabric.placement.quorum is a majority again"
+        );
     }
 }
 

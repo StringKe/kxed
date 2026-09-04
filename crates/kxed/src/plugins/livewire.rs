@@ -22,7 +22,8 @@ pub use kxed_livewire::{
 };
 
 use crate::plugin::{
-    HttpStage, Plugin, PluginBuild, PluginDrain, PluginFuture, PluginShutdown, PluginStart,
+    HttpStage, Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture, PluginShutdown,
+    PluginStart,
 };
 use crate::runtime::LivewireSection;
 use crate::{FabricHandle, Identity, NodeCapabilities, PluginRoutes};
@@ -35,6 +36,7 @@ mod assets;
 mod errors;
 pub(crate) mod fanout;
 mod forward;
+mod hardening;
 mod http;
 pub(crate) mod notify;
 mod placement;
@@ -118,6 +120,14 @@ impl Default for LivewirePlugin {
 }
 
 impl Plugin for LivewirePlugin {
+    /// 官方 HTTP 加固策略先于 Livewire 生效：CSP 与 body limit 的交叉校验必须
+    /// 读到已解析的策略，顺序反了就只能读到默认值。
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        #[cfg(feature = "security")]
+        dependencies.after::<kxed_plugin_security::SecurityPlugin>();
+        let _ = dependencies;
+    }
+
     fn build(&mut self, ctx: &mut PluginBuild) -> crate::plugin::PluginResult {
         validate_endpoint(&self.endpoint)?;
         self.runtime.config().validate()?;
@@ -163,6 +173,12 @@ impl Plugin for LivewirePlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let runtime = ctx.state::<LivewireRuntime>()?;
+            hardening::validate_http_hardening(
+                &ctx.app_state(),
+                ctx.config_repository()?.as_ref(),
+                &self.endpoint,
+                &runtime.config(),
+            )?;
             let fabric = ctx.state::<FabricHandle>()?.as_ref().clone();
             let section = ctx.config::<LivewireSection>()?;
             let clustered = fabric.is_clustered();
@@ -170,6 +186,12 @@ impl Plugin for LivewirePlugin {
             let forward_on = section.forward().enabled.resolve(clustered);
             runtime.recovery(recovery);
             let forward_section = section.forward();
+            // 两个限额只有这里拿得到：不注入 engine 就永远停在构造期默认值上，
+            // 配置项与它的范围校验都会变成空承诺。
+            runtime.host_limits(
+                section.recovery().max_store_bytes,
+                forward_section.max_pending_uploads,
+            );
             let forward = if forward_on {
                 let forwarder = LivewireForward::new(
                     fabric.clone(),
@@ -185,6 +207,7 @@ impl Plugin for LivewirePlugin {
                     forward_section.max_channels,
                     forward_section.max_attachments,
                     forward_section.connection_ttl,
+                    forward_section.trusted_proxy.trusts_forwarded(),
                 );
                 runtime.addressing(forwarder.addressing());
                 runtime.prewarm_assets();

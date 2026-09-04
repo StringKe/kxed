@@ -11,6 +11,9 @@ pub enum CronScheduleError {
     InvalidOptions(TaskOptionsError),
     AdmissionTimeout,
     Serialization,
+    /// 本进程没有 scheduling 资格，且集群里没有任何成员接纳这条 schedule：
+    /// 它不可能有 owner，返回 Ok 等于交出一个永不触发的 handle。
+    NoScheduler,
 }
 
 impl Display for CronScheduleError {
@@ -25,6 +28,7 @@ impl Display for CronScheduleError {
                 Self::TooLarge => "Cron schedule declaration exceeds its capacity",
                 Self::AdmissionTimeout => "Cron schedule admission timed out",
                 Self::Serialization => "Cron template serialization failed",
+                Self::NoScheduler => "no process in the cluster can own this Cron schedule",
                 Self::InvalidSchedule(_) | Self::InvalidOptions(_) => unreachable!(),
             }),
         }

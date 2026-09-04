@@ -95,10 +95,11 @@ impl PluginHealth {
     }
 
     pub fn ready(&self) {
+        // failure_count 必须在 transition 锁内读，否则并发 fail() 的终局失败会被 probe 恢复重新打开 admission
+        let mut state = self.admission.transition.lock();
         if self.failure_count.load(Ordering::Acquire) != 0 {
             return;
         }
-        let mut state = self.admission.transition.lock();
         if !self.ready.swap(true, Ordering::AcqRel) {
             state.unready = state.unready.saturating_sub(1);
         }
@@ -276,5 +277,36 @@ mod tests {
         health.ready();
         assert!(!readiness.is_ready());
         assert_eq!(health.failures(), vec!["probe task exited"]);
+    }
+
+    #[test]
+    fn concurrent_probe_recovery_never_reopens_admission_after_a_terminal_failure() {
+        for _ in 0..512 {
+            let readiness = PluginReadiness::default();
+            let health = readiness.health("database");
+            readiness.install(vec![health.clone()]);
+            health.ready();
+            assert!(readiness.set_accepting(true));
+            health.not_ready("probe unavailable");
+
+            let barrier = Arc::new(std::sync::Barrier::new(2));
+            std::thread::scope(|scope| {
+                let start = barrier.clone();
+                let recovering = health.clone();
+                scope.spawn(move || {
+                    start.wait();
+                    recovering.ready();
+                });
+                let start = barrier.clone();
+                let failing = health.clone();
+                scope.spawn(move || {
+                    start.wait();
+                    failing.fail("worker task exited");
+                });
+            });
+
+            assert!(!health.is_ready());
+            assert!(!readiness.is_ready());
+        }
     }
 }

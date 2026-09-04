@@ -133,3 +133,80 @@ async fn two_real_processes_converge_on_one_projection_and_meet_quorum() {
     .expect("surviving process must fall back to degraded once it is alone");
     first.shutdown().await;
 }
+
+/// 配置层只看得到本机 seeds，比不了实际规模。运行期发现 quorum 已经不是多数派
+/// 时必须有可观测信号，否则 5+5 对称分区会在两侧各选出一个 owner 而无人知情。
+#[tokio::test]
+async fn quorum_below_half_of_the_live_nodes_is_reported() {
+    let handle = hosting_handle_with_quorum(1).await;
+    assert!(!handle.placement_quorum_undersized());
+    assert_eq!(
+        handle
+            .metrics()
+            .placement_quorum_undersized
+            .load(Ordering::Relaxed),
+        0
+    );
+
+    let peers: Vec<LivePeer> = (20..24)
+        .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
+        .collect();
+    update_test_members(&handle, &peers);
+    assert_eq!(handle.placement_quorum(), 1);
+    assert!(handle.placement_quorum_undersized());
+    assert_eq!(
+        handle
+            .metrics()
+            .placement_quorum_undersized
+            .load(Ordering::Relaxed),
+        1
+    );
+
+    update_test_members(&handle, &[]);
+    assert!(!handle.placement_quorum_undersized());
+}
+
+#[tokio::test]
+async fn a_majority_quorum_is_never_reported_as_undersized() {
+    let handle = hosting_handle_with_quorum(3).await;
+    let peers: Vec<LivePeer> = (20..24)
+        .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
+        .collect();
+    update_test_members(&handle, &peers);
+    assert!(!handle.placement_quorum_undersized());
+}
+
+/// `fabric.seeds` 为空却被别的进程当 seed 的进程也在集群里。`in_cluster()`
+/// 一旦观察到远端成员就永久成立，上层不得再走单进程捷径。
+#[tokio::test]
+async fn in_cluster_latches_once_a_remote_member_is_observed() {
+    let handle = hosting_handle_with_quorum(1).await;
+    assert!(!handle.is_clustered());
+    assert!(!handle.in_cluster());
+
+    update_test_members(
+        &handle,
+        &[live_peer(20, 1, NodeCapabilities::TASK_EXECUTION)],
+    );
+    assert!(handle.in_cluster());
+    assert!(!handle.is_clustered(), "seeds 仍为空");
+
+    update_test_members(&handle, &[]);
+    assert!(
+        handle.in_cluster(),
+        "对端离开后不得退回单进程判定，否则接管门控会被永久关掉"
+    );
+}
+
+/// seeds 非空的进程在观察到任何对端之前就必须按集群处理。
+#[tokio::test]
+async fn in_cluster_is_true_from_configuration_alone() {
+    let mut config = FabricConfig::with_ephemeral_ports().expect("cluster config");
+    config.seeds = vec!["127.0.0.1:1".to_string()];
+    config.placement_quorum = 2;
+    let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
+        .await
+        .expect("clustered fabric");
+    assert!(handle.is_clustered());
+    assert!(handle.in_cluster());
+}

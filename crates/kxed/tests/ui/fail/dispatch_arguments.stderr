@@ -1,4 +1,4 @@
-error: #[dispatch] does not accept arguments
+error: unsupported #[dispatch] argument
  --> tests/ui/fail/dispatch_arguments.rs:3:12
   |
 3 | #[dispatch(unexpected)]

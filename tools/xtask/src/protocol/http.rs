@@ -12,7 +12,7 @@ const MAX_HTTP_RESPONSE_BYTES: u64 = 2 * 1_024 * 1_024;
 
 pub fn check(options: &Options) -> Result<()> {
     retry("HTTP readiness", Duration::from_secs(30), || {
-        let response = request(options, "GET", "/readyz", None)?;
+        let response = operations(options, "/readyz")?;
         ensure!(
             response.status == 200,
             "readiness returned {}",
@@ -21,6 +21,7 @@ pub fn check(options: &Options) -> Result<()> {
         ensure!(response.body == b"ready", "unexpected readiness body");
         Ok(())
     })?;
+    check_operations_isolation(options)?;
     let root = ok(options, "GET", "/", None)?;
     ensure!(
         contains(&root, b"HTTP + WebSocket + TCP + UDP + Task + Event"),
@@ -89,9 +90,33 @@ fn check_jobs(options: &Options) -> Result<()> {
     Ok(())
 }
 
+/// 配了独立运维端口的进程会把三个 ops endpoint 从公网 router 上摘掉；只有公网真的
+/// 不再作答，端口隔离才成立，否则 `/metrics` 仍然跟着业务面走进 LB。
+fn check_operations_isolation(options: &Options) -> Result<()> {
+    if options.management_port.is_none() {
+        return Ok(());
+    }
+    for path in ["/healthz", "/readyz", "/metrics"] {
+        let response = request(options, "GET", path, None)?;
+        ensure!(
+            response.status == 404,
+            "public listener still served {path} with {}",
+            response.status
+        );
+    }
+    Ok(())
+}
+
+fn operations(options: &Options, path: &str) -> Result<Response> {
+    match options.management_port {
+        Some(port) => request_to(&options.host, port, &options.http_host, "GET", path, None),
+        None => request(options, "GET", path, None),
+    }
+}
+
 fn check_metrics(options: &Options) -> Result<()> {
-    let response = request(options, "GET", "/metrics", None)?;
-    if options.public_metrics_denied {
+    let response = operations(options, "/metrics")?;
+    if options.public_metrics_denied && options.management_port.is_none() {
         ensure!(
             matches!(response.status, 403 | 404),
             "public metrics returned {}",
@@ -131,7 +156,13 @@ fn check_metrics(options: &Options) -> Result<()> {
 
 pub fn check_cron(options: &Options) -> Result<()> {
     retry("Cron fire", Duration::from_secs(35), || {
-        let metrics = ok(options, "GET", "/metrics", None)?;
+        let response = operations(options, "/metrics")?;
+        ensure!(
+            response.status == 200,
+            "metrics returned {}",
+            response.status
+        );
+        let metrics = response.body;
         let value = metric_value(&metrics, "full_backend_audit_events_total")
             .or_else(|_| metric_value(&metrics, "kxed_ready"))?;
         ensure!(value > 0.0, "Cron/Task activity counter is {value}");

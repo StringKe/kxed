@@ -32,7 +32,7 @@ require_command kubectl
 require_command cargo
 require_command rg
 
-shell_files=(tests/deploy/*.sh deploy/compose/*.sh deploy/compose/full-stack/*.sh)
+shell_files=(tests/deploy/*.sh deploy/compose/*.sh deploy/compose/*/*.sh)
 bash -n "${shell_files[@]}"
 if command -v shellcheck >/dev/null 2>&1; then
   shellcheck "${shell_files[@]}"
@@ -165,6 +165,14 @@ if rg -n --glob '!static.sh' --glob '!**/target/**' 'TODO|FIXME|PLACEHOLDER|CHAN
   exit 1
 fi
 echo "PASS: deployable assets contain no unfinished markers"
+
+if rg -n --glob '!static.sh' 'KXED__FABRIC__PSK[[:space:]]*[:=][[:space:]]*[^[:space:]]' deploy; then
+  echo "FAIL: the shared Fabric PSK must come from a mounted secret, not an asset literal" >&2
+  exit 1
+fi
+rg -q '^\*$' deploy/compose/split/secrets/.gitignore
+rg -q '^\*$' deploy/compose/full-stack/secrets/.gitignore
+echo "PASS: no deployment asset carries a literal Fabric PSK"
 
 if command -v kubeconform >/dev/null 2>&1; then
   for overlay in "${overlays[@]}"; do

@@ -225,6 +225,7 @@ const TASK_METRIC_SERIES: &[&str] = &[
     "kxed_task_result_read_total",
     "kxed_task_cron_occurrence_total",
     "kxed_task_cron_migration_total",
+    "kxed_task_remote_execute_total",
     "kxed_task_duration_seconds",
 ];
 

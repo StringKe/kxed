@@ -10,6 +10,7 @@ if ! docker compose version >/dev/null 2>&1; then
 fi
 
 "$compose_root/full-stack/prepare-secrets.sh" >/dev/null
+"$compose_root/split/prepare-secrets.sh" >/dev/null
 cargo xtask compose-contract
 
 image="${KXED_IMAGE:-kxed-full-backend:local}"

@@ -24,11 +24,16 @@ impl TaskService {
         self.drain_for(self.inner.settings.control_deadline).await
     }
 
+    /// `timeout` 是 lifecycle 给这一段退出的绝对窗口，直接使用；
+    /// `control_deadline` 只约束单条 `TaskService` 控制调用（无参 `drain` /
+    /// `shutdown`），不再二次截断整体退出预算。
     pub async fn drain_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
+        let deadline = Instant::now() + timeout;
+        self.inner.runtime.set_drain_deadline(deadline);
+        self.handoff_owned_schedules(deadline).await;
         self.close_external();
         self.inner.runtime.draining.store(true, Ordering::Release);
         self.inner.runtime.notify.notify_one();
-        let deadline = Instant::now() + timeout.min(self.inner.settings.control_deadline);
         loop {
             let idle = self.inner.runtime.idle.notified();
             if self.inner.runtime.inflight.load(Ordering::Acquire) == 0 {
@@ -46,10 +51,11 @@ impl TaskService {
     }
 
     pub async fn shutdown_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
+        let deadline = Instant::now() + timeout;
+        self.handoff_owned_schedules(deadline).await;
         self.close_external();
         self.inner.runtime.stopping.store(true, Ordering::Release);
         self.inner.runtime.notify.notify_one();
-        let deadline = Instant::now() + timeout.min(self.inner.settings.control_deadline);
         let result = self.wait_scheduler(deadline).await;
         if result.is_err() {
             self.inner.abort_scheduler().await;

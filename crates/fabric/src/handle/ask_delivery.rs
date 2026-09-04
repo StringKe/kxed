@@ -62,7 +62,14 @@ impl FabricHandle {
             .map(|session| session.reserve_app(encoded_envelope_parts_len(&parts)))
             .transpose()
             .map_err(AskErr::from)?;
-        let receiver = match self.inner.asks.insert(corr, peer, deadline) {
+        let owner = match (peer, remote_session.as_ref()) {
+            (Some(peer), Some(session)) => AskOwner::Session {
+                peer,
+                route: session.route_token(),
+            },
+            _ => AskOwner::Local,
+        };
+        let receiver = match self.inner.asks.insert(corr, owner, deadline) {
             Ok(receiver) => PendingAsk::new(
                 self.inner.asks.clone(),
                 corr,

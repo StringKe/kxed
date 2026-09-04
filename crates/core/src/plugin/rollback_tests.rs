@@ -150,3 +150,70 @@ async fn startup_task_failure_enters_the_same_rollback_path() {
         ["task.start", "task.drain", "task.shutdown"]
     );
 }
+
+struct FlappingHealth {
+    stop: Arc<std::sync::atomic::AtomicBool>,
+    worker: Option<std::thread::JoinHandle<()>>,
+}
+
+impl FlappingHealth {
+    fn new() -> Self {
+        Self {
+            stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            worker: None,
+        }
+    }
+
+    fn stop(&mut self) {
+        self.stop.store(true, std::sync::atomic::Ordering::Release);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+impl Plugin for FlappingHealth {
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let health = ctx.health();
+            let stop = self.stop.clone();
+            let spinning = Arc::new(std::sync::Barrier::new(2));
+            let started = spinning.clone();
+            self.worker = Some(std::thread::spawn(move || {
+                started.wait();
+                while !stop.load(std::sync::atomic::Ordering::Acquire) {
+                    health.not_ready("probe flapped");
+                    health.ready();
+                }
+            }));
+            spinning.wait();
+            Ok(())
+        })
+    }
+
+    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            self.stop();
+            Ok(())
+        })
+    }
+}
+
+impl Drop for FlappingHealth {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+#[tokio::test]
+async fn a_health_probe_racing_admission_activation_reports_an_error_instead_of_panicking() {
+    for _ in 0..64 {
+        let mut manager = PluginManager::new();
+        manager.register(FlappingHealth::new()).unwrap();
+        if manager.boot().await.is_err() {
+            assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Failed);
+            continue;
+        }
+        manager.shutdown().await.ok();
+    }
+}

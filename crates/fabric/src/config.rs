@@ -35,6 +35,9 @@ pub struct FabricConfig {
     /// 放置视图一致性 quorum：与本机发布相同视图指纹的成员数（含本机）低于它时，
     /// 本机的 Resident/Cron 放置一律 degraded。`seeds` 非空时必须 >= 2，否则孤立进程会自认 owner。
     pub placement_quorum: u16,
+    /// `fabric.node_id` 与 `fabric.generation` 是否由配置显式给定。为 false 时
+    /// 每次重启都会 `fresh_id()` 换一个 NodeId，HRW 放置随之整体重排。
+    pub explicit_identity: bool,
 }
 
 impl FabricConfig {
@@ -89,6 +92,7 @@ impl FabricConfig {
         let placement_quorum = placement_quorum(get("PLACEMENT_QUORUM")?.as_deref(), &seeds)?;
         let node_id = get("NODE_ID")?;
         let generation = get("GENERATION")?;
+        let explicit_identity = node_id.is_some() && generation.is_some();
         let (node_id, generation) = match (node_id, generation) {
             (None, None) => (NodeId(fresh_id()), current_generation()),
             (Some(node_id), Some(generation)) => {
@@ -125,6 +129,7 @@ impl FabricConfig {
             seeds,
             psk,
             placement_quorum,
+            explicit_identity,
         })
     }
 
@@ -144,6 +149,7 @@ impl FabricConfig {
         validate_advertise(cluster_advertise, gossip_advertise)?;
         let node_id = settings.node_id.as_ref().map(|value| value.as_str());
         let generation = settings.generation.as_ref().map(|value| value.as_str());
+        let explicit_identity = node_id.is_some() && generation.is_some();
         let (node_id, generation) = identity(node_id.as_deref(), generation.as_deref())?;
         let seeds = parse_seed_list(settings.seeds.as_text())?;
         let placement_quorum =
@@ -161,6 +167,7 @@ impl FabricConfig {
             seeds,
             psk,
             placement_quorum,
+            explicit_identity,
         })
     }
 

@@ -61,11 +61,27 @@ pub struct ResidentReleaseFrame {
 /// `KIND_RESIDENT_RELEASE` 的四种结局（设计 §5.3）。
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ResidentReleaseReply {
+pub enum ResidentReleaseOutcome {
     Released,
     Retained,
     Absent,
     Busy,
+}
+
+/// `KIND_RESIDENT_RELEASE` 的应答：结局加上前任已发放的 fence 高水位。
+/// 携带 fence 是跨节点 `new_fence > old_fence` 在「两个进程的激活落在同一
+/// 秒」时唯一的保证来源，四种结局都要带——`Absent` 同样可能是「刚停用完」。
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResidentReleaseReply {
+    pub outcome: ResidentReleaseOutcome,
+    pub fence: u64,
+}
+
+impl ResidentReleaseReply {
+    pub fn new(outcome: ResidentReleaseOutcome, fence: u64) -> Self {
+        Self { outcome, fence }
+    }
 }
 
 /// wire 编解码失败的两种原因；调用方据此映射到

@@ -3,7 +3,7 @@ use super::super::forward::{
 };
 use super::super::placement::Locality;
 use super::super::{runtime_error_response, viewer};
-use super::{failure_response, retry_after};
+use super::{admit, failure_response, rejection_response, retry_after};
 use crate::AppCtx;
 use axum::extract::Request;
 use axum::http::StatusCode;
@@ -22,6 +22,15 @@ pub(super) async fn upload(
     let credentials = match upload_credentials(&headers) {
         Ok(credentials) => credentials,
         Err(()) => return runtime_error_response(kxed_livewire::RuntimeError::InvalidUpload),
+    };
+    // 闸门必须在读 body 之前：上传是唯一带 max_upload_bytes 缓冲的写入端点，
+    // 放它绕过准入就等于给每个未认证请求预留 32MiB。
+    let _admission = match forward.as_ref() {
+        Some(forward) => match admit(forward, &headers).await {
+            Ok(admission) => Some(admission),
+            Err(rejected) => return rejection_response(&rejected),
+        },
+        None => None,
     };
     let limit = runtime.config().max_upload_bytes;
     let bytes = match axum::body::to_bytes(request.into_body(), limit).await {

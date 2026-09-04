@@ -1,9 +1,14 @@
 use bytes::Bytes;
-use kxed_fabric::{AskErr, Dest, FabricHandle, KIND_TASK_EXECUTE};
+use kxed_fabric::{AskErr, Dest, FabricHandle, HANDLER_PANIC_PAYLOAD, KIND_TASK_EXECUTE};
 use kxed_task::{
-    LocalTaskAdapter, RemoteExecuteFuture, TaskRoute, TaskRouteAdapter, TaskSubmitError,
+    LocalTaskAdapter, RemoteExecuteError, RemoteExecuteFuture, TaskRoute, TaskRouteAdapter,
+    MAX_REMOTE_ENCODED_BYTES,
 };
 use std::time::Duration;
+
+/// 声明期的 `MAX_REMOTE_ENCODED_BYTES` fail-closed 只有在它真的落在 Fabric
+/// 单帧上限之内时才成立；两个常量分属两个 crate，这里把它们绑在编译期。
+const _: () = assert!(MAX_REMOTE_ENCODED_BYTES < kxed_fabric::MAX_PAYLOAD);
 
 /// facade 私有 adapter：选路用负载快照，不把 NodeId 交给业务代码。
 pub(crate) struct FabricTaskAdapter {
@@ -46,16 +51,20 @@ impl TaskRouteAdapter for FabricTaskAdapter {
                 .min_by_key(|(node, depth)| (*depth, *node))
                 .map(|(node, _)| *node);
             let Some(target) = target else {
-                return Err(TaskSubmitError::NoExecutor);
+                return Err(RemoteExecuteError::NotAttempted);
             };
             let dest = Dest::Node(target);
             match fabric.ask(dest, KIND_TASK_EXECUTE, request, deadline).await {
                 Ok(reply) => Ok(reply),
-                Err(AskErr::Busy | AskErr::Overloaded | AskErr::Timeout) => {
-                    Err(TaskSubmitError::AdmissionTimeout)
+                // Timeout 与 Interrupted 是唯二「帧已交给传输层、结果未知」的
+                // 结局；其余都在 handler 之前失败，coordinator 回落本机是安全的。
+                Err(AskErr::Timeout | AskErr::Interrupted) => {
+                    Err(RemoteExecuteError::Indeterminate)
                 }
-                Err(AskErr::TooLarge) => Err(TaskSubmitError::TooLarge),
-                Err(_) => Err(TaskSubmitError::NoExecutor),
+                Err(AskErr::Handler(payload)) if payload == HANDLER_PANIC_PAYLOAD => {
+                    Err(RemoteExecuteError::Panic)
+                }
+                Err(_) => Err(RemoteExecuteError::NotAttempted),
             }
         })
     }

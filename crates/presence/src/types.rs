@@ -15,6 +15,7 @@ pub(super) const END_ACK_DEADLINE: Duration = Duration::from_secs(1);
 pub(super) const SHUTDOWN_LIMIT: Duration = Duration::from_secs(1);
 pub(crate) const PRESENCE_TOPIC: &[u8] = b"presence";
 pub(super) const PRESENCE_OWNER_ROUTE_CAPACITY: u64 = 8_192;
+pub(super) const OWNER_SWEEP_BATCH: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PresenceShutdownError {

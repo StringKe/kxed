@@ -4,6 +4,7 @@ pub(crate) mod field;
 pub(crate) mod field_api;
 mod nodes;
 mod prepared;
+pub(crate) mod sensitive;
 pub(crate) mod store;
 mod theme;
 

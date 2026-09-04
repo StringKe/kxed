@@ -48,7 +48,10 @@ impl TextInput {
     pub fn email(self) -> Self {
         self.input_type("email")
     }
-    pub fn password(self) -> Self {
+    /// password 默认按敏感字段处理：明文不进 store 快照，也不带 restore 标记。
+    /// 需要保留恢复行为时在 `.password()` 之后显式调用 `.restorable()`。
+    pub fn password(mut self) -> Self {
+        self.field.sensitive = true;
         self.input_type("password")
     }
     pub fn numeric(self) -> Self {

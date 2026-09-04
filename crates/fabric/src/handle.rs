@@ -1,4 +1,5 @@
-use crate::ask_table::{AckTable, AskTable};
+use crate::ask_table::{AckTable, AskOwner, AskTable};
+use crate::auth::HandshakeRole;
 use crate::budget::{Budgeted, ByteBudget};
 use crate::codec::{
     encode_wire, encoded_envelope_len, encoded_envelope_parts_len, validate_envelope, Frame,
@@ -120,8 +121,15 @@ struct Inner {
     resident_hosting: AtomicBool,
     /// 启动配置里 `fabric.seeds` 是否非空，决定候选集是否需要跨进程视图。
     clustered: bool,
+    /// 运行期是否曾在 membership 投影里观察到远端成员。seeds 为空却被别人当
+    /// seed 的进程也必须按集群处理，所以这个位一旦置上就不再回落。
+    observed_peers: AtomicBool,
+    /// `fabric.placement.quorum` 是否已经无法保证唯一 owner（不大于活节点数的一半）。
+    quorum_undersized: AtomicBool,
     /// `fabric.placement.quorum`：放置视图一致性所需的成员数（含本机）。
     placement_quorum: usize,
+    /// `fabric.node_id` 与 `fabric.generation` 是否由配置显式给定。
+    explicit_identity: bool,
     accepting: AcceptingCheck,
     handler: Arc<dyn MailboxHandler>,
     local_tx: Sender<Budgeted<LocalMsg>>,
@@ -249,7 +257,7 @@ use bootstrap::boot_inner_with_seed_lookup;
 #[cfg(test)]
 use direct::{install_direct_session, wait_credit};
 #[cfg(test)]
-use mesh::update_members;
+use mesh::{dial_peer, update_members};
 #[cfg(test)]
 use tasks::busy_ratio_exceeds_threshold;
 
@@ -269,4 +277,6 @@ mod tests {
     include!("handle/tests/placement.rs");
     include!("handle/tests/quorum.rs");
     include!("handle/tests/interrupted.rs");
+    include!("handle/tests/settlement.rs");
+    include!("handle/tests/psk_cluster.rs");
 }

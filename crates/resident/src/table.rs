@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit, Semaphore};
+use tokio::time::Instant;
 
 /// `ResidentTable::wait_absent` 的轮询间隔；`accept_release` 用它在
 /// `release_timeout` 内等待一个 slot 真正完成停用。没有完成通知信道，
@@ -41,6 +42,9 @@ pub(crate) struct ResidentSlot {
     pub fence: u64,
     pub key_digest: [u8; 16],
     pub verified_epoch: Arc<AtomicU64>,
+    /// 本 slot 最近一次被差分 sweep 采样时的轮次；用代际标记而不是位置游标，
+    /// 因为 `HashMap` 的迭代序会随插入删除改变，位置游标覆盖不到活表。
+    swept_round: AtomicU64,
     _instance: OwnedSemaphorePermit,
     _id_bytes: OwnedSemaphorePermit,
 }
@@ -64,6 +68,7 @@ impl ResidentSlot {
             fence,
             key_digest,
             verified_epoch: Arc::new(AtomicU64::new(verified_epoch)),
+            swept_round: AtomicU64::new(UNSWEPT_ROUND),
             _instance: instance,
             _id_bytes: id_bytes,
         }
@@ -87,6 +92,14 @@ pub(crate) struct ActiveEntry {
     pub relocate: Arc<Notify>,
 }
 
+/// 一次有界采样的结果。`completed` 为真表示本轮已经把全部激活 slot 采过一
+/// 遍，watch loop 据此决定下一个 tick 是否继续轮转——只扫一轮 256 条就停会
+/// 把「超过 256 个实体」的节点留下大量陈旧 slot。
+pub(crate) struct SweepBatch {
+    pub entries: Vec<ActiveEntry>,
+    pub completed: bool,
+}
+
 /// 容量耗尽时的拒绝原因；细分到具体预算，供 metrics 与错误映射复用。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReserveError {
@@ -98,8 +111,12 @@ mod claims;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use claims::ClaimAdmission;
 use claims::ClaimSet;
+pub(crate) use claims::{ClaimAdmission, ClaimStamp};
+
+/// 新 slot 的初始 sweep 轮次；`ResidentTable::sweep_round` 永不取这个值，因此
+/// 新装的 slot 总是被判成「本轮还没采过」。
+const UNSWEPT_ROUND: u64 = 0;
 
 pub(crate) struct ResidentTable {
     shards: [RwLock<HashMap<ResidentKey, ResidentSlot>>; RESIDENT_SHARDS],
@@ -107,9 +124,9 @@ pub(crate) struct ResidentTable {
     id_bytes: Arc<Semaphore>,
     active: AtomicUsize,
     claims: ClaimSet,
-    /// 差分 sweep 上次停下的位置（按 shard 顺序展平后的下标）；有界 sweep 只有
-    /// 轮转才能覆盖全部 slot，否则超出 limit 的 slot 永远不会被主动回收。
-    sweep_cursor: AtomicUsize,
+    /// 当前差分 sweep 轮次；有界 sweep 只有轮转才能覆盖全部 slot，否则超出
+    /// limit 的 slot 永远不会被主动回收。
+    sweep_round: AtomicU64,
 }
 
 impl ResidentTable {
@@ -120,25 +137,42 @@ impl ResidentTable {
             id_bytes: Arc::new(Semaphore::new(id_byte_limit)),
             active: AtomicUsize::new(0),
             claims: ClaimSet::new(instance_limit),
-            sweep_cursor: AtomicUsize::new(0),
+            sweep_round: AtomicU64::new(UNSWEPT_ROUND + 1),
         }
     }
 
     /// 接管门控入口（设计 §5.2）：`route()` 在「placement 判定本机是 owner
     /// 但本机没有 slot」时调用；只有 `Proceed` 允许立即 reserve+spawn。
-    pub fn claim_begin(&self, key: &ResidentKey, epoch: u64) -> ClaimAdmission {
-        self.claims.begin(key, epoch)
+    pub fn claim_begin(
+        &self,
+        key: &ResidentKey,
+        stamp: ClaimStamp,
+        now: Instant,
+        ttl: Duration,
+    ) -> ClaimAdmission {
+        self.claims.begin(key, stamp, now, ttl)
     }
 
     /// 后台握手任务（`placement/claim.rs::run_handshake`）全部前任清除后
-    /// 调用；同 `epoch` 的下一次 `route()` 把这个 key 转成 `Proceed` 并消费掉。
-    pub fn claim_mark_cleared(&self, key: &ResidentKey, epoch: u64) {
-        self.claims.mark_cleared(key, epoch);
+    /// 调用；同代次的下一次 `route()` 把这个 key 转成 `Proceed` 并消费掉。
+    pub fn claim_mark_cleared(&self, key: &ResidentKey, stamp: ClaimStamp, expires_at: Instant) {
+        self.claims.mark_cleared(key, stamp, expires_at);
+    }
+
+    /// slot 已经装好，撤掉本次 `Proceed` 留下的占位。
+    pub fn claim_finish(&self, key: &ResidentKey) {
+        self.claims.finish(key);
     }
 
     /// 门控超时放弃，或 `route()` 判定 `Full` 时不需要保留占位。
     pub fn claim_abandon(&self, key: &ResidentKey) {
         self.claims.abandon(key);
+    }
+
+    /// watch loop 每 tick 的周期清理：过期占位既不代表进行中的握手，也不会被
+    /// 任何后续调用消费，留着只会顶满有界的握手 key 预算。
+    pub fn claim_sweep(&self, now: Instant) {
+        self.claims.sweep(now);
     }
 
     pub fn active(&self) -> usize {
@@ -187,34 +221,48 @@ impl ResidentTable {
         }
     }
 
-    /// watch loop 差分 pass 用：从上次停下的位置起至多采样 `limit` 条已激活
-    /// 记录，走到末尾就回绕。sweep 不承担安全性，跳过的记录会在自己的下一次
-    /// 调用里被 `admit()` 正确处理；轮转只保证每条记录最终都会被主动回收。
-    pub fn sample_active(&self, limit: usize) -> Vec<ActiveEntry> {
-        let skip = self.sweep_cursor.load(Ordering::Relaxed);
-        let mut sampled = Vec::new();
-        let mut seen = 0usize;
+    /// 视图变化后开启新一轮 sweep：上一轮的覆盖结论按旧候选集做出，全部 slot
+    /// 都要按新视图重新判定一次。
+    pub fn begin_sweep_round(&self) {
+        let round = self.sweep_round.load(Ordering::Relaxed);
+        self.sweep_round.store(
+            round.wrapping_add(1).max(UNSWEPT_ROUND + 1),
+            Ordering::Relaxed,
+        );
+    }
+
+    /// watch loop 差分 pass 用：至多采样 `limit` 条本轮还没采过的已激活记录，全部采完就自动进入下一轮并报告 `completed`。
+    /// sweep 不承担安全性，跳过的记录会在自己的下一次调用里被 `admit()` 正确处理。
+    /// 轮转只保证每条记录最终都会被主动回收，且这个保证不依赖 `HashMap` 的迭代序稳定。
+    pub fn sample_active(&self, limit: usize) -> SweepBatch {
+        let round = self.sweep_round.load(Ordering::Relaxed);
+        let mut entries = Vec::new();
         for shard in &self.shards {
             for slot in shard.read().values() {
-                seen += 1;
-                if seen <= skip {
+                if slot.swept_round.load(Ordering::Relaxed) == round {
                     continue;
                 }
-                if sampled.len() >= limit {
-                    self.sweep_cursor.store(seen - 1, Ordering::Relaxed);
-                    return sampled;
+                if entries.len() >= limit {
+                    return SweepBatch {
+                        entries,
+                        completed: false,
+                    };
                 }
-                sampled.push(ActiveEntry {
+                slot.swept_round.store(round, Ordering::Relaxed);
+                entries.push(ActiveEntry {
                     key_digest: slot.key_digest,
                     relocate: slot.relocate.clone(),
                 });
             }
         }
-        self.sweep_cursor.store(0, Ordering::Relaxed);
-        if sampled.is_empty() && skip > 0 {
-            return self.sample_active(limit);
+        self.sweep_round.store(
+            round.wrapping_add(1).max(UNSWEPT_ROUND + 1),
+            Ordering::Relaxed,
+        );
+        SweepBatch {
+            entries,
+            completed: true,
         }
-        sampled
     }
 
     /// 尝试预留一个实例名额与该 id 的字节预算；容量耗尽时立即失败，不排队

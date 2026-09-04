@@ -53,6 +53,7 @@ impl Ws {
         self.ctx.send_text(text)
     }
 
+    /// 唯一的等待型发送：等待最多 1 秒，超时返回 `Busy`，连接 terminate 时立即返回 `Closed`。
     pub async fn send_text_wait(&self, text: impl Into<String>) -> std::result::Result<(), Reject> {
         self.ctx.inner.send_text_wait(text.into()).await
     }

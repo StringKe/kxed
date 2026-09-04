@@ -118,8 +118,9 @@ pub(crate) fn broadcast_with_runtime<E: Event>(
         return Err(Reject::TooLarge);
     }
     let connections = runtime.topics.snapshot(topic);
+    // WebSocket JSON 超限只降级 WebSocket sink，binary 本机成员与跨节点 fan-out 照常投递。
     let frame = if connections.has_websocket() {
-        websocket_event_frame(event)?
+        websocket_event_frame(event).or_else(|_| event_frame(event))?
     } else {
         event_frame(event)?
     };
@@ -158,24 +159,33 @@ fn fanout_connections(
     frame: ClientFrame,
 ) -> std::result::Result<(), Reject> {
     let binary_wire_bytes = validate_binary_frame(&frame)?;
-    let websocket_wire_bytes = if snapshot.has_websocket() {
-        Some(ConnectionWire::WebSocket.validate(&frame)?)
-    } else {
-        None
-    };
+    let websocket_wire_bytes = snapshot
+        .has_websocket()
+        .then(|| ConnectionWire::WebSocket.validate(&frame));
     let mut busy = false;
+    let mut rejected = None;
     let mut closed = Vec::new();
     let mut frame = Some(frame);
     let mut sinks = snapshot.connections().iter().peekable();
     while let Some((id, sink)) = sinks.next() {
-        let wire_bytes = match sink.wire {
-            ConnectionWire::Binary => binary_wire_bytes,
-            ConnectionWire::WebSocket => websocket_wire_bytes.unwrap_or(binary_wire_bytes),
+        let admitted = match sink.wire {
+            ConnectionWire::Binary => Ok(binary_wire_bytes),
+            ConnectionWire::WebSocket => websocket_wire_bytes.unwrap_or(Ok(binary_wire_bytes)),
         };
+        // 该 wire 无法表示这一帧时只跳过对应 sink，其余成员照常收到。
+        let wire_bytes = match admitted {
+            Ok(wire_bytes) => wire_bytes,
+            Err(reject) => {
+                topics.record_wire_drop();
+                rejected = Some(reject);
+                continue;
+            }
+        };
+        let source = frame.as_ref().expect("topic frame is available");
         let outbound = if sinks.peek().is_none() {
             frame.take().expect("topic frame is available")
         } else {
-            frame.as_ref().expect("topic frame is available").clone()
+            source.clone()
         };
         match sink.sender.try_send(outbound, wire_bytes) {
             Ok(()) => {}
@@ -186,9 +196,9 @@ fn fanout_connections(
     if !closed.is_empty() {
         topics.prune_closed(topic, &closed);
     }
-    if busy {
-        Err(Reject::Busy)
-    } else {
-        Ok(())
+    match (rejected, busy) {
+        (Some(reject), _) => Err(reject),
+        (None, true) => Err(Reject::Busy),
+        (None, false) => Ok(()),
     }
 }

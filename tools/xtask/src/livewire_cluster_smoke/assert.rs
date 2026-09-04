@@ -1,13 +1,14 @@
+use super::remount;
 use super::spawn::{self, ClusterNodes, PORT_HTTP_A, PORT_HTTP_B};
 use crate::protocol::http;
 use anyhow::{bail, ensure, Context, Result};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-struct MountedPage {
-    token: String,
-    connection: String,
-    csrf: String,
+pub(super) struct MountedPage {
+    pub token: String,
+    pub connection: String,
+    pub csrf: String,
 }
 
 pub fn run_assertions(nodes: &mut ClusterNodes, shared_dir: &Path) -> Result<()> {
@@ -22,7 +23,9 @@ pub fn run_assertions(nodes: &mut ClusterNodes, shared_dir: &Path) -> Result<()>
     spawn::send_sigkill(&nodes.process_a)?;
     let _ = nodes.process_a.wait();
 
-    assert_remount_after_kill(PORT_HTTP_B, &page_a)?;
+    remount::assert_remount_signal_after_kill(PORT_HTTP_B, &page_a)?;
+    let remounted = remount::assert_remount_restores_form_state(PORT_HTTP_B, &page_a)?;
+    remount::assert_remount_replay_is_idempotent(PORT_HTTP_B, &page_a, &remounted)?;
     assert_fresh_mount_after_kill(PORT_HTTP_B, &page_a.token, &page_b.token)?;
 
     spawn::stop_cleanly(&mut nodes.process_b, Duration::from_secs(10))?;
@@ -188,39 +191,6 @@ fn assert_forward_metrics(port: u16) -> Result<()> {
         ensure!(val >= 1.0, "metric {prefix} expected >= 1, got {val}");
     }
     Ok(())
-}
-
-fn assert_remount_after_kill(port: u16, page: &MountedPage) -> Result<()> {
-    let body = format!(
-        r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","revision":0,"event_id":"r1","kind":"event","target":"noop","payload":{{}},"updates":[],"calls":[{{"method":"noop","params":[],"metadata":{{}}}}]}}"#,
-        page.connection, page.token, page.csrf
-    );
-    let deadline = Instant::now() + Duration::from_secs(15);
-    while Instant::now() < deadline {
-        let resp = http::request_to(
-            "127.0.0.1",
-            port,
-            "127.0.0.1",
-            "POST",
-            "/_livewire",
-            Some(body.as_bytes()),
-        )?;
-        if resp.status == 200 {
-            let body_str = std::str::from_utf8(&resp.body)?;
-            ensure!(
-                body_str.contains("\"kind\":\"remount\""),
-                "expected remount signal, got {body_str}"
-            );
-            return Ok(());
-        }
-        ensure!(
-            resp.status == 503,
-            "old token request returned unexpected status {}",
-            resp.status
-        );
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    bail!("node B did not emit remount signal for killed node A within 15s")
 }
 
 fn assert_fresh_mount_after_kill(port: u16, old_token: &str, node_b_token: &str) -> Result<()> {

@@ -66,6 +66,7 @@ struct TopicRegistry {
     connection_rejects: std::sync::atomic::AtomicU64,
     process_rejects: std::sync::atomic::AtomicU64,
     key_rejects: std::sync::atomic::AtomicU64,
+    wire_drops: std::sync::atomic::AtomicU64,
 }
 
 impl TopicFanout {
@@ -81,6 +82,7 @@ impl TopicFanout {
                 connection_rejects: std::sync::atomic::AtomicU64::new(0),
                 process_rejects: std::sync::atomic::AtomicU64::new(0),
                 key_rejects: std::sync::atomic::AtomicU64::new(0),
+                wire_drops: std::sync::atomic::AtomicU64::new(0),
             }),
         }
     }
@@ -94,6 +96,11 @@ impl TopicFanout {
                 self.inner.process_rejects.fetch_add(1, Ordering::Relaxed);
                 Reject::Busy
             })
+    }
+
+    /// 某条 sink 的 wire 无法表示这一帧而被单独跳过的次数。
+    pub(crate) fn record_wire_drop(&self) {
+        self.inner.wire_drops.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn record_connection_reject(&self) {
@@ -200,6 +207,12 @@ impl TopicFanout {
                 "kxed_topic_admission_reject_total{{scope=\"{scope}\"}} {value}"
             );
         }
+        let _ = writeln!(output, "# TYPE kxed_topic_wire_drop_total counter");
+        let _ = writeln!(
+            output,
+            "kxed_topic_wire_drop_total {}",
+            self.inner.wire_drops.load(Ordering::Relaxed)
+        );
     }
 }
 

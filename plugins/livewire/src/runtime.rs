@@ -1,7 +1,7 @@
 use crate::address::PageAddressing;
 use crate::{
-    ClientKind, Html, HtmlDiv, LiveComponent, MountContext, MountReason, NotificationRenderer,
-    RenderContext, RenderOperation, ServerMessage, ToHtml, Viewer,
+    ClientKind, LiveComponent, MountContext, MountReason, NotificationRenderer, RenderContext,
+    RenderOperation, ServerMessage, Viewer,
 };
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::Mutex as AsyncMutex;
 
 #[cfg(test)]
-use crate::{ClientMessage, ComponentEvent, Effect, EventContext, PROTOCOL_VERSION};
+use crate::{ClientMessage, ComponentEvent, Effect, EventContext, Html, PROTOCOL_VERSION};
 
 mod budget;
 mod configuration;
@@ -25,6 +25,7 @@ mod notification;
 mod outbound;
 #[cfg(test)]
 mod outbound_tests;
+mod page_render;
 mod push_response;
 mod query;
 mod realtime;
@@ -38,6 +39,7 @@ pub use delivery::EffectDelivery;
 use model::navigation_target;
 pub(crate) use model::opaque_token;
 pub use model::{LivewireLimits, MountError, MountedPage, RuntimeError};
+use page_render::{render_page, HostLimits};
 pub use relay::{ClusterRelay, RelayFrame, RelayTarget};
 pub use remount::Remounted;
 use routes::RouteRegistry;
@@ -54,6 +56,9 @@ pub struct LivewireRuntime {
 
 struct RuntimeInner {
     config: LivewireLimits,
+    /// 宿主在 start 期才拿得到的两个限额（recovery.max_store_bytes 与
+    /// forward.max_pending_uploads）：构造期的 LivewireLimits 承载不了它们。
+    host_limits: Mutex<HostLimits>,
     accepting: AtomicBool,
     /// recovery 开关：关闭时不渲染 store 块与 restore 标记，死 page 保持 404，N=1 的 HTML 与响应逐字节同开关开启前。
     recovery: AtomicBool,
@@ -72,6 +77,9 @@ struct RuntimeInner {
     upload_handler: Mutex<Option<crate::UploadHandler>>,
     assets: Mutex<crate::Assets>,
     retired: Mutex<VecDeque<retired::RetiredEvent>>,
+    /// 重挂产物的回放环：浏览器超时后会以同一 event_id 重放同一条 POST，
+    /// 不回放就每次净多建一个 page 并占住 max_pages_per_session。
+    remounts: Mutex<VecDeque<remount::RemountEcho>>,
 }
 
 impl RuntimeInner {
@@ -186,7 +194,7 @@ impl LivewireRuntime {
             RenderOperation::Mount,
             &serde_json::Value::Object(Default::default()),
             self.inner.recovery_enabled(),
-            self.inner.config.max_store_bytes,
+            self.inner.max_store_bytes(),
         );
         let mut assets = crate::Assets::default()
             .styles(component.styles())
@@ -277,37 +285,6 @@ impl LivewireRuntime {
             assets: downgraded.unwrap_or(assets),
         })
     }
-}
-
-fn render_page(
-    component: &dyn LiveComponent,
-    context: RenderContext<'_>,
-    viewer: &Viewer,
-    operation: RenderOperation,
-    field_store: &serde_json::Value,
-    restore: bool,
-    max_store_bytes: usize,
-) -> Html {
-    let page = context.component_id();
-    let schema_state = crate::schema::store::merge_schema(component.schema_state(), field_store);
-    let body = component.render(
-        context
-            .with_schema(&schema_state, viewer, operation)
-            .restore_enabled(restore),
-    );
-    let mut root = HtmlDiv::new()
-        .id(format!("lw-{page}"))
-        .data("livewire-id", page)
-        .child(body);
-    if restore && field_store.as_object().is_some_and(|map| !map.is_empty()) {
-        // 快照是客户端自己写进 field_store 的值的回显，不是组件状态导出；
-        // 挂在 page root 尾部供浏览器在重挂时整块抓取。
-        root = match crate::markup::json_script(field_store, max_store_bytes) {
-            Some(script) => root.child(script),
-            None => root.data("livewire-store-truncated", "1"),
-        };
-    }
-    root.to_html()
 }
 
 #[cfg(test)]

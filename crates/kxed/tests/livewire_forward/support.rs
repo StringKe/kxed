@@ -180,9 +180,11 @@ impl MailboxHandler for ScriptedOwner {
     }
 }
 
-pub(crate) fn reserve_loopback_port() -> SocketAddr {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    listener.local_addr().unwrap()
+/// 端口交给内核在 bind 时选：先预留再 bind 会在两步之间留一个窗口，并行用例
+/// 可能抢到同一个号，`FabricHandle::boot` 随机以 AddrInUse 失败。boot 会把
+/// advertise 的端口回填成真实端口，调用方之后读 `gossip_advertise()` 即可。
+pub(crate) fn ephemeral_loopback() -> SocketAddr {
+    "127.0.0.1:0".parse().unwrap()
 }
 
 pub(crate) fn peer_tag(peer: &FabricHandle) -> String {
@@ -198,8 +200,8 @@ pub(crate) fn upload_request(page: &str, body: &str) -> String {
 }
 
 pub(crate) async fn peer_fabric(node: u128) -> FabricHandle {
-    let cluster_addr = reserve_loopback_port();
-    let gossip_addr = reserve_loopback_port();
+    let cluster_addr = ephemeral_loopback();
+    let gossip_addr = ephemeral_loopback();
     let config = FabricConfig {
         node_id: NodeId(node),
         generation: 1,
@@ -212,6 +214,7 @@ pub(crate) async fn peer_fabric(node: u128) -> FabricHandle {
         seeds: vec![],
         placement_quorum: 1,
         psk: None,
+        explicit_identity: true,
     };
     FabricHandle::boot(
         config,

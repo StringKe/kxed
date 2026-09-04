@@ -34,7 +34,7 @@ const MIN_TIMEOUT: Duration = Duration::from_millis(1);
 /// 容量、超时与放置租约设置；字段与上下界见 `docs/RESIDENT.md` 的配置表。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResidentSettings {
-    /// 关闭时本进程不发布 `resident_hosting`、不注册 route，只能作为调用方。
+    /// 关闭时本进程不发布 `resident_hosting`，不进入放置候选集，只能作为调用方。
     pub hosting_enabled: bool,
     /// 本进程同时激活的实体数上限。
     pub capacity_instances: usize,
@@ -48,7 +48,8 @@ pub struct ResidentSettings {
     pub activate_timeout: Duration,
     /// `Resident::deactivate` 的截止时间，超时 abort。
     pub deactivate_timeout: Duration,
-    /// 没有声明 `IDLE_TIMEOUT` 时使用的默认空闲超时；`ZERO` 表示常驻。
+    /// `#[resident]` 省略 `idle` 时使用的空闲超时；`ZERO` 表示常驻。声明里写了
+    /// `idle` 的实体不受它影响。
     pub idle_timeout: Duration,
     /// 放置视图重算周期。
     pub placement_lease_tick: Duration,

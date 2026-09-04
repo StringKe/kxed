@@ -56,6 +56,7 @@ inventory::submit! {
     kxed_resident::ResidentDecl {
         kind: Counter::KIND,
         namespace: Counter::NAMESPACE,
+        type_path: concat!(module_path!(), "::Counter"),
         version: Counter::VERSION,
         max_call_bytes: Counter::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Counter::MAX_ENCODED_REPLY_BYTES,

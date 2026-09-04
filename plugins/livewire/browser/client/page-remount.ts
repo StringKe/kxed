@@ -27,12 +27,14 @@ export class RemountController {
   private readonly failures: number[] = []
   private readonly waiters: ((restored: boolean) => void)[] = []
   private eventId = ''
+  private attempt = 0
   private active = false
   private stopped = false
   private budgetNotified = false
   private retryTimer: number | null = null
   private viewport: CapturedViewport | null = null
   private truncated: string[] = []
+  private storeTruncated = false
   private restored = 0
 
   constructor(private readonly host: RemountHost) {
@@ -73,7 +75,11 @@ export class RemountController {
     this.eventId = ''
     this.viewport = null
     this.truncated = []
+    this.storeTruncated = false
     this.restored = 0
+    const attempt = ++this.attempt
+    // waiter 必须先于任何 await 建好：settle 走 hooks 同步触发，晚一步注册就永远等不到结果。
+    const settled = new Promise<boolean>((resolve) => this.waiters.push(resolve))
     this.host.pump.pauseForRemount()
     this.host.abortUploads()
     // 中止 WS 等待：旧 socket 挂在旧 page token 上，留着只会触发旧 token 重连与断连噪音。
@@ -81,23 +87,42 @@ export class RemountController {
     const pending = this.host.interactions.flushPendingTimers()
     this.viewport = captureViewport(this.host.state.root())
     const limits = await this.resolveLimits()
+    if (this.stopped || this.attempt !== attempt) return settled
     // 无快照或抓取失败也要能重挂：captureFormState 对缺失的 store 与控件一律降级为空集。
     const capture = captureFormState(this.host.state.root(), pending, limits)
     this.truncated = capture.truncated
+    this.storeTruncated = capture.storeTruncated
     this.restored = capture.updates.length
-    if (capture.truncated.length > 0) window.dispatchEvent(new CustomEvent('livewire:restore-truncated', { detail: { paths: capture.truncated } }))
-    await this.host.pump.enqueue({
-      scope: this.host.state.page,
-      target: window.location.pathname + window.location.search,
-      payload: {},
-      kind: 'remount',
-      loading: this.host.state.root(),
-      replace: false,
-      operation: 'batch',
-      dispatch: { kind: 'remount', transport: 'post', updates: capture.updates, calls: [] },
-      preferredTransport: 'post',
-    })
-    return new Promise((resolve) => this.waiters.push(resolve))
+    if (capture.truncated.length > 0 || capture.storeTruncated) window.dispatchEvent(new CustomEvent('livewire:restore-truncated', { detail: { paths: capture.truncated, store: capture.storeTruncated } }))
+    // enqueue 的 promise 只用来观察「命令根本没发出去」；成功与失败都由 settle 收口，
+    // 用 await 串联会让返回值等在一个已经没人 resolve 的 waiter 上。
+    this.host.pump
+      .enqueue({
+        scope: this.host.state.page,
+        target: window.location.pathname + window.location.search,
+        payload: {},
+        kind: 'remount',
+        loading: this.host.state.root(),
+        replace: false,
+        operation: 'batch',
+        dispatch: { kind: 'remount', transport: 'post', updates: capture.updates, calls: [] },
+        preferredTransport: 'post',
+      })
+      .then(undefined, () => this.abandon(attempt))
+    return settled
+  }
+
+  // 命令在发出前就被拒绝（drain、页面切换、remount 态拒绝）时没有 message.failed
+  // 可用，必须在这里复位 active，否则后续所有重挂请求恒返回 false。
+  private abandon(attempt: number) {
+    if (!this.active || this.attempt !== attempt) return
+    this.eventId = ''
+    this.active = false
+    this.recordFailure()
+    this.host.pump.resumeFromRemount()
+    this.host.transports.start()
+    this.resolveWaiters(false)
+    this.scheduleRetry()
   }
 
   private settle(detail: unknown, success: boolean) {
@@ -111,7 +136,7 @@ export class RemountController {
       restoreViewport(this.host.state.root(), this.viewport)
       this.host.pump.resumeFromRemount()
       this.resolveWaiters(true)
-      window.dispatchEvent(new CustomEvent('livewire:remounted', { detail: { restored: this.restored, truncated: this.truncated } }))
+      window.dispatchEvent(new CustomEvent('livewire:remounted', { detail: { restored: this.restored, truncated: this.truncated, store: this.storeTruncated } }))
       return
     }
     this.recordFailure()

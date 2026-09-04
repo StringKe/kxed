@@ -94,6 +94,9 @@ impl LivewireForward {
                 self.attachments
                     .detach(source, header.epoch, header.channel);
             }
+            // owner 回推帧带的是本机在握手时发出的 epoch：不匹配即本进程重启前的
+            // 旧 attachment 还在推，通道号已被新会话复用，投递会跨会话送达。
+            LwOp::Message if header.epoch != self.epoch => {}
             LwOp::Message => {
                 if let Ok(frame) = String::from_utf8(payload.to_vec()) {
                     self.channels.deliver(header.channel, frame);

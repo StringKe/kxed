@@ -7,13 +7,13 @@ mod state;
 pub use lifecycle::PresenceRuntime;
 
 use decode::{decode_evict, decode_put, decode_sync};
-use reconcile::{initial_seq, reconcile_loop};
+use reconcile::reconcile_loop;
 
 use crate::connections::ConnMap;
 use crate::frame::{ClientFrame, FrameDeliveryError, FrameSink, FrameValidator};
 use crate::types::{
     Evict, OwnerVersion, PendingSync, PresenceShutdownError, Put, SyncFrame, SyncedPeer,
-    END_ACK_DEADLINE, FRAME_RETRY_LIMIT, FULL_SYNC_INTERVAL, MAX_UID_BYTES,
+    END_ACK_DEADLINE, FRAME_RETRY_LIMIT, FULL_SYNC_INTERVAL, MAX_UID_BYTES, OWNER_SWEEP_BATCH,
     PRESENCE_OWNER_ROUTE_CAPACITY, PRESENCE_TOPIC, RECONCILE_INTERVAL, SHUTDOWN_LIMIT,
 };
 use bytes::Bytes;

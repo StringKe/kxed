@@ -36,10 +36,16 @@ services:
       KXED__FABRIC__GOSSIP__ADVERTISE: ${KXED_PUBLIC_IP:-172.31.0.10}:7901
       KXED__FABRIC__SEEDS: background:7901
       KXED__FABRIC__PLACEMENT__QUORUM: "2"
+      KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
+      KXED_CONFIG_DIR: /run/kxed-config
+    secrets:
+      - source: fabric_config
+        target: /run/kxed-config/fabric.toml
     ports:
       - "127.0.0.1:${KXED_HTTP_PORT:-8080}:8080/tcp"
       - "127.0.0.1:${KXED_TCP_PORT:-9443}:9443/tcp"
       - "127.0.0.1:${KXED_UDP_PORT:-9444}:9444/udp"
+      - "127.0.0.1:${KXED_MANAGEMENT_PORT:-9090}:9090/tcp"
     networks:
       fabric:
         ipv4_address: ${KXED_PUBLIC_IP:-172.31.0.10}
@@ -49,7 +55,7 @@ services:
         - curl
         - --fail
         - --silent
-        - http://127.0.0.1:8080/readyz
+        - http://127.0.0.1:9090/readyz
       interval: 5s
       timeout: 2s
       retries: 12
@@ -87,6 +93,11 @@ services:
       KXED__FABRIC__GOSSIP__ADVERTISE: ${KXED_BACKGROUND_IP:-172.31.0.11}:7901
       KXED__FABRIC__SEEDS: public:7901
       KXED__FABRIC__PLACEMENT__QUORUM: "2"
+      KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
+      KXED_CONFIG_DIR: /run/kxed-config
+    secrets:
+      - source: fabric_config
+        target: /run/kxed-config/fabric.toml
     networks:
       fabric:
         ipv4_address: ${KXED_BACKGROUND_IP:-172.31.0.11}
@@ -96,12 +107,16 @@ services:
         - curl
         - --fail
         - --silent
-        - http://127.0.0.1:8080/readyz
+        - http://127.0.0.1:9090/readyz
       interval: 5s
       timeout: 2s
       retries: 12
       start_period: 5s
     restart: unless-stopped
+
+secrets:
+  fabric_config:
+    file: ./secrets/fabric.toml
 
 networks:
   fabric:

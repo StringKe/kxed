@@ -1,4 +1,4 @@
-use super::{CronPending, CronRecord, HandoffIntent, OccurrenceRef, SeenHandoffReply, SEEN_LIMIT};
+use super::{CronPending, CronRecord, OccurrenceRef, SEEN_LIMIT};
 use crate::cron::CronOccurrenceId;
 use crate::TaskId;
 use chrono::{DateTime, Utc};
@@ -7,12 +7,29 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
 
+mod transfer;
+
+/// placement 判定不可得时的退避步长：既要让被隔离的进程立刻停止空转，
+/// 又要在 quorum 恢复后的一个心跳内重新参与调度。
+const PLACEMENT_RETRY_BACKOFF: std::time::Duration = std::time::Duration::from_millis(250);
+
 impl CronRecord {
     pub(super) fn due(&self) -> Option<Instant> {
         let state = self.lock();
-        (state.active && !state.admitting)
-            .then_some(state.next_due)
-            .flatten()
+        if !state.active || state.admitting {
+            return None;
+        }
+        let due = state.next_due?;
+        Some(match state.placement_retry {
+            Some(retry) if retry > due => retry,
+            _ => due,
+        })
+    }
+
+    /// `Unavailable` 分支专用：不动 cursor，只把这条 record 的下一次扫描推后。
+    pub(super) fn defer_for_placement(&self, now: Instant) {
+        let mut state = self.lock();
+        state.placement_retry = now.checked_add(PLACEMENT_RETRY_BACKOFF);
     }
 
     pub(super) fn take_due(self: &Arc<Self>) -> Option<CronPending> {
@@ -155,62 +172,6 @@ impl CronRecord {
         Some(backlog)
     }
 
-    /// `Owned -> Foreign` 翻转时构造发给新 owner 的 handoff 快照；schedule 已经
-    /// 被取消（`next_system` 为空）时没有可交接的内容。
-    pub(super) fn handoff_snapshot(&self) -> Option<HandoffIntent> {
-        let state = self.lock();
-        let cursor = state.next_system?;
-        let cursor_unix_millis = unix_millis(cursor)?;
-        Some(HandoffIntent {
-            schedule_id: self.id,
-            revision: state.revision,
-            cursor_unix_millis,
-            seen: state.seen.iter().copied().collect(),
-        })
-    }
-
-    /// 接收侧合并 handoff 快照：`revision` 不高于本地已应用版本视为 late 或重复交接，回 `Stale` 且不改状态；
-    /// 否则合并 seen（保留最新 8 条）、cursor 只前进、记录新的 `applied_revision`。
-    /// record 已被取消（不再 `active`）时没有状态可以接手，统一回 `Unknown`。
-    pub fn apply_seen_handoff(
-        &self,
-        revision: u64,
-        cursor_unix_millis: i64,
-        seen: &[CronOccurrenceId],
-    ) -> SeenHandoffReply {
-        let mut state = self.lock();
-        if !state.active {
-            return SeenHandoffReply::Unknown;
-        }
-        if revision <= state.applied_revision {
-            return SeenHandoffReply::Stale;
-        }
-        state.applied_revision = revision;
-        for id in seen {
-            if !state.seen.contains(id) {
-                state.seen.push_back(*id);
-            }
-        }
-        while state.seen.len() > SEEN_LIMIT {
-            state.seen.pop_front();
-        }
-        // 本地正在 admit 的 occurrence 以 `next_system == scheduled` 为 commit 前提，
-        // 此时移动 cursor 会让该次 commit 静默失败；seen 与 revision 照常合并，cursor 等下一轮。
-        if let Some(cursor) =
-            system_time_from_millis(cursor_unix_millis).filter(|_| !state.admitting)
-        {
-            if state.next_system.is_none_or(|local| cursor > local) {
-                let due = match cursor.duration_since(SystemTime::now()) {
-                    Ok(delay) => Instant::now().checked_add(delay),
-                    Err(_) => Some(Instant::now()),
-                };
-                state.next_system = Some(cursor);
-                state.next_due = due;
-            }
-        }
-        SeenHandoffReply::Applied
-    }
-
     pub(super) fn cancel(&self) -> bool {
         let mut state = self.lock();
         if !state.active {
@@ -276,6 +237,7 @@ fn deactivate(state: &mut super::CronRecordState) {
 /// `commit` / `skip_admission` / `advance_without_seen` 共用的 cursor 前进算法：
 /// 从 `scheduled` 推算下一个 instant，`next_due` 沿用与 `scheduled` 相同的相对延迟。
 fn advance_cursor(state: &mut super::CronRecordState, scheduled: SystemTime) {
+    state.placement_retry = None;
     let next = next_after(&state.schedule, scheduled);
     state.next_due = next.and_then(|next| {
         let delay = next.duration_since(scheduled).ok()?;
@@ -316,14 +278,14 @@ pub(crate) fn initial_occurrence(schedule: &cron::Schedule) -> Option<(SystemTim
     Some((next, Instant::now().checked_add(delay)?))
 }
 
-fn unix_millis(time: SystemTime) -> Option<i64> {
+pub(super) fn unix_millis(time: SystemTime) -> Option<i64> {
     let millis = time.duration_since(UNIX_EPOCH).ok()?.as_millis();
     i64::try_from(millis).ok()
 }
 
 /// `unix_millis` 的反函数，供 `apply_seen_handoff` 把 wire 上的 cursor 还原
 /// 成本地可比较的 `SystemTime`；负数（理论上不该出现）视为不可用。
-fn system_time_from_millis(millis: i64) -> Option<SystemTime> {
+pub(super) fn system_time_from_millis(millis: i64) -> Option<SystemTime> {
     let millis = u64::try_from(millis).ok()?;
     UNIX_EPOCH.checked_add(std::time::Duration::from_millis(millis))
 }

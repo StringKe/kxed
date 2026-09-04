@@ -279,3 +279,38 @@ async fn upload_via_handler_requires_a_handler_and_respects_the_byte_limit() {
         })
     );
 }
+
+#[tokio::test]
+async fn host_limits_replace_the_construction_time_pending_upload_ceiling() {
+    let runtime = LivewireRuntime::default();
+    runtime
+        .page("/upload", || Counter {
+            value: 0,
+            dropped: Arc::new(AtomicBool::new(false)),
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/upload", None, viewer.clone())
+        .await
+        .unwrap();
+    // 宿主注入前用的是构造期默认 256，两张票都发得出。
+    runtime
+        .upload_authorize(&credentials(&mounted), &viewer, 3)
+        .await
+        .unwrap();
+    runtime
+        .upload_authorize(&credentials(&mounted), &viewer, 3)
+        .await
+        .unwrap();
+    runtime.host_limits(256 * 1024, 1);
+    assert_eq!(
+        runtime
+            .upload_authorize(&credentials(&mounted), &viewer, 3)
+            .await,
+        Err(RuntimeError::ResourceLimit {
+            resource: "pending uploads",
+            limit: 1
+        })
+    );
+}

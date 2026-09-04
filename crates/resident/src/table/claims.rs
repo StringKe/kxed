@@ -4,17 +4,47 @@
 use super::ResidentKey;
 use parking_lot::RwLock;
 use std::collections::HashMap;
+use std::time::Duration;
+use tokio::time::Instant;
+
+#[cfg(test)]
+mod tests;
+
+/// 一次握手结论绑定的放置代次。`epoch` 覆盖候选集变化；`lease_generation`
+/// 覆盖「租约失效期间别的进程可能已经接管」这条 epoch 看不见的变化——冻结的
+/// 进程恢复后视图指纹可以完全没变，只有租约代次能证明它缺席过。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ClaimStamp {
+    pub epoch: u64,
+    pub lease_generation: u64,
+}
 
 /// 接管门控（`placement/claim.rs`）进行状态；只在 `Absent -> Claiming` 转
-/// 换期间存在。`Cleared` 是握手完成到调用方真正 `insert_if_absent` 之间
-/// 的短暂中间态：门控本身从不安装 slot，只负责「现在可以安全激活了」。
+/// 换期间存在。全部非 `InFlight` 状态都带过期时间：没有它们，被放弃的冷 key
+/// 会永久占住有界的握手预算，直到进程重启。
 enum ClaimState {
     InFlight,
-    /// 只对握手完成时的视图 epoch 有效：视图一变，前任集合就可能不同，
-    /// 旧的 `Cleared` 不能再证明任何事。
+    /// 握手完成、等待同代次的下一次冷激活消费。
     Cleared {
-        epoch: u64,
+        stamp: ClaimStamp,
+        expires_at: Instant,
     },
+    /// 已经放行给某一次 `route()`，slot 还没装好：并发冷激活在这段窗口里必须
+    /// 拿到 `Pending` 而不是重新发起一轮握手。
+    Admitted {
+        expires_at: Instant,
+    },
+}
+
+impl ClaimState {
+    fn live(&self, now: Instant) -> bool {
+        match self {
+            ClaimState::InFlight => true,
+            ClaimState::Cleared { expires_at, .. } | ClaimState::Admitted { expires_at } => {
+                now < *expires_at
+            }
+        }
+    }
 }
 
 /// `route()` 调用 [`ClaimSet::begin`] 之后要做的事。
@@ -45,20 +75,40 @@ impl ClaimSet {
         }
     }
 
-    pub(super) fn begin(&self, key: &ResidentKey, epoch: u64) -> ClaimAdmission {
+    pub(super) fn begin(
+        &self,
+        key: &ResidentKey,
+        stamp: ClaimStamp,
+        now: Instant,
+        ttl: Duration,
+    ) -> ClaimAdmission {
         let mut entries = self.entries.write();
         match entries.get(key) {
-            Some(ClaimState::Cleared { epoch: cleared }) if *cleared == epoch => {
-                entries.remove(key);
+            Some(ClaimState::Cleared {
+                stamp: cleared,
+                expires_at,
+            }) if *cleared == stamp && now < *expires_at => {
+                entries.insert(
+                    key.clone(),
+                    ClaimState::Admitted {
+                        expires_at: now + ttl,
+                    },
+                );
                 ClaimAdmission::Proceed
             }
             Some(ClaimState::InFlight) => ClaimAdmission::Pending,
-            // 陈旧的 `Cleared` 与从未登记等价：原地改成新一轮 InFlight。
-            Some(ClaimState::Cleared { .. }) => {
+            Some(ClaimState::Admitted { expires_at }) if now < *expires_at => {
+                ClaimAdmission::Pending
+            }
+            // 陈旧或已经过期的占位与从未登记等价：原地改成新一轮 InFlight。
+            Some(_) => {
                 entries.insert(key.clone(), ClaimState::InFlight);
                 ClaimAdmission::Started
             }
             None => {
+                if entries.len() >= self.capacity {
+                    entries.retain(|_, state| state.live(now));
+                }
                 if entries.len() >= self.capacity {
                     return ClaimAdmission::Full;
                 }
@@ -68,13 +118,42 @@ impl ClaimSet {
         }
     }
 
-    pub(super) fn mark_cleared(&self, key: &ResidentKey, epoch: u64) {
-        if let Some(state) = self.entries.write().get_mut(key) {
-            *state = ClaimState::Cleared { epoch };
+    /// 只有仍然 `InFlight` 的条目才接受握手结论：`abandon` 之后又被下一轮
+    /// `begin` 重新登记的 key 不能被上一轮迟到的握手结论覆盖。
+    pub(super) fn mark_cleared(&self, key: &ResidentKey, stamp: ClaimStamp, expires_at: Instant) {
+        let mut entries = self.entries.write();
+        if let Some(state) = entries.get_mut(key) {
+            if matches!(state, ClaimState::InFlight) {
+                *state = ClaimState::Cleared { stamp, expires_at };
+            }
+        }
+    }
+
+    /// slot 已经装好，`Admitted` 占位完成使命。只摘 `Admitted`：此刻可能已经
+    /// 有另一轮握手为同一个 key 登记了 `InFlight`，那条不属于本次调用。
+    pub(super) fn finish(&self, key: &ResidentKey) {
+        let mut entries = self.entries.write();
+        if matches!(entries.get(key), Some(ClaimState::Admitted { .. })) {
+            entries.remove(key);
         }
     }
 
     pub(super) fn abandon(&self, key: &ResidentKey) {
         self.entries.write().remove(key);
+    }
+
+    /// watch loop 每 tick 调一次的周期清理；`route()` 只在预算打满时才做惰性
+    /// 回收，不能指望冷 key 自己再被触达一次来释放占位。
+    pub(super) fn sweep(&self, now: Instant) {
+        let mut entries = self.entries.write();
+        if entries.is_empty() {
+            return;
+        }
+        entries.retain(|_, state| state.live(now));
+    }
+
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.entries.read().len()
     }
 }

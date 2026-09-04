@@ -114,13 +114,18 @@ impl FabricHandle {
                         continue;
                     }
                 };
-                let receiver = match self.inner.acks.insert(peer, id, deadline) {
-                    Ok(receiver) => receiver,
-                    Err(error) => {
-                        final_results.record(Err(error));
-                        continue;
-                    }
-                };
+                let receiver =
+                    match self
+                        .inner
+                        .acks
+                        .insert(peer, session.route_token(), id, deadline)
+                    {
+                        Ok(receiver) => receiver,
+                        Err(error) => {
+                            final_results.record(Err(error));
+                            continue;
+                        }
+                    };
                 let outbound = if targets.peek().is_none() {
                     frame.take().expect("user frame is available")
                 } else {

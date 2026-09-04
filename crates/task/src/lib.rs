@@ -28,8 +28,9 @@ mod task_plugin;
 mod trigger;
 
 pub use adapter::{
-    InstalledTaskAdapter, LocalTaskAdapter, RemoteExecuteFuture, RemoteExecuteReply,
-    RemoteExecuteRequest, TaskRoute, TaskRouteAdapter,
+    InstalledTaskAdapter, LocalTaskAdapter, RemoteExecuteError, RemoteExecuteFuture,
+    RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection, TaskRoute, TaskRouteAdapter,
+    MAX_REMOTE_ENCODED_BYTES,
 };
 pub use context::{CancellationToken, MapContext, ReduceContext, TaskContext, TaskOrigin};
 pub use contract::{ChildOutcomeOf, MapReduceTask, MapTask, NormalTask, TaskFuture, TaskSpec};
@@ -57,7 +58,8 @@ pub use options::{
 };
 pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOutcome};
 pub use placement::{
-    CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement, LocalCronPlacement,
+    CronAnnounceFuture, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement,
+    LocalCronPlacement,
 };
 pub use registry::TaskRegistrationError;
 pub use service::{TaskService, TaskServiceError};

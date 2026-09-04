@@ -27,7 +27,6 @@ pub(super) enum StageResult<T> {
     Deadline,
     AttemptTimeout,
     Panic,
-    Lost,
 }
 
 pub(super) fn run_mapper(job: MapperJob) -> TaskFuture<'static, GraphWorkerDone> {
@@ -136,7 +135,6 @@ fn finish_mapper(
         StageResult::Value(MapperExecution::Mapped | MapperExecution::Reducer(_)) => {
             shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedMapNotSealed)
         }
-        StageResult::Lost => shared.finish_graph(root, TaskStatus::Lost, StoredOutcome::Lost),
     }
     shared.settle_graphs(Instant::now());
 }
@@ -162,6 +160,5 @@ fn finish_reducer(
         StageResult::AttemptTimeout | StageResult::Panic => {
             shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedPanic)
         }
-        StageResult::Lost => shared.finish_graph(root, TaskStatus::Lost, StoredOutcome::Lost),
     }
 }

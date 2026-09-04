@@ -256,3 +256,56 @@ async fn unreachable_peer_marks_the_handoff_failed_without_blocking_takeover() {
 
     service.shutdown().await.unwrap();
 }
+
+/// 主动退出的进程通常还是自己那些 schedule 的 HRW winner，常规的
+/// `Owned -> Foreign` 翻转检测永远不会发生。退出路径必须显式交接，否则接任者
+/// 会把最后一批已经触发过的 occurrence 再跑一遍。
+#[tokio::test(start_paused = true)]
+async fn shutdown_hands_the_seen_window_to_the_successor() {
+    let placement_a = TogglePlacement::new();
+    let service_a = TaskService::with_adapter_and_placement(
+        settings(),
+        InstalledTaskAdapter::local().inner(),
+        placement_a.clone(),
+    )
+    .unwrap();
+    service_a.register_normal::<EchoTask>().unwrap();
+    let service_b = TaskService::with_adapter_and_placement(
+        settings(),
+        InstalledTaskAdapter::local().inner(),
+        Arc::new(FixedForeign),
+    )
+    .unwrap();
+    service_b.register_normal::<EchoTask>().unwrap();
+    placement_a
+        .peer
+        .set(service_b.clone())
+        .unwrap_or_else(|_| panic!("peer already set"));
+    service_a
+        .schedule_cron(EchoTask(vec![2]), every_second(), options(128))
+        .await
+        .unwrap();
+    service_b
+        .schedule_cron(EchoTask(vec![2]), every_second(), options(128))
+        .await
+        .unwrap();
+
+    // A 作为 owner 真正触发一次，seen window 里才有值得交接的内容。
+    tokio::time::advance(Duration::from_secs(1)).await;
+    settle().await;
+    let applied_before = seen_transfer_total(&service_b.render_metrics(), "applied");
+    let migration_before = migration_total(&service_a.render_metrics());
+
+    service_a.shutdown().await.unwrap();
+
+    assert!(
+        seen_transfer_total(&service_b.render_metrics(), "applied") > applied_before,
+        "退出路径必须把 seen window 送到接任者"
+    );
+    assert_eq!(
+        migration_total(&service_a.render_metrics()),
+        migration_before,
+        "退出交接不是一次归属翻转，不得计入 migration"
+    );
+    service_b.shutdown().await.unwrap();
+}

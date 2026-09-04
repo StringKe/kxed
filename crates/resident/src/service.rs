@@ -2,6 +2,7 @@
 //! 活与全局 `ACTIVE` 安装都在这里；与 `crates/event/src/service.rs` 的
 //! `ACTIVE_EVENT` 同形。
 
+use crate::fence::FenceSource;
 use crate::metrics::{ResidentMetrics, ResidentMetricsSnapshot};
 use crate::placement::{PlacementMetricsSnapshot, PlacementState};
 use crate::settings::ResidentSettings;
@@ -11,7 +12,7 @@ use kxed_core::plugin::AppState;
 use kxed_fabric::FabricHandle;
 #[cfg(test)]
 use kxed_fabric::NodeId;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 mod active;
@@ -28,7 +29,7 @@ pub struct ResidentService {
     settings: ResidentSettings,
     table: Arc<ResidentTable>,
     state: AppState,
-    fence_source: AtomicU64,
+    fence: Arc<FenceSource>,
     metrics: Arc<ResidentMetrics>,
     placement: Arc<PlacementState>,
     fabric: Option<FabricHandle>,
@@ -52,7 +53,7 @@ impl ResidentService {
         fabric: FabricHandle,
     ) -> Self {
         let placement = PlacementState::clustered(fabric.local_id(), tokio::time::Instant::now())
-            .single_process(!fabric.is_clustered());
+            .single_process(!fabric.in_cluster());
         Self::build(settings, state, Arc::new(placement), Some(fabric))
     }
 
@@ -63,20 +64,11 @@ impl ResidentService {
         fabric: Option<FabricHandle>,
     ) -> Self {
         let table = ResidentTable::new(settings.capacity_instances, settings.capacity_id_bytes);
-        let now_secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let epoch_secs = match &fabric {
-            Some(f) if f.local_generation() > 1_000_000_000_000 => f.local_generation() / 1000,
-            _ => now_secs,
-        };
-        let initial_fence = (epoch_secs << 32) | 1;
         Self {
             settings,
             table: Arc::new(table),
             state,
-            fence_source: AtomicU64::new(initial_fence),
+            fence: Arc::new(FenceSource::new()),
             metrics: Arc::new(ResidentMetrics::default()),
             placement,
             fabric,
@@ -156,6 +148,12 @@ impl ResidentService {
 
     pub(crate) fn metrics(&self) -> &Arc<ResidentMetrics> {
         &self.metrics
+    }
+
+    /// 本进程的 fence 发放源；接管握手要把它的高水位回给新 owner，新 owner
+    /// 也要把学到的前任高水位写回这里。
+    pub(crate) fn fence(&self) -> &Arc<FenceSource> {
+        &self.fence
     }
 
     pub(crate) fn settings(&self) -> &ResidentSettings {

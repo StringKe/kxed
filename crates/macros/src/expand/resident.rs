@@ -39,7 +39,10 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let idle = match arguments.idle.as_ref().map(duration::parse_idle) {
         Some(Ok(tokens)) => tokens,
         Some(Err(error)) => return error.to_compile_error().into(),
-        None => return missing("idle"),
+        // 省略 `idle` 时写入 `kxed_resident::IDLE_TIMEOUT_UNSET` 的值，运行期
+        // 改用进程级 `residents.idle_timeout`。这里直接写 `Duration::MAX` 而
+        // 不是引用那个常量，避免宏产物依赖 facade 再导出一次哨兵。
+        None => quote!(::std::time::Duration::MAX),
     };
     let (call, reply, error_ty) = match (&arguments.call, &arguments.reply, &arguments.error) {
         (Some(call), Some(reply), Some(error)) => (call, reply, error),
@@ -212,6 +215,9 @@ fn render(
             #resident::ResidentDecl {
                 kind: <#self_ty as #resident::Resident>::KIND,
                 namespace: <#self_ty as #resident::Resident>::NAMESPACE,
+                // 重复 kind / namespace 的启动期错误只有类型路径能定位到具体
+                // 声明：省略 namespace 的同名类型两条记录其余字段完全相同。
+                type_path: ::core::concat!(::core::module_path!(), "::", ::core::stringify!(#self_ty)),
                 version: <#self_ty as #resident::Resident>::VERSION,
                 max_call_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_CALL_BYTES,
                 max_reply_bytes: <#self_ty as #resident::Resident>::MAX_ENCODED_REPLY_BYTES,

@@ -39,6 +39,25 @@ pub(crate) struct HandoffIntent {
     pub seen: Vec<CronOccurrenceId>,
 }
 
+impl crate::runtime::cron::CronRuntime {
+    /// 退出前的一次性快照：仍然 active 的 schedule 各出一份 handoff 意图，
+    /// 由调用方按 placement 判定筛出本机真正拥有的那些再发送。
+    pub fn exit_handoff_intents(&self, limit: usize) -> Vec<HandoffIntent> {
+        let records = self
+            .lock()
+            .schedules
+            .values()
+            .filter(|record| record.is_active())
+            .cloned()
+            .collect::<Vec<_>>();
+        records
+            .iter()
+            .filter_map(|record| record.handoff_snapshot())
+            .take(limit)
+            .collect()
+    }
+}
+
 /// 把一次 handoff 发送变成调度器主循环可以 `push` 进 `FuturesUnordered` 的
 /// future：编码失败、对端不可达、超时都只落地成 `{outcome="failed"}`，
 /// handoff 是优化而非正确性前提，任何失败都不阻塞接管。
@@ -46,30 +65,36 @@ pub(crate) fn send_handoff(
     shared: Arc<RuntimeShared>,
     intent: HandoffIntent,
 ) -> TaskFuture<'static, ()> {
-    Box::pin(async move {
-        let schedule_id = intent.schedule_id;
-        let request = SeenHandoffRequest {
-            schedule_id,
-            revision: intent.revision,
-            cursor_unix_millis: intent.cursor_unix_millis,
-            seen: intent.seen,
-        };
-        let outcome = match crate::codec::encode_bounded(&request, HANDOFF_PAYLOAD_LIMIT) {
-            Ok(payload) => {
-                let deadline = shared.settings.control_deadline;
-                match shared
-                    .cron_placement
-                    .send_seen_handoff(schedule_id.as_bytes(), payload, deadline)
-                    .await
-                {
-                    Ok(reply) => decode_reply_outcome(&reply),
-                    Err(_) => SeenTransferOutcome::Failed,
-                }
+    Box::pin(async move { deliver_handoff(&shared, intent, false).await })
+}
+
+/// `on_exit` 决定选目标的方式：常规翻转时本机已经不是 winner，直接投给当前
+/// winner；退出路径上本机往往还是 winner，必须剔除自己后交给接任者。
+pub(crate) async fn deliver_handoff(shared: &RuntimeShared, intent: HandoffIntent, on_exit: bool) {
+    let schedule_id = intent.schedule_id;
+    let request = SeenHandoffRequest {
+        schedule_id,
+        revision: intent.revision,
+        cursor_unix_millis: intent.cursor_unix_millis,
+        seen: intent.seen,
+    };
+    let outcome = match crate::codec::encode_bounded(&request, HANDOFF_PAYLOAD_LIMIT) {
+        Ok(payload) => {
+            let deadline = shared.settings.control_deadline;
+            let placement = shared.cron_placement.as_ref();
+            let sent = if on_exit {
+                placement.send_seen_handoff_on_exit(schedule_id.as_bytes(), payload, deadline)
+            } else {
+                placement.send_seen_handoff(schedule_id.as_bytes(), payload, deadline)
+            };
+            match sent.await {
+                Ok(reply) => decode_reply_outcome(&reply),
+                Err(_) => SeenTransferOutcome::Failed,
             }
-            Err(_) => SeenTransferOutcome::Failed,
-        };
-        shared.metrics.record_seen_transfer(outcome);
-    })
+        }
+        Err(_) => SeenTransferOutcome::Failed,
+    };
+    shared.metrics.record_seen_transfer(outcome);
 }
 
 fn decode_reply_outcome(reply: &Bytes) -> SeenTransferOutcome {

@@ -35,13 +35,14 @@ pub(crate) async fn admit_occurrence(
     shared: Arc<RuntimeShared>,
     mut pending: CronPending,
 ) -> CronAdmissionDone {
-    let slot = tokio::select! {
-        biased;
-        acquired = shared.cron.occurrence_slots.clone().acquire_owned() => acquired.ok(),
-        _ = pending.record.cancelled() => None,
-    };
-    let Some(slot) = slot else {
-        shared.cron.abandon(&pending.record);
+    // occurrence 槽位只做非阻塞尝试：这里一旦挂起，engine 的单一 in-flight
+    // cron admission 门会把全部 schedule 的触发、cursor 推进与翻转检测一起冻住。
+    let Ok(slot) = shared.cron.occurrence_slots.clone().try_acquire_owned() else {
+        pending.record.skip_admission(pending.scheduled);
+        shared
+            .metrics
+            .record_occurrence(CronOccurrenceOutcome::Skipped);
+        shared.notify.notify_one();
         return CronAdmissionDone::Retry;
     };
     let key = occurrence_key(

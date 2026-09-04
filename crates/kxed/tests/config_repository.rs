@@ -72,3 +72,25 @@ async fn plugin_build_reads_the_frozen_typed_repository() {
     );
     running.shutdown().await.unwrap();
 }
+
+#[test]
+fn a_coerced_server_section_still_fails_closed_on_an_unknown_key() {
+    let repository = ConfigLoader::testing()
+        .with_override("fabric.cluster.bind", "127.0.0.1:0")
+        .unwrap()
+        .with_override("fabric.gossip.bind", "127.0.0.1:0")
+        .unwrap()
+        .with_override("server.http.bind", "127.0.0.1:0")
+        .unwrap()
+        .with_override("server.public.enabled", 1)
+        .unwrap()
+        .with_override("server.http.bindd", "0.0.0.0:8080")
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = match RuntimeConfig::from_repository(repository) {
+        Ok(_) => panic!("unknown server key must fail closed"),
+        Err(error) => error.to_string(),
+    };
+    assert!(error.contains("bindd"), "{error}");
+}

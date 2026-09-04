@@ -31,6 +31,22 @@ const MAX_STORE_BYTES: usize = 4 * 1024 * 1024;
 const DEFAULT_STORE_BYTES: usize = 256 * 1024;
 const DEFAULT_STREAM_BUDGET_BYTES: usize = 64 * 1024 * 1024;
 
+/// 转发准入的来源判定：`disabled` 不采信任何 forwarded header，与
+/// `security.trusted_proxy.policy` 的默认取值一致。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TrustedProxyMode {
+    #[default]
+    Disabled,
+    ForwardedHeaders,
+}
+
+impl TrustedProxyMode {
+    pub(crate) fn trusts_forwarded(self) -> bool {
+        matches!(self, TrustedProxyMode::ForwardedHeaders)
+    }
+}
+
 /// `auto` 跟随 `fabric.seeds` 是否非空；显式 bool 强制开或关。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub(crate) enum SwitchMode {
@@ -151,6 +167,8 @@ pub(crate) struct ForwardSettings {
     #[serde(with = "humantime_serde")]
     pub(crate) connection_ttl: Duration,
     pub(crate) max_pending_uploads: usize,
+    #[serde(default)]
+    pub(crate) trusted_proxy: TrustedProxyMode,
 }
 
 impl Default for ForwardSettings {
@@ -167,6 +185,7 @@ impl Default for ForwardSettings {
             max_attachments: 4096,
             connection_ttl: Duration::from_secs(30),
             max_pending_uploads: 256,
+            trusted_proxy: TrustedProxyMode::Disabled,
         }
     }
 }
@@ -241,7 +260,8 @@ impl ConfigSection for LivewireSection {
                 "max_channels": 4096,
                 "max_attachments": 4096,
                 "connection_ttl": "30s",
-                "max_pending_uploads": 256
+                "max_pending_uploads": 256,
+                "trusted_proxy": "disabled"
             }
         })
     }

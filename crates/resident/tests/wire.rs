@@ -4,7 +4,8 @@
 use bytes::Bytes;
 use kxed_resident::{
     decode_bounded, encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentId,
-    ResidentReleaseFrame, ResidentReleaseReply, WireError, WIRE_MAX_PAYLOAD,
+    ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply, WireError,
+    WIRE_MAX_PAYLOAD,
 };
 
 fn frame(call: Bytes) -> ResidentCallFrame {
@@ -57,15 +58,18 @@ fn release_frame_and_reply_round_trip() {
     let decoded: ResidentReleaseFrame = decode_bounded(&encoded).expect("decodes");
     assert_eq!(decoded, frame);
 
-    for variant in [
-        ResidentReleaseReply::Released,
-        ResidentReleaseReply::Retained,
-        ResidentReleaseReply::Absent,
-        ResidentReleaseReply::Busy,
+    // 四种结局都必须原样带回 fence 高水位：接管方靠它保证 new_fence > old_fence。
+    for outcome in [
+        ResidentReleaseOutcome::Released,
+        ResidentReleaseOutcome::Retained,
+        ResidentReleaseOutcome::Absent,
+        ResidentReleaseOutcome::Busy,
     ] {
-        let encoded = encode_bounded(&variant, WIRE_MAX_PAYLOAD).expect("fits");
+        let reply = ResidentReleaseReply::new(outcome, 0x0000_0abc_dead_beef);
+        let encoded = encode_bounded(&reply, WIRE_MAX_PAYLOAD).expect("fits");
         let decoded: ResidentReleaseReply = decode_bounded(&encoded).expect("decodes");
-        assert_eq!(decoded, variant);
+        assert_eq!(decoded, reply);
+        assert_eq!(decoded.fence, 0x0000_0abc_dead_beef);
     }
 }
 

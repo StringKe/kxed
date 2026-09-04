@@ -18,6 +18,7 @@ use tokio::task::JoinHandle;
 mod admission;
 mod control;
 mod cron;
+mod cron_admit;
 mod cron_handoff;
 mod cron_identity;
 mod lifecycle;
@@ -82,6 +83,12 @@ impl TaskService {
 
     pub fn settings(&self) -> &TaskSettings {
         &self.inner.settings
+    }
+
+    /// 本进程 Task 执行面的当前负载：等待执行加正在执行。facade 周期性把它
+    /// 发布到 mesh，负载选路才有真实输入，而不是所有进程恒为 0。
+    pub fn queue_depth(&self) -> usize {
+        self.inner.runtime.queue_depth()
     }
 
     pub fn render_metrics(&self) -> String {

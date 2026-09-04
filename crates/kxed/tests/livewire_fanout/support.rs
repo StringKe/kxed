@@ -92,10 +92,9 @@ pub(crate) async fn start_app(
 }
 
 pub(crate) async fn boot_peer(node: u128, handler: Arc<ScriptedPeer>) -> kxed_fabric::FabricHandle {
-    let addr = std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap();
+    // 端口交给内核在 bind 时选：先预留再 bind 会在两步之间留一个窗口，
+    // 并行用例可能抢到同一个号，boot 随机以 AddrInUse 失败。
+    let addr: std::net::SocketAddr = "127.0.0.1:0".parse().unwrap();
     kxed_fabric::FabricHandle::boot(
         kxed_fabric::FabricConfig {
             node_id: kxed_fabric::NodeId(node),
@@ -109,6 +108,7 @@ pub(crate) async fn boot_peer(node: u128, handler: Arc<ScriptedPeer>) -> kxed_fa
             seeds: vec![],
             placement_quorum: 1,
             psk: None,
+            explicit_identity: true,
         },
         handler,
     )

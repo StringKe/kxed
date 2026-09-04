@@ -37,7 +37,6 @@ const REAP_BATCH: usize = 256;
 pub(crate) struct LivewireAttachments {
     fabric: FabricHandle,
     runtime: Arc<LivewireRuntime>,
-    epoch: [u8; 8],
     max_attachments: usize,
     connection_ttl: Duration,
     inner: Mutex<HashMap<AttachKey, AttachedConnection>>,
@@ -60,14 +59,12 @@ impl LivewireAttachments {
     pub(crate) fn new(
         fabric: FabricHandle,
         runtime: Arc<LivewireRuntime>,
-        epoch: [u8; 8],
         max_attachments: usize,
         connection_ttl: Duration,
     ) -> Self {
         Self {
             fabric,
             runtime,
-            epoch,
             max_attachments,
             connection_ttl,
             inner: Mutex::new(HashMap::new()),
@@ -220,10 +217,12 @@ impl LivewireAttachments {
         connected: kxed_livewire::ConnectedPage,
     ) -> bool {
         let current_page = Arc::new(Mutex::new(connected.page.clone()));
+        // 回推帧写接入节点的 epoch 而不是 owner 自己的：接入节点重启后通道号从 1
+        // 重新分配，不带来源 epoch 就会把旧会话的整份渲染投给新连上的浏览器。
         let pump = tokio::spawn(push_pump(PumpDeps {
             runtime: self.runtime.clone(),
             fabric: self.fabric.clone(),
-            epoch: self.epoch,
+            epoch,
             target: source,
             channel,
             session: connected.session.clone(),

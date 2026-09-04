@@ -1,34 +1,38 @@
 use super::helpers::{
-    boolean, contract, display_name, first, integer, keyed_by, one, resource_names, resources,
-    sequence, text,
+    contract, display_name, first, integer, keyed_by, resource_names, resources, sequence, text,
 };
+use super::{hardening, operations, rollout, services};
 use anyhow::Result;
 use serde_yaml::Value;
+use std::collections::HashMap;
 
 pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
     let deployments = resources(documents, "Deployment");
     let rollback = overlay.starts_with("deploy/k8s/rollback");
     let staged_rollback = overlay.ends_with("rollback/stage-app");
+    let clustered = overlay.contains("/split");
     for deployment in &deployments {
-        validate_deployment(deployment, rollback)?;
+        validate_deployment(deployment, rollback, clustered)?;
     }
+    rollout::validate(&deployments, overlay)?;
 
-    let expected = expected_deployments(overlay);
+    let expected = sorted(&expected_deployments(overlay));
     contract(
-        resource_names(documents, "Deployment")? == sorted(&expected),
+        resource_names(documents, "Deployment")? == expected,
         format!("{overlay} has the wrong workload set"),
     )?;
 
+    services::validate_private_ports(documents)?;
     if overlay != "deploy/k8s/base" && !staged_rollback {
-        validate_public_services(documents, overlay)?;
+        services::validate_public(documents, overlay)?;
     }
     if overlay != "deploy/k8s/base" {
-        validate_pdbs(documents, overlay, &expected)?;
+        services::validate_pdbs(documents, overlay, &expected)?;
     }
     Ok(())
 }
 
-fn validate_deployment(deployment: &Value, rollback: bool) -> Result<()> {
+fn validate_deployment(deployment: &Value, rollback: bool, clustered: bool) -> Result<()> {
     let name = display_name(deployment);
     let component = text(
         deployment,
@@ -55,31 +59,9 @@ fn validate_deployment(deployment: &Value, rollback: bool) -> Result<()> {
         })
         .collect::<Result<Vec<_>>>()?;
 
-    contract(
-        integer(
-            deployment,
-            &["spec", "strategy", "rollingUpdate", "maxUnavailable"],
-        ) == Some(0),
-        format!("Deployment/{name} must keep maxUnavailable at 0"),
-    )?;
-    contract(
-        integer(pod, &["terminationGracePeriodSeconds"]) == Some(20),
-        format!("Deployment/{name} must preserve the 20 second shutdown window"),
-    )?;
-    contract(
-        boolean(pod, &["automountServiceAccountToken"]) == Some(false),
-        format!("Deployment/{name} must not mount a Kubernetes API token"),
-    )?;
-    contract(
-        boolean(pod, &["securityContext", "runAsNonRoot"]) == Some(true),
-        format!("Deployment/{name} must run as non-root"),
-    )?;
-    contract(
-        text(pod, &["securityContext", "seccompProfile", "type"]) == Some("RuntimeDefault"),
-        format!("Deployment/{name} must use RuntimeDefault seccomp"),
-    )?;
-    validate_container_security(container, name)?;
-    validate_image(container, name)?;
+    hardening::validate_pod_security(pod, name)?;
+    hardening::validate_container_security(container, name)?;
+    hardening::validate_image(container, name)?;
     validate_environment(&env, component, name, rollback)?;
     if rollback {
         contract(
@@ -87,59 +69,16 @@ fn validate_deployment(deployment: &Value, rollback: bool) -> Result<()> {
             format!("rollback Deployment/{name} must run exactly one replica"),
         )?;
     }
-    validate_probes(container, name)?;
-    validate_metrics_annotations(template, name)?;
+    if clustered {
+        operations::require_cluster_authentication(&env, name)?;
+    }
+    operations::validate(container, template, &env, &port_names, name)?;
     validate_public_bindings(&env, &port_names, component, name)?;
     Ok(())
 }
 
-fn validate_image(container: &Value, name: &str) -> Result<()> {
-    let image = text(container, &["image"]).unwrap_or_default();
-    let immutable = image.rsplit_once("@sha256:").is_some_and(|(name, digest)| {
-        !name.is_empty()
-            && digest.len() == 64
-            && digest
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    });
-    contract(
-        image == "kxed-full-backend:local" || immutable,
-        format!("Deployment/{name} must use the local image or an immutable sha256 digest"),
-    )
-}
-
-fn validate_metrics_annotations(template: &Value, name: &str) -> Result<()> {
-    let annotation = |key| text(template, &["metadata", "annotations", key]);
-    contract(
-        annotation("prometheus.io/scrape") == Some("true")
-            && annotation("prometheus.io/path") == Some("/metrics")
-            && annotation("prometheus.io/port") == Some("8080"),
-        format!("Deployment/{name} must declare the private Pod metrics scrape contract"),
-    )
-}
-
-fn validate_container_security(container: &Value, name: &str) -> Result<()> {
-    contract(
-        boolean(container, &["securityContext", "allowPrivilegeEscalation"]) == Some(false),
-        format!("Deployment/{name} must disable privilege escalation"),
-    )?;
-    contract(
-        boolean(container, &["securityContext", "readOnlyRootFilesystem"]) == Some(true),
-        format!("Deployment/{name} must use a read-only root filesystem"),
-    )?;
-    let dropped = sequence(
-        container,
-        &["securityContext", "capabilities", "drop"],
-        &format!("Deployment/{name} dropped capabilities"),
-    )?;
-    contract(
-        dropped.len() == 1 && dropped[0].as_str() == Some("ALL"),
-        format!("Deployment/{name} must drop every Linux capability"),
-    )
-}
-
 fn validate_environment(
-    env: &std::collections::HashMap<&str, &Value>,
+    env: &HashMap<&str, &Value>,
     component: Option<&str>,
     name: &str,
     rollback: bool,
@@ -195,7 +134,7 @@ fn validate_environment(
 }
 
 fn validate_capabilities(
-    env: &std::collections::HashMap<&str, &Value>,
+    env: &HashMap<&str, &Value>,
     component: Option<&str>,
     name: &str,
 ) -> Result<()> {
@@ -217,20 +156,8 @@ fn validate_capabilities(
     )
 }
 
-fn validate_probes(container: &Value, name: &str) -> Result<()> {
-    let actual = [
-        text(container, &["startupProbe", "httpGet", "path"]),
-        text(container, &["readinessProbe", "httpGet", "path"]),
-        text(container, &["livenessProbe", "httpGet", "path"]),
-    ];
-    contract(
-        actual == [Some("/healthz"), Some("/readyz"), Some("/healthz")],
-        format!("Deployment/{name} must expose the complete probe contract"),
-    )
-}
-
 fn validate_public_bindings(
-    env: &std::collections::HashMap<&str, &Value>,
+    env: &HashMap<&str, &Value>,
     port_names: &[&str],
     component: Option<&str>,
     name: &str,
@@ -285,66 +212,4 @@ fn sorted(values: &[&str]) -> Vec<String> {
     let mut result: Vec<_> = values.iter().map(|value| (*value).to_owned()).collect();
     result.sort();
     result
-}
-
-fn validate_public_services(documents: &[Value], overlay: &str) -> Result<()> {
-    let expected_component = if overlay.contains("/split") {
-        "public"
-    } else {
-        "app"
-    };
-    for (name, port, protocol) in [
-        ("kxed-http", 8080, "TCP"),
-        ("kxed-tcp", 9443, "TCP"),
-        ("kxed-udp", 9444, "UDP"),
-    ] {
-        let service = one(documents, "Service", name)?;
-        let actual = sequence(
-            service,
-            &["spec", "ports"],
-            &format!("Service/{name} ports"),
-        )?
-        .iter()
-        .map(|item| {
-            let port = integer(item, &["port"])
-                .ok_or_else(|| anyhow::anyhow!("Service/{name} port must be an integer"))?;
-            let protocol = text(item, &["protocol"])
-                .ok_or_else(|| anyhow::anyhow!("Service/{name} protocol must be a string"))?;
-            Ok((port, protocol))
-        })
-        .collect::<Result<Vec<_>>>()?;
-        contract(
-            actual == vec![(port, protocol)],
-            format!("Service/{name} exposes the wrong protocol"),
-        )?;
-        contract(
-            actual.iter().all(|(port, _)| !matches!(*port, 7900 | 7901)),
-            format!("Service/{name} must not expose Fabric"),
-        )?;
-        contract(
-            text(
-                service,
-                &["spec", "selector", "app.kubernetes.io/component"],
-            ) == Some(expected_component),
-            format!("Service/{name} must select public connection Pods"),
-        )?;
-    }
-    Ok(())
-}
-
-fn validate_pdbs(documents: &[Value], overlay: &str, expected_deployments: &[&str]) -> Result<()> {
-    contract(
-        resource_names(documents, "PodDisruptionBudget")? == sorted(expected_deployments),
-        format!("{overlay} must have one PodDisruptionBudget per workload"),
-    )?;
-    for pdb in resources(documents, "PodDisruptionBudget") {
-        contract(
-            integer(pdb, &["spec", "minAvailable"]) == Some(1),
-            format!(
-                "PodDisruptionBudget/{} must retain one replica",
-                display_name(pdb)
-            ),
-        )?;
-    }
-    Ok(())
 }

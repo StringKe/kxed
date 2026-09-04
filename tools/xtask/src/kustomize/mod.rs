@@ -1,5 +1,9 @@
+mod hardening;
 mod helpers;
+mod operations;
+mod rollout;
 mod routes;
+mod services;
 mod workloads;
 
 use anyhow::{bail, Context, Result};

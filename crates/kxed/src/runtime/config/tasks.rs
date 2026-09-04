@@ -117,11 +117,42 @@ impl TasksSection {
         settings.admission_deadline = self.admission_timeout;
         settings.control_deadline = self.control_timeout;
         settings.remote_execute_deadline = self.remote_execute_timeout;
+        // 先报公开配置键：consumer 写的是 `tasks.*`，先撞上内部字段名的错误
+        // 会把「超出承诺上限」说成一个他们没写过的字段。
+        self.validate_public_limits()?;
         settings
             .validate()
             .map_err(|error| config_error(Self::NAMESPACE, error.to_string()))?;
         Ok(settings)
     }
+
+    /// `TaskSettings::validate` 只保证运行期自洽，这四个公开常量才是 kxed
+    /// 对外承诺的配置上限；不在这里强制，consumer 读到的常量就是空承诺。
+    fn validate_public_limits(&self) -> Result<(), ConfigError> {
+        if self.scheduled.items > MAX_TASK_SCHEDULED_CAPACITY_LIMIT {
+            return Err(limit_error(
+                "scheduled.items",
+                format!("{MAX_TASK_SCHEDULED_CAPACITY_LIMIT}"),
+            ));
+        }
+        if self.scheduled.horizon > MAX_TASK_SCHEDULED_HORIZON_LIMIT {
+            return Err(limit_error("scheduled.horizon", "365d".to_owned()));
+        }
+        if self.admission_timeout > MAX_TASK_ADMISSION_TIMEOUT_LIMIT {
+            return Err(limit_error("admission_timeout", "60s".to_owned()));
+        }
+        if self.remote_execute_timeout > MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT {
+            return Err(limit_error("remote_execute_timeout", "24h".to_owned()));
+        }
+        Ok(())
+    }
+}
+
+fn limit_error(field: &str, limit: String) -> ConfigError {
+    config_error(
+        TasksSection::NAMESPACE,
+        format!("{field} must not exceed {limit}"),
+    )
 }
 
 impl ConfigSection for TasksSection {
@@ -197,4 +228,60 @@ fn parse_concurrency(value: &serde_json::Value) -> Result<usize, ConfigError> {
             )
         })?;
     validate_task_concurrency(parsed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn section(mutate: impl FnOnce(&mut serde_json::Value)) -> TasksSection {
+        let mut value = TasksSection::defaults();
+        mutate(&mut value);
+        serde_json::from_value(value).expect("tasks defaults must stay deserializable")
+    }
+
+    fn rejection(section: TasksSection) -> String {
+        match section.validate() {
+            Ok(()) => panic!("超过公开上限的配置必须 fail-closed"),
+            Err(error) => error.to_string(),
+        }
+    }
+
+    /// 这四个常量是 kxed 对 consumer 承诺的配置上限。validate 不强制它们，
+    /// consumer 读到的就只是文档里的数字，越界配置照样进入运行期。
+    #[test]
+    fn public_task_limits_are_enforced_and_inclusive() {
+        assert!(section(|_| {}).validate().is_ok());
+
+        let over_items = rejection(section(|value| {
+            value["scheduled"]["items"] = serde_json::json!(MAX_TASK_SCHEDULED_CAPACITY_LIMIT + 1);
+        }));
+        assert!(over_items.contains("scheduled.items"), "{over_items}");
+        assert!(section(|value| {
+            value["scheduled"]["items"] = serde_json::json!(MAX_TASK_SCHEDULED_CAPACITY_LIMIT);
+        })
+        .validate()
+        .is_ok());
+
+        let over_horizon = rejection(section(|value| {
+            value["scheduled"]["horizon"] = serde_json::json!("366d");
+        }));
+        assert!(over_horizon.contains("scheduled.horizon"), "{over_horizon}");
+
+        let over_admission = rejection(section(|value| {
+            value["admission_timeout"] = serde_json::json!("61s");
+        }));
+        assert!(
+            over_admission.contains("admission_timeout"),
+            "{over_admission}"
+        );
+
+        let over_remote = rejection(section(|value| {
+            value["remote_execute_timeout"] = serde_json::json!("25h");
+        }));
+        assert!(
+            over_remote.contains("remote_execute_timeout"),
+            "{over_remote}"
+        );
+    }
 }

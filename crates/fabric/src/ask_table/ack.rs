@@ -1,0 +1,155 @@
+use super::deadline::{DeadlineMap, HasDeadline};
+use super::Settle;
+use crate::metrics::Metrics;
+use crate::types::{AckErr, NodeId, ACK_SLOTS};
+use parking_lot::Mutex;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
+
+struct AckSlot {
+    tx: oneshot::Sender<Result<(), AckErr>>,
+    deadline: Instant,
+    /// 登记这条 ack 的 session route token：同 peer 的另一条 session 关闭或
+    /// 在另一条 session 上回来的 AckBatch 都不得结算它。
+    route: u64,
+}
+
+impl HasDeadline for AckSlot {
+    fn deadline(&self) -> Instant {
+        self.deadline
+    }
+}
+
+pub struct AckTable {
+    inner: Mutex<DeadlineMap<(NodeId, u128), AckSlot>>,
+    metrics: Arc<Metrics>,
+}
+
+impl AckTable {
+    pub fn new(metrics: Arc<Metrics>) -> Self {
+        Self {
+            inner: Mutex::new(DeadlineMap::new(ACK_SLOTS)),
+            metrics,
+        }
+    }
+
+    pub fn insert(
+        &self,
+        peer: NodeId,
+        route: u64,
+        id: u128,
+        deadline: Duration,
+    ) -> Result<oneshot::Receiver<Result<(), AckErr>>, AckErr> {
+        let mut g = self.inner.lock();
+        if g.len() >= ACK_SLOTS {
+            return Err(AckErr::Overloaded);
+        }
+        let (tx, rx) = oneshot::channel();
+        g.insert(
+            (peer, id),
+            AckSlot {
+                tx,
+                deadline: Instant::now() + deadline,
+                route,
+            },
+        );
+        self.metrics.set_ack_inflight(g.len());
+        Ok(rx)
+    }
+
+    pub fn complete_batch(&self, peer: NodeId, route: u64, ids: impl IntoIterator<Item = u128>) {
+        let completed = {
+            let mut g = self.inner.lock();
+            let mut slots: [Option<AckSlot>; crate::types::ACK_BATCH_IDS] =
+                std::array::from_fn(|_| None);
+            let mut count = 0;
+            for id in ids {
+                if g.get(&(peer, id)).is_none_or(|slot| slot.route != route) {
+                    continue;
+                }
+                if let Some(slot) = g.remove(&(peer, id)) {
+                    slots[count] = Some(slot);
+                    count += 1;
+                }
+            }
+            self.metrics.set_ack_inflight(g.len());
+            (slots, count)
+        };
+        for slot in completed.0.into_iter().take(completed.1).flatten() {
+            let _ = slot.tx.send(Ok(()));
+        }
+    }
+
+    /// 由发起方自己结算（入队失败、同批其他目标失败），不校验来源。
+    pub fn remove(&self, peer: NodeId, id: u128, result: AckErr) {
+        let slot = {
+            let mut g = self.inner.lock();
+            let slot = g.remove(&(peer, id));
+            self.metrics.set_ack_inflight(g.len());
+            slot
+        };
+        if let Some(slot) = slot {
+            let _ = slot.tx.send(Err(result));
+        }
+    }
+
+    /// 由入站 Reject frame 结算：只有登记该 ack 的那条 session 才能结算它。
+    pub fn remove_from(&self, peer: NodeId, route: u64, id: u128, result: AckErr) -> Settle {
+        let (slot, outcome) = {
+            let mut g = self.inner.lock();
+            let outcome = match g.get(&(peer, id)) {
+                None => Settle::Unknown,
+                Some(slot) if slot.route == route => Settle::Completed,
+                Some(_) => Settle::Foreign,
+            };
+            let slot = (outcome == Settle::Completed)
+                .then(|| g.remove(&(peer, id)))
+                .flatten();
+            self.metrics.set_ack_inflight(g.len());
+            (slot, outcome)
+        };
+        if let Some(slot) = slot {
+            let _ = slot.tx.send(Err(result));
+        }
+        outcome
+    }
+
+    pub fn fail_session(&self, peer: NodeId, route: u64, err: AckErr) {
+        let failed = {
+            let mut g = self.inner.lock();
+            let slots =
+                g.extract_if(|(slot_peer, _), slot| *slot_peer == peer && slot.route == route);
+            self.metrics.set_ack_inflight(g.len());
+            slots
+        };
+        for slot in failed {
+            let _ = slot.tx.send(Err(err.clone()));
+        }
+    }
+
+    pub fn sweep(&self) {
+        let now = Instant::now();
+        let expired = {
+            let mut g = self.inner.lock();
+            let slots = g.expired(now);
+            self.metrics.set_ack_inflight(g.len());
+            slots
+        };
+        for slot in expired {
+            let _ = slot.tx.send(Err(AckErr::Timeout));
+        }
+    }
+
+    pub fn fail_all(&self, err: AckErr) {
+        let failed: Vec<_> = {
+            let mut g = self.inner.lock();
+            let slots = g.drain();
+            self.metrics.set_ack_inflight(0);
+            slots
+        };
+        for slot in failed {
+            let _ = slot.tx.send(Err(err.clone()));
+        }
+    }
+}

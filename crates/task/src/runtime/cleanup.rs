@@ -15,19 +15,18 @@ impl RuntimeShared {
             .remove(&id);
     }
 
-    pub(super) fn cancel_scheduled(&self) {
-        let mut entries = self
+    /// drain 期间只结算「到期时刻已经超出本次退出窗口」的定时项：它们在这个
+    /// 进程上不可能再执行。窗口内到期的与 retry 队列全部保留，由调度器照常
+    /// 提升执行，与 internal gate 在 drain 期间继续接纳 retry 的合同一致。
+    pub(super) fn cancel_scheduled_beyond_drain(&self) {
+        let deadline = self
+            .drain_deadline()
+            .unwrap_or_else(tokio::time::Instant::now);
+        let entries = self
             .scheduled
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .drain()
-            .collect::<Vec<_>>();
-        entries.extend(
-            self.retry
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .drain(),
-        );
+            .drain_beyond(deadline);
         for entry in entries {
             self.cancel(&entry);
         }

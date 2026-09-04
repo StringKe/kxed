@@ -175,4 +175,32 @@ impl FabricHandle {
     pub fn is_clustered(&self) -> bool {
         self.inner.clustered
     }
+
+    /// 本机是否必须按多进程集群处理：`fabric.seeds` 非空，或运行期曾在
+    /// membership 投影里观察到远端成员。后半段一旦成立就不再回落，避免
+    /// seeds 为空却被别人当 seed 的进程走单进程捷径。
+    #[doc(hidden)]
+    pub fn in_cluster(&self) -> bool {
+        self.inner.clustered || self.inner.observed_peers.load(Ordering::Acquire)
+    }
+
+    /// `fabric.node_id` 与 `fabric.generation` 是否由配置显式给定。为 false 时
+    /// 每次重启都换一个 NodeId，HRW 放置整体重排，实体归属随之全量迁移。
+    #[doc(hidden)]
+    pub fn has_explicit_identity(&self) -> bool {
+        self.inner.explicit_identity
+    }
+
+    /// 生效的 `fabric.placement.quorum`。
+    #[doc(hidden)]
+    pub fn placement_quorum(&self) -> usize {
+        self.inner.placement_quorum
+    }
+
+    /// quorum 不大于当前活节点数的一半：对称分区时两侧都可能成立，
+    /// 唯一 owner 不再有保证。
+    #[doc(hidden)]
+    pub fn placement_quorum_undersized(&self) -> bool {
+        self.inner.quorum_undersized.load(Ordering::Acquire)
+    }
 }

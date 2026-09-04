@@ -10,6 +10,7 @@ use tokio::net::TcpStream;
 pub(super) struct CounterReply {
     pub pid: u32,
     pub value: u64,
+    pub fence: u64,
 }
 
 /// 一次 counter 调用的三种结局：成功、被明确拒绝（可重试或终局）、连不上进程。
@@ -63,6 +64,7 @@ fn parse_reply(body: &str) -> Option<CounterReply> {
     Some(CounterReply {
         pid: u32::try_from(value.get("pid")?.as_u64()?).ok()?,
         value: value.get("value")?.as_u64()?,
+        fence: value.get("fence")?.as_u64()?,
     })
 }
 

@@ -1,0 +1,182 @@
+use super::*;
+use crate::types::{AckErr, ACK_SLOTS};
+
+fn session(peer: u128, route: u64) -> AskOwner {
+    AskOwner::Session {
+        peer: NodeId(peer),
+        route,
+    }
+}
+
+#[tokio::test]
+async fn failing_one_session_keeps_other_asks() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AskTable::new(metrics);
+    let a = table
+        .insert(1, session(1, 7), Duration::from_secs(1))
+        .unwrap();
+    let b = table
+        .insert(2, session(2, 9), Duration::from_secs(1))
+        .unwrap();
+    table.fail_session(NodeId(1), 7, AskErr::PeerDead);
+    assert_eq!(a.await.unwrap(), Err(AskErr::PeerDead));
+    assert_eq!(
+        table.complete_from(
+            NodeId(2),
+            9,
+            2,
+            Ok(ReplyParts::plain(bytes::Bytes::from_static(b"ok")).unwrap()),
+        ),
+        Settle::Completed
+    );
+    assert_eq!(
+        b.await.unwrap().unwrap().payload(),
+        &bytes::Bytes::from_static(b"ok")
+    );
+}
+
+/// 同 peer 的另一条 session 被退休时，健康 session 上的在途 ask 必须存活。
+#[tokio::test]
+async fn retiring_a_duplicate_session_keeps_the_healthy_session_asks() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AskTable::new(metrics);
+    let mut healthy = table
+        .insert(1, session(5, 1), Duration::from_secs(5))
+        .unwrap();
+    table.fail_session(NodeId(5), 2, AskErr::Interrupted);
+    assert!(healthy.try_recv().is_err());
+    assert_eq!(
+        table.complete_from(
+            NodeId(5),
+            1,
+            1,
+            Ok(ReplyParts::plain(bytes::Bytes::from_static(b"late")).unwrap()),
+        ),
+        Settle::Completed
+    );
+    assert_eq!(
+        healthy.await.unwrap().unwrap().payload(),
+        &bytes::Bytes::from_static(b"late")
+    );
+}
+
+/// 另一条 session 的对端伪造 Reply 不得结算发往第三节点或本机的 ask。
+#[tokio::test]
+async fn a_foreign_session_cannot_settle_another_asks() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AskTable::new(metrics);
+    let mut remote = table
+        .insert(1, session(3, 4), Duration::from_secs(5))
+        .unwrap();
+    let mut local = table
+        .insert(2, AskOwner::Local, Duration::from_secs(5))
+        .unwrap();
+    let forged = Ok(ReplyParts::plain(bytes::Bytes::from_static(b"forged")).unwrap());
+    assert_eq!(
+        table.complete_from(NodeId(9), 1, 1, forged.clone()),
+        Settle::Foreign
+    );
+    assert_eq!(
+        table.complete_from(NodeId(9), 1, 2, forged),
+        Settle::Foreign
+    );
+    assert_eq!(
+        table.complete_from(NodeId(9), 1, 77, Err(AskErr::Busy)),
+        Settle::Unknown
+    );
+    assert!(remote.try_recv().is_err());
+    assert!(local.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn ack_batch_only_completes_the_registering_session() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AckTable::new(metrics);
+    let mut a = table
+        .insert(NodeId(1), 3, 7, Duration::from_secs(1))
+        .unwrap();
+    let mut b = table
+        .insert(NodeId(2), 4, 7, Duration::from_secs(1))
+        .unwrap();
+    table.complete_batch(NodeId(1), 99, [7]);
+    assert!(a.try_recv().is_err());
+    table.complete_batch(NodeId(1), 3, [7]);
+    assert_eq!(a.await.unwrap(), Ok(()));
+    table.fail_session(NodeId(2), 5, AckErr::PeerDead);
+    assert!(b.try_recv().is_err());
+    table.fail_session(NodeId(2), 4, AckErr::PeerDead);
+    assert_eq!(b.await.unwrap(), Err(AckErr::PeerDead));
+}
+
+#[tokio::test]
+async fn ack_reject_from_a_foreign_session_is_ignored() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AckTable::new(metrics);
+    let mut pending = table
+        .insert(NodeId(1), 3, 7, Duration::from_secs(1))
+        .unwrap();
+    assert_eq!(
+        table.remove_from(NodeId(1), 8, 7, AckErr::PeerDead),
+        Settle::Foreign
+    );
+    assert!(pending.try_recv().is_err());
+    assert_eq!(
+        table.remove_from(NodeId(1), 3, 7, AckErr::PeerDead),
+        Settle::Completed
+    );
+    assert_eq!(pending.await.unwrap(), Err(AckErr::PeerDead));
+}
+
+#[tokio::test]
+async fn ack_deadline_completes_without_a_per_ack_timer() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AckTable::new(metrics);
+    let receiver = table
+        .insert(NodeId(1), 1, 9, Duration::from_millis(1))
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(2)).await;
+    table.sweep();
+    assert_eq!(receiver.await.unwrap(), Err(AckErr::Timeout));
+}
+
+#[test]
+fn cancelled_ask_releases_capacity_immediately() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AskTable::new(metrics);
+    let mut receivers = Vec::new();
+    for corr in 0..ASK_SLOTS as u128 {
+        receivers.push(
+            table
+                .insert(corr, AskOwner::Local, Duration::from_secs(60))
+                .unwrap(),
+        );
+    }
+    assert!(matches!(
+        table.insert(u128::MAX, AskOwner::Local, Duration::from_secs(60)),
+        Err(AskErr::Overloaded)
+    ));
+    table.cancel(0);
+    table
+        .insert(u128::MAX, AskOwner::Local, Duration::from_secs(60))
+        .unwrap();
+    drop(receivers);
+}
+
+#[test]
+fn ack_slots_are_bounded() {
+    let metrics = Arc::new(Metrics::default());
+    let table = AckTable::new(metrics);
+    let mut receivers = Vec::new();
+    for id in 0..ACK_SLOTS as u128 {
+        receivers.push(
+            table
+                .insert(NodeId(1), 1, id, Duration::from_secs(60))
+                .unwrap(),
+        );
+    }
+    assert!(matches!(
+        table.insert(NodeId(1), 1, u128::MAX, Duration::from_secs(60)),
+        Err(AckErr::Overloaded)
+    ));
+    drop(receivers);
+}

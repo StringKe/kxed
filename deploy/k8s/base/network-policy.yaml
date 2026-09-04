@@ -18,6 +18,8 @@ spec:
           protocol: TCP
         - port: 7901
           protocol: UDP
+    # 9090 是运维端口，只对集群内部开放；没有任何 Service、Ingress 或 Route 指向它，
+    # 所以它到不了公网 LB，同时 kubelet 探针与 Prometheus 抓取仍然可达。
     - ports:
         - port: 8080
           protocol: TCP
@@ -25,3 +27,5 @@ spec:
           protocol: TCP
         - port: 9444
           protocol: UDP
+        - port: 9090
+          protocol: TCP

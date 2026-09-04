@@ -3,20 +3,27 @@ use crate::graph::{GraphRoot, MapperExecution};
 use crate::runtime::Execution;
 use crate::{
     MapReduceTask, MapTask, NormalTask, TaskContext, TaskFuture, TaskMode, TaskSpec,
-    MIN_ENCODED_RESULT_BYTES,
+    MAX_REMOTE_ENCODED_BYTES, MIN_ENCODED_RESULT_BYTES,
 };
 use bytes::Bytes;
 use std::any::TypeId;
 use std::collections::HashMap;
-use std::fmt::{Display, Formatter};
 use std::marker::PhantomData;
 use std::sync::{Arc, RwLock};
 
+mod error;
 mod graph;
+pub use error::TaskRegistrationError;
 use graph::{MapReduceRunner, MapRunner};
 
 pub(crate) trait ErasedRunner: Send + Sync {
     fn mode(&self) -> TaskMode;
+
+    /// 跨进程执行请求要携带声明 identity 与 VERSION，远端才能 fail-closed 拒绝
+    /// schema 分叉；runner 是唯一同时知道 kind 与这两项的地方。
+    fn identity(&self) -> &'static str;
+
+    fn version(&self) -> u32;
 
     fn execute_normal(
         &self,
@@ -52,7 +59,19 @@ struct Registration {
     identity: &'static str,
     version: u32,
     mode: TaskMode,
+    max_input_bytes: usize,
+    max_result_bytes: usize,
     runner: Arc<dyn ErasedRunner>,
+}
+
+/// 跨进程 cron 模板落地需要的全部本地声明事实：wire 上只带 kind、identity 与
+/// VERSION，其余（TypeId 与两个上限）必须由接收侧自己的注册表提供。
+pub(crate) struct CronTarget {
+    pub runner: Arc<dyn ErasedRunner>,
+    pub identity: &'static str,
+    pub type_id: TypeId,
+    pub max_input_bytes: usize,
+    pub max_result_bytes: usize,
 }
 
 #[derive(Default)]
@@ -129,6 +148,8 @@ impl Registry {
                 identity: T::IDENTITY,
                 version: T::VERSION,
                 mode: expected,
+                max_input_bytes: T::MAX_ENCODED_INPUT_BYTES,
+                max_result_bytes: T::MAX_ENCODED_RESULT_BYTES,
                 runner,
             },
         );
@@ -145,12 +166,36 @@ impl Registry {
             .then(|| entry.runner.clone())
     }
 
-    pub fn runner_by_kind(&self, kind: u16) -> Option<Arc<dyn ErasedRunner>> {
-        self.0
-            .read()
-            .unwrap_or_else(|error| error.into_inner())
+    pub fn cron_target(&self, kind: u16, identity: &str, version: u32) -> Option<CronTarget> {
+        let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
+        let entry = entries.get(&kind)?;
+        (entry.identity == identity && entry.version == version).then(|| CronTarget {
+            runner: entry.runner.clone(),
+            identity: entry.identity,
+            type_id: entry.type_id,
+            max_input_bytes: entry.max_input_bytes,
+            max_result_bytes: entry.max_result_bytes,
+        })
+    }
+
+    /// 跨进程执行的 runner 解析：kind 命中后必须逐项核对 identity、VERSION 与
+    /// mode，滚动升级期两侧 schema 分叉时 fail-closed，而不是让 postcard
+    /// 按字段顺序错解 payload。
+    pub fn normal_runner_for(
+        &self,
+        kind: u16,
+        identity: &str,
+        version: u32,
+    ) -> Result<Arc<dyn ErasedRunner>, crate::RemoteRejection> {
+        let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
+        let entry = entries
             .get(&kind)
-            .map(|entry| entry.runner.clone())
+            .ok_or(crate::RemoteRejection::NoExecutor)?;
+        if entry.identity != identity || entry.version != version || entry.mode != TaskMode::Normal
+        {
+            return Err(crate::RemoteRejection::SchemaMismatch);
+        }
+        Ok(entry.runner.clone())
     }
 }
 
@@ -168,11 +213,13 @@ fn validate_spec<T: TaskSpec>() -> Result<(), TaskRegistrationError> {
     if T::VERSION == 0 {
         return Err(TaskRegistrationError::InvalidVersion { kind: T::KIND });
     }
-    if T::MAX_ENCODED_INPUT_BYTES == 0 || T::MAX_ENCODED_INPUT_BYTES > u32::MAX as usize {
+    // 上限按跨进程 frame 校验：N=1 能跑而 N>1 因为超帧落成终态，是同一份代码
+    // 在两种部署下语义分叉，必须在声明期就 fail-closed。
+    if T::MAX_ENCODED_INPUT_BYTES == 0 || T::MAX_ENCODED_INPUT_BYTES > MAX_REMOTE_ENCODED_BYTES {
         return Err(TaskRegistrationError::InvalidInputLimit { kind: T::KIND });
     }
     if T::MAX_ENCODED_RESULT_BYTES < MIN_ENCODED_RESULT_BYTES
-        || T::MAX_ENCODED_RESULT_BYTES > u32::MAX as usize
+        || T::MAX_ENCODED_RESULT_BYTES > MAX_REMOTE_ENCODED_BYTES
     {
         return Err(TaskRegistrationError::InvalidResultLimit { kind: T::KIND });
     }
@@ -184,6 +231,14 @@ struct NormalRunner<T>(PhantomData<T>);
 impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
     fn mode(&self) -> TaskMode {
         TaskMode::Normal
+    }
+
+    fn identity(&self) -> &'static str {
+        T::IDENTITY
+    }
+
+    fn version(&self) -> u32 {
+        T::VERSION
     }
 
     fn execute_normal(
@@ -216,85 +271,3 @@ pub(crate) fn encode_result<T: serde::Serialize>(
         Err(_) => Execution::Codec,
     }
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TaskRegistrationError {
-    DuplicateKind(u16),
-    DuplicateIdentity {
-        identity: &'static str,
-        version: u32,
-    },
-    ModeMismatch {
-        kind: u16,
-        declared: TaskMode,
-    },
-    ChildNotRegistered {
-        kind: u16,
-    },
-    ChildModeMismatch {
-        kind: u16,
-        declared: TaskMode,
-    },
-    ChildTypeMismatch {
-        kind: u16,
-    },
-    ReservedKind {
-        kind: u16,
-    },
-    InvalidIdentity {
-        kind: u16,
-    },
-    InvalidVersion {
-        kind: u16,
-    },
-    InvalidInputLimit {
-        kind: u16,
-    },
-    InvalidResultLimit {
-        kind: u16,
-    },
-}
-
-impl Display for TaskRegistrationError {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::DuplicateKind(kind) => {
-                write!(formatter, "Task kind {kind} is already registered")
-            }
-            Self::DuplicateIdentity { identity, version } => write!(
-                formatter,
-                "Task identity {identity} version {version} is already registered"
-            ),
-            Self::ModeMismatch { kind, declared } => write!(
-                formatter,
-                "Task kind {kind} declares incompatible mode {declared:?}"
-            ),
-            Self::ChildNotRegistered { kind } => {
-                write!(formatter, "Task child kind {kind} is not registered")
-            }
-            Self::ChildModeMismatch { kind, declared } => write!(
-                formatter,
-                "Task child kind {kind} has incompatible mode {declared:?}"
-            ),
-            Self::ChildTypeMismatch { kind } => write!(
-                formatter,
-                "Task child kind {kind} has an incompatible schema"
-            ),
-            Self::ReservedKind { kind } => write!(formatter, "Task kind {kind} is reserved"),
-            Self::InvalidIdentity { kind } => {
-                write!(formatter, "Task kind {kind} has an invalid identity")
-            }
-            Self::InvalidVersion { kind } => {
-                write!(formatter, "Task kind {kind} has an invalid schema version")
-            }
-            Self::InvalidInputLimit { kind } => {
-                write!(formatter, "Task kind {kind} has an invalid input limit")
-            }
-            Self::InvalidResultLimit { kind } => {
-                write!(formatter, "Task kind {kind} has an invalid result limit")
-            }
-        }
-    }
-}
-
-impl std::error::Error for TaskRegistrationError {}

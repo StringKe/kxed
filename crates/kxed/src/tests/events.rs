@@ -90,3 +90,41 @@ async fn topic_churn_defers_snapshot_entry_copies_and_reuses_sinks() {
     first.leave(topic).expect("first leave");
     runtime.shutdown().await.expect("shutdown");
 }
+
+#[tokio::test]
+async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    let (ws, mut ws_receiver) = new_ws_connection(&runtime);
+    let (binary, mut binary_receiver) = new_connection(&runtime);
+    ws.join("mixed-wire-topic").expect("WebSocket join");
+    binary.join("mixed-wire-topic").expect("binary join");
+
+    let event = JsonExpansionProbe {
+        payload: "\"\\".repeat(20_000),
+    };
+    let postcard = postcard::to_allocvec(&event).expect("postcard");
+    let tell_before = runtime.fabric.metrics().tell_ok.load(Ordering::Relaxed);
+    assert_eq!(
+        broadcast_with_runtime(&runtime, "mixed-wire-topic", &event),
+        Err(Reject::TooLarge)
+    );
+    assert!(runtime.fabric.metrics().tell_ok.load(Ordering::Relaxed) > tell_before);
+    let ClientFrame::Event { body, .. } = binary_receiver
+        .try_recv()
+        .expect("binary topic member frame")
+    else {
+        panic!("binary topic member did not receive a typed Event");
+    };
+    assert_eq!(body, postcard);
+    assert!(ws_receiver.try_recv().is_err());
+    assert!(runtime
+        .render_metrics()
+        .contains("kxed_topic_wire_drop_total 1"));
+
+    ws.close().expect("close WebSocket");
+    binary.close().expect("close binary connection");
+    runtime.shutdown().await.expect("shutdown");
+}

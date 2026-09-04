@@ -1,9 +1,78 @@
 use kxed_core::ExposeSecret;
 use kxed_core::SecretString;
+use std::net::SocketAddr;
 
 const AUTH_CONTEXT: &str = "kxed-fabric-psk-v1";
 pub const MAC_LEN: usize = 16;
 pub const NONCE_LEN: usize = 16;
+
+/// 握手方向。两侧的 MAC 用不同 domain separation 前缀，纯中继方无法把一侧
+/// 收到的应答当作另一侧的应答转发。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HandshakeRole {
+    Initiator,
+    Responder,
+}
+
+impl HandshakeRole {
+    pub fn domain(self) -> &'static [u8] {
+        match self {
+            Self::Initiator => b"kxed-fabric-psk-initiator-v1",
+            Self::Responder => b"kxed-fabric-psk-responder-v1",
+        }
+    }
+
+    pub fn peer(self) -> Self {
+        match self {
+            Self::Initiator => Self::Responder,
+            Self::Responder => Self::Initiator,
+        }
+    }
+}
+
+/// 握手 transcript 的连接绑定。中继方与被中继方看到的 TCP 两端地址不同，
+/// 因此一条连接上的 MAC 搬到另一条连接上验不过。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HandshakeBinding {
+    pub initiator: SocketAddr,
+    pub responder: SocketAddr,
+}
+
+impl HandshakeBinding {
+    /// 从本端视角构造：`role` 是本端角色，两个地址取自同一条 TcpStream。
+    pub fn from_stream(role: HandshakeRole, local: SocketAddr, peer: SocketAddr) -> Self {
+        let (local, peer) = (canonical_addr(local), canonical_addr(peer));
+        match role {
+            HandshakeRole::Initiator => Self {
+                initiator: local,
+                responder: peer,
+            },
+            HandshakeRole::Responder => Self {
+                initiator: peer,
+                responder: local,
+            },
+        }
+    }
+
+    pub fn write_into(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(self.initiator.to_string().as_bytes());
+        out.push(0);
+        out.extend_from_slice(self.responder.to_string().as_bytes());
+        out.push(0);
+    }
+}
+
+/// 双栈监听时同一条连接的两端可能一侧看到 IPv4、另一侧看到 v4-mapped IPv6，
+/// 不归一会让合法握手 fail-closed。
+fn canonical_addr(addr: SocketAddr) -> SocketAddr {
+    match addr {
+        SocketAddr::V6(v6) => match v6.ip().to_ipv4_mapped() {
+            Some(v4) => SocketAddr::new(std::net::IpAddr::V4(v4), v6.port()),
+            None => addr,
+        },
+        SocketAddr::V4(_) => addr,
+    }
+}
 
 #[derive(Clone)]
 pub struct AuthKey {
@@ -37,22 +106,11 @@ fn constant_time_eq(a: &[u8; MAC_LEN], b: &[u8; MAC_LEN]) -> bool {
     diff == 0
 }
 
+/// 抗重放依赖 nonce 不可预测，所以只用系统 CSPRNG；熵源不可用时直接 panic，
+/// 降级到时钟或 pid 派生等于把 PSK 握手降成可预测质询。
 pub fn generate_nonce() -> [u8; NONCE_LEN] {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SEQ: AtomicU64 = AtomicU64::new(1);
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let s = SEQ.fetch_add(1, Ordering::Relaxed);
-    let p = std::process::id();
-    let mut input = [0u8; 32];
-    input[..16].copy_from_slice(&t.to_le_bytes());
-    input[16..24].copy_from_slice(&s.to_le_bytes());
-    input[24..28].copy_from_slice(&p.to_le_bytes());
-    let hash = blake3::hash(&input);
     let mut nonce = [0u8; NONCE_LEN];
-    nonce.copy_from_slice(&hash.as_bytes()[..NONCE_LEN]);
+    getrandom::fill(&mut nonce).expect("system CSPRNG for the Fabric handshake nonce");
     nonce
 }
 
@@ -87,5 +145,37 @@ mod tests {
 
         let other_auth = AuthKey::from_secret(&SecretString::from("other-secret"));
         assert!(!other_auth.verify_mac(data, &mac));
+    }
+
+    #[test]
+    fn binding_is_identical_on_both_ends_of_one_connection() {
+        let initiator: SocketAddr = "10.0.0.1:40000".parse().unwrap();
+        let responder: SocketAddr = "10.0.0.2:7900".parse().unwrap();
+        assert_eq!(
+            HandshakeBinding::from_stream(HandshakeRole::Initiator, initiator, responder),
+            HandshakeBinding::from_stream(HandshakeRole::Responder, responder, initiator)
+        );
+    }
+
+    #[test]
+    fn v4_mapped_addresses_bind_the_same_as_plain_v4() {
+        let mapped: SocketAddr = "[::ffff:10.0.0.2]:7900".parse().unwrap();
+        let plain: SocketAddr = "10.0.0.2:7900".parse().unwrap();
+        let peer: SocketAddr = "10.0.0.1:40000".parse().unwrap();
+        assert_eq!(
+            HandshakeBinding::from_stream(HandshakeRole::Responder, mapped, peer),
+            HandshakeBinding::from_stream(HandshakeRole::Responder, plain, peer)
+        );
+    }
+
+    #[test]
+    fn each_role_derives_a_different_mac_from_one_transcript() {
+        let auth = AuthKey::from_secret(&SecretString::from("role-secret-1234"));
+        let mut input = Vec::new();
+        input.extend_from_slice(HandshakeRole::Initiator.domain());
+        let initiator = auth.compute_mac(&input);
+        let mut input = Vec::new();
+        input.extend_from_slice(HandshakeRole::Responder.domain());
+        assert_ne!(initiator, auth.compute_mac(&input));
     }
 }

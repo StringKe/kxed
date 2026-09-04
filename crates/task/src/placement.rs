@@ -25,6 +25,12 @@ pub type CronHandoffFuture = std::pin::Pin<
     Box<dyn std::future::Future<Output = Result<bytes::Bytes, CronHandoffError>> + Send>,
 >;
 
+/// `announce_schedule` 的返回类型：每个送达成员原样回传的应答字节。
+/// 与 `send_seen_handoff` 同一约定，解码由 `kxed-task` 负责；送不到的成员
+/// 不出现在结果里，实现者不判断「接纳」与「拒绝」的区别。
+pub type CronAnnounceFuture =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Vec<bytes::Bytes>> + Send>>;
+
 /// cron 归属判定的 SPI。`schedule` 是内容派生的 16 字节 schedule identity，
 /// 对实现者不透明，只是一个可以喂给 rendezvous hashing 之类算法的稳定 key。
 /// 实现者必须无阻塞、无恐慌：`take_due_owned` 在调度器主循环里同步调用它。
@@ -40,6 +46,30 @@ pub trait CronPlacement: Send + Sync + 'static {
         payload: bytes::Bytes,
         deadline: std::time::Duration,
     ) -> CronHandoffFuture;
+
+    /// 退出路径专用：本进程正在离开 scheduling 资格集合，此时它自己往往还是
+    /// HRW winner，`send_seen_handoff` 只会判定「目标就是自己」而放弃。实现者
+    /// 应当在剔除本机之后重新选 winner，把 seen window 交给接任者。
+    fn send_seen_handoff_on_exit(
+        &self,
+        schedule: &[u8; 16],
+        payload: bytes::Bytes,
+        deadline: std::time::Duration,
+    ) -> CronHandoffFuture {
+        self.send_seen_handoff(schedule, payload, deadline)
+    }
+
+    /// 把一条 schedule 模板扇出给全部 scheduling 资格成员（不含本机）。
+    /// 没有它，HRW 会把 owner 判给根本没有这条 record 的进程，schedule 静默
+    /// 永不触发。单进程实现没有对端，恒返回空应答。
+    fn announce_schedule(
+        &self,
+        payload: bytes::Bytes,
+        deadline: std::time::Duration,
+    ) -> CronAnnounceFuture {
+        let _ = (payload, deadline);
+        Box::pin(async { Vec::new() })
+    }
 }
 
 /// `N=1` 默认实现：本进程恒为每条 schedule 的 owner，行为与「不接入 Fabric

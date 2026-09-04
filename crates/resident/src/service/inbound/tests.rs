@@ -89,8 +89,8 @@ async fn accept_release_reports_absent_without_a_local_slot() {
     let service = Arc::new(service);
     let id = ResidentId::new("room-1").unwrap();
     assert_eq!(
-        accept_release::<Fast>(&service, id).await,
-        ResidentReleaseReply::Absent
+        accept_release::<Fast>(&service, id).await.outcome,
+        ResidentReleaseOutcome::Absent
     );
 }
 
@@ -108,8 +108,8 @@ async fn accept_release_retains_when_the_local_view_still_says_owner() {
     service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
 
     assert_eq!(
-        accept_release::<Fast>(&service, id).await,
-        ResidentReleaseReply::Retained
+        accept_release::<Fast>(&service, id).await.outcome,
+        ResidentReleaseOutcome::Retained
     );
 }
 
@@ -130,8 +130,8 @@ async fn accept_release_reports_released_once_deactivation_completes_in_time() {
     // 视图切换：本机不再是 owner。
     placement.publish_single(local, other);
     assert_eq!(
-        accept_release::<Fast>(&service, id).await,
-        ResidentReleaseReply::Released
+        accept_release::<Fast>(&service, id).await.outcome,
+        ResidentReleaseOutcome::Released
     );
 }
 
@@ -155,8 +155,8 @@ async fn accept_release_reports_busy_when_deactivation_does_not_finish_in_time()
 
     placement.publish_single(local, other);
     assert_eq!(
-        accept_release::<SlowDeactivate>(&service, id).await,
-        ResidentReleaseReply::Busy
+        accept_release::<SlowDeactivate>(&service, id).await.outcome,
+        ResidentReleaseOutcome::Busy
     );
 }
 
@@ -182,4 +182,88 @@ async fn accept_call_reports_not_owner_when_the_local_view_is_not_the_owner() {
     )
     .await;
     assert_eq!(reply, ResidentCallReply::NotOwner);
+}
+
+#[tokio::test]
+async fn accept_call_reports_busy_when_the_instance_budget_is_exhausted() {
+    let local = NodeId(1);
+    let settings = ResidentSettings {
+        capacity_instances: 1,
+        ..release_settings(Duration::from_millis(100))
+    };
+    let (service, placement) =
+        ResidentService::for_clustered_test(settings, AppState::default(), local);
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    service
+        .of::<Fast>(ResidentId::new("room-holding-the-budget").unwrap())
+        .call(Unit)
+        .await
+        .unwrap();
+
+    let call_bytes = crate::wire::encode_bounded(&Unit, Fast::MAX_ENCODED_CALL_BYTES).unwrap();
+    let reply = accept_call::<Fast>(
+        &service,
+        ResidentId::new("room-cold").unwrap(),
+        call_bytes,
+        Fast::MAX_ENCODED_REPLY_BYTES as u32,
+    )
+    .await;
+    // 容量满不是「不是 owner」：折成 NotOwner 会让远端调用方按同一份视图耗光
+    // 重定向预算，最终得到 Unavailable 而不是可区分的 Busy。
+    assert_eq!(reply, ResidentCallReply::Busy);
+}
+
+#[tokio::test]
+async fn release_replies_carry_the_local_fence_high_water() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(200)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-1").unwrap();
+    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    let issued = service.fence().high_water();
+    assert!(issued > 0);
+
+    placement.publish_single(local, NodeId(2));
+    let reply = accept_release::<Fast>(&service, id).await;
+    assert_eq!(reply.outcome, ResidentReleaseOutcome::Released);
+    assert_eq!(reply.fence, issued);
+}
+
+#[tokio::test]
+async fn routing_a_stale_local_slot_to_a_foreign_owner_relocates_it() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(200)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-1").unwrap();
+    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    assert_eq!(service.active(), 1);
+
+    // 视图切换后本机还留着一个不归自己的 slot；有界差分 sweep 未必轮得到它，
+    // route() 判定 Foreign 时必须自己让出，否则它与新 owner 上的实例并存。
+    placement.publish_single(local, NodeId(2));
+    assert!(matches!(
+        service.route::<Fast>(&id),
+        Ok(RouteTarget::Foreign(_))
+    ));
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+    while service.active() != 0 {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the stale slot was never relocated"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(service.metrics_snapshot().deactivate_relocated, 1);
 }

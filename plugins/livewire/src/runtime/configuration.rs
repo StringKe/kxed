@@ -7,6 +7,20 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 impl RuntimeInner {
+    pub(super) fn max_store_bytes(&self) -> usize {
+        self.host_limits
+            .lock()
+            .expect("Livewire host limits")
+            .max_store_bytes
+    }
+
+    pub(super) fn max_pending_uploads(&self) -> usize {
+        self.host_limits
+            .lock()
+            .expect("Livewire host limits")
+            .max_pending_uploads
+    }
+
     /// page 与 session token 统一经注入的归址铸造；默认 LocalAddressing 产出与
     /// opaque_token() 相同的 32 hex，宿主注入后决定是否内嵌 Pinned tag。
     pub(super) fn mint_token(&self) -> Result<String, AddressError> {
@@ -37,6 +51,7 @@ impl LivewireRuntime {
     pub(super) fn from_validated_config(config: super::LivewireLimits) -> Self {
         Self {
             inner: Arc::new(RuntimeInner {
+                host_limits: Mutex::new(super::page_render::HostLimits::from_config(&config)),
                 config,
                 accepting: AtomicBool::new(true),
                 recovery: AtomicBool::new(false),
@@ -52,6 +67,7 @@ impl LivewireRuntime {
                 upload_handler: Mutex::new(None),
                 assets: Mutex::new(crate::Assets::default()),
                 retired: Mutex::new(std::collections::VecDeque::new()),
+                remounts: Mutex::new(std::collections::VecDeque::new()),
             }),
         }
     }
@@ -82,6 +98,15 @@ impl LivewireRuntime {
     /// 依据 `livewire.recovery` 配置与 `is_clustered()` 判定后调用一次。
     pub fn recovery(&self, enabled: bool) {
         self.inner.recovery.store(enabled, Ordering::Release);
+    }
+
+    /// 注入宿主配置里的运行期限额。`livewire.recovery.max_store_bytes` 与
+    /// `livewire.forward.max_pending_uploads` 只有 start 期才解析得出，不经这里
+    /// 注入就永远停在构造期默认值上。
+    pub fn host_limits(&self, max_store_bytes: usize, max_pending_uploads: usize) {
+        let mut limits = self.inner.host_limits.lock().expect("Livewire host limits");
+        limits.max_store_bytes = max_store_bytes;
+        limits.max_pending_uploads = max_pending_uploads;
     }
 
     /// 注入宿主归址策略：page 与 session token 的字节从此由宿主决定（集群模式下

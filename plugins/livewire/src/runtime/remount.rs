@@ -4,6 +4,19 @@ use crate::{
     RemountReason, RenderOperation, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
+use std::time::Instant;
+
+/// 一次重挂产物的回放条目。键是客户端传来的旧 page token 与 event_id：
+/// 与发起重挂所需的凭据同级，重放因此不引入新的可达面。
+pub(super) struct RemountEcho {
+    page: String,
+    event_id: String,
+    session: String,
+    session_changed: bool,
+    response: ServerMessage,
+    restored: usize,
+    completed_at: Instant,
+}
 
 /// 一次重挂的结果。`session_changed` 为 true 时宿主必须覆盖浏览器 cookie，
 /// 否则旧 cookie 指向的 session 已分裂或已死。
@@ -34,6 +47,9 @@ impl LivewireRuntime {
                 self.inner.config.max_operations_per_message,
             )
             .map_err(|_| RuntimeError::InvalidMessage)?;
+        if let Some(echo) = self.replay_remount(&message) {
+            return Ok(echo);
+        }
         let (path, query) = navigation_target(&message.target)?;
         let mounted = match self
             .mount_internal(
@@ -78,12 +94,46 @@ impl LivewireRuntime {
             }
         };
         let restored = message.updates.len();
-        Ok(Remounted {
+        let remounted = Remounted {
             session: mounted.session,
             session_changed,
             response,
             restored,
+        };
+        self.remember_remount(&message, &remounted);
+        Ok(remounted)
+    }
+
+    /// 重放命中即回放同一份产物：再 mount 一次会让第一次建出的 page 无人 drop，
+    /// 每次重放净泄漏一个 session 槽位直到 resume_ttl 到期。
+    fn replay_remount(&self, message: &ClientMessage) -> Option<Remounted> {
+        let mut echoes = self.inner.remounts.lock().expect("Livewire remount echoes");
+        echoes.retain(|echo| echo.completed_at.elapsed() < self.inner.config.resume_ttl);
+        let echo = echoes
+            .iter()
+            .find(|echo| echo.page == message.page && echo.event_id == message.event_id)?;
+        Some(Remounted {
+            session: echo.session.clone(),
+            session_changed: echo.session_changed,
+            response: echo.response.clone(),
+            restored: echo.restored,
         })
+    }
+
+    fn remember_remount(&self, message: &ClientMessage, remounted: &Remounted) {
+        let mut echoes = self.inner.remounts.lock().expect("Livewire remount echoes");
+        echoes.push_back(RemountEcho {
+            page: message.page.clone(),
+            event_id: message.event_id.clone(),
+            session: remounted.session.clone(),
+            session_changed: remounted.session_changed,
+            response: remounted.response.clone(),
+            restored: remounted.restored,
+            completed_at: Instant::now(),
+        });
+        while echoes.len() > self.inner.config.max_retired_events {
+            echoes.pop_front();
+        }
     }
 
     async fn build_remount_response(
@@ -122,7 +172,7 @@ impl LivewireRuntime {
             RenderOperation::Mount,
             &state.field_store,
             true,
-            self.inner.config.max_store_bytes,
+            self.inner.max_store_bytes(),
         );
         let mut assets = mounted.assets.clone();
         assets.extend(rendered.assets());

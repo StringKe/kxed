@@ -16,9 +16,11 @@ project="kxed-smoke-${topology//[^a-z0-9]/}-$$"
 http_port="${KXED_HTTP_PORT:-18080}"
 tcp_port="${KXED_TCP_PORT:-19443}"
 udp_port="${KXED_UDP_PORT:-19444}"
+management_port="${KXED_MANAGEMENT_PORT:-19090}"
 export KXED_HTTP_PORT="$http_port"
 export KXED_TCP_PORT="$tcp_port"
 export KXED_UDP_PORT="$udp_port"
+export KXED_MANAGEMENT_PORT="$management_port"
 
 compose() {
   docker compose --project-name "$project" -f "$file" "$@"
@@ -29,8 +31,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ "$topology" == "full-stack" ]]; then
-  "$root/deploy/compose/full-stack/prepare-secrets.sh" >/dev/null
+if [[ "$topology" == "full-stack" || "$topology" == "split" ]]; then
+  "$root/deploy/compose/$topology/prepare-secrets.sh" >/dev/null
 fi
 
 up_args=(up --detach --wait)
@@ -95,6 +97,7 @@ args=(
 )
 case "$topology" in
   nginx|caddy|full-stack) args+=(--public-metrics-denied) ;;
+  split) args+=(--management-port "$management_port") ;;
 esac
 
 if ! cargo xtask protocol-smoke "${args[@]}"; then

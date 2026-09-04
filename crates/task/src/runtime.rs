@@ -14,7 +14,8 @@ use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex, RwLock, Weak};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
+use tokio::time::Instant;
 
 mod admission;
 mod cleanup;
@@ -29,11 +30,20 @@ mod shared_pools;
 mod worker;
 pub(crate) use admission::{admit_encoded_root, EncodedRoot};
 pub(crate) use cron::{
-    admit_occurrence, initial_occurrence, send_handoff, CronAdmissionDone, CronRecord,
-    NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
+    admit_occurrence, announce_new_schedule, announce_owned_templates, deliver_handoff,
+    initial_occurrence, send_handoff, CronAdmissionDone, CronAdmitReply, CronAdmitRequest,
+    CronRecord, NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
 };
 pub(crate) use engine::run_scheduler;
 use queues::{ReadyQueue, RetryQueue, ScheduledQueue};
+
+/// 远端执行在接收侧持有的三份额度：与本机 admission 同源，随 handler 的
+/// 真实寿命释放，而不是随 ask future 释放。
+pub(crate) struct RemoteAdmission {
+    pub _payload: crate::capacity::CapacityLease,
+    pub _result: crate::capacity::CapacityLease,
+    pub _running: OwnedSemaphorePermit,
+}
 
 pub(crate) enum Execution {
     Success(Bytes),
@@ -73,7 +83,14 @@ pub(crate) struct RuntimeShared {
     graphs: Mutex<HashMap<TaskId, Arc<GraphRoot>>>,
     graph_order: Mutex<VecDeque<TaskId>>,
     pub adapter: Arc<dyn TaskRouteAdapter>,
-    pub metrics: TaskMetrics,
+    pub metrics: Arc<TaskMetrics>,
+    /// 远端执行面的并发上限，与本机 scheduler 的 `running_concurrency` 同源：
+    /// 没有它，入站 `KIND_TASK_EXECUTE` 只受 fabric 进程级 ask 槽约束，
+    /// 与配置的 `tasks.concurrency` 完全脱钩。
+    pub remote_running: Arc<Semaphore>,
+    /// `drain_for` 记下的绝对窗口：调度器据它区分「窗口内还能跑完的定时项」
+    /// 与「无论如何都跑不完、只能就地取消的定时项」。
+    drain_deadline: Mutex<Option<Instant>>,
 }
 
 impl RuntimeShared {
@@ -82,6 +99,7 @@ impl RuntimeShared {
         adapter: Arc<dyn TaskRouteAdapter>,
         cron_placement: Arc<dyn CronPlacement>,
     ) -> Arc<Self> {
+        let running_concurrency = settings.running_concurrency;
         Arc::new(Self {
             ready_pool: CapacityPool::new(settings.ready_items, settings.ready_bytes),
             scheduled_pool: CapacityPool::new(settings.scheduled_items, settings.scheduled_bytes),
@@ -125,8 +143,24 @@ impl RuntimeShared {
             graphs: Mutex::new(HashMap::new()),
             graph_order: Mutex::new(VecDeque::new()),
             adapter,
-            metrics: TaskMetrics::default(),
+            metrics: Arc::new(TaskMetrics::default()),
+            remote_running: Arc::new(Semaphore::new(running_concurrency)),
+            drain_deadline: Mutex::new(None),
         })
+    }
+
+    pub(crate) fn set_drain_deadline(&self, deadline: Instant) {
+        *self
+            .drain_deadline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(deadline);
+    }
+
+    pub(super) fn drain_deadline(&self) -> Option<Instant> {
+        *self
+            .drain_deadline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
     }
 
     pub fn register(&self, entry: &Arc<Entry>) -> Result<(), TaskSubmitError> {

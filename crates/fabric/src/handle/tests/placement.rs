@@ -123,6 +123,31 @@ async fn is_clustered_reports_seeded_boot_even_without_network() {
     assert!(handle.is_clustered());
 }
 
+/// 显式 `fabric.node_id` + `fabric.generation` 是「重启不重排实体归属」的唯一
+/// 依据；两者缺一都回到 `fresh_id()`，Resident 侧据此告警。
+#[tokio::test]
+async fn explicit_identity_is_reported_only_when_both_halves_are_configured() {
+    let handle = placement_capable_handle().await;
+    assert!(!handle.has_explicit_identity());
+
+    let mut config = FabricConfig::from_vars(|key| match key {
+        "NODE_ID" => Some("00000000000000000000000000000042".to_string()),
+        "GENERATION" => Some("7".to_string()),
+        _ => None,
+    })
+    .expect("explicit identity config");
+    config.cluster_bind = "127.0.0.1:0".parse().unwrap();
+    config.gossip_bind = "127.0.0.1:0".parse().unwrap();
+    config.cluster_advertise = config.cluster_bind;
+    config.gossip_advertise = config.gossip_bind;
+    let pinned = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
+        .await
+        .expect("pinned fabric");
+    assert!(pinned.has_explicit_identity());
+    assert_eq!(pinned.local_id(), NodeId(0x42));
+    assert_eq!(pinned.local_generation(), 7);
+}
+
 #[tokio::test]
 async fn pinned_resolve_round_trips_every_incarnation_in_a_multi_member_view() {
     let handle = placement_capable_handle().await;

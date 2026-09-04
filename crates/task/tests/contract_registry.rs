@@ -5,6 +5,7 @@ use kxed_task::{
     MapReport, NormalTask, RetryPolicy, TaskContext, TaskFailure, TaskFuture, TaskMode,
     TaskOptions, TaskOptionsError, TaskOutcome, TaskRegistrationError, TaskService,
     TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
+    MAX_REMOTE_ENCODED_BYTES,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -183,6 +184,9 @@ fn cron_and_outcome_wire_contracts_are_separate_and_bounded() {
 
 macro_rules! spec {
     ($task:ty, $kind:expr, $identity:expr, $version:expr, $mode:expr) => {
+        spec!($task, $kind, $identity, $version, $mode, 64, 128);
+    };
+    ($task:ty, $kind:expr, $identity:expr, $version:expr, $mode:expr, $input:expr, $result:expr) => {
         impl TaskSpec for $task {
             type Output = ();
             type Error = String;
@@ -190,8 +194,8 @@ macro_rules! spec {
             const IDENTITY: &'static str = $identity;
             const VERSION: u32 = $version;
             const MODE: TaskMode = $mode;
-            const MAX_ENCODED_INPUT_BYTES: usize = 64;
-            const MAX_ENCODED_RESULT_BYTES: usize = 128;
+            const MAX_ENCODED_INPUT_BYTES: usize = $input;
+            const MAX_ENCODED_RESULT_BYTES: usize = $result;
         }
         impl NormalTask for $task {
             fn run(
@@ -219,6 +223,50 @@ spec!(InvalidSchema, 43_003, "test.invalid", 0, TaskMode::Normal);
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct ReservedKind;
 spec!(ReservedKind, 31, "test.reserved", 1, TaskMode::Normal);
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct HugeInput;
+spec!(
+    HugeInput,
+    43_004,
+    "test.huge-input",
+    1,
+    TaskMode::Normal,
+    MAX_REMOTE_ENCODED_BYTES + 1,
+    128
+);
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct HugeResult;
+spec!(
+    HugeResult,
+    43_005,
+    "test.huge-result",
+    1,
+    TaskMode::Normal,
+    64,
+    MAX_REMOTE_ENCODED_BYTES + 1
+);
+
+/// 声明期就按跨进程 frame 上限 fail-closed：接受一个超帧声明会让同一份代码在
+/// `N=1` 正常跑、在 `N>1` 因为发不出去而落成终态，部署形态一变语义就分叉。
+#[tokio::test(start_paused = true)]
+async fn declared_limits_above_the_remote_frame_are_rejected_at_registration() {
+    let service = TaskService::new(settings()).unwrap();
+    assert_eq!(
+        service.register_normal::<HugeInput>(),
+        Err(TaskRegistrationError::InvalidInputLimit {
+            kind: HugeInput::KIND
+        })
+    );
+    assert_eq!(
+        service.register_normal::<HugeResult>(),
+        Err(TaskRegistrationError::InvalidResultLimit {
+            kind: HugeResult::KIND
+        })
+    );
+    service.shutdown().await.unwrap();
+}
 
 #[test]
 fn idempotency_key_is_bounded() {

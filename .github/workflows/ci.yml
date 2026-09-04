@@ -43,6 +43,8 @@ jobs:
           cd plugins/livewire && vp check && vp test && vp run bundle && git diff --exit-code assets/
       - name: Zero-environment process smoke
         run: cargo xtask default-process-smoke
+      - name: Livewire cluster smoke
+        run: cargo xtask livewire-cluster-smoke
       - name: Package facade, internal crates, and official plugins
         run: cargo xtask package
 

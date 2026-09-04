@@ -79,6 +79,7 @@ fn run_full_backend(binary: &Path) -> Result<()> {
             http_port: 8080,
             tcp_port: 9443,
             udp_port: 9444,
+            management_port: None,
             wait_for_cron: true,
         })?;
         ensure_running(&mut process, "full-backend")?;

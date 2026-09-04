@@ -10,6 +10,7 @@ fn deterministic_record(next_system: SystemTime, next_due: Instant) -> CronRecor
         identity: "test.cron.record",
         version: 1,
         type_id: TypeId::of::<()>(),
+        expression: Arc::from("* * * * * * *"),
         cancelled: AtomicBool::new(false),
         cancel_notify: Notify::new(),
         last_ownership: AtomicU8::new(0),
@@ -21,6 +22,7 @@ fn deterministic_record(next_system: SystemTime, next_due: Instant) -> CronRecor
                 .compiled(),
             next_system: Some(next_system),
             next_due: Some(next_due),
+            placement_retry: None,
             template: None,
             seen: VecDeque::new(),
             occurrences: VecDeque::new(),
@@ -62,6 +64,19 @@ fn reject_admission_deactivates_and_clears_cursor() {
     assert!(!state.admitting);
     assert_eq!(state.next_system, None);
     assert_eq!(state.next_due, None);
+}
+
+/// occurrence TaskId 已经登记过时这次 admission 只能作废。作废必须放开
+/// `admitting` 门，否则 `due()` 永远返回 None，这条 schedule 从此不再触发。
+#[test]
+fn abandon_reopens_the_admitting_gate_and_makes_the_record_due_again() {
+    let now = Instant::now();
+    let record = deterministic_record(SystemTime::now(), now);
+    assert_eq!(record.due(), None);
+
+    record.abandon();
+
+    assert_eq!(record.due(), Some(now));
 }
 
 /// `remove_stale` 只在当前槽位仍然持有同一个 `Arc` 时才腾出 id：一条从未插入过

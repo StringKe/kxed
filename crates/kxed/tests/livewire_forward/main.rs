@@ -1,5 +1,7 @@
 #![cfg(feature = "livewire")]
 
+mod admission;
+mod hardening;
 mod support;
 
 use kxed::plugins::livewire::{
@@ -84,6 +86,24 @@ async fn recovery_on_in_single_process_turns_dead_pages_into_remount_signals() {
     assert!(dead.body.contains("\"kind\":\"remount\""), "{}", dead.body);
     assert!(dead.body.contains("\"reason\":\"gone\""), "{}", dead.body);
     assert!(dead.body.contains("\"revision\":9"), "{}", dead.body);
+    // 浏览器靠回显的 event_id 让在途命令失败：缺了它 remount 命令发不出去。
+    assert!(dead.body.contains("\"event_id\":\"e1\""), "{}", dead.body);
+
+    // forward 关闭时归址不存在，重挂必须在本机真正执行：再回一条同样的信号
+    // 会让浏览器原地打转直到命令泵进入 fatal。
+    let (token, connection, csrf, _) = mount_page(running.http).await;
+    let remounted = post_message(running.http, &remount_body(&token, &connection, &csrf)).await;
+    assert_eq!(remounted.status, 200, "{}", remounted.body);
+    assert!(
+        remounted.body.contains("\"kind\":\"morph\""),
+        "{}",
+        remounted.body
+    );
+    assert!(
+        !remounted.body.contains("\"kind\":\"remount\""),
+        "{}",
+        remounted.body
+    );
     running.shutdown().await.unwrap();
 }
 

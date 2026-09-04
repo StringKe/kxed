@@ -116,7 +116,19 @@ pub(super) async fn remount_command(
         Some(Locality::Local) => cookie,
         _ => None,
     };
-    local_remount(runtime, ctx, body, session_for_remount, &forward).await
+    local_remount(runtime, ctx, body, session_for_remount, Some(&forward)).await
+}
+
+/// forward 关闭但 recovery 开启时的重挂入口：没有这条路径，死 page 的
+/// Remount POST 会再次被翻成一条 Remount 信号，浏览器原地打转直到 fatal。
+pub(super) async fn local_remount_command(
+    runtime: Arc<LivewireRuntime>,
+    ctx: AppCtx,
+    body: Vec<u8>,
+    headers: &HeaderMap,
+) -> Response {
+    let session = requested_session(headers);
+    local_remount(runtime, ctx, body, session, None).await
 }
 
 async fn local_remount(
@@ -124,7 +136,7 @@ async fn local_remount(
     ctx: AppCtx,
     body: Vec<u8>,
     session: Option<&str>,
-    forward: &Arc<LivewireForward>,
+    forward: Option<&Arc<LivewireForward>>,
 ) -> Response {
     let message = match runtime.decode_message(&body) {
         Ok(message) => message,
@@ -138,7 +150,7 @@ async fn local_remount(
                 Ok(body) => body,
                 Err(error) => return runtime_error_response(error),
             };
-            forward.metrics().record_remount(RemountOutcome::Ok);
+            record(forward, RemountOutcome::Ok);
             let mut response = json_bytes(StatusCode::OK, body);
             if remounted.session_changed {
                 apply(&mut response, &remounted.session);
@@ -151,9 +163,15 @@ async fn local_remount(
                 | RuntimeError::Navigation(MountError::Capacity) => RemountOutcome::Capacity,
                 _ => RemountOutcome::Invalid,
             };
-            forward.metrics().record_remount(outcome);
+            record(forward, outcome);
             runtime_error_response(error)
         }
+    }
+}
+
+fn record(forward: Option<&Arc<LivewireForward>>, outcome: RemountOutcome) {
+    if let Some(forward) = forward {
+        forward.metrics().record_remount(outcome);
     }
 }
 

@@ -4,15 +4,15 @@
 
 use super::ResidentService;
 use crate::actor::{self, ActorArgs};
+use crate::contract::effective_idle_timeout;
 use crate::error::ResidentError;
 use crate::metrics::ActivateRejectReason;
 use crate::placement::{claim, Locate};
 use crate::table::{
-    ClaimAdmission, ReserveError, ResidentHandle, ResidentKey, ResidentSlot, ResidentTable,
+    ClaimAdmission, ClaimStamp, ResidentHandle, ResidentKey, ResidentSlot, ResidentTable,
 };
 use crate::{Resident, ResidentId};
 use kxed_fabric::NodeId;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::sync::{mpsc, Notify};
 
@@ -58,7 +58,13 @@ impl ResidentService {
                 .locate_existing(&digest, &handle.verified_epoch, now)
             {
                 Locate::Local(_) => Ok(RouteTarget::Local(handle)),
-                Locate::Foreign(node) => Ok(RouteTarget::Foreign(node)),
+                Locate::Foreign(node) => {
+                    // 本机还留着一个已经不归自己的 slot。差分 sweep 是有界轮转，
+                    // 可能还没轮到它；这里主动让出，否则它会与新 owner 上的实例
+                    // 一起处于激活态，且 `deactivate` 迟迟不执行。
+                    handle.relocate.notify_one();
+                    Ok(RouteTarget::Foreign(node))
+                }
                 Locate::Degraded | Locate::LeaseExpired => Err(ResidentError::Unavailable.into()),
                 Locate::Bootstrapping => Err(RouteError::Bootstrapping),
             };
@@ -76,16 +82,19 @@ impl ResidentService {
             }
             Locate::Bootstrapping => return Err(RouteError::Bootstrapping),
         };
-        self.admit_claim(&key, verified_epoch, now)?;
-        let (instance, id_bytes) =
-            self.table
-                .try_reserve(id.as_str().len())
-                .map_err(|_: ReserveError| {
-                    self.metrics
-                        .record_activate_reject(ActivateRejectReason::Capacity);
-                    ResidentError::Busy
-                })?;
-        let fence = self.fence_source.fetch_add(1, Ordering::Relaxed);
+        let claimed = self.admit_claim(&key, verified_epoch, now)?;
+        let (instance, id_bytes) = match self.table.try_reserve(id.as_str().len()) {
+            Ok(reserved) => reserved,
+            Err(_exhausted) => {
+                if claimed {
+                    self.table.claim_finish(&key);
+                }
+                self.metrics
+                    .record_activate_reject(ActivateRejectReason::Capacity);
+                return Err(ResidentError::Busy.into());
+            }
+        };
+        let fence = self.fence.next();
         let (inbox, receiver) = mpsc::channel(self.settings.capacity_mailbox);
         let shutdown = Arc::new(Notify::new());
         let relocate = Arc::new(Notify::new());
@@ -98,13 +107,14 @@ impl ResidentService {
             activate_timeout: self.settings.activate_timeout,
             call_timeout: self.settings.call_timeout,
             deactivate_timeout: self.settings.deactivate_timeout,
+            idle_timeout: effective_idle_timeout::<R>(self.settings.idle_timeout),
             state: self.state.clone(),
             metrics: self.metrics.clone(),
             table: self.table.clone(),
             key: key.clone(),
             digest,
         };
-        let handle = self.table.insert_if_absent(key, &digest, move || {
+        let handle = self.table.insert_if_absent(key.clone(), &digest, move || {
             actor::spawn::<R>(args);
             ResidentSlot::new(
                 inbox,
@@ -117,23 +127,31 @@ impl ResidentService {
                 id_bytes,
             )
         });
+        if claimed {
+            self.table.claim_finish(&key);
+        }
         Ok(RouteTarget::Local(handle))
     }
 
-    /// 接管门控入口（设计 §5.2）：只在「本机没有 slot 但 placement 判定本
-    /// 机是 owner」时调用。`Ok(())` 才允许立即 reserve+spawn；`Started` 会
-    /// spawn 一个独立的后台任务，本次调用和其余分支一样立刻返回错误。
+    /// 接管门控入口（设计 §5.2）：只在「本机没有 slot 但 placement 判定本机是 owner」时调用。
+    /// `Ok(_)` 才允许立即 reserve+spawn；`Started` 会 spawn 一个独立的后台任务，本次调用和其余分支一样立刻返回错误。
+    /// 返回值表示本次调用是否在 ClaimSet 里留下了待撤销的占位。
     fn admit_claim(
         &self,
         key: &ResidentKey,
         epoch: u64,
         now: tokio::time::Instant,
-    ) -> Result<(), ResidentError> {
+    ) -> Result<bool, ResidentError> {
         if claim::can_skip_probe(&self.placement, &self.settings, now) {
-            return Ok(());
+            return Ok(false);
         }
-        match self.table.claim_begin(key, epoch) {
-            ClaimAdmission::Proceed => Ok(()),
+        let stamp = ClaimStamp {
+            epoch,
+            lease_generation: self.placement.lease_generation(),
+        };
+        let ttl = claim::takeover_window(&self.settings);
+        match self.table.claim_begin(key, stamp, now, ttl) {
+            ClaimAdmission::Proceed => Ok(true),
             ClaimAdmission::Started => {
                 self.spawn_claim_handshake(key.clone());
                 Err(ResidentError::Unavailable)
@@ -159,9 +177,10 @@ impl ResidentService {
         };
         let placement = self.placement.clone();
         let table = self.table.clone();
+        let fence = self.fence.clone();
         let settings = self.settings.clone();
         tokio::spawn(async move {
-            claim::run_handshake(fabric, placement, table, key, settings).await;
+            claim::run_handshake(fabric, placement, table, fence, key, settings).await;
         });
     }
 }

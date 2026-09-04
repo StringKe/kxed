@@ -21,7 +21,8 @@ struct ProcessBlockingPool {
     sender: SyncSender<BlockingJob>,
 }
 
-static BLOCKING_POOL: OnceLock<Result<ProcessBlockingPool, String>> = OnceLock::new();
+static BLOCKING_POOL: OnceLock<ProcessBlockingPool> = OnceLock::new();
+static BLOCKING_POOL_INIT: Mutex<()> = Mutex::new(());
 
 pub(super) struct BlockingTaskObservation {
     completion: oneshot::Receiver<()>,
@@ -212,11 +213,19 @@ impl ProcessBlockingPool {
     }
 }
 
+// worker 线程创建失败通常是瞬时资源耗尽，失败结果不写入 OnceLock，进程后续调用仍可重试。
 fn blocking_pool() -> PluginResult<&'static ProcessBlockingPool> {
-    match BLOCKING_POOL.get_or_init(ProcessBlockingPool::new) {
-        Ok(pool) => Ok(pool),
-        Err(error) => Err(PluginError::message(error.clone())),
+    if let Some(pool) = BLOCKING_POOL.get() {
+        return Ok(pool);
     }
+    let _init = BLOCKING_POOL_INIT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(pool) = BLOCKING_POOL.get() {
+        return Ok(pool);
+    }
+    let pool = ProcessBlockingPool::new().map_err(PluginError::message)?;
+    Ok(BLOCKING_POOL.get_or_init(|| pool))
 }
 
 fn run_worker(receiver: Arc<Mutex<Receiver<BlockingJob>>>) {

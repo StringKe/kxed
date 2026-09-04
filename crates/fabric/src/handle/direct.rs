@@ -16,6 +16,7 @@ pub async fn tcp_pair(
             &mut stream,
             local_hello(&accept_inner),
             accept_inner.auth_key.as_ref(),
+            HandshakeRole::Responder,
         )
         .await?;
         let session = Session::start(
@@ -38,6 +39,7 @@ pub async fn tcp_pair(
         &mut stream,
         local_hello(&a.inner),
         a.inner.auth_key.as_ref(),
+        HandshakeRole::Initiator,
     )
     .await?;
     let session = Session::start(

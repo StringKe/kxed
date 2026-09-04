@@ -1,4 +1,7 @@
-use super::{CronOccurrenceOutcome, SeenTransferOutcome, TaskGaugeSnapshot, TaskMetrics};
+use super::{
+    CronOccurrenceOutcome, RemoteExecuteOutcome, SeenTransferOutcome, TaskGaugeSnapshot,
+    TaskMetrics,
+};
 use crate::{TaskMode, TaskOrigin, TaskStatus, TaskSubmitError};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -31,6 +34,7 @@ const CANCELS: [&str; 2] = ["cancelled", "too_late"];
 const READS: [&str; 4] = ["ok", "expired", "mismatch", "not_found"];
 const OCCURRENCES: [&str; 3] = ["accepted", "skipped", "cancelled"];
 const SEEN_TRANSFERS: [&str; 4] = ["applied", "stale", "unknown", "failed"];
+const REMOTE_OUTCOMES: [&str; 4] = ["executed", "fallback", "indeterminate", "panic"];
 
 /// Prometheus 文本渲染：与计数记录方法分开维护，因为渲染只读取原子计数，
 /// 不参与任何写路径的并发语义。
@@ -142,6 +146,13 @@ impl TaskMetrics {
         );
         write_single_labeled(
             &mut output,
+            "kxed_task_remote_execute_total",
+            "outcome",
+            &REMOTE_OUTCOMES,
+            &self.remote,
+        );
+        write_single_labeled(
+            &mut output,
             "kxed_task_cron_seen_transfer_total",
             "outcome",
             &SEEN_TRANSFERS,
@@ -208,6 +219,15 @@ pub(super) fn occurrence_index(outcome: CronOccurrenceOutcome) -> usize {
         CronOccurrenceOutcome::Accepted => 0,
         CronOccurrenceOutcome::Skipped => 1,
         CronOccurrenceOutcome::Cancelled => 2,
+    }
+}
+
+pub(super) fn remote_execute_index(outcome: RemoteExecuteOutcome) -> usize {
+    match outcome {
+        RemoteExecuteOutcome::Executed => 0,
+        RemoteExecuteOutcome::Fallback => 1,
+        RemoteExecuteOutcome::Indeterminate => 2,
+        RemoteExecuteOutcome::Panic => 3,
     }
 }
 

@@ -43,6 +43,7 @@ inventory::submit! {
     ResidentDecl {
         kind: 31,
         namespace: "kxed.resident.tests.reserved",
+        type_path: concat!(module_path!(), "::Dummy"),
         version: 1,
         max_call_bytes: 1_024,
         max_reply_bytes: 1_024,

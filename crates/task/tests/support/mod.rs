@@ -280,3 +280,41 @@ impl NormalTask for TimeoutTask {
         })
     }
 }
+
+/// 把 `TaskContext` 的 identity 原样带回结果，用来断言同一 handler 在 N=1 与
+/// N>1 下观测到的 TaskId、attempt、origin、deadline 与幂等 key 完全一致。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ObservedContext {
+    pub id: String,
+    pub attempt: u32,
+    pub origin: kxed_task::TaskOrigin,
+    pub idempotency_key: Option<String>,
+    pub has_deadline: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct IdentityTask;
+
+impl TaskSpec for IdentityTask {
+    type Output = ObservedContext;
+    type Error = String;
+    const KIND: u16 = 42_004;
+    const IDENTITY: &'static str = "test.identity";
+    const VERSION: u32 = 1;
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 512;
+}
+
+impl NormalTask for IdentityTask {
+    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<ObservedContext, String>> {
+        let observed = ObservedContext {
+            id: context.id().to_string(),
+            attempt: context.attempt(),
+            origin: context.origin().clone(),
+            idempotency_key: context.idempotency_key().map(|key| key.as_str().to_owned()),
+            has_deadline: context.deadline().is_some(),
+        };
+        Box::pin(async move { Ok(observed) })
+    }
+}

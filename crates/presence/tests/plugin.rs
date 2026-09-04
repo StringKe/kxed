@@ -1,7 +1,14 @@
 use bytes::Bytes;
 use kxed_core::plugin::{LifecyclePhase, PluginManager};
-use kxed_fabric::{CountingHandler, FabricHandle, Reject, Uid};
+use kxed_fabric::{
+    AskHandlerError, CountingHandler, Envelope, FabricConfig, FabricHandle, InboundMode,
+    MailboxHandler, Reject, Uid, KIND_PRESENCE_SYNC,
+};
 use kxed_presence::{PresencePlugin, PresenceService};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 #[tokio::test]
 async fn public_plugin_owns_service_and_shutdown() {
@@ -24,4 +31,62 @@ async fn public_plugin_owns_service_and_shutdown() {
         Err(Reject::Closed)
     );
     fabric.shutdown().await;
+}
+
+struct BusyPresenceMailbox;
+
+impl MailboxHandler for BusyPresenceMailbox {
+    fn admit(&self, _mode: InboundMode, envelope: &Envelope) -> Result<(), Reject> {
+        if envelope.kind == KIND_PRESENCE_SYNC {
+            return Err(Reject::Busy);
+        }
+        Ok(())
+    }
+
+    fn on_tell(&self, _envelope: Envelope) {}
+
+    fn on_ask(
+        &self,
+        envelope: Envelope,
+    ) -> Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>> {
+        Box::pin(async move { Ok(envelope.payload) })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_busy_peer_cannot_stretch_presence_drain_past_its_own_limit() {
+    let peer = FabricHandle::boot(
+        FabricConfig::with_ephemeral_ports().unwrap(),
+        Arc::new(BusyPresenceMailbox),
+    )
+    .await
+    .unwrap();
+    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+    config.seeds = vec![peer.gossip_advertise().unwrap().to_string()];
+    let fabric = FabricHandle::boot(config, CountingHandler::new())
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while fabric.session_count() != 1 || fabric.live_nodes().len() != 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Fabric pair did not converge");
+
+    let mut manager = PluginManager::new();
+    manager.provide(fabric.clone()).unwrap();
+    manager.register(PresencePlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+
+    let started = Instant::now();
+    let _ = manager.shutdown().await;
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(6),
+        "presence drain consumed the whole lifecycle budget: {elapsed:?}"
+    );
+
+    fabric.shutdown().await;
+    peer.shutdown().await;
 }

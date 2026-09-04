@@ -12,7 +12,7 @@ type Envelope = (command: Command, id?: string) => WireMessage
 
 // 承载命令队列的发送、超时重放与连接握手推进，不解读响应内容（响应解码与 effect 派发属于 ResponseApply）。
 // paused 三态：false 正常；'remount' 只放行 kind === 'remount' 的命令；'fatal' 冻结整条队列，
-// 只能由 WS 重连握手（completeHandshake）解除。
+// 由 WS 重连握手（completeHandshake）或 WS 退避耗尽后的 HTTP-only 降级（resumeDegraded）解除。
 export class CommandPump {
   private readonly commands = new CommandQueue()
   private readonly busy = new BusyState()
@@ -146,6 +146,10 @@ export class CommandPump {
     return this.commands.pending(eventId)
   }
 
+  activeEventId() {
+    return this.commands.active()?.eventId || ''
+  }
+
   finished(eventId: string) {
     return this.commands.finished(eventId)
   }
@@ -159,6 +163,17 @@ export class CommandPump {
     this.failActive(command.eventId, error, false)
     this.commands.drain((queued) => this.rejectCommand(queued, error))
     this.transports.stop()
+    // 与 commandTimeout 对齐：stop() 把 WS 置为 'stopped'，不补 start() 就再也不会重连，
+    // 页面与连接一起永久死亡。
+    this.transports.start()
+  }
+
+  // WS 在该部署里根本连不上（企业代理/CDN 屏蔽 Upgrade）时的 'fatal' 出口：
+  // 退避耗尽即降级为 HTTP-only 继续发命令，绝不让一次超时永久冻结页面。
+  resumeDegraded() {
+    if (this.closed || this.paused !== 'fatal') return
+    this.paused = false
+    this.pump()
   }
 
   // 重挂入口把泵切到 'remount' 态：只有 remount 命令可以发出，其余排队命令被就地拒绝。

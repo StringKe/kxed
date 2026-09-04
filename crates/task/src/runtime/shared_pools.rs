@@ -86,6 +86,22 @@ impl RuntimeShared {
         }
     }
 
+    /// 对外发布的负载指标：等待执行 + 正在执行。选路只需要一个可比较的
+    /// 深度，不含未到期的 scheduled 项——它们还没有进入执行面。
+    pub(crate) fn queue_depth(&self) -> usize {
+        let ready = self
+            .ready
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        let running = self
+            .running
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ready.saturating_add(running)
+    }
+
     pub(super) fn start_running(&self, entry: Arc<Entry>) {
         self.running
             .lock()

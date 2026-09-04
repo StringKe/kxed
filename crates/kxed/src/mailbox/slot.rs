@@ -1,7 +1,8 @@
 use super::DispatchFut;
 use bytes::Bytes;
 use kxed_fabric::{
-    AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
+    is_presence_control_kind, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
+    MailboxHandler, Reject, ReplyParts,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -36,36 +37,41 @@ impl HandlerSlot {
     pub(crate) fn close(&self) {
         self.closed.store(true, Ordering::Release);
     }
+
+    // presence 控制帧的豁免口径与 MailboxRouter 和 fabric kind_policy 一致：退出中的进程仍要收下对端的最终快照，
+    // 否则对端只能一路 Busy 重试到 lifecycle 预算耗尽。
+    fn route(&self, kind: u16) -> Result<&Arc<dyn MailboxHandler>, Reject> {
+        if self.closed.load(Ordering::Acquire) && !is_presence_control_kind(kind) {
+            return Err(Reject::Busy);
+        }
+        self.inner.get().ok_or(Reject::Busy)
+    }
+
+    fn ask_route(&self, kind: u16) -> Result<&Arc<dyn MailboxHandler>, &'static [u8]> {
+        if self.closed.load(Ordering::Acquire) && !is_presence_control_kind(kind) {
+            return Err(b"runtime closed");
+        }
+        self.inner.get().ok_or(&b"runtime booting"[..])
+    }
+}
+
+fn ask_rejection(reason: &'static [u8]) -> DispatchFut {
+    Box::pin(async move { Err(AskHandlerError::from(Bytes::from_static(reason))) })
 }
 
 impl MailboxHandler for HandlerSlot {
     fn admit(&self, mode: InboundMode, envelope: &Envelope) -> Result<(), Reject> {
-        if self.closed.load(Ordering::Acquire) {
-            return Err(Reject::Busy);
-        }
-        self.inner.get().ok_or(Reject::Busy)?.admit(mode, envelope)
+        self.route(envelope.kind)?.admit(mode, envelope)
     }
 
     fn admit_envelope(&self, mode: InboundMode, envelope: &mut Envelope) -> Result<(), Reject> {
-        if self.closed.load(Ordering::Acquire) {
-            return Err(Reject::Busy);
-        }
-        self.inner
-            .get()
-            .ok_or(Reject::Busy)?
-            .admit_envelope(mode, envelope)
+        self.route(envelope.kind)?.admit_envelope(mode, envelope)
     }
 
     // fabric 内核只握有 HandlerSlot：parts 方法不在此转发，segmented 帧会死在
     // trait 默认拒绝上，router 的 parts 表在真实 wire 路径永远不可达。
     fn admit_parts(&self, mode: InboundMode, parts: &EnvelopeParts) -> Result<(), Reject> {
-        if self.closed.load(Ordering::Acquire) {
-            return Err(Reject::Busy);
-        }
-        self.inner
-            .get()
-            .ok_or(Reject::Busy)?
-            .admit_parts(mode, parts)
+        self.route(parts.envelope().kind)?.admit_parts(mode, parts)
     }
 
     fn admit_envelope_parts(
@@ -73,12 +79,7 @@ impl MailboxHandler for HandlerSlot {
         mode: InboundMode,
         parts: &mut EnvelopeParts,
     ) -> Result<(), Reject> {
-        if self.closed.load(Ordering::Acquire) {
-            return Err(Reject::Busy);
-        }
-        self.inner
-            .get()
-            .ok_or(Reject::Busy)?
+        self.route(parts.envelope().kind)?
             .admit_envelope_parts(mode, parts)
     }
 
@@ -89,38 +90,18 @@ impl MailboxHandler for HandlerSlot {
     }
 
     fn route_tell(&self, envelope: Envelope) -> Result<(), Reject> {
-        if self.closed.load(Ordering::Acquire) {
-            return Err(Reject::Busy);
-        }
-        self.inner.get().ok_or(Reject::Busy)?.route_tell(envelope)
+        self.route(envelope.kind)?.route_tell(envelope)
     }
 
     fn route_tell_parts(&self, parts: EnvelopeParts) -> Result<(), Reject> {
-        if self.closed.load(Ordering::Acquire) {
-            return Err(Reject::Busy);
-        }
-        self.inner
-            .get()
-            .ok_or(Reject::Busy)?
-            .route_tell_parts(parts)
+        self.route(parts.envelope().kind)?.route_tell_parts(parts)
     }
 
     fn on_ask(&self, envelope: Envelope) -> DispatchFut {
-        if self.closed.load(Ordering::Acquire) {
-            return Box::pin(async {
-                Err(AskHandlerError::from(Bytes::from_static(b"runtime closed")))
-            });
+        match self.ask_route(envelope.kind) {
+            Ok(handler) => handler.on_ask(envelope),
+            Err(reason) => ask_rejection(reason),
         }
-        self.inner.get().map_or_else(
-            || {
-                Box::pin(async {
-                    Err(AskHandlerError::from(Bytes::from_static(
-                        b"runtime booting",
-                    )))
-                }) as DispatchFut
-            },
-            |handler| handler.on_ask(envelope),
-        )
     }
 
     // lifecycle 守卫沿用 on_ask 的字面错误，segmented 与否不影响关闭/启动期的回答。
@@ -128,18 +109,71 @@ impl MailboxHandler for HandlerSlot {
         &self,
         parts: EnvelopeParts,
     ) -> Pin<Box<dyn Future<Output = Result<ReplyParts, AskHandlerError>> + Send>> {
-        if self.closed.load(Ordering::Acquire) {
-            return Box::pin(async {
-                Err(AskHandlerError::from(Bytes::from_static(b"runtime closed")))
-            });
+        match self.ask_route(parts.envelope().kind) {
+            Ok(handler) => handler.on_ask_parts(parts),
+            Err(reason) => {
+                Box::pin(async move { Err(AskHandlerError::from(Bytes::from_static(reason))) })
+            }
         }
-        match self.inner.get() {
-            Some(handler) => handler.on_ask_parts(parts),
-            None => Box::pin(async {
-                Err(AskHandlerError::from(Bytes::from_static(
-                    b"runtime booting",
-                )))
-            }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{DispatchFut, HandlerSlot};
+    use crate::{AskHandlerError, Bytes, Dest, Envelope, MailboxHandler, Reject};
+    use kxed_fabric::{InboundMode, KIND_EVENT, KIND_PRESENCE_PUT};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct Recorder {
+        routed: Mutex<Vec<u16>>,
+    }
+
+    impl MailboxHandler for Recorder {
+        fn on_tell(&self, envelope: Envelope) {
+            self.routed.lock().unwrap().push(envelope.kind);
         }
+
+        fn on_ask(&self, _envelope: Envelope) -> DispatchFut {
+            Box::pin(async { Err(AskHandlerError::from(Bytes::from_static(b"unused"))) })
+        }
+    }
+
+    fn envelope(kind: u16) -> Envelope {
+        Envelope {
+            id: 7,
+            corr: 0,
+            kind,
+            dest: Dest::Local,
+            payload: Bytes::from_static(b"snapshot"),
+            want_ack: true,
+            source: None,
+            source_generation: None,
+            route_applied: false,
+        }
+    }
+
+    #[test]
+    fn a_closed_slot_keeps_accepting_presence_control_frames() {
+        let slot = HandlerSlot::new();
+        let recorder = Arc::new(Recorder::default());
+        slot.install(recorder.clone()).expect("install recorder");
+        slot.close();
+
+        slot.admit(InboundMode::RemoteTell, &envelope(KIND_PRESENCE_PUT))
+            .expect("presence 控制帧在退出期必须被接纳");
+        slot.route_tell(envelope(KIND_PRESENCE_PUT))
+            .expect("presence 控制帧在退出期必须继续路由");
+
+        assert_eq!(
+            slot.admit(InboundMode::RemoteTell, &envelope(KIND_EVENT)),
+            Err(Reject::Busy)
+        );
+        assert_eq!(slot.route_tell(envelope(KIND_EVENT)), Err(Reject::Busy));
+        assert_eq!(
+            recorder.routed.lock().unwrap().as_slice(),
+            [KIND_PRESENCE_PUT]
+        );
     }
 }

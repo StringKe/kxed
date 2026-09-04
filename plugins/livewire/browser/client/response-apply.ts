@@ -61,7 +61,9 @@ export class ResponseApply {
     // Remount 信号先于凭据/revision 守卫消费：合成响应回显 page 与 revision，本身即无需绕过守卫。
     if (response.effects.some((effect: any) => effect?.kind === 'remount')) {
       void this.remount.request()
-      if (command) this.pump.failActive(command.eventId, new Error('Livewire page is remounting'))
+      // 信号可能不带 event_id（推送帧、或旧版服务端的合成 body）：在途命令仍然永远
+      // 完成不了，不失败它就会让 active 守卫把 remount 命令永久卡在队列里。
+      this.pump.failActive(command?.eventId || this.pump.activeEventId(), new Error('Livewire page is remounting'))
       return
     }
     if (response.page !== this.state.page && (!response.connection || !response.csrf)) return this.rejectResponse(response, new Error('Livewire navigation response omitted page credentials'))

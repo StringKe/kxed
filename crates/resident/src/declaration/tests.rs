@@ -11,6 +11,7 @@ fn decl(kind: u16, namespace: &'static str) -> &'static mut ResidentDecl {
     Box::leak(Box::new(ResidentDecl {
         kind,
         namespace,
+        type_path: "kxed_resident::declaration::tests::Decl",
         version: 1,
         max_call_bytes: 1_024,
         max_reply_bytes: 1_024,
@@ -46,8 +47,8 @@ fn rejects_duplicate_kind_across_namespaces() {
         validate([&*first, &*second]),
         Err(ResidentRegistrationError::DuplicateKind {
             kind: 1_000,
-            first: "tests.first",
-            second: "tests.second",
+            first: first.identity(),
+            second: second.identity(),
         })
     );
 }
@@ -59,7 +60,9 @@ fn rejects_duplicate_namespace_across_kinds() {
     assert_eq!(
         validate([&*first, &*second]),
         Err(ResidentRegistrationError::DuplicateNamespace {
-            namespace: "tests.same"
+            namespace: "tests.same",
+            first: first.identity(),
+            second: second.identity(),
         })
     );
 }

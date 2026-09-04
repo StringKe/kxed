@@ -14,6 +14,7 @@ pub struct Options {
     pub http_port: u16,
     pub tcp_port: u16,
     pub udp_port: u16,
+    pub management_port: Option<u16>,
     pub wait_for_cron: bool,
 }
 
@@ -57,6 +58,9 @@ impl Options {
                 "--http-port" => options.http_port = Some(port(key, inline, &mut arguments)?),
                 "--tcp-port" => options.tcp_port = Some(port(key, inline, &mut arguments)?),
                 "--udp-port" => options.udp_port = Some(port(key, inline, &mut arguments)?),
+                "--management-port" => {
+                    options.management_port = Some(port(key, inline, &mut arguments)?)
+                }
                 "--min-mapper-pids" => {
                     options.min_mapper_pids = Some(positive(key, inline, &mut arguments)?)
                 }
@@ -79,6 +83,7 @@ impl Options {
             udp_port: options
                 .udp_port
                 .ok_or_else(|| anyhow::anyhow!("--udp-port is required"))?,
+            management_port: options.management_port,
             wait_for_cron: options.wait_for_cron,
         }))
     }
@@ -93,6 +98,7 @@ struct Parsed {
     http_port: Option<u16>,
     tcp_port: Option<u16>,
     udp_port: Option<u16>,
+    management_port: Option<u16>,
     min_mapper_pids: Option<usize>,
     wait_for_cron: bool,
 }
@@ -169,7 +175,8 @@ fn print_help() {
             "cargo xtask protocol-smoke \\\n",
             "  --http-port <port> --tcp-port <port> --udp-port <port> \\\n",
             "  [--host <host>] [--http-host <host>] [--public-only] \\\n",
-            "  [--public-metrics-denied] [--wait-for-cron] [--min-mapper-pids <count>]"
+            "  [--management-port <port>] [--public-metrics-denied] [--wait-for-cron] \\\n",
+            "  [--min-mapper-pids <count>]"
         )
     );
 }

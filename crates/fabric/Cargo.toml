@@ -15,6 +15,7 @@ bytes = { version = "1", features = ["serde"] }
 chitchat = "0.13"
 flume = "0.11"
 futures-util = "0.3"
+getrandom = "0.3"
 kxed-core = { version = "0.1.0", path = "../core" }
 tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time", "signal"] }
 tracing = "0.1"

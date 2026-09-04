@@ -21,11 +21,22 @@ impl PresenceRuntime {
         });
     }
 
+    /// snapshot 收尾的 stale route 清扫在这里分批执行，因此不占用 Fabric session reader。
+    pub(crate) async fn sweep_owner_routes(&self) {
+        while self.fabric.presence().sweep_owner_sync(OWNER_SWEEP_BATCH) {
+            if self.closed.load(Ordering::Acquire) {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    }
+
     async fn reconcile_once(&self, synced: &mut HashMap<NodeId, SyncedPeer>) {
         let _lifecycle = self.lifecycle.lock().await;
         if self.closed.load(Ordering::Acquire) {
             return;
         }
+        self.sweep_owner_routes().await;
         let live: HashMap<_, _> = self.fabric.live_node_generations().into_iter().collect();
         self.prune_remote_state(&live);
         synced.retain(|node, state| {
@@ -226,13 +237,4 @@ pub(super) async fn reconcile_loop(runtime: Weak<PresenceRuntime>, close_notify:
         }
         runtime.reconcile_once(&mut synced).await;
     }
-}
-
-pub(super) fn initial_seq() -> u64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
-    millis << 16
 }

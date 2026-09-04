@@ -1,3 +1,4 @@
+use crate::auth::AuthKey;
 use crate::config::FabricConfig;
 use crate::placement::MemberFacts;
 use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
@@ -12,7 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::str::FromStr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{watch, Mutex as TokioMutex};
@@ -25,6 +26,10 @@ pub struct Membership {
     state: Arc<TokioMutex<Chitchat>>,
     live_nodes: watch::Receiver<BTreeMap<ChitchatId, NodeState>>,
     pub node_id: NodeId,
+    self_id: ChitchatId,
+    cluster_id: String,
+    auth: Option<AuthKey>,
+    auth_rejects: Arc<AtomicU64>,
 }
 
 impl Membership {
@@ -42,9 +47,9 @@ impl Membership {
             initial_interval: Duration::from_millis(500),
             dead_node_grace_period: Duration::from_secs(3600),
         };
-        let cluster_id = match cfg.psk.as_ref() {
-            Some(secret) => {
-                let key = crate::auth::AuthKey::from_secret(secret);
+        let auth = cfg.psk.as_ref().map(AuthKey::from_secret);
+        let cluster_id = match auth.as_ref() {
+            Some(key) => {
                 let mac = key.compute_mac(cfg.cluster_id.as_bytes());
                 let mut suffix = String::with_capacity(16);
                 for b in &mac[..8] {
@@ -55,35 +60,37 @@ impl Membership {
             }
             None => cfg.cluster_id.clone(),
         };
+        let auth_rejects = Arc::new(AtomicU64::new(0));
+        let liveness = liveness_predicate(auth.clone(), cluster_id.clone(), auth_rejects.clone());
         let config = ChitchatConfig {
             chitchat_id,
-            cluster_id,
+            cluster_id: cluster_id.clone(),
             gossip_interval: Duration::from_millis(500),
             listen_addr: gossip_listen,
             seed_nodes: cfg.seeds.clone(),
             failure_detector_config: fd,
             marked_for_deletion_grace_period: Duration::from_secs(15 * 60),
             catchup_callback: None,
-            extra_liveness_predicate: Some(Box::new(|state| {
-                state
-                    .get("fabric_addr")
-                    .and_then(|addr| SocketAddr::from_str(addr).ok())
-                    .map(|addr| !addr.ip().is_unspecified() && !addr.ip().is_multicast())
-                    .unwrap_or(false)
-            })),
+            extra_liveness_predicate: Some(liveness),
             protocol_version: ProtocolVersion::V0,
         };
-        let kvs = vec![
-            ("fabric_addr".to_string(), cfg.cluster_advertise.to_string()),
+        let self_id = config.chitchat_id.clone();
+        let kvs = [
+            ("fabric_addr", cfg.cluster_advertise.to_string()),
+            ("capabilities", capability_gossip_value(cfg.capabilities)),
+            ("queue_depth", "0".to_string()),
+            ("conn_count", "0".to_string()),
+            ("accepting", accepting.to_string()),
+            ("task_gates", task_gate_gossip_value(task_gates)),
+        ]
+        .into_iter()
+        .map(|(key, value)| {
             (
-                "capabilities".to_string(),
-                capability_gossip_value(cfg.capabilities),
-            ),
-            ("queue_depth".to_string(), "0".to_string()),
-            ("conn_count".to_string(), "0".to_string()),
-            ("accepting".to_string(), accepting.to_string()),
-            ("task_gates".to_string(), task_gate_gossip_value(task_gates)),
-        ];
+                key.to_string(),
+                auth::seal(auth.as_ref(), &cluster_id, &self_id, key, &value),
+            )
+        })
+        .collect();
         let handle = spawn_chitchat(config, kvs, &UdpTransport).await?;
         let state = handle.chitchat();
         let live_nodes = state.lock().await.live_nodes_watcher();
@@ -94,6 +101,10 @@ impl Membership {
                 state,
                 live_nodes,
                 node_id: cfg.node_id,
+                self_id,
+                cluster_id,
+                auth,
+                auth_rejects,
             },
             termination,
         ))
@@ -101,12 +112,13 @@ impl Membership {
 
     /// 统计每个有效 logical node，但只保留最小的有界 projection。
     pub fn live_peers(&self) -> LivePeerSnapshot {
+        let auth = self.gossip_auth();
         let live_nodes = self.live_nodes.borrow();
         let mut newest = None::<LivePeer>;
         let mut peers = Vec::with_capacity(MAX_NODES);
         let mut observed_nodes = 1usize;
         for (id, state) in live_nodes.iter() {
-            let Some(candidate) = parse_live_peer(id, state) else {
+            let Some(candidate) = parse_live_peer(auth, id, state) else {
                 continue;
             };
             if candidate.id == self.node_id {
@@ -132,11 +144,26 @@ impl Membership {
         LivePeerSnapshot {
             peers,
             observed_nodes,
+            auth_rejects: self.auth_rejects.load(Ordering::Relaxed),
+        }
+    }
+
+    fn gossip_auth(&self) -> auth::GossipAuth<'_> {
+        auth::GossipAuth {
+            key: self.auth.as_ref(),
+            cluster_id: &self.cluster_id,
         }
     }
 
     pub async fn set_kv(&self, key: &str, value: &str) {
-        self.state.lock().await.self_node_state().set(key, value);
+        let sealed = auth::seal(
+            self.auth.as_ref(),
+            &self.cluster_id,
+            &self.self_id,
+            key,
+            value,
+        );
+        self.state.lock().await.self_node_state().set(key, sealed);
     }
 
     pub async fn gossip(&self, addr: SocketAddr) -> anyhow::Result<()> {
@@ -270,35 +297,8 @@ impl LivePeer {
 pub struct LivePeerSnapshot {
     pub peers: Vec<LivePeer>,
     pub observed_nodes: usize,
-}
-
-fn parse_live_peer(id: &ChitchatId, state: &NodeState) -> Option<LivePeer> {
-    let node = parse_hex_node(&id.node_id)?;
-    let fabric_addr = state
-        .get("fabric_addr")
-        .and_then(|value| SocketAddr::from_str(value).ok())
-        .filter(|addr| !addr.ip().is_unspecified() && !addr.ip().is_multicast())?;
-    let capabilities = state.get("capabilities").and_then(parse_capabilities)?;
-    let task_gates = state.get("task_gates").and_then(parse_task_gates)?;
-    Some(LivePeer {
-        id: node,
-        generation: id.generation_id,
-        gossip_addr: id.gossip_advertise_addr,
-        fabric_addr,
-        capabilities,
-        accepting: state.get("accepting") == Some("true"),
-        task_gates,
-        queue_depth: state
-            .get("queue_depth")
-            .and_then(|value| value.parse().ok())
-            .unwrap_or(0),
-        conn_count: state
-            .get("conn_count")
-            .and_then(|value| value.parse().ok())
-            .unwrap_or(0),
-        resident_hosting: state.get("resident_hosting") == Some("true"),
-        placement_view: state.get("placement_view").and_then(parse_placement_view),
-    })
+    /// 配置了 PSK 时，被 kv MAC 校验拒绝的 logical node 累计数。
+    pub auth_rejects: u64,
 }
 
 fn retain_peer(peer: LivePeer, peers: &mut Vec<LivePeer>) {
@@ -307,19 +307,17 @@ fn retain_peer(peer: LivePeer, peers: &mut Vec<LivePeer>) {
     }
 }
 
-fn parse_hex_node(value: &str) -> Option<NodeId> {
-    (!value.bytes().any(|byte| byte.is_ascii_uppercase()))
-        .then(|| NodeId::from_hex(value))
-        .flatten()
-}
-
+mod auth;
 mod gossip_values;
 #[cfg(test)]
 mod tests;
 
+use auth::liveness_predicate;
+#[cfg(test)]
+pub(crate) use gossip_values::parse_capabilities;
+use gossip_values::parse_live_peer;
 pub(crate) use gossip_values::{
-    capability_gossip_value, parse_capabilities, parse_placement_view, parse_task_gates,
-    placement_view_gossip_value, task_gate_gossip_value,
+    capability_gossip_value, placement_view_gossip_value, task_gate_gossip_value,
 };
 
 #[allow(dead_code)]

@@ -21,6 +21,20 @@ jobs:
         run: |
           rustup toolchain install 1.98.0 --profile minimal
           rustup default 1.98.0
+      - name: Record the environment the numbers were produced on
+        run: |
+          mkdir -p benchmark-results
+          {
+            printf 'commit=%s\n' "${{ github.sha }}"
+            printf 'os=%s\n' "$(uname -sr)"
+            printf 'architecture=%s\n' "$(uname -m)"
+            printf 'cpus=%s\n' "$(nproc)"
+            printf 'cpu_model=%s\n' \
+              "$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)"
+            printf 'memory_kb=%s\n' "$(awk '/MemTotal/ {print $2}' /proc/meminfo)"
+            rustc -Vv
+            cargo -V
+          } | tee benchmark-results/environment.txt
       - name: Build release gates
         run: cargo build --locked --release -p kxed-bench --bins
       - name: Run single-process gates

@@ -31,7 +31,7 @@ impl PresenceRuntime {
         let this = Arc::new(Self {
             fabric,
             conns: ConnMap::new(),
-            seq: AtomicU64::new(initial_seq()),
+            seq: AtomicU64::new(0),
             change_revision: AtomicU64::new(1),
             recovery_revision: AtomicU64::new(0),
             mutation: Mutex::new(()),
@@ -128,6 +128,9 @@ impl PresenceRuntime {
             let _mutation = self.mutation.lock();
             if self.closed.load(Ordering::Acquire) {
                 return Err(Reject::Closed);
+            }
+            if let Some(current) = self.fabric.presence().get(&uid) {
+                self.observe_sequence(current.seq);
             }
             let put = Put {
                 uid: uid.clone(),

@@ -127,10 +127,11 @@ impl LivewireInbound {
                 .await
             {
                 Ok(mounted) => mounted,
+                // 本机没有这个 session 就没有任何理由在本机建页：session token 的
+                // tag 是客户端可读可伪造的，回落到全新 mount 会让任意请求指定
+                // 由哪个节点承担渲染。Missing 让接入节点在本地建页。
                 Err(MountError::SessionUnauthorized | MountError::SessionUnavailable) => {
-                    self.runtime
-                        .mount(&request.path, request.query.as_deref(), viewer.clone())
-                        .await?
+                    return Ok((LwReply::Missing, Bytes::new()))
                 }
                 Err(error) => return Err(InboundFailure::Mount(error)),
             },

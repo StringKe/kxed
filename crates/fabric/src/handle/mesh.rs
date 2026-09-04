@@ -89,7 +89,9 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             let peer_id = peer.id;
             let peer = peer.clone();
             let task = async move {
-                let _ = dial_peer(&dial_handle, peer).await;
+                if let Err(error) = dial_peer(&dial_handle, peer).await {
+                    tracing::debug!(peer = %peer_id, error = %error, "Fabric outbound dial failed");
+                }
                 dial_handle.inner.dialing.lock().remove(&peer_id);
             };
             if !register_task(&handle.inner, TaskKind::Work, "outbound-dial", task) {
@@ -159,7 +161,7 @@ pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool
     true
 }
 
-async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io::Result<()> {
+pub(super) async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io::Result<()> {
     if has_current_session(&handle.inner, &peer) {
         return Ok(());
     }
@@ -171,21 +173,42 @@ async fn dial_peer(handle: &FabricHandle, peer: LivePeer) -> std::io::Result<()>
             .map_err(|_| {
                 std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric dial timeout")
             })??;
-    let remote = tokio::time::timeout(
+    let hello = tokio::time::timeout(
         Duration::from_secs(2),
         exchange_hello(
             &mut stream,
             local_hello(&handle.inner),
             handle.inner.auth_key.as_ref(),
+            HandshakeRole::Initiator,
         ),
     )
     .await
-    .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric hello timeout"))??;
+    .map_err(|_| std::io::Error::new(std::io::ErrorKind::TimedOut, "Fabric hello timeout"))?;
+    let remote = match hello {
+        Ok(remote) => remote,
+        Err(error) => {
+            if error.kind() == std::io::ErrorKind::PermissionDenied {
+                handle
+                    .inner
+                    .metrics
+                    .auth_reject
+                    .fetch_add(1, Ordering::Relaxed);
+                tracing::warn!(
+                    peer = %peer.id,
+                    addr = %peer.fabric_addr,
+                    error = %error,
+                    "Fabric outbound handshake rejected"
+                );
+            }
+            return Err(error);
+        }
+    };
     if remote.node != peer.id
         || remote.generation != peer.generation
         || remote.capabilities != peer.capabilities
         || !peer_is_current_and_allowed(&handle.inner, remote)
     {
+        tracing::warn!(peer = %peer.id, addr = %peer.fabric_addr, "dialed unknown or stale Fabric peer");
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             "unknown or stale Fabric peer",
