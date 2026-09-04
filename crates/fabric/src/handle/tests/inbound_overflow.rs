@@ -116,7 +116,7 @@ async fn pause_inbound_consumer(
     release.send(()).expect("release barrier Tell");
     handler.wait_flag(&handler.barrier_done).await;
     while sender.outbound_credit(peer) != crate::types::INITIAL_CREDIT {
-        tokio::task::yield_now().await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 
@@ -124,15 +124,17 @@ async fn tell_when_ready(sender: &FabricHandle, peer: NodeId, sequence: u64) {
     loop {
         match sender.tell(Dest::Node(peer), 40, encode_sequence(sequence)) {
             Ok(()) => return,
-            Err(Reject::Busy) => tokio::task::yield_now().await,
+            Err(Reject::Busy) => tokio::time::sleep(Duration::from_millis(5)).await,
             Err(error) => panic!("unexpected Tell error: {error:?}"),
         }
     }
 }
 
+// yield_now 自旋会打满一个 worker 并与被测的 reader、handler 抢同一组线程；
+// 通过的运行仍在毫秒级完成，长超时只在真失败时才等满。
 async fn wait_for_drop(handle: &FabricHandle, expected: u64) {
     while handle.metrics().inbound_drop.load(Ordering::Acquire) < expected {
-        tokio::task::yield_now().await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 
@@ -144,7 +146,7 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
         .expect("Fabric pair");
     let peer = receiver.local_id();
     tokio::time::timeout(
-        Duration::from_secs(2),
+        Duration::from_secs(30),
         pause_inbound_consumer(&sender, &receiver, handler.as_ref(), release),
     )
     .await
@@ -157,7 +159,7 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
         .expect("sender session")
         .grant_test_credit(1);
 
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         for sequence in 0..=crate::types::APP_INBOUND as u64 {
             tell_when_ready(&sender, peer, sequence).await;
         }
@@ -177,7 +179,7 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
     assert_eq!(receiver.session_count(), 1);
     receiver.pause_all_peers(false);
     tokio::time::timeout(
-        Duration::from_secs(2),
+        Duration::from_secs(30),
         handler.wait_processed(crate::types::APP_INBOUND),
     )
     .await
@@ -200,7 +202,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
         .expect("Fabric pair");
     let peer = receiver.local_id();
     tokio::time::timeout(
-        Duration::from_secs(2),
+        Duration::from_secs(30),
         pause_inbound_consumer(&sender, &receiver, handler.as_ref(), release),
     )
     .await
@@ -224,7 +226,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
             )
             .await
     });
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         handler.wait_for(&handler.admitted_asks, 1).await;
         for sequence in 0..crate::types::APP_INBOUND as u64 {
             tell_when_ready(&sender, peer, sequence).await;
@@ -249,7 +251,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
 
     receiver.pause_all_peers(false);
     tokio::time::timeout(
-        Duration::from_secs(2),
+        Duration::from_secs(30),
         handler.wait_processed(crate::types::APP_INBOUND),
     )
     .await

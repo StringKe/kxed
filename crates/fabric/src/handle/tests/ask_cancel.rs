@@ -49,10 +49,12 @@ mod ask_cancel {
         }
     }
 
+    // yield_now 自旋会打满一个 worker 并与被测的 handler、writer 抢同一组线程；
+    // 通过的运行仍在毫秒级完成，长超时只在真失败时才等满。
     async fn wait_for(counter: &AtomicU64, expected: u64) {
-        tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::time::timeout(Duration::from_secs(30), async {
             while counter.load(Ordering::Acquire) != expected {
-                tokio::task::yield_now().await;
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
         })
         .await
