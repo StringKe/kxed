@@ -13,7 +13,7 @@ pub struct Toggle {
 impl Toggle {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::Toggle),
+            field: Field::new(name, ElementKind::TOGGLE),
             checked: Closure::value(false),
         }
     }
@@ -41,7 +41,7 @@ impl Toggle {
         prepared.wrap(
             input.to_html(),
             FieldChrome::Boolean,
-            Some(ElementKind::ToggleField.default_classes()),
+            Some(ElementKind::TOGGLE_FIELD.default_classes()),
         )
     }
 }

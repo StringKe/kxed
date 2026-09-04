@@ -15,7 +15,7 @@ cargo xtask code-shape
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke

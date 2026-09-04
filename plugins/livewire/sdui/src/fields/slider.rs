@@ -16,7 +16,7 @@ pub struct Slider {
 impl Slider {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::Slider),
+            field: Field::new(name, ElementKind::SLIDER),
             value: Closure::value("0".to_string()),
             min: Closure::value("0".to_string()),
             max: Closure::value("100".to_string()),

@@ -24,7 +24,7 @@ pub struct TextInput {
 impl TextInput {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::TextInput),
+            field: Field::new(name, ElementKind::TEXT_INPUT),
             value: Closure::value(String::new()),
             input_type: Closure::value("text".to_string()),
             autocomplete: None,
@@ -192,7 +192,7 @@ impl TextInput {
 fn reveal_button() -> Html {
     HtmlButton::new()
         .r#type("button")
-        .class(ElementKind::PasswordReveal.default_classes())
+        .class(ElementKind::PASSWORD_REVEAL.default_classes())
         .attr("x-on:click", "reveal=!reveal")
         .attr(":aria-pressed", "reveal")
         .child(Html::text("Show"))

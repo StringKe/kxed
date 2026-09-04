@@ -1,9 +1,14 @@
+//! 字段渲染的中间态：`PreparedField` 交出控件属性，再把控件包进 label 与错误外壳。
+
 use super::{Closure, ClosureCtx, ElementKind};
 use crate::{Html, HtmlAttributes, HtmlDiv, HtmlLabel, HtmlP, HtmlSpan, ToHtml};
 
 use super::field::{Field, FieldChrome};
 
-pub(crate) struct PreparedField<'a> {
+/// 一次渲染中已解析好的字段：字段名已按 context 前缀限定，校验错误已就位。
+/// 组件从它取控件属性，渲染完控件后交回 `wrap` 套上 label、helper 与 error 外壳。
+pub struct PreparedField<'a> {
+    /// context 限定后的完整字段名，同时用作控件 id、name 与 store key。
     pub name: String,
     field: Field,
     base: ClosureCtx<'a>,
@@ -24,25 +29,31 @@ impl<'a> PreparedField<'a> {
         }
     }
 
+    /// 记下控件当前值，让后续 `ctx()` 里的闭包能读到本字段的实时状态。
     pub fn with_state(mut self, state: impl Into<String>) -> Self {
         self.field.state = Some(state.into());
         self
     }
 
+    /// 本字段作用域的闭包上下文，求值 label、可见性等 `Closure` 时都用它。
     pub fn ctx(&self) -> ClosureCtx<'_> {
         self.base.for_field(&self.name, self.field.state.as_deref())
     }
 
+    /// 字段是否按 inline 排版，选项类控件据此决定横排还是竖排。
     pub fn is_inline(&self) -> bool {
         self.field.inline.get(&self.ctx())
     }
 
+    /// 在作者没有自定义 suffix 时挂上组件自带的尾部装饰，不覆盖显式设置。
     pub fn set_suffix_if_absent(&mut self, suffix: Closure<Html>) {
         if self.field.suffix.is_none() {
             self.field.suffix = Some(suffix);
         }
     }
 
+    /// 控件元素应该带的全部属性：默认 class、required/disabled/readonly、
+    /// aria 关联、live 绑定与 restore 标记，自定义字段直接 `with_attributes` 套上即可。
     pub fn control_attributes(&self) -> HtmlAttributes {
         let ctx = self.ctx();
         let mut attributes = self.field.attributes.clone();
@@ -92,6 +103,8 @@ impl<'a> PreparedField<'a> {
         apply_attrs(attributes, &self.field.extra_input_attributes, &ctx)
     }
 
+    /// `control_attributes` 的变体，把 live 绑定指向另一个 store key，
+    /// 供 repeater 这类一个字段渲染多个子控件的组件使用。
     pub fn control_attributes_for(&self, target: impl Into<String>) -> HtmlAttributes {
         let attributes = self.control_attributes();
         if self.field.live.is_some() {
@@ -101,6 +114,8 @@ impl<'a> PreparedField<'a> {
         }
     }
 
+    /// 把渲染好的控件套进字段外壳：wrapper class、label、helper、error 与 assets。
+    /// 字段不可见时返回空 `Html`，因此这是自定义字段渲染的最后一步。
     pub fn wrap(
         self,
         control: impl Into<Html>,
@@ -117,7 +132,7 @@ impl<'a> PreparedField<'a> {
                 &self.field.extra_attributes,
                 &ctx,
             ))
-            .class(ElementKind::Field.default_classes())
+            .class(ElementKind::FIELD.default_classes())
             .data("livewire-field", &self.name)
             .attr("x-data", self.field.wrapper_data.get(&ctx));
         if resolved(&self.field.error, &ctx).is_some() {
@@ -159,11 +174,11 @@ impl<'a> PreparedField<'a> {
         if !matches!(chrome, FieldChrome::Input) {
             return control;
         }
-        let mut wrap = HtmlDiv::new().class(ElementKind::InputWrap.default_classes());
+        let mut wrap = HtmlDiv::new().class(ElementKind::INPUT_WRAP.default_classes());
         if let Some(prefix) = &self.field.prefix {
             wrap = wrap.child(
                 HtmlSpan::new()
-                    .class(ElementKind::Affix.default_classes())
+                    .class(ElementKind::AFFIX.default_classes())
                     .child(prefix.get(ctx)),
             );
         }
@@ -171,7 +186,7 @@ impl<'a> PreparedField<'a> {
         if let Some(suffix) = &self.field.suffix {
             wrap = wrap.child(
                 HtmlSpan::new()
-                    .class(ElementKind::Affix.default_classes())
+                    .class(ElementKind::AFFIX.default_classes())
                     .child(suffix.get(ctx)),
             );
         }
@@ -182,7 +197,7 @@ impl<'a> PreparedField<'a> {
         let label = self.label_html(ctx);
         let hint = resolved(&self.field.hint, ctx).map(|hint| {
             HtmlSpan::new()
-                .class(ElementKind::Hint.default_classes())
+                .class(ElementKind::HINT.default_classes())
                 .child(Html::text(&hint))
                 .to_html()
         });
@@ -190,7 +205,7 @@ impl<'a> PreparedField<'a> {
             (None, None) => None,
             (Some(label), None) => Some(label),
             (label, Some(hint)) => {
-                let mut header = HtmlDiv::new().class(ElementKind::FieldHeader.default_classes());
+                let mut header = HtmlDiv::new().class(ElementKind::FIELD_HEADER.default_classes());
                 if let Some(label) = label {
                     header = header.child(label);
                 }
@@ -203,7 +218,7 @@ impl<'a> PreparedField<'a> {
         resolved(&self.field.label, ctx).map(|label| {
             let mut element = HtmlLabel::new()
                 .r#for(&self.name)
-                .class(ElementKind::Label.default_classes())
+                .class(ElementKind::LABEL.default_classes())
                 .child(Html::text(&label));
             if self.field.hidden_label.get(ctx) {
                 element = element.class("kxed-sr-only");
@@ -211,7 +226,7 @@ impl<'a> PreparedField<'a> {
             if self.field.required.get(ctx) {
                 element = element.child(
                     HtmlSpan::new()
-                        .class(ElementKind::Required.default_classes())
+                        .class(ElementKind::REQUIRED.default_classes())
                         .attr("aria-hidden", "true")
                         .child(Html::text(" *")),
                 );
@@ -224,7 +239,7 @@ impl<'a> PreparedField<'a> {
         resolved(&self.field.helper_text, ctx).map(|helper| {
             HtmlP::new()
                 .id(format!("{}-helper", self.name))
-                .class(ElementKind::Helper.default_classes())
+                .class(ElementKind::HELPER.default_classes())
                 .child(Html::text(&helper))
                 .to_html()
         })
@@ -234,7 +249,7 @@ impl<'a> PreparedField<'a> {
         resolved(&self.field.error, ctx).map(|error| {
             HtmlP::new()
                 .id(format!("{}-error", self.name))
-                .class(ElementKind::Error.default_classes())
+                .class(ElementKind::ERROR.default_classes())
                 .data("livewire-error", &self.name)
                 .role("alert")
                 .child(Html::text(&error))

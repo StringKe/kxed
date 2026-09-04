@@ -23,8 +23,8 @@ pub use fields::{
 pub use layouts::{Fieldset, Grid, Group, Section, Step, Tab, Tabs, Wizard};
 pub use render::SchemaRender;
 pub use schema::{
-    Closure, ClosureCtx, Color, ElementKind, IntoClosure, IntoSchema, LiveBinding, Schema,
-    SchemaComponent, SchemaNode, SchemaSource, Size, Variant,
+    Closure, ClosureCtx, Color, ElementKind, Field, FieldChrome, IntoClosure, IntoSchema,
+    LiveBinding, PreparedField, Schema, SchemaComponent, SchemaNode, SchemaSource, Size, Variant,
 };
 
 use kxed_livewire::elements::*;

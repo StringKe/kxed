@@ -16,7 +16,7 @@ pub struct NumberInput {
 impl NumberInput {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::TextInput),
+            field: Field::new(name, ElementKind::TEXT_INPUT),
             value: Closure::value(String::new()),
             min: None,
             max: None,

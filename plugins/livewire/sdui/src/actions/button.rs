@@ -121,7 +121,7 @@ impl Button {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut attributes = HtmlAttributes::new().class(ElementKind::Button.default_classes());
+        let mut attributes = HtmlAttributes::new().class(ElementKind::BUTTON.default_classes());
         for class in &self.extra_classes {
             attributes = attributes.class(class.get(ctx));
         }

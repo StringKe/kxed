@@ -64,7 +64,7 @@ impl Link {
     }
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
-        let mut attributes = HtmlAttributes::new().class(ElementKind::Link.default_classes());
+        let mut attributes = HtmlAttributes::new().class(ElementKind::LINK.default_classes());
         for class in &self.extra_classes {
             attributes = attributes.class(class.get(ctx));
         }

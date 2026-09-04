@@ -26,6 +26,7 @@ members = [
     "examples/custom-tcp-framer",
     "examples/plugin-lifecycle",
     "examples/livewire-foundation",
+    "examples/livewire-custom-field",
     "examples/plugin-stack",
     "examples/livewire-cluster",
     "tools/xtask",
@@ -57,6 +58,7 @@ default-members = [
     "examples/custom-tcp-framer",
     "examples/plugin-lifecycle",
     "examples/livewire-foundation",
+    "examples/livewire-custom-field",
     "examples/plugin-stack",
     "examples/livewire-cluster",
 ]

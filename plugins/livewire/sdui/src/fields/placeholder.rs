@@ -21,7 +21,7 @@ impl Placeholder {
 
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::Placeholder),
+            field: Field::new(name, ElementKind::PLACEHOLDER),
             content: Closure::value(Html::default()),
         }
     }

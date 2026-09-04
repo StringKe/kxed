@@ -39,7 +39,7 @@ pub struct Radio {
 impl Radio {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::Radio),
+            field: Field::new(name, ElementKind::RADIO),
             value: None,
             options: Vec::new(),
         }
@@ -78,7 +78,7 @@ impl Radio {
                 .id(&id)
                 .r#type("radio")
                 .name(&prepared.name)
-                .class(ElementKind::Radio.default_classes())
+                .class(ElementKind::RADIO.default_classes())
                 .value(&value);
             if selected == value {
                 input = input.checked();
@@ -96,10 +96,10 @@ impl Radio {
             );
         }
         let mut group = HtmlDiv::new()
-            .class(ElementKind::RadioGroup.default_classes())
+            .class(ElementKind::RADIO_GROUP.default_classes())
             .role("radiogroup");
         if prepared.is_inline() {
-            group = group.class(ElementKind::OptionsInline.default_classes());
+            group = group.class(ElementKind::OPTIONS_INLINE.default_classes());
         }
         prepared.wrap(group.children(options).to_html(), FieldChrome::Group, None)
     }

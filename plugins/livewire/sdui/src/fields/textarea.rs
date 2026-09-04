@@ -15,7 +15,7 @@ pub struct Textarea {
 impl Textarea {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::Textarea),
+            field: Field::new(name, ElementKind::TEXTAREA),
             value: Closure::value(String::new()),
             rows: Closure::value(4),
             cols: None,

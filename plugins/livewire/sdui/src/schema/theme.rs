@@ -68,147 +68,112 @@ impl Variant {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ElementKind {
-    Field,
-    FieldHeader,
-    Label,
-    Hint,
-    Helper,
-    Error,
-    Required,
-    InputWrap,
-    Affix,
-    Input,
-    TextInput,
-    Textarea,
-    Select,
-    SelectPanel,
-    SelectList,
-    SelectOption,
-    SelectStatus,
-    SelectMore,
-    Wizard,
-    WizardList,
-    WizardPanel,
-    Checkbox,
-    CheckboxField,
-    CheckboxList,
-    OptionsInline,
-    OptionsSearch,
-    Radio,
-    RadioGroup,
-    Toggle,
-    ToggleField,
-    ColorInput,
-    Placeholder,
-    Slider,
-    TagsInput,
-    Tag,
-    KeyValue,
-    KeyValueRow,
-    KeyValueAdd,
-    KeyValueDelete,
-    Repeater,
-    RepeaterItem,
-    RepeaterHeader,
-    RepeaterActions,
-    RepeaterAdd,
-    Builder,
-    BuilderBlock,
-    BuilderHeader,
-    BuilderActions,
-    BuilderTypes,
-    ToggleButtons,
-    ToggleButton,
-    Section,
-    SectionHeader,
-    SectionDescription,
-    SectionBody,
-    Fieldset,
-    FieldsetBody,
-    Grid,
-    Group,
-    Tabs,
-    TabList,
-    Tab,
-    TabPanel,
-    Button,
-    Link,
-    PasswordReveal,
+/// 主题槽位：渲染位点对应的一串默认 CSS class，不是字段类型，也不参与分派。
+/// 内置槽位是下面的关联常量；第三方组件用 `new` 或 `input_control` 声明自己的槽位，
+/// 主题只需为新 class 补样式，不必改动本类型。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ElementKind {
+    classes: &'static str,
+    input_base: bool,
 }
 
 impl ElementKind {
-    pub const fn default_classes(self) -> &'static str {
-        match self {
-            Self::Field => "kxed-field",
-            Self::FieldHeader => "kxed-field-header",
-            Self::Label => "kxed-label",
-            Self::Hint => "kxed-hint",
-            Self::Helper => "kxed-helper",
-            Self::Error => "kxed-error",
-            Self::Required => "kxed-required",
-            Self::InputWrap => "kxed-input-wrap",
-            Self::Affix => "kxed-affix",
-            Self::Input => "kxed-input",
-            Self::TextInput => "kxed-text-input",
-            Self::Textarea => "kxed-textarea",
-            Self::Select => "kxed-select",
-            Self::SelectPanel => "kxed-select-panel",
-            Self::SelectList => "kxed-select-list",
-            Self::SelectOption => "kxed-select-option",
-            Self::SelectStatus => "kxed-select-status",
-            Self::SelectMore => "kxed-select-more",
-            Self::Wizard => "kxed-wizard",
-            Self::WizardList => "kxed-wizard-list",
-            Self::WizardPanel => "kxed-wizard-panel",
-            Self::Checkbox => "kxed-checkbox",
-            Self::CheckboxField => "kxed-checkbox-field",
-            Self::CheckboxList => "kxed-checkbox-list",
-            Self::OptionsInline => "kxed-options-inline",
-            Self::OptionsSearch => "kxed-options-search",
-            Self::Radio => "kxed-radio",
-            Self::RadioGroup => "kxed-radio-group",
-            Self::Toggle => "kxed-toggle",
-            Self::ToggleField => "kxed-toggle-field",
-            Self::ColorInput => "kxed-color-input",
-            Self::Placeholder => "kxed-placeholder",
-            Self::Slider => "kxed-slider",
-            Self::TagsInput => "kxed-tags-input",
-            Self::Tag => "kxed-tag",
-            Self::KeyValue => "kxed-key-value",
-            Self::KeyValueRow => "kxed-key-value-row",
-            Self::KeyValueAdd => "kxed-key-value-add",
-            Self::KeyValueDelete => "kxed-key-value-delete",
-            Self::Repeater => "kxed-repeater",
-            Self::RepeaterItem => "kxed-repeater-item",
-            Self::RepeaterHeader => "kxed-repeater-header",
-            Self::RepeaterActions => "kxed-repeater-actions",
-            Self::RepeaterAdd => "kxed-repeater-add",
-            Self::Builder => "kxed-builder",
-            Self::BuilderBlock => "kxed-builder-block",
-            Self::BuilderHeader => "kxed-builder-header",
-            Self::BuilderActions => "kxed-builder-actions",
-            Self::BuilderTypes => "kxed-builder-types",
-            Self::ToggleButtons => "kxed-toggle-buttons",
-            Self::ToggleButton => "kxed-toggle-button",
-            Self::Section => "kxed-section",
-            Self::SectionHeader => "kxed-section-header",
-            Self::SectionDescription => "kxed-section-description",
-            Self::SectionBody => "kxed-section-body",
-            Self::Fieldset => "kxed-fieldset",
-            Self::FieldsetBody => "kxed-fieldset-body",
-            Self::Grid => "kxed-grid",
-            Self::Group => "kxed-group",
-            Self::Tabs => "kxed-tabs",
-            Self::TabList => "kxed-tab-list",
-            Self::Tab => "kxed-tab",
-            Self::TabPanel => "kxed-tab-panel",
-            Self::Button => "kxed-button",
-            Self::Link => "kxed-link",
-            Self::PasswordReveal => "kxed-button kxed-button-ghost kxed-button-sm",
+    /// 声明一个不叠加基类的槽位，容器、装饰与非输入控件用它。
+    pub const fn new(classes: &'static str) -> Self {
+        Self {
+            classes,
+            input_base: false,
         }
     }
+
+    /// 声明一个输入控件槽位：`Field::new` 会先写入 `ElementKind::INPUT` 的 class 再写入自己的，
+    /// 因此自定义输入字段能拿到与内置 `TEXT_INPUT` 相同的 kxed-input 基础样式。
+    pub const fn input_control(classes: &'static str) -> Self {
+        Self {
+            classes,
+            input_base: true,
+        }
+    }
+
+    /// 槽位自身的 class 串，不含 `ElementKind::INPUT` 基类。
+    pub const fn default_classes(self) -> &'static str {
+        self.classes
+    }
+
+    /// 是否为输入控件槽位，决定 `Field::new` 是否叠加 kxed-input 基类。
+    pub const fn has_input_base(self) -> bool {
+        self.input_base
+    }
+}
+
+/// 框架内置槽位表：与仓库内 CSS 的 kxed-* class 一一对应。
+impl ElementKind {
+    pub const FIELD: Self = Self::new("kxed-field");
+    pub const FIELD_HEADER: Self = Self::new("kxed-field-header");
+    pub const LABEL: Self = Self::new("kxed-label");
+    pub const HINT: Self = Self::new("kxed-hint");
+    pub const HELPER: Self = Self::new("kxed-helper");
+    pub const ERROR: Self = Self::new("kxed-error");
+    pub const REQUIRED: Self = Self::new("kxed-required");
+    pub const INPUT_WRAP: Self = Self::new("kxed-input-wrap");
+    pub const AFFIX: Self = Self::new("kxed-affix");
+    pub const INPUT: Self = Self::new("kxed-input");
+    pub const TEXT_INPUT: Self = Self::input_control("kxed-text-input");
+    pub const TEXTAREA: Self = Self::input_control("kxed-textarea");
+    pub const SELECT: Self = Self::input_control("kxed-select");
+    pub const SELECT_PANEL: Self = Self::new("kxed-select-panel");
+    pub const SELECT_LIST: Self = Self::new("kxed-select-list");
+    pub const SELECT_OPTION: Self = Self::new("kxed-select-option");
+    pub const SELECT_STATUS: Self = Self::new("kxed-select-status");
+    pub const SELECT_MORE: Self = Self::new("kxed-select-more");
+    pub const WIZARD: Self = Self::new("kxed-wizard");
+    pub const WIZARD_LIST: Self = Self::new("kxed-wizard-list");
+    pub const WIZARD_PANEL: Self = Self::new("kxed-wizard-panel");
+    pub const CHECKBOX: Self = Self::new("kxed-checkbox");
+    pub const CHECKBOX_FIELD: Self = Self::new("kxed-checkbox-field");
+    pub const CHECKBOX_LIST: Self = Self::new("kxed-checkbox-list");
+    pub const OPTIONS_INLINE: Self = Self::new("kxed-options-inline");
+    pub const OPTIONS_SEARCH: Self = Self::new("kxed-options-search");
+    pub const RADIO: Self = Self::new("kxed-radio");
+    pub const RADIO_GROUP: Self = Self::new("kxed-radio-group");
+    pub const TOGGLE: Self = Self::new("kxed-toggle");
+    pub const TOGGLE_FIELD: Self = Self::new("kxed-toggle-field");
+    pub const COLOR_INPUT: Self = Self::input_control("kxed-color-input");
+    pub const PLACEHOLDER: Self = Self::new("kxed-placeholder");
+    pub const SLIDER: Self = Self::new("kxed-slider");
+    pub const TAGS_INPUT: Self = Self::new("kxed-tags-input");
+    pub const TAG: Self = Self::new("kxed-tag");
+    pub const KEY_VALUE: Self = Self::new("kxed-key-value");
+    pub const KEY_VALUE_ROW: Self = Self::new("kxed-key-value-row");
+    pub const KEY_VALUE_ADD: Self = Self::new("kxed-key-value-add");
+    pub const KEY_VALUE_DELETE: Self = Self::new("kxed-key-value-delete");
+    pub const REPEATER: Self = Self::new("kxed-repeater");
+    pub const REPEATER_ITEM: Self = Self::new("kxed-repeater-item");
+    pub const REPEATER_HEADER: Self = Self::new("kxed-repeater-header");
+    pub const REPEATER_ACTIONS: Self = Self::new("kxed-repeater-actions");
+    pub const REPEATER_ADD: Self = Self::new("kxed-repeater-add");
+    pub const BUILDER: Self = Self::new("kxed-builder");
+    pub const BUILDER_BLOCK: Self = Self::new("kxed-builder-block");
+    pub const BUILDER_HEADER: Self = Self::new("kxed-builder-header");
+    pub const BUILDER_ACTIONS: Self = Self::new("kxed-builder-actions");
+    pub const BUILDER_TYPES: Self = Self::new("kxed-builder-types");
+    pub const TOGGLE_BUTTONS: Self = Self::new("kxed-toggle-buttons");
+    pub const TOGGLE_BUTTON: Self = Self::new("kxed-toggle-button");
+    pub const SECTION: Self = Self::new("kxed-section");
+    pub const SECTION_HEADER: Self = Self::new("kxed-section-header");
+    pub const SECTION_DESCRIPTION: Self = Self::new("kxed-section-description");
+    pub const SECTION_BODY: Self = Self::new("kxed-section-body");
+    pub const FIELDSET: Self = Self::new("kxed-fieldset");
+    pub const FIELDSET_BODY: Self = Self::new("kxed-fieldset-body");
+    pub const GRID: Self = Self::new("kxed-grid");
+    pub const GROUP: Self = Self::new("kxed-group");
+    pub const TABS: Self = Self::new("kxed-tabs");
+    pub const TAB_LIST: Self = Self::new("kxed-tab-list");
+    pub const TAB: Self = Self::new("kxed-tab");
+    pub const TAB_PANEL: Self = Self::new("kxed-tab-panel");
+    pub const BUTTON: Self = Self::new("kxed-button");
+    pub const LINK: Self = Self::new("kxed-link");
+    pub const PASSWORD_REVEAL: Self = Self::new("kxed-button kxed-button-ghost kxed-button-sm");
 }
 
 theme_closure!(Color);

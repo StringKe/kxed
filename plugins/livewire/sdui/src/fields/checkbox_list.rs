@@ -41,7 +41,7 @@ pub struct CheckboxList {
 impl CheckboxList {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::CheckboxList),
+            field: Field::new(name, ElementKind::CHECKBOX_LIST),
             values: Vec::new(),
             options: Vec::new(),
             searchable: Closure::value(false),
@@ -95,7 +95,7 @@ impl CheckboxList {
                 .id(&id)
                 .r#type("checkbox")
                 .name(&prepared.name)
-                .class(ElementKind::Checkbox.default_classes())
+                .class(ElementKind::CHECKBOX.default_classes())
                 .value(&value);
             if values.iter().any(|selected| selected == &value) {
                 input = input.checked();
@@ -122,14 +122,14 @@ impl CheckboxList {
         }
         let mut group = HtmlDiv::new()
             .id(format!("{}-options", prepared.name))
-            .class(ElementKind::CheckboxList.default_classes());
+            .class(ElementKind::CHECKBOX_LIST.default_classes());
         if prepared.is_inline() {
-            group = group.class(ElementKind::OptionsInline.default_classes());
+            group = group.class(ElementKind::OPTIONS_INLINE.default_classes());
         }
         if searchable {
             group = group.attr("x-data", "{search:''}").child(
                 HtmlInput::new()
-                    .class(ElementKind::OptionsSearch.default_classes())
+                    .class(ElementKind::OPTIONS_SEARCH.default_classes())
                     .r#type("search")
                     .placeholder(self.search_placeholder.get(&ctx))
                     .attr("x-model", "search"),

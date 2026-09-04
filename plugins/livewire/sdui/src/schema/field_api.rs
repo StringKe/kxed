@@ -1,3 +1,8 @@
+//! 字段 builder 宏：自定义字段用它们生成与内置字段完全一致的链式 API，无需逐个手写。
+
+/// 为持有 `field: Field` 的类型生成 `class` builder，追加控件的额外 class。
+/// `field_builders!` 已经包含它，只有自建 builder 集合的字段才单独调用。
+#[macro_export]
 macro_rules! field_class_builders {
     () => {
         pub fn class(mut self, classes: impl $crate::IntoClosure<String>) -> Self {
@@ -7,6 +12,8 @@ macro_rules! field_class_builders {
     };
 }
 
+/// 生成 `extra_input_attribute` builder，把任意属性写到控件元素而不是 wrapper 上。
+#[macro_export]
 macro_rules! field_input_attribute_builders {
     () => {
         pub fn extra_input_attribute(
@@ -22,6 +29,8 @@ macro_rules! field_input_attribute_builders {
     };
 }
 
+/// 生成 `live`、`live_with` 与 `debounce` builder，声明字段值变化时回传服务端的时机。
+#[macro_export]
 macro_rules! field_live_builders {
     () => {
         pub fn live(mut self) -> Self {
@@ -40,6 +49,8 @@ macro_rules! field_live_builders {
     };
 }
 
+/// 生成 `visible` builder，让字段按运行期条件整体隐藏。
+#[macro_export]
 macro_rules! field_visibility_builders {
     () => {
         pub fn visible(mut self, visible: impl $crate::IntoClosure<bool>) -> Self {
@@ -49,6 +60,8 @@ macro_rules! field_visibility_builders {
     };
 }
 
+/// 生成 `alpine` builder，向控件写入 Alpine 指令与表达式。
+#[macro_export]
 macro_rules! field_alpine_builders {
     () => {
         pub fn alpine(
@@ -64,6 +77,8 @@ macro_rules! field_alpine_builders {
     };
 }
 
+/// 生成字段级 `style` 与 `script` builder，资源随字段 HTML 一起收集。
+#[macro_export]
 macro_rules! field_asset_builders {
     () => {
         pub fn style(mut self, style: $crate::Style) -> Self {
@@ -77,6 +92,9 @@ macro_rules! field_asset_builders {
     };
 }
 
+/// 生成 `style` 与 `script` builder，供不持有 `Field` 的布局与动作组件复用；
+/// 参数是该类型里 `Assets` 成员的字段名。
+#[macro_export]
 macro_rules! component_asset_builders {
     ($assets:ident) => {
         pub fn style(mut self, style: $crate::Style) -> Self {
@@ -90,6 +108,9 @@ macro_rules! component_asset_builders {
     };
 }
 
+/// 为自定义字段一次性生成全套通用 builder：label、helper、校验、prefix/suffix、
+/// live 绑定、可见性、Alpine 与资源。要求类型有一个名为 `field` 的 `Field` 成员。
+#[macro_export]
 macro_rules! field_builders {
     ($type:ty) => {
         impl $type {
@@ -208,7 +229,7 @@ macro_rules! field_builders {
     };
 }
 
-pub(crate) use {
+pub use crate::{
     component_asset_builders, field_alpine_builders, field_asset_builders, field_builders,
     field_class_builders, field_input_attribute_builders, field_live_builders,
     field_visibility_builders,

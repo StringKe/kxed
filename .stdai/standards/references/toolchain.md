@@ -45,6 +45,7 @@ cargo test --locked -p xtask code_shape
 | `plugin-lifecycle` | `cargo test --locked -p kxed-example-plugin-lifecycle` |
 | `plugin-stack` | `cargo run --locked -p kxed-example-plugin-stack` |
 | `livewire-foundation` | `cargo run --locked -p kxed-example-livewire-foundation` |
+| `livewire-custom-field` | `cargo run --locked -p kxed-example-livewire-custom-field` |
 | `livewire-cluster` | `cargo xtask livewire-cluster-smoke` |
 
 零配置默认端口：HTTP `8080`、TCP `9443`、UDP `9444`、Fabric cluster `7900`、gossip `7901`，全部绑定 loopback。`server.management.bind` 默认为空；配置后 `/healthz`、`/readyz`、`/metrics` 移到该端口，`protocol-smoke` 用 `--management-port` 从那里取 readiness 与 metrics，并断言公网端口对这三个路径返回 404。

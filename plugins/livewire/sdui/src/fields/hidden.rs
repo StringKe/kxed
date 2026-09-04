@@ -23,7 +23,7 @@ impl Hidden {
 
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::Input),
+            field: Field::new(name, ElementKind::INPUT),
             value: Closure::value(String::new()),
         }
     }

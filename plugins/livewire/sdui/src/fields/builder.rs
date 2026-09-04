@@ -69,7 +69,7 @@ pub struct Builder {
 impl Builder {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::Builder),
+            field: Field::new(name, ElementKind::BUILDER),
             blocks: Vec::new(),
             blocks_resolver: Closure::value(Vec::new()),
             types: Vec::new(),
@@ -135,7 +135,7 @@ impl Builder {
         for (index, (block, (key, kind))) in blocks.iter().zip(identities.iter()).enumerate() {
             let scope = format!("{}.{}", prepared.name, index);
             let block_ctx = ctx.for_scope(&scope);
-            let mut actions = HtmlDiv::new().class(ElementKind::BuilderActions.default_classes());
+            let mut actions = HtmlDiv::new().class(ElementKind::BUILDER_ACTIONS.default_classes());
             let reorder = named_action(&self.reorder_action, crate::FIELD_REORDER, &ctx);
             if index > 0 {
                 actions = actions.child(block_action(
@@ -170,12 +170,12 @@ impl Builder {
             ));
             rendered.push(
                 HtmlDiv::new()
-                    .class(ElementKind::BuilderBlock.default_classes())
+                    .class(ElementKind::BUILDER_BLOCK.default_classes())
                     .data("livewire-key", format!("builder:{}:{key}", prepared.name))
                     .data("builder-type", kind)
                     .child(
                         HtmlDiv::new()
-                            .class(ElementKind::BuilderHeader.default_classes())
+                            .class(ElementKind::BUILDER_HEADER.default_classes())
                             .child(HtmlSpan::new().child(Html::text(&block.label.get(&block_ctx))))
                             .child(actions),
                     )
@@ -184,11 +184,11 @@ impl Builder {
             );
         }
         let mut control = HtmlDiv::new()
-            .class(ElementKind::Builder.default_classes())
+            .class(ElementKind::BUILDER.default_classes())
             .children(rendered);
         if !self.types.is_empty() {
             let add = named_action(&self.add_action, crate::FIELD_ADD, &ctx);
-            let mut types = HtmlDiv::new().class(ElementKind::BuilderTypes.default_classes());
+            let mut types = HtmlDiv::new().class(ElementKind::BUILDER_TYPES.default_classes());
             for block_type in &self.types {
                 let kind = block_type.name.get(&ctx);
                 let params = if add.starts_with("$field.") {

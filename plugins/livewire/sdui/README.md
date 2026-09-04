@@ -31,6 +31,28 @@ fn render(context: &RenderContext<'_>) -> kxed_livewire_sdui::Html {
 
 `ClosureCtx` 在求值时暴露当前字段的 `name()`、字符串 `state()`、`validation_error(field)`、`viewer()` 和 `operation()`；`get(path)` 读取 `LiveComponent::schema_state()` 的直接 key、点分 object path 和数组下标。`RenderOperation` 区分 `Mount`、`Event` 和脱离 runtime 的 `Direct`，因此 visible、required、label、format 与动作参数闭包可以基于跨字段状态、身份和本次 render 阶段求值，而不把业务状态放进 Alpine。
 
+`ElementKind` 是主题槽位而不是字段类型：它是持有默认 class 串与「是否叠加输入基类」标记的 newtype，内置槽位是 `ElementKind::FIELD`、`ElementKind::TEXT_INPUT` 这类关联常量。`ElementKind::new(classes)` 声明容器与装饰槽位；`ElementKind::input_control(classes)` 声明输入控件槽位，`Field::new` 会先写入 `ElementKind::INPUT` 的 kxed-input 再写入槽位自身的 class。取值用 `default_classes()` 与 `has_input_base()`。
+
+自定义字段是普通类型，不需要改本 crate：持有一个名为 `field` 的 `Field`，用上面两个构造函数声明自己的槽位，在 render 里用 `Field::bind` 拿到 `PreparedField`，把 `control_attributes()` 套到控件元素后交给 `wrap(control, chrome, extra_class)`，最后 `impl SchemaComponent` 接入 `Schema`。`kxed_livewire_sdui::schema::field_api` 的 `field_builders!` 一次生成与内置字段一致的链式 builder，`field_class_builders!`、`field_input_attribute_builders!`、`field_live_builders!`、`field_visibility_builders!`、`field_alpine_builders!`、`field_asset_builders!` 与 `component_asset_builders!` 供只需要一组 builder 的组件使用。框架没有字段注册表，扩展点只有 trait、公开类型与这几个宏。
+
+```rust,ignore
+use kxed_livewire_sdui::schema::field_api::field_builders;
+use kxed_livewire_sdui::{ClosureCtx, ElementKind, Field, FieldChrome, Html, SchemaComponent};
+
+const RATING_STAR: ElementKind = ElementKind::input_control("demo-rating-star");
+
+impl SchemaComponent for Rating {
+    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+        let (prepared, selected) = self.field.bind(&self.value, context);
+        prepared.wrap(stars(&prepared, &selected), FieldChrome::Group, None)
+    }
+}
+
+field_builders!(Rating);
+```
+
+仓库中的 `examples/livewire-custom-field` 是完整可运行版本。
+
 字段值存储、morph、wire protocol、upload 和 browser runtime 属于 `kxed-livewire`。本 crate 不实现 Admin、Resource、ORM CRUD、权限模型或完整设计系统；组件树不直接执行 SQL，业务写操作在 component event handler 中经应用 service 完成。
 
 样式使用普通 CSS 文件、语义 class 或组件内 `style!`，不使用 Tailwind CSS、utility CSS framework 或 PostCSS。

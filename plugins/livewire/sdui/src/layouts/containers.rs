@@ -74,20 +74,20 @@ impl Section {
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut header = HtmlDiv::new()
-            .class(ElementKind::SectionHeader.default_classes())
+            .class(ElementKind::SECTION_HEADER.default_classes())
             .child(HtmlH2::new().child(Html::text(&self.heading.get(ctx))));
         if let Some(description) = &self.description {
             header = header.child(
                 HtmlP::new()
-                    .class(ElementKind::SectionDescription.default_classes())
+                    .class(ElementKind::SECTION_DESCRIPTION.default_classes())
                     .child(Html::text(&description.get(ctx))),
             );
         }
         let body = HtmlDiv::new()
-            .class(ElementKind::SectionBody.default_classes())
+            .class(ElementKind::SECTION_BODY.default_classes())
             .child(self.schema.get(ctx).render(ctx))
             .children(self.children.clone());
-        let mut section = HtmlSection::new().class(ElementKind::Section.default_classes());
+        let mut section = HtmlSection::new().class(ElementKind::SECTION.default_classes());
         let collapsed = self.collapsed.get(ctx);
         if self.collapsible.get(ctx) || collapsed {
             let open = if collapsed { "false" } else { "true" };
@@ -142,11 +142,11 @@ impl Fieldset {
 
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         HtmlFieldset::new()
-            .class(ElementKind::Fieldset.default_classes())
+            .class(ElementKind::FIELDSET.default_classes())
             .child(HtmlLegend::new().child(Html::text(&self.legend.get(ctx))))
             .child(
                 HtmlDiv::new()
-                    .class(ElementKind::FieldsetBody.default_classes())
+                    .class(ElementKind::FIELDSET_BODY.default_classes())
                     .child(self.schema.get(ctx).render(ctx))
                     .children(self.children.clone()),
             )
@@ -196,7 +196,7 @@ impl Grid {
     pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
         let columns = self.columns.get(ctx).max(1);
         HtmlDiv::new()
-            .class(ElementKind::Grid.default_classes())
+            .class(ElementKind::GRID.default_classes())
             .attr("style", format!("--kxed-cols:{columns}"))
             .child(self.schema.get(ctx).render(ctx))
             .children(self.children.clone())

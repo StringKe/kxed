@@ -65,7 +65,7 @@ impl Wizard {
         let last = self.steps.len().saturating_sub(1);
         let active = stored.unwrap_or_else(|| self.active.get(context)).min(last);
         let mut list = HtmlDiv::new()
-            .class(ElementKind::WizardList.default_classes())
+            .class(ElementKind::WIZARD_LIST.default_classes())
             .role("tablist");
         let mut panels = Vec::with_capacity(self.steps.len());
         for (index, step) in self.steps.iter().enumerate() {
@@ -88,7 +88,7 @@ impl Wizard {
             if index == active {
                 panels.push(
                     HtmlDiv::new()
-                        .class(ElementKind::WizardPanel.default_classes())
+                        .class(ElementKind::WIZARD_PANEL.default_classes())
                         .role("tabpanel")
                         .data("livewire-key", format!("wizard:{name}:{index}"))
                         .child(step.schema.get(context).render(context))
@@ -124,7 +124,7 @@ impl Wizard {
             );
         }
         HtmlDiv::new()
-            .class(ElementKind::Wizard.default_classes())
+            .class(ElementKind::WIZARD.default_classes())
             .data("livewire-wizard", &name)
             .child(list)
             .children(panels)

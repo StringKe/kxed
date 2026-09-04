@@ -33,7 +33,7 @@ pub struct DatePicker {
 impl DatePicker {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::TextInput),
+            field: Field::new(name, ElementKind::TEXT_INPUT),
             value: Closure::value(String::new()),
         }
     }
@@ -62,7 +62,7 @@ pub struct DateTimePicker {
 impl DateTimePicker {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::TextInput),
+            field: Field::new(name, ElementKind::TEXT_INPUT),
             value: Closure::value(String::new()),
         }
     }
@@ -91,7 +91,7 @@ pub struct TimePicker {
 impl TimePicker {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::TextInput),
+            field: Field::new(name, ElementKind::TEXT_INPUT),
             value: Closure::value(String::new()),
         }
     }
@@ -120,7 +120,7 @@ pub struct ColorPicker {
 impl ColorPicker {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::ColorInput),
+            field: Field::new(name, ElementKind::COLOR_INPUT),
             value: Closure::value(String::new()),
         }
     }
@@ -139,7 +139,7 @@ impl ColorPicker {
             &self.field,
             "color",
             &self.value,
-            Some(ElementKind::ColorInput.default_classes()),
+            Some(ElementKind::COLOR_INPUT.default_classes()),
             context,
         )
     }
@@ -156,7 +156,7 @@ pub struct FileUpload {
 impl FileUpload {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::TextInput),
+            field: Field::new(name, ElementKind::TEXT_INPUT),
             accept: None,
             multiple: Closure::value(false),
         }

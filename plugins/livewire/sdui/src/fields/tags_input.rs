@@ -14,7 +14,7 @@ pub struct TagsInput {
 impl TagsInput {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::TagsInput),
+            field: Field::new(name, ElementKind::TAGS_INPUT),
             values: Closure::value(Vec::new()),
             separator: Closure::value(",".to_string()),
         }
@@ -56,7 +56,7 @@ impl TagsInput {
         let prepared = prepared.with_state(values.join(&separator));
         let chips = values.iter().enumerate().map(|(index, value)| {
             HtmlSpan::new()
-                .class(ElementKind::Tag.default_classes())
+                .class(ElementKind::TAG.default_classes())
                 .data("livewire-key", format!("tag:{}:{index}", prepared.name))
                 .child(Html::text(value))
                 .child(
@@ -85,7 +85,7 @@ impl TagsInput {
             .data("livewire-value", "tags")
             .data("livewire-separator", separator);
         let control = HtmlDiv::new()
-            .class(ElementKind::TagsInput.default_classes())
+            .class(ElementKind::TAGS_INPUT.default_classes())
             .children(chips)
             .child(input)
             .to_html();

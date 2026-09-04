@@ -46,7 +46,7 @@ pub struct Repeater {
 impl Repeater {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::Repeater),
+            field: Field::new(name, ElementKind::REPEATER),
             items: Vec::new(),
             items_resolver: Closure::value(Vec::new()),
             item_schema: Schema::new().into_schema(),
@@ -114,11 +114,11 @@ impl Repeater {
         for (index, (item, key)) in items.iter().zip(keys.iter()).enumerate() {
             let scope = format!("{}.{}", prepared.name, index);
             let item_ctx = ctx.for_scope(&scope);
-            let mut header = HtmlDiv::new().class(ElementKind::RepeaterHeader.default_classes());
+            let mut header = HtmlDiv::new().class(ElementKind::REPEATER_HEADER.default_classes());
             if let Some(label) = &item.label {
                 header = header.child(HtmlSpan::new().child(Html::text(&label.get(&item_ctx))));
             }
-            let mut actions = HtmlDiv::new().class(ElementKind::RepeaterActions.default_classes());
+            let mut actions = HtmlDiv::new().class(ElementKind::REPEATER_ACTIONS.default_classes());
             let reorder = action_name(&self.reorder_action, crate::FIELD_REORDER, &ctx);
             if index > 0 {
                 actions = actions.child(item_action(
@@ -151,7 +151,7 @@ impl Repeater {
             header = header.child(actions);
             rendered.push(
                 HtmlDiv::new()
-                    .class(ElementKind::RepeaterItem.default_classes())
+                    .class(ElementKind::REPEATER_ITEM.default_classes())
                     .data("livewire-key", format!("repeater:{}:{key}", prepared.name))
                     .child(header)
                     .child(item.schema.get(&item_ctx).render(&item_ctx))
@@ -159,11 +159,11 @@ impl Repeater {
             );
         }
         let mut control = HtmlDiv::new()
-            .class(ElementKind::Repeater.default_classes())
+            .class(ElementKind::REPEATER.default_classes())
             .children(rendered);
         control = control.child(
             HtmlButton::new()
-                .class(ElementKind::RepeaterAdd.default_classes())
+                .class(ElementKind::REPEATER_ADD.default_classes())
                 .r#type("button")
                 .data(
                     "livewire-click",

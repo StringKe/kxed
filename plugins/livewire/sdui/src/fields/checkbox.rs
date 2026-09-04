@@ -13,7 +13,7 @@ pub struct Checkbox {
 impl Checkbox {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::Checkbox),
+            field: Field::new(name, ElementKind::CHECKBOX),
             checked: Closure::value(false),
         }
     }
@@ -40,7 +40,7 @@ impl Checkbox {
         prepared.wrap(
             input.to_html(),
             FieldChrome::Boolean,
-            Some(ElementKind::CheckboxField.default_classes()),
+            Some(ElementKind::CHECKBOX_FIELD.default_classes()),
         )
     }
 }

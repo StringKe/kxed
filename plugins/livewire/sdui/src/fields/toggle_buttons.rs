@@ -41,7 +41,7 @@ pub struct ToggleButtons {
 impl ToggleButtons {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::ToggleButtons),
+            field: Field::new(name, ElementKind::TOGGLE_BUTTONS),
             value: None,
             values: Closure::value(Vec::new()),
             options: Vec::new(),
@@ -112,7 +112,7 @@ impl ToggleButtons {
             }
             options.push(
                 HtmlLabel::new()
-                    .class(ElementKind::ToggleButton.default_classes())
+                    .class(ElementKind::TOGGLE_BUTTON.default_classes())
                     .r#for(id)
                     .data("livewire-key", format!("option:{}:{value}", prepared.name))
                     .child(input)
@@ -122,7 +122,7 @@ impl ToggleButtons {
         }
         prepared.wrap(
             HtmlDiv::new()
-                .class(ElementKind::ToggleButtons.default_classes())
+                .class(ElementKind::TOGGLE_BUTTONS.default_classes())
                 .children(options)
                 .to_html(),
             FieldChrome::Group,

@@ -82,7 +82,7 @@ impl Tabs {
             let selected = active == index;
             let mut button = HtmlButton::new()
                 .id(&tab_id)
-                .class(ElementKind::Tab.default_classes())
+                .class(ElementKind::TAB.default_classes())
                 .r#type("button")
                 .role("tab")
                 .aria("selected", selected.to_string())
@@ -100,7 +100,7 @@ impl Tabs {
             panels.push(
                 HtmlDiv::new()
                     .id(&panel_id)
-                    .class(ElementKind::TabPanel.default_classes())
+                    .class(ElementKind::TAB_PANEL.default_classes())
                     .role("tabpanel")
                     .aria("labelledby", &tab_id)
                     .attr("x-cloak", "")
@@ -110,11 +110,11 @@ impl Tabs {
             );
         }
         HtmlDiv::new()
-            .class(ElementKind::Tabs.default_classes())
+            .class(ElementKind::TABS.default_classes())
             .attr("x-data", format!("{{active:{active}}}"))
             .child(
                 HtmlDiv::new()
-                    .class(ElementKind::TabList.default_classes())
+                    .class(ElementKind::TAB_LIST.default_classes())
                     .role("tablist")
                     .children(buttons),
             )

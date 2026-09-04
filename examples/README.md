@@ -10,6 +10,7 @@
 | `plugin-lifecycle` | custom Plugin 依赖图、state、managed task、drain 和 testing harness | `cargo test --locked -p kxed-example-plugin-lifecycle` |
 | `plugin-stack` | ConfigRepository、Security、Session、Auth、Authz、Cache、Redis 和 SeaORM | `cargo run --locked -p kxed-example-plugin-stack` |
 | `livewire-foundation` | 官方 Livewire 底座（单进程示例）：字段、morph、navigate、notify、upload 和 realtime | `cargo run --locked -p kxed-example-livewire-foundation` |
+| `livewire-custom-field` | 第三方扩展路径：example crate 自定义字段类型与主题槽位，不改框架源码 | `cargo run --locked -p kxed-example-livewire-custom-field` |
 | `livewire-cluster` | Livewire 在 N>1 下的 Pinned 归址、跨节点代理、push 跨进程扇出、共享存储上传与 store 快照重挂 | `cargo xtask livewire-cluster-smoke` |
 
 `full-backend` 的 `src/rooms.rs` 是有状态长期实体的目标形态：`#[resident(tick = "1s")]` 的房间在 owner 进程上周期封盘，封盘提交的结算 Task 用 `TaskOptions::with_affinity` 声明与房间同一个放置 key，因此落在同一个进程回写房间状态；HTTP handler 与结算 Task 都不写重试循环，成员变化窗口由 `residents.call_retry` 吸收。`N=1` 与 `N>1` 下各自会发生什么写在 [`examples/full-backend/README.md`](full-backend/README.md)。

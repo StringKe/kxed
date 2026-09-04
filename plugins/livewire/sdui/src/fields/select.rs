@@ -53,7 +53,7 @@ pub struct Select {
 impl Select {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::Select),
+            field: Field::new(name, ElementKind::SELECT),
             value: None,
             values: Vec::new(),
             options: Vec::new(),

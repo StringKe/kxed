@@ -34,7 +34,7 @@ pub struct KeyValue {
 impl KeyValue {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
-            field: Field::new(name, ElementKind::KeyValue),
+            field: Field::new(name, ElementKind::KEY_VALUE),
             entries: Vec::new(),
             entries_resolver: Closure::value(Vec::new()),
             key_placeholder: Closure::value("Key".to_string()),
@@ -128,7 +128,7 @@ impl KeyValue {
             let key_target = format!("field:{}.{}.key", prepared.name, index);
             let value_target = format!("field:{}.{}.value", prepared.name, index);
             let mut row = HtmlDiv::new()
-                .class(ElementKind::KeyValueRow.default_classes())
+                .class(ElementKind::KEY_VALUE_ROW.default_classes())
                 .data(
                     "livewire-key",
                     format!("key-value:{}:{identity}", prepared.name),
@@ -161,7 +161,7 @@ impl KeyValue {
             };
             row = row.child(
                 HtmlButton::new()
-                    .class(ElementKind::KeyValueDelete.default_classes())
+                    .class(ElementKind::KEY_VALUE_DELETE.default_classes())
                     .r#type("button")
                     .aria("label", "Remove entry")
                     .data("livewire-click", delete)
@@ -174,11 +174,11 @@ impl KeyValue {
             rows.push(row.to_html());
         }
         let mut control = HtmlDiv::new()
-            .class(ElementKind::KeyValue.default_classes())
+            .class(ElementKind::KEY_VALUE.default_classes())
             .children(rows);
         control = control.child(
             HtmlButton::new()
-                .class(ElementKind::KeyValueAdd.default_classes())
+                .class(ElementKind::KEY_VALUE_ADD.default_classes())
                 .r#type("button")
                 .data(
                     "livewire-click",

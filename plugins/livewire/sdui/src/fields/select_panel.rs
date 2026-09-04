@@ -32,7 +32,7 @@ pub(super) fn render_combobox(
         multiple,
     } = state;
     let mut search = HtmlInput::new()
-        .class(ElementKind::OptionsSearch.default_classes())
+        .class(ElementKind::OPTIONS_SEARCH.default_classes())
         .r#type("search")
         .value(search_value)
         .placeholder(field.search_placeholder.get(ctx))
@@ -52,7 +52,7 @@ pub(super) fn render_combobox(
             );
     }
     let mut list = HtmlDiv::new()
-        .class(ElementKind::SelectList.default_classes())
+        .class(ElementKind::SELECT_LIST.default_classes())
         .role("listbox");
     for option in configured_options {
         list = list.child(option_button(
@@ -70,7 +70,7 @@ pub(super) fn render_combobox(
         hidden_control = hidden_control.data("livewire-value", "array");
     }
     let mut panel = HtmlDiv::new()
-        .class(ElementKind::SelectPanel.default_classes())
+        .class(ElementKind::SELECT_PANEL.default_classes())
         .attr(
             "x-data",
             format!(
@@ -91,7 +91,7 @@ pub(super) fn render_combobox(
     if field.loading.get(ctx) {
         panel = panel.child(
             HtmlP::new()
-                .class(ElementKind::SelectStatus.default_classes())
+                .class(ElementKind::SELECT_STATUS.default_classes())
                 .role("status")
                 .child(Html::text(&field.loading_message.get(ctx))),
         );
@@ -104,7 +104,7 @@ pub(super) fn render_combobox(
             .unwrap_or_else(|| crate::FIELD_LOAD_MORE.to_string());
         panel = panel.child(
             HtmlButton::new()
-                .class(ElementKind::SelectMore.default_classes())
+                .class(ElementKind::SELECT_MORE.default_classes())
                 .r#type("button")
                 .data("livewire-click", action)
                 .data(
@@ -129,7 +129,7 @@ fn option_button(
     let label = option.label.get(ctx);
     let selected = selected_values.iter().any(|selected| selected == &value);
     let mut button = HtmlButton::new()
-        .class(ElementKind::SelectOption.default_classes())
+        .class(ElementKind::SELECT_OPTION.default_classes())
         .r#type("button")
         .role("option")
         .aria("selected", selected.to_string())

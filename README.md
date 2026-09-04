@@ -199,6 +199,7 @@ Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视�
 - [`examples/plugin-lifecycle`](examples/plugin-lifecycle/README.md)：custom Plugin、typed state、managed service/work task 和测试 harness；
 - [`examples/plugin-stack`](examples/plugin-stack/README.md)：使用 `kxed` App 并直接依赖官方 security、session、auth、authz、cache、Redis 和 SeaORM packages，可在同一 binary 中选择本机或外部资源；
 - [`examples/livewire-foundation`](examples/livewire-foundation)：官方 Livewire 底座单进程示例，覆盖字段、morph、navigate、notify、upload 和 realtime；
+- [`examples/livewire-custom-field`](examples/livewire-custom-field)：在 example crate 内定义框架不存在的字段类型与主题槽位，证明 SDUI 扩展点不需要改框架源码；
 - [`examples/livewire-cluster`](examples/livewire-cluster)：Livewire 在 N>1 下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂，是 `cargo xtask livewire-cluster-smoke` 的被测应用。
 
 ## 部署

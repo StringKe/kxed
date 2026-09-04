@@ -40,7 +40,7 @@ impl Group {
             return Html::default();
         }
         HtmlDiv::new()
-            .class(ElementKind::Group.default_classes())
+            .class(ElementKind::GROUP.default_classes())
             .child(self.schema.get(context).render(context))
             .to_html()
             .with_assets(&self.assets)

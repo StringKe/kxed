@@ -67,7 +67,8 @@ impl LiveBinding {
         events.join(",")
     }
 
-    pub(crate) const fn debounce_ms(&self) -> u64 {
+    /// `field_live_builders!` 在外部 crate 展开时要读回 debounce，所以它必须公开。
+    pub const fn debounce_ms(&self) -> u64 {
         self.debounce_ms
     }
 }
