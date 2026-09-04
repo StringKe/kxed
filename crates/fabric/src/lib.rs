@@ -16,7 +16,7 @@ mod task_gate;
 mod task_load;
 mod types;
 
-pub use config::{ConfigError, FabricConfig};
+pub use config::{ConfigError, FabricConfig, FabricDetector};
 pub use handle::{tcp_pair, CountingHandler, EchoHandler, FabricHandle};
 pub use handle::{DegradedReason, PlacementAgreement, ResidentHosts};
 pub use metrics::Metrics;

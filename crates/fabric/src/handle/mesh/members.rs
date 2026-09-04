@@ -28,6 +28,11 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
         .inner
         .over_capacity
         .swap(over_capacity, Ordering::AcqRel);
+    handle
+        .inner
+        .metrics
+        .over_capacity
+        .store(u64::from(over_capacity), Ordering::Relaxed);
     if over_capacity && !was_over_capacity {
         tracing::error!(
             nodes = observed_nodes,
@@ -128,13 +133,35 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
 }
 
 /// quorum 只有在超过活节点数的一半时才能保证唯一 owner。配置层只知道本机
-/// seeds，比不了实际规模，所以在这里按每 tick 的活节点数给出可观测信号。
+/// seeds，比不了实际规模，所以在这里按活节点数给出运行期判据。
 fn record_quorum_fit(handle: &FabricHandle, observed_nodes: usize) {
-    let undersized = observed_nodes > 1 && handle.inner.placement_quorum <= observed_nodes / 2;
+    let peak = handle
+        .inner
+        .peak_observed_nodes
+        .fetch_max(observed_nodes as u64, Ordering::AcqRel)
+        .max(observed_nodes as u64) as usize;
+    handle
+        .inner
+        .metrics
+        .peak_live_nodes
+        .store(peak as u64, Ordering::Relaxed);
+    // 告警取高水位：分区后少数派一侧的规模同样缩小，用当前值会让告警恰好在
+    // 最危险的一侧熄灭。fail-closed 取当前值：高水位不会自动衰减，一次滚动
+    // 扩容的瞬时峰值会把放置面永久关死，只能靠人工复位。
+    let undersized = peak > 1 && handle.inner.placement_quorum <= peak / 2;
+    let sustained = observed_nodes > 1 && handle.inner.placement_quorum <= observed_nodes / 2;
     let was_undersized = handle
         .inner
         .quorum_undersized
         .swap(undersized, Ordering::AcqRel);
+    {
+        let mut since = handle.inner.undersized_since.lock();
+        match (sustained, since.is_some()) {
+            (true, false) => *since = Some(tokio::time::Instant::now()),
+            (false, true) => *since = None,
+            _ => {}
+        }
+    }
     handle
         .inner
         .metrics
@@ -144,12 +171,14 @@ fn record_quorum_fit(handle: &FabricHandle, observed_nodes: usize) {
         tracing::error!(
             quorum = handle.inner.placement_quorum,
             nodes = observed_nodes,
+            peak,
             "fabric.placement.quorum is not a majority of the live nodes; a symmetric partition can elect two owners"
         );
     } else if !undersized && was_undersized {
         tracing::info!(
             quorum = handle.inner.placement_quorum,
             nodes = observed_nodes,
+            peak,
             "fabric.placement.quorum is a majority again"
         );
     }

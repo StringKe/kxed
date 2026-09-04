@@ -47,14 +47,40 @@ pub(crate) fn redact(store: &serde_json::Value, paths: &[String]) -> Option<serd
 
 fn remove_path(value: &mut serde_json::Value, path: &str) -> bool {
     let Some((head, rest)) = path.split_once('.') else {
-        return value
-            .as_object_mut()
-            .is_some_and(|map| map.remove(path).is_some());
+        return remove_leaf(value, path);
     };
-    value
-        .as_object_mut()
-        .and_then(|map| map.get_mut(head))
-        .is_some_and(|nested| remove_path(nested, rest))
+    child_mut(value, head).is_some_and(|nested| remove_path(nested, rest))
+}
+
+/// Repeater 与 Builder 的 item 作用域把敏感字段限定成 `members.0.password`，
+/// 只走对象的剔除会在数组这一层停下并把明文留在快照里。
+fn child_mut<'a>(
+    value: &'a mut serde_json::Value,
+    segment: &str,
+) -> Option<&'a mut serde_json::Value> {
+    match value {
+        serde_json::Value::Object(map) => map.get_mut(segment),
+        serde_json::Value::Array(items) => {
+            let index = segment.parse::<usize>().ok()?;
+            items.get_mut(index)
+        }
+        _ => None,
+    }
+}
+
+/// 数组元素用 Null 占位而不是 remove：整体前移会让后续下标与客户端 DOM 的 index 语义脱节。
+fn remove_leaf(value: &mut serde_json::Value, segment: &str) -> bool {
+    match value {
+        serde_json::Value::Object(map) => map.remove(segment).is_some(),
+        serde_json::Value::Array(items) => match segment.parse::<usize>() {
+            Ok(index) if index < items.len() && !items[index].is_null() => {
+                items[index] = serde_json::Value::Null;
+                true
+            }
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 #[cfg(test)]

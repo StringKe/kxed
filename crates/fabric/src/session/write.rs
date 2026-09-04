@@ -89,6 +89,12 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
     let mut batch = WriteBatch::new();
     let mut timer = Box::pin(tokio::time::sleep(CREDIT_FLUSH));
     loop {
+        // Notified 在构造时就锁定 notify_waiters 代数，必须早于任何 closed 与队列读取；
+        // 否则 close_queues 的三次 notify_waiters 会整体落进读取与构造之间被丢掉，
+        // writer 永久停在无 timer 的 select 上，retire_session 的清理随之挂死。
+        let mut credit_wake = std::pin::pin!(session.credit_return.wake().notified());
+        let mut control_wake = std::pin::pin!(session.control_notify.notified());
+        let mut close_wake = std::pin::pin!(session.close_notify.notified());
         if drain_cancels(&mut batch, &cancel_rx) {
             if write_batch_all(&mut writer, &batch).await.is_err() {
                 session.close();
@@ -125,16 +131,16 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
         if let Some(deadline) = deadline {
             timer.as_mut().reset(deadline);
             tokio::select! {
-                _ = session.credit_return.wake().notified() => {}
-                _ = session.control_notify.notified() => {}
-                _ = session.close_notify.notified() => {}
+                _ = credit_wake.as_mut() => {}
+                _ = control_wake.as_mut() => {}
+                _ = close_wake.as_mut() => {}
                 _ = timer.as_mut() => {}
             }
         } else {
             tokio::select! {
-                _ = session.credit_return.wake().notified() => {}
-                _ = session.control_notify.notified() => {}
-                _ = session.close_notify.notified() => {}
+                _ = credit_wake.as_mut() => {}
+                _ = control_wake.as_mut() => {}
+                _ = close_wake.as_mut() => {}
             }
         }
     }

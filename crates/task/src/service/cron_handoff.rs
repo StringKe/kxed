@@ -1,14 +1,14 @@
 use super::TaskService;
 use crate::metrics::SeenTransferOutcome;
 use crate::runtime::{deliver_handoff, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT};
-use crate::{CronOwnership, TaskSubmitError};
+use crate::TaskSubmitError;
 use bytes::Bytes;
 use tokio::time::Instant;
 
 impl TaskService {
-    /// 退出路径上主动把本机仍然拥有的 schedule 的 seen window 交给接任者。
-    /// 必须在 `close_external` 之前跑：`cron.close()` 之后 record 不再 active，
-    /// 调度器也不会再走到 `Owned -> Foreign` 翻转，退出全程一次交接都发不出去。
+    /// 退出路径上把本机仍然拥有的 schedule 的 seen window 交给接任者。必须在
+    /// `close_external` 之前跑，否则 record 不再 active，一次交接都发不出去。
+    /// 归属以 `exit_handoff_intents` 里的「最后一次确定判定」为准。
     pub(super) async fn handoff_owned_schedules(&self, deadline: Instant) {
         let shared = &self.inner.runtime;
         let intents = shared
@@ -17,13 +17,6 @@ impl TaskService {
         for intent in intents {
             if Instant::now() >= deadline {
                 return;
-            }
-            if shared
-                .cron_placement
-                .ownership(intent.schedule_id.as_bytes())
-                != CronOwnership::Owned
-            {
-                continue;
             }
             deliver_handoff(shared, intent, true).await;
         }

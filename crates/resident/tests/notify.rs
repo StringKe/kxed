@@ -106,8 +106,10 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
         gossip_advertise: gossip_addr,
         seeds,
         placement_quorum: 2,
+        retire_deadline: Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
+        detector: Default::default(),
     }
 }
 
@@ -181,9 +183,14 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
         "local process reaching quorum with the owner",
     )
     .await;
+    // 视图健康还不够：进程级租约要先刷新过一次（`primed`），归属判定才有第一
+    // 份结论。少了这一条，下面的帧会落进「还不知道自己是不是 owner」的窗口。
     wait_until(
-        || service.placement_metrics_snapshot().candidates == 2,
-        "placement view picking up both candidates",
+        || {
+            let placement = service.placement_metrics_snapshot();
+            placement.candidates == 2 && placement.primed && !placement.degraded
+        },
+        "placement view priming with both candidates",
     )
     .await;
 

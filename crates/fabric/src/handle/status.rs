@@ -79,10 +79,12 @@ impl FabricHandle {
         !self.inner.closed.load(Ordering::Acquire)
     }
 
+    /// 越过 `MAX_NODES` 只让放置面 fail-closed（`DegradedReason::OverLimit`），
+    /// 不关连接面：HTTP/WebSocket/TCP/UDP 与本机 Task 不依赖候选集一致性，
+    /// 把它们一起 503 会让第 33 个进程上线即打掉整个大区。
     pub fn is_accepting(&self) -> bool {
         self.is_running()
             && (self.inner.accepting)()
-            && self.within_node_limit()
             && !self.inner.task_failed.load(Ordering::Acquire)
     }
 
@@ -96,6 +98,20 @@ impl FabricHandle {
 
     pub fn within_node_limit(&self) -> bool {
         !self.inner.over_capacity.load(Ordering::Acquire)
+    }
+
+    /// 真实缩容后高水位需要显式复位，否则 undersized 告警永远亮着。刻意不做
+    /// 基于时间的自动衰减：长分区里自动衰减会把高水位悄悄降回来，正好复现缺陷。
+    #[doc(hidden)]
+    pub fn reset_peak_live_nodes(&self) {
+        let nodes = self.inner.metrics.live_nodes.load(Ordering::Relaxed).max(1);
+        self.inner
+            .peak_observed_nodes
+            .store(nodes, Ordering::Release);
+        self.inner
+            .metrics
+            .peak_live_nodes
+            .store(nodes, Ordering::Relaxed);
     }
 
     pub fn task_failures(&self) -> Vec<String> {

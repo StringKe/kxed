@@ -10,6 +10,7 @@ mod registry;
 mod service;
 #[cfg(feature = "testing")]
 pub mod testing;
+mod wire;
 
 pub use bytes::Bytes;
 pub use contract::{EncodedEvent, Event, EventJsonError};
@@ -31,6 +32,11 @@ pub use registry::{
 };
 #[doc(hidden)]
 pub use service::emit_event;
+#[doc(hidden)]
+pub use wire::{
+    decode_event_frame, encode_event_frame, event_payload_limit, EventFrame, EventWireError,
+    EVENT_FRAME_MAGIC, EVENT_FRAME_OVERHEAD,
+};
 
 #[doc(hidden)]
 pub use inventory as __inventory;

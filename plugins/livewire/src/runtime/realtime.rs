@@ -7,6 +7,9 @@ use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 impl LivewireRuntime {
+    /// 返回值是本进程内匹配 topic 并投递成功的 page 数。N>1 时跨节点扇出是
+    /// fire-and-forget，其它节点的投递数不计入，因此不能用它判断房间是否为空；
+    /// 存活的权威判据是 Resident。
     pub async fn push(&self, topic: &str, effect: Effect) -> Result<usize, RuntimeError> {
         reject_remount(&effect)?;
         self.push_delivery(topic, EffectDelivery::new(effect)).await
@@ -69,6 +72,7 @@ impl LivewireRuntime {
             .relay_delivery(RelayTarget::Topic(topic.to_string()), &delivery);
         Ok(delivered)
     }
+    /// 返回值语义同 push：只统计本进程投递到的 page 数，不含其它节点。
     pub async fn realtime(
         &self,
         topic: &str,
@@ -79,6 +83,8 @@ impl LivewireRuntime {
             .await
     }
 
+    /// 返回值是本进程内收到该 effect 的 page 数；N>1 时其它节点各自本地投递，
+    /// 计数不回填，禁止用它推断全集群在线页面数。
     pub fn broadcast(&self, effect: Effect) -> Result<usize, RuntimeError> {
         reject_remount(&effect)?;
         self.inner.check_effect(&effect)?;

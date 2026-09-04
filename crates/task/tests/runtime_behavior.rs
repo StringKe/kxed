@@ -3,6 +3,7 @@ mod support;
 use kxed_task::{
     CancelOutcome, CancellationToken, IdempotencyKey, InstanceTrigger, ResultReadError,
     RetryPolicy, TaskFailure, TaskLookupError, TaskOutcome, TaskService, TaskSettings, TaskStatus,
+    TaskSubmitError,
 };
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -286,4 +287,60 @@ fn blocked(id: u64) -> GateTask {
         padding: Vec::new(),
         cooperative: false,
     }
+}
+
+/// `tasks.scheduling.enabled = false` 覆盖 At/After timer 与 Map/MapReduce
+/// coordinator，不只是 Cron 触发归属：这三种提交必须在分配 TaskId 之前
+/// fail-closed，而 `InstanceTrigger::Now` 的 Normal Task 照常接纳。
+#[tokio::test(start_paused = true)]
+async fn scheduling_disabled_rejects_timers_and_graph_roots_but_not_normal_now() {
+    let mut disabled = settings();
+    disabled.scheduling_enabled = false;
+    let service = TaskService::new(disabled).unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    service
+        .register_normal::<support::graph::GraphChild>()
+        .unwrap();
+    service.register_map::<support::graph::MapPlan>().unwrap();
+
+    assert_eq!(
+        service
+            .submit_after(EchoTask(vec![1]), Duration::from_secs(60), options(128))
+            .await
+            .unwrap_err(),
+        TaskSubmitError::NoExecutor
+    );
+    assert_eq!(
+        service
+            .submit_at(
+                EchoTask(vec![1]),
+                SystemTime::now() + Duration::from_secs(60),
+                options(128),
+            )
+            .await
+            .unwrap_err(),
+        TaskSubmitError::NoExecutor
+    );
+    let plan = support::graph::MapPlan {
+        children: vec![("one".to_owned(), support::graph::ChildBehavior::Ok(1))],
+        seal: true,
+        fail_mapper: false,
+    };
+    assert_eq!(
+        service
+            .submit(plan, InstanceTrigger::Now, options(512))
+            .await
+            .unwrap_err(),
+        TaskSubmitError::NoExecutor
+    );
+
+    let handle = service
+        .submit(EchoTask(vec![2]), InstanceTrigger::Now, options(128))
+        .await
+        .expect("scheduling 开关只拦调度面，不拦本机 Normal 执行");
+    assert_eq!(
+        handle.result().await.unwrap().as_ref(),
+        &TaskOutcome::Succeeded(vec![2])
+    );
+    service.shutdown().await.unwrap();
 }

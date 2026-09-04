@@ -8,10 +8,12 @@ pub(crate) use dispatch::dispatch_registration;
 #[cfg(not(test))]
 use dispatch::dispatch_registration;
 pub(crate) use dispatch::initialize_dispatch_registry;
+pub(crate) use dispatch::render_dispatch_metrics;
 pub use dispatch::{
     dispatch_deadline, dispatch_error_from_reject, dispatch_local_until, dispatch_remote,
-    dispatch_remote_until, dispatch_remote_until_detailed, dispatch_route, DispatchCall,
-    DispatchFut, DispatchReg, DispatchRemoteError, DispatchReply, DispatchRoute,
+    dispatch_remote_until, dispatch_remote_until_detailed, dispatch_request_bytes, dispatch_route,
+    DispatchCall, DispatchFut, DispatchReg, DispatchRemoteError, DispatchReply, DispatchRequest,
+    DispatchRoute,
 };
 pub(crate) use slot::HandlerSlot;
 
@@ -145,7 +147,7 @@ impl MailboxHandler for AppMailbox {
             });
         }
         if let Some(registration) = dispatch_registration(envelope.kind) {
-            return (registration.call)(envelope.payload);
+            return dispatch::invoke_dispatch(registration, envelope.payload);
         }
         Box::pin(async {
             Err(AskHandlerError::from(Bytes::from_static(

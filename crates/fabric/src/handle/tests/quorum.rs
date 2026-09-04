@@ -9,10 +9,11 @@ async fn hosting_handle_with_quorum(quorum: u16) -> FabricHandle {
     handle
 }
 
-fn agreeing_peer(handle: &FabricHandle, id: u128) -> LivePeer {
-    LivePeer {
-        placement_view: Some(handle.local_projection_digest()),
-        ..live_peer(id, 1, NodeCapabilities::TASK_EXECUTION)
+/// 让每个 peer 经探针证实本机当前指纹，等价于一轮成功的 mesh 定向推送。
+fn confirm_local_view(handle: &FabricHandle, peers: &[LivePeer]) {
+    let view = handle.local_projection_digest();
+    for peer in peers {
+        handle.record_test_placement_view(peer.id, view);
     }
 }
 
@@ -34,29 +35,62 @@ async fn lone_process_is_degraded_below_quorum() {
 }
 
 #[tokio::test]
-async fn peers_only_count_when_they_publish_the_same_projection() {
+async fn peers_only_count_when_they_confirm_the_same_projection() {
     let handle = hosting_handle_with_quorum(2).await;
-    // 先注入不带指纹的对端，让本机投影包含它们，再用这份投影的指纹回填。
     let stale = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
     let missing = live_peer(30, 1, NodeCapabilities::TASK_EXECUTION);
     update_test_members(&handle, &[stale.clone(), missing.clone()]);
     assert_eq!(
         handle.resident_hosts().degraded_reason(),
         Some(DegradedReason::Quorum),
-        "对端没有发布指纹时不计入 quorum"
+        "对端没有证实指纹时不计入 quorum"
     );
-    let disagreeing = LivePeer {
-        placement_view: Some(handle.local_projection_digest() ^ 1),
+    let gossiped = LivePeer {
+        placement_view: Some(handle.local_projection_digest()),
         ..stale.clone()
     };
-    update_test_members(&handle, &[disagreeing, missing.clone()]);
-    assert_eq!(handle.resident_hosts().degraded_reason(), Some(DegradedReason::Quorum));
-    let agreeing = agreeing_peer(&handle, 20);
-    update_test_members(&handle, &[agreeing, missing]);
+    update_test_members(&handle, &[gossiped, missing.clone()]);
+    assert_eq!(
+        handle.resident_hosts().degraded_reason(),
+        Some(DegradedReason::Quorum),
+        "gossip kv 副本没有时效上界，本身不参与计数"
+    );
+    handle.record_test_placement_view(stale.id, handle.local_projection_digest() ^ 1);
+    assert_eq!(
+        handle.resident_hosts().degraded_reason(),
+        Some(DegradedReason::Quorum)
+    );
+    confirm_local_view(&handle, &[stale]);
     let hosts = handle.resident_hosts();
     assert!(!hosts.degraded(), "{:?}", hosts.agreement());
     assert_eq!(hosts.agreement().agreeing, 2);
     assert_eq!(hosts.len(), 3);
+}
+
+/// 陈旧的探针必须失效：落后进程用一份过期副本凑满 quorum，同时领先进程用新副本
+/// 凑满另一个 quorum，两个「多数派」就会在不同候选集上各算一次 HRW。
+#[tokio::test]
+async fn a_stale_placement_view_stops_counting_toward_quorum() {
+    let handle = hosting_handle_with_quorum(2).await;
+    let peer = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
+    update_test_members(&handle, std::slice::from_ref(&peer));
+    confirm_local_view(&handle, std::slice::from_ref(&peer));
+    assert!(!handle.resident_hosts().degraded());
+    assert_eq!(handle.resident_hosts().agreement().agreeing, 2);
+
+    tokio::time::pause();
+    tokio::time::advance(PLACEMENT_PROBE_TTL + Duration::from_secs(1)).await;
+    assert_eq!(
+        handle.resident_hosts().degraded_reason(),
+        Some(DegradedReason::Quorum),
+        "过期的放置视图不得计入 agreeing"
+    );
+
+    confirm_local_view(&handle, std::slice::from_ref(&peer));
+    assert!(
+        !handle.resident_hosts().degraded(),
+        "重新证实后同一个对端立刻恢复计数"
+    );
 }
 
 #[tokio::test]
@@ -104,7 +138,7 @@ async fn two_real_processes_converge_on_one_projection_and_meet_quorum() {
     second.set_resident_hosting(true);
     assert!(!first.placement_agreement().holds());
 
-    tokio::time::timeout(Duration::from_secs(10), async {
+    tokio::time::timeout(Duration::from_secs(20), async {
         loop {
             let a = first.placement_agreement();
             let b = second.placement_agreement();
@@ -163,7 +197,14 @@ async fn quorum_below_half_of_the_live_nodes_is_reported() {
     );
 
     update_test_members(&handle, &[]);
-    assert!(!handle.placement_quorum_undersized());
+    assert!(
+        handle.placement_quorum_undersized(),
+        "分区后本侧规模缩小，告警不得在最危险的时刻归零"
+    );
+
+    handle.reset_peak_live_nodes();
+    update_test_members(&handle, &[]);
+    assert!(!handle.placement_quorum_undersized(), "缩容后显式复位才回落");
 }
 
 #[tokio::test]
@@ -209,4 +250,89 @@ async fn in_cluster_is_true_from_configuration_alone() {
         .expect("clustered fabric");
     assert!(handle.is_clustered());
     assert!(handle.in_cluster());
+}
+
+/// undersized 持续超过 grace 才 fail-closed：滚动扩容与冷启动会正常经过
+/// undersized，无 grace 的直接关闭会把每次扩容都变成一次放置中断。
+#[tokio::test(start_paused = true)]
+async fn a_persistently_undersized_quorum_fails_placement_closed() {
+    let handle = hosting_handle_with_quorum(1).await;
+    let peers: Vec<LivePeer> = (20..24)
+        .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
+        .collect();
+    update_test_members(&handle, &peers);
+    assert!(handle.placement_quorum_undersized());
+    assert_eq!(
+        handle.resident_hosts().degraded_reason(),
+        None,
+        "grace 之内不得因为扩容中途的 undersized 关闭放置面"
+    );
+
+    tokio::time::advance(QUORUM_UNDERSIZED_GRACE + Duration::from_secs(1)).await;
+    assert_eq!(
+        handle.resident_hosts().degraded_reason(),
+        Some(DegradedReason::QuorumUndersized)
+    );
+
+    update_test_members(&handle, &[]);
+    assert_eq!(
+        handle.resident_hosts().degraded_reason(),
+        None,
+        "当前规模不再 undersized 时放置立刻恢复，不需要人工复位高水位"
+    );
+    assert!(
+        handle.placement_quorum_undersized(),
+        "告警仍按高水位口径亮着，分区的少数派一侧不得熄灯"
+    );
+}
+
+/// `accepting` 参与 `local_projection_digest`：一次依赖探测把它翻假，全集群的
+/// 指纹都会在 gossip 收敛期内变化。这条锁定该事实，避免将来无声改动。
+#[tokio::test]
+async fn accepting_participates_in_the_local_projection_digest() {
+    let accepting = Arc::new(AtomicBool::new(true));
+    let flag = accepting.clone();
+    let mut config = FabricConfig::with_ephemeral_ports().expect("digest config");
+    config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::PUBLIC_CONNECTIONS;
+    let handle = boot_inner(
+        config,
+        Arc::new(EchoHandler),
+        false,
+        Arc::new(move || flag.load(Ordering::Acquire)),
+    )
+    .await
+    .expect("digest fabric");
+    handle.set_resident_hosting(true);
+
+    let while_accepting = handle.local_projection_digest();
+    accepting.store(false, Ordering::Release);
+    assert_ne!(handle.local_projection_digest(), while_accepting);
+    accepting.store(true, Ordering::Release);
+    assert_eq!(handle.local_projection_digest(), while_accepting);
+}
+
+/// 高水位不会自动衰减，fail-closed 必须跟着当前规模走：否则滚动扩容的一次瞬时
+/// 峰值会把放置面永久关死，只能靠人工复位才能恢复。
+#[tokio::test(start_paused = true)]
+async fn a_transient_surge_never_closes_placement_for_good() {
+    let handle = hosting_handle_with_quorum(2).await;
+    let surge: Vec<LivePeer> = (20..25)
+        .map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION))
+        .collect();
+    update_test_members(&handle, &surge);
+    assert!(handle.placement_quorum_undersized(), "surge 期间告警必须亮");
+
+    tokio::time::advance(QUORUM_UNDERSIZED_GRACE / 2).await;
+    let settled = &surge[..2];
+    update_test_members(&handle, settled);
+    confirm_local_view(&handle, settled);
+    assert_eq!(handle.resident_hosts().degraded_reason(), None);
+
+    tokio::time::advance(QUORUM_UNDERSIZED_GRACE * 2).await;
+    confirm_local_view(&handle, settled);
+    assert_eq!(
+        handle.resident_hosts().degraded_reason(),
+        None,
+        "峰值退去之后不得再按高水位 fail-closed"
+    );
 }

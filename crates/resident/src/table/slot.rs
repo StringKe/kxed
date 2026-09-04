@@ -1,0 +1,115 @@
+//! 本机表里一条已激活记录的资源与句柄类型。与 `ResidentTable` 的索引/预算
+//! 逻辑分开：这些类型同时被 actor、watch loop 与 inbound 持有，索引本身不是。
+
+use crate::ownership::OwnershipGuard;
+use crate::ResidentId;
+use std::any::Any;
+use std::sync::atomic::AtomicU64;
+use std::sync::Arc;
+use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit};
+
+/// 表内定位一个实体的复合键；`kind` 来自 `Resident::KIND`，与业务 id 一起
+/// 区分同一进程里挂载的不同 Resident 类型。
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ResidentKey {
+    pub kind: u16,
+    pub id: ResidentId,
+}
+
+/// actor 邮箱里的类型擦除消息；实际类型由持有该 slot 的调用方与 actor 任务
+/// 共同决定（都由同一个 `R::KIND` 钉住），downcast 失败即框架不变量被打破。
+pub(crate) type ResidentEnvelope = Box<dyn Any + Send>;
+
+/// 一个已激活实体在本机的全部资源：邮箱、关停信号、归属凭证、fence 与容量凭
+/// 证，随 `Drop` 归还。`key_digest` 与放置 HRW 共用同一次哈希，`verified_epoch`
+/// 是 `admit()` 的记忆化标记，`relocate` 是差分 pass 触发 `Relocated` 的信号。sweep 的轮转进度不在这里：它是整张表一份的迭代计划（见 `table.rs`）。
+pub(crate) struct ResidentSlot {
+    pub inbox: mpsc::Sender<ResidentEnvelope>,
+    pub shutdown: Arc<Notify>,
+    pub relocate: Arc<Notify>,
+    pub ownership: Arc<OwnershipGuard>,
+    pub fence: u64,
+    pub key_digest: [u8; 16],
+    pub verified_epoch: Arc<AtomicU64>,
+    _instance: OwnedSemaphorePermit,
+    _id_bytes: OwnedSemaphorePermit,
+}
+
+impl ResidentSlot {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        inbox: mpsc::Sender<ResidentEnvelope>,
+        shutdown: Arc<Notify>,
+        relocate: Arc<Notify>,
+        ownership: Arc<OwnershipGuard>,
+        fence: u64,
+        key_digest: [u8; 16],
+        verified_epoch: u64,
+        instance: OwnedSemaphorePermit,
+        id_bytes: OwnedSemaphorePermit,
+    ) -> Self {
+        Self {
+            inbox,
+            shutdown,
+            relocate,
+            ownership,
+            fence,
+            key_digest,
+            verified_epoch: Arc::new(AtomicU64::new(verified_epoch)),
+            _instance: instance,
+            _id_bytes: id_bytes,
+        }
+    }
+
+    pub(super) fn handle(&self) -> ResidentHandle {
+        ResidentHandle {
+            inbox: self.inbox.clone(),
+            verified_epoch: self.verified_epoch.clone(),
+            relocate: self.relocate.clone(),
+            ownership: self.ownership.clone(),
+        }
+    }
+}
+
+/// 一个已存在实体的把手快照，供调用方在不持有分片锁的情况下投递消息、做
+/// `verified_epoch` 记忆化，以及（`relocate`）触发一次 `Relocated` 停
+/// 用——`accept_release` 用它把不再是 owner 但仍有 slot 的实体推向 Yielding。
+#[derive(Clone)]
+pub(crate) struct ResidentHandle {
+    pub inbox: mpsc::Sender<ResidentEnvelope>,
+    pub verified_epoch: Arc<AtomicU64>,
+    pub relocate: Arc<Notify>,
+    pub ownership: Arc<OwnershipGuard>,
+}
+
+impl ResidentHandle {
+    /// 让出归属的唯一正确顺序：先撤销归属凭证，再通知 actor 停用。反过来会让
+    /// 业务在 `deactivate` 已经开始之后才看到失效信号，失去「先断连再收尾」。
+    pub(crate) fn yield_ownership(&self) {
+        self.ownership.revoke();
+        self.relocate.notify_one();
+    }
+}
+
+/// watch loop 差分 pass 采样到的一条已激活记录；只携带 sweep 需要的三样东
+/// 西，不携带 `ResidentKey`——sweep 只需要判断「还归不归我」与「怎么通知它」。
+pub(crate) struct ActiveEntry {
+    pub key_digest: [u8; 16],
+    pub relocate: Arc<Notify>,
+    pub ownership: Arc<OwnershipGuard>,
+}
+
+impl ActiveEntry {
+    pub(crate) fn yield_ownership(&self) {
+        self.ownership.revoke();
+        self.relocate.notify_one();
+    }
+}
+
+/// 一次有界采样的结果。`completed` 为真表示本轮已经把快照里的全部 slot 采过
+/// 一遍，watch loop 据此决定下一个 tick 是否继续轮转——只扫一轮 256 条就停会
+/// 把「超过 256 个实体」的节点留下大量陈旧 slot。
+pub(crate) struct SweepBatch {
+    pub entries: Vec<ActiveEntry>,
+    pub completed: bool,
+}

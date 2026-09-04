@@ -10,6 +10,9 @@ pub(crate) const LW_INLINE_BYTES: usize = 60 * 1024;
 pub(crate) const LW_VIEWER_FIELD_BYTES: usize = 512;
 pub(crate) const LW_CHUNK_BYTES: usize = LW_INLINE_BYTES;
 pub(crate) const LW_HEADER_MAX: usize = MAX_METADATA;
+/// 单条 stream 的分块上限：对端 stage 预算的配置上限是 512 MiB，按 LW_CHUNK_BYTES
+/// 切分至多产生这么多块；更大的计数只可能来自畸形或敌意的 reply 头，分配前必须挡住。
+pub(crate) const LW_MAX_STREAM_CHUNKS: u32 = (512 * 1024 * 1024 / LW_CHUNK_BYTES) as u32 + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum LwOp {
@@ -202,10 +205,14 @@ pub(crate) struct LwRelayDelivery {
     pub assets: Vec<kxed_livewire::AssetDescriptor>,
 }
 
+/// `seq` 是发送侧按 target 递增的帧序号：relay 是尽力而为的 tell，接收侧靠序号
+/// 缺口发现丢帧并补一条 livewire:realtime-lagged，旧节点缺该字段时回落 0。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct LwRelay {
     pub target: LwRelayTarget,
     pub delivery: LwRelayDelivery,
+    #[serde(default)]
+    pub seq: u64,
 }
 
 /// Relay tell 的载荷形态：小载荷直接内联完整 LwRelay 对象；超过 LW_INLINE_BYTES
@@ -215,7 +222,15 @@ pub(crate) struct LwRelay {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum LwRelayBody {
     Inline(LwRelay),
-    Stream { stream: u64, chunks: u32 },
+    Stream {
+        stream: u64,
+        chunks: u32,
+    },
+    /// 不是扇出：重挂成功的节点用它作废别处可能仍然活着的同名 page，
+    /// 封住 Gone 误判把一个逻辑会话分叉成两份页面的窗口。
+    Retire {
+        page: String,
+    },
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

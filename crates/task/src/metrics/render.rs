@@ -1,6 +1,6 @@
 use super::{
-    CronOccurrenceOutcome, RemoteExecuteOutcome, SeenTransferOutcome, TaskGaugeSnapshot,
-    TaskMetrics,
+    AttemptOutcome, CronOccurrenceOutcome, RemoteExecuteOutcome, ResultReadOutcome,
+    SeenTransferOutcome, TaskGaugeSnapshot, TaskMetrics,
 };
 use crate::{TaskMode, TaskOrigin, TaskStatus, TaskSubmitError};
 use std::fmt::Write as _;
@@ -32,9 +32,16 @@ const IGNORED: [&str; 3] = ["stale", "duplicate", "generation"];
 const ROUTES: [&str; 2] = ["local", "remote"];
 const CANCELS: [&str; 2] = ["cancelled", "too_late"];
 const READS: [&str; 4] = ["ok", "expired", "mismatch", "not_found"];
-const OCCURRENCES: [&str; 3] = ["accepted", "skipped", "cancelled"];
+const OCCURRENCES: [&str; 4] = ["accepted", "skipped", "cancelled", "deferred"];
 const SEEN_TRANSFERS: [&str; 4] = ["applied", "stale", "unknown", "failed"];
-const REMOTE_OUTCOMES: [&str; 4] = ["executed", "fallback", "indeterminate", "panic"];
+const REMOTE_OUTCOMES: [&str; 6] = [
+    "executed",
+    "fallback",
+    "indeterminate",
+    "panic",
+    "no_executor",
+    "affinity_unavailable",
+];
 
 /// Prometheus 文本渲染：与计数记录方法分开维护，因为渲染只读取原子计数，
 /// 不参与任何写路径的并发语义。
@@ -219,6 +226,27 @@ pub(super) fn occurrence_index(outcome: CronOccurrenceOutcome) -> usize {
         CronOccurrenceOutcome::Accepted => 0,
         CronOccurrenceOutcome::Skipped => 1,
         CronOccurrenceOutcome::Cancelled => 2,
+        CronOccurrenceOutcome::Deferred => 3,
+    }
+}
+
+pub(super) fn attempt_index(outcome: AttemptOutcome) -> usize {
+    match outcome {
+        AttemptOutcome::Success => 0,
+        AttemptOutcome::Business => 1,
+        AttemptOutcome::Panic => 2,
+        AttemptOutcome::Codec => 3,
+        AttemptOutcome::Timeout => 4,
+        AttemptOutcome::Lost => 5,
+    }
+}
+
+pub(super) fn read_index(outcome: ResultReadOutcome) -> usize {
+    match outcome {
+        ResultReadOutcome::Ok => 0,
+        ResultReadOutcome::Expired => 1,
+        ResultReadOutcome::Mismatch => 2,
+        ResultReadOutcome::NotFound => 3,
     }
 }
 
@@ -228,6 +256,8 @@ pub(super) fn remote_execute_index(outcome: RemoteExecuteOutcome) -> usize {
         RemoteExecuteOutcome::Fallback => 1,
         RemoteExecuteOutcome::Indeterminate => 2,
         RemoteExecuteOutcome::Panic => 3,
+        RemoteExecuteOutcome::NoExecutor => 4,
+        RemoteExecuteOutcome::AffinityUnavailable => 5,
     }
 }
 

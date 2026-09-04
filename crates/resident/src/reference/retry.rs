@@ -1,0 +1,126 @@
+//! `ResidentRef::call` 的有界重试判据与退避。放置面在成员变化后需要一个收敛
+//! 窗口，第一次冷激活必然撞上它；把这段窗口交给业务重写一遍是 framework 的
+//! 失职，但重试判据必须窄到只覆盖「确定没被任何 owner 执行过」的结局。
+
+use crate::actor::Envelope;
+use crate::error::ResidentCallError;
+use crate::settings::ResidentCallRetry;
+use crate::table::{ResidentEnvelope, ResidentTable};
+use crate::{Resident, ResidentId};
+use std::time::Duration;
+
+/// 一次尝试的失败形态。`Retry` 必须把 `R::Call` 原样交回：`R::Call` 不要求
+/// `Clone`，交不回来的路径也就没有第二次尝试可言。
+pub(super) enum AttemptError<R: Resident> {
+    Retry(ResidentCallError<R::Error>, R::Call),
+    Final(ResidentCallError<R::Error>),
+}
+
+/// 可自动重试的全部结局：`Unavailable`（放置面还没收敛或没有可用 owner）与
+/// `Busy`（容量或邮箱满，请求被就地拒绝）。这两类都证明本次调用没有进过任何
+/// handler；`Timeout` / `Interrupted` 的 owner 可能已经执行，其余都是终局。
+fn is_retryable<E>(error: &ResidentCallError<E>) -> bool {
+    matches!(
+        error,
+        ResidentCallError::Unavailable | ResidentCallError::Busy
+    )
+}
+
+pub(super) fn classify<R: Resident>(
+    error: ResidentCallError<R::Error>,
+    call: R::Call,
+) -> AttemptError<R> {
+    if is_retryable(&error) {
+        AttemptError::Retry(error, call)
+    } else {
+        AttemptError::Final(error)
+    }
+}
+
+/// 本地邮箱拒绝时把 `R::Call` 从退回的 envelope 里取出来。`try_send` 的两个
+/// 失败变体都原样归还被拒的值，所以这条路径确定没有 actor 见过它。
+pub(super) fn recover_local<R: Resident>(
+    error: ResidentCallError<R::Error>,
+    rejected: ResidentEnvelope,
+) -> AttemptError<R> {
+    match rejected.downcast::<Envelope<R>>().map(|envelope| *envelope) {
+        Ok(Envelope::Call { call, .. }) => AttemptError::Retry(error, call),
+        _ => AttemptError::Final(error),
+    }
+}
+
+/// 抖动的熵源是这个 key 自己的放置 digest：`rand` 不在依赖里，而同一个实体的
+/// 重试节奏本来就该稳定可复现——随机化只会让「这个房间为什么慢」无从解释。
+pub(super) fn entropy<R: Resident>(id: &ResidentId) -> u64 {
+    let digest = ResidentTable::digest_of(R::NAMESPACE, id.as_str());
+    u64::from_le_bytes([
+        digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
+    ])
+}
+
+/// 指数退避加半程抖动：真正等待落在基数的 50% 到 100% 之间，被同一次视图变化
+/// 唤醒的一批调用因此不会在同一毫秒再次一起撞上放置面。
+pub(super) fn backoff(retry: &ResidentCallRetry, attempt: u32, entropy: u64) -> Duration {
+    let shift = attempt.saturating_sub(1).min(16);
+    let base = retry
+        .initial_backoff
+        .saturating_mul(1u32 << shift)
+        .min(retry.max_backoff);
+    let mix = entropy.rotate_left(attempt % 64) ^ u64::from(attempt);
+    let percent = 50 + (mix % 51);
+    let nanos = u64::try_from(base.as_nanos()).unwrap_or(u64::MAX);
+    Duration::from_nanos(nanos.saturating_mul(percent) / 100)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn retry() -> ResidentCallRetry {
+        ResidentCallRetry {
+            attempts: 4,
+            initial_backoff: Duration::from_millis(50),
+            max_backoff: Duration::from_millis(400),
+        }
+    }
+
+    #[test]
+    fn backoff_grows_exponentially_and_never_exceeds_the_configured_ceiling() {
+        let settings = retry();
+        for entropy in [0, 7, u64::MAX] {
+            let mut previous = Duration::ZERO;
+            for attempt in 1..=6 {
+                let waited = backoff(&settings, attempt, entropy);
+                assert!(waited <= settings.max_backoff, "{attempt}: {waited:?}");
+                assert!(
+                    waited >= settings.initial_backoff / 2,
+                    "{attempt}: {waited:?}"
+                );
+                if attempt <= 3 {
+                    assert!(waited >= previous / 2);
+                }
+                previous = waited;
+            }
+        }
+    }
+
+    #[test]
+    fn only_unavailable_and_busy_are_retryable() {
+        assert!(is_retryable(&ResidentCallError::<u8>::Unavailable));
+        assert!(is_retryable(&ResidentCallError::<u8>::Busy));
+        for error in [
+            ResidentCallError::Timeout,
+            ResidentCallError::Interrupted,
+            ResidentCallError::Superseded,
+            ResidentCallError::Business(1u8),
+            ResidentCallError::Activate(1u8),
+            ResidentCallError::TooLarge,
+            ResidentCallError::Codec,
+            ResidentCallError::NotRegistered,
+            ResidentCallError::Closed,
+            ResidentCallError::Panic,
+        ] {
+            assert!(!is_retryable(&error), "{error:?} must never be retried");
+        }
+    }
+}

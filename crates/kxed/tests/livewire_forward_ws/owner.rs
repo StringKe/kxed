@@ -162,8 +162,10 @@ pub(crate) async fn ws_peer_fabric(node: u128, owner: Arc<WsOwner>) -> FabricHan
         gossip_advertise: gossip_addr,
         seeds: vec![],
         placement_quorum: 1,
+        retire_deadline: std::time::Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
+        detector: Default::default(),
     };
     FabricHandle::boot(config, owner).await.expect("peer boot")
 }

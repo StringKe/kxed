@@ -69,11 +69,11 @@ impl From<ForwardWireError> for InboundFailure {
     }
 }
 
-impl From<InboundFailure> for LwReply {
-    fn from(error: InboundFailure) -> Self {
+impl From<&InboundFailure> for LwReply {
+    fn from(error: &InboundFailure) -> Self {
         match error {
-            InboundFailure::Mount(ref mount) => mount_reply(mount),
-            InboundFailure::Runtime(ref runtime) => runtime_reply(runtime),
+            InboundFailure::Mount(mount) => mount_reply(mount),
+            InboundFailure::Runtime(runtime) => runtime_reply(runtime),
             InboundFailure::Document | InboundFailure::Payload => LwReply::Inline {
                 http_status: 500,
                 session: None,
@@ -81,6 +81,21 @@ impl From<InboundFailure> for LwReply {
             InboundFailure::Wire | InboundFailure::StreamGone => LwReply::Busy,
         }
     }
+}
+
+/// owner 侧失败的 JSON body：与本地 runtime_error_response 同形，文案同样经过
+/// 脱敏，接入节点原样透传即可给浏览器一个可解析的响应。
+pub(crate) fn error_body(error: &InboundFailure) -> Bytes {
+    let message = match error {
+        InboundFailure::Mount(mount) => errors::public_mount_message(mount),
+        InboundFailure::Runtime(runtime) => errors::public_runtime_message(runtime),
+        InboundFailure::Document => "livewire document render failed".to_string(),
+        InboundFailure::Payload => "livewire payload invalid".to_string(),
+        InboundFailure::Wire => ForwardWireError::Payload.message().to_string(),
+        InboundFailure::StreamGone => "livewire stream expired".to_string(),
+    };
+    let body = serde_json::json!({ "error": message });
+    Bytes::from(serde_json::to_vec(&body).expect("Livewire inbound error JSON"))
 }
 
 fn mount_reply(error: &MountError) -> LwReply {

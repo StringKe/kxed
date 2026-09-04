@@ -74,13 +74,14 @@ pub struct PluginManager {
 
 impl PluginManager {
     pub fn begin_shutdown(&self) {
-        let _ = self.readiness.set_accepting(false);
+        // 只翻 draining：accepting 表达「本机仍是有效的放置与执行成员」，要留到 drain 结束才关。
+        self.readiness.set_draining();
         if self.state != ManagerState::Stopped {
             self.lifecycle.set(LifecyclePhase::Draining);
         }
         for position in &self.started {
             let node = &self.nodes[*position];
-            node.health.set_ready(false);
+            node.health.not_ready_soft("plugin is draining");
         }
     }
 

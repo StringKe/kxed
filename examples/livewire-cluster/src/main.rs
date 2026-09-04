@@ -1,6 +1,7 @@
 mod page;
 
-use kxed::plugins::livewire::{LivewirePlugin, UploadHandler, UploadedFile};
+use kxed::axum::http::StatusCode;
+use kxed::plugins::livewire::{Effect, LivewirePlugin, UploadHandler, UploadedFile};
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
 use page::ClusterPage;
@@ -10,8 +11,10 @@ async fn main() -> kxed::Result<()> {
     let repository = ConfigLoader::new().load()?;
     let runtime_config = RuntimeConfig::from_repository(repository)?;
 
-    let shared_dir =
-        std::env::var("KXED_EXAMPLE_SHARED_DIR").unwrap_or_else(|_| "./shared_uploads".to_string());
+    // 必须显式提供：相对路径在多进程下各写各的 CWD，两台机器的上传会各自落盘、互相读不到，
+    // 且会静默成功，不能给一个不安全的默认值。
+    let shared_dir = std::env::var("KXED_EXAMPLE_SHARED_DIR")
+        .map_err(|_| "set KXED_EXAMPLE_SHARED_DIR to a cluster-shared directory")?;
 
     let plugin = LivewirePlugin::new()
         .upload_handler(UploadHandler::new(move |request| {
@@ -33,9 +36,37 @@ async fn main() -> kxed::Result<()> {
             }
         }))
         .page("/", ClusterPage::default)?;
+    let realtime = plugin.runtime();
 
     App::new()
         .runtime_config(runtime_config)
+        .routes(|router| {
+            router.route(
+                "/cluster-broadcast",
+                get(move || {
+                    let realtime = realtime.clone();
+                    async move {
+                        // 只供 cluster smoke 使用：证明 push 从非 owner 进程也能真实
+                        // 扇出到另一个进程持有该 topic 订阅的连接。
+                        let effect = Effect::Event {
+                            name: "cluster:broadcast".to_string(),
+                            payload: serde_json::json!({"marker": "cluster-fanout-smoke"}),
+                        };
+                        // push 失败必须变成非 200，否则门禁只会在对端 socket 上读超时，
+                        // 拿不到真正的失败原因。
+                        match realtime.push("cluster:broadcast", effect).await {
+                            Ok(local) => {
+                                (StatusCode::OK, format!("pushed to {local} local pages\n"))
+                            }
+                            Err(error) => (
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                format!("push failed: {error}\n"),
+                            ),
+                        }
+                    }
+                }),
+            );
+        })
         .plugin(plugin)
         .run()
         .await

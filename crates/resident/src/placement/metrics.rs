@@ -1,11 +1,12 @@
 //! `kxed_placement_*` 指标：放置子系统本身（视图、租约、接管门控），不是
 //! 某个具体 Resident 实例的生命周期。
 
+use crate::fence::FenceSkew;
 use kxed_fabric::{DegradedReason, PlacementAgreement};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-const CLAIM_OUTCOMES: [&str; 7] = [
+const CLAIM_OUTCOMES: [&str; 8] = [
     "skipped",
     "released",
     "absent",
@@ -13,6 +14,7 @@ const CLAIM_OUTCOMES: [&str; 7] = [
     "lease_wait",
     "timeout",
     "stale",
+    "backpressure",
 ];
 
 /// `placement/claim.rs` 门控的每一次真实结局（设计 §5.2、任务 metrics 表）；
@@ -27,6 +29,9 @@ pub(crate) enum ClaimOutcome {
     Timeout,
     /// 握手期间视图 epoch 变了：前任集合已经过时，放弃并由下一次冷激活重发。
     Stale,
+    /// 前任的 peer credit 已满（`AskErr::is_backpressure`）。这既不是「它仍持有
+    /// key」也不是「它已清干净」的证据，只能退避重试同一个前任。
+    Backpressure,
 }
 
 fn claim_index(outcome: ClaimOutcome) -> usize {
@@ -38,16 +43,18 @@ fn claim_index(outcome: ClaimOutcome) -> usize {
         ClaimOutcome::LeaseWait => 4,
         ClaimOutcome::Timeout => 5,
         ClaimOutcome::Stale => 6,
+        ClaimOutcome::Backpressure => 7,
     }
 }
 
-const DEGRADED_REASONS: [&str; 3] = ["empty", "over_limit", "quorum"];
+const DEGRADED_REASONS: [&str; 4] = ["empty", "over_limit", "quorum", "quorum_undersized"];
 
 fn degraded_reason_index(reason: DegradedReason) -> usize {
     match reason {
         DegradedReason::Empty => 0,
         DegradedReason::OverLimit => 1,
         DegradedReason::Quorum => 2,
+        DegradedReason::QuorumUndersized => 3,
     }
 }
 
@@ -62,8 +69,14 @@ pub(crate) struct PlacementMetrics {
     quorum_required: AtomicU64,
     lease_expired_total: AtomicU64,
     lease_teardown_total: AtomicU64,
+    left_at_evicted_total: AtomicU64,
+    fence_skew_total: AtomicU64,
+    fence_skew_max_seconds: AtomicU64,
     unstable_identity: AtomicBool,
-    claim: [AtomicU64; 7],
+    /// 自进程启动以来放置租约是否成功刷新过一次；`false` 表示归属判定还没有
+    /// 第一份结论，调用方看到的 `Unavailable` 属于启动窗口而不是故障。
+    primed: AtomicBool,
+    claim: [AtomicU64; 8],
 }
 
 impl PlacementMetrics {
@@ -101,6 +114,25 @@ impl PlacementMetrics {
     /// 别的进程可能已经接管，进程内残留的实例状态不能再当作 owner 使用。
     pub(crate) fn record_lease_teardown(&self) {
         self.lease_teardown_total.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 窗口内的前任离开记录被挤掉的累计次数；非 0 表示接管握手可能漏掉过前
+    /// 任，是 fail-open 的唯一可观测证据（见 `view.rs::mark_left`）。
+    pub(crate) fn set_left_at_evicted(&self, total: u64) {
+        self.left_at_evicted_total.store(total, Ordering::Relaxed);
+    }
+
+    /// 本机墙钟落后于某个已知 fence 秒基数的累计次数与最大偏斜。fence 的跨节点
+    /// 单调性把「时钟偏斜小于一个 takeover window」当外部前提，这两个值是该前提
+    /// 是否仍然成立的唯一运行期证据。
+    pub(crate) fn set_fence_skew(&self, skew: FenceSkew) {
+        self.fence_skew_total.store(skew.total, Ordering::Relaxed);
+        self.fence_skew_max_seconds
+            .store(skew.max_secs, Ordering::Relaxed);
+    }
+
+    pub(crate) fn set_primed(&self, primed: bool) {
+        self.primed.store(primed, Ordering::Relaxed);
     }
 
     pub(crate) fn set_unstable_identity(&self, unstable: bool) {
@@ -160,6 +192,26 @@ impl PlacementMetrics {
             "kxed_placement_lease_teardown_total",
             self.lease_teardown_total.load(Ordering::Relaxed),
         );
+        write_counter(
+            &mut output,
+            "kxed_placement_left_at_evicted_total",
+            self.left_at_evicted_total.load(Ordering::Relaxed),
+        );
+        write_counter(
+            &mut output,
+            "kxed_placement_fence_skew_total",
+            self.fence_skew_total.load(Ordering::Relaxed),
+        );
+        write_gauge(
+            &mut output,
+            "kxed_placement_fence_skew_max_seconds",
+            self.fence_skew_max_seconds.load(Ordering::Relaxed),
+        );
+        write_gauge(
+            &mut output,
+            "kxed_placement_primed",
+            u64::from(self.primed.load(Ordering::Relaxed)),
+        );
         write_gauge(
             &mut output,
             "kxed_placement_unstable_identity",
@@ -184,13 +236,18 @@ impl PlacementMetrics {
                 1 => Some(DegradedReason::Empty),
                 2 => Some(DegradedReason::OverLimit),
                 3 => Some(DegradedReason::Quorum),
+                4 => Some(DegradedReason::QuorumUndersized),
                 _ => None,
             },
             quorum_agreeing: self.quorum_agreeing.load(Ordering::Relaxed),
             quorum_required: self.quorum_required.load(Ordering::Relaxed),
             lease_expired_total: self.lease_expired_total.load(Ordering::Relaxed),
             lease_teardown_total: self.lease_teardown_total.load(Ordering::Relaxed),
+            left_at_evicted_total: self.left_at_evicted_total.load(Ordering::Relaxed),
+            fence_skew_total: self.fence_skew_total.load(Ordering::Relaxed),
+            fence_skew_max_seconds: self.fence_skew_max_seconds.load(Ordering::Relaxed),
             unstable_identity: self.unstable_identity.load(Ordering::Relaxed),
+            primed: self.primed.load(Ordering::Relaxed),
             claim_skipped: self.claim[claim_index(ClaimOutcome::Skipped)].load(Ordering::Relaxed),
             claim_released: self.claim[claim_index(ClaimOutcome::Released)].load(Ordering::Relaxed),
             claim_absent: self.claim[claim_index(ClaimOutcome::Absent)].load(Ordering::Relaxed),
@@ -199,6 +256,8 @@ impl PlacementMetrics {
                 .load(Ordering::Relaxed),
             claim_timeout: self.claim[claim_index(ClaimOutcome::Timeout)].load(Ordering::Relaxed),
             claim_stale: self.claim[claim_index(ClaimOutcome::Stale)].load(Ordering::Relaxed),
+            claim_backpressure: self.claim[claim_index(ClaimOutcome::Backpressure)]
+                .load(Ordering::Relaxed),
         }
     }
 }
@@ -239,7 +298,13 @@ pub struct PlacementMetricsSnapshot {
     pub quorum_required: u64,
     pub lease_expired_total: u64,
     pub lease_teardown_total: u64,
+    pub left_at_evicted_total: u64,
+    pub fence_skew_total: u64,
+    pub fence_skew_max_seconds: u64,
     pub unstable_identity: bool,
+    /// 放置面是否已经完成首次租约刷新。等待归属判定的调用方与测试用它区分
+    /// 「还在启动窗口」与「视图健康但本机不是 owner」。
+    pub primed: bool,
     pub claim_skipped: u64,
     pub claim_released: u64,
     pub claim_absent: u64,
@@ -247,4 +312,5 @@ pub struct PlacementMetricsSnapshot {
     pub claim_lease_wait: u64,
     pub claim_timeout: u64,
     pub claim_stale: u64,
+    pub claim_backpressure: u64,
 }

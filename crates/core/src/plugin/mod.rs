@@ -27,4 +27,6 @@ pub use lifecycle::PluginManager;
 pub use state::AppState;
 pub use status::{LifecyclePhase, PluginLifecycle};
 pub use task_group::{PluginBlockingTask, PluginTasks};
+#[doc(hidden)]
+pub use tasks::PluginStopSignal;
 pub use tasks::PluginStopToken;

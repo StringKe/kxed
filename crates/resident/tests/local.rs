@@ -4,8 +4,8 @@
 
 use kxed_core::plugin::{AppState, PluginManager};
 use kxed_resident::{
-    Resident, ResidentCallError, ResidentCtx, ResidentFuture, ResidentId, ResidentPlugin,
-    ResidentService, ResidentSettings,
+    Resident, ResidentCallError, ResidentCallRetry, ResidentCtx, ResidentFuture, ResidentId,
+    ResidentPlugin, ResidentService, ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -259,6 +259,11 @@ async fn oversized_reply_is_rejected_by_the_owner_after_it_activated() {
 async fn instance_capacity_exhaustion_rejects_the_second_cold_activation() {
     let settings = ResidentSettings {
         capacity_instances: 1,
+        // 关掉框架重试：容量拒绝要数的是一次真实拒绝，不是重试次数。
+        call_retry: ResidentCallRetry {
+            attempts: 1,
+            ..ResidentCallRetry::default()
+        },
         ..ResidentSettings::default()
     };
     let service = Arc::new(ResidentService::new(settings, AppState::default()));

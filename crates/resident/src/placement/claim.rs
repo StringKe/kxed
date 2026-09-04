@@ -7,6 +7,7 @@ use crate::fence::FenceSource;
 use crate::settings::ResidentSettings;
 use crate::table::{ClaimStamp, ResidentKey, ResidentTable};
 use crate::wire::{self, ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply};
+use futures_util::StreamExt;
 use kxed_fabric::{AskErr, Dest, FabricHandle, NodeId, KIND_RESIDENT_RELEASE};
 use std::sync::Arc;
 use std::time::Duration;
@@ -80,6 +81,7 @@ pub(crate) async fn run_handshake(
     fence: Arc<FenceSource>,
     key: ResidentKey,
     settings: ResidentSettings,
+    round: u64,
 ) {
     let view = placement.view();
     let local = view.local();
@@ -88,29 +90,46 @@ pub(crate) async fn run_handshake(
     let window = takeover_window(&settings);
     let targets = predecessors(&view, local, now.checked_sub(window).unwrap_or(now));
     let deadline = now + window;
-    let resolutions = futures_util::future::join_all(targets.into_iter().map(|predecessor| {
-        resolve_predecessor(
-            &fabric,
-            &placement,
-            &fence,
-            &key,
-            predecessor,
-            deadline,
-            &settings,
-        )
-    }))
+    let cleared = resolve_all(
+        targets,
+        settings.placement_claim_concurrency,
+        |predecessor| {
+            resolve_predecessor(
+                &fabric,
+                &placement,
+                &fence,
+                &key,
+                predecessor,
+                deadline,
+                &settings,
+            )
+        },
+    )
     .await;
-    if !resolutions.into_iter().all(|cleared| cleared) {
+    if !cleared {
         placement.metrics().record_claim(ClaimOutcome::Timeout);
-        table.claim_abandon(&key);
+        table.claim_abandon(&key, round);
         return;
     }
     if !wait_quiet(&placement, stamp, window).await {
         placement.metrics().record_claim(ClaimOutcome::Stale);
-        table.claim_abandon(&key);
+        table.claim_abandon(&key, round);
         return;
     }
-    table.claim_mark_cleared(&key, stamp, Instant::now() + window);
+    table.claim_mark_cleared(&key, round, stamp, Instant::now() + window);
+}
+
+/// 有上限的并发解析：任意时刻在途的前任探测不超过 `limit`。一次再平衡会让大
+/// 量 key 同时冷激活，每个 key 又向全部前任扇出，无上限并发直接打爆对端的
+/// peer credit，握手因此集体退化成背压。任一前任未清除即短路。
+async fn resolve_all<F>(targets: Vec<NodeId>, limit: usize, resolve: impl Fn(NodeId) -> F) -> bool
+where
+    F: std::future::Future<Output = bool>,
+{
+    futures_util::stream::iter(targets.into_iter().map(resolve))
+        .buffer_unordered(limit.max(1))
+        .all(|cleared| async move { cleared })
+        .await
 }
 
 /// 等到「本进程连续静默满一个 takeover window」。锚点 `ready_at()` 会在等待期间
@@ -141,6 +160,7 @@ async fn resolve_predecessor(
     deadline: Instant,
     settings: &ResidentSettings,
 ) -> bool {
+    let mut attempt = 0u32;
     loop {
         let now = Instant::now();
         if now >= deadline {
@@ -161,6 +181,16 @@ async fn resolve_predecessor(
                 placement.metrics().record_claim(ClaimOutcome::Retained);
                 sleep_bounded(deadline, RETRY_BACKOFF).await;
             }
+            // 背压既不是「前任仍持有 key」也不是「前任已清干净」的证据：对端
+            // 过载而已，退避重试同一个前任是安全且必要的。
+            ReleaseAskOutcome::Backpressure => {
+                placement.metrics().record_claim(ClaimOutcome::Backpressure);
+                sleep_bounded(deadline, backpressure_backoff(predecessor, attempt)).await;
+                attempt = attempt.saturating_add(1);
+            }
+            // 对端可能已经执行过这次释放，也可能根本没收到：两种都不能证明它
+            // 清干净了，重试也换不来更强的结论，直接判未清除。
+            ReleaseAskOutcome::Uncertain => return false,
             ReleaseAskOutcome::Unreachable => {
                 let Some(left_at) = placement.view().left_at(predecessor) else {
                     // 它还在视图里，只能重试同一个 ask，不能假装它租约会
@@ -168,8 +198,10 @@ async fn resolve_predecessor(
                     sleep_bounded(deadline, RETRY_BACKOFF).await;
                     continue;
                 };
-                let safe_at =
-                    left_at + settings.placement_lease_ttl + settings.placement_claim_grace;
+                // 与零 RTT 跳过共用同一个带 `FENCE_SECOND` 下限的窗口：这条路
+                // 径同样拿不到前任的 fence 高水位，不等满一整秒接管方发出的
+                // fence 会小于等于前任的，业务的乐观锁反而判前任赢。
+                let safe_at = left_at + takeover_window(settings);
                 if Instant::now() >= safe_at {
                     placement.metrics().record_claim(ClaimOutcome::LeaseWait);
                     return true;
@@ -178,6 +210,16 @@ async fn resolve_predecessor(
             }
         }
     }
+}
+
+/// 背压退避的指数增长与抖动。熵源取前任 `NodeId` 的低位而不是 `rand`：同一批
+/// 被同一次再平衡唤醒的握手必须错开，但错开方式要可复现，否则「这次接管为什么
+/// 慢」在事后无从解释。
+fn backpressure_backoff(predecessor: NodeId, attempt: u32) -> Duration {
+    let base = RETRY_BACKOFF.saturating_mul(1u32 << attempt.min(5));
+    let mix = (predecessor.0 as u64).rotate_left(attempt % 64) ^ u64::from(attempt);
+    let nanos = u64::try_from(base.as_nanos()).unwrap_or(u64::MAX);
+    Duration::from_nanos(nanos.saturating_mul(50 + (mix % 51)) / 100)
 }
 
 async fn sleep_bounded(deadline: Instant, wanted: Duration) {
@@ -190,7 +232,12 @@ async fn sleep_bounded(deadline: Instant, wanted: Duration) {
 enum ReleaseAskOutcome {
     Cleared(ClaimOutcome),
     Retry,
+    /// 对端过载（`AskErr::is_backpressure`）：退避后重试同一个前任。
+    Backpressure,
+    /// 请求确定没到对端 handler（`is_never_delivered`）：重发安全。
     Unreachable,
+    /// 对端 handler 可能已经执行（`may_have_executed`）：不重试，判未清除。
+    Uncertain,
 }
 
 async fn ask_release(
@@ -233,16 +280,25 @@ async fn ask_release(
                     }
                 }
             }
+            // 应答解不开与联系不上同样不能证明对方放弃了所有权，但对端是活
+            // 的，只能重试同一个 ask。
             Err(_) => ReleaseAskOutcome::Unreachable,
         },
-        // `Overloaded`/`Closed`/`TooLarge`/`Handler(_)` 没有专属分支：它们
-        // 与设计表格里点名的四个变体一样，都不能证明对方已经放弃所有权，
-        // 一律并入保守的「联系不上」桶。
-        Err(AskErr::PeerDead | AskErr::Timeout | AskErr::NoRoute | AskErr::Busy) => {
-            ReleaseAskOutcome::Unreachable
-        }
-        Err(_) => ReleaseAskOutcome::Unreachable,
+        Err(error) => ask_failure(&error),
     }
+}
+
+/// 传输层失败到握手结论的映射。三条判据来自 Fabric 自己（`AskErr` 的分类是穷
+/// 尽 match），这里不再抄一份变体表：抄一份就会在新增变体时静默漏判，把可能已
+/// 执行的释放当成「没送到」重发。
+fn ask_failure(error: &AskErr) -> ReleaseAskOutcome {
+    if error.is_backpressure() {
+        return ReleaseAskOutcome::Backpressure;
+    }
+    if error.is_never_delivered() {
+        return ReleaseAskOutcome::Unreachable;
+    }
+    ReleaseAskOutcome::Uncertain
 }
 
 #[cfg(test)]

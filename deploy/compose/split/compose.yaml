@@ -29,6 +29,9 @@ services:
       KXED__SERVER__UDP__BIND: 0.0.0.0:9444
       KXED__TASKS__EXECUTION__ENABLED: "false"
       KXED__TASKS__SCHEDULING__ENABLED: "false"
+      # residents.hosting 默认 true 但要求本进程具备 TASK_EXECUTION；这个 preset 把
+      # public 进程的 execution 关掉，声明了 #[resident] 的应用必须不把它放在此进程。
+      KXED__RESIDENTS__HOSTING__ENABLED: "false"
       KXED__FABRIC__CLUSTER_ID: kxed-compose
       KXED__FABRIC__CLUSTER__BIND: 0.0.0.0:7900
       KXED__FABRIC__CLUSTER__ADVERTISE: ${KXED_PUBLIC_IP:-172.31.0.10}:7900
@@ -36,6 +39,17 @@ services:
       KXED__FABRIC__GOSSIP__ADVERTISE: ${KXED_PUBLIC_IP:-172.31.0.10}:7901
       KXED__FABRIC__SEEDS: background:7901
       KXED__FABRIC__PLACEMENT__QUORUM: "2"
+      # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；
+      # 这三个值只能按机房实际抖动定，下面写的是框架默认值。
+      KXED__FABRIC__DETECTOR__PHI_THRESHOLD: "8"
+      KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL_MS: "500"
+      KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS: "3600"
+      # 退休 session 的清理上界必须小于 stop_grace_period，否则关停被一条无人等待的 session 拖到超时。
+      KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS: "3000"
+      # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。
+      # 这个 preset 只有 public 一个进程对外服务 HTTP，进程内语义因此成立。
+      KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER: "true"
+      KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER: "true"
       KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
       KXED_CONFIG_DIR: /run/kxed-config
     secrets:
@@ -93,6 +107,19 @@ services:
       KXED__FABRIC__GOSSIP__ADVERTISE: ${KXED_BACKGROUND_IP:-172.31.0.11}:7901
       KXED__FABRIC__SEEDS: public:7901
       KXED__FABRIC__PLACEMENT__QUORUM: "2"
+      # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；
+      # 这三个值只能按机房实际抖动定，下面写的是框架默认值。
+      KXED__FABRIC__DETECTOR__PHI_THRESHOLD: "8"
+      KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL_MS: "500"
+      KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS: "3600"
+      # 退休 session 的清理上界必须小于 stop_grace_period，否则关停被一条无人等待的 session 拖到超时。
+      KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS: "3000"
+      # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。
+      KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY: "4"
+      # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。
+      # 这个 preset 只有 public 一个进程对外服务 HTTP，进程内语义因此成立。
+      KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER: "true"
+      KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER: "true"
       KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
       KXED_CONFIG_DIR: /run/kxed-config
     secrets:

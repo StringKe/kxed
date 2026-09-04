@@ -3,7 +3,7 @@ use crate::{
     ClientKind, LiveComponent, MountContext, MountReason, NotificationRenderer, RenderContext,
     RenderOperation, ServerMessage, Viewer,
 };
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Mutex as AsyncMutex;
@@ -11,6 +11,7 @@ use tokio::sync::Mutex as AsyncMutex;
 #[cfg(test)]
 use crate::{ClientMessage, ComponentEvent, Effect, EventContext, Html, PROTOCOL_VERSION};
 
+mod authorize;
 mod budget;
 mod configuration;
 mod delivery;
@@ -35,11 +36,14 @@ mod retired;
 mod routes;
 mod session;
 mod upload;
+pub use authorize::{
+    NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision, NavigationDecisionFuture,
+};
 pub use delivery::EffectDelivery;
 use model::navigation_target;
 pub(crate) use model::opaque_token;
 pub use model::{LivewireLimits, MountError, MountedPage, RuntimeError};
-use page_render::{render_page, HostLimits};
+use page_render::{render_page, HostLimits, Snapshot};
 pub use relay::{ClusterRelay, RelayFrame, RelayTarget};
 pub use remount::Remounted;
 use routes::RouteRegistry;
@@ -66,6 +70,9 @@ struct RuntimeInner {
     addressing: Mutex<Arc<dyn PageAddressing>>,
     /// 宿主集群扇出回调；未注入时 push/realtime/broadcast 只做本地投递。
     cluster_relay: Mutex<Option<relay::ClusterRelay>>,
+    /// 宿主注入的目标路径裁决；未注入时 navigate 与 remount 的目标不再复核，
+    /// 与不装 authz 的单机部署行为一致。
+    navigation_authorizer: Mutex<Option<Arc<dyn authorize::NavigationAuthorizer>>>,
     /// build 期预热集合；None 表示未预热，渲染期 file 资产不做 Inline 降级，行为与今天一致。
     prewarmed_assets: Mutex<Option<Arc<HashSet<String>>>>,
     routes: Mutex<RouteRegistry>,
@@ -97,6 +104,8 @@ struct PageState {
     topics: Vec<String>,
     component: Box<dyn LiveComponent>,
     field_store: serde_json::Value,
+    /// 跨渲染累积的敏感字段路径：只用本次渲染收集到的标记，未渲染分支的明文会回到快照里。
+    sensitive: BTreeSet<String>,
     processed: VecDeque<ProcessedOutcome>,
 }
 
@@ -187,14 +196,18 @@ impl LivewireRuntime {
             let _ = component.drop_component().await;
             return Err(MountError::PrivateTopicUnauthorized);
         }
+        let mut sensitive = BTreeSet::new();
         let html = render_page(
             component.as_ref(),
             RenderContext::new(&page, 0),
             &viewer,
             RenderOperation::Mount,
             &serde_json::Value::Object(Default::default()),
-            self.inner.recovery_enabled(),
-            self.inner.max_store_bytes(),
+            Snapshot {
+                restore: self.inner.recovery_enabled(),
+                max_store_bytes: self.inner.max_store_bytes(),
+                known_sensitive: &mut sensitive,
+            },
         );
         let mut assets = crate::Assets::default()
             .styles(component.styles())
@@ -230,6 +243,7 @@ impl LivewireRuntime {
             topics: topics.clone(),
             component,
             field_store: serde_json::Value::Object(Default::default()),
+            sensitive,
             processed: VecDeque::new(),
         });
         let registration = {
@@ -290,11 +304,15 @@ impl LivewireRuntime {
 #[cfg(test)]
 mod address_tests;
 #[cfg(test)]
+mod authorize_tests;
+#[cfg(test)]
 mod batch_tests;
 #[cfg(test)]
 mod connection_tests;
 #[cfg(test)]
 mod drop_tests;
+#[cfg(test)]
+mod error_tests;
 #[cfg(test)]
 mod field_store_tests;
 #[cfg(test)]

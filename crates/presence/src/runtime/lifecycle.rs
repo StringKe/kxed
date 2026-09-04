@@ -15,6 +15,7 @@ pub struct PresenceRuntime {
     pub(super) closed: AtomicBool,
     pub(super) close_notify: Arc<Notify>,
     pub(super) task: Mutex<Option<JoinHandle<()>>>,
+    pub(super) single_connection: AtomicBool,
 }
 
 impl PresenceRuntime {
@@ -43,6 +44,7 @@ impl PresenceRuntime {
             closed: AtomicBool::new(false),
             close_notify: Arc::new(Notify::new()),
             task: Mutex::new(None),
+            single_connection: AtomicBool::new(false),
         });
         let hook = {
             let runtime = Arc::downgrade(&this);
@@ -140,6 +142,7 @@ impl PresenceRuntime {
             };
             let payload = postcard::to_allocvec(&put).map_err(|_| Reject::TooLarge)?;
             let route_uid = uid.clone();
+            self.preempt_local(&route_uid, Some(id));
             match validator {
                 Some(validator) => {
                     self.conns
@@ -223,48 +226,6 @@ impl PresenceRuntime {
         Ok(())
     }
 
-    pub fn validate_put(&self, env: &Envelope) -> Result<(), Reject> {
-        let put = decode_put(&env.payload).ok_or(Reject::NoRoute)?;
-        self.validate_source(env, put.node, put.generation)
-    }
-
-    pub fn validate_evict(&self, env: &Envelope) -> Result<(), Reject> {
-        let evict = decode_evict(&env.payload).ok_or(Reject::NoRoute)?;
-        self.validate_source(env, evict.node, evict.generation)
-    }
-
-    pub fn validate_sync(&self, env: &Envelope) -> Result<(), Reject> {
-        let frame = decode_sync(&env.payload).ok_or(Reject::NoRoute)?;
-        let (node, generation, count) = sync_identity(&frame);
-        self.validate_source(env, node, generation)?;
-        if count.is_some_and(|count| count > PRESENCE_OWNER_ROUTE_CAPACITY) {
-            return Err(Reject::TooLarge);
-        }
-        Ok(())
-    }
-
-    pub fn apply_put(&self, env: &Envelope) -> Result<(), Reject> {
-        let put = decode_put(&env.payload).ok_or(Reject::NoRoute)?;
-        self.validate_source(env, put.node, put.generation)?;
-        self.apply_put_value(put)
-    }
-
-    pub fn apply_evict(&self, env: &Envelope) -> Result<(), Reject> {
-        let evict = decode_evict(&env.payload).ok_or(Reject::NoRoute)?;
-        self.validate_source(env, evict.node, evict.generation)?;
-        self.apply_evict_value(evict)
-    }
-
-    pub fn apply_sync(&self, env: &Envelope) -> Result<(), Reject> {
-        let frame = decode_sync(&env.payload).ok_or(Reject::NoRoute)?;
-        let (node, generation, count) = sync_identity(&frame);
-        self.validate_source(env, node, generation)?;
-        if count.is_some_and(|count| count > PRESENCE_OWNER_ROUTE_CAPACITY) {
-            return Err(Reject::TooLarge);
-        }
-        self.apply_sync_frame(frame)
-    }
-
     fn evict_local_if_current(&self, uid: &Uid) {
         let payload = {
             let _mutation = self.mutation.lock();
@@ -306,39 +267,5 @@ impl PresenceRuntime {
             self.request_recovery();
             tracing::warn!(kind, ?error, "presence mutation requires reconciliation");
         }
-    }
-
-    fn validate_source(
-        &self,
-        env: &Envelope,
-        claimed: u128,
-        generation: u64,
-    ) -> Result<(), Reject> {
-        (env.source == Some(NodeId(claimed)) && env.source_generation == Some(generation))
-            .then_some(())
-            .ok_or(Reject::NoRoute)
-    }
-}
-
-fn sync_identity(frame: &SyncFrame) -> (u128, u64, Option<u64>) {
-    match frame {
-        SyncFrame::Begin {
-            node,
-            generation,
-            count,
-            ..
-        }
-        | SyncFrame::End {
-            node,
-            generation,
-            count,
-            ..
-        } => (*node, *generation, Some(*count)),
-        SyncFrame::Entry {
-            node, generation, ..
-        }
-        | SyncFrame::Empty {
-            node, generation, ..
-        } => (*node, *generation, None),
     }
 }

@@ -1,4 +1,5 @@
 use super::transport_spawn::BoundSockets;
+use super::transport_supervisor::{supervise, transport_tasks_healthy};
 use super::{MailboxPlugin, RuntimeViewState};
 use crate::plugin::{
     Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture, PluginReady, PluginResult,
@@ -6,11 +7,20 @@ use crate::plugin::{
 };
 use crate::{
     http_bind, App, PluginError, PluginId, PluginRoutes, Router, Runtime, TcpFn, TcpFramer, UdpFn,
+    MAX_TCP_PAYLOAD,
 };
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+
+/// 每连接的 TCP 读缓冲与自定义 framer 的 scratch buffer 都按 `max_frame_len` 增长，
+/// 且都不计入 outbound 字节预算；上界让「连接数 x 每连接内存」有确定的上限。
+pub const MAX_TCP_FRAME_LEN: usize = 4 * MAX_TCP_PAYLOAD;
+
+/// begin_drain 只等在途 HTTP 请求交回 permit，收尾主体在 drain；从总窗口里
+/// 切一小段，卡住的 handler 吃不掉后面实体 deactivate 的预算。
+const HTTP_SETTLE_FRACTION: f32 = 0.1;
+const HTTP_SETTLE_FLOOR: std::time::Duration = std::time::Duration::from_millis(100);
 
 pub(crate) struct TransportState {
     pub(crate) http: SocketAddr,
@@ -83,8 +93,14 @@ impl Plugin for TransportPlugin {
         {
             return Err(error.clone().into());
         }
-        if self.public_enabled && self.tcp_framer.max_frame_len() == 0 {
-            return Err("TcpFramer::max_frame_len must be greater than zero".into());
+        // 每连接的读缓冲与 framer scratch 都按 max_frame_len 增长，且不占 outbound 字节预算；
+        // 没有上界时每连接的未计量内存由应用自己声明的值决定。
+        if self.public_enabled
+            && !(1..=MAX_TCP_FRAME_LEN).contains(&self.tcp_framer.max_frame_len())
+        {
+            return Err(
+                format!("TcpFramer::max_frame_len must be within 1..={MAX_TCP_FRAME_LEN}").into(),
+            );
         }
         Ok(())
     }
@@ -118,21 +134,22 @@ impl Plugin for TransportPlugin {
             if !transport_tasks_healthy(&runtime) {
                 return Err("a transport task exited during startup".into());
             }
-            let supervisor = runtime.clone();
-            let stop = ctx.stop_token();
-            ctx.spawn("supervisor", async move {
-                loop {
-                    if !transport_tasks_healthy(&supervisor) {
-                        return Err("a transport task exited unexpectedly".into());
-                    }
-                    tokio::select! {
-                        biased;
-                        _ = stop.cancelled() => return Ok(()),
-                        _ = tokio::time::sleep(Duration::from_millis(50)) => {}
-                    }
-                }
-            })?;
+            ctx.spawn("supervisor", supervise(runtime.clone(), ctx.stop_token()))?;
             runtime.ready.store(true, Ordering::SeqCst);
+            Ok(())
+        })
+    }
+
+    /// 停止接纳与关连接必须分开：能力 plugin 排在 transport 之后 drain，实体
+    /// `deactivate` 要给客户端发最后一帧，此刻连接必须还在。这里只关准入，
+    /// 已建连接不动，真正的关闭留给 `drain`。
+    fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let runtime = Self::runtime(&ctx)?;
+            runtime.stop_admission();
+            runtime
+                .settle_http_requests(ctx.slice(HTTP_SETTLE_FRACTION, HTTP_SETTLE_FLOOR))
+                .await;
             Ok(())
         })
     }
@@ -160,11 +177,6 @@ impl Plugin for TransportPlugin {
             }
         })
     }
-}
-
-fn transport_tasks_healthy(runtime: &Runtime) -> bool {
-    runtime.task_errors.lock().is_empty()
-        && runtime.tasks.lock().iter().all(|task| !task.is_finished())
 }
 
 trait RuntimeContext {

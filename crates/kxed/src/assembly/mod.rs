@@ -5,6 +5,7 @@ mod state;
 mod task_adapter;
 mod transport;
 mod transport_spawn;
+mod transport_supervisor;
 mod view;
 
 pub(crate) use default::DefaultAssembly;
@@ -18,5 +19,6 @@ pub(crate) use mailbox::build_mailbox_router;
 pub(crate) use mailbox::MailboxPlugin;
 pub(crate) use state::RuntimeViewState;
 pub(crate) use task_adapter::FabricTaskAdapter;
+pub use transport::MAX_TCP_FRAME_LEN;
 pub(crate) use transport::{TransportPlugin, TransportState};
 pub(crate) use view::RuntimeViewPlugin;

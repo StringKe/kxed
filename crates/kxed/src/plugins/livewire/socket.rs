@@ -121,8 +121,19 @@ async fn connected_loop(
     let session = connected.session;
     let mut receiver = connected.receiver;
     send(&socket, runtime.as_ref(), &connected.response).await?;
+    // 本地连接的可达性由 socket 自身证明：不周期刷新 connection_seen，engine 会
+    // 按「远端连接失联」的规则把一条完全健康的空闲连接连同 page 一起回收。
+    // 下限只防止极小 ttl 把刷新变成热循环，必须始终短于它保护的 connection_ttl。
+    let period = (runtime.config().connection_ttl / 3).max(std::time::Duration::from_millis(10));
+    let mut keepalive = tokio::time::interval(period);
+    keepalive.tick().await;
     loop {
         tokio::select! {
+            _ = keepalive.tick() => {
+                runtime
+                    .touch_connection(&session, &page)
+                    .map_err(runtime_app_error)?;
+            }
             frame = socket.recv() => {
                 let Some(frame) = frame? else {
                     return Ok(());

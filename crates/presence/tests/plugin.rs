@@ -63,6 +63,7 @@ async fn a_busy_peer_cannot_stretch_presence_drain_past_its_own_limit() {
     .unwrap();
     let mut config = FabricConfig::with_ephemeral_ports().unwrap();
     config.seeds = vec![peer.gossip_advertise().unwrap().to_string()];
+    config.placement_quorum = 2;
     let fabric = FabricHandle::boot(config, CountingHandler::new())
         .await
         .unwrap();

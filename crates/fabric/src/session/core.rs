@@ -48,6 +48,7 @@ impl Session {
             outbound_app_budget: ByteBudget::new(SESSION_APP_BYTES),
             inbound_app_budget: ByteBudget::new(SESSION_APP_BYTES),
             reply_slots: Arc::new(Semaphore::new(REPLY_Q)),
+            session_ask_handlers: Arc::new(Semaphore::new(SESSION_ASK_HANDLERS)),
             reply_budget: ByteBudget::new(REPLY_Q * MAX_REPLY_FRAME),
             aborted: AtomicBool::new(false),
             next_task: AtomicU64::new(1),
@@ -101,11 +102,18 @@ impl Session {
             .expect("stored peer Task admission gates")
     }
 
-    pub(crate) fn reserve_app(&self, bytes: usize) -> Result<AppPermit<'_>, Reject> {
+    /// 扇出类 kind 只能用地板以上的信用：一次 topic/event 广播对每个活成员各占
+    /// 一条，耗尽 256 条后连 Presence 控制帧和 Resident 调用都会 Busy。
+    pub(crate) fn reserve_app(&self, kind: u16, bytes: usize) -> Result<AppPermit<'_>, Reject> {
         if self.is_closed() {
             return Err(Reject::Closed);
         }
-        if !self.try_take_credit() {
+        let floor = if is_bulk_fanout_kind(kind) {
+            BULK_CREDIT_FLOOR
+        } else {
+            0
+        };
+        if !self.try_take_credit(floor) {
             return Err(Reject::Busy);
         }
         let Some(bytes) = self.outbound_app_budget.try_acquire(bytes) else {
@@ -120,12 +128,12 @@ impl Session {
     }
 
     #[cfg(test)]
-    pub(crate) fn enqueue_app(&self, frame: Bytes) -> Result<(), Reject> {
-        self.enqueue_wire(WireFrame::contiguous(frame))
+    pub(crate) fn enqueue_app(&self, kind: u16, frame: Bytes) -> Result<(), Reject> {
+        self.enqueue_wire(kind, WireFrame::contiguous(frame))
     }
 
-    pub(crate) fn enqueue_wire(&self, frame: WireFrame) -> Result<(), Reject> {
-        self.reserve_app(frame.len())?.enqueue(frame)
+    pub(crate) fn enqueue_wire(&self, kind: u16, frame: WireFrame) -> Result<(), Reject> {
+        self.reserve_app(kind, frame.len())?.enqueue(frame)
     }
 
     pub(crate) fn close_outbound(&self) {
@@ -203,19 +211,20 @@ impl Session {
                 self.metrics.ask_cancel_sent.fetch_add(1, Ordering::Relaxed);
                 self.control_notify.notify_one();
             }
+            // 取消是尽力而为：丢一条 cancel 帧只让对端 handler 跑完，
+            // 关闭整条 session 会把全部在途 ask/ack 结算成 Interrupted。
             Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {
                 self.metrics
                     .ask_cancel_queue_reject
                     .fetch_add(1, Ordering::Relaxed);
-                self.close();
             }
         }
     }
 
-    fn try_take_credit(&self) -> bool {
+    fn try_take_credit(&self, floor: u32) -> bool {
         let mut current = self.outbound_credit.load(Ordering::Acquire);
         loop {
-            if current == 0 {
+            if current <= floor {
                 return false;
             }
             match self.outbound_credit.compare_exchange_weak(
@@ -251,6 +260,7 @@ impl Session {
             }
             self.close_outbound();
             self.reply_slots.close();
+            self.session_ask_handlers.close();
             self.reply_tx.lock().take();
             self.ack_tx.lock().take();
             self.cancel_tx.lock().take();

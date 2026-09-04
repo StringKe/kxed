@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::wire::{self, ResidentCallReply};
-use crate::{ResidentCtx, ResidentFuture, ResidentSettings};
+use crate::{ResidentCallRetry, ResidentCtx, ResidentFuture, ResidentSettings};
 use bytes::Bytes;
 use kxed_core::plugin::AppState;
 use kxed_fabric::{tcp_pair, AskHandlerError, Envelope, MailboxHandler, NodeId};
@@ -109,6 +109,8 @@ async fn call_stops_redirecting_after_max_redirects_and_reports_unavailable() {
     let settings = ResidentSettings {
         placement_max_redirects: 2,
         call_timeout: Duration::from_secs(2),
+        // 关掉框架重试：这条断言要数的是重定向预算本身，不是重定向乘以重试。
+        call_retry: no_retry(),
         ..ResidentSettings::default()
     };
     let service = Arc::new(ResidentService::with_fixed_foreign(
@@ -155,6 +157,140 @@ async fn call_timeout_is_terminal_and_never_triggers_a_redirect() {
     // 恰好一次：Timeout 不证明 owner 没有执行，框架不会替业务重试。
     assert_eq!(calls.load(Ordering::Relaxed), 1);
     assert_eq!(service.metrics_snapshot().redirect_total, 0);
+    assert_eq!(service.metrics_snapshot().call_retried_total, 0);
+}
+
+fn no_retry() -> ResidentCallRetry {
+    ResidentCallRetry {
+        attempts: 1,
+        ..ResidentCallRetry::default()
+    }
+}
+
+/// owner 侧先回一次 `NotOwner`，第二次回真实结果：证明框架自己吃掉了成员变化
+/// 后的那一次 `Unavailable`，业务不必为放置面的收敛窗口写重试。
+struct NotOwnerThenOk {
+    calls: Arc<AtomicUsize>,
+}
+
+impl MailboxHandler for NotOwnerThenOk {
+    fn on_tell(&self, _envelope: Envelope) {}
+
+    fn on_ask(&self, _envelope: Envelope) -> AskFuture {
+        let reply = if self.calls.fetch_add(1, Ordering::Relaxed) == 0 {
+            ResidentCallReply::NotOwner
+        } else {
+            ResidentCallReply::Ok(
+                wire::encode_bounded(&Reply::Count(7), wire::MAX_PAYLOAD).expect("reply fits"),
+            )
+        };
+        let encoded = wire::encode_bounded(&reply, wire::MAX_PAYLOAD).expect("reply fits");
+        Box::pin(async move { Ok(encoded) })
+    }
+}
+
+fn retrying_settings(attempts: u32, call_timeout: Duration, backoff: Duration) -> ResidentSettings {
+    ResidentSettings {
+        // 重定向预算为 0：每次尝试恰好一次真实 ask，重试次数因此可以精确断言。
+        placement_max_redirects: 0,
+        call_timeout,
+        call_retry: ResidentCallRetry {
+            attempts,
+            initial_backoff: backoff,
+            max_backoff: backoff,
+        },
+        ..ResidentSettings::default()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unavailable_is_retried_by_the_framework_and_then_succeeds() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let handler_b = Arc::new(NotOwnerThenOk {
+        calls: calls.clone(),
+    });
+    let (fabric_a, fabric_b) = tcp_pair(Arc::new(Silent), handler_b)
+        .await
+        .expect("tcp_pair");
+    let owner = fabric_b.local_id();
+    let service = Arc::new(ResidentService::with_fixed_foreign(
+        retrying_settings(3, Duration::from_secs(2), Duration::from_millis(10)),
+        AppState::default(),
+        fabric_a.clone(),
+        owner,
+    ));
+    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+
+    assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(7)));
+    assert_eq!(calls.load(Ordering::Relaxed), 2);
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.call_retried_total, 1);
+    assert_eq!(snapshot.call_ok, 1);
+    assert_eq!(snapshot.call_unavailable, 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_budget_that_runs_out_still_reports_unavailable() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let handler_b = Arc::new(AlwaysNotOwner {
+        calls: calls.clone(),
+    });
+    let (fabric_a, fabric_b) = tcp_pair(Arc::new(Silent), handler_b)
+        .await
+        .expect("tcp_pair");
+    let owner = fabric_b.local_id();
+    let service = Arc::new(ResidentService::with_fixed_foreign(
+        retrying_settings(3, Duration::from_secs(2), Duration::from_millis(10)),
+        AppState::default(),
+        fabric_a.clone(),
+        owner,
+    ));
+    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+
+    assert_eq!(
+        counter.call(Call::Increment).await,
+        Err(ResidentCallError::Unavailable)
+    );
+    assert_eq!(
+        calls.load(Ordering::Relaxed),
+        3,
+        "attempts=3 就是三次真实 ask"
+    );
+    assert_eq!(service.metrics_snapshot().call_retried_total, 2);
+    assert_eq!(service.metrics_snapshot().call_unavailable, 1);
+}
+
+/// deadline 先于重试次数耗尽：退避一次就会越过截止时间，框架立刻交还
+/// `Unavailable`，绝不为了把重试次数用完而超时。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_call_deadline_wins_over_the_remaining_retry_budget() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let handler_b = Arc::new(AlwaysNotOwner {
+        calls: calls.clone(),
+    });
+    let (fabric_a, fabric_b) = tcp_pair(Arc::new(Silent), handler_b)
+        .await
+        .expect("tcp_pair");
+    let owner = fabric_b.local_id();
+    let service = Arc::new(ResidentService::with_fixed_foreign(
+        retrying_settings(8, Duration::from_millis(300), Duration::from_secs(2)),
+        AppState::default(),
+        fabric_a.clone(),
+        owner,
+    ));
+    let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
+
+    let started = tokio::time::Instant::now();
+    assert_eq!(
+        counter.call(Call::Increment).await,
+        Err(ResidentCallError::Unavailable)
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "退避越过 deadline 时必须立刻返回"
+    );
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+    assert_eq!(service.metrics_snapshot().call_retried_total, 0);
 }
 
 /// 「还没算过第一次」不等于「判定为不可用」：`call` 必须在自己的 deadline

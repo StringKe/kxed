@@ -8,6 +8,7 @@ pub enum PluginPhase {
     Build,
     Start,
     Ready,
+    BeginDrain,
     Drain,
     Shutdown,
 }
@@ -19,6 +20,7 @@ impl Display for PluginPhase {
             Self::Build => "build",
             Self::Start => "start",
             Self::Ready => "ready",
+            Self::BeginDrain => "begin_drain",
             Self::Drain => "drain",
             Self::Shutdown => "shutdown",
         })

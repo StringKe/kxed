@@ -2,6 +2,7 @@ use super::ServiceInner;
 use crate::entry::{Entry, ResultSnapshot, StoredOutcome, StoredResult};
 use crate::handle::TaskControl;
 use crate::handle::TaskResult;
+use crate::metrics::ResultReadOutcome;
 use crate::{
     CancelOutcome, ResultReadError, TaskControlError, TaskFailure, TaskFuture, TaskOutcome,
     TaskSpec, TaskStatus, TaskStatusError,
@@ -28,18 +29,36 @@ impl<T: TaskSpec> TaskControl<T> for LocalControl<T> {
                 let changed = self.entry.changed.notified();
                 match self.entry.result_snapshot() {
                     ResultSnapshot::Pending => changed.await,
-                    ResultSnapshot::Expired => return Err(ResultReadError::ResultExpired),
+                    ResultSnapshot::Expired => {
+                        self.owner
+                            .runtime
+                            .metrics
+                            .record_read(ResultReadOutcome::Expired);
+                        return Err(ResultReadError::ResultExpired);
+                    }
                     ResultSnapshot::Stored { wire, decoded } => {
                         let outcome = decoded
                             .get_or_try_init(|| async move {
                                 std::panic::catch_unwind(AssertUnwindSafe(|| decode::<T>(&wire)))
                                     .map_err(|_| ResultReadError::Codec)?
                             })
-                            .await?
+                            .await
+                            .inspect_err(|_| {
+                                self.owner
+                                    .runtime
+                                    .metrics
+                                    .record_read(ResultReadOutcome::Mismatch);
+                            })?
                             .clone();
-                        return outcome
+                        let outcome = outcome
                             .downcast::<TaskOutcome<T::Output, T::Error>>()
                             .map_err(|_| ResultReadError::Codec);
+                        self.owner.runtime.metrics.record_read(if outcome.is_ok() {
+                            ResultReadOutcome::Ok
+                        } else {
+                            ResultReadOutcome::Mismatch
+                        });
+                        return outcome;
                     }
                 }
             }
@@ -110,6 +129,7 @@ fn decode<T: TaskSpec>(wire: &[u8]) -> Result<Arc<dyn Any + Send + Sync>, Result
         StoredOutcome::FailedAttemptTimeout { attempt } => {
             TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt })
         }
+        StoredOutcome::FailedNoExecutor => TaskOutcome::Failed(TaskFailure::NoExecutor),
         StoredOutcome::Cancelled => TaskOutcome::Cancelled,
         StoredOutcome::DeadlineExceeded => TaskOutcome::DeadlineExceeded,
         StoredOutcome::Lost => TaskOutcome::Lost,

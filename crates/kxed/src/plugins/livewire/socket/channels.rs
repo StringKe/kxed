@@ -146,6 +146,12 @@ impl ChannelSlot {
         let Some(probe) = chunk_probe(&frame) else {
             return Some(vec![frame]);
         };
+        // total 直接决定一次 `vec![None; total]` 的分配量：owner 侧分帧受
+        // MAX_BROWSER_RESPONSE_CHUNKS 约束，越过它的只可能是畸形或敌意投递。
+        if probe.total > kxed_livewire::MAX_BROWSER_RESPONSE_CHUNKS {
+            self.lagged.store(true, Ordering::Release);
+            return None;
+        }
         if self.pending.len() >= MAX_PENDING_MESSAGES && !self.pending.contains_key(&probe.id) {
             self.pending.clear();
             self.lagged.store(true, Ordering::Release);

@@ -1,15 +1,20 @@
-use crate::support::{add_serde_derives, event_path, reject_arguments};
+use crate::support::{add_serde_derives, event_path};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
-use syn::{parse_macro_input, FnArg, ItemFn, ItemStruct};
+use syn::{parse_macro_input, FnArg, ItemFn, ItemStruct, LitInt};
 
-pub(crate) fn expand_event(_attr: TokenStream, item: TokenStream) -> TokenStream {
-    if let Some(error) = reject_arguments(_attr, "event") {
-        return error;
-    }
+/// 版本从 1 起算，改动 wire 形状的人必须显式写 `version = N` 抬升，
+/// 否则滚动升级期新旧定义会互相错解。
+const FIRST_VERSION: u32 = 1;
+
+pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream {
     let capability = match event_path() {
         Ok(path) => path,
         Err(error) => return error,
+    };
+    let version = match parse_version(attr) {
+        Ok(version) => version,
+        Err(error) => return error.to_compile_error().into(),
     };
     let input = add_serde_derives(parse_macro_input!(item as ItemStruct), &capability);
     let event = &capability.tokens;
@@ -22,6 +27,7 @@ pub(crate) fn expand_event(_attr: TokenStream, item: TokenStream) -> TokenStream
         impl #event::Event for #name {
             const IDENTITY: &'static str = #identity;
             const KIND: &'static str = #name_str;
+            const VERSION: u32 = #version;
         }
         impl #name {
             pub fn emit(self) -> ::std::result::Result<(), #event::Reject> {
@@ -36,12 +42,38 @@ pub(crate) fn expand_event(_attr: TokenStream, item: TokenStream) -> TokenStream
         #event::__inventory::submit! {
             #event::EventCodecReg {
                 identity: #identity,
+                version: #version,
                 codec: #event::__event_codec(#identity),
                 json: #json_fn,
             }
         }
     };
     expanded.into()
+}
+
+fn parse_version(attr: TokenStream) -> syn::Result<u32> {
+    let mut version = None;
+    let parser = syn::meta::parser(|meta| {
+        if !meta.path.is_ident("version") {
+            return Err(meta.error("unsupported #[event] argument"));
+        }
+        let literal: LitInt = meta.value()?.parse()?;
+        let parsed = literal
+            .base10_parse::<u32>()
+            .map_err(|_| syn::Error::new_spanned(&literal, "invalid #[event] version"))?;
+        if parsed == 0 {
+            return Err(syn::Error::new_spanned(
+                &literal,
+                "#[event] version must start at 1",
+            ));
+        }
+        if version.replace(parsed).is_some() {
+            return Err(meta.error("duplicate #[event] argument"));
+        }
+        Ok(())
+    });
+    syn::parse::Parser::parse(parser, attr)?;
+    Ok(version.unwrap_or(FIRST_VERSION))
 }
 
 pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -100,6 +132,7 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
         #event::__inventory::submit! {
             #event::EventOn {
                 identity: <#ev as #event::Event>::IDENTITY,
+                version: <#ev as #event::Event>::VERSION,
                 call: #reg_fn,
             }
         }

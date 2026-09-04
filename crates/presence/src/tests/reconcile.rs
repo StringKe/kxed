@@ -11,6 +11,7 @@ async fn late_join_and_missed_evict_converge_from_authoritative_snapshots() {
 
     let mut c_config = FabricConfig::with_ephemeral_ports().unwrap();
     c_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    c_config.placement_quorum = 2;
     let (c_fabric, c_presence, c_mailbox) = boot_network_presence(c_config).await;
 
     tokio::time::timeout(Duration::from_secs(10), async {
@@ -109,6 +110,7 @@ async fn acked_user_delivery_reports_exact_route_while_plain_tell_keeps_fallback
         boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
     let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
     tokio::time::timeout(Duration::from_secs(3), async {
         while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {

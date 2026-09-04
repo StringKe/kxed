@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod adapters;
 pub mod graph;
 
 use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskMode, TaskOptions, TaskSpec, TaskStatus};

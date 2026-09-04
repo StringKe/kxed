@@ -53,18 +53,18 @@ fn occurrence_total(metrics: &str, outcome: &str) -> u64 {
         .unwrap_or_else(|_| panic!("non-numeric value for `{needle}` in metrics output"))
 }
 
-/// 瞬时 admission 失败：`scheduled_items` 只放一个名额，用远期 `submit_after` 占住它，
+/// 容量类 admission 失败：`scheduled_items` 只放一个名额，用远期 `submit_after` 占住它，
 /// cron 第一次 occurrence 因此在 `admission_deadline` 内 `AdmissionTimeout`。断言 schedule
-/// 保持 active、`outcome="skipped"` 从 0 变 1（cursor 推进 vs 原地重试的区分见 cron.rs 内单测）。
+/// 保持 active、`outcome="deferred"` 自增而 `skipped` 不动：容量满不丢 occurrence。
 #[tokio::test(start_paused = true)]
-async fn transient_admission_failure_skips_and_advances_next_due() {
+async fn admission_timeout_defers_the_occurrence() {
     let mut limits = settings();
     limits.scheduled_items = 1;
     limits.admission_deadline = Duration::from_millis(50);
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<EchoTask>().unwrap();
 
-    assert_eq!(occurrence_total(&service.render_metrics(), "skipped"), 0);
+    assert_eq!(occurrence_total(&service.render_metrics(), "deferred"), 0);
 
     let blocker = service
         .submit_after(EchoTask(vec![9]), Duration::from_secs(60), options(128))
@@ -80,7 +80,15 @@ async fn transient_admission_failure_skips_and_advances_next_due() {
     tokio::time::advance(Duration::from_millis(100)).await;
     settle().await;
 
-    assert_eq!(occurrence_total(&service.render_metrics(), "skipped"), 1);
+    assert!(
+        occurrence_total(&service.render_metrics(), "deferred") >= 1,
+        "an admission timeout must defer the occurrence, not drop it"
+    );
+    assert_eq!(
+        occurrence_total(&service.render_metrics(), "skipped"),
+        0,
+        "capacity pressure must not advance the cursor past the occurrence"
+    );
     assert!(
         cron.occurrences(CronOccurrenceCursor::Start, 32)
             .await
@@ -131,11 +139,10 @@ async fn permanent_admission_failure_deactivates_schedule() {
     service.shutdown().await.unwrap();
 }
 
-/// occurrence 槽位耗尽只能跳过这一次触发。在槽位上挂起会顶死 engine 里唯一的
-/// in-flight cron admission，把所有 schedule 的触发、cursor 推进与归属翻转检测
-/// 一起冻住，而占住槽位的那个 occurrence 可能要跑很久。
+/// occurrence 槽位耗尽时保住 cursor 退避重试：既不能在槽位上挂起（会冻住所有
+/// schedule 的触发与归属翻转检测），也不能推进 cursor 丢掉这次 occurrence。
 #[tokio::test(start_paused = true)]
-async fn a_saturated_occurrence_slot_skips_instead_of_freezing_the_cron_loop() {
+async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
     let mut limits = settings();
     limits.cron_occurrences = 1;
     let service = TaskService::new(limits).unwrap();
@@ -156,25 +163,31 @@ async fn a_saturated_occurrence_slot_skips_instead_of_freezing_the_cron_loop() {
 
     tokio::time::advance(Duration::from_secs(1)).await;
     settle().await;
+    let admitted = blocking
+        .occurrences(CronOccurrenceCursor::Start, 32)
+        .await
+        .unwrap();
     assert_eq!(
-        blocking
-            .occurrences(CronOccurrenceCursor::Start, 32)
-            .await
-            .unwrap()
-            .len(),
+        admitted.len(),
         1,
         "第一次触发必须拿到唯一的 occurrence 槽位并挂在 handler 里"
     );
+    let held_millis = admitted[0].occurrence_id().scheduled_unix_millis() + 1_000;
 
-    let before = occurrence_total(&service.render_metrics(), "skipped");
+    let before = occurrence_total(&service.render_metrics(), "deferred");
     for _ in 0..2 {
         tokio::time::advance(Duration::from_secs(1)).await;
         settle().await;
     }
 
     assert!(
-        occurrence_total(&service.render_metrics(), "skipped") >= before + 2,
-        "槽位被占满时每个 due instant 都要跳过，而不是停在原地等槽位"
+        occurrence_total(&service.render_metrics(), "deferred") >= before + 2,
+        "槽位被占满时必须退避重试，而不是挂在槽位上"
+    );
+    assert_eq!(
+        occurrence_total(&service.render_metrics(), "skipped"),
+        0,
+        "槽位争用不得让 cursor 越过这次 occurrence"
     );
     let echo = service
         .submit(EchoTask(vec![5]), InstanceTrigger::Now, options(128))
@@ -185,6 +198,33 @@ async fn a_saturated_occurrence_slot_skips_instead_of_freezing_the_cron_loop() {
         echo.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![5]),
         "cron 侧的槽位争用不得阻塞调度器主循环"
+    );
+
+    // occurrence 槽位随结果 TTL 一起释放，所以要先放行 handler 再把虚拟时钟推过
+    // result_ttl；被 hold 的那一秒必须原样被接纳，而不是被 cursor 跳过。
+    gate(9_300).notify_waiters();
+    let mut resumed = None;
+    for _ in 0..12 {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        settle().await;
+        resumed = blocking
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|occurrence| occurrence.occurrence_id().scheduled_unix_millis() == held_millis);
+        if resumed.is_some() {
+            break;
+        }
+    }
+    assert!(
+        resumed.is_some(),
+        "被 hold 的 occurrence 必须在槽位释放后按原定 instant 真正跑起来"
+    );
+    assert_eq!(
+        occurrence_total(&service.render_metrics(), "skipped"),
+        0,
+        "整个退避过程不得产生任何 skipped occurrence"
     );
 
     gate(9_300).notify_waiters();

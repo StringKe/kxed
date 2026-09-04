@@ -7,6 +7,11 @@ const UID: &[u8] = b"event-boundary-user";
 const TOPIC: &str = "event-boundary-topic";
 static EVENT_HITS: AtomicUsize = AtomicUsize::new(0);
 
+/// 跨进程 Event 帧的 identity 加 version 信封占同一个帧预算，`emit` 的 body 上限
+/// 因此收窄为 `MAX_TCP_PAYLOAD - 13 - identity.len()`；push 与 broadcast 的 codec id
+/// 在 Fabric header 上，不占 payload，仍携带完整 `MAX_TCP_PAYLOAD` body。
+const EVENT_ENVELOPE_HEAD: usize = 13;
+
 #[event]
 #[derive(Clone)]
 struct BoundaryEvent {
@@ -51,10 +56,14 @@ async fn assert_no_frame(stream: &mut tokio::net::TcpStream) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn event_body_boundary_is_atomic_for_emit_push_and_broadcast() {
+async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broadcast() {
     EVENT_HITS.store(0, Ordering::Release);
     let exact = event_with_postcard_len(kxed::MAX_TCP_PAYLOAD);
     let oversized = event_with_postcard_len(kxed::MAX_TCP_PAYLOAD + 1);
+    let emit_limit =
+        kxed::MAX_TCP_PAYLOAD - EVENT_ENVELOPE_HEAD - <BoundaryEvent as Event>::IDENTITY.len();
+    let emit_exact = event_with_postcard_len(emit_limit);
+    let emit_oversized = event_with_postcard_len(emit_limit + 1);
     let running = App::new()
         .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
         .http_bind("127.0.0.1:0".parse().unwrap())
@@ -74,16 +83,17 @@ async fn event_body_boundary_is_atomic_for_emit_push_and_broadcast() {
     assert_eq!(read_frame(&mut stream).await, b"ready");
     let app = running.app_ctx();
 
-    exact.clone().emit().expect("64KiB Event emit");
-    tokio::time::timeout(Duration::from_secs(1), async {
+    emit_exact.emit().expect("满额 Event emit");
+    tokio::time::timeout(Duration::from_secs(30), async {
         while EVENT_HITS.load(Ordering::Acquire) == 0 {
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await
     .expect("Event handler");
     let hit = EVENT_HITS.load(Ordering::Acquire);
-    assert_eq!(oversized.clone().emit(), Err(Reject::TooLarge));
+    assert_eq!(emit_oversized.emit(), Err(Reject::TooLarge));
+    assert_eq!(exact.clone().emit(), Err(Reject::TooLarge));
     tokio::task::yield_now().await;
     assert_eq!(EVENT_HITS.load(Ordering::Acquire), hit);
 

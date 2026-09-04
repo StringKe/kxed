@@ -45,6 +45,7 @@ async fn two_node_gossip_session() {
     let fab = a.cluster_advertise().expect("fab a");
     let mut cb = FabricConfig::with_ephemeral_ports().unwrap();
     cb.seeds = vec![g.to_string()];
+    cb.placement_quorum = 2;
     let b = FabricHandle::boot(cb, hb).await.expect("boot b");
     let mut ok = false;
     for _ in 0..50 {

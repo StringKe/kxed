@@ -66,10 +66,14 @@ impl PresenceRuntime {
     pub(crate) fn apply_put_value(&self, put: Put) -> Result<(), Reject> {
         let _apply = self.apply.lock();
         let node = NodeId(put.node);
+        let uid = put.uid.clone();
         self.observe_sequence(put.seq);
-        self.accept_event(node, put.generation, put.seq, || {
+        let accepted = self.accept_event(node, put.generation, put.seq, || {
             self.fabric.presence().put(put.uid, node, put.seq)
         })?;
+        if accepted {
+            self.preempt_for_owner(&uid, node);
+        }
         Ok(())
     }
 
@@ -82,6 +86,20 @@ impl PresenceRuntime {
             Ok(())
         })?;
         Ok(())
+    }
+
+    /// 让测试可以构造「Begin 已到、owner 随后消失」的窗口，而不必放宽 pending_syncs 的可见性。
+    #[cfg(test)]
+    pub(crate) fn seed_pending_sync(&self, node: NodeId, generation: u64, revision: u64) {
+        self.pending_syncs.lock().insert(
+            node,
+            PendingSync {
+                generation,
+                revision,
+                expected: 1,
+                seen: 0,
+            },
+        );
     }
 
     pub(crate) fn apply_sync_frame(&self, frame: SyncFrame) -> Result<(), Reject> {
@@ -137,6 +155,12 @@ impl PresenceRuntime {
                 seq,
             } => {
                 let node = NodeId(node);
+                // owner 已死或已换代时，mailbox 里排队的 Entry 不得把它的路由重建回来；
+                // 返回 Ok 与同 snapshot 的 Begin/End/Empty 早退一致，不触发 recovery 风暴。
+                if self.live_generation(node) != Some(generation) {
+                    self.pending_syncs.lock().remove(&node);
+                    return Ok(());
+                }
                 if self
                     .owner_versions
                     .lock()
@@ -160,6 +184,7 @@ impl PresenceRuntime {
                     self.request_recovery();
                     return Err(Reject::Busy);
                 }
+                let preempted = uid.clone();
                 if let Err(reject) = self
                     .fabric
                     .presence()
@@ -170,6 +195,8 @@ impl PresenceRuntime {
                     return Err(reject);
                 }
                 state.seen += 1;
+                drop(pending);
+                self.preempt_for_owner(&preempted, node);
             }
             SyncFrame::End {
                 node,

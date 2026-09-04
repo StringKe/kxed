@@ -116,9 +116,51 @@ pub(crate) fn config_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeCon
     RuntimeConfig::from_repository(loader.load().unwrap()).unwrap()
 }
 
-/// 脚本化 owner：按 op 记录收到的请求并返回罐头 LwReply。
+/// 脚本化 owner：按 op 记录收到的请求并返回罐头 LwReply。`script` 允许用例
+/// 覆盖单个 op 的回复元数据与 body，用来断言接入节点对 owner 结论的处置。
 pub(crate) struct ScriptedOwner {
     pub(crate) seen: Mutex<Vec<&'static str>>,
+    pub(crate) script: Mutex<Vec<(&'static str, String, String)>>,
+}
+
+impl ScriptedOwner {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            seen: Mutex::new(Vec::new()),
+            script: Mutex::new(Vec::new()),
+        })
+    }
+
+    pub(crate) fn with_reply(
+        self: Arc<Self>,
+        op: &'static str,
+        metadata: &str,
+        body: &str,
+    ) -> Arc<Self> {
+        self.script
+            .lock()
+            .unwrap()
+            .push((op, metadata.to_string(), body.to_string()));
+        self
+    }
+
+    pub(crate) fn count(&self, op: &str) -> usize {
+        self.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|seen| **seen == op)
+            .count()
+    }
+
+    fn scripted(&self, op: &str) -> Option<(String, String)> {
+        self.script
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(name, _, _)| *name == op)
+            .map(|(_, metadata, body)| (metadata.clone(), body.clone()))
+    }
 }
 
 impl MailboxHandler for ScriptedOwner {
@@ -166,6 +208,11 @@ impl MailboxHandler for ScriptedOwner {
             "Other"
         };
         self.seen.lock().unwrap().push(op);
+        if let Some((metadata, body)) = self.scripted(op) {
+            return Box::pin(async move {
+                ReplyParts::segmented(Bytes::from(metadata), Bytes::from(body))
+            });
+        }
         let body: &[u8] = if op == "UploadAuth" {
             br#"{"ticket":7}"#
         } else {
@@ -200,6 +247,10 @@ pub(crate) fn upload_request(page: &str, body: &str) -> String {
 }
 
 pub(crate) async fn peer_fabric(node: u128) -> FabricHandle {
+    peer_fabric_with(node, ScriptedOwner::new()).await
+}
+
+pub(crate) async fn peer_fabric_with(node: u128, handler: Arc<ScriptedOwner>) -> FabricHandle {
     let cluster_addr = ephemeral_loopback();
     let gossip_addr = ephemeral_loopback();
     let config = FabricConfig {
@@ -213,17 +264,50 @@ pub(crate) async fn peer_fabric(node: u128) -> FabricHandle {
         gossip_advertise: gossip_addr,
         seeds: vec![],
         placement_quorum: 1,
+        retire_deadline: std::time::Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
+        detector: Default::default(),
     };
-    FabricHandle::boot(
-        config,
-        Arc::new(ScriptedOwner {
-            seen: Mutex::new(Vec::new()),
-        }),
-    )
-    .await
-    .expect("peer boot")
+    FabricHandle::boot(config, handler)
+        .await
+        .expect("peer boot")
+}
+
+/// mesh session 在 membership 收敛之后还要再建一次连接：收敛即发 ask 会随机
+/// 撞上 PeerDead/NoRoute，重试对只读请求安全，PeerDead 的合同就是未送达。
+pub(crate) async fn ask_until_ready(
+    peer: &FabricHandle,
+    dest: NodeId,
+    kind: u16,
+    header: Bytes,
+    payload: Bytes,
+) -> ReplyParts {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    let mut last = String::new();
+    while tokio::time::Instant::now() < deadline {
+        match peer
+            .ask_segmented(
+                kxed_fabric::Dest::Node(dest),
+                kind,
+                header.clone(),
+                payload.clone(),
+                Duration::from_secs(5),
+            )
+            .await
+        {
+            Ok(reply) => return reply,
+            Err(
+                error @ (kxed_fabric::AskErr::PeerDead
+                | kxed_fabric::AskErr::Busy
+                | kxed_fabric::AskErr::Overloaded
+                | kxed_fabric::AskErr::NoRoute),
+            ) => last = format!("{error:?}"),
+            Err(error) => panic!("owner answered with an unexpected failure: {error:?}"),
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("owner never answered within 30s, last mesh error was {last}");
 }
 
 pub(crate) async fn start_app(
@@ -240,7 +324,7 @@ pub(crate) async fn start_app(
 }
 
 pub(crate) async fn wait_convergence(peer: &FabricHandle) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {
         if peer.live_nodes().len() == 2 && peer.placement_agreement().holds() {
             return;

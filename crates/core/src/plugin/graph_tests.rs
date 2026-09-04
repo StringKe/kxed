@@ -61,3 +61,26 @@ fn duplicate_capability_provider_is_rejected() {
         Err(PluginError::DuplicateCapability { .. })
     ));
 }
+
+struct LatePlugin;
+
+impl Plugin for LatePlugin {}
+
+#[test]
+fn ordered_after_edges_beat_registration_order() {
+    let mut late = PluginRegistry::new();
+    late.try_register(LatePlugin).unwrap();
+    late.add_ordered_after(&[PluginId::of::<DatabasePlugin>()]);
+    let mut registry = PluginRegistry::new();
+    registry.try_register(LatePlugin).unwrap();
+    let (baseline, _) = registry.into_parts();
+    assert_eq!(resolve_graph(&baseline).unwrap(), vec![0]);
+
+    let mut registry = PluginRegistry::new();
+    registry.extend(late);
+    registry.try_register(DatabasePlugin).unwrap();
+    let (plugins, errors) = registry.into_parts();
+    assert!(errors.is_empty());
+
+    assert_eq!(resolve_graph(&plugins).unwrap(), vec![1, 0]);
+}

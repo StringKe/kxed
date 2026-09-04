@@ -26,13 +26,21 @@ impl TaskService {
     /// 再走本机 Task admission（ready + result + running 三项预算），
     /// 最后按源端给出的 identity 重建 `TaskContext` 执行。
     pub async fn accept_remote_execution(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
-        let request: RemoteExecuteRequest =
-            crate::codec::decode_bounded(&wire).map_err(|_| TaskSubmitError::Serialization)?;
+        let request: RemoteExecuteRequest = crate::codec::decode_optional_tail(&wire)
+            .map_err(|_| TaskSubmitError::Serialization)?;
         let reply = match self.execute_remote_request(request).await {
             Ok(reply) => reply,
             Err(rejection) => RemoteExecuteReply::Rejected(rejection),
         };
+        // handler 已经执行过时结果编不下也必须回一个结构化 reply：回 handler
+        // error 会让 coordinator 判成「从未尝试」并在同一 attempt 内本机重跑。
         crate::codec::encode_bounded(&reply, MAX_REMOTE_ENCODED_BYTES)
+            .or_else(|_| {
+                crate::codec::encode_bounded(
+                    &RemoteExecuteReply::ResultTooLarge,
+                    MAX_REMOTE_ENCODED_BYTES,
+                )
+            })
             .map_err(|_| TaskSubmitError::Serialization)
     }
 
@@ -53,34 +61,77 @@ impl TaskService {
         let token = CancellationToken::new();
         let context = remote_context(&request, token.clone());
         let guard = CancelOnDrop(token);
-        let execution = run_isolated(runner, request.payload, context, result_limit, admission);
+        let budget = remote_budget(&request, shared.settings.remote_execute_deadline);
+        let execution = run_isolated(
+            &shared,
+            RemoteExecution {
+                runner,
+                payload: request.payload,
+                context,
+                result_limit,
+                admission,
+                budget,
+            },
+        );
         let reply = execution.await;
         drop(guard);
         Ok(reply)
     }
 }
 
-/// handler 在独立 task 里跑，配额随它一起移动：ask future 被 drop 之后
-/// handler 仍然可以观测取消并自己收尾，期间占用的额度不会提前归还。
-fn run_isolated(
+struct RemoteExecution {
     runner: Arc<dyn ErasedRunner>,
     payload: Bytes,
     context: TaskContext,
     result_limit: usize,
     admission: RemoteAdmission,
+    budget: Duration,
+}
+
+/// coordinator 给出的 context deadline 是远端兜底时限的第一来源；没有它才用
+/// `remote_execute_deadline`。缺了兜底，coordinator 失联后 handler 会 detach
+/// 并长期占住 ready/result/running 三份额度。
+fn remote_budget(request: &RemoteExecuteRequest, default: Duration) -> Duration {
+    let Some(deadline) = request
+        .context_deadline_unix_millis
+        .and_then(system_time_from_millis)
+    else {
+        return default;
+    };
+    deadline
+        .duration_since(SystemTime::now())
+        .unwrap_or_default()
+}
+
+/// handler 在独立 task 里跑，配额随它一起移动：ask future 被 drop 之后
+/// handler 仍然可以观测取消并自己收尾，期间占用的额度不会提前归还。
+/// abort handle 登记进 `RuntimeShared`，shutdown 因此有硬上界而不是只能等它自愿退出。
+fn run_isolated(
+    shared: &Arc<RuntimeShared>,
+    execution: RemoteExecution,
 ) -> impl std::future::Future<Output = RemoteExecuteReply> {
+    let RemoteExecution {
+        runner,
+        payload,
+        context,
+        result_limit,
+        admission,
+        budget,
+    } = execution;
     let handle = tokio::spawn(async move {
         let _admission = admission;
-        AssertUnwindSafe(runner.execute_normal(payload, context, result_limit))
-            .catch_unwind()
-            .await
+        let work =
+            AssertUnwindSafe(runner.execute_normal(payload, context, result_limit)).catch_unwind();
+        tokio::time::timeout(budget, work).await
     });
+    shared.track_remote_task(handle.abort_handle());
     async move {
         match handle.await {
-            Ok(Ok(execution)) => reply_for(execution),
-            Ok(Err(_)) => RemoteExecuteReply::Panic,
+            Ok(Ok(Ok(execution))) => reply_for(execution),
+            Ok(Ok(Err(_))) => RemoteExecuteReply::Panic,
+            Ok(Err(_)) => RemoteExecuteReply::Aborted,
             Err(error) if error.is_panic() => RemoteExecuteReply::Panic,
-            Err(_) => RemoteExecuteReply::Rejected(RemoteRejection::Closed),
+            Err(_) => RemoteExecuteReply::Aborted,
         }
     }
 }
@@ -150,6 +201,7 @@ impl RuntimeShared {
             _payload: payload,
             _result: result,
             _running: running,
+            _inflight: crate::runtime::InflightGuard::new(self.inflight.clone(), self.idle.clone()),
         })
     }
 }

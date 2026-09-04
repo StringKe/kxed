@@ -30,6 +30,7 @@ pub struct CorsConfig {
     #[serde(default)]
     pub allow_origins: Vec<String>,
     pub allow_credentials: bool,
+    pub enforce_websocket_origin: bool,
 }
 
 #[derive(Clone, Deserialize)]
@@ -66,7 +67,8 @@ impl ConfigSection for SecurityConfig {
             },
             "cors": {
                 "allow_origins": [],
-                "allow_credentials": false
+                "allow_credentials": false,
+                "enforce_websocket_origin": false
             },
             "headers": {
                 "hsts": "max-age=31536000; includeSubDomains",
@@ -123,6 +125,11 @@ impl CorsConfig {
         if wildcard && self.allow_origins.len() != 1 {
             return Err(section_error(
                 "cors wildcard origin cannot be combined with explicit origins",
+            ));
+        }
+        if self.enforce_websocket_origin && (wildcard || self.allow_origins.is_empty()) {
+            return Err(section_error(
+                "cors.enforce_websocket_origin requires a non-wildcard cors.allow_origins list",
             ));
         }
         let mut unique = HashSet::with_capacity(self.allow_origins.len());

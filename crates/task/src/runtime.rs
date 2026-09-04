@@ -38,11 +38,35 @@ pub(crate) use engine::run_scheduler;
 use queues::{ReadyQueue, RetryQueue, ScheduledQueue};
 
 /// 远端执行在接收侧持有的三份额度：与本机 admission 同源，随 handler 的
-/// 真实寿命释放，而不是随 ask future 释放。
+/// 真实寿命释放，而不是随 ask future 释放。`_inflight` 让入站远端执行进入
+/// `drain_for` 的记账，否则 drain 会在 handler 仍在跑时立刻返回 Ok。
 pub(crate) struct RemoteAdmission {
     pub _payload: crate::capacity::CapacityLease,
     pub _result: crate::capacity::CapacityLease,
     pub _running: OwnedSemaphorePermit,
+    pub _inflight: InflightGuard,
+}
+
+/// `Entry` 之外的 inflight 记账：远端执行不创建 `Entry`，靠这个 guard
+/// 与 `Entry::new` / `Drop` 用同一个计数器和 idle 通知。
+pub(crate) struct InflightGuard {
+    inflight: Arc<AtomicUsize>,
+    idle: Arc<Notify>,
+}
+
+impl InflightGuard {
+    pub fn new(inflight: Arc<AtomicUsize>, idle: Arc<Notify>) -> Self {
+        inflight.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        Self { inflight, idle }
+    }
+}
+
+impl Drop for InflightGuard {
+    fn drop(&mut self) {
+        self.inflight
+            .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+        self.idle.notify_waiters();
+    }
 }
 
 pub(crate) enum Execution {
@@ -88,6 +112,9 @@ pub(crate) struct RuntimeShared {
     /// 没有它，入站 `KIND_TASK_EXECUTE` 只受 fabric 进程级 ask 槽约束，
     /// 与配置的 `tasks.concurrency` 完全脱钩。
     pub remote_running: Arc<Semaphore>,
+    /// 在飞入站远端执行的 abort handle。数量受 `remote_running` 约束，
+    /// 登记时顺手剔除已结束项，因此不会无界增长。
+    remote_tasks: Mutex<Vec<tokio::task::AbortHandle>>,
     /// `drain_for` 记下的绝对窗口：调度器据它区分「窗口内还能跑完的定时项」
     /// 与「无论如何都跑不完、只能就地取消的定时项」。
     drain_deadline: Mutex<Option<Instant>>,
@@ -99,7 +126,9 @@ impl RuntimeShared {
         adapter: Arc<dyn TaskRouteAdapter>,
         cron_placement: Arc<dyn CronPlacement>,
     ) -> Arc<Self> {
-        let running_concurrency = settings.running_concurrency;
+        let remote_concurrency = settings
+            .remote_running_concurrency
+            .unwrap_or(settings.running_concurrency);
         Arc::new(Self {
             ready_pool: CapacityPool::new(settings.ready_items, settings.ready_bytes),
             scheduled_pool: CapacityPool::new(settings.scheduled_items, settings.scheduled_bytes),
@@ -144,9 +173,32 @@ impl RuntimeShared {
             graph_order: Mutex::new(VecDeque::new()),
             adapter,
             metrics: Arc::new(TaskMetrics::default()),
-            remote_running: Arc::new(Semaphore::new(running_concurrency)),
+            remote_running: Arc::new(Semaphore::new(remote_concurrency)),
+            remote_tasks: Mutex::new(Vec::new()),
             drain_deadline: Mutex::new(None),
         })
+    }
+
+    pub(crate) fn track_remote_task(&self, handle: tokio::task::AbortHandle) {
+        let mut tasks = self
+            .remote_tasks
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        tasks.retain(|task| !task.is_finished());
+        tasks.push(handle);
+    }
+
+    /// shutdown 的硬上界：协作取消与兜底 timeout 都指望 handler 自己让出，
+    /// 这里给出无论如何都会结束在飞远端执行的那一步。
+    pub(crate) fn abort_remote_tasks(&self) {
+        for task in std::mem::take(
+            &mut *self
+                .remote_tasks
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+        ) {
+            task.abort();
+        }
     }
 
     pub(crate) fn set_drain_deadline(&self, deadline: Instant) {
@@ -255,6 +307,8 @@ impl RuntimeShared {
         };
         self.idempotency
             .mark_terminal(entry.id, retention.generation, retention.expires);
+        self.metrics
+            .record_duration(Instant::now().saturating_duration_since(entry.admitted_at));
         self.metrics.record_terminal(entry.mode, status);
         true
     }

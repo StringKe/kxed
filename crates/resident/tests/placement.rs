@@ -6,8 +6,8 @@ use kxed_core::plugin::PluginManager;
 use kxed_fabric::placement::{hrw_winner, key_digest, view_digest};
 use kxed_fabric::{CountingHandler, FabricHandle, NodeId};
 use kxed_resident::{
-    Resident, ResidentCallError, ResidentCtx, ResidentFuture, ResidentId, ResidentPlugin,
-    ResidentService, ResidentSettings,
+    Resident, ResidentCallError, ResidentCallRetry, ResidentCtx, ResidentFuture, ResidentId,
+    ResidentPlugin, ResidentService, ResidentSettings,
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -115,6 +115,11 @@ fn fast_placement_settings() -> ResidentSettings {
     ResidentSettings {
         placement_lease_tick: Duration::from_millis(50),
         placement_lease_ttl: Duration::from_millis(200),
+        // 关掉框架重试：这些用例数的是准入判定本身，不是判定乘以重试次数。
+        call_retry: ResidentCallRetry {
+            attempts: 1,
+            ..ResidentCallRetry::default()
+        },
         ..ResidentSettings::default()
     }
 }

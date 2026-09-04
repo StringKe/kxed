@@ -119,6 +119,9 @@ impl RuntimeOwner {
     }
 
     pub(crate) async fn shutdown(mut self, runtime: Arc<Runtime>) -> Result<()> {
+        // APP_SLOT 保证进程内同时只有一个 App 占用 Fabric 的固定端口，必须持到 kernel 真正停机之后；
+        // PluginManager 自己的释放点在 shutdown_nodes 之后，那时 listener 还在关闭中。
+        let _app_guard = self.plugins_mut().take_app_guard();
         let plugin_result = self.plugins_mut().shutdown().await;
         runtime.end_operations();
         let deadline = Instant::now() + Duration::from_secs(3);

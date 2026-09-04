@@ -2,16 +2,17 @@
 
 mod admission;
 mod hardening;
+mod streams;
 mod support;
+mod uploads;
 
 use kxed::plugins::livewire::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivewirePlugin,
-    MountContext, RenderContext, UploadHandler, UploadedFile,
+    MountContext, RenderContext,
 };
-use std::sync::{Arc, Mutex};
 use support::{
-    config_with, event_body, get_metrics, metric_value, mount_page, peer_fabric, peer_tag,
-    post_message, remount_body, request, upload_request, wait_convergence,
+    ask_until_ready, config_with, event_body, get_metrics, metric_value, mount_page, peer_fabric,
+    peer_tag, post_message, remount_body, wait_convergence,
 };
 
 struct ForwardPage;
@@ -235,16 +236,14 @@ async fn owner_side_inbound_serves_render_over_the_mesh() {
 
     let header = r#"{"version":1,"epoch":[0,0,0,0,0,0,0,0],"op":"Render","channel":0,"subject":null,"tenant":null}"#;
     let payload = r#"{"path":"/forward","query":null,"session":null}"#;
-    let reply = peer
-        .ask_segmented(
-            kxed_fabric::Dest::Node(app_node),
-            kxed_fabric::KIND_LIVEWIRE,
-            bytes::Bytes::from(header),
-            bytes::Bytes::from(payload),
-            std::time::Duration::from_secs(5),
-        )
-        .await
-        .expect("owner answers the render ask");
+    let reply = ask_until_ready(
+        &peer,
+        app_node,
+        kxed_fabric::KIND_LIVEWIRE,
+        bytes::Bytes::from(header),
+        bytes::Bytes::from(payload),
+    )
+    .await;
     let (metadata, body) = reply.into_parts();
     let metadata = String::from_utf8(metadata.to_vec()).unwrap();
     let body = String::from_utf8(body.to_vec()).unwrap();
@@ -273,76 +272,6 @@ async fn forward_on_in_a_single_process_mints_pinned_tokens_but_stays_local() {
     assert_eq!(
         metric_value(&metrics, "kxed_livewire_locate_total{result=\"foreign\"}"),
         Some(0)
-    );
-    running.shutdown().await.unwrap();
-}
-
-fn plugin_with_upload_handler(handler: UploadHandler) -> LivewirePlugin {
-    LivewirePlugin::new()
-        .page("/forward", || ForwardPage)
-        .unwrap()
-        .upload_handler(handler)
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn foreign_upload_runs_the_handler_locally_and_commits_with_the_owner() {
-    let writes: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-    let peer = peer_fabric(0xBEEF).await;
-    let seed = peer.gossip_advertise().unwrap().to_string();
-    let handler_writes = writes.clone();
-    let running = support::start_app(
-        config_with(&[
-            ("fabric.seeds", serde_json::json!([seed])),
-            ("fabric.placement.quorum", serde_json::json!(2)),
-        ]),
-        plugin_with_upload_handler(UploadHandler::new(move |request| {
-            let writes = handler_writes.clone();
-            async move {
-                writes.lock().unwrap().push(request.name.clone());
-                Ok(UploadedFile {
-                    token: "shared/object".to_string(),
-                    name: request.name,
-                    content_type: request.content_type,
-                    size: request.bytes.len() as u64,
-                })
-            }
-        })),
-    )
-    .await;
-
-    let foreign_page = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
-    let body = "png-bytes";
-    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
-    let response = loop {
-        let response = request(running.http, &upload_request(&foreign_page, body)).await;
-        if response.status == 200 {
-            break response;
-        }
-        assert_eq!(response.status, 503, "unconverged cluster stays retryable");
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "cluster did not converge"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    };
-    assert!(
-        response.body.contains("\"token\":\"shared/object\""),
-        "{}",
-        response.body
-    );
-    assert_eq!(*writes.lock().unwrap(), vec!["avatar.png".to_string()]);
-    let metrics = get_metrics(running.http).await;
-    assert!(
-        metric_value(
-            &metrics,
-            "kxed_livewire_forward_total{op=\"upload_auth\",outcome=\"ok\"}"
-        ) >= Some(1)
-    );
-    assert!(
-        metric_value(
-            &metrics,
-            "kxed_livewire_forward_total{op=\"upload_commit\",outcome=\"ok\"}"
-        ) >= Some(1)
     );
     running.shutdown().await.unwrap();
 }

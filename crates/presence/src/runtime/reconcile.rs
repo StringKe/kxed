@@ -11,14 +11,32 @@ impl PresenceRuntime {
     }
 
     fn prune_remote_state(&self, live: &HashMap<NodeId, u64>) {
+        let local = self.fabric.local_id();
+        let mut departed = Vec::new();
+        let stale = |node: &NodeId, generation: u64| {
+            *node != local && !live.get(node).is_some_and(|current| *current == generation)
+        };
         self.owner_versions.lock().retain(|node, version| {
+            if stale(node, version.generation) {
+                departed.push(*node);
+            }
             live.get(node)
                 .is_some_and(|generation| *generation == version.generation)
         });
         self.pending_syncs.lock().retain(|node, pending| {
+            if stale(node, pending.generation) {
+                departed.push(*node);
+            }
             live.get(node)
                 .is_some_and(|generation| *generation == pending.generation)
         });
+        departed.sort_unstable();
+        departed.dedup();
+        // Entry 守卫与节点判死之间有一个 mailbox 排队窗口，窗口内被重建的路由在这里兜底清掉，
+        // 否则死 owner 的路由再无清理来源，push 会恒 NoRoute 且不再走收敛广播。
+        for node in departed {
+            self.fabric.presence().evict_node(node);
+        }
     }
 
     /// snapshot 收尾的 stale route 清扫在这里分批执行，因此不占用 Fabric session reader。

@@ -4,6 +4,10 @@ static TOPIC_POSTCARD_SERIALIZES: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 static TOPIC_WIRE_PROBE_TEST: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// 手写 `impl Event` 的探针没有 `#[event]` 生成的版本来源，这些探针只验证
+/// 编解码与广播路径，用首个版本即可，不随业务事件抬升。
+const PROBE_VERSION: u32 = 1;
+
 struct TopicWireProbe;
 
 impl Serialize for TopicWireProbe {
@@ -23,6 +27,7 @@ impl Serialize for TopicWireProbe {
 impl Event for TopicWireProbe {
     const IDENTITY: &'static str = "kxed::tests::TopicWireProbe";
     const KIND: &'static str = "TopicWireProbe";
+    const VERSION: u32 = PROBE_VERSION;
 }
 
 static RETAINED_POSTCARD_BODY: [u8; 60 * 1024] = [7; 60 * 1024];
@@ -45,6 +50,7 @@ impl Serialize for RetainedBudgetProbe {
 impl Event for RetainedBudgetProbe {
     const IDENTITY: &'static str = "kxed::tests::RetainedBudgetProbe";
     const KIND: &'static str = "RetainedBudgetProbe";
+    const VERSION: u32 = PROBE_VERSION;
 }
 
 #[derive(Serialize)]
@@ -53,6 +59,7 @@ struct BroadcastProbe;
 impl Event for BroadcastProbe {
     const IDENTITY: &'static str = "kxed::tests::BroadcastProbe";
     const KIND: &'static str = "BroadcastProbe";
+    const VERSION: u32 = PROBE_VERSION;
 }
 
 #[event]

@@ -61,6 +61,19 @@ impl PluginManager {
         Ok(self)
     }
 
+    /// 把 registry 中的 Plugin 追加到同一个 graph，并给每个条目补上对 `after` 的软顺序边。
+    /// composition root 用它表达「这批 plugin 必须排在框架默认 plugin 之后」，
+    /// 而不是依赖注册下标在拓扑排序里打破平局。
+    #[doc(hidden)]
+    pub fn register_all_after(
+        &mut self,
+        mut registry: PluginRegistry,
+        after: Vec<super::PluginId>,
+    ) -> PluginResult<&mut Self> {
+        registry.add_ordered_after(&after);
+        self.register_all(registry)
+    }
+
     #[doc(hidden)]
     pub fn registered_ids(&self) -> PluginResult<Vec<super::PluginId>> {
         self.ensure(ManagerState::Registering, "inspect registrations")?;
@@ -69,6 +82,13 @@ impl PluginManager {
             .as_ref()
             .expect("registry exists while registering")
             .ids())
+    }
+
+    /// 交出 APP_SLOT guard，让调用方把它持有到 Fabric 真正停机之后。
+    /// manager 自己的释放点在 shutdown_nodes 之后，那时固定端口的 listener 还在关闭中。
+    #[doc(hidden)]
+    pub fn take_app_guard(&mut self) -> Option<OwnedMutexGuard<()>> {
+        self.app_guard.take()
     }
 
     #[doc(hidden)]

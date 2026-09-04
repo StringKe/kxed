@@ -6,6 +6,7 @@ use crate::{
     RuntimeTask, SealedHttpPipeline,
 };
 use axum::http::StatusCode;
+use axum::response::IntoResponse;
 use std::net::SocketAddr;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
@@ -76,13 +77,16 @@ impl TransportPlugin {
             separate_ws,
             self.public_enabled,
         )?;
-        self.spawn_http(
-            runtime.clone(),
-            http_listener,
-            track_http_requests(http_router, runtime.clone()),
-        );
+        let public_router = track_http_requests(http_router, runtime.clone());
+        let public_router = if separate_mgmt && self.public_enabled {
+            isolate_operations_paths(public_router)
+        } else {
+            reserve_probe_capacity(public_router, runtime.clone())
+        };
+        self.spawn_http(runtime.clone(), http_listener, public_router);
         if let Some((mgmt_listener, _)) = management_listener {
             let router = track_http_requests(health, runtime.clone());
+            let router = reserve_probe_capacity(router, runtime.clone());
             self.spawn_management(runtime.clone(), mgmt_listener, router);
         }
         self.spawn_websocket(
@@ -128,6 +132,9 @@ impl TransportPlugin {
                 router.expect("separate WebSocket router was built"),
                 runtime.clone(),
             );
+            // 独立 WebSocket 端口从不提供 operations 端点，但准入按路径分类：不挡住这三个路径，
+            // 打向它的 GET /metrics 照样能吃掉 health 端口的 operations 预算。
+            let router = isolate_operations_paths(router);
             self.spawn_http(runtime, listener, router);
             Some(addr)
         } else if self.public_enabled && has_routes {
@@ -192,6 +199,40 @@ impl TransportPlugin {
     }
 }
 
+/// management 端口分离时 operations 端点只由它提供。公网 listener 必须在准入之前就把三个保留
+/// 路径挡掉，否则慢读的 GET /metrics 仍会耗尽与 management 共享的 operations 信号量，
+/// 让 9090 上的 /readyz 直接 503，文档承诺的端口隔离形同虚设。
+fn isolate_operations_paths(router: AxumRouter) -> AxumRouter {
+    router.layer(axum::middleware::from_fn(
+        |request: axum::extract::Request, next: axum::middleware::Next| async move {
+            if matches!(request.uri().path(), "/healthz" | "/readyz" | "/metrics") {
+                return StatusCode::NOT_FOUND.into_response();
+            }
+            next.run(request).await
+        },
+    ))
+}
+
+/// scrape 与探针共用 operations 预算，而 permit 挂在响应体上由客户端读完才释放。
+/// 超额的 GET /metrics 必须在拿 permit 之前就被判掉，否则 503 响应自己也会占住一份预算。
+fn reserve_probe_capacity(router: AxumRouter, runtime: Arc<Runtime>) -> AxumRouter {
+    router.layer(axum::middleware::from_fn(
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let runtime = runtime.clone();
+            async move {
+                if request.uri().path() == "/metrics" && !runtime.admits_metrics_scrape() {
+                    return (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "metrics scrape deferred to protect health probes",
+                    )
+                        .into_response();
+                }
+                next.run(request).await
+            }
+        },
+    ))
+}
+
 fn bound_operations(router: AxumRouter) -> AxumRouter {
     router
         .layer(TimeoutLayer::with_status_code(
@@ -223,6 +264,9 @@ fn merge_public_routes(
                 .then(|| mount_ws_routes(AxumRouter::new(), &router.ws, runtime.clone()));
             let graphs = pipeline.apply(PublicHttpGraphs::new(user_router, separate));
             let (user_router, separate) = graphs.into_parts();
+            // 保留路径必须在 transform 之后的最终 graph 上再验一次：management 分离时 health 是空
+            // router，merge 不再冲突，Plugin 的 http_transform 就能在公网端口占用 /metrics。
+            drop(reserved_path_guard().merge(user_router.clone()));
             if public_enabled {
                 (health.merge(user_router), separate)
             } else {
@@ -234,7 +278,7 @@ fn merge_public_routes(
     match route_graphs {
         Some(Ok(graphs)) => Ok(graphs),
         Some(Err(_)) => Err(PluginError::message(
-            "public HTTP route graph construction panicked: duplicate route path or invalid layer",
+            "public HTTP route graph construction panicked: duplicate route path or invalid layer, or a plugin transform claimed a reserved path",
         )),
         None => Err(PluginError::message(
             "route conflict: /healthz, /readyz, and /metrics are reserved by kxed",

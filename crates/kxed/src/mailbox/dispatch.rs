@@ -1,8 +1,10 @@
 use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, NodeCapabilities, Reject, Runtime};
 use axum::http::StatusCode;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -25,7 +27,72 @@ pub type DispatchCall = fn(Bytes) -> DispatchFut;
 pub struct DispatchReg {
     pub kind: u16,
     pub name: &'static str,
+    pub version: u32,
     pub call: DispatchCall,
+}
+
+/// 跨进程 dispatch 帧的信封。kind 只是 u16 路由号，滚动升级期两侧同一个 kind
+/// 可能对应不同的参数形状；identity 与 version 才能证明说的是同一个函数签名。
+#[doc(hidden)]
+#[derive(serde::Deserialize)]
+pub struct DispatchRequest {
+    pub identity: String,
+    pub version: u32,
+    pub payload: Bytes,
+}
+
+#[derive(serde::Serialize)]
+struct DispatchRequestRef<'a> {
+    identity: &'a str,
+    version: u32,
+    payload: &'a Bytes,
+}
+
+/// identity 与 version 不匹配的入站帧计数。固定低基数：一条无标签 counter，
+/// 带上 identity 或 kind 会让攻击者用伪造帧撑爆 metric 基数。
+static DISPATCH_SCHEMA_MISMATCH: AtomicU64 = AtomicU64::new(0);
+
+#[doc(hidden)]
+pub fn dispatch_request_bytes(
+    identity: &'static str,
+    version: u32,
+    payload: Bytes,
+) -> std::result::Result<Bytes, Reject> {
+    crate::postcard_bytes(&DispatchRequestRef {
+        identity,
+        version,
+        payload: &payload,
+    })
+}
+
+pub(crate) fn render_dispatch_metrics(output: &mut String) {
+    let _ = writeln!(output, "# TYPE kxed_dispatch_schema_mismatch_total counter");
+    let _ = writeln!(
+        output,
+        "kxed_dispatch_schema_mismatch_total {}",
+        DISPATCH_SCHEMA_MISMATCH.load(std::sync::atomic::Ordering::Relaxed)
+    );
+}
+
+/// 信封解不开、identity 或 version 对不上一律拒绝，绝不把字节交给 handler：
+/// 错解一份参数会让业务拿到一个从未被发送过的调用。
+pub(crate) fn invoke_dispatch(registration: &'static DispatchReg, frame: Bytes) -> DispatchFut {
+    let Some(request) = crate::postcard_from::<DispatchRequest>(&frame) else {
+        return schema_mismatch();
+    };
+    if request.identity != registration.name || request.version != registration.version {
+        return schema_mismatch();
+    }
+    (registration.call)(request.payload)
+}
+
+fn schema_mismatch() -> DispatchFut {
+    DISPATCH_SCHEMA_MISMATCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    Box::pin(async {
+        Err(AskHandlerError::from(Bytes::from_static(
+            b"dispatch schema mismatch",
+        )))
+    })
 }
 
 static DISPATCH_REGISTRY: LazyLock<HashMap<u16, &'static DispatchReg>> = LazyLock::new(|| {
@@ -201,7 +268,7 @@ async fn dispatch_local(kind: u16, payload: Bytes) -> std::result::Result<Bytes,
     let Some(registration) = dispatch_registration(kind) else {
         return Err(AppErr::message("no dispatch handler"));
     };
-    (registration.call)(payload)
+    invoke_dispatch(registration, payload)
         .await
         .map_err(|error| match error {
             AskHandlerError::Handler(bytes) => AppErr::message(String::from_utf8_lossy(&bytes)),

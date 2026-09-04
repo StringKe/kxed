@@ -14,7 +14,15 @@ const EVENT_SUBSCRIBER_BYTE_CAPACITY: usize = 1024 * 1024;
 const EVENT_PROCESS_BYTE_CAPACITY: usize = 64 * 1024 * 1024;
 
 pub(crate) type EventSubscribers = Arc<[EventSubscriber]>;
-type EventFanoutShard = Mutex<HashMap<&'static str, EventSubscribers>>;
+type EventFanoutShard = Mutex<HashMap<&'static str, EventRoute>>;
+
+/// 订阅者与它们声明的 schema version 放在同一条记录里：跨进程 accept 必须在
+/// 投递前用同一份视图判定版本，两份状态分开存会各自漂移。
+#[derive(Clone)]
+pub(crate) struct EventRoute {
+    pub(crate) version: u32,
+    pub(crate) subscribers: EventSubscribers,
+}
 
 enum EventByteLease {
     Exclusive { _permit: OwnedSemaphorePermit },
@@ -115,13 +123,14 @@ impl EventFanout {
         handlers: impl IntoIterator<Item = &'static EventOn>,
         metrics: Arc<EventMetrics>,
     ) -> (Self, Vec<SubscriberRunner>) {
-        let mut subscribers: HashMap<&'static str, Vec<EventSubscriber>> = HashMap::new();
+        let mut subscribers: HashMap<&'static str, (u32, Vec<EventSubscriber>)> = HashMap::new();
         let mut runners = Vec::new();
         for handler in handlers {
             let (subscriber, receiver) = EventSubscriber::channel();
             subscribers
                 .entry(handler.identity)
-                .or_default()
+                .or_insert_with(|| (handler.version, Vec::new()))
+                .1
                 .push(subscriber);
             runners.push(SubscriberRunner {
                 handler,
@@ -133,18 +142,22 @@ impl EventFanout {
     }
 
     fn from_subscribers(
-        subscribers: HashMap<&'static str, Vec<EventSubscriber>>,
+        subscribers: HashMap<&'static str, (u32, Vec<EventSubscriber>)>,
         metrics: Arc<EventMetrics>,
     ) -> Self {
         let hash = std::collections::hash_map::RandomState::new();
         let shards: Box<[EventFanoutShard]> = (0..EVENT_FANOUT_SHARDS)
             .map(|_| Mutex::new(HashMap::new()))
             .collect();
-        for (identity, subscribers) in subscribers {
+        for (identity, (version, subscribers)) in subscribers {
             let index = hash.hash_one(identity) as usize % shards.len();
-            shards[index]
-                .lock()
-                .insert(identity, Arc::from(subscribers));
+            shards[index].lock().insert(
+                identity,
+                EventRoute {
+                    version,
+                    subscribers: Arc::from(subscribers),
+                },
+            );
         }
         Self {
             inner: Arc::new(EventFanoutRegistry {
@@ -156,14 +169,7 @@ impl EventFanout {
         }
     }
 
-    pub(crate) fn dispatch(&self, identity: &str, payload: Bytes) {
-        let Some(subscribers) = self.snapshot(identity) else {
-            return;
-        };
-        self.dispatch_snapshot(identity, subscribers, payload);
-    }
-
-    pub(crate) fn snapshot(&self, identity: &str) -> Option<EventSubscribers> {
+    pub(crate) fn route(&self, identity: &str) -> Option<EventRoute> {
         self.shard(identity).lock().get(identity).cloned()
     }
 
@@ -256,15 +262,23 @@ impl EventFanout {
             return;
         };
         let key = *key;
+        let version = current.version;
         let live = current
+            .subscribers
             .iter()
             .filter(|subscriber| !subscriber.is_closed())
             .cloned()
             .collect::<Vec<_>>();
         if live.is_empty() {
             shard.remove(identity);
-        } else if live.len() != current.len() {
-            shard.insert(key, Arc::from(live));
+        } else if live.len() != current.subscribers.len() {
+            shard.insert(
+                key,
+                EventRoute {
+                    version,
+                    subscribers: Arc::from(live),
+                },
+            );
         }
     }
 

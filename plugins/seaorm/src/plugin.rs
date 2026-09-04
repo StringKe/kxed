@@ -1,3 +1,4 @@
+use crate::health::{probe, HealthGate, HealthVerdict};
 use crate::DatabaseConfig;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginReady, PluginResult,
@@ -62,16 +63,20 @@ impl Plugin for SeaOrmPlugin {
             let stop = ctx.stop_token();
             let interval = config.health_check_interval();
             let probe_timeout = config.health_check_timeout();
+            let mut gate = HealthGate::new(config.health_failure_threshold);
             ctx.spawn("database-health", async move {
                 loop {
+                    // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
+                    match gate.record(probe(&connection, probe_timeout).await.is_ok()) {
+                        Some(HealthVerdict::Ready) => health.ready(),
+                        Some(HealthVerdict::NotReady) => {
+                            health.not_ready_soft("database health check failed");
+                        }
+                        None => {}
+                    }
                     tokio::select! {
                         _ = stop.cancelled() => return Ok(()),
                         _ = sleep(interval) => {}
-                    }
-                    if probe(&connection, probe_timeout).await.is_ok() {
-                        health.ready();
-                    } else {
-                        health.not_ready("database health check failed");
                     }
                 }
             })
@@ -88,13 +93,6 @@ impl Plugin for SeaOrmPlugin {
     }
 }
 
-async fn probe(connection: &DatabaseConnection, duration: std::time::Duration) -> PluginResult {
-    timeout(duration, connection.ping())
-        .await
-        .map_err(|_| database_error("database health check timed out"))?
-        .map_err(|_| database_error("database health check failed"))
-}
-
 async fn close_connection(
     connection: &DatabaseConnection,
     duration: std::time::Duration,
@@ -105,6 +103,6 @@ async fn close_connection(
         .map_err(|_| database_error("database close failed"))
 }
 
-fn database_error(message: &'static str) -> kxed_core::plugin::PluginError {
+pub(crate) fn database_error(message: &'static str) -> kxed_core::plugin::PluginError {
     kxed_core::plugin::PluginError::message(message)
 }

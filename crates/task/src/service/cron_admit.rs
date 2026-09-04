@@ -76,7 +76,7 @@ impl TaskService {
             .read()
             .unwrap_or_else(|error| error.into_inner());
         self.check_cron_admission()?;
-        let record = self.inner.runtime.cron.insert(NewCronRecord {
+        let (record, fresh) = self.inner.runtime.cron.insert(NewCronRecord {
             id,
             kind: input.kind,
             identity: input.identity,
@@ -94,7 +94,7 @@ impl TaskService {
         });
         self.inner.runtime.notify.notify_one();
         drop(admission);
-        Ok((record, true))
+        Ok((record, fresh))
     }
 
     /// 新建成功后立刻向全部 scheduling 资格成员扇出一次模板。本进程没有
@@ -128,8 +128,8 @@ impl TaskService {
     /// `KIND_TASK_CRON_ADMIT` 的接收端：按本地注册表 fail-closed 校验声明，
     /// 再按内容派生 id 幂等落库。重复宣告因此不会消耗第二个 schedule slot。
     pub async fn accept_cron_admit(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
-        let request: CronAdmitRequest =
-            crate::codec::decode_bounded(&wire).map_err(|_| TaskSubmitError::Serialization)?;
+        let request: CronAdmitRequest = crate::codec::decode_optional_tail(&wire)
+            .map_err(|_| TaskSubmitError::Serialization)?;
         let reply = self.admit_cron_template(request).await;
         crate::codec::encode_bounded(&reply, MAX_REMOTE_ENCODED_BYTES)
             .map_err(|_| TaskSubmitError::Serialization)
@@ -188,6 +188,9 @@ fn wire_options(request: &CronAdmitRequest, max_result_bytes: usize) -> Option<T
     options = options.with_retry(request.retry);
     if let Some(key) = request.idempotency_key.clone() {
         options = options.with_idempotency_key(key);
+    }
+    if let Some(affinity) = request.affinity.clone() {
+        options = options.with_affinity(affinity);
     }
     options.validate_cron_wire().ok()?;
     Some(options)

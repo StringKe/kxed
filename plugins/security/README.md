@@ -20,6 +20,7 @@ kxed-plugin-security = "0.1"
 | `security.rate_limit.burst` | `200` | `1..=1000000` |
 | `security.cors.allow_origins` | `[]` | 最多 128 个 HTTP origin，每个最多 2048 bytes |
 | `security.cors.allow_credentials` | `false` | 不能与 wildcard origin 组合 |
+| `security.cors.enforce_websocket_origin` | `false` | 为 `true` 时要求 `allow_origins` 非空且非 wildcard |
 | `security.trusted_proxy.policy` | `disabled` | `disabled` 或 `forwarded_headers` |
 | `security.trusted_proxy.rate_key_buckets` | `4096` | `1..=65536` |
 
@@ -30,6 +31,8 @@ HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.hea
 ## HTTP graph
 
 Plugin 在 singleton `HttpStage::Security` 注册一次 transform，同时覆盖公开 HTTP 和独立 WebSocket upgrade graph。body limit、rate limit、timeout、CORS、response header 与 sensitive header marking 都在 startup 构建，请求热路径不扫描 plugin registry。
+
+`CorsLayer` 只决定响应头，不拒绝请求；浏览器的 WebSocket 握手根本不走 CORS，所以 `allow_origins` 本身不构成 upgrade 的来源门禁。打开 `security.cors.enforce_websocket_origin` 后，带 `Connection: Upgrade` 与 `Upgrade: websocket` 且 `Origin` 不在 allowlist 的请求在 CORS 之前直接返回 403；没有 `Origin` 头的非浏览器客户端与普通 HTTP 请求不受影响。保持关闭时，跨源 WebSocket 防护依赖 session cookie 的 `SameSite=strict` 或业务自己在 ws handler 里校验 `Origin`。
 
 operations graph 不经过该 transform。TLS termination、CSRF、OIDC 和全局 edge abuse control 不属于这个 package。
 

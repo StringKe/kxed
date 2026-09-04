@@ -9,11 +9,12 @@
 - `#[task]` 的 Normal、Map、MapReduce 与 Now、At、After、Cron
 - 有界 Map/MapReduce child 与按序 reduce
 - `#[event]` 和每进程 `#[on]`
+- `#[resident(tick = "1s")]` 的游戏房间实体、周期结算与放置亲和结算 Task
 - `#[local]` 显式本机 handler
 - `ConfigRepository`、Security、Session、Cache、SeaORM 和可选 Redis plugin
 - 应用指标追加到核心 `/metrics`
 
-这个普通示例选择只依赖便利 facade crate `kxed`；tokio、axum、serde 和 metrics 均通过 facade 使用。这不限制其他应用直接组合 capability 或 plugin crates。
+这个普通示例主要依赖便利 facade crate `kxed`；tokio、axum、serde 和 metrics 均通过 facade 使用。放置亲和的 `TaskAffinity` 由 capability crate `kxed-task` 拥有，示例直接依赖它取用该类型；仓库不限制应用只能走 facade。
 
 ## 配置
 
@@ -78,6 +79,29 @@ Cron schedule 通过 `TaskService::schedule_cron` 接纳；失败不会被吞掉
 HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。Path、WebSocket login 和 TCP login 中已经拥有的 `String` 或 `Bytes` 直接移入 `Uid`；只有 UDP bind 与 reply 同时持有同一 payload 时执行一次 O(1) `Bytes` clone，不复制业务 body。
 
 业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是 uid，后续帧原样 echo。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是 uid；handler 把来源地址绑定到该 uid 后原样 reply，因此 `/push/{uid}` 也能写回该活动 UDP mapping。
+
+## 游戏房间：Resident tick 与放置亲和
+
+`src/rooms.rs` 是「上万个房间、每个房间定时结算、房间状态唯一归属一个进程」这类业务的最小完整形态。
+
+```bash
+curl --fail -H 'content-type: application/json' -d '{"points":7}' http://127.0.0.1:8080/rooms/alpha/score
+curl --fail http://127.0.0.1:8080/rooms/alpha
+```
+
+`POST /rooms/{room}/score` 累计本回合得分，`GET /rooms/{room}` 返回 `round=已封盘回合 pending=本回合待结算 settled=已落账` 三个计数。
+
+`GameRoom` 声明 `tick = "1s"`：owner 进程每秒调用一次 `Resident::tick`，它与 `handle` 走同一条 actor loop，因此独占 `&mut self`、不与调用并发，也只在当前 owner 上触发。`pending` 非零时 tick 把回合号加一、清空 `pending`，并提交一个 `SettleRoom` Task。
+
+`SettleRoom` 的 `TaskOptions` 带 `with_affinity(TaskAffinity::new(GameRoom::NAMESPACE, room_id))`：namespace 取该 Resident 的 `NAMESPACE`、key 取房间 id，框架用与 Resident 相同的 HRW 判据算出目标进程，于是结算 Task 与房间落在同一个进程，回写房间状态不跨进程。Task 回写用 `RoomCall::Settled { round, amount }`，房间只接受严格大于已结算回合号的回执，因此重复投递是幂等的。
+
+两类调用方都没有重试循环：HTTP handler 与结算 Task 都是直接 `call`。成员变化窗口里的 `Unavailable` 与 `Busy` 由 `residents.call_retry`（见 `config/residents.toml`）在同一个调用 deadline 内吸收；重试次数没用完也不会为了重试而超时。到达 handler 的 `Unavailable` 因此是「当前确实没有可用 owner」，按 503 交给调用方退避。
+
+`N=1`（默认配置）下候选集恒为本机：房间在第一次调用时本地激活，tick 在本进程触发，affinity 算出的目标也是本机，结算 Task 走本地执行。`kxed_placement_primed` 立即为 `1`，不存在归属迁移。
+
+`N>1` 下同一份代码不变：每个 `(namespace, room_id)` 由放置视图上的 HRW 决定归属，只有 owner 进程激活该房间并触发它的 tick；带 affinity 的结算 Task 被路由到同一个进程。放置视图变化时房间以 `Relocated` 停用，新 owner 重跑 `activate` 从业务存储重建状态。框架不搬运内存，这个示例没有持久层，所以重建就是从零开始。视图 degraded 或 quorum 不成立时，激活与调用一律 `Unavailable`，重试预算耗尽后 HTTP 返回 503。
+
+`/metrics` 上 `kxed_resident_tick_total`、`kxed_resident_tick_error_total`、`kxed_resident_call_retried_total` 与 `kxed_placement_primed` 覆盖这条链路；`cargo xtask default-process-smoke` 在真实进程上断言结算结果与这几个计数器。
 
 ## Docker
 

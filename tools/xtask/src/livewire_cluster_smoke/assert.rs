@@ -1,5 +1,6 @@
 use super::remount;
 use super::spawn::{self, ClusterNodes, PORT_HTTP_A, PORT_HTTP_B};
+use super::ws;
 use crate::protocol::http;
 use anyhow::{bail, ensure, Context, Result};
 use std::path::Path;
@@ -19,6 +20,7 @@ pub fn run_assertions(nodes: &mut ClusterNodes, shared_dir: &Path) -> Result<()>
     assert_forwarded_event(PORT_HTTP_B, &page_a)?;
     assert_forwarded_upload(PORT_HTTP_B, &page_a, shared_dir, 1)?;
     assert_forward_metrics(PORT_HTTP_B)?;
+    assert_cluster_push_fanout(&page_b)?;
 
     spawn::send_sigkill(&nodes.process_a)?;
     let _ = nodes.process_a.wait();
@@ -28,7 +30,9 @@ pub fn run_assertions(nodes: &mut ClusterNodes, shared_dir: &Path) -> Result<()>
     remount::assert_remount_replay_is_idempotent(PORT_HTTP_B, &page_a, &remounted)?;
     assert_fresh_mount_after_kill(PORT_HTTP_B, &page_a.token, &page_b.token)?;
 
-    spawn::stop_cleanly(&mut nodes.process_b, Duration::from_secs(10))?;
+    // 关停预算是进程级 shutdown_timeout（12s），begin_drain 只从中切一段而不追加
+    // 窗口；断言窗口必须大于它，否则慢机器上会把合同内的关停判成失败。
+    spawn::stop_cleanly(&mut nodes.process_b, Duration::from_secs(20))?;
     Ok(())
 }
 
@@ -190,6 +194,53 @@ fn assert_forward_metrics(port: u16) -> Result<()> {
         let val = metric_value(body, &prefix).context(format!("missing metric {prefix}"))?;
         ensure!(val >= 1.0, "metric {prefix} expected >= 1, got {val}");
     }
+    Ok(())
+}
+
+/// 证明 push 是真实跨进程扇出，而不是同进程投递或指标计数的间接证据：Node B 的
+/// page 在 mount 时订阅了 `cluster:broadcast`，Node A 上触发的 push 必须经 Fabric
+/// relay 到达 Node B 并投递到一条落在 Node B 上的真实 WebSocket 连接。
+fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<()> {
+    let mut socket = ws::WsClient::connect(PORT_HTTP_B, "/_livewire")
+        .context("connecting cluster smoke WebSocket to node B")?;
+    let connect_message = format!(
+        r#"{{"version":1,"connection":"{}","page":"{}","csrf":"{}","revision":0,"event_id":"connect","kind":"connect","target":"connect"}}"#,
+        page_b.connection, page_b.token, page_b.csrf
+    );
+    socket.send_text(&connect_message)?;
+    let ack = socket
+        .recv_text()
+        .context("reading connect ack from node B")?;
+    ensure!(
+        !ack.contains("\"error\":{"),
+        "node B rejected WebSocket connect: {ack}"
+    );
+
+    let resp = http::request_to(
+        "127.0.0.1",
+        PORT_HTTP_A,
+        "127.0.0.1",
+        "GET",
+        "/cluster-broadcast",
+        None,
+    )?;
+    ensure!(
+        resp.status == 200,
+        "cluster-broadcast trigger on node A returned {}",
+        resp.status
+    );
+
+    let pushed = socket
+        .recv_text()
+        .context("node B did not receive the cross-process push within its read timeout")?;
+    ensure!(
+        pushed.contains("\"name\":\"cluster:broadcast\""),
+        "node B WebSocket frame did not carry the pushed effect: {pushed}"
+    );
+    ensure!(
+        pushed.contains("cluster-fanout-smoke"),
+        "node B WebSocket frame did not carry the push marker: {pushed}"
+    );
     Ok(())
 }
 

@@ -1,7 +1,8 @@
-use crate::{CacheConfig, LocalCache};
+use crate::{CacheConfig, CacheScope, LocalCache};
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginShutdown, PluginStart,
 };
+use kxed_core::ProcessTopology;
 use std::sync::Arc;
 use tokio::time::timeout;
 
@@ -27,8 +28,10 @@ impl Plugin for CachePlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
-            let cache = ctx.config::<CacheConfig>()?.build_cache();
-            let cache = ctx.provide(cache)?;
+            let config = ctx.config::<CacheConfig>()?;
+            let topology = ctx.state::<ProcessTopology>()?;
+            let cache = ctx.provide(config.build_cache())?;
+            ctx.provide(CacheScope::evaluate(&topology, &config))?;
             self.cache = Some(cache);
             Ok(())
         })

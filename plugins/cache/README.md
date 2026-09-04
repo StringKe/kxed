@@ -18,6 +18,7 @@ kxed-plugin-cache = "0.1"
 | `cache.max_entries` | `65536` | `1..=1048576`，限制低 payload 条目的数量 |
 | `cache.time_to_live_secs` | `300` | `null` 或 `1..=31536000000` |
 | `cache.time_to_idle_secs` | `null` | `null` 或 `1..=31536000000` |
+| `cache.allow_process_local_in_cluster` | `false` | `true` 时不再对 N>1 的进程内 cache 发降级告警 |
 
 每条记录至少按 `ceil(max_capacity_bytes / max_entries)` 计重，因此空 key/value 也不能绕过 entry 上限；超过 byte budget 的单条记录由 Moka 拒绝。Moka 的 expiry 最大值是 1000 年，typed config 在构建 cache 前拒绝更大值，因此配置错误不会变成 startup panic。
 
@@ -26,5 +27,9 @@ kxed-plugin-cache = "0.1"
 Plugin start 发布 `LocalCache`，handler 或其他 plugin 可从 `AppState` 取得 `Arc<LocalCache>`。`CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；读取和 fan-out 只增加引用计数，不复制 payload。
 
 shutdown 先 `invalidate_all`，再在 framework 剩余 deadline 内执行 Moka pending maintenance。该 cache 是单进程资源，不提供跨进程一致性或持久性。
+
+## N>1 下的降级判定
+
+Plugin start 同时发布 `CacheScope`。它读框架注入的 `ProcessTopology`：N>1 且 `cache.allow_process_local_in_cluster` 为 `false` 时 `CacheScope::is_degraded()` 为 `true`，并发出一条 `tracing::warn`，说明每个进程各存一份、命中率按进程数摊薄、失效不跨进程。把数据放到集群可读的 store，或把该开关置 `true` 承认每进程 cache 是有意为之。
 
 API 文档：https://docs.rs/kxed-plugin-cache

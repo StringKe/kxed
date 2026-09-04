@@ -61,6 +61,7 @@ struct AdmissionState {
 #[derive(Default)]
 struct AdmissionGate {
     accepting: AtomicBool,
+    draining: AtomicBool,
     transition: Mutex<AdmissionState>,
 }
 
@@ -94,6 +95,13 @@ impl PluginHealth {
         self.ready.load(Ordering::Acquire) && self.failure_count.load(Ordering::Acquire) == 0
     }
 
+    /// 能力面的准入判据，与 readiness 分开：`not_ready_soft` 只表达「暂时不该进
+    /// LB 轮转」，drain 窗口里每个 plugin 都会被打上它。能力准入只应被 `fail()`
+    /// 的终局失败关闭，否则已接纳的工作会在收尾前就被判失效（DESIGN 19）。
+    pub fn has_failed(&self) -> bool {
+        self.failure_count.load(Ordering::Acquire) != 0
+    }
+
     pub fn ready(&self) {
         // failure_count 必须在 transition 锁内读，否则并发 fail() 的终局失败会被 probe 恢复重新打开 admission
         let mut state = self.admission.transition.lock();
@@ -116,6 +124,16 @@ impl PluginHealth {
         }
         *self.transient.lock() = Some(bounded_failure(reason.into()));
         self.admission.accepting.store(false, Ordering::Release);
+    }
+
+    /// 依赖探测抖动只应让本 plugin 的 readiness 转红。`accepting` 同时决定 Fabric 放置候选集与
+    /// 已建连接的存活，一次 DB 抖动关闭它等于把本机托管的全部实体冷迁移。
+    pub fn not_ready_soft(&self, reason: impl Into<String>) {
+        let mut state = self.admission.transition.lock();
+        if self.ready.swap(false, Ordering::AcqRel) {
+            state.unready = state.unready.saturating_add(1);
+        }
+        *self.transient.lock() = Some(bounded_failure(reason.into()));
     }
 
     pub fn set_ready(&self, ready: bool) {
@@ -177,6 +195,12 @@ impl PluginReadiness {
         self.admission.accepting.load(Ordering::Acquire)
     }
 
+    /// drain 窗口：本机不再接纳外部新工作，但仍是有效的放置与执行成员，
+    /// 已接纳的 Resident 调用、Event 与本机 Task 必须跑完。
+    pub fn is_draining(&self) -> bool {
+        self.admission.draining.load(Ordering::Acquire)
+    }
+
     pub(super) fn health(&self, plugin: &'static str) -> PluginHealth {
         PluginHealth::new(plugin, self.admission.clone())
     }
@@ -219,6 +243,10 @@ impl PluginReadiness {
         self.activation_tx.send_replace(ActivationState::Services);
     }
 
+    pub(crate) fn set_draining(&self) {
+        self.admission.draining.store(true, Ordering::Release);
+    }
+
     pub(crate) fn set_accepting(&self, accepting: bool) -> bool {
         let mut state = self.admission.transition.lock();
         state.requested = accepting;
@@ -250,63 +278,5 @@ impl Default for PluginReadiness {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn transient_health_recovers_admission_but_terminal_failure_does_not() {
-        let readiness = PluginReadiness::default();
-        let health = readiness.health("database");
-        readiness.install(vec![health.clone()]);
-
-        health.ready();
-        assert!(readiness.set_accepting(true));
-        assert!(readiness.is_ready());
-
-        health.not_ready("database unavailable");
-        assert!(!readiness.is_ready());
-        assert_eq!(
-            health.transient_reason().as_deref(),
-            Some("database unavailable")
-        );
-
-        health.ready();
-        assert!(readiness.is_ready());
-        assert_eq!(health.transient_reason(), None);
-
-        health.fail("probe task exited");
-        health.ready();
-        assert!(!readiness.is_ready());
-        assert_eq!(health.failures(), vec!["probe task exited"]);
-    }
-
-    #[test]
-    fn concurrent_probe_recovery_never_reopens_admission_after_a_terminal_failure() {
-        for _ in 0..512 {
-            let readiness = PluginReadiness::default();
-            let health = readiness.health("database");
-            readiness.install(vec![health.clone()]);
-            health.ready();
-            assert!(readiness.set_accepting(true));
-            health.not_ready("probe unavailable");
-
-            let barrier = Arc::new(std::sync::Barrier::new(2));
-            std::thread::scope(|scope| {
-                let start = barrier.clone();
-                let recovering = health.clone();
-                scope.spawn(move || {
-                    start.wait();
-                    recovering.ready();
-                });
-                let start = barrier.clone();
-                let failing = health.clone();
-                scope.spawn(move || {
-                    start.wait();
-                    failing.fail("worker task exited");
-                });
-            });
-
-            assert!(!health.is_ready());
-            assert!(!readiness.is_ready());
-        }
-    }
+    include!("health_tests.rs");
 }

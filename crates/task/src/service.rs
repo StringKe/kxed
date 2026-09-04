@@ -117,11 +117,13 @@ impl TaskService {
     }
 
     pub fn lookup<T: TaskSpec>(&self, id: TaskId) -> Result<TaskHandle<T>, TaskLookupError> {
-        let entry = self
-            .inner
-            .runtime
-            .lookup(id)
-            .ok_or(TaskLookupError::NotFound)?;
+        let Some(entry) = self.inner.runtime.lookup(id) else {
+            self.inner
+                .runtime
+                .metrics
+                .record_read(crate::metrics::ResultReadOutcome::NotFound);
+            return Err(TaskLookupError::NotFound);
+        };
         if entry.kind != T::KIND || entry.type_id != TypeId::of::<T>() {
             return Err(TaskLookupError::TypeMismatch {
                 expected_kind: T::KIND,

@@ -4,12 +4,14 @@ mod config;
 mod layer;
 mod plugin;
 mod store;
+mod topology;
 
 pub use config::{
     CookieProtection, SameSiteConfig, SessionConfig, SessionCookieConfig, SessionExpiry,
     SessionMemoryConfig,
 };
 pub use plugin::{SessionCapability, SessionPlugin};
+pub use topology::{SessionStoreLocality, SessionStoreScope};
 pub use tower_sessions::{Expiry, Session, SessionStore};
 
 #[cfg(feature = "memory-store")]

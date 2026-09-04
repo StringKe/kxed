@@ -57,6 +57,7 @@ impl LivewireRuntime {
                 recovery: AtomicBool::new(false),
                 addressing: Mutex::new(Arc::new(LocalAddressing)),
                 cluster_relay: Mutex::new(None),
+                navigation_authorizer: Mutex::new(None),
                 prewarmed_assets: Mutex::new(None),
                 routes: Mutex::new(RouteRegistry::default()),
                 pages: Mutex::new(HashMap::new()),
@@ -123,6 +124,21 @@ impl LivewireRuntime {
             .cluster_relay
             .lock()
             .expect("Livewire cluster relay") = Some(relay);
+    }
+
+    /// 注入目标路径裁决：navigate 与 remount 的目标路径不经 HTTP router，宿主用它
+    /// 按同一套规则复核。未注入时两条路径维持既有行为。
+    pub fn navigation_authorizer(&self, authorizer: Arc<dyn super::NavigationAuthorizer>) {
+        *self
+            .inner
+            .navigation_authorizer
+            .lock()
+            .expect("Livewire navigation authorizer") = Some(authorizer);
+    }
+
+    /// 宿主把 store 快照上限一并发给浏览器，重挂的表单态截断才按真实配置而不是硬编码常量。
+    pub fn max_store_bytes(&self) -> usize {
+        self.inner.max_store_bytes()
     }
 
     pub fn notification_renderer(&self, renderer: NotificationRenderer) {

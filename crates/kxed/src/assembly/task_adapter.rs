@@ -1,28 +1,172 @@
+mod pool;
+
 use bytes::Bytes;
-use kxed_fabric::{AskErr, Dest, FabricHandle, HANDLER_PANIC_PAYLOAD, KIND_TASK_EXECUTE};
-use kxed_task::{
-    LocalTaskAdapter, RemoteExecuteError, RemoteExecuteFuture, TaskRoute, TaskRouteAdapter,
-    MAX_REMOTE_ENCODED_BYTES,
+use kxed_fabric::{
+    AskErr, Dest, FabricHandle, NodeCapabilities, NodeId, HANDLER_PANIC_PAYLOAD, KIND_TASK_EXECUTE,
 };
+use kxed_task::{
+    LocalTaskAdapter, RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskRoute,
+    TaskRouteAdapter, MAX_REMOTE_ENCODED_BYTES,
+};
+use pool::RoutePool;
 use std::time::Duration;
 
 /// 声明期的 `MAX_REMOTE_ENCODED_BYTES` fail-closed 只有在它真的落在 Fabric
 /// 单帧上限之内时才成立；两个常量分属两个 crate，这里把它们绑在编译期。
 const _: () = assert!(MAX_REMOTE_ENCODED_BYTES < kxed_fabric::MAX_PAYLOAD);
 
+/// 发送前被拒时改投次优候选的最大轮数。选路快照按 100ms 采样再经 gossip 传播，
+/// 陈旧窗口内所有 Task 会打向同一个远端；轮数太多则把一次 attempt 的 deadline 切得过碎。
+const MAX_ROUTE_ATTEMPTS: usize = 3;
+
+/// 亲和重试打的是同一个目标，退避取剩余预算的这一份额：轮数固定，除数比轮数
+/// 大一档，三轮退避之和仍留有余量给最后一次 ask 本身。
+const AFFINE_BACKOFF_DIVISOR: u32 = 2 * MAX_ROUTE_ATTEMPTS as u32;
+
 /// facade 私有 adapter：选路用负载快照，不把 NodeId 交给业务代码。
+#[derive(Clone)]
 pub(crate) struct FabricTaskAdapter {
     fabric: FabricHandle,
+    reserved: RoutePool,
 }
 
 impl FabricTaskAdapter {
     pub(crate) fn new(fabric: FabricHandle) -> Self {
-        Self { fabric }
+        Self {
+            fabric,
+            reserved: RoutePool::new(),
+        }
+    }
+
+    /// 与 route() 用同一个活体快照选目标：过滤掉本机与本轮已排除的节点，再按
+    /// (depth + 本地在途预留, node) 取最小者。没有预留时陈旧快照会让并发提交全部落到同一个远端。
+    fn select(&self, excluded: &[NodeId]) -> Option<NodeId> {
+        let local = self.fabric.local_id();
+        self.fabric
+            .eligible_task_load_snapshot()
+            .iter()
+            .filter(|(node, _)| *node != local && !excluded.contains(node))
+            .map(|(node, depth)| (*node, self.reserved.adjusted_depth(*node, *depth)))
+            .min_by_key(|(node, depth)| (*depth, *node))
+            .map(|(node, _)| node)
+    }
+
+    /// 与 Resident 归属共用同一次 HRW：namespace 取 `Resident::NAMESPACE`、
+    /// id 取实体 id 文本，同一个 key 的 Task 与实体因此落在同一进程。
+    /// 放置面 degraded 或候选集为空时返回 `None`，表示这一刻没有亲和判定可言。
+    fn affine_owner(&self, affinity: &TaskAffinity) -> Option<NodeId> {
+        let hosts = self.fabric.resident_hosts();
+        if hosts.degraded() {
+            return None;
+        }
+        let digest = kxed_fabric::placement::key_digest(affinity.namespace(), affinity.key_str());
+        let nodes: Vec<NodeId> = hosts.as_slice().iter().map(|(node, _)| *node).collect();
+        kxed_fabric::placement::hrw_winner(digest, &nodes)
+    }
+
+    /// 放置面不可用时退回本机而不是让整条链失败：Task 自己有重试与 ledger。
+    /// 本机没有 execution 资格则不能退回本机，只能沿远端路径走。
+    fn route_affine(&self, affinity: &TaskAffinity) -> TaskRoute {
+        let owner = self.affine_owner(affinity);
+        if !self.local_execution_allowed() {
+            return if owner.is_some() {
+                TaskRoute::Affine
+            } else {
+                TaskRoute::Remote
+            };
+        }
+        match owner {
+            Some(owner) if owner != self.fabric.local_id() => TaskRoute::Affine,
+            _ => TaskRoute::Local,
+        }
+    }
+
+    /// 一次 ask，带在途预留；预留只在这次调用期间成立，用于把并发提交摊开。
+    async fn ask_once(&self, target: NodeId, request: Bytes, remaining: Duration) -> Attempt {
+        let reply = {
+            let _reservation = self.reserved.reserve(target);
+            self.fabric
+                .ask(Dest::Node(target), KIND_TASK_EXECUTE, request, remaining)
+                .await
+        };
+        classify(reply)
+    }
+
+    /// 亲和投递：目标由 HRW 唯一决定，本轮打不通只在同一个目标上重试。
+    /// 换成最闲节点会让亲和无效且无声，因此耗尽轮数后交回 `RetryPolicy`。
+    async fn execute_affine(
+        &self,
+        request: Bytes,
+        expires_at: tokio::time::Instant,
+        target: NodeId,
+    ) -> Result<Bytes, RemoteExecuteError> {
+        for _ in 0..MAX_ROUTE_ATTEMPTS {
+            let remaining = expires_at.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                return Err(RemoteExecuteError::Indeterminate);
+            }
+            match self.ask_once(target, request.clone(), remaining).await {
+                Attempt::Done(result) => return result,
+                // PeerDead 与 NoRoute 立刻返回，紧挨着重发同一个目标只会连吃三次
+                // 同样的拒绝；退避从本次 attempt 的剩余预算里切，不写死常量。
+                Attempt::NextCandidate => {
+                    let remaining =
+                        expires_at.saturating_duration_since(tokio::time::Instant::now());
+                    tokio::time::sleep(remaining / AFFINE_BACKOFF_DIVISOR).await;
+                }
+            }
+        }
+        Err(RemoteExecuteError::AffinityUnavailable)
+    }
+
+    /// 负载投递：目标是当前最闲的合格节点，被拒时逐个排除改投次优候选。
+    async fn execute_balanced(
+        &self,
+        request: Bytes,
+        expires_at: tokio::time::Instant,
+    ) -> Result<Bytes, RemoteExecuteError> {
+        let mut excluded = Vec::new();
+        loop {
+            let Some(target) = self.select(&excluded) else {
+                return Err(self.no_target());
+            };
+            let remaining = expires_at.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                return Err(RemoteExecuteError::Indeterminate);
+            }
+            match self.ask_once(target, request.clone(), remaining).await {
+                Attempt::Done(result) => return result,
+                Attempt::NextCandidate => {
+                    excluded.push(target);
+                    if excluded.len() >= MAX_ROUTE_ATTEMPTS {
+                        return Err(self.no_target());
+                    }
+                }
+            }
+        }
+    }
+
+    /// 没有可达的 execution peer 时的结局：本机有 execution 资格才允许回落本机执行，
+    /// 否则一个声明为 scheduling-only 的进程会照样跑业务 handler。
+    fn no_target(&self) -> RemoteExecuteError {
+        if self.local_execution_allowed() {
+            RemoteExecuteError::NotAttempted
+        } else {
+            RemoteExecuteError::NoExecutor
+        }
     }
 }
 
 impl TaskRouteAdapter for FabricTaskAdapter {
-    fn route(&self) -> TaskRoute {
+    fn route(&self, affinity: Option<&TaskAffinity>) -> TaskRoute {
+        if let Some(affinity) = affinity {
+            return self.route_affine(affinity);
+        }
+        // execution 资格是进程能力声明而不是负载偏好：没有它就绝不本机执行，
+        // 让 dispatch 走远端路径并在无候选时落成终态 NoExecutor。
+        if !self.local_execution_allowed() {
+            return TaskRoute::Remote;
+        }
         let local = self.fabric.local_id();
         let remote = self
             .fabric
@@ -33,39 +177,58 @@ impl TaskRouteAdapter for FabricTaskAdapter {
         if remote {
             TaskRoute::Remote
         } else {
-            LocalTaskAdapter.route()
+            LocalTaskAdapter.route(None)
         }
     }
 
-    fn execute_remote(&self, request: Bytes, deadline: Duration) -> RemoteExecuteFuture {
-        let fabric = self.fabric.clone();
+    fn local_execution_allowed(&self) -> bool {
+        self.fabric
+            .capabilities()
+            .contains(NodeCapabilities::TASK_EXECUTION)
+    }
+
+    /// 亲和目标算不出来（放置面 degraded 或候选集为空）时退回负载选路，与
+    /// `route_affine` 在同一情形下退回 `Local` 同源；只有「算出了目标但打不通」
+    /// 才 fail-closed，记 `kxed_task_remote_execute_total{outcome="affinity_unavailable"}`。
+    fn execute_remote(
+        &self,
+        request: Bytes,
+        deadline: Duration,
+        affinity: Option<TaskAffinity>,
+    ) -> RemoteExecuteFuture {
+        let adapter = self.clone();
         Box::pin(async move {
-            // 与 route() 用同一个活体快照（eligible_task_load_snapshot）选目标，
-            // 过滤掉本机后取 (depth, node) 最小者；不再读 least_busy() 的独立缓存，
-            // 避免两次判定各自看到不同的“最新状态”而互相矛盾导致 NoExecutor 误判。
-            let local = fabric.local_id();
-            let target = fabric
-                .eligible_task_load_snapshot()
-                .iter()
-                .filter(|(node, _)| *node != local)
-                .min_by_key(|(node, depth)| (*depth, *node))
-                .map(|(node, _)| *node);
-            let Some(target) = target else {
-                return Err(RemoteExecuteError::NotAttempted);
-            };
-            let dest = Dest::Node(target);
-            match fabric.ask(dest, KIND_TASK_EXECUTE, request, deadline).await {
-                Ok(reply) => Ok(reply),
-                // Timeout 与 Interrupted 是唯二「帧已交给传输层、结果未知」的
-                // 结局；其余都在 handler 之前失败，coordinator 回落本机是安全的。
-                Err(AskErr::Timeout | AskErr::Interrupted) => {
-                    Err(RemoteExecuteError::Indeterminate)
-                }
-                Err(AskErr::Handler(payload)) if payload == HANDLER_PANIC_PAYLOAD => {
-                    Err(RemoteExecuteError::Panic)
-                }
-                Err(_) => Err(RemoteExecuteError::NotAttempted),
+            // 轮次共用一个绝对时刻：每轮各给一次完整 remote_deadline 会让一次 attempt 的
+            // 墙钟上限翻倍，coordinator 的 retry 与 context deadline 随之失真。
+            let expires_at = tokio::time::Instant::now() + deadline;
+            match affinity.as_ref().and_then(|key| adapter.affine_owner(key)) {
+                Some(target) => adapter.execute_affine(request, expires_at, target).await,
+                None => adapter.execute_balanced(request, expires_at).await,
             }
         })
+    }
+}
+
+enum Attempt {
+    Done(Result<Bytes, RemoteExecuteError>),
+    NextCandidate,
+}
+
+/// 发送前失败表示 handler 一次也没跑过，可以改投次优候选；其余结局立即返回。
+fn classify(reply: Result<Bytes, AskErr>) -> Attempt {
+    match reply {
+        Ok(bytes) => Attempt::Done(Ok(bytes)),
+        // Timeout 与 Interrupted 是「帧已交给传输层、结果未知」的结局；TooLarge 与 Handler
+        // 只可能来自 handler 跑完之后的应答，同样不能当成从未尝试而在本机重跑一次副作用。
+        Err(AskErr::Timeout | AskErr::Interrupted | AskErr::TooLarge) => {
+            Attempt::Done(Err(RemoteExecuteError::Indeterminate))
+        }
+        Err(AskErr::Handler(payload)) if payload == HANDLER_PANIC_PAYLOAD => {
+            Attempt::Done(Err(RemoteExecuteError::Panic))
+        }
+        Err(AskErr::Handler(_)) => Attempt::Done(Err(RemoteExecuteError::Indeterminate)),
+        Err(
+            AskErr::Busy | AskErr::Overloaded | AskErr::PeerDead | AskErr::Closed | AskErr::NoRoute,
+        ) => Attempt::NextCandidate,
     }
 }

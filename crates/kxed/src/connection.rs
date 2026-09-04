@@ -226,7 +226,7 @@ impl ConnectionTermination {
         self.requested.load(Ordering::Acquire)
     }
 
-    fn request(&self) {
+    pub(crate) fn request(&self) {
         if !self.requested.swap(true, Ordering::AcqRel) {
             self.signal.send_replace(true);
         }

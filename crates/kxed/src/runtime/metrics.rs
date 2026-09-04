@@ -36,6 +36,7 @@ impl Runtime {
                 .unwrap_or_else(crate::ResidentService::idle_metrics),
         );
         self.render_livewire_metrics(&mut output);
+        crate::render_dispatch_metrics(&mut output);
         self.connection_push_rejects
             .render(&mut output, "kxed_connection_push_reject_total");
         let _ = writeln!(output, "# TYPE kxed_connection_wire_drop_total counter");

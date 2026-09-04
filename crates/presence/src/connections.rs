@@ -114,6 +114,35 @@ impl ConnMap {
         }
     }
 
+    /// 单登录抢占的移除入口：在 shard 锁内摘掉该 uid 除 `keep` 之外的全部连接并交还它们的 sink，
+    /// 关闭动作留给调用方在锁外执行，避免 sink 的 close 反向进入 Presence 状态。
+    pub(crate) fn take_preempted(
+        &self,
+        uid: &Uid,
+        keep: Option<ConnId>,
+    ) -> Vec<Arc<dyn FrameSink>> {
+        let mut inner = self.shard(uid).lock();
+        let Some(current) = inner.get(uid).cloned() else {
+            return Vec::new();
+        };
+        let (kept, taken): (Vec<_>, Vec<_>) = current
+            .iter()
+            .cloned()
+            .partition(|connection| Some(connection.id) == keep);
+        if taken.is_empty() {
+            return Vec::new();
+        }
+        if kept.is_empty() {
+            inner.remove(uid);
+        } else {
+            inner.insert(uid.clone(), Arc::from(kept));
+        }
+        taken
+            .into_iter()
+            .map(|connection| connection.sink)
+            .collect()
+    }
+
     pub fn send_all(&self, uid: &Uid, frame: ClientFrame) -> Result<(), Reject> {
         self.send_all_detailed(uid, frame)
             .map_err(FrameDeliveryError::reject)
@@ -135,6 +164,15 @@ impl ConnMap {
         let mut closed = false;
         let mut rejected = None;
         let mut frame = Some(frame);
+        // WebSocket JSON 是共享帧的一部分，必须在第一次 byte 预留之前渲染；
+        // binary sink 先到时租约只覆盖 body，之后渲染的 JSON 会永久逃出 process outbound 预算。
+        if let Some(validate) = connections.iter().find_map(|connection| {
+            connection
+                .validator
+                .filter(|validator| matches!(validator.wire, FrameWire::WebSocket))
+        }) {
+            websocket = Some(validate.call(frame.as_ref().expect("connection frame is available")));
+        }
         let mut connections = connections.iter().peekable();
         while let Some(connection) = connections.next() {
             let source = frame.as_ref().expect("connection frame is available");

@@ -143,7 +143,13 @@ KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
 
 `app` 不设置三个开关，因此同时验证普通 backend 的零配置默认值。`public` 和 `background` 只是部署 preset，不进入业务 API、Facade 或 Fabric identity。`background` 仍提供 health、readiness 和 metrics，但 public Service 不选择这些 Pod。
 
-`public` 关掉 `tasks.execution`，因此声明了 `#[resident]` 的应用要用这套 overlay 时必须同时给 `public` 设 `KXED__RESIDENTS__HOSTING__ENABLED=false`，否则该 Pod 启动即失败：Resident 放置候选集要求 Task execution capability，宣称 `resident_hosting` 却关掉执行面的进程永远进不了自己的候选集。full-backend 示例没有 Resident 声明，因此本目录不设置该变量。
+`public` 关掉 `tasks.execution`，因此 `public-deployment.yaml` 已代为设置 `KXED__RESIDENTS__HOSTING__ENABLED=false`：Resident 放置候选集要求 Task execution capability，宣称 `resident_hosting` 却关掉执行面的进程永远进不了自己的候选集。若要把声明了 `#[resident]` 的应用部署为这套 overlay 并让 Resident 落在 `public` Pod，必须同时打开 `tasks.execution`（否则该 Pod 启动即失败），此时应重新评估是否还需要这套拆分。
+
+N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL_MS` 与 `__DEAD_NODE_GRACE_SECS` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS` 是退休 mesh session 的清理上界，必须小于本拓扑的停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
+
+进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须对 `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 与 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 各写出一个显式取值，`tests/deploy/static.sh` 强制这一条。
+
+`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`：接真实流量前必须把 session 切到 `resources.mode=external` 的 Redis store。`split` 的 background workload 不对外服务 HTTP，写 `true`。cache 一律写 `true`，进程内 cache 只影响命中率。
 
 `startupProbe` 和 `livenessProbe` 使用 `/healthz`，`readinessProbe` 使用 `/readyz`。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。Pod 进入 terminating 时 endpoint 先被移出 Service，应用收到 SIGTERM 后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。Pod 有 20s 退出窗口，比内部最坏 deadline 多 5 秒余量；PodDisruptionBudget 要求每种 workload 至少保留一个副本。容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
 

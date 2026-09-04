@@ -1,15 +1,21 @@
-//! 服务端主动路径的 Relay 扇出：ClusterRelay 出站 tell、入站 tell 落地与
+//! 服务端主动路径的 Relay 扇出：ClusterRelay 出站 tell、入站受管泵与
 //! 本地投递的一跳封顶都在这里；session 扇出见 notify.rs。
 
+mod guard;
+mod ingress;
+
+pub(crate) use guard::spawn_cluster_guard;
+pub(crate) use ingress::spawn_relay_ingress;
+
 use super::forward::{
-    assets_from_descriptors, effect_from_value, effect_to_value, LivewireForward, LwHeader, LwOp,
-    LwRelay, LwRelayBody, LwRelayDelivery, LwRelayTarget, LwReply, StreamStage, LW_INLINE_BYTES,
+    LivewireForward, LwHeader, LwOp, LwRelay, LwRelayBody, LwRelayDelivery, LwRelayTarget,
+    RelaySequencer, StreamStage, LW_INLINE_BYTES,
 };
 use crate::runtime::metrics::livewire::LivewireMetrics;
 use crate::FabricHandle;
 use bytes::Bytes;
-use kxed_fabric::{Dest, EnvelopeParts, NodeId, Reject, KIND_LIVEWIRE};
-use kxed_livewire::{ClusterRelay, Effect, Html, RelayFrame, RelayTarget, Viewer};
+use kxed_fabric::{Dest, EnvelopeParts, Reject, KIND_LIVEWIRE};
+use kxed_livewire::{ClusterRelay, RelayFrame, RelayTarget, Viewer};
 use std::sync::Arc;
 
 tokio::task_local! {
@@ -26,6 +32,7 @@ pub(crate) fn relay_closure(
     stage: Arc<StreamStage>,
     metrics: Arc<LivewireMetrics>,
     epoch: [u8; 8],
+    sequencer: Arc<RelaySequencer>,
 ) -> ClusterRelay {
     ClusterRelay::new(move |frame: RelayFrame| {
         if RELAY_INGRESS.try_with(|_| ()).is_ok() {
@@ -33,11 +40,14 @@ pub(crate) fn relay_closure(
         }
         let target = wire_target(&frame.target);
         let label = target_label(&target);
-        let Ok(effect) = effect_to_value(&frame.delivery.effect) else {
+        let Ok(effect) = super::forward::effect_to_value(&frame.delivery.effect) else {
             metrics.record_relay(label, "rejected");
             return;
         };
         let relay = LwRelay {
+            // 同一条扇出发给每个 peer 的 seq 相同：接收侧各自比对缺口，
+            // 丢帧因此可被发现并补一条 livewire:realtime-lagged。
+            seq: sequencer.next(&seq_key(&target)),
             target,
             delivery: LwRelayDelivery {
                 effect,
@@ -92,7 +102,8 @@ pub(crate) fn relay_closure(
 }
 
 /// kind 29 的 tell 入口：承载 Relay；WS 代理的 keepalive/回推 tell 由
-/// forward 的 socket 分派处理，其余 op 不走 tell。
+/// forward 的 socket 分派处理，其余 op 不走 tell。投递交给受管泵，队列满时
+/// 整帧丢弃并记 rejected —— relay 本来就是尽力而为的 tell。
 pub(crate) fn on_relay_tell(
     forward: Arc<LivewireForward>,
     parts: EnvelopeParts,
@@ -109,79 +120,50 @@ pub(crate) fn on_relay_tell(
         forward.metrics().record_relay("topic", "rejected");
         return Ok(());
     };
-    tokio::spawn(async move { deliver_relayed(forward, source, body).await });
+    if forward.relay_tx().try_send((source, body)).is_err() {
+        tracing::warn!(target: "kxed::livewire", %source, "livewire relay ingress queue is full");
+        forward.metrics().record_relay("topic", "rejected");
+    }
     Ok(())
 }
 
-async fn deliver_relayed(forward: Arc<LivewireForward>, source: NodeId, body: LwRelayBody) {
-    let metrics = forward.metrics();
-    let relay = match reassemble_relay(&forward, source, body).await {
-        Ok(relay) => relay,
-        Err(()) => {
-            metrics.record_relay("topic", "rejected");
-            return;
-        }
+/// 重挂成功后的 page 作废广播。Gone 只是活性超时而不是「对端已死」的证明，
+/// 原 owner 仍可能持有同一个 page；不广播就要等 resume_ttl 才收敛，期间两份
+/// 页面同时存活。tell 是尽力而为，分区期间送不到，边界见 docs/LIVEWIRE.md 8.1。
+pub(crate) fn broadcast_retire(forward: &Arc<LivewireForward>, page: &str) {
+    let peers = forward.live_peers();
+    if peers.is_empty() {
+        return;
+    }
+    let body = LwRelayBody::Retire {
+        page: page.to_string(),
     };
-    let label = target_label(&relay.target);
-    let Ok(effect) = effect_from_value(relay.delivery.effect) else {
-        metrics.record_relay(label, "rejected");
+    let Ok(payload) = serde_json::to_vec(&body) else {
         return;
     };
-    let runtime = forward.runtime().clone();
-    let assets = assets_from_descriptors(&runtime, &relay.delivery.assets);
-    let delivery = RELAY_INGRESS.scope((), async move {
-        match relay.target {
-            LwRelayTarget::Topic(topic) => match effect {
-                Effect::Morph {
-                    target: selector,
-                    html,
-                } => {
-                    let html = Html::trusted(html).with_assets(&assets);
-                    runtime.realtime(&topic, selector, html).await
-                }
-                effect => runtime.push(&topic, effect).await,
-            },
-            LwRelayTarget::All => runtime.broadcast(effect),
-        }
-    });
-    match delivery.await {
-        Ok(_) => metrics.record_relay(label, "delivered"),
-        Err(_) => metrics.record_relay(label, "rejected"),
+    let payload = Bytes::from(payload);
+    for peer in peers {
+        let outcome = if forward.tell_relay(peer, payload.clone()) {
+            "sent"
+        } else {
+            "rejected"
+        };
+        forward.metrics().record_relay("all", outcome);
     }
 }
 
-/// Inline 直接解码；Stream 按滑动窗口向发送节点拉回完整字节后重组，
-/// 复用 reply 溢出的同一条 Fetch 拉取路径与同一张暂存表。
-async fn reassemble_relay(
-    forward: &Arc<LivewireForward>,
-    source: NodeId,
-    body: LwRelayBody,
-) -> Result<LwRelay, ()> {
-    match body {
-        LwRelayBody::Inline(relay) => Ok(relay),
-        LwRelayBody::Stream { stream, chunks } => {
-            let reply = LwReply::Stream {
-                http_status: 200,
-                session: None,
-                stream,
-                chunks,
-                bytes: 0,
-            };
-            let fetched = forward
-                .fetch_stream(source, &reply, &Viewer::anonymous())
-                .await;
-            match fetched {
-                Ok((.., bytes)) => LwRelay::decode(&bytes).map_err(|_| ()),
-                Err(_) => Err(()),
-            }
-        }
-    }
-}
-
-fn target_label(target: &LwRelayTarget) -> &'static str {
+pub(crate) fn target_label(target: &LwRelayTarget) -> &'static str {
     match target {
         LwRelayTarget::Topic(_) => "topic",
         LwRelayTarget::All => "all",
+    }
+}
+
+/// 序号按扇出目标分桶：topic 用 topic 名，All 用一个不可能与 topic 冲突的键。
+pub(crate) fn seq_key(target: &LwRelayTarget) -> String {
+    match target {
+        LwRelayTarget::Topic(topic) => format!("topic:{topic}"),
+        LwRelayTarget::All => "all".to_string(),
     }
 }
 

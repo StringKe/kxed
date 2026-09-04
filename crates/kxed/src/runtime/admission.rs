@@ -6,6 +6,10 @@ use std::sync::atomic::Ordering;
 pub(crate) const CONNECTION_CAPACITY: usize = 4_096;
 pub(crate) const HTTP_OPERATIONS_CAPACITY: usize = 64;
 
+/// `/healthz` 与 `/readyz` 是编排系统判活的唯一入口，而 `/metrics` 的 permit 挂在响应体上，
+/// 慢读客户端可以长期占住它。给探针留一段不可被 scrape 抢占的余量，两类 operations 请求才不会互相饿死。
+pub(crate) const HTTP_PROBE_RESERVED_SLOTS: usize = 16;
+
 #[derive(Clone, Copy)]
 pub(crate) enum ConnectionProtocol {
     WebSocket,
@@ -111,6 +115,16 @@ impl Runtime {
         )
     }
 
+    /// scrape 必须在拿 operations permit 之前被判掉：拒绝响应本身也会带上一个 permit，
+    /// 在准入之后再拒等于让攻击者用 503 把整个 operations 预算占满。
+    pub(crate) fn admits_metrics_scrape(&self) -> bool {
+        if self.http_operations_slots.available_permits() > HTTP_PROBE_RESERVED_SLOTS {
+            return true;
+        }
+        self.http_operations_admission_rejects.record(Reject::Busy);
+        false
+    }
+
     fn try_admit_http_capacity(
         slots: &std::sync::Arc<tokio::sync::Semaphore>,
         rejects: &HttpRequestAdmissionRejects,
@@ -163,5 +177,47 @@ impl Runtime {
             return Err(Reject::Closed);
         }
         Ok(ConnectionAdmission { _permit: permit })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::InternalFabricConfig;
+    use std::time::Duration;
+
+    /// 占满 operations 预算的 scrape 不能把探针一起饿死：留给 /healthz 与 /readyz 的余量
+    /// 必须在 scrape 被拒之后仍然可用。
+    #[tokio::test]
+    async fn metrics_scrapes_stop_before_they_exhaust_the_probe_reserve() {
+        let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+        let runtime = super::super::boot_runtime(config, 1, Duration::from_secs(30), None)
+            .await
+            .expect("runtime");
+
+        let mut held = Vec::new();
+        while runtime.admits_metrics_scrape() {
+            held.push(
+                runtime
+                    .try_admit_http_operations()
+                    .expect("an admitted scrape holds one operations permit"),
+            );
+        }
+        let scrapes = HTTP_OPERATIONS_CAPACITY - HTTP_PROBE_RESERVED_SLOTS;
+        assert_eq!(held.len(), scrapes);
+
+        for _ in 0..HTTP_PROBE_RESERVED_SLOTS {
+            held.push(
+                runtime
+                    .try_admit_http_operations()
+                    .expect("the probe reserve survives a saturated scrape channel"),
+            );
+        }
+        assert!(runtime.render_metrics().lines().any(|line| {
+            line == "kxed_http_operations_admission_reject_total{reason=\"busy\"} 1"
+        }));
+
+        drop(held);
+        runtime.shutdown().await.expect("shutdown");
     }
 }

@@ -5,8 +5,10 @@ pub async fn tcp_pair(
     handler_a: Arc<dyn MailboxHandler>,
     handler_b: Arc<dyn MailboxHandler>,
 ) -> std::io::Result<(FabricHandle, FabricHandle)> {
-    let a = FabricHandle::local_only(handler_a.clone()).await;
-    let b = FabricHandle::local_only(handler_b.clone()).await;
+    // session 必须用 boot 之后的 inner.handler：boot 会在应用 handler 外面包一层
+    // Fabric 控制面拦截器，直接用裸 handler 会让这条链路缺掉那一层。
+    let a = FabricHandle::local_only(handler_a).await;
+    let b = FabricHandle::local_only(handler_b).await;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let accept_inner = b.inner.clone();
@@ -22,7 +24,7 @@ pub async fn tcp_pair(
         let session = Session::start(
             remote,
             stream,
-            handler_b,
+            accept_inner.handler.clone(),
             session_accepting(&accept_inner),
             accept_inner.inbound.clone(),
             accept_inner.asks.clone(),
@@ -45,7 +47,7 @@ pub async fn tcp_pair(
     let session = Session::start(
         remote,
         stream,
-        handler_a,
+        a.inner.handler.clone(),
         session_accepting(&a.inner),
         a.inner.inbound.clone(),
         a.inner.asks.clone(),

@@ -88,7 +88,7 @@ const PACKAGES: &[Package] = &[
     Package {
         name: "kxed-livewire",
         path: "plugins/livewire",
-        dependencies: &["kxed-core"],
+        dependencies: &[],
     },
     Package {
         name: "kxed",
@@ -187,6 +187,17 @@ fn by_name(name: &str) -> Result<&'static Package> {
         .with_context(|| format!("unknown package dependency {name}"))
 }
 
+fn package_version<'a>(metadata: &'a Value, name: &str) -> Result<&'a str> {
+    metadata["packages"]
+        .as_array()
+        .context("cargo metadata omitted packages")?
+        .iter()
+        .find(|package| package["name"].as_str() == Some(name))
+        .with_context(|| format!("cargo metadata omitted {name}"))?["version"]
+        .as_str()
+        .with_context(|| format!("{name} is missing a version in cargo metadata"))
+}
+
 fn workspace_metadata(root: &Path) -> Result<Value> {
     let output = support::output(Command::new("cargo").current_dir(root).args([
         "metadata",
@@ -198,8 +209,7 @@ fn workspace_metadata(root: &Path) -> Result<Value> {
     serde_json::from_slice(&output.stdout).context("invalid cargo metadata")
 }
 
-fn target_directory(root: &Path) -> Result<PathBuf> {
-    let metadata = workspace_metadata(root)?;
+fn target_directory(metadata: &Value) -> Result<PathBuf> {
     let directory = metadata["target_directory"]
         .as_str()
         .context("cargo metadata omitted target_directory")?;
@@ -208,13 +218,26 @@ fn target_directory(root: &Path) -> Result<PathBuf> {
 
 fn unpack_all(root: &Path, destination: &Path) -> Result<BTreeMap<String, PathBuf>> {
     std::fs::create_dir_all(destination)?;
-    let package_dir = target_directory(root)?.join("package");
+    let metadata = workspace_metadata(root)?;
+    let package_dir = target_directory(&metadata)?.join("package");
     let mut unpacked = BTreeMap::new();
     for package in PACKAGES {
-        let folder = format!("{}-{}", package.name, env!("CARGO_PKG_VERSION"));
+        // 每个 crate 独立读取 cargo metadata 里的实际 version，而不是假设与 xtask 自身编译时
+        // 的 workspace version 一致：一旦某个 crate 未来把 `version.workspace = true` 换成
+        // 显式 version，archive 文件名会分叉，此处的错误要直接点出分叉而不是让人去猜文件去哪了。
+        let published_version = package_version(&metadata, package.name)?;
+        let folder = format!("{}-{}", package.name, published_version);
         let archive_path = package_dir.join(format!("{folder}.crate"));
         if !archive_path.is_file() {
-            bail!("missing package archive: {}", archive_path.display());
+            bail!(
+                "missing package archive: {} (cargo metadata reports {} at version {}; \
+                 confirm `cargo package -p {}` ran and its Cargo.toml version has not diverged \
+                 from the workspace version used to build this archive name)",
+                archive_path.display(),
+                package.name,
+                published_version,
+                package.name,
+            );
         }
         let archive = File::open(&archive_path)
             .with_context(|| format!("could not open {}", archive_path.display()))?;

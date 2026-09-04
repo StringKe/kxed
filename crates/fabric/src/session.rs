@@ -7,10 +7,10 @@ use crate::codec::{
 use crate::inbound::{InboundLease, InboundTracker};
 use crate::metrics::Metrics;
 use crate::types::{
-    AckErr, AskErr, AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler,
-    NodeCapabilities, NodeId, Reject, ReplyParts, ACK_BATCH_IDS, APP_INBOUND, BATCH_BYTES,
-    BATCH_FRAMES, CREDIT_BATCH, CTRL_Q, HANDLER_PANIC_PAYLOAD, INITIAL_CREDIT, REPLY_Q,
-    SESSION_APP_BYTES,
+    is_bulk_fanout_kind, AckErr, AskErr, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
+    MailboxHandler, NodeCapabilities, NodeId, Reject, ReplyParts, ACK_BATCH_IDS, APP_INBOUND,
+    BATCH_BYTES, BATCH_FRAMES, CREDIT_BATCH, CTRL_Q, HANDLER_PANIC_PAYLOAD, INITIAL_CREDIT,
+    REPLY_Q, SESSION_APP_BYTES, SESSION_ASK_HANDLERS,
 };
 use crate::TaskAdmissionGates;
 use bytes::{Buf, Bytes, BytesMut};
@@ -26,10 +26,12 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, SemaphorePermit};
 use tokio::task::{AbortHandle, JoinHandle};
 
 const CREDIT_FLUSH: Duration = Duration::from_millis(1);
+/// 扇出类应用帧不得触碰的信用地板，224/32 的划分。
+const BULK_CREDIT_FLOOR: u32 = 32;
 const HELLO_MAGIC: [u8; 4] = *b"KXED";
 const HELLO_VERSION: u8 = 4;
 const HELLO_LEN: usize = 33;
@@ -109,6 +111,9 @@ pub struct Session {
     outbound_app_budget: ByteBudget,
     inbound_app_budget: ByteBudget,
     reply_slots: Arc<Semaphore>,
+    /// 每 session 的 ask handler 并发上限，叠在全局 ASK_SLOTS 之上：
+    /// 没有它，一个对端的慢 handler 就能占满全局池并卡住所有 session 的信用归还。
+    session_ask_handlers: Arc<Semaphore>,
     reply_budget: ByteBudget,
     aborted: AtomicBool,
     next_task: AtomicU64,

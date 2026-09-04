@@ -7,6 +7,13 @@ use crate::table::{ClaimAdmission, ResidentTable};
 use kxed_fabric::{Envelope, MailboxHandler};
 use std::sync::atomic::AtomicUsize;
 
+fn admitted_round(admission: ClaimAdmission) -> u64 {
+    match admission {
+        ClaimAdmission::Started(round) => round,
+        _ => panic!("expected a fresh handshake round"),
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn retained_replies_are_never_treated_as_cleared_and_the_gate_keeps_retrying() {
     let calls = Arc::new(AtomicUsize::new(0));
@@ -31,6 +38,7 @@ async fn retained_replies_are_never_treated_as_cleared_and_the_gate_keeps_retryi
         &placement.view(),
         &[(local, 1), (predecessor, 1)],
         false,
+        now,
         now,
     );
     placement.publish(view);
@@ -74,6 +82,7 @@ async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
         &[(local, 1), (predecessor, 1)],
         false,
         now,
+        now,
     );
     placement.publish(view);
     let stamp = stamp_of(&placement);
@@ -81,10 +90,7 @@ async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
     let key = room_key();
     let now = Instant::now();
     let ttl = takeover_window(&fast_settings());
-    assert!(matches!(
-        table.claim_begin(&key, stamp, now, ttl),
-        ClaimAdmission::Started
-    ));
+    let round = admitted_round(table.claim_begin(&key, stamp, now, ttl));
 
     let started = Instant::now();
     let fence = Arc::new(FenceSource::new());
@@ -95,11 +101,12 @@ async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
         fence.clone(),
         key.clone(),
         fast_settings(),
+        round,
     )
     .await;
 
     assert_eq!(placement.metrics().snapshot().claim_absent, 1);
-    let quiet = fast_settings().placement_lease_ttl + fast_settings().placement_claim_grace;
+    let quiet = takeover_window(&fast_settings());
     assert!(
         started.elapsed() >= quiet,
         "启动静默期必须覆盖本进程从未见过的前任"
@@ -120,10 +127,7 @@ async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
         epoch: stamp.epoch + 1,
         lease_generation: stamp.lease_generation,
     };
-    assert!(matches!(
-        table.claim_begin(&key, stale, now, ttl),
-        ClaimAdmission::Started
-    ));
+    admitted_round(table.claim_begin(&key, stale, now, ttl));
     assert!(matches!(
         table.claim_begin(&key, stale, now, ttl),
         ClaimAdmission::Pending
@@ -147,16 +151,14 @@ async fn run_handshake_abandons_when_the_view_changes_before_it_completes() {
         &[(local, 1), (predecessor, 1)],
         false,
         Instant::now(),
+        Instant::now(),
     );
     placement.publish(view);
     let stamp = stamp_of(&placement);
     let table = Arc::new(ResidentTable::new(4, 4_096));
     let key = room_key();
     let ttl = takeover_window(&fast_settings());
-    assert!(matches!(
-        table.claim_begin(&key, stamp, Instant::now(), ttl),
-        ClaimAdmission::Started
-    ));
+    let round = admitted_round(table.claim_begin(&key, stamp, Instant::now(), ttl));
     let handshake = tokio::spawn(run_handshake(
         fabric,
         placement.clone(),
@@ -164,6 +166,7 @@ async fn run_handshake_abandons_when_the_view_changes_before_it_completes() {
         Arc::new(FenceSource::new()),
         key.clone(),
         fast_settings(),
+        round,
     ));
     // 握手在静默期内：此时视图多出一个成员。
     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -173,15 +176,13 @@ async fn run_handshake_abandons_when_the_view_changes_before_it_completes() {
         &[(local, 1), (predecessor, 1), (node(7), 1)],
         false,
         Instant::now(),
+        Instant::now(),
     );
     placement.publish(changed);
     handshake.await.expect("handshake task");
 
     assert_eq!(placement.metrics().snapshot().claim_stale, 1);
-    assert!(matches!(
-        table.claim_begin(&key, stamp, Instant::now(), ttl),
-        ClaimAdmission::Started
-    ));
+    admitted_round(table.claim_begin(&key, stamp, Instant::now(), ttl));
 }
 
 #[tokio::test(start_paused = true)]
@@ -206,6 +207,7 @@ async fn unreachable_predecessor_is_not_cleared_one_millisecond_before_its_lease
         &[(local, 1), (predecessor, 1)],
         false,
         departed_at,
+        departed_at,
     );
     placement.publish(with_predecessor);
     tokio::time::advance(Duration::from_millis(1)).await;
@@ -214,6 +216,7 @@ async fn unreachable_predecessor_is_not_cleared_one_millisecond_before_its_lease
         &placement.view(),
         &[(local, 1)],
         false,
+        Instant::now(),
         Instant::now(),
     );
     let recorded_departure = after.left_at(predecessor).expect("departure recorded");
@@ -250,6 +253,76 @@ async fn unreachable_predecessor_is_not_cleared_one_millisecond_before_its_lease
     assert!(!handle.is_finished());
 
     // 跨过边界：立刻放行，且计入 lease_wait。
+    tokio::time::advance(Duration::from_millis(2)).await;
+    assert!(handle.await.expect("task did not panic"));
+    assert_eq!(placement.metrics().snapshot().claim_lease_wait, 1);
+}
+
+/// A13：`lease_wait` 与零 RTT 跳过一样拿不到前任的 fence 高水位，因此必须共用
+/// 带 1 秒下限的 takeover window；`lease_ttl + claim_grace` 可以被配置成远小于
+/// 一秒，那时接管方会在与前任相同的 unix 秒里发出不更大的 fence。
+#[tokio::test(start_paused = true)]
+async fn lease_wait_never_releases_before_one_whole_fence_second() {
+    struct NeverAsked;
+    impl MailboxHandler for NeverAsked {
+        fn on_tell(&self, _envelope: Envelope) {}
+        fn on_ask(&self, _envelope: Envelope) -> AskFuture {
+            Box::pin(async { panic!("unreachable predecessor must never actually answer") })
+        }
+    }
+    let fabric = FabricHandle::local_only(Arc::new(NeverAsked)).await;
+    let predecessor = node(999);
+    let local = node(1);
+    let departed_at = Instant::now();
+    let placement = Arc::new(PlacementState::clustered(local, departed_at));
+    let with_predecessor = PlacementView::build(
+        local,
+        &placement.view(),
+        &[(local, 1), (predecessor, 1)],
+        false,
+        departed_at,
+        departed_at,
+    );
+    placement.publish(with_predecessor);
+    tokio::time::advance(Duration::from_millis(1)).await;
+    let after = PlacementView::build(
+        local,
+        &placement.view(),
+        &[(local, 1)],
+        false,
+        Instant::now(),
+        Instant::now(),
+    );
+    let recorded_departure = after.left_at(predecessor).expect("departure recorded");
+    placement.publish(after);
+
+    // 200ms + 50ms 是合法配置，但直接相加只有 250ms，不够跨过一个 fence 秒。
+    let settings = fast_settings();
+    let key = room_key();
+    let handle = tokio::spawn({
+        let placement = placement.clone();
+        let deadline = recorded_departure + Duration::from_secs(30);
+        async move {
+            let fence = FenceSource::new();
+            resolve_predecessor(
+                &fabric,
+                &placement,
+                &fence,
+                &key,
+                predecessor,
+                deadline,
+                &settings,
+            )
+            .await
+        }
+    });
+
+    let almost =
+        (recorded_departure + Duration::from_millis(999)).saturating_duration_since(Instant::now());
+    tokio::time::advance(almost).await;
+    tokio::task::yield_now().await;
+    assert!(!handle.is_finished(), "999ms 时还不能放行");
+
     tokio::time::advance(Duration::from_millis(2)).await;
     assert!(handle.await.expect("task did not panic"));
     assert_eq!(placement.metrics().snapshot().claim_lease_wait, 1);

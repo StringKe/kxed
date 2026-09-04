@@ -5,7 +5,7 @@ pub use error::PluginHarnessError;
 pub use running::RunningPluginHarness;
 
 use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
-use crate::{ConfigError, ConfigLoader, ConfigSection, RequestContext};
+use crate::{ConfigError, ConfigLoader, ConfigSection, ProcessTopology, RequestContext};
 use axum::extract::{Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
@@ -22,6 +22,7 @@ pub struct PluginHarness {
     config: Result<ConfigLoader, ConfigError>,
     plugins: PluginRegistry,
     initial_state: Vec<InitialState>,
+    topology: ProcessTopology,
     shutdown_timeout: Duration,
 }
 
@@ -31,6 +32,7 @@ impl PluginHarness {
             config: Ok(ConfigLoader::testing()),
             plugins: PluginRegistry::new(),
             initial_state: Vec::new(),
+            topology: ProcessTopology::default(),
             shutdown_timeout: Duration::from_secs(2),
         }
     }
@@ -77,6 +79,13 @@ impl PluginHarness {
         self
     }
 
+    /// facade 在真实进程里注入 ProcessTopology，harness 默认按 N=1 注入同一份 framework state，
+    /// 让依赖它自我诊断的 plugin 在测试里也能 require 而不是退化成 Option 默认值。
+    pub fn topology(mut self, topology: ProcessTopology) -> Self {
+        self.topology = topology;
+        self
+    }
+
     pub fn shutdown_timeout(mut self, timeout: Duration) -> Self {
         self.shutdown_timeout = timeout;
         self
@@ -117,6 +126,7 @@ impl PluginHarness {
         let mut manager = PluginManager::new();
         manager.set_shutdown_timeout(self.shutdown_timeout);
         manager.provide_framework_state(repository)?;
+        manager.provide_framework_state(self.topology)?;
         for provide in self.initial_state {
             provide(&mut manager)?;
         }

@@ -109,6 +109,9 @@ impl TaskGroup {
                 self.plugin
             )));
         }
+        // closed 检查与 submit 必须在同一把锁内，但线程池首次创建会 spawn 至多 32 个 OS 线程，
+        // 放进临界区会让同一 plugin 的其他 spawn 与 job 回调的 finish_task 一起阻塞在 tokio worker 上。
+        let pool = blocking_pool()?;
         let mut state = self.state.lock();
         state.tasks.retain(|_, task| !task.is_finished());
         if state.closed {
@@ -166,7 +169,7 @@ impl TaskGroup {
             worker_finished.store(true, Ordering::Release);
             let _ = completion_tx.send(());
         });
-        blocking_pool()?.submit(job)?;
+        pool.submit(job)?;
         state.tasks.insert(
             id,
             OwnedTask::blocking(BlockingTaskObservation {

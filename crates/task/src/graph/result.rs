@@ -161,6 +161,7 @@ fn decode_outcome<C: NormalTask>(
         StoredOutcome::FailedAttemptTimeout { attempt } => {
             TaskOutcome::Failed(TaskFailure::AttemptTimeout { attempt })
         }
+        StoredOutcome::FailedNoExecutor => TaskOutcome::Failed(TaskFailure::NoExecutor),
         StoredOutcome::Cancelled => TaskOutcome::Cancelled,
         StoredOutcome::DeadlineExceeded => TaskOutcome::DeadlineExceeded,
         StoredOutcome::Lost => TaskOutcome::Lost,

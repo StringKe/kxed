@@ -64,6 +64,8 @@ impl LivewireRuntime {
         old_page: &str,
     ) -> Result<MountedPage, RuntimeError> {
         let (path, query) = navigation_target(url)?;
+        self.authorize_navigation(path, query, &viewer, MountReason::Navigate)
+            .await?;
         self.mount_internal(
             path,
             query,

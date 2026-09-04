@@ -99,13 +99,12 @@ impl PageAddressing for FabricAddressing {
 
 struct PlacementSnapshot {
     epoch: u64,
-    digest: u64,
     verified_since: Instant,
     tags: HashMap<[u8; 8], NodeId>,
 }
 
 /// owner 判定。tag 表只在 membership epoch 变化时重建；verified_since 是当前
-/// membership digest 首次被观察到的时刻，`gone_grace` 内缺席一律判 Unsettled，
+/// tag 集合首次被观察到的时刻，`gone_grace` 内缺席一律判 Unsettled，
 /// 封死「新 pod 就绪时把存活 peer 的页面判死」的窗口。
 pub(crate) struct FabricPlacement {
     fabric: FabricHandle,
@@ -123,7 +122,6 @@ impl FabricPlacement {
     ) -> Self {
         let watch = fabric.subscribe_membership();
         let epoch = *watch.borrow();
-        let digest = fabric.local_projection_digest();
         let tags = fabric
             .live_node_generations()
             .into_iter()
@@ -131,7 +129,6 @@ impl FabricPlacement {
             .collect();
         let snapshot = Mutex::new(PlacementSnapshot {
             epoch,
-            digest,
             verified_since: Instant::now(),
             tags,
         });
@@ -158,17 +155,19 @@ impl FabricPlacement {
         let _ = self.watch.has_changed();
         let epoch = *self.watch.borrow();
         if snapshot.epoch != epoch {
-            let digest = self.fabric.local_projection_digest();
-            if snapshot.digest != digest {
-                snapshot.verified_since = Instant::now();
-                snapshot.digest = digest;
-            }
-            snapshot.tags = self
+            let next: HashMap<[u8; 8], NodeId> = self
                 .fabric
                 .live_node_generations()
                 .into_iter()
                 .map(|(node, generation)| (pinned_tag(node, generation), node))
                 .collect();
+            // 倒计时只该被会改变归属结论的事实推迟：无关成员事实（负载、能力位）
+            // 变化时 digest 会动而 tag 集合不动，重置它会让页面在滚动发布期间
+            // 长时间停在 Unsettled 的 503 上。
+            if snapshot.tags != next {
+                snapshot.verified_since = Instant::now();
+            }
+            snapshot.tags = next;
             snapshot.epoch = epoch;
         }
         if snapshot

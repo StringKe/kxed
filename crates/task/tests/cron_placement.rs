@@ -141,6 +141,36 @@ async fn foreign_ownership_never_triggers_but_advances_and_counts_skipped() {
     service.shutdown().await.unwrap();
 }
 
+/// `Foreign` 分支同样受 `cron_catch_up_limit` 约束：积压超限时一次跳到
+/// `next_after(now)`，而不是逐个 instant 空转追赶。
+#[tokio::test(start_paused = true)]
+async fn foreign_records_jump_past_a_backlog_in_one_scan() {
+    let mut limited = settings();
+    limited.cron_catch_up_limit = 2;
+    let service = service_with(limited, CronOwnership::Foreign);
+    service.register_normal::<EchoTask>().unwrap();
+    let before = occurrence_total(&service.render_metrics(), "skipped");
+    let cron = service
+        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .await
+        .unwrap();
+
+    tokio::time::advance(Duration::from_secs(5)).await;
+    settle().await;
+
+    assert_eq!(
+        occurrence_total(&service.render_metrics(), "skipped"),
+        before + 3,
+        "积压超过 limit 时只记一次封顶在 limit + 1 的批量跳过，不是逐个补跑"
+    );
+    assert!(cron
+        .occurrences(CronOccurrenceCursor::Start, 32)
+        .await
+        .unwrap()
+        .is_empty());
+    service.shutdown().await.unwrap();
+}
+
 /// `Unavailable`：既不触发也不推进，只计一个独立的
 /// `kxed_task_cron_placement_unavailable_total`，与 `skipped` 完全分开。
 #[tokio::test(start_paused = true)]

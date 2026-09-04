@@ -222,6 +222,12 @@ impl kxed_presence::FrameSink for ClientFrameSender {
     fn is_closed(&self) -> bool {
         self.termination.is_requested() || self.sender.is_closed()
     }
+
+    /// 单登录闸门抢占旧连接时只摘路由不够：socket 还在，客户端仍能继续收发。
+    /// 请求 termination 才能让读写循环收口并真正关闭这条连接。
+    fn close(&self) {
+        self.termination.request();
+    }
 }
 
 pub(crate) struct ClientFrameReceiver {

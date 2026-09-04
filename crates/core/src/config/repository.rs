@@ -76,6 +76,28 @@ impl ConfigRepository {
             })
     }
 
+    /// 列出没有任何 `ConfigSection` 认领的顶层 namespace。unknown-field fail-closed 只在 section
+    /// 内部生效，拼错第一段（`KXED__SERVR__HTTP__BIND`）的配置无人读取也无人报错。owners 在
+    /// `section::<T>()` 首次读取时登记，因此调用点必须在全部 plugin 完成 boot 之后。
+    pub fn unclaimed_namespaces(&self) -> Vec<String> {
+        let Ok(root) = self
+            .inner
+            .values
+            .clone()
+            .try_deserialize::<Map<String, Value>>()
+        else {
+            return Vec::new();
+        };
+        let cache = self.inner.sections.read();
+        let mut names = root
+            .into_iter()
+            .map(|(name, _)| name)
+            .filter(|name| !cache.owners.contains_key(name.as_str()))
+            .collect::<Vec<_>>();
+        names.sort();
+        names
+    }
+
     pub fn section<T>(&self) -> Result<Arc<T>, ConfigError>
     where
         T: ConfigSection,

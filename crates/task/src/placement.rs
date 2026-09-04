@@ -70,6 +70,19 @@ pub trait CronPlacement: Send + Sync + 'static {
         let _ = (payload, deadline);
         Box::pin(async { Vec::new() })
     }
+
+    /// 定向重宣告：本机持有 record 但归属判定是 `Foreign` 时只把模板投给当前
+    /// owner。没有它，「持有者不是 owner、owner 没有 record」无人能打破。
+    /// 实现者剔除本机后按同一 key 选 winner，没有 winner 时返回空应答。
+    fn announce_schedule_to_owner(
+        &self,
+        schedule: &[u8; 16],
+        payload: bytes::Bytes,
+        deadline: std::time::Duration,
+    ) -> CronAnnounceFuture {
+        let _ = (schedule, payload, deadline);
+        Box::pin(async { Vec::new() })
+    }
 }
 
 /// `N=1` 默认实现：本进程恒为每条 schedule 的 owner，行为与「不接入 Fabric

@@ -1,6 +1,7 @@
 use super::{run_stage, GraphWorkerDone, StageResult};
 use crate::entry::StoredOutcome;
-use crate::graph::{store_child_result, ChildResultInput, ChildWork, GraphRoot};
+use crate::graph::{store_child_result, ChildFailureClass, ChildResultInput, ChildWork, GraphRoot};
+use crate::metrics::AttemptOutcome;
 use crate::runtime::dispatch::{Dispatch, Dispatched};
 use crate::runtime::{Execution, RuntimeShared};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
@@ -29,6 +30,7 @@ pub(in crate::runtime) fn run_child(
         let kind = work.kind;
         let runner = work.runner.clone();
         let payload = work.payload.clone();
+        let affinity = root.affinity.clone();
         let result_limit = work.result_limit;
         let remote_deadline = crate::runtime::dispatch::remote_deadline(
             Instant::now(),
@@ -42,6 +44,7 @@ pub(in crate::runtime) fn run_child(
                 kind,
                 runner,
                 payload,
+                affinity,
                 context,
                 result_limit,
                 remote_deadline,
@@ -53,10 +56,12 @@ pub(in crate::runtime) fn run_child(
             StageResult::Value(Dispatched::Execution(execution)) => StageResult::Value(execution),
             StageResult::Value(Dispatched::Panic) => StageResult::Panic,
             StageResult::Value(Dispatched::Indeterminate) => StageResult::AttemptTimeout,
+            StageResult::Value(Dispatched::NoExecutor) => StageResult::NoExecutor,
             StageResult::Cancelled => StageResult::Cancelled,
             StageResult::Deadline => StageResult::Deadline,
             StageResult::AttemptTimeout => StageResult::AttemptTimeout,
             StageResult::Panic => StageResult::Panic,
+            StageResult::NoExecutor => StageResult::NoExecutor,
         };
         GraphWorkerDone::Child(root, Box::new(work), result)
     })
@@ -99,7 +104,11 @@ fn finish_terminal_child(
     result: StageResult<Execution>,
 ) {
     let work = *work;
+    if let Some(outcome) = attempt_outcome(&result) {
+        shared.metrics.record_attempt(outcome);
+    }
     let (status, outcome) = terminal_child(&work, result);
+    let failure = failure_class(&outcome);
     let id = work.id;
     let attempt = work.attempt;
     let attempts = attempt.saturating_add(1);
@@ -114,8 +123,33 @@ fn finish_terminal_child(
         status,
         outcome,
     });
-    root.finish_child(id, attempt, status, stored);
+    root.finish_child(id, attempt, status, failure, stored);
     shared.settle_graphs(Instant::now());
+}
+
+/// 业务拒绝只有 handler 自己返回 `Err(E)` 与重试耗尽两种；其余 failed 终态
+/// 都是执行或传输侧故障，调用方据此把 `MapReport` 的失败计数拆成两桶。
+fn failure_class(outcome: &StoredOutcome) -> ChildFailureClass {
+    match outcome {
+        StoredOutcome::FailedBusiness(_) | StoredOutcome::RetryExhausted { .. } => {
+            ChildFailureClass::Business
+        }
+        _ => ChildFailureClass::Transport,
+    }
+}
+
+fn attempt_outcome(result: &StageResult<Execution>) -> Option<AttemptOutcome> {
+    Some(match result {
+        StageResult::Value(Execution::Success(_)) => AttemptOutcome::Success,
+        StageResult::Value(Execution::Business(_)) => AttemptOutcome::Business,
+        StageResult::Value(Execution::Codec | Execution::Reduce(_) | Execution::ResultTooLarge) => {
+            AttemptOutcome::Codec
+        }
+        StageResult::Panic => AttemptOutcome::Panic,
+        StageResult::AttemptTimeout | StageResult::Deadline => AttemptOutcome::Timeout,
+        StageResult::NoExecutor => AttemptOutcome::Lost,
+        StageResult::Cancelled => return None,
+    })
 }
 
 fn retryable(result: &StageResult<Execution>) -> Option<RetryableFailure> {
@@ -182,6 +216,7 @@ fn terminal_child(work: &ChildWork, result: StageResult<Execution>) -> (TaskStat
         StageResult::Value(Execution::Codec | Execution::Reduce(_)) => {
             (TaskStatus::Failed, StoredOutcome::FailedCodec)
         }
+        StageResult::NoExecutor => (TaskStatus::Failed, StoredOutcome::FailedNoExecutor),
         StageResult::Cancelled => (TaskStatus::Cancelled, StoredOutcome::Cancelled),
         StageResult::Deadline => (
             TaskStatus::DeadlineExceeded,

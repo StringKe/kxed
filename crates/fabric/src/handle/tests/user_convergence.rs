@@ -183,6 +183,62 @@ async fn convergence_fallback_aggregates_busy_before_peer_dead() {
     blocked.shutdown().await;
 }
 
+/// 没有 canonical route 时扇出从 1 帧变 N-1 帧，只有计数器能让这个放大窗口
+/// 在运行期可见，否则按 1 帧/推送做的容量规划会低估。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn convergence_fallback_is_observable() {
+    let source = FabricHandle::local_only(CountingHandler::new()).await;
+    let owner = FabricHandle::local_only(CountingHandler::new()).await;
+    connect_direct(&source, &owner).await.unwrap();
+    update_test_members(
+        &source,
+        &[live_peer(
+            owner.local_id().0,
+            owner.local_generation(),
+            NodeCapabilities::ALL,
+        )],
+    );
+    let uid = Uid(Bytes::from_static(b"observable-convergence"));
+    assert_eq!(
+        source.tell(
+            Dest::User(uid.clone()),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::from_static(b"no-route"),
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        source
+            .metrics()
+            .user_convergence_fanout
+            .load(Ordering::Relaxed),
+        1
+    );
+
+    source
+        .presence()
+        .put(uid.clone(), owner.local_id(), 1)
+        .unwrap();
+    assert_eq!(
+        source.tell(
+            Dest::User(uid),
+            crate::types::KIND_CONNECTION_PUSH,
+            Bytes::from_static(b"routed"),
+        ),
+        Ok(())
+    );
+    assert_eq!(
+        source
+            .metrics()
+            .user_convergence_fanout
+            .load(Ordering::Relaxed),
+        1,
+        "有 canonical route 后不再走收敛扇出"
+    );
+    source.shutdown().await;
+    owner.shutdown().await;
+}
+
 async fn wait_for_tells(handler: &CountingHandler, expected: u64) {
     tokio::time::timeout(Duration::from_secs(1), async {
         while handler.tells.load(Ordering::Relaxed) < expected {

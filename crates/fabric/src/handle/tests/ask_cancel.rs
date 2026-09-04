@@ -177,4 +177,50 @@ mod ask_cancel {
         sender.shutdown().await;
         receiver.shutdown().await;
     }
+
+    /// 取消是尽力而为：cancel queue 满只能记 metric，关闭整条 session 会把
+    /// 全部在途 ask/ack 结算成 Interrupted，代价远大于丢一条 cancel 帧。
+    #[tokio::test]
+    async fn a_full_cancel_queue_only_counts_and_keeps_the_session() {
+        let (sender, receiver) = tcp_pair(CountingHandler::new(), Arc::new(EchoHandler))
+            .await
+            .unwrap();
+        let peer = receiver.local_id();
+        let session = sender
+            .inner
+            .sessions
+            .lock()
+            .get(&peer)
+            .cloned()
+            .expect("peer session");
+        // corr 取 u64 空间之外，避免注入的 cancel 在对端留下 tombstone 把后续真实 ask 判成已取消。
+        let base = u128::from(u64::MAX) + 1;
+        // 同步循环里 writer task 不会被调度，队列必然填满到 Full 分支。
+        for corr in 1..=(ASK_SLOTS as u128 + 1) {
+            session.queue_ask_cancel(base + corr);
+        }
+        assert!(
+            sender
+                .inner
+                .metrics
+                .ask_cancel_queue_reject
+                .load(Ordering::Acquire)
+                > 0,
+            "队列满必须记 metric"
+        );
+        assert!(!session.is_closed(), "丢一条 cancel 帧不得关闭整条 session");
+
+        let reply = sender
+            .ask(
+                Dest::Node(peer),
+                40,
+                Bytes::from_static(b"after"),
+                Duration::from_secs(5),
+            )
+            .await
+            .expect("session must still carry asks");
+        assert_eq!(reply, Bytes::from_static(b"after"));
+        sender.shutdown().await;
+        receiver.shutdown().await;
+    }
 }

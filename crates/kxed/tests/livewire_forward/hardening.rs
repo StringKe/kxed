@@ -6,7 +6,10 @@
 use super::plugin;
 use super::support::config_with;
 
-const OPEN_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'";
+const OPEN_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'";
+/// Alpine 标准构建用 AsyncFunction 求值 x-* 表达式：少了 'unsafe-eval' 页面在
+/// 浏览器里静默不工作，因此它与 script-src 缺失同属 fail-closed 条件。
+const NO_EVAL_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'";
 
 async fn start_with(overrides: &[(&str, serde_json::Value)]) -> Result<kxed::Running, String> {
     kxed::App::new()
@@ -95,6 +98,25 @@ async fn the_default_security_and_livewire_combination_fails_the_process_closed(
     .expect("the default CSP still blocks the runtime");
     assert!(error.contains("content_security_policy"), "{error}");
     assert!(error.contains("script-src"), "{error}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_script_src_without_unsafe_eval_fails_the_process_closed() {
+    let error = start_with(&[
+        (
+            "security.headers.content_security_policy",
+            serde_json::json!(NO_EVAL_CSP),
+        ),
+        (
+            "security.body_limit_bytes",
+            serde_json::json!(64 * 1024 * 1024),
+        ),
+    ])
+    .await
+    .err()
+    .expect("a CSP without 'unsafe-eval' must not start");
+    assert!(error.contains("unsafe-eval"), "{error}");
+    assert!(error.contains("/_livewire"), "{error}");
 }
 
 /// 没有注册 SecurityPlugin 的 binary 不受这条交叉校验影响：本进程根本没有

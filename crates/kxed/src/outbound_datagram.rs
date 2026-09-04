@@ -2,6 +2,7 @@ use crate::{frame_send_reject, BytePermits, Reject, CONNECTION_OUTBOUND_BYTE_CAP
 use bytes::Bytes;
 use kxed_presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 
@@ -114,6 +115,7 @@ pub(crate) struct UdpFrameSink {
     src: SocketAddr,
     outbound: Arc<DatagramSender>,
     connection_bytes: Arc<tokio::sync::Semaphore>,
+    terminated: Arc<AtomicBool>,
 }
 
 impl UdpFrameSink {
@@ -122,6 +124,7 @@ impl UdpFrameSink {
             src,
             outbound,
             connection_bytes: DatagramSender::connection_budget(),
+            terminated: Arc::new(AtomicBool::new(false)),
         }
     }
 }
@@ -132,11 +135,20 @@ impl kxed_presence::FrameSink for UdpFrameSink {
         frame: ClientFrame,
         wire_bytes: usize,
     ) -> std::result::Result<(), kxed_presence::FrameSendError> {
+        if self.terminated.load(Ordering::Acquire) {
+            return Err(kxed_presence::FrameSendError::Closed);
+        }
         self.outbound
             .try_send_frame(self.src, frame, wire_bytes, &self.connection_bytes)
     }
 
     fn is_closed(&self) -> bool {
-        self.outbound.sender.is_closed()
+        self.terminated.load(Ordering::Acquire) || self.outbound.sender.is_closed()
+    }
+
+    /// UDP binding 没有可关闭的 socket：被单登录闸门抢占后必须自己拒绝后续帧，
+    /// 否则旧 binding 会一直借着同一个 writer 继续向客户端发送。
+    fn close(&self) {
+        self.terminated.store(true, Ordering::Release);
     }
 }

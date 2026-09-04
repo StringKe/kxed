@@ -217,3 +217,36 @@ async fn a_health_probe_racing_admission_activation_reports_an_error_instead_of_
         manager.shutdown().await.ok();
     }
 }
+
+struct BlockingDrain;
+
+impl Plugin for BlockingDrain {
+    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            Ok(())
+        })
+    }
+}
+
+/// 超时的 hook future 在当前 await 点被直接丢弃，plugin 收不到任何取消回调，
+/// 唯一的补偿是这条可归因的 LifecycleTimeout。
+#[tokio::test]
+async fn a_drain_hook_that_exceeds_the_deadline_is_reported_as_a_lifecycle_timeout() {
+    let mut manager = PluginManager::new();
+    manager.set_shutdown_timeout(std::time::Duration::from_millis(50));
+    manager.register(BlockingDrain).unwrap();
+    manager.boot().await.unwrap();
+
+    let error = manager.shutdown().await.unwrap_err().to_string();
+
+    assert!(error.contains("BlockingDrain"), "{error}");
+    assert!(error.contains("drain"), "{error}");
+    let status = manager
+        .readiness()
+        .statuses()
+        .into_iter()
+        .find(|status| status.plugin.contains("BlockingDrain"))
+        .expect("plugin status");
+    assert!(!status.ready);
+}

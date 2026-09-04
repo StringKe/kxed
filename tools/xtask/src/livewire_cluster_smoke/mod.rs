@@ -1,6 +1,7 @@
 mod assert;
 mod remount;
 mod spawn;
+mod ws;
 
 use anyhow::{bail, Result};
 use std::fs::File;

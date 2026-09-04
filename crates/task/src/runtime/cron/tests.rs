@@ -1,4 +1,7 @@
 use super::*;
+use crate::TaskSpec as _;
+
+mod handoff;
 
 /// 外部集成测试驱动真实 cron 触发依赖真实 `SystemTime`，无法确定性地区分
 /// 「推进到下一个 due instant」与「原地重试同一个 occurrence」。这里直接构造
@@ -22,7 +25,7 @@ fn deterministic_record(next_system: SystemTime, next_due: Instant) -> CronRecor
                 .compiled(),
             next_system: Some(next_system),
             next_due: Some(next_due),
-            placement_retry: None,
+            retry_after: None,
             template: None,
             seen: VecDeque::new(),
             occurrences: VecDeque::new(),
@@ -108,14 +111,6 @@ fn idle_record(
     record
 }
 
-/// handoff 测试专用：把 `SystemTime` 换算成 wire 上的 unix millis，独立于
-/// `record.rs` 里同名的私有实现，避免为测试放宽生产代码的可见性。
-fn millis_of(time: SystemTime) -> i64 {
-    time.duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as i64
-}
-
 #[test]
 fn peek_owned_reports_scheduled_occurrence_and_seen_flag() {
     let scheduled = SystemTime::now();
@@ -198,91 +193,100 @@ fn catch_up_skip_jumps_past_the_backlog_when_it_exceeds_the_limit() {
     assert!(state.next_due.unwrap() > due);
 }
 
-/// `handoff_snapshot` 只是一次只读投影：`revision` 与 `seen` 原样带出，
-/// cursor 换算成 wire 上的 unix millis。
+/// 容量类瞬时失败必须保住 cursor：SPEC 7.5 要求容量满时 cursor 停在最后一个
+/// accepted 或 Seen occurrence，推进 cursor 等于静默丢一次执行。
 #[test]
-fn handoff_snapshot_carries_the_current_revision_cursor_and_seen() {
+fn hold_for_capacity_keeps_the_cursor_and_backs_off() {
     let scheduled = SystemTime::now();
-    let record = idle_record(scheduled, Instant::now(), &[]);
-    let occurrence_id = CronOccurrenceId::new(record.id, 1_700_000_000_000);
-    {
-        let mut state = record.state.lock().unwrap();
-        state.revision = 3;
-        state.seen.push_back(occurrence_id);
-    }
+    let due = Instant::now();
+    let record = deterministic_record(scheduled, due);
 
-    let intent = record.handoff_snapshot().expect("record is active");
+    record.hold_for_capacity(scheduled, due);
 
-    assert_eq!(intent.schedule_id, record.id);
-    assert_eq!(intent.revision, 3);
-    assert_eq!(intent.seen, vec![occurrence_id]);
-}
-
-/// `revision` 不高于本地已应用版本的 handoff 必须回 `Stale`，且完全不改
-/// cursor 或 seen——防止乱序或重复到达的 late 交接覆盖更新的状态。
-#[test]
-fn apply_seen_handoff_rejects_a_revision_that_is_not_higher_than_applied() {
-    let scheduled = SystemTime::now();
-    let record = idle_record(scheduled, Instant::now(), &[]);
-    record.state.lock().unwrap().applied_revision = 5;
-    let far_future_millis = millis_of(scheduled + std::time::Duration::from_secs(3_600));
-
-    let reply = record.apply_seen_handoff(5, far_future_millis, &[]);
-
-    assert_eq!(reply, SeenHandoffReply::Stale);
     let state = record.state.lock().unwrap();
-    assert_eq!(state.next_system, Some(scheduled), "cursor must not move");
-    assert_eq!(state.applied_revision, 5);
-}
-
-/// cursor 只前进：快照携带的 cursor 早于本地 `next_system` 时，本地必须
-/// 保持不变，即便 `revision` 本身是更新的。
-#[test]
-fn apply_seen_handoff_never_moves_the_cursor_backward() {
-    let scheduled = SystemTime::now() + std::time::Duration::from_secs(3_600);
-    let record = idle_record(scheduled, Instant::now(), &[]);
-    let earlier_millis = millis_of(scheduled - std::time::Duration::from_secs(60));
-
-    let reply = record.apply_seen_handoff(1, earlier_millis, &[]);
-
-    assert_eq!(reply, SeenHandoffReply::Applied);
-    let state = record.state.lock().unwrap();
+    assert!(state.active, "capacity pressure must not kill the schedule");
+    assert!(!state.admitting, "the admitting gate must be released");
     assert_eq!(
         state.next_system,
         Some(scheduled),
-        "an earlier snapshot cursor must never roll the local cursor back"
+        "cursor must stay on the deferred occurrence"
+    );
+    assert_eq!(state.next_due, Some(due));
+    assert!(
+        state.retry_after.is_some_and(|retry| retry > due),
+        "the retry must be backed off instead of spinning"
     );
 }
 
-/// 合并后的 seen 只保留最新 8 条，旧到期的 occurrence 被挤出窗口。
-#[test]
-fn apply_seen_handoff_merges_seen_and_keeps_only_the_newest_eight() {
-    let scheduled = SystemTime::now();
-    let record = idle_record(scheduled, Instant::now(), &[]);
-    let incoming: Vec<CronOccurrenceId> = (0..10)
-        .map(|index| CronOccurrenceId::new(record.id, 1_700_000_000_000 + index))
-        .collect();
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct InsertProbe;
 
-    let reply = record.apply_seen_handoff(1, millis_of(scheduled), &incoming);
-
-    assert_eq!(reply, SeenHandoffReply::Applied);
-    let state = record.state.lock().unwrap();
-    assert_eq!(state.seen.len(), SEEN_LIMIT);
-    assert_eq!(
-        state.seen.iter().copied().collect::<Vec<_>>(),
-        incoming[incoming.len() - SEEN_LIMIT..]
-    );
+impl crate::TaskSpec for InsertProbe {
+    type Output = ();
+    type Error = String;
+    const KIND: u16 = 45_101;
+    const IDENTITY: &'static str = "test.cron-insert-probe";
+    const VERSION: u32 = 1;
+    const MODE: crate::TaskMode = crate::TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 64;
 }
 
-/// 已取消（不再 `active`）的 record 没有状态可以接手，handoff 必须回
-/// `Unknown` 且不复活任何调度状态。
-#[test]
-fn apply_seen_handoff_on_an_inactive_record_reports_unknown() {
-    let scheduled = SystemTime::now();
-    let record = idle_record(scheduled, Instant::now(), &[]);
-    record.state.lock().unwrap().active = false;
+impl crate::NormalTask for InsertProbe {
+    fn run(self, _context: crate::TaskContext) -> crate::TaskFuture<'static, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+}
 
-    let reply = record.apply_seen_handoff(1, millis_of(scheduled), &[]);
+async fn new_record(
+    runtime: &CronRuntime,
+    runner: &Arc<dyn crate::registry::ErasedRunner>,
+) -> NewCronRecord {
+    let (slot, payload_lease) = runtime.acquire_schedule(1).await.unwrap();
+    let schedule = crate::CronSchedule::parse("* * * * * * *")
+        .unwrap()
+        .compiled();
+    let (next_system, next_due) = initial_occurrence(&schedule).unwrap();
+    NewCronRecord {
+        id: CronScheduleId::from_bytes([5; 16]),
+        kind: InsertProbe::KIND,
+        identity: "test.cron-insert-probe",
+        version: 1,
+        type_id: TypeId::of::<InsertProbe>(),
+        expression: Arc::from("* * * * * * *"),
+        schedule,
+        next_system,
+        next_due,
+        payload: Bytes::from_static(b"x"),
+        runner: runner.clone(),
+        options: crate::TaskOptions::new(64).unwrap(),
+        slot,
+        payload_lease,
+    }
+}
 
-    assert_eq!(reply, SeenHandoffReply::Unknown);
+/// 本机 `schedule_cron` 与入站 `accept_cron_admit` 会真正并行穿过 lookup 去重，
+/// 因此同 id 守卫必须在 insert 的锁区间里：后到者拿到既有 record，输掉的那份
+/// 连同它的 schedule slot 与 payload lease 一起归还。
+#[tokio::test]
+async fn insert_returns_the_existing_record_for_a_duplicate_id() {
+    let registry = crate::registry::Registry::default();
+    registry.register_normal::<InsertProbe>().unwrap();
+    let runner = registry.runner::<InsertProbe>().unwrap();
+    let runtime = CronRuntime::new(2, 4, 4_096);
+
+    let (first, fresh) = runtime.insert(new_record(&runtime, &runner).await);
+    assert!(fresh);
+    let (second, fresh) = runtime.insert(new_record(&runtime, &runner).await);
+
+    assert!(!fresh, "同 id 的第二次插入不是新建");
+    assert!(
+        Arc::ptr_eq(&first, &second),
+        "后到者必须拿到 map 里那条 record"
+    );
+    assert_eq!(runtime.active_schedules(), 1);
+    assert!(
+        runtime.acquire_schedule(1).await.is_some(),
+        "输掉的那份必须归还 schedule slot"
+    );
 }

@@ -170,3 +170,17 @@ fn downgrade_rewrites_only_unprewarmed_file_sources() {
         AssetSource::Inline(inlined) if *inlined == fixture_content
     ));
 }
+
+/// asset URL 与 chunk 标识都编码这个摘要，换实现不得改动任何一位取值。
+#[test]
+fn content_hash_stays_on_the_published_fnv_1a_64_digests() {
+    for (content, expected) in [
+        ("", 0xcbf2_9ce4_8422_2325_u64),
+        ("a", 0xaf63_dc4c_8601_ec8c),
+        ("kxed", 0x7187_edd7_6afd_2237),
+        ("héllo", 0xa35f_f71f_9602_40e0),
+        (".inline{}", 0x9880_356a_b3c7_ae74),
+    ] {
+        assert_eq!(content_hash(content), expected, "{content:?}");
+    }
+}

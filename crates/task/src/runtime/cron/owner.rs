@@ -12,9 +12,9 @@ const OWNERSHIP_OWNED: u8 = 1;
 const OWNERSHIP_FOREIGN: u8 = 2;
 
 impl CronRuntime {
-    /// engine.rs 的 cron 触发入口：谁触发由 `placement` 判定，这里只做与 `NodeId` 无关的机制性工作。
-    /// scan 上限、owner 侧 catch-up 上限、`Foreign`/`seen` 命中时「推进但不触发」，
-    /// 以及 `Owned -> Foreign` 翻转处把 handoff 意图追加进 `handoffs`；全程同步、不阻塞。
+    /// engine.rs 的 cron 触发入口：谁触发由 `placement` 判定，这里只做与 `NodeId`
+    /// 无关的机制性工作，全程同步、不阻塞。`budget` 是本轮还能新起多少个 in-flight
+    /// occurrence admission：单轮只产出一个会把吞吐钉死在主循环轮数上。
     pub fn take_due_owned(
         &self,
         now: Instant,
@@ -22,19 +22,24 @@ impl CronRuntime {
         settings: &TaskSettings,
         metrics: &TaskMetrics,
         handoffs: &mut Vec<HandoffIntent>,
-    ) -> Option<CronPending> {
+        budget: usize,
+    ) -> Vec<CronPending> {
         let candidates = self.due_candidates(now, settings.cron_scan_limit);
+        let mut pendings = Vec::new();
         if !settings.scheduling_enabled {
             // 本进程不进任何 cron 候选集，不查询 placement；但已经持有的本地
             // record 仍然按 `Foreign` 的方式推进，避免哪天重新启用时背上
-            // 无界积压（有界积压交给下面的 `Owned` 分支处理）。
+            // 无界积压。
             for record in candidates {
-                advance_like_foreign(&record, metrics);
+                advance_like_foreign(&record, settings.cron_catch_up_limit, now, metrics);
             }
-            return None;
+            return pendings;
         }
         let mut transfer_budget = settings.cron_transfer_limit;
         for record in candidates {
+            if pendings.len() >= budget {
+                break;
+            }
             let ownership = placement.ownership(record.id.as_bytes());
             let flipped = observe_ownership(&record, ownership);
             if flipped {
@@ -56,7 +61,7 @@ impl CronRuntime {
                         continue;
                     }
                     if let Some(pending) = record.take_due() {
-                        return Some(pending);
+                        pendings.push(pending);
                     }
                 }
                 CronOwnership::Foreign => {
@@ -69,7 +74,7 @@ impl CronRuntime {
                             transfer_budget -= 1;
                         }
                     }
-                    advance_like_foreign(&record, metrics);
+                    advance_like_foreign(&record, settings.cron_catch_up_limit, now, metrics);
                 }
                 CronOwnership::Unavailable => {
                     record.defer_for_placement(now);
@@ -77,7 +82,7 @@ impl CronRuntime {
                 }
             }
         }
-        None
+        pendings
     }
 
     /// 按 due instant 升序取最多 `limit` 条候选，与历史 `take_due` 的排序规则
@@ -97,9 +102,19 @@ impl CronRuntime {
     }
 }
 
-/// `Foreign` 与 `scheduling_enabled = false` 共用的推进：读一次 scheduled
-/// instant 就地推进 cursor，不写 seen；并发下状态已变化则静默跳过。
-fn advance_like_foreign(record: &Arc<CronRecord>, metrics: &TaskMetrics) {
+/// `Foreign` 与 `scheduling_enabled = false` 共用的推进：就地推进 cursor 不写 seen，
+/// 并发下状态已变化则静默跳过。非触发分支同样受 `cron_catch_up_limit` 约束，
+/// 积压超限时直接跳到 `next_after(now)`，否则恢复期要逐个 instant 空转追赶。
+fn advance_like_foreign(
+    record: &Arc<CronRecord>,
+    catch_up_limit: usize,
+    now: Instant,
+    metrics: &TaskMetrics,
+) {
+    if let Some(skipped) = record.catch_up_skip(catch_up_limit, now) {
+        record_skipped(metrics, skipped);
+        return;
+    }
     let Some((scheduled, _occurrence_id, _seen)) = record.peek_owned() else {
         return;
     };
@@ -112,6 +127,12 @@ fn record_skipped(metrics: &TaskMetrics, count: usize) {
     for _ in 0..count {
         metrics.record_occurrence(CronOccurrenceOutcome::Skipped);
     }
+}
+
+/// 退出交接的归属依据：drain 时 accepting 已经是 false，实时 placement 查询
+/// 必然算不出 `Owned`，只能以调度器主循环记录的最后一次确定判定为准。
+pub(in crate::runtime::cron) fn was_owned(record: &CronRecord) -> bool {
+    record.last_ownership.load(Ordering::Acquire) == OWNERSHIP_OWNED
 }
 
 /// 记录这次判定并返回「是否是一次真实的 `Owned <-> Foreign` 翻转」。

@@ -293,3 +293,42 @@ async fn http_harness_cleans_up_when_a_plugin_preseals_the_pipeline() {
     ));
     assert!(stopped.load(Ordering::Acquire));
 }
+
+#[derive(Debug, PartialEq, Eq)]
+struct ObservedTopology(ProcessTopology);
+
+struct TopologyProbe;
+
+impl Plugin for TopologyProbe {
+    fn build(&mut self, ctx: &mut PluginBuild) -> crate::plugin::PluginResult {
+        let topology = ctx.state::<ProcessTopology>()?;
+        ctx.provide(ObservedTopology(*topology))?;
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn harness_injects_the_process_topology_a_plugin_needs_to_diagnose_n_greater_than_one() {
+    let mut single = PluginHarness::new()
+        .plugin(TopologyProbe)
+        .boot()
+        .await
+        .unwrap();
+    assert_eq!(
+        *single.require_state::<ObservedTopology>().unwrap(),
+        ObservedTopology(ProcessTopology { clustered: false })
+    );
+    single.shutdown().await.unwrap();
+
+    let mut clustered = PluginHarness::new()
+        .topology(ProcessTopology { clustered: true })
+        .plugin(TopologyProbe)
+        .boot()
+        .await
+        .unwrap();
+    assert_eq!(
+        *clustered.require_state::<ObservedTopology>().unwrap(),
+        ObservedTopology(ProcessTopology { clustered: true })
+    );
+    clustered.shutdown().await.unwrap();
+}

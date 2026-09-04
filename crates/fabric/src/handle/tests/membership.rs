@@ -11,6 +11,7 @@ async fn connection_count_is_published_in_membership() {
     first.set_connection_count(7);
     let mut second_config = FabricConfig::with_ephemeral_ports().unwrap();
     second_config.seeds = vec![first.gossip_advertise().unwrap().to_string()];
+    second_config.placement_quorum = 2;
     let second = FabricHandle::boot(second_config, CountingHandler::new())
         .await
         .unwrap();
@@ -68,6 +69,7 @@ async fn unresolved_hostname_seed_is_retried_until_membership_and_session_form()
 
     let mut second_config = FabricConfig::with_ephemeral_ports().unwrap();
     second_config.seeds = vec!["late-seed.invalid:7901".to_string()];
+    second_config.placement_quorum = 2;
     let lookup_available = available.clone();
     let lookup_attempts = attempts.clone();
     let second = tokio::time::timeout(

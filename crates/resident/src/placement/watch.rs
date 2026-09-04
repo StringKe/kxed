@@ -2,7 +2,9 @@
 //! 变化或 `lease_tick` 超时都当作「重算一次」的信号，不消费具体 epoch
 //! 值——连续变更被自然合并。N=1 无声明时不会 spawn；有声明时不发帧、不建 session。
 
+use super::claim::takeover_window;
 use super::{PlacementState, PlacementView};
+use crate::settings::ResidentSettings;
 use crate::table::ResidentTable;
 use kxed_core::plugin::PluginStopToken;
 use kxed_fabric::placement::hrw_winner;
@@ -28,10 +30,10 @@ pub(crate) async fn run(
     fabric: FabricHandle,
     placement: Arc<PlacementState>,
     table: Arc<ResidentTable>,
-    lease_tick: Duration,
-    lease_ttl: Duration,
+    settings: ResidentSettings,
     stop: PluginStopToken,
 ) {
+    let lease_tick = settings.placement_lease_tick;
     let mut epoch_rx = fabric.subscribe_membership();
     let mut sweep_pending = false;
     loop {
@@ -39,7 +41,7 @@ pub(crate) async fn run(
             &fabric,
             &placement,
             &table,
-            lease_ttl,
+            &settings,
             Instant::now(),
             sweep_pending,
         );
@@ -71,7 +73,7 @@ fn tick(
     fabric: &FabricHandle,
     placement: &PlacementState,
     table: &ResidentTable,
-    lease_ttl: Duration,
+    settings: &ResidentSettings,
     now: Instant,
     sweep_pending: bool,
 ) -> TickOutcome {
@@ -90,7 +92,16 @@ fn tick(
         .set_degraded_reason(hosts.degraded_reason());
     let candidates: Vec<(kxed_fabric::NodeId, u64)> = hosts.as_slice().to_vec();
     let previous = *placement.view();
-    let next = PlacementView::build(fabric.local_id(), &previous, &candidates, degraded, now);
+    // `left_at` 的淘汰起点：窗口之外的离开记录不再是握手目标，可以安全挤掉。
+    let horizon = now.checked_sub(takeover_window(settings)).unwrap_or(now);
+    let next = PlacementView::build(
+        fabric.local_id(),
+        &previous,
+        &candidates,
+        degraded,
+        now,
+        horizon,
+    );
     // 先发布新视图——旧 `verified_epoch` 从这一刻起立即失效，即使差分 pass
     // 还没跑完，失去所有权的 slot 也会在 `admit()` 的 HRW 重算里被拒绝。
     let republished = next.epoch() != previous.epoch();
@@ -104,21 +115,24 @@ fn tick(
     if let Some(view) = sweep_view {
         pending = !sweep_yield(&view, table, MAX_YIELD_SWEEP);
     }
-    // 租约刷新永远排在视图发布之后，见上。degraded 时不刷新——冻结的进程
-    // 与 degraded 的进程都必须走向「租约自然过期、admit 一律失败」。
-    if next_degraded {
-        return TickOutcome {
-            degraded: true,
-            sweep_pending: pending,
-        };
-    }
+    // 回收排在 degraded 早退之前：少数派分区、quorum 不成立、accepting 翻假都
+    // 会让进程长期 degraded，租约在此期间失效意味着别的进程已经可以接管，本机
+    // 的实体必须停用，否则业务持有的外部连接一直不断。
     if placement.lease_lapsed(now) && !teardown_after_lapse(placement, table) {
         return TickOutcome {
             degraded: true,
             sweep_pending: pending,
         };
     }
-    placement.refresh_lease(now, lease_ttl);
+    // 续约仍然只在视图健康时发生：冻结的进程与 degraded 的进程都必须走向
+    // 「租约自然过期、admit 一律失败」。
+    if next_degraded {
+        return TickOutcome {
+            degraded: true,
+            sweep_pending: pending,
+        };
+    }
+    placement.refresh_lease(now, settings.placement_lease_ttl);
     TickOutcome {
         degraded: false,
         sweep_pending: pending,
@@ -147,7 +161,7 @@ fn sweep_yield(view: &PlacementView, table: &ResidentTable, limit: usize) -> boo
     let batch = table.sample_active(limit);
     for entry in &batch.entries {
         if hrw_winner(entry.key_digest, view.nodes()) != Some(view.local()) {
-            entry.relocate.notify_one();
+            entry.yield_ownership();
         }
     }
     batch.completed

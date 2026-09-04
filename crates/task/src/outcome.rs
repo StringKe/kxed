@@ -34,14 +34,27 @@ pub enum TaskFailure<E> {
     Business(E),
     Map(E),
     MapNotSealed,
-    ChildFailed { key: ChildKey },
-    Children { report: MapReport },
+    ChildFailed {
+        key: ChildKey,
+    },
+    Children {
+        report: MapReport,
+    },
     Reduce(E),
     Panic,
     Codec,
-    ResultTooLarge { limit: usize },
-    AttemptTimeout { attempt: u32 },
-    RetryExhausted { attempts: u32, last: E },
+    ResultTooLarge {
+        limit: usize,
+    },
+    AttemptTimeout {
+        attempt: u32,
+    },
+    RetryExhausted {
+        attempts: u32,
+        last: E,
+    },
+    /// 本进程没有 execution 资格，集群里也没有可达的 execution 进程。
+    NoExecutor,
 }
 
 impl<E: Display> Display for TaskFailure<E> {
@@ -71,6 +84,7 @@ impl<E: Display> Display for TaskFailure<E> {
             Self::RetryExhausted { attempts, last } => {
                 write!(formatter, "Task exhausted {attempts} attempts: {last}")
             }
+            Self::NoExecutor => formatter.write_str("Task has no execution process"),
         }
     }
 }
@@ -88,6 +102,11 @@ pub struct MapReport {
     pub accepted: u32,
     pub succeeded: u32,
     pub failed: u32,
+    /// `failed` 中 handler 自己返回 `Err(E)` 或重试耗尽的部分。与
+    /// `failed_transport` 相加恒等于 `failed`，只用于区分业务拒绝与执行侧故障。
+    pub failed_business: u32,
+    /// `failed` 中 attempt 超时、panic、编解码失败、结果超限与无可用 executor 的部分。
+    pub failed_transport: u32,
     pub cancelled: u32,
     pub deadline_exceeded: u32,
     pub lost: u32,
@@ -97,12 +116,14 @@ pub struct MapReport {
 impl MapReport {
     pub fn checked(
         succeeded: u32,
-        failed: u32,
+        failed_business: u32,
+        failed_transport: u32,
         cancelled: u32,
         deadline_exceeded: u32,
         lost: u32,
         attempts: u32,
     ) -> Option<Self> {
+        let failed = failed_business.checked_add(failed_transport)?;
         let accepted = succeeded
             .checked_add(failed)?
             .checked_add(cancelled)?
@@ -112,6 +133,8 @@ impl MapReport {
             accepted,
             succeeded,
             failed,
+            failed_business,
+            failed_transport,
             cancelled,
             deadline_exceeded,
             lost,

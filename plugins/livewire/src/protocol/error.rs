@@ -55,10 +55,31 @@ fn bounded_message(mut message: String) -> String {
     if message.len() <= MAX_BYTES {
         return message;
     }
-    let mut boundary = MAX_BYTES;
-    while !message.is_char_boundary(boundary) {
-        boundary -= 1;
-    }
-    message.truncate(boundary);
+    message.truncate(message.floor_char_boundary(MAX_BYTES));
     message
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 1024 字节上限落在多字节字符中间时必须回退到字符起点，否则 message 不再是合法 UTF-8。
+    #[test]
+    fn oversized_messages_truncate_on_a_character_boundary() {
+        for filler in [1_022, 1_023] {
+            let message = format!("{}好", "x".repeat(filler));
+            let error = CommandError::component(message, 0, "$runtime".to_string());
+            assert_eq!(error.message.len(), filler);
+            assert!(error.message.chars().all(|character| character == 'x'));
+        }
+
+        let exact = "y".repeat(1_024);
+        let error = CommandError::component(exact.clone(), 0, "$runtime".to_string());
+        assert_eq!(error.message, exact);
+
+        let multibyte = "好".repeat(400);
+        let error = CommandError::component(multibyte, 0, "$runtime".to_string());
+        assert_eq!(error.message.len(), 1_023);
+        assert_eq!(error.message.chars().count(), 341);
+    }
 }

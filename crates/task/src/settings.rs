@@ -10,6 +10,10 @@ pub struct TaskSettings {
     pub scheduled_bytes: usize,
     pub scheduled_horizon: Duration,
     pub running_concurrency: usize,
+    /// 入站远端执行使用独立于本机 scheduler 的并发 lane：共用一个信号量会让入站
+    /// 流量饿死 graph coordinator。`None` 表示跟随 `running_concurrency`，此时
+    /// 同时充当 coordinator 与 executor 的进程最坏并发是它的两倍。
+    pub remote_running_concurrency: Option<usize>,
     pub result_items: usize,
     pub result_bytes: usize,
     pub result_ttl: Duration,
@@ -51,6 +55,7 @@ impl Default for TaskSettings {
             scheduled_bytes: 128 * 1_024 * 1_024,
             scheduled_horizon: Duration::from_secs(30 * 24 * 60 * 60),
             running_concurrency: 64,
+            remote_running_concurrency: None,
             result_items: 4_096,
             result_bytes: 128 * 1_024 * 1_024,
             result_ttl: Duration::from_secs(5 * 60),
@@ -108,6 +113,13 @@ impl TaskSettings {
             {
                 return Err(TaskSettingsError { field });
             }
+        }
+        if self.remote_running_concurrency.is_some_and(|value| {
+            value == 0 || value > tokio::sync::Semaphore::MAX_PERMITS || value > u32::MAX as usize
+        }) {
+            return Err(TaskSettingsError {
+                field: "remote_running_concurrency",
+            });
         }
         if self.cron_schedules > 1_024 || self.cron_occurrences > 1_024 {
             return Err(TaskSettingsError {

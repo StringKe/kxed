@@ -1,4 +1,7 @@
-use crate::{ComponentEvent, ComponentOperation};
+use crate::{
+    ComponentEvent, ComponentOperation, MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH,
+    MAX_FIELD_PATH_SEGMENTS,
+};
 use serde_json::{json, Map, Value};
 
 pub const FIELD_ADD: &str = "$field.add";
@@ -14,6 +17,9 @@ pub enum FieldApply {
     Ignored,
     Written,
     Consumed,
+    /// 路径超出结构上限，store 未被改写：必须在任何扩容之前判定，否则
+    /// `field:a.100000000.b` 这样的短路径会在校验前就把进程撑爆。
+    Rejected,
 }
 
 pub fn merge_schema(component_state: Value, field_store: &Value) -> Value {
@@ -35,8 +41,11 @@ pub fn apply_field_operation(store: &mut Value, event: &ComponentEvent) -> Field
             let Some(path) = field_path(&event.target) else {
                 return FieldApply::Ignored;
             };
-            set_path(store, path, value.clone());
-            FieldApply::Written
+            if set_path(store, path, value.clone()) {
+                FieldApply::Written
+            } else {
+                FieldApply::Rejected
+            }
         }
         ComponentOperation::Call { params, .. } => apply_call(store, &event.target, params),
     }
@@ -65,27 +74,29 @@ fn apply_call(store: &mut Value, target: &str, params: &[Value]) -> FieldApply {
             );
             FieldApply::Consumed
         }
-        FIELD_SELECT => {
-            set_path(store, name, params.get(1).cloned().unwrap_or(Value::Null));
-            FieldApply::Consumed
-        }
-        FIELD_NEXT => {
-            step(store, name, 1);
-            FieldApply::Consumed
-        }
-        FIELD_PREV => {
-            step(store, name, -1);
-            FieldApply::Consumed
-        }
+        FIELD_SELECT => consumed(set_path(
+            store,
+            name,
+            params.get(1).cloned().unwrap_or(Value::Null),
+        )),
+        FIELD_NEXT => consumed(step(store, name, 1)),
+        FIELD_PREV => consumed(step(store, name, -1)),
         FIELD_LOAD_MORE => {
             let page_key = format!("{name}:page");
             let page = get_path(store, &page_key)
                 .and_then(Value::as_u64)
                 .unwrap_or(0);
-            set_path(store, &page_key, json!(page.saturating_add(1)));
-            FieldApply::Consumed
+            consumed(set_path(store, &page_key, json!(page.saturating_add(1))))
         }
         _ => FieldApply::Ignored,
+    }
+}
+
+fn consumed(written: bool) -> FieldApply {
+    if written {
+        FieldApply::Consumed
+    } else {
+        FieldApply::Rejected
     }
 }
 
@@ -167,9 +178,9 @@ fn reorder_item(store: &mut Value, name: &str, index: usize, direction: i64) {
     items.swap(index, next as usize);
 }
 
-fn step(store: &mut Value, name: &str, delta: i64) {
+fn step(store: &mut Value, name: &str, delta: i64) -> bool {
     let current = get_path(store, name).and_then(Value::as_i64).unwrap_or(0);
-    set_path(store, name, json!(current.saturating_add(delta).max(0)));
+    set_path(store, name, json!(current.saturating_add(delta).max(0)))
 }
 
 pub fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {
@@ -184,12 +195,16 @@ pub fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {
     Some(current)
 }
 
-fn set_path(store: &mut Value, path: &str, value: Value) {
+/// 写入前先按结构上限判定，判定通过才动 store：返回 false 表示整条路径被拒绝且 store 未被改写。
+fn set_path(store: &mut Value, path: &str, value: Value) -> bool {
     if !path.contains('.') {
         object_mut(store).insert(path.to_string(), value);
-        return;
+        return true;
     }
     let segments: Vec<&str> = path.split('.').collect();
+    if !path_within_limits(&segments) {
+        return false;
+    }
     let mut current = store;
     for (index, segment) in segments.iter().enumerate() {
         let last = index + 1 == segments.len();
@@ -207,11 +222,34 @@ fn set_path(store: &mut Value, path: &str, value: Value) {
                 }
                 _ => {}
             }
-            return;
+            return true;
         }
         let next_is_index = segments[index + 1].parse::<usize>().is_ok();
         current = descend(current, segment, next_is_index);
     }
+    true
+}
+
+/// 判定只看路径本身，一次分配都不做：段数、单个下标与全路径可新建元素总数同时成立才放行。
+/// 元素总数按下标上界估算而不查现有长度，宁可多拒也不在遍历途中半路失败留下改了一半的 store。
+fn path_within_limits(segments: &[&str]) -> bool {
+    if segments.len() > MAX_FIELD_PATH_SEGMENTS {
+        return false;
+    }
+    let mut growth = 0_usize;
+    for segment in segments {
+        let Ok(offset) = segment.parse::<usize>() else {
+            continue;
+        };
+        if offset > MAX_FIELD_INDEX {
+            return false;
+        }
+        growth = growth.saturating_add(offset + 1);
+        if growth > MAX_FIELD_PATH_GROWTH {
+            return false;
+        }
+    }
+    true
 }
 
 fn descend<'a>(current: &'a mut Value, segment: &str, next_is_index: bool) -> &'a mut Value {
@@ -239,91 +277,5 @@ fn descend<'a>(current: &'a mut Value, segment: &str, next_is_index: bool) -> &'
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ComponentEvent;
-
-    fn update(path: &str, value: Value) -> ComponentEvent {
-        ComponentEvent {
-            target: path.to_string(),
-            payload: json!({"value": value}),
-            operation: ComponentOperation::Update { value },
-        }
-    }
-
-    fn call(method: &str, params: Vec<Value>) -> ComponentEvent {
-        ComponentEvent {
-            target: method.to_string(),
-            payload: json!({"params": params}),
-            operation: ComponentOperation::Call {
-                params,
-                metadata: json!({}),
-            },
-        }
-    }
-
-    #[test]
-    fn collection_calls_own_array_state_without_page_handlers() {
-        let mut store = json!({});
-        assert_eq!(
-            apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])),
-            FieldApply::Consumed
-        );
-        assert_eq!(
-            apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])),
-            FieldApply::Consumed
-        );
-        assert_eq!(store["members"].as_array().map(Vec::len), Some(2));
-        assert_eq!(
-            apply_field_operation(
-                &mut store,
-                &call(FIELD_REMOVE, vec![json!("members"), json!(0)])
-            ),
-            FieldApply::Consumed
-        );
-        assert_eq!(store["members"].as_array().map(Vec::len), Some(1));
-        assert_eq!(
-            apply_field_operation(&mut store, &update("field:members.0.email", json!("a@b.c"))),
-            FieldApply::Written
-        );
-        assert_eq!(store["members"][0]["email"], json!("a@b.c"));
-        assert_eq!(store["members"][0]["id"], json!("2"));
-        assert_eq!(
-            apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("members")])),
-            FieldApply::Consumed
-        );
-        assert_eq!(store["members"][1]["id"], json!("3"));
-        assert_eq!(
-            apply_field_operation(
-                &mut store,
-                &call(FIELD_REORDER, vec![json!("members"), json!(1), json!(-1)])
-            ),
-            FieldApply::Consumed
-        );
-        assert_eq!(store["members"][0]["id"], json!("3"));
-        assert_eq!(store["members"][1]["email"], json!("a@b.c"));
-    }
-
-    #[test]
-    fn wizard_and_select_calls_persist_in_the_store() {
-        let mut store = json!({});
-        assert_eq!(
-            apply_field_operation(&mut store, &call(FIELD_NEXT, vec![json!("onboarding")])),
-            FieldApply::Consumed
-        );
-        assert_eq!(store["onboarding"], json!(1));
-        assert_eq!(
-            apply_field_operation(
-                &mut store,
-                &call(FIELD_SELECT, vec![json!("status"), json!("open")])
-            ),
-            FieldApply::Consumed
-        );
-        assert_eq!(store["status"], json!("open"));
-        assert_eq!(
-            apply_field_operation(&mut store, &call(FIELD_LOAD_MORE, vec![json!("status")])),
-            FieldApply::Consumed
-        );
-        assert_eq!(store["status:page"], json!(1));
-    }
-}
+#[path = "store_tests.rs"]
+mod tests;

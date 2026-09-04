@@ -81,7 +81,7 @@ async fn cron_runs_map_root_and_preserves_children_failure_report() {
         .unwrap();
     tokio::time::advance(Duration::from_secs(1)).await;
     let result = occurrence(&cron).await.handle().result().await.unwrap();
-    let report = MapReport::checked(1, 1, 0, 0, 0, 2).unwrap();
+    let report = MapReport::checked(1, 1, 0, 0, 0, 0, 2).unwrap();
     assert_eq!(
         result.as_ref(),
         &TaskOutcome::Failed(TaskFailure::Children { report })

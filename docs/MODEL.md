@@ -59,11 +59,14 @@ register
   -> start resources
   -> ready and health barrier
   -> open admission
-  -> drain
+  -> reverse begin_drain
+  -> reverse drain
   -> reverse shutdown
 ```
 
 `build` 发布同步配置 state，`start` 获取异步资源并登记 owned service，`ready` 验证依赖真正可用。全部节点 ready 后才同时开放 service activation 和 admission。启动失败对已经启动的节点执行逆序 rollback，cleanup error 与原始错误一起返回。
+
+退出是两轮独立的逆拓扑遍历。`begin_drain` 只停止接纳新工作，已接纳的工作继续；整轮返回之后才执行第一个 `drain`，`drain` 才等待在途工作收尾。两轮共享同一个 shutdown deadline，`begin_drain` 只占其中一段。需要子预算的 cleanup 从 `PluginDrain::total_budget()` 与 `slice(fraction, floor)` 派生，不写死常量。
 
 运行期区分三个状态：
 
@@ -277,11 +280,12 @@ Task 使用统一的 `kxed_task_*` 指标族，label 限定为 mode、trigger、
 `App::run()` 处理 SIGINT 和 SIGTERM；测试和嵌入通过可等待的 `Running` shutdown 使用同一流程：
 
 1. readiness fail closed，并关闭 HTTP、WebSocket、TCP、UDP、Task、Event 和 Plugin work admission。
-2. transport 停止 listener，等待 HTTP body、连接 handler、writer 和 UDP work，并清理 Presence。
-3. Task 先关闭 external root gate 和 Cron occurrence admission，允许已接纳 Map/MapReduce root 通过 internal child gate继续提交自身Normal child、retry和settlement；把 Cron Seen window 交接给仍在接纳的 owner，并在本机等待已接纳graph到统一deadline。未到期的 At/After timer 在任何 N 下都不做跨进程 handoff：越过退出窗口才到期的定时项被结算为 `Cancelled` 并报告。drain完成或deadline到达后才关闭internal gate，deadline路径cancel非terminal graph、跳过未开始reduce、abort并joinowned task，所有permit恰好释放一次。
-4. Event、custom Plugin 和官方 Plugin 完成 drain；manager abort 并 join超时的 owned async task。
-5. Plugin graph 逆拓扑 shutdown，聚合全部错误并释放 typed state。
-6. Fabric 最后关闭 session、mailbox、ack、cancel、membership 和 owned task。
+2. 全部 Plugin 按逆拓扑各跑一遍 `begin_drain`，只停止接纳；整轮返回后才进入 drain。
+3. transport 停止 listener，等待 HTTP body、连接 handler、writer 和 UDP work，并清理 Presence。
+4. Task 先关闭 external root gate 和 Cron occurrence admission，允许已接纳 Map/MapReduce root 通过 internal child gate继续提交自身Normal child、retry和settlement；把 Cron Seen window 交接给仍在接纳的 owner，并在本机等待已接纳graph到统一deadline。未到期的 At/After timer 在任何 N 下都不做跨进程 handoff：越过退出窗口才到期的定时项被结算为 `Cancelled` 并报告。drain完成或deadline到达后才关闭internal gate，deadline路径cancel非terminal graph、跳过未开始reduce、abort并joinowned task，所有permit恰好释放一次。
+5. Event、custom Plugin 和官方 Plugin 完成 drain；manager abort 并 join超时的 owned async task。
+6. Plugin graph 逆拓扑 shutdown，聚合全部错误并释放 typed state。
+7. Fabric 最后关闭 session、mailbox、ack、cancel、membership 和 owned task。
 
 显式 shutdown 幂等。强制终止不提供 Task、Event 或连接通知的持久保证。完整 drain 依赖可等待 shutdown，不依赖 `Drop` 猜测异步完成。
 
@@ -299,7 +303,7 @@ Task 使用统一的 `kxed_task_*` 指标族，label 限定为 mode、trigger、
 | Redis | Fred pool、readiness 和 typed state |
 | ORM | SeaORM 的 PostgreSQL、MySQL 或 SQLite connection |
 
-每个 package 可以由 `kxed` feature 便利暴露，也可以被应用或第三方 assembly 直接依赖。外部资源连接在 start 建立，ready 验证，drain 停止接纳，shutdown 释放；request before/after hook 使用同一 sealed HTTP pipeline。
+每个 package 可以由 `kxed` feature 便利暴露，也可以被应用或第三方 assembly 直接依赖。外部资源连接在 start 建立，ready 验证，`begin_drain` 停止接纳，drain 等待在途工作，shutdown 释放；request before/after hook 使用同一 sealed HTTP pipeline。
 
 framework 验证分为四层：crate behavior test、Plugin/Task harness、真实进程协议与 shutdown smoke、release benchmark。Task合同门禁覆盖typed TaskId lookup、`Arc<TaskOutcome<T>>`共享、Lost、`ResultReadError::ResultExpired`、TaskOptions/retry/idempotency/linked cancellation、过去At、非法After(0)、UTC Cron normalization与schedule/occurrence cardinality、固定计数MapReport及其all-success/children-failure outcome、mixed child outcome reduce、result预留与graph pin、stale/duplicate settlement、双admission gate、execution/scheduling独立组合和全部permit release。测试必须从公开 API 观察状态、结果、metrics、socket 和退出行为，不把源代码文本、文件名或生成字符串当作运行正确性的证据。
 

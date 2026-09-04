@@ -106,6 +106,7 @@ impl Runtime {
             return false;
         }
         let now = Instant::now();
+        let collected = expired.len();
         let mut keys = [None; UDP_EXPIRY_BATCH];
         let mut key_count = 0;
         let mut shard = self.udp_bindings.shards[shard_index].lock();
@@ -124,21 +125,24 @@ impl Runtime {
                 expired.push(binding);
             }
         }
+        drop(shard);
+        // 计数收尾必须与摘除处在同一个 lifecycle 读守卫内：clear_udp_bindings 拿到写锁后
+        // count.swap(0) 会把这批已摘除但还没 release 的 binding 再算一次，connection_count 被扣两遍。
+        let removed = expired.len() - collected;
+        if removed > 0 {
+            self.connection_count_sub(removed as u64);
+            self.publish_connection_count();
+            self.udp_bindings.release(removed);
+        }
         key_count == UDP_EXPIRY_BATCH
     }
 
     pub(crate) fn finish_expired_udp(&self, expired: &mut Vec<UdpBinding>) {
-        let removed = expired.len() as u64;
-        if removed > 0 {
-            self.connection_count_sub(removed);
-            self.publish_connection_count();
-        }
         for binding in expired.drain(..) {
             if let Err(error) = self.presence.unbind_user(&binding.uid, binding.id) {
                 tracing::warn!(?error, "expired UDP presence eviction was partial");
             }
         }
-        self.udp_bindings.release(removed as usize);
     }
 
     #[cfg(test)]

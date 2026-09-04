@@ -12,10 +12,12 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
-#[cfg(test)]
-use std::time::Duration;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::task::JoinHandle;
+
+/// 在途请求交回 permit 是事件驱动的，但 Semaphore 没有「回到满额」的通知；
+/// 轮询间隔取得足够小，停机路径上多花的墙钟可以忽略。
+const SETTLE_POLL_INTERVAL: Duration = Duration::from_millis(5);
 
 impl Runtime {
     pub(crate) fn current() -> std::result::Result<Arc<Self>, Reject> {
@@ -27,10 +29,38 @@ impl Runtime {
         }
     }
 
-    pub(crate) fn begin_shutdown(&self) {
+    /// 只停止接纳：ready 翻假挡住新连接与 WebSocket upgrade，关闭 http_request_slots
+    /// 让新 HTTP 请求拿不到 permit 并收到明确的 503。已建连接不受影响，仍然可写。
+    pub(crate) fn stop_admission(&self) {
         self.ready.store(false, Ordering::Release);
         self.http_request_slots.close();
-        let _ = self.shutdown_tx.send(true);
+    }
+
+    /// 已建连接的收口信号：graceful HTTP server、TCP accept 循环、TCP 连接任务与
+    /// UDP receive 循环都订阅它，触发后连接读侧终止。停止接纳不能用它。
+    pub(crate) fn begin_shutdown(&self) {
+        self.stop_admission();
+        // watch::Sender::send 在没有活跃 receiver 时不会写入新值，停机信号必须用 send_replace 落到状态上，
+        // 否则 transport 已全部退出的进程会把优雅停机误判成异常退出。
+        self.shutdown_tx.send_replace(true);
+    }
+
+    /// 停止接纳之后等在途 HTTP 请求把 permit 交回来，让随后的实体 deactivate
+    /// 不必和还在写响应的 handler 抢同一条连接。预算耗尽就直接返回，不阻塞停机。
+    pub(crate) async fn settle_http_requests(&self, budget: Duration) {
+        let deadline = Instant::now() + budget;
+        while self.http_request_slots.available_permits() < self.http_max_in_flight {
+            if Instant::now() >= deadline {
+                return;
+            }
+            tokio::time::sleep(SETTLE_POLL_INTERVAL).await;
+        }
+    }
+
+    /// transport supervisor 用它区分「优雅停机」与「任务异常退出」：graceful HTTP server 由这个
+    /// 信号收口，而 plugin stop token 要等 drain 的第一轮 request_stop 才置位，中间存在窗口。
+    pub(crate) fn shutdown_requested(&self) -> bool {
+        *self.shutdown_tx.borrow()
     }
 
     pub(crate) fn is_ready(&self) -> bool {
@@ -45,12 +75,13 @@ impl Runtime {
         self.placement_readiness.is_ready(&self.fabric)
     }
 
+    /// drain 窗口内 plugin admission 仍为真（本机还要作为放置与执行成员把已接纳工作跑完），
+    /// 外部新连接与新请求由 is_draining 单独挡住。
     pub(crate) fn is_accepting(&self) -> bool {
         self.ready.load(Ordering::Acquire)
-            && self
-                .plugin_readiness
-                .as_ref()
-                .is_none_or(PluginReadiness::is_ready)
+            && self.plugin_readiness.as_ref().is_none_or(|readiness| {
+                readiness.is_ready() && !PluginReadiness::is_draining(readiness)
+            })
             && self.fabric.is_accepting()
     }
 

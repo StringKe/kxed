@@ -10,7 +10,14 @@ pub enum DegradedReason {
     OverLimit,
     /// 与本机发布相同视图指纹的成员数（含本机）低于 `fabric.placement.quorum`。
     Quorum,
+    /// `fabric.placement.quorum` 持续不大于当前活节点数的一半：对称分区时
+    /// 两侧都能凑满 quorum，唯一 owner 不再有保证，只能 fail-closed。
+    QuorumUndersized,
 }
+
+/// undersized 必须连续成立这么久才 fail-closed。滚动扩容与冷启动会正常经过
+/// undersized，无 grace 的直接关闭会把每次扩容都变成一次放置中断。
+pub(super) const QUORUM_UNDERSIZED_GRACE: Duration = Duration::from_secs(30);
 
 /// 视图一致性判定：本机的投影指纹、与之一致的成员数（含本机）和所需 quorum。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,9 +103,11 @@ impl FabricHandle {
 
     fn agreement_of(&self, members: &MembershipProjection) -> PlacementAgreement {
         let view = self.projection_digest_of(members);
+        // 只数经 mesh TCP session 在 TTL 内证实过的对端。gossip kv 的
+        // placement_view 副本没有时效上界，落后与领先的进程能同时凑满多数派。
         let agreeing = 1 + members
             .values()
-            .filter(|peer| peer.placement_view == Some(view))
+            .filter(|peer| self.inner.placement_probes.agrees(peer.id, view))
             .count();
         PlacementAgreement {
             view,
@@ -141,6 +150,8 @@ impl FabricHandle {
         entries[..len].copy_from_slice(&candidates[..len]);
         let degraded = if !self.within_node_limit() {
             Some(DegradedReason::OverLimit)
+        } else if self.quorum_undersized_beyond_grace() {
+            Some(DegradedReason::QuorumUndersized)
         } else if len == 0 {
             Some(DegradedReason::Empty)
         } else if !agreement.holds() {
@@ -197,10 +208,17 @@ impl FabricHandle {
         self.inner.placement_quorum
     }
 
-    /// quorum 不大于当前活节点数的一半：对称分区时两侧都可能成立，
+    /// quorum 不大于活节点数高水位的一半：对称分区时两侧都可能成立，
     /// 唯一 owner 不再有保证。
     #[doc(hidden)]
     pub fn placement_quorum_undersized(&self) -> bool {
         self.inner.quorum_undersized.load(Ordering::Acquire)
+    }
+
+    fn quorum_undersized_beyond_grace(&self) -> bool {
+        self.inner
+            .undersized_since
+            .lock()
+            .is_some_and(|since| since.elapsed() >= QUORUM_UNDERSIZED_GRACE)
     }
 }

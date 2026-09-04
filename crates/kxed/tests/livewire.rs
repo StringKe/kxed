@@ -12,6 +12,77 @@ use serde_json::{json, Value};
 mod support;
 use support::{event, http, ws_send, Mounted};
 
+/// mount 失败时把业务方的原始错误串带出去等于把连接串与凭据发给浏览器。
+struct LeakyPage;
+
+impl LiveComponent for LeakyPage {
+    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        Box::pin(async { Err("postgres://user:pw@db/app connect failed".to_string()) })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn render(&self, _context: RenderContext<'_>) -> Html {
+        Html::text("leaky")
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_capability_endpoint_reports_the_configured_limits() {
+    let plugin = LivewirePlugin::with_config(kxed::plugins::livewire::LivewireLimits {
+        max_operations_per_message: 16,
+        max_request_bytes: 8192,
+        ..kxed::plugins::livewire::LivewireLimits::default()
+    })
+    .unwrap()
+    .page("/counter", Counter::default)
+    .unwrap();
+    let config = kxed::ConfigLoader::testing()
+        .with_override("livewire.recovery.max_store_bytes", 4096)
+        .unwrap()
+        .load()
+        .unwrap();
+    let running = App::new()
+        .runtime_config(RuntimeConfig::from_repository(config).unwrap())
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .plugin(plugin)
+        .start()
+        .await
+        .expect("start Livewire app");
+
+    let capability = http(running.http, "GET", "/_livewire", None).await;
+    assert_eq!(capability.status, 200, "{}", capability.body);
+    let body: Value = serde_json::from_str(&capability.body).unwrap();
+    assert_eq!(body["limits"]["operations"], 16, "{}", capability.body);
+    assert_eq!(body["limits"]["request_bytes"], 8192, "{}", capability.body);
+    assert_eq!(body["limits"]["store_bytes"], 4096, "{}", capability.body);
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn component_failures_never_reach_the_browser_verbatim() {
+    let plugin = LivewirePlugin::new().page("/leaky", || LeakyPage).unwrap();
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .plugin(plugin)
+        .start()
+        .await
+        .expect("start Livewire app");
+
+    let page = http(running.http, "GET", "/leaky", None).await;
+    assert_eq!(page.status, 422, "{}", page.body);
+    assert!(!page.body.contains("postgres://"), "{}", page.body);
+    assert!(!page.body.contains("pw@db"), "{}", page.body);
+    running.shutdown().await.expect("shutdown");
+}
+
 #[derive(Default)]
 struct Counter {
     value: u64,

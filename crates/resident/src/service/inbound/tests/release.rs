@@ -1,0 +1,142 @@
+//! `accept_release` 的四种结局（设计 §5.3）：没有 slot 且本机视图也不再判自己
+//! 是 owner 才是 `Absent`，仍自认 owner 一律 `Retained`。
+
+use super::*;
+
+#[tokio::test]
+async fn accept_release_reports_absent_without_a_local_slot() {
+    let (service, _placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(100)),
+        AppState::default(),
+        NodeId(1),
+    );
+    let service = Arc::new(service);
+    let id = ResidentId::new("room-1").unwrap();
+    assert_eq!(
+        accept_release::<Fast>(&service, id).await.outcome,
+        ResidentReleaseOutcome::Absent
+    );
+}
+
+#[tokio::test]
+async fn accept_release_retains_when_the_local_view_still_says_owner() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(100)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-1").unwrap();
+    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+
+    assert_eq!(
+        accept_release::<Fast>(&service, id).await.outcome,
+        ResidentReleaseOutcome::Retained
+    );
+}
+
+#[tokio::test]
+async fn accept_release_reports_released_once_deactivation_completes_in_time() {
+    let local = NodeId(1);
+    let other = NodeId(2);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(200)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-1").unwrap();
+    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+
+    // 视图切换：本机不再是 owner。
+    placement.publish_single(local, other);
+    assert_eq!(
+        accept_release::<Fast>(&service, id).await.outcome,
+        ResidentReleaseOutcome::Released
+    );
+}
+
+#[tokio::test]
+async fn accept_release_reports_busy_when_deactivation_does_not_finish_in_time() {
+    let local = NodeId(1);
+    let other = NodeId(2);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(50)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-1").unwrap();
+    service
+        .of::<SlowDeactivate>(id.clone())
+        .call(Unit)
+        .await
+        .unwrap();
+
+    placement.publish_single(local, other);
+    assert_eq!(
+        accept_release::<SlowDeactivate>(&service, id).await.outcome,
+        ResidentReleaseOutcome::Busy
+    );
+}
+
+#[tokio::test]
+async fn release_replies_carry_the_local_fence_high_water() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(200)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-1").unwrap();
+    service.of::<Fast>(id.clone()).call(Unit).await.unwrap();
+    let issued = service.fence().high_water();
+    assert!(issued > 0);
+
+    placement.publish_single(local, NodeId(2));
+    let reply = accept_release::<Fast>(&service, id).await;
+    assert_eq!(reply.outcome, ResidentReleaseOutcome::Released);
+    assert_eq!(reply.fence, issued);
+}
+
+/// 没有 slot 不等于「不是 owner」：本机可能只是还没冷激活。回 `Absent` 会让
+/// 接管方的门控立刻放行，而本机随时可以自己把这个 key 激活起来。
+#[tokio::test]
+async fn accept_release_refuses_when_the_local_view_still_owns_a_cold_key() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(100)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+
+    let reply = accept_release::<Fast>(&service, ResidentId::new("room-cold").unwrap()).await;
+    assert_eq!(reply.outcome, ResidentReleaseOutcome::Retained);
+    // 复核是纯查询：它绝不能顺手把这个 key 冷激活起来。
+    assert_eq!(service.active(), 0);
+    assert_eq!(service.metrics_snapshot().release_retained, 1);
+}
+
+#[tokio::test]
+async fn accept_release_still_reports_absent_when_the_key_belongs_elsewhere() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(100)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, NodeId(2));
+
+    let reply = accept_release::<Fast>(&service, ResidentId::new("room-cold").unwrap()).await;
+    assert_eq!(reply.outcome, ResidentReleaseOutcome::Absent);
+    assert_eq!(service.metrics_snapshot().release_absent, 1);
+}

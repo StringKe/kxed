@@ -1,6 +1,7 @@
 use super::dispatch::{Dispatch, Dispatched};
 use super::{Execution, RuntimeShared};
 use crate::entry::{Entry, StoredOutcome, WorkItem};
+use crate::metrics::AttemptOutcome;
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
@@ -21,6 +22,7 @@ enum WorkerResult {
     Panic,
     AbsoluteDeadline,
     AttemptTimeout,
+    NoExecutor,
 }
 
 pub(super) fn run_worker(
@@ -42,6 +44,7 @@ pub(super) fn run_worker(
         );
         let runner = work.runner.clone();
         let payload = work.payload.clone();
+        let affinity = work.affinity.clone();
         let result_limit = work.result_limit;
         let kind = entry.kind;
         let now = Instant::now();
@@ -58,6 +61,7 @@ pub(super) fn run_worker(
                 kind,
                 runner,
                 payload,
+                affinity,
                 context,
                 result_limit,
                 remote_deadline,
@@ -68,6 +72,7 @@ pub(super) fn run_worker(
                 Dispatched::Execution(execution) => WorkerResult::Execution(execution),
                 Dispatched::Panic => WorkerResult::Panic,
                 Dispatched::Indeterminate => WorkerResult::AttemptTimeout,
+                Dispatched::NoExecutor => WorkerResult::NoExecutor,
             }
         };
         let boundary = AssertUnwindSafe(invocation).catch_unwind();
@@ -115,6 +120,9 @@ fn effective_timeout(
 
 pub(super) fn finish_worker(shared: &RuntimeShared, done: WorkerDone) {
     shared.stop_running(done.entry.id);
+    if let Some(outcome) = attempt_outcome(&done.result) {
+        shared.metrics.record_attempt(outcome);
+    }
     if done.entry.cancellation.is_cancelled() {
         shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
         return;
@@ -159,7 +167,24 @@ pub(super) fn finish_worker(shared: &RuntimeShared, done: WorkerDone) {
         WorkerResult::Execution(Execution::Reduce(_)) => {
             finish_failed(shared, done.entry, StoredOutcome::FailedCodec);
         }
+        // 配置性失败：本机没有 execution 资格，重试落到同一个进程还是跑不了。
+        WorkerResult::NoExecutor => {
+            finish_failed(shared, done.entry, StoredOutcome::FailedNoExecutor);
+        }
     }
+}
+
+fn attempt_outcome(result: &WorkerResult) -> Option<AttemptOutcome> {
+    Some(match result {
+        WorkerResult::Execution(Execution::Success(_)) => AttemptOutcome::Success,
+        WorkerResult::Execution(Execution::Business(_)) => AttemptOutcome::Business,
+        WorkerResult::Execution(Execution::Codec | Execution::Reduce(_)) => AttemptOutcome::Codec,
+        WorkerResult::Execution(Execution::ResultTooLarge) => AttemptOutcome::Codec,
+        WorkerResult::Panic => AttemptOutcome::Panic,
+        WorkerResult::AttemptTimeout | WorkerResult::AbsoluteDeadline => AttemptOutcome::Timeout,
+        WorkerResult::NoExecutor => AttemptOutcome::Lost,
+        WorkerResult::Cancelled => return None,
+    })
 }
 
 fn finish_retryable(

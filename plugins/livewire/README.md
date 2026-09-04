@@ -1,6 +1,8 @@
 # kxed-livewire
 
-`kxed-livewire` 是可独立依赖的 server-rendered UI engine。它提供 component lifecycle、HTML rendering、版本化 wire protocol、session notification、topic push 和内嵌 browser assets，不依赖 `kxed` facade 或 Fabric。
+`kxed-livewire` 是 Server-Driven UI (SDUI) framework 的组件 runtime 层：页面结构、验证和交互由服务端 Rust 定义，浏览器只做 morph 与事件回传。它提供 component lifecycle、类型化 HTML 构建、版本化 wire protocol、字段值存储、session notification、topic push 和内嵌 browser assets，不依赖 `kxed` facade 或 Fabric。
+
+Filament 风格的 schema 层（字段、布局、动作、主题槽位）在 `kxed-livewire-sdui`，它依赖本 crate。只写自有 HTML 的应用可以只依赖 runtime 层。
 
 ```toml
 [dependencies]
@@ -35,7 +37,7 @@ event 默认 render 权威 page root。`EventContext::morph(target, html)` 在�
 
 默认 server 上限是 64 KiB request、128 operations、12 MiB response、8 MiB 单段 HTML、128 returns、128 assets、256 effects、256 dispatches 和 512 WebSocket chunks。browser response decoder 的总上限是 16 MiB，HTML 8 MiB，JSON depth 32、node 65,536；kxed adapter 以每 chunk 24 KiB 计算 WebSocket capacity，默认 512 chunks 对应 12 MiB。
 
-部署边界：page 状态保存在持有该 page 的进程内存中，框架不跨进程复制或搬运。多进程部署（`N>1`）不需要 sticky session：page token 前 16 hex 编码 owner 的 pinned tag，接入节点据此把 HTTP 消息、WebSocket 帧与上传票据透明代理给 owner。owner 退出后接入节点返回带 `event_id` 的 remount 信号，浏览器带着 store 快照与 DOM 脏值在新节点重挂；Rust 组件私有内存字段、Alpine 局部状态和进行中的上传不恢复。与官方 `SecurityPlugin` 同时装载时，CSP 必须放行 script、style 与 connect，`security.body_limit_bytes` 不得低于 Livewire 的 `max_upload_bytes`，否则启动期 fail-closed。`UploadHandler` 必须写全集群可读的共享存储。
+部署边界：page 状态保存在持有该 page 的进程内存中，框架不跨进程复制或搬运。多进程部署（`N>1`）不需要 sticky session：page token 前 16 hex 编码 owner 的 pinned tag，接入节点据此把 HTTP 消息、WebSocket 帧与上传票据透明代理给 owner。owner 退出后接入节点返回带 `event_id` 的 remount 信号，浏览器带着 store 快照与 DOM 脏值在新节点重挂；Rust 组件私有内存字段、Alpine 局部状态和进行中的上传不恢复。与官方 `SecurityPlugin` 同时装载时，CSP 至少是 `REQUIRED_CSP`：`default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; frame-ancestors 'none'`。`script-src` 的 `'unsafe-eval'` 不可省略，vendor 的 Alpine 标准构建用 AsyncFunction 求值 `x-data` 等表达式，缺它页面每个字段都抛 EvalError。`security.body_limit_bytes` 不得低于 Livewire 的 `max_upload_bytes`，否则启动期 fail-closed。`UploadHandler` 必须写全集群可读的共享存储。
 
 完整合同与直接使用示例见仓库中的 `docs/LIVEWIRE.md`。
 

@@ -119,3 +119,58 @@ async fn token_size_and_longest_path_policy_are_enforced() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     manager.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn expired_future_and_wrong_audience_tokens_fail_closed() {
+    let (router, mut manager) = boot(repository(AuthPolicy::Required, &[], 8_192)).await;
+    let issuer = "https://issuer.example";
+    for token in [
+        token_with_window(
+            Algorithm::HS256,
+            KEY,
+            Some("main"),
+            issuer,
+            "kxed-api",
+            Some(-600),
+            None,
+        ),
+        token_with_window(
+            Algorithm::HS256,
+            KEY,
+            Some("main"),
+            issuer,
+            "kxed-api",
+            Some(600),
+            Some(600),
+        ),
+        token_with_window(
+            Algorithm::HS256,
+            KEY,
+            Some("main"),
+            issuer,
+            "other-api",
+            Some(600),
+            None,
+        ),
+        token_with_window(
+            Algorithm::HS256,
+            KEY,
+            Some("main"),
+            issuer,
+            "kxed-api",
+            None,
+            None,
+        ),
+    ] {
+        let response = router
+            .clone()
+            .oneshot(request("/private", Some(&token)))
+            .await
+            .unwrap();
+        let (status, body) = response_body(response).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(!body.contains(&token), "{body}");
+        assert!(!body.contains("0123456789abcdef"), "{body}");
+    }
+    manager.shutdown().await.unwrap();
+}

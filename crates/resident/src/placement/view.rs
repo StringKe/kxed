@@ -8,6 +8,11 @@ use tokio::time::Instant;
 /// 去抖用的历史 digest 窗口大小，只服务于测试与诊断，不参与接管门控。
 const RECENT_DIGESTS: usize = 4;
 
+/// `left_at` 的槽位数。一个 takeover window 内的「离开」事件数与活节点数不是
+/// 同一个量纲：整体滚动重启会让每个进程各离开一次，用活节点上限当历史容量会
+/// 在窗口未过时就淘汰掉真实前任，握手因此漏掉它们。
+const LEFT_AT_SLOTS: usize = 2 * MAX_NODES;
+
 /// 一次放置视图快照：候选集（含本机，按 NodeId 升序）、epoch、degraded 与去
 /// 抖历史。全部字段只读，每次 membership 变化产出一份新快照，不原地修改。
 #[derive(Clone, Copy)]
@@ -19,8 +24,11 @@ pub(crate) struct PlacementView {
     epoch: u64,
     degraded: bool,
     since: Instant,
-    left_at: [Option<(NodeId, Instant)>; MAX_NODES],
+    left_at: [Option<(NodeId, Instant)>; LEFT_AT_SLOTS],
     recent: [u64; RECENT_DIGESTS],
+    /// 窗口内的 `left_at` 记录被挤掉的累计次数。这是 fail-open：被挤掉的前任
+    /// 不会进入握手目标集，接管会在没有探测过它的情况下放行，必须可观测。
+    left_at_evicted: u64,
 }
 
 impl PlacementView {
@@ -36,8 +44,9 @@ impl PlacementView {
             epoch: 0,
             degraded: true,
             since: now,
-            left_at: [None; MAX_NODES],
+            left_at: [None; LEFT_AT_SLOTS],
             recent: [0; RECENT_DIGESTS],
+            left_at_evicted: 0,
         }
     }
 
@@ -50,6 +59,7 @@ impl PlacementView {
         candidates: &[(NodeId, u64)],
         degraded: bool,
         now: Instant,
+        horizon: Instant,
     ) -> Self {
         let digest = kxed_fabric::placement::view_digest(candidates);
         let mut nodes = [local; MAX_NODES];
@@ -69,12 +79,14 @@ impl PlacementView {
                 since: previous.since,
                 left_at: previous.left_at,
                 recent: previous.recent,
+                left_at_evicted: previous.left_at_evicted,
             };
         }
         let mut left_at = previous.left_at;
+        let mut evicted = previous.left_at_evicted;
         for previous_node in previous.nodes() {
             if !nodes[..len].contains(previous_node) {
-                mark_left(&mut left_at, *previous_node, now);
+                evicted += u64::from(mark_left(&mut left_at, *previous_node, now, horizon));
             }
         }
         for node in &nodes[..len] {
@@ -93,7 +105,13 @@ impl PlacementView {
             since: now,
             left_at,
             recent,
+            left_at_evicted: evicted,
         }
+    }
+
+    /// 见 `left_at_evicted` 字段说明；`watch` 每次发布视图时同步到指标。
+    pub(crate) fn left_at_evicted(&self) -> u64 {
+        self.left_at_evicted
     }
 
     pub(crate) fn epoch(&self) -> u64 {
@@ -151,27 +169,41 @@ impl PlacementView {
     }
 }
 
-fn mark_left(left_at: &mut [Option<(NodeId, Instant)>; MAX_NODES], node: NodeId, now: Instant) {
+/// 返回是否挤掉了一条仍在窗口内的记录。窗口外的记录先淘汰：`recently_left` 本
+/// 来就不会枚举它们，替换掉它们不损失任何信息；只有全部记录都在窗口内时才会真
+/// 的丢掉一个可能仍持有 key 的前任，那一次必须被计数。
+fn mark_left(
+    left_at: &mut [Option<(NodeId, Instant)>; LEFT_AT_SLOTS],
+    node: NodeId,
+    now: Instant,
+    horizon: Instant,
+) -> bool {
     if let Some(existing) = left_at.iter_mut().flatten().find(|(n, _)| *n == node) {
         existing.1 = now;
-        return;
+        return false;
     }
     if let Some(empty) = left_at.iter_mut().find(|slot| slot.is_none()) {
         *empty = Some((node, now));
-        return;
+        return false;
     }
-    // 有界环已满：覆盖最早的一条。claim.rs 拿到 `None` 只会更保守地重试，不
-    // 会因为查不到而误判「它还活着」，所以淘汰最旧的记录是安全的。
+    if let Some(stale) = left_at
+        .iter_mut()
+        .find(|slot| slot.is_some_and(|(_, at)| at < horizon))
+    {
+        *stale = Some((node, now));
+        return false;
+    }
     let oldest = left_at
         .iter_mut()
         .enumerate()
         .min_by_key(|(_, slot)| slot.expect("full ring has no None slots").1)
         .map(|(index, _)| index)
-        .expect("MAX_NODES > 0");
+        .expect("LEFT_AT_SLOTS > 0");
     left_at[oldest] = Some((node, now));
+    true
 }
 
-fn clear_left(left_at: &mut [Option<(NodeId, Instant)>; MAX_NODES], node: NodeId) {
+fn clear_left(left_at: &mut [Option<(NodeId, Instant)>; LEFT_AT_SLOTS], node: NodeId) {
     for slot in left_at.iter_mut() {
         if slot.is_some_and(|(n, _)| n == node) {
             *slot = None;

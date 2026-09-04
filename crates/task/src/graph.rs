@@ -3,8 +3,8 @@ use crate::entry::{Entry, WorkItem};
 use crate::registry::ErasedReducer;
 use crate::runtime::RuntimeShared;
 use crate::{
-    ChildKey, ChildOutcomeOf, IdempotencyKey, MapReport, NormalTask, RetryPolicy, TaskContext,
-    TaskControlError, TaskMode, TaskOrigin, TaskStatus,
+    ChildKey, ChildOutcomeOf, IdempotencyKey, MapReport, NormalTask, RetryPolicy, TaskAffinity,
+    TaskContext, TaskControlError, TaskMode, TaskOrigin, TaskStatus,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::{Arc, Mutex, Weak};
@@ -17,7 +17,8 @@ mod result;
 mod types;
 pub(crate) use admission::GraphEmitter;
 pub(crate) use result::{store as store_child_result, ChildResult, ChildResultInput};
-pub(crate) use types::{ChildId, ChildWork, MapperExecution, MapperJob, ReducerJob};
+pub(crate) use types::{ChildFailureClass, ChildId, ChildWork, MapperExecution};
+pub(crate) use types::{MapperJob, ReducerJob};
 
 struct RetryChild {
     due: Instant,
@@ -50,11 +51,17 @@ pub(crate) struct GraphRoot {
     pub context_deadline: Option<SystemTime>,
     pub retry: RetryPolicy,
     pub idempotency_key: Option<IdempotencyKey>,
+    /// root 声明的亲和沿用到全部 child：Map/MapReduce 的分片与 root 读写同一个
+    /// 实体，child 各自另选进程等于把这份状态又散回集群。
+    pub affinity: Option<TaskAffinity>,
     pub result_limit: usize,
     pub shared: Weak<RuntimeShared>,
     in_flight: Arc<Semaphore>,
     root_pool: CapacityPool,
     reorder_window: u32,
+    /// root 生命周期内累计接纳的 child 上限。`root_pool` 只约束同时占位的
+    /// item 预算，Map 模式的 child 终态即释放，没有它 `keys` 会无界增长。
+    per_root_children: u32,
     root_payload_lease: Mutex<Option<CapacityLease>>,
     state: Mutex<GraphState>,
 }
@@ -73,6 +80,7 @@ impl GraphRoot {
             context_deadline,
             retry,
             idempotency_key,
+            affinity,
             result_limit,
             payload_lease,
             ..
@@ -86,6 +94,7 @@ impl GraphRoot {
             context_deadline,
             retry,
             idempotency_key,
+            affinity,
             result_limit,
             shared: Arc::downgrade(shared),
             in_flight: Arc::new(Semaphore::new(shared.settings.graph_per_root_in_flight)),
@@ -94,6 +103,8 @@ impl GraphRoot {
                 shared.settings.graph_per_root_bytes,
             ),
             reorder_window: shared.settings.graph_reorder_window as u32,
+            per_root_children: u32::try_from(shared.settings.graph_per_root_children)
+                .unwrap_or(u32::MAX),
             root_payload_lease: Mutex::new(Some(payload_lease)),
             state: Mutex::new(GraphState {
                 sealed: false,
@@ -195,7 +206,14 @@ impl GraphRoot {
         self.notify();
     }
 
-    pub fn finish_child(&self, id: ChildId, attempt: u32, status: TaskStatus, result: ChildResult) {
+    pub fn finish_child(
+        &self,
+        id: ChildId,
+        attempt: u32,
+        status: TaskStatus,
+        failure: ChildFailureClass,
+        result: ChildResult,
+    ) {
         let mut state = self.lock();
         state.running.remove(&id.ordinal);
         if state.closed {
@@ -211,14 +229,7 @@ impl GraphRoot {
             debug_assert!(false, "graph child completion must be terminal");
             TaskStatus::Lost
         };
-        match status {
-            TaskStatus::Succeeded => state.report.succeeded += 1,
-            TaskStatus::Failed => state.report.failed += 1,
-            TaskStatus::Cancelled => state.report.cancelled += 1,
-            TaskStatus::DeadlineExceeded => state.report.deadline_exceeded += 1,
-            TaskStatus::Lost => state.report.lost += 1,
-            _ => unreachable!(),
-        }
+        types::tally(&mut state.report, status, failure);
         let ordinal = id.ordinal;
         state.terminal.insert(ordinal);
         if self.mode == TaskMode::MapReduce {

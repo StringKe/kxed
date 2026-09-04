@@ -59,7 +59,7 @@ impl FabricHandle {
         let mut parts = EnvelopeParts::segmented(envelope, metadata).map_err(AskErr::from)?;
         let remote_permit = remote_session
             .as_ref()
-            .map(|session| session.reserve_app(encoded_envelope_parts_len(&parts)))
+            .map(|session| session.reserve_app(kind, encoded_envelope_parts_len(&parts)))
             .transpose()
             .map_err(AskErr::from)?;
         let owner = match (peer, remote_session.as_ref()) {

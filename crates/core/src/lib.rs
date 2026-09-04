@@ -10,7 +10,7 @@ mod request;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 
-pub use capability::ProcessCapabilities;
+pub use capability::{ProcessCapabilities, ProcessTopology};
 
 pub use config::{
     ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ExposeSecret, Secret, SecretString,

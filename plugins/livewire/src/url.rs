@@ -1,6 +1,7 @@
-use super::{invalid, RuntimeError};
+//! URL 出口的统一判定：Redirect、远程资产与 Link 的 href 是同一类外发链接，
+//! 只有一处判定才不会出现某个出口漏掉 scheme 白名单。
 
-pub(super) fn is_content_addressed_asset(url: &str) -> bool {
+pub(crate) fn is_content_addressed_asset(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("assets/") else {
         return false;
     };
@@ -17,24 +18,25 @@ pub(super) fn is_content_addressed_asset(url: &str) -> bool {
             .any(|character| matches!(character, '\n' | '\r' | '\u{2028}' | '\u{2029}'))
 }
 
-pub(super) fn validate_http_url(url: &str, field: &'static str) -> Result<(), RuntimeError> {
+/// 相对路径放行，显式 scheme 只放行 http 与 https：javascript:、data: 与 vbscript:
+/// 落进 href 或 Redirect 就是一次点击即执行。
+pub(crate) fn safe_href(url: &str) -> bool {
     if url.chars().any(char::is_control) {
-        return invalid(field);
+        return false;
     }
     if let Some(authority) = url.strip_prefix("//") {
-        return validate_authority(authority, field);
+        return valid_authority(authority);
     }
     let Some(colon) = explicit_scheme_end(url) else {
-        return Ok(());
+        return true;
     };
     let scheme = &url[..colon];
     if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-        return invalid(field);
+        return false;
     }
-    let Some(authority) = url[colon + 1..].strip_prefix("//") else {
-        return invalid(field);
-    };
-    validate_authority(authority, field)
+    url[colon + 1..]
+        .strip_prefix("//")
+        .is_some_and(valid_authority)
 }
 
 fn explicit_scheme_end(url: &str) -> Option<usize> {
@@ -56,34 +58,28 @@ fn explicit_scheme_end(url: &str) -> Option<usize> {
         .then_some(colon)
 }
 
-fn validate_authority(url: &str, field: &'static str) -> Result<(), RuntimeError> {
+fn valid_authority(url: &str) -> bool {
     let authority = url.split(['/', '?', '#']).next().unwrap_or_default();
     if authority.is_empty() || authority.bytes().any(|byte| byte.is_ascii_whitespace()) {
-        return invalid(field);
+        return false;
     }
     let host_port = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
     if host_port.starts_with('[') {
         let Some(close) = host_port.find(']') else {
-            return invalid(field);
+            return false;
         };
-        if close == 1 || !valid_port_suffix(&host_port[close + 1..]) {
-            return invalid(field);
-        }
-        return Ok(());
+        return close != 1 && valid_port_suffix(&host_port[close + 1..]);
     }
     if host_port.is_empty()
         || host_port.bytes().any(|byte| matches!(byte, b'[' | b']'))
         || host_port.matches(':').count() > 1
     {
-        return invalid(field);
+        return false;
     }
     let (host, port) = host_port.rsplit_once(':').unwrap_or((host_port, ""));
-    if host.is_empty() || (!port.is_empty() && !port.bytes().all(|byte| byte.is_ascii_digit())) {
-        return invalid(field);
-    }
-    Ok(())
+    !host.is_empty() && (port.is_empty() || port.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 fn valid_port_suffix(suffix: &str) -> bool {

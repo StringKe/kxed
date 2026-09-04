@@ -195,3 +195,89 @@ fn rejects_lease_tick_and_claim_grace_out_of_bounds() {
         })
     );
 }
+
+#[test]
+fn rejects_call_retry_out_of_bounds_without_echoing_the_value() {
+    for attempts in [0, MAX_RESIDENT_CALL_ATTEMPTS + 1] {
+        let settings = ResidentSettings {
+            call_retry: ResidentCallRetry {
+                attempts,
+                ..ResidentCallRetry::default()
+            },
+            ..ResidentSettings::default()
+        };
+        let error = settings.validate().expect_err("out of bounds");
+        assert_eq!(
+            error,
+            ResidentSettingsError {
+                field: "call_retry_attempts"
+            }
+        );
+        // 消息只含字段名：越界的配置值本身绝不出现在错误里。
+        assert_eq!(
+            error.to_string(),
+            "invalid Resident setting: call_retry_attempts"
+        );
+    }
+    let settings = ResidentSettings {
+        call_retry: ResidentCallRetry {
+            initial_backoff: Duration::ZERO,
+            ..ResidentCallRetry::default()
+        },
+        ..ResidentSettings::default()
+    };
+    assert_eq!(
+        settings.validate(),
+        Err(ResidentSettingsError {
+            field: "call_retry_initial_backoff"
+        })
+    );
+}
+
+/// 退避上限小于基数等于配置写反了；夹紧是静默接受错误配置，这里 fail-closed。
+#[test]
+fn rejects_a_max_backoff_below_the_initial_backoff() {
+    let settings = ResidentSettings {
+        call_retry: ResidentCallRetry {
+            attempts: 2,
+            initial_backoff: Duration::from_millis(200),
+            max_backoff: Duration::from_millis(100),
+        },
+        ..ResidentSettings::default()
+    };
+    assert_eq!(
+        settings.validate(),
+        Err(ResidentSettingsError {
+            field: "call_retry_max_backoff"
+        })
+    );
+    let settings = ResidentSettings {
+        call_retry: ResidentCallRetry {
+            max_backoff: MAX_RESIDENT_CALL_MAX_BACKOFF + Duration::from_secs(1),
+            ..ResidentCallRetry::default()
+        },
+        ..ResidentSettings::default()
+    };
+    assert_eq!(
+        settings.validate(),
+        Err(ResidentSettingsError {
+            field: "call_retry_max_backoff"
+        })
+    );
+}
+
+#[test]
+fn rejects_claim_concurrency_out_of_bounds() {
+    for concurrency in [0, MAX_RESIDENT_CLAIM_CONCURRENCY + 1] {
+        let settings = ResidentSettings {
+            placement_claim_concurrency: concurrency,
+            ..ResidentSettings::default()
+        };
+        assert_eq!(
+            settings.validate(),
+            Err(ResidentSettingsError {
+                field: "placement_claim_concurrency"
+            })
+        );
+    }
+}

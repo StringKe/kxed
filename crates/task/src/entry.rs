@@ -2,7 +2,8 @@ use crate::capacity::CapacityLease;
 use crate::context::Cancellation;
 use crate::registry::ErasedRunner;
 use crate::{
-    CancellationToken, IdempotencyKey, RetryPolicy, TaskId, TaskMode, TaskOrigin, TaskStatus,
+    CancellationToken, IdempotencyKey, RetryPolicy, TaskAffinity, TaskId, TaskMode, TaskOrigin,
+    TaskStatus,
 };
 use bytes::Bytes;
 use std::any::{Any, TypeId};
@@ -26,6 +27,9 @@ pub(crate) struct WorkItem {
     pub context_deadline: Option<SystemTime>,
     pub retry: RetryPolicy,
     pub idempotency_key: Option<IdempotencyKey>,
+    /// 随 `WorkItem` 一起进 retry 队列：一次 attempt 失败后重试必须保持同一个
+    /// 亲和判据，退化成无亲和会把重试打到别的进程上。
+    pub affinity: Option<TaskAffinity>,
     pub result_limit: usize,
     pub attempt: u32,
     pub payload_lease: CapacityLease,
@@ -33,6 +37,8 @@ pub(crate) struct WorkItem {
 
 pub(crate) struct Entry {
     pub id: TaskId,
+    /// 接纳时刻，终态时用来累加 `kxed_task_duration_seconds`。
+    pub admitted_at: Instant,
     pub kind: u16,
     pub identity: &'static str,
     pub version: u32,
@@ -97,6 +103,7 @@ impl Entry {
         let origin = work.origin.clone();
         Arc::new(Self {
             id,
+            admitted_at: Instant::now(),
             kind,
             identity,
             version,

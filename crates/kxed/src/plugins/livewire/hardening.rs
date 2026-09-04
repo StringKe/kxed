@@ -81,12 +81,13 @@ fn body_limit_error(configured: usize, required: usize) -> String {
 fn csp_error(endpoint: &str, missing: &[&'static str]) -> String {
     let missing = missing.join(", ");
     format!(
-        "security.headers.content_security_policy blocks Livewire ({missing}): use `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; frame-ancestors 'none'` or serve {endpoint} from a route without this policy"
+        "security.headers.content_security_policy blocks Livewire ({missing}): use `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; frame-ancestors 'none'` or serve {endpoint} from a route without this policy"
     )
 }
 
 /// CSP 只做「这条策略会不会封死 Livewire」的判定：逐 directive 取生效值
-/// （缺失时回落 default-src），要求 script/style/connect 三类都不是 `'none'`。
+/// （缺失时回落 default-src），要求 script/style/connect 三类都不是 `'none'`，
+/// 且 script-src 必须含 'unsafe-eval'——Alpine 标准构建用 AsyncFunction 求值表达式。
 #[cfg(feature = "security")]
 fn missing_csp_directives(policy: &str) -> Option<Vec<&'static str>> {
     if policy.trim().is_empty() {
@@ -108,10 +109,20 @@ fn missing_csp_directives(policy: &str) -> Option<Vec<&'static str>> {
             // directive 与 default-src 都缺失时该资源类型不受限制，页面可用。
             None => continue,
             Some(value) if blocks_everything(value) => missing.push(name),
+            Some(value) if name == "script-src" && !allows_eval(value) => {
+                missing.push("script-src ('unsafe-eval')")
+            }
             Some(_) => continue,
         }
     }
     (!missing.is_empty()).then_some(missing)
+}
+
+#[cfg(feature = "security")]
+fn allows_eval(value: &str) -> bool {
+    value
+        .split_whitespace()
+        .any(|source| source == "'unsafe-eval'")
 }
 
 #[cfg(feature = "security")]
@@ -147,7 +158,7 @@ mod tests {
     #[test]
     fn a_policy_that_allows_self_and_websockets_passes() {
         assert!(missing_csp_directives(
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'"
+            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; base-uri 'none'"
         )
         .is_none());
         assert!(missing_csp_directives("frame-ancestors 'none'").is_none());
@@ -155,9 +166,19 @@ mod tests {
     }
 
     #[test]
+    fn a_script_src_without_unsafe_eval_is_reported_as_blocking() {
+        let missing =
+            missing_csp_directives("default-src 'self'; script-src 'self' 'unsafe-inline'")
+                .expect("Alpine cannot evaluate expressions without 'unsafe-eval'");
+        assert_eq!(missing, vec!["script-src ('unsafe-eval')"]);
+        // 只写 default-src 时它同样是 script-src 的生效值，回落判定必须一致。
+        assert!(missing_csp_directives("default-src 'self' 'unsafe-eval'").is_none());
+    }
+
+    #[test]
     fn a_partially_relaxed_policy_reports_only_the_blocked_directive() {
         let missing = missing_csp_directives(
-            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'",
+            "default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self'; connect-src 'none'",
         )
         .expect("connect-src is still closed");
         assert_eq!(missing, vec!["connect-src"]);
@@ -169,6 +190,7 @@ mod tests {
         assert!(body.contains("security.body_limit_bytes"));
         assert!(body.contains("33554432"));
         let csp = csp_error("/_livewire", &["script-src"]);
+        assert!(csp.contains("'unsafe-eval'"));
         assert!(csp.contains("connect-src 'self' ws: wss:"));
         assert!(csp.contains("/_livewire"));
     }

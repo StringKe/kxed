@@ -1,7 +1,7 @@
 //! owner 侧入站处理：把 KIND_LIVEWIRE 的 segmented ask 翻译成 engine 调用并回 LwReply。
 
 use super::attach::LivewireAttachments;
-use super::failure::{owner_outcome, InboundFailure};
+use super::failure::{error_body, owner_outcome, InboundFailure};
 use super::stage::{inline_or_stream, StreamStage};
 use super::wire::{
     LwHeader, LwMessage, LwOp, LwRender, LwReply, LwUploadAuth, LwUploadCommit, LwUploadCredentials,
@@ -86,7 +86,12 @@ impl LivewireInbound {
             .record_forward(owner_op(op), owner_outcome(&outcome));
         self.metrics
             .record_forward_micros(owner_op(op), started.elapsed().as_micros() as u64);
-        let (reply, body) = outcome.unwrap_or_else(|error| (LwReply::from(error), Bytes::new()));
+        // 失败也必须带 JSON body：接入节点把 owner 的 4xx 原样透传给浏览器，
+        // 空 body 会让 runtime.js 拿到一个无法解析的错误响应。
+        let (reply, body) = match outcome {
+            Ok(pair) => pair,
+            Err(error) => (LwReply::from(&error), error_body(&error)),
+        };
         let metadata = reply
             .encode()
             .map_err(|_| AskHandlerError::from(Bytes::from_static(b"livewire reply encode")))?;
@@ -170,6 +175,14 @@ impl LivewireInbound {
             .decode_message(request.body.get().as_bytes())
             .map_err(|_| InboundFailure::Runtime(RuntimeError::InvalidMessage))?;
         if message.kind == ClientKind::Remount {
+            // session 存在性守卫与 render 分支同源：session token 的 tag 客户端可读
+            // 可伪造，owner 上查无此 session 就没有理由在 owner 建页，回 Missing 让
+            // 接入节点本地重挂，否则伪造 cookie 就能指定由哪个节点承载。
+            if let Some(session) = request.session.as_deref() {
+                if !self.session_known(session) {
+                    return Ok((LwReply::Missing, Bytes::new()));
+                }
+            }
             let remounted = self
                 .runtime
                 .remount(message, &viewer, request.session.as_deref())
@@ -179,26 +192,24 @@ impl LivewireInbound {
                 .runtime
                 .encode_response(&remounted.response)
                 .map_err(InboundFailure::Runtime)?;
-            return Ok((
-                LwReply::Inline {
-                    http_status: 200,
-                    session,
-                },
-                Bytes::from(body),
-            ));
+            return inline_or_stream(200, session, Bytes::from(body), &self.stage)
+                .map_err(InboundFailure::from);
         }
         let response = self.runtime.handle(message, &viewer).await?;
         let body = self
             .runtime
             .encode_response(&response)
             .map_err(InboundFailure::Runtime)?;
-        Ok((
-            LwReply::Inline {
-                http_status: 200,
-                session: None,
-            },
-            Bytes::from(body),
-        ))
+        inline_or_stream(200, None, Bytes::from(body), &self.stage).map_err(InboundFailure::from)
+    }
+
+    /// session 存在性探针：`touch_connection` 对空 page 只会在 session 表命中后
+    /// 才报 PageNotFound，因此 SessionNotFound 唯一地证明该 session 不在本机。
+    fn session_known(&self, session: &str) -> bool {
+        !matches!(
+            self.runtime.touch_connection(session, ""),
+            Err(RuntimeError::SessionNotFound)
+        )
     }
 
     async fn upload_auth(

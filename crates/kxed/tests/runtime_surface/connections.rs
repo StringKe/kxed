@@ -73,13 +73,13 @@ async fn connection_handler_panic_is_isolated_and_cleans_presence() {
     let _client = tokio::net::TcpStream::connect(running.tcp.expect("TCP listener"))
         .await
         .expect("TCP panic probe");
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             let (_, metrics) = http_get(running.http, "/metrics").await;
             if metric_value(&metrics, "kxed_handler_panic_total") == 1 {
                 break;
             }
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await

@@ -1,12 +1,21 @@
 use crate::types::{NodeCapabilities, NodeId};
 use std::net::{IpAddr, SocketAddr};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
+mod boot;
+mod detector;
+mod placement;
 mod section;
 mod seed;
+mod session;
 
+use boot::{validate_advertise, validate_psk};
+use detector::detector;
+pub use detector::FabricDetector;
+use placement::placement_quorum;
 use section::FabricSection;
+use session::retire_deadline;
 
 use seed::parse_seed_list;
 
@@ -38,6 +47,11 @@ pub struct FabricConfig {
     /// `fabric.node_id` 与 `fabric.generation` 是否由配置显式给定。为 false 时
     /// 每次重启都会 `fresh_id()` 换一个 NodeId，HRW 放置随之整体重排。
     pub explicit_identity: bool,
+    /// chitchat 失效检测与 gossip 节奏。`Default` 与曾经的硬编码常量逐位相同。
+    pub detector: FabricDetector,
+    /// 被替换的 session 允许 drain 多久后强制回收。必须小于进程 shutdown
+    /// deadline，否则关停会被一条已经无人等待的 session 拖到超时。
+    pub retire_deadline: Duration,
 }
 
 impl FabricConfig {
@@ -89,7 +103,12 @@ impl FabricConfig {
             ));
         }
         let seeds = parse_seed_list(seeds_value)?;
-        let placement_quorum = placement_quorum(get("PLACEMENT_QUORUM")?.as_deref(), &seeds)?;
+        let expected_nodes = get("PLACEMENT_EXPECTED_NODES")?;
+        let placement_quorum = placement_quorum(
+            get("PLACEMENT_QUORUM")?.as_deref(),
+            expected_nodes.as_deref(),
+            &seeds,
+        )?;
         let node_id = get("NODE_ID")?;
         let generation = get("GENERATION")?;
         let explicit_identity = node_id.is_some() && generation.is_some();
@@ -117,6 +136,12 @@ impl FabricConfig {
                 .or(get("FABRIC_PSK")?)
                 .map(kxed_core::SecretString::from),
         )?;
+        let detector = detector(
+            get("DETECTOR_PHI_THRESHOLD")?.as_deref(),
+            get("DETECTOR_GOSSIP_INTERVAL_MS")?.as_deref(),
+            get("DETECTOR_DEAD_NODE_GRACE_SECS")?.as_deref(),
+        )?;
+        let retire_deadline = retire_deadline(get("SESSION_RETIRE_DEADLINE_MS")?.as_deref())?;
         Ok(Self {
             node_id,
             generation,
@@ -130,6 +155,8 @@ impl FabricConfig {
             psk,
             placement_quorum,
             explicit_identity,
+            detector,
+            retire_deadline,
         })
     }
 
@@ -152,9 +179,23 @@ impl FabricConfig {
         let explicit_identity = node_id.is_some() && generation.is_some();
         let (node_id, generation) = identity(node_id.as_deref(), generation.as_deref())?;
         let seeds = parse_seed_list(settings.seeds.as_text())?;
-        let placement_quorum =
-            placement_quorum(Some(&settings.placement.quorum.to_string()), &seeds)?;
+        let expected_nodes = settings
+            .placement
+            .expected_nodes
+            .map(|expected| expected.to_string());
+        let placement_quorum = placement_quorum(
+            Some(&settings.placement.quorum.to_string()),
+            expected_nodes.as_deref(),
+            &seeds,
+        )?;
         let psk = validate_psk(settings.psk.clone())?;
+        let detector = detector(
+            Some(&settings.detector.phi_threshold.to_string()),
+            Some(&settings.detector.gossip_interval_ms.to_string()),
+            Some(&settings.detector.dead_node_grace_secs.to_string()),
+        )?;
+        let retire_deadline =
+            retire_deadline(Some(&settings.session.retire_deadline_ms.to_string()))?;
         Ok(Self {
             node_id,
             generation,
@@ -168,6 +209,8 @@ impl FabricConfig {
             psk,
             placement_quorum,
             explicit_identity,
+            detector,
+            retire_deadline,
         })
     }
 
@@ -178,62 +221,6 @@ impl FabricConfig {
         c.cluster_advertise = c.cluster_bind;
         c.gossip_advertise = c.gossip_bind;
         Ok(c)
-    }
-}
-
-fn validate_psk(
-    psk: Option<kxed_core::SecretString>,
-) -> Result<Option<kxed_core::SecretString>, ConfigError> {
-    if let Some(ref s) = psk {
-        use kxed_core::ExposeSecret;
-        let secret = s.expose_secret();
-        if secret.trim().is_empty() {
-            return Err(ConfigError::Invalid("fabric.psk cannot be empty".into()));
-        }
-        if secret.len() < 8 {
-            return Err(ConfigError::Invalid(
-                "fabric.psk must be at least 8 characters".into(),
-            ));
-        }
-    }
-    Ok(psk)
-}
-
-/// quorum 只能在「有对端」时保护任何东西：`seeds` 为空是单进程部署，固定 1；
-/// `seeds` 非空却允许 1 会让被隔离的进程继续自认 owner，所以 fail-closed 拒绝启动。
-fn placement_quorum(value: Option<&str>, seeds: &[String]) -> Result<u16, ConfigError> {
-    let quorum = match value.map(str::trim).filter(|value| !value.is_empty()) {
-        None => 1,
-        Some(value) => value
-            .parse::<u16>()
-            .ok()
-            .filter(|quorum| *quorum >= 1)
-            .ok_or_else(|| ConfigError::Invalid("fabric.placement.quorum".into()))?,
-    };
-    if !seeds.is_empty() && quorum < 2 {
-        return Err(ConfigError::Invalid(
-            "fabric.placement.quorum must be >= 2 when fabric.seeds is configured".into(),
-        ));
-    }
-    if seeds.is_empty() && quorum > 1 {
-        return Err(ConfigError::Invalid(
-            "fabric.placement.quorum > 1 requires fabric.seeds; a seedless process can never reach it".into(),
-        ));
-    }
-    Ok(quorum)
-}
-
-fn validate_advertise(cluster: SocketAddr, gossip: SocketAddr) -> Result<(), ConfigError> {
-    if is_unspecified(cluster.ip())
-        || is_unspecified(gossip.ip())
-        || cluster.ip().is_multicast()
-        || gossip.ip().is_multicast()
-    {
-        Err(ConfigError::Invalid(
-            "advertise 不得是未指定地址或组播地址".into(),
-        ))
-    } else {
-        Ok(())
     }
 }
 

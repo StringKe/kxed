@@ -1,4 +1,4 @@
-use crate::{RetryPolicy, TaskMode, TaskOptions, TaskOrigin};
+use crate::{RetryPolicy, TaskAffinity, TaskMode, TaskOptions, TaskOrigin};
 use bytes::Bytes;
 use std::time::SystemTime;
 
@@ -14,6 +14,7 @@ pub(crate) struct Fingerprint {
     deadline: Option<SystemTime>,
     timeout: Option<std::time::Duration>,
     retry: RetryPolicy,
+    affinity: Option<TaskAffinity>,
     result_limit: usize,
     linked: bool,
 }
@@ -36,6 +37,7 @@ impl Fingerprint {
             deadline: options.deadline(),
             timeout: options.timeout(),
             retry: options.retry(),
+            affinity: options.affinity().cloned(),
             result_limit: options.max_encoded_result_bytes(),
             linked: options.cancellation().is_some(),
         }

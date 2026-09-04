@@ -247,3 +247,84 @@ fn authoritative_presence_sync_preserves_newer_and_other_owner_routes() {
     assert_eq!(table.get(&other).unwrap().node, NodeId(2));
     assert_eq!(table.owner_entries(owner).len(), 2);
 }
+
+/// 扇出类应用帧必须给点对点控制面留地板：一次 topic/event 广播对每个活成员各占
+/// 一条信用，耗尽 256 条后连 Presence 控制帧和 Resident 调用都会 Busy。
+#[tokio::test]
+async fn bulk_fanout_cannot_starve_point_to_point_credit() {
+    let harness = writer_harness(usize::MAX);
+    let session = harness.session.clone();
+    // permit 必须一直持有：drop 会把信用还回去，边取边放永远走不到地板。
+    let mut held = Vec::new();
+    while let Ok(permit) = session.reserve_app(crate::types::KIND_BROADCAST_EVENT, 16) {
+        held.push(permit);
+        assert!(held.len() <= INITIAL_CREDIT as usize, "扇出必须在地板处停下");
+    }
+    assert_eq!(held.len(), (INITIAL_CREDIT - BULK_CREDIT_FLOOR) as usize);
+    assert!(
+        session
+            .reserve_app(crate::types::KIND_RESIDENT_CALL, 16)
+            .is_ok(),
+        "点对点调用仍然拿得到地板内的信用"
+    );
+    drop(held);
+}
+
+/// stale sweep 必须在 entry 写锁内摘 owner 索引：先放锁会让并发 put 重建的
+/// entry 被摘掉，evict_node 之后这条路由永远指向死节点。
+#[test]
+fn a_stale_sweep_never_orphans_a_concurrently_written_route() {
+    let table = Arc::new(PresenceTable::new());
+    let node = NodeId(7);
+    let writer = table.clone();
+    let sweeper = table.clone();
+    let uids: Vec<crate::types::Uid> = (0..64u8)
+        .map(|index| crate::types::Uid(Bytes::from(vec![index])))
+        .collect();
+    let written = uids.clone();
+    let write_thread = std::thread::spawn(move || {
+        for round in 1..=200u64 {
+            for uid in &written {
+                let _ = writer.put(uid.clone(), node, round);
+            }
+        }
+    });
+    for revision in 1..=200u64 {
+        sweeper.finish_owner_sync(node, revision);
+    }
+    write_thread.join().expect("presence writer thread");
+    let indexed: HashSet<crate::types::Uid> = table
+        .owner_entries(node)
+        .into_iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    for uid in &uids {
+        if table.get(uid).is_some() {
+            assert!(
+                indexed.contains(uid),
+                "活路由必须留在 owner 索引里，否则 evict_node 漏掉它"
+            );
+        }
+    }
+}
+
+/// close_queues 的 notify_waiters 落在 outbound_drained 与 select 注册之间时，
+/// writer 会永久停在无 timer 的 select 上，retire_session 的清理随之挂死。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn writer_exits_when_close_races_the_idle_park() {
+    for _ in 0..200 {
+        let harness = writer_harness(usize::MAX);
+        let session = harness.session.clone();
+        let (_session, _writes, task) = start_writer(harness);
+        let closer = session.clone();
+        let racer = tokio::spawn(async move {
+            closer.release_credit(1);
+            closer.close();
+        });
+        racer.await.expect("close task");
+        tokio::time::timeout(Duration::from_secs(1), task)
+            .await
+            .expect("writer never observed close")
+            .expect("writer task");
+    }
+}

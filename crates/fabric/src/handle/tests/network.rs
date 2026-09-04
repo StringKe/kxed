@@ -240,8 +240,10 @@ async fn scheduling_and_public_delivery_follow_independent_capability_bits() {
     public.shutdown().await;
 }
 
+/// 越过 32 只让放置面 fail-closed，连接面继续接客：把 HTTP/WebSocket/TCP/UDP
+/// 一起 503 会让第 33 个进程上线即打掉整个大区，而它们不依赖候选集一致性。
 #[tokio::test]
-async fn thirty_third_member_fails_the_node_limit_readiness_gate() {
+async fn over_capacity_degrades_placement_without_closing_admission() {
     let mut config = FabricConfig::with_ephemeral_ports().expect("config");
     config.node_id = NodeId(0);
     let handle = boot_inner(config, CountingHandler::new(), false, Arc::new(|| true))
@@ -254,7 +256,22 @@ async fn thirty_third_member_fails_the_node_limit_readiness_gate() {
     assert_eq!(handle.chitchat_live(), (MAX_NODES + 1) as u64);
     assert_eq!(handle.live_nodes().len(), MAX_NODES);
     assert!(!handle.within_node_limit());
-    assert!(!handle.is_ready());
+    assert_eq!(
+        handle.metrics().over_capacity.load(Ordering::Relaxed),
+        1,
+        "越过上限必须有显式信号"
+    );
+    assert!(handle.is_accepting(), "连接面不因放置面 fail-closed 而关闭");
+    assert!(handle.is_ready());
+    assert_eq!(
+        handle.resident_hosts().degraded_reason(),
+        Some(DegradedReason::OverLimit),
+        "放置面仍然 fail-closed"
+    );
+
+    update_test_members(&handle, &peers[..1]);
+    assert!(handle.within_node_limit());
+    assert_eq!(handle.metrics().over_capacity.load(Ordering::Relaxed), 0);
     handle.shutdown().await;
 }
 

@@ -1,6 +1,6 @@
-//! 租约失效后的回收合同：degraded 持续超过 lease_ttl 时，别的进程可能已经接管，
-//! 进程内残留的实例不能在续约后继续以 owner 身份服务；视图恢复后先把它们全部
-//! 以 Relocated 停用，之后的调用是一次全新的激活。单独成文件：每个进程只能安装一个 `ResidentService`。
+//! 租约失效后的回收合同：degraded 持续超过 lease_ttl 时别的进程已经可以接管，
+//! 残留实例必须当场以 Relocated 停用，不等视图恢复；恢复后的调用是一次全新激活。
+//! 单独成文件：每个进程只能安装一个 `ResidentService`。
 
 use kxed_core::plugin::PluginManager;
 use kxed_fabric::{CountingHandler, FabricHandle};
@@ -94,18 +94,16 @@ async fn lease_lapse_tears_down_every_active_entity_before_the_process_serves_ag
     let counter = service.of::<Counter>(ResidentId::new("room-1").unwrap());
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(1)));
 
-    // degraded 持续超过 lease_ttl：租约失效。失效本身不杀实例，那是视图恢复时的事。
+    // degraded 期间租约失效：接管窗口已经对别的进程打开，本机不能继续持有实例。
     fabric.set_resident_hosting(false);
     wait_until(|| service.placement_metrics_snapshot().degraded).await;
-    tokio::time::sleep(settings.placement_lease_ttl * 2).await;
-    assert_eq!(service.metrics_snapshot().deactivate_relocated, 0);
-    assert_eq!(service.active(), 1);
-
-    // 视图恢复：续约前先把残留实例全部停用；停用完成前的调用一律 Unavailable。
-    fabric.set_resident_hosting(true);
     wait_until(|| service.placement_metrics_snapshot().lease_teardown_total == 1).await;
     wait_until(|| service.metrics_snapshot().deactivate_relocated == 1 && service.active() == 0)
         .await;
+    assert!(service.placement_metrics_snapshot().degraded);
+
+    // 视图恢复：续约后的调用一律是冷激活，残留状态不会被续用。
+    fabric.set_resident_hosting(true);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
     let reply = loop {
         match counter.call(Call::Increment).await {

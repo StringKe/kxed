@@ -17,10 +17,10 @@ use crate::types::{
     ReplyParts, TopicId, Uid, ASK_SLOTS, FABRIC_TASK_SLOTS, HANDLER_PANIC_PAYLOAD, HANDSHAKE_SLOTS,
     KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH,
     KIND_CRON_SEEN, KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE, KIND_JOB_STEAL, KIND_LIVEWIRE,
-    KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY, KIND_RESIDENT_RELEASE, KIND_TASK_CHILD_ADMIT,
-    KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_ROOT_ADMIT,
-    KIND_TASK_SETTLE, KIND_TASK_TIMER_HANDOFF, LOCAL_MAILBOX_BYTES, MAX_NODES, MAX_PAYLOAD,
-    TASK_FAILURE_MESSAGES, TASK_FAILURE_MESSAGE_BYTES,
+    KIND_PLACEMENT_VIEW, KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY, KIND_RESIDENT_RELEASE,
+    KIND_TASK_CHILD_ADMIT, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE,
+    KIND_TASK_ROOT_ADMIT, KIND_TASK_SETTLE, KIND_TASK_TIMER_HANDOFF, LOCAL_MAILBOX_BYTES,
+    MAX_NODES, MAX_PAYLOAD, TASK_FAILURE_MESSAGES, TASK_FAILURE_MESSAGE_BYTES,
 };
 use crate::TaskAdmissionGates;
 use arc_swap::ArcSwap;
@@ -31,6 +31,7 @@ use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::net::SocketAddr;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
@@ -126,10 +127,20 @@ struct Inner {
     observed_peers: AtomicBool,
     /// `fabric.placement.quorum` 是否已经无法保证唯一 owner（不大于活节点数的一半）。
     quorum_undersized: AtomicBool,
+    /// 本进程见过的活节点数高水位。undersized 判据必须用它而不是当前 tick 的值，
+    /// 否则分区后少数派一侧的规模缩小，告警反而在最危险的时刻消失。
+    peak_observed_nodes: AtomicU64,
+    /// undersized 连续成立的起点。滚动扩容与冷启动会正常经过 undersized，
+    /// 只有持续超过 grace 才是配置真的错了，这时放置面才 fail-closed。
+    undersized_since: Mutex<Option<tokio::time::Instant>>,
     /// `fabric.placement.quorum`：放置视图一致性所需的成员数（含本机）。
     placement_quorum: usize,
     /// `fabric.node_id` 与 `fabric.generation` 是否由配置显式给定。
     explicit_identity: bool,
+    /// 稳态下每隔多少个 mesh tick 做一次定向 gossip，由 detector 配置换算。
+    gossip_ticks: u64,
+    /// 被替换的 session 允许 drain 多久后强制回收，来自 `fabric.session.retire_deadline_ms`。
+    retire_deadline: Duration,
     accepting: AcceptingCheck,
     handler: Arc<dyn MailboxHandler>,
     local_tx: Sender<Budgeted<LocalMsg>>,
@@ -147,6 +158,8 @@ struct Inner {
     remote_task_route: TaskRouteCache,
     next_session_route: AtomicU64,
     presence: PresenceTable,
+    /// 经 mesh TCP session 证实过的对端放置视图指纹与本机观察时刻。
+    placement_probes: Arc<PlacementProbes>,
     metrics: Arc<Metrics>,
     queue_depth: AtomicU32,
     connection_count: AtomicU64,
@@ -201,7 +214,10 @@ impl FabricHandle {
     }
 }
 
+/// 接收侧必须重复发送侧的整套 kind policy：链路上没有完整性保护，注入一条
+/// 本机没有对应 capability 的 kind 时传输层要自己挡掉，不能只靠上层 NoRoute。
 fn session_accepting(inner: &Arc<Inner>) -> Arc<dyn Fn(u16) -> bool + Send + Sync> {
+    let inner_capabilities = inner.capabilities;
     let inner = Arc::downgrade(inner);
     Arc::new(move |kind| {
         inner.upgrade().is_some_and(|inner| {
@@ -209,7 +225,8 @@ fn session_accepting(inner: &Arc<Inner>) -> Arc<dyn Fn(u16) -> bool + Send + Syn
                 inner,
                 _owner: None,
             };
-            kind_is_accepted(handle.is_accepting(), handle.task_admission_gates(), kind)
+            capabilities_allow_kind(inner_capabilities, kind)
+                && kind_is_accepted(handle.is_accepting(), handle.task_admission_gates(), kind)
         })
     })
 }
@@ -223,6 +240,7 @@ mod membership_projection;
 mod mesh;
 mod node_delivery;
 mod placement_api;
+mod placement_probe;
 mod public_api;
 mod results;
 mod routing;
@@ -238,9 +256,9 @@ pub use placement_api::{DegradedReason, PlacementAgreement, ResidentHosts};
 use accept::accept_loop;
 use bootstrap::boot_inner;
 use kind_policy::{capabilities_allow_kind, kind_is_accepted, required_capability};
-use membership_projection::MembershipProjection;
-use membership_projection::{allowed_peers, peer_is_current_and_allowed};
-use mesh::{install_session, mesh_loop};
+use membership_projection::{allowed_peers, peer_is_current_and_allowed, MembershipProjection};
+use mesh::{gossip_ticks, install_session, mesh_loop};
+use placement_probe::{PlacementProbeHandler, PlacementProbes};
 use results::{
     emergency_stop_inner, AckSummary, NodeTargets, RejectSummary, SessionTarget, SessionTargets,
 };
@@ -257,7 +275,11 @@ use bootstrap::boot_inner_with_seed_lookup;
 #[cfg(test)]
 use direct::{install_direct_session, wait_credit};
 #[cfg(test)]
-use mesh::{dial_peer, update_members};
+use mesh::{dial_peer, next_gossip_peer, update_members};
+#[cfg(test)]
+use placement_api::QUORUM_UNDERSIZED_GRACE;
+#[cfg(test)]
+use placement_probe::{PLACEMENT_PROBE_SILENCE, PLACEMENT_PROBE_TTL};
 #[cfg(test)]
 use tasks::busy_ratio_exceeds_threshold;
 
@@ -266,10 +288,12 @@ mod tests {
     use super::*;
 
     include!("handle/tests/support.rs");
+    include!("handle/tests/boot_validation.rs");
     include!("handle/tests/lifecycle.rs");
     include!("handle/tests/membership.rs");
     include!("handle/tests/mesh_contract.rs");
     include!("handle/tests/user_routing.rs");
+    include!("handle/tests/topic_fanout.rs");
     include!("handle/tests/user_convergence.rs");
     include!("handle/tests/network.rs");
     include!("handle/tests/ask_cancel.rs");

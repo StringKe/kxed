@@ -1,6 +1,7 @@
 //! 为 kxed 提供基于 SeaORM 的数据库 lifecycle。
 
 mod config;
+mod health;
 mod plugin;
 
 pub use config::DatabaseConfig;

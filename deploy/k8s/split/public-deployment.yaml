@@ -57,6 +57,10 @@ spec:
               value: "false"
             - name: KXED__TASKS__SCHEDULING__ENABLED
               value: "false"
+            # residents.hosting 默认 true 但要求本进程具备 TASK_EXECUTION；这个
+            # Deployment 关掉了 execution，声明了 #[resident] 的应用必须不把它放在此进程。
+            - name: KXED__RESIDENTS__HOSTING__ENABLED
+              value: "false"
             - name: KXED__FABRIC__CLUSTER_ID
               value: kxed-production
             - name: KXED__FABRIC__POD_IP
@@ -77,6 +81,23 @@ spec:
                 secretKeyRef:
                   name: kxed-fabric
                   key: psk
+            # 判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；
+            # 这三个值只能按机房实际抖动定，下面写的是框架默认值。
+            - name: KXED__FABRIC__DETECTOR__PHI_THRESHOLD
+              value: "8"
+            - name: KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL_MS
+              value: "500"
+            - name: KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS
+              value: "3600"
+            # 退休 session 的清理上界必须小于 terminationGracePeriodSeconds。
+            - name: KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS
+              value: "3000"
+            # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。
+            # 多个副本同时对外服务 HTTP，进程内 session 不成立：接真实流量前必须切到 resources.mode=external 的 Redis session。
+            - name: KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER
+              value: "true"
+            - name: KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER
+              value: "false"
             - name: KXED__SERVER__MANAGEMENT__BIND
               value: 0.0.0.0:9090
             - name: KXED__SERVER__HTTP__BIND

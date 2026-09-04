@@ -31,6 +31,13 @@ impl TaskService {
             .ok_or_else(|| self.fail(TaskSubmitError::NoExecutor))?;
         let timing = Timing::new(trigger, &options, &self.inner.settings)
             .map_err(|error| self.fail(error))?;
+        // scheduling 资格覆盖 At/After timer 与 Map/MapReduce coordinator，
+        // 不只是 Cron 触发归属；判定必须在 encode 与 TaskId 分配之前做完。
+        if !self.inner.settings.scheduling_enabled
+            && (timing.scheduled || T::MODE != crate::TaskMode::Normal)
+        {
+            return Err(self.fail(TaskSubmitError::NoExecutor));
+        }
         let route_limit = if timing.scheduled {
             self.inner
                 .settings

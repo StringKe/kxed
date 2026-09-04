@@ -10,6 +10,12 @@ use tokio::time::Instant;
 pub(crate) struct ResultLedger {
     generation: u64,
     expiry: BinaryHeap<Reverse<Expiry>>,
+    /// 已发布 terminal outcome 的实际 encoded 字节总和。与 result pool 的
+    /// `used_bytes`（按声明上限预留的 ownership）是两个量，pending 期间必然不等。
+    published_bytes: usize,
+    /// 因 generation 已被更新的结算取代而丢弃的条目数，由调用方取走并计入
+    /// `kxed_task_settlement_ignored_total{reason="generation"}`。
+    stale_generations: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -27,6 +33,7 @@ pub(crate) struct ExpiredResult {
 struct Expiry {
     at: Instant,
     generation: u64,
+    bytes: usize,
     entry: Arc<Entry>,
 }
 
@@ -35,6 +42,8 @@ impl ResultLedger {
         Self {
             generation: 0,
             expiry: BinaryHeap::new(),
+            published_bytes: 0,
+            stale_generations: 0,
         }
     }
 
@@ -55,10 +64,11 @@ impl ResultLedger {
         ttl: Duration,
     ) -> Option<Retention> {
         let (generation, expires) = self.next(ttl);
+        let bytes = wire.len();
         if !entry.finish(status, wire, expires, generation) {
             return None;
         }
-        self.track(entry, generation, expires);
+        self.track(entry, generation, expires, bytes);
         Some(Retention {
             generation,
             expires,
@@ -72,9 +82,10 @@ impl ResultLedger {
         ttl: Duration,
     ) -> (CancelOutcome, Option<Retention>) {
         let (generation, expires) = self.next(ttl);
+        let bytes = wire.len();
         let (outcome, stored) = entry.request_cancel(wire, expires, generation);
         if stored {
-            self.track(entry, generation, expires);
+            self.track(entry, generation, expires, bytes);
         }
         let retention = stored.then_some(Retention {
             generation,
@@ -110,22 +121,36 @@ impl ResultLedger {
         (self.generation, Instant::now() + ttl)
     }
 
-    fn track(&mut self, entry: Arc<Entry>, generation: u64, at: Instant) {
+    pub fn published_bytes(&self) -> usize {
+        self.published_bytes
+    }
+
+    pub fn take_stale_generations(&mut self) -> usize {
+        std::mem::take(&mut self.stale_generations)
+    }
+
+    fn track(&mut self, entry: Arc<Entry>, generation: u64, at: Instant, bytes: usize) {
+        self.published_bytes = self.published_bytes.saturating_add(bytes);
         self.expiry.push(Reverse(Expiry {
             at,
             generation,
+            bytes,
             entry,
         }));
     }
 
     fn expire_one(&mut self) -> Option<ExpiredResult> {
         while let Some(Reverse(expiry)) = self.expiry.pop() {
+            // 每次 track 恰好对应一次 pop，无论条目是否已被更新的 generation
+            // 取代，都要在这里把它当初计入的字节还回去。
+            self.published_bytes = self.published_bytes.saturating_sub(expiry.bytes);
             if expiry.entry.expire(expiry.generation) {
                 return Some(ExpiredResult {
                     id: expiry.entry.id,
                     generation: expiry.generation,
                 });
             }
+            self.stale_generations += 1;
         }
         None
     }

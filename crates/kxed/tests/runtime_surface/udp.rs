@@ -17,12 +17,12 @@ async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
         .expect("UDP client");
     let target = running.udp.expect("UDP listener");
 
-    tokio::time::timeout(Duration::from_secs(2), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         while UDP_HANDLER_HITS.load(Ordering::Acquire) < 256 {
             for _ in 0..64 {
                 client.send_to(b"load", target).await.expect("UDP load");
             }
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await
@@ -33,13 +33,13 @@ async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
             .await
             .expect("UDP overflow");
     }
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             let (_, metrics) = http_get(running.http, "/metrics").await;
             if metric_value(&metrics, "kxed_udp_drop_total") > 0 {
                 break;
             }
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await

@@ -11,6 +11,7 @@ use tokio::time::Instant;
 
 pub(crate) mod claim;
 mod metrics;
+mod subscribe;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -18,6 +19,7 @@ pub(crate) mod watch;
 
 pub use metrics::PlacementMetricsSnapshot;
 pub(crate) use metrics::{ClaimOutcome, PlacementMetrics};
+pub use subscribe::PlacementWatch;
 pub(crate) use view::PlacementView;
 
 /// 进程级放置租约：冻结的进程收不到撤销信号，但租约会在 `lease_ttl` 后自然
@@ -101,12 +103,15 @@ pub(crate) struct PlacementState {
     /// first-poll-checks-generation 语义保证「创建 `notified()` 到真正
     /// `.await` 之间」这段窗口不会漏掉一次并发的 `notify_waiters()`。
     primed_notify: tokio::sync::Notify,
+    /// 每次 `publish` 发布的视图 epoch。业务要在「获得归属」时重建实体，需要
+    /// 一个「归属可能变了」的唤醒点；框架不保存实体清单，只能给出这个信号。
+    epoch_tx: tokio::sync::watch::Sender<u64>,
 }
 
 impl PlacementState {
     pub(crate) fn disabled() -> Self {
         let now = Instant::now();
-        Self {
+        let state = Self {
             clustering_enabled: false,
             single_process: AtomicBool::new(true),
             lease: PlacementLease::new(now),
@@ -118,7 +123,12 @@ impl PlacementState {
             quiet_since: parking_lot::Mutex::new(now),
             lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
-        }
+            epoch_tx: tokio::sync::watch::channel(0).0,
+        };
+        // 没有集群就没有 bootstrap 阶段：`primed` 一开始就是真，指标必须与状态
+        // 一致，否则单进程部署的面板永远显示「放置面还没就绪」。
+        state.metrics.set_primed(true);
+        state
     }
 
     pub(crate) fn clustered(local: NodeId, now: Instant) -> Self {
@@ -134,6 +144,7 @@ impl PlacementState {
             quiet_since: parking_lot::Mutex::new(now),
             lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
+            epoch_tx: tokio::sync::watch::channel(0).0,
         }
     }
 
@@ -184,6 +195,7 @@ impl PlacementState {
         self.lease.refresh(now, ttl);
         self.lease_teardown.store(false, Ordering::Release);
         if !self.primed.swap(true, Ordering::AcqRel) {
+            self.metrics.set_primed(true);
             self.primed_notify.notify_waiters();
         }
     }
@@ -269,10 +281,35 @@ impl PlacementState {
     /// watch loop 专用：发布新视图（先于租约刷新——旧 `verified_epoch` 从这
     /// 一刻起立即失效）。
     pub(crate) fn publish(&self, next: PlacementView) {
-        self.metrics.set_epoch(next.epoch());
+        let epoch = next.epoch();
+        self.metrics.set_epoch(epoch);
         self.metrics.set_candidates(next.nodes().len());
         self.metrics.set_degraded(next.degraded());
+        self.metrics.set_left_at_evicted(next.left_at_evicted());
         *self.view.write() = Arc::new(next);
+        self.epoch_tx.send_replace(epoch);
+    }
+
+    pub(crate) fn subscribe_epoch(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.epoch_tx.subscribe()
+    }
+
+    /// 冷激活提交点的复核（在 `ResidentTable` 的分片写锁内求值）：判定与插入之
+    /// 间的任何一段停顿都可能长过一个 takeover window，三项有一项变了就必须放
+    /// 弃。刻意不复用 `locate_new`，避免把复核记成第二次 `lease_expired`。
+    pub(crate) fn still_owner(
+        &self,
+        digest: &[u8; 16],
+        epoch: u64,
+        generation: u64,
+        now: Instant,
+    ) -> bool {
+        if !self.clustering_enabled {
+            return true;
+        }
+        self.lease.valid(now)
+            && self.lease_generation.load(Ordering::Acquire) == generation
+            && locate_in(&self.view(), digest) == Locate::Local(epoch)
     }
 }
 

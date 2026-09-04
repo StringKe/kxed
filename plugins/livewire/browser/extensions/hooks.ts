@@ -49,6 +49,13 @@ export class KxedHooks {
   private hookSequence = 0
 
   eventId() {
+    return this.randomToken() + '-' + (++this.sequence).toString(36)
+  }
+
+  // crypto.randomUUID 在非 secure context 与旧运行时上缺失，按能力探测而不是 UA 判定；
+  // 回退路径用同一个 CSPRNG 拼 RFC 4122 v4，两条路径的熵相同。
+  private randomToken() {
+    if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID()
     const bytes = new Uint8Array(16)
     crypto.getRandomValues(bytes)
     bytes[6] = (bytes[6] & 15) | 64
@@ -59,7 +66,7 @@ export class KxedHooks {
       const byte = bytes[index]
       value += hex[byte >> 4] + hex[byte & 15]
     }
-    return value + '-' + (++this.sequence).toString(36)
+    return value
   }
 
   hook(name: string, handler: KxedHookHandler, options: KxedHookOptions = {}): KxedDispose {

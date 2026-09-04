@@ -6,7 +6,7 @@ use super::{RetryableFailure, TaskOptions};
 const CRON_OPTIONS_DIGEST_DOMAIN: &str = "kxed.task.cron.schedule-id.options.v1";
 
 impl TaskOptions {
-    /// 同 payload、不同 `retry` / `timeout` / `idempotency_key` / 结果上限的两次
+    /// 同 payload、不同 `retry` / `timeout` / `idempotency_key` / `affinity` / 结果上限的两次
     /// `schedule_cron` 必须落到不同的 `CronScheduleId`，否则后一次调用的 options
     /// 会被幂等命中静默丢弃。
     pub(crate) fn cron_identity_digest(&self) -> blake3::Hash {
@@ -50,6 +50,15 @@ impl TaskOptions {
             }
         }
         hasher.update(&(self.max_encoded_result_bytes() as u64).to_be_bytes());
+        // affinity 改变 occurrence 的落点，两条只差 affinity 的 schedule 必须是
+        // 两个 id。没有声明时一个字节都不追加：未用亲和的 schedule 因此与引入
+        // 亲和之前派生出同一个 id，滚动升级期不会把同一条 schedule 裂成两条。
+        if let Some(affinity) = self.affinity() {
+            hasher.update(&(affinity.namespace().len() as u64).to_be_bytes());
+            hasher.update(affinity.namespace().as_bytes());
+            hasher.update(&(affinity.key().len() as u64).to_be_bytes());
+            hasher.update(affinity.key());
+        }
         hasher.finalize()
     }
 }

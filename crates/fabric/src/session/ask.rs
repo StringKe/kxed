@@ -53,23 +53,23 @@ pub(super) async fn execute_remote_ask(
     debug_assert!(is_ask);
     let reply = reply.expect("ask has reply permit");
     let cancel = cancel.expect("ask has cancellation guard");
-    let permit = tokio::select! {
+    // 先取 session 本地额度再取全局额度：没有本地上限时，一个对端压满 256 条
+    // 在途 ask 就能占尽全局池，其它 session 的 CreditLease 一并停止归还。
+    let permits = tokio::select! {
         biased;
         _ = cancel.cancelled() => return,
-        permit = ask_handlers.acquire() => match permit {
-            Ok(permit) => permit,
-            Err(_) => {
-            let _ = reply.enqueue(
-                session,
-                encode_wire(Frame::Reject {
-                    id: envelope.corr,
-                    ask: true,
-                    reason: Reject::Closed,
-                }),
-            );
-            return;
-            }
-        },
+        permits = acquire_ask_permits(session, ask_handlers) => permits,
+    };
+    let Some(permits) = permits else {
+        let _ = reply.enqueue(
+            session,
+            encode_wire(Frame::Reject {
+                id: envelope.corr,
+                ask: true,
+                reason: Reject::Closed,
+            }),
+        );
+        return;
     };
     let corr = envelope.corr;
     let kind = envelope.kind;
@@ -119,7 +119,18 @@ pub(super) async fn execute_remote_ask(
     if reply.enqueue(session, frame).is_err() {
         session.close();
     }
-    drop((permit, bytes, lease, credit, cancel));
+    drop((permits, bytes, lease, credit, cancel));
+}
+
+/// 两个 permit 的生命周期必须与 inbound lease、byte permit 和远程 CreditLease 相同，
+/// 所以一起取、一起在 handler 结束后释放。
+async fn acquire_ask_permits<'a>(
+    session: &'a Session,
+    ask_handlers: &'a Semaphore,
+) -> Option<(SemaphorePermit<'a>, SemaphorePermit<'a>)> {
+    let local = session.session_ask_handlers.acquire().await.ok()?;
+    let global = ask_handlers.acquire().await.ok()?;
+    Some((local, global))
 }
 
 pub(super) fn reject_inbound(

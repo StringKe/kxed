@@ -6,9 +6,10 @@ use std::sync::Arc;
 use std::time::SystemTime;
 use tokio::time::Instant;
 
-/// admission 失败按能否自愈分流：能自愈的等下一个 due instant 再试，
-/// 不能自愈的说明 schedule 本身（契约、参数）已经失效，必须停用。
+/// admission 失败按处置分三类：容量类保住 cursor 原地退避重试，
+/// 其余瞬时错误放弃这一次 occurrence，永久错误停用整条 schedule。
 enum AdmissionFailure {
+    Capacity,
     Transient,
     Permanent,
 }
@@ -18,9 +19,12 @@ enum AdmissionFailure {
 /// 与结构性问题（永久，即使当前 admit_encoded_root 路径尚未产出也要归类完整）。
 fn classify(error: &TaskSubmitError) -> AdmissionFailure {
     match error {
-        TaskSubmitError::Closed
-        | TaskSubmitError::AdmissionTimeout
-        | TaskSubmitError::IdempotencyConflict => AdmissionFailure::Transient,
+        // Closed 时 record 已被 cron.close() 置为非 active，保 cursor 没有意义；
+        // IdempotencyConflict 原地重试会在 result TTL 内活锁。
+        TaskSubmitError::AdmissionTimeout => AdmissionFailure::Capacity,
+        TaskSubmitError::Closed | TaskSubmitError::IdempotencyConflict => {
+            AdmissionFailure::Transient
+        }
         TaskSubmitError::TooLarge
         | TaskSubmitError::ForbiddenOrigin
         | TaskSubmitError::CancelledBeforeAdmission
@@ -38,10 +42,12 @@ pub(crate) async fn admit_occurrence(
     // occurrence 槽位只做非阻塞尝试：这里一旦挂起，engine 的单一 in-flight
     // cron admission 门会把全部 schedule 的触发、cursor 推进与翻转检测一起冻住。
     let Ok(slot) = shared.cron.occurrence_slots.clone().try_acquire_owned() else {
-        pending.record.skip_admission(pending.scheduled);
+        pending
+            .record
+            .hold_for_capacity(pending.scheduled, Instant::now());
         shared
             .metrics
-            .record_occurrence(CronOccurrenceOutcome::Skipped);
+            .record_occurrence(CronOccurrenceOutcome::Deferred);
         shared.notify.notify_one();
         return CronAdmissionDone::Retry;
     };
@@ -84,6 +90,14 @@ pub(crate) async fn admit_occurrence(
         Ok(admitted) => admitted,
         Err(error) => {
             match classify(&error) {
+                AdmissionFailure::Capacity => {
+                    pending
+                        .record
+                        .hold_for_capacity(pending.scheduled, Instant::now());
+                    shared
+                        .metrics
+                        .record_occurrence(CronOccurrenceOutcome::Deferred);
+                }
                 AdmissionFailure::Transient => {
                     pending.record.skip_admission(pending.scheduled);
                     shared

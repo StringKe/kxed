@@ -246,6 +246,7 @@ macro_rules! stop_context {
             state: AppState,
             stop: PluginStopToken,
             deadline: Instant,
+            total: Duration,
         }
 
         impl $name {
@@ -285,11 +286,29 @@ macro_rules! stop_context {
                 self.deadline.saturating_duration_since(Instant::now())
             }
 
-            pub(crate) fn new(state: AppState, stop: PluginStopToken, deadline: Instant) -> Self {
+            /// 整个进程的 drain/shutdown 总预算，来自 `shutdown_timeout`。
+            /// 下游用它按比例派生自己的子预算，而不是写死常量。
+            pub fn total_budget(&self) -> Duration {
+                self.total
+            }
+
+            /// 按比例切一份剩余预算，至少 `floor`，不超过 `remaining()`。
+            /// 用于「主体收尾 + 一小段兜底 grace」这类两段式 drain。
+            pub fn slice(&self, fraction: f32, floor: Duration) -> Duration {
+                budget_slice(self.total, self.remaining(), fraction, floor)
+            }
+
+            pub(crate) fn new(
+                state: AppState,
+                stop: PluginStopToken,
+                deadline: Instant,
+                total: Duration,
+            ) -> Self {
                 Self {
                     state,
                     stop,
                     deadline,
+                    total,
                 }
             }
         }
@@ -298,3 +317,18 @@ macro_rules! stop_context {
 
 stop_context!(PluginDrain);
 stop_context!(PluginShutdown);
+
+/// fraction 来自下游常量，NaN 与越界值不能让 `Duration::mul_f32` panic 或放大预算。
+fn budget_slice(total: Duration, remaining: Duration, fraction: f32, floor: Duration) -> Duration {
+    let fraction = if fraction.is_nan() {
+        0.0
+    } else {
+        fraction.clamp(0.0, 1.0)
+    };
+    remaining.min(total.mul_f32(fraction).max(floor))
+}
+
+#[cfg(test)]
+mod tests {
+    include!("context_tests.rs");
+}

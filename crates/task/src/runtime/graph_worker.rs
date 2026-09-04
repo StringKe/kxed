@@ -27,6 +27,8 @@ pub(super) enum StageResult<T> {
     Deadline,
     AttemptTimeout,
     Panic,
+    /// 只有 child 会走远端：本机无 execution 资格且远端没接手时的终局。
+    NoExecutor,
 }
 
 pub(super) fn run_mapper(job: MapperJob) -> TaskFuture<'static, GraphWorkerDone> {
@@ -114,6 +116,9 @@ fn finish_mapper(
         StageResult::AttemptTimeout | StageResult::Panic => {
             shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedPanic)
         }
+        StageResult::NoExecutor => {
+            shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedNoExecutor)
+        }
         StageResult::Value(MapperExecution::MapError(error)) => {
             shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedMap(error))
         }
@@ -159,6 +164,9 @@ fn finish_reducer(
         ),
         StageResult::AttemptTimeout | StageResult::Panic => {
             shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedPanic)
+        }
+        StageResult::NoExecutor => {
+            shared.finish_graph(root, TaskStatus::Failed, StoredOutcome::FailedNoExecutor)
         }
     }
 }

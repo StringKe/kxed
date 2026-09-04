@@ -112,8 +112,11 @@ pub(super) fn retire_session(inner: &Arc<Inner>, session: Arc<Session>) {
     }
     let weak_inner = Arc::downgrade(inner);
     let cleanup_session = session.clone();
+    // 上界来自 `fabric.session.retire_deadline_ms`：无上界等待会把任何一次漏唤醒
+    // 变成永久泄漏，配置化才能让它始终小于进程自己的 shutdown deadline。
+    let deadline = Instant::now() + inner.retire_deadline;
     let task = async move {
-        cleanup_session.shutdown().await;
+        cleanup_session.shutdown_by(deadline).await;
         if let Some(inner) = weak_inner.upgrade() {
             inner
                 .retired_sessions

@@ -1,5 +1,5 @@
 use crate::FabricHandle;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 /// 放置面 degraded 是集群事件：滚动更新、gossip 收敛和短暂分区都会制造秒级抖动。readiness 只在连续 degraded
@@ -10,6 +10,7 @@ pub(crate) struct PlacementReadiness {
     origin: Instant,
     grace_millis: AtomicU64,
     degraded_since: AtomicU64,
+    converged: AtomicBool,
 }
 
 impl PlacementReadiness {
@@ -18,6 +19,7 @@ impl PlacementReadiness {
             origin: Instant::now(),
             grace_millis: AtomicU64::new(millis(PLACEMENT_DEGRADED_GRACE)),
             degraded_since: AtomicU64::new(0),
+            converged: AtomicBool::new(false),
         }
     }
 
@@ -30,8 +32,14 @@ impl PlacementReadiness {
 
     fn evaluate(&self, degraded: bool, now: Instant) -> bool {
         if !degraded {
+            self.converged.store(true, Ordering::Release);
             self.degraded_since.store(0, Ordering::Release);
             return true;
+        }
+        // 抖动窗口只对「曾经收敛过」的放置面有意义：冷启动从未成立过 quorum 时放行，
+        // 等于把流量导向一个对 Resident 与 Cron 只会返回 Unavailable 的进程。
+        if !self.converged.load(Ordering::Acquire) {
+            return false;
         }
         let stamp = self.stamp(now);
         let first = match self.degraded_since.compare_exchange(
@@ -71,8 +79,22 @@ mod tests {
         let readiness = PlacementReadiness::new();
         readiness.set_grace(Duration::from_millis(200));
         let start = readiness.origin;
+        assert!(readiness.evaluate(false, start));
         assert!(readiness.evaluate(true, start));
         assert!(readiness.evaluate(true, start + Duration::from_millis(100)));
+        assert!(!readiness.evaluate(true, start + Duration::from_millis(300)));
+    }
+
+    /// 冷启动的 degraded 不是抖动：seeds 非空时 quorum 要 >= 2，第一次收敛前放行 readiness
+    /// 会让 k8s 把 Pod 加进 endpoint，而它对每个 Resident 调用都只会返回 Unavailable。
+    #[test]
+    fn cold_start_degraded_is_not_ready_before_the_first_convergence() {
+        let readiness = PlacementReadiness::new();
+        readiness.set_grace(Duration::from_millis(200));
+        let start = readiness.origin;
+        assert!(!readiness.evaluate(true, start));
+        assert!(readiness.evaluate(false, start + Duration::from_millis(10)));
+        assert!(readiness.evaluate(true, start + Duration::from_millis(20)));
         assert!(!readiness.evaluate(true, start + Duration::from_millis(300)));
     }
 
@@ -109,6 +131,7 @@ mod tests {
         let readiness = PlacementReadiness::new();
         readiness.set_grace(Duration::from_millis(50));
         let start = readiness.origin;
+        assert!(readiness.evaluate(false, start));
         assert!(readiness.evaluate(true, start));
         assert!(!readiness.evaluate(true, start + Duration::from_millis(100)));
         assert!(readiness.evaluate(false, start + Duration::from_millis(110)));

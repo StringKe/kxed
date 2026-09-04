@@ -15,6 +15,10 @@ pub enum TaskOptionsError {
     RetryRequiresIdempotency,
     EmptyIdempotencyKey,
     IdempotencyKeyTooLong,
+    InvalidAffinityNamespace,
+    EmptyAffinityKey,
+    AffinityKeyTooLong,
+    AffinityKeyNotUtf8,
     DeadlineNotFuture,
     DeadlineBeforeTrigger,
     ResultLimitExceedsSpec { declared: usize, limit: usize },
@@ -51,6 +55,12 @@ impl Display for TaskOptionsError {
                 Self::RetryRequiresIdempotency => "Task retry requires an idempotency key",
                 Self::EmptyIdempotencyKey => "Task idempotency key must not be empty",
                 Self::IdempotencyKeyTooLong => "Task idempotency key exceeds its byte limit",
+                Self::InvalidAffinityNamespace => {
+                    "Task affinity namespace must be non-empty bounded ASCII"
+                }
+                Self::EmptyAffinityKey => "Task affinity key must not be empty",
+                Self::AffinityKeyTooLong => "Task affinity key exceeds its byte limit",
+                Self::AffinityKeyNotUtf8 => "Task affinity key must be valid UTF-8",
                 Self::DeadlineNotFuture => "Task deadline must be in the future",
                 Self::DeadlineBeforeTrigger => "Task deadline is not after its trigger",
                 Self::ResultLimitExceedsSpec { .. } => unreachable!(),

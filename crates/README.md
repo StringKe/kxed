@@ -33,6 +33,6 @@ topic membership、`push` 与 `broadcast` 在 facade 的 `topic/` 与 `events.rs
 
 facade 私有默认 assembly 始终把 Presence、Event、Resident、Task、runtime view、Mailbox 和 Transport 注册到同一个 PluginManager。typed config 只改变 execution、scheduling 和公开连接 capability；所有已链接的声明仍统一校验。HTTP、WebSocket、业务 TCP 与业务 UDP 属于 Transport Plugin。业务与官方 Plugin 也通过 `App::plugin(...)` 进入同一 dependency graph、readiness、managed task 和逆序 shutdown。
 
-官方 `auth`、`authz`、`cache`、`redis`、`seaorm`、`security` 与 `session` integration plugin，以及 server-rendered UI engine `livewire`（`kxed-livewire`，非 integration plugin）实现在顶层 [`plugins/`](../plugins)。应用既可以直接依赖这些独立 package，也可以通过 `kxed` features（如 `livewire`）和 `kxed::plugins::*` 便利 re-export 使用。
+官方 `auth`、`authz`、`cache`、`redis`、`seaorm`、`security` 与 `session` integration plugin，以及 Server-Driven UI framework `livewire`（组件 runtime `kxed-livewire` 与 schema 层 `kxed-livewire-sdui`，非 integration plugin）实现在顶层 [`plugins/`](../plugins)。应用既可以直接依赖这些独立 package，也可以通过 `kxed` features（如 `livewire`）和 `kxed::plugins::*` 便利 re-export 使用。
 
 当前产品性能门禁位于顶层 [`benchmark/`](../benchmark/README.md)，直接链接当前代码并共享根 `Cargo.lock`。完整职责、约束与验证见 [`LAYOUT.md`](../docs/LAYOUT.md)、[`SPEC.md`](../docs/SPEC.md) 和 [`BENCH.md`](../docs/BENCH.md)。

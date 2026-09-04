@@ -51,6 +51,16 @@ impl LivewireRuntime {
             let is_call = matches!(&event.operation, ComponentOperation::Call { .. });
             let target = event.target.clone();
             let apply = crate::schema::store::apply_field_operation(&mut state.field_store, &event);
+            // 超限 field path 在写入前就被拒；不能把它交给组件，否则同一条消息里的
+            // 后续 operation 会基于一个客户端以为已写入的 store 继续跑。
+            if apply == crate::schema::store::FieldApply::Rejected {
+                error = Some(CommandError::resource_limit(
+                    "field path",
+                    crate::MAX_FIELD_INDEX,
+                    operation_index,
+                ));
+                break;
+            }
             if apply == crate::schema::store::FieldApply::Consumed {
                 if is_call {
                     returns.push(serde_json::Value::Null);
@@ -195,6 +205,7 @@ impl LivewireRuntime {
             assets.extend(&output.assets);
         }
         if force_full_render || output.render_page {
+            let mut known_sensitive = std::mem::take(&mut state.sensitive);
             let rendered = render_page(
                 state.component.as_ref(),
                 RenderContext::with_validation(
@@ -205,9 +216,13 @@ impl LivewireRuntime {
                 viewer,
                 crate::RenderOperation::Event,
                 &state.field_store,
-                self.inner.recovery_enabled(),
-                self.inner.max_store_bytes(),
+                super::page_render::Snapshot {
+                    restore: self.inner.recovery_enabled(),
+                    max_store_bytes: self.inner.max_store_bytes(),
+                    known_sensitive: &mut known_sensitive,
+                },
             );
+            state.sensitive = known_sensitive;
             assets.extend(rendered.assets());
             effects.insert(
                 0,

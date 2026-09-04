@@ -1,6 +1,6 @@
 use crate::{Assets, Html};
-use std::fmt::{Display, Formatter};
 use std::time::Duration;
+use thiserror::Error;
 
 #[derive(Clone, Copy, Debug)]
 pub struct LivewireLimits {
@@ -189,81 +189,101 @@ pub struct MountedPage {
     pub assets: Assets,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Error, PartialEq, Eq)]
 pub enum MountError {
+    #[error("livewire page path is not a valid mount path")]
     InvalidPath,
+    #[error("livewire page path {0} is already mounted")]
     DuplicatePath(String),
-    AmbiguousPath {
-        path: String,
-        existing: String,
-    },
+    #[error("livewire page path {path} is ambiguous with the already mounted {existing}")]
+    AmbiguousPath { path: String, existing: String },
+    #[error("no livewire page is mounted at the requested path")]
     NotFound,
+    #[error("the livewire page capacity is exhausted")]
     Capacity,
+    #[error("this process is draining and does not mount new livewire pages")]
     Draining,
     /// 宿主归址不可用：宁可不创建 page，也不创建无法被集群归址的 page。
+    #[error("livewire page addressing is unavailable")]
     Addressing,
+    #[error("the livewire page subscribes to more topics than the configured limit")]
     TooManyTopics,
+    #[error("the livewire page is not authorized for the requested private topic")]
     PrivateTopicUnauthorized,
+    #[error("the system entropy source failed while minting a livewire token")]
     Entropy,
+    #[error("a freshly minted livewire token collided with a live one")]
     TokenCollision,
+    #[error("the livewire session is not authorized for this page")]
     SessionUnauthorized,
+    #[error("the livewire session store is unavailable")]
     SessionUnavailable,
+    #[error("livewire {resource} exceeds the limit of {limit}")]
     ResourceLimit {
         resource: &'static str,
         limit: usize,
     },
+    #[error("livewire component failed: {0}")]
     Component(String),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Error, PartialEq, Eq)]
 pub enum RuntimeError {
+    #[error("the livewire page is no longer live on this process")]
     PageNotFound,
+    #[error("the livewire request is not authorized for this page")]
     Unauthorized,
-    Revision {
-        expected: u64,
-        actual: u64,
-    },
+    /// 宿主拒绝了 navigate/remount 的目标路径：客户端指定的路径不经 HTTP router 授权层。
+    #[error("the requested livewire path is not allowed")]
+    Forbidden,
+    #[error("livewire revision mismatch: expected {expected}, received {actual}")]
+    Revision { expected: u64, actual: u64 },
+    #[error("the livewire message kind is not supported")]
     UnsupportedKind,
+    #[error("the livewire event id has already been used")]
     EventIdConflict,
+    #[error("the livewire page must connect before sending this message")]
     ConnectRequired,
+    #[error("the system entropy source failed while minting a livewire token")]
     Entropy,
+    #[error("the livewire session is unknown or has expired")]
     SessionNotFound,
+    #[error("a freshly minted livewire token collided with a live one")]
     TokenCollision,
     /// 宿主归址不可用：无法铸造可路由 session token 时阻止 session 创建。
+    #[error("livewire session addressing is unavailable")]
     Addressing,
+    #[error("the livewire notification is unknown or has already been consumed")]
     NotificationNotFound,
+    #[error("the livewire notification payload is not valid")]
     InvalidNotification,
+    #[error("the livewire navigation target is not a valid same-origin path")]
     InvalidNavigation,
+    #[error("the livewire message is not valid")]
     InvalidMessage,
+    #[error("the livewire upload request is not valid")]
     InvalidUpload,
+    #[error("no livewire upload handler is installed")]
     UploadUnavailable,
     /// handler 已写完字节后才发现 page 被替换；可重试会产生重复上传副作用，故独立于 PageNotFound。
+    #[error("the livewire page was replaced while the upload was being written")]
     UploadRaced,
+    #[error("livewire upload handler failed: {0}")]
     Upload(String),
+    #[error("the livewire response is not valid: {0}")]
     InvalidResponse(&'static str),
+    #[error("livewire {resource} exceeds the limit of {limit}")]
     ResourceLimit {
         resource: &'static str,
         limit: usize,
     },
+    #[error("livewire internal serialization error: {0}")]
     Serialization(String),
-    Navigation(MountError),
+    #[error("livewire navigation failed: {0}")]
+    Navigation(#[source] MountError),
+    #[error("livewire component failed: {0}")]
     Component(String),
 }
-
-macro_rules! display_debug {
-    ($type:ty) => {
-        impl Display for $type {
-            fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
-                write!(formatter, "{self:?}")
-            }
-        }
-
-        impl std::error::Error for $type {}
-    };
-}
-
-display_debug!(MountError);
-display_debug!(RuntimeError);
 
 pub(crate) fn opaque_token() -> Result<String, getrandom::Error> {
     let mut bytes = [0_u8; 16];

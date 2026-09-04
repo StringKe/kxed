@@ -6,8 +6,10 @@ mod budget;
 mod codec;
 mod failure;
 mod inbound;
+mod sequence;
 mod socket;
 mod stage;
+mod stream;
 mod wire;
 
 pub(crate) use attach::LivewireAttachments;
@@ -18,8 +20,8 @@ pub(crate) use budget::{Admission, AdmissionRejected};
 pub(crate) use codec::{assets_from_descriptors, effect_from_value, effect_to_value};
 pub(crate) use failure::{ForwardFailure, InboundFailure};
 pub(crate) use inbound::LivewireInbound;
+pub(crate) use sequence::RelaySequencer;
 pub(crate) use stage::StreamStage;
-pub(crate) use wire::ForwardWireError;
 pub(crate) use wire::{
     LwHeader, LwMessage, LwNotificationAction, LwNotify, LwOp, LwRelay, LwRelayBody,
     LwRelayDelivery, LwRelayTarget, LwRender, LwReply, LwUploadAuth, LwUploadCommit,
@@ -31,12 +33,12 @@ use super::socket::LivewireChannels;
 use crate::runtime::metrics::livewire::{ForwardOp, ForwardOutcome, LivewireMetrics};
 use crate::FabricHandle;
 use budget::AdmissionGate;
-use bytes::{Bytes, BytesMut};
-use futures_util::StreamExt;
-use kxed_fabric::{AskErr, NodeId};
+use bytes::Bytes;
+use kxed_fabric::NodeId;
 use kxed_livewire::{Layout, LivewireRuntime, Viewer};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::sync::{mpsc, Semaphore};
 
 pub(crate) const RETRY_AFTER: &str = "1";
 
@@ -59,6 +61,10 @@ pub(crate) struct LivewireForward {
     connection_ttl: Duration,
     recovery: bool,
     trusted_forwarded: bool,
+    max_inflight: usize,
+    relay_tx: mpsc::Sender<(NodeId, LwRelayBody)>,
+    relay_rx: Mutex<Option<mpsc::Receiver<(NodeId, LwRelayBody)>>>,
+    sequencer: Arc<RelaySequencer>,
 }
 
 impl LivewireForward {
@@ -84,6 +90,10 @@ impl LivewireForward {
         let placement = FabricPlacement::new(fabric.clone(), gone_grace, metrics.clone());
         let stage = Arc::new(StreamStage::new(stream_budget_bytes, stage::STREAM_TTL));
         let epoch = body::entropy_epoch();
+        // 回推面自带配额：泵是每条 attachment 一个，配额是全进程一份，
+        // 不设它就等于让回推与 Task/Resident 抢同一份 per-peer 信用。
+        let push_budget = Arc::new(Semaphore::new(max_inflight));
+        let (relay_tx, relay_rx) = mpsc::channel(max_inflight);
         Self {
             channels: Arc::new(LivewireChannels::new(max_channels)),
             attachments: Arc::new(LivewireAttachments::new(
@@ -91,6 +101,8 @@ impl LivewireForward {
                 runtime.clone(),
                 max_attachments,
                 connection_ttl,
+                stage.clone(),
+                push_budget,
             )),
             fabric,
             runtime,
@@ -106,7 +118,31 @@ impl LivewireForward {
             connection_ttl,
             recovery,
             trusted_forwarded,
+            max_inflight,
+            relay_tx,
+            relay_rx: Mutex::new(Some(relay_rx)),
+            sequencer: Arc::new(RelaySequencer::new(max_channels)),
         }
+    }
+
+    pub(crate) fn sequencer(&self) -> Arc<RelaySequencer> {
+        self.sequencer.clone()
+    }
+
+    pub(crate) fn max_inflight(&self) -> usize {
+        self.max_inflight
+    }
+
+    pub(crate) fn relay_tx(&self) -> mpsc::Sender<(NodeId, LwRelayBody)> {
+        self.relay_tx.clone()
+    }
+
+    /// 入站泵只在 start 期取一次：receiver 是唯一的，取走后其余调用拿到 None。
+    pub(crate) fn take_relay_rx(&self) -> Option<mpsc::Receiver<(NodeId, LwRelayBody)>> {
+        self.relay_rx
+            .lock()
+            .expect("Livewire relay receiver")
+            .take()
     }
 
     pub(crate) fn addressing(&self) -> Arc<FabricAddressing> {
@@ -139,6 +175,32 @@ impl LivewireForward {
 
     pub(crate) fn subscribe_membership(&self) -> tokio::sync::watch::Receiver<u64> {
         self.fabric.subscribe_membership()
+    }
+
+    /// 本机之外的存活节点：作废广播按它逐个 tell，本机的同名 page 由 engine
+    /// 在 remount 内部自己回收。
+    pub(crate) fn live_peers(&self) -> Vec<NodeId> {
+        let local = self.fabric.local_id();
+        self.fabric
+            .live_nodes()
+            .into_iter()
+            .filter(|node| *node != local)
+            .collect()
+    }
+
+    pub(crate) fn tell_relay(&self, peer: NodeId, payload: Bytes) -> bool {
+        let header = LwHeader::from_viewer(self.epoch, LwOp::Relay, &Viewer::anonymous());
+        let Ok(metadata) = header.encode() else {
+            return false;
+        };
+        self.fabric
+            .tell_segmented(
+                kxed_fabric::Dest::Node(peer),
+                kxed_fabric::KIND_LIVEWIRE,
+                metadata,
+                payload,
+            )
+            .is_ok()
     }
 
     pub(crate) fn node_live(&self, node: NodeId) -> bool {
@@ -177,7 +239,8 @@ impl LivewireForward {
     /// WS 代理会话的准入：key 是本机分配的通道号，既不采信客户端 header，
     /// 也不让所有代理会话共享同一个来源桶。
     pub(crate) async fn admit_session(&self, channel: u64) -> Result<Admission, AdmissionRejected> {
-        self.record_admission(self.gate.admit(Some(&session_key(channel))).await)
+        let outcome = self.gate.admit_session(&session_key(channel)).await;
+        self.record_admission(outcome)
     }
 
     pub(crate) async fn admit_session_wait(
@@ -218,65 +281,6 @@ impl LivewireForward {
         payload: Bytes,
     ) -> Result<(LwReply, Bytes), ForwardFailure> {
         self.ask_socket(node, op, 0, viewer, payload).await
-    }
-
-    /// 带 WS 通道号的 ask：channel 非 0 表示来自接入节点的代理会话，
-    /// owner 侧据此与 HTTP 转发的 LwMessage 分流。
-    pub(crate) async fn fetch_stream(
-        &self,
-        node: NodeId,
-        reply: &LwReply,
-        viewer: &Viewer,
-    ) -> Result<(u16, Option<String>, Bytes), ForwardFailure> {
-        let LwReply::Stream {
-            http_status,
-            session,
-            stream,
-            chunks,
-            ..
-        } = reply
-        else {
-            return Err(ForwardFailure::Wire(ForwardWireError::Payload));
-        };
-        let mut slots: Vec<Option<Bytes>> = vec![None; *chunks as usize];
-        let this = &self;
-        let requests = (0..*chunks).map(|index| async move {
-            let op = LwOp::Fetch {
-                stream: *stream,
-                index,
-            };
-            (index, this.ask_owner(node, op, viewer, Bytes::new()).await)
-        });
-        let mut buffered =
-            futures_util::stream::iter(requests).buffer_unordered(this.stream_window);
-        // 单轮 ask 的 timeout 不约束整条多轮拉取：没有总预算时 205 个块可以合法地
-        // 拖过浏览器 8s 命令超时，也拖过 owner 侧暂存条目的 STREAM_TTL。
-        let collected = tokio::time::timeout(self.stream_budget(), async {
-            while let Some((index, result)) = buffered.next().await {
-                let (_, chunk) = result?;
-                slots[index as usize] = Some(chunk);
-            }
-            Ok::<(), ForwardFailure>(())
-        })
-        .await;
-        match collected {
-            Ok(result) => result?,
-            Err(_) => return Err(ForwardFailure::Ask(AskErr::Timeout)),
-        }
-        if slots.iter().any(Option::is_none) {
-            return Err(ForwardFailure::Ask(AskErr::Interrupted));
-        }
-        let mut body = BytesMut::new();
-        for chunk in slots.into_iter().flatten() {
-            body.extend_from_slice(&chunk);
-        }
-        Ok((*http_status, session.clone(), body.freeze()))
-    }
-
-    /// 整条 fetch_stream 的总预算：owner 侧暂存条目按 STREAM_TTL 淘汰，
-    /// 超过它继续拉只会拿到 StreamGone，不如按 Timeout 一次收口。
-    fn stream_budget(&self) -> Duration {
-        self.timeout.max(stage::STREAM_TTL)
     }
 
     pub(crate) fn record_failure(&self, op: LwOp, failure: &ForwardFailure) {

@@ -1,5 +1,6 @@
 use kxed_core::{ConfigError, ConfigSection, SecretString};
-use serde::Deserialize;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
 use time::OffsetDateTime;
 use tower_sessions::cookie::SameSite;
@@ -21,6 +22,7 @@ pub struct SessionConfig {
     pub max_record_bytes: usize,
     pub memory: SessionMemoryConfig,
     pub always_save: bool,
+    pub allow_process_local_in_cluster: bool,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -48,19 +50,63 @@ pub enum SameSiteConfig {
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "mode", rename_all = "snake_case")]
+#[serde(tag = "mode", deny_unknown_fields, rename_all = "snake_case")]
 pub enum CookieProtection {
     Plaintext,
     Signed { key_base64: SecretString },
     Private { key_base64: SecretString },
 }
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SessionExpiry {
     OnSessionEnd,
     OnInactivity { seconds: u64 },
     AtUnixTimestamp { unix_timestamp: i64 },
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum ExpiryKind {
+    OnSessionEnd,
+    OnInactivity,
+    AtUnixTimestamp,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExpiryFields {
+    kind: ExpiryKind,
+    seconds: Option<u64>,
+    unix_timestamp: Option<i64>,
+}
+
+// WHY: serde 的内部标签枚举把内容缓冲到 ContentDeserializer，unknown field 不会触发 serde_ignored 的
+// fail-closed 回调；同时 defaults 深合并必然带入 on_inactivity 的 seconds，所以这里显式判定 kind 与随附字段。
+impl<'de> Deserialize<'de> for SessionExpiry {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let fields = ExpiryFields::deserialize(deserializer)?;
+        if fields.unix_timestamp.is_some() && fields.kind != ExpiryKind::AtUnixTimestamp {
+            return Err(D::Error::custom(
+                "session.expiry.unix_timestamp requires expiry.kind = at_unix_timestamp",
+            ));
+        }
+        match fields.kind {
+            ExpiryKind::OnSessionEnd => Ok(Self::OnSessionEnd),
+            ExpiryKind::OnInactivity => Ok(Self::OnInactivity {
+                seconds: fields
+                    .seconds
+                    .ok_or_else(|| D::Error::missing_field("seconds"))?,
+            }),
+            ExpiryKind::AtUnixTimestamp => Ok(Self::AtUnixTimestamp {
+                unix_timestamp: fields
+                    .unix_timestamp
+                    .ok_or_else(|| D::Error::missing_field("unix_timestamp"))?,
+            }),
+        }
+    }
 }
 
 impl ConfigSection for SessionConfig {
@@ -80,7 +126,8 @@ impl ConfigSection for SessionConfig {
             "expiry": { "kind": "on_inactivity", "seconds": 86_400 },
             "max_record_bytes": 16_384,
             "memory": { "max_capacity": 16_384 },
-            "always_save": false
+            "always_save": false,
+            "allow_process_local_in_cluster": false
         })
     }
 

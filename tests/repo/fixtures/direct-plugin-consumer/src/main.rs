@@ -2,7 +2,7 @@ use kxed_core::plugin::{
     LifecyclePhase, Plugin, PluginBuild, PluginDependencies, PluginFuture, PluginManager,
     PluginStart,
 };
-use kxed_core::{ConfigLoader, ConfigRepository};
+use kxed_core::{ConfigLoader, ConfigRepository, ProcessTopology};
 use kxed_livewire::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, Effect,
     EventContext, Html, LiveComponent, LivewireRuntime, MountContext, RenderContext, Viewer,
@@ -57,6 +57,8 @@ impl Plugin for ConsumerPlugin {
     fn build(&mut self, ctx: &mut PluginBuild) -> kxed_core::plugin::PluginResult {
         let repository = self.repository.take().expect("config repository");
         ctx.provide(repository)?;
+        // 没有 Fabric 的 assembly 就是 N=1，官方 plugin 的进程内 store 据此判定自己不是降级语义。
+        ctx.provide(ProcessTopology::default())?;
         Ok(())
     }
 

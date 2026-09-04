@@ -13,7 +13,9 @@ pub struct ClusterPage {
 }
 
 impl LiveComponent for ClusterPage {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        // cluster smoke 用这个 topic 证明 push 能跨进程扇出到另一个进程持有的连接。
+        context.subscribe("cluster:broadcast");
         Box::pin(async { Ok(()) })
     }
 

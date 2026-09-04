@@ -140,6 +140,8 @@ async fn default_assembly_runs_map_and_map_reduce() {
             accepted: 1,
             succeeded: 1,
             failed: 0,
+            failed_business: 0,
+            failed_transport: 0,
             cancelled: 0,
             deadline_exceeded: 0,
             lost: 0,

@@ -59,6 +59,30 @@ async fn forwarded_headers_policy_gives_each_declared_client_its_own_bucket() {
     running.shutdown().await.unwrap();
 }
 
+/// 请求自带的 page token 与 Cookie 完全由客户端决定：把它们当限流 key 等于
+/// 让攻击者轮换一个 header 就换到另一个桶，source_rps 形同虚设。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rotating_client_supplied_tokens_cannot_buy_extra_tokens() {
+    let running = start_app(budgeted_config("disabled"), plugin()).await;
+    let (token, connection, csrf, _) = mount_page(running.http).await;
+    let body = event_body(&token, &connection, &csrf, 0);
+
+    let mut statuses = Vec::new();
+    for index in 0..3u8 {
+        let response = request(
+            running.http,
+            &format!(
+                "POST /_livewire HTTP/1.1\r\nContent-Type: application/json\r\nx-kxed-page: page-{index}\r\nCookie: kxed_livewire_session=0123456789abcdef0123456789abcde{index}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            ),
+        )
+        .await;
+        statuses.push(response.status);
+    }
+    assert_eq!(statuses[2], 429, "{statuses:?}");
+    running.shutdown().await.unwrap();
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_upload_endpoint_is_admitted_through_the_same_gate() {
     let running = start_app(budgeted_config("disabled"), plugin()).await;

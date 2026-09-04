@@ -14,6 +14,7 @@ pub struct CacheConfig {
     pub max_entries: u64,
     pub time_to_live_secs: Option<u64>,
     pub time_to_idle_secs: Option<u64>,
+    pub allow_process_local_in_cluster: bool,
 }
 
 impl ConfigSection for CacheConfig {
@@ -24,7 +25,8 @@ impl ConfigSection for CacheConfig {
             "max_capacity_bytes": 67_108_864,
             "max_entries": 65_536,
             "time_to_live_secs": 300,
-            "time_to_idle_secs": null
+            "time_to_idle_secs": null,
+            "allow_process_local_in_cluster": false
         })
     }
 

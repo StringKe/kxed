@@ -122,26 +122,14 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
         current_page,
         viewer,
         mut receiver,
+        budget,
     } = deps;
+    let mut skipped = false;
     loop {
         let push = match receiver.recv().await {
             Ok(push) => push,
             Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                let page = current_page.lock().expect("Livewire current page").clone();
-                let lagged = runtime
-                    .effect_response(
-                        &session,
-                        &page,
-                        &viewer,
-                        kxed_livewire::Effect::Event {
-                            name: "livewire:realtime-lagged".to_string(),
-                            payload: serde_json::json!({}),
-                        },
-                    )
-                    .await;
-                if let Ok(response) = lagged {
-                    send_frames(&runtime, &fabric, epoch, target, channel, &response);
-                }
+                skipped = true;
                 continue;
             }
             Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
@@ -149,6 +137,29 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
         let page = current_page.lock().expect("Livewire current page").clone();
         if !push.applies_to(&page) {
             continue;
+        }
+        // 回推面自带配额：逐帧 tell 会与 Task/Resident 抢同一份 per-peer 信用，
+        // 拿不到配额就整条丢弃并记账，下一次成功时先补一条 lagged。
+        let Ok(_permit) = budget.clone().try_acquire_owned() else {
+            skipped = true;
+            continue;
+        };
+        if skipped {
+            let lagged = runtime
+                .effect_response(
+                    &session,
+                    &page,
+                    &viewer,
+                    kxed_livewire::Effect::Event {
+                        name: "livewire:realtime-lagged".to_string(),
+                        payload: serde_json::json!({}),
+                    },
+                )
+                .await;
+            if let Ok(response) = lagged {
+                send_frames(&runtime, &fabric, epoch, target, channel, &response);
+            }
+            skipped = false;
         }
         if let Ok(response) = runtime.push_response(&session, &page, &viewer, &push).await {
             send_frames(&runtime, &fabric, epoch, target, channel, &response);

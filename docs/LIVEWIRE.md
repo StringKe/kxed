@@ -2,7 +2,18 @@
 
 ## 1. 定位
 
-`kxed-livewire` 是 kxed 的官方 UI/runtime engine crate，Rust crate 名为 `kxed_livewire`，通过 facade `livewire` feature 下的 `kxed::plugins::livewire` integration adapter 安装为静态 plugin。它提供 Filament 风格产品所需的服务端 UI 封装底座，但不实现 Admin、Resource、ORM CRUD、权限模型或完整设计系统。
+`kxed-livewire` 是 kxed 的官方 Server-Driven UI (SDUI) framework，Rust crate 名为 `kxed_livewire`，通过 facade `livewire` feature 下的 `kxed::plugins::livewire` integration adapter 安装为静态 plugin。UI 结构、内容和行为由服务端 Rust 定义，浏览器只负责渲染与事件回传；目标客户端是浏览器，因此 schema 继续绑定 HTML 语义。
+
+它由两个可独立依赖的 package 组成：
+
+| package | 层 | 内容 |
+|---|---|---|
+| `kxed-livewire` | 组件 runtime | page、component lifecycle、HTML-over-the-wire、类型化 HTML 构建、morph、字段值存储、session、browser runtime |
+| `kxed-livewire-sdui` | schema 层 | `Schema` 声明契约、字段、布局、动作、`ElementKind` 主题槽位 |
+
+依赖方向是 `kxed-livewire <- kxed-livewire-sdui`。facade feature `livewire` 选 runtime 层，`livewire-sdui` 隐含 `livewire` 并追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。
+
+两层提供服务端 UI 封装底座，但不实现 Admin、Resource、ORM CRUD、权限模型或完整设计系统。
 
 调用方声明 page、component、字段和 handler，不编写 Livewire transport route、WebSocket loop、snapshot、morph、CSRF、Layout runtime 或 topic subscription glue。
 
@@ -10,25 +21,35 @@
 application -> kxed facade -> kxed-livewire -> kxed public plugin and transport contracts
 ```
 
-engine crate 的 Cargo 依赖只有 `serde`、`serde_json`、`tokio` 的 `sync` feature 和 `getrandom`，不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> kxed-livewire -> kxed` 的 Cargo cycle。facade adapter 把公开 HTTP、WebSocket、Identity、Presence、topic、push 和 plugin lifecycle host contract 注入 engine。engine 继续与 Fabric 解耦；facade adapter 通过 Fabric 的 Pinned tag 归址与 `KIND_LIVEWIRE` 消息面完成跨节点代理与重挂，见「多进程与部署」和「kxed 通用接缝」。
+engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> kxed-livewire -> kxed` 的 Cargo cycle；第三方依赖按成熟度和维护状态选择。facade adapter 把公开 HTTP、WebSocket、Identity、Presence、topic、push 和 plugin lifecycle host contract 注入 engine。engine 继续与 Fabric 解耦；facade adapter 通过 Fabric 的 Pinned tag 归址与 `KIND_LIVEWIRE` 消息面完成跨节点代理与重挂，见「多进程与部署」和「kxed 通用接缝」。
 
 ## 2. 固定边界
 
-底座拥有：
+组件 runtime 层拥有：
 
 - page 和 component registry；
 - `mount -> event -> render -> drop` 生命周期；
-- server component state、URL state 和 validation state；
-- HTML rendering、escaping、stable DOM identity 和 morph response；
+- server component state、URL state、validation state 与字段值存储；
+- 类型化 HTML 元素构建、escaping、stable DOM identity 和 morph response；
 - Layout、标准 CSS 文件、Alpine.js 和 Livewire browser runtime 资产；
 - event、navigation、redirect、notification 和 realtime wire protocol；
 - CSRF、revision、event deduplication、payload validation 和 private topic policy；
 - connection recovery、subscription recovery 和 bounded session ownership。
 
+schema 层拥有：
+
+- `Schema`、`SchemaNode`、`SchemaComponent` 与 `IntoSchema` 声明契约；
+- 字段：`TextInput`、`Textarea`、`Select`、`Checkbox`、`Radio`、`Toggle`、`Slider`、`DatePicker`、`ColorPicker`、`TagsInput`、`KeyValue`、`Repeater`、`Builder`、`FileUpload` 等；
+- 布局：`Grid`、`Group`、`Section`、`Fieldset`、`Tabs`、`Tab`、`Wizard`、`Step`；
+- 动作：`Action`、`Button`、`Link`、`Modal`；
+- `ElementKind` 主题槽位与默认 class 归属。
+
+两层的分界是：组件 runtime 层不认识任何字段或布局类型，`LiveComponent::schema_state()` 返回 `serde_json::Value` 而不是 `Schema`；schema 层只消费 runtime 层的公开 HTML 构建、资产注册和事件类型。
+
 kxed 拥有：
 
 - listener、HTTP/WebSocket transport 和 request pipeline；
-- plugin start、ready、drain、shutdown、health 和 managed task；
+- plugin start、ready、begin_drain、drain、shutdown、health 和 managed task；
 - `RequestContext`、`Identity`、Session、Authentication 和 Authorization；
 - connection admission、outbound bounds、Presence、topic、push 和 broadcast；
 - runtime shutdown、metrics 和 typed configuration repository。
@@ -126,6 +147,8 @@ browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bund
 | `GET /_livewire` with WebSocket Upgrade | 默认双向 event、patch、notify、navigation 和 realtime transport |
 
 页面首屏使用业务 URL 的 GET route，不把所有页面伪装成 `/_livewire`。WebSocket 是默认 mutation transport，未连接时同一个 logical message 可以走 POST fallback。GET 不执行 component handler。QUERY 使用独立 `QueryContext` 和不可变 component receiver，协议拒绝 `updates`，响应不自动 morph，也不增加 revision。
+
+首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livewire` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router，engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决，语义与 `AuthorizationPlugin` 的 path rule 对齐：public path 放行，无 subject 拒绝，策略拒绝也拒绝，均返回 `MountError::Forbidden`（HTTP 403 / WS 拒绝挂载）。未编译 `authz` feature 或未装载 `AuthorizationPlugin` 的进程没有可用的裁决入口，这两条路径保持放行——与首屏在同等情况下的行为一致，不构成额外收紧或放松。
 
 业务页面 GET 通过 `HttpOnly`、`SameSite=Lax` 的 Livewire session cookie 复用同一 browser session，cookie token 仍与 request identity 绑定。多个 tab 因此能拥有不同 page id 和 connection，同时共享 session notification mailbox；DOM 不暴露该 session token。
 
@@ -286,14 +309,16 @@ expiry/shutdown -> drop -> leave all topics -> release state
 
 pinned tag 是固定 context 的 blake3 派生值，没有完整性绑定：任何持有本节点合法 token 的用户都能读出该节点的 tag，并构造带同一 tag、随机后缀的伪造 token。伪造的后果被限制在两处：owner 节点查不到该 page，返回 `PageNotFound`；接入节点最多在本地新建一个 page，并受 `livewire.forward` 的准入闸与 `max_pages` 约束。owner 侧的 `mount_in_session` 在 session 失效时返回 `Missing`，因此伪造的 session cookie 不能指定由哪个节点承担渲染与 page 配额。残余风险是每个请求可以定向到某一个节点发起一次跨节点 Render ask，该面已经落在准入闸的限流范围内。要消除它需要一个全集群一致、外部 HTTP 客户端拿不到的密钥来给 tag 加 MAC；`FabricHandle` 当前不暴露这样的 secret，因此该加固状态是 `UNKNOWN`，解除条件是 Fabric 提供由 `fabric.psk` 派生的只读 cluster secret，并同步调整本节的 token 长度合同。
 
+`Locality::Gone` 判定（`gone_grace`，默认 3s：接入节点在成员表里连续观察不到 owner 超过该时长才判 Gone）不是「对端已死」的证明，只是一个活性超时；成员误判、GC 停顿或短暂网络抖动都能触发它，而重挂路径不会向原 owner 发送任何 fence、作废或广播消息，原 page 只由 `resume_ttl`（默认 300s）到期后的 sweep 兜底回收。因此重挂窗口内，原节点上的旧 page 与新节点上重挂出的新 page 可以同时存活，最长持续到 `resume_ttl`。`Resident::activate` 不受此影响：`Resident::activate` 的归属唯一性由第 5 节的 HRW/quorum/接管门控保证，与这里的 page 重挂是两套独立机制。`mount()` / `activate()` 因此不得承载「在线设备登记」「入座」「唯一持有某资源」这类要求全局唯一性的副作用；这类语义必须落在 Resident 而不是 Livewire page 上。
+
 ### 8.2 跨节点透明代理与集群扇出
 
 当网关或轮询负载均衡把后续请求打到非 owner 节点时，facade 自动进行 Locality 判定并透明代理：
 
 1. **HTTP 消息转发**：外来节点通过 Fabric `KIND_LIVEWIRE`（kind 29）segmented 帧向 owner 节点发起 `ask_owner(Message)`；大报文通过两阶段分段流式传输（stream stage）；owner 执行 handler 并将 morph 结果返回给代理节点输出给浏览器。
-2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `ClusterRelay` 在 mesh 上双向代理客户端帧与服务端 response/push 流。
+2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `KIND_LIVEWIRE` 的 `Connect`/`Message` ask 与回推 tell 在 mesh 上双向代理客户端帧与服务端 response/push 流。
 3. **上传三段式**：外来节点收到 `POST /_livewire/upload` 时，首先向 owner 节点申请票据（`UploadAuth` 校验 page/CSRF/revision 凭据）；凭据合法后在本机调用 `UploadHandler` 将文件字节写入全集群共享存储；最后向 owner 发起 `UploadCommit` 挂载已上传文件。原始文件字节永不过 mesh，mesh 只传输凭据、票据和摘要。
-4. **集群扇出**：`push`、`broadcast` 和 `notify` 经 Fabric 广播到全集群所有存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递。分块帧在接入节点重组成整条消息后才投递给浏览器；通道满或组装冲突时整条丢弃并补一条 `livewire:realtime-lagged` effect 帧，语义与本机 broadcast lagging 一致，不会出现半份组装。owner 回推的帧携带接入节点 epoch，接入节点校验后才投递。
+4. **集群扇出**：`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递。跨节点 relay 是尽力而为的 tell，不 ack、不重传：发送侧对端 peer credit 耗尽时整帧丢弃，`LwRelay` 携带按 `(NodeId, Topic)` 递增的 `seq`，接收侧发现 `seq` 不连续即判定发生过丢帧，在本地投递前先补一条 `livewire:realtime-lagged` effect 帧，语义与本机 broadcast lagging 一致。分块帧在接入节点重组成整条消息后才投递给浏览器；通道满或组装冲突同样整条丢弃并补 `livewire:realtime-lagged`，不会出现半份组装。owner 回推的帧携带接入节点 epoch，接入节点校验后才投递。`notify` 与 `notification_action` 不广播：按 session token 的 pinned tag 单跳 `ask` 归属节点，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`、不重试、不广播。
 
 Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.quorum` 约束（见 [`RESIDENT.md`](RESIDENT.md) 第 5 节）。因此放置面 degraded 期间 page 继续可用，而同一页面内发起的 Resident 调用返回 `Unavailable`。
 
@@ -301,7 +326,7 @@ Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.
 
 ### 8.3 状态恢复合同与「能保/不能保表」
 
-`livewire.recovery.max_store_bytes` 与 `livewire.forward.max_pending_uploads` 在 plugin start 期经 `LivewireRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数。
+`livewire.recovery.max_store_bytes` 与 `livewire.forward.max_pending_uploads` 在 plugin start 期经 `LivewireRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数。这一层只约束序列化后的快照大小，客户端经 Event 或 Remount 提交的字段路径（如 `a.100000000.b`）在写入 store 之前另受路径级上限约束：路径段数 `<= 32`、单个数组下标 `<= 4095`、按下标估算的全路径可新建元素总量 `<= 4096`；判定只看路径本身、不查现有长度、不分配任何内存，三项同时成立才允许写入，否则整条操作拒绝。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。
 
 当 owner 节点崩溃、优雅下线（drain）或实例被置换时，旧 page 状态随之消失。开启 `livewire.recovery`（默认 `auto`）后，系统由 `Effect::Remount` 驱动 store 快照重挂：
 
@@ -331,6 +356,8 @@ Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.
 
 唯一 `N=1` 可观察行为变化：上传竞态返回 HTTP 409 `UploadRaced` 代替原 404（因为凭据已签发但 commit 时目标 page 已消失）。
 
+page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pinned tag 决定，与 Resident 的 HRW 归属互不相关，两者之间没有任何集成信号。Resident 实体迁移不会向持有相关 page 的进程发出任何通知，页面感知实体不可用的唯一途径是调用 `ResidentRef` 返回的 `ResidentCallError::Unavailable`；业务应把这个错误翻译成一次显式的 UI 重试或重挂提示，不能假定 page 会自动跟随实体迁移刷新。
+
 ### 8.4 部署硬约束
 
 1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。
@@ -349,6 +376,7 @@ Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.
 - upload field、文件名、content type、字节长度和存储 handler 返回值全部不可信；`accept` 只是浏览器提示，业务允许类型必须由 `UploadHandler` 重新校验。
 - client 不能用新 `event_id` 猜测性重试 action；POST response-loss recovery 只能重放相同 `event_id` 和原始 message，browser runtime 在 8 s command timeout 后最多重放一次，server deduplication 返回原 outcome 而不重复执行业务副作用。
 - error response 不泄露 snapshot secret、CSRF、session id、Identity metadata 或业务 payload。
+- `Link` 组件的 href 只接受相对路径与 `http`/`https` scheme（与 `Effect::Redirect`/`Effect::Navigate` 复用同一校验）；`javascript:`、`data:`、`vbscript:` 等其他 scheme 被拒绝，渲染为 `href="#"` 并带 `aria-disabled="true"`，不再输出 `data-livewire-navigate`。属性转义单独防 breakout，不防已转义字符串本身是可执行 scheme，两者是互补的两道闸。
 
 ## 10. 通知和 realtime
 
@@ -362,7 +390,7 @@ topic 消息转换为核心可消费的结果：
 - notification：先写入 session mailbox，由可替换的 Rust `NotificationRenderer` 生成 `Html`，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；
 - `event`：向 Alpine/browser 派发受限 client event。
 
-在 N>1 集群下，push、broadcast 与 notify 经 Fabric 广播到全集群所有存活节点并在各节点本地内存遍历投递。
+在 N>1 集群下，`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notify` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。
 
 ## 11. kxed 通用接缝
 
@@ -371,7 +399,7 @@ kxed adapter 通过两个不绑定 Livewire 产品语义的通用能力接入 en
 1. official/application plugin 能在 Transport graph seal 前注册由 kxed 管理的 typed WebSocket route（`PluginRoutes::ws_with_get`），并与 HTTP route 一起经过完整 pipeline、listener、admission、budget 和 shutdown；
 2. `ConnCtx` 暴露 upgrade 时捕获的 `request_context()`、`identity()` 和 typed `state::<T>()` lookup。
 
-这些能力属于通用 protocol plugin SPI。当前边界：`LivewirePlugin` 不直接访问 Fabric 内部状态，Pinned 归址、HTTP/WebSocket 跨节点转发与 remount 决策全部由 facade adapter（`crates/kxed/src/plugins/livewire`）内部完成，通过 Fabric 拿到本进程 incarnation 与存活成员集合；engine 继续只依赖 `serde`、`tokio` sync 和 `getrandom`，不引入 Fabric 依赖，`NodeId` 也不进入 `kxed_livewire` 公开 API。
+这些能力属于通用 protocol plugin SPI。当前边界：`LivewirePlugin` 不直接访问 Fabric 内部状态，Pinned 归址、HTTP/WebSocket 跨节点转发与 remount 决策全部由 facade adapter（`crates/kxed/src/plugins/livewire`）内部完成，通过 Fabric 拿到本进程 incarnation 与存活成员集合；engine 不引入 Fabric 依赖，`NodeId` 也不进入 `kxed_livewire` 公开 API；engine 的第三方依赖按成熟度和维护状态选择，不以依赖数量本身为目标。
 
 ## 12. 底座验收
 

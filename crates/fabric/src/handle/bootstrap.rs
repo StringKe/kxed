@@ -29,11 +29,18 @@ where
     Lookup: Fn(String) -> LookupFuture + Send + Sync + 'static,
     LookupFuture: Future<Output = Vec<SocketAddr>> + Send + 'static,
 {
+    config.validate_for_boot()?;
     let (local_tx, local_rx) = bounded::<Budgeted<LocalMsg>>(4096);
     let metrics = Arc::new(Metrics::default());
     let asks = Arc::new(AskTable::new(metrics.clone()));
     let acks = Arc::new(AckTable::new(metrics.clone()));
     let (membership_epoch_tx, _) = watch::channel(0);
+    let placement_probes = Arc::new(PlacementProbes::default());
+    // 放置探针是 Fabric 自己的控制面，必须在应用 handler 之前把它截下来。
+    let handler: Arc<dyn MailboxHandler> = Arc::new(PlacementProbeHandler::new(
+        placement_probes.clone(),
+        handler,
+    ));
     let inner = Arc::new(Inner {
         local_id: config.node_id,
         generation: config.generation,
@@ -43,8 +50,12 @@ where
         clustered: !config.seeds.is_empty(),
         observed_peers: AtomicBool::new(false),
         quorum_undersized: AtomicBool::new(false),
+        peak_observed_nodes: AtomicU64::new(1),
+        undersized_since: Mutex::new(None),
         placement_quorum: usize::from(config.placement_quorum.max(1)),
         explicit_identity: config.explicit_identity,
+        gossip_ticks: gossip_ticks(config.detector.gossip_interval),
+        retire_deadline: config.retire_deadline,
         accepting,
         handler: handler.clone(),
         local_tx,
@@ -62,6 +73,7 @@ where
         remote_task_route: TaskRouteCache::new(),
         next_session_route: AtomicU64::new(1),
         presence: PresenceTable::new(),
+        placement_probes,
         metrics,
         queue_depth: AtomicU32::new(0),
         connection_count: AtomicU64::new(0),

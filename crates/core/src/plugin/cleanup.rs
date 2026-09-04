@@ -8,6 +8,9 @@ use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
 use std::time::Instant;
 
+/// begin_drain 只负责停止接纳，把它限制在总窗口的一小段，剩下的留给真正的收尾。
+const BEGIN_DRAIN_SHARE: f32 = 0.25;
+
 impl PluginManager {
     pub async fn shutdown(&mut self) -> PluginResult {
         if self.state == ManagerState::Stopped {
@@ -23,6 +26,7 @@ impl PluginManager {
         self.state = ManagerState::Drained;
         self.lifecycle.set(LifecyclePhase::Drained);
         self.lifecycle.set(LifecyclePhase::Stopping);
+        let _ = self.readiness.set_accepting(false);
         errors.extend(self.shutdown_nodes(deadline).await);
         self.app_state.clear();
         drop(self.app_guard.take());
@@ -44,6 +48,7 @@ impl PluginManager {
         self.state = ManagerState::Drained;
         self.lifecycle.set(LifecyclePhase::Drained);
         self.lifecycle.set(LifecyclePhase::Stopping);
+        let _ = self.readiness.set_accepting(false);
         errors.extend(self.shutdown_nodes(deadline).await);
         self.app_state.clear();
         drop(self.app_guard.take());
@@ -60,15 +65,54 @@ impl PluginManager {
         }
     }
 
-    async fn drain_nodes(&mut self, deadline: Instant) -> Vec<PluginError> {
-        let _ = self.readiness.set_accepting(false);
+    /// 停止接纳与收尾必须分成两轮：transport 排在能力 plugin 之后被 drain，
+    /// 单轮下它要么在实体 `deactivate` 发最后一帧前就关掉连接，要么提前停止接纳。
+    async fn begin_drain_nodes(&mut self, deadline: Instant) -> Vec<PluginError> {
         let mut errors = Vec::new();
+        let count = u32::try_from(self.started.len()).unwrap_or(u32::MAX).max(1);
+        let round = deadline
+            .saturating_duration_since(Instant::now())
+            .mul_f32(BEGIN_DRAIN_SHARE);
+        let share = round / count;
+        for position in self.started.iter().rev().copied() {
+            let node = &mut self.nodes[position];
+            let name = node.registration.id.name();
+            let context = PluginDrain::new(
+                self.app_state.clone(),
+                node.tasks.token(),
+                deadline,
+                self.shutdown_timeout,
+            );
+            // 单体预算按本轮 plugin 数均分并被总 deadline 夹住，卡死的 plugin 吃不掉 drain 的窗口。
+            let bound = deadline.min(Instant::now() + share);
+            let result = bounded_hook(bound, name, PluginPhase::BeginDrain, || {
+                node.registration.plugin.begin_drain(context)
+            })
+            .await;
+            if let Err(error) = result {
+                node.health.fail(format!("begin_drain: {error}"));
+                errors.push(error);
+            }
+        }
+        errors
+    }
+
+    async fn drain_nodes(&mut self, deadline: Instant) -> Vec<PluginError> {
+        // drain 期间 accepting 必须保持真：它同时表达「本机是有效的放置与执行成员」，
+        // 提前关掉会让已接纳的 Resident 调用、Event emit 与本机 Task 在收尾前就失效。
+        self.readiness.set_draining();
+        let mut errors = self.begin_drain_nodes(deadline).await;
         for position in self.started.iter().rev().copied() {
             let node = &mut self.nodes[position];
             let name = node.registration.id.name();
             node.tasks.request_stop();
-            node.health.set_ready(false);
-            let context = PluginDrain::new(self.app_state.clone(), node.tasks.token(), deadline);
+            node.health.not_ready_soft("plugin is draining");
+            let context = PluginDrain::new(
+                self.app_state.clone(),
+                node.tasks.token(),
+                deadline,
+                self.shutdown_timeout,
+            );
             let completion_barrier = node.registration.cleanup == CleanupBarrier::Drain;
             let result = if completion_barrier {
                 completion_barrier_hook(name, PluginPhase::Drain, || {
@@ -96,7 +140,12 @@ impl PluginManager {
         for position in self.started.iter().rev().copied() {
             let node = &mut self.nodes[position];
             let name = node.registration.id.name();
-            let context = PluginShutdown::new(self.app_state.clone(), node.tasks.token(), deadline);
+            let context = PluginShutdown::new(
+                self.app_state.clone(),
+                node.tasks.token(),
+                deadline,
+                self.shutdown_timeout,
+            );
             let completion_barrier = node.registration.cleanup == CleanupBarrier::Shutdown;
             let result = if completion_barrier {
                 completion_barrier_hook(name, PluginPhase::Shutdown, || {
@@ -150,6 +199,12 @@ async fn bounded_hook<'a>(
                 phase,
                 timeout,
             };
+            // hook future 在当前 await 点被直接丢弃，plugin 收不到取消回调，未完成的清理也不会重试。
+            tracing::warn!(
+                plugin,
+                phase = %phase,
+                "plugin lifecycle hook exceeded the shutdown deadline and was cancelled; unfinished cleanup is not retried"
+            );
             hook_failed(plugin, phase, &error);
             Err(error)
         }
@@ -189,4 +244,9 @@ fn aggregate(errors: Vec<PluginError>) -> PluginResult {
     } else {
         Err(PluginError::Shutdown { errors })
     }
+}
+
+#[cfg(test)]
+mod tests {
+    include!("drain_tests.rs");
 }

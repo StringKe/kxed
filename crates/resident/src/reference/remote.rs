@@ -109,6 +109,8 @@ fn map_reply<R: Resident>(bytes: &[u8]) -> RemoteCallOutcome<R> {
         ResidentCallReply::TooLarge => Err(ResidentCallError::TooLarge),
         ResidentCallReply::Codec => Err(ResidentCallError::Codec),
         ResidentCallReply::Panic => Err(ResidentCallError::Panic),
+        // 不重定向：重定向的安全性建立在 handler 尚未运行上，超时恰恰不满足。
+        ResidentCallReply::Timeout => Err(ResidentCallError::Timeout),
     })
 }
 

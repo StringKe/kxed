@@ -7,6 +7,7 @@ use std::time::Duration;
 const MAX_CONNECTIONS: u32 = 256;
 const MAX_TIMEOUT_MS: u64 = 300_000;
 const MAX_HEALTH_INTERVAL_SECS: u64 = 86_400;
+const MAX_HEALTH_FAILURE_THRESHOLD: u64 = 100;
 const MAX_RETENTION_SECS: u64 = 31_536_000;
 const MAX_STATEMENT_TIMEOUT_MS: u64 = 86_400_000;
 const MAX_URL_BYTES: usize = 8_192;
@@ -24,6 +25,7 @@ pub struct DatabaseConfig {
     pub statement_timeout_ms: Option<u64>,
     pub health_check_interval_secs: u64,
     pub health_check_timeout_ms: u64,
+    pub health_failure_threshold: u32,
     pub sqlx_logging: bool,
 }
 
@@ -43,6 +45,7 @@ impl ConfigSection for DatabaseConfig {
             "statement_timeout_ms": null,
             "health_check_interval_secs": 30,
             "health_check_timeout_ms": 2_000,
+            "health_failure_threshold": 3,
             "sqlx_logging": false
         })
     }
@@ -73,6 +76,12 @@ impl ConfigSection for DatabaseConfig {
             self.health_check_interval_secs,
             1,
             MAX_HEALTH_INTERVAL_SECS,
+        )?;
+        validate_range(
+            "health_failure_threshold",
+            u64::from(self.health_failure_threshold),
+            1,
+            MAX_HEALTH_FAILURE_THRESHOLD,
         )?;
         validate_optional(
             "idle_timeout_secs",

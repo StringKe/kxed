@@ -1,3 +1,4 @@
+use crate::origin;
 use crate::SecurityConfig;
 use axum::body::Body;
 use axum::http::header::{
@@ -5,6 +6,7 @@ use axum::http::header::{
 };
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
+use std::sync::Arc;
 use std::time::Duration;
 use tower_governor::governor::GovernorConfigBuilder;
 use tower_governor::key_extractor::KeyExtractor;
@@ -23,6 +25,7 @@ struct PreparedSecurity {
     rate_period: Duration,
     rate_burst: u32,
     cors: CorsLayer,
+    websocket_origins: Option<Arc<Vec<String>>>,
     response_headers: Vec<(HeaderName, HeaderValue)>,
 }
 
@@ -52,6 +55,9 @@ where
             prepared.timeout,
         ));
         graphs = graphs.layer_all(prepared.cors);
+        if let Some(allowed) = prepared.websocket_origins {
+            graphs = origin::enforce(graphs, allowed);
+        }
         for (name, value) in prepared.response_headers {
             graphs = graphs.layer_all(SetResponseHeaderLayer::overriding(name, value));
         }
@@ -75,12 +81,17 @@ fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
     ];
     let rate = u64::from(config.rate_limit.requests_per_second);
     let rate_period = Duration::from_nanos(1_000_000_000_u64.div_ceil(rate));
+    let websocket_origins = config
+        .cors
+        .enforce_websocket_origin
+        .then(|| Arc::new(config.cors.allow_origins.clone()));
     Ok(PreparedSecurity {
         body_limit: config.body_limit_bytes,
         timeout: Duration::from_millis(config.request_timeout_ms),
         rate_period,
         rate_burst: config.rate_limit.burst,
         cors,
+        websocket_origins,
         response_headers,
     })
 }

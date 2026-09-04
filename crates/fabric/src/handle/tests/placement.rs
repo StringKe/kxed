@@ -117,6 +117,7 @@ async fn is_clustered_reports_seeded_boot_even_without_network() {
     // 用不可达地址证明该判定不依赖对端真的在线。
     let mut config = FabricConfig::with_ephemeral_ports().expect("seeds config");
     config.seeds = vec!["127.0.0.1:9".to_string()];
+    config.placement_quorum = 2;
     let handle = boot_inner(config, Arc::new(EchoHandler), false, Arc::new(|| true))
         .await
         .expect("seeded fabric");

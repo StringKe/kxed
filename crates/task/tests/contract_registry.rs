@@ -5,7 +5,7 @@ use kxed_task::{
     MapReport, NormalTask, RetryPolicy, TaskContext, TaskFailure, TaskFuture, TaskMode,
     TaskOptions, TaskOptionsError, TaskOutcome, TaskRegistrationError, TaskService,
     TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
-    MAX_REMOTE_ENCODED_BYTES,
+    AFFINITY_ENVELOPE_OVERHEAD, MAX_REMOTE_ENCODED_BYTES,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -149,7 +149,7 @@ fn cron_and_outcome_wire_contracts_are_separate_and_bounded() {
     );
     assert!(CronSchedule::parse("only two").is_err());
     assert!(serde_json::from_str::<CronSchedule>("\"only two\"").is_err());
-    let report = MapReport::checked(2, 1, 0, 0, 1, 6).unwrap();
+    let report = MapReport::checked(2, 1, 0, 0, 0, 1, 6).unwrap();
     let outcome: TaskOutcome<(), String> = TaskOutcome::Failed(TaskFailure::Children { report });
     let wire = postcard::to_allocvec(&outcome).unwrap();
     assert_eq!(
@@ -248,8 +248,33 @@ spec!(
     MAX_REMOTE_ENCODED_BYTES + 1
 );
 
-/// 声明期就按跨进程 frame 上限 fail-closed：接受一个超帧声明会让同一份代码在
-/// `N=1` 正常跑、在 `N>1` 因为发不出去而落成终态，部署形态一变语义就分叉。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct EnvelopeInput;
+spec!(
+    EnvelopeInput,
+    43_007,
+    "test.envelope-input",
+    1,
+    TaskMode::Normal,
+    MAX_REMOTE_ENCODED_BYTES - AFFINITY_ENVELOPE_OVERHEAD + 1,
+    128
+);
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct EnvelopeResult;
+spec!(
+    EnvelopeResult,
+    43_006,
+    "test.envelope-result",
+    1,
+    TaskMode::Normal,
+    64,
+    MAX_REMOTE_ENCODED_BYTES
+);
+
+/// 声明期就按跨进程 frame 上限 fail-closed：超帧声明会让同一份代码在 `N=1`
+/// 正常跑、在 `N>1` 落成终态。满额结果套一层 `RemoteExecuteReply`、满额输入与
+/// affinity 共用一帧，两个上限都必须先扣掉各自的信封开销。
 #[tokio::test(start_paused = true)]
 async fn declared_limits_above_the_remote_frame_are_rejected_at_registration() {
     let service = TaskService::new(settings()).unwrap();
@@ -263,6 +288,18 @@ async fn declared_limits_above_the_remote_frame_are_rejected_at_registration() {
         service.register_normal::<HugeResult>(),
         Err(TaskRegistrationError::InvalidResultLimit {
             kind: HugeResult::KIND
+        })
+    );
+    assert_eq!(
+        service.register_normal::<EnvelopeResult>(),
+        Err(TaskRegistrationError::InvalidResultLimit {
+            kind: EnvelopeResult::KIND
+        })
+    );
+    assert_eq!(
+        service.register_normal::<EnvelopeInput>(),
+        Err(TaskRegistrationError::InvalidInputLimit {
+            kind: EnvelopeInput::KIND
         })
     );
     service.shutdown().await.unwrap();

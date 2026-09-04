@@ -5,8 +5,19 @@ mod members;
 use members::has_current_session;
 pub(super) use members::update_members;
 
+/// mesh tick 固定 100ms：它还要驱动成员刷新、放置探针与 session 收割，
+/// 这三件事的节奏不随 gossip 间隔变化。定向 gossip 只按整数个 tick 抽稀。
+const MESH_TICK: Duration = Duration::from_millis(100);
+
+/// 稳态下每隔多少个 tick 做一次定向 gossip；由 `fabric.detector.gossip_interval_ms`
+/// 换算，否则配置改了间隔而 mesh 仍按固定 500ms 推送。
+pub(super) fn gossip_ticks(interval: Duration) -> u64 {
+    let ticks = interval.as_millis() / MESH_TICK.as_millis();
+    (ticks as u64).max(1)
+}
+
 pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>) {
-    let mut interval = tokio::time::interval(Duration::from_millis(100));
+    let mut interval = tokio::time::interval(MESH_TICK);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut membership_tick = 0u64;
     let mut gossip_cursor = 0usize;
@@ -31,9 +42,13 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             }
         }
         membership_tick = membership_tick.wrapping_add(1);
-        let gossip_ticks = if bootstrap { 1 } else { 5 };
-        if membership_tick.is_multiple_of(gossip_ticks) {
-            let peer = peers.values().nth(gossip_cursor % peers.len().max(1));
+        let ticks = if bootstrap {
+            1
+        } else {
+            handle.inner.gossip_ticks
+        };
+        if membership_tick.is_multiple_of(ticks) {
+            let peer = next_gossip_peer(&peers, gossip_cursor);
             if let Some(peer) = peer {
                 gossip_cursor = gossip_cursor.wrapping_add(1);
                 if let Err(error) = membership.gossip(peer.gossip_addr).await {
@@ -67,6 +82,9 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             )
             .await;
 
+        handle.publish_placement_view(&peers);
+        handle.reap_silent_sessions();
+
         for peer in peers.values() {
             if handle.inner.local_id >= peer.id
                 || !peer_is_current_and_allowed(
@@ -90,6 +108,11 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             let peer = peer.clone();
             let task = async move {
                 if let Err(error) = dial_peer(&dial_handle, peer).await {
+                    dial_handle
+                        .inner
+                        .metrics
+                        .dial_failed
+                        .fetch_add(1, Ordering::Relaxed);
                     tracing::debug!(peer = %peer_id, error = %error, "Fabric outbound dial failed");
                 }
                 dial_handle.inner.dialing.lock().remove(&peer_id);
@@ -99,6 +122,15 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             }
         }
     }
+}
+
+/// MembershipProjection 每 tick 用新的 RandomState 重建，HashMap 迭代序不稳定；
+/// 按 NodeId 全序取下标才是文档承诺的轮询，单个 peer 的定向 gossip 间隔才有上界。
+pub(super) fn next_gossip_peer(peers: &MembershipProjection, cursor: usize) -> Option<&LivePeer> {
+    let mut ordered: Vec<NodeId> = peers.keys().copied().collect();
+    ordered.sort_unstable();
+    let node = ordered.get(cursor % ordered.len().max(1))?;
+    peers.get(node)
 }
 
 pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool {

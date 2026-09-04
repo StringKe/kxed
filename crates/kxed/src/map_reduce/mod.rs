@@ -28,6 +28,10 @@ type ReductionFuture<Accumulator, MapperError, ReducerError> = Pin<
 
 pub struct Mapper<Input, Output, Error> {
     kind: u16,
+    /// partition 走的是同一条 dispatch wire，信封必须带上同一组 identity 与
+    /// version，否则跨进程 map 会绕过接收侧的 schema fail-closed。
+    identity: &'static str,
+    version: u32,
     local: fn(Input) -> MapperFuture<Output, Error>,
     marker: MapperMarker<Input, Output, Error>,
 }
@@ -42,9 +46,16 @@ impl<Input, Output, Error> Clone for Mapper<Input, Output, Error> {
 
 impl<Input, Output, Error> Mapper<Input, Output, Error> {
     #[doc(hidden)]
-    pub const fn __new(kind: u16, local: fn(Input) -> MapperFuture<Output, Error>) -> Self {
+    pub const fn __new(
+        kind: u16,
+        identity: &'static str,
+        version: u32,
+        local: fn(Input) -> MapperFuture<Output, Error>,
+    ) -> Self {
         Self {
             kind,
+            identity,
+            version,
             local,
             marker: PhantomData,
         }

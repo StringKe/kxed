@@ -2122,6 +2122,7 @@ name = "kxed-example-full-backend"
 version = "0.1.0"
 dependencies = [
  "kxed",
+ "kxed-task",
 ]
 
 [[package]]
@@ -2194,9 +2195,12 @@ dependencies = [
 name = "kxed-livewire"
 version = "0.1.0"
 dependencies = [
+ "fnv",
  "getrandom 0.3.4",
+ "percent-encoding",
  "serde",
  "serde_json",
+ "thiserror 2.0.20",
  "tokio",
 ]
 
@@ -2251,6 +2255,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2308,6 +2313,7 @@ dependencies = [
  "tower-sessions",
  "tower-sessions-moka-store",
  "tower-sessions-redis-store",
+ "tracing",
  "zeroize",
 ]
 

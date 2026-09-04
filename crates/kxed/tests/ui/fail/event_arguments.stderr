@@ -1,4 +1,4 @@
-error: #[event] does not accept arguments
+error: unsupported #[event] argument
  --> tests/ui/fail/event_arguments.rs:3:9
   |
 3 | #[event(unexpected)]

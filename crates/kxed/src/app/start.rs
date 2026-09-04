@@ -1,8 +1,9 @@
 use super::{App, Running};
 use crate::plugin::PluginManager;
 use crate::{
-    validate_task_concurrency, validate_udp_idle_timeout, wait_for_shutdown_signal, FabricKernel,
-    PluginRoutes, Result, RuntimeConfig, RuntimeConfigParts, RuntimeOwner, APP_SLOT,
+    validate_task_concurrency, validate_udp_idle_timeout, wait_for_shutdown_signal,
+    ConfigRepository, FabricKernel, PluginRoutes, Result, RuntimeConfig, RuntimeConfigParts,
+    RuntimeOwner, APP_SLOT,
 };
 
 impl App {
@@ -57,6 +58,11 @@ impl App {
             .require::<crate::FabricHandle>()?
             .as_ref()
             .clone();
+        owner
+            .plugins_mut()
+            .provide_framework_state(kxed_core::ProcessTopology {
+                clustered: fabric.is_clustered(),
+            })?;
         crate::assembly::DefaultAssembly::install(
             &mut self,
             owner.plugins_mut(),
@@ -71,6 +77,7 @@ impl App {
             custom_plugins,
         )?;
         owner.plugins_mut().boot().await?;
+        warn_unclaimed_config_namespaces(&owner);
 
         let state = owner.plugins().app_state();
         let runtime = state
@@ -87,5 +94,20 @@ impl App {
             udp: transport.udp,
             management: transport.management,
         })
+    }
+}
+
+/// namespace 归属只在 `ConfigSection` 被读取时登记，所以这条诊断必须等全部 plugin boot 完。
+/// 拼错第一段的配置（`KXED__SERVR__HTTP__BIND`）不属于任何 schema，进程会静默用默认值跑起来。
+fn warn_unclaimed_config_namespaces(owner: &RuntimeOwner) {
+    let Some(repository) = owner.plugins().app_state().get::<ConfigRepository>() else {
+        return;
+    };
+    for namespace in repository.unclaimed_namespaces() {
+        tracing::warn!(
+            target: "kxed::config",
+            namespace = %namespace,
+            "config namespace has no schema owner and is ignored"
+        );
     }
 }

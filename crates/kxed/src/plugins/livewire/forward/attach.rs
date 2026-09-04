@@ -1,17 +1,20 @@
 //! owner 侧远端 WS 连接登记表：接入节点经 mesh 代理过来的连接在这里附着，
 //! 回收由 detach、keepalive 停止与 peer 离开 live 集合三条路径共同保证。
 
+mod reap;
+
 use super::failure::InboundFailure;
 use super::socket::push_pump;
+use super::stage::{inline_or_stream, StreamStage};
 use super::wire::{LwHeader, LwReply};
 use crate::FabricHandle;
 use bytes::Bytes;
 use kxed_fabric::NodeId;
 use kxed_livewire::{ClientMessage, ConnectOutcome, LivewireRuntime, RuntimeError, Viewer};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, Semaphore};
 use tokio::task::AbortHandle;
 
 /// attachment 的身份：接入节点进程 epoch 与它的本地 WS 通道号共同保证
@@ -31,14 +34,13 @@ struct AttachedConnection {
     pump: AbortHandle,
 }
 
-/// 每轮回收上限：peer 消失或 keepalive 停止的批量清理不允许一次性霸占运行时。
-const REAP_BATCH: usize = 256;
-
 pub(crate) struct LivewireAttachments {
     fabric: FabricHandle,
     runtime: Arc<LivewireRuntime>,
     max_attachments: usize,
     connection_ttl: Duration,
+    stage: Arc<StreamStage>,
+    push_budget: Arc<Semaphore>,
     inner: Mutex<HashMap<AttachKey, AttachedConnection>>,
 }
 
@@ -53,6 +55,7 @@ pub(crate) struct PumpDeps {
     pub(super) current_page: Arc<Mutex<String>>,
     pub(super) viewer: Viewer,
     pub(super) receiver: broadcast::Receiver<kxed_livewire::SessionPush>,
+    pub(super) budget: Arc<Semaphore>,
 }
 
 impl LivewireAttachments {
@@ -61,12 +64,16 @@ impl LivewireAttachments {
         runtime: Arc<LivewireRuntime>,
         max_attachments: usize,
         connection_ttl: Duration,
+        stage: Arc<StreamStage>,
+        push_budget: Arc<Semaphore>,
     ) -> Self {
         Self {
             fabric,
             runtime,
             max_attachments,
             connection_ttl,
+            stage,
+            push_budget,
             inner: Mutex::new(HashMap::new()),
         }
     }
@@ -93,7 +100,7 @@ impl LivewireAttachments {
                     .runtime
                     .encode_response(&signal)
                     .map_err(InboundFailure::Runtime)?;
-                Ok((inline_ok(), Bytes::from(body)))
+                self.reply(body)
             }
             Ok(ConnectOutcome::Attached(connected)) => {
                 let body = self
@@ -109,7 +116,7 @@ impl LivewireAttachments {
                 ) {
                     return Ok((LwReply::Busy, Bytes::new()));
                 }
-                Ok((inline_ok(), Bytes::from(body)))
+                self.reply(body)
             }
             Ok(_) => Ok((LwReply::Busy, Bytes::new())),
             Err(error) => Err(error.into()),
@@ -144,7 +151,13 @@ impl LivewireAttachments {
             .runtime
             .encode_response(&response)
             .map_err(InboundFailure::Runtime)?;
-        Ok((inline_ok(), Bytes::from(body)))
+        self.reply(body)
+    }
+
+    /// 代理帧的回复与 render 同路：超过 LW_INLINE_BYTES 的整帧必须走 stream，
+    /// 否则 owner 已执行完命令而接入节点永远拿不到新 revision。
+    fn reply(&self, body: Vec<u8>) -> Result<(LwReply, Bytes), InboundFailure> {
+        inline_or_stream(200, None, Bytes::from(body), &self.stage).map_err(InboundFailure::from)
     }
 
     /// ask 路径的兼容入口：缺 source 的帧直接空应答。
@@ -229,6 +242,7 @@ impl LivewireAttachments {
             current_page: current_page.clone(),
             viewer: viewer.clone(),
             receiver: connected.receiver,
+            budget: self.push_budget.clone(),
         }))
         .abort_handle();
         let mut guard = self.inner.lock().expect("Livewire attachments");
@@ -253,60 +267,6 @@ impl LivewireAttachments {
             },
         );
         true
-    }
-
-    /// 周期回收：peer 离开 live 集合的 attachment 优先批量回收，其次回收
-    /// keepalive 停止超过 connection_ttl 的条目，每轮受 REAP_BATCH 约束。
-    pub(crate) fn reap(&self) {
-        let live: HashSet<NodeId> = self
-            .fabric
-            .live_node_generations()
-            .into_iter()
-            .map(|(node, _)| node)
-            .collect();
-        let now = Instant::now();
-        let victims = {
-            let guard = self.inner.lock().expect("Livewire attachments");
-            let mut peer_gone: Vec<AttachKey> = guard
-                .iter()
-                .filter(|(key, _)| !live.contains(&key.source))
-                .map(|(key, _)| *key)
-                .collect();
-            peer_gone.truncate(REAP_BATCH);
-            let remaining = REAP_BATCH.saturating_sub(peer_gone.len());
-            peer_gone.extend(
-                guard
-                    .iter()
-                    .filter(|(key, connection)| {
-                        live.contains(&key.source)
-                            && now.duration_since(connection.last_seen) > self.connection_ttl
-                    })
-                    .map(|(key, _)| *key)
-                    .take(remaining),
-            );
-            peer_gone
-        };
-        for key in victims {
-            if let Some(removed) = self.remove(key) {
-                release(self.runtime.as_ref(), removed);
-            }
-        }
-    }
-
-    /// drain / shutdown 时全部回收：drain 中的进程不再为远端连接保活 page。
-    pub(crate) fn reap_all(&self) {
-        for key in self
-            .inner
-            .lock()
-            .expect("Livewire attachments")
-            .keys()
-            .copied()
-            .collect::<Vec<_>>()
-        {
-            if let Some(removed) = self.remove(key) {
-                release(self.runtime.as_ref(), removed);
-            }
-        }
     }
 }
 

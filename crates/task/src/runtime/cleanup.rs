@@ -67,11 +67,14 @@ impl RuntimeShared {
     }
 
     pub(super) fn expire_all(&self) {
-        let ids = self
+        let mut ledger = self
             .ledger
             .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .expire_all();
+            .unwrap_or_else(|error| error.into_inner());
+        let ids = ledger.expire_all();
+        let stale = ledger.take_stale_generations();
+        drop(ledger);
+        self.record_stale_generations(stale);
         for result in &ids {
             self.idempotency
                 .remove_terminal(result.id, result.generation);
@@ -97,12 +100,21 @@ impl RuntimeShared {
         self.idle.notify_waiters();
     }
 
+    fn record_stale_generations(&self, count: usize) {
+        for _ in 0..count {
+            self.metrics.record_ignored(2);
+        }
+    }
+
     pub(super) fn expire_results(&self, now: tokio::time::Instant) {
-        let expired = self
+        let mut ledger = self
             .ledger
             .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .expire_due(now);
+            .unwrap_or_else(|error| error.into_inner());
+        let expired = ledger.expire_due(now);
+        let stale = ledger.take_stale_generations();
+        drop(ledger);
+        self.record_stale_generations(stale);
         for result in &expired {
             self.idempotency
                 .remove_terminal(result.id, result.generation);

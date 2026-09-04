@@ -197,3 +197,82 @@ async fn a_replayed_remount_returns_the_first_product_instead_of_minting_a_secon
     // 重放不得再建一页：新建的 page 无人 drop，会一直占住 max_pages_per_session。
     assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn a_replay_hit_from_another_viewer_or_another_message_is_refused() {
+    let runtime = form_runtime(Arc::new(Mutex::new(Vec::new())));
+    let owner = Viewer::authenticated("owner");
+    let dead = runtime.mount("/form", None, owner.clone()).await.unwrap();
+    let first = runtime
+        .remount(
+            remount_message(&dead.page, 0, "r1", "/form", Vec::new()),
+            &owner,
+            Some(&dead.session),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        runtime
+            .remount(
+                remount_message(&dead.page, 0, "r1", "/form", Vec::new()),
+                &Viewer::authenticated("intruder"),
+                Some(&dead.session),
+            )
+            .await
+            .unwrap_err(),
+        RuntimeError::Unauthorized
+    );
+    assert_eq!(
+        runtime
+            .remount(
+                remount_message(&dead.page, 0, "r1", "/form?other=1", Vec::new()),
+                &owner,
+                Some(&dead.session),
+            )
+            .await
+            .unwrap_err(),
+        RuntimeError::EventIdConflict
+    );
+    // 同 viewer 同消息的重放仍逐字段回放首次产物，浏览器超时重发不因此多建一页。
+    let replayed = runtime
+        .remount(
+            remount_message(&dead.page, 0, "r1", "/form", Vec::new()),
+            &owner,
+            Some(&dead.session),
+        )
+        .await
+        .unwrap();
+    assert_eq!(replayed.response.page, first.response.page);
+    assert_eq!(runtime.inner.pages.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn remount_with_a_foreign_page_token_neither_drops_it_nor_skips_the_capacity_gate() {
+    let runtime = LivewireRuntime::try_new(LivewireLimits {
+        max_pages: 1,
+        ..LivewireLimits::default()
+    })
+    .unwrap();
+    runtime.recovery(true);
+    let reasons = Arc::new(Mutex::new(Vec::new()));
+    runtime
+        .page("/form", move || FormPage {
+            reasons: reasons.clone(),
+        })
+        .unwrap();
+    let owner = Viewer::authenticated("owner");
+    let victim = runtime.mount("/form", None, owner.clone()).await.unwrap();
+    let error = runtime
+        .remount(
+            remount_message(&victim.page, 0, "r1", "/form", Vec::new()),
+            &Viewer::authenticated("intruder"),
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error, RuntimeError::Navigation(MountError::Capacity));
+    // 受害者的 page 既没被摘除也没让位；容量闸没有被别人的 token 短路。
+    let pages = runtime.inner.pages.lock().unwrap();
+    assert_eq!(pages.len(), 1);
+    assert!(pages.contains_key(&victim.page));
+}

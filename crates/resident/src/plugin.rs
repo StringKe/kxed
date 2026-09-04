@@ -12,6 +12,12 @@ use kxed_core::plugin::{
 };
 use kxed_fabric::FabricHandle;
 use std::sync::Arc;
+use std::time::Duration;
+
+/// 停用屏障在 `deactivate_timeout` 之上多给的调度余量：actor 收到 shutdown 到真正开始跑 `deactivate` 之间还要过一次 runtime 调度，卡得太紧会让本来能跑完的收尾被误判成超时。
+/// 余量按进程 drain 总预算切一成、下界 250ms：预算宽的部署给得起更长的调度抖动窗口，预算紧的部署也不会被这一段挤掉真正的收尾时间。上界仍由 `ctx.remaining()` 的全局 deadline 兜住。
+const DRAIN_GRACE_FRACTION: f32 = 0.1;
+const DRAIN_GRACE_FLOOR: Duration = Duration::from_millis(250);
 
 /// 其他 Plugin 用 `dependencies.require_capability::<ResidentCapability>()`
 /// 表达「需要 Resident 能力已经就绪」，不需要知道具体是哪个 Plugin 提供它。
@@ -86,11 +92,10 @@ impl Plugin for ResidentPlugin {
             let watch_fabric = fabric.as_ref().clone();
             let placement = service.placement();
             let table = service.table();
-            let lease_tick = self.settings.placement_lease_tick;
-            let lease_ttl = self.settings.placement_lease_ttl;
+            let watch_settings = self.settings.clone();
             let stop = ctx.stop_token();
             ctx.spawn("resident-placement-watch", async move {
-                watch::run(watch_fabric, placement, table, lease_tick, lease_ttl, stop).await;
+                watch::run(watch_fabric, placement, table, watch_settings, stop).await;
                 Ok(())
             })
         })
@@ -122,13 +127,44 @@ impl Plugin for ResidentPlugin {
         })
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+    /// 停止接纳新的冷激活与新的接管握手，但不动已激活实体：它们要继续服务到
+    /// `drain` 真正开始停用为止。这一步跑完之前不会有任何 plugin 进入 `drain`。
+    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
             if let Some(fabric) = &self.fabric {
                 fabric.set_resident_hosting(false);
             }
             if let Some(service) = &self.service {
-                service.drain();
+                service.begin_drain();
+            }
+            Ok(())
+        })
+    }
+
+    /// Transport 在依赖图上排在 Resident 之后 start，因此先 drain：`deactivate`
+    /// 运行时客户端连接已经全部关闭，业务不得在其中依赖向自己的客户端推送，
+    /// 告别帧必须由业务在 Transport drain 之前自己发（见 `docs/RESIDENT.md`）。
+    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            if let Some(fabric) = &self.fabric {
+                fabric.set_resident_hosting(false);
+            }
+            let Some(service) = &self.service else {
+                return Ok(());
+            };
+            service.drain();
+            // 屏障必须在这里等：actor 是每实体一条的裸 task，不在 managed task
+            // 组里，drain 立刻返回等于把全部 `deactivate` 交给进程退出去丢弃。
+            let budget = self
+                .settings
+                .deactivate_timeout
+                .saturating_add(ctx.slice(DRAIN_GRACE_FRACTION, DRAIN_GRACE_FLOOR))
+                .min(ctx.remaining());
+            if !service.wait_drained(budget).await {
+                tracing::warn!(
+                    remaining = service.active(),
+                    "resident drain budget exhausted before every entity deactivated"
+                );
             }
             Ok(())
         })

@@ -136,8 +136,10 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
         gossip_advertise: gossip_addr,
         seeds,
         placement_quorum: 2,
+        retire_deadline: Duration::from_secs(3),
         psk: None,
         explicit_identity: true,
+        detector: Default::default(),
     }
 }
 

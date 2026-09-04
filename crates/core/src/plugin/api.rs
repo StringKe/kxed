@@ -111,6 +111,13 @@ pub trait Plugin: Send + 'static {
         Box::pin(async { Ok(()) })
     }
 
+    /// drain 的第一步：整个进程的全部 plugin 先按逆拓扑顺序各跑一遍 `begin_drain`，全部返回之后才开始跑第一个 `drain`。
+    /// transport 在这里停止接纳新连接与新请求但保持已建立的连接可写，
+    /// 于是随后 `drain` 里的实体 `deactivate` 仍能给对端发出最后一帧。
+    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
     fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async { Ok(()) })
     }

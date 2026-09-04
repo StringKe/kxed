@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -10,6 +11,8 @@ pub struct EventMetricsSnapshot {
     pub subscriber_item_reject_total: u64,
     pub decode_reject_total: u64,
     pub panic_total: u64,
+    pub version_mismatch_total: u64,
+    pub wire_reject_total: u64,
 }
 
 #[derive(Default)]
@@ -20,9 +23,34 @@ pub(crate) struct EventMetrics {
     subscriber_item_reject_total: AtomicU64,
     decode_reject_total: AtomicU64,
     panic_total: AtomicU64,
+    version_mismatch_total: AtomicU64,
+    wire_reject_total: AtomicU64,
+    /// 标签基数在进程启动时就被本机注册的 identity 集合钉死，远端发来的任意
+    /// identity 不会新增 series。
+    version_mismatch_by_identity: HashMap<&'static str, AtomicU64>,
 }
 
 impl EventMetrics {
+    pub(crate) fn with_identities(identities: impl Iterator<Item = &'static str>) -> Self {
+        Self {
+            version_mismatch_by_identity: identities
+                .map(|identity| (identity, AtomicU64::new(0)))
+                .collect(),
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn record_version_mismatch(&self, identity: &str) {
+        self.version_mismatch_total.fetch_add(1, Ordering::Relaxed);
+        if let Some(counter) = self.version_mismatch_by_identity.get(identity) {
+            counter.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    pub(crate) fn record_wire_reject(&self) {
+        self.wire_reject_total.fetch_add(1, Ordering::Relaxed);
+    }
+
     pub(crate) fn record_process_reject(&self, subscribers: usize) {
         self.process_byte_reject_total
             .fetch_add(1, Ordering::Relaxed);
@@ -63,6 +91,8 @@ impl EventMetrics {
             subscriber_item_reject_total: self.subscriber_item_reject_total.load(Ordering::Relaxed),
             decode_reject_total: self.decode_reject_total.load(Ordering::Relaxed),
             panic_total: self.panic_total.load(Ordering::Relaxed),
+            version_mismatch_total: self.version_mismatch_total.load(Ordering::Relaxed),
+            wire_reject_total: self.wire_reject_total.load(Ordering::Relaxed),
         }
     }
 
@@ -96,7 +126,27 @@ impl EventMetrics {
         );
         let _ = writeln!(output, "# TYPE kxed_event_panic_total counter");
         let _ = writeln!(output, "kxed_event_panic_total {}", snapshot.panic_total);
+        let _ = writeln!(output, "# TYPE kxed_event_wire_reject_total counter");
+        let _ = writeln!(
+            output,
+            "kxed_event_wire_reject_total {}",
+            snapshot.wire_reject_total
+        );
+        self.render_version_mismatch(&mut output);
         output
+    }
+
+    /// 只渲染本机注册过的 identity，且计数为 0 的行也保留：滚动升级期这条曲线
+    /// 从 0 抬起来才是可观测的信号。
+    fn render_version_mismatch(&self, output: &mut String) {
+        let _ = writeln!(output, "# TYPE kxed_event_version_mismatch_total counter");
+        for (identity, counter) in &self.version_mismatch_by_identity {
+            let _ = writeln!(
+                output,
+                "kxed_event_version_mismatch_total{{identity=\"{identity}\"}} {}",
+                counter.load(Ordering::Relaxed)
+            );
+        }
     }
 
     fn record_drop(&self) {

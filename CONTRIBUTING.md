@@ -10,6 +10,7 @@ kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs
 - `kxed` 是官方便利组装，不是强制依赖边界；应用可以直接组合 capability crate、官方 Plugin package 和第三方 Plugin。
 - N=1 与 N>1 使用同一源码、binary、facade 和 handler，应用不选择 node identity、工作迁移或选主。
 - Fabric 是 Plugin 下方的 runtime substrate，不是 Plugin。启动和退出顺序始终是 `Fabric boot -> Plugin lifecycle -> Plugin shutdown -> Fabric shutdown`。
+- Plugin lifecycle 是六阶段 `build -> start -> ready -> begin_drain -> drain -> shutdown`。`begin_drain` 与 `drain` 是两轮独立的逆拓扑遍历，整轮 `begin_drain` 返回之后才执行第一个 `drain`；`begin_drain` 只停止接纳，收尾留给 `drain`。cleanup 的子预算从 `PluginDrain::total_budget()` 与 `slice(fraction, floor)` 派生，不写死常量。
 - `App::new()` 绑定 facade 私有默认 assembly；Presence、Event、Task、Resident、Mailbox 和 Transport 与 custom Plugin 共用 lifecycle。
 - 进程能力只从 `server.public.enabled`、`tasks.execution.enabled` 和 `tasks.scheduling.enabled` 派生；部署 preset 不是 Rust API。
 - Config Repository 是框架、官方 Plugin 和业务 Plugin 的唯一配置入口，不增加平行的扁平环境变量解析。
@@ -29,7 +30,7 @@ kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs
 
 Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::PluginHarness`，也可以直接通过 `kxed-core` testing feature 使用同一 harness。跨 crate consumer 使用 `cargo xtask package` 从真实 crate tarball 在仓库外分别编译默认 `kxed` 组装和 direct `kxed-core`/官方 Plugin 组合。
 
-修复一类错误时搜索全部同模式位置。新增配置必须进入 typed `ConfigSection` 并覆盖 source precedence、错误脱敏和 fail-closed 测试；新增 Plugin 必须覆盖 dependency、readiness、task ownership、rollback 和 shutdown。
+修复一类错误时搜索全部同模式位置。新增配置必须进入 typed `ConfigSection` 并覆盖 source precedence、错误脱敏和 fail-closed 测试；新增 Plugin 必须覆盖 dependency、readiness、task ownership、rollback、`begin_drain` 与 `drain` 的两轮顺序和 shutdown。
 
 ## 本地门禁
 
@@ -43,7 +44,7 @@ cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-targets --all-features
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
-cd plugins/livewire && vp check && vp test && vp run bundle && git diff --exit-code assets/
+cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
@@ -52,7 +53,7 @@ deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
 
-首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livewire` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js`、source map 与 `assets/api.d.ts`。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livewire-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livewire 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。
+首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livewire/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js`、source map 与 `assets/api.d.ts`。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livewire-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livewire 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。
 
 依赖门禁固定为：
 

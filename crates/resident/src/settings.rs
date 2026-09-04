@@ -27,9 +27,39 @@ pub const MAX_RESIDENT_CLAIM_GRACE: Duration = Duration::from_secs(30);
 pub const MAX_RESIDENT_RELEASE_TIMEOUT: Duration = Duration::from_secs(60);
 /// `residents.placement.max_redirects` 的编译期上限。
 pub const MAX_RESIDENT_REDIRECTS: usize = 8;
+/// `residents.placement.claim_concurrency` 的编译期上限。
+pub const MAX_RESIDENT_CLAIM_CONCURRENCY: usize = 64;
+/// `residents.call_retry.attempts` 的编译期上限。
+pub const MAX_RESIDENT_CALL_ATTEMPTS: u32 = 16;
+/// `residents.call_retry.initial_backoff` 的编译期上限。
+pub const MAX_RESIDENT_CALL_INITIAL_BACKOFF: Duration = Duration::from_secs(5);
+/// `residents.call_retry.max_backoff` 的编译期上限。
+pub const MAX_RESIDENT_CALL_MAX_BACKOFF: Duration = Duration::from_secs(30);
 
 const MIN_LEASE_TICK: Duration = Duration::from_millis(50);
 const MIN_TIMEOUT: Duration = Duration::from_millis(1);
+
+/// 框架在 `Unavailable` 上的自动重试预算。放置面在成员变化后需要一个收敛
+/// 窗口，第一次冷激活必然撞上它；重试耗尽才向调用方抛 `Unavailable`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResidentCallRetry {
+    /// 含首次尝试在内的总次数；`1` 表示不重试。
+    pub attempts: u32,
+    /// 第一次重试前的退避基数，之后指数增长并加确定性抖动。
+    pub initial_backoff: Duration,
+    /// 退避上限；必须不小于 `initial_backoff`。
+    pub max_backoff: Duration,
+}
+
+impl Default for ResidentCallRetry {
+    fn default() -> Self {
+        Self {
+            attempts: 3,
+            initial_backoff: Duration::from_millis(50),
+            max_backoff: Duration::from_millis(400),
+        }
+    }
+}
 
 /// 容量、超时与放置租约设置；字段与上下界见 `docs/RESIDENT.md` 的配置表。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,6 +91,11 @@ pub struct ResidentSettings {
     pub placement_release_timeout: Duration,
     /// 单次调用允许被重定向的最大次数。
     pub placement_max_redirects: usize,
+    /// 一次接管握手同时探测的前任数上限。再平衡会让大量 key 同时冷激活，每个
+    /// key 又向全部前任扇出，无上限并发会直接打爆对端的 peer credit。
+    pub placement_claim_concurrency: usize,
+    /// `ResidentRef` 在 `Unavailable` / `Busy` 上的自动重试预算。
+    pub call_retry: ResidentCallRetry,
 }
 
 impl Default for ResidentSettings {
@@ -79,6 +114,8 @@ impl Default for ResidentSettings {
             placement_claim_grace: Duration::from_secs(1),
             placement_release_timeout: Duration::from_secs(1),
             placement_max_redirects: 3,
+            placement_claim_concurrency: 4,
+            call_retry: ResidentCallRetry::default(),
         }
     }
 }
@@ -89,6 +126,7 @@ impl ResidentSettings {
         self.validate_capacity()?;
         self.validate_timeouts()?;
         self.validate_placement()?;
+        self.validate_call_retry()?;
         Ok(())
     }
 
@@ -188,6 +226,41 @@ impl ResidentSettings {
             0,
             MAX_RESIDENT_REDIRECTS,
         )?;
+        bounded_usize(
+            "placement_claim_concurrency",
+            self.placement_claim_concurrency,
+            1,
+            MAX_RESIDENT_CLAIM_CONCURRENCY,
+        )?;
+        Ok(())
+    }
+
+    fn validate_call_retry(&self) -> Result<(), ResidentSettingsError> {
+        let retry = self.call_retry;
+        if retry.attempts < 1 || retry.attempts > MAX_RESIDENT_CALL_ATTEMPTS {
+            return Err(ResidentSettingsError {
+                field: "call_retry_attempts",
+            });
+        }
+        bounded_duration(
+            "call_retry_initial_backoff",
+            retry.initial_backoff,
+            MIN_TIMEOUT,
+            MAX_RESIDENT_CALL_INITIAL_BACKOFF,
+        )?;
+        bounded_duration(
+            "call_retry_max_backoff",
+            retry.max_backoff,
+            MIN_TIMEOUT,
+            MAX_RESIDENT_CALL_MAX_BACKOFF,
+        )?;
+        // 上限小于基数会让退避在第一次重试就被夹到一个更小的值，等于配置写反
+        // 了；夹紧是静默接受错误配置，这里按 fail-closed 拒绝。
+        if retry.max_backoff < retry.initial_backoff {
+            return Err(ResidentSettingsError {
+                field: "call_retry_max_backoff",
+            });
+        }
         Ok(())
     }
 }

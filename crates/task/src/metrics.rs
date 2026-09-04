@@ -13,20 +13,43 @@ pub(crate) struct TaskMetrics {
     route: [AtomicU64; 2],
     cancel: [AtomicU64; 2],
     read: [AtomicU64; 4],
-    occurrence: [AtomicU64; 3],
-    remote: [AtomicU64; 4],
+    occurrence: [AtomicU64; 4],
+    remote: [AtomicU64; 6],
     migration: AtomicU64,
     placement_unavailable: AtomicU64,
     seen_transfer: [AtomicU64; 4],
     duration_nanos: AtomicU64,
 }
 
-/// cron occurrence 的三种真实结局，与 render.rs 的 `OCCURRENCES` 顺序一一对应。
+/// cron occurrence 的四种真实结局，与 render.rs 的 `OCCURRENCES` 顺序一一对应。
+/// `Deferred` 与 `Skipped` 的区别是 cursor 有没有被推进：容量类失败保住 cursor
+/// 稍后重试，只有确定不再补跑的 occurrence 才算 `Skipped`。
 #[derive(Clone, Copy)]
 pub(crate) enum CronOccurrenceOutcome {
     Accepted,
     Skipped,
     Cancelled,
+    Deferred,
+}
+
+/// 一次 attempt 的执行结局，与 render.rs 的 `ATTEMPTS` 顺序一一对应。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AttemptOutcome {
+    Success,
+    Business,
+    Panic,
+    Codec,
+    Timeout,
+    Lost,
+}
+
+/// 一次结果读取的结局，与 render.rs 的 `READS` 顺序一一对应。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ResultReadOutcome {
+    Ok,
+    Expired,
+    Mismatch,
+    NotFound,
 }
 
 /// 一次远端执行 attempt 在 coordinator 侧的结局，与 render.rs 的 `REMOTE_OUTCOMES`
@@ -38,6 +61,10 @@ pub(crate) enum RemoteExecuteOutcome {
     Fallback,
     Indeterminate,
     Panic,
+    NoExecutor,
+    /// 亲和目标算得出来但一轮重试都没打通：adapter 没有改投最闲节点，
+    /// 这次 attempt 按 `Indeterminate` 收尾，由 `RetryPolicy` 重新选路。
+    AffinityUnavailable,
 }
 
 /// seen window handoff 的四种真实结局，发送侧按 ask 结果记、接收侧按自己
@@ -109,6 +136,26 @@ impl TaskMetrics {
 
     pub fn record_remote_execute(&self, outcome: RemoteExecuteOutcome) {
         self.remote[render::remote_execute_index(outcome)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_attempt(&self, outcome: AttemptOutcome) {
+        self.attempt[render::attempt_index(outcome)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_route(&self, remote: bool) {
+        self.route[usize::from(remote)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_read(&self, outcome: ResultReadOutcome) {
+        self.read[render::read_index(outcome)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 一次 attempt 从接纳到终态的墙钟时长累加，渲染成 `kxed_task_duration_seconds`。
+    pub fn record_duration(&self, elapsed: std::time::Duration) {
+        self.duration_nanos.fetch_add(
+            u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX),
+            Ordering::Relaxed,
+        );
     }
 
     pub fn record_seen_transfer(&self, outcome: SeenTransferOutcome) {

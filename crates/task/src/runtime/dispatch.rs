@@ -2,7 +2,7 @@ use super::Execution;
 use crate::adapter::{RemoteExecuteError, RemoteExecuteReply, RemoteExecuteRequest};
 use crate::metrics::{RemoteExecuteOutcome, TaskMetrics};
 use crate::registry::ErasedRunner;
-use crate::{TaskContext, TaskRoute, TaskRouteAdapter, MAX_REMOTE_ENCODED_BYTES};
+use crate::{TaskAffinity, TaskContext, TaskRouteAdapter, MAX_REMOTE_ENCODED_BYTES};
 use bytes::Bytes;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -16,6 +16,8 @@ pub(super) enum Dispatched {
     /// 请求已经交给传输层但结果未知：按 attempt 超时收尾，交给 `RetryPolicy`，
     /// 不折成终态 `Lost`。
     Indeterminate,
+    /// 本机无 execution 资格且远端没接手：配置性失败，重试不会自愈。
+    NoExecutor,
 }
 
 /// 优先用单次 attempt 的超时预算，其次用整体 execution 剩余时间，
@@ -36,6 +38,7 @@ pub(super) struct Dispatch {
     pub kind: u16,
     pub runner: Arc<dyn ErasedRunner>,
     pub payload: Bytes,
+    pub affinity: Option<TaskAffinity>,
     pub context: TaskContext,
     pub result_limit: usize,
     pub remote_deadline: Duration,
@@ -43,15 +46,13 @@ pub(super) struct Dispatch {
 }
 
 pub(super) async fn run(dispatch: Dispatch) -> Dispatched {
-    if dispatch.adapter.route() == TaskRoute::Remote {
+    let route = dispatch.adapter.route(dispatch.affinity.as_ref());
+    dispatch.metrics.record_route(route.is_remote());
+    if route.is_remote() {
         match remote(&dispatch).await {
-            Some(dispatched) => {
-                dispatch.metrics.record_remote_execute(match dispatched {
-                    Dispatched::Execution(_) => RemoteExecuteOutcome::Executed,
-                    Dispatched::Panic => RemoteExecuteOutcome::Panic,
-                    Dispatched::Indeterminate => RemoteExecuteOutcome::Indeterminate,
-                });
-                return dispatched;
+            Some(attempt) => {
+                dispatch.metrics.record_remote_execute(attempt.outcome);
+                return attempt.dispatched;
             }
             // 远端确定没有跑过 handler：同一 attempt 内本机执行，
             // 让 N>1 的瞬时不可用只影响选路而不影响这次调用的结局。
@@ -68,8 +69,47 @@ pub(super) async fn run(dispatch: Dispatch) -> Dispatched {
     )
 }
 
+/// 一次远端 attempt 的结局与它对应的 metric 标签。两者分开是因为
+/// `AffinityUnavailable` 与超时都按 `Indeterminate` 收尾，却必须分别计数。
+struct RemoteAttempt {
+    dispatched: Dispatched,
+    outcome: RemoteExecuteOutcome,
+}
+
+impl RemoteAttempt {
+    fn new(dispatched: Dispatched) -> Self {
+        let outcome = match dispatched {
+            Dispatched::Execution(_) => RemoteExecuteOutcome::Executed,
+            Dispatched::Panic => RemoteExecuteOutcome::Panic,
+            Dispatched::Indeterminate => RemoteExecuteOutcome::Indeterminate,
+            Dispatched::NoExecutor => RemoteExecuteOutcome::NoExecutor,
+        };
+        Self {
+            dispatched,
+            outcome,
+        }
+    }
+
+    fn affinity_unavailable() -> Self {
+        Self {
+            dispatched: Dispatched::Indeterminate,
+            outcome: RemoteExecuteOutcome::AffinityUnavailable,
+        }
+    }
+}
+
+/// 「远端确定没有跑过 handler」的唯一出口：本机有 execution 资格时返回 `None`
+/// 让调用方在同一 attempt 内本机执行；没有资格时不回落，直接终局 `NoExecutor`。
+fn fallback(dispatch: &Dispatch) -> Option<RemoteAttempt> {
+    if dispatch.adapter.local_execution_allowed() {
+        None
+    } else {
+        Some(RemoteAttempt::new(Dispatched::NoExecutor))
+    }
+}
+
 /// `None` 表示「远端确定没有执行」，调用方回落本机。
-async fn remote(dispatch: &Dispatch) -> Option<Dispatched> {
+async fn remote(dispatch: &Dispatch) -> Option<RemoteAttempt> {
     let context = &dispatch.context;
     let request = RemoteExecuteRequest {
         kind: dispatch.kind,
@@ -82,28 +122,46 @@ async fn remote(dispatch: &Dispatch) -> Option<Dispatched> {
         idempotency_key: context.idempotency_key().cloned(),
         result_limit: dispatch.result_limit.min(u32::MAX as usize) as u32,
         payload: dispatch.payload.clone(),
+        affinity: dispatch.affinity.clone(),
     };
-    let wire = crate::codec::encode_bounded(&request, MAX_REMOTE_ENCODED_BYTES).ok()?;
+    let Ok(wire) = crate::codec::encode_bounded(&request, MAX_REMOTE_ENCODED_BYTES) else {
+        return fallback(dispatch);
+    };
     let reply = match dispatch
         .adapter
-        .execute_remote(wire, dispatch.remote_deadline)
+        .execute_remote(wire, dispatch.remote_deadline, dispatch.affinity.clone())
         .await
     {
         Ok(reply) => reply,
-        Err(RemoteExecuteError::NotAttempted) => return None,
-        Err(RemoteExecuteError::Indeterminate) => return Some(Dispatched::Indeterminate),
-        Err(RemoteExecuteError::Panic) => return Some(Dispatched::Panic),
+        Err(RemoteExecuteError::NotAttempted) => return fallback(dispatch),
+        Err(RemoteExecuteError::Indeterminate) => {
+            return Some(RemoteAttempt::new(Dispatched::Indeterminate))
+        }
+        Err(RemoteExecuteError::Panic) => return Some(RemoteAttempt::new(Dispatched::Panic)),
+        Err(RemoteExecuteError::NoExecutor) => {
+            return Some(RemoteAttempt::new(Dispatched::NoExecutor))
+        }
+        // 亲和目标打不通不回落本机：本机多半没有这个 key 的实体，
+        // 在这里跑 handler 等于把亲和当成不存在。
+        Err(RemoteExecuteError::AffinityUnavailable) => {
+            return Some(RemoteAttempt::affinity_unavailable())
+        }
     };
-    let decoded: RemoteExecuteReply = crate::codec::decode_bounded(&reply).ok()?;
-    Some(match decoded {
+    // 收到应答本身就证明远端 handler 已经跑过：解不开只说明两侧 wire 分叉，
+    // 结果未知，绝不能在同一 attempt 内本机重跑一次副作用。
+    let Ok(decoded) = crate::codec::decode_bounded::<RemoteExecuteReply>(&reply) else {
+        return Some(RemoteAttempt::new(Dispatched::Indeterminate));
+    };
+    Some(RemoteAttempt::new(match decoded {
         RemoteExecuteReply::Success(value) => Dispatched::Execution(Execution::Success(value)),
         RemoteExecuteReply::Business(value) => Dispatched::Execution(Execution::Business(value)),
         RemoteExecuteReply::Reduce(value) => Dispatched::Execution(Execution::Reduce(value)),
         RemoteExecuteReply::ResultTooLarge => Dispatched::Execution(Execution::ResultTooLarge),
         RemoteExecuteReply::Codec => Dispatched::Execution(Execution::Codec),
         RemoteExecuteReply::Panic => Dispatched::Panic,
-        RemoteExecuteReply::Rejected(_) => return None,
-    })
+        RemoteExecuteReply::Aborted => Dispatched::Indeterminate,
+        RemoteExecuteReply::Rejected(_) => return fallback(dispatch),
+    }))
 }
 
 fn unix_millis(time: SystemTime) -> Option<u64> {

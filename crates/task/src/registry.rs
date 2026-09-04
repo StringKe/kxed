@@ -3,7 +3,8 @@ use crate::graph::{GraphRoot, MapperExecution};
 use crate::runtime::Execution;
 use crate::{
     MapReduceTask, MapTask, NormalTask, TaskContext, TaskFuture, TaskMode, TaskSpec,
-    MAX_REMOTE_ENCODED_BYTES, MIN_ENCODED_RESULT_BYTES,
+    AFFINITY_ENVELOPE_OVERHEAD, MAX_REMOTE_ENCODED_BYTES, MIN_ENCODED_RESULT_BYTES,
+    REPLY_ENVELOPE_OVERHEAD,
 };
 use bytes::Bytes;
 use std::any::TypeId;
@@ -214,12 +215,17 @@ fn validate_spec<T: TaskSpec>() -> Result<(), TaskRegistrationError> {
         return Err(TaskRegistrationError::InvalidVersion { kind: T::KIND });
     }
     // 上限按跨进程 frame 校验：N=1 能跑而 N>1 因为超帧落成终态，是同一份代码
-    // 在两种部署下语义分叉，必须在声明期就 fail-closed。
-    if T::MAX_ENCODED_INPUT_BYTES == 0 || T::MAX_ENCODED_INPUT_BYTES > MAX_REMOTE_ENCODED_BYTES {
+    // 在两种部署下语义分叉，必须在声明期就 fail-closed。满额 payload 还要和
+    // 满额 affinity 共用同一帧，输入上限因此再扣掉一份 affinity 信封。
+    if T::MAX_ENCODED_INPUT_BYTES == 0
+        || T::MAX_ENCODED_INPUT_BYTES > MAX_REMOTE_ENCODED_BYTES - AFFINITY_ENVELOPE_OVERHEAD
+    {
         return Err(TaskRegistrationError::InvalidInputLimit { kind: T::KIND });
     }
+    // 结果还要再套一层 RemoteExecuteReply：满额声明必须留出信封开销，
+    // 否则远端编不出应答，coordinator 只能按「未尝试」处置。
     if T::MAX_ENCODED_RESULT_BYTES < MIN_ENCODED_RESULT_BYTES
-        || T::MAX_ENCODED_RESULT_BYTES > MAX_REMOTE_ENCODED_BYTES
+        || T::MAX_ENCODED_RESULT_BYTES > MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD
     {
         return Err(TaskRegistrationError::InvalidResultLimit { kind: T::KIND });
     }

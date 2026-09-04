@@ -277,6 +277,7 @@ where
             .map_err(PartitionFailure::Business);
     }
     let payload = postcard_bytes(&input)
+        .and_then(|args| crate::dispatch_request_bytes(mapper.identity, mapper.version, args))
         .map_err(dispatch_error_from_reject)
         .map_err(PartitionFailure::Transport)?;
     let reply = match dispatch_remote_until_detailed(route, mapper.kind, payload, deadline).await {

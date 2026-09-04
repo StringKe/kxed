@@ -26,13 +26,15 @@ use crate::plugin::{
     PluginStart,
 };
 use crate::runtime::LivewireSection;
-use crate::{FabricHandle, Identity, NodeCapabilities, PluginRoutes};
+use crate::{FabricHandle, NodeCapabilities, PluginRoutes};
 use axum::extract::Json;
 use axum::response::IntoResponse;
 use kxed_livewire::LivewireRuntime;
 use std::sync::Arc;
 
+mod assembly;
 mod assets;
+mod capability;
 mod errors;
 pub(crate) mod fanout;
 mod forward;
@@ -40,12 +42,15 @@ mod hardening;
 mod http;
 pub(crate) mod notify;
 mod placement;
+mod route_authz;
 mod session_cookie;
 mod socket;
 
 pub(crate) use forward::{LivewireForward, LivewireInbound};
 pub use notify::LivewireFanout;
 
+pub(super) use assembly::viewer;
+use assembly::{spawn_attach_reaper, validate_cross_limits, validate_endpoint};
 use errors::{mount_error_response, reject_app_error, runtime_app_error, runtime_error_response};
 
 const DEFAULT_ENDPOINT: &str = "/_livewire";
@@ -125,6 +130,10 @@ impl Plugin for LivewirePlugin {
     fn dependencies(&self, dependencies: &mut PluginDependencies) {
         #[cfg(feature = "security")]
         dependencies.after::<kxed_plugin_security::SecurityPlugin>();
+        // navigate/remount 的目标路径要按 AuthorizationPlugin 的策略重新裁决，
+        // 裁决入口必须在 Livewire start 之前进入 AppState。
+        #[cfg(feature = "authz")]
+        dependencies.after::<kxed_plugin_authz::AuthorizationPlugin>();
         let _ = dependencies;
     }
 
@@ -154,18 +163,19 @@ impl Plugin for LivewirePlugin {
         // 占位，start 期填充。N=1 / forward 关闭时槽位恒空，走纯本地路径。
         let forward_slot = ctx.provide(socket::ForwardSlot::new())?;
         let slot = forward_slot.clone();
+        let capability =
+            capability::body(&self.runtime.config(), section.recovery().max_store_bytes);
         let routes = ctx.state::<PluginRoutes>()?;
         routes.ws_with_get(
             &self.endpoint,
             move |socket, connection| {
                 socket::websocket(socket, connection, runtime.clone(), slot.clone())
             },
-            |_request| async {
-                Json(serde_json::json!({
-                    "protocol": PROTOCOL_VERSION,
-                    "transport": ["get", "query", "post", "websocket"],
-                }))
-                .into_response()
+            // limits 只有 build 期拿得到：GET 是浏览器唯一的能力发现入口，
+            // 不返回它浏览器只能按硬编码常量截断请求。
+            move |_request| {
+                let body = capability.clone();
+                async move { Json(body).into_response() }
             },
         )
     }
@@ -179,6 +189,7 @@ impl Plugin for LivewirePlugin {
                 &self.endpoint,
                 &runtime.config(),
             )?;
+            route_authz::install(&runtime, &ctx.app_state());
             let fabric = ctx.state::<FabricHandle>()?.as_ref().clone();
             let section = ctx.config::<LivewireSection>()?;
             let clustered = fabric.is_clustered();
@@ -216,9 +227,11 @@ impl Plugin for LivewirePlugin {
                     forwarder.stage(),
                     forwarder.metrics(),
                     forwarder.epoch(),
+                    forwarder.sequencer(),
                 ));
                 let inbound = forwarder.inbound();
                 let forwarder: Arc<LivewireForward> = ctx.provide(forwarder)?;
+                fanout::spawn_relay_ingress(&ctx, forwarder.clone())?;
                 ctx.state::<socket::ForwardSlot>()?.set(forwarder.clone());
                 ctx.provide(inbound)?;
                 ctx.provide(notify::LivewireFanout::new(
@@ -231,6 +244,7 @@ impl Plugin for LivewirePlugin {
                 Some(forwarder)
             } else {
                 ctx.provide(notify::LivewireFanout::new(runtime.clone(), None))?;
+                fanout::spawn_cluster_guard(&ctx, fabric.clone())?;
                 None
             };
             let endpoint = self.endpoint.clone();
@@ -270,75 +284,5 @@ impl Plugin for LivewirePlugin {
                 .await
                 .map_err(|error| error.to_string().into())
         })
-    }
-}
-
-/// attachment 回收器：peer 离开 live 集合与 keepalive 停止（ttl 过期）
-/// 的清理都由这个周期任务执行，间隔取 connection_ttl 的三分之一。
-fn spawn_attach_reaper(
-    ctx: &PluginStart,
-    attachments: Arc<forward::LivewireAttachments>,
-    connection_ttl: std::time::Duration,
-) -> crate::plugin::PluginResult {
-    let interval = (connection_ttl / 3).max(std::time::Duration::from_secs(1));
-    let stop = ctx.stop_token();
-    ctx.spawn("livewire-attach-reaper", async move {
-        loop {
-            tokio::select! {
-                _ = stop.cancelled() => return Ok(()),
-                _ = tokio::time::sleep(interval) => {}
-            }
-            attachments.reap();
-        }
-    })
-}
-
-fn validate_cross_limits(
-    section: &LivewireSection,
-    limits: &kxed_livewire::LivewireLimits,
-    clustered: bool,
-) -> crate::plugin::PluginResult {
-    let forward = section.forward();
-    let recovery = section.recovery();
-    if forward.enabled.resolve(clustered) {
-        if forward.stream_budget_bytes < limits.max_response_bytes {
-            return Err(
-                "livewire.forward.stream_budget_bytes must be >= the engine max_response_bytes"
-                    .into(),
-            );
-        }
-        if forward.max_channels > limits.max_pages {
-            return Err("livewire.forward.max_channels must be <= the engine max_pages".into());
-        }
-        if forward.max_attachments > limits.max_pages {
-            return Err("livewire.forward.max_attachments must be <= the engine max_pages".into());
-        }
-    }
-    if recovery.mode.resolve(clustered) && recovery.max_store_bytes > limits.max_html_bytes {
-        return Err(
-            "livewire.recovery.max_store_bytes must be <= the engine max_html_bytes".into(),
-        );
-    }
-    Ok(())
-}
-
-fn validate_endpoint(endpoint: &str) -> crate::plugin::PluginResult {
-    if endpoint.starts_with('/') && endpoint.len() > 1 && !endpoint.contains('?') {
-        Ok(())
-    } else {
-        Err("Livewire endpoint must be an absolute path without a query".into())
-    }
-}
-
-pub(super) fn viewer(identity: Option<&Identity>) -> Viewer {
-    match identity {
-        Some(identity) => {
-            let viewer = Viewer::authenticated(identity.subject());
-            match identity.tenant() {
-                Some(tenant) => viewer.with_tenant(tenant),
-                None => viewer,
-            }
-        }
-        None => Viewer::anonymous(),
     }
 }

@@ -27,11 +27,12 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 | `database.statement_timeout_ms` | `null` | `null` 或 `1..=86400000`，由支持该选项的 backend 应用 |
 | `database.health_check_interval_secs` | `30` | `1..=86400` |
 | `database.health_check_timeout_ms` | `2000` | `1..=300000` |
+| `database.health_failure_threshold` | `3` | `1..=100`，连续失败达到该次数才降级 readiness |
 | `database.sqlx_logging` | `false` | 交给 SeaORM/SQLx 的 statement logging 开关 |
 
 ## State 与 lifecycle
 
-Plugin start 在 startup timeout 内建立 SeaORM pool，成功后发布 `DatabaseConnection`，state 冲突时在剩余 startup 预算内关闭新 pool。request acquire 不增加逐次 ping；managed periodic probe 负责 readiness，探测失败使 admission fail closed，恢复后重新 ready。
+Plugin start 在 startup timeout 内建立 SeaORM pool，成功后发布 `DatabaseConnection`，state 冲突时在剩余 startup 预算内关闭新 pool。request acquire 不增加逐次 ping；managed periodic probe 先探测再等待地负责 readiness。单次探测失败不改变 readiness：连续失败达到 `database.health_failure_threshold` 才把本 plugin 的 readiness 转红，随后任意一次成功立即恢复 ready。降级只作用于 `/readyz`，不关闭进程 admission，也不把本进程移出 Resident 放置候选集，因此一次数据库抖动只摘 LB 流量、不触发实体冷迁移。
 
 shutdown 在 framework 剩余 deadline 内调用 SeaORM close。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query、transaction、entity 和 migration API 继续由 SeaORM 提供。
 

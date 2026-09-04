@@ -4,23 +4,27 @@ on:
   push:
     paths:
       - deploy/**
-      - examples/full-backend/Dockerfile
+      - examples/**
       - tests/deploy/**
       - tools/xtask/**
+      - crates/**
+      - plugins/**
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
-      - .github/workflows/**
+      - .github/**
   pull_request:
     paths:
       - deploy/**
-      - examples/full-backend/Dockerfile
+      - examples/**
       - tests/deploy/**
       - tools/xtask/**
+      - crates/**
+      - plugins/**
       - Cargo.toml
       - Cargo.lock
       - rust-toolchain.toml
-      - .github/workflows/**
+      - .github/**
 
 permissions:
   contents: read

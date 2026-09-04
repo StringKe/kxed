@@ -77,16 +77,16 @@ struct CronRecordState {
     schedule: cron::Schedule,
     next_system: Option<SystemTime>,
     next_due: Option<Instant>,
-    /// placement 判定为 `Unavailable` 时把这条 record 的下一次扫描推后到这里。
+    /// 归属不可得或容量不足时把这条 record 的下一次扫描推后到这里。
     /// 不推进 cursor（fail-closed 要求），只让主循环退避：否则 `next_due` 永远
     /// 停在过去，`sleep_until` 立即返回，调度循环会占满一个核心。
-    placement_retry: Option<Instant>,
+    retry_after: Option<Instant>,
     template: Option<CronTemplate>,
     seen: VecDeque<CronOccurrenceId>,
     occurrences: VecDeque<OccurrenceRef>,
-    /// 本进程作为 owner 成功 `commit` 的次数，单调递增，是本进程发出的
-    /// handoff 快照所携带的 `revision`——只反映「我自己的处理进度」，
-    /// 不是跨进程的全局序号。
+    /// 本进程 `commit` 次数与已应用交接 `revision` 的上确界，单调递增，
+    /// 是本进程发出的 handoff 快照所携带的 `revision`；取上确界才让它跨进程
+    /// 可比，否则接过高 revision 的进程发出的交接会被下一任判成 Stale。
     revision: u64,
     /// 接收侧已经应用过的最高 handoff `revision`，用来拒绝 late/重复交接。
     applied_revision: u64,
@@ -176,7 +176,16 @@ impl CronRuntime {
         Some((slot, bytes))
     }
 
-    pub fn insert(&self, new: NewCronRecord) -> Arc<CronRecord> {
+    /// 同 id 去重必须与插入在同一个锁区间：本机 `schedule_cron` 与入站
+    /// `accept_cron_admit` 会真正并行穿过 `insert_cron_template` 的 lookup。
+    /// `false` 表示命中既有 active record，`new` 随函数结束归还 slot 与 lease。
+    pub fn insert(&self, new: NewCronRecord) -> (Arc<CronRecord>, bool) {
+        let mut state = self.lock();
+        if let Some(existing) = state.schedules.get(&new.id) {
+            if existing.is_active() {
+                return (existing.clone(), false);
+            }
+        }
         let record = Arc::new(CronRecord {
             id: new.id,
             kind: new.kind,
@@ -193,7 +202,7 @@ impl CronRuntime {
                 schedule: new.schedule,
                 next_system: Some(new.next_system),
                 next_due: Some(new.next_due),
-                placement_retry: None,
+                retry_after: None,
                 template: Some(CronTemplate {
                     payload: new.payload,
                     runner: new.runner,
@@ -207,8 +216,8 @@ impl CronRuntime {
                 applied_revision: 0,
             }),
         });
-        self.lock().schedules.insert(new.id, record.clone());
-        record
+        state.schedules.insert(new.id, record.clone());
+        (record, true)
     }
 
     pub fn lookup(&self, id: CronScheduleId) -> Option<Arc<CronRecord>> {

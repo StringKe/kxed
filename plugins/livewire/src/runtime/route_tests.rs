@@ -214,3 +214,37 @@ async fn catch_all_requires_a_non_empty_tail_and_paths_keep_axum_patterns() {
         Err(MountError::NotFound)
     ));
 }
+
+/// 保留字符集与非法 `%` 序列的处理是替换 percent-encoding 实现前后必须逐字节相同的合同。
+#[tokio::test]
+async fn captures_decode_reserved_octets_and_reject_malformed_percent_sequences() {
+    let runtime = LivewireRuntime::default();
+    let snapshot = register_probe(&runtime, "/teams/{team}", "team");
+    runtime
+        .mount("/teams/a%2Fb%3Fc%23d%25e%2Bf", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    assert_eq!(
+        snapshot.lock().unwrap().clone().unwrap().params["team"],
+        "a/b?c#d%e+f"
+    );
+
+    runtime
+        .mount("/teams/%e4%bd%a0%E5%A5%BD", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    assert_eq!(
+        snapshot.lock().unwrap().clone().unwrap().params["team"],
+        "你好"
+    );
+
+    for path in ["/teams/%", "/teams/%2", "/teams/%2G", "/teams/%ff"] {
+        assert!(
+            matches!(
+                runtime.mount(path, None, Viewer::anonymous()).await,
+                Err(MountError::NotFound)
+            ),
+            "{path}"
+        );
+    }
+}

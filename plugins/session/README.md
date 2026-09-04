@@ -25,9 +25,13 @@ kxed-plugin-session = { version = "0.1", features = ["memory-store"] }
 | `session.cookie.protection.mode` | `plaintext` | `plaintext`、`signed` 或 `private` |
 | `session.expiry.kind` | `on_inactivity` | `on_session_end`、`on_inactivity` 或 `at_unix_timestamp` |
 | `session.expiry.seconds` | `86400` | inactivity expiry 为 `1..=31536000` |
+| `session.expiry.unix_timestamp` | `null` | 只在 `kind=at_unix_timestamp` 时接受，必须位于未来一年内 |
 | `session.max_record_bytes` | `16384` | 每条 serialized `Record` 为 `256..=1048576` bytes |
 | `session.memory.max_capacity` | `16384` | Moka memory store 的 record 数为 `1..=1000000` |
 | `session.always_save` | `false` | 未修改 record 是否也写回并刷新 cookie |
+| `session.allow_process_local_in_cluster` | `false` | `true` 时不再对 N>1 的进程内 store 发降级告警 |
+
+`session.expiry` 与 `session.cookie.protection` 的随附字段必须与各自的 `kind` 和 `mode` 匹配：`expiry.unix_timestamp` 只在 `kind=at_unix_timestamp` 时接受，两个子树里任何拼错的 key 都在 section 解析期报错，不被静默忽略。
 
 绝对 expiry 必须位于 startup 之后一年内。`__Secure-` cookie 强制 `secure=true`；`__Host-` cookie 还强制 `path=/` 且禁止 domain。signed 与 private key 使用标准 Base64，encoded material 最多 4096 bytes，decoded key 至少 64 bytes。无效 key 在 HTTP transform 注册前失败，错误不会输出 secret。
 
@@ -38,6 +42,10 @@ kxed-plugin-session = { version = "0.1", features = ["memory-store"] }
 所有内置或 custom store 都包在 record boundary adapter 中。create、save 与 load 会用无中间 serialized buffer 的 counting writer 检查 `session.max_record_bytes`；超限 write 返回 store encode error，Tower Sessions 将请求转换为 `500` 且不发送 session cookie。backend 返回的超限 record 以 decode error fail closed。
 
 `SessionPlugin::new()` 的 Moka mode 还要求 `memory.max_capacity * session.max_record_bytes <= 268435456`。这个组合门禁限制可驻留的逻辑 payload 上界，避免两个单独合法值组合成失控的 process memory。Moka 根据每条 `Record.expiry_date` 清除过期项；它是单进程非持久 store。Redis 与 custom store 不读取 `memory.max_capacity`，但仍执行共同的 `session.max_record_bytes` 门禁。
+
+## N>1 下的降级判定
+
+Plugin start 发布 `SessionStoreScope`。`locality` 由构造入口决定：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_store()` 是 `CallerDefined`。只有 `ProcessLocal` 且框架注入的 `ProcessTopology` 为 clustered、且 `session.allow_process_local_in_cluster` 为 `false` 时 `is_degraded()` 才为 `true`，并发出一条 `tracing::warn`，说明请求落到别的进程会拿到空 session。改用集群可读 store，或把该开关置 `true` 承认每进程 session 是有意为之。
 
 ## Ownership 与 lifecycle
 

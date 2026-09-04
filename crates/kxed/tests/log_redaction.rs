@@ -108,12 +108,14 @@ fn has_event(events: &[CapturedEvent], expected: &[(&str, &str)]) -> bool {
 }
 
 async fn wait_for_event(events: &Arc<Mutex<Vec<CapturedEvent>>>, expected: &[(&str, &str)]) {
-    tokio::time::timeout(Duration::from_secs(2), async {
+    // yield_now 自旋会把一个 worker 打满并与被测的 accept/handler/writer 抢同一组线程；
+    // 通过的运行仍在毫秒级完成，长超时只在真失败时才等满。
+    tokio::time::timeout(Duration::from_secs(30), async {
         loop {
             if has_event(&events.lock().unwrap(), expected) {
                 return;
             }
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await

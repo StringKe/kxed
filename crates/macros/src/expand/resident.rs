@@ -18,6 +18,7 @@ struct Arguments {
     max_call: Option<usize>,
     max_reply: Option<usize>,
     idle: Option<LitStr>,
+    tick: Option<LitStr>,
     version: Option<u32>,
     kind: Option<u16>,
 }
@@ -36,13 +37,27 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         Ok(arguments) => arguments,
         Err(error) => return error.to_compile_error().into(),
     };
-    let idle = match arguments.idle.as_ref().map(duration::parse_idle) {
+    let idle = match arguments
+        .idle
+        .as_ref()
+        .map(|literal| duration::parse("idle", literal))
+    {
         Some(Ok(tokens)) => tokens,
         Some(Err(error)) => return error.to_compile_error().into(),
         // 省略 `idle` 时写入 `kxed_resident::IDLE_TIMEOUT_UNSET` 的值，运行期
         // 改用进程级 `residents.idle_timeout`。这里直接写 `Duration::MAX` 而
         // 不是引用那个常量，避免宏产物依赖 facade 再导出一次哨兵。
         None => quote!(::std::time::Duration::MAX),
+    };
+    let tick = match arguments
+        .tick
+        .as_ref()
+        .map(|literal| duration::parse("tick", literal))
+    {
+        Some(Ok(tokens)) => tokens,
+        Some(Err(error)) => return error.to_compile_error().into(),
+        // 省略 `tick` 就是不需要周期回调，与 trait 上的默认值一致。
+        None => quote!(::std::time::Duration::ZERO),
     };
     let (call, reply, error_ty) = match (&arguments.call, &arguments.reply, &arguments.error) {
         (Some(call), Some(reply), Some(error)) => (call, reply, error),
@@ -63,6 +78,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             max_call,
             max_reply,
             idle,
+            tick,
             version: arguments.version.unwrap_or(1),
             namespace: arguments.namespace.clone(),
             kind: arguments.kind,
@@ -79,6 +95,7 @@ struct RenderArgs<'a> {
     max_call: usize,
     max_reply: usize,
     idle: proc_macro2::TokenStream,
+    tick: proc_macro2::TokenStream,
     version: u32,
     namespace: Option<LitStr>,
     kind: Option<u16>,
@@ -123,6 +140,8 @@ fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
             set_once(&mut arguments.max_reply, parse_integer(&meta)?, &meta)
         } else if meta.path.is_ident("idle") {
             set_once(&mut arguments.idle, meta.value()?.parse()?, &meta)
+        } else if meta.path.is_ident("tick") {
+            set_once(&mut arguments.tick, meta.value()?.parse()?, &meta)
         } else if meta.path.is_ident("version") {
             set_once(&mut arguments.version, parse_integer(&meta)?, &meta)
         } else if meta.path.is_ident("kind") {
@@ -180,6 +199,7 @@ fn render(
         max_call,
         max_reply,
         idle,
+        tick,
         version,
         namespace,
         kind,
@@ -203,6 +223,7 @@ fn render(
             const MAX_ENCODED_CALL_BYTES: usize = #max_call;
             const MAX_ENCODED_REPLY_BYTES: usize = #max_reply;
             const IDLE_TIMEOUT: ::std::time::Duration = #idle;
+            const TICK_INTERVAL: ::std::time::Duration = #tick;
         }
     };
     let mut items: Vec<ImplItem> = generated.items;

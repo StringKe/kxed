@@ -72,7 +72,8 @@ fi
 
 if command -v promtool >/dev/null 2>&1; then
   promtool check rules deploy/observability/prometheus-rules.yaml
-  promtool test rules deploy/observability/prometheus-rules.test.yaml
+  promtool test rules deploy/observability/prometheus-rules.test.yaml \
+    deploy/observability/prometheus-placement.test.yaml
 elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
   docker run --rm \
@@ -85,7 +86,8 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
     --volume "$repo_root:/workspace:ro" \
     --workdir /workspace \
     "$prometheus_image" \
-    test rules deploy/observability/prometheus-rules.test.yaml
+    test rules deploy/observability/prometheus-rules.test.yaml \
+    deploy/observability/prometheus-placement.test.yaml
 else
   echo "SKIP: promtool validation requires promtool or KXED_DEPLOY_DOCKER=1"
 fi
@@ -99,11 +101,15 @@ while IFS= read -r use; do
 done < <(rg --no-filename --only-matching 'uses:\s+[^[:space:]]+' .github/workflows)
 rg -q 'package-ecosystem: github-actions' .github/dependabot.yml
 rg -q 'package-ecosystem: docker' .github/dependabot.yml
-if rg -n --pcre2 'cargo (?:build|check|clippy|doc|test)(?![^\n]*--locked)' \
-  .github examples/full-backend/Dockerfile; then
-  echo "FAIL: reproducible Cargo commands must use --locked" >&2
-  exit 1
-fi
+# 用两遍纯字符串匹配代替 PCRE2 lookahead：rg 的默认正则引擎不支持
+# `(?!...)`，未编译 pcre2 支持的环境下 `rg --pcre2` 会直接报错，而
+# `if rg ...; then` 吞掉这个退出码，让检查静默变成误报 PASS。
+while IFS= read -r line; do
+  if [[ "$line" != *"--locked"* ]]; then
+    echo "FAIL: reproducible Cargo command must use --locked: $line" >&2
+    exit 1
+  fi
+done < <(rg -n 'cargo (build|check|clippy|doc|test)' .github examples/full-backend/Dockerfile || true)
 echo "PASS: actions and Dockerfile bases are pinned, Dependabot covers both, and Cargo is locked"
 
 rg -q '^KillSignal=SIGTERM$' deploy/ec2/kxed.service
@@ -165,6 +171,34 @@ if rg -n --glob '!static.sh' --glob '!**/target/**' 'TODO|FIXME|PLACEHOLDER|CHAN
   exit 1
 fi
 echo "PASS: deployable assets contain no unfinished markers"
+
+# false 必须是这个键自己的值：compose 的 `KEY: "false"`、.env 的 `KEY=false` 与 k8s 的
+# name/value 两行各占一个分支。用滑动窗口匹配会把相邻键的值算进来，两个方向都误判。
+set_false='(\s*[:=]\s*|\n\s*value:\s*)"?false\b'
+while IFS= read -r manifest; do
+  if rg -U -q "KXED__TASKS__EXECUTION__ENABLED$set_false" "$manifest" \
+    && ! rg -U -q "KXED__RESIDENTS__HOSTING__ENABLED$set_false" "$manifest"; then
+    echo "FAIL: $manifest disables tasks.execution without also disabling residents.hosting" >&2
+    exit 1
+  fi
+done < <(rg --files deploy/compose deploy/k8s deploy/ec2 -g '*.yaml' -g '*.yml' -g '*.env')
+echo "PASS: manifests that disable tasks.execution also disable residents.hosting"
+
+# 进程内 cache 与 session store 在 N>1 下每个进程各存一份：命中率按进程数摊薄，一个进程上的
+# 失效或写入到不了其他进程。组成 mesh 的 manifest 必须对两者各写出一个显式取值，让「每进程一份」
+# 是被承认的语义而不是没人注意到的降级。
+seeds_set='([:=][^\S\n]*|\n\s*value:[^\S\n]*)"?[A-Za-z0-9]'
+acknowledged='([:=][^\S\n]*|\n\s*value:[^\S\n]*)"?(true|false)\b'
+while IFS= read -r manifest; do
+  rg -U -q "KXED__FABRIC__SEEDS$seeds_set" "$manifest" || continue
+  for scope in CACHE SESSION; do
+    if ! rg -U -q "KXED__${scope}__ALLOW_PROCESS_LOCAL_IN_CLUSTER$acknowledged" "$manifest"; then
+      echo "FAIL: $manifest joins a mesh without declaring ${scope}.allow_process_local_in_cluster" >&2
+      exit 1
+    fi
+  done
+done < <(rg --files deploy/compose deploy/k8s deploy/ec2 -g '*.yaml' -g '*.yml' -g '*.env')
+echo "PASS: clustered manifests declare cache and session process-local scope"
 
 if rg -n --glob '!static.sh' 'KXED__FABRIC__PSK[[:space:]]*[:=][[:space:]]*[^[:space:]]' deploy; then
   echo "FAIL: the shared Fabric PSK must come from a mounted secret, not an asset literal" >&2

@@ -7,6 +7,7 @@ use crate::actor::{self, ActorArgs};
 use crate::contract::effective_idle_timeout;
 use crate::error::ResidentError;
 use crate::metrics::ActivateRejectReason;
+use crate::ownership::OwnershipGuard;
 use crate::placement::{claim, Locate};
 use crate::table::{
     ClaimAdmission, ClaimStamp, ResidentHandle, ResidentKey, ResidentSlot, ResidentTable,
@@ -62,13 +63,21 @@ impl ResidentService {
                     // 本机还留着一个已经不归自己的 slot。差分 sweep 是有界轮转，
                     // 可能还没轮到它；这里主动让出，否则它会与新 owner 上的实例
                     // 一起处于激活态，且 `deactivate` 迟迟不执行。
-                    handle.relocate.notify_one();
+                    handle.yield_ownership();
                     Ok(RouteTarget::Foreign(node))
                 }
                 Locate::Degraded | Locate::LeaseExpired => Err(ResidentError::Unavailable.into()),
                 Locate::Bootstrapping => Err(RouteError::Bootstrapping),
             };
         }
+        // begin_drain 之后不再接纳新的冷激活：本进程正在退出，新装一个实体只
+        // 会在几十毫秒后被自己停用，调用方拿到 `Unavailable` 才能换一个进程。
+        if !self.is_admitting() {
+            return Err(ResidentError::Unavailable.into());
+        }
+        // 代次先于租约校验取，区间取宽更保守：提交点比较的是「判定期间代次没
+        // 变过」，多覆盖一点只会多拒绝，不会漏放。
+        let generation = self.placement.lease_generation();
         let verified_epoch = match self.placement.locate_new(&digest, now) {
             Locate::Local(epoch) => epoch,
             Locate::Foreign(node) => return Ok(RouteTarget::Foreign(node)),
@@ -98,12 +107,14 @@ impl ResidentService {
         let (inbox, receiver) = mpsc::channel(self.settings.capacity_mailbox);
         let shutdown = Arc::new(Notify::new());
         let relocate = Arc::new(Notify::new());
+        let ownership = Arc::new(OwnershipGuard::new());
         let args = ActorArgs {
             id: id.clone(),
             fence,
             receiver,
             shutdown: shutdown.clone(),
             relocate: relocate.clone(),
+            ownership: ownership.clone(),
             activate_timeout: self.settings.activate_timeout,
             call_timeout: self.settings.call_timeout,
             deactivate_timeout: self.settings.deactivate_timeout,
@@ -114,22 +125,44 @@ impl ResidentService {
             key: key.clone(),
             digest,
         };
-        let handle = self.table.insert_if_absent(key.clone(), &digest, move || {
-            actor::spawn::<R>(args);
-            ResidentSlot::new(
-                inbox,
-                shutdown,
-                relocate,
-                fence,
-                digest,
-                verified_epoch,
-                instance,
-                id_bytes,
-            )
-        });
+        let handle = self.table.insert_if_absent(
+            key.clone(),
+            &digest,
+            || {
+                !self.is_closed()
+                    && self.placement.still_owner(
+                        &digest,
+                        verified_epoch,
+                        generation,
+                        tokio::time::Instant::now(),
+                    )
+            },
+            move || {
+                actor::spawn::<R>(args);
+                ResidentSlot::new(
+                    inbox,
+                    shutdown,
+                    relocate,
+                    ownership,
+                    fence,
+                    digest,
+                    verified_epoch,
+                    instance,
+                    id_bytes,
+                )
+            },
+        );
         if claimed {
             self.table.claim_finish(&key);
         }
+        // 提交点复核失败：从 locate_new 到这里全程无 await，但线程可以被
+        // SIGSTOP、cgroup 节流或缺页拖过一个 takeover window，期间别的进程已经
+        // 接管。两个容量许可证随 early return 自动归还。
+        let Some(handle) = handle else {
+            self.metrics
+                .record_activate_reject(ActivateRejectReason::Stale);
+            return Err(ResidentError::Unavailable.into());
+        };
         Ok(RouteTarget::Local(handle))
     }
 
@@ -152,8 +185,8 @@ impl ResidentService {
         let ttl = claim::takeover_window(&self.settings);
         match self.table.claim_begin(key, stamp, now, ttl) {
             ClaimAdmission::Proceed => Ok(true),
-            ClaimAdmission::Started => {
-                self.spawn_claim_handshake(key.clone());
+            ClaimAdmission::Started(round) => {
+                self.spawn_claim_handshake(key.clone(), round);
                 Err(ResidentError::Unavailable)
             }
             ClaimAdmission::Pending => Err(ResidentError::Unavailable),
@@ -168,19 +201,26 @@ impl ResidentService {
     /// 唯一的握手发起点：只在 `admit_claim` 把这个 key 从「无记录」转成
     /// `InFlight` 的那一次调用触发，克隆出的资源与 `route()` 本身完全解
     /// 耦——即使这次调用的 `ResidentRef` 早已放弃等待，握手仍然独立完成。
-    fn spawn_claim_handshake(&self, key: ResidentKey) {
+    fn spawn_claim_handshake(&self, key: ResidentKey, round: u64) {
         let Some(fabric) = self.fabric.clone() else {
             // `can_skip_probe` 在没有集群（未接 fabric）时恒为真，不会走
             // 到这里；防御性兜底，避免真的发生时把 key 卡死在 InFlight。
-            self.table.claim_abandon(&key);
+            self.table.claim_abandon(&key, round);
             return;
         };
         let placement = self.placement.clone();
         let table = self.table.clone();
         let fence = self.fence.clone();
         let settings = self.settings.clone();
+        let mut closed = self.closed_signal();
         tokio::spawn(async move {
-            claim::run_handshake(fabric, placement, table, fence, key, settings).await;
+            // 握手任务不在 managed task 组里（每实体一条，逐个 join 会把关停变
+            // 成 O(n)），改由 drain 信号取消：取消时必须撤掉自己的 InFlight，
+            // 否则这个 key 留下一条永不消费的死条目。
+            tokio::select! {
+                _ = closed.wait_for(|closed| *closed) => table.claim_abandon(&key, round),
+                () = claim::run_handshake(fabric, placement, table.clone(), fence, key.clone(), settings, round) => {}
+            }
         });
     }
 }

@@ -53,6 +53,9 @@ impl CronRecord {
             return SeenHandoffReply::Stale;
         }
         state.applied_revision = revision;
+        // 接过来的进度必须并进本地 revision，否则本机后续发出的交接会因为数值
+        // 偏小被下一任判成 Stale，整份 seen 与 cursor 被丢弃。
+        state.revision = state.revision.max(revision);
         for id in seen {
             if !state.seen.contains(id) {
                 state.seen.push_back(*id);

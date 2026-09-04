@@ -5,6 +5,9 @@ use std::sync::{Arc, OnceLock};
 pub trait Event: Serialize + Send + Sync + 'static {
     const IDENTITY: &'static str;
     const KIND: &'static str;
+    /// 跨进程信封携带的 schema 版本，接收侧不匹配即丢弃。没有默认值：改动
+    /// wire 形状的人必须显式抬升，否则滚动升级期新旧定义会互相错解。
+    const VERSION: u32;
 
     fn emit(self) -> Result<(), Reject>
     where

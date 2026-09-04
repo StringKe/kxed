@@ -4,8 +4,8 @@
 
 use bytes::Bytes;
 use kxed::{
-    task, App, ConfigLoader, NormalTask, RuntimeConfig, TaskContext, TaskFuture, TaskOptions,
-    TaskOutcome, TaskService,
+    task, App, ConfigLoader, NormalTask, RuntimeConfig, TaskContext, TaskFailure, TaskFuture,
+    TaskOptions, TaskOutcome, TaskService,
 };
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities, NodeId,
@@ -14,7 +14,7 @@ use kxed_task::TaskSettings;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -76,10 +76,14 @@ fn executor_fabric_config(seeds: Vec<String>) -> FabricConfig {
         gossip_bind: gossip_addr,
         cluster_advertise: cluster_addr,
         gossip_advertise: gossip_addr,
+        // seeds 非空的进程 quorum 必须 >= 2，否则被隔离的节点会继续自认 owner；
+        // 这两个用例只验证 Task 选路，不依赖 placement quorum。
+        placement_quorum: if seeds.is_empty() { 1 } else { 2 },
+        retire_deadline: std::time::Duration::from_secs(3),
         seeds,
-        placement_quorum: 1,
         psk: None,
         explicit_identity: true,
+        detector: Default::default(),
     }
 }
 
@@ -201,6 +205,48 @@ async fn route_decision_and_execute_remote_target_stay_consistent_under_load() {
     let service = scheduler.state::<TaskService>().expect("TaskService state");
     let submissions = (0..60u32).map(|value| submit_and_expect_success(&service, value));
     futures_util::future::join_all(submissions).await;
+
+    scheduler.shutdown().await.expect("scheduler shutdown");
+}
+
+static SCHEDULING_ONLY_RAN_LOCALLY: AtomicBool = AtomicBool::new(false);
+
+#[task(
+    mode = "normal",
+    output = u32,
+    error = String,
+    max_input = 64,
+    max_result = 64,
+    kind = 64102
+)]
+struct SchedulingOnlyTask(u32);
+
+impl NormalTask for SchedulingOnlyTask {
+    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Self::Output, Self::Error>> {
+        SCHEDULING_ONLY_RAN_LOCALLY.store(true, Ordering::Release);
+        Box::pin(async move { Ok(self.0) })
+    }
+}
+
+/// `tasks.execution.enabled = false` 是进程能力声明而不是负载偏好：没有可达的 execution
+/// peer 时框架必须落成终态 NoExecutor，绝不能在这个进程上偷偷跑一次业务 handler。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scheduling_only_process_never_executes_a_normal_task_locally() {
+    let scheduler = start_scheduler(&[]).await;
+    let service = scheduler.state::<TaskService>().expect("TaskService state");
+
+    let handle = SchedulingOnlyTask(7)
+        .submit(&service, TaskOptions::new(64).unwrap())
+        .await
+        .expect("submit accepted");
+    let outcome = handle.result().await.expect("result available");
+
+    assert_eq!(
+        outcome.as_ref(),
+        &TaskOutcome::Failed(TaskFailure::NoExecutor),
+        "unexpected outcome: {outcome:?}"
+    );
+    assert!(!SCHEDULING_ONLY_RAN_LOCALLY.load(Ordering::Acquire));
 
     scheduler.shutdown().await.expect("scheduler shutdown");
 }

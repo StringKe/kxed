@@ -4,6 +4,8 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 
+mod delivery;
+
 pub const MAX_PAYLOAD: usize = 64 * 1024;
 pub const MAX_METADATA: usize = 2 * 1024;
 pub const APP_INBOUND: usize = 256;
@@ -13,6 +15,9 @@ pub const ASK_SLOTS: usize = 1024;
 pub const ACK_SLOTS: usize = 1024;
 pub(crate) const FABRIC_TASK_SLOTS: usize = 1024;
 pub(crate) const HANDSHAKE_SLOTS: usize = 256;
+/// 每 session 的 ask handler 并发上限。31 个远端 peer × 24 = 744 < ASK_SLOTS，
+/// 余下的额度留给本机 `Dest::Local` ask 与突发。
+pub(crate) const SESSION_ASK_HANDLERS: usize = 24;
 pub(crate) const TASK_FAILURE_MESSAGES: usize = 64;
 pub(crate) const TASK_FAILURE_MESSAGE_BYTES: usize = 512;
 pub const CTRL_Q: usize = 32;
@@ -52,7 +57,10 @@ pub const KIND_RESIDENT_CALL: u16 = 26;
 pub const KIND_RESIDENT_NOTIFY: u16 = 27;
 pub const KIND_RESIDENT_RELEASE: u16 = 28;
 pub const KIND_LIVEWIRE: u16 = 29;
-/// 26-29 已分给 Resident（26-28）与 Livewire（29），KIND_RESERVED 用完后只剩 30 空闲；
+/// 放置视图指纹的定向推送：mesh 每 tick 在 TCP session 上把本机 digest 推给每个 peer，
+/// 让 agreement 只数「一个 TTL 内经 TCP 证实过」的对端，而不是 gossip 缓存副本。
+pub const KIND_PLACEMENT_VIEW: u16 = 30;
+/// 30 已被 KIND_PLACEMENT_VIEW 占用，KIND_RESERVED 之前不再有空位；
 /// 下一个需要 wire kind 的能力要么复用某个已有 kind 的 op 判别式，要么提升 KIND_RESERVED（wire 不兼容改动）。
 pub const KIND_RESERVED: u16 = 31;
 #[doc(hidden)]
@@ -288,6 +296,13 @@ pub const fn is_presence_control_kind(kind: u16) -> bool {
         kind,
         KIND_PRESENCE_PUT | KIND_PRESENCE_EVICT | KIND_PRESENCE_SYNC
     )
+}
+
+/// 扇出类应用帧：一次调用对每个活成员各占一条 session 出站信用，
+/// 必须给点对点的控制面与业务调用留下不被它们耗尽的地板。
+#[doc(hidden)]
+pub const fn is_bulk_fanout_kind(kind: u16) -> bool {
+    matches!(kind, KIND_BROADCAST | KIND_BROADCAST_EVENT | KIND_EVENT)
 }
 
 /// 决定 metadata 分段是否允许附着在这个 kind 上。故意不拓宽

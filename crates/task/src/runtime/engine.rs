@@ -28,7 +28,8 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
         futures_util::stream::FuturesUnordered::<TaskFuture<'static, ()>>::new();
     let mut promotion: Option<TaskFuture<'static, PromotionDone>> = None;
     let mut promoting: Option<Arc<Entry>> = None;
-    let mut cron_admission: Option<TaskFuture<'static, CronAdmissionDone>> = None;
+    let mut cron_admissions =
+        futures_util::stream::FuturesUnordered::<TaskFuture<'static, CronAdmissionDone>>::new();
     let mut next_announce = Instant::now() + CRON_ANNOUNCE_INTERVAL;
     loop {
         let now = Instant::now();
@@ -43,7 +44,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                 shared.cancel(&entry);
             }
             promotion.take();
-            cron_admission.take();
+            cron_admissions.clear();
             shared.cancel_all();
             workers.clear();
             linked.clear();
@@ -63,20 +64,27 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                 promotion = Some(promote(entry, work, shared.ready_pool.clone()));
             }
         }
-        if cron_admission.is_none() && shared.external_open.load(Ordering::Acquire) {
-            let mut handoffs = Vec::new();
-            let due = shared.cron.take_due_owned(
-                now,
-                shared.cron_placement.as_ref(),
-                &shared.settings,
-                &shared.metrics,
-                &mut handoffs,
-            );
-            for intent in handoffs {
-                cron_handoffs.push(send_handoff(shared.clone(), intent));
-            }
-            if let Some(pending) = due {
-                cron_admission = Some(Box::pin(admit_occurrence(shared.clone(), pending)));
+        let cron_budget = shared
+            .settings
+            .cron_scan_limit
+            .saturating_sub(cron_admissions.len());
+        if shared.external_open.load(Ordering::Acquire) {
+            if cron_budget > 0 {
+                let mut handoffs = Vec::new();
+                let due = shared.cron.take_due_owned(
+                    now,
+                    shared.cron_placement.as_ref(),
+                    &shared.settings,
+                    &shared.metrics,
+                    &mut handoffs,
+                    cron_budget,
+                );
+                for intent in handoffs {
+                    cron_handoffs.push(send_handoff(shared.clone(), intent));
+                }
+                for pending in due {
+                    cron_admissions.push(Box::pin(admit_occurrence(shared.clone(), pending)));
+                }
             }
             if now >= next_announce {
                 next_announce = now + CRON_ANNOUNCE_INTERVAL;
@@ -132,7 +140,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             break;
         }
         let timer = [
-            shared.next_timer(promotion.is_none(), cron_admission.is_none()),
+            shared.next_timer(promotion.is_none(), cron_admissions.is_empty()),
             Some(next_announce),
         ]
         .into_iter()
@@ -150,9 +158,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                 promoting = None;
                 finish_promotion(&shared, done);
             }
-            _ = next_cron_admission(&mut cron_admission) => {
-                cron_admission.take();
-            }
+            _ = next_cron_admission(&mut cron_admissions) => {}
             _ = next_cron_handoff(&mut cron_handoffs) => {},
             _ = wait_timer(timer) => {},
             _ = shared.notify.notified() => {},
@@ -267,12 +273,18 @@ async fn next_promotion(
     }
 }
 
+/// 同一条 record 的 `admitting` 门保证它同时只有一个在飞 occurrence，
+/// 跨 record 并发不共享可变状态，因此这里可以有界并发而不是单槽串行。
 async fn next_cron_admission(
-    admission: &mut Option<TaskFuture<'static, CronAdmissionDone>>,
-) -> CronAdmissionDone {
-    match admission {
-        Some(future) => future.await,
-        None => pending().await,
+    admissions: &mut futures_util::stream::FuturesUnordered<TaskFuture<'static, CronAdmissionDone>>,
+) {
+    if admissions.is_empty() {
+        pending().await
+    } else {
+        admissions
+            .next()
+            .await
+            .expect("cron admission set is non-empty");
     }
 }
 

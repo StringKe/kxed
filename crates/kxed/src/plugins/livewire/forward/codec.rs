@@ -2,6 +2,7 @@
 //! 在接收节点重建出与发送侧逐字节相同的 source key。
 
 use super::wire::ForwardWireError;
+use crate::runtime::metrics::livewire::LivewireMetrics;
 
 /// Effect 的 wire 形状是 kind 标签的扁平 map（engine 侧自定义 Serialize）。
 /// 接收侧按标签重建 Effect：保留字标签对应既有变体，其余按 Custom 处理。
@@ -61,35 +62,56 @@ pub(crate) fn effect_from_value(
 pub(crate) fn assets_from_descriptors(
     runtime: &kxed_livewire::LivewireRuntime,
     descriptors: &[kxed_livewire::AssetDescriptor],
+    metrics: &LivewireMetrics,
 ) -> kxed_livewire::Assets {
     use kxed_livewire::{AssetDescriptor, Script, Style};
     let mut assets = kxed_livewire::Assets::default();
     for descriptor in descriptors {
         match descriptor {
-            AssetDescriptor::Style { key, source } => {
-                if let Some(source) = rebuild_source(runtime, key, source) {
-                    assets = assets.styles([Style { source }]);
-                }
-            }
+            AssetDescriptor::Style { key, source } => match rebuild_source(runtime, key, source) {
+                Some(source) => assets = assets.styles([Style { source }]),
+                None => report_dropped(key, source, metrics),
+            },
             AssetDescriptor::Script {
                 key,
                 source,
                 defer,
                 module,
                 order,
-            } => {
-                if let Some(source) = rebuild_source(runtime, key, source) {
+            } => match rebuild_source(runtime, key, source) {
+                Some(source) => {
                     assets = assets.scripts([Script {
                         source,
                         defer: *defer,
                         module: *module,
                         order: *order,
-                    }]);
+                    }])
                 }
-            }
+                None => report_dropped(key, source, metrics),
+            },
         }
     }
     assets
+}
+
+/// 丢弃是静默的功能降级：morph 照常投递，页面却少了它依赖的样式或脚本。
+/// 日志给出资产 key 与逻辑路径用于定位，计数器让这类降级在 /metrics 上可告警。
+fn report_dropped(
+    key: &str,
+    source: &kxed_livewire::AssetDescriptorSource,
+    metrics: &LivewireMetrics,
+) {
+    metrics.record_asset_dropped();
+    let logical = match source {
+        kxed_livewire::AssetDescriptorSource::File { url } => url.as_str(),
+        _ => "",
+    };
+    tracing::warn!(
+        target: "kxed::livewire",
+        asset = %key,
+        logical_path = %logical,
+        "relayed livewire asset is missing from the local registry and was dropped"
+    );
 }
 
 fn rebuild_source(

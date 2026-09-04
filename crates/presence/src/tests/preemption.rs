@@ -4,6 +4,7 @@ async fn newer_bind_preempts_a_canonical_owner_whose_clock_runs_ahead() {
         boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
     let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
     tokio::time::timeout(Duration::from_secs(10), async {
         while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
@@ -90,4 +91,102 @@ fn sequence_one_hour_ahead() -> u64 {
         .as_millis() as u64;
     (millis + 60 * 60 * 1000) << 16
 }
+
+#[tokio::test]
+async fn single_connection_gate_closes_the_superseded_connection_in_the_same_process() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::new(fabric.clone());
+    presence.set_single_connection(true);
+    let uid = Uid(Bytes::from_static(b"single-login-local"));
+
+    let first = presence.conns.alloc();
+    let (first_sender, mut first_receiver) = mpsc::channel(4);
+    presence
+        .bind_user(uid.clone(), first, first_sender)
+        .expect("first bind");
+    let second = presence.conns.alloc();
+    let (second_sender, mut second_receiver) = mpsc::channel(4);
+    presence
+        .bind_user(uid.clone(), second, second_sender)
+        .expect("second bind");
+
+    // 被抢占的连接必须真的关闭，而不是留着一条静默的 sink。
+    assert_eq!(first_receiver.recv().await, None);
+    assert_eq!(presence.conns.uid_count(), 1);
+    let pushed = ClientFrame::Bytes(Bytes::from_static(b"only-the-newest"));
+    presence.deliver_local(&uid, pushed.clone()).unwrap();
+    assert_eq!(second_receiver.recv().await, Some(pushed));
+
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn single_connection_gate_closes_the_older_connection_on_another_process() {
+    let (a_fabric, a_presence, _) =
+        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+    b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    b_config.placement_quorum = 2;
+    let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
+    a_presence.set_single_connection(true);
+    b_presence.set_single_connection(true);
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Fabric pair did not converge");
+
+    let uid = Uid(Bytes::from_static(b"single-login-cluster"));
+    let old = a_presence.conns.alloc();
+    let (old_sender, mut old_receiver) = mpsc::channel(4);
+    a_presence
+        .bind_user(uid.clone(), old, old_sender)
+        .expect("old connection bind");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while b_fabric
+            .presence()
+            .get_owner(&uid, a_fabric.local_id())
+            .is_none()
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("old connection never became canonical on the new node");
+
+    let fresh = b_presence.conns.alloc();
+    let (fresh_sender, mut fresh_receiver) = mpsc::channel(4);
+    b_presence
+        .bind_user(uid.clone(), fresh, fresh_sender)
+        .expect("new connection bind");
+
+    // 抢占指令走既有 KIND_PRESENCE_PUT 广播，旧连接所在进程收到后主动关闭它。
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(10), old_receiver.recv())
+            .await
+            .expect("old connection was never closed"),
+        None
+    );
+    assert_eq!(a_presence.conns.uid_count(), 0);
+
+    let pushed = ClientFrame::Bytes(Bytes::from_static(b"after-single-login"));
+    b_presence
+        .push_bytes(&uid, pushed.encode().unwrap())
+        .expect("push to the surviving connection");
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), fresh_receiver.recv())
+            .await
+            .unwrap(),
+        Some(pushed)
+    );
+
+    a_presence.shutdown().await.unwrap();
+    b_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
+}
+
 use super::*;

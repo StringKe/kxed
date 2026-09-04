@@ -13,12 +13,26 @@ const SECOND_SHIFT: u32 = 32;
 /// 更早的节点接管」直接产生比前任更小的 fence。
 pub(crate) struct FenceSource {
     high_water: AtomicU64,
+    /// 墙钟落在已知 fence 秒基数之后的累计次数与最大偏斜秒数。fence 的跨节点
+    /// 单调性依赖「集群时钟偏斜小于一个 takeover window」这条外部前提，代码无
+    /// 法修正它，但偏斜必须可观测：它一旦发生，业务的乐观锁会持续拒绝新 owner。
+    skew_total: AtomicU64,
+    skew_max_secs: AtomicU64,
+}
+
+/// fence 与墙钟的偏斜快照，单位秒。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FenceSkew {
+    pub(crate) total: u64,
+    pub(crate) max_secs: u64,
 }
 
 impl FenceSource {
     pub(crate) fn new() -> Self {
         Self {
             high_water: AtomicU64::new(0),
+            skew_total: AtomicU64::new(0),
+            skew_max_secs: AtomicU64::new(0),
         }
     }
 
@@ -36,7 +50,10 @@ impl FenceSource {
                 Ordering::AcqRel,
                 Ordering::Acquire,
             ) {
-                Ok(_) => return candidate,
+                Ok(_) => {
+                    self.record_skew(candidate);
+                    return candidate;
+                }
                 Err(current) => observed = current,
             }
         }
@@ -47,6 +64,30 @@ impl FenceSource {
     /// 前任把自己的低位序列告诉接管方。
     pub(crate) fn observe(&self, fence: u64) {
         self.high_water.fetch_max(fence, Ordering::AcqRel);
+        self.record_skew(fence);
+    }
+
+    pub(crate) fn skew(&self) -> FenceSkew {
+        FenceSkew {
+            total: self.skew_total.load(Ordering::Relaxed),
+            max_secs: self.skew_max_secs.load(Ordering::Relaxed),
+        }
+    }
+
+    /// 判据只用本机拿得到的两个量：一个已知 fence 的秒基数与本机当前墙钟。
+    /// 判定逻辑一律不变——接管仍按 takeover window 放行，这里只上报。
+    fn record_skew(&self, fence: u64) {
+        let behind = (fence >> SECOND_SHIFT).saturating_sub(unix_secs());
+        if behind == 0 {
+            return;
+        }
+        self.skew_total.fetch_add(1, Ordering::Relaxed);
+        if behind > self.skew_max_secs.fetch_max(behind, Ordering::AcqRel) {
+            tracing::warn!(
+                behind_secs = behind,
+                "local wall clock trails a known resident fence; fence monotonicity now depends on the observed high water alone"
+            );
+        }
     }
 
     /// 回给接管方的高水位：本进程已经发放过的最大 fence。
@@ -90,6 +131,33 @@ mod tests {
         let taken_over = source.next();
         assert!(taken_over > predecessor);
         assert!(taken_over > issued);
+    }
+
+    /// 时钟偏斜无法在代码里修正（fence 合同把「偏斜小于一个 takeover window」
+    /// 列为外部前提），但本机墙钟落后于一个已知 fence 时必须留下证据。
+    #[test]
+    fn a_predecessor_fence_from_the_future_is_reported_as_clock_skew() {
+        let source = FenceSource::new();
+        source.next();
+        assert_eq!(source.skew(), FenceSkew::default());
+
+        let ahead = (unix_secs() + 3_600) << SECOND_SHIFT;
+        source.observe(ahead);
+        let skew = source.skew();
+        assert_eq!(skew.total, 1);
+        assert!(skew.max_secs >= 3_599, "{skew:?}");
+
+        // 吸收之后本机发放的 fence 仍带着对方的秒基数，偏斜继续被计入。
+        assert!(source.next() > ahead);
+        assert_eq!(source.skew().total, 2);
+    }
+
+    #[test]
+    fn a_predecessor_fence_from_the_past_is_not_skew() {
+        let source = FenceSource::new();
+        let issued = source.next();
+        source.observe(issued.saturating_sub(1 << SECOND_SHIFT));
+        assert_eq!(source.skew(), FenceSkew::default());
     }
 
     #[test]

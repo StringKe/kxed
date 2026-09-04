@@ -1,3 +1,5 @@
+mod rooms;
+
 use crate::protocol::{self, http, Options};
 use crate::support;
 use anyhow::{bail, ensure, Context, Result};
@@ -83,13 +85,14 @@ fn run_full_backend(binary: &Path) -> Result<()> {
             wait_for_cron: true,
         })?;
         ensure_running(&mut process, "full-backend")?;
+        rooms::check()?;
         assert_single_node_metrics()?;
         assert_tcp_bound(7900)?;
         assert_udp_bound(7901)?;
         stop_cleanly(&mut process, Duration::from_secs(20))
     })();
     finish_process_result(&mut process, &log, result)?;
-    println!("PASS: full-backend defaults, N=1 Fabric and SIGTERM exit 0");
+    println!("PASS: full-backend defaults, N=1 Fabric, Resident tick with affine settlement and SIGTERM exit 0");
     Ok(())
 }
 

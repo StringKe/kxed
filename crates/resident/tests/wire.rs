@@ -40,6 +40,7 @@ fn call_reply_variants_round_trip() {
         ResidentCallReply::TooLarge,
         ResidentCallReply::Codec,
         ResidentCallReply::Panic,
+        ResidentCallReply::Timeout,
     ];
     for variant in variants {
         let encoded = encode_bounded(&variant, WIRE_MAX_PAYLOAD).expect("fits");

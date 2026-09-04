@@ -1,4 +1,5 @@
 use super::*;
+use crate::health::{HealthGate, HealthVerdict};
 use kxed_core::plugin::{PluginManager, PluginPhase};
 use kxed_core::ConfigLoader;
 
@@ -77,6 +78,8 @@ fn resource_amplifying_configuration_is_rejected() {
         ("redis.pool_size", 257_u64),
         ("redis.command_timeout_ms", 300_001),
         ("redis.health_check_interval_secs", 86_401),
+        ("redis.health_failure_threshold", 0),
+        ("redis.health_failure_threshold", 101),
         ("redis.max_command_buffer_len", 65_537),
         ("redis.reconnect_min_delay_ms", 0),
         ("redis.reconnect_max_delay_ms", 300_001),
@@ -132,4 +135,96 @@ async fn invalid_url_failure_never_exposes_redis_credentials() {
             ..
         }
     ));
+}
+
+#[test]
+fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_the_url() {
+    let repository = ConfigLoader::testing()
+        .with_override("redis.url", "redis://localhost:6379")
+        .unwrap()
+        .load()
+        .unwrap();
+    assert_eq!(
+        repository
+            .section::<RedisConfig>()
+            .unwrap()
+            .health_failure_threshold,
+        3
+    );
+
+    let overridden = ConfigLoader::testing()
+        .with_override("redis.url", "redis://localhost:6379")
+        .unwrap()
+        .with_override("redis.health_failure_threshold", 7)
+        .unwrap()
+        .load()
+        .unwrap();
+    assert_eq!(
+        overridden
+            .section::<RedisConfig>()
+            .unwrap()
+            .health_failure_threshold,
+        7
+    );
+
+    let rejected = ConfigLoader::testing()
+        .with_override("redis.url", "redis://alice:super-secret@localhost:6379")
+        .unwrap()
+        .with_override("redis.health_failure_threshold", 101)
+        .unwrap()
+        .load()
+        .unwrap();
+    let message = rejected
+        .section::<RedisConfig>()
+        .err()
+        .expect("out of range threshold must fail")
+        .to_string();
+    assert!(message.contains("health_failure_threshold"), "{message}");
+    assert!(!message.contains("super-secret"), "{message}");
+}
+
+#[test]
+fn health_degrades_only_after_consecutive_failures_and_recovers_on_one_success() {
+    let mut gate = HealthGate::new(3);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), Some(HealthVerdict::NotReady));
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(true), Some(HealthVerdict::Ready));
+
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(true), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), Some(HealthVerdict::NotReady));
+}
+
+#[cfg(feature = "replicas")]
+#[test]
+fn replica_read_preference_is_configurable_and_fails_closed_on_conflicts() {
+    let repository = ConfigLoader::testing()
+        .with_override("redis.url", "redis-cluster://localhost:6379")
+        .unwrap()
+        .with_override("redis.replica.lazy_connections", false)
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = repository.section::<RedisConfig>().unwrap();
+    assert!(!config.replica.lazy_connections);
+    assert!(config.build_pool().is_ok());
+
+    let conflicting = ConfigLoader::testing()
+        .with_override("redis.url", "redis-cluster://localhost:6379")
+        .unwrap()
+        .with_override("redis.replica.primary_fallback", false)
+        .unwrap()
+        .load()
+        .unwrap();
+    let message = conflicting
+        .section::<RedisConfig>()
+        .err()
+        .expect("ignoring reconnection errors without primary fallback must fail")
+        .to_string();
+    assert!(message.contains("primary_fallback"), "{message}");
 }

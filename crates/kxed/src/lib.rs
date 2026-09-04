@@ -66,11 +66,13 @@ pub use kxed_macros::{dispatch, event, local, on};
 #[doc(hidden)]
 pub use kxed_resident::erased_resident;
 pub use kxed_resident::{
-    resident, DeactivateReason, Resident, ResidentCallError, ResidentCapability, ResidentCtx,
-    ResidentError, ResidentFuture, ResidentId, ResidentIdError, ResidentIdentity,
-    ResidentMetricsSnapshot, ResidentPlugin, ResidentRef, ResidentRegistrationError,
-    ResidentService, ResidentSettings, ResidentSettingsError, IDLE_TIMEOUT_UNSET,
-    MAX_RESIDENT_CALL_TIMEOUT, MAX_RESIDENT_CLAIM_GRACE, MAX_RESIDENT_DEACTIVATE_TIMEOUT,
+    resident, DeactivateReason, OwnershipToken, PlacementMetricsSnapshot, PlacementWatch, Resident,
+    ResidentCallError, ResidentCallRetry, ResidentCapability, ResidentCtx, ResidentError,
+    ResidentFuture, ResidentId, ResidentIdError, ResidentIdentity, ResidentMetricsSnapshot,
+    ResidentPlugin, ResidentRef, ResidentRegistrationError, ResidentService, ResidentSettings,
+    ResidentSettingsError, IDLE_TIMEOUT_UNSET, MAX_RESIDENT_CALL_ATTEMPTS,
+    MAX_RESIDENT_CALL_INITIAL_BACKOFF, MAX_RESIDENT_CALL_MAX_BACKOFF, MAX_RESIDENT_CALL_TIMEOUT,
+    MAX_RESIDENT_CLAIM_CONCURRENCY, MAX_RESIDENT_CLAIM_GRACE, MAX_RESIDENT_DEACTIVATE_TIMEOUT,
     MAX_RESIDENT_IDLE_TIMEOUT, MAX_RESIDENT_ID_BUDGET, MAX_RESIDENT_ID_BYTES,
     MAX_RESIDENT_INSTANCES, MAX_RESIDENT_LEASE_TICK, MAX_RESIDENT_LEASE_TTL, MAX_RESIDENT_MAILBOX,
     MAX_RESIDENT_REDIRECTS, MAX_RESIDENT_RELEASE_TIMEOUT,
@@ -82,10 +84,11 @@ pub use kxed_task::{
     CronLookupError, CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronReadError,
     CronSchedule, CronScheduleError, CronScheduleId, IdempotencyKey, InstanceTrigger, MapContext,
     MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, ReduceContext, ResultReadError,
-    RetryPolicy, RetryableFailure, TaskContext, TaskDeclaration, TaskFailure, TaskFuture,
-    TaskHandle, TaskId, TaskLookupError, TaskMode, TaskOptions, TaskOptionsError, TaskOrigin,
-    TaskOutcome, TaskRegistrationError, TaskRegistryError, TaskService, TaskServiceError,
-    TaskSettings, TaskSpec, TaskStatus, TaskStatusError, TaskSubmitError, Tasks,
+    RetryPolicy, RetryableFailure, TaskAffinity, TaskContext, TaskDeclaration, TaskFailure,
+    TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode, TaskOptions, TaskOptionsError,
+    TaskOrigin, TaskOutcome, TaskRegistrationError, TaskRegistryError, TaskService,
+    TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskStatusError, TaskSubmitError, Tasks,
+    MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
 };
 #[cfg(test)]
 use plugin::Plugin;
@@ -115,6 +118,7 @@ mod topic;
 
 pub use api::{AppErr, JobCtx, Result};
 pub use app::{App, Running};
+pub use assembly::MAX_TCP_FRAME_LEN;
 pub use connection::ConnCtx;
 pub(crate) use connection::{
     create_connection, validate_binary_frame, ConnInner, ConnectionOwnerGuard,
@@ -135,10 +139,11 @@ pub(crate) use jobs::check_kind_collision;
 pub(crate) use mailbox::app_error_from_ask;
 pub use mailbox::{
     dispatch_deadline, dispatch_error_from_reject, dispatch_local_until, dispatch_remote,
-    dispatch_remote_until, dispatch_remote_until_detailed, dispatch_route, DispatchCall,
-    DispatchFut, DispatchReg, DispatchRemoteError, DispatchReply, DispatchRoute,
+    dispatch_remote_until, dispatch_remote_until_detailed, dispatch_request_bytes, dispatch_route,
+    DispatchCall, DispatchFut, DispatchReg, DispatchRemoteError, DispatchReply, DispatchRequest,
+    DispatchRoute,
 };
-pub(crate) use mailbox::{AppMailbox, HandlerSlot};
+pub(crate) use mailbox::{render_dispatch_metrics, AppMailbox, HandlerSlot};
 pub use map_reduce::{
     MapReduce, MapReduceCancel, MapReduceError, MapReduceRun, Mapper, MapperFuture,
     MAX_MAP_REDUCE_DEADLINE_LIMIT,
@@ -206,6 +211,7 @@ mod tests {
     include!("tests/mailbox.rs");
     include!("tests/dispatch.rs");
     include!("tests/limits.rs");
+    include!("tests/fanout_budget.rs");
     include!("tests/jobs.rs");
     include!("tests/events.rs");
     include!("tests/config.rs");

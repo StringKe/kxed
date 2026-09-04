@@ -1,8 +1,9 @@
 use kxed_core::plugin::PluginManager;
 use kxed_core::{execution_origin, ExecutionOrigin};
 use kxed_event::{
-    event_json_result, postcard_from, Bytes, EncodedEvent, Event, EventCodecReg, EventJsonError,
-    EventOn, EventOnOutcome, EventPlugin, EventService, Events, OnFut, Reject,
+    encode_event_frame, event_json_result, postcard_from, Bytes, EncodedEvent, Event,
+    EventCodecReg, EventJsonError, EventOn, EventOnOutcome, EventPlugin, EventService, Events,
+    OnFut, Reject,
 };
 use kxed_fabric::{
     tcp_pair, AskHandlerError, CountingHandler, Envelope, MailboxHandler, KIND_EVENT,
@@ -44,6 +45,7 @@ struct Probe {
 impl Event for Probe {
     const IDENTITY: &'static str = "capability::Probe";
     const KIND: &'static str = "Probe";
+    const VERSION: u32 = 3;
 }
 
 fn probe_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
@@ -77,6 +79,7 @@ fn probe_on(bytes: Bytes) -> OnFut {
 kxed_event::__inventory::submit! {
     EventCodecReg {
         identity: Probe::IDENTITY,
+        version: Probe::VERSION,
         codec: kxed_event::__event_codec(Probe::IDENTITY),
         json: probe_json,
     }
@@ -85,6 +88,7 @@ kxed_event::__inventory::submit! {
 kxed_event::__inventory::submit! {
     EventOn {
         identity: Probe::IDENTITY,
+        version: Probe::VERSION,
         call: probe_on,
     }
 }
@@ -105,6 +109,7 @@ impl Serialize for CountedEvent {
 impl Event for CountedEvent {
     const IDENTITY: &'static str = "capability::CountedEvent";
     const KIND: &'static str = "CountedEvent";
+    const VERSION: u32 = 1;
 }
 
 #[test]
@@ -156,9 +161,13 @@ async fn plugin_gates_admission_isolates_handlers_and_drains_accepted_work() {
     Probe { value: 1 }.emit().unwrap();
     wait_handled(1).await;
 
-    service
-        .accept(Probe::IDENTITY, Bytes::from_static(&[0xff]))
-        .unwrap();
+    let undecodable = encode_event_frame(
+        Probe::IDENTITY,
+        Probe::VERSION,
+        &Bytes::from_static(&[0xff]),
+    )
+    .unwrap();
+    service.accept(Probe::IDENTITY, undecodable).unwrap();
     wait_metric(|| service.metrics().decode_reject_total == 1).await;
     Probe { value: 7 }.emit().unwrap();
     wait_metric(|| service.metrics().panic_total == 1).await;
@@ -167,7 +176,9 @@ async fn plugin_gates_admission_isolates_handlers_and_drains_accepted_work() {
 
     Probe { value: 99 }.emit().unwrap();
     manager.begin_shutdown();
-    assert_eq!(service.emit(CountedEvent(3)), Err(Reject::Closed));
+    // drain 窗口内 emit 必须仍然成立：begin_shutdown 只翻 draining 与
+    // not_ready_soft，而 not_ready_soft 只表达 readiness，不关能力准入。
+    service.emit(CountedEvent(3)).unwrap();
     manager.shutdown().await.unwrap();
 
     assert_eq!(HANDLED.load(Ordering::Relaxed), 3);

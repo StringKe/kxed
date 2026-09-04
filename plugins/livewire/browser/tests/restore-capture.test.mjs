@@ -74,6 +74,17 @@ test('setPath matches the shared field-store path vectors', () => {
   }
 })
 
+test('setPath rejects the shared over-limit path vectors without touching the store', () => {
+  const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../../tests/fixtures/field-store-paths.json', import.meta.url)), 'utf8'))
+  for (const entry of fixture.rejected) {
+    const store = JSON.parse(JSON.stringify(entry.store))
+    const started = Date.now()
+    assert.equal(setPath(store, entry.path, 'x'), store, `${entry.name} must return the store untouched`)
+    assert.deepEqual(store, entry.store, `${entry.name} must not change the store`)
+    assert.ok(Date.now() - started < 1000, `${entry.name} must be rejected before any growth`)
+  }
+})
+
 test('setPath keeps the rust terminal and container semantics', () => {
   let store = setPath({}, 'name', 'alice')
   assert.deepEqual(store, { name: 'alice' })

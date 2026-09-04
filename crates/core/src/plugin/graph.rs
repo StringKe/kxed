@@ -117,6 +117,18 @@ impl PluginRegistry {
     pub(crate) fn ids(&self) -> Vec<PluginId> {
         self.entries.iter().map(|entry| entry.id).collect()
     }
+
+    /// 给整批条目补软顺序边：`ordered_after` 只要求被引用的 plugin 已注册，
+    /// 缺席时不成边，因此对空 registry 与未注册的 id 都是无操作。
+    pub(crate) fn add_ordered_after(&mut self, after: &[PluginId]) {
+        for entry in &mut self.entries {
+            for id in after {
+                if *id != entry.id && !entry.ordered_after.contains(id) {
+                    entry.ordered_after.push(*id);
+                }
+            }
+        }
+    }
 }
 
 pub(crate) fn resolve_graph(plugins: &[RegisteredPlugin]) -> PluginResult<Vec<usize>> {

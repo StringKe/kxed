@@ -51,3 +51,21 @@ fn coerced_values_do_not_disable_validation_errors() {
     let error = repository.section::<ToggleConfig>().unwrap_err();
     assert!(error.to_string().contains("toggle"), "{error}");
 }
+
+/// 拼错第一段的配置不属于任何 schema，section 内部的 unknown-field fail-closed 看不见它。
+#[test]
+fn namespaces_without_a_schema_owner_are_reported() {
+    let repository = ConfigLoader::testing()
+        .with_override("toggle.enabled", true)
+        .unwrap()
+        .with_override("servr.http.bind", "0.0.0.0:1")
+        .unwrap()
+        .load()
+        .unwrap();
+
+    repository.section::<ToggleConfig>().unwrap();
+    let unclaimed = repository.unclaimed_namespaces();
+
+    assert!(unclaimed.contains(&"servr".to_string()), "{unclaimed:?}");
+    assert!(!unclaimed.contains(&"toggle".to_string()), "{unclaimed:?}");
+}

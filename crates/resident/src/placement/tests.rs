@@ -1,3 +1,7 @@
+mod commit;
+mod departures;
+mod lease;
+
 use super::*;
 use kxed_fabric::placement::key_digest;
 
@@ -16,7 +20,7 @@ impl PlacementState {
     pub(crate) fn fixed_foreign(local: NodeId, target: NodeId) -> Self {
         let now = Instant::now();
         let bootstrap = PlacementView::bootstrap(local, now);
-        let view = PlacementView::build(local, &bootstrap, &[(target, 1)], false, now);
+        let view = PlacementView::build(local, &bootstrap, &[(target, 1)], false, now, now);
         let lease = PlacementLease::new(now);
         lease.refresh(now, Duration::from_secs(3600));
         Self {
@@ -31,6 +35,7 @@ impl PlacementState {
             quiet_since: parking_lot::Mutex::new(now),
             lease_generation: AtomicU64::new(0),
             primed_notify: tokio::sync::Notify::new(),
+            epoch_tx: tokio::sync::watch::channel(0).0,
         }
     }
 
@@ -41,7 +46,7 @@ impl PlacementState {
         // 必须相对「真正的上一份视图」构建，而不是每次都相对一个新
         // bootstrap——否则连续两次调用各自算出 epoch = 1，`verified_epoch`
         // 记忆化会把第二次调用误判成命中同一个 epoch。
-        let view = PlacementView::build(local, &self.view(), &[(candidate, 1)], false, now);
+        let view = PlacementView::build(local, &self.view(), &[(candidate, 1)], false, now, now);
         self.publish(view);
         self.refresh_lease(now, Duration::from_secs(3600));
     }
@@ -53,8 +58,8 @@ fn build_is_deterministic_and_order_independent() {
     let now = Instant::now();
     let ascending = [(node(1), 1), (node(2), 1), (node(3), 1)];
     let shuffled = [(node(3), 1), (node(1), 1), (node(2), 1)];
-    let a = PlacementView::build(node(1), &previous, &ascending, false, now);
-    let b = PlacementView::build(node(1), &previous, &shuffled, false, now);
+    let a = PlacementView::build(node(1), &previous, &ascending, false, now, now);
+    let b = PlacementView::build(node(1), &previous, &shuffled, false, now, now);
     assert_eq!(a.digest(), b.digest());
     let key = digest("room-1");
     assert_eq!(hrw_winner(key, a.nodes()), hrw_winner(key, b.nodes()));
@@ -70,8 +75,16 @@ fn generation_change_bumps_digest_but_not_hrw_owner() {
         &[(node(1), 1), (node(2), 1)],
         false,
         now,
+        now,
     );
-    let after = PlacementView::build(node(1), &before, &[(node(1), 2), (node(2), 1)], false, now);
+    let after = PlacementView::build(
+        node(1),
+        &before,
+        &[(node(1), 2), (node(2), 1)],
+        false,
+        now,
+        now,
+    );
     assert_ne!(before.digest(), after.digest());
     assert_ne!(before.epoch(), after.epoch());
     let key = digest("room-1");
@@ -86,8 +99,8 @@ fn unchanged_candidates_do_not_advance_epoch() {
     let previous = PlacementView::bootstrap(node(1), Instant::now());
     let now = Instant::now();
     let candidates = [(node(1), 1), (node(2), 1)];
-    let first = PlacementView::build(node(1), &previous, &candidates, false, now);
-    let second = PlacementView::build(node(1), &first, &candidates, false, now);
+    let first = PlacementView::build(node(1), &previous, &candidates, false, now, now);
+    let second = PlacementView::build(node(1), &first, &candidates, false, now, now);
     assert_eq!(first.epoch(), second.epoch());
 }
 
@@ -103,6 +116,7 @@ fn verified_epoch_hit_skips_hrw_recheck() {
         &PlacementView::bootstrap(local, now),
         &[(node(2), 1), (node(3), 1)],
         false,
+        now,
         now,
     );
     state.publish(view);
@@ -125,6 +139,7 @@ fn view_change_invalidates_previously_verified_epoch() {
         &[(local, 1), (node(2), 1)],
         false,
         now,
+        now,
     );
     state.publish(owning);
     state.refresh_lease(now, Duration::from_secs(3));
@@ -137,7 +152,14 @@ fn view_change_invalidates_previously_verified_epoch() {
 
     // 视图变化，且新视图里 local 不再是候选，HRW 会在剩下的节点里选出一个
     // 新 owner——判定与选目标必须来自同一次快照，这里直接断言选中的节点。
-    let foreign = PlacementView::build(local, &owning, &[(node(2), 1), (node(3), 1)], false, now);
+    let foreign = PlacementView::build(
+        local,
+        &owning,
+        &[(node(2), 1), (node(3), 1)],
+        false,
+        now,
+        now,
+    );
     state.publish(foreign);
     assert_ne!(foreign.epoch(), owning.epoch());
     let expected = hrw_winner(key, &[node(2), node(3)]).expect("non-empty candidates");
@@ -158,13 +180,14 @@ fn degraded_rejects_cold_activation_but_not_an_already_verified_epoch() {
         &[(local, 1)],
         false,
         now,
+        now,
     );
     state.publish(owning);
     state.refresh_lease(now, Duration::from_secs(3));
     let key = digest("room-1");
     let verified_epoch = AtomicU64::new(owning.epoch());
 
-    let degraded = PlacementView::build(local, &owning, &[], true, now);
+    let degraded = PlacementView::build(local, &owning, &[], true, now, now);
     assert!(degraded.degraded());
     state.publish(degraded);
     assert_eq!(state.locate_new(&key, now), Locate::Degraded);
@@ -189,49 +212,20 @@ fn degraded_denies_re_verification_of_a_stale_epoch() {
         &[(local, 1), (node(2), 1)],
         false,
         now,
-    );
-    state.publish(owning);
-    state.refresh_lease(now, Duration::from_secs(3));
-    let key = digest("room-1");
-    let verified_epoch = AtomicU64::new(owning.epoch());
-
-    let bumped = PlacementView::build(local, &owning, &[(local, 1), (node(2), 2)], false, now);
-    let degraded = PlacementView::build(local, &bumped, &[], true, now);
-    assert_ne!(degraded.epoch(), owning.epoch());
-    state.publish(degraded);
-    assert_eq!(
-        state.locate_existing(&key, &verified_epoch, now),
-        Locate::Degraded
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn lease_expiry_denies_admit_for_new_and_existing() {
-    let local = node(1);
-    let now = Instant::now();
-    let state = PlacementState::clustered(local, now);
-    let owning = PlacementView::build(
-        local,
-        &PlacementView::bootstrap(local, now),
-        &[(local, 1)],
-        false,
         now,
     );
     state.publish(owning);
     state.refresh_lease(now, Duration::from_secs(3));
     let key = digest("room-1");
     let verified_epoch = AtomicU64::new(owning.epoch());
-    assert!(matches!(
-        state.locate_existing(&key, &verified_epoch, Instant::now()),
-        Locate::Local(_)
-    ));
 
-    tokio::time::advance(Duration::from_secs(4)).await;
-    let frozen_wakeup = Instant::now();
-    assert_eq!(state.locate_new(&key, frozen_wakeup), Locate::LeaseExpired);
+    let bumped = PlacementView::build(local, &owning, &[(local, 1), (node(2), 2)], false, now, now);
+    let degraded = PlacementView::build(local, &bumped, &[], true, now, now);
+    assert_ne!(degraded.epoch(), owning.epoch());
+    state.publish(degraded);
     assert_eq!(
-        state.locate_existing(&key, &verified_epoch, frozen_wakeup),
-        Locate::LeaseExpired
+        state.locate_existing(&key, &verified_epoch, now),
+        Locate::Degraded
     );
 }
 
@@ -241,10 +235,10 @@ fn since_reflects_the_instant_the_current_view_was_published() {
     let t0 = Instant::now();
     let bootstrap = PlacementView::bootstrap(local, t0);
     let t1 = t0 + Duration::from_millis(5);
-    let published = PlacementView::build(local, &bootstrap, &[(local, 1)], false, t1);
+    let published = PlacementView::build(local, &bootstrap, &[(local, 1)], false, t1, t1);
     assert_eq!(published.since(), t1);
     let t2 = t1 + Duration::from_millis(5);
-    let unchanged = PlacementView::build(local, &published, &[(local, 1)], false, t2);
+    let unchanged = PlacementView::build(local, &published, &[(local, 1)], false, t2, t2);
     assert_eq!(unchanged.since(), t1);
 }
 
@@ -253,16 +247,23 @@ fn left_at_tracks_departure_and_clears_on_return() {
     let local = node(1);
     let t0 = Instant::now();
     let previous = PlacementView::bootstrap(local, t0);
-    let with_peer = PlacementView::build(local, &previous, &[(local, 1), (node(2), 1)], false, t0);
+    let with_peer =
+        PlacementView::build(local, &previous, &[(local, 1), (node(2), 1)], false, t0, t0);
     assert_eq!(with_peer.left_at(node(2)), None);
 
     let t1 = t0 + Duration::from_millis(10);
-    let without_peer = PlacementView::build(local, &with_peer, &[(local, 1)], false, t1);
+    let without_peer = PlacementView::build(local, &with_peer, &[(local, 1)], false, t1, t1);
     assert_eq!(without_peer.left_at(node(2)), Some(t1));
 
     let t2 = t1 + Duration::from_millis(10);
-    let rejoined =
-        PlacementView::build(local, &without_peer, &[(local, 1), (node(2), 1)], false, t2);
+    let rejoined = PlacementView::build(
+        local,
+        &without_peer,
+        &[(local, 1), (node(2), 1)],
+        false,
+        t2,
+        t2,
+    );
     assert_eq!(rejoined.left_at(node(2)), None);
 }
 
@@ -271,77 +272,47 @@ fn recent_rolls_the_last_digests_newest_first() {
     let local = node(1);
     let now = Instant::now();
     let v0 = PlacementView::bootstrap(local, now);
-    let v1 = PlacementView::build(local, &v0, &[(local, 1)], false, now);
-    let v2 = PlacementView::build(local, &v1, &[(local, 1), (node(2), 1)], false, now);
+    let v1 = PlacementView::build(local, &v0, &[(local, 1)], false, now, now);
+    let v2 = PlacementView::build(local, &v1, &[(local, 1), (node(2), 1)], false, now, now);
     let v3 = PlacementView::build(
         local,
         &v2,
         &[(local, 1), (node(2), 1), (node(3), 1)],
         false,
         now,
+        now,
     );
     assert_eq!(v3.recent()[0], v2.digest());
     assert_eq!(v3.recent()[1], v1.digest());
 }
 
+/// `DegradedReason` 与指标索引是一对一往返：新增变体若只补了 index 而漏了反向
+/// 映射，`degraded_reason` 会读回错误的原因，运维据此做出相反的判断。
 #[test]
-fn disabled_state_always_admits() {
-    let state = PlacementState::disabled();
-    let now = Instant::now();
-    let key = digest("room-1");
-    assert_eq!(state.locate_new(&key, now), Locate::Local(0));
-    let verified_epoch = AtomicU64::new(0);
-    assert_eq!(
-        state.locate_existing(&key, &verified_epoch, now),
-        Locate::Local(0)
-    );
-}
+fn every_degraded_reason_survives_the_metric_round_trip() {
+    use kxed_fabric::DegradedReason;
 
-#[tokio::test]
-async fn disabled_state_wait_primed_never_blocks() {
-    let state = PlacementState::disabled();
-    // 零预算 deadline：真的会等待的话，`wait_primed` 只能靠 `remaining` 判定
-    // 立即返回；这里第一次 poll 就拿到 `Ready(true)`，证明它压根没走到那一
-    // 步——`disabled()` 构造时就已经 primed，不存在等待。
-    let fut = state.wait_primed(Instant::now());
-    let mut fut = std::pin::pin!(fut);
-    assert_eq!(
-        futures_util::poll!(fut.as_mut()),
-        std::task::Poll::Ready(true)
-    );
-}
-
-#[tokio::test(start_paused = true)]
-async fn bootstrapping_does_not_increment_lease_expired_metric() {
-    let local = node(1);
-    let state = PlacementState::clustered(local, Instant::now());
-    let key = digest("room-1");
-    let verified_epoch = AtomicU64::new(0);
-
-    // 从未 primed：两条查询路径都必须走 `Bootstrapping`，不能碰
-    // `kxed_placement_lease_expired_total`——那个计数器专属于「曾经就绪、
-    // 之后被冻结」。
-    assert_eq!(
-        state.locate_new(&key, Instant::now()),
-        Locate::Bootstrapping
-    );
-    assert_eq!(
-        state.locate_existing(&key, &verified_epoch, Instant::now()),
-        Locate::Bootstrapping
-    );
-    assert_eq!(state.metrics().snapshot().lease_expired_total, 0);
-
-    // 真正 primed 过、随后再被冻结，才是这个计数器该记的场景。
-    let owning = PlacementView::build(
-        local,
-        &PlacementView::bootstrap(local, Instant::now()),
-        &[(local, 1)],
-        false,
-        Instant::now(),
-    );
-    state.publish(owning);
-    state.refresh_lease(Instant::now(), Duration::from_secs(3));
-    tokio::time::advance(Duration::from_secs(4)).await;
-    assert_eq!(state.locate_new(&key, Instant::now()), Locate::LeaseExpired);
-    assert_eq!(state.metrics().snapshot().lease_expired_total, 1);
+    for reason in [
+        DegradedReason::Empty,
+        DegradedReason::OverLimit,
+        DegradedReason::Quorum,
+        DegradedReason::QuorumUndersized,
+    ] {
+        let metrics = PlacementMetrics::default();
+        metrics.set_degraded_reason(Some(reason));
+        assert_eq!(metrics.snapshot().degraded_reason, Some(reason));
+        let rendered = metrics.render();
+        assert_eq!(
+            rendered
+                .lines()
+                .filter(|line| line.starts_with("kxed_placement_degraded_reason{")
+                    && line.ends_with(" 1"))
+                .count(),
+            1,
+            "{rendered}"
+        );
+    }
+    let metrics = PlacementMetrics::default();
+    metrics.set_degraded_reason(None);
+    assert_eq!(metrics.snapshot().degraded_reason, None);
 }

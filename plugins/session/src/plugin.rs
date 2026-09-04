@@ -1,17 +1,31 @@
 use crate::layer::{build_transform, HttpTransform};
-use crate::SessionConfig;
+use crate::{SessionConfig, SessionStoreLocality, SessionStoreScope};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginStart,
 };
+use kxed_core::ProcessTopology;
 use tower_sessions::SessionStore;
 
 type StoreInstaller =
     Box<dyn FnOnce(&SessionConfig) -> kxed_core::plugin::PluginResult<HttpTransform> + Send>;
 
 enum StoreSource {
-    Provided(Option<StoreInstaller>),
+    Provided {
+        installer: Option<StoreInstaller>,
+        locality: SessionStoreLocality,
+    },
     #[cfg(feature = "redis")]
     Redis,
+}
+
+impl StoreSource {
+    fn locality(&self) -> SessionStoreLocality {
+        match self {
+            Self::Provided { locality, .. } => *locality,
+            #[cfg(feature = "redis")]
+            Self::Redis => SessionStoreLocality::Shared,
+        }
+    }
 }
 
 pub struct SessionCapability;
@@ -33,7 +47,10 @@ impl SessionPlugin {
             build_transform(store, config)
         });
         Self {
-            source: StoreSource::Provided(Some(install)),
+            source: StoreSource::Provided {
+                installer: Some(install),
+                locality: SessionStoreLocality::ProcessLocal,
+            },
         }
     }
 
@@ -43,7 +60,10 @@ impl SessionPlugin {
     {
         let install: StoreInstaller = Box::new(move |config| build_transform(store, config));
         Self {
-            source: StoreSource::Provided(Some(install)),
+            source: StoreSource::Provided {
+                installer: Some(install),
+                locality: SessionStoreLocality::CallerDefined,
+            },
         }
     }
 
@@ -74,8 +94,10 @@ impl Plugin for SessionPlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = ctx.config::<SessionConfig>()?;
+            let topology = ctx.state::<ProcessTopology>()?;
+            let locality = self.source.locality();
             let transform = match &mut self.source {
-                StoreSource::Provided(installer) => installer.take().ok_or_else(|| {
+                StoreSource::Provided { installer, .. } => installer.take().ok_or_else(|| {
                     kxed_core::plugin::PluginError::message(
                         "session store installer was already consumed",
                     )
@@ -83,6 +105,11 @@ impl Plugin for SessionPlugin {
                 #[cfg(feature = "redis")]
                 StoreSource::Redis => redis_transform(&ctx, config.as_ref())?,
             };
+            ctx.provide(SessionStoreScope::evaluate(
+                &topology,
+                locality,
+                config.as_ref(),
+            ))?;
             ctx.http_transform(HttpStage::Session, transform)
         })
     }

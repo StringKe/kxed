@@ -37,7 +37,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | ask 和 ack 等待槽 | 各 1024 | `crates/fabric/src/types.rs` |
 | 每 Session remote Ask registry 与 cancel queue | registry 1024，control queue固定有界 | `crates/fabric/src/session/remote_cancel.rs`、`crates/fabric/src/session.rs` |
 | Reply queue | 1024 条 | `crates/fabric/src/types.rs` |
-| Fabric 成员上限 | 32 个进程 | `crates/fabric/src/types.rs` |
+| Fabric 成员上限 | 32 个进程；超限只让放置面 degraded，连接面与本机 Task 继续服务 | `crates/fabric/src/types.rs`、`crates/fabric/src/handle/mesh/members.rs` |
 | WS/TCP owned connection | 4096 个 | `crates/kxed/src/runtime/admission.rs` |
 | UDP Presence idle | 默认 30s，范围大于 0 且不超过 1h；binding 总数 4096 | `crates/kxed/src/runtime/config.rs`、`crates/kxed/src/runtime/udp_bindings.rs` |
 | 每个 WS/TCP/UDP destination outbound | 256 项，retained bytes 1MiB | `crates/presence/src/types.rs`、`crates/kxed/src/outbound.rs` |
@@ -53,6 +53,11 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence.rs` |
 | Topic membership | 每连接 256、每进程 65536、key bytes 16MiB | `crates/kxed/src/topic.rs` |
 | Plugin managed task | 每 plugin 同时最多 1024 项，name 最多 256 bytes | `crates/core/src/plugin/task_group.rs` |
+| Resident 每进程激活实体 | `residents.capacity.instances`，默认 16384、上限 262144 | `crates/resident/src/settings.rs` |
+| Resident 差分 sweep | 每轮 256 个 slot，整轮 O(n)；轮内快照最多 `residents.capacity.instances` 个 key | `crates/resident/src/table.rs`、`crates/resident/src/placement/watch.rs` |
+| Resident 接管握手并发 | 单个 key 同时探测的前任数 `residents.placement.claim_concurrency`，默认 4、上限 64 | `crates/resident/src/placement/claim.rs` |
+| Resident 调用重试 | `residents.call_retry.attempts` 默认 3、上限 16；退避 `initial_backoff` 默认 50ms、`max_backoff` 默认 400ms | `crates/resident/src/settings.rs` |
+| Task 放置亲和 key | namespace 与 key 各最多 256 bytes，key 必须非空且是合法 UTF-8 | `crates/task/src/affinity.rs` |
 | Process blocking pool | 1..=32 worker，global queue 1024 项，满载同步拒绝 | `crates/core/src/plugin/task_group/blocking.rs` |
 | Security request | body 最多 1GiB；可信转发 header 合计最多 2048 bytes；rate key bucket 最多 65536 | `plugins/security/src/config.rs`、`plugins/security/src/rate.rs` |
 | Session | record 最多 1MiB；memory store 最多 1000000 条；两者组合逻辑 payload 最多 256MiB | `plugins/session/src/config.rs` |
@@ -71,12 +76,14 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | 阶段 | 固定预算 | 判定 |
 |---|---:|---|
 | Plugin drain 和 shutdown 总 deadline | 12s | async task 超时必须失败、abort 并 join；blocking 排队项取消，运行中 closure 停止观察 |
+| `begin_drain` 轮 | 进入该轮时剩余时间的 25%，按本轮 plugin 数均分成单体上限 | 整轮返回后才执行第一个 `drain`；卡死的 `begin_drain` 不得吃掉 drain 窗口 |
+| Resident 停用屏障 | `min(deactivate_timeout + PluginDrain::slice(0.1, 250ms), remaining())` | 预算耗尽写 warn 并放行，不挡住退出 |
 | Fabric final shutdown | PluginManager lifecycle cleanup 后独立 3s | 超时必须返回错误；drop 无 runtime 时 emergency stop |
 | Task graph drain | Plugin 12s 绝对 deadline 内 | 先关 external root/Cron gate，已接纳 graph 保留 internal child gate；deadline 到达后关 internal gate、cancel graph、跳过未开始 reduce、abort 并 join |
 | Presence drain 与 shutdown | 各取 `min(lifecycle 剩余预算, 1s)` | 持续 Busy 的对端不能吃掉 12 秒全局预算 |
 | 单连接正常 FIFO drain | 最多 1s，且不得越过更早的全局 deadline | deadline 后释放连接和 byte permit |
 
-`tasks.control_timeout`（默认 1s）只约束无参的 `TaskService::drain`/`shutdown`，不截断 lifecycle 给 Task graph 的 12 秒绝对窗口。部署示例的退出窗口是 20s，比 12 秒 Plugin lifecycle 加 3 秒 Fabric deadline 保留 5 秒余量。Fabric 必须在 PluginManager cleanup 后关闭；正常退出、plugin 启动失败回滚和 `Running` drop 都不能反转 manager ownership 顺序。已经开始的 `spawn_blocking` closure 无法抢占，可以越过这 15 秒；operation 的输入、计算量和最长耗时必须有独立硬上限，且不能依赖 App、Fabric 或 plugin shutdown hook 才结束。
+下游子预算一律从 `PluginDrain`/`PluginShutdown` 的 `total_budget()` 与 `slice(fraction, floor)` 派生，不写死常量：`shutdown_timeout` 调小时子预算随之缩小，测试 harness 也能把整个退出压到几百毫秒。`tasks.control_timeout`（默认 1s）只约束无参的 `TaskService::drain`/`shutdown`，不截断 lifecycle 给 Task graph 的 12 秒绝对窗口。部署示例的退出窗口是 20s，比 12 秒 Plugin lifecycle 加 3 秒 Fabric deadline 保留 5 秒余量。Fabric 必须在 PluginManager cleanup 后关闭；正常退出、plugin 启动失败回滚和 `Running` drop 都不能反转 manager ownership 顺序。已经开始的 `spawn_blocking` closure 无法抢占，可以越过这 15 秒；operation 的输入、计算量和最长耗时必须有独立硬上限，且不能依赖 App、Fabric 或 plugin shutdown hook 才结束。
 
 ## 3. Release 性能门禁
 
@@ -149,7 +156,7 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 
 TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membership death 证据。`received_delta` 必须来自本次命令前后的新差值，历史累计量不能通过 O2 或 O5。
 
-O1-O6 跑 plain 握手。PSK 下的 32 节点 fail-closed 与全新节点 late join 因此没有多进程运行证据，见第 6 节。
+O1-O6 跑 plain 握手。PSK 下的 32 节点上限行为与全新节点 late join 因此没有多进程运行证据，见第 6 节。
 
 ### 3.5 Resident 多进程门禁
 
@@ -186,7 +193,7 @@ R3 覆盖两类双 owner 路径：恢复进程复用陈旧内存实例，以及�
 | 真实进程产品表面 | HTTP、WS、TCP、UDP、Task、MapReduce、Cron、Event、Presence 和 SIGTERM | `cargo xtask default-process-smoke` |
 | Livewire 集群表面 | Pinned 归址、跨节点消息代理、三段式上传落共享存储、owner SIGKILL 后 gone 信号携带 `event_id`、带 store 快照的真实重挂与同 `event_id` 重放幂等、48 hex token 换节点与转发指标 | `cargo xtask livewire-cluster-smoke` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
-| Livewire browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js`、source map 与 `api.d.ts` 可复现且与仓库内产物逐字节一致 | `cd plugins/livewire && vp check && vp test && vp run bundle && git diff --exit-code assets/` |
+| Livewire browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js`、source map 与 `api.d.ts` 可复现且与仓库内产物逐字节一致 | `cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/` |
 | 部署资产自洽 | Compose、EC2、Kustomize 契约，含运维端口隔离、PSK 只经引用注入、滚动策略与 quorum 的静态不变量 | `deploy/compose/validate.sh`、`tests/deploy/static.sh` |
 | 仓库形状 | 每个代码文件 ≤350 行，连续注释块 ≤3 行 | `cargo test --locked -p xtask`、`cargo xtask code-shape` |
 
@@ -206,7 +213,7 @@ cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-targets --all-features
 RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
 cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
-cd plugins/livewire && vp check && vp test && vp run bundle && git diff --exit-code assets/
+cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
@@ -244,7 +251,7 @@ workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-re
 
 ## 6. 当前证据
 
-证据日期 2026-09-04，绑定 commit `b852c73` 加工作树未提交改动（`git status --porcelain` 共 319 项）。运行环境为 macOS 27.0（`Darwin 27.0.0 arm64`）、Apple M5 Max、18 逻辑核、128GiB 内存、`rustc 1.98.0 (88d9e12ae 2026-08-18)` 与 `cargo 1.98.0 (797e8a9bc 2026-08-05)`。全部命令从仓库根目录按 `CONTRIBUTING.md` 的顺序执行，release 门禁与其他门禁不并发，运行期间机器 load average 约 5（仅本机交互式应用占用）。
+证据日期 2026-09-04，绑定 commit `b852c73` 与随后提交的 `2ab493a`、`fa300a7`；以下表格的数值未在当前 HEAD 上复验，复验前不得据此计入新一轮 `PASS`。运行环境为 macOS 27.0（`Darwin 27.0.0 arm64`）、Apple M5 Max、18 逻辑核、128GiB 内存、`rustc 1.98.0 (88d9e12ae 2026-08-18)` 与 `cargo 1.98.0 (797e8a9bc 2026-08-05)`。全部命令从仓库根目录按 `CONTRIBUTING.md` 的顺序执行，release 门禁与其他门禁不并发，运行期间机器 load average 约 5（仅本机交互式应用占用）。
 
 | 门禁 | 结果 | 证据 |
 |---|---|---|
@@ -261,7 +268,7 @@ workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-re
 | Livewire 集群 smoke | `PASS` | `cargo xtask livewire-cluster-smoke` 退出码 0，两个真实进程完成 Pinned 转发、共享存储上传，以及 owner SIGKILL 后带 `event_id` 的 gone 信号、带 store 快照的重挂 POST、表单值恢复与同 `event_id` 重放幂等 |
 | Package archive 与 consumer | `PASS` | `cargo xtask package` 退出码 0：`PASS: packaged 16 crates and ran facade and direct consumers`，另含 `PASS: packaged kxed default assembly lifecycle` 与 `PASS: renamed kxed facade macros execute all capability bridges`。consumer fixture 的 `cargo generate-lockfile` 现在解析到 `tinyvec 1.13.1`（2026-09-04 发布），此前 `tinyvec 1.13.0` 在 `rustc 1.98.0` 上以 `cannot find macro vec in this scope` 编译失败的上游缺陷已解除 |
 | Compose 契约 | `PASS` | `deploy/compose/validate.sh` 退出码 0，n1、nginx、caddy、split、full-stack 五个归一化模型全部满足契约；full-stack secret 可读性因本机没有 `kxed-full-backend:local` image 标 `SKIP` |
-| 部署静态检查 | `PASS` | `tests/deploy/static.sh` 退出码 0，32 条 `PASS`：13 个 Kustomize overlay、5 个 Compose 模型、7 个 EC2 env preset、Action commit pin 与 Dependabot、systemd 与容器安全合同、无明文 PSK、yamllint 与 Caddyfile。promtool、kubeconform、systemd-analyze、NGINX 与 full-stack secret 可读性因本机缺少工具或容器 runtime 未运行标 `SKIP` |
+| 部署静态检查 | `PASS` | `tests/deploy/static.sh` 退出码 0，32 条 `PASS`：11 个 Kustomize overlay、5 个 Compose 模型、7 个 EC2 env preset、Action commit pin 与 Dependabot、systemd 与容器安全合同、无明文 PSK、yamllint 与 Caddyfile。promtool、kubeconform、systemd-analyze、NGINX 与 full-stack secret 可读性因本机缺少工具或容器 runtime 未运行标 `SKIP` |
 | cargo audit | `PASS` | `cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235` 扫描 521 个依赖，退出码 0，唯一告警是 `smartstring 1.0.1` 的 `RUSTSEC-2026-0249` unmaintained |
 | rkyv ignore 仍无 active path | `PASS` | `cargo tree --workspace --all-features --target all -i rkyv@0.7.46` 标准输出为空（stderr 为 `warning: nothing to print.`），`RUSTSEC-2026-0235` 的 ignore 前提成立 |
 | Release build | `PASS` | `cargo build --locked --release -p kxed-bench --bins` 退出码 0 |
@@ -274,7 +281,7 @@ workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-re
 | 容器与镜像运行时验证 | `UNKNOWN` | 本机容器 runtime（OrbStack）未运行，`docker info` 超时，因此 `deploy/compose/smoke.sh`、`tests/deploy/container-smoke.sh`、`tests/deploy/ec2-proxy-smoke.sh` 与 `KXED_DEPLOY_DOCKER=1` 路径未执行；`docker compose config` 属客户端渲染，不需要 daemon，因此归一化模型契约仍是真实 `PASS` |
 | GitHub benchmark workflow | `UNKNOWN` | 未取得与当前工作树对应的 `bench.yml` artifact |
 
-`git diff --exit-code assets/` 在当前工作树返回 1：`plugins/livewire/browser/` 的源码改动尚未提交，`assets/` 因此与 `b852c73` 不同。该子检查断言的是「已提交的 bundle 与已提交的源码一致」，只在提交后的树上有意义；bundle 与当前源码一致这一实质属性由上表的 SHA-256 重跑比对证明。
+`git diff --exit-code assets/` 在当前工作树返回 1：`plugins/livewire/engine/browser/` 的源码改动尚未提交，`assets/` 因此与 `b852c73` 不同。该子检查断言的是「已提交的 bundle 与已提交的源码一致」，只在提交后的树上有意义；bundle 与当前源码一致这一实质属性由上表的 SHA-256 重跑比对证明。
 
 ## 7. 结果记录格式
 

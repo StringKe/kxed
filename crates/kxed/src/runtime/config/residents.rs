@@ -1,6 +1,6 @@
 use super::{config_error, EnabledSection};
 use crate::{ConfigError, ConfigSection};
-use kxed_resident::ResidentSettings;
+use kxed_resident::{ResidentCallRetry, ResidentSettings};
 use std::time::Duration;
 
 /// `residents` namespace 的 typed 配置。字段与上下界见设计文档 §3.4；
@@ -19,6 +19,7 @@ pub(crate) struct ResidentsSection {
     #[serde(with = "humantime_serde")]
     idle_timeout: Duration,
     placement: PlacementSection,
+    call_retry: CallRetrySection,
 }
 
 #[derive(serde::Deserialize)]
@@ -39,6 +40,16 @@ struct PlacementSection {
     #[serde(with = "humantime_serde")]
     release_timeout: Duration,
     max_redirects: usize,
+    claim_concurrency: usize,
+}
+
+#[derive(serde::Deserialize)]
+struct CallRetrySection {
+    attempts: u32,
+    #[serde(with = "humantime_serde")]
+    initial_backoff: Duration,
+    #[serde(with = "humantime_serde")]
+    max_backoff: Duration,
 }
 
 impl ResidentsSection {
@@ -57,6 +68,12 @@ impl ResidentsSection {
             placement_claim_grace: self.placement.claim_grace,
             placement_release_timeout: self.placement.release_timeout,
             placement_max_redirects: self.placement.max_redirects,
+            placement_claim_concurrency: self.placement.claim_concurrency,
+            call_retry: ResidentCallRetry {
+                attempts: self.call_retry.attempts,
+                initial_backoff: self.call_retry.initial_backoff,
+                max_backoff: self.call_retry.max_backoff,
+            },
         };
         // `ResidentSettingsError` 的 `Display` 只含字段名，不带任何配置值，
         // 直接转发即满足「错误不回显配置值」。
@@ -88,7 +105,13 @@ impl ConfigSection for ResidentsSection {
                 "lease_ttl": "3s",
                 "claim_grace": "1s",
                 "release_timeout": "1s",
-                "max_redirects": defaults.placement_max_redirects
+                "max_redirects": defaults.placement_max_redirects,
+                "claim_concurrency": defaults.placement_claim_concurrency
+            },
+            "call_retry": {
+                "attempts": defaults.call_retry.attempts,
+                "initial_backoff": "50ms",
+                "max_backoff": "400ms"
             }
         })
     }

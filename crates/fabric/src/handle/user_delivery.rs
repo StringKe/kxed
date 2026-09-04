@@ -15,6 +15,12 @@ impl UserRoutes {
 impl FabricHandle {
     fn user_routes(&self, uid: &Uid, kind: u16) -> UserRoutes {
         let Some(owner) = self.inner.presence.get(uid) else {
+            // 没有 canonical route 时退化成对全部活成员各发一帧，扇出从 1 变 N-1；
+            // 这个放大窗口只有计数器能看见，否则容量规划会按 1 帧/推送估算。
+            self.inner
+                .metrics
+                .user_convergence_fanout
+                .fetch_add(1, Ordering::Relaxed);
             return UserRoutes {
                 convergence: true,
                 local: capabilities_allow_kind(self.inner.capabilities, kind),
@@ -62,7 +68,7 @@ impl FabricHandle {
                 deliveries.record(
                     target
                         .session
-                        .and_then(|session| session.enqueue_wire(outbound)),
+                        .and_then(|session| session.enqueue_wire(kind, outbound)),
                 );
             }
         }
@@ -105,7 +111,7 @@ impl FabricHandle {
                     }
                 };
                 let permit = match session
-                    .reserve_app(frame.as_ref().expect("user frame is available").len())
+                    .reserve_app(kind, frame.as_ref().expect("user frame is available").len())
                 {
                     Ok(permit) => permit,
                     Err(error) => {

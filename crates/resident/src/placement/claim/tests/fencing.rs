@@ -24,6 +24,7 @@ async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
         &[(local, 1), (predecessor, 1)],
         false,
         Instant::now(),
+        Instant::now(),
     );
     placement.publish(view);
     let table = Arc::new(ResidentTable::new(4, 4_096));
@@ -32,10 +33,10 @@ async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
     assert!(fence.next() < PREDECESSOR_FENCE);
     let stamp = stamp_of(&placement);
     let ttl = takeover_window(&fast_settings());
-    assert!(matches!(
-        table.claim_begin(&key, stamp, Instant::now(), ttl),
-        ClaimAdmission::Started
-    ));
+    let round = match table.claim_begin(&key, stamp, Instant::now(), ttl) {
+        ClaimAdmission::Started(round) => round,
+        _ => panic!("expected a fresh handshake round"),
+    };
 
     run_handshake(
         fabric,
@@ -44,6 +45,7 @@ async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
         fence.clone(),
         key.clone(),
         fast_settings(),
+        round,
     )
     .await;
 
@@ -70,6 +72,7 @@ async fn a_lease_lapse_during_the_quiet_period_abandons_the_handshake() {
         &[(local, 1), (predecessor, 1)],
         false,
         Instant::now(),
+        Instant::now(),
     );
     placement.publish(view);
     placement.refresh_lease(Instant::now(), Duration::from_millis(10));
@@ -77,10 +80,10 @@ async fn a_lease_lapse_during_the_quiet_period_abandons_the_handshake() {
     let table = Arc::new(ResidentTable::new(4, 4_096));
     let key = room_key();
     let ttl = takeover_window(&fast_settings());
-    assert!(matches!(
-        table.claim_begin(&key, stamp, Instant::now(), ttl),
-        ClaimAdmission::Started
-    ));
+    let round = match table.claim_begin(&key, stamp, Instant::now(), ttl) {
+        ClaimAdmission::Started(round) => round,
+        _ => panic!("expected a fresh handshake round"),
+    };
     let handshake = tokio::spawn(run_handshake(
         fabric,
         placement.clone(),
@@ -88,6 +91,7 @@ async fn a_lease_lapse_during_the_quiet_period_abandons_the_handshake() {
         Arc::new(FenceSource::new()),
         key.clone(),
         fast_settings(),
+        round,
     ));
 
     // 冻结恢复：视图指纹与 epoch 都没变，只有租约代次前进了——而缺席的这段
@@ -101,6 +105,6 @@ async fn a_lease_lapse_during_the_quiet_period_abandons_the_handshake() {
     assert_eq!(placement.metrics().snapshot().claim_stale, 1);
     assert!(matches!(
         table.claim_begin(&key, stamp_of(&placement), Instant::now(), ttl),
-        ClaimAdmission::Started
+        ClaimAdmission::Started(_)
     ));
 }

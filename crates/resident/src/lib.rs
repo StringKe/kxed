@@ -8,6 +8,7 @@ mod fence;
 mod id;
 mod kind;
 mod metrics;
+mod ownership;
 mod placement;
 mod plugin;
 mod reference;
@@ -21,15 +22,18 @@ pub use error::{ResidentCallError, ResidentError, ResidentIdentity, ResidentRegi
 pub use id::{ResidentId, ResidentIdError, MAX_RESIDENT_ID_BYTES};
 pub use kxed_macros::resident;
 pub use metrics::ResidentMetricsSnapshot;
-pub use placement::PlacementMetricsSnapshot;
+pub use ownership::OwnershipToken;
+pub use placement::{PlacementMetricsSnapshot, PlacementWatch};
 pub use plugin::{ResidentCapability, ResidentPlugin};
 pub use reference::ResidentRef;
 pub use service::ResidentService;
 pub use settings::{
-    ResidentSettings, ResidentSettingsError, MAX_RESIDENT_CALL_TIMEOUT, MAX_RESIDENT_CLAIM_GRACE,
-    MAX_RESIDENT_DEACTIVATE_TIMEOUT, MAX_RESIDENT_IDLE_TIMEOUT, MAX_RESIDENT_ID_BUDGET,
-    MAX_RESIDENT_INSTANCES, MAX_RESIDENT_LEASE_TICK, MAX_RESIDENT_LEASE_TTL, MAX_RESIDENT_MAILBOX,
-    MAX_RESIDENT_REDIRECTS, MAX_RESIDENT_RELEASE_TIMEOUT,
+    ResidentCallRetry, ResidentSettings, ResidentSettingsError, MAX_RESIDENT_CALL_ATTEMPTS,
+    MAX_RESIDENT_CALL_INITIAL_BACKOFF, MAX_RESIDENT_CALL_MAX_BACKOFF, MAX_RESIDENT_CALL_TIMEOUT,
+    MAX_RESIDENT_CLAIM_CONCURRENCY, MAX_RESIDENT_CLAIM_GRACE, MAX_RESIDENT_DEACTIVATE_TIMEOUT,
+    MAX_RESIDENT_IDLE_TIMEOUT, MAX_RESIDENT_ID_BUDGET, MAX_RESIDENT_INSTANCES,
+    MAX_RESIDENT_LEASE_TICK, MAX_RESIDENT_LEASE_TTL, MAX_RESIDENT_MAILBOX, MAX_RESIDENT_REDIRECTS,
+    MAX_RESIDENT_RELEASE_TIMEOUT,
 };
 
 #[doc(hidden)]

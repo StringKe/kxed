@@ -1,3 +1,4 @@
+mod fanout;
 mod fencing;
 mod handshake;
 
@@ -33,7 +34,7 @@ fn a_view_that_only_contains_local_does_not_skip_the_probe_when_clustered() {
     let local = node(1);
     let state = PlacementState::clustered(local, Instant::now());
     let now = Instant::now();
-    let view = PlacementView::build(local, &state.view(), &[(local, 1)], false, now);
+    let view = PlacementView::build(local, &state.view(), &[(local, 1)], false, now, now);
     state.publish(view);
     // 刚 join、gossip 尚未收敛的进程也只看得见自己，这不是「没有前任」的证据。
     assert!(!can_skip_probe(&state, &settings(), now));
@@ -45,7 +46,7 @@ fn single_process_deployments_skip_the_probe_immediately() {
     let local = node(1);
     let state = PlacementState::clustered(local, Instant::now()).single_process(true);
     let now = Instant::now();
-    let view = PlacementView::build(local, &state.view(), &[(local, 1)], false, now);
+    let view = PlacementView::build(local, &state.view(), &[(local, 1)], false, now, now);
     state.publish(view);
     assert!(can_skip_probe(&state, &settings(), now));
     assert_eq!(state.metrics().snapshot().claim_skipped, 1);
@@ -61,6 +62,7 @@ fn does_not_skip_right_after_a_multi_candidate_view_changes() {
         &state.view(),
         &[(local, 1), (node(2), 1)],
         false,
+        now,
         now,
     );
     state.publish(view);
@@ -78,6 +80,7 @@ fn skips_one_nanosecond_after_the_view_has_been_stable_long_enough() {
         &state.view(),
         &[(local, 1), (node(2), 1)],
         false,
+        now,
         now,
     );
     state.publish(view);
@@ -98,13 +101,15 @@ fn predecessors_are_every_current_peer_plus_recent_departures_minus_local() {
     let t0 = Instant::now();
     let previous = PlacementView::bootstrap(local, t0);
     // node(2) 早在窗口之前离开；node(3) 在窗口内离开；node(4)/node(5) 仍在。
-    let with_two = PlacementView::build(local, &previous, &[(local, 1), (node(2), 1)], false, t0);
+    let with_two =
+        PlacementView::build(local, &previous, &[(local, 1), (node(2), 1)], false, t0, t0);
     let long_ago = t0 + Duration::from_secs(1);
     let with_three = PlacementView::build(
         local,
         &with_two,
         &[(local, 1), (node(3), 1)],
         false,
+        long_ago,
         long_ago,
     );
     let recent = t0 + Duration::from_secs(10);
@@ -113,6 +118,7 @@ fn predecessors_are_every_current_peer_plus_recent_departures_minus_local() {
         &with_three,
         &[(local, 1), (node(4), 1), (node(5), 1)],
         false,
+        recent,
         recent,
     );
 
@@ -131,7 +137,7 @@ fn hrw_rank_does_not_prune_predecessors() {
     let t0 = Instant::now();
     let previous = PlacementView::bootstrap(local, t0);
     let nodes: Vec<(NodeId, u64)> = (1..=8).map(|id| (node(id), 1)).collect();
-    let current = PlacementView::build(local, &previous, &nodes, false, t0);
+    let current = PlacementView::build(local, &previous, &nodes, false, t0, t0);
     let found = predecessors(&current, local, t0);
     assert_eq!(found.len(), 7);
     let _ = digest("unused-by-predecessors");
@@ -142,7 +148,14 @@ fn a_lease_lapse_restarts_the_takeover_window_even_if_the_view_never_changed() {
     let local = node(1);
     let t0 = Instant::now();
     let state = PlacementState::clustered(local, t0);
-    let view = PlacementView::build(local, &state.view(), &[(local, 1), (node(2), 1)], false, t0);
+    let view = PlacementView::build(
+        local,
+        &state.view(),
+        &[(local, 1), (node(2), 1)],
+        false,
+        t0,
+        t0,
+    );
     state.publish(view);
     let settings = settings();
     let window = settings.placement_lease_ttl + settings.placement_claim_grace;
@@ -167,7 +180,7 @@ fn observing_a_peer_permanently_disables_the_single_process_shortcut() {
     let local = node(1);
     let t0 = Instant::now();
     let state = PlacementState::clustered(local, t0).single_process(true);
-    let view = PlacementView::build(local, &state.view(), &[(local, 1)], false, t0);
+    let view = PlacementView::build(local, &state.view(), &[(local, 1)], false, t0, t0);
     state.publish(view);
     assert!(can_skip_probe(&state, &settings(), t0));
 

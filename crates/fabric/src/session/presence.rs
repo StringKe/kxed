@@ -22,6 +22,8 @@ struct OwnerSweep {
 }
 
 const PRESENCE_SHARDS: usize = 64;
+/// `evict_node` 复扫 owner 索引的轮数上界，防止并发 Put 把清理变成活锁。
+const EVICT_NODE_ROUNDS: usize = 8;
 pub const PRESENCE_ROUTE_CAPACITY: usize = 262_144;
 pub const PRESENCE_UID_BYTES: usize = 64 * 1024 * 1024;
 
@@ -226,9 +228,10 @@ impl PresenceTable {
                 && state.sync_revision != revision
                 && state.entry.seq <= revision
         });
+        // index_remove 必须留在 entry 写锁内，与 put/evict 同序：先放锁会让并发 put
+        // 重建的 entry 被这次 sweep 从 owner 索引摘掉，evict_node 之后再也找不到它。
         if stale {
             shard.remove(uid);
-            drop(shard);
             self.index_remove(uid, node);
         }
     }
@@ -250,18 +253,26 @@ impl PresenceTable {
 
     pub fn evict_node(&self, dead: NodeId) {
         self.pending_sweeps.lock().remove(&dead);
-        let uids = self
-            .owner_shard(dead)
-            .write()
-            .remove(&dead)
-            .unwrap_or_default();
-        for uid in uids {
-            let mut shard = self.shard(&uid).write();
-            if shard
-                .get(&uid)
-                .is_some_and(|state| state.entry.node == dead)
-            {
-                shard.remove(&uid);
+        // 取索引集合时不持 entry 锁，并发 put 可以在两步之间重建索引项；
+        // 复扫直到索引为空。轮数有上界，否则持续到达的 Put 会把这里变成活锁；
+        // 死节点不再发帧，在途 Put 一轮就能收敛，剩余残留交给下一次 evict。
+        for _ in 0..EVICT_NODE_ROUNDS {
+            let uids = self
+                .owner_shard(dead)
+                .write()
+                .remove(&dead)
+                .unwrap_or_default();
+            if uids.is_empty() {
+                break;
+            }
+            for uid in uids {
+                let mut shard = self.shard(&uid).write();
+                if shard
+                    .get(&uid)
+                    .is_some_and(|state| state.entry.node == dead)
+                {
+                    shard.remove(&uid);
+                }
             }
         }
     }

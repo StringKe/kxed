@@ -107,6 +107,7 @@ fn writer_harness(max: usize) -> WriterHarness {
         outbound_app_budget: ByteBudget::new(SESSION_APP_BYTES),
         inbound_app_budget: ByteBudget::new(SESSION_APP_BYTES),
         reply_slots: Arc::new(Semaphore::new(REPLY_Q)),
+        session_ask_handlers: Arc::new(Semaphore::new(SESSION_ASK_HANDLERS)),
         reply_budget: ByteBudget::new(REPLY_Q * MAX_REPLY_FRAME),
         aborted: AtomicBool::new(false),
         next_task: AtomicU64::new(1),
@@ -185,7 +186,9 @@ fn reply_capacity_exhaustion_is_nonblocking() {
 #[tokio::test(start_paused = true)]
 async fn single_frame_waits_for_one_millisecond_deadline() {
     let (session, writes, task) = start_writer(writer_harness(usize::MAX));
-    session.enqueue_app(Bytes::from_static(b"one")).unwrap();
+    session
+        .enqueue_app(crate::types::KIND_RESIDENT_CALL, Bytes::from_static(b"one"))
+        .unwrap();
     wait_until(|| session.app_q_len.load(Ordering::Relaxed) == 0).await;
     assert!(writes.lock().bytes.is_empty());
 
@@ -202,13 +205,17 @@ async fn single_frame_waits_for_one_millisecond_deadline() {
 async fn thirty_two_frames_flush_without_advancing_time() {
     let (session, writes, task) = start_writer(writer_harness(usize::MAX));
     for _ in 0..BATCH_FRAMES - 1 {
-        session.enqueue_app(Bytes::from_static(b"x")).unwrap();
+        session
+            .enqueue_app(crate::types::KIND_RESIDENT_CALL, Bytes::from_static(b"x"))
+            .unwrap();
     }
     wait_until(|| session.app_q_len.load(Ordering::Relaxed) == 0).await;
     assert!(writes.lock().bytes.is_empty());
     let now = tokio::time::Instant::now();
 
-    session.enqueue_app(Bytes::from_static(b"x")).unwrap();
+    session
+        .enqueue_app(crate::types::KIND_RESIDENT_CALL, Bytes::from_static(b"x"))
+        .unwrap();
     wait_until(|| !writes.lock().calls.is_empty()).await;
     assert_eq!(tokio::time::Instant::now(), now);
     assert_eq!(writes.lock().calls[0].len(), BATCH_FRAMES);
@@ -219,13 +226,18 @@ async fn thirty_two_frames_flush_without_advancing_time() {
 async fn eight_kib_flushes_without_advancing_time() {
     let (session, writes, task) = start_writer(writer_harness(usize::MAX));
     session
-        .enqueue_app(Bytes::from(vec![b'a'; BATCH_BYTES - 1]))
+        .enqueue_app(
+            crate::types::KIND_RESIDENT_CALL,
+            Bytes::from(vec![b'a'; BATCH_BYTES - 1]),
+        )
         .unwrap();
     wait_until(|| session.app_q_len.load(Ordering::Relaxed) == 0).await;
     assert!(writes.lock().bytes.is_empty());
     let now = tokio::time::Instant::now();
 
-    session.enqueue_app(Bytes::from_static(b"b")).unwrap();
+    session
+        .enqueue_app(crate::types::KIND_RESIDENT_CALL, Bytes::from_static(b"b"))
+        .unwrap();
     wait_until(|| !writes.lock().calls.is_empty()).await;
     assert_eq!(tokio::time::Instant::now(), now);
     assert_eq!(writes.lock().bytes.len(), BATCH_BYTES);
@@ -253,7 +265,7 @@ async fn due_credit_is_separate_and_replies_bypass_a_full_application_queue() {
     for _ in 0..APP_INBOUND {
         harness
             .session
-            .enqueue_app(Bytes::from_static(b"app"))
+            .enqueue_app(crate::types::KIND_RESIDENT_CALL, Bytes::from_static(b"app"))
             .unwrap();
     }
     let credit = encode(&Frame::Credit(CREDIT_BATCH));
@@ -298,7 +310,7 @@ async fn ask_cancel_control_precedes_credit_and_application_frames() {
     harness.session.release_credit(CREDIT_BATCH);
     harness
         .session
-        .enqueue_app(Bytes::from_static(b"app"))
+        .enqueue_app(crate::types::KIND_RESIDENT_CALL, Bytes::from_static(b"app"))
         .unwrap();
     harness.session.queue_ask_cancel(9);
     let cancel = encode(&Frame::CancelAsk { corr: 9 });

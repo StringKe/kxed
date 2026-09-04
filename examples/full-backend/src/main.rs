@@ -1,6 +1,7 @@
 mod compute;
 mod jobs;
 mod resources;
+mod rooms;
 
 use kxed::prelude::*;
 use kxed::Bytes;
@@ -32,6 +33,8 @@ enum ServerMessageType {
     HttpBroadcast,
     #[serde(rename = "chat.posted")]
     ChatPosted,
+    #[serde(rename = "room.settled")]
+    RoomSettled,
 }
 
 #[event]
@@ -57,6 +60,8 @@ async fn main() -> kxed::Result<()> {
                 .route("/audit", post(emit_audit))
                 .route("/compute", post(compute::compute_report))
                 .route("/jobs/{uid}", post(jobs::dispatch_report))
+                .route("/rooms/{room}", get(rooms::snapshot))
+                .route("/rooms/{room}/score", post(rooms::score))
                 .route("/push/{uid}", post(push_to_user))
                 .route("/broadcast/{topic}", post(broadcast_to_topic));
         })

@@ -244,13 +244,12 @@ fn downgrade_unprewarmed_source(source: &mut AssetSource, prewarmed: &HashSet<St
     }
 }
 
+/// asset URL 与 chunk 标识都带这个摘要，取值必须逐位稳定：`FnvHasher` 直接消费字节，
+/// 不像 `Hash for [u8]` 那样掺入长度前缀，因此与既有 FNV-1a 64 取值一致。
 pub fn content_hash(content: &str) -> u64 {
-    content
-        .as_bytes()
-        .iter()
-        .fold(0xcbf29ce484222325, |hash, byte| {
-            (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
-        })
+    let mut hasher = fnv::FnvHasher::default();
+    std::hash::Hasher::write(&mut hasher, content.as_bytes());
+    std::hash::Hasher::finish(&hasher)
 }
 
 #[macro_export]

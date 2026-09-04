@@ -71,6 +71,8 @@ async fn dispatch_runtime_with_capability(
     config.node_id = kxed_fabric::NodeId(node);
     config.generation = node as u64;
     config.seeds = seed.into_iter().collect();
+    // seeds 非空的进程 quorum 必须 >= 2，boot 会复核；这里只验证 dispatch 选路。
+    config.placement_quorum = if config.seeds.is_empty() { 1 } else { 2 };
     if !executor {
         config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
     }

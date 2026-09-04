@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 use std::sync::atomic::Ordering;
 
 const ACTIVATE_OUTCOMES: [&str; 4] = ["ok", "business", "panic", "timeout"];
-const ACTIVATE_REJECT_REASONS: [&str; 2] = ["capacity", "degraded"];
+const ACTIVATE_REJECT_REASONS: [&str; 3] = ["capacity", "degraded", "stale"];
 const DEACTIVATE_REASONS: [&str; 5] = ["idle", "relocated", "stopped", "shutdown", "superseded"];
 const CALL_OUTCOMES: [&str; 13] = [
     "ok",
@@ -28,13 +28,14 @@ const CALL_OUTCOMES: [&str; 13] = [
     "interrupted",
 ];
 const MAILBOX_REJECT_REASONS: [&str; 2] = ["full", "closed"];
-const NOTIFY_DROP_REASONS: [&str; 6] = [
+const NOTIFY_DROP_REASONS: [&str; 7] = [
     "relocated",
     "unavailable",
     "codec",
     "unregistered",
     "mailbox",
     "forward_failed",
+    "bootstrapping",
 ];
 const RELEASE_OUTCOMES: [&str; 4] = ["released", "retained", "absent", "busy"];
 
@@ -72,6 +73,11 @@ impl ResidentMetrics {
             &mut output,
             "kxed_resident_deactivate_forced_total",
             self.deactivate_forced.load(Ordering::Relaxed),
+        );
+        write_counter(
+            &mut output,
+            "kxed_resident_deactivate_panic_total",
+            self.deactivate_panic.load(Ordering::Relaxed),
         );
         write_single_labeled(
             &mut output,
@@ -121,6 +127,26 @@ impl ResidentMetrics {
             &RELEASE_OUTCOMES,
             &self.release,
         );
+        write_counter(
+            &mut output,
+            "kxed_resident_call_from_event_total",
+            self.call_from_event.load(Ordering::Relaxed),
+        );
+        write_counter(
+            &mut output,
+            "kxed_resident_call_retried_total",
+            self.call_retried.load(Ordering::Relaxed),
+        );
+        write_counter(
+            &mut output,
+            "kxed_resident_tick_total",
+            self.tick.load(Ordering::Relaxed),
+        );
+        write_counter(
+            &mut output,
+            "kxed_resident_tick_error_total",
+            self.tick_error.load(Ordering::Relaxed),
+        );
         output
     }
 }
@@ -138,6 +164,7 @@ pub(super) fn activate_reject_index(reason: ActivateRejectReason) -> usize {
     match reason {
         ActivateRejectReason::Capacity => 0,
         ActivateRejectReason::Degraded => 1,
+        ActivateRejectReason::Stale => 2,
     }
 }
 
@@ -177,6 +204,7 @@ pub(super) fn notify_drop_index(reason: NotifyDropReason) -> usize {
         NotifyDropReason::Unregistered => 3,
         NotifyDropReason::Mailbox => 4,
         NotifyDropReason::ForwardFailed => 5,
+        NotifyDropReason::Bootstrapping => 6,
     }
 }
 

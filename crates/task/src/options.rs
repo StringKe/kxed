@@ -1,13 +1,14 @@
 use crate::CancellationToken;
+use crate::TaskAffinity;
 use crate::TaskSpec;
-use std::fmt::{Display, Formatter};
-use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 mod cron_identity;
 mod error;
+mod idempotency_key;
 
 pub use error::TaskOptionsError;
+pub use idempotency_key::IdempotencyKey;
 
 pub const MAX_RETRY_ATTEMPTS: u32 = 16;
 pub const MAX_RETRY_BACKOFF: Duration = Duration::from_secs(60 * 60);
@@ -23,6 +24,7 @@ pub struct TaskOptions {
     retry: RetryPolicy,
     idempotency_key: Option<IdempotencyKey>,
     cancellation: Option<CancellationToken>,
+    affinity: Option<TaskAffinity>,
     max_encoded_result_bytes: usize,
 }
 
@@ -35,6 +37,7 @@ impl TaskOptions {
             retry: RetryPolicy::none(),
             idempotency_key: None,
             cancellation: None,
+            affinity: None,
             max_encoded_result_bytes,
         };
         options.validate()?;
@@ -68,6 +71,13 @@ impl TaskOptions {
         self.idempotency_key = Some(key);
     }
 
+    /// 声明这次 Task 与哪个实体同进程。放置面不可用时框架退化到本机执行，
+    /// 不会因为算不出目标就让整条链失败。
+    pub fn with_affinity(mut self, affinity: TaskAffinity) -> Self {
+        self.affinity = Some(affinity);
+        self
+    }
+
     pub fn with_cancellation(mut self, cancellation: CancellationToken) -> Self {
         self.cancellation = Some(cancellation);
         self
@@ -91,6 +101,10 @@ impl TaskOptions {
 
     pub fn cancellation(&self) -> Option<&CancellationToken> {
         self.cancellation.as_ref()
+    }
+
+    pub fn affinity(&self) -> Option<&TaskAffinity> {
+        self.affinity.as_ref()
     }
 
     pub const fn max_encoded_result_bytes(&self) -> usize {
@@ -285,50 +299,5 @@ impl RetryableFailure {
             Self::Panic => 4,
             Self::Codec => 8,
         }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct IdempotencyKey(Arc<str>);
-
-impl IdempotencyKey {
-    pub fn new(value: impl Into<Arc<str>>) -> Result<Self, TaskOptionsError> {
-        let value = value.into();
-        if value.is_empty() {
-            return Err(TaskOptionsError::EmptyIdempotencyKey);
-        }
-        if value.len() > MAX_IDEMPOTENCY_KEY_BYTES {
-            return Err(TaskOptionsError::IdempotencyKeyTooLong);
-        }
-        Ok(Self(value))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl serde::Serialize for IdempotencyKey {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        serializer.serialize_str(&self.0)
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for IdempotencyKey {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let value = <String as serde::Deserialize>::deserialize(deserializer)?;
-        Self::new(value).map_err(serde::de::Error::custom)
-    }
-}
-
-impl Display for IdempotencyKey {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
     }
 }

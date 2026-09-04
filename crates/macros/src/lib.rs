@@ -8,6 +8,9 @@ pub fn task(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::task(attr, item)
 }
 
+/// 生成 `Event` 实现与 `EventCodecReg` 注册，`version` 来自 `#[event(version = N)]`，
+/// 从 1 起算、缺省为 1。改动字段形状必须显式抬升：跨进程 wire 按 identity + version
+/// fail-closed，缺省值不会随定义变化自动抬升，注册入口也不接受 0。
 #[proc_macro_attribute]
 pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::event(attr, item)
@@ -23,6 +26,9 @@ pub fn local(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::local(attr, item)
 }
 
+/// 生成跨进程 dispatch 入口。`#[dispatch(kind = K, version = N)]` 两项都可省，
+/// `version` 从 1 起算、缺省为 1，改动参数或返回形状时必须显式抬升；接收侧按
+/// identity + version fail-closed，对不上直接拒绝而不是错解 payload。
 #[proc_macro_attribute]
 pub fn dispatch(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::dispatch(attr, item)

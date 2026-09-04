@@ -1,16 +1,25 @@
 use super::super::forward::{LivewireForward, LwOp, LwRender, LwReply};
 use super::super::placement::Locality;
 use super::super::{session_cookie, viewer};
-use super::{admit, failure_response, rejection_response, retry_after, status_with_cookie};
+use super::{
+    admit, failure_response, peer_addr, rejection_response, retry_after, status_with_cookie, Caller,
+};
 use crate::{AppCtx, Identity};
 use axum::extract::OriginalUri;
 use axum::http::header::CONTENT_TYPE;
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
 use kxed_livewire::{Layout, LivewireRuntime};
+use std::net::SocketAddr;
 use std::sync::Arc;
+
+/// 首屏渲染的入口事实：限流 key 要用连接对端地址，它只在 extensions 里。
+pub(super) struct Ingress {
+    headers: HeaderMap,
+    peer: Option<SocketAddr>,
+}
 
 pub(super) fn page_route(
     router: Router,
@@ -25,12 +34,19 @@ pub(super) fn page_route(
     router.route(
         &route,
         get(
-            move |ctx: AppCtx, OriginalUri(uri): OriginalUri, headers: axum::http::HeaderMap| {
+            move |ctx: AppCtx,
+                  OriginalUri(uri): OriginalUri,
+                  extensions: Extensions,
+                  headers: HeaderMap| {
                 let runtime = runtime.clone();
                 let layout = layout.clone().endpoint(endpoint.clone());
                 let forward = forward.clone();
                 async move {
                     let identity = ctx.identity();
+                    let ingress = Ingress {
+                        peer: peer_addr(&extensions),
+                        headers,
+                    };
                     render_page(
                         runtime,
                         layout,
@@ -38,7 +54,7 @@ pub(super) fn page_route(
                         uri.path(),
                         uri.query(),
                         identity.as_deref(),
-                        headers,
+                        ingress,
                     )
                     .await
                 }
@@ -54,20 +70,26 @@ async fn render_page(
     path: &str,
     query: Option<&str>,
     identity: Option<&Identity>,
-    headers: HeaderMap,
+    ingress: Ingress,
 ) -> Response {
+    let headers = &ingress.headers;
     let Some(forward) = forward else {
-        return local_render(runtime, layout, path, query, identity, &headers).await;
+        return local_render(runtime, layout, path, query, identity, headers).await;
     };
-    let cookie = session_cookie::requested_session(&headers);
+    let cookie = session_cookie::requested_session(headers);
     match forward.locate(cookie.unwrap_or_default()) {
         Locality::Local | Locality::Gone | Locality::Unsettled => {
             // Gone/Unsettled 的旧 session 在本机必然查不到，session_cookie::mount
             // 的 SessionUnavailable 回落会给出全新 session 并覆盖 cookie。
-            local_render(runtime, layout, path, query, identity, &headers).await
+            local_render(runtime, layout, path, query, identity, headers).await
         }
         Locality::Foreign(node) => {
-            let _admission = match admit(&forward, &headers).await {
+            let caller = Caller {
+                headers,
+                subject: identity.map(Identity::subject),
+                peer: ingress.peer,
+            };
+            let _admission = match admit(&forward, caller).await {
                 Ok(admission) => admission,
                 Err(rejected) => return rejection_response(&rejected),
             };
@@ -76,7 +98,7 @@ async fn render_page(
                 query,
                 cookie,
                 identity,
-                headers: &headers,
+                headers,
             };
             forwarded_render(runtime, layout, forward, node, target).await
         }

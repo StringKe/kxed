@@ -82,11 +82,14 @@ mod settlement {
             .cloned()
             .expect("peer session");
         session
-            .enqueue_app(crate::codec::encode(&Frame::Reply {
-                corr,
-                ok: true,
-                parts: ReplyParts::plain(Bytes::from_static(b"forged")).expect("forged reply"),
-            }))
+            .enqueue_app(
+                KIND_RESIDENT_CALL,
+                crate::codec::encode(&Frame::Reply {
+                    corr,
+                    ok: true,
+                    parts: ReplyParts::plain(Bytes::from_static(b"forged")).expect("forged reply"),
+                }),
+            )
             .expect("forged reply enqueued");
 
         wait_for("forged reply was not counted", || {
@@ -115,6 +118,7 @@ mod settlement {
         .expect("dialer fabric");
         let mut acceptor_config = controlled_config(200, "settlement-duplicate");
         acceptor_config.seeds = vec![dialer.gossip_advertise().expect("gossip").to_string()];
+        acceptor_config.placement_quorum = 2;
         let acceptor = FabricHandle::boot(acceptor_config, CountingHandler::new())
             .await
             .expect("acceptor fabric");

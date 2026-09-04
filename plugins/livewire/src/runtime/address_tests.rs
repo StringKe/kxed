@@ -230,3 +230,18 @@ async fn missing_relay_makes_fanout_a_no_op() {
     let delivery = EffectDelivery::morph("page-a", Html::trusted("<p>hi</p>"));
     runtime.inner.relay_delivery(RelayTarget::All, &delivery);
 }
+
+#[tokio::test]
+async fn has_session_only_reports_sessions_this_process_minted() {
+    let runtime = LivewireRuntime::default();
+    runtime.page("/plain", || PlainPage).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/plain", None, viewer.clone()).await.unwrap();
+    assert!(runtime.has_session(&mounted.session));
+    // 伪造的 cookie 与已摘除的 session 都必须报 false，否则宿主无法拒绝
+    // 『由客户端指定承载节点』的转发请求。
+    assert!(!runtime.has_session("0123456789abcdef0123456789abcdef"));
+    assert!(!runtime.has_session(""));
+    runtime.drop_page(&mounted.page).await.unwrap();
+    assert!(!runtime.has_session(&mounted.session));
+}

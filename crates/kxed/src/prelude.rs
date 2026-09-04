@@ -5,8 +5,9 @@ pub use crate::{
     LengthPrefixTcpFramer, MapContext, MapReduceTask, MapReport, MapTask, NormalTask, PluginRoutes,
     ReduceContext, Reject, RequestContext, Resident, ResidentCallError, ResidentCtx,
     ResidentCtxExt, ResidentFuture, ResidentId, ResidentRef, Router, Running, RuntimeConfig,
-    Secret, SecretString, TaskContext, TaskFuture, TaskHandle, TaskOptions, TaskOutcome,
-    TaskService, Tcp, TcpFramer, UdpCtx, Uid, Ws, WsFrame, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
+    Secret, SecretString, TaskAffinity, TaskContext, TaskFuture, TaskHandle, TaskOptions,
+    TaskOutcome, TaskService, Tcp, TcpFramer, UdpCtx, Uid, Ws, WsFrame, MAX_TCP_PAYLOAD,
+    MAX_UDP_PAYLOAD,
 };
 pub use axum::extract::{Json, Path, Query, State};
 pub use axum::routing::{delete, get, head, options, patch, post, put, trace};

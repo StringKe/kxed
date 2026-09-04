@@ -134,6 +134,42 @@ impl CronPlacement for FabricCronPlacement {
             replies
         })
     }
+
+    /// 定向重宣告：本机持有 record 但归属是 Foreign 时，只把模板投给当前 owner。
+    /// 与 `ownership` 用同一次 HRW 判定，剔除本机后选 winner，避免把 ask 发给自己；
+    /// 单目标而不是全量扇出，周期性重宣告才不会退回 O(N^2) 广播。
+    fn announce_schedule_to_owner(
+        &self,
+        schedule: &[u8; 16],
+        payload: Bytes,
+        deadline: Duration,
+    ) -> CronAnnounceFuture {
+        let digest = placement::key_digest("kxed.cron", &hex(schedule));
+        let local = self.fabric.local_id();
+        let target = self
+            .fabric
+            .with_eligible_task_schedulers(|nodes| {
+                let successors = nodes
+                    .iter()
+                    .copied()
+                    .filter(|node| *node != local)
+                    .collect::<Vec<_>>();
+                placement::hrw_winner(digest, &successors)
+            })
+            .filter(|_| self.fabric.placement_agreement().holds());
+        let fabric = self.fabric.clone();
+        Box::pin(async move {
+            let Some(target) = target else {
+                return Vec::new();
+            };
+            fabric
+                .ask(Dest::Node(target), KIND_TASK_CRON_ADMIT, payload, deadline)
+                .await
+                .ok()
+                .into_iter()
+                .collect()
+        })
+    }
 }
 
 /// `key_digest` 只接受 `&str`，cron schedule id 是内容派生的原始字节，

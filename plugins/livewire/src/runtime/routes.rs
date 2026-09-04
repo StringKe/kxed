@@ -1,5 +1,7 @@
 use super::{ComponentFactory, LivewireRuntime, MountError};
 use crate::Assets;
+use percent_encoding::percent_decode_str;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -182,34 +184,32 @@ fn match_segments(pattern: &[RouteSegment], path: &[&str]) -> Option<BTreeMap<St
     (path_index == path.len()).then_some(params)
 }
 
+/// `percent_decode_str` 把残缺的 `%` 序列按字面量放行，但路由捕获必须 fail-closed：
+/// 先门禁整串编码合法性，再把解码与 UTF-8 校验交给库。
 fn decode_capture(value: &str) -> Option<String> {
     if !value.as_bytes().contains(&b'%') {
         return Some(value.to_string());
     }
-    let bytes = value.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] != b'%' {
-            decoded.push(bytes[index]);
-            index += 1;
-            continue;
-        }
-        let high = hex(*bytes.get(index + 1)?)?;
-        let low = hex(*bytes.get(index + 2)?)?;
-        decoded.push((high << 4) | low);
-        index += 3;
+    if !fully_percent_encoded(value) {
+        return None;
     }
-    String::from_utf8(decoded).ok()
+    percent_decode_str(value)
+        .decode_utf8()
+        .ok()
+        .map(Cow::into_owned)
 }
 
-fn hex(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
+fn fully_percent_encoded(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    let mut index = 0;
+    while let Some(offset) = bytes[index..].iter().position(|byte| *byte == b'%') {
+        let start = index + offset;
+        match bytes.get(start + 1..start + 3) {
+            Some(pair) if pair.iter().all(u8::is_ascii_hexdigit) => index = start + 3,
+            _ => return false,
+        }
     }
+    true
 }
 
 fn compare_specificity(left: &[RouteSegment], right: &[RouteSegment]) -> std::cmp::Ordering {

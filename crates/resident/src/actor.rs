@@ -4,6 +4,7 @@
 
 use crate::error::ResidentCallError;
 use crate::metrics::{ActivateOutcome, ResidentMetrics};
+use crate::ownership::OwnershipGuard;
 use crate::table::{ResidentEnvelope, ResidentKey, ResidentTable};
 use crate::{DeactivateReason, Resident, ResidentCtx, ResidentId};
 use futures_util::FutureExt;
@@ -15,6 +16,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::time::timeout;
 
+mod run_loop;
 #[cfg(test)]
 mod tests;
 
@@ -41,6 +43,9 @@ pub(crate) struct ActorArgs {
     pub receiver: mpsc::Receiver<ResidentEnvelope>,
     pub shutdown: Arc<Notify>,
     pub relocate: Arc<Notify>,
+    /// 与 slot 共享的归属凭证；actor 在任何一条退出路径上都先撤销它，业务的
+    /// 自驱 IO 因此总是先于 `deactivate` 停下。
+    pub ownership: Arc<OwnershipGuard>,
     pub activate_timeout: Duration,
     pub call_timeout: Duration,
     pub deactivate_timeout: Duration,
@@ -71,6 +76,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         mut receiver,
         shutdown,
         relocate,
+        ownership,
         activate_timeout,
         call_timeout,
         deactivate_timeout,
@@ -90,6 +96,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         fence,
         stop_flag.clone(),
         superseded_flag.clone(),
+        ownership.token(),
         state.clone(),
         metrics.clone(),
     );
@@ -100,6 +107,7 @@ async fn run<R: Resident>(args: ActorArgs) {
             resident
         }
         Err(failure) => {
+            ownership.revoke();
             metrics.record_activate(match &failure {
                 ActivateFailure::Timeout => ActivateOutcome::Timeout,
                 ActivateFailure::Panic => ActivateOutcome::Panic,
@@ -120,27 +128,42 @@ async fn run<R: Resident>(args: ActorArgs) {
         fence,
         stop_flag,
         superseded_flag,
+        ownership.token(),
         state,
         metrics.clone(),
     );
-    let reason = active_loop::<R>(
+    let reason = run_loop::active_loop::<R>(
         &mut resident,
         &ctx,
         &mut receiver,
         &shutdown,
         &relocate,
+        &metrics,
         call_timeout,
         idle_timeout,
     )
     .await;
 
+    // Idle / Stopped / Superseded 这些不经 relocate 的退出同样是「本次激活不再
+    // 持有归属」，撤销必须排在 deactivate 之前，业务才有机会先断开外部连接。
+    ownership.revoke();
     let deactivated = timeout(
         deactivate_timeout,
         AssertUnwindSafe(resident.deactivate(reason)).catch_unwind(),
     )
     .await;
-    if deactivated.is_err() {
-        metrics.record_deactivate_forced();
+    match deactivated {
+        Ok(Ok(())) => {}
+        // panic 的收尾等于没落盘：接管方随后从存储读到的是上一次成功写入的旧
+        // 状态。这是生命周期里唯一没有调用方能观察到的失败，必须自己出声。
+        Ok(Err(_panic)) => {
+            metrics.record_deactivate_panic();
+            tracing::error!(
+                namespace = R::NAMESPACE,
+                "resident deactivate panicked; entity state may not have been persisted"
+            );
+        }
+        Err(_elapsed) => metrics.record_deactivate_forced(),
     }
     metrics.record_deactivate(reason);
     table.remove_if_fence_matches(&key, &digest, fence);
@@ -159,63 +182,6 @@ async fn run_activate<R: Resident>(
         Ok(Err(_panic)) => Err(ActivateFailure::Panic),
         Ok(Ok(Err(business))) => Err(ActivateFailure::Business(business)),
         Ok(Ok(Ok(resident))) => Ok(resident),
-    }
-}
-
-async fn active_loop<R: Resident>(
-    resident: &mut R,
-    ctx: &ResidentCtx,
-    receiver: &mut mpsc::Receiver<ResidentEnvelope>,
-    shutdown: &Notify,
-    relocate: &Notify,
-    call_timeout: Duration,
-    idle_timeout: Duration,
-) -> DeactivateReason {
-    loop {
-        // `biased` 让让出信号优先于邮箱：被判定迁移的实例继续处理已排队的调
-        // 用，会把「标记 Relocated 即让出」的时限拉长到新 owner 已经激活之后。
-        let envelope = tokio::select! {
-            biased;
-            _ = shutdown.notified() => return DeactivateReason::Shutdown,
-            // watch loop 差分 pass 的主动信号：只做资源回收，不承担安全
-            // 性——即使这个分支从未触发，`admit()` 仍然会在下一次调用时
-            // 正确拒绝一个已经不归本机的 key。
-            _ = relocate.notified() => return DeactivateReason::Relocated,
-            received = receive_with_idle(receiver, idle_timeout) => match received {
-                Some(envelope) => envelope,
-                None => return DeactivateReason::Idle,
-            },
-        };
-        match downcast::<R>(envelope) {
-            Envelope::Stop { reply } => {
-                let _ = reply.send(true);
-                return DeactivateReason::Stopped;
-            }
-            Envelope::Notify { call } => {
-                let _ = run_call::<R>(resident, call, ctx, call_timeout).await;
-            }
-            Envelope::Call { call, reply } => {
-                let result = run_call::<R>(resident, call, ctx, call_timeout).await;
-                let _ = reply.send(result);
-            }
-        }
-        if ctx.superseded() {
-            return DeactivateReason::Superseded;
-        }
-        if ctx.stopping() {
-            return DeactivateReason::Stopped;
-        }
-    }
-}
-
-async fn receive_with_idle(
-    receiver: &mut mpsc::Receiver<ResidentEnvelope>,
-    idle_timeout: Duration,
-) -> Option<ResidentEnvelope> {
-    if idle_timeout.is_zero() {
-        receiver.recv().await
-    } else {
-        timeout(idle_timeout, receiver.recv()).await.unwrap_or(None)
     }
 }
 

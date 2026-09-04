@@ -28,6 +28,33 @@ groups:
           summary: kxed Fabric session count does not match the live-node view
           description: A full mesh process should have one session for every other live process. Inspect gossip convergence, advertise addresses, NetworkPolicy, and Security Group rules.
 
+      # is_accepting 不再检查节点上限，超限不会再表现为 /readyz 503，只能靠这条告警可见。
+      - alert: KxedFabricOverCapacity
+        expr: kxed_fabric_over_capacity == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed cluster exceeded the 32 live-node ceiling
+          description: This process observes more than 32 live nodes, so its allowed projection is truncated and HRW placement is no longer consistent across the cluster. Placement is fail-closed while the connection surface keeps serving, so readiness does not report this. Scale the cluster back under 32 processes.
+
+      - alert: KxedFabricSilentSessionReaped
+        expr: increase(kxed_fabric_silent_session_reaped_total[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric tore down a silently dead mesh session
+          description: A mesh session stopped answering placement probes and was closed so that the mesh can redial. An idle blackholed TCP session produces no other signal. Inspect middlebox idle timeouts, NAT tables, and Security Group or NetworkPolicy changes on the Fabric cluster port.
+
+      - alert: KxedFabricDialFailed
+        expr: increase(kxed_fabric_dial_failed_total[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric could not dial a mesh peer
+          description: This process failed to establish a mesh session with a peer that gossip still reports as live for five minutes. Placement keeps that peer in the candidate set, so roughly one Nth of the entities are assigned to a node this process cannot reach. Inspect advertise addresses, the Fabric cluster port, and PSK agreement.
+
       - alert: KxedFabricBusyRatioHigh
         expr: |
           sum by (job) (rate(kxed_fabric_tell_busy_total[1m]))
@@ -51,6 +78,23 @@ groups:
         annotations:
           summary: kxed Fabric dropped an inbound frame
           description: A bounded remote mailbox replaced or rejected work in the last five minutes. Treat the affected at-most-once operation as potentially lost.
+
+      # 每次 bind 到 Presence Put 之间都会产生一次 fallback，所以判据是比例而不是出现与否。
+      - alert: KxedFabricUserConvergenceFanout
+        expr: |
+          sum by (job) (rate(kxed_fabric_user_convergence_fanout_total[5m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_fabric_tell_ok_total{dest="user"}[5m]))
+            + sum by (job) (rate(kxed_fabric_tell_busy_total{dest="user"}[5m])),
+            0.000001
+          ) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Fabric user push convergence fallback exceeds 10 percent
+          description: More than 10 percent of Dest::User deliveries found no canonical Presence route for ten minutes, so those pushes cost N-1 frames instead of 1. A low steady share is the normal bind to Presence Put window; this ratio means Presence reconciliation is not converging after a member left or changed generation. Inspect Presence sync, gossip convergence, and the connection ownership of the affected users.
 
       - alert: KxedRuntimePanic
         expr: |
@@ -102,7 +146,7 @@ groups:
           severity: critical
         annotations:
           summary: kxed placement quorum is not a majority
-          description: fabric.placement.quorum is not greater than half of the live nodes, so a symmetric partition can elect two owners for the same entity. Raise fabric.placement.quorum above half of the deployed replica count.
+          description: fabric.placement.quorum is not greater than half of the highest live-node count this process has ever observed, so a symmetric partition can elect two owners for the same entity. The criterion uses that high-water mark rather than the current count, so the alert keeps firing on the minority side of a partition. Raise fabric.placement.quorum above half of the deployed replica count. The high-water mark never decays on its own, so after a deliberate scale-down it only follows the new size once the process restarts or the application calls FabricHandle::reset_peak_live_nodes.
 
       - alert: KxedPlacementUnavailable
         expr: kxed_placement_readiness == 0
@@ -122,3 +166,80 @@ groups:
         annotations:
           summary: kxed placement view has been degraded for two minutes ({{ $labels.reason }})
           description: 'Every Resident call on this process returns Unavailable and its HRW Cron schedules stop creating occurrences. reason=quorum means fewer members publish this projection digest than fabric.placement.quorum requires, so inspect gossip convergence, fabric.psk agreement, and the replica count behind the quorum. reason=empty means no live member advertises both resident hosting and tasks.execution. reason=over_limit means the cluster exceeded the 32 node ceiling.'
+
+      # 冷启动到第一次租约刷新之间 primed 本来就是 0，所以判据是「持续为 0」而不是「等于 0」。
+      - alert: KxedPlacementNeverPrimed
+        expr: kxed_placement_primed == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed placement has never primed on this process
+          description: This process has not refreshed its placement lease once since start, so every Resident call returns Unavailable and every notify is dropped with reason=bootstrapping. The Fabric view can still look healthy while this is true, so KxedPlacementUnavailable does not cover it. Inspect the placement watch task, fabric.psk agreement, gossip reachability, and whether this process advertises both resident hosting and tasks.execution.
+
+      # 时钟回拨让 fence 高水位的单调前提失效，业务的 CAS 条件写因此可能接受一次过期写。
+      - alert: KxedPlacementFenceSkew
+        expr: increase(kxed_placement_fence_skew_total[15m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed observed a backwards wall clock while issuing resident fences
+          description: The wall clock moved backwards relative to the fence high-water mark this process had already issued. Fence monotonicity across a takeover assumes the cluster clock skew stays inside one takeover window, so a business store using WHERE fence < $new can now accept a stale write. Inspect NTP or chrony on this host and compare kxed_placement_fence_skew_max_seconds with the takeover window.
+
+      # 成员变化窗口里框架本来就会重试，所以判据是重试占全部调用的比例而不是重试出现与否。
+      - alert: KxedResidentCallRetryRatioHigh
+        expr: |
+          sum by (job) (rate(kxed_resident_call_retried_total[5m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_resident_call_total[5m])),
+            0.000001
+          ) > 0.2
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Resident call retry ratio exceeds 20 percent
+          description: More than 20 percent of Resident calls needed at least one framework retry for ten minutes. A short burst is the normal placement convergence window after a member joined or left; a sustained ratio means the view is not converging and callers are paying the retry backoff on every call. Inspect gossip convergence, fabric.placement.quorum, residents.placement.lease_tick, and whether one process keeps losing its lease.
+
+      # 再平衡时接管握手被并发闸限流是预期的，持续高比例才说明 claim_concurrency 或对端应答有问题。
+      - alert: KxedPlacementClaimBackpressure
+        expr: |
+          sum by (job) (rate(kxed_placement_claim_total{outcome="backpressure"}[5m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_placement_claim_total[5m])),
+            0.000001
+          ) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed placement takeover handshakes are being throttled
+          description: More than 10 percent of takeover handshakes hit the residents.placement.claim_concurrency gate for ten minutes, so cold activations queue behind the gate and callers observe Unavailable for longer. A burst during a rebalance is expected. Inspect whether predecessors are answering release probes, then raise residents.placement.claim_concurrency only after confirming peer credit can absorb the extra fan-out.
+
+      # tick 是周期结算的唯一触发点，失败率而不是单次失败才说明结算面真的停了。
+      - alert: KxedResidentTickFailing
+        expr: |
+          sum by (job) (rate(kxed_resident_tick_error_total[5m]))
+          /
+          clamp_min(
+            sum by (job) (rate(kxed_resident_tick_total[5m])),
+            0.000001
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Resident tick failure ratio exceeds 5 percent
+          description: More than 5 percent of periodic Resident callbacks returned an error for five minutes, so whatever the tick settles is not being settled. The framework does not retry a tick; the next interval simply runs again. Inspect the handler error, the stores it writes, and the Task submission it performs.
+
+      # 滚动升级期间新旧进程共存必然产生不匹配，所以判据是「升级窗口之后仍在增长」。
+      - alert: KxedEventVersionMismatch
+        expr: increase(kxed_event_version_mismatch_total[10m]) > 0
+        for: 20m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed dropped cross-process events with a mismatched declaration version ({{ $labels.identity }})
+          description: 'Inbound events for this identity carried a declaration version this process does not accept and were dropped fail-closed for twenty minutes past the rolling-upgrade window. Those emits never reached this process handlers. Confirm the rollout finished, then align the #[event] version across every process before replaying the affected business operations.'

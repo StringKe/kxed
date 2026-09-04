@@ -3,13 +3,16 @@ use super::*;
 type TestSubscriber = (&'static str, EventSubscriber, mpsc::Receiver<EventDelivery>);
 type TestFanout = (EventFanout, Vec<TestSubscriber>, Arc<EventMetrics>);
 
+const TEST_VERSION: u32 = 3;
+
 fn fanout(registrations: Vec<TestSubscriber>) -> TestFanout {
     let metrics = Arc::new(EventMetrics::default());
     let mut subscribers = HashMap::new();
     for (identity, subscriber, _) in &registrations {
         subscribers
             .entry(*identity)
-            .or_insert_with(Vec::new)
+            .or_insert_with(|| (TEST_VERSION, Vec::new()))
+            .1
             .push(subscriber.clone());
     }
     (
@@ -17,6 +20,13 @@ fn fanout(registrations: Vec<TestSubscriber>) -> TestFanout {
         registrations,
         metrics,
     )
+}
+
+fn dispatch(fanout: &EventFanout, identity: &str, payload: Bytes) {
+    let Some(route) = fanout.route(identity) else {
+        return;
+    };
+    fanout.dispatch_snapshot(identity, route.subscribers, payload);
 }
 
 #[tokio::test]
@@ -27,7 +37,7 @@ async fn single_subscriber_keeps_allocation_and_budgets_until_completion() {
     let payload = Bytes::from(vec![7_u8; 64]);
     let pointer = payload.as_ptr();
 
-    fanout.dispatch("event::one", payload);
+    dispatch(&fanout, "event::one", payload);
     let delivery = receiver.recv().await.unwrap();
 
     assert_eq!(delivery.payload.as_ptr(), pointer);
@@ -57,7 +67,7 @@ async fn multiple_subscribers_share_payload_and_one_process_lease() {
     let payload = Bytes::from(vec![3_u8; 128]);
     let pointer = payload.as_ptr();
 
-    fanout.dispatch("event::many", payload);
+    dispatch(&fanout, "event::many", payload);
     let first = first_receiver.recv().await.unwrap();
     let second = second_receiver.recv().await.unwrap();
 
@@ -79,11 +89,11 @@ fn item_and_subscriber_byte_limits_drop_only_rejected_delivery() {
         ("event::bytes", byte_subscriber, byte_receiver),
     ]);
     for _ in 0..=EVENT_QUEUE_CAPACITY {
-        fanout.dispatch("event::items", Bytes::from_static(b"x"));
+        dispatch(&fanout, "event::items", Bytes::from_static(b"x"));
     }
     let payload = Bytes::from(vec![0_u8; kxed_fabric::MAX_PAYLOAD]);
     for _ in 0..=(EVENT_SUBSCRIBER_BYTE_CAPACITY / payload.len()) {
-        fanout.dispatch("event::bytes", payload.clone());
+        dispatch(&fanout, "event::bytes", payload.clone());
     }
 
     let snapshot = metrics.snapshot(fanout.inflight_bytes());
@@ -105,12 +115,12 @@ fn process_budget_is_shared_and_hard_bounded() {
     for index in 0..64 {
         let identity = format!("event::budget::{index}");
         for _ in 0..16 {
-            fanout.dispatch(&identity, payload.clone());
+            dispatch(&fanout, &identity, payload.clone());
         }
     }
     assert_eq!(fanout.inflight_bytes(), EVENT_PROCESS_BYTE_CAPACITY);
 
-    fanout.dispatch("event::budget::0", payload);
+    dispatch(&fanout, "event::budget::0", payload);
 
     let snapshot = metrics.snapshot(fanout.inflight_bytes());
     assert_eq!(snapshot.process_byte_reject_total, 1);
@@ -123,8 +133,8 @@ fn closed_subscriber_is_counted_and_pruned() {
     let (fanout, _registrations, metrics) = fanout(vec![("event::closed", subscriber, receiver)]);
     drop(_registrations);
 
-    fanout.dispatch("event::closed", Bytes::from_static(b"x"));
+    dispatch(&fanout, "event::closed", Bytes::from_static(b"x"));
 
-    assert!(fanout.snapshot("event::closed").is_none());
+    assert!(fanout.route("event::closed").is_none());
     assert_eq!(metrics.snapshot(0).drop_total, 1);
 }

@@ -19,6 +19,7 @@ mod render;
 mod runtime;
 pub mod schema;
 mod upload;
+mod url;
 
 pub use actions::{Action, Button, Link, Modal};
 pub use address::{AddressError, LocalAddressing, PageAddressing};
@@ -43,7 +44,7 @@ pub use live::{
 #[doc(hidden)]
 pub use markup::append_html;
 pub use notification::{Notification, NotificationRenderer};
-pub use page::{Layout, ALPINE_VERSION, ASSET_VERSION, RUNTIME_JS, STYLE_CSS};
+pub use page::{Layout, ALPINE_VERSION, ASSET_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS};
 pub use protocol::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Dispatch, Effect, ProtocolError,
     RemountReason, ServerMessage, DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS,
@@ -53,13 +54,14 @@ pub use protocol::{
     MAX_BROWSER_JSON_DEPTH, MAX_BROWSER_JSON_NODES, MAX_BROWSER_JSON_OBJECT_PROPERTIES,
     MAX_BROWSER_JSON_STRING_BYTES, MAX_BROWSER_OPERATIONS, MAX_BROWSER_RESPONSE_BYTES,
     MAX_BROWSER_RESPONSE_CHUNKS, MAX_BROWSER_RETURNS, MAX_BROWSER_SAFE_INTEGER,
-    MAX_BROWSER_URL_BYTES, MAX_BROWSER_WIRE_FIELD_BYTES, MAX_CLIENT_MESSAGE_BYTES,
-    MAX_REMOUNT_TARGET_BYTES, PROTOCOL_VERSION,
+    MAX_BROWSER_URL_BYTES, MAX_BROWSER_WIRE_FIELD_BYTES, MAX_CLIENT_MESSAGE_BYTES, MAX_FIELD_INDEX,
+    MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS, MAX_REMOUNT_TARGET_BYTES, PROTOCOL_VERSION,
 };
 pub use render::RenderContext;
 pub use runtime::{
     ClusterRelay, ConnectOutcome, ConnectedPage, EffectDelivery, LivewireLimits, LivewireRuntime,
-    MountError, MountedPage, RelayFrame, RelayTarget, Remounted, RuntimeError, SessionPush,
+    MountError, MountedPage, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision,
+    NavigationDecisionFuture, RelayFrame, RelayTarget, Remounted, RuntimeError, SessionPush,
     UploadCredentials,
 };
 pub use schema::{

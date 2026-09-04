@@ -83,7 +83,9 @@ impl Running {
             .take()
             .ok_or_else(|| AppErr::message("runtime lifecycle is unavailable"))?;
         owner.begin_shutdown();
-        self.runtime.begin_shutdown();
+        // 只停准入：连接的收口信号由 TransportPlugin::drain 发，在此之前实体
+        // deactivate 还要往已建连接写最后一帧。
+        self.runtime.stop_admission();
         owner.disarm_drop_spawn();
         let runtime = self.runtime.clone();
         tokio::spawn(async move { owner.shutdown(runtime).await })
@@ -97,7 +99,7 @@ impl Drop for Running {
         let Some(owner) = self.owner.as_mut() else {
             return;
         };
-        self.runtime.begin_shutdown();
+        self.runtime.stop_admission();
         owner.begin_shutdown();
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             let mut owner = self.owner.take().expect("runtime owner is available");

@@ -100,6 +100,16 @@ impl super::RuntimeInner {
 }
 
 impl LivewireRuntime {
+    /// 本进程是否真的持有该 session。session token 的 tag 是客户端可读可伪造的，
+    /// 宿主在转发入口据此拒绝『由客户端指定承载节点』的请求。
+    pub fn has_session(&self, session: &str) -> bool {
+        self.inner
+            .sessions
+            .lock()
+            .expect("Livewire sessions")
+            .contains_key(session)
+    }
+
     pub async fn connect(
         &self,
         message: ClientMessage,

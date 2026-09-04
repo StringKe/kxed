@@ -53,6 +53,9 @@ pub(super) fn kind_is_accepted(accepting: bool, gates: TaskAdmissionGates, kind:
         // drain 期间仍服务既有 page，只拒新 mount；不挂 INTERNAL_WORK，
         // 否则 livewire 可用性会变成 Task 准入策略的函数。
         None if kind == KIND_LIVEWIRE => true,
+        // 放置探针在 drain 期间也必须回答，否则对端会因为收不到本机指纹
+        // 把本机踢出 agreement，退出中的进程反过来把整个集群推进 degraded。
+        None if kind == KIND_PLACEMENT_VIEW => true,
         None if is_presence_control_kind(kind) => true,
         None => accepting,
     }

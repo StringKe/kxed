@@ -112,4 +112,42 @@ async fn incomplete_or_stale_snapshots_never_delete_newer_routes() {
     presence.shutdown().await.unwrap();
     fabric.shutdown().await;
 }
+
+#[tokio::test]
+async fn sync_entry_from_a_departed_owner_never_restores_its_route() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::new(fabric.clone());
+    let departed = NodeId(u128::from(u64::MAX));
+    let generation = 7;
+    let revision = presence.next_sequence();
+    let uid = Uid(Bytes::from_static(b"owned-by-a-dead-node"));
+    presence.seed_pending_sync(departed, generation, revision);
+
+    // Begin 之后 owner 才消失，排队中的 Entry 不得把路由重建回一个不再存活的 generation。
+    presence
+        .apply_sync_frame(SyncFrame::Entry {
+            node: departed.0,
+            generation,
+            revision,
+            uid: uid.clone(),
+            seq: revision,
+        })
+        .unwrap();
+    assert!(fabric.presence().get(&uid).is_none());
+
+    // 同一 snapshot 的 End 也早退，因此不会累积 recovery 请求。
+    presence
+        .apply_sync_frame(SyncFrame::End {
+            node: departed.0,
+            generation,
+            revision,
+            count: 1,
+        })
+        .unwrap();
+    assert!(fabric.presence().get(&uid).is_none());
+
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
 use super::*;

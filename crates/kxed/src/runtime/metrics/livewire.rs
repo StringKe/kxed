@@ -153,6 +153,7 @@ pub(crate) struct LivewireMetrics {
     relay: [[AtomicU64; RELAY_OUTCOMES.len()]; RELAY_TARGETS.len()],
     inflight_rejected: AtomicU64,
     rate_rejected: AtomicU64,
+    asset_dropped: AtomicU64,
 }
 
 impl LivewireMetrics {
@@ -167,6 +168,7 @@ impl LivewireMetrics {
             relay: Default::default(),
             inflight_rejected: AtomicU64::new(0),
             rate_rejected: AtomicU64::new(0),
+            asset_dropped: AtomicU64::new(0),
         }
     }
 
@@ -206,6 +208,12 @@ impl LivewireMetrics {
 
     pub(crate) fn record_rate_rejected(&self) {
         self.rate_rejected.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// foreign relay 的资产在本机注册表缺失时只能丢弃，morph 仍会投递到一份缺样式的 DOM。
+    /// 这条计数是判断「页面样式错乱」是否源于 relay 丢资产的唯一定量信号。
+    pub(crate) fn record_asset_dropped(&self) {
+        self.asset_dropped.fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn render(&self) -> String {
@@ -280,6 +288,15 @@ impl LivewireMetrics {
             out,
             "kxed_livewire_forward_rate_rejected_total {}",
             self.rate_rejected.load(Ordering::Relaxed)
+        );
+        let _ = writeln!(
+            out,
+            "# TYPE kxed_livewire_relay_asset_dropped_total counter"
+        );
+        let _ = writeln!(
+            out,
+            "kxed_livewire_relay_asset_dropped_total {}",
+            self.asset_dropped.load(Ordering::Relaxed)
         );
         out
     }

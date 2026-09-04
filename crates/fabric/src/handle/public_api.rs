@@ -27,6 +27,9 @@ impl FabricHandle {
         boot_inner(config, handler, true, Arc::new(accepting)).await
     }
 
+    /// 定向 `Dest::Node` 在本机对该 peer 的在途出站达到上限时立刻 `Reject::Busy`，
+    /// framework 不排队也不等待信用；`Dest::Topic` 扇出只在全部成员都失败时 Busy。
+    /// 一次向 N 个 peer 扇出的调用方必须自己限制并发，并把 `Busy` 当退避信号。
     pub fn tell(&self, dest: Dest, kind: u16, payload: Bytes) -> Result<(), Reject> {
         let envelope = Envelope {
             id: self.next_id(),
@@ -177,6 +180,9 @@ impl FabricHandle {
         }
     }
 
+    /// 与 `tell` 同一条背压规则：peer 在途上限打满时立刻 `AskErr::Busy`，
+    /// ask table 满时 `AskErr::Overloaded`，都不排队。结局能否重发用
+    /// `AskErr::is_never_delivered` / `is_backpressure` / `may_have_executed` 判定。
     pub fn ask(
         &self,
         dest: Dest,

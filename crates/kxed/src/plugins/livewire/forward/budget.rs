@@ -17,6 +17,9 @@ const WAIT_GRANULARITY: Duration = Duration::from_millis(5);
 /// 令牌桶按来源分桶，防止单一来源 1:1 驱动跨节点 ask。
 pub(crate) struct AdmissionGate {
     inflight: Arc<Semaphore>,
+    /// WS 代理与 HTTP 转发分持并发额度：共用一份时长连接的背压等待会把令牌
+    /// 全部占住，同进程的 HTTP 命令只能拿到 503。
+    sessions: Arc<Semaphore>,
     source_rps: f64,
     source_burst: f64,
     sources: Mutex<Vec<SourceBucket>>,
@@ -40,6 +43,7 @@ impl AdmissionGate {
         let now = Instant::now();
         Self {
             inflight: Arc::new(Semaphore::new(max_inflight)),
+            sessions: Arc::new(Semaphore::new(session_inflight(max_inflight))),
             source_rps: source_rps as f64,
             source_burst: burst,
             sources: Mutex::new(vec![
@@ -67,6 +71,22 @@ impl AdmissionGate {
         Ok(Admission { _permit: permit })
     }
 
+    /// WS 代理会话面的即时变体：与 HTTP 转发面分持并发额度。
+    pub(crate) async fn admit_session(
+        self: &Arc<Self>,
+        source: &str,
+    ) -> Result<Admission, AdmissionRejected> {
+        let permit = self
+            .sessions
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| AdmissionRejected::Inflight)?;
+        if self.take_token(source).is_none() {
+            return Err(AdmissionRejected::Rate);
+        }
+        Ok(Admission { _permit: permit })
+    }
+
     /// 背压变体：并发与令牌都等到 `budget` 用完才放弃，供 WS 代理逐帧使用。
     /// 拒绝即断连会把一次突发变成成片重连，等待才是代理该有的语义。
     pub(crate) async fn admit_wait(
@@ -76,7 +96,7 @@ impl AdmissionGate {
     ) -> Result<Admission, AdmissionRejected> {
         let deadline = Instant::now() + budget;
         let permit =
-            tokio::time::timeout_at(deadline.into(), self.inflight.clone().acquire_owned())
+            tokio::time::timeout_at(deadline.into(), self.sessions.clone().acquire_owned())
                 .await
                 .map_err(|_| AdmissionRejected::Inflight)?
                 .map_err(|_| AdmissionRejected::Inflight)?;
@@ -110,6 +130,12 @@ impl AdmissionGate {
             None
         }
     }
+}
+
+/// 会话面额度取 HTTP 面的一半（至少 1）：代理会话是长连接，占满它不应该
+/// 连带把同进程的 HTTP 命令面一起压到 503。
+fn session_inflight(max_inflight: usize) -> usize {
+    (max_inflight / 2).max(1)
 }
 
 fn bucket_index(key: &str) -> usize {
@@ -153,6 +179,30 @@ mod tests {
             gate.admit(Some("same")).await.err(),
             Some(AdmissionRejected::Rate)
         );
+    }
+
+    #[tokio::test]
+    async fn the_session_face_and_the_http_face_do_not_share_concurrency() {
+        // max_inflight=2 -> HTTP 面 2 个额度，会话面 1 个；占满会话面之后
+        // HTTP 面必须仍能放行，反之亦然。
+        let gate = Arc::new(AdmissionGate::new(2, 1000));
+        let session = gate.admit_session("ws:1").await.expect("session face");
+        assert!(
+            gate.admit(Some("http")).await.is_ok(),
+            "HTTP 面不受会话面影响"
+        );
+        assert_eq!(
+            gate.admit_session("ws:2").await.err(),
+            Some(AdmissionRejected::Inflight)
+        );
+        drop(session);
+        let http_one = gate.admit(Some("http")).await.expect("http face");
+        let http_two = gate.admit(Some("http")).await.expect("http face");
+        assert!(
+            gate.admit_session("ws:3").await.is_ok(),
+            "会话面不受 HTTP 面占满影响"
+        );
+        drop((http_one, http_two));
     }
 
     #[tokio::test]

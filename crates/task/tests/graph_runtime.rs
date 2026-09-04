@@ -89,7 +89,7 @@ async fn empty_and_all_success_map_settle_with_exact_reports() {
         )
         .await
         .unwrap();
-    let report = MapReport::checked(2, 0, 0, 0, 0, 2).unwrap();
+    let report = MapReport::checked(2, 0, 0, 0, 0, 0, 2).unwrap();
     assert_eq!(
         all.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(report)
@@ -97,6 +97,8 @@ async fn empty_and_all_success_map_settle_with_exact_reports() {
     service.shutdown().await.unwrap();
 }
 
+/// 混合终态还要把 failed 拆成两桶：业务 `Err(E)` 记 `failed_business`，
+/// panic/超时/编解码这类执行侧故障记 `failed_transport`，两者之和等于 `failed`。
 #[tokio::test(start_paused = true)]
 async fn mixed_map_is_children_failure_and_counts_every_terminal() {
     let service = TaskService::new(settings()).unwrap();
@@ -113,7 +115,7 @@ async fn mixed_map_is_children_failure_and_counts_every_terminal() {
         )
         .await
         .unwrap();
-    let report = MapReport::checked(1, 2, 0, 0, 0, 3).unwrap();
+    let report = MapReport::checked(1, 1, 1, 0, 0, 0, 3).unwrap();
     assert_eq!(
         handle.result().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Children { report })
@@ -231,7 +233,7 @@ async fn duplicate_key_is_rejected_before_second_child_serialization() {
         .submit(DuplicateMap, InstanceTrigger::Now, options(512))
         .await
         .unwrap();
-    let report = MapReport::checked(1, 0, 0, 0, 0, 1).unwrap();
+    let report = MapReport::checked(1, 0, 0, 0, 0, 0, 1).unwrap();
     assert_eq!(
         handle.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(report)
@@ -263,7 +265,7 @@ async fn first_child_retry_unblocks_the_bounded_ordinal_window() {
         .unwrap();
     settle().await;
     tokio::time::advance(Duration::from_secs(1)).await;
-    let report = MapReport::checked(3, 0, 0, 0, 0, 4).unwrap();
+    let report = MapReport::checked(3, 0, 0, 0, 0, 0, 4).unwrap();
     assert_eq!(
         handle.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(report)

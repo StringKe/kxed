@@ -13,6 +13,7 @@ pub(crate) enum StoredOutcome {
     FailedCodec,
     FailedResultTooLarge { limit: usize },
     FailedAttemptTimeout { attempt: u32 },
+    FailedNoExecutor,
     Cancelled,
     DeadlineExceeded,
     Lost,

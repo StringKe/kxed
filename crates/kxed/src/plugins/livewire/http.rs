@@ -1,14 +1,11 @@
 use super::assets;
 use super::forward::{
-    gone_response_body, unavailable_response_body, ForwardFailure, LivewireForward, LwMessage,
-    LwOp, LwReply, RETRY_AFTER,
+    gone_response_body, unavailable_response_body, LivewireForward, LwMessage, LwOp, LwReply,
 };
 use super::placement::Locality;
 use super::{runtime_error_response, session_cookie, viewer};
-use crate::AppCtx;
-use axum::body::Body;
+use crate::{AppCtx, Identity};
 use axum::extract::Request;
-use axum::http::header::CONTENT_TYPE;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
@@ -19,9 +16,14 @@ use std::sync::Arc;
 
 mod admit;
 mod page;
+mod reply;
 mod upload;
 
-pub(super) use admit::{admit, rejection_response};
+pub(super) use admit::{admit, peer_addr, rejection_response, Caller};
+use reply::{decode_error_response, remount_reply};
+pub(super) use reply::{
+    failure_response, json_bytes, protocol_error_response, retry_after, status_with_cookie,
+};
 
 pub(super) fn router(
     endpoint: &str,
@@ -96,6 +98,7 @@ async fn command(
     require_query: bool,
 ) -> axum::response::Response {
     let headers = request.headers().clone();
+    let peer = peer_addr(request.extensions());
     let limit = runtime.config().max_request_bytes;
     let body = match axum::body::to_bytes(request.into_body(), limit).await {
         Ok(body) => body.to_vec(),
@@ -115,7 +118,13 @@ async fn command(
     if require_query && probe.kind != ClientKind::Query {
         return decode_error_response(runtime.as_ref(), &body);
     }
-    let _admission = match admit(&forward, &headers).await {
+    let identity = ctx.identity();
+    let caller = Caller {
+        headers: &headers,
+        subject: identity.as_deref().map(Identity::subject),
+        peer,
+    };
+    let _admission = match admit(&forward, caller).await {
         Ok(admission) => admission,
         Err(rejected) => return rejection_response(&rejected),
     };
@@ -211,6 +220,13 @@ async fn deliver_owner(
     ctx: AppCtx,
     probe: &MessageProbe,
 ) -> axum::response::Response {
+    // 转发命令体受 fabric 单帧上限约束：超限只会在 mesh 上退化成一次 503，
+    // 直接给出与本地一致的 413 才能让浏览器停止重试。
+    if payload.len() > kxed_fabric::MAX_PAYLOAD {
+        return protocol_error_response(ProtocolError::MessageTooLarge {
+            limit: kxed_fabric::MAX_PAYLOAD,
+        });
+    }
     let identity = ctx.identity();
     let viewer = viewer(identity.as_deref());
     match forward.ask_owner(node, op, &viewer, payload.into()).await {
@@ -259,78 +275,6 @@ async fn deliver_owner(
 fn local_remount_probe(body: &[u8]) -> bool {
     serde_json::from_slice::<MessageProbe>(body)
         .is_ok_and(|probe| probe.kind == ClientKind::Remount)
-}
-
-pub(super) fn status_with_cookie(
-    http_status: u16,
-    body: bytes::Bytes,
-    session: Option<&str>,
-) -> axum::response::Response {
-    let status = StatusCode::from_u16(http_status).unwrap_or(StatusCode::BAD_GATEWAY);
-    let mut response = json_bytes(status, body.to_vec());
-    if let Some(session) = session {
-        session_cookie::apply(&mut response, session);
-    }
-    response
-}
-
-fn remount_reply(status: StatusCode, body: bytes::Bytes) -> axum::response::Response {
-    json_bytes(status, body.to_vec())
-}
-
-pub(super) fn failure_response(
-    forward: &Arc<LivewireForward>,
-    op: LwOp,
-    failure: &ForwardFailure,
-) -> axum::response::Response {
-    forward.record_failure(op, failure);
-    let status =
-        StatusCode::from_u16(failure.http_status()).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
-    retry_after(status)
-}
-
-pub(super) fn retry_after(status: StatusCode) -> axum::response::Response {
-    let mut response = json_bytes(
-        status,
-        serde_json::to_vec(&serde_json::json!({
-            "error": "Livewire forward is temporarily unavailable"
-        }))
-        .expect("Livewire forward error JSON"),
-    );
-    response.headers_mut().insert(
-        axum::http::header::RETRY_AFTER,
-        RETRY_AFTER.parse().expect("retry after"),
-    );
-    response
-}
-
-// 探针失败或 kind 不符时交给 engine 的完整校验，产生与今天逐字节相同的 400 语义。
-fn decode_error_response(runtime: &LivewireRuntime, body: &[u8]) -> axum::response::Response {
-    match runtime.decode_message(body) {
-        Ok(_) => protocol_error_response(ProtocolError::InvalidOperations),
-        Err(error) => protocol_error_response(error),
-    }
-}
-
-pub(super) fn protocol_error_response(error: ProtocolError) -> axum::response::Response {
-    let status = match error {
-        ProtocolError::MessageTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
-        _ => StatusCode::BAD_REQUEST,
-    };
-    json_bytes(
-        status,
-        serde_json::to_vec(&serde_json::json!({ "error": error.to_string() }))
-            .expect("Livewire protocol error JSON"),
-    )
-}
-
-pub(super) fn json_bytes(status: StatusCode, bytes: Vec<u8>) -> axum::response::Response {
-    (
-        status,
-        [(CONTENT_TYPE, "application/json; charset=utf-8")],
-        Body::from(bytes),
-    )
-        .into_response()
 }
 
 #[derive(serde::Deserialize)]

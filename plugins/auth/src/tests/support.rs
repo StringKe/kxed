@@ -47,7 +47,10 @@ struct Claims<'a> {
     role: &'a str,
     iss: &'a str,
     aud: &'a str,
-    exp: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exp: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    nbf: Option<u64>,
 }
 
 pub(super) fn repository(
@@ -126,8 +129,25 @@ pub(super) fn token_for(
     issuer: &str,
     audience: &str,
 ) -> String {
+    token_with_window(algorithm, key, kid, issuer, audience, Some(600), None)
+}
+
+// 过期、未生效与缺 exp 的拒绝路径都靠相对当前时刻的有符号偏移构造；配置的 clock_skew_secs 是 30，偏移必须更大。
+pub(super) fn token_with_window(
+    algorithm: Algorithm,
+    key: &[u8],
+    kid: Option<&str>,
+    issuer: &str,
+    audience: &str,
+    exp_offset: Option<i64>,
+    nbf_offset: Option<i64>,
+) -> String {
     let mut header = Header::new(algorithm);
     header.kid = kid.map(str::to_owned);
+    let shifted = |offset: i64| {
+        u64::try_from(i64::try_from(jsonwebtoken::get_current_timestamp()).unwrap() + offset)
+            .unwrap()
+    };
     encode(
         &header,
         &Claims {
@@ -136,7 +156,8 @@ pub(super) fn token_for(
             role: "admin",
             iss: issuer,
             aud: audience,
-            exp: jsonwebtoken::get_current_timestamp() + 600,
+            exp: exp_offset.map(shifted),
+            nbf: nbf_offset.map(shifted),
         },
         &EncodingKey::from_secret(key),
     )

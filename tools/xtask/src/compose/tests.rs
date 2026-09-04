@@ -76,6 +76,14 @@ fn split_member(public: bool) -> Value {
         "KXED__SERVER__MANAGEMENT__BIND".into(),
         json!("0.0.0.0:9090"),
     );
+    environment.insert(
+        "KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER".into(),
+        json!("true"),
+    );
+    environment.insert(
+        "KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER".into(),
+        json!("false"),
+    );
     service["secrets"] =
         json!([{"source": "fabric_config", "target": "/run/kxed-config/fabric.toml"}]);
     service["healthcheck"] = json!({
@@ -134,4 +142,37 @@ fn rejects_publishing_the_operations_port_beyond_loopback() {
         json!([{"host_ip": "0.0.0.0", "target": 9090, "protocol": "tcp"}]);
     let error = validate_model("split", &model, "application:test").unwrap_err();
     assert!(error.to_string().contains("loopback"), "{error}");
+}
+
+#[test]
+fn rejects_a_split_mesh_that_leaves_the_process_local_session_scope_undeclared() {
+    let mut model = split_model();
+    model["services"]["background"]["environment"]
+        .as_object_mut()
+        .expect("object")
+        .remove("KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER");
+    let error = validate_model("split", &model, "application:test").unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER"),
+        "{error}"
+    );
+}
+
+/// 空串或任意字符串不是一个决定；判据必须只接受 true 与 false。
+#[test]
+fn rejects_a_process_local_scope_that_is_not_a_boolean_decision() {
+    let mut model = split_model();
+    model["services"]["public"]["environment"]["KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER"] =
+        json!("");
+    let error = validate_model("split", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("true or false"), "{error}");
+}
+
+/// N=1 拓扑没有第二个进程，进程内语义不需要声明，不能被这条判据误伤。
+#[test]
+fn does_not_require_a_process_local_scope_on_a_single_process_topology() {
+    let model = json!({"services": {"app": hardened("application:test")}});
+    validate_model("n1", &model, "application:test").unwrap();
 }

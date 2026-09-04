@@ -1,6 +1,7 @@
 //! 业务实现的 `Resident` trait 与运行期上下文 `ResidentCtx`。
 
 use crate::metrics::ResidentMetrics;
+use crate::ownership::OwnershipToken;
 use crate::{ResidentError, ResidentId};
 use kxed_core::plugin::AppState;
 use serde::de::DeserializeOwned;
@@ -67,6 +68,9 @@ pub trait Resident: Sized + Send + 'static {
     /// [`IDLE_TIMEOUT_UNSET`] 表示改用进程级 `residents.idle_timeout`。
     const IDLE_TIMEOUT: Duration;
 
+    /// owner 进程上的周期回调间隔；`Duration::ZERO`（默认）表示不需要 tick。
+    const TICK_INTERVAL: Duration = Duration::ZERO;
+
     /// 在 owner 进程上从业务存储重建状态；框架不会跨进程搬运内存状态。
     fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Self::Error>>;
 
@@ -76,6 +80,13 @@ pub trait Resident: Sized + Send + 'static {
         call: Self::Call,
         ctx: &'a ResidentCtx,
     ) -> ResidentFuture<'a, Result<Self::Reply, Self::Error>>;
+
+    /// 周期回调。与 `handle` 走同一个 actor loop，因此天然独占 `&mut self`，
+    /// 不会与调用并发；失去归属或进入 deactivate 后立刻不再触发。
+    fn tick<'a>(&'a mut self, ctx: &'a ResidentCtx) -> ResidentFuture<'a, Result<(), Self::Error>> {
+        let _ = ctx;
+        Box::pin(async { Ok(()) })
+    }
 
     /// 停用前的收尾；默认什么都不做。
     fn deactivate<'a>(&'a mut self, reason: DeactivateReason) -> ResidentFuture<'a, ()> {
@@ -93,17 +104,20 @@ pub struct ResidentCtx {
     fence: u64,
     stop: Arc<AtomicBool>,
     superseded: Arc<AtomicBool>,
+    ownership: OwnershipToken,
     state: AppState,
     metrics: Arc<ResidentMetrics>,
 }
 
 impl ResidentCtx {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         id: ResidentId,
         namespace: &'static str,
         fence: u64,
         stop: Arc<AtomicBool>,
         superseded: Arc<AtomicBool>,
+        ownership: OwnershipToken,
         state: AppState,
         metrics: Arc<ResidentMetrics>,
     ) -> Self {
@@ -113,6 +127,7 @@ impl ResidentCtx {
             fence,
             stop,
             superseded,
+            ownership,
             state,
             metrics,
         }
@@ -133,6 +148,13 @@ impl ResidentCtx {
     /// 因此单调性以「集群时钟偏斜小于一个 takeover window」为前提。
     pub fn fence(&self) -> u64 {
         self.fence
+    }
+
+    /// 本次激活的归属失效信号；`activate` 里 spawn 的读循环拿不到
+    /// `deactivate`，只能靠它知道自己已不再是 owner。框架无法代劳：这些连接、
+    /// 定时器与任务由业务持有，框架没有句柄，断连必须写在这个信号上。
+    pub fn ownership(&self) -> OwnershipToken {
+        self.ownership.clone()
     }
 
     /// 主动请求停用；当前 handle 结束后进入 Yielding，下一次调用重新 activate。
@@ -171,6 +193,7 @@ impl ResidentCtx {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ownership::OwnershipGuard;
 
     #[test]
     fn stop_and_supersede_flags_are_observable_through_the_shared_atomics() {
@@ -184,6 +207,7 @@ mod tests {
             7,
             stop.clone(),
             superseded.clone(),
+            OwnershipGuard::new().token(),
             AppState::default(),
             metrics.clone(),
         );
@@ -212,6 +236,7 @@ mod tests {
             1,
             Arc::new(AtomicBool::new(false)),
             Arc::new(AtomicBool::new(false)),
+            OwnershipGuard::new().token(),
             AppState::default(),
             Arc::new(ResidentMetrics::default()),
         );

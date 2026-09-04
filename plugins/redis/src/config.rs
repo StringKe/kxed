@@ -9,6 +9,7 @@ use std::time::Duration;
 const MAX_POOL_SIZE: usize = 256;
 const MAX_TIMEOUT_MS: u64 = 300_000;
 const MAX_HEALTH_INTERVAL_SECS: u64 = 86_400;
+const MAX_HEALTH_FAILURE_THRESHOLD: u64 = 100;
 const MAX_COMMAND_BUFFER_LEN: usize = 65_536;
 const MAX_TOTAL_COMMAND_BUFFER_LEN: usize = 1_048_576;
 const MAX_RECONNECT_DELAY_MS: u32 = 300_000;
@@ -24,18 +25,30 @@ pub struct RedisConfig {
     pub command_timeout_ms: u64,
     pub health_check_interval_secs: u64,
     pub health_check_timeout_ms: u64,
+    pub health_failure_threshold: u32,
     pub max_command_buffer_len: usize,
     pub reconnect_max_attempts: u32,
     pub reconnect_min_delay_ms: u32,
     pub reconnect_max_delay_ms: u32,
     pub reconnect_backoff_base: u32,
+    #[cfg(feature = "replicas")]
+    pub replica: ReplicaSection,
+}
+
+// WHY: replicas feature 只解锁 Pool::replicas() 的读入口，读偏好本身必须由配置决定，否则运维无法关掉 lazy 连接或 primary fallback
+#[cfg(feature = "replicas")]
+#[derive(Deserialize)]
+pub struct ReplicaSection {
+    pub lazy_connections: bool,
+    pub primary_fallback: bool,
+    pub ignore_reconnection_errors: bool,
 }
 
 impl ConfigSection for RedisConfig {
     const NAMESPACE: &'static str = "redis";
 
     fn defaults() -> Value {
-        json!({
+        let mut defaults = json!({
             "url": "",
             "pool_size": 8,
             "startup_timeout_ms": 10_000,
@@ -43,12 +56,15 @@ impl ConfigSection for RedisConfig {
             "command_timeout_ms": 5_000,
             "health_check_interval_secs": 30,
             "health_check_timeout_ms": 2_000,
+            "health_failure_threshold": 3,
             "max_command_buffer_len": 10_000,
             "reconnect_max_attempts": 0,
             "reconnect_min_delay_ms": 100,
             "reconnect_max_delay_ms": 30_000,
             "reconnect_backoff_base": 2
-        })
+        });
+        replica_defaults(&mut defaults);
+        defaults
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
@@ -67,6 +83,12 @@ impl ConfigSection for RedisConfig {
             self.health_check_interval_secs,
             1,
             MAX_HEALTH_INTERVAL_SECS,
+        )?;
+        validate_range(
+            "health_failure_threshold",
+            u64::from(self.health_failure_threshold),
+            1,
+            MAX_HEALTH_FAILURE_THRESHOLD,
         )?;
         validate_range(
             "max_command_buffer_len",
@@ -102,7 +124,43 @@ impl ConfigSection for RedisConfig {
             self.reconnect_backoff_base as u64,
             2,
             MAX_RECONNECT_BACKOFF_BASE as u64,
-        )
+        )?;
+        self.validate_replica()
+    }
+}
+
+#[cfg(feature = "replicas")]
+fn replica_defaults(defaults: &mut Value) {
+    let Some(map) = defaults.as_object_mut() else {
+        return;
+    };
+    map.insert(
+        "replica".to_owned(),
+        json!({
+            "lazy_connections": true,
+            "primary_fallback": true,
+            "ignore_reconnection_errors": true
+        }),
+    );
+}
+
+#[cfg(not(feature = "replicas"))]
+fn replica_defaults(_defaults: &mut Value) {}
+
+impl RedisConfig {
+    #[cfg(feature = "replicas")]
+    fn validate_replica(&self) -> Result<(), ConfigError> {
+        if self.replica.ignore_reconnection_errors && !self.replica.primary_fallback {
+            return Err(section_error(
+                "replica.ignore_reconnection_errors requires replica.primary_fallback",
+            ));
+        }
+        Ok(())
+    }
+
+    #[cfg(not(feature = "replicas"))]
+    fn validate_replica(&self) -> Result<(), ConfigError> {
+        Ok(())
     }
 }
 
@@ -175,6 +233,13 @@ impl RedisConfig {
                     Duration::from_millis(self.command_timeout_ms);
                 connection.max_command_buffer_len = self.max_command_buffer_len;
                 connection.tcp.nodelay = Some(true);
+                #[cfg(feature = "replicas")]
+                {
+                    connection.replica.lazy_connections = self.replica.lazy_connections;
+                    connection.replica.primary_fallback = self.replica.primary_fallback;
+                    connection.replica.ignore_reconnection_errors =
+                        self.replica.ignore_reconnection_errors;
+                }
             })
             .with_performance_config(|performance| {
                 performance.default_command_timeout =

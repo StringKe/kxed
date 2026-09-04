@@ -1,4 +1,4 @@
-use crate::{IdempotencyKey, TaskId, TaskOrigin};
+use crate::{IdempotencyKey, TaskAffinity, TaskId, TaskOrigin};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -6,17 +6,31 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// N=1 只返回本机 route；Remote 不携带 NodeId，避免业务 API 选择执行面。
+/// N=1 只返回本机 route；Remote 与 Affine 都不携带 NodeId，避免业务 API 选择执行面。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskRoute {
     Local,
     Remote,
+    /// 按 `TaskAffinity` 算出的进程执行。adapter 已判定该进程不是本机；
+    /// 是本机时 adapter 直接返回 `Local`。
+    Affine,
+}
+
+impl TaskRoute {
+    /// Remote 与 Affine 走同一条跨进程发送路径，只有目标的选法不同。
+    pub const fn is_remote(self) -> bool {
+        matches!(self, Self::Remote | Self::Affine)
+    }
 }
 
 /// 跨进程 Task frame 的净荷上限：Fabric 单帧 payload 上限减去 wire header 预留。
 /// 声明期按它 fail-closed，保证同一份 handler 在 N=1 与 N>1 下都能跑完，
 /// 而不是 N=1 成功、N>1 因为帧超限落成终态。
 pub const MAX_REMOTE_ENCODED_BYTES: usize = 64 * 1024 - 1024;
+
+/// `RemoteExecuteReply` 把结果字节再包一层：1 字节判别式加最多 varint 长度前缀。
+/// 声明期从 `MAX_REMOTE_ENCODED_BYTES` 里扣掉它，满额结果才不会在远端编码时超帧。
+pub const REPLY_ENVELOPE_OVERHEAD: usize = 8;
 
 /// 远端执行请求携带完整 identity：TaskId、attempt、origin、context deadline 与
 /// 幂等 key 由 coordinator 决定，远端只负责按这些值重建 `TaskContext`；
@@ -33,6 +47,10 @@ pub struct RemoteExecuteRequest {
     pub idempotency_key: Option<IdempotencyKey>,
     pub result_limit: u32,
     pub payload: Bytes,
+    /// 尾字段：postcard 解码只按顺序读，旧 coordinator 发来的帧没有这一段，
+    /// 接收侧按 `None` 补齐；新帧发给旧进程时多出的尾字节被旧解码忽略，
+    /// 而落点本来就由 coordinator 选定，旧进程不读它也不改变执行结果。
+    pub affinity: Option<TaskAffinity>,
 }
 
 /// 远端在执行 handler 之前拒绝这次请求的原因。全部四种都表示 handler 一次也没有
@@ -58,6 +76,15 @@ pub enum RemoteExecuteReply {
     Codec,
     Panic,
     Rejected(RemoteRejection),
+    /// handler 已经开始执行但没有产出结果：远端兜底时限到期或 handler task 被
+    /// runtime abort。与 `Rejected` 相反，coordinator 不能把它当成「从未尝试」。
+    Aborted,
+}
+
+/// 远端应答字节的解码入口。`kxed-task` 拥有这条 wire 的编解码，facade 需要
+/// 按拒绝原因换目标重试时用它读结局，而不是自己复制一份 postcard 约定。
+pub fn decode_remote_reply(bytes: &[u8]) -> Option<RemoteExecuteReply> {
+    crate::codec::decode_bounded(bytes).ok()
 }
 
 /// 远端执行的失败分类。coordinator 用它决定这次 attempt 怎么收尾，
@@ -71,25 +98,55 @@ pub enum RemoteExecuteError {
     Indeterminate,
     /// 远端 handler panic。
     Panic,
+    /// 本进程没有 execution 资格，且没有可达的 execution peer：回落本机执行会
+    /// 让一个声明为 scheduling-only 的进程照样跑业务 handler，因此直接终局失败。
+    NoExecutor,
+    /// 亲和目标算得出来但本轮打不通。改投最闲节点等于亲和无效且无声，回落本机
+    /// 同样把实体状态留在别的进程，因此这一 attempt 直接失败交给 `RetryPolicy`。
+    AffinityUnavailable,
 }
 
 pub type RemoteExecuteFuture =
     Pin<Box<dyn Future<Output = Result<Bytes, RemoteExecuteError>> + Send>>;
 
 pub trait TaskRouteAdapter: Send + Sync {
-    fn route(&self) -> TaskRoute;
-    fn execute_remote(&self, request: Bytes, deadline: Duration) -> RemoteExecuteFuture;
+    /// `None` 的判据与亲和引入之前完全一致；`Some` 时按与 Resident 相同的 HRW
+    /// 判据算目标，算出本机或放置面不可用都返回 `Local`，算出别的进程返回 `Affine`。
+    /// 放置面不可用不算失败：Task 自己有重试与 ledger，退化本机比整条链失败好。
+    fn route(&self, affinity: Option<&TaskAffinity>) -> TaskRoute;
+
+    /// `affinity` 按值传：`RemoteExecuteFuture` 是 `'static`，借用活不过去。
+    /// `Some` 时必须发给亲和判据算出的那个节点，打不通就在同一目标上重试，耗尽后
+    /// 返回 `AffinityUnavailable`，绝不改投最闲节点；算不出目标不属于这一条。
+    fn execute_remote(
+        &self,
+        request: Bytes,
+        deadline: Duration,
+        affinity: Option<TaskAffinity>,
+    ) -> RemoteExecuteFuture;
+
+    /// 本进程是否有资格在同一 attempt 内回落本机执行 Normal handler。
+    /// 返回 `false` 时远端确定未执行也不回落，落成终态 `NoExecutor`：
+    /// scheduling-only 进程不能因为选路失败就把自己变成 executor。
+    fn local_execution_allowed(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LocalTaskAdapter;
 
 impl TaskRouteAdapter for LocalTaskAdapter {
-    fn route(&self) -> TaskRoute {
+    fn route(&self, _affinity: Option<&TaskAffinity>) -> TaskRoute {
         TaskRoute::Local
     }
 
-    fn execute_remote(&self, _request: Bytes, _deadline: Duration) -> RemoteExecuteFuture {
+    fn execute_remote(
+        &self,
+        _request: Bytes,
+        _deadline: Duration,
+        _affinity: Option<TaskAffinity>,
+    ) -> RemoteExecuteFuture {
         Box::pin(async { Err(RemoteExecuteError::NotAttempted) })
     }
 }
@@ -116,9 +173,12 @@ impl InstalledTaskAdapter {
 #[cfg(test)]
 mod tests {
     use super::{LocalTaskAdapter, TaskRoute, TaskRouteAdapter};
+    use crate::TaskAffinity;
 
     #[test]
     fn n1_adapter_never_exposes_a_remote_identity() {
-        assert_eq!(LocalTaskAdapter.route(), TaskRoute::Local);
+        let affinity = TaskAffinity::new("room", &b"r-1"[..]).unwrap();
+        assert_eq!(LocalTaskAdapter.route(None), TaskRoute::Local);
+        assert_eq!(LocalTaskAdapter.route(Some(&affinity)), TaskRoute::Local);
     }
 }

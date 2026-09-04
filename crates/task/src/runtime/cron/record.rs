@@ -9,9 +9,9 @@ use tokio::time::Instant;
 
 mod transfer;
 
-/// placement 判定不可得时的退避步长：既要让被隔离的进程立刻停止空转，
-/// 又要在 quorum 恢复后的一个心跳内重新参与调度。
-const PLACEMENT_RETRY_BACKOFF: std::time::Duration = std::time::Duration::from_millis(250);
+/// 归属不可得或容量不足时的退避步长：既要让被隔离的进程立刻停止空转，
+/// 又要在 quorum 或容量恢复后的一个心跳内重新参与调度。
+const RETRY_BACKOFF: std::time::Duration = std::time::Duration::from_millis(250);
 
 impl CronRecord {
     pub(super) fn due(&self) -> Option<Instant> {
@@ -20,7 +20,7 @@ impl CronRecord {
             return None;
         }
         let due = state.next_due?;
-        Some(match state.placement_retry {
+        Some(match state.retry_after {
             Some(retry) if retry > due => retry,
             _ => due,
         })
@@ -29,7 +29,19 @@ impl CronRecord {
     /// `Unavailable` 分支专用：不动 cursor，只把这条 record 的下一次扫描推后。
     pub(super) fn defer_for_placement(&self, now: Instant) {
         let mut state = self.lock();
-        state.placement_retry = now.checked_add(PLACEMENT_RETRY_BACKOFF);
+        state.retry_after = now.checked_add(RETRY_BACKOFF);
+    }
+
+    /// 容量类瞬时失败（occurrence 槽满、admission 超时）：放开 `admitting` 门并
+    /// 退避重试，但**不推进 cursor**。SPEC 7.5 要求容量满时 cursor 停在最后一个
+    /// accepted 或 Seen occurrence，静默跳过等于丢一次执行。
+    pub(super) fn hold_for_capacity(&self, scheduled: SystemTime, now: Instant) {
+        let mut state = self.lock();
+        if !state.admitting || state.next_system != Some(scheduled) {
+            return;
+        }
+        state.admitting = false;
+        state.retry_after = now.checked_add(RETRY_BACKOFF);
     }
 
     pub(super) fn take_due(self: &Arc<Self>) -> Option<CronPending> {
@@ -237,7 +249,7 @@ fn deactivate(state: &mut super::CronRecordState) {
 /// `commit` / `skip_admission` / `advance_without_seen` 共用的 cursor 前进算法：
 /// 从 `scheduled` 推算下一个 instant，`next_due` 沿用与 `scheduled` 相同的相对延迟。
 fn advance_cursor(state: &mut super::CronRecordState, scheduled: SystemTime) {
-    state.placement_retry = None;
+    state.retry_after = None;
     let next = next_after(&state.schedule, scheduled);
     state.next_due = next.and_then(|next| {
         let delay = next.duration_since(scheduled).ok()?;

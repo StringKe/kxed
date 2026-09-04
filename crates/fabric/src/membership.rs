@@ -9,7 +9,7 @@ use chitchat::{
     NodeState, ProtocolVersion,
 };
 use parking_lot::Mutex;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
@@ -41,11 +41,11 @@ impl Membership {
     ) -> anyhow::Result<(Self, MembershipTermination)> {
         let chitchat_id = ChitchatId::new(cfg.node_id.hex(), cfg.generation, cfg.gossip_advertise);
         let fd = FailureDetectorConfig {
-            phi_threshold: 8.0,
+            phi_threshold: cfg.detector.phi_threshold,
             sampling_window_size: 1000,
-            max_interval: Duration::from_secs(5),
-            initial_interval: Duration::from_millis(500),
-            dead_node_grace_period: Duration::from_secs(3600),
+            max_interval: cfg.detector.max_interval(),
+            initial_interval: cfg.detector.initial_interval(),
+            dead_node_grace_period: cfg.detector.dead_node_grace,
         };
         let auth = cfg.psk.as_ref().map(AuthKey::from_secret);
         let cluster_id = match auth.as_ref() {
@@ -65,7 +65,7 @@ impl Membership {
         let config = ChitchatConfig {
             chitchat_id,
             cluster_id: cluster_id.clone(),
-            gossip_interval: Duration::from_millis(500),
+            gossip_interval: cfg.detector.gossip_interval,
             listen_addr: gossip_listen,
             seed_nodes: cfg.seeds.clone(),
             failure_detector_config: fd,
@@ -319,8 +319,3 @@ use gossip_values::parse_live_peer;
 pub(crate) use gossip_values::{
     capability_gossip_value, placement_view_gossip_value, task_gate_gossip_value,
 };
-
-#[allow(dead_code)]
-pub struct MemMembership {
-    pub peers: TokioMutex<HashMap<NodeId, LivePeer>>,
-}

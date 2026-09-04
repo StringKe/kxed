@@ -1,4 +1,5 @@
 use super::*;
+use crate::health::{HealthGate, HealthVerdict};
 use kxed_core::plugin::PluginManager;
 #[cfg(any(feature = "postgres", feature = "mysql"))]
 use kxed_core::plugin::PluginPhase;
@@ -125,6 +126,8 @@ fn resource_amplifying_configuration_is_rejected() {
         ("database.max_connections", 257_u64),
         ("database.startup_timeout_ms", 300_001),
         ("database.health_check_interval_secs", 86_401),
+        ("database.health_failure_threshold", 0),
+        ("database.health_failure_threshold", 101),
         ("database.idle_timeout_secs", 31_536_001),
         ("database.statement_timeout_ms", 86_400_001),
     ] {
@@ -152,6 +155,43 @@ async fn shutdown_closes_the_published_sqlite_pool() {
     connection.ping().await.unwrap();
     manager.shutdown().await.unwrap();
     assert!(connection.ping().await.is_err());
+}
+
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn probe_failure_degrades_readiness_without_closing_admission() {
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", "sqlite::memory:")
+        .unwrap()
+        .with_override("database.health_check_interval_secs", 1)
+        .unwrap()
+        .with_override("database.health_failure_threshold", 1)
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository).unwrap();
+    manager.register(SeaOrmPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let readiness = manager.readiness();
+    assert!(readiness.is_ready());
+
+    let connection = manager.app_state().require::<DatabaseConnection>().unwrap();
+    connection.close_by_ref().await.unwrap();
+    let mut degraded = false;
+    for _ in 0..200 {
+        if readiness.statuses().iter().any(|status| !status.ready) {
+            degraded = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(degraded, "health probe never observed the closed pool");
+    assert!(
+        readiness.is_ready(),
+        "dependency probe must not close process admission"
+    );
+    manager.shutdown().await.unwrap();
 }
 
 #[cfg(any(feature = "postgres", feature = "mysql"))]
@@ -187,4 +227,68 @@ async fn startup_failure_never_exposes_database_credentials() {
             ..
         }
     ));
+}
+
+#[test]
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_secrets() {
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", CONFIGURED_URL)
+        .unwrap()
+        .load()
+        .unwrap();
+    assert_eq!(
+        repository
+            .section::<DatabaseConfig>()
+            .unwrap()
+            .health_failure_threshold,
+        3
+    );
+
+    let overridden = ConfigLoader::testing()
+        .with_override("database.url", CONFIGURED_URL)
+        .unwrap()
+        .with_override("database.health_failure_threshold", 5)
+        .unwrap()
+        .load()
+        .unwrap();
+    assert_eq!(
+        overridden
+            .section::<DatabaseConfig>()
+            .unwrap()
+            .health_failure_threshold,
+        5
+    );
+
+    let rejected = ConfigLoader::testing()
+        .with_override("database.url", CONFIGURED_URL)
+        .unwrap()
+        .with_override("database.health_failure_threshold", 101)
+        .unwrap()
+        .load()
+        .unwrap();
+    let message = rejected
+        .section::<DatabaseConfig>()
+        .err()
+        .expect("out of range threshold must fail")
+        .to_string();
+    assert!(message.contains("health_failure_threshold"), "{message}");
+    assert!(!message.contains("secret"), "{message}");
+}
+
+#[test]
+fn health_degrades_only_after_consecutive_failures_and_recovers_on_one_success() {
+    let mut gate = HealthGate::new(3);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), Some(HealthVerdict::NotReady));
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(true), Some(HealthVerdict::Ready));
+
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(true), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), Some(HealthVerdict::NotReady));
 }

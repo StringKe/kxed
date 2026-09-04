@@ -27,7 +27,8 @@ struct Room {
     error = RoomError,
     max_call = 16384,
     max_reply = 16384,
-    idle = "10m"
+    idle = "10m",
+    tick = "5s"
 )]
 impl Resident for Room {
     fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, RoomError>> {
@@ -59,6 +60,10 @@ async fn main() {
     assert_eq!(
         <Room as Resident>::IDLE_TIMEOUT,
         std::time::Duration::from_secs(600)
+    );
+    assert_eq!(
+        <Room as Resident>::TICK_INTERVAL,
+        std::time::Duration::from_secs(5)
     );
     assert!(<Room as Resident>::KIND > 31);
     // KIND 只从 NAMESPACE 派生，且与 #[task] 的派生同源：同一字符串落在同一个哈希值上，

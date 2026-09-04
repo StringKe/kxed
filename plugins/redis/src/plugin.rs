@@ -1,4 +1,5 @@
 use crate::config::redis_error;
+use crate::health::{probe, HealthGate, HealthVerdict};
 use crate::RedisConfig;
 use fred::clients::Pool;
 use fred::prelude::ClientLike;
@@ -18,7 +19,8 @@ impl PluginCapability for RedisCapability {}
 #[derive(Default)]
 pub struct RedisPlugin {
     pool: Option<Arc<Pool>>,
-    connection_task: Option<ConnectHandle>,
+    // WHY: Pool::connect() 只返回聚合 task，abort 它等于 detach 每个 client 自己的 router task
+    connection_tasks: Vec<ConnectHandle>,
 }
 
 impl RedisPlugin {
@@ -29,7 +31,7 @@ impl RedisPlugin {
 
 impl Drop for RedisPlugin {
     fn drop(&mut self) {
-        if let Some(task) = self.connection_task.take() {
+        for task in self.connection_tasks.drain(..) {
             task.abort();
         }
     }
@@ -46,14 +48,14 @@ impl Plugin for RedisPlugin {
             let started = Instant::now();
             let startup_timeout = config.startup_timeout();
             let pool = config.build_pool()?;
-            let connection_task = pool.connect();
+            let connection_tasks = pool.connect_pool();
             match timeout(startup_timeout, pool.wait_for_connect()).await {
                 Ok(Ok(())) => {}
                 Ok(Err(_)) => {
                     let remaining = startup_timeout.saturating_sub(started.elapsed());
                     return Err(startup_failure(
                         &pool,
-                        connection_task,
+                        connection_tasks,
                         remaining,
                         redis_error("redis connection failed"),
                     )
@@ -63,7 +65,7 @@ impl Plugin for RedisPlugin {
                     let remaining = startup_timeout.saturating_sub(started.elapsed());
                     return Err(startup_failure(
                         &pool,
-                        connection_task,
+                        connection_tasks,
                         remaining,
                         redis_error("redis startup timed out"),
                     )
@@ -74,12 +76,12 @@ impl Plugin for RedisPlugin {
                 Ok(state) => state,
                 Err(error) => {
                     let remaining = startup_timeout.saturating_sub(started.elapsed());
-                    close_pool(&pool, Some(connection_task), remaining).await?;
+                    close_pool(&pool, connection_tasks, remaining).await?;
                     return Err(error);
                 }
             };
             self.pool = Some(pool);
-            self.connection_task = Some(connection_task);
+            self.connection_tasks = connection_tasks;
             Ok(())
         })
     }
@@ -93,16 +95,20 @@ impl Plugin for RedisPlugin {
             let stop = ctx.stop_token();
             let interval = config.health_check_interval();
             let probe_timeout = config.health_check_timeout();
+            let mut gate = HealthGate::new(config.health_failure_threshold);
             ctx.spawn("redis-health", async move {
                 loop {
+                    // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
+                    match gate.record(probe(&pool, probe_timeout).await.is_ok()) {
+                        Some(HealthVerdict::Ready) => health.ready(),
+                        Some(HealthVerdict::NotReady) => {
+                            health.not_ready_soft("redis health check failed");
+                        }
+                        None => {}
+                    }
                     tokio::select! {
                         _ = stop.cancelled() => return Ok(()),
                         _ = sleep(interval) => {}
-                    }
-                    if probe(&pool, probe_timeout).await.is_ok() {
-                        health.ready();
-                    } else {
-                        health.not_ready("redis health check failed");
                     }
                 }
             })
@@ -112,9 +118,9 @@ impl Plugin for RedisPlugin {
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
             let pool = self.pool.take();
-            let task = self.connection_task.take();
+            let tasks = std::mem::take(&mut self.connection_tasks);
             match pool {
-                Some(pool) => close_pool(&pool, task, ctx.remaining()).await,
+                Some(pool) => close_pool(&pool, tasks, ctx.remaining()).await,
                 None => Ok(()),
             }
         })
@@ -123,11 +129,11 @@ impl Plugin for RedisPlugin {
 
 async fn startup_failure(
     pool: &Pool,
-    task: ConnectHandle,
+    tasks: Vec<ConnectHandle>,
     duration: std::time::Duration,
     primary: PluginError,
 ) -> PluginError {
-    match close_pool(pool, Some(task), duration).await {
+    match close_pool(pool, tasks, duration).await {
         Ok(()) => primary,
         Err(cleanup) => PluginError::Rollback {
             primary: Box::new(primary),
@@ -136,23 +142,9 @@ async fn startup_failure(
     }
 }
 
-async fn probe(pool: &Pool, duration: std::time::Duration) -> PluginResult {
-    let pong = timeout(duration, pool.ping::<String>(None))
-        .await
-        .map_err(|_| redis_error("redis health check timed out"))?
-        .map_err(|_| redis_error("redis health check failed"))?;
-    if pong == "PONG" {
-        Ok(())
-    } else {
-        Err(redis_error(
-            "redis health check returned an invalid response",
-        ))
-    }
-}
-
 async fn close_pool(
     pool: &Pool,
-    mut task: Option<ConnectHandle>,
+    tasks: Vec<ConnectHandle>,
     duration: std::time::Duration,
 ) -> PluginResult {
     let started = Instant::now();
@@ -160,30 +152,33 @@ async fn close_pool(
     match timeout(remaining(), pool.quit()).await {
         Ok(Ok(())) => {}
         Ok(Err(_)) => {
-            abort_task(task.take()).await;
+            abort_tasks(tasks).await;
             return Err(redis_error("redis shutdown failed"));
         }
         Err(_) => {
-            abort_task(task.take()).await;
+            abort_tasks(tasks).await;
             return Err(redis_error("redis shutdown timed out"));
         }
     }
-    let Some(mut task) = task else {
-        return Ok(());
-    };
-    match timeout(remaining(), &mut task).await {
-        Ok(Ok(Ok(()))) => Ok(()),
-        Ok(Ok(Err(_))) | Ok(Err(_)) => Err(redis_error("redis connection task failed")),
-        Err(_) => {
-            task.abort();
-            let _ = task.await;
-            Err(redis_error("redis shutdown timed out"))
+    let mut outcome = Ok(());
+    for mut task in tasks {
+        match timeout(remaining(), &mut task).await {
+            Ok(Ok(Ok(()))) => {}
+            Ok(Ok(Err(_))) | Ok(Err(_)) => {
+                outcome = outcome.and(Err(redis_error("redis connection task failed")));
+            }
+            Err(_) => {
+                task.abort();
+                let _ = task.await;
+                outcome = outcome.and(Err(redis_error("redis shutdown timed out")));
+            }
         }
     }
+    outcome
 }
 
-async fn abort_task(task: Option<ConnectHandle>) {
-    if let Some(task) = task {
+async fn abort_tasks(tasks: Vec<ConnectHandle>) {
+    for task in tasks {
         task.abort();
         let _ = task.await;
     }
@@ -192,6 +187,7 @@ async fn abort_task(task: Option<ConnectHandle>) {
 #[cfg(test)]
 mod drop_tests {
     use super::RedisPlugin;
+    use fred::types::ConnectHandle;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
 
@@ -203,9 +199,7 @@ mod drop_tests {
         }
     }
 
-    #[tokio::test]
-    async fn emergency_drop_aborts_the_connection_owner() {
-        let dropped = Arc::new(AtomicBool::new(false));
+    async fn pending_task(dropped: &Arc<AtomicBool>) -> ConnectHandle {
         let signal = DropSignal(dropped.clone());
         let (started_tx, started_rx) = tokio::sync::oneshot::channel();
         let task = tokio::spawn(async move {
@@ -214,14 +208,22 @@ mod drop_tests {
             std::future::pending::<Result<(), fred::error::Error>>().await
         });
         started_rx.await.unwrap();
+        task
+    }
+
+    #[tokio::test]
+    async fn emergency_drop_aborts_every_client_connection_task() {
+        let first = Arc::new(AtomicBool::new(false));
+        let second = Arc::new(AtomicBool::new(false));
+        let tasks = vec![pending_task(&first).await, pending_task(&second).await];
         drop(RedisPlugin {
             pool: None,
-            connection_task: Some(task),
+            connection_tasks: tasks,
         });
 
         tokio::time::timeout(std::time::Duration::from_secs(1), async {
-            while !dropped.load(Ordering::Acquire) {
-                tokio::task::yield_now().await;
+            while !(first.load(Ordering::Acquire) && second.load(Ordering::Acquire)) {
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             }
         })
         .await

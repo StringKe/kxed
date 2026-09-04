@@ -3,9 +3,13 @@ use proc_macro::TokenStream;
 use quote::{format_ident, quote};
 use syn::{parse_macro_input, FnArg, ItemFn, LitInt, Pat, PatType};
 
+/// 版本从 1 起算，与 `#[event]` 同一条规则：改动参数或返回形状的人必须显式写
+/// `version = N` 抬升，否则滚动升级期两侧同一个 kind 会互相错解。
+const FIRST_VERSION: u32 = 1;
+
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
-    let explicit_kind = match parse_kind(attr) {
-        Ok(kind) => kind,
+    let (explicit_kind, version) = match parse_attr(attr) {
+        Ok(parsed) => parsed,
         Err(error) => return error.to_compile_error().into(),
     };
     let facade = match facade_path() {
@@ -70,7 +74,10 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     };
     let local_name = format_ident!("__kxed_local_{name}");
     let reg_fn = format_ident!("__kxed_dispatch_{name}");
-    let kind_const = format_ident!("__KXED_DISPATCH_KIND_{}", name.to_string().to_uppercase());
+    let upper = name.to_string().to_uppercase();
+    let kind_const = format_ident!("__KXED_DISPATCH_KIND_{upper}");
+    let version_const = format_ident!("__KXED_DISPATCH_VERSION_{upper}");
+    let identity_const = format_ident!("__KXED_DISPATCH_IDENTITY_{upper}");
     let mut local_fn = input.clone();
     local_fn.vis = syn::Visibility::Inherited;
     local_fn.sig.ident = local_name.clone();
@@ -126,9 +133,12 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
                     use super::*;
 
                     pub fn mapper() -> #kxed::Mapper<#input, #output, #error> {
-                        #kxed::Mapper::__new(super::#kind_const, |input| {
-                            Box::pin(super::#local_name(input))
-                        })
+                        #kxed::Mapper::__new(
+                            super::#kind_const,
+                            super::#identity_const,
+                            super::#version_const,
+                            |input| Box::pin(super::#local_name(input)),
+                        )
                     }
                 }
             }
@@ -138,6 +148,8 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
 
     let expanded = quote! {
         const #kind_const: u16 = #kind;
+        const #version_const: u32 = #version;
+        const #identity_const: &'static str = #identity;
         #local_fn
         #mapper
         fn #reg_fn(bytes: #kxed::Bytes) -> ::std::pin::Pin<Box<dyn ::std::future::Future<Output = ::std::result::Result<#kxed::Bytes, #kxed::AskHandlerError>> + Send>> {
@@ -155,7 +167,8 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         #kxed::__inventory::submit! {
             #kxed::DispatchReg {
                 kind: #kind_const,
-                name: #identity,
+                name: #identity_const,
+                version: #version_const,
                 call: #reg_fn,
             }
         }
@@ -168,7 +181,9 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             if route.is_local() {
                 #kxed::dispatch_local_until(#local_call, deadline).await
             } else {
-                let payload = match #kxed::postcard_bytes(&#payload_expr) {
+                let payload = match #kxed::postcard_bytes(&#payload_expr)
+                    .and_then(|args| #kxed::dispatch_request_bytes(#identity_const, #version_const, args))
+                {
                     Ok(payload) => payload,
                     Err(reject) => return Err(::std::convert::From::from(#kxed::dispatch_error_from_reject(reject))),
                 };
@@ -187,29 +202,48 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// `#[dispatch]`、`#[task]` 与 `#[resident]` 共用同一张 u16 kind 表，派生 kind
-/// 碰撞时改函数名会连带改掉调用点，所以这里和 `#[task]` 一样支持显式 kind。
-fn parse_kind(attr: TokenStream) -> syn::Result<Option<u16>> {
+/// 碰撞时改函数名会连带改掉调用点，所以这里和 `#[task]` 一样支持显式 kind；
+/// `version` 缺省为 `FIRST_VERSION`。
+fn parse_attr(attr: TokenStream) -> syn::Result<(Option<u16>, u32)> {
     if attr.is_empty() {
-        return Ok(None);
+        return Ok((None, FIRST_VERSION));
     }
     let mut kind = None;
+    let mut version = None;
     let parser = syn::meta::parser(|meta| {
-        if !meta.path.is_ident("kind") {
+        if meta.path.is_ident("kind") {
+            if kind.is_some() {
+                return Err(meta.error("duplicate #[dispatch] kind"));
+            }
+            let value: LitInt = meta.value()?.parse()?;
+            kind = Some(
+                value
+                    .base10_parse::<u16>()
+                    .map_err(|_| syn::Error::new_spanned(value, "invalid #[dispatch] kind"))?,
+            );
+            return Ok(());
+        }
+        if !meta.path.is_ident("version") {
             return Err(meta.error("unsupported #[dispatch] argument"));
         }
-        if kind.is_some() {
-            return Err(meta.error("duplicate #[dispatch] kind"));
+        if version.is_some() {
+            return Err(meta.error("duplicate #[dispatch] version"));
         }
         let value: LitInt = meta.value()?.parse()?;
-        kind = Some(
-            value
-                .base10_parse::<u16>()
-                .map_err(|_| syn::Error::new_spanned(value, "invalid #[dispatch] kind"))?,
-        );
+        let parsed = value
+            .base10_parse::<u32>()
+            .map_err(|_| syn::Error::new_spanned(&value, "invalid #[dispatch] version"))?;
+        if parsed == 0 {
+            return Err(syn::Error::new_spanned(
+                &value,
+                "#[dispatch] version must start at 1",
+            ));
+        }
+        version = Some(parsed);
         Ok(())
     });
     syn::parse::Parser::parse(parser, attr)?;
-    Ok(kind)
+    Ok((kind, version.unwrap_or(FIRST_VERSION)))
 }
 
 fn dispatch_result_types(output: &syn::ReturnType) -> Option<(&syn::Type, &syn::Type)> {

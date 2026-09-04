@@ -133,13 +133,12 @@ impl Plugin for StartFailure {
 #[tokio::test]
 async fn failed_start_rolls_back_and_clears_owned_state() {
     let slot = Arc::new(tokio::sync::Mutex::new(()));
+    let log = Arc::new(Mutex::new(Vec::new()));
     let mut manager = PluginManager::new();
     manager
         .hold_app_guard(slot.clone().lock_owned().await)
         .unwrap();
-    manager
-        .register(First(Arc::new(Mutex::new(Vec::new()))))
-        .unwrap();
+    manager.register(First(log.clone())).unwrap();
     manager.register(StartFailure).unwrap();
     assert!(manager
         .boot()
@@ -152,6 +151,10 @@ async fn failed_start_rolls_back_and_clears_owned_state() {
     assert_eq!(
         manager.lifecycle().phase(),
         super::super::LifecyclePhase::Failed
+    );
+    assert_eq!(
+        *log.lock().unwrap(),
+        ["first.build", "first.start", "first.drain", "first.shutdown"]
     );
 }
 

@@ -1,6 +1,6 @@
 import type { WireUpdate } from '../protocol'
 import { restoreGroupValue, type BindableElement } from '../dom/field-value'
-import { DEFAULT_RESTORE_OPERATIONS, MAX_RESTORE_REQUEST_BYTES } from '../protocol/limits'
+import { DEFAULT_RESTORE_OPERATIONS, MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS, MAX_RESTORE_REQUEST_BYTES } from '../protocol/limits'
 
 export interface RestoreLimits {
   operations: number
@@ -40,7 +40,23 @@ export function restoreLimits(operations?: number, requestBytes?: number): Resto
 export function setPath(store: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> | unknown[] {
   const segments = path.split('.')
   if (segments.some((segment) => FORBIDDEN_SEGMENTS.has(segment))) return store
+  if (!pathWithinLimits(segments)) return store
   return applySegment(store, segments, value) as Record<string, unknown> | unknown[]
+}
+
+// 与 schema/store.rs 的 path_within_limits 同一判定：超限路径整条丢弃且不改写 store，
+// 否则浏览器会持续重放一条服务端必然拒绝的更新。
+function pathWithinLimits(segments: string[]): boolean {
+  if (segments.length > MAX_FIELD_PATH_SEGMENTS) return false
+  let growth = 0
+  for (const segment of segments) {
+    const offset = parseIndex(segment)
+    if (offset === undefined) continue
+    if (offset > MAX_FIELD_INDEX) return false
+    growth += offset + 1
+    if (growth > MAX_FIELD_PATH_GROWTH) return false
+  }
+  return true
 }
 
 function applySegment(container: unknown, segments: string[], value: unknown): unknown {

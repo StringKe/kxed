@@ -22,18 +22,19 @@ framework capability and plugin layer
   -> kxed-fabric substrate
 ```
 
-Fabric 位于 Plugin 之下。它不注册 Plugin identity，不参加 Plugin dependency graph，也不作为应用可替换的业务模块。assembly 在 Plugin `build/start/ready` 前启动 `FabricKernel`，把窄能力接口注入 lifecycle host；Plugin graph 完成 drain 与 shutdown 后才停止 Fabric。
+Fabric 位于 Plugin 之下。它不注册 Plugin identity，不参加 Plugin dependency graph，也不作为应用可替换的业务模块。assembly 在 Plugin `build/start/ready` 前启动 `FabricKernel`，把窄能力接口注入 lifecycle host；Plugin graph 完成 begin_drain、drain 与 shutdown 后才停止 Fabric。
 
 合法 Cargo 依赖方向为：
 
 ```text
 kxed-core <- kxed-fabric
-kxed-core + kxed-fabric <- kxed-task
+kxed-core <- kxed-task
 kxed-core + kxed-fabric <- kxed-event
 kxed-core + kxed-fabric <- kxed-presence
 kxed-core + kxed-fabric <- kxed-resident
 capability crates + kxed-core <- kxed
 kxed-core <- official and third-party plugins
+kxed-livewire <- kxed-livewire-sdui
 official plugins <- optional kxed facade features
 ```
 
@@ -41,9 +42,10 @@ official plugins <- optional kxed facade features
 
 - `kxed-core` 不依赖 facade、协议实现、Fabric 或 integration plugin；
 - `kxed-fabric` 不依赖 `kxed-task`、Event、Presence、Resident 或 facade；
-- `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade；
+- `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`crates/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter.rs`、`cron_placement.rs`）；
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
 - official plugin 依赖 `kxed-core` 和对应成熟生态库，不反向依赖 `kxed`；
+- `kxed-livewire` 是不依赖 `kxed-core` 的 SDUI 组件 runtime，`kxed-livewire-sdui` 在其上提供 schema 层；runtime 层不认识任何字段或布局类型，两者都不反向依赖 facade 或 Fabric；
 - `kxed` 负责默认 assembly 和便利 re-export，不复制能力 crate 的实现；
 - 第三方 package 不需要把 `kxed` 加入依赖图，也不需要使用 facade feature；
 - direct assembly 与 facade 使用同一 Plugin、Task、Config 和 request pipeline contract。
@@ -76,7 +78,9 @@ plugins/                   可直接依赖的官方 integration plugin
   seaorm/                  SeaORM PostgreSQL、MySQL、SQLite
   security/                headers、CORS、body limit、timeout、rate limit
   session/                 Tower Sessions memory 或 Redis store
-  livewire/                server-rendered UI engine 与 browser runtime
+  livewire/                Server-Driven UI framework
+    engine/                组件 runtime、HTML 构建、wire protocol、morph、browser runtime
+    sdui/                  schema、字段、布局、动作、主题
 
 examples/                  可运行普通 backend
   hello/                   最小 HTTP application
@@ -134,7 +138,7 @@ crates/core/src/
 职责边界：
 
 - Config 复用 `config`、`dotenvy`、`serde` 和 `secrecy`，core 只提供统一 merge、namespace ownership 和 typed validation；
-- Plugin manager 解析稳定依赖图，执行 build、start、ready、rollback、drain 和 reverse shutdown；
+- Plugin manager 解析稳定依赖图，执行 build、start、ready、rollback、begin_drain、drain 和 reverse shutdown；
 - typed state 由 lifecycle owner 发布和释放，handler 只取得 `Arc<T>`；
 - request pipeline 在启动时组装并 seal，运行热路径不扫描 Plugin registry；
 - testing harness 运行真实 lifecycle clock、health、state 和 task ownership，不模拟另一套 manager；
@@ -280,9 +284,12 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。共同的 admissi
 | `plugins/cache` | `cache` | `kxed::plugins::cache` | Moka |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | `kxed::plugins::seaorm` | SeaORM |
-| `plugins/livewire` | `livewire` | `kxed::plugins::livewire` | server-rendered UI engine（`kxed-livewire`） |
+| `plugins/livewire/engine` | `livewire` | `kxed::plugins::livewire` | SDUI 组件 runtime（`kxed-livewire`） |
+| `plugins/livewire/sdui` | `livewire-sdui` | `kxed::plugins::livewire::sdui` | SDUI schema 层（`kxed-livewire-sdui`） |
 
-`plugins/livewire` 不是 integration plugin：`kxed-livewire` 是可独立依赖的 server-rendered UI engine，不依赖 facade `kxed`，也不访问 Fabric。facade feature `livewire` 只选择依赖，`kxed::plugins::livewire` 提供与 direct package 相同类型的便利 re-export 和 facade mount adapter，设计合同见 [`LIVEWIRE.md`](LIVEWIRE.md)。
+`plugins/livewire` 不是 integration plugin：它是 Server-Driven UI framework，由 `kxed-livewire`（组件 runtime）与 `kxed-livewire-sdui`（schema 层）两个可独立依赖的 package 组成，都不依赖 facade `kxed`，也不访问 Fabric。
+
+facade feature `livewire` 选择 runtime 层，`livewire-sdui` 隐含 `livewire` 并追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。`kxed::plugins::livewire` 提供与 direct package 相同类型的便利 re-export 和 facade mount adapter，设计合同见 [`LIVEWIRE.md`](LIVEWIRE.md)。
 
 facade convenience：
 
@@ -313,7 +320,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `custom-tcp-framer` 证明业务 codec 的 partial/multiple-frame 行为；
 - `plugin-lifecycle` 证明第三方 Plugin、testing harness 和退出顺序；
 - `plugin-stack` 同时证明 facade feature 与 direct official package composition；
-- `livewire-foundation` 证明官方 Livewire UI engine 底座的字段、morph、navigate、notify、upload 与 realtime 页面；
+- `livewire-foundation` 证明官方 Livewire SDUI 底座的字段、morph、navigate、notify、upload 与 realtime 页面；
 - `livewire-cluster` 证明 Livewire 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂。
 
 `benchmark/` 只测试当前 framework release binary。N=1 与 N>1 使用同一应用源码和 API，测量 throughput、latency、allocation、queue bytes、backpressure、Task graph、fan-out 和 graceful shutdown。benchmark 不保存替代 transport 或第二套执行 runtime。

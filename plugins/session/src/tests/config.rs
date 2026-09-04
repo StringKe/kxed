@@ -1,0 +1,161 @@
+use crate::{SessionConfig, SessionExpiry};
+use kxed_core::ConfigLoader;
+use time::OffsetDateTime;
+use tower_sessions::Expiry;
+
+#[test]
+fn zero_memory_capacity_is_rejected() {
+    let repository = ConfigLoader::testing()
+        .with_override("session.memory.max_capacity", 0)
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = repository
+        .section::<SessionConfig>()
+        .err()
+        .expect("zero memory capacity must fail");
+    assert!(error.to_string().contains("memory.max_capacity"));
+}
+
+#[test]
+fn oversized_cookie_fields_and_noncanonical_domain_are_rejected() {
+    for (path, value) in [
+        ("session.cookie.name", "n".repeat(129)),
+        ("session.cookie.path", format!("/{}", "p".repeat(1_024))),
+        ("session.cookie.domain", ".example.com".to_owned()),
+        ("session.cookie.domain", "bad_label.example".to_owned()),
+    ] {
+        let repository = ConfigLoader::testing()
+            .with_override(path, value)
+            .unwrap()
+            .load()
+            .unwrap();
+        assert!(repository.section::<SessionConfig>().is_err(), "{path}");
+    }
+}
+
+#[test]
+fn cookie_key_and_expiry_boundaries_are_rejected() {
+    let key = ConfigLoader::testing()
+        .with_override("session.cookie.protection.mode", "signed")
+        .unwrap()
+        .with_override("session.cookie.protection.key_base64", "secret key")
+        .unwrap()
+        .load()
+        .unwrap();
+    let message = key
+        .section::<SessionConfig>()
+        .err()
+        .expect("whitespace key must fail")
+        .to_string();
+    assert!(message.contains("contains whitespace"), "{message}");
+
+    let oversized_key = ConfigLoader::testing()
+        .with_override("session.cookie.protection.mode", "private")
+        .unwrap()
+        .with_override("session.cookie.protection.key_base64", "a".repeat(4_097))
+        .unwrap()
+        .load()
+        .unwrap();
+    let message = oversized_key
+        .section::<SessionConfig>()
+        .err()
+        .expect("oversized key must fail")
+        .to_string();
+    assert!(message.contains("exceeds 4096 bytes"), "{message}");
+
+    let relative = ConfigLoader::testing()
+        .with_override("session.expiry.seconds", 31_536_001_u64)
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(relative.section::<SessionConfig>().is_err());
+
+    let absolute = ConfigLoader::testing()
+        .with_override("session.expiry.kind", "at_unix_timestamp")
+        .unwrap()
+        .with_override(
+            "session.expiry.unix_timestamp",
+            OffsetDateTime::now_utc().unix_timestamp() + 31_536_001,
+        )
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(absolute.section::<SessionConfig>().is_err());
+}
+
+#[test]
+fn unsafe_same_site_configuration_is_rejected() {
+    let repository = ConfigLoader::testing()
+        .with_override("session.cookie.same_site", "none")
+        .unwrap()
+        .with_override("session.cookie.secure", false)
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = repository
+        .section::<SessionConfig>()
+        .err()
+        .expect("unsafe SameSite configuration must fail");
+    assert!(error.to_string().contains("SameSite=None"));
+}
+
+#[test]
+fn expiry_fields_that_do_not_match_the_kind_fail_closed() {
+    let mismatched = ConfigLoader::testing()
+        .with_override(
+            "session.expiry.unix_timestamp",
+            OffsetDateTime::now_utc().unix_timestamp() + 600,
+        )
+        .unwrap()
+        .load()
+        .unwrap();
+    let message = mismatched
+        .section::<SessionConfig>()
+        .err()
+        .expect("unix_timestamp without at_unix_timestamp must fail")
+        .to_string();
+    assert!(message.contains("session"), "{message}");
+
+    let typo = ConfigLoader::testing()
+        .with_override("session.expiry.second", 600)
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(typo.section::<SessionConfig>().is_err());
+}
+
+#[test]
+fn cookie_protection_key_typo_fails_closed() {
+    let repository = ConfigLoader::testing()
+        .with_override("session.cookie.protection.mode", "signed")
+        .unwrap()
+        .with_override("session.cookie.protection.key_base_64", "AAAA")
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(repository.section::<SessionConfig>().is_err());
+}
+
+#[test]
+fn absolute_expiry_round_trips_into_the_tower_expiry() {
+    let unix_timestamp = OffsetDateTime::now_utc().unix_timestamp() + 3_600;
+    let repository = ConfigLoader::testing()
+        .with_override("session.expiry.kind", "at_unix_timestamp")
+        .unwrap()
+        .with_override("session.expiry.unix_timestamp", unix_timestamp)
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = repository.section::<SessionConfig>().unwrap();
+    assert!(matches!(
+        config.expiry,
+        SessionExpiry::AtUnixTimestamp {
+            unix_timestamp: parsed
+        } if parsed == unix_timestamp
+    ));
+    let Expiry::AtDateTime(moment) = config.expiry.into_tower().unwrap() else {
+        panic!("at_unix_timestamp must map to Expiry::AtDateTime");
+    };
+    assert_eq!(moment.unix_timestamp(), unix_timestamp);
+}

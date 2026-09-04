@@ -81,6 +81,40 @@ async fn per_root_child_capacity_backpressures_until_admission_deadline() {
     service.shutdown().await.unwrap();
 }
 
+/// `tasks.map.per_root_children` 是 root 生命周期内的累计上限，不只是同时占位的
+/// item 预算：Map 模式的 child 终态即释放 root item，没有累计上限时 mapper 可以
+/// 无限 emit，`keys` 随之无界增长。
+#[tokio::test(start_paused = true)]
+async fn per_root_children_caps_the_lifetime_accepted_count() {
+    let mut limits = settings();
+    limits.graph_per_root_children = 3;
+    limits.graph_per_root_in_flight = 1;
+    let service = service(limits);
+    let handle = service
+        .submit(
+            map(vec![
+                ("one", ChildBehavior::Ok(1)),
+                ("two", ChildBehavior::Ok(2)),
+                ("three", ChildBehavior::Ok(3)),
+                ("four", ChildBehavior::Ok(4)),
+                ("five", ChildBehavior::Ok(5)),
+            ]),
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    settle().await;
+    assert_eq!(
+        handle.result().await.unwrap().as_ref(),
+        &TaskOutcome::Failed(TaskFailure::Map(
+            "Map child exceeds graph capacity".to_owned()
+        )),
+        "已终态的 child 不得腾出累计名额"
+    );
+    service.shutdown().await.unwrap();
+}
+
 #[tokio::test(start_paused = true)]
 async fn per_root_graph_bytes_fail_before_accepting_an_oversized_child() {
     let mut limits = settings();
@@ -120,7 +154,7 @@ async fn terminal_graph_releases_every_child_capacity_layer() {
             .unwrap();
         assert_eq!(
             handle.result().await.unwrap().as_ref(),
-            &TaskOutcome::Succeeded(MapReport::checked(1, 0, 0, 0, 0, 1).unwrap())
+            &TaskOutcome::Succeeded(MapReport::checked(1, 0, 0, 0, 0, 0, 1).unwrap())
         );
     }
     service.shutdown().await.unwrap();

@@ -99,6 +99,7 @@ pub(crate) async fn admit_encoded_root(
         context_deadline: root.context_deadline,
         retry: root.options.retry(),
         idempotency_key: root.options.idempotency_key().cloned(),
+        affinity: root.options.affinity().cloned(),
         result_limit: root.options.max_encoded_result_bytes(),
         attempt: 0,
         payload_lease,

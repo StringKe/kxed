@@ -31,6 +31,7 @@ mod psk_cluster {
         .expect("psk acceptor");
         let mut smaller_config = psk_config(100, "psk-mesh-contract", secret);
         smaller_config.seeds = vec![larger.gossip_advertise().expect("gossip").to_string()];
+        smaller_config.placement_quorum = 2;
         let smaller = FabricHandle::boot(smaller_config, Arc::new(EchoHandler))
             .await
             .expect("psk dialer");
@@ -69,6 +70,7 @@ mod psk_cluster {
         .expect("psk acceptor");
         let mut smaller_config = psk_config(100, "psk-split-contract", "cluster-secret-beta");
         smaller_config.seeds = vec![larger.gossip_advertise().expect("gossip").to_string()];
+        smaller_config.placement_quorum = 2;
         let smaller = FabricHandle::boot(smaller_config, CountingHandler::new())
             .await
             .expect("psk dialer");

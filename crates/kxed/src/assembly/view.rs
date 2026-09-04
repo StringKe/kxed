@@ -1,7 +1,7 @@
 use super::{EventPlugin, PresencePlugin, RuntimeViewState};
 use crate::plugin::{
-    Plugin, PluginDependencies, PluginFuture, PluginLifecycle, PluginReadiness, PluginShutdown,
-    PluginStart,
+    Plugin, PluginDependencies, PluginFuture, PluginLifecycle, PluginReadiness, PluginResult,
+    PluginStart, PluginStopToken,
 };
 use crate::{
     compose_runtime, install_active_runtime, FabricState, MetricsRenderer, ReceiverRejectMetrics,
@@ -12,7 +12,6 @@ use kxed_fabric::FabricHandle;
 use kxed_presence::PresenceService;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::task::JoinHandle;
 
 /// 与 mesh 发布 KV 的节奏一致：更快只会放大 gossip 噪声，更慢会让负载选路
 /// 一直看着过期的深度。
@@ -24,7 +23,6 @@ pub(crate) struct RuntimeViewPlugin {
     readiness: PluginReadiness,
     lifecycle: PluginLifecycle,
     http_max_in_flight: usize,
-    queue_depth_sampler: Option<JoinHandle<()>>,
 }
 
 impl RuntimeViewPlugin {
@@ -41,18 +39,26 @@ impl RuntimeViewPlugin {
             readiness,
             lifecycle,
             http_max_in_flight,
-            queue_depth_sampler: None,
         }
     }
 }
 
 /// `FabricHandle::set_queue_depth` 的唯一生产者：没有它，mesh 上每个进程的
 /// queue_depth 恒为 0，`(depth, NodeId)` 选路退化成「最小 NodeId 通吃」。
-async fn publish_queue_depth(fabric: FabricHandle, service: Arc<kxed_task::TaskService>) {
+async fn publish_queue_depth(
+    fabric: FabricHandle,
+    service: Arc<kxed_task::TaskService>,
+    stop: PluginStopToken,
+) -> PluginResult {
     let mut interval = tokio::time::interval(QUEUE_DEPTH_SAMPLE_INTERVAL);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    while fabric.is_running() {
-        interval.tick().await;
+    loop {
+        // 只认 stop token：提前按 fabric.is_running() 退出会被 TaskGroup 判成「plugin drain 之前就结束」的失败。
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => return Ok(()),
+            _ = interval.tick() => {}
+        }
         let depth = u32::try_from(service.queue_depth()).unwrap_or(u32::MAX);
         fabric.set_queue_depth(depth);
     }
@@ -103,22 +109,13 @@ impl Plugin for RuntimeViewPlugin {
             })?;
             ctx.provide(super::FabricTaskAdapter::new(kernel.fabric.clone()))?;
             if let Some(service) = task_service {
-                self.queue_depth_sampler = Some(tokio::spawn(publish_queue_depth(
-                    kernel.fabric.clone(),
-                    service,
-                )));
+                let stop = ctx.stop_token();
+                ctx.spawn(
+                    "queue-depth-sampler",
+                    publish_queue_depth(kernel.fabric.clone(), service, stop),
+                )?;
             }
             install_active_runtime(&runtime);
-            Ok(())
-        })
-    }
-
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
-        Box::pin(async move {
-            if let Some(sampler) = self.queue_depth_sampler.take() {
-                sampler.abort();
-                let _ = sampler.await;
-            }
             Ok(())
         })
     }
@@ -127,6 +124,7 @@ impl Plugin for RuntimeViewPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plugin::PluginStopSignal;
     use kxed_fabric::{EchoHandler, FabricConfig, NodeCapabilities};
     use kxed_task::{
         InstanceTrigger, NormalTask, TaskContext, TaskFuture, TaskMode, TaskOptions, TaskService,
@@ -179,7 +177,8 @@ mod tests {
                 .await
                 .expect("submit");
         }
-        let sampler = tokio::spawn(publish_queue_depth(fabric.clone(), service.clone()));
+        let (signal, stop) = PluginStopSignal::new();
+        let sampler = tokio::spawn(publish_queue_depth(fabric.clone(), service.clone(), stop));
 
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         while fabric.queue_depth() < 2 {
@@ -190,8 +189,14 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
 
-        sampler.abort();
-        let _ = sampler.await;
+        signal.cancel();
+        let finished = tokio::time::timeout(Duration::from_secs(5), sampler)
+            .await
+            .expect("sampler stops on the plugin stop token")
+            .expect("sampler task joins");
+        // 正常停机必须是 Ok：TaskGroup 会把提前返回的 Err 记成 plugin 失败并写进退出错误。
+        assert!(finished.is_ok());
+
         let _ = service.as_ref().shutdown().await;
         fabric.shutdown().await;
     }

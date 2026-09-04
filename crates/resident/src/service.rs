@@ -4,7 +4,7 @@
 
 use crate::fence::FenceSource;
 use crate::metrics::{ResidentMetrics, ResidentMetricsSnapshot};
-use crate::placement::{PlacementMetricsSnapshot, PlacementState};
+use crate::placement::{PlacementMetricsSnapshot, PlacementState, PlacementWatch};
 use crate::settings::ResidentSettings;
 use crate::table::{ResidentHandle, ResidentKey, ResidentTable};
 use crate::{Resident, ResidentId, ResidentRef};
@@ -14,10 +14,16 @@ use kxed_fabric::FabricHandle;
 use kxed_fabric::NodeId;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::watch;
 
 mod active;
 pub(crate) mod inbound;
 mod route;
+
+/// `wait_drained` 的轮询间隔，与 `table.rs` 的 `WAIT_ABSENT_POLL` 同粒度：
+/// 没有停用完成通知信道，预算本身才是这条等待的硬上限。
+const DRAIN_POLL: Duration = Duration::from_millis(5);
 
 pub(crate) use active::{active_service, clear_active, install_active};
 pub(crate) use route::{RouteError, RouteTarget};
@@ -33,7 +39,12 @@ pub struct ResidentService {
     metrics: Arc<ResidentMetrics>,
     placement: Arc<PlacementState>,
     fabric: Option<FabricHandle>,
-    closed: AtomicBool,
+    /// drain 用 `watch` 而不是 `AtomicBool`：后台的 claim 握手与 notify 转发
+    /// 任务不在 managed task 组里，它们需要一个可以 await 的取消点。
+    closed: watch::Sender<bool>,
+    /// `begin_drain` 之后是否还接纳新的冷激活与新的接管握手；已激活实体不受
+    /// 影响，它们要继续服务到 `drain` 真正开始停用为止。
+    admitting: AtomicBool,
 }
 
 impl ResidentService {
@@ -72,7 +83,8 @@ impl ResidentService {
             metrics: Arc::new(ResidentMetrics::default()),
             placement,
             fabric,
-            closed: AtomicBool::new(false),
+            closed: watch::channel(false).0,
+            admitting: AtomicBool::new(true),
         }
     }
 
@@ -89,6 +101,7 @@ impl ResidentService {
         let mut output = self
             .metrics
             .render(self.table.active(), self.settings.capacity_instances);
+        self.placement.metrics().set_fence_skew(self.fence.skew());
         output.push_str(&self.placement.metrics().render());
         output
     }
@@ -109,6 +122,7 @@ impl ResidentService {
 
     /// 供测试做值断言的放置指标快照（`kxed_placement_*`）。
     pub fn placement_metrics_snapshot(&self) -> PlacementMetricsSnapshot {
+        self.placement.metrics().set_fence_skew(self.fence.skew());
         self.placement.metrics().snapshot()
     }
 
@@ -118,15 +132,53 @@ impl ResidentService {
     }
 
     pub fn is_closed(&self) -> bool {
-        self.closed.load(Ordering::Acquire)
+        *self.closed.borrow()
+    }
+
+    /// 后台任务（claim 握手、notify 转发）的取消信号；drain 之后它们不再触达
+    /// Fabric 与 `AppState`。
+    pub(crate) fn closed_signal(&self) -> watch::Receiver<bool> {
+        self.closed.subscribe()
+    }
+
+    /// drain 的第一步：停止接纳新的冷激活与新的接管握手，但已激活实体继续
+    /// 服务、继续可写。业务因此还能在自己被停用之前把最后一批调用处理完。
+    pub fn begin_drain(&self) {
+        self.admitting.store(false, Ordering::Release);
+    }
+
+    /// 冷激活准入闸门；`route()` 只在「本机没有 slot」的分支上查它。
+    pub(crate) fn is_admitting(&self) -> bool {
+        self.admitting.load(Ordering::Acquire)
     }
 
     /// 广播关停信号并立刻返回；各实体的收尾由各自 actor 任务异步完成，这
-    /// 里不等待。`closed` 用 `swap` 保证重复调用只广播一次，天然幂等。
+    /// 里不等待。`send_replace` 的旧值保证重复调用只广播一次，天然幂等。
     pub fn drain(&self) {
-        if !self.closed.swap(true, Ordering::AcqRel) {
+        self.begin_drain();
+        if !self.closed.send_replace(true) {
             self.table.notify_shutdown_all();
         }
+    }
+
+    /// 在 `budget` 内等待全部实体停用完毕。`drain()` 只广播信号，没有这道屏障
+    /// 时 plugin drain 会在 `deactivate` 还没跑之前返回，进程随后整体退出把它们
+    /// 全部丢弃。返回 false 表示预算耗尽，调用方仍然继续关停。
+    pub async fn wait_drained(&self, budget: Duration) -> bool {
+        tokio::time::timeout(budget, async {
+            while self.table.active() != 0 {
+                tokio::time::sleep(DRAIN_POLL).await;
+            }
+        })
+        .await
+        .is_ok()
+    }
+
+    /// 订阅放置视图变化。框架不保存实体清单，无法在获得归属时自动激活；业务用
+    /// 这个信号加 [`crate::ResidentRef::owned_locally`] 扫描自己的清单，对归本
+    /// 机且尚未激活的 key 发一次 `notify` 触发 `activate`。
+    pub fn subscribe_placement(&self) -> PlacementWatch {
+        PlacementWatch::new(self.placement.subscribe_epoch())
     }
 
     /// `drain` 与 `shutdown` 在本 slice 是同一件事：没有跨节点交接协议要

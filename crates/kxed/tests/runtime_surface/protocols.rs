@@ -47,17 +47,17 @@ async fn all_protocol_surfaces_and_shutdown() {
 
     PANIC_EVENT_HITS.store(0, Ordering::Release);
     PanicThenContinue.emit().expect("first panic event");
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         while PANIC_EVENT_HITS.load(Ordering::Acquire) != 1 {
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await
     .expect("panicking Event handler did not run");
     PanicThenContinue.emit().expect("second panic event");
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         while PANIC_EVENT_HITS.load(Ordering::Acquire) != 2 {
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await

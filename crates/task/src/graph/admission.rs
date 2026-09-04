@@ -109,6 +109,9 @@ impl GraphRoot {
             .accepted
             .checked_add(1)
             .ok_or(MapEmitError::Capacity)?;
+        if accepted > self.per_root_children {
+            return Err(MapEmitError::Capacity);
+        }
         let work = ChildWork {
             id: ChildId {
                 root: self.entry.id,

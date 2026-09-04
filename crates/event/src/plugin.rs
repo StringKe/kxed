@@ -65,7 +65,11 @@ impl Plugin for EventPlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let fabric = ctx.state::<FabricHandle>()?;
-            let metrics = Arc::new(EventMetrics::default());
+            let metrics = Arc::new(EventMetrics::with_identities(
+                inventory::iter::<EventOn>
+                    .into_iter()
+                    .map(|handler| handler.identity),
+            ));
             let (fanout, runners) = EventFanout::from_handlers(inventory::iter::<EventOn>, metrics);
             let service = ctx.provide(EventService::new(
                 fabric.as_ref().clone(),

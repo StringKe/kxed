@@ -79,11 +79,13 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。`FabricKernel` �
 
 ```text
 dependencies -> build -> start -> ready -> admission
-                                         |
-shutdown <- reverse shutdown <- reverse drain <- stop admission
+                                             |
+shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain
 ```
 
-`build` 只做同步校验和 state 提供，`start` 获取资源并注册 managed task，`ready` 完成真实探测。失败会逆序 rollback。正常退出按逆拓扑关闭 task scope、drain、abort/join 超时 task、shutdown；一个 plugin 失败不会跳过其他 plugin。typed state 属于当前 App，以 `Arc<T>` 共享，不使用 global registry。
+`build` 只做同步校验和 state 提供，`start` 获取资源并注册 managed task，`ready` 完成真实探测。失败会逆序 rollback。
+
+退出是两轮独立的逆拓扑遍历：`begin_drain` 只停止接纳新工作，已接纳的工作继续；整轮返回之后才执行第一个 `drain`，`drain` 才关闭 task scope、等待在途工作、abort 并 join 超时 task；最后一轮 `shutdown` 释放资源。一个 plugin 失败不会跳过其他 plugin。两轮共享同一个 shutdown deadline，需要子预算的 cleanup 从 `PluginDrain::total_budget()` 与 `slice(fraction, floor)` 派生。typed state 属于当前 App，以 `Arc<T>` 共享，不使用 global registry。
 
 ## 官方插件
 
@@ -99,7 +101,8 @@ shutdown <- reverse shutdown <- reverse drain <- stop admission
 | `cache` | `kxed::plugins::cache` | `CachePlugin` | Moka 有界本地 cache，key/value 使用共享 allocation |
 | `redis*` | `kxed::plugins::redis` | `RedisPlugin` | Fred pool、timeout、reconnect、TLS/Sentinel/replica feature |
 | `seaorm-*` | `kxed::plugins::seaorm` | `SeaOrmPlugin` | SeaORM pool、startup/health probe、graceful close |
-| `livewire` | `kxed::plugins::livewire` | `LivewirePlugin` | 服务端渲染 UI 引擎、实时 morph、Pinned 归址透明代理与重挂恢复 |
+| `livewire` | `kxed::plugins::livewire` | `LivewirePlugin` | SDUI 组件 runtime、实时 morph、Pinned 归址透明代理与重挂恢复 |
+| `livewire-sdui` | `kxed::plugins::livewire::sdui` | 同上 | 在 `livewire` 之上追加 schema 层：字段、布局、动作与主题槽位 |
 
 HTTP plugin 按固定阶段组合一次：`Security -> Session -> Authentication -> Authorization -> ApplicationHooks`。注册冲突在启动期失败，不在每个请求上查 plugin registry。`RequestContext` 以共享 state 携带 request id、deadline、cancellation 和一次性设置的 `Identity`。当前认证面是 JWT 与 password verification，当前授权面是 Casbin domain RBAC；文档不宣称 CSRF 或 OIDC 流程。
 
@@ -142,8 +145,17 @@ ConfigLoader::with_default
 | `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | `127.0.0.1:7901` |
 | `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 |
 | `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`seeds` 为空时必须为 `1`，`seeds` 非空时必须 `>= 2` |
+| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空；给出时要求 `quorum` 是它的严格多数派 |
+| `fabric.detector.phi_threshold` | `KXED__FABRIC__DETECTOR__PHI_THRESHOLD` | `8.0`，范围大于 0 且不超过 `64.0` |
+| `fabric.detector.gossip_interval_ms` | `KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL_MS` | `500`，范围 50..=5000 |
+| `fabric.detector.dead_node_grace_secs` | `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS` | `3600`，范围 60..=86400 |
+| `fabric.session.retire_deadline_ms` | `KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS` | `3000`，范围 100..=60000 |
 | `fabric.psk` | `KXED__FABRIC__PSK` | 空，至少 8 字符，为 TCP 7900 握手加连接绑定 MAC 质询、为 UDP 7901 的 gossip kv 加 keyed MAC |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
+| `residents.call_retry.attempts` | `KXED__RESIDENTS__CALL_RETRY__ATTEMPTS` | `3`，范围 1..=16；只重试 `Unavailable` 与 `Busy` |
+| `residents.placement.claim_concurrency` | `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY` | `4`，范围 1..=64 |
+| `cache.allow_process_local_in_cluster` | `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；N>1 下不承认进程内 cache 时发出降级信号 |
+| `session.allow_process_local_in_cluster` | `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；N>1 下不承认进程内 session store 时发出降级信号 |
 
 旧的扁平环境变量和职责枚举入口会被明确拒绝，避免同一配置被两套规则解释。非法、非 UTF-8 或未知 typed field 在启动期 fail closed。
 
@@ -161,7 +173,7 @@ ConfigLoader::with_default
 
 这些名称只描述部署 workload，不是 public enum、环境变量枚举、业务 API 或另一种 runtime。`background` 关闭公开连接，它的 HTTP listener 只提供 `/healthz`、`/readyz` 和 `/metrics`。配置 `server.management.bind` 时这三个 endpoint 在该 listener 与运维端口上同时提供；只有 `server.public.enabled = true` 时它们才从业务端口移除，物理隔离到运维端口。`public` 与 `background` 仍运行相同 image、inventory、Event plugin 和 Fabric substrate。execution 与 scheduling 独立开关。声明了 `#[resident]` 的应用不能用 `public` preset：`residents.hosting.enabled = true` 要求 `tasks.execution.enabled = true`，两者矛盾时进程启动失败，需要显式把 `residents.hosting.enabled` 设为 `false` 才能让该进程只做调用方。
 
-Fabric TCP `7900` 和 gossip UDP `7901` 支持通过 `fabric.psk` 启用对称预共享密钥：TCP 握手取得连接绑定的双向 MAC 质询，gossip 的每个被解析 kv 带 keyed MAC，握手后的数据帧不加密也无完整性保护。因此 PSK 是端点准入而不是通道安全，集群端口无论是否配置 PSK 都必须限制在同一应用的可信私网，边界与轮换流程见 [`SECURITY.md`](SECURITY.md)。产品最多支持 32 个活进程；超过上限时 readiness fail closed。
+Fabric TCP `7900` 和 gossip UDP `7901` 支持通过 `fabric.psk` 启用对称预共享密钥：TCP 握手取得连接绑定的双向 MAC 质询，gossip 的每个被解析 kv 带 keyed MAC，握手后的数据帧不加密也无完整性保护。因此 PSK 是端点准入而不是通道安全，集群端口无论是否配置 PSK 都必须限制在同一应用的可信私网，边界与轮换流程见 [`SECURITY.md`](SECURITY.md)。产品最多支持 32 个活进程；超过上限只让放置面 fail closed（Resident 与 Cron 返回 `Unavailable`），HTTP、WebSocket、业务 TCP、业务 UDP 与本机 Task 继续服务，`/readyz` 不因此返回 503，超限由 `kxed_fabric_over_capacity` 告警。
 
 Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视图：每个进程发布自己的视图指纹，只有与本机指纹一致的成员数达到 `fabric.placement.quorum` 时才放置。N 进程部署把 quorum 设为 `N/2 + 1`，两进程部署设为 `2` 且没有容错；未达 quorum 的进程拒绝新的实体激活与 Cron occurrence，不制造双 owner。详见 [`docs/RESIDENT.md`](docs/RESIDENT.md)。
 
@@ -170,10 +182,10 @@ Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视�
 框架保留三个 HTTP endpoint 的全部 method 和 fallback：
 
 - `GET /healthz`：进程存活；
-- `GET /readyz`：plugin、listener、Fabric 和容量状态可接纳流量；发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后返回 503；
+- `GET /readyz`：plugin、listener 和 Fabric 状态可接纳流量；发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后返回 503；
 - `GET /metrics`：Prometheus text exposition。
 
-`Running::shutdown().await` 与 `App::run()` 的 signal 路径先关闭 admission 和 readiness，再逆序 drain/shutdown 全部 plugin，最后给 Fabric 独立的退出窗口。Plugin 总 deadline 为 12 秒，Fabric final shutdown 为 3 秒，部署终止窗口为 20 秒，为 signal、调度和收尾保留 5 秒余量；Task graph 在同一个 12 秒绝对窗口内 drain，Presence 的 drain 与 shutdown 各取 `min(剩余预算, 1 秒)`，单条 WS/TCP 普通 FIFO drain 最多 1 秒且不越过全局 deadline。Tokio runtime 外的隐式 Drop 只能 emergency stop，服务和测试应显式等待退出。
+`Running::shutdown().await` 与 `App::run()` 的 signal 路径先置 draining 让外部 admission 与 readiness 转假，再逆序跑完 `begin_drain`、`drain` 与 `shutdown` 三轮，最后给 Fabric 独立的退出窗口。Fabric 的 `accepting` 在前两轮保持真，直到 `shutdown` 轮才关闭，已接纳的 Resident 调用、Event emit 与本机 Task 因此能在收尾前完成。Plugin 总 deadline 为 12 秒，Fabric final shutdown 为 3 秒，部署终止窗口为 20 秒，为 signal、调度和收尾保留 5 秒余量；Task graph 在同一个 12 秒绝对窗口内 drain，Presence 的 drain 与 shutdown 各取 `min(剩余预算, 1 秒)`，单条 WS/TCP 普通 FIFO drain 最多 1 秒且不越过全局 deadline。Tokio runtime 外的隐式 Drop 只能 emergency stop，服务和测试应显式等待退出。
 
 框架持有的 async task 在 deadline 后会 abort 并 join。已经开始执行的同步 blocking closure 无法被 Rust 安全终止，超时后由进程级有界 worker 继续持有直至返回，可能晚于 App 或 Fabric 完成退出；plugin 不得把无限阻塞操作放入该边界。
 
@@ -210,7 +222,7 @@ cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-targets --all-features
 RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
 cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
-cd plugins/livewire && vp check && vp test && vp run bundle && git diff --exit-code assets/
+cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
@@ -238,5 +250,5 @@ KXED_N=10 ./target/release/kxed-orchestrator
 - [`docs/BENCH.md`](docs/BENCH.md)：容量预算、性能门槛和证据；
 - [`docs/LAYOUT.md`](docs/LAYOUT.md)：仓库所有权和依赖方向；
 - [`docs/RESIDENT.md`](docs/RESIDENT.md)：有状态实体的放置、quorum、接管门控和容错边界；
-- [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)：server-rendered UI engine 的所有权、wire protocol、容量和多进程边界；
+- [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)：Server-Driven UI framework 的所有权、wire protocol、容量和多进程边界；
 - [`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md)：Fabric 传输边界和验证。

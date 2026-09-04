@@ -12,6 +12,10 @@ pub const STYLE_CSS: &str = concat!(
     include_str!("../assets/notification.css")
 );
 pub const RUNTIME_JS: &str = include_str!("../assets/runtime.js");
+/// 页面能工作所需的最小 Content-Security-Policy。`script-src` 必须带 `'unsafe-eval'`：
+/// vendor 的 Alpine 是标准构建，`x-data`、`x-show` 等表达式经 AsyncFunction 构造器求值，
+/// 被 CSP 视同 eval，`'unsafe-inline'` 不覆盖这一项。
+pub const REQUIRED_CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; frame-ancestors 'none'";
 
 type HtmlTransform = Arc<dyn Fn(&mut HtmlHtml) + Send + Sync>;
 type HeadTransform = Arc<dyn Fn(&mut Vec<HeadTag>) + Send + Sync>;
@@ -236,6 +240,11 @@ mod tests {
         ] {
             assert!(RUNTIME_JS.contains(required), "missing {required}");
         }
+        // vendor 的 Alpine 用 AsyncFunction 求值表达式，REQUIRED_CSP 必须放行 unsafe-eval，
+        // 否则按合同配置 CSP 的部署每个字段都抛 EvalError。
+        assert!(include_str!("../assets/vendor/alpine.min.js")
+            .contains("getPrototypeOf(async function"));
+        assert!(REQUIRED_CSP.contains("script-src 'self' 'unsafe-inline' 'unsafe-eval'"));
         for forbidden in ["CSS.escape", "location.reload", "notification_read"] {
             assert!(
                 !RUNTIME_JS.contains(forbidden),

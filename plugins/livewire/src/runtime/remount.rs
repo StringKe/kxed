@@ -11,6 +11,8 @@ use std::time::Instant;
 pub(super) struct RemountEcho {
     page: String,
     event_id: String,
+    viewer: Viewer,
+    message: ClientMessage,
     session: String,
     session_changed: bool,
     response: ServerMessage,
@@ -47,17 +49,22 @@ impl LivewireRuntime {
                 self.inner.config.max_operations_per_message,
             )
             .map_err(|_| RuntimeError::InvalidMessage)?;
-        if let Some(echo) = self.replay_remount(&message) {
-            return Ok(echo);
-        }
         let (path, query) = navigation_target(&message.target)?;
+        self.authorize_navigation(path, query, viewer, MountReason::Remount)
+            .await?;
+        if let Some(echo) = self.replay_remount(&message, viewer) {
+            return echo;
+        }
+        // 旧 page token 由客户端提供且不带凭据：只有同一 viewer 与同一 session 的 page
+        // 才允许被摘除并让位，否则伪造 token 既能摘别人的页也能绕过 max_pages。
+        let replacing = self.replaceable_page(&message.page, viewer, session);
         let mounted = match self
             .mount_internal(
                 path,
                 query,
                 viewer.clone(),
                 session,
-                Some(&message.page),
+                replacing.then_some(message.page.as_str()),
                 MountReason::Remount,
             )
             .await
@@ -74,7 +81,7 @@ impl LivewireRuntime {
                     query,
                     viewer.clone(),
                     None,
-                    Some(&message.page),
+                    replacing.then_some(message.page.as_str()),
                     MountReason::Remount,
                 )
                 .await
@@ -84,7 +91,7 @@ impl LivewireRuntime {
         };
         let session_changed = session != Some(mounted.session.as_str());
         let response = match self
-            .build_remount_response(&message, &mounted, viewer)
+            .build_remount_response(&message, &mounted, viewer, replacing)
             .await
         {
             Ok(response) => response,
@@ -100,31 +107,63 @@ impl LivewireRuntime {
             response,
             restored,
         };
-        self.remember_remount(&message, &remounted);
+        self.remember_remount(&message, viewer, &remounted);
         Ok(remounted)
     }
 
     /// 重放命中即回放同一份产物：再 mount 一次会让第一次建出的 page 无人 drop，
-    /// 每次重放净泄漏一个 session 槽位直到 resume_ttl 到期。
-    fn replay_remount(&self, message: &ClientMessage) -> Option<Remounted> {
+    /// 每次重放净泄漏一个 session 槽位直到 resume_ttl 到期。守卫与 Event 回放同形，
+    /// 否则拿到 page token 与 event_id 就能领走以受害者 viewer 渲染的 HTML 与凭据。
+    fn replay_remount(
+        &self,
+        message: &ClientMessage,
+        viewer: &Viewer,
+    ) -> Option<Result<Remounted, RuntimeError>> {
         let mut echoes = self.inner.remounts.lock().expect("Livewire remount echoes");
         echoes.retain(|echo| echo.completed_at.elapsed() < self.inner.config.resume_ttl);
         let echo = echoes
             .iter()
             .find(|echo| echo.page == message.page && echo.event_id == message.event_id)?;
-        Some(Remounted {
+        if &echo.viewer != viewer {
+            return Some(Err(RuntimeError::Unauthorized));
+        }
+        if &echo.message != message {
+            return Some(Err(RuntimeError::EventIdConflict));
+        }
+        Some(Ok(Remounted {
             session: echo.session.clone(),
             session_changed: echo.session_changed,
             response: echo.response.clone(),
             restored: echo.restored,
-        })
+        }))
     }
 
-    fn remember_remount(&self, message: &ClientMessage, remounted: &Remounted) {
+    /// 旧 page 是否属于本次请求：不属于就既不让位也不摘除，伪造 token 只能建自己的新 page。
+    fn replaceable_page(&self, page: &str, viewer: &Viewer, session: Option<&str>) -> bool {
+        let state = self
+            .inner
+            .pages
+            .lock()
+            .expect("Livewire pages")
+            .get(page)
+            .cloned();
+        let Some(state) = state else {
+            return false;
+        };
+        // 持锁跨 await 会与页面自身的命令处理死锁；拿不到锁按不匹配处理。
+        let Ok(state) = state.try_lock() else {
+            return false;
+        };
+        &state.viewer == viewer && session.is_none_or(|session| state.session == session)
+    }
+
+    fn remember_remount(&self, message: &ClientMessage, viewer: &Viewer, remounted: &Remounted) {
         let mut echoes = self.inner.remounts.lock().expect("Livewire remount echoes");
         echoes.push_back(RemountEcho {
             page: message.page.clone(),
             event_id: message.event_id.clone(),
+            viewer: viewer.clone(),
+            message: message.clone(),
             session: remounted.session.clone(),
             session_changed: remounted.session_changed,
             response: remounted.response.clone(),
@@ -141,6 +180,7 @@ impl LivewireRuntime {
         message: &ClientMessage,
         mounted: &MountedPage,
         viewer: &Viewer,
+        replacing: bool,
     ) -> Result<ServerMessage, RuntimeError> {
         let state = self
             .inner
@@ -165,15 +205,20 @@ impl LivewireRuntime {
                 return Err(RuntimeError::InvalidMessage);
             }
         }
+        let mut known_sensitive = std::mem::take(&mut state.sensitive);
         let rendered = super::render_page(
             state.component.as_ref(),
             crate::RenderContext::new(&mounted.page, 0),
             viewer,
             RenderOperation::Mount,
             &state.field_store,
-            true,
-            self.inner.max_store_bytes(),
+            super::page_render::Snapshot {
+                restore: true,
+                max_store_bytes: self.inner.max_store_bytes(),
+                known_sensitive: &mut known_sensitive,
+            },
         );
+        state.sensitive = known_sensitive;
         let mut assets = mounted.assets.clone();
         assets.extend(rendered.assets());
         self.inner
@@ -187,7 +232,9 @@ impl LivewireRuntime {
             .extend(&assets);
         // 旧 page 的注册让位给重挂产物，否则 max_pages_per_session 会在同一
         // session 内累积，第 32 次重挂起页面永久死亡。旧 token 可能已死，忽略结果。
-        let _ = self.drop_page(&message.page).await;
+        if replacing {
+            let _ = self.drop_page(&message.page).await;
+        }
         let response = ServerMessage {
             version: PROTOCOL_VERSION,
             page: mounted.page.clone(),

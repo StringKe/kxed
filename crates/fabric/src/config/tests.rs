@@ -1,6 +1,9 @@
 use super::*;
 use std::collections::HashMap;
 
+mod detector;
+mod session;
+
 #[test]
 fn empty_env_loopback() {
     let c = FabricConfig::from_vars(|_| None).unwrap();
@@ -188,6 +191,86 @@ fn repository_quorum_follows_the_same_fail_closed_rule() {
         .with_override("fabric.seeds", ["seed.internal:7901"])
         .unwrap()
         .with_override("fabric.placement.quorum", 3)
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = FabricConfig::from_repository(&repository).unwrap();
+    assert_eq!(config.placement_quorum, 3);
+}
+
+#[test]
+fn quorum_must_be_a_strict_majority_of_the_declared_cluster_size() {
+    let config = FabricConfig::from_vars(|key| match key {
+        "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+        "PLACEMENT_QUORUM" => Some("7".to_string()),
+        "PLACEMENT_EXPECTED_NODES" => Some("12".to_string()),
+        _ => None,
+    })
+    .unwrap();
+    assert_eq!(config.placement_quorum, 7);
+
+    let error = FabricConfig::from_vars(|key| match key {
+        "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+        "PLACEMENT_QUORUM" => Some("6".to_string()),
+        "PLACEMENT_EXPECTED_NODES" => Some("12".to_string()),
+        _ => None,
+    })
+    .unwrap_err();
+    assert!(error.to_string().contains("expected_nodes"), "{error}");
+
+    let config = FabricConfig::from_vars(|key| match key {
+        "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+        "PLACEMENT_QUORUM" => Some("2".to_string()),
+        _ => None,
+    })
+    .unwrap();
+    assert_eq!(config.placement_quorum, 2, "不声明规模时保持既有行为");
+}
+
+#[test]
+fn expected_nodes_fails_closed_without_echoing_the_input() {
+    for value in ["0", "-1", "many", " "] {
+        let result = FabricConfig::from_vars(|key| match key {
+            "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+            "PLACEMENT_QUORUM" => Some("2".to_string()),
+            "PLACEMENT_EXPECTED_NODES" => Some(value.to_string()),
+            _ => None,
+        });
+        match result {
+            Ok(config) => assert!(
+                value.trim().is_empty(),
+                "expected_nodes {value:?} must be rejected, got quorum {}",
+                config.placement_quorum
+            ),
+            Err(error) => {
+                let text = error.to_string();
+                assert!(text.contains("fabric.placement.expected_nodes"), "{text}");
+                assert!(!text.contains(value.trim()), "错误文案不得回显输入：{text}");
+            }
+        }
+    }
+}
+
+#[test]
+fn repository_expected_nodes_wins_over_the_section_default() {
+    let repository = kxed_core::ConfigLoader::testing()
+        .with_override("fabric.seeds", ["seed.internal:7901"])
+        .unwrap()
+        .with_override("fabric.placement.quorum", 2)
+        .unwrap()
+        .with_override("fabric.placement.expected_nodes", 5)
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = FabricConfig::from_repository(&repository).unwrap_err();
+    assert!(error.to_string().contains("expected_nodes"), "{error}");
+
+    let repository = kxed_core::ConfigLoader::testing()
+        .with_override("fabric.seeds", ["seed.internal:7901"])
+        .unwrap()
+        .with_override("fabric.placement.quorum", 3)
+        .unwrap()
+        .with_override("fabric.placement.expected_nodes", 5)
         .unwrap()
         .load()
         .unwrap();

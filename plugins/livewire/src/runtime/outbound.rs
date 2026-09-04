@@ -9,9 +9,8 @@ use crate::{
 };
 
 mod json;
+use crate::url::{is_content_addressed_asset, safe_href};
 use json::{check_len, check_text, invalid, serialized_len, JsonBudget};
-mod url;
-use url::{is_content_addressed_asset, validate_http_url};
 
 pub(super) const RESPONSE_RESERVE_BYTES: usize = 4096;
 
@@ -318,4 +317,12 @@ fn asset_source_fields(
 
 fn response_limit(config: &LivewireLimits) -> usize {
     config.max_response_bytes.min(MAX_BROWSER_RESPONSE_BYTES)
+}
+
+fn validate_http_url(url: &str, field: &'static str) -> Result<(), RuntimeError> {
+    if safe_href(url) {
+        Ok(())
+    } else {
+        invalid(field)
+    }
 }

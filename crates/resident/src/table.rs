@@ -2,15 +2,13 @@
 //! 没有跨进程放置表，这里只维护「我现在托管哪些实体」的本机索引；分片函数
 //! 复用 `kxed_fabric::placement::key_digest`，与后续 phase 的 HRW 共用同一次哈希。
 
-use crate::ResidentId;
 use kxed_fabric::placement::key_digest;
 use parking_lot::RwLock;
-use std::any::Any;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
 /// `ResidentTable::wait_absent` 的轮询间隔；`accept_release` 用它在
@@ -20,86 +18,6 @@ const WAIT_ABSENT_POLL: Duration = Duration::from_millis(5);
 
 pub(crate) const RESIDENT_SHARDS: usize = 32;
 
-/// 表内定位一个实体的复合键；`kind` 来自 `Resident::KIND`，与业务 id 一起
-/// 区分同一进程里挂载的不同 Resident 类型。
-#[derive(Clone, PartialEq, Eq, Hash)]
-pub(crate) struct ResidentKey {
-    pub kind: u16,
-    pub id: ResidentId,
-}
-
-/// actor 邮箱里的类型擦除消息；实际类型由持有该 slot 的调用方与 actor 任务
-/// 共同决定（都由同一个 `R::KIND` 钉住），downcast 失败即框架不变量被打破。
-pub(crate) type ResidentEnvelope = Box<dyn Any + Send>;
-
-/// 一个已激活实体在本机的全部资源：邮箱、关停信号、fence 与容量凭证，随
-/// `Drop` 归还。`key_digest` 与放置 HRW 共用同一次哈希，`verified_epoch` 是
-/// `admit()` 的记忆化标记，`relocate` 是差分 pass 触发 `Relocated` 的信号。
-pub(crate) struct ResidentSlot {
-    pub inbox: mpsc::Sender<ResidentEnvelope>,
-    pub shutdown: Arc<Notify>,
-    pub relocate: Arc<Notify>,
-    pub fence: u64,
-    pub key_digest: [u8; 16],
-    pub verified_epoch: Arc<AtomicU64>,
-    /// 本 slot 最近一次被差分 sweep 采样时的轮次；用代际标记而不是位置游标，
-    /// 因为 `HashMap` 的迭代序会随插入删除改变，位置游标覆盖不到活表。
-    swept_round: AtomicU64,
-    _instance: OwnedSemaphorePermit,
-    _id_bytes: OwnedSemaphorePermit,
-}
-
-impl ResidentSlot {
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        inbox: mpsc::Sender<ResidentEnvelope>,
-        shutdown: Arc<Notify>,
-        relocate: Arc<Notify>,
-        fence: u64,
-        key_digest: [u8; 16],
-        verified_epoch: u64,
-        instance: OwnedSemaphorePermit,
-        id_bytes: OwnedSemaphorePermit,
-    ) -> Self {
-        Self {
-            inbox,
-            shutdown,
-            relocate,
-            fence,
-            key_digest,
-            verified_epoch: Arc::new(AtomicU64::new(verified_epoch)),
-            swept_round: AtomicU64::new(UNSWEPT_ROUND),
-            _instance: instance,
-            _id_bytes: id_bytes,
-        }
-    }
-}
-
-/// 一个已存在实体的把手快照，供调用方在不持有分片锁的情况下投递消息、做
-/// `verified_epoch` 记忆化，以及（`relocate`）触发一次 `Relocated` 停
-/// 用——`accept_release` 用它把不再是 owner 但仍有 slot 的实体推向 Yielding。
-#[derive(Clone)]
-pub(crate) struct ResidentHandle {
-    pub inbox: mpsc::Sender<ResidentEnvelope>,
-    pub verified_epoch: Arc<AtomicU64>,
-    pub relocate: Arc<Notify>,
-}
-
-/// watch loop 差分 pass 采样到的一条已激活记录；只携带 sweep 需要的两样东
-/// 西，不携带 `ResidentKey`——sweep 只需要判断「还归不归我」与「怎么通知它」。
-pub(crate) struct ActiveEntry {
-    pub key_digest: [u8; 16],
-    pub relocate: Arc<Notify>,
-}
-
-/// 一次有界采样的结果。`completed` 为真表示本轮已经把全部激活 slot 采过一
-/// 遍，watch loop 据此决定下一个 tick 是否继续轮转——只扫一轮 256 条就停会
-/// 把「超过 256 个实体」的节点留下大量陈旧 slot。
-pub(crate) struct SweepBatch {
-    pub entries: Vec<ActiveEntry>,
-    pub completed: bool,
-}
-
 /// 容量耗尽时的拒绝原因；细分到具体预算，供 metrics 与错误映射复用。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ReserveError {
@@ -108,15 +26,28 @@ pub(crate) enum ReserveError {
 }
 
 mod claims;
+mod slot;
 #[cfg(test)]
 mod tests;
 
 use claims::ClaimSet;
 pub(crate) use claims::{ClaimAdmission, ClaimStamp};
+pub(crate) use slot::{
+    ActiveEntry, ResidentEnvelope, ResidentHandle, ResidentKey, ResidentSlot, SweepBatch,
+};
 
-/// 新 slot 的初始 sweep 轮次；`ResidentTable::sweep_round` 永不取这个值，因此
-/// 新装的 slot 总是被判成「本轮还没采过」。
-const UNSWEPT_ROUND: u64 = 0;
+/// `SweepPlan::round` 的「还没有计划」哨兵；`sweep_round` 永不取这个值，因此
+/// 第一次采样总会先拍一份快照。
+const NO_PLAN_ROUND: u64 = 0;
+
+/// 一轮差分 sweep 的迭代计划。轮次开始时一次性拍下全部 key，之后每次采样只
+/// 从游标继续走 `limit` 条；没有它，每次采样都要从第 0 个分片重扫全表，跑完
+/// 一轮的代价是 O(n²)。
+struct SweepPlan {
+    round: u64,
+    keys: Vec<(usize, ResidentKey)>,
+    cursor: usize,
+}
 
 pub(crate) struct ResidentTable {
     shards: [RwLock<HashMap<ResidentKey, ResidentSlot>>; RESIDENT_SHARDS],
@@ -127,6 +58,7 @@ pub(crate) struct ResidentTable {
     /// 当前差分 sweep 轮次；有界 sweep 只有轮转才能覆盖全部 slot，否则超出
     /// limit 的 slot 永远不会被主动回收。
     sweep_round: AtomicU64,
+    sweep_plan: parking_lot::Mutex<SweepPlan>,
 }
 
 impl ResidentTable {
@@ -137,7 +69,12 @@ impl ResidentTable {
             id_bytes: Arc::new(Semaphore::new(id_byte_limit)),
             active: AtomicUsize::new(0),
             claims: ClaimSet::new(instance_limit),
-            sweep_round: AtomicU64::new(UNSWEPT_ROUND + 1),
+            sweep_round: AtomicU64::new(NO_PLAN_ROUND + 1),
+            sweep_plan: parking_lot::Mutex::new(SweepPlan {
+                round: NO_PLAN_ROUND,
+                keys: Vec::new(),
+                cursor: 0,
+            }),
         }
     }
 
@@ -155,8 +92,15 @@ impl ResidentTable {
 
     /// 后台握手任务（`placement/claim.rs::run_handshake`）全部前任清除后
     /// 调用；同代次的下一次 `route()` 把这个 key 转成 `Proceed` 并消费掉。
-    pub fn claim_mark_cleared(&self, key: &ResidentKey, stamp: ClaimStamp, expires_at: Instant) {
-        self.claims.mark_cleared(key, stamp, expires_at);
+    /// `round` 区分重叠的两轮握手，迟到的上一轮结论不覆盖新一轮的 in-flight。
+    pub fn claim_mark_cleared(
+        &self,
+        key: &ResidentKey,
+        round: u64,
+        stamp: ClaimStamp,
+        expires_at: Instant,
+    ) {
+        self.claims.mark_cleared(key, round, stamp, expires_at);
     }
 
     /// slot 已经装好，撤掉本次 `Proceed` 留下的占位。
@@ -165,8 +109,8 @@ impl ResidentTable {
     }
 
     /// 门控超时放弃，或 `route()` 判定 `Full` 时不需要保留占位。
-    pub fn claim_abandon(&self, key: &ResidentKey) {
-        self.claims.abandon(key);
+    pub fn claim_abandon(&self, key: &ResidentKey, round: u64) {
+        self.claims.abandon(key, round);
     }
 
     /// watch loop 每 tick 的周期清理：过期占位既不代表进行中的握手，也不会被
@@ -193,11 +137,7 @@ impl ResidentTable {
 
     pub fn get(&self, key: &ResidentKey, digest: &[u8; 16]) -> Option<ResidentHandle> {
         let shard = self.shards[Self::shard_index(digest)].read();
-        shard.get(key).map(|slot| ResidentHandle {
-            inbox: slot.inbox.clone(),
-            verified_epoch: slot.verified_epoch.clone(),
-            relocate: slot.relocate.clone(),
-        })
+        shard.get(key).map(ResidentSlot::handle)
     }
 
     /// `accept_release` 在 `release_timeout` 内轮询等待一个 slot 真正从表
@@ -211,58 +151,71 @@ impl ResidentTable {
         }
     }
 
-    /// 租约失效后的全量回收：对每个已激活 slot 发 relocate。只在租约失效这个
-    /// 罕见事件上走 O(active) 扫描，不参与常规 tick。
+    /// 租约失效后的全量回收：对每个已激活 slot 撤销归属并发 relocate。只在租
+    /// 约失效这个罕见事件上走 O(active) 扫描，不参与常规 tick。
     pub fn relocate_all(&self) {
         for shard in &self.shards {
             for slot in shard.read().values() {
+                slot.ownership.revoke();
                 slot.relocate.notify_one();
             }
         }
     }
 
     /// 视图变化后开启新一轮 sweep：上一轮的覆盖结论按旧候选集做出，全部 slot
-    /// 都要按新视图重新判定一次。
+    /// 都要按新视图重新判定一次。上一轮的迭代计划随轮次作废。
     pub fn begin_sweep_round(&self) {
+        self.advance_round();
+    }
+
+    fn advance_round(&self) {
         let round = self.sweep_round.load(Ordering::Relaxed);
         self.sweep_round.store(
-            round.wrapping_add(1).max(UNSWEPT_ROUND + 1),
+            round.wrapping_add(1).max(NO_PLAN_ROUND + 1),
             Ordering::Relaxed,
         );
     }
 
-    /// watch loop 差分 pass 用：至多采样 `limit` 条本轮还没采过的已激活记录，全部采完就自动进入下一轮并报告 `completed`。
-    /// sweep 不承担安全性，跳过的记录会在自己的下一次调用里被 `admit()` 正确处理。
-    /// 轮转只保证每条记录最终都会被主动回收，且这个保证不依赖 `HashMap` 的迭代序稳定。
+    /// watch loop 差分 pass 用：至多采样 `limit` 条本轮还没采过的已激活记录，全部采完就自动进入下一轮并报告 `completed`。sweep 不承担安全性，跳过的记录会在自己的下一次调用里被 `admit()` 正确处理。
+    /// 本轮第一次调用拍一份 key 快照（O(n)），之后每次调用只从游标走 `limit` 条（O(limit)），整轮总代价因此是 O(n)；快照上界是 `instances_limit` 个 `ResidentKey`（默认 16384），与已激活实体同数量级。
+    /// 快照之后新插入的 slot 本轮不采、下一轮才轮到；快照之后被停用的 slot 查不到就跳过，既不报错也不消耗 `limit` 预算。轮转保证每条记录最终都被采到，且不依赖 `HashMap` 迭代序稳定。
     pub fn sample_active(&self, limit: usize) -> SweepBatch {
         let round = self.sweep_round.load(Ordering::Relaxed);
+        let mut plan = self.sweep_plan.lock();
+        if plan.round != round {
+            *plan = SweepPlan {
+                round,
+                keys: self.snapshot_keys(),
+                cursor: 0,
+            };
+        }
         let mut entries = Vec::new();
-        for shard in &self.shards {
-            for slot in shard.read().values() {
-                if slot.swept_round.load(Ordering::Relaxed) == round {
-                    continue;
-                }
-                if entries.len() >= limit {
-                    return SweepBatch {
-                        entries,
-                        completed: false,
-                    };
-                }
-                slot.swept_round.store(round, Ordering::Relaxed);
+        while plan.cursor < plan.keys.len() && entries.len() < limit {
+            let cursor = plan.cursor;
+            plan.cursor += 1;
+            let (shard_index, key) = &plan.keys[cursor];
+            let shard = self.shards[*shard_index].read();
+            if let Some(slot) = shard.get(key) {
                 entries.push(ActiveEntry {
                     key_digest: slot.key_digest,
                     relocate: slot.relocate.clone(),
+                    ownership: slot.ownership.clone(),
                 });
             }
         }
-        self.sweep_round.store(
-            round.wrapping_add(1).max(UNSWEPT_ROUND + 1),
-            Ordering::Relaxed,
-        );
-        SweepBatch {
-            entries,
-            completed: true,
+        let completed = plan.cursor >= plan.keys.len();
+        if completed {
+            self.advance_round();
         }
+        SweepBatch { entries, completed }
+    }
+
+    fn snapshot_keys(&self) -> Vec<(usize, ResidentKey)> {
+        let mut keys = Vec::with_capacity(self.active());
+        for (index, shard) in self.shards.iter().enumerate() {
+            keys.extend(shard.read().keys().map(|key| (index, key.clone())));
+        }
+        keys
     }
 
     /// 尝试预留一个实例名额与该 id 的字节预算；容量耗尽时立即失败，不排队
@@ -285,33 +238,32 @@ impl ResidentTable {
         Ok((instance, id_bytes))
     }
 
-    /// 在持有写锁期间完成「再检查一次是否已存在，否则插入」，避免并发冷激活
-    /// 为同一个 id 竞态出两个 actor：并发调用方要么复用刚插入的 slot，要么
-    /// 各自拿到不同的容量许可证后把多余的一份还给信号量。
+    /// 在持有写锁期间完成「再检查一次是否已存在，复核提交条件，否则插入」。
+    /// `guard` 在确认 key 缺席之后、插入之前求值：调用方在锁外做的归属判定可
+    /// 能已被 OS 级挂起拖过一整个 takeover window，false 时不插入也不计数。
     pub fn insert_if_absent(
         &self,
         key: ResidentKey,
         digest: &[u8; 16],
+        guard: impl FnOnce() -> bool,
         make_slot: impl FnOnce() -> ResidentSlot,
-    ) -> ResidentHandle {
+    ) -> Option<ResidentHandle> {
         let mut shard = self.shards[Self::shard_index(digest)].write();
         if let Some(existing) = shard.get(&key) {
-            return ResidentHandle {
-                inbox: existing.inbox.clone(),
-                verified_epoch: existing.verified_epoch.clone(),
-                relocate: existing.relocate.clone(),
-            };
+            return Some(existing.handle());
+        }
+        if !guard() {
+            return None;
         }
         let slot = make_slot();
-        let handle = ResidentHandle {
-            inbox: slot.inbox.clone(),
-            verified_epoch: slot.verified_epoch.clone(),
-            relocate: slot.relocate.clone(),
-        };
+        let handle = slot.handle();
         shard.insert(key, slot);
-        drop(shard);
+        // 计数留在临界区内：同一个 key 必然落在同一分片，插入与删除被同一把写
+        // 锁串行化，`fetch_sub` 不可能排到配对的 `fetch_add` 之前把 active 从
+        // 0 环绕成 `usize::MAX`，那会让租约永不续约、本进程永久 Unavailable。
         self.active.fetch_add(1, Ordering::Relaxed);
-        handle
+        drop(shard);
+        Some(handle)
     }
 
     /// actor 完成 Deactivating 后自摘：只有 fence 仍匹配时才移除，防止一个
@@ -321,16 +273,17 @@ impl ResidentTable {
         let mut shard = self.shards[Self::shard_index(digest)].write();
         if shard.get(key).is_some_and(|slot| slot.fence == fence) {
             shard.remove(key);
-            drop(shard);
             self.active.fetch_sub(1, Ordering::Relaxed);
         }
     }
 
-    /// 通知全部在册 slot 关停；实际停用由各自的 actor 任务异步完成并自摘，
-    /// 这里只广播信号，不等待、不阻塞调用方。
+    /// 通知全部在册 slot 关停：先撤销归属凭证再发信号，业务的自驱 IO 因此在
+    /// `deactivate` 开始之前就能停下。实际停用异步完成，这里只广播不等待，
+    /// 等待是 `ResidentService::wait_drained` 的事。
     pub fn notify_shutdown_all(&self) {
         for shard in &self.shards {
             for slot in shard.read().values() {
+                slot.ownership.revoke();
                 slot.shutdown.notify_one();
             }
         }

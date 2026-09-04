@@ -152,7 +152,7 @@ pub(crate) async fn accept_call<R: Resident>(
         Ok(call) => call,
         Err(_) => return ResidentCallReply::Codec,
     };
-    let handle = match service.route::<R>(&id) {
+    let handle = match route_after_priming::<R>(service, &id).await {
         Ok(RouteTarget::Local(handle)) => handle,
         Ok(RouteTarget::Foreign(_)) => return ResidentCallReply::NotOwner,
         Err(RouteError::Resident(ResidentError::NotRegistered)) => {
@@ -161,8 +161,6 @@ pub(crate) async fn accept_call<R: Resident>(
         // 容量类拒绝不是「不是 owner」：折成 `NotOwner` 会让调用方按同一份视
         // 图把重定向预算全部耗光，最终得到 `Unavailable` 而不是可区分的 `Busy`。
         Err(RouteError::Resident(ResidentError::Busy)) => return ResidentCallReply::Busy,
-        // `Bootstrapping` 与其余 `ResidentError` 一样回 `NotOwner`：远端调用
-        // 方有自己的重定向预算，会照常重试，不需要本机在这里挂起连接等待。
         Err(_) => return ResidentCallReply::NotOwner,
     };
     let (reply_tx, reply_rx) = oneshot::channel();
@@ -178,6 +176,22 @@ pub(crate) async fn accept_call<R: Resident>(
         Ok(Ok(reply)) => encode_business_reply::<R>(&reply, reply_limit),
         Ok(Err(error)) => map_call_error::<R>(error),
     }
+}
+
+/// `route()` 加一次有界的「等 primed」。`Bootstrapping` 是「本机还不知道自己是不是 owner」，与 `LeaseExpired`（已知失去归属）语义完全不同。
+/// 折成同一个终局的 `NotOwner` 会让调用方在启动窗口里白白耗光重定向预算，而这段窗口每次成员变化后都必然出现一次。
+/// 等待窗口取 `placement_release_timeout`：`validate()` 保证它严格小于本机 `call_timeout`，等待因此不会把调用方的 ask 拖成语义更差的 `Timeout`（owner 可能已经执行）。
+async fn route_after_priming<R: Resident>(
+    service: &Arc<ResidentService>,
+    id: &ResidentId,
+) -> Result<RouteTarget, RouteError> {
+    match service.route::<R>(id) {
+        Err(RouteError::Bootstrapping) => {}
+        decided => return decided,
+    }
+    let deadline = tokio::time::Instant::now() + service.settings().placement_release_timeout;
+    service.placement().wait_primed(deadline).await;
+    service.route::<R>(id)
 }
 
 fn encode_business_reply<R: Resident>(reply: &R::Reply, reply_limit: u32) -> ResidentCallReply {
@@ -201,9 +215,9 @@ fn map_call_error<R: Resident>(error: ResidentCallError<R::Error>) -> ResidentCa
         ResidentCallError::TooLarge => ResidentCallReply::TooLarge,
         ResidentCallError::Codec => ResidentCallReply::Codec,
         ResidentCallError::Panic => ResidentCallReply::Panic,
-        // owner 侧 handler 自己的超时不是「不是 owner」，也没有专门的
-        // wire 变体；`Busy` 是最接近的语义——可重试，不隐含 owner 切换。
-        ResidentCallError::Timeout => ResidentCallReply::Busy,
+        // 超时有专属变体：`Busy` 的合同是「没执行过，可安全重试」，而超时的
+        // handler 可能已经把副作用做了一半，两者不能合并。
+        ResidentCallError::Timeout => ResidentCallReply::Timeout,
         // owner 侧本地投递不经过传输层，永远不会产生这个变体。
         ResidentCallError::Interrupted => ResidentCallReply::Busy,
         ResidentCallError::Unavailable | ResidentCallError::Closed => ResidentCallReply::NotOwner,
@@ -229,6 +243,9 @@ pub(crate) fn accept_notify<R: Resident>(
     let handle = match service.route::<R>(&id) {
         Ok(RouteTarget::Local(handle)) => handle,
         Ok(RouteTarget::Foreign(node)) => return NotifyOutcome::Forward(node),
+        // 放置面还没算过第一次：这是启动窗口，不是「没有可用 owner」。判定交
+        // 给 `dispatch_notify` 在等满 `primed` 之后重做一次。
+        Err(RouteError::Bootstrapping) => return NotifyOutcome::Bootstrapping,
         Err(_) => return NotifyOutcome::Dropped(NotifyDropReason::Unavailable),
     };
     let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify { call });
@@ -262,11 +279,21 @@ pub(crate) async fn accept_release<R: Resident>(
     };
     let digest = ResidentTable::digest_of(R::NAMESPACE, id.as_str());
     let table = service.table();
+    let now = tokio::time::Instant::now();
     let Some(handle) = table.get(&key, &digest) else {
+        // 没有 slot 不等于「不是 owner」：本机可能只是还没冷激活。直接回
+        // Absent 会让接管方的门控放行一个仍自认 owner 的前任。只认 Local 一
+        // 种：degraded / 租约失效的进程本来就无法冷激活，回 Absent 是安全的。
+        if matches!(
+            service.placement().locate_new(&digest, now),
+            Locate::Local(_)
+        ) {
+            service.metrics().record_release(ReleaseOutcome::Retained);
+            return reply_with_fence(service, ResidentReleaseOutcome::Retained);
+        }
         service.metrics().record_release(ReleaseOutcome::Absent);
         return absent(service.fence().high_water());
     };
-    let now = tokio::time::Instant::now();
     if matches!(
         service
             .placement()
@@ -276,7 +303,7 @@ pub(crate) async fn accept_release<R: Resident>(
         service.metrics().record_release(ReleaseOutcome::Retained);
         return reply_with_fence(service, ResidentReleaseOutcome::Retained);
     }
-    handle.relocate.notify_one();
+    handle.yield_ownership();
     let release_timeout = service.settings().placement_release_timeout;
     match tokio::time::timeout(release_timeout, table.wait_absent(&key, &digest)).await {
         Ok(()) => {

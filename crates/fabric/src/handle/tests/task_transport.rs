@@ -154,3 +154,51 @@ async fn peer_task_gates_change_without_replacing_the_session() {
     sender.shutdown().await;
     receiver.shutdown().await;
 }
+
+/// 接收侧必须重复发送侧的整套 capability 判据：链路上没有完整性保护，
+/// 注入一条本机没有 TASK_EXECUTION 的 KIND_TASK_EXECUTE 帧不能进 mailbox。
+#[tokio::test]
+async fn a_process_without_task_execution_drops_an_injected_execute_frame() {
+    let sender = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
+    let handler = CountingHandler::new();
+    let receiver =
+        local_with_capabilities(NodeCapabilities::PUBLIC_CONNECTIONS, handler.clone()).await;
+    connect_direct(&sender, &receiver).await.unwrap();
+    wait_credit(&sender, receiver.local_id()).await;
+    let session = sender
+        .inner
+        .sessions
+        .lock()
+        .get(&receiver.local_id())
+        .cloned()
+        .expect("peer session");
+    let envelope = Envelope {
+        id: 1,
+        corr: 0,
+        kind: KIND_TASK_EXECUTE,
+        dest: Dest::Node(receiver.local_id()),
+        payload: Bytes::from_static(b"injected"),
+        want_ack: false,
+        source: Some(sender.local_id()),
+        source_generation: Some(1),
+        route_applied: true,
+    };
+    let parts = EnvelopeParts::plain(envelope).expect("valid injected frame");
+    session
+        .enqueue_wire(KIND_TASK_EXECUTE, encode_wire(Frame::Tell(parts)))
+        .expect("injected frame enqueued");
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while receiver.inner.metrics.inbound_drop.load(Ordering::Acquire) == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("injected frame was never rejected");
+    assert_eq!(
+        handler.tells.load(Ordering::Relaxed),
+        0,
+        "没有 TASK_EXECUTION 的进程不得把注入帧交给 handler"
+    );
+    sender.shutdown().await;
+    receiver.shutdown().await;
+}

@@ -101,8 +101,20 @@ pub(super) async fn remount_command(
                         session.as_deref(),
                     );
                 }
-                Ok((LwReply::Stream { .. }, _)) => {
-                    return super::http::retry_after(StatusCode::BAD_GATEWAY)
+                // 大响应必须按块拉回：owner 已经完成重挂，这里放弃就等于把一次
+                // 成功的重挂洗成永久 502，浏览器带着旧 revision 卡死。
+                Ok((reply @ LwReply::Stream { .. }, _)) => {
+                    match forward.fetch_stream(node, &reply, &request_viewer).await {
+                        Ok((http_status, session, reply_body)) => {
+                            forward.record_ok(LwOp::Message);
+                            return super::http::status_with_cookie(
+                                http_status,
+                                reply_body,
+                                session.as_deref(),
+                            );
+                        }
+                        Err(_) => return super::http::retry_after(StatusCode::BAD_GATEWAY),
+                    }
                 }
                 Ok(_) => {}
                 // 转发失败时 owner 上的 session 可能仍然活着，本地新建就是分叉。
@@ -142,6 +154,7 @@ async fn local_remount(
         Ok(message) => message,
         Err(error) => return protocol_error_response(error),
     };
+    let retired = message.page.clone();
     let identity = ctx.identity();
     let request_viewer = viewer(identity.as_deref());
     match runtime.remount(message, &request_viewer, session).await {
@@ -150,6 +163,9 @@ async fn local_remount(
                 Ok(body) => body,
                 Err(error) => return runtime_error_response(error),
             };
+            if let Some(forward) = forward {
+                super::fanout::broadcast_retire(forward, &retired);
+            }
             record(forward, RemountOutcome::Ok);
             let mut response = json_bytes(StatusCode::OK, body);
             if remounted.session_changed {

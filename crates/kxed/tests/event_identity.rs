@@ -63,9 +63,9 @@ fn assert_wire(json: Value, body: Value) {
 }
 
 async fn wait_for_hits(counter: &AtomicUsize, expected: usize) {
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(Duration::from_secs(30), async {
         while counter.load(Ordering::SeqCst) != expected {
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
     })
     .await

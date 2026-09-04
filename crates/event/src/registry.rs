@@ -13,6 +13,7 @@ pub type EventJsonResult = fn(&[u8]) -> Result<Bytes, EventJsonError>;
 #[doc(hidden)]
 pub struct EventCodecReg {
     pub identity: &'static str,
+    pub version: u32,
     pub codec: [u8; 16],
     pub json: EventJsonResult,
 }
@@ -51,6 +52,7 @@ pub type OnCall = fn(Bytes) -> OnFut;
 #[doc(hidden)]
 pub struct EventOn {
     pub identity: &'static str,
+    pub version: u32,
     pub call: OnCall,
 }
 
@@ -58,12 +60,12 @@ inventory::collect!(EventOn);
 
 #[derive(Default)]
 pub struct Events {
-    registered: Vec<&'static str>,
+    registered: Vec<(&'static str, u32)>,
 }
 
 impl Events {
     pub fn register<E: Event>(&mut self) -> &mut Self {
-        self.registered.push(E::IDENTITY);
+        self.registered.push((E::IDENTITY, E::VERSION));
         self
     }
 
@@ -83,7 +85,7 @@ pub(crate) fn validate_events(events: &Events) -> PluginResult {
 }
 
 fn validate_inventory<'a>(
-    declarations: impl Iterator<Item = &'static str>,
+    declarations: impl Iterator<Item = (&'static str, u32)>,
     codecs: impl Iterator<Item = &'a EventCodecReg>,
     handlers: impl Iterator<Item = &'a EventOn>,
 ) -> PluginResult {
@@ -102,7 +104,7 @@ fn validate_inventory<'a>(
         }
     }
 
-    let mut identities = HashSet::new();
+    let mut identities = HashMap::new();
     let mut by_codec = HashMap::new();
     for registration in codecs {
         validate_identity(registration.identity)?;
@@ -112,7 +114,10 @@ fn validate_inventory<'a>(
                 registration.identity
             )));
         }
-        if !identities.insert(registration.identity) {
+        if identities
+            .insert(registration.identity, registration.version)
+            .is_some()
+        {
             return Err(PluginError::message(format!(
                 "event {} has duplicate codec registrations",
                 registration.identity
@@ -127,27 +132,39 @@ fn validate_inventory<'a>(
     }
 
     let mut declared = HashSet::new();
-    for identity in declarations {
+    for (identity, version) in declarations {
         validate_identity(identity)?;
         if !declared.insert(identity) {
             return Err(PluginError::message(format!(
                 "event {identity} is declared more than once"
             )));
         }
-        if !identities.contains(identity) {
-            return Err(PluginError::message(format!(
-                "event {identity} is not registered by #[event]"
-            )));
-        }
+        validate_version(&identities, identity, version, "declaration")?;
     }
     for handler in handlers {
         validate_identity(handler.identity)?;
-        if !identities.contains(handler.identity) {
-            return Err(PluginError::message(format!(
-                "event handler for {} has no event codec registration",
-                handler.identity
-            )));
-        }
+        validate_version(&identities, handler.identity, handler.version, "handler")?;
+    }
+    Ok(())
+}
+
+/// 声明、handler 与 codec 三处版本必须一致：本机订阅方期待的版本一旦和事件定义
+/// 分叉，远端合法帧会被当成版本不匹配整批丢掉，只有启动即失败才看得见。
+fn validate_version(
+    identities: &HashMap<&'static str, u32>,
+    identity: &'static str,
+    version: u32,
+    role: &str,
+) -> PluginResult {
+    let Some(declared) = identities.get(identity) else {
+        return Err(PluginError::message(format!(
+            "event {role} for {identity} has no event codec registration"
+        )));
+    };
+    if *declared != version {
+        return Err(PluginError::message(format!(
+            "event {role} for {identity} expects version {version} but the event declares {declared}"
+        )));
     }
     Ok(())
 }
@@ -191,24 +208,54 @@ mod tests {
     fn validation_rejects_duplicate_declarations_and_unknown_handlers() {
         let codec = EventCodecReg {
             identity: "crate::Known",
+            version: 2,
             codec: __event_codec("crate::Known"),
             json,
         };
         let unknown = EventOn {
             identity: "crate::Unknown",
+            version: 2,
+            call,
+        };
+        let stale = EventOn {
+            identity: "crate::Known",
+            version: 1,
             call,
         };
         assert!(validate_inventory(
-            ["crate::Known", "crate::Known"].into_iter(),
+            [("crate::Known", 2), ("crate::Known", 2)].into_iter(),
             [&codec].into_iter(),
             [].into_iter(),
         )
         .is_err());
         assert!(validate_inventory(
-            ["crate::Known"].into_iter(),
+            [("crate::Known", 2)].into_iter(),
             [&codec].into_iter(),
             [&unknown].into_iter(),
         )
         .is_err());
+        assert!(validate_inventory(
+            [("crate::Known", 2)].into_iter(),
+            [&codec].into_iter(),
+            [&stale].into_iter(),
+        )
+        .is_err());
+        assert!(validate_inventory(
+            [("crate::Known", 1)].into_iter(),
+            [&codec].into_iter(),
+            [].into_iter(),
+        )
+        .is_err());
+        assert!(validate_inventory(
+            [("crate::Known", 2)].into_iter(),
+            [&codec].into_iter(),
+            [&EventOn {
+                identity: "crate::Known",
+                version: 2,
+                call,
+            }]
+            .into_iter(),
+        )
+        .is_ok());
     }
 }

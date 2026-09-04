@@ -13,7 +13,12 @@ impl NodeTargets {
         }
     }
 
+    /// 满了就丢。调用方的候选集已被 `allowed_peers` 截到 `MAX_NODES - 1`，
+    /// 越界只会来自将来某个绕过截断的新调用方，那时应该少投递而不是 panic。
     pub(super) fn push(&mut self, node: NodeId) {
+        if self.len >= self.nodes.len() {
+            return;
+        }
         self.nodes[self.len] = node;
         self.len += 1;
     }
@@ -53,7 +58,11 @@ impl SessionTargets {
         }
     }
 
+    /// 与 `NodeTargets::push` 同一边界：容量来自同一个 `MAX_NODES - 1` 假设。
     pub(super) fn push(&mut self, target: SessionTarget) {
+        if self.len >= self.targets.len() {
+            return;
+        }
         self.targets[self.len] = Some(target);
         self.len += 1;
     }

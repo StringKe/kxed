@@ -46,7 +46,7 @@ async fn n1_fabric_adapter_returns_local_route() {
         .state::<crate::assembly::FabricTaskAdapter>()
         .expect("FabricTaskAdapter");
     assert_eq!(
-        kxed_task::TaskRouteAdapter::route(adapter.as_ref()),
+        kxed_task::TaskRouteAdapter::route(adapter.as_ref(), None),
         kxed_task::TaskRoute::Local
     );
     running.shutdown().await.expect("app shutdown");

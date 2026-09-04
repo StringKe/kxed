@@ -1,11 +1,14 @@
 # Prometheus 监控
 
-[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共十二条告警：readiness、成员下降、full-mesh session 不一致、Busy 比、inbound drop、业务 task panic、Livewire 转发失败率、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用与放置面 degraded。CI 使用固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
+[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共二十二条告警：readiness、成员下降、full-mesh session 不一致、节点上限超限、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livewire 转发失败率、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手限流比、Resident tick 失败比与 Event 版本不匹配。CI 使用固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
 ```bash
 promtool check rules deploy/observability/prometheus-rules.yaml
-promtool test rules deploy/observability/prometheus-rules.test.yaml
+promtool test rules deploy/observability/prometheus-rules.test.yaml \
+  deploy/observability/prometheus-placement.test.yaml
 ```
+
+单测按告警面分成两个文件：[`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) 覆盖 readiness、mesh 与 Livewire，[`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) 覆盖放置面、Resident 与 Event。每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。
 
 EC2 上由主机 Prometheus agent 或受控 sidecar 抓取 loopback metrics：`app` 与 N=1 preset 用 `http://127.0.0.1:8080/metrics`，三个拆分角色 preset 把运维面移到 `http://127.0.0.1:9090/metrics`。NGINX 和 Caddy 的公网入口对 `/metrics` 返回 404。
 
@@ -17,16 +20,28 @@ Prometheus 必须为每个 scrape target 保留唯一 `instance`，并让同一�
 
 告警处理顺序：
 
-1. `KxedNotReady`：确认入口已摘除实例，查看 runtime task failure、32 节点上限和退出状态。
+1. `KxedNotReady`：确认入口已摘除实例，查看 runtime task failure 与退出状态。节点上限不进入 readiness，超限时这条不会成立。
 2. `KxedMeshSessionMismatch` 或 `KxedLiveNodesDeclined`：检查 `KXED__FABRIC__CLUSTER__ADVERTISE`、`KXED__FABRIC__GOSSIP__ADVERTISE`、seed DNS、Security Group 和 NetworkPolicy。
-3. `KxedFabricBusyRatioHigh` 或 `KxedFabricInboundDrop`：检查 `kxed_task_ready_items`、`kxed_fabric_credit`、连接 fan-out 和 workload 放大；业务按 at-most-once 合同执行补偿。
-4. `KxedRuntimePanic`：按无 payload 的结构化日志定位 kind 和 handler，确认幂等键和业务状态后重放。
-5. `KxedLivewireForwardFailureHigh`：检查 owner 节点存活、mesh session 与 `livewire.forward` 的并发闸和限流预算。
-6. `KxedFabricForeignSettle`：非本 session 登记的 Reply、Reject 或 AckBatch 被丢弃，按协议违规或伪造结算处理，定位发出方。
-7. `KxedFabricGossipAuthReject`：配置了 `fabric.psk` 却有成员发出未认证 kv。先排除 PSK 轮换窗口，再排查 gossip 端口上的未授权进程。
-8. `KxedPlacementQuorumUndersized`：`fabric.placement.quorum` 不是活节点数的多数派，对称分区可产生双 owner。按实际副本数把 quorum 提到 `N/2 + 1`。
-9. `KxedPlacementUnavailable` 或 `KxedPlacementDegraded`：本进程的 Resident 调用全部返回 `Unavailable`，HRW Cron 停止创建 occurrence。按 `reason` 标签分流：`quorum` 查 gossip 收敛、PSK 一致与副本数，`empty` 查是否还有成员同时具备 resident hosting 与 `tasks.execution`，`over_limit` 查是否超过 32 节点上限。
+3. `KxedFabricOverCapacity`：活节点超过 32，allowed projection 被截断，HRW 结果不再跨进程一致。放置面已 fail-closed，连接面仍在服务，因此 readiness 与业务 5xx 都看不到它。把集群缩回 32 个进程以内。
+4. `KxedFabricSilentSessionReaped` 或 `KxedFabricDialFailed`：gossip 认为存活的 peer 在 TCP 面不可达。前者是已建立的 session 停止应答放置探针后被拆掉，后者是重新 dial 失败。检查中间设备的空闲超时、NAT 表、Fabric cluster 端口的 Security Group 与 NetworkPolicy，以及 PSK 一致性。
+5. `KxedFabricBusyRatioHigh` 或 `KxedFabricInboundDrop`：检查 `kxed_task_ready_items`、`kxed_fabric_credit`、连接 fan-out 和 workload 放大；业务按 at-most-once 合同执行补偿。
+6. `KxedFabricUserConvergenceFanout`：超过一成的 `Dest::User` 投递找不到 canonical Presence route，这部分推送从 1 帧放大成 N-1 帧。少量占比是 bind 到 Presence Put 的正常传播窗口；越过阈值说明成员离开或换代后的 Presence 对账没有收敛。
+7. `KxedRuntimePanic`：按无 payload 的结构化日志定位 kind 和 handler，确认幂等键和业务状态后重放。
+8. `KxedLivewireForwardFailureHigh`：检查 owner 节点存活、mesh session 与 `livewire.forward` 的并发闸和限流预算。
+9. `KxedFabricForeignSettle`：非本 session 登记的 Reply、Reject 或 AckBatch 被丢弃，按协议违规或伪造结算处理，定位发出方。
+10. `KxedFabricGossipAuthReject`：配置了 `fabric.psk` 却有成员发出未认证 kv。先排除 PSK 轮换窗口，再排查 gossip 端口上的未授权进程。
+11. `KxedPlacementQuorumUndersized`：`fabric.placement.quorum` 不是活节点数的多数派，对称分区可产生双 owner。按实际副本数把 quorum 提到 `N/2 + 1`。
+12. `KxedPlacementUnavailable` 或 `KxedPlacementDegraded`：本进程的 Resident 调用全部返回 `Unavailable`，HRW Cron 停止创建 occurrence。按 `reason` 标签分流：`quorum` 查 gossip 收敛、PSK 一致与副本数，`empty` 查是否还有成员同时具备 resident hosting 与 `tasks.execution`，`over_limit` 查是否超过 32 节点上限。
+13. `KxedPlacementNeverPrimed`：本进程自启动以来一次租约都没刷新成功，Resident 调用全部 `Unavailable`，notify 全部按 `reason="bootstrapping"` 丢弃。Fabric 视图可能看起来是健康的，`KxedPlacementUnavailable` 不会替它成立。查放置 watch task、PSK 一致、gossip 可达，以及本进程是否同时具备 resident hosting 与 `tasks.execution`。
+14. `KxedPlacementFenceSkew`：墙钟相对本进程已发放的 fence 高水位回拨，跨接管的 fence 单调前提失效，业务的 `WHERE fence < $new` 条件写可能接受一次过期写。查该主机的 NTP 或 chrony，并把 `kxed_placement_fence_skew_max_seconds` 与接管窗口对比。
+15. `KxedResidentCallRetryRatioHigh` 或 `KxedPlacementClaimBackpressure`：前者是超过两成的 Resident 调用需要框架重试，后者是超过一成的接管握手撞上 `residents.placement.claim_concurrency` 闸。成员变化后的短暂上升是常态，持续越阈说明视图不收敛或前任不应答 release 探测。确认对端应答正常后才提高 `claim_concurrency`，否则只是把扇出压力转给 peer credit。
+16. `KxedResidentTickFailing`：超过 5% 的周期回调返回错误，tick 负责的周期结算没有发生。框架不重试 tick，下一个间隔照常再跑一次。查 handler 错误、它写的存储与它提交的 Task。
+17. `KxedEventVersionMismatch`：`identity` 标签指出哪个 Event 声明的版本在进程之间不一致，不匹配的跨进程投递被 fail-closed 丢弃。先确认滚动升级已经结束，再统一 `#[event]` 的 `version`，然后按业务幂等性重放受影响的操作。
 
 `KxedPlacementDegraded` 会在计划内滚动更新期间短暂成立，`for: 2m` 已经覆盖正常收敛；发布窗口内可以 silence 它，但不能 silence `KxedPlacementUnavailable`。
 
-PSK 轮换窗口内成立的是 `KxedFabricGossipAuthReject`、`KxedLiveNodesDeclined`、`KxedMeshSessionMismatch` 与 `KxedPlacementDegraded{reason="quorum"}`：持不同密钥的两组进程互相不可见，两个半区都达不到多数派。`KxedPlacementQuorumUndersized` 不会因此成立，它只比较配置 quorum 与本进程观察到的活节点数，节点数下降只会让表达式更难成立。轮换按整批替换执行，见 [`SECURITY.md`](../../SECURITY.md)。
+计划内滚动更新期间还会短暂成立 `KxedResidentCallRetryRatioHigh`、`KxedPlacementClaimBackpressure` 与 `KxedEventVersionMismatch`：三条的判据都是比例或持续时间，正常收敛与正常升级窗口不满足。超过一个发布窗口仍然成立就是故障，不要靠延长 silence 掩盖。`KxedPlacementNeverPrimed` 与 `KxedPlacementFenceSkew` 任何时候都不 silence。
+
+PSK 轮换窗口内成立的是 `KxedFabricGossipAuthReject`、`KxedLiveNodesDeclined`、`KxedMeshSessionMismatch`、`KxedFabricDialFailed` 与 `KxedPlacementDegraded{reason="quorum"}`：持不同密钥的两组进程互相不可见，两个半区都达不到多数派。轮换按整批替换执行，见 [`SECURITY.md`](../../SECURITY.md)。
+
+`KxedPlacementQuorumUndersized` 的判据是 `kxed_fabric_peak_live_nodes`，即本进程见过的活节点数高水位，不是当前 tick 的活节点数。因此密钥不一致或网络分区导致的节点数下降不会让它熄灭，少数派一侧同样报警。高水位只增不减，计划内缩容后需要重启进程或由应用调用 `FabricHandle::reset_peak_live_nodes` 才会跟随新规模；在此之前这条告警会持续成立，缩容流程必须包含这一步。

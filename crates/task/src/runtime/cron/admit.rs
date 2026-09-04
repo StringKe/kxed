@@ -2,7 +2,8 @@ use super::CronRuntime;
 use crate::cron::CronScheduleId;
 use crate::runtime::RuntimeShared;
 use crate::{
-    CronOwnership, IdempotencyKey, RetryPolicy, TaskFuture, TaskOptions, MAX_REMOTE_ENCODED_BYTES,
+    CronOwnership, IdempotencyKey, RetryPolicy, TaskAffinity, TaskFuture, TaskOptions,
+    MAX_REMOTE_ENCODED_BYTES,
 };
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
@@ -68,6 +69,9 @@ pub(crate) struct CronAdmitRequest {
     pub retry: RetryPolicy,
     pub idempotency_key: Option<IdempotencyKey>,
     pub max_encoded_result_bytes: u32,
+    /// 不带这一段的话，接收侧按缺 affinity 的 options 派生出另一个
+    /// `CronScheduleId`，同一条 schedule 在集群里分裂成两条。
+    pub affinity: Option<TaskAffinity>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -95,6 +99,7 @@ impl CronAdmitRequest {
                 .options
                 .max_encoded_result_bytes()
                 .min(u32::MAX as usize) as u32,
+            affinity: snapshot.options.affinity().cloned(),
         }
     }
 
@@ -103,21 +108,38 @@ impl CronAdmitRequest {
     }
 }
 
-/// 周期性重宣告：只有当前 HRW owner 负责重发自己拥有的 schedule，
-/// 否则每个持有者都发一遍会让流量随成员数平方增长。晚加入的进程靠这一轮
-/// 收敛，而不是永远缺一条本地 record。
+/// 周期性重宣告：owner 全量扇出，非 owner 的持有者只定向补给当前 owner。
+/// 非 owner 也全量扇出会让流量随成员数平方增长，完全不发则「持有者不是 owner、
+/// owner 没有 record」无人能打破；两条路径都受 `cron_scan_limit` 与 30 秒周期约束。
 pub(crate) fn announce_owned_templates(shared: Arc<RuntimeShared>) -> TaskFuture<'static, ()> {
     Box::pin(async move {
         let snapshots = shared
             .cron
             .template_snapshots(shared.settings.cron_scan_limit);
         for snapshot in snapshots {
-            if shared.cron_placement.ownership(snapshot.id.as_bytes()) != CronOwnership::Owned {
-                continue;
+            match shared.cron_placement.ownership(snapshot.id.as_bytes()) {
+                CronOwnership::Owned => {
+                    announce(&shared, &snapshot).await;
+                }
+                CronOwnership::Foreign => announce_to_owner(&shared, &snapshot).await,
+                CronOwnership::Unavailable => continue,
             }
-            announce(&shared, &snapshot).await;
         }
     })
+}
+
+async fn announce_to_owner(shared: &RuntimeShared, snapshot: &CronTemplateSnapshot) {
+    let Some(payload) = CronAdmitRequest::from_snapshot(snapshot).encode() else {
+        return;
+    };
+    shared
+        .cron_placement
+        .announce_schedule_to_owner(
+            snapshot.id.as_bytes(),
+            payload,
+            shared.settings.control_deadline,
+        )
+        .await;
 }
 
 async fn announce(shared: &RuntimeShared, snapshot: &CronTemplateSnapshot) -> usize {

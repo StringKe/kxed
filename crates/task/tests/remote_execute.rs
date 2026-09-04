@@ -1,34 +1,15 @@
 mod support;
 
-use bytes::Bytes;
 use kxed_task::{
-    InstanceTrigger, RemoteExecuteError, RemoteExecuteFuture, TaskLookupError, TaskOptions,
-    TaskOutcome, TaskRoute, TaskRouteAdapter, TaskService, TaskSettings,
+    InstanceTrigger, RemoteExecuteError, TaskLookupError, TaskOptions, TaskOutcome, TaskService,
+    TaskSettings,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use support::adapters::{DeadAdapter, ForwardAdapter};
 use support::graph::{ChildBehavior, GraphChild, MapPlan};
 use support::EchoTask;
-
-struct ForwardAdapter {
-    dest: Arc<TaskService>,
-}
-
-impl TaskRouteAdapter for ForwardAdapter {
-    fn route(&self) -> TaskRoute {
-        TaskRoute::Remote
-    }
-
-    fn execute_remote(&self, request: Bytes, _deadline: Duration) -> RemoteExecuteFuture {
-        let dest = self.dest.clone();
-        Box::pin(async move {
-            dest.accept_remote_execution(request)
-                .await
-                .map_err(|_| RemoteExecuteError::NotAttempted)
-        })
-    }
-}
 
 #[tokio::test]
 async fn remote_adapter_keeps_coordinator_on_the_admitter() {
@@ -160,23 +141,6 @@ async fn declaration_version_mismatch_is_rejected_and_falls_back_to_local() {
     dest.as_ref().shutdown().await.unwrap();
 }
 
-struct DeadAdapter {
-    error: RemoteExecuteError,
-    calls: Arc<AtomicUsize>,
-}
-
-impl TaskRouteAdapter for DeadAdapter {
-    fn route(&self) -> TaskRoute {
-        TaskRoute::Remote
-    }
-
-    fn execute_remote(&self, _request: Bytes, _deadline: Duration) -> RemoteExecuteFuture {
-        self.calls.fetch_add(1, Ordering::AcqRel);
-        let error = self.error;
-        Box::pin(async move { Err(error) })
-    }
-}
-
 #[tokio::test]
 async fn a_remote_that_never_ran_the_handler_falls_back_to_local_execution() {
     let calls = Arc::new(AtomicUsize::new(0));
@@ -272,6 +236,8 @@ fn one_child_report() -> kxed_task::MapReport {
         accepted: 1,
         succeeded: 1,
         failed: 0,
+        failed_business: 0,
+        failed_transport: 0,
         cancelled: 0,
         deadline_exceeded: 0,
         lost: 0,

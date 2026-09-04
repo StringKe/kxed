@@ -24,7 +24,9 @@ impl FabricHandle {
     }
 
     pub(super) fn local_tell_parts(&self, mut parts: EnvelopeParts) -> Result<(), Reject> {
-        if !kind_is_accepted(self.is_accepting(), self.task_admission_gates(), parts.kind) {
+        if !capabilities_allow_kind(self.inner.capabilities, parts.kind)
+            || !kind_is_accepted(self.is_accepting(), self.task_admission_gates(), parts.kind)
+        {
             return self.record_tell_result(&parts.dest, Err(Reject::Busy));
         }
         parts.envelope_mut().source = Some(self.inner.local_id);
@@ -77,7 +79,7 @@ impl FabricHandle {
     ) -> Result<(), Reject> {
         let kind = parts.kind;
         let session = self.remote_session_for_kind(peer, kind)?;
-        let permit = session.reserve_app(encoded_envelope_parts_len(&parts))?;
+        let permit = session.reserve_app(kind, encoded_envelope_parts_len(&parts))?;
         permit.enqueue(encode_wire(Frame::Tell(parts)))
     }
 
@@ -139,9 +141,12 @@ impl FabricHandle {
         self.live_delivery_peers(kind)
     }
 
+    /// 部分 peer Busy 只记 metric 并返回 Ok：整体 Err 会让调用方按失败重发，
+    /// 对已经接纳的本机与其余 peer 造成重复投递。全部失败才是 Busy。
     pub(super) fn tell_topic(&self, topic: TopicId, envelope: Envelope) -> Result<(), Reject> {
         let peers = self.topic_peers(envelope.kind);
-        let mut failed = false;
+        let mut failed = 0usize;
+        let mut delivered = 0usize;
         if !peers.is_empty() {
             let kind = envelope.kind;
             let targets = self.remote_sessions_for_kind(peers.as_slice(), kind);
@@ -156,19 +161,25 @@ impl FabricHandle {
                 };
                 let result = target
                     .session
-                    .and_then(|session| session.enqueue_wire(outbound));
+                    .and_then(|session| session.enqueue_wire(kind, outbound));
                 if result.is_err() {
-                    failed = true;
+                    failed += 1;
+                } else {
+                    delivered += 1;
                 }
             }
         }
-        let result = if failed { Err(Reject::Busy) } else { Ok(()) };
-        if failed {
+        if failed > 0 {
             self.inner
                 .metrics
                 .topic_partial_busy
                 .fetch_add(1, Ordering::Relaxed);
         }
+        let result = if failed > 0 && delivered == 0 {
+            Err(Reject::Busy)
+        } else {
+            Ok(())
+        };
         self.record_tell_result(&Dest::Topic(topic), result)
     }
 
@@ -199,9 +210,10 @@ impl FabricHandle {
                         return Err(ack_error);
                     }
                 };
-                let permit = match session
-                    .reserve_app(frame.as_ref().expect("topic frame is available").len())
-                {
+                let permit = match session.reserve_app(
+                    kind,
+                    frame.as_ref().expect("topic frame is available").len(),
+                ) {
                     Ok(permit) => permit,
                     Err(error) => {
                         let ack_error = AckErr::from(error);
@@ -298,15 +310,16 @@ impl FabricHandle {
         deadline: Duration,
     ) -> Result<(), AckErr> {
         let id = envelope.id;
+        let kind = envelope.kind;
         let dest = envelope.dest.clone();
-        let session = match self.remote_session_for_kind(peer, envelope.kind) {
+        let session = match self.remote_session_for_kind(peer, kind) {
             Ok(session) => session,
             Err(error) => {
                 let _ = self.record_tell_result(&dest, Err(error));
                 return Err(error.into());
             }
         };
-        let permit = match session.reserve_app(encoded_envelope_len(&envelope)) {
+        let permit = match session.reserve_app(kind, encoded_envelope_len(&envelope)) {
             Ok(permit) => permit,
             Err(error) => {
                 let _ = self.record_tell_result(&dest, Err(error));

@@ -3,9 +3,11 @@
 //! owner 上的实例长期并存。
 
 use super::*;
+use crate::ownership::OwnershipGuard;
 use crate::table::{ResidentKey, ResidentSlot};
 use crate::ResidentId;
-use kxed_fabric::NodeId;
+use kxed_fabric::{AskHandlerError, Envelope, MailboxHandler, NodeId};
+use std::pin::Pin;
 use std::sync::Arc;
 use tokio::sync::{mpsc, Notify};
 
@@ -24,18 +26,26 @@ fn install(table: &ResidentTable, index: u16) -> Arc<Notify> {
     let (inbox, _receiver) = mpsc::channel(1);
     let relocate = Arc::new(Notify::new());
     let handed = relocate.clone();
-    table.insert_if_absent(key, &digest, move || {
-        ResidentSlot::new(
-            inbox,
-            Arc::new(Notify::new()),
-            handed,
-            u64::from(index),
-            digest,
-            0,
-            instance,
-            id_bytes,
+    table
+        .insert_if_absent(
+            key,
+            &digest,
+            || true,
+            move || {
+                ResidentSlot::new(
+                    inbox,
+                    Arc::new(Notify::new()),
+                    handed,
+                    Arc::new(OwnershipGuard::new()),
+                    u64::from(index),
+                    digest,
+                    0,
+                    instance,
+                    id_bytes,
+                )
+            },
         )
-    });
+        .expect("guard admits the slot");
     relocate
 }
 
@@ -48,7 +58,7 @@ async fn was_notified(notify: &Notify) -> bool {
 fn foreign_view(local: NodeId, owner: NodeId) -> PlacementView {
     let now = Instant::now();
     let bootstrap = PlacementView::bootstrap(local, now);
-    PlacementView::build(local, &bootstrap, &[(owner, 1)], false, now)
+    PlacementView::build(local, &bootstrap, &[(owner, 1)], false, now, now)
 }
 
 #[tokio::test]
@@ -74,22 +84,46 @@ async fn one_bounded_pass_does_not_finish_and_the_rotation_covers_every_slot() {
     }
 }
 
+/// 轮内新装的 slot 本轮不采、下一轮才轮到，这是 `sample_active` 把整轮代价压到
+/// O(n) 的代价：视图发布早于本轮快照，之后落表的 slot 已经通过 `route()` 的提交点
+/// 复核，归属安全由那道闸门承担，不由 sweep 承担。
 #[tokio::test]
-async fn the_rotation_still_covers_every_slot_when_the_table_changes_between_passes() {
+async fn slots_installed_after_the_snapshot_are_covered_by_the_next_round() {
     let table = ResidentTable::new(32, 4_096);
     let early: Vec<Arc<Notify>> = (0..7).map(|index| install(&table, index)).collect();
     let view = foreign_view(NodeId(1), NodeId(2));
 
     assert!(!sweep_yield(&view, &table, LIMIT));
-    // 两次采样之间表被改动：位置游标会因此错过一批 slot，代际标记不会。
     let late: Vec<Arc<Notify>> = (10..14).map(|index| install(&table, index)).collect();
     let mut passes = 1;
     while !sweep_yield(&view, &table, LIMIT) {
         passes += 1;
         assert!(passes < 20, "轮转必须在有界次数内收敛");
     }
-    for signal in early.iter().chain(late.iter()) {
-        assert!(was_notified(signal).await, "活表上的轮转漏掉了一个 slot");
+    for (index, signal) in early.iter().enumerate() {
+        assert!(
+            was_notified(signal).await,
+            "本轮开始时已在册的 slot {index} 从未被标记 relocate"
+        );
+    }
+    for (index, signal) in late.iter().enumerate() {
+        assert!(
+            !was_notified(signal).await,
+            "快照之后新装的 slot {index} 不该在本轮被采样"
+        );
+    }
+
+    table.begin_sweep_round();
+    let mut passes = 0;
+    while !sweep_yield(&view, &table, LIMIT) {
+        passes += 1;
+        assert!(passes < 20, "轮转必须在有界次数内收敛");
+    }
+    for (index, signal) in late.iter().enumerate() {
+        assert!(
+            was_notified(signal).await,
+            "下一轮漏掉了轮内新装的 slot {index}"
+        );
     }
 }
 
@@ -104,4 +138,52 @@ async fn slots_that_still_belong_here_are_never_asked_to_yield() {
     for signal in &signals {
         assert!(!was_notified(signal).await);
     }
+}
+
+struct Silent;
+
+impl MailboxHandler for Silent {
+    fn on_tell(&self, _envelope: Envelope) {}
+    fn on_ask(
+        &self,
+        _envelope: Envelope,
+    ) -> Pin<Box<dyn std::future::Future<Output = Result<bytes::Bytes, AskHandlerError>> + Send>>
+    {
+        Box::pin(async {
+            Err(AskHandlerError::from(bytes::Bytes::from_static(
+                b"unavailable",
+            )))
+        })
+    }
+}
+
+/// 租约失效期间别的进程已经可以接管，本机必须停用全部实体——即使视图仍然
+/// degraded。少数派分区、quorum 不成立、accepting 翻假都会让进程长期 degraded，
+/// 回收排在 degraded 早退之后等于「双登录直到分区恢复」。
+#[tokio::test(start_paused = true)]
+async fn a_lease_lapse_tears_down_every_entity_even_while_the_view_is_degraded() {
+    // 没有 set_resident_hosting 的 local_only fabric 候选集为空，resident_hosts
+    // 恒 degraded：这正是少数派分区与 accepting 翻假在本机看到的形状。
+    let fabric = FabricHandle::local_only(Arc::new(Silent)).await;
+    let table = ResidentTable::new(16, 4_096);
+    let signals: Vec<Arc<Notify>> = (0..3).map(|index| install(&table, index)).collect();
+    let placement = PlacementState::clustered(fabric.local_id(), Instant::now());
+    let settings = ResidentSettings {
+        placement_lease_ttl: Duration::from_millis(200),
+        ..ResidentSettings::default()
+    };
+    placement.refresh_lease(Instant::now(), settings.placement_lease_ttl);
+
+    tokio::time::advance(Duration::from_millis(300)).await;
+    let now = Instant::now();
+    assert!(placement.lease_lapsed(now));
+    let outcome = tick(&fabric, &placement, &table, &settings, now, false);
+
+    assert!(outcome.degraded);
+    assert_eq!(placement.metrics().snapshot().lease_teardown_total, 1);
+    for (index, signal) in signals.iter().enumerate() {
+        assert!(was_notified(signal).await, "slot {index} 没有被要求让出");
+    }
+    // 续约仍然只发生在视图健康时：degraded 期间租约必须保持失效。
+    assert!(placement.lease_lapsed(Instant::now()));
 }

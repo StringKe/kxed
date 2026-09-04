@@ -68,18 +68,25 @@ impl Link {
         for class in &self.extra_classes {
             attributes = attributes.class(class.get(ctx));
         }
+        // 属性转义挡得住 breakout，挡不住 javascript: 这类 scheme：href 与 Redirect
+        // 是同一类外发链接，走同一道白名单，被拒的 URL 降级成不可导航的 #。
+        let url = self.url.get(ctx);
+        let safe = crate::url::safe_href(&url);
         let mut link = HtmlA::new()
             .with_attributes(attributes)
             .class(self.color.get(ctx).class())
-            .href(self.url.get(ctx))
+            .href(if safe { url } else { "#".to_string() })
             .child(Html::text(&self.label.get(ctx)));
+        if !safe {
+            link = link.attr("aria-disabled", "true");
+        }
         if let Some(target) = &self.target {
             link = link.target(target.get(ctx));
         }
         if let Some(rel) = &self.rel {
             link = link.rel(rel.get(ctx));
         }
-        if !self.external.get(ctx) {
+        if safe && !self.external.get(ctx) {
             link = link.data("livewire-navigate", "");
         }
         link.to_html().with_assets(&self.assets)

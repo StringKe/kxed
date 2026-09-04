@@ -3,6 +3,7 @@
 
 #![cfg(feature = "livewire")]
 
+mod relay;
 mod support;
 
 use kxed::plugins::livewire::{

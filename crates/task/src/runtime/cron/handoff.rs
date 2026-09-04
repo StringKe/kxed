@@ -40,14 +40,15 @@ pub(crate) struct HandoffIntent {
 }
 
 impl crate::runtime::cron::CronRuntime {
-    /// 退出前的一次性快照：仍然 active 的 schedule 各出一份 handoff 意图，
-    /// 由调用方按 placement 判定筛出本机真正拥有的那些再发送。
+    /// 退出前的一次性快照：仍然 active、且最后一次确定归属判定是 `Owned` 的
+    /// schedule 各出一份 handoff 意图。从未被扫到 due 的 record 停在 UNKNOWN，
+    /// 它 revision 为 0、seen 为空，本来就没有可交接内容。
     pub fn exit_handoff_intents(&self, limit: usize) -> Vec<HandoffIntent> {
         let records = self
             .lock()
             .schedules
             .values()
-            .filter(|record| record.is_active())
+            .filter(|record| record.is_active() && super::owner::was_owned(record))
             .cloned()
             .collect::<Vec<_>>();
         records

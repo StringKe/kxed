@@ -33,6 +33,22 @@ impl PluginStopToken {
     }
 }
 
+/// 让没有 PluginManager 的单测能驱动 service future 的取消路径。
+/// 生产路径的 token 一律由 TaskGroup 发放，这个句柄不参与 lifecycle。
+#[doc(hidden)]
+pub struct PluginStopSignal(watch::Sender<bool>);
+
+impl PluginStopSignal {
+    pub fn new() -> (Self, PluginStopToken) {
+        let (sender, receiver) = watch::channel(false);
+        (Self(sender), PluginStopToken { receiver })
+    }
+
+    pub fn cancel(&self) {
+        let _ = self.0.send(true);
+    }
+}
+
 pub(crate) async fn run_service<F>(
     activation: PluginActivation,
     stop: PluginStopToken,
