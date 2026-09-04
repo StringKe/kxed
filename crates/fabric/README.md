@@ -9,6 +9,48 @@ kxed-fabric = "0.1"
 
 应用可以直接组合这个 package，也可以使用 `kxed` facade 提供的官方默认组合。业务代码不需要暴露进程身份或成员选举。
 
+Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bounded mailbox；增加相同 binary 后，同一套实现才为显式跨进程操作建立私网 session。`FabricKernel` 在 Plugin lifecycle 之前启动，在全部 Plugin 停止之后最后关闭。
+
+## 模块职责
+
+| 模块 | 所有权 |
+|---|---|
+| `types` | wire kind 常量、`NodeId`、`Dest`、`TopicId` 与全部容量常量 |
+| `codec` | 帧编解码 |
+| `session` | TCP session 生命周期、hello 交换与 presence table |
+| `membership` | 成员视图与 gossip |
+| `handle` | `FabricHandle` 公开面、kind 准入策略与有序退出 |
+| `ask_table` | ask 槽位与相关性匹配 |
+| `placement` | HRW 放置、视图指纹、quorum 判定与 Pinned tag |
+| `auth` | `fabric.psk` 的握手质询与 gossip MAC |
+| `budget` / `task_gate` / `task_load` | 背压预算与 Task 准入闸门 |
+| `inbound` | 入站分发与队列 |
+| `parts` | `EnvelopeParts` 与 `ReplyParts` 的分段帧形状 |
+| `config` | `FabricConfig` 与 typed 配置解析 |
+| `metrics` | 计数与快照 |
+
+## wire kind 区间
+
+`kind` 是完整 `u16`，但分成两段，边界是 `KIND_RESERVED = 31`。
+
+`0..=31` 归框架，已经占满：`KIND_JOB_STEAL` 到 `KIND_PLACEMENT_VIEW` 用掉 1 到 30，31 是哨兵。下一个需要 wire kind 的框架能力要么复用某个已有 kind 的 op 判别式，要么提升 `KIND_RESERVED`，后者是 wire 不兼容改动。
+
+`32..=65535` 归应用。`#[task]` 与 `#[resident]` 的 `kind` 必须落在这一段，`crates/kxed/src/jobs.rs` 在注册时拒绝 `<= 31` 的取值。
+
+`KIND_JOB_STEAL` 是保留 kind，没有生产者。
+
+## 容量
+
+全部是编译期常量，不走配置：单帧 payload 上限 64 KiB、metadata 上限 2 KiB；应用入站队列 256；ask 与 ack 各 1024 槽；控制队列 32、回复队列 1024；初始信用 256、信用批 32；批量发送 32 帧或 8 KiB 先到为准；集群上限 32 个节点。
+
+## 放置与 degraded
+
+放置只在参与进程看到同一份成员视图时有效。每个进程发布自己的视图指纹，与本机一致的成员数达到 `fabric.placement.quorum` 才放置。
+
+`DegradedReason` 有四种。`Empty` 是候选集为空。`OverLimit` 是本机越过 `MAX_NODES`。`Quorum` 是同视图成员数不足。`QuorumUndersized` 是 quorum 配置持续不大于活节点数的一半。这种配置下对称分区时两侧都能凑满 quorum，唯一 owner 不再有保证，所以直接 fail-closed 而不是假装可用。
+
+degraded 期间新激活与接管一律 `Unavailable`。
+
 配置 `fabric.psk` 后，TCP 握手增加一轮连接绑定的双向 MAC 质询，gossip 的每个被解析 kv 带 keyed MAC。它只提供端点准入：握手后的数据帧没有加密也没有完整性保护，端口仍必须限制在可信私网。密钥是全集群共享的静态值，没有「同时接受新旧密钥」的过渡态，轮换见仓库 `SECURITY.md`。
 
 调用 `FabricHandle::shutdown_by` 执行带 deadline 的有序退出，并返回是否在预算内完成。最后一个公开 `FabricHandle` 被释放而未显式退出时，runtime 会执行 emergency stop，取消并释放内部 owned task；内部 task 使用 detached handle，不会反向延长公开 owner 的生命周期。

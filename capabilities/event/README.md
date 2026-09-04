@@ -1,5 +1,48 @@
 # kxed-event
 
-`kxed-event` 提供 typed、bounded、best-effort 的 server-side Event capability。它可以直接依赖并注册到 `PluginManager`，`kxed` facade 也会在默认 assembly 中安装同一个 `EventPlugin`。
+`kxed-event` 提供 typed、bounded、best-effort 的 server-side Event capability。应用用 `#[event]` 声明事件类型，用 `#[on(T)]` 声明订阅者，用 `EventPlugin` 组装能力。它可以直接注册到 `PluginManager`，`kxed` facade 的默认 assembly 也安装同一个 `EventPlugin`。
 
-应用通过 `Events` 声明 Event，通过 `EventPlugin` 组装能力，通过 `EventService` 显式发布或接收 Fabric 的 `KIND_EVENT`。connection push 与 topic broadcast 由上层 assembly 在 Presence 的 uid route 之上实现，不由该 crate 接管。
+三个词都是硬承诺，不是形容：typed 指发布与订阅在编译期绑定同一个 Rust 类型；bounded 指每一级都有容量上限，满了就拒绝而不是排队；best-effort 指投递失败返回 `Reject` 而不重试、不落盘、不保证顺序。需要不丢的语义要自己在业务侧做持久化，Event 不是消息队列。
+
+```toml
+kxed-event = "0.1"
+```
+
+## 声明与订阅
+
+```rust
+use kxed_event::{event, on};
+
+#[event]
+#[derive(Debug)]
+struct AuditEvent {
+    action: String,
+}
+
+#[on(AuditEvent)]
+async fn record_audit(event: AuditEvent) {
+    tracing::info!(action = %event.action, "audit");
+}
+```
+
+发布用 `event.emit()`，返回 `Result<(), Reject>`。跨进程接收走 `EventService::accept`，对应 Fabric 的 `KIND_EVENT`。
+
+`Event` trait 有三个必填常量。`IDENTITY` 是跨进程识别用的稳定名字。`KIND` 是分类标签。`VERSION` 是信封携带的 schema 版本，接收侧不匹配即丢弃。它故意没有默认值：改动 wire 形状的人必须显式抬升，否则滚动升级期新旧定义会互相错解。
+
+## 容量
+
+四道上限都在 `fanout.rs` 里定死，不走配置：fanout 分 64 个 shard；每个订阅者队列 256 条；单订阅者在途字节 1 MiB；进程级在途字节 64 MiB。
+
+上限触发时那一份投递被丢弃并计入 metrics（`record_subscriber_items` 与 `record_subscriber_bytes`），发布方不阻塞、不感知。这是 best-effort 的具体含义，队列压力只能从 metrics 看，看不到 `Err`。
+
+`emit` 的返回值反映的是准入与跨进程投递，不是本机送达：`Reject::Closed` 表示 service 未开放或 Fabric 不接收，`Reject::TooLarge` 表示编码后超过 `kxed_fabric::MAX_PAYLOAD`，`Reject::NoRoute` 表示 identity 无效或编解码失败，其余情况透传 `fabric.tell` 的结果。`Ok` 不代表任何订阅者真的处理了这条事件。
+
+跨进程 accept 侧 identity 命中但 version 不匹配时静默丢弃并计数，不按旧版本尽力解析：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。
+
+订阅者与它声明的 schema version 存在同一条 `EventRoute` 记录里。跨进程 `accept` 必须在投递前用同一份视图判定版本，两份状态分开存会各自漂移。
+
+## 边界
+
+connection push 与 topic broadcast 不由本 crate 接管，由上层 assembly 在 Presence 的 uid route 之上实现。本 crate 只做进程内 fanout 与跨进程 `KIND_EVENT` 的收发。
+
+API 文档：https://docs.rs/kxed-event

@@ -1,0 +1,29 @@
+# xtask
+
+kxed 的仓库自动化 binary。所有命令经 `cargo xtask <command>` 调用，不单独安装。
+
+```bash
+cargo xtask help
+```
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `code-shape` | 形状门禁：扫 Git 已跟踪且未忽略的代码文件，单文件超过 350 物理行或连续注释块超过 3 行即失败 |
+| `compose-contract` | 校验 `deploy/compose` 的五种拓扑：`n1`、`nginx`、`caddy`、`split`、`full-stack` |
+| `package` | 打包门禁：`cargo package` 每个 crate，解开 `.crate` tarball 逐项核对内容清单 |
+| `protocol-smoke [options]` | 起真实进程跑 HTTP、业务 socket 与 WebSocket 三条链路的 round-trip |
+| `default-process-smoke` | 默认 assembly 的单进程启动到退出验证 |
+| `livewire-cluster-smoke` | livewire 多进程验证，覆盖跨节点转发与重挂 |
+| `ec2-env-contract` | 校验 `deploy/ec2` 的环境变量契约 |
+| `kustomize-contract <overlay>` | 校验 `deploy/k8s` 指定 overlay 渲染结果 |
+| `yaml-parse <path>...` | 解析 YAML 并报告语法错误，供其他门禁复用 |
+
+`code-shape` 覆盖源码与 Cargo、YAML、JSON、Dockerfile 等可执行配置。Markdown、lockfile 和生成目录不计入。
+
+## 在门禁里的位置
+
+`cargo test --locked -p xtask` 与 `cargo xtask code-shape` 是任何代码或可执行配置改动前的最低要求。完整门禁顺序见 `CONTRIBUTING.md`。
+
+xtask 自身的改动同样受这两道门禁约束。
