@@ -98,14 +98,14 @@ groups:
 
       - alert: KxedRuntimePanic
         expr: |
-          increase(kxed_job_panic_total[5m]) > 0
-          or increase(kxed_event_panic_total[5m]) > 0
+          increase(kxed_event_panic_total[5m]) > 0
           or increase(kxed_handler_panic_total[5m]) > 0
+          or increase(kxed_resident_deactivate_panic_total[5m]) > 0
         labels:
           severity: critical
         annotations:
-          summary: a kxed application task panicked
-          description: A Job, Event, or protocol handler panicked in the last five minutes. The panic was isolated, but the associated business operation did not complete normally.
+          summary: a kxed application handler panicked
+          description: An Event handler, a protocol handler, or a Resident deactivate callback panicked in the last five minutes. The panic was isolated, but the associated business operation did not complete normally.
 
       - alert: KxedLivewireForwardFailureHigh
         expr: |
