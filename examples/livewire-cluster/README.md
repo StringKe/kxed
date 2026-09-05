@@ -1,0 +1,163 @@
+# Livewire cluster
+
+Livewire 在 `N>1` 下的行为证明：page 状态只在铸造它的进程内存里，浏览器却可以把后续请求打到任意一个进程。这个 example 是 `cargo xtask livewire-cluster-smoke` 的被测应用，同一份代码在 `N=1` 与 `N>1` 下不变，只有配置不同。
+
+页面组件与 [`examples/livewire-foundation`](../livewire-foundation/README.md) 用的是同一套 schema 类型。这里额外做三件事：`mount` 订阅 `cluster:broadcast` topic、`UploadHandler` 写 `KXED_EXAMPLE_SHARED_DIR` 指定的共享目录、注册一条只供门禁使用的 `/cluster-broadcast` HTTP 路由。
+
+## 门禁
+
+```bash
+cargo xtask livewire-cluster-smoke
+```
+
+这是这个 example 的主要入口。门禁自己 build 二进制、挑一个临时目录做共享存储、拉起两个真实 OS 进程，等 `kxed_fabric_live_nodes` 在两侧都收敛到 2，然后依次断言：
+
+1. **Pinned 归址转发**。Node A 铸造的 page token 是 48 个十六进制字符，前 16 位是 Node A 的 pinned tag。带这个 token 向 Node B 发一次 `kind:"event"` 的 `POST /_livewire`，Node B 判定自己不是 owner，经 Fabric 向 Node A 发起 `ask_owner`，把 Node A 执行出的 morph 结果回给浏览器。
+2. **共享存储上传**。同样带 Node A 的 token 向 Node B 发 `POST /_livewire/upload`。Node B 先向 Node A 申请票据，再在本机调 `UploadHandler` 把字节写进共享目录，最后向 Node A 发起 commit 挂载。文件字节不过 mesh，断言检查共享目录里真的出现了 `<page token>-avatar.png` 且内容一致。
+3. **转发指标**。Node B 的 `/metrics` 上 `kxed_livewire_forward_total{op="message",outcome="ok"}`、`op="upload_auth"` 与 `op="upload_commit"` 三条都不小于 1。
+4. **push 跨进程扇出**。在 Node B 上建立一条真实 WebSocket 连接并 connect 到 Node B 自己的 page，然后请求 Node A 的 `GET /cluster-broadcast`。Node A 上的 `runtime.push("cluster:broadcast", ...)` 必须经 Fabric relay 到 Node B，并投递到那条连接上。
+5. **owner SIGKILL 之后的重挂**。给 Node A 发 SIGKILL，不给它任何清理机会。此后带旧 token 向 Node B 发普通 event，Node B 走完 `gone_grace` 后返回 `200` 且体为 `{"kind":"remount",...}`，并回显触发它的 `event_id`；浏览器据此让在途命令失败。接着带同一个旧 token 与表单快照发 `kind:"remount"`，必须拿回真正的 morph、一个新的 48 hex token，以及快照里 `field:note` 的原值。同一个 `(page, event_id)` 再发一次返回同一个 token，不新铸 page。
+6. **新 mount 归属存活节点**。SIGKILL 之后重新 `GET /`，新 token 仍是 48 hex，且前 16 位与 Node B 的 tag 相同。
+7. **优雅退出**。Node B 收到 SIGTERM 后在进程级 shutdown 预算内以成功状态退出，端口全部释放。
+
+门禁只在 POSIX 上运行，非 Unix 平台直接报错退出，因为断言依赖真实信号语义。
+
+不在覆盖范围内的一项：WebSocket 跨节点代理，即浏览器把 WebSocket 连到非 owner 节点、由该节点在 mesh 上双向代理帧。第 4 条建立的连接落在它自己的 owner 节点上，证明的是 push 扇出而不是连接代理。该路径的双进程运行证据是 `UNKNOWN`，同进程 scripted peer 测试覆盖了中继逻辑。
+
+## 手动运行两个进程
+
+先编译一次，两个进程共用同一个二进制，避免两次 `cargo run` 争抢 target 锁：
+
+```bash
+cargo build --locked -p kxed-example-livewire-cluster
+mkdir -p /tmp/kxed-livewire-shared
+```
+
+Node A（第一个终端，仓库根目录）：
+
+```bash
+KXED_EXAMPLE_SHARED_DIR=/tmp/kxed-livewire-shared \
+KXED__SERVER__HTTP__BIND=127.0.0.1:18181 \
+KXED__SERVER__TCP__BIND=127.0.0.1:18185 \
+KXED__SERVER__UDP__BIND=127.0.0.1:18187 \
+KXED__FABRIC__CLUSTER__BIND=127.0.0.1:18191 \
+KXED__FABRIC__GOSSIP__BIND=127.0.0.1:18193 \
+KXED__FABRIC__SEEDS=127.0.0.1:18194 \
+KXED__FABRIC__PLACEMENT__QUORUM=2 \
+  target/debug/kxed-example-livewire-cluster
+```
+
+Node B（第二个终端，仓库根目录）：
+
+```bash
+KXED_EXAMPLE_SHARED_DIR=/tmp/kxed-livewire-shared \
+KXED__SERVER__HTTP__BIND=127.0.0.1:18182 \
+KXED__SERVER__TCP__BIND=127.0.0.1:18186 \
+KXED__SERVER__UDP__BIND=127.0.0.1:18188 \
+KXED__FABRIC__CLUSTER__BIND=127.0.0.1:18192 \
+KXED__FABRIC__GOSSIP__BIND=127.0.0.1:18194 \
+KXED__FABRIC__SEEDS=127.0.0.1:18193 \
+KXED__FABRIC__PLACEMENT__QUORUM=2 \
+  target/debug/kxed-example-livewire-cluster
+```
+
+每个变量都必须给：
+
+- `KXED_EXAMPLE_SHARED_DIR` 没有默认值。`src/main.rs` 读不到它就直接退出。N>1 下 `UploadHandler` 必须写全集群可读的位置，相对路径会让每个进程各写自己的 CWD，上传返回成功但另一个进程读不到，这种失败是静默的，因此不给不安全的默认值。真实部署应换成对象存储、共享卷或集中数据库。
+- 三个 `SERVER` 绑定的默认值是 `127.0.0.1:8080`、`127.0.0.1:9443` 与 `127.0.0.1:9444`，两个进程跑在同一台机器上必须各自错开，否则第二个进程绑定失败。
+- 两个 `FABRIC` 绑定与 `KXED__FABRIC__SEEDS` 互指，让两个进程发现彼此。
+- `KXED__FABRIC__PLACEMENT__QUORUM=2` 是硬性要求：`fabric.seeds` 非空时 quorum 必须不小于 2，否则被隔离的进程会继续自认 owner，框架在启动期 fail-closed 拒绝。
+
+浏览器打开 `http://127.0.0.1:18181/` 或 `http://127.0.0.1:18182/` 都能得到一个可用页面，各自由打开它的那个进程持有。
+
+## 手动确认转发与重挂
+
+等两个进程都收敛：
+
+```bash
+curl --fail --silent http://127.0.0.1:18181/metrics | grep '^kxed_fabric_live_nodes'
+curl --fail --silent http://127.0.0.1:18182/metrics | grep '^kxed_fabric_live_nodes'
+```
+
+两条都应输出 `kxed_fabric_live_nodes 2`。然后从 Node A 取一份页面凭据，向 Node B 发事件：
+
+```bash
+attr() { printf '%s' "$1" | grep -o "$2=\"[^\"]*\"" | head -1 | cut -d'"' -f2; }
+HTML="$(curl --fail --silent http://127.0.0.1:18181/)"
+PAGE="$(attr "$HTML" data-livewire-page)"
+CONNECTION="$(attr "$HTML" data-livewire-connection)"
+CSRF="$(attr "$HTML" data-livewire-csrf)"
+printf '%s\n' "$PAGE"
+
+curl --fail --silent -X POST http://127.0.0.1:18182/_livewire \
+  -H 'content-type: application/json' \
+  -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"revision\":0,\"event_id\":\"e1\",\"kind\":\"event\",\"target\":\"noop\",\"payload\":{},\"updates\":[],\"calls\":[{\"method\":\"noop\",\"params\":[],\"metadata\":{}}]}"
+```
+
+`$PAGE` 是 48 个十六进制字符。POST 打在 Node B 上却拿回了 Node A 渲染的结果，这就是 Pinned 归址转发。放置面刚起来时可能返回 `503`，重试即可。
+
+再把同一份凭据用在上传上，`x-kxed-revision` 取该 page 的当前 revision，上一次事件已经把它推到 1：
+
+```bash
+curl --fail --silent -X POST http://127.0.0.1:18182/_livewire/upload \
+  -H 'content-type: application/octet-stream' \
+  -H "x-kxed-page: ${PAGE}" \
+  -H "x-kxed-connection: ${CONNECTION}" \
+  -H "x-kxed-csrf: ${CSRF}" \
+  -H 'x-kxed-revision: 1' \
+  -H 'x-kxed-upload-field: field%3Aavatar' \
+  -H 'x-kxed-upload-name: avatar.png' \
+  -H 'x-kxed-upload-type: image%2Fpng' \
+  --data-binary 'cluster-upload-payload'
+ls -l /tmp/kxed-livewire-shared
+curl --fail --silent http://127.0.0.1:18182/metrics | grep '^kxed_livewire_forward_total'
+```
+
+共享目录里应出现 `<page token>-avatar.png`，转发指标三条 `outcome="ok"` 都不为 0。
+
+最后杀掉 Node A 观察重挂。用 SIGKILL，不要用 Ctrl-C：优雅退出走的是另一条路径。
+
+```bash
+kill -9 <node A pid>
+```
+
+等 3 秒以上（默认 `livewire.forward.gone_grace` 是 3s），再用旧凭据发一次事件：
+
+```bash
+curl --silent -X POST http://127.0.0.1:18182/_livewire \
+  -H 'content-type: application/json' \
+  -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"revision\":0,\"event_id\":\"r1\",\"kind\":\"event\",\"target\":\"noop\",\"payload\":{},\"updates\":[],\"calls\":[{\"method\":\"noop\",\"params\":[],\"metadata\":{}}]}"
+```
+
+响应是 `{"kind":"remount",...}` 并回显 `"event_id":"r1"`。浏览器 runtime 收到它之后会抓当前 DOM 表单脏值、与服务端同步过的 `data-livewire-store` 快照合并，再发一次 `kind:"remount"`。手动模拟这一步：
+
+```bash
+curl --fail --silent -X POST http://127.0.0.1:18182/_livewire \
+  -H 'content-type: application/json' \
+  -d "{\"version\":1,\"connection\":\"${CONNECTION}\",\"page\":\"${PAGE}\",\"csrf\":\"${CSRF}\",\"revision\":0,\"event_id\":\"r2\",\"kind\":\"remount\",\"target\":\"/\",\"updates\":[{\"path\":\"field:note\",\"value\":\"cluster-remount-note\"}]}"
+```
+
+响应体里是真正的 morph，带一个新的 48 hex `page`，并且 `cluster-remount-note` 回到了页面上。再发一次同样的请求会拿到同一个 token，不会铸出第二个 page。
+
+## 关键代码
+
+- `src/main.rs` 的 `main`：`ConfigLoader::new().load()` 加 `RuntimeConfig::from_repository` 让所有配置走 `KXED__...` 环境变量；`std::env::var("KXED_EXAMPLE_SHARED_DIR")` 缺失即返回错误，对应 `docs/LIVEWIRE.md` 第 8.4 节第 1 条部署硬约束；`App::routes` 注册 `/cluster-broadcast`，它调用 `LivewireRuntime::push` 并把失败翻成 `500`，让门禁拿到真正的失败原因而不是对端读超时。
+- `src/main.rs` 的 `UploadHandler` 闭包：文件名为 `<page>-<name>`，写入共享目录，返回 `shared:<filename>` 作为 token。三段式上传里这一段只在接入节点执行，字节不过 mesh。
+- `src/page.rs` 的 `ClusterPage::mount`：`context.subscribe("cluster:broadcast")` 是跨进程扇出的接收端，对应第 8.2 节第 4 条。
+- `src/page.rs` 的 `ClusterPage::event`：`noop` 分支是门禁用来触发一次纯转发往返的最小事件；`field:note` 把值存进组件，重挂断言就是拿它证明表单态跨进程恢复了。
+- `src/page.rs` 的 `render_cluster_form`：`note` 是唯一没有 `.live()` 的字段，只在整批提交时传递，其余字段每次输入都走一次往返。
+
+## 能保与不能保
+
+重挂恢复的是表单字段值、DOM 脏值与页面 URL。不恢复的是 Rust 组件的私有内存字段、Alpine 局部前端态、进行中的上传流，以及标了 `.sensitive()` 的字段。完整清单在 `docs/LIVEWIRE.md` 第 8.3 节。
+
+page 归属与 Resident 归属是两套独立机制，之间没有集成信号。`mount` 不得承载「在线设备登记」「入座」这类要求全局唯一性的副作用，这类语义必须落在 Resident 上。
+
+## 验证
+
+```bash
+cargo check --locked -p kxed-example-livewire-cluster
+cargo clippy --locked -p kxed-example-livewire-cluster --all-targets -- -D warnings
+cargo xtask code-shape
+cargo xtask livewire-cluster-smoke
+```

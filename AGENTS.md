@@ -123,7 +123,7 @@ cargo xtask code-shape
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field -p kxed-example-livewire-foundation
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
@@ -166,7 +166,7 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 根 `Cargo.toml` 的 `[profile.dev]` 把工作区 debug info 降到 `line-tables-only`，`[profile.dev.package."*"]` 关掉依赖的 debug info，单个测试二进制从 126 MB 降到 114 MB。改这两项会强制一次全量重编，平时不要动。
 
-门禁里最贵的是 `--all-features` 的 clippy、test、doc 与六个 example check。**同一轮工作里它们只跑一次**：谁负责接线谁只跑 `cargo check`，完整门禁归最后一个环节独家，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑。
+门禁里最贵的是 `--all-features` 的 clippy、test、doc 与七个 example check。**同一轮工作里它们只跑一次**：谁负责接线谁只跑 `cargo check`，完整门禁归最后一个环节独家，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑。
 
 ## commit-and-pr
 

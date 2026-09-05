@@ -1,0 +1,109 @@
+# Livewire foundation
+
+单进程 SDUI 示例：一个 binary 注册 12 条 Livewire 页面路由，把字段与声明式校验、表格、只读详情、仪表盘、三个编辑器、面板骨架与 Resource 四页，连同 morph、navigate、notify、upload 与 topic push 五条运行时行为放在同一个进程里跑通。
+
+这个普通示例只依赖便利 facade crate `kxed` 的 `livewire-sdui` feature，页面类型全部来自 `kxed::plugins::livewire` 与 `kxed::plugins::livewire::sdui`。它不引入认证、数据库或外部服务，所有数据都是进程内内存集合。
+
+## 运行
+
+```bash
+cargo run --locked -p kxed-example-livewire-foundation
+```
+
+进程监听 `127.0.0.1:18080`，不读配置文件也不需要环境变量：`src/main.rs` 用 `RuntimeConfig::ephemeral()` 拿到 loopback 与临时内部端口，再用 `App::http_bind` 把公开 HTTP 固定到 18080。浏览器打开 `http://127.0.0.1:18080/` 即可。
+
+浏览器 runtime 由进程自己提供，没有 npm 或前端构建步骤：
+
+```bash
+curl --fail --silent --output /dev/null http://127.0.0.1:18080/_livewire/runtime.js
+curl --fail --silent --output /dev/null http://127.0.0.1:18080/_livewire/style.css
+curl --fail --silent http://127.0.0.1:18080/ | grep -o 'data-livewire-page="[0-9a-f]\{32\}"'
+```
+
+最后一条打印页面根节点的 page token。单进程模式下它是 32 个十六进制字符，`N>1` 才会变成 48 个。
+
+## 页面
+
+| 路径 | 组件 | 覆盖的合同 |
+| --- | --- | --- |
+| `/`、`/a` | `pages::PageA` | 字段、声明式校验、提交面、upload、notify、navigate、topic push |
+| `/b` | `pages::PageB` | 站内导航目标与服务端保存计数 |
+| `/private` | `pages::PagePrivate` | `private:` topic 的订阅授权 |
+| `/users` | `users::UsersPage` | 表格：搜索、排序、筛选、分组、列显隐、汇总行、行选择与批量动作 |
+| `/detail` | `detail::DetailPage` | Infolist 只读详情与 Widget 仪表盘 |
+| `/editors` | `editors::EditorsPage` | RichText、CodeEditor 与 MarkdownEditor 三个编辑器字段 |
+| `/panel` | `panel::PanelPage` | Panel 三段式骨架、导航树与面包屑 |
+| `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | `ListPage`、`CreatePage`、`ViewPage`、`EditPage` | Resource 四页契约 |
+
+## 看什么
+
+### `/` 首屏、live 字段与提交面
+
+`name` 输入框带 `.live()`：每次输入走一次往返，留空时服务端回一条 `Name is required` 并只 morph 该字段的错误区。联系人字段组用 `Rule::required()`、`Rule::email()`、`Rule::url()`、`Rule::min_length(3)`、`Rule::alpha_dash()`、`Rule::between(1.0, 50.0)`、`Rule::required_if("plan", "enterprise")` 与 `Rule::accepted()` 声明规则，同一份声明既写出浏览器约束属性，又在保存时由 `Validator` 判定，两侧不会漂移。
+
+点 Save：校验不通过只回错误、不推进；通过则由 `Dehydrator` 产出提交面，`internal_note` 是 `.disabled()` 字段，整条路径从提交面里消失，随后 `redirect` 到 `/b`。`/b` 上的 `data-save-count` 是服务端保存次数，能确认这次保存真的落到了服务端而不是前端跳转。
+
+Count 按钮每次点击加一并弹一条 toast。切到 `/b` 之后 `/a` 的旧 toast 不保留，这是 `docs/LIVEWIRE.md` 第 10 节的通知归属合同。
+
+### 实时推送
+
+`src/main.rs` 里有一个每 2 秒执行一次的 `tokio` 任务，向 `public:clock` topic 推 `Effect::Morph`，目标是页面里 `data-livewire-id="clock"` 的区域。`PageA::mount` 订阅了这个 topic，因此 `/` 上的 `Waiting for realtime` 会变成 `Realtime 1`、`Realtime 2`。推送只替换那一个节点：页面顶部 Alpine 面板的开合状态、输入焦点与已输入内容都不受影响。
+
+### 上传
+
+Avatar 字段的 `UploadHandler` 只接受 `image/*`，把字节存进进程内 `HashMap`，返回 `memory:<page>/<name>` 作为 token。上传成功后页面出现 `Uploaded <文件名>`。传一个非图片文件会被 handler 拒绝，`accept="image/*"` 只是浏览器提示，真正的判定在服务端。
+
+### `/users` 表格
+
+23 行内存数据，每页 5 行。搜索框搜 `name` 与 `email`，`name`、`email`、`team.name`、`role` 四列可排序，`email` 可显隐、`team.name` 默认隐藏，`role` 可按值筛选并可分组，`active` 是三态筛选。汇总行由数据源在筛选后的整个结果集上算一次，翻页不改变它。
+
+查询状态全部进 URL，键名由表名 `users` 加前缀构成，可以直接粘贴：
+
+```bash
+curl --fail --silent 'http://127.0.0.1:18080/users?users_sort=name&users_dir=desc&users_page=2&users_f_role=admin' \
+  | grep -o 'data-livewire-page="[0-9a-f]\{32\}"'
+```
+
+浏览器里改排序、翻页或加筛选之后地址栏同步变化，浏览器后退能把上一状态原样带回来。勾选若干行点 Archive selected，行真的从共享集合里删掉，总数、分页与汇总一起变。
+
+### `/detail` 只读详情与仪表盘
+
+一条订单记录交给 `Infolist` 渲染成 `<dl>`：`customer.team.name` 一路下钻，`lines` 这类对象数组由 `RepeatableEntry` 展开成嵌套 `<dl>`，`note` 为 `null` 时落到 default 值。同一条记录的汇总由 `dashboard::widgets` 在服务端算成统计卡与两张 inline SVG 图表，浏览器不参与绘制，也没有轮询定时器。点 Refresh dashboard 把趋势窗口左移一位，morph 只替换图表那段 SVG。
+
+### `/editors` 编辑器字段
+
+Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 vendor 资产由字段自己带上，页面不登记脚本。`release_notes` 带 `Rule::required()` 与 `Rule::min_length(8)`：少于 8 个字符点 Save 只出错误，通过后 `data-editor-saves` 加一。
+
+### `/panel` 面板骨架
+
+`PanelPage::mount` 里 `await` 一次导航裁剪，把结果存进组件，`render` 只读那份快照。示例的裁剪器 `PublicOnly` 对匿名访客拒绝 `/private`，因此 Workspace 分组里看不到 Private 这一条。这是 `render` 必须同步这条边界的直接体现：可见性判定是异步的，只能发生在 `mount`。
+
+### `/private` topic 授权
+
+页面首屏能渲染，但它在 `mount` 里订阅 `private:inbox`。默认 `TopicAuthorizer` 要求 `private:` 前缀的 topic 有已认证 viewer，示例没有装认证插件，因此匿名浏览器的 WebSocket connect 被明确拒绝，没有 membership 残留。
+
+### `/notes` Resource 四页
+
+列表、新建、详情、编辑共用同一份 `ResourceContract`。列表页能搜 `title` 与 `body`，每行默认带删除动作；新建页的 `title` 带 `Rule::required()` 与 `Rule::min_length(3)`，少于 3 个字符提交不过；保存后回到列表能看到新行；编辑页改完再回详情页能看到新值。四页之间只用 URL 跳转，浏览器后退能回到上一页。数据源是进程内集合，重启进程回到两条种子数据。
+
+## 关键代码
+
+- `src/main.rs` 的 `main`：`LivewirePlugin::new()` 链式 `.upload_handler(...)` 与 12 次 `.page(path, factory)`，然后 `plugin.runtime()` 取出 `LivewireRuntime` 交给推送任务，最后 `App::new().plugin(plugin).run()`。页面工厂是 `Fn() -> impl LiveComponent`，会被额外调用一次用于资产预热且不 `mount`，因此工厂里只克隆共享句柄、不取数。
+- `src/contact.rs` 的 `schema`、`validator` 与 `submitted`：渲染、服务端校验与提交面读同一组 `Field` 声明，对应 `docs/LIVEWIRE.md` 第 3.3 节。
+- `src/users.rs` 的 `UsersPage::mount` 与 `UsersPage::event`：`mount` 里 `from_location` 从 URL 重建查询再 `await` 一次 `load`，`event` 里 `TableEvent::Reload` 之后 `sync_url` 把查询写回地址。对应第 3.1 节，也是「异步取数只能在 `mount` 与 event 里做」的实现形态。
+- `src/detail.rs` 的 `DetailPage::infolist` 与 `src/dashboard.rs` 的 `widgets`：对应第 3.2 节。
+- `src/editors.rs` 的 `body`、`snippet`、`release_notes`：对应第 3.4 节，包括 `RichText` 不配 `.live()` 这条使用约束。
+- `src/panel.rs` 的 `PanelPage::mount` 与 `PublicOnly`：对应第 3.6 节的导航裁剪合同。
+- `src/notes.rs` 的 `impl ResourceContract for Notes`：`routes`、`table`、`form`、`infolist`、`validator`、`dehydrator` 与四个数据操作都是显式契约，不从模型元数据推断。
+
+组件树里没有 SQL：写操作在 `event` 里经普通 Rust 函数完成，换成真实数据库时只替换这几个函数体。
+
+## 验证
+
+```bash
+cargo check --locked -p kxed-example-livewire-foundation
+cargo clippy --locked -p kxed-example-livewire-foundation --all-targets -- -D warnings
+cargo xtask code-shape
+```
+
+多进程行为不在这个 example 的范围内，由 [`examples/livewire-cluster`](../livewire-cluster/README.md) 与 `cargo xtask livewire-cluster-smoke` 证明。SDUI 扩展点由 [`examples/livewire-custom-field`](../livewire-custom-field/README.md) 证明。

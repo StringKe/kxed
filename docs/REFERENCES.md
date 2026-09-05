@@ -1,5 +1,7 @@
 # 参考
 
+本文件是设计取舍引用的外部系统、论文与实现，按 kxed 内部机制的主题分组。它不是产品合同，也不是 `docs/` 的索引；文档索引在 [`../README.md`](../README.md) 的「产品文档」一节。
+
 ## 成员 gossip
 
 - chitchat（Quickwit）：https://github.com/quickwit-oss/chitchat
@@ -7,6 +9,7 @@
 - Scuttlebutt：https://www.cs.cornell.edu/home/rvr/papers/flowgossip.pdf
 - Phi-accrual：https://www.researchgate.net/publication/29682135_The_ph_accrual_failure_detector
 - docs.rs ChitchatConfig：https://docs.rs/chitchat/latest/chitchat/struct.ChitchatConfig.html
+
 这些资料只用于解释内部机制的取舍，不定义另一套产品模型。`kxed` facade 的 `App::new()` 使用私有默认 assembly，各 capability 和 Plugin package 仍可直接组合；Gateway 只是可选部署入口。
 
 ## 实时与 Presence
@@ -27,7 +30,7 @@
 - Akka Cluster Singleton（官方劝退当默认）：https://doc.akka.io/docs/akka/current/cluster-singleton.html
 - Akka 集群综述：https://akka.io/blog/how-does-akka-clustering-work
 
-`kxed-resident` 与 Cron owner 是这一立场的落地形态：HRW 在放置视图上现算归属而不选主，`fabric.placement.quorum` 成立才有效放置视图，接管门控非对称：本进程夺权前必须对全部前任发起 `KIND_RESIDENT_RELEASE` 握手拿到明确清除或等到租约过期，前任让出时不需要对称地征求继任者同意。
+`kxed-resident` 与 Cron owner 是这一立场的落地形态：HRW 在放置视图上现算归属而不选主，`fabric.placement.quorum` 成立才有效放置视图。接管门控非对称：本进程夺权前要对全部前任发起 `KIND_RESIDENT_RELEASE` 握手拿到明确清除，或等到租约过期，只有「从未观察到远端成员且 `fabric.seeds` 为空」与「视图稳定超过一个 takeover window」两条快路径跳过握手；前任让出时不需要对称地征求继任者同意。完整合同见 [`RESIDENT.md`](RESIDENT.md) 第 6 节。
 
 ## 身份寻址（对照「不标就本地」）
 

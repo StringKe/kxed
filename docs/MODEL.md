@@ -1,6 +1,6 @@
 # 运行时心智模型
 
-`kxed` 是 Rust backend framework。开发者在一份代码中编写 HTTP、WebSocket、业务 TCP、业务 UDP、Task、Event 和连接通知，构建一个 binary。它不是分布式框架产品、CLI 或文件生成器。
+`kxed` 是 Rust backend framework。开发者在一份代码中编写 HTTP、WebSocket、业务 TCP、业务 UDP、Task、Cron、Event、Resident 和连接通知，构建一个 binary。它不是分布式框架产品、CLI 或文件生成器。
 
 `N=1` 就是一台普通后端进程。增加进程只增加同构执行面，业务类型、handler 和提交 API 不变。成员身份、进程选择、迁移、选主、`NodeId`、`tell`、`ask` 和 `steal` 都属于运行时内部，不进入普通业务代码或 `kxed::prelude`。
 
@@ -302,6 +302,7 @@ Task 使用统一的 `kxed_task_*` 指标族，label 限定为 mode、trigger、
 | Cache | Moka 有界本机 cache |
 | Redis | Fred pool、readiness 和 typed state |
 | ORM | SeaORM 的 PostgreSQL、MySQL 或 SQLite connection |
+| Server-Driven UI | `kxed-plugin-livewire` 把 `kxed-livewire` runtime 与可选的 `kxed-livewire-sdui` schema 层接进 lifecycle，合同见 [`LIVEWIRE.md`](LIVEWIRE.md) |
 
 每个 package 可以由 `kxed` feature 便利暴露，也可以被应用或第三方 assembly 直接依赖。外部资源连接在 start 建立，ready 验证，`begin_drain` 停止接纳，drain 等待在途工作，shutdown 释放；request before/after hook 使用同一 sealed HTTP pipeline。
 

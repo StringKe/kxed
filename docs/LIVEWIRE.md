@@ -1,27 +1,489 @@
 # kxed Livewire 底座合同
 
+## 0. 起步：一个完整可跑的管理面板
+
+这一节从空目录做出一个能在浏览器里打开的 admin 面板：一份内存数据、一个 Resource 契约、列表加新建加详情加编辑四个页面、一条侧栏导航。后面的章节是合同细节，第一次接触先照这一节跑通。
+
+本节的导入路径写成 facade 形式，适用于依赖 `kxed` crate 的应用。直接依赖 livewire 三个 package 时按下表替换，其余不变。
+
+| facade 路径 | 直接依赖 crate 时的路径 | 内容 |
+|---|---|---|
+| `kxed::plugins::livewire::` | `kxed_livewire::` | runtime 层：`LiveComponent`、`Html`、`elements`、`style!`、`Layout` |
+| `kxed::plugins::livewire::sdui::` | `kxed_livewire_sdui::` | schema 层：`Schema`、字段、表格、`PanelLayout`、`ResourceContract` |
+| `kxed::plugins::livewire::LivewirePlugin` | `kxed_plugin_livewire::LivewirePlugin` | host adapter：页面路由与 lifecycle |
+
+schema 层整体 re-export 了 runtime 层，因此 `sdui::` 一条路径就能取到两层的全部公开类型。本文其余章节用 `kxed_livewire_sdui::` 直接 crate 路径写，含义相同。
+
+### 0.1 工程骨架
+
+```text
+newsroom/
+  Cargo.toml
+  assets/
+    app.css
+  src/
+    main.rs
+```
+
+```toml
+[package]
+name = "newsroom"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+
+[dependencies]
+kxed = { version = "0.1", features = ["livewire-sdui"] }
+```
+
+`livewire-sdui` 隐含 `livewire`，runtime 与 schema 两层一起进来。只写自有 HTML、不用字段与表格的应用改选 `livewire`。`serde_json` 与 `tokio` 由 facade re-export，不必写进依赖表。
+
+`assets/app.css` 必须在编译前就存在：`style!(file: ...)` 展开成 `include_str!`，缺文件是编译错误而不是运行期 404。
+
+### 0.2 assets/app.css
+
+```css
+/* 覆盖内置主题变量。深浅两档共用同一条声明，light-dark() 按 color-scheme 选值。 */
+:root {
+  --kxed-primary: light-dark(#0f766e, #2dd4bf);
+  --kxed-radius: 0.375rem;
+}
+
+/* 应用自有的语义 class，只在本工程的页面里使用。 */
+.newsroom-hint {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: 0.875rem;
+}
+```
+
+样式使用普通 CSS 文件与语义 class。不使用 Tailwind CSS、utility CSS framework 或 PostCSS。
+
+### 0.3 src/main.rs
+
+```rust
+use kxed::plugins::livewire::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
+use kxed::plugins::livewire::sdui::{
+    cell_text, record_loader, Brand, ComponentEvent, ComponentFuture, ContentWidth, CreatePage,
+    Dehydrator, EditPage, EventContext, Html, Infolist, LiveComponent, ListPage, MemoryRecords,
+    MountContext, Navigation, NavigationGroup, NavigationItem, PanelLayout, RecordSource,
+    RecordTarget, RenderContext, ResolvedNavigation, ResourceContract, ResourceError,
+    ResourceFuture, ResourceRoutes, Rule, Schema, SchemaRender, Select, SelectOption, Style, Table,
+    TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator, ViewPage,
+};
+use kxed::plugins::livewire::{style, Layout, LivewirePlugin};
+use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+
+const HTTP_BIND: &str = "127.0.0.1:18083";
+
+#[derive(Default)]
+struct ArticleData {
+    rows: Vec<Value>,
+    next_id: u64,
+}
+
+/// 进程内的文章表。起步工程不接数据库，五个数据操作真的改这份集合，页面因此看得到结果。
+#[derive(Clone, Default)]
+struct Articles(Arc<Mutex<ArticleData>>);
+
+impl Articles {
+    fn seed() -> Self {
+        let articles = Self::default();
+        {
+            let mut data = articles.data();
+            data.rows = vec![
+                json!({"id": 1, "title": "Ship the admin panel", "status": "published", "body": "Panel skeleton, navigation and one resource."}),
+                json!({"id": 2, "title": "Draft the release notes", "status": "draft", "body": "Collect the changes worth announcing."}),
+                json!({"id": 3, "title": "Interview the on-call team", "status": "draft", "body": "Ask what breaks most often."}),
+            ];
+            data.next_id = 4;
+        }
+        articles
+    }
+
+    fn data(&self) -> std::sync::MutexGuard<'_, ArticleData> {
+        self.0.lock().expect("article data")
+    }
+}
+
+fn title_field() -> TextInput {
+    TextInput::make("title")
+        .label("Title")
+        .rule(Rule::required())
+        .rule(Rule::min_length(3))
+        .trim()
+        .live()
+}
+
+fn status_field() -> Select {
+    Select::make("status")
+        .label("Status")
+        .options([
+            SelectOption::new("draft", "Draft"),
+            SelectOption::new("published", "Published"),
+        ])
+        .value("draft")
+        .live()
+}
+
+fn body_field() -> Textarea {
+    Textarea::make("body").label("Body").rows(6u16).live()
+}
+
+impl ResourceContract for Articles {
+    type Record = Value;
+    type Id = u64;
+
+    fn routes() -> ResourceRoutes {
+        ResourceRoutes::new("/articles")
+    }
+
+    fn label() -> String {
+        "Article".to_string()
+    }
+
+    fn plural_label() -> String {
+        "Articles".to_string()
+    }
+
+    fn record_label(record: &Value) -> String {
+        cell_text(record.get("title"))
+    }
+
+    fn table(state: &TableState) -> Table {
+        Table::make(state)
+            .column(TextColumn::make("title").sortable().searchable())
+            .column(TextColumn::make("status").badge().sortable())
+            .column(TextColumn::make("body").limit(60))
+            .searchable()
+            .search_placeholder("Search title or body")
+    }
+
+    fn form() -> Schema {
+        Schema::new()
+            .component(title_field())
+            .component(status_field())
+            .component(body_field())
+    }
+
+    fn infolist(record: &Value) -> Infolist {
+        Infolist::make(record.clone())
+            .entry(TextEntry::make("title").label("Title"))
+            .entry(TextEntry::make("status").label("Status"))
+            .entry(TextEntry::make("body").label("Body"))
+    }
+
+    fn validator() -> Validator {
+        Validator::new().field(&title_field())
+    }
+
+    fn dehydrator() -> Dehydrator {
+        Dehydrator::new()
+            .field(&title_field())
+            .field(&status_field())
+            .field(&body_field())
+    }
+
+    fn record_value(record: &Value) -> Value {
+        record.clone()
+    }
+
+    fn record_id(record: &Value) -> u64 {
+        record.get("id").and_then(Value::as_u64).unwrap_or_default()
+    }
+
+    /// 每次取数都复制一份当前快照，写操作之后的查询立刻反映新数据。
+    fn records(&self) -> Arc<dyn RecordSource> {
+        let rows = self.0.clone();
+        record_loader(move |query: TableQuery| {
+            let snapshot = rows.lock().expect("article data").rows.clone();
+            async move {
+                MemoryRecords::new(snapshot)
+                    .searchable(["title", "body"])
+                    .load(&query)
+                    .await
+            }
+        })
+    }
+
+    fn find<'a>(&'a self, id: &'a u64) -> ResourceFuture<'a, Value> {
+        Box::pin(async move {
+            self.data()
+                .rows
+                .iter()
+                .find(|row| Self::record_id(row) == *id)
+                .cloned()
+                .ok_or_else(|| ResourceError::not_found("Article not found"))
+        })
+    }
+
+    fn create<'a>(&'a self, data: &'a Value) -> ResourceFuture<'a, u64> {
+        let title = cell_text(data.get("title"));
+        let status = cell_text(data.get("status"));
+        let body = cell_text(data.get("body"));
+        Box::pin(async move {
+            let mut articles = self.data();
+            let id = articles.next_id;
+            articles.next_id += 1;
+            articles
+                .rows
+                .push(json!({"id": id, "title": title, "status": status, "body": body}));
+            Ok(id)
+        })
+    }
+
+    fn update<'a>(&'a self, id: &'a u64, data: &'a Value) -> ResourceFuture<'a, ()> {
+        let title = cell_text(data.get("title"));
+        let status = cell_text(data.get("status"));
+        let body = cell_text(data.get("body"));
+        Box::pin(async move {
+            let mut articles = self.data();
+            let Some(row) = articles
+                .rows
+                .iter_mut()
+                .find(|row| Self::record_id(row) == *id)
+            else {
+                return Err(ResourceError::not_found("Article not found"));
+            };
+            row["title"] = json!(title);
+            row["status"] = json!(status);
+            row["body"] = json!(body);
+            Ok(())
+        })
+    }
+
+    fn delete<'a>(&'a self, id: &'a u64) -> ResourceFuture<'a, ()> {
+        Box::pin(async move {
+            let mut articles = self.data();
+            let before = articles.rows.len();
+            articles.rows.retain(|row| Self::record_id(row) != *id);
+            if articles.rows.len() == before {
+                return Err(ResourceError::not_found("Article not found"));
+            }
+            Ok(())
+        })
+    }
+}
+
+fn navigation() -> Navigation {
+    Navigation::new().group(NavigationGroup::make("Newsroom").items([
+        NavigationItem::make("Dashboard", "/"),
+        NavigationItem::make("Articles", "/articles"),
+    ]))
+}
+
+/// 侧栏、导航与主题开关每一页都要，因此做成 wrapper：内层页面只管自己的内容，
+/// 骨架由这里统一给出，`LiveComponent` 的方法逐个转发给内层。
+struct Panel<C> {
+    inner: C,
+    navigation: ResolvedNavigation,
+}
+
+impl<C> Panel<C> {
+    fn new(inner: C) -> Self {
+        Self {
+            inner,
+            navigation: ResolvedNavigation::default(),
+        }
+    }
+}
+
+impl<C: LiveComponent> LiveComponent for Panel<C> {
+    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        // 可见树在 render 之外算好：render 是同步的，裁剪与取数都进不去。
+        self.navigation = navigation().resolve_public(context.path());
+        self.inner.mount(context)
+    }
+
+    fn title(&self) -> Option<String> {
+        self.inner.title()
+    }
+
+    fn heading(&self) -> Option<String> {
+        self.inner.heading()
+    }
+
+    fn subheading(&self) -> Option<String> {
+        self.inner.subheading()
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        event: ComponentEvent,
+        context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        self.inner.event(event, context)
+    }
+
+    fn render(&self, context: RenderContext<'_>) -> Html {
+        let body = self.inner.render(context);
+        context.render(
+            PanelLayout::make()
+                .brand(Brand::make("Newsroom").url("/"))
+                .navigation(self.navigation.clone())
+                .breadcrumb_from_navigation()
+                .width(ContentWidth::Wide)
+                .child(body),
+        )
+    }
+
+    fn schema_state(&self) -> Value {
+        self.inner.schema_state()
+    }
+
+    fn styles(&self) -> Vec<Style> {
+        self.inner.styles()
+    }
+}
+
+/// 面板首页。它不取数，标题与说明就是全部内容，侧栏由外层 `Panel` 提供。
+struct Home;
+
+impl LiveComponent for Home {
+    fn title(&self) -> Option<String> {
+        Some("Newsroom".to_string())
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async move { Err(format!("unknown event {}", event.target)) })
+    }
+
+    fn render(&self, _context: RenderContext<'_>) -> Html {
+        HtmlSection::new()
+            .child(HtmlH1::new().child(Html::text("Newsroom")))
+            .child(
+                HtmlP::new()
+                    .class("newsroom-hint")
+                    .child(Html::text("Pick Articles in the sidebar.")),
+            )
+            .to_html()
+    }
+}
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    let articles = Articles::seed();
+    let routes = Articles::routes();
+    let (list, create, view, edit) = (
+        articles.clone(),
+        articles.clone(),
+        articles.clone(),
+        articles,
+    );
+    let plugin = LivewirePlugin::new()
+        .layout(Layout::new().styles([style!(file: "assets/app.css")]))
+        .page("/", || Panel::new(Home))?
+        .page(routes.index_pattern(), move || {
+            Panel::new(ListPage::new(list.clone()).record_target(RecordTarget::View))
+        })?
+        .page(routes.create_pattern(), move || {
+            Panel::new(CreatePage::new(create.clone()))
+        })?
+        .page(routes.view_pattern(), move || {
+            Panel::new(ViewPage::new(view.clone()))
+        })?
+        .page(routes.edit_pattern(), move || {
+            Panel::new(EditPage::new(edit.clone()))
+        })?;
+    App::new()
+        .runtime_config(RuntimeConfig::ephemeral()?)
+        .http_bind(HTTP_BIND.parse()?)
+        .plugin(plugin)
+        .run()
+        .await
+}
+```
+
+三处顺序与写法是必须的，改了会静默失效：
+
+- `PanelLayout` 的 `breadcrumb_from_navigation()` 读的是已经设进去的导航树，必须排在 `navigation(...)` 之后。
+- `Panel` 必须转发 `schema_state()`：`CreatePage` 与 `EditPage` 的表单取值经它到达 `RenderContext`，不转发表单每次渲染都是空的。
+- `Panel` 必须转发 `styles()`：四个 Resource 页面的样式表在各自的 `styles()` 里交出，不转发它就进不了首屏，页面只剩底座主题。`query`、`scripts` 与 `drop_component` 同样是 `LiveComponent` 的方法，用到时按同一形式各加一行转发。
+
+`RuntimeConfig::ephemeral()` 分配 loopback 临时端口，随后的 `http_bind` 把 HTTP 面钉在固定地址上，适合本地起步。读配置文件与环境变量的部署改用 `RuntimeConfig::load()`。
+
+### 0.4 跑起来
+
+```bash
+cargo run
+```
+
+打开 `http://127.0.0.1:18083/`，页面上是：
+
+- 左侧固定侧栏：品牌名 `Newsroom`，`Newsroom` 分组下 `Dashboard` 与 `Articles` 两条，当前页那条是激活态；
+- 顶栏：侧栏折叠按钮、面包屑、深浅色主题开关，折叠态与主题档位存在浏览器 localStorage；
+- 内容区：`Newsroom` 标题与一行说明。
+
+点侧栏的 `Articles`：地址变成 `/articles`，页面不整页刷新，只有内容区被 morph 成文章列表。列表里有 `Title`、`Status`、`Body` 三列，`Title` 与 `Status` 表头可排序，工具条上有搜索框，每行末尾一个删除按钮，右上角是 `New Article` 链接。
+
+在搜索框里输入：搜索词写进地址栏的 query，刷新与浏览器回退都停在同一份结果上。表格状态不从进程内存恢复，换进程重挂后仍是同一页。
+
+点某一行：进 `/articles/{id}` 详情页，只读字段由 `infolist()` 给出，右上角是 `Edit`。点 `Edit` 进 `/articles/{id}/edit`，改完 `Save` 落到 `update()`，弹出通知 `Article saved`。标题清空再保存会被 `validator()` 拦下，字段下方出现错误文案，`update()` 不会被调用。
+
+点 `New Article` 进 `/articles/create`，填标题后 `Create` 落到 `create()`，通知 `Article created`，随后跳回列表页。行末的删除按钮先弹确认框 `Delete record`，确认后落到 `delete()`。
+
+### 0.5 四个页面各自要什么
+
+四条路由由 `ResourceRoutes::new("/articles")` 派生：`index_pattern()`、`create_pattern()`、`view_pattern()` 与 `edit_pattern()` 各给一条，`patterns()` 按注册顺序一次给全四条。每个页面骨架只调用契约里它需要的那几个方法，缺哪个就补哪个。
+
+| 页面 | 路由 pattern | 调用的契约方法 |
+|---|---|---|
+| `ListPage` | `/articles` | `table`、`records`、`key_field`、`plural_label`、`label`、`delete` |
+| `CreatePage` | `/articles/create` | `form`、`blank_form`、`mount_form`、`validator`、`dehydrator`、`create`、`label` |
+| `ViewPage` | `/articles/{id}` | `find`、`record_value`、`infolist`、`record_label`、`label` |
+| `EditPage` | `/articles/{id}/edit` | `find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label` |
+
+从列表页走到另外三页要动的只有两处：注册对应 pattern 的 `.page(...)`，以及决定整行点击去哪里的 `record_target`。`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不给整行链接。指向一个没注册的 pattern 会得到 404，因此删掉某一页时要同时改 `record_target`。
+
+页头上的动作同样可以摘掉：`ListPage::without_row_delete()` 去掉行内删除，`ViewPage::without_edit()` 去掉详情页的编辑入口，`EditPage::without_delete()` 去掉编辑页的删除动作。`ViewPage` 默认只读，要在详情页删除得显式调用 `ViewPage::deletable()`。
+
+`validator()` 与 `dehydrator()` 默认是空的：不列进去的字段，浏览器约束属性就是唯一防线，disabled 字段也会原样进 `create` 与 `update`。凡是声明了 `Rule` 或需要归一的字段都要在这两处列出来。
+
+### 0.6 常见卡点
+
+`render` 是同步的，取数只能在 `mount` 与 event 里做。导航可见树、表格记录与详情数据都要预先算好存进组件，`render` 只把已经算好的东西写成 HTML。上面的 `Panel::mount` 就是这条规则的最小形态；`Navigation::resolve` 是异步裁剪，必须在 `mount` 里 await 之后把 `ResolvedNavigation` 存起来，`Navigation::resolve_public` 是同步的不裁权版本。
+
+`MountReason::Initial` 才是业务首次进入。`Navigate` 是 SPA 换页，`Remount` 是换进程重建，两者都会再跑一次 `mount`。占号、写草稿、发通知这类一次性副作用放在 `ResourceContract::mount_form(&self, reason: MountReason, form: Value) -> ResourceFuture<'_, Value>` 里，并且只在 `reason == MountReason::Initial` 时执行，否则一次重挂就会写出第二份草稿与第二条通知。要求全局唯一的语义不属于 page：重挂窗口内旧 page 与新 page 可以同时存活，唯一性必须落在 Resident 上。
+
+N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。对象存储、共享卷或集中存储都可以，本地相对路径不行；`livewire.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 `examples/livewire-cluster`。
+
+组件树不执行 SQL。`RecordSource::load(&TableQuery)` 是表格取数的唯一入口，`ResourceContract` 的 `find`、`create`、`update`、`delete` 是写入口，它们各自调用应用自己的 service，框架不从模型元数据推断表单与表格。
+
+多租户只有路径级授权隔离。数据隔离由使用者在每条查询与每次写入里自己表达，`records()` 与四个数据操作里都要带上租户条件。
+
 ## 1. 定位
 
-`kxed-livewire` 是 kxed 的官方 Server-Driven UI (SDUI) framework，Rust crate 名为 `kxed_livewire`，通过 facade `livewire` feature 下的 `kxed::plugins::livewire` integration adapter 安装为静态 plugin。UI 结构、内容和行为由服务端 Rust 定义，浏览器只负责渲染与事件回传；目标客户端是浏览器，因此 schema 继续绑定 HTML 语义。
+`kxed-livewire` 是 kxed 的官方 Server-Driven UI (SDUI) framework，Rust crate 名为 `kxed_livewire`。UI 结构、内容和行为由服务端 Rust 定义，浏览器只负责渲染与事件回传；目标客户端是浏览器，因此 schema 继续绑定 HTML 语义。
 
-它由两个可独立依赖的 package 组成：
+它由两个可独立依赖的 package 组成，再由一个官方 plugin package 接进 host：
 
 | package | 层 | 内容 |
 |---|---|---|
 | `kxed-livewire` | 组件 runtime | page、component lifecycle、HTML-over-the-wire、类型化 HTML 构建、morph、字段值存储、session、browser runtime |
 | `kxed-livewire-sdui` | schema 层 | `Schema` 声明契约、字段、布局、动作、`ElementKind` 主题槽位 |
+| `kxed-plugin-livewire` | host adapter | `LivewirePlugin`、HTTP/WebSocket route、资产路由、Pinned 归址、跨节点转发、remount 决策、`livewire.*` 配置 |
 
-依赖方向是 `kxed-livewire <- kxed-livewire-sdui`。facade feature `livewire` 选 runtime 层，`livewire-sdui` 隐含 `livewire` 并追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。
+依赖方向是 `kxed-livewire <- kxed-livewire-sdui <- kxed-plugin-livewire`。adapter 只依赖 `kxed-core` 与这两层，不反向依赖 facade `kxed` 或 `kxed-fabric`。
+
+facade feature `livewire` 选入 adapter 与 runtime 层，`livewire-sdui` 隐含 `livewire` 并追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。选入后 `kxed::plugins::livewire` 是 adapter 的 re-export，`kxed::plugins::livewire::sdui` 是 schema 层的 re-export。不使用 facade 的应用直接依赖 `kxed-plugin-livewire`，在自己的组合根里注册同一个 `LivewirePlugin::new()`。
 
 两层提供服务端 UI 封装底座。schema 层给出 admin 面板骨架与 Resource 显式契约，但不实现 ORM CRUD、权限模型或完整设计系统：表格、表单、详情与五个数据操作由使用者逐项写出来，框架不从模型元数据推断任何一项。
 
 调用方声明 page、component、字段和 handler，不编写 Livewire transport route、WebSocket loop、snapshot、morph、CSRF、Layout runtime 或 topic subscription glue。
 
 ```text
-application -> kxed facade -> kxed-livewire -> kxed public plugin and transport contracts
+application -> kxed facade -> kxed-plugin-livewire -> kxed-livewire
+                                      |
+                                      +-> kxed-core public plugin and transport contracts
 ```
 
-engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> kxed-livewire -> kxed` 的 Cargo cycle；第三方依赖按成熟度和维护状态选择。facade adapter 把公开 HTTP、WebSocket、Identity、Presence、topic、push 和 plugin lifecycle host contract 注入 engine。engine 继续与 Fabric 解耦；facade adapter 通过 Fabric 的 Pinned tag 归址与 `KIND_PLUGIN_SESSION` 消息面完成跨节点代理与重挂，见「多进程与部署」和「kxed 通用接缝」。
+engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> kxed-livewire -> kxed` 的 Cargo cycle；第三方依赖按成熟度和维护状态选择。adapter 把公开 HTTP、WebSocket、Identity、Presence、topic、push 和 plugin lifecycle host contract 注入 engine。adapter 自己也不依赖 Fabric：跨节点投递抽象成 adapter 侧的 `LivewireMesh` SPI，由 facade 用 Fabric 实现并在 plugin 注册前反向注入。Pinned tag 归址与 `KIND_PLUGIN_SESSION` 消息面因此完成跨节点代理与重挂，而 `NodeId` 不出现在两层的公开 API 里，见「多进程与部署」和「kxed 通用接缝」。
 
 ## 2. 固定边界
 
@@ -64,6 +526,8 @@ schema 层拥有：
 - 主题：`ElementKind` 槽位与默认 class 归属、语义色 `Color`、深色模式 `ThemeMode`。
 
 两层的分界是：组件 runtime 层不认识任何字段或布局类型，`LiveComponent::schema_state()` 返回 `serde_json::Value` 而不是 `Schema`；schema 层只消费 runtime 层的公开 HTML 构建、资产注册和事件类型。
+
+两层都不带组件注册表，扩展点只有公开 trait、公开类型与 builder 宏。写自有字段、布局、entry、列、widget、主题槽位、CSS 与 browser 插件的分步指南见 [`LIVEWIRE-COMPONENT.md`](LIVEWIRE-COMPONENT.md)，可运行样例是 `examples/livewire-custom-field`。
 
 kxed 拥有：
 
@@ -167,7 +631,7 @@ field_builders!(Rating);
 
 浏览器 runtime 以 TypeScript 维护，由 Vite+ library packaging 从唯一的 `browser/index.ts` 生成 ES2017 IIFE 和 source map，只有这一条产物链。runtime 不发布类型声明：接入点是页面里的 `window.$kxed`，第三方用普通脚本注册插件，不安装 npm 包。TypeScript 只用于内部实现，类型归属各自的模块，`protocol/` 只保留通信数据合同。源码按 `assets/`、`client/`、`protocol/`、`transports/`、`dom/` 和 `extensions/` 分责，目录 barrel 统一使用 `index.ts`。`PageSession` 编排页面状态，`KxedClient` 是 `$kxed` facade，GET、QUERY、POST 和 WebSocket adapter 分别拥有自己的运输行为。第三方脚本通过全局 `$kxed` 和 lifecycle event 接入，不存在独立 SDK bundle，也不能 import 第二份 runtime。Layout 只加载打包后的一个 `runtime.js`。Alpine 与 Morph 使用钉版本（`ALPINE_VERSION` 为 `3.14.1`）、已提交到 `assets/vendor/alpine-morph.min.js` 和 `assets/vendor/alpine.min.js` 的官方 IIFE，不从 npm import，也不打进 runtime bundle；页面顺序固定为 Morph -> Alpine -> runtime。
 
-browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bundle task 对 browser source、配置、lockfile、`runtime.js` 和 source map 做 Vite Task 缓存；一次 `vp pack` 只产生页面 IIFE，不生成也不发布类型声明；`vp test` 使用 Vite+ 内置 Vitest；`vp check` 执行 Oxfmt 和 Oxlint，Oxfmt 使用 `printWidth = 320`。TypeScript 由 pack 和 dts 生成路径编译，也可以用仓库唯一的 `tsconfig.json` 执行 `tsc --noEmit`。
+browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bundle task 对 browser source、配置、lockfile、`runtime.js` 和 source map 做 Vite Task 缓存；一次 `vp pack` 只产生页面 IIFE，不生成也不发布类型声明；`vp test` 使用 Vite+ 内置 Vitest；`vp check` 执行 Oxfmt 和 Oxlint，Oxfmt 使用 `printWidth = 320`。`vite.config.ts` 的 pack 段固定 `dts: false`、`clean: false`、`hash: false`，不设 `globalName`，`outDir` 是与 vendor IIFE 和主题 CSS 共用的 `assets/`；类型检查用该目录唯一的 `tsconfig.json` 执行 `tsc --noEmit`，不产出任何 `.d.ts`。
 
 浏览器公开 API 统一为 `window.$kxed`，同时注册 Alpine magic `$kxed`、`$get`、`$set` 与 `$theme`。`$get(path)` 与 `$set(path, value)` 读写 field store 且不发请求；`$theme` 是深色模式开关，`$theme.mode` 是当前档位（`system`、`light` 或 `dark`），`$theme.resolved` 是生效配色，`$theme.set(mode)` 与 `$theme.toggle()` 改档位并写 localStorage，档位变化以 `kxed:theme.changed` window 事件广播。同一个对象也挂在 `window.$kxed.theme` 上，不用 Alpine 的页面走它。业务 HTML 可调用并等待 `$kxed.send("save")` 或 `$kxed.navigate("/next")`，也可用 `$kxed.request.get/query/post/websocket/call/update/batch/upload` 表达运输策略、结构化操作和文件上传；Promise 返回首个 `value`、完整 `returns` 和响应 `revision`，不能构造 transport envelope。服务端 terminal command error 会在先应用 authoritative revision、assets 和 morph 后拒绝 Promise，并以 `KxedCommandError` 暴露 `code`、`operationIndex`、`target`、`returns` 和 `revision`。第三方用 `$kxed.use(plugin)` 幂等安装有名称的 plugin，并在 disposer 或 runtime drop 时释放资源；plugin 通过带 priority 的 `hook`、`directive` 和 `effect` 扩展文档行为，所有 core hook 永远先于 extension hook。核心 runtime 只负责通信、委托交互、loading、history 和通用 effect application；`notify`、realtime、broadcast 和具体 UI 由独立 server capability 或 `script!(file:)` 扩展接入，不能把产品 UI 分支写回核心 `applyEffect`。
 
@@ -513,7 +977,7 @@ RFC 6238 的计算不属于 schema 层。密钥生成、时间窗口与漂移容
 
 页面首屏使用业务 URL 的 GET route，不把所有页面伪装成 `/_livewire`。WebSocket 是默认 mutation transport，未连接时同一个 logical message 可以走 POST fallback。GET 不执行 component handler。QUERY 使用独立 `QueryContext` 和不可变 component receiver，协议拒绝 `updates`，响应不自动 morph，也不增加 revision。
 
-首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livewire` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router，engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决，语义与 `AuthorizationPlugin` 的 path rule 对齐：public path 放行，无 subject 拒绝，策略拒绝也拒绝，均返回 `MountError::Forbidden`（HTTP 403 / WS 拒绝挂载）。未编译 `authz` feature 或未装载 `AuthorizationPlugin` 的进程没有可用的裁决入口，这两条路径保持放行——与首屏在同等情况下的行为一致，不构成额外收紧或放松。
+首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livewire` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router，engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决，语义与 `AuthorizationPlugin` 的 path rule 对齐：public path 放行，无 subject 拒绝，策略拒绝也拒绝，均返回 `MountError::Forbidden`（HTTP 403 / WS 拒绝挂载）。未编译 `authz` feature 或未装载 `AuthorizationPlugin` 的进程没有可用的裁决入口，这两条路径保持放行，与首屏在同等情况下的行为一致，不构成额外收紧或放松。
 
 业务页面 GET 通过 `HttpOnly`、`SameSite=Lax` 的 Livewire session cookie 复用同一 browser session，cookie token 仍与 request identity 绑定。多个 tab 因此能拥有不同 page id 和 connection，同时共享 session notification mailbox；DOM 不暴露该 session token。
 
@@ -658,7 +1122,7 @@ expiry/shutdown -> drop -> leave all topics -> release state
 | `resume_ttl` | 300 s |
 | `sweep_interval` | 30 s |
 
-自定义配置只能通过 `LivewireRuntime::try_new` 或 `LivewirePlugin::with_config` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；facade adapter 在 plugin build 阶段再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livewire 自动计量，component 自身仍必须采用有界集合。resume lease 按 page 记录最近有效请求时间和活动连接数，page 在仍有连接或距最近活动不足 `resume_ttl` 时视为存活；同一 session 的在线 page 不能延长其他 page 的生命周期。facade adapter 以 `livewire-page-sweep` managed task 按 `sweep_interval` 周期调用 `sweep_expired`，runtime 自身也在 mount、connect、command handle 和 topic push 前先清理过期 page；断线不能永久保留 component 或 topic membership。
+自定义配置只能通过 `LivewireRuntime::try_new` 或 `LivewirePlugin::with_config` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；`LivewirePlugin::build` 再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livewire 自动计量，component 自身仍必须采用有界集合。resume lease 按 page 记录最近有效请求时间和活动连接数，page 在仍有连接或距最近活动不足 `resume_ttl` 时视为存活；同一 session 的在线 page 不能延长其他 page 的生命周期。adapter 以 `livewire-page-sweep` managed task 按 `sweep_interval` 周期调用 `sweep_expired`，runtime 自身也在 mount、connect、command handle 和 topic push 前先清理过期 page；断线不能永久保留 component 或 topic membership。
 
 ## 8. 多进程与部署
 
@@ -670,7 +1134,7 @@ expiry/shutdown -> drop -> leave all topics -> release state
 - session 表：每个 browser session 的 viewer、page lease（最近活动时间与活动连接数）、notification mailbox 和 push channel；
 - retired event 队列、动态 asset registry 与 route registry。
 
-在 `N=1` 单进程模式下，page token 是 32 hex 的随机值；在 `N>1`（配置 `fabric.seeds`）或显式开启 `livewire.forward.enabled` 时，facade 注入 `FabricAddressing`，mint 出 48 hex 的 token：前 16 hex 是 `pinned_tag(NodeId, generation)`，后 32 hex 保持随机熵。
+在 `N=1` 单进程模式下，page token 是 32 hex 的随机值，engine 用默认的 `LocalAddressing`；在 `N>1`（配置 `fabric.seeds`）或显式开启 `livewire.forward.enabled` 时，adapter 把自己的 Pinned `PageAddressing` 实现装进 runtime，mint 出 48 hex 的 token：前 16 hex 是 `pinned_tag(NodeId, generation)`，后 32 hex 保持随机熵。
 
 pinned tag 是固定 context 的 blake3 派生值，没有完整性绑定：任何持有本节点合法 token 的用户都能读出该节点的 tag，并构造带同一 tag、随机后缀的伪造 token。伪造的后果被限制在两处：owner 节点查不到该 page，返回 `PageNotFound`；接入节点最多在本地新建一个 page，并受 `livewire.forward` 的准入闸与 `max_pages` 约束。owner 侧的 `mount_in_session` 在 session 失效时返回 `Missing`，因此伪造的 session cookie 不能指定由哪个节点承担渲染与 page 配额。残余风险是每个请求可以定向到某一个节点发起一次跨节点 Render ask，该面已经落在准入闸的限流范围内。要消除它需要一个全集群一致、外部 HTTP 客户端拿不到的密钥来给 tag 加 MAC；`FabricHandle` 当前不暴露这样的 secret，因此该加固状态是 `UNKNOWN`，解除条件是 Fabric 提供由 `fabric.psk` 派生的只读 cluster secret，并同步调整本节的 token 长度合同。
 
@@ -678,7 +1142,7 @@ pinned tag 是固定 context 的 blake3 派生值，没有完整性绑定：任�
 
 ### 8.2 跨节点透明代理与集群扇出
 
-当网关或轮询负载均衡把后续请求打到非 owner 节点时，facade 自动进行 Locality 判定并透明代理：
+当网关或轮询负载均衡把后续请求打到非 owner 节点时，adapter 自动进行 Locality 判定并透明代理：
 
 1. **HTTP 消息转发**：外来节点通过 Fabric `KIND_PLUGIN_SESSION`（kind 29）segmented 帧向 owner 节点发起 `ask_owner(Message)`；大报文通过两阶段分段流式传输（stream stage）；owner 执行 handler 并将 morph 结果返回给代理节点输出给浏览器。
 2. **WebSocket 跨节点代理**：非 owner 节点接收到客户端 WebSocket 连接时，通过 `KIND_PLUGIN_SESSION` 的 `Connect`/`Message` ask 与回推 tell 在 mesh 上双向代理客户端帧与服务端 response/push 流。
@@ -765,7 +1229,7 @@ kxed adapter 通过两个不绑定 Livewire 产品语义的通用能力接入 en
 1. official/application plugin 能在 Transport graph seal 前注册由 kxed 管理的 typed WebSocket route（`PluginRoutes::ws_with_get`），并与 HTTP route 一起经过完整 pipeline、listener、admission、budget 和 shutdown；
 2. `ConnCtx` 暴露 upgrade 时捕获的 `request_context()`、`identity()` 和 typed `state::<T>()` lookup。
 
-这些能力属于通用 protocol plugin SPI。当前边界：`LivewirePlugin` 不直接访问 Fabric 内部状态，Pinned 归址、HTTP/WebSocket 跨节点转发与 remount 决策全部由 facade adapter（`crates/kxed/src/plugins/livewire`）内部完成，通过 Fabric 拿到本进程 incarnation 与存活成员集合；engine 不引入 Fabric 依赖，`NodeId` 也不进入 `kxed_livewire` 公开 API；engine 的第三方依赖按成熟度和维护状态选择，不以依赖数量本身为目标。
+这些能力属于通用 protocol plugin SPI。当前边界：Pinned 归址、HTTP/WebSocket 跨节点转发与 remount 决策全部在 adapter（`plugins/livewire/plugin`）内部完成，但 adapter 不直接访问 Fabric，它只认识自己声明的 `LivewireMesh` SPI（`OwnerId`、`PinnedTag`、ask 与 tell、存活成员 watch）。facade 在 `crates/kxed/src/assembly/livewire_mesh.rs` 用 `FabricHandle` 实现这个 SPI，并在 plugin 注册前放进 framework state；读不到注入位时 adapter 回落纯本地实现，`N=1` 因此不需要 Fabric。`NodeId` 不进入 `kxed_livewire` 与 `kxed-plugin-livewire` 的公开 API；engine 不引入 Fabric 依赖；engine 的第三方依赖按成熟度和维护状态选择，不以依赖数量本身为目标。
 
 ## 12. 底座验收
 

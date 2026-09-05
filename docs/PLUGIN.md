@@ -1,0 +1,813 @@
+# 第三方 Plugin 编写指南
+
+Plugin 是 kxed 唯一的扩展点。一个 Plugin 拥有自己的 typed state、typed 配置、HTTP 路由、WebSocket handler、后台任务、readiness 与退出顺序，由 framework 的 dependency graph 统一编排。
+
+第三方 Plugin 只依赖 `kxed-core`。它不需要把 `kxed` facade 加进依赖图，也能在 facade 的 `App` 和自建 composition root 里同样工作。
+
+本文是 Plugin 作者的完整合同。放置、Fabric、Task 与 Livewire 的语义分别见 [`RESIDENT.md`](RESIDENT.md)、[`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md)、[`SPEC.md`](SPEC.md) 与 [`LIVEWIRE.md`](LIVEWIRE.md)。
+
+## 1. 五分钟跑通一个 Plugin
+
+新建一个普通 library crate。
+
+```toml
+[package]
+name = "kxed-plugin-greeting"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.8"
+kxed-core = "0.1"
+
+[dev-dependencies]
+kxed-core = { version = "0.1", features = ["testing"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }
+```
+
+`src/lib.rs`：
+
+```rust
+use axum::routing::get;
+use axum::Router;
+use kxed_core::plugin::{HttpStage, Plugin, PluginBuild, PluginFuture, PluginResult, PluginStart};
+use kxed_core::{AppCtx, AppErr};
+
+pub struct Greeting {
+    pub prefix: String,
+}
+
+#[derive(Default)]
+pub struct GreetingPlugin;
+
+impl Plugin for GreetingPlugin {
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.provide(Greeting {
+            prefix: "hello".to_owned(),
+        })?;
+        Ok(())
+    }
+
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
+                graphs.merge_main(Router::new().route("/greeting", get(greeting)))
+            })
+        })
+    }
+}
+
+async fn greeting(ctx: AppCtx) -> Result<String, AppErr> {
+    let greeting = ctx
+        .state::<Greeting>()
+        .ok_or_else(|| AppErr::message("greeting state is missing"))?;
+    Ok(format!("{}\n", greeting.prefix))
+}
+```
+
+`src/lib.rs` 末尾加上验证：
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::GreetingPlugin;
+    use axum::body::Body;
+    use axum::http::{Request, StatusCode};
+    use axum::Router;
+    use kxed_core::testing::PluginHarness;
+    use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn plugin_serves_its_route_through_one_lifecycle() {
+        let mut running = PluginHarness::new()
+            .plugin(GreetingPlugin)
+            .boot_http(Router::new(), None)
+            .await
+            .unwrap();
+
+        let request = Request::builder()
+            .uri("/greeting")
+            .body(Body::empty())
+            .unwrap();
+        let response = running.http().unwrap().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        running.shutdown().await.unwrap();
+    }
+}
+```
+
+`cargo test` 通过就说明 Plugin 已经走完了真实的 build -> start -> ready -> drain -> shutdown。
+
+在应用里挂上它只有一行：
+
+```rust
+App::new().plugin(GreetingPlugin)
+```
+
+## 2. 依赖边界
+
+合法方向是 `kxed-core <- 第三方 plugin`。
+
+| 依赖 | 允许 | 理由 |
+|---|---|---|
+| `kxed-core` | 是 | Plugin SPI、lifecycle、config、`AppCtx`/`AppErr`、`Ws`/`WsRoutes`/`ConnectionSink` 全部在这里 |
+| 成熟生态库（axum、serde、tokio、tower 等） | 是 | Plugin 自己的实现细节 |
+| 其他官方 `kxed-plugin-*` | 是 | 前向依赖，例如 `kxed-plugin-session` 依赖 `kxed-plugin-redis` |
+| `kxed-task` | 是 | 它只依赖 `kxed-core` 与 `kxed-macros`，不牵连 Fabric |
+| `kxed` facade | 否 | facade 依赖全部官方 plugin，反向依赖形成 Cargo cycle |
+| `kxed-fabric` | 否 | Fabric 位于 Plugin 之下，不参加 dependency graph，也不是可替换模块 |
+| `kxed-event`、`kxed-presence`、`kxed-resident` | 否 | 它们依赖 `kxed-fabric`，会把 Fabric 拉进 Plugin 的依赖图 |
+
+需要有状态实体时，Resident 声明属于应用 crate（facade 的 `#[resident]`）或 capability crate，不属于 Plugin。Plugin 只提供 service、路由与配置。
+
+发布级 Plugin 的完整 manifest：
+
+```toml
+[package]
+name = "kxed-plugin-mail"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+license = "MIT"
+description = "Mail delivery plugin for kxed"
+documentation = "https://docs.rs/kxed-plugin-mail"
+readme = "README.md"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws"] }
+bytes = "1"
+kxed-core = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt", "sync", "time"] }
+tracing = "0.1"
+
+[dev-dependencies]
+kxed-core = { version = "0.1", features = ["testing"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
+tower = { version = "0.5", features = ["util"] }
+```
+
+`kxed-core` 的 `testing` feature 只在 dev-dependencies 里打开，`PluginHarness` 不会进入发布产物。
+
+## 3. `Plugin` trait 的完整表面
+
+```rust
+pub trait Plugin: Send + 'static {
+    fn dependencies(&self, _dependencies: &mut PluginDependencies) {}
+    fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult { .. }
+    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> { .. }
+    fn ready<'a>(&'a mut self, _ctx: PluginReady) -> PluginFuture<'a> { .. }
+    fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> { .. }
+    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> { .. }
+    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> { .. }
+}
+```
+
+`PluginResult<T = ()>` 是 `Result<T, PluginError>`，`PluginFuture<'a>` 是 `Pin<Box<dyn Future<Output = PluginResult> + Send + 'a>>`。全部方法都有默认实现，只写需要的那几个。
+
+Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在一个 composition root 里只能注册一次，改 module 路径不改变身份。
+
+| 方法 | 同步性 | 调用时机 | 失败后果 |
+|---|---|---|---|
+| `dependencies` | 同步 | 注册时立刻调用一次 | panic 转成 `PluginError::Lifecycle{ phase: Register }` |
+| `build` | 同步 | 拓扑顺序，全部 plugin 依次执行 | 立即清空 app state 并进入 `LifecyclePhase::Failed`；不执行任何 drain/shutdown hook |
+| `start` | async，无单独超时 | 拓扑顺序 | 触发 rollback |
+| `ready` | async，无单独超时 | 拓扑顺序，之后才放行 admission | 触发 rollback |
+| `begin_drain` | async，受退出预算 | 逆拓扑，整轮跑完才进入第一个 `drain` | 记录错误并继续下一个 plugin |
+| `drain` | async，受退出预算 | 逆拓扑 | 记录错误并继续下一个 plugin |
+| `shutdown` | async，受退出预算 | 逆拓扑 | 记录错误并继续下一个 plugin |
+
+每个 hook 都被 `catch_unwind` 包住。panic 转成 `PluginError`，不会掀翻整个进程的退出流程。
+
+各阶段上下文能做的事互不相同：
+
+| 能力 | `PluginBuild` | `PluginStart` | `PluginReady` | `PluginDrain` / `PluginShutdown` |
+|---|:---:|:---:|:---:|:---:|
+| `provide::<T>(value)` | 有 | 有 | 无 | 无 |
+| `state::<T>()` | 有 | 有 | 有 | 有 |
+| `app_state()` | 有 | 有 | 有 | 有 |
+| `config::<T>()`、`config_repository()` | 有 | 有 | 有 | 有 |
+| `health()` | 无 | 有 | 有 | 无 |
+| `stop_token()` | 无 | 有 | 有 | 有 |
+| `tasks()`、`spawn(name, future)` | 无 | 有 | 有 | 无 |
+| `http_transform(stage, transform)` | 无 | 有 | 有 | 无 |
+| `seal_http_pipeline()` | 无 | 无 | 有 | 无 |
+| `deadline()`、`remaining()`、`total_budget()`、`slice(fraction, floor)` | 无 | 无 | 无 | 有 |
+
+`PluginStart` 与 `PluginReady` 的上下文只在本次 hook 执行期间有效。把它们克隆出去在 hook 返回后再调用 `spawn` 或 `http_transform`，返回 `PluginError::InactiveContext`。要在运行期继续登记后台工作，在 `start` 里取 `ctx.tasks()?` 并把 `PluginTasks` 放进 state。
+
+state 的键是类型：`provide::<T>` 每种类型只能成功一次，第二次返回 `PluginError::DuplicateState`。`state::<T>()` 缺失时返回 `PluginError::MissingState`。Plugin 之间共享的是 `Arc<T>`，不是副本。
+
+## 4. lifecycle 与 rollback
+
+```text
+register -> dependencies -> resolve graph -> build -> start -> ready -> admission
+                                                                          |
+shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain <-----+
+```
+
+启动侧的精确顺序：
+
+1. 注册：`dependencies` 逐个执行，重复类型立即或在 build 时报 `DuplicatePlugin`。
+2. 解析：检查 required plugin、capability provider 唯一性、capability 可满足性，再做拓扑排序；`required` 与 `after` 的目标不存在时分别是硬错和无操作。
+3. `build`：按拓扑顺序同步执行，只做校验与 `provide`。
+4. `start`：按拓扑顺序执行，获取资源、注册 managed task 与 HTTP transform。
+5. `ready`：按拓扑顺序执行，每个 plugin 跑完立即被置为 ready；随后统一激活 service task，等待每个 service 的首次 poll，再复查全部 readiness。
+6. 全部就绪后打开 admission，`LifecyclePhase` 变为 `Ready`，`/readyz` 返回 200。
+
+退出侧是两轮独立的逆拓扑遍历，共享同一个 deadline：
+
+1. `begin_drain`：只停止接纳新工作，已建立的连接保持可写。整轮返回之后才执行第一个 `drain`。这一轮的预算是剩余窗口的四分之一，按本轮 plugin 数均分。
+2. `drain`：关闭本 plugin 的 task scope、等待在途工作、abort 并 join 超时 task。
+3. `shutdown`：释放资源。
+4. 清空 app state，`LifecyclePhase` 变为 `Stopped`；有错误时是 `Failed`。
+
+`start` 或 `ready` 失败会触发 rollback。rollback 走的是与正常退出完全相同的两轮遍历，范围是全部已经进入过 `start` 的 plugin，**包括失败的那一个自己**。之后清空 app state 并进入 `Failed`。返回值是失败的原始错误；如果清理本身也失败，返回 `PluginError::Rollback { primary, errors }`。
+
+`build` 失败不走 rollback：此时还没有任何 plugin 进入 `start`，manager 直接清空 state 并返回 `PluginError::Lifecycle { phase: Build, .. }`。已经 `build` 过的 plugin 只会被 `Drop`。所以需要显式释放的资源在 `start` 里获取，不在 `build` 里获取。
+
+超时的 hook future 在当前 await 点被直接丢弃，Plugin 收不到任何取消回调，未完成的清理不会重试，只会得到一条可归因的 `PluginError::LifecycleTimeout`。需要两段式收尾时从预算里切一份，不要写死常量：
+
+```rust
+use kxed_core::plugin::{PluginDrain, PluginError, PluginFuture};
+use std::time::Duration;
+
+// self.flush() 返回 impl Future<Output = ()>。
+fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+    Box::pin(async move {
+        // 主体收尾占一成预算，下界 250ms，上界由 remaining() 夹住。
+        let budget = ctx.slice(0.1, Duration::from_millis(250));
+        tokio::time::timeout(budget, self.flush())
+            .await
+            .map_err(|_| PluginError::message("flush timed out"))?;
+        Ok(())
+    })
+}
+```
+
+`Drop for Plugin` 是最后一道兜底。lifecycle 被取消或 manager 被丢弃时它仍会执行，因此持有外部句柄的 Plugin 应当同时实现 `Drop` 并在其中 abort，官方的 `RedisPlugin` 就是这么做的。
+
+## 5. 注册 HTTP 路由
+
+在 `start` 里用 `http_transform` 把自己的 `Router` 合并进公网 graph。
+
+```rust
+use axum::routing::{get, post};
+use axum::Router;
+use kxed_core::plugin::{HttpStage, Plugin, PluginFuture, PluginStart};
+use kxed_core::{AppCtx, AppErr};
+
+pub struct MailPlugin;
+
+impl Plugin for MailPlugin {
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
+                graphs.merge_main(
+                    Router::new()
+                        .route("/mail/health", get(mail_health))
+                        .route("/mail/send", post(mail_send)),
+                )
+            })
+        })
+    }
+}
+
+async fn mail_health(_ctx: AppCtx) -> Result<&'static str, AppErr> {
+    Ok("ok")
+}
+
+async fn mail_send(ctx: AppCtx) -> Result<String, AppErr> {
+    let identity = ctx.identity().ok_or_else(|| {
+        AppErr::new(axum::http::StatusCode::FORBIDDEN, "identity is required")
+    })?;
+    Ok(identity.subject().to_owned())
+}
+```
+
+`PublicHttpGraphs` 有三个组合器：
+
+- `merge_main(router)`：把 `Router` 合并进主 HTTP graph，最常用；
+- `map_main(|router| ..)`：对主 graph 做任意变换；
+- `layer_all(layer)`：同时给 HTTP graph 与独立 WebSocket graph 挂 `tower` layer。
+
+stage 决定顺序，与注册代码的书写位置无关：
+
+| stage | 用途 | 同一进程内可注册次数 |
+|---|---|---|
+| `HttpStage::Security` | header、CORS、body limit、timeout、rate limit | 1 |
+| `HttpStage::Session` | session store | 1 |
+| `HttpStage::Authentication` | 认证并写入 `Identity` | 1 |
+| `HttpStage::Authorization` | 授权 | 1 |
+| `HttpStage::ApplicationHooks` | 业务路由与业务 middleware | 每个 plugin 各 1 次 |
+
+前四个是 singleton stage：两个 plugin 抢同一个 stage 返回 `PluginError::DuplicateHttpStage { stage, first, second }`。同一个 plugin 对 `ApplicationHooks` 注册两次返回 `PluginError::DuplicateHttpRegistration { plugin, stage }`。pipeline 已被 seal 之后再注册返回 `PluginError::HttpPipelineSealed { plugin }`。
+
+`AppCtx` 是 handler 的上下文，用 `state::<T>()` 取 typed state、`config::<T>()` 取 typed 配置、`identity()` 取认证身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码，`AppErr::message(..)` 等价于 500。
+
+`/healthz`、`/readyz` 与 `/metrics` 是 `RESERVED_HTTP_PATHS`，由框架独占。transform 里占用它们会在 Transport 启动期失败，错误文本是 `a plugin transform claimed a reserved path`。用 `kxed_core::is_reserved_http_path(path)` 可以提前自查。
+
+## 6. 注册 WebSocket handler
+
+WebSocket 路由表 `WsRoutes` 是 framework state。在 `build` 里注册最安全：host 会在 boot 的后段把路由表 seal 一次，seal 之后任何注册都被拒绝。
+
+```rust
+use bytes::Bytes;
+use kxed_core::plugin::{Plugin, PluginBuild, PluginResult};
+use kxed_core::{AppErr, Uid, Ws, WsRoutes};
+
+pub struct ChatPlugin;
+
+impl Plugin for ChatPlugin {
+    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
+        ctx.state::<WsRoutes>()?.ws("/ws/echo", echo)?;
+        Ok(())
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct EchoRequest {
+    text: String,
+}
+
+pub async fn echo(mut socket: Ws) -> Result<(), AppErr> {
+    socket.bind(Uid(Bytes::from_static(b"demo-user")))?;
+    socket.join("lobby")?;
+    while let Some(frame) = socket.recv().await? {
+        let request: EchoRequest = frame.json()?;
+        socket.send_text_wait(format!("echo: {}", request.text)).await?;
+    }
+    socket.leave("lobby")?;
+    socket.unbind()?;
+    socket.close()?;
+    Ok(())
+}
+```
+
+handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。它与 facade 的 `App::ws` 不是同一个签名：后者是应用自己的 `Fn(Ws, ConnCtx)`，需要 facade 类型。
+
+`Ws` 的读侧是 `recv()`，返回 `Ok(None)` 表示对端关闭或进程正在关停，此时应当收尾返回 `Ok(())`。写侧全部走 `ConnectionSink`：
+
+| 方法 | 语义 |
+|---|---|
+| `send_text(text)` / `send_bytes(bytes)` | 同步试探写入，队列满返回 `Reject::Busy` |
+| `send_text_wait(text).await` | 唯一的等待型发送，等待窗口与连接终止由 host 收口 |
+| `bind(Uid)` / `unbind()` | 把连接登记到 uid，供 `push` 定位 |
+| `join(topic)` / `leave(topic)` | topic 成员关系，供 `broadcast` 扇出 |
+| `close()` | 请求关闭连接 |
+| `state::<T>()` / `identity()` / `request_context()` | 读取本连接的 request 作用域 |
+
+`ConnectionSink` 的实现由 host runtime 提供，Plugin 不需要也不应该实现它。只有自建 composition root 且自己跑 socket 时才需要实现一份，`tests/repo/fixtures/ws-plugin-consumer/src/sink.rs` 是完整参考。
+
+同路径上的普通 HTTP GET 用 `ws_with_get` 提供降级响应：
+
+```rust
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use kxed_core::RequestContext;
+
+async fn upgrade_required(_request: RequestContext) -> Response {
+    (StatusCode::UPGRADE_REQUIRED, "websocket upgrade is required").into_response()
+}
+```
+
+```rust
+ctx.state::<WsRoutes>()?
+    .ws_with_get("/ws/echo", echo, upgrade_required)?;
+```
+
+注册被拒绝的三种情况都返回 `PluginError::Message`：路径重复是 `duplicate plugin WebSocket route {path}`，占用保留路径是 `{path} is reserved by kxed`，seal 之后注册是 `kxed plugin protocol routes are already sealed`。
+
+## 7. 声明依赖
+
+`dependencies` 里有四个动作：
+
+```rust
+use kxed_core::plugin::{Plugin, PluginCapability, PluginDependencies};
+
+pub struct MailCapability;
+
+impl PluginCapability for MailCapability {}
+
+impl Plugin for MailPlugin {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies
+            .require::<kxed_plugin_redis::RedisPlugin>()
+            .require_capability::<kxed_plugin_authz::AuthorizationCapability>()
+            .provide_capability::<MailCapability>()
+            .after::<kxed_plugin_cache::CachePlugin>();
+    }
+}
+```
+
+| 动作 | 含义 | 目标缺失时 |
+|---|---|---|
+| `require::<P>()` | 硬依赖某个具体 plugin 类型，排在它之后 | `PluginError::MissingDependency { plugin, dependency }` |
+| `require_capability::<C>()` | 硬依赖某种能力，不关心由谁提供 | `PluginError::MissingCapability { plugin, capability }` |
+| `provide_capability::<C>()` | 声明自己提供某种能力 | 两个提供者时 `PluginError::DuplicateCapability { capability, first, second }` |
+| `after::<P>()` | 软顺序边，只在目标已注册时成边 | 无操作，不报错 |
+
+优先用 capability 表达依赖。它让使用者可以替换具体实现，而 `require::<P>()` 把调用方钉死在一个类型上。官方 `SessionPlugin::redis()` 就是用 `require_capability::<RedisCapability>()` 表达它需要一个 Redis 连接池。
+
+重复注册同一 plugin 类型的错误是 `PluginError::DuplicatePlugin { plugin }`，文本为 `duplicate plugin {plugin}`。它的报出时机取决于入口：`PluginManager::register` 与 `PluginRegistry::try_register` 立即返回，`PluginRegistry::register`、`App::plugin` 与 `PluginHarness::plugin` 把错误留到 `build` 阶段再返回。
+
+依赖成环返回 `PluginError::DependencyCycle { plugins }`，文本是 `plugin dependency cycle: A -> B -> A`。
+
+## 8. typed `ConfigSection`
+
+配置进入 typed section，不读环境变量、不读文件、不在运行期重载。
+
+```rust
+use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+const MAX_ENDPOINT_BYTES: usize = 2_048;
+const MAX_TIMEOUT_MS: u64 = 300_000;
+
+#[derive(Deserialize)]
+pub struct MailConfig {
+    pub endpoint: String,
+    pub api_key: SecretString,
+    pub timeout_ms: u64,
+}
+
+impl ConfigSection for MailConfig {
+    const NAMESPACE: &'static str = "plugins.mail";
+
+    fn defaults() -> Value {
+        json!({ "endpoint": "", "api_key": "", "timeout_ms": 5_000 })
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if self.endpoint.is_empty() || self.endpoint.len() > MAX_ENDPOINT_BYTES {
+            return Err(section_error("endpoint must be 1..=2048 bytes"));
+        }
+        if self.api_key.expose_secret().is_empty() {
+            return Err(section_error("api_key must not be empty"));
+        }
+        if !(1..=MAX_TIMEOUT_MS).contains(&self.timeout_ms) {
+            return Err(section_error("timeout_ms must be between 1 and 300000"));
+        }
+        Ok(())
+    }
+}
+
+fn section_error(message: &str) -> ConfigError {
+    ConfigError::Section {
+        namespace: MailConfig::NAMESPACE,
+        message: message.to_owned(),
+    }
+}
+```
+
+在 `build` 或 `start` 里读它，读到的 `Arc<T>` 按类型缓存，同一个 section 只解析和校验一次：
+
+```rust
+fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+    Box::pin(async move {
+        let config = ctx.config::<MailConfig>()?;
+        let client = MailClient::connect(&config).await?;
+        ctx.provide(client)?;
+        Ok(())
+    })
+}
+```
+
+### source precedence
+
+从低到高固定为：
+
+```text
+ConfigLoader::with_default
+-> config/**/*.toml
+-> config/environments/<KXED_ENV>/**/*.toml
+-> .env
+-> .env.<KXED_ENV>
+-> process KXED__* environment
+-> ConfigLoader::with_override
+```
+
+文件路径形成 namespace：`config/plugins/mail.toml` 是 `plugins.mail`。环境变量用双下划线映射层级：`KXED__PLUGINS__MAIL__TIMEOUT_MS`。`ConfigSection::defaults()` 位于这条链之下，是所有来源都没给值时的兜底。
+
+namespace 由第一个读取它的类型认领。另一个类型再用同一个 `NAMESPACE` 会得到 `ConfigError::NamespaceOwner`，因此 Plugin 的 namespace 要带自己的前缀，不要占用 `server`、`tasks`、`residents`、`fabric` 这类框架名字。
+
+### 错误脱敏
+
+错误消息只能包含键名与约束，不能包含取值。
+
+- 密码、token、URL、cookie key 用 `SecretString`。它的 `Debug` 与 `Display` 不泄露内容，取值必须显式 `expose_secret()`。
+- `validate()` 的消息写 `timeout_ms must be between 1 and 300000`，不写 `timeout_ms=0 is invalid`。
+- 底层解析错误由框架统一脱敏后才进入 `ConfigError`，Plugin 不要自己把 `config` crate 的原始错误 `to_string()` 拼进消息。
+
+### fail-closed
+
+三条 fail-closed 规则同时生效，且全部发生在启动期，不在请求路径上：
+
+- 未知字段：section 里出现 typed 结构没有的键，返回 `ConfigError::Section`，`Display` 输出是 `config section` 加 namespace，再加 `unknown typed field` 与反引号包住的键路径，进程不启动。拼错的配置不会被静默忽略。
+- 校验失败：`validate()` 返回 `Err` 时 `ctx.config::<T>()` 直接失败，`build` 阶段失败即拒绝启动，`start` 阶段失败即触发 rollback。
+- 类型错误：无法反序列化的取值同样在首次读取时报错。
+
+不要给非法配置写兼容回退。启动期拒绝比运行期降级更容易被发现。
+
+## 9. managed task
+
+Plugin 自己 `tokio::spawn` 出去的 task 不属于任何人，退出时不会被等待。所有后台工作都要登记进 task scope。
+
+```rust
+fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+    Box::pin(async move {
+        let stop = ctx.stop_token();
+        ctx.spawn("mail-retry", async move {
+            let mut interval = tokio::time::interval(std::time::Duration::from_secs(5));
+            loop {
+                tokio::select! {
+                    _ = stop.cancelled() => return Ok(()),
+                    _ = interval.tick() => { /* 一轮有界工作 */ }
+                }
+            }
+        })?;
+        ctx.provide(ctx.tasks()?)?;
+        Ok(())
+    })
+}
+```
+
+两种登记方式语义不同：
+
+| 入口 | 类别 | 语义 |
+|---|---|---|
+| `PluginStart::spawn` / `PluginReady::spawn` | service | 长期运行。启动期会等它跑到第一次 poll，首次 poll 就失败会让整个 boot 进入 rollback。在 drain 之前正常返回 `Ok(())` 被记为失败 `exited before plugin drain` |
+| `PluginTasks::spawn` | work | 一次性工作，正常完成不算失败。要求 admission 已激活且本 plugin ready，否则返回 `plugin {name} work requires active admission` |
+| `PluginTasks::spawn_blocking` | 阻塞 work | 在进程级有界 worker 上跑短时阻塞操作，返回 `PluginBlockingTask<T>`，本身是 `Future`。开始执行后无法抢占，操作必须自带硬上限 |
+
+`PluginTasks` 可以 clone、可以放进 state，供 HTTP handler 在运行期登记工作。这也是 `ctx.tasks()?` 存在的原因：`PluginStart` 本身在 hook 返回后就失效了。
+
+约束：每个 plugin 同时最多 1024 个未完成 managed task，task 名字最多 256 字节，超出分别返回 `reached its 1024 managed task limit` 与 `managed task name exceeds 256 bytes`。
+
+service task 必须响应 `stop_token()`。`drain` 会先 `request_stop()` 再等待，等不到就在 deadline 处 abort 并 join，超时记为 `PluginError::TaskTimeout`。
+
+## 10. health 与 readiness
+
+`ctx.health()` 返回 `PluginHealth`，可以 clone 进后台任务持续更新。
+
+| 方法 | 影响本 plugin readiness | 影响进程 admission | 可恢复 |
+|---|:---:|:---:|:---:|
+| `ready()` | 置为 ready | 全部 plugin ready 时重新打开 | 是 |
+| `not_ready_soft(reason)` | 置为 not ready | 不关闭 | 是 |
+| `not_ready(reason)` | 置为 not ready | 立即关闭 | 是 |
+| `fail(message)` | 置为 not ready | 立即关闭 | 否，终局 |
+
+依赖探测抖动用 `not_ready_soft`。`not_ready` 和 `fail` 会关闭 admission，等于把本进程移出负载轮转与放置候选集，一次数据库抖动不值得付这个代价。官方 `RedisPlugin` 的健康轮询就是先累计失败阈值再调 `not_ready_soft`。
+
+`fail` 是不可逆的：调用之后 `ready()` 不会再生效。只在确认 plugin 无法继续服务时使用。
+
+`ready` hook 返回 `Ok(())` 之后框架会自动把 plugin 置为 ready；如果此时 health 已经被标红，boot 立即进入 rollback。
+
+## 11. 用 `PluginHarness` 测试
+
+`PluginHarness` 跑的是真实的 `PluginManager`，不是模拟层：真实依赖图、真实 health、真实 task ownership、真实退出顺序。
+
+```rust
+use kxed_core::testing::PluginHarness;
+```
+
+facade 用户也可以用 `kxed::testing::PluginHarness`，需要打开 `kxed` 的 `testing` feature，两者是同一个类型。
+
+builder 面：
+
+| 方法 | 作用 |
+|---|---|
+| `config(section)` | 注入一整个 typed section，要求 `ConfigSection + Serialize` |
+| `config_override(path, value)` | 按点分路径覆盖单个键 |
+| `state(value)` | 注入 host 侧 typed state，模拟框架或其他 plugin 提供的值 |
+| `plugin(p)` / `register_all(registry)` | 注册被测 plugin 与它的依赖 |
+| `topology(ProcessTopology { clustered })` | 让读 topology 的 plugin 在测试里也能区分 N=1 与 N>1 |
+| `shutdown_timeout(duration)` | 收紧退出预算，用来断言超时行为 |
+| `boot()` | 只跑 lifecycle |
+| `boot_http(router, websocket)` | 额外应用 HTTP pipeline，返回可 `oneshot` 的 `Router` |
+
+harness 默认使用 `ConfigLoader::testing()`：environment 是 `test`，不读文件、不读 `.env`、不读进程环境变量，测试之间互不串味。它还预先提供 `ConfigRepository`、`ProcessTopology` 与 `WsRoutes` 三份 framework state，并在 boot 之后 seal 一次 WebSocket 路由表。
+
+`RunningPluginHarness` 必须显式 `shutdown()`。忘记会在 `Drop` 里 panic，消息是 `RunningPluginHarness must be shut down explicitly`。
+
+仓库的测试合同要求新增 Plugin 覆盖六件事。逐条的写法如下。
+
+### dependency
+
+```rust
+#[tokio::test]
+async fn missing_dependency_fails_before_any_hook_runs() {
+    let error = PluginHarness::new()
+        .plugin(MailPlugin)
+        .boot()
+        .await
+        .err()
+        .expect("a missing capability must fail closed");
+    assert!(error.to_string().contains("requires missing capability"));
+}
+```
+
+顺序断言用一份共享日志，在每个 hook 里记录，最后比对整个序列。`examples/plugin-lifecycle` 的测试断言的就是完整的 15 步序列。
+
+### readiness
+
+```rust
+#[tokio::test]
+async fn a_failing_probe_marks_this_plugin_not_ready_without_closing_admission() {
+    let mut running = PluginHarness::new().plugin(MailPlugin).boot().await.unwrap();
+    assert!(running.readiness().is_ready());
+    assert!(running.status::<MailPlugin>().unwrap().ready);
+
+    running.require_state::<MailProbe>().unwrap().force_failure();
+    assert!(!running.status::<MailPlugin>().unwrap().ready);
+    assert!(running.readiness().is_ready());
+    assert_eq!(
+        running.status::<MailPlugin>().unwrap().transient_reason.as_deref(),
+        Some("mail endpoint unreachable")
+    );
+
+    running.shutdown().await.unwrap();
+}
+```
+
+`PluginStatus` 有 `plugin`、`ready`、`failure_count` 与 `transient_reason` 四个字段，断言用它，不要去读日志文本。
+
+### task ownership
+
+```rust
+#[tokio::test]
+async fn shutdown_stops_and_joins_the_plugin_owned_service() {
+    let stopped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let mut running = PluginHarness::new()
+        .plugin(MailPlugin::with_stop_signal(stopped.clone()))
+        .boot()
+        .await
+        .unwrap();
+
+    running.shutdown().await.unwrap();
+    assert!(stopped.load(std::sync::atomic::Ordering::Acquire));
+}
+```
+
+证明的是 task 归 plugin 所有：退出时被停止并 join，而不是被进程退出顺手丢弃。信号用 `Drop` 里翻转的 `AtomicBool`，这样即使 task 是被 abort 的也能观察到。
+
+### resident 归属
+
+对只依赖 `kxed-core` 的 Plugin 这一条是 SKIP：Plugin 不能依赖 `kxed-resident`，因此不会拥有实体归属。需要有状态实体的应用在自己的 crate 里用 facade 的 `#[resident]` 声明，覆盖要求见 [`RESIDENT.md`](RESIDENT.md)。在测试报告里写明 SKIP 与理由，不要留空。
+
+### rollback
+
+```rust
+#[tokio::test]
+async fn a_start_failure_releases_everything_this_plugin_acquired() {
+    let released = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let error = PluginHarness::new()
+        .config_override("plugins.mail.endpoint", "")
+        .plugin(MailPlugin::with_release_signal(released.clone()))
+        .boot()
+        .await
+        .err()
+        .expect("an invalid endpoint must fail closed");
+
+    assert!(error.to_string().contains("endpoint must be"));
+    assert!(released.load(std::sync::atomic::Ordering::Acquire));
+}
+```
+
+失败的 plugin 自己也会被 drain 与 shutdown，所以它在 `start` 里已经拿到的资源必须在自己的 `drain`/`shutdown`/`Drop` 里释放。这条断言就是为了证明这一点。
+
+### shutdown
+
+```rust
+#[tokio::test]
+async fn state_is_released_and_the_lifecycle_reaches_stopped() {
+    use kxed_core::plugin::LifecyclePhase;
+
+    let mut running = PluginHarness::new().plugin(MailPlugin).boot().await.unwrap();
+    assert_eq!(running.lifecycle_phase(), LifecyclePhase::Ready);
+    running.require_state::<MailClient>().unwrap();
+
+    running.shutdown().await.unwrap();
+    assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);
+    assert!(running.state::<MailClient>().is_none());
+}
+```
+
+超时行为单独测：`shutdown_timeout(Duration::from_millis(50))` 加一个故意慢的 `drain`，断言错误文本同时包含 plugin 名与阶段名。
+
+测试禁止读源码文本、注释或函数拼写来断言实现存在。断言的对象只能是返回值、state、health、路由表、真实 HTTP 响应与退出结果。
+
+## 12. 挂进应用
+
+使用 facade 的应用：
+
+```rust
+use kxed::prelude::*;
+use kxed_plugin_mail::MailPlugin;
+
+fn build_app() -> App {
+    App::new().plugin(MailPlugin::new())
+}
+```
+
+自定义 plugin 在默认 assembly 里排在框架 plugin 之后、Mailbox 与 Transport 之前。因此 `start` 里可以读取框架已经发布的 state，注册的 HTTP transform 与 WebSocket 路由也能被 Transport 收走。
+
+不使用 facade 的应用自建 composition root：
+
+```rust
+use kxed_core::plugin::{LifecyclePhase, PluginManager};
+use kxed_core::{ConfigLoader, ProcessTopology, WsRoutes};
+use kxed_plugin_mail::MailPlugin;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let repository = ConfigLoader::new().load()?;
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository)?;
+    manager.provide(ProcessTopology::default())?;
+    manager.provide_framework_state(WsRoutes::default())?;
+    manager.register(MailPlugin::new())?;
+    manager.boot().await?;
+    assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Ready);
+
+    // 自己的 server 循环。
+
+    manager.shutdown().await?;
+    Ok(())
+}
+```
+
+自建 host 需要自己提供三份 framework state：读配置的 plugin 需要 `ConfigRepository`，读拓扑的 plugin 需要 `ProcessTopology`，注册 WebSocket 路由的 plugin 需要 `WsRoutes`。boot 之后调用 `WsRoutes::seal()` 取回 `Vec<WsRoute>`，每条包含 `path`、`handler` 与可选的 `get`，由 host 挂到自己的 server 上。
+
+HTTP pipeline 由 host 自己的 plugin 在 `ready` 里 seal，取到的 `SealedHttpPipeline` 再由 host 应用到自己的 graph：
+
+```rust
+use kxed_core::plugin::{
+    Plugin, PluginFuture, PluginReady, PublicHttpGraphs, SealedHttpPipeline,
+};
+use std::sync::{Arc, Mutex};
+
+struct HostPlugin {
+    pipeline: Arc<Mutex<Option<SealedHttpPipeline>>>,
+}
+
+impl Plugin for HostPlugin {
+    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
+        Box::pin(async move {
+            *self.pipeline.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
+            Ok(())
+        })
+    }
+}
+```
+
+```rust
+let sealed = pipeline.lock().unwrap().take().expect("sealed HTTP pipeline");
+let graphs = sealed.apply(PublicHttpGraphs::new(axum::Router::new(), None));
+let (http, websocket) = graphs.into_parts();
+```
+
+host plugin 必须排在所有注册 transform 的 plugin 之后，用 `require::<P>()` 或 `after::<P>()` 表达。每个 composition root 只能成功 seal 一次，第二次返回 `PluginError::HttpPipelineAlreadySealed`。完整可运行样例见 `tests/repo/fixtures/ws-plugin-consumer/` 与 `crates/core/tests/open_composition.rs`。
+
+## 13. 发布 checklist
+
+命名与形状：
+
+- crate 名用 `kxed-plugin-<domain>`，plugin 类型用 `<Domain>Plugin`，能力标记用 `<Domain>Capability`；
+- 配置 namespace 带自己的前缀，例如 `plugins.mail`，不占用 `server`、`tasks`、`residents`、`fabric`；
+- feature 名用小写连字符，只用于选择依赖，不用于绕过 lifecycle、不用于隐式创建外部连接；
+- 默认 feature 保持最小，外部连接只在应用显式注册对应 plugin 后创建。
+
+版本与依赖：
+
+- `kxed-core` 用 caret 约束（`"0.1"`），不写 `=0.1.0`，让应用能与 facade 统一到同一份；
+- 不把 `kxed`、`kxed-fabric` 或依赖 `kxed-fabric` 的 capability crate 放进 `[dependencies]`；
+- `kxed-core/testing` 只出现在 `[dev-dependencies]`。
+
+文档：
+
+- README 写清 typed 配置键的完整表格、默认值、上下限、提供的 state 类型与 capability、需要的依赖，以及 N>1 下的行为；
+- 每个公开类型有 rustdoc，注释只解释 WHY；
+- 声明能力边界时不宣称未实现的东西。
+
+行为：
+
+- 全部配置进 `ConfigSection` 并 fail-closed，不在运行期重载；
+- 所有后台工作走 managed task，响应 `stop_token()`；
+- `start` 获取的资源在 `drain`/`shutdown` 释放，并有 `Drop` 兜底；
+- 退出预算从 `remaining()` 与 `slice(fraction, floor)` 派生，不写死常量；
+- 依赖探测抖动用 `not_ready_soft`，不用 `not_ready` 或 `fail`。
+
+不能做：
+
+- 不用 global registry 或 `static mut` 保存 state，state 属于当前 composition root；
+- 不在 handler 热路径上扫描 plugin registry 或重新解析配置；
+- 不占用 `/healthz`、`/readyz`、`/metrics`；
+- 不吞掉 lifecycle 错误换取「启动成功」，也不用降级日志替代修复；
+- 不假设自己是进程里唯一的 plugin，也不假设注册顺序，顺序只由 `require`、`require_capability` 与 `after` 表达。
+
+发布前至少运行 `cargo test`、`cargo clippy --all-targets -- -D warnings` 与 `cargo package`，并用解包后的 archive 跑一次真实 consumer 编译，确认 `[dependencies]` 没有遗漏。

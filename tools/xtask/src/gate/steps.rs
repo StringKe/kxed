@@ -129,6 +129,8 @@ pub fn all() -> Vec<Step> {
                 "kxed-example-livewire-cluster",
                 "-p",
                 "kxed-example-livewire-custom-field",
+                "-p",
+                "kxed-example-livewire-foundation",
             ],
             None,
             DEFAULT_FEATURES,

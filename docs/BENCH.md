@@ -212,7 +212,7 @@ cargo xtask code-shape
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field -p kxed-example-livewire-foundation
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
@@ -251,7 +251,9 @@ workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-re
 
 ## 6. 当前证据
 
-证据日期 2026-09-04，绑定 commit `b852c73` 与随后提交的 `2ab493a`、`fa300a7`；以下表格的数值未在当前 HEAD 上复验，复验前不得据此计入新一轮 `PASS`。运行环境为 macOS 27.0（`Darwin 27.0.0 arm64`）、Apple M5 Max、18 逻辑核、128GiB 内存、`rustc 1.98.0 (88d9e12ae 2026-08-18)` 与 `cargo 1.98.0 (797e8a9bc 2026-08-05)`。全部命令从仓库根目录按 `CONTRIBUTING.md` 的顺序执行，release 门禁与其他门禁不并发，运行期间机器 load average 约 5（仅本机交互式应用占用）。
+当前工作树对全部门禁的状态是 `UNKNOWN`：HEAD 已经越过下表绑定的 revision，没有与当前树绑定的运行证据。重新取证的方式是按第 5 节的两个命令块依次执行，把 `benchmark-results/` 的原始输出与第 7 节的字段一起替换本节，替换前任何一行都不能被引用成新一轮 `PASS`。
+
+下表是最近一次完整取证的记录。证据日期 2026-09-04，绑定 commit `b852c73` 与随后提交的 `2ab493a`、`fa300a7`。运行环境为 macOS 27.0（`Darwin 27.0.0 arm64`）、Apple M5 Max、18 逻辑核、128GiB 内存、`rustc 1.98.0 (88d9e12ae 2026-08-18)` 与 `cargo 1.98.0 (797e8a9bc 2026-08-05)`。全部命令从仓库根目录按 `CONTRIBUTING.md` 的顺序执行，release 门禁与其他门禁不并发，运行期间机器 load average 约 5（仅本机交互式应用占用）。
 
 | 门禁 | 结果 | 证据 |
 |---|---|---|
@@ -261,7 +263,7 @@ workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-re
 | 全量 Clippy `--all-features` | `PASS` | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` 退出码 0，零 warning |
 | 全量 workspace tests `--all-features` | `PASS` | `cargo test --locked --workspace --all-targets --all-features --no-fail-fast` 退出码 0：108 个测试 binary 合计 995 passed、0 failed、0 ignored，无 `test result: FAILED` |
 | 全量 rustdoc `--all-features` | `PASS` | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps` 退出码 0，生成 `kxed/index.html` 与另外 31 个 crate 文档 |
-| 五个 example 编译 | `PASS` | `cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster` 退出码 0 |
+| example 编译 | `PASS` | `cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster` 退出码 0。该次运行只覆盖这五个 package，第 5 节命令里的 `kxed-example-livewire-custom-field` 不在其中 |
 | Livewire browser toolchain | `PASS` | `vp check` 73 个文件格式正确且 67 个文件零 warning 零 lint error；`vp test` 23 个文件 61 tests passed；`vp run bundle` 退出码 0，重跑后 `assets/runtime.js` 与 `assets/runtime.js.map` 的 SHA-256 与重跑前逐字节一致，证明提交的 bundle 就是当前 `browser/` 源码的可复现产物 |
 | plugin-stack 集成 | `PASS` | `cargo test --locked -p kxed-example-plugin-stack` 退出码 0，http 1 passed、stack 2 passed |
 | 真实进程 smoke | `PASS` | `cargo xtask default-process-smoke` 退出码 0，四项全部 `PASS`：协议 smoke、full-backend 默认值与 N=1 Fabric 与 SIGTERM 退出码 0、hello 默认 HTTP 与 SIGTERM 退出码 0、零环境进程 smoke |

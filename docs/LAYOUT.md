@@ -32,9 +32,11 @@ kxed-core <- kxed-task
 kxed-core + kxed-fabric <- kxed-event
 kxed-core + kxed-fabric <- kxed-presence
 kxed-core + kxed-fabric <- kxed-resident
+kxed-macros <- kxed-task / kxed-event / kxed-resident
 capability crates + kxed-core <- kxed
 kxed-core <- official and third-party plugins
 kxed-livewire <- kxed-livewire-sdui
+kxed-core + kxed-livewire <- kxed-plugin-livewire
 official plugins <- optional kxed facade features
 ```
 
@@ -46,6 +48,7 @@ official plugins <- optional kxed facade features
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
 - official plugin 依赖 `kxed-core` 和对应成熟生态库，不反向依赖 `kxed`；
 - `kxed-livewire` 是不依赖 `kxed-core` 的 SDUI 组件 runtime，`kxed-livewire-sdui` 在其上提供 schema 层；runtime 层不认识任何字段或布局类型，两者都不反向依赖 facade 或 Fabric；
+- `kxed-plugin-livewire` 是把这两层接进 kxed lifecycle 的官方 integration plugin，依赖 `kxed-core` 与 `kxed-livewire`，可选依赖 `kxed-livewire-sdui`、`kxed-plugin-authz` 与 `kxed-plugin-security`；跨进程投递经它自己的 `mesh` SPI 由 host 反向注入，因此它同样不反向依赖 facade 或 Fabric；
 - `kxed` 负责默认 assembly 和便利 re-export，不复制能力 crate 的实现；
 - 第三方 package 不需要把 `kxed` 加入依赖图，也不需要使用 facade feature；
 - direct assembly 与 facade 使用同一 Plugin、Task、Config 和 request pipeline contract。
@@ -80,9 +83,10 @@ plugins/                   optional facade feature 选入的官方 integration p
   seaorm/                  SeaORM PostgreSQL、MySQL、SQLite
   security/                headers、CORS、body limit、timeout、rate limit
   session/                 Tower Sessions memory 或 Redis store
-  livewire/                Server-Driven UI framework
+  livewire/                Server-Driven UI framework 与它的 kxed integration plugin
     engine/                组件 runtime、HTML 构建、wire protocol、morph、资产三层解析、browser runtime
     sdui/                  schema、字段、布局、动作、表格、详情、仪表盘、通知、面板与导航、Resource 契约、账户域、主题
+    plugin/                lifecycle、HTTP 与 WebSocket 挂载、typed config、资产路由、跨进程转发与重挂
 
 examples/                  可运行普通 backend
   hello/                   最小 HTTP application
@@ -199,6 +203,7 @@ capabilities/task/src/
   runtime/                 engine、worker、queues、dispatch、cron owner 与 graph worker
   service/                 TaskService admission、control、Cron 模板宣告与 handoff、remote execute
   adapter.rs               local/remote TaskRoute adapter
+  affinity.rs              TaskAffinity 放置亲和 key 与跨进程信封开销常量
   capacity.rs              admission 容量上限
   codec.rs                 payload encode/decode
   context.rs               TaskContext、Map/ReduceContext 与 CancellationToken
@@ -254,12 +259,11 @@ Event、Presence 和 Resident 都有独立 package API 与 lifecycle owner。它
 
 ```text
 app/                       App builder、Running、startup 与 shutdown
-assembly/                  默认 assembly：config -> Fabric -> lifecycle graph -> transport
+assembly/                  默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livewire 的 SPI
 connection/                connection 创建、wire 校验、公开 ConnCtx 与 ConnectionSink 实现
 mailbox/                   业务 dispatch registry、handler slot 与 local/remote dispatch
 map_reduce/                Mapper、MapReduce 驱动、routing 与 runtime
 plugin/                    kxed-core Plugin SPI re-export
-plugins/                   official feature re-export 与 livewire facade adapter
 protocol/                  HTTP、WebSocket、TCP、UDP codec 与 connection runtime
 runtime/                   RuntimeConfig、runtime kernel、admission 与 lifecycle owner
 tests/                     facade 行为测试
@@ -270,6 +274,7 @@ events.rs                  Event websocket frame、push 与 broadcast 适配
 jobs.rs                    Task、Dispatch 与 Resident kind 注册校验
 outbound.rs                connection outbound frame 队列与 byte permits
 outbound_datagram.rs       UDP outbound datagram 队列与 sink
+plugins.rs                 official plugin package 的 feature-gated re-export
 prelude.rs                 普通 backend 常用类型：TaskContext、JobCtx、InstanceTrigger、CronSchedule
 residents.rs               facade #[resident] 与 ResidentCtx 扩展
 serialization.rs           postcard bytes 编码 helper
@@ -293,12 +298,13 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。共同的 admissi
 | `plugins/cache` | `cache` | `kxed::plugins::cache` | Moka |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | `kxed::plugins::seaorm` | SeaORM |
+| `plugins/livewire/plugin` | `livewire` | `kxed::plugins::livewire` | `kxed-plugin-livewire`：`LivewirePlugin` lifecycle、`/_livewire` HTTP 与 WebSocket 挂载、`LivewireSection` typed config、资产路由、`mesh` 跨进程 SPI 与重挂 |
 | `plugins/livewire/engine` | `livewire` | `kxed::plugins::livewire` | SDUI 组件 runtime（`kxed-livewire`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析、browser runtime |
 | `plugins/livewire/sdui` | `livewire-sdui` | `kxed::plugins::livewire::sdui` | SDUI schema 层（`kxed-livewire-sdui`）：字段与通用层、三个编辑器字段、校验规则与提交面、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与认证表单、主题 |
 
-`plugins/livewire` 不是 integration plugin：它是 Server-Driven UI framework，由 `kxed-livewire`（组件 runtime）与 `kxed-livewire-sdui`（schema 层）两个可独立依赖的 package 组成，都不依赖 facade `kxed`，也不访问 Fabric。
+`plugins/livewire` 下有三个可独立依赖的 package。`kxed-livewire`（组件 runtime）与 `kxed-livewire-sdui`（schema 层）组成 Server-Driven UI framework，两者连 `kxed-core` 都不依赖；`kxed-plugin-livewire` 是把它们接进 kxed lifecycle 的 integration plugin，依赖 `kxed-core`。三者都不依赖 facade `kxed`，也不访问 Fabric。
 
-facade feature `livewire` 选择 runtime 层，`livewire-sdui` 隐含 `livewire` 并追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。`kxed::plugins::livewire` 提供与 direct package 相同类型的便利 re-export 和 facade mount adapter，设计合同见 [`LIVEWIRE.md`](LIVEWIRE.md)。
+facade feature `livewire` 选择 `kxed-plugin-livewire` 与它带入的 runtime 层，`livewire-sdui` 隐含 `livewire` 并打开 `kxed-plugin-livewire/sdui` 追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。`kxed::plugins::livewire` 是 `kxed-plugin-livewire` 的整体 re-export；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livewire_mesh.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVEWIRE.md`](LIVEWIRE.md)。
 
 facade convenience：
 

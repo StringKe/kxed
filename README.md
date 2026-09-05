@@ -2,22 +2,27 @@
 
 kxed 是 Rust backend framework。开发者在一份代码中编写 HTTP、WebSocket、业务 TCP、业务 UDP、Task、Cron、Event 和 Resident，构建一个 binary，并用同一套 API 运行一个或多个进程。
 
-`N=1` 就是一台普通 backend 进程。增加同一 binary 的进程只增加执行面，不改变 handler、业务类型或应用结构。成员关系、mesh、`NodeId`、steal、`tell`、`ask` 和选主属于框架内部 Fabric，不进入 `kxed::prelude`。
+`N=1` 就是一台普通 backend 进程。增加同一 binary 的进程只增加执行面，不改变 handler、业务类型或应用结构。成员关系、mesh、`NodeId`、`tell`、`ask` 和 HRW 放置属于框架内部 Fabric，不进入 `kxed::prelude`；kxed 没有全局选主，`steal` 是保留 wire kind 且没有生产者。
 
 kxed 不是分布式框架产品、CLI、代码生成器、持久消息系统或服务网格。`kxed` crate 是官方默认组合与便利 facade，不是强制依赖边界；应用也可以直接组合 capability crate、官方 plugin crate 和第三方 plugin。
 
 ## Quickstart
 
-仓库固定使用 Rust `1.98.0`。运行最小 HTTP backend：
+kxed 固定使用 Rust `1.98.0`（本仓库由 `rust-toolchain.toml` 钉住）。从空目录起一个最小 HTTP backend 需要三个文件动作。
 
-```bash
-cargo run --locked -p kxed-example-hello
-curl --fail http://127.0.0.1:8080/
-curl --fail http://127.0.0.1:8080/healthz
-curl --fail http://127.0.0.1:8080/readyz
+第一步，建 crate 并声明唯一依赖。最短路径的应用 manifest 只声明 `kxed`；Tokio、axum、serde、metrics 和官方插件都从 facade 取用，不必重复写进 `[dependencies]`：
+
+```toml
+[package]
+name = "my-backend"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+kxed = "0.1"
 ```
 
-应用代码保持普通 axum backend 的写法：
+第二步，写 `src/main.rs`。应用代码保持普通 axum backend 的写法：
 
 ```rust
 use kxed::prelude::*;
@@ -33,12 +38,37 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-最短路径的应用 manifest 只声明 `kxed`。Tokio、axum、serde、metrics 和官方插件都可以通过 facade 使用：
+第三步，零配置直接跑。默认 HTTP listener 是 `127.0.0.1:8080`，`/healthz`、`/readyz` 和 `/metrics` 由框架保留：
+
+```bash
+cargo run
+curl --fail http://127.0.0.1:8080/
+curl --fail http://127.0.0.1:8080/healthz
+curl --fail http://127.0.0.1:8080/readyz
+```
+
+同一份代码在本仓库里是 [`examples/hello`](examples/hello/README.md)，可以用 `cargo run --locked -p kxed-example-hello` 直接运行。
+
+需要官方插件时在 feature 里选入，不改 `App` 的写法：
 
 ```toml
 [dependencies]
 kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memory"] }
 ```
+
+## 下一步读什么
+
+| 我要做的事 | 读这一份 |
+|---|---|
+| 从空目录写出第一个带 HTTP、WebSocket、Task、Cron 和有状态实体的进程 | [`docs/GUIDE.md`](docs/GUIDE.md) |
+| 理解框架给了什么、边界在哪 | [`docs/MODEL.md`](docs/MODEL.md) 开发者心智模型，[`docs/SPEC.md`](docs/SPEC.md) 产品行为 |
+| 写一个 plugin（自己的或发布给别人的） | [`docs/PLUGIN.md`](docs/PLUGIN.md) |
+| 写一个 SDUI 组件（字段、列、entry、widget、主题槽位） | [`docs/LIVEWIRE-COMPONENT.md`](docs/LIVEWIRE-COMPONENT.md) |
+| 做管理界面、表格、详情页与面板骨架 | [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md) |
+| 做账号、房间这类有状态实体 | [`docs/RESIDENT.md`](docs/RESIDENT.md) |
+| 部署到多进程、容器或 Kubernetes | [`deploy/`](deploy) 与本文件「N=1、N>1 与部署 preset」 |
+
+全部文档索引见本文件末尾的「产品文档」。
 
 ## 使用便利 facade：一个 App，一套编程模型
 
@@ -55,7 +85,7 @@ kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memo
 | 表面 | 开发者 API | 核心语义 |
 |---|---|---|
 | HTTP | axum Router、extractor、middleware | 收包进程直接执行和响应 |
-| WebSocket | `Ws::recv/send/bind/join/leave/close` | 默认 HTTP upgrade，连接固定在接入进程 |
+| WebSocket | `Ws::recv/send_text/send_bytes/bind/join/leave/close`、`WsExt::send` | 默认 HTTP upgrade，连接固定在接入进程 |
 | TCP | `Tcp::recv/send/bind/join/leave/close`、`TcpFramer` | 默认 `u32le length + payload`，支持 streaming codec |
 | UDP | `Datagram`、`UdpCtx::reply/bind_addr` | 一数据报一次本机 handler，不保证交付 |
 | Task | `#[task]`、`TaskService`、Now/At/After/Cron | 唯一后台工作模型，三种 mode 与四种 trigger |
@@ -103,6 +133,14 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain
 | `seaorm-*` | `kxed::plugins::seaorm` | `SeaOrmPlugin` | SeaORM pool、startup/health probe、graceful close |
 | `livewire` | `kxed::plugins::livewire` | `LivewirePlugin` | SDUI 组件 runtime、实时 morph、Pinned 归址透明代理与重挂恢复 |
 | `livewire-sdui` | `kxed::plugins::livewire::sdui` | 同上 | 在 `livewire` 之上追加 schema 层：字段与三个编辑器、校验规则、提交面、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与认证表单、主题槽位 |
+
+`kxed` 的全部 feature 就是下面这些，默认一个都不开：
+
+- 插件选入：`security`、`session-memory`、`session-redis`、`auth`、`authz`、`cache`、`redis`、`seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`livewire`、`livewire-sdui`；
+- Redis 传输与拓扑附加项，各自隐含 `redis`：`redis-rustls`、`redis-rustls-ring`、`redis-sentinel`、`redis-replicas`、`redis-unix-sockets`；
+- 测试：`testing` 打开 `kxed::testing::PluginHarness`，只在 `[dev-dependencies]` 里选入。
+
+`authz` 隐含 `auth`，`session-redis` 隐含 `redis`，`livewire-sdui` 隐含 `livewire`。已经选入 `livewire` 时，`security` 与 `authz` 各自再打开 `kxed-plugin-livewire` 的同名 feature，把 Livewire 的 CSP 与 body limit 交叉校验、navigate 路径裁决接到这两个官方插件上；没选 `livewire` 时它们不引入任何额外依赖。
 
 HTTP plugin 按固定阶段组合一次：`Security -> Session -> Authentication -> Authorization -> ApplicationHooks`。注册冲突在启动期失败，不在每个请求上查 plugin registry。`RequestContext` 以共享 state 携带 request id、deadline、cancellation 和一次性设置的 `Identity`。当前认证面是 JWT 与 password verification，当前授权面是 Casbin domain RBAC；文档不宣称 CSRF 或 OIDC 流程。
 
@@ -194,13 +232,13 @@ Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视�
 ## Examples
 
 - [`examples/hello`](examples/hello/README.md)：最小 HTTP backend；
-- [`examples/full-backend`](examples/full-backend/README.md)：HTTP、WebSocket、TCP、UDP、即时和延时 Task、MapReduce、Cron、Event、push、broadcast 及 Security、Session、Cache、SeaORM、可选 Redis；
+- [`examples/full-backend`](examples/full-backend/README.md)：HTTP、WebSocket、TCP、UDP、即时和延时 Task、MapReduce、Cron、Event、push、broadcast、带 `tick` 与放置亲和的 `#[resident]` 游戏房间实体，及 Security、Session、Cache、SeaORM、可选 Redis；
 - [`examples/custom-tcp-framer`](examples/custom-tcp-framer/README.md)：newline-delimited 自定义业务 TCP framing；
 - [`examples/plugin-lifecycle`](examples/plugin-lifecycle/README.md)：custom Plugin、typed state、managed service/work task 和测试 harness；
 - [`examples/plugin-stack`](examples/plugin-stack/README.md)：使用 `kxed` App 并直接依赖官方 security、session、auth、authz、cache、Redis 和 SeaORM packages，可在同一 binary 中选择本机或外部资源；
-- [`examples/livewire-foundation`](examples/livewire-foundation)：官方 Livewire 底座单进程示例，覆盖字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、带筛选面板与汇总行的表格列表页，以及 Infolist 详情加 Widget 仪表盘页；
-- [`examples/livewire-custom-field`](examples/livewire-custom-field)：在 example crate 内定义框架不存在的字段类型与主题槽位，证明 SDUI 扩展点不需要改框架源码；
-- [`examples/livewire-cluster`](examples/livewire-cluster)：Livewire 在 N>1 下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂，是 `cargo xtask livewire-cluster-smoke` 的被测应用。
+- [`examples/livewire-foundation`](examples/livewire-foundation/README.md)：官方 Livewire 底座单进程示例，覆盖字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、带筛选面板与汇总行的表格列表页，以及 Infolist 详情加 Widget 仪表盘页；
+- [`examples/livewire-custom-field`](examples/livewire-custom-field/README.md)：在 example crate 内定义框架不存在的字段类型与主题槽位，证明 SDUI 扩展点不需要改框架源码；
+- [`examples/livewire-cluster`](examples/livewire-cluster/README.md)：Livewire 在 N>1 下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂，是 `cargo xtask livewire-cluster-smoke` 的被测应用。
 
 ## 部署
 
@@ -222,7 +260,7 @@ cargo xtask code-shape
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field -p kxed-example-livewire-foundation
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
@@ -245,11 +283,15 @@ KXED_N=10 ./target/release/kxed-orchestrator
 
 ## 产品文档
 
+- [`docs/GUIDE.md`](docs/GUIDE.md)：从空目录到一个跑得起来的进程，逐节加上 HTTP 路由、WebSocket、后台任务、Cron 和有状态实体；
 - [`docs/SPEC.md`](docs/SPEC.md)：产品行为和完成面；
 - [`docs/DESIGN.md`](docs/DESIGN.md)：内核、插件、协议、性能和部署设计；
 - [`docs/MODEL.md`](docs/MODEL.md)：开发者心智模型；
+- [`docs/PLUGIN.md`](docs/PLUGIN.md)：写第三方 plugin 的依赖、配置、lifecycle、路由注册与发布指南；
+- [`docs/LIVEWIRE-COMPONENT.md`](docs/LIVEWIRE-COMPONENT.md)：写自有 SDUI 字段、布局、entry、列、widget、主题槽位、样式与 browser 插件的指南；
 - [`docs/BENCH.md`](docs/BENCH.md)：容量预算、性能门槛和证据；
 - [`docs/LAYOUT.md`](docs/LAYOUT.md)：仓库所有权和依赖方向；
 - [`docs/RESIDENT.md`](docs/RESIDENT.md)：有状态实体的放置、quorum、接管门控和容错边界；
 - [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)：Server-Driven UI framework 的所有权、资产交付、Panel 与 Resource 契约、wire protocol、容量和多进程边界；
-- [`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md)：Fabric 传输边界和验证。
+- [`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md)：Fabric 传输边界和验证；
+- [`docs/REFERENCES.md`](docs/REFERENCES.md)：设计取舍引用的外部系统与论文。
