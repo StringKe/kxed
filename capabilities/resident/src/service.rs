@@ -47,6 +47,13 @@ pub struct ResidentService {
     admitting: AtomicBool,
 }
 
+impl Drop for ResidentService {
+    fn drop(&mut self) {
+        // actor 持有 table，最后一个 service 消失不会自动关掉 inbox，必须显式广播撤销与停止。
+        self.drain();
+    }
+}
+
 impl ResidentService {
     /// 构造一个独立的运行期，不接入放置：没有 `FabricHandle` 就没有集群概
     /// 念，`route()` 恒为 `Local`。直接持有 service 的测试用 `Arc::new` 自

@@ -70,7 +70,10 @@ async fn dropping_the_last_service_owner_revokes_ownership_and_stops_idle_actors
     drop(reference);
     drop(service);
 
-    assert!(ownership.is_lost(), "the dropped service still owns its resident");
+    assert!(
+        ownership.is_lost(),
+        "the dropped service still owns its resident"
+    );
     tokio::time::timeout(Duration::from_secs(1), observed.changed.notified())
         .await
         .unwrap();
@@ -93,8 +96,15 @@ fn runtime_drop_releases_an_active_actor_while_the_service_is_still_held() {
 
     drop(runtime);
 
-    assert!(ownership.is_lost(), "a cancelled actor retained ownership in its slot");
-    assert_eq!(service.active(), 0, "a cancelled actor retained its capacity");
+    assert!(
+        ownership.is_lost(),
+        "a cancelled actor retained ownership in its slot"
+    );
+    assert_eq!(
+        service.active(),
+        0,
+        "a cancelled actor retained its capacity"
+    );
 }
 
 #[test]
@@ -113,5 +123,9 @@ fn runtime_drop_releases_an_actor_cancelled_before_its_first_poll() {
 
     drop(runtime);
 
-    assert_eq!(service.active(), 0, "an unpolled actor retained its capacity");
+    assert_eq!(
+        service.active(),
+        0,
+        "an unpolled actor retained its capacity"
+    );
 }

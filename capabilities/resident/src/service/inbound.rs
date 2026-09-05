@@ -148,6 +148,10 @@ pub(crate) async fn accept_call<R: Resident>(
     call: Bytes,
     reply_limit: u32,
 ) -> ResidentCallReply {
+    // 发送方的声明可能与本机不同，必须在业务解码和冷激活前执行本机上限。
+    if call.len() > R::MAX_ENCODED_CALL_BYTES {
+        return ResidentCallReply::TooLarge;
+    }
     let call: R::Call = match wire::decode_bounded(&call) {
         Ok(call) => call,
         Err(_) => return ResidentCallReply::Codec,
@@ -237,6 +241,9 @@ pub(crate) fn accept_notify<R: Resident>(
     id: ResidentId,
     call: Bytes,
 ) -> NotifyOutcome {
+    if call.len() > R::MAX_ENCODED_CALL_BYTES {
+        return NotifyOutcome::Dropped(NotifyDropReason::Codec);
+    }
     let Ok(call) = wire::decode_bounded::<R::Call>(&call) else {
         return NotifyOutcome::Dropped(NotifyDropReason::Codec);
     };

@@ -125,11 +125,13 @@ impl ResidentService {
             key: key.clone(),
             digest,
         };
+        let mut launch = None;
         let handle = self.table.insert_if_absent(
             key.clone(),
             &digest,
             || {
                 !self.is_closed()
+                    && self.is_admitting()
                     && self.placement.still_owner(
                         &digest,
                         verified_epoch,
@@ -137,8 +139,8 @@ impl ResidentService {
                         tokio::time::Instant::now(),
                     )
             },
-            move || {
-                actor::spawn::<R>(args);
+            || {
+                launch = Some(args);
                 ResidentSlot::new(
                     inbox,
                     shutdown,
@@ -152,6 +154,9 @@ impl ResidentService {
                 )
             },
         );
+        if let Some(args) = launch {
+            actor::spawn::<R>(args);
+        }
         if claimed {
             self.table.claim_finish(&key);
         }

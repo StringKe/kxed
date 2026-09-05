@@ -16,6 +16,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::time::timeout;
 
+mod cleanup;
 mod run_loop;
 #[cfg(test)]
 mod tests;
@@ -35,8 +36,7 @@ pub(crate) enum Envelope<R: Resident> {
     },
 }
 
-/// 冷激活一个新实体所需的全部资源；由 `service.rs` 在持有分片写锁期间构造
-/// 并立即 `tokio::spawn`。
+/// 冷激活所需资源随 actor 移动；表内提交完成后才 spawn，取消清理因此不会重入分片写锁。
 pub(crate) struct ActorArgs {
     pub id: ResidentId,
     pub fence: u64,
@@ -60,7 +60,11 @@ pub(crate) struct ActorArgs {
 }
 
 pub(crate) fn spawn<R: Resident>(args: ActorArgs) {
-    tokio::spawn(run::<R>(args));
+    let cleanup = cleanup::ActorCleanup::new(&args);
+    tokio::spawn(async move {
+        let _cleanup = cleanup;
+        run::<R>(args).await;
+    });
 }
 
 enum ActivateFailure<E> {
@@ -83,9 +87,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         idle_timeout,
         state,
         metrics,
-        table,
-        key,
-        digest,
+        ..
     } = args;
 
     let stop_flag = Arc::new(AtomicBool::new(false));
@@ -113,7 +115,6 @@ async fn run<R: Resident>(args: ActorArgs) {
                 ActivateFailure::Panic => ActivateOutcome::Panic,
                 ActivateFailure::Business(_) => ActivateOutcome::Business,
             });
-            table.remove_if_fence_matches(&key, &digest, fence);
             receiver.close();
             while let Ok(envelope) = receiver.try_recv() {
                 reply_activate_failure(downcast::<R>(envelope), &failure, &metrics);
@@ -166,7 +167,6 @@ async fn run<R: Resident>(args: ActorArgs) {
         Err(_elapsed) => metrics.record_deactivate_forced(),
     }
     metrics.record_deactivate(reason);
-    table.remove_if_fence_matches(&key, &digest, fence);
     receiver.close();
     while let Ok(envelope) = receiver.try_recv() {
         drain_after_deactivate::<R>(downcast::<R>(envelope), reason, &metrics);

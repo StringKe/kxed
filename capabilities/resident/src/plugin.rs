@@ -161,10 +161,14 @@ impl Plugin for ResidentPlugin {
                 .saturating_add(ctx.slice(DRAIN_GRACE_FRACTION, DRAIN_GRACE_FLOOR))
                 .min(ctx.remaining());
             if !service.wait_drained(budget).await {
+                let remaining = service.active();
                 tracing::warn!(
-                    remaining = service.active(),
+                    remaining,
                     "resident drain budget exhausted before every entity deactivated"
                 );
+                return Err(PluginError::message(format!(
+                    "resident drain budget exhausted with {remaining} active entities"
+                )));
             }
             Ok(())
         })
