@@ -144,9 +144,8 @@ impl PresenceRuntime {
                 .await;
             match result {
                 Ok(()) => return Ok(()),
-                // 对端已经不在或在收到快照前断开：它的 presence 反正会被 evict。
-                Err(AckErr::PeerDead | AckErr::Interrupted) => return Ok(()),
-                Err(AckErr::Busy | AckErr::Overloaded) => {
+                // Empty 的 generation/revision 允许重复接纳；session 中断不证明远端旧路由已清理。
+                Err(AckErr::Busy | AckErr::Overloaded | AckErr::PeerDead | AckErr::Interrupted) => {
                     tokio::time::sleep(Duration::from_millis(2).min(remaining)).await;
                 }
                 Err(error) => {

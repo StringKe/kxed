@@ -1,4 +1,6 @@
+mod disconnect;
 mod peer;
+mod proxy;
 
 use bytes::Bytes;
 use kxed_fabric::{NodeId, Uid};

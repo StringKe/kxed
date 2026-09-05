@@ -92,15 +92,19 @@ pub struct Peer {
 
 impl Peer {
     pub async fn boot(seed: Option<String>) -> Self {
+        let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+        config.placement_quorum = 3;
+        config.seeds = seed.into_iter().collect();
+        Self::with_config(config).await
+    }
+
+    pub async fn with_config(config: FabricConfig) -> Self {
         let mailbox = Arc::new(Mailbox {
             presence: Mutex::new(Weak::new()),
             source: Mutex::new(None),
             fault: AtomicU8::new(Fault::Open as u8),
             refused: AtomicU64::new(0),
         });
-        let mut config = FabricConfig::with_ephemeral_ports().unwrap();
-        config.placement_quorum = 3;
-        config.seeds = seed.into_iter().collect();
         let fabric = FabricHandle::boot(config, mailbox.clone()).await.unwrap();
         let presence = PresenceRuntime::new(fabric.clone());
         *mailbox.presence.lock().unwrap() = Arc::downgrade(&presence);

@@ -804,6 +804,8 @@ Presence 的显式窗口通过私有 `cleanup_deadline` 转成绝对时刻，溢
 
 最终 Empty 的 FuturesUnordered 在单个目标失败后继续驱动其他发送，错误在全部目标尝试结束后统一返回。每个目标仍使用调用方的同一绝对 deadline，Busy 不会延长预算；错误集合只为失败目标分配，不创建额外后台任务。这个等待保证快照发送不会被无关对端的拒绝取消，不把 Ack 提升为路由清扫已经完成的证明。
 
+session 关闭只结算在途 Ack，不清理仍存活 member 的 canonical route。最终 Empty 把 `PeerDead` 和 `Interrupted` 纳入原期限内的重试；相同 generation/revision 的 Empty 可重复接纳，因此 Ack 丢失后的再次发送不会执行新的业务副作用。未取得 Ack 时返回错误并保持 drained 未完成，后续 drain/shutdown 可以重新同步。
+
 `Running` 在 Tokio runtime 内被 Drop 时同步关闭 admission 并 spawn 同一 async shutdown，App guard 由 manager 持有至结束。cleanup future 被 cancel 或 runtime teardown 时，manager 只执行一次逆拓扑 emergency stop，不递归 spawn。Tokio runtime 外 Drop 先逆序 drop plugin node、abort async task、标记排队 blocking task 取消并清空 state，再由 FabricKernel emergency stop；已经运行的 blocking closure 仍自行完成。该路径不能 await hook 或返回聚合错误。生产入口和测试必须使用 `App::run()` 或显式 `Running::shutdown()`，隐式 Drop 只是 fail-closed safety net。
 
 部署资产统一使用 20 秒 termination grace，比 12 秒 Plugin lifecycle 加 3 秒 Fabric deadline 多 5 秒余量；该窗口不延长或抢占运行中的 blocking closure。Kubernetes readiness 先摘流量，systemd 发送 SIGTERM；强制 kill 不提供内存 Task、timer、coordinator、result、Event 或连接通知保证。
