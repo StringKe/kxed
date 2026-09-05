@@ -5,7 +5,7 @@ use super::config::LivewireSection;
 use super::forward::LivewireAttachments;
 use super::mesh::{InstalledLivewireMesh, LivewireMesh};
 use kxed_core::plugin::{AppState, PluginResult, PluginStart};
-use kxed_core::Identity;
+use kxed_core::{Identity, ProcessTopology};
 use kxed_livewire::Viewer;
 use std::sync::Arc;
 
@@ -16,6 +16,21 @@ pub(crate) fn installed_mesh(state: &AppState) -> Arc<dyn LivewireMesh> {
         .get::<InstalledLivewireMesh>()
         .unwrap_or_else(|| Arc::new(InstalledLivewireMesh::local()))
         .inner()
+}
+
+/// N>1 却拿到本地 mesh，说明 host 漏了注入。此时 page 只在本进程可见，归属其他
+/// 进程的请求一律 NoRoute，是一次没有任何信号的静默分区，必须在 build 期拒停。
+pub(crate) fn guard_mesh_topology(state: &AppState, mesh: &dyn LivewireMesh) -> PluginResult {
+    let clustered = state
+        .get::<ProcessTopology>()
+        .is_some_and(|topology| topology.clustered);
+    if clustered && !mesh.cluster_configured() {
+        return Err(
+            "Livewire runs in a clustered process without an installed mesh: the host must provide InstalledLivewireMesh before registering LivewirePlugin"
+                .into(),
+        );
+    }
+    Ok(())
 }
 
 /// attachment 回收器：peer 离开 live 集合与 keepalive 停止（ttl 过期）

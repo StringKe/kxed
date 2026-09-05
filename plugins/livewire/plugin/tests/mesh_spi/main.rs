@@ -5,6 +5,7 @@
 mod scripted;
 
 use kxed_core::testing::PluginHarness;
+use kxed_core::ProcessTopology;
 use kxed_livewire::LivewireRuntime;
 use kxed_plugin_livewire::{LivewireForward, LivewirePlugin, MountError, Viewer};
 use scripted::{plugin, FailAfterLivewire, Neighbour, ScriptedMesh, Timeline, PINNED_TAG};
@@ -132,6 +133,64 @@ async fn forward_without_public_connections_fails_the_boot_closed() {
         ["neighbour.build"],
         "build 期拒绝必须停在任何 plugin start 之前"
     );
+}
+
+/// N>1 进程漏注入 mesh 就会拿到本地实现：page 只在本进程可见，归属其他进程的
+/// 请求全部 NoRoute，没有任何信号。build 期必须拒停而不是静默退化成单进程。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_clustered_process_without_an_installed_mesh_fails_the_boot_closed() {
+    let timeline = timeline();
+    let boot = PluginHarness::new()
+        .topology(ProcessTopology { clustered: true })
+        .plugin(Neighbour(timeline.clone()))
+        .plugin(plugin())
+        .boot()
+        .await;
+
+    let error = match boot {
+        Ok(mut running) => {
+            running.shutdown().await.ok();
+            panic!("a clustered process must not fall back to the single process mesh");
+        }
+        Err(error) => error.to_string(),
+    };
+    assert!(error.contains("InstalledLivewireMesh"), "{error}");
+    assert_eq!(
+        timeline.lock().expect("timeline").as_slice(),
+        ["neighbour.build"],
+        "build 期拒绝必须停在任何 plugin start 之前"
+    );
+}
+
+/// 同一个进程既报告 clustered 又拿到真实 mesh 时守卫不能误伤，否则 N>1 根本起不来。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_clustered_process_with_an_installed_mesh_still_boots() {
+    let mut running = PluginHarness::new()
+        .topology(ProcessTopology { clustered: true })
+        .state(ScriptedMesh::clustered().installed())
+        .plugin(plugin())
+        .boot()
+        .await
+        .expect("a clustered process with a real mesh boots");
+    running
+        .shutdown()
+        .await
+        .expect("shutdown the clustered host");
+}
+
+/// N=1 进程没有注入 mesh 是正常部署，守卫不能把它也拒停。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_single_process_without_an_installed_mesh_still_boots() {
+    let mut running = PluginHarness::new()
+        .topology(ProcessTopology { clustered: false })
+        .plugin(plugin())
+        .boot()
+        .await
+        .expect("a single process without a mesh boots");
+    running
+        .shutdown()
+        .await
+        .expect("shutdown the single process host");
 }
 
 /// rollback 证据：Livewire 已经完成 start 之后邻居失败，它必须被回收到排干状态，

@@ -15,6 +15,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::watch;
 
+#[cfg(test)]
+mod tests;
+
 /// plugin 声明的槽位与两个容量分属两个 crate，这里把它们绑在编译期。plugin 侧
 /// 的 fail-closed 校验只有在容量与传输层逐字相等时才既不放行超帧也不误拒合法帧。
 pub(crate) const SESSION_KIND: u16 = MESH_WIRE_KIND;
@@ -116,8 +119,8 @@ impl LivewireMesh for FabricLivewireMesh {
     }
 }
 
-/// 接入进程只按「能不能重发」与「对端到底跑没跑」分流，因此限流、过载与 handler
-/// 报错在这里合成 `Busy`：三者都表示这一跳没成且重发是安全的。
+/// handler 报错在这里和限流、过载一起收成 `Busy`：接入进程对这一类只记 metric 并
+/// 回 503，不自动重投，owner 的内部错误因此既不改变分流也不穿到浏览器。
 fn ask_error(error: AskErr) -> MeshAskError {
     match error {
         AskErr::Busy | AskErr::Overloaded | AskErr::Handler(_) => MeshAskError::Busy,

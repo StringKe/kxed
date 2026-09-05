@@ -61,7 +61,10 @@ pub use metrics::idle_metrics;
 pub use notify::LivewireFanout;
 
 pub(crate) use assembly::viewer;
-use assembly::{installed_mesh, spawn_attach_reaper, validate_cross_limits, validate_endpoint};
+use assembly::{
+    guard_mesh_topology, installed_mesh, spawn_attach_reaper, validate_cross_limits,
+    validate_endpoint,
+};
 use errors::{mount_error_response, reject_app_error, runtime_app_error, runtime_error_response};
 
 const DEFAULT_ENDPOINT: &str = "/_livewire";
@@ -157,6 +160,7 @@ impl Plugin for LivewirePlugin {
         // LivewireForward 与 http::router，晚一步两者都拿不到。
         assets::install(&mut self.layout, section.assets())?;
         let mesh = installed_mesh(&ctx.app_state());
+        guard_mesh_topology(&ctx.app_state(), mesh.as_ref())?;
         let clustered = mesh.cluster_configured();
         let forward = section.forward().enabled.resolve(clustered);
         if forward && !mesh.accepts_public_connections() {
