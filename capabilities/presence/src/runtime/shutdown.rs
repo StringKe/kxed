@@ -104,10 +104,20 @@ impl PresenceRuntime {
             .filter(|peer| *peer != local)
             .map(|peer| self.send_final_empty_to_peer(peer, payload.clone(), deadline))
             .collect::<FuturesUnordered<_>>();
+        let mut errors = Vec::new();
         while let Some(result) = sends.next().await {
-            result?;
+            // 一个对端永久拒绝，不能取消其他对端仍在原预算内的快照发送和重试。
+            if let Err(error) = result {
+                errors.push(error);
+            }
         }
-        Ok(())
+        match errors.len() {
+            0 => Ok(()),
+            1 => Err(errors.pop().expect("one Presence peer error")),
+            _ => Err(PresenceShutdownError::Multiple(
+                errors.into_iter().map(|error| error.to_string()).collect(),
+            )),
+        }
     }
 
     async fn send_final_empty_to_peer(

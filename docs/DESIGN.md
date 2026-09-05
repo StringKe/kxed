@@ -802,6 +802,8 @@ Presence 的 drain 与 shutdown 各取 `min(lifecycle 剩余预算, 1s)`，持�
 
 Presence 的显式窗口通过私有 `cleanup_deadline` 转成绝对时刻，溢出时取 Tokio duration timer 的远期 deadline。shutdown 用独立的 async mutex 串行持有清理所有权；该锁与 lifecycle 锁等待都使用原 deadline，不重置预算。它不在等待 reconcile JoinHandle 时持有 lifecycle 锁，避免阻止正在完成的 reconcile 退出。等待被取消时，task guard 先 abort 并把 handle 放回 runtime，再释放 shutdown 所有权；下一调用方因此仍能 join。正常完成和超时 abort 后都消费实际 JoinHandle，managed runtime 的任务继续由 PluginManager 拥有。
 
+最终 Empty 的 FuturesUnordered 在单个目标失败后继续驱动其他发送，错误在全部目标尝试结束后统一返回。每个目标仍使用调用方的同一绝对 deadline，Busy 不会延长预算；错误集合只为失败目标分配，不创建额外后台任务。这个等待保证快照发送不会被无关对端的拒绝取消，不把 Ack 提升为路由清扫已经完成的证明。
+
 `Running` 在 Tokio runtime 内被 Drop 时同步关闭 admission 并 spawn 同一 async shutdown，App guard 由 manager 持有至结束。cleanup future 被 cancel 或 runtime teardown 时，manager 只执行一次逆拓扑 emergency stop，不递归 spawn。Tokio runtime 外 Drop 先逆序 drop plugin node、abort async task、标记排队 blocking task 取消并清空 state，再由 FabricKernel emergency stop；已经运行的 blocking closure 仍自行完成。该路径不能 await hook 或返回聚合错误。生产入口和测试必须使用 `App::run()` 或显式 `Running::shutdown()`，隐式 Drop 只是 fail-closed safety net。
 
 部署资产统一使用 20 秒 termination grace，比 12 秒 Plugin lifecycle 加 3 秒 Fabric deadline 多 5 秒余量；该窗口不延长或抢占运行中的 blocking closure。Kubernetes readiness 先摘流量，systemd 发送 SIGTERM；强制 kill 不提供内存 Task、timer、coordinator、result、Event 或连接通知保证。

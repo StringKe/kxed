@@ -711,6 +711,8 @@ Presence 的 drain 与 shutdown 各取 `min(lifecycle 剩余预算, 1s)`：即�
 
 standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调用方取消等待时，runtime 请求 abort 并保留 JoinHandle；后续 shutdown 必须等待实际析构，并发 shutdown 不得因另一个调用方持有 handle 而提前报告成功。显式退出窗口包含 shutdown 所有权和 lifecycle 锁的等待，超时返回 `PresenceShutdownError::Timeout`。超大窗口按 Tokio duration timer 的远期 deadline 执行清理，不在关闭前因时间加法 panic。managed runtime 的任务仍由其注册者等待，默认 assembly 使用 PluginManager 的 managed task ownership。
 
+最终 Empty snapshot 对各目标独立尝试，一个对端的永久拒绝不能取消其他对端仍在期限内的发送和 Busy 重试。全部目标共用原 deadline，尝试结束后再返回错误；单个错误保留原类型，多个错误使用 `PresenceShutdownError::Multiple`。Ack 只确认待清扫状态接纳，远端旧路由的删除仍遵守 Presence reconcile 的分批清扫合同。
+
 显式 `Running::shutdown()` 和 `App::run()` 是可等待、可报告错误的完整退出合同。`Running` 在 Tokio runtime 内被 Drop 时会启动同一 async shutdown；cleanup future 被 cancel 或 runtime 正在销毁时转入逆拓扑同步 emergency stop。Tokio runtime 外 Drop 直接关闭 admission、abort async task、标记排队 blocking task 取消、关闭 Transport/Fabric 并释放 App state；已经运行的 blocking closure 仍自行完成。该路径无法等待 hook 或返回聚合错误。因此服务进程和测试不得用隐式 Drop 代替显式退出。
 
 启动中任何配置、listener 或 route 错误都执行资源清理并释放单 App slot。EC2 systemd、Docker Compose 和 Kubernetes 示例提供 20 秒进程终止窗口。部署层必须先从 readiness 流量池移除进程，再发送终止信号。

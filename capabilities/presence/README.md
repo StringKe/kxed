@@ -38,6 +38,8 @@ composition root 负责 Fabric 的创建和最终关闭；`PresencePlugin` 负�
 
 显式 `drain_with_timeout` 和 `shutdown_with_timeout` 的窗口覆盖锁等待、路由撤销和任务退出等待。锁等待超时返回 `PresenceShutdownError::Timeout`。无法表示的超大窗口沿用 Tokio duration timer 的远期 deadline，仍执行清理。取得清理所有权后，task 等待到期会请求取消，并继续等待其 future 析构。
 
+某个对端永久拒绝最终 Empty snapshot，不会取消其他对端仍在原期限内的发送和 Busy 重试。各目标尝试结束后返回收集到的错误；单个错误保留原类型，多个错误汇总为 `PresenceShutdownError::Multiple`。Empty 的 Ack 表示待清扫状态已接纳，旧路由仍由远端 reconcile task 分批删除。
+
 `ConnMap::wire_drops()` 报告同一个 uid 上因为 wire 无法表示该帧而被单独跳过的 sink 次数。跳过是按 sink 降级：其余 sink 与跨节点扇出照常投递，调用方仍收到该 wire 的错误。
 
 API 文档：https://docs.rs/kxed-presence
