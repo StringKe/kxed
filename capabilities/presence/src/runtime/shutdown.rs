@@ -2,16 +2,18 @@ use super::*;
 
 impl PresenceRuntime {
     pub async fn drain(&self) -> Result<(), PresenceShutdownError> {
-        self.drain_until(TokioInstant::now() + SHUTDOWN_LIMIT).await
+        self.drain_with_timeout(SHUTDOWN_LIMIT).await
     }
 
     pub async fn drain_with_timeout(&self, timeout: Duration) -> Result<(), PresenceShutdownError> {
-        self.drain_until(TokioInstant::now() + timeout).await
+        self.drain_until(cleanup_deadline(timeout)).await
     }
 
     async fn drain_until(&self, deadline: TokioInstant) -> Result<(), PresenceShutdownError> {
         self.begin_shutdown();
-        let _lifecycle = self.lifecycle.lock().await;
+        let _lifecycle = tokio::time::timeout_at(deadline, self.lifecycle.lock())
+            .await
+            .map_err(|_| PresenceShutdownError::Timeout)?;
         if self.drained.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -154,8 +156,16 @@ impl PresenceRuntime {
         &self,
         timeout: Duration,
     ) -> Result<(), PresenceShutdownError> {
-        let deadline = TokioInstant::now() + timeout;
-        let task = self.task.lock().take().map(AbortOnDropPresenceTask::new);
+        let deadline = cleanup_deadline(timeout);
+        // 取走 handle 的调用方完成或归还它之前，后继 shutdown 不能把空槽当成已经退出。
+        let _owner = tokio::time::timeout_at(deadline, self.shutdown_owner.lock())
+            .await
+            .map_err(|_| PresenceShutdownError::Timeout)?;
+        let task = self
+            .task
+            .lock()
+            .take()
+            .map(|task| AbortOnDropPresenceTask::new(task, &self.task));
         let drain = self.drain_until(deadline).await;
         let task = match task {
             Some(task) => task.finish(deadline).await,
@@ -174,13 +184,17 @@ impl PresenceRuntime {
     }
 }
 
-struct AbortOnDropPresenceTask {
+struct AbortOnDropPresenceTask<'a> {
     task: Option<JoinHandle<()>>,
+    owner: &'a Mutex<Option<JoinHandle<()>>>,
 }
 
-impl AbortOnDropPresenceTask {
-    fn new(task: JoinHandle<()>) -> Self {
-        Self { task: Some(task) }
+impl<'a> AbortOnDropPresenceTask<'a> {
+    fn new(task: JoinHandle<()>, owner: &'a Mutex<Option<JoinHandle<()>>>) -> Self {
+        Self {
+            task: Some(task),
+            owner,
+        }
     }
 
     async fn finish(mut self, deadline: TokioInstant) -> Result<(), PresenceShutdownError> {
@@ -209,12 +223,21 @@ impl AbortOnDropPresenceTask {
     }
 }
 
-impl Drop for AbortOnDropPresenceTask {
+impl Drop for AbortOnDropPresenceTask<'_> {
     fn drop(&mut self) {
-        if let Some(task) = &self.task {
+        if let Some(task) = self.task.take() {
             task.abort();
+            // abort 只是请求取消，handle 必须留给后续 shutdown 等待实际析构。
+            *self.owner.lock() = Some(task);
         }
     }
+}
+
+fn cleanup_deadline(timeout: Duration) -> TokioInstant {
+    TokioInstant::now().checked_add(timeout).unwrap_or_else(|| {
+        // 超大窗口复用 Tokio duration timer 的远期 deadline，不能在实际清理前 panic。
+        tokio::time::sleep(timeout).deadline()
+    })
 }
 
 impl Drop for PresenceRuntime {

@@ -34,6 +34,10 @@ plugins.shutdown().await?;
 
 composition root 负责 Fabric 的创建和最终关闭；`PresencePlugin` 负责 Presence runtime、reconcile task、drain 和 shutdown。drain 与 shutdown 各取 `min(lifecycle 剩余预算, 1s)`，持续 Busy 的对端不能吃掉整个退出预算。
 
+`PresenceRuntime::new` 创建的 standalone runtime 自己持有 reconcile task。`shutdown` 等待它实际退出；等待被取消后，runtime 保留已请求 abort 的 JoinHandle，后续 shutdown 继续等待析构。并发 shutdown 共享同一个清理所有者，不能把另一个调用方暂时取走的 handle 当成任务已经结束。`managed` 的 reconcile task 由调用 `run` 的注册者拥有，`PresencePlugin` 通过 PluginManager 管理和等待该任务。
+
+显式 `drain_with_timeout` 和 `shutdown_with_timeout` 的窗口覆盖锁等待、路由撤销和任务退出等待。锁等待超时返回 `PresenceShutdownError::Timeout`。无法表示的超大窗口沿用 Tokio duration timer 的远期 deadline，仍执行清理。取得清理所有权后，task 等待到期会请求取消，并继续等待其 future 析构。
+
 `ConnMap::wire_drops()` 报告同一个 uid 上因为 wire 无法表示该帧而被单独跳过的 sink 次数。跳过是按 sink 降级：其余 sink 与跨节点扇出照常投递，调用方仍收到该 wire 的错误。
 
 API 文档：https://docs.rs/kxed-presence

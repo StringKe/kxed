@@ -19,7 +19,7 @@ pub(super) const OWNER_SWEEP_BATCH: usize = 256;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum PresenceShutdownError {
-    #[error("presence reconciliation did not stop within 1s")]
+    #[error("presence cleanup deadline elapsed")]
     Timeout,
     #[error("presence reconciliation failed: {0}")]
     Task(String),

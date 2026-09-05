@@ -800,6 +800,8 @@ Fabric task registry 使用重复 drain，处理 accept/mesh 在观察 shutdown 
 
 Presence 的 drain 与 shutdown 各取 `min(lifecycle 剩余预算, 1s)`，持续 Busy 的对端不能吃掉 12 秒全局预算。它先分片清空本机连接 sink，再对 canonical local route 逐项执行 `encode -> apply Evict -> tell`；每 256 项检查同一个绝对 deadline 并让出 executor，不排序 uid，也不累积第二份 Evict payload 列表。单帧被拒绝时最终 Empty snapshot 负责修复，Empty 必须在剩余 deadline 内取得 mailbox Ack。`kind_is_accepted` 与 Mailbox admission 都把 `KIND_PRESENCE_PUT/EVICT/SYNC` 视为状态同步而非新工作：本机 admission 关闭或 Mailbox 已 drain 后仍同步应用到路由表，所以同时退出的对端不会把彼此的 Empty 拒成 Busy。emergency stop 直接清表，不承诺发送 Evict。
 
+Presence 的显式窗口通过私有 `cleanup_deadline` 转成绝对时刻，溢出时取 Tokio duration timer 的远期 deadline。shutdown 用独立的 async mutex 串行持有清理所有权；该锁与 lifecycle 锁等待都使用原 deadline，不重置预算。它不在等待 reconcile JoinHandle 时持有 lifecycle 锁，避免阻止正在完成的 reconcile 退出。等待被取消时，task guard 先 abort 并把 handle 放回 runtime，再释放 shutdown 所有权；下一调用方因此仍能 join。正常完成和超时 abort 后都消费实际 JoinHandle，managed runtime 的任务继续由 PluginManager 拥有。
+
 `Running` 在 Tokio runtime 内被 Drop 时同步关闭 admission 并 spawn 同一 async shutdown，App guard 由 manager 持有至结束。cleanup future 被 cancel 或 runtime teardown 时，manager 只执行一次逆拓扑 emergency stop，不递归 spawn。Tokio runtime 外 Drop 先逆序 drop plugin node、abort async task、标记排队 blocking task 取消并清空 state，再由 FabricKernel emergency stop；已经运行的 blocking closure 仍自行完成。该路径不能 await hook 或返回聚合错误。生产入口和测试必须使用 `App::run()` 或显式 `Running::shutdown()`，隐式 Drop 只是 fail-closed safety net。
 
 部署资产统一使用 20 秒 termination grace，比 12 秒 Plugin lifecycle 加 3 秒 Fabric deadline 多 5 秒余量；该窗口不延长或抢占运行中的 blocking closure。Kubernetes readiness 先摘流量，systemd 发送 SIGTERM；强制 kill 不提供内存 Task、timer、coordinator、result、Event 或连接通知保证。

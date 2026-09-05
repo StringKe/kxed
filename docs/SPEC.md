@@ -709,6 +709,8 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 
 Presence 的 drain 与 shutdown 各取 `min(lifecycle 剩余预算, 1s)`：即使对端持续 Busy，Presence 也不能吃掉 12 秒全局退出预算。它在该窗口内流式发布本机 Evict，不按 uid 排序，也不缓存全部编码 payload；每 256 项检查 deadline 并让出 executor，随后以 AckBatch 确认最终 Empty snapshot。这样退出内存峰值只包含 canonical route 的 O(1) `Bytes` key snapshot 和单个编码 frame，不再额外复制全部 uid payload。Presence 的 Put/Evict/Sync 是集群状态同步而不是新工作：admission 已关闭或 Mailbox 已 drain 的进程仍在 reader 内同步应用它们，因此多个进程同时收到 SIGTERM 时，对端的最终 Empty snapshot 仍能取得 Ack，退出不会因为对端也在退出而报错。
 
+standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调用方取消等待时，runtime 请求 abort 并保留 JoinHandle；后续 shutdown 必须等待实际析构，并发 shutdown 不得因另一个调用方持有 handle 而提前报告成功。显式退出窗口包含 shutdown 所有权和 lifecycle 锁的等待，超时返回 `PresenceShutdownError::Timeout`。超大窗口按 Tokio duration timer 的远期 deadline 执行清理，不在关闭前因时间加法 panic。managed runtime 的任务仍由其注册者等待，默认 assembly 使用 PluginManager 的 managed task ownership。
+
 显式 `Running::shutdown()` 和 `App::run()` 是可等待、可报告错误的完整退出合同。`Running` 在 Tokio runtime 内被 Drop 时会启动同一 async shutdown；cleanup future 被 cancel 或 runtime 正在销毁时转入逆拓扑同步 emergency stop。Tokio runtime 外 Drop 直接关闭 admission、abort async task、标记排队 blocking task 取消、关闭 Transport/Fabric 并释放 App state；已经运行的 blocking closure 仍自行完成。该路径无法等待 hook 或返回聚合错误。因此服务进程和测试不得用隐式 Drop 代替显式退出。
 
 启动中任何配置、listener 或 route 错误都执行资源清理并释放单 App slot。EC2 systemd、Docker Compose 和 Kubernetes 示例提供 20 秒进程终止窗口。部署层必须先从 readiness 流量池移除进程，再发送终止信号。
