@@ -1,5 +1,6 @@
 import { KxedHooks } from '../extensions'
-import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedHookHandler, KxedHookOptions, KxedPlugin, KxedResult } from '../protocol'
+import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedFieldState, KxedHookHandler, KxedHookOptions, KxedPlugin } from '../extensions'
+import type { KxedResult } from '../protocol'
 import { KxedRequests, type KxedRequestHost } from './requests'
 
 export interface KxedClientHost extends KxedRequestHost {
@@ -14,6 +15,7 @@ export class KxedClient implements KxedBrowser {
   constructor(
     private readonly host: KxedClientHost,
     private readonly hooks: KxedHooks,
+    readonly fields: KxedFieldState,
   ) {
     this.request = new KxedRequests(host, hooks)
   }

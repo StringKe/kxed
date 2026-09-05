@@ -1,4 +1,5 @@
-use crate::table::query::{SortDirection, TableQuery};
+use super::support::Render;
+use crate::table::query::{SortDirection, TableGroup, TableQuery};
 use crate::table::records::{
     MemoryRecords, Record, RecordError, RecordFuture, RecordPage, RecordSource,
 };
@@ -215,4 +216,110 @@ async fn page_and_sort_links_carry_the_whole_query() {
     assert_eq!(revisited.query().page(), 3);
     assert_eq!(revisited.query().per_page(), 2);
     assert_eq!(revisited.page_url(1), "/users");
+}
+
+#[tokio::test]
+async fn changing_the_query_invalidates_the_selection() {
+    let mut table = users();
+    table.from_location("/users", None);
+    table.load().await;
+    let before = Render::new(json!({"$table": {"users": {"selected": ["1", "2"]}}}));
+    assert_eq!(table.selected(&before.ctx()), vec!["1", "2"]);
+
+    let search = table.field_target("search");
+    let outcome = table.handle_event(&update(&search, json!("row"))).await;
+    assert_eq!(outcome, TableEvent::Reload);
+    assert!(table.selection_is_stale());
+    assert!(table.selected(&before.ctx()).is_empty());
+
+    let selected = table.field_target(KEY_SELECTED);
+    assert_eq!(
+        table.apply_event(&update(&selected, json!(["3"]))),
+        TableEvent::Unchanged
+    );
+    let after = Render::new(json!({"$table": {"users": {"selected": ["3"]}}}));
+    assert!(!table.selection_is_stale());
+    assert_eq!(table.selected(&after.ctx()), vec!["3"]);
+}
+
+#[tokio::test]
+async fn a_table_can_keep_its_selection_across_queries() {
+    let mut table = users().keep_selection_on_reload();
+    table.from_location("/users", None);
+    let render = Render::new(json!({"$table": {"users": {"selected": ["1"]}}}));
+    let search = table.field_target("search");
+    assert_eq!(
+        table.handle_event(&update(&search, json!("row"))).await,
+        TableEvent::Reload
+    );
+    assert!(!table.selection_is_stale());
+    assert_eq!(table.selected(&render.ctx()), vec!["1"]);
+}
+
+#[tokio::test]
+async fn toggling_a_column_is_applied_without_a_reload() {
+    let mut table = users();
+    table.from_location("/users", None);
+    let columns = table.columns_target();
+    assert_eq!(columns, "field:$table.users.cols");
+
+    let outcome = table.apply_event(&update(&columns, json!(["name", "status"])));
+    assert_eq!(outcome, TableEvent::Unchanged);
+    assert!(outcome.is_applied());
+    assert!(table.query().column_visible("name", true));
+    assert!(!table.query().column_visible("email", false));
+    assert!(!table.selection_is_stale());
+    assert!(table.page_url(1).contains("users_cols=name%2Cstatus"));
+}
+
+#[tokio::test]
+async fn grouping_and_column_search_move_the_query_and_reset_the_page() {
+    let mut table = users();
+    table.from_location("/users", Some("users_page=3"));
+    let group = table.group_target();
+    let direction = table.group_direction_target();
+    let column_search = table.column_search_target("name");
+    assert_eq!(column_search, "field:$table.users.s_name");
+
+    assert_eq!(
+        table.apply_event(&update(&group, json!("status"))),
+        TableEvent::Reload
+    );
+    assert_eq!(
+        table.query().group().map(TableGroup::column),
+        Some("status")
+    );
+    assert_eq!(table.query().page(), 1);
+
+    table.apply_event(&update(&direction, json!("desc")));
+    assert_eq!(
+        table.query().group().map(TableGroup::direction),
+        Some(SortDirection::Descending)
+    );
+
+    table.apply_event(&update(&column_search, json!("row 5")));
+    assert_eq!(table.query().column_search("name"), Some("row 5"));
+    table.apply_event(&update(&group, json!("")));
+    assert_eq!(table.query().group(), None);
+}
+
+#[tokio::test]
+async fn wire_filter_values_take_the_shape_of_the_defaults() {
+    let mut table = TableState::new("users", Arc::new(MemoryRecords::new(rows()))).with_defaults(
+        TableQuery::new()
+            .with_filter("archived", json!(false))
+            .with_filter("ids", json!([0])),
+    );
+    table.from_location("/users", None);
+    let archived = table.filter_target("archived");
+    let ids = table.filter_target("ids");
+
+    table.apply_event(&update(&archived, json!("true")));
+    assert_eq!(table.query().filter("archived"), Some(&json!(true)));
+
+    table.apply_event(&update(&ids, json!(["3", "4"])));
+    assert_eq!(table.query().filter("ids"), Some(&json!([3, 4])));
+
+    table.apply_event(&update(&archived, json!("")));
+    assert_eq!(table.query().filter("archived"), None);
 }

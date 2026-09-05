@@ -280,50 +280,6 @@
   font-size: 1rem;
 }
 
-.kxed-button-primary {
-  background: var(--kxed-primary);
-  color: var(--kxed-primary-fg);
-}
-
-.kxed-button-gray {
-  background: var(--kxed-subtle);
-  color: var(--kxed-text);
-}
-
-.kxed-button-danger {
-  background: var(--kxed-danger);
-  color: #fff;
-}
-
-.kxed-button-success {
-  background: var(--kxed-success);
-  color: #052e16;
-}
-
-.kxed-button-warning {
-  background: var(--kxed-warning);
-  color: #1c1003;
-}
-
-.kxed-button-outlined {
-  background: transparent;
-  border-color: currentColor;
-}
-
-.kxed-button-ghost {
-  background: transparent;
-}
-
-.kxed-button-outlined.kxed-button-primary,
-.kxed-button-ghost.kxed-button-primary {
-  color: var(--kxed-primary);
-}
-
-.kxed-button-outlined.kxed-button-danger,
-.kxed-button-ghost.kxed-button-danger {
-  color: var(--kxed-danger);
-}
-
 .kxed-link {
   color: var(--kxed-primary);
   font-weight: 600;

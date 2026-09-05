@@ -36,7 +36,8 @@ impl InfolistEntry for ListEntry {
     }
 
     fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
-        let items = items(prepared.value());
+        let resolved = prepared.resolved();
+        let items = items(resolved.as_deref());
         if items.is_empty() {
             return prepared.placeholder();
         }

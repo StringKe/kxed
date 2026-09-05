@@ -1,0 +1,162 @@
+//! 字段通用外壳：`Field` 承载所有字段共用的 chrome 状态，`FieldChrome` 决定排版形态。
+
+mod slots;
+mod state;
+#[cfg(test)]
+mod tests;
+
+pub use slots::{ColumnSpan, FieldSlots};
+
+use super::dehydrate::Dehydrate;
+use super::validation::Rule;
+use super::{Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding};
+use crate::{Assets, Html, HtmlAttributes};
+use std::collections::BTreeMap;
+
+/// 字段外壳的排版形态，传给 `PreparedField::wrap` 决定 label 与控件的相对位置。
+/// `Input` 额外套一层 kxed-input-wrap 以承载 prefix 与 suffix，`Boolean` 把 label 放在控件之后。
+#[derive(Clone, Copy)]
+pub enum FieldChrome {
+    Input,
+    Boolean,
+    Group,
+}
+
+/// 批量 validator 与 dehydrator 的取值入口：它们要读的是通用层而不是某个具体字段类型。
+/// `field_builders!` 为每个字段自动实现，因此自定义字段不必手写。
+pub trait AsField {
+    fn as_field(&self) -> &Field;
+}
+
+impl AsField for Field {
+    fn as_field(&self) -> &Field {
+        self
+    }
+}
+
+/// 字段的通用 chrome 载体，本身不是字段：它只持有 label、helper、校验、live 绑定与
+/// 可见性这类所有字段共用的状态，控件 HTML 由持有它的组件自己渲染。
+/// 自定义字段把它作为名为 `field` 的成员，再用 `field_builders!` 生成链式 builder。
+#[derive(Clone)]
+#[non_exhaustive]
+pub struct Field {
+    pub name: Closure<String>,
+    pub state: Option<String>,
+    pub label: Option<Closure<String>>,
+    pub hidden_label: Closure<bool>,
+    pub helper_text: Option<Closure<String>>,
+    pub hint: Option<Closure<String>>,
+    pub error: Option<Closure<String>>,
+    pub tooltip: Option<Closure<String>>,
+    pub attributes: HtmlAttributes,
+    pub extra_classes: Vec<Closure<String>>,
+    pub extra_attributes: Vec<(Closure<String>, Closure<String>)>,
+    pub extra_input_attributes: Vec<(Closure<String>, Closure<String>)>,
+    pub required: Closure<bool>,
+    /// 星号与 required 属性分离：全员必填的表单可以关掉星号，可选字段也能单独加提示。
+    /// `None` 表示跟随解析后的必填状态。
+    pub mark_as_required: Option<Closure<bool>>,
+    pub disabled: Closure<bool>,
+    pub readonly: Closure<bool>,
+    pub autofocus: Closure<bool>,
+    pub placeholder: Option<Closure<String>>,
+    pub prefix: Option<Closure<Html>>,
+    pub suffix: Option<Closure<Html>>,
+    pub live: Option<LiveBinding>,
+    pub debounce: Closure<u64>,
+    pub inline: Closure<bool>,
+    pub wrapper_data: Closure<String>,
+    pub visible: Closure<bool>,
+    pub alpine: Vec<(Closure<String>, Closure<String>)>,
+    /// 敏感字段不进 store 快照也不带 restore 标记：一次重挂就会把明文写进 DOM，
+    /// 再经浏览器脏值回传灌回 field_store。
+    pub sensitive: bool,
+    pub assets: Assets,
+    pub rules: Vec<Rule>,
+    pub validation_attribute: Option<Closure<String>>,
+    pub validation_messages: BTreeMap<&'static str, Closure<String>>,
+    pub dehydrate: Dehydrate,
+    /// 展示格式化：`bind` 取到值之后应用，值来自 store 还是 default 都生效。
+    pub format_state: Option<Closure<String>>,
+    pub after_state_hydrated: Option<Closure<String>>,
+    pub slots: FieldSlots,
+    pub column_span: ColumnSpan,
+    pub copyable: Closure<bool>,
+    pub copy_label: Closure<String>,
+}
+
+impl Field {
+    /// 外部唯一的构造入口：`kind` 决定控件默认 class，
+    /// `ElementKind::input_control` 声明的槽位会先叠加 `ElementKind::INPUT` 基类。
+    pub fn new(name: impl IntoClosure<String>, kind: ElementKind) -> Self {
+        let base = kind.has_input_base().then_some(ElementKind::INPUT);
+        Self {
+            name: name.into_closure(),
+            state: None,
+            label: None,
+            hidden_label: Closure::value(false),
+            helper_text: None,
+            hint: None,
+            error: None,
+            tooltip: None,
+            attributes: base
+                .into_iter()
+                .chain([kind])
+                .fold(HtmlAttributes::new(), |attributes, kind| {
+                    attributes.class(kind.default_classes())
+                }),
+            extra_classes: Vec::new(),
+            extra_attributes: Vec::new(),
+            extra_input_attributes: Vec::new(),
+            required: Closure::value(false),
+            mark_as_required: None,
+            disabled: Closure::value(false),
+            readonly: Closure::value(false),
+            autofocus: Closure::value(false),
+            placeholder: None,
+            prefix: None,
+            suffix: None,
+            live: None,
+            debounce: Closure::value(150),
+            inline: Closure::value(false),
+            wrapper_data: Closure::value("{}".to_string()),
+            visible: Closure::value(true),
+            alpine: Vec::new(),
+            sensitive: false,
+            assets: Assets::default(),
+            rules: Vec::new(),
+            validation_attribute: None,
+            validation_messages: BTreeMap::new(),
+            dehydrate: Dehydrate::default(),
+            format_state: None,
+            after_state_hydrated: None,
+            slots: FieldSlots::default(),
+            column_span: ColumnSpan::default(),
+            copyable: Closure::value(false),
+            copy_label: Closure::value("Copy".to_string()),
+        }
+    }
+
+    /// 校验与错误文案里字段的称呼：`validation_attribute` 优先，其次 label，最后字段名。
+    pub fn attribute_name(&self, ctx: &ClosureCtx<'_>) -> String {
+        self.validation_attribute
+            .as_ref()
+            .or(self.label.as_ref())
+            .map(|closure| closure.get(ctx))
+            .filter(|text| !text.is_empty())
+            .unwrap_or_else(|| self.name.get(ctx))
+    }
+
+    /// 解析后的必填状态：`required` 与任何隐含必填的规则任一成立即为真。
+    pub fn is_required(&self, ctx: &ClosureCtx<'_>) -> bool {
+        self.required.get(ctx) || self.rules.iter().any(|rule| rule.requires_value(ctx))
+    }
+
+    /// 是否渲染 label 星号：`mark_as_required` 未显式设置时跟随 `is_required`。
+    pub fn is_marked_required(&self, ctx: &ClosureCtx<'_>) -> bool {
+        match &self.mark_as_required {
+            Some(marked) => marked.get(ctx),
+            None => self.is_required(ctx),
+        }
+    }
+}

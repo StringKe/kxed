@@ -1,0 +1,87 @@
+//! 表格组件：把 `TableState` 的当前一页写成 SDUI 组件。构造项按渲染区域分成工具栏、
+//! 数据行、空态与分页四组，`Table` 自己只持有列与标题。
+
+mod empty;
+mod rows;
+mod toolbar;
+
+pub(super) use empty::{TableEmpty, TablePagination};
+pub(super) use rows::TableRows;
+pub(super) use toolbar::TableToolbar;
+
+use super::column::TableColumn;
+use super::state::TableState;
+use crate::schema::{
+    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent,
+};
+use crate::{Assets, Html};
+
+/// 一张表格。取数发生在组件的 `mount` 与 `event` 里，渲染只读已经取回的一页记录；
+/// 排序与分页渲染成链接，是可分享、可回退、可粘贴的状态，换进程重挂时
+/// `TableState::from_location` 从 URL 重建出同一页。
+pub struct Table {
+    pub(super) state: TableState,
+    pub(super) columns: Vec<Box<dyn TableColumn>>,
+    pub(super) caption: Option<Closure<String>>,
+    pub(super) toolbar: TableToolbar,
+    pub(super) rows: TableRows,
+    pub(super) empty: TableEmpty,
+    pub(super) pagination: TablePagination,
+    pub(super) assets: Assets,
+}
+
+impl Table {
+    /// 按当前状态建表。`SchemaComponent` 要求 'static，这里因此克隆一份状态；
+    /// 数据源是 `Arc`，克隆只复制当前这一页记录。
+    pub fn make(state: &TableState) -> Self {
+        Self {
+            state: state.clone(),
+            columns: Vec::new(),
+            caption: None,
+            toolbar: TableToolbar::new(),
+            rows: TableRows::new(),
+            empty: TableEmpty::new(),
+            pagination: TablePagination::new(),
+            assets: Assets::default(),
+        }
+    }
+
+    component_asset_builders!(assets);
+
+    pub fn column(mut self, column: impl TableColumn) -> Self {
+        self.columns.push(Box::new(column));
+        self
+    }
+
+    pub fn columns<C>(mut self, columns: impl IntoIterator<Item = C>) -> Self
+    where
+        C: TableColumn,
+    {
+        self.columns.extend(
+            columns
+                .into_iter()
+                .map(|column| Box::new(column) as Box<dyn TableColumn>),
+        );
+        self
+    }
+
+    /// 表格标题，渲染成 `<caption>`。
+    pub fn caption(mut self, caption: impl IntoClosure<String>) -> Self {
+        self.caption = Some(caption.into_closure());
+        self
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_with_context(&ClosureCtx::empty())
+    }
+
+    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
+        super::render::render(self, context)
+    }
+}
+
+impl SchemaComponent for Table {
+    fn render_schema(&self, context: &ClosureCtx<'_>) -> Html {
+        self.render_with_context(context)
+    }
+}

@@ -1,9 +1,9 @@
 use super::{
     Builder, BuilderBlock, BuilderType, CheckboxList, CheckboxOption, FileUpload, KeyValue,
-    KeyValueEntry, Repeater, RepeaterItem, Select, SelectOption, Slider, TagsInput,
+    KeyValueEntry, NumberInput, Repeater, RepeaterItem, Select, SelectOption, Slider, TagsInput,
     ToggleButtonOption, ToggleButtons,
 };
-use crate::{LiveBinding, Schema, TextInput};
+use crate::{LiveBinding, Rule, Schema, TextInput};
 
 #[test]
 fn file_upload_uses_upload_directive_without_model_dispatch() {
@@ -209,4 +209,32 @@ fn builder_defaults_to_owned_field_calls() {
         .render()
         .into_string();
     assert!(html.contains("data-livewire-click=\"$field.add\""));
+}
+
+#[test]
+fn number_input_keeps_the_constraints_its_rules_declared() {
+    let ruled = NumberInput::make("seats")
+        .rule(Rule::between(1.0, 50.0))
+        .rule(Rule::integer())
+        .render()
+        .into_string();
+    assert!(ruled.contains("step=\"1\""), "{ruled}");
+    assert!(ruled.contains("inputmode=\"numeric\""), "{ruled}");
+    assert!(
+        ruled.contains("min=\"1\"") && ruled.contains("max=\"50\""),
+        "{ruled}"
+    );
+    assert!(!ruled.contains("step=\"any\""), "{ruled}");
+
+    // 作者显式写的 step 仍然最优先，规则只在没人声明时兜底。
+    let authored = NumberInput::make("seats")
+        .rule(Rule::integer())
+        .step("5")
+        .render()
+        .into_string();
+    assert!(authored.contains("step=\"5\""), "{authored}");
+
+    let plain = NumberInput::make("seats").render().into_string();
+    assert!(plain.contains("step=\"any\""), "{plain}");
+    assert!(plain.contains("inputmode=\"decimal\""), "{plain}");
 }

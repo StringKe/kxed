@@ -79,7 +79,7 @@ page 状态在持有进程内存中；facade 注入 Pinned tag 转发与 store �
 
 样式使用普通 CSS 文件、语义 class 或组件内 `style!`，禁止 Tailwind CSS、utility CSS framework 和 PostCSS。
 
-browser runtime 属于 `kxed-livewire`。唯一入口是 `engine/browser/index.ts`，产出 `assets/runtime.js`、source map 与 `assets/api.d.ts`，没有第二套 bundle；Alpine 与 Morph 必须按 Morph -> Alpine core -> runtime 的顺序以仓库内 vendor IIFE 加载，不进 bundle，其他 browser 依赖按成熟度和维护状态选择；在 `plugins/livewire/engine` 下用 `vp run bundle`、`vp check`、`vp test`。
+browser runtime 属于 `kxed-livewire`。唯一入口是 `engine/browser/index.ts`，产出 `assets/runtime.js` 与 source map 两件，没有第二套 bundle 也不发布类型声明；接入点是页面里的 `window.$kxed`，第三方用普通脚本注册插件；Alpine 与 Morph 必须按 Morph -> Alpine core -> runtime 的顺序以仓库内 vendor IIFE 加载，不进 bundle，其他 browser 依赖按成熟度和维护状态选择；在 `plugins/livewire/engine` 下用 `vp run bundle`、`vp check`、`vp test`。
 
 详见 `livewire` reference。
 

@@ -1,7 +1,7 @@
 //! Infolist 组件：把一条记录写成 `<dl>` 只读详情。它不取数、不写状态、不发事件，
 //! 记录由调用方在 mount 或 event 里取回后交进来，render 因此保持同步。
 
-use super::chrome::render_entry;
+use super::render::render_entry;
 use super::InfolistEntry;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure,

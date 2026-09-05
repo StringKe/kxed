@@ -1,22 +1,38 @@
 //! Infolist：把一条记录渲染成只读详情。它不是字段的只读模式，chrome 是 `<dl>` 语义、
 //! label 在值上方，硬套表单外壳会产出错误的 DOM。取数与写入都不在这里发生。
 
+mod boolean;
 mod builders;
 mod chrome;
+mod code;
 mod component;
+mod decorate;
+mod key_values;
+mod link;
 mod list;
 mod media;
+mod render;
 mod repeatable;
+mod split;
 #[cfg(test)]
 mod tests;
 mod text;
 
-pub use builders::entry_builders;
-pub use chrome::{Entry, PreparedEntry};
+pub use crate::schema::IconPosition;
+pub use boolean::BooleanEntry;
+pub use builders::{
+    entry_builders, entry_common_builders, entry_slot_builder, entry_slot_builders,
+};
+pub use chrome::{Entry, EntryDefault, PreparedEntry};
+pub use code::CodeEntry;
 pub use component::Infolist;
+pub use decorate::{EntryAlign, EntrySize, EntryWeight};
+pub use key_values::KeyValuesEntry;
+pub use link::UrlEntry;
 pub use list::ListEntry;
 pub use media::{ColorEntry, IconEntry, ImageEntry};
 pub use repeatable::RepeatableEntry;
+pub use split::Split;
 pub use text::TextEntry;
 
 use crate::Html;

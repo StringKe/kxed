@@ -117,3 +117,16 @@ fn formatted_text_replaces_the_default_state_and_still_escapes() {
 
     assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">&lt;12&gt;</dd>"));
 }
+
+/// raw HTML 是显式出口而不是默认：同一段记录内容只有调用了 `trusted_html` 才不转义。
+#[test]
+fn trusted_html_is_the_only_way_out_of_escaping() {
+    let html = render(json!({"note": "<b>bold</b>"}), |infolist| {
+        infolist
+            .entry(TextEntry::make("note").trusted_html())
+            .entry(TextEntry::make("note").label("Escaped"))
+    });
+
+    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\"><b>bold</b></dd>"));
+    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">&lt;b&gt;bold&lt;/b&gt;</dd>"));
+}

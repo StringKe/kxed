@@ -1,0 +1,138 @@
+//! 确认弹窗：一个 action 的第二步。表单字段写在独立的 `$modal:<key>` 命名空间下，
+//! 两个 modal 用同名字段不会共用一份状态；开合是纯客户端状态，服务端只收提交那一次调用。
+
+mod render;
+
+use crate::schema::{
+    field_api::component_asset_builders, Closure, ClosureCtx, Color, IntoClosure, IntoSchema,
+    Schema, SchemaSource,
+};
+use crate::{Assets, Html};
+
+/// modal 表单在 field store 里的顶层命名空间。它与页面字段分处不同顶层键，
+/// modal 内的 `reason` 因此不会覆盖页面上的 `reason`。
+pub const MODAL_FIELD_ROOT: &str = "$modal";
+
+/// 一个 modal 的 field path 前缀，形如 `$modal:deleteUser`。整体是单个路径段，
+/// 数字 key 因此不会被 store 当成数组下标而按下标扩容。
+pub fn modal_scope(key: &str) -> String {
+    format!("{MODAL_FIELD_ROOT}:{}", crate::table::escape_segment(key))
+}
+
+/// modal 内某个字段的完整 field path，handler 用它从 store 读这次提交的输入。
+pub fn modal_field(key: &str, field: &str) -> String {
+    format!("{}.{}", modal_scope(key), field)
+}
+
+/// 触发按钮的点击表达式：打开对话框并把焦点移进面板，键盘用户不会停在被遮住的页面上。
+pub(crate) const OPEN_EXPRESSION: &str =
+    "open=true; $nextTick(() => $refs.kxedModalPanel?.focus())";
+
+/// 关闭表达式：收起对话框并把焦点还给触发按钮。
+pub(crate) const CLOSE_EXPRESSION: &str = "open=false; $refs.kxedActionTrigger?.focus()";
+
+#[derive(Clone)]
+pub struct Modal {
+    heading: Closure<String>,
+    description: Option<Closure<String>>,
+    icon: Option<Closure<Html>>,
+    schema: SchemaSource,
+    submit_label: Closure<String>,
+    cancel_label: Closure<String>,
+    close_label: Closure<String>,
+    color: Closure<Color>,
+    close_on_escape: Closure<bool>,
+    closable: Closure<bool>,
+    assets: Assets,
+}
+
+impl Default for Modal {
+    fn default() -> Self {
+        Self::make("Confirm action")
+    }
+}
+
+impl Modal {
+    pub fn make(heading: impl IntoClosure<String>) -> Self {
+        Self {
+            heading: heading.into_closure(),
+            description: None,
+            icon: None,
+            schema: Schema::new().into_schema(),
+            submit_label: Closure::value("Confirm".to_string()),
+            cancel_label: Closure::value("Cancel".to_string()),
+            close_label: Closure::value("Close".to_string()),
+            color: Closure::value(Color::Primary),
+            close_on_escape: Closure::value(true),
+            closable: Closure::value(true),
+            assets: Assets::default(),
+        }
+    }
+
+    component_asset_builders!(assets);
+
+    pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
+        self.heading = heading.into_closure();
+        self
+    }
+
+    pub fn description(mut self, description: impl IntoClosure<String>) -> Self {
+        self.description = Some(description.into_closure());
+        self
+    }
+
+    /// 标题左侧的图标，通常配合 `color` 表达危险程度。
+    pub fn icon(mut self, icon: impl IntoClosure<Html>) -> Self {
+        self.icon = Some(icon.into_closure());
+        self
+    }
+
+    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
+        self.schema = schema.into_schema();
+        self
+    }
+
+    pub fn submit_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.submit_label = label.into_closure();
+        self
+    }
+
+    pub fn cancel_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.cancel_label = label.into_closure();
+        self
+    }
+
+    /// 关闭按钮的可访问名，默认 `Close`。
+    pub fn close_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.close_label = label.into_closure();
+        self
+    }
+
+    /// 提交按钮的颜色，删除这类动作用 `Color::Danger`。
+    pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
+        self.color = color.into_closure();
+        self
+    }
+
+    pub fn close_on_escape(mut self, close: impl IntoClosure<bool>) -> Self {
+        self.close_on_escape = close.into_closure();
+        self
+    }
+
+    /// 去掉右上角关闭按钮。取消按钮与 Escape 仍然可用。
+    pub fn without_close_button(mut self) -> Self {
+        self.closable = Closure::value(false);
+        self
+    }
+
+    pub(crate) fn render_with_context(
+        &self,
+        context: &ClosureCtx<'_>,
+        key: &str,
+        action: &str,
+        arguments: Vec<serde_json::Value>,
+        metadata: serde_json::Value,
+    ) -> Html {
+        render::render(self, context, key, action, arguments, metadata)
+    }
+}

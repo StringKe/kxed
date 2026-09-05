@@ -14,6 +14,7 @@
 }
 
 .kxed-infolist-entry {
+  position: relative;
   display: grid;
   align-content: start;
   gap: 0.25rem;
@@ -134,4 +135,67 @@
   border-radius: var(--kxed-radius);
   padding: 0.6rem 0.75rem;
   background: var(--kxed-surface);
+}
+
+.kxed-infolist-boolean {
+  display: inline-flex;
+  align-items: center;
+  color: var(--kxed-role, var(--kxed-text));
+}
+
+.kxed-infolist-url {
+  color: var(--kxed-role, var(--kxed-primary));
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
+
+.kxed-infolist-code {
+  margin: 0;
+  overflow-x: auto;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.5rem 0.65rem;
+  background: var(--kxed-subtle);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.kxed-infolist-key-values {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.2rem 0.75rem;
+  margin: 0;
+}
+
+.kxed-infolist-key-values > dt {
+  color: var(--kxed-muted);
+  font-weight: 600;
+}
+
+.kxed-infolist-key-values > dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* tooltip 悬停才出现，因此 entry 必须是它的定位上下文。 */
+.kxed-infolist-entry-tooltip {
+  position: absolute;
+  bottom: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 10;
+  display: none;
+  max-width: 20rem;
+  border-radius: var(--kxed-radius);
+  padding: 0.25rem 0.5rem;
+  background: var(--kxed-text);
+  color: var(--kxed-surface);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.kxed-infolist-entry:hover .kxed-infolist-entry-tooltip,
+.kxed-infolist-entry:focus-within .kxed-infolist-entry-tooltip {
+  display: block;
 }

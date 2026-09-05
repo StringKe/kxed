@@ -1,0 +1,149 @@
+use super::support::Render;
+use crate::table::query::{TableGroup, TableQuery};
+use crate::table::records::MemoryRecords;
+use crate::table::state::TableState;
+use crate::table::{FilterOption, RecordSource, SelectFilter, Table, TernaryFilter, TextColumn};
+use crate::SchemaComponent;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+fn rows() -> Vec<Value> {
+    vec![
+        json!({"id": 1, "name": "Ada", "team": "core", "cost": 10}),
+        json!({"id": 2, "name": "Brian", "team": "core", "cost": 20}),
+        json!({"id": 3, "name": "Cleo", "team": "edge", "cost": 30}),
+    ]
+}
+
+fn source() -> Arc<dyn RecordSource> {
+    Arc::new(MemoryRecords::new(rows()).summarize(|rows| {
+        let total: i64 = rows
+            .iter()
+            .filter_map(|row| row.get("cost").and_then(Value::as_i64))
+            .sum();
+        BTreeMap::from([("cost".to_string(), Value::from(total))])
+    }))
+}
+
+async fn grouped() -> TableState {
+    let mut state = TableState::new("users", source())
+        .with_defaults(TableQuery::new().with_group(TableGroup::ascending("team")));
+    state.from_location("/users", None);
+    state.load().await;
+    state
+}
+
+#[tokio::test]
+async fn summaries_land_in_a_footer_row_and_after_every_group() {
+    let state = grouped().await;
+    let context = Render::empty();
+    let html = Table::make(&state)
+        .column(TextColumn::make("name"))
+        .column(TextColumn::make("cost").summarize().summary_label("Total"))
+        .render_schema(&context.ctx())
+        .into_string();
+
+    assert!(html.contains("<tfoot><tr class=\"kxed-table-summary\">"));
+    assert!(html.contains("<td class=\"kxed-table-summary-cell\"><span class=\"kxed-table-description\">Total</span>60</td>"));
+    assert!(html.contains(">30</td>"), "组汇总跟在各组末尾");
+    assert_eq!(html.matches("kxed-table-summary\"").count(), 3);
+}
+
+#[tokio::test]
+async fn group_headers_span_the_table_and_carry_a_stable_key() {
+    let state = grouped().await;
+    let context = Render::empty();
+    let html = Table::make(&state)
+        .column(TextColumn::make("name"))
+        .column(TextColumn::make("team"))
+        .render_schema(&context.ctx())
+        .into_string();
+
+    assert!(html.contains(
+        "<tr class=\"kxed-table-group-header\" data-livewire-key=\"group:core\"><th colspan=\"2\" scope=\"colgroup\">core</th></tr>"
+    ));
+    assert!(html.contains("data-livewire-key=\"group:edge\""));
+    let core = html.find("group:core").expect("first group renders");
+    let ada = html.find("row:1").expect("first record renders");
+    assert!(core < ada, "组标题排在组内第一行之前");
+}
+
+#[tokio::test]
+async fn a_table_without_declared_summaries_renders_no_footer() {
+    let state = grouped().await;
+    let context = Render::empty();
+    let html = Table::make(&state)
+        .column(TextColumn::make("name"))
+        .render_schema(&context.ctx())
+        .into_string();
+    assert!(!html.contains("<tfoot>"));
+    assert!(!html.contains("kxed-table-summary"));
+}
+
+#[tokio::test]
+async fn filters_render_a_panel_and_a_clearable_indicator() {
+    let mut state = TableState::new("users", source());
+    state.from_location("/users", Some("users_f_team=core"));
+    state.load().await;
+    let context = Render::empty();
+    let html = Table::make(&state)
+        .column(TextColumn::make("name"))
+        .filter(SelectFilter::make("team").label("Team").options([
+            FilterOption::new("core", "Core"),
+            FilterOption::plain("edge"),
+        ]))
+        .filter(TernaryFilter::make("archived").label("Archived"))
+        .render_schema(&context.ctx())
+        .into_string();
+
+    assert!(html.contains("class=\"kxed-table-filter-panel\""));
+    assert!(html.contains("data-livewire-model=\"field:$table.users.f_team\""));
+    assert!(html.contains("data-livewire-model=\"field:$table.users.f_archived\""));
+    assert!(html.contains("selected value=\"core\">Core</option>"));
+    assert!(html.contains("class=\"kxed-table-filter-indicator\""));
+    assert!(html.contains("href=\"/users\">Team: Core</a>"));
+    assert!(!html.contains("Archived:"), "未生效的筛选不出现在指示条上");
+}
+
+#[tokio::test]
+async fn reordering_pairs_a_dragged_row_with_keyboard_steps() {
+    let mut state = TableState::new("users", source());
+    state.from_location("/users", None);
+    state.load().await;
+    let context = Render::empty();
+    let html = Table::make(&state)
+        .reorderable()
+        .column(TextColumn::make("name"))
+        .render_schema(&context.ctx())
+        .into_string();
+
+    assert!(html.contains("x-data=\"{kxedFrom:null}\""));
+    assert!(html.contains("x-ref=\"kxedReorder\""));
+    assert!(html.contains("data-livewire-click=\"$table.users.$reorder\""));
+    assert!(html.contains("draggable=\"true\""));
+    assert!(html.contains("x-on:dragstart=\"kxedFrom = 0\""));
+    assert!(html.contains("data-livewire-params=\"[0,1]\""));
+    assert!(html.contains("class=\"kxed-table-reorder-handle\""));
+    assert!(html.contains("disabled type=\"button\">Move up</button>"));
+}
+
+#[tokio::test]
+async fn an_empty_table_can_carry_a_heading_description_and_action() {
+    let mut state = TableState::new("users", Arc::new(MemoryRecords::new(Vec::new())));
+    state.load().await;
+    let context = Render::empty();
+    let html = Table::make(&state)
+        .column(TextColumn::make("name"))
+        .empty_heading("Nothing yet")
+        .empty_description("Add the first record to get started")
+        .empty_icon(crate::Html::text("[]"))
+        .render_schema(&context.ctx())
+        .into_string();
+
+    assert!(html.contains("<td class=\"kxed-table-empty\" colspan=\"1\">"));
+    assert!(html.contains("<p class=\"kxed-label\">Nothing yet</p>"));
+    assert!(html
+        .contains("<p class=\"kxed-table-description\">Add the first record to get started</p>"));
+    assert!(html.contains("aria-hidden=\"true\""));
+}

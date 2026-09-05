@@ -1,3 +1,4 @@
+mod aggregate;
 mod column;
 mod query;
 mod records;
@@ -5,3 +6,5 @@ mod render;
 mod state;
 mod support;
 mod url;
+mod view;
+mod wire;

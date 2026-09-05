@@ -1,7 +1,7 @@
-//! 表格控件的 wire 契约：行内编辑路径、行选择读取，以及把当前查询写回浏览器地址。
+//! 表格控件的 wire 契约：行内编辑路径、行选择读取、拖拽重排，以及把当前查询写回浏览器地址。
 
 use super::column::{escape_segment, unescape_segment, EDIT_SEGMENT};
-use super::state::{TableState, KEY_SELECTED, TABLE_FIELD_ROOT};
+use super::state::{TableState, KEY_SELECTED, REORDER_SEGMENT, TABLE_FIELD_ROOT};
 use crate::schema::ClosureCtx;
 use crate::{ComponentEvent, ComponentOperation, EventContext};
 use serde_json::Value;
@@ -12,6 +12,35 @@ pub struct TableEdit {
     pub column: String,
     pub key: String,
     pub value: Value,
+}
+
+/// 一次行重排：把本页第 `from` 行挪到第 `to` 行。`keys` 是挪动之后本页 key 的完整顺序，
+/// handler 直接按它写回持久化顺序即可。
+#[derive(Clone, Debug, PartialEq)]
+pub struct TableReorder {
+    from: usize,
+    to: usize,
+    key: String,
+    keys: Vec<String>,
+}
+
+impl TableReorder {
+    pub const fn from(&self) -> usize {
+        self.from
+    }
+
+    pub const fn to(&self) -> usize {
+        self.to
+    }
+
+    /// 被拖动那一行的 key。
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    pub fn keys(&self) -> &[String] {
+        &self.keys
+    }
 }
 
 impl TableState {
@@ -57,6 +86,40 @@ impl TableState {
         })
     }
 
+    /// 重排动作的 wire 目标。它不是 `$field.*`，runtime 因此把事件原样交给组件。
+    pub fn reorder_action(&self) -> String {
+        format!("{}.{}", self.field_root(), REORDER_SEGMENT)
+    }
+
+    /// 从事件里解出这次行重排。下标越界、两端相同或不是本表的重排目标都返回 None，
+    /// 排序结果因此不会因为一次过期的拖拽而错位。
+    pub fn reorder(&self, event: &ComponentEvent) -> Option<TableReorder> {
+        let ComponentOperation::Call { params, .. } = &event.operation else {
+            return None;
+        };
+        if event.target != self.reorder_action() {
+            return None;
+        }
+        let mut keys: Vec<String> = self
+            .records()
+            .iter()
+            .map(|record| record.key().to_string())
+            .collect();
+        let from = index_param(params.first())?;
+        let to = index_param(params.get(1))?;
+        if from >= keys.len() || to >= keys.len() || from == to {
+            return None;
+        }
+        let key = keys.remove(from);
+        keys.insert(to, key.clone());
+        Some(TableReorder {
+            from,
+            to,
+            key,
+            keys,
+        })
+    }
+
     /// 行选择在 field store 里的路径。
     pub fn selected_path(&self) -> String {
         self.field_path(KEY_SELECTED)
@@ -68,12 +131,16 @@ impl TableState {
 
     /// 渲染期读回的选中集合。选中项是当前页 key 的数组，只活在 field store 里，
     /// 既不进 URL 也不改变查询，`MAX_PER_PAGE` 因此就是一次能选中的上限。
+    /// 选中集合作废之后一律按空集合处理，store 里的旧 key 在下一次勾选时被整份覆盖。
     pub fn selected(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
+        if self.selection_is_stale() {
+            return Vec::new();
+        }
         selected_keys(ctx, &self.selected_path())
     }
 
-    /// 把当前查询写回浏览器地址。产品在 `TableEvent::Reload` 之后调用它，排序、页码
-    /// 与筛选因此进入 URL，浏览器回退与换进程重挂都能重建出同一页。
+    /// 把当前查询写回浏览器地址。产品在事件被本表接下之后调用它，排序、页码、筛选与
+    /// 列可见性因此进入 URL，浏览器回退与换进程重挂都能重建出同一页。
     pub fn sync_url(&self, context: &mut EventContext<'_>) {
         context.navigate(self.url_for(self.query()));
     }
@@ -94,4 +161,13 @@ fn key_text(value: &Value) -> Option<String> {
         Value::Number(number) => Some(number.to_string()),
         _ => None,
     }
+}
+
+fn index_param(value: Option<&Value>) -> Option<usize> {
+    match value? {
+        Value::Number(number) => number.as_u64(),
+        Value::String(text) => text.trim().parse::<u64>().ok(),
+        _ => None,
+    }
+    .and_then(|index| usize::try_from(index).ok())
 }

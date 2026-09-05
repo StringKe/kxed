@@ -1,7 +1,7 @@
 //! 图标、图片与颜色 entry：三者都只读记录，外发地址走 `safe_href`，颜色走 `css_color` 白名单，
 //! 被拒的取值退回占位或纯文本，不会带着记录内容写进 inline style。
 
-use super::builders::entry_builders;
+use super::builders::{entry_builders, entry_common_builders};
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::schema::{Closure, ElementKind, IntoClosure};
@@ -204,6 +204,7 @@ impl InfolistEntry for ColorEntry {
     }
 }
 
-entry_builders!(IconEntry);
+// IconEntry 与 ColorEntry 的 icon/color 是取值映射 API，与通用装饰同名，因此只取通用子集。
+entry_common_builders!(IconEntry);
 entry_builders!(ImageEntry);
-entry_builders!(ColorEntry);
+entry_common_builders!(ColorEntry);

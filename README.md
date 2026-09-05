@@ -102,7 +102,7 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain
 | `redis*` | `kxed::plugins::redis` | `RedisPlugin` | Fred pool、timeout、reconnect、TLS/Sentinel/replica feature |
 | `seaorm-*` | `kxed::plugins::seaorm` | `SeaOrmPlugin` | SeaORM pool、startup/health probe、graceful close |
 | `livewire` | `kxed::plugins::livewire` | `LivewirePlugin` | SDUI 组件 runtime、实时 morph、Pinned 归址透明代理与重挂恢复 |
-| `livewire-sdui` | `kxed::plugins::livewire::sdui` | 同上 | 在 `livewire` 之上追加 schema 层：字段、布局、动作与主题槽位 |
+| `livewire-sdui` | `kxed::plugins::livewire::sdui` | 同上 | 在 `livewire` 之上追加 schema 层：字段、校验规则、提交面、布局、动作、表格、只读详情、仪表盘与主题槽位 |
 
 HTTP plugin 按固定阶段组合一次：`Security -> Session -> Authentication -> Authorization -> ApplicationHooks`。注册冲突在启动期失败，不在每个请求上查 plugin registry。`RequestContext` 以共享 state 携带 request id、deadline、cancellation 和一次性设置的 `Identity`。当前认证面是 JWT 与 password verification，当前授权面是 Casbin domain RBAC；文档不宣称 CSRF 或 OIDC 流程。
 
@@ -198,7 +198,7 @@ Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视�
 - [`examples/custom-tcp-framer`](examples/custom-tcp-framer/README.md)：newline-delimited 自定义业务 TCP framing；
 - [`examples/plugin-lifecycle`](examples/plugin-lifecycle/README.md)：custom Plugin、typed state、managed service/work task 和测试 harness；
 - [`examples/plugin-stack`](examples/plugin-stack/README.md)：使用 `kxed` App 并直接依赖官方 security、session、auth、authz、cache、Redis 和 SeaORM packages，可在同一 binary 中选择本机或外部资源；
-- [`examples/livewire-foundation`](examples/livewire-foundation)：官方 Livewire 底座单进程示例，覆盖字段、morph、navigate、notify、upload、realtime、表格列表页，以及 Infolist 详情加 Widget 仪表盘页；
+- [`examples/livewire-foundation`](examples/livewire-foundation)：官方 Livewire 底座单进程示例，覆盖字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、带筛选面板与汇总行的表格列表页，以及 Infolist 详情加 Widget 仪表盘页；
 - [`examples/livewire-custom-field`](examples/livewire-custom-field)：在 example crate 内定义框架不存在的字段类型与主题槽位，证明 SDUI 扩展点不需要改框架源码；
 - [`examples/livewire-cluster`](examples/livewire-cluster)：Livewire 在 N>1 下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂，是 `cargo xtask livewire-cluster-smoke` 的被测应用。
 

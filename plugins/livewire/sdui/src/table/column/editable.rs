@@ -2,7 +2,8 @@
 //! 命名空间下，编辑值因此与记录分处不同顶层键，store 合并不会把整份记录冲掉。
 
 use super::builders::{column_builders, column_edit_builders};
-use super::chrome::{Column, PreparedColumn};
+use super::chrome::Column;
+use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::value::truthy;
@@ -23,6 +24,13 @@ impl ColumnEdit {
             disabled: Closure::value(false),
             debounce,
         }
+    }
+
+    /// 可编辑列的列外壳：控件不跟随整行点击行为，否则点一下会先跳走而不是进入编辑。
+    fn column(name: impl Into<String>) -> Column {
+        let mut column = Column::new(name, ElementKind::TABLE_CELL);
+        column.record_link = false;
+        column
     }
 
     fn attributes(
@@ -65,7 +73,7 @@ pub struct SelectColumn {
 impl SelectColumn {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
-            column: Column::new(name, ElementKind::TABLE_CELL),
+            column: ColumnEdit::column(name),
             edit: ColumnEdit::new(0),
             options: Vec::new(),
             placeholder_option: None,
@@ -133,7 +141,7 @@ pub struct ToggleColumn {
 impl ToggleColumn {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
-            column: Column::new(name, ElementKind::TABLE_CELL),
+            column: ColumnEdit::column(name),
             edit: ColumnEdit::new(0),
         }
     }
@@ -158,7 +166,7 @@ pub struct CheckboxColumn {
 impl CheckboxColumn {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
-            column: Column::new(name, ElementKind::TABLE_CELL),
+            column: ColumnEdit::column(name),
             edit: ColumnEdit::new(0),
         }
     }
@@ -200,7 +208,7 @@ pub struct TextInputColumn {
 impl TextInputColumn {
     pub fn make(name: impl Into<String>) -> Self {
         Self {
-            column: Column::new(name, ElementKind::TABLE_CELL),
+            column: ColumnEdit::column(name),
             edit: ColumnEdit::new(500),
             input_type: Closure::value("text".to_string()),
         }

@@ -1,8 +1,9 @@
-//! 表格：查询状态、URL 往返、数据源、列与渲染。可分享、可回退、可粘贴的状态进 URL，
+//! 表格：查询状态、URL 往返、数据源、筛选器、列与渲染。可分享、可回退、可粘贴的状态进 URL，
 //! 一次性状态留在 server component，表格因此在换进程重挂后仍停在同一页。
 
 pub mod column;
 mod component;
+pub mod filter;
 pub mod query;
 pub mod records;
 mod render;
@@ -14,17 +15,24 @@ pub mod wire;
 
 pub use column::{
     cell_text, escape_segment, unescape_segment, CheckboxColumn, ColorColumn, Column, ColumnAlign,
-    ColumnEdit, ColumnOption, IconColumn, ImageColumn, PreparedColumn, SelectColumn, TableColumn,
-    TextColumn, TextInputColumn, ToggleColumn, EDIT_SEGMENT,
+    ColumnEdit, ColumnOption, IconColumn, ImageColumn, PreparedColumn, RecordLink, SelectColumn,
+    TableColumn, TextColumn, TextInputColumn, ToggleColumn, EDIT_SEGMENT,
 };
 pub use component::Table;
-pub use query::{SortDirection, TableQuery, TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE};
+pub use filter::{
+    CustomFilter, DateRangeFilter, FilterOption, PreparedFilter, SelectFilter, TableFilter,
+    TernaryFilter,
+};
+pub use query::{SortDirection, TableGroup, TableQuery, TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE};
 pub use records::{
-    record_loader, MemoryRecords, Record, RecordError, RecordFuture, RecordLoader, RecordPage,
-    RecordSource,
+    record_loader, MemoryRecords, Record, RecordError, RecordFuture, RecordGroup, RecordLoader,
+    RecordPage, RecordSource,
 };
-pub use state::{LoadStatus, TableEvent, TableState, KEY_SELECTED, TABLE_FIELD_ROOT};
+pub use state::{
+    LoadStatus, TableEvent, TableState, KEY_SELECTED, REORDER_SEGMENT, TABLE_FIELD_ROOT,
+};
 pub use url::{
-    TableUrl, FILTER_PREFIX, KEY_DIRECTION, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH, KEY_SORT,
+    TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DIRECTION, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_PAGE,
+    KEY_PER_PAGE, KEY_SEARCH, KEY_SORT, SEARCH_PREFIX,
 };
-pub use wire::{selected_keys, TableEdit};
+pub use wire::{selected_keys, TableEdit, TableReorder};

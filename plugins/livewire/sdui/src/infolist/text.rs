@@ -1,21 +1,21 @@
-//! 文本 entry：只读详情里最常用的一种，可截断、可加 badge 药丸、可挂前后缀。
+//! 文本 entry：只读详情里最常用的一种，可截断、可挂前后缀，也可显式交出 raw HTML 出口。
 
 use super::builders::entry_builders;
 use super::chrome::{Entry, PreparedEntry};
 use super::InfolistEntry;
 use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::value::truncate;
-use crate::{Html, HtmlSpan, ToHtml};
+use crate::Html;
 
 /// 文本条目。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则；
-/// 无论走哪条路径，结果都经 `Html::text` 转义，记录内容不会成为 trusted HTML。
+/// 除非显式调用 `trusted_html`，结果一律经 `Html::text` 转义。
 pub struct TextEntry {
     entry: Entry,
     text: Option<Closure<String>>,
     prefix: Option<Closure<String>>,
     suffix: Option<Closure<String>>,
     limit: Option<usize>,
-    badge: bool,
+    trusted: bool,
 }
 
 impl TextEntry {
@@ -26,7 +26,7 @@ impl TextEntry {
             prefix: None,
             suffix: None,
             limit: None,
-            badge: false,
+            trusted: false,
         }
     }
 
@@ -53,9 +53,10 @@ impl TextEntry {
         self
     }
 
-    /// 用 `kxed-infolist-badge` 药丸样式渲染文本。
-    pub fn badge(mut self) -> Self {
-        self.badge = true;
+    /// 把取值当作已经可信的 HTML 直接输出，不经 `Html::text` 转义。调用方必须自己清洗内容：
+    /// 记录里的一段 `<script>` 会原样进入页面。截断与前后缀会切坏标签，因此对它不生效。
+    pub fn trusted_html(mut self) -> Self {
+        self.trusted = true;
         self
     }
 }
@@ -73,6 +74,9 @@ impl InfolistEntry for TextEntry {
         if text.is_empty() {
             return prepared.placeholder();
         }
+        if self.trusted {
+            return Html::trusted(text);
+        }
         if let Some(limit) = self.limit {
             text = truncate(&text, limit);
         }
@@ -82,15 +86,7 @@ impl InfolistEntry for TextEntry {
         if let Some(suffix) = &self.suffix {
             text.push_str(&suffix.get(prepared.ctx()));
         }
-        let body = Html::text(&text);
-        if self.badge {
-            HtmlSpan::new()
-                .class(ElementKind::INFOLIST_BADGE.default_classes())
-                .child(body)
-                .to_html()
-        } else {
-            body
-        }
+        Html::text(&text)
     }
 }
 

@@ -1,0 +1,148 @@
+//! 字段取值的水合与提交面转换。三条路径共用同一份 store 语义：
+//! 渲染用 `bind`/`bind_bool`，校验用 `validate`，提交用 `dehydrated`。
+
+use super::Field;
+use crate::schema::prepared::PreparedField;
+use crate::schema::validation::is_empty_value;
+use crate::schema::ClosureCtx;
+use crate::value::cell_text;
+use serde_json::Value;
+
+impl Field {
+    /// 解析出本次渲染用的 `PreparedField`：限定字段名并补上 context 里的校验错误。
+    /// 不读取字段值的组件用它，读值的组件用 `bind` 或 `bind_bool`。
+    pub fn prepare<'a>(&self, context: &ClosureCtx<'a>) -> PreparedField<'a> {
+        PreparedField::new(self.clone(), context)
+    }
+
+    /// 解析并取文本值：FieldStore 里已有的值优先，没有才用 `value` 声明的 default。
+    /// 返回的 state 是 `after_state_hydrated` 之后的值，返回的文本另外经过 `format_state`，
+    /// 因此格式化在 store 命中时同样生效。
+    pub fn bind<'a>(
+        &self,
+        value: &crate::schema::Closure<String>,
+        context: &ClosureCtx<'a>,
+    ) -> (PreparedField<'a>, String) {
+        let prepared = self.prepare(context);
+        let authored = value.get(&prepared.ctx());
+        // FieldStore 是 morph 后的真源；authored 只在 store 没有该字段时作为 default。
+        let raw = bind_text(&prepared, authored);
+        let prepared = prepared.with_state(raw.clone());
+        let hydrated = match &self.after_state_hydrated {
+            Some(hook) => hook.get(&prepared.ctx()),
+            None => raw,
+        };
+        let prepared = prepared.with_state(hydrated.clone());
+        let display = match &self.format_state {
+            Some(format) => format.get(&prepared.ctx()),
+            None => hydrated,
+        };
+        (prepared, display)
+    }
+
+    /// 布尔字段版本的 `bind`，把 store 里的字符串与数字按 checkbox 语义归一成 bool。
+    /// checkbox 没有展示文本，`format_state` 在这条路径上没有落点，只有状态钩子生效。
+    pub fn bind_bool<'a>(
+        &self,
+        value: &crate::schema::Closure<bool>,
+        context: &ClosureCtx<'a>,
+    ) -> (PreparedField<'a>, bool) {
+        let prepared = self.prepare(context);
+        let authored = value.get(&prepared.ctx());
+        let raw = if bind_flag(&prepared, authored) {
+            "true"
+        } else {
+            "false"
+        };
+        let prepared = prepared.with_state(raw);
+        let hydrated = match &self.after_state_hydrated {
+            Some(hook) => hook.get(&prepared.ctx()),
+            None => raw.to_string(),
+        };
+        let flag = matches!(hydrated.as_str(), "true" | "1" | "on" | "yes");
+        (prepared.with_state(hydrated), flag)
+    }
+
+    /// 跑完本字段的全部规则，返回按声明顺序排列且已去重的错误文案。
+    /// `required` 属性本身就是一条隐含规则，无需再显式声明 `Rule::required()`。
+    pub fn validate(&self, context: &ClosureCtx<'_>) -> Vec<String> {
+        let prepared = self.prepare(context);
+        let value = prepared.ctx().get(&prepared.name).cloned();
+        let prepared = prepared.with_state(cell_text(value.as_ref()));
+        let ctx = prepared.ctx();
+        let mut messages = Vec::new();
+        if self.required.get(&ctx) && is_empty_value(value.as_ref()) {
+            push_unique(
+                &mut messages,
+                self.message_for(
+                    "required",
+                    crate::schema::validation::REQUIRED_MESSAGE,
+                    &ctx,
+                ),
+            );
+        }
+        for rule in &self.rules {
+            if !rule.applies_to_empty() && is_empty_value(value.as_ref()) {
+                continue;
+            }
+            let Err(default) = rule.check(value.as_ref(), &ctx) else {
+                continue;
+            };
+            let text = match rule.override_message(&ctx) {
+                Some(text) => self.interpolate(text, &ctx),
+                None => self.message_for(rule.key(), &default, &ctx),
+            };
+            push_unique(&mut messages, text);
+        }
+        messages
+    }
+
+    /// 字段在提交面上的最终取值。`None` 表示该字段整条路径都不该进提交面：
+    /// disabled 字段没有服务端边界时，攻击者去掉属性改值就能写进 store，因此默认排除。
+    pub fn dehydrated(&self, value: Option<&Value>, context: &ClosureCtx<'_>) -> Option<Value> {
+        let prepared = self.prepare(context);
+        let prepared = prepared.with_state(cell_text(value));
+        let ctx = prepared.ctx();
+        let saved = match &self.dehydrate.saved {
+            Some(saved) => saved.get(&ctx),
+            None => !self.disabled.get(&ctx),
+        };
+        saved.then(|| self.dehydrate.apply(value, &ctx))
+    }
+
+    fn message_for(&self, key: &str, default: &str, ctx: &ClosureCtx<'_>) -> String {
+        let text = match self.validation_messages.get(key) {
+            Some(message) => message.get(ctx),
+            None => default.to_string(),
+        };
+        self.interpolate(text, ctx)
+    }
+
+    fn interpolate(&self, text: String, ctx: &ClosureCtx<'_>) -> String {
+        text.replace(":attribute", &self.attribute_name(ctx))
+    }
+}
+
+fn push_unique(messages: &mut Vec<String>, message: String) {
+    if !messages.contains(&message) {
+        messages.push(message);
+    }
+}
+
+fn bind_text(prepared: &PreparedField<'_>, authored: String) -> String {
+    match prepared.ctx().get(&prepared.name) {
+        Some(Value::String(text)) => text.clone(),
+        Some(Value::Number(number)) => number.to_string(),
+        Some(Value::Bool(flag)) => flag.to_string(),
+        _ => authored,
+    }
+}
+
+fn bind_flag(prepared: &PreparedField<'_>, authored: bool) -> bool {
+    match prepared.ctx().get(&prepared.name) {
+        Some(Value::Bool(flag)) => *flag,
+        Some(Value::String(text)) => text == "true" || text == "1" || text == "on",
+        Some(Value::Number(number)) => number.as_u64() == Some(1),
+        _ => authored,
+    }
+}

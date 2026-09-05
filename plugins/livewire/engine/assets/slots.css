@@ -1,0 +1,103 @@
+/* 字段内容槽与通用装饰件。八个槽都渲染成 .kxed-field 里的扁平兄弟节点，
+   因此 above/below 在块流方向另起一行，before/after 只把自身内容排成一行。 */
+
+.kxed-slot-above-label,
+.kxed-slot-below-label,
+.kxed-slot-above-content,
+.kxed-slot-below-content {
+  display: block;
+  min-width: 0;
+}
+
+.kxed-slot-before-label,
+.kxed-slot-after-label,
+.kxed-slot-before-content,
+.kxed-slot-after-content {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.kxed-slot-above-label,
+.kxed-slot-before-label,
+.kxed-slot-after-label,
+.kxed-slot-below-label {
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+/* 复制按钮由字段外壳渲染，取值来自自己的 data-copy，不依赖相邻节点。 */
+.kxed-field-copy,
+.kxed-copy-button,
+.kxed-infolist-copy {
+  justify-self: start;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.15rem 0.5rem;
+  background: transparent;
+  color: var(--kxed-role, var(--kxed-muted));
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.kxed-field-copy:hover,
+.kxed-copy-button:hover,
+.kxed-infolist-copy:hover {
+  background: var(--kxed-subtle);
+}
+
+/* runtime 每帧用 hidden 属性收起指示器，因此 display 必须让位给 hidden。 */
+.kxed-loading-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+}
+
+.kxed-loading-indicator[hidden] {
+  display: none;
+}
+
+/* 多个控件熔接成一个视觉整体：只留外缘圆角，相邻边框合并成一条。 */
+.kxed-fused-group {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.kxed-fused-group > * {
+  border-radius: 0;
+  min-width: 0;
+}
+
+.kxed-fused-group > *:first-child {
+  border-start-start-radius: var(--kxed-radius);
+  border-end-start-radius: var(--kxed-radius);
+}
+
+.kxed-fused-group > *:last-child {
+  border-start-end-radius: var(--kxed-radius);
+  border-end-end-radius: var(--kxed-radius);
+}
+
+.kxed-fused-group > * + * {
+  margin-inline-start: -1px;
+}
+
+/* 开关两端的文案。兄弟选择器只能向后看，因此两段文案都排在 .kxed-toggle 之后。 */
+.kxed-toggle-on,
+.kxed-toggle-off {
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+}
+
+.kxed-toggle:checked ~ .kxed-toggle-on,
+.kxed-toggle:not(:checked) ~ .kxed-toggle-off {
+  color: var(--kxed-text);
+  font-weight: 600;
+}

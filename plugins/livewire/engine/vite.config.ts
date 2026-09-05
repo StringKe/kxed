@@ -10,39 +10,26 @@ export default defineConfig({
   lint: {
     ignorePatterns: ['assets/**', 'node_modules/**'],
   },
-  pack: [
-    {
-      entry: ['browser/index.ts'],
-      format: ['iife'],
-      globalName: 'KxedLivewire',
-      platform: 'browser',
-      target: 'es2017',
-      dts: false,
-      sourcemap: true,
-      minify: true,
-      clean: false,
-      hash: false,
-      outDir: 'assets',
-      outputOptions: (options) => ({
-        ...options,
-        entryFileNames: 'runtime.js',
-      }),
-    },
-    {
-      entry: ['browser/api.ts'],
-      format: ['esm'],
-      platform: 'browser',
-      target: 'es2017',
-      dts: { emitDtsOnly: true },
-      clean: false,
-      hash: false,
-      outDir: 'assets',
-      outputOptions: (options) => ({
-        ...options,
-        entryFileNames: (chunk) => (chunk.name.endsWith('.d') ? 'api.d.ts' : 'api.js'),
-      }),
-    },
-  ],
+  // 只有一条产物链。runtime 的接入点是页面里的 window.$kxed，第三方用普通脚本注册插件，
+  // 不安装 npm 包也不消费类型声明，因此既不需要 globalName 也不需要 dts。
+  pack: {
+    entry: 'browser/index.ts',
+    format: 'iife',
+    platform: 'browser',
+    target: 'es2017',
+    dts: false,
+    sourcemap: true,
+    // minify 是硬要求：code-shape 对 assets/runtime.js 同样限 350 行，未压缩产物是三千行。
+    minify: true,
+    // outDir 与仓库内 vendor IIFE、主题 CSS 共用 assets/，clean 会把它们一并删掉。
+    clean: false,
+    hash: false,
+    outDir: 'assets',
+    outputOptions: (options) => ({
+      ...options,
+      entryFileNames: 'runtime.js',
+    }),
+  },
   test: {
     include: ['browser/**/*.test.mjs'],
   },
@@ -51,7 +38,7 @@ export default defineConfig({
       bundle: {
         command: 'vp pack',
         input: ['browser/**/*.ts', 'package.json', 'package-lock.json', 'tsconfig.json', 'vite.config.ts'],
-        output: ['assets/runtime.js', 'assets/runtime.js.map', 'assets/api.d.ts'],
+        output: ['assets/runtime.js', 'assets/runtime.js.map'],
       },
     },
   },

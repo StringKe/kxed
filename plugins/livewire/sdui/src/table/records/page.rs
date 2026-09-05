@@ -1,7 +1,9 @@
 //! 表格数据的搬运类型：一行记录、一页结果与取数错误。行用 `serde_json::Value` 表示，
 //! 列闭包以整条记录为求值根，这里因此不认识任何字段类型。
 
+use super::group::{summaries_value, RecordGroup};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// 一行记录。key 是行的稳定身份，morph 复用 DOM 与行选择都按它对齐。
@@ -45,19 +47,26 @@ impl Record {
 }
 
 /// 一次取数的结果。总数已知时分页控件渲染页码，未知时只渲染上一页与下一页。
+/// 渲染是同步的，汇总值与分组边界因此必须随记录一起返回，而不是渲染时再去算。
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct RecordPage {
     records: Vec<Record>,
     total: Option<u64>,
     has_more: bool,
+    summaries: BTreeMap<String, Value>,
+    groups: Vec<RecordGroup>,
 }
 
 impl RecordPage {
+    /// 外部唯一的构造入口，其余状态用 `with_*` 追加。
     pub fn new(records: impl IntoIterator<Item = Record>) -> Self {
         Self {
             records: records.into_iter().collect(),
             total: None,
             has_more: false,
+            summaries: BTreeMap::new(),
+            groups: Vec::new(),
         }
     }
 
@@ -69,6 +78,25 @@ impl RecordPage {
     /// 游标式数据源不知道总数，用这一位表达「后面还有」。
     pub fn with_more(mut self, has_more: bool) -> Self {
         self.has_more = has_more;
+        self
+    }
+
+    /// 整个结果集的汇总值，键是列名。列只声明如何渲染这个值，如何算属于数据源，
+    /// 自定义汇总因此不需要额外的 trait。
+    pub fn with_summaries<K: Into<String>>(
+        mut self,
+        summaries: impl IntoIterator<Item = (K, Value)>,
+    ) -> Self {
+        self.summaries = summaries
+            .into_iter()
+            .map(|(name, value)| (name.into(), value))
+            .collect();
+        self
+    }
+
+    /// 本页的分组边界，必须按 `start` 递增且互不重叠。
+    pub fn with_groups(mut self, groups: impl IntoIterator<Item = RecordGroup>) -> Self {
+        self.groups = groups.into_iter().collect();
         self
     }
 
@@ -90,6 +118,27 @@ impl RecordPage {
 
     pub const fn has_more(&self) -> bool {
         self.has_more
+    }
+
+    pub const fn summaries(&self) -> &BTreeMap<String, Value> {
+        &self.summaries
+    }
+
+    pub fn summary(&self, name: &str) -> Option<&Value> {
+        self.summaries.get(name)
+    }
+
+    pub fn has_summaries(&self) -> bool {
+        !self.summaries.is_empty()
+    }
+
+    /// 汇总闭包的求值根，列的 summary 闭包按列名从这里取值。
+    pub fn summaries_value(&self) -> Value {
+        summaries_value(&self.summaries)
+    }
+
+    pub fn groups(&self) -> &[RecordGroup] {
+        &self.groups
     }
 
     /// 总页数。空表也算一页，分页控件因此不必处理 0 页这种边界。

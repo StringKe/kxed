@@ -1,4 +1,4 @@
-use crate::form;
+use crate::{contact, form};
 use kxed::plugins::livewire::elements::{
     HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlSection, ToHtml,
 };
@@ -9,11 +9,23 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub static SAVES: AtomicU64 = AtomicU64::new(0);
 
-#[derive(Default)]
 pub struct PageA {
     pub name: String,
     pub count: u64,
     pub avatar: Option<serde_json::Value>,
+    /// field store 的服务端镜像。校验与提交面都读它，页面因此不必信任浏览器发来的整份 store。
+    form: serde_json::Value,
+}
+
+impl Default for PageA {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            count: 0,
+            avatar: None,
+            form: serde_json::json!({}),
+        }
+    }
 }
 
 impl LiveComponent for PageA {
@@ -28,6 +40,9 @@ impl LiveComponent for PageA {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
+            if let Some(field) = event.target.strip_prefix("field:") {
+                self.form[field] = event.payload["value"].clone();
+            }
             match event.target.as_str() {
                 "field:name" => {
                     self.name = event.payload["value"]
@@ -46,8 +61,13 @@ impl LiveComponent for PageA {
                 "save" if self.name.trim().is_empty() => {
                     context.invalidate("name", "Name is required")
                 }
+                // 声明式规则在写库之前跑一遍：不通过就只回传错误，不推进流程。
+                "save" if !contact::validator().report(&self.form, context) => {}
                 "save" => {
+                    // 提交面由 Dehydrator 产出：声明式管线已经跑过，disabled 字段整条路径消失。
+                    let submitted = contact::submitted(&self.form);
                     SAVES.fetch_add(1, Ordering::AcqRel);
+                    context.notify("success", format!("Saved {submitted}"));
                     context.redirect("/b");
                 }
                 target => return Err(format!("unknown event {target}")),

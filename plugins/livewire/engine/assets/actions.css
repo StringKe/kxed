@@ -45,9 +45,66 @@
   margin-top: 1rem;
 }
 
-.kxed-modal-actions {
+.kxed-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.kxed-modal-header > .kxed-modal-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.kxed-modal-close {
+  flex: none;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0.1rem 0.45rem;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: 1.125rem;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.kxed-modal-close:hover {
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+}
+
+.kxed-modal-footer {
   display: flex;
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: 1rem;
+}
+
+/* 分组的触发器与面板共用一个定位上下文，面板贴着触发器展开。 */
+.kxed-action-group {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.kxed-action-group-panel {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: 0.2rem;
+  min-width: 10rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.3rem;
+  background: var(--kxed-surface);
+  box-shadow: 0 0.75rem 2rem rgb(15 23 42 / 18%);
+}
+
+.kxed-action-group-panel > * {
+  display: block;
+  width: 100%;
 }

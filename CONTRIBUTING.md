@@ -57,7 +57,7 @@ tests/deploy/static.sh
 
 example check、`plugin-stack` 测试、两个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
 
-首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livewire/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js`、source map 与 `assets/api.d.ts`。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livewire-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livewire 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。
+首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livewire/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livewire-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livewire 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。
 
 依赖门禁固定为：
 

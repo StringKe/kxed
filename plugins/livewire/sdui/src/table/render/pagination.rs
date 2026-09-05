@@ -18,11 +18,11 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
     }
     let mut nav = HtmlNav::new()
         .class(ElementKind::TABLE_PAGINATION.default_classes())
-        .aria("label", frame.table.pagination_label.get(&frame.ctx));
+        .aria("label", frame.table.pagination.label.get(&frame.ctx));
     let current = frame.state.query().page();
     nav = nav.child(step(
         frame,
-        &frame.table.previous_label.get(&frame.ctx),
+        &frame.table.pagination.previous_label.get(&frame.ctx),
         current.saturating_sub(1).max(1),
         previous,
         "prev",
@@ -37,7 +37,7 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
     }
     nav = nav.child(step(
         frame,
-        &frame.table.next_label.get(&frame.ctx),
+        &frame.table.pagination.next_label.get(&frame.ctx),
         current.saturating_add(1),
         next,
         "next",

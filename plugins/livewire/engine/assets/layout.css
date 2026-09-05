@@ -1,0 +1,169 @@
+/* 响应式栅格。服务端只写 --kxed-cols* 与 --kxed-span*，断点由这里决定，
+   因此同一份变量同时覆盖视口断点与容器断点，组件不必知道自己被放进多宽的位置。
+   三档取 30rem / 48rem / 64rem：手机横屏、平板竖屏与常见笔记本正文宽度。 */
+
+/* 用通用语法注册：非通用语法必须带 initial-value，而带了 initial-value 之后
+   var(--kxed-span-md, ...) 永远命中初值，断点回退链就再也不会向上一档取值。
+   inherits: false 让跨列值不被嵌套栅格继承。 */
+@property --kxed-cols {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-cols-sm {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-cols-md {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-cols-lg {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-span {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-span-sm {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-span-md {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --kxed-span-lg {
+  syntax: "*";
+  inherits: false;
+}
+
+/* container-type 连带 layout containment，会让子树里 position: fixed 的模态框
+   改以容器为包含块。默认关闭，页面确认容器内没有模态框后写 --kxed-query: inline-size。 */
+.kxed-grid,
+.kxed-split,
+.kxed-widgets,
+.kxed-stat-grid,
+.kxed-infolist,
+.kxed-infolist-split {
+  container-name: kxed;
+  container-type: var(--kxed-query, normal);
+}
+
+.kxed-grid {
+  grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+}
+
+.kxed-split,
+.kxed-infolist-split {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(var(--kxed-cols, 1), minmax(0, 1fr));
+}
+
+.kxed-grid > *,
+.kxed-split > *,
+.kxed-widgets > *,
+.kxed-stat-grid > *,
+.kxed-infolist > *,
+.kxed-infolist-split > * {
+  grid-column: span var(--kxed-span, 1);
+  min-width: 0;
+}
+
+@media (min-width: 30rem) {
+  .kxed-grid {
+    grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: span var(--kxed-span-sm, var(--kxed-span, 1));
+  }
+}
+
+@media (min-width: 48rem) {
+  .kxed-grid {
+    grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: span var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1)));
+  }
+}
+
+@media (min-width: 64rem) {
+  .kxed-grid {
+    grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: span var(--kxed-span-lg, var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1))));
+  }
+}
+
+@container kxed (min-width: 30rem) {
+  .kxed-grid {
+    grid-template-columns: repeat(var(--kxed-cols-sm, var(--kxed-cols, 1)), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: span var(--kxed-span-sm, var(--kxed-span, 1));
+  }
+}
+
+@container kxed (min-width: 48rem) {
+  .kxed-grid {
+    grid-template-columns: repeat(var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1))), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: span var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1)));
+  }
+}
+
+@container kxed (min-width: 64rem) {
+  .kxed-grid {
+    grid-template-columns: repeat(var(--kxed-cols-lg, var(--kxed-cols-md, var(--kxed-cols-sm, var(--kxed-cols, 1)))), minmax(0, 1fr));
+  }
+
+  .kxed-grid > *,
+  .kxed-split > *,
+  .kxed-widgets > *,
+  .kxed-stat-grid > *,
+  .kxed-infolist > *,
+  .kxed-infolist-split > * {
+    grid-column: span var(--kxed-span-lg, var(--kxed-span-md, var(--kxed-span-sm, var(--kxed-span, 1))));
+  }
+}

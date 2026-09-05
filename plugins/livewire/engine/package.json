@@ -1,21 +1,9 @@
 {
   "name": "@kxed/livewire-runtime",
   "version": "0.1.0",
+  "private": true,
   "license": "MIT",
-  "files": [
-    "assets/runtime.js",
-    "assets/runtime.js.map",
-    "assets/api.d.ts"
-  ],
   "type": "module",
-  "types": "assets/api.d.ts",
-  "exports": {
-    ".": {
-      "types": "./assets/api.d.ts",
-      "default": "./assets/runtime.js"
-    },
-    "./runtime.js": "./assets/runtime.js"
-  },
   "scripts": {
     "build": "vp run bundle",
     "check": "vp check",

@@ -55,7 +55,14 @@ impl DetailPage {
     /// `lines` 这类对象数组交给 `RepeatableEntry` 展开成嵌套 `<dl>`。
     fn infolist(&self) -> Infolist {
         Infolist::make(self.record.as_ref().clone())
-            .entry(TextEntry::make("id").label("Order").copyable())
+            .entry(
+                TextEntry::make("id")
+                    .label("Order")
+                    .copyable()
+                    .tooltip("Immutable order reference")
+                    .column_span(2u16)
+                    .column_span_md(1u16),
+            )
             .entry(
                 IconEntry::make("status")
                     .icon("shipped", Html::text("shipped"))
@@ -64,11 +71,22 @@ impl DetailPage {
                     .inline(),
             )
             .entry(TextEntry::make("customer.name").label("Customer"))
-            .entry(TextEntry::make("customer.email").label("Email").copyable())
+            .entry(
+                TextEntry::make("customer.email")
+                    .label("Email")
+                    .copyable()
+                    .tooltip("Receipts are sent here"),
+            )
             .entry(TextEntry::make("customer.team.name").label("Team"))
             .entry(ColorEntry::make("brand_color").label("Brand"))
             .entry(TextEntry::make("placed_at").label("Placed at").inline())
-            .entry(TextEntry::make("note").label("Note").placeholder("no note"))
+            .entry(
+                TextEntry::make("note")
+                    .label("Note")
+                    .placeholder("no note")
+                    .default(json!("nothing recorded"))
+                    .column_span(2u16),
+            )
             .entry(ListEntry::make("tags").label("Tags").limit(3))
             .entry(
                 RepeatableEntry::make("lines")

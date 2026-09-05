@@ -1,0 +1,88 @@
+/* 表格工具：列显隐与筛选面板、已生效筛选条、分组标题行、汇总行与拖拽把手。
+   汇总行和分组标题行都是 <tr>，与数据行同处一个 <tbody>，只改视觉不改表格结构。 */
+
+.kxed-table-column-toggle,
+.kxed-table-filter-panel {
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.35rem 0.6rem;
+  background: var(--kxed-surface);
+  font-size: 0.8125rem;
+}
+
+.kxed-table-column-toggle > summary,
+.kxed-table-filter-panel > summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kxed-table-column-toggle[open] > div,
+.kxed-table-filter-panel[open] > div {
+  display: grid;
+  gap: 0.5rem;
+  padding-block-start: 0.6rem;
+}
+
+.kxed-table-filter-panel[open] > div {
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.kxed-table-filter-indicator {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+}
+
+.kxed-table-group-header > th {
+  position: sticky;
+  inset-inline-start: 0;
+  padding: 0.5rem 0.75rem;
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: start;
+}
+
+.kxed-table-summary {
+  background: var(--kxed-subtle);
+  font-weight: 600;
+}
+
+.kxed-table-summary-cell {
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--kxed-border);
+  white-space: nowrap;
+}
+
+.kxed-table-description {
+  display: block;
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* 拖拽把手同时是键盘可达的按钮：只能拖的重排对键盘用户等于没有。 */
+.kxed-table-reorder-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  padding: 0.1rem 0.35rem;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  line-height: 1.4;
+  cursor: grab;
+}
+
+.kxed-table-reorder-handle:focus-visible {
+  border-color: var(--kxed-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--kxed-ring);
+}

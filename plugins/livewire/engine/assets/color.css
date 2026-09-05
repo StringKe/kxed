@@ -1,0 +1,125 @@
+/* 语义色。Color::class() 产出 .kxed-color-<name>，角色外观由 --kxed-role-* 决定，
+   因此 button、badge、icon、链接与筛选指示条共用同一份语义色，
+   新增语义色只要补一条 .kxed-color-<name> 变量块。 */
+
+/* --kxed-role-* 有意不在 :root 声明。自定义属性一旦在 :root 有值，
+   消费处 var(--kxed-role, fallback) 的回退分支就永远不会命中，
+   没有语义色 class 的元素会被角色值污染。 */
+:root {
+  --kxed-info: #0284c7; --kxed-info: light-dark(#0284c7, #38bdf8);
+  --kxed-info-fg: #f0f9ff; --kxed-info-fg: light-dark(#f0f9ff, #04141f);
+  --kxed-danger-fg: #fff5f5; --kxed-danger-fg: light-dark(#fff5f5, #1b0707);
+  --kxed-success-fg: #f0fdf4; --kxed-success-fg: light-dark(#f0fdf4, #052e16);
+  --kxed-warning-fg: #fffbeb; --kxed-warning-fg: light-dark(#fffbeb, #1c1003);
+}
+
+/* data-kxed-theme 覆盖 color-scheme，light-dark() 因此整页换档，不必为组件写第二套 class。
+   属性缺席时 :root 的 color-scheme 生效，跟随操作系统。 */
+:root[data-kxed-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-kxed-theme="dark"] {
+  color-scheme: dark;
+}
+
+:root[data-kxed-theme="system"] {
+  color-scheme: light dark;
+}
+
+.kxed-color-primary {
+  --kxed-role: var(--kxed-primary);
+  --kxed-role-bg: var(--kxed-primary);
+  --kxed-role-fg: var(--kxed-primary-fg);
+  --kxed-role-border: var(--kxed-primary);
+  --kxed-role-soft: color-mix(in srgb, var(--kxed-primary) 14%, transparent);
+}
+
+.kxed-color-gray {
+  --kxed-role: var(--kxed-muted);
+  --kxed-role-bg: var(--kxed-subtle);
+  --kxed-role-fg: var(--kxed-text);
+  --kxed-role-border: var(--kxed-border);
+  --kxed-role-soft: var(--kxed-subtle);
+}
+
+.kxed-color-success {
+  --kxed-role: var(--kxed-success);
+  --kxed-role-bg: var(--kxed-success);
+  --kxed-role-fg: var(--kxed-success-fg);
+  --kxed-role-border: var(--kxed-success);
+  --kxed-role-soft: color-mix(in srgb, var(--kxed-success) 14%, transparent);
+}
+
+.kxed-color-warning {
+  --kxed-role: var(--kxed-warning);
+  --kxed-role-bg: var(--kxed-warning);
+  --kxed-role-fg: var(--kxed-warning-fg);
+  --kxed-role-border: var(--kxed-warning);
+  --kxed-role-soft: color-mix(in srgb, var(--kxed-warning) 14%, transparent);
+}
+
+.kxed-color-danger {
+  --kxed-role: var(--kxed-danger);
+  --kxed-role-bg: var(--kxed-danger);
+  --kxed-role-fg: var(--kxed-danger-fg);
+  --kxed-role-border: var(--kxed-danger);
+  --kxed-role-soft: color-mix(in srgb, var(--kxed-danger) 14%, transparent);
+}
+
+.kxed-color-info {
+  --kxed-role: var(--kxed-info);
+  --kxed-role-bg: var(--kxed-info);
+  --kxed-role-fg: var(--kxed-info-fg);
+  --kxed-role-border: var(--kxed-info);
+  --kxed-role-soft: color-mix(in srgb, var(--kxed-info) 14%, transparent);
+}
+
+.kxed-button {
+  background: var(--kxed-role-bg, var(--kxed-subtle));
+  color: var(--kxed-role-fg, var(--kxed-text));
+}
+
+/* 描边与幽灵按钮只取角色前景色，底色留空。两条选择器与上面的填充规则特指度相同，
+   靠先后顺序决定，因此必须写在它之后。 */
+.kxed-button-outlined,
+.kxed-button-ghost {
+  background: transparent;
+  color: var(--kxed-role, var(--kxed-text));
+}
+
+.kxed-button-outlined {
+  border-color: var(--kxed-role-border, var(--kxed-border));
+}
+
+.kxed-link {
+  color: var(--kxed-role, var(--kxed-primary));
+}
+
+.kxed-action-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.05rem 0.45rem;
+  background: var(--kxed-role-soft, var(--kxed-subtle));
+  color: var(--kxed-role, var(--kxed-text));
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.kxed-infolist-badge {
+  background: var(--kxed-role-soft, var(--kxed-subtle));
+  color: var(--kxed-role, var(--kxed-text));
+}
+
+.kxed-action-icon,
+.kxed-infolist-entry-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+
+.kxed-infolist-entry-value {
+  color: var(--kxed-role, var(--kxed-text));
+}

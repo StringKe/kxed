@@ -1,5 +1,77 @@
-import type { CommandKind, KxedResult, MutationPolicy } from '../api'
-import type { WireCall, WireMessage, WireUpdate } from './wire'
+import type { CommandKind, WireCall, WireMessage, WireUpdate } from './wire'
+
+// 传输模式：get 是能力协商，query 是只读批，post 与 websocket 是写入批。
+export type RequestMode = 'get' | 'query' | 'post' | 'websocket'
+
+// 写入批走哪条通道。auto 让 transport manager 按当前能力与连接状态挑。
+export type MutationPolicy = 'auto' | 'post' | 'websocket'
+
+// 服务端协商出的单次请求预算，超出的批在发出前就被本地拒绝。
+export interface KxedLimits {
+  operations: number
+  request_bytes: number
+  store_bytes: number
+}
+
+export interface KxedCapabilities {
+  protocol: number
+  transport: RequestMode[]
+  limits?: KxedLimits
+}
+
+export interface KxedCall {
+  method: string
+  params?: readonly unknown[]
+  metadata?: Readonly<Record<string, unknown>>
+}
+
+export interface KxedUpdate {
+  path: string
+  value: unknown
+}
+
+export interface KxedQueryRequest {
+  calls: readonly KxedCall[]
+}
+
+export interface KxedMutationRequest {
+  updates?: readonly KxedUpdate[]
+  calls?: readonly KxedCall[]
+}
+
+export interface KxedCallOptions {
+  metadata?: Readonly<Record<string, unknown>>
+  transport?: MutationPolicy
+}
+
+export interface KxedMutationOptions {
+  transport?: MutationPolicy
+}
+
+export interface KxedUploadOptions {
+  multiple?: boolean
+  signal?: AbortSignal
+}
+
+// 一次动作在服务端应用后的结果：value 是本次目标的返回，returns 是整批的返回序列。
+export interface KxedResult {
+  value: unknown
+  returns: unknown[]
+  revision: number
+}
+
+// 请求面合同。参数与返回都是协议数据形状，因此定义在协议层，
+// client/requests.ts 是它的实现，dom 与 extensions 只按这个面调用。
+export interface KxedRequestBrowser {
+  get(): Promise<KxedCapabilities>
+  query(request: KxedQueryRequest): Promise<KxedResult>
+  post(request: KxedMutationRequest): Promise<KxedResult>
+  websocket(request: KxedMutationRequest): Promise<KxedResult>
+  call(method: string, params?: readonly unknown[], options?: KxedCallOptions): Promise<KxedResult>
+  update(path: string, value: unknown, options?: KxedMutationOptions): Promise<KxedResult>
+  batch(request: KxedMutationRequest, options?: KxedMutationOptions): Promise<KxedResult>
+  upload(field: string, files: FileList | readonly File[], options?: KxedUploadOptions): Promise<KxedResult>
+}
 
 export interface KxedWaiter {
   resolve(result: KxedResult): void

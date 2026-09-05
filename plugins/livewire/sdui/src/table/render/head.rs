@@ -1,27 +1,89 @@
-//! 表头：列标题、排序链接与整页选择。排序状态写在 `<th>` 的 `aria-sort` 上，
+//! 表头：列标题、排序链接、单列搜索与整页选择。排序状态写在 `<th>` 的 `aria-sort` 上，
 //! 屏幕阅读器与 CSS 三角读同一个来源。
 
 use super::Frame;
 use crate::schema::{Color, ElementKind, Size, Variant};
 use crate::table::column::Column;
 use crate::table::query::SortDirection;
-use crate::{Html, HtmlA, HtmlButton, HtmlSpan, HtmlTh, HtmlThead, HtmlTr, ToHtml};
+use crate::{Html, HtmlA, HtmlButton, HtmlInput, HtmlSpan, HtmlTh, HtmlThead, HtmlTr, ToHtml};
 use serde_json::{json, Value};
 
 pub(super) fn render(frame: &Frame<'_>) -> Html {
+    let mut head = HtmlThead::new()
+        .class(ElementKind::TABLE_HEAD.default_classes())
+        .child(header_row(frame));
+    if let Some(row) = search_row(frame) {
+        head = head.child(row);
+    }
+    head.to_html()
+}
+
+fn header_row(frame: &Frame<'_>) -> Html {
     let mut row = HtmlTr::new().class(ElementKind::TABLE_ROW.default_classes());
-    if frame.table.selectable {
+    if frame.table.rows.reorderable {
+        row = row.child(labelled_header(
+            &frame.table.rows.reorder_label.get(&frame.ctx),
+        ));
+    }
+    if frame.table.rows.selectable {
         row = row.child(select_all(frame));
     }
     for column in &frame.columns {
         row = row.child(header_cell(frame, column.column()));
     }
-    if frame.table.row_actions.is_some() {
-        row = row.child(actions_header(frame));
+    if frame.table.rows.actions.is_some() {
+        row = row.child(labelled_header(
+            &frame.table.rows.actions_label.get(&frame.ctx),
+        ));
     }
-    HtmlThead::new()
-        .class(ElementKind::TABLE_HEAD.default_classes())
-        .child(row)
+    row.to_html()
+}
+
+/// 单列搜索独占表头第二行：它属于列，放进第一行会挤掉列标题与排序链接。
+fn search_row(frame: &Frame<'_>) -> Option<Html> {
+    if !frame
+        .columns
+        .iter()
+        .any(|column| column.column().searchable)
+    {
+        return None;
+    }
+    let mut row = HtmlTr::new().class(ElementKind::TABLE_ROW.default_classes());
+    for _ in 0..frame.leading() {
+        row = row.child(blank_header());
+    }
+    for column in &frame.columns {
+        let chrome = column.column();
+        row = row.child(if chrome.searchable {
+            search_header(frame, chrome)
+        } else {
+            blank_header()
+        });
+    }
+    if frame.table.rows.actions.is_some() {
+        row = row.child(blank_header());
+    }
+    Some(row.to_html())
+}
+
+fn search_header(frame: &Frame<'_>, column: &Column) -> Html {
+    let key = column.search_key();
+    let label = column.header_label(&frame.ctx);
+    HtmlTh::new()
+        .class(ElementKind::TABLE_HEADER_CELL.default_classes())
+        .child(
+            HtmlInput::new()
+                .class(ElementKind::TABLE_SEARCH.default_classes())
+                .r#type("search")
+                .value(frame.state.query().column_search(key).unwrap_or_default())
+                .aria("label", label)
+                .data("livewire-model", frame.state.column_search_target(key))
+                .data("livewire-events", "input")
+                .data(
+                    "livewire-debounce",
+                    frame.table.toolbar.column_search_debounce.to_string(),
+                ),
+        )
         .to_html()
 }
 
@@ -47,14 +109,20 @@ fn header_cell(frame: &Frame<'_>, column: &Column) -> Html {
         .to_html()
 }
 
-fn actions_header(frame: &Frame<'_>) -> Html {
+fn blank_header() -> Html {
+    HtmlTh::new()
+        .class(ElementKind::TABLE_HEADER_CELL.default_classes())
+        .to_html()
+}
+
+fn labelled_header(label: &str) -> Html {
     HtmlTh::new()
         .class(ElementKind::TABLE_HEADER_CELL.default_classes())
         .scope("col")
         .child(
             HtmlSpan::new()
                 .class("kxed-sr-only")
-                .child(Html::text(&frame.table.row_actions_label.get(&frame.ctx))),
+                .child(Html::text(label)),
         )
         .to_html()
 }
@@ -76,9 +144,9 @@ fn select_all(frame: &Frame<'_>) -> Html {
             .collect()
     };
     let label = if all_selected {
-        frame.table.clear_selection_label.get(&frame.ctx)
+        frame.table.rows.clear_selection_label.get(&frame.ctx)
     } else {
-        frame.table.select_all_label.get(&frame.ctx)
+        frame.table.rows.select_all_label.get(&frame.ctx)
     };
     let params = json!([frame.state.selected_path(), next]);
     let button = HtmlButton::new()

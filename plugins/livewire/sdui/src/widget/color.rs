@@ -4,15 +4,10 @@
 use crate::schema::Color;
 use crate::value::css_color;
 
-/// 语义色对应的主题变量。`Gray` 没有独立变量，落在 muted 上。
+/// 语义色对应的主题变量。取值由 `Color` 自己声明，因此产品用 `Color::custom` 注册的
+/// 语义色不必在这里登记就能进 SVG 与 inline style。
 pub fn color_variable(color: Color) -> &'static str {
-    match color {
-        Color::Primary => "var(--kxed-primary)",
-        Color::Gray => "var(--kxed-muted)",
-        Color::Success => "var(--kxed-success)",
-        Color::Warning => "var(--kxed-warning)",
-        Color::Danger => "var(--kxed-danger)",
-    }
+    color.css_var()
 }
 
 /// 自定义颜色。只有能安全写进 inline style 的值被接受，其余退回按序号取色。

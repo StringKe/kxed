@@ -1,64 +1,50 @@
-use super::Modal;
-use crate::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, Color, IntoClosure, Size, Variant,
-};
-use crate::{Assets, Button, Html, HtmlDiv, ToHtml};
+//! action：一次命名调用加上它的全部外观、授权与确认配置。渲染成一个按钮，
+//! 需要 modal 开合状态或快捷键时再套一层 Alpine 作用域，把确认框与触发点放进同一个 `$refs` 域。
+
+use super::builders::action_builders;
+use super::chrome::ActionChrome;
+use super::keybinding::TRIGGER_REF;
+use super::modal::{Modal, OPEN_EXPRESSION};
+use super::scope::Scope;
+use crate::schema::{Closure, ClosureCtx, IntoClosure};
+use crate::{Button, Html};
 use serde_json::Value;
 
 pub struct Action {
     name: Closure<String>,
-    label: Closure<String>,
-    key: Option<Closure<String>>,
+    chrome: ActionChrome,
     modal: Option<Modal>,
+    key: Option<Closure<String>>,
     arguments: Closure<Vec<Value>>,
     metadata: Closure<Value>,
-    color: Closure<Color>,
-    size: Closure<Size>,
-    variant: Closure<Variant>,
-    disabled: Closure<bool>,
-    assets: Assets,
 }
 
 impl Action {
     pub fn make(name: impl IntoClosure<String>) -> Self {
         Self {
             name: name.into_closure(),
-            label: Closure::value("Action".to_string()),
-            key: None,
+            chrome: ActionChrome::new("Action"),
             modal: None,
+            key: None,
             arguments: Closure::value(Vec::new()),
             metadata: Closure::value(Value::Object(Default::default())),
-            color: Closure::value(Color::Primary),
-            size: Closure::value(Size::Medium),
-            variant: Closure::value(Variant::Filled),
-            disabled: Closure::value(false),
-            assets: Assets::default(),
         }
     }
 
-    component_asset_builders!(assets);
-
-    pub fn label(mut self, label: impl IntoClosure<String>) -> Self {
-        self.label = label.into_closure();
-        self
-    }
-
+    /// 本 action 在页面上的唯一标识，同时是 modal 表单的 store 命名段。默认取动作名，
+    /// 同一个动作在一页里出现多次时必须给出不同的 key。
     pub fn key(mut self, key: impl IntoClosure<String>) -> Self {
         self.key = Some(key.into_closure());
         self
     }
 
-    pub fn modal(mut self, modal: Modal) -> Self {
-        self.modal = Some(modal);
+    pub fn arguments(mut self, arguments: impl IntoIterator<Item = Value>) -> Self {
+        self.arguments = Closure::value(arguments.into_iter().collect());
         self
     }
 
-    pub fn requires_confirmation(self) -> Self {
-        self.modal(Modal::make("Confirm action"))
-    }
-
-    pub fn arguments(mut self, arguments: impl IntoIterator<Item = Value>) -> Self {
-        self.arguments = Closure::value(arguments.into_iter().collect());
+    pub fn arguments_with(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
+        self.arguments = arguments.into_closure();
         self
     }
 
@@ -67,24 +53,12 @@ impl Action {
         self
     }
 
-    pub fn color(mut self, color: impl IntoClosure<Color>) -> Self {
-        self.color = color.into_closure();
-        self
-    }
-
-    pub fn size(mut self, size: impl IntoClosure<Size>) -> Self {
-        self.size = size.into_closure();
-        self
-    }
-
-    pub fn variant(mut self, variant: impl IntoClosure<Variant>) -> Self {
-        self.variant = variant.into_closure();
-        self
-    }
-
-    pub fn disabled(mut self, disabled: impl IntoClosure<bool>) -> Self {
-        self.disabled = disabled.into_closure();
-        self
+    /// 本 action 的 key。handler 用它配合 `modal_field` 拼出 modal 表单的 field path。
+    pub fn resolved_key(&self, context: &ClosureCtx<'_>) -> String {
+        match &self.key {
+            Some(key) => key.get(context),
+            None => self.name.get(context),
+        }
     }
 
     pub fn render(&self) -> Html {
@@ -92,35 +66,41 @@ impl Action {
     }
 
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
+        if !self.chrome.is_rendered(context) {
+            return Html::default();
+        }
         let name = self.name.get(context);
         let arguments = self.arguments.get(context);
         let metadata = self.metadata.get(context);
-        let mut button = Button::make(self.label.get(context))
-            .color(self.color.get(context))
-            .size(self.size.get(context))
-            .variant(self.variant.get(context))
-            .disabled_if(self.disabled.get(context));
-        if let Some(modal) = &self.modal {
-            button = button.alpine("x-on:click", "open=true");
-            let key = self
-                .key
-                .as_ref()
-                .map(|key| key.get(context))
-                .unwrap_or_else(|| name.clone());
-            return HtmlDiv::new()
-                .class("kxed-action")
-                .data("livewire-key", format!("action:{key}"))
-                .attr("x-data", "{open:false}")
-                .child(button.render_with_context(context))
-                .child(modal.render_with_context(context, &name, arguments, metadata))
-                .to_html()
-                .with_assets(&self.assets);
+        let keydown = self.chrome.keydown_directive();
+        let hint = self.chrome.keybinding_hint();
+        let mut trigger = Button::from_chrome(self.chrome.clone());
+        if self.modal.is_some() || keydown.is_some() {
+            trigger = trigger.alpine("x-ref", TRIGGER_REF);
         }
-        button
-            .action(name)
-            .arguments(arguments)
-            .metadata(metadata)
-            .render_with_context(context)
-            .with_assets(&self.assets)
+        let Some(modal) = &self.modal else {
+            let button = trigger
+                .action(name)
+                .arguments(arguments)
+                .metadata(metadata)
+                .render_with_context(context);
+            if keydown.is_none() {
+                return button;
+            }
+            return Scope::new("{}").keyboard(keydown, hint).wrap(button);
+        };
+        let key = self.resolved_key(context);
+        let body = Html::fragment([
+            trigger
+                .alpine("x-on:click", OPEN_EXPRESSION)
+                .render_with_context(context),
+            modal.render_with_context(context, &key, &name, arguments, metadata),
+        ]);
+        Scope::new("{open:false}")
+            .key(&key)
+            .keyboard(keydown, hint)
+            .wrap(body)
     }
 }
+
+action_builders!(Action);

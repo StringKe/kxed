@@ -46,7 +46,7 @@ fn common_components_emit_semantic_classes_and_livewire_directives() {
     assert!(checkbox.contains("type=\"checkbox\"") && checkbox.contains(" checked"));
     assert!(
         button.contains("data-livewire-click=\"save\"")
-            && button.contains("kxed-button-danger")
+            && button.contains("kxed-color-danger")
             && button.contains("kxed-button-outlined")
     );
     let action = Button::make("Load")
@@ -129,7 +129,7 @@ fn closures_see_name_then_state() {
         .render()
         .into_string();
     assert!(
-        button.contains("data-livewire-click=\"save\"") && button.contains("kxed-button-danger")
+        button.contains("data-livewire-click=\"save\"") && button.contains("kxed-color-danger")
     );
 }
 

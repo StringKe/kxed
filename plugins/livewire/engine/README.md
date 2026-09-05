@@ -57,6 +57,6 @@ vp test
 vp check
 ```
 
-`vp run bundle` 缓存 browser source、配置和 lockfile 输入。一次 `vp pack` 从唯一的运行时入口 `browser/index.ts` 生成供 Rust 内嵌的 `assets/runtime.js` 和 source map，并以 dts-only 输出从 `browser/api.ts` 生成同一 runtime 的 `assets/api.d.ts`。没有独立 SDK bundle 或第二套 types tsconfig；需要独立类型检查时使用同一个 `tsconfig.json` 执行 `tsc --noEmit`。第三方脚本通过全局 `$kxed`、lifecycle hook、directive 和 effect 接入，不导入或打包第二份 runtime。Alpine 与 Morph 使用仓库内 vendor IIFE，不作为 npm dependency 打入 runtime。
+`vp run bundle` 缓存 browser source、配置和 lockfile 输入。一次 `vp pack` 从唯一的运行时入口 `browser/index.ts` 生成供 Rust 内嵌的 `assets/runtime.js` 和 source map，只有这两件产物。runtime 不承担独立 SDK 的类型发布职责：不生成 `api.d.ts`，package 是 `private`，也没有 `files`、`types` 与 `exports`。TypeScript 只服务内部实现，类型归属各自的模块，`protocol/` 只保留通信数据合同，浏览器全局声明收在 `browser/globals.d.ts`。需要独立类型检查时使用同一个 `tsconfig.json` 执行 `tsc --noEmit`。第三方脚本通过全局 `$kxed`、lifecycle hook、directive 和 effect 接入，不导入或打包第二份 runtime。Alpine 与 Morph 使用仓库内 vendor IIFE，不作为 npm dependency 打入 runtime。
 
 API 文档：https://docs.rs/kxed-livewire

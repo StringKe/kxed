@@ -1,4 +1,4 @@
-import type { KxedCapabilities, KxedLimits, RequestMode } from '../api'
+import type { KxedCapabilities, KxedLimits, RequestMode } from '../protocol'
 import { HttpChannel } from './http'
 
 const MODES = new Set<RequestMode>(['get', 'query', 'post', 'websocket'])

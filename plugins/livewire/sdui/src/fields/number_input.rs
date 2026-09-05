@@ -10,7 +10,7 @@ pub struct NumberInput {
     value: Closure<String>,
     min: Option<Closure<String>>,
     max: Option<Closure<String>>,
-    step: Closure<String>,
+    step: Option<Closure<String>>,
 }
 
 impl NumberInput {
@@ -20,7 +20,7 @@ impl NumberInput {
             value: Closure::value(String::new()),
             min: None,
             max: None,
-            step: Closure::value("any".to_string()),
+            step: None,
         }
     }
 
@@ -40,7 +40,7 @@ impl NumberInput {
     }
 
     pub fn step(mut self, value: impl IntoClosure<String>) -> Self {
-        self.step = value.into_closure();
+        self.step = Some(value.into_closure());
         self
     }
 
@@ -59,10 +59,16 @@ impl NumberInput {
             .with_attributes(prepared.control_attributes())
             .id(&prepared.name)
             .r#type("number")
-            .inputmode("decimal")
             .name(&prepared.name)
-            .value(&value)
-            .step(self.step.get(&ctx));
+            .value(&value);
+        if !self.rule_declares("inputmode") {
+            input = input.inputmode("decimal");
+        }
+        match &self.step {
+            Some(step) => input = input.step(step.get(&ctx)),
+            None if !self.rule_declares("step") => input = input.step("any"),
+            None => {}
+        }
         if let Some(min) = &self.min {
             input = input.min(min.get(&ctx));
         }
@@ -70,6 +76,16 @@ impl NumberInput {
             input = input.max(max.get(&ctx));
         }
         prepared.wrap(input.to_html(), FieldChrome::Input, None)
+    }
+
+    /// 规则已经写过的约束不再被组件默认值盖掉：`Rule::integer()` 声明 step="1" 之后
+    /// 再写 step="any" 会让浏览器放行 1.5，而服务端仍然拒绝，两侧结论就分叉了。
+    fn rule_declares(&self, attribute: &str) -> bool {
+        self.field.rules.iter().any(|rule| {
+            rule.html_attributes()
+                .iter()
+                .any(|(name, _)| *name == attribute)
+        })
     }
 }
 

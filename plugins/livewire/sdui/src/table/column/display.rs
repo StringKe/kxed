@@ -2,7 +2,8 @@
 //! 唯一的 trusted HTML 入口是 `TextColumn::html` 这个显式逃生口。
 
 use super::builders::{column_builders, column_link_builders};
-use super::chrome::{Column, PreparedColumn};
+use super::chrome::Column;
+use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::schema::{Closure, ElementKind, IntoClosure};
 use crate::value::{css_color, truncate};

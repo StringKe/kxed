@@ -18,7 +18,6 @@ pub struct TextInput {
     maxlength: Option<Closure<usize>>,
     datalist: Vec<Closure<String>>,
     revealable: Closure<bool>,
-    autofocus: Closure<bool>,
 }
 
 impl TextInput {
@@ -36,7 +35,6 @@ impl TextInput {
             maxlength: None,
             datalist: Vec::new(),
             revealable: Closure::value(false),
-            autofocus: Closure::value(false),
         }
     }
 
@@ -108,13 +106,6 @@ impl TextInput {
             .extend(options.into_iter().map(IntoClosure::into_closure));
         self
     }
-    pub fn autofocus(self) -> Self {
-        self.autofocus_if(true)
-    }
-    pub fn autofocus_if(mut self, autofocus: impl IntoClosure<bool>) -> Self {
-        self.autofocus = autofocus.into_closure();
-        self
-    }
     pub fn revealable(self) -> Self {
         self.revealable_if(true)
     }
@@ -158,9 +149,6 @@ impl TextInput {
         }
         if let Some(maxlength) = &self.maxlength {
             input = input.maxlength(maxlength.get(&ctx));
-        }
-        if self.autofocus.get(&ctx) {
-            input = input.autofocus(true);
         }
         if !self.datalist.is_empty() {
             input = input.list(&list_id);

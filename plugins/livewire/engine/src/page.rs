@@ -12,7 +12,11 @@ pub const STYLE_CSS: &str = concat!(
     include_str!("../assets/widget.css"),
     include_str!("../assets/uploads.css"),
     include_str!("../assets/actions.css"),
-    include_str!("../assets/notification.css")
+    include_str!("../assets/notification.css"),
+    include_str!("../assets/color.css"),
+    include_str!("../assets/layout.css"),
+    include_str!("../assets/slots.css"),
+    include_str!("../assets/table-tools.css")
 );
 pub const RUNTIME_JS: &str = include_str!("../assets/runtime.js");
 /// 页面能工作所需的最小 Content-Security-Policy。`script-src` 必须带 `'unsafe-eval'`：

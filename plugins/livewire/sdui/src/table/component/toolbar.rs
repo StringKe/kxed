@@ -1,0 +1,143 @@
+//! 工具栏构造项：全局搜索、筛选面板、列显隐、每页条数与分组下拉。
+
+use super::Table;
+use crate::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
+use crate::table::filter::TableFilter;
+use crate::table::query::MAX_PER_PAGE;
+
+pub(crate) struct TableToolbar {
+    pub searchable: bool,
+    pub search_placeholder: Closure<String>,
+    pub search_debounce: u64,
+    pub column_search_debounce: u64,
+    pub extra: Option<SchemaSource>,
+    pub filters: Vec<Box<dyn TableFilter>>,
+    pub filters_label: Closure<String>,
+    pub clear_filters_label: Closure<String>,
+    pub columns_label: Closure<String>,
+    pub per_page_options: Vec<u32>,
+    pub per_page_label: Closure<String>,
+    pub groups: Vec<(String, Closure<String>)>,
+    pub group_label: Closure<String>,
+    pub group_none_label: Closure<String>,
+}
+
+impl TableToolbar {
+    pub(super) fn new() -> Self {
+        Self {
+            searchable: false,
+            search_placeholder: Closure::value("Search".to_string()),
+            search_debounce: 300,
+            column_search_debounce: 300,
+            extra: None,
+            filters: Vec::new(),
+            filters_label: Closure::value("Filters".to_string()),
+            clear_filters_label: Closure::value("Clear filters".to_string()),
+            columns_label: Closure::value("Columns".to_string()),
+            per_page_options: Vec::new(),
+            per_page_label: Closure::value("Per page".to_string()),
+            groups: Vec::new(),
+            group_label: Closure::value("Group by".to_string()),
+            group_none_label: Closure::value("No grouping".to_string()),
+        }
+    }
+}
+
+impl Table {
+    /// 在工具条里放一个搜索框，输入静默后回传到 `field:$table.<表>.search`。要让搜索词
+    /// 同样进入 URL，在事件被本表接下之后调用 `TableState::sync_url`。
+    pub fn searchable(mut self) -> Self {
+        self.toolbar.searchable = true;
+        self
+    }
+
+    pub fn search_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
+        self.toolbar.search_placeholder = placeholder.into_closure();
+        self
+    }
+
+    pub fn search_debounce(mut self, milliseconds: u64) -> Self {
+        self.toolbar.search_debounce = milliseconds;
+        self
+    }
+
+    /// 单列搜索框的静默毫秒数，默认与全局搜索一致。
+    pub fn column_search_debounce(mut self, milliseconds: u64) -> Self {
+        self.toolbar.column_search_debounce = milliseconds;
+        self
+    }
+
+    /// 工具条里的自定义控件。控件名用 `TableState::filter_path` 取，
+    /// 一条更新因此既写进 store 又落到查询的同一维筛选上。
+    pub fn toolbar(mut self, schema: impl IntoSchema) -> Self {
+        self.toolbar.extra = Some(schema.into_schema());
+        self
+    }
+
+    /// 追加一个筛选器。面板与「已生效筛选」指示条都按登记顺序渲染。
+    pub fn filter(mut self, filter: impl TableFilter) -> Self {
+        self.toolbar.filters.push(Box::new(filter));
+        self
+    }
+
+    pub fn filters<F>(mut self, filters: impl IntoIterator<Item = F>) -> Self
+    where
+        F: TableFilter,
+    {
+        self.toolbar.filters.extend(
+            filters
+                .into_iter()
+                .map(|filter| Box::new(filter) as Box<dyn TableFilter>),
+        );
+        self
+    }
+
+    pub fn filters_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.filters_label = label.into_closure();
+        self
+    }
+
+    pub fn clear_filters_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.clear_filters_label = label.into_closure();
+        self
+    }
+
+    /// 列显隐面板的标题。面板只列出声明了 `toggleable` 的列。
+    pub fn columns_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.columns_label = label.into_closure();
+        self
+    }
+
+    /// 每页条数可选项。取值一律被夹在 1..=MAX_PER_PAGE，超出的选项被丢弃。
+    pub fn per_page_options(mut self, options: impl IntoIterator<Item = u32>) -> Self {
+        self.toolbar.per_page_options = options
+            .into_iter()
+            .filter(|option| *option >= 1 && *option <= MAX_PER_PAGE)
+            .collect();
+        self
+    }
+
+    pub fn per_page_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.per_page_label = label.into_closure();
+        self
+    }
+
+    /// 可选的分组列。选中之后 `RecordSource` 会收到分组维度，并负责返回按组排好序的记录。
+    pub fn group(mut self, column: impl Into<String>, label: impl IntoClosure<String>) -> Self {
+        self.toolbar
+            .groups
+            .push((column.into(), label.into_closure()));
+        self
+    }
+
+    pub fn group_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.group_label = label.into_closure();
+        self
+    }
+
+    /// 「不分组」那一项的文字。
+    pub fn group_none_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toolbar.group_none_label = label.into_closure();
+        self
+    }
+}

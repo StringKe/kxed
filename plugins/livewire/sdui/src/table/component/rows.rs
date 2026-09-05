@@ -1,0 +1,137 @@
+//! 数据行构造项：行选择、批量动作、行动作、整行点击行为与拖拽重排。
+
+use super::Table;
+use crate::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
+use serde_json::Value;
+
+pub(crate) struct TableRows {
+    pub selectable: bool,
+    pub select_all_label: Closure<String>,
+    pub clear_selection_label: Closure<String>,
+    pub select_row_label: Closure<String>,
+    pub bulk_actions: Option<SchemaSource>,
+    pub actions: Option<SchemaSource>,
+    pub actions_label: Closure<String>,
+    pub record_url: Option<Closure<String>>,
+    pub record_url_new_tab: bool,
+    pub record_action: Option<Closure<String>>,
+    pub record_arguments: Option<Closure<Vec<Value>>>,
+    pub reorderable: bool,
+    pub reorder_label: Closure<String>,
+    pub move_up_label: Closure<String>,
+    pub move_down_label: Closure<String>,
+}
+
+impl TableRows {
+    pub(super) fn new() -> Self {
+        Self {
+            selectable: false,
+            select_all_label: Closure::value("Select all".to_string()),
+            clear_selection_label: Closure::value("Clear selection".to_string()),
+            select_row_label: Closure::value("Select row".to_string()),
+            bulk_actions: None,
+            actions: None,
+            actions_label: Closure::value("Actions".to_string()),
+            record_url: None,
+            record_url_new_tab: false,
+            record_action: None,
+            record_arguments: None,
+            reorderable: false,
+            reorder_label: Closure::value("Reorder row".to_string()),
+            move_up_label: Closure::value("Move up".to_string()),
+            move_down_label: Closure::value("Move down".to_string()),
+        }
+    }
+}
+
+impl Table {
+    /// 每行加一个选择框，表头加整页选择按钮。选中集合是当前页 key 的数组，只活在
+    /// field store 里，既不进 URL 也不改变查询，`MAX_PER_PAGE`（100）因此是选中上限。
+    /// 任何改变结果集的操作都会作废选中，除非状态上调用了 `keep_selection_on_reload`。
+    pub fn selectable(mut self) -> Self {
+        self.rows.selectable = true;
+        self
+    }
+
+    pub fn select_all_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.rows.select_all_label = label.into_closure();
+        self
+    }
+
+    pub fn clear_selection_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.rows.clear_selection_label = label.into_closure();
+        self
+    }
+
+    pub fn select_row_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.rows.select_row_label = label.into_closure();
+        self
+    }
+
+    /// 选中非空时出现在工具条里的批量动作，同样复用 `Action` 与 `Button`。求值根是
+    /// 合成记录 `{"selected": [...], "count": n}`，动作用闭包把选中的 key 写进参数。
+    pub fn bulk_actions(mut self, schema: impl IntoSchema) -> Self {
+        self.rows.bulk_actions = Some(schema.into_schema());
+        self
+    }
+
+    /// 每行末尾一列动作，直接复用 `Action` 与 `Button`。求值根是整条记录，
+    /// `Button::arguments_with` 与 `Action::metadata` 都能按行取出主键。
+    pub fn row_actions(mut self, schema: impl IntoSchema) -> Self {
+        self.rows.actions = Some(schema.into_schema());
+        self
+    }
+
+    pub fn row_actions_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.rows.actions_label = label.into_closure();
+        self
+    }
+
+    /// 整行点击跳转到这个地址。求值根是整条记录，地址走与列 `url` 相同的 scheme 白名单。
+    /// 自带 `url` 的列与可编辑列不受影响。
+    pub fn record_url(mut self, url: impl IntoClosure<String>) -> Self {
+        self.rows.record_url = Some(url.into_closure());
+        self
+    }
+
+    pub fn record_url_in_new_tab(mut self) -> Self {
+        self.rows.record_url_new_tab = true;
+        self
+    }
+
+    /// 整行点击触发一次 wire 动作。`record_url` 存在时优先走地址，
+    /// 因为能写成地址的行为要保持可分享、可回退。
+    pub fn record_action(mut self, action: impl IntoClosure<String>) -> Self {
+        self.rows.record_action = Some(action.into_closure());
+        self
+    }
+
+    /// 整行动作的参数，默认是这一行的 key。求值根是整条记录。
+    pub fn record_arguments(mut self, arguments: impl IntoClosure<Vec<Value>>) -> Self {
+        self.rows.record_arguments = Some(arguments.into_closure());
+        self
+    }
+
+    /// 允许拖拽重排。重排结果发到 `TableState::reorder_action`，产品在组件的 `event` 里
+    /// 用 `TableState::reorder` 解出新顺序并自行持久化。
+    pub fn reorderable(mut self) -> Self {
+        self.rows.reorderable = true;
+        self
+    }
+
+    pub fn reorder_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.rows.reorder_label = label.into_closure();
+        self
+    }
+
+    /// 键盘可达的上移与下移按钮文字，与拖拽走同一个 wire 目标。
+    pub fn reorder_step_labels(
+        mut self,
+        up: impl IntoClosure<String>,
+        down: impl IntoClosure<String>,
+    ) -> Self {
+        self.rows.move_up_label = up.into_closure();
+        self.rows.move_down_label = down.into_closure();
+        self
+    }
+}

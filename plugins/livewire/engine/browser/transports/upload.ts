@@ -1,4 +1,10 @@
-import type { KxedUploadedFile } from '../api'
+// 一次上传成功后服务端回执的文件描述，token 是后续引用该文件的唯一句柄。
+export interface KxedUploadedFile {
+  token: string
+  name: string
+  content_type: string
+  size: number
+}
 
 export interface UploadProgress {
   field: string

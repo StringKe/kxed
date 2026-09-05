@@ -1,7 +1,9 @@
 import { KxedClient, type KxedClientHost } from './kxed-client'
+import { KxedFieldStore } from '../dom/field-store'
 import { KxedInteractions, type KxedInteractionHost } from '../dom/interactions'
 import { KxedEffects, KxedHooks } from '../extensions'
-import { createWireMessage, type Command, type DispatchRequest, type KxedBrowser, type KxedCapabilities, type KxedDispose, type WireMessage } from '../protocol'
+import type { KxedBrowser, KxedDispose } from '../extensions'
+import { createWireMessage, type Command, type DispatchRequest, type KxedCapabilities, type WireMessage } from '../protocol'
 import { TransportManager } from '../transports'
 import { CommandPump } from './command-pump'
 import { RemountController } from './page-remount'
@@ -12,6 +14,7 @@ import type { KxedRequests } from './requests'
 const EMPTY = Object.freeze({})
 
 export class PageSession implements KxedClientHost, KxedInteractionHost {
+  private readonly fields: KxedFieldStore
   private readonly interactions: KxedInteractions
   private readonly transports: TransportManager
   private readonly effects: KxedEffects
@@ -24,7 +27,8 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   readonly api: KxedBrowser
 
   constructor(private readonly hooks: KxedHooks) {
-    this.interactions = new KxedInteractions(this)
+    this.fields = new KxedFieldStore(hooks, () => this.state.root())
+    this.interactions = new KxedInteractions(this, () => this.fields.flushStaged())
     this.effects = new KxedEffects(hooks)
     this.transports = new TransportManager(
       () => this.state.endpoint,
@@ -52,13 +56,14 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
       abortUploads: () => this.requests.abortUploads(),
     })
     this.responseApply = new ResponseApply(hooks, this.state, this.effects, this.interactions, this.pump, this.remountController)
-    const client = new KxedClient(this, hooks)
+    const client = new KxedClient(this, hooks, this.fields)
     this.requests = client.request
     this.api = Object.freeze(client)
   }
 
   start() {
     this.interactions.start()
+    this.fields.start()
     document.addEventListener('alpine:init', () => this.initializeAlpine())
     window.addEventListener('popstate', () => {
       void this.navigate(window.location.pathname + window.location.search).catch((error) => {
@@ -116,7 +121,12 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
 
   private initializeAlpine() {
     if (this.alpineReady || !window.Alpine) return
+    this.fields.attach(window.Alpine)
     window.Alpine.magic('kxed', () => this.api)
+    // $get/$set 让联动表达式直接读写 field store，不发请求。表达式字符串由服务端生成，
+    // 绝不能拼接用户输入，拼接等于把 XSS 送进 Alpine 求值器。
+    window.Alpine.magic('get', () => (path: string) => this.fields.get(path))
+    window.Alpine.magic('set', () => (path: string, value: unknown) => this.fields.set(path, value))
     this.alpineReady = true
     this.effects.ready()
   }

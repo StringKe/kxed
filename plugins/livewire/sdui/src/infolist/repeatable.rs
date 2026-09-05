@@ -1,7 +1,8 @@
 //! 可重复 entry：对象数组的每一项嵌套一个子 Infolist，子 entry 以该项为求值根。
 
 use super::builders::entry_builders;
-use super::chrome::{render_entry, Entry, PreparedEntry};
+use super::chrome::{Entry, PreparedEntry};
+use super::render::render_entry;
 use super::InfolistEntry;
 use crate::schema::ElementKind;
 use crate::{Html, HtmlDiv, HtmlDl, ToHtml};
@@ -48,7 +49,8 @@ impl InfolistEntry for RepeatableEntry {
     }
 
     fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
-        let Some(Value::Array(items)) = prepared.value() else {
+        let resolved = prepared.resolved();
+        let Some(Value::Array(items)) = resolved.as_deref() else {
             return prepared.placeholder();
         };
         if items.is_empty() {

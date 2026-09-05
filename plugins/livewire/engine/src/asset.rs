@@ -138,6 +138,10 @@ impl Assets {
                 crate::style!(file: "assets/uploads.css"),
                 crate::style!(file: "assets/actions.css"),
                 crate::style!(file: "assets/notification.css"),
+                crate::style!(file: "assets/color.css"),
+                crate::style!(file: "assets/layout.css"),
+                crate::style!(file: "assets/slots.css"),
+                crate::style!(file: "assets/table-tools.css"),
             ],
             scripts: vec![
                 crate::script!(file: "assets/vendor/alpine-morph.min.js").before_alpine(),

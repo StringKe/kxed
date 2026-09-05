@@ -1,13 +1,16 @@
 //! 用户列表页：内存数据源、从 URL 恢复的查询、事件应用后导航，以及排序、分页、
-//! 筛选与批量归档。页码、排序与筛选都在 URL 里，换进程重挂后仍停在同一页。
+//! 筛选面板、列显隐、分组、汇总行、行选择与批量归档。页码、排序、筛选、分组与
+//! 可见列都在 URL 里，换进程重挂后仍停在同一页。
 
 use kxed::plugins::livewire::elements::{HtmlA, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livewire::sdui::{
-    Button, ClosureCtx, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html,
-    IconColumn, LiveComponent, MemoryRecords, MountContext, RecordSource, RenderContext,
-    SchemaRender, Select, SelectOption, Table, TableEvent, TableQuery, TableState, TextColumn,
+    Button, ClosureCtx, ComponentEvent, ComponentFuture, ComponentOperation, EventContext,
+    FilterOption, Html, IconColumn, LiveComponent, MemoryRecords, MountContext, RecordSource,
+    RenderContext, SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState,
+    TernaryFilter, TextColumn,
 };
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 const PER_PAGE: u32 = 5;
@@ -52,6 +55,7 @@ impl Users {
             async move {
                 MemoryRecords::new(snapshot)
                     .searchable(["name", "email"])
+                    .summarize(summarize)
                     .load(&query)
                     .await
             }
@@ -81,26 +85,48 @@ impl UsersPage {
     fn table(&self) -> Table {
         Table::make(&self.table)
             .caption("Users")
-            .column(TextColumn::make("name").sortable())
-            .column(TextColumn::make("email").sortable())
-            .column(TextColumn::make("team.name").label("Team").sortable())
-            .column(TextColumn::make("role").badge().sortable())
+            .column(
+                TextColumn::make("name")
+                    .sortable()
+                    .searchable()
+                    .summary_label("Rows")
+                    .summarize(),
+            )
+            .column(TextColumn::make("email").sortable().toggleable())
+            .column(
+                TextColumn::make("team.name")
+                    .label("Team")
+                    .sortable()
+                    .toggleable_hidden(),
+            )
+            .column(TextColumn::make("role").badge().sortable().summarize())
             .column(
                 IconColumn::make("active")
                     .label("Active")
                     .boolean(Html::text("yes"), Html::text("no"))
-                    .align_center(),
+                    .align_center()
+                    .width("6rem"),
             )
             .searchable()
             .search_placeholder("Search name or email")
-            .toolbar([Select::make(self.table.filter_path("role"))
-                .label("Role")
-                .options(
-                    ROLES
-                        .iter()
-                        .map(|(value, label)| SelectOption::new(*value, *label)),
-                )
-                .live()])
+            .filter(
+                SelectFilter::make("role")
+                    .label("Role")
+                    .options(
+                        ROLES
+                            .iter()
+                            .map(|(value, label)| FilterOption::new(*value, *label)),
+                    )
+                    .placeholder("Any role"),
+            )
+            .filter(
+                TernaryFilter::make("active")
+                    .label("Active")
+                    .labels("Yes", "No"),
+            )
+            .group("role", "Role")
+            .per_page_options([5, 10, 25])
+            .columns_label("Visible columns")
             .selectable()
             .bulk_actions([Button::make("Archive selected")
                 .action("archive")
@@ -164,6 +190,18 @@ impl LiveComponent for UsersPage {
             )
             .to_html()
     }
+}
+
+/// 汇总由数据源在筛选后的整个结果集上算一次，翻页不改变它。
+fn summarize(rows: &[&Value]) -> BTreeMap<String, Value> {
+    let admins = rows
+        .iter()
+        .filter(|row| row["role"] == json!("admin"))
+        .count();
+    BTreeMap::from([
+        ("name".to_string(), json!(rows.len())),
+        ("role".to_string(), json!(format!("{admins} admins"))),
+    ])
 }
 
 /// 行动作传一个主键，批量动作传一个主键数组，两者都归一成 key 列表。

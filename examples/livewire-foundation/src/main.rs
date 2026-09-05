@@ -1,3 +1,4 @@
+mod contact;
 mod dashboard;
 mod detail;
 mod form;

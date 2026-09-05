@@ -8,11 +8,17 @@ export interface KxedInteractionHost {
   update(scope: string, target: string, value: unknown, loading: HTMLElement): Promise<KxedResult>
 }
 
+/** $set 写入的暂存更新来源；取走即清空，由 field store 保证已渲染控件以 DOM 当前值为准。 */
+export type StagedUpdates = () => { path: string; value: unknown }[]
+
 export class KxedInteractions {
   private readonly debounce = new WeakMap<Element, number>()
   private readonly timers = new Map<number, Element>()
 
-  constructor(private readonly host: KxedInteractionHost) {}
+  constructor(
+    private readonly host: KxedInteractionHost,
+    private readonly staged: StagedUpdates = () => [],
+  ) {}
 
   start() {
     document.addEventListener('click', (event) => this.click(event))
@@ -77,6 +83,7 @@ export class KxedInteractions {
   }
 
   // 把 debounce 中的值先算进来：submit/click 批次与重挂前的表单态抓取共用同一份 pending。
+  // $set 的暂存写入排在后面：它是显式赋值，覆盖同一路径上尚未触发的键入。
   flushPendingTimers() {
     const pending = new Map<string, unknown>()
     for (const [timer, element] of this.timers) {
@@ -88,6 +95,7 @@ export class KxedInteractions {
       if (path && value !== undefined) pending.set(path, value)
     }
     this.timers.clear()
+    for (const update of this.staged()) if (update.path && update.value !== undefined) pending.set(update.path, update.value)
     return [...pending].map(([path, value]) => ({ path, value }))
   }
 

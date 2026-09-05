@@ -1,4 +1,4 @@
-use crate::table::query::{SortDirection, TableQuery, TableSort};
+use crate::table::query::{SortDirection, TableGroup, TableQuery, TableSort};
 use crate::table::url::TableUrl;
 use serde_json::json;
 
@@ -122,4 +122,59 @@ fn a_missing_sort_key_leaves_the_default_sort_alone() {
     assert_eq!(kept.sort(), sorted.sort());
     let cleared = url.decode("users_sort=", &sorted);
     assert_eq!(cleared.sort(), None);
+}
+
+#[test]
+fn group_column_search_and_column_visibility_round_trip() {
+    let url = TableUrl::new("users");
+    let query = defaults()
+        .with_group(TableGroup::descending("team"))
+        .with_column_search("email", "ada@")
+        .with_visible_columns(["name", "email"]);
+    let encoded = url.encode("", &query, &defaults());
+    assert!(encoded.contains("users_group=team"));
+    assert!(encoded.contains("users_group_dir=desc"));
+    assert!(encoded.contains("users_s_email=ada%40"));
+    assert!(encoded.contains("users_cols=email%2Cname"));
+    assert_eq!(url.decode(&encoded, &defaults()), query);
+}
+
+#[test]
+fn an_empty_column_list_hides_every_toggleable_column() {
+    let url = TableUrl::new("users");
+    let hidden = url.decode("users_cols=", &defaults());
+    assert_eq!(
+        hidden.visible_columns().map(|columns| columns.len()),
+        Some(0)
+    );
+    assert!(!hidden.column_visible("name", false));
+
+    let untouched = url.decode("", &defaults());
+    assert_eq!(untouched.visible_columns(), None);
+    assert!(untouched.column_visible("name", false));
+    assert!(!untouched.column_visible("notes", true));
+}
+
+#[test]
+fn clearing_a_group_and_a_column_search_survives_the_round_trip() {
+    let url = TableUrl::new("users");
+    let grouped = defaults()
+        .with_group(TableGroup::ascending("team"))
+        .with_column_search("email", "ada");
+    let cleared = url.decode("users_group=&users_s_email=", &grouped);
+    assert_eq!(cleared.group(), None);
+    assert_eq!(cleared.column_search("email"), None);
+    assert_eq!(
+        url.decode(&url.encode("", &cleared, &grouped), &grouped),
+        cleared
+    );
+}
+
+#[test]
+fn column_visibility_does_not_count_as_a_data_change() {
+    let base = defaults();
+    let toggled = base.clone().with_visible_columns(["name"]);
+    assert!(base.same_data(&toggled));
+    assert_ne!(base, toggled);
+    assert!(!base.same_data(&base.clone().with_page(4)));
 }

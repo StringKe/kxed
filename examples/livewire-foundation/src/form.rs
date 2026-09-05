@@ -1,7 +1,8 @@
+use crate::contact;
 use kxed::plugins::livewire::sdui::{
-    Action, Builder, BuilderType, Checkbox, ClosureCtx, FileUpload, Html, KeyValue, Modal,
-    RenderContext, Repeater, Schema, SchemaRender, Select, SelectOption, Slider, Step, TagsInput,
-    TextInput, Wizard,
+    Action, ActionGroup, Builder, BuilderType, Checkbox, ClosureCtx, DeleteAction, EditAction,
+    FileUpload, Html, KeyValue, Modal, RenderContext, Repeater, Schema, SchemaRender, Select,
+    SelectOption, Slider, Step, TagsInput, TextInput, ViewAction, Wizard,
 };
 
 const COUNTRIES: &[(&str, &str)] = &[
@@ -24,6 +25,7 @@ pub fn page_a(context: RenderContext<'_>, name: &str) -> Html {
                 .required()
                 .live(),
         ),
+        context.render(contact::schema()),
         context.render(FileUpload::make("avatar").label("Avatar").accept("image/*")),
         context.render(
             Repeater::make("members")
@@ -67,7 +69,26 @@ pub fn page_a(context: RenderContext<'_>, name: &str) -> Html {
                 .label("Save")
                 .modal(Modal::make("Save profile").description("Persist the current server state")),
         ),
+        context.render(record_actions()),
     ])
+}
+
+/// 一组行级动作收进一个下拉分组。两个 modal 用同名 `reason` 字段，
+/// 状态各自落在 `$modal:<key>` 命名空间下，互不覆盖。
+fn record_actions() -> ActionGroup {
+    ActionGroup::make([
+        ViewAction::make(),
+        EditAction::make().modal(
+            Modal::make("Edit profile")
+                .schema(Schema::new().component(TextInput::make("reason").label("Reason").live())),
+        ),
+        DeleteAction::make().modal(
+            Modal::make("Delete profile")
+                .description("This cannot be undone")
+                .schema(Schema::new().component(TextInput::make("reason").label("Reason").live())),
+        ),
+    ])
+    .label("Record actions")
 }
 
 fn country_query(ctx: &ClosureCtx<'_>) -> String {

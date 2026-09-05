@@ -193,7 +193,7 @@ R3 覆盖两类双 owner 路径：恢复进程复用陈旧内存实例，以及�
 | 真实进程产品表面 | HTTP、WS、TCP、UDP、Task、MapReduce、Cron、Event、Presence 和 SIGTERM | `cargo xtask default-process-smoke` |
 | Livewire 集群表面 | Pinned 归址、跨节点消息代理、三段式上传落共享存储、owner SIGKILL 后 gone 信号携带 `event_id`、带 store 快照的真实重挂与同 `event_id` 重放幂等、48 hex token 换节点与转发指标 | `cargo xtask livewire-cluster-smoke` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
-| Livewire browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js`、source map 与 `api.d.ts` 可复现且与仓库内产物逐字节一致 | `cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/` |
+| Livewire browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/` |
 | 部署资产自洽 | Compose、EC2、Kustomize 契约，含运维端口隔离、PSK 只经引用注入、滚动策略与 quorum 的静态不变量 | `deploy/compose/validate.sh`、`tests/deploy/static.sh` |
 | 仓库形状 | 每个代码文件 ≤350 行，连续注释块 ≤3 行 | `cargo test --locked -p xtask`、`cargo xtask code-shape` |
 
@@ -262,7 +262,7 @@ workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-re
 | 全量 workspace tests `--all-features` | `PASS` | `cargo test --locked --workspace --all-targets --all-features --no-fail-fast` 退出码 0：108 个测试 binary 合计 995 passed、0 failed、0 ignored，无 `test result: FAILED` |
 | 全量 rustdoc `--all-features` | `PASS` | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps` 退出码 0，生成 `kxed/index.html` 与另外 31 个 crate 文档 |
 | 五个 example 编译 | `PASS` | `cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster` 退出码 0 |
-| Livewire browser toolchain | `PASS` | `vp check` 73 个文件格式正确且 67 个文件零 warning 零 lint error；`vp test` 23 个文件 61 tests passed；`vp run bundle` 退出码 0，重跑后 `assets/runtime.js`、`assets/runtime.js.map` 与 `assets/api.d.ts` 的 SHA-256 与重跑前逐字节一致，证明提交的 bundle 就是当前 `browser/` 源码的可复现产物 |
+| Livewire browser toolchain | `PASS` | `vp check` 73 个文件格式正确且 67 个文件零 warning 零 lint error；`vp test` 23 个文件 61 tests passed；`vp run bundle` 退出码 0，重跑后 `assets/runtime.js` 与 `assets/runtime.js.map` 的 SHA-256 与重跑前逐字节一致，证明提交的 bundle 就是当前 `browser/` 源码的可复现产物 |
 | plugin-stack 集成 | `PASS` | `cargo test --locked -p kxed-example-plugin-stack` 退出码 0，http 1 passed、stack 2 passed |
 | 真实进程 smoke | `PASS` | `cargo xtask default-process-smoke` 退出码 0，四项全部 `PASS`：协议 smoke、full-backend 默认值与 N=1 Fabric 与 SIGTERM 退出码 0、hello 默认 HTTP 与 SIGTERM 退出码 0、零环境进程 smoke |
 | Livewire 集群 smoke | `PASS` | `cargo xtask livewire-cluster-smoke` 退出码 0，两个真实进程完成 Pinned 转发、共享存储上传，以及 owner SIGKILL 后带 `event_id` 的 gone 信号、带 store 快照的重挂 POST、表单值恢复与同 `event_id` 重放幂等 |

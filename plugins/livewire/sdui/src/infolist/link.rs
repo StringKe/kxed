@@ -1,0 +1,78 @@
+//! 地址 entry：取值本身就是外发地址，渲染成链接。地址过 `safe_href` 白名单，被拒时退回纯文本，
+//! 记录里的 `javascript:` 因此不会变成一次点击即执行。
+
+use super::builders::entry_builders;
+use super::chrome::{Entry, PreparedEntry};
+use super::InfolistEntry;
+use crate::schema::{Closure, ElementKind, IntoClosure};
+use crate::value::truncate;
+use crate::{Html, HtmlA, ToHtml};
+
+/// 地址条目。链接文字默认就是地址本身，`link_text` 覆盖这条规则；
+/// 是否新开标签页复用 chrome 的 `open_in_new_tab`。
+pub struct UrlEntry {
+    entry: Entry,
+    text: Option<Closure<String>>,
+    limit: Option<usize>,
+}
+
+impl UrlEntry {
+    pub fn make(name: impl Into<String>) -> Self {
+        Self {
+            entry: Entry::new(name, ElementKind::INFOLIST_ENTRY_VALUE),
+            text: None,
+            limit: None,
+        }
+    }
+
+    pub fn link_text(mut self, text: impl IntoClosure<String>) -> Self {
+        self.text = Some(text.into_closure());
+        self
+    }
+
+    /// 只截断展示文字，href 仍是完整地址。
+    pub fn limit(mut self, characters: usize) -> Self {
+        self.limit = Some(characters);
+        self
+    }
+}
+
+impl InfolistEntry for UrlEntry {
+    fn entry(&self) -> &Entry {
+        &self.entry
+    }
+
+    fn value(&self, prepared: &PreparedEntry<'_>) -> Html {
+        let href = prepared.state();
+        if href.is_empty() {
+            return prepared.placeholder();
+        }
+        let mut text = match &self.text {
+            Some(text) => text.get(prepared.ctx()),
+            None => href.clone(),
+        };
+        if let Some(limit) = self.limit {
+            text = truncate(&text, limit);
+        }
+        if !crate::url::safe_href(&href) {
+            return prepared.text_or_placeholder(&text);
+        }
+        let entry = prepared.entry();
+        if entry.url.is_some() {
+            // chrome 的 url 已经会把整块内容包成链接，这里再包一层就是 <a> 里嵌 <a>。
+            return Html::text(&text);
+        }
+        let mut link = HtmlA::new()
+            .class(ElementKind::INFOLIST_URL.default_classes())
+            .href(href)
+            .child(Html::text(&text));
+        if entry.open_in_new_tab {
+            link = link.target("_blank").rel("noopener noreferrer");
+        } else {
+            link = link.data("livewire-navigate", "");
+        }
+        link.to_html()
+    }
+}
+
+entry_builders!(UrlEntry);

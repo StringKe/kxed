@@ -1,4 +1,4 @@
-import type { KxedPlugin } from '../protocol'
+import type { KxedPlugin } from './hooks'
 
 export const uploadPlugin: KxedPlugin = {
   name: 'kxed:upload',

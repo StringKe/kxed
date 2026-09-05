@@ -1,0 +1,90 @@
+//! 筛选器体系：面板里的一个控件加一条「已生效」指示。筛选值仍然进 URL 的
+//! `<表>_f_<键>` 命名空间，`TableQuery` 只负责携带，判定与取数由 `RecordSource` 实现。
+
+mod custom;
+mod date_range;
+mod select;
+mod ternary;
+
+pub use custom::CustomFilter;
+pub use date_range::DateRangeFilter;
+pub use select::{FilterOption, SelectFilter};
+pub use ternary::TernaryFilter;
+
+use super::state::TableState;
+use crate::schema::ClosureCtx;
+use crate::Html;
+use serde_json::Value;
+
+/// 一个筛选器的合同。第三方实现它就能与内置筛选器混排在同一个面板里。
+pub trait TableFilter: Send + Sync + 'static {
+    /// 本筛选器占用的筛选键。多数筛选器只占一个键，日期区间占「起」「止」两个。
+    fn keys(&self) -> Vec<String>;
+
+    /// 面板里这一格的标题。
+    fn label(&self, ctx: &ClosureCtx<'_>) -> String;
+
+    /// 面板里的控件。控件绑到 `PreparedFilter::target`，一条更新既写进 store 又落到查询。
+    fn control(&self, filter: &PreparedFilter<'_>) -> Html;
+
+    /// 已生效筛选的指示文字。返回 None 表示这一维当前没有生效，指示条上不出现。
+    fn indicator(&self, filter: &PreparedFilter<'_>) -> Option<String>;
+}
+
+/// 一次筛选器渲染的已解析态：当前值、控件 target 与清除链接都已经按表名限定。
+pub struct PreparedFilter<'a> {
+    state: &'a TableState,
+    ctx: ClosureCtx<'a>,
+    keys: Vec<String>,
+}
+
+impl<'a> PreparedFilter<'a> {
+    pub fn new(state: &'a TableState, ctx: ClosureCtx<'a>, keys: Vec<String>) -> Self {
+        Self { state, ctx, keys }
+    }
+
+    pub const fn ctx(&self) -> &ClosureCtx<'a> {
+        &self.ctx
+    }
+
+    pub fn keys(&self) -> &[String] {
+        &self.keys
+    }
+
+    /// 某一维筛选的当前值。取自查询而不是 store：查询是从 URL 重建的那一份，
+    /// 让 store 决定显示什么会在重挂后显示一个并未生效的筛选。
+    pub fn value(&self, key: &str) -> Option<&'a Value> {
+        self.state.query().filter(key)
+    }
+
+    /// 当前值的文本化结果。数组按逗号展开，缺席是空串。
+    pub fn text(&self, key: &str) -> String {
+        crate::value::cell_text(self.value(key))
+    }
+
+    /// 控件的 wire target，例如 `field:$table.users.f_status`。
+    pub fn target(&self, key: &str) -> String {
+        self.state.filter_target(key)
+    }
+
+    /// 本筛选器是否有任何一维生效。
+    pub fn is_active(&self) -> bool {
+        self.keys.iter().any(|key| self.value(key).is_some())
+    }
+
+    /// 清掉本筛选器全部维度之后的地址。清除走链接而不是按钮：它是可分享、可回退的状态。
+    pub fn clear_url(&self) -> String {
+        self.state.clear_filters_url(&self.keys)
+    }
+}
+
+/// 多选值里是否包含某个选项。单值按一个元素处理。
+pub(crate) fn contains_option(value: Option<&Value>, option: &str) -> bool {
+    match value {
+        Some(Value::Array(items)) => items
+            .iter()
+            .any(|item| crate::value::cell_text(Some(item)) == option),
+        Some(other) => crate::value::cell_text(Some(other)) == option,
+        None => false,
+    }
+}

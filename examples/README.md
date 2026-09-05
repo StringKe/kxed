@@ -9,7 +9,7 @@
 | `custom-tcp-framer` | 可替换且有界的业务 TCP framing | `cargo run --locked -p kxed-example-custom-tcp-framer` |
 | `plugin-lifecycle` | custom Plugin 依赖图、state、managed task、drain 和 testing harness | `cargo test --locked -p kxed-example-plugin-lifecycle` |
 | `plugin-stack` | ConfigRepository、Security、Session、Auth、Authz、Cache、Redis 和 SeaORM | `cargo run --locked -p kxed-example-plugin-stack` |
-| `livewire-foundation` | 官方 Livewire 底座（单进程示例）：字段、morph、navigate、notify、upload、realtime、表格、只读详情和仪表盘 | `cargo run --locked -p kxed-example-livewire-foundation` |
+| `livewire-foundation` | 官方 Livewire 底座（单进程示例）：字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、表格（筛选面板、列显隐、分组、汇总行）、只读详情和仪表盘 | `cargo run --locked -p kxed-example-livewire-foundation` |
 | `livewire-custom-field` | 第三方扩展路径：example crate 自定义字段类型与主题槽位，不改框架源码 | `cargo run --locked -p kxed-example-livewire-custom-field` |
 | `livewire-cluster` | Livewire 在 N>1 下的 Pinned 归址、跨节点代理、push 跨进程扇出、共享存储上传与 store 快照重挂 | `cargo xtask livewire-cluster-smoke` |
 

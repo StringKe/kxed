@@ -1,4 +1,5 @@
-import type { CommandKind } from '../api'
+// 一条 wire 命令的语义类别，决定服务端走哪条处理分支。
+export type CommandKind = 'connect' | 'event' | 'query' | 'navigate' | 'drop' | 'remount'
 
 export interface WireUpdate {
   path: string

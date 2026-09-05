@@ -1,5 +1,5 @@
 import { KxedHooks } from './hooks'
-import type { KxedDispose } from '../protocol'
+import type { KxedDispose } from './hooks'
 
 export class KxedEffects {
   private readonly handlers = new Map<string, (effect: Record<string, unknown>) => void>()

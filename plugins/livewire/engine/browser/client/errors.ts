@@ -1,5 +1,3 @@
-import type { KxedCommandError as KxedCommandErrorContract } from '../api'
-
 interface WireCommandError {
   code: string
   message: string
@@ -7,7 +5,7 @@ interface WireCommandError {
   target: string
 }
 
-export class KxedCommandError extends Error implements KxedCommandErrorContract {
+export class KxedCommandError extends Error {
   readonly code: string
   readonly operationIndex: number
   readonly target: string

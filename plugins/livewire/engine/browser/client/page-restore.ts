@@ -1,6 +1,7 @@
 import type { WireUpdate } from '../protocol'
+import { FIELD_PREFIX, FORBIDDEN_SEGMENTS, fieldPathWithinLimits, parseFieldIndex } from '../dom/field-path'
 import { restoreGroupValue, type BindableElement } from '../dom/field-value'
-import { DEFAULT_RESTORE_OPERATIONS, MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS, MAX_RESTORE_REQUEST_BYTES } from '../protocol/limits'
+import { DEFAULT_RESTORE_OPERATIONS, MAX_RESTORE_REQUEST_BYTES } from '../protocol/limits'
 
 export interface RestoreLimits {
   operations: number
@@ -23,8 +24,6 @@ export interface CapturedViewport {
   scrollY: number
 }
 
-const FIELD_PREFIX = 'field:'
-const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
 const SELECTABLE_INPUT_TYPES = new Set(['text', 'search', 'url', 'tel', 'password'])
 
 export function restoreLimits(operations?: number, requestBytes?: number): RestoreLimits {
@@ -37,31 +36,16 @@ export function restoreLimits(operations?: number, requestBytes?: number): Resto
 // set_path 的 TS 复刻：数字段视为数组下标，中间层按下一段是否为下标补 [] 或 {}，
 // 终端命中数组时不扩容。与 schema/store.rs 共用 tests/fixtures/field-store-paths.json 向量。
 // 与 Rust 的唯一偏离：浏览器侧拒绝原型污染段，防止对普通对象的赋值触发原型 setter。
-export function setPath(store: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> | unknown[] {
+export function setPath(store: Record<string, unknown> | unknown[], path: string, value: unknown): Record<string, unknown> | unknown[] {
   const segments = path.split('.')
   if (segments.some((segment) => FORBIDDEN_SEGMENTS.has(segment))) return store
-  if (!pathWithinLimits(segments)) return store
+  if (!fieldPathWithinLimits(segments)) return store
   return applySegment(store, segments, value) as Record<string, unknown> | unknown[]
-}
-
-// 与 schema/store.rs 的 path_within_limits 同一判定：超限路径整条丢弃且不改写 store，
-// 否则浏览器会持续重放一条服务端必然拒绝的更新。
-function pathWithinLimits(segments: string[]): boolean {
-  if (segments.length > MAX_FIELD_PATH_SEGMENTS) return false
-  let growth = 0
-  for (const segment of segments) {
-    const offset = parseIndex(segment)
-    if (offset === undefined) continue
-    if (offset > MAX_FIELD_INDEX) return false
-    growth += offset + 1
-    if (growth > MAX_FIELD_PATH_GROWTH) return false
-  }
-  return true
 }
 
 function applySegment(container: unknown, segments: string[], value: unknown): unknown {
   const segment = segments[0]
-  const offset = parseIndex(segment)
+  const offset = parseFieldIndex(segment)
   if (segments.length === 1) {
     if (isRecord(container)) {
       container[segment] = value
@@ -73,7 +57,7 @@ function applySegment(container: unknown, segments: string[], value: unknown): u
     }
     return container
   }
-  const nextIsIndex = parseIndex(segments[1]) !== undefined
+  const nextIsIndex = parseFieldIndex(segments[1]) !== undefined
   if (offset !== undefined) {
     const items = Array.isArray(container) ? container : []
     while (items.length <= offset) items.push(nextIsIndex ? [] : {})
@@ -84,10 +68,6 @@ function applySegment(container: unknown, segments: string[], value: unknown): u
   if (!Object.prototype.hasOwnProperty.call(object, segment)) object[segment] = nextIsIndex ? [] : {}
   object[segment] = applySegment(object[segment], segments.slice(1), value)
   return object
-}
-
-function parseIndex(segment: string): number | undefined {
-  return /^\d+$/.test(segment) && Number.isSafeInteger(Number(segment)) ? Number(segment) : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
