@@ -56,19 +56,20 @@ impl OwnedTask {
         }
     }
 
-    fn into_kind(mut self) -> OwnedTaskKind {
-        self.task.take().expect("managed task is present")
+    fn abort(&self) {
+        match self.task.as_ref() {
+            Some(OwnedTaskKind::Async(task)) => task.abort(),
+            Some(OwnedTaskKind::Blocking(task)) => {
+                task.cancel_handle().store(true, Ordering::Release);
+            }
+            None => {}
+        }
     }
 }
 
 impl Drop for OwnedTask {
     fn drop(&mut self) {
-        if let Some(task) = self.task.take() {
-            match task {
-                OwnedTaskKind::Async(task) => task.abort(),
-                OwnedTaskKind::Blocking(task) => task.cancel(),
-            }
-        }
+        self.abort();
     }
 }
 

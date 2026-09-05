@@ -1,21 +1,48 @@
-use super::{OwnedTaskKind, TaskGroup};
+use super::{OwnedTask, OwnedTaskKind, TaskGroup};
 use crate::plugin::tasks::{bounded_failure, PLUGIN_FAILURE_CAPACITY};
 use crate::plugin::PluginError;
 use futures_util::stream::FuturesUnordered;
 use futures_util::StreamExt;
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
+
+struct FinishingTasks<'a> {
+    group: &'a TaskGroup,
+    tasks: HashMap<u64, OwnedTask>,
+    finished: bool,
+}
+
+impl Drop for FinishingTasks<'_> {
+    fn drop(&mut self) {
+        if self.finished {
+            return;
+        }
+        // cleanup 被取消时仍须保留 JoinHandle，后续 shutdown 才能等到 abort 真正完成。
+        let mut state = self.group.state.lock();
+        for (id, task) in self.tasks.drain() {
+            task.abort();
+            if !task.is_finished() {
+                state.tasks.insert(id, task);
+            }
+        }
+    }
+}
 
 impl TaskGroup {
     pub(crate) async fn finish(&self, timeout: Duration) -> Vec<PluginError> {
         self.request_stop();
-        let tasks = std::mem::take(&mut self.state.lock().tasks);
+        let mut owner = FinishingTasks {
+            group: self,
+            tasks: std::mem::take(&mut self.state.lock().tasks),
+            finished: false,
+        };
         let mut async_aborts = Vec::new();
         let mut blocking_cancellations = Vec::new();
         let mut async_pending = FuturesUnordered::new();
         let mut blocking_pending = FuturesUnordered::new();
-        for task in tasks.into_values() {
-            match task.into_kind() {
+        for task in owner.tasks.values_mut() {
+            match task.task.as_mut().expect("managed task is present") {
                 OwnedTaskKind::Async(task) => {
                     async_aborts.push(task.abort_handle());
                     async_pending.push(task);
@@ -64,6 +91,7 @@ impl TaskGroup {
                 }
             }
         }
+        owner.finished = true;
         finish_errors(self, owner_failures, timed_out, timeout)
     }
 }

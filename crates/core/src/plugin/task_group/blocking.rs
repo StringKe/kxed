@@ -39,12 +39,8 @@ impl BlockingTaskObservation {
         self.cancelled.clone()
     }
 
-    pub(super) fn cancel(self) {
-        self.cancelled.store(true, Ordering::Release);
-    }
-
-    pub(super) async fn join(self) -> Result<(), String> {
-        self.completion
+    pub(super) async fn join(&mut self) -> Result<(), String> {
+        (&mut self.completion)
             .await
             .map_err(|_| "blocking task observation ended unexpectedly".to_string())
     }
