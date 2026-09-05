@@ -1,6 +1,6 @@
 # Contributing
 
-kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs/DESIGN.md)、[`docs/MODEL.md`](docs/MODEL.md)、[`docs/BENCH.md`](docs/BENCH.md)、[`docs/LAYOUT.md`](docs/LAYOUT.md)、[`docs/RESIDENT.md`](docs/RESIDENT.md)、[`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)、[`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md) 和 [`SECURITY.md`](SECURITY.md) 共同定义。实现、测试、examples、部署资产和入口文档必须同时满足这些合同。
+kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs/DESIGN.md)、[`docs/MODEL.md`](docs/MODEL.md)、[`docs/BENCH.md`](docs/BENCH.md)、[`docs/LAYOUT.md`](docs/LAYOUT.md)、[`docs/RESIDENT.md`](docs/RESIDENT.md)、[`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)、[`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md)、[`docs/PLUGIN.md`](docs/PLUGIN.md)、[`docs/LIVEWIRE-COMPONENT.md`](docs/LIVEWIRE-COMPONENT.md) 和 [`SECURITY.md`](SECURITY.md) 共同定义。`docs/PLUGIN.md` 与 `docs/LIVEWIRE-COMPONENT.md` 是第三方扩展点的对外合同：改动 Plugin SPI、`ConfigSection` 语义、`WsRoutes` 注册面、`Field`/`Entry`/`Column`/`Widget` 契约、builder 宏或 browser runtime 扩展点时必须同步更新。实现、测试、examples、部署资产和入口文档必须同时满足这些合同。
 
 已进入契约的 API、Plugin lifecycle、协议、配置、指标、部署矩阵和退出路径都是当前完成面。确实缺少当前运行证据时使用 `UNKNOWN`，并写清影响与解除条件，不能把功能改写成延后交付。
 
@@ -37,6 +37,14 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 仓库固定使用 Rust `1.98.0`。提交前从仓库根目录运行：
 
 ```bash
+cargo xtask gate
+```
+
+它按下面的顺序执行全部 17 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
+
+`cargo xtask gate` 等价于依次执行：
+
+```bash
 cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
@@ -61,7 +69,9 @@ example check、`plugin-stack` 测试、两个 smoke 与 `package` 都用 defaul
 
 失败诊断用 `cargo nextest run --locked --workspace --all-features --no-fail-fast`（`cargo install cargo-nextest --locked`）一次拿到全部失败清单，全部修完再跑一次门禁。默认 fail-fast 一轮只暴露一个问题，修一处重跑一轮，代价是几十分钟。nextest 只是诊断工具，比 `cargo test --all-targets` 少 8 个用例且不跑 doctest，覆盖以门禁那条为准。
 
-门禁里最贵的是 `--all-features` 的 clippy、test、doc 与六个 example check。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。
+根 `Cargo.toml` 的 `[profile.dev]` 把工作区 debug info 降到 `line-tables-only`，`[profile.dev.package."*"]` 关掉依赖的 debug info，单个测试二进制从 126 MB 降到 114 MB。改这两项会强制一次全量重编，平时不要动。
+
+门禁里最贵的是 `--all-features` 的 clippy、test、doc 与六个 example check。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
 不要为了加速删 `target/`。`cargo clean` 换来的是几十分钟全量重编，不是加速。
 

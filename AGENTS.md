@@ -71,15 +71,15 @@ official plugins <- optional facade features
 
 kxed-livewire 的依赖边界、同步 render 与取数时机、Resource 与租户边界、多进程与资产边界、样式禁令和 browser runtime 产物合同
 
-`kxed-livewire` 与 `kxed-livewire-sdui` 组成 Server-Driven UI (SDUI) framework：UI 结构、内容和行为由服务端 Rust 定义，浏览器只做 morph 与事件回传。两者都不依赖 facade 或 Fabric。
+`kxed-livewire`、`kxed-livewire-sdui` 与 `kxed-plugin-livewire` 组成 Server-Driven UI (SDUI) framework：UI 结构、内容和行为由服务端 Rust 定义，浏览器只做 morph 与事件回传。三者都不依赖 facade 或 Fabric。
 
-分层是 `kxed-livewire` <- `kxed-livewire-sdui`。runtime 层拥有 component lifecycle、类型化 HTML 构建、wire protocol、字段值存储、资产三层解析与 browser runtime，不认识任何字段或布局类型；schema 层拥有 `Schema`、字段、布局、动作、表格、详情、仪表盘、通知、面板骨架、Resource 契约与 `ElementKind` 主题槽位。facade feature `livewire` 选 runtime，`livewire-sdui` 隐含 `livewire` 并追加 schema 层。组件树不直接执行 SQL，写操作在 handler 中经 service 完成。
+分层是 `kxed-livewire` <- `kxed-livewire-sdui` <- `kxed-plugin-livewire`。runtime 层拥有 component lifecycle、类型化 HTML 构建、wire protocol、字段值存储、资产三层解析与 browser runtime，不认识任何字段或布局类型；schema 层拥有 `Schema`、字段、布局、动作、表格、详情、仪表盘、通知、面板骨架、Resource 契约与 `ElementKind` 主题槽位。plugin 层是 host adapter：拥有路由与 WebSocket 接线、`LivewireMesh` SPI 与跨节点转发，只依赖 `kxed-core`。facade feature `livewire` 选 runtime 与 plugin，`livewire-sdui` 隐含 `livewire` 并追加 schema 层。组件树不直接执行 SQL，写操作在 handler 中经 service 完成。
 
 `render` 是同步的，异步取数只能在 `mount` 与 event 里做：导航可见树、表格记录与详情数据都要预先算好再交给渲染。`MountReason::Initial` 才是业务首次进入，`Navigate` 与 `Remount` 下不重做一次性副作用。
 
 Resource 是显式契约，不从模型元数据推断表单与表格。多租户只有路径级授权隔离，数据隔离由使用者在每条查询与每次写入里自己表达。认证是用户名加密码加可选 TOTP，不做邮件，密码重置、邮箱验证、更换邮箱与邮件 MFA 都不实现。
 
-page 状态在持有进程内存中；facade 注入 Pinned tag 转发与 store 快照重挂。N>1 部署下 UploadHandler 必须写全集群可读共享存储，`livewire.assets.local_dir` 指向的本地覆盖目录内容也必须全集群一致。
+page 状态在持有进程内存中；facade 注入 `InstalledLivewireMesh`，plugin 据此做 Pinned tag 转发与 store 快照重挂。N>1 进程缺注入时 `LivewirePlugin::build` fail-closed，不静默退化成单进程。N>1 部署下 UploadHandler 必须写全集群可读共享存储，`livewire.assets.local_dir` 指向的本地覆盖目录内容也必须全集群一致。
 
 样式使用普通 CSS 文件、语义 class 或组件内 `style!`，禁止 Tailwind CSS、utility CSS framework 和 PostCSS。
 
@@ -108,7 +108,13 @@ kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 ## 完整门禁
 
-顺序同 `CONTRIBUTING.md`，首个失败处停止并报告：
+```bash
+cargo xtask gate
+```
+
+一条命令按顺序跑完全部 17 步，首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时。修好之后用 `cargo xtask gate --from <step>` 从失败那一步续跑，禁止从头重跑整条；`--only <step>` 只跑一步，`--list` 打印步骤名。
+
+等价的展开顺序，与 `CONTRIBUTING.md` 一致：
 
 ```bash
 cargo fmt --all -- --check
@@ -158,7 +164,9 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 不要为了加速删 `target/`。`cargo clean` 与删除 target 目录换来的是几十分钟全量重编，不是加速。
 
-门禁里最贵的是 `--all-features` 的 clippy、test、doc 与六个 example check。**同一轮工作里它们只跑一次**：谁负责接线谁只跑 `cargo check`，完整门禁归最后一个环节独家，中间不要提前跑一遍再被后续改动作废。
+根 `Cargo.toml` 的 `[profile.dev]` 把工作区 debug info 降到 `line-tables-only`，`[profile.dev.package."*"]` 关掉依赖的 debug info，单个测试二进制从 126 MB 降到 114 MB。改这两项会强制一次全量重编，平时不要动。
+
+门禁里最贵的是 `--all-features` 的 clippy、test、doc 与六个 example check。**同一轮工作里它们只跑一次**：谁负责接线谁只跑 `cargo check`，完整门禁归最后一个环节独家，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑。
 
 ## commit-and-pr
 

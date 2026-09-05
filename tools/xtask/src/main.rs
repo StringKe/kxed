@@ -2,6 +2,7 @@ mod code_shape;
 mod compose;
 mod default_smoke;
 mod ec2_env;
+mod gate;
 mod kustomize;
 mod livewire_cluster_smoke;
 mod package;
@@ -25,6 +26,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
     let command = args.remove(0);
     match command.as_str() {
         "code-shape" => code_shape::run(args),
+        "gate" => gate::run(args),
         "compose-contract" => no_arguments(&command, args, compose::run),
         "package" => package::run(),
         "protocol-smoke" => protocol::run_cli(args),
@@ -63,6 +65,7 @@ fn print_help() {
         "cargo xtask <command>\n\n\
          commands:\n\
            code-shape\n\
+           gate [--from <step>] [--only <step>] [--list]\n\
            compose-contract\n\
            package\n\
            protocol-smoke [options]\n\

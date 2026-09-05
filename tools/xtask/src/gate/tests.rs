@@ -1,0 +1,63 @@
+use super::{plan, position, steps};
+
+fn names(args: &[&str]) -> Vec<String> {
+    let all = steps::all();
+    let owned: Vec<String> = args.iter().map(|value| (*value).to_string()).collect();
+    plan(&all, &owned)
+        .expect("plan is valid")
+        .into_iter()
+        .map(|step| step.name.to_string())
+        .collect()
+}
+
+#[test]
+fn every_step_name_is_unique_so_from_and_only_resolve_to_one_step() {
+    let all = steps::all();
+    let mut seen = std::collections::BTreeSet::new();
+    for step in &all {
+        assert!(seen.insert(step.name), "duplicate gate step: {}", step.name);
+    }
+    assert_eq!(seen.len(), all.len());
+}
+
+#[test]
+fn the_default_plan_runs_every_step_in_the_declared_order() {
+    let all = steps::all();
+    let expected: Vec<String> = all.iter().map(|step| step.name.to_string()).collect();
+    assert_eq!(names(&[]), expected);
+}
+
+#[test]
+fn from_resumes_at_the_named_step_and_keeps_the_tail() {
+    let selected = names(&["--from", "examples"]);
+    assert_eq!(selected.first().map(String::as_str), Some("examples"));
+    assert_eq!(selected.last().map(String::as_str), Some("deploy-static"));
+    assert!(!selected.contains(&"clippy".to_string()));
+}
+
+#[test]
+fn only_runs_exactly_one_step() {
+    assert_eq!(names(&["--only", "code-shape"]), vec!["code-shape"]);
+}
+
+#[test]
+fn an_unknown_step_name_fails_instead_of_silently_running_everything() {
+    let all = steps::all();
+    assert!(position(&all, "no-such-step").is_err());
+    let args = vec!["--from".to_string(), "no-such-step".to_string()];
+    assert!(plan(&all, &args).is_err());
+}
+
+#[test]
+fn an_unknown_option_fails_instead_of_being_ignored() {
+    let all = steps::all();
+    let args = vec!["--fast".to_string()];
+    assert!(plan(&all, &args).is_err());
+}
+
+#[test]
+fn from_without_a_name_fails_instead_of_defaulting() {
+    let all = steps::all();
+    let args = vec!["--from".to_string()];
+    assert!(plan(&all, &args).is_err());
+}
