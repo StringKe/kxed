@@ -150,6 +150,16 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 `PASS` 已测通过，`FAIL` 失败，`SKIP` 不适用，`UNKNOWN` 无法验证。部分失败分别报告，不混写全绿。
 
+## 诊断与构建耗时
+
+失败诊断用 `cargo nextest run --locked --workspace --all-features --no-fail-fast` 一次拿到全部失败清单，全部修完再跑一次门禁。默认 fail-fast 一轮只暴露一个问题，修一处重跑一轮，代价是几十分钟。
+
+`cargo nextest` 只是诊断工具，不能替换门禁命令：它比 `cargo test --all-targets` 少 8 个用例，也不跑 doctest。覆盖以 `cargo test --all-targets` 为准。
+
+不要为了加速删 `target/`。`cargo clean` 与删除 target 目录换来的是几十分钟全量重编，不是加速。
+
+门禁里最贵的是 `--all-features` 的 clippy、test、doc 与六个 example check。**同一轮工作里它们只跑一次**：谁负责接线谁只跑 `cargo check`，完整门禁归最后一个环节独家，中间不要提前跑一遍再被后续改动作废。
+
 ## commit-and-pr
 
 commit 粒度与中文 Conventional Commits 格式

@@ -59,6 +59,12 @@ example check、`plugin-stack` 测试、两个 smoke 与 `package` 都用 defaul
 
 首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livewire/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livewire-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livewire 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。
 
+失败诊断用 `cargo nextest run --locked --workspace --all-features --no-fail-fast`（`cargo install cargo-nextest --locked`）一次拿到全部失败清单，全部修完再跑一次门禁。默认 fail-fast 一轮只暴露一个问题，修一处重跑一轮，代价是几十分钟。nextest 只是诊断工具，比 `cargo test --all-targets` 少 8 个用例且不跑 doctest，覆盖以门禁那条为准。
+
+门禁里最贵的是 `--all-features` 的 clippy、test、doc 与六个 example check。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。
+
+不要为了加速删 `target/`。`cargo clean` 换来的是几十分钟全量重编，不是加速。
+
 依赖门禁固定为：
 
 ```bash
