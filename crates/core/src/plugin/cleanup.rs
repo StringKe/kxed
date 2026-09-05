@@ -6,7 +6,7 @@ use super::{
 };
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// begin_drain 只负责停止接纳，把它限制在总窗口的一小段，剩下的留给真正的收尾。
 const BEGIN_DRAIN_SHARE: f32 = 0.25;
@@ -17,7 +17,7 @@ impl PluginManager {
             return Ok(());
         }
         self.begin_shutdown();
-        let deadline = Instant::now() + self.shutdown_timeout;
+        let deadline = cleanup_deadline(self.shutdown_timeout);
         let mut errors = if self.state == ManagerState::Drained {
             Vec::new()
         } else {
@@ -43,7 +43,7 @@ impl PluginManager {
 
     pub(super) async fn rollback(&mut self, primary: PluginError) -> PluginError {
         self.begin_shutdown();
-        let deadline = Instant::now() + self.shutdown_timeout;
+        let deadline = cleanup_deadline(self.shutdown_timeout);
         let mut errors = self.drain_nodes(deadline).await;
         self.state = ManagerState::Drained;
         self.lifecycle.set(LifecyclePhase::Drained);
@@ -165,6 +165,13 @@ impl PluginManager {
         }
         errors
     }
+}
+
+fn cleanup_deadline(timeout: Duration) -> Instant {
+    Instant::now().checked_add(timeout).unwrap_or_else(|| {
+        // 超大窗口沿用 Tokio duration timer 的溢出语义，不能在关闭准入后跳过清理。
+        tokio::time::sleep(timeout).deadline().into_std()
+    })
 }
 
 async fn bounded_hook<'a>(

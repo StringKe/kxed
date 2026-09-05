@@ -325,7 +325,10 @@ fn budget_slice(total: Duration, remaining: Duration, fraction: f32, floor: Dura
     } else {
         fraction.clamp(0.0, 1.0)
     };
-    remaining.min(total.mul_f32(fraction).max(floor))
+    // fraction 已限定在 0..=1，浮点舍入仍可能越过 Duration::MAX；整数 total 是安全上界。
+    let scaled =
+        Duration::try_from_secs_f64(f64::from(fraction) * total.as_secs_f64()).unwrap_or(total);
+    remaining.min(scaled.max(floor))
 }
 
 #[cfg(test)]

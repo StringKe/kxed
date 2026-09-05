@@ -57,3 +57,30 @@ fn a_floor_larger_than_the_remaining_budget_is_truncated() {
     assert!(sliced <= Duration::from_millis(100));
     assert!(sliced > Duration::from_millis(50));
 }
+
+#[test]
+fn a_large_total_budget_cannot_overflow_a_bounded_cleanup_slice() {
+    let (_signal, stop) = PluginStopSignal::new();
+    let remaining = Duration::from_secs(2);
+    let deadline = Instant::now() + remaining;
+    let drain = PluginDrain::new(AppState::default(), stop.clone(), deadline, Duration::MAX);
+    let shutdown = PluginShutdown::new(AppState::default(), stop, deadline, Duration::MAX);
+    for fraction in [1.0, 4.0, f32::INFINITY] {
+        for slice in [
+            drain.slice(fraction, Duration::ZERO),
+            shutdown.slice(fraction, Duration::ZERO),
+        ] {
+            assert!(slice <= remaining);
+            assert!(slice > Duration::from_secs(1));
+        }
+    }
+}
+
+#[test]
+fn a_whole_budget_slice_preserves_representable_subsecond_precision() {
+    let (_signal, stop) = PluginStopSignal::new();
+    let total = Duration::new(86_400, 1);
+    let deadline = Instant::now() + Duration::from_secs(172_800);
+    let context = PluginDrain::new(AppState::default(), stop, deadline, total);
+    assert_eq!(context.slice(1.0, Duration::ZERO), total);
+}

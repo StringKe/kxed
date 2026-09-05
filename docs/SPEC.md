@@ -121,6 +121,8 @@ Plugin hook 固定为：
 
 两轮共享同一个 shutdown deadline。`begin_drain` 只占其中一段：本轮总预算是剩余时间的 25%，按本轮 plugin 数均分成单体上限，并被总 deadline 夹住，因此一个卡死的 `begin_drain` 吃不掉 `drain` 的窗口。`begin_drain` 失败不跳过其余 hook，错误进入该 plugin 的 health 并汇总到退出错误。
 
+自定义退出窗口在 shutdown 与 rollback 中使用同一时间范围处理：通常转换为平台可表示的绝对 deadline，溢出时沿用 Tokio duration timer 的远期 deadline，不因时间加法 panic 跳过清理。`total_budget()` 保留传入窗口，`remaining()` 以实际 deadline 为准。`slice(fraction, floor)` 的浮点计算即使遇到极大总预算也不得 panic；比例先限定在 0..=1，转换溢出时使用整数总预算作上界，最终仍受 `remaining()` 限制。正常窗口保持原有计算精度。
+
 启动前必须拒绝 duplicate plugin、missing dependency、duplicate capability provider、missing capability、dependency cycle 和重复 state type。Config Repository 只决定进程执行资格及 Transport 是否打开公开协议；内部 bitset 不进入 PluginManager、应用或 custom Plugin API，应用注册的 plugin 在每个进程运行。`after::<P>()` 只在 P 已注册时排序，不构成 capability 依赖。Transport 是 terminal plugin，必须排在全部 custom plugin 之后，退出时最先停止 listener 并等待连接；custom plugin 不允许依赖 Transport。start 或 ready 失败必须对当前和已启动 plugin 执行逆序 rollback；cleanup 错误与 primary error 一起返回。显式 shutdown 幂等，一个 plugin 的 drain/shutdown 错误不能跳过其他 plugin。
 
 `PluginBuild`、`PluginStart` 和其余阶段读取 per-App typed state。`PluginStart::provide<T>()` 发布的值由 `Arc<T>` 共享；`AppCtx::state<T>()` 和 `Running::state<T>()` 允许业务 handler 和嵌入代码读取。state 不跨 App 生命周期，不进入 global registry，shutdown 完成后不可再取得。每个 hook context 只在该次 hook future 活跃期间有效；保存或 clone context 不能在 hook 返回、失败、panic 或 cancel 后继续 provide 或注册 task。
@@ -128,6 +130,8 @@ Plugin hook 固定为：
 `PluginStart::spawn(name, future)` 和 `PluginReady::spawn` 注册长期 service task。task 先进入 staged；全部 active plugin 的 ready hook 成功后，manager 打开 service activation，并让每个 service future 完成一次受控 poll。首次 poll 已返回、panic 或 `Err` 会在 admission 打开前触发 rollback；返回 Pending 的 future 暂停到 Active。全部 service 都确认 armed 并通过全局 health recheck 后，manager 先发布 Active，再打开 admission。因此 custom consumer 与内建 Task、Event 使用同一个启动屏障，不存在 admission 已开放而 service 尚未被 poll 的窗口。service task 在 Active 期间 panic、返回 `Err` 或在 drain 前正常退出都会把所属 `PluginHealth` 置为 failed，使 `/readyz` 和 `kxed_ready` 同步失败，并在 shutdown 返回聚合错误。
 
 `PluginStart::tasks()` 返回可保存的 `PluginTasks` scope，用于同一 plugin 在 admission active 期间登记有限 work task。每个 plugin 的 managed service 加 work 总计最多同时持有 1024 个 task，task name 最多 256 bytes；达到上限同步返回 `PluginError`。work 的接纳点要求 global activation 仍为 Active 且 plugin health 仍通过；接纳成功后进入 owned registry 并参与 drain，不因随后关闭 admission 而静默遗失，deadline 到期时仍可按合同取消。Staged、Services、Closed 或 failed health 阶段明确返回错误。`PluginTasks::spawn` 和 lifecycle `spawn` 的每个 async future 只创建一个 Tokio task，TaskGroup 直接拥有其 `JoinHandle`；future 每次 poll 必须有界且不得执行 blocking I/O。finish 超时先 abort 仍 pending 的 async handle，再逐一 join 后才继续 dependency cleanup，不留下未受管的 async task。
+
+已经提交 Active 的 service，即使下一次 poll 才同时观察到 Active 和 stop，也必须进入自身的 drain 路径处理已接纳工作。stop 只阻止尚未提交的启动继续，不把已 Active 的 consumer 当成未启动任务直接丢弃。退出窗口到期仍按 managed async task 合同取消并等待析构。
 
 等待受管 task 的 cleanup future 被调用方取消时，TaskGroup 请求取消仍在运行的任务，并保留尚未完成的 handle。随后再次 shutdown 必须等待这些 async task 释放，才能继续 dependency cleanup。
 
