@@ -238,16 +238,20 @@ impl CronRuntime {
         }
     }
 
-    pub fn cancel(&self, id: CronScheduleId) -> Option<CronCancelOutcome> {
+    pub fn cancel(&self, expected: &Arc<CronRecord>) -> Option<CronCancelOutcome> {
         let mut state = self.lock();
-        let record = state.schedules.get(&id)?.clone();
+        let record = state.schedules.get(&expected.id)?;
+        // 内容相同的新计划会复用 id，旧 handle 和迟到的发布回滚只能取消自己的 record。
+        if !Arc::ptr_eq(record, expected) {
+            return Some(CronCancelOutcome::AlreadyCancelled);
+        }
         let outcome = if record.cancel() {
             CronCancelOutcome::Cancelled
         } else {
             CronCancelOutcome::AlreadyCancelled
         };
         if record.removable() {
-            state.schedules.remove(&id);
+            state.schedules.remove(&expected.id);
         }
         Some(outcome)
     }
@@ -305,9 +309,8 @@ impl CronRuntime {
     ) -> bool {
         let mut state = self.lock();
         if state.occurrences.contains_key(&entry.id) {
-            // 这个 occurrence TaskId 已经登记过：不能再 commit 一次，但也不能留下
-            // `admitting = true` 的悬挂状态，否则这条 schedule 从此不再 due。
-            pending.record.abandon();
+            // 已登记 occurrence 不能重复记账；必须推进 cursor，避免原地重复接纳同一 TaskId。
+            pending.record.skip_admission(pending.scheduled);
             return true;
         }
         let committed = pending.record.commit(pending, entry.id);

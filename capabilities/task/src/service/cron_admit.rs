@@ -119,7 +119,7 @@ impl TaskService {
         )
         .await;
         if accepted == 0 && !self.inner.settings.scheduling_enabled {
-            self.inner.runtime.cron.cancel(record.id);
+            self.inner.runtime.cron.cancel(record);
             return Err(CronScheduleError::NoScheduler);
         }
         Ok(())

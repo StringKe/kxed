@@ -1,0 +1,124 @@
+use bytes::Bytes;
+use kxed_task::{
+    InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
+    TaskContext, TaskFuture, TaskId, TaskMode, TaskOrigin, TaskService, TaskSettings, TaskSpec,
+};
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
+use tokio::sync::Notify;
+
+static STARTED: Notify = Notify::const_new();
+static DROPPED: AtomicBool = AtomicBool::new(false);
+static RUNS: AtomicUsize = AtomicUsize::new(0);
+
+struct DropSignal;
+
+impl Drop for DropSignal {
+    fn drop(&mut self) {
+        DROPPED.store(true, Ordering::Release);
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct PendingTask(bool);
+
+impl TaskSpec for PendingTask {
+    type Output = ();
+    type Error = String;
+    const KIND: u16 = 45_202;
+    const IDENTITY: &'static str = "test.remote-shutdown";
+    const VERSION: u32 = 1;
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 16;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+}
+
+impl NormalTask for PendingTask {
+    fn run(self, _: TaskContext) -> TaskFuture<'static, Result<(), String>> {
+        Box::pin(async move {
+            RUNS.fetch_add(1, Ordering::Release);
+            if self.0 {
+                let _guard = DropSignal;
+                STARTED.notify_one();
+                std::future::pending::<()>().await;
+            }
+            Ok(())
+        })
+    }
+}
+
+fn request(pending: bool) -> Bytes {
+    Bytes::from(
+        postcard::to_allocvec(&RemoteExecuteRequest {
+            kind: PendingTask::KIND,
+            identity: PendingTask::IDENTITY.to_owned(),
+            version: PendingTask::VERSION,
+            task_id: TaskId::from_bytes([u8::from(pending); 16]),
+            attempt: 0,
+            origin: TaskOrigin::Instance(InstanceTrigger::Now),
+            context_deadline_unix_millis: None,
+            idempotency_key: None,
+            result_limit: 128,
+            payload: Bytes::from(postcard::to_allocvec(&PendingTask(pending)).unwrap()),
+            affinity: None,
+        })
+        .unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn shutdown_drops_remote_work_and_rejects_an_admission_already_waiting() {
+    let mut settings = TaskSettings::default();
+    settings.remote_running_concurrency = Some(1);
+    let service = TaskService::new(settings).unwrap();
+    service.register_normal::<PendingTask>().unwrap();
+    let executor = service.clone();
+    let running =
+        tokio::spawn(async move { executor.accept_remote_execution(request(true)).await });
+    tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+        .await
+        .unwrap();
+    let waiting = service.accept_remote_execution(request(false));
+    tokio::pin!(waiting);
+    assert!(futures_util::poll!(&mut waiting).is_pending());
+
+    let _shutdown = service.shutdown_for(Duration::ZERO).await;
+    let dropped_at_return = DROPPED.load(Ordering::Acquire);
+    let first = running.await.unwrap().unwrap();
+    let second = tokio::time::timeout(Duration::from_secs(1), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    let first: RemoteExecuteReply = postcard::from_bytes(&first).unwrap();
+    let second: RemoteExecuteReply = postcard::from_bytes(&second).unwrap();
+
+    assert!(matches!(first, RemoteExecuteReply::Aborted), "{first:?}");
+    assert!(
+        dropped_at_return
+            && RUNS.load(Ordering::Acquire) == 1
+            && matches!(
+                second,
+                RemoteExecuteReply::Rejected(RemoteRejection::Closed)
+            ),
+        "dropped_at_return={dropped_at_return}, runs={}, waiting_reply={second:?}",
+        RUNS.load(Ordering::Acquire),
+    );
+
+    DROPPED.store(false, Ordering::Release);
+    let detached_service = TaskService::new(TaskSettings::default()).unwrap();
+    detached_service.register_normal::<PendingTask>().unwrap();
+    let executor = detached_service.clone();
+    let caller = tokio::spawn(async move { executor.accept_remote_execution(request(true)).await });
+    tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+        .await
+        .unwrap();
+    caller.abort();
+    assert!(caller.await.unwrap_err().is_cancelled());
+    assert!(!DROPPED.load(Ordering::Acquire));
+    let _ = detached_service.shutdown_for(Duration::ZERO).await;
+    assert!(
+        DROPPED.load(Ordering::Acquire),
+        "caller cancellation must not detach the executor from shutdown"
+    );
+}

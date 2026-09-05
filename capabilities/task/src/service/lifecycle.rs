@@ -55,13 +55,14 @@ impl TaskService {
         self.handoff_owned_schedules(deadline).await;
         self.close_external();
         self.inner.runtime.stopping.store(true, Ordering::Release);
+        self.inner.runtime.remote_tasks.abort_and_close();
         self.inner.runtime.notify.notify_one();
         let result = self.wait_scheduler(deadline).await;
-        self.inner.runtime.abort_remote_tasks();
         if result.is_err() {
             self.inner.abort_scheduler().await;
             self.inner.runtime.force_cleanup();
         }
+        self.inner.runtime.remote_tasks.wait().await;
         result
     }
 
@@ -110,7 +111,7 @@ impl Drop for ServiceInner {
     fn drop(&mut self) {
         self.runtime.external_open.store(false, Ordering::Release);
         self.runtime.stopping.store(true, Ordering::Release);
-        self.runtime.abort_remote_tasks();
+        self.runtime.remote_tasks.abort_and_close();
         self.runtime.force_cleanup();
         if let Some(handle) = self
             .scheduler

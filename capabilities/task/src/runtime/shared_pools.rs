@@ -99,7 +99,16 @@ impl RuntimeShared {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .len();
-        ready.saturating_add(running)
+        ready
+            .saturating_add(running)
+            .saturating_add(self.remote_running_count())
+    }
+
+    pub(super) fn remote_running_count(&self) -> usize {
+        self.settings
+            .remote_running_concurrency
+            .unwrap_or(self.settings.running_concurrency)
+            .saturating_sub(self.remote_running.available_permits())
     }
 
     pub(super) fn start_running(&self, entry: Arc<Entry>) {

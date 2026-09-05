@@ -127,6 +127,57 @@ async fn websocket_connection_inherits_upgrade_request_context() {
     runtime.shutdown().await.expect("shutdown");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_udp_binding_and_expiry_leave_no_connection_count_after_shutdown() {
+    let runtime = boot_runtime(
+        InternalFabricConfig::with_ephemeral_ports().unwrap(),
+        1,
+        Duration::from_nanos(1),
+        None,
+    )
+    .await
+    .unwrap();
+    let (sender, _receiver) = DatagramSender::channel(runtime.process_outbound_bytes.clone());
+    runtime.udp_out.store(Some(Arc::new(sender)));
+    let finished = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let expiry = scope.spawn(|| {
+            while !finished.load(Ordering::Acquire) {
+                runtime.expire_udp();
+                std::thread::yield_now();
+            }
+        });
+        let binders = (0..4)
+            .map(|index| {
+                let runtime = &runtime;
+                scope.spawn(move || {
+                    let src: SocketAddr = format!("127.0.0.1:{}", 32_100 + index).parse().unwrap();
+                    let uid = Uid(Bytes::from(format!("udp-expiry-{index}")));
+                    for _ in 0..2_000 {
+                        runtime.bind_udp(src, uid.clone()).unwrap();
+                        std::thread::yield_now();
+                    }
+                })
+            })
+            .collect::<Vec<_>>();
+        let outcomes = binders
+            .into_iter()
+            .map(|binder| binder.join())
+            .collect::<Vec<_>>();
+        finished.store(true, Ordering::Release);
+        expiry.join().unwrap();
+        for outcome in outcomes {
+            outcome.unwrap();
+        }
+    });
+
+    runtime.clear_udp_bindings();
+    assert!(runtime.udp_bindings.is_empty());
+    assert_eq!(runtime.fabric.connection_count(), 0);
+    assert!(runtime.render_metrics().contains("kxed_connections 0"));
+    runtime.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn non_http_connection_has_no_request_identity() {
     let runtime = boot_runtime(

@@ -36,7 +36,8 @@ async fn local_ask_uses_the_shared_deadline_table() {
     h.shutdown().await;
 }
 
-struct OversizedReply;
+#[derive(Default)]
+struct OversizedReply(Arc<std::sync::atomic::AtomicUsize>);
 
 impl MailboxHandler for OversizedReply {
     fn on_tell(&self, _env: Envelope) {}
@@ -46,7 +47,11 @@ impl MailboxHandler for OversizedReply {
         _env: Envelope,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Bytes, AskHandlerError>> + Send>>
     {
-        Box::pin(async { Ok(Bytes::from(vec![0; MAX_PAYLOAD + 1])) })
+        let calls = self.0.clone();
+        Box::pin(async move {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(Bytes::from(vec![0; MAX_PAYLOAD + 1]))
+        })
     }
 }
 
@@ -113,28 +118,34 @@ async fn panicking_handler_is_reported_locally_and_remotely() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn oversized_handler_reply_is_too_large_locally_and_remotely() {
-    let local = FabricHandle::local_only(Arc::new(OversizedReply)).await;
-    assert_eq!(
-        local
-            .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(1))
-            .await,
-        Err(crate::AskErr::TooLarge)
-    );
+    let handler = Arc::new(OversizedReply::default());
+    let local = FabricHandle::local_only(handler.clone()).await;
+    let error = local
+        .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(1))
+        .await
+        .unwrap_err();
+    assert_eq!(error, crate::AskErr::TooLarge);
+    assert!(!error.is_never_delivered());
+    assert!(error.may_have_executed());
+    assert_eq!(handler.0.load(std::sync::atomic::Ordering::SeqCst), 1);
     local.shutdown().await;
 
-    let (a, b) = tcp_pair(Arc::new(EchoHandler), Arc::new(OversizedReply))
+    let (a, b) = tcp_pair(Arc::new(EchoHandler), handler.clone())
         .await
         .unwrap();
-    assert_eq!(
-        a.ask(
+    let error = a
+        .ask(
             Dest::Node(b.local_id()),
             40,
             Bytes::new(),
-            Duration::from_secs(1)
+            Duration::from_secs(1),
         )
-        .await,
-        Err(crate::AskErr::TooLarge)
-    );
+        .await
+        .unwrap_err();
+    assert_eq!(error, crate::AskErr::TooLarge);
+    assert!(!error.is_never_delivered());
+    assert!(error.may_have_executed());
+    assert_eq!(handler.0.load(std::sync::atomic::Ordering::SeqCst), 2);
     assert_eq!(
         a.session_count(),
         1,

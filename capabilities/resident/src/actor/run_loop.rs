@@ -40,13 +40,25 @@ pub(super) async fn active_loop<R: Resident>(
     let mut ticker = ticker_for(R::TICK_INTERVAL);
     let mut idle_at = idle_deadline(idle_timeout);
     loop {
+        if ctx.superseded() {
+            return DeactivateReason::Superseded;
+        }
+        if ctx.stopping() {
+            return DeactivateReason::Stopped;
+        }
         let event = next_event(receiver, shutdown, relocate, ticker.as_mut(), idle_at).await;
         let envelope = match event {
             Event::Shutdown => return DeactivateReason::Shutdown,
             Event::Relocate => return DeactivateReason::Relocated,
             Event::Idle => return DeactivateReason::Idle,
             Event::Tick => {
-                run_tick::<R>(resident, ctx, metrics).await;
+                // tick 可能一直等待外部事件，停用不能依赖业务 future 自行返回。
+                tokio::select! {
+                    biased;
+                    _ = shutdown.notified() => return DeactivateReason::Shutdown,
+                    _ = relocate.notified() => return DeactivateReason::Relocated,
+                    _ = run_tick::<R>(resident, ctx, metrics) => {},
+                }
                 continue;
             }
             Event::Envelope(envelope) => envelope,
@@ -67,12 +79,6 @@ pub(super) async fn active_loop<R: Resident>(
         // 空闲时基只被真实调用推进。tick 分支绝不碰它，否则带 tick 的实体永远
         // 不会被空闲回收，`IDLE_TIMEOUT` 对它形同虚设。
         idle_at = idle_deadline(idle_timeout);
-        if ctx.superseded() {
-            return DeactivateReason::Superseded;
-        }
-        if ctx.stopping() {
-            return DeactivateReason::Stopped;
-        }
     }
 }
 
@@ -96,15 +102,15 @@ async fn next_event(
             Some(envelope) => Event::Envelope(envelope),
             None => Event::Idle,
         },
-        Some(_) = tick => Event::Tick,
         Some(()) = idle => Event::Idle,
+        Some(_) = tick => Event::Tick,
     }
 }
 
 /// tick 失败不停用实体：一次周期性业务错误让整个实体掉线是错的，调用方也
 /// 观察不到它。panic 同样兜住——actor task 死掉会在表里留下一个不可达 slot。
 async fn run_tick<R: Resident>(resident: &mut R, ctx: &ResidentCtx, metrics: &ResidentMetrics) {
-    match AssertUnwindSafe(R::tick(resident, ctx))
+    match AssertUnwindSafe(async { R::tick(resident, ctx).await })
         .catch_unwind()
         .await
     {

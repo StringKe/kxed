@@ -178,13 +178,19 @@ impl NormalTask for OriginTask {
 }
 
 pub async fn wait_for<T: TaskSpec>(handle: &kxed_task::TaskHandle<T>, expected: TaskStatus) {
-    for _ in 0..64 {
+    // 用真实时钟兜底而不是固定 yield 次数。start_paused 让 tokio 时钟停摆，只有
+    // std Instant 还在走；机器被门禁的全量测试压满时，固定次数会在状态可见之前用完。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
         if handle.status().await.unwrap() == expected {
             return;
         }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Task did not reach {expected:?}"
+        );
         tokio::task::yield_now().await;
     }
-    panic!("Task did not reach {expected:?}");
 }
 
 pub async fn settle() {

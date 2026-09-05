@@ -270,7 +270,7 @@ where
     Error: DeserializeOwned + Send + 'static,
 {
     if route.is_local() {
-        return AssertUnwindSafe((mapper.local)(input))
+        return AssertUnwindSafe(async { (mapper.local)(input).await })
             .catch_unwind()
             .await
             .map_err(|_| PartitionFailure::Panic)?

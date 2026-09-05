@@ -52,6 +52,8 @@ impl TaskService {
             request.kind,
             &request.identity,
             request.version,
+            request.payload.len(),
+            request.result_limit as usize,
         )?;
         let shared = self.inner.runtime.clone();
         let result_limit = request.result_limit as usize;
@@ -72,7 +74,7 @@ impl TaskService {
                 admission,
                 budget,
             },
-        );
+        )?;
         let reply = execution.await;
         drop(guard);
         Ok(reply)
@@ -105,11 +107,11 @@ fn remote_budget(request: &RemoteExecuteRequest, default: Duration) -> Duration 
 
 /// handler 在独立 task 里跑，配额随它一起移动：ask future 被 drop 之后
 /// handler 仍然可以观测取消并自己收尾，期间占用的额度不会提前归还。
-/// abort handle 登记进 `RuntimeShared`，shutdown 因此有硬上界而不是只能等它自愿退出。
+/// 任务由 runtime 统一关闭并等待释放，shutdown 不依赖 handler 自愿退出。
 fn run_isolated(
     shared: &Arc<RuntimeShared>,
     execution: RemoteExecution,
-) -> impl std::future::Future<Output = RemoteExecuteReply> {
+) -> Result<impl std::future::Future<Output = RemoteExecuteReply>, RemoteRejection> {
     let RemoteExecution {
         runner,
         payload,
@@ -118,14 +120,13 @@ fn run_isolated(
         admission,
         budget,
     } = execution;
-    let handle = tokio::spawn(async move {
+    let handle = shared.remote_tasks.spawn(async move {
         let _admission = admission;
         let work =
             AssertUnwindSafe(runner.execute_normal(payload, context, result_limit)).catch_unwind();
         tokio::time::timeout(budget, work).await
-    });
-    shared.track_remote_task(handle.abort_handle());
-    async move {
+    })?;
+    Ok(async move {
         match handle.await {
             Ok(Ok(Ok(execution))) => reply_for(execution),
             Ok(Ok(Err(_))) => RemoteExecuteReply::Panic,
@@ -133,7 +134,7 @@ fn run_isolated(
             Err(error) if error.is_panic() => RemoteExecuteReply::Panic,
             Err(_) => RemoteExecuteReply::Aborted,
         }
-    }
+    })
 }
 
 fn reply_for(execution: Execution) -> RemoteExecuteReply {

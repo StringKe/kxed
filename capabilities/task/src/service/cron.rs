@@ -113,7 +113,7 @@ impl<T: TaskSpec> CronControl<T> for LocalCronControl<T> {
                 .owner
                 .runtime
                 .cron
-                .cancel(self.record.id)
+                .cancel(&self.record)
                 .unwrap_or(CronCancelOutcome::AlreadyCancelled);
             if outcome == CronCancelOutcome::Cancelled {
                 self.owner

@@ -55,12 +55,7 @@ fn transport_failures_map_to_exactly_one_handshake_conclusion() {
             ReleaseAskOutcome::Backpressure
         ));
     }
-    for error in [
-        AskErr::PeerDead,
-        AskErr::Closed,
-        AskErr::NoRoute,
-        AskErr::TooLarge,
-    ] {
+    for error in [AskErr::PeerDead, AskErr::Closed, AskErr::NoRoute] {
         assert!(matches!(
             ask_failure(&error),
             ReleaseAskOutcome::Unreachable
@@ -69,6 +64,7 @@ fn transport_failures_map_to_exactly_one_handshake_conclusion() {
     for error in [
         AskErr::Timeout,
         AskErr::Interrupted,
+        AskErr::TooLarge,
         AskErr::Handler(bytes::Bytes::from_static(b"boom")),
     ] {
         assert!(matches!(ask_failure(&error), ReleaseAskOutcome::Uncertain));

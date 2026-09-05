@@ -1,6 +1,7 @@
 use super::*;
 use crate::TaskSpec as _;
 
+mod duplicate;
 mod handoff;
 
 /// 外部集成测试驱动真实 cron 触发依赖真实 `SystemTime`，无法确定性地区分
@@ -69,8 +70,7 @@ fn reject_admission_deactivates_and_clears_cursor() {
     assert_eq!(state.next_due, None);
 }
 
-/// occurrence TaskId 已经登记过时这次 admission 只能作废。作废必须放开
-/// `admitting` 门，否则 `due()` 永远返回 None，这条 schedule 从此不再触发。
+/// 中断的 admission 必须释放临时占用，仍有效的记录才能继续后续调度。
 #[test]
 fn abandon_reopens_the_admitting_gate_and_makes_the_record_due_again() {
     let now = Instant::now();

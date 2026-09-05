@@ -15,11 +15,12 @@ enum Delivery {
 impl AskErr {
     fn delivery(&self) -> Delivery {
         match self {
-            Self::PeerDead | Self::Closed | Self::NoRoute | Self::TooLarge => {
-                Delivery::NeverDelivered
-            }
+            Self::PeerDead | Self::Closed | Self::NoRoute => Delivery::NeverDelivered,
             Self::Busy | Self::Overloaded => Delivery::Backpressure,
-            Self::Timeout | Self::Interrupted | Self::Handler(_) => Delivery::MayHaveExecuted,
+            // TooLarge 也可能来自已执行 handler 的应答，无法据此安全重发。
+            Self::Timeout | Self::Interrupted | Self::TooLarge | Self::Handler(_) => {
+                Delivery::MayHaveExecuted
+            }
         }
     }
 
@@ -133,8 +134,8 @@ mod tests {
     /// 判据是「送达与否」而不是「成功与否」：Timeout 与 Interrupted 都可能已经
     /// 在对端跑完，把它们判成未送达就会造成重复执行。
     #[test]
-    fn interrupted_and_timeout_are_never_safe_to_resend() {
-        for error in [AskErr::Timeout, AskErr::Interrupted] {
+    fn uncertain_outcomes_are_never_safe_to_resend() {
+        for error in [AskErr::Timeout, AskErr::Interrupted, AskErr::TooLarge] {
             assert!(!error.is_never_delivered(), "{error:?}");
             assert!(error.may_have_executed(), "{error:?}");
         }

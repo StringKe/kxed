@@ -73,10 +73,13 @@ impl Runtime {
                 last_seen: Instant::now(),
             },
         );
+        // 插入与计数必须共用分片锁，过期扫描和 shutdown 才不会先移除尚未计数的绑定。
+        if added {
+            self.connection_count_add(1);
+        }
         drop(bindings);
         drop(lifecycle);
         if added {
-            self.connection_count_add(1);
             self.publish_connection_count();
         }
         if let Some(old) = old {

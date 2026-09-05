@@ -141,6 +141,7 @@ pub enum AskErr {
     /// 发送前本机已关闭或本地 handler 池已关闭：请求从未到达 handler。
     Closed,
     NoRoute,
+    /// 请求或应答超限；应答超限时 handler 已执行，不能据此自动重发。
     TooLarge,
     Handler(Bytes),
     /// 请求已交给传输层，session 或本机在应答到达前关闭：对端 handler 可能已经

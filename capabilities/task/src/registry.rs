@@ -179,20 +179,24 @@ impl Registry {
         })
     }
 
-    /// 跨进程执行的 runner 解析：kind 命中后必须逐项核对 identity、VERSION 与
-    /// mode，滚动升级期两侧 schema 分叉时 fail-closed，而不是让 postcard
-    /// 按字段顺序错解 payload。
+    /// 远端执行也服从接收端声明的 schema 和容量，不能只依赖 coordinator 校验。
     pub fn normal_runner_for(
         &self,
         kind: u16,
         identity: &str,
         version: u32,
+        payload_bytes: usize,
+        result_limit: usize,
     ) -> Result<Arc<dyn ErasedRunner>, crate::RemoteRejection> {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
         let entry = entries
             .get(&kind)
             .ok_or(crate::RemoteRejection::NoExecutor)?;
-        if entry.identity != identity || entry.version != version || entry.mode != TaskMode::Normal
+        if entry.identity != identity
+            || entry.version != version
+            || entry.mode != TaskMode::Normal
+            || payload_bytes > entry.max_input_bytes
+            || !(MIN_ENCODED_RESULT_BYTES..=entry.max_result_bytes).contains(&result_limit)
         {
             return Err(crate::RemoteRejection::SchemaMismatch);
         }

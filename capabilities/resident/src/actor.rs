@@ -149,7 +149,7 @@ async fn run<R: Resident>(args: ActorArgs) {
     ownership.revoke();
     let deactivated = timeout(
         deactivate_timeout,
-        AssertUnwindSafe(resident.deactivate(reason)).catch_unwind(),
+        AssertUnwindSafe(async { resident.deactivate(reason).await }).catch_unwind(),
     )
     .await;
     match deactivated {
@@ -177,7 +177,13 @@ async fn run_activate<R: Resident>(
     ctx: ResidentCtx,
     deadline: Duration,
 ) -> Result<R, ActivateFailure<R::Error>> {
-    match timeout(deadline, AssertUnwindSafe(R::activate(ctx)).catch_unwind()).await {
+    // 用户回调在返回 future 之前也可能 panic，构造与执行必须在同一边界内。
+    match timeout(
+        deadline,
+        AssertUnwindSafe(async { R::activate(ctx).await }).catch_unwind(),
+    )
+    .await
+    {
         Err(_elapsed) => Err(ActivateFailure::Timeout),
         Ok(Err(_panic)) => Err(ActivateFailure::Panic),
         Ok(Ok(Err(business))) => Err(ActivateFailure::Business(business)),
@@ -193,7 +199,7 @@ async fn run_call<R: Resident>(
 ) -> Result<R::Reply, ResidentCallError<R::Error>> {
     let outcome = match timeout(
         deadline,
-        AssertUnwindSafe(R::handle(resident, call, ctx)).catch_unwind(),
+        AssertUnwindSafe(async { R::handle(resident, call, ctx).await }).catch_unwind(),
     )
     .await
     {

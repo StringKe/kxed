@@ -34,7 +34,8 @@ impl RuntimeShared {
                 .running
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
-                .len(),
+                .len()
+                .saturating_add(self.remote_running_count()),
             roots,
             children,
             results_items,

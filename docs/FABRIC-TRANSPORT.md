@@ -144,9 +144,11 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 
 | 分类 | `AskErr` 变体 | `AckErr` 变体 | 调用方可以做什么 |
 |---|---|---|---|
-| `is_never_delivered` | `PeerDead`、`Closed`、`NoRoute`、`TooLarge` | `PeerDead`、`Closed`、`NoRoute`、`TooLarge` | 请求确定没有到达对端 handler，重发不会造成重复执行 |
+| `is_never_delivered` | `PeerDead`、`Closed`、`NoRoute` | `PeerDead`、`Closed`、`NoRoute`、`TooLarge` | 请求确定没有到达对端 handler，重发不会造成重复执行 |
 | `is_backpressure` | `Busy`、`Overloaded` | `Busy`、`Overloaded` | 对端暂时拒绝接纳，退避后重试有意义且安全 |
-| `may_have_executed` | `Timeout`、`Interrupted`、`Handler(_)` | `Timeout`、`Interrupted` | 对端可能已经执行，framework 绝不自动重发，只能由业务按幂等性决定 |
+| `may_have_executed` | `Timeout`、`Interrupted`、`TooLarge`、`Handler(_)` | `Timeout`、`Interrupted` | 对端可能已经执行，framework 绝不自动重发，只能由业务按幂等性决定 |
+
+`AskErr::TooLarge` 同时涵盖请求超限与应答超限。应答超限发生在 handler 执行之后，因此统一按可能已执行处理；只有编码或接纳阶段直接返回的 `Reject::TooLarge` 能证明尚未执行。`AckErr::TooLarge` 没有业务应答超限路径，仍属于未投递。
 
 这是 Fabric 内部合同，不进入 `kxed::prelude`。Resident 接管握手和 Task 远端执行都直接用这三个谓词决定「换目标、退避重试还是判未清除」。
 

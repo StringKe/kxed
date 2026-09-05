@@ -38,19 +38,14 @@ pub(super) async fn call<R: Resident>(
         // 请求已交给传输层，session 在应答前关闭：owner 可能已经执行过 handler，
         // 重发会把一次业务副作用变成两次，只能交给业务按幂等性决定。
         Err(AskErr::Interrupted) => RemoteCallOutcome::Result(Err(ResidentCallError::Interrupted)),
+        Err(AskErr::TooLarge) => RemoteCallOutcome::Result(Err(ResidentCallError::TooLarge)),
         // `Handler(_)` 意味着 owner 侧 handler 确实运行过并显式出错；这个
         // kind 的 owner handler（`dispatch_call`）从不产生这个变体，出现即
         // 是异常，不重定向（重定向的安全性恰恰建立在 handler 尚未运行上）。
         Err(AskErr::Handler(_)) => RemoteCallOutcome::Result(Err(ResidentCallError::Codec)),
-        // Busy/Overloaded/PeerDead/Closed/NoRoute/TooLarge 都是发送前的拒绝
-        // （fabric 保证这些变体只在请求离开本机之前产生），重定向安全。
+        // 这些结局都能确认业务 handler 未执行，因此允许重新选路。
         Err(
-            AskErr::Busy
-            | AskErr::Overloaded
-            | AskErr::PeerDead
-            | AskErr::Closed
-            | AskErr::NoRoute
-            | AskErr::TooLarge,
+            AskErr::Busy | AskErr::Overloaded | AskErr::PeerDead | AskErr::Closed | AskErr::NoRoute,
         ) => RemoteCallOutcome::Redirect,
     }
 }

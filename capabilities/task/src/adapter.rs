@@ -63,7 +63,7 @@ pub enum RemoteRejection {
     Closed,
     /// 远端没有这个 kind 的 runner。
     NoExecutor,
-    /// kind 对得上但 identity/version/mode 对不上：滚动升级期的 schema 分叉。
+    /// identity/version/mode 或输入、结果容量不符合接收端声明。
     SchemaMismatch,
 }
 

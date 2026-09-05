@@ -26,6 +26,7 @@ mod graph;
 mod graph_worker;
 mod metrics;
 mod queues;
+mod remote_tasks;
 mod shared_pools;
 mod worker;
 pub(crate) use admission::{admit_encoded_root, EncodedRoot};
@@ -36,6 +37,7 @@ pub(crate) use cron::{
 };
 pub(crate) use engine::run_scheduler;
 use queues::{ReadyQueue, RetryQueue, ScheduledQueue};
+use remote_tasks::RemoteTasks;
 
 /// 远端执行在接收侧持有的三份额度：与本机 admission 同源，随 handler 的
 /// 真实寿命释放，而不是随 ask future 释放。`_inflight` 让入站远端执行进入
@@ -112,9 +114,7 @@ pub(crate) struct RuntimeShared {
     /// 没有它，入站 `KIND_TASK_EXECUTE` 只受 fabric 进程级 ask 槽约束，
     /// 与配置的 `tasks.concurrency` 完全脱钩。
     pub remote_running: Arc<Semaphore>,
-    /// 在飞入站远端执行的 abort handle。数量受 `remote_running` 约束，
-    /// 登记时顺手剔除已结束项，因此不会无界增长。
-    remote_tasks: Mutex<Vec<tokio::task::AbortHandle>>,
+    pub remote_tasks: RemoteTasks,
     /// `drain_for` 记下的绝对窗口：调度器据它区分「窗口内还能跑完的定时项」
     /// 与「无论如何都跑不完、只能就地取消的定时项」。
     drain_deadline: Mutex<Option<Instant>>,
@@ -174,31 +174,9 @@ impl RuntimeShared {
             adapter,
             metrics: Arc::new(TaskMetrics::default()),
             remote_running: Arc::new(Semaphore::new(remote_concurrency)),
-            remote_tasks: Mutex::new(Vec::new()),
+            remote_tasks: RemoteTasks::default(),
             drain_deadline: Mutex::new(None),
         })
-    }
-
-    pub(crate) fn track_remote_task(&self, handle: tokio::task::AbortHandle) {
-        let mut tasks = self
-            .remote_tasks
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        tasks.retain(|task| !task.is_finished());
-        tasks.push(handle);
-    }
-
-    /// shutdown 的硬上界：协作取消与兜底 timeout 都指望 handler 自己让出，
-    /// 这里给出无论如何都会结束在飞远端执行的那一步。
-    pub(crate) fn abort_remote_tasks(&self) {
-        for task in std::mem::take(
-            &mut *self
-                .remote_tasks
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()),
-        ) {
-            task.abort();
-        }
     }
 
     pub(crate) fn set_drain_deadline(&self, deadline: Instant) {

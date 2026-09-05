@@ -211,7 +211,22 @@ async fn duplicate_registration_after_cancel_replaces_the_retained_record() {
     );
     assert_eq!(cron_schedules_gauge(&service.render_metrics()), 1);
 
-    second.cancel().await.unwrap();
+    assert_eq!(
+        first.cancel().await.unwrap(),
+        CronCancelOutcome::AlreadyCancelled,
+        "an old handle must not cancel the replacement record"
+    );
+    tokio::time::advance(Duration::from_secs(2)).await;
+    assert_eq!(
+        wait_occurrence(&second)
+            .await
+            .result()
+            .await
+            .unwrap()
+            .as_ref(),
+        &TaskOutcome::Succeeded(vec![1])
+    );
+    assert_eq!(second.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
     service.shutdown().await.unwrap();
 }
 
@@ -254,6 +269,40 @@ async fn replaced_schedule_keeps_firing_after_the_retained_records_ttl_expires()
     );
 
     second.cancel().await.unwrap();
+    service.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_old_handle_cannot_cancel_a_recreated_schedule_without_retained_history() {
+    let service = TaskService::new(settings()).unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    let first = service
+        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .await
+        .unwrap();
+    assert_eq!(first.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
+    assert_eq!(cron_schedules_gauge(&service.render_metrics()), 0);
+
+    let second = service
+        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .await
+        .unwrap();
+    assert_eq!(first.id(), second.id());
+    assert_eq!(
+        first.cancel().await.unwrap(),
+        CronCancelOutcome::AlreadyCancelled
+    );
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert_eq!(
+        wait_occurrence(&second)
+            .await
+            .result()
+            .await
+            .unwrap()
+            .as_ref(),
+        &TaskOutcome::Succeeded(vec![1])
+    );
+    assert_eq!(second.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
     service.shutdown().await.unwrap();
 }
 

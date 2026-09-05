@@ -62,6 +62,8 @@ async fn a_remote_execution_occupies_a_running_slot() {
     let wire = request(&blocking, 0);
     let running = tokio::spawn(async move { reply(&held, wire).await });
     settle().await;
+    let depth_while_running = service.queue_depth();
+    let metrics_while_running = service.render_metrics();
 
     let second = reply(
         &service,
@@ -84,6 +86,18 @@ async fn a_remote_execution_occupies_a_running_slot() {
     let first = running.await.unwrap();
     assert!(matches!(first, RemoteExecuteReply::Success(_)));
     service.as_ref().shutdown().await.unwrap();
+    assert_eq!(
+        depth_while_running, 1,
+        "an occupied remote executor must publish its load"
+    );
+    assert!(metrics_while_running
+        .lines()
+        .any(|line| line == "kxed_task_running 1"));
+    assert_eq!(service.queue_depth(), 0);
+    assert!(service
+        .render_metrics()
+        .lines()
+        .any(|line| line == "kxed_task_running 0"));
 }
 
 #[tokio::test]
@@ -93,10 +107,10 @@ async fn a_remote_payload_over_the_local_budget_is_rejected_before_execution() {
     let oversized = request(
         &GateTask {
             id: 9_102,
-            padding: Vec::new(),
+            padding: vec![0; 2_048],
             cooperative: false,
         },
-        4_096,
+        0,
     );
 
     let reply = reply(&service, oversized).await;
