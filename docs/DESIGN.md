@@ -503,6 +503,12 @@ eligible set 由启用 `tasks.execution.enabled` 且 execution gate 仍 acceptin
 
 subscriber item/byte 或 process byte admission 满时丢弃相应投递并增加 event drop；固定 `scope=process_bytes|subscriber_bytes|subscriber_items` counter 区分原因，`kxed_event_inflight_bytes` 读取 process permit 用量。Closed subscriber 被移除。consumer 在原 task 内把 payload 直接移入 bridge，并显式把两级 permit 保留到 handler 完成，不创建 per-event task 或 payload copy。`DecodeRejected` 不调用 handler，增加无 label 的 `kxed_event_decode_reject_total` 并写包含稳定分类和静态 identity、但不含 payload 的 warn。每次 bridge 调用有 unwind boundary，panic 增加 `kxed_event_panic_total`；decode reject 或 panic 后 consumer 都继续处理下一条 Event。handler future 在 task-local scope 中直接 poll，因此 `TaskService::submit` 和宏生成 submit method 都不能从 `#[on]` 接纳 Task。handler task 由 Runtime 持有并在 shutdown join。Event 不做 replay、retry 或持久化。
 
+Event 的发送顺序为 body 预算预检、service 准入检查、完整 frame 编码、本机 fanout、Fabric tell。完整 frame 编码包含 identity、version 与 payload 的总长度检查，发生在第一次本机 enqueue 前；body budget 的饱和减法不能证明空 payload 的信封一定可编码。这只提前已有的一次 frame 编码，不增加编码次数或 payload 副本。
+
+Event capability 与 facade 的 bounded postcard writer 都只把 `SerializeBufferFull` 映射为 `TooLarge`，其余编码错误映射为 `NoRoute`。普通 body、带前缀 body 和 UDP 的不同尺寸预算保持原样，错误分类不改变编码次数，也不把失败的半成品交给投递路径。
+
+facade 的 Fabric accepting closure 读取 PluginReadiness，启动未提交时 Event 因此拒绝接纳。直接组装 EventPlugin 时，EventService 只检查本 plugin 的 open、health failure 与所注入 Fabric 的 accepting；已开放的 local-only Fabric 不能替它建立全局启动屏障。此时后续 service startup 失败之前，已入队的 Event 可能在 subscriber 首次受控 poll 中执行业务。managed subscriber 的退出等待不解决这个启动准入缺口。
+
 ## 12. Resident 放置与接管
 
 ### 12.1 候选集与 quorum

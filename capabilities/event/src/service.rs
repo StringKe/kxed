@@ -55,11 +55,12 @@ impl EventService {
     ) -> Result<(), Reject> {
         validate_payload(identity, &payload)?;
         self.require_accepting()?;
+        // 空 payload 也可能被 identity 信封挤出 frame，完整编码必须先于任何本机投递。
+        let frame = encode_event_frame(identity, version, &payload)?;
         if let Some(route) = self.fanout.route(identity) {
             self.fanout
                 .dispatch_snapshot(identity, route.subscribers, payload.clone());
         }
-        let frame = encode_event_frame(identity, version, &payload)?;
         self.fabric.tell(
             Dest::Topic(TopicId(Bytes::from_static(identity.as_bytes()))),
             KIND_EVENT,

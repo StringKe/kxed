@@ -1,0 +1,44 @@
+use kxed_core::plugin::PluginManager;
+use kxed_event::{event, EncodedEvent, EventPlugin, Reject};
+use kxed_fabric::{CountingHandler, FabricHandle};
+
+fn reject_encoding<S: serde::Serializer>(_: &u8, _: S) -> Result<S::Ok, S::Error> {
+    Err(serde::ser::Error::custom(
+        "the business value cannot be encoded",
+    ))
+}
+
+#[event]
+struct InvalidEvent {
+    #[serde(serialize_with = "reject_encoding")]
+    value: u8,
+}
+
+#[test]
+fn encoded_event_distinguishes_codec_rejection_from_capacity() {
+    let result = EncodedEvent::encode(&InvalidEvent { value: 1 });
+    assert!(
+        matches!(result, Err(Reject::NoRoute)),
+        "observed {result:?}"
+    );
+    assert_eq!(
+        kxed_event::postcard_bytes(&vec![0_u8; kxed_fabric::MAX_PAYLOAD + 1]),
+        Err(Reject::TooLarge)
+    );
+}
+
+#[tokio::test]
+async fn server_event_reports_an_invalid_business_value_as_a_codec_rejection() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let mut manager = PluginManager::new();
+    manager.provide(fabric.clone()).unwrap();
+    manager.register(EventPlugin::default()).unwrap();
+    manager.build().unwrap();
+    manager.start().await.unwrap();
+    manager.ready().await.unwrap();
+    let result = InvalidEvent { value: 2 }.emit();
+    let cleanup = manager.shutdown().await;
+    fabric.shutdown().await;
+    cleanup.unwrap();
+    assert_eq!(result, Err(Reject::NoRoute));
+}

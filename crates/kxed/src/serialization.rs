@@ -77,7 +77,7 @@ where
     let buffer = BoundedBuffer::with_prefix(prefix, kxed_fabric::MAX_PAYLOAD)?;
     postcard::serialize_with_flavor::<T, _, Vec<u8>>(value, buffer)
         .map(Bytes::from)
-        .map_err(|_| Reject::TooLarge)
+        .map_err(encode_rejection)
 }
 
 pub(crate) fn postcard_bytes_with_limit<T>(
@@ -89,7 +89,14 @@ where
 {
     postcard::serialize_with_flavor::<T, _, Vec<u8>>(value, BoundedBuffer::new(limit))
         .map(Bytes::from)
-        .map_err(|_| Reject::TooLarge)
+        .map_err(encode_rejection)
+}
+
+fn encode_rejection(error: postcard::Error) -> Reject {
+    match error {
+        postcard::Error::SerializeBufferFull => Reject::TooLarge,
+        _ => Reject::NoRoute,
+    }
 }
 
 use crate::Reject;

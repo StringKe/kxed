@@ -84,7 +84,10 @@ where
         BoundedBuffer::new(kxed_fabric::MAX_PAYLOAD),
     )
     .map(Bytes::from)
-    .map_err(|_| Reject::TooLarge)
+    .map_err(|error| match error {
+        postcard::Error::SerializeBufferFull => Reject::TooLarge,
+        _ => Reject::NoRoute,
+    })
 }
 
 pub fn postcard_from<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Option<T> {

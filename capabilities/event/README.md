@@ -2,7 +2,7 @@
 
 `kxed-event` 提供 typed、bounded、best-effort 的 server-side Event capability。应用用 `#[event]` 声明事件类型，用 `#[on(T)]` 声明订阅者，用 `EventPlugin` 组装能力。它可以直接注册到 `PluginManager`，`kxed` facade 的默认 assembly 也安装同一个 `EventPlugin`。
 
-三个词都是硬承诺，不是形容：typed 指发布与订阅在编译期绑定同一个 Rust 类型；bounded 指每一级都有容量上限，满了就拒绝而不是排队；best-effort 指投递失败返回 `Reject` 而不重试、不落盘、不保证顺序。需要不丢的语义要自己在业务侧做持久化，Event 不是消息队列。
+typed 指发布与订阅在编译期绑定同一个 Rust 类型；bounded 指每一级都有容量上限，满了就丢弃对应投递；best-effort 指只尝试接纳，不重试、不落盘，不保证所有订阅者收到通知。subscriber queue 满时只丢弃并计数，`emit` 的 `Ok` 不证明本机或远端送达。需要不丢的语义要自己在业务侧做持久化，Event 不是消息队列。
 
 ```toml
 kxed-event = "0.1"
@@ -35,7 +35,7 @@ async fn record_audit(event: AuditEvent) {
 
 上限触发时那一份投递被丢弃并计入 metrics（`record_subscriber_items` 与 `record_subscriber_bytes`），发布方不阻塞、不感知。这是 best-effort 的具体含义，队列压力只能从 metrics 看，看不到 `Err`。
 
-`emit` 的返回值反映的是准入与跨进程投递，不是本机送达：`Reject::Closed` 表示 service 未开放或 Fabric 不接收，`Reject::TooLarge` 表示编码后超过 `kxed_fabric::MAX_PAYLOAD`，`Reject::NoRoute` 表示 identity 无效或编解码失败，其余情况透传 `fabric.tell` 的结果。`Ok` 不代表任何订阅者真的处理了这条事件。
+`emit` 的返回值反映的是准入与跨进程投递，不是本机送达：`Reject::Closed` 表示 service 未开放或 Fabric 不接收，`Reject::TooLarge` 表示编码输出超过预算，`Reject::NoRoute` 表示 identity 无效或编解码失败，其余情况透传 `fabric.tell` 的结果。body 预算是 `kxed_fabric::MAX_PAYLOAD - 13 - identity.len()`，为跨进程信封保留空间。业务 serializer 返回错误时使用 `NoRoute`，不会把无法编码的值误报成尺寸超限。`Ok` 不代表任何订阅者真的处理了这条事件。
 
 跨进程 accept 侧 identity 命中但 version 不匹配时静默丢弃并计数，不按旧版本尽力解析：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝。
 

@@ -420,6 +420,10 @@ facade 根命名空间另外导出 `MapReduce`、`Mapper`、`MapReduceRun`、`Ma
 
 本机 fanout 不经信封：`emit` 在编码 payload 后直接把原始 `Bytes` 交给本进程的 subscriber，同一个 binary 内版本恒等，多一层编解码只是纯开销。信封只加在交给 Fabric 的那一份字节上。因为信封占用同一个 65536 bytes 帧预算，单个 Event 的有效 payload 上限相应减小：上限是 `MAX_PAYLOAD` 减去 13 字节信封头再减去 identity 的字节数，超过时 `emit` 在本机 fanout 之前就返回 `TooLarge`。
 
+`emit` 在本机 fanout 前完成实际跨进程 frame 编码与总长度检查。空 payload 也必须经过该检查，不能因 body budget 饱和减法得到 0，就让过长 identity 的信封绕过拒绝。实际 frame 超限返回 `TooLarge`，不产生本机 delivery；可编码的完整 65536-byte frame 保持可用。
+
+bounded postcard 编码区分容量耗尽和无法编码：只有输出超过 buffer 预算返回 `Reject::TooLarge`，业务 serializer 主动报错或 postcard 不支持该编码形状时返回 `Reject::NoRoute`。server Event、客户端 Event body、带前缀编码和 UDP typed reply 使用相同分类。编码失败在投递前返回，不写入 subscriber 或连接 queue，不移除有效连接归属。
+
 Event 的内部 `Event::IDENTITY` 是 `module_path::TypeName`，服务端 emit、`#[on]`、跨节点 topic 和客户端 codec 选择都使用这个完整身份。同短名 Event 因而不会选错 handler 或 JSON codec。客户端 JSON envelope 的 `kind` 保持 `Event::KIND = "TypeName"`，不暴露 Rust module path；客户端若要只凭 `kind` 区分业务事件，应在应用协议中使用唯一类型短名。
 
 `emit` 不向客户端连接写数据。客户端通知使用 `push` 或 `broadcast`。`#[on]` handler future 自身的 task-local scope 内禁止通过 `TaskService::submit` 或宏生成入口接纳 Task；这些入口在该 scope 中同步返回 `TaskSubmitError::ForbiddenOrigin`，不编码 payload、不选择节点、不修改 queue。handler 内用 `tokio::spawn` 另起的 task 离开该 scope，框架不再拦截；需要从 Event 派生一次性全局 Task 时，由发出 Event 的业务路径直接 submit，或由 HRW Cron owner 创建 occurrence，不能从每个进程都会执行的 subscriber 放大。这道闸门只覆盖 Task：`emit` 在每个进程各触发一次本地 fanout，`#[on]` handler 里调用 `ResidentRef::call`/`call_until`/`notify`、`JobCtx::push`/`broadcast` 或直接写库同样会被放大 N 次，框架不拦截，由业务保证幂等或改为由发出 Event 的一侧单点执行；`call_until`/`notify` 在 `ExecutionOrigin::EventHandler` 下会让 `kxed_resident_call_from_event_total` 加一，只用于让放大在指标上可见，不改变调用结果。
