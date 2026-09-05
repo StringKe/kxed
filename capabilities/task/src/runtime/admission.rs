@@ -41,6 +41,19 @@ pub(crate) async fn admit_encoded_root(
     root: EncodedRoot,
     admission_deadline: Instant,
 ) -> Result<RootAdmission, TaskSubmitError> {
+    super::run_before_deadline(
+        Some(admission_deadline),
+        admit_root(shared, root, admission_deadline),
+    )
+    .await
+    .map_err(|_| TaskSubmitError::AdmissionTimeout)?
+}
+
+async fn admit_root(
+    shared: &Arc<RuntimeShared>,
+    root: EncodedRoot,
+    admission_deadline: Instant,
+) -> Result<RootAdmission, TaskSubmitError> {
     let reservation = match deduplicate(shared, &root, admission_deadline).await? {
         Deduplication::Existing(entry) => {
             return Ok(RootAdmission { entry });
@@ -59,26 +72,20 @@ pub(crate) async fn admit_encoded_root(
     {
         return Err(TaskSubmitError::TooLarge);
     }
-    let payload_lease = tokio::time::timeout_at(
-        admission_deadline,
-        queue_pool.acquire_raw(root.payload.len()),
-    )
-    .await
-    .map_err(|_| TaskSubmitError::AdmissionTimeout)??;
-    let result_lease = tokio::time::timeout_at(
-        admission_deadline,
-        shared
-            .result_pool
-            .acquire_raw(root.options.max_encoded_result_bytes()),
-    )
-    .await
-    .map_err(|_| TaskSubmitError::AdmissionTimeout)??;
+    let payload_lease = queue_pool.acquire_raw(root.payload.len()).await?;
+    let result_lease = shared
+        .result_pool
+        .acquire_raw(root.options.max_encoded_result_bytes())
+        .await?;
     let admission = shared
         .admission
         .read()
         .unwrap_or_else(|error| error.into_inner());
     if !shared.external_open.load(Ordering::Acquire) {
         return Err(TaskSubmitError::Closed);
+    }
+    if Instant::now() >= admission_deadline {
+        return Err(TaskSubmitError::AdmissionTimeout);
     }
     if root
         .options

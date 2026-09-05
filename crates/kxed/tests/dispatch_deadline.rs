@@ -1,0 +1,93 @@
+use kxed::{dispatch, App, AppErr, RuntimeConfig};
+use std::future::Future;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::LazyLock;
+use std::time::Duration;
+use tokio::sync::Notify;
+
+#[derive(Default)]
+struct Observed {
+    started: Notify,
+    release: Notify,
+    effects: AtomicUsize,
+}
+
+static OBSERVED: LazyLock<[Observed; 2]> = LazyLock::new(Default::default);
+const KIND: u16 = 64_125;
+const IDENTITY: &str = concat!(module_path!(), "::", "controlled_dispatch");
+
+#[dispatch(kind = 64_125)]
+async fn controlled_dispatch(id: u8, wait: bool) -> Result<(), AppErr> {
+    let observed = &OBSERVED[usize::from(id)];
+    if wait {
+        observed.started.notify_one();
+        observed.release.notified().await;
+    }
+    observed.effects.fetch_add(1, Ordering::Relaxed);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_expired_local_dispatch_does_not_start_its_business_future() {
+    let effects = AtomicUsize::new(0);
+    let result = kxed::dispatch_local_until(
+        async {
+            effects.fetch_add(1, Ordering::Relaxed);
+            Ok::<_, AppErr>(())
+        },
+        tokio::time::Instant::now(),
+    )
+    .await;
+    assert_eq!(effects.load(Ordering::Relaxed), 0);
+    assert_eq!(result.unwrap_err().status().as_u16(), 504);
+}
+
+#[tokio::test]
+async fn an_expired_dispatch_route_does_not_invoke_the_registered_local_handler() {
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .start()
+        .await
+        .unwrap();
+    let route = kxed::dispatch_route().unwrap();
+    assert!(route.is_local());
+    let payload =
+        kxed::dispatch_request_bytes(IDENTITY, 1, kxed::postcard_bytes(&(0u8, false)).unwrap())
+            .unwrap();
+    let result =
+        kxed::dispatch_remote_until(route, KIND, payload, tokio::time::Instant::now()).await;
+    let effects = OBSERVED[0].effects.load(Ordering::Relaxed);
+    running.shutdown().await.unwrap();
+
+    assert_eq!(effects, 0);
+    assert_eq!(result.unwrap_err().status().as_u16(), 504);
+}
+
+#[tokio::test]
+async fn a_dispatch_macro_call_does_not_resume_business_after_its_deadline() {
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .start()
+        .await
+        .unwrap();
+    let mut call = Box::pin(controlled_dispatch(1, true));
+    assert!(call
+        .as_mut()
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+        .is_pending());
+    tokio::time::timeout(Duration::from_secs(1), OBSERVED[1].started.notified())
+        .await
+        .unwrap();
+    // 暂停 poll 调用方，App 继续使用真实时钟运行，避免混用暂停时钟和进程退出 deadline。
+    tokio::time::sleep(Duration::from_millis(5_100)).await;
+    OBSERVED[1].release.notify_one();
+    let result = call.await;
+    let effects_after_deadline = OBSERVED[1].effects.load(Ordering::Relaxed);
+    let live = controlled_dispatch(1, false).await;
+    running.shutdown().await.unwrap();
+
+    assert_eq!(effects_after_deadline, 0);
+    assert_eq!(result.unwrap_err().status().as_u16(), 504);
+    live.unwrap();
+    assert_eq!(OBSERVED[1].effects.load(Ordering::Relaxed), 1);
+}

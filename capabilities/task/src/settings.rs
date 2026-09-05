@@ -134,6 +134,7 @@ impl TaskSettings {
                 return Err(TaskSettingsError { field });
             }
         }
+        let now = std::time::Instant::now();
         for (field, value) in [
             ("scheduled_horizon", self.scheduled_horizon),
             ("result_ttl", self.result_ttl),
@@ -141,17 +142,9 @@ impl TaskSettings {
             ("control_deadline", self.control_deadline),
             ("remote_execute_deadline", self.remote_execute_deadline),
         ] {
-            if value.is_zero() {
+            if value.is_zero() || now.checked_add(value).is_none() {
                 return Err(TaskSettingsError { field });
             }
-        }
-        if std::time::Instant::now()
-            .checked_add(self.scheduled_horizon)
-            .is_none()
-        {
-            return Err(TaskSettingsError {
-                field: "scheduled_horizon",
-            });
         }
         if std::time::SystemTime::now()
             .checked_add(self.scheduled_horizon)

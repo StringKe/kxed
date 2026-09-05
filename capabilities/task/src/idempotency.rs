@@ -111,6 +111,15 @@ impl IdempotencyLedger {
             return Err(TaskSubmitError::TooLarge);
         }
         loop {
+            if cancellation
+                .as_ref()
+                .is_some_and(CancellationToken::is_cancelled)
+            {
+                return Err(TaskSubmitError::CancelledBeforeAdmission);
+            }
+            if Instant::now() >= deadline {
+                return Err(TaskSubmitError::AdmissionTimeout);
+            }
             let changed = self.changed.notified();
             match self.inspect(&scope, &fingerprint) {
                 Inspection::Existing(entry) => return Ok(Admission::Existing(entry)),

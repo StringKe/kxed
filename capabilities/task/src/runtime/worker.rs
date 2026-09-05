@@ -84,14 +84,18 @@ pub(super) fn run_worker(
                     Ok(result) => result,
                     Err(_) => WorkerResult::Panic,
                 },
-                Some((deadline, kind)) => match tokio::time::timeout_at(deadline, boundary).await {
-                    Err(_) => kind,
-                    Ok(Err(_)) => WorkerResult::Panic,
-                    Ok(Ok(result)) => result,
-                },
+                Some((deadline, kind)) => {
+                    match super::run_before_deadline(Some(deadline), boundary).await {
+                        Err(_) => kind,
+                        Ok(Err(_)) => WorkerResult::Panic,
+                        Ok(Ok(result)) => result,
+                    }
+                }
             }
         };
         let result = tokio::select! {
+            // 已观察到取消时，不得随机选择同样就绪的业务 future 继续副作用。
+            biased;
             _ = entry.cancellation.cancelled() => WorkerResult::Cancelled,
             result = execution => result,
         };

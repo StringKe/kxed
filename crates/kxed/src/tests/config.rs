@@ -62,6 +62,19 @@ fn task_limits_are_validated_by_the_typed_repository() {
 }
 
 #[test]
+fn a_task_control_timeout_outside_the_clock_range_is_a_configuration_error() {
+    let repository = ConfigLoader::testing()
+        .with_override("tasks.control_timeout", format!("{}s", u64::MAX))
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = RuntimeConfig::from_repository(repository)
+        .err()
+        .expect("an unrepresentable control deadline must not reach Task shutdown");
+    assert!(error.to_string().contains("control_deadline"), "{error}");
+}
+
+#[test]
 fn documented_task_capacity_boundaries_are_accepted() {
     let repository = ConfigLoader::testing()
         .with_override("tasks.concurrency", MAX_TASK_CONCURRENCY_LIMIT)

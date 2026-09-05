@@ -179,8 +179,9 @@ fn promote(
             PromotionResult::Cancelled
         } else if let Some(deadline) = work.deadline {
             tokio::select! {
+                biased;
                 _ = entry.cancellation.cancelled() => PromotionResult::Cancelled,
-                result = tokio::time::timeout_at(deadline, pool.acquire_raw(work.payload.len())) => {
+                result = super::run_before_deadline(Some(deadline), pool.acquire_raw(work.payload.len())) => {
                     match result {
                         Err(_) => PromotionResult::Deadline,
                         Ok(Ok(lease)) => PromotionResult::Ready(lease),
@@ -190,6 +191,7 @@ fn promote(
             }
         } else {
             tokio::select! {
+                biased;
                 _ = entry.cancellation.cancelled() => PromotionResult::Cancelled,
                 result = pool.acquire_raw(work.payload.len()) => match result {
                     Ok(lease) => PromotionResult::Ready(lease),

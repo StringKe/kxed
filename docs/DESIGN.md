@@ -412,9 +412,15 @@ server-side Event 也使用 Fabric topic 路由，但本进程 subscriber 已由
 
 `kxed-task::validate_registry()` 首次访问 inventory 时拒绝 reserved kind、duplicate kind/identity、非法 mode、非法或重复 Cron declaration，并缓存 `kind -> TaskReg` 和 identity 索引。所有 public constructor 与 facade 共用该 fallible cache；remote decode 热路径只做 O(1) lookup。`TaskPlugin` 持有 ready/scheduled queue、runner、Cron owner、root coordinator、result ledger、双 admission gate 和一个 `TaskFabricAdapter`。
 
+TaskPlugin 在 start 登记 managed scheduler supervisor。它在首次 poll 中先检查 scheduler JoinHandle，再进入 50ms 检查周期；提前停止的 scheduler 因此会被 startup barrier 拒绝，运行期停止则关闭 Task external 与 Cron admission，并返回 PluginError 交由 TaskGroup 记录 health failure 和 cleanup error。supervisor 只观察状态，不接管或消费 JoinHandle，scheduler 的 join 仍由 TaskService 执行。plugin stop token 优先结束监督，正常 drain 和 shutdown 保持原有 Task ownership。
+
 ### 10.1 Admission、TaskId 和 Bytes ownership
 
 `TaskService::submit` 先校验 declaration、`InstanceTrigger` 和冻结后的 `TaskOptions`，再对 input 做恰好一次 bounded encode。options 包含 execution deadline、`RetryPolicy`、bounded idempotency key 和显式 cancellation linkage；已经 cancelled 的 linked token 在 encode 与 TaskId 分配前同步拒绝。成功的 encoded payload 是一个 `Bytes` allocation；runtime 按 `Bytes::len()` 的精确值同时预留 queue item/byte、root/coordinator、idempotency ledger、result item 和 declaration 声明的最大 result bytes ownership，全部成功后才生成 `TaskId` 并提交 entry。任何失败不留下 id、timer、ledger、allocation 或 permit。scheduled 到期、ready dequeue、local handoff、remote frame、retry 和 child dispatch 只移动或 O(1) clone 这个 allocation。
+
+准入用同一个绝对 deadline 覆盖幂等等待及全部容量预留。私有 deadline guard 在每次 poll 前先检查时钟，timer 只负责唤醒 Pending；不能由 `timeout_at` 先 poll 配额 future，使过期等待者抢到刚释放的容量。root、Cron template、child 与远端执行在发布前再次检查期限，超时退出由 RAII 归还已取得的 item、byte 和幂等 reservation。scheduled 转入 ready 时也使用该 guard，并保留取消优先及原有 execution deadline 结果。
+
+TaskSettings 在 scheduler 创建前检查全部 duration 的非零与平台时钟范围，无法表示的 deadline 以字段级配置错误返回。准入和退出窗口通过私有 `deadline_after` 生成绝对时刻：通常路径只做 checked_add，溢出时复用 Tokio duration timer 的未来 deadline。这样显式超大退出窗口仍会关闭准入并等待 owned task，不会在开始清理前 panic；不增加自定义时间上限，也不改变 facade 已有的公开上限。
 
 `TaskId` 的 wire identity 包含 origin、coordinator generation 和单调 root sequence，但字段对业务保持 opaque。Map child 使用稳定 `MapChildKey { root_id, sequence }`；attempt 是独立、单调递增的 execution generation。跨进程只存在 `KIND_TASK_EXECUTE` 一种执行 frame，携带 TaskId、attempt、声明 identity 与 `VERSION`；coordinator generation、child key、跨进程 cancel/settlement/result frame 与未到期 timer 交接不在当前实现内，`KIND_TASK_ROOT_ADMIT`、`KIND_TASK_CHILD_ADMIT`、`KIND_TASK_SETTLE`、`KIND_TASK_TIMER_HANDOFF` 是保留 kind。进程内 ledger 只接受当前 generation/current attempt 的第一次 terminal settlement；stale attempt、duplicate settlement 和旧 coordinator result只增加 `kxed_task_settlement_ignored_total{reason}`，不递减 pending、不覆盖 result、不触发 reducer。
 
@@ -435,7 +441,7 @@ terminal state 由 graph 的单一 compare-and-set 提交，随后 publish 一�
 
 result reservation 从 admission 持有到 terminal cleanup，不进入普通 TTL eviction；TTL 只在 terminal publish 后开始。outcome encode 后 reservation 缩减为实际 encoded bytes，多余 permit 立即归还，因此 completion 不等待 result capacity，也不会在持有 execution permit 时与 result store 互相等待。超过声明上限时使用预留 failure envelope 发布 `TaskFailure::ResultTooLarge`。Map/MapReduce child outcome 另由 graph pin 保留到 Map summary 或 reducer 消费完成，public TTL 不能提前 eviction 最后一个 child result。
 
-terminal status 与 encoded outcome 由 result item、精确 byte budget 和 `tasks.results.ttl` 共同保留。handle clone 和 result read 都不延长 TTL；expiry 原子删除 ledger entry并精确归还 permit，已经返回给调用方的 `Arc` 继续由调用方拥有。到期后的读取只返回 `ResultReadError::ResultExpired`；它不是 status、outcome、TaskFailure 或 cancel error。coordinator crash 的公开 terminal 状态是 `Lost`，不会由其他进程猜测结果。
+terminal status 与 encoded outcome 由 result item、精确 byte budget 和 `tasks.results.ttl` 共同保留。handle clone 和 result read 都不延长 TTL；expiry 原子删除 ledger entry并精确归还 permit，已经返回给调用方的 `Arc` 继续由调用方拥有。到期后的读取只返回 `ResultReadError::ResultExpired`；它不是 status、outcome、TaskFailure 或 cancel error。coordinator 进程 crash 后，进程内 ledger 一起丢失，其他进程不为它恢复或发布终态。
 
 ### 10.3 Deadline、retry 和幂等
 
@@ -448,6 +454,10 @@ root admission 冻结一个绝对 execution deadline。At、After 与 Cron 的�
 ### 10.4 Normal、Map 和 MapReduce
 
 Normal runner 从 ready queue 取得 entry 后减少 ready item/byte gauge，并把同一 payload allocation及其全局byte lease移入running entry，decode一个input，直接poll handler future，不创建per-Task Tokio task。ready item permit在dequeue时释放，payload byte permit持续覆盖running阶段。completion guard在success、business failure、panic、cancel、deadline、abort和drop上精确释放running、payload和attempt permit；成功result只编码一次并转交coordinator ledger。
+
+Normal worker 与 graph stage 的执行选择优先处理已经成立的 cancellation，业务 future 同时就绪也不能继续执行。Normal、mapper、child、reducer 与入站远端执行共享 deadline poll guard，在每次业务 poll 前拒绝已经过期的执行；Tokio timeout 只负责在业务 pending 时提供 timer 唤醒，不能单独承担这个准入条件。入站远端的绝对执行 deadline 在登记 task 前计算，首次 poll 延迟不延长预算。过期仍沿用原有 deadline、attempt timeout 或远端 Aborted 结果，不修改 wire。
+
+取消与 deadline 只控制后续 poll。已经进入且不让出的同步代码不能被 Tokio 抢占，已经提交的外部写入也不自动回滚。
 
 Map mapper 只持有 bounded input iterator、`MapSink` 和最多 `tasks.map.max_in_flight` 个 child admission future。`MapSink` 分批生成 Normal child，并受每 root/process 的 child items、payload bytes、result items、result bytes 和 batch limits约束；mapper必须 seal。每个 accepted child 最终产生一个 settlement。全部 child terminal 后生成固定大小 `MapReport { accepted, succeeded, failed, cancelled, deadline_exceeded, lost, attempts }`，五个 terminal 计数之和等于 accepted。全部 child 成功时 root 发布 `Succeeded(report)`；任一 child 非成功时发布 `Failed(TaskFailure::Children { report })`，报告仍可由调用方取得。报告不含 child list、key、result 或 error。Map 没有 reducer；mapper failure、root cancel、root deadline 或 root Lost 产生各自 root outcome。
 
@@ -492,6 +502,8 @@ drain成功后关闭internal gate。deadline到达则先关闭internal gate，�
 ### 11.1 Result dispatch
 
 eligible set 由启用 `tasks.execution.enabled` 且 execution gate 仍 accepting 的进程构成。queue depth最小者获选，相同depth使用NodeId稳定打破平局。route selection后建立统一deadline；目标为本机时在该deadline内直接调用registration，目标为远程时把剩余预算交给Fabric ask。
+
+本机 typed dispatch 与本机 DispatchRoute 共用 poll guard，每次执行业务 future 前检查绝对 deadline。已经到期时直接返回既有 timeout，不因为业务 future 立即就绪而执行它。外层 Tokio timeout 只负责 pending 期间的 timer 唤醒。该边界不抢占单次同步 poll，也不撤回此前已经提交的副作用。
 
 参数按0个、1个或tuple编码。远端handler成功执行后通过Fabric Reply的`ok=true`分支返回postcard `DispatchReply<T, E>`，其中`Ok(T)`与`BusinessErr(E)`是互斥tag；调用侧恢复原`Result<T, E>`。Fabric Reply的`ok=false`只表示解码失败、未注册、panic等基础设施错误，不能承载业务`E`。超大Reply使用专用ReplyTooLarge control结果，不构造非法frame。超时表示调用方停止等待，不证明函数未执行。result dispatch不创建TaskId，不进入Task retry、result TTL或graph settlement。
 

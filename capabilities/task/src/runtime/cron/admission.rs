@@ -75,7 +75,7 @@ pub(crate) async fn admit_occurrence(
         context_deadline,
         options: pending.options.clone(),
     };
-    let admission_deadline = Instant::now() + shared.settings.admission_deadline;
+    let admission_deadline = crate::runtime::deadline_after(shared.settings.admission_deadline);
     let outcome = tokio::select! {
         biased;
         result = admit_encoded_root(&shared, root, admission_deadline) => Some(result),

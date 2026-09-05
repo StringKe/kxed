@@ -20,6 +20,7 @@ use tokio::time::Instant;
 mod admission;
 mod cleanup;
 mod cron;
+mod deadline;
 mod dispatch;
 mod engine;
 mod graph;
@@ -35,6 +36,7 @@ pub(crate) use cron::{
     initial_occurrence, send_handoff, CronAdmissionDone, CronAdmitReply, CronAdmitRequest,
     CronRecord, NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
 };
+pub(crate) use deadline::{deadline_after, run_before_deadline};
 pub(crate) use engine::run_scheduler;
 use queues::{ReadyQueue, RetryQueue, ScheduledQueue};
 use remote_tasks::RemoteTasks;

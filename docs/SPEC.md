@@ -312,6 +312,10 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 `TaskPlugin` 是唯一 provider。facade 私有 assembly 自动注册它；直接 package assembly 可以注册 `kxed_task::TaskPlugin` 并提供同一 `kxed-core` capability。两条入口公开相同 `TaskService`、`TaskHandle`、状态机和错误类型，不创建 wrapper 或第二份运行时状态。
 
+`TaskSettings` 的全部 duration 必须非零，且在创建服务时能转换为当前平台可表示的 `Instant` deadline；超出范围返回包含字段名的 `TaskSettingsError`，不启动 scheduler。facade 的 typed config 继续执行其公开上限。显式 `drain_for` 和 `shutdown_for` 的调用窗口沿用 Tokio duration timer 的溢出处理，无法表示的远期时刻使用 Tokio 的未来 deadline，不因时间加法 panic 而跳过准入关闭或任务清理。
+
+`TaskPlugin` 通过 managed supervisor 检查 scheduler 的存活状态。首次受控 poll 发现 scheduler 已停止时，App 启动失败。Active 期间每 50ms 检查一次；在 plugin drain 之外停止 TaskService 或 scheduler 异常退出，会关闭 Task external 与 Cron admission，并通过 PluginHealth 使 readiness 失败，App shutdown 返回相应错误。正常 plugin drain 先发出 supervisor 的 stop 信号，再执行 Task 的 drain 和 shutdown，不把正常退出报告为故障。
+
 ### 7.2 TaskId、handle、状态和结果
 
 `TaskId` 是 opaque、可复制、可序列化的逻辑 identity。runtime 以进程 origin、严格递增 generation 和单调 sequence 生成一次性 root id；字段不向业务 API 暴露，也不等同于 `NodeId`。Cron occurrence 使用 schedule identity 与 `CronOccurrenceId` 稳定派生 TaskId。Map child 使用稳定内部键 `MapChildKey { root_id, ordinal }`；attempt 是独立且单调递增的 execution generation。所有 wire frame、cancel、settlement 和 result lookup 都携带完整 identity、coordinator generation 与 attempt，旧 generation、旧 attempt 和 duplicate settlement 不能命中当前执行。
@@ -324,7 +328,11 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 `cancel()` 幂等：graph 已 terminal 时返回 `TooLate`，否则关闭该 graph 的 child/retry admission、传播 cancellation，并与 handler、最后 child、reducer、deadline 和 shutdown争夺同一个 terminal CAS。只有 winner 发布 status/outcome；late result只释放 ownership。瞬时无法访问 coordinator 返回 `CancelError::Unavailable`，不提交 status。terminal status 和 encoded outcome 从 terminal publish 时刻保留到 `tasks.results.ttl`；handle clone 和 result read 都不延长 TTL，TTL 到期后 store ownership 释放，已返回给调用方的 `Arc` 仍由调用方拥有。
 
+本机 Normal、mapper、child 和 reducer 在执行选择时优先处理已经成立的取消信号，不能随机选择同样就绪的业务 future。所有 Task 执行入口在每次 poll 业务 future 前检查执行 deadline，已经过期时不开始或恢复业务执行。该边界不抢占已经进入的同步 poll，也不能撤回此前提交的外部副作用。
+
 admission 在返回 handle 前预留 input item/精确 byte、coordinator、idempotency ledger、result item和 declaration声明的最大result bytes ownership。result ownership 的 TTL 在 terminal publish 后才开始，Pending lease 不得被 eviction。completion 不等待 result capacity；实际 outcome encode 成功后把 reservation缩减到精确encoded bytes，多余permit立即归还。Map/MapReduce child outcome另由graph pin持有到summary或reducer消费完成，不能因public TTL提前evict。这样runner不会在持有execution permit时等待result permit，也不会丢失最后一个child result。超过声明上限产生已预留空间可容纳的typed `TaskFailure::ResultTooLarge`。
+
+同一次 admission 的幂等等待和各项配额预留共享一个绝对准入期限。root、Cron template、child 与远端执行在每次恢复 poll 前检查该期限；配额在期限后变为可用不能使过期请求获得接纳。发布新记录前再次检查期限，失败时释放本次已取得的所有配额和未发布的幂等 reservation。本机返回 `AdmissionTimeout`，远端返回 `Busy`；child 的 root execution deadline 更早到期时返回 `DeadlineExceeded`。这些检查不抢占已经进入的同步 poll。
 
 状态机固定为：
 
@@ -394,6 +402,8 @@ N=1与N>1使用同一Task API、TaskId、状态机和coordinator。N=1的Fabric 
 
 远端执行的 `KIND_TASK_EXECUTE` 携带完整声明 identity（kind、identity、`VERSION`）与执行上下文（TaskId、attempt、`TaskOrigin`、context deadline、幂等 key、result 上限）。接收侧按自己的注册表 fail-closed 解析 runner，声明不匹配直接 `Rejected`；随后走与本机提交同一组 admission（ready bytes、result bytes、running 并发槽），拿不到额度就在执行 handler 前拒绝。因此远端 `TaskContext` 的这五项与 N=1 完全一致，`tasks.concurrency` 也真正约束入站远端执行。handler 在独立 task 内运行，源端 ask future 被 drop 时通过 `ctx.cancellation()` 协作取消，配额随 handler 一起释放。
 
+入站远端执行在登记 executor task 前固定执行 deadline，等待首次调度不重置预算。已过期的请求不启动 handler；执行期间到期则不再 poll 业务 future，均使用既有 `Aborted` 应答。coordinator 按结果未知处理，不因此在同一次 attempt 内回落本机。
+
 传输失败按三类分开处置，不一律折成终态 `Lost`：发送前拒绝（`Busy`、`PeerDead`、`NoRoute`、远端 `Rejected`）表示帧从未到达 handler，源端在同一 attempt 内本地执行；`Timeout` 与 `Interrupted` 表示结果未知，按 `RetryPolicy` 处理；远端 panic 还原为对应 `TaskFailure`。这些结局分别计入 `kxed_task_remote_execute_total{outcome="executed|fallback|indeterminate|panic|no_executor|affinity_unavailable"}`。
 
 `TaskPlugin`只依赖`kxed-core` SPI；facade私有assembly提供Fabric adapter，直接assembly可以提供同一adapter capability或使用local adapter。adapter负责load selection、远端 admission、Cron HRW、Cron 模板宣告和Seen transfer，不能把这些内部概念提升为业务contract。跨进程的 Task status、result 读取、cancel 与未到期 timer 交接不在当前实现内：这些操作只在 coordinator 进程本地完成。
@@ -403,6 +413,8 @@ Task、timer、Cron Seen、coordinator和result ledger全部是进程内内存�
 ### 7.8 Result dispatch
 
 `#[dispatch]`标注一次请求响应async function。参数和远端`Result<T, E>` wire envelope经过postcard编码，函数在具有Task execution资格且queue depth最小的进程执行；本机最闲时不经过TCP。远端业务`Err(E)`恢复原错误类型，不降级为字符串或`AppErr`。route selection后建立统一deadline，本机直接调用与远端Fabric ask消耗同一预算。
+
+两条本机 dispatch 入口在每次 poll 业务 future 前检查统一 deadline，过期时不开始或恢复业务执行，返回既有 504 timeout 错误。该检查不能抢占已经进入的同步 poll。
 
 超时表示调用方停止等待，不证明本机或远端函数没有执行。具有副作用的result dispatch必须幂等。它不创建TaskId，不进入Task queue，不参与Task retry、result TTL或graph settlement。
 
@@ -585,7 +597,7 @@ ConfigLoader::with_default
 | `tasks.map.total_bytes` | `KXED__TASKS__MAP__TOTAL_BYTES` | `256MiB`，范围 1..=`u32::MAX` |
 | `tasks.map.reorder_window` | `KXED__TASKS__MAP__REORDER_WINDOW` | `64`，范围 `map.per_root_in_flight`..=`map.per_root_children` |
 | `tasks.admission_timeout` | `KXED__TASKS__ADMISSION_TIMEOUT` | `1s`，大于 0 且不超过 `kxed::MAX_TASK_ADMISSION_TIMEOUT_LIMIT`（60s） |
-| `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | `1s`，大于 0；只约束无参的 `TaskService::drain`/`shutdown`，不截断 lifecycle 给的退出窗口 |
+| `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | `1s`，大于 0 且能转换为当前平台可表示的 `Instant` deadline；只约束无参的 `TaskService::drain`/`shutdown`，不截断 lifecycle 给的退出窗口 |
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，大于 0 且不超过 `kxed::MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`（24h） |
 | `fabric.cluster_id` | `KXED__FABRIC__CLUSTER_ID` | `kxed` |
 | `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | `127.0.0.1:7900` |

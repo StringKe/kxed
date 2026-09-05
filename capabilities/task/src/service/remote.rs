@@ -120,11 +120,12 @@ fn run_isolated(
         admission,
         budget,
     } = execution;
+    let deadline = tokio::time::Instant::now().checked_add(budget);
     let handle = shared.remote_tasks.spawn(async move {
         let _admission = admission;
         let work =
             AssertUnwindSafe(runner.execute_normal(payload, context, result_limit)).catch_unwind();
-        tokio::time::timeout(budget, work).await
+        crate::runtime::run_before_deadline(deadline, work).await
     })?;
     Ok(async move {
         match handle.await {
@@ -184,20 +185,33 @@ impl RuntimeShared {
         if !self.ready_pool.accepts(payload_bytes) || !self.result_pool.accepts(result_limit) {
             return Err(RemoteRejection::Busy);
         }
-        let deadline = tokio::time::Instant::now() + self.settings.admission_deadline;
-        let payload = tokio::time::timeout_at(deadline, self.ready_pool.acquire_raw(payload_bytes))
-            .await
-            .map_err(|_| RemoteRejection::Busy)?
-            .map_err(|_| RemoteRejection::Closed)?;
-        let result = tokio::time::timeout_at(deadline, self.result_pool.acquire_raw(result_limit))
-            .await
-            .map_err(|_| RemoteRejection::Busy)?
-            .map_err(|_| RemoteRejection::Closed)?;
-        let running =
-            tokio::time::timeout_at(deadline, self.remote_running.clone().acquire_owned())
+        let deadline = crate::runtime::deadline_after(self.settings.admission_deadline);
+        let acquire = async {
+            let payload = self
+                .ready_pool
+                .acquire_raw(payload_bytes)
                 .await
-                .map_err(|_| RemoteRejection::Busy)?
                 .map_err(|_| RemoteRejection::Closed)?;
+            let result = self
+                .result_pool
+                .acquire_raw(result_limit)
+                .await
+                .map_err(|_| RemoteRejection::Closed)?;
+            let running = self
+                .remote_running
+                .clone()
+                .acquire_owned()
+                .await
+                .map_err(|_| RemoteRejection::Closed)?;
+            Ok::<_, RemoteRejection>((payload, result, running))
+        };
+        let (payload, result, running) =
+            crate::runtime::run_before_deadline(Some(deadline), acquire)
+                .await
+                .map_err(|_| RemoteRejection::Busy)??;
+        if tokio::time::Instant::now() >= deadline {
+            return Err(RemoteRejection::Busy);
+        }
         Ok(RemoteAdmission {
             _payload: payload,
             _result: result,

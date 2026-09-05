@@ -64,7 +64,8 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 };
             }
             self.drained = false;
-            self.service = Some(service);
+            self.service = Some(service.clone());
+            ctx.spawn("scheduler-supervisor", service.supervise(ctx.stop_token()))?;
             Ok(())
         })
     }

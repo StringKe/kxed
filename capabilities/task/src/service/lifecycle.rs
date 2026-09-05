@@ -5,7 +5,37 @@ use std::time::Duration;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
+const SUPERVISOR_POLL_INTERVAL: Duration = Duration::from_millis(50);
+
 impl TaskService {
+    pub(crate) async fn supervise(
+        self,
+        stop: kxed_core::plugin::PluginStopToken,
+    ) -> kxed_core::plugin::PluginResult {
+        loop {
+            if stop.is_cancelled() {
+                return Ok(());
+            }
+            let finished = self
+                .inner
+                .scheduler
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .as_ref()
+                .is_none_or(JoinHandle::is_finished);
+            if finished {
+                self.close_external();
+                return Err("Task scheduler stopped before plugin drain".into());
+            }
+            // 首次 poll 必须先检查 owner，已经停止的 scheduler 不能越过启动屏障。
+            tokio::select! {
+                biased;
+                () = stop.cancelled() => return Ok(()),
+                () = tokio::time::sleep(SUPERVISOR_POLL_INTERVAL) => {}
+            }
+        }
+    }
+
     pub fn close_external(&self) {
         let _admission = self
             .inner
@@ -28,7 +58,7 @@ impl TaskService {
     /// `control_deadline` 只约束单条 `TaskService` 控制调用（无参 `drain` /
     /// `shutdown`），不再二次截断整体退出预算。
     pub async fn drain_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
-        let deadline = Instant::now() + timeout;
+        let deadline = crate::runtime::deadline_after(timeout);
         self.inner.runtime.set_drain_deadline(deadline);
         self.handoff_owned_schedules(deadline).await;
         self.close_external();
@@ -51,7 +81,7 @@ impl TaskService {
     }
 
     pub async fn shutdown_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
-        let deadline = Instant::now() + timeout;
+        let deadline = crate::runtime::deadline_after(timeout);
         self.handoff_owned_schedules(deadline).await;
         self.close_external();
         self.inner.runtime.stopping.store(true, Ordering::Release);

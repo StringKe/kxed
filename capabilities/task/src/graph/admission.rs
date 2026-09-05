@@ -77,22 +77,31 @@ impl GraphRoot {
             let root_lease = self.root_pool.acquire_raw(graph_bytes).await?;
             Ok::<_, TaskSubmitError>((payload_lease, result_lease, graph_lease, root_lease))
         };
-        let now = Instant::now();
-        let admission = now + shared.settings.admission_deadline;
+        let admission = crate::runtime::deadline_after(shared.settings.admission_deadline);
         let deadline = self.deadline.map_or(admission, |root| root.min(admission));
         let root_deadline = self.deadline.is_some_and(|root| root <= admission);
+        let deadline_error = || {
+            if root_deadline {
+                MapEmitError::DeadlineExceeded
+            } else {
+                MapEmitError::AdmissionTimeout
+            }
+        };
         let acquired = tokio::select! {
+            biased;
             _ = self.entry.cancellation.cancelled() => return Err(MapEmitError::Cancelled),
-            result = tokio::time::timeout_at(deadline, acquire) => match result {
+            result = crate::runtime::run_before_deadline(Some(deadline), acquire) => match result {
                 Ok(Ok(leases)) => leases,
                 Ok(Err(error)) => return Err(map_capacity(error)),
-                Err(_) if root_deadline => return Err(MapEmitError::DeadlineExceeded),
-                Err(_) => return Err(MapEmitError::AdmissionTimeout),
+                Err(_) => return Err(deadline_error()),
             }
         };
         self.check_open(false)?;
         let (payload_lease, result_lease, graph_lease, root_lease) = acquired;
         let mut state = self.lock();
+        if Instant::now() >= deadline {
+            return Err(deadline_error());
+        }
         if state.closed {
             return Err(MapEmitError::Closed);
         }

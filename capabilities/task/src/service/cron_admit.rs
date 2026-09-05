@@ -58,9 +58,9 @@ impl TaskService {
         let (next_system, next_due) = initial_occurrence(&compiled).ok_or(
             CronScheduleError::InvalidSchedule(TriggerError::CronNoFuture),
         )?;
-        let deadline = Instant::now() + self.inner.settings.admission_deadline;
-        let (slot, payload_lease) = tokio::time::timeout_at(
-            deadline,
+        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_deadline);
+        let (slot, payload_lease) = crate::runtime::run_before_deadline(
+            Some(deadline),
             self.inner
                 .runtime
                 .cron
@@ -76,6 +76,9 @@ impl TaskService {
             .read()
             .unwrap_or_else(|error| error.into_inner());
         self.check_cron_admission()?;
+        if Instant::now() >= deadline {
+            return Err(CronScheduleError::AdmissionTimeout);
+        }
         let (record, fresh) = self.inner.runtime.cron.insert(NewCronRecord {
             id,
             kind: input.kind,

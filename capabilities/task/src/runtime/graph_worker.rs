@@ -70,10 +70,11 @@ async fn run_stage<T>(
         (None, None) => None,
     };
     tokio::select! {
+        biased;
         _ = root.entry.cancellation.cancelled() => StageResult::Cancelled,
         result = async {
             match timer {
-                Some((deadline, attempt)) => match tokio::time::timeout_at(deadline, boundary).await {
+                Some((deadline, attempt)) => match super::run_before_deadline(Some(deadline), boundary).await {
                     Err(_) if attempt => StageResult::AttemptTimeout,
                     Err(_) => StageResult::Deadline,
                     Ok(Ok(value)) => StageResult::Value(value),

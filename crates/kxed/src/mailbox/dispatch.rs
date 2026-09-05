@@ -2,10 +2,11 @@ use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, NodeCapabilities, Reje
 use axum::http::StatusCode;
 use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::future::Future;
+use std::future::{poll_fn, Future};
 use std::pin::Pin;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, LazyLock};
+use std::task::Poll;
 use std::time::Duration;
 
 inventory::collect!(DispatchReg);
@@ -205,6 +206,23 @@ pub fn dispatch_deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + DEFAULT_DISPATCH_TIMEOUT
 }
 
+async fn run_local_until<F: Future>(
+    future: F,
+    deadline: tokio::time::Instant,
+) -> std::result::Result<F::Output, DispatchRemoteError> {
+    let mut future = std::pin::pin!(future);
+    let guarded = poll_fn(|context| {
+        // timeout 会先 poll 业务；显式准入避免已过期但就绪的调用继续副作用。
+        if tokio::time::Instant::now() >= deadline {
+            return Poll::Ready(Err(DispatchRemoteError::Timeout));
+        }
+        future.as_mut().poll(context).map(Ok)
+    });
+    tokio::time::timeout_at(deadline, guarded)
+        .await
+        .unwrap_or(Err(DispatchRemoteError::Timeout))
+}
+
 #[doc(hidden)]
 pub async fn dispatch_local_until<F, T, E>(
     future: F,
@@ -214,9 +232,9 @@ where
     F: Future<Output = std::result::Result<T, E>>,
     E: From<AppErr>,
 {
-    match tokio::time::timeout_at(deadline, future).await {
+    match run_local_until(future, deadline).await {
         Ok(result) => result,
-        Err(_) => Err(E::from(dispatch_timeout_error())),
+        Err(error) => Err(E::from(error.into_app())),
     }
 }
 
@@ -240,10 +258,9 @@ pub async fn dispatch_remote_until_detailed(
     deadline: tokio::time::Instant,
 ) -> std::result::Result<Bytes, DispatchRemoteError> {
     if route.is_local() {
-        return match tokio::time::timeout_at(deadline, dispatch_local(kind, payload)).await {
-            Ok(result) => result.map_err(DispatchRemoteError::App),
-            Err(_) => Err(DispatchRemoteError::Timeout),
-        };
+        return run_local_until(dispatch_local(kind, payload), deadline)
+            .await?
+            .map_err(DispatchRemoteError::App);
     }
     let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
     if remaining.is_zero() {

@@ -6,7 +6,6 @@ use std::any::TypeId;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
-use tokio::time::Instant;
 
 use super::timing::Timing;
 
@@ -56,7 +55,8 @@ impl TaskService {
                         _ => TaskSubmitError::Serialization,
                     })
                 })?;
-        let admission_deadline = Instant::now() + self.inner.settings.admission_deadline;
+        let admission_deadline =
+            crate::runtime::deadline_after(self.inner.settings.admission_deadline);
         let admitted = admit_encoded_root(
             &self.inner.runtime,
             EncodedRoot {
