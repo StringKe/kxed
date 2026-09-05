@@ -5,8 +5,8 @@ mod builders;
 mod chrome;
 mod display;
 mod editable;
-mod value;
 
+pub use crate::value::cell_text;
 pub use builders::{column_builders, column_edit_builders, column_link_builders};
 pub use chrome::{
     escape_segment, unescape_segment, Column, ColumnAlign, PreparedColumn, EDIT_SEGMENT,
@@ -15,7 +15,6 @@ pub use display::{ColorColumn, IconColumn, ImageColumn, TextColumn};
 pub use editable::{
     CheckboxColumn, ColumnEdit, ColumnOption, SelectColumn, TextInputColumn, ToggleColumn,
 };
-pub use value::cell_text;
 
 use crate::Html;
 

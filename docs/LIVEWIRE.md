@@ -44,6 +44,9 @@ schema 层拥有：
 - 动作：`Action`、`Button`、`Link`、`Modal`；
 - 表格：`Table`、`TableState`、`TableQuery`、`TableUrl`、`RecordSource` 与 `RecordPage`；
 - 列：`Column`、`TableColumn`、`PreparedColumn`，以及 `TextColumn`、`IconColumn`、`ImageColumn`、`ColorColumn`、`SelectColumn`、`ToggleColumn`、`CheckboxColumn`、`TextInputColumn`；
+- 只读详情：`Infolist`、`Entry`、`PreparedEntry`、`InfolistEntry`，以及 `TextEntry`、`IconEntry`、`ImageEntry`、`ColorEntry`、`ListEntry`、`RepeatableEntry`；
+- 仪表盘：`Widgets`、`Widget`、`WidgetChrome`、`StatWidget`、`Stat`、`ChartWidget`、`ChartSeries`、`ChartKind`，以及服务端 SVG 坐标计算 `Bounds`、`Plot`、`svg_number`、`tick_label`；
+- 记录取值规则：`cell_text`、`truncate`、`truthy`、`css_color`，表格、详情与仪表盘共用同一套文本化与颜色白名单；
 - `ElementKind` 主题槽位与默认 class 归属。
 
 两层的分界是：组件 runtime 层不认识任何字段或布局类型，`LiveComponent::schema_state()` 返回 `serde_json::Value` 而不是 `Schema`；schema 层只消费 runtime 层的公开 HTML 构建、资产注册和事件类型。
@@ -227,6 +230,59 @@ impl RecordSource for Users {
 列是普通类型。内置列覆盖文本、图标、图片、颜色与四种行内编辑控件；第三方列只需持有一个 `Column` 并实现 `TableColumn` 的 `column()` 与 `cell()`，就能与内置列混排并声明自己的 `ElementKind` 槽位。`column_builders!`、`column_link_builders!` 与 `column_edit_builders!` 一次生成与内置列一致的链式 builder。列名是记录内的点分路径，`team.name` 直接取嵌套字段；排序键默认等于列名，`sortable_by` 可以指定另一个。`TextColumn::html` 是唯一的 trusted HTML 逃生口，其余路径一律 escape，`url` 与 `ImageColumn::src` 经 `safe_href` 白名单。
 
 `examples/livewire-foundation` 的 `/users` 是可运行证据：内存数据源、从 query 恢复的查询、事件应用后导航，以及排序、分页、筛选、行选择、批量归档与行动作。
+
+### 3.2 只读详情与仪表盘
+
+`Infolist` 把一条记录写成 `<dl>` 只读详情，`Widgets` 把一组卡片铺成仪表盘栅格。两者与 `Table` 同层，都是普通 `SchemaComponent`，用 `context.render(...)` 求值。
+
+三条边界对两者同时成立：
+
+1. 不取数。记录与数值由调用方在 `mount` 或 `event` 里取好后传进来，`render` 是同步的，组件内没有 `RecordSource` 这类取数入口。
+2. 不轮询。刷新走既有的用户动作或 realtime 推送，组件不注册定时器，也不产生自己的事件。
+3. 图表在服务端渲染成 inline SVG。坐标全部由 `Bounds` 与 `Plot` 算好写进属性，浏览器不参与绘制，页面因此不需要第二套 JS bundle，morph 能直接替换整段 SVG。
+
+`Infolist::make` 收一条 `Value` 或一个算出记录的闭包，渲染时求值根换成这条记录，entry 的取值路径因此相对记录本身：`customer.team.name` 一路下钻，缺失路径与 JSON `null` 都落到 entry 自己的 placeholder，`false` 与 `0` 仍然显示。内置 entry 覆盖文本、图标、图片、颜色、数组与对象数组：`ListEntry` 把数组展开成一串 badge 并按 `limit` 折成 `+N`，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`，子 entry 以该项为求值根。`TextEntry::limit` 按 char 计数截断，多字节字符不会被切成半个码位。取值一律经 `Html::text` 转义，颜色走 `css_color` 白名单，图片地址走 `safe_href` 白名单，被拒的取值退回纯文本或占位。
+
+```rust,ignore
+use kxed_livewire_sdui::{Infolist, ListEntry, RepeatableEntry, TextEntry};
+
+Infolist::make(record.clone())
+    .entry(TextEntry::make("id").label("Order").copyable())
+    .entry(TextEntry::make("customer.team.name").label("Team"))
+    .entry(TextEntry::make("note").placeholder("no note"))
+    .entry(ListEntry::make("tags").limit(3))
+    .entry(
+        RepeatableEntry::make("lines")
+            .entry(TextEntry::make("sku").inline())
+            .entry(TextEntry::make("qty").label("Quantity").inline()),
+    )
+```
+
+自定义 entry 只需持有一个 `Entry` 并实现 `InfolistEntry` 的 `entry()` 与 `value()`，就能与内置 entry 混排；`entry_builders!` 一次生成 label、helper、placeholder、visible、inline、copyable、class 与 attribute 的链式 builder，`Entry::new` 的第二个参数是这个 entry 自己的 `ElementKind` 槽位。
+
+`Widgets` 是卡片容器，列数由容器宽度决定，卡片只用 `column_span` 表达自己想占几列，页面不声明断点。`WidgetChrome` 拥有 heading、description、footer、跨度与可见性，所有卡片共用同一套外壳。`StatWidget` 铺一组 `Stat` 数字块，每块可带描述、图标、语义色与一条 sparkline；`ChartWidget` 支持 `Bar`、`Line`、`Area`、`Doughnut` 四种图形，`labels` 给 x 轴刻度（超过 8 个按等距抽稀），`legend(false)` 关掉图例，没有任何有限取值时渲染 `empty_message` 而不是一张空 SVG。非有限与超量级取值不参与定界，写进属性的坐标一律经 `svg_number` 夹成有限小数，`NaN` 与 `Infinity` 不会进入 `viewBox`、`points` 或 `d`。
+
+```rust,ignore
+use kxed_livewire_sdui::{ChartKind, ChartSeries, ChartWidget, Color, Stat, StatWidget, Widgets};
+
+Widgets::new()
+    .widget(
+        StatWidget::make()
+            .heading("Order summary")
+            .column_span(2u8)
+            .stat(Stat::make("Revenue", "$ 1380.00").color(Color::Success).chart(trend.to_vec())),
+    )
+    .widget(
+        ChartWidget::make(ChartKind::Line)
+            .heading("Revenue trend")
+            .labels(["D1", "D2", "D3"])
+            .series(ChartSeries::new("Revenue", trend.to_vec()).color(Color::Primary)),
+    )
+```
+
+自定义 widget 持有一个 `WidgetChrome` 并实现 `Widget` 的 `chrome()` 与 `body()`，`widget_chrome_builders!` 生成与内置 widget 一致的外壳 builder。序列颜色只接受 `Color` 语义色或过 `css_color` 白名单的字符串，被拒时退回按序号取色，记录内容不会写进 inline style。
+
+`examples/livewire-foundation` 的 `/detail` 是可运行证据：一个 Infolist 渲染嵌套路径、数组与对象数组，一组 Widget 含统计卡加 `Bar` 与 `Line` 两种图表，刷新按钮换一段取值后由 morph 替换 SVG。
 
 ## 4. Transport 合同
 

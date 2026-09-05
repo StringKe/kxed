@@ -3,9 +3,9 @@
 
 use super::builders::{column_builders, column_link_builders};
 use super::chrome::{Column, PreparedColumn};
-use super::value::{css_color, truncate};
 use super::TableColumn;
 use crate::schema::{Closure, ElementKind, IntoClosure};
+use crate::value::{css_color, truncate};
 use crate::{Html, HtmlImg, HtmlSpan, ToHtml};
 
 /// 文本列。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则。

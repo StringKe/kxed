@@ -4,10 +4,13 @@
 
 pub mod actions;
 pub mod fields;
+pub mod infolist;
 pub mod layouts;
 mod render;
 pub mod schema;
 pub mod table;
+pub mod value;
+pub mod widget;
 
 #[cfg(test)]
 mod product_tests;
@@ -21,6 +24,10 @@ pub use fields::{
     Placeholder, Radio, RadioOption, Repeater, RepeaterItem, Select, SelectOption, Slider,
     TagsInput, TextInput, Textarea, TimePicker, Toggle, ToggleButtonOption, ToggleButtons,
 };
+pub use infolist::{
+    ColorEntry, Entry, IconEntry, ImageEntry, Infolist, InfolistEntry, ListEntry, PreparedEntry,
+    RepeatableEntry, TextEntry,
+};
 pub use layouts::{Fieldset, Grid, Group, Section, Step, Tab, Tabs, Wizard};
 pub use render::SchemaRender;
 pub use schema::{
@@ -28,11 +35,16 @@ pub use schema::{
     LiveBinding, PreparedField, Schema, SchemaComponent, SchemaNode, SchemaSource, Size, Variant,
 };
 pub use table::{
-    cell_text, record_loader, selected_keys, CheckboxColumn, ColorColumn, Column, ColumnAlign,
-    ColumnEdit, ColumnOption, IconColumn, ImageColumn, LoadStatus, MemoryRecords, PreparedColumn,
-    Record, RecordError, RecordFuture, RecordLoader, RecordPage, RecordSource, SelectColumn,
-    SortDirection, Table, TableColumn, TableEdit, TableEvent, TableQuery, TableSort, TableState,
-    TableUrl, TextColumn, TextInputColumn, ToggleColumn, DEFAULT_PER_PAGE, MAX_PER_PAGE,
+    record_loader, selected_keys, CheckboxColumn, ColorColumn, Column, ColumnAlign, ColumnEdit,
+    ColumnOption, IconColumn, ImageColumn, LoadStatus, MemoryRecords, PreparedColumn, Record,
+    RecordError, RecordFuture, RecordLoader, RecordPage, RecordSource, SelectColumn, SortDirection,
+    Table, TableColumn, TableEdit, TableEvent, TableQuery, TableSort, TableState, TableUrl,
+    TextColumn, TextInputColumn, ToggleColumn, DEFAULT_PER_PAGE, MAX_PER_PAGE,
+};
+pub use value::{cell_text, css_color, truncate, truthy};
+pub use widget::{
+    render_widget, svg_number, tick_label, Bounds, ChartKind, ChartSeries, ChartWidget, Plot, Stat,
+    StatWidget, Widget, WidgetChrome, Widgets,
 };
 
 use kxed_livewire::elements::*;

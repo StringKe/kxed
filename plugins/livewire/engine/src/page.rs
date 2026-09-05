@@ -8,6 +8,8 @@ pub const STYLE_CSS: &str = concat!(
     include_str!("../assets/components.css"),
     include_str!("../assets/collections.css"),
     include_str!("../assets/tables.css"),
+    include_str!("../assets/infolist.css"),
+    include_str!("../assets/widget.css"),
     include_str!("../assets/uploads.css"),
     include_str!("../assets/actions.css"),
     include_str!("../assets/notification.css")

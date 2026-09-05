@@ -70,6 +70,24 @@ Table::make(&table)
 
 每张表以表名为前缀独占 `<表>_search`、`<表>_sort`、`<表>_dir`、`<表>_page`、`<表>_per_page` 与 `<表>_f_<名>` 六组 URL 键，一页放多张表互不干扰；等于 `with_defaults` 的键不写进 URL。行选择是当前页 key 的数组，存在 field store 的 `$table.<表>.selected`，一次能选中的上限因此是 `MAX_PER_PAGE`（100）。`MemoryRecords` 是数据的一份进程本地副本，换进程重挂后查询会从 URL 重建，但原进程内发生过的写入不恢复；N>1 下的 `RecordSource` 必须读全集群可读的存储。列名是记录内的点分路径，第三方列持有一个 `Column` 并实现 `TableColumn` 即可与内置列混排。完整合同见 `docs/LIVEWIRE.md` 第 3.1 节。
 
+`Infolist` 把一条记录写成 `<dl>` 只读详情，`Widgets` 把一组卡片铺成仪表盘栅格。两者不取数、不轮询：记录与数值由调用方在 `mount` 或 `event` 里取好后传进来，`render` 是同步的，刷新走用户动作或 realtime 推送。图表在服务端算好坐标渲染成 inline SVG，浏览器不参与绘制。
+
+```rust,ignore
+use kxed_livewire_sdui::{ChartKind, ChartSeries, ChartWidget, Color, Infolist, ListEntry, RepeatableEntry, Stat, StatWidget, TextEntry, Widgets};
+
+Infolist::make(record.clone())
+    .entry(TextEntry::make("customer.team.name").label("Team"))
+    .entry(TextEntry::make("note").placeholder("no note"))
+    .entry(ListEntry::make("tags").limit(3))
+    .entry(RepeatableEntry::make("lines").entry(TextEntry::make("sku").inline()))
+
+Widgets::new()
+    .widget(StatWidget::make().heading("Summary").column_span(2u8).stat(Stat::make("Revenue", "$ 1380.00").color(Color::Success).chart(trend.to_vec())))
+    .widget(ChartWidget::make(ChartKind::Line).labels(["D1", "D2", "D3"]).series(ChartSeries::new("Revenue", trend.to_vec())))
+```
+
+entry 的取值路径相对记录本身，缺失路径与 JSON `null` 落到 placeholder，`false` 与 `0` 仍然显示；`TextEntry::limit` 按 char 截断，`RepeatableEntry` 给对象数组的每一项嵌套一个子 `<dl>`。图表支持 `Bar`、`Line`、`Area`、`Doughnut`，没有有限取值时渲染 `empty_message` 而不是空 SVG，写进属性的坐标经 `svg_number` 夹成有限小数。自定义 entry 持有一个 `Entry` 并实现 `InfolistEntry`，自定义 widget 持有一个 `WidgetChrome` 并实现 `Widget`，`entry_builders!` 与 `widget_chrome_builders!` 生成与内置实现一致的链式 builder。完整合同见 `docs/LIVEWIRE.md` 第 3.2 节。
+
 字段值存储、morph、wire protocol、upload 和 browser runtime 属于 `kxed-livewire`。本 crate 不实现 Admin、Resource、ORM CRUD、权限模型或完整设计系统；组件树不直接执行 SQL，业务写操作在 component event handler 中经应用 service 完成。
 
 样式使用普通 CSS 文件、语义 class 或组件内 `style!`，不使用 Tailwind CSS、utility CSS framework 或 PostCSS。

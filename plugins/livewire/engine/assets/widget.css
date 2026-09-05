@@ -1,0 +1,207 @@
+/* 卡片按可用宽度自适应铺开，页面不必声明列数，窄屏自然退成单列。 */
+.kxed-widgets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+
+.kxed-widget {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  min-width: 0;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 1rem;
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow);
+}
+
+.kxed-widget-header {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.kxed-widget-heading {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.kxed-widget-description {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.kxed-widget-body {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.kxed-widget-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+}
+
+.kxed-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.75rem;
+}
+
+.kxed-stat {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  min-width: 0;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.75rem 0.9rem;
+  background: var(--kxed-surface);
+}
+
+.kxed-stat-label {
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.kxed-stat-value {
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.kxed-stat-description {
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+/* 图标脱离文档流贴右上角，数字与标签的基线因此不被图标高度推动。 */
+.kxed-stat-icon {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--kxed-muted);
+  line-height: 1;
+}
+
+.kxed-stat-chart {
+  display: block;
+  width: 100%;
+  height: 2.5rem;
+  margin-top: 0.35rem;
+  overflow: visible;
+}
+
+.kxed-chart {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+/* 服务端把坐标写死在 viewBox 里，SVG 只需随卡片等比缩放。 */
+.kxed-chart-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.kxed-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+  list-style: none;
+}
+
+.kxed-chart-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.kxed-chart-legend-item::before {
+  content: "";
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 0.2rem;
+  background: currentcolor;
+}
+
+.kxed-chart-axis {
+  fill: var(--kxed-muted);
+  stroke: var(--kxed-border);
+  stroke-width: 1;
+  font-size: 0.6875rem;
+}
+
+/* SVG 文本继承 stroke 会给字形描边，刻度文字必须显式关掉。 */
+.kxed-chart-axis text {
+  stroke: none;
+}
+
+.kxed-chart-series {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 序列颜色只按序号取，序号来自 data-series 或兄弟次序，与具体数据无关。 */
+.kxed-chart-series:nth-of-type(1),
+.kxed-chart-series[data-series="0"],
+.kxed-chart-legend-item:nth-of-type(1),
+.kxed-chart-legend-item[data-series="0"] {
+  color: var(--kxed-primary);
+}
+
+.kxed-chart-series:nth-of-type(2),
+.kxed-chart-series[data-series="1"],
+.kxed-chart-legend-item:nth-of-type(2),
+.kxed-chart-legend-item[data-series="1"] {
+  color: var(--kxed-success);
+}
+
+.kxed-chart-series:nth-of-type(3),
+.kxed-chart-series[data-series="2"],
+.kxed-chart-legend-item:nth-of-type(3),
+.kxed-chart-legend-item[data-series="2"] {
+  color: var(--kxed-warning);
+}
+
+.kxed-chart-series:nth-of-type(4),
+.kxed-chart-series[data-series="3"],
+.kxed-chart-legend-item:nth-of-type(4),
+.kxed-chart-legend-item[data-series="3"] {
+  color: var(--kxed-danger);
+}
+
+.kxed-chart-series:nth-of-type(5),
+.kxed-chart-series[data-series="4"],
+.kxed-chart-legend-item:nth-of-type(5),
+.kxed-chart-legend-item[data-series="4"] {
+  color: var(--kxed-muted);
+}

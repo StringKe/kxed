@@ -1,0 +1,119 @@
+//! 文本 entry：取值路径、空值判定、截断与转义。
+
+use super::render;
+use crate::infolist::TextEntry;
+use crate::ClosureCtx;
+use serde_json::{json, Value};
+
+const PLACEHOLDER: &str = "<span class=\"kxed-infolist-placeholder\">unset</span>";
+
+#[test]
+fn a_dotted_path_reaches_nested_records_and_a_missing_one_falls_back() {
+    let html = render(
+        json!({"team": {"lead": {"name": "Ada"}}, "id": 3}),
+        |infolist| {
+            infolist
+                .entry(TextEntry::make("team.lead.name").label("Lead"))
+                .entry(TextEntry::make("team.lead.email").placeholder("unset"))
+                .entry(TextEntry::make("team.missing.name").placeholder("unset"))
+                .entry(TextEntry::make("id.name").placeholder("unset"))
+        },
+    );
+
+    assert!(html.contains(
+        "<dt class=\"kxed-infolist-entry-label\">Lead</dt><dd class=\"kxed-infolist-entry-value\">Ada</dd>"
+    ));
+    assert_eq!(html.matches(PLACEHOLDER).count(), 3);
+    assert!(html.contains("<dt class=\"kxed-infolist-entry-label\">Team lead email</dt>"));
+}
+
+#[test]
+fn null_and_blank_reach_the_placeholder_while_false_and_zero_stay_visible() {
+    let html = render(
+        json!({"nickname": null, "bio": "", "verified": false, "credits": 0}),
+        |infolist| {
+            infolist
+                .entry(TextEntry::make("nickname").placeholder("null"))
+                .entry(TextEntry::make("bio").placeholder("blank"))
+                .entry(TextEntry::make("absent").placeholder("missing"))
+                .entry(TextEntry::make("verified"))
+                .entry(TextEntry::make("credits"))
+        },
+    );
+
+    for empty in ["null", "blank", "missing"] {
+        assert!(
+            html.contains(&format!(
+                "<span class=\"kxed-infolist-placeholder\">{empty}</span>"
+            )),
+            "{empty} did not reach its placeholder"
+        );
+    }
+    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">false</dd>"));
+    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">0</dd>"));
+}
+
+#[test]
+fn an_entry_without_a_placeholder_leaves_the_value_cell_empty() {
+    let html = render(json!({"nickname": null}), |infolist| {
+        infolist.entry(TextEntry::make("nickname"))
+    });
+
+    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\"></dd>"));
+    assert!(!html.contains("kxed-infolist-placeholder"));
+}
+
+#[test]
+fn the_character_limit_counts_characters_not_bytes() {
+    let html = render(
+        json!({"title": "汉字标题很长", "mixed": "aé漢字", "short": "漢", "spaced": "ab cd"}),
+        |infolist| {
+            infolist
+                .entry(TextEntry::make("title").limit(3))
+                .entry(TextEntry::make("mixed").limit(2))
+                .entry(TextEntry::make("short").limit(5))
+                .entry(TextEntry::make("spaced").limit(3))
+        },
+    );
+
+    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">汉字标...</dd>"));
+    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">aé...</dd>"));
+    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">漢</dd>"));
+    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">ab...</dd>"));
+}
+
+#[test]
+fn entries_escape_record_content_and_fall_back_to_a_placeholder() {
+    let html = render(
+        json!({"note": "<script>alert(1)</script>", "empty": null}),
+        |infolist| {
+            infolist
+                .entry(TextEntry::make("note"))
+                .entry(TextEntry::make("empty").placeholder("--"))
+                .entry(TextEntry::make("note").limit(6).badge())
+                .entry(TextEntry::make("note").prefix("[").suffix("]").limit(4))
+        },
+    );
+
+    assert!(!html.contains("<script>"));
+    assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert!(html.contains("<span class=\"kxed-infolist-placeholder\">--</span>"));
+    assert!(html.contains("<span class=\"kxed-infolist-badge\">&lt;scrip...</span>"));
+    assert!(html.contains(">[&lt;scr...]</dd>"));
+}
+
+#[test]
+fn formatted_text_replaces_the_default_state_and_still_escapes() {
+    let html = render(json!({"amount": 1250}), |infolist| {
+        infolist.entry(
+            TextEntry::make("amount")
+                .format_state_using(|ctx: &ClosureCtx| {
+                    let amount = ctx.get("amount").and_then(Value::as_i64).unwrap_or(0);
+                    format!("<{}>", amount / 100)
+                })
+                .label("Total"),
+        )
+    });
+
+    assert!(html.contains("<dd class=\"kxed-infolist-entry-value\">&lt;12&gt;</dd>"));
+}

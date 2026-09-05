@@ -3,9 +3,9 @@
 
 use super::builders::{column_builders, column_edit_builders};
 use super::chrome::{Column, PreparedColumn};
-use super::value::truthy;
 use super::TableColumn;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
+use crate::value::truthy;
 use crate::{Html, HtmlAttributes, HtmlInput, HtmlOption, HtmlSelect, ToHtml};
 
 /// 可编辑列共用的控件状态。

@@ -1,0 +1,131 @@
+//! 订单详情页：一个 Infolist 把一条记录写成只读 `<dl>`，一组 Widget 把同一条记录的
+//! 汇总画成统计卡与服务端渲染的 SVG 图表。页面不取数、不轮询，刷新由用户动作触发。
+
+use crate::dashboard;
+use kxed::plugins::livewire::elements::{HtmlA, HtmlButton, HtmlH1, HtmlSection, ToHtml};
+use kxed::plugins::livewire::sdui::{
+    ClosureCtx, ColorEntry, ComponentEvent, ComponentFuture, EventContext, Html, IconEntry,
+    Infolist, ListEntry, LiveComponent, RenderContext, RepeatableEntry, SchemaRender, TextEntry,
+};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+/// 进程内共享的订单快照。`prewarm_assets` 会额外调用一次页面工厂且不 mount，
+/// 工厂里因此只克隆这个句柄，不做任何取数。
+#[derive(Clone)]
+pub struct Orders(Arc<Value>);
+
+impl Orders {
+    pub fn seed() -> Self {
+        Self(Arc::new(json!({
+            "id": "ORD-4821",
+            "status": "shipped",
+            "placed_at": "2026-08-31",
+            "note": null,
+            "brand_color": "#2563eb",
+            "customer": {
+                "name": "Ada Lovelace",
+                "email": "ada@example.com",
+                "team": {"name": "Analytics"}
+            },
+            "tags": ["priority", "reorder", "gift", "fragile"],
+            "lines": [
+                {"sku": "KX-1", "title": "Framework licence", "qty": 2, "amount": 24000},
+                {"sku": "KX-2", "title": "Support hours", "qty": 8, "amount": 96000},
+                {"sku": "KX-3", "title": "Onboarding", "qty": 1, "amount": 18000}
+            ]
+        })))
+    }
+
+    pub fn page(&self) -> DetailPage {
+        DetailPage {
+            record: self.0.clone(),
+            trend: dashboard::TREND.to_vec(),
+        }
+    }
+}
+
+pub struct DetailPage {
+    record: Arc<Value>,
+    trend: Vec<f64>,
+}
+
+impl DetailPage {
+    /// 记录直接交给 Infolist，取值路径相对记录本身：`customer.team.name` 一路下钻，
+    /// `lines` 这类对象数组交给 `RepeatableEntry` 展开成嵌套 `<dl>`。
+    fn infolist(&self) -> Infolist {
+        Infolist::make(self.record.as_ref().clone())
+            .entry(TextEntry::make("id").label("Order").copyable())
+            .entry(
+                IconEntry::make("status")
+                    .icon("shipped", Html::text("shipped"))
+                    .color("shipped", "#16a34a")
+                    .fallback(Html::text("pending"))
+                    .inline(),
+            )
+            .entry(TextEntry::make("customer.name").label("Customer"))
+            .entry(TextEntry::make("customer.email").label("Email").copyable())
+            .entry(TextEntry::make("customer.team.name").label("Team"))
+            .entry(ColorEntry::make("brand_color").label("Brand"))
+            .entry(TextEntry::make("placed_at").label("Placed at").inline())
+            .entry(TextEntry::make("note").label("Note").placeholder("no note"))
+            .entry(ListEntry::make("tags").label("Tags").limit(3))
+            .entry(
+                RepeatableEntry::make("lines")
+                    .label("Lines")
+                    .entry(TextEntry::make("sku").inline())
+                    .entry(TextEntry::make("title").label("Item"))
+                    .entry(TextEntry::make("qty").label("Quantity").inline())
+                    .entry(
+                        TextEntry::make("amount")
+                            .label("Amount")
+                            .inline()
+                            .format_state_using(money),
+                    ),
+            )
+    }
+}
+
+impl LiveComponent for DetailPage {
+    fn event<'a>(
+        &'a mut self,
+        event: ComponentEvent,
+        context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async move {
+            if event.target != "refresh" {
+                return Err(format!("unknown event {}", event.target));
+            }
+            // widget 不轮询：新的取值由这次用户动作带进来，morph 只替换图表那段 SVG。
+            self.trend.rotate_left(1);
+            context.notify("success", "Dashboard refreshed");
+            Ok(())
+        })
+    }
+
+    fn render(&self, context: RenderContext<'_>) -> Html {
+        HtmlSection::new()
+            .child(HtmlH1::new().child(Html::text("Order detail")))
+            .child(context.render(self.infolist()))
+            .child(context.render(dashboard::widgets(&self.record, &self.trend)))
+            .child(
+                HtmlButton::new()
+                    .r#type("button")
+                    .data("livewire-click", "refresh")
+                    .child(Html::text("Refresh dashboard")),
+            )
+            .child(
+                HtmlA::new()
+                    .href("/users")
+                    .data("livewire-navigate", "")
+                    .child(Html::text("Users")),
+            )
+            .to_html()
+    }
+}
+
+/// 金额以最小货币单位存储，本地化格式化属于产品决定，schema 层不带区域设置。
+fn money(ctx: &ClosureCtx) -> String {
+    let cents = ctx.get("amount").and_then(Value::as_i64).unwrap_or(0);
+    format!("$ {}.{:02}", cents / 100, cents % 100)
+}

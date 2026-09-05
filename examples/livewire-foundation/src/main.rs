@@ -1,3 +1,5 @@
+mod dashboard;
+mod detail;
 mod form;
 mod pages;
 mod users;
@@ -15,6 +17,7 @@ use std::time::Duration;
 async fn main() -> kxed::Result<()> {
     pages::SAVES.store(0, std::sync::atomic::Ordering::Release);
     let users = users::Users::seed();
+    let orders = detail::Orders::seed();
     let uploads = Arc::new(Mutex::new(HashMap::<String, Vec<u8>>::new()));
     let upload_store = uploads.clone();
     let plugin = LivewirePlugin::new()
@@ -42,7 +45,8 @@ async fn main() -> kxed::Result<()> {
         .page("/a", PageA::default)?
         .page("/b", || PageB)?
         .page("/private", || PagePrivate)?
-        .page("/users", move || users.page())?;
+        .page("/users", move || users.page())?
+        .page("/detail", move || orders.page())?;
     let runtime = plugin.runtime();
     kxed::tokio::spawn(async move {
         let mut tick = 0_u64;

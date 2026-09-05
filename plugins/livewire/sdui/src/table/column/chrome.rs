@@ -1,8 +1,8 @@
 //! 列的通用外壳：`Column` 承载所有列共用的状态，`PreparedColumn` 是一次单元格渲染的已解析态。
 
-use super::value::cell_text;
 use crate::schema::{Closure, ClosureCtx, ElementKind};
 use crate::table::records::Record;
+use crate::value::cell_text;
 use crate::{Assets, Html, HtmlA, HtmlAttributes, ToHtml};
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS};
 use serde_json::Value;

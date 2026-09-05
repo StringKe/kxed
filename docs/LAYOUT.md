@@ -82,7 +82,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   session/                 Tower Sessions memory 或 Redis store
   livewire/                Server-Driven UI framework
     engine/                组件 runtime、HTML 构建、wire protocol、morph、browser runtime
-    sdui/                  schema、字段、布局、动作、主题
+    sdui/                  schema、字段、布局、动作、表格、详情、仪表盘、主题
 
 examples/                  可运行普通 backend
   hello/                   最小 HTTP application
@@ -90,7 +90,7 @@ examples/                  可运行普通 backend
   custom-tcp-framer/       partial read、连续 frame 和自定义 framing
   plugin-lifecycle/        custom Plugin、typed state、managed task、shutdown
   plugin-stack/            Config、request hooks 和官方 integration 组合
-  livewire-foundation/     官方 Livewire 底座单进程示例：字段、morph、navigate、notify、upload、realtime、表格
+  livewire-foundation/     官方 Livewire 底座单进程示例：字段、morph、navigate、notify、upload、realtime、表格、只读详情、仪表盘
   livewire-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
   livewire-cluster/        Livewire N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
 
@@ -329,7 +329,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `custom-tcp-framer` 证明业务 codec 的 partial/multiple-frame 行为；
 - `plugin-lifecycle` 证明第三方 Plugin、testing harness 和退出顺序；
 - `plugin-stack` 同时证明 facade feature 与 direct official package composition；
-- `livewire-foundation` 证明官方 Livewire SDUI 底座的字段、morph、navigate、notify、upload、realtime 与表格页面；
+- `livewire-foundation` 证明官方 Livewire SDUI 底座的字段、morph、navigate、notify、upload、realtime、表格、只读详情与仪表盘页面；
 - `livewire-custom-field` 证明第三方 crate 不改框架源码就能定义字段类型与主题槽位，并拿到框架 chrome、kxed-input 基类与全套 builder；
 - `livewire-cluster` 证明 Livewire 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂。
 
