@@ -174,6 +174,21 @@ impl ElementKind {
     pub const BUTTON: Self = Self::new("kxed-button");
     pub const LINK: Self = Self::new("kxed-link");
     pub const PASSWORD_REVEAL: Self = Self::new("kxed-button kxed-button-ghost kxed-button-sm");
+    pub const TABLE_WRAP: Self = Self::new("kxed-table-wrap");
+    pub const TABLE: Self = Self::new("kxed-table");
+    pub const TABLE_TOOLBAR: Self = Self::new("kxed-table-toolbar");
+    pub const TABLE_SEARCH: Self = Self::new("kxed-table-search");
+    pub const TABLE_HEAD: Self = Self::new("kxed-table-head");
+    pub const TABLE_HEADER_CELL: Self = Self::new("kxed-table-header-cell");
+    pub const TABLE_SORT: Self = Self::new("kxed-table-sort");
+    pub const TABLE_BODY: Self = Self::new("kxed-table-body");
+    pub const TABLE_ROW: Self = Self::new("kxed-table-row");
+    pub const TABLE_CELL: Self = Self::new("kxed-table-cell");
+    pub const TABLE_ROW_ACTIONS: Self = Self::new("kxed-table-row-actions");
+    pub const TABLE_EMPTY: Self = Self::new("kxed-table-empty");
+    pub const TABLE_ERROR: Self = Self::new("kxed-table-error");
+    pub const TABLE_PAGINATION: Self = Self::new("kxed-table-pagination");
+    pub const TABLE_PAGE_LINK: Self = Self::new("kxed-table-page-link");
 }
 
 theme_closure!(Color);

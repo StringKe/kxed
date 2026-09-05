@@ -1,0 +1,58 @@
+//! 表格数据源：一次 load 返回一页记录。trait 保持 dyn 安全，表格因此能持有
+//! `Arc<dyn RecordSource>`；load 的借用活到 future 结束，实现里可以直接 await 外部查询。
+
+mod memory;
+mod page;
+
+pub use memory::MemoryRecords;
+pub use page::{Record, RecordError, RecordPage};
+
+use super::query::TableQuery;
+use crate::ComponentFuture;
+use std::future::Future;
+use std::sync::Arc;
+
+/// 数据源返回的 future。借用 self 与 query 都活到 await 结束，
+/// 实现不必先把查询条件复制一份再取数。
+pub type RecordFuture<'a> = ComponentFuture<'a, Result<RecordPage, RecordError>>;
+
+/// 表格取数的唯一入口。这里只有「按查询取一页记录」这一个语义，没有查询构造器、
+/// 关系与迁移概念，SQL、HTTP、缓存与内存集合都能实现它。
+pub trait RecordSource: Send + Sync + 'static {
+    fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a>;
+}
+
+/// 闭包数据源：产品手里已有的异步查询函数可以直接接上，不必写 trait impl。
+/// 闭包收到的是查询的副本，实现因此可以把它 move 进 'static future。
+pub struct RecordLoader<F> {
+    load: F,
+}
+
+impl<F, Fut> RecordLoader<F>
+where
+    F: Fn(TableQuery) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<RecordPage, RecordError>> + Send + 'static,
+{
+    pub fn new(load: F) -> Self {
+        Self { load }
+    }
+}
+
+impl<F, Fut> RecordSource for RecordLoader<F>
+where
+    F: Fn(TableQuery) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<RecordPage, RecordError>> + Send + 'static,
+{
+    fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
+        Box::pin((self.load)(query.clone()))
+    }
+}
+
+/// 把异步取数闭包包成可共享的数据源，直接交给 `TableState::new`。
+pub fn record_loader<F, Fut>(load: F) -> Arc<dyn RecordSource>
+where
+    F: Fn(TableQuery) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = Result<RecordPage, RecordError>> + Send + 'static,
+{
+    Arc::new(RecordLoader::new(load))
+}

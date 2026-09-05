@@ -96,6 +96,12 @@ impl LiveComponent for PageA {
                     .child(Html::text("Page B")),
             )
             .child(
+                HtmlA::new()
+                    .href("/users")
+                    .data("livewire-navigate", "")
+                    .child(Html::text("Users")),
+            )
+            .child(
                 HtmlDiv::new()
                     .id("lw-clock")
                     .data("livewire-id", "clock")

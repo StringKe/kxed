@@ -16,6 +16,7 @@ pub const MAX_BROWSER_JSON_ARRAY_ITEMS: usize = 4_096;
 pub const MAX_BROWSER_JSON_STRING_BYTES: usize = 1024 * 1024;
 pub const MAX_BROWSER_WIRE_FIELD_BYTES: usize = 256;
 pub const MAX_BROWSER_EFFECT_KIND_BYTES: usize = 64;
+/// 携带完整 URL 的 client target 上限，remount 与 navigate 共用；组件内 target 名不适用。
 pub const MAX_REMOUNT_TARGET_BYTES: usize = 2048;
 pub const MAX_BROWSER_URL_BYTES: usize = 16 * 1024;
 pub const MAX_BROWSER_ASSET_KEY_BYTES: usize = 1024;

@@ -147,7 +147,7 @@ fn remount_rejects_calls_and_updates_outside_the_field_namespace() {
 }
 
 #[test]
-fn remount_target_budget_applies_only_to_remount() {
+fn url_target_budget_excludes_component_scoped_kinds() {
     let long_target = format!("/list?{}", "f=x&".repeat(200));
     assert!(long_target.len() > 256);
     let remount = r#"{"version":1,"connection":"c","page":"dead","csrf":"x","revision":0,"event_id":"e","kind":"remount","target":"TARGET"}"#
@@ -165,5 +165,24 @@ fn remount_target_budget_applies_only_to_remount() {
     assert!(matches!(
         ClientMessage::decode(oversized.as_bytes()),
         Err(ProtocolError::FieldTooLong(_))
+    ));
+}
+
+#[test]
+fn navigate_accepts_url_length_targets_and_rejects_oversized_ones() {
+    let long_target = format!("/orders?{}", "status=open&".repeat(120));
+    assert!(long_target.len() > 256 && long_target.len() <= MAX_REMOUNT_TARGET_BYTES);
+    let navigate = r#"{"version":1,"connection":"c","page":"p","csrf":"x","revision":0,"event_id":"e","kind":"navigate","target":"TARGET"}"#
+        .replace("TARGET", &long_target);
+    let message = ClientMessage::decode(navigate.as_bytes()).unwrap();
+    assert_eq!(message.kind, ClientKind::Navigate);
+    assert_eq!(message.target, long_target);
+
+    let oversized_target = format!("/{}", "f".repeat(MAX_REMOUNT_TARGET_BYTES));
+    let oversized = r#"{"version":1,"connection":"c","page":"p","csrf":"x","revision":0,"event_id":"e","kind":"navigate","target":"TARGET"}"#
+        .replace("TARGET", &oversized_target);
+    assert!(matches!(
+        ClientMessage::decode(oversized.as_bytes()),
+        Err(ProtocolError::FieldTooLong("target"))
     ));
 }

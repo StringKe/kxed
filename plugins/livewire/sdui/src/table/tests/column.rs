@@ -1,0 +1,173 @@
+use super::support::{update, users, Render};
+use crate::table::column::cell_text;
+use crate::table::records::{MemoryRecords, Record};
+use crate::table::state::TableState;
+use crate::table::{
+    CheckboxColumn, ColorColumn, Column, ColumnOption, IconColumn, ImageColumn, PreparedColumn,
+    SelectColumn, Table, TableColumn, TableEvent, TextColumn, TextInputColumn, ToggleColumn,
+};
+use crate::{ClosureCtx, ElementKind, Html, SchemaComponent};
+use serde_json::json;
+use std::sync::Arc;
+
+async fn render(table: impl FnOnce(Table) -> Table) -> String {
+    let state = users(2).await;
+    let context = Render::empty();
+    table(Table::make(&state))
+        .render_schema(&context.ctx())
+        .into_string()
+}
+
+#[tokio::test]
+async fn text_cells_escape_record_content_and_fall_back_to_a_placeholder() {
+    let rows = vec![json!({"id": 1, "note": "<script>alert(1)</script>", "empty": null})];
+    let mut state = TableState::new("notes", Arc::new(MemoryRecords::new(rows)));
+    state.load().await;
+    let context = Render::empty();
+    let html = Table::make(&state)
+        .column(TextColumn::make("note"))
+        .column(TextColumn::make("empty").placeholder("--"))
+        .column(TextColumn::make("note").limit(6).badge())
+        .render_schema(&context.ctx())
+        .into_string();
+
+    assert!(!html.contains("<script>"));
+    assert!(html.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
+    assert!(html.contains(">--<"));
+    assert!(html.contains(&format!(
+        "<span class=\"{}\">&lt;scrip...</span>",
+        ElementKind::TAG.default_classes()
+    )));
+}
+
+#[tokio::test]
+async fn cells_link_only_to_addresses_that_pass_the_scheme_allowlist() {
+    let safe =
+        render(|table| table.column(TextColumn::make("name").url(|_: &ClosureCtx| "/users/1")))
+            .await;
+    assert!(safe.contains("<a class=\"kxed-link\" data-livewire-navigate=\"\" href=\"/users/1\""));
+
+    let blocked = render(|table| {
+        table.column(TextColumn::make("name").url(|_: &ClosureCtx| "javascript:alert(1)"))
+    })
+    .await;
+    assert!(!blocked.contains("javascript:"));
+    assert!(!blocked.contains("kxed-link"));
+}
+
+#[tokio::test]
+async fn icon_image_and_color_cells_never_trust_the_record() {
+    let rows = vec![
+        json!({"id": 1, "state": "open", "logo": "javascript:alert(1)", "brand": "red;position:fixed"}),
+    ];
+    let mut state = TableState::new("brands", Arc::new(MemoryRecords::new(rows)));
+    state.load().await;
+    let context = Render::empty();
+    let html = Table::make(&state)
+        .column(IconColumn::make("state").icon("open", Html::text("O")))
+        .column(ImageColumn::make("logo").placeholder("no logo"))
+        .column(ColorColumn::make("brand"))
+        .render_schema(&context.ctx())
+        .into_string();
+
+    assert!(html.contains("role=\"img\"") && html.contains(">O</span>"));
+    assert!(!html.contains("javascript:") && !html.contains("<img"));
+    assert!(html.contains(">no logo<"));
+    assert!(!html.contains("style="), "非法颜色不进 inline style");
+    assert!(html.contains(">red;position:fixed<"));
+}
+
+#[tokio::test]
+async fn editable_cells_bind_into_the_table_edit_namespace() {
+    let html = render(|table| {
+        table
+            .column(SelectColumn::make("status").options([ColumnOption::new("open", "Open")]))
+            .column(ToggleColumn::make("active"))
+            .column(CheckboxColumn::make("done"))
+            .column(TextInputColumn::make("name"))
+    })
+    .await;
+
+    assert!(html.contains("data-livewire-model=\"field:$table.users.$edit.status:1\""));
+    assert!(html.contains("data-livewire-model=\"field:$table.users.$edit.active:1\""));
+    assert!(html.contains("data-livewire-model=\"field:$table.users.$edit.done:1\""));
+    assert!(html.contains("data-livewire-model=\"field:$table.users.$edit.name:2\""));
+    assert!(html.contains("role=\"switch\""));
+    assert!(html.contains("value=\"row 1\""));
+    assert!(html.contains("selected value=\"open\">Open</option>"));
+}
+
+#[tokio::test]
+async fn edit_paths_survive_dots_and_never_grow_an_array() {
+    let state = users(2).await;
+    let target = state.edit_target("team.name", "42.x");
+    assert_eq!(target, "field:$table.users.$edit.team%2Ename:42%2Ex");
+
+    let event = update(&target, json!("core"));
+    let edit = state
+        .edit(&event)
+        .expect("edit target belongs to this table");
+    assert_eq!(edit.column, "team.name");
+    assert_eq!(edit.key, "42.x");
+    assert_eq!(edit.value, json!("core"));
+
+    let mut state = state;
+    assert_eq!(state.apply_event(&event), TableEvent::Ignored);
+    assert!(state
+        .edit(&update("field:$table.orders.$edit.qty:1", json!(2)))
+        .is_none());
+
+    let mut store = json!({});
+    let numeric = update(&state.edit_target("qty", "300"), json!(7));
+    assert_eq!(
+        crate::store::apply_field_operation(&mut store, &numeric),
+        crate::store::FieldApply::Written
+    );
+    assert_eq!(
+        store,
+        json!({"$table": {"users": {"$edit": {"qty:300": 7}}}})
+    );
+}
+
+#[test]
+fn record_values_become_one_line_of_escaped_text() {
+    assert_eq!(cell_text(None), "");
+    assert_eq!(cell_text(Some(&json!(null))), "");
+    assert_eq!(cell_text(Some(&json!(true))), "true");
+    assert_eq!(cell_text(Some(&json!(12.5))), "12.5");
+    assert_eq!(cell_text(Some(&json!("Ada"))), "Ada");
+    assert_eq!(cell_text(Some(&json!(["a", 2, null]))), "a, 2");
+    assert_eq!(cell_text(Some(&json!({"a": 1}))), "{\"a\":1}");
+}
+
+/// 第三方列只实现 `TableColumn`，就与内置列混排。
+struct KeyColumn(Column);
+
+impl TableColumn for KeyColumn {
+    fn column(&self) -> &Column {
+        &self.0
+    }
+
+    fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
+        Html::text(&format!("#{}", cell.key()))
+    }
+}
+
+#[tokio::test]
+async fn a_third_party_column_declares_its_own_theme_slot() {
+    const SLOT: ElementKind = ElementKind::new("app-key-cell");
+    let html = render(|table| {
+        table
+            .column(KeyColumn(Column::new("id", SLOT)))
+            .column(TextColumn::make("name"))
+    })
+    .await;
+
+    assert!(html.contains("<td class=\"app-key-cell\">#1</td>"));
+    assert!(html.contains(">Name</th>"));
+    assert_eq!(
+        Record::keyed(json!({"id": 9}), "id", 0).key(),
+        "9",
+        "行身份取自 key_field"
+    );
+}

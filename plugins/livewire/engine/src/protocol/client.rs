@@ -96,10 +96,10 @@ impl ClientMessage {
         if self.target.is_empty() {
             return Err(ProtocolError::EmptyField("target"));
         }
-        // remount 的 target 是要重新挂载的完整 URL，256 字节装不下带筛选、搜索词
-        // 与分页游标的列表页；其余 kind 维持既有上限。
+        // remount 与 navigate 的 target 是完整 URL，256 字节装不下带筛选、搜索词与分页
+        // 游标的列表页；其余 kind 的 target 是组件内名字，维持既有上限。
         let target_limit = match self.kind {
-            ClientKind::Remount => MAX_REMOUNT_TARGET_BYTES,
+            ClientKind::Remount | ClientKind::Navigate => MAX_REMOUNT_TARGET_BYTES,
             _ => 256,
         };
         if self.target.len() > target_limit {

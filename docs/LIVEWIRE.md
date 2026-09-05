@@ -42,6 +42,8 @@ schema 层拥有：
 - 字段：`TextInput`、`Textarea`、`Select`、`Checkbox`、`Radio`、`Toggle`、`Slider`、`DatePicker`、`ColorPicker`、`TagsInput`、`KeyValue`、`Repeater`、`Builder`、`FileUpload` 等；
 - 布局：`Grid`、`Group`、`Section`、`Fieldset`、`Tabs`、`Tab`、`Wizard`、`Step`；
 - 动作：`Action`、`Button`、`Link`、`Modal`；
+- 表格：`Table`、`TableState`、`TableQuery`、`TableUrl`、`RecordSource` 与 `RecordPage`；
+- 列：`Column`、`TableColumn`、`PreparedColumn`，以及 `TextColumn`、`IconColumn`、`ImageColumn`、`ColorColumn`、`SelectColumn`、`ToggleColumn`、`CheckboxColumn`、`TextInputColumn`；
 - `ElementKind` 主题槽位与默认 class 归属。
 
 两层的分界是：组件 runtime 层不认识任何字段或布局类型，`LiveComponent::schema_state()` 返回 `serde_json::Value` 而不是 `Schema`；schema 层只消费 runtime 层的公开 HTML 构建、资产注册和事件类型。
@@ -150,9 +152,81 @@ browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bund
 
 浏览器公开 API 统一为 `window.$kxed`，同时注册 Alpine magic `$kxed`。业务 HTML 可调用并等待 `$kxed.send("save")` 或 `$kxed.navigate("/next")`，也可用 `$kxed.request.get/query/post/websocket/call/update/batch/upload` 表达运输策略、结构化操作和文件上传；Promise 返回首个 `value`、完整 `returns` 和响应 `revision`，不能构造 transport envelope。服务端 terminal command error 会在先应用 authoritative revision、assets 和 morph 后拒绝 Promise，并以 `KxedCommandError` 暴露 `code`、`operationIndex`、`target`、`returns` 和 `revision`。第三方用 `$kxed.use(plugin)` 幂等安装有名称的 plugin，并在 disposer 或 runtime drop 时释放资源；plugin 通过带 priority 的 `hook`、`directive` 和 `effect` 扩展文档行为，所有 core hook 永远先于 extension hook。核心 runtime 只负责通信、委托交互、loading、history 和通用 effect application；`notify`、realtime、broadcast 和具体 UI 由独立 server capability 或 `script!(file:)` 扩展接入，不能把产品 UI 分支写回核心 `applyEffect`。
 
-本地交互只使用 Alpine.js。纯 UI 状态，例如菜单开合，保存在 Alpine；表单值、页码和 validation 保存在 server component；筛选、tab、id 等可分享状态写入 URL；身份来自经过认证的 request 或 WebSocket upgrade；realtime subscription 在 mount 建立，在显式 drop 或 resume TTL 过期时释放。
+本地交互只使用 Alpine.js。纯 UI 状态，例如菜单开合，保存在 Alpine；可分享、可回退、可粘贴的状态进 URL，包括筛选、排序、页码、tab 与 id；一次性且不可分享的状态留在 server component，包括表单未提交值、validation 与 wizard 步骤；身份来自经过认证的 request 或 WebSocket upgrade；realtime subscription 在 mount 建立，在显式 drop 或 resume TTL 过期时释放。
 
 浏览器不使用 WASM、React、Vue、Leptos hydration 或 Dioxus VDOM。Layout 集中注入 Alpine、CSS 和 Livewire runtime，component 不拥有独立 JS 工程。
+
+### 3.1 表格
+
+`Table` 是 schema 层的列表组件，把一页记录写成 `<table>`。它由三部分组成：`TableState` 持有查询、上一次成功取回的一页记录与加载状态；`RecordSource` 是取数的唯一入口；`TableColumn` 决定每一列渲染成什么。取数只发生在 `mount` 与 `event`，`render` 是同步的，只把已经取回的记录写成 HTML。
+
+表格状态是上一段状态归属规则的直接应用：搜索词、排序、页码、每页条数与筛选全部进 URL，`TableState` 不从进程内存恢复任何一维。三条入口都接同一份状态。
+
+```rust,ignore
+fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    let path = context.path().to_string();
+    let query = context.query().map(str::to_string);
+    self.table.from_location(&path, query.as_deref());
+    Box::pin(async move {
+        self.table.load().await;
+        Ok(())
+    })
+}
+
+fn event<'a>(&'a mut self, event: ComponentEvent, context: &'a mut EventContext<'_>) -> ComponentFuture<'a> {
+    Box::pin(async move {
+        if self.table.handle_event(&event).await == TableEvent::Reload {
+            self.table.sync_url(context);
+        }
+        Ok(())
+    })
+}
+```
+
+`TableState::apply_event` 按表名精确匹配后返回三态：`Ignored` 表示目标不属于本表，调用方必须原样放行给其他组件；`Unchanged` 表示已应用但查询没变；`Reload` 表示查询变了。`handle_event` 在 `Reload` 时顺带取数，`sync_url` 走 `EventContext::navigate`：新地址上重新 mount 一次，旧 page 随即释放，因此浏览器回退、粘贴链接与换进程重挂都落回同一页。一页放多张表时，`users` 的翻页不会落到 `users_archive` 上。
+
+数据源只有「按查询取一页记录」一个语义，没有查询构造器、关系或迁移概念，SQL、HTTP、缓存与内存集合都能实现它：
+
+```rust,ignore
+impl RecordSource for Users {
+    fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
+        Box::pin(async move {
+            let (rows, total) = self
+                .repository
+                .page(query.offset(), query.per_page(), query.search(), query.sort())
+                .await
+                .map_err(|error| RecordError::new(error.to_string()))?;
+            let records = rows.into_iter().enumerate().map(|(index, row)| Record::keyed(row, "id", index));
+            Ok(RecordPage::new(records).with_total(total))
+        })
+    }
+}
+```
+
+`record_loader(...)` 把产品手里已有的异步查询函数直接包成数据源，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livewire-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。`load` 失败保留上一页记录并额外渲染一行 `role="alert"` 的错误，因为清空会让用户以为数据真的没了。
+
+每张表以表名为前缀独占一组 URL 键：
+
+| 键 | 含义 |
+| --- | --- |
+| `<表>_search` | 搜索词 |
+| `<表>_sort` | 排序列，空串表示不排序 |
+| `<表>_dir` | `asc` 或 `desc`，缺省 `asc` |
+| `<表>_page` | 1-based 页码，`TableQuery::offset()` 给出 0-based 偏移 |
+| `<表>_per_page` | 每页条数，夹在 `1..=MAX_PER_PAGE` |
+| `<表>_f_<名>` | 一维筛选，空串表示清除 |
+
+等于 `with_defaults` 的键不写进 URL，干净的第一页因此是干净的地址。筛选值按同名默认值的 JSON 形状回解：bool、数字、逗号分隔的数组与 JSON object；没有默认形状时按字符串收下，解不出目标形状时清掉这一维而不是塞进一个错类型。其他表的键与未知键原样保留，重复键取最后一个。
+
+表格控件写在 `field:$table.<表>.<键>` 命名空间下：`search`、`sort`、`dir`、`page`、`per_page`、`f_<名>` 与 `selected`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义，`TableState::edit` 把事件解回 `TableEdit { column, key, value }`。
+
+`selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。`bulk_actions` 的求值根是合成记录 `{"selected": [...], "count": n}`，`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
+
+`MemoryRecords` 把整份数据放在进程内存里，适合示例、测试与小数据集。它是数据的一份进程本地副本，不是共享存储：换进程重挂后 `TableState` 会从 URL 重建出同一个查询，但新进程读到的是自己那一份数据，原进程内发生过的写入不恢复。要在 N>1 下拿回同一批记录，`RecordSource` 必须读全集群可读的存储。
+
+列是普通类型。内置列覆盖文本、图标、图片、颜色与四种行内编辑控件；第三方列只需持有一个 `Column` 并实现 `TableColumn` 的 `column()` 与 `cell()`，就能与内置列混排并声明自己的 `ElementKind` 槽位。`column_builders!`、`column_link_builders!` 与 `column_edit_builders!` 一次生成与内置列一致的链式 builder。列名是记录内的点分路径，`team.name` 直接取嵌套字段；排序键默认等于列名，`sortable_by` 可以指定另一个。`TextColumn::html` 是唯一的 trusted HTML 逃生口，其余路径一律 escape，`url` 与 `ImageColumn::src` 经 `safe_href` 白名单。
+
+`examples/livewire-foundation` 的 `/users` 是可运行证据：内存数据源、从 query 恢复的查询、事件应用后导航，以及排序、分页、筛选、行选择、批量归档与行动作。
 
 ## 4. Transport 合同
 

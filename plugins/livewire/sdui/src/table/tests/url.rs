@@ -1,0 +1,125 @@
+use crate::table::query::{SortDirection, TableQuery, TableSort};
+use crate::table::url::TableUrl;
+use serde_json::json;
+
+fn defaults() -> TableQuery {
+    TableQuery::new()
+        .with_per_page(20)
+        .with_filter("status", json!("open"))
+        .with_filter("archived", json!(false))
+        .with_filter("min_age", json!(0))
+        .with_filter("tags", json!(["red"]))
+}
+
+#[test]
+fn round_trips_search_sort_filters_and_page() {
+    let url = TableUrl::new("users");
+    let query = defaults()
+        .with_search("ada lovelace")
+        .with_sort(TableSort::descending("name"))
+        .with_filter("status", json!("closed"))
+        .with_page(4);
+    let encoded = url.encode("", &query, &defaults());
+    assert_eq!(url.decode(&encoded, &defaults()), query);
+    assert!(encoded.contains("users_search=ada%20lovelace"));
+    assert!(encoded.contains("users_sort=name"));
+    assert!(encoded.contains("users_dir=desc"));
+    assert!(encoded.contains("users_page=4"));
+}
+
+#[test]
+fn decodes_plus_as_space_and_takes_the_last_duplicate_key() {
+    let url = TableUrl::new("users");
+    let query = url.decode(
+        "users_search=ada+lovelace&users_page=2&users_page=5",
+        &defaults(),
+    );
+    assert_eq!(query.search(), "ada lovelace");
+    assert_eq!(query.page(), 5);
+}
+
+#[test]
+fn keeps_unknown_keys_and_other_tables_untouched() {
+    let url = TableUrl::new("users");
+    let existing = "tab=members&orders_page=3&users_page=2&users_f_status=closed";
+    let encoded = url.encode(existing, &defaults().with_page(7), &defaults());
+    assert!(encoded.starts_with("tab=members&orders_page=3"));
+    assert!(!encoded.contains("users_f_status=closed"));
+    assert_eq!(encoded.matches("users_page=").count(), 1);
+    assert!(encoded.contains("users_page=7"));
+}
+
+#[test]
+fn table_prefixes_keep_two_tables_apart() {
+    let users = TableUrl::new("users");
+    let orders = TableUrl::new("orders");
+    let existing = users.encode("", &TableQuery::new().with_page(2), &TableQuery::new());
+    let both = orders.encode(
+        &existing,
+        &TableQuery::new().with_page(9),
+        &TableQuery::new(),
+    );
+    assert_eq!(users.decode(&both, &TableQuery::new()).page(), 2);
+    assert_eq!(orders.decode(&both, &TableQuery::new()).page(), 9);
+}
+
+#[test]
+fn filter_values_are_decoded_with_the_default_json_shape() {
+    let url = TableUrl::new("users");
+    let query = url.decode(
+        "users_f_archived=true&users_f_min_age=30&users_f_tags=red,blue&users_f_status=closed",
+        &defaults(),
+    );
+    assert_eq!(query.filter("archived"), Some(&json!(true)));
+    assert_eq!(query.filter("min_age"), Some(&json!(30)));
+    assert_eq!(query.filter("tags"), Some(&json!(["red", "blue"])));
+    assert_eq!(query.filter("status"), Some(&json!("closed")));
+}
+
+#[test]
+fn unparsable_filter_values_clear_instead_of_changing_shape() {
+    let url = TableUrl::new("users");
+    let query = url.decode("users_f_min_age=soon", &defaults());
+    assert_eq!(query.filter("min_age"), None);
+}
+
+#[test]
+fn an_empty_value_clears_a_default_filter_and_survives_the_round_trip() {
+    let url = TableUrl::new("users");
+    let mut query = defaults();
+    query.clear_filter("status");
+    let encoded = url.encode("", &query, &defaults());
+    assert!(encoded.contains("users_f_status="));
+    let decoded = url.decode(&encoded, &defaults());
+    assert_eq!(decoded.filter("status"), None);
+    assert_eq!(decoded, query);
+}
+
+#[test]
+fn values_equal_to_the_defaults_are_left_out_of_the_url() {
+    let url = TableUrl::new("users");
+    assert_eq!(url.encode("", &defaults(), &defaults()), "");
+    assert_eq!(
+        url.encode("tab=members", &defaults(), &defaults()),
+        "tab=members"
+    );
+    assert_eq!(url.decode("", &defaults()), defaults());
+}
+
+#[test]
+fn separators_inside_values_are_escaped_rather_than_splitting_the_query() {
+    let url = TableUrl::new("users");
+    let query = defaults().with_search("a&b=c+d%e");
+    let encoded = url.encode("", &query, &defaults());
+    assert_eq!(url.decode(&encoded, &defaults()).search(), "a&b=c+d%e");
+}
+
+#[test]
+fn a_missing_sort_key_leaves_the_default_sort_alone() {
+    let url = TableUrl::new("users");
+    let sorted = defaults().with_sort(TableSort::new("name", SortDirection::Descending));
+    let kept = url.decode("users_page=2", &sorted);
+    assert_eq!(kept.sort(), sorted.sort());
+    let cleared = url.decode("users_sort=", &sorted);
+    assert_eq!(cleared.sort(), None);
+}

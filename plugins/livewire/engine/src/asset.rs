@@ -132,6 +132,7 @@ impl Assets {
                 crate::style!(file: "assets/livewire.css"),
                 crate::style!(file: "assets/components.css"),
                 crate::style!(file: "assets/collections.css"),
+                crate::style!(file: "assets/tables.css"),
                 crate::style!(file: "assets/uploads.css"),
                 crate::style!(file: "assets/actions.css"),
                 crate::style!(file: "assets/notification.css"),

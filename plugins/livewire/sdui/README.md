@@ -53,6 +53,23 @@ field_builders!(Rating);
 
 仓库中的 `examples/livewire-custom-field` 是完整可运行版本。
 
+`Table` 是列表组件。`TableState` 持有查询、上一次成功取回的一页记录与加载状态，`RecordSource` 是取数的唯一入口，`TableColumn` 决定每一列渲染成什么。搜索词、排序、页码、每页条数与筛选全部住在 URL 里：`from_location` 从 path 与 query 重建查询，`handle_event` 返回 `TableEvent::Reload` 时用 `sync_url` 把新查询写回地址，浏览器回退、粘贴链接与换进程重挂因此都落回同一页。
+
+```rust,ignore
+use kxed_livewire_sdui::{MemoryRecords, Table, TableEvent, TableQuery, TableState, TextColumn};
+
+let table = TableState::new("users", std::sync::Arc::new(MemoryRecords::new(rows)))
+    .with_defaults(TableQuery::new().with_per_page(25));
+
+Table::make(&table)
+    .column(TextColumn::make("name").sortable())
+    .column(TextColumn::make("team.name").label("Team"))
+    .searchable()
+    .selectable()
+```
+
+每张表以表名为前缀独占 `<表>_search`、`<表>_sort`、`<表>_dir`、`<表>_page`、`<表>_per_page` 与 `<表>_f_<名>` 六组 URL 键，一页放多张表互不干扰；等于 `with_defaults` 的键不写进 URL。行选择是当前页 key 的数组，存在 field store 的 `$table.<表>.selected`，一次能选中的上限因此是 `MAX_PER_PAGE`（100）。`MemoryRecords` 是数据的一份进程本地副本，换进程重挂后查询会从 URL 重建，但原进程内发生过的写入不恢复；N>1 下的 `RecordSource` 必须读全集群可读的存储。列名是记录内的点分路径，第三方列持有一个 `Column` 并实现 `TableColumn` 即可与内置列混排。完整合同见 `docs/LIVEWIRE.md` 第 3.1 节。
+
 字段值存储、morph、wire protocol、upload 和 browser runtime 属于 `kxed-livewire`。本 crate 不实现 Admin、Resource、ORM CRUD、权限模型或完整设计系统；组件树不直接执行 SQL，业务写操作在 component event handler 中经应用 service 完成。
 
 样式使用普通 CSS 文件、语义 class 或组件内 `style!`，不使用 Tailwind CSS、utility CSS framework 或 PostCSS。

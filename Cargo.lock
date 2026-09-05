@@ -2266,6 +2266,7 @@ name = "kxed-livewire-sdui"
 version = "0.1.0"
 dependencies = [
  "kxed-livewire",
+ "percent-encoding",
  "serde_json",
  "tokio",
 ]

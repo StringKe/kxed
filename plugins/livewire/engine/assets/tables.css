@@ -1,0 +1,199 @@
+.kxed-table-wrap {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.kxed-table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.kxed-table-search {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 22rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.45rem 0.7rem;
+  background: var(--kxed-surface);
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.kxed-table-search:focus-visible {
+  outline: none;
+  border-color: var(--kxed-primary);
+  box-shadow: 0 0 0 3px var(--kxed-ring);
+}
+
+/* 不给表格加 overflow：单元格里的 select 面板与弹层要能溢出显示，窄屏改为让内容换行。 */
+.kxed-table {
+  width: 100%;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--kxed-surface);
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.kxed-table-head {
+  background: var(--kxed-subtle);
+}
+
+.kxed-table-header-cell {
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--kxed-border);
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: inherit;
+  white-space: nowrap;
+}
+
+.kxed-table-header-cell:first-child {
+  border-top-left-radius: var(--kxed-radius);
+}
+
+.kxed-table-header-cell:last-child {
+  border-top-right-radius: var(--kxed-radius);
+}
+
+.kxed-table-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kxed-table-sort:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 2px;
+}
+
+/* 排序方向用 CSS 三角表示，不依赖字体里的箭头字形。 */
+.kxed-table-sort::after {
+  content: "";
+  width: 0;
+  height: 0;
+  border-right: 0.25rem solid transparent;
+  border-bottom: 0.3rem solid currentcolor;
+  border-left: 0.25rem solid transparent;
+  opacity: 0.35;
+}
+
+.kxed-table-header-cell[aria-sort="ascending"] .kxed-table-sort,
+.kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort {
+  color: var(--kxed-text);
+}
+
+.kxed-table-header-cell[aria-sort="ascending"] .kxed-table-sort::after,
+.kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort::after {
+  opacity: 1;
+}
+
+.kxed-table-header-cell[aria-sort="descending"] .kxed-table-sort::after {
+  transform: rotate(180deg);
+}
+
+.kxed-table-body .kxed-table-row:hover .kxed-table-cell {
+  background: var(--kxed-subtle);
+}
+
+.kxed-table-row[aria-selected="true"] .kxed-table-cell {
+  background: var(--kxed-subtle);
+  background: color-mix(in srgb, var(--kxed-primary) 10%, var(--kxed-surface));
+}
+
+.kxed-table-row + .kxed-table-row .kxed-table-cell {
+  border-top: 1px solid var(--kxed-border);
+}
+
+.kxed-table-cell {
+  padding: 0.55rem 0.75rem;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.kxed-table-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.kxed-table-empty,
+.kxed-table-error {
+  padding: 1.75rem 0.75rem;
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+.kxed-table-empty {
+  color: var(--kxed-muted);
+}
+
+.kxed-table-error {
+  color: var(--kxed-danger);
+  font-weight: 600;
+}
+
+.kxed-table-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+}
+
+.kxed-table-page-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.3rem 0.55rem;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.kxed-table-page-link:hover {
+  border-color: var(--kxed-primary);
+}
+
+.kxed-table-page-link:focus-visible {
+  outline: none;
+  border-color: var(--kxed-primary);
+  box-shadow: 0 0 0 3px var(--kxed-ring);
+}
+
+.kxed-table-page-link[aria-current="page"] {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+  font-weight: 600;
+}
+
+.kxed-table-page-link:disabled,
+.kxed-table-page-link[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

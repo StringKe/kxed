@@ -7,6 +7,7 @@ pub mod fields;
 pub mod layouts;
 mod render;
 pub mod schema;
+pub mod table;
 
 #[cfg(test)]
 mod product_tests;
@@ -25,6 +26,13 @@ pub use render::SchemaRender;
 pub use schema::{
     Closure, ClosureCtx, Color, ElementKind, Field, FieldChrome, IntoClosure, IntoSchema,
     LiveBinding, PreparedField, Schema, SchemaComponent, SchemaNode, SchemaSource, Size, Variant,
+};
+pub use table::{
+    cell_text, record_loader, selected_keys, CheckboxColumn, ColorColumn, Column, ColumnAlign,
+    ColumnEdit, ColumnOption, IconColumn, ImageColumn, LoadStatus, MemoryRecords, PreparedColumn,
+    Record, RecordError, RecordFuture, RecordLoader, RecordPage, RecordSource, SelectColumn,
+    SortDirection, Table, TableColumn, TableEdit, TableEvent, TableQuery, TableSort, TableState,
+    TableUrl, TextColumn, TextInputColumn, ToggleColumn, DEFAULT_PER_PAGE, MAX_PER_PAGE,
 };
 
 use kxed_livewire::elements::*;
