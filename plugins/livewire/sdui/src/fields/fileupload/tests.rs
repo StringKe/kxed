@@ -1,0 +1,284 @@
+//! 文件上传字段的合同：已上传列表的结构与回写参数、防篡改判定、体积与类型准入、
+//! 追加模式的暂存路径。断言全部基于渲染出的 HTML 与公开 API。
+
+use super::{FilePanelLayout, FileUpload};
+use crate::schema::ClosureCtx;
+use crate::{RenderOperation, SchemaComponent, Viewer};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+fn render(state: Value, upload: FileUpload) -> String {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    upload.render_schema(&ctx).into_string()
+}
+
+fn file(token: &str, name: &str, content_type: &str, size: u64) -> Value {
+    json!({"token": token, "name": name, "content_type": content_type, "size": size})
+}
+
+fn linked(name: &str) -> FileUpload {
+    FileUpload::make(name)
+        .multiple()
+        .file_url(|ctx: &ClosureCtx| {
+            let token = ctx.get("token").and_then(Value::as_str).unwrap_or_default();
+            format!("/files/{token}")
+        })
+}
+
+/// wire 参数是 JSON 字符串写进属性，属性里的双引号被转义成实体。
+fn attribute(value: &Value) -> String {
+    serde_json::to_string(value)
+        .expect("expected params serialize")
+        .replace('"', "&quot;")
+}
+
+#[test]
+fn uploaded_files_render_as_a_list_with_open_and_download_targets() {
+    let html = render(
+        json!({"docs": [file("uploads/a.pdf", "a.pdf", "application/pdf", 2048)]}),
+        linked("docs").openable().downloadable(),
+    );
+    assert!(html.contains("class=\"kxed-file-list\""));
+    assert!(html.contains("class=\"kxed-file-item\""));
+    assert!(html.contains("href=\"/files/uploads/a.pdf\""));
+    assert!(html.contains("download=\"a.pdf\""));
+    assert!(html.contains("2.0 KB application/pdf"));
+    assert!(html.contains("data-livewire-key=\"file:docs:uploads/a.pdf\""));
+}
+
+#[test]
+fn tampered_paths_are_rejected_before_any_url_is_built() {
+    let html = render(
+        json!({"docs": [
+            file("../../etc/passwd", "passwd", "text/plain", 10),
+            file("/etc/shadow", "shadow", "text/plain", 10),
+            file("C:\\secrets\\a.txt", "a.txt", "text/plain", 10),
+            file("https://evil.test/a", "a", "text/plain", 10),
+            file("uploads/%2e%2e/a", "a", "text/plain", 10),
+            file("", "a", "text/plain", 10),
+        ]}),
+        linked("docs").openable().downloadable(),
+    );
+    assert!(!html.contains("href="));
+    assert!(!html.contains("etc/passwd"));
+    assert!(!html.contains("etc/shadow"));
+    assert_eq!(html.matches("kxed-file-rejected").count(), 6);
+    assert_eq!(html.matches("Rejected file reference").count(), 6);
+}
+
+#[test]
+fn a_tampered_entry_never_reaches_the_wire_payload_of_its_neighbours() {
+    let html = render(
+        json!({"docs": [
+            file("../../etc/passwd", "passwd", "text/plain", 10),
+            file("uploads/b.txt", "b.txt", "text/plain", 20),
+        ]}),
+        linked("docs"),
+    );
+    let remaining = json!(["docs", []]);
+    assert!(html.contains(&attribute(&remaining)));
+    assert!(!html.contains("passwd&quot;"));
+}
+
+#[test]
+fn token_prefix_and_verify_token_only_narrow_the_policy() {
+    let state = json!({"docs": [file("tenants/7/a.png", "a.png", "image/png", 1024)]});
+    let matching = render(state.clone(), linked("docs").token_prefix("tenants/7/"));
+    let foreign = render(state.clone(), linked("docs").token_prefix("tenants/9/"));
+    let signed = render(
+        state.clone(),
+        linked("docs").verify_token(|token| token.ends_with(".png")),
+    );
+    let unsigned = render(state, linked("docs").verify_token(|_| false));
+    assert!(!matching.contains("kxed-file-rejected"));
+    assert!(foreign.contains("kxed-file-rejected"));
+    assert!(!signed.contains("kxed-file-rejected"));
+    assert!(unsigned.contains("kxed-file-rejected"));
+}
+
+#[test]
+fn size_limits_reject_out_of_range_descriptors() {
+    let large = render(
+        json!({"docs": [file("t/a.bin", "a.bin", "application/octet-stream", 5_242_880)]}),
+        linked("docs").max_size(1024_u64),
+    );
+    let small = render(
+        json!({"docs": [file("t/a.bin", "a.bin", "application/octet-stream", 10)]}),
+        linked("docs").min_size(1_u64),
+    );
+    assert!(large.contains("File is too large"));
+    assert!(small.contains("File is too small"));
+}
+
+#[test]
+fn image_mode_restricts_types_and_renders_previews() {
+    let html = render(
+        json!({"gallery": [
+            file("g/a.png", "a.png", "image/png", 4096),
+            file("g/b.txt", "b.txt", "text/plain", 10),
+        ]}),
+        FileUpload::make("gallery")
+            .multiple()
+            .image()
+            .preview_url(|ctx: &ClosureCtx| {
+                let token = ctx.get("token").and_then(Value::as_str).unwrap_or_default();
+                format!("/thumb/{token}")
+            }),
+    );
+    assert!(html.contains("accept=\"image/*\""));
+    assert!(html.contains("class=\"kxed-file-preview\""));
+    assert!(html.contains("src=\"/thumb/g/a.png\""));
+    assert!(html.contains("Unsupported file type"));
+}
+
+#[test]
+fn avatar_mode_is_a_single_compact_image() {
+    let html = render(
+        json!({"avatar": file("a/1.png", "1.png", "image/png", 2048)}),
+        FileUpload::make("avatar")
+            .avatar()
+            .preview_url("/thumb/1.png"),
+    );
+    assert!(!html.contains(" multiple"));
+    assert!(html.contains("kxed-file-list-compact"));
+    assert!(html.contains("kxed-file-avatar"));
+    assert!(html.contains("accept=\"image/*\""));
+    assert!(html.contains("src=\"/thumb/1.png\""));
+}
+
+#[test]
+fn panel_layout_only_changes_the_list_container() {
+    let html = render(
+        json!({"docs": [file("t/a.png", "a.png", "image/png", 1024)]}),
+        linked("docs").panel_layout(FilePanelLayout::Grid),
+    );
+    assert!(html.contains("kxed-file-list-grid"));
+    assert!(html.contains("class=\"kxed-file-item\""));
+}
+
+#[test]
+fn delete_and_reorder_write_the_whole_array_back() {
+    let first = file("t/a", "a", "text/plain", 1);
+    let second = file("t/b", "b", "text/plain", 2);
+    let html = render(
+        json!({"docs": [first.clone(), second.clone()]}),
+        linked("docs").reorderable(),
+    );
+    assert!(html.contains("data-livewire-click=\"$field.select\""));
+    assert!(html.contains(&attribute(&json!(["docs", [second.clone()]]))));
+    assert!(html.contains(&attribute(&json!(["docs", [first.clone()]]))));
+    assert!(html.contains(&attribute(&json!(["docs", [second, first]]))));
+}
+
+#[test]
+fn a_single_file_field_clears_itself_instead_of_writing_an_array() {
+    let html = render(
+        json!({"avatar": file("a/1.png", "1.png", "image/png", 1024)}),
+        FileUpload::make("avatar"),
+    );
+    assert!(html.contains(&attribute(&json!(["avatar", null]))));
+}
+
+#[test]
+fn append_mode_stages_uploads_before_merging_them_into_the_field() {
+    let appended = render(
+        json!({}),
+        FileUpload::make("docs").multiple().append_files(),
+    );
+    let replaced = render(json!({}), FileUpload::make("docs").multiple());
+    assert!(appended.contains("data-livewire-upload=\"field:docs:incoming\""));
+    assert!(appended.contains("window.$kxed.request.batch"));
+    assert!(appended.contains("$event.detail.files"));
+    assert!(replaced.contains("data-livewire-upload=\"field:docs\""));
+    assert!(!replaced.contains("window.$kxed"));
+}
+
+#[test]
+fn list_actions_can_be_turned_off() {
+    let html = render(
+        json!({"docs": [file("t/a.png", "a.png", "image/png", 1024)]}),
+        linked("docs").deletable_if(false).previewable_if(false),
+    );
+    assert!(!html.contains("kxed-file-action"));
+    assert!(!html.contains("kxed-file-preview"));
+    assert!(html.contains("class=\"kxed-file-name\""));
+}
+
+#[test]
+fn descriptors_with_a_non_numeric_size_are_rejected() {
+    let html = render(
+        json!({"docs": [{"token": "t/a", "name": "a", "content_type": "text/plain", "size": "10"}]}),
+        linked("docs"),
+    );
+    assert!(html.contains("Rejected file reference"));
+}
+
+#[test]
+fn display_names_keep_only_their_last_path_segment() {
+    let html = render(
+        json!({"docs": [file("t/a.txt", "../../etc/passwd", "text/plain", 10)]}),
+        linked("docs"),
+    );
+    assert!(html.contains(">passwd</span>"));
+    assert!(!html.contains("etc/passwd"));
+}
+
+#[test]
+fn every_shape_that_could_leave_the_upload_root_is_rejected() {
+    let html = render(
+        json!({"docs": [
+            file("uploads/../../etc/passwd", "note.txt", "text/plain", 10),
+            file("up\\loads/note.txt", "note.txt", "text/plain", 10),
+            file("~/.ssh/id_rsa", "note.txt", "text/plain", 10),
+            file("uploads/%2Fetc/passwd", "note.txt", "text/plain", 10),
+            file("uploads//note.txt", "note.txt", "text/plain", 10),
+        ]}),
+        linked("docs").openable().downloadable(),
+    );
+    assert_eq!(html.matches("kxed-file-rejected").count(), 5, "{html}");
+    assert!(!html.contains("href="), "{html}");
+    assert!(!html.contains("passwd"), "{html}");
+    assert!(!html.contains("id_rsa"), "{html}");
+    assert!(!html.contains("uploads"), "{html}");
+}
+
+#[test]
+fn a_missing_name_or_a_malformed_type_fails_the_same_way_as_a_bad_path() {
+    let html = render(
+        json!({"docs": [
+            {"token": "t/a.txt", "name": "", "content_type": "text/plain", "size": 10},
+            file("t/b.txt", "b.txt", "text/plain; charset=utf-8", 10),
+            file("t/c.txt", "c.txt", "text/plain/extra", 10),
+            "t/d.txt",
+        ]}),
+        linked("docs").openable(),
+    );
+    assert_eq!(html.matches("kxed-file-rejected").count(), 4, "{html}");
+    assert_eq!(html.matches("Rejected file reference").count(), 4, "{html}");
+    assert!(!html.contains("href="), "{html}");
+}
+
+#[test]
+fn a_single_file_field_never_looks_past_the_first_entry() {
+    let html = render(
+        json!({"avatar": [
+            file("a/1.png", "1.png", "image/png", 1024),
+            file("../../etc/passwd", "passwd", "text/plain", 10),
+        ]}),
+        FileUpload::make("avatar")
+            .openable()
+            .file_url(|ctx: &ClosureCtx| {
+                let token = ctx.get("token").and_then(Value::as_str).unwrap_or_default();
+                format!("/files/{token}")
+            }),
+    );
+    assert_eq!(
+        html.matches("class=\"kxed-file-item\"").count(),
+        1,
+        "{html}"
+    );
+    assert!(!html.contains("kxed-file-rejected"), "{html}");
+    assert!(html.contains("href=\"/files/a/1.png\""), "{html}");
+}

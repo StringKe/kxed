@@ -62,7 +62,7 @@ kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memo
 | Result dispatch | `#[dispatch] async fn` | 在可执行进程完成函数并返回 typed result |
 | Event | `#[event]`、`emit()`、`#[on(T)]` | 每个活进程的订阅者各尝试执行一次 |
 | Resident | `#[resident]`、`ResidentRef::call/call_until/notify/stop` | 每个实体全局至多单 owner，调用严格串行，激活从业务存储重建 |
-| Livewire | `LivewirePlugin`、`LiveComponent`、`page` | 声明式服务端 UI，集群下 Pinned 归址透明代理与 store 快照重挂恢复 |
+| Livewire | `LivewirePlugin`、`LiveComponent`、`page` | 声明式服务端 UI 与 admin 面板骨架，集群下 Pinned 归址透明代理与 store 快照重挂恢复 |
 | 连接通知 | `push(uid, event)`、`broadcast(topic, event)` | 定位连接所在进程后写入客户端 queue |
 
 Task、result dispatch、Event 和客户端通知是不同生命周期。Task 不是持久队列；需要持久接纳、retry 或故障恢复时，业务先写 durable outbox，并以业务键保证幂等。
@@ -102,7 +102,7 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain
 | `redis*` | `kxed::plugins::redis` | `RedisPlugin` | Fred pool、timeout、reconnect、TLS/Sentinel/replica feature |
 | `seaorm-*` | `kxed::plugins::seaorm` | `SeaOrmPlugin` | SeaORM pool、startup/health probe、graceful close |
 | `livewire` | `kxed::plugins::livewire` | `LivewirePlugin` | SDUI 组件 runtime、实时 morph、Pinned 归址透明代理与重挂恢复 |
-| `livewire-sdui` | `kxed::plugins::livewire::sdui` | 同上 | 在 `livewire` 之上追加 schema 层：字段、校验规则、提交面、布局、动作、表格、只读详情、仪表盘与主题槽位 |
+| `livewire-sdui` | `kxed::plugins::livewire::sdui` | 同上 | 在 `livewire` 之上追加 schema 层：字段与三个编辑器、校验规则、提交面、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与认证表单、主题槽位 |
 
 HTTP plugin 按固定阶段组合一次：`Security -> Session -> Authentication -> Authorization -> ApplicationHooks`。注册冲突在启动期失败，不在每个请求上查 plugin registry。`RequestContext` 以共享 state 携带 request id、deadline、cancellation 和一次性设置的 `Identity`。当前认证面是 JWT 与 password verification，当前授权面是 Casbin domain RBAC；文档不宣称 CSRF 或 OIDC 流程。
 
@@ -251,5 +251,5 @@ KXED_N=10 ./target/release/kxed-orchestrator
 - [`docs/BENCH.md`](docs/BENCH.md)：容量预算、性能门槛和证据；
 - [`docs/LAYOUT.md`](docs/LAYOUT.md)：仓库所有权和依赖方向；
 - [`docs/RESIDENT.md`](docs/RESIDENT.md)：有状态实体的放置、quorum、接管门控和容错边界；
-- [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)：Server-Driven UI framework 的所有权、wire protocol、容量和多进程边界；
+- [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)：Server-Driven UI framework 的所有权、资产交付、Panel 与 Resource 契约、wire protocol、容量和多进程边界；
 - [`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md)：Fabric 传输边界和验证。

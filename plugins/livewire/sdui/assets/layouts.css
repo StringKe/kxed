@@ -1,0 +1,177 @@
+/* 布局组件的补充样式。基础形态在 engine 的 components.css、collections.css 与
+   slots.css 里；这里只写分节的紧凑与侧栏形态、<details> 折叠壳、页签链接、
+   向导步骤条与熔接控件组的控件层选择器。断点复用 layout.css 的 30rem / 48rem / 64rem。 */
+
+.kxed-section.kxed-section-compact {
+  gap: 0.65rem;
+  padding: 0.75rem 0.85rem;
+}
+
+.kxed-section-compact > .kxed-section-header,
+.kxed-section-compact > .kxed-section-toggle {
+  font-size: 0.9375rem;
+}
+
+.kxed-section-compact > .kxed-section-body {
+  gap: 0.6rem;
+}
+
+/* 侧栏形态：标题与说明占左列，正文占右列。窄容器放不下两列时回到上下堆叠。 */
+@media (min-width: 48rem) {
+  .kxed-section-aside {
+    align-items: start;
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr);
+  }
+}
+
+/* <details> 保持默认的 block 盒。把它改成 grid 或 flex 会让部分浏览器不再隐藏
+   收起时的内容，折叠因此失效；间距改由内部盒自己承担。
+   选择器带上元素名，取值因此不依赖本表与 components.css 的加载先后。 */
+details.kxed-section-collapsible {
+  display: block;
+}
+
+.kxed-section-collapsible > .kxed-section-body {
+  display: grid;
+  gap: 0.9rem;
+  margin-block-start: 1rem;
+}
+
+.kxed-section-toggle {
+  cursor: pointer;
+  list-style: none;
+}
+
+.kxed-section-toggle::-webkit-details-marker {
+  display: none;
+}
+
+/* 自绘三角：原生 marker 在 grid 布局的 summary 上位置不可控。 */
+.kxed-section-toggle::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.4rem;
+  inset-inline-end: 0;
+  border: 0.3rem solid transparent;
+  border-block-start-color: currentcolor;
+  opacity: 0.55;
+  transition: transform 120ms ease;
+}
+
+.kxed-section-collapsible > .kxed-section-toggle {
+  position: relative;
+  padding-inline-end: 1.25rem;
+}
+
+.kxed-section-collapsible[open] > .kxed-section-toggle::after {
+  transform: rotate(180deg);
+}
+
+.kxed-section-toggle:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 2px;
+}
+
+/* 页签链接与页签按钮共用 .kxed-tab，链接另需去掉下划线并对齐按钮的行内盒。 */
+a.kxed-tab-link {
+  display: inline-block;
+  color: var(--kxed-muted);
+  text-decoration: none;
+}
+
+a.kxed-tab-link[aria-selected="true"] {
+  color: var(--kxed-primary);
+}
+
+.kxed-wizard-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  padding: 0.45rem 0.65rem;
+  background: transparent;
+  color: var(--kxed-muted);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.kxed-wizard-step[aria-current="step"] {
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+}
+
+.kxed-wizard-step-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--kxed-subtle);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.kxed-wizard-step[aria-current="step"] .kxed-wizard-step-icon {
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-wizard-step-text {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.kxed-wizard-step-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.kxed-wizard-step-description {
+  color: var(--kxed-muted);
+  font-size: 0.75rem;
+}
+
+.kxed-wizard-errors {
+  display: grid;
+  gap: 0.25rem;
+  border: 1px solid var(--kxed-danger);
+  border-radius: var(--kxed-radius);
+  padding: 0.6rem 0.75rem;
+}
+
+.kxed-wizard-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+/* 熔接：边框与圆角都长在 .kxed-input-wrap 上，子字段外壳本身没有边框，
+   因此熔接选择器必须落到控件层，只留整组外缘的圆角。 */
+.kxed-fused-group > * {
+  flex: 1 1 auto;
+}
+
+.kxed-fused-group .kxed-input-wrap {
+  border-radius: 0;
+}
+
+.kxed-fused-group > :first-child .kxed-input-wrap {
+  border-start-start-radius: var(--kxed-radius);
+  border-end-start-radius: var(--kxed-radius);
+}
+
+.kxed-fused-group > :last-child .kxed-input-wrap {
+  border-start-end-radius: var(--kxed-radius);
+  border-end-end-radius: var(--kxed-radius);
+}
+
+/* 焦点环画在边框外侧，被后一个控件盖住就看不见了，聚焦时抬到同级之上。 */
+.kxed-fused-group .kxed-input-wrap:focus-within {
+  position: relative;
+  z-index: 1;
+}

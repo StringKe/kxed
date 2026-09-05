@@ -189,7 +189,11 @@ async fn local_render(
     headers: &HeaderMap,
 ) -> Response {
     match session_cookie::mount(runtime.as_ref(), path, query, viewer(identity), headers).await {
-        Ok(mounted) => match layout.document(path, &mounted).to_html() {
+        // 组件没声明 title 时沿用请求路径：既有页面的 <title> 因此不变。
+        Ok(mounted) => match layout
+            .document(mounted.chrome.title_or(path), &mounted)
+            .to_html()
+        {
             Ok(html) => match runtime.check_document_html(&html) {
                 Ok(()) => session_cookie::page_response(html, &mounted.session),
                 Err(error) => {

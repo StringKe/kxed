@@ -2,6 +2,11 @@ use crate::{elements::validate_name, escape_attribute, escape_text, Html, HtmlHt
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
+#[cfg(test)]
+mod tests;
+mod theme;
+pub use theme::{THEME_ATTRIBUTE, THEME_STORAGE_KEY};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HeadTag {
     Meta(BTreeMap<String, String>),
@@ -129,10 +134,22 @@ pub struct Document {
     pub html: HtmlHtml,
     pub title: String,
     pub head: Vec<HeadTag>,
+    /// `<body>` 自身的属性。深色模式辅助 class 与逐页 class 都写在这里，
+    /// 而不是塞进某个 slot：slot 是 body 的子元素，改不了 body 本身。
+    pub body_attributes: BTreeMap<String, String>,
     pub body: Vec<Slot>,
 }
 
 impl Document {
+    /// Livewire 挂载点，`validate` 唯一强制存在的 slot。
+    pub const MAIN_SLOT: &'static str = "main";
+
+    /// chrome slot 名。它们可选，缺席时页面就是一块裸内容；
+    /// 存在时按这里的名字定位，Panel 层与 Layout 因此不用各写一套字符串。
+    pub const SIDEBAR_SLOT: &'static str = "sidebar";
+    pub const TOPBAR_SLOT: &'static str = "topbar";
+    pub const BREADCRUMB_SLOT: &'static str = "breadcrumb";
+
     pub fn to_html(&self) -> Result<String, DocumentError> {
         self.validate()?;
         let mut output = String::from("<!doctype html>");
@@ -143,7 +160,10 @@ impl Document {
         for tag in &self.head {
             tag.write(&mut output);
         }
-        output.push_str("</head><body>");
+        theme::bootstrap_tag().write(&mut output);
+        output.push_str("</head><body");
+        write_attributes(&mut output, &self.body_attributes);
+        output.push('>');
         for slot in &self.body {
             slot.write(&mut output);
         }
@@ -151,7 +171,38 @@ impl Document {
         Ok(output)
     }
 
+    pub fn slot(&self, name: &str) -> Option<&Slot> {
+        self.body.iter().find(|slot| slot.name == name)
+    }
+
+    pub fn slot_mut(&mut self, name: &str) -> Option<&mut Slot> {
+        self.body.iter_mut().find(|slot| slot.name == name)
+    }
+
+    /// 同名替换，否则插到 `before` 之前；`before` 不存在就追加到末尾。
+    /// chrome 要排在 `main` 前面才有正确的阅读顺序与 tab 顺序。
+    pub fn put_slot_before(&mut self, before: &str, slot: Slot) {
+        let name = slot.name.clone();
+        if let Some(existing) = self.slot_mut(&name) {
+            *existing = slot;
+            return;
+        }
+        match self
+            .body
+            .iter()
+            .position(|candidate| candidate.name == before)
+        {
+            Some(index) => self.body.insert(index, slot),
+            None => self.body.push(slot),
+        }
+    }
+
+    pub fn set_body_attribute(&mut self, name: impl Into<String>, value: impl Into<String>) {
+        self.body_attributes.insert(name.into(), value.into());
+    }
+
     fn validate(&self) -> Result<(), DocumentError> {
+        validate_attributes(&self.body_attributes)?;
         for tag in &self.head {
             if let Some(attributes) = match tag {
                 HeadTag::Meta(attributes) | HeadTag::Link(attributes) => Some(attributes),
@@ -161,14 +212,22 @@ impl Document {
                 validate_attributes(attributes)?;
             }
         }
-        for slot in &self.body {
+        for (index, slot) in self.body.iter().enumerate() {
             validate_name(&slot.tag).map_err(|_| DocumentError::InvalidTag(slot.tag.clone()))?;
             validate_attributes(&slot.attributes)?;
+            // 重名 slot 让按名定位变成「随便命中一个」，两个 main 更会渲染出两个
+            // 挂载点、两份 data-livewire-page，浏览器 runtime 随即挂到错的那个上。
+            if self.body[..index]
+                .iter()
+                .any(|prior| prior.name == slot.name)
+            {
+                return Err(DocumentError::DuplicateSlot(slot.name.clone()));
+            }
         }
         let main = self
             .body
             .iter()
-            .find(|slot| slot.name == "main")
+            .find(|slot| slot.name == Self::MAIN_SLOT)
             .ok_or(DocumentError::MissingMain)?;
         for name in [
             "data-livewire-page",
@@ -191,6 +250,7 @@ pub enum DocumentError {
     MissingMainAttribute(&'static str),
     InvalidTag(String),
     InvalidAttribute(String),
+    DuplicateSlot(String),
 }
 
 impl Display for DocumentError {

@@ -1,0 +1,135 @@
+/* 月历模式的样式契约：.kxed-date-picker 包住 .kxed-input-wrap 与 .kxed-calendar 两个兄弟节点。
+   面板绝对定位挂在容器下方，因此月历不能放进 .kxed-input-wrap，那一层会裁掉溢出内容。
+   原生模式不用这份样式，它完全走字段外壳。 */
+
+.kxed-date-picker {
+  position: relative;
+  display: block;
+}
+
+.kxed-date-picker > .kxed-input-wrap {
+  width: 100%;
+}
+
+.kxed-date-trigger {
+  flex: none;
+  border: 0;
+  border-inline-start: 1px solid var(--kxed-border);
+  padding: 0 0.75rem;
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.kxed-date-trigger:hover {
+  background: color-mix(in srgb, var(--kxed-primary) 12%, var(--kxed-subtle));
+}
+
+.kxed-date-trigger:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: -2px;
+}
+
+.kxed-calendar {
+  position: absolute;
+  z-index: 30;
+  inset-inline-start: 0;
+  inset-block-start: calc(100% + 0.25rem);
+  min-width: 17rem;
+  padding: 0.6rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow);
+}
+
+.kxed-calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-block-end: 0.5rem;
+}
+
+.kxed-calendar-title {
+  flex: 1;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.kxed-calendar-nav {
+  max-width: 6rem;
+  overflow: hidden;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.2rem 0.45rem;
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.kxed-calendar-nav:hover {
+  color: var(--kxed-text);
+  background: color-mix(in srgb, var(--kxed-primary) 12%, var(--kxed-subtle));
+}
+
+.kxed-calendar-grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.kxed-calendar-weekday {
+  padding-block-end: 0.3rem;
+  color: var(--kxed-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.kxed-calendar-cell {
+  padding: 1px;
+  text-align: center;
+}
+
+.kxed-calendar-day {
+  display: block;
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  padding: 0.3rem 0;
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.kxed-calendar-day:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--kxed-primary) 14%, transparent);
+}
+
+.kxed-calendar-day:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 1px;
+}
+
+.kxed-calendar-day[aria-selected="true"] {
+  border-color: var(--kxed-primary);
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+  font-weight: 600;
+}
+
+.kxed-calendar-day:disabled {
+  color: var(--kxed-muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}

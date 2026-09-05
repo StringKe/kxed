@@ -81,8 +81,8 @@ plugins/                   optional facade feature 选入的官方 integration p
   security/                headers、CORS、body limit、timeout、rate limit
   session/                 Tower Sessions memory 或 Redis store
   livewire/                Server-Driven UI framework
-    engine/                组件 runtime、HTML 构建、wire protocol、morph、browser runtime
-    sdui/                  schema、字段、布局、动作、表格、详情、仪表盘、主题
+    engine/                组件 runtime、HTML 构建、wire protocol、morph、资产三层解析、browser runtime
+    sdui/                  schema、字段、布局、动作、表格、详情、仪表盘、通知、面板与导航、Resource 契约、账户域、主题
 
 examples/                  可运行普通 backend
   hello/                   最小 HTTP application
@@ -293,8 +293,8 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。共同的 admissi
 | `plugins/cache` | `cache` | `kxed::plugins::cache` | Moka |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | `kxed::plugins::seaorm` | SeaORM |
-| `plugins/livewire/engine` | `livewire` | `kxed::plugins::livewire` | SDUI 组件 runtime（`kxed-livewire`） |
-| `plugins/livewire/sdui` | `livewire-sdui` | `kxed::plugins::livewire::sdui` | SDUI schema 层（`kxed-livewire-sdui`）：字段与通用层、校验规则与提交面、布局、动作、表格、只读详情、仪表盘、主题 |
+| `plugins/livewire/engine` | `livewire` | `kxed::plugins::livewire` | SDUI 组件 runtime（`kxed-livewire`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析、browser runtime |
+| `plugins/livewire/sdui` | `livewire-sdui` | `kxed::plugins::livewire::sdui` | SDUI schema 层（`kxed-livewire-sdui`）：字段与通用层、三个编辑器字段、校验规则与提交面、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与认证表单、主题 |
 
 `plugins/livewire` 不是 integration plugin：它是 Server-Driven UI framework，由 `kxed-livewire`（组件 runtime）与 `kxed-livewire-sdui`（schema 层）两个可独立依赖的 package 组成，都不依赖 facade `kxed`，也不访问 Fabric。
 

@@ -209,6 +209,7 @@ impl LivewireRuntime {
                 known_sensitive: &mut sensitive,
             },
         );
+        let chrome = crate::PageChrome::capture(component.as_ref());
         let mut assets = crate::Assets::default()
             .styles(component.styles())
             .scripts(component.scripts());
@@ -297,6 +298,7 @@ impl LivewireRuntime {
             html,
             topics,
             assets: downgraded.unwrap_or(assets),
+            chrome,
         })
     }
 }

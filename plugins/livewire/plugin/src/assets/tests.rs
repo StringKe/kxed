@@ -1,0 +1,217 @@
+//! `livewire.assets` 从配置到渲染出的 URL 的端到端合同。
+
+use super::install;
+use crate::config::LivewireSection;
+use kxed_core::ConfigLoader;
+use kxed_livewire::{content_hash, AssetSource, Assets, Html, Layout, MountedPage, Style};
+use serde_json::json;
+use std::path::{Path, PathBuf};
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(name: &str) -> Self {
+        static SEQUENCE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let unique = SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "kxed-livewire-{name}-{}-{unique}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+
+    fn text(&self) -> &str {
+        self.0.to_str().expect("utf-8 temp path")
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn settings(overrides: &[(&str, &str)]) -> std::sync::Arc<LivewireSection> {
+    let mut loader = ConfigLoader::testing();
+    for (path, value) in overrides {
+        loader = loader.with_override(path, json!(value)).expect("override");
+    }
+    loader
+        .load()
+        .expect("config load")
+        .section::<LivewireSection>()
+        .expect("livewire section")
+}
+
+fn mounted() -> MountedPage {
+    mounted_with(Assets::default())
+}
+
+/// 渲染期由组件带进来的资产。它们没有参与启动期的导出，引用前缀因此必须与 Layout 自己的分开。
+fn mounted_with(assets: Assets) -> MountedPage {
+    MountedPage {
+        page: "page".to_string(),
+        connection: "connection".to_string(),
+        csrf: "csrf".to_string(),
+        session: "session".to_string(),
+        revision: 1,
+        html: Html::trusted("<div>body</div>"),
+        topics: Vec::new(),
+        assets,
+        chrome: kxed_livewire::PageChrome::default(),
+    }
+}
+
+/// 三层按 local -> publish -> base_url 的顺序生效，导出的必须是覆盖后的内容，
+/// 页面引用的必须是同一个重算出来的 hash。
+#[test]
+fn install_resolves_local_override_publish_and_base_url_as_one_pipeline() {
+    let local = TempDir::new("local");
+    let published = TempDir::new("published");
+    std::fs::write(local.path().join("livewire.css"), ".ops{}").expect("theme file");
+    let section = settings(&[
+        ("livewire.assets.local_dir", local.text()),
+        ("livewire.assets.publish_dir", published.text()),
+        ("livewire.assets.base_url", "https://cdn.test/kxed"),
+    ]);
+    let mut layout = Layout::new();
+
+    install(&mut layout, section.assets()).expect("install");
+
+    let hash = format!("{:016x}", content_hash(".ops{}"));
+    assert_eq!(layout.file(&format!("{hash}/livewire.css")), Some(".ops{}"));
+    assert_eq!(
+        std::fs::read_to_string(published.path().join(&hash).join("livewire.css"))
+            .expect("published file"),
+        ".ops{}"
+    );
+    let html = layout.document("install", &mounted()).to_html().unwrap();
+    assert!(
+        html.contains(&format!("https://cdn.test/kxed/{hash}/livewire.css")),
+        "{html}"
+    );
+    assert!(!html.contains("/_livewire/assets/"), "{html}");
+}
+
+/// 未配置时行为与今天一致：仍然内嵌那一份，仍然走 endpoint 路由。
+#[test]
+fn install_without_configuration_keeps_the_binary_assets_on_the_endpoint_route() {
+    let section = settings(&[]);
+    let mut layout = Layout::new();
+
+    install(&mut layout, section.assets()).expect("install");
+
+    let html = layout.document("install", &mounted()).to_html().unwrap();
+    assert!(html.contains("/_livewire/assets/"), "{html}");
+    assert!(!html.contains("https://cdn.test/"), "{html}");
+}
+
+#[test]
+fn install_fails_closed_when_a_configured_directory_is_unusable() {
+    let root = TempDir::new("unusable");
+    let absent = root.path().join("absent");
+    let absent = absent.to_str().expect("utf-8 temp path");
+
+    let local = settings(&[("livewire.assets.local_dir", absent)]);
+    let error = install(&mut Layout::new(), local.assets()).expect_err("missing local dir");
+    assert!(error.contains("livewire.assets.local_dir"), "{error}");
+
+    let publish = settings(&[("livewire.assets.publish_dir", absent)]);
+    let error = install(&mut Layout::new(), publish.assets()).expect_err("missing publish dir");
+    assert!(error.contains("livewire.assets.publish_dir"), "{error}");
+}
+
+/// base_url 只改写 Layout 自己注册并导出的那些资产。组件在渲染期带进来的没有被导出到
+/// publish_dir，改了前缀就会在静态服务上 404，必须继续走 `/_livewire/assets/` fallback。
+#[test]
+fn the_base_url_never_rewrites_assets_that_were_not_exported() {
+    let published = TempDir::new("scoped");
+    let section = settings(&[
+        ("livewire.assets.publish_dir", published.text()),
+        ("livewire.assets.base_url", "https://cdn.test/kxed"),
+    ]);
+    let mut layout = Layout::new();
+    install(&mut layout, section.assets()).expect("install");
+
+    let component = Assets::default().styles([Style {
+        source: AssetSource::File {
+            logical_path: "assets/plugin-widget.css",
+            content: ".plugin-widget{}",
+        },
+    }]);
+    let html = layout
+        .document("scoped", &mounted_with(component))
+        .to_html()
+        .unwrap();
+
+    let widget = format!("{:016x}", content_hash(".plugin-widget{}"));
+    assert!(html.contains("https://cdn.test/kxed/"), "{html}");
+    assert!(
+        html.contains(&format!("/_livewire/assets/{widget}/plugin-widget.css")),
+        "{html}"
+    );
+    assert!(!html.contains(&format!("cdn.test/kxed/{widget}")), "{html}");
+    assert!(!published.path().join(widget.as_str()).exists());
+}
+
+/// 站内绝对路径同样是合法前缀：反向代理把 `/static` 指向导出目录就能接管资产，
+/// 页面因此不必换成跨域来源。
+#[test]
+fn a_site_absolute_base_url_keeps_the_assets_on_the_same_origin() {
+    let section = settings(&[("livewire.assets.base_url", "/static/kxed/")]);
+    let mut layout = Layout::new();
+
+    install(&mut layout, section.assets()).expect("install");
+
+    let html = layout.document("static", &mounted()).to_html().unwrap();
+    assert!(html.contains("href=\"/static/kxed/"), "{html}");
+    assert!(html.contains("src=\"/static/kxed/"), "{html}");
+    assert!(!html.contains("/_livewire/assets/"), "{html}");
+}
+
+/// 前缀最终写进 HTML 属性，也决定浏览器去哪台机器取资产：写错的取值必须在 section
+/// 解析阶段就失败，而不是等到页面渲染出一个指向别处的 `<script src>`。
+#[test]
+fn an_unusable_base_url_is_rejected_when_the_section_is_read() {
+    for value in [
+        "javascript:alert(1)",
+        "//cdn.test/kxed",
+        "ftp://cdn.test/kxed",
+        "https://cdn.test/kxed?v=1",
+        "https://cdn.test/kxed#top",
+        "/static/../etc",
+        "https:// cdn.test",
+        "https://cdn.test/\"onload=x",
+        "https://",
+    ] {
+        let message = section_error("livewire.assets.base_url", value);
+        assert!(message.contains("assets.base_url"), "{value}: {message}");
+    }
+}
+
+/// 目录键的首尾空白只会来自误拷贝。留到 open 阶段报错，运维读到的是一个带空格的
+/// 路径找不到，而不是「这个配置项写错了」。
+#[test]
+fn a_directory_with_surrounding_whitespace_is_rejected_before_it_is_opened() {
+    for key in ["livewire.assets.local_dir", "livewire.assets.publish_dir"] {
+        let message = section_error(key, " /srv/kxed/assets ");
+        assert!(message.contains("surrounding whitespace"), "{message}");
+    }
+}
+
+fn section_error(path: &str, value: &str) -> String {
+    ConfigLoader::testing()
+        .with_override(path, json!(value))
+        .expect("override")
+        .load()
+        .expect("config load")
+        .section::<LivewireSection>()
+        .expect_err("the section is rejected")
+        .to_string()
+}

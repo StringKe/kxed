@@ -1,0 +1,151 @@
+//! 月历排版需要的公历算术：闰年、月长、星期与月份平移。
+//! 全部是整数运算且不涉及时区，因此月历模式不引入日期库。
+
+/// 不含时刻与时区的公历日期。它只服务月历排版，不是字段值的类型：字段值仍是裸字符串。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct CivilDate {
+    pub(super) year: i32,
+    pub(super) month: u32,
+    pub(super) day: u32,
+}
+
+impl CivilDate {
+    /// 解析 `YYYY-MM-DD`，允许 `T` 或空格后跟时刻段。日期不合法时返回 `None`，
+    /// 因此被篡改的 store 值不会渲染出越界的日格。
+    pub(super) fn parse(text: &str) -> Option<Self> {
+        let date = text.split(['T', ' ']).next()?;
+        let mut parts = date.split('-');
+        let year = parts.next()?.parse().ok()?;
+        let month = parts.next()?.parse().ok()?;
+        let day = parts.next()?.parse().ok()?;
+        if parts.next().is_some() {
+            return None;
+        }
+        Self::new(year, month, day)
+    }
+
+    pub(super) fn new(year: i32, month: u32, day: u32) -> Option<Self> {
+        let valid = (1..=9999).contains(&year)
+            && (1..=12).contains(&month)
+            && day >= 1
+            && day <= days_in_month(year, month);
+        valid.then_some(Self { year, month, day })
+    }
+
+    pub(super) fn iso(self) -> String {
+        format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+
+    /// 星期几，0 表示周日。Sakamoto 算法只对公元后年份成立，`new` 已把年份限制在 1..=9999。
+    pub(super) fn weekday(self) -> u32 {
+        const SHIFT: [i32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+        let year = if self.month < 3 {
+            self.year - 1
+        } else {
+            self.year
+        };
+        let index = year + year / 4 - year / 100
+            + year / 400
+            + SHIFT[(self.month - 1) as usize]
+            + self.day as i32;
+        index.rem_euclid(7) as u32
+    }
+}
+
+/// 月历当前显示的年月。翻月只在这个类型上做加减，日期本身不参与。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct CivilMonth {
+    pub(super) year: i32,
+    pub(super) month: u32,
+}
+
+impl CivilMonth {
+    /// 解析 `YYYY-MM`，多余的日与时刻段会被忽略，因此完整日期字符串也能直接落月。
+    pub(super) fn parse(text: &str) -> Option<Self> {
+        let head = text.split(['T', ' ']).next()?;
+        let mut parts = head.split('-');
+        let year = parts.next()?.parse().ok()?;
+        let month = parts.next()?.parse().ok()?;
+        Self::new(year, month)
+    }
+
+    pub(super) fn new(year: i32, month: u32) -> Option<Self> {
+        let valid = (1..=9999).contains(&year) && (1..=12).contains(&month);
+        valid.then_some(Self { year, month })
+    }
+
+    pub(super) fn of(date: CivilDate) -> Self {
+        Self {
+            year: date.year,
+            month: date.month,
+        }
+    }
+
+    pub(super) fn iso(self) -> String {
+        format!("{:04}-{:02}", self.year, self.month)
+    }
+
+    pub(super) fn length(self) -> u32 {
+        days_in_month(self.year, self.month)
+    }
+
+    pub(super) fn day(self, day: u32) -> Option<CivilDate> {
+        CivilDate::new(self.year, self.month, day)
+    }
+
+    /// 平移若干个月，越界时停在可表示范围的端点，翻月按钮因此永远指向一个合法月份。
+    pub(super) fn shift(self, delta: i32) -> Self {
+        let ordinal = self.year * 12 + self.month as i32 - 1 + delta;
+        let ordinal = ordinal.clamp(12, 9999 * 12 + 11);
+        Self {
+            year: ordinal.div_euclid(12),
+            month: ordinal.rem_euclid(12) as u32 + 1,
+        }
+    }
+}
+
+pub(super) fn is_leap(year: i32) -> bool {
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+pub(super) fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap(year) => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+/// 字段值与 `default_focused_date` 都缺席时的兜底月份。框架没有时钟合同，
+/// 这里只读 UTC 当天；需要固定月份的页面显式声明 `default_focused_date`。
+pub(super) fn today_utc() -> CivilDate {
+    let days = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| (elapsed.as_secs() / 86_400) as i64)
+        .unwrap_or(0);
+    from_epoch_days(days)
+}
+
+/// Howard Hinnant 的 civil_from_days：把 1970-01-01 起的天数还原成公历日期。
+fn from_epoch_days(days: i64) -> CivilDate {
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let day_of_era = shifted - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    CivilDate {
+        year: (year_of_era + era * 400 + i64::from(month <= 2)) as i32,
+        month: month as u32,
+        day: day as u32,
+    }
+}

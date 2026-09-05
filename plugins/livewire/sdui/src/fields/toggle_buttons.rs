@@ -1,9 +1,13 @@
+use super::choice::{
+    apply_grid, boolean_value, choice_style, GridDirection, OptionGrid, FALSE_VALUE, TRUE_VALUE,
+};
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    Closure, ClosureCtx, Color, ElementKind, IntoClosure,
 };
 use crate::{Html, HtmlDiv, HtmlInput, HtmlLabel, HtmlSpan, ToHtml};
+use std::collections::BTreeMap;
 
 pub struct ToggleButtonOption {
     value: Closure<String>,
@@ -36,16 +40,32 @@ pub struct ToggleButtons {
     values: Closure<Vec<String>>,
     options: Vec<ToggleButtonOption>,
     multiple: Closure<bool>,
+    colors: BTreeMap<String, Color>,
+    icons: BTreeMap<String, Closure<Html>>,
+    tooltips: BTreeMap<String, Closure<String>>,
+    hidden_button_labels: Closure<bool>,
+    grouped: Closure<bool>,
+    grid: OptionGrid,
+    boolean: bool,
 }
 
 impl ToggleButtons {
     pub fn make(name: impl IntoClosure<String>) -> Self {
+        let mut field = Field::new(name, ElementKind::TOGGLE_BUTTONS);
+        field.assets = std::mem::take(&mut field.assets).styles([choice_style()]);
         Self {
-            field: Field::new(name, ElementKind::TOGGLE_BUTTONS),
+            field,
             value: None,
             values: Closure::value(Vec::new()),
             options: Vec::new(),
             multiple: Closure::value(false),
+            colors: BTreeMap::new(),
+            icons: BTreeMap::new(),
+            tooltips: BTreeMap::new(),
+            hidden_button_labels: Closure::value(false),
+            grouped: Closure::value(false),
+            grid: OptionGrid::default(),
+            boolean: false,
         }
     }
 
@@ -62,6 +82,99 @@ impl ToggleButtons {
     pub fn options(mut self, options: impl IntoIterator<Item = ToggleButtonOption>) -> Self {
         self.options.extend(options);
         self
+    }
+
+    /// 按选项值上色。语义 class 写在 `<label>` 上，选中态取角色变量，
+    /// 因此新增语义色不必改动本字段。
+    pub fn colors<K: Into<String>>(mut self, colors: impl IntoIterator<Item = (K, Color)>) -> Self {
+        self.colors.extend(
+            colors
+                .into_iter()
+                .map(|(value, color)| (value.into(), color)),
+        );
+        self
+    }
+
+    /// 按选项值配图标，排在文案之前，对辅助技术隐藏。
+    pub fn icons<K: Into<String>, V: IntoClosure<Html>>(
+        mut self,
+        icons: impl IntoIterator<Item = (K, V)>,
+    ) -> Self {
+        self.icons.extend(
+            icons
+                .into_iter()
+                .map(|(value, icon)| (value.into(), icon.into_closure())),
+        );
+        self
+    }
+
+    /// 按选项值配 title 提示。
+    pub fn tooltips<K: Into<String>, V: IntoClosure<String>>(
+        mut self,
+        tooltips: impl IntoIterator<Item = (K, V)>,
+    ) -> Self {
+        self.tooltips.extend(
+            tooltips
+                .into_iter()
+                .map(|(value, tooltip)| (value.into(), tooltip.into_closure())),
+        );
+        self
+    }
+
+    /// 只留图标：文案改成屏幕阅读器可见，因此按钮仍有可读名字。
+    pub fn hidden_button_labels(self) -> Self {
+        self.hidden_button_labels_if(true)
+    }
+
+    pub fn hidden_button_labels_if(mut self, hidden: impl IntoClosure<bool>) -> Self {
+        self.hidden_button_labels = hidden.into_closure();
+        self
+    }
+
+    /// 紧凑连排：按钮之间不留缝，只有两端保留圆角。
+    pub fn grouped(self) -> Self {
+        self.grouped_if(true)
+    }
+
+    pub fn grouped_if(mut self, grouped: impl IntoClosure<bool>) -> Self {
+        self.grouped = grouped.into_closure();
+        self
+    }
+
+    /// 选项分成几列排布。列数缺省时按 flex 自然折行，输出不带任何栅格属性。
+    pub fn columns(mut self, columns: impl IntoClosure<u16>) -> Self {
+        self.grid.set_columns(columns);
+        self
+    }
+
+    /// 多列时的填充顺序，默认逐行铺开。
+    pub fn grid_direction(mut self, direction: GridDirection) -> Self {
+        self.grid.set_direction(direction);
+        self
+    }
+
+    pub fn boolean(self) -> Self {
+        self.boolean_labels("Yes", "No")
+    }
+
+    /// 自定义真假两项文案的布尔选择。取值固定是 "1" 与 "0"，与 Radio、Toggle 同一组真值；
+    /// 配色只在作者没有指定该值的颜色时才补默认。
+    pub fn boolean_labels(
+        mut self,
+        true_label: impl IntoClosure<String>,
+        false_label: impl IntoClosure<String>,
+    ) -> Self {
+        self.boolean = true;
+        self.colors
+            .entry(TRUE_VALUE.to_string())
+            .or_insert(Color::Success);
+        self.colors
+            .entry(FALSE_VALUE.to_string())
+            .or_insert(Color::Danger);
+        self.options([
+            ToggleButtonOption::new(TRUE_VALUE, true_label),
+            ToggleButtonOption::new(FALSE_VALUE, false_label),
+        ])
     }
 
     pub fn multiple(self) -> Self {
@@ -81,16 +194,10 @@ impl ToggleButtons {
         let prepared = self.field.prepare(context);
         let ctx = prepared.ctx();
         let multiple = self.multiple.get(&ctx);
-        let selected = if multiple {
-            self.values.get(&ctx)
-        } else {
-            self.value
-                .as_ref()
-                .map(|value| vec![value.get(&ctx)])
-                .unwrap_or_default()
-        };
+        let selected = self.selected_values(&ctx, multiple);
         let prepared = prepared.with_state(selected.join(","));
         let ctx = prepared.ctx();
+        let hidden_labels = self.hidden_button_labels.get(&ctx);
         let mut options = Vec::with_capacity(self.options.len());
         for (index, option) in self.options.iter().enumerate() {
             let value = option.value.get(&ctx);
@@ -104,30 +211,80 @@ impl ToggleButtons {
             if multiple {
                 input = input.data("livewire-value", "array");
             }
-            if selected.iter().any(|selected| selected == &value) {
+            if selected.iter().any(|item| item == &value) {
                 input = input.checked();
             }
             if option.disabled.get(&ctx) {
                 input = input.disabled();
             }
-            options.push(
-                HtmlLabel::new()
-                    .class(ElementKind::TOGGLE_BUTTON.default_classes())
-                    .r#for(id)
-                    .data("livewire-key", format!("option:{}:{value}", prepared.name))
-                    .child(input)
-                    .child(HtmlSpan::new().child(Html::text(&option.label.get(&ctx))))
-                    .to_html(),
+            let mut item = HtmlLabel::new()
+                .class(ElementKind::TOGGLE_BUTTON.default_classes())
+                .r#for(id)
+                .data("livewire-key", format!("option:{}:{value}", prepared.name));
+            if let Some(color) = self.colors.get(&value) {
+                item = item.class(color.class());
+            }
+            if let Some(tooltip) = self.tooltips.get(&value) {
+                item = item.title(tooltip.get(&ctx));
+            }
+            let label = option.label.get(&ctx);
+            let content = self.content(&value, &label, hidden_labels, &ctx);
+            options.push(item.child(input).child(content).to_html());
+        }
+        let mut group = HtmlDiv::new().class(ElementKind::TOGGLE_BUTTONS.default_classes());
+        if self.grouped.get(&ctx) {
+            group = group.class(ElementKind::TOGGLE_BUTTONS_GROUPED.default_classes());
+        }
+        group = apply_grid(group, &self.grid, &ctx, self.options.len(), 0);
+        prepared.wrap(group.children(options).to_html(), FieldChrome::Group, None)
+    }
+
+    /// 已选值。布尔模式下 store 里的 true/false 字面量要归一成 "1"/"0"，
+    /// 否则与选项值比不上，被 Toggle 写过的字段就选不中。
+    fn selected_values(&self, ctx: &ClosureCtx<'_>, multiple: bool) -> Vec<String> {
+        let selected = if multiple {
+            self.values.get(ctx)
+        } else {
+            self.value
+                .as_ref()
+                .map(|value| vec![value.get(ctx)])
+                .unwrap_or_default()
+        };
+        if !self.boolean {
+            return selected;
+        }
+        selected
+            .iter()
+            .map(|value| boolean_value(value.as_str()))
+            .collect()
+    }
+
+    /// 选中态样式依赖 `input:checked + span` 这条兄弟选择器，因此文案与图标
+    /// 必须裹在紧跟 input 的同一个 span 里。
+    fn content(
+        &self,
+        value: &str,
+        label: &str,
+        hidden_labels: bool,
+        ctx: &ClosureCtx<'_>,
+    ) -> HtmlSpan {
+        let mut content = HtmlSpan::new();
+        if let Some(icon) = self.icons.get(value) {
+            content = content.child(
+                HtmlSpan::new()
+                    .class(ElementKind::TOGGLE_BUTTON_ICON.default_classes())
+                    .aria("hidden", "true")
+                    .child(icon.get(ctx)),
             );
         }
-        prepared.wrap(
-            HtmlDiv::new()
-                .class(ElementKind::TOGGLE_BUTTONS.default_classes())
-                .children(options)
-                .to_html(),
-            FieldChrome::Group,
-            None,
-        )
+        if hidden_labels {
+            return content.child(
+                HtmlSpan::new()
+                    .class("kxed-sr-only")
+                    .child(Html::text(label)),
+            );
+        }
+        content.child(Html::text(label))
     }
 }
 

@@ -1,12 +1,16 @@
+//! Group：不带任何 chrome 的分组容器，只负责把一组组件收进一个栅格单元并统一控制可见性。
+
+use super::span::{span_declarations, style_attribute};
 use crate::schema::{
-    field_api::component_asset_builders, Closure, ClosureCtx, ElementKind, IntoClosure, IntoSchema,
-    Schema, SchemaSource,
+    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
+    IntoSchema, Schema, SchemaSource,
 };
 use crate::{Assets, Html, HtmlDiv, ToHtml};
 
 pub struct Group {
     schema: SchemaSource,
     visible: Closure<bool>,
+    span: ColumnSpan,
     assets: Assets,
 }
 
@@ -15,11 +19,13 @@ impl Group {
         Self {
             schema: Schema::new().into_schema(),
             visible: Closure::value(true),
+            span: ColumnSpan::default(),
             assets: Assets::default(),
         }
     }
 
     component_asset_builders!(assets);
+    crate::layouts::layout_span_builders!(span);
 
     pub fn schema(mut self, schema: impl IntoSchema) -> Self {
         self.schema = schema.into_schema();
@@ -39,8 +45,11 @@ impl Group {
         if !self.visible.get(context) {
             return Html::default();
         }
-        HtmlDiv::new()
-            .class(ElementKind::GROUP.default_classes())
+        let mut group = HtmlDiv::new().class(ElementKind::GROUP.default_classes());
+        if let Some(style) = style_attribute(span_declarations(&self.span, context)) {
+            group = group.attr("style", style);
+        }
+        group
             .child(self.schema.get(context).render(context))
             .to_html()
             .with_assets(&self.assets)

@@ -106,16 +106,25 @@ impl HtmlAttributes {
         self
     }
 
+    /// 属性名在运行期才确定时的通用入口。命中具名槽位的属性写进那个槽位而不是 extra，
+    /// 否则同一个属性会被写出两次，浏览器只认第一次，morph 的属性 patch 也会跟着漂移。
     pub fn attr(mut self, name: impl Into<String>, value: impl Into<String>) -> Self {
         let name = name.into();
-        if name == "class" {
-            self.push_class(value);
-        } else {
-            assert!(
-                !is_named(&name),
-                "use the named HtmlAttributes method for {name}"
-            );
-            self.insert_extra(name, AttributeValue::Text(value.into()));
+        let value = value.into();
+        match name.as_str() {
+            "class" => self.push_class(value),
+            "id" => self.id = Some(value),
+            "title" => self.title = Some(value),
+            "lang" => self.lang = Some(value),
+            "dir" => self.dir = Some(value),
+            "inputmode" => self.inputmode = Some(value),
+            "role" => self.role = Some(value),
+            "hidden" => self.hidden = boolean_attribute(&value),
+            "autofocus" => self.autofocus = boolean_attribute(&value),
+            "inert" => self.inert = boolean_attribute(&value),
+            "spellcheck" => self.spellcheck = Some(boolean_attribute(&value)),
+            "tabindex" => self.tabindex = Some(value.parse().expect("tabindex must be an integer")),
+            _ => self.insert_extra(name, AttributeValue::Text(value)),
         }
         self
     }
@@ -266,20 +275,10 @@ pub(crate) fn validate_name(name: &str) -> Result<(), AttributeNameError> {
     }
 }
 
-fn is_named(name: &str) -> bool {
-    matches!(
-        name,
-        "id" | "title"
-            | "lang"
-            | "dir"
-            | "hidden"
-            | "autofocus"
-            | "inert"
-            | "tabindex"
-            | "spellcheck"
-            | "inputmode"
-            | "role"
-    )
+/// HTML 的 boolean 属性只看是否存在，唯一的关闭写法是显式取值 `false`，
+/// 与 `spellcheck` 这类枚举属性的取值一致。
+fn boolean_attribute(value: &str) -> bool {
+    !value.eq_ignore_ascii_case("false")
 }
 
 fn write_text(output: &mut String, name: &str, value: Option<&str>) {

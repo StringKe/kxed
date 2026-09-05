@@ -2,8 +2,18 @@ use crate::HeadTag;
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::collections::HashSet;
+use std::path::Path;
 
+mod dir;
+mod local;
+mod macros;
+mod publish;
 mod render;
+
+pub use dir::AssetDirError;
+pub use local::AssetOverrideReport;
+pub use publish::AssetPublishReport;
+pub(crate) use render::HeadUrls;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AssetSource {
@@ -213,7 +223,24 @@ impl Assets {
     }
 
     pub fn head_tags(&self, endpoint: &str) -> Vec<HeadTag> {
-        render::render_assets(endpoint, &self.styles, &self.scripts)
+        self.head_tags_with_base(&render::HeadUrls::for_endpoint(endpoint))
+    }
+
+    pub(crate) fn head_tags_with_base(&self, urls: &render::HeadUrls<'_>) -> Vec<HeadTag> {
+        render::render_assets(urls, &self.styles, &self.scripts)
+    }
+
+    /// 启动时读一次：命中的资产用磁盘内容重算 content hash，URL 随内容变化，
+    /// 静态服务才敢对它发 `immutable`。改了本地文件要重启进程，否则页面里写死的
+    /// hash 与后续资产请求会错位。
+    pub fn override_from_dir(&mut self, dir: &Path) -> Result<AssetOverrideReport, AssetDirError> {
+        local::apply(&mut self.styles, &mut self.scripts, dir)
+    }
+
+    /// 把当前生效的 File 资产导出到 `dir/<hash>/<public path>`，供反向代理或 CDN 直接服务。
+    /// 必须在 `override_from_dir` 之后调用，导出的才是本地覆盖后的那一份。
+    pub fn publish_to_dir(&self, dir: &Path) -> Result<AssetPublishReport, AssetDirError> {
+        publish::publish(&self.styles, &self.scripts, dir)
     }
 
     pub fn descriptors(&self) -> Vec<AssetDescriptor> {
@@ -259,59 +286,10 @@ pub fn content_hash(content: &str) -> u64 {
     std::hash::Hasher::finish(&hasher)
 }
 
-#[macro_export]
-macro_rules! style {
-    (file: $path:literal) => {
-        $crate::Style {
-            source: $crate::AssetSource::File {
-                logical_path: $path,
-                content: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $path)),
-            },
-        }
-    };
-    (inline: $content:literal) => {
-        $crate::Style {
-            source: $crate::AssetSource::Inline($content),
-        }
-    };
-    (remote: $url:literal) => {
-        $crate::Style {
-            source: $crate::AssetSource::Remote($url),
-        }
-    };
-}
-
-#[macro_export]
-macro_rules! script {
-    (file: $path:literal) => {
-        $crate::Script {
-            source: $crate::AssetSource::File {
-                logical_path: $path,
-                content: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $path)),
-            },
-            defer: true,
-            module: false,
-            order: $crate::ScriptOrder::Application,
-        }
-    };
-    (inline: $content:literal) => {
-        $crate::Script {
-            source: $crate::AssetSource::Inline($content),
-            defer: true,
-            module: false,
-            order: $crate::ScriptOrder::Application,
-        }
-    };
-    (remote: $url:literal) => {
-        $crate::Script {
-            source: $crate::AssetSource::Remote($url),
-            defer: true,
-            module: false,
-            order: $crate::ScriptOrder::Application,
-        }
-    };
-}
-
 #[cfg(test)]
 #[path = "asset/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "asset/delivery_tests.rs"]
+mod delivery_tests;

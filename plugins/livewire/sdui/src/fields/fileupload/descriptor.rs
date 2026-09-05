@@ -1,0 +1,208 @@
+//! 上传描述符的解析与防篡改判定。字段值是浏览器可写的 JSON，restore 通道同样能覆盖它，
+//! 因此渲染任何链接之前必须在服务端确认 token 的形状与签发前缀。判定 fail-closed：
+//! 只要有一项不成立就整条拒绝，绝不把可疑 token 拼进 href 或 src。
+
+use serde_json::Value;
+use std::sync::Arc;
+
+pub(super) const INVALID: &str = "Rejected file reference";
+pub(super) const TOO_LARGE: &str = "File is too large";
+pub(super) const TOO_SMALL: &str = "File is too small";
+pub(super) const UNSUPPORTED: &str = "Unsupported file type";
+
+/// 应用注入的 token 校验，例如验签。抽成别名是为了让持有它的结构保持可读的类型形状。
+pub(super) type TokenCheck = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
+/// 一条通过判定的上传描述符。字段与 runtime 的 `UploadedFile` 同形，
+/// 但只有 `entries` 判定通过才能构造出来，因此持有它就意味着 token 已经过形状校验。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct UploadedDescriptor {
+    token: String,
+    name: String,
+    content_type: String,
+    size: u64,
+}
+
+impl UploadedDescriptor {
+    pub(super) fn token(&self) -> &str {
+        &self.token
+    }
+
+    pub(super) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(super) fn content_type(&self) -> &str {
+        &self.content_type
+    }
+
+    pub(super) fn size(&self) -> u64 {
+        self.size
+    }
+
+    pub(super) fn is_image(&self) -> bool {
+        self.content_type.starts_with("image/")
+    }
+
+    /// URL 闭包的求值根，同时也是回写 store 时的规范形态：
+    /// 写回去的 name 是消毒过的短名，因此一次重排或删除就能洗掉被篡改的路径片段。
+    pub(super) fn record(&self) -> Value {
+        serde_json::json!({
+            "token": self.token,
+            "name": self.name,
+            "content_type": self.content_type,
+            "size": self.size,
+        })
+    }
+}
+
+/// 一条被拒绝的描述符只保留可显示的短名与静态原因，token 与原值一律不外泄。
+pub(super) enum FileEntry {
+    Accepted(UploadedDescriptor),
+    Rejected { name: String, reason: &'static str },
+}
+
+/// 本次渲染解析出的准入条件。`verify` 是应用自己的 token 签名校验，
+/// 它只能收紧判定，替代不了结构检查。
+#[derive(Clone, Default)]
+pub(super) struct FilePolicy {
+    pub(super) token_prefix: Option<String>,
+    pub(super) min_bytes: Option<u64>,
+    pub(super) max_bytes: Option<u64>,
+    pub(super) images_only: bool,
+    pub(super) verify: Option<TokenCheck>,
+}
+
+pub(super) fn entries(
+    value: Option<&Value>,
+    multiple: bool,
+    policy: &FilePolicy,
+) -> Vec<FileEntry> {
+    let items: Vec<&Value> = match value {
+        Some(Value::Array(items)) => items.iter().collect(),
+        Some(item) if item.is_object() => vec![item],
+        _ => Vec::new(),
+    };
+    let items = if multiple {
+        &items[..]
+    } else {
+        &items[..items.len().min(1)]
+    };
+    items.iter().map(|item| entry(item, policy)).collect()
+}
+
+fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
+    let Some(object) = item.as_object() else {
+        return rejected(String::new(), INVALID);
+    };
+    let token = object
+        .get("token")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let name = object
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let content_type = object
+        .get("content_type")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let label = display_name(name);
+    let Some(size) = object.get("size").and_then(Value::as_u64) else {
+        return rejected(label, INVALID);
+    };
+    if !safe_token(token) || name.is_empty() || !safe_content_type(content_type) {
+        return rejected(label, INVALID);
+    }
+    if policy
+        .token_prefix
+        .as_deref()
+        .is_some_and(|prefix| !token.starts_with(prefix))
+    {
+        return rejected(label, INVALID);
+    }
+    if policy.verify.as_ref().is_some_and(|verify| !verify(token)) {
+        return rejected(label, INVALID);
+    }
+    if policy.images_only && !content_type.starts_with("image/") {
+        return rejected(label, UNSUPPORTED);
+    }
+    if policy.max_bytes.is_some_and(|max| size > max) {
+        return rejected(label, TOO_LARGE);
+    }
+    if policy.min_bytes.is_some_and(|min| size < min) {
+        return rejected(label, TOO_SMALL);
+    }
+    FileEntry::Accepted(UploadedDescriptor {
+        token: token.to_string(),
+        name: label,
+        content_type: content_type.to_string(),
+        size,
+    })
+}
+
+fn rejected(name: String, reason: &'static str) -> FileEntry {
+    FileEntry::Rejected { name, reason }
+}
+
+/// token 必须是一条相对的、以斜杠分段的引用：越权读取都靠绝对路径、`..`、盘符、
+/// 反斜杠或 URL scheme 起手，这里把这几类形状一次性挡掉。
+pub(super) fn safe_token(token: &str) -> bool {
+    if token.is_empty() || token.len() > 4096 {
+        return false;
+    }
+    if token
+        .bytes()
+        .any(|byte| byte.is_ascii_control() || byte == b'\\')
+    {
+        return false;
+    }
+    if token.starts_with('/') || token.starts_with('~') || token.contains("://") {
+        return false;
+    }
+    if drive_prefixed(token) || percent_escaped(token) {
+        return false;
+    }
+    token
+        .split('/')
+        .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+}
+
+fn drive_prefixed(token: &str) -> bool {
+    let bytes = token.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+}
+
+/// 百分号转义会在下游解码后还原成 `..` 或分隔符，因此在这里就整体拒绝。
+fn percent_escaped(token: &str) -> bool {
+    let lowered = token.to_ascii_lowercase();
+    ["%2e", "%2f", "%5c", "%00"]
+        .iter()
+        .any(|escape| lowered.contains(escape))
+}
+
+fn safe_content_type(value: &str) -> bool {
+    if value.is_empty() {
+        return true;
+    }
+    value.len() <= 255
+        && value.bytes().all(|byte| byte.is_ascii_graphic())
+        && value.matches('/').count() == 1
+}
+
+/// 只留最后一段并去掉控制字符：文件名是纯展示与 download 属性的取值，
+/// 保留路径片段没有用处，却会把 `../` 一路带进下载文件名。
+fn display_name(name: &str) -> String {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    let cleaned: String = base
+        .chars()
+        .filter(|glyph| !glyph.is_control())
+        .take(255)
+        .collect();
+    let cleaned = cleaned.trim().to_string();
+    if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
+        "file".to_string()
+    } else {
+        cleaned
+    }
+}

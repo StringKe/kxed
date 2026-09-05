@@ -1,22 +1,20 @@
 //! 展示型列：文本、图标、图片与颜色。四种列都只读记录，内容一律经 `Html::text` 转义，
 //! 唯一的 trusted HTML 入口是 `TextColumn::html` 这个显式逃生口。
 
-use super::builders::{column_builders, column_link_builders};
+use super::builders::{column_builders, column_common_builders, column_link_builders};
 use super::chrome::Column;
 use super::prepared::PreparedColumn;
 use super::TableColumn;
 use crate::schema::{Closure, ElementKind, IntoClosure};
-use crate::value::{css_color, truncate};
+use crate::value::css_color;
 use crate::{Html, HtmlImg, HtmlSpan, ToHtml};
 
 /// 文本列。默认按 `cell_text` 规则文本化取值，`format_state_using` 覆盖这条规则。
+/// 截断、前后缀、图标与复制按钮是所有列共用的装饰，由 `column_builders!` 提供。
 pub struct TextColumn {
     column: Column,
     text: Option<Closure<String>>,
     html: Option<Closure<Html>>,
-    prefix: Option<Closure<String>>,
-    suffix: Option<Closure<String>>,
-    limit: Option<usize>,
     badge: bool,
 }
 
@@ -26,9 +24,6 @@ impl TextColumn {
             column: Column::new(name, ElementKind::TABLE_CELL),
             text: None,
             html: None,
-            prefix: None,
-            suffix: None,
-            limit: None,
             badge: false,
         }
     }
@@ -46,23 +41,7 @@ impl TextColumn {
         self
     }
 
-    pub fn prefix(mut self, prefix: impl IntoClosure<String>) -> Self {
-        self.prefix = Some(prefix.into_closure());
-        self
-    }
-
-    pub fn suffix(mut self, suffix: impl IntoClosure<String>) -> Self {
-        self.suffix = Some(suffix.into_closure());
-        self
-    }
-
-    /// 超过指定字符数后截断并补省略号。
-    pub fn limit(mut self, characters: usize) -> Self {
-        self.limit = Some(characters);
-        self
-    }
-
-    /// 用 `kxed-tag` 药丸样式渲染文本。
+    /// 用 `kxed-tag` 药丸样式渲染文本。按取值上色的药丸用 `BadgeColumn`。
     pub fn badge(mut self) -> Self {
         self.badge = true;
         self
@@ -76,21 +55,12 @@ impl TableColumn for TextColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
         if let Some(html) = &self.html {
-            return cell.linked(html.get(cell.ctx()));
+            return cell.decorated(html.get(cell.ctx()));
         }
-        let mut text = match &self.text {
-            Some(text) => text.get(cell.ctx()),
-            None => cell.text(),
+        let text = match &self.text {
+            Some(text) => cell.decorated_text(&text.get(cell.ctx())),
+            None => cell.display_text(),
         };
-        if let Some(limit) = self.limit {
-            text = truncate(&text, limit);
-        }
-        if let Some(prefix) = &self.prefix {
-            text.insert_str(0, &prefix.get(cell.ctx()));
-        }
-        if let Some(suffix) = &self.suffix {
-            text.push_str(&suffix.get(cell.ctx()));
-        }
         let body = Html::text(&text);
         let body = if self.badge {
             HtmlSpan::new()
@@ -100,7 +70,7 @@ impl TableColumn for TextColumn {
         } else {
             body
         };
-        cell.linked(body)
+        cell.decorated(body)
     }
 }
 
@@ -152,14 +122,14 @@ impl TableColumn for IconColumn {
             .map(|(_, icon)| icon)
             .or(self.fallback.as_ref());
         let Some(icon) = icon else {
-            return cell.linked(Html::text(&cell.text()));
+            return cell.decorated(Html::text(&cell.display_text()));
         };
         let body = HtmlSpan::new()
             .role("img")
             .aria("label", cell.text())
             .child(icon.get(cell.ctx()))
             .to_html();
-        cell.linked(body)
+        cell.decorated(body)
     }
 }
 
@@ -212,7 +182,7 @@ impl TableColumn for ImageColumn {
         };
         // src 与 href 是同一类外发地址，走同一道 scheme 白名单；被拒时只留 alt 文本。
         if source.is_empty() || !crate::url::safe_href(&source) {
-            return cell.linked(Html::text(&cell.column().placeholder.get(cell.ctx())));
+            return cell.decorated(Html::text(&cell.column().placeholder.get(cell.ctx())));
         }
         let alt = match &self.alt {
             Some(alt) => alt.get(cell.ctx()),
@@ -225,7 +195,7 @@ impl TableColumn for ImageColumn {
         if let Some(height) = self.height {
             image = image.height(height);
         }
-        cell.linked(image.to_html())
+        cell.decorated(image.to_html())
     }
 }
 
@@ -282,10 +252,12 @@ impl TableColumn for ColorColumn {
     }
 }
 
+// IconColumn、ImageColumn 与 ColorColumn 的 icon/size/color 是取值映射 API，与通用装饰同名，
+// 因此只取通用子集。
 column_builders!(TextColumn);
-column_builders!(IconColumn);
-column_builders!(ImageColumn);
-column_builders!(ColorColumn);
+column_common_builders!(IconColumn);
+column_common_builders!(ImageColumn);
+column_common_builders!(ColorColumn);
 column_link_builders!(TextColumn);
 column_link_builders!(IconColumn);
 column_link_builders!(ImageColumn);

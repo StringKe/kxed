@@ -17,7 +17,12 @@ fn assets_are_deduplicated_and_scripts_follow_alpine_order() {
     let document = crate::Document {
         html: crate::HtmlHtml::new(),
         title: "assets".to_string(),
-        head: render::render_assets("/_livewire", &[], &[app, plugin, alpine, app]),
+        head: render::render_assets(
+            &render::HeadUrls::for_endpoint("/_livewire"),
+            &[],
+            &[app, plugin, alpine, app],
+        ),
+        body_attributes: Default::default(),
         body: vec![crate::Slot::new("main", "main", crate::Html::default())
             .attribute("data-livewire-page", "p")
             .attribute("data-livewire-connection", "c")

@@ -1,0 +1,324 @@
+/* 账户域样式：全局搜索、用户菜单、租户切换器、简单页面壳与 TOTP 启用流程。 */
+/* 三个下拉共用一套面板尺寸与投影，触发器各自保留自己的排布。 */
+
+.kxed-global-search {
+  position: relative;
+  display: block;
+  min-width: 14rem;
+}
+
+.kxed-global-search-input {
+  width: 100%;
+}
+
+.kxed-global-search-panel {
+  position: absolute;
+  z-index: 60;
+  inset-inline: 0;
+  top: calc(100% + 0.35rem);
+  max-height: 24rem;
+  overflow-y: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: 0 1rem 2.5rem rgb(15 23 42 / 18%);
+}
+
+.kxed-global-search-group + .kxed-global-search-group {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--kxed-border);
+}
+
+.kxed-global-search-group-label {
+  margin: 0 0 0.25rem;
+  padding-inline: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--kxed-muted);
+}
+
+.kxed-global-search-result {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: calc(var(--kxed-radius) - 0.15rem);
+  color: var(--kxed-text);
+  text-decoration: none;
+}
+
+.kxed-global-search-result:hover,
+.kxed-global-search-result[data-active="true"] {
+  background: var(--kxed-subtle);
+}
+
+.kxed-global-search-result[data-active="true"] {
+  outline: 2px solid var(--kxed-ring);
+  outline-offset: -2px;
+}
+
+.kxed-global-search-result[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.kxed-global-search-result-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  color: var(--kxed-muted);
+}
+
+.kxed-global-search-result-text {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.kxed-global-search-result-title {
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.kxed-global-search-result-description {
+  font-size: 0.8125rem;
+  color: var(--kxed-muted);
+  overflow-wrap: anywhere;
+}
+
+.kxed-global-search-status,
+.kxed-global-search-empty,
+.kxed-global-search-error {
+  margin: 0;
+  padding: 0.6rem 0.5rem;
+  font-size: 0.875rem;
+  color: var(--kxed-muted);
+}
+
+.kxed-global-search-error {
+  color: var(--kxed-danger);
+}
+
+.kxed-user-menu,
+.kxed-tenant-switcher {
+  position: relative;
+  display: inline-block;
+}
+
+.kxed-user-menu-trigger,
+.kxed-tenant-switcher-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: var(--kxed-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.kxed-user-menu-trigger:hover,
+.kxed-tenant-switcher-trigger:hover {
+  background: var(--kxed-subtle);
+}
+
+.kxed-user-menu-trigger:focus-visible,
+.kxed-tenant-switcher-trigger:focus-visible {
+  outline: 2px solid var(--kxed-ring);
+  outline-offset: 2px;
+}
+
+.kxed-user-menu-panel,
+.kxed-tenant-switcher-panel {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 0.35rem);
+  inset-inline-end: 0;
+  min-width: 13rem;
+  max-height: 22rem;
+  overflow-y: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: 0 1rem 2.5rem rgb(15 23 42 / 18%);
+}
+
+.kxed-user-menu-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--kxed-subtle);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--kxed-muted);
+}
+
+.kxed-user-menu-name {
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.kxed-user-menu-header {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--kxed-border);
+  margin-bottom: 0.35rem;
+}
+
+.kxed-user-menu-roles {
+  font-size: 0.75rem;
+  color: var(--kxed-muted);
+}
+
+.kxed-user-menu-items {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.kxed-user-menu-divider {
+  margin: 0.35rem 0;
+  border: 0;
+  border-top: 1px solid var(--kxed-border);
+}
+
+.kxed-tenant-switcher-heading {
+  margin: 0 0 0.25rem;
+  padding-inline: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--kxed-muted);
+}
+
+.kxed-tenant-switcher-item {
+  display: block;
+  padding: 0.4rem 0.5rem;
+  border-radius: calc(var(--kxed-radius) - 0.15rem);
+  color: var(--kxed-text);
+  text-decoration: none;
+}
+
+.kxed-tenant-switcher-item:hover {
+  background: var(--kxed-subtle);
+}
+
+.kxed-tenant-switcher-current {
+  font-weight: 600;
+  background: var(--kxed-subtle);
+}
+
+.kxed-tenant-switcher-item[aria-disabled="true"] {
+  color: var(--kxed-muted);
+  cursor: not-allowed;
+}
+
+.kxed-tenant-switcher-empty {
+  margin: 0;
+  padding: 0.6rem 0.5rem;
+  font-size: 0.875rem;
+  color: var(--kxed-muted);
+}
+
+.kxed-simple-page {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 2rem 1rem;
+}
+
+.kxed-simple-page-panel {
+  width: min(24rem, 100%);
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.75rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow);
+}
+
+.kxed-simple-page-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.kxed-simple-page-heading {
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.kxed-simple-page-subheading {
+  margin: 0;
+  text-align: center;
+  color: var(--kxed-muted);
+}
+
+.kxed-simple-page-body {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.kxed-simple-page-footer {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--kxed-border);
+  font-size: 0.875rem;
+}
+
+.kxed-totp-qr {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: #fff;
+}
+
+.kxed-totp-qr :is(img, svg) {
+  width: 11rem;
+  height: 11rem;
+}
+
+.kxed-recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.65rem;
+  list-style: none;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+}
+
+.kxed-recovery-code {
+  font-family: ui-monospace, "SFMono-Regular", "Menlo", monospace;
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  user-select: all;
+}

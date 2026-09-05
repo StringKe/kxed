@@ -1,6 +1,7 @@
 import { KxedClient, type KxedClientHost } from './kxed-client'
 import { KxedFieldStore } from '../dom/field-store'
 import { KxedInteractions, type KxedInteractionHost } from '../dom/interactions'
+import { KxedTheme, type KxedThemeControl } from '../dom/theme'
 import { KxedEffects, KxedHooks } from '../extensions'
 import type { KxedBrowser, KxedDispose } from '../extensions'
 import { createWireMessage, type Command, type DispatchRequest, type KxedCapabilities, type WireMessage } from '../protocol'
@@ -23,10 +24,14 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly remountController: RemountController
   private readonly responseApply: ResponseApply
   private readonly requests: KxedRequests
+  private readonly themeState: KxedTheme
   private alpineReady = false
+  readonly theme: KxedThemeControl
   readonly api: KxedBrowser
 
   constructor(private readonly hooks: KxedHooks) {
+    this.themeState = new KxedTheme(hooks)
+    this.theme = this.themeState.control
     this.fields = new KxedFieldStore(hooks, () => this.state.root())
     this.interactions = new KxedInteractions(this, () => this.fields.flushStaged())
     this.effects = new KxedEffects(hooks)
@@ -62,6 +67,8 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   }
 
   start() {
+    // 主题先于交互接管：属性写在 <html> 上，越早写越不会被后续 morph 的重排看见。
+    this.themeState.start()
     this.interactions.start()
     this.fields.start()
     document.addEventListener('alpine:init', () => this.initializeAlpine())
@@ -127,11 +134,14 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
     // 绝不能拼接用户输入，拼接等于把 XSS 送进 Alpine 求值器。
     window.Alpine.magic('get', () => (path: string) => this.fields.get(path))
     window.Alpine.magic('set', () => (path: string, value: unknown) => this.fields.set(path, value))
+    // $theme 让切换按钮直接写 <html> 上的 data-kxed-theme，配色是纯 UI 偏好，不发请求。
+    window.Alpine.magic('theme', () => this.theme)
     this.alpineReady = true
     this.effects.ready()
   }
 
   private drop() {
+    this.themeState.stop()
     this.pump.setClosed()
     this.remountController.stop()
     this.effects.clear()

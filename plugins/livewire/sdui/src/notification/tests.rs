@@ -1,0 +1,273 @@
+use super::{Notification, NotificationDuration, NotificationTheme};
+use crate::actions::{Action, Button};
+use crate::{Color, Html};
+use kxed_livewire::{AssetDescriptor, AssetDescriptorSource, Notification as NotificationRecord};
+
+const ID: &str = "a1b2c3d4";
+/// 空 live region 的收尾片段：区域自身还在，只是没有子节点。
+const EMPTY_ALERT: &str =
+    "aria-live=\"assertive\" data-livewire-key=\"notifications:alert\"></section>";
+const EMPTY_STATUS: &str =
+    "aria-live=\"polite\" data-livewire-key=\"notifications:status\"></section>";
+
+fn delivered(notification: &Notification) -> NotificationRecord {
+    NotificationRecord {
+        id: ID.to_string(),
+        level: notification.level_name().to_string(),
+        message: notification.message(),
+        read: false,
+    }
+}
+
+fn render(records: &[NotificationRecord]) -> String {
+    NotificationTheme::new().render(records).into_string()
+}
+
+fn render_one(notification: &Notification) -> String {
+    render(&[delivered(notification)])
+}
+
+#[test]
+fn empty_regions_still_render_so_the_screen_reader_has_something_to_watch() {
+    let html = render(&[]);
+    assert!(html.contains("role=\"alert\" aria-live=\"assertive\""));
+    assert!(html.contains("role=\"status\" aria-live=\"polite\""));
+    assert!(html.contains(EMPTY_ALERT));
+    assert!(html.contains(EMPTY_STATUS));
+}
+
+#[test]
+fn a_success_notification_carries_title_body_level_and_semantic_color() {
+    let html = render_one(
+        &Notification::success("Saved")
+            .body("The profile is up to date.")
+            .icon(Html::trusted("<svg></svg>")),
+    );
+    assert!(html.contains("data-level=\"success\""));
+    assert!(html.contains("kxed-color-success"));
+    assert!(html.contains("<p class=\"kxed-notification-title\">Saved</p>"));
+    assert!(html.contains("<p class=\"kxed-notification-body\">The profile is up to date.</p>"));
+    assert!(html.contains(
+        "<span class=\"kxed-notification-icon\" aria-hidden=\"true\"><svg></svg></span>"
+    ));
+}
+
+#[test]
+fn a_custom_color_overrides_the_preset_without_touching_the_level() {
+    let html = render_one(&Notification::success("Saved").color(Color::custom("kxed-color-brand")));
+    assert!(html.contains("data-level=\"success\""));
+    assert!(html.contains("kxed-color-brand"));
+    assert!(!html.contains("kxed-color-success"));
+}
+
+#[test]
+fn title_and_body_are_escaped_on_the_way_out() {
+    let html = render_one(&Notification::make("<script>x</script>").body("a & b"));
+    assert!(html.contains("&lt;script&gt;x&lt;/script&gt;"));
+    assert!(html.contains("a &amp; b"));
+    assert!(!html.contains("<script>"));
+}
+
+#[test]
+fn danger_lands_in_the_assertive_region_and_info_stays_polite() {
+    let danger = render_one(&Notification::danger("Deploy failed"));
+    assert!(danger.contains(EMPTY_STATUS));
+    assert!(!danger.contains(EMPTY_ALERT));
+
+    let info = render_one(&Notification::info("Deploy queued"));
+    assert!(info.contains(EMPTY_ALERT));
+    assert!(!info.contains(EMPTY_STATUS));
+}
+
+#[test]
+fn urgency_can_be_declared_against_the_level() {
+    let loud = render_one(&Notification::info("Maintenance window").alert());
+    assert!(!loud.contains(EMPTY_ALERT));
+    assert!(loud.contains(EMPTY_STATUS));
+
+    let quiet = render_one(&Notification::danger("Deploy failed").status());
+    assert!(!quiet.contains(EMPTY_STATUS));
+    assert!(quiet.contains(EMPTY_ALERT));
+}
+
+#[test]
+fn an_auto_dismissing_notification_pauses_on_hover_and_focus() {
+    let html = render_one(&Notification::success("Saved").seconds(3));
+    assert!(html.contains("x-data=\"{left:3000,"));
+    assert!(html.contains("x-init=\"root = $el; start()\""));
+    assert!(html.contains("x-on:mouseenter=\"stop()\""));
+    assert!(html.contains("x-on:mouseleave=\"start()\""));
+    assert!(html.contains("x-on:focusin=\"stop()\""));
+    assert!(html.contains("x-on:focusout=\"start()\""));
+    assert!(html.contains("data-kxed-notification-dismiss"));
+}
+
+#[test]
+fn a_persistent_notification_never_starts_a_timer() {
+    let html = render_one(&Notification::danger("Deploy failed").persistent());
+    assert!(!html.contains("x-data="));
+    assert!(!html.contains("x-on:mouseenter"));
+    assert!(html.contains("aria-label=\"Close notification\""));
+}
+
+#[test]
+fn zero_milliseconds_folds_into_persistent() {
+    assert_eq!(
+        NotificationDuration::milliseconds(0),
+        NotificationDuration::Persistent
+    );
+    assert_eq!(NotificationDuration::Persistent.wire(), 0);
+    assert_eq!(
+        NotificationDuration::from_wire(0).auto_dismiss_milliseconds(),
+        None
+    );
+    assert_eq!(
+        NotificationDuration::seconds(2).auto_dismiss_milliseconds(),
+        Some(2_000)
+    );
+    assert!(!render_one(&Notification::make("Quiet").milliseconds(0)).contains("x-data="));
+}
+
+#[test]
+fn the_close_button_names_itself_and_targets_the_runtime_command() {
+    let html = render_one(&Notification::make("Saved"));
+    assert!(html.contains("aria-label=\"Close notification\""));
+    assert!(html.contains(
+        "x-on:click.stop=\"$kxed.send(&#39;$notifications.close&#39;, {id: &#39;a1b2c3d4&#39;})\""
+    ));
+    assert!(html.contains("data-notification-id=\"a1b2c3d4\""));
+
+    let localized = NotificationTheme::new()
+        .close_label("关闭通知")
+        .render(&[delivered(&Notification::make("Saved"))])
+        .into_string();
+    assert!(localized.contains("aria-label=\"关闭通知\""));
+}
+
+#[test]
+fn actions_render_into_the_notification_with_their_wire_target() {
+    let html = render_one(
+        &Notification::warning("Record archived")
+            .actions(&[Action::make("undo").label("Undo")])
+            .action_html(Button::make("Dismiss").render()),
+    );
+    assert!(html.contains("<div class=\"kxed-notification-actions\">"));
+    assert!(html.contains("data-livewire-click=\"undo\""));
+    assert!(html.contains(">Undo</button>"));
+    assert!(html.contains(">Dismiss</button>"));
+}
+
+#[test]
+fn an_unauthorized_action_leaves_no_trace_in_the_notification() {
+    let html = render_one(
+        &Notification::warning("Record archived")
+            .actions(&[Action::make("undo").label("Undo").visible(false)]),
+    );
+    assert!(!html.contains("kxed-notification-actions"));
+    assert!(!html.contains("undo"));
+}
+
+#[test]
+fn a_plain_text_message_still_renders_as_a_title() {
+    let html = render(&[NotificationRecord {
+        id: ID.to_string(),
+        level: "info".to_string(),
+        message: "Deploy queued".to_string(),
+        read: false,
+    }]);
+    assert!(html.contains("<p class=\"kxed-notification-title\">Deploy queued</p>"));
+    assert!(html.contains("data-level=\"info\""));
+    assert!(html.contains("x-data=\"{left:5000,"));
+}
+
+#[test]
+fn the_layout_styles_ride_along_with_the_rendered_list() {
+    let rendered = NotificationTheme::new().render(&[]);
+    assert!(rendered.assets().descriptors().iter().any(|descriptor| {
+        matches!(
+            descriptor,
+            AssetDescriptor::Style {
+                source: AssetDescriptorSource::Inline { content },
+                ..
+            } if content.contains(".kxed-notification-region")
+        )
+    }));
+}
+
+/// 四个预制构造各自定死 level、语义色与紧急度。落在哪个区域看的是另一个区域还空着，
+/// 因为空区域是唯一在两种情况下形状都稳定的证据。
+#[test]
+fn the_four_presets_fix_their_level_colour_and_live_region() {
+    for (notification, level, color, assertive) in [
+        (
+            Notification::success("Saved"),
+            "success",
+            "kxed-color-success",
+            false,
+        ),
+        (
+            Notification::warning("Archived"),
+            "warning",
+            "kxed-color-warning",
+            false,
+        ),
+        (
+            Notification::info("Queued"),
+            "info",
+            "kxed-color-info",
+            false,
+        ),
+        (
+            Notification::danger("Failed"),
+            "danger",
+            "kxed-color-danger",
+            true,
+        ),
+    ] {
+        let html = render_one(&notification);
+        assert_eq!(notification.level_name(), level);
+        assert!(html.contains(&format!("data-level=\"{level}\"")), "{html}");
+        assert!(html.contains(color), "{html}");
+        assert_eq!(html.contains(EMPTY_ALERT), !assertive, "{level}: {html}");
+        assert_eq!(html.contains(EMPTY_STATUS), assertive, "{level}: {html}");
+    }
+}
+
+/// 通知里的动作仍然是完整的 action：图标、语义色与 tooltip 都由同一份 `ActionChrome` 渲染，
+/// 通知不为动作另写一套外观。
+#[test]
+fn an_action_keeps_its_chrome_inside_the_notification() {
+    let html = render_one(
+        &Notification::warning("Record archived").action(
+            &Action::make("undo")
+                .label("Undo")
+                .icon(Html::trusted("<svg></svg>"))
+                .color(Color::Danger)
+                .tooltip("撤销归档"),
+        ),
+    );
+
+    assert!(html.contains("data-livewire-click=\"undo\""), "{html}");
+    assert!(html.contains("kxed-color-danger"), "{html}");
+    assert!(html.contains("title=\"撤销归档\""), "{html}");
+    assert!(
+        html.contains("<span class=\"kxed-action-icon\" aria-hidden=\"true\"><svg></svg></span>"),
+        "{html}"
+    );
+}
+
+/// 载荷里的 class 只放行 ASCII 字母、数字、`-` 与 `_`。拼不出空格就拼不出第二个 class，
+/// 主题作者因此能按名字预测最终的 class 列表。
+#[test]
+fn a_class_that_is_not_a_single_token_never_reaches_the_notification() {
+    let html = render_one(
+        &Notification::make("Saved")
+            .extra_class("kxed-notification-pinned")
+            .extra_class("evil\" onclick=alert(1)")
+            .color(Color::custom("with space")),
+    );
+
+    assert!(html.contains("kxed-notification-pinned"), "{html}");
+    assert!(!html.contains("onclick"), "{html}");
+    assert!(!html.contains("with space"), "{html}");
+}

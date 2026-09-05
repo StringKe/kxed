@@ -13,7 +13,7 @@
 
 依赖方向是 `kxed-livewire <- kxed-livewire-sdui`。facade feature `livewire` 选 runtime 层，`livewire-sdui` 隐含 `livewire` 并追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。
 
-两层提供服务端 UI 封装底座，但不实现 Admin、Resource、ORM CRUD、权限模型或完整设计系统。
+两层提供服务端 UI 封装底座。schema 层给出 admin 面板骨架与 Resource 显式契约，但不实现 ORM CRUD、权限模型或完整设计系统：表格、表单、详情与五个数据操作由使用者逐项写出来，框架不从模型元数据推断任何一项。
 
 调用方声明 page、component、字段和 handler，不编写 Livewire transport route、WebSocket loop、snapshot、morph、CSRF、Layout runtime 或 topic subscription glue。
 
@@ -32,6 +32,9 @@ engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> 
 - server component state、URL state、validation state 与字段值存储；
 - 类型化 HTML 元素构建、escaping、stable DOM identity 和 morph response；
 - Layout、标准 CSS 文件、Alpine.js 和 Livewire browser runtime 资产；
+- 资产三层解析：`assets.local_dir` 本地覆盖、`assets.publish_dir` 导出、`assets.base_url` 引用前缀；
+- `Document` 的具名 slot、`<body>` 属性与深色模式首屏属性，以及页面文案载体 `PageChrome`；
+- `ViewerProfile` SPI：`Viewer` 的显示名、头像、角色与租户列表由宿主注入；
 - event、navigation、redirect、notification 和 realtime wire protocol；
 - CSRF、revision、event deduplication、payload validation 和 private topic policy；
 - connection recovery、subscription recovery 和 bounded session ownership。
@@ -39,17 +42,24 @@ engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> 
 schema 层拥有：
 
 - `Schema`、`SchemaNode`、`SchemaComponent` 与 `IntoSchema` 声明契约；
-- 字段：`TextInput`、`Textarea`、`Select`、`Checkbox`、`Radio`、`Toggle`、`Slider`、`DatePicker`、`ColorPicker`、`TagsInput`、`KeyValue`、`Repeater`、`Builder`、`FileUpload` 等；
+- 字段：`TextInput`、`Textarea`、`NumberInput`、`Select`、`Checkbox`、`CheckboxList`、`Radio`、`Toggle`、`ToggleButtons`、`Slider`、`DatePicker`、`DateTimePicker`、`TimePicker`、`ColorPicker`、`TagsInput`、`KeyValue`、`Repeater`、`Builder`、`FileUpload`、`Hidden`、`Placeholder`；
+- 编辑器字段：`RichText`（Trix 富文本）、`CodeEditor`（Prism 代码）、`MarkdownEditor`（服务端渲染预览），配套 `RichTextTool`、`RichTextToolGroup`、`CodeLanguage`、`MarkdownButton` 与 `markdown_to_html`、`markdown_body`；
+- 字段附属取值：`SelectOption`、`RadioOption`、`CheckboxOption`、`ToggleButtonOption`、`BuilderType`、`BuilderBlock`、`RepeaterItem`、`RepeaterColumn`、`KeyValueEntry`、`GridDirection`、`FilePanelLayout`；
 - 字段通用层：`Field`、`FieldChrome`、`AsField`、`PreparedField`、`FieldSlots`、`ColumnSpan` 与状态属性 `StateAttrs`、`StateTrigger`、`StateAttributes`；
 - 校验：`Rule`、`Validator`、`RuleCheck`、`is_empty_value`；提交面：`Dehydrate`、`Dehydrator`、`TextTransform`；
-- 布局：`Grid`、`Group`、`Section`、`Fieldset`、`Tabs`、`Tab`、`Wizard`、`Step`；
+- 布局：`Grid`、`GridColumns`、`Group`、`FusedGroup`、`Section`、`Fieldset`、`Tabs`、`Tab`、`Wizard`、`Step`、`Split`，以及 URL 键工具 `tab_url_key`、`TAB_KEY` 与折叠态命名空间 `SECTION_FIELD_ROOT`；
 - 动作：`Action`、`ActionChrome`、`ActionGroup`、`ActionGroupAlignment`、`Button`、`Link`、`Modal`，以及预制 `CreateAction`、`EditAction`、`ViewAction`、`DeleteAction`、`ReplicateAction`；
 - 表格：`Table`、`TableState`、`TableQuery`、`TableUrl`、`RecordSource`、`RecordPage`、`RecordGroup`、`RecordLink`、`TableGroup`、`TableReorder`；
 - 筛选：`TableFilter`、`PreparedFilter`、`SelectFilter`、`FilterOption`、`TernaryFilter`、`DateRangeFilter`、`CustomFilter`；
-- 列：`Column`、`TableColumn`、`PreparedColumn`，以及 `TextColumn`、`IconColumn`、`ImageColumn`、`ColorColumn`、`SelectColumn`、`ToggleColumn`、`CheckboxColumn`、`TextInputColumn`；
+- 列：`Column`、`TableColumn`、`PreparedColumn`、`column_style`，以及 `TextColumn`、`IconColumn`、`ImageColumn`、`ColorColumn`、`BadgeColumn`、`ProgressColumn`、`RatingColumn`、`DateColumn`、`SelectColumn`、`ToggleColumn`、`CheckboxColumn`、`TextInputColumn`；
 - 只读详情：`Infolist`、`Entry`、`PreparedEntry`、`InfolistEntry`、`Split`，以及 `TextEntry`、`IconEntry`、`ImageEntry`、`ColorEntry`、`ListEntry`、`RepeatableEntry`、`KeyValuesEntry`、`BooleanEntry`、`UrlEntry`、`CodeEntry`；
 - entry 装饰：`EntryAlign`、`EntrySize`、`EntryWeight`、`EntryDefault`、`IconPosition`；
 - 仪表盘：`Widgets`、`Widget`、`WidgetChrome`、`StatWidget`、`Stat`、`ChartWidget`、`ChartSeries`、`ChartKind`，以及服务端 SVG 坐标计算 `Bounds`、`Plot`、`svg_number`、`tick_label`；
+- 通知：`Notification`、`NotificationDuration`、`NotificationTheme`、`notification_renderer` 与 `LEVEL_INFO`、`LEVEL_SUCCESS`、`LEVEL_WARNING`、`LEVEL_DANGER`；
+- 面板骨架：`PanelLayout`、`ContentWidth`、`Brand`、`ThemeSwitch`、`Breadcrumb`、`BreadcrumbItem`、`SubNavigation`；
+- 导航：`Navigation`、`NavigationGroup`、`NavigationItem`、`NavigationActive`、`NavigationBadge`、`NavigationAccess`、`AllowAllNavigation`、`navigation_access`、`ResolvedNavigation`、`ResolvedGroup`、`ResolvedItem`、`navigation_badge_target`、`navigation_badge_html`；
+- Resource：`ResourceContract`、`ResourceRoutes`、`ResourcePage`、`ResourceError`、`ResourceErrorKind`、`ResourceFuture`、`FormState`、`ListPage`、`CreatePage`、`EditPage`、`ViewPage`、`RecordTarget`、`AfterCreate`、`Dashboard`、`page_message`、`ACTION_SAVE`、`ACTION_DELETE`；
+- 账户域：`GlobalSearch`、`GlobalSearchState`、`GlobalSearchSource`、`SearchQuery`、`SearchResult`、`SearchStatus`、`SearchEvent`、`SearchError`、`search_loader`、`UserMenu`、`TenantSwitcher`、`TenantChoice`、`SimplePage`，以及认证表单 `LoginForm`、`TotpChallenge`、`TotpSetup`、`TotpDisable`；
 - 记录取值规则：`cell_text`、`truncate`、`truthy`、`css_color`，表格、详情与仪表盘共用同一套文本化与颜色白名单；
 - 主题：`ElementKind` 槽位与默认 class 归属、语义色 `Color`、深色模式 `ThemeMode`。
 
@@ -76,7 +86,7 @@ kxed 拥有：
 
 样式使用普通 CSS 文件、语义 class 或组件内 `style!`，不使用 Tailwind CSS、utility CSS framework 或 PostCSS。HTML 可使用普通 builder 或 `html!`，两者必须保持 text 与 attribute 的上下文 escape。
 
-普通 builder 是 `HtmlAttributes`、`HtmlElement` 和 typed `HtmlXXXX`。`HtmlAttributes` 统一处理全局属性、boolean、`data-*`、`aria-*`、Alpine `x-*`、稳定排序和 attribute escape。container 元素只接收 `Html` 子节点，void 元素不提供 child；未单独建模的 container tag 使用 `HtmlElement`。
+普通 builder 是 `HtmlAttributes`、`HtmlElement` 和 typed `HtmlXXXX`。`HtmlAttributes` 统一处理全局属性、boolean、`data-*`、`aria-*`、Alpine `x-*`、稳定排序和 attribute escape。属性名在运行期才确定时用 `attr(name, value)`，命中 `id`、`class`、`role`、`tabindex` 这类具名槽位的写进那个槽位而不是额外属性表，同一个属性因此只被写出一次。container 元素只接收 `Html` 子节点，void 元素不提供 child；未单独建模的 container tag 使用 `HtmlElement`。
 
 产品层按职责分为 `schema`、`fields`、`layouts` 和 `actions`。`Closure<T>` 属于 schema 求值内核，不属于某个字段；静态量和 `Fn(&ClosureCtx<'_>) -> T` 是同一种字段值，render 时才求值。`Schema` 保存产品节点而不是预先 render 的 HTML，`Section`、`Fieldset` 和 `Grid` 通过 `.schema(...)` 组合字段、布局和操作。产品组件组合 `HtmlXXXX`，不把 `.live()`、`.label()`、`.error()` 或 `.action()` 写进 HTML 层。
 
@@ -159,7 +169,7 @@ field_builders!(Rating);
 
 browser toolchain 统一使用 `vp run bundle`、`vp test` 和 `vp check`。bundle task 对 browser source、配置、lockfile、`runtime.js` 和 source map 做 Vite Task 缓存；一次 `vp pack` 只产生页面 IIFE，不生成也不发布类型声明；`vp test` 使用 Vite+ 内置 Vitest；`vp check` 执行 Oxfmt 和 Oxlint，Oxfmt 使用 `printWidth = 320`。TypeScript 由 pack 和 dts 生成路径编译，也可以用仓库唯一的 `tsconfig.json` 执行 `tsc --noEmit`。
 
-浏览器公开 API 统一为 `window.$kxed`，同时注册 Alpine magic `$kxed`。业务 HTML 可调用并等待 `$kxed.send("save")` 或 `$kxed.navigate("/next")`，也可用 `$kxed.request.get/query/post/websocket/call/update/batch/upload` 表达运输策略、结构化操作和文件上传；Promise 返回首个 `value`、完整 `returns` 和响应 `revision`，不能构造 transport envelope。服务端 terminal command error 会在先应用 authoritative revision、assets 和 morph 后拒绝 Promise，并以 `KxedCommandError` 暴露 `code`、`operationIndex`、`target`、`returns` 和 `revision`。第三方用 `$kxed.use(plugin)` 幂等安装有名称的 plugin，并在 disposer 或 runtime drop 时释放资源；plugin 通过带 priority 的 `hook`、`directive` 和 `effect` 扩展文档行为，所有 core hook 永远先于 extension hook。核心 runtime 只负责通信、委托交互、loading、history 和通用 effect application；`notify`、realtime、broadcast 和具体 UI 由独立 server capability 或 `script!(file:)` 扩展接入，不能把产品 UI 分支写回核心 `applyEffect`。
+浏览器公开 API 统一为 `window.$kxed`，同时注册 Alpine magic `$kxed`、`$get`、`$set` 与 `$theme`。`$get(path)` 与 `$set(path, value)` 读写 field store 且不发请求；`$theme` 是深色模式开关，`$theme.mode` 是当前档位（`system`、`light` 或 `dark`），`$theme.resolved` 是生效配色，`$theme.set(mode)` 与 `$theme.toggle()` 改档位并写 localStorage，档位变化以 `kxed:theme.changed` window 事件广播。同一个对象也挂在 `window.$kxed.theme` 上，不用 Alpine 的页面走它。业务 HTML 可调用并等待 `$kxed.send("save")` 或 `$kxed.navigate("/next")`，也可用 `$kxed.request.get/query/post/websocket/call/update/batch/upload` 表达运输策略、结构化操作和文件上传；Promise 返回首个 `value`、完整 `returns` 和响应 `revision`，不能构造 transport envelope。服务端 terminal command error 会在先应用 authoritative revision、assets 和 morph 后拒绝 Promise，并以 `KxedCommandError` 暴露 `code`、`operationIndex`、`target`、`returns` 和 `revision`。第三方用 `$kxed.use(plugin)` 幂等安装有名称的 plugin，并在 disposer 或 runtime drop 时释放资源；plugin 通过带 priority 的 `hook`、`directive` 和 `effect` 扩展文档行为，所有 core hook 永远先于 extension hook。核心 runtime 只负责通信、委托交互、loading、history 和通用 effect application；`notify`、realtime、broadcast 和具体 UI 由独立 server capability 或 `script!(file:)` 扩展接入，不能把产品 UI 分支写回核心 `applyEffect`。
 
 本地交互只使用 Alpine.js。纯 UI 状态，例如菜单开合，保存在 Alpine；可分享、可回退、可粘贴的状态进 URL，包括筛选、排序、页码、tab 与 id；一次性且不可分享的状态留在 server component，包括表单未提交值、validation 与 wizard 步骤；身份来自经过认证的 request 或 WebSocket upgrade；realtime subscription 在 mount 建立，在显式 drop 或 resume TTL 过期时释放。
 
@@ -347,6 +357,147 @@ if !contact::validator().report(&self.form, context) {
 - modal 表单字段写在 `$modal:<action key>` 命名空间下。作用域是单个路径段（key 经转义），数字 key 因此不会被 store 当成数组下标而扩容；两个 modal 用同名字段不会共用一份状态，页面级同名字段也不受影响。handler 用 `modal_field(key, field)` 拼 store 路径，`Action::resolved_key(ctx)` 交出 key。
 
 `examples/livewire-foundation` 的 `/a` 是可运行证据：一组带规则的字段、保存时的批量校验、提交面上的 `trim` 与小写归一，以及一个被排除在提交面之外的 disabled 字段。
+
+### 3.4 编辑器字段
+
+`RichText`、`CodeEditor` 与 `MarkdownEditor` 是三个编辑器字段。三者的字段值都是纯字符串，走与其他字段完全相同的 field store、校验与提交面，没有第二套状态通道。
+
+浏览器库按字段挂载。`plugins/livewire/sdui/assets/vendor/` 内 vendor 了 Trix 2.1.19 的 UMD 产物、Prism 1.30.0 的 core 与七份语言 component，来源与 SHA-256 记在同目录的 `README.md`。它们由字段自己的 `script!(file:)` 随 `Html` 上浮。页面没有用到对应字段就一个字节都不下载，它们也不进 `runtime.js` bundle。Prism 的 core 必挂且排在 language component 之前。
+
+仓库不 vendor Trix 官方的 `trix.css`。它有 469 行，超过 code-shape 的 350 行上限，而 Trix 的编辑能力不依赖它。工具栏与正文排版在 `assets/richtext.css` 里用 `--kxed-*` 变量重写。
+
+```rust,ignore
+use kxed_livewire_sdui::{CodeEditor, CodeLanguage, MarkdownEditor, RichText, RichTextTool};
+
+RichText::make("body").label("Body").toolbar(&[RichTextTool::Bold, RichTextTool::Italic, RichTextTool::Link])
+CodeEditor::make("config").language(CodeLanguage::Toml).line_numbers().rows(20u16)
+MarkdownEditor::make("readme").label("Readme").rows(16u16)
+```
+
+`RichText` 渲染成 `.kxed-rich-text-editor` 容器，里面依次是承载值的 hidden input、`<trix-toolbar>` 与 `<trix-editor>`。wire 属性只挂在 hidden input 上，因为 browser runtime 的取值、防抖与 restore 只认 input、select、textarea 三种元素。回传由容器上的 `x-on:trix-change` 向 hidden input 派发一个冒泡的 `input` 事件完成。runtime 在 document 上只监听 click、submit、input、change、focusin、focusout 六个原生事件，`trix-change` 这样的自定义事件到不了 model handler。`RichTextTool` 覆盖十三个工具，默认值等于 Trix 默认工具栏去掉附件按钮。
+
+`CodeEditor` 把 `<pre class="kxed-code-editor-highlight"><code>` 与 `<textarea>` 叠在同一个网格区域，可选的行号列占第一列。`CodeLanguage` 覆盖 core 自带的 markup、css、clike、javascript，以及各带一份 component 的 rust、json、bash、sql、python、yaml、toml。默认值 `PlainText` 输出 `language-none`。语言是构造期取值而不是 `Closure`，因为 component 脚本必须在渲染前登记进字段资产。Tab 插入一级缩进且不跳焦点，Shift+Tab 退一级。行首没有缩进可退时不拦截默认行为，键盘焦点不会被困住。
+
+`MarkdownEditor` 的预览在服务端渲染，浏览器不加载任何 Markdown 库。`.kxed-markdown-wrap` 依次放工具栏、`<textarea>` 与预览区，字段默认带 `LiveBinding::input().debounce(400)`，预览随既有 livewire 往返重渲染。转换基于 pulldown-cmark，开启 tables、strikethrough、task lists 与 footnotes 四个扩展。`markdown_to_html` 与 `markdown_body` 也可以脱离字段单独用于只读展示。
+
+三条安全边界：
+
+1. Trix 产出的是浏览器来的 HTML，属于不可信输入。字段只把值写进 hidden input 的 `value` 属性并按属性规则转义，`<trix-editor>` 永远渲染成空元素。框架不提供把这个值当 trusted HTML 回写页面的方法，直接回写就是存储型 XSS；要展示富文本的产品必须自己在 service 层清洗。
+2. Markdown 不透传原始 HTML。`Event::Html` 整类丢弃，源文本里的 `<script>` 因此不会到达页面。链接与图片只放行 `http`、`https`、`mailto` 与无 scheme 的相对路径，`javascript:` 与 `data:` 连同承载它们的标签一起丢掉；判定前先剥掉空白与控制字符，认不出的 scheme 按拒绝处理。
+3. 代码高亮是客户端行为，首屏 `<code>` 是转义后的纯文本。浏览器只写 `textContent` 不写 `innerHTML`，代码里的 `<script>` 与 `<img onerror>` 始终是文本节点。morph 会把 token 元素换回纯文本，字段附带的脚本因此监听 `kxed:morph.updated` 重新上色。重新上色派发的 `input` 事件不冒泡，否则它会与 document 上的 model 监听互相触发成环。
+
+两条使用约束：`RichText` 不要配 `.live()`，服务端 patch 触发的 morph 会重建 `<trix-editor>` 的内容；Trix 的附件上传不在合同内，产品侧不要暴露拖拽或粘贴图片入口。
+
+### 3.5 资产交付的三层来源
+
+资产按 local path > binary 解析。`livewire.assets` 的三个键互相独立，都不设时行为与内嵌资产完全一致。
+
+| 键 | 作用 |
+| --- | --- |
+| `livewire.assets.local_dir` | 本地覆盖目录。按已注册资产的 logical path 找同名文件，命中就用磁盘那一份，运维不重新编译 binary 就能替换主题 |
+| `livewire.assets.publish_dir` | 导出目录。把当前生效的资产写成 `<hash>/<public path>`，供 nginx 或 CDN 直接服务，请求不再穿过应用进程 |
+| `livewire.assets.base_url` | 引用前缀。设置后 Layout 的 `<link>` 与 `<script>` 指向它 |
+
+三个键都用空串表示未设置。环境变量只能提供字符串，用 `null` 表达「不设」会让同一个键在文件与环境变量两条来源下写法不一致。
+
+hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那一份重算，descriptor URL、导出文件名与 `Assets::file()` 查找一起跟着变。换了本地文件 URL 就变，CDN 与浏览器的旧缓存自然失效，`immutable` 缓存头因此仍然安全。
+
+读盘只在进程启动时发生一次。页面里写死的 hash 与后续资产请求同源，改了本地文件必须重启进程才生效。
+
+本地覆盖目录必须全集群一致。每个进程只读自己机器上的那一份，内容不同的节点会算出不同的 hash。浏览器被负载均衡切到新节点后，会拿旧节点给的 URL 去请求，结果是 404。
+
+`base_url` 只改写 Layout 自己注册并导出的资产。渲染期由组件带进来的动态资产没有进 `publish_dir`，继续走 `/_livewire/assets/` fallback 路由，该路由完整保留。
+
+导出用同目录临时文件加 `fs::rename`，多进程写同一份内容因此幂等。旧 hash 目录不清理：滚动发布期间已经发出去的页面仍然引用旧 URL，删掉会让它们在下一次资产请求上直接 404。
+
+路径安全 fail-closed。只有已注册资产的 logical path 参与磁盘拼接，逐段拒绝空段、`.`、`..`、`\`、`:`、NUL 与非普通路径分量。命中不安全路径时拒绝整次覆盖或导出，不跳过那一条继续。浏览器请求路径从头到尾不参与磁盘拼接。
+
+`base_url` 只接受站内绝对路径或 http/https 绝对 URL。`//` 开头、其他 scheme、`..`、query、fragment、空白、控制字符与 HTML 定界符一律拒绝。目录不存在、不是目录、不可读或内容非 UTF-8 都在启动期给出明确错误，不静默降级。错误信息只说明规则，不回显运维配置的取值。
+
+### 3.6 Panel 层
+
+Panel 层是 admin 面板的骨架：三段式布局、导航树、Resource 页面与仪表盘。它是普通 schema 组件，不引入新的运行时概念。
+
+#### 三条地基
+
+第一条是页面文案。`LiveComponent` 的 `title()`、`heading()` 与 `subheading()` 默认返回 `None`，`PageChrome::capture` 在 mount 之后抓一次，`title_or(fallback)` 在组件没有声明标题时回落到请求路径。本机首屏与 N>1 转发渲染走同一条取值，同一页在两条路径上标题一致。
+
+第二条是 `Document`。除了必需的 `main`，它接受 `sidebar`、`topbar` 与 `breadcrumb` 三个可选具名 slot。`set_body_attribute` 往 `<body>` 写属性，属性名经同一套校验挡住能撑破标签的取值。重名 slot 直接报 `DocumentError::DuplicateSlot`：两个 `main` 会渲染出两份 `data-livewire-page`，browser runtime 只会挂到其中一个上。
+
+深色模式的首屏属性由 `<head>` 末尾的内联脚本写入，早于首次绘制，因此不闪白。属性名是 `THEME_ATTRIBUTE`（`data-kxed-theme`），存储键是 `THEME_STORAGE_KEY`（`kxed-theme`）。写入的是偏好值本身，取值为 `system`、`light` 或 `dark`，不是解析后的配色。runtime 加载后用同样的规则重写同一个属性。
+
+第三条是 `ViewerProfile` SPI。`Viewer` 只带 subject 与 tenant。面板需要的显示名、头像、角色与租户列表由宿主用 `install_viewer_profile_source` 注入一次，`Viewer::profile()` 是取值入口。未注入时返回全空的 `ViewerProfile`，页面照常渲染。注入是进程级的，一个进程只能装一次。`UserMenu::from_profile` 与 `TenantSwitcher::from_profile` 直接消费它。
+
+#### 布局与导航
+
+`PanelLayout` 渲染 sidebar、topbar 与 content 三段。内容最大宽度是 `ContentWidth` newtype，内置 `Narrow`、`Normal`、`Wide`、`Full` 四档，`custom(name, max)` 可以再加。它输出一个 `--kxed-content-max` 变量加一个 `data-kxed-content` 档位属性，不引入 utility 刻度。
+
+sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，Alpine 接管后改同一个属性，首帧因此不闪。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`。
+
+导航必须在 mount 里预先算好可见树。授权裁决是异步的，`render` 是同步的，两者不能在同一个调用里完成：
+
+```rust,ignore
+fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    let path = context.path().to_string();
+    let viewer = context.viewer().clone();
+    Box::pin(async move {
+        self.navigation = navigation().resolve(self.access.as_ref(), &viewer, &path).await;
+        Ok(())
+    })
+}
+```
+
+`Navigation` 只是声明：分组、条目、图标、徽标、排序、激活判定与可见性。`Navigation::resolve` 一次算出 `ResolvedNavigation`，按 parent 重新嵌套、按 sort 稳定排序、逐条裁决、标好激活分支并丢掉空分组。父条目被拒时整棵子树消失。`render` 只读这棵已经算好的树。不裁权时用同步的 `resolve_public`。
+
+裁决入口是 `NavigationAccess`，`navigation_access(闭包)` 是适配器，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
+
+`NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventContext::morph` 送达。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部。
+
+#### Resource 是显式契约
+
+`ResourceContract` 声明形状与数据操作，框架不推断任何一项。形状方法是关联函数：`routes`、`label`、`plural_label`、`record_label`、`key_field`、`table(state)`、`form`、`infolist(record)`、`validator`、`dehydrator`、`record_value`、`record_id`。数据操作取 `&self`：`records` 交出 `Arc<dyn RecordSource>`，`find`、`create`、`update`、`delete` 返回 `ResourceFuture`。
+
+`ListPage`、`CreatePage`、`EditPage` 与 `ViewPage` 是四个按契约组装出来的 `LiveComponent`，共用 `ResourcePage` 提供的标题、页头与动作。四个页面把这份 chrome 同时交给 `LiveComponent::title`、`heading` 与 `subheading`，因此首屏 `<title>`、页根的 `data-kxed-title` 与 `<h1>` 读同一份取值。文档标题固定在页面类型上（`Note`、`Edit Note`），页头在取回记录后换成记录名（`First note`、`Edit Second note`），两者不必相同。页面之间只用 URL 跳转：`ResourceRoutes` 给出 index、create、view、edit 四条地址与对应的 `{id}` pattern，列表整行链接指向编辑页或详情页，id 按 path 分量编码。列表页的查询状态全在 URL 里，与 3.1 节的表格规则一致。编辑页每次 mount 重新 `find` 记录，不依赖进程内存里的残留。
+
+kxed 有 ORM，但没有 migration、没有运行时 schema 反射，组件树也不执行 SQL。表单与表格因此不从模型元数据长出来，写操作全部经 handler 调用 service。relation manager 的 attach、detach 与 pivot，软删除 trait，以及自动租户 global scope 同样不做。
+
+`Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 3.2 节的 widget 与响应式栅格，不新造断点体系。
+
+#### 用 `MountContext::reason()` 抑制重挂副作用
+
+`MountReason` 有 `Initial`、`Navigate` 与 `Remount` 三个取值。只有 `Initial` 是业务意义上的首次进入；`Navigate` 是站内跳转，`Remount` 是 owner 进程消失后在新节点上重建同一个页面。占号、写草稿行、发通知、写审计这类一次性副作用必须只在 `Initial` 下发生，否则一次节点置换就会把它们再做一遍。
+
+`ResourceContract::mount_form(reason, form)` 在 create 与 edit 页每次 mount 之后调用一次，`reason` 原样传进来。取数与回填不受限制，三种取值下都应该照常执行。
+
+#### 租户隔离只覆盖路径授权，不覆盖数据
+
+> 路径级授权有租户隔离。casbin 的 domain 就是 `Identity::tenant()`，`RouteAuthorizer` 把 `Viewer` 的 tenant 填进同一个 identity 再交给同一个 enforcer，因此 viewer 打不开别的租户的页面，导航里也不会出现那些条目。
+>
+> **数据隔离没有。** kxed 不提供 Eloquent 那种自动 global scope，也没有创建时自动归属。每一条查询与每一次写入都必须由使用者自己带上租户条件。
+>
+> 漏掉一处，别的租户的数据就会出现在这个租户的页面上。`TenantSwitcher` 不会拦住它，`RecordSource` 不会拦住它，`ResourceContract` 也不会拦住它：框架看到的只是一次普通查询。
+>
+> 具体到实现：`RecordSource::load` 必须从组件自己保存的租户上下文取条件，不能从 `TableQuery` 推断；`ResourceContract` 的 `find`、`update`、`delete` 必须在租户维度上再验一次归属，只按主键取记录等于允许改写别人的行；`create` 必须显式写入租户列。
+>
+> 租户路由只做路径段，不做子域名。kxed 的 HTTP 层没有 host 路由，形态是 `.page("/t/{tenant}/orders", ..)` 加 `MountContext::param("tenant")`。路径里的租户标识与 viewer 实际所属的租户是两个值，必须比对之后才能使用。
+
+### 3.7 认证页面
+
+认证是用户名加密码，加可选 TOTP。`LoginForm` 给出 username、password 与 remember 三个字段，autocomplete 分别是 `username` 与 `current-password`。密码走 `TextInput::password()`，因此默认敏感：值不进 `data-livewire-store` 快照，重挂后为空。
+
+TOTP 分三个表单。
+
+`TotpChallenge` 是六位数字验证。控件带 `inputmode="numeric"` 与 `autocomplete="one-time-code"`，`Rule::regex("[0-9]{6}")` 同时产出 `pattern` 属性与服务端判定。
+
+`TotpSetup` 展示密钥与 otpauth URI，两者只读可复制并排除在提交面之外。二维码是 `qr(Html)` 插槽，不引入二维码库。恢复码列表配一个 `Rule::accepted()` 的确认框。
+
+`TotpDisable` 要求当前密码或验证码二选一。判定挂在密码字段上，错误因此只出现一次。
+
+四个表单各自给出 `schema()`、`validator()` 与可选的 `submit(Action)`。`SimplePage` 是配套的窄页面壳，用于登录这类不在面板骨架里的页面。
+
+RFC 6238 的计算不属于 schema 层。密钥生成、时间窗口与漂移容忍是 auth plugin 的服务端职责，放进组件树会让渲染层持有密钥。
+
+密码重置、邮箱验证、更换邮箱与邮件 MFA 四项不实现。理由是 kxed 不做邮件。这四项都以「向用户拥有的邮箱投递一次性凭据」为前提，没有邮件通道时它们没有可实现的形态。做成半截接口只会让使用者以为存在一条可用的找回路径。账号找回由产品自己在 auth plugin 之上实现，走什么通道由产品决定。
 
 ## 4. Transport 合同
 
@@ -590,6 +741,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 - upload field、文件名、content type、字节长度和存储 handler 返回值全部不可信；`accept` 只是浏览器提示，业务允许类型必须由 `UploadHandler` 重新校验。
 - client 不能用新 `event_id` 猜测性重试 action；POST response-loss recovery 只能重放相同 `event_id` 和原始 message，browser runtime 在 8 s command timeout 后最多重放一次，server deduplication 返回原 outcome 而不重复执行业务副作用。
 - error response 不泄露 snapshot secret、CSRF、session id、Identity metadata 或业务 payload。
+- 多租户部署下，框架只在路径授权这一层做租户隔离，数据隔离由使用者在每条查询与每次写入里自己表达，见 3.6 节。
 - `Link` 组件的 href 只接受相对路径与 `http`/`https` scheme（与 `Effect::Redirect`/`Effect::Navigate` 复用同一校验）；`javascript:`、`data:`、`vbscript:` 等其他 scheme 被拒绝，渲染为 `href="#"` 并带 `aria-disabled="true"`，不再输出 `data-livewire-navigate`。属性转义单独防 breakout，不防已转义字符串本身是可执行 scheme，两者是互补的两道闸。
 
 ## 10. 通知和 realtime
@@ -627,9 +779,13 @@ kxed adapter 通过两个不绑定 Livewire 产品语义的通用能力接入 en
 8. anonymous connection 订阅 private topic 得到明确拒绝且没有 membership 残留。
 9. 未连接的 page 在 `resume_ttl` 后被 managed sweep 丢弃，`drop_component` 被调用。
 10. 第三方 crate 不改 schema 层源码就能定义字段类型与 `ElementKind` 主题槽位，并拿到框架 chrome、kxed-input 基类、全套链式 builder 与 `Schema` 组合能力。
+11. 导航在 mount 里 `resolve` 出可见树，被拒条目连同子树不出现在渲染结果里，`render` 期间不发起任何裁决。
+12. `MountReason::Remount` 下不重复执行 `Initial` 的一次性副作用。
+13. 编辑器字段的 vendor 资产只在页面用到对应字段时出现在 `<head>`，Prism 的 core 排在 language component 之前。
+14. 配置了 `livewire.assets.local_dir` 后，页面引用的 hash 按磁盘那一份内容重算，旧 URL 不再出现在新页面里。
 
 多进程场景由 `crates/kxed/tests/livewire_forward`、`livewire_fanout` 与 `cargo xtask livewire-cluster-smoke` 证明。cluster smoke 启动两个真实 OS 进程，等 `kxed_fabric_live_nodes` 收敛后依次断言：非 owner 节点上的事件转发、三段式上传落共享目录、转发指标非零、owner 被 SIGKILL 后 gone 信号携带 `event_id`、带 store 快照与 DOM 脏值的 `ClientKind::Remount` POST 拿回真 morph 并恢复表单值、同 `event_id` 重放返回同一结果、以及新 mount 的 token 仍是 48 hex 且指向存活节点。
 
 WebSocket 跨节点代理的真实双进程运行证据仍是 `UNKNOWN`：cluster smoke 只走 HTTP 转发路径，中继逻辑由同进程 scripted peer 测试覆盖。解除条件是在 cluster smoke 中建立一条落在非 owner 节点的 WebSocket 连接，并验证跨进程 push 与 broadcast 扇出。
 
-通过以上验收后，才能在独立阶段实现共享 schema 驱动的 `form()`、`table()` 和 List/Create/Edit/View Admin Resource。
+Resource 的 List、Create、Edit、View 四页与仪表盘由 3.6 节的显式契约组装，不由模型元数据推断，因此它们的验收落在契约实现方而不是框架：表格与表单是使用者写出来的，框架只保证组装与 URL 跳转。

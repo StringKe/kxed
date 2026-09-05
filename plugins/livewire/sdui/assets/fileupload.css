@@ -1,0 +1,144 @@
+/* 已上传文件列表的样式契约：.kxed-file-upload 依次包住 file input、上传进度条与
+   ul.kxed-file-list。条目结构在三种排布下一致，Grid 与 Compact 只换列表容器的 class，
+   .kxed-file-avatar 把预览裁成方形缩略图。 */
+
+.kxed-file-upload {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.kxed-file-upload > input[type="file"] {
+  width: 100%;
+  border: 1px dashed var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.55rem 0.65rem;
+  background: var(--kxed-surface);
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.kxed-file-upload > input[type="file"]:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 1px;
+}
+
+.kxed-file-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kxed-file-list-grid {
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+}
+
+.kxed-file-list-grid .kxed-file-item {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.kxed-file-list-compact {
+  grid-template-columns: minmax(0, max-content);
+}
+
+.kxed-file-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.45rem 0.6rem;
+  background: var(--kxed-surface);
+}
+
+.kxed-file-preview {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: calc(var(--kxed-radius) / 1.5);
+  object-fit: cover;
+  background: var(--kxed-subtle);
+}
+
+.kxed-file-list-grid .kxed-file-preview {
+  width: 100%;
+  height: 6rem;
+}
+
+.kxed-file-avatar .kxed-file-preview {
+  width: 4.5rem;
+  height: 4.5rem;
+}
+
+.kxed-file-info {
+  display: grid;
+  gap: 0.1rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.kxed-file-name {
+  overflow: hidden;
+  color: var(--kxed-text);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+a.kxed-file-name {
+  color: var(--kxed-primary);
+  text-decoration: none;
+}
+
+a.kxed-file-name:hover {
+  text-decoration: underline;
+}
+
+.kxed-file-meta {
+  color: var(--kxed-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-file-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.kxed-file-action {
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  padding: 0.15rem 0.45rem;
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.kxed-file-action:hover {
+  color: var(--kxed-text);
+  background: color-mix(in srgb, var(--kxed-primary) 12%, var(--kxed-subtle));
+}
+
+.kxed-file-action:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 1px;
+}
+
+.kxed-file-rejected {
+  border-color: var(--kxed-danger);
+  background: color-mix(in srgb, var(--kxed-danger) 8%, var(--kxed-surface));
+}
+
+.kxed-file-rejected .kxed-file-meta {
+  color: var(--kxed-danger);
+  font-weight: 600;
+}

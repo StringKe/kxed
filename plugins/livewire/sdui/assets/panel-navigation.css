@@ -1,0 +1,222 @@
+/* 面板导航族：品牌位、侧栏导航、导航 badge、面包屑与二级导航。
+   激活态只读 data-kxed-active，与 aria-current 分工：一个给样式，一个给辅助技术。 */
+
+.kxed-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 700;
+  min-width: 0;
+}
+
+.kxed-brand-logo {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 1.75rem;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.kxed-brand-logo img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.kxed-brand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kxed-navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.kxed-nav-group-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-align: start;
+}
+
+button.kxed-nav-group-header {
+  cursor: pointer;
+}
+
+.kxed-nav-group-items,
+.kxed-nav-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+.kxed-nav-children {
+  margin-inline-start: 1.5rem;
+  border-inline-start: 1px solid var(--kxed-border);
+  padding-inline-start: 0.5rem;
+}
+
+.kxed-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4375rem 0.5rem;
+  border-radius: var(--kxed-radius);
+  color: inherit;
+  text-decoration: none;
+  font-size: 0.875rem;
+  min-width: 0;
+}
+
+a.kxed-nav-item:hover {
+  background: var(--kxed-subtle);
+}
+
+.kxed-nav-item[data-kxed-active='true'] {
+  background: color-mix(in srgb, var(--kxed-primary) 14%, transparent);
+  color: var(--kxed-primary);
+  font-weight: 600;
+}
+
+.kxed-nav-item-icon,
+.kxed-nav-group-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 1.125rem;
+  height: 1.125rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.kxed-nav-item-label {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 角色变量由 color.css 的 .kxed-color-* 提供，badge 因此白拿同一套语义色。 */
+.kxed-nav-badge {
+  flex: 0 0 auto;
+  min-width: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--kxed-role-bg, var(--kxed-subtle));
+  color: var(--kxed-role-fg, inherit);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+/* 延迟 badge 的空壳先隐藏，推送端 morph 进数字后属性消失，它自己就出现了。 */
+.kxed-nav-badge[aria-hidden='true'] {
+  display: none;
+}
+
+/* 折叠时只留图标：标签与 badge 让位，侧栏收成一列图标。 */
+.kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-item-label,
+.kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-group-label,
+.kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-badge,
+.kxed-panel[data-kxed-sidebar='collapsed'] .kxed-brand-name {
+  display: none;
+}
+
+.kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-children {
+  margin-inline-start: 0;
+  border-inline-start: 0;
+  padding-inline-start: 0;
+}
+
+.kxed-breadcrumbs {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  min-width: 0;
+}
+
+.kxed-breadcrumb-item {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.kxed-breadcrumb-link {
+  color: var(--kxed-muted);
+  text-decoration: none;
+}
+
+.kxed-breadcrumb-link:hover {
+  color: var(--kxed-text);
+  text-decoration: underline;
+}
+
+.kxed-breadcrumb-current {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kxed-breadcrumb-separator {
+  color: var(--kxed-muted);
+}
+
+.kxed-sub-navigation {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--kxed-border);
+}
+
+.kxed-sub-nav-item {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 2px solid transparent;
+  color: var(--kxed-muted);
+  text-decoration: none;
+  font-size: 0.875rem;
+}
+
+.kxed-sub-nav-item[data-kxed-active='true'] {
+  border-bottom-color: var(--kxed-primary);
+  color: var(--kxed-primary);
+  font-weight: 600;
+}
+
+/* 窄屏侧栏是覆盖层而不是窄条，折叠时整块移出视口，标签不必再让位。 */
+@media (max-width: 48rem) {
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-item-label,
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-group-label,
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-badge,
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-brand-name {
+    display: revert;
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-nav-badge[aria-hidden='true'] {
+    display: none;
+  }
+}

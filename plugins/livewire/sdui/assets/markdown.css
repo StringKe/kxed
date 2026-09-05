@@ -1,0 +1,259 @@
+/* Markdown 字段外观。DOM 是 .kxed-markdown-wrap 容器依次放 .kxed-markdown-toolbar、
+   <textarea class="kxed-input kxed-markdown-editor"> 与 .kxed-markdown-preview，
+   预览内容挂在 .kxed-markdown-body 上，只读展示可以单独用这一个 class。 */
+
+.kxed-markdown-wrap {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow);
+}
+
+.kxed-markdown-wrap:focus-within {
+  border-color: var(--kxed-primary);
+  box-shadow: 0 0 0 3px var(--kxed-ring);
+}
+
+.kxed-field-invalid .kxed-markdown-wrap {
+  border-color: var(--kxed-danger);
+}
+
+.kxed-field-invalid .kxed-markdown-wrap:focus-within {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.28); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kxed-danger) 28%, transparent);
+}
+
+.kxed-markdown-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  border-bottom: 1px solid var(--kxed-border);
+  background: var(--kxed-subtle);
+}
+
+/* 工具栏允许直接放 .kxed-button，这里只补裸 button 的外观，避免和既有按钮样式互相覆盖。 */
+.kxed-markdown-toolbar button:not(.kxed-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kxed-markdown-toolbar button:not(.kxed-button):hover:not([disabled]) {
+  background: #eef2ff; background: color-mix(in srgb, var(--kxed-primary) 12%, transparent);
+}
+
+.kxed-markdown-toolbar button[aria-pressed="true"] {
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+textarea.kxed-markdown-editor {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 10rem;
+  max-height: 32rem;
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  tab-size: 2;
+  resize: vertical;
+  outline: none;
+}
+
+.kxed-markdown-preview {
+  padding: 0.75rem;
+  border-top: 1px solid var(--kxed-border);
+  background: var(--kxed-subtle);
+}
+
+.kxed-markdown-preview:empty {
+  display: none;
+}
+
+.kxed-markdown-body {
+  color: var(--kxed-text);
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+}
+
+.kxed-markdown-body > *:first-child {
+  margin-top: 0;
+}
+
+.kxed-markdown-body > *:last-child {
+  margin-bottom: 0;
+}
+
+.kxed-markdown-body h1,
+.kxed-markdown-body h2,
+.kxed-markdown-body h3,
+.kxed-markdown-body h4,
+.kxed-markdown-body h5,
+.kxed-markdown-body h6 {
+  margin: 1.2rem 0 0.6rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.kxed-markdown-body h1 {
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid var(--kxed-border);
+  font-size: 1.5rem;
+}
+
+.kxed-markdown-body h2 {
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--kxed-border);
+  font-size: 1.25rem;
+}
+
+.kxed-markdown-body h3 {
+  font-size: 1.0625rem;
+}
+
+.kxed-markdown-body h4 {
+  font-size: 1rem;
+}
+
+.kxed-markdown-body h5,
+.kxed-markdown-body h6 {
+  font-size: 0.9375rem;
+  color: var(--kxed-muted);
+}
+
+.kxed-markdown-body p {
+  margin: 0 0 0.75rem;
+}
+
+.kxed-markdown-body a {
+  color: var(--kxed-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.kxed-markdown-body ul,
+.kxed-markdown-body ol {
+  margin: 0 0 0.75rem;
+  padding-left: 1.5rem;
+}
+
+.kxed-markdown-body ul {
+  list-style: disc;
+}
+
+.kxed-markdown-body ol {
+  list-style: decimal;
+}
+
+.kxed-markdown-body li {
+  margin: 0.2rem 0;
+}
+
+.kxed-markdown-body li > ul,
+.kxed-markdown-body li > ol {
+  margin-bottom: 0;
+}
+
+.kxed-markdown-body li > input[type="checkbox"] {
+  margin-right: 0.35rem;
+  accent-color: var(--kxed-primary);
+}
+
+.kxed-markdown-body blockquote {
+  margin: 0 0 0.75rem;
+  padding: 0.2rem 0 0.2rem 0.9rem;
+  border-left: 3px solid var(--kxed-border);
+  color: var(--kxed-muted);
+}
+
+.kxed-markdown-body code {
+  padding: 0.1rem 0.3rem;
+  border-radius: var(--kxed-radius);
+  background: #e4e4e7; background: color-mix(in srgb, var(--kxed-border) 45%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.85em;
+}
+
+.kxed-markdown-body pre {
+  margin: 0 0 0.75rem;
+  overflow-x: auto;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  line-height: 1.55;
+}
+
+.kxed-markdown-body pre code {
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 0.8125rem;
+  white-space: pre;
+}
+
+.kxed-markdown-body table {
+  width: 100%;
+  margin: 0 0 0.75rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.kxed-markdown-body th,
+.kxed-markdown-body td {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--kxed-border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.kxed-markdown-body th {
+  background: var(--kxed-subtle);
+  font-weight: 600;
+}
+
+.kxed-markdown-body hr {
+  margin: 1rem 0;
+  border: 0;
+  border-top: 1px solid var(--kxed-border);
+}
+
+.kxed-markdown-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--kxed-radius);
+}
+
+.kxed-markdown-body del {
+  color: var(--kxed-muted);
+}
+
+.kxed-markdown-body sup.footnote-reference,
+.kxed-markdown-body .footnote-definition {
+  font-size: 0.8125rem;
+  color: var(--kxed-muted);
+}

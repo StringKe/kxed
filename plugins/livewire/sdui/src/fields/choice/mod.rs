@@ -1,0 +1,160 @@
+//! 选项类字段共用件。Select、Radio、CheckboxList 与 ToggleButtons 的差异只在控件本身，
+//! 选项文案、描述与多列栅格四个字段完全一致，集中在这里避免各写一份。
+
+#[cfg(test)]
+mod tests;
+
+use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
+use crate::{Html, HtmlDiv, HtmlSpan, Style, ToHtml};
+
+/// 选项在多列栅格里的填充顺序。`Row` 逐行铺开，`Column` 先填满一列再换列。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GridDirection {
+    #[default]
+    Row,
+    Column,
+}
+
+/// 选项类字段共用的样式表，随字段 HTML 一起收集，页面不必手动引入。
+pub(super) fn choice_style() -> Style {
+    crate::style!(file: "assets/choice.css")
+}
+
+/// 多列排布配置。列数缺省时不写任何样式，选项仍按各自控件的默认排版走，
+/// 因此单列渲染的输出与没有这项配置时完全一致。
+#[derive(Clone, Default)]
+pub(super) struct OptionGrid {
+    columns: Option<Closure<u16>>,
+    direction: GridDirection,
+}
+
+impl OptionGrid {
+    pub fn set_columns(&mut self, columns: impl IntoClosure<u16>) {
+        self.columns = Some(columns.into_closure());
+    }
+
+    pub fn set_direction(&mut self, direction: GridDirection) {
+        self.direction = direction;
+    }
+
+    /// 求值成 `--kxed-cols` 与 `--kxed-rows`。列填充需要显式行数，
+    /// 行数按选项条数在服务端算好，浏览器不必再数一遍。
+    /// `leading_rows` 是排在选项之前、独占整行的元素条数，例如搜索框。
+    fn declarations(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        options: usize,
+        leading_rows: usize,
+    ) -> Option<String> {
+        let columns = self.columns.as_ref()?.get(ctx).max(1);
+        let rows = options.div_ceil(usize::from(columns)).max(1) + leading_rows;
+        Some(format!("--kxed-cols:{columns};--kxed-rows:{rows}"))
+    }
+}
+
+/// 把多列样式写到选项容器上。列数未配置时原样返回，容器不带任何多余属性。
+pub(super) fn apply_grid(
+    group: HtmlDiv,
+    grid: &OptionGrid,
+    ctx: &ClosureCtx<'_>,
+    options: usize,
+    leading_rows: usize,
+) -> HtmlDiv {
+    let Some(declarations) = grid.declarations(ctx, options, leading_rows) else {
+        return group;
+    };
+    let group = group
+        .class(ElementKind::OPTIONS_GRID.default_classes())
+        .attr("style", declarations);
+    match grid.direction {
+        GridDirection::Row => group,
+        GridDirection::Column => group.data("kxed-flow", "column"),
+    }
+}
+
+/// 一条选项的可见文案。`trusted` 是显式的不转义出口，默认关；
+/// 作者不主动打开时标签与描述一律经 `Html::text`。
+pub(super) struct OptionText<'a> {
+    label: &'a str,
+    description: Option<&'a str>,
+    trusted: bool,
+    wrap: bool,
+}
+
+impl<'a> OptionText<'a> {
+    /// 只有标签的常见形态：不套额外元素，输出与没有本模块时一致。
+    pub fn plain(label: &'a str) -> Self {
+        Self {
+            label,
+            description: None,
+            trusted: false,
+            wrap: true,
+        }
+    }
+
+    pub fn describe(mut self, description: Option<&'a str>) -> Self {
+        self.description = description.filter(|text| !text.is_empty());
+        self
+    }
+
+    pub fn with_trusted(mut self, trusted: bool) -> Self {
+        self.trusted = trusted;
+        self
+    }
+
+    pub fn with_wrap(mut self, wrap: bool) -> Self {
+        self.wrap = wrap;
+        self
+    }
+
+    /// 描述会把选项撑成两行，控件因此要对齐第一行而不是整块的垂直中线。
+    pub fn is_stacked(&self) -> bool {
+        self.description.is_some()
+    }
+
+    pub fn render(&self) -> Html {
+        if self.description.is_none() && self.wrap {
+            return self.markup(self.label);
+        }
+        let mut text = HtmlSpan::new().class(ElementKind::OPTION_TEXT.default_classes());
+        if !self.wrap {
+            text = text.class(ElementKind::OPTION_NOWRAP.default_classes());
+        }
+        text = text.child(
+            HtmlSpan::new()
+                .class(ElementKind::OPTION_LABEL.default_classes())
+                .child(self.markup(self.label)),
+        );
+        if let Some(description) = self.description {
+            text = text.child(
+                HtmlSpan::new()
+                    .class(ElementKind::OPTION_DESCRIPTION.default_classes())
+                    .child(self.markup(description)),
+            );
+        }
+        text.to_html()
+    }
+
+    fn markup(&self, text: &str) -> Html {
+        if self.trusted {
+            Html::trusted(text)
+        } else {
+            Html::text(text)
+        }
+    }
+}
+
+/// 布尔选项的固定取值。Radio 与 ToggleButtons 都用它，
+/// `Field::bind_bool` 把 "1"/"0" 与 true/false 归一到同一组真值，两边因此互通。
+pub(super) const TRUE_VALUE: &str = "1";
+pub(super) const FALSE_VALUE: &str = "0";
+
+/// 把 store 里的布尔量归一成 "1"/"0"。文本字段路径读到的是 `true`/`false` 字面量，
+/// 不归一就会与选项值比不上，布尔单选因此选不中。
+pub(super) fn boolean_value(state: &str) -> String {
+    match state {
+        "true" | "1" | "on" | "yes" => TRUE_VALUE.to_string(),
+        "false" | "0" | "off" | "no" => FALSE_VALUE.to_string(),
+        other => other.to_string(),
+    }
+}

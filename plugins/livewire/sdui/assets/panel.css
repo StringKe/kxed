@@ -1,0 +1,196 @@
+/* Admin 面板骨架。折叠态是 .kxed-panel 上 data-kxed-sidebar 的取值，服务端先写默认值、
+   Alpine 接管后改同一个属性，首帧因此不会闪一下宽侧栏。 */
+
+/* 这里不写 container-type：Action 的模态框渲染在内容区子树里，
+   开 containment 会让它的 position: fixed 改以内容区为包含块。 */
+.kxed-panel {
+  --kxed-sidebar-width: 16rem;
+  --kxed-sidebar-collapsed: 3.5rem;
+  --kxed-panel-gap: 1.5rem;
+  display: grid;
+  grid-template-columns: var(--kxed-sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font-family: var(--kxed-font);
+}
+
+.kxed-panel[data-kxed-sidebar='collapsed'] {
+  grid-template-columns: var(--kxed-sidebar-collapsed) minmax(0, 1fr);
+}
+
+.kxed-panel-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  overflow: hidden auto;
+  border-inline-end: 1px solid var(--kxed-border);
+  background: var(--kxed-surface);
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+
+.kxed-panel-sidebar-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.kxed-panel-sidebar-footer {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--kxed-border);
+}
+
+.kxed-panel-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kxed-panel-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 1rem;
+  border-bottom: 1px solid var(--kxed-border);
+  background: var(--kxed-surface);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.kxed-panel-topbar-start,
+.kxed-panel-topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.kxed-panel-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  color: inherit;
+  cursor: pointer;
+}
+
+.kxed-panel-toggle:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 2px;
+}
+
+/* 汉堡图标用 currentcolor 的三条边画，不引图标字体也不塞 inline SVG。 */
+.kxed-panel-toggle-icon {
+  width: 1rem;
+  height: 0.75rem;
+  border-top: 2px solid currentcolor;
+  border-bottom: 2px solid currentcolor;
+  position: relative;
+}
+
+.kxed-panel-toggle-icon::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: calc(50% - 1px);
+  border-top: 2px solid currentcolor;
+}
+
+.kxed-panel-content {
+  flex: 1 1 auto;
+  padding: var(--kxed-panel-gap);
+}
+
+.kxed-panel-content-inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kxed-panel-gap);
+  max-width: var(--kxed-content-max, 72rem);
+  margin-inline: auto;
+}
+
+.kxed-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.kxed-panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.kxed-panel-heading {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.kxed-panel-subheading {
+  margin: 0.25rem 0 0;
+  color: var(--kxed-muted);
+  font-size: 0.9375rem;
+}
+
+.kxed-theme-switch {
+  display: inline-flex;
+  padding: 0.125rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+}
+
+.kxed-theme-switch-option {
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: calc(var(--kxed-radius) - 0.125rem);
+  background: none;
+  color: var(--kxed-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.kxed-theme-switch-option[aria-pressed='true'] {
+  background: var(--kxed-subtle);
+  color: var(--kxed-text);
+  font-weight: 600;
+}
+
+/* 窄屏没有并排的余地：侧栏改成覆盖层，折叠态直接移出视口。 */
+@media (max-width: 48rem) {
+  .kxed-panel,
+  .kxed-panel[data-kxed-sidebar='collapsed'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kxed-panel-sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: min(80vw, var(--kxed-sidebar-width));
+    z-index: 20;
+    box-shadow: var(--kxed-shadow);
+  }
+
+  .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar {
+    transform: translateX(-100%);
+    visibility: hidden;
+  }
+}

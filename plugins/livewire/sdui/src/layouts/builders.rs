@@ -1,0 +1,53 @@
+//! 布局组件的链式 builder 宏。跨列与栅格列数在多个布局之间形状一致，由宏统一生成；
+//! 第三方布局组件用同样的宏就能拿到与内置布局完全一致的 API。
+
+/// 生成四档 `column_span` builder，要求类型有一个名为 `$span` 的 `ColumnSpan` 成员。
+/// 缺省的档由 CSS 沿断点链向上一档取值，只声明需要变化的那一档即可。
+#[macro_export]
+macro_rules! layout_span_builders {
+    ($span:ident) => {
+        pub fn column_span(mut self, span: impl $crate::IntoClosure<u16>) -> Self {
+            self.$span.base = Some(span.into_closure());
+            self
+        }
+        pub fn column_span_sm(mut self, span: impl $crate::IntoClosure<u16>) -> Self {
+            self.$span.small = Some(span.into_closure());
+            self
+        }
+        pub fn column_span_md(mut self, span: impl $crate::IntoClosure<u16>) -> Self {
+            self.$span.medium = Some(span.into_closure());
+            self
+        }
+        pub fn column_span_lg(mut self, span: impl $crate::IntoClosure<u16>) -> Self {
+            self.$span.large = Some(span.into_closure());
+            self
+        }
+    };
+}
+
+/// 生成四档 `columns` builder，要求类型有一个名为 `$columns` 的 `GridColumns` 成员。
+#[macro_export]
+macro_rules! layout_columns_builders {
+    ($columns:ident) => {
+        pub fn columns(mut self, columns: impl $crate::IntoClosure<u8>) -> Self {
+            self.$columns.base = Some(columns.into_closure());
+            self
+        }
+        pub fn columns_sm(mut self, columns: impl $crate::IntoClosure<u8>) -> Self {
+            self.$columns.small = Some(columns.into_closure());
+            self
+        }
+        pub fn columns_md(mut self, columns: impl $crate::IntoClosure<u8>) -> Self {
+            self.$columns.medium = Some(columns.into_closure());
+            self
+        }
+        pub fn columns_lg(mut self, columns: impl $crate::IntoClosure<u8>) -> Self {
+            self.$columns.large = Some(columns.into_closure());
+            self
+        }
+    };
+}
+
+// `#[macro_export]` 把宏放到 crate root 而不是本 module，这一行把它引回来，
+// `kxed_livewire_sdui::layouts::layout_span_builders` 因此与其他 builder 宏同一形状。
+pub use crate::{layout_columns_builders, layout_span_builders};

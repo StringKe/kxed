@@ -18,15 +18,16 @@ pub mod url;
 
 pub use address::{AddressError, LocalAddressing, PageAddressing};
 pub use asset::{
-    content_hash, AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, Script, ScriptOrder,
-    Style,
+    content_hash, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
+    AssetPublishReport, AssetSource, Assets, Script, ScriptOrder, Style,
 };
 pub use command_error::CommandError;
-pub use document::{Document, DocumentError, HeadTag, Slot};
+pub use document::{Document, DocumentError, HeadTag, Slot, THEME_ATTRIBUTE, THEME_STORAGE_KEY};
 pub use html::{escape_attribute, escape_text, Html};
 pub use live::{
-    ComponentEvent, ComponentFuture, ComponentOperation, EventContext, LiveComponent, MountContext,
-    MountReason, QueryContext, TopicAuthorizer, Viewer,
+    install_viewer_profile_source, ComponentEvent, ComponentFuture, ComponentOperation,
+    EventContext, LiveComponent, MountContext, MountReason, PageChrome, QueryContext,
+    TopicAuthorizer, Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant,
 };
 #[doc(hidden)]
 pub use markup::append_html;

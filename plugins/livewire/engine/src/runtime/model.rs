@@ -187,6 +187,8 @@ pub struct MountedPage {
     pub html: Html,
     pub topics: Vec<String>,
     pub assets: Assets,
+    /// 组件声明的页面文案，mount 之后抓一次，交给 Layout 决定 `<title>` 与页头。
+    pub chrome: crate::PageChrome,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]

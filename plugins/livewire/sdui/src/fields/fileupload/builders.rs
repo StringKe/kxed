@@ -1,0 +1,154 @@
+//! 文件上传字段的链式 builder。准入条件、列表能力与文案在这里声明，
+//! 渲染路径只读解析后的结果。
+
+use super::{FilePanelLayout, FileUpload};
+use crate::schema::IntoClosure;
+use std::sync::Arc;
+
+impl FileUpload {
+    /// 浏览器侧的 accept 提示。它是选择器过滤，不是安全边界，
+    /// 服务端的类型判定由 `image()` 与 UploadHandler 负责。
+    pub fn accept(mut self, accept: impl IntoClosure<String>) -> Self {
+        self.accept = Some(accept.into_closure());
+        self
+    }
+
+    pub fn multiple(self) -> Self {
+        self.multiple_if(true)
+    }
+
+    pub fn multiple_if(mut self, multiple: impl IntoClosure<bool>) -> Self {
+        self.multiple = multiple.into_closure();
+        self
+    }
+
+    /// 新上传的文件追加到已有列表末尾，而不是整体替换。只对 `multiple` 成立。
+    pub fn append_files(self) -> Self {
+        self.append_files_if(true)
+    }
+
+    pub fn append_files_if(mut self, append: impl IntoClosure<bool>) -> Self {
+        self.append = append.into_closure();
+        self
+    }
+
+    /// 单文件体积上限，单位 KB。超限的描述符不进列表，只渲染一条被拒说明。
+    pub fn max_size(mut self, kilobytes: impl IntoClosure<u64>) -> Self {
+        self.limits.max_size = Some(kilobytes.into_closure());
+        self
+    }
+
+    /// 单文件体积下限，单位 KB。
+    pub fn min_size(mut self, kilobytes: impl IntoClosure<u64>) -> Self {
+        self.limits.min_size = Some(kilobytes.into_closure());
+        self
+    }
+
+    /// 只接受图片：accept 补 image/*，非 image/* 的描述符一律拒绝。
+    pub fn image(self) -> Self {
+        self.image_if(true)
+    }
+
+    pub fn image_if(mut self, images: impl IntoClosure<bool>) -> Self {
+        self.limits.images_only = Some(images.into_closure());
+        self
+    }
+
+    /// 头像形态：单张图片、紧凑排布，预览渲染成方形缩略图。
+    pub fn avatar(mut self) -> Self {
+        self.view.avatar = true;
+        self.view.layout = FilePanelLayout::Compact;
+        self.image().multiple_if(false)
+    }
+
+    pub fn panel_layout(mut self, layout: FilePanelLayout) -> Self {
+        self.view.layout = layout;
+        self
+    }
+
+    /// 列表内上移下移。拖拽需要额外的浏览器依赖，这里只提供按钮排序。
+    pub fn reorderable(self) -> Self {
+        self.reorderable_if(true)
+    }
+
+    pub fn reorderable_if(mut self, reorderable: impl IntoClosure<bool>) -> Self {
+        self.view.reorderable = reorderable.into_closure();
+        self
+    }
+
+    /// 文件名渲染成新标签页打开的链接，需要先声明 `file_url`。
+    pub fn openable(self) -> Self {
+        self.openable_if(true)
+    }
+
+    pub fn openable_if(mut self, openable: impl IntoClosure<bool>) -> Self {
+        self.view.openable = openable.into_closure();
+        self
+    }
+
+    pub fn downloadable(self) -> Self {
+        self.downloadable_if(true)
+    }
+
+    pub fn downloadable_if(mut self, downloadable: impl IntoClosure<bool>) -> Self {
+        self.view.downloadable = downloadable.into_closure();
+        self
+    }
+
+    /// 图片条目是否渲染缩略图，默认开启。
+    pub fn previewable_if(mut self, previewable: impl IntoClosure<bool>) -> Self {
+        self.view.previewable = previewable.into_closure();
+        self
+    }
+
+    /// 条目是否带删除按钮，默认开启。
+    pub fn deletable_if(mut self, deletable: impl IntoClosure<bool>) -> Self {
+        self.view.deletable = deletable.into_closure();
+        self
+    }
+
+    /// 由描述符算出访问 URL。闭包以单条描述符为求值根，`ctx.get("token")` 取签发 token。
+    /// 不声明它时 open、download 与非同源预览都不渲染，因为字段不认识存储布局。
+    pub fn file_url(mut self, url: impl IntoClosure<String>) -> Self {
+        self.view.file_url = Some(url.into_closure());
+        self
+    }
+
+    /// 缩略图 URL，求值方式同 `file_url`。不声明时图片条目退回 `file_url`。
+    pub fn preview_url(mut self, url: impl IntoClosure<String>) -> Self {
+        self.view.preview_url = Some(url.into_closure());
+        self
+    }
+
+    /// 签发 token 必须带的前缀。它是最便宜的一道形状校验，防止别处的 token 被贴进来。
+    pub fn token_prefix(mut self, prefix: impl IntoClosure<String>) -> Self {
+        self.limits.token_prefix = Some(prefix.into_closure());
+        self
+    }
+
+    /// 应用自己的 token 校验，例如验签。它只能收紧判定：结构检查始终先跑且不可关闭。
+    pub fn verify_token(mut self, verify: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
+        self.limits.verify = Some(Arc::new(verify));
+        self
+    }
+
+    pub fn delete_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.view.delete_label = label.into_closure();
+        self
+    }
+
+    pub fn download_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.view.download_label = label.into_closure();
+        self
+    }
+
+    pub fn reorder_labels(
+        mut self,
+        up: impl IntoClosure<String>,
+        down: impl IntoClosure<String>,
+    ) -> Self {
+        self.view.move_up_label = up.into_closure();
+        self.view.move_down_label = down.into_closure();
+        self
+    }
+}

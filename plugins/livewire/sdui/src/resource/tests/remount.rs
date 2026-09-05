@@ -1,0 +1,156 @@
+//! 换进程重挂的行为。重挂重建组件并回放浏览器捕获的表单态，
+//! 但它不是业务的一次开始：`MountContext::reason()` 让契约能挡住一次性副作用。
+
+use super::support::Notes;
+use crate::resource::{CreatePage, EditPage};
+use crate::{
+    ClientKind, ClientMessage, ComponentUpdate, Effect, LivewireRuntime, MountReason, MountedPage,
+    ServerMessage, Viewer, PROTOCOL_VERSION,
+};
+use serde_json::json;
+
+/// 只注册两条写入页面的 runtime，并打开恢复能力：关掉时 `remount` 直接拒绝。
+fn recovering_runtime(notes: &Notes) -> LivewireRuntime {
+    let runtime = LivewireRuntime::default();
+    runtime.recovery(true);
+    let create = notes.clone();
+    runtime
+        .page("/notes/create", move || CreatePage::new(create.clone()))
+        .expect("create route");
+    let edit = notes.clone();
+    runtime
+        .page("/notes/{id}/edit", move || EditPage::new(edit.clone()))
+        .expect("edit route");
+    runtime
+}
+
+fn remount_message(
+    dead: &MountedPage,
+    target: &str,
+    updates: Vec<ComponentUpdate>,
+) -> ClientMessage {
+    ClientMessage {
+        version: PROTOCOL_VERSION,
+        connection: dead.connection.clone(),
+        page: dead.page.clone(),
+        csrf: dead.csrf.clone(),
+        revision: dead.revision,
+        event_id: "remount-1".to_string(),
+        kind: ClientKind::Remount,
+        target: target.to_string(),
+        payload: json!({}),
+        updates,
+        calls: Vec::new(),
+    }
+}
+
+fn field_update(path: &str, value: serde_json::Value) -> ComponentUpdate {
+    ComponentUpdate {
+        path: path.to_string(),
+        value,
+    }
+}
+
+fn morph_html(response: &ServerMessage) -> &str {
+    response
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Morph { html, .. } => Some(html.as_str()),
+            _ => None,
+        })
+        .expect("morph effect")
+}
+
+/// 新建页重挂：草稿只在 Initial 占一次号，重挂把离线期间输入的标题放回表单。
+#[tokio::test]
+async fn remount_replays_the_form_without_repeating_one_shot_effects() {
+    let notes = Notes::seed();
+    let runtime = recovering_runtime(&notes);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/notes/create", None, viewer.clone())
+        .await
+        .expect("mount create");
+    assert_eq!(notes.mounts(), vec![MountReason::Initial]);
+    assert_eq!(notes.drafts(), 1);
+
+    let remounted = runtime
+        .remount(
+            remount_message(
+                &mounted,
+                "/notes/create",
+                vec![field_update("field:title", json!("kept while offline"))],
+            ),
+            &viewer,
+            Some(&mounted.session),
+        )
+        .await
+        .expect("remount create");
+
+    assert_eq!(
+        notes.mounts(),
+        vec![MountReason::Initial, MountReason::Remount]
+    );
+    assert_eq!(notes.drafts(), 1, "Remount 重复执行了一次性副作用");
+    assert_eq!(remounted.restored, 1);
+    let html = morph_html(&remounted.response);
+    assert!(html.contains("kept while offline"), "{html}");
+    // 重挂本身不写库：记录集合停在原处。
+    assert_eq!(notes.titles(), ["First note", "Second note"]);
+}
+
+/// 编辑页重挂：记录重新取回，页面因此不依赖旧进程的任何残留，占号仍然只发生一次。
+#[tokio::test]
+async fn edit_page_reloads_the_record_on_remount() {
+    let notes = Notes::seed();
+    let runtime = recovering_runtime(&notes);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/notes/2/edit", None, viewer.clone())
+        .await
+        .expect("mount edit");
+    assert!(mounted.html.as_str().contains("Second note"));
+    assert_eq!(notes.drafts(), 1);
+
+    let remounted = runtime
+        .remount(
+            remount_message(&mounted, "/notes/2/edit", Vec::new()),
+            &viewer,
+            Some(&mounted.session),
+        )
+        .await
+        .expect("remount edit");
+
+    assert_eq!(
+        notes.mounts(),
+        vec![MountReason::Initial, MountReason::Remount]
+    );
+    assert_eq!(notes.drafts(), 1, "Remount 重复执行了一次性副作用");
+    assert!(morph_html(&remounted.response).contains("Second note"));
+}
+
+/// 恢复能力关闭时重挂被拒。关掉之后组件不该被重建，占号次数因此不动。
+#[tokio::test]
+async fn remount_is_refused_while_recovery_is_off() {
+    let notes = Notes::seed();
+    let runtime = recovering_runtime(&notes);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/notes/create", None, viewer.clone())
+        .await
+        .expect("mount create");
+    runtime.recovery(false);
+
+    let refused = runtime
+        .remount(
+            remount_message(&mounted, "/notes/create", Vec::new()),
+            &viewer,
+            Some(&mounted.session),
+        )
+        .await;
+
+    assert!(refused.is_err());
+    assert_eq!(notes.mounts(), vec![MountReason::Initial]);
+    assert_eq!(notes.drafts(), 1);
+}

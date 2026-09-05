@@ -1,0 +1,228 @@
+//! 三段式 admin 骨架：sidebar、topbar 与 content。骨架自己不取数也不裁权，
+//! 导航树是 mount 里 await 出来的 `ResolvedNavigation`，这里只把它摆进 DOM。
+
+mod render;
+
+use super::brand::Brand;
+use super::breadcrumb::Breadcrumb;
+use super::navigation::ResolvedNavigation;
+use super::subnav::SubNavigation;
+use super::theme_switch::ThemeSwitch;
+use super::width::ContentWidth;
+use crate::schema::{
+    field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, IntoSchema, Schema,
+    SchemaSource,
+};
+use crate::{Assets, Html};
+
+pub struct PanelLayout {
+    pub(super) brand: Option<Brand>,
+    pub(super) navigation: ResolvedNavigation,
+    pub(super) navigation_label: Option<Closure<String>>,
+    pub(super) breadcrumb: Breadcrumb,
+    pub(super) sub_navigation: Option<SubNavigation>,
+    pub(super) heading: Option<Closure<String>>,
+    pub(super) subheading: Option<Closure<String>>,
+    pub(super) width: ContentWidth,
+    pub(super) sidebar: bool,
+    pub(super) collapsible: bool,
+    pub(super) collapsed: bool,
+    pub(super) topbar: bool,
+    pub(super) theme_switch: Option<ThemeSwitch>,
+    pub(super) toggle_label: Closure<String>,
+    pub(super) topbar_start: Vec<Closure<Html>>,
+    pub(super) topbar_end: Vec<Closure<Html>>,
+    pub(super) sidebar_header: Vec<Closure<Html>>,
+    pub(super) sidebar_footer: Vec<Closure<Html>>,
+    pub(super) header_actions: Vec<Closure<Html>>,
+    pub(super) schema: SchemaSource,
+    pub(super) children: Vec<Html>,
+    pub(super) assets: Assets,
+}
+
+impl PanelLayout {
+    /// 侧栏折叠态存在浏览器本地：它是一次性 UI 偏好，回传服务端只会让每次点击多一轮往返。
+    pub const SIDEBAR_STORAGE_KEY: &'static str = "kxed-sidebar";
+
+    pub fn make() -> Self {
+        Self {
+            brand: None,
+            navigation: ResolvedNavigation::default(),
+            navigation_label: None,
+            breadcrumb: Breadcrumb::new(),
+            sub_navigation: None,
+            heading: None,
+            subheading: None,
+            width: ContentWidth::default(),
+            sidebar: true,
+            collapsible: true,
+            collapsed: false,
+            topbar: true,
+            theme_switch: Some(ThemeSwitch::new()),
+            toggle_label: Closure::value("Toggle sidebar".to_string()),
+            topbar_start: Vec::new(),
+            topbar_end: Vec::new(),
+            sidebar_header: Vec::new(),
+            sidebar_footer: Vec::new(),
+            header_actions: Vec::new(),
+            schema: Schema::new().into_schema(),
+            children: Vec::new(),
+            assets: Assets::default().styles([crate::style!(file: "assets/panel.css")]),
+        }
+    }
+
+    component_asset_builders!(assets);
+
+    pub fn brand(mut self, brand: Brand) -> Self {
+        self.brand = Some(brand);
+        self
+    }
+
+    /// 已解析的导航树。它来自 mount 里的 `Navigation::resolve(...).await`，
+    /// 在这里传的是那次结果的副本，渲染路径上不再有裁决。
+    pub fn navigation(mut self, navigation: ResolvedNavigation) -> Self {
+        self.navigation = navigation;
+        self
+    }
+
+    pub fn navigation_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.navigation_label = Some(label.into_closure());
+        self
+    }
+
+    pub fn breadcrumb(mut self, breadcrumb: Breadcrumb) -> Self {
+        self.breadcrumb = breadcrumb;
+        self
+    }
+
+    /// 用导航的激活分支当面包屑。要自定义层级时改用 `breadcrumb`。
+    pub fn breadcrumb_from_navigation(mut self) -> Self {
+        self.breadcrumb = Breadcrumb::from_navigation(&self.navigation);
+        self
+    }
+
+    pub fn sub_navigation(mut self, sub_navigation: SubNavigation) -> Self {
+        self.sub_navigation = Some(sub_navigation);
+        self
+    }
+
+    pub fn heading(mut self, heading: impl IntoClosure<String>) -> Self {
+        self.heading = Some(heading.into_closure());
+        self
+    }
+
+    pub fn subheading(mut self, subheading: impl IntoClosure<String>) -> Self {
+        self.subheading = Some(subheading.into_closure());
+        self
+    }
+
+    pub fn width(mut self, width: ContentWidth) -> Self {
+        self.width = width;
+        self
+    }
+
+    pub fn narrow(self) -> Self {
+        self.width(ContentWidth::Narrow)
+    }
+
+    pub fn wide(self) -> Self {
+        self.width(ContentWidth::Wide)
+    }
+
+    pub fn full_width(self) -> Self {
+        self.width(ContentWidth::Full)
+    }
+
+    /// 不要侧栏。登录页与全屏向导用它，内容区随之占满整个骨架。
+    pub fn without_sidebar(mut self) -> Self {
+        self.sidebar = false;
+        self
+    }
+
+    /// 侧栏不可折叠：不渲染切换按钮，也不挂 Alpine 状态。
+    pub fn fixed_sidebar(mut self) -> Self {
+        self.collapsible = false;
+        self
+    }
+
+    pub fn collapsed_sidebar(mut self) -> Self {
+        self.collapsible = true;
+        self.collapsed = true;
+        self
+    }
+
+    pub fn without_topbar(mut self) -> Self {
+        self.topbar = false;
+        self
+    }
+
+    pub fn theme_switch(mut self, switch: ThemeSwitch) -> Self {
+        self.theme_switch = Some(switch);
+        self
+    }
+
+    pub fn without_theme_switch(mut self) -> Self {
+        self.theme_switch = None;
+        self
+    }
+
+    pub fn toggle_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.toggle_label = label.into_closure();
+        self
+    }
+
+    /// topbar 左侧追加内容，排在折叠按钮与面包屑之后。
+    pub fn topbar_start(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.topbar_start.push(content.into_closure());
+        self
+    }
+
+    /// topbar 右侧追加内容。用户菜单与租户切换器放这里，
+    /// 它们的数据来自 viewer，由页面自己组装后传进来。
+    pub fn topbar_end(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.topbar_end.push(content.into_closure());
+        self
+    }
+
+    pub fn sidebar_header(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.sidebar_header.push(content.into_closure());
+        self
+    }
+
+    pub fn sidebar_footer(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.sidebar_footer.push(content.into_closure());
+        self
+    }
+
+    /// 页面标题右侧的动作区。传进来的是已渲染的 `Html`，
+    /// `Action` 与 `ActionGroup` 各自 `render_with_context` 之后放进来。
+    pub fn header_action(mut self, content: impl IntoClosure<Html>) -> Self {
+        self.header_actions.push(content.into_closure());
+        self
+    }
+
+    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
+        self.schema = schema.into_schema();
+        self
+    }
+
+    pub fn child(mut self, child: impl Into<Html>) -> Self {
+        self.children.push(child.into());
+        self
+    }
+
+    pub fn children(mut self, children: impl IntoIterator<Item = Html>) -> Self {
+        self.children.extend(children);
+        self
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_with_context(&ClosureCtx::empty())
+    }
+}
+
+impl Default for PanelLayout {
+    fn default() -> Self {
+        Self::make()
+    }
+}

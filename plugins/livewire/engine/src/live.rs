@@ -3,70 +3,18 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 
+mod chrome;
 mod mount;
+mod viewer;
+pub use chrome::PageChrome;
 pub use mount::{MountContext, MountReason};
+pub use viewer::{
+    install_viewer_profile_source, TopicAuthorizer, Viewer, ViewerProfile, ViewerProfileSource,
+    ViewerTenant,
+};
 
 pub type ComponentFuture<'a, T = Result<(), String>> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
-
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Viewer {
-    subject: Option<Arc<str>>,
-    tenant: Option<Arc<str>>,
-}
-
-/// topic 订阅鉴权回调：给定 viewer 与目标 topic，判断是否放行。
-type TopicAuthorizerFn = Arc<dyn Fn(&Viewer, &str) -> bool + Send + Sync>;
-
-#[derive(Clone)]
-pub struct TopicAuthorizer(TopicAuthorizerFn);
-
-impl TopicAuthorizer {
-    pub fn new(authorize: impl Fn(&Viewer, &str) -> bool + Send + Sync + 'static) -> Self {
-        Self(Arc::new(authorize))
-    }
-
-    pub fn authorize(&self, viewer: &Viewer, topic: &str) -> bool {
-        (self.0)(viewer, topic)
-    }
-}
-
-impl Default for TopicAuthorizer {
-    fn default() -> Self {
-        Self::new(|viewer, topic| !topic.starts_with("private:") || viewer.is_authenticated())
-    }
-}
-
-impl Viewer {
-    pub fn anonymous() -> Self {
-        Self::default()
-    }
-
-    pub fn authenticated(subject: impl Into<Arc<str>>) -> Self {
-        Self {
-            subject: Some(subject.into()),
-            tenant: None,
-        }
-    }
-
-    pub fn with_tenant(mut self, tenant: impl Into<Arc<str>>) -> Self {
-        self.tenant = Some(tenant.into());
-        self
-    }
-
-    pub fn subject(&self) -> Option<&str> {
-        self.subject.as_deref()
-    }
-
-    pub fn tenant(&self) -> Option<&str> {
-        self.tenant.as_deref()
-    }
-
-    pub fn is_authenticated(&self) -> bool {
-        self.subject.is_some()
-    }
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ComponentEvent {
@@ -266,6 +214,21 @@ impl<'a> EventContext<'a> {
 pub trait LiveComponent: Send + 'static {
     fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         Box::pin(async { Ok(()) })
+    }
+
+    /// `<title>` 的内容。返回 `None` 时首屏回落到请求路径，既有页面因此不受影响。
+    /// 同步取值：mount 之后才被读一次，异步取数请在 `mount` 里做完再存进组件。
+    fn title(&self) -> Option<String> {
+        None
+    }
+
+    /// 页头主标题。与 `title` 分开是因为浏览器标签要带站点后缀，页头不带。
+    fn heading(&self) -> Option<String> {
+        None
+    }
+
+    fn subheading(&self) -> Option<String> {
+        None
     }
 
     fn event<'a>(

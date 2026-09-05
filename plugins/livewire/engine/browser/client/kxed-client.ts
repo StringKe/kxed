@@ -1,9 +1,11 @@
+import type { KxedThemeControl } from '../dom/theme'
 import { KxedHooks } from '../extensions'
 import type { KxedBrowser, KxedDirectiveHandler, KxedDispose, KxedFieldState, KxedHookHandler, KxedHookOptions, KxedPlugin } from '../extensions'
 import type { KxedResult } from '../protocol'
 import { KxedRequests, type KxedRequestHost } from './requests'
 
 export interface KxedClientHost extends KxedRequestHost {
+  readonly theme: KxedThemeControl
   send(target: string, payload?: Record<string, unknown>): Promise<KxedResult>
   navigate(url: string): Promise<KxedResult>
   effect(kind: string, handler: (effect: Record<string, unknown>) => void): KxedDispose
@@ -18,6 +20,10 @@ export class KxedClient implements KxedBrowser {
     readonly fields: KxedFieldState,
   ) {
     this.request = new KxedRequests(host, hooks)
+  }
+
+  get theme() {
+    return this.host.theme
   }
 
   send(target: string, payload?: Record<string, unknown>) {

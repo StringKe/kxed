@@ -152,7 +152,7 @@ impl LivewireInbound {
         let page = mounted.page.clone();
         let document = self
             .layout
-            .document(&request.path, &mounted)
+            .document(mounted.chrome.title_or(&request.path), &mounted)
             .to_html()
             .map_err(|_| InboundFailure::Document)?;
         if let Err(error) = self.runtime.check_document_html(&document) {

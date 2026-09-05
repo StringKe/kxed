@@ -1,0 +1,101 @@
+//! Resource 操作的失败面。四类失败对应四种页面反应：找不到渲染空态，无权渲染拒绝，
+//! 冲突提示重试，其余按失败提示。错误文案会直接进通知，实现方不要把内部细节写进来。
+
+use crate::table::RecordError;
+use std::fmt;
+
+/// 失败的种类。页面据此决定渲染空态还是发通知，产品据此决定要不要重试。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ResourceErrorKind {
+    /// 记录不存在，或者当前 viewer 不该知道它存在。
+    NotFound,
+    /// 当前 viewer 无权执行这个操作。
+    Denied,
+    /// 并发写冲突、唯一约束冲突这类重试前需要用户介入的失败。
+    Conflict,
+    /// 其余失败，重试可能成功。
+    Failed,
+}
+
+/// 一次 Resource 操作的失败。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResourceError {
+    kind: ResourceErrorKind,
+    message: String,
+}
+
+impl ResourceError {
+    pub fn new(kind: ResourceErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new(ResourceErrorKind::NotFound, message)
+    }
+
+    pub fn denied(message: impl Into<String>) -> Self {
+        Self::new(ResourceErrorKind::Denied, message)
+    }
+
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::new(ResourceErrorKind::Conflict, message)
+    }
+
+    pub fn failed(message: impl Into<String>) -> Self {
+        Self::new(ResourceErrorKind::Failed, message)
+    }
+
+    pub const fn kind(&self) -> ResourceErrorKind {
+        self.kind
+    }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+
+    pub const fn is_not_found(&self) -> bool {
+        matches!(self.kind, ResourceErrorKind::NotFound)
+    }
+
+    /// 通知级别：找不到与无权是终局，按 warning 报；其余按 danger 报。
+    pub const fn level(&self) -> &'static str {
+        match self.kind {
+            ResourceErrorKind::NotFound | ResourceErrorKind::Denied => "warning",
+            ResourceErrorKind::Conflict | ResourceErrorKind::Failed => "danger",
+        }
+    }
+}
+
+impl fmt::Display for ResourceError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for ResourceError {}
+
+/// 列表页的数据源与 Resource 操作共用同一批实现，两个错误类型因此互相可转。
+/// 只有 `Failed` 值得重试，其余三类转成 permanent。
+impl From<ResourceError> for RecordError {
+    fn from(error: ResourceError) -> Self {
+        match error.kind {
+            ResourceErrorKind::Failed => Self::new(error.message),
+            _ => Self::permanent(error.message),
+        }
+    }
+}
+
+impl From<RecordError> for ResourceError {
+    fn from(error: RecordError) -> Self {
+        let kind = if error.is_retryable() {
+            ResourceErrorKind::Failed
+        } else {
+            ResourceErrorKind::Denied
+        };
+        Self::new(kind, error.message())
+    }
+}

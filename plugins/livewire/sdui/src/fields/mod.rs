@@ -1,13 +1,18 @@
 mod builder;
 mod checkbox;
 mod checkbox_list;
+mod choice;
+mod codeeditor;
+mod fileupload;
 mod hidden;
 mod key_value;
+mod markdown;
 mod native;
 mod number_input;
 mod placeholder;
 mod radio;
 mod repeater;
+mod richtext;
 mod select;
 mod select_panel;
 mod slider;
@@ -22,13 +27,18 @@ mod toggle_buttons;
 pub use builder::{Builder, BuilderBlock, BuilderType};
 pub use checkbox::Checkbox;
 pub use checkbox_list::{CheckboxList, CheckboxOption};
+pub use choice::GridDirection;
+pub use codeeditor::{CodeEditor, CodeLanguage};
+pub use fileupload::{FilePanelLayout, FileUpload};
 pub use hidden::Hidden;
 pub use key_value::{KeyValue, KeyValueEntry};
-pub use native::{ColorPicker, DatePicker, DateTimePicker, FileUpload, TimePicker};
+pub use markdown::{MarkdownButton, MarkdownEditor};
+pub use native::{ColorPicker, DatePicker, DateTimePicker, TimePicker};
 pub use number_input::NumberInput;
 pub use placeholder::Placeholder;
 pub use radio::{Radio, RadioOption};
-pub use repeater::{Repeater, RepeaterItem};
+pub use repeater::{Repeater, RepeaterColumn, RepeaterItem};
+pub use richtext::{RichText, RichTextTool, RichTextToolGroup};
 pub use select::{Select, SelectOption};
 pub use slider::Slider;
 pub use tags_input::TagsInput;
@@ -51,16 +61,19 @@ schema_field!(
     Builder,
     Checkbox,
     CheckboxList,
+    CodeEditor,
     ColorPicker,
     DatePicker,
     DateTimePicker,
     FileUpload,
     Hidden,
     KeyValue,
+    MarkdownEditor,
     NumberInput,
     Placeholder,
     Radio,
     Repeater,
+    RichText,
     Select,
     Slider,
     TagsInput,

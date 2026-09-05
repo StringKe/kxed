@@ -1,0 +1,97 @@
+/* 列装饰与展示型列的样式，随用到的列一起发布，不进页面基础样式表。
+   图标契约：<span class="kxed-table-cell-icon" aria-hidden="true">，与取值同处一个 <td>。
+   药丸契约：<span class="kxed-table-badge kxed-color-*">，语义色也可以由 <td> 继承。 */
+
+/* 进度条契约：<span class="kxed-table-progress" role="progressbar"
+   style="--kxed-progress:<百分比>%"> 包住 <span class="kxed-table-progress-bar">，
+   读数是它的兄弟节点 .kxed-table-progress-value。 */
+
+/* 星级契约：<span class="kxed-table-rating" role="img"> 包住 N 个
+   <span class="kxed-table-rating-star">，点亮的星带 data-filled。 */
+
+.kxed-table-cell-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  vertical-align: middle;
+}
+
+/* 药丸只借圆角形状，不挂 .kxed-button：它不是可点击控件。
+   底色与前景走 --kxed-role-*，没有语义色 class 时回退到中性色。 */
+.kxed-table-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  background: var(--kxed-role-soft, var(--kxed-subtle));
+  color: var(--kxed-role, var(--kxed-text));
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.kxed-table-progress {
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-width: 3rem;
+  max-width: 12rem;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--kxed-subtle);
+  vertical-align: middle;
+}
+
+/* 宽度只读 --kxed-progress，取值由服务端算成纯数字百分比，记录内容进不了这条声明。 */
+.kxed-table-progress-bar {
+  width: var(--kxed-progress, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--kxed-role, var(--kxed-primary));
+}
+
+.kxed-table-progress-value {
+  margin-inline-start: 0.5rem;
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.kxed-table-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  vertical-align: middle;
+}
+
+/* 星形用 clip-path 画，因此不依赖任何图标集，也不会因为字体缺字变成豆腐块。 */
+.kxed-table-rating-star {
+  width: 0.9em;
+  height: 0.9em;
+  background: var(--kxed-border);
+  clip-path: polygon(
+    50% 0%,
+    61% 35%,
+    98% 35%,
+    68% 57%,
+    79% 91%,
+    50% 70%,
+    21% 91%,
+    32% 57%,
+    2% 35%,
+    39% 35%
+  );
+}
+
+.kxed-table-rating-star[data-filled] {
+  background: var(--kxed-role, var(--kxed-warning));
+}
+
+/* 单元格里的复制按钮跟着取值走，不占满整格。 */
+.kxed-table-cell > .kxed-copy-button {
+  margin-inline-start: 0.4rem;
+  vertical-align: middle;
+}

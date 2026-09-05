@@ -128,6 +128,18 @@ impl<'a> PreparedColumn<'a> {
         cell_text(self.value())
     }
 
+    /// 本列取值的数值化结果。字符串按十进制解析，布尔算 1 与 0，非有限数一律视为缺席，
+    /// 进度条与星级因此不会把 NaN 写进 aria 值属性。
+    pub fn number(&self) -> Option<f64> {
+        match self.value()? {
+            Value::Number(number) => number.as_f64(),
+            Value::String(text) => text.trim().parse::<f64>().ok(),
+            Value::Bool(flag) => Some(if *flag { 1.0 } else { 0.0 }),
+            _ => None,
+        }
+        .filter(|number| number.is_finite())
+    }
+
     /// 展示用文本：取值为空时回落到列的 placeholder。
     pub fn text(&self) -> String {
         let state = self.state();

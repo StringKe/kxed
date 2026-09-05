@@ -1,14 +1,30 @@
+//! 布局组件：分节、栅格、分组、熔接控件组、分栏、标签页与向导。
+//! 全部布局共用同一套响应式变量与 `column_span`，断点只有 layout.css 里那一套。
+
+mod builders;
 mod containers;
+mod fused;
 mod group;
+mod query;
+mod section;
+mod span;
 mod tabs;
 #[cfg(test)]
 mod tests;
 mod wizard;
 
-pub use containers::{Fieldset, Grid, Section};
+pub use builders::{layout_columns_builders, layout_span_builders};
+pub use containers::{Fieldset, Grid};
+pub use fused::FusedGroup;
 pub use group::Group;
-pub use tabs::{Tab, Tabs};
+pub use section::{Section, SECTION_FIELD_ROOT};
+pub use span::GridColumns;
+pub use tabs::{tab_url_key, Tab, Tabs, TAB_KEY};
 pub use wizard::{Step, Wizard};
+
+/// `Split` 收任意 `SchemaComponent`，表单字段、只读 entry 与自定义组件能排在同一行，
+/// 因此它同时是 infolist 的分栏与布局层的分栏，两处指向同一个类型。
+pub use crate::infolist::Split;
 
 macro_rules! schema_layout {
     ($($layout:ty),+ $(,)?) => {$(
@@ -20,4 +36,4 @@ macro_rules! schema_layout {
     )+};
 }
 
-schema_layout!(Fieldset, Grid, Group, Section, Tabs, Wizard);
+schema_layout!(Fieldset, FusedGroup, Grid, Group, Section, Tabs, Wizard);

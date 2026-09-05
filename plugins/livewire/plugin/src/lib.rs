@@ -6,15 +6,17 @@ pub use kxed_livewire::elements;
 pub use kxed_livewire::store;
 pub use kxed_livewire::{html, script, style};
 pub use kxed_livewire::{
-    AddressError, AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, ClientKind,
+    install_viewer_profile_source, AddressError, AssetDescriptor, AssetDescriptorSource,
+    AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource, Assets, ClientKind,
     ClientMessage, CommandError, ComponentCall, ComponentEvent, ComponentFuture,
     ComponentOperation, ComponentUpdate, Dispatch, Document, DocumentError, Effect, EventContext,
     HeadTag, Html, Layout, LiveComponent, LivewireLimits, LocalAddressing, MountContext,
     MountError, MountReason, MountedPage, Notification, NotificationRenderer, PageAddressing,
-    QueryContext, RenderContext, RenderOperation, RuntimeError, Script, ScriptOrder, ServerMessage,
-    Slot, Style, TopicAuthorizer, UploadCredentials, UploadHandler, UploadRequest, UploadedFile,
-    Viewer, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
-    FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, PROTOCOL_VERSION, STYLE_CSS,
+    PageChrome, QueryContext, RenderContext, RenderOperation, RuntimeError, Script, ScriptOrder,
+    ServerMessage, Slot, Style, TopicAuthorizer, UploadCredentials, UploadHandler, UploadRequest,
+    UploadedFile, Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant, ALPINE_VERSION,
+    ASSET_VERSION, FIELD_ADD, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
+    FIELD_SELECT, PROTOCOL_VERSION, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
 
 /// schema 层：`sdui` feature 打开后可用。它整体 re-export runtime 层，
@@ -52,7 +54,7 @@ mod session_cookie;
 mod socket;
 
 pub use config::{
-    ForwardSettings, LivewireSection, RecoverySettings, SwitchMode, TrustedProxyMode,
+    AssetSettings, ForwardSettings, LivewireSection, RecoverySettings, SwitchMode, TrustedProxyMode,
 };
 pub use forward::{InboxFuture, LivewireForward, LivewireInbound};
 pub use metrics::idle_metrics;
@@ -151,6 +153,9 @@ impl Plugin for LivewirePlugin {
         self.runtime.config().validate()?;
         socket::validate_limits(self.runtime.config())?;
         let section = ctx.config::<LivewireSection>()?;
+        // 资产覆盖与前缀必须在 build 期落地：start 期 layout 会被 clone 进
+        // LivewireForward 与 http::router，晚一步两者都拿不到。
+        assets::install(&mut self.layout, section.assets())?;
         let mesh = installed_mesh(&ctx.app_state());
         let clustered = mesh.cluster_configured();
         let forward = section.forward().enabled.resolve(clustered);

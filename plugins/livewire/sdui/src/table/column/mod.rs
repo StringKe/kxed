@@ -1,26 +1,39 @@
-//! 列：列类型、对齐、取值与单元格渲染。列不复用 `Field`，因为字段 chrome 是纵向表单
-//! 外壳，而列的 label 属于 `<th>` 且每列只出现一次，硬套会产出错误的 DOM。
+//! 列：列类型、对齐、取值、单元格内容装饰与单元格渲染。列不复用 `Field`，因为字段 chrome
+//! 是纵向表单外壳，而列的 label 属于 `<th>` 且每列只出现一次，硬套会产出错误的 DOM。
 
+mod badge;
 mod builders;
 mod chrome;
+mod date;
+mod decorate;
 mod display;
 mod editable;
+mod measure;
 mod prepared;
+#[cfg(test)]
+mod tests;
 
 pub use crate::value::cell_text;
-pub use builders::{column_builders, column_edit_builders, column_link_builders};
+pub use badge::BadgeColumn;
+pub use builders::{
+    column_builders, column_common_builders, column_edit_builders, column_link_builders,
+    column_text_builders,
+};
 pub use chrome::{escape_segment, unescape_segment, Column, ColumnAlign, EDIT_SEGMENT};
+pub use date::DateColumn;
+pub use decorate::column_style;
 pub use display::{ColorColumn, IconColumn, ImageColumn, TextColumn};
 pub use editable::{
     CheckboxColumn, ColumnEdit, ColumnOption, SelectColumn, TextInputColumn, ToggleColumn,
 };
+pub use measure::{ProgressColumn, RatingColumn};
 pub use prepared::{PreparedColumn, RecordLink};
 
 use crate::Html;
 
 /// 一列的合同：交出 chrome 供表头与单元格外壳使用，再按行渲染单元格内容。
 /// 第三方列实现它就能与内置列混排，主题槽位用 `ElementKind::new` 自行声明，
-/// 链式 builder 用 `column_builders!` 生成。
+/// 链式 builder 用 `column_builders!` 生成，单元格内容经 `PreparedColumn::decorated` 出。
 pub trait TableColumn: Send + Sync + 'static {
     fn column(&self) -> &Column;
 

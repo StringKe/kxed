@@ -1,4 +1,6 @@
+use crate::asset::{AssetDirError, AssetOverrideReport, AssetPublishReport};
 use crate::{Assets, Document, HeadTag, Html, HtmlHtml, MountedPage, Script, Slot, Style};
+use std::path::Path;
 use std::sync::Arc;
 
 pub const ALPINE_VERSION: &str = "3.14.1";
@@ -33,6 +35,7 @@ type DocumentTransform = Arc<dyn Fn(&mut Document) + Send + Sync>;
 pub struct Layout {
     endpoint: String,
     assets: Assets,
+    asset_base_url: Option<String>,
     html_transforms: Vec<HtmlTransform>,
     head_transforms: Vec<HeadTransform>,
     body_transforms: Vec<BodyTransform>,
@@ -48,6 +51,7 @@ impl Layout {
         Self {
             endpoint: endpoint.into(),
             assets: Assets::livewire(),
+            asset_base_url: None,
             html_transforms: Vec::new(),
             head_transforms: Vec::new(),
             body_transforms: Vec::new(),
@@ -68,6 +72,29 @@ impl Layout {
     pub fn scripts(mut self, scripts: impl IntoIterator<Item = Script>) -> Self {
         self.assets = std::mem::take(&mut self.assets).scripts(scripts);
         self
+    }
+
+    /// head 里的 `<link>` 与 `<script>` 改指这个前缀，形如 `<prefix>/<hash>/<public path>`，
+    /// 与 `publish_assets_to` 写出的目录逐段对应。只作用于 Layout 自己注册并导出的资产，
+    /// 组件在渲染期带进来的那些继续走 `/_livewire/assets/` fallback 路由，否则会 404。
+    pub fn asset_base_url(mut self, base_url: impl Into<String>) -> Self {
+        self.asset_base_url = Some(base_url.into());
+        self
+    }
+
+    /// 用本地目录里的同名文件覆盖已注册资产，命中的那一份重算 content hash。
+    /// 只在启动时读一次，页面里的 hash 与后续资产请求因此同源，改了文件要重启进程。
+    /// N>1 下这个目录必须全集群一致，否则同一个 URL 会在不同进程返回不同内容。
+    pub fn override_assets_from(
+        &mut self,
+        dir: &Path,
+    ) -> Result<AssetOverrideReport, AssetDirError> {
+        self.assets.override_from_dir(dir)
+    }
+
+    /// 把当前生效的资产导出到目录，必须在 `override_assets_from` 之后调用。
+    pub fn publish_assets_to(&self, dir: &Path) -> Result<AssetPublishReport, AssetDirError> {
+        self.assets.publish_to_dir(dir)
     }
 
     pub fn with_html<F>(mut self, transform: F) -> Self
@@ -121,11 +148,17 @@ impl Layout {
                     HeadTag::charset("utf-8"),
                     HeadTag::meta_name("viewport", "width=device-width,initial-scale=1"),
                 ];
+                let exported = self.assets.source_keys();
                 let mut assets = self.assets.clone();
                 assets.extend(&mounted.assets);
-                tags.extend(assets.head_tags(&self.endpoint));
+                tags.extend(assets.head_tags_with_base(&crate::asset::HeadUrls {
+                    endpoint: &self.endpoint,
+                    base_url: self.asset_base_url.as_deref(),
+                    exported: &exported,
+                }));
                 tags
             },
+            body_attributes: Default::default(),
             body: vec![main, notifications],
         };
         for transform in &self.html_transforms {
@@ -155,108 +188,5 @@ impl Default for Layout {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn mounted() -> MountedPage {
-        MountedPage {
-            page: "p<".to_string(),
-            connection: "c\"".to_string(),
-            csrf: "csrf".to_string(),
-            session: "session".to_string(),
-            revision: 3,
-            html: Html::trusted("<div>body</div>"),
-            topics: Vec::new(),
-            assets: Assets::default(),
-        }
-    }
-
-    #[test]
-    fn document_transforms_html_head_and_named_slots() {
-        let layout = Layout::new()
-            .with_html(|html| {
-                html.attributes_mut().set_lang("ar");
-                html.attributes_mut().set_dir("rtl");
-            })
-            .with_head(|head| head.push(HeadTag::meta_name("plugin", "enabled")))
-            .with_body(|body| body.retain(|slot| slot.name != "notifications"));
-        let html = layout.document("A & B", &mounted()).to_html().unwrap();
-        assert!(html.contains("<html lang=\"ar\" dir=\"rtl\">"));
-        assert!(html.contains("<title>A &amp; B</title>"));
-        assert!(html.contains("name=\"plugin\""));
-        assert!(!html.contains("livewire-notifications"));
-        assert!(html.contains("data-livewire-page=\"p&lt;\""));
-        assert!(!html.contains("cdn.jsdelivr.net"));
-        assert!(html.contains("/_livewire/assets/"));
-        assert!(html.contains("/runtime.js"));
-    }
-
-    #[test]
-    fn inline_script_keeps_operators_and_escapes_only_raw_end_tags() {
-        let layout = Layout::new()
-            .scripts([crate::script!(inline: r#"if (1 < 2) { window.value = "</ScRiPt>" }"#)]);
-        let mounted = mounted();
-        let rendered = layout.document("inline", &mounted).to_html().unwrap();
-
-        assert!(rendered.contains(r#"if (1 < 2)"#));
-        assert!(rendered.contains(r#"\x3c/ScRiPt>"#));
-        assert!(!rendered.contains(r#""</ScRiPt>""#));
-    }
-
-    #[test]
-    fn document_rejects_removing_the_livewire_main_contract() {
-        let document = Layout::new()
-            .with_body(|body| body.retain(|slot| slot.name != "main"))
-            .document("invalid", &mounted());
-        assert_eq!(document.to_html(), Err(crate::DocumentError::MissingMain));
-    }
-
-    #[test]
-    fn document_rejects_names_that_break_tag_boundaries() {
-        let mut invalid_tag = Layout::new().document("invalid", &mounted());
-        invalid_tag.body[0].tag = "main onload=alert(1)".to_string();
-        assert!(matches!(
-            invalid_tag.to_html(),
-            Err(crate::DocumentError::InvalidTag(_))
-        ));
-
-        let mut invalid_attribute = Layout::new().document("invalid", &mounted());
-        invalid_attribute.body[0]
-            .attributes
-            .insert("x onload".to_string(), "alert(1)".to_string());
-        assert!(matches!(
-            invalid_attribute.to_html(),
-            Err(crate::DocumentError::InvalidAttribute(_))
-        ));
-    }
-
-    #[test]
-    fn runtime_bundle_has_core_transport_and_morph_paths_only() {
-        for required in [
-            "new WebSocket",
-            "method:",
-            "POST",
-            ".morph(",
-            "requestAnimationFrame",
-            "getElementById",
-            "Unsafe navigate URL",
-            "kxed:effect",
-            // remount 与 store 快照是恢复合同：TS 改了但忘跑 vp run bundle 时在这里直接 FAIL。
-            "remount",
-            "data-livewire-store",
-        ] {
-            assert!(RUNTIME_JS.contains(required), "missing {required}");
-        }
-        // vendor 的 Alpine 用 AsyncFunction 求值表达式，REQUIRED_CSP 必须放行 unsafe-eval，
-        // 否则按合同配置 CSP 的部署每个字段都抛 EvalError。
-        assert!(include_str!("../assets/vendor/alpine.min.js")
-            .contains("getPrototypeOf(async function"));
-        assert!(REQUIRED_CSP.contains("script-src 'self' 'unsafe-inline' 'unsafe-eval'"));
-        for forbidden in ["CSS.escape", "location.reload", "notification_read"] {
-            assert!(
-                !RUNTIME_JS.contains(forbidden),
-                "core runtime contains {forbidden}"
-            );
-        }
-    }
-}
+#[path = "page/tests.rs"]
+mod tests;

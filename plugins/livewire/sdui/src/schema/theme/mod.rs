@@ -4,17 +4,27 @@
 
 use super::{Closure, ClosureCtx, IntoClosure};
 
+mod account;
 mod action;
+mod choice;
+mod collection;
 mod color;
+mod datetime;
 mod editor;
 mod field;
+mod fileupload;
 mod icon;
 mod infolist;
 mod kind;
 mod layout;
+mod layouts;
 mod mode;
+mod notification;
+mod panel;
+mod resource;
 mod sizing;
 mod table;
+mod table_column;
 mod widget;
 
 pub use color::Color;

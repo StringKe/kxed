@@ -1,0 +1,183 @@
+//! 新建页：一份空表单加保存。保存成功后按 `AfterCreate` 跳转，跳转走 URL，
+//! 因此新建出来的记录在任何进程上都能被同一条地址打开。
+
+use super::form::{render_form, FormState};
+use super::{
+    page_message, ResourceContract, ResourceError, ResourcePage, ResourceRoutes, ACTION_SAVE,
+};
+use crate::{
+    ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
+    MountContext, RenderContext, Style,
+};
+use serde_json::Value;
+
+/// 保存成功后去哪一页。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AfterCreate {
+    /// 回列表页。
+    Index,
+    /// 进新建记录的编辑页。
+    Edit,
+}
+
+pub struct CreatePage<R: ResourceContract> {
+    resource: R,
+    routes: ResourceRoutes,
+    form: FormState,
+    page: ResourcePage,
+    submit_label: String,
+    cancel_label: String,
+    after_create: AfterCreate,
+    error: Option<ResourceError>,
+}
+
+impl<R: ResourceContract> CreatePage<R> {
+    pub fn new(resource: R) -> Self {
+        let routes = R::routes();
+        let heading = format!("New {}", R::label());
+        Self {
+            resource,
+            routes,
+            form: FormState::new(),
+            page: ResourcePage::new(heading.clone()).title(heading),
+            submit_label: "Create".to_string(),
+            cancel_label: "Cancel".to_string(),
+            after_create: AfterCreate::Index,
+            error: None,
+        }
+    }
+
+    pub fn page(mut self, page: ResourcePage) -> Self {
+        self.page = page;
+        self
+    }
+
+    pub fn heading(mut self, heading: impl Into<String>) -> Self {
+        self.page = self.page.heading(heading);
+        self
+    }
+
+    pub fn subheading(mut self, subheading: impl Into<String>) -> Self {
+        self.page = self.page.subheading(subheading);
+        self
+    }
+
+    pub fn submit_label(mut self, label: impl Into<String>) -> Self {
+        self.submit_label = label.into();
+        self
+    }
+
+    pub fn cancel_label(mut self, label: impl Into<String>) -> Self {
+        self.cancel_label = label.into();
+        self
+    }
+
+    pub fn after_create(mut self, after: AfterCreate) -> Self {
+        self.after_create = after;
+        self
+    }
+
+    pub fn resource(&self) -> &R {
+        &self.resource
+    }
+
+    pub fn form_state(&self) -> &FormState {
+        &self.form
+    }
+
+    pub fn document_title(&self) -> Option<&str> {
+        self.page.document_title()
+    }
+
+    async fn save(&mut self, context: &mut EventContext<'_>) {
+        let Some(data) = self.form.submit(&R::validator(), &R::dehydrator(), context) else {
+            return;
+        };
+        let outcome = self.resource.create(&data).await;
+        match outcome {
+            Ok(id) => {
+                context.notify("success", format!("{} created", R::label()));
+                let url = match self.after_create {
+                    AfterCreate::Index => self.routes.index(),
+                    AfterCreate::Edit => self.routes.edit(&id.to_string()),
+                };
+                context.navigate(url);
+            }
+            Err(error) => context.notify(error.level(), error.message()),
+        }
+    }
+}
+
+impl<R: ResourceContract> LiveComponent for CreatePage<R> {
+    /// 文案与页头读同一份 `ResourcePage`，因此首屏 `<title>` 与 `<h1>` 不会各说各话。
+    fn title(&self) -> Option<String> {
+        self.page.document_title().map(str::to_string)
+    }
+
+    fn heading(&self) -> Option<String> {
+        Some(self.page.current_heading().to_string())
+    }
+
+    fn subheading(&self) -> Option<String> {
+        self.page.current_subheading().map(str::to_string)
+    }
+
+    /// 初始值经 `mount_form` 过一手，一次性副作用由实现方按 `MountReason` 自行抑制。
+    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        let reason = context.reason();
+        Box::pin(async move {
+            let blank = self.resource.blank_form();
+            let prepared = self.resource.mount_form(reason, blank).await;
+            match prepared {
+                Ok(form) => self.form.fill(form),
+                Err(error) => self.error = Some(error),
+            }
+            Ok(())
+        })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        event: ComponentEvent,
+        context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async move {
+            if self.form.apply(&event) {
+                return Ok(());
+            }
+            let ComponentOperation::Call { .. } = &event.operation else {
+                return Ok(());
+            };
+            if event.target != ACTION_SAVE {
+                return Err(format!("unknown event {}", event.target));
+            }
+            self.save(context).await;
+            Ok(())
+        })
+    }
+
+    fn render(&self, context: RenderContext<'_>) -> Html {
+        self.form.capture(&context);
+        let body = match &self.error {
+            Some(error) => page_message(error.message()),
+            None => {
+                let cancel = self.routes.index();
+                render_form(
+                    &context,
+                    R::form(),
+                    &self.submit_label,
+                    Some((self.cancel_label.as_str(), cancel.as_str())),
+                )
+            }
+        };
+        self.page.render(&context, body)
+    }
+
+    fn schema_state(&self) -> Value {
+        self.form.state()
+    }
+
+    fn styles(&self) -> Vec<Style> {
+        super::styles()
+    }
+}

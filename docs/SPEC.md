@@ -598,6 +598,9 @@ ConfigLoader::with_default
 | `residents.call_retry.max_backoff` | `KXED__RESIDENTS__CALL_RETRY__MAX_BACKOFF` | `400ms`，范围 `1ms`..=`30s`，且不小于 `initial_backoff` |
 | `cache.allow_process_local_in_cluster` | `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`true` 表示显式承认进程内 cache 语义 |
 | `session.allow_process_local_in_cluster` | `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`true` 表示显式承认每进程 session 语义 |
+| `livewire.assets.local_dir` | `KXED__LIVEWIRE__ASSETS__LOCAL_DIR` | 空串表示不覆盖；目录必须存在、可读且内容为 UTF-8，且全集群一致 |
+| `livewire.assets.publish_dir` | `KXED__LIVEWIRE__ASSETS__PUBLISH_DIR` | 空串表示不导出；启动时把当前生效资产写成 `<hash>/<public path>` |
+| `livewire.assets.base_url` | `KXED__LIVEWIRE__ASSETS__BASE_URL` | 空串表示用内置 `/_livewire/assets/`；只接受站内绝对路径或 http/https 绝对 URL |
 | `livewire.recovery.mode` | `KXED__LIVEWIRE__RECOVERY__MODE` | `auto`，可选 `true` / `false`（`auto` 随 `fabric.seeds` 开启） |
 | `livewire.recovery.max_store_bytes` | `KXED__LIVEWIRE__RECOVERY__MAX_STORE_BYTES` | `256KiB`，范围 `4KiB`..=`4MiB` |
 | `livewire.forward.enabled` | `KXED__LIVEWIRE__FORWARD__ENABLED` | `auto`，可选 `true` / `false`（`auto` 随 `fabric.seeds` 开启） |
@@ -612,6 +615,8 @@ ConfigLoader::with_default
 | `livewire.forward.connection_ttl` | `KXED__LIVEWIRE__FORWARD__CONNECTION_TTL` | `30s`，范围 `5s`..=`300s` |
 | `livewire.forward.max_pending_uploads` | `KXED__LIVEWIRE__FORWARD__MAX_PENDING_UPLOADS` | `256`，范围 1..=4096 |
 | `livewire.forward.trusted_proxy` | `KXED__LIVEWIRE__FORWARD__TRUSTED_PROXY` | `disabled`，可选 `forwarded_headers`；语义与 `security.trusted_proxy.policy` 对齐 |
+
+`livewire.assets` 的三个键在 plugin build 期解析一次，优先级是 local path > binary。资产 hash 按覆盖之后实际生效的内容重算，因此换了本地文件页面里的 URL 就变，`immutable` 缓存头仍然安全。读盘只发生一次，改了本地文件要重启进程；本地覆盖目录内容必须全集群一致，否则各节点算出的 hash 不同。只有已注册资产的 logical path 参与磁盘拼接，浏览器请求路径从头到尾不参与。
 
 `livewire.forward.source_rps` 的限流表是定长 4096 桶的哈希表，来源字符串按哈希落桶：桶数与来源基数无关，因此没有清扫路径，远端可控的字符串也推不高内存。限流 key 在 `trusted_proxy = disabled` 时取请求自带的 page 或 session token，在 `forwarded_headers` 时取 `X-Forwarded-For` 首段。WebSocket 代理按本机通道号取 key，超速时是背压等待而不是断连；`POST /_livewire/upload` 在读取 body 之前先过同一个闸门。
 

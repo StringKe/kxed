@@ -1,0 +1,264 @@
+/* 富文本字段外观。DOM 是 .kxed-rich-text-editor 容器包住 <trix-toolbar class="kxed-rich-text-toolbar">
+   与 <trix-editor class="kxed-input kxed-rich-text">。仓库不 vendor trix.css，Trix 的编辑能力不依赖它，
+   因此工具栏、编辑区与正文排版全部在这里用 --kxed-* 变量重写，与其余字段视觉一致。 */
+
+.kxed-rich-text-editor {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow);
+}
+
+.kxed-rich-text-editor:focus-within {
+  border-color: var(--kxed-primary);
+  box-shadow: 0 0 0 3px var(--kxed-ring);
+}
+
+.kxed-field-invalid .kxed-rich-text-editor {
+  border-color: var(--kxed-danger);
+}
+
+.kxed-field-invalid .kxed-rich-text-editor:focus-within {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.28); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kxed-danger) 28%, transparent);
+}
+
+/* custom element 默认是 inline，不显式声明 display 会让工具栏与编辑区退化成行内盒。 */
+.kxed-rich-text-toolbar {
+  display: block;
+  padding: 0.35rem;
+  border-bottom: 1px solid var(--kxed-border);
+  background: var(--kxed-subtle);
+}
+
+.kxed-rich-text-toolbar .trix-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.kxed-rich-text-toolbar .trix-button-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  overflow: hidden;
+  padding: 0.15rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+}
+
+.kxed-rich-text-toolbar .trix-button-group-spacer {
+  flex: 1 1 auto;
+}
+
+.kxed-rich-text-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  height: 1.9rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--kxed-radius);
+  background: transparent;
+  color: var(--kxed-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.kxed-rich-text-button:hover:not([disabled]) {
+  background: #eef2ff; background: color-mix(in srgb, var(--kxed-primary) 12%, transparent);
+}
+
+.kxed-rich-text-button:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 1px;
+}
+
+/* Trix 用 .trix-active 标记当前光标处已生效的属性，用 [disabled] 标记当前上下文不可用的动作。 */
+.kxed-rich-text-button.trix-active {
+  background: var(--kxed-primary);
+  color: var(--kxed-primary-fg);
+}
+
+.kxed-rich-text-button[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.kxed-rich-text-button[data-trix-action="undo"],
+.kxed-rich-text-button[data-trix-action="redo"] {
+  color: var(--kxed-muted);
+}
+
+.kxed-rich-text-toolbar .trix-dialogs {
+  position: relative;
+}
+
+.kxed-rich-text-toolbar .trix-dialog {
+  position: absolute;
+  z-index: 5;
+  top: 0.4rem;
+  left: 0;
+  right: 0;
+  padding: 0.6rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow);
+}
+
+.kxed-rich-text-toolbar .trix-dialog__link-fields {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.kxed-rich-text-toolbar .trix-input--dialog {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.kxed-rich-text-toolbar .trix-button--dialog {
+  min-width: auto;
+  height: 1.9rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+trix-editor.kxed-rich-text {
+  display: block;
+  min-height: 9rem;
+  max-height: 30rem;
+  overflow-y: auto;
+  padding: 0.65rem 0.75rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  outline: none;
+}
+
+/* placeholder 由 trix.css 提供，这里补上同等规则，避免空编辑区完全没有提示。 */
+trix-editor.kxed-rich-text[placeholder]:empty:not(:focus)::before {
+  content: attr(placeholder);
+  color: var(--kxed-muted);
+}
+
+.kxed-rich-text > *:first-child {
+  margin-top: 0;
+}
+
+.kxed-rich-text > *:last-child {
+  margin-bottom: 0;
+}
+
+.kxed-rich-text h1 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.kxed-rich-text div,
+.kxed-rich-text p {
+  margin: 0 0 0.5rem;
+}
+
+.kxed-rich-text strong {
+  font-weight: 700;
+}
+
+.kxed-rich-text a {
+  color: var(--kxed-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.kxed-rich-text ul,
+.kxed-rich-text ol {
+  margin: 0 0 0.6rem;
+  padding-left: 1.4rem;
+}
+
+.kxed-rich-text ul {
+  list-style: disc;
+}
+
+.kxed-rich-text ol {
+  list-style: decimal;
+}
+
+.kxed-rich-text li {
+  margin: 0.15rem 0;
+}
+
+.kxed-rich-text li ul,
+.kxed-rich-text li ol {
+  margin-bottom: 0;
+}
+
+.kxed-rich-text blockquote {
+  margin: 0.6rem 0;
+  padding: 0.15rem 0 0.15rem 0.85rem;
+  border-left: 3px solid var(--kxed-border);
+  color: var(--kxed-muted);
+}
+
+.kxed-rich-text pre {
+  margin: 0.6rem 0;
+  overflow-x: auto;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-subtle);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.kxed-rich-text figure {
+  margin: 0.6rem 0;
+}
+
+.kxed-rich-text img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--kxed-radius);
+}
+
+.kxed-rich-text figcaption {
+  color: var(--kxed-muted);
+  font-size: 0.8125rem;
+}
+
+/* Trix 在上传期间用 .attachment__progress 渲染进度条，没有默认样式表时它会占满整行。 */
+.kxed-rich-text .attachment__progress {
+  display: block;
+  width: 100%;
+  height: 0.25rem;
+  accent-color: var(--kxed-primary);
+}

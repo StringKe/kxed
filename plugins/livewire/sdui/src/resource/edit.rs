@@ -1,0 +1,234 @@
+//! 编辑页：按 URL 里的 id 取回记录，填进表单，保存写回。记录在每次 mount 时重新取回，
+//! 换进程重挂之后页面不依赖任何进程内残留。
+
+use super::form::{render_form, FormState};
+use super::{
+    page_message, ResourceContract, ResourceError, ResourcePage, ResourceRoutes, ACTION_DELETE,
+    ACTION_SAVE,
+};
+use crate::actions::DeleteAction;
+use crate::{
+    ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
+    MountContext, MountReason, RenderContext, Style,
+};
+use serde_json::Value;
+
+pub struct EditPage<R: ResourceContract> {
+    resource: R,
+    routes: ResourceRoutes,
+    id: Option<R::Id>,
+    record: Value,
+    form: FormState,
+    page: ResourcePage,
+    submit_label: String,
+    cancel_label: String,
+    auto_heading: bool,
+    deletable: bool,
+    error: Option<ResourceError>,
+}
+
+impl<R: ResourceContract> EditPage<R> {
+    pub fn new(resource: R) -> Self {
+        let routes = R::routes();
+        let heading = format!("Edit {}", R::label());
+        Self {
+            resource,
+            routes,
+            id: None,
+            record: Value::Null,
+            form: FormState::new(),
+            page: ResourcePage::new(heading.clone()).title(heading),
+            submit_label: "Save".to_string(),
+            cancel_label: "Cancel".to_string(),
+            auto_heading: true,
+            deletable: true,
+            error: None,
+        }
+    }
+
+    pub fn page(mut self, page: ResourcePage) -> Self {
+        self.page = page;
+        self.auto_heading = false;
+        self
+    }
+
+    /// 固定标题。不设时标题按记录算：`Edit` 加 `ResourceContract::record_label`。
+    pub fn heading(mut self, heading: impl Into<String>) -> Self {
+        self.page = self.page.heading(heading);
+        self.auto_heading = false;
+        self
+    }
+
+    pub fn subheading(mut self, subheading: impl Into<String>) -> Self {
+        self.page = self.page.subheading(subheading);
+        self
+    }
+
+    pub fn submit_label(mut self, label: impl Into<String>) -> Self {
+        self.submit_label = label.into();
+        self
+    }
+
+    pub fn cancel_label(mut self, label: impl Into<String>) -> Self {
+        self.cancel_label = label.into();
+        self
+    }
+
+    /// 去掉页头的删除动作。
+    pub fn without_delete(mut self) -> Self {
+        self.deletable = false;
+        self
+    }
+
+    pub fn resource(&self) -> &R {
+        &self.resource
+    }
+
+    pub fn record(&self) -> &Value {
+        &self.record
+    }
+
+    pub fn form_state(&self) -> &FormState {
+        &self.form
+    }
+
+    pub fn document_title(&self) -> Option<&str> {
+        self.page.document_title()
+    }
+
+    async fn load(&mut self, id: R::Id, reason: MountReason) {
+        let found = self.resource.find(&id).await;
+        let value = match found {
+            Ok(record) => R::record_value(&record),
+            Err(error) => {
+                self.error = Some(error);
+                return;
+            }
+        };
+        let prepared = self.resource.mount_form(reason, value).await;
+        match prepared {
+            Ok(form) => {
+                self.record = form.clone();
+                self.form.fill(form);
+                self.id = Some(id);
+            }
+            Err(error) => self.error = Some(error),
+        }
+    }
+
+    async fn save(&mut self, context: &mut EventContext<'_>) {
+        let Some(id) = self.id.clone() else {
+            return;
+        };
+        let Some(data) = self.form.submit(&R::validator(), &R::dehydrator(), context) else {
+            return;
+        };
+        let outcome = self.resource.update(&id, &data).await;
+        match outcome {
+            Ok(()) => {
+                self.record = data;
+                context.notify("success", format!("{} saved", R::label()));
+            }
+            Err(error) => context.notify(error.level(), error.message()),
+        }
+    }
+
+    async fn delete(&mut self, context: &mut EventContext<'_>) {
+        let Some(id) = self.id.clone() else {
+            return;
+        };
+        let outcome = self.resource.delete(&id).await;
+        match outcome {
+            Ok(()) => {
+                context.notify("success", format!("{} deleted", R::label()));
+                context.navigate(self.routes.index());
+            }
+            Err(error) => context.notify(error.level(), error.message()),
+        }
+    }
+
+    fn chrome(&self) -> ResourcePage {
+        let mut page = self.page.clone();
+        if self.auto_heading && !self.record.is_null() {
+            page = page.heading(format!("Edit {}", R::record_label(&self.record)));
+        }
+        if self.deletable && self.id.is_some() {
+            page = page.action(DeleteAction::named(ACTION_DELETE));
+        }
+        page
+    }
+}
+
+impl<R: ResourceContract> LiveComponent for EditPage<R> {
+    /// 文档标题固定在页面类型上，页头在取回记录后换成记录名，两者读同一条渲染路径。
+    fn title(&self) -> Option<String> {
+        self.page.document_title().map(str::to_string)
+    }
+
+    fn heading(&self) -> Option<String> {
+        Some(self.chrome().current_heading().to_string())
+    }
+
+    fn subheading(&self) -> Option<String> {
+        self.page.current_subheading().map(str::to_string)
+    }
+
+    /// 每次 mount 都重新取回记录：Initial、Navigate 与 Remount 都不依赖上一个进程的内存。
+    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        let reason = context.reason();
+        let raw = self.routes.id_of(context).map(str::to_string);
+        Box::pin(async move {
+            match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
+                Some(id) => self.load(id, reason).await,
+                None => self.error = Some(ResourceError::not_found("Record id is missing")),
+            }
+            Ok(())
+        })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        event: ComponentEvent,
+        context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async move {
+            if self.form.apply(&event) {
+                return Ok(());
+            }
+            let ComponentOperation::Call { .. } = &event.operation else {
+                return Ok(());
+            };
+            match event.target.as_str() {
+                ACTION_SAVE => self.save(context).await,
+                ACTION_DELETE => self.delete(context).await,
+                target => return Err(format!("unknown event {target}")),
+            }
+            Ok(())
+        })
+    }
+
+    fn render(&self, context: RenderContext<'_>) -> Html {
+        self.form.capture(&context);
+        let body = match &self.error {
+            Some(error) => page_message(error.message()),
+            None => {
+                let cancel = self.routes.index();
+                render_form(
+                    &context,
+                    R::form(),
+                    &self.submit_label,
+                    Some((self.cancel_label.as_str(), cancel.as_str())),
+                )
+            }
+        };
+        self.chrome().render(&context, body)
+    }
+
+    fn schema_state(&self) -> Value {
+        self.form.state()
+    }
+
+    fn styles(&self) -> Vec<Style> {
+        super::styles()
+    }
+}

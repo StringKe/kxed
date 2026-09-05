@@ -1,0 +1,184 @@
+//! 测试用的资源实现：进程内的一张便签表。四个数据操作都真的改这份集合，
+//! 页面因此能按结果断言，而不是按调用次数断言。
+
+use crate::infolist::{Infolist, TextEntry};
+use crate::resource::{ResourceContract, ResourceError, ResourceFuture, ResourceRoutes};
+use crate::schema::{Dehydrator, Rule, Schema, Validator};
+use crate::table::{record_loader, MemoryRecords, RecordSource, Table, TableQuery, TableState};
+use crate::{cell_text, MountReason, TextColumn, TextInput};
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+
+#[derive(Default)]
+pub struct NotesData {
+    pub rows: Vec<Value>,
+    pub next_id: u64,
+    pub mounts: Vec<MountReason>,
+    pub drafts: u64,
+}
+
+#[derive(Clone, Default)]
+pub struct Notes(Arc<Mutex<NotesData>>);
+
+impl Notes {
+    pub fn seed() -> Self {
+        let notes = Self::default();
+        {
+            let mut data = notes.data();
+            data.rows = vec![
+                json!({"id": 1, "title": "First note"}),
+                json!({"id": 2, "title": "Second note"}),
+            ];
+            data.next_id = 3;
+        }
+        notes
+    }
+
+    pub fn titles(&self) -> Vec<String> {
+        self.data()
+            .rows
+            .iter()
+            .map(|row| cell_text(row.get("title")))
+            .collect()
+    }
+
+    pub fn mounts(&self) -> Vec<MountReason> {
+        self.data().mounts.clone()
+    }
+
+    /// 占号次数。业务的一次性副作用用它代表：重挂重复执行会让它多涨一次。
+    pub fn drafts(&self) -> u64 {
+        self.data().drafts
+    }
+
+    fn data(&self) -> std::sync::MutexGuard<'_, NotesData> {
+        self.0.lock().expect("notes data")
+    }
+}
+
+fn title_field() -> TextInput {
+    TextInput::make("title")
+        .label("Title")
+        .rule(Rule::required())
+        .trim()
+        .live()
+}
+
+impl ResourceContract for Notes {
+    type Record = Value;
+    type Id = u64;
+
+    fn routes() -> ResourceRoutes {
+        ResourceRoutes::new("/notes")
+    }
+
+    fn label() -> String {
+        "Note".to_string()
+    }
+
+    fn plural_label() -> String {
+        "Notes".to_string()
+    }
+
+    fn record_label(record: &Value) -> String {
+        cell_text(record.get("title"))
+    }
+
+    fn table(state: &TableState) -> Table {
+        Table::make(state).column(TextColumn::make("title").sortable())
+    }
+
+    fn form() -> Schema {
+        Schema::new().component(title_field())
+    }
+
+    fn infolist(record: &Value) -> Infolist {
+        Infolist::make(record.clone()).entry(TextEntry::make("title").label("Title"))
+    }
+
+    fn validator() -> Validator {
+        Validator::new().field(&title_field())
+    }
+
+    fn dehydrator() -> Dehydrator {
+        Dehydrator::new().field(&title_field())
+    }
+
+    fn record_value(record: &Value) -> Value {
+        record.clone()
+    }
+
+    fn record_id(record: &Value) -> u64 {
+        record.get("id").and_then(Value::as_u64).unwrap_or_default()
+    }
+
+    fn records(&self) -> Arc<dyn RecordSource> {
+        let rows = self.0.clone();
+        record_loader(move |query: TableQuery| {
+            let snapshot = rows.lock().expect("notes data").rows.clone();
+            async move { MemoryRecords::new(snapshot).load(&query).await }
+        })
+    }
+
+    fn find<'a>(&'a self, id: &'a u64) -> ResourceFuture<'a, Value> {
+        Box::pin(async move {
+            self.data()
+                .rows
+                .iter()
+                .find(|row| Self::record_id(row) == *id)
+                .cloned()
+                .ok_or_else(|| ResourceError::not_found("Note not found"))
+        })
+    }
+
+    fn create<'a>(&'a self, data: &'a Value) -> ResourceFuture<'a, u64> {
+        let title = cell_text(data.get("title"));
+        Box::pin(async move {
+            let mut notes = self.data();
+            let id = notes.next_id;
+            notes.next_id += 1;
+            notes.rows.push(json!({"id": id, "title": title}));
+            Ok(id)
+        })
+    }
+
+    fn update<'a>(&'a self, id: &'a u64, data: &'a Value) -> ResourceFuture<'a, ()> {
+        let title = cell_text(data.get("title"));
+        Box::pin(async move {
+            let mut notes = self.data();
+            let Some(row) = notes
+                .rows
+                .iter_mut()
+                .find(|row| Self::record_id(row) == *id)
+            else {
+                return Err(ResourceError::not_found("Note not found"));
+            };
+            row["title"] = json!(title);
+            Ok(())
+        })
+    }
+
+    fn delete<'a>(&'a self, id: &'a u64) -> ResourceFuture<'a, ()> {
+        Box::pin(async move {
+            let mut notes = self.data();
+            let before = notes.rows.len();
+            notes.rows.retain(|row| Self::record_id(row) != *id);
+            if notes.rows.len() == before {
+                return Err(ResourceError::not_found("Note not found"));
+            }
+            Ok(())
+        })
+    }
+
+    /// 记录每次 mount 的来源，并按来源决定要不要占号。重挂不是业务的一次开始，
+    /// 因此只有 `Initial` 才走这条一次性副作用。
+    fn mount_form(&self, reason: MountReason, form: Value) -> ResourceFuture<'_, Value> {
+        let mut data = self.data();
+        data.mounts.push(reason);
+        if reason == MountReason::Initial {
+            data.drafts += 1;
+        }
+        drop(data);
+        Box::pin(async move { Ok(form) })
+    }
+}

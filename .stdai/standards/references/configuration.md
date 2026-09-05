@@ -52,6 +52,9 @@ ConfigLoader::with_default
 | `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`fabric.seeds` 非空时必须 ≥ 2，为空时必须为 1 |
 | `fabric.psk` | `KXED__FABRIC__PSK` | 空，至少 8 字符；只加端点准入，边界与轮换见 `SECURITY.md` |
 | `livewire.forward.trusted_proxy` | `KXED__LIVEWIRE__FORWARD__TRUSTED_PROXY` | `disabled`，可选 `forwarded_headers`，与 `security.trusted_proxy.policy` 对齐 |
+| `livewire.assets.local_dir` | `KXED__LIVEWIRE__ASSETS__LOCAL_DIR` | 空串表示不覆盖；目录须存在、可读、UTF-8，且全集群一致 |
+| `livewire.assets.publish_dir` | `KXED__LIVEWIRE__ASSETS__PUBLISH_DIR` | 空串表示不导出；写成 `<hash>/<public path>` |
+| `livewire.assets.base_url` | `KXED__LIVEWIRE__ASSETS__BASE_URL` | 空串表示用内置 `/_livewire/assets/`；只接受站内绝对路径或 http/https 绝对 URL |
 
 ## Resident
 

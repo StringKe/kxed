@@ -1,0 +1,93 @@
+/* Resource 页面骨架：页头、页体、表单动作条与仪表盘三段。
+   栅格列数复用 layout.css 的 --kxed-cols* 链，这里不再定义第二套断点。 */
+
+.kxed-resource-page {
+  display: grid;
+  gap: 1.25rem;
+  align-content: start;
+}
+
+.kxed-resource-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--kxed-border);
+}
+
+.kxed-resource-page-headings {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.kxed-resource-page-heading {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.kxed-resource-page-subheading {
+  margin: 0;
+  color: var(--kxed-muted);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.kxed-resource-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.kxed-resource-page-body {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.kxed-resource-page-message {
+  margin: 0;
+  padding: 1.5rem;
+  border: 1px dashed var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  color: var(--kxed-muted);
+  text-align: center;
+}
+
+.kxed-resource-form {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.kxed-resource-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--kxed-border);
+}
+
+.kxed-resource-dashboard {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+/* 三段各自是一张栅格，空段不渲染任何节点，因此这里不需要 :empty 兜底。 */
+.kxed-resource-dashboard-header,
+.kxed-resource-dashboard-body,
+.kxed-resource-dashboard-footer {
+  align-content: start;
+}
+
+.kxed-resource-dashboard-footer {
+  padding-top: 1rem;
+  border-top: 1px solid var(--kxed-border);
+}

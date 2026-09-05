@@ -1,0 +1,234 @@
+use super::{Repeater, RepeaterColumn, RepeaterItem};
+use crate::schema::{AsField, ClosureCtx};
+use crate::table::ColumnAlign;
+use crate::{RenderOperation, Schema, TextInput, Viewer};
+use serde_json::json;
+use std::collections::BTreeMap;
+
+fn members() -> Repeater {
+    Repeater::make("members").items([
+        RepeaterItem::make("alice").schema(Schema::new().component(TextInput::make("email"))),
+        RepeaterItem::make("bob").schema(Schema::new().component(TextInput::make("email"))),
+    ])
+}
+
+fn with_state(state: serde_json::Value, body: impl Fn(&ClosureCtx<'_>) -> String) -> String {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let ctx = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Direct, false);
+    body(&ctx)
+}
+
+#[test]
+fn collapsible_items_toggle_local_alpine_state_only() {
+    let html = members().collapsed().render().into_string();
+    assert!(html.contains("x-data=\"{open:false}\""), "{html}");
+    assert!(html.contains("class=\"kxed-repeater-toggle\""), "{html}");
+    assert!(html.contains("class=\"kxed-repeater-body\""), "{html}");
+    assert!(html.contains("x-show=\"open\""), "{html}");
+    assert!(
+        !html.contains("data-livewire-click=\"$field.collapse\""),
+        "{html}"
+    );
+
+    let plain = members().render().into_string();
+    assert!(!plain.contains("x-show=\"open\""), "{plain}");
+    assert!(!plain.contains("kxed-repeater-body"), "{plain}");
+}
+
+#[test]
+fn item_count_bounds_remove_the_buttons_that_would_break_them() {
+    let capped = members().max_items(2).render().into_string();
+    assert!(
+        !capped.contains("data-livewire-click=\"$field.add\""),
+        "{capped}"
+    );
+
+    let floored = members().min_items(2).render().into_string();
+    assert!(!floored.contains("aria-label=\"Remove\""), "{floored}");
+    assert!(floored.contains("aria-label=\"Move down\""), "{floored}");
+
+    let fixed = members().reorderable(false).render().into_string();
+    assert!(!fixed.contains("aria-label=\"Move down\""), "{fixed}");
+    assert!(fixed.contains("aria-label=\"Remove\""), "{fixed}");
+}
+
+#[test]
+fn item_count_bounds_are_also_judged_on_the_server() {
+    let short = with_state(json!({"members": [{"id": "1"}]}), |ctx: &ClosureCtx<'_>| {
+        Repeater::make("members")
+            .min_items(2)
+            .as_field()
+            .validate(ctx)
+            .join("|")
+    });
+    assert_eq!(short, "members 至少需要 2 项。");
+
+    let long = with_state(
+        json!({"members": [{"id": "1"}, {"id": "2"}]}),
+        |ctx: &ClosureCtx<'_>| {
+            Repeater::make("members")
+                .max_items(1)
+                .as_field()
+                .validate(ctx)
+                .join("|")
+        },
+    );
+    assert_eq!(long, "members 最多 1 项。");
+}
+
+#[test]
+fn cloning_reuses_the_add_action_without_carrying_the_old_identity() {
+    let html = with_state(
+        json!({"members": [{"id": "7", "email": "a@b.c"}]}),
+        |ctx: &ClosureCtx<'_>| {
+            Repeater::make("members")
+                .cloneable()
+                .schema(Schema::new().component(TextInput::make("email")))
+                .render_with_context(ctx)
+                .into_string()
+        },
+    );
+    assert!(html.contains("aria-label=\"Clone\""), "{html}");
+    assert!(
+        html.contains("&quot;email&quot;:&quot;a@b.c&quot;"),
+        "{html}"
+    );
+    assert!(!html.contains("&quot;id&quot;:&quot;7&quot;"), "{html}");
+}
+
+#[test]
+fn item_label_falls_back_to_content_and_stays_per_item() {
+    let html = with_state(
+        json!({"members": [{"id": "1", "email": "a@b.c"}, {"id": "2", "email": "d@e.f"}]}),
+        |ctx: &ClosureCtx<'_>| {
+            Repeater::make("members")
+                .item_label(|ctx: &ClosureCtx<'_>| {
+                    ctx.get("email")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("")
+                        .to_string()
+                })
+                .schema(Schema::new().component(TextInput::make("email")))
+                .render_with_context(ctx)
+                .into_string()
+        },
+    );
+    assert!(
+        html.contains("class=\"kxed-repeater-label\">a@b.c<"),
+        "{html}"
+    );
+    assert!(
+        html.contains("class=\"kxed-repeater-label\">d@e.f<"),
+        "{html}"
+    );
+}
+
+#[test]
+fn table_mode_swaps_the_dom_and_keeps_item_scoped_field_names() {
+    let html = with_state(json!({"rows": [{"id": "1"}]}), |ctx: &ClosureCtx<'_>| {
+        Repeater::make("rows")
+            .table([
+                RepeaterColumn::new("Email")
+                    .component(TextInput::make("email").live())
+                    .width_percent(60)
+                    .mark_as_required(),
+                RepeaterColumn::new("Role")
+                    .component(TextInput::make("role"))
+                    .align(ColumnAlign::End),
+            ])
+            .render_with_context(ctx)
+            .into_string()
+    });
+    assert!(
+        html.contains("class=\"kxed-repeater kxed-repeater-table\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("<thead>") && html.contains("<tbody>"),
+        "{html}"
+    );
+    assert!(html.contains("style=\"width:60%\""), "{html}");
+    assert!(html.contains("style=\"text-align:end\""), "{html}");
+    assert!(html.contains("class=\"kxed-required\""), "{html}");
+    assert!(
+        html.contains("data-livewire-model=\"field:rows.0.email\""),
+        "{html}"
+    );
+    assert!(html.contains("name=\"rows.0.role\""), "{html}");
+}
+
+#[test]
+fn simple_mode_binds_controls_straight_to_array_indexes() {
+    let html = with_state(
+        json!({"emails": ["a@b.c", "d@e.f"]}),
+        |ctx: &ClosureCtx<'_>| {
+            Repeater::make("emails")
+                .simple(|name: &str| TextInput::make(name).live())
+                .render_with_context(ctx)
+                .into_string()
+        },
+    );
+    assert!(
+        html.contains("class=\"kxed-repeater kxed-repeater-simple\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("data-livewire-model=\"field:emails.0\""),
+        "{html}"
+    );
+    assert!(
+        html.contains("data-livewire-model=\"field:emails.1\""),
+        "{html}"
+    );
+    assert!(html.contains("value=\"d@e.f\""), "{html}");
+    assert!(
+        html.contains("data-livewire-params=\"[&quot;emails&quot;,null]\""),
+        "{html}"
+    );
+    assert!(!html.contains("aria-label=\"Clone\""), "{html}");
+}
+
+#[test]
+fn table_mode_gives_every_column_a_header_and_every_record_a_row() {
+    let html = with_state(
+        json!({"rows": [{"id": "1"}, {"id": "2"}]}),
+        |ctx: &ClosureCtx<'_>| {
+            Repeater::make("rows")
+                .table([
+                    RepeaterColumn::new("Email").component(TextInput::make("email")),
+                    RepeaterColumn::new("Role").component(TextInput::make("role")),
+                ])
+                .render_with_context(ctx)
+                .into_string()
+        },
+    );
+    // 数据列的 <th> 只带 scope，动作列那一列另有 class，因此这条计数只落在声明的列上。
+    assert_eq!(html.matches("<th scope=\"col\">").count(), 2, "{html}");
+    assert!(html.contains("kxed-sr-only\">Actions<"), "{html}");
+    assert_eq!(
+        html.matches("class=\"kxed-repeater-row\"").count(),
+        2,
+        "{html}"
+    );
+    assert!(html.contains("name=\"rows.0.email\""), "{html}");
+    assert!(html.contains("name=\"rows.1.role\""), "{html}");
+    assert!(!html.contains("kxed-repeater-body"), "{html}");
+}
+
+#[test]
+fn simple_mode_keeps_scalar_items_out_of_the_block_shape() {
+    let html = with_state(json!({"emails": ["a@b.c"]}), |ctx: &ClosureCtx<'_>| {
+        Repeater::make("emails")
+            .simple(|name: &str| TextInput::make(name))
+            .render_with_context(ctx)
+            .into_string()
+    });
+    assert!(
+        html.contains("class=\"kxed-repeater-simple-item\""),
+        "{html}"
+    );
+    assert!(html.contains("name=\"emails.0\""), "{html}");
+    assert!(!html.contains("name=\"emails.0.\""), "{html}");
+    assert!(html.contains("aria-label=\"Remove\""), "{html}");
+}

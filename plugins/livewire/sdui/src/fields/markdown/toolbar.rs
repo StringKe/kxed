@@ -1,0 +1,156 @@
+//! 工具栏按钮。按钮只声明插入什么标记与怎么插入，真正改写 textarea 的逻辑在 Alpine 作用域里。
+
+use super::alpine::insert_call;
+use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
+use crate::{Html, HtmlButton, HtmlDiv, ToHtml};
+
+/// 插入方式，取值与 `TOOLBAR_SCOPE` 里的 mode 分支一一对应：
+/// `Wrap` 包裹选区，`Line` 给选中的每一行加前缀，`Block` 让前后标记各占一行。
+#[derive(Clone, Copy)]
+enum Insert {
+    Wrap,
+    Line,
+    Block,
+}
+
+impl Insert {
+    fn mode(self) -> &'static str {
+        match self {
+            Self::Wrap => "wrap",
+            Self::Line => "line",
+            Self::Block => "block",
+        }
+    }
+}
+
+/// 一个工具栏按钮。`label` 是按钮上的可见文字，`title` 同时写进 title 属性与 aria-label，
+/// 因为按钮文字通常是 B、I 这种缩写，屏幕阅读器需要完整名称。
+#[derive(Clone)]
+pub struct MarkdownButton {
+    label: Closure<String>,
+    title: Closure<String>,
+    before: String,
+    after: String,
+    insert: Insert,
+}
+
+impl MarkdownButton {
+    /// 包裹选区的按钮，例如 `**` 加粗；选区为空时光标停在两段标记之间。
+    pub fn wrap(
+        label: impl IntoClosure<String>,
+        before: impl Into<String>,
+        after: impl Into<String>,
+    ) -> Self {
+        Self::new(label, before.into(), after.into(), Insert::Wrap)
+    }
+
+    /// 行前缀按钮，例如列表与引用；选中多行时逐行加前缀。
+    pub fn line(label: impl IntoClosure<String>, prefix: impl Into<String>) -> Self {
+        Self::new(label, prefix.into(), String::new(), Insert::Line)
+    }
+
+    /// 围栏按钮，前后标记各自独占一行，例如代码块。
+    pub fn block(
+        label: impl IntoClosure<String>,
+        before: impl Into<String>,
+        after: impl Into<String>,
+    ) -> Self {
+        Self::new(label, before.into(), after.into(), Insert::Block)
+    }
+
+    /// 无障碍名称，默认与 label 相同。
+    pub fn title(mut self, title: impl IntoClosure<String>) -> Self {
+        self.title = title.into_closure();
+        self
+    }
+
+    fn new(label: impl IntoClosure<String>, before: String, after: String, insert: Insert) -> Self {
+        let label = label.into_closure();
+        Self {
+            title: label.clone(),
+            label,
+            before,
+            after,
+            insert,
+        }
+    }
+}
+
+impl MarkdownButton {
+    pub fn bold() -> Self {
+        Self::wrap("B", "**", "**").title("Bold")
+    }
+    pub fn italic() -> Self {
+        Self::wrap("I", "*", "*").title("Italic")
+    }
+    pub fn strike() -> Self {
+        Self::wrap("S", "~~", "~~").title("Strikethrough")
+    }
+    pub fn heading() -> Self {
+        Self::line("H", "## ").title("Heading")
+    }
+    pub fn link() -> Self {
+        Self::wrap("Link", "[", "](https://)").title("Link")
+    }
+    pub fn code() -> Self {
+        Self::wrap("Code", "`", "`").title("Inline code")
+    }
+    pub fn code_block() -> Self {
+        Self::block("Block", "```", "```").title("Code block")
+    }
+    pub fn bullet_list() -> Self {
+        Self::line("List", "- ").title("Bullet list")
+    }
+    pub fn ordered_list() -> Self {
+        Self::line("1.", "1. ").title("Numbered list")
+    }
+    pub fn blockquote() -> Self {
+        Self::line("Quote", "> ").title("Blockquote")
+    }
+
+    /// 默认工具栏，覆盖 FilamentPHP MarkdownEditor 里不依赖附件上传与 undo 栈的那一组按钮。
+    pub fn defaults() -> Vec<Self> {
+        vec![
+            Self::bold(),
+            Self::italic(),
+            Self::strike(),
+            Self::heading(),
+            Self::link(),
+            Self::code(),
+            Self::code_block(),
+            Self::bullet_list(),
+            Self::ordered_list(),
+            Self::blockquote(),
+        ]
+    }
+
+    /// mousedown 阻止默认行为是为了不让按钮抢走焦点：焦点一走，textarea 的选区在部分浏览器上
+    /// 会被折叠成光标，插入标记就落不到原来的选区上。
+    fn render(&self, locked: bool, ctx: &ClosureCtx<'_>) -> Html {
+        let title = self.title.get(ctx);
+        let mut button = HtmlButton::new()
+            .r#type("button")
+            .title(&title)
+            .aria("label", &title)
+            .attr("x-on:mousedown.prevent", "")
+            .attr(
+                "x-on:click",
+                insert_call(&self.before, &self.after, self.insert.mode()),
+            )
+            .child(Html::text(&self.label.get(ctx)));
+        if locked {
+            button = button.disabled();
+        }
+        button.to_html()
+    }
+}
+
+pub(super) fn render(buttons: &[MarkdownButton], locked: bool, ctx: &ClosureCtx<'_>) -> Html {
+    let mut toolbar = HtmlDiv::new()
+        .class(ElementKind::MARKDOWN_TOOLBAR.default_classes())
+        .role("toolbar");
+    for button in buttons {
+        toolbar = toolbar.child(button.render(locked, ctx));
+    }
+    toolbar.to_html()
+}

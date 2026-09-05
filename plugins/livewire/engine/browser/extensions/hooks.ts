@@ -1,3 +1,4 @@
+import type { KxedThemeControl } from '../dom/theme'
 import type { KxedRequestBrowser, KxedResult } from '../protocol'
 
 // 第三方脚本注册插件时收到的对象。它描述 runtime 对插件承诺的调用面，
@@ -5,6 +6,8 @@ import type { KxedRequestBrowser, KxedResult } from '../protocol'
 export interface KxedBrowser {
   readonly request: KxedRequestBrowser
   readonly fields: KxedFieldState
+  // 深色模式控制面，同时以 Alpine magic `$theme` 暴露给页面上的切换按钮。
+  readonly theme: KxedThemeControl
   send(target: string, payload?: Record<string, unknown>): Promise<KxedResult>
   navigate(url: string): Promise<KxedResult>
   effect(kind: string, handler: (effect: Record<string, unknown>) => void): KxedDispose

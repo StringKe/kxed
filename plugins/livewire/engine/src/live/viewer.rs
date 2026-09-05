@@ -1,0 +1,187 @@
+use std::sync::{Arc, OnceLock};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Viewer {
+    subject: Option<Arc<str>>,
+    tenant: Option<Arc<str>>,
+}
+
+/// topic 订阅鉴权回调：给定 viewer 与目标 topic，判断是否放行。
+type TopicAuthorizerFn = Arc<dyn Fn(&Viewer, &str) -> bool + Send + Sync>;
+
+#[derive(Clone)]
+pub struct TopicAuthorizer(TopicAuthorizerFn);
+
+impl TopicAuthorizer {
+    pub fn new(authorize: impl Fn(&Viewer, &str) -> bool + Send + Sync + 'static) -> Self {
+        Self(Arc::new(authorize))
+    }
+
+    pub fn authorize(&self, viewer: &Viewer, topic: &str) -> bool {
+        (self.0)(viewer, topic)
+    }
+}
+
+impl Default for TopicAuthorizer {
+    fn default() -> Self {
+        Self::new(|viewer, topic| !topic.starts_with("private:") || viewer.is_authenticated())
+    }
+}
+
+impl Viewer {
+    pub fn anonymous() -> Self {
+        Self::default()
+    }
+
+    pub fn authenticated(subject: impl Into<Arc<str>>) -> Self {
+        Self {
+            subject: Some(subject.into()),
+            tenant: None,
+        }
+    }
+
+    pub fn with_tenant(mut self, tenant: impl Into<Arc<str>>) -> Self {
+        self.tenant = Some(tenant.into());
+        self
+    }
+
+    pub fn subject(&self) -> Option<&str> {
+        self.subject.as_deref()
+    }
+
+    pub fn tenant(&self) -> Option<&str> {
+        self.tenant.as_deref()
+    }
+
+    pub fn is_authenticated(&self) -> bool {
+        self.subject.is_some()
+    }
+
+    /// chrome 需要的展示资料。没有宿主来源时返回空值：profile 只决定显示什么，
+    /// 授权仍旧只看 subject 与 tenant，缺资料不该把人挡在页面外面。
+    pub fn profile(&self) -> ViewerProfile {
+        match VIEWER_PROFILE_SOURCE.get() {
+            Some(source) => source.profile(self),
+            None => ViewerProfile::default(),
+        }
+    }
+}
+
+/// 用户区与租户切换器要显示的资料。engine 与 schema 层都不认识认证实现，
+/// 由宿主在 assembly 里安装一个来源反向注入，方向与 `TaskRouteAdapter` 相同。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ViewerProfile {
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub roles: Vec<String>,
+    pub tenants: Vec<ViewerTenant>,
+}
+
+impl ViewerProfile {
+    pub fn is_empty(&self) -> bool {
+        self.display_name.is_none()
+            && self.avatar_url.is_none()
+            && self.roles.is_empty()
+            && self.tenants.is_empty()
+    }
+
+    pub fn has_role(&self, role: &str) -> bool {
+        self.roles.iter().any(|owned| owned == role)
+    }
+
+    pub fn current_tenant(&self) -> Option<&ViewerTenant> {
+        self.tenants.iter().find(|tenant| tenant.current)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ViewerTenant {
+    pub id: String,
+    pub name: String,
+    pub current: bool,
+}
+
+impl ViewerTenant {
+    pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            current: false,
+        }
+    }
+
+    pub fn current(mut self, current: bool) -> Self {
+        self.current = current;
+        self
+    }
+}
+
+/// 宿主实现这个 trait 把认证结果翻译成 chrome 资料。render 是同步的，
+/// 实现必须同步返回，需要查库就在宿主侧缓存，不要在这里阻塞渲染。
+pub trait ViewerProfileSource: Send + Sync + 'static {
+    fn profile(&self, viewer: &Viewer) -> ViewerProfile;
+}
+
+static VIEWER_PROFILE_SOURCE: OnceLock<Arc<dyn ViewerProfileSource>> = OnceLock::new();
+
+/// 进程级安装入口。跨进程转发会按 subject 与 tenant 重建 `Viewer`，
+/// 来源挂在进程上而不是挂在值上，owner 节点渲染时才拿得到同一份资料。
+/// 已安装时返回 `false` 而不是 panic：资料缺失只影响 chrome 显示。
+pub fn install_viewer_profile_source(source: Arc<dyn ViewerProfileSource>) -> bool {
+    VIEWER_PROFILE_SOURCE.set(source).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Directory;
+
+    impl ViewerProfileSource for Directory {
+        fn profile(&self, viewer: &Viewer) -> ViewerProfile {
+            match viewer.subject() {
+                Some(subject) => ViewerProfile {
+                    display_name: Some(subject.to_uppercase()),
+                    avatar_url: None,
+                    roles: vec!["admin".to_string()],
+                    tenants: vec![
+                        ViewerTenant::new("acme", "Acme").current(true),
+                        ViewerTenant::new("globex", "Globex"),
+                    ],
+                },
+                None => ViewerProfile::default(),
+            }
+        }
+    }
+
+    #[test]
+    fn empty_profile_reports_no_identity_and_no_tenant() {
+        let profile = ViewerProfile::default();
+        assert!(profile.is_empty());
+        assert!(!profile.has_role("admin"));
+        assert_eq!(profile.current_tenant(), None);
+    }
+
+    #[test]
+    fn source_maps_viewer_identity_to_chrome_material() {
+        let profile = Directory.profile(&Viewer::authenticated("ada"));
+        assert_eq!(profile.display_name.as_deref(), Some("ADA"));
+        assert!(profile.has_role("admin"));
+        assert_eq!(
+            profile.current_tenant().map(|tenant| tenant.id.as_str()),
+            Some("acme")
+        );
+        assert!(Directory.profile(&Viewer::anonymous()).is_empty());
+    }
+
+    /// 全局安装只发生一次，第二次必须被拒绝且不改变已生效的来源。
+    /// 断言集中在一个测试里：`Viewer::profile()` 读的是进程状态，拆开会互相干扰。
+    #[test]
+    fn installed_source_answers_viewer_profile_and_rejects_a_second_install() {
+        assert!(install_viewer_profile_source(Arc::new(Directory)));
+        assert!(!install_viewer_profile_source(Arc::new(Directory)));
+        let profile = Viewer::authenticated("ada").with_tenant("acme").profile();
+        assert_eq!(profile.display_name.as_deref(), Some("ADA"));
+        assert!(Viewer::anonymous().profile().is_empty());
+    }
+}

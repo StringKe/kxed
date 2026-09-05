@@ -1,0 +1,182 @@
+/* 代码编辑器外观。DOM 是 .kxed-code-editor-wrap 网格：第一列可选 .kxed-code-editor-gutter 行号，
+   第二列把 <pre class="kxed-code-editor-highlight"> 与 <textarea class="kxed-input kxed-code-editor">
+   叠在同一个网格区域，textarea 在上层接收输入，pre 在下层显示 Prism 高亮。 */
+
+.kxed-code-editor-wrap {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--kxed-border);
+  border-radius: var(--kxed-radius);
+  background: var(--kxed-surface);
+  box-shadow: var(--kxed-shadow);
+}
+
+.kxed-code-editor-wrap:focus-within {
+  border-color: var(--kxed-primary);
+  box-shadow: 0 0 0 3px var(--kxed-ring);
+}
+
+.kxed-field-invalid .kxed-code-editor-wrap {
+  border-color: var(--kxed-danger);
+}
+
+.kxed-field-invalid .kxed-code-editor-wrap:focus-within {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.28); box-shadow: 0 0 0 3px color-mix(in srgb, var(--kxed-danger) 28%, transparent);
+}
+
+/* 字体、字号、行高与制表宽度必须一次性写给全部叠加层：任何一项不同都会让光标与高亮逐字符错位。 */
+.kxed-code-editor-wrap,
+.kxed-code-editor,
+.kxed-code-editor-highlight,
+.kxed-code-editor-highlight code,
+.kxed-code-editor-gutter {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  tab-size: 2;
+  font-variant-ligatures: none;
+}
+
+/* 同理，两层的 padding 只写一次，行号列单独对齐纵向 padding。 */
+.kxed-code-editor,
+.kxed-code-editor-highlight {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 0;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+.kxed-code-editor {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 12rem;
+  max-height: 32rem;
+  overflow: auto;
+  resize: vertical;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--kxed-text);
+  outline: none;
+}
+
+.kxed-code-editor::selection {
+  background: var(--kxed-ring);
+}
+
+.kxed-code-editor-highlight {
+  grid-column: 2;
+  grid-row: 1;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--kxed-text);
+  background: transparent;
+}
+
+.kxed-code-editor-highlight code {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  white-space: inherit;
+}
+
+.kxed-code-editor-gutter {
+  grid-column: 1;
+  grid-row: 1;
+  padding: 0.65rem 0.5rem;
+  border-right: 1px solid var(--kxed-border);
+  background: var(--kxed-subtle);
+  color: var(--kxed-muted);
+  text-align: right;
+  white-space: pre;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Prism token 配色不抄默认主题：五个语义色由 --kxed-* 变量给出，
+   需要第六、第七个色阶时用 color-mix 从同一组变量派生，深浅模式一起跟随。 */
+.kxed-code-editor-highlight .token.comment,
+.kxed-code-editor-highlight .token.prolog,
+.kxed-code-editor-highlight .token.doctype,
+.kxed-code-editor-highlight .token.cdata {
+  color: var(--kxed-muted);
+  font-style: italic;
+}
+
+.kxed-code-editor-highlight .token.punctuation,
+.kxed-code-editor-highlight .token.operator {
+  color: var(--kxed-muted);
+}
+
+.kxed-code-editor-highlight .token.namespace {
+  opacity: 0.75;
+}
+
+.kxed-code-editor-highlight .token.keyword,
+.kxed-code-editor-highlight .token.atrule,
+.kxed-code-editor-highlight .token.rule,
+.kxed-code-editor-highlight .token.important {
+  color: var(--kxed-primary);
+  font-weight: 600;
+}
+
+.kxed-code-editor-highlight .token.function,
+.kxed-code-editor-highlight .token.class-name {
+  color: #4338ca; color: color-mix(in srgb, var(--kxed-primary) 70%, var(--kxed-text));
+}
+
+.kxed-code-editor-highlight .token.string,
+.kxed-code-editor-highlight .token.char,
+.kxed-code-editor-highlight .token.attr-value,
+.kxed-code-editor-highlight .token.inserted {
+  color: var(--kxed-success);
+}
+
+.kxed-code-editor-highlight .token.number,
+.kxed-code-editor-highlight .token.boolean,
+.kxed-code-editor-highlight .token.constant,
+.kxed-code-editor-highlight .token.symbol,
+.kxed-code-editor-highlight .token.regex {
+  color: var(--kxed-warning);
+}
+
+.kxed-code-editor-highlight .token.attr-name,
+.kxed-code-editor-highlight .token.property,
+.kxed-code-editor-highlight .token.variable,
+.kxed-code-editor-highlight .token.builtin {
+  color: #92400e; color: color-mix(in srgb, var(--kxed-warning) 65%, var(--kxed-text));
+}
+
+.kxed-code-editor-highlight .token.tag,
+.kxed-code-editor-highlight .token.selector,
+.kxed-code-editor-highlight .token.deleted {
+  color: var(--kxed-danger);
+}
+
+.kxed-code-editor-highlight .token.entity,
+.kxed-code-editor-highlight .token.url {
+  color: var(--kxed-primary);
+  text-decoration: underline;
+}
+
+.kxed-code-editor-highlight .token.bold {
+  font-weight: 700;
+}
+
+.kxed-code-editor-highlight .token.italic {
+  font-style: italic;
+}

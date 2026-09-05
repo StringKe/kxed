@@ -140,3 +140,36 @@ fn element_specific_attributes_and_nesting_escape() {
         "<blockquote cite=\"/src\"></blockquote>"
     );
 }
+
+#[test]
+fn a_runtime_named_attribute_lands_in_its_own_slot_exactly_once() {
+    let html = HtmlDiv::new()
+        .with_attributes(
+            HtmlAttributes::new()
+                .role("group")
+                .attr("role", "menuitem")
+                .attr("spellcheck", "false")
+                .attr("tabindex", "-1")
+                .attr("data-livewire-click", "save"),
+        )
+        .to_html();
+    let rendered = html.as_str();
+    assert_eq!(rendered.matches("role=").count(), 1);
+    assert!(rendered.contains("role=\"menuitem\""));
+    assert!(rendered.contains("spellcheck=\"false\""));
+    assert!(rendered.contains("tabindex=\"-1\""));
+    assert!(rendered.contains("data-livewire-click=\"save\""));
+}
+
+#[test]
+fn a_boolean_attribute_set_by_name_still_answers_to_without() {
+    let html = HtmlDiv::new()
+        .with_attributes(
+            HtmlAttributes::new()
+                .attr("hidden", "")
+                .attr("inert", "false")
+                .without("hidden"),
+        )
+        .to_html();
+    assert_eq!(html.as_str(), "<div></div>");
+}

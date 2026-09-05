@@ -1,0 +1,296 @@
+//! Repeater 字段：一组同构子表单。默认竖排，`table` 换成表格骨架按行排一条记录，
+//! `simple` 把数据形状从对象数组降成一维数组，item 控件直接挂在数组下标上。
+
+mod actions;
+mod item;
+mod render;
+mod table;
+#[cfg(test)]
+mod tests;
+
+pub use item::{RepeaterColumn, RepeaterItem};
+
+use crate::schema::{
+    field::Field, field_api::field_builders, validation::Rule, Closure, ClosureCtx, ElementKind,
+    IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
+};
+use crate::Html;
+use serde_json::Value;
+use std::sync::Arc;
+
+/// 一维数组模式下单个 item 的构造器：入参是 `<name>.<index>` 这个完整 store key。
+/// 一维数组没有子字段名，item 控件的 key 就是数组下标本身，因此名字必须由外面传进来。
+type SimpleItem = Arc<dyn Fn(&str) -> SchemaNode + Send + Sync>;
+
+/// 三种排布形态。声明 `simple` 优先于 `table`，因为一维数组没有可拆成列的子字段。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum RepeaterLayout {
+    Stacked,
+    Table,
+    Simple,
+}
+
+pub struct Repeater {
+    pub(super) field: Field,
+    items: Vec<RepeaterItem>,
+    items_resolver: Closure<Vec<RepeaterItem>>,
+    item_schema: SchemaSource,
+    columns: Vec<RepeaterColumn>,
+    simple: Option<SimpleItem>,
+    add_action: Option<Closure<String>>,
+    delete_action: Option<Closure<String>>,
+    reorder_action: Option<Closure<String>>,
+    add_label: Closure<String>,
+    item_label: Option<Closure<String>>,
+    collapsible: Closure<bool>,
+    collapsed: Closure<bool>,
+    cloneable: Closure<bool>,
+    reorderable: Closure<bool>,
+    min_items: Option<usize>,
+    max_items: Option<usize>,
+}
+
+impl Repeater {
+    pub fn make(name: impl IntoClosure<String>) -> Self {
+        Self {
+            field: Field::new(name, ElementKind::REPEATER),
+            items: Vec::new(),
+            items_resolver: Closure::value(Vec::new()),
+            item_schema: Schema::new().into_schema(),
+            columns: Vec::new(),
+            simple: None,
+            add_action: None,
+            delete_action: None,
+            reorder_action: None,
+            add_label: Closure::value("Add item".to_string()),
+            item_label: None,
+            collapsible: Closure::value(false),
+            collapsed: Closure::value(false),
+            cloneable: Closure::value(false),
+            reorderable: Closure::value(true),
+            min_items: None,
+            max_items: None,
+        }
+    }
+
+    pub fn schema(mut self, schema: impl IntoSchema) -> Self {
+        self.item_schema = schema.into_schema();
+        self
+    }
+
+    pub fn items(mut self, items: impl IntoIterator<Item = RepeaterItem>) -> Self {
+        self.items.extend(items);
+        self
+    }
+
+    pub fn items_with(
+        mut self,
+        items: impl Fn(&ClosureCtx<'_>) -> Vec<RepeaterItem> + Send + Sync + 'static,
+    ) -> Self {
+        self.items_resolver = Closure::new(items);
+        self
+    }
+
+    /// 换成表格骨架。列自己持有单元格 schema，因为 `Schema` 不暴露子节点，
+    /// 按位置把 `schema()` 的组件对到列上会让两者各自漂移而不报错。
+    pub fn table(mut self, columns: impl IntoIterator<Item = RepeaterColumn>) -> Self {
+        self.columns.extend(columns);
+        self
+    }
+
+    /// 换成一维数组：store 里存的是标量数组而不是对象数组。
+    pub fn simple<C>(mut self, item: impl Fn(&str) -> C + Send + Sync + 'static) -> Self
+    where
+        C: SchemaComponent,
+    {
+        self.simple = Some(Arc::new(move |name| SchemaNode::component(item(name))));
+        self
+    }
+
+    pub fn add_action(mut self, action: impl IntoClosure<String>) -> Self {
+        self.add_action = Some(action.into_closure());
+        self
+    }
+
+    pub fn delete_action(mut self, action: impl IntoClosure<String>) -> Self {
+        self.delete_action = Some(action.into_closure());
+        self
+    }
+
+    pub fn reorder_action(mut self, action: impl IntoClosure<String>) -> Self {
+        self.reorder_action = Some(action.into_closure());
+        self
+    }
+
+    pub fn add_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.add_label = label.into_closure();
+        self
+    }
+
+    /// `add_label` 的 Filament 同名入口，两者写同一个槽位。
+    pub fn add_action_label(self, label: impl IntoClosure<String>) -> Self {
+        self.add_label(label)
+    }
+
+    /// 每条 item 的标题。闭包在 item 作用域求值，因此能用 `ctx.get("name")` 读本条内容。
+    /// `RepeaterItem::label` 显式声明时优先，这里只兜底。
+    pub fn item_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.item_label = Some(label.into_closure());
+        self
+    }
+
+    pub fn collapsible(self) -> Self {
+        self.collapsible_if(true)
+    }
+
+    pub fn collapsible_if(mut self, collapsible: impl IntoClosure<bool>) -> Self {
+        self.collapsible = collapsible.into_closure();
+        self
+    }
+
+    /// 初始收起。收起本身蕴含可折叠，否则条目会永远打不开。
+    pub fn collapsed(self) -> Self {
+        self.collapsed_if(true)
+    }
+
+    pub fn collapsed_if(mut self, collapsed: impl IntoClosure<bool>) -> Self {
+        self.collapsed = collapsed.into_closure();
+        self.collapsible = Closure::value(true);
+        self
+    }
+
+    pub fn cloneable(self) -> Self {
+        self.cloneable_if(true)
+    }
+
+    pub fn cloneable_if(mut self, cloneable: impl IntoClosure<bool>) -> Self {
+        self.cloneable = cloneable.into_closure();
+        self
+    }
+
+    /// 关掉上移下移。默认开启，因此只有 `reorderable(false)` 才需要显式写。
+    pub fn reorderable(mut self, reorderable: impl IntoClosure<bool>) -> Self {
+        self.reorderable = reorderable.into_closure();
+        self
+    }
+
+    /// 条数下限。同时挡住删除按钮并注册一条服务端规则，去掉按钮属性也绕不过判定。
+    pub fn min_items(mut self, minimum: usize) -> Self {
+        self.min_items = Some(minimum);
+        self.field
+            .rules
+            .push(Rule::custom_with_key("min_items", move |value, _| {
+                if item_count(value) >= minimum {
+                    return Ok(());
+                }
+                Err(format!(":attribute 至少需要 {minimum} 项。"))
+            }));
+        self
+    }
+
+    /// 条数上限。同时挡住新增按钮并注册一条服务端规则。
+    pub fn max_items(mut self, maximum: usize) -> Self {
+        self.max_items = Some(maximum);
+        self.field
+            .rules
+            .push(Rule::custom_with_key("max_items", move |value, _| {
+                if item_count(value) <= maximum {
+                    return Ok(());
+                }
+                Err(format!(":attribute 最多 {maximum} 项。"))
+            }));
+        self
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_with_context(&ClosureCtx::empty())
+    }
+
+    pub(super) fn layout(&self) -> RepeaterLayout {
+        if self.simple.is_some() {
+            RepeaterLayout::Simple
+        } else if self.columns.is_empty() {
+            RepeaterLayout::Stacked
+        } else {
+            RepeaterLayout::Table
+        }
+    }
+
+    pub(super) fn simple_item(&self) -> Option<&SimpleItem> {
+        self.simple.as_ref()
+    }
+
+    pub(super) fn columns(&self) -> &[RepeaterColumn] {
+        &self.columns
+    }
+
+    pub(super) fn item_schema(&self) -> &SchemaSource {
+        &self.item_schema
+    }
+
+    pub(super) fn declared_items(&self, ctx: &ClosureCtx<'_>) -> Vec<RepeaterItem> {
+        let mut items = self.items.clone();
+        items.extend(self.items_resolver.get(ctx));
+        items
+    }
+
+    pub(super) fn item_label_for(
+        &self,
+        item: &RepeaterItem,
+        ctx: &ClosureCtx<'_>,
+    ) -> Option<String> {
+        item.label
+            .as_ref()
+            .or(self.item_label.as_ref())
+            .map(|label| label.get(ctx))
+            .filter(|text| !text.is_empty())
+    }
+
+    pub(super) fn add_name(&self, ctx: &ClosureCtx<'_>) -> String {
+        actions::action_name(&self.add_action, crate::FIELD_ADD, ctx)
+    }
+
+    pub(super) fn delete_name(&self, ctx: &ClosureCtx<'_>) -> String {
+        actions::action_name(&self.delete_action, crate::FIELD_REMOVE, ctx)
+    }
+
+    pub(super) fn reorder_name(&self, ctx: &ClosureCtx<'_>) -> String {
+        actions::action_name(&self.reorder_action, crate::FIELD_REORDER, ctx)
+    }
+
+    pub(super) fn add_text(&self, ctx: &ClosureCtx<'_>) -> String {
+        self.add_label.get(ctx)
+    }
+
+    pub(super) fn plan(&self, ctx: &ClosureCtx<'_>, count: usize) -> ItemPlan {
+        let simple = self.layout() == RepeaterLayout::Simple;
+        ItemPlan {
+            count,
+            reorderable: self.reorderable.get(ctx),
+            deletable: count > self.min_items.unwrap_or(0),
+            // 一维数组的 clone 会把标量当 block kind 推进 store，因此只在对象数组下开放。
+            cloneable: !simple && self.cloneable.get(ctx),
+            addable: self.max_items.is_none_or(|maximum| count < maximum),
+            collapsible: self.collapsible.get(ctx),
+            collapsed: self.collapsed.get(ctx),
+        }
+    }
+}
+
+/// 一次渲染里每条 item 能出现哪些按钮。条数上下限与 reorderable 都在这里定死，
+/// 三种排布形态因此共用同一份判定。
+pub(super) struct ItemPlan {
+    pub count: usize,
+    pub reorderable: bool,
+    pub deletable: bool,
+    pub cloneable: bool,
+    pub addable: bool,
+    pub collapsible: bool,
+    pub collapsed: bool,
+}
+
+fn item_count(value: Option<&Value>) -> usize {
+    value.and_then(Value::as_array).map_or(0, Vec::len)
+}
+
+field_builders!(Repeater);

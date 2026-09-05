@@ -14,8 +14,9 @@ pub mod url;
 pub mod wire;
 
 pub use column::{
-    cell_text, escape_segment, unescape_segment, CheckboxColumn, ColorColumn, Column, ColumnAlign,
-    ColumnEdit, ColumnOption, IconColumn, ImageColumn, PreparedColumn, RecordLink, SelectColumn,
+    cell_text, column_style, escape_segment, unescape_segment, BadgeColumn, CheckboxColumn,
+    ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnOption, DateColumn, IconColumn,
+    ImageColumn, PreparedColumn, ProgressColumn, RatingColumn, RecordLink, SelectColumn,
     TableColumn, TextColumn, TextInputColumn, ToggleColumn, EDIT_SEGMENT,
 };
 pub use component::Table;

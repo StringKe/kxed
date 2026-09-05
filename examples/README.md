@@ -9,11 +9,13 @@
 | `custom-tcp-framer` | 可替换且有界的业务 TCP framing | `cargo run --locked -p kxed-example-custom-tcp-framer` |
 | `plugin-lifecycle` | custom Plugin 依赖图、state、managed task、drain 和 testing harness | `cargo test --locked -p kxed-example-plugin-lifecycle` |
 | `plugin-stack` | ConfigRepository、Security、Session、Auth、Authz、Cache、Redis 和 SeaORM | `cargo run --locked -p kxed-example-plugin-stack` |
-| `livewire-foundation` | 官方 Livewire 底座（单进程示例）：字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、表格（筛选面板、列显隐、分组、汇总行）、只读详情和仪表盘 | `cargo run --locked -p kxed-example-livewire-foundation` |
+| `livewire-foundation` | 官方 Livewire 底座（单进程示例）：字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、表格（筛选面板、列显隐、分组、汇总行）、只读详情、仪表盘，以及三个编辑器字段（`/editors`）、面板骨架与导航（`/panel`）和 Resource 四页（`/notes`） | `cargo run --locked -p kxed-example-livewire-foundation` |
 | `livewire-custom-field` | 第三方扩展路径：example crate 自定义字段类型与主题槽位，不改框架源码 | `cargo run --locked -p kxed-example-livewire-custom-field` |
 | `livewire-cluster` | Livewire 在 N>1 下的 Pinned 归址、跨节点代理、push 跨进程扇出、共享存储上传与 store 快照重挂 | `cargo xtask livewire-cluster-smoke` |
 
 `full-backend` 的 `src/rooms.rs` 是有状态长期实体的目标形态：`#[resident(tick = "1s")]` 的房间在 owner 进程上周期封盘，封盘提交的结算 Task 用 `TaskOptions::with_affinity` 声明与房间同一个放置 key，因此落在同一个进程回写房间状态；HTTP handler 与结算 Task 都不写重试循环，成员变化窗口由 `residents.call_retry` 吸收。`N=1` 与 `N>1` 下各自会发生什么写在 [`examples/full-backend/README.md`](full-backend/README.md)。
+
+`livewire-foundation` 的 `/editors` 页把 RichText、CodeEditor 与 MarkdownEditor 各放一个，Markdown 预览在服务端渲染因此跟着 live 往返走；`/panel` 页在 `mount` 里 await 一次导航裁剪，render 只读那份快照；`/notes` 是 Resource 四页骨架，数据源是进程内集合。通知渲染器、仪表盘骨架与账户域组件仍没有对应的 example，它们的合同写在 [`docs/LIVEWIRE.md`](../docs/LIVEWIRE.md) 第 3.4 到 3.7 节，覆盖由 `kxed-livewire-sdui` 自己的测试给出。
 
 `plugin-stack` 是根 workspace member，使用根 `Cargo.lock`。它选择 `kxed` 的 App 便利表面，同时直接依赖并注册独立发布的官方 plugin packages。
 

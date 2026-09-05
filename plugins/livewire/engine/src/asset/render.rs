@@ -4,12 +4,51 @@ use super::{
 use crate::HeadTag;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
+use std::sync::OnceLock;
 
-pub(super) fn render_assets(endpoint: &str, styles: &[Style], scripts: &[Script]) -> Vec<HeadTag> {
+/// head 里每个 File 资产的 URL 前缀来源。`base_url` 只对 `exported` 里的源生效：
+/// 渲染期由组件带进来的资产没有被导出到 publish_dir，改写前缀会让它们直接 404。
+pub(crate) struct HeadUrls<'a> {
+    pub endpoint: &'a str,
+    pub base_url: Option<&'a str>,
+    pub exported: &'a HashSet<String>,
+}
+
+impl<'a> HeadUrls<'a> {
+    pub(crate) fn for_endpoint(endpoint: &'a str) -> Self {
+        Self {
+            endpoint,
+            base_url: None,
+            exported: empty_keys(),
+        }
+    }
+}
+
+/// `HeadUrls::for_endpoint` 的空集合是常量语义，每次构造一个新 HashSet 只是噪音。
+fn empty_keys() -> &'static HashSet<String> {
+    static EMPTY: OnceLock<HashSet<String>> = OnceLock::new();
+    EMPTY.get_or_init(HashSet::new)
+}
+
+pub(super) fn render_assets(
+    urls: &HeadUrls<'_>,
+    styles: &[Style],
+    scripts: &[Script],
+) -> Vec<HeadTag> {
     render_descriptors(styles, scripts)
         .into_iter()
-        .map(|asset| head_tag(endpoint, asset))
+        .map(|asset| {
+            let base = base_for(urls, asset.key());
+            head_tag(urls.endpoint, base, asset)
+        })
         .collect()
+}
+
+/// descriptor key 恒为 `<kind>:<source key>`，去掉第一段就得到 `Assets::source_keys`
+/// 用的同一个键，导出集合因此可以直接判定。
+fn base_for<'a>(urls: &HeadUrls<'a>, descriptor_key: &str) -> Option<&'a str> {
+    let source_key = descriptor_key.split_once(':')?.1;
+    urls.base_url.filter(|_| urls.exported.contains(source_key))
 }
 
 pub(super) fn render_descriptors(styles: &[Style], scripts: &[Script]) -> Vec<AssetDescriptor> {
@@ -77,7 +116,7 @@ fn descriptor_source(source: AssetSource) -> AssetDescriptorSource {
     }
 }
 
-fn head_tag(endpoint: &str, asset: AssetDescriptor) -> HeadTag {
+fn head_tag(endpoint: &str, base: Option<&str>, asset: AssetDescriptor) -> HeadTag {
     match asset {
         AssetDescriptor::Style { key, source } => match source {
             AssetDescriptorSource::Inline { content } => HeadTag::Style {
@@ -88,7 +127,7 @@ fn head_tag(endpoint: &str, asset: AssetDescriptor) -> HeadTag {
                 content: static_head_content(content),
             },
             source => {
-                let mut tag = HeadTag::link("stylesheet", source_url(endpoint, &source));
+                let mut tag = HeadTag::link("stylesheet", source_url(endpoint, base, &source));
                 tag.attributes_mut()
                     .expect("link attributes")
                     .insert("data-kxed-asset".to_string(), key);
@@ -124,7 +163,7 @@ fn head_tag(endpoint: &str, asset: AssetDescriptor) -> HeadTag {
                     }
                 }
                 source => {
-                    attributes.insert("src".to_string(), source_url(endpoint, &source));
+                    attributes.insert("src".to_string(), source_url(endpoint, base, &source));
                     HeadTag::Script {
                         attributes,
                         content: None,
@@ -144,11 +183,18 @@ fn static_head_content(content: Cow<'static, str>) -> &'static str {
     }
 }
 
-fn source_url(endpoint: &str, source: &AssetDescriptorSource) -> String {
+/// descriptor 的 File url 恒为 `assets/<hash>/<public path>`。base_url 直接替换
+/// `<endpoint>/assets` 这一段，导出目录的结构因此与 URL 逐段对应。
+fn source_url(endpoint: &str, base: Option<&str>, source: &AssetDescriptorSource) -> String {
     match source {
-        AssetDescriptorSource::File { url } => {
-            format!("{}/{}", endpoint.trim_end_matches('/'), url)
-        }
+        AssetDescriptorSource::File { url } => match base {
+            Some(base) => format!(
+                "{}/{}",
+                base.trim_end_matches('/'),
+                url.strip_prefix("assets/").unwrap_or(url)
+            ),
+            None => format!("{}/{}", endpoint.trim_end_matches('/'), url),
+        },
         AssetDescriptorSource::Remote { url } => url.to_string(),
         AssetDescriptorSource::Inline { .. } => unreachable!("inline assets have no URL"),
     }

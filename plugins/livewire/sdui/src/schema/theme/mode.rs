@@ -36,3 +36,16 @@ impl ThemeMode {
         }
     }
 }
+
+/// engine 不依赖 sdui，两层各存一份属性名与 storage key 的字面量。
+/// 只有这里能钉住它们一致，不一致会让首屏内联脚本与 runtime 写出两个不同的属性。
+#[cfg(test)]
+mod tests {
+    use super::ThemeMode;
+
+    #[test]
+    fn theme_attribute_and_storage_key_match_the_runtime_layer() {
+        assert_eq!(ThemeMode::ATTRIBUTE, kxed_livewire::THEME_ATTRIBUTE);
+        assert_eq!(ThemeMode::STORAGE_KEY, kxed_livewire::THEME_STORAGE_KEY);
+    }
+}

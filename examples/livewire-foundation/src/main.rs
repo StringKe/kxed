@@ -1,11 +1,15 @@
 mod contact;
 mod dashboard;
 mod detail;
+mod editors;
 mod form;
+mod notes;
 mod pages;
+mod panel;
 mod users;
 
 use kxed::plugins::livewire::elements::{HtmlDiv, ToHtml};
+use kxed::plugins::livewire::sdui::{CreatePage, EditPage, ListPage, ViewPage};
 use kxed::plugins::livewire::{Effect, LivewirePlugin, UploadHandler, UploadedFile};
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
@@ -19,6 +23,9 @@ async fn main() -> kxed::Result<()> {
     pages::SAVES.store(0, std::sync::atomic::Ordering::Release);
     let users = users::Users::seed();
     let orders = detail::Orders::seed();
+    let notes = notes::Notes::seed();
+    let (note_list, note_create, note_view, note_edit) =
+        (notes.clone(), notes.clone(), notes.clone(), notes);
     let uploads = Arc::new(Mutex::new(HashMap::<String, Vec<u8>>::new()));
     let upload_store = uploads.clone();
     let plugin = LivewirePlugin::new()
@@ -47,7 +54,15 @@ async fn main() -> kxed::Result<()> {
         .page("/b", || PageB)?
         .page("/private", || PagePrivate)?
         .page("/users", move || users.page())?
-        .page("/detail", move || orders.page())?;
+        .page("/detail", move || orders.page())?
+        .page("/editors", editors::EditorsPage::default)?
+        .page("/panel", panel::PanelPage::default)?
+        .page("/notes", move || ListPage::new(note_list.clone()))?
+        .page("/notes/create", move || {
+            CreatePage::new(note_create.clone())
+        })?
+        .page("/notes/{id}", move || ViewPage::new(note_view.clone()))?
+        .page("/notes/{id}/edit", move || EditPage::new(note_edit.clone()))?;
     let runtime = plugin.runtime();
     kxed::tokio::spawn(async move {
         let mut tick = 0_u64;

@@ -1,0 +1,128 @@
+//! 通知载荷的编解码。runtime 层的通知通道只带 `level` 与 `message` 两个字符串，
+//! 富通知因此把标题、正文、图标、动作与时长编成 JSON 塞进 `message`，渲染时再解回来。
+
+use super::duration::NotificationDuration;
+use serde_json::{Map, Value};
+
+/// 载荷标记键与版本。产品直接调用 `EventContext::notify` 写的纯文本没有这个键，
+/// 解码时整串当标题渲染，两种来源可以在同一个会话里共存。
+const MARKER: &str = "kxed_notification";
+const VERSION: u64 = 1;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct NotificationPayload {
+    pub title: String,
+    pub body: Option<String>,
+    pub icon: Option<String>,
+    pub color: Option<String>,
+    pub duration: NotificationDuration,
+    pub assertive: bool,
+    pub actions: Vec<String>,
+    pub classes: Vec<String>,
+}
+
+pub(super) fn encode(payload: &NotificationPayload) -> String {
+    let mut object = Map::new();
+    object.insert(MARKER.to_string(), Value::from(VERSION));
+    object.insert("title".to_string(), Value::from(payload.title.clone()));
+    object.insert("duration".to_string(), Value::from(payload.duration.wire()));
+    object.insert("assertive".to_string(), Value::from(payload.assertive));
+    insert_text(&mut object, "body", payload.body.as_deref());
+    insert_text(&mut object, "icon", payload.icon.as_deref());
+    insert_text(&mut object, "color", payload.color.as_deref());
+    insert_list(&mut object, "actions", &payload.actions);
+    insert_list(&mut object, "classes", &payload.classes);
+    Value::Object(object).to_string()
+}
+
+pub(super) fn decode(message: &str) -> NotificationPayload {
+    let Some(object) = parse(message) else {
+        return NotificationPayload {
+            title: message.to_string(),
+            ..NotificationPayload::default()
+        };
+    };
+    NotificationPayload {
+        title: text(&object, "title").unwrap_or_default(),
+        body: text(&object, "body"),
+        icon: text(&object, "icon"),
+        color: text(&object, "color").filter(|value| is_class_token(value)),
+        duration: duration(&object),
+        assertive: object
+            .get("assertive")
+            .and_then(Value::as_bool)
+            .unwrap_or_default(),
+        actions: strings(&object, "actions"),
+        classes: strings(&object, "classes")
+            .into_iter()
+            .filter(|value| is_class_token(value))
+            .collect(),
+    }
+}
+
+/// class 只放行 ASCII 字母、数字、`-` 与 `_`。载荷由服务端自产，收紧字符集是为了让
+/// 主题作者能按名字预测最终 class 列表，不必担心一条通知带进空格拆出来的额外 class。
+fn is_class_token(value: &str) -> bool {
+    !value.is_empty()
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric() || character == '-' || character == '_'
+        })
+}
+
+fn parse(message: &str) -> Option<Map<String, Value>> {
+    let Value::Object(object) = serde_json::from_str::<Value>(message).ok()? else {
+        return None;
+    };
+    (object.get(MARKER).and_then(Value::as_u64) == Some(VERSION)).then_some(object)
+}
+
+fn duration(object: &Map<String, Value>) -> NotificationDuration {
+    object.get("duration").and_then(Value::as_u64).map_or_else(
+        NotificationDuration::default,
+        NotificationDuration::from_wire,
+    )
+}
+
+fn text(object: &Map<String, Value>, key: &str) -> Option<String> {
+    object
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+fn strings(object: &Map<String, Value>, key: &str) -> Vec<String> {
+    object
+        .get(key)
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn insert_text(object: &mut Map<String, Value>, key: &str, value: Option<&str>) {
+    if let Some(value) = value.filter(|value| !value.is_empty()) {
+        object.insert(key.to_string(), Value::from(value));
+    }
+}
+
+fn insert_list(object: &mut Map<String, Value>, key: &str, values: &[String]) {
+    if values.is_empty() {
+        return;
+    }
+    object.insert(
+        key.to_string(),
+        Value::Array(
+            values
+                .iter()
+                .map(|value| Value::from(value.clone()))
+                .collect(),
+        ),
+    );
+}

@@ -1,9 +1,9 @@
 //! 列 builder 宏：自定义列用它们生成与内置列完全一致的链式 API，无需逐个手写。
 
-/// 为持有 `column: Column` 的类型生成全套通用 builder：表头文字、排序、搜索、对齐、宽度、
-/// 可见性与列切换、说明文字、汇总、额外 class 与属性、tooltip、空值占位与资源。
+/// 除 `icon`、`color` 与 `size` 之外的全套通用 builder。取值本身就是图标、颜色或图片尺寸的列
+/// 用它，自己的映射 API 因此不会与通用装饰重名。
 #[macro_export]
-macro_rules! column_builders {
+macro_rules! column_common_builders {
     ($type:ty) => {
         impl $type {
             pub fn label(mut self, label: impl $crate::IntoClosure<String>) -> Self {
@@ -132,15 +132,17 @@ macro_rules! column_builders {
                     .push((name.into_closure(), value.into_closure()));
                 self
             }
+            /// 悬停提示，写成 `<td>` 的 title。它优先于截断列自动补上的全文提示。
             pub fn tooltip(mut self, tooltip: impl $crate::IntoClosure<String>) -> Self {
                 self.column.tooltip = Some(tooltip.into_closure());
                 self
             }
-            /// 取值为空时显示的文字，默认是空串。
+            /// 取值为空时显示的文字，默认是空串。占位文本不参与截断与前后缀。
             pub fn placeholder(mut self, placeholder: impl $crate::IntoClosure<String>) -> Self {
                 self.column.placeholder = placeholder.into_closure();
                 self
             }
+            $crate::column_text_builders!();
             /// 本列不跟随整行点击行为。
             pub fn without_record_link(mut self) -> Self {
                 self.column.record_link = false;
@@ -152,6 +154,82 @@ macro_rules! column_builders {
             }
             pub fn script(mut self, script: $crate::Script) -> Self {
                 self.column.assets = std::mem::take(&mut self.column.assets).scripts([script]);
+                self
+            }
+        }
+    };
+}
+
+/// 文本装饰 builder：截断、前后缀与复制按钮。要求类型有一个名为 `column` 的成员。
+#[macro_export]
+macro_rules! column_text_builders {
+    () => {
+        /// 超过指定 char 数后截断并补省略号，`<td>` 同时带上全文的 title。
+        pub fn limit(mut self, characters: usize) -> Self {
+            self.column.limit = Some(characters);
+            self
+        }
+        /// 超过指定词数后截断并补省略号，先于 `limit` 生效。
+        pub fn words(mut self, words: usize) -> Self {
+            self.column.words = Some(words);
+            self
+        }
+        /// 展示文本前面的固定内容，截断之后才拼上，因此不会被截掉。
+        pub fn prefix(mut self, prefix: impl $crate::IntoClosure<String>) -> Self {
+            self.column.prefix = Some(prefix.into_closure());
+            self
+        }
+        pub fn suffix(mut self, suffix: impl $crate::IntoClosure<String>) -> Self {
+            self.column.suffix = Some(suffix.into_closure());
+            self
+        }
+        /// 取值旁边放一个复制按钮，复制的是记录原文而不是格式化后的展示文本。
+        pub fn copyable(mut self) -> Self {
+            self.column.copyable = $crate::Closure::value(true);
+            self
+        }
+        pub fn copyable_if(mut self, copyable: impl $crate::IntoClosure<bool>) -> Self {
+            self.column.copyable = copyable.into_closure();
+            self
+        }
+        pub fn copy_label(mut self, label: impl $crate::IntoClosure<String>) -> Self {
+            self.column.copy_label = label.into_closure();
+            self
+        }
+    };
+}
+
+/// 为持有 `column: Column` 的类型生成全套通用 builder。
+#[macro_export]
+macro_rules! column_builders {
+    ($type:ty) => {
+        $crate::column_common_builders!($type);
+        impl $type {
+            /// 取值旁边的装饰图标。schema 层不自带图标集，图标由产品提供。
+            pub fn icon(mut self, icon: impl $crate::IntoClosure<$crate::Html>) -> Self {
+                self.column.icon = Some(icon.into_closure());
+                self.column.assets = std::mem::take(&mut self.column.assets)
+                    .styles([$crate::table::column::column_style()]);
+                self
+            }
+            pub fn icon_position(mut self, position: $crate::IconPosition) -> Self {
+                self.column.icon_position = position;
+                self
+            }
+            pub fn icon_after(self) -> Self {
+                self.icon_position($crate::IconPosition::After)
+            }
+            /// 单元格的语义色。它写在 `<td>` 上，单元格里读 `--kxed-role-*` 的装饰一并跟随。
+            pub fn color(mut self, color: impl $crate::IntoClosure<$crate::Color>) -> Self {
+                self.column.color = Some(color.into_closure());
+                self
+            }
+            pub fn size(mut self, size: $crate::infolist::EntrySize) -> Self {
+                self.column.size = size;
+                self
+            }
+            pub fn weight(mut self, weight: $crate::infolist::EntryWeight) -> Self {
+                self.column.weight = weight;
                 self
             }
         }
@@ -197,4 +275,7 @@ macro_rules! column_edit_builders {
     };
 }
 
-pub use crate::{column_builders, column_edit_builders, column_link_builders};
+pub use crate::{
+    column_builders, column_common_builders, column_edit_builders, column_link_builders,
+    column_text_builders,
+};

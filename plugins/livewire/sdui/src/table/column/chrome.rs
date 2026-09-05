@@ -1,8 +1,9 @@
 //! 列的通用外壳：`Column` 承载所有列共用的状态，本身不是列。它只持有 label、排序、宽度、
 //! 说明文字与可见性这类状态，单元格 HTML 由持有它的列自己渲染。
 
-use crate::schema::{Closure, ClosureCtx, ElementKind};
-use crate::{Assets, HtmlAttributes};
+use crate::infolist::{EntrySize, EntryWeight};
+use crate::schema::{Closure, ClosureCtx, Color, ElementKind, IconPosition};
+use crate::{Assets, Html, HtmlAttributes};
 use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, CONTROLS};
 
 /// 行内编辑在 field store 里的命名段，完整路径形如 `$table.users.$edit.status:42`。
@@ -79,6 +80,19 @@ pub struct Column {
     /// 否则控件会被套进一个链接里，点一下先跳走。
     pub record_link: bool,
     pub placeholder: Closure<String>,
+    pub prefix: Option<Closure<String>>,
+    pub suffix: Option<Closure<String>>,
+    /// 按 char 截断的上限。字节切分会把多字节字符切成半个码位。
+    pub limit: Option<usize>,
+    /// 按空白分词的词数上限，先于 `limit` 生效。
+    pub words: Option<usize>,
+    pub icon: Option<Closure<Html>>,
+    pub icon_position: IconPosition,
+    pub size: EntrySize,
+    pub weight: EntryWeight,
+    pub color: Option<Closure<Color>>,
+    pub copyable: Closure<bool>,
+    pub copy_label: Closure<String>,
     pub assets: Assets,
 }
 
@@ -112,6 +126,17 @@ impl Column {
             open_in_new_tab: false,
             record_link: true,
             placeholder: Closure::value(String::new()),
+            prefix: None,
+            suffix: None,
+            limit: None,
+            words: None,
+            icon: None,
+            icon_position: IconPosition::Before,
+            size: EntrySize::Medium,
+            weight: EntryWeight::Normal,
+            color: None,
+            copyable: Closure::value(false),
+            copy_label: Closure::value("Copy".to_string()),
             assets: Assets::default(),
         }
     }
@@ -138,31 +163,40 @@ impl Column {
     pub fn header_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
         let attributes =
             HtmlAttributes::new().class(ElementKind::TABLE_HEADER_CELL.default_classes());
-        self.styled(attributes, ctx, &self.extra_header_attributes)
+        self.styled(attributes, ctx, &self.extra_header_attributes, &[])
     }
 
-    /// `<td>` 的属性：单元格槽位 class、额外 class、宽度、对齐、tooltip 与额外属性。
+    /// `<td>` 的属性：单元格槽位 class、语义色、额外 class、宽度、对齐、title 与额外属性。
+    /// 语义色写在 `<td>` 上，单元格里的 badge、进度条与星级因此靠 `--kxed-role-*` 继承取色。
     pub fn cell_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
         let mut attributes = HtmlAttributes::new().class(self.cell_kind.default_classes());
         for class in &self.extra_classes {
             attributes = attributes.class(class.get(ctx));
         }
-        if let Some(tooltip) = &self.tooltip {
-            attributes = attributes.title(tooltip.get(ctx));
+        if let Some(color) = &self.color {
+            attributes = attributes.class(color.get(ctx).class());
         }
-        self.styled(attributes, ctx, &self.extra_attributes)
+        if let Some(title) = self.cell_title(ctx) {
+            attributes = attributes.title(title);
+        }
+        self.styled(
+            attributes,
+            ctx,
+            &self.extra_attributes,
+            &self.text_style(ctx),
+        )
     }
 
-    /// 汇总单元格的属性：只跟着列的宽度与对齐走，不带行级的 class 与 tooltip。
+    /// 汇总单元格的属性：只跟着列的宽度与对齐走，不带行级的 class 与 title。
     pub fn summary_attributes(&self, ctx: &ClosureCtx<'_>) -> HtmlAttributes {
         let attributes =
             HtmlAttributes::new().class(ElementKind::TABLE_SUMMARY_CELL.default_classes());
-        self.styled(attributes, ctx, &[])
+        self.styled(attributes, ctx, &[], &[])
     }
 
-    /// 宽度、对齐与换行拼成一条 style 声明串。分开写入会互相覆盖，
-    /// `HtmlAttributes::attr` 对同名属性是覆盖式写入。
-    fn style(&self) -> Option<String> {
+    /// 宽度、对齐与换行的 style 声明。它们与排版装饰合并成一条 style 属性后再写入，
+    /// 分开写入会互相覆盖：`HtmlAttributes::attr` 对同名属性是覆盖式写入。
+    fn box_style(&self) -> Vec<String> {
         let mut declarations: Vec<String> = Vec::new();
         if let Some(align) = self.align.style() {
             declarations.push(align.to_string());
@@ -175,7 +209,7 @@ impl Column {
         if self.wrap {
             declarations.push("white-space:normal".to_string());
         }
-        (!declarations.is_empty()).then(|| declarations.join(";"))
+        declarations
     }
 
     fn styled(
@@ -183,9 +217,12 @@ impl Column {
         mut attributes: HtmlAttributes,
         ctx: &ClosureCtx<'_>,
         extra: &[(Closure<String>, Closure<String>)],
+        extra_style: &[String],
     ) -> HtmlAttributes {
-        if let Some(style) = self.style() {
-            attributes = attributes.attr("style", style);
+        let mut declarations = self.box_style();
+        declarations.extend_from_slice(extra_style);
+        if !declarations.is_empty() {
+            attributes = attributes.attr("style", declarations.join(";"));
         }
         for (name, value) in extra {
             attributes = attributes.attr(name.get(ctx), value.get(ctx));
