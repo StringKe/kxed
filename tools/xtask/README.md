@@ -16,6 +16,7 @@ cargo xtask help
 | `protocol-smoke [options]` | 起真实进程跑 HTTP、业务 socket 与 WebSocket 三条链路的 round-trip |
 | `default-process-smoke` | 默认 assembly 的单进程启动到退出验证 |
 | `livewire-cluster-smoke` | livewire 多进程验证，覆盖跨节点转发与重挂 |
+| `task-cluster-smoke` | Task 与 Cron 多进程验证，覆盖跨进程控制面、owner 失联与 Cron 取消不复活 |
 | `ec2-env-contract` | 校验 `deploy/ec2` 的环境变量契约 |
 | `kustomize-contract <overlay>` | 校验 `deploy/k8s` 指定 overlay 渲染结果 |
 | `yaml-parse <path>...` | 解析 YAML 并报告语法错误，供其他门禁复用 |

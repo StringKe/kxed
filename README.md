@@ -264,6 +264,7 @@ cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
+cargo xtask task-cluster-smoke
 cargo xtask package
 cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 deploy/compose/validate.sh

@@ -40,7 +40,7 @@ pub(super) enum RoomReply {
 }
 
 // KIND 手工与本 example 的 Task 编号连号：默认由 NAMESPACE 派生的值可能落进
-// 6100..6105，启动期的 kind 冲突检查会直接拒绝启动。
+// 6100..6107，启动期的 kind 冲突检查会直接拒绝启动。
 #[kxed::resident(
     namespace = "full_backend.game_room",
     call = RoomCall,

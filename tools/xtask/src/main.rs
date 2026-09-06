@@ -8,6 +8,7 @@ mod livewire_cluster_smoke;
 mod package;
 mod protocol;
 mod support;
+mod task_cluster_smoke;
 
 use anyhow::{bail, Result};
 
@@ -32,6 +33,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "protocol-smoke" => protocol::run_cli(args),
         "default-process-smoke" => default_smoke::run(),
         "livewire-cluster-smoke" => no_arguments(&command, args, livewire_cluster_smoke::run),
+        "task-cluster-smoke" => no_arguments(&command, args, task_cluster_smoke::run),
         "ec2-env-contract" => no_arguments(&command, args, ec2_env::run),
         "kustomize-contract" => {
             let overlay = one_argument(&command, args)?;
@@ -71,6 +73,7 @@ fn print_help() {
            protocol-smoke [options]\n\
            default-process-smoke\n\
            livewire-cluster-smoke\n\
+           task-cluster-smoke\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\
            yaml-parse <path>..."

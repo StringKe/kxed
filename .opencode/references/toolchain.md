@@ -16,6 +16,7 @@ code-shape                    文件行数与注释块门禁
 package                       打 .crate 并在仓库外编译 facade consumer 与 direct plugin consumer
 default-process-smoke         空环境启动真实 example 进程，验证默认端口、全协议和 SIGTERM 退出
 livewire-cluster-smoke        两个真实进程验证 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂
+task-cluster-smoke            两个真实进程验证非 coordinator 的 Task lookup/status/result/cancel、coordinator SIGKILL 后的 owner 不可达，以及 Cron 跨进程取消后不复活与同内容重建
 protocol-smoke --http-port <p> --tcp-port <p> --udp-port <p> [--host <h>] [--http-host <h>] [--public-only] [--management-port <p>] [--public-metrics-denied] [--wait-for-cron] [--min-mapper-pids <n>]
 compose-contract              Docker Compose 静态合同，含 split 的 PSK 引用与运维端口隔离
 ec2-env-contract              EC2 environment 文件合同，含 N>1 preset 的 fabric.placement.quorum 与 seeds 配对、PSK 只经 KXED_CONFIG_DIR 注入
@@ -50,6 +51,7 @@ cargo test --locked -p xtask code_shape
 | `livewire-foundation` | `cargo run --locked -p kxed-example-livewire-foundation` |
 | `livewire-custom-field` | `cargo run --locked -p kxed-example-livewire-custom-field` |
 | `livewire-cluster` | `cargo xtask livewire-cluster-smoke` |
+| `full-backend`（N=2） | `cargo xtask task-cluster-smoke` |
 
 零配置默认端口：HTTP `8080`、TCP `9443`、UDP `9444`、Fabric cluster `7900`、gossip `7901`，全部绑定 loopback。`server.management.bind` 默认为空；配置后 `/healthz`、`/readyz`、`/metrics` 移到该端口，`protocol-smoke` 用 `--management-port` 从那里取 readiness 与 metrics，并断言公网端口对这三个路径返回 404。
 

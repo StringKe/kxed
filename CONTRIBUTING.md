@@ -40,7 +40,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 cargo xtask gate
 ```
 
-它按下面的顺序执行全部 17 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
+它按下面的顺序执行全部 18 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
 
 `cargo xtask gate` 等价于依次执行：
 
@@ -55,6 +55,7 @@ cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
+cargo xtask task-cluster-smoke
 cargo xtask package
 cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 deploy/compose/validate.sh
@@ -63,9 +64,9 @@ tests/deploy/static.sh
 
 `--all-features` 三条用独立的 `CARGO_TARGET_DIR`。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存。
 
-example check、`plugin-stack` 测试、两个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
+example check、`plugin-stack` 测试、三个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
 
-首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livewire/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livewire-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livewire 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。
+首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livewire/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livewire-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livewire 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。`cargo xtask task-cluster-smoke` 是 Task 与 Cron 的多进程门禁：两个 `examples/full-backend` 进程在 `placement.quorum=2` 下证明非 coordinator 的 lookup/status/result/cancel、owner 被 SIGKILL 后不伪造终态，以及 Cron 取消跨过 30 秒重宣告周期不复活、同内容重建开出新代次。
 
 失败诊断用 `cargo nextest run --locked --workspace --all-features --no-fail-fast`（`cargo install cargo-nextest --locked`）一次拿到全部失败清单，全部修完再跑一次门禁。默认 fail-fast 一轮只暴露一个问题，修一处重跑一轮，代价是几十分钟。nextest 只是诊断工具，比 `cargo test --all-targets` 少 8 个用例且不跑 doctest，覆盖以门禁那条为准。
 

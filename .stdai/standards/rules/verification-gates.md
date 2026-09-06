@@ -13,7 +13,7 @@ priority: high
 cargo xtask gate
 ```
 
-一条命令按顺序跑完全部 17 步，首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时。修好之后用 `cargo xtask gate --from <step>` 从失败那一步续跑，禁止从头重跑整条；`--only <step>` 只跑一步，`--list` 打印步骤名。
+一条命令按顺序跑完全部 18 步，首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时。修好之后用 `cargo xtask gate --from <step>` 从失败那一步续跑，禁止从头重跑整条；`--only <step>` 只跑一步，`--list` 打印步骤名。
 
 等价的展开顺序，与 `CONTRIBUTING.md` 一致：
 
@@ -28,6 +28,7 @@ cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
+cargo xtask task-cluster-smoke
 cargo xtask package
 cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 deploy/compose/validate.sh
@@ -36,7 +37,7 @@ tests/deploy/static.sh
 
 `--all-features` 三条用独立的 `CARGO_TARGET_DIR`。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存，重复跑门禁只编译真正改动的部分。
 
-example check、`plugin-stack` 测试、两个 smoke 与 `package` 都用 default features，必须连续执行，中间不插入 all-features 命令。
+example check、`plugin-stack` 测试、三个 smoke 与 `package` 都用 default features，必须连续执行，中间不插入 all-features 命令。
 
 ## 依赖 advisory
 

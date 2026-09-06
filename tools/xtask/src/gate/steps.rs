@@ -1,4 +1,4 @@
-use crate::{code_shape, default_smoke, livewire_cluster_smoke, package};
+use crate::{code_shape, default_smoke, livewire_cluster_smoke, package, task_cluster_smoke};
 use anyhow::Result;
 
 pub enum Action {
@@ -144,6 +144,7 @@ pub fn all() -> Vec<Step> {
         ),
         in_process("default-process-smoke", default_smoke::run),
         in_process("livewire-cluster-smoke", livewire_cluster_smoke::run),
+        in_process("task-cluster-smoke", task_cluster_smoke::run),
         in_process("package", package::run),
         spawn("browser-check", "vp", &["check"], ENGINE, DEFAULT_FEATURES),
         spawn("browser-test", "vp", &["test"], ENGINE, DEFAULT_FEATURES),

@@ -10,6 +10,7 @@
 - 有界 Map/MapReduce child 与按序 reduce
 - `#[event]` 和每进程 `#[on]`
 - `#[resident(tick = "1s")]` 的游戏房间实体、周期结算与放置亲和结算 Task
+- 跨进程 Task lookup、status、result、cancel 与 Cron 计划的创建、取消和同内容重建
 - `#[local]` 显式本机 handler
 - `ConfigRepository`、Security、Session、Cache、SeaORM 和可选 Redis plugin
 - 应用指标追加到核心 `/metrics`
@@ -102,6 +103,36 @@ curl --fail http://127.0.0.1:8080/rooms/alpha
 `N>1` 下同一份代码不变：每个 `(namespace, room_id)` 由放置视图上的 HRW 决定归属，只有 owner 进程激活该房间并触发它的 tick；带 affinity 的结算 Task 被路由到同一个进程。放置视图变化时房间以 `Relocated` 停用，新 owner 重跑 `activate` 从业务存储重建状态。框架不搬运内存，这个示例没有持久层，所以重建就是从零开始。视图 degraded 或 quorum 不成立时，激活与调用一律 `Unavailable`，重试预算耗尽后 HTTP 返回 503。
 
 `/metrics` 上 `kxed_resident_tick_total`、`kxed_resident_tick_error_total`、`kxed_resident_call_retried_total` 与 `kxed_placement_primed` 覆盖这条链路；`cargo xtask default-process-smoke` 在真实进程上断言结算结果与这几个计数器。
+
+## 跨进程 Task 与 Cron 控制面
+
+`src/tasks_api.rs` 与 `src/cron_api.rs` 把 `TaskService` 的控制面直接暴露成 HTTP，所以「在哪个进程上发起」是可观察的。任意进程都跑同一份 handler：提交、查状态、取结果和取消都先 `lookup`，本进程没有记录时向其余成员问一轮。
+
+```bash
+curl --fail -X POST 'http://127.0.0.1:8080/tasks/sleep?ms=3000'
+curl --fail http://127.0.0.1:8080/tasks/<task-id>
+curl --fail http://127.0.0.1:8080/tasks/<task-id>/result
+curl --fail -X DELETE http://127.0.0.1:8080/tasks/<task-id>
+curl --fail -X POST http://127.0.0.1:8080/cron/tick
+curl --fail -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
+```
+
+| 方法与路径 | 成功响应 | 错误映射 |
+| --- | --- | --- |
+| `POST /tasks/sleep?ms=<0..=60000>` | `200 {"id":"<TaskId>"}` | `ms` 超限 400；接纳被拒 503 |
+| `GET /tasks/{id}` | `200 {"status":"running"}` 等小写状态名 | id 非法 400；查无记录 404；owner 不可达 503；声明不匹配 409 |
+| `GET /tasks/{id}/result` | `200 {"outcome":"succeeded","value":N}`、`{"outcome":"cancelled"}` 等 | id 非法 400；声明不匹配 409；结果过期 410；查无记录 404；owner 不可达 503；解码失败 500 |
+| `DELETE /tasks/{id}` | `200 {"cancel":"cancelled"}` 或 `{"cancel":"too_late","status":"..."}` | owner 不可达 503；控制超时 504；查无记录 404 |
+| `POST /cron/tick` | `200 {"id":"<CronScheduleId>"}` | 表达式或 options 非法 400；无接纳成员或接纳超时 503；声明被拒 500 |
+| `DELETE /cron/{id}` | `200 {"cancel":"cancelled"}` 或 `already_cancelled` | id 非法 400；查无计划 404；声明不匹配 409；成员未确认 503 |
+
+`GET /tasks/{id}/result` 会长轮询到终态，调用方要么先用 `GET /tasks/{id}` 确认状态，要么只对短任务直接取结果，否则先撞上 `security.request_timeout_ms`。`SleepTask` 的 `run` 只是一个 sleep：取消由 runtime 在 worker 里与业务 future 竞速，因此 `DELETE` 在毫秒级生效，不需要 handler 自己监听取消信号。
+
+owner 不可达时这些路由一律返回 503，不返回 404，也不把未知结果写成 `Lost`：执行结果未知时本进程不替别的 coordinator 下结论。
+
+`CronScheduleId` 由 `(声明, 版本, 规范化表达式, payload, options)` 派生，所以重复 `POST /cron/tick` 拿到同一个 id，取消之后用同样内容重建会开出新的一代。`CronTick` 每次触发把 `full_backend_cron_ticks_total` 加一，该 counter 与 `full_backend_audit_events_total` 一起出现在 `/metrics`。
+
+`cargo xtask task-cluster-smoke` 启动两个真实进程（HTTP `18281`/`18282`，`placement.quorum=2`，互为 seed）断言这条链路：非创建者进程读到非终态状态、跨进程取消在 owner 上落地、非 coordinator 读到真实结果值、未知 id 是 404、owner 被 SIGKILL 后只允许 503 或 404；Cron 一侧断言跨进程取消后旧计划跨过 30 秒重宣告周期也不复活、同内容重建触发新代次、重复取消幂等。
 
 ## Docker
 

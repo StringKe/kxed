@@ -20,7 +20,7 @@ KXED_N=10 ./target/release/kxed-orchestrator
 
 `benchmark/` 直接链接当前产品代码，属于根 workspace 并使用根 `Cargo.lock`。它不保存替代 runtime、传输原型或第二份 lockfile。N=1 与 N>1 使用同一应用源码和 API，测量 throughput、latency、allocation、queue bytes、backpressure、Task graph、fan-out 和 graceful shutdown。
 
-bin 入口：`src/bin/gates.rs` 单进程功能与性能 gate，`src/bin/node.rs` 多进程被测 backend，`src/bin/orchestrator.rs` N=1 与 N>1 编排，`src/bin/resident_node.rs` resident 多进程被测 backend，`src/bin/resident_orchestrator.rs` resident 多进程 harness R0-R5（3 个真实 `kxed-resident-node` 进程，见 `docs/BENCH.md` 第 3.5 节）。固定预算和阈值以 `docs/BENCH.md` 为准。
+bin 入口：`src/bin/gates.rs` 单进程功能与性能 gate，`src/bin/node.rs` 多进程被测 backend，`src/bin/orchestrator.rs` N=1 与 N>1 编排，`src/bin/resident_node.rs` resident 多进程被测 backend，`src/bin/resident_orchestrator.rs` resident 多进程 harness R0-R9（3 个真实 `kxed-resident-node` 进程，见 `docs/BENCH.md` 第 3.5 节）。固定预算和阈值以 `docs/BENCH.md` 为准。
 
 ## Done means
 

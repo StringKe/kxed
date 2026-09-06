@@ -1,0 +1,141 @@
+mod cron;
+mod spawn;
+mod tasks;
+
+use crate::protocol::http::{self, Response};
+use anyhow::{bail, ensure, Context, Result};
+use serde_json::Value;
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+const MAX_FAILURE_LOG_BYTES: usize = 1_048_576;
+
+pub fn run() -> Result<()> {
+    if !cfg!(unix) {
+        bail!("task-cluster-smoke requires POSIX signal semantics");
+    }
+    spawn::require_ports_available()?;
+    let binary = spawn::build_example()?;
+    spawn::require_ports_available()?;
+
+    let temp_dir = tempfile::Builder::new()
+        .prefix("kxed-task-cluster-smoke-")
+        .tempdir()?;
+    let log_dir = temp_dir.path().join("logs");
+    std::fs::create_dir_all(&log_dir)?;
+
+    let mut nodes = spawn::spawn_nodes(&binary, &log_dir)?;
+    let result = assertions(&mut nodes);
+    if let Err(error) = result {
+        spawn::force_cleanup(&mut nodes);
+        print_log("Node A", &nodes.log_a);
+        print_log("Node B", &nodes.log_b);
+        return Err(error);
+    }
+    spawn::require_ports_available()?;
+    println!("PASS: task-cluster-smoke");
+    Ok(())
+}
+
+/// Cron 断言先跑：它要求两个进程都在视图里，而 Task 断言的最后一条会 SIGKILL
+/// Node A，之后集群不再满足 `quorum=2`。
+fn assertions(nodes: &mut spawn::ClusterNodes) -> Result<()> {
+    wait_for_cluster()?;
+    cron::assert_cluster_wide_cancellation()?;
+    tasks::assert_cross_process_control(nodes)?;
+    // 关停预算是进程级 shutdown_timeout，断言窗口必须比它宽。
+    spawn::stop_cleanly(&mut nodes.process_b, Duration::from_secs(20))
+}
+
+fn wait_for_cluster() -> Result<()> {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    for port in [spawn::PORT_HTTP_A, spawn::PORT_HTTP_B] {
+        let mut converged = false;
+        while Instant::now() < deadline {
+            if ready_with_two_nodes(port) {
+                converged = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        ensure!(
+            converged,
+            "port {port} did not report readyz and 2 live nodes within 15s"
+        );
+    }
+    Ok(())
+}
+
+fn ready_with_two_nodes(port: u16) -> bool {
+    let Ok(response) = get(port, "/readyz") else {
+        return false;
+    };
+    if response.status != 200 {
+        return false;
+    }
+    metric(port, "kxed_fabric_live_nodes").is_ok_and(|value| value == 2.0)
+}
+
+pub(super) fn get(port: u16, path: &str) -> Result<Response> {
+    http::request_to("127.0.0.1", port, "127.0.0.1", "GET", path, None)
+}
+
+pub(super) fn post(port: u16, path: &str) -> Result<Response> {
+    http::request_to("127.0.0.1", port, "127.0.0.1", "POST", path, None)
+}
+
+pub(super) fn delete(port: u16, path: &str) -> Result<Response> {
+    http::request_to("127.0.0.1", port, "127.0.0.1", "DELETE", path, None)
+}
+
+pub(super) fn body_text(response: &Response) -> Result<String> {
+    let text = std::str::from_utf8(&response.body).context("HTTP body was not UTF-8")?;
+    Ok(text.to_owned())
+}
+
+pub(super) fn json_string(body: &str, key: &str) -> Result<String> {
+    json_value(body)?
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .with_context(|| format!("response has no string field {key}: {body}"))
+}
+
+pub(super) fn json_u64(body: &str, key: &str) -> Result<u64> {
+    json_value(body)?
+        .get(key)
+        .and_then(Value::as_u64)
+        .with_context(|| format!("response has no integer field {key}: {body}"))
+}
+
+fn json_value(body: &str) -> Result<Value> {
+    serde_json::from_str(body).with_context(|| format!("response was not JSON: {body}"))
+}
+
+pub(super) fn metric(port: u16, name: &str) -> Result<f64> {
+    let response = get(port, "/metrics")?;
+    ensure!(
+        response.status == 200,
+        "metrics on {port} returned {}",
+        response.status
+    );
+    let text = body_text(&response)?;
+    let prefix = format!("{name} ");
+    for line in text.lines() {
+        if let Some(value) = line.strip_prefix(&prefix) {
+            return Ok(value.trim().parse()?);
+        }
+    }
+    bail!("metric {name} is absent on port {port}")
+}
+
+fn print_log(name: &str, path: &Path) {
+    if let Ok(file) = File::open(path) {
+        let mut buf = Vec::new();
+        let _ = Read::take(file, MAX_FAILURE_LOG_BYTES as u64).read_to_end(&mut buf);
+        eprintln!("=== {name} Log ===");
+        eprintln!("{}", String::from_utf8_lossy(&buf));
+    }
+}

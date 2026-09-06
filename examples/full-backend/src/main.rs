@@ -1,7 +1,9 @@
 mod compute;
+mod cron_api;
 mod jobs;
 mod resources;
 mod rooms;
+mod tasks_api;
 
 use kxed::prelude::*;
 use kxed::Bytes;
@@ -60,6 +62,14 @@ async fn main() -> kxed::Result<()> {
                 .route("/audit", post(emit_audit))
                 .route("/compute", post(compute::compute_report))
                 .route("/jobs/{uid}", post(jobs::dispatch_report))
+                .route("/tasks/sleep", post(tasks_api::submit_sleep))
+                .route(
+                    "/tasks/{id}",
+                    get(tasks_api::task_status).delete(tasks_api::cancel_task),
+                )
+                .route("/tasks/{id}/result", get(tasks_api::task_result))
+                .route("/cron/tick", post(cron_api::create_tick_schedule))
+                .route("/cron/{id}", delete(cron_api::cancel_schedule))
                 .route("/rooms/{room}", get(rooms::snapshot))
                 .route("/rooms/{room}/score", post(rooms::score))
                 .route("/push/{uid}", post(push_to_user))
@@ -73,8 +83,9 @@ async fn main() -> kxed::Result<()> {
         })
         .metrics_renderer(|| {
             format!(
-                "# TYPE full_backend_audit_events_total counter\nfull_backend_audit_events_total {}\n",
+                "# TYPE full_backend_audit_events_total counter\nfull_backend_audit_events_total {}\n# TYPE full_backend_cron_ticks_total counter\nfull_backend_cron_ticks_total {}\n",
                 AUDIT_EVENTS.load(Ordering::Relaxed),
+                cron_api::ticks(),
             )
         });
     let running = resources::install(app, resource_mode).start().await?;

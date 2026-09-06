@@ -41,13 +41,15 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --all-features --no-deps
       - name: Examples
-        run: cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster
+        run: cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field -p kxed-example-livewire-foundation
       - name: Plugin stack composition
         run: cargo test --locked -p kxed-example-plugin-stack
       - name: Zero-environment process smoke
         run: cargo xtask default-process-smoke
       - name: Livewire cluster smoke
         run: cargo xtask livewire-cluster-smoke
+      - name: Task cluster smoke
+        run: cargo xtask task-cluster-smoke
       - name: Package facade, internal crates, and official plugins
         run: cargo xtask package
       - name: Browser runtime gate
