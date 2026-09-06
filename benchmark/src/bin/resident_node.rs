@@ -1,16 +1,25 @@
 //! Resident 多进程 harness 的被测进程：一个普通 `kxed::App`，声明一个 `Counter`
-//! Resident，用 HTTP 暴露每次调用的执行进程 pid 与计数。状态经 `KXED_RESIDENT_STORE`
-//! 目录里的文件「存储」重建，因此接管后计数必须从存储值延续而不是归零。
+//! Resident，状态经 `KXED_RESIDENT_STORE` 目录里的文件「存储」重建，接管后计数
+//! 必须从存储值延续；写入按 fence 做 CAS，旧 owner 的迟到写入因此被拒绝。
 
-use kxed::axum::http::StatusCode;
+#[path = "resident_node/routes.rs"]
+mod routes;
+#[path = "resident_node/store.rs"]
+mod store;
+
 use kxed::prelude::*;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::time::Duration;
 
 #[derive(Clone, Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
 #[serde(crate = "kxed::serde")]
 enum CounterCall {
     Increment,
+    /// 阻塞到 orchestrator 放行或到达 `millis` 上限之后再写存储：用来把一次
+    /// handler 拉长到跨越冻结与接管窗口。
+    Block {
+        millis: u64,
+    },
 }
 
 #[derive(Clone, Debug, kxed::serde::Serialize, kxed::serde::Deserialize)]
@@ -29,15 +38,6 @@ struct Counter {
     value: u64,
 }
 
-static STORE: OnceLock<PathBuf> = OnceLock::new();
-
-fn store_path(id: &ResidentId) -> PathBuf {
-    STORE
-        .get()
-        .expect("KXED_RESIDENT_STORE is set before the App starts")
-        .join(id.as_str())
-}
-
 #[kxed::resident(
     namespace = "kxed.bench.counter",
     call = CounterCall,
@@ -50,15 +50,10 @@ fn store_path(id: &ResidentId) -> PathBuf {
 impl Resident for Counter {
     fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, CounterError>> {
         Box::pin(async move {
-            let value = match std::fs::read_to_string(store_path(ctx.id())) {
-                Ok(text) => text
-                    .trim()
-                    .parse::<u64>()
-                    .map_err(|error| CounterError(error.to_string()))?,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
-                Err(error) => return Err(CounterError(error.to_string())),
-            };
-            Ok(Counter { value })
+            let record = store::read(ctx.id().as_str()).map_err(CounterError)?;
+            Ok(Counter {
+                value: record.value,
+            })
         })
     }
 
@@ -68,10 +63,17 @@ impl Resident for Counter {
         ctx: &'a ResidentCtx,
     ) -> ResidentFuture<'a, Result<CounterReply, CounterError>> {
         Box::pin(async move {
-            let CounterCall::Increment = call;
+            store::enter_handle();
+            if let CounterCall::Block { millis } = call {
+                // `block_in_place` 而不是 `sleep`：call_timeout 只能丢弃 pending
+                // 的 future，丢不掉同步阻塞。调用方那边必然先超时拿到 504，这次
+                // handler 是否跑完、写入是否被拒只能从 `/probe` 与 `/stored` 看。
+                kxed::tokio::task::block_in_place(|| {
+                    store::gate(ctx.id().as_str(), Duration::from_millis(millis));
+                });
+            }
             self.value += 1;
-            std::fs::write(store_path(ctx.id()), self.value.to_string())
-                .map_err(|error| CounterError(error.to_string()))?;
+            store::commit(ctx.id().as_str(), ctx.fence(), self.value).map_err(CounterError)?;
             Ok(CounterReply {
                 pid: std::process::id(),
                 value: self.value,
@@ -81,40 +83,19 @@ impl Resident for Counter {
     }
 }
 
-/// 把每种调用结局映射成稳定的 HTTP 状态：orchestrator 只看状态码与 JSON，
-/// 不解析错误文本。
-async fn increment(Path(id): Path<String>) -> Result<Json<CounterReply>, AppErr> {
-    let id = ResidentId::new(id)
-        .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
-    let counter = kxed::resident::<Counter>(id)
-        .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
-    match counter.call(CounterCall::Increment).await {
-        Ok(reply) => Ok(Json(reply)),
-        Err(ResidentCallError::Unavailable) | Err(ResidentCallError::Busy) => {
-            Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable"))
-        }
-        Err(ResidentCallError::Timeout) => Err(AppErr::new(StatusCode::GATEWAY_TIMEOUT, "timeout")),
-        Err(ResidentCallError::Interrupted) => {
-            Err(AppErr::new(StatusCode::BAD_GATEWAY, "interrupted"))
-        }
-        Err(other) => Err(AppErr::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            format!("{other:?}"),
-        )),
-    }
-}
-
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let store = std::env::var_os("KXED_RESIDENT_STORE")
+    let root = std::env::var_os("KXED_RESIDENT_STORE")
         .map(PathBuf::from)
         .expect("KXED_RESIDENT_STORE must point at a shared directory");
-    std::fs::create_dir_all(&store)?;
-    STORE.set(store).expect("store path is set once");
+    store::install(root)?;
     App::new()
         .runtime_config(RuntimeConfig::load()?)
         .routes(|router| {
-            router.route("/counter/{id}", post(increment));
+            router.route("/counter/{id}", post(routes::increment));
+            router.route("/block/{id}", post(routes::block));
+            router.route("/stored/{id}", get(routes::stored));
+            router.route("/probe", get(routes::probe));
         })
         .run()
         .await

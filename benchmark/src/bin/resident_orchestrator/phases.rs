@@ -4,6 +4,7 @@
 
 use super::http::{self, Outcome};
 use super::ledger::Ledger;
+use super::probe;
 use super::process::{signal, takeover_window, Node};
 use std::time::{Duration, Instant};
 
@@ -41,37 +42,14 @@ pub(super) async fn call_until_ok(
     }
 }
 
-async fn wait_metric(
-    node: &Node,
-    series: &str,
-    at_least: f64,
-    timeout: Duration,
-) -> Result<f64, String> {
-    let deadline = Instant::now() + timeout;
-    loop {
-        if let Some(text) = http::metrics(node.http).await {
-            if let Some(value) = http::metric(&text, series) {
-                if value >= at_least {
-                    return Ok(value);
-                }
-            }
-        }
-        if Instant::now() >= deadline {
-            return Err(format!(
-                "node {} never reported {series} >= {at_least}",
-                node.index
-            ));
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-}
-
 /// R1：每个进程各发多轮调用，全部由同一个 pid 执行，计数严格连续。
 pub(super) async fn steady_state(nodes: &[Node], ledger: &mut Ledger) -> Result<u32, String> {
     let mut owner = None;
     for _round in 0..5 {
         for node in nodes {
-            let deadline = Instant::now() + takeover_window() * 4;
+            // 本 harness 的 takeover window 短于探针 TTL，冷激活一律要走一轮
+            // release 握手；等待预算按握手往返给，判定仍然只看 pid 与账本。
+            let deadline = Instant::now() + takeover_window() * 8;
             let reply = call_until_ok(node, ledger, "R1", deadline).await?;
             match owner {
                 None => owner = Some(reply.pid),
@@ -90,7 +68,7 @@ pub(super) async fn steady_state(nodes: &[Node], ledger: &mut Ledger) -> Result<
     Ok(owner)
 }
 
-fn node_by_pid(nodes: &[Node], pid: u32) -> Result<usize, String> {
+pub(super) fn node_by_pid(nodes: &[Node], pid: u32) -> Result<usize, String> {
     nodes
         .iter()
         .position(|node| node.pid() == Some(pid))
@@ -140,20 +118,8 @@ pub(super) async fn freeze_and_resume(
 
     signal(owner, "-CONT").await?;
     let resumed = &nodes[frozen];
-    wait_metric(
-        resumed,
-        "kxed_placement_lease_teardown_total",
-        1.0,
-        Duration::from_secs(15),
-    )
-    .await?;
-    wait_metric(
-        resumed,
-        r#"kxed_resident_deactivate_total{reason="relocated"}"#,
-        1.0,
-        Duration::from_secs(15),
-    )
-    .await?;
+    probe::wait_at_least(resumed, probe::LEASE_TEARDOWN, 1.0, Duration::from_secs(15)).await?;
+    probe::wait_at_least(resumed, probe::RELOCATED, 1.0, Duration::from_secs(15)).await?;
     let settle = Instant::now() + Duration::from_secs(3);
     let mut executors = std::collections::BTreeSet::new();
     while Instant::now() < settle {
@@ -179,12 +145,13 @@ pub(super) async fn freeze_and_resume(
     Ok(final_owner)
 }
 
-/// R4：SIGKILL 当前 owner，其余进程接管且计数延续。
+/// R4：SIGKILL 当前 owner，其余进程接管且计数延续。返回被杀进程的下标与新
+/// owner 的 pid：R8 要用同一个 NodeId 把它重新拉起来。
 pub(super) async fn crash(
     nodes: &mut [Node],
     ledger: &mut Ledger,
     owner: u32,
-) -> Result<(), String> {
+) -> Result<(usize, u32), String> {
     let killed = node_by_pid(nodes, owner)?;
     signal(owner, "-KILL").await?;
     nodes[killed].forget();
@@ -213,5 +180,6 @@ pub(super) async fn crash(
             Some(_) => {}
         }
     }
-    Ok(())
+    let new_owner = new_owner.ok_or("R4: no owner took over after the crash")?;
+    Ok((killed, new_owner))
 }

@@ -1,0 +1,90 @@
+//! 以文件模拟业务存储：每个实体一行 `<fence> <value>`，写入按 fence 做
+//! compare-and-set。被接管过的旧 owner 带着更小的 fence 迟到写入时被拒绝，
+//! 存储值因此不会回退——这是 `RESIDENT.md` 第 7 节里的「最后一道防线」。
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::OnceLock;
+
+static ROOT: OnceLock<PathBuf> = OnceLock::new();
+static ENTERED: AtomicU64 = AtomicU64::new(0);
+static REJECTED: AtomicU64 = AtomicU64::new(0);
+
+pub(super) fn install(root: PathBuf) -> std::io::Result<()> {
+    std::fs::create_dir_all(&root)?;
+    let _ = ROOT.set(root);
+    Ok(())
+}
+
+fn path(id: &str) -> PathBuf {
+    ROOT.get()
+        .expect("KXED_RESIDENT_STORE is installed before the App starts")
+        .join(id)
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Record {
+    pub fence: u64,
+    pub value: u64,
+}
+
+pub(super) fn read(id: &str) -> Result<Record, String> {
+    match std::fs::read_to_string(path(id)) {
+        Ok(text) => parse(&text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Record::default()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn parse(text: &str) -> Result<Record, String> {
+    let mut parts = text.split_whitespace();
+    let fence = field(parts.next(), "fence")?;
+    let value = field(parts.next(), "value")?;
+    Ok(Record { fence, value })
+}
+
+fn field(raw: Option<&str>, name: &str) -> Result<u64, String> {
+    raw.ok_or_else(|| format!("store record is missing {name}"))?
+        .parse::<u64>()
+        .map_err(|error| format!("store {name}: {error}"))
+}
+
+/// 只有 fence 不小于存储里已记录的 fence 才允许覆盖。同一个 owner 在同一次
+/// 激活里反复写入用的是同一个 fence，所以相等必须放行；严格小于才是「被接管
+/// 之后的迟到写入」，拒绝并计数。
+pub(super) fn commit(id: &str, fence: u64, value: u64) -> Result<(), String> {
+    let current = read(id)?;
+    if fence < current.fence {
+        REJECTED.fetch_add(1, Ordering::Relaxed);
+        return Err(format!(
+            "stale fence {fence}; store already holds fence {}",
+            current.fence
+        ));
+    }
+    std::fs::write(path(id), format!("{fence} {value}")).map_err(|error| error.to_string())
+}
+
+/// 慢调用的闸门：一直阻塞到 orchestrator 在存储目录里放下 `<id>.release`，
+/// 或者到达硬上限。由 orchestrator 决定 handler 什么时候完成，冻结、接管与
+/// 迟到写入三件事的先后因此是确定的，不靠猜时长。
+pub(super) fn gate(id: &str, cap: std::time::Duration) {
+    let release = path(&format!("{id}.release"));
+    let deadline = std::time::Instant::now() + cap;
+    while std::time::Instant::now() < deadline && !release.exists() {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// handler 真正开始执行的唯一自增点。接管窗口过后旧 owner 不应再执行任何已
+/// 排队的 envelope，这个计数是它有没有执行过的外部可见证据。
+pub(super) fn enter_handle() {
+    ENTERED.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(super) fn entered() -> u64 {
+    ENTERED.load(Ordering::Relaxed)
+}
+
+pub(super) fn rejected() -> u64 {
+    REJECTED.load(Ordering::Relaxed)
+}

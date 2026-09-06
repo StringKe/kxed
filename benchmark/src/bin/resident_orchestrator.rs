@@ -1,15 +1,25 @@
 //! Resident 多进程门禁：三个真实 `kxed-resident-node` 进程，验证同一实体在稳态、
-//! owner 冻结（SIGSTOP/SIGCONT）与 owner crash（SIGKILL）下始终只有一个执行者，
-//! 且计数与 fence 在全部成功调用上连续：双 owner 或陈旧实例复用都会被账本判失败。
+//! 冻结、quorum 收缩、crash、同 NodeId 重启与优雅交接下始终只有一个执行者。双
+//! owner、陈旧实例复用与旧 owner 的迟到写入都会被账本或存储 CAS 判失败。
 
+#[path = "resident_orchestrator/fence_cas.rs"]
+mod fence_cas;
+#[path = "resident_orchestrator/handover.rs"]
+mod handover;
 #[path = "resident_orchestrator/http.rs"]
 mod http;
 #[path = "resident_orchestrator/ledger.rs"]
 mod ledger;
 #[path = "resident_orchestrator/phases.rs"]
 mod phases;
+#[path = "resident_orchestrator/probe.rs"]
+mod probe;
 #[path = "resident_orchestrator/process.rs"]
 mod process;
+#[path = "resident_orchestrator/quorum.rs"]
+mod quorum;
+#[path = "resident_orchestrator/restart.rs"]
+mod restart;
 
 use ledger::Ledger;
 use process::{signal, spawn, wait_clean_exit, Node, Ports, Settings};
@@ -77,28 +87,18 @@ async fn run(temp: &process::TempWorkspace) -> Result<(), String> {
         cluster_id: &cluster_id,
         quorum: NODES / 2 + 1,
     };
-    let ports: Vec<Ports> = (0..NODES)
-        .map(|_| Ports::reserve())
-        .collect::<Result<_, _>>()?;
-    let gossip: Vec<String> = ports.iter().map(|port| port.gossip.to_string()).collect();
-    let started = Instant::now();
-    let mut nodes = Vec::with_capacity(NODES);
-    for (index, port) in ports.iter().enumerate() {
-        let seeds: Vec<&str> = gossip
-            .iter()
-            .enumerate()
-            .filter(|(other, _)| *other != index)
-            .map(|(_, seed)| seed.as_str())
-            .collect();
-        nodes.push(spawn(&settings, index, port, &seeds.join(","))?);
-    }
-    wait_converged(&nodes, NODES, Duration::from_secs(15)).await?;
-    println!("R0 converge={}ms", started.elapsed().as_millis());
-
+    let mut nodes = launch(&settings).await?;
     let mut ledger = Ledger::new();
     let owner = phases::steady_state(&nodes, &mut ledger).await?;
-    let survivor = phases::freeze_and_resume(&mut nodes, &mut ledger, owner).await?;
-    phases::crash(&mut nodes, &mut ledger, survivor).await?;
+    phases::freeze_and_resume(&mut nodes, &mut ledger, owner).await?;
+    wait_converged(&nodes, NODES, Duration::from_secs(30)).await?;
+    quorum::contraction(&nodes, &mut ledger).await?;
+    wait_converged(&nodes, NODES, Duration::from_secs(30)).await?;
+    let store = temp.path().join("store");
+    let successor = fence_cas::late_write(&nodes, &mut ledger, &store).await?;
+    let (killed, _) = phases::crash(&mut nodes, &mut ledger, successor).await?;
+    let reclaimed = restart::same_identity(&settings, &mut nodes, &mut ledger, killed).await?;
+    handover::graceful(&mut nodes, &mut ledger, reclaimed).await?;
 
     for node in &nodes {
         if let Some(pid) = node.pid() {
@@ -112,4 +112,26 @@ async fn run(temp: &process::TempWorkspace) -> Result<(), String> {
         ledger.fence()
     );
     Ok(())
+}
+
+/// R0：预留端口、互指 seeds、拉起 3 个进程并等 mesh 汇合。
+async fn launch(settings: &Settings<'_>) -> Result<Vec<Node>, String> {
+    let ports: Vec<Ports> = (0..NODES)
+        .map(|_| Ports::reserve())
+        .collect::<Result<_, _>>()?;
+    let gossip: Vec<String> = ports.iter().map(|port| port.gossip.to_string()).collect();
+    let started = Instant::now();
+    let mut nodes = Vec::with_capacity(NODES);
+    for (index, port) in ports.into_iter().enumerate() {
+        let seeds: Vec<&str> = gossip
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != index)
+            .map(|(_, seed)| seed.as_str())
+            .collect();
+        nodes.push(spawn(settings, index, port, &seeds.join(","))?);
+    }
+    wait_converged(&nodes, NODES, Duration::from_secs(15)).await?;
+    println!("R0 converge={}ms", started.elapsed().as_millis());
+    Ok(nodes)
 }
