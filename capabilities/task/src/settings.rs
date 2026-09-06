@@ -28,6 +28,10 @@ pub struct TaskSettings {
     /// `Owned -> Foreign` 翻转时，单轮最多向新 owner 发送 seen window handoff
     /// 的 schedule 数；上限 32，与 `cron_scan_limit` 共用同一个安全边界。
     pub cron_transfer_limit: usize,
+    /// 调度器主循环两次心跳之间超过这个时长就判定本进程停摆过（SIGSTOP、
+    /// 宿主挂起、长时间 GC）：恢复后先向对端重新确认，再决定要不要触发。
+    /// 下限 1 秒，太小会把普通的调度抖动当成停摆。
+    pub cron_resume_fence: Duration,
     /// `false` 时本进程不参与 cron 触发（`take_due_owned` 只推进 cursor，
     /// 不产生 admission），但 `schedule_cron` 仍然正常注册，不报错。
     pub scheduling_enabled: bool,
@@ -65,6 +69,7 @@ impl Default for TaskSettings {
             cron_scan_limit: 32,
             cron_catch_up_limit: 32,
             cron_transfer_limit: 32,
+            cron_resume_fence: Duration::from_secs(3),
             scheduling_enabled: true,
             graph_child_items: 4_096,
             graph_child_payload_bytes: 128 * 1_024 * 1_024,
@@ -140,6 +145,7 @@ impl TaskSettings {
             ("result_ttl", self.result_ttl),
             ("admission_deadline", self.admission_deadline),
             ("control_deadline", self.control_deadline),
+            ("cron_resume_fence", self.cron_resume_fence),
             ("remote_execute_deadline", self.remote_execute_deadline),
         ] {
             if value.is_zero() || now.checked_add(value).is_none() {
@@ -152,6 +158,11 @@ impl TaskSettings {
         {
             return Err(TaskSettingsError {
                 field: "scheduled_horizon",
+            });
+        }
+        if self.cron_resume_fence < Duration::from_secs(1) {
+            return Err(TaskSettingsError {
+                field: "cron_resume_fence",
             });
         }
         if self.result_ttl > Duration::from_secs(24 * 60 * 60) {

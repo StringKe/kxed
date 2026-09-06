@@ -82,6 +82,10 @@ impl From<TaskOptionsError> for TaskSubmitError {
 pub enum TaskStatusError {
     #[error("Task owner is unavailable")]
     OwnerUnavailable,
+    /// owner 可达但记录已离开 retention，或同一 id 换成了别的声明。与
+    /// `OwnerUnavailable` 分开才能让调用方知道「不用再问了」。
+    #[error("Task instance was not found")]
+    NotFound,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -92,6 +96,10 @@ pub enum TaskControlError {
     OwnerUnavailable,
     #[error("Task control service is closed")]
     Closed,
+    /// owner 可达但记录已离开 retention：这次取消没有作用对象，与 owner 失联
+    /// 是两回事，调用方不该据此重试。
+    #[error("Task instance was not found")]
+    NotFound,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -100,12 +108,24 @@ pub enum ResultReadError {
     ResultExpired,
     #[error("Task result could not be decoded")]
     Codec,
+    /// owner 可达但记录已离开 retention：与 `ResultExpired` 区分，后者表示
+    /// owner 仍持有这条记录、只是结果已过期。
+    #[error("Task instance was not found")]
+    NotFound,
+    /// 控制请求没有拿到 owner 的应答。执行结果因此未知，既不是终态 `Lost`
+    /// 也不是任何 outcome：本进程不为别的 coordinator 提交结论。
+    #[error("Task owner is unavailable")]
+    OwnerUnavailable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskLookupError {
     #[error("Task instance was not found")]
     NotFound,
+    /// 至少有一个成员没有给出结论。`NotFound` 要求全部成员都回答「没有」，
+    /// 问不到的成员上可能正好有这条记录，把它写成不存在就是在编造事实。
+    #[error("Task owner is unavailable")]
+    OwnerUnavailable,
     #[error("Task kind mismatch: expected {expected_kind}, found {actual_kind}")]
     TypeMismatch {
         expected_kind: u16,

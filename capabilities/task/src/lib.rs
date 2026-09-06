@@ -4,6 +4,7 @@ mod capacity;
 mod codec;
 mod context;
 mod contract;
+mod control_adapter;
 mod cron;
 mod declaration;
 mod entry;
@@ -38,6 +39,10 @@ pub use affinity::{
 };
 pub use context::{CancellationToken, MapContext, ReduceContext, TaskContext, TaskOrigin};
 pub use contract::{ChildOutcomeOf, MapReduceTask, MapTask, NormalTask, TaskFuture, TaskSpec};
+pub use control_adapter::{
+    InstalledTaskControlAdapter, LocalTaskControlAdapter, TaskControlAdapter, TaskControlFanout,
+    TaskControlFuture, TaskControlOp, TaskControlReply, TaskControlUnreachable, TaskOwnerTag,
+};
 pub use cron::{
     CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronOccurrence,
     CronOccurrenceCursor, CronOccurrenceId, CronReadError, CronScheduleError, CronScheduleId,
@@ -63,7 +68,7 @@ pub use options::{
 pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOutcome};
 pub use placement::{
     CronAnnounceFuture, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement,
-    LocalCronPlacement,
+    CronRound, CronRoundFuture, LocalCronPlacement,
 };
 pub use registry::TaskRegistrationError;
 pub use service::{TaskService, TaskServiceError};

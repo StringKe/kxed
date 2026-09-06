@@ -262,19 +262,19 @@ async fn typed_lookup_and_cloned_handles_share_one_decoded_arc_until_ttl() {
         .submit(EchoTask(vec![7]), InstanceTrigger::Now, options(128))
         .await
         .unwrap();
-    let lookup = service.lookup::<EchoTask>(handle.id()).unwrap();
+    let lookup = service.lookup::<EchoTask>(handle.id()).await.unwrap();
     let first = handle.result().await.unwrap();
     let second = lookup.result().await.unwrap();
     assert!(Arc::ptr_eq(&first, &second));
     assert!(matches!(
-        service.lookup::<PanicTask>(handle.id()),
+        service.lookup::<PanicTask>(handle.id()).await,
         Err(TaskLookupError::TypeMismatch { .. })
     ));
     tokio::time::advance(Duration::from_secs(5)).await;
     settle().await;
     assert_eq!(handle.result().await, Err(ResultReadError::ResultExpired));
     assert_eq!(
-        service.lookup::<EchoTask>(handle.id()).unwrap_err(),
+        service.lookup::<EchoTask>(handle.id()).await.unwrap_err(),
         TaskLookupError::NotFound
     );
     assert_eq!(handle.status().await.unwrap(), TaskStatus::Succeeded);

@@ -17,6 +17,10 @@ pub(crate) struct SeenHandoffRequest {
     pub revision: u64,
     pub cursor_unix_millis: i64,
     pub seen: Vec<CronOccurrenceId>,
+    /// 交接只在同一代次之间有意义：同内容重建复用同一个 id，没有代次的话
+    /// 上一代的 seen window 会把新一代的第一次触发直接抹掉。滚动升级期旧帧
+    /// 缺这一段，补零解码成第 0 代。
+    pub incarnation: u64,
 }
 
 /// 接收侧对一次 handoff 的处理结果，直接原样编码回 ask 的应答字节。
@@ -37,6 +41,7 @@ pub(crate) struct HandoffIntent {
     pub revision: u64,
     pub cursor_unix_millis: i64,
     pub seen: Vec<CronOccurrenceId>,
+    pub incarnation: u64,
 }
 
 impl crate::runtime::cron::CronRuntime {
@@ -78,6 +83,7 @@ pub(crate) async fn deliver_handoff(shared: &RuntimeShared, intent: HandoffInten
         revision: intent.revision,
         cursor_unix_millis: intent.cursor_unix_millis,
         seen: intent.seen,
+        incarnation: intent.incarnation,
     };
     let outcome = match crate::codec::encode_bounded(&request, HANDOFF_PAYLOAD_LIMIT) {
         Ok(payload) => {
@@ -121,6 +127,7 @@ mod tests {
                 CronScheduleId::from_bytes([7; 16]),
                 1_700_000_000_000,
             )],
+            incarnation: 3,
         };
         let encoded = crate::codec::encode_bounded(&request, HANDOFF_PAYLOAD_LIMIT).unwrap();
         let decoded: SeenHandoffRequest = crate::codec::decode_bounded(&encoded).unwrap();
@@ -128,6 +135,29 @@ mod tests {
         assert_eq!(decoded.revision, request.revision);
         assert_eq!(decoded.cursor_unix_millis, request.cursor_unix_millis);
         assert_eq!(decoded.seen, request.seen);
+        assert_eq!(decoded.incarnation, request.incarnation);
+    }
+
+    /// 滚动升级窗口：不带尾字段的旧帧必须解码成第 0 代，而不是整批解码失败。
+    #[test]
+    fn a_frame_without_the_incarnation_tail_decodes_as_the_zeroth_one() {
+        #[derive(serde::Serialize)]
+        struct Legacy {
+            schedule_id: CronScheduleId,
+            revision: u64,
+            cursor_unix_millis: i64,
+            seen: Vec<CronOccurrenceId>,
+        }
+        let legacy = Legacy {
+            schedule_id: CronScheduleId::from_bytes([1; 16]),
+            revision: 9,
+            cursor_unix_millis: 5,
+            seen: Vec::new(),
+        };
+        let encoded = crate::codec::encode_bounded(&legacy, HANDOFF_PAYLOAD_LIMIT).unwrap();
+        let decoded: SeenHandoffRequest = crate::codec::decode_optional_tail(&encoded).unwrap();
+        assert_eq!(decoded.revision, 9);
+        assert_eq!(decoded.incarnation, 0);
     }
 
     #[test]

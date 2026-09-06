@@ -31,6 +31,26 @@ pub type CronHandoffFuture = std::pin::Pin<
 pub type CronAnnounceFuture =
     std::pin::Pin<Box<dyn std::future::Future<Output = Vec<bytes::Bytes>> + Send>>;
 
+/// 一轮扇出的结果。`replies` 是每个送达成员原样回传的应答字节，`unreachable`
+/// 是这一轮里连接不上的成员数。取消与 resume fence 都要求「全员回话且每个回话
+/// 都解码成确定结论」才敢下判断，只有 `replies` 分不清「没有对端」与「都失联」。
+pub struct CronRound {
+    pub replies: Vec<bytes::Bytes>,
+    pub unreachable: usize,
+}
+
+pub type CronRoundFuture = std::pin::Pin<Box<dyn std::future::Future<Output = CronRound> + Send>>;
+
+impl CronRound {
+    /// 没有对端的轮次：`N=1` 与「集群里只剩本机有资格」都落在这里，是确定结论。
+    pub fn empty() -> Self {
+        Self {
+            replies: Vec::new(),
+            unreachable: 0,
+        }
+    }
+}
+
 /// cron 归属判定的 SPI。`schedule` 是内容派生的 16 字节 schedule identity，
 /// 对实现者不透明，只是一个可以喂给 rendezvous hashing 之类算法的稳定 key。
 /// 实现者必须无阻塞、无恐慌：`take_due_owned` 在调度器主循环里同步调用它。
@@ -82,6 +102,35 @@ pub trait CronPlacement: Send + Sync + 'static {
     ) -> CronAnnounceFuture {
         let _ = (schedule, payload, deadline);
         Box::pin(async { Vec::new() })
+    }
+
+    /// 把一次取消扇出给全部有资格持有这条 schedule 的成员（不含本机）。没有它，
+    /// 取消只停掉发起进程的 record，真正在触发的 owner 继续跑到进程重启为止。
+    /// 默认空轮次让 `N=1` 与既有第三方 placement 无需改动即视为已 settle。
+    fn cancel_schedule(
+        &self,
+        payload: bytes::Bytes,
+        deadline: std::time::Duration,
+    ) -> CronRoundFuture {
+        let _ = (payload, deadline);
+        Box::pin(async { CronRound::empty() })
+    }
+
+    /// resume fence 的只读探测扇出。与 `announce_schedule` 同一组目标，区别只在
+    /// 返回类型带 `unreachable`：停摆恢复后必须能区分「没有对端，本机就是权威」
+    /// 与「对端都失联，还不知道结论」，否则被隔离的进程会自行确认然后照常触发。
+    fn probe_schedule(
+        &self,
+        payload: bytes::Bytes,
+        deadline: std::time::Duration,
+    ) -> CronRoundFuture {
+        let replies = self.announce_schedule(payload, deadline);
+        Box::pin(async move {
+            CronRound {
+                replies: replies.await,
+                unreachable: 0,
+            }
+        })
     }
 }
 

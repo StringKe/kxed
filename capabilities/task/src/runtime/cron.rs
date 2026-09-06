@@ -6,7 +6,7 @@ use crate::{CronCancelOutcome, TaskId, TaskOptions};
 use bytes::Bytes;
 use std::any::TypeId;
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::SystemTime;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
@@ -14,11 +14,15 @@ use tokio::time::Instant;
 
 mod admission;
 mod admit;
+pub(in crate::runtime) mod background;
+pub(in crate::runtime) mod cancel;
+pub(in crate::runtime) mod fence;
 mod handoff;
 mod owner;
 mod record;
 #[cfg(test)]
 mod tests;
+mod tombstone;
 pub(crate) use admission::admit_occurrence;
 pub(crate) use admit::{
     announce_new_schedule, announce_owned_templates, CronAdmitReply, CronAdmitRequest,
@@ -28,6 +32,7 @@ pub(crate) use handoff::{
     deliver_handoff, send_handoff, HandoffIntent, SeenHandoffReply, SeenHandoffRequest,
 };
 pub(crate) use record::initial_occurrence;
+use tombstone::TombstoneStore;
 
 /// seen window 容量：与 `docs/SPEC.md` 承诺的 8 一致，`record.rs` 的接纳前查重
 /// 与 handoff 的合并逻辑共用同一个上限。
@@ -43,10 +48,12 @@ pub(crate) struct CronRuntime {
     announce_cursor: AtomicUsize,
 }
 
-#[derive(Default)]
 struct CronRuntimeState {
     schedules: HashMap<CronScheduleId, Arc<CronRecord>>,
     occurrences: HashMap<TaskId, OccurrenceOwnership>,
+    /// 已取消代次的有界记录。没有它，一条被确认取消的 schedule 会被任何一个
+    /// 还持有旧 record 的成员在下一个重宣告周期原样送回来。
+    tombstones: TombstoneStore,
 }
 
 struct OccurrenceOwnership {
@@ -62,6 +69,14 @@ pub(crate) struct CronRecord {
     pub type_id: TypeId,
     /// 归一化后的 cron 表达式，重宣告时按原样发出，接收侧据它派生同一个 id。
     pub expression: Arc<str>,
+    /// 同内容重建复用同一个 `CronScheduleId`，代次是区分「这一代」与「上一代」
+    /// 的唯一依据：旧 handle、迟到的取消与旧代次重宣告都按它判定。
+    incarnation: AtomicU64,
+    /// 调度器停摆恢复后置位：向对端重新确认之前既不触发也不推进 cursor。
+    suspect: AtomicBool,
+    /// 有人对这一代做过取消决定。本机 admission 永久失败与 fence dropped 也会
+    /// 停掉 record，但那是单机结论，不能向对端回报「这一代已取消」。
+    revoked: AtomicBool,
     cancelled: AtomicBool,
     cancel_notify: Notify,
     /// `owner.rs` 用它检测 `Owned <-> Foreign` 翻转：0 = 尚未观测过，
@@ -121,6 +136,9 @@ pub(crate) struct NewCronRecord {
     pub options: TaskOptions,
     pub slot: OwnedSemaphorePermit,
     pub payload_lease: ByteLease,
+    /// `None` 表示本机发起，代次由本地已知的最高水位推导；`Some` 是来帧带的
+    /// 代次，接收侧必须原样沿用，否则同一条 schedule 在集群里分裂成两代。
+    pub incarnation: Option<u64>,
 }
 
 pub(crate) struct CronPending {
@@ -140,7 +158,11 @@ pub(crate) enum CronAdmissionDone {
 impl CronRuntime {
     pub fn new(schedules: usize, occurrences: usize, template_bytes: usize) -> Arc<Self> {
         Arc::new(Self {
-            state: Mutex::new(CronRuntimeState::default()),
+            state: Mutex::new(CronRuntimeState {
+                schedules: HashMap::new(),
+                occurrences: HashMap::new(),
+                tombstones: TombstoneStore::new(schedules),
+            }),
             schedule_slots: Arc::new(Semaphore::new(schedules)),
             template_bytes: BytePool::new(template_bytes),
             occurrence_slots: Arc::new(Semaphore::new(occurrences)),
@@ -176,66 +198,8 @@ impl CronRuntime {
         Some((slot, bytes))
     }
 
-    /// 同 id 去重必须与插入在同一个锁区间：本机 `schedule_cron` 与入站
-    /// `accept_cron_admit` 会真正并行穿过 `insert_cron_template` 的 lookup。
-    /// `false` 表示命中既有 active record，`new` 随函数结束归还 slot 与 lease。
-    pub fn insert(&self, new: NewCronRecord) -> (Arc<CronRecord>, bool) {
-        let mut state = self.lock();
-        if let Some(existing) = state.schedules.get(&new.id) {
-            if existing.is_active() {
-                return (existing.clone(), false);
-            }
-        }
-        let record = Arc::new(CronRecord {
-            id: new.id,
-            kind: new.kind,
-            identity: new.identity,
-            version: new.version,
-            type_id: new.type_id,
-            expression: new.expression,
-            cancelled: AtomicBool::new(false),
-            cancel_notify: Notify::new(),
-            last_ownership: AtomicU8::new(0),
-            state: Mutex::new(CronRecordState {
-                active: true,
-                admitting: false,
-                schedule: new.schedule,
-                next_system: Some(new.next_system),
-                next_due: Some(new.next_due),
-                retry_after: None,
-                template: Some(CronTemplate {
-                    payload: new.payload,
-                    runner: new.runner,
-                    options: new.options,
-                    _slot: new.slot,
-                    _payload_lease: new.payload_lease,
-                }),
-                seen: VecDeque::with_capacity(SEEN_LIMIT),
-                occurrences: VecDeque::new(),
-                revision: 0,
-                applied_revision: 0,
-            }),
-        });
-        state.schedules.insert(new.id, record.clone());
-        (record, true)
-    }
-
     pub fn lookup(&self, id: CronScheduleId) -> Option<Arc<CronRecord>> {
         self.lock().schedules.get(&id).cloned()
-    }
-
-    /// `schedule_cron` 幂等命中一条已 cancel、仅为 result TTL 保留的 record 时调用：
-    /// 腾出 id 槽位以便正常插入新 record。`ptr_eq` 守卫避免误删并发场景下已经
-    /// 被替换成另一个 record 的同 id 槽位（见 `remove_occurrence` 同类守卫）。
-    pub fn remove_stale(&self, record: &Arc<CronRecord>) {
-        let mut state = self.lock();
-        if state
-            .schedules
-            .get(&record.id)
-            .is_some_and(|current| Arc::ptr_eq(current, record))
-        {
-            state.schedules.remove(&record.id);
-        }
     }
 
     pub fn cancel(&self, expected: &Arc<CronRecord>) -> Option<CronCancelOutcome> {
@@ -245,7 +209,7 @@ impl CronRuntime {
         if !Arc::ptr_eq(record, expected) {
             return Some(CronCancelOutcome::AlreadyCancelled);
         }
-        let outcome = if record.cancel() {
+        let outcome = if record.revoke() {
             CronCancelOutcome::Cancelled
         } else {
             CronCancelOutcome::AlreadyCancelled
@@ -254,6 +218,22 @@ impl CronRuntime {
             state.schedules.remove(&expected.id);
         }
         Some(outcome)
+    }
+
+    /// fence 判定「集群里没人认识这条 schedule」时的单机停用：状态迁移与取消
+    /// 相同，但不是取消决定，既不写 tombstone 也不向对端回报 `Cancelled`。
+    pub fn kill(&self, expected: &Arc<CronRecord>) {
+        let mut state = self.lock();
+        let Some(record) = state.schedules.get(&expected.id) else {
+            return;
+        };
+        if !Arc::ptr_eq(record, expected) {
+            return;
+        }
+        record.cancel();
+        if record.removable() {
+            state.schedules.remove(&expected.id);
+        }
     }
 
     pub fn next_due(&self) -> Option<Instant> {
@@ -269,8 +249,8 @@ impl CronRuntime {
         let ownership = state.occurrences.remove(&task_id);
         if let Some(record) = ownership.and_then(|item| item.record.upgrade()) {
             record.remove_occurrence(task_id);
-            // `record.id` 现在可能已被 `remove_stale` 之后插入的另一个 record 复用，
-            // 只有当前槽位仍然是这个已过期 record 本身时才能安全清理它。
+            // `record.id` 现在可能已被更高代次的另一条 record 复用，只有当前
+            // 槽位仍然是这个已过期 record 本身时才能安全清理它。
             let stale = record.removable()
                 && state
                     .schedules

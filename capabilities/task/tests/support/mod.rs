@@ -1,7 +1,9 @@
 #![allow(dead_code)]
 
 pub mod adapters;
+pub mod cron;
 pub mod graph;
+pub mod metrics;
 
 use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskMode, TaskOptions, TaskSpec, TaskStatus};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

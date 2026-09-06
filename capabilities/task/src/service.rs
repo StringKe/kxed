@@ -3,9 +3,9 @@ use crate::handle::TaskControl;
 use crate::registry::Registry;
 use crate::runtime::{run_scheduler, RuntimeShared};
 use crate::{
-    CronPlacement, LocalCronPlacement, MapReduceTask, MapTask, NormalTask, TaskHandle, TaskId,
-    TaskLookupError, TaskRegistrationError, TaskRegistryError, TaskSettings, TaskSettingsError,
-    TaskSpec, TaskSubmitError,
+    CronPlacement, LocalCronPlacement, LocalTaskControlAdapter, MapReduceTask, MapTask, NormalTask,
+    TaskControlAdapter, TaskHandle, TaskId, TaskLookupError, TaskRegistrationError,
+    TaskRegistryError, TaskSettings, TaskSettingsError, TaskSpec, TaskSubmitError,
 };
 use std::any::TypeId;
 use std::marker::PhantomData;
@@ -16,12 +16,14 @@ use tokio::task::JoinHandle;
 
 mod admission;
 mod control;
+mod control_wire;
 mod cron;
 mod cron_admit;
 mod cron_handoff;
 mod cron_identity;
 mod lifecycle;
 mod remote;
+mod remote_control;
 mod timing;
 use control::LocalControl;
 
@@ -34,6 +36,9 @@ pub(super) struct ServiceInner {
     settings: Arc<TaskSettings>,
     registry: Arc<Registry>,
     pub(super) runtime: Arc<RuntimeShared>,
+    /// 跨进程控制面。N=1 是 `LocalTaskControlAdapter`，`lookup` 因此在没有对端
+    /// 时行为与历史版本一致，而不是多出一条空转的远端路径。
+    control: Arc<dyn TaskControlAdapter>,
     scheduler: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -56,6 +61,23 @@ impl TaskService {
         adapter: Arc<dyn crate::TaskRouteAdapter>,
         cron_placement: Arc<dyn CronPlacement>,
     ) -> Result<Self, TaskServiceError> {
+        Self::with_adapters(
+            settings,
+            adapter,
+            cron_placement,
+            Arc::new(LocalTaskControlAdapter),
+        )
+    }
+
+    /// facade 另外用它注入跨进程控制面：非 coordinator 进程的 `lookup`、
+    /// `status`、`result` 与 `cancel` 都经这条 SPI 打到 owner，`kxed-task`
+    /// 全程不认识 NodeId。
+    pub fn with_adapters(
+        settings: TaskSettings,
+        adapter: Arc<dyn crate::TaskRouteAdapter>,
+        cron_placement: Arc<dyn CronPlacement>,
+        control: Arc<dyn TaskControlAdapter>,
+    ) -> Result<Self, TaskServiceError> {
         settings.validate()?;
         let handle = tokio::runtime::Handle::try_current()
             .map_err(|_| TaskServiceError::RuntimeUnavailable)?;
@@ -66,12 +88,13 @@ impl TaskService {
                 settings,
                 registry: Arc::new(Registry::default()),
                 runtime,
+                control,
                 scheduler: Mutex::new(None),
             }),
         };
         crate::validate_registry()?.install(&service)?;
         let task_runtime = service.inner.runtime.clone();
-        let scheduler = handle.spawn(async move { run_scheduler(task_runtime).await });
+        let scheduler = handle.spawn(run_scheduler(task_runtime));
         *service
             .inner
             .scheduler
@@ -115,13 +138,11 @@ impl TaskService {
         self.inner.registry.register_map_reduce::<T>()
     }
 
-    pub fn lookup<T: TaskSpec>(&self, id: TaskId) -> Result<TaskHandle<T>, TaskLookupError> {
+    /// 本进程不是 coordinator 时向其余成员问一轮，业务因此在任何进程上都用同
+    /// 一个 `lookup` 拿到可用的 `TaskHandle`，而不是只能在接纳进程上读结果。
+    pub async fn lookup<T: TaskSpec>(&self, id: TaskId) -> Result<TaskHandle<T>, TaskLookupError> {
         let Some(entry) = self.inner.runtime.lookup(id) else {
-            self.inner
-                .runtime
-                .metrics
-                .record_read(crate::metrics::ResultReadOutcome::NotFound);
-            return Err(TaskLookupError::NotFound);
+            return self.lookup_remote::<T>(id).await;
         };
         if entry.kind != T::KIND || entry.type_id != TypeId::of::<T>() {
             return Err(TaskLookupError::TypeMismatch {

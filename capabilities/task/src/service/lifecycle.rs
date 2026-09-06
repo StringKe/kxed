@@ -1,5 +1,6 @@
 use super::{ServiceInner, TaskService};
 use crate::TaskControlError;
+use kxed_core::plugin::PluginActivation;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::task::JoinHandle;
@@ -36,6 +37,12 @@ impl TaskService {
         }
     }
 
+    /// plugin 与 direct assembly 都用它把业务准入钉在全图 Active 之后。
+    /// 只接受第一次绑定，重复调用忽略，不会让后来者放宽已经生效的屏障。
+    pub fn bind_activation(&self, activation: PluginActivation) {
+        let _ = self.inner.runtime.activation.set(activation);
+    }
+
     pub fn close_external(&self) {
         let _admission = self
             .inner
@@ -66,6 +73,9 @@ impl TaskService {
         self.inner.runtime.notify.notify_one();
         loop {
             let idle = self.inner.runtime.idle.notified();
+            tokio::pin!(idle);
+            // `notify_waiters` 只唤醒已经入队的 waiter，enable 之后才算入队。
+            idle.as_mut().enable();
             if self.inner.runtime.inflight.load(Ordering::Acquire) == 0 {
                 return Ok(());
             }
@@ -82,8 +92,20 @@ impl TaskService {
 
     pub async fn shutdown_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
         let deadline = crate::runtime::deadline_after(timeout);
-        self.handoff_owned_schedules(deadline).await;
+        // `CleanupBarrier::Shutdown` 拿掉了外层超时，这一段必须自己有界：
+        // handoff 的实际耗时取决于 `CronPlacement` 实现，不能无条件等它。
+        let _ = crate::runtime::run_before_deadline(
+            Some(deadline),
+            self.handoff_owned_schedules(deadline),
+        )
+        .await;
         self.close_external();
+        // 先于 `stopping` 置位：退出 guard 靠它判定这次退出是被要求的，
+        // 顺序反过来会让正常停止被当成 owner 故障。
+        self.inner
+            .runtime
+            .shutdown_requested
+            .store(true, Ordering::Release);
         self.inner.runtime.stopping.store(true, Ordering::Release);
         self.inner.runtime.remote_tasks.abort_and_close();
         self.inner.runtime.notify.notify_one();
@@ -92,19 +114,53 @@ impl TaskService {
             self.inner.abort_scheduler().await;
             self.inner.runtime.force_cleanup();
         }
-        self.inner.runtime.remote_tasks.wait().await;
+        self.stop_janitor(deadline).await;
+        // abort 之后 handler future 只要一次 poll 就析构，零预算退出也必须完成这次
+        // join；但它不能无界，否则 `CleanupBarrier::Shutdown` 下 manager 挂死。
+        let join_deadline = deadline.max(crate::runtime::deadline_after(
+            self.inner.settings.control_deadline,
+        ));
+        if tokio::time::timeout_at(join_deadline, self.inner.runtime.remote_tasks.wait())
+            .await
+            .is_err()
+        {
+            return result.and(Err(TaskControlError::Timeout));
+        }
         result
+    }
+
+    /// janitor 持有 `RuntimeShared`，任何退出路径都要收掉它，
+    /// 否则台账已经作废还会有后台任务继续按 TTL 扫描。
+    async fn stop_janitor(&self, deadline: Instant) {
+        let Some(mut handle) = self.inner.runtime.janitor.request_stop() else {
+            return;
+        };
+        if tokio::time::timeout_at(deadline, &mut handle)
+            .await
+            .is_err()
+        {
+            handle.abort();
+            let _ = handle.await;
+        }
     }
 
     async fn wait_scheduler(&self, deadline: Instant) -> Result<(), TaskControlError> {
         loop {
             let done = self.inner.runtime.done_notify.notified();
+            tokio::pin!(done);
+            done.as_mut().enable();
             if self.inner.runtime.done.load(Ordering::Acquire) {
                 break;
             }
             tokio::time::timeout_at(deadline, done)
                 .await
                 .map_err(|_| TaskControlError::Timeout)?;
+        }
+        // owner 故障退出未必留下 `JoinError`：engine 内部的 panic 可能已经在
+        // worker 里被捕获，运行时销毁也只会让 join 变成普通取消。
+        if self.inner.runtime.owner_failed.load(Ordering::Acquire) {
+            self.inner.abort_scheduler().await;
+            return Err(TaskControlError::OwnerUnavailable);
         }
         if let Some(mut handle) = self.inner.take_scheduler() {
             match tokio::time::timeout_at(deadline, &mut handle).await {
@@ -140,7 +196,11 @@ impl ServiceInner {
 impl Drop for ServiceInner {
     fn drop(&mut self) {
         self.runtime.external_open.store(false, Ordering::Release);
+        self.runtime
+            .shutdown_requested
+            .store(true, Ordering::Release);
         self.runtime.stopping.store(true, Ordering::Release);
+        self.runtime.janitor.abort();
         self.runtime.remote_tasks.abort_and_close();
         self.runtime.force_cleanup();
         if let Some(handle) = self

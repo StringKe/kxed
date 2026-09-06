@@ -165,6 +165,7 @@ impl TaskMetrics {
             &SEEN_TRANSFERS,
             &self.seen_transfer,
         );
+        self.cron_control.render(&mut output);
         let _ = writeln!(output, "# TYPE kxed_task_cron_migration_total counter");
         let _ = writeln!(
             output,
@@ -313,7 +314,7 @@ fn write_labeled(
     }
 }
 
-fn write_single_labeled(
+pub(super) fn write_single_labeled(
     output: &mut String,
     name: &str,
     label: &str,

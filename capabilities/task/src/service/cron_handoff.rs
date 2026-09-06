@@ -26,8 +26,8 @@ impl TaskService {
     /// 转手过来，这里负责解码、按 `revision` 与 record 状态判定、编码应答。
     /// handoff 是优化，任何一步失败都只落地成一个 metrics 结局，不 panic。
     pub async fn accept_seen_handoff(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
-        let request: SeenHandoffRequest =
-            crate::codec::decode_bounded(&wire).map_err(|_| TaskSubmitError::Serialization)?;
+        let request: SeenHandoffRequest = crate::codec::decode_optional_tail(&wire)
+            .map_err(|_| TaskSubmitError::Serialization)?;
         let reply = if request.seen.len() > SEEN_LIMIT {
             // 载荷本身违反了「最多 8 条」的 wire 约定：视为不合规请求直接拒绝，
             // 不查记录、不改任何状态。
@@ -36,6 +36,7 @@ impl TaskService {
             match self.inner.runtime.cron.lookup(request.schedule_id) {
                 None => SeenHandoffReply::Unknown,
                 Some(record) => record.apply_seen_handoff(
+                    request.incarnation,
                     request.revision,
                     request.cursor_unix_millis,
                     &request.seen,
@@ -89,6 +90,7 @@ mod tests {
             revision: 1,
             cursor_unix_millis: 0,
             seen: Vec::new(),
+            incarnation: 0,
         };
         let wire = crate::codec::encode_bounded(&request, 4_096).unwrap();
 
@@ -110,6 +112,7 @@ mod tests {
             seen: (0..(SEEN_LIMIT as i64 + 1))
                 .map(|offset| CronOccurrenceId::new(schedule_id, offset))
                 .collect(),
+            incarnation: 0,
         };
         let wire = crate::codec::encode_bounded(&request, 4_096).unwrap();
 

@@ -26,6 +26,20 @@ fn handoff_snapshot_carries_the_current_revision_cursor_and_seen() {
     assert_eq!(intent.schedule_id, record.id);
     assert_eq!(intent.revision, 3);
     assert_eq!(intent.seen, vec![occurrence_id]);
+    assert_eq!(intent.incarnation, 0);
+}
+
+/// 交接只在同一代次之间有意义：同内容重建复用同一个 id，跨代 handoff 会把
+/// 上一代的 seen window 盖到新一代身上，抹掉它的第一次触发。
+#[test]
+fn apply_seen_handoff_rejects_another_incarnation() {
+    let scheduled = SystemTime::now();
+    let record = idle_record(scheduled, Instant::now(), &[]);
+
+    let reply = record.apply_seen_handoff(1, 9, millis_of(scheduled), &[]);
+
+    assert_eq!(reply, SeenHandoffReply::Stale);
+    assert_eq!(record.state.lock().unwrap().applied_revision, 0);
 }
 
 /// `revision` 不高于本地已应用版本的 handoff 必须回 `Stale`，且完全不改
@@ -37,7 +51,7 @@ fn apply_seen_handoff_rejects_a_revision_that_is_not_higher_than_applied() {
     record.state.lock().unwrap().applied_revision = 5;
     let far_future_millis = millis_of(scheduled + std::time::Duration::from_secs(3_600));
 
-    let reply = record.apply_seen_handoff(5, far_future_millis, &[]);
+    let reply = record.apply_seen_handoff(0, 5, far_future_millis, &[]);
 
     assert_eq!(reply, SeenHandoffReply::Stale);
     let state = record.state.lock().unwrap();
@@ -53,7 +67,7 @@ fn apply_seen_handoff_never_moves_the_cursor_backward() {
     let record = idle_record(scheduled, Instant::now(), &[]);
     let earlier_millis = millis_of(scheduled - std::time::Duration::from_secs(60));
 
-    let reply = record.apply_seen_handoff(1, earlier_millis, &[]);
+    let reply = record.apply_seen_handoff(0, 1, earlier_millis, &[]);
 
     assert_eq!(reply, SeenHandoffReply::Applied);
     let state = record.state.lock().unwrap();
@@ -73,7 +87,7 @@ fn apply_seen_handoff_merges_seen_and_keeps_only_the_newest_eight() {
         .map(|index| CronOccurrenceId::new(record.id, 1_700_000_000_000 + index))
         .collect();
 
-    let reply = record.apply_seen_handoff(1, millis_of(scheduled), &incoming);
+    let reply = record.apply_seen_handoff(0, 1, millis_of(scheduled), &incoming);
 
     assert_eq!(reply, SeenHandoffReply::Applied);
     let state = record.state.lock().unwrap();
@@ -92,7 +106,7 @@ fn apply_seen_handoff_on_an_inactive_record_reports_unknown() {
     let record = idle_record(scheduled, Instant::now(), &[]);
     record.state.lock().unwrap().active = false;
 
-    let reply = record.apply_seen_handoff(1, millis_of(scheduled), &[]);
+    let reply = record.apply_seen_handoff(0, 1, millis_of(scheduled), &[]);
 
     assert_eq!(reply, SeenHandoffReply::Unknown);
 }
@@ -104,7 +118,7 @@ fn an_applied_revision_is_folded_into_the_outgoing_revision() {
     let scheduled = SystemTime::now();
     let record = idle_record(scheduled, Instant::now(), &[]);
 
-    let reply = record.apply_seen_handoff(10, millis_of(scheduled), &[]);
+    let reply = record.apply_seen_handoff(0, 10, millis_of(scheduled), &[]);
 
     assert_eq!(reply, SeenHandoffReply::Applied);
     assert_eq!(
@@ -121,19 +135,19 @@ fn a_second_predecessor_handoff_is_not_rejected_as_stale() {
     let scheduled = SystemTime::now();
     let predecessor = idle_record(scheduled, Instant::now(), &[]);
     assert_eq!(
-        predecessor.apply_seen_handoff(10, millis_of(scheduled), &[]),
+        predecessor.apply_seen_handoff(0, 10, millis_of(scheduled), &[]),
         SeenHandoffReply::Applied
     );
     let forwarded = predecessor.handoff_snapshot().unwrap().revision;
 
     let receiver = idle_record(scheduled, Instant::now(), &[]);
     assert_eq!(
-        receiver.apply_seen_handoff(10, millis_of(scheduled), &[]),
+        receiver.apply_seen_handoff(0, 10, millis_of(scheduled), &[]),
         SeenHandoffReply::Applied
     );
 
     assert_eq!(
-        receiver.apply_seen_handoff(forwarded + 1, millis_of(scheduled), &[]),
+        receiver.apply_seen_handoff(0, forwarded + 1, millis_of(scheduled), &[]),
         SeenHandoffReply::Applied,
         "来自另一个前任的更高 revision 不得被整体丢弃"
     );

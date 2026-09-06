@@ -1,7 +1,9 @@
 use super::cron_admit::CronTemplateInput;
 use super::{ServiceInner, TaskService};
 use crate::codec::encode_bounded;
+use crate::cron::protocol::{CronCancelStart, CronInsert};
 use crate::cron::CronControl;
+use crate::metrics::CronCancelResult;
 use crate::runtime::CronRecord;
 use crate::{
     CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronOccurrence,
@@ -13,6 +15,8 @@ use std::marker::PhantomData;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+
+mod cancel;
 
 impl TaskService {
     pub async fn schedule_cron<T: TaskSpec>(
@@ -40,7 +44,7 @@ impl TaskService {
                     postcard::Error::SerializeBufferFull => CronScheduleError::TooLarge,
                     _ => CronScheduleError::Serialization,
                 })?;
-        let (record, fresh) = self
+        let inserted = self
             .insert_cron_template(CronTemplateInput {
                 kind: T::KIND,
                 identity: T::IDENTITY,
@@ -50,8 +54,16 @@ impl TaskService {
                 payload,
                 runner,
                 options,
+                incarnation: None,
             })
             .await?;
+        let (record, fresh) = match inserted {
+            CronInsert::Fresh(record) => (record, true),
+            CronInsert::Present(record) => (record, false),
+            // 本机代次由本地高水位在插入的同一个锁区间里推导，按构造严格高于
+            // 任何本地已知的取消。真撞上说明本地状态被并发改写，fail-closed。
+            CronInsert::Cancelled(_) => return Err(CronScheduleError::AdmissionTimeout),
+        };
         self.publish_new_schedule(&record, fresh).await?;
         Ok(self.make_cron_handle(record))
     }
@@ -104,24 +116,54 @@ struct LocalCronControl<T> {
 }
 
 impl<T: TaskSpec> CronControl<T> for LocalCronControl<T> {
+    /// 取消先在本机落地，再向全集群扇出这一代次。扇出没收齐就返回
+    /// `Unavailable`：本机已经不再触发，tombstone 留在 pending，重试与后台
+    /// 重跑轮次都是幂等的，调用方拿到 `Ok` 才代表全集群确认。
     fn cancel(&self) -> crate::TaskFuture<'_, Result<CronCancelOutcome, CronControlError>> {
         Box::pin(async move {
-            if self.owner.runtime.done.load(Ordering::Acquire) {
+            let shared = &self.owner.runtime;
+            if shared.done.load(Ordering::Acquire) {
                 return Err(CronControlError::Closed);
             }
-            let outcome = self
-                .owner
-                .runtime
-                .cron
-                .cancel(&self.record)
-                .unwrap_or(CronCancelOutcome::AlreadyCancelled);
-            if outcome == CronCancelOutcome::Cancelled {
-                self.owner
-                    .runtime
+            let start = shared.cron.begin_cancel(&self.record, &shared.metrics);
+            let (incarnation, killed_live) = match start {
+                CronCancelStart::Superseded | CronCancelStart::Settled => {
+                    return Ok(CronCancelOutcome::AlreadyCancelled)
+                }
+                CronCancelStart::Pending {
+                    incarnation,
+                    killed_live,
+                } => (incarnation, killed_live),
+            };
+            if killed_live {
+                shared
                     .metrics
                     .record_occurrence(crate::metrics::CronOccurrenceOutcome::Cancelled);
             }
-            Ok(outcome)
+            let settled = shared
+                .cron
+                .cancel_round(
+                    shared.cron_placement.as_ref(),
+                    self.owner.settings.control_deadline,
+                    self.record.id,
+                    incarnation,
+                )
+                .await;
+            if !settled {
+                shared
+                    .metrics
+                    .record_cron_cancel(CronCancelResult::Unavailable);
+                return Err(CronControlError::Unavailable);
+            }
+            shared.metrics.record_cron_cancel(CronCancelResult::Settled);
+            // 只有「这一轮真的停掉过一条活 record」才配叫 `Cancelled`：被
+            // admission 永久失败杀掉的 schedule 早就不在跑了。
+            Ok(
+                match shared.cron.settle_cancel(self.record.id, incarnation) {
+                    Some(true) => CronCancelOutcome::Cancelled,
+                    Some(false) | None => CronCancelOutcome::AlreadyCancelled,
+                },
+            )
         })
     }
 

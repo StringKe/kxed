@@ -1,8 +1,16 @@
 use super::*;
+use crate::cron::protocol::CronInsert;
 use crate::TaskSpec as _;
 
 mod duplicate;
 mod handoff;
+
+fn fresh_record(inserted: CronInsert) -> Arc<CronRecord> {
+    match inserted {
+        CronInsert::Fresh(record) => record,
+        _ => panic!("expected a freshly inserted record"),
+    }
+}
 
 /// 外部集成测试驱动真实 cron 触发依赖真实 `SystemTime`，无法确定性地区分
 /// 「推进到下一个 due instant」与「原地重试同一个 occurrence」。这里直接构造
@@ -15,6 +23,9 @@ fn deterministic_record(next_system: SystemTime, next_due: Instant) -> CronRecor
         version: 1,
         type_id: TypeId::of::<()>(),
         expression: Arc::from("* * * * * * *"),
+        incarnation: AtomicU64::new(0),
+        suspect: AtomicBool::new(false),
+        revoked: AtomicBool::new(false),
         cancelled: AtomicBool::new(false),
         cancel_notify: Notify::new(),
         last_ownership: AtomicU8::new(0),
@@ -80,21 +91,6 @@ fn abandon_reopens_the_admitting_gate_and_makes_the_record_due_again() {
     record.abandon();
 
     assert_eq!(record.due(), Some(now));
-}
-
-/// `remove_stale` 只在当前槽位仍然持有同一个 `Arc` 时才腾出 id：一条从未插入过
-/// `schedules` map 的 record 调用它必须是彻底的 no-op，不能误删别的槽位。
-#[test]
-fn remove_stale_is_a_no_op_when_the_record_was_never_inserted() {
-    let now = SystemTime::now();
-    let due = Instant::now();
-    let runtime = CronRuntime::new(4, 4, 4_096);
-    let never_inserted = Arc::new(deterministic_record(now, due));
-
-    runtime.remove_stale(&never_inserted);
-
-    assert!(runtime.lookup(never_inserted.id).is_none());
-    assert_eq!(runtime.active_schedules(), 0);
 }
 
 /// `peek_owned` / `advance_without_seen` / `catch_up_skip` 都要求 `!admitting`
@@ -262,6 +258,7 @@ async fn new_record(
         options: crate::TaskOptions::new(64).unwrap(),
         slot,
         payload_lease,
+        incarnation: None,
     }
 }
 
@@ -275,11 +272,11 @@ async fn insert_returns_the_existing_record_for_a_duplicate_id() {
     let runner = registry.runner::<InsertProbe>().unwrap();
     let runtime = CronRuntime::new(2, 4, 4_096);
 
-    let (first, fresh) = runtime.insert(new_record(&runtime, &runner).await);
-    assert!(fresh);
-    let (second, fresh) = runtime.insert(new_record(&runtime, &runner).await);
+    let first = fresh_record(runtime.insert(new_record(&runtime, &runner).await));
+    let CronInsert::Present(second) = runtime.insert(new_record(&runtime, &runner).await) else {
+        panic!("同 id 的第二次插入不是新建");
+    };
 
-    assert!(!fresh, "同 id 的第二次插入不是新建");
     assert!(
         Arc::ptr_eq(&first, &second),
         "后到者必须拿到 map 里那条 record"

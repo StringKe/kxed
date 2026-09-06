@@ -4,6 +4,9 @@ use std::sync::Arc;
 
 mod error;
 mod id;
+/// 取消协议的词汇同时被 `runtime::cron` 与 `service` 使用，放在契约模块下让
+/// 两侧共享同一份定义，而不是各自复制一遍状态枚举。
+pub(crate) mod protocol;
 
 pub use error::{CronControlError, CronLookupError, CronReadError, CronScheduleError};
 pub use id::{

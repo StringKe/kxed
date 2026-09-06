@@ -39,7 +39,7 @@ async fn a_retained_occurrence_does_not_trap_a_recreated_schedule_at_the_same_in
     .unwrap()
     .entry;
     let runtime = CronRuntime::new(2, 4, 4_096);
-    let (first, _) = runtime.insert(new_record(&runtime, &runner).await);
+    let first = fresh_record(runtime.insert(new_record(&runtime, &runner).await));
     let original = first.take_due().unwrap();
     let slot = runtime
         .occurrence_slots
@@ -49,12 +49,11 @@ async fn a_retained_occurrence_does_not_trap_a_recreated_schedule_at_the_same_in
         .unwrap();
     assert!(runtime.publish(&original, &entry, slot));
     assert_eq!(runtime.cancel(&first), Some(CronCancelOutcome::Cancelled));
-    runtime.remove_stale(&first);
 
     let mut replacement = new_record(&runtime, &runner).await;
     replacement.next_system = original.scheduled;
     replacement.next_due = Instant::now();
-    let (second, _) = runtime.insert(replacement);
+    let second = fresh_record(runtime.insert(replacement));
     let previous_due = second.due().unwrap();
     let duplicate = second.take_due().unwrap();
     assert_eq!(original.occurrence_id, duplicate.occurrence_id);

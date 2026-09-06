@@ -1,4 +1,4 @@
-use super::CronRuntime;
+use super::{CronRecord, CronRuntime};
 use crate::cron::CronScheduleId;
 use crate::runtime::RuntimeShared;
 use crate::{
@@ -15,6 +15,7 @@ use std::time::Duration;
 /// 可以自由编码与发送，不再持有 record 的状态锁。
 pub(crate) struct CronTemplateSnapshot {
     pub id: CronScheduleId,
+    pub incarnation: u64,
     pub kind: u16,
     pub identity: &'static str,
     pub version: u32,
@@ -24,21 +25,19 @@ pub(crate) struct CronTemplateSnapshot {
 }
 
 impl CronRuntime {
-    pub fn template_snapshot_of(
-        &self,
-        record: &Arc<super::CronRecord>,
-    ) -> Option<CronTemplateSnapshot> {
+    pub fn template_snapshot_of(&self, record: &Arc<CronRecord>) -> Option<CronTemplateSnapshot> {
         record.template_snapshot()
     }
 
     /// 重宣告用的模板快照：按 id 排序后从轮转游标取最多 `limit` 条，
-    /// 保证 schedule 数超过单轮上限时也能在若干轮内全部覆盖。
-    pub fn template_snapshots(&self, limit: usize) -> Vec<CronTemplateSnapshot> {
+    /// 保证 schedule 数超过单轮上限时也能在若干轮内全部覆盖。suspect record
+    /// 不参与：本机对它的认知还没重新确认，重宣告等于替集群做主。
+    pub fn template_snapshots(&self, limit: usize) -> Vec<(Arc<CronRecord>, CronTemplateSnapshot)> {
         let mut records = self
             .lock()
             .schedules
             .values()
-            .filter(|record| record.is_active())
+            .filter(|record| record.is_active() && !record.is_suspect())
             .cloned()
             .collect::<Vec<_>>();
         if records.is_empty() || limit == 0 {
@@ -51,7 +50,7 @@ impl CronRuntime {
             .cycle()
             .skip(start)
             .take(limit.min(records.len()))
-            .filter_map(|record| record.template_snapshot())
+            .filter_map(|record| Some((record.clone(), record.template_snapshot()?)))
             .collect()
     }
 }
@@ -72,16 +71,27 @@ pub(crate) struct CronAdmitRequest {
     /// 不带这一段的话，接收侧按缺 affinity 的 options 派生出另一个
     /// `CronScheduleId`，同一条 schedule 在集群里分裂成两条。
     pub affinity: Option<TaskAffinity>,
+    /// 这一份模板属于哪一代。滚动升级期旧进程发来的帧没有这两段尾字段，
+    /// 补零解码成第 0 代与非探针，与升级前的行为一致。
+    pub incarnation: u64,
+    /// 只读探针：接收侧只回报自己知道的代次，绝不落地这条 schedule。
+    pub probe: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum CronAdmitReply {
     /// 本地新建了这条 schedule。
     Accepted,
-    /// 本地已经有同一个内容派生 id 的 active schedule。
+    /// 旧版本进程回的「已存在」，不带代次。判别索引保留给滚动升级窗口。
     AlreadyPresent,
     /// 声明不匹配、容量不足或本地已停止接纳：不落地。
     Rejected,
+    /// 本地持有这条 schedule 的 active record，携带本地代次。
+    Present(u64),
+    /// 本地这条 id 已经在这个代次上被取消，来帧的代次不更高。
+    Cancelled(u64),
+    /// 本地对这条 id 一无所知，且这是一次不落地的探针。
+    Unknown,
 }
 
 impl CronAdmitRequest {
@@ -100,6 +110,8 @@ impl CronAdmitRequest {
                 .max_encoded_result_bytes()
                 .min(u32::MAX as usize) as u32,
             affinity: snapshot.options.affinity().cloned(),
+            incarnation: snapshot.incarnation,
+            probe: false,
         }
     }
 
@@ -116,23 +128,25 @@ pub(crate) fn announce_owned_templates(shared: Arc<RuntimeShared>) -> TaskFuture
         let snapshots = shared
             .cron
             .template_snapshots(shared.settings.cron_scan_limit);
-        for snapshot in snapshots {
-            match shared.cron_placement.ownership(snapshot.id.as_bytes()) {
-                CronOwnership::Owned => {
-                    announce(&shared, &snapshot).await;
-                }
+        for (record, snapshot) in snapshots {
+            let replies = match shared.cron_placement.ownership(snapshot.id.as_bytes()) {
+                CronOwnership::Owned => announce(&shared, &snapshot).await,
                 CronOwnership::Foreign => announce_to_owner(&shared, &snapshot).await,
                 CronOwnership::Unavailable => continue,
-            }
+            };
+            settle_announcement(&shared, &record, &snapshot, &replies);
         }
     })
 }
 
-async fn announce_to_owner(shared: &RuntimeShared, snapshot: &CronTemplateSnapshot) {
+async fn announce_to_owner(
+    shared: &RuntimeShared,
+    snapshot: &CronTemplateSnapshot,
+) -> Vec<CronAdmitReply> {
     let Some(payload) = CronAdmitRequest::from_snapshot(snapshot).encode() else {
-        return;
+        return Vec::new();
     };
-    shared
+    let replies = shared
         .cron_placement
         .announce_schedule_to_owner(
             snapshot.id.as_bytes(),
@@ -140,46 +154,91 @@ async fn announce_to_owner(shared: &RuntimeShared, snapshot: &CronTemplateSnapsh
             shared.settings.control_deadline,
         )
         .await;
+    decode_replies(&replies)
 }
 
-async fn announce(shared: &RuntimeShared, snapshot: &CronTemplateSnapshot) -> usize {
+async fn announce(shared: &RuntimeShared, snapshot: &CronTemplateSnapshot) -> Vec<CronAdmitReply> {
     let Some(payload) = CronAdmitRequest::from_snapshot(snapshot).encode() else {
-        return 0;
+        return Vec::new();
     };
     let replies = shared
         .cron_placement
         .announce_schedule(payload, shared.settings.control_deadline)
         .await;
-    count_holders(&replies)
+    decode_replies(&replies)
 }
 
-/// 只有明确回了「已落地」的成员才算持有这条 schedule。送达但拒绝（声明不匹配、
-/// 容量不足、已停止接纳）与送不到等价：那个进程当上 owner 也不会触发。
-fn count_holders(replies: &[Bytes]) -> usize {
+/// 重宣告撞上对端的取消记录时必须就地收敛：不处理这条应答，本机会在每个周期
+/// 把一条已经被确认取消的 schedule 原样送回去，取消永远不生效。
+fn settle_announcement(
+    shared: &RuntimeShared,
+    record: &Arc<CronRecord>,
+    snapshot: &CronTemplateSnapshot,
+    replies: &[CronAdmitReply],
+) {
+    let local = snapshot.incarnation;
+    if let Some(cancelled) = CronAdmitReply::max_cancelled(replies).filter(|it| *it >= local) {
+        shared
+            .cron
+            .apply_cancel(snapshot.id, cancelled, &shared.metrics);
+        return;
+    }
+    // 直接落在发起这一轮宣告的那个 record 上，不按 id 回查：await 期间入站
+    // insert 可能已经用更高代次的新 record 顶替了槽位，回查会把它的代次改小。
+    if let Some(present) = CronAdmitReply::max_present(replies).filter(|it| *it > local) {
+        record.adopt_incarnation(present);
+    }
+}
+
+fn decode_replies(replies: &[Bytes]) -> Vec<CronAdmitReply> {
     replies
         .iter()
-        .filter(|reply| {
-            matches!(
-                crate::codec::decode_bounded::<CronAdmitReply>(reply),
-                Ok(CronAdmitReply::Accepted | CronAdmitReply::AlreadyPresent)
-            )
-        })
-        .count()
+        .filter_map(|reply| crate::codec::decode_bounded::<CronAdmitReply>(reply).ok())
+        .collect()
+}
+
+impl CronAdmitReply {
+    pub fn cancelled_incarnation(&self) -> Option<u64> {
+        match self {
+            Self::Cancelled(incarnation) => Some(*incarnation),
+            _ => None,
+        }
+    }
+
+    /// 只有明确回了「已落地」的成员才算持有这条 schedule。送达但拒绝（声明不
+    /// 匹配、容量不足、已停止接纳）与送不到等价：那个进程当上 owner 也不会触发。
+    /// 旧版本的 `Accepted` / `AlreadyPresent` 不带代次，按第 0 代计。
+    pub fn present_incarnation(&self) -> Option<u64> {
+        match self {
+            Self::Present(incarnation) => Some(*incarnation),
+            Self::Accepted | Self::AlreadyPresent => Some(0),
+            _ => None,
+        }
+    }
+
+    pub fn max_cancelled(replies: &[Self]) -> Option<u64> {
+        replies.iter().filter_map(Self::cancelled_incarnation).max()
+    }
+
+    pub fn max_present(replies: &[Self]) -> Option<u64> {
+        replies.iter().filter_map(Self::present_incarnation).max()
+    }
 }
 
 /// `schedule_cron` 立即扇出一次：稳态集群里全部 scheduling 资格成员因此在
 /// 返回前就持有同一条 record，HRW 选出的 owner 不会落在没有 record 的进程上。
+/// 解码不了的应答直接丢弃，与送不到等价。
 pub(crate) async fn announce_new_schedule(
     shared: &RuntimeShared,
     request: &CronAdmitRequest,
     deadline: Duration,
-) -> usize {
+) -> Vec<CronAdmitReply> {
     let Some(payload) = request.encode() else {
-        return 0;
+        return Vec::new();
     };
     let replies = shared
         .cron_placement
         .announce_schedule(payload, deadline)
         .await;
-    count_holders(&replies)
+    decode_replies(&replies)
 }

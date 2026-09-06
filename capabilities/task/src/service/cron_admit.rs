@@ -1,5 +1,7 @@
 use super::cron_identity::derive_schedule_id_parts;
 use super::TaskService;
+use crate::cron::protocol::CronInsert;
+use crate::cron::CronScheduleId;
 use crate::registry::ErasedRunner;
 use crate::runtime::{
     announce_new_schedule, initial_occurrence, CronAdmitReply, CronAdmitRequest, CronRecord,
@@ -25,32 +27,38 @@ pub(super) struct CronTemplateInput {
     pub payload: Bytes,
     pub runner: Arc<dyn ErasedRunner>,
     pub options: TaskOptions,
+    /// `None` 表示本机发起，代次由本地高水位推导；`Some` 是来帧带的代次。
+    pub incarnation: Option<u64>,
 }
 
+/// 发布轮次上限。每一轮都撞上更高代次的取消说明集群正在反复重建同一条
+/// schedule，继续加代次只是和对端赛跑，不如把重试交回调用方。
+const MAX_PUBLISH_ROUNDS: usize = 3;
+
 impl TaskService {
-    /// 返回值的 `bool` 表示这次调用是否真的新建了 record：幂等命中既有 schedule
-    /// 时为 `false`，调用方据此决定要不要走扇出与 fail-closed 判定。
+    /// 落地一条 cron 模板。代次比较与插入在 `CronRuntime::insert` 的同一个锁
+    /// 区间内完成，调用方据返回的三种结局决定回什么应答。
     pub(super) async fn insert_cron_template(
         &self,
         input: CronTemplateInput,
-    ) -> Result<(Arc<CronRecord>, bool), CronScheduleError> {
+    ) -> Result<CronInsert, CronScheduleError> {
         // id 只由 (identity, VERSION, normalized 表达式, payload, options) 派生，
-        // 在 acquire_schedule 之前就完全可得，因此去重检查提前到这里：命中 active
-        // record 直接幂等返回，不消耗第二个 schedule slot 或 payload lease。
-        let id = derive_schedule_id_parts(
-            input.identity,
-            input.version,
-            &input.expression,
-            &input.payload,
-            &input.options,
-        );
-        if let Some(existing) = self.inner.runtime.cron.lookup(id) {
-            if existing.is_active() {
-                return Ok((existing, false));
+        // 在 acquire_schedule 之前就完全可得，因此去重检查提前到这里：命中同代
+        // 或更低代次的 active record 直接幂等返回，不消耗第二个 slot 或 lease。
+        let id = schedule_id_of(&input);
+        let existing = self
+            .inner
+            .runtime
+            .cron
+            .lookup(id)
+            .filter(|record| record.is_active());
+        if let Some(existing) = existing {
+            if input
+                .incarnation
+                .is_none_or(|incoming| incoming <= existing.incarnation())
+            {
+                return Ok(CronInsert::Present(existing));
             }
-            // 命中的是已 cancel、仅为 result TTL 保留的 record：腾出 id 槽位，
-            // 走下面与「未命中」相同的正常插入路径。
-            self.inner.runtime.cron.remove_stale(&existing);
         }
         let compiled = CronSchedule::parse(input.expression.clone())
             .map_err(CronScheduleError::InvalidSchedule)?
@@ -79,7 +87,7 @@ impl TaskService {
         if Instant::now() >= deadline {
             return Err(CronScheduleError::AdmissionTimeout);
         }
-        let (record, fresh) = self.inner.runtime.cron.insert(NewCronRecord {
+        let inserted = self.inner.runtime.cron.insert(NewCronRecord {
             id,
             kind: input.kind,
             identity: input.identity,
@@ -94,15 +102,16 @@ impl TaskService {
             options: input.options,
             slot,
             payload_lease,
+            incarnation: input.incarnation,
         });
         self.inner.runtime.notify.notify_one();
         drop(admission);
-        Ok((record, fresh))
+        Ok(inserted)
     }
 
-    /// 新建成功后立刻向全部 scheduling 资格成员扇出一次模板。本进程没有
-    /// scheduling 资格时，一个成员都没接纳就说明这条 schedule 在集群里没有
-    /// 任何可能的 owner，必须 fail-closed，而不是返回一个永不触发的 handle。
+    /// 新建成功后立刻扇出一次模板。集群可能已在更高代次上持有同一份内容（采纳
+    /// 它），也可能取消过这个代次（跳到取消之后重发）；本机没有调度资格且无人
+    /// 接纳时这条 schedule 不可能有 owner，必须 fail-closed。
     pub(super) async fn publish_new_schedule(
         &self,
         record: &Arc<CronRecord>,
@@ -111,25 +120,42 @@ impl TaskService {
         if !fresh {
             return Ok(());
         }
-        let Some(snapshot) = self.inner.runtime.cron.template_snapshot_of(record) else {
+        for _ in 0..MAX_PUBLISH_ROUNDS {
+            let Some(snapshot) = self.inner.runtime.cron.template_snapshot_of(record) else {
+                return Ok(());
+            };
+            let incarnation = snapshot.incarnation;
+            let request = CronAdmitRequest::from_snapshot(&snapshot);
+            let replies = announce_new_schedule(
+                &self.inner.runtime,
+                &request,
+                self.inner.settings.control_deadline,
+            )
+            .await;
+            let cancelled = CronAdmitReply::max_cancelled(&replies);
+            let present = CronAdmitReply::max_present(&replies);
+            if let Some(present) =
+                present.filter(|found| *found > incarnation && *found >= cancelled.unwrap_or(0))
+            {
+                record.adopt_incarnation(present);
+                return Ok(());
+            }
+            if let Some(cancelled) = cancelled.filter(|found| *found >= incarnation) {
+                record.adopt_incarnation(cancelled + 1);
+                continue;
+            }
+            if present.is_none() && !self.inner.settings.scheduling_enabled {
+                let _ = self.inner.runtime.cron.cancel(record);
+                return Err(CronScheduleError::NoScheduler);
+            }
             return Ok(());
-        };
-        let request = CronAdmitRequest::from_snapshot(&snapshot);
-        let accepted = announce_new_schedule(
-            &self.inner.runtime,
-            &request,
-            self.inner.settings.control_deadline,
-        )
-        .await;
-        if accepted == 0 && !self.inner.settings.scheduling_enabled {
-            self.inner.runtime.cron.cancel(record);
-            return Err(CronScheduleError::NoScheduler);
         }
-        Ok(())
+        let _ = self.inner.runtime.cron.cancel(record);
+        Err(CronScheduleError::AdmissionTimeout)
     }
 
     /// `KIND_TASK_CRON_ADMIT` 的接收端：按本地注册表 fail-closed 校验声明，
-    /// 再按内容派生 id 幂等落库。重复宣告因此不会消耗第二个 schedule slot。
+    /// 再按内容派生 id 与来帧代次落库。重复宣告因此不会消耗第二个 schedule slot。
     pub async fn accept_cron_admit(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
         let request: CronAdmitRequest = crate::codec::decode_optional_tail(&wire)
             .map_err(|_| TaskSubmitError::Serialization)?;
@@ -142,9 +168,19 @@ impl TaskService {
         let Some(input) = self.cron_template_from_wire(&request) else {
             return CronAdmitReply::Rejected;
         };
+        // 探针只报告本地知道的代次，绝不落地：resume fence 拿它重新确认自己的
+        // 认知，落地的话一个刚恢复的进程会把已取消的 schedule 种回集群。
+        if request.probe {
+            return self
+                .inner
+                .runtime
+                .cron
+                .probe(schedule_id_of(&input), request.incarnation);
+        }
         match self.insert_cron_template(input).await {
-            Ok((_, true)) => CronAdmitReply::Accepted,
-            Ok((_, false)) => CronAdmitReply::AlreadyPresent,
+            Ok(CronInsert::Fresh(_)) => CronAdmitReply::Accepted,
+            Ok(CronInsert::Present(record)) => CronAdmitReply::Present(record.incarnation()),
+            Ok(CronInsert::Cancelled(incarnation)) => CronAdmitReply::Cancelled(incarnation),
             Err(_) => CronAdmitReply::Rejected,
         }
     }
@@ -175,8 +211,19 @@ impl TaskService {
             payload: request.payload.clone(),
             runner: target.runner,
             options,
+            incarnation: Some(request.incarnation),
         })
     }
+}
+
+fn schedule_id_of(input: &CronTemplateInput) -> CronScheduleId {
+    derive_schedule_id_parts(
+        input.identity,
+        input.version,
+        &input.expression,
+        &input.payload,
+        &input.options,
+    )
 }
 
 fn wire_options(request: &CronAdmitRequest, max_result_bytes: usize) -> Option<TaskOptions> {

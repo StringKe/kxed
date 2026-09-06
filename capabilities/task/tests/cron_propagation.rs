@@ -1,24 +1,18 @@
 mod support;
 
-use bytes::Bytes;
 use kxed_task::{
-    CronAnnounceFuture, CronHandoffError, CronHandoffFuture, CronOccurrenceCursor, CronOwnership,
-    CronPlacement, CronSchedule, CronScheduleError, InstalledTaskAdapter, TaskService,
-    TaskSettings,
+    CronOccurrenceCursor, CronOwnership, CronScheduleError, TaskService, TaskSettings,
 };
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
+use support::cron::{every_second, service_with, PeerPlacement};
 use support::{options, settle, EchoTask};
 
 fn skipped_total(metrics: &str) -> u64 {
-    let needle = "kxed_task_cron_occurrence_total{outcome=\"skipped\"} ";
-    metrics
-        .lines()
-        .find_map(|line| line.strip_prefix(needle))
-        .unwrap_or_else(|| panic!("missing `{needle}` line in metrics output:\n{metrics}"))
-        .trim()
-        .parse()
-        .unwrap_or_else(|_| panic!("non-numeric value for `{needle}`"))
+    support::cron::metric_value(
+        metrics,
+        "kxed_task_cron_occurrence_total{outcome=\"skipped\"} ",
+    )
 }
 
 fn settings(schedules: usize) -> TaskSettings {
@@ -28,73 +22,6 @@ fn settings(schedules: usize) -> TaskSettings {
     settings.admission_deadline = Duration::from_millis(200);
     settings.control_deadline = Duration::from_millis(200);
     settings
-}
-
-fn every_second() -> CronSchedule {
-    CronSchedule::parse("* * * * * * *").unwrap()
-}
-
-/// 把 `announce_schedule` 直接转发给另一个进程的 `accept_cron_admit`：
-/// 编解码、声明校验与容量判定全部走真实路径，只把 Fabric 的跨进程路由
-/// 换成同一测试进程内的直接调用。
-struct PeerPlacement {
-    peer: Arc<TaskService>,
-    ownership: CronOwnership,
-    announced: Mutex<Vec<Bytes>>,
-}
-
-impl PeerPlacement {
-    fn new(peer: Arc<TaskService>, ownership: CronOwnership) -> Arc<Self> {
-        Arc::new(Self {
-            peer,
-            ownership,
-            announced: Mutex::new(Vec::new()),
-        })
-    }
-
-    fn last_announced(&self) -> Bytes {
-        self.announced
-            .lock()
-            .unwrap()
-            .last()
-            .cloned()
-            .expect("schedule_cron must announce the template exactly once")
-    }
-}
-
-impl CronPlacement for PeerPlacement {
-    fn ownership(&self, _schedule: &[u8; 16]) -> CronOwnership {
-        self.ownership
-    }
-
-    fn send_seen_handoff(
-        &self,
-        _schedule: &[u8; 16],
-        _payload: Bytes,
-        _deadline: Duration,
-    ) -> CronHandoffFuture {
-        Box::pin(async { Err(CronHandoffError::Unreachable) })
-    }
-
-    fn announce_schedule(&self, payload: Bytes, _deadline: Duration) -> CronAnnounceFuture {
-        self.announced.lock().unwrap().push(payload.clone());
-        let peer = self.peer.clone();
-        Box::pin(async move {
-            match peer.accept_cron_admit(payload).await {
-                Ok(reply) => vec![reply],
-                Err(_) => Vec::new(),
-            }
-        })
-    }
-}
-
-fn service_with(settings: TaskSettings, placement: Arc<dyn CronPlacement>) -> TaskService {
-    TaskService::with_adapter_and_placement(
-        settings,
-        InstalledTaskAdapter::local().inner(),
-        placement,
-    )
-    .unwrap()
 }
 
 /// `schedule_cron` 返回之前模板必须已经落在每个 scheduling 成员上，否则 HRW

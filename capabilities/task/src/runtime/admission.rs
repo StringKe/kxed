@@ -81,7 +81,9 @@ async fn admit_root(
         .admission
         .read()
         .unwrap_or_else(|error| error.into_inner());
-    if !shared.external_open.load(Ordering::Acquire) {
+    // 与 `check_external_admission` 同构：容量等待可能跨过启动屏障提交，
+    // 发布 entry 之前必须再确认一次两道闸门都还开着。
+    if !shared.is_activated() || !shared.external_open.load(Ordering::Acquire) {
         return Err(TaskSubmitError::Closed);
     }
     if Instant::now() >= admission_deadline {

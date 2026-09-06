@@ -1,13 +1,11 @@
 mod support;
 
-use bytes::Bytes;
 use kxed_task::{
-    CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement, CronSchedule,
-    InstalledTaskAdapter, TaskService, TaskSettings,
+    CronCancelOutcome, CronOwnership, InstalledTaskAdapter, TaskService, TaskSettings,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+use support::cron::scripted::TogglePlacement;
+use support::cron::{every_second, metric_value, seen_transfer_total, FixedPlacement};
 use support::{options, settle, EchoTask};
 
 fn settings() -> TaskSettings {
@@ -39,97 +37,8 @@ fn settings() -> TaskSettings {
     settings
 }
 
-fn every_second() -> CronSchedule {
-    CronSchedule::parse("* * * * * * *").unwrap()
-}
-
-fn metric_value(metrics: &str, needle: &str) -> u64 {
-    metrics
-        .lines()
-        .find_map(|line| line.strip_prefix(needle))
-        .unwrap_or_else(|| panic!("missing `{needle}` line in metrics output:\n{metrics}"))
-        .trim()
-        .parse()
-        .unwrap_or_else(|_| panic!("non-numeric value for `{needle}` in metrics output"))
-}
-
 fn migration_total(metrics: &str) -> u64 {
     metric_value(metrics, "kxed_task_cron_migration_total ")
-}
-
-fn seen_transfer_total(metrics: &str, outcome: &str) -> u64 {
-    metric_value(
-        metrics,
-        &format!("kxed_task_cron_seen_transfer_total{{outcome=\"{outcome}\"}} "),
-    )
-}
-
-/// 恒 `Foreign` 的受控 placement：peer 侧只需要被动接收 handoff，自己从不
-/// 触发，`send_seen_handoff` 也不会被调用（peer 从不翻转）。
-struct FixedForeign;
-
-impl CronPlacement for FixedForeign {
-    fn ownership(&self, _schedule: &[u8; 16]) -> CronOwnership {
-        CronOwnership::Foreign
-    }
-
-    fn send_seen_handoff(
-        &self,
-        _schedule: &[u8; 16],
-        _payload: Bytes,
-        _deadline: Duration,
-    ) -> CronHandoffFuture {
-        Box::pin(async { Err(CronHandoffError::Unreachable) })
-    }
-}
-
-/// 受控 `CronPlacement`：`ownership` 由测试通过 `foreign` 原子开关翻转；
-/// `send_seen_handoff` 要么直接本地转发给 `peer`（模拟同一台 Fabric 上真实
-/// 的对端 `TaskService`），要么在没有 `peer` 时恒失败，都不依赖真实网络。
-struct TogglePlacement {
-    foreign: AtomicBool,
-    peer: Arc<OnceLock<TaskService>>,
-}
-
-impl TogglePlacement {
-    fn new() -> Arc<Self> {
-        Arc::new(Self {
-            foreign: AtomicBool::new(false),
-            peer: Arc::new(OnceLock::new()),
-        })
-    }
-
-    fn flip_to_foreign(&self) {
-        self.foreign.store(true, Ordering::Release);
-    }
-}
-
-impl CronPlacement for TogglePlacement {
-    fn ownership(&self, _schedule: &[u8; 16]) -> CronOwnership {
-        if self.foreign.load(Ordering::Acquire) {
-            CronOwnership::Foreign
-        } else {
-            CronOwnership::Owned
-        }
-    }
-
-    fn send_seen_handoff(
-        &self,
-        _schedule: &[u8; 16],
-        payload: Bytes,
-        _deadline: Duration,
-    ) -> CronHandoffFuture {
-        let peer = self.peer.clone();
-        Box::pin(async move {
-            let Some(service) = peer.get() else {
-                return Err(CronHandoffError::Unreachable);
-            };
-            service
-                .accept_seen_handoff(payload)
-                .await
-                .map_err(|_| CronHandoffError::Unreachable)
-        })
-    }
 }
 
 /// `Owned -> Foreign` 翻转必须：(a) `kxed_task_cron_migration_total` 真实自增，
@@ -149,7 +58,7 @@ async fn owner_to_foreign_migration_hands_off_the_seen_window_to_the_peer() {
     let service_b = TaskService::with_adapter_and_placement(
         settings(),
         InstalledTaskAdapter::local().inner(),
-        Arc::new(FixedForeign),
+        FixedPlacement::new(CronOwnership::Foreign),
     )
     .unwrap();
     service_b.register_normal::<EchoTask>().unwrap();
@@ -273,7 +182,7 @@ async fn shutdown_hands_the_seen_window_to_the_successor() {
     let service_b = TaskService::with_adapter_and_placement(
         settings(),
         InstalledTaskAdapter::local().inner(),
-        Arc::new(FixedForeign),
+        FixedPlacement::new(CronOwnership::Foreign),
     )
     .unwrap();
     service_b.register_normal::<EchoTask>().unwrap();
@@ -307,5 +216,89 @@ async fn shutdown_hands_the_seen_window_to_the_successor() {
         migration_before,
         "退出交接不是一次归属翻转，不得计入 migration"
     );
+    service_b.shutdown().await.unwrap();
+}
+
+/// 同内容重建复用同一个 `CronScheduleId`，因此 seen 交接必须带代次：跨代应用
+/// 会把上一代攒下的 seen window 与 cursor 盖到新一代身上，抹掉它的调度进度。
+#[tokio::test(start_paused = true)]
+async fn seen_handoff_from_another_incarnation_is_stale() {
+    let placement_a = TogglePlacement::new();
+    let service_a = TaskService::with_adapter_and_placement(
+        settings(),
+        InstalledTaskAdapter::local().inner(),
+        placement_a.clone(),
+    )
+    .unwrap();
+    service_a.register_normal::<EchoTask>().unwrap();
+    let holder = FixedPlacement::new(CronOwnership::Unavailable);
+    let service_b = TaskService::with_adapter_and_placement(
+        settings(),
+        InstalledTaskAdapter::local().inner(),
+        holder.clone(),
+    )
+    .unwrap();
+    service_b.register_normal::<EchoTask>().unwrap();
+    placement_a
+        .peer
+        .set(service_b.clone())
+        .unwrap_or_else(|_| panic!("peer already set"));
+
+    let handle_a = service_a
+        .schedule_cron(EchoTask(vec![4]), every_second(), options(128))
+        .await
+        .unwrap();
+    let handle_b = service_b
+        .schedule_cron(EchoTask(vec![4]), every_second(), options(128))
+        .await
+        .unwrap();
+    assert_eq!(handle_a.id(), handle_b.id());
+
+    // A 以 owner 身份真正触发一次，seen window 里才有值得交接的内容。
+    tokio::time::advance(Duration::from_secs(1)).await;
+    settle().await;
+    assert!(!handle_a
+        .occurrences(kxed_task::CronOccurrenceCursor::Start, 32)
+        .await
+        .unwrap()
+        .is_empty());
+
+    // B 取消后按同样内容重建：id 不变，代次前进一代。
+    assert_eq!(
+        handle_b.cancel().await.unwrap(),
+        CronCancelOutcome::Cancelled
+    );
+    let rebuilt = service_b
+        .schedule_cron(EchoTask(vec![4]), every_second(), options(128))
+        .await
+        .unwrap();
+    assert_eq!(rebuilt.id(), handle_b.id());
+
+    let stale_a = seen_transfer_total(&service_a.render_metrics(), "stale");
+    let stale_b = seen_transfer_total(&service_b.render_metrics(), "stale");
+    placement_a.flip_to_foreign();
+    tokio::time::advance(Duration::from_secs(1)).await;
+    settle().await;
+
+    assert!(
+        seen_transfer_total(&service_a.render_metrics(), "stale") > stale_a,
+        "发送方必须看到对端把跨代交接判成 Stale"
+    );
+    assert!(
+        seen_transfer_total(&service_b.render_metrics(), "stale") > stale_b,
+        "接收方必须独立记下自己算出的 Stale"
+    );
+
+    // 交接被丢弃之后，B 的这一代照常调度，没有被上一代的 seen window 冻住。
+    holder.set(CronOwnership::Owned);
+    tokio::time::advance(Duration::from_secs(2)).await;
+    settle().await;
+    assert!(!rebuilt
+        .occurrences(kxed_task::CronOccurrenceCursor::Start, 32)
+        .await
+        .unwrap()
+        .is_empty());
+
+    service_a.shutdown().await.unwrap();
     service_b.shutdown().await.unwrap();
 }

@@ -13,6 +13,7 @@ impl CronRecord {
         let template = state.template.as_ref()?;
         Some(CronTemplateSnapshot {
             id: self.id,
+            incarnation: self.incarnation(),
             kind: self.kind,
             identity: self.identity,
             version: self.version,
@@ -33,14 +34,16 @@ impl CronRecord {
             revision: state.revision,
             cursor_unix_millis,
             seen: state.seen.iter().copied().collect(),
+            incarnation: self.incarnation(),
         })
     }
 
-    /// 接收侧合并 handoff 快照：`revision` 不高于本地已应用版本视为 late 或重复交接，回 `Stale` 且不改状态；
-    /// 否则合并 seen（保留最新 8 条）、cursor 只前进、记录新的 `applied_revision`。
-    /// record 已被取消（不再 `active`）时没有状态可以接手，统一回 `Unknown`。
+    /// 接收侧合并 handoff 快照：代次不一致或 `revision` 不高于本地已应用版本都是
+    /// late 或跨代交接，回 `Stale` 且不改状态；否则合并 seen、cursor 只前进、记下
+    /// 新的 `applied_revision`。被取消的 record 没有状态可接手，回 `Unknown`。
     pub fn apply_seen_handoff(
         &self,
+        incarnation: u64,
         revision: u64,
         cursor_unix_millis: i64,
         seen: &[CronOccurrenceId],
@@ -49,7 +52,7 @@ impl CronRecord {
         if !state.active {
             return SeenHandoffReply::Unknown;
         }
-        if revision <= state.applied_revision {
+        if incarnation != self.incarnation() || revision <= state.applied_revision {
             return SeenHandoffReply::Stale;
         }
         state.applied_revision = revision;

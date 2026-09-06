@@ -1,7 +1,9 @@
 use crate::{TaskMode, TaskOrigin, TaskStatus, TaskSubmitError};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod cron;
 mod render;
+pub(crate) use cron::{CronCancelResult, CronControlMetrics, CronFenceOutcome};
 
 #[derive(Default)]
 pub(crate) struct TaskMetrics {
@@ -18,6 +20,7 @@ pub(crate) struct TaskMetrics {
     migration: AtomicU64,
     placement_unavailable: AtomicU64,
     seen_transfer: [AtomicU64; 4],
+    cron_control: CronControlMetrics,
     duration_nanos: AtomicU64,
 }
 
@@ -160,5 +163,17 @@ impl TaskMetrics {
 
     pub fn record_seen_transfer(&self, outcome: SeenTransferOutcome) {
         self.seen_transfer[render::seen_transfer_index(outcome)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_cron_cancel(&self, result: CronCancelResult) {
+        self.cron_control.record_cancel(result);
+    }
+
+    pub fn record_cron_fence(&self, outcome: CronFenceOutcome) {
+        self.cron_control.record_fence(outcome);
+    }
+
+    pub fn record_tombstone_evicted(&self, pending: bool) {
+        self.cron_control.record_tombstone_evicted(pending);
     }
 }

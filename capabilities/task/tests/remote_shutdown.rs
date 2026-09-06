@@ -1,7 +1,9 @@
 use bytes::Bytes;
+use kxed_core::plugin::PluginManager;
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
-    TaskContext, TaskFuture, TaskId, TaskMode, TaskOrigin, TaskService, TaskSettings, TaskSpec,
+    TaskContext, TaskFuture, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPlugin, TaskService,
+    TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -11,6 +13,25 @@ use tokio::sync::Notify;
 static STARTED: Notify = Notify::const_new();
 static DROPPED: AtomicBool = AtomicBool::new(false);
 static RUNS: AtomicUsize = AtomicUsize::new(0);
+/// 三个用例共用同一组进程级观测点，必须串行执行才能读出确定的计数。
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn reset_observers() {
+    DROPPED.store(false, Ordering::Release);
+    RUNS.store(0, Ordering::Release);
+}
+
+async fn booted_plugin_service(budget: Duration) -> (PluginManager, std::sync::Arc<TaskService>) {
+    let mut manager = PluginManager::new();
+    manager
+        .register(TaskPlugin::new(TaskSettings::default()))
+        .unwrap();
+    manager.set_shutdown_timeout(budget);
+    manager.boot().await.unwrap();
+    let service = manager.app_state().require::<TaskService>().unwrap();
+    service.register_normal::<PendingTask>().unwrap();
+    (manager, service)
+}
 
 struct DropSignal;
 
@@ -69,6 +90,8 @@ fn request(pending: bool) -> Bytes {
 
 #[tokio::test]
 async fn shutdown_drops_remote_work_and_rejects_an_admission_already_waiting() {
+    let _serial = SERIAL.lock().await;
+    reset_observers();
     let mut settings = TaskSettings::default();
     settings.remote_running_concurrency = Some(1);
     let service = TaskService::new(settings).unwrap();
@@ -121,4 +144,52 @@ async fn shutdown_drops_remote_work_and_rejects_an_admission_already_waiting() {
         DROPPED.load(Ordering::Acquire),
         "caller cancellation must not detach the executor from shutdown"
     );
+}
+
+#[tokio::test]
+async fn a_cancelled_shutdown_future_is_completed_by_the_plugin_barrier() {
+    let _serial = SERIAL.lock().await;
+    reset_observers();
+    let (mut manager, service) = booted_plugin_service(Duration::from_millis(50)).await;
+    let executor = service.clone();
+    let running =
+        tokio::spawn(async move { executor.accept_remote_execution(request(true)).await });
+    tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+        .await
+        .unwrap();
+
+    let cleanup = manager.shutdown().await;
+    let dropped_at_return = DROPPED.load(Ordering::Acquire);
+    let reply = running.await.unwrap();
+    assert!(
+        dropped_at_return,
+        "inbound remote work outlived the manager; cleanup={cleanup:?}, reply={reply:?}"
+    );
+}
+
+#[tokio::test]
+async fn the_plugin_barrier_joins_locally_admitted_work_before_state_is_torn_down() {
+    let _serial = SERIAL.lock().await;
+    reset_observers();
+    let (mut manager, service) = booted_plugin_service(Duration::from_millis(50)).await;
+    let running = service
+        .submit(
+            PendingTask(true),
+            InstanceTrigger::Now,
+            TaskOptions::new(128).unwrap(),
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+        .await
+        .unwrap();
+
+    let cleanup = manager.shutdown().await;
+    let dropped_at_return = DROPPED.load(Ordering::Acquire);
+    let status = running.status().await;
+    assert!(
+        dropped_at_return,
+        "local work outlived the manager; cleanup={cleanup:?}, status={status:?}"
+    );
+    assert_eq!(RUNS.load(Ordering::Acquire), 1);
 }

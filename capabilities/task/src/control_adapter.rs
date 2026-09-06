@@ -1,0 +1,129 @@
+use bytes::Bytes;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// owner 进程的不透明标识。facade 往里装 `NodeId` 的 16 字节，`kxed-task` 只做
+/// 相等比较与原样转发，不解释内容；业务 API 因此拿不到 NodeId。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct TaskOwnerTag([u8; 16]);
+
+impl TaskOwnerTag {
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self {
+        Self(bytes)
+    }
+
+    pub const fn as_bytes(&self) -> &[u8; 16] {
+        &self.0
+    }
+}
+
+/// 三种控制操作各自占一条 wire kind，由 facade 负责映射。status 与 result 是
+/// 纯读，cancel 幂等，因此三者重发都安全。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskControlOp {
+    Status,
+    Result,
+    Cancel,
+}
+
+/// 控制请求没有拿到应答的两种结局。两者都不允许调用方推断 Task 的执行结果，
+/// 区分只用于说明重发是否可能造成第二次投递。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TaskControlUnreachable {
+    /// 请求确定没有到达 owner 的 handler：发送前被拒或本地编码失败。
+    NotDelivered,
+    /// 请求已经交给传输层但结果未知。
+    Indeterminate,
+}
+
+/// 扇出里单个成员的结果：它的应答字节，或者它为什么没有给出结论。
+pub type TaskControlReply = (TaskOwnerTag, Result<Bytes, TaskControlUnreachable>);
+
+pub type TaskControlFuture =
+    Pin<Box<dyn Future<Output = Result<Bytes, TaskControlUnreachable>> + Send>>;
+
+pub type TaskControlFanout = Pin<Box<dyn Future<Output = Vec<TaskControlReply>> + Send>>;
+
+/// 跨进程 Task 控制面的 SPI。请求与应答都是 `kxed-task` 自己编解码的不透明
+/// 字节，实现者只负责路由与并发上限。
+pub trait TaskControlAdapter: Send + Sync + 'static {
+    /// 向除本机以外的全部成员各发一次，实现者自己施加 fan-out 并发上限。
+    /// 少一个成员的结论，`lookup` 就不能断言记录不存在，因此不可达的成员也要
+    /// 出现在结果里，而不是被静默丢弃。
+    fn broadcast(&self, op: TaskControlOp, wire: Bytes, deadline: Duration) -> TaskControlFanout;
+
+    /// 已经解析出 owner 之后的单目标投递。
+    fn send_to(
+        &self,
+        target: TaskOwnerTag,
+        op: TaskControlOp,
+        wire: Bytes,
+        deadline: Duration,
+    ) -> TaskControlFuture;
+}
+
+/// `N=1` 默认实现：没有对端，扇出恒为空、单目标投递恒未送达，`lookup` 的行为
+/// 与「不接入跨进程控制面」的历史版本完全一致。
+#[derive(Clone, Copy, Debug, Default)]
+pub struct LocalTaskControlAdapter;
+
+impl TaskControlAdapter for LocalTaskControlAdapter {
+    fn broadcast(
+        &self,
+        _op: TaskControlOp,
+        _wire: Bytes,
+        _deadline: Duration,
+    ) -> TaskControlFanout {
+        Box::pin(async { Vec::new() })
+    }
+
+    fn send_to(
+        &self,
+        _target: TaskOwnerTag,
+        _op: TaskControlOp,
+        _wire: Bytes,
+        _deadline: Duration,
+    ) -> TaskControlFuture {
+        Box::pin(async { Err(TaskControlUnreachable::NotDelivered) })
+    }
+}
+
+/// facade 注入用的包装，与 [`crate::InstalledTaskAdapter`] 同形。
+#[derive(Clone)]
+pub struct InstalledTaskControlAdapter {
+    inner: Arc<dyn TaskControlAdapter>,
+}
+
+impl InstalledTaskControlAdapter {
+    pub fn new(adapter: Arc<dyn TaskControlAdapter>) -> Self {
+        Self { inner: adapter }
+    }
+
+    pub fn local() -> Self {
+        Self::new(Arc::new(LocalTaskControlAdapter))
+    }
+
+    pub fn inner(&self) -> Arc<dyn TaskControlAdapter> {
+        self.inner.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_n1_adapter_reports_no_members_instead_of_a_fake_answer() {
+        let adapter = LocalTaskControlAdapter;
+        let wire = Bytes::from_static(b"x");
+        let budget = Duration::from_secs(1);
+        let op = TaskControlOp::Status;
+        let fanout = adapter.broadcast(op, wire.clone(), budget).await;
+        assert!(fanout.is_empty());
+        let tag = TaskOwnerTag::from_bytes([0; 16]);
+        let single = adapter.send_to(tag, op, wire, budget).await;
+        assert_eq!(single, Err(TaskControlUnreachable::NotDelivered));
+    }
+}

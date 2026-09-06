@@ -2,11 +2,12 @@ mod support;
 
 use kxed_task::{
     CronHandoffError, CronHandoffFuture, CronOccurrenceCursor, CronOwnership, CronPlacement,
-    CronSchedule, InstalledTaskAdapter, TaskService, TaskSettings,
+    InstalledTaskAdapter, TaskService, TaskSettings,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use support::cron::{every_second, FixedPlacement};
 use support::{options, settle, EchoTask};
 
 fn settings() -> TaskSettings {
@@ -38,37 +39,11 @@ fn settings() -> TaskSettings {
     settings
 }
 
-fn every_second() -> CronSchedule {
-    CronSchedule::parse("* * * * * * *").unwrap()
-}
-
-/// 恒定判定结果的受控 `CronPlacement`，用来在集成测试里精确控制 owner 判定，
-/// 不需要真实 Fabric。
-struct FixedPlacement(CronOwnership);
-
-impl CronPlacement for FixedPlacement {
-    fn ownership(&self, _schedule: &[u8; 16]) -> CronOwnership {
-        self.0
-    }
-
-    fn send_seen_handoff(
-        &self,
-        _schedule: &[u8; 16],
-        _payload: bytes::Bytes,
-        _deadline: Duration,
-    ) -> CronHandoffFuture {
-        // 归属恒定的受控 placement 从不翻转，也就永远不会被调用；仍然给出一个
-        // 真实的失败实现，不用 `unimplemented!`，避免万一被调用时 panic 掉整个
-        // 测试进程而不是产生一条可诊断的 metrics 结局。
-        Box::pin(async { Err(CronHandoffError::Unreachable) })
-    }
-}
-
 fn service_with(settings: TaskSettings, ownership: CronOwnership) -> TaskService {
     TaskService::with_adapter_and_placement(
         settings,
         InstalledTaskAdapter::local().inner(),
-        Arc::new(FixedPlacement(ownership)),
+        FixedPlacement::new(ownership),
     )
     .unwrap()
 }

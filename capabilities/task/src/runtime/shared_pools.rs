@@ -8,6 +8,7 @@ use tokio::time::Instant;
 /// 因为这些方法只围绕队列和定时器状态协作，不触碰幂等台账或结果台账。
 impl RuntimeShared {
     pub fn push_ready(&self, entry: Arc<Entry>) {
+        self.clear_promoting(entry.id);
         self.ready
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -53,11 +54,41 @@ impl RuntimeShared {
             .pop()
     }
 
+    /// 出队即登记：entry 此后只被 engine 的 promotion future 持有，不在任何
+    /// 队列里。ready pool 满时 promotion 会一直等，owner 在这段窗口里故障，
+    /// 退出 guard 必须仍能扫到它并结算，否则 `result()` 永远挂着。
     pub(super) fn pop_due(&self, now: Instant) -> Option<(Arc<Entry>, WorkItem)> {
-        self.scheduled
+        let popped = self
+            .scheduled
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .pop_due(now)
+            .pop_due(now);
+        if let Some((entry, _)) = popped.as_ref() {
+            *self
+                .promoting
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = Some(entry.clone());
+        }
+        popped
+    }
+
+    pub(super) fn take_promoting(&self) -> Option<Arc<Entry>> {
+        self.promoting
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+    }
+
+    /// promotion 落定（入 ready、被取消或就地结算）后放开登记。只有 id 匹配
+    /// 才清，晚到的旧 entry 不能顶掉当前在飞的那个。
+    pub(super) fn clear_promoting(&self, id: TaskId) {
+        let mut promoting = self
+            .promoting
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if promoting.as_ref().is_some_and(|entry| entry.id == id) {
+            *promoting = None;
+        }
     }
 
     pub(super) fn promote_retries(&self, now: Instant) {

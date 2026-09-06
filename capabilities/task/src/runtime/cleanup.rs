@@ -33,7 +33,8 @@ impl RuntimeShared {
     }
 
     pub(super) fn cancel_all(&self) {
-        let mut entries = Vec::new();
+        // `take_promoting` 覆盖已经离开 scheduled、还没进 ready 的那一个。
+        let mut entries = Vec::from_iter(self.take_promoting());
         entries.extend(
             self.ready
                 .lock()
@@ -62,6 +63,42 @@ impl RuntimeShared {
         for entry in entries {
             self.cancel(&entry);
             self.finish(entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
+        }
+        self.clear_graphs();
+    }
+
+    /// owner 故障退出后的就地结算：队列与 running 里的 Entry 不会再被推进，
+    /// 落成 `Lost` 才能让 `result()` 拿到稳定终态，并把 result permit、
+    /// 幂等 retention 与 cron occurrence 槽位交给 TTL 回收。
+    pub(super) fn lose_all(&self) {
+        let mut entries = Vec::from_iter(self.take_promoting());
+        entries.extend(
+            self.ready
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .drain(),
+        );
+        entries.extend(
+            self.scheduled
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .drain(),
+        );
+        entries.extend(
+            self.retry
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .drain(),
+        );
+        entries.extend(
+            self.running
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .drain()
+                .map(|(_, entry)| entry),
+        );
+        for entry in entries {
+            self.finish(entry, TaskStatus::Lost, StoredOutcome::Lost);
         }
         self.clear_graphs();
     }

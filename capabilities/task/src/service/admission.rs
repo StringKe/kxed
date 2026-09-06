@@ -108,6 +108,11 @@ impl TaskService {
         if kxed_core::execution_origin() == kxed_core::ExecutionOrigin::EventHandler {
             return Err(TaskSubmitError::ForbiddenOrigin);
         }
+        // 启动屏障未提交前一律拒绝，且必须早于 encode 与 TaskId 分配：
+        // rollback 会把整张图拆掉，这时接纳的业务没有任何人负责收尾。
+        if !self.inner.runtime.is_activated() {
+            return Err(TaskSubmitError::Closed);
+        }
         if !self.inner.runtime.external_open.load(Ordering::Acquire) {
             return Err(TaskSubmitError::Closed);
         }

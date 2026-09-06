@@ -34,7 +34,7 @@ async fn remote_adapter_keeps_coordinator_on_the_admitter() {
         &TaskOutcome::Succeeded(vec![9, 8, 7])
     );
     assert!(matches!(
-        dest.lookup::<EchoTask>(handle.id()),
+        dest.lookup::<EchoTask>(handle.id()).await,
         Err(TaskLookupError::NotFound)
     ));
     source.shutdown().await.unwrap();
@@ -277,7 +277,7 @@ async fn remote_map_child_runs_on_destination() {
         &TaskOutcome::Succeeded(one_child_report())
     );
     assert!(matches!(
-        dest.lookup::<MapPlan>(handle.id()),
+        dest.lookup::<MapPlan>(handle.id()).await,
         Err(TaskLookupError::NotFound)
     ));
     source.shutdown().await.unwrap();

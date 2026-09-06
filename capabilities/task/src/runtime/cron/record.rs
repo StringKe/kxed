@@ -15,6 +15,11 @@ const RETRY_BACKOFF: std::time::Duration = std::time::Duration::from_millis(250)
 
 impl CronRecord {
     pub(super) fn due(&self) -> Option<Instant> {
+        // suspect record 在重新确认之前既不参与扫描也不进主循环 timer：进 timer
+        // 会让 `sleep_until` 对着一个永远过去的 instant 立即返回。
+        if self.is_suspect() {
+            return None;
+        }
         let state = self.lock();
         if !state.active || state.admitting {
             return None;
@@ -184,6 +189,18 @@ impl CronRecord {
         Some(backlog)
     }
 
+    /// 取消决定：在 `cancel` 的状态迁移之上额外置 `revoked`，让 `dead_high_water`
+    /// 与 probe 只把它当作「这一代已取消」的依据。
+    pub(super) fn revoke(&self) -> bool {
+        let cancelled = self.cancel();
+        self.revoked.store(true, Ordering::Release);
+        cancelled
+    }
+
+    pub fn is_revoked(&self) -> bool {
+        self.revoked.load(Ordering::Acquire)
+    }
+
     pub(super) fn cancel(&self) -> bool {
         let mut state = self.lock();
         if !state.active {
@@ -205,6 +222,33 @@ impl CronRecord {
     /// 仅为 result TTL 保留、需要先移除再新建」这两条 lookup 命中分支。
     pub fn is_active(&self) -> bool {
         self.lock().active
+    }
+
+    pub fn incarnation(&self) -> u64 {
+        self.incarnation.load(Ordering::Acquire)
+    }
+
+    /// 采纳集群里更高的代次：内容相同，只把本地这一份的进度归零。不归零的话
+    /// 本机会拿旧代次攒下的 seen 与 revision 去和新代次的对端比大小，交接与
+    /// 去重都会按错误的一代结算。
+    pub fn adopt_incarnation(&self, incarnation: u64) -> bool {
+        let mut state = self.lock();
+        // 代次只前进。并发的 probe 与重宣告可能带着不同的观测同时到这里，允许
+        // 回退就会把 seen 与 revision 清成上一代的进度。
+        if !state.active || state.admitting || incarnation <= self.incarnation() {
+            return false;
+        }
+        self.incarnation.store(incarnation, Ordering::Release);
+        state.seen.clear();
+        state.revision = 0;
+        state.applied_revision = 0;
+        let next = initial_occurrence(&state.schedule);
+        if let Some((next_system, next_due)) = next {
+            state.next_system = Some(next_system);
+            state.next_due = Some(next_due);
+            state.retry_after = None;
+        }
+        true
     }
 
     pub(super) fn remove_occurrence(&self, task_id: TaskId) {

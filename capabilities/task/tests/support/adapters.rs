@@ -1,8 +1,11 @@
 use bytes::Bytes;
 use kxed_task::{
-    RemoteExecuteError, RemoteExecuteFuture, TaskAffinity, TaskRoute, TaskRouteAdapter, TaskService,
+    InstalledTaskAdapter, LocalCronPlacement, RemoteExecuteError, RemoteExecuteFuture,
+    TaskAffinity, TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp,
+    TaskControlUnreachable, TaskHandle, TaskId, TaskLookupError, TaskOwnerTag, TaskRoute,
+    TaskRouteAdapter, TaskService, TaskSettings, TaskSpec,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -53,5 +56,185 @@ impl TaskRouteAdapter for DeadAdapter {
         self.calls.fetch_add(1, Ordering::AcqRel);
         let error = self.error;
         Box::pin(async move { Err(error) })
+    }
+}
+
+/// 进程内成员：一个不透明 tag 加它自己的 `TaskService`。
+pub struct ControlPeer {
+    pub tag: TaskOwnerTag,
+    pub service: TaskService,
+}
+
+#[derive(Default)]
+pub struct ControlCounts {
+    pub status: AtomicUsize,
+    pub result: AtomicUsize,
+    pub cancel: AtomicUsize,
+}
+
+impl ControlCounts {
+    fn record(&self, op: TaskControlOp) {
+        self.counter(op).fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub fn get(&self, op: TaskControlOp) -> usize {
+        self.counter(op).load(Ordering::Acquire)
+    }
+
+    fn counter(&self, op: TaskControlOp) -> &AtomicUsize {
+        match op {
+            TaskControlOp::Status => &self.status,
+            TaskControlOp::Result => &self.result,
+            TaskControlOp::Cancel => &self.cancel,
+        }
+    }
+}
+
+pub const REACHABLE: u8 = 0;
+pub const NOT_DELIVERED: u8 = 1;
+pub const INDETERMINATE: u8 = 2;
+
+/// 把控制请求原样交给同一测试进程里的另外几个 `TaskService`：非 coordinator
+/// 进程的 lookup/status/result/cancel 因此可观测。`reachable` 改成非零之后
+/// 所有投递都失败，用来分开「owner 说没有」与「问不到 owner」。
+pub struct ForwardControlAdapter {
+    pub peers: Vec<ControlPeer>,
+    pub counts: Arc<ControlCounts>,
+    pub reachable: Arc<AtomicU8>,
+}
+
+impl ForwardControlAdapter {
+    pub fn new(peers: Vec<ControlPeer>) -> Self {
+        Self {
+            peers,
+            counts: Arc::new(ControlCounts::default()),
+            reachable: Arc::new(AtomicU8::new(REACHABLE)),
+        }
+    }
+}
+
+fn unreachable_for(code: u8) -> Option<TaskControlUnreachable> {
+    match code {
+        NOT_DELIVERED => Some(TaskControlUnreachable::NotDelivered),
+        INDETERMINATE => Some(TaskControlUnreachable::Indeterminate),
+        _ => None,
+    }
+}
+
+/// 真实 wire 上调用方的 ask 期限先于对端应答到期，超时也归「问不到」。测试
+/// adapter 必须同样在期限处截断，否则 owner 侧等待预算算错在这里看不出来。
+async fn forward(
+    service: TaskService,
+    op: TaskControlOp,
+    request: Bytes,
+    deadline: Duration,
+) -> Result<Bytes, TaskControlUnreachable> {
+    let call = service.accept_task_control(op, request);
+    match tokio::time::timeout(deadline, call).await {
+        Ok(reply) => reply.map_err(|_| TaskControlUnreachable::Indeterminate),
+        Err(_) => Err(TaskControlUnreachable::Indeterminate),
+    }
+}
+
+impl TaskControlAdapter for ForwardControlAdapter {
+    fn broadcast(
+        &self,
+        op: TaskControlOp,
+        request: Bytes,
+        deadline: Duration,
+    ) -> TaskControlFanout {
+        let targets: Vec<(TaskOwnerTag, TaskService)> = self
+            .peers
+            .iter()
+            .map(|peer| (peer.tag, peer.service.clone()))
+            .collect();
+        let counts = self.counts.clone();
+        let reachable = self.reachable.clone();
+        Box::pin(async move {
+            let mut replies = Vec::new();
+            for (tag, service) in targets {
+                counts.record(op);
+                match unreachable_for(reachable.load(Ordering::Acquire)) {
+                    Some(error) => replies.push((tag, Err(error))),
+                    None => {
+                        let reply = forward(service, op, request.clone(), deadline).await;
+                        replies.push((tag, reply));
+                    }
+                }
+            }
+            replies
+        })
+    }
+
+    fn send_to(
+        &self,
+        target: TaskOwnerTag,
+        op: TaskControlOp,
+        request: Bytes,
+        deadline: Duration,
+    ) -> TaskControlFuture {
+        let service = self
+            .peers
+            .iter()
+            .find(|peer| peer.tag == target)
+            .map(|peer| peer.service.clone());
+        let counts = self.counts.clone();
+        let reachable = self.reachable.clone();
+        Box::pin(async move {
+            counts.record(op);
+            if let Some(error) = unreachable_for(reachable.load(Ordering::Acquire)) {
+                return Err(error);
+            }
+            match service {
+                Some(service) => forward(service, op, request, deadline).await,
+                None => Err(TaskControlUnreachable::NotDelivered),
+            }
+        })
+    }
+}
+
+/// 非 coordinator 进程：本机没有任何记录，控制面全部经 adapter 打到 peer。
+pub struct Follower {
+    pub service: TaskService,
+    pub counts: Arc<ControlCounts>,
+    pub reachable: Arc<AtomicU8>,
+}
+
+impl Follower {
+    pub fn new(peers: Vec<ControlPeer>) -> Self {
+        Self::with_settings(TaskSettings::default(), peers)
+    }
+
+    pub fn with_settings(settings: TaskSettings, peers: Vec<ControlPeer>) -> Self {
+        let adapter = ForwardControlAdapter::new(peers);
+        let counts = adapter.counts.clone();
+        let reachable = adapter.reachable.clone();
+        let service = TaskService::with_adapters(
+            settings,
+            InstalledTaskAdapter::local().inner(),
+            Arc::new(LocalCronPlacement),
+            Arc::new(adapter),
+        )
+        .unwrap();
+        Self {
+            service,
+            counts,
+            reachable,
+        }
+    }
+
+    pub async fn lookup<T: TaskSpec>(&self, id: TaskId) -> Result<TaskHandle<T>, TaskLookupError> {
+        self.service.lookup::<T>(id).await
+    }
+
+    pub fn reach(&self, state: u8) {
+        self.reachable.store(state, Ordering::Release);
+    }
+}
+
+pub fn peer(tag: TaskOwnerTag, service: &TaskService) -> ControlPeer {
+    ControlPeer {
+        tag,
+        service: service.clone(),
     }
 }

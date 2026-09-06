@@ -177,6 +177,11 @@ impl RuntimeShared {
         payload_bytes: usize,
         result_limit: usize,
     ) -> Result<RemoteAdmission, RemoteRejection> {
+        // 只看 activation 与停止标志，不看 `external_open`：入站执行是
+        // internal work，drain 期间必须继续接纳，否则 coordinator 的在途派发落空。
+        if !self.is_activated() {
+            return Err(RemoteRejection::Closed);
+        }
         if self.stopping.load(std::sync::atomic::Ordering::Acquire)
             || self.done.load(std::sync::atomic::Ordering::Acquire)
         {
@@ -211,6 +216,13 @@ impl RuntimeShared {
                 .map_err(|_| RemoteRejection::Busy)??;
         if tokio::time::Instant::now() >= deadline {
             return Err(RemoteRejection::Busy);
+        }
+        // 容量等待可能跨过 rollback 或 shutdown：发布之前再确认一次两道闸门都还开着。
+        if !self.is_activated()
+            || self.stopping.load(std::sync::atomic::Ordering::Acquire)
+            || self.done.load(std::sync::atomic::Ordering::Acquire)
+        {
+            return Err(RemoteRejection::Closed);
         }
         Ok(RemoteAdmission {
             _payload: payload,

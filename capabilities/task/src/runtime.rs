@@ -13,7 +13,7 @@ use bytes::Bytes;
 use std::collections::HashMap;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicUsize};
-use std::sync::{Arc, Mutex, RwLock, Weak};
+use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 
@@ -25,9 +25,11 @@ mod dispatch;
 mod engine;
 mod graph;
 mod graph_worker;
+mod janitor;
 mod metrics;
 mod queues;
 mod remote_tasks;
+mod scheduler;
 mod shared_pools;
 mod worker;
 pub(crate) use admission::{admit_encoded_root, EncodedRoot};
@@ -37,9 +39,10 @@ pub(crate) use cron::{
     CronRecord, NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
 };
 pub(crate) use deadline::{deadline_after, run_before_deadline};
-pub(crate) use engine::run_scheduler;
+use janitor::Janitor;
 use queues::{ReadyQueue, RetryQueue, ScheduledQueue};
 use remote_tasks::RemoteTasks;
+pub(crate) use scheduler::run_scheduler;
 
 /// 远端执行在接收侧持有的三份额度：与本机 admission 同源，随 handler 的
 /// 真实寿命释放，而不是随 ask future 释放。`_inflight` 让入站远端执行进入
@@ -95,16 +98,28 @@ pub(crate) struct RuntimeShared {
     pub notify: Notify,
     pub idle: Arc<Notify>,
     pub inflight: Arc<AtomicUsize>,
+    /// 全图 Active 之前不接纳业务：绑定后 `is_activated` 跟随 plugin 图，
+    /// 未绑定的 standalone `TaskService` 恒为已激活。
+    pub activation: OnceLock<kxed_core::plugin::PluginActivation>,
     pub external_open: AtomicBool,
     pub draining: AtomicBool,
+    /// `shutdown_for` 发起的正常停止；退出 guard 靠它区分「被要求停」与
+    /// 「自己死了」，只有后者需要就地把未结算的 Task 落成 `Lost`。
+    pub shutdown_requested: AtomicBool,
     pub stopping: AtomicBool,
+    pub owner_failed: AtomicBool,
     pub done: AtomicBool,
     pub done_notify: Notify,
+    pub janitor: Janitor,
     pub admission: RwLock<()>,
     ready: Mutex<ReadyQueue>,
     scheduled: Mutex<ScheduledQueue>,
     retry: Mutex<RetryQueue>,
     running: Mutex<HashMap<TaskId, Arc<Entry>>>,
+    /// `pop_due` 之后、进入 ready 之前的那一个 entry。它此刻只被 engine 的
+    /// promotion future 持有，不在任何队列里；没有这份登记，owner 故障时
+    /// 退出 guard 扫不到它，`result()` 会永远挂着。
+    promoting: Mutex<Option<Arc<Entry>>>,
     linked: Mutex<Vec<Arc<Entry>>>,
     entries: Mutex<HashMap<TaskId, Weak<Entry>>>,
     ledger: Mutex<ResultLedger>,
@@ -158,16 +173,21 @@ impl RuntimeShared {
             notify: Notify::new(),
             idle: Arc::new(Notify::new()),
             inflight: Arc::new(AtomicUsize::new(0)),
+            activation: OnceLock::new(),
             external_open: AtomicBool::new(true),
             draining: AtomicBool::new(false),
+            shutdown_requested: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
+            owner_failed: AtomicBool::new(false),
             done: AtomicBool::new(false),
             done_notify: Notify::new(),
+            janitor: Janitor::new(),
             admission: RwLock::new(()),
             ready: Mutex::new(ReadyQueue::default()),
             scheduled: Mutex::new(ScheduledQueue::default()),
             retry: Mutex::new(RetryQueue::default()),
             running: Mutex::new(HashMap::new()),
+            promoting: Mutex::new(None),
             linked: Mutex::new(Vec::new()),
             entries: Mutex::new(HashMap::new()),
             ledger: Mutex::new(ResultLedger::new()),
@@ -179,6 +199,14 @@ impl RuntimeShared {
             remote_tasks: RemoteTasks::default(),
             drain_deadline: Mutex::new(None),
         })
+    }
+
+    /// 启动屏障判据。未绑定 activation 的 standalone service 直接视为已激活，
+    /// 否则不经 plugin 图组装的 `TaskService` 会永远拒绝业务。
+    pub(crate) fn is_activated(&self) -> bool {
+        self.activation
+            .get()
+            .is_none_or(kxed_core::plugin::PluginActivation::is_active)
     }
 
     pub(crate) fn set_drain_deadline(&self, deadline: Instant) {
@@ -244,6 +272,7 @@ impl RuntimeShared {
     }
 
     pub fn cancel(&self, entry: &Arc<Entry>) -> CancelOutcome {
+        self.clear_promoting(entry.id);
         let Some((_, wire)) =
             ResultLedger::prepare(entry, TaskStatus::Cancelled, StoredOutcome::Cancelled)
         else {
@@ -272,6 +301,7 @@ impl RuntimeShared {
     }
 
     pub fn finish(&self, entry: Arc<Entry>, status: TaskStatus, outcome: StoredOutcome) -> bool {
+        self.clear_promoting(entry.id);
         let Some((status, wire)) = ResultLedger::prepare(&entry, status, outcome) else {
             self.metrics.record_ignored(0);
             return false;

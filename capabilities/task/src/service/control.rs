@@ -92,6 +92,16 @@ impl<T: TaskSpec> TaskControl<T> for LocalControl<T> {
     }
 }
 
+/// `LocalControl` 把解码结果缓存在 `OnceCell` 里跨 handle 复用，`RemoteControl`
+/// 每次拿到的是一份新的 wire；两处共用同一条解码、catch_unwind 与 downcast 规则。
+pub(super) fn decode_typed<T: TaskSpec>(wire: &[u8]) -> TaskResult<T> {
+    let decoded = std::panic::catch_unwind(AssertUnwindSafe(|| decode::<T>(wire)))
+        .map_err(|_| ResultReadError::Codec)??;
+    decoded
+        .downcast::<TaskOutcome<T::Output, T::Error>>()
+        .map_err(|_| ResultReadError::Codec)
+}
+
 fn decode<T: TaskSpec>(wire: &[u8]) -> Result<Arc<dyn Any + Send + Sync>, ResultReadError> {
     let stored = postcard::from_bytes::<StoredResult>(wire).codec()?;
     if stored.kind != T::KIND || stored.version != T::VERSION {

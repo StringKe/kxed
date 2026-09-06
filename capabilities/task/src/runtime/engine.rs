@@ -1,10 +1,10 @@
+use super::cron::background::CronBackground;
+use super::cron::fence::FenceTimer;
 use super::graph_worker::{
     finish_graph_worker, run_child, run_mapper, run_reducer, GraphWorkerDone,
 };
 use super::worker::{finish_worker, run_worker, WorkerDone};
-use super::{
-    admit_occurrence, announce_owned_templates, send_handoff, CronAdmissionDone, RuntimeShared,
-};
+use super::{admit_occurrence, send_handoff, CronAdmissionDone, RuntimeShared};
 use crate::capacity::{CapacityLease, CapacityPool};
 use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::{TaskFuture, TaskStatus};
@@ -31,6 +31,8 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
     let mut cron_admissions =
         futures_util::stream::FuturesUnordered::<TaskFuture<'static, CronAdmissionDone>>::new();
     let mut next_announce = Instant::now() + CRON_ANNOUNCE_INTERVAL;
+    let mut fence = FenceTimer::new(Instant::now());
+    let background = CronBackground::new();
     loop {
         let now = Instant::now();
         shared.expire_results(now);
@@ -69,6 +71,11 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             .cron_scan_limit
             .saturating_sub(cron_admissions.len());
         if shared.external_open.load(Ordering::Acquire) {
+            // 停摆检测必须排在本轮触发之前：先失效再决定触发，否则恢复的那一
+            // 轮已经按过期认知跑掉了。
+            if let Some(stalled) = fence.tick(now, &shared) {
+                background.on_heartbeat(stalled, &shared, &mut cron_handoffs);
+            }
             if cron_budget > 0 {
                 let mut handoffs = Vec::new();
                 let due = shared.cron.take_due_owned(
@@ -88,7 +95,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             }
             if now >= next_announce {
                 next_announce = now + CRON_ANNOUNCE_INTERVAL;
-                cron_handoffs.push(announce_owned_templates(shared.clone()));
+                background.on_announce(&shared, &mut cron_handoffs);
             }
         }
         while workers.len() < shared.settings.running_concurrency {
@@ -142,6 +149,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
         let timer = [
             shared.next_timer(promotion.is_none(), cron_admissions.is_empty()),
             Some(next_announce),
+            fence.deadline(&shared),
         ]
         .into_iter()
         .flatten()
@@ -164,9 +172,6 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             _ = shared.notify.notified() => {},
         }
     }
-    shared.done.store(true, Ordering::Release);
-    shared.done_notify.notify_waiters();
-    shared.idle.notify_waiters();
 }
 
 fn promote(
@@ -226,6 +231,9 @@ fn finish_promotion(shared: &RuntimeShared, mut done: PromotionDone) {
             done.work.payload_lease = lease;
             if done.entry.put_promoted_work(done.work) {
                 shared.push_ready(done.entry);
+            } else {
+                // entry 已在别处结算，不进 ready；登记必须在这里放开，不能依赖结算方顺手清。
+                shared.clear_promoting(done.entry.id);
             }
         }
         PromotionResult::Cancelled => {
