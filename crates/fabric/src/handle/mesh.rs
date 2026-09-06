@@ -7,7 +7,7 @@ pub(super) use members::update_members;
 
 /// mesh tick 固定 100ms：它还要驱动成员刷新、放置探针与 session 收割，
 /// 这三件事的节奏不随 gossip 间隔变化。定向 gossip 只按整数个 tick 抽稀。
-const MESH_TICK: Duration = Duration::from_millis(100);
+pub(super) const MESH_TICK: Duration = Duration::from_millis(100);
 
 /// 稳态下每隔多少个 tick 做一次定向 gossip；由 `fabric.detector.gossip_interval_ms`
 /// 换算，否则配置改了间隔而 mesh 仍按固定 500ms 推送。
@@ -32,6 +32,7 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
         let observed = membership.live_peers();
         update_members(&handle, &observed);
         let peers = handle.inner.members.load_full();
+        handle.retain_departed_peers(&peers);
         introduced.retain(|node, _| peers.contains_key(node));
         for peer in peers.values() {
             if introduced.insert(peer.id, peer.generation) != Some(peer.generation) {
@@ -136,6 +137,7 @@ pub(super) fn next_gossip_peer(peers: &MembershipProjection, cursor: usize) -> O
 pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool {
     let route_token = inner.next_session_route.fetch_add(1, Ordering::Relaxed);
     session.set_route_tracking(route_token, session_close_hook(inner));
+    session.set_departure_hook(session_departure_hook(inner));
     let _routing_update = inner.routing_update.lock();
     let members = inner.members.load();
     let peer_accepting = members.get(&session.peer).and_then(|peer| {
@@ -170,6 +172,8 @@ pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool
         }
     };
     if accepted {
+        // 重新连上就说明对端还在，上一次的离开记录不再适用。
+        inner.departed_peers.lock().remove(&session.peer);
         let members = inner.members.load();
         let sessions = inner.sessions.lock();
         inner

@@ -37,6 +37,7 @@ const HELLO_VERSION: u8 = 4;
 const HELLO_LEN: usize = 33;
 pub(crate) type SessionCloseHook = Arc<dyn Fn(NodeId, u64, u64) + Send + Sync>;
 pub(crate) type SessionFailureHook = Arc<dyn Fn(String) + Send + Sync>;
+pub(crate) type SessionDepartureHook = Arc<dyn Fn(NodeId, u64) + Send + Sync>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PeerHello {
@@ -96,6 +97,12 @@ pub struct Session {
     credit_return: CreditReturn,
     pause_app: AtomicBool,
     peer_accepting: AtomicBool,
+    /// 对端已在关闭前宣告离开，本机不必再把清理帧重试给它。
+    peer_departed: AtomicBool,
+    /// 本机待发的 Departing，由 writer 在退出前写出一次。
+    departure_pending: AtomicBool,
+    departure_done: Notify,
+    departure_hook: OnceLock<SessionDepartureHook>,
     peer_task_gates: AtomicU8,
     closed: AtomicBool,
     route_token: OnceLock<u64>,

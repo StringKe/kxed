@@ -68,6 +68,7 @@ where
         inbound: InboundTracker::default(),
         sessions: Mutex::new(HashMap::new()),
         retired_sessions: Mutex::new(Vec::new()),
+        departed_peers: Mutex::new(HashMap::new()),
         members: ArcSwap::from_pointee(MembershipProjection::empty()),
         routing_update: Mutex::new(()),
         remote_task_route: TaskRouteCache::new(),

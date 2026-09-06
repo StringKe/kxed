@@ -89,6 +89,13 @@ pub fn decode_rest(mut rest: Bytes) -> Result<Frame, CodecErr> {
             }
             Ok(Frame::CancelAsk { corr })
         }
+        FLAG_DEPARTING => {
+            validate_control_header(kind, id, corr, dest_ty, dest_len, metadata_len)?;
+            if !payload.is_empty() {
+                return Err(CodecErr::BadControl);
+            }
+            Ok(Frame::Departing)
+        }
         FLAG_ACK_BATCH => {
             validate_control_header(kind, id, corr, dest_ty, dest_len, metadata_len)?;
             if payload.len() < 2 {

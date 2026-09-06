@@ -1,5 +1,9 @@
 use super::*;
 
+/// Departing 只是一次 socket 写，给它一个与 shutdown deadline 无关的小预算：
+/// 写不出去说明链路已经堵死，对端反正也只能靠 membership 判死。
+const DEPARTURE_FLUSH: Duration = Duration::from_millis(50);
+
 impl FabricHandle {
     pub async fn shutdown(&self) {
         self.shutdown_until(Some(Instant::now())).await;
@@ -20,6 +24,7 @@ impl FabricHandle {
         };
         self.begin_shutdown();
         self.inner.membership_epoch_tx.lock().take();
+        flush_departures(&self.inner).await;
 
         let mut graceful = wait_fabric_inbound(&self.inner, deadline).await;
         self.inner.ask_handlers.close();
@@ -54,10 +59,32 @@ impl FabricHandle {
         emergency_stop_inner(&self.inner);
     }
 
+    /// 对端已宣告 Departing 后关闭的 session 视为已清理：它不会再消费任何帧，
+    /// 重试只会把调用方的期限耗光。generation 变了说明是新一代，记录作废。
+    pub fn peer_departed(&self, peer: NodeId) -> bool {
+        self.inner
+            .departed_peers
+            .lock()
+            .get(&peer)
+            .is_some_and(|departed| {
+                self.live_node_generation(peer)
+                    .is_none_or(|current| current == *departed)
+            })
+    }
+
+    /// 离开视图的成员不再是任何清理帧的目标，记录跟着 membership 一起收走。
+    pub(super) fn retain_departed_peers(&self, members: &MembershipProjection) {
+        self.inner
+            .departed_peers
+            .lock()
+            .retain(|node, _| members.contains_key(node));
+    }
+
     pub fn begin_shutdown(&self) {
         self.inner.inbound.close();
         self.inner.closed.store(true, Ordering::Release);
         for session in self.inner.sessions.lock().values() {
+            session.announce_departure();
             session.close_outbound();
             session.pause_app(false);
         }
@@ -66,6 +93,30 @@ impl FabricHandle {
             session.pause_app(false);
         }
     }
+}
+
+pub(super) fn session_departure_hook(inner: &Arc<Inner>) -> SessionDepartureHook {
+    let inner = Arc::downgrade(inner);
+    Arc::new(move |peer, generation| {
+        if let Some(inner) = inner.upgrade() {
+            inner.departed_peers.lock().insert(peer, generation);
+        }
+    })
+}
+
+async fn flush_departures(inner: &Inner) {
+    let sessions: Vec<Arc<Session>> = inner.sessions.lock().values().cloned().collect();
+    if sessions.is_empty() {
+        return;
+    }
+    let mut pending = sessions
+        .iter()
+        .map(|session| session.departure_flushed())
+        .collect::<FuturesUnordered<_>>();
+    let _ = tokio::time::timeout(DEPARTURE_FLUSH, async {
+        while pending.next().await.is_some() {}
+    })
+    .await;
 }
 
 async fn wait_fabric_inbound(inner: &Inner, deadline: Option<Instant>) -> bool {

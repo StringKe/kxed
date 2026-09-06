@@ -11,6 +11,7 @@ pub const FLAG_ACK_BATCH: u8 = 3;
 pub const FLAG_REJECT: u8 = 4;
 pub const FLAG_CREDIT: u8 = 5;
 pub const FLAG_CANCEL_ASK: u8 = 6;
+pub const FLAG_DEPARTING: u8 = 7;
 pub const FLAG_WANT_ACK: u8 = 1 << 3;
 pub const FLAG_TYPE_MASK: u8 = 0b111;
 
@@ -96,6 +97,9 @@ pub enum Frame {
     CancelAsk {
         corr: u128,
     },
+    /// 优雅退出信号，在关闭 session 之前发一次：链路上只有 EOF 时，对端分不出
+    /// TCP 断线与对端主动离开，只能把只对活对端有意义的清理帧重试到期限用完。
+    Departing,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

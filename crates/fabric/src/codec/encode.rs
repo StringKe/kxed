@@ -24,6 +24,7 @@ pub fn encode(frame: &Frame) -> Bytes {
         Frame::Reject { id, ask, reason } => encode_reject(*id, *ask, *reason),
         Frame::Credit(count) => encode_credit(*count),
         Frame::CancelAsk { corr } => encode_cancel_ask(*corr),
+        Frame::Departing => encode_parts(FLAG_DEPARTING, 0, 0, 0, DEST_NODE, &[], &[], &[]),
     }
 }
 

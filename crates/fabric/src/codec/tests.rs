@@ -263,6 +263,25 @@ fn tell_metadata_is_reserved_for_typed_connection_events() {
     );
 }
 
+#[test]
+fn departing_control_frame_roundtrips_and_rejects_extra_fields() {
+    let frame = encode(&Frame::Departing);
+    assert!(matches!(
+        decode_rest(frame.slice(4..)).unwrap(),
+        Frame::Departing
+    ));
+    let mut extra = BytesMut::from(&frame[4..]);
+    extra.extend_from_slice(b"x");
+    let mut kind = BytesMut::from(&frame[4..]);
+    kind[2] = 1;
+    for invalid in [extra, kind] {
+        assert_eq!(
+            decode_rest(invalid.freeze()).unwrap_err(),
+            CodecErr::BadControl
+        );
+    }
+}
+
 proptest::proptest! {
     #[test]
     fn arbitrary_frame_rest_never_panics(

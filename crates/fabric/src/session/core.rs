@@ -33,6 +33,10 @@ impl Session {
             credit_return: CreditReturn::new(),
             pause_app: AtomicBool::new(false),
             peer_accepting: AtomicBool::new(true),
+            peer_departed: AtomicBool::new(false),
+            departure_pending: AtomicBool::new(false),
+            departure_done: Notify::new(),
+            departure_hook: OnceLock::new(),
             peer_task_gates: AtomicU8::new(peer.task_gates.bits()),
             closed: AtomicBool::new(false),
             route_token: OnceLock::new(),
@@ -273,6 +277,7 @@ impl Session {
             self.credit_return.wake().notify_waiters();
             self.control_notify.notify_waiters();
             self.close_notify.notify_waiters();
+            self.departure_done.notify_waiters();
         }
     }
 

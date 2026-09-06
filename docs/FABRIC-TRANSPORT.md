@@ -15,6 +15,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 - `tell` 由条数信用控制；无信用立即返回 `Busy`，不等待业务 handler。
 - `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。deadline 由共享 10ms deadline wheel 驱动判定超时，是「不早于」而不是「不晚于」：落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算。
 - control、Reply 和应用流量分队列调度；普通 batch 在 32 帧、8KiB 或首帧后 1ms 中最先达到的条件触发，`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。
+- `Departing` 是无 payload 的控制帧，优雅退出时在关闭 session 之前写出一次，接收方据此标记对端已离开。membership 没有 leave，判死要等 phi 走完；没有这一帧时对端在这段窗口里分不出 TCP 断线与对端主动退出，会把只对活对端有意义的清理帧重试到自己的期限用完。crash、`abort` 与 emergency stop 不发这一帧，那些路径仍然只能靠 membership 判死。它是 wire 变更：不认识这个 frame type 的旧进程会把它判成 protocol error 并拆掉 session，因此与 PSK 握手 transcript 同一口径，集群整批替换，不支持混版本滚动。
 - 单帧 payload 上限 64KiB，metadata 分段上限 2KiB；metadata 只允许附着在 Task 传输 kind 13 到 25 和 `KIND_PLUGIN_SESSION`（29）上，其他 kind 携带 metadata 会被拒绝。
 - 成员面使用 chitchat 的 UDP transport，成员真相与 TCP session 状态分离。
 - `AckBatch` 是显式 opt-in QoS（`tell_acked`），不改变默认 tell 的信用语义。
@@ -212,8 +213,8 @@ KXED_N=10 ./target/release/kxed-orchestrator
 ./target/release/kxed-resident-orchestrator
 ```
 
-B0-B4b、N=1/2/4/8/10 容量、F0-F3、O1-O6、R0-R5、固定参数、实测结果和证据边界只以 [`BENCH.md`](BENCH.md) 为准。当前工作树缺少 release build 与这三个 binary 的原始输出，因此运行时性能与多进程结果是 `UNKNOWN`；只有对应命令退出 0 并保存 revision、环境和原始输出后才能解除。
+B0-B4b、N=1/2/4/8/10 容量、F0-F3、O1-O6、R0-R9、固定参数、实测结果和证据边界只以 [`BENCH.md`](BENCH.md) 为准。当前工作树缺少 release build 与这三个 binary 的原始输出，因此运行时性能与多进程结果是 `UNKNOWN`；只有对应命令退出 0 并保存 revision、环境和原始输出后才能解除。
 
-PSK 握手 transcript 与 gossip kv 格式与不带 PSK 的 wire 不兼容，多进程门禁需要分别覆盖两种配置。`kxed-resident-orchestrator` 的 R0-R5 设置 `KXED__FABRIC__PSK` 后运行，覆盖 PSK 下的 mesh 形成、owner 冻结恢复与 SIGKILL 接管；`kxed-orchestrator` 的 O1-O6 仍跑 plain 握手，因此 PSK 下的 32 节点上限行为与全新节点 late join 是 `UNKNOWN`。解除条件：带 `KXED__FABRIC__PSK` 运行一次 `KXED_N=10 ./target/release/kxed-orchestrator` 并保留原始输出。
+PSK 握手 transcript 与 gossip kv 格式与不带 PSK 的 wire 不兼容，多进程门禁需要分别覆盖两种配置。`kxed-resident-orchestrator` 的 R0-R9 设置 `KXED__FABRIC__PSK` 后运行，覆盖 PSK 下的 mesh 形成、owner 冻结恢复与 SIGKILL 接管；`kxed-orchestrator` 的 O1-O6 仍跑 plain 握手，因此 PSK 下的 32 节点上限行为与全新节点 late join 是 `UNKNOWN`。解除条件：带 `KXED__FABRIC__PSK` 运行一次 `KXED_N=10 ./target/release/kxed-orchestrator` 并保留原始输出。
 
 Resident 的多进程 harness 只覆盖进程冻结与 crash 两类故障；网络分区下 Fabric session 断开而 gossip 仍可达、或 gossip 断开而 session 仍存活时的放置行为没有运行证据，标记为 `UNKNOWN`。解除条件：在多进程 harness 中注入单向或双向分区，并证明分区两侧至多一侧的 `PlacementAgreement` 成立。

@@ -114,6 +114,17 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
             }
             continue;
         }
+        // 必须早于 outbound_drained：session 已关闭时这一轮就是最后一轮，
+        // 排在后面的 Departing 永远写不出去，对端只剩 EOF 可看。
+        if session.take_pending_departure() {
+            let written = writer.write_all(&encode(&Frame::Departing)).await;
+            session.finish_departure();
+            if written.is_err() {
+                session.close();
+                return;
+            }
+            continue;
+        }
         drain_priority(&session, &mut batch, &app_rx, &reply_rx, &ack_rx);
         if outbound_drained(&session, &batch, &app_rx, &reply_rx, &ack_rx, &cancel_rx) {
             return;

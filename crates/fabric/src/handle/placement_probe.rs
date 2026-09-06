@@ -6,7 +6,11 @@ use super::*;
 
 /// 推送间隔是 mesh tick（100ms），TTL 留 30 次机会：正常抖动、一次 Busy 或一轮
 /// GC 都不会把稳定集群打成 degraded，连续 3 秒收不到才算这条 TCP 面失联。
-pub(super) const PLACEMENT_PROBE_TTL: Duration = Duration::from_secs(3);
+pub const PLACEMENT_PROBE_TTL: Duration = Duration::from_secs(3);
+/// 探针就挂在 mesh tick 上推送，所以间隔取同一个常量而不是复制字面量。跳过接管握手
+/// 的放置面要用它给 TTL 加一格余量：一个 gossip 滞后的前任最迟在「最后一次收到探针 +
+/// TTL」被打成 degraded，而那次探针本身可以晚到一整个推送间隔。
+pub const PLACEMENT_PROBE_INTERVAL: Duration = mesh::MESH_TICK;
 /// 连续这么久收不到对端探针就判定这条 TCP 面已死。取值远大于 TTL：TTL 只让放置
 /// 面暂时 degraded，拆连接必须留足够余量给一次 GC、一段 Busy 和一次 gossip 抖动。
 pub(super) const PLACEMENT_PROBE_SILENCE: Duration = Duration::from_secs(15);

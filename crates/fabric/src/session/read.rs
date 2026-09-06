@@ -45,6 +45,8 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     return;
                 }
             }
+            // 继续读到 EOF：对端宣告离开后仍会把已排队的帧写完。
+            Ok(Frame::Departing) => session.mark_peer_departed(),
             Ok(Frame::AckBatch(ids)) => {
                 if let Some(route) = session.settle_route() {
                     session.acks.complete_batch(session.peer, route, ids.iter());

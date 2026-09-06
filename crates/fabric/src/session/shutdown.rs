@@ -7,6 +7,60 @@ impl Session {
         drop(std::mem::take(&mut *self.tasks.lock()));
     }
 
+    /// 优雅退出的第一步：让 writer 在关闭这条 session 之前写出一帧 Departing。
+    /// abort 与 emergency stop 不走这里，对端只能看到 EOF 并按 membership 判死。
+    pub(crate) fn announce_departure(&self) {
+        if self.is_closed() || self.aborted.load(Ordering::Acquire) {
+            return;
+        }
+        self.departure_pending.store(true, Ordering::Release);
+        self.control_notify.notify_waiters();
+    }
+
+    pub(super) fn take_pending_departure(&self) -> bool {
+        self.departure_pending.swap(false, Ordering::AcqRel)
+    }
+
+    pub(super) fn finish_departure(&self) {
+        self.departure_done.notify_waiters();
+    }
+
+    /// 等 Departing 真正落到 socket。writer 被强制回收之前不等这一帧，
+    /// 对端就只剩 EOF，退出信号等于没发。
+    pub(crate) async fn departure_flushed(&self) {
+        loop {
+            let flushed = std::pin::pin!(self.departure_done.notified());
+            if !self.departure_pending.load(Ordering::Acquire) || self.is_closed() {
+                return;
+            }
+            flushed.await;
+        }
+    }
+
+    pub(crate) fn mark_peer_departed(&self) {
+        self.peer_departed.store(true, Ordering::Release);
+        self.set_peer_accepting(false);
+        self.notify_departure_hook();
+    }
+
+    pub(crate) fn peer_departed(&self) -> bool {
+        self.peer_departed.load(Ordering::Acquire)
+    }
+
+    /// 安装期才拿得到 handle 级的记账入口，此前到达的 Departing 靠这里补记。
+    pub(crate) fn set_departure_hook(&self, hook: SessionDepartureHook) {
+        let _ = self.departure_hook.set(hook);
+        if self.peer_departed() {
+            self.notify_departure_hook();
+        }
+    }
+
+    fn notify_departure_hook(&self) {
+        if let Some(hook) = self.departure_hook.get() {
+            hook(self.peer, self.generation);
+        }
+    }
+
     pub async fn shutdown(&self) {
         self.shutdown_until(None).await;
     }

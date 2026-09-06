@@ -9,7 +9,8 @@ use crate::inbound::{InboundLease, InboundTracker};
 use crate::membership::{LivePeer, LivePeerSnapshot, Membership};
 use crate::metrics::Metrics;
 use crate::session::{
-    exchange_hello, PeerHello, PresenceTable, Session, SessionCloseHook, SessionFailureHook,
+    exchange_hello, PeerHello, PresenceTable, Session, SessionCloseHook, SessionDepartureHook,
+    SessionFailureHook,
 };
 use crate::types::{
     is_presence_control_kind, is_task_transport_kind, AckErr, AskErr, AskHandlerError, Dest,
@@ -154,6 +155,9 @@ struct Inner {
     inbound: InboundTracker,
     sessions: Mutex<HashMap<NodeId, Arc<Session>>>,
     retired_sessions: Mutex<Vec<Arc<Session>>>,
+    /// 宣告过 Departing 的对端与它当时的 generation。session 关闭后这条记录
+    /// 还要活着：清理帧的重试判据不能随连接一起消失。
+    departed_peers: Mutex<HashMap<NodeId, u64>>,
     members: ArcSwap<MembershipProjection>,
     routing_update: Mutex<()>,
     remote_task_route: TaskRouteCache,
@@ -253,6 +257,7 @@ mod user_delivery;
 
 pub use direct::{tcp_pair, CountingHandler, EchoHandler};
 pub use placement_api::{DegradedReason, PlacementAgreement, ResidentHosts};
+pub use placement_probe::{PLACEMENT_PROBE_INTERVAL, PLACEMENT_PROBE_TTL};
 
 use accept::accept_loop;
 use bootstrap::boot_inner;
@@ -265,6 +270,7 @@ use results::{
 };
 use routing::{best_remote_task, session_close_hook, TaskRouteCache};
 use seed::{seed_refresh_loop, system_seed_lookup};
+use shutdown::session_departure_hook;
 use tasks::{
     advertised_with_actual_port, busy_ratio_monitor, deadline_wheel, drain_tasks, local_hello,
     local_worker, register_required_task, register_task, reserve_gossip_addr, retire_session,
@@ -280,7 +286,7 @@ use mesh::{dial_peer, next_gossip_peer, update_members};
 #[cfg(test)]
 use placement_api::QUORUM_UNDERSIZED_GRACE;
 #[cfg(test)]
-use placement_probe::{PLACEMENT_PROBE_SILENCE, PLACEMENT_PROBE_TTL};
+use placement_probe::PLACEMENT_PROBE_SILENCE;
 #[cfg(test)]
 use tasks::busy_ratio_exceeds_threshold;
 
@@ -293,6 +299,7 @@ mod tests {
     include!("handle/tests/lifecycle.rs");
     include!("handle/tests/membership.rs");
     include!("handle/tests/mesh_contract.rs");
+    include!("handle/tests/departure.rs");
     include!("handle/tests/user_routing.rs");
     include!("handle/tests/topic_fanout.rs");
     include!("handle/tests/user_convergence.rs");
