@@ -99,6 +99,12 @@ impl PluginDependencies {
 pub trait Plugin: Send + 'static {
     fn dependencies(&self, _dependencies: &mut PluginDependencies) {}
 
+    /// 自带绝对 deadline 的 cleanup hook 声明为 completion barrier：manager 不再用外层超时
+    /// 丢弃它的 future，否则 owned task 的 abort 与 join 会在半途被打断而无人补做。
+    fn cleanup_barrier(&self) -> super::CleanupBarrier {
+        super::CleanupBarrier::None
+    }
+
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
         Ok(())
     }

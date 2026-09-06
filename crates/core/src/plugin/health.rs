@@ -13,12 +13,16 @@ enum ActivationState {
     Closed,
 }
 
+/// 全图启动屏障的只读视图。能力 plugin 用它把业务准入钉在 manager 提交全图 Active 之后，
+/// 而不是各自 `ready` hook 返回时：后者早于全图提交，启动失败会留下提前执行的副作用。
 #[derive(Clone)]
 pub struct PluginActivation {
     receiver: watch::Receiver<ActivationState>,
 }
 
 impl PluginActivation {
+    /// 严格等于 `ActivationState::Active`：Staged 与 Services 都是 false，drain 期间保持 true，
+    /// 只有 shutdown 的 drain 结束后才转 Closed。
     pub fn is_active(&self) -> bool {
         *self.receiver.borrow() == ActivationState::Active
     }

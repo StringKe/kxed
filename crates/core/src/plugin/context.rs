@@ -1,5 +1,5 @@
 use super::api::PluginResult;
-use super::health::PluginHealth;
+use super::health::{PluginActivation, PluginHealth};
 use super::state::AppState;
 use super::task_group::TaskGroup;
 use super::tasks::PluginStopToken;
@@ -138,6 +138,12 @@ macro_rules! active_accessors {
 
         pub fn health(&self) -> PluginHealth {
             self.0.health.clone()
+        }
+
+        /// 全图 Active 的只读信号。能力 plugin 用它把业务准入钉在启动屏障提交之后，
+        /// 而不是各自的 `ready` hook 返回时：后者早于全图提交，启动失败会留下提前执行的副作用。
+        pub fn activation(&self) -> PluginActivation {
+            self.0.tasks.activation()
         }
 
         pub fn stop_token(&self) -> PluginStopToken {

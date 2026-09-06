@@ -18,7 +18,8 @@ pub(crate) struct RegisteredPlugin {
 impl RegisteredPlugin {
     #[cfg(test)]
     fn new<P: Plugin>(plugin: P) -> PluginResult<Self> {
-        Self::with_cleanup(plugin, CleanupBarrier::None)
+        let cleanup = plugin.cleanup_barrier();
+        Self::with_cleanup(plugin, cleanup)
     }
 
     fn with_cleanup<P: Plugin>(plugin: P, cleanup: CleanupBarrier) -> PluginResult<Self> {
@@ -43,7 +44,8 @@ impl RegisteredPlugin {
     }
 }
 
-#[doc(hidden)]
+/// 声明哪个 cleanup hook 是 completion barrier：manager 对它不套外层超时，hook 必须自己用
+/// `ctx.remaining()` 有界。用于持有业务 future 的 plugin，否则超时丢弃 future 会让 abort 与 join 半途中断。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CleanupBarrier {
     #[default]
@@ -76,7 +78,8 @@ impl PluginRegistry {
 
     /// 注册 Plugin，并立即返回同步 registration error。
     pub fn try_register<P: Plugin>(&mut self, plugin: P) -> PluginResult<&mut Self> {
-        self.try_register_with_cleanup(plugin, CleanupBarrier::None)
+        let cleanup = plugin.cleanup_barrier();
+        self.try_register_with_cleanup(plugin, cleanup)
     }
 
     #[doc(hidden)]

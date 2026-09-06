@@ -115,6 +115,10 @@ impl PluginTasks {
 }
 
 impl TaskGroup {
+    pub(crate) fn activation(&self) -> PluginActivation {
+        self.activation.clone()
+    }
+
     pub(crate) fn new(
         plugin: &'static str,
         health: PluginHealth,
