@@ -50,6 +50,12 @@ impl PlacementState {
         self.publish(view);
         self.refresh_lease(now, Duration::from_secs(3600));
     }
+
+    /// 测试专用：让租约立即失效，不动视图也不推进代次。等价于「本进程被冻结
+    /// 得足够久」，用来在没有 watch loop 的白盒用例里构造陈旧 owner。
+    pub(crate) fn expire_lease(&self) {
+        self.lease.deadline_nanos.store(0, Ordering::Release);
+    }
 }
 
 #[test]

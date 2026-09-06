@@ -4,16 +4,17 @@
 
 use crate::error::ResidentCallError;
 use crate::metrics::{ActivateOutcome, ResidentMetrics};
-use crate::ownership::OwnershipGuard;
+use crate::ownership::{ActivationGuard, OwnershipGuard};
 use crate::table::{ResidentEnvelope, ResidentKey, ResidentTable};
 use crate::{DeactivateReason, Resident, ResidentCtx, ResidentId};
 use futures_util::FutureExt;
 use kxed_core::plugin::AppState;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, Notify};
+use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
 mod cleanup;
@@ -46,6 +47,11 @@ pub(crate) struct ActorArgs {
     /// 与 slot 共享的归属凭证；actor 在任何一条退出路径上都先撤销它，业务的
     /// 自驱 IO 因此总是先于 `deactivate` 停下。
     pub ownership: Arc<OwnershipGuard>,
+    /// 每次执行业务回调之前的归属复核；已排队的 envelope 不证明本次激活仍然
+    /// 有效，冻结恢复的进程只有租约会告诉它这件事。
+    pub guard: ActivationGuard,
+    /// 与 slot 共享的取消句柄回填点，见 [`crate::table::ResidentSlot::abort`]。
+    pub abort: Arc<OnceLock<AbortHandle>>,
     pub activate_timeout: Duration,
     pub call_timeout: Duration,
     pub deactivate_timeout: Duration,
@@ -61,16 +67,24 @@ pub(crate) struct ActorArgs {
 
 pub(crate) fn spawn<R: Resident>(args: ActorArgs) {
     let cleanup = cleanup::ActorCleanup::new(&args);
-    tokio::spawn(async move {
+    let table = args.table.clone();
+    let abort = args.abort.clone();
+    let handle = table.tracker().spawn(async move {
         let _cleanup = cleanup;
         run::<R>(args).await;
     });
+    // slot 已经在表里，取消句柄只能事后回填；短命 actor 可能先跑完，此时这次
+    // set 写进一个即将被丢弃的 slot，无害。
+    let _ = abort.set(handle.abort_handle());
 }
 
 enum ActivateFailure<E> {
     Timeout,
     Panic,
     Business(E),
+    /// `activate` 还没返回就收到让出或关停信号。业务回调必须支持被取消，否则
+    /// 一个永不返回的 `activate` 能把整个进程的退出拖满 `activate_timeout`。
+    Interrupted,
 }
 
 async fn run<R: Resident>(args: ActorArgs) {
@@ -81,6 +95,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         shutdown,
         relocate,
         ownership,
+        guard,
         activate_timeout,
         call_timeout,
         deactivate_timeout,
@@ -103,25 +118,27 @@ async fn run<R: Resident>(args: ActorArgs) {
         metrics.clone(),
     );
 
-    let mut resident = match run_activate::<R>(activate_ctx, activate_timeout).await {
-        Ok(resident) => {
-            metrics.record_activate(ActivateOutcome::Ok);
-            resident
-        }
-        Err(failure) => {
-            ownership.revoke();
-            metrics.record_activate(match &failure {
-                ActivateFailure::Timeout => ActivateOutcome::Timeout,
-                ActivateFailure::Panic => ActivateOutcome::Panic,
-                ActivateFailure::Business(_) => ActivateOutcome::Business,
-            });
-            receiver.close();
-            while let Ok(envelope) = receiver.try_recv() {
-                reply_activate_failure(downcast::<R>(envelope), &failure, &metrics);
+    let mut resident =
+        match run_activate::<R>(activate_ctx, activate_timeout, &shutdown, &relocate).await {
+            Ok(resident) => {
+                metrics.record_activate(ActivateOutcome::Ok);
+                resident
             }
-            return;
-        }
-    };
+            Err(failure) => {
+                ownership.revoke();
+                metrics.record_activate(match &failure {
+                    ActivateFailure::Timeout => ActivateOutcome::Timeout,
+                    ActivateFailure::Panic => ActivateOutcome::Panic,
+                    ActivateFailure::Business(_) => ActivateOutcome::Business,
+                    ActivateFailure::Interrupted => ActivateOutcome::Interrupted,
+                });
+                receiver.close();
+                while let Ok(envelope) = receiver.try_recv() {
+                    reply_activate_failure(downcast::<R>(envelope), &failure, &metrics);
+                }
+                return;
+            }
+        };
 
     let ctx = ResidentCtx::new(
         id,
@@ -139,6 +156,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         &mut receiver,
         &shutdown,
         &relocate,
+        &guard,
         &metrics,
         call_timeout,
         idle_timeout,
@@ -173,17 +191,27 @@ async fn run<R: Resident>(args: ActorArgs) {
     }
 }
 
+/// 让出与关停信号与 `activate` 同时参与等待：Activating 也是本次激活的一部分，
+/// 不监听这两条信号会让一个卡住的 `activate` 把归属让出与进程退出拖满
+/// `activate_timeout`，而那段时间新 owner 已经在服务同一个实体。
 async fn run_activate<R: Resident>(
     ctx: ResidentCtx,
     deadline: Duration,
+    shutdown: &Notify,
+    relocate: &Notify,
 ) -> Result<R, ActivateFailure<R::Error>> {
     // 用户回调在返回 future 之前也可能 panic，构造与执行必须在同一边界内。
-    match timeout(
+    let activating = timeout(
         deadline,
         AssertUnwindSafe(async { R::activate(ctx).await }).catch_unwind(),
-    )
-    .await
-    {
+    );
+    let outcome = tokio::select! {
+        biased;
+        _ = shutdown.notified() => return Err(ActivateFailure::Interrupted),
+        _ = relocate.notified() => return Err(ActivateFailure::Interrupted),
+        outcome = activating => outcome,
+    };
+    match outcome {
         Err(_elapsed) => Err(ActivateFailure::Timeout),
         Ok(Err(_panic)) => Err(ActivateFailure::Panic),
         Ok(Ok(Err(business))) => Err(ActivateFailure::Business(business)),
@@ -237,6 +265,8 @@ fn reply_activate_failure<R: Resident>(
                 ActivateFailure::Business(business) => {
                     ResidentCallError::Activate(business.clone())
                 }
+                // 中断的激活从未进过 handler，换一个 owner 重试仍然可能成功。
+                ActivateFailure::Interrupted => ResidentCallError::Unavailable,
             };
             let _ = reply.send(Err(error));
         }

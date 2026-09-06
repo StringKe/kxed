@@ -3,7 +3,9 @@
 //! 同时成立：任何时刻只有其中一个在跑。
 
 use super::{downcast, run_call, Envelope};
+use crate::error::ResidentCallError;
 use crate::metrics::ResidentMetrics;
+use crate::ownership::ActivationGuard;
 use crate::table::ResidentEnvelope;
 use crate::{DeactivateReason, Resident, ResidentCtx};
 use futures_util::future::OptionFuture;
@@ -33,6 +35,7 @@ pub(super) async fn active_loop<R: Resident>(
     receiver: &mut mpsc::Receiver<ResidentEnvelope>,
     shutdown: &Notify,
     relocate: &Notify,
+    guard: &ActivationGuard,
     metrics: &ResidentMetrics,
     call_timeout: Duration,
     idle_timeout: Duration,
@@ -46,11 +49,17 @@ pub(super) async fn active_loop<R: Resident>(
         if ctx.stopping() {
             return DeactivateReason::Stopped;
         }
+        // 上一次回调可能跑了很久，也可能整个进程刚从冻结里醒来：进入下一轮等待
+        // 之前先复核，让出信号还没送达不代表归属还在。
+        if !guard.holds() {
+            return DeactivateReason::Relocated;
+        }
         let event = next_event(receiver, shutdown, relocate, ticker.as_mut(), idle_at).await;
         let envelope = match event {
             Event::Shutdown => return DeactivateReason::Shutdown,
             Event::Relocate => return DeactivateReason::Relocated,
             Event::Idle => return DeactivateReason::Idle,
+            Event::Tick if !guard.holds() => return DeactivateReason::Relocated,
             Event::Tick => {
                 // tick 可能一直等待外部事件，停用不能依赖业务 future 自行返回。
                 tokio::select! {
@@ -63,10 +72,21 @@ pub(super) async fn active_loop<R: Resident>(
             }
             Event::Envelope(envelope) => envelope,
         };
+        // 已经排进 inbox 的 envelope 不证明本次激活仍持有归属：投递与出队之间
+        // 进程可能被冻结过一整个 takeover window，别的进程已经接管同一个实体。
+        // 陈旧内存状态执行 handler 就是双 owner 服务，`fence` 只保护存储 CAS。
         match downcast::<R>(envelope) {
             Envelope::Stop { reply } => {
                 let _ = reply.send(true);
                 return DeactivateReason::Stopped;
+            }
+            Envelope::Notify { .. } if !guard.holds() => {
+                metrics.record_mailbox_dropped();
+                return DeactivateReason::Relocated;
+            }
+            Envelope::Call { reply, .. } if !guard.holds() => {
+                let _ = reply.send(Err(ResidentCallError::Unavailable));
+                return DeactivateReason::Relocated;
             }
             Envelope::Notify { call } => {
                 let _ = run_call::<R>(resident, call, ctx, call_timeout).await;

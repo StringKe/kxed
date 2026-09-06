@@ -15,7 +15,7 @@ use kxed_fabric::NodeId;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::watch;
+use tokio::sync::{watch, Semaphore};
 
 mod active;
 pub(crate) mod inbound;
@@ -45,6 +45,10 @@ pub struct ResidentService {
     /// `begin_drain` 之后是否还接纳新的冷激活与新的接管握手；已激活实体不受
     /// 影响，它们要继续服务到 `drain` 真正开始停用为止。
     admitting: AtomicBool,
+    /// 入站 notify 派生的后台任务预算。`dispatch_notify` spawn 之后立刻归还传输
+    /// 层 credit，没有这道闸门时并发任务数只受对端发送速率约束。口径与进行中的
+    /// 接管握手 key 数一致，都取 `residents.capacity.instances`。
+    notify_tasks: Arc<Semaphore>,
 }
 
 impl Drop for ResidentService {
@@ -82,6 +86,7 @@ impl ResidentService {
         fabric: Option<FabricHandle>,
     ) -> Self {
         let table = ResidentTable::new(settings.capacity_instances, settings.capacity_id_bytes);
+        let notify_tasks = Arc::new(Semaphore::new(settings.capacity_instances));
         Self {
             settings,
             table: Arc::new(table),
@@ -92,6 +97,7 @@ impl ResidentService {
             fabric,
             closed: watch::channel(false).0,
             admitting: AtomicBool::new(true),
+            notify_tasks,
         }
     }
 
@@ -179,6 +185,24 @@ impl ResidentService {
         })
         .await
         .is_ok()
+    }
+
+    /// 强制取消全部在册 actor。同步返回，调用方随后必须 `join_actors` 才能声称
+    /// 收口：abort 只是请求取消，future 的析构发生在它下一次被 poll 的时候。
+    pub fn abort_actors(&self) {
+        self.table.abort_actors();
+    }
+
+    /// 在 `budget` 内等待全部 actor 与后台任务的 future 真正结束；返回 false 表示
+    /// 预算耗尽，此刻仍有 future 在跑。`drain()` 与 `wait_drained()` 只覆盖「实体
+    /// 自愿收尾完毕」，这条覆盖「框架自己持有的 task 都已析构」。
+    pub async fn join_actors(&self, budget: Duration) -> bool {
+        self.table.join_actors(budget).await
+    }
+
+    /// 入站 notify 后台任务的准入许可；拿不到就丢弃这一条，不排队也不无界 spawn。
+    pub(crate) fn notify_task_budget(&self) -> &Arc<Semaphore> {
+        &self.notify_tasks
     }
 
     /// 订阅放置视图变化。框架不保存实体清单，无法在获得归属时自动激活；业务用

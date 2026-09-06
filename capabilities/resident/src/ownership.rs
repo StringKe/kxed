@@ -2,7 +2,10 @@
 //! 行 loop 里当前 `handle` 之后，受 `deactivate_timeout` 约束超时即被 drop，
 //! 而 `activate` 里 `tokio::spawn` 出去的读循环根本不在这条路径上。
 
+use crate::placement::PlacementState;
+use std::sync::Arc;
 use tokio::sync::watch;
+use tokio::time::Instant;
 
 /// 业务侧的归属失效信号，从 [`crate::ResidentCtx::ownership`] 取得；翻真表示
 /// 本次激活已不再持有该实体的归属，业务必须立刻停止一切对外副作用。
@@ -48,6 +51,41 @@ impl OwnershipGuard {
     /// 仍然读到已失效。
     pub(crate) fn revoke(&self) {
         self.sender.send_replace(true);
+    }
+}
+
+/// 「本次激活现在是否还能执行业务回调」的热路径自检。`OwnershipToken` 只覆盖
+/// 有信号可达的让出（relocate、shutdown、sweep），冻结的进程收不到任何信号，
+/// 唯一还会自然变化的事实是租约，因此两者必须一起看。
+#[derive(Clone)]
+pub(crate) struct ActivationGuard {
+    token: OwnershipToken,
+    placement: Arc<PlacementState>,
+    /// 冷激活时刻的租约代次。租约失效后再续约会让 `valid()` 重新为真，但那已经
+    /// 是下一代归属：失效期间别的进程可能接管过，本次激活的内存状态作废。
+    lease_generation: u64,
+}
+
+impl ActivationGuard {
+    pub(crate) fn new(
+        token: OwnershipToken,
+        placement: Arc<PlacementState>,
+        lease_generation: u64,
+    ) -> Self {
+        Self {
+            token,
+            placement,
+            lease_generation,
+        }
+    }
+
+    /// 一次 watch borrow 加两次原子读，不重算 HRW：放置判定仍然只由
+    /// `route()`/`admit()` 做，这里只判断上一次判定是否已经作废。
+    pub(crate) fn holds(&self) -> bool {
+        !self.token.is_lost()
+            && self
+                .placement
+                .lease_held(self.lease_generation, Instant::now())
     }
 }
 

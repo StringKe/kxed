@@ -5,6 +5,7 @@ use super::*;
 use crate::ownership::OwnershipGuard;
 use crate::ResidentId;
 use std::collections::HashSet;
+use std::sync::OnceLock;
 use tokio::sync::{mpsc, Notify};
 
 struct Installed {
@@ -36,6 +37,7 @@ fn install(table: &ResidentTable, index: u16) -> Installed {
                     u64::from(index),
                     digest,
                     0,
+                    Arc::new(OnceLock::new()),
                     instance,
                     id_bytes,
                 )
@@ -235,6 +237,7 @@ fn a_rejecting_guard_neither_installs_a_slot_nor_moves_the_counter() {
             1,
             digest,
             0,
+            Arc::new(OnceLock::new()),
             instance,
             id_bytes,
         )
@@ -267,6 +270,7 @@ fn reinstall(table: &Arc<ResidentTable>, key: &ResidentKey, digest: &[u8; 16]) -
                     7,
                     slot_digest,
                     0,
+                    Arc::new(OnceLock::new()),
                     instance,
                     id_bytes,
                 )

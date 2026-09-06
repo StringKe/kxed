@@ -9,7 +9,9 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::task::AbortHandle;
 use tokio::time::Instant;
+use tokio_util::task::TaskTracker;
 
 /// `ResidentTable::wait_absent` 的轮询间隔；`accept_release` 用它在
 /// `release_timeout` 内等待一个 slot 真正完成停用。没有完成通知信道，
@@ -59,6 +61,10 @@ pub(crate) struct ResidentTable {
     /// limit 的 slot 永远不会被主动回收。
     sweep_round: AtomicU64,
     sweep_plan: parking_lot::Mutex<SweepPlan>,
+    /// actor、接管握手与 notify 转发的共同 join 点。它们不在 PluginManager 的
+    /// managed task 组里（每实体一条，逐个注册会把关停变成 O(n)），没有这个
+    /// tracker 就没有任何办法证明它们的 future 真的被析构过。
+    tracker: TaskTracker,
 }
 
 impl ResidentTable {
@@ -75,7 +81,40 @@ impl ResidentTable {
                 keys: Vec::new(),
                 cursor: 0,
             }),
+            tracker: TaskTracker::new(),
         }
+    }
+
+    /// actor 与后台任务的 spawn 入口；直接 `tokio::spawn` 出去的任务没有 join
+    /// 点，关停时只能被进程退出丢弃。
+    pub fn tracker(&self) -> &TaskTracker {
+        &self.tracker
+    }
+
+    /// 强制取消全部在册 actor；同步不 await，`abort` 之后才轮到有界 join。
+    /// 句柄先在读锁下收齐再统一 abort：abort 会唤醒 actor，让它在自己的 cleanup
+    /// guard 里回头拿同一把分片写锁，持锁 abort 就是自锁。
+    pub fn abort_actors(&self) {
+        let mut handles: Vec<AbortHandle> = Vec::new();
+        for shard in &self.shards {
+            for slot in shard.read().values() {
+                if let Some(handle) = slot.abort.get() {
+                    handles.push(handle.clone());
+                }
+            }
+        }
+        for handle in handles {
+            handle.abort();
+        }
+    }
+
+    /// 在 `budget` 内等待全部 actor 与后台任务的 future 真正结束。返回 false 表示
+    /// 预算耗尽，此时仍有 future 在跑，调用方必须如实报告而不是当作已收口。
+    pub async fn join_actors(&self, budget: Duration) -> bool {
+        self.tracker.close();
+        tokio::time::timeout(budget, self.tracker.wait())
+            .await
+            .is_ok()
     }
 
     /// 接管门控入口（设计 §5.2）：`route()` 在「placement 判定本机是 owner

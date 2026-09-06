@@ -7,8 +7,8 @@ use crate::placement::watch;
 use crate::service::{clear_active, install_active};
 use crate::{ResidentService, ResidentSettings};
 use kxed_core::plugin::{
-    Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain, PluginError,
-    PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
+    CleanupBarrier, Plugin, PluginBuild, PluginCapability, PluginDependencies, PluginDrain,
+    PluginError, PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
 };
 use kxed_fabric::FabricHandle;
 use std::sync::Arc;
@@ -18,6 +18,12 @@ use std::time::Duration;
 /// 余量按进程 drain 总预算切一成、下界 250ms：预算宽的部署给得起更长的调度抖动窗口，预算紧的部署也不会被这一段挤掉真正的收尾时间。上界仍由 `ctx.remaining()` 的全局 deadline 兜住。
 const DRAIN_GRACE_FRACTION: f32 = 0.1;
 const DRAIN_GRACE_FLOOR: Duration = Duration::from_millis(250);
+
+/// 强制取消之后 join 的预算，从同一个窗口里预留而不是额外追加：abort 只是请求
+/// 取消，future 要再被调度一次才会析构，没有这一段就只能报告「已 abort」而无法
+/// 证明业务状态真的被 drop 过。
+const ABORT_JOIN_FRACTION: f32 = 0.1;
+const ABORT_JOIN_FLOOR: Duration = Duration::from_millis(250);
 
 /// 其他 Plugin 用 `dependencies.require_capability::<ResidentCapability>()`
 /// 表达「需要 Resident 能力已经就绪」，不需要知道具体是哪个 Plugin 提供它。
@@ -62,6 +68,13 @@ impl Default for ResidentPlugin {
 impl Plugin for ResidentPlugin {
     fn dependencies(&self, dependencies: &mut PluginDependencies) {
         dependencies.provide_capability::<ResidentCapability>();
+    }
+
+    /// `shutdown` 要 abort 并 join 每实体一条的 actor task。外层超时丢掉这个
+    /// future 只会让 join 中途消失，业务状态重新变成「被进程退出丢弃」；hook
+    /// 自己按 `ctx.remaining()` 与 `ABORT_JOIN_FLOOR` 保持有界。
+    fn cleanup_barrier(&self) -> CleanupBarrier {
+        CleanupBarrier::Shutdown
     }
 
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
@@ -155,28 +168,70 @@ impl Plugin for ResidentPlugin {
             service.drain();
             // 屏障必须在这里等：actor 是每实体一条的裸 task，不在 managed task
             // 组里，drain 立刻返回等于把全部 `deactivate` 交给进程退出去丢弃。
+            // 自愿收尾的等待又不能吃光整个窗口：`drain` 与 `shutdown` 共用一个 deadline，等满之后 `remaining()` 归零，abort 就没有 join 的余地，强制取消退化成「发了信号但没人证明 future 真的析构过」。
+            let reserve = ctx.slice(ABORT_JOIN_FRACTION, ABORT_JOIN_FLOOR);
             let budget = self
                 .settings
                 .deactivate_timeout
                 .saturating_add(ctx.slice(DRAIN_GRACE_FRACTION, DRAIN_GRACE_FLOOR))
-                .min(ctx.remaining());
+                .min(ctx.remaining().saturating_sub(reserve));
             if !service.wait_drained(budget).await {
                 let remaining = service.active();
+                // 自愿收尾的预算用完了，剩下的只能强制取消：留着它们等进程退出
+                // 等于把业务状态的析构交给 `exit()`，`Drop` 一次都不会跑。
+                service.abort_actors();
+                let joined = service
+                    .join_actors(ctx.remaining().max(ABORT_JOIN_FLOOR))
+                    .await;
                 tracing::warn!(
                     remaining,
-                    "resident drain budget exhausted before every entity deactivated"
+                    joined,
+                    "resident drain budget exhausted; actors were aborted"
                 );
                 return Err(PluginError::message(format!(
-                    "resident drain budget exhausted with {remaining} active entities"
+                    "resident drain budget exhausted with {remaining} active entities \
+                     (aborted, joined={joined})"
                 )));
             }
             Ok(())
         })
     }
 
-    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
+    /// abort 排在任何 await 之前：先让全部 actor future 处于「下一次 poll 即析构」
+    /// 的状态，再有界 join。反过来做的话，join 会先等满预算才轮到 abort。
+    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
+            let service = self.service.clone();
+            if let Some(service) = &service {
+                service.drain();
+                service.abort_actors();
+            }
+            // 下界不是「无视 deadline」：`CleanupBarrier::Shutdown` 下没有外层超时
+            // 会丢弃这个 future，join 必须自己有界；abort 之后仍需要一次调度才能
+            // 让 future 走到析构，remaining 已经归零时给 0 等于白 abort。
+            let joined = match &service {
+                Some(service) => {
+                    let mut joined = service
+                        .join_actors(ctx.remaining().max(ABORT_JOIN_FLOOR))
+                        .await;
+                    // `close()` 不阻止后续 spawn：slot 已插入但 actor 还没进 tracker 的窄
+                    // 窗口里 join 会先看到空集合返回，active 不为零就说明还有漏网的 spawn。
+                    if joined && service.active() != 0 {
+                        service.abort_actors();
+                        joined = service
+                            .join_actors(ctx.remaining().max(ABORT_JOIN_FLOOR))
+                            .await;
+                    }
+                    joined
+                }
+                None => true,
+            };
             self.close();
+            if !joined {
+                return Err(PluginError::message(
+                    "resident shutdown budget exhausted before every actor task was joined",
+                ));
+            }
             Ok(())
         })
     }

@@ -29,6 +29,16 @@ fn settings() -> ResidentSettings {
     }
 }
 
+/// 默认窗口（4s）盖不住不经握手的下界（默认 4.6s），所有断言「跳过成立」的用例都要
+/// 一份窗口更宽的配置；握手路径的用例继续用 [`settings`]，它们不经过这条门限。
+fn skip_settings() -> ResidentSettings {
+    ResidentSettings {
+        placement_lease_ttl: Duration::from_secs(4),
+        placement_claim_grace: Duration::from_secs(1),
+        ..ResidentSettings::default()
+    }
+}
+
 #[test]
 fn a_view_that_only_contains_local_does_not_skip_the_probe_when_clustered() {
     let local = node(1);
@@ -84,7 +94,7 @@ fn skips_one_nanosecond_after_the_view_has_been_stable_long_enough() {
         now,
     );
     state.publish(view);
-    let settings = settings();
+    let settings = skip_settings();
     let boundary = now + settings.placement_lease_ttl + settings.placement_claim_grace;
 
     assert!(!can_skip_probe(
@@ -93,6 +103,44 @@ fn skips_one_nanosecond_after_the_view_has_been_stable_long_enough() {
         boundary - Duration::from_nanos(1)
     ));
     assert!(can_skip_probe(&state, &settings, boundary));
+}
+
+/// 「视图稳定一个 window」只能替代握手到「前任必然已被打成 degraded 并且这件事已经发布进视图」为止。
+/// window 短于 [`no_handshake_floor`] 时，一个 gossip 滞后但仍存活的前任还在发放归属，
+/// 它的冷激活与本机的跳过激活可以落在同一墙钟秒里；默认 4s 窗口正是这种情况。
+#[test]
+fn skip_probe_requires_window_to_cover_agreement_ttl() {
+    let local = node(1);
+    let now = Instant::now();
+    let state = PlacementState::clustered(local, now);
+    let view = PlacementView::build(
+        local,
+        &state.view(),
+        &[(local, 1), (node(2), 1)],
+        false,
+        now,
+        now,
+    );
+    state.publish(view);
+    let defaults = ResidentSettings::default();
+    assert_eq!(defaults.validate(), Ok(()));
+    assert_eq!(takeover_window(&defaults), Duration::from_secs(4));
+    assert!(takeover_window(&defaults) < no_handshake_floor(&defaults));
+
+    // 视图已经稳定了远超一个 window 的时间，默认配置仍然必须走握手。
+    assert!(!can_skip_probe(
+        &state,
+        &defaults,
+        now + Duration::from_secs(60)
+    ));
+    assert_eq!(state.metrics().snapshot().claim_skipped, 0);
+
+    // 同一份视图、同一个时刻，只是窗口从 4s 放宽到 5s，盖住了整条下界。
+    let wide = skip_settings();
+    assert_eq!(no_handshake_floor(&wide), Duration::from_millis(4600));
+    assert!(takeover_window(&wide) >= no_handshake_floor(&wide));
+    assert!(can_skip_probe(&state, &wide, now + Duration::from_secs(60)));
+    assert_eq!(state.metrics().snapshot().claim_skipped, 1);
 }
 
 #[test]
@@ -157,7 +205,7 @@ fn a_lease_lapse_restarts_the_takeover_window_even_if_the_view_never_changed() {
         t0,
     );
     state.publish(view);
-    let settings = settings();
+    let settings = skip_settings();
     let window = settings.placement_lease_ttl + settings.placement_claim_grace;
     state.refresh_lease(t0, settings.placement_lease_ttl);
     assert!(can_skip_probe(&state, &settings, t0 + window));
@@ -182,14 +230,14 @@ fn observing_a_peer_permanently_disables_the_single_process_shortcut() {
     let state = PlacementState::clustered(local, t0).single_process(true);
     let view = PlacementView::build(local, &state.view(), &[(local, 1)], false, t0, t0);
     state.publish(view);
-    assert!(can_skip_probe(&state, &settings(), t0));
+    assert!(can_skip_probe(&state, &skip_settings(), t0));
 
     // seeds 为空的进程也可能被对端当作 seed 主动 gossip 进来；此后「按定义
     // 没有前任」不再成立，零 RTT 短路必须永久关闭。
     state.observe_cluster_peers();
-    assert!(!can_skip_probe(&state, &settings(), t0));
-    let window = settings().placement_lease_ttl + settings().placement_claim_grace;
-    assert!(can_skip_probe(&state, &settings(), t0 + window));
+    assert!(!can_skip_probe(&state, &skip_settings(), t0));
+    let window = skip_settings().placement_lease_ttl + skip_settings().placement_claim_grace;
+    assert!(can_skip_probe(&state, &skip_settings(), t0 + window));
 }
 
 #[test]

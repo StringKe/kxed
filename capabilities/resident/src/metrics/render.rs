@@ -9,7 +9,7 @@ use crate::DeactivateReason;
 use std::fmt::Write as _;
 use std::sync::atomic::Ordering;
 
-const ACTIVATE_OUTCOMES: [&str; 4] = ["ok", "business", "panic", "timeout"];
+const ACTIVATE_OUTCOMES: [&str; 5] = ["ok", "business", "panic", "timeout", "interrupted"];
 const ACTIVATE_REJECT_REASONS: [&str; 3] = ["capacity", "degraded", "stale"];
 const DEACTIVATE_REASONS: [&str; 5] = ["idle", "relocated", "stopped", "shutdown", "superseded"];
 const CALL_OUTCOMES: [&str; 13] = [
@@ -28,13 +28,14 @@ const CALL_OUTCOMES: [&str; 13] = [
     "interrupted",
 ];
 const MAILBOX_REJECT_REASONS: [&str; 2] = ["full", "closed"];
-const NOTIFY_DROP_REASONS: [&str; 7] = [
+const NOTIFY_DROP_REASONS: [&str; 8] = [
     "relocated",
     "unavailable",
     "codec",
     "unregistered",
     "mailbox",
     "forward_failed",
+    "capacity",
     "bootstrapping",
 ];
 const RELEASE_OUTCOMES: [&str; 4] = ["released", "retained", "absent", "busy"];
@@ -157,6 +158,7 @@ pub(super) fn activate_index(outcome: ActivateOutcome) -> usize {
         ActivateOutcome::Business => 1,
         ActivateOutcome::Panic => 2,
         ActivateOutcome::Timeout => 3,
+        ActivateOutcome::Interrupted => 4,
     }
 }
 
@@ -204,7 +206,8 @@ pub(super) fn notify_drop_index(reason: NotifyDropReason) -> usize {
         NotifyDropReason::Unregistered => 3,
         NotifyDropReason::Mailbox => 4,
         NotifyDropReason::ForwardFailed => 5,
-        NotifyDropReason::Bootstrapping => 6,
+        NotifyDropReason::Capacity => 6,
+        NotifyDropReason::Bootstrapping => 7,
     }
 }
 

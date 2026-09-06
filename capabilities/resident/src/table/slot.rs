@@ -5,8 +5,9 @@ use crate::ownership::OwnershipGuard;
 use crate::ResidentId;
 use std::any::Any;
 use std::sync::atomic::AtomicU64;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit};
+use tokio::task::AbortHandle;
 
 /// 表内定位一个实体的复合键；`kind` 来自 `Resident::KIND`，与业务 id 一起
 /// 区分同一进程里挂载的不同 Resident 类型。
@@ -31,6 +32,10 @@ pub(crate) struct ResidentSlot {
     pub fence: u64,
     pub key_digest: [u8; 16],
     pub verified_epoch: Arc<AtomicU64>,
+    /// actor task 的取消句柄。预算耗尽时 drain/shutdown 必须真的取消 future 并
+    /// join，否则业务状态是被进程退出丢弃而不是析构；`OnceLock` 是因为 slot 要
+    /// 先提交、释放分片锁之后才 spawn，句柄只能在那之后回填。
+    pub abort: Arc<OnceLock<AbortHandle>>,
     _instance: OwnedSemaphorePermit,
     _id_bytes: OwnedSemaphorePermit,
 }
@@ -45,6 +50,7 @@ impl ResidentSlot {
         fence: u64,
         key_digest: [u8; 16],
         verified_epoch: u64,
+        abort: Arc<OnceLock<AbortHandle>>,
         instance: OwnedSemaphorePermit,
         id_bytes: OwnedSemaphorePermit,
     ) -> Self {
@@ -56,6 +62,7 @@ impl ResidentSlot {
             fence,
             key_digest,
             verified_epoch: Arc::new(AtomicU64::new(verified_epoch)),
+            abort,
             _instance: instance,
             _id_bytes: id_bytes,
         }

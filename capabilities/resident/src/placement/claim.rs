@@ -8,7 +8,10 @@ use crate::settings::ResidentSettings;
 use crate::table::{ClaimStamp, ResidentKey, ResidentTable};
 use crate::wire::{self, ResidentReleaseFrame, ResidentReleaseOutcome, ResidentReleaseReply};
 use futures_util::StreamExt;
-use kxed_fabric::{AskErr, Dest, FabricHandle, NodeId, KIND_RESIDENT_RELEASE};
+use kxed_fabric::{
+    AskErr, Dest, FabricHandle, NodeId, KIND_RESIDENT_RELEASE, PLACEMENT_PROBE_INTERVAL,
+    PLACEMENT_PROBE_TTL,
+};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -28,6 +31,13 @@ pub(crate) fn takeover_window(settings: &ResidentSettings) -> Duration {
     (settings.placement_lease_ttl + settings.placement_claim_grace).max(FENCE_SECOND)
 }
 
+/// 不经握手直接激活所需的最短稳定时长。一个 gossip 滞后但仍存活的前任最迟在「最后一次探针 + `PLACEMENT_PROBE_TTL`」
+/// 才被打成 degraded，那次探针本身能晚到一个 `PLACEMENT_PROBE_INTERVAL`，degraded 还要等下一次 lease tick 才发布进视图，
+/// 而 `locate_new` 读的是已发布视图；末尾的 [`FENCE_SECOND`] 保证两边的冷激活不共用同一个 fence 秒基数。
+fn no_handshake_floor(settings: &ResidentSettings) -> Duration {
+    PLACEMENT_PROBE_TTL + PLACEMENT_PROBE_INTERVAL + settings.placement_lease_tick + FENCE_SECOND
+}
+
 /// 当前放置代次；`Cleared` 结论只在同一份 `(epoch, lease_generation)` 下有效。
 fn stamp_of(placement: &PlacementState) -> ClaimStamp {
     ClaimStamp {
@@ -37,21 +47,29 @@ fn stamp_of(placement: &PlacementState) -> ClaimStamp {
 }
 
 /// 步骤 1：是否可以跳过探测直接激活。只有两种情况：`fabric.seeds` 为空的单进程部署按定义没有前任；
-/// 或者视图与本进程都已稳定超过一个 takeover window，任何前任的租约必然已经过期。
+/// 或者视图与本进程都已稳定超过 [`no_handshake_floor`]，任何前任都必然已经停止发放归属。
 /// 「当前视图只有本机」不是理由：刚 join、gossip 尚未收敛的进程也只看得见自己。
 pub(crate) fn can_skip_probe(
     placement: &PlacementState,
     settings: &ResidentSettings,
     now: Instant,
 ) -> bool {
+    if placement.is_single_process() {
+        placement.metrics().record_claim(ClaimOutcome::Skipped);
+        return true;
+    }
+    let window = takeover_window(settings);
+    // 窗口盖不住这条下界时一律走握手：滞后前任的冷激活与本机的跳过激活会落在同一墙钟秒，两边 `fence.next()` 的秒基数相等，存储 CAS 分不出先后。
+    if window < no_handshake_floor(settings) {
+        return false;
+    }
     let view = placement.view();
     let stable_since = view.since().max(placement.ready_at());
-    let stable_enough = now >= stable_since + takeover_window(settings);
-    let skip = placement.is_single_process() || stable_enough;
-    if skip {
+    let stable_enough = now >= stable_since + window;
+    if stable_enough {
         placement.metrics().record_claim(ClaimOutcome::Skipped);
     }
-    skip
+    stable_enough
 }
 
 /// 步骤 2：前任全集 = 当前候选集去掉本机，并上一个 takeover window 内离开的节点。

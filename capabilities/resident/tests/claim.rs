@@ -143,13 +143,14 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
     }
 }
 
-/// takeover window（`lease_ttl + claim_grace`）压到 1.3s：既给真实网络往返留出
-/// 充裕时间，又让「视图稳定后零 RTT 激活」能在测试里等到。
+/// takeover window（`lease_ttl + claim_grace`）取 5s：跳过握手的路径要求窗口盖得住
+/// 探针 TTL 3s、一个推送间隔 0.1s、lease_tick 0.05s 与一个 fence 秒（合计 4.15s），
+/// 更短的窗口一律走握手，「视图稳定后零 RTT 激活」那一步就永远等不到。
 fn probe_settings() -> ResidentSettings {
     ResidentSettings {
         placement_lease_tick: Duration::from_millis(50),
-        placement_lease_ttl: Duration::from_secs(1),
-        placement_claim_grace: Duration::from_millis(300),
+        placement_lease_ttl: Duration::from_secs(4),
+        placement_claim_grace: Duration::from_secs(1),
         placement_release_timeout: Duration::from_millis(300),
         call_timeout: Duration::from_secs(3),
         ..ResidentSettings::default()
@@ -266,7 +267,8 @@ async fn claim_gate_covers_absent_retained_and_skip_over_a_real_wire_path() {
     assert!(snapshot.claim_retained >= 2);
     assert!(snapshot.claim_released >= 1);
 
-    // 步骤 3：视图稳定超过一个 takeover window 后，冷激活零 RTT 直接放行。
+    // 步骤 3：窗口（5s）盖住不经握手的下界（探针 TTL 3s + 推送间隔 0.1s + lease tick
+    // 0.05s + fence 秒 1s），视图又稳定了一整个窗口，冷激活零 RTT 直接放行。
     tokio::time::sleep(settings.placement_lease_ttl + settings.placement_claim_grace).await;
     let stable_id = id_favoring(
         owner_fabric.local_id(),

@@ -6,14 +6,19 @@ use crate::DeactivateReason;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod render;
+mod snapshot;
 
-/// activate 的四条真实出口：成功、业务错误、handler panic、超时。
+pub use snapshot::ResidentMetricsSnapshot;
+
+/// activate 的五条真实出口。`Interrupted` 是「还没返回就收到让出或关停」，与
+/// `Timeout` 分开：超时说明业务回调自己卡住，中断说明归属或进程先走了。
 #[derive(Clone, Copy)]
 pub(crate) enum ActivateOutcome {
     Ok,
     Business,
     Panic,
     Timeout,
+    Interrupted,
 }
 
 /// 冷激活准入被拒绝的原因；`not_registered`（wire 分发校验）与
@@ -86,6 +91,10 @@ pub enum NotifyDropReason {
     Unregistered,
     Mailbox,
     ForwardFailed,
+    /// 派生任务预算已满。转发与等 primed 都要占一条后台任务，而 `dispatch_notify`
+    /// spawn 之后立刻归还传输层 credit：没有这条计数，无界 spawn 与正常转发在
+    /// 指标上完全一样。
+    Capacity,
     /// 放置视图还没算过第一次，等满有界窗口后仍无法判定归属。与
     /// `Unavailable`（已知没有可用 owner）分开计数，否则运维分不清
     /// 「集群还没准备好」和「确实没有 owner」。
@@ -103,7 +112,7 @@ pub(crate) enum ReleaseOutcome {
 
 #[derive(Default)]
 pub(crate) struct ResidentMetrics {
-    activate: [AtomicU64; 4],
+    activate: [AtomicU64; 5],
     activate_reject: [AtomicU64; 3],
     deactivate: [AtomicU64; 5],
     deactivate_forced: AtomicU64,
@@ -112,7 +121,7 @@ pub(crate) struct ResidentMetrics {
     mailbox_reject: [AtomicU64; 2],
     mailbox_dropped: AtomicU64,
     notify_forwarded: AtomicU64,
-    notify_dropped: [AtomicU64; 7],
+    notify_dropped: [AtomicU64; 8],
     superseded: AtomicU64,
     redirect: AtomicU64,
     release: [AtomicU64; 4],
@@ -204,137 +213,4 @@ impl ResidentMetrics {
     pub fn record_release(&self, outcome: ReleaseOutcome) {
         self.release[render::release_index(outcome)].fetch_add(1, Ordering::Relaxed);
     }
-
-    pub fn snapshot(&self, active: usize, instances_limit: usize) -> ResidentMetricsSnapshot {
-        ResidentMetricsSnapshot {
-            active,
-            instances_limit,
-            activate_ok: self.activate[render::activate_index(ActivateOutcome::Ok)]
-                .load(Ordering::Relaxed),
-            activate_business: self.activate[render::activate_index(ActivateOutcome::Business)]
-                .load(Ordering::Relaxed),
-            activate_panic: self.activate[render::activate_index(ActivateOutcome::Panic)]
-                .load(Ordering::Relaxed),
-            activate_timeout: self.activate[render::activate_index(ActivateOutcome::Timeout)]
-                .load(Ordering::Relaxed),
-            activate_reject_capacity: self.activate_reject
-                [render::activate_reject_index(ActivateRejectReason::Capacity)]
-            .load(Ordering::Relaxed),
-            activate_reject_degraded: self.activate_reject
-                [render::activate_reject_index(ActivateRejectReason::Degraded)]
-            .load(Ordering::Relaxed),
-            activate_reject_stale: self.activate_reject
-                [render::activate_reject_index(ActivateRejectReason::Stale)]
-            .load(Ordering::Relaxed),
-            deactivate_idle: self.deactivate[render::deactivate_index(DeactivateReason::Idle)]
-                .load(Ordering::Relaxed),
-            deactivate_relocated: self.deactivate
-                [render::deactivate_index(DeactivateReason::Relocated)]
-            .load(Ordering::Relaxed),
-            deactivate_stopped: self.deactivate
-                [render::deactivate_index(DeactivateReason::Stopped)]
-            .load(Ordering::Relaxed),
-            deactivate_shutdown: self.deactivate
-                [render::deactivate_index(DeactivateReason::Shutdown)]
-            .load(Ordering::Relaxed),
-            deactivate_superseded: self.deactivate
-                [render::deactivate_index(DeactivateReason::Superseded)]
-            .load(Ordering::Relaxed),
-            deactivate_forced: self.deactivate_forced.load(Ordering::Relaxed),
-            deactivate_panic: self.deactivate_panic.load(Ordering::Relaxed),
-            call_ok: self.call[render::call_index(CallOutcome::Ok)].load(Ordering::Relaxed),
-            call_unavailable: self.call[render::call_index(CallOutcome::Unavailable)]
-                .load(Ordering::Relaxed),
-            call_busy: self.call[render::call_index(CallOutcome::Busy)].load(Ordering::Relaxed),
-            call_too_large: self.call[render::call_index(CallOutcome::TooLarge)]
-                .load(Ordering::Relaxed),
-            call_superseded: self.call[render::call_index(CallOutcome::Superseded)]
-                .load(Ordering::Relaxed),
-            call_panic: self.call[render::call_index(CallOutcome::Panic)].load(Ordering::Relaxed),
-            call_interrupted: self.call[render::call_index(CallOutcome::Interrupted)]
-                .load(Ordering::Relaxed),
-            call_not_registered: self.call[render::call_index(CallOutcome::NotRegistered)]
-                .load(Ordering::Relaxed),
-            mailbox_reject_full: self.mailbox_reject
-                [render::mailbox_reject_index(MailboxRejectReason::Full)]
-            .load(Ordering::Relaxed),
-            mailbox_dropped: self.mailbox_dropped.load(Ordering::Relaxed),
-            notify_forwarded: self.notify_forwarded.load(Ordering::Relaxed),
-            notify_dropped_relocated: self.notify_dropped
-                [render::notify_drop_index(NotifyDropReason::Relocated)]
-            .load(Ordering::Relaxed),
-            notify_dropped_forward_failed: self.notify_dropped
-                [render::notify_drop_index(NotifyDropReason::ForwardFailed)]
-            .load(Ordering::Relaxed),
-            notify_dropped_bootstrapping: self.notify_dropped
-                [render::notify_drop_index(NotifyDropReason::Bootstrapping)]
-            .load(Ordering::Relaxed),
-            notify_dropped_total: self
-                .notify_dropped
-                .iter()
-                .map(|slot| slot.load(Ordering::Relaxed))
-                .sum(),
-            superseded_total: self.superseded.load(Ordering::Relaxed),
-            redirect_total: self.redirect.load(Ordering::Relaxed),
-            release_released: self.release[render::release_index(ReleaseOutcome::Released)]
-                .load(Ordering::Relaxed),
-            release_retained: self.release[render::release_index(ReleaseOutcome::Retained)]
-                .load(Ordering::Relaxed),
-            release_absent: self.release[render::release_index(ReleaseOutcome::Absent)]
-                .load(Ordering::Relaxed),
-            release_busy: self.release[render::release_index(ReleaseOutcome::Busy)]
-                .load(Ordering::Relaxed),
-            call_from_event_total: self.call_from_event.load(Ordering::Relaxed),
-            call_retried_total: self.call_retried.load(Ordering::Relaxed),
-            tick_total: self.tick.load(Ordering::Relaxed),
-            tick_error_total: self.tick_error.load(Ordering::Relaxed),
-        }
-    }
-}
-
-/// 供测试与 host 做值断言的指标快照；字段是 `render_metrics()` 文本里同一
-/// 份原子计数的类型化视图，不是另一份影子状态。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ResidentMetricsSnapshot {
-    pub active: usize,
-    pub instances_limit: usize,
-    pub activate_ok: u64,
-    pub activate_business: u64,
-    pub activate_panic: u64,
-    pub activate_timeout: u64,
-    pub activate_reject_capacity: u64,
-    pub activate_reject_degraded: u64,
-    pub activate_reject_stale: u64,
-    pub deactivate_idle: u64,
-    pub deactivate_relocated: u64,
-    pub deactivate_stopped: u64,
-    pub deactivate_shutdown: u64,
-    pub deactivate_superseded: u64,
-    pub deactivate_forced: u64,
-    pub deactivate_panic: u64,
-    pub call_ok: u64,
-    pub call_unavailable: u64,
-    pub call_busy: u64,
-    pub call_too_large: u64,
-    pub call_superseded: u64,
-    pub call_panic: u64,
-    pub call_interrupted: u64,
-    pub call_not_registered: u64,
-    pub mailbox_reject_full: u64,
-    pub mailbox_dropped: u64,
-    pub notify_forwarded: u64,
-    pub notify_dropped_relocated: u64,
-    pub notify_dropped_forward_failed: u64,
-    pub notify_dropped_bootstrapping: u64,
-    pub notify_dropped_total: u64,
-    pub superseded_total: u64,
-    pub redirect_total: u64,
-    pub release_released: u64,
-    pub release_retained: u64,
-    pub release_absent: u64,
-    pub release_busy: u64,
-    pub call_from_event_total: u64,
-    pub call_retried_total: u64,
-    pub tick_total: u64,
-    pub tick_error_total: u64,
 }

@@ -8,7 +8,7 @@ use crate::table::{ResidentKey, ResidentSlot};
 use crate::ResidentId;
 use kxed_fabric::{AskHandlerError, Envelope, MailboxHandler, NodeId};
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use tokio::sync::{mpsc, Notify};
 
 const LIMIT: usize = 3;
@@ -40,6 +40,7 @@ fn install(table: &ResidentTable, index: u16) -> Arc<Notify> {
                     u64::from(index),
                     digest,
                     0,
+                    Arc::new(OnceLock::new()),
                     instance,
                     id_bytes,
                 )

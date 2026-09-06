@@ -8,7 +8,12 @@ use crate::metrics::NotifyDropReason;
 use crate::wire::{self, ResidentCallFrame, MAX_PAYLOAD};
 use bytes::Bytes;
 use kxed_fabric::{Dest, NodeId, Reject, KIND_RESIDENT_NOTIFY};
+use std::future::Future;
 use std::sync::Arc;
+use tokio::sync::OwnedSemaphorePermit;
+
+#[cfg(test)]
+mod tests;
 
 /// [`super::accept_notify`] 的结果：投递成功、当前视图认为 owner 是别人、放置
 /// 面还没算过第一次，或已经确定丢弃。`pub` 只为满足 `ErasedResident` 的可见性
@@ -43,8 +48,7 @@ pub fn dispatch_notify(service: Arc<ResidentService>, payload: Bytes) -> Result<
     if matches!(outcome, NotifyOutcome::Bootstrapping) {
         // 「还不知道自己是不是 owner」不是终局失败：ack 已经发出，等一个有界
         // 窗口再判定一次远比立刻丢弃正确，等待只能放进独立任务。
-        spawn_after_priming(service, entry, frame, forwarded, hops);
-        return Ok(());
+        return spawn_after_priming(&service, entry, frame, forwarded, hops);
     }
     settle(&service, outcome, hops, forwarded)
 }
@@ -71,29 +75,36 @@ fn settle(
 /// 放置面还没算过第一次时的重判：在 `call_timeout` 内等 `primed`，然后原样重
 /// 走一次判定。这条路径不再占用调用方的连接，等待窗口因此可以取整个调用超时。
 fn spawn_after_priming(
-    service: Arc<ResidentService>,
+    service: &Arc<ResidentService>,
     entry: &'static RegisteredResident,
     frame: ResidentCallFrame,
     forwarded: ResidentCallFrame,
     hops: u8,
-) {
+) -> Result<(), Reject> {
     let deadline = tokio::time::Instant::now() + service.settings().call_timeout;
     let mut closed = service.closed_signal();
     let placement = service.placement();
-    tokio::spawn(async move {
+    let owned = service.clone();
+    let spawned = spawn_bounded(service, move |permit| async move {
+        let _permit = permit;
         let primed = tokio::select! {
             _ = closed.wait_for(|closed| *closed) => false,
             primed = placement.wait_primed(deadline) => primed,
         };
         if !primed {
-            service
+            owned
                 .metrics()
                 .record_notify_dropped(NotifyDropReason::Bootstrapping);
             return;
         }
-        let outcome = entry.erased.notify(service.clone(), frame.id, frame.call);
-        let _ = settle(&service, outcome, hops, forwarded);
+        let outcome = entry.erased.notify(owned.clone(), frame.id, frame.call);
+        let _ = settle(&owned, outcome, hops, forwarded);
     });
+    if spawned {
+        Ok(())
+    } else {
+        drop(service, NotifyDropReason::Capacity)
+    }
 }
 
 fn forward(
@@ -109,29 +120,53 @@ fn forward(
     };
     let deadline = service.settings().call_timeout;
     let mut closed = service.closed_signal();
-    let service = service.clone();
-    tokio::spawn(async move {
+    let owned = service.clone();
+    let spawned = spawn_bounded(service, move |permit| async move {
         // 转发任务不在 managed task 组里，drain 之后必须自己停下，否则它还能
         // 在 shutdown 之后触达 Fabric 与已经清空的 AppState。
+        let _permit = permit;
         let forward = fabric.tell_acked(Dest::Node(owner), KIND_RESIDENT_NOTIFY, payload, deadline);
         let outcome = tokio::select! {
             _ = closed.wait_for(|closed| *closed) => Err(()),
             result = forward => result.map_err(|_| ()),
         };
         match outcome {
-            Ok(()) => service.metrics().record_notify_forwarded(),
-            Err(()) => service
+            Ok(()) => owned.metrics().record_notify_forwarded(),
+            Err(()) => owned
                 .metrics()
                 .record_notify_dropped(NotifyDropReason::ForwardFailed),
         }
     });
-    Ok(())
+    if spawned {
+        Ok(())
+    } else {
+        drop(service, NotifyDropReason::Capacity)
+    }
+}
+
+/// notify 派生任务的唯一 spawn 点：`dispatch_notify` spawn 之后立刻归还传输层
+/// credit，任务数因此只受入站速率约束。许可随任务持有到结束，拿不到就丢弃这一
+/// 条——排队等许可会把「至多一次投递」变成一个无界的隐性队列。
+fn spawn_bounded<F>(
+    service: &Arc<ResidentService>,
+    task: impl FnOnce(OwnedSemaphorePermit) -> F,
+) -> bool
+where
+    F: Future<Output = ()> + Send + 'static,
+{
+    let Ok(permit) = service.notify_task_budget().clone().try_acquire_owned() else {
+        return false;
+    };
+    service.table().tracker().spawn(task(permit));
+    true
 }
 
 fn drop(service: &ResidentService, reason: NotifyDropReason) -> Result<(), Reject> {
     service.metrics().record_notify_dropped(reason);
     Err(match reason {
-        NotifyDropReason::Mailbox => Reject::Busy,
+        // 两条都是本机容量拒绝而不是路由结论：发送方据此退避重发，而不是重新
+        // 找 owner。
+        NotifyDropReason::Mailbox | NotifyDropReason::Capacity => Reject::Busy,
         _ => Reject::NoRoute,
     })
 }

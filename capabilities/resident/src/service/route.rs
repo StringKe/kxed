@@ -7,14 +7,14 @@ use crate::actor::{self, ActorArgs};
 use crate::contract::effective_idle_timeout;
 use crate::error::ResidentError;
 use crate::metrics::ActivateRejectReason;
-use crate::ownership::OwnershipGuard;
+use crate::ownership::{ActivationGuard, OwnershipGuard};
 use crate::placement::{claim, Locate};
 use crate::table::{
     ClaimAdmission, ClaimStamp, ResidentHandle, ResidentKey, ResidentSlot, ResidentTable,
 };
 use crate::{Resident, ResidentId};
 use kxed_fabric::NodeId;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use tokio::sync::{mpsc, Notify};
 
 /// `route::<R>` 的判定结果：本机是 owner 时直接给出可投递的句柄，否则给出
@@ -108,6 +108,7 @@ impl ResidentService {
         let shutdown = Arc::new(Notify::new());
         let relocate = Arc::new(Notify::new());
         let ownership = Arc::new(OwnershipGuard::new());
+        let abort = Arc::new(OnceLock::new());
         let args = ActorArgs {
             id: id.clone(),
             fence,
@@ -115,6 +116,10 @@ impl ResidentService {
             shutdown: shutdown.clone(),
             relocate: relocate.clone(),
             ownership: ownership.clone(),
+            // 谓词绑定本次冷激活的租约代次：这一代结束之后本机再拿到的归属是新
+            // 一次激活，不能让上一代的 actor 继续用陈旧内存状态服务。
+            guard: ActivationGuard::new(ownership.token(), self.placement.clone(), generation),
+            abort: abort.clone(),
             activate_timeout: self.settings.activate_timeout,
             call_timeout: self.settings.call_timeout,
             deactivate_timeout: self.settings.deactivate_timeout,
@@ -149,6 +154,7 @@ impl ResidentService {
                     fence,
                     digest,
                     verified_epoch,
+                    abort,
                     instance,
                     id_bytes,
                 )
@@ -218,10 +224,10 @@ impl ResidentService {
         let fence = self.fence.clone();
         let settings = self.settings.clone();
         let mut closed = self.closed_signal();
-        tokio::spawn(async move {
-            // 握手任务不在 managed task 组里（每实体一条，逐个 join 会把关停变
+        self.table.tracker().spawn(async move {
+            // 握手任务不在 managed task 组里（每实体一条，逐个注册会把关停变
             // 成 O(n)），改由 drain 信号取消：取消时必须撤掉自己的 InFlight，
-            // 否则这个 key 留下一条永不消费的死条目。
+            // 否则这个 key 留下一条永不消费的死条目。join 点是表的 tracker。
             tokio::select! {
                 _ = closed.wait_for(|closed| *closed) => table.claim_abandon(&key, round),
                 () = claim::run_handshake(fabric, placement, table.clone(), fence, key.clone(), settings, round) => {}

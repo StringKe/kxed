@@ -215,6 +215,15 @@ impl PlacementState {
         self.primed.load(Ordering::Acquire)
     }
 
+    /// 某一代次的激活是否仍被租约覆盖（[`crate::ownership::ActivationGuard`] 的
+    /// 热路径自检）。代次不匹配表示租约中途失效过，本次激活的内存状态已作废：
+    /// 失效窗口里别的进程可能已经接管，续约让 `valid()` 复真也不能翻案。
+    pub(crate) fn lease_held(&self, generation: u64, now: Instant) -> bool {
+        !self.clustering_enabled
+            || (self.lease.valid(now)
+                && self.lease_generation.load(Ordering::Acquire) == generation)
+    }
+
     /// 租约曾经有效、现在已过期：失效期间其他进程可能已经接管本机的实体，
     /// watch loop 据此在重新续约前先把全部已激活实体标记 Relocated。
     pub(crate) fn lease_lapsed(&self, now: Instant) -> bool {
