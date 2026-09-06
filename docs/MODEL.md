@@ -182,7 +182,7 @@ Task definition 使用稳定 type identity 和显式 versioned payload schema。
 
 非空 idempotency key 以 `(declaration identity, key)` 为 scope。retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，不创建第二个 Task；内容不同返回 `IdempotencyConflict`。linked cancellation 的 fingerprint 只区分有或无，不比较进程内 token identity；首次 fresh admission 的 token 是该 Task 的唯一 canonical linkage，重复提交不会替换或合并 token。已经 cancelled 的 token 仍先于 payload encode 和 dedupe lookup同步拒绝。框架不因 unknown completion 自动 retry；内存 dedupe 的作用域是提交进程加 result TTL，不跨进程去重，因此 N>1 下同一个 key 在两个进程上分别提交会各自创建一个 Task，两个 handler 都会执行。跨进程、跨重启或跨分区的幂等由业务 durable outbox 与条件写负责。
 
-`TaskService::lookup::<T>(TaskId) -> Result<TaskHandle<T>, TaskLookupError>` 是唯一公开 Task lookup。它校验 declaration identity、result type identity 和 schema version；错误类型返回 `TypeMismatch`，不存在或 retention 已清理返回 `NotFound`。Cron 使用 `lookup_schedule::<T>(CronScheduleId)`；`CronHandle<T>::occurrences(cursor, limit)` 只返回 retained window 内、数量受全局 maximum 限制的 typed occurrence 和 handle。`TaskHandle<T>::result()` 返回 `Result<Arc<TaskOutcome<T>>, ResultReadError>`，多个 waiter O(1) clone 同一个 outcome allocation。公开 terminal outcome 与 status 只使用 `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded` 和 `Lost`；`ResultReadError::ResultExpired` 只表示读取时 retention 已清理，不是 Task status、outcome 或 failure。
+`TaskService::lookup::<T>(TaskId).await -> Result<TaskHandle<T>, TaskLookupError>` 是唯一公开 Task lookup，在 coordinator 与非 coordinator 进程上写法相同。它校验 declaration identity、result type identity 和 schema version；错误类型返回 `TypeMismatch`，不存在或 retention 已清理返回 `NotFound`，成员未给出结论返回 `OwnerUnavailable`。Cron 使用 `lookup_schedule::<T>(CronScheduleId)`；`CronHandle<T>::occurrences(cursor, limit)` 只返回 retained window 内、数量受全局 maximum 限制的 typed occurrence 和 handle。`TaskHandle<T>::result()` 返回 `Result<Arc<TaskOutcome<T>>, ResultReadError>`，多个 waiter O(1) clone 同一个 outcome allocation。公开 terminal outcome 与 status 只使用 `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded` 和 `Lost`；`ResultReadError::ResultExpired` 只表示读取时 retention 已清理，不是 Task status、outcome 或 failure。
 
 admission 在返回 handle 前预留 input item/精确 bytes、coordinator、idempotency ledger、result item 和声明的最大 result bytes ownership。pending result lease 不参加 TTL eviction，TTL 只从 terminal publish 开始；实际 outcome encode 后 reservation 缩减为精确 bytes。completion 因而不等待 result capacity，runner 不会持有 execution permit 与 result store 互相等待。Map/MapReduce child outcome 另由 graph pin 保留到 summary 或 reducer 消费完成，public result TTL 不能提前淘汰最后一个 child result。
 
@@ -199,7 +199,7 @@ admitted -> scheduled -> queued -> running
 
 Now 跳过等待时间但不绕过 admission。过去或等于当前时刻的 At 等价于 Now；`After(Duration::ZERO)` 是 `InvalidTrigger`，在 encode 和 TaskId 分配前同步拒绝。其他 At 与 After 到期时把同一 payload `Bytes` 移入 ready queue，不重新序列化。
 
-`CronSchedule::parse` 只接受 UTC 5、6 或 7 field expression：5 field 前置 seconds `0` 并追加 year `*`，6 field 追加 year `*`，7 field 原样规范化；TZ prefix、命名 timezone 和 local-time 解释全部拒绝。每个 UTC scheduled instant 至多产生一个 `CronOccurrenceId { schedule_id, scheduled_unix_millis, sequence: 0 }`，accepted occurrence 恰好创建一个 root TaskId。最多 1024 个 active schedule 和 1024 个 accepted occurrence；每 schedule Seen window 最多 8 项，单轮 scan、catch-up 和 transfer 各最多 32 项。schedule cancel 只阻止 future occurrence，不取消已 accepted Task。整个执行面停止期间错过的内存 occurrence 不回放，要求持久补偿的业务使用数据库或 outbox。
+`CronSchedule::parse` 只接受 UTC 5、6 或 7 field expression：5 field 前置 seconds `0` 并追加 year `*`，6 field 追加 year `*`，7 field 原样规范化；TZ prefix、命名 timezone 和 local-time 解释全部拒绝。每个 UTC scheduled instant 至多产生一个 `CronOccurrenceId { schedule_id, scheduled_unix_millis, sequence: 0 }`，accepted occurrence 恰好创建一个 root TaskId。最多 1024 个 active schedule 和 1024 个 accepted occurrence；每 schedule Seen window 最多 8 项，单轮 scan、catch-up 和 transfer 各最多 32 项。schedule cancel 只阻止 future occurrence，不取消已 accepted Task；它是「本机立即停止 + 集群最终确认」而不是原子操作，只有 `Ok` 代表全部 scheduling 成员确认，`CronControlError::Unavailable` 表示本机已停、集群未定，重试幂等。同内容重建的 schedule 复用同一个 `CronScheduleId` 但取得新的 incarnation，旧 handle 与迟到的旧代次消息不影响新一代。进程停摆（SIGSTOP、宿主挂起）超过 `tasks.cron.resume_fence` 后恢复时，本机 schedule 先失效、向对端确认后才恢复触发。整个执行面停止期间错过的内存 occurrence 不回放，停摆期间积压的 occurrence 也不补跑，要求持久补偿的业务使用数据库或 outbox。
 
 ### 6.3 Map
 
@@ -219,7 +219,7 @@ MapReduce 的 deadline 覆盖 map、child、ordered wait 和 reduce 全流程。
 
 Task runtime 从 Fabric 的有界 capability snapshot 选择 accepting executor，业务不能指定进程。选择只读取 lock-free snapshot 和 queue load，不在每次提交扫描、复制或排序全部成员。local 和 remote 路径都复用 admission 已经生成的 payload `Bytes`；remote 只增加有界路由 metadata 和 Fabric frame，不重新编码业务 payload。
 
-每个 scheduled instance 或 graph 有一个内部 owner，但没有全局 leader。owner 负责 timer 或 graph 状态，不拥有业务身份。graceful drain 会停止新 admission，把 Cron Seen window 交接给仍在接纳的 owner，再在本机等待已接纳 graph；active graph 与未到期 timer 都不跨进程搬运，越过退出窗口才到期的定时项被结算为 `Cancelled`。本进程 coordinator 观察到容量租约丢失或 graph 不可恢复时提交 `Lost`；coordinator 进程本身 crash 时 handle 随进程内存消失，没有第二个进程替它提交 `Lost`，框架不伪装成 durable scheduler。
+每个 scheduled instance 或 graph 有一个内部 owner，但没有全局 leader。owner 负责 timer 或 graph 状态，不拥有业务身份。graceful drain 会停止新 admission，把 Cron Seen window 交接给仍在接纳的 owner，再在本机等待已接纳 graph；active graph 与未到期 timer 都不跨进程搬运，越过退出窗口才到期的定时项被结算为 `Cancelled`。本进程 coordinator 观察到容量租约丢失、graph 不可恢复，或本进程 scheduler 非正常退出时提交 `Lost`：进程还在但 owner 已死时未结算 Task 就地落 `Lost`，结果 TTL 由接管者继续维护；coordinator 进程本身 crash 时 handle 随进程内存消失，没有第二个进程替它提交 `Lost`，框架不伪装成 durable scheduler。
 
 ## 7. Event、Presence 与 Resident
 
@@ -281,7 +281,7 @@ Task 使用统一的 `kxed_task_*` 指标族，label 限定为 mode、trigger、
 
 1. readiness fail closed，并关闭 HTTP、WebSocket、TCP、UDP、Task、Event 和 Plugin work admission。
 2. 全部 Plugin 按逆拓扑各跑一遍 `begin_drain`，只停止接纳；整轮返回后才进入 drain。
-3. transport 停止 listener，等待 HTTP body、连接 handler、writer 和 UDP work，并清理 Presence。
+3. transport 停止 listener 并释放端口，在统一 deadline 内等待 HTTP body、连接 handler、writer 和 UDP work；deadline 到达时取消 HTTP 连接 owner 并等到取消完成，随后清理 Presence。
 4. Task 先关闭 external root gate 和 Cron occurrence admission，允许已接纳 Map/MapReduce root 通过 internal child gate继续提交自身Normal child、retry和settlement；把 Cron Seen window 交接给仍在接纳的 owner，并在本机等待已接纳graph到统一deadline。未到期的 At/After timer 在任何 N 下都不做跨进程 handoff：越过退出窗口才到期的定时项被结算为 `Cancelled` 并报告。drain完成或deadline到达后才关闭internal gate，deadline路径cancel非terminal graph、跳过未开始reduce、abort并joinowned task，所有permit恰好释放一次。
 5. Event、custom Plugin 和官方 Plugin 完成 drain；manager abort 并 join超时的 owned async task。
 6. Plugin graph 逆拓扑 shutdown，聚合全部错误并释放 typed state。

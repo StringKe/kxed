@@ -170,10 +170,18 @@ O1-O6 跑 plain 握手。PSK 下的 32 节点上限行为与全新节点 late jo
 | R3 | SIGCONT 旧 owner，等待其 `kxed_placement_lease_teardown_total ≥ 1` 与 `kxed_resident_deactivate_total{reason="relocated"} ≥ 1`，随后 3s 内向全部进程持续调用 | 计数不回退、不重复；恢复进程必须先回收残留实例再重新参与 |
 | R4 | SIGKILL 当前 owner，其余进程调用 6 次 | 接管在 20s 内完成，新 owner 唯一，计数延续 |
 | R5 | 向存活进程发 SIGTERM | 20s 内全部退出码为 0 |
+| R6 | 冻结 3 进程中的 2 个，存活者是当前 owner | 探针 TTL 3s 之后、8s 判定窗口内 `kxed_placement_degraded = 1` 且 `kxed_placement_degraded_reason{reason="quorum"} = 1`；已激活 key 与冷 key 的调用都为 503；`lease_ttl` 后 `kxed_placement_lease_teardown_total` 与 `kxed_resident_deactivate_total{reason="relocated"}` 各 +1；SIGCONT 一个进程后 degraded 归 0 且计数从存储值延续 |
+| R7 | owner 在一次长 handler 中被 SIGSTOP，接任者写入 6 次后 SIGCONT | 恢复后只有已在执行的调用可以跑完（`/probe` 的 `entered` 增量恰为 1），排队 envelope 回 `Unavailable` 不执行 handler；迟到写入被 fence CAS 拒（`rejected` 增量 ≥ 1）；存储 value 与 fence 都不回退；实体以 `Relocated` 停用 |
+| R8 | 用同一 `fabric.node_id`、`generation + 1` 重启 R4 里被 SIGKILL 的进程 | 30s 内收敛回 3 live 且非 degraded；`kxed_placement_unstable_identity = 0`；HRW 只按 NodeId 打分，该进程重新赢回同一 key；`kxed_placement_claim_total{outcome="released"|"absent"} ≥ 1` 且 `{outcome="skipped"} = 0`；全集群 `kxed_resident_active` 求和恒为 1；fence 严格递增，计数连续 |
+| R9 | SIGTERM owner 期间持续调用同一 key | 接任者 `claim_total{released|absent}` 增量 ≥ 1；旧进程 20s 内退出码 0；调用方只看到 200 或 503，`Timeout`/`Interrupted`（504/502）合计 ≤ 4，出现其他错误类型即 FAIL |
 
-全局账本另外断言 fence 单调：同一 key 的每次接管必须给出严格大于前一次的 fence，否则是 FAIL。R0-R5 设置 `KXED__FABRIC__PSK` 运行，因此它同时是 PSK 下 mesh 形成、owner 冻结恢复与 SIGKILL 接管的唯一多进程证据。
+执行顺序是 R0-R3、R6、R7、R4、R8、R9、R5。全局账本另外断言 fence 单调：同一 key 的每次接管必须给出严格大于前一次的 fence，否则是 FAIL。R0-R9 设置 `KXED__FABRIC__PSK` 运行，并显式给定 `fabric.node_id` 与 `fabric.generation`，因此它同时是 PSK 下 mesh 形成、owner 冻结恢复、SIGKILL 接管与同身份重启的唯一多进程证据。
 
-R3 覆盖两类双 owner 路径：恢复进程复用陈旧内存实例，以及恢复进程凭「视图没变」跳过接管握手。网络分区不在本门禁内，见 [`RESIDENT.md`](RESIDENT.md) 第 7 节。
+R3 覆盖恢复进程复用陈旧内存实例这条双 owner 路径；「凭视图没变跳过接管握手」的路径在本 harness 的 1s window 下结构上不可达，由 `capabilities/resident` 的单元测试覆盖。R7 覆盖另一类：旧 owner 恢复后迟到的写入。它是 [`RESIDENT.md`](RESIDENT.md) 第 7 节「存储层的 compare-and-set 加 fence() 是防止旧实例晚到写入的最后一道防线」的唯一多进程证据：node 的存储按 `fence >= 已记录 fence` 做 CAS，接管方写过之后旧 owner 的写入被拒绝并计数。
+
+本 harness 的 takeover window 是 1s（`lease_ttl 500ms + claim_grace 200ms`，取 1s 下限），短于 `PLACEMENT_PROBE_TTL` 加一个探针推送间隔，因此集群进程的冷激活不会走零 RTT 捷径。R8 的 `claim_total{outcome="skipped"} = 0` 是这条配置不变式的回归保护，不是门控本身的证据。
+
+R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 30 秒且没有环境变量可以缩短，默认跳过并打印 `R6 readyz=SKIP`，置 `KXED_RESIDENT_READYZ=1` 才执行。网络分区不在本门禁内，见 [`RESIDENT.md`](RESIDENT.md) 第 7 节。
 
 ## 4. 功能门禁
 
@@ -192,6 +200,7 @@ R3 覆盖两类双 owner 路径：恢复进程复用陈旧内存实例，以及�
 | Task metrics family | 公开`/metrics`的Task指标只使用`kxed_task_*` family，至少覆盖ready/scheduled items和bytes、running、roots、children、result items/bytes/reserved bytes、Cron schedules/occurrences、mode/trigger start、terminal status、reject、attempt、ignored settlement、route、cancel、result read、Cron occurrence/migration与duration，不得用分散任务指标或应用counter代替 | workspace Task contract tests |
 | 真实进程产品表面 | HTTP、WS、TCP、UDP、Task、MapReduce、Cron、Event、Presence 和 SIGTERM | `cargo xtask default-process-smoke` |
 | Livewire 集群表面 | Pinned 归址、跨节点消息代理、三段式上传落共享存储、owner SIGKILL 后 gone 信号携带 `event_id`、带 store 快照的真实重挂与同 `event_id` 重放幂等、48 hex token 换节点与转发指标 | `cargo xtask livewire-cluster-smoke` |
+| Task 集群控制面 | 非 coordinator 的 lookup/status/result/cancel、owner SIGKILL 后只回 503/404 不伪造终态、Cron 跨进程取消跨过 30 秒重宣告不复活与同内容重建新代次 | `cargo xtask task-cluster-smoke` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
 | Livewire browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/` |
 | 部署资产自洽 | Compose、EC2、Kustomize 契约，含运维端口隔离、PSK 只经引用注入、滚动策略与 quorum 的静态不变量 | `deploy/compose/validate.sh`、`tests/deploy/static.sh` |
@@ -216,6 +225,7 @@ cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
 cargo xtask livewire-cluster-smoke
+cargo xtask task-cluster-smoke
 cargo xtask package
 cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 deploy/compose/validate.sh
@@ -251,39 +261,38 @@ workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-re
 
 ## 6. 当前证据
 
-当前工作树对全部门禁的状态是 `UNKNOWN`：HEAD 已经越过下表绑定的 revision，没有与当前树绑定的运行证据。重新取证的方式是按第 5 节的两个命令块依次执行，把 `benchmark-results/` 的原始输出与第 7 节的字段一起替换本节，替换前任何一行都不能被引用成新一轮 `PASS`。
+本节记录的是与 commit `5e90a8d` 绑定的完整取证。该 commit 是本轮验收代码身份：全部门禁与 release 门禁在与它代码内容逐字节一致的工作树上运行，运行之后只剩 `docs/` 下的 Markdown 未提交，随后作为紧接其后的文档 commit 提交。证据日期 2026-09-06。运行环境为 macOS 27.0（`Darwin 27.0.0 arm64`）、Apple M5 Max、18 逻辑核、128GiB 内存、`rustc 1.98.0 (88d9e12ae 2026-08-18)` 与 `cargo 1.98.0 (797e8a9bc 2026-08-05)`。全部命令从仓库根目录执行，`cargo xtask gate` 由单一执行者按第 5 节顺序跑完 18 步，release 门禁在 gate 结束之后串行运行，与其他 cargo 进程不并发；运行期间机器 load average 约 12，来自本机其他交互式应用。
 
-下表是最近一次完整取证的记录。证据日期 2026-09-04，绑定 commit `b852c73` 与随后提交的 `2ab493a`、`fa300a7`。运行环境为 macOS 27.0（`Darwin 27.0.0 arm64`）、Apple M5 Max、18 逻辑核、128GiB 内存、`rustc 1.98.0 (88d9e12ae 2026-08-18)` 与 `cargo 1.98.0 (797e8a9bc 2026-08-05)`。全部命令从仓库根目录按 `CONTRIBUTING.md` 的顺序执行，release 门禁与其他门禁不并发，运行期间机器 load average 约 5（仅本机交互式应用占用）。
+`cargo xtask gate` 首轮在第 4 步 `clippy` 以 3 处 lint 失败停止（`same_item_push`、`bool_assert_comparison`、`trim_split_whitespace`）。修复之后单独复跑 `cargo fmt --all -- --check`、`cargo test --locked -p xtask` 与 `cargo xtask code-shape` 全部 `PASS`，再用 `cargo xtask gate --from clippy` 续跑第 4 到第 18 步全部 `PASS`。下表的每一行都取自修复之后的运行。
 
 | 门禁 | 结果 | 证据 |
 |---|---|---|
 | Workspace fmt | `PASS` | `cargo fmt --all -- --check` 退出码 0 |
-| xtask 单元测试 | `PASS` | `cargo test --locked -p xtask`：40 passed、0 failed、0 ignored，退出码 0 |
-| 仓库 code-shape | `PASS` | `cargo xtask code-shape`：`PASS: 997 code files are <= 350 lines and comment blocks are <= 3 lines`，退出码 0 |
-| 全量 Clippy `--all-features` | `PASS` | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` 退出码 0，零 warning |
-| 全量 workspace tests `--all-features` | `PASS` | `cargo test --locked --workspace --all-targets --all-features --no-fail-fast` 退出码 0：108 个测试 binary 合计 995 passed、0 failed、0 ignored，无 `test result: FAILED` |
-| 全量 rustdoc `--all-features` | `PASS` | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps` 退出码 0，生成 `kxed/index.html` 与另外 31 个 crate 文档 |
-| example 编译 | `PASS` | `cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster` 退出码 0。该次运行只覆盖这五个 package，第 5 节命令里的 `kxed-example-livewire-custom-field` 不在其中 |
-| Livewire browser toolchain | `PASS` | `vp check` 73 个文件格式正确且 67 个文件零 warning 零 lint error；`vp test` 23 个文件 61 tests passed；`vp run bundle` 退出码 0，重跑后 `assets/runtime.js` 与 `assets/runtime.js.map` 的 SHA-256 与重跑前逐字节一致，证明提交的 bundle 就是当前 `browser/` 源码的可复现产物 |
+| xtask 单元测试 | `PASS` | `cargo test --locked -p xtask`：51 passed、0 failed、0 ignored，退出码 0 |
+| 仓库 code-shape | `PASS` | `cargo xtask code-shape`：`PASS: 1532 code files are <= 350 lines and comment blocks are <= 3 lines`，退出码 0 |
+| 全量 Clippy `--all-features` | `PASS` | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` 退出码 0，零 warning，183s |
+| 全量 workspace tests `--all-features` | `PASS` | `cargo test --locked --workspace --all-targets --all-features` 退出码 0：155 个测试 binary 合计 1897 passed、0 failed、0 ignored，无 `test result: FAILED`，498s |
+| 全量 rustdoc `--all-features` | `PASS` | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps` 退出码 0，29 个 crate 文档，生成 `kxed/index.html` 与另外 34 个文件，136s |
+| example 编译 | `PASS` | `cargo check --locked` 覆盖第 5 节列出的全部 7 个 example package，退出码 0，225s |
 | plugin-stack 集成 | `PASS` | `cargo test --locked -p kxed-example-plugin-stack` 退出码 0，http 1 passed、stack 2 passed |
-| 真实进程 smoke | `PASS` | `cargo xtask default-process-smoke` 退出码 0，四项全部 `PASS`：协议 smoke、full-backend 默认值与 N=1 Fabric 与 SIGTERM 退出码 0、hello 默认 HTTP 与 SIGTERM 退出码 0、零环境进程 smoke |
+| 真实进程 smoke | `PASS` | `cargo xtask default-process-smoke` 退出码 0，四项全部 `PASS`：协议 smoke、full-backend 默认值与 N=1 Fabric 与 Resident tick 与 SIGTERM 退出码 0、hello 默认 HTTP 与 SIGTERM 退出码 0、零环境进程 smoke |
 | Livewire 集群 smoke | `PASS` | `cargo xtask livewire-cluster-smoke` 退出码 0，两个真实进程完成 Pinned 转发、共享存储上传，以及 owner SIGKILL 后带 `event_id` 的 gone 信号、带 store 快照的重挂 POST、表单值恢复与同 `event_id` 重放幂等 |
-| Package archive 与 consumer | `PASS` | `cargo xtask package` 退出码 0：`PASS: packaged 16 crates and ran facade and direct consumers`，另含 `PASS: packaged kxed default assembly lifecycle` 与 `PASS: renamed kxed facade macros execute all capability bridges`。consumer fixture 的 `cargo generate-lockfile` 现在解析到 `tinyvec 1.13.1`（2026-09-04 发布），此前 `tinyvec 1.13.0` 在 `rustc 1.98.0` 上以 `cannot find macro vec in this scope` 编译失败的上游缺陷已解除 |
-| Compose 契约 | `PASS` | `deploy/compose/validate.sh` 退出码 0，n1、nginx、caddy、split、full-stack 五个归一化模型全部满足契约；full-stack secret 可读性因本机没有 `kxed-full-backend:local` image 标 `SKIP` |
-| 部署静态检查 | `PASS` | `tests/deploy/static.sh` 退出码 0，32 条 `PASS`：11 个 Kustomize overlay、5 个 Compose 模型、7 个 EC2 env preset、Action commit pin 与 Dependabot、systemd 与容器安全合同、无明文 PSK、yamllint 与 Caddyfile。promtool、kubeconform、systemd-analyze、NGINX 与 full-stack secret 可读性因本机缺少工具或容器 runtime 未运行标 `SKIP` |
-| cargo audit | `PASS` | `cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235` 扫描 521 个依赖，退出码 0，唯一告警是 `smartstring 1.0.1` 的 `RUSTSEC-2026-0249` unmaintained |
+| Task 集群控制面 smoke | `PASS` | `cargo xtask task-cluster-smoke` 退出码 0，47s：两个真实进程互为 seed 且 `placement.quorum=2`；非 coordinator 进程读到非终态 status、发起的 cancel 在 owner 上落地且重复 cancel 幂等、读到 owner 的真实 result、对已成功 Task 的 cancel 回 `too_late` 并带真实终态、未知 id 回 404；Cron 跨进程取消跨过一整个 30 秒重宣告周期后计数不再增长、同内容重建命中同一 id 且新代次真正触发、重复取消不 5xx；owner SIGKILL 后剩余进程只回 503 或 404，不伪造终态 |
+| Package archive 与 consumer | `PASS` | `cargo xtask package` 退出码 0：`PASS: packaged 18 crates and ran facade and direct consumers`，另含 `packaged kxed default assembly lifecycle`、`direct core, official cache, and consumer plugin lifecycle`、`direct official plugin composition and fail-closed startup`、`direct core, cache, Livewire, and consumer plugin composition`、`renamed kxed facade macros execute all capability bridges` 与 `kxed-core only plugin served HTTP and WebSocket routes through one lifecycle` |
+| Livewire browser toolchain | `PASS` | `vp check` 82 个文件格式正确且 76 个文件零 warning 零 lint error；`vp test` 27 个文件 76 tests passed；`vp run bundle` 产出 `assets/runtime.js` 66.72 kB 与 `assets/runtime.js.map` 219.49 kB；`git diff --exit-code assets/` 退出码 0，提交的 bundle 与当前 `browser/` 源码一致 |
+| Compose 契约 | `PASS` | `deploy/compose/validate.sh` 退出码 0，n1、nginx、caddy、split、full-stack 五个归一化模型全部满足契约，full-stack 挂载的 TOML 配置对非 root UID 10001 可读 |
+| 部署静态检查 | `PASS` | `tests/deploy/static.sh` 退出码 0，35 条 `PASS`：11 个 Kustomize overlay、5 个 Compose 模型、7 个 EC2 env preset、Action commit pin 与 Dependabot、systemd 与容器安全合同、无明文 PSK、shellcheck、yamllint 与 Caddyfile。promtool、kubeconform、systemd-analyze 与 NGINX 因本机缺少工具或容器 runtime 未运行标 `SKIP` |
+| cargo audit | `PASS` | `cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235` 扫描 542 个依赖，退出码 0，唯一告警是 `smartstring 1.0.1` 的 `RUSTSEC-2026-0249` unmaintained |
 | rkyv ignore 仍无 active path | `PASS` | `cargo tree --workspace --all-features --target all -i rkyv@0.7.46` 标准输出为空（stderr 为 `warning: nothing to print.`），`RUSTSEC-2026-0235` 的 ignore 前提成立 |
 | Release build | `PASS` | `cargo build --locked --release -p kxed-bench --bins` 退出码 0 |
-| B0-B4b 与 F0-F3、N=1/2/4/8/10 容量 sweep | `PASS` | `./target/release/kxed-gates` 连续 3 次运行全部输出 `GATES PASS` 且退出码 0。B1 = 4.023e6 / 3.994e6 / 3.448e6 tell/s，B2 = 1.208e5 / 1.189e5 / 1.183e5 ask/s，B3 = 2.534e6 / 2.356e6 / 2.384e6 tell/s，B4 每次都恰好接纳 256 条且下一条 `Busy` 延迟 0.1us，B4b 三次都为 `true`。F0 lifecycle ready 且 10 个 plugin 就绪，F1 = 9.635e4 / 9.315e4 / 9.364e4 Task/s（门槛 2e4），F2 admit = 1.496e6 / 1.250e6 / 1.304e6 且 cancel = 1.229e6 / 1.200e6 / 1.164e6 Task/s、due latency = 13111.0us / 13525.9us / 12431.6us（门槛 250000us），F3 = 8.951e2 / 9.040e2 / 8.924e2 partitions/s、max_inflight = 12、`serialize_calls = 0`；`/metrics` 复核 delayed_admitted = 513、delayed_cancelled = 513、map_remote = 0。容量 sweep 的 N=2 HTTP/tell/CPU 与 N=4/8/10 的 tell/CPU 全部满足比值要求（N=10：tell_ratio = 8.579、cpu_ratio = 9.424）。B0 三次为 1.407e5 / 1.428e5 / 1.418e5 次往返每秒、7.1us / 7.0us / 7.0us，`INFO` |
-| O1-O6 多进程运行 | `PASS` | `KXED_N=10 ./target/release/kxed-orchestrator` 退出码 0 并输出 `ORCH PASS`：O1 汇合 1915ms、O1b 每进程 9 条 session、O2 ok=1627549 且 errors=0 且 max_busy=50us、O3 ok=214176 且 busy=0 且 p50=64us 且 p99=179us、O1c late join 1537ms、O4s 26ms、O4 收敛 3461ms、O4u kill 后精确 `NoRoute` 且 routes_after=0、O5 ok=954494 且 errors=0、O4b SIGSTOP 后 phi 摘除 3286ms、O6 停机 24ms |
-| R0-R5 Resident 迁移与选主 | `PASS` | `./target/release/kxed-resident-orchestrator` 退出码 0 并输出 `RESIDENT PASS`：R0 汇合 2024ms、R1 单 owner 15 次连续计数、R2 SIGSTOP 接管 2889ms、R3 SIGCONT 后残留回收且计数到 298、R4 SIGKILL 接管 2657ms、R5 全部进程退出码 0 且最终计数 304、fence 单调至 7681497172935704576。R0-R5 全程启用 `KXED__FABRIC__PSK`，因此 PSK 握手与 gossip kv 认证在 3 进程规模上有真实运行证据 |
+| B0-B4b 与 F0-F3、N=1/2/4/8/10 容量 sweep | `PASS` | `./target/release/kxed-gates` 输出 `GATES PASS` 且退出码 0。B1 = 3.682e6 tell/s，B2 = 1.139e5 ask/s，B3 = 2.289e6 tell/s，B4 恰好接纳 256 条且下一条 `Busy` 延迟 0.1us，B4b 为 `true`。F0 lifecycle ready 且 10 个 plugin 就绪，F1 = 9.002e4 Task/s（门槛 2e4），F2 admit = 1.119e6 且 cancel = 1.373e6 Task/s、due latency = 10976.3us（门槛 250000us），F3 = 9.236e2 partitions/s、max_inflight = 12、`serialize_calls = 0`；`/metrics` 复核 delayed_admitted = 513、delayed_cancelled = 513、map_remote = 0。容量 sweep 的 N=2 HTTP/tell/CPU 比值为 1.508/2.060/1.919，N=4 tell/CPU 为 4.342/3.651，N=8 为 8.007/4.997，N=10 为 7.104/8.968，全部满足比值要求。B0 为 1.301e5 次往返每秒、7.7us，`INFO` |
+| O1-O6 多进程运行 | `PASS` | `KXED_N=10 ./target/release/kxed-orchestrator` 退出码 0 并输出 `ORCH PASS`：O1 汇合 1903ms、O1b 每进程 9 条 session、O2 ok=1425000 且 errors=0 且 max_busy=78us、O3 ok=175390 且 busy=0 且 p50=70us 且 p99=142us、O1c late join 1548ms、O4s 23ms、O4 收敛 3936ms、O4u kill 前投递成功且 kill 后精确 `NoRoute` 且 routes_after=0、O5 ok=919691 且 errors=0、O4b SIGSTOP 后 phi 摘除 3760ms、O6 停机 10ms |
+| R0-R9 Resident 迁移、隔离、fence 与重启 | `PASS` | `./target/release/kxed-resident-orchestrator` 运行两次均退出码 0 并输出 `RESIDENT PASS`。默认运行：R0 汇合 1580ms、R1 单 owner 15 次连续计数、R2 SIGSTOP 接管 2846ms、R3 SIGCONT 后残留回收且计数到 454、R6 冻结两个进程后 899ms 内 degraded 且 reason=quorum 且两类 key 都 503（`readyz=SKIP`）、R7 SIGSTOP 中的长 handler 恢复后 `entered` 增量 1 且 fence CAS 拒绝 1 次迟到写入且排队调用回 503、R4 SIGKILL 接管 2869ms、R8 同 `node_id` 与 `generation + 1` 重启 1174ms 内收敛且 `claim_total{absent}=2` 且 `{skipped}=0`、R9 SIGTERM 期间接任 3974ms 且旧进程退出码 0 且调用只见 200 与 503（`unknown=0`）、R5 全部退出码 0 且最终计数 482 且 fence 单调至 7682371838730567680。第二次以 `KXED_RESIDENT_READYZ=1` 运行：R6 在 30s 后 `/readyz` 返回 503 且 readiness=0，R9 `unknown=1`（门槛合计 ≤ 4），R5 最终计数 503 且 fence 单调至 7682372178032984064。R0-R9 全程启用 `KXED__FABRIC__PSK`，PSK 握手与 gossip kv 认证在 3 进程规模上有真实运行证据 |
 | PSK 下的 32 节点上限与全新节点 late join | `UNKNOWN` | `kxed-orchestrator` 跑 plain 握手，`kxed-resident-orchestrator` 只用 3 个 PSK 进程；没有 PSK 下逼近 `MAX_NODES` 与 late join 的多进程运行证据 |
 | 网络分区 | `UNKNOWN` | 现有门禁只覆盖 SIGSTOP、SIGCONT、SIGKILL 与 SIGTERM，不制造真实网络分区 |
 | Prometheus 规则语义 | `UNKNOWN` | 本机未安装 promtool 且容器 runtime 未运行，`prometheus-rules.yaml` 与 `prometheus-rules.test.yaml` 只通过 yamllint 与 YAML 解析，告警 expr 与单测断言未经 `promtool check rules` 与 `promtool test rules` 验证 |
-| 容器与镜像运行时验证 | `UNKNOWN` | 本机容器 runtime（OrbStack）未运行，`docker info` 超时，因此 `deploy/compose/smoke.sh`、`tests/deploy/container-smoke.sh`、`tests/deploy/ec2-proxy-smoke.sh` 与 `KXED_DEPLOY_DOCKER=1` 路径未执行；`docker compose config` 属客户端渲染，不需要 daemon，因此归一化模型契约仍是真实 `PASS` |
-| GitHub benchmark workflow | `UNKNOWN` | 未取得与当前工作树对应的 `bench.yml` artifact |
-
-`git diff --exit-code assets/` 在当前工作树返回 1：`plugins/livewire/engine/browser/` 的源码改动尚未提交，`assets/` 因此与 `b852c73` 不同。该子检查断言的是「已提交的 bundle 与已提交的源码一致」，只在提交后的树上有意义；bundle 与当前源码一致这一实质属性由上表的 SHA-256 重跑比对证明。
+| 容器与镜像运行时验证 | `UNKNOWN` | 本机容器 runtime 未运行，`deploy/compose/smoke.sh`、`tests/deploy/container-smoke.sh`、`tests/deploy/ec2-proxy-smoke.sh` 与 `KXED_DEPLOY_DOCKER=1` 路径未执行；`docker compose config` 属客户端渲染，不需要 daemon，因此归一化模型契约仍是真实 `PASS` |
+| GitHub benchmark workflow | `UNKNOWN` | 未取得与 `5e90a8d` 对应的 `bench.yml` artifact |
 
 ## 7. 结果记录格式
 

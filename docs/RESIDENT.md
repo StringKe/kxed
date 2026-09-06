@@ -66,7 +66,7 @@ Active -> Idle | Relocated | Stopped | Shutdown | Superseded -> deactivate -> Ab
 - `ctx.stop()` 与 `ResidentRef::stop` 以 `Stopped` 停用，下一次调用重新 `activate`。`ResidentRef::stop` 只作用于本机，不重定向。
 - `ctx.fence()` 是 64 位 token，供业务对外部存储做 `UPDATE ... WHERE id = $1 AND fence < $new_fence` 的乐观锁防脑裂写入，语义见第 3.2 节。业务发现 CAS 被抢占时调用 `ctx.supersede()`，本次激活以 `Superseded` 停用，排队中的调用收到 `Superseded`。
 - `ResidentPlugin::begin_drain` 撤销本机的 `resident_hosting`、拒绝新的冷激活与新的接管握手，但不动已激活实体：它们继续接受调用，直到 `drain` 真正开始停用。整个进程的 `begin_drain` 轮跑完之后才会执行第一个 `drain` hook。
-- plugin drain 或 shutdown 以 `Shutdown` 停用全部实体；`ResidentPlugin` 没有任何声明时立即空转，不 provide service、不 spawn task。actor 是每实体一条的裸 task，不在 PluginManager 的 managed task 组里，drain 因此显式等待：广播撤销归属并发 shutdown 信号后，以 `min(deactivate_timeout + PluginDrain::slice(0.1, 250ms), PluginDrain::remaining())` 为预算轮询在册实体数直到归零。这段 grace 是 actor 从收到 shutdown 到真正开始跑 `deactivate` 之间的调度余量，按进程 drain 总预算切一成、下界 250ms：预算宽的部署给得起更长的调度抖动窗口，预算紧的部署也不会被这一段挤掉真正的收尾时间，上界由全局 deadline 兜住。预算耗尽时记录 warn，并返回包含剩余实体数的 cleanup error。PluginManager 继续清理其余 plugin，将该错误汇总到 shutdown 结果。返回错误表示没有完成排空，不表示仍在运行的 handler 已被强制取消。
+- plugin drain 或 shutdown 以 `Shutdown` 停用全部实体；`ResidentPlugin` 没有任何声明时立即空转，不 provide service、不 spawn task。actor 是每实体一条的裸 task，不在 PluginManager 的 managed task 组里，drain 因此显式等待：广播撤销归属并发 shutdown 信号后，以 `min(deactivate_timeout + PluginDrain::slice(0.1, 250ms), PluginDrain::remaining())` 为预算轮询在册实体数直到归零。这段 grace 是 actor 从收到 shutdown 到真正开始跑 `deactivate` 之间的调度余量，按进程 drain 总预算切一成、下界 250ms：预算宽的部署给得起更长的调度抖动窗口，预算紧的部署也不会被这一段挤掉真正的收尾时间，上界由全局 deadline 兜住。预算耗尽时记录 warn，同步 abort 全部 actor task 并在预留窗口（进程 drain 总预算的一成，下界 250ms）内 join，然后返回包含剩余实体数与是否 join 完成的 cleanup error。PluginManager 继续清理其余 plugin，将该错误汇总到 shutdown 结果。`ResidentPlugin` 的 cleanup barrier 是 `CleanupBarrier::Shutdown`：PluginManager 不用外层超时丢弃它的 shutdown future，hook 自己按 `ctx.remaining()` 与同一个下界保持有界；join 完成时业务状态已经真正析构，预算耗尽时返回 cleanup error 并如实报告仍有 future 存活，不把 abort 信号当作析构。`ResidentService::Drop` 的语义不变，仍然只做同步归属撤销与容量清理，不 abort。
 - `ResidentPlugin` 在依赖图上排在 `TransportPlugin` 之前 start，逆拓扑 drain 时因此排在 Transport 之后：`Shutdown` 触发的 `deactivate` 运行时，本进程持有的全部客户端连接已经关闭（见 [`DESIGN.md`](DESIGN.md) 第 19 节步骤 3）。`deactivate` 不得依赖向自己的客户端推送告别帧；需要在停用前通知客户端的业务必须注册一个 `CleanupBarrier::Drain` 的 custom plugin，它在依赖图上排在 `TransportPlugin` 之后 start，因而先于 Transport drain 拿到发送窗口。
 
 ### 3.1 周期回调 tick
@@ -98,7 +98,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 ### 3.3 归属失效信号
 
-`fence` 只保护业务写入外部存储的那一次 CAS，不能让框架代为断开业务自己持有的 socket、定时器或后台任务，这些副作用框架没有句柄。`ctx.ownership()` 返回一个可 clone 的 `OwnershipToken`：`is_lost()` 非阻塞自检，`lost().await` 挂起到归属失效，业务的读循环把它放进 `tokio::select!` 与自身 IO 竞争，翻真后必须立刻停止一切对外副作用（关闭 socket、取消定时器），不等 `deactivate` 被调用。
+`fence` 只保护业务写入外部存储的那一次 CAS，不能让框架代为断开业务自己持有的 socket、定时器或后台任务，这些副作用框架没有句柄。`ctx.ownership()` 返回一个可 clone 的 `OwnershipToken`：`is_lost()` 非阻塞自检，`lost().await` 挂起到归属失效，业务的读循环把它放进 `tokio::select!` 与自身 IO 竞争，翻真后必须立刻停止一切对外副作用（关闭 socket、取消定时器），不等 `deactivate` 被调用。租约失效本身不会即时翻起 `is_lost()`，它在 watch loop 的下一轮 tick 撤销归属时翻真；进行中的回调在这段窗口里只由存储 CAS 加 `fence()` 保护。
 
 信号在以下路径同步撤销，且都排在对应停用动作之前，业务能在框架真正停用实体前先收口：
 
@@ -202,7 +202,7 @@ fail-closed 口径用**当前**活节点数，并要求连续成立 30 秒：`qu
 
 takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence：跳过握手的路径拿不到前任 fence 高水位，只能靠「接管方的激活秒严格大于前任的激活秒」维持单调，而 fence 的秒基数分辨率就是 1 秒。
 
-1. 若本进程从未观察到任何远端成员且 `fabric.seeds` 为空（按定义没有前任），或视图与本进程都已稳定超过一个 takeover window，直接激活（`claim_total{outcome="skipped"}`）。稳定的起点取视图最近一次变化、进程就绪和最近一次租约失效后续约三者中最晚者：冻结进程在失效期间什么都观察不到，「视图没变」不能证明没有前任。「当前视图只有本机」也不是理由：刚 join、gossip 尚未收敛的进程也只看得见自己。`fabric.seeds` 为空但运行期已经通过 gossip 观察到过远端成员的进程不走这条捷径，观察位一旦置起就不回落。
+1. 若本进程从未观察到任何远端成员且 `fabric.seeds` 为空（按定义没有前任），或视图与本进程都已稳定超过一个 takeover window，直接激活（`claim_total{outcome="skipped"}`）。稳定的起点取视图最近一次变化、进程就绪和最近一次租约失效后续约三者中最晚者：冻结进程在失效期间什么都观察不到，「视图没变」不能证明没有前任。「当前视图只有本机」也不是理由：刚 join、gossip 尚未收敛的进程也只看得见自己。`fabric.seeds` 为空但运行期已经通过 gossip 观察到过远端成员的进程不走这条捷径，观察位一旦置起就不回落。「视图稳定」这条路径额外要求 takeover window 不短于放置 agreement 探针 TTL 加一个推送间隔加 `residents.placement.lease_tick` 加一个 fence 秒（`kxed_fabric::PLACEMENT_PROBE_TTL + PLACEMENT_PROBE_INTERVAL + lease_tick + 1s`，默认值下为 4.6 秒）；更短的窗口一律走握手。原因：一个 gossip 滞后但仍存活的前任在探针 TTL 内还持有陈旧 agreement，失去 quorum 后要到下一次 watch tick 才发布 degraded，在那之前它仍能冷激活并发放 fence；只有本机的跳过激活晚于这个时刻至少一个 fence 秒，两边 fence 的秒基数才严格有序。默认配置的 4 秒窗口不满足该前提，N>1 下默认冷激活一律走 release 握手，多付一次 ask RTT；N=1 无 seeds 的短路不受影响。该门限用本机的 `residents.placement.lease_tick` 估算前任发布 degraded 的延迟，因此集群内 `residents.placement.*` 必须同构，异构配置下跳过握手的推理不成立。
 2. 否则把本次调用判成 `Unavailable`，并在后台对全部前任发起 `KIND_RESIDENT_RELEASE` 握手。前任 = 当前候选集去掉本机，并上一个 takeover window 内离开视图的节点；不按 HRW 排名裁剪，因为 join 之前的视图任何成员都可能是赢家。
 3. 每个前任的判定：
 
@@ -229,8 +229,8 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 ## 7. 容错边界
 
 - 进程 crash：chitchat failure detector（`fabric.detector.phi_threshold` 默认 8，`fabric.detector.gossip_interval_ms` 默认 500ms）把它移出 membership；新 owner 通过 lease_wait 或 release 握手接管。crash 前未落盘的状态丢失。
-- 进程冻结：租约在 `lease_ttl` 内过期，冻结期间与恢复后到重新验证视图之间零服务；恢复后全部残留实体以 `Relocated` 停用，再按恢复后的视图重新放置，冻结期间在别处激活的实例不会与残留实例并存服务。
-- 少数派分区：degraded，新调用一律 `Unavailable`；已激活实体在租约到期前继续驻留并正常服务。degraded 期间租约停止刷新，一旦按 `residents.placement.lease_ttl` 失效，watch loop 在下一轮 tick 立即把本机全部已激活实体整体标记 `Relocated` 并等待停用完成，不等分区恢复、不逐个实体单独判定，回收判定排在 degraded 早退之前。`IDLE_TIMEOUT` 独立计时，可能先于租约失效单独触发某个实体的停用。
+- 进程冻结：租约在 `lease_ttl` 内过期，冻结期间零服务；恢复后 actor 在每次执行 `handle` 或 `tick` 之前复核归属（`OwnershipToken` 加租约代次），已经排进 inbox 的调用因此被拒成 `Unavailable` 而不是用陈旧内存状态执行，实体以 `Relocated` 停用，再按恢复后的视图重新放置；`Relocated` 退出仍执行 `deactivate`，它的写入由 `fence` CAS 兜底。冻结期间在别处激活的实例不会与残留实例并存服务。
+- 少数派分区：degraded，新调用与已激活实体的调用一律 `Unavailable`：`locate_existing` 命中 `view.degraded()` 就返回 `Degraded`，已激活实体不再接受任何调用，但也不被主动停用。degraded 期间租约停止刷新，一旦按 `residents.placement.lease_ttl` 失效，watch loop 在下一轮 tick 立即把本机全部已激活实体整体标记 `Relocated` 并等待停用完成，不等分区恢复、不逐个实体单独判定，回收判定排在 degraded 早退之前。`IDLE_TIMEOUT` 独立计时，可能先于租约失效单独触发某个实体的停用。
 - 多数派：继续放置并在少数派上的旧实例仍驻留时激活新实例；两边不会同时处理调用，但旧实例进行中的 `handle` 不被抢占。存储层的 compare-and-set 加 `fence()` 是防止旧实例晚到写入的最后一道防线。
 - 时钟偏斜：`fence()` 的跨节点单调性在跳过 release 握手的接管路径上依赖「接管方激活秒 > 前任激活秒」。集群时钟偏斜超过一个 takeover window 时该前提不成立，旧 owner 的晚到写入可能挤掉新 owner。这是 fence 合同唯一的外部依赖，见第 3.2 节。
 - 网络分区下的多进程行为在真实进程 harness 中的验证状态为 `UNKNOWN`（本仓库进程 harness 覆盖冻结与 crash，不覆盖分区；见第 10 节）。
@@ -270,7 +270,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 | 指标 | 类型 | 标签 |
 |---|---|---|
 | `kxed_resident_active`、`kxed_resident_instances_limit` | gauge | |
-| `kxed_resident_activate_total` | counter | `outcome` = ok/business/panic/timeout |
+| `kxed_resident_activate_total` | counter | `outcome` = ok/business/panic/timeout/interrupted，`interrupted` 是 `activate` 未返回就收到让出或关停 |
 | `kxed_resident_activate_reject_total` | counter | `reason` = capacity/degraded/stale |
 | `kxed_resident_deactivate_total` | counter | `reason` = idle/relocated/stopped/shutdown/superseded |
 | `kxed_resident_deactivate_forced_total` | counter | `deactivate` 超过 `deactivate_timeout` 被 abort 的次数 |
@@ -279,7 +279,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 | `kxed_resident_mailbox_reject_total` | counter | `reason` = full/closed |
 | `kxed_resident_mailbox_dropped_total` | counter | |
 | `kxed_resident_notify_forwarded_total` | counter | |
-| `kxed_resident_notify_dropped_total` | counter | `reason` = relocated/unavailable/codec/unregistered/mailbox/forward_failed/bootstrapping |
+| `kxed_resident_notify_dropped_total` | counter | `reason` = relocated/unavailable/codec/unregistered/mailbox/forward_failed/bootstrapping/capacity，`capacity` 是 notify 派生任务预算已满 |
 | `kxed_resident_superseded_total`、`kxed_resident_redirect_total` | counter | |
 | `kxed_resident_call_retried_total` | counter | 框架在 `Unavailable`/`Busy` 上真正发生的重试次数 |
 | `kxed_resident_call_from_event_total` | counter | 在 `ExecutionOrigin::EventHandler` 下发起的 `call`/`call_until`/`notify` 次数，见第 4 节 |
@@ -307,6 +307,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 | 活进程 | 32 |
 | 每进程激活实体 | `residents.capacity.instances` |
 | 进行中的接管握手 key | `residents.capacity.instances`，每条带一个 takeover window 的 TTL |
+| 入站 notify 派生任务（转发与等 primed） | `residents.capacity.instances`，许可随任务持有到结束，满则丢弃并计 `reason="capacity"` |
 | 每轮差分 sweep | 256，跨 tick 连续轮转直到覆盖全部激活实体；整轮 O(n)，轮内快照最多 `residents.capacity.instances` 个 key |
 | 单个 key 同时探测的前任数 | `residents.placement.claim_concurrency` |
 | wire payload | `kxed_fabric::MAX_PAYLOAD` |
@@ -315,6 +316,6 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 验证资产：
 
 - `crates/fabric`：quorum 判定、投影指纹忽略负载只跟踪放置事实、两个真实进程收敛到同一指纹、`AskErr::Interrupted` 与发送前拒绝的区分。
-- `capabilities/resident`：fence 的进程内单调与前任高水位吸收、接管门控的纳秒级边界、前任集合、握手 `(epoch, 租约代次)` 绑定与 stale、takeover window 的 1 秒下限；真实 gossip 上的 release 握手、notify 单跳转发与丢弃计数、租约失效后的全量回收、差分 sweep 的跨 tick 轮转、wire round-trip、配置 fail-closed、hosting 与 `tasks.execution` 的交叉 fail-closed。
+- `capabilities/resident`：fence 的进程内单调与前任高水位吸收、接管门控的纳秒级边界、前任集合、握手 `(epoch, 租约代次)` 绑定与 stale、takeover window 的 1 秒下限、跳过握手对 window 覆盖探针 TTL 的前提、租约失效后已排队调用的拒绝、`activate` 被关停或让出打断、notify 派生任务预算、drain 预算耗尽后的 abort 与 join 以及 plugin shutdown 返回前 actor future 已析构；真实 gossip 上的 release 握手、notify 单跳转发与丢弃计数、租约失效后的全量回收、差分 sweep 的跨 tick 轮转、wire round-trip、配置 fail-closed、hosting 与 `tasks.execution` 的交叉 fail-closed。
 - `crates/kxed`：facade 编译面、`residents` 配置 section、Cron owner 在 quorum 未成立时返回 `Unavailable`、放置面持续 degraded 后 `/readyz` 与 `kxed_placement_readiness` 的翻转。
 - 多进程 harness `kxed-resident-orchestrator`（`benchmark/`，门禁表见 `BENCH.md` 第 3.5 节）：3 个真实进程上的稳态单 owner、SIGSTOP 接管、SIGCONT 恢复后的残留回收与重新握手、SIGKILL 接管、SIGTERM 清退，以全局计数账本断言不回退不重复，并断言同一 key 的每次接管 fence 严格递增；该 harness 开启 `fabric.psk`。网络分区 `UNKNOWN`。
