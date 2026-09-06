@@ -101,7 +101,8 @@ impl PresenceRuntime {
             .fabric
             .live_nodes()
             .into_iter()
-            .filter(|peer| *peer != local)
+            // 已宣告离开的对端不会再消费快照，membership 只是还没判死它。
+            .filter(|peer| *peer != local && !self.fabric.peer_departed(*peer))
             .map(|peer| self.send_final_empty_to_peer(peer, payload.clone(), deadline))
             .collect::<FuturesUnordered<_>>();
         let mut errors = Vec::new();
@@ -146,6 +147,10 @@ impl PresenceRuntime {
                 Ok(()) => return Ok(()),
                 // Empty 的 generation/revision 允许重复接纳；session 中断不证明远端旧路由已清理。
                 Err(AckErr::Busy | AckErr::Overloaded | AckErr::PeerDead | AckErr::Interrupted) => {
+                    // 对端宣告 Departing 后关闭的 session 是它自己清理过的，不是断线。
+                    if self.fabric.peer_departed(peer) {
+                        return Ok(());
+                    }
                     tokio::time::sleep(Duration::from_millis(2).min(remaining)).await;
                 }
                 Err(error) => {

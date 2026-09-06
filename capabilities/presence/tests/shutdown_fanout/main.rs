@@ -1,3 +1,4 @@
+mod departed;
 mod disconnect;
 mod peer;
 mod proxy;

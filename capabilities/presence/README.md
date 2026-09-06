@@ -40,7 +40,7 @@ composition root 负责 Fabric 的创建和最终关闭；`PresencePlugin` 负�
 
 某个对端永久拒绝最终 Empty snapshot，不会取消其他对端仍在原期限内的发送和 Busy 重试。各目标尝试结束后返回收集到的错误；单个错误保留原类型，多个错误汇总为 `PresenceShutdownError::Multiple`。Empty 的 Ack 表示待清扫状态已接纳，旧路由仍由远端 reconcile task 分批删除。
 
-TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理。最终 Empty 在原 deadline 内以相同 generation/revision 重试 `PeerDead` 和 `Interrupted`；期限内没有取得 Ack 就返回错误。连接恢复后，调用方仍可再次执行 drain 或 shutdown 完成同步。
+TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理。最终 Empty 在原 deadline 内以相同 generation/revision 重试 `PeerDead` 和 `Interrupted`；期限内没有取得 Ack 就返回错误。连接恢复后，调用方仍可再次执行 drain 或 shutdown 完成同步。对端在关闭 session 之前发过 `Departing` 的情况除外：它已经清空了自己名下的路由，最终 Empty 既不发给它，也不为它重试或报错。
 
 `ConnMap::wire_drops()` 报告同一个 uid 上因为 wire 无法表示该帧而被单独跳过的 sink 次数。跳过是按 sink 降级：其余 sink 与跨节点扇出照常投递，调用方仍收到该 wire 的错误。
 
