@@ -258,6 +258,8 @@ pub(crate) struct Runtime {
     pub(crate) process_outbound_bytes: Arc<tokio::sync::Semaphore>,
     pub(crate) topics: TopicFanout,
     pub(crate) events: Arc<EventService>,
+    pub(crate) http_connections: tokio_util::task::TaskTracker,
+    pub(crate) http_connection_cancel: tokio_util::sync::CancellationToken,
     pub(crate) shutdown_tx: watch::Sender<bool>,
     #[cfg(test)]
     pub(crate) shutdown_started: AtomicBool,

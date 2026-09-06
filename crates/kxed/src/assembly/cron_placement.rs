@@ -1,11 +1,17 @@
 use bytes::Bytes;
+use futures_util::StreamExt;
 use kxed_fabric::{
-    placement, AskErr, Dest, FabricHandle, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_SEEN_HANDOFF,
+    placement, AskErr, Dest, FabricHandle, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_CANCEL,
+    KIND_TASK_CRON_SEEN_HANDOFF,
 };
 use kxed_task::{
     CronAnnounceFuture, CronHandoffError, CronHandoffFuture, CronOwnership, CronPlacement,
+    CronRound, CronRoundFuture,
 };
 use std::time::Duration;
+
+/// 串行会把一轮扇出拖成成员数乘以 `control_deadline`，无上限并发又会打满 ask 槽。
+const ROUND_FANOUT: usize = 8;
 
 /// facade 私有归属判定：把 cron schedule id 喂给 Fabric 的 HRW，`kxed-task`
 /// 全程只看到 [`CronOwnership`]，不认识 `NodeId`。
@@ -16,6 +22,39 @@ pub(crate) struct FabricCronPlacement {
 impl FabricCronPlacement {
     pub(crate) fn new(fabric: FabricHandle) -> Self {
         Self { fabric }
+    }
+
+    /// 投给全部 scheduling 资格成员（不含本机），既不按 HRW 收窄到单个 owner
+    /// 也不受 `placement_agreement` 约束：取消要让每份副本都停，停摆恢复要能
+    /// 分清「没有对端」与「都失联」，quorum 不成立时两者都更需要问出去。
+    fn round(&self, kind: u16, payload: Bytes, deadline: Duration) -> CronRoundFuture {
+        let local = self.fabric.local_id();
+        let targets = self.fabric.with_eligible_task_schedulers(|nodes| {
+            nodes
+                .iter()
+                .copied()
+                .filter(|node| *node != local)
+                .collect::<Vec<_>>()
+        });
+        let fabric = self.fabric.clone();
+        Box::pin(async move {
+            let sent = futures_util::stream::iter(targets.into_iter().map(|target| {
+                let fabric = fabric.clone();
+                let payload = payload.clone();
+                async move {
+                    fabric
+                        .ask(Dest::Node(target), kind, payload, deadline)
+                        .await
+                }
+            }))
+            .buffer_unordered(ROUND_FANOUT)
+            .collect::<Vec<_>>()
+            .await;
+            CronRound {
+                unreachable: sent.iter().filter(|result| result.is_err()).count(),
+                replies: sent.into_iter().flatten().collect(),
+            }
+        })
     }
 }
 
@@ -169,6 +208,14 @@ impl CronPlacement for FabricCronPlacement {
                 .collect()
         })
     }
+
+    fn cancel_schedule(&self, payload: Bytes, deadline: Duration) -> CronRoundFuture {
+        self.round(KIND_TASK_CRON_CANCEL, payload, deadline)
+    }
+
+    fn probe_schedule(&self, payload: Bytes, deadline: Duration) -> CronRoundFuture {
+        self.round(KIND_TASK_CRON_ADMIT, payload, deadline)
+    }
 }
 
 /// `key_digest` 只接受 `&str`，cron schedule id 是内容派生的原始字节，
@@ -178,82 +225,4 @@ fn hex(bytes: &[u8; 16]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use kxed_fabric::{EchoHandler, FabricConfig, NodeCapabilities};
-    use std::sync::Arc;
-
-    fn config(seeds: Vec<String>) -> FabricConfig {
-        let mut config = FabricConfig::with_ephemeral_ports().expect("ephemeral config");
-        config.capabilities = NodeCapabilities::ALL;
-        config.seeds = seeds;
-        config.placement_quorum = 2;
-        config
-    }
-
-    async fn wait_until(mut predicate: impl FnMut() -> bool, what: &str) {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
-        while !predicate() {
-            assert!(
-                tokio::time::Instant::now() < deadline,
-                "{what} did not happen in time"
-            );
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    async fn ownership_is_unavailable_below_quorum_and_unique_once_the_cluster_agrees() {
-        let first = FabricHandle::boot(config(Vec::new()), Arc::new(EchoHandler))
-            .await
-            .expect("boot first");
-        let first_placement = FabricCronPlacement::new(first.clone());
-        let schedule = [7u8; 16];
-        assert_eq!(
-            first_placement.ownership(&schedule),
-            CronOwnership::Unavailable,
-            "孤立进程不得触发任何 cron"
-        );
-
-        let seeds = vec![first.gossip_advertise().unwrap().to_string()];
-        let second = FabricHandle::boot(config(seeds), Arc::new(EchoHandler))
-            .await
-            .expect("boot second");
-        let second_placement = FabricCronPlacement::new(second.clone());
-        wait_until(
-            || first.placement_agreement().holds() && second.placement_agreement().holds(),
-            "two processes agreeing on one placement view",
-        )
-        .await;
-        let verdicts = [
-            first_placement.ownership(&schedule),
-            second_placement.ownership(&schedule),
-        ];
-        assert!(verdicts.contains(&CronOwnership::Owned), "{verdicts:?}");
-        assert!(verdicts.contains(&CronOwnership::Foreign), "{verdicts:?}");
-        for other in [[1u8; 16], [2u8; 16], [3u8; 16]] {
-            let a = first_placement.ownership(&other);
-            let b = second_placement.ownership(&other);
-            assert_ne!(
-                a, b,
-                "同一 schedule 在两个进程上不得同时 Owned 或同时 Foreign"
-            );
-        }
-
-        second.shutdown().await;
-        wait_until(
-            || first_placement.ownership(&schedule) == CronOwnership::Unavailable,
-            "survivor falling back to Unavailable once it is alone",
-        )
-        .await;
-        let reply = first_placement
-            .send_seen_handoff(
-                &schedule,
-                Bytes::from_static(b"x"),
-                Duration::from_millis(200),
-            )
-            .await;
-        assert_eq!(reply, Err(CronHandoffError::Unreachable));
-        first.shutdown().await;
-    }
-}
+mod tests;

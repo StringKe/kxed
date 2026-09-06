@@ -8,6 +8,7 @@ pub const MAX_TASK_SCHEDULED_CAPACITY_LIMIT: usize = 4_096;
 pub const MAX_TASK_SCHEDULED_HORIZON_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
 pub const MAX_TASK_ADMISSION_TIMEOUT_LIMIT: Duration = Duration::from_secs(60);
 pub const MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT: Duration = Duration::from_secs(24 * 60 * 60);
+pub const MIN_TASK_CRON_RESUME_FENCE: Duration = Duration::from_secs(1);
 
 #[derive(serde::Deserialize)]
 pub(crate) struct TasksSection {
@@ -18,7 +19,7 @@ pub(crate) struct TasksSection {
     scheduled: ScheduledSection,
     results: ResultSection,
     idempotency: IdempotencySection,
-    cron: CronCapacitySection,
+    cron: CronSection,
     map: MapSection,
     #[serde(with = "humantime_serde")]
     admission_timeout: Duration,
@@ -57,9 +58,11 @@ struct IdempotencySection {
 }
 
 #[derive(serde::Deserialize)]
-struct CronCapacitySection {
+struct CronSection {
     schedules: usize,
     occurrences: usize,
+    #[serde(with = "humantime_serde")]
+    resume_fence: Duration,
 }
 
 #[derive(serde::Deserialize)]
@@ -104,6 +107,7 @@ impl TasksSection {
         settings.idempotency_key_bytes = self.idempotency.key_bytes;
         settings.cron_schedules = self.cron.schedules;
         settings.cron_occurrences = self.cron.occurrences;
+        settings.cron_resume_fence = self.cron.resume_fence;
         settings.graph_child_items = self.map.child_items;
         settings.graph_child_payload_bytes = self.map.child_payload_bytes;
         settings.graph_child_result_items = self.map.child_result_items;
@@ -144,6 +148,12 @@ impl TasksSection {
         if self.remote_execute_timeout > MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT {
             return Err(limit_error("remote_execute_timeout", "24h".to_owned()));
         }
+        if self.cron.resume_fence < MIN_TASK_CRON_RESUME_FENCE {
+            return Err(config_error(
+                Self::NAMESPACE,
+                "cron.resume_fence must be at least 1s".to_owned(),
+            ));
+        }
         Ok(())
     }
 }
@@ -181,7 +191,8 @@ impl ConfigSection for TasksSection {
             },
             "cron": {
                 "schedules": defaults.cron_schedules,
-                "occurrences": defaults.cron_occurrences
+                "occurrences": defaults.cron_occurrences,
+                "resume_fence": "3s"
             },
             "map": {
                 "child_items": defaults.graph_child_items,
@@ -283,5 +294,20 @@ mod tests {
             over_remote.contains("remote_execute_timeout"),
             "{over_remote}"
         );
+    }
+
+    /// 停摆判定低于 1s 心跳本身就会把正常调度当成停摆；错误必须报公开键而不是内部字段名。
+    #[test]
+    fn cron_resume_fence_below_one_second_is_rejected_by_public_key() {
+        let under = rejection(section(|value| {
+            value["cron"]["resume_fence"] = serde_json::json!("300ms");
+        }));
+        assert!(under.contains("cron.resume_fence"), "{under}");
+        assert!(!under.contains("cron_resume_fence"), "{under}");
+        assert!(section(|value| {
+            value["cron"]["resume_fence"] = serde_json::json!("1s");
+        })
+        .validate()
+        .is_ok());
     }
 }

@@ -2074,6 +2074,8 @@ dependencies = [
  "futures-util",
  "http-body",
  "humantime-serde",
+ "hyper",
+ "hyper-util",
  "inventory",
  "kxed-core",
  "kxed-event",
@@ -2100,7 +2102,9 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.26.2",
+ "tokio-util",
  "tower-http",
+ "tower-layer",
  "tracing",
  "trybuild",
 ]
@@ -2439,11 +2443,11 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.20",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
 [[package]]
- "tokio-util",
 name = "kxed-smoke"
 version = "0.1.0"
 dependencies = [

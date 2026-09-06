@@ -87,7 +87,7 @@ impl TransportPlugin {
         if let Some((mgmt_listener, _)) = management_listener {
             let router = track_http_requests(health, runtime.clone());
             let router = reserve_probe_capacity(router, runtime.clone());
-            self.spawn_management(runtime.clone(), mgmt_listener, router);
+            self.spawn_http(runtime.clone(), mgmt_listener, router);
         }
         self.spawn_websocket(
             runtime.clone(),
@@ -106,16 +106,8 @@ impl TransportPlugin {
             listener,
             router,
             runtime.shutdown_tx.subscribe(),
-            runtime.ready.clone(),
-        )));
-    }
-
-    fn spawn_management(&self, runtime: Arc<Runtime>, listener: TcpListener, router: AxumRouter) {
-        runtime.tasks.lock().push(RuntimeTask::Http(http_serve(
-            listener,
-            router,
-            runtime.shutdown_tx.subscribe(),
-            runtime.ready.clone(),
+            runtime.http_connections.clone(),
+            runtime.http_connection_cancel.clone(),
         )));
     }
 

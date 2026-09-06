@@ -1,4 +1,5 @@
 pub(crate) mod http;
+pub(crate) mod http_serve;
 mod router;
 mod tcp;
 pub(crate) mod tcp_codec;

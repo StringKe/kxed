@@ -6,10 +6,11 @@ use bytes::Bytes;
 use kxed_fabric::{
     AskHandlerError, InboundMode, MailboxHandler, KIND_BROADCAST, KIND_BROADCAST_EVENT,
     KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT, KIND_PRESENCE_EVICT,
-    KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_SEEN_HANDOFF,
-    KIND_TASK_EXECUTE,
+    KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_TASK_CANCEL, KIND_TASK_CRON_ADMIT,
+    KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_RESULT,
+    KIND_TASK_STATUS,
 };
-use kxed_task::TaskService;
+use kxed_task::{TaskControlOp, TaskService};
 use std::sync::Arc;
 
 pub(super) fn build_app_mailbox(view: &RuntimeViewState) -> Arc<AppMailbox> {
@@ -112,6 +113,24 @@ pub(super) fn register_task_routes(
                 .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
         })
     })?;
+    // 跨进程控制面的接收端：没有它，业务只能在接纳 Task 的那个进程上读状态、
+    // 读结果与取消。三个 op 都是纯读或幂等取消，重发安全。
+    for (kind, op) in [
+        (KIND_TASK_STATUS, TaskControlOp::Status),
+        (KIND_TASK_RESULT, TaskControlOp::Result),
+        (KIND_TASK_CANCEL, TaskControlOp::Cancel),
+    ] {
+        let control_service = service.clone();
+        router.register_ask(kind, owner, move |envelope| {
+            let service = control_service.clone();
+            Box::pin(async move {
+                service
+                    .accept_task_control(op, envelope.payload)
+                    .await
+                    .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
+            })
+        })?;
+    }
     // schedule 模板的接收端：没有它，运行期在单个进程注册的 schedule 只存在于
     // 那一个进程，HRW 选中的 owner 上没有 record，schedule 永不触发。
     let admit_service = service.clone();
@@ -120,6 +139,18 @@ pub(super) fn register_task_routes(
         Box::pin(async move {
             service
                 .accept_cron_admit(envelope.payload)
+                .await
+                .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
+        })
+    })?;
+    // 取消的接收端：没有它，取消只停掉发起进程的 record，真正在触发的 owner 一直跑到进程重启。
+    // drain 中的成员对它与其他 task kind 一样回 Busy，计入 unreachable；取消在它离开调度视图后收敛。
+    let cancel_service = service.clone();
+    router.register_ask(KIND_TASK_CRON_CANCEL, owner, move |envelope| {
+        let service = cancel_service.clone();
+        Box::pin(async move {
+            service
+                .accept_cron_cancel(envelope.payload)
                 .await
                 .map_err(|error| AskHandlerError::from(Bytes::from(error.to_string())))
         })

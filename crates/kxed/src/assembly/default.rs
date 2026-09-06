@@ -41,11 +41,13 @@ impl DefaultAssembly {
         plugins.register(EventPlugin::new(std::mem::take(&mut app.events)))?;
         plugins.register(kxed_resident::ResidentPlugin::new(resident))?;
         let adapter = std::sync::Arc::new(super::FabricTaskAdapter::new(fabric.clone()));
+        let control = std::sync::Arc::new(super::FabricTaskControlAdapter::new(fabric.clone()));
         let cron_placement = std::sync::Arc::new(super::FabricCronPlacement::new(fabric));
         plugins.register(
             kxed_task::TaskPlugin::new(task)
                 .with_adapter(adapter)
-                .with_cron_placement(cron_placement),
+                .with_cron_placement(cron_placement)
+                .with_control_adapter(control),
         )?;
         plugins.register(RuntimeViewPlugin::new(
             udp_idle_timeout,

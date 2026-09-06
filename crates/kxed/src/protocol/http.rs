@@ -3,10 +3,8 @@ use axum::response::IntoResponse;
 use axum::routing::{any, get, MethodRouter};
 use axum::Router;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::net::TcpListener;
-use tokio::sync::watch;
 
 pub(crate) const MAX_WEBSOCKET_PAYLOAD: usize = 64 * 1024;
 pub(crate) type MetricsRenderer = Arc<dyn Fn() -> String + Send + Sync>;
@@ -64,31 +62,4 @@ pub(crate) async fn bind(addr: SocketAddr) -> std::io::Result<(TcpListener, Sock
     let listener = TcpListener::bind(addr).await?;
     let local = listener.local_addr()?;
     Ok((listener, local))
-}
-
-pub(crate) fn serve(
-    listener: TcpListener,
-    router: Router,
-    mut shutdown: watch::Receiver<bool>,
-    ready: Arc<AtomicBool>,
-) -> tokio::task::JoinHandle<std::io::Result<()>> {
-    tokio::spawn(async move {
-        // 带上 ConnectInfo，handler 才能拿到真实对端地址；否则限流 key 只能退回客户端可伪造的 header。
-        let service = router.into_make_service_with_connect_info::<SocketAddr>();
-        let server = axum::serve(listener, service).with_graceful_shutdown(async move {
-            if *shutdown.borrow() {
-                return;
-            }
-            while shutdown.changed().await.is_ok() {
-                if *shutdown.borrow() {
-                    return;
-                }
-            }
-        });
-        let result = server.await;
-        if result.is_err() {
-            ready.store(false, Ordering::SeqCst);
-        }
-        result
-    })
 }

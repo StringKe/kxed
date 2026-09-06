@@ -1,0 +1,135 @@
+use bytes::Bytes;
+use futures_util::stream::StreamExt;
+use kxed_fabric::{
+    AskErr, Dest, FabricHandle, NodeId, KIND_TASK_CANCEL, KIND_TASK_RESULT, KIND_TASK_STATUS,
+};
+use kxed_task::{
+    TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp,
+    TaskControlUnreachable, TaskOwnerTag,
+};
+use std::time::Duration;
+
+/// 一次 lookup 扇出的并发上限。活进程上限是 32，全并发会让一个 lookup 同时占
+/// 31 条 ask 通道；8 条既能在一个 control_deadline 内问完全部成员，也不让控制
+/// 面挤掉执行面的在途预算。
+const FANOUT_CONCURRENCY: usize = 8;
+
+/// facade 私有控制面 adapter：把 owner 的 `NodeId` 装进不透明 tag，
+/// `kxed-task` 与业务代码都拿不到 NodeId。
+#[derive(Clone)]
+pub(crate) struct FabricTaskControlAdapter {
+    fabric: FabricHandle,
+}
+
+impl FabricTaskControlAdapter {
+    pub(crate) fn new(fabric: FabricHandle) -> Self {
+        Self { fabric }
+    }
+}
+
+impl TaskControlAdapter for FabricTaskControlAdapter {
+    fn broadcast(
+        &self,
+        op: TaskControlOp,
+        request: Bytes,
+        deadline: Duration,
+    ) -> TaskControlFanout {
+        let local = self.fabric.local_id();
+        let targets: Vec<NodeId> = self
+            .fabric
+            .live_nodes()
+            .into_iter()
+            .filter(|node| *node != local)
+            .collect();
+        let fabric = self.fabric.clone();
+        let kind = wire_kind(op);
+        Box::pin(async move {
+            futures_util::stream::iter(targets)
+                .map(move |target| {
+                    let fabric = fabric.clone();
+                    let request = request.clone();
+                    async move {
+                        let dest = Dest::Node(target);
+                        let reply = fabric.ask(dest, kind, request, deadline).await;
+                        (tag_of(target), reply.map_err(classify))
+                    }
+                })
+                .buffer_unordered(FANOUT_CONCURRENCY)
+                .collect::<Vec<_>>()
+                .await
+        })
+    }
+
+    fn send_to(
+        &self,
+        target: TaskOwnerTag,
+        op: TaskControlOp,
+        request: Bytes,
+        deadline: Duration,
+    ) -> TaskControlFuture {
+        let fabric = self.fabric.clone();
+        let dest = Dest::Node(node_of(target));
+        let kind = wire_kind(op);
+        Box::pin(async move {
+            let reply = fabric.ask(dest, kind, request, deadline).await;
+            reply.map_err(classify)
+        })
+    }
+}
+
+const fn wire_kind(op: TaskControlOp) -> u16 {
+    match op {
+        TaskControlOp::Status => KIND_TASK_STATUS,
+        TaskControlOp::Result => KIND_TASK_RESULT,
+        TaskControlOp::Cancel => KIND_TASK_CANCEL,
+    }
+}
+
+fn tag_of(node: NodeId) -> TaskOwnerTag {
+    TaskOwnerTag::from_bytes(node.0.to_le_bytes())
+}
+
+fn node_of(tag: TaskOwnerTag) -> NodeId {
+    NodeId(u128::from_le_bytes(*tag.as_bytes()))
+}
+
+/// 发送前被拒与背压都表示请求没有到达 owner 的 handler；其余结局结果未知。
+/// 两者都不允许调用方推断 Task 的执行结果，区分只用于说明重发的安全性。
+fn classify(error: AskErr) -> TaskControlUnreachable {
+    if error.is_never_delivered() || error.is_backpressure() {
+        TaskControlUnreachable::NotDelivered
+    } else {
+        TaskControlUnreachable::Indeterminate
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_owner_tag_round_trips_without_exposing_a_node_identity() {
+        let node = NodeId(0x0123_4567_89ab_cdef_0011_2233_4455_6677);
+        assert_eq!(node_of(tag_of(node)), node);
+        assert_eq!(wire_kind(TaskControlOp::Status), KIND_TASK_STATUS);
+        assert_eq!(wire_kind(TaskControlOp::Result), KIND_TASK_RESULT);
+        assert_eq!(wire_kind(TaskControlOp::Cancel), KIND_TASK_CANCEL);
+    }
+
+    #[test]
+    fn transport_failures_never_become_a_task_outcome() {
+        assert_eq!(
+            classify(AskErr::PeerDead),
+            TaskControlUnreachable::NotDelivered
+        );
+        assert_eq!(classify(AskErr::Busy), TaskControlUnreachable::NotDelivered);
+        assert_eq!(
+            classify(AskErr::Timeout),
+            TaskControlUnreachable::Indeterminate
+        );
+        assert_eq!(
+            classify(AskErr::Interrupted),
+            TaskControlUnreachable::Indeterminate
+        );
+    }
+}

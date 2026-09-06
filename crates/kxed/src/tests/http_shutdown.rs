@@ -1,0 +1,237 @@
+static PENDING_HANDLER_ENTERED: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+static PENDING_HANDLER_DROPS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+static PENDING_BODY_ENTERED: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+static PENDING_BODY_DROPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// 停掉 server 主任务不代表 handler 与 body 已经退出，析构计数是唯一能证明它们
+/// 真的被释放的观察量。
+struct HttpDropProbe(&'static std::sync::atomic::AtomicUsize);
+
+impl Drop for HttpDropProbe {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Ordering::Release);
+    }
+}
+
+/// 吐一个 chunk 之后永久挂起的响应体：permit 挂在它身上，只有连接 future 被释放才会归还。
+struct PendingChunks {
+    first: Option<Bytes>,
+    _probe: HttpDropProbe,
+}
+
+impl futures_util::Stream for PendingChunks {
+    type Item = std::result::Result<Bytes, std::io::Error>;
+
+    fn poll_next(
+        self: std::pin::Pin<&mut Self>,
+        _context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Self::Item>> {
+        match self.get_mut().first.take() {
+            Some(chunk) => std::task::Poll::Ready(Some(Ok(chunk))),
+            None => std::task::Poll::Pending,
+        }
+    }
+}
+
+async fn http_shutdown_runtime() -> Arc<Runtime> {
+    let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    runtime.ready.store(true, Ordering::Release);
+    runtime
+}
+
+async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter) -> SocketAddr {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind probe listener");
+    let addr = listener.local_addr().expect("probe listener address");
+    let router = track_http_requests(router, runtime.clone());
+    runtime.tasks.lock().push(RuntimeTask::Http(http_serve(
+        listener,
+        router,
+        runtime.shutdown_tx.subscribe(),
+        runtime.http_connections.clone(),
+        runtime.http_connection_cancel.clone(),
+    )));
+    addr
+}
+
+async fn send_probe_get(addr: SocketAddr, path: &str) -> tokio::net::TcpStream {
+    let mut stream = tokio::net::TcpStream::connect(addr)
+        .await
+        .expect("probe connect");
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\n\r\n");
+    tokio::io::AsyncWriteExt::write_all(&mut stream, request.as_bytes())
+        .await
+        .expect("probe request");
+    stream
+}
+
+async fn read_until(client: &mut tokio::net::TcpStream, needle: &str) -> String {
+    let mut buffer = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let mut chunk = [0_u8; 512];
+        loop {
+            let read = tokio::io::AsyncReadExt::read(client, &mut chunk)
+                .await
+                .expect("probe read");
+            assert!(read > 0, "the connection closed before {needle} arrived");
+            buffer.extend_from_slice(&chunk[..read]);
+            let text = String::from_utf8_lossy(&buffer).into_owned();
+            if text.contains(needle) {
+                return text;
+            }
+        }
+    })
+    .await
+    .expect("probe response bytes")
+}
+
+/// 被取消的连接可能还有已经写进内核缓冲的 chunk 尾巴，单次 read 命中它会误判成未关闭；
+/// 只有读到 EOF 或错误才算 socket 真的释放。
+async fn probe_socket_is_released(client: &mut tokio::net::TcpStream) -> bool {
+    let released = tokio::time::timeout(Duration::from_secs(2), async {
+        let mut buffer = [0_u8; 512];
+        loop {
+            match tokio::io::AsyncReadExt::read(client, &mut buffer).await {
+                Ok(0) | Err(_) => return,
+                Ok(_) => {}
+            }
+        }
+    })
+    .await;
+    released.is_ok()
+}
+
+async fn wait_for_counter(counter: &'static std::sync::atomic::AtomicUsize, target: usize) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while counter.load(Ordering::Acquire) < target {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("probe counter reached the expected value");
+}
+
+async fn wait_for_metrics_line(runtime: &Arc<Runtime>, line: &str) {
+    let found = tokio::time::timeout(Duration::from_secs(5), async {
+        while !runtime.render_metrics().contains(line) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await;
+    assert!(found.is_ok(), "metrics never contained {line}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_pending_http_handler_is_released_when_the_shutdown_deadline_expires() {
+    let runtime = http_shutdown_runtime().await;
+    let router = AxumRouter::new().route(
+        "/pending",
+        axum::routing::get(|| async {
+            let _probe = HttpDropProbe(&PENDING_HANDLER_DROPS);
+            PENDING_HANDLER_ENTERED.fetch_add(1, Ordering::Release);
+            std::future::pending::<&'static str>().await
+        }),
+    );
+    let addr = serve_probe_http(&runtime, router).await;
+    let mut client = send_probe_get(addr, "/pending").await;
+    wait_for_counter(&PENDING_HANDLER_ENTERED, 1).await;
+    assert!(runtime
+        .render_metrics()
+        .contains("kxed_http_requests_in_flight 1\n"));
+
+    runtime.begin_shutdown();
+    runtime
+        .stop_tasks(Instant::now() + Duration::from_millis(300))
+        .await;
+
+    assert_eq!(PENDING_HANDLER_DROPS.load(Ordering::Acquire), 1);
+    assert!(runtime
+        .render_metrics()
+        .contains("kxed_http_requests_in_flight 0\n"));
+    assert!(
+        probe_socket_is_released(&mut client).await,
+        "the client socket must be closed once the shutdown deadline expires"
+    );
+    let error = runtime
+        .shutdown()
+        .await
+        .expect_err("an expired HTTP connection drain is reported");
+    assert!(error
+        .to_string()
+        .contains("HTTP connection drain exceeded the shutdown deadline"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stalled_streaming_body_is_released_when_the_shutdown_deadline_expires() {
+    let runtime = http_shutdown_runtime().await;
+    let router = AxumRouter::new().route(
+        "/stream",
+        axum::routing::get(|| async {
+            PENDING_BODY_ENTERED.fetch_add(1, Ordering::Release);
+            axum::body::Body::from_stream(PendingChunks {
+                first: Some(Bytes::from_static(b"first-chunk")),
+                _probe: HttpDropProbe(&PENDING_BODY_DROPS),
+            })
+        }),
+    );
+    let addr = serve_probe_http(&runtime, router).await;
+    let mut client = send_probe_get(addr, "/stream").await;
+    wait_for_counter(&PENDING_BODY_ENTERED, 1).await;
+    let response = read_until(&mut client, "first-chunk").await;
+    assert!(response.starts_with("HTTP/1.1 200 OK"));
+    assert!(runtime
+        .render_metrics()
+        .contains("kxed_http_requests_in_flight 1\n"));
+
+    runtime.begin_shutdown();
+    runtime
+        .stop_tasks(Instant::now() + Duration::from_millis(300))
+        .await;
+
+    assert_eq!(PENDING_BODY_DROPS.load(Ordering::Acquire), 1);
+    assert!(runtime
+        .render_metrics()
+        .contains("kxed_http_requests_in_flight 0\n"));
+    assert!(
+        probe_socket_is_released(&mut client).await,
+        "a stalled streaming body must not keep the socket open past the deadline"
+    );
+    let error = runtime
+        .shutdown()
+        .await
+        .expect_err("an expired HTTP connection drain is reported");
+    assert!(error
+        .to_string()
+        .contains("HTTP connection drain exceeded the shutdown deadline"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn finished_responses_do_not_hold_the_shutdown_drain() {
+    let runtime = http_shutdown_runtime().await;
+    let router = AxumRouter::new().route("/done", axum::routing::get(|| async { "done" }));
+    let addr = serve_probe_http(&runtime, router).await;
+    let mut client = send_probe_get(addr, "/done").await;
+    let response = read_until(&mut client, "done").await;
+    assert!(response.starts_with("HTTP/1.1 200 OK"));
+    wait_for_metrics_line(&runtime, "kxed_http_requests_in_flight 0\n").await;
+
+    runtime.begin_shutdown();
+    let started = Instant::now();
+    runtime
+        .stop_tasks(Instant::now() + Duration::from_secs(10))
+        .await;
+
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "an idle keep-alive connection must not hold the drain until the deadline"
+    );
+    runtime.shutdown().await.expect("shutdown");
+}

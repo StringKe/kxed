@@ -131,6 +131,16 @@ impl Runtime {
             self.task_failed("runtime task drain exceeded the shutdown deadline".into());
         }
 
+        // accept 循环已经退出，关 tracker 不会再有新连接落进来；先给已接纳的响应写完的机会，deadline 到了再取消，停机返回前 socket 与 permit 一定已经归还。
+        // deadline 用完时后面几段拿不到预算：与取消同一时刻 abort 未 drain 的任务，否则它们的无 deadline join 会把停机无界挂住。
+        let http_expired = self
+            .drain_http_connections(deadline, || tasks.abort_pending())
+            .await;
+        if http_expired {
+            self.task_failed("HTTP connection drain exceeded the shutdown deadline".into());
+        }
+        expired |= http_expired;
+
         self.clear_udp_bindings();
         let udp_writers = tasks.take_udp_writers();
         let udp_expired =
@@ -159,6 +169,7 @@ impl Runtime {
         self.close_connections();
         self.clear_udp_bindings();
         drop(std::mem::take(&mut *self.tasks.lock()));
+        self.cancel_http_connections();
         self.http_operations_slots.close();
         drop(self.close_child_tasks());
     }

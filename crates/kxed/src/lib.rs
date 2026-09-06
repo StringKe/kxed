@@ -42,9 +42,9 @@ use kxed_fabric::{
 use kxed_presence::CONNECTION_OUTBOUND_CAPACITY;
 use kxed_presence::{ClientFrame, PresenceRuntime};
 use protocol::http::{
-    bind as http_bind, health_router, reserved_path_guard, serve as http_serve, HttpState,
-    MetricsRenderer,
+    bind as http_bind, health_router, reserved_path_guard, HttpState, MetricsRenderer,
 };
+use protocol::http_serve::serve as http_serve;
 #[cfg(test)]
 use serde::Serialize;
 #[cfg(test)]
@@ -84,11 +84,11 @@ pub use kxed_task::{
     CronLookupError, CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronReadError,
     CronSchedule, CronScheduleError, CronScheduleId, IdempotencyKey, InstanceTrigger, MapContext,
     MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, ReduceContext, ResultReadError,
-    RetryPolicy, RetryableFailure, TaskAffinity, TaskContext, TaskDeclaration, TaskFailure,
-    TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode, TaskOptions, TaskOptionsError,
-    TaskOrigin, TaskOutcome, TaskRegistrationError, TaskRegistryError, TaskService,
-    TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskStatusError, TaskSubmitError, Tasks,
-    MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
+    RetryPolicy, RetryableFailure, TaskAffinity, TaskContext, TaskControlError, TaskDeclaration,
+    TaskFailure, TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskMode, TaskOptions,
+    TaskOptionsError, TaskOrigin, TaskOutcome, TaskRegistrationError, TaskRegistryError,
+    TaskService, TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskStatusError,
+    TaskSubmitError, Tasks, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,
 };
 #[cfg(test)]
 use plugin::Plugin;
@@ -182,7 +182,7 @@ pub use runtime::{
     RuntimeConfig, MAX_HTTP_IN_FLIGHT_LIMIT, MAX_TASK_ADMISSION_TIMEOUT_LIMIT,
     MAX_TASK_CONCURRENCY_LIMIT, MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT,
     MAX_TASK_SCHEDULED_CAPACITY_LIMIT, MAX_TASK_SCHEDULED_HORIZON_LIMIT,
-    MAX_UDP_IDLE_TIMEOUT_LIMIT,
+    MAX_UDP_IDLE_TIMEOUT_LIMIT, MIN_TASK_CRON_RESUME_FENCE,
 };
 pub(crate) use serialization::postcard_bytes_with_limit;
 #[doc(hidden)]
@@ -207,6 +207,7 @@ mod tests {
     include!("tests/support.rs");
     include!("tests/runtime.rs");
     include!("tests/http_admission.rs");
+    include!("tests/http_shutdown.rs");
     include!("tests/connections.rs");
     include!("tests/mailbox.rs");
     include!("tests/dispatch.rs");
