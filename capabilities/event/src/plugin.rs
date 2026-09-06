@@ -71,11 +71,11 @@ impl Plugin for EventPlugin {
                     .map(|handler| handler.identity),
             ));
             let (fanout, runners) = EventFanout::from_handlers(inventory::iter::<EventOn>, metrics);
-            let service = ctx.provide(EventService::new(
-                fabric.as_ref().clone(),
-                fanout,
-                Some(ctx.health()),
-            ))?;
+            let service = EventService::new(fabric.as_ref().clone(), fanout, Some(ctx.health()));
+            // 先钉住全图 activation 再 provide：服务对任何持有者可见的第一刻起就带着完整准入闸门，
+            // 不依赖 `open` 尚为 false 这一时序巧合来兜底。
+            service.bind_activation(ctx.activation());
+            let service = ctx.provide(service)?;
             self.service = Some(service.clone());
             for (index, runner) in runners.into_iter().enumerate() {
                 ctx.spawn(format!("subscriber:{index}"), runner.run())?;

@@ -1,11 +1,11 @@
 use crate::fanout::EventFanout;
 use crate::wire::{decode_event_frame, encode_event_frame, event_payload_limit};
 use crate::{postcard_bytes, Bytes, Event, EventMetricsSnapshot, Reject};
-use kxed_core::plugin::{PluginError, PluginHealth, PluginResult};
+use kxed_core::plugin::{PluginActivation, PluginError, PluginHealth, PluginResult};
 use kxed_fabric::{Dest, FabricHandle, TopicId, KIND_EVENT};
 use parking_lot::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Weak};
+use std::sync::{Arc, LazyLock, OnceLock, Weak};
 
 static ACTIVE_EVENT: LazyLock<RwLock<Weak<EventService>>> =
     LazyLock::new(|| RwLock::new(Weak::new()));
@@ -15,6 +15,7 @@ pub struct EventService {
     fanout: EventFanout,
     health: Option<PluginHealth>,
     open: AtomicBool,
+    activation: OnceLock<PluginActivation>,
 }
 
 impl EventService {
@@ -28,7 +29,14 @@ impl EventService {
             fanout,
             health,
             open: AtomicBool::new(false),
+            activation: OnceLock::new(),
         }
+    }
+
+    /// 全图 Active 之前必须拒绝准入：`ready()` 打开的 `open` 只表达本 plugin 自身状态，
+    /// 早于全图启动屏障提交；没有绑定 activation 的路径（standalone 测试构造）视为一直 active，行为不变。
+    pub fn bind_activation(&self, activation: PluginActivation) {
+        let _ = self.activation.set(activation);
     }
 
     pub fn is_accepting(&self) -> bool {
@@ -36,6 +44,10 @@ impl EventService {
             && !self.health.as_ref().is_some_and(PluginHealth::has_failed)
             && self.fabric.is_running()
             && self.fabric.is_accepting()
+            && self
+                .activation
+                .get()
+                .is_none_or(PluginActivation::is_active)
     }
 
     pub fn emit<E: Event>(&self, event: E) -> Result<(), Reject> {
