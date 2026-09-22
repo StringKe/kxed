@@ -86,6 +86,7 @@ pub(crate) enum Execution {
 
 pub(crate) struct RuntimeShared {
     pub settings: Arc<TaskSettings>,
+    pub app: kxed_core::AppCtx,
     pub ready_pool: CapacityPool,
     pub scheduled_pool: CapacityPool,
     pub result_pool: CapacityPool,
@@ -142,11 +143,13 @@ impl RuntimeShared {
         settings: Arc<TaskSettings>,
         adapter: Arc<dyn TaskRouteAdapter>,
         cron_placement: Arc<dyn CronPlacement>,
+        state: kxed_core::plugin::AppState,
     ) -> Arc<Self> {
         let remote_concurrency = settings
             .remote_running_concurrency
             .unwrap_or(settings.running_concurrency);
         Arc::new(Self {
+            app: kxed_core::AppCtx::new(state),
             ready_pool: CapacityPool::new(settings.ready_items, settings.ready_bytes),
             scheduled_pool: CapacityPool::new(settings.scheduled_items, settings.scheduled_bytes),
             result_pool: CapacityPool::new(settings.result_items, settings.result_bytes),

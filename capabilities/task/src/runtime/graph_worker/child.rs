@@ -18,15 +18,16 @@ pub(in crate::runtime) fn run_child(
     default_remote_deadline: Duration,
 ) -> TaskFuture<'static, GraphWorkerDone> {
     Box::pin(async move {
-        let context = TaskContext::new(
-            work.id.context_id(),
-            work.attempt,
-            TaskMode::Normal,
-            root.origin.clone(),
-            root.context_deadline,
-            root.entry.cancellation.clone(),
-            root.idempotency_key.clone(),
-        );
+        let context = TaskContext {
+            id: work.id.context_id(),
+            attempt: work.attempt,
+            mode: TaskMode::Normal,
+            origin: root.origin.clone(),
+            deadline: root.context_deadline,
+            cancellation: root.entry.cancellation.clone(),
+            idempotency_key: root.idempotency_key.clone(),
+            app: root.app.clone(),
+        };
         let kind = work.kind;
         let runner = work.runner.clone();
         let payload = work.payload.clone();

@@ -15,24 +15,29 @@ kxed-task = "0.1"
 用 `#[task(...)]` 声明，`kind` 必须大于 `kxed_fabric::KIND_RESERVED`（31）且在进程内唯一；经 facade 时 `kind` 可省略，由类型路径派生。
 
 ```rust
-use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskOptions, TaskService};
+use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskOptions, TaskOutcome, TaskService};
 
-#[kxed_task::task(mode = "normal", output = (), error = String, max_input = 4096, max_result = 4096, kind = 6100)]
-struct DeliverReport {
-    uid: String,
-    report: String,
+#[kxed_task::task(mode = "normal", output = u64, error = String, max_input = 4096, max_result = 64, kind = 6100)]
+struct Sum {
+    values: Vec<u64>,
 }
 
-impl NormalTask for DeliverReport {
-    fn run(self, _ctx: TaskContext) -> TaskFuture<'static, Result<(), String>> {
-        Box::pin(async move { Ok(()) })
+impl NormalTask for Sum {
+    fn run(self, _ctx: TaskContext) -> TaskFuture<'static, Result<u64, String>> {
+        Box::pin(async move {
+            self.values.into_iter().try_fold(0_u64, |total, value| {
+                total.checked_add(value).ok_or_else(|| "sum overflow".to_owned())
+            })
+        })
     }
 }
 
-async fn dispatch(service: &TaskService) -> Result<(), Box<dyn std::error::Error>> {
-    let task = DeliverReport { uid: "u1".into(), report: "done".into() };
-    task.submit(service, TaskOptions::new(4096)?).await?;
-    Ok(())
+async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
+    let handle = Sum { values: vec![1, 2, 3] }.submit(service, TaskOptions::new(64)?).await?;
+    match handle.result().await?.as_ref() {
+        TaskOutcome::Succeeded(total) => Ok(*total),
+        outcome => Err(format!("sum failed: {outcome:?}").into()),
+    }
 }
 ```
 
@@ -40,11 +45,15 @@ async fn dispatch(service: &TaskService) -> Result<(), Box<dyn std::error::Error
 
 `TaskMode` 有三种：`Normal` 单次执行，`Map` 扇出子任务，`MapReduce` 在子任务全部落定后再跑 reduce。Map 与 MapReduce 的子任务归属、准入与结果回收由 `graph` 模块处理，不由业务维护。
 
+`TaskContext::app()` 读取实际执行进程的 typed state 和 config。Map 与 Reduce 用 `context.task().app()` 访问同一个入口。`TaskPlugin` 注入所在 App 的状态，远端执行注入接收进程的状态，不传输 service 实例，也不继承 HTTP request 或 identity。独立 assembly 可用 `TaskService::with_app_state(settings, state)` 注入业务依赖。
+
 ## 生命周期与可观测状态
 
-`TaskStatus` 是 11 个状态：`Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`、`Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`。`Lost` 表示执行进程消失且结果无法确认，不是重试中。
+`TaskStatus` 是 11 个状态：`Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`、`Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`。进程仍存活但 scheduler 异常退出时，本机将未完成任务结算为 `Lost`。coordinator 进程消失后，其他进程返回 `OwnerUnavailable` 或 `NotFound`，不替它伪造终态。
 
-`TaskOptions` 控制单次提交：`with_deadline` 绝对截止、`with_timeout` 单次尝试超时、`with_retry` 重试策略、`with_idempotency_key` 幂等键、`with_affinity` 放置亲和、`with_cancellation` 取消令牌。上限是硬约束，超出即 `TaskOptionsError`：重试至多 16 次、退避至多 1 小时、单次尝试与总执行各至多 24 小时、幂等键至多 256 字节、结果编码至少 64 字节。
+`TaskPlugin` 在 drain 阶段等待已接纳任务，并在窗口耗尽时取消和等待自有 handler 退出。该阶段是 completion barrier，把 Task 清理放在全部 plugin 的 shutdown 之前。零预算退出仍执行清理，超时与 owner 故障通过 lifecycle error 返回；远端 handler 未能在 join 窗口内析构时报告超时，不把 abort 信号视为完成。
+
+`TaskOptions` 控制单次提交：`with_deadline` 绝对截止、`with_timeout` 总执行时限、`with_retry` 重试策略、`with_idempotency_key` 幂等键、`with_affinity` 放置亲和、`with_cancellation` 取消令牌。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，超出即 `TaskOptionsError`：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键至多 256 字节、结果编码至少 64 字节。
 
 ## 容量与背压
 

@@ -14,6 +14,7 @@ async fn a_retained_occurrence_does_not_trap_a_recreated_schedule_at_the_same_in
         Arc::new(TaskSettings::default()),
         InstalledTaskAdapter::local().inner(),
         Arc::new(LocalCronPlacement),
+        Default::default(),
     );
     let root = EncodedRoot {
         fixed_id: None,

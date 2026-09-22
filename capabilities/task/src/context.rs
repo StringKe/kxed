@@ -126,34 +126,20 @@ impl Default for Cancellation {
 
 #[derive(Clone)]
 pub struct TaskContext {
-    id: TaskId,
-    attempt: u32,
-    mode: TaskMode,
-    origin: TaskOrigin,
-    deadline: Option<SystemTime>,
-    cancellation: Arc<Cancellation>,
-    idempotency_key: Option<IdempotencyKey>,
+    pub(crate) id: TaskId,
+    pub(crate) attempt: u32,
+    pub(crate) mode: TaskMode,
+    pub(crate) origin: TaskOrigin,
+    pub(crate) deadline: Option<SystemTime>,
+    pub(crate) cancellation: Arc<Cancellation>,
+    pub(crate) idempotency_key: Option<IdempotencyKey>,
+    pub(crate) app: kxed_core::AppCtx,
 }
 
 impl TaskContext {
-    pub(crate) fn new(
-        id: TaskId,
-        attempt: u32,
-        mode: TaskMode,
-        origin: TaskOrigin,
-        deadline: Option<SystemTime>,
-        cancellation: Arc<Cancellation>,
-        idempotency_key: Option<IdempotencyKey>,
-    ) -> Self {
-        Self {
-            id,
-            attempt,
-            mode,
-            origin,
-            deadline,
-            cancellation,
-            idempotency_key,
-        }
+    /// 服务和配置取自实际执行进程，不携带提交方的 request scope 或 HTTP identity。
+    pub fn app(&self) -> &kxed_core::AppCtx {
+        &self.app
     }
 
     pub const fn id(&self) -> TaskId {

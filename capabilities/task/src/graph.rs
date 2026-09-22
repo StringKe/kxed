@@ -56,6 +56,7 @@ pub(crate) struct GraphRoot {
     pub affinity: Option<TaskAffinity>,
     pub result_limit: usize,
     pub shared: Weak<RuntimeShared>,
+    pub app: kxed_core::AppCtx,
     in_flight: Arc<Semaphore>,
     root_pool: CapacityPool,
     reorder_window: u32,
@@ -97,6 +98,7 @@ impl GraphRoot {
             affinity,
             result_limit,
             shared: Arc::downgrade(shared),
+            app: shared.app.clone(),
             in_flight: Arc::new(Semaphore::new(shared.settings.graph_per_root_in_flight)),
             root_pool: CapacityPool::new(
                 shared.settings.graph_per_root_children,
@@ -133,15 +135,16 @@ impl GraphRoot {
     }
 
     pub fn task_context(&self, mode: TaskMode, attempt: u32) -> TaskContext {
-        TaskContext::new(
-            self.entry.id,
+        TaskContext {
+            id: self.entry.id,
             attempt,
             mode,
-            self.origin.clone(),
-            self.context_deadline,
-            self.entry.cancellation.clone(),
-            self.idempotency_key.clone(),
-        )
+            origin: self.origin.clone(),
+            deadline: self.context_deadline,
+            cancellation: self.entry.cancellation.clone(),
+            idempotency_key: self.idempotency_key.clone(),
+            app: self.app.clone(),
+        }
     }
 
     pub fn is_sealed(&self) -> bool {

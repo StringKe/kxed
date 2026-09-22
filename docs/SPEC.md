@@ -314,13 +314,15 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 `TaskPlugin` 是唯一 provider。facade 私有 assembly 自动注册它；直接 package assembly 可以注册 `kxed_task::TaskPlugin` 并提供同一 `kxed-core` capability。两条入口公开相同 `TaskService`、`TaskHandle`、状态机和错误类型，不创建 wrapper 或第二份运行时状态。
 
+`TaskContext::app()` 返回实际执行进程的 `AppCtx`。Normal handler、Cron occurrence、Map mapper、Normal child 和 MapReduce reducer 都通过它读取该进程的 typed state 与 config。状态来自同一 App 的 plugin graph，包括在 TaskPlugin 之后启动的业务 plugin。远端执行只传输任务声明、输入和执行元数据，接收端注入自己的 AppState；数据库连接、service 实例、request scope 和 HTTP identity 不跨进程传输。需要用户或租户身份的任务必须在输入中显式携带经过授权的业务标识，并在执行时按业务策略校验。standalone `TaskService::with_app_state` 接受调用方的 AppState；其他 standalone constructor 使用空 AppState。
+
 `TaskSettings` 的全部 duration 必须非零，且在创建服务时能转换为当前平台可表示的 `Instant` deadline；超出范围返回包含字段名的 `TaskSettingsError`，不启动 scheduler。facade 的 typed config 继续执行其公开上限。显式 `drain_for` 和 `shutdown_for` 的调用窗口沿用 Tokio duration timer 的溢出处理，无法表示的远期时刻使用 Tokio 的未来 deadline，不因时间加法 panic 而跳过准入关闭或任务清理。
 
 `TaskPlugin` 通过 managed supervisor 检查 scheduler 的存活状态。首次受控 poll 发现 scheduler 已停止时，App 启动失败。Active 期间每 50ms 检查一次；在 plugin drain 之外停止 TaskService 或 scheduler 异常退出，会关闭 Task external 与 Cron admission，并通过 PluginHealth 使 readiness 失败，App shutdown 返回相应错误。正常 plugin drain 先发出 supervisor 的 stop 信号，再执行 Task 的 drain 和 shutdown，不把正常退出报告为故障。
 
 TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回、panic 或首次 poll 前被取消时，都关闭 root、Cron、child 和 remote admission，并发布 owner 完成通知。退出不是由 `shutdown` 发起时，guard 另外把 ready、scheduled、retry、running 与 promotion 在飞的那个 Task 结算为 `Lost`：`result()` 返回 `TaskOutcome::Lost`，`status()` 返回 `Lost`，`cancel()` 返回 `TooLate { status: Lost }`，业务 handler 不重放。已发布的结果继续可读到各自 TTL；一个后台 janitor 接管这段 TTL，按时释放 result item/byte、幂等 retention 与 Cron occurrence 槽位。shutdown 仍等待实际 JoinHandle、janitor 和远端 owned future，每一段各自有界，超时作为 `Timeout` 返回，不把完成通知当作全部资源已经释放；scheduler 异常退出返回 `OwnerUnavailable`。
 
-`TaskPlugin` 在 start 把 plugin 图的 activation 信号绑定到 TaskService。全图 Active 之前，`submit`、`submit_at`、`submit_after`、`schedule_cron` 在 encode 与 TaskId 分配之前返回 `TaskSubmitError::Closed` / `CronScheduleError::Closed`，入站远端执行返回 `RemoteRejection::Closed`。drain 只关闭 external 与 Cron admission，不关闭 activation gate，入站远端执行在 drain 窗口内继续接纳。不经 plugin 图创建的 `TaskService` 没有绑定 activation，视为已激活。`TaskPlugin` 的 shutdown 是 completion barrier，hook 自己用剩余预算约束全部收尾，typed state 释放时业务 handler future 一定已经析构。
+`TaskPlugin` 在 start 把 plugin 图的 activation 信号绑定到 TaskService。全图 Active 之前，`submit`、`submit_at`、`submit_after`、`schedule_cron` 在 encode 与 TaskId 分配之前返回 `TaskSubmitError::Closed` / `CronScheduleError::Closed`，入站远端执行返回 `RemoteRejection::Closed`。`TaskService::drain_for` 只关闭 external 与 Cron admission，不关闭 activation gate，入站远端执行在 drain 窗口内继续接纳。不经 plugin 图创建的 `TaskService` 没有绑定 activation，视为已激活。`TaskPlugin` 的 drain 是 completion barrier：先按剩余窗口等待工作，再停止 scheduler、janitor 和入站远端任务；等待超时也必须执行 abort 和 join。全部 plugin 进入 shutdown、关闭业务资源之前完成这轮清理；超时或 owner 故障如实汇总到 cleanup error。
 
 ### 7.2 TaskId、handle、状态和结果
 

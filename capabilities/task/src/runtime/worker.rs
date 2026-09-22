@@ -31,17 +31,19 @@ pub(super) fn run_worker(
     adapter: Arc<dyn TaskRouteAdapter>,
     metrics: Arc<crate::metrics::TaskMetrics>,
     default_remote_deadline: Duration,
+    app: kxed_core::AppCtx,
 ) -> TaskFuture<'static, WorkerDone> {
     Box::pin(async move {
-        let context = TaskContext::new(
-            entry.id,
-            work.attempt,
-            TaskMode::Normal,
-            work.origin.clone(),
-            work.context_deadline,
-            entry.cancellation.clone(),
-            work.idempotency_key.clone(),
-        );
+        let context = TaskContext {
+            id: entry.id,
+            attempt: work.attempt,
+            mode: TaskMode::Normal,
+            origin: work.origin.clone(),
+            deadline: work.context_deadline,
+            cancellation: entry.cancellation.clone(),
+            idempotency_key: work.idempotency_key.clone(),
+            app,
+        };
         let runner = work.runner.clone();
         let payload = work.payload.clone();
         let affinity = work.affinity.clone();

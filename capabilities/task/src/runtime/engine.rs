@@ -119,9 +119,10 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                     let adapter = shared.adapter.clone();
                     let metrics = shared.metrics.clone();
                     let default_remote_deadline = shared.settings.remote_execute_deadline;
+                    let app = shared.app.clone();
                     workers.push(Box::pin(async move {
                         SchedulerDone::Normal(Box::new(
-                            run_worker(entry, work, adapter, metrics, default_remote_deadline)
+                            run_worker(entry, work, adapter, metrics, default_remote_deadline, app)
                                 .await,
                         ))
                     }));

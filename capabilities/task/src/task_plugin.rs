@@ -10,7 +10,6 @@ pub struct TaskPlugin {
     cron_placement: Arc<dyn CronPlacement>,
     control: Arc<dyn TaskControlAdapter>,
     service: Option<TaskService>,
-    drained: bool,
 }
 
 impl TaskPlugin {
@@ -21,7 +20,6 @@ impl TaskPlugin {
             cron_placement: Arc::new(LocalCronPlacement),
             control: Arc::new(LocalTaskControlAdapter),
             service: None,
-            drained: false,
         }
     }
 
@@ -57,11 +55,10 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         Ok(())
     }
 
-    /// `shutdown` 自己用 `ctx.remaining()` 有界，但它必须跑完：外层超时丢弃
-    /// future 会让 scheduler 与入站远端执行停在 join 中途，随后 `AppState`
-    /// 清空，业务依赖比 handler future 先被释放。
+    /// handler 必须在所有 plugin 进入 shutdown 前退出，否则业务服务可能先关闭连接池。
+    /// drain 自己限制等待窗口，外层不能在 abort 与 join 之间丢弃清理 future。
     fn cleanup_barrier(&self) -> kxed_core::plugin::CleanupBarrier {
-        kxed_core::plugin::CleanupBarrier::Shutdown
+        kxed_core::plugin::CleanupBarrier::Drain
     }
 
     fn start<'a>(
@@ -69,11 +66,12 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         ctx: kxed_core::plugin::PluginStart,
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
-            let service = TaskService::with_adapters(
+            let service = TaskService::with_host(
                 self.settings.clone(),
                 self.adapter.clone(),
                 self.cron_placement.clone(),
                 self.control.clone(),
+                ctx.app_state(),
             )
             .map_err(|error| error.to_string())?;
             service.bind_activation(ctx.activation());
@@ -84,7 +82,6 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                     Err(cleanup) => Err(format!("{error}; Task cleanup failed: {cleanup}").into()),
                 };
             }
-            self.drained = false;
             self.service = Some(service.clone());
             ctx.spawn("scheduler-supervisor", service.supervise(ctx.stop_token()))?;
             Ok(())
@@ -97,12 +94,17 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
             if let Some(service) = &self.service {
-                service
-                    .drain_for(ctx.remaining())
-                    .await
-                    .map_err(|error| error.to_string())?;
+                let drain = service.drain_for(ctx.remaining()).await;
+                let shutdown = service.shutdown_for(ctx.remaining()).await;
+                return match (drain, shutdown) {
+                    (Ok(()), Ok(())) => Ok(()),
+                    (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error.to_string().into()),
+                    (Err(drain), Err(shutdown)) => Err(format!(
+                        "Task drain failed: {drain}; cleanup failed: {shutdown}"
+                    )
+                    .into()),
+                };
             }
-            self.drained = true;
             Ok(())
         })
     }
@@ -113,9 +115,6 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
             if let Some(service) = self.service.take() {
-                if !self.drained {
-                    service.close_external();
-                }
                 service
                     .shutdown_for(ctx.remaining())
                     .await

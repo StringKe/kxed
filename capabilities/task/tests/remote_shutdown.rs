@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use kxed_core::plugin::PluginManager;
+use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginShutdown};
 use kxed_task::{
     InstanceTrigger, NormalTask, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection,
     TaskContext, TaskFuture, TaskId, TaskMode, TaskOptions, TaskOrigin, TaskPlugin, TaskService,
@@ -13,12 +13,29 @@ use tokio::sync::Notify;
 static STARTED: Notify = Notify::const_new();
 static DROPPED: AtomicBool = AtomicBool::new(false);
 static RUNS: AtomicUsize = AtomicUsize::new(0);
-/// 三个用例共用同一组进程级观测点，必须串行执行才能读出确定的计数。
+static CLOSED_AFTER_HANDLER: AtomicBool = AtomicBool::new(false);
+/// 用例共用进程级观测点，必须串行执行才能读出确定的计数。
 static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn reset_observers() {
     DROPPED.store(false, Ordering::Release);
     RUNS.store(0, Ordering::Release);
+    CLOSED_AFTER_HANDLER.store(false, Ordering::Release);
+}
+
+struct BusinessResource;
+
+impl Plugin for BusinessResource {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.after::<TaskPlugin>();
+    }
+
+    fn shutdown<'a>(&'a mut self, _: PluginShutdown) -> PluginFuture<'a> {
+        Box::pin(async {
+            CLOSED_AFTER_HANDLER.store(DROPPED.load(Ordering::Acquire), Ordering::Release);
+            Ok(())
+        })
+    }
 }
 
 async fn booted_plugin_service(budget: Duration) -> (PluginManager, std::sync::Arc<TaskService>) {
@@ -26,6 +43,7 @@ async fn booted_plugin_service(budget: Duration) -> (PluginManager, std::sync::A
     manager
         .register(TaskPlugin::new(TaskSettings::default()))
         .unwrap();
+    manager.register(BusinessResource).unwrap();
     manager.set_shutdown_timeout(budget);
     manager.boot().await.unwrap();
     let service = manager.app_state().require::<TaskService>().unwrap();
@@ -147,7 +165,7 @@ async fn shutdown_drops_remote_work_and_rejects_an_admission_already_waiting() {
 }
 
 #[tokio::test]
-async fn a_cancelled_shutdown_future_is_completed_by_the_plugin_barrier() {
+async fn plugin_drain_stops_remote_work_before_business_resources_close() {
     let _serial = SERIAL.lock().await;
     reset_observers();
     let (mut manager, service) = booted_plugin_service(Duration::from_millis(50)).await;
@@ -165,10 +183,11 @@ async fn a_cancelled_shutdown_future_is_completed_by_the_plugin_barrier() {
         dropped_at_return,
         "inbound remote work outlived the manager; cleanup={cleanup:?}, reply={reply:?}"
     );
+    assert!(CLOSED_AFTER_HANDLER.load(Ordering::Acquire));
 }
 
 #[tokio::test]
-async fn the_plugin_barrier_joins_locally_admitted_work_before_state_is_torn_down() {
+async fn plugin_drain_stops_local_work_before_business_resources_close() {
     let _serial = SERIAL.lock().await;
     reset_observers();
     let (mut manager, service) = booted_plugin_service(Duration::from_millis(50)).await;
@@ -192,4 +211,44 @@ async fn the_plugin_barrier_joins_locally_admitted_work_before_state_is_torn_dow
         "local work outlived the manager; cleanup={cleanup:?}, status={status:?}"
     );
     assert_eq!(RUNS.load(Ordering::Acquire), 1);
+    assert!(CLOSED_AFTER_HANDLER.load(Ordering::Acquire));
+}
+
+#[tokio::test]
+async fn zero_budget_cleanup_joins_local_and_remote_handlers_before_resource_shutdown() {
+    let _serial = SERIAL.lock().await;
+    for remote in [false, true] {
+        reset_observers();
+        let (mut manager, service) = booted_plugin_service(Duration::ZERO).await;
+        let executor = service.clone();
+        let running = tokio::spawn(async move {
+            if remote {
+                executor
+                    .accept_remote_execution(request(true))
+                    .await
+                    .unwrap();
+            } else {
+                let handle = executor
+                    .submit(
+                        PendingTask(true),
+                        InstanceTrigger::Now,
+                        TaskOptions::new(128).unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                let _ = handle.result().await;
+            }
+        });
+        tokio::time::timeout(Duration::from_secs(1), STARTED.notified())
+            .await
+            .unwrap();
+        let cleanup = manager.shutdown().await;
+        assert!(
+            CLOSED_AFTER_HANDLER.load(Ordering::Acquire),
+            "remote={remote}, cleanup={cleanup:?}"
+        );
+        assert!(DROPPED.load(Ordering::Acquire));
+        running.await.unwrap();
+        assert_eq!(RUNS.load(Ordering::Acquire), 1);
+    }
 }

@@ -78,15 +78,16 @@ mod tests {
 
     #[test]
     fn normal_contract_executes_owned_payload() {
-        let context = TaskContext::new(
-            TaskId::from_bytes([7; 16]),
-            3,
-            TaskMode::Normal,
-            TaskOrigin::Instance(InstanceTrigger::Now),
-            None,
-            Arc::new(Cancellation::default()),
-            None,
-        );
+        let context = TaskContext {
+            id: TaskId::from_bytes([7; 16]),
+            attempt: 3,
+            mode: TaskMode::Normal,
+            origin: TaskOrigin::Instance(InstanceTrigger::Now),
+            deadline: None,
+            cancellation: Arc::new(Cancellation::default()),
+            idempotency_key: None,
+            app: kxed_core::AppCtx::new(Default::default()),
+        };
         let result = futures_executor(Probe(4).run(context));
         assert_eq!(result, Ok(7));
     }

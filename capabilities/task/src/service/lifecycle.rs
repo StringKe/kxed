@@ -67,7 +67,11 @@ impl TaskService {
     pub async fn drain_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
         let deadline = crate::runtime::deadline_after(timeout);
         self.inner.runtime.set_drain_deadline(deadline);
-        self.handoff_owned_schedules(deadline).await;
+        let _ = crate::runtime::run_before_deadline(
+            Some(deadline),
+            self.handoff_owned_schedules(deadline),
+        )
+        .await;
         self.close_external();
         self.inner.runtime.draining.store(true, Ordering::Release);
         self.inner.runtime.notify.notify_one();
@@ -92,7 +96,7 @@ impl TaskService {
 
     pub async fn shutdown_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
         let deadline = crate::runtime::deadline_after(timeout);
-        // `CleanupBarrier::Shutdown` 拿掉了外层超时，这一段必须自己有界：
+        // completion barrier 没有外层超时，这一段必须自己有界：
         // handoff 的实际耗时取决于 `CronPlacement` 实现，不能无条件等它。
         let _ = crate::runtime::run_before_deadline(
             Some(deadline),
@@ -116,7 +120,7 @@ impl TaskService {
         }
         self.stop_janitor(deadline).await;
         // abort 之后 handler future 只要一次 poll 就析构，零预算退出也必须完成这次
-        // join；但它不能无界，否则 `CleanupBarrier::Shutdown` 下 manager 挂死。
+        // join；但它不能无界，否则 completion barrier 会阻止 manager 完成清理。
         let join_deadline = deadline.max(crate::runtime::deadline_after(
             self.inner.settings.control_deadline,
         ));

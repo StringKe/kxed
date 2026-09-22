@@ -61,7 +61,7 @@ impl TaskService {
             .admit_remote_execution(request.payload.len(), result_limit)
             .await?;
         let token = CancellationToken::new();
-        let context = remote_context(&request, token.clone());
+        let context = remote_context(&request, token.clone(), shared.app.clone());
         let guard = CancelOnDrop(token);
         let budget = remote_budget(&request, shared.settings.remote_execute_deadline);
         let execution = run_isolated(
@@ -150,18 +150,23 @@ fn reply_for(execution: Execution) -> RemoteExecuteReply {
 
 /// 远端不新建 identity：`TaskId`、attempt、origin、deadline 与幂等 key 全部
 /// 来自 coordinator，`ctx` 的这五项在 N=1 与 N>1 下因此完全一致。
-fn remote_context(request: &RemoteExecuteRequest, token: CancellationToken) -> TaskContext {
-    TaskContext::new(
-        request.task_id,
-        request.attempt,
-        crate::TaskMode::Normal,
-        request.origin.clone(),
-        request
+fn remote_context(
+    request: &RemoteExecuteRequest,
+    token: CancellationToken,
+    app: kxed_core::AppCtx,
+) -> TaskContext {
+    TaskContext {
+        id: request.task_id,
+        attempt: request.attempt,
+        mode: crate::TaskMode::Normal,
+        origin: request.origin.clone(),
+        deadline: request
             .context_deadline_unix_millis
             .and_then(system_time_from_millis),
-        Arc::new(Cancellation::new(Some(token))),
-        request.idempotency_key.clone(),
-    )
+        cancellation: Arc::new(Cancellation::new(Some(token))),
+        idempotency_key: request.idempotency_key.clone(),
+        app,
+    }
 }
 
 fn system_time_from_millis(millis: u64) -> Option<SystemTime> {

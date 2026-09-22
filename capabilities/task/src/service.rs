@@ -47,6 +47,20 @@ impl TaskService {
         Self::with_adapter(settings, crate::InstalledTaskAdapter::local().inner())
     }
 
+    /// 独立 assembly 也能复用业务服务；状态在执行时读取，不复制或序列化服务实例。
+    pub fn with_app_state(
+        settings: TaskSettings,
+        state: kxed_core::plugin::AppState,
+    ) -> Result<Self, TaskServiceError> {
+        Self::with_host(
+            settings,
+            crate::InstalledTaskAdapter::local().inner(),
+            Arc::new(LocalCronPlacement),
+            Arc::new(LocalTaskControlAdapter),
+            state,
+        )
+    }
+
     pub fn with_adapter(
         settings: TaskSettings,
         adapter: Arc<dyn crate::TaskRouteAdapter>,
@@ -78,11 +92,27 @@ impl TaskService {
         cron_placement: Arc<dyn CronPlacement>,
         control: Arc<dyn TaskControlAdapter>,
     ) -> Result<Self, TaskServiceError> {
+        Self::with_host(
+            settings,
+            adapter,
+            cron_placement,
+            control,
+            Default::default(),
+        )
+    }
+
+    pub(crate) fn with_host(
+        settings: TaskSettings,
+        adapter: Arc<dyn crate::TaskRouteAdapter>,
+        cron_placement: Arc<dyn CronPlacement>,
+        control: Arc<dyn TaskControlAdapter>,
+        state: kxed_core::plugin::AppState,
+    ) -> Result<Self, TaskServiceError> {
         settings.validate()?;
         let handle = tokio::runtime::Handle::try_current()
             .map_err(|_| TaskServiceError::RuntimeUnavailable)?;
         let settings = Arc::new(settings);
-        let runtime = RuntimeShared::new(settings.clone(), adapter, cron_placement);
+        let runtime = RuntimeShared::new(settings.clone(), adapter, cron_placement, state);
         let service = Self {
             inner: Arc::new(ServiceInner {
                 settings,

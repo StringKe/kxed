@@ -26,9 +26,10 @@ pub(super) struct DeliverReport {
 }
 
 impl NormalTask for DeliverReport {
-    fn run(self, _: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
+    fn run(self, context: TaskContext) -> TaskFuture<'static, std::result::Result<(), String>> {
         Box::pin(async move {
-            JobCtx::current()
+            context
+                .app()
                 .push(
                     Uid(Bytes::from(self.uid)),
                     ServerMessage {
