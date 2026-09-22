@@ -1,6 +1,6 @@
 # Task 存储协议
 
-`kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划、游标和 occurrence 协议。两者使用同一个事务存储。`SqlTaskStore` 使用 SeaORM 连接应用选择的数据源，支持 SQLite、PostgreSQL 和 MySQL。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
+`kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个事务存储。`SqlTaskStore` 使用 SeaORM 连接应用选择的数据源，支持 SQLite、PostgreSQL 和 MySQL。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
 `TaskPlugin::with_storage(Arc<dyn TaskStore>)` 和 `TaskService::with_storage(settings, app_state, store).await` 为 `NormalTask` 接通持久执行。`submit`、`submit_at`、`submit_after`、`lookup` 和 `TaskHandle` 使用相同 API。安装存储的进程按本机并发容量自动领取已注册声明的任务，共享相同数据库与 namespace 的新进程自动参与执行。
 
@@ -57,7 +57,7 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 
 选择 `storage-sqlite`、`storage-postgres` 或 `storage-mysql` feature。它们均包含 `storage-sql`，后者提供 SQL adapter；应用也可以复用已有 SeaORM 连接和驱动 feature，不依赖 `kxed-plugin-seaorm`。
 
-部署前调用 `SqlTaskStore::migrate(&database).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences` 及其索引。迁移由一个部署入口执行，不由每个 worker 竞争执行。迁移不删除已有数据，不修改已有表结构。应用使用 `SqlTaskStore::new(database, namespace)` 构造存储，然后调用 `health().await` 检查数据库时钟、表访问和记录格式。
+部署前调用 `SqlTaskStore::migrate(&database).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引。迁移由一个部署入口执行，不由每个 worker 竞争执行。迁移不删除已有数据，不修改已有表结构。应用使用 `SqlTaskStore::new(database, namespace)` 构造存储，然后调用 `health().await` 检查数据库时钟、表访问和记录格式。
 
 namespace 长度为 1 到 128 字节，只允许 ASCII 字母、数字、`.`、`_`、`-`，比较区分大小写。namespace 隔离记录、TaskId 和幂等键，不替代业务权限或数据库账户权限。独立测试、应用和环境使用不同 namespace。SQLite 文件由调用方选择；跨主机共享使用支持该访问方式的数据源，不把 SQLite WAL 文件放在网络文件系统上。
 
@@ -85,13 +85,27 @@ namespace 长度为 1 到 128 字节，只允许 ASCII 字母、数字、`.`、`
 
 ## 终态、取消与保留
 
-`finish` 只接受终态和编码结果。结果、状态、租约释放与保留期限在同一条条件更新中提交。完成与取消并发时只有一个终态生效，后续写入不能覆盖它。
+`finish` 只接受终态和编码结果。结果、状态、租约释放与保留期限在同一事务中提交。完成与取消并发时只有一个终态生效，后续写入不能覆盖它。图根任务结束时，同一事务关闭尚未结束的子任务，使用 `GraphDefinition::cancelled_child_result` 保存的子任务结果编码。
 
 `cancel` 对仍在执行或排队的记录提交 `Cancelled`，使租约失效。调用方据此停止 handler；存储不持有业务 future。对已有终态再次取消只返回当前状态，保留原结果。
 
-保留期限从终态提交的数据库时间开始。到期后 `get` 和 `inspect` 返回 `None`，幂等键可以重新使用。`prune` 的一次预算由过期 Task、失去保留任务的 occurrence 关联、过期取消或耗尽计划共同使用，总删除数最多 64 行。它不删除待执行任务、执行中任务或仍活跃的计划。持久 TaskService 自动分批回收，直接使用存储协议的调用方自行定期运行 `prune`。
+保留期限从终态提交的数据库时间开始。普通任务到期后 `get` 和 `inspect` 返回 `None`，幂等键可以重新使用。图内子任务还受 root 保留期保护：root 非终态或仍在保留期内时，子任务结果不会提前消失。`prune` 的一次预算由过期 Task、occurrence 关联、过期计划、图关联与图状态共同使用，总删除数最多 64 行。图关联回收后才能删除对应子任务记录，旧 incarnation 不会关联到复用 TaskId 的新记录。持久 TaskService 自动分批回收，直接使用存储协议的调用方自行定期运行 `prune`。
 
 schema 的记录格式为 `format_version = 1`。未知版本、非法声明、非法状态或租约关系返回 `CorruptRecord`，不按当前格式猜测解释。输入和结果是调用方拥有的编码信封，其版本验证也由调用方负责。
+
+## GraphStore 协议
+
+`GraphStore` 保存图状态，TaskService 当前支持范围见本文开头。`open_graph` 在有效 root 租约内冻结 mode、子任务声明、结果容量、图容量、并发上限和重排窗口。后续执行者读取原容量；mode、子任务声明或结果编码合同改变时返回 `IdempotencyConflict`。图归属同时包含 root TaskId 和 incarnation。
+
+`append_graph_child` 原子写入普通 Task 记录、ordinal/key 关联和容量计数。ordinal 从 0 连续递增；相同 ordinal、key、TaskId 与初始输入的重放返回 `Existing`，不再创建任务。key 按 UTF-8 字节比较，大小写、尾部空格与 NUL 不会因数据库 collation 合并。不同输入、顺序或 key 返回冲突；容量拒绝不留下 Task 或消耗 ordinal。
+
+`seal_graph` 校验已接纳总数并禁止新的子任务，封口之后仍允许相同子任务重放。`checkpoint_graph_map` 要求已经封口并匹配总数，将阶段推进为 `Waiting`；MapReduce 同时保存不超过 131072 字节的 mapper 完成态，Map 不保存 reducer 状态。重复检查点必须一致，不能把 `Reducing` 降回 `Waiting`。保存的是可重建的业务值，不是 Rust future 栈。
+
+子任务使用普通 Task 租约和终态协议。`claim` 在同一 root 行锁下校验整张图的有效子租约数与最早未完成 ordinal，所有进程共享 `max_in_flight` 和 `reorder_window`。root 的暂时失联不阻止子任务执行；root 已结束后禁止领取其子任务。
+
+所有子任务提交终态后，`begin_graph_reduce` 才能把 MapReduce 推进为 `Reducing`。`graph_children` 按 ordinal 分页，单页最多 64 条，读取不会消费结果。重启后的 reducer 可以从保存的 mapper 完成态和相同结果序列重新执行。`graph_progress` 返回图状态与终态子任务数；缺失记录或不连续的结果页返回 `CorruptRecord`。
+
+图修改和读取均校验有效 root 租约。旧 owner 被 fencing 后，写入不会生效，读取不会交出可继续执行的状态。图根成功提交要求 mapper 检查点与全部子任务终态都已存在，MapReduce 还要求进入 `Reducing`。失败、取消或 deadline 终态会在事务中取消其未完成子任务。子任务结果仍保留到 root 不再需要它，随后与图状态一起有界回收。
 
 ## 验证
 
@@ -101,4 +115,6 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 Cron 测试覆盖独立连接并发注册与触发、事务中途失败回滚、取消重建后的旧代次拒绝、提交确认丢失、分页与有界清理、重启补跑和 Plugin 启动屏障。独立进程测试验证 Cron executor 的 SIGKILL 恢复、调度进程 SIGSTOP 期间由其他进程触发，以及多个进程竞争计划并分担生成的任务。
 
-实现依据通过 Context7 核对：[SeaORM raw SQL](https://www.sea-ql.org/SeaORM/docs/basic-crud/raw-sql/)、[SeaORM 事务使用](https://github.com/SeaQL/sea-orm/blob/master/sea-orm-migration/src/migrator/exec.rs)、[PostgreSQL 数据库时间](https://www.postgresql.org/docs/18/functions-datetime.html)。SQLite 文件访问边界通过 Exa 核对：[SQLite WAL](https://www.sqlite.org/wal.html)。
+GraphStore 测试覆盖封口后重放、输入冲突、按字节比较 key、准入容量、跨连接共享并发配额、重排窗口、阶段与 mapper 完成态恢复、旧租约拒绝、root 与子任务原子结束、分页完整性、TaskId 复用和有界回收。图执行器的进程恢复需要由 TaskService 层验证，不能用存储协议测试代替。
+
+实现依据通过 Context7 核对：[SeaORM raw SQL](https://www.sea-ql.org/SeaORM/docs/basic-crud/raw-sql/)、[SeaORM 事务使用](https://github.com/SeaQL/sea-orm/blob/master/sea-orm-migration/src/migrator/exec.rs)、[SeaQuery 查询构建](https://github.com/SeaQL/sea-query/blob/master/README.md)、[PostgreSQL 数据库时间](https://www.postgresql.org/docs/18/functions-datetime.html)。SQLite 文件访问边界通过 Exa 核对：[SQLite WAL](https://www.sqlite.org/wal.html)。

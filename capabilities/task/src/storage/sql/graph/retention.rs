@@ -1,0 +1,37 @@
+use super::{SqlTaskStore, CHILDREN};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
+
+impl SqlTaskStore {
+    pub(in crate::storage::sql) fn graph_child_link(&self) -> SelectStatement {
+        let table = super::super::TABLE;
+        Query::select()
+            .expr(Expr::val(1_i64))
+            .from(CHILDREN)
+            .and_where(Expr::col((CHILDREN, "namespace")).equals((table, "namespace")))
+            .and_where(Expr::col((CHILDREN, "task_id")).equals((table, "id")))
+            .and_where(Expr::col((CHILDREN, "task_incarnation")).equals((table, "incarnation")))
+            .to_owned()
+    }
+
+    pub(in crate::storage::sql) fn retained_graph_child(&self) -> SelectStatement {
+        self.graph_child_link()
+            .and_where(Expr::exists(self.retained_graph_root(CHILDREN)))
+            .to_owned()
+    }
+
+    pub(super) fn retained_graph_root(&self, outer: &'static str) -> SelectStatement {
+        Query::select()
+            .expr(Expr::val(1_i64))
+            .from_as(super::super::TABLE, "graph_root")
+            .and_where(Expr::col(("graph_root", "namespace")).equals((outer, "namespace")))
+            .and_where(Expr::col(("graph_root", "id")).equals((outer, "root_id")))
+            .and_where(Expr::col(("graph_root", "incarnation")).equals((outer, "root_incarnation")))
+            .cond_where(
+                Cond::any()
+                    .add(Expr::col(("graph_root", "format_version")).ne(super::super::FORMAT))
+                    .add(Expr::col(("graph_root", "state")).is_not_in(6_i64..11))
+                    .add(Expr::col(("graph_root", "expires")).gt(self.now())),
+            )
+            .to_owned()
+    }
+}

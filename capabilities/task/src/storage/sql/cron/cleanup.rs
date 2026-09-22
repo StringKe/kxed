@@ -20,6 +20,9 @@ impl SqlTaskStore {
         if removed < limit as u64 {
             removed += self.prune_cron_schedules(limit - removed as usize).await?;
         }
+        if removed < limit as u64 {
+            removed += self.prune_graphs(limit - removed as usize).await?;
+        }
         Ok(removed)
     }
 

@@ -11,6 +11,7 @@ use std::time::Duration;
 mod admission;
 mod checkpoint;
 mod cron;
+mod graph;
 mod lease;
 mod record;
 mod schema;
@@ -57,7 +58,8 @@ impl SqlTaskStore {
 
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), TaskStoreError> {
         schema::migrate(database).await?;
-        cron::schema::migrate(database).await
+        cron::schema::migrate(database).await?;
+        graph::schema::migrate(database).await
     }
 
     fn scope(&self) -> Cond {
@@ -75,8 +77,8 @@ impl SqlTaskStore {
     fn select(&self) -> SelectStatement {
         Query::select()
             .from(TABLE)
-            .columns(record::COLUMNS)
-            .cond_where(self.scope())
+            .columns(record::COLUMNS.map(|column| (TABLE, column)))
+            .and_where(Expr::col((TABLE, "namespace")).eq(self.namespace.clone()))
             .to_owned()
     }
 
@@ -87,7 +89,8 @@ impl SqlTaskStore {
             .cond_where(
                 Cond::any()
                     .add(Expr::col("state").lt(6_i64))
-                    .add(Expr::col("expires").gt(self.now())),
+                    .add(Expr::col("expires").gt(self.now()))
+                    .add(Expr::exists(self.retained_graph_child())),
             )
             .to_owned();
         self.database
@@ -127,7 +130,8 @@ impl SqlTaskStore {
         {
             return Err(TaskStoreError::CorruptRecord);
         }
-        self.check_cron_health().await
+        self.check_cron_health().await?;
+        self.check_graph_health().await
     }
 
     async fn snapshot(&self, id: TaskId) -> Result<Option<TaskSnapshot>, TaskStoreError> {
@@ -138,7 +142,8 @@ impl SqlTaskStore {
             .cond_where(
                 Cond::any()
                     .add(Expr::col("state").lt(6_i64))
-                    .add(Expr::col("expires").gt(self.now())),
+                    .add(Expr::col("expires").gt(self.now()))
+                    .add(Expr::exists(self.retained_graph_child())),
             )
             .to_owned();
         self.database

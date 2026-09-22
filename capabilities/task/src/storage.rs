@@ -8,6 +8,12 @@ pub use cron::{
     StoredCronOccurrence, StoredCronSchedule,
 };
 
+mod graph;
+pub use graph::{
+    GraphAppendOutcome, GraphChildAdmission, GraphChildrenQuery, GraphDefinition,
+    GraphMapCheckpoint, GraphPhase, GraphProgress, GraphStore, StoredGraph, StoredGraphChild,
+};
+
 #[cfg(feature = "storage-sql")]
 mod sql;
 #[cfg(feature = "storage-sql")]
@@ -139,7 +145,7 @@ pub enum TaskStoreError {
 }
 
 /// 实现方必须在存储端原子比较租约，失效 owner 不得延长租约或提交结果。
-pub trait TaskStore: CronStore {
+pub trait TaskStore: CronStore + GraphStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>>;
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>>;

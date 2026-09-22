@@ -46,7 +46,7 @@ impl SqlTaskStore {
                     )
                 });
         let query = self
-            .select()
+            .with_graph_parent(self.select())
             .cond_where(self.claimable())
             .cond_where(declarations)
             .order_by("due_unix_millis", Order::Asc)
@@ -60,6 +60,7 @@ impl SqlTaskStore {
             .map_err(|_| TaskStoreError::Unavailable)?;
         let mut claimed = Vec::with_capacity(rows.len());
         for row in rows {
+            let placement = super::graph::claim::placement(&row)?;
             let incarnation = record::incarnation(&row)?;
             let generation = row
                 .try_get::<i64>("", "generation")
@@ -81,14 +82,18 @@ impl SqlTaskStore {
                 .and_where(Expr::col("incarnation").eq(const_hex::encode(incarnation)))
                 .and_where(Expr::col("generation").eq(generation))
                 .to_owned();
-            if self
-                .database
-                .execute(&statement)
-                .await
-                .map_err(|_| TaskStoreError::Unavailable)?
-                .rows_affected()
-                == 1
-            {
+            let acquired = match placement {
+                Some(placement) => self.claim_graph_child(id, placement, statement).await?,
+                None => {
+                    self.database
+                        .execute(&statement)
+                        .await
+                        .map_err(|_| TaskStoreError::Unavailable)?
+                        .rows_affected()
+                        == 1
+                }
+            };
+            if acquired {
                 let lease = TaskLease {
                     id,
                     incarnation,

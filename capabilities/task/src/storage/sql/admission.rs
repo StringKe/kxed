@@ -18,6 +18,7 @@ impl SqlTaskStore {
             .and_where(Expr::col("format_version").eq(FORMAT))
             .and_where(Expr::col("state").is_in(6_i64..11))
             .and_where(Expr::col("expires").lte(self.now()))
+            .and_where(Expr::exists(self.graph_child_link()).not())
             .to_owned();
         self.database
             .execute(&expired)

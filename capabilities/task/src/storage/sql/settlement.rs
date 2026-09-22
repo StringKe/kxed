@@ -2,11 +2,11 @@ use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError,
 use crate::storage::{MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
 use bytes::Bytes;
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, UpdateStatement};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;
 
 impl SqlTaskStore {
-    fn terminal(
+    pub(super) fn terminal(
         &self,
         status: TaskStatus,
         result: Bytes,
@@ -38,13 +38,26 @@ impl SqlTaskStore {
             .terminal(status, result, retention)?
             .cond_where(self.live_lease(lease)?)
             .to_owned();
-        Ok(self
+        let transaction = self
             .database
+            .begin()
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?;
+        let updated = transaction
             .execute(&statement)
             .await
-            .map_err(|_| TaskStoreError::CommitUnknown(lease.id))?
+            .map_err(|_| TaskStoreError::Unavailable)?
             .rows_affected()
-            == 1)
+            == 1;
+        if updated {
+            self.close_graph_children(&transaction, lease.id, lease.incarnation, status, retention)
+                .await?;
+        }
+        transaction
+            .commit()
+            .await
+            .map_err(|_| TaskStoreError::CommitUnknown(lease.id))?;
+        Ok(updated)
     }
 
     pub(super) async fn cancel_record(
@@ -59,8 +72,39 @@ impl SqlTaskStore {
             .and_where(Expr::col("format_version").eq(FORMAT))
             .and_where(Expr::col("state").is_in(0_i64..6))
             .to_owned();
-        self.database
+        let transaction = self
+            .database
+            .begin()
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?;
+        let updated = transaction
             .execute(&statement)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?
+            .rows_affected()
+            == 1;
+        if updated {
+            let query = Query::select()
+                .column("incarnation")
+                .from(TABLE)
+                .cond_where(self.by_id(id))
+                .to_owned();
+            let row = transaction
+                .query_one(&query)
+                .await
+                .map_err(|_| TaskStoreError::Unavailable)?
+                .ok_or(TaskStoreError::CorruptRecord)?;
+            self.close_graph_children(
+                &transaction,
+                id,
+                record::incarnation(&row)?,
+                TaskStatus::Cancelled,
+                retention,
+            )
+            .await?;
+        }
+        transaction
+            .commit()
             .await
             .map_err(|_| TaskStoreError::CommitUnknown(id))?;
         Ok(self.read(id).await?.map(|record| record.status))
@@ -74,7 +118,8 @@ impl SqlTaskStore {
             .scope()
             .add(Expr::col("format_version").eq(FORMAT))
             .add(Expr::col("state").is_in(6_i64..11))
-            .add(Expr::col("expires").lte(self.now()));
+            .add(Expr::col("expires").lte(self.now()))
+            .add(Expr::exists(self.graph_child_link()).not());
         let query = Query::select()
             .column("id")
             .from(TABLE)
