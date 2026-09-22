@@ -309,11 +309,17 @@ impl RuntimeShared {
             self.metrics.record_ignored(0);
             return false;
         };
+        // 持久结果在提交确认前占用本机容量，数据库 retention 从提交时开始。
+        let ttl = if entry.durable.is_some() {
+            self.settings.storage_lease_duration + self.settings.control_deadline
+        } else {
+            self.settings.result_ttl
+        };
         let retention = self
             .ledger
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .finish(entry.clone(), status, wire, self.settings.result_ttl);
+            .finish(entry.clone(), status, wire, ttl);
         let Some(retention) = retention else {
             self.metrics.record_ignored(1);
             return false;
@@ -323,6 +329,9 @@ impl RuntimeShared {
         self.metrics
             .record_duration(Instant::now().saturating_duration_since(entry.admitted_at));
         self.metrics.record_terminal(entry.mode, status);
+        if entry.durable.as_ref().is_some_and(|lease| !lease.is_live()) {
+            self.retire_stored(&entry);
+        }
         true
     }
 }

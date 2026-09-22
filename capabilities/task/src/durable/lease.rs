@@ -1,0 +1,149 @@
+use super::envelope::{unix_millis, Envelope};
+use crate::metrics::{StorageOperation, TaskMetrics};
+use crate::storage::{TaskCheckpoint, TaskLease, TaskStore};
+use crate::TaskStatus;
+use std::future::{poll_fn, Future};
+use std::sync::{Arc, Mutex};
+use std::task::Poll;
+use std::time::{Duration, SystemTime};
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+pub(crate) struct ExecutionLease {
+    pub store: Arc<dyn TaskStore>,
+    pub token: TaskLease,
+    pub revoked: CancellationToken,
+    deadline: Mutex<Instant>,
+    envelope: Mutex<Envelope>,
+    timeout: Duration,
+    metrics: Arc<TaskMetrics>,
+}
+
+impl ExecutionLease {
+    pub fn new(
+        store: Arc<dyn TaskStore>,
+        token: TaskLease,
+        envelope: Envelope,
+        deadline: Instant,
+        timeout: Duration,
+        metrics: Arc<TaskMetrics>,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            store,
+            token,
+            revoked: CancellationToken::new(),
+            deadline: Mutex::new(deadline),
+            envelope: Mutex::new(envelope),
+            timeout,
+            metrics,
+        })
+    }
+
+    pub fn valid_until(&self) -> Instant {
+        *self
+            .deadline
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    pub fn is_live(&self) -> bool {
+        !self.revoked.is_cancelled() && Instant::now() < self.valid_until()
+    }
+
+    pub fn revoke(&self) {
+        self.revoked.cancel();
+    }
+
+    pub async fn renew(&self, duration: Duration) -> bool {
+        if !self.is_live() {
+            self.revoke();
+            return false;
+        }
+        // 从请求发出前计时，网络耗时不得被算成额外租期。
+        let start = Instant::now();
+        let response =
+            tokio::time::timeout(self.timeout, self.store.renew(self.token, duration)).await;
+        if !matches!(response, Ok(Ok(_))) {
+            self.metrics.record_storage_error(StorageOperation::Renew);
+        }
+        if matches!(response, Ok(Ok(true))) && self.is_live() {
+            *self
+                .deadline
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = start + duration;
+            return true;
+        }
+        self.revoke();
+        false
+    }
+
+    pub async fn begin(&self, attempt: u32) -> bool {
+        self.checkpoint(attempt, SystemTime::now(), TaskStatus::Running)
+            .await
+    }
+
+    pub async fn retry(&self, attempt: u32, delay: Duration) -> Option<Instant> {
+        let due = Instant::now().checked_add(delay)?;
+        let system_due = SystemTime::now().checked_add(delay)?;
+        self.checkpoint(attempt, system_due, TaskStatus::Scheduled)
+            .await
+            .then_some(due)
+    }
+
+    async fn checkpoint(&self, attempt: u32, due: SystemTime, status: TaskStatus) -> bool {
+        if !self.is_live() {
+            self.revoke();
+            return false;
+        }
+        let mut next = self
+            .envelope
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        next.attempt = attempt;
+        let (Ok(input), Ok(due_unix_millis)) = (next.encode(), unix_millis(due)) else {
+            self.metrics
+                .record_storage_error(StorageOperation::Checkpoint);
+            self.revoke();
+            return false;
+        };
+        let checkpoint = TaskCheckpoint {
+            input,
+            due_unix_millis,
+            status,
+        };
+        let response =
+            tokio::time::timeout(self.timeout, self.store.checkpoint(self.token, checkpoint)).await;
+        if !matches!(response, Ok(Ok(_))) {
+            self.metrics
+                .record_storage_error(StorageOperation::Checkpoint);
+        }
+        if matches!(response, Ok(Ok(true))) && self.is_live() {
+            *self
+                .envelope
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = next;
+            return true;
+        }
+        self.revoke();
+        false
+    }
+
+    pub async fn guard<F: Future>(&self, future: F) -> Option<F::Output> {
+        tokio::pin!(future);
+        // SIGSTOP 恢复后先检查租约，再 poll 业务 future，不能依赖续租任务的调度顺序。
+        let guarded = poll_fn(|cx| {
+            if self.is_live() {
+                future.as_mut().poll(cx).map(Some)
+            } else {
+                self.revoke();
+                Poll::Ready(None)
+            }
+        });
+        tokio::select! {
+            biased;
+            () = self.revoked.cancelled() => None,
+            value = guarded => value,
+        }
+    }
+}

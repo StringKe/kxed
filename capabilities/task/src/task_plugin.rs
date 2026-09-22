@@ -10,6 +10,7 @@ pub struct TaskPlugin {
     cron_placement: Arc<dyn CronPlacement>,
     control: Arc<dyn TaskControlAdapter>,
     service: Option<TaskService>,
+    store: Option<Arc<dyn crate::storage::TaskStore>>,
 }
 
 impl TaskPlugin {
@@ -20,11 +21,17 @@ impl TaskPlugin {
             cron_placement: Arc::new(LocalCronPlacement),
             control: Arc::new(LocalTaskControlAdapter),
             service: None,
+            store: None,
         }
     }
 
     pub fn with_adapter(mut self, adapter: Arc<dyn TaskRouteAdapter>) -> Self {
         self.adapter = adapter;
+        self
+    }
+
+    pub fn with_storage(mut self, store: Arc<dyn crate::storage::TaskStore>) -> Self {
+        self.store = Some(store);
         self
     }
 
@@ -51,6 +58,11 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         self.settings
             .validate()
             .map_err(|error| error.to_string())?;
+        if self.store.is_some() {
+            self.settings
+                .validate_storage()
+                .map_err(|error| error.to_string())?;
+        }
         crate::validate_registry().map_err(|error| error.to_string())?;
         Ok(())
     }
@@ -66,15 +78,21 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         ctx: kxed_core::plugin::PluginStart,
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
+            if let Some(store) = &self.store {
+                crate::service::check_storage_health(&self.settings, store)
+                    .await
+                    .map_err(|error| error.to_string())?;
+            }
             let service = TaskService::with_host(
                 self.settings.clone(),
                 self.adapter.clone(),
                 self.cron_placement.clone(),
                 self.control.clone(),
                 ctx.app_state(),
+                self.store.clone(),
+                Some(ctx.activation()),
             )
             .map_err(|error| error.to_string())?;
-            service.bind_activation(ctx.activation());
             if let Err(error) = ctx.provide(service.clone()) {
                 let cleanup = service.shutdown().await;
                 return match cleanup {

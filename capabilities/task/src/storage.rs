@@ -68,6 +68,21 @@ pub struct StoredTask {
 }
 
 #[derive(Clone)]
+pub struct TaskSnapshot {
+    pub task_type: StoredTaskType,
+    pub status: TaskStatus,
+    pub result: Option<Bytes>,
+    pub lease: Option<TaskLease>,
+}
+
+#[derive(Clone)]
+pub struct TaskCheckpoint {
+    pub input: Bytes,
+    pub due_unix_millis: i64,
+    pub status: TaskStatus,
+}
+
+#[derive(Clone)]
 pub struct TaskClaim {
     pub owner: [u8; 16],
     pub declarations: Vec<StoredTaskType>,
@@ -119,11 +134,17 @@ pub enum TaskStoreError {
 pub trait TaskStore: Send + Sync + 'static {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>>;
+    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>>;
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>>;
     fn renew(
         &self,
         lease: TaskLease,
         duration: Duration,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
+    fn checkpoint(
+        &self,
+        lease: TaskLease,
+        checkpoint: TaskCheckpoint,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
     fn finish(
         &self,

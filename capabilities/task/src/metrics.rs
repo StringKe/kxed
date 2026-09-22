@@ -3,13 +3,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 mod cron;
 mod render;
+mod storage;
 pub(crate) use cron::{CronCancelResult, CronControlMetrics, CronFenceOutcome};
+pub(crate) use storage::StorageOperation;
 
 #[derive(Default)]
 pub(crate) struct TaskMetrics {
     started: [AtomicU64; 12],
     terminal: [AtomicU64; 15],
-    reject: [AtomicU64; 10],
+    reject: [AtomicU64; 12],
     attempt: [AtomicU64; 6],
     ignored: [AtomicU64; 3],
     route: [AtomicU64; 2],
@@ -22,6 +24,7 @@ pub(crate) struct TaskMetrics {
     seen_transfer: [AtomicU64; 4],
     cron_control: CronControlMetrics,
     duration_nanos: AtomicU64,
+    storage: storage::StorageMetrics,
 }
 
 /// cron occurrence 的四种真实结局，与 render.rs 的 `OCCURRENCES` 顺序一一对应。
@@ -97,6 +100,10 @@ pub(crate) struct TaskGaugeSnapshot {
 }
 
 impl TaskMetrics {
+    pub fn record_storage_error(&self, operation: StorageOperation) {
+        self.storage.record(operation);
+    }
+
     pub fn record_started(&self, mode: TaskMode, origin: &TaskOrigin) {
         self.started[render::started_index(mode, origin)].fetch_add(1, Ordering::Relaxed);
     }

@@ -30,9 +30,7 @@ pub(crate) struct TaskControlRequest {
     pub wait_millis: u32,
 }
 
-/// 记录存在但声明不符时回传对端的 kind、identity 是否也不同与 VERSION。
-/// identity 本身不上应答：`TaskLookupError::SchemaMismatch` 的 `actual_identity`
-/// 必须是本进程的 `&'static str`，塞进对端的 String 只会造出本地不存在的名字。
+/// identity 只回传是否匹配，控制面错误应答无需重复携带声明名称。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct TaskControlMismatch {
     pub actual_kind: u16,

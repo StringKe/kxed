@@ -410,6 +410,8 @@ server-side Event 也使用 Fabric topic 路由，但本进程 subscriber 已由
 
 ## 10. Task 实现
 
+默认 assembly 使用下面的进程内 queue 与 ledger。安装 `TaskStore` 后，NormalTask 的 Now、At、After 由 `durable` 模块领取持久记录，再进入同一个 worker、retry 和 route adapter；公开查询与取消使用数据库确认的状态。持久模式的 envelope、检查点、租约、故障恢复与支持范围见 [Task 存储协议](../capabilities/task/STORAGE.md)。
+
 `kxed-task::validate_registry()` 首次访问 inventory 时拒绝 reserved kind、duplicate kind/identity、非法 mode、非法或重复 Cron declaration，并缓存 `kind -> TaskReg` 和 identity 索引。所有 public constructor 与 facade 共用该 fallible cache；remote decode 热路径只做 O(1) lookup。`TaskPlugin` 持有 ready/scheduled queue、runner、Cron owner、root coordinator、result ledger、双 admission gate 和一个 `TaskFabricAdapter`。
 
 TaskPlugin 在 start 登记 managed scheduler supervisor。它在首次 poll 中先检查 scheduler JoinHandle，再进入 50ms 检查周期；提前停止的 scheduler 因此会被 startup barrier 拒绝，运行期停止则关闭 Task external 与 Cron admission，并返回 PluginError 交由 TaskGroup 记录 health failure 和 cleanup error。supervisor 只观察状态，不接管或消费 JoinHandle，scheduler 的 join 仍由 TaskService 执行。plugin stop token 优先结束监督，正常 drain 和 shutdown 保持原有 Task ownership。
@@ -430,7 +432,7 @@ scheduler 的外层 future 在 spawn 前持有 SchedulerExit，并在首次受�
 
 TaskSettings 在 scheduler 创建前检查全部 duration 的非零与平台时钟范围，无法表示的 deadline 以字段级配置错误返回。准入和退出窗口通过私有 `deadline_after` 生成绝对时刻：通常路径只做 checked_add，溢出时复用 Tokio duration timer 的未来 deadline。这样显式超大退出窗口仍会关闭准入并等待 owned task，不会在开始清理前 panic；不增加自定义时间上限，也不改变 facade 已有的公开上限。
 
-`TaskId` 的 wire identity 包含 origin、coordinator generation 和单调 root sequence，但字段对业务保持 opaque。Map child 使用稳定 `MapChildKey { root_id, sequence }`；attempt 是独立、单调递增的 execution generation。跨进程只存在 `KIND_TASK_EXECUTE` 一种执行 frame，携带 TaskId、attempt、声明 identity 与 `VERSION`；coordinator generation、child key、跨进程 settlement frame 与未到期 timer 交接不在当前实现内，`KIND_TASK_ROOT_ADMIT`、`KIND_TASK_CHILD_ADMIT`、`KIND_TASK_SETTLE`、`KIND_TASK_TIMER_HANDOFF` 是保留 kind。跨进程 status、result 与 cancel 已实现，见 10.2。进程内 ledger 只接受当前 generation/current attempt 的第一次 terminal settlement；stale attempt、duplicate settlement 和旧 coordinator result只增加 `kxed_task_settlement_ignored_total{reason}`，不递减 pending、不覆盖 result、不触发 reducer。
+一次性 root 的 `TaskId` 使用随机 UUID v4，保持 16 字节 opaque wire identity，业务不解析其中字段。Map child identity 从 root 与稳定 child key 派生；attempt 是独立的 execution generation。跨进程只存在 `KIND_TASK_EXECUTE` 一种执行 frame，携带 TaskId、attempt、声明 identity 与 `VERSION`；跨进程 settlement frame 与内存 timer 交接不在当前实现内，`KIND_TASK_ROOT_ADMIT`、`KIND_TASK_CHILD_ADMIT`、`KIND_TASK_SETTLE`、`KIND_TASK_TIMER_HANDOFF` 是保留 kind。跨进程 status、result 与 cancel 已实现，见 10.2。进程内 ledger 只接受当前 generation/current attempt 的第一次 terminal settlement；stale attempt、duplicate settlement 和旧 coordinator result只增加 `kxed_task_settlement_ignored_total{reason}`，不递减 pending、不覆盖 result、不触发 reducer。
 
 `TaskService::lookup::<R>(TaskId).await -> Result<TaskHandle<R>, TaskLookupError>` 是唯一公开 Task lookup。ledger 同时校验 declaration identity、result type identity 与 schema version；不匹配返回 `TypeMismatch`，不存在或 retention 已清理返回 `NotFound`，成员未给出结论返回 `OwnerUnavailable`，不能按调用方指定的任意类型 decode bytes。
 

@@ -32,6 +32,8 @@ pub(crate) struct WorkItem {
     pub affinity: Option<TaskAffinity>,
     pub result_limit: usize,
     pub attempt: u32,
+    pub durable: Option<Arc<crate::durable::ExecutionLease>>,
+    pub retry_due: Option<Instant>,
     pub payload_lease: CapacityLease,
 }
 
@@ -45,6 +47,7 @@ pub(crate) struct Entry {
     pub type_id: TypeId,
     pub mode: TaskMode,
     pub origin: TaskOrigin,
+    pub durable: Option<Arc<crate::durable::ExecutionLease>>,
     pub cancellation: Arc<Cancellation>,
     pub changed: Notify,
     inflight: Arc<AtomicUsize>,
@@ -101,6 +104,7 @@ impl Entry {
         inflight.fetch_add(1, Ordering::AcqRel);
         let mode = work.runner.mode();
         let origin = work.origin.clone();
+        let durable = work.durable.clone();
         Arc::new(Self {
             id,
             admitted_at: Instant::now(),
@@ -110,6 +114,7 @@ impl Entry {
             type_id,
             mode,
             origin,
+            durable,
             cancellation: Arc::new(Cancellation::new(linked_cancellation)),
             changed: Notify::new(),
             inflight,

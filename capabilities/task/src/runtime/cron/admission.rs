@@ -22,16 +22,17 @@ fn classify(error: &TaskSubmitError) -> AdmissionFailure {
         // Closed 时 record 已被 cron.close() 置为非 active，保 cursor 没有意义；
         // IdempotencyConflict 原地重试会在 result TTL 内活锁。
         TaskSubmitError::AdmissionTimeout => AdmissionFailure::Capacity,
-        TaskSubmitError::Closed | TaskSubmitError::IdempotencyConflict => {
-            AdmissionFailure::Transient
-        }
+        TaskSubmitError::Closed
+        | TaskSubmitError::IdempotencyConflict
+        | TaskSubmitError::Storage(_) => AdmissionFailure::Transient,
         TaskSubmitError::TooLarge
         | TaskSubmitError::ForbiddenOrigin
         | TaskSubmitError::CancelledBeforeAdmission
         | TaskSubmitError::NoExecutor
         | TaskSubmitError::InvalidTrigger(_)
         | TaskSubmitError::InvalidOptions(_)
-        | TaskSubmitError::Serialization => AdmissionFailure::Permanent,
+        | TaskSubmitError::Serialization
+        | TaskSubmitError::StorageUnsupported => AdmissionFailure::Permanent,
     }
 }
 
@@ -74,6 +75,8 @@ pub(crate) async fn admit_occurrence(
         deadline,
         context_deadline,
         options: pending.options.clone(),
+        durable: None,
+        attempt: 0,
     };
     let admission_deadline = crate::runtime::deadline_after(shared.settings.admission_deadline);
     let outcome = tokio::select! {

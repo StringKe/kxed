@@ -6,7 +6,7 @@
 
 应用可以直接依赖本 crate 并注册 `TaskPlugin`，也可以用 `kxed` facade 的默认 assembly，两条路径使用同一个 `TaskPlugin` 合同。
 
-`storage` 模块提供独立的持久记录与租约协议，SQL adapter 支持应用选择的 SQLite、PostgreSQL 和 MySQL。连接、幂等、fencing、终态和保留边界见 [Task 存储协议](STORAGE.md)。该存储尚不改变 `TaskService` 与默认 assembly 的进程内执行合同。
+`TaskPlugin::with_storage` 和 `TaskService::with_storage` 为 NormalTask 的 Now、At、After 接入持久执行，SQL adapter 支持应用选择的 SQLite、PostgreSQL 和 MySQL。共享同一存储的进程自动领取任务，并保留重试进度、结果与取消状态。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)。`TaskService::new` 和 facade 默认 assembly 使用进程内队列。
 
 ```toml
 kxed-task = "0.1"
@@ -51,7 +51,7 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 
 ## 生命周期与可观测状态
 
-`TaskStatus` 是 11 个状态：`Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`、`Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`。进程仍存活但 scheduler 异常退出时，本机将未完成任务结算为 `Lost`。coordinator 进程消失后，其他进程返回 `OwnerUnavailable` 或 `NotFound`，不替它伪造终态。
+`TaskStatus` 是 11 个状态：`Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`、`Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`。进程内队列的 scheduler 异常退出时，本机将未完成任务结算为 `Lost`；coordinator 进程消失后，其他进程返回 `OwnerUnavailable` 或 `NotFound`。持久模式以数据库终态为准，未提交终态的任务在租约到期后可被其他进程恢复。
 
 `TaskPlugin` 在 drain 阶段等待已接纳任务，并在窗口耗尽时取消和等待自有 handler 退出。该阶段是 completion barrier，把 Task 清理放在全部 plugin 的 shutdown 之前。零预算退出仍执行清理，超时与 owner 故障通过 lifecycle error 返回；远端 handler 未能在 join 窗口内析构时报告超时，不把 abort 信号视为完成。
 
@@ -59,7 +59,7 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 
 ## 容量与背压
 
-`TaskSettings` 的每一项都是容量上限，不是建议值，超限时提交失败而不是无界堆积。ready 与 scheduled 队列各有 item 数与字节数两个维度，scheduled 另有 `scheduled_horizon` 限制最远可排多久。`running_concurrency` 限本机并发，`remote_running_concurrency` 单独限远端派发。result ledger 由 `result_items`、`result_bytes` 与 `result_ttl` 三者共同回收。幂等预留由 `idempotency_items` 与 `idempotency_key_bytes` 限制。
+进程内队列按 `TaskSettings` 限制容量，等待容量超过 admission deadline 时提交失败。ready 与 scheduled 队列各有 item 数与字节数两个维度，scheduled 另有 `scheduled_horizon` 限制最远可排多久。`running_concurrency` 限本机并发，`remote_running_concurrency` 单独限远端派发。result ledger 由 `result_items`、`result_bytes` 与 `result_ttl` 三者共同回收。进程内幂等预留由 `idempotency_items` 与 `idempotency_key_bytes` 限制。持久模式按这些容量恢复本机执行记录，数据库排队总量由数据源配额约束。
 
 Cron 侧另有六项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`、`cron_catch_up_limit`、`cron_transfer_limit` 与 `scheduling_enabled`。图任务侧六项以 `graph_` 前缀限制子任务数量、载荷与在途数。
 

@@ -7,6 +7,7 @@ use tokio::time::Instant;
 pub(super) struct Timing {
     pub trigger: InstanceTrigger,
     pub due: Instant,
+    pub system_due: SystemTime,
     pub deadline: Option<Instant>,
     pub context_deadline: Option<SystemTime>,
     pub scheduled: bool,
@@ -82,6 +83,7 @@ impl Timing {
         Ok(Self {
             trigger,
             due,
+            system_due,
             deadline,
             context_deadline,
             scheduled,

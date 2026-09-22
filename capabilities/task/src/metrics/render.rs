@@ -15,7 +15,7 @@ const TERMINALS: [&str; 5] = [
     "deadline_exceeded",
     "lost",
 ];
-const REJECT_REASONS: [&str; 10] = [
+const REJECT_REASONS: [&str; 12] = [
     "closed",
     "forbidden",
     "cancelled",
@@ -26,6 +26,8 @@ const REJECT_REASONS: [&str; 10] = [
     "idempotency",
     "timeout",
     "serialization",
+    "storage",
+    "storage_unsupported",
 ];
 const ATTEMPTS: [&str; 6] = ["success", "business", "panic", "codec", "timeout", "lost"];
 const IGNORED: [&str; 3] = ["stale", "duplicate", "generation"];
@@ -52,6 +54,7 @@ impl TaskMetrics {
 
     pub fn render(&self, gauges: TaskGaugeSnapshot) -> String {
         let mut output = String::new();
+        self.storage.render(&mut output);
         write_gauge(&mut output, "kxed_task_ready_items", gauges.ready_items);
         write_gauge(&mut output, "kxed_task_ready_bytes", gauges.ready_bytes);
         write_gauge(
@@ -219,6 +222,8 @@ pub(super) fn reject_index(error: &TaskSubmitError) -> usize {
         TaskSubmitError::IdempotencyConflict => 7,
         TaskSubmitError::AdmissionTimeout => 8,
         TaskSubmitError::Serialization => 9,
+        TaskSubmitError::Storage(_) => 10,
+        TaskSubmitError::StorageUnsupported => 11,
     }
 }
 

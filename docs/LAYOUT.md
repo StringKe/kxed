@@ -194,6 +194,7 @@ Fabric 的 queue 同时限制 items 与 wire bytes；payload 使用 `Bytes` 分�
 capabilities/task/src/
   cron/                    Cron schedule/occurrence id、control 与 error
   declaration/             Tasks、TaskDeclaration、registry 收集与校验
+  durable/                 持久执行领取、租约保护、重试检查点与结果确认
   entry/                   task entry lifecycle、outcome 与 result 记账
   graph/                   child graph admission、types 与 result
   idempotency/             idempotency fingerprint 与 reservation

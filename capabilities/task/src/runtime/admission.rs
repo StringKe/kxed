@@ -25,6 +25,8 @@ pub(crate) struct EncodedRoot {
     pub deadline: Option<Instant>,
     pub context_deadline: Option<SystemTime>,
     pub options: TaskOptions,
+    pub durable: Option<Arc<crate::durable::ExecutionLease>>,
+    pub attempt: u32,
 }
 
 pub(crate) struct RootAdmission {
@@ -110,7 +112,9 @@ async fn admit_root(
         idempotency_key: root.options.idempotency_key().cloned(),
         affinity: root.options.affinity().cloned(),
         result_limit: root.options.max_encoded_result_bytes(),
-        attempt: 0,
+        attempt: root.attempt,
+        durable: root.durable,
+        retry_due: None,
         payload_lease,
     };
     let entry = Entry::new(
@@ -153,6 +157,9 @@ async fn deduplicate(
     root: &EncodedRoot,
     deadline: Instant,
 ) -> Result<Deduplication, TaskSubmitError> {
+    if root.durable.is_some() {
+        return Ok(Deduplication::Fresh(None));
+    }
     let Some(key) = root.options.idempotency_key().cloned() else {
         return Ok(Deduplication::Fresh(None));
     };

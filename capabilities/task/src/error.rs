@@ -42,6 +42,10 @@ pub enum TaskSubmitError {
     AdmissionTimeout,
     #[error("Task payload serialization failed")]
     Serialization,
+    #[error("{0}")]
+    Storage(crate::storage::TaskStoreError),
+    #[error("Task storage does not support this operation")]
+    StorageUnsupported,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -80,6 +84,8 @@ impl From<TaskOptionsError> for TaskSubmitError {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskStatusError {
+    #[error("{0}")]
+    Storage(crate::storage::TaskStoreError),
     #[error("Task owner is unavailable")]
     OwnerUnavailable,
     /// owner 可达但记录已离开 retention，或同一 id 换成了别的声明。与
@@ -90,6 +96,8 @@ pub enum TaskStatusError {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskControlError {
+    #[error("{0}")]
+    Storage(crate::storage::TaskStoreError),
     #[error("Task control operation timed out")]
     Timeout,
     #[error("Task owner is unavailable")]
@@ -104,6 +112,8 @@ pub enum TaskControlError {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum ResultReadError {
+    #[error("{0}")]
+    Storage(crate::storage::TaskStoreError),
     #[error("Task result has expired")]
     ResultExpired,
     #[error("Task result could not be decoded")]
@@ -118,8 +128,10 @@ pub enum ResultReadError {
     OwnerUnavailable,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskLookupError {
+    #[error("{0}")]
+    Storage(crate::storage::TaskStoreError),
     #[error("Task instance was not found")]
     NotFound,
     /// 至少有一个成员没有给出结论。`NotFound` 要求全部成员都回答「没有」，
@@ -135,7 +147,7 @@ pub enum TaskLookupError {
     SchemaMismatch {
         expected_identity: &'static str,
         expected_version: u32,
-        actual_identity: &'static str,
+        actual_identity: String,
         actual_version: u32,
     },
 }

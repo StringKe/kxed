@@ -1,0 +1,145 @@
+use super::stored_control::{inspect, StoredControl};
+use super::timing::Timing;
+use super::{TaskService, TaskServiceError};
+use crate::durable::envelope::{unix_millis, Envelope};
+use crate::durable::DurableRuntime;
+use crate::idempotency::Fingerprint;
+use crate::runtime::InflightGuard;
+use crate::storage::{StoredTaskType, TaskAdmission, TaskStore, TaskStoreError};
+use crate::{
+    LocalCronPlacement, LocalTaskControlAdapter, TaskHandle, TaskId, TaskLookupError, TaskOptions,
+    TaskOrigin, TaskSettings, TaskSpec, TaskSubmitError,
+};
+use bytes::Bytes;
+use std::marker::PhantomData;
+use std::sync::Arc;
+
+impl TaskService {
+    pub async fn with_storage(
+        settings: TaskSettings,
+        state: kxed_core::plugin::AppState,
+        store: Arc<dyn TaskStore>,
+    ) -> Result<Self, TaskServiceError> {
+        settings.validate()?;
+        settings.validate_storage()?;
+        check_health(&settings, &store).await?;
+        Self::with_host(
+            settings,
+            crate::InstalledTaskAdapter::local().inner(),
+            Arc::new(LocalCronPlacement),
+            Arc::new(LocalTaskControlAdapter),
+            state,
+            Some(store),
+            None,
+        )
+    }
+
+    pub(super) async fn submit_stored<T: TaskSpec>(
+        &self,
+        durable: &DurableRuntime,
+        payload: Bytes,
+        timing: Timing,
+        options: TaskOptions,
+    ) -> Result<TaskHandle<T>, TaskSubmitError> {
+        let error = |error| self.fail(TaskSubmitError::Storage(error));
+        let id = super::next_id();
+        let origin = TaskOrigin::Instance(timing.trigger);
+        let fingerprint = Fingerprint::from_parts(
+            T::KIND,
+            T::VERSION,
+            T::MODE,
+            &payload,
+            origin.clone(),
+            &options,
+        );
+        let fingerprint = postcard::to_stdvec(&fingerprint)
+            .map_err(|_| self.fail(TaskSubmitError::Serialization))?;
+        let idempotency = options
+            .idempotency_key()
+            .map(|key| {
+                postcard::to_stdvec(&(T::IDENTITY, key))
+                    .map(|bytes| blake3::derive_key("kxed.task.storage.key.v1", &bytes))
+            })
+            .transpose()
+            .map_err(|_| self.fail(TaskSubmitError::Serialization))?;
+        let envelope = Envelope::new(payload, origin, timing.context_deadline, &options);
+        let admission = TaskAdmission {
+            id,
+            task_type: StoredTaskType {
+                kind: T::KIND,
+                identity: T::IDENTITY.to_owned(),
+                version: T::VERSION,
+            },
+            input: envelope.encode().map_err(error)?,
+            due_unix_millis: unix_millis(timing.system_due).map_err(error)?,
+            scheduled: timing.scheduled,
+            idempotency,
+            fingerprint: blake3::derive_key("kxed.task.storage.admission.v1", &fingerprint),
+        };
+        let inflight = {
+            let _admission = self
+                .inner
+                .runtime
+                .admission
+                .read()
+                .unwrap_or_else(|error| error.into_inner());
+            self.check_external_admission()
+                .map_err(|error| self.fail(error))?;
+            if durable.is_finished() {
+                return Err(error(TaskStoreError::Unavailable));
+            }
+            InflightGuard::new(
+                self.inner.runtime.inflight.clone(),
+                self.inner.runtime.idle.clone(),
+            )
+        };
+        let outcome = tokio::time::timeout(
+            self.inner.settings.admission_deadline,
+            durable.store.admit(admission),
+        )
+        .await;
+        drop(inflight);
+        let id = outcome
+            .map_err(|_| error(TaskStoreError::CommitUnknown(id)))?
+            .map_err(|failure| {
+                if failure == TaskStoreError::IdempotencyConflict {
+                    self.fail(TaskSubmitError::IdempotencyConflict)
+                } else {
+                    error(failure)
+                }
+            })?;
+        durable.changed.notify_one();
+        Ok(self.stored_handle(id))
+    }
+
+    pub(super) async fn lookup_stored<T: TaskSpec>(
+        &self,
+        durable: &DurableRuntime,
+        id: TaskId,
+    ) -> Result<TaskHandle<T>, TaskLookupError> {
+        inspect::<T>(&*durable.store, id, self.inner.settings.control_deadline).await?;
+        Ok(self.stored_handle(id))
+    }
+
+    fn stored_handle<T: TaskSpec>(&self, id: TaskId) -> TaskHandle<T> {
+        TaskHandle::new(
+            id,
+            Arc::new(StoredControl::<T> {
+                owner: self.inner.clone(),
+                id,
+                marker: PhantomData,
+                decoded: tokio::sync::OnceCell::new(),
+            }),
+        )
+    }
+}
+
+pub(crate) async fn check_health(
+    settings: &TaskSettings,
+    store: &Arc<dyn TaskStore>,
+) -> Result<(), TaskServiceError> {
+    tokio::time::timeout(settings.control_deadline, store.health())
+        .await
+        .map_err(|_| TaskServiceError::Storage(TaskStoreError::Unavailable))?
+        .map_err(TaskServiceError::Storage)
+}

@@ -1,0 +1,184 @@
+use super::service_support::{options, until, Host, Probe};
+use super::support::DatabaseFixture;
+use bytes::Bytes;
+use kxed_task::storage::{
+    SqlTaskStore, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskSnapshot,
+    TaskStore, TaskStoreError,
+};
+use kxed_task::{
+    InstanceTrigger, TaskControlError, TaskFuture, TaskId, TaskOutcome, TaskStatus, TaskSubmitError,
+};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+struct FaultStore {
+    inner: SqlTaskStore,
+    lose_admission_reply: AtomicBool,
+    block_finish: AtomicBool,
+    finish_calls: AtomicUsize,
+}
+
+impl FaultStore {
+    fn new(inner: SqlTaskStore) -> Arc<Self> {
+        Arc::new(Self {
+            inner,
+            lose_admission_reply: AtomicBool::new(false),
+            block_finish: AtomicBool::new(false),
+            finish_calls: AtomicUsize::new(0),
+        })
+    }
+}
+
+impl TaskStore for FaultStore {
+    fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
+        Box::pin(async move {
+            let id = self.inner.admit(task).await?;
+            if self.lose_admission_reply.swap(false, Ordering::AcqRel) {
+                return Err(TaskStoreError::CommitUnknown(id));
+            }
+            Ok(id)
+        })
+    }
+
+    fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
+        self.inner.get(id)
+    }
+    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
+        self.inner.inspect(id)
+    }
+    fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+        self.inner.claim(request)
+    }
+    fn renew(
+        &self,
+        lease: TaskLease,
+        duration: Duration,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        self.inner.renew(lease, duration)
+    }
+    fn checkpoint(
+        &self,
+        lease: TaskLease,
+        checkpoint: TaskCheckpoint,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        self.inner.checkpoint(lease, checkpoint)
+    }
+
+    fn finish(
+        &self,
+        lease: TaskLease,
+        status: TaskStatus,
+        result: Bytes,
+        retention: Duration,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(async move {
+            self.finish_calls.fetch_add(1, Ordering::AcqRel);
+            if self.block_finish.load(Ordering::Acquire) {
+                std::future::pending::<()>().await;
+            }
+            self.inner.finish(lease, status, result, retention).await
+        })
+    }
+
+    fn cancel(
+        &self,
+        id: TaskId,
+        result: Bytes,
+        retention: Duration,
+    ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
+        self.inner.cancel(id, result, retention)
+    }
+    fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        self.inner.release(lease)
+    }
+    fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
+        self.inner.prune(limit)
+    }
+    fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        self.inner.health()
+    }
+}
+
+#[tokio::test]
+async fn an_unknown_admission_reply_keeps_the_durable_identifier_queryable() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.lose_admission_reply.store(true, Ordering::Release);
+    let host = Host::new(store, 1).await;
+    let error = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap_err();
+    let TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id)) = error else {
+        panic!("{error}");
+    };
+    let task = host.service.lookup::<Probe>(id).await.unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(5), task.result())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.as_ref(), &TaskOutcome::Succeeded((1, 0)));
+    assert!(Arc::ptr_eq(&result, &task.clone().result().await.unwrap()));
+    assert_eq!(host.state.finished.load(Ordering::Acquire), 1);
+    host.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn result_and_drain_wait_for_database_confirmation_while_renewing_the_lease() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.block_finish.store(true, Ordering::Release);
+    let host = Host::new(store.clone(), 1).await;
+    let task = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    until(|| store.finish_calls.load(Ordering::Acquire) > 0).await;
+    assert_eq!(task.status().await.unwrap(), TaskStatus::Running);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), task.result())
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        host.service.drain_for(Duration::from_millis(50)).await,
+        Err(TaskControlError::Timeout)
+    );
+    tokio::time::sleep(Duration::from_millis(1800)).await;
+    assert_eq!(task.status().await.unwrap(), TaskStatus::Running);
+    store.block_finish.store(false, Ordering::Release);
+    let metrics = host.service.render_metrics();
+    assert!(metrics.contains("kxed_task_storage_errors_total{operation=\"finish\"}"));
+    assert!(!metrics.contains("kxed_task_storage_errors_total{operation=\"finish\"} 0\n"));
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), task.result())
+            .await
+            .unwrap()
+            .unwrap()
+            .as_ref(),
+        &TaskOutcome::Succeeded((1, 0))
+    );
+    host.service
+        .drain_for(Duration::from_secs(2))
+        .await
+        .unwrap();
+    assert_eq!(host.state.finished.load(Ordering::Acquire), 1);
+    host.service.shutdown().await.unwrap();
+}

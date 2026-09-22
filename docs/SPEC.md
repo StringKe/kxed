@@ -12,7 +12,7 @@ kxed 不是以下产品：
 
 - 分布式框架、Distributed Actor 或服务网格。
 - CLI、文件生成器或脚手架。
-- 持久 Task 系统、消息数据库或跨进程事务系统。
+- 独立消息数据库或跨进程事务系统。
 - 用 Redis、Kafka 或 PostgreSQL 充当框架内部总线的 Web 框架。
 - 自动迁移既有 WebSocket、TCP 或 UDP 映射的连接平台。
 
@@ -294,6 +294,8 @@ UDP outbound writer queue 容量为 256。Runtime 的 datagram sender 使用 `Ar
 
 Task 是唯一后台任务 capability。它与 result dispatch 和 Event 具有不同等待点，不合并成万能消息抽象：Task 返回可查询、可取消的生命周期 handle；result dispatch 等待一次函数结果；Event 只做有界通知。
 
+默认 assembly 和 `TaskService::new` 使用进程内队列。本节的内存 ledger、owner 控制协议与停机取消规则适用于该模式。`TaskPlugin::with_storage` 或 `TaskService::with_storage` 为 NormalTask 的 Now、At、After 接入持久队列，保留相同提交与句柄 API；其共享幂等、租约恢复、重试检查点、数据库确认、容量与限制见 [Task 存储协议](../capabilities/task/STORAGE.md)。持久模式不接纳 Map、MapReduce、Cron 或 linked cancellation，不会静默退回内存执行。
+
 ### 7.1 封闭类型和声明
 
 `TaskMode` 恰好包含 `Normal`、`Map`、`MapReduce`，trigger family 恰好包含 `Now`、`At`、`After`、`Cron`。一次性 trigger 与 Cron schedule 使用不同 public 类型。不得增加隐藏 mode、把 reduce 表示为第四种 mode，或用 plugin 类型表达这些差异。
@@ -326,7 +328,7 @@ TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回�
 
 ### 7.2 TaskId、handle、状态和结果
 
-`TaskId` 是 opaque、可复制、可序列化的逻辑 identity。runtime 以进程 origin、严格递增 generation 和单调 sequence 生成一次性 root id；字段不向业务 API 暴露，也不等同于 `NodeId`。Cron occurrence 使用 schedule identity 与 `CronOccurrenceId` 稳定派生 TaskId。Map child 使用稳定内部键 `MapChildKey { root_id, ordinal }`；attempt 是独立且单调递增的 execution generation。所有 wire frame、cancel、settlement 和 result lookup 都携带完整 identity、coordinator generation 与 attempt，旧 generation、旧 attempt 和 duplicate settlement 不能命中当前执行。
+`TaskId` 是 opaque、可复制、可序列化的 16 字节逻辑 identity。runtime 用 UUID v4 生成一次性 root id，不把进程身份或本机时钟编码进 id。Cron occurrence 使用 schedule identity 与 `CronOccurrenceId` 稳定派生 TaskId。Map child 使用稳定内部键 `MapChildKey { root_id, ordinal }`；attempt 是独立且单调递增的 execution generation。所有 wire frame、cancel、settlement 和 result lookup 都携带完整 identity、coordinator generation 与 attempt，旧 generation、旧 attempt 和 duplicate settlement 不能命中当前执行。
 
 `TaskService::lookup::<T>(TaskId).await` 是唯一公开 lookup，返回 `Result<TaskHandle<T>, TaskLookupError>`，在 coordinator 与非 coordinator 进程上写法相同。本进程持有记录时直接返回；否则向其余成员各发一次控制请求，命中的成员即 owner。ledger 保存 declaration identity、result type identity 和 schema version；类型不匹配返回 `TypeMismatch`，schema 不匹配返回 `SchemaMismatch`，全部成员都回答「没有」才是 `NotFound`，只要有一个成员没给出结论就返回 `OwnerUnavailable`，不把「问不到」写成「不存在」，也不能把 bytes 按调用方指定的任意类型解码。Cron 使用对应的 `lookup_schedule::<T>(CronScheduleId)`；`CronHandle<T>::occurrences(CronOccurrenceCursor, limit)` 按 occurrence identity 返回 retained window 内的 typed `CronOccurrence<T> { occurrence_id, task_id, handle }`，`limit` 只能为 1..=32。
 
@@ -616,6 +618,8 @@ ConfigLoader::with_default
 | `tasks.admission_timeout` | `KXED__TASKS__ADMISSION_TIMEOUT` | `1s`，大于 0 且不超过 `kxed::MAX_TASK_ADMISSION_TIMEOUT_LIMIT`（60s） |
 | `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | `1s`，大于 0 且能转换为当前平台可表示的 `Instant` deadline；约束无参的 `TaskService::drain`/`shutdown`、跨进程 status/result/cancel 的单次 ask 期限，以及退出时远端 tracker join 的下限；不截断 lifecycle 给的退出窗口 |
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，大于 0 且不超过 `kxed::MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`（24h） |
+| `tasks.storage.lease_duration` | `KXED__TASKS__STORAGE__LEASE_DURATION` | `30s`，范围 1ms 到 24h；持久 TaskService 要求至少为 `tasks.control_timeout` 的三倍 |
+| `tasks.storage.poll_interval` | `KXED__TASKS__STORAGE__POLL_INTERVAL` | `100ms`，大于 0 且不超过租期的三分之一；约束持久任务领取和控制状态轮询 |
 | `fabric.cluster_id` | `KXED__FABRIC__CLUSTER_ID` | `kxed` |
 | `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | `127.0.0.1:7900` |
 | `fabric.cluster.advertise` | `KXED__FABRIC__CLUSTER__ADVERTISE` | 从 bind 或 pod IP 推导 |

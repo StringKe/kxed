@@ -1,4 +1,7 @@
-use super::{StoredTask, TaskAdmission, TaskClaim, TaskLease, TaskStore, TaskStoreError};
+use super::{
+    StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskSnapshot, TaskStore,
+    TaskStoreError,
+};
 use crate::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
@@ -6,6 +9,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBac
 use std::time::Duration;
 
 mod admission;
+mod checkpoint;
 mod lease;
 mod record;
 mod schema;
@@ -123,6 +127,25 @@ impl SqlTaskStore {
         }
         Ok(())
     }
+
+    async fn snapshot(&self, id: TaskId) -> Result<Option<TaskSnapshot>, TaskStoreError> {
+        let query = Query::select()
+            .from(TABLE)
+            .columns(record::SNAPSHOT_COLUMNS)
+            .cond_where(self.by_id(id))
+            .cond_where(
+                Cond::any()
+                    .add(Expr::col("state").lt(6_i64))
+                    .add(Expr::col("expires").gt(self.now())),
+            )
+            .to_owned();
+        self.database
+            .query_one(&query)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?
+            .map(|row| record::snapshot(&row))
+            .transpose()
+    }
 }
 
 fn backend(database: &DatabaseConnection) -> Result<DbBackend, TaskStoreError> {
@@ -139,6 +162,10 @@ impl TaskStore for SqlTaskStore {
 
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
         Box::pin(self.read(id))
+    }
+
+    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
+        Box::pin(self.snapshot(id))
     }
 
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
@@ -161,6 +188,14 @@ impl TaskStore for SqlTaskStore {
         retention: Duration,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(self.finish_record(lease, status, result, retention))
+    }
+
+    fn checkpoint(
+        &self,
+        lease: TaskLease,
+        checkpoint: TaskCheckpoint,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(self.checkpoint_record(lease, checkpoint))
     }
 
     fn cancel(

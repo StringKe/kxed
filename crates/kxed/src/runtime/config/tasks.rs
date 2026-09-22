@@ -20,6 +20,7 @@ pub(crate) struct TasksSection {
     results: ResultSection,
     idempotency: IdempotencySection,
     cron: CronSection,
+    storage: StorageSection,
     map: MapSection,
     #[serde(with = "humantime_serde")]
     admission_timeout: Duration,
@@ -63,6 +64,14 @@ struct CronSection {
     occurrences: usize,
     #[serde(with = "humantime_serde")]
     resume_fence: Duration,
+}
+
+#[derive(serde::Deserialize)]
+struct StorageSection {
+    #[serde(with = "humantime_serde")]
+    lease_duration: Duration,
+    #[serde(with = "humantime_serde")]
+    poll_interval: Duration,
 }
 
 #[derive(serde::Deserialize)]
@@ -121,6 +130,8 @@ impl TasksSection {
         settings.admission_deadline = self.admission_timeout;
         settings.control_deadline = self.control_timeout;
         settings.remote_execute_deadline = self.remote_execute_timeout;
+        settings.storage_lease_duration = self.storage.lease_duration;
+        settings.storage_poll_interval = self.storage.poll_interval;
         // 先报公开配置键：consumer 写的是 `tasks.*`，先撞上内部字段名的错误
         // 会把「超出承诺上限」说成一个他们没写过的字段。
         self.validate_public_limits()?;
@@ -207,7 +218,8 @@ impl ConfigSection for TasksSection {
             },
             "admission_timeout": "1s",
             "control_timeout": "1s",
-            "remote_execute_timeout": "5s"
+            "remote_execute_timeout": "5s",
+            "storage": { "lease_duration": "30s", "poll_interval": "100ms" }
         })
     }
 

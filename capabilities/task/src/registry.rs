@@ -79,6 +79,20 @@ pub(crate) struct CronTarget {
 pub(crate) struct Registry(RwLock<HashMap<u16, Registration>>);
 
 impl Registry {
+    pub(crate) fn stored_declarations(&self) -> Vec<crate::storage::StoredTaskType> {
+        self.0
+            .read()
+            .unwrap_or_else(|error| error.into_inner())
+            .iter()
+            .filter(|(_, registration)| registration.mode == TaskMode::Normal)
+            .map(|(kind, registration)| crate::storage::StoredTaskType {
+                kind: *kind,
+                identity: registration.identity.to_owned(),
+                version: registration.version,
+            })
+            .collect()
+    }
+
     pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegistrationError> {
         validate_spec::<T>()?;
         self.insert::<T>(TaskMode::Normal, Arc::new(NormalRunner::<T>(PhantomData)))

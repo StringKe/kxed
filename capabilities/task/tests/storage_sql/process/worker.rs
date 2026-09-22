@@ -1,0 +1,148 @@
+use super::super::service_support::settings;
+use super::super::support::DatabaseFixture;
+use kxed_core::plugin::PluginManager;
+use kxed_task::storage::SqlTaskStore;
+use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskMode, TaskService, TaskSpec};
+use sea_orm::{ConnectOptions, Database};
+use serde::{Deserialize, Serialize};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+
+struct HostState {
+    host: u32,
+    log: PathBuf,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ProcessTask {
+    pub delay_millis: u64,
+}
+
+impl TaskSpec for ProcessTask {
+    type Output = u32;
+    type Error = String;
+    const KIND: u16 = 44_302;
+    const IDENTITY: &'static str = "test.stored-process";
+    const VERSION: u32 = 1;
+    const MODE: TaskMode = TaskMode::Normal;
+    const MAX_ENCODED_INPUT_BYTES: usize = 64;
+    const MAX_ENCODED_RESULT_BYTES: usize = 128;
+}
+
+impl NormalTask for ProcessTask {
+    fn run(self, context: TaskContext) -> TaskFuture<'static, Result<u32, String>> {
+        Box::pin(async move {
+            let state = context.app().state::<HostState>().unwrap();
+            append(&state.log, &format!("started:{}", context.id()));
+            tokio::time::sleep(Duration::from_millis(self.delay_millis)).await;
+            append(&state.log, &format!("finished:{}", context.id()));
+            Ok(state.host)
+        })
+    }
+}
+
+fn append(path: &Path, value: &str) {
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .unwrap();
+    writeln!(file, "{value}").unwrap();
+    file.sync_data().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn worker_entry() {
+    let Ok(host) = std::env::var("KXED_TEST_TASK_WORKER_HOST") else {
+        return;
+    };
+    let host: u32 = host.parse().unwrap();
+    let directory = PathBuf::from(std::env::var_os("KXED_TEST_TASK_WORKER_DIRECTORY").unwrap());
+    let mut connect = ConnectOptions::new(std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap());
+    connect.max_connections(4).sqlx_logging(false);
+    let database = Database::connect(connect).await.unwrap();
+    let store = SqlTaskStore::new(
+        database,
+        std::env::var("KXED_TEST_TASK_WORKER_NAMESPACE").unwrap(),
+    )
+    .unwrap();
+    let mut manager = PluginManager::new();
+    manager
+        .provide(HostState {
+            host,
+            log: directory.join(format!("{host}.log")),
+        })
+        .unwrap();
+    let mut settings = settings();
+    settings.running_concurrency = 2;
+    settings.graph_per_root_in_flight = 2;
+    let service = TaskService::with_storage(settings, manager.app_state(), Arc::new(store))
+        .await
+        .unwrap();
+    service.register_normal::<ProcessTask>().unwrap();
+    std::fs::write(directory.join(format!("{host}.ready")), b"ready").unwrap();
+    std::future::pending::<()>().await;
+}
+
+pub struct Worker {
+    pub child: Child,
+    pub host: u32,
+    directory: PathBuf,
+}
+
+impl Worker {
+    pub async fn start(fixture: &DatabaseFixture, directory: &Path, host: u32) -> Self {
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "process::worker::worker_entry", "--nocapture"])
+            .env("KXED_TEST_TASK_DATABASE_URL", &fixture.url)
+            .env("KXED_TEST_TASK_WORKER_NAMESPACE", &fixture.namespace)
+            .env("KXED_TEST_TASK_WORKER_HOST", host.to_string())
+            .env("KXED_TEST_TASK_WORKER_DIRECTORY", directory)
+            .stdout(Stdio::null())
+            .stderr(Stdio::inherit())
+            .spawn()
+            .unwrap();
+        let mut worker = Self {
+            child,
+            host,
+            directory: directory.to_owned(),
+        };
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !worker.directory.join(format!("{host}.ready")).exists() {
+                assert!(
+                    worker.child.try_wait().unwrap().is_none(),
+                    "worker exited before readiness"
+                );
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        worker
+    }
+
+    pub fn signal(&mut self, signal: &str) {
+        assert!(self.child.try_wait().unwrap().is_none());
+        assert!(Command::new("kill")
+            .arg(signal)
+            .arg(self.child.id().to_string())
+            .status()
+            .unwrap()
+            .success());
+    }
+
+    pub fn log(&self) -> String {
+        std::fs::read_to_string(self.directory.join(format!("{}.log", self.host)))
+            .unwrap_or_default()
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}

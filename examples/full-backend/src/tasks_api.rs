@@ -164,6 +164,7 @@ const fn plain_outcome(outcome: &'static str) -> OutcomeResponse {
 /// 别的 coordinator 下结论，调用方据此退避重试。
 fn lookup_error(error: TaskLookupError) -> AppErr {
     match error {
+        TaskLookupError::Storage(error) => storage_error(error),
         TaskLookupError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "task not found"),
         TaskLookupError::OwnerUnavailable => {
             AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "owner unavailable")
@@ -176,6 +177,7 @@ fn lookup_error(error: TaskLookupError) -> AppErr {
 
 fn status_error(error: TaskStatusError) -> AppErr {
     match error {
+        TaskStatusError::Storage(error) => storage_error(error),
         TaskStatusError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "task not found"),
         TaskStatusError::OwnerUnavailable => {
             AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "owner unavailable")
@@ -185,6 +187,7 @@ fn status_error(error: TaskStatusError) -> AppErr {
 
 fn result_error(error: ResultReadError) -> AppErr {
     match error {
+        ResultReadError::Storage(error) => storage_error(error),
         ResultReadError::ResultExpired => AppErr::new(StatusCode::GONE, "task result expired"),
         ResultReadError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "task not found"),
         ResultReadError::OwnerUnavailable => {
@@ -196,6 +199,7 @@ fn result_error(error: ResultReadError) -> AppErr {
 
 fn control_error(error: TaskControlError) -> AppErr {
     match error {
+        TaskControlError::Storage(error) => storage_error(error),
         TaskControlError::Timeout => {
             AppErr::new(StatusCode::GATEWAY_TIMEOUT, "task control timed out")
         }
@@ -207,6 +211,20 @@ fn control_error(error: TaskControlError) -> AppErr {
         }
         TaskControlError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "task not found"),
     }
+}
+
+fn storage_error(error: kxed_task::storage::TaskStoreError) -> AppErr {
+    use kxed_task::storage::TaskStoreError;
+    let status = match error {
+        TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_) => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+        TaskStoreError::IdempotencyConflict => StatusCode::CONFLICT,
+        TaskStoreError::UnsupportedBackend
+        | TaskStoreError::InvalidRecord
+        | TaskStoreError::CorruptRecord => StatusCode::INTERNAL_SERVER_ERROR,
+    };
+    AppErr::new(status, error.to_string())
 }
 
 const fn status_name(status: TaskStatus) -> &'static str {

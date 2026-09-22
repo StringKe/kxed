@@ -1,3 +1,4 @@
+use crate::durable::DurableRuntime;
 use crate::entry::Entry;
 use crate::handle::TaskControl;
 use crate::registry::Registry;
@@ -9,9 +10,7 @@ use crate::{
 };
 use std::any::TypeId;
 use std::marker::PhantomData;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::task::JoinHandle;
 
 mod admission;
@@ -22,10 +21,13 @@ mod cron_admit;
 mod cron_handoff;
 mod cron_identity;
 mod lifecycle;
+mod persistence;
 mod remote;
 mod remote_control;
+mod stored_control;
 mod timing;
 use control::LocalControl;
+pub(crate) use persistence::check_health as check_storage_health;
 
 #[derive(Clone)]
 pub struct TaskService {
@@ -40,6 +42,7 @@ pub(super) struct ServiceInner {
     /// 时行为与历史版本一致，而不是多出一条空转的远端路径。
     control: Arc<dyn TaskControlAdapter>,
     scheduler: Mutex<Option<JoinHandle<()>>>,
+    durable: OnceLock<DurableRuntime>,
 }
 
 impl TaskService {
@@ -58,6 +61,8 @@ impl TaskService {
             Arc::new(LocalCronPlacement),
             Arc::new(LocalTaskControlAdapter),
             state,
+            None,
+            None,
         )
     }
 
@@ -98,6 +103,8 @@ impl TaskService {
             cron_placement,
             control,
             Default::default(),
+            None,
+            None,
         )
     }
 
@@ -107,12 +114,20 @@ impl TaskService {
         cron_placement: Arc<dyn CronPlacement>,
         control: Arc<dyn TaskControlAdapter>,
         state: kxed_core::plugin::AppState,
+        store: Option<Arc<dyn crate::storage::TaskStore>>,
+        activation: Option<kxed_core::plugin::PluginActivation>,
     ) -> Result<Self, TaskServiceError> {
         settings.validate()?;
+        if store.is_some() {
+            settings.validate_storage()?;
+        }
         let handle = tokio::runtime::Handle::try_current()
             .map_err(|_| TaskServiceError::RuntimeUnavailable)?;
         let settings = Arc::new(settings);
         let runtime = RuntimeShared::new(settings.clone(), adapter, cron_placement, state);
+        if let Some(activation) = activation {
+            let _ = runtime.activation.set(activation);
+        }
         let service = Self {
             inner: Arc::new(ServiceInner {
                 settings,
@@ -120,9 +135,17 @@ impl TaskService {
                 runtime,
                 control,
                 scheduler: Mutex::new(None),
+                durable: OnceLock::new(),
             }),
         };
         crate::validate_registry()?.install(&service)?;
+        if let Some(store) = store {
+            let _ = service.inner.durable.set(DurableRuntime::start(
+                store,
+                service.inner.runtime.clone(),
+                service.inner.registry.clone(),
+            ));
+        }
         let task_runtime = service.inner.runtime.clone();
         let scheduler = handle.spawn(run_scheduler(task_runtime));
         *service
@@ -171,6 +194,9 @@ impl TaskService {
     /// 本进程不是 coordinator 时向其余成员问一轮，业务因此在任何进程上都用同
     /// 一个 `lookup` 拿到可用的 `TaskHandle`，而不是只能在接纳进程上读结果。
     pub async fn lookup<T: TaskSpec>(&self, id: TaskId) -> Result<TaskHandle<T>, TaskLookupError> {
+        if let Some(durable) = self.inner.durable.get() {
+            return self.lookup_stored::<T>(durable, id).await;
+        }
         let Some(entry) = self.inner.runtime.lookup(id) else {
             return self.lookup_remote::<T>(id).await;
         };
@@ -184,7 +210,7 @@ impl TaskService {
             return Err(TaskLookupError::SchemaMismatch {
                 expected_identity: T::IDENTITY,
                 expected_version: T::VERSION,
-                actual_identity: entry.identity,
+                actual_identity: entry.identity.to_owned(),
                 actual_version: entry.version,
             });
         }
@@ -202,22 +228,8 @@ impl TaskService {
     }
 }
 
-static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-static PROCESS_ID: OnceLock<u64> = OnceLock::new();
-
 pub(crate) fn next_id() -> TaskId {
-    let high = *PROCESS_ID.get_or_init(|| {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos() as u64;
-        nanos ^ u64::from(std::process::id()).rotate_left(32)
-    });
-    let low = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    let mut bytes = [0_u8; 16];
-    bytes[..8].copy_from_slice(&high.to_be_bytes());
-    bytes[8..].copy_from_slice(&low.to_be_bytes());
-    TaskId::from_bytes(bytes)
+    TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -228,6 +240,8 @@ pub enum TaskServiceError {
     Registry(TaskRegistryError),
     #[error("TaskService requires a Tokio runtime")]
     RuntimeUnavailable,
+    #[error("{0}")]
+    Storage(crate::storage::TaskStoreError),
 }
 
 impl From<TaskSettingsError> for TaskServiceError {

@@ -47,6 +47,8 @@ pub struct TaskSettings {
     pub admission_deadline: Duration,
     pub control_deadline: Duration,
     pub remote_execute_deadline: Duration,
+    pub storage_lease_duration: Duration,
+    pub storage_poll_interval: Duration,
 }
 
 impl Default for TaskSettings {
@@ -83,6 +85,8 @@ impl Default for TaskSettings {
             admission_deadline: Duration::from_secs(1),
             control_deadline: Duration::from_secs(1),
             remote_execute_deadline: Duration::from_secs(5),
+            storage_lease_duration: Duration::from_secs(30),
+            storage_poll_interval: Duration::from_millis(100),
         }
     }
 }
@@ -147,6 +151,8 @@ impl TaskSettings {
             ("control_deadline", self.control_deadline),
             ("cron_resume_fence", self.cron_resume_fence),
             ("remote_execute_deadline", self.remote_execute_deadline),
+            ("storage_lease_duration", self.storage_lease_duration),
+            ("storage_poll_interval", self.storage_poll_interval),
         ] {
             if value.is_zero() || now.checked_add(value).is_none() {
                 return Err(TaskSettingsError { field });
@@ -175,6 +181,14 @@ impl TaskSettings {
                 field: "remote_execute_deadline",
             });
         }
+        if self.storage_lease_duration > Duration::from_secs(24 * 60 * 60)
+            || self.storage_lease_duration.as_millis() == 0
+            || self.storage_poll_interval > self.storage_lease_duration / 3
+        {
+            return Err(TaskSettingsError {
+                field: "storage_lease_duration",
+            });
+        }
         if self.graph_per_root_children > self.graph_child_items
             || self.graph_per_root_in_flight > self.graph_per_root_children
             || self.graph_per_root_in_flight > self.running_concurrency
@@ -186,6 +200,15 @@ impl TaskSettings {
         {
             return Err(TaskSettingsError {
                 field: "graph_capacity_relationship",
+            });
+        }
+        Ok(())
+    }
+
+    pub(crate) fn validate_storage(&self) -> Result<(), TaskSettingsError> {
+        if self.control_deadline > self.storage_lease_duration / 3 {
+            return Err(TaskSettingsError {
+                field: "storage_lease_duration",
             });
         }
         Ok(())

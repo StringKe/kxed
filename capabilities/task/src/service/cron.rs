@@ -26,6 +26,9 @@ impl TaskService {
         options: TaskOptions,
     ) -> Result<CronHandle<T>, CronScheduleError> {
         self.check_cron_admission()?;
+        if self.inner.durable.get().is_some() {
+            return Err(CronScheduleError::StorageUnsupported);
+        }
         options.validate_cron_for::<T>()?;
         let runner = self
             .inner

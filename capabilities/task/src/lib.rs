@@ -7,6 +7,7 @@ mod contract;
 mod control_adapter;
 mod cron;
 mod declaration;
+mod durable;
 mod entry;
 mod error;
 mod graph;

@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 const PAYLOAD_DIGEST_DOMAIN: &str = "kxed.task.idempotency.payload.v1";
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub(crate) struct Fingerprint {
     kind: u16,
     version: u32,

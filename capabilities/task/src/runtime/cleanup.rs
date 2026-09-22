@@ -1,8 +1,29 @@
 use super::RuntimeShared;
-use crate::entry::StoredOutcome;
+use crate::entry::{Entry, StoredOutcome};
 use crate::TaskStatus;
+use std::sync::Arc;
 
 impl RuntimeShared {
+    pub(crate) fn retire_stored(&self, entry: &Arc<Entry>) {
+        if !entry.status().is_terminal() {
+            return;
+        }
+        self.ledger
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .forget(entry);
+        let mut entries = self
+            .entries
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if entries
+            .get(&entry.id)
+            .is_some_and(|current| current.ptr_eq(&Arc::downgrade(entry)))
+        {
+            entries.remove(&entry.id);
+        }
+    }
+
     pub fn rollback_admission(&self, id: crate::TaskId) {
         self.remove_waiting(id);
         self.linked
@@ -122,7 +143,12 @@ impl RuntimeShared {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         for result in ids {
-            entries.remove(&result.id);
+            if entries
+                .get(&result.id)
+                .is_some_and(|entry| entry.ptr_eq(&Arc::downgrade(&result.entry)))
+            {
+                entries.remove(&result.id);
+            }
         }
         drop(entries);
         self.idempotency.clear();
@@ -162,7 +188,12 @@ impl RuntimeShared {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         for result in expired {
-            entries.remove(&result.id);
+            if entries
+                .get(&result.id)
+                .is_some_and(|entry| entry.ptr_eq(&Arc::downgrade(&result.entry)))
+            {
+                entries.remove(&result.id);
+            }
         }
     }
 }

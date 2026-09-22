@@ -197,8 +197,7 @@ fn decode_status(bytes: Bytes) -> Result<TaskStatusReply, TaskControlUnreachable
     crate::codec::decode_bounded(&bytes).map_err(|_| TaskControlUnreachable::Indeterminate)
 }
 
-/// kind 或 identity 不同都是类型层面的不匹配，而对端 identity 拿不到本进程的
-/// `&'static str`，只能报 kind。两者都相同时差异只落在 VERSION 上。
+/// 对端只回传 identity 是否匹配，类型不符时不能推断实际声明名称。
 fn mismatch_error<T: TaskSpec>(found: TaskControlMismatch) -> TaskLookupError {
     if found.actual_kind != T::KIND || found.identity_differs {
         return TaskLookupError::TypeMismatch {
@@ -209,7 +208,7 @@ fn mismatch_error<T: TaskSpec>(found: TaskControlMismatch) -> TaskLookupError {
     TaskLookupError::SchemaMismatch {
         expected_identity: T::IDENTITY,
         expected_version: T::VERSION,
-        actual_identity: T::IDENTITY,
+        actual_identity: T::IDENTITY.to_owned(),
         actual_version: found.actual_version,
     }
 }

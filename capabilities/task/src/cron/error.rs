@@ -23,6 +23,8 @@ pub enum CronScheduleError {
     /// 它不可能有 owner，返回 Ok 等于交出一个永不触发的 handle。
     #[error("no process in the cluster can own this Cron schedule")]
     NoScheduler,
+    #[error("Task storage does not support Cron schedules")]
+    StorageUnsupported,
 }
 
 impl From<TaskOptionsError> for CronScheduleError {

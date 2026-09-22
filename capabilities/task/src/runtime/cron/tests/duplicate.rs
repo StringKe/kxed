@@ -30,6 +30,8 @@ async fn a_retained_occurrence_does_not_trap_a_recreated_schedule_at_the_same_in
         deadline: None,
         context_deadline: None,
         options: TaskOptions::new(64).unwrap(),
+        durable: None,
+        attempt: 0,
     };
     let entry = admit_encoded_root(
         &shared,

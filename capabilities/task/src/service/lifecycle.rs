@@ -28,6 +28,19 @@ impl TaskService {
                 self.close_external();
                 return Err("Task scheduler stopped before plugin drain".into());
             }
+            if let Some(durable) = self
+                .inner
+                .durable
+                .get()
+                .filter(|durable| durable.is_finished())
+            {
+                self.close_external();
+                return Err(format!(
+                    "Task storage dispatcher stopped: {}",
+                    durable.failure().await
+                )
+                .into());
+            }
             // 首次 poll 必须先检查 owner，已经停止的 scheduler 不能越过启动屏障。
             tokio::select! {
                 biased;
@@ -113,6 +126,10 @@ impl TaskService {
         self.inner.runtime.stopping.store(true, Ordering::Release);
         self.inner.runtime.remote_tasks.abort_and_close();
         self.inner.runtime.notify.notify_one();
+        let storage = match self.inner.durable.get() {
+            Some(durable) => durable.shutdown(deadline).await,
+            None => Ok(()),
+        };
         let result = self.wait_scheduler(deadline).await;
         if result.is_err() {
             self.inner.abort_scheduler().await;
@@ -130,7 +147,7 @@ impl TaskService {
         {
             return result.and(Err(TaskControlError::Timeout));
         }
-        result
+        result.and(storage)
     }
 
     /// janitor 持有 `RuntimeShared`，任何退出路径都要收掉它，

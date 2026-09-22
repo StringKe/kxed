@@ -1,0 +1,179 @@
+use super::envelope::{due_instant, system_instant, Envelope};
+use super::ExecutionLease;
+use crate::entry::{Entry, ResultSnapshot};
+use crate::metrics::StorageOperation;
+use crate::registry::Registry;
+use crate::runtime::{
+    admit_encoded_root, deadline_after, EncodedRoot, InflightGuard, RuntimeShared,
+};
+use crate::storage::{StoredTask, TaskStore, TaskStoreError};
+use crate::{TaskFuture, TaskMode, TaskStatus};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use tokio::time::Instant;
+
+struct OwnedEntry {
+    shared: Arc<RuntimeShared>,
+    entry: Arc<Entry>,
+    lease: Arc<ExecutionLease>,
+}
+
+impl Drop for OwnedEntry {
+    fn drop(&mut self) {
+        self.lease.revoke();
+        self.shared.cancel(&self.entry);
+        self.shared.retire_stored(&self.entry);
+    }
+}
+
+pub(super) fn run(
+    shared: Arc<RuntimeShared>,
+    registry: Arc<Registry>,
+    store: Arc<dyn TaskStore>,
+    record: StoredTask,
+    claimed_at: Instant,
+) -> TaskFuture<'static, Result<(), TaskStoreError>> {
+    let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
+    Box::pin(async move {
+        let _inflight = inflight;
+        let token = record.lease.ok_or(TaskStoreError::CorruptRecord)?;
+        let admission = record.admission;
+        let declaration = admission.task_type;
+        let target = registry
+            .cron_target(declaration.kind, &declaration.identity, declaration.version)
+            .ok_or(TaskStoreError::CorruptRecord)?;
+        let envelope = Envelope::decode(&admission.input)?;
+        if target.runner.mode() != TaskMode::Normal
+            || envelope.payload.len() > target.max_input_bytes
+            || envelope.result_limit > target.max_result_bytes
+        {
+            return Err(TaskStoreError::CorruptRecord);
+        }
+        let options = envelope.options()?;
+        let due = due_instant(admission.due_unix_millis)?;
+        let deadline = envelope.deadline.map(system_instant).transpose()?;
+        let lease = ExecutionLease::new(
+            store.clone(),
+            token,
+            envelope.clone(),
+            claimed_at + shared.settings.storage_lease_duration,
+            shared.settings.control_deadline,
+            shared.metrics.clone(),
+        );
+        if !lease.is_live() {
+            return Ok(());
+        }
+        let root = EncodedRoot {
+            fixed_id: Some(admission.id),
+            kind: declaration.kind,
+            identity: target.identity,
+            version: declaration.version,
+            type_id: target.type_id,
+            payload: envelope.payload,
+            runner: target.runner,
+            origin: envelope.origin,
+            scheduled: due > Instant::now(),
+            due,
+            deadline,
+            context_deadline: envelope.deadline,
+            options,
+            durable: Some(lease.clone()),
+            attempt: envelope.attempt,
+        };
+        let limit = deadline_after(shared.settings.admission_deadline).min(lease.valid_until());
+        let Ok(admitted) = admit_encoded_root(&shared, root, limit).await else {
+            lease.revoke();
+            release(&shared, &*store, token).await;
+            return Ok(());
+        };
+        let owned = OwnedEntry {
+            shared,
+            entry: admitted.entry,
+            lease,
+        };
+        settle(&owned).await;
+        Ok(())
+    })
+}
+
+async fn settle(owned: &OwnedEntry) {
+    let settings = &owned.shared.settings;
+    let mut renewal = Instant::now() + settings.storage_lease_duration / 3;
+    let mut result = None;
+    loop {
+        if !owned.lease.is_live() || owned.shared.stopping.load(Ordering::Acquire) {
+            break;
+        }
+        if Instant::now() >= renewal {
+            if !owned.lease.renew(settings.storage_lease_duration).await {
+                break;
+            }
+            renewal = Instant::now() + settings.storage_lease_duration / 3;
+        }
+        let changed = owned.entry.changed.notified();
+        tokio::pin!(changed);
+        changed.as_mut().enable();
+        if result.is_none() {
+            match owned.entry.result_snapshot() {
+                ResultSnapshot::Pending => {}
+                ResultSnapshot::Stored { wire, .. } => result = Some((owned.entry.status(), wire)),
+                ResultSnapshot::Expired => break,
+            }
+        }
+        if let Some((status, wire)) = &result {
+            // 停机和租约撤销只停止本次执行，不能覆盖数据库里仍可恢复的任务。
+            if matches!(status, TaskStatus::Cancelled | TaskStatus::Lost) {
+                break;
+            }
+            let finish = owned.lease.store.finish(
+                owned.lease.token,
+                *status,
+                wire.clone(),
+                settings.result_ttl,
+            );
+            match tokio::time::timeout(settings.control_deadline, finish).await {
+                Ok(Ok(_)) => return,
+                Ok(Err(_)) | Err(_) => owned
+                    .shared
+                    .metrics
+                    .record_storage_error(StorageOperation::Finish),
+            }
+        } else {
+            let snapshot = owned.lease.store.inspect(owned.entry.id);
+            match tokio::time::timeout(settings.control_deadline, snapshot).await {
+                Ok(Ok(snapshot))
+                    if snapshot
+                        .as_ref()
+                        .is_none_or(|snapshot| snapshot.lease != Some(owned.lease.token)) =>
+                {
+                    break
+                }
+                Ok(Ok(_)) => {}
+                Ok(Err(_)) | Err(_) => owned
+                    .shared
+                    .metrics
+                    .record_storage_error(StorageOperation::Inspect),
+            }
+        }
+        tokio::select! {
+            biased;
+            () = owned.lease.revoked.cancelled() => break,
+            () = &mut changed, if result.is_none() => {},
+            () = tokio::time::sleep_until(renewal.min(Instant::now() + settings.storage_poll_interval)) => {},
+        }
+    }
+    owned.lease.revoke();
+    owned.shared.cancel(&owned.entry);
+    release(&owned.shared, &*owned.lease.store, owned.lease.token).await;
+}
+
+async fn release(shared: &RuntimeShared, store: &dyn TaskStore, token: crate::storage::TaskLease) {
+    if !matches!(
+        tokio::time::timeout(shared.settings.control_deadline, store.release(token)).await,
+        Ok(Ok(_))
+    ) {
+        shared
+            .metrics
+            .record_storage_error(StorageOperation::Release);
+    }
+}

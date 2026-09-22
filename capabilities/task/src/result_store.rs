@@ -24,10 +24,11 @@ pub(crate) struct Retention {
     pub expires: Instant,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct ExpiredResult {
     pub id: TaskId,
     pub generation: u64,
+    pub entry: Arc<Entry>,
 }
 
 struct Expiry {
@@ -116,6 +117,18 @@ impl ResultLedger {
         self.expiry.peek().map(|record| record.0.at)
     }
 
+    pub fn forget(&mut self, entry: &Arc<Entry>) {
+        self.expiry.retain(|record| {
+            let expiry = &record.0;
+            if !Arc::ptr_eq(&expiry.entry, entry) {
+                return true;
+            }
+            self.published_bytes = self.published_bytes.saturating_sub(expiry.bytes);
+            expiry.entry.expire(expiry.generation);
+            false
+        });
+    }
+
     fn next(&mut self, ttl: Duration) -> (u64, Instant) {
         self.generation = self.generation.wrapping_add(1);
         (self.generation, Instant::now() + ttl)
@@ -148,6 +161,7 @@ impl ResultLedger {
                 return Some(ExpiredResult {
                     id: expiry.entry.id,
                     generation: expiry.generation,
+                    entry: expiry.entry,
                 });
             }
             self.stale_generations += 1;

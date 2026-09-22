@@ -27,13 +27,22 @@ enum WorkerResult {
 
 pub(super) fn run_worker(
     entry: Arc<Entry>,
-    work: WorkItem,
+    mut work: WorkItem,
     adapter: Arc<dyn TaskRouteAdapter>,
     metrics: Arc<crate::metrics::TaskMetrics>,
     default_remote_deadline: Duration,
     app: kxed_core::AppCtx,
 ) -> TaskFuture<'static, WorkerDone> {
     Box::pin(async move {
+        if let Some(lease) = &work.durable {
+            if !lease.begin(work.attempt).await {
+                return WorkerDone {
+                    entry,
+                    work,
+                    result: WorkerResult::Cancelled,
+                };
+            }
+        }
         let context = TaskContext {
             id: entry.id,
             attempt: work.attempt,
@@ -95,18 +104,51 @@ pub(super) fn run_worker(
                 }
             }
         };
-        let result = tokio::select! {
+        let execution = async {
+            match &work.durable {
+                Some(lease) => lease
+                    .guard(execution)
+                    .await
+                    .unwrap_or(WorkerResult::Cancelled),
+                None => execution.await,
+            }
+        };
+        let mut result = tokio::select! {
             // 已观察到取消时，不得随机选择同样就绪的业务 future 继续副作用。
             biased;
             _ = entry.cancellation.cancelled() => WorkerResult::Cancelled,
             result = execution => result,
         };
+        if let Some(lease) = &work.durable {
+            if let Some(failure) = retryable(&result) {
+                if work.retry.retries(failure) && work.attempt + 1 < work.retry.max_attempts() {
+                    let delay = work.retry.backoff();
+                    let due = Instant::now() + delay;
+                    if work.deadline.is_none_or(|deadline| due < deadline) {
+                        work.retry_due = lease.retry(work.attempt + 1, delay).await;
+                        if work.retry_due.is_none() {
+                            result = WorkerResult::Cancelled;
+                        }
+                    }
+                }
+            }
+        }
         WorkerDone {
             entry,
             work,
             result,
         }
     })
+}
+
+fn retryable(result: &WorkerResult) -> Option<RetryableFailure> {
+    match result {
+        WorkerResult::Execution(Execution::Business(_)) => Some(RetryableFailure::Business),
+        WorkerResult::Execution(Execution::Codec) => Some(RetryableFailure::Codec),
+        WorkerResult::Panic => Some(RetryableFailure::Panic),
+        WorkerResult::AttemptTimeout => Some(RetryableFailure::AttemptTimeout),
+        _ => None,
+    }
 }
 
 fn effective_timeout(
@@ -254,7 +296,10 @@ fn retry(
     {
         return None;
     }
-    let due = Instant::now() + work.retry.backoff();
+    let due = work
+        .retry_due
+        .take()
+        .unwrap_or_else(|| Instant::now() + work.retry.backoff());
     if work.deadline.is_some_and(|deadline| due >= deadline) {
         finish_deadline(shared, entry);
         return Some(());

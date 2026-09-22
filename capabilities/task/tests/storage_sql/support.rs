@@ -10,7 +10,7 @@ pub struct DatabaseFixture {
     pub database: DatabaseConnection,
     pub store: SqlTaskStore,
     pub namespace: String,
-    url: String,
+    pub url: String,
     _directory: tempfile::TempDir,
 }
 

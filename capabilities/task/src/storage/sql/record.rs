@@ -1,4 +1,6 @@
-use super::{StoredTask, TaskAdmission, TaskLease, TaskStatus, TaskStoreError, FORMAT};
+use super::{
+    StoredTask, TaskAdmission, TaskLease, TaskSnapshot, TaskStatus, TaskStoreError, FORMAT,
+};
 use crate::storage::{StoredTaskType, MAX_STORED_TASK_BYTES};
 use crate::TaskId;
 use sea_orm::QueryResult;
@@ -24,17 +26,22 @@ pub(super) const COLUMNS: [&str; 18] = [
     "namespace",
 ];
 
+pub(super) const SNAPSHOT_COLUMNS: [&str; 10] = [
+    "id",
+    "incarnation",
+    "format_version",
+    "kind",
+    "identity",
+    "version",
+    "state",
+    "generation",
+    "owner",
+    "result",
+];
+
 pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
     let corrupt = |_| TaskStoreError::CorruptRecord;
-    if row.try_get::<i64>("", "format_version").map_err(corrupt)? != FORMAT {
-        return Err(TaskStoreError::CorruptRecord);
-    }
-    let id = row
-        .try_get::<String>("", "id")
-        .map_err(corrupt)?
-        .parse::<TaskId>()
-        .map_err(|_| TaskStoreError::CorruptRecord)?;
-    let incarnation = incarnation(&row)?;
+    let snapshot = snapshot(&row)?;
     let idempotency = row
         .try_get::<Option<String>>("", "idempotency")
         .map_err(corrupt)?
@@ -44,29 +51,14 @@ pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
     let fingerprint =
         const_hex::decode_to_array(row.try_get::<String>("", "fingerprint").map_err(corrupt)?)
             .map_err(|_| TaskStoreError::CorruptRecord)?;
-    let owner = row
-        .try_get::<Option<String>>("", "owner")
-        .map_err(corrupt)?
-        .map(const_hex::decode_to_array)
-        .transpose()
-        .map_err(|_| TaskStoreError::CorruptRecord)?;
-    let generation = u64::try_from(row.try_get::<i64>("", "generation").map_err(corrupt)?)
-        .map_err(|_| TaskStoreError::CorruptRecord)?;
-    let status = status(row.try_get("", "state").map_err(corrupt)?)?;
     let scheduled = match row.try_get::<i64>("", "scheduled").map_err(corrupt)? {
         0 => false,
         1 => true,
         _ => return Err(TaskStoreError::CorruptRecord),
     };
     let admission = TaskAdmission {
-        id,
-        task_type: StoredTaskType {
-            kind: u16::try_from(row.try_get::<i64>("", "kind").map_err(corrupt)?)
-                .map_err(|_| TaskStoreError::CorruptRecord)?,
-            identity: row.try_get("", "identity").map_err(corrupt)?,
-            version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
-                .map_err(|_| TaskStoreError::CorruptRecord)?,
-        },
+        id: task_id(&row)?,
+        task_type: snapshot.task_type,
         input: row.try_get::<Vec<u8>>("", "input").map_err(corrupt)?.into(),
         due_unix_millis: row.try_get("", "due_unix_millis").map_err(corrupt)?,
         scheduled,
@@ -76,6 +68,38 @@ pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
     admission
         .validate()
         .map_err(|_| TaskStoreError::CorruptRecord)?;
+    Ok(StoredTask {
+        admission,
+        status: snapshot.status,
+        result: snapshot.result,
+        lease: snapshot.lease,
+    })
+}
+
+pub(super) fn snapshot(row: &QueryResult) -> Result<TaskSnapshot, TaskStoreError> {
+    let corrupt = |_| TaskStoreError::CorruptRecord;
+    if row.try_get::<i64>("", "format_version").map_err(corrupt)? != FORMAT {
+        return Err(TaskStoreError::CorruptRecord);
+    }
+    let task_type = StoredTaskType {
+        kind: u16::try_from(row.try_get::<i64>("", "kind").map_err(corrupt)?)
+            .map_err(|_| TaskStoreError::CorruptRecord)?,
+        identity: row.try_get("", "identity").map_err(corrupt)?,
+        version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
+            .map_err(|_| TaskStoreError::CorruptRecord)?,
+    };
+    if !task_type.is_valid() {
+        return Err(TaskStoreError::CorruptRecord);
+    }
+    let owner = row
+        .try_get::<Option<String>>("", "owner")
+        .map_err(corrupt)?
+        .map(const_hex::decode_to_array)
+        .transpose()
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    let generation = u64::try_from(row.try_get::<i64>("", "generation").map_err(corrupt)?)
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    let status = status(row.try_get("", "state").map_err(corrupt)?)?;
     let result = row
         .try_get::<Option<Vec<u8>>>("", "result")
         .map_err(corrupt)?
@@ -88,7 +112,8 @@ pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
             | TaskStatus::Reducing
     );
     if status.is_terminal() != result.is_some()
-        || running != owner.is_some()
+        || (running && owner.is_none())
+        || (status.is_terminal() && owner.is_some())
         || (owner.is_some() && generation == 0)
         || result
             .as_ref()
@@ -96,8 +121,10 @@ pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
     {
         return Err(TaskStoreError::CorruptRecord);
     }
-    Ok(StoredTask {
-        admission,
+    let id = task_id(row)?;
+    let incarnation = incarnation(row)?;
+    Ok(TaskSnapshot {
+        task_type,
         status,
         result,
         lease: owner.map(|owner| TaskLease {
@@ -107,6 +134,13 @@ pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
             generation,
         }),
     })
+}
+
+fn task_id(row: &QueryResult) -> Result<TaskId, TaskStoreError> {
+    row.try_get::<String>("", "id")
+        .map_err(|_| TaskStoreError::CorruptRecord)?
+        .parse()
+        .map_err(|_| TaskStoreError::CorruptRecord)
 }
 
 pub(super) fn incarnation(row: &QueryResult) -> Result<[u8; 16], TaskStoreError> {
