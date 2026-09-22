@@ -3,6 +3,8 @@ use std::fmt::{Display, Formatter};
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CronScheduleError {
+    #[error("{0}")]
+    Storage(crate::storage::TaskStoreError),
     #[error("Cron schedule admission is closed")]
     Closed,
     #[error("EventHandler cannot create a Cron schedule")]
@@ -23,7 +25,7 @@ pub enum CronScheduleError {
     /// 它不可能有 owner，返回 Ok 等于交出一个永不触发的 handle。
     #[error("no process in the cluster can own this Cron schedule")]
     NoScheduler,
-    #[error("Task storage does not support Cron schedules")]
+    #[error("Task storage does not support this Cron task mode")]
     StorageUnsupported,
 }
 
@@ -35,6 +37,7 @@ impl From<TaskOptionsError> for CronScheduleError {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CronLookupError {
+    Storage(crate::storage::TaskStoreError),
     NotFound,
     TypeMismatch {
         expected_kind: u16,
@@ -45,12 +48,14 @@ pub enum CronLookupError {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CronControlError {
+    Storage(crate::storage::TaskStoreError),
     Unavailable,
     Closed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CronReadError {
+    Storage(crate::storage::TaskStoreError),
     InvalidLimit,
     InvalidCursor,
     Unavailable,

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 mod admission;
 mod checkpoint;
+mod cron;
 mod lease;
 mod record;
 mod schema;
@@ -55,7 +56,8 @@ impl SqlTaskStore {
     }
 
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), TaskStoreError> {
-        schema::migrate(database).await
+        schema::migrate(database).await?;
+        cron::schema::migrate(database).await
     }
 
     fn scope(&self) -> Cond {
@@ -125,7 +127,7 @@ impl SqlTaskStore {
         {
             return Err(TaskStoreError::CorruptRecord);
         }
-        Ok(())
+        self.check_cron_health().await
     }
 
     async fn snapshot(&self, id: TaskId) -> Result<Option<TaskSnapshot>, TaskStoreError> {
@@ -212,7 +214,7 @@ impl TaskStore for SqlTaskStore {
     }
 
     fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
-        Box::pin(self.prune_records(limit))
+        Box::pin(self.prune_storage(limit))
     }
 
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {

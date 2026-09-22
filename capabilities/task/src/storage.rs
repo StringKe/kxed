@@ -2,6 +2,12 @@ use crate::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
 use std::time::Duration;
 
+mod cron;
+pub use cron::{
+    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
+    StoredCronOccurrence, StoredCronSchedule,
+};
+
 #[cfg(feature = "storage-sql")]
 mod sql;
 #[cfg(feature = "storage-sql")]
@@ -122,6 +128,8 @@ pub enum TaskStoreError {
     Unavailable,
     #[error("task storage commit outcome is unknown for {0}")]
     CommitUnknown(TaskId),
+    #[error("Cron storage commit outcome is unknown for {0}")]
+    CronCommitUnknown(crate::CronScheduleId),
     #[error("task storage record is invalid")]
     InvalidRecord,
     #[error("task storage record format is unsupported or corrupt")]
@@ -131,7 +139,7 @@ pub enum TaskStoreError {
 }
 
 /// 实现方必须在存储端原子比较租约，失效 owner 不得延长租约或提交结果。
-pub trait TaskStore: Send + Sync + 'static {
+pub trait TaskStore: CronStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>>;
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>>;

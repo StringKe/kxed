@@ -51,6 +51,7 @@ async fn a_stalled_owner_revalidates_before_firing_after_resume() {
 
     let landed = holder
         .lookup_schedule::<EchoTask>(handle.id())
+        .await
         .expect("宣告过的 schedule 必须落在对端");
     assert_eq!(landed.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
 
@@ -76,6 +77,7 @@ async fn a_stalled_owner_revalidates_before_firing_after_resume() {
     assert_eq!(
         stalled
             .lookup_schedule::<EchoTask>(handle.id())
+            .await
             .unwrap_err(),
         CronLookupError::NotFound
     );
@@ -109,7 +111,10 @@ async fn a_sole_member_confirms_its_suspects_without_peers() {
         fence_total(&service.render_metrics(), "confirmed") >= 1,
         "没有对端时停摆恢复必须落在 confirmed，而不是 dropped"
     );
-    assert!(service.lookup_schedule::<EchoTask>(handle.id()).is_ok());
+    assert!(service
+        .lookup_schedule::<EchoTask>(handle.id())
+        .await
+        .is_ok());
     tokio::time::advance(Duration::from_secs(1)).await;
     settle().await;
     assert!(
@@ -151,6 +156,7 @@ async fn a_stalled_owner_adopts_the_generation_the_cluster_moved_to() {
     // 对端按同样内容取消后重建：id 不变，代次前进一代。
     let landed = holder
         .lookup_schedule::<EchoTask>(handle.id())
+        .await
         .expect("宣告过的 schedule 必须落在对端");
     assert_eq!(landed.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
     holder

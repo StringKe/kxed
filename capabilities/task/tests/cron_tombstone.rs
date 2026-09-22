@@ -96,7 +96,10 @@ async fn an_evicted_tombstone_lets_the_same_generation_land_again() {
     assert_eq!(handle.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
     // 被取消的代次立刻重宣告：tombstone 还在，必须挡住。
     service.accept_cron_admit(template.clone()).await.unwrap();
-    assert!(service.lookup_schedule::<EchoTask>(handle.id()).is_err());
+    assert!(service
+        .lookup_schedule::<EchoTask>(handle.id())
+        .await
+        .is_err());
 
     // 另外两条取消把这条 tombstone 挤出有界存量。
     cancel_seed(&service, 5).await;
@@ -106,7 +109,10 @@ async fn an_evicted_tombstone_lets_the_same_generation_land_again() {
 
     service.accept_cron_admit(template).await.unwrap();
     assert!(
-        service.lookup_schedule::<EchoTask>(handle.id()).is_ok(),
+        service
+            .lookup_schedule::<EchoTask>(handle.id())
+            .await
+            .is_ok(),
         "tombstone 被逐出之后旧代次会重新落地，这是 L2"
     );
 

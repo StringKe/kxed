@@ -490,7 +490,7 @@ mod jobs;
         })
 ```
 
-本例使用默认 assembly，提交成功表示框架已在有界内存里接纳 Task，不表示 handler 已完成，也不提供崩溃恢复。直接组合 `TaskPlugin::with_storage` 可持久接纳 NormalTask 的 Now、At、After，并恢复未完成任务，见 [Task 存储协议](../capabilities/task/STORAGE.md)。两种模式的业务副作用都需要稳定业务键保证幂等。
+本例使用默认 assembly，提交成功表示框架已在有界内存里接纳 Task，不表示 handler 已完成，也不提供崩溃恢复。直接组合 `TaskPlugin::with_storage` 可持久接纳 NormalTask 的 Now、At、After、Cron，并恢复未完成任务与计划游标，见 [Task 存储协议](../capabilities/task/STORAGE.md)。两种模式的业务副作用都需要稳定业务键保证幂等。
 
 ### 验证
 

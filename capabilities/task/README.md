@@ -6,7 +6,7 @@
 
 应用可以直接依赖本 crate 并注册 `TaskPlugin`，也可以用 `kxed` facade 的默认 assembly，两条路径使用同一个 `TaskPlugin` 合同。
 
-`TaskPlugin::with_storage` 和 `TaskService::with_storage` 为 NormalTask 的 Now、At、After 接入持久执行，SQL adapter 支持应用选择的 SQLite、PostgreSQL 和 MySQL。共享同一存储的进程自动领取任务，并保留重试进度、结果与取消状态。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)。`TaskService::new` 和 facade 默认 assembly 使用进程内队列。
+`TaskPlugin::with_storage` 和 `TaskService::with_storage` 为 NormalTask 的 Now、At、After、Cron 接入持久执行，SQL adapter 支持应用选择的 SQLite、PostgreSQL 和 MySQL。共享同一存储的进程自动领取任务，并保留重试进度、结果与取消状态。Cron 计划恢复后分批补跑已到期 occurrence，触发事务同时提交任务与游标。`lookup_schedule::<T>(id).await` 在内存与持久模式下使用相同异步入口。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)。`TaskService::new` 和 facade 默认 assembly 使用进程内队列。
 
 ```toml
 kxed-task = "0.1"

@@ -11,6 +11,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) mod cron;
 pub(crate) mod envelope;
 mod job;
 mod lease;
@@ -113,6 +114,7 @@ enum Completed {
     },
     Settled(Result<(), TaskStoreError>),
     Pruned(Result<u64, TaskStoreError>),
+    Cron(Result<(), TaskStoreError>),
 }
 
 async fn dispatch(
@@ -129,6 +131,8 @@ async fn dispatch(
     let mut next_claim = Instant::now();
     let mut next_prune = Instant::now();
     let mut pruning = false;
+    let mut cron_running = false;
+    let mut next_cron = Instant::now();
     let capacity = shared
         .settings
         .running_concurrency
@@ -137,6 +141,25 @@ async fn dispatch(
     loop {
         if stop.is_cancelled() || shared.stopping.load(Ordering::Acquire) {
             return Ok(());
+        }
+        if !cron_running && shared.settings.scheduling_enabled && Instant::now() >= next_cron {
+            let admission = shared
+                .admission
+                .read()
+                .unwrap_or_else(|error| error.into_inner());
+            if shared.is_activated() && shared.external_open.load(Ordering::Acquire) {
+                let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
+                let store = store.clone();
+                let shared = shared.clone();
+                let registry = registry.clone();
+                pending.push(Box::pin(async move {
+                    let _inflight = inflight;
+                    Completed::Cron(cron::tick(store, shared, registry).await)
+                }));
+                cron_running = true;
+            }
+            drop(admission);
+            next_cron = Instant::now() + shared.settings.storage_poll_interval;
         }
         if !pruning
             && Instant::now() >= next_prune
@@ -225,6 +248,17 @@ async fn dispatch(
                         } else {
                             Instant::now() + shared.settings.result_ttl.min(std::time::Duration::from_secs(60))
                         };
+                    },
+                    Some(Completed::Cron(result)) => {
+                        cron_running = false;
+                        next_cron = Instant::now() + shared.settings.storage_poll_interval;
+                        if let Err(error) = result {
+                            shared.metrics.record_storage_error(StorageOperation::Cron);
+                            if !matches!(error, TaskStoreError::Unavailable | TaskStoreError::CronCommitUnknown(_)) {
+                                return Err(error);
+                            }
+                        }
+                        changed.notify_waiters();
                     },
                     None => {},
                 }

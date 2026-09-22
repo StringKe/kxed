@@ -1,7 +1,7 @@
 use super::service_support::{options, settings, Host, Probe, ProbeState};
 use super::support::DatabaseFixture;
 use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady};
-use kxed_task::storage::{SqlTaskStore, TaskStore};
+use kxed_task::storage::{CronStore, SqlTaskStore, TaskStore};
 use kxed_task::{TaskOutcome, TaskPlugin, TaskService, TaskServiceError, TaskStatus};
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,6 +22,26 @@ impl Plugin for FailReadiness {
 async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work() {
     let fixture = DatabaseFixture::new().await;
     let original = Host::new(Arc::new(fixture.store.clone()), 1).await;
+    let plan = original
+        .service
+        .schedule_cron(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            super::cron_service::future_once(&fixture).await,
+            options(),
+        )
+        .await
+        .unwrap();
+    let first_due = fixture
+        .store
+        .get_cron(plan.id())
+        .await
+        .unwrap()
+        .unwrap()
+        .next_due_unix_millis
+        .unwrap();
     let task = original
         .service
         .submit_after(
@@ -45,7 +65,26 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     manager.start().await.unwrap();
     let service = manager.app_state().require::<TaskService>().unwrap();
     service.register_normal::<Probe>().unwrap();
-    tokio::time::sleep(Duration::from_millis(350)).await;
+    let now = fixture.store.clock_unix_millis().await.unwrap();
+    tokio::time::sleep(Duration::from_millis(
+        (first_due + 100 - now).max(350) as u64
+    ))
+    .await;
+    assert_eq!(
+        fixture
+            .store
+            .get_cron(plan.id())
+            .await
+            .unwrap()
+            .unwrap()
+            .next_due_unix_millis,
+        Some(first_due)
+    );
+    assert!(plan
+        .occurrences(kxed_task::CronOccurrenceCursor::Start, 32)
+        .await
+        .unwrap()
+        .is_empty());
     let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
     assert_eq!(record.status, TaskStatus::Scheduled);
     assert!(record.lease.is_none());
@@ -70,6 +109,12 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     service.register_normal::<Probe>().unwrap();
     active.ready().await.unwrap();
     let result = tokio::time::timeout(Duration::from_secs(5), task.result())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.as_ref(), &TaskOutcome::Succeeded((3, 0)));
+    let occurrences = super::cron_service::wait_occurrences(&plan, 1).await;
+    let result = tokio::time::timeout(Duration::from_secs(5), occurrences[0].handle().result())
         .await
         .unwrap()
         .unwrap();

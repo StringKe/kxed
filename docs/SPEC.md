@@ -294,7 +294,7 @@ UDP outbound writer queue 容量为 256。Runtime 的 datagram sender 使用 `Ar
 
 Task 是唯一后台任务 capability。它与 result dispatch 和 Event 具有不同等待点，不合并成万能消息抽象：Task 返回可查询、可取消的生命周期 handle；result dispatch 等待一次函数结果；Event 只做有界通知。
 
-默认 assembly 和 `TaskService::new` 使用进程内队列。本节的内存 ledger、owner 控制协议与停机取消规则适用于该模式。`TaskPlugin::with_storage` 或 `TaskService::with_storage` 为 NormalTask 的 Now、At、After 接入持久队列，保留相同提交与句柄 API；其共享幂等、租约恢复、重试检查点、数据库确认、容量与限制见 [Task 存储协议](../capabilities/task/STORAGE.md)。持久模式不接纳 Map、MapReduce、Cron 或 linked cancellation，不会静默退回内存执行。
+默认 assembly 和 `TaskService::new` 使用进程内队列。本节的内存 ledger、owner 控制协议与停机取消规则适用于该模式。`TaskPlugin::with_storage` 或 `TaskService::with_storage` 为 NormalTask 的 Now、At、After、Cron 接入持久队列，保留相同提交与句柄 API；其共享幂等、租约恢复、重试检查点、Cron 原子触发与补跑、数据库确认、容量与限制见 [Task 存储协议](../capabilities/task/STORAGE.md)。持久模式不接纳 Map、MapReduce 或 linked cancellation，不会静默退回内存执行。
 
 ### 7.1 封闭类型和声明
 
@@ -330,7 +330,7 @@ TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回�
 
 `TaskId` 是 opaque、可复制、可序列化的 16 字节逻辑 identity。runtime 用 UUID v4 生成一次性 root id，不把进程身份或本机时钟编码进 id。Cron occurrence 使用 schedule identity 与 `CronOccurrenceId` 稳定派生 TaskId。Map child 使用稳定内部键 `MapChildKey { root_id, ordinal }`；attempt 是独立且单调递增的 execution generation。所有 wire frame、cancel、settlement 和 result lookup 都携带完整 identity、coordinator generation 与 attempt，旧 generation、旧 attempt 和 duplicate settlement 不能命中当前执行。
 
-`TaskService::lookup::<T>(TaskId).await` 是唯一公开 lookup，返回 `Result<TaskHandle<T>, TaskLookupError>`，在 coordinator 与非 coordinator 进程上写法相同。本进程持有记录时直接返回；否则向其余成员各发一次控制请求，命中的成员即 owner。ledger 保存 declaration identity、result type identity 和 schema version；类型不匹配返回 `TypeMismatch`，schema 不匹配返回 `SchemaMismatch`，全部成员都回答「没有」才是 `NotFound`，只要有一个成员没给出结论就返回 `OwnerUnavailable`，不把「问不到」写成「不存在」，也不能把 bytes 按调用方指定的任意类型解码。Cron 使用对应的 `lookup_schedule::<T>(CronScheduleId)`；`CronHandle<T>::occurrences(CronOccurrenceCursor, limit)` 按 occurrence identity 返回 retained window 内的 typed `CronOccurrence<T> { occurrence_id, task_id, handle }`，`limit` 只能为 1..=32。
+`TaskService::lookup::<T>(TaskId).await` 是唯一公开 lookup，返回 `Result<TaskHandle<T>, TaskLookupError>`，在 coordinator 与非 coordinator 进程上写法相同。本进程持有记录时直接返回；否则向其余成员各发一次控制请求，命中的成员即 owner。ledger 保存 declaration identity、result type identity 和 schema version；类型不匹配返回 `TypeMismatch`，schema 不匹配返回 `SchemaMismatch`，全部成员都回答「没有」才是 `NotFound`，只要有一个成员没给出结论就返回 `OwnerUnavailable`，不把「问不到」写成「不存在」，也不能把 bytes 按调用方指定的任意类型解码。Cron 使用对应的 `lookup_schedule::<T>(CronScheduleId).await`；`CronHandle<T>::occurrences(CronOccurrenceCursor, limit)` 按 occurrence identity 返回 retained window 内的 typed `CronOccurrence<T> { occurrence_id, task_id, handle }`，`limit` 只能为 1..=32。
 
 `TaskHandle<T>` 可 clone，提供 `id()`、`status()`、`cancel()` 和 `result().await`。`result()` 的类型固定为 `Result<Arc<TaskOutcome<T>>, ResultReadError>`；同一进程内同一结果的多个 waiter O(1) clone 同一个 `Arc`，非 coordinator 进程上的 handle 在首次读到终态后同样缓存并共享同一个 `Arc`。`TaskOutcome<T>` 恰好是 `Succeeded(T)`、`Failed(TaskFailure)`、`Cancelled`、`DeadlineExceeded` 或 `Lost`。`ResultReadError::ResultExpired` 只表示 terminal outcome 已离开 result retention，不是 status、outcome 或 TaskFailure。`TaskHandle<T>` 在任何进程上都提供同一组 `status()`、`result()`、`cancel()`。非 coordinator 进程上四种结局分别是 `TaskStatusError::NotFound` / `ResultReadError::NotFound` / `TaskControlError::NotFound`（owner 可达但 retention 已清理）、`ResultReadError::ResultExpired`（只有仍持有本地 handle 的 owner 进程能观测到）、各错误类型的 `OwnerUnavailable`（问不到 owner）与终态 `Lost`（只由本进程 coordinator 提交）。控制请求失败绝不折成任何 outcome。
 

@@ -213,12 +213,12 @@ fn control_error(error: TaskControlError) -> AppErr {
     }
 }
 
-fn storage_error(error: kxed_task::storage::TaskStoreError) -> AppErr {
+pub(super) fn storage_error(error: kxed_task::storage::TaskStoreError) -> AppErr {
     use kxed_task::storage::TaskStoreError;
     let status = match error {
-        TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_) => {
-            StatusCode::SERVICE_UNAVAILABLE
-        }
+        TaskStoreError::Unavailable
+        | TaskStoreError::CommitUnknown(_)
+        | TaskStoreError::CronCommitUnknown(_) => StatusCode::SERVICE_UNAVAILABLE,
         TaskStoreError::IdempotencyConflict => StatusCode::CONFLICT,
         TaskStoreError::UnsupportedBackend
         | TaskStoreError::InvalidRecord

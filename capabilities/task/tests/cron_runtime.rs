@@ -169,7 +169,7 @@ async fn cancel_retains_history_until_result_ttl() {
     let occurrence = wait_occurrences(&handle, 1).await.remove(0);
     occurrence.handle().result().await.unwrap();
     assert!(matches!(
-        service.lookup_schedule::<EchoTask>(handle.id()),
+        service.lookup_schedule::<EchoTask>(handle.id()).await,
         Err(CronLookupError::TypeMismatch { .. })
     ));
     assert_eq!(handle.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
@@ -177,11 +177,14 @@ async fn cancel_retains_history_until_result_ttl() {
         handle.cancel().await.unwrap(),
         CronCancelOutcome::AlreadyCancelled
     );
-    assert!(service.lookup_schedule::<OriginTask>(handle.id()).is_ok());
+    assert!(service
+        .lookup_schedule::<OriginTask>(handle.id())
+        .await
+        .is_ok());
     tokio::time::advance(Duration::from_secs(6)).await;
     settle().await;
     assert!(matches!(
-        service.lookup_schedule::<OriginTask>(handle.id()),
+        service.lookup_schedule::<OriginTask>(handle.id()).await,
         Err(CronLookupError::NotFound)
     ));
     assert!(handle

@@ -1,0 +1,126 @@
+use super::{SqlTaskStore, TaskStoreError, FORMAT};
+use crate::storage::{
+    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
+    StoredCronOccurrence, StoredCronSchedule,
+};
+use crate::{CronScheduleId, TaskFuture};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
+use sea_orm::ConnectionTrait;
+use std::time::Duration;
+
+mod advance;
+mod cleanup;
+mod read;
+mod record;
+mod registration;
+pub(super) mod schema;
+
+const SCHEDULES: &str = "kxed_cron_schedules";
+const OCCURRENCES: &str = "kxed_cron_occurrences";
+
+impl SqlTaskStore {
+    fn cron_by_id(&self, id: CronScheduleId) -> Cond {
+        self.scope().add(Expr::col("id").eq(id.to_string()))
+    }
+
+    fn select_cron(&self) -> SelectStatement {
+        Query::select()
+            .from(SCHEDULES)
+            .columns(record::COLUMNS)
+            .cond_where(self.scope())
+            .to_owned()
+    }
+
+    pub(super) async fn database_clock(&self) -> Result<i64, TaskStoreError> {
+        self.database
+            .query_one(&Query::select().expr_as(self.now(), "clock").to_owned())
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?
+            .ok_or(TaskStoreError::Unavailable)?
+            .try_get("", "clock")
+            .map_err(|_| TaskStoreError::UnsupportedBackend)
+    }
+
+    pub(super) async fn check_cron_health(&self) -> Result<(), TaskStoreError> {
+        for table in [SCHEDULES, OCCURRENCES] {
+            let mut invalid = Cond::any().add(Expr::col("format_version").ne(FORMAT));
+            if table == SCHEDULES {
+                invalid = invalid
+                    .add(Expr::col("state").is_not_in(0_i64..3))
+                    .add(Expr::col("first_due").lt(0_i64))
+                    .add(Expr::col("next_due").lt(Expr::col("first_due")))
+                    .add(
+                        Cond::all()
+                            .add(Expr::col("state").eq(0_i64))
+                            .add(Expr::col("next_due").is_null()),
+                    )
+                    .add(
+                        Cond::all()
+                            .add(Expr::col("state").is_in([1_i64, 2_i64]))
+                            .add(Expr::col("next_due").is_not_null()),
+                    );
+            }
+            let query = Query::select()
+                .column("format_version")
+                .from(table)
+                .cond_where(self.scope())
+                .cond_where(invalid)
+                .limit(1)
+                .to_owned();
+            if self
+                .database
+                .query_one(&query)
+                .await
+                .map_err(|_| TaskStoreError::Unavailable)?
+                .is_some()
+            {
+                return Err(TaskStoreError::CorruptRecord);
+            }
+        }
+        Ok(())
+    }
+}
+
+impl CronStore for SqlTaskStore {
+    fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
+        Box::pin(self.database_clock())
+    }
+
+    fn register_cron(
+        &self,
+        schedule: CronAdmission,
+    ) -> TaskFuture<'_, Result<StoredCronSchedule, TaskStoreError>> {
+        Box::pin(self.register_cron_record(schedule))
+    }
+
+    fn get_cron(
+        &self,
+        id: CronScheduleId,
+    ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
+        Box::pin(self.read_cron(id))
+    }
+
+    fn scan_cron(&self, request: CronScan) -> TaskFuture<'_, Result<CronDue, TaskStoreError>> {
+        Box::pin(self.scan_cron_records(request))
+    }
+
+    fn advance_cron(&self, advance: CronAdvance) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(self.advance_cron_record(advance))
+    }
+
+    fn cancel_cron(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+        retention: Duration,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(self.cancel_cron_record(id, incarnation, retention))
+    }
+
+    fn cron_occurrences(
+        &self,
+        query: CronOccurrenceQuery,
+    ) -> TaskFuture<'_, Result<Vec<StoredCronOccurrence>, TaskStoreError>> {
+        Box::pin(self.read_cron_occurrences(query))
+    }
+}

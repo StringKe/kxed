@@ -3,6 +3,8 @@
 mod activation;
 mod admission;
 mod checkpoint;
+mod cron_service;
+mod cron_store;
 mod faults;
 mod leases;
 #[cfg(unix)]

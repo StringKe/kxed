@@ -76,6 +76,7 @@ pub(super) async fn cancel_schedule(
     };
     let handle = service
         .lookup_schedule::<CronTick>(id)
+        .await
         .map_err(lookup_error)?;
     let outcome = handle.cancel().await.map_err(control_error)?;
     let cancel = match outcome {
@@ -92,6 +93,7 @@ fn service(ctx: &AppCtx) -> Result<std::sync::Arc<TaskService>, AppErr> {
 
 fn lookup_error(error: CronLookupError) -> AppErr {
     match error {
+        CronLookupError::Storage(error) => super::tasks_api::storage_error(error),
         CronLookupError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "schedule not found"),
         CronLookupError::TypeMismatch { .. } | CronLookupError::SchemaMismatch => {
             AppErr::new(StatusCode::CONFLICT, "schedule declaration mismatch")
@@ -103,6 +105,7 @@ fn lookup_error(error: CronLookupError) -> AppErr {
 /// 报成功等于让调用方相信一条仍会触发的计划已经消失。
 fn control_error(error: CronControlError) -> AppErr {
     match error {
+        CronControlError::Storage(error) => super::tasks_api::storage_error(error),
         CronControlError::Unavailable => {
             AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "cron owner unavailable")
         }
@@ -114,6 +117,7 @@ fn control_error(error: CronControlError) -> AppErr {
 
 fn schedule_error(error: CronScheduleError) -> AppErr {
     match error {
+        CronScheduleError::Storage(error) => super::tasks_api::storage_error(error),
         CronScheduleError::InvalidSchedule(_)
         | CronScheduleError::InvalidOptions(_)
         | CronScheduleError::TooLarge => AppErr::new(StatusCode::BAD_REQUEST, error.to_string()),

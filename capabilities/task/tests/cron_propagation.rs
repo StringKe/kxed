@@ -40,6 +40,7 @@ async fn a_new_schedule_lands_on_the_peer_and_fires_there() {
         .unwrap();
     let landed = peer
         .lookup_schedule::<EchoTask>(handle.id())
+        .await
         .expect("宣告过的 schedule 必须以同一个内容派生 id 落在对端");
 
     tokio::time::sleep(Duration::from_millis(1_200)).await;
@@ -81,7 +82,7 @@ async fn re_announcing_the_same_template_consumes_no_extra_capacity() {
         peer.accept_cron_admit(wire.clone()).await.unwrap();
     }
 
-    assert!(peer.lookup_schedule::<EchoTask>(handle.id()).is_ok());
+    assert!(peer.lookup_schedule::<EchoTask>(handle.id()).await.is_ok());
     peer.schedule_cron(EchoTask(vec![2]), every_second(), options(128))
         .await
         .expect("重复宣告不得占用第二个 schedule 槽位");

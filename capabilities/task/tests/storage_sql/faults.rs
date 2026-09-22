@@ -2,21 +2,27 @@ use super::service_support::{options, until, Host, Probe};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
 use kxed_task::storage::{
-    SqlTaskStore, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskSnapshot,
-    TaskStore, TaskStoreError,
+    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore, SqlTaskStore,
+    StoredCronOccurrence, StoredCronSchedule, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim,
+    TaskLease, TaskSnapshot, TaskStore, TaskStoreError,
 };
 use kxed_task::{
-    InstanceTrigger, TaskControlError, TaskFuture, TaskId, TaskOutcome, TaskStatus, TaskSubmitError,
+    CronScheduleId, InstanceTrigger, TaskControlError, TaskFuture, TaskId, TaskOutcome, TaskStatus,
+    TaskSubmitError,
 };
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+
+mod cron;
 
 struct FaultStore {
     inner: SqlTaskStore,
     lose_admission_reply: AtomicBool,
     block_finish: AtomicBool,
     finish_calls: AtomicUsize,
+    lose_cron_registration_reply: AtomicBool,
+    lose_cron_advance_reply: AtomicBool,
 }
 
 impl FaultStore {
@@ -26,6 +32,8 @@ impl FaultStore {
             lose_admission_reply: AtomicBool::new(false),
             block_finish: AtomicBool::new(false),
             finish_calls: AtomicUsize::new(0),
+            lose_cron_registration_reply: AtomicBool::new(false),
+            lose_cron_advance_reply: AtomicBool::new(false),
         })
     }
 }
@@ -97,6 +105,60 @@ impl TaskStore for FaultStore {
     }
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
         self.inner.health()
+    }
+}
+
+impl CronStore for FaultStore {
+    fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
+        self.inner.clock_unix_millis()
+    }
+    fn register_cron(
+        &self,
+        schedule: CronAdmission,
+    ) -> TaskFuture<'_, Result<StoredCronSchedule, TaskStoreError>> {
+        Box::pin(async move {
+            let record = self.inner.register_cron(schedule).await?;
+            if self
+                .lose_cron_registration_reply
+                .swap(false, Ordering::AcqRel)
+            {
+                return Err(TaskStoreError::CronCommitUnknown(record.admission.id));
+            }
+            Ok(record)
+        })
+    }
+    fn get_cron(
+        &self,
+        id: CronScheduleId,
+    ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
+        self.inner.get_cron(id)
+    }
+    fn scan_cron(&self, request: CronScan) -> TaskFuture<'_, Result<CronDue, TaskStoreError>> {
+        self.inner.scan_cron(request)
+    }
+    fn advance_cron(&self, advance: CronAdvance) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(async move {
+            let id = advance.id;
+            let accepted = self.inner.advance_cron(advance).await?;
+            if accepted && self.lose_cron_advance_reply.swap(false, Ordering::AcqRel) {
+                return Err(TaskStoreError::CronCommitUnknown(id));
+            }
+            Ok(accepted)
+        })
+    }
+    fn cancel_cron(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+        retention: Duration,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        self.inner.cancel_cron(id, incarnation, retention)
+    }
+    fn cron_occurrences(
+        &self,
+        query: CronOccurrenceQuery,
+    ) -> TaskFuture<'_, Result<Vec<StoredCronOccurrence>, TaskStoreError>> {
+        self.inner.cron_occurrences(query)
     }
 }
 

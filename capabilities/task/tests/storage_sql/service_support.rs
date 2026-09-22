@@ -11,6 +11,7 @@ use std::time::Duration;
 pub struct ProbeState {
     pub host: u32,
     pub attempts: Mutex<Vec<u32>>,
+    pub origins: Mutex<Vec<kxed_task::TaskOrigin>>,
     pub gate: tokio::sync::Semaphore,
     pub finished: AtomicUsize,
     pub dropped: AtomicUsize,
@@ -21,6 +22,7 @@ impl ProbeState {
         Self {
             host,
             attempts: Mutex::new(Vec::new()),
+            origins: Mutex::new(Vec::new()),
             gate: tokio::sync::Semaphore::new(0),
             finished: AtomicUsize::new(0),
             dropped: AtomicUsize::new(0),
@@ -62,6 +64,7 @@ impl NormalTask for Probe {
                 .expect("execution host state");
             let _drop = DropProbe(state.clone());
             state.attempts.lock().unwrap().push(context.attempt());
+            state.origins.lock().unwrap().push(context.origin().clone());
             if context.attempt() < self.failures {
                 return Err("retry probe".to_owned());
             }

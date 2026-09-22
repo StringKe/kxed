@@ -158,7 +158,7 @@ Task 是后台工作、一次性定时工作、延时工作、周期工作和分
 
 facade 自动安装 `TaskPlugin`，普通应用不注册它。direct assembly 可以直接依赖 `kxed-task` 并把同一 `TaskPlugin` 放入自己的 Plugin graph。Cron、Map 和 MapReduce 都不是 Plugin，也不进入 Fabric kernel。
 
-facade 默认 assembly 和 `TaskService::new` 使用内存队列，本节后续的接纳配额、owner 控制、重试与 crash 规则描述该模式。`TaskPlugin::with_storage` 和 `TaskService::with_storage` 为 NormalTask 的 Now、At、After 提供数据库确认的接纳、共享幂等、租约接管和重试恢复，仍使用相同提交与句柄 API。持久模式的支持范围、容量和恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)。
+facade 默认 assembly 和 `TaskService::new` 使用内存队列，本节后续的接纳配额、owner 控制、重试与 crash 规则描述该模式。`TaskPlugin::with_storage` 和 `TaskService::with_storage` 为 NormalTask 的 Now、At、After、Cron 提供数据库确认的接纳、共享幂等、租约接管和重试恢复，仍使用相同提交与句柄 API。持久 Cron 在事务中同时接纳 occurrence 与推进游标，恢复后分批补跑。持久模式的支持范围、容量和恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)。
 
 Task 只有两个正交维度：
 
@@ -184,7 +184,7 @@ Task definition 使用稳定 type identity 和显式 versioned payload schema。
 
 非空 idempotency key 以 `(declaration identity, key)` 为 scope。retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，不创建第二个 Task；内容不同返回 `IdempotencyConflict`。linked cancellation 的 fingerprint 只区分有或无，不比较进程内 token identity；首次 fresh admission 的 token 是该 Task 的唯一 canonical linkage，重复提交不会替换或合并 token。已经 cancelled 的 token 仍先于 payload encode 和 dedupe lookup同步拒绝。框架不因 unknown completion 自动 retry；内存 dedupe 的作用域是提交进程加 result TTL，不跨进程去重，因此 N>1 下同一个 key 在两个进程上分别提交会各自创建一个 Task，两个 handler 都会执行。跨进程、跨重启或跨分区的幂等由业务 durable outbox 与条件写负责。
 
-`TaskService::lookup::<T>(TaskId).await -> Result<TaskHandle<T>, TaskLookupError>` 是唯一公开 Task lookup，在 coordinator 与非 coordinator 进程上写法相同。它校验 declaration identity、result type identity 和 schema version；错误类型返回 `TypeMismatch`，不存在或 retention 已清理返回 `NotFound`，成员未给出结论返回 `OwnerUnavailable`。Cron 使用 `lookup_schedule::<T>(CronScheduleId)`；`CronHandle<T>::occurrences(cursor, limit)` 只返回 retained window 内、数量受全局 maximum 限制的 typed occurrence 和 handle。`TaskHandle<T>::result()` 返回 `Result<Arc<TaskOutcome<T>>, ResultReadError>`，多个 waiter O(1) clone 同一个 outcome allocation。公开 terminal outcome 与 status 只使用 `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded` 和 `Lost`；`ResultReadError::ResultExpired` 只表示读取时 retention 已清理，不是 Task status、outcome 或 failure。
+`TaskService::lookup::<T>(TaskId).await -> Result<TaskHandle<T>, TaskLookupError>` 是唯一公开 Task lookup，在 coordinator 与非 coordinator 进程上写法相同。它校验 declaration identity、result type identity 和 schema version；错误类型返回 `TypeMismatch`，不存在或 retention 已清理返回 `NotFound`，成员未给出结论返回 `OwnerUnavailable`。Cron 使用 `lookup_schedule::<T>(CronScheduleId).await`；`CronHandle<T>::occurrences(cursor, limit)` 只返回 retained window 内、数量受全局 maximum 限制的 typed occurrence 和 handle。`TaskHandle<T>::result()` 返回 `Result<Arc<TaskOutcome<T>>, ResultReadError>`，多个 waiter O(1) clone 同一个 outcome allocation。公开 terminal outcome 与 status 只使用 `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded` 和 `Lost`；`ResultReadError::ResultExpired` 只表示读取时 retention 已清理，不是 Task status、outcome 或 failure。
 
 admission 在返回 handle 前预留 input item/精确 bytes、coordinator、idempotency ledger、result item 和声明的最大 result bytes ownership。pending result lease 不参加 TTL eviction，TTL 只从 terminal publish 开始；实际 outcome encode 后 reservation 缩减为精确 bytes。completion 因而不等待 result capacity，runner 不会持有 execution permit 与 result store 互相等待。Map/MapReduce child outcome 另由 graph pin 保留到 summary 或 reducer 消费完成，public result TTL 不能提前淘汰最后一个 child result。
 
@@ -284,12 +284,12 @@ Task 使用统一的 `kxed_task_*` 指标族，label 限定为 mode、trigger、
 1. readiness fail closed，并关闭 HTTP、WebSocket、TCP、UDP、Task、Event 和 Plugin work admission。
 2. 全部 Plugin 按逆拓扑各跑一遍 `begin_drain`，只停止接纳；整轮返回后才进入 drain。
 3. transport 停止 listener 并释放端口，在统一 deadline 内等待 HTTP body、连接 handler、writer 和 UDP work；deadline 到达时取消 HTTP 连接 owner 并等到取消完成，随后清理 Presence。
-4. Task 先关闭 external root gate 和 Cron occurrence admission，允许已接纳 Map/MapReduce root 通过 internal child gate继续提交自身Normal child、retry和settlement；把 Cron Seen window 交接给仍在接纳的 owner，并在本机等待已接纳graph到统一deadline。未到期的 At/After timer 在任何 N 下都不做跨进程 handoff：越过退出窗口才到期的定时项被结算为 `Cancelled` 并报告。drain完成或deadline到达后才关闭internal gate，deadline路径cancel非terminal graph、跳过未开始reduce、abort并joinowned task，所有permit恰好释放一次。
+4. Task 关闭 external root gate 和 Cron occurrence admission。内存模式允许已接纳 Map/MapReduce root 继续提交自己的 Normal child、retry 和 settlement，并交接 Cron Seen window；退出窗口之后才到期的内存 At/After timer 被结算为 `Cancelled`。持久模式停止领取任务和扫描计划，等待已开始的存储操作，未提交终态的任务与计划保留供恢复。drain 完成或期限到达后关闭 internal gate，取消并等待本机 owned task，释放全部 permit。
 5. Event、custom Plugin 和官方 Plugin 完成 drain；manager abort 并 join超时的 owned async task。
 6. Plugin graph 逆拓扑 shutdown，聚合全部错误并释放 typed state。
 7. Fabric 最后关闭 session、mailbox、ack、cancel、membership 和 owned task。
 
-显式 shutdown 幂等。强制终止不提供 Task、Event 或连接通知的持久保证。完整 drain 依赖可等待 shutdown，不依赖 `Drop` 猜测异步完成。
+显式 shutdown 幂等。强制终止不保留内存 Task、Event 或连接通知。安装持久存储的 Task 和 Cron 按数据库已提交记录恢复，业务副作用仍需幂等。完整 drain 依赖可等待 shutdown，不依赖 `Drop` 猜测异步完成。
 
 ## 10. 官方集成、测试与部署边界
 

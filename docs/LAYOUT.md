@@ -192,9 +192,9 @@ Fabric 的 queue 同时限制 items 与 wire bytes；payload 使用 `Bytes` 分�
 
 ```text
 capabilities/task/src/
-  cron/                    Cron schedule/occurrence id、control 与 error
+  cron/                    Cron schedule/occurrence 身份派生、control 与 error
   declaration/             Tasks、TaskDeclaration、registry 收集与校验
-  durable/                 持久执行领取、租约保护、重试检查点与结果确认
+  durable/                 持久执行领取、租约保护、重试检查点、Cron 补跑与结果确认
   entry/                   task entry lifecycle、outcome 与 result 记账
   graph/                   child graph admission、types 与 result
   idempotency/             idempotency fingerprint 与 reservation
@@ -202,8 +202,8 @@ capabilities/task/src/
   options/                 TaskOptions、RetryPolicy、IdempotencyKey 与 cron identity
   registry/                registration error 与 child graph registry
   runtime/                 engine、worker、queues、dispatch、cron owner 与 graph worker
-  service/                 TaskService admission、control、Cron 模板宣告与 handoff、remote execute
-  storage/                 Task 持久记录、租约 SPI 与可选 SeaORM SQL adapter
+  service/                 TaskService admission、control、Cron 内存及存储入口、remote execute
+  storage/                 Task 租约与 Cron 原子触发协议、可选 SeaORM SQL adapter
   adapter.rs               local/remote TaskRoute adapter
   affinity.rs              TaskAffinity 放置亲和 key 与跨进程信封开销常量
   capacity.rs              admission 容量上限

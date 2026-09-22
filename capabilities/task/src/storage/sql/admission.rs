@@ -1,7 +1,7 @@
 use super::{
     record, SqlTaskStore, TaskAdmission, TaskId, TaskStatus, TaskStoreError, FORMAT, TABLE,
 };
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, OnConflict, Query};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, OnConflict, Query};
 use sea_orm::ConnectionTrait;
 
 impl SqlTaskStore {
@@ -23,34 +23,8 @@ impl SqlTaskStore {
             .execute(&expired)
             .await
             .map_err(|_| TaskStoreError::Unavailable)?;
-        let status = if task.scheduled {
-            TaskStatus::Scheduled
-        } else {
-            TaskStatus::Queued
-        };
-        let statement = Query::insert()
-            .into_table(TABLE)
-            .columns(record::COLUMNS)
-            .values_panic([
-                task.id.to_string().into(),
-                uuid::Uuid::new_v4().simple().to_string().into(),
-                FORMAT.into(),
-                i64::from(task.task_type.kind).into(),
-                task.task_type.identity.clone().into(),
-                i64::from(task.task_type.version).into(),
-                task.input.to_vec().into(),
-                task.due_unix_millis.into(),
-                i64::from(task.scheduled).into(),
-                record::code(status).into(),
-                task.idempotency.map(const_hex::encode).into(),
-                const_hex::encode(task.fingerprint).into(),
-                0_i64.into(),
-                Option::<String>::None.into(),
-                0_i64.into(),
-                Option::<Vec<u8>>::None.into(),
-                0_i64.into(),
-                self.namespace.clone().into(),
-            ])
+        let statement = self
+            .insert_task(&task, *uuid::Uuid::new_v4().as_bytes())
             .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
             .to_owned();
         self.database
@@ -82,5 +56,41 @@ impl SqlTaskStore {
             return Err(TaskStoreError::IdempotencyConflict);
         }
         Ok(stored.admission.id)
+    }
+
+    pub(super) fn insert_task(
+        &self,
+        task: &TaskAdmission,
+        incarnation: [u8; 16],
+    ) -> InsertStatement {
+        let status = if task.scheduled {
+            TaskStatus::Scheduled
+        } else {
+            TaskStatus::Queued
+        };
+        Query::insert()
+            .into_table(TABLE)
+            .columns(record::COLUMNS)
+            .values_panic([
+                task.id.to_string().into(),
+                const_hex::encode(incarnation).into(),
+                FORMAT.into(),
+                i64::from(task.task_type.kind).into(),
+                task.task_type.identity.clone().into(),
+                i64::from(task.task_type.version).into(),
+                task.input.to_vec().into(),
+                task.due_unix_millis.into(),
+                i64::from(task.scheduled).into(),
+                record::code(status).into(),
+                task.idempotency.map(const_hex::encode).into(),
+                const_hex::encode(task.fingerprint).into(),
+                0_i64.into(),
+                Option::<String>::None.into(),
+                0_i64.into(),
+                Option::<Vec<u8>>::None.into(),
+                0_i64.into(),
+                self.namespace.clone().into(),
+            ])
+            .to_owned()
     }
 }

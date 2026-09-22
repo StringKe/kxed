@@ -95,7 +95,7 @@ kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memo
 | Livecell | `LivecellPlugin`、`LiveComponent`、`page` | 声明式服务端 UI 与 admin 面板骨架，集群下 Pinned 归址透明代理与 store 快照重挂恢复 |
 | 连接通知 | `push(uid, event)`、`broadcast(topic, event)` | 定位连接所在进程后写入客户端 queue |
 
-Task、result dispatch、Event 和客户端通知具有不同生命周期。默认 assembly 的 Task 使用进程内队列。直接组合 `TaskPlugin::with_storage` 可为 NormalTask 的 Now、At、After 提供持久接纳、重试与故障恢复；数据源由应用选择，见 [Task 存储协议](capabilities/task/STORAGE.md)。业务副作用仍以业务键保证幂等。
+Task、result dispatch、Event 和客户端通知具有不同生命周期。默认 assembly 的 Task 使用进程内队列。直接组合 `TaskPlugin::with_storage` 可为 NormalTask 的 Now、At、After、Cron 提供持久接纳、重试与故障恢复；Cron 计划与游标持久保存，触发事务原子接纳任务。数据源由应用选择，见 [Task 存储协议](capabilities/task/STORAGE.md)。业务副作用仍以业务键保证幂等。
 
 所有同步投递都是有界试探。容量、关闭、路由和尺寸问题通过 `Reject::Busy`、`Closed`、`PeerDead`、`NoRoute`、`TooLarge` 返回，不用无界 queue 隐藏压力。固定预算与 release 门禁见 [`docs/BENCH.md`](docs/BENCH.md)。
 

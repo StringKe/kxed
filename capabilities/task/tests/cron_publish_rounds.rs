@@ -69,7 +69,10 @@ async fn publishing_adopts_a_higher_generation_the_cluster_already_holds() {
         1,
         "采纳分支一轮就该收敛，不该继续进位"
     );
-    assert!(holder.lookup_schedule::<EchoTask>(handle.id()).is_ok());
+    assert!(holder
+        .lookup_schedule::<EchoTask>(handle.id())
+        .await
+        .is_ok());
 
     creator.shutdown().await.unwrap();
     holder.as_ref().shutdown().await.unwrap();
@@ -97,7 +100,10 @@ async fn publishing_skips_past_a_generation_the_cluster_cancelled() {
         "第一轮撞上 tombstone，第二轮才落地"
     );
     assert!(
-        holder.lookup_schedule::<EchoTask>(handle.id()).is_ok(),
+        holder
+            .lookup_schedule::<EchoTask>(handle.id())
+            .await
+            .is_ok(),
         "跳到取消之后的代次必须真的落在对端"
     );
 

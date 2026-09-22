@@ -1,0 +1,141 @@
+use super::{CronAdvance, SqlTaskStore, TaskStoreError, FORMAT, OCCURRENCES, SCHEDULES};
+use crate::storage::cron::retention_millis;
+use crate::CronScheduleId;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, TransactionTrait};
+use std::time::Duration;
+
+impl SqlTaskStore {
+    pub(super) async fn advance_cron_record(
+        &self,
+        advance: CronAdvance,
+    ) -> Result<bool, TaskStoreError> {
+        advance.validate()?;
+        let transaction = self
+            .database
+            .begin()
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?;
+        let result = self.advance_cron_transaction(&transaction, &advance).await;
+        match result {
+            Ok(true) => {
+                transaction
+                    .commit()
+                    .await
+                    .map_err(|_| TaskStoreError::CronCommitUnknown(advance.id))?;
+                Ok(true)
+            }
+            other => {
+                transaction
+                    .rollback()
+                    .await
+                    .map_err(|_| TaskStoreError::Unavailable)?;
+                other
+            }
+        }
+    }
+
+    async fn advance_cron_transaction(
+        &self,
+        transaction: &DatabaseTransaction,
+        advance: &CronAdvance,
+    ) -> Result<bool, TaskStoreError> {
+        let expires = if advance.next_due_unix_millis.is_none() {
+            self.now().add(retention_millis(advance.retention)?)
+        } else {
+            Expr::val(0_i64)
+        };
+        let statement = Query::update()
+            .table(SCHEDULES)
+            .value("next_due", advance.next_due_unix_millis)
+            .value(
+                "state",
+                if advance.next_due_unix_millis.is_some() {
+                    0_i64
+                } else {
+                    2_i64
+                },
+            )
+            .value("expires", expires)
+            .cond_where(self.cron_by_id(advance.id))
+            .and_where(Expr::col("incarnation").eq(const_hex::encode(advance.incarnation)))
+            .and_where(Expr::col("format_version").eq(FORMAT))
+            .and_where(Expr::col("state").eq(0_i64))
+            .and_where(Expr::col("kind").eq(i64::from(advance.task.task_type.kind)))
+            .and_where(Expr::col("identity").eq(advance.task.task_type.identity.clone()))
+            .and_where(Expr::col("version").eq(i64::from(advance.task.task_type.version)))
+            .and_where(Expr::col("next_due").eq(advance.scheduled_unix_millis))
+            .and_where(Expr::col("next_due").lte(self.now()))
+            .to_owned();
+        if transaction
+            .execute(&statement)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?
+            .rows_affected()
+            != 1
+        {
+            return Ok(false);
+        }
+        let incarnation = *uuid::Uuid::new_v4().as_bytes();
+        transaction
+            .execute(&self.insert_task(&advance.task, incarnation))
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?;
+        let occurrence = Query::insert()
+            .into_table(OCCURRENCES)
+            .columns([
+                "namespace",
+                "schedule_id",
+                "incarnation",
+                "format_version",
+                "scheduled_at",
+                "task_id",
+                "task_incarnation",
+            ])
+            .values_panic([
+                self.namespace.clone().into(),
+                advance.id.to_string().into(),
+                const_hex::encode(advance.incarnation).into(),
+                FORMAT.into(),
+                advance.scheduled_unix_millis.into(),
+                advance.task.id.to_string().into(),
+                const_hex::encode(incarnation).into(),
+            ])
+            .to_owned();
+        transaction
+            .execute(&occurrence)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?;
+        Ok(true)
+    }
+
+    pub(super) async fn cancel_cron_record(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+        retention: Duration,
+    ) -> Result<bool, TaskStoreError> {
+        let retention = retention_millis(retention)?;
+        let statement = Query::update()
+            .table(SCHEDULES)
+            .value("state", 1_i64)
+            .value("next_due", Option::<i64>::None)
+            .value("expires", self.now().add(retention))
+            .cond_where(self.cron_by_id(id))
+            .and_where(Expr::col("incarnation").eq(const_hex::encode(incarnation)))
+            .and_where(Expr::col("format_version").eq(FORMAT))
+            .and_where(Expr::col("state").is_in([0_i64, 2_i64]))
+            .to_owned();
+        let cancelled = self
+            .database
+            .execute(&statement)
+            .await
+            .map_err(|_| TaskStoreError::CronCommitUnknown(id))?
+            .rows_affected()
+            == 1;
+        if !cancelled {
+            self.read_cron(id).await?;
+        }
+        Ok(cancelled)
+    }
+}

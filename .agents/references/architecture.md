@@ -59,7 +59,7 @@ preset 只描述部署 workload，不是 public enum、环境变量枚举、业�
 
 Map 只能产生 Normal child，等待全部 child terminal 后结束，不执行 reduce；MapReduce 复用同一 child flow 再按 ordinal 通过有界流 reduce。payload 在 admission 编码一次为 `Bytes`，按实际 encoded bytes 取得 permit。
 
-默认 Task assembly 使用进程内队列。`TaskPlugin::with_storage` 为 NormalTask 的 Now、At、After 提供持久接纳、重试检查点与租约恢复；数据源由应用选择，与进程数量无关。持久模式的支持范围与容量见 `capabilities/task/STORAGE.md`。业务副作用使用稳定业务键保证幂等。
+默认 Task assembly 使用进程内队列。`TaskPlugin::with_storage` 为 NormalTask 的 Now、At、After、Cron 提供持久接纳、重试检查点与租约恢复；Cron 在事务中接纳 occurrence 并推进游标，重启后分批补跑。数据源由应用选择，与进程数量无关。持久模式的支持范围与容量见 `capabilities/task/STORAGE.md`。业务副作用使用稳定业务键保证幂等。
 
 ## Resident 与放置
 

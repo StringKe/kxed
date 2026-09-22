@@ -26,7 +26,7 @@ impl TaskService {
         options: TaskOptions,
     ) -> Result<CronHandle<T>, CronScheduleError> {
         self.check_cron_admission()?;
-        if self.inner.durable.get().is_some() {
+        if self.inner.durable.get().is_some() && T::MODE != crate::TaskMode::Normal {
             return Err(CronScheduleError::StorageUnsupported);
         }
         options.validate_cron_for::<T>()?;
@@ -47,6 +47,11 @@ impl TaskService {
                     postcard::Error::SerializeBufferFull => CronScheduleError::TooLarge,
                     _ => CronScheduleError::Serialization,
                 })?;
+        if let Some(durable) = self.inner.durable.get() {
+            return self
+                .schedule_stored::<T>(durable, payload, schedule, options)
+                .await;
+        }
         let inserted = self
             .insert_cron_template(CronTemplateInput {
                 kind: T::KIND,
@@ -71,10 +76,13 @@ impl TaskService {
         Ok(self.make_cron_handle(record))
     }
 
-    pub fn lookup_schedule<T: TaskSpec>(
+    pub async fn lookup_schedule<T: TaskSpec>(
         &self,
         id: CronScheduleId,
     ) -> Result<CronHandle<T>, CronLookupError> {
+        if let Some(durable) = self.inner.durable.get() {
+            return self.lookup_stored_cron(durable, id).await;
+        }
         let record = self
             .inner
             .runtime

@@ -121,7 +121,7 @@ impl TaskService {
         Ok(self.stored_handle(id))
     }
 
-    fn stored_handle<T: TaskSpec>(&self, id: TaskId) -> TaskHandle<T> {
+    pub(super) fn stored_handle<T: TaskSpec>(&self, id: TaskId) -> TaskHandle<T> {
         TaskHandle::new(
             id,
             Arc::new(StoredControl::<T> {
