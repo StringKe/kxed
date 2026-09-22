@@ -1,0 +1,194 @@
+use super::support::{admission, DatabaseFixture};
+use kxed_task::storage::{SqlTaskStore, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES};
+use kxed_task::{TaskId, TaskStatus};
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::ConnectionTrait;
+
+#[tokio::test]
+async fn admission_survives_reconnection_and_preserves_bytes() {
+    let fixture = DatabaseFixture::new().await;
+    let task = admission();
+    assert_eq!(fixture.store.admit(task.clone()).await.unwrap(), task.id);
+    let restored = fixture
+        .reconnect()
+        .await
+        .get(task.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(restored.admission.input, task.input);
+    assert_eq!(restored.admission.task_type, task.task_type);
+    assert_eq!(restored.status, TaskStatus::Queued);
+    assert!(restored.lease.is_none());
+    assert!(restored.result.is_none());
+}
+
+#[tokio::test]
+async fn concurrent_idempotent_admissions_return_one_durable_id() {
+    let fixture = DatabaseFixture::new().await;
+    let other = fixture.reconnect().await;
+    let mut task = admission();
+    task.idempotency = Some([7; 32]);
+    let mut retry = task.clone();
+    retry.id = TaskId::from_bytes([2; 16]);
+    let (first, second) = tokio::join!(fixture.store.admit(task.clone()), other.admit(retry));
+    assert_eq!(first.unwrap(), second.unwrap());
+    task.fingerprint = [8; 32];
+    assert_eq!(
+        other.admit(task).await,
+        Err(TaskStoreError::IdempotencyConflict)
+    );
+}
+
+#[tokio::test]
+async fn namespaces_isolate_identifiers_and_idempotency_keys() {
+    let fixture = DatabaseFixture::new().await;
+    let other = SqlTaskStore::new(
+        fixture.database.clone(),
+        format!("{}.other", fixture.namespace),
+    )
+    .unwrap();
+    let mut task = admission();
+    task.idempotency = Some([3; 32]);
+    fixture.store.admit(task.clone()).await.unwrap();
+    assert!(other.get(task.id).await.unwrap().is_none());
+    task.fingerprint = [4; 32];
+    other.admit(task.clone()).await.unwrap();
+    assert_ne!(
+        fixture
+            .store
+            .get(task.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .admission
+            .fingerprint,
+        other
+            .get(task.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .admission
+            .fingerprint
+    );
+}
+
+#[tokio::test]
+async fn unsupported_format_fails_closed() {
+    let fixture = DatabaseFixture::new().await;
+    let task = admission();
+    fixture.store.admit(task.clone()).await.unwrap();
+    let statement = Query::update()
+        .table("kxed_task_records")
+        .value("format_version", 999_i64)
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .to_owned();
+    fixture.database.execute(&statement).await.unwrap();
+    assert_eq!(
+        fixture.store.health().await,
+        Err(TaskStoreError::CorruptRecord)
+    );
+    assert!(matches!(
+        fixture.store.get(task.id).await,
+        Err(TaskStoreError::CorruptRecord)
+    ));
+    assert!(matches!(
+        fixture.store.claim(super::support::claim(1)).await,
+        Err(TaskStoreError::CorruptRecord)
+    ));
+}
+
+#[tokio::test]
+async fn invalid_input_is_rejected_before_writing() {
+    let fixture = DatabaseFixture::new().await;
+    let mut task = admission();
+    task.input = vec![0; MAX_STORED_TASK_BYTES + 1].into();
+    assert_eq!(
+        fixture.store.admit(task.clone()).await,
+        Err(TaskStoreError::InvalidRecord)
+    );
+    assert!(fixture.store.get(task.id).await.unwrap().is_none());
+    assert!(SqlTaskStore::new(fixture.database.clone(), "untrusted' namespace").is_err());
+}
+
+#[tokio::test]
+async fn expired_idempotency_keys_can_be_reused_without_waiting_for_pruning() {
+    let fixture = DatabaseFixture::new().await;
+    let mut task = admission();
+    task.idempotency = Some([5; 32]);
+    fixture.store.admit(task.clone()).await.unwrap();
+    fixture
+        .store
+        .cancel(
+            task.id,
+            "cancelled".into(),
+            std::time::Duration::from_secs(10),
+        )
+        .await
+        .unwrap();
+    let expired = Query::update()
+        .table("kxed_task_records")
+        .value("expires", 0_i64)
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .to_owned();
+    fixture.database.execute(&expired).await.unwrap();
+    assert!(fixture.store.get(task.id).await.unwrap().is_none());
+    let mut replacement = admission();
+    replacement.idempotency = task.idempotency;
+    replacement.fingerprint = [6; 32];
+    assert_eq!(
+        fixture.store.admit(replacement.clone()).await.unwrap(),
+        replacement.id
+    );
+    assert!(fixture.store.get(task.id).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn namespace_and_declaration_comparisons_are_case_sensitive() {
+    let fixture = DatabaseFixture::new().await;
+    let lower = SqlTaskStore::new(
+        fixture.database.clone(),
+        format!("case-{}", fixture.namespace),
+    )
+    .unwrap();
+    let upper = SqlTaskStore::new(
+        fixture.database.clone(),
+        format!("CASE-{}", fixture.namespace),
+    )
+    .unwrap();
+    let task = admission();
+    lower.admit(task.clone()).await.unwrap();
+    assert!(upper.get(task.id).await.unwrap().is_none());
+    upper.admit(task.clone()).await.unwrap();
+    let mut request = super::support::claim(1);
+    request.declarations[0].identity = request.declarations[0].identity.to_ascii_uppercase();
+    assert!(lower.claim(request).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn unavailable_connections_return_redacted_errors() {
+    let fixture = DatabaseFixture::new().await;
+    fixture.store.health().await.unwrap();
+    fixture.database.clone().close().await.unwrap();
+    assert_eq!(
+        fixture.store.health().await,
+        Err(TaskStoreError::Unavailable)
+    );
+    assert_eq!(
+        fixture.store.admit(admission()).await,
+        Err(TaskStoreError::Unavailable)
+    );
+    assert_eq!(
+        TaskStoreError::Unavailable.to_string(),
+        "task storage is unavailable"
+    );
+    let disconnected = sea_orm::DatabaseConnection::default();
+    assert!(matches!(
+        SqlTaskStore::new(disconnected.clone(), "test"),
+        Err(TaskStoreError::Unavailable)
+    ));
+    assert_eq!(
+        SqlTaskStore::migrate(&disconnected).await,
+        Err(TaskStoreError::Unavailable)
+    );
+}

@@ -2472,12 +2472,15 @@ dependencies = [
  "kxed-core",
  "kxed-macros",
  "postcard",
+ "sea-orm",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.20",
  "tokio",
  "tokio-util",
  "twox-hash",
+ "uuid",
 ]
 
 [[package]]

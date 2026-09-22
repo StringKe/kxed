@@ -26,6 +26,7 @@ mod runtime;
 mod service;
 mod settings;
 mod status;
+pub mod storage;
 mod task_plugin;
 mod trigger;
 

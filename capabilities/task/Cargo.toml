@@ -8,6 +8,12 @@ description = "Unified bounded Task capability for kxed"
 documentation = "https://docs.rs/kxed-task"
 readme = "README.md"
 
+[features]
+storage-sql = ["dep:sea-orm", "dep:uuid"]
+storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite"]
+storage-postgres = ["storage-sql", "sea-orm/sqlx-postgres"]
+storage-mysql = ["storage-sql", "sea-orm/sqlx-mysql"]
+
 [dependencies]
 blake3 = "1"
 bytes = { version = "1", features = ["serde"] }
@@ -20,12 +26,16 @@ kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-macros = { version = "0.1.0", path = "../../crates/macros" }
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 serde = { version = "1", features = ["derive", "rc"] }
+sea-orm = { version = "2.0.2", optional = true, default-features = false, features = ["runtime-tokio-rustls"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
+uuid = { version = "1", optional = true, features = ["v4"] }
 
 [dev-dependencies]
 kxed-core = { path = "../../crates/core", features = ["testing"] }
 serde_json = "1"
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
 twox-hash = "1.6"
+uuid = { version = "1", features = ["v4"] }

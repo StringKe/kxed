@@ -202,6 +202,7 @@ capabilities/task/src/
   registry/                registration error 与 child graph registry
   runtime/                 engine、worker、queues、dispatch、cron owner 与 graph worker
   service/                 TaskService admission、control、Cron 模板宣告与 handoff、remote execute
+  storage/                 Task 持久记录、租约 SPI 与可选 SeaORM SQL adapter
   adapter.rs               local/remote TaskRoute adapter
   affinity.rs              TaskAffinity 放置亲和 key 与跨进程信封开销常量
   capacity.rs              admission 容量上限

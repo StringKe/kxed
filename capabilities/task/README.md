@@ -6,6 +6,8 @@
 
 应用可以直接依赖本 crate 并注册 `TaskPlugin`，也可以用 `kxed` facade 的默认 assembly，两条路径使用同一个 `TaskPlugin` 合同。
 
+`storage` 模块提供独立的持久记录与租约协议，SQL adapter 支持应用选择的 SQLite、PostgreSQL 和 MySQL。连接、幂等、fencing、终态和保留边界见 [Task 存储协议](STORAGE.md)。该存储尚不改变 `TaskService` 与默认 assembly 的进程内执行合同。
+
 ```toml
 kxed-task = "0.1"
 ```

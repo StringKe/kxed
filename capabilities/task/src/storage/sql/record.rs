@@ -1,0 +1,150 @@
+use super::{StoredTask, TaskAdmission, TaskLease, TaskStatus, TaskStoreError, FORMAT};
+use crate::storage::{StoredTaskType, MAX_STORED_TASK_BYTES};
+use crate::TaskId;
+use sea_orm::QueryResult;
+
+pub(super) const COLUMNS: [&str; 18] = [
+    "id",
+    "incarnation",
+    "format_version",
+    "kind",
+    "identity",
+    "version",
+    "input",
+    "due_unix_millis",
+    "scheduled",
+    "state",
+    "idempotency",
+    "fingerprint",
+    "generation",
+    "owner",
+    "lease_until",
+    "result",
+    "expires",
+    "namespace",
+];
+
+pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
+    let corrupt = |_| TaskStoreError::CorruptRecord;
+    if row.try_get::<i64>("", "format_version").map_err(corrupt)? != FORMAT {
+        return Err(TaskStoreError::CorruptRecord);
+    }
+    let id = row
+        .try_get::<String>("", "id")
+        .map_err(corrupt)?
+        .parse::<TaskId>()
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    let incarnation = incarnation(&row)?;
+    let idempotency = row
+        .try_get::<Option<String>>("", "idempotency")
+        .map_err(corrupt)?
+        .map(const_hex::decode_to_array)
+        .transpose()
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    let fingerprint =
+        const_hex::decode_to_array(row.try_get::<String>("", "fingerprint").map_err(corrupt)?)
+            .map_err(|_| TaskStoreError::CorruptRecord)?;
+    let owner = row
+        .try_get::<Option<String>>("", "owner")
+        .map_err(corrupt)?
+        .map(const_hex::decode_to_array)
+        .transpose()
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    let generation = u64::try_from(row.try_get::<i64>("", "generation").map_err(corrupt)?)
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    let status = status(row.try_get("", "state").map_err(corrupt)?)?;
+    let scheduled = match row.try_get::<i64>("", "scheduled").map_err(corrupt)? {
+        0 => false,
+        1 => true,
+        _ => return Err(TaskStoreError::CorruptRecord),
+    };
+    let admission = TaskAdmission {
+        id,
+        task_type: StoredTaskType {
+            kind: u16::try_from(row.try_get::<i64>("", "kind").map_err(corrupt)?)
+                .map_err(|_| TaskStoreError::CorruptRecord)?,
+            identity: row.try_get("", "identity").map_err(corrupt)?,
+            version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
+                .map_err(|_| TaskStoreError::CorruptRecord)?,
+        },
+        input: row.try_get::<Vec<u8>>("", "input").map_err(corrupt)?.into(),
+        due_unix_millis: row.try_get("", "due_unix_millis").map_err(corrupt)?,
+        scheduled,
+        idempotency,
+        fingerprint,
+    };
+    admission
+        .validate()
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    let result = row
+        .try_get::<Option<Vec<u8>>>("", "result")
+        .map_err(corrupt)?
+        .map(bytes::Bytes::from);
+    let running = matches!(
+        status,
+        TaskStatus::Running
+            | TaskStatus::Mapping
+            | TaskStatus::WaitingChildren
+            | TaskStatus::Reducing
+    );
+    if status.is_terminal() != result.is_some()
+        || running != owner.is_some()
+        || (owner.is_some() && generation == 0)
+        || result
+            .as_ref()
+            .is_some_and(|result| result.len() > MAX_STORED_TASK_BYTES)
+    {
+        return Err(TaskStoreError::CorruptRecord);
+    }
+    Ok(StoredTask {
+        admission,
+        status,
+        result,
+        lease: owner.map(|owner| TaskLease {
+            id,
+            incarnation,
+            owner,
+            generation,
+        }),
+    })
+}
+
+pub(super) fn incarnation(row: &QueryResult) -> Result<[u8; 16], TaskStoreError> {
+    let value = row
+        .try_get::<String>("", "incarnation")
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    const_hex::decode_to_array(value).map_err(|_| TaskStoreError::CorruptRecord)
+}
+
+pub(super) fn code(status: TaskStatus) -> i64 {
+    match status {
+        TaskStatus::Scheduled => 0,
+        TaskStatus::Queued => 1,
+        TaskStatus::Running => 2,
+        TaskStatus::Mapping => 3,
+        TaskStatus::WaitingChildren => 4,
+        TaskStatus::Reducing => 5,
+        TaskStatus::Succeeded => 6,
+        TaskStatus::Failed => 7,
+        TaskStatus::Cancelled => 8,
+        TaskStatus::DeadlineExceeded => 9,
+        TaskStatus::Lost => 10,
+    }
+}
+
+fn status(code: i64) -> Result<TaskStatus, TaskStoreError> {
+    match code {
+        0 => Ok(TaskStatus::Scheduled),
+        1 => Ok(TaskStatus::Queued),
+        2 => Ok(TaskStatus::Running),
+        3 => Ok(TaskStatus::Mapping),
+        4 => Ok(TaskStatus::WaitingChildren),
+        5 => Ok(TaskStatus::Reducing),
+        6 => Ok(TaskStatus::Succeeded),
+        7 => Ok(TaskStatus::Failed),
+        8 => Ok(TaskStatus::Cancelled),
+        9 => Ok(TaskStatus::DeadlineExceeded),
+        10 => Ok(TaskStatus::Lost),
+        _ => Err(TaskStoreError::CorruptRecord),
+    }
+}

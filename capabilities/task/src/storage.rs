@@ -1,0 +1,144 @@
+use crate::{TaskFuture, TaskId, TaskStatus};
+use bytes::Bytes;
+use std::time::Duration;
+
+#[cfg(feature = "storage-sql")]
+mod sql;
+#[cfg(feature = "storage-sql")]
+pub use sql::SqlTaskStore;
+
+pub const MAX_STORED_TASK_BYTES: usize = 131_072;
+pub const MAX_STORE_CLAIM_BATCH: usize = 64;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredTaskType {
+    pub kind: u16,
+    pub identity: String,
+    pub version: u32,
+}
+
+impl StoredTaskType {
+    fn is_valid(&self) -> bool {
+        self.kind > 31
+            && self.version > 0
+            && !self.identity.is_empty()
+            && self.identity.len() <= 256
+            && self.identity.is_ascii()
+            && !self
+                .identity
+                .bytes()
+                .any(|byte| byte == 0 || byte.is_ascii_whitespace())
+    }
+}
+
+#[derive(Clone)]
+pub struct TaskAdmission {
+    pub id: TaskId,
+    pub task_type: StoredTaskType,
+    pub input: Bytes,
+    pub due_unix_millis: i64,
+    pub scheduled: bool,
+    pub idempotency: Option<[u8; 32]>,
+    pub fingerprint: [u8; 32],
+}
+
+impl TaskAdmission {
+    pub fn validate(&self) -> Result<(), TaskStoreError> {
+        if !self.task_type.is_valid() || self.input.len() > MAX_STORED_TASK_BYTES {
+            return Err(TaskStoreError::InvalidRecord);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TaskLease {
+    pub id: TaskId,
+    pub incarnation: [u8; 16],
+    pub owner: [u8; 16],
+    pub generation: u64,
+}
+
+#[derive(Clone)]
+pub struct StoredTask {
+    pub admission: TaskAdmission,
+    pub status: TaskStatus,
+    pub result: Option<Bytes>,
+    pub lease: Option<TaskLease>,
+}
+
+#[derive(Clone)]
+pub struct TaskClaim {
+    pub owner: [u8; 16],
+    pub declarations: Vec<StoredTaskType>,
+    pub limit: usize,
+    pub lease_for: Duration,
+}
+
+impl TaskClaim {
+    pub fn validate(&self) -> Result<(), TaskStoreError> {
+        if !(1..=MAX_STORE_CLAIM_BATCH).contains(&self.limit)
+            || self.declarations.is_empty()
+            || self.declarations.len() > 4096
+            || self
+                .declarations
+                .iter()
+                .any(|declaration| !declaration.is_valid())
+        {
+            return Err(TaskStoreError::InvalidRecord);
+        }
+        lease_millis(self.lease_for).map(drop)
+    }
+}
+
+pub(crate) fn lease_millis(duration: Duration) -> Result<i64, TaskStoreError> {
+    let millis = i64::try_from(duration.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
+    if !(1..=86_400_000).contains(&millis) {
+        return Err(TaskStoreError::InvalidRecord);
+    }
+    Ok(millis)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum TaskStoreError {
+    #[error("task storage database backend is unsupported")]
+    UnsupportedBackend,
+    #[error("task storage is unavailable")]
+    Unavailable,
+    #[error("task storage commit outcome is unknown for {0}")]
+    CommitUnknown(TaskId),
+    #[error("task storage record is invalid")]
+    InvalidRecord,
+    #[error("task storage record format is unsupported or corrupt")]
+    CorruptRecord,
+    #[error("task idempotency key conflicts with an existing admission")]
+    IdempotencyConflict,
+}
+
+/// 实现方必须在存储端原子比较租约，失效 owner 不得延长租约或提交结果。
+pub trait TaskStore: Send + Sync + 'static {
+    fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
+    fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>>;
+    fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>>;
+    fn renew(
+        &self,
+        lease: TaskLease,
+        duration: Duration,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
+    fn finish(
+        &self,
+        lease: TaskLease,
+        status: TaskStatus,
+        result: Bytes,
+        retention: Duration,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
+    fn cancel(
+        &self,
+        id: TaskId,
+        result: Bytes,
+        retention: Duration,
+    ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>>;
+    fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
+    fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>>;
+    fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>>;
+}
