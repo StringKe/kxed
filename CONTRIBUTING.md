@@ -70,7 +70,9 @@ example check、`plugin-stack` 测试、三个 smoke 与 `package` 都用 defaul
 
 首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livecell/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livecell-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livecell 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。`cargo xtask task-cluster-smoke` 是 Task 与 Cron 的多进程门禁：两个 `examples/full-backend` 进程在 `placement.quorum=2` 下证明非 coordinator 的 lookup/status/result/cancel、owner 被 SIGKILL 后不伪造终态，以及 Cron 取消跨过 30 秒重宣告周期不复活、同内容重建开出新代次。
 
-失败诊断用 `cargo nextest run --locked --workspace --all-features --no-fail-fast`（`cargo install cargo-nextest --locked`）一次拿到全部失败清单，全部修完再跑一次门禁。默认 fail-fast 一轮只暴露一个问题，修一处重跑一轮，代价是几十分钟。nextest 只是诊断工具，比 `cargo test --all-targets` 少 8 个用例且不跑 doctest，覆盖以门禁那条为准。
+失败诊断用 `CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --workspace --all-targets --all-features --no-fail-fast`（`cargo install cargo-nextest --locked`）一次拿到全部失败清单，修复后从失败步骤续跑门禁。诊断与门禁使用相同的 target 和 feature 选择，并共用 all-features 构建缓存。
+
+nextest 用于失败诊断，不能替代完整门禁。比较覆盖时按测试清单计数，不累加测试子进程重复输出的结果。nextest 和 `cargo test --all-targets` 都不执行 doctest；验证 rustdoc 示例时单独运行 `CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc`。命令语义见 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html) 和 [Nextest](https://nexte.st/)。
 
 根 `Cargo.toml` 的 `[profile.dev]` 把工作区 debug info 降到 `line-tables-only`，`[profile.dev.package."*"]` 关掉依赖的 debug info，单个测试二进制从 126 MB 降到 114 MB。改这两项会强制一次全量重编，平时不要动。
 

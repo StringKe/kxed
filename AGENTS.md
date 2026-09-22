@@ -159,9 +159,9 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 ## 诊断与构建耗时
 
-失败诊断用 `cargo nextest run --locked --workspace --all-features --no-fail-fast` 一次拿到全部失败清单，全部修完再跑一次门禁。默认 fail-fast 一轮只暴露一个问题，修一处重跑一轮，代价是几十分钟。
+失败诊断用 `CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --workspace --all-targets --all-features --no-fail-fast` 一次拿到全部失败清单，修复后从失败步骤续跑门禁。诊断与门禁使用相同的 target 和 feature 选择，并共用 all-features 构建缓存。
 
-`cargo nextest` 只是诊断工具，不能替换门禁命令：它比 `cargo test --all-targets` 少 8 个用例，也不跑 doctest。覆盖以 `cargo test --all-targets` 为准。
+`cargo nextest` 用于失败诊断，不能替代完整门禁。比较覆盖时按测试清单计数，不累加测试子进程重复输出的结果。nextest 和 `cargo test --all-targets` 都不执行 doctest；验证 rustdoc 示例时单独运行 `CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc`。命令语义见 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html) 和 [Nextest](https://nexte.st/)。
 
 不要为了加速删 `target/`。`cargo clean` 与删除 target 目录换来的是几十分钟全量重编，不是加速。
 
