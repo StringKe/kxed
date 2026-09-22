@@ -1,0 +1,17 @@
+{
+  "name": "@kxed/livecell-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "vp run bundle",
+    "check": "vp check",
+    "test": "vp test"
+  },
+  "devDependencies": {
+    "typescript": "5.9.2",
+    "vite-plus": "0.3.0"
+  },
+  "packageManager": "npm@11.13.0"
+}

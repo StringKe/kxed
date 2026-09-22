@@ -73,9 +73,9 @@ fn the_task_cluster_smoke_stays_inside_the_default_features_block() {
             .position(|step| step == name)
             .unwrap_or_else(|| panic!("gate is missing {name}"))
     };
-    let livewire = index("livewire-cluster-smoke");
+    let livecell = index("livecell-cluster-smoke");
     let task = index("task-cluster-smoke");
     let package = index("package");
-    assert!(livewire < task);
+    assert!(livecell < task);
     assert!(task < package);
 }

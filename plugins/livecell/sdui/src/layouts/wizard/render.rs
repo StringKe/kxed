@@ -1,0 +1,158 @@
+//! 向导的四段 HTML：步骤条、当前面板、阻挡提示与前后动作。
+//! 步骤条与动作都走 `$field.*`，runtime 直接消费，不惊动组件。
+
+use super::{Progress, Wizard};
+use crate::schema::{Color, ElementKind, Size, Variant};
+use crate::{ClosureCtx, Html, HtmlButton, HtmlDiv, HtmlP, HtmlSpan, ToHtml};
+
+impl Wizard {
+    pub(super) fn step_list(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        name: &str,
+        dom: &str,
+        progress: &Progress,
+    ) -> Html {
+        let mut list = HtmlDiv::new()
+            .class(ElementKind::WIZARD_LIST.default_classes())
+            .role("tablist");
+        for (index, step) in self.steps.iter().enumerate() {
+            let selected = index == progress.active;
+            let mut button = HtmlButton::new()
+                .id(format!("{dom}-step-{index}"))
+                .class(ElementKind::WIZARD_STEP.default_classes())
+                .r#type("button")
+                .role("tab")
+                .aria("selected", selected.to_string())
+                .aria("controls", format!("{dom}-panel-{index}"));
+            if selected {
+                button = button.aria("current", "step");
+            }
+            if let Some(icon) = &step.icon {
+                button = button.child(
+                    HtmlSpan::new()
+                        .class(ElementKind::WIZARD_STEP_ICON.default_classes())
+                        .aria("hidden", "true")
+                        .child(icon.get(ctx)),
+                );
+            }
+            button = button.child(self.step_text(ctx, index));
+            list = list.child(
+                button
+                    .data("livecell-click", crate::FIELD_SELECT)
+                    .data("livecell-params", params(&[name.into(), index.into()])),
+            );
+        }
+        list.to_html()
+    }
+
+    fn step_text(&self, ctx: &ClosureCtx<'_>, index: usize) -> Html {
+        let step = &self.steps[index];
+        let mut text = HtmlSpan::new()
+            .class(ElementKind::WIZARD_STEP_TEXT.default_classes())
+            .child(
+                HtmlSpan::new()
+                    .class(ElementKind::WIZARD_STEP_LABEL.default_classes())
+                    .child(Html::text(&step.label.get(ctx))),
+            );
+        if let Some(description) = &step.description {
+            text = text.child(
+                HtmlSpan::new()
+                    .class(ElementKind::WIZARD_STEP_DESCRIPTION.default_classes())
+                    .child(Html::text(&description.get(ctx))),
+            );
+        }
+        text.to_html()
+    }
+
+    /// 只渲染当前步的 schema。其余步的字段不进 DOM，因此也不会被浏览器脏值回传灌进 store。
+    pub(super) fn panels(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        name: &str,
+        dom: &str,
+        progress: &Progress,
+    ) -> Vec<Html> {
+        let index = progress.active;
+        self.steps
+            .get(index)
+            .map(|step| {
+                HtmlDiv::new()
+                    .id(format!("{dom}-panel-{index}"))
+                    .class(ElementKind::WIZARD_PANEL.default_classes())
+                    .role("tabpanel")
+                    .aria("labelledby", format!("{dom}-step-{index}"))
+                    .data("livecell-key", format!("wizard:{name}:{index}"))
+                    .child(step.schema.get(ctx).render(ctx))
+                    .to_html()
+            })
+            .into_iter()
+            .collect()
+    }
+
+    pub(super) fn errors(&self, dom: &str, progress: &Progress) -> Html {
+        HtmlDiv::new()
+            .id(errors_id(dom))
+            .class(ElementKind::WIZARD_ERRORS.default_classes())
+            .role("alert")
+            .children(progress.messages.iter().map(|message| {
+                HtmlP::new()
+                    .class(ElementKind::ERROR.default_classes())
+                    .child(Html::text(message))
+                    .to_html()
+            }))
+            .to_html()
+    }
+
+    pub(super) fn actions(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        name: &str,
+        dom: &str,
+        progress: &Progress,
+    ) -> Html {
+        let mut actions = HtmlDiv::new().class(ElementKind::WIZARD_ACTIONS.default_classes());
+        if progress.active > 0 {
+            actions = actions.child(
+                step_button(
+                    &self.previous_label.get(ctx),
+                    Variant::Outlined,
+                    Color::Gray,
+                )
+                .data("livecell-click", crate::FIELD_PREV)
+                .data("livecell-params", params(&[name.into()])),
+            );
+        }
+        if progress.active < progress.last {
+            let mut next = step_button(&self.next_label.get(ctx), Variant::Filled, Color::Primary)
+                .data("livecell-click", crate::FIELD_NEXT)
+                .data("livecell-params", params(&[name.into()]));
+            if !progress.messages.is_empty() {
+                next = next.aria("describedby", errors_id(dom));
+            }
+            actions = actions.child(next);
+        }
+        actions.to_html()
+    }
+}
+
+fn errors_id(dom: &str) -> String {
+    format!("{dom}-wizard-errors")
+}
+
+fn step_button(label: &str, variant: Variant, color: Color) -> HtmlButton {
+    let mut button = HtmlButton::new()
+        .class(ElementKind::BUTTON.default_classes())
+        .class(color.class())
+        .class(Size::Medium.class())
+        .r#type("button")
+        .child(Html::text(label));
+    if let Some(variant) = variant.class() {
+        button = button.class(variant);
+    }
+    button
+}
+
+fn params(values: &[serde_json::Value]) -> String {
+    serde_json::to_string(values).expect("wizard params serialize")
+}

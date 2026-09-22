@@ -1,0 +1,54 @@
+# kxed-plugin-livecell
+
+`kxed-plugin-livecell` 把 `kxed-livecell` 的 Server-Driven UI runtime 接进 kxed 进程的 lifecycle、HTTP 面与 WebSocket 面。
+
+```toml
+[dependencies]
+kxed-core = "0.1"
+kxed-plugin-livecell = "0.1"
+```
+
+`kxed::plugins::livecell` 是同一 package 的便利 re-export，消费者路径不变。`sdui` feature 追加 schema 层 `kxed-livecell-sdui` 的 re-export，facade 的 `livecell-sdui` feature 选它。
+
+## 它拥有什么
+
+- `LivecellPlugin`：build 期挂 WebSocket 路由与能力发现 GET，start 期挂 HTTP router、页面清扫任务与转发面，drain 期回收全部远端 attachment。
+- `livecell.*` typed `ConfigSection`：`LivecellSection` 及其 `recovery` / `forward` 两组设置是默认值、取值范围与 fail-closed 校验的唯一 owner。
+- Pinned 归址：page token 前 16 个十六进制字符是铸造进程的归址标签，`Locality` 的 Local / Foreign / Gone / Unsettled 四态判定在本 package 内完成。
+- 转发面：HTTP 命令、首屏渲染、上传三段式与 WebSocket 代理会话的单跳投递，含准入闸、按来源令牌桶、大响应分块暂存与拉取。
+- Relay 扇出与 session 扇出：`ClusterRelay` 出站、入站受管泵、一跳封顶与重挂后的 page 作废广播。
+- `kxed_livecell_*` 指标与它们的零值渲染 `idle_metrics`。
+
+## 它不拥有什么
+
+- UI 结构、组件 lifecycle、wire protocol 与 browser runtime 属于 `kxed-livecell`；字段、布局与主题槽位属于 `kxed-livecell-sdui`。本 package 只做进程接线。
+- 跨进程传输、成员视图与节点标识属于 host。本 package 只声明需要什么，不选择怎么送。
+- `UploadHandler` 的存储由应用提供。它与 page 归属无关：N>1 部署下必须写全集群可读的共享存储，否则接入进程与持有进程会看到不同的文件集合。
+
+## 依赖边界
+
+至多依赖 `kxed-core`、`kxed-livecell`、成熟生态库与官方 plugin 前向依赖（`security` / `authz` 两个 feature 分别选入 `kxed-plugin-security` 与 `kxed-plugin-authz`）。不依赖 `kxed` facade，不依赖 Fabric，整个 package 里搜不到任何 Fabric 符号。
+
+## 跨进程 SPI
+
+page 状态住在持有它的那个进程内存里。N>1 时接入进程要把浏览器命令单跳转发给持有 page 的进程，这条能力由 `mesh` module 的 SPI 表达，由 host 反向注入：
+
+| item | 合同 |
+|---|---|
+| `OwnerId` | 进程标识的不透明句柄。plugin 只做相等、哈希与排序，绝不解释它的构成 |
+| `PinnedTag` | 8 字节归址标签，唯一指向一个进程的一次 incarnation，编码进 page token 前缀 |
+| `LivecellMesh` | 本机标识、存活集合、成员订阅、集群与公开连接资格判定，以及分段 tell/ask |
+| `MeshInbound` / `MeshReply` | 入站与应答帧的两段形状：路由头加净荷，容量在构造时 fail-closed |
+| `MeshAskError` | 一次 ask 的七种失败，按接入进程真正需要区分的处置分开 |
+| `MeshHandlerError` | owner 侧 handler 的失败：脱敏文案或应答超帧 |
+| `LocalLivecellMesh` | N=1 实现。远端操作直接失败，不进任何 socket |
+| `InstalledLivecellMesh` | 注入位。host 未注入时就是单进程实现，plugin 不需要分支 |
+
+`MAX_MESH_PAYLOAD` 与 `MAX_MESH_HEADER` 是 plugin 侧的帧上限，`MESH_WIRE_KIND` 是会话流量占用的 wire 编号。plugin 按它们在转发前 fail-closed，host 侧的实现必须用编译期断言把自己的传输上限与编号和它们绑住，并保证承载这个编号的进程能接公开连接、drain 期只拒新建会话、路由头走独立的 header 段。
+
+## host 需要接的四件事
+
+1. 在 plugin state 里放 `InstalledLivecellMesh`，否则 plugin 按 N=1 运行。
+2. 把 `MESH_WIRE_KIND` 的入站 ask 路由到 `LivecellInbound::on_ask_parts`，tell 路由到 `LivecellForward::on_socket_tell`，两者都用 `LivecellInbound::owner_id()` 作为 owner。
+3. 在 `/metrics` 渲染里调 `LivecellForward::render_metrics`，转发面缺席时调 `idle_metrics`。
+4. WebSocket 面的单帧上限不得低于 64 KiB，本地路径按它决定何时分块。

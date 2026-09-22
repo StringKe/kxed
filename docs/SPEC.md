@@ -52,7 +52,7 @@ async fn main() -> kxed::Result<()> {
 
 `kxed::Result<T>` 用于 binary 入口，不进入 prelude，避免覆盖普通 `Result<T, E>`。prelude 提供 App、协议上下文、`TaskContext`、`JobCtx`、`InstanceTrigger`、`CronSchedule`、宏、`Reject`、axum extractor 和常用 routing function，不提供 Fabric 节点 API。
 
-仓库提供五个非 Livewire 可运行应用：
+仓库提供五个非 Livecell 可运行应用：
 
 - [`examples/hello`](../examples/hello/README.md) 是最小 HTTP backend。
 - [`examples/full-backend`](../examples/full-backend/README.md) 同时覆盖 HTTP、WebSocket、TCP、UDP、Task、Event、push、broadcast 和 `#[resident]` 实体。
@@ -62,11 +62,11 @@ async fn main() -> kxed::Result<()> {
 
 [`examples/full-backend`](../examples/full-backend) 同时是 `cargo xtask task-cluster-smoke` 的被测应用：两个进程在 `placement.quorum=2` 下证明非 coordinator 的 Task lookup/status/result/cancel、owner SIGKILL 后不伪造终态，以及 Cron 跨进程取消不复活与同内容重建。
 
-另有三个 Livewire 可运行应用，行为合同见 [`LIVEWIRE.md`](LIVEWIRE.md)：
+另有三个 Livecell 可运行应用，行为合同见 [`LIVECELL.md`](LIVECELL.md)：
 
-- [`examples/livewire-foundation`](../examples/livewire-foundation) 是单进程底座，覆盖字段、校验、提交面、morph、navigate、notify、upload、realtime、表格列表页与 Infolist 详情加 Widget 仪表盘页。
-- [`examples/livewire-custom-field`](../examples/livewire-custom-field) 在 example crate 内定义框架不存在的字段类型与主题槽位，写法见 [`LIVEWIRE-COMPONENT.md`](LIVEWIRE-COMPONENT.md)。
-- [`examples/livewire-cluster`](../examples/livewire-cluster) 是 `cargo xtask livewire-cluster-smoke` 的被测应用，覆盖 N>1 下的 Pinned 归址、跨节点代理、共享存储上传与 store 快照重挂。
+- [`examples/livecell-foundation`](../examples/livecell-foundation) 是单进程底座，覆盖字段、校验、提交面、morph、navigate、notify、upload、realtime、表格列表页与 Infolist 详情加 Widget 仪表盘页。
+- [`examples/livecell-custom-field`](../examples/livecell-custom-field) 在 example crate 内定义框架不存在的字段类型与主题槽位，写法见 [`LIVECELL-COMPONENT.md`](LIVECELL-COMPONENT.md)。
+- [`examples/livecell-cluster`](../examples/livecell-cluster) 是 `cargo xtask livecell-cluster-smoke` 的被测应用，覆盖 N>1 下的 Pinned 归址、跨节点代理、共享存储上传与 store 快照重挂。
 
 ## 3. App 组合根
 
@@ -649,27 +649,27 @@ ConfigLoader::with_default
 | `residents.call_retry.max_backoff` | `KXED__RESIDENTS__CALL_RETRY__MAX_BACKOFF` | `400ms`，范围 `1ms`..=`30s`，且不小于 `initial_backoff` |
 | `cache.allow_process_local_in_cluster` | `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`true` 表示显式承认进程内 cache 语义 |
 | `session.allow_process_local_in_cluster` | `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` | `false`；`true` 表示显式承认每进程 session 语义 |
-| `livewire.assets.local_dir` | `KXED__LIVEWIRE__ASSETS__LOCAL_DIR` | 空串表示不覆盖；目录必须存在、可读且内容为 UTF-8，且全集群一致 |
-| `livewire.assets.publish_dir` | `KXED__LIVEWIRE__ASSETS__PUBLISH_DIR` | 空串表示不导出；启动时把当前生效资产写成 `<hash>/<public path>` |
-| `livewire.assets.base_url` | `KXED__LIVEWIRE__ASSETS__BASE_URL` | 空串表示用内置 `/_livewire/assets/`；只接受站内绝对路径或 http/https 绝对 URL |
-| `livewire.recovery.mode` | `KXED__LIVEWIRE__RECOVERY__MODE` | `auto`，可选 `true` / `false`（`auto` 随 `fabric.seeds` 开启） |
-| `livewire.recovery.max_store_bytes` | `KXED__LIVEWIRE__RECOVERY__MAX_STORE_BYTES` | `256KiB`，范围 `4KiB`..=`4MiB` |
-| `livewire.forward.enabled` | `KXED__LIVEWIRE__FORWARD__ENABLED` | `auto`，可选 `true` / `false`（`auto` 随 `fabric.seeds` 开启） |
-| `livewire.forward.timeout` | `KXED__LIVEWIRE__FORWARD__TIMEOUT` | `5s`，范围 `100ms`..=`30s` 且小于前端 8s 超时 |
-| `livewire.forward.gone_grace` | `KXED__LIVEWIRE__FORWARD__GONE_GRACE` | `3s`，范围 `500ms`..=`60s` |
-| `livewire.forward.stream_window` | `KXED__LIVEWIRE__FORWARD__STREAM_WINDOW` | `8`，范围 1..=32 |
-| `livewire.forward.stream_budget_bytes` | `KXED__LIVEWIRE__FORWARD__STREAM_BUDGET_BYTES` | `64MiB`，范围 `1MiB`..=`512MiB` |
-| `livewire.forward.max_inflight` | `KXED__LIVEWIRE__FORWARD__MAX_INFLIGHT` | `256`，范围 1..=1024 |
-| `livewire.forward.source_rps` | `KXED__LIVEWIRE__FORWARD__SOURCE_RPS` | `32`，范围 1..=4096 |
-| `livewire.forward.max_channels` | `KXED__LIVEWIRE__FORWARD__MAX_CHANNELS` | `4096`，范围 1..=65536 |
-| `livewire.forward.max_attachments` | `KXED__LIVEWIRE__FORWARD__MAX_ATTACHMENTS` | `4096`，范围 1..=65536 |
-| `livewire.forward.connection_ttl` | `KXED__LIVEWIRE__FORWARD__CONNECTION_TTL` | `30s`，范围 `5s`..=`300s` |
-| `livewire.forward.max_pending_uploads` | `KXED__LIVEWIRE__FORWARD__MAX_PENDING_UPLOADS` | `256`，范围 1..=4096 |
-| `livewire.forward.trusted_proxy` | `KXED__LIVEWIRE__FORWARD__TRUSTED_PROXY` | `disabled`，可选 `forwarded_headers`；语义与 `security.trusted_proxy.policy` 对齐 |
+| `livecell.assets.local_dir` | `KXED__LIVECELL__ASSETS__LOCAL_DIR` | 空串表示不覆盖；目录必须存在、可读且内容为 UTF-8，且全集群一致 |
+| `livecell.assets.publish_dir` | `KXED__LIVECELL__ASSETS__PUBLISH_DIR` | 空串表示不导出；启动时把当前生效资产写成 `<hash>/<public path>` |
+| `livecell.assets.base_url` | `KXED__LIVECELL__ASSETS__BASE_URL` | 空串表示用内置 `/_livecell/assets/`；只接受站内绝对路径或 http/https 绝对 URL |
+| `livecell.recovery.mode` | `KXED__LIVECELL__RECOVERY__MODE` | `auto`，可选 `true` / `false`（`auto` 随 `fabric.seeds` 开启） |
+| `livecell.recovery.max_store_bytes` | `KXED__LIVECELL__RECOVERY__MAX_STORE_BYTES` | `256KiB`，范围 `4KiB`..=`4MiB` |
+| `livecell.forward.enabled` | `KXED__LIVECELL__FORWARD__ENABLED` | `auto`，可选 `true` / `false`（`auto` 随 `fabric.seeds` 开启） |
+| `livecell.forward.timeout` | `KXED__LIVECELL__FORWARD__TIMEOUT` | `5s`，范围 `100ms`..=`30s` 且小于前端 8s 超时 |
+| `livecell.forward.gone_grace` | `KXED__LIVECELL__FORWARD__GONE_GRACE` | `3s`，范围 `500ms`..=`60s` |
+| `livecell.forward.stream_window` | `KXED__LIVECELL__FORWARD__STREAM_WINDOW` | `8`，范围 1..=32 |
+| `livecell.forward.stream_budget_bytes` | `KXED__LIVECELL__FORWARD__STREAM_BUDGET_BYTES` | `64MiB`，范围 `1MiB`..=`512MiB` |
+| `livecell.forward.max_inflight` | `KXED__LIVECELL__FORWARD__MAX_INFLIGHT` | `256`，范围 1..=1024 |
+| `livecell.forward.source_rps` | `KXED__LIVECELL__FORWARD__SOURCE_RPS` | `32`，范围 1..=4096 |
+| `livecell.forward.max_channels` | `KXED__LIVECELL__FORWARD__MAX_CHANNELS` | `4096`，范围 1..=65536 |
+| `livecell.forward.max_attachments` | `KXED__LIVECELL__FORWARD__MAX_ATTACHMENTS` | `4096`，范围 1..=65536 |
+| `livecell.forward.connection_ttl` | `KXED__LIVECELL__FORWARD__CONNECTION_TTL` | `30s`，范围 `5s`..=`300s` |
+| `livecell.forward.max_pending_uploads` | `KXED__LIVECELL__FORWARD__MAX_PENDING_UPLOADS` | `256`，范围 1..=4096 |
+| `livecell.forward.trusted_proxy` | `KXED__LIVECELL__FORWARD__TRUSTED_PROXY` | `disabled`，可选 `forwarded_headers`；语义与 `security.trusted_proxy.policy` 对齐 |
 
-`livewire.assets` 的三个键在 plugin build 期解析一次，优先级是 local path > binary。资产 hash 按覆盖之后实际生效的内容重算，因此换了本地文件页面里的 URL 就变，`immutable` 缓存头仍然安全。读盘只发生一次，改了本地文件要重启进程；本地覆盖目录内容必须全集群一致，否则各节点算出的 hash 不同。只有已注册资产的 logical path 参与磁盘拼接，浏览器请求路径从头到尾不参与。
+`livecell.assets` 的三个键在 plugin build 期解析一次，优先级是 local path > binary。资产 hash 按覆盖之后实际生效的内容重算，因此换了本地文件页面里的 URL 就变，`immutable` 缓存头仍然安全。读盘只发生一次，改了本地文件要重启进程；本地覆盖目录内容必须全集群一致，否则各节点算出的 hash 不同。只有已注册资产的 logical path 参与磁盘拼接，浏览器请求路径从头到尾不参与。
 
-`livewire.forward.source_rps` 的限流表是定长 4096 桶的哈希表，来源字符串按哈希落桶：桶数与来源基数无关，因此没有清扫路径，远端可控的字符串也推不高内存。限流 key 在 `trusted_proxy = disabled` 时取请求自带的 page 或 session token，在 `forwarded_headers` 时取 `X-Forwarded-For` 首段。WebSocket 代理按本机通道号取 key，超速时是背压等待而不是断连；`POST /_livewire/upload` 在读取 body 之前先过同一个闸门。
+`livecell.forward.source_rps` 的限流表是定长 4096 桶的哈希表，来源字符串按哈希落桶：桶数与来源基数无关，因此没有清扫路径，远端可控的字符串也推不高内存。限流 key 在 `trusted_proxy = disabled` 时取请求自带的 page 或 session token，在 `forwarded_headers` 时取 `X-Forwarded-For` 首段。WebSocket 代理按本机通道号取 key，超速时是背压等待而不是断连；`POST /_livecell/upload` 在读取 body 之前先过同一个闸门。
 
 Cron 单轮 scan、catch-up 和 transfer 的上限 32 是代码常量，内部按 `1..=32` 校验，不提供配置项。
 
@@ -744,7 +744,7 @@ TCP session 缺失产生的 `PeerDead` 和等待 Ack 时断线产生的 `Interru
 - Presence：uid 数、远端 connection push reject 和 `kxed_connection_wire_drop_total`。
 - Resident 与放置：`kxed_resident_active`、`kxed_resident_instances_limit`、`kxed_resident_activate_total{outcome}`、`kxed_resident_activate_reject_total{reason}`、`kxed_resident_deactivate_total{reason}`、`kxed_resident_deactivate_forced_total`、`kxed_resident_deactivate_panic_total`、`kxed_resident_call_total{outcome}`、`kxed_resident_call_from_event_total`、`kxed_resident_mailbox_reject_total{reason}`、`kxed_resident_mailbox_dropped_total`、`kxed_resident_notify_forwarded_total`、`kxed_resident_notify_dropped_total{reason}`、`kxed_resident_superseded_total`、`kxed_resident_redirect_total`、`kxed_resident_release_total{outcome}`、`kxed_resident_tick_total`、`kxed_resident_tick_error_total`、`kxed_resident_call_retried_total`、`kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded`、`kxed_placement_degraded_reason{reason}`、`kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required`、`kxed_placement_lease_expired_total`、`kxed_placement_lease_teardown_total`、`kxed_placement_left_at_evicted_total`、`kxed_placement_fence_skew_total`、`kxed_placement_fence_skew_max_seconds`、`kxed_placement_primed`、`kxed_placement_unstable_identity`、`kxed_placement_readiness` 和 `kxed_placement_claim_total{outcome}`。
 - Fan-out：Event drop、Event inflight bytes、Event admission/decode reject、Event panic、`kxed_event_wire_reject_total`、`kxed_event_version_mismatch_total{identity}`、UDP drop、UDP binding 数与 admission reject、topic membership、topic admission reject、topic partial busy 和 `kxed_topic_wire_drop_total`。
-- Livewire（只在启用 `livewire` feature 时输出）：`kxed_livewire_locate_total{result}`、`kxed_livewire_forward_total{op,outcome}`、`kxed_livewire_relay_total{target,outcome}` 和 `kxed_livewire_remount_total{outcome}`。
+- Livecell（只在启用 `livecell` feature 时输出）：`kxed_livecell_locate_total{result}`、`kxed_livecell_forward_total{op,outcome}`、`kxed_livecell_relay_total{target,outcome}` 和 `kxed_livecell_remount_total{outcome}`。
 
 `metrics_renderer` 或 `metrics_text` 的输出追加到核心文本，不替换核心指标。facade 重导出的 `metrics` 宏不自动把任意业务 recorder 连接到该 endpoint；应用需要把自己的 recorder render function 传给 `metrics_renderer`。
 
@@ -752,7 +752,7 @@ Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和
 
 运行时日志记录 lifecycle、peer、kind、目标类别和错误，不记录 Fabric payload。Fabric Session 的 reader、writer 或 consumer panic、以及未关闭时意外返回，会先物理关闭该 Session、清除匹配 route、触发重连，并进入有界 Fabric task failure history，使 readiness fail closed。该日志只记录 peer、稳定 task 名和 task id，不渲染 panic message。框架生成的 WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只记录稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle` 字段，不渲染 `AppErr` message、panic message、payload、body 或 uid 原值。Task handler、mapper 或 reducer panic 记录 ERROR，并包含 mode、numeric kind、TaskId 和完整 Rust type identity，不包含 Task payload、result 或 body。应用 handler 自己负责业务日志脱敏。
 
-[`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 提供 readiness、live-node decline、session mismatch、节点数超上限、静默 session 回收、dial 失败、Busy ratio、inbound drop、Presence 收敛期扇出、panic、Livewire 转发失败、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比与跨进程 Event 版本不匹配共二十二条告警。公网 NGINX、Caddy、Gateway API 与 Ingress 示例不暴露 `/metrics`；EC2 从 localhost 抓取，Kubernetes 从集群内直接抓取每个 Pod。
+[`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 提供 readiness、live-node decline、session mismatch、节点数超上限、静默 session 回收、dial 失败、Busy ratio、inbound drop、Presence 收敛期扇出、panic、Livecell 转发失败、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比与跨进程 Event 版本不匹配共二十二条告警。公网 NGINX、Caddy、Gateway API 与 Ingress 示例不暴露 `/metrics`；EC2 从 localhost 抓取，Kubernetes 从集群内直接抓取每个 Pod。
 
 ## 15. 安全和部署示例
 
@@ -778,10 +778,10 @@ Fabric TCP 和 gossip UDP 没有 mTLS，握手后的数据帧也没有加密与�
 - 每个代码文件最多 350 个物理行，每个连续 line comment 或 block comment 最多 3 行；`cargo xtask code-shape` 扫描全仓并拒绝 scope 参数；超限实现按职责拆分，长说明写入 Markdown。
 - 根 workspace 的 fmt、strict Clippy、tests 和 rustdoc 全部 PASS。
 - 所有 product library crate 能生成 distributable crate tarball；仓库外分别运行只声明 `kxed = "=0.1.0"` 的默认 assembly consumer，以及直接声明 `kxed-core` 与官方 Plugin package 的开放组合 consumer。
-- 五个非 Livewire `examples/*` 应用能够在根 workspace 构建；hello 完成真实 HTTP 启动和 signal 退出，full-backend 完成全部公开协议、三种 TaskMode、四种 Trigger 和 push，custom framer 验证 partial/multiple frame，plugin lifecycle 覆盖 custom dependency、typed state、managed service/work task、测试 harness 和逆序退出，plugin-stack 覆盖直接 package 与 facade re-export 两种官方 Plugin 组合、HTTP pipeline、cache、Redis 与 ORM state，并验证缺失外部 resource secret 时 fail closed。example 构建或静态 QA 不替代真实进程运行门禁。
+- 五个非 Livecell `examples/*` 应用能够在根 workspace 构建；hello 完成真实 HTTP 启动和 signal 退出，full-backend 完成全部公开协议、三种 TaskMode、四种 Trigger 和 push，custom framer 验证 partial/multiple frame，plugin lifecycle 覆盖 custom dependency、typed state、managed service/work task、测试 harness 和逆序退出，plugin-stack 覆盖直接 package 与 facade re-export 两种官方 Plugin 组合、HTTP pipeline、cache、Redis 与 ORM state，并验证缺失外部 resource secret 时 fail closed。example 构建或静态 QA 不替代真实进程运行门禁。
 - package 门禁从实际 `.crate` artifact 在仓库外编译并运行两类 consumer：只使用默认 `kxed` 组装的普通 backend，以及直接依赖 `kxed-core` 与官方 `kxed-plugin-*` package 的开放组合。两类测试都断言运行行为，不检查源码文本，也不动态生成虚构 consumer source。
 - HTTP、WebSocket、TCP、UDP、Task、Event、Presence、process capability、配置拒绝、过载和 shutdown 有功能测试；Task 测试覆盖typed submit/lookup、`TaskHandle<T> -> Arc<TaskOutcome<T>>`、`Lost`、`ResultReadError::ResultExpired`、TaskOptions/retry/idempotency/linked cancellation、过去At与非法After(0)、UTC Cron normalization、schedule/occurrence cardinality、execution/scheduling独立组合、固定计数MapReport、mixed-outcome streaming reduce、result预留、stale/duplicate settlement、late result、双admission gate和全部permit release；`cargo xtask task-cluster-smoke` 用两个真实 OS 进程证明非 coordinator 的 lookup/status/result/cancel、owner SIGKILL 后只回 `OwnerUnavailable`/`NotFound` 不伪造终态，以及 Cron 跨进程取消确认后旧调度不复活。
-- Livewire 的 `examples/livewire-foundation`、`examples/livewire-custom-field` 与 `examples/livewire-cluster` 能在根 workspace 构建；`plugins/livewire/engine` 的 browser bundle 由 `vp check`、`vp test`、`vp run bundle` 重跑后与仓库内 `assets/` 逐字节一致；`cargo xtask livewire-cluster-smoke` 用两个真实 OS 进程证明 Pinned 归址转发、owner SIGKILL 后带 `event_id` 的 remount 信号、带 store 快照的真实重挂与同 `event_id` 重放幂等。
+- Livecell 的 `examples/livecell-foundation`、`examples/livecell-custom-field` 与 `examples/livecell-cluster` 能在根 workspace 构建；`plugins/livecell/engine` 的 browser bundle 由 `vp check`、`vp test`、`vp run bundle` 重跑后与仓库内 `assets/` 逐字节一致；`cargo xtask livecell-cluster-smoke` 用两个真实 OS 进程证明 Pinned 归址转发、owner SIGKILL 后带 `event_id` 的 remount 信号、带 store 快照的真实重挂与同 `event_id` 重放幂等。
 - release Fabric gates 和 N>=10 真实 OS 进程编排达到 [`BENCH.md`](BENCH.md) 的门槛。
 - deployment examples 具备独立静态 QA，覆盖 Compose topology、EC2 proxy、Kustomize render、入口隔离、两阶段 rollback 和 image 引用；该 QA 只证明示例自洽，不计作 framework 行为或生产环境验收。
 - 根 `Cargo.lock` 使用 `cargo audit --ignore RUSTSEC-2026-0235` 后不得存在其他 vulnerability；同时 `cargo tree --workspace --all-features --target all -i rkyv@0.7.46` 必须证明被 ignore 的 package 没有 active path。出现 active path 时 ignore 立即失效并阻止交付；package 从 lockfile 消失时删除 ignore。完整依据见 [`SECURITY.md`](../SECURITY.md)。

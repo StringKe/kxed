@@ -1,6 +1,6 @@
 # Resident：有状态长期实体
 
-`kxed-resident` 提供有状态长期实体（Resident）：进程集合里的每个 `(NAMESPACE, ResidentId)` 在任意时刻至多在一个进程上处于激活状态，同一实体的调用严格串行。归属由放置视图上的 Rendezvous Hashing（HRW）现算，不被复制、存储或 gossip 出去。`N=1` 时候选集恒为本机，激活与调用走本地快路径；`N>1` 时同一套 API 在视图变化时把归属迁给新的赢家。（Fabric 底座同时提供两套放置内核：HRW 用于可从业务存储重建的单例实体 Resident；Pinned 放置用于不可持久化的临时长连接与会话如 Livewire，详见 `docs/LIVEWIRE.md`）。
+`kxed-resident` 提供有状态长期实体（Resident）：进程集合里的每个 `(NAMESPACE, ResidentId)` 在任意时刻至多在一个进程上处于激活状态，同一实体的调用严格串行。归属由放置视图上的 Rendezvous Hashing（HRW）现算，不被复制、存储或 gossip 出去。`N=1` 时候选集恒为本机，激活与调用走本地快路径；`N>1` 时同一套 API 在视图变化时把归属迁给新的赢家。（Fabric 底座同时提供两套放置内核：HRW 用于可从业务存储重建的单例实体 Resident；Pinned 放置用于不可持久化的临时长连接与会话如 Livecell，详见 `docs/LIVECELL.md`）。
 
 Resident 不是持久化存储、不是消息队列、不是跨进程状态复制。框架不会在进程之间搬运内存状态：新 owner 一律通过 `Resident::activate` 从业务存储重建；停用、迁移或抢占时业务在 `deactivate` 里决定是否落盘。
 

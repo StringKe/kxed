@@ -1,0 +1,175 @@
+use super::relay::ClusterRelay;
+use super::{routes::RouteRegistry, upload, LivecellRuntime, MountError, RuntimeInner};
+use crate::address::{AddressError, LocalAddressing, PageAddressing};
+use crate::{LiveComponent, NotificationRenderer, TopicAuthorizer};
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+impl RuntimeInner {
+    pub(super) fn max_store_bytes(&self) -> usize {
+        self.host_limits
+            .lock()
+            .expect("Livecell host limits")
+            .max_store_bytes
+    }
+
+    pub(super) fn max_pending_uploads(&self) -> usize {
+        self.host_limits
+            .lock()
+            .expect("Livecell host limits")
+            .max_pending_uploads
+    }
+
+    /// page 与 session token 统一经注入的归址铸造；默认 LocalAddressing 产出与
+    /// opaque_token() 相同的 32 hex，宿主注入后决定是否内嵌 Pinned tag。
+    pub(super) fn mint_token(&self) -> Result<String, AddressError> {
+        self.addressing.lock().expect("Livecell addressing").mint()
+    }
+
+    pub(super) fn mint_page_token(&self) -> Result<String, MountError> {
+        self.mint_token().map_err(|error| match error {
+            AddressError::Entropy => MountError::Entropy,
+            AddressError::Unavailable => MountError::Addressing,
+        })
+    }
+
+    pub(super) fn prewarmed_keys(&self) -> Option<Arc<HashSet<String>>> {
+        self.prewarmed_assets
+            .lock()
+            .expect("Livecell prewarmed assets")
+            .clone()
+    }
+}
+
+impl LivecellRuntime {
+    pub fn try_new(config: super::LivecellLimits) -> Result<Self, String> {
+        config.validate()?;
+        Ok(Self::from_validated_config(config))
+    }
+
+    pub(super) fn from_validated_config(config: super::LivecellLimits) -> Self {
+        Self {
+            inner: Arc::new(RuntimeInner {
+                host_limits: Mutex::new(super::page_render::HostLimits::from_config(&config)),
+                config,
+                accepting: AtomicBool::new(true),
+                recovery: AtomicBool::new(false),
+                addressing: Mutex::new(Arc::new(LocalAddressing)),
+                cluster_relay: Mutex::new(None),
+                navigation_authorizer: Mutex::new(None),
+                prewarmed_assets: Mutex::new(None),
+                routes: Mutex::new(RouteRegistry::default()),
+                pages: Mutex::new(HashMap::new()),
+                sessions: Mutex::new(HashMap::new()),
+                pending_uploads: Mutex::new(upload::PendingUploads::default()),
+                notification_renderer: Mutex::new(NotificationRenderer::default()),
+                topic_authorizer: Mutex::new(TopicAuthorizer::default()),
+                upload_handler: Mutex::new(None),
+                assets: Mutex::new(crate::Assets::default()),
+                retired: Mutex::new(std::collections::VecDeque::new()),
+                remounts: Mutex::new(std::collections::VecDeque::new()),
+            }),
+        }
+    }
+
+    pub fn page<C, F>(&self, path: impl Into<String>, factory: F) -> Result<(), MountError>
+    where
+        C: LiveComponent,
+        F: Fn() -> C + Send + Sync + 'static,
+    {
+        let path = path.into();
+        let mut routes = self.inner.routes.lock().expect("Livecell route registry");
+        routes.insert(path, Arc::new(move || Box::new(factory())))
+    }
+
+    pub fn paths(&self) -> Vec<String> {
+        self.inner
+            .routes
+            .lock()
+            .expect("Livecell route registry")
+            .paths()
+    }
+
+    pub fn sweep_interval(&self) -> std::time::Duration {
+        self.inner.config.sweep_interval
+    }
+
+    /// 打开或关闭恢复能力（store 快照、restore 标记与 Remount）。宿主在启动期
+    /// 依据 `livecell.recovery` 配置与 `is_clustered()` 判定后调用一次。
+    pub fn recovery(&self, enabled: bool) {
+        self.inner.recovery.store(enabled, Ordering::Release);
+    }
+
+    /// 注入宿主配置里的运行期限额。`livecell.recovery.max_store_bytes` 与
+    /// `livecell.forward.max_pending_uploads` 只有 start 期才解析得出，不经这里
+    /// 注入就永远停在构造期默认值上。
+    pub fn host_limits(&self, max_store_bytes: usize, max_pending_uploads: usize) {
+        let mut limits = self.inner.host_limits.lock().expect("Livecell host limits");
+        limits.max_store_bytes = max_store_bytes;
+        limits.max_pending_uploads = max_pending_uploads;
+    }
+
+    /// 注入宿主归址策略：page 与 session token 的字节从此由宿主决定（集群模式下
+    /// 内嵌 Pinned tag）。未注入时使用 LocalAddressing，token 与今天逐字节相同。
+    pub fn addressing(&self, addressing: Arc<dyn PageAddressing>) {
+        *self.inner.addressing.lock().expect("Livecell addressing") = addressing;
+    }
+
+    /// 注入集群扇出回调：服务端主动投递完成后经它把 effect 连同 assets 交给宿主
+    /// 跨节点转发。未注入时引擎不做任何跨节点动作。
+    pub fn cluster_relay(&self, relay: ClusterRelay) {
+        *self
+            .inner
+            .cluster_relay
+            .lock()
+            .expect("Livecell cluster relay") = Some(relay);
+    }
+
+    /// 注入目标路径裁决：navigate 与 remount 的目标路径不经 HTTP router，宿主用它
+    /// 按同一套规则复核。未注入时两条路径维持既有行为。
+    pub fn navigation_authorizer(&self, authorizer: Arc<dyn super::NavigationAuthorizer>) {
+        *self
+            .inner
+            .navigation_authorizer
+            .lock()
+            .expect("Livecell navigation authorizer") = Some(authorizer);
+    }
+
+    /// 宿主把 store 快照上限一并发给浏览器，重挂的表单态截断才按真实配置而不是硬编码常量。
+    pub fn max_store_bytes(&self) -> usize {
+        self.inner.max_store_bytes()
+    }
+
+    pub fn notification_renderer(&self, renderer: NotificationRenderer) {
+        *self
+            .inner
+            .notification_renderer
+            .lock()
+            .expect("Livecell notification renderer") = renderer;
+    }
+
+    pub fn topic_authorizer(&self, authorizer: TopicAuthorizer) {
+        *self
+            .inner
+            .topic_authorizer
+            .lock()
+            .expect("Livecell topic authorizer") = authorizer;
+    }
+
+    pub fn upload_handler(&self, handler: crate::UploadHandler) {
+        *self
+            .inner
+            .upload_handler
+            .lock()
+            .expect("Livecell upload handler") = Some(handler);
+    }
+
+    pub fn asset(&self, logical_path: &str) -> Option<&'static str> {
+        self.inner
+            .assets
+            .lock()
+            .expect("Livecell asset registry")
+            .file(logical_path)
+    }
+}

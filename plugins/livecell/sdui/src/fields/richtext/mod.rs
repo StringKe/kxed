@@ -1,0 +1,118 @@
+//! 富文本字段。编辑能力来自 Trix，服务端只声明工具栏、DOM 契约与值的去处：
+//! `.kxed-rich-text-editor` 容器包住承载值的 hidden input、`<trix-toolbar>` 与
+//! `<trix-editor>`，Trix 从 hidden input 读初值，也把每次变更写回它的 value。
+
+mod control;
+mod tool;
+mod toolbar;
+
+#[cfg(test)]
+mod tests;
+
+pub use tool::{RichTextTool, RichTextToolGroup};
+
+use crate::schema::{
+    field::{Field, FieldChrome},
+    field_api::field_builders,
+    Closure, ClosureCtx, ElementKind, IntoClosure,
+};
+use crate::{Assets, Html, HtmlDiv, ToHtml};
+
+/// 富文本字段，对齐 FilamentPHP 的 RichEditor。安全边界：Trix 产出的 HTML 来自浏览器，
+/// 是不可信输入；本字段只把它写进 hidden input 的 `value` 属性并按属性规则转义，
+/// 不提供把它当 trusted HTML 渲染回页面的方法，直接回写就是存储型 XSS。
+pub struct RichText {
+    pub(super) field: Field,
+    value: Closure<String>,
+    tools: Vec<RichTextTool>,
+    link_label: Closure<String>,
+    unlink_label: Closure<String>,
+    url_label: Closure<String>,
+    url_placeholder: Closure<String>,
+}
+
+impl RichText {
+    pub fn make(name: impl IntoClosure<String>) -> Self {
+        let mut field = Field::new(name, ElementKind::RICH_TEXT);
+        field.assets = Assets::default()
+            .styles([crate::style!(file: "assets/richtext.css")])
+            .scripts([crate::script!(file: "assets/vendor/trix.umd.min.js")]);
+        Self {
+            field,
+            value: Closure::value(String::new()),
+            tools: RichTextTool::DEFAULT.to_vec(),
+            link_label: Closure::value("Link".to_string()),
+            unlink_label: Closure::value("Unlink".to_string()),
+            url_label: Closure::value("URL".to_string()),
+            url_placeholder: Closure::value("https://".to_string()),
+        }
+    }
+
+    /// 编辑区初值。它按不可信输入对待：只进 hidden input 的 `value` 属性并转义，
+    /// 因此把用户上次提交的内容原样传回来不会在页面上变成可执行标记。
+    pub fn value(mut self, value: impl IntoClosure<String>) -> Self {
+        self.value = value.into_closure();
+        self
+    }
+
+    /// 工具栏按钮集合，顺序即渲染顺序。传空切片得到一条没有按钮的工具栏，
+    /// 键盘快捷键仍由 Trix 自己处理，只是没有可点的入口。
+    pub fn toolbar(mut self, tools: &[RichTextTool]) -> Self {
+        self.tools = tools.to_vec();
+        self
+    }
+
+    /// 链接对话框的确认按钮文案。
+    pub fn link_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.link_label = label.into_closure();
+        self
+    }
+
+    /// 链接对话框的取消链接按钮文案。
+    pub fn unlink_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.unlink_label = label.into_closure();
+        self
+    }
+
+    /// 链接对话框输入框的无障碍名称。
+    pub fn url_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.url_label = label.into_closure();
+        self
+    }
+
+    /// 链接对话框输入框的 placeholder。
+    pub fn url_placeholder(mut self, placeholder: impl IntoClosure<String>) -> Self {
+        self.url_placeholder = placeholder.into_closure();
+        self
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_with_context(&ClosureCtx::empty())
+    }
+
+    pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
+        let (prepared, value) = self.field.bind(&self.value, context);
+        let ctx = prepared.ctx();
+        let ids = control::Ids::new(&prepared.name);
+        let toolbar = toolbar::Toolbar {
+            id: &ids.toolbar,
+            tools: &self.tools,
+            disabled: self.field.disabled.get(&ctx),
+            link_label: self.link_label.get(&ctx),
+            unlink_label: self.unlink_label.get(&ctx),
+            url_label: self.url_label.get(&ctx),
+            url_placeholder: self.url_placeholder.get(&ctx),
+        };
+        let control = HtmlDiv::new()
+            .class(ElementKind::RICH_TEXT_EDITOR.default_classes())
+            .data("livecell-key", format!("rich-text:{}", prepared.name))
+            .attr("x-on:trix-change", control::SYNC_ON_CHANGE)
+            .child(control::value_input(&prepared, &ids, &value))
+            .child(toolbar::render(&toolbar))
+            .child(control::editor(&prepared, &ctx, &ids))
+            .to_html();
+        prepared.wrap(control, FieldChrome::Group, None)
+    }
+}
+
+field_builders!(RichText);

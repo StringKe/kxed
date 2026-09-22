@@ -1,0 +1,150 @@
+//! Wizard：分步表单。`$field.next` / `$field.prev` / `$field.select` 由 runtime 直接消费，
+//! 组件拦不到点击，步骤校验因此改在渲染时把当前步夹回来：store 的目标步越过未通过校验的步
+//! 时向导停在那一步并显示错误，改好之后下一次渲染自动前进，按 Back 则取消这次前进。
+
+mod render;
+mod step;
+
+pub use step::Step;
+
+use super::span::{layouts_style, span_declarations, style_attribute, token};
+use crate::schema::{
+    field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
+};
+use crate::{Assets, Html, HtmlDiv, ToHtml};
+
+pub struct Wizard {
+    name: Closure<String>,
+    steps: Vec<Step>,
+    active: Closure<usize>,
+    skippable: Closure<bool>,
+    next_label: Closure<String>,
+    previous_label: Closure<String>,
+    span: ColumnSpan,
+    assets: Assets,
+}
+
+/// 一次渲染里已经定下来的步进状态，供 `render` 子 module 的各段共用。
+pub(super) struct Progress {
+    pub active: usize,
+    pub last: usize,
+    /// 拦下这次前进的文案。它非空就等于用户按过 Next 而当前步没通过，空集合时不渲染提示，
+    /// 刚打开的向导因此不会先甩出一串「不能为空」。
+    pub messages: Vec<String>,
+}
+
+impl Wizard {
+    pub fn make(name: impl IntoClosure<String>) -> Self {
+        Self {
+            name: name.into_closure(),
+            steps: Vec::new(),
+            active: Closure::value(0),
+            skippable: Closure::value(false),
+            next_label: Closure::value("Next".to_string()),
+            previous_label: Closure::value("Back".to_string()),
+            span: ColumnSpan::default(),
+            assets: Assets::default(),
+        }
+    }
+
+    component_asset_builders!(assets);
+    crate::layouts::layout_span_builders!(span);
+
+    pub fn steps(mut self, steps: impl IntoIterator<Item = Step>) -> Self {
+        self.steps.extend(steps);
+        self
+    }
+
+    /// store 里还没有步进记录时停在哪一步。
+    pub fn active(mut self, active: impl IntoClosure<usize>) -> Self {
+        self.active = active.into_closure();
+        self
+    }
+
+    /// 全部步骤都不阻挡前进，等价于给每一步都加 `Step::skippable`。
+    pub fn skippable(self) -> Self {
+        self.skippable_if(true)
+    }
+
+    pub fn skippable_if(mut self, skippable: impl IntoClosure<bool>) -> Self {
+        self.skippable = skippable.into_closure();
+        self
+    }
+
+    pub fn next_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.next_label = label.into_closure();
+        self
+    }
+
+    pub fn previous_label(mut self, label: impl IntoClosure<String>) -> Self {
+        self.previous_label = label.into_closure();
+        self
+    }
+
+    pub fn render(&self) -> Html {
+        self.render_with_context(&ClosureCtx::empty())
+    }
+
+    pub(crate) fn render_with_context(&self, ctx: &ClosureCtx<'_>) -> Html {
+        let name = self.name.get(ctx);
+        let dom = token(&name, "wizard");
+        let progress = self.progress(ctx);
+        let mut wizard = HtmlDiv::new()
+            .class(ElementKind::WIZARD.default_classes())
+            .data("livecell-wizard", &name);
+        if let Some(style) = style_attribute(span_declarations(&self.span, ctx)) {
+            wizard = wizard.attr("style", style);
+        }
+        wizard = wizard
+            .child(self.step_list(ctx, &name, &dom, &progress))
+            .children(self.panels(ctx, &name, &dom, &progress));
+        if !progress.messages.is_empty() {
+            wizard = wizard.child(self.errors(&dom, &progress));
+        }
+        wizard
+            .child(self.actions(ctx, &name, &dom, &progress))
+            .to_html()
+            .style(layouts_style())
+            .with_assets(&self.assets)
+    }
+
+    /// Next 始终可点：runtime 直接消费 `$field.next`，组件拦不到点击，禁用按钮只会把用户
+    /// 卡在一个没有解释的死角。目标步越过未通过校验的步时在这里夹回来并交出那一步的文案。
+    fn progress(&self, ctx: &ClosureCtx<'_>) -> Progress {
+        let last = self.steps.len().saturating_sub(1);
+        let requested = self
+            .stored_step(ctx)
+            .unwrap_or_else(|| self.active.get(ctx))
+            .min(last);
+        let skip_all = self.skippable.get(ctx);
+        let mut active = requested;
+        let mut messages = Vec::new();
+        for index in 0..requested {
+            let found = self.messages_at(index, ctx, skip_all);
+            if found.is_empty() {
+                continue;
+            }
+            active = index;
+            messages = found;
+            break;
+        }
+        Progress {
+            active,
+            last,
+            messages,
+        }
+    }
+
+    fn stored_step(&self, ctx: &ClosureCtx<'_>) -> Option<usize> {
+        ctx.get(&self.name.get(ctx))
+            .and_then(serde_json::Value::as_u64)
+            .map(|value| value as usize)
+    }
+
+    fn messages_at(&self, index: usize, ctx: &ClosureCtx<'_>, skip_all: bool) -> Vec<String> {
+        self.steps
+            .get(index)
+            .map(|step| step.messages(ctx, skip_all))
+            .unwrap_or_default()
+    }
+}

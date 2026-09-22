@@ -45,7 +45,7 @@ wire kind 定义在 `crates/fabric/src/types.rs`，`0..=31` 为框架保留段�
 | `KIND_RESIDENT_CALL` | 26 | Resident call | `kxed-resident` -> HRW owner | `ask`，`Dest::Node` |
 | `KIND_RESIDENT_NOTIFY` | 27 | Resident notify，at-most-once | `kxed-resident` -> HRW owner | `tell_acked`，`Dest::Node` |
 | `KIND_RESIDENT_RELEASE` | 28 | 接管前向前任索取 release 结论，应答带前任 fence 高水位 | `kxed-resident` -> 前任 owner | `ask`，`Dest::Node` |
-| `KIND_PLUGIN_SESSION` | 29 | plugin 拥有的会话流量，当前的占用者是 Livewire page 跨进程消息代理、WebSocket 中继、上传票据与集群扇出 | host 注入的 mesh 实现 -> Pinned owner 或每个具备 `PUBLIC_CONNECTIONS` 的活进程 | `ask` / `tell_segmented`，`Dest::Node` |
+| `KIND_PLUGIN_SESSION` | 29 | plugin 拥有的会话流量，当前的占用者是 Livecell page 跨进程消息代理、WebSocket 中继、上传票据与集群扇出 | host 注入的 mesh 实现 -> Pinned owner 或每个具备 `PUBLIC_CONNECTIONS` 的活进程 | `ask` / `tell_segmented`，`Dest::Node` |
 | `KIND_PLACEMENT_VIEW` | 30 | 放置视图指纹的定向推送，供 `agreement_of` 判定新鲜度 | `kxed-fabric` mesh tick -> 每个成员 | `tell`，`Dest::Node`；在应用 mailbox 前被拦截吸收，drain 期间也回答 |
 | `> 31` | 派生 | `#[dispatch]` 远端执行 | facade -> `least_busy()` 选出的 Task executor | `ask`，`Dest::Node` |
 
@@ -80,7 +80,7 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 保留段不会被回收给用户声明：删除这些编号会让 `kxed_core::kind_of` 的派生结果落进 16 到 24，将来实现跨进程 Task status/result/cancel 与 timer 交接时就是 wire 不兼容改动。
 
-Livewire 在 N>1 下仍是「N>1 只增加执行面」的例外，但例外的形式是透明代理而不是 LB 亲和：page 状态保存在渲染它的进程内存中，`N>1` 或显式开启 `livewire.forward.enabled` 时 page token 前 16 hex 编码 `pinned_tag(NodeId, generation)`。非 owner 节点收到请求后按该 tag 用 `KIND_PLUGIN_SESSION` 向 owner 转发 HTTP 消息、双向中继 WebSocket 帧、申请上传票据并广播 push/broadcast/notify，浏览器不需要 sticky session。owner 退出后接入节点返回 `Effect::Remount` 信号，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [`LIVEWIRE.md`](LIVEWIRE.md) 第 8 节。Pinned 内核（`crates/fabric/src/placement.rs` 的 `pinned_tag` / `pinned_resolve`）按 `(NodeId, generation)` 精确匹配、成员加入零扰动，也不受 `fabric.placement.quorum` 约束，因此放置面 degraded 期间 page 继续可用，而页面内的 Resident 调用返回 `Unavailable`。
+Livecell 在 N>1 下仍是「N>1 只增加执行面」的例外，但例外的形式是透明代理而不是 LB 亲和：page 状态保存在渲染它的进程内存中，`N>1` 或显式开启 `livecell.forward.enabled` 时 page token 前 16 hex 编码 `pinned_tag(NodeId, generation)`。非 owner 节点收到请求后按该 tag 用 `KIND_PLUGIN_SESSION` 向 owner 转发 HTTP 消息、双向中继 WebSocket 帧、申请上传票据并广播 push/broadcast/notify，浏览器不需要 sticky session。owner 退出后接入节点返回 `Effect::Remount` 信号，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [`LIVECELL.md`](LIVECELL.md) 第 8 节。Pinned 内核（`crates/fabric/src/placement.rs` 的 `pinned_tag` / `pinned_resolve`）按 `(NodeId, generation)` 精确匹配、成员加入零扰动，也不受 `fabric.placement.quorum` 约束，因此放置面 degraded 期间 page 继续可用，而页面内的 Resident 调用返回 `Unavailable`。
 
 ## 成员面与放置视图
 
@@ -98,7 +98,7 @@ Livewire 在 N>1 下仍是「N>1 只增加执行面」的例外，但例外的�
 
 `resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。`placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。
 
-放置有两套内核：可以从业务存储重建的实体用 HRW（Resident 与 Cron owner，`hrw_winner`），加入节点只把约 `1/N` 的 key 移交给新节点；不可重建的实体用 Pinned（Livewire page），只做精确查找、从不重新打分。
+放置有两套内核：可以从业务存储重建的实体用 HRW（Resident 与 Cron owner，`hrw_winner`），加入节点只把约 `1/N` 的 key 移交给新节点；不可重建的实体用 Pinned（Livecell page），只做精确查找、从不重新打分。
 
 配置 `fabric.psk` 后，上表每个被 Fabric 解析的 kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC。MAC 缺失或不符时该 kv 按「缺失」处理，`fabric_addr` 因此验不过的成员既进不了 membership 投影，也不计入 `observed_nodes`，并累加 `kxed_fabric_gossip_auth_reject_total`。未配置 PSK 时 kv 原样发布，任何能发 gossip 报文的进程都能进入投影。
 

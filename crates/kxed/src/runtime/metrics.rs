@@ -34,7 +34,7 @@ impl Runtime {
                 .map(|service| service.render_metrics())
                 .unwrap_or_else(crate::ResidentService::idle_metrics),
         );
-        self.render_livewire_metrics(&mut output);
+        self.render_livecell_metrics(&mut output);
         crate::render_dispatch_metrics(&mut output);
         self.connection_push_rejects
             .render(&mut output, "kxed_connection_push_reject_total");
@@ -126,23 +126,23 @@ impl Runtime {
         output
     }
 
-    #[cfg(not(feature = "livewire"))]
-    fn render_livewire_metrics(&self, _output: &mut String) {}
+    #[cfg(not(feature = "livecell"))]
+    fn render_livecell_metrics(&self, _output: &mut String) {}
 
-    #[cfg(feature = "livewire")]
-    fn render_livewire_metrics(&self, output: &mut String) {
+    #[cfg(feature = "livecell")]
+    fn render_livecell_metrics(&self, output: &mut String) {
         if !output.ends_with('\n') {
             output.push('\n');
         }
         let forward = self
             .plugin_state
-            .get::<crate::plugins::livewire::LivewireForward>();
+            .get::<crate::plugins::livecell::LivecellForward>();
         match forward {
             Some(forward) => {
                 output.push_str(&forward.render_metrics());
             }
             None => {
-                output.push_str(&crate::plugins::livewire::idle_metrics());
+                output.push_str(&crate::plugins::livecell::idle_metrics());
             }
         }
     }

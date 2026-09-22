@@ -4,7 +4,7 @@ Plugin 是 kxed 唯一的扩展点。一个 Plugin 拥有自己的 typed state�
 
 第三方 Plugin 只依赖 `kxed-core`。它不需要把 `kxed` facade 加进依赖图，也能在 facade 的 `App` 和自建 composition root 里同样工作。
 
-本文是 Plugin 作者的完整合同。放置、Fabric、Task 与 Livewire 的语义分别见 [`RESIDENT.md`](RESIDENT.md)、[`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md)、[`SPEC.md`](SPEC.md) 与 [`LIVEWIRE.md`](LIVEWIRE.md)。
+本文是 Plugin 作者的完整合同。放置、Fabric、Task 与 Livecell 的语义分别见 [`RESIDENT.md`](RESIDENT.md)、[`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md)、[`SPEC.md`](SPEC.md) 与 [`LIVECELL.md`](LIVECELL.md)。
 
 ## 1. 五分钟跑通一个 Plugin
 

@@ -1,0 +1,170 @@
+//! SPI 的脚本化实现与探针。plugin 只认识 `LivecellMesh`，因此没有 Fabric 也没有
+//! facade 时同样能跑完 build -> start -> shutdown，测试据此把「host 报告了什么」
+//! 与「plugin 据此做了什么」逐条对上。
+
+use bytes::Bytes;
+use kxed_core::plugin::{
+    Plugin, PluginBuild, PluginDependencies, PluginFuture, PluginResult, PluginShutdown,
+    PluginStart,
+};
+use kxed_core::Reject;
+use kxed_plugin_livecell::mesh::{
+    InstalledLivecellMesh, LivecellMesh, MeshAskError, MeshAskFuture, OwnerId, PinnedTag,
+};
+use kxed_plugin_livecell::{
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
+    RenderContext,
+};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::sync::watch;
+
+/// 注入进程的 incarnation 标签。它出现在 page token 前缀里，就证明铸造用的是
+/// host 的答案而不是任何进程内默认值。
+pub const PINNED_TAG: PinnedTag = [0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18];
+
+const LOCAL_OWNER: OwnerId = OwnerId::new(7);
+
+pub struct ScriptedMesh {
+    clustered: bool,
+    public: bool,
+    membership: watch::Sender<u64>,
+}
+
+impl ScriptedMesh {
+    pub fn clustered() -> Self {
+        Self {
+            clustered: true,
+            public: true,
+            membership: watch::channel(1).0,
+        }
+    }
+
+    pub fn single_process() -> Self {
+        Self {
+            clustered: false,
+            public: true,
+            membership: watch::channel(1).0,
+        }
+    }
+
+    pub fn without_public_connections(mut self) -> Self {
+        self.public = false;
+        self
+    }
+
+    pub fn installed(self) -> InstalledLivecellMesh {
+        InstalledLivecellMesh::new(Arc::new(self))
+    }
+}
+
+impl LivecellMesh for ScriptedMesh {
+    fn local_owner(&self) -> OwnerId {
+        LOCAL_OWNER
+    }
+
+    fn local_pinned_tag(&self) -> PinnedTag {
+        PINNED_TAG
+    }
+
+    fn live_owners(&self) -> Vec<OwnerId> {
+        vec![LOCAL_OWNER]
+    }
+
+    fn live_owner_tags(&self) -> Vec<(PinnedTag, OwnerId)> {
+        vec![(PINNED_TAG, LOCAL_OWNER)]
+    }
+
+    fn subscribe_membership(&self) -> watch::Receiver<u64> {
+        self.membership.subscribe()
+    }
+
+    fn cluster_configured(&self) -> bool {
+        self.clustered
+    }
+
+    fn cluster_observed(&self) -> bool {
+        self.clustered
+    }
+
+    fn accepts_public_connections(&self) -> bool {
+        self.public
+    }
+
+    fn tell(&self, _target: OwnerId, _header: Bytes, _payload: Bytes) -> Result<(), Reject> {
+        Err(Reject::NoRoute)
+    }
+
+    fn ask(
+        &self,
+        _target: OwnerId,
+        _header: Bytes,
+        _payload: Bytes,
+        _timeout: Duration,
+    ) -> MeshAskFuture {
+        Box::pin(async { Err(MeshAskError::NoRoute) })
+    }
+}
+
+struct ProbePage;
+
+impl LiveComponent for ProbePage {
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn render(&self, _context: RenderContext<'_>) -> Html {
+        Html::text("mesh-spi-probe")
+    }
+}
+
+pub fn plugin() -> LivecellPlugin {
+    LivecellPlugin::new()
+        .page("/probe", || ProbePage)
+        .expect("register the probe page")
+}
+
+pub type Timeline = Arc<Mutex<Vec<&'static str>>>;
+
+/// 只记录自己走到过哪个阶段的邻居 plugin。rollback 的证据是这条时间线，
+/// 不是任何进程内部状态。
+pub struct Neighbour(pub Timeline);
+
+impl Plugin for Neighbour {
+    fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
+        self.0.lock().expect("timeline").push("neighbour.build");
+        Ok(())
+    }
+
+    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            self.0.lock().expect("timeline").push("neighbour.start");
+            Ok(())
+        })
+    }
+
+    fn shutdown<'a>(&'a mut self, _ctx: PluginShutdown) -> PluginFuture<'a> {
+        Box::pin(async move {
+            self.0.lock().expect("timeline").push("neighbour.shutdown");
+            Ok(())
+        })
+    }
+}
+
+/// 排在 Livecell 之后并在 start 期失败的 plugin：用来触发一次真实 rollback，
+/// 让 Livecell 已经完成的 start 必须被回收。
+pub struct FailAfterLivecell;
+
+impl Plugin for FailAfterLivecell {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.after::<LivecellPlugin>();
+    }
+
+    fn start<'a>(&'a mut self, _ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async { Err("scripted start failure".into()) })
+    }
+}

@@ -24,13 +24,13 @@ cargo xtask code-shape
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field -p kxed-example-livewire-foundation
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
-cargo xtask livewire-cluster-smoke
+cargo xtask livecell-cluster-smoke
 cargo xtask task-cluster-smoke
 cargo xtask package
-cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
+cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```

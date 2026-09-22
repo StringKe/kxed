@@ -18,34 +18,34 @@ fn cache_is_constructible_through_the_facade() {
     let _app = kxed::App::new().plugin(kxed::plugins::cache::CachePlugin::new());
 }
 
-#[cfg(feature = "livewire")]
+#[cfg(feature = "livecell")]
 #[test]
-fn livewire_is_constructible_through_the_facade() {
-    let plugin = kxed::plugins::livewire::LivewirePlugin::new()
+fn livecell_is_constructible_through_the_facade() {
+    let plugin = kxed::plugins::livecell::LivecellPlugin::new()
         .page("/counter", Counter::default)
-        .expect("register Livewire page");
+        .expect("register Livecell page");
     let _app = kxed::App::new().plugin(plugin);
 }
 
-#[cfg(feature = "livewire")]
+#[cfg(feature = "livecell")]
 #[derive(Default)]
 struct Counter;
 
-#[cfg(feature = "livewire")]
-impl kxed::plugins::livewire::LiveComponent for Counter {
+#[cfg(feature = "livecell")]
+impl kxed::plugins::livecell::LiveComponent for Counter {
     fn event<'a>(
         &'a mut self,
-        _event: kxed::plugins::livewire::ComponentEvent,
-        _context: &'a mut kxed::plugins::livewire::EventContext<'_>,
-    ) -> kxed::plugins::livewire::ComponentFuture<'a> {
+        _event: kxed::plugins::livecell::ComponentEvent,
+        _context: &'a mut kxed::plugins::livecell::EventContext<'_>,
+    ) -> kxed::plugins::livecell::ComponentFuture<'a> {
         Box::pin(async { Ok(()) })
     }
 
     fn render(
         &self,
-        _context: kxed::plugins::livewire::RenderContext<'_>,
-    ) -> kxed::plugins::livewire::Html {
-        kxed::plugins::livewire::Html::trusted("<div>counter</div>")
+        _context: kxed::plugins::livecell::RenderContext<'_>,
+    ) -> kxed::plugins::livecell::Html {
+        kxed::plugins::livecell::Html::trusted("<div>counter</div>")
     }
 }
 

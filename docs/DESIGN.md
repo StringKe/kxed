@@ -43,7 +43,7 @@ explicit cross-process operation -> private Fabric
 
 所有 product crate 都是可独立依赖的 package。普通 examples 可以选择 `kxed` 简化 manifest；`plugin-stack` 和 package consumer 还证明应用能直接组合官方 plugin，第三方 plugin 只依赖 `kxed-core` 即可实现 contract。顶层 `benchmark/` 直接链接所测能力 crate，属于根 workspace 并共享根 `Cargo.lock`。
 
-官方 `kxed-plugin-*` package 与 SDUI framework 的 `kxed-livewire`、`kxed-livewire-sdui` 都在 `plugins/` 下，不在上表的框架内核里。它们只前向依赖 `kxed-core`、成熟生态库和其他官方 plugin，绝不反向依赖 `kxed` 或 `kxed-fabric`；`kxed-livewire` 与 `kxed-livewire-sdui` 连 `kxed-core` 都不依赖，接进 kxed 进程由官方 integration plugin `kxed-plugin-livewire` 负责。
+官方 `kxed-plugin-*` package 与 SDUI framework 的 `kxed-livecell`、`kxed-livecell-sdui` 都在 `plugins/` 下，不在上表的框架内核里。它们只前向依赖 `kxed-core`、成熟生态库和其他官方 plugin，绝不反向依赖 `kxed` 或 `kxed-fabric`；`kxed-livecell` 与 `kxed-livecell-sdui` 连 `kxed-core` 都不依赖，接进 kxed 进程由官方 integration plugin `kxed-plugin-livecell` 负责。
 
 完整目录所有权见 [`LAYOUT.md`](LAYOUT.md)。
 
@@ -783,9 +783,9 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | Event/UDP | `kxed_event_drop_total`、`kxed_event_inflight_bytes`、`kxed_event_admission_reject_total{scope}`、`kxed_event_decode_reject_total`、`kxed_event_panic_total`、`kxed_event_wire_reject_total`、`kxed_event_version_mismatch_total{identity}`、`kxed_udp_drop_total` |
 | Resident | `kxed_resident_active`、`kxed_resident_instances_limit`、`kxed_resident_activate_total{outcome}`、`kxed_resident_activate_reject_total{reason}`、`kxed_resident_deactivate_total{reason}`、`kxed_resident_deactivate_forced_total`、`kxed_resident_deactivate_panic_total`、`kxed_resident_call_total{outcome}`、`kxed_resident_call_retried_total`、`kxed_resident_call_from_event_total`、`kxed_resident_mailbox_reject_total{reason}`、`kxed_resident_mailbox_dropped_total`、`kxed_resident_notify_forwarded_total`、`kxed_resident_notify_dropped_total{reason}`、`kxed_resident_superseded_total`、`kxed_resident_redirect_total`、`kxed_resident_release_total{outcome}`、`kxed_resident_tick_total`、`kxed_resident_tick_error_total` |
 | Placement | `kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded`、`kxed_placement_degraded_reason{reason}`、`kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required`、`kxed_placement_lease_expired_total`、`kxed_placement_lease_teardown_total`、`kxed_placement_left_at_evicted_total`、`kxed_placement_fence_skew_total`、`kxed_placement_fence_skew_max_seconds`、`kxed_placement_primed`、`kxed_placement_unstable_identity`、`kxed_placement_readiness`、`kxed_placement_claim_total{outcome}` |
-| Livewire | `kxed_livewire_locate_total{result}`、`kxed_livewire_forward_total{op,outcome}`、`kxed_livewire_forward_micros_total{op}`、`kxed_livewire_forward_inflight_rejected_total`、`kxed_livewire_forward_rate_rejected_total`、`kxed_livewire_relay_total{target,outcome}`、`kxed_livewire_relay_asset_dropped_total`、`kxed_livewire_remount_total{outcome}`、`kxed_livewire_stream_active`、`kxed_livewire_stream_bytes_total`、`kxed_livewire_stream_rejected_total` |
+| Livecell | `kxed_livecell_locate_total{result}`、`kxed_livecell_forward_total{op,outcome}`、`kxed_livecell_forward_micros_total{op}`、`kxed_livecell_forward_inflight_rejected_total`、`kxed_livecell_forward_rate_rejected_total`、`kxed_livecell_relay_total{target,outcome}`、`kxed_livecell_relay_asset_dropped_total`、`kxed_livecell_remount_total{outcome}`、`kxed_livecell_stream_active`、`kxed_livecell_stream_bytes_total`、`kxed_livecell_stream_rejected_total` |
 
-Livewire 一行只在启用 `livewire` feature 时出现，其余 family 在所有 capability preset 上稳定存在。三个 `kxed_livewire_stream_*` 由 `LivewireForward` 的 stream stage 输出，`livewire.forward.enabled` 关闭时该进程只渲染前八个 family。
+Livecell 一行只在启用 `livecell` feature 时出现，其余 family 在所有 capability preset 上稳定存在。三个 `kxed_livecell_stream_*` 由 `LivecellForward` 的 stream stage 输出，`livecell.forward.enabled` 关闭时该进程只渲染前八个 family。
 
 `kxed_*` family 全部由固定 renderer 手写产出，不经过 `metrics` registry。facade 在 runtime 组装时安装进程级 Prometheus recorder，应用用 `metrics` re-export 打的点无需额外配置就出现在 `/metrics`。recorder 不带 HTTP listener，只提供渲染 handle；`metrics::set_global_recorder` 进程内只能成功一次，因此 handle 在首次组装时缓存，`APP_SLOT` 顺序运行的后续 App 复用同一个 recorder，应用计数跨 App 连续累积。应用自行安装了 global recorder 时 facade 不抢占，记一条 warn 并把应用埋点留给应用自己的 exporter 渲染。
 
@@ -793,7 +793,7 @@ Livewire 一行只在启用 `livewire` feature 时出现，其余 family 在所�
 
 核心 metric family 在所有 capability preset 上稳定存在。`TaskPlugin` 始终安装；execution 或 scheduling admission 关闭时对应 `kxed_task_*` gauge/counter仍以0输出。固定schema避免scrape、recording rule和dashboard因部署preset改变；0不表示某项admission已开启。
 
-标准规则文件 [`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 共二十二条告警：ready=0、成员下降、session 不一致、`kxed_fabric_over_capacity == 1`、静默 session 回收、dial 失败、1 分钟 Busy 比 >0.1、inbound drop、Presence 收敛期扇出、task panic、Livewire 转发失败率、`kxed_fabric_foreign_settle_total` 增长、`kxed_fabric_gossip_auth_reject_total` 大于 0、`kxed_fabric_placement_quorum_undersized == 1`、`kxed_placement_readiness == 0`、`kxed_placement_degraded_reason == 1`（reason 直接进告警标签）、`kxed_placement_primed == 0`、`kxed_placement_fence_skew_total` 增长、Resident 调用重试比 >0.2、接管握手背压比 >0.1、Resident tick 失败比 >0.05 和越过滚动升级窗口仍在增长的 `kxed_event_version_mismatch_total`。每个 target 必须保留唯一 instance；split 必须抓取 public 和 background workload，而不是只抓 public Service。
+标准规则文件 [`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 共二十二条告警：ready=0、成员下降、session 不一致、`kxed_fabric_over_capacity == 1`、静默 session 回收、dial 失败、1 分钟 Busy 比 >0.1、inbound drop、Presence 收敛期扇出、task panic、Livecell 转发失败率、`kxed_fabric_foreign_settle_total` 增长、`kxed_fabric_gossip_auth_reject_total` 大于 0、`kxed_fabric_placement_quorum_undersized == 1`、`kxed_placement_readiness == 0`、`kxed_placement_degraded_reason == 1`（reason 直接进告警标签）、`kxed_placement_primed == 0`、`kxed_placement_fence_skew_total` 增长、Resident 调用重试比 >0.2、接管握手背压比 >0.1、Resident tick 失败比 >0.05 和越过滚动升级窗口仍在增长的 `kxed_event_version_mismatch_total`。每个 target 必须保留唯一 instance；split 必须抓取 public 和 background workload，而不是只抓 public Service。
 
 ### 18.3 Logging
 
@@ -908,13 +908,13 @@ cargo xtask code-shape
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field -p kxed-example-livewire-foundation
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
-cargo xtask livewire-cluster-smoke
+cargo xtask livecell-cluster-smoke
 cargo xtask task-cluster-smoke
 cargo xtask package
-cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
+cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 ```
 
 `cargo xtask gate` 是这条序列的单命令入口。它按同一顺序执行 18 步（另含 22.3 节的 `deploy/compose/validate.sh` 与 `tests/deploy/static.sh`），首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时；`--from <step>` 从失败那一步续跑，`--only <step>` 只跑一步，`--list` 打印全部步骤名。

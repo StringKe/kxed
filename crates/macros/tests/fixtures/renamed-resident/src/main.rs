@@ -65,7 +65,7 @@ async fn main() {
         <Room as Resident>::TICK_INTERVAL,
         std::time::Duration::from_secs(5)
     );
-    assert!(<Room as Resident>::KIND > 31);
+    const { assert!(<Room as Resident>::KIND > 31) };
     // KIND 只从 NAMESPACE 派生，且与 #[task] 的派生同源：同一字符串落在同一个哈希值上，
     // 与声明所在的 module path 无关。
     assert_eq!(
@@ -80,5 +80,8 @@ async fn main() {
     let registered = resident_runtime::__inventory::iter::<ResidentDecl>
         .into_iter()
         .any(|decl| decl.kind == <Room as Resident>::KIND && decl.namespace == "chat.room");
-    assert!(registered, "ResidentDecl must be submitted to the inventory registry");
+    assert!(
+        registered,
+        "ResidentDecl must be submitted to the inventory registry"
+    );
 }

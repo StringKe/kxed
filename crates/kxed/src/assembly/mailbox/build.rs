@@ -28,35 +28,35 @@ pub(crate) fn build_mailbox_router(view: &RuntimeViewState) -> PluginResult<Arc<
     register_dispatch_routes(&mut router, &mailbox)?;
     register_task_routes(&mut router, view)?;
     register_resident_routes(&mut router, view)?;
-    register_livewire_routes(&mut router, view)?;
+    register_livecell_routes(&mut router, view)?;
     Ok(Arc::new(router))
 }
 
-/// 会话 kind 只在 LivewirePlugin 以 forward 开启启动时注册；N=1 没有 inbound，
+/// 会话 kind 只在 LivecellPlugin 以 forward 开启启动时注册；N=1 没有 inbound，
 /// 这张 parts 表保持为空，集群内不会出现指向它的路由。ask 与 tell 各注册
 /// 一次：ask 服务 owner 侧的转发请求，tell 服务 keepalive 与推送泵回推帧。
-fn register_livewire_routes(router: &mut MailboxRouter, view: &RuntimeViewState) -> PluginResult {
-    #[cfg(feature = "livewire")]
+fn register_livecell_routes(router: &mut MailboxRouter, view: &RuntimeViewState) -> PluginResult {
+    #[cfg(feature = "livecell")]
     {
-        use super::super::livewire_mesh::{mesh_inbound, reply_parts, SESSION_KIND};
+        use super::super::livecell_mesh::{mesh_inbound, reply_parts, SESSION_KIND};
 
         let Some(inbound) = view
             .runtime
             .plugin_state
-            .get::<crate::plugins::livewire::LivewireInbound>()
+            .get::<crate::plugins::livecell::LivecellInbound>()
         else {
             return Ok(());
         };
         let Some(forward) = view
             .runtime
             .plugin_state
-            .get::<crate::plugins::livewire::LivewireForward>()
+            .get::<crate::plugins::livecell::LivecellForward>()
         else {
             return Ok(());
         };
         router.register_ask_parts(
             SESSION_KIND,
-            crate::plugins::livewire::LivewireInbound::owner_id(),
+            crate::plugins::livecell::LivecellInbound::owner_id(),
             move |parts| {
                 let future = inbound.clone().on_ask_parts(mesh_inbound(parts));
                 Box::pin(async move { reply_parts(future.await) })
@@ -64,11 +64,11 @@ fn register_livewire_routes(router: &mut MailboxRouter, view: &RuntimeViewState)
         )?;
         router.register_tell_parts(
             SESSION_KIND,
-            crate::plugins::livewire::LivewireInbound::owner_id(),
+            crate::plugins::livecell::LivecellInbound::owner_id(),
             move |parts| forward.clone().on_socket_tell(mesh_inbound(parts)),
         )
     }
-    #[cfg(not(feature = "livewire"))]
+    #[cfg(not(feature = "livecell"))]
     {
         let _ = (router, view);
         Ok(())

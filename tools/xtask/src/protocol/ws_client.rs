@@ -1,4 +1,4 @@
-//! protocol smoke 与 livewire cluster smoke 共用的阻塞 WebSocket 客户端。握手、掩码、
+//! protocol smoke 与 livecell cluster smoke 共用的阻塞 WebSocket 客户端。握手、掩码、
 //! 分片重组与 ping/pong 应答由 tungstenite 负责，这里只保留 smoke 需要的超时与容量上限。
 
 use anyhow::{bail, Context, Result};

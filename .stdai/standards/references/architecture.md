@@ -80,4 +80,4 @@ Task 不是持久队列。需要持久接纳、retry 或故障恢复时，业务
 
 ## 合同文档
 
-`docs/GUIDE.md` 从空目录到五种能力的教程，`docs/SPEC.md` 行为与完成面，`docs/DESIGN.md` 内核与协议设计，`docs/MODEL.md` 开发者心智模型，`docs/LAYOUT.md` 所有权与依赖方向，`docs/BENCH.md` 容量预算与证据，`docs/FABRIC-TRANSPORT.md` 传输边界，`docs/RESIDENT.md` 有状态实体放置与接管，`docs/LIVEWIRE.md` UI 底座，`docs/LIVEWIRE-COMPONENT.md` 自定义 sdui 组件，`docs/PLUGIN.md` 第三方 plugin 编写，`docs/REFERENCES.md` 外部引用清单，`SECURITY.md` 安全边界。
+`docs/GUIDE.md` 从空目录到五种能力的教程，`docs/SPEC.md` 行为与完成面，`docs/DESIGN.md` 内核与协议设计，`docs/MODEL.md` 开发者心智模型，`docs/LAYOUT.md` 所有权与依赖方向，`docs/BENCH.md` 容量预算与证据，`docs/FABRIC-TRANSPORT.md` 传输边界，`docs/RESIDENT.md` 有状态实体放置与接管，`docs/LIVECELL.md` UI 底座，`docs/LIVECELL-COMPONENT.md` 自定义 sdui 组件，`docs/PLUGIN.md` 第三方 plugin 编写，`docs/REFERENCES.md` 外部引用清单，`SECURITY.md` 安全边界。

@@ -15,9 +15,9 @@ pub mod cache {
     pub use kxed_plugin_cache::*;
 }
 
-#[cfg(feature = "livewire")]
-pub mod livewire {
-    pub use kxed_plugin_livewire::*;
+#[cfg(feature = "livecell")]
+pub mod livecell {
+    pub use kxed_plugin_livecell::*;
 }
 
 #[cfg(feature = "redis")]

@@ -1,0 +1,88 @@
+//! 值载体与编辑区。wire 契约挂在 hidden input 上，可见控件属性挂在 `<trix-editor>` 上，
+//! 两者靠 id 关联：Trix 从 `input` 属性指向的元素读初值，并在每次变更后写回它的 value。
+
+use crate::schema::{ClosureCtx, PreparedField};
+use crate::{Html, HtmlElement, HtmlInput, ToHtml};
+
+/// ref 名要同时出现在属性上和 Alpine 表达式里，写成宏才只有一处定义。
+macro_rules! value_ref {
+    () => {
+        "richTextValue"
+    };
+}
+
+/// Alpine 里引用 hidden input 的 ref 名。ref 注册在字段外壳那一层 `x-data` 上，
+/// 每个字段各有一份外壳，同一页面上的多个富文本字段因此不会互相串。
+pub(super) const VALUE_REF: &str = value_ref!();
+
+/// `trix-change` 到不了 model handler：runtime 只在 document 上监听 click、submit、
+/// input、change、focusin、focusout 六个事件。桥接办法是让 hidden input 自己冒泡一个
+/// `input` 事件，此刻 Trix 已经把最新 HTML 写进它的 value。
+pub(super) const SYNC_ON_CHANGE: &str = concat!(
+    "$refs.",
+    value_ref!(),
+    ".dispatchEvent(new Event('input', { bubbles: true }))"
+);
+
+/// 一次渲染里三个元素的 id。Trix 用 `input` 与 `toolbar` 属性按 id 查找，
+/// 编辑区自己用字段名做 id，`<label for>` 因此指向真正可聚焦的控件。
+pub(super) struct Ids {
+    pub editor: String,
+    pub value: String,
+    pub toolbar: String,
+}
+
+impl Ids {
+    pub(super) fn new(name: &str) -> Self {
+        Self {
+            editor: name.to_string(),
+            value: format!("{name}-value"),
+            toolbar: format!("{name}-toolbar"),
+        }
+    }
+}
+
+/// 承载字段值的 hidden input。值只进 `value` 属性，按属性规则转义，
+/// 因此存进来的 HTML 不会在这里变成可执行标记。
+pub(super) fn value_input(prepared: &PreparedField<'_>, ids: &Ids, value: &str) -> Html {
+    HtmlInput::new()
+        .with_attributes(
+            prepared
+                .control_attributes()
+                .without("class")
+                .without("placeholder")
+                .without("autofocus"),
+        )
+        .id(&ids.value)
+        .r#type("hidden")
+        .name(&prepared.name)
+        .value(value)
+        .attr("x-ref", VALUE_REF)
+        .to_html()
+}
+
+/// 编辑区。它不带任何子节点：内容由 Trix 从 hidden input 的 value 载入，
+/// 服务端一侧永远不把这段 HTML 写成标记。wire 属性留在 hidden input 上，
+/// 因为 runtime 的读值与表单态恢复只认 input、select、textarea 三种元素。
+pub(super) fn editor(prepared: &PreparedField<'_>, ctx: &ClosureCtx<'_>, ids: &Ids) -> Html {
+    let field = prepared.field();
+    let mut attributes = prepared
+        .control_attributes()
+        .without("data-livecell-model")
+        .without("data-livecell-events")
+        .without("data-livecell-debounce")
+        .without("data-livecell-restore")
+        .without("required")
+        .without("disabled")
+        .without("readonly");
+    // Trix 只在元素还没有 contenteditable 属性时才自己设置它，显式写 false 才锁得住。
+    if field.readonly.get(ctx) || field.disabled.get(ctx) {
+        attributes = attributes.attr("contenteditable", "false");
+    }
+    HtmlElement::new("trix-editor")
+        .with_attributes(attributes)
+        .id(&ids.editor)
+        .attr("input", &ids.value)
+        .attr("toolbar", &ids.toolbar)
+        .to_html()
+}

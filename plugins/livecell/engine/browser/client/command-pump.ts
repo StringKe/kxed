@@ -1,0 +1,207 @@
+import { BusyState } from '../dom'
+import { KxedHooks } from '../extensions'
+import type { ActiveCommand, Command, KxedResult, WireMessage, WireResponse } from '../protocol'
+import type { TransportManager } from '../transports'
+import { claimPostReplay, COMMAND_TIMEOUT_MS } from './command-deadline'
+import { CommandQueue } from './command-queue'
+import { LivecellPageState } from './page-state'
+
+const EMPTY = Object.freeze({})
+
+type Envelope = (command: Command, id?: string) => WireMessage
+
+// 承载命令队列的发送、超时重放与连接握手推进，不解读响应内容（响应解码与 effect 派发属于 ResponseApply）。
+// paused 三态：false 正常；'remount' 只放行 kind === 'remount' 的命令；'fatal' 冻结整条队列，
+// 由 WS 重连握手（completeHandshake）或 WS 退避耗尽后的 HTTP-only 降级（resumeDegraded）解除。
+export class CommandPump {
+  private readonly commands = new CommandQueue()
+  private readonly busy = new BusyState()
+  private paused: false | 'remount' | 'fatal' = false
+  private closed = false
+  connectEventId = ''
+
+  constructor(
+    private readonly hooks: KxedHooks,
+    private readonly transports: TransportManager,
+    private readonly state: LivecellPageState,
+    private readonly envelope: Envelope,
+  ) {}
+
+  setClosed() {
+    this.closed = true
+  }
+
+  enqueue(command: Command): Promise<KxedResult> {
+    return new Promise((resolve, reject) => {
+      this.hooks.emit('message.enqueued', { kind: command.kind, target: command.target, scope: command.scope })
+      this.commands.enqueue(command, { resolve, reject }, (target, loading) => this.busy.set(target, loading))
+      this.pump()
+    })
+  }
+
+  pump() {
+    for (;;) {
+      if (this.closed || this.paused === 'fatal' || this.commands.active() || this.commands.empty() || !this.state.read()) return
+      const command = this.commands.next(this.state.page, (stale) => this.rejectCommand(stale, new Error('Livecell page changed')))
+      if (!command) return
+      if (this.paused === 'remount' && command.kind !== 'remount') {
+        this.rejectCommand(command, new Error('Livecell page is remounting'))
+        continue
+      }
+      const outgoing = this.envelope(command)
+      const timer = window.setTimeout(() => this.commandTimeout(outgoing.event_id), COMMAND_TIMEOUT_MS)
+      const socketReady = this.transports.websocketReady()
+      if (command.preferredTransport === 'websocket' && !socketReady) {
+        window.clearTimeout(timer)
+        this.busy.set(command.loading, false)
+        ;(command.waiters || []).forEach((waiter) => waiter.reject(new Error('Livecell WebSocket is unavailable')))
+        continue
+      }
+      const transport = command.preferredTransport === 'query' ? 'query' : command.preferredTransport === 'post' || !socketReady ? 'http' : 'websocket'
+      const active: ActiveCommand = { ...command, eventId: outgoing.event_id, outgoing, timer, replayCount: 0, transport }
+      this.commands.activate(active)
+      this.hooks.emit('message.sent', outgoing)
+      if (active.transport === 'websocket') this.transports.websocketSend(outgoing)
+      else if (active.transport === 'query') void this.transports.query(outgoing)
+      else void this.transports.post(outgoing)
+      return
+    }
+  }
+
+  private commandTimeout(id: string) {
+    const active = this.commands.active()
+    if (active?.eventId !== id) return
+    if (claimPostReplay(active)) {
+      active.timer = window.setTimeout(() => this.commandTimeout(id), COMMAND_TIMEOUT_MS)
+      this.hooks.emit('message.retrying', active.outgoing)
+      void this.transports.replayPost(active.outgoing)
+      return
+    }
+    this.paused = 'fatal'
+    const error = new Error('Livecell command timed out')
+    if (active.transport === 'http') this.transports.cancelPost(id)
+    this.failActive(id, error, false)
+    this.commands.drain((queued) => this.rejectCommand(queued, error))
+    this.transports.stop()
+    // http 命令超时同样要重启 transport：paused 只在 completeHandshake 里清除，
+    // 不重启会让 WS 永远无法重连，页面在两次 8s 超时后永久冻结。
+    this.transports.start()
+  }
+
+  failActive(id: string, error: unknown, continueQueue = true) {
+    const entry = this.commands.finish(id)
+    if (!entry) return
+    window.clearTimeout(entry.timer)
+    this.busy.set(entry.loading, false)
+    ;(entry.waiters || []).forEach((waiter) => waiter.reject(error))
+    window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
+    this.hooks.emit('message.failed', { eventId: id, target: entry.target, error })
+    if (continueQueue) this.pump()
+  }
+
+  complete(id: string, response: WireResponse) {
+    const entry = this.commands.finish(id)
+    if (!entry) return
+    window.clearTimeout(entry.timer)
+    this.busy.set(entry.loading, false)
+    const returns = response.returns
+    const result = { value: returns.length ? returns[0] : null, returns, revision: response.revision }
+    ;(entry.waiters || []).forEach((waiter) => waiter.resolve(result))
+    this.hooks.emit('message.completed', { eventId: id, target: entry.target, result })
+    this.pump()
+  }
+
+  transportOpened() {
+    if (this.closed || !this.state.read()) return
+    this.connectEventId = this.hooks.eventId()
+    this.transports.websocketSend(this.envelope({ scope: this.state.page, target: 'connect', payload: EMPTY, kind: 'connect', loading: null, replace: false, operation: 'none' }, this.connectEventId))
+  }
+
+  transportDisconnected() {
+    if (this.closed) return
+    const active = this.commands.active()
+    if (active?.transport === 'websocket') {
+      if (active.preferredTransport === 'websocket') {
+        this.failActive(active.eventId, new Error('Livecell WebSocket disconnected'))
+      } else {
+        active.transport = 'http'
+        void this.transports.post(active.outgoing)
+      }
+    }
+    window.dispatchEvent(new CustomEvent('livecell:disconnected'))
+  }
+
+  completeHandshake() {
+    if (!this.transports.websocketMarkReady()) {
+      window.dispatchEvent(new CustomEvent('livecell:error', { detail: new Error('Livecell WebSocket handshake completed in an invalid state') }))
+      return
+    }
+    this.paused = false
+    this.connectEventId = ''
+    window.dispatchEvent(new CustomEvent('livecell:connected'))
+    this.pump()
+  }
+
+  pending(eventId: string) {
+    return this.commands.pending(eventId)
+  }
+
+  activeEventId() {
+    return this.commands.active()?.eventId || ''
+  }
+
+  finished(eventId: string) {
+    return this.commands.finished(eventId)
+  }
+
+  has(eventId: string) {
+    return this.commands.has(eventId)
+  }
+
+  abortForRecovery(command: ActiveCommand, error: Error) {
+    this.paused = 'fatal'
+    this.failActive(command.eventId, error, false)
+    this.commands.drain((queued) => this.rejectCommand(queued, error))
+    this.transports.stop()
+    // 与 commandTimeout 对齐：stop() 把 WS 置为 'stopped'，不补 start() 就再也不会重连，
+    // 页面与连接一起永久死亡。
+    this.transports.start()
+  }
+
+  // WS 在该部署里根本连不上（企业代理/CDN 屏蔽 Upgrade）时的 'fatal' 出口：
+  // 退避耗尽即降级为 HTTP-only 继续发命令，绝不让一次超时永久冻结页面。
+  resumeDegraded() {
+    if (this.closed || this.paused !== 'fatal') return
+    this.paused = false
+    this.pump()
+  }
+
+  // 重挂入口把泵切到 'remount' 态：只有 remount 命令可以发出，其余排队命令被就地拒绝。
+  pauseForRemount() {
+    this.paused = 'remount'
+  }
+
+  // 重挂成功或失败后解除 'remount' 态并重启 transport：旧 WS 挂在旧 page token 上，
+  // 必须重连才能用新 token 完成握手。
+  resumeFromRemount() {
+    if (this.paused !== 'remount') return
+    this.paused = false
+    this.transports.stop()
+    this.transports.start()
+    this.pump()
+  }
+
+  transitionCommands(from: string, to: string) {
+    this.commands.transition(from, to, (command) => this.rejectCommand(command, new Error('Livecell page changed')))
+  }
+
+  drain(error: Error) {
+    this.commands.drain((command) => this.rejectCommand(command, error))
+  }
+
+  rejectCommand(command: Command, error: Error) {
+    if ('timer' in command && typeof command.timer === 'number') window.clearTimeout(command.timer)
+    this.busy.set(command.loading, false)
+    ;(command.waiters || []).forEach((waiter) => waiter.reject(error))
+  }
+}

@@ -1,6 +1,6 @@
 # Prometheus 监控
 
-[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共二十二条告警：readiness、成员下降、full-mesh session 不一致、节点上限超限、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livewire 转发失败率、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手限流比、Resident tick 失败比与 Event 版本不匹配。CI 使用固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
+[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共二十二条告警：readiness、成员下降、full-mesh session 不一致、节点上限超限、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手限流比、Resident tick 失败比与 Event 版本不匹配。CI 使用固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
 ```bash
 promtool check rules deploy/observability/prometheus-rules.yaml
@@ -8,7 +8,7 @@ promtool test rules deploy/observability/prometheus-rules.test.yaml \
   deploy/observability/prometheus-placement.test.yaml
 ```
 
-单测按告警面分成两个文件：[`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) 覆盖 readiness、mesh 与 Livewire，[`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) 覆盖放置面、Resident 与 Event。每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。
+单测按告警面分成两个文件：[`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) 覆盖 readiness、mesh 与 Livecell，[`prometheus-placement.test.yaml`](prometheus-placement.test.yaml) 覆盖放置面、Resident 与 Event。每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。
 
 EC2 上由主机 Prometheus agent 或受控 sidecar 抓取 loopback metrics：`app` 与 N=1 preset 用 `http://127.0.0.1:8080/metrics`，三个拆分角色 preset 把运维面移到 `http://127.0.0.1:9090/metrics`。NGINX 和 Caddy 的公网入口对 `/metrics` 返回 404。
 
@@ -27,7 +27,7 @@ Prometheus 必须为每个 scrape target 保留唯一 `instance`，并让同一�
 5. `KxedFabricBusyRatioHigh` 或 `KxedFabricInboundDrop`：检查 `kxed_task_ready_items`、`kxed_fabric_credit`、连接 fan-out 和 workload 放大；业务按 at-most-once 合同执行补偿。
 6. `KxedFabricUserConvergenceFanout`：超过一成的 `Dest::User` 投递找不到 canonical Presence route，这部分推送从 1 帧放大成 N-1 帧。少量占比是 bind 到 Presence Put 的正常传播窗口；越过阈值说明成员离开或换代后的 Presence 对账没有收敛。
 7. `KxedRuntimePanic`：按无 payload 的结构化日志定位 kind 和 handler，确认幂等键和业务状态后重放。
-8. `KxedLivewireForwardFailureHigh`：检查 owner 节点存活、mesh session 与 `livewire.forward` 的并发闸和限流预算。
+8. `KxedLivecellForwardFailureHigh`：检查 owner 节点存活、mesh session 与 `livecell.forward` 的并发闸和限流预算。
 9. `KxedFabricForeignSettle`：非本 session 登记的 Reply、Reject 或 AckBatch 被丢弃，按协议违规或伪造结算处理，定位发出方。
 10. `KxedFabricGossipAuthReject`：配置了 `fabric.psk` 却有成员发出未认证 kv。先排除 PSK 轮换窗口，再排查 gossip 端口上的未授权进程。
 11. `KxedPlacementQuorumUndersized`：`fabric.placement.quorum` 不是活节点数的多数派，对称分区可产生双 owner。按实际副本数把 quorum 提到 `N/2 + 1`。

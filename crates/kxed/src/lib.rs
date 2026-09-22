@@ -217,6 +217,6 @@ mod tests {
     include!("tests/events.rs");
     include!("tests/config.rs");
     include!("tests/config_residents.rs");
-    include!("tests/config_livewire.rs");
+    include!("tests/config_livecell.rs");
     include!("tests/kernel.rs");
 }

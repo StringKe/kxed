@@ -63,8 +63,8 @@ kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memo
 | 从空目录写出第一个带 HTTP、WebSocket、Task、Cron 和有状态实体的进程 | [`docs/GUIDE.md`](docs/GUIDE.md) |
 | 理解框架给了什么、边界在哪 | [`docs/MODEL.md`](docs/MODEL.md) 开发者心智模型，[`docs/SPEC.md`](docs/SPEC.md) 产品行为 |
 | 写一个 plugin（自己的或发布给别人的） | [`docs/PLUGIN.md`](docs/PLUGIN.md) |
-| 写一个 SDUI 组件（字段、列、entry、widget、主题槽位） | [`docs/LIVEWIRE-COMPONENT.md`](docs/LIVEWIRE-COMPONENT.md) |
-| 做管理界面、表格、详情页与面板骨架 | [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md) |
+| 写一个 SDUI 组件（字段、列、entry、widget、主题槽位） | [`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md) |
+| 做管理界面、表格、详情页与面板骨架 | [`docs/LIVECELL.md`](docs/LIVECELL.md) |
 | 做账号、房间这类有状态实体 | [`docs/RESIDENT.md`](docs/RESIDENT.md) |
 | 部署到多进程、容器或 Kubernetes | [`deploy/`](deploy) 与本文件「N=1、N>1 与部署 preset」 |
 
@@ -92,7 +92,7 @@ kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memo
 | Result dispatch | `#[dispatch] async fn` | 在可执行进程完成函数并返回 typed result |
 | Event | `#[event]`、`emit()`、`#[on(T)]` | 每个活进程的订阅者各尝试执行一次 |
 | Resident | `#[resident]`、`ResidentRef::call/call_until/notify/stop` | 每个实体全局至多单 owner，调用严格串行，激活从业务存储重建 |
-| Livewire | `LivewirePlugin`、`LiveComponent`、`page` | 声明式服务端 UI 与 admin 面板骨架，集群下 Pinned 归址透明代理与 store 快照重挂恢复 |
+| Livecell | `LivecellPlugin`、`LiveComponent`、`page` | 声明式服务端 UI 与 admin 面板骨架，集群下 Pinned 归址透明代理与 store 快照重挂恢复 |
 | 连接通知 | `push(uid, event)`、`broadcast(topic, event)` | 定位连接所在进程后写入客户端 queue |
 
 Task、result dispatch、Event 和客户端通知是不同生命周期。Task 不是持久队列；需要持久接纳、retry 或故障恢复时，业务先写 durable outbox，并以业务键保证幂等。
@@ -131,16 +131,16 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain
 | `cache` | `kxed::plugins::cache` | `CachePlugin` | Moka 有界本地 cache，key/value 使用共享 allocation |
 | `redis*` | `kxed::plugins::redis` | `RedisPlugin` | Fred pool、timeout、reconnect、TLS/Sentinel/replica feature |
 | `seaorm-*` | `kxed::plugins::seaorm` | `SeaOrmPlugin` | SeaORM pool、startup/health probe、graceful close |
-| `livewire` | `kxed::plugins::livewire` | `LivewirePlugin` | SDUI 组件 runtime、实时 morph、Pinned 归址透明代理与重挂恢复 |
-| `livewire-sdui` | `kxed::plugins::livewire::sdui` | 同上 | 在 `livewire` 之上追加 schema 层：字段与三个编辑器、校验规则、提交面、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与认证表单、主题槽位 |
+| `livecell` | `kxed::plugins::livecell` | `LivecellPlugin` | SDUI 组件 runtime、实时 morph、Pinned 归址透明代理与重挂恢复 |
+| `livecell-sdui` | `kxed::plugins::livecell::sdui` | 同上 | 在 `livecell` 之上追加 schema 层：字段与三个编辑器、校验规则、提交面、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与认证表单、主题槽位 |
 
 `kxed` 的全部 feature 就是下面这些，默认一个都不开：
 
-- 插件选入：`security`、`session-memory`、`session-redis`、`auth`、`authz`、`cache`、`redis`、`seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`livewire`、`livewire-sdui`；
+- 插件选入：`security`、`session-memory`、`session-redis`、`auth`、`authz`、`cache`、`redis`、`seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`livecell`、`livecell-sdui`；
 - Redis 传输与拓扑附加项，各自隐含 `redis`：`redis-rustls`、`redis-rustls-ring`、`redis-sentinel`、`redis-replicas`、`redis-unix-sockets`；
 - 测试：`testing` 打开 `kxed::testing::PluginHarness`，只在 `[dev-dependencies]` 里选入。
 
-`authz` 隐含 `auth`，`session-redis` 隐含 `redis`，`livewire-sdui` 隐含 `livewire`。已经选入 `livewire` 时，`security` 与 `authz` 各自再打开 `kxed-plugin-livewire` 的同名 feature，把 Livewire 的 CSP 与 body limit 交叉校验、navigate 路径裁决接到这两个官方插件上；没选 `livewire` 时它们不引入任何额外依赖。
+`authz` 隐含 `auth`，`session-redis` 隐含 `redis`，`livecell-sdui` 隐含 `livecell`。已经选入 `livecell` 时，`security` 与 `authz` 各自再打开 `kxed-plugin-livecell` 的同名 feature，把 Livecell 的 CSP 与 body limit 交叉校验、navigate 路径裁决接到这两个官方插件上；没选 `livecell` 时它们不引入任何额外依赖。
 
 HTTP plugin 按固定阶段组合一次：`Security -> Session -> Authentication -> Authorization -> ApplicationHooks`。注册冲突在启动期失败，不在每个请求上查 plugin registry。`RequestContext` 以共享 state 携带 request id、deadline、cancellation 和一次性设置的 `Identity`。当前认证面是 JWT 与 password verification，当前授权面是 Casbin domain RBAC；文档不宣称 CSRF 或 OIDC 流程。
 
@@ -199,7 +199,7 @@ ConfigLoader::with_default
 
 ## N=1、N>1 与部署 preset
 
-零配置全部 listener 绑定 loopback，seeds 为空，可以直接作为 N=1 backend。N>1 只需为相同 binary 配置可信私网 bind、advertise 和 seeds。业务代码不出现节点身份或选主。Livewire 这类有状态 page 应用是 N>1 的例外，但例外形式是透明代理而不是 LB 亲和：page token 编码 owner 的 pinned tag，接入节点自动把消息代理给 owner，owner 退出后浏览器带 store 快照重挂，不需要 sticky session，见 [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md) 第 8 节。
+零配置全部 listener 绑定 loopback，seeds 为空，可以直接作为 N=1 backend。N>1 只需为相同 binary 配置可信私网 bind、advertise 和 seeds。业务代码不出现节点身份或选主。Livecell 这类有状态 page 应用是 N>1 的例外，但例外形式是透明代理而不是 LB 亲和：page token 编码 owner 的 pinned tag，接入节点自动把消息代理给 owner，owner 退出后浏览器带 store 快照重挂，不需要 sticky session，见 [`docs/LIVECELL.md`](docs/LIVECELL.md) 第 8 节。
 
 运行组件由三个 typed config switch 派生为框架内部 process capabilities：
 
@@ -236,9 +236,9 @@ Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视�
 - [`examples/custom-tcp-framer`](examples/custom-tcp-framer/README.md)：newline-delimited 自定义业务 TCP framing；
 - [`examples/plugin-lifecycle`](examples/plugin-lifecycle/README.md)：custom Plugin、typed state、managed service/work task 和测试 harness；
 - [`examples/plugin-stack`](examples/plugin-stack/README.md)：使用 `kxed` App 并直接依赖官方 security、session、auth、authz、cache、Redis 和 SeaORM packages，可在同一 binary 中选择本机或外部资源；
-- [`examples/livewire-foundation`](examples/livewire-foundation/README.md)：官方 Livewire 底座单进程示例，覆盖字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、带筛选面板与汇总行的表格列表页，以及 Infolist 详情加 Widget 仪表盘页；
-- [`examples/livewire-custom-field`](examples/livewire-custom-field/README.md)：在 example crate 内定义框架不存在的字段类型与主题槽位，证明 SDUI 扩展点不需要改框架源码；
-- [`examples/livewire-cluster`](examples/livewire-cluster/README.md)：Livewire 在 N>1 下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂，是 `cargo xtask livewire-cluster-smoke` 的被测应用。
+- [`examples/livecell-foundation`](examples/livecell-foundation/README.md)：官方 Livecell 底座单进程示例，覆盖字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、带筛选面板与汇总行的表格列表页，以及 Infolist 详情加 Widget 仪表盘页；
+- [`examples/livecell-custom-field`](examples/livecell-custom-field/README.md)：在 example crate 内定义框架不存在的字段类型与主题槽位，证明 SDUI 扩展点不需要改框架源码；
+- [`examples/livecell-cluster`](examples/livecell-cluster/README.md)：Livecell 在 N>1 下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂，是 `cargo xtask livecell-cluster-smoke` 的被测应用。
 
 ## 部署
 
@@ -260,13 +260,13 @@ cargo xtask code-shape
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field -p kxed-example-livewire-foundation
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
-cargo xtask livewire-cluster-smoke
+cargo xtask livecell-cluster-smoke
 cargo xtask task-cluster-smoke
 cargo xtask package
-cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
+cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
@@ -289,10 +289,10 @@ KXED_N=10 ./target/release/kxed-orchestrator
 - [`docs/DESIGN.md`](docs/DESIGN.md)：内核、插件、协议、性能和部署设计；
 - [`docs/MODEL.md`](docs/MODEL.md)：开发者心智模型；
 - [`docs/PLUGIN.md`](docs/PLUGIN.md)：写第三方 plugin 的依赖、配置、lifecycle、路由注册与发布指南；
-- [`docs/LIVEWIRE-COMPONENT.md`](docs/LIVEWIRE-COMPONENT.md)：写自有 SDUI 字段、布局、entry、列、widget、主题槽位、样式与 browser 插件的指南；
+- [`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md)：写自有 SDUI 字段、布局、entry、列、widget、主题槽位、样式与 browser 插件的指南；
 - [`docs/BENCH.md`](docs/BENCH.md)：容量预算、性能门槛和证据；
 - [`docs/LAYOUT.md`](docs/LAYOUT.md)：仓库所有权和依赖方向；
 - [`docs/RESIDENT.md`](docs/RESIDENT.md)：有状态实体的放置、quorum、接管门控和容错边界；
-- [`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)：Server-Driven UI framework 的所有权、资产交付、Panel 与 Resource 契约、wire protocol、容量和多进程边界；
+- [`docs/LIVECELL.md`](docs/LIVECELL.md)：Server-Driven UI framework 的所有权、资产交付、Panel 与 Resource 契约、wire protocol、容量和多进程边界；
 - [`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md)：Fabric 传输边界和验证；
 - [`docs/REFERENCES.md`](docs/REFERENCES.md)：设计取舍引用的外部系统与论文。

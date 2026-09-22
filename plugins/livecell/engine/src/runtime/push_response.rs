@@ -1,0 +1,65 @@
+use super::delivery::EffectDelivery;
+use super::session::SessionPush;
+use super::{LivecellRuntime, RuntimeError};
+use crate::{Effect, ServerMessage, Viewer, PROTOCOL_VERSION};
+
+impl LivecellRuntime {
+    pub async fn effect_response(
+        &self,
+        session: &str,
+        page: &str,
+        viewer: &Viewer,
+        effect: Effect,
+    ) -> Result<ServerMessage, RuntimeError> {
+        self.delivery_response(session, page, viewer, &EffectDelivery::new(effect))
+            .await
+    }
+
+    pub async fn push_response(
+        &self,
+        session: &str,
+        page: &str,
+        viewer: &Viewer,
+        push: &SessionPush,
+    ) -> Result<ServerMessage, RuntimeError> {
+        self.delivery_response(session, page, viewer, &push.delivery)
+            .await
+    }
+
+    async fn delivery_response(
+        &self,
+        session: &str,
+        page: &str,
+        viewer: &Viewer,
+        delivery: &EffectDelivery,
+    ) -> Result<ServerMessage, RuntimeError> {
+        let state = self
+            .inner
+            .pages
+            .lock()
+            .expect("Livecell pages")
+            .get(page)
+            .cloned()
+            .ok_or(RuntimeError::PageNotFound)?;
+        let state = state.lock().await;
+        if state.session != session || &state.viewer != viewer {
+            return Err(RuntimeError::Unauthorized);
+        }
+        let response = ServerMessage {
+            version: PROTOCOL_VERSION,
+            page: page.to_string(),
+            connection: None,
+            csrf: None,
+            event_id: None,
+            revision: state.revision,
+            returns: Vec::new(),
+            dispatches: Vec::new(),
+            error: None,
+            assets: self.inner.check_delivery(delivery)?,
+            effects: vec![delivery.effect.clone()],
+        };
+        self.inner.check_response(&response)?;
+        self.inner.register_delivery(delivery);
+        Ok(response)
+    }
+}

@@ -1,6 +1,6 @@
 # Contributing
 
-kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs/DESIGN.md)、[`docs/MODEL.md`](docs/MODEL.md)、[`docs/BENCH.md`](docs/BENCH.md)、[`docs/LAYOUT.md`](docs/LAYOUT.md)、[`docs/RESIDENT.md`](docs/RESIDENT.md)、[`docs/LIVEWIRE.md`](docs/LIVEWIRE.md)、[`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md)、[`docs/PLUGIN.md`](docs/PLUGIN.md)、[`docs/LIVEWIRE-COMPONENT.md`](docs/LIVEWIRE-COMPONENT.md) 和 [`SECURITY.md`](SECURITY.md) 共同定义。`docs/PLUGIN.md` 与 `docs/LIVEWIRE-COMPONENT.md` 是第三方扩展点的对外合同：改动 Plugin SPI、`ConfigSection` 语义、`WsRoutes` 注册面、`Field`/`Entry`/`Column`/`Widget` 契约、builder 宏或 browser runtime 扩展点时必须同步更新。实现、测试、examples、部署资产和入口文档必须同时满足这些合同。
+kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs/DESIGN.md)、[`docs/MODEL.md`](docs/MODEL.md)、[`docs/BENCH.md`](docs/BENCH.md)、[`docs/LAYOUT.md`](docs/LAYOUT.md)、[`docs/RESIDENT.md`](docs/RESIDENT.md)、[`docs/LIVECELL.md`](docs/LIVECELL.md)、[`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md)、[`docs/PLUGIN.md`](docs/PLUGIN.md)、[`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md) 和 [`SECURITY.md`](SECURITY.md) 共同定义。`docs/PLUGIN.md` 与 `docs/LIVECELL-COMPONENT.md` 是第三方扩展点的对外合同：改动 Plugin SPI、`ConfigSection` 语义、`WsRoutes` 注册面、`Field`/`Entry`/`Column`/`Widget` 契约、builder 宏或 browser runtime 扩展点时必须同步更新。实现、测试、examples、部署资产和入口文档必须同时满足这些合同。
 
 已进入契约的 API、Plugin lifecycle、协议、配置、指标、部署矩阵和退出路径都是当前完成面。确实缺少当前运行证据时使用 `UNKNOWN`，并写清影响与解除条件，不能把功能改写成延后交付。
 
@@ -30,6 +30,8 @@ kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs
 
 Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::PluginHarness`，也可以直接通过 `kxed-core` testing feature 使用同一 harness。跨 crate consumer 使用 `cargo xtask package` 从真实 crate tarball 在仓库外分别编译默认 `kxed` 组装和 direct `kxed-core`/官方 Plugin 组合。
 
+宏的依赖改名 consumer 位于 `crates/macros/tests/fixtures/`，作为 workspace member 共享根 `Cargo.lock`，不维护独立锁文件。测试分别运行这些真实 package，构建缓存共用 `target/macro-consumers`，避免与 workspace 的 all-features 构建互相失效。
+
 修复一类错误时搜索全部同模式位置。新增配置必须进入 typed `ConfigSection` 并覆盖 source precedence、错误脱敏和 fail-closed 测试；新增 Plugin 必须覆盖 dependency、readiness、task ownership、rollback、`begin_drain` 与 `drain` 的两轮顺序和 shutdown。
 
 ## 本地门禁
@@ -51,13 +53,13 @@ cargo xtask code-shape
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field -p kxed-example-livewire-foundation
+cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation
 cargo test --locked -p kxed-example-plugin-stack
 cargo xtask default-process-smoke
-cargo xtask livewire-cluster-smoke
+cargo xtask livecell-cluster-smoke
 cargo xtask task-cluster-smoke
 cargo xtask package
-cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
+cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
@@ -66,7 +68,7 @@ tests/deploy/static.sh
 
 example check、`plugin-stack` 测试、三个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
 
-首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livewire/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livewire-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livewire 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。`cargo xtask task-cluster-smoke` 是 Task 与 Cron 的多进程门禁：两个 `examples/full-backend` 进程在 `placement.quorum=2` 下证明非 coordinator 的 lookup/status/result/cancel、owner 被 SIGKILL 后不伪造终态，以及 Cron 取消跨过 30 秒重宣告周期不复活、同内容重建开出新代次。
+首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livecell/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livecell-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livecell 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。`cargo xtask task-cluster-smoke` 是 Task 与 Cron 的多进程门禁：两个 `examples/full-backend` 进程在 `placement.quorum=2` 下证明非 coordinator 的 lookup/status/result/cancel、owner 被 SIGKILL 后不伪造终态，以及 Cron 取消跨过 30 秒重宣告周期不复活、同内容重建开出新代次。
 
 失败诊断用 `cargo nextest run --locked --workspace --all-features --no-fail-fast`（`cargo install cargo-nextest --locked`）一次拿到全部失败清单，全部修完再跑一次门禁。默认 fail-fast 一轮只暴露一个问题，修一处重跑一轮，代价是几十分钟。nextest 只是诊断工具，比 `cargo test --all-targets` 少 8 个用例且不跑 doctest，覆盖以门禁那条为准。
 

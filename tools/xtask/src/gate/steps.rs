@@ -1,4 +1,4 @@
-use crate::{code_shape, default_smoke, livewire_cluster_smoke, package, task_cluster_smoke};
+use crate::{code_shape, default_smoke, livecell_cluster_smoke, package, task_cluster_smoke};
 use anyhow::Result;
 
 pub enum Action {
@@ -23,7 +23,7 @@ const ALL_FEATURES_DOC: &[(&str, &str)] = &[
     ("RUSTDOCFLAGS", "-D warnings"),
 ];
 const DEFAULT_FEATURES: &[(&str, &str)] = &[];
-const ENGINE: Option<&str> = Some("plugins/livewire/engine");
+const ENGINE: Option<&str> = Some("plugins/livecell/engine");
 
 fn spawn(
     name: &'static str,
@@ -126,11 +126,11 @@ pub fn all() -> Vec<Step> {
                 "-p",
                 "kxed-example-plugin-lifecycle",
                 "-p",
-                "kxed-example-livewire-cluster",
+                "kxed-example-livecell-cluster",
                 "-p",
-                "kxed-example-livewire-custom-field",
+                "kxed-example-livecell-custom-field",
                 "-p",
-                "kxed-example-livewire-foundation",
+                "kxed-example-livecell-foundation",
             ],
             None,
             DEFAULT_FEATURES,
@@ -143,7 +143,7 @@ pub fn all() -> Vec<Step> {
             DEFAULT_FEATURES,
         ),
         in_process("default-process-smoke", default_smoke::run),
-        in_process("livewire-cluster-smoke", livewire_cluster_smoke::run),
+        in_process("livecell-cluster-smoke", livecell_cluster_smoke::run),
         in_process("task-cluster-smoke", task_cluster_smoke::run),
         in_process("package", package::run),
         spawn("browser-check", "vp", &["check"], ENGINE, DEFAULT_FEATURES),

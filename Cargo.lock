@@ -2084,7 +2084,7 @@ dependencies = [
  "kxed-plugin-auth",
  "kxed-plugin-authz",
  "kxed-plugin-cache",
- "kxed-plugin-livewire",
+ "kxed-plugin-livecell",
  "kxed-plugin-redis",
  "kxed-plugin-seaorm",
  "kxed-plugin-security",
@@ -2186,7 +2186,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kxed-example-livewire-cluster"
+name = "kxed-example-livecell-cluster"
 version = "0.1.0"
 dependencies = [
  "kxed",
@@ -2194,14 +2194,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "kxed-example-livewire-custom-field"
+name = "kxed-example-livecell-custom-field"
 version = "0.1.0"
 dependencies = [
  "kxed",
 ]
 
 [[package]]
-name = "kxed-example-livewire-foundation"
+name = "kxed-example-livecell-foundation"
 version = "0.1.0"
 dependencies = [
  "kxed",
@@ -2253,7 +2253,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kxed-livewire"
+name = "kxed-livecell"
 version = "0.1.0"
 dependencies = [
  "fnv",
@@ -2266,10 +2266,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "kxed-livewire-sdui"
+name = "kxed-livecell-sdui"
 version = "0.1.0"
 dependencies = [
- "kxed-livewire",
+ "kxed-livecell",
  "percent-encoding",
  "pulldown-cmark",
  "serde_json",
@@ -2332,7 +2332,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kxed-plugin-livewire"
+name = "kxed-plugin-livecell"
 version = "0.1.0"
 dependencies = [
  "axum",
@@ -2341,8 +2341,8 @@ dependencies = [
  "futures-util",
  "humantime-serde",
  "kxed-core",
- "kxed-livewire",
- "kxed-livewire-sdui",
+ "kxed-livecell",
+ "kxed-livecell-sdui",
  "kxed-plugin-authz",
  "kxed-plugin-security",
  "percent-encoding",
@@ -3406,6 +3406,38 @@ name = "regex-syntax"
 version = "0.8.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
+
+[[package]]
+name = "renamed-event-consumer"
+version = "0.0.0"
+dependencies = [
+ "kxed-event",
+]
+
+[[package]]
+name = "renamed-facade-consumer"
+version = "0.0.0"
+dependencies = [
+ "kxed",
+]
+
+[[package]]
+name = "renamed-resident-consumer"
+version = "0.0.0"
+dependencies = [
+ "kxed-resident",
+ "kxed-task",
+ "serde",
+ "tokio",
+]
+
+[[package]]
+name = "renamed-task-consumer"
+version = "0.0.0"
+dependencies = [
+ "kxed-task",
+ "tokio",
+]
 
 [[package]]
 name = "rend"

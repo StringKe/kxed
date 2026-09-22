@@ -107,20 +107,20 @@ groups:
           summary: a kxed application handler panicked
           description: An Event handler, a protocol handler, or a Resident deactivate callback panicked in the last five minutes. The panic was isolated, but the associated business operation did not complete normally.
 
-      - alert: KxedLivewireForwardFailureHigh
+      - alert: KxedLivecellForwardFailureHigh
         expr: |
-          sum by (job) (rate(kxed_livewire_forward_total{outcome!="ok"}[2m]))
+          sum by (job) (rate(kxed_livecell_forward_total{outcome!="ok"}[2m]))
           /
           clamp_min(
-            sum by (job) (rate(kxed_livewire_forward_total[2m])),
+            sum by (job) (rate(kxed_livecell_forward_total[2m])),
             0.000001
           ) > 0.05
         for: 1m
         labels:
           severity: warning
         annotations:
-          summary: kxed Livewire forwarding failure ratio exceeds 5 percent
-          description: More than 5 percent of forwarded Livewire HTTP or WebSocket operations failed in the last minute. Inspect peer liveness, cluster mesh, and admission budgets.
+          summary: kxed Livecell forwarding failure ratio exceeds 5 percent
+          description: More than 5 percent of forwarded Livecell HTTP or WebSocket operations failed in the last minute. Inspect peer liveness, cluster mesh, and admission budgets.
 
       - alert: KxedFabricForeignSettle
         expr: increase(kxed_fabric_foreign_settle_total[5m]) > 0

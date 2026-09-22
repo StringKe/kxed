@@ -15,10 +15,10 @@ cargo xtask default-process-smoke
 
 发布包门禁把清单中的 publishable product crates 打成 `.crate`、检查 package metadata（`documentation` 指向 `docs.rs`、`readme` 字段指向的文件存在）与 README，再解包到仓库外临时目录，用 `[patch.crates-io]` 把解包路径接回六个 fixture consumer，逐个执行 `cargo generate-lockfile`、`cargo check --locked` 和 `cargo run --locked`：
 
-- [`package-consumer`](fixtures/package-consumer) 只声明 `kxed`（启用 `authz`、`cache`、`livewire`、`redis-*`、`seaorm-*`、`security`、`session-*`、`testing` 等 feature），验证默认 assembly 的 `App` 生命周期、HTTP route、`#[event]`、`#[task]` 与 `TaskService`。
+- [`package-consumer`](fixtures/package-consumer) 只声明 `kxed`（启用 `authz`、`cache`、`livecell`、`redis-*`、`seaorm-*`、`security`、`session-*`、`testing` 等 feature），验证默认 assembly 的 `App` 生命周期、HTTP route、`#[event]`、`#[task]` 与 `TaskService`。
 - [`plugin-consumer`](fixtures/plugin-consumer) 只依赖 `kxed-core` 与官方 `kxed-plugin-cache`，直接用 `PluginManager` 组合第三方 `Plugin` 实现，验证不经 facade 也能完成 boot、readiness、state 注入与 shutdown。
 - [`official-plugin-consumer`](fixtures/official-plugin-consumer) 直接依赖全部官方 plugin（`auth`、`authz`、`cache`、`redis`、`seaorm`、`security`、`session`），既用 `PluginHarness` 验证 HTTP 鉴权、授权、session 与 cache 协作，也验证缺少 `redis`、`database` 配置段时 `RedisPlugin`、`SeaOrmPlugin` 按 fail-closed 语义在 start 阶段拒绝 boot。
-- [`direct-plugin-consumer`](fixtures/direct-plugin-consumer) 直接依赖 `kxed-core`、`kxed-livewire` 与 `kxed-plugin-cache`（不经 facade），验证 Livewire `LiveComponent` mount、事件分发与 morph 响应。
+- [`direct-plugin-consumer`](fixtures/direct-plugin-consumer) 直接依赖 `kxed-core`、`kxed-livecell` 与 `kxed-plugin-cache`（不经 facade），验证 Livecell `LiveComponent` mount、事件分发与 morph 响应。
 - [`renamed-facade-consumer`](fixtures/renamed-facade-consumer) 把 `kxed` 依赖重命名为 `backend`，验证 `#[event]`、`#[on]`、`#[task]`、`#[dispatch]`、`#[local]` 等宏在 facade 改名后仍能正确展开并运行。
 - [`ws-plugin-consumer`](fixtures/ws-plugin-consumer) 只依赖 `kxed-core`，验证第三方 plugin 在 kernel 之上同时注册 HTTP 路由与 WebSocket handler：`http_transform` 加 `merge_main` 挂上用 `AppCtx` 与 `AppErr` 的 HTTP handler，`WsRoutes` 注册签名为 `Fn(Ws)` 的 WebSocket handler，重复路径、`/healthz` `/readyz` `/metrics` 与 seal 之后的注册全部被拒，最后自行实现 `ConnectionSink` 把 seal 出来的 handler 挂到真实 axum server 上跑客户端往返。
 

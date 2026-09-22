@@ -41,13 +41,13 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --locked --workspace --all-features --no-deps
       - name: Examples
-        run: cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livewire-cluster -p kxed-example-livewire-custom-field -p kxed-example-livewire-foundation
+        run: cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation
       - name: Plugin stack composition
         run: cargo test --locked -p kxed-example-plugin-stack
       - name: Zero-environment process smoke
         run: cargo xtask default-process-smoke
-      - name: Livewire cluster smoke
-        run: cargo xtask livewire-cluster-smoke
+      - name: Livecell cluster smoke
+        run: cargo xtask livecell-cluster-smoke
       - name: Task cluster smoke
         run: cargo xtask task-cluster-smoke
       - name: Package facade, internal crates, and official plugins
@@ -55,7 +55,7 @@ jobs:
       - name: Browser runtime gate
         run: |
           export PATH="$HOME/.vite-plus/bin:$PATH"
-          cd plugins/livewire/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
+          cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 
   image:
     runs-on: ubuntu-latest

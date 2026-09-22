@@ -35,8 +35,8 @@ kxed-core + kxed-fabric <- kxed-resident
 kxed-macros <- kxed-task / kxed-event / kxed-resident
 capability crates + kxed-core <- kxed
 kxed-core <- official and third-party plugins
-kxed-livewire <- kxed-livewire-sdui
-kxed-core + kxed-livewire <- kxed-plugin-livewire
+kxed-livecell <- kxed-livecell-sdui
+kxed-core + kxed-livecell <- kxed-plugin-livecell
 official plugins <- optional kxed facade features
 ```
 
@@ -47,8 +47,8 @@ official plugins <- optional kxed facade features
 - `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter.rs`、`cron_placement.rs`）；
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
 - official plugin 依赖 `kxed-core` 和对应成熟生态库，不反向依赖 `kxed`；
-- `kxed-livewire` 是不依赖 `kxed-core` 的 SDUI 组件 runtime，`kxed-livewire-sdui` 在其上提供 schema 层；runtime 层不认识任何字段或布局类型，两者都不反向依赖 facade 或 Fabric；
-- `kxed-plugin-livewire` 是把这两层接进 kxed lifecycle 的官方 integration plugin，依赖 `kxed-core` 与 `kxed-livewire`，可选依赖 `kxed-livewire-sdui`、`kxed-plugin-authz` 与 `kxed-plugin-security`；跨进程投递经它自己的 `mesh` SPI 由 host 反向注入，因此它同样不反向依赖 facade 或 Fabric；
+- `kxed-livecell` 是不依赖 `kxed-core` 的 SDUI 组件 runtime，`kxed-livecell-sdui` 在其上提供 schema 层；runtime 层不认识任何字段或布局类型，两者都不反向依赖 facade 或 Fabric；
+- `kxed-plugin-livecell` 是把这两层接进 kxed lifecycle 的官方 integration plugin，依赖 `kxed-core` 与 `kxed-livecell`，可选依赖 `kxed-livecell-sdui`、`kxed-plugin-authz` 与 `kxed-plugin-security`；跨进程投递经它自己的 `mesh` SPI 由 host 反向注入，因此它同样不反向依赖 facade 或 Fabric；
 - `kxed` 负责默认 assembly 和便利 re-export，不复制能力 crate 的实现；
 - 第三方 package 不需要把 `kxed` 加入依赖图，也不需要使用 facade feature；
 - direct assembly 与 facade 使用同一 Plugin、Task、Config 和 request pipeline contract。
@@ -83,7 +83,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   seaorm/                  SeaORM PostgreSQL、MySQL、SQLite
   security/                headers、CORS、body limit、timeout、rate limit
   session/                 Tower Sessions memory 或 Redis store
-  livewire/                Server-Driven UI framework 与它的 kxed integration plugin
+  livecell/                Server-Driven UI framework 与它的 kxed integration plugin
     engine/                组件 runtime、HTML 构建、wire protocol、morph、资产三层解析、browser runtime
     sdui/                  schema、字段、布局、动作、表格、详情、仪表盘、通知、面板与导航、Resource 契约、账户域、主题
     plugin/                lifecycle、HTTP 与 WebSocket 挂载、typed config、资产路由、跨进程转发与重挂
@@ -94,9 +94,9 @@ examples/                  可运行普通 backend
   custom-tcp-framer/       partial read、连续 frame 和自定义 framing
   plugin-lifecycle/        custom Plugin、typed state、managed task、shutdown
   plugin-stack/            Config、request hooks 和官方 integration 组合
-  livewire-foundation/     官方 Livewire 底座单进程示例：字段、校验、提交面、morph、navigate、notify、upload、realtime、表格、只读详情、仪表盘
-  livewire-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
-  livewire-cluster/        Livewire N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
+  livecell-foundation/     官方 Livecell 底座单进程示例：字段、校验、提交面、morph、navigate、notify、upload、realtime、表格、只读详情、仪表盘
+  livecell-custom-field/   SDUI 扩展点示例：example crate 自定义字段类型与主题槽位
+  livecell-cluster/        Livecell N>1 示例：Pinned 归址、跨节点代理、共享存储上传、store 快照重挂
 
 benchmark/                 唯一性能、容量和多进程行为资产
   README.md                release gate、环境和复现命令
@@ -259,7 +259,7 @@ Event、Presence 和 Resident 都有独立 package API 与 lifecycle owner。它
 
 ```text
 app/                       App builder、Running、startup 与 shutdown
-assembly/                  默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livewire 的 SPI
+assembly/                  默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
 connection/                connection 创建、wire 校验、公开 ConnCtx 与 ConnectionSink 实现
 mailbox/                   业务 dispatch registry、handler slot 与 local/remote dispatch
 map_reduce/                Mapper、MapReduce 驱动、routing 与 runtime
@@ -298,13 +298,13 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。共同的 admissi
 | `plugins/cache` | `cache` | `kxed::plugins::cache` | Moka |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | `kxed::plugins::seaorm` | SeaORM |
-| `plugins/livewire/plugin` | `livewire` | `kxed::plugins::livewire` | `kxed-plugin-livewire`：`LivewirePlugin` lifecycle、`/_livewire` HTTP 与 WebSocket 挂载、`LivewireSection` typed config、资产路由、`mesh` 跨进程 SPI 与重挂 |
-| `plugins/livewire/engine` | `livewire` | `kxed::plugins::livewire` | SDUI 组件 runtime（`kxed-livewire`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析、browser runtime |
-| `plugins/livewire/sdui` | `livewire-sdui` | `kxed::plugins::livewire::sdui` | SDUI schema 层（`kxed-livewire-sdui`）：字段与通用层、三个编辑器字段、校验规则与提交面、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与认证表单、主题 |
+| `plugins/livecell/plugin` | `livecell` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、`mesh` 跨进程 SPI 与重挂 |
+| `plugins/livecell/engine` | `livecell` | `kxed::plugins::livecell` | SDUI 组件 runtime（`kxed-livecell`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析、browser runtime |
+| `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | SDUI schema 层（`kxed-livecell-sdui`）：字段与通用层、三个编辑器字段、校验规则与提交面、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与认证表单、主题 |
 
-`plugins/livewire` 下有三个可独立依赖的 package。`kxed-livewire`（组件 runtime）与 `kxed-livewire-sdui`（schema 层）组成 Server-Driven UI framework，两者连 `kxed-core` 都不依赖；`kxed-plugin-livewire` 是把它们接进 kxed lifecycle 的 integration plugin，依赖 `kxed-core`。三者都不依赖 facade `kxed`，也不访问 Fabric。
+`plugins/livecell` 下有三个可独立依赖的 package。`kxed-livecell`（组件 runtime）与 `kxed-livecell-sdui`（schema 层）组成 Server-Driven UI framework，两者连 `kxed-core` 都不依赖；`kxed-plugin-livecell` 是把它们接进 kxed lifecycle 的 integration plugin，依赖 `kxed-core`。三者都不依赖 facade `kxed`，也不访问 Fabric。
 
-facade feature `livewire` 选择 `kxed-plugin-livewire` 与它带入的 runtime 层，`livewire-sdui` 隐含 `livewire` 并打开 `kxed-plugin-livewire/sdui` 追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。`kxed::plugins::livewire` 是 `kxed-plugin-livewire` 的整体 re-export；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livewire_mesh.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVEWIRE.md`](LIVEWIRE.md)。
+facade feature `livecell` 选择 `kxed-plugin-livecell` 与它带入的 runtime 层，`livecell-sdui` 隐含 `livecell` 并打开 `kxed-plugin-livecell/sdui` 追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。`kxed::plugins::livecell` 是 `kxed-plugin-livecell` 的整体 re-export；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 
 facade convenience：
 
@@ -335,9 +335,9 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `custom-tcp-framer` 证明业务 codec 的 partial/multiple-frame 行为；
 - `plugin-lifecycle` 证明第三方 Plugin、testing harness 和退出顺序；
 - `plugin-stack` 同时证明 facade feature 与 direct official package composition；
-- `livewire-foundation` 证明官方 Livewire SDUI 底座的字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、表格（筛选面板、列显隐、分组、汇总行）、只读详情与仪表盘页面；
-- `livewire-custom-field` 证明第三方 crate 不改框架源码就能定义字段类型与主题槽位，并拿到框架 chrome、kxed-input 基类与全套 builder；
-- `livewire-cluster` 证明 Livewire 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂。
+- `livecell-foundation` 证明官方 Livecell SDUI 底座的字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、表格（筛选面板、列显隐、分组、汇总行）、只读详情与仪表盘页面；
+- `livecell-custom-field` 证明第三方 crate 不改框架源码就能定义字段类型与主题槽位，并拿到框架 chrome、kxed-input 基类与全套 builder；
+- `livecell-cluster` 证明 Livecell 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂。
 
 `benchmark/` 只测试当前 framework release binary。N=1 与 N>1 使用同一应用源码和 API，测量 throughput、latency、allocation、queue bytes、backpressure、Task graph、fan-out 和 graceful shutdown。benchmark 不保存替代 transport 或第二套执行 runtime。
 

@@ -45,7 +45,7 @@ typed config
 
 退出按相反依赖方向收口：先关闭公开 admission 和 Plugin 工作，再停止 Fabric。Plugin 不建立第二套成员网络，不自行绑定 framework listener，也不持有可以绕过生命周期的 Fabric handle。Task、Event 和 Presence 通过 framework 注入的窄接口使用 Fabric。
 
-进程间能力是 N>1 的内部实现。请求落到哪个进程，普通 HTTP、WebSocket、TCP 和 UDP handler 就在哪个进程执行；只有显式 Task、result dispatch、Event、push、broadcast、Resident（`call`/`notify` 由 HRW 路由到 owner 进程）以及 Livewire（通过 Pinned 归址在集群内透明代理并在节点故障时通过 store 快照重挂恢复）可以使用跨进程路径。
+进程间能力是 N>1 的内部实现。请求落到哪个进程，普通 HTTP、WebSocket、TCP 和 UDP handler 就在哪个进程执行；只有显式 Task、result dispatch、Event、push、broadcast、Resident（`call`/`notify` 由 HRW 路由到 owner 进程）以及 Livecell（通过 Pinned 归址在集群内透明代理并在节点故障时通过 store 快照重挂恢复）可以使用跨进程路径。
 
 ## 3. Plugin 生命周期
 
@@ -302,7 +302,7 @@ Task 使用统一的 `kxed_task_*` 指标族，label 限定为 mode、trigger、
 | Cache | Moka 有界本机 cache |
 | Redis | Fred pool、readiness 和 typed state |
 | ORM | SeaORM 的 PostgreSQL、MySQL 或 SQLite connection |
-| Server-Driven UI | `kxed-plugin-livewire` 把 `kxed-livewire` runtime 与可选的 `kxed-livewire-sdui` schema 层接进 lifecycle，合同见 [`LIVEWIRE.md`](LIVEWIRE.md) |
+| Server-Driven UI | `kxed-plugin-livecell` 把 `kxed-livecell` runtime 与可选的 `kxed-livecell-sdui` schema 层接进 lifecycle，合同见 [`LIVECELL.md`](LIVECELL.md) |
 
 每个 package 可以由 `kxed` feature 便利暴露，也可以被应用或第三方 assembly 直接依赖。外部资源连接在 start 建立，ready 验证，`begin_drain` 停止接纳，drain 等待在途工作，shutdown 释放；request before/after hook 使用同一 sealed HTTP pipeline。
 

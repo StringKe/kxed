@@ -20,7 +20,7 @@ pub(super) type AskPartsHandler =
     Arc<dyn Fn(EnvelopeParts) -> AskPartsFuture + Send + Sync + 'static>;
 
 impl MailboxRouter {
-    /// 还没有 plugin 往这两张表注册：接线是后续 slice（如 livewire）的工作，
+    /// 还没有 plugin 往这两张表注册：接线是后续 slice（如 livecell）的工作，
     /// 这里先落地路由基础设施本身。
     #[allow(dead_code)]
     pub(crate) fn register_tell_parts<F>(

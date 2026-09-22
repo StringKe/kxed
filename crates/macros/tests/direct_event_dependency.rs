@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::process::Command;
 
 #[test]
@@ -10,10 +9,10 @@ fn renamed_dependencies_own_macro_expansion() {
 }
 
 fn run_fixture(name: &str) {
-    let manifest =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/{name}/Cargo.toml"));
-    let target =
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../../target/macro-{name}"));
+    // Cargo 在 package 根目录运行测试，避免缓存的 binary 绑定已经移动的 checkout。
+    let root = std::env::current_dir().expect("test package directory");
+    let manifest = root.join(format!("tests/fixtures/{name}/Cargo.toml"));
+    let target = root.join("../../target/macro-consumers");
     let status = Command::new(env!("CARGO"))
         .args(["run", "--quiet", "--locked", "--manifest-path"])
         .arg(manifest)

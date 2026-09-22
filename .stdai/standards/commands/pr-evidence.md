@@ -10,7 +10,7 @@ description: 生成 kxed pull request 需要的行为变化与验证证据描述
 ## 行为变化
 
 ## 受影响合同
-docs/SPEC.md、docs/DESIGN.md、docs/LAYOUT.md、docs/BENCH.md、docs/RESIDENT.md、docs/LIVEWIRE.md、SECURITY.md 中被本次改动触及的条目。
+docs/SPEC.md、docs/DESIGN.md、docs/LAYOUT.md、docs/BENCH.md、docs/RESIDENT.md、docs/LIVECELL.md、SECURITY.md 中被本次改动触及的条目。
 
 ## 验证
 | 命令 | 结果 |

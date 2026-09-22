@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { test } from 'vite-plus/test'
+import { restoreLimits, setPath, captureFormState } from '../client/page-restore.ts'
+
+class FakeInput {
+  constructor(attrs = {}) {
+    this.dataset = attrs.dataset || {}
+    this.type = attrs.type || 'text'
+    this.value = attrs.value ?? ''
+    this.defaultValue = attrs.defaultValue ?? ''
+    this.checked = attrs.checked ?? false
+    this.defaultChecked = attrs.defaultChecked ?? false
+    this.options = attrs.options || []
+    this.group = attrs.group || null
+    this.isConnected = true
+  }
+
+  closest(selector) {
+    return selector === '[data-livecell-field]' ? this.group : null
+  }
+}
+
+class FakeSelect {
+  constructor(options, dataset = {}) {
+    this.options = options
+    this.dataset = dataset
+    this.type = 'select-one'
+    this.isConnected = true
+  }
+
+  get value() {
+    return this.options.find((option) => option.selected)?.value ?? ''
+  }
+
+  closest() {
+    return null
+  }
+}
+
+globalThis.HTMLInputElement = FakeInput
+globalThis.HTMLSelectElement = FakeSelect
+globalThis.HTMLTextAreaElement = FakeInput
+
+class FakeRoot {
+  constructor(store, controls) {
+    this.dataset = {}
+    this.store = store
+    this.controls = controls
+  }
+
+  querySelector(selector) {
+    return selector === 'script[data-livecell-store]' && this.store !== null ? { textContent: JSON.stringify(this.store) } : null
+  }
+
+  querySelectorAll(selector) {
+    return selector === '[data-livecell-restore]' ? this.controls : []
+  }
+
+  contains() {
+    return false
+  }
+}
+
+test('setPath matches the shared field-store path vectors', () => {
+  const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../../tests/fixtures/field-store-paths.json', import.meta.url)), 'utf8'))
+  for (const entry of fixture.cases) {
+    let store = {}
+    for (const step of entry.steps) {
+      store = setPath(store, step.path, JSON.parse(JSON.stringify(step.value)))
+      assert.deepEqual(store, step.store, `${entry.name} diverges at path ${step.path}`)
+    }
+  }
+})
+
+test('setPath rejects the shared over-limit path vectors without touching the store', () => {
+  const fixture = JSON.parse(readFileSync(fileURLToPath(new URL('../../tests/fixtures/field-store-paths.json', import.meta.url)), 'utf8'))
+  for (const entry of fixture.rejected) {
+    const store = JSON.parse(JSON.stringify(entry.store))
+    const started = Date.now()
+    assert.equal(setPath(store, entry.path, 'x'), store, `${entry.name} must return the store untouched`)
+    assert.deepEqual(store, entry.store, `${entry.name} must not change the store`)
+    assert.ok(Date.now() - started < 1000, `${entry.name} must be rejected before any growth`)
+  }
+})
+
+test('setPath keeps the rust terminal and container semantics', () => {
+  let store = setPath({}, 'name', 'alice')
+  assert.deepEqual(store, { name: 'alice' })
+  store = setPath({ members: [{ email: 'a' }] }, 'members.0.email', 'z')
+  assert.deepEqual(store, { members: [{ email: 'z' }] })
+  store = setPath({ tags: ['kxed', 'web'] }, 'tags.9', 'ignored')
+  assert.deepEqual(store, { tags: ['kxed', 'web'] })
+  // 标量容器上的终段写入被丢弃：schema/store.rs 的 match 对非容器 current 是 no-op。
+  store = setPath({ flat: 'scalar' }, 'flat.deep', 1)
+  assert.deepEqual(store, { flat: 'scalar' })
+  store = setPath({ nested: { inner: 'x' } }, 'nested.0', 1)
+  assert.deepEqual(store, { nested: { 0: 1, inner: 'x' } })
+  store = setPath({}, 'a.b', 'v')
+  assert.deepEqual(store, { a: { b: 'v' } })
+})
+
+test('setPath refuses prototype pollution segments', () => {
+  const store = {}
+  assert.equal(setPath(store, '__proto__.polluted', 1), store)
+  assert.equal({}.polluted, undefined)
+  assert.equal(setPath(store, 'value.constructor', 1), store)
+  assert.deepEqual(store, {})
+})
+
+test('capture merges store snapshot with dirty DOM values only', () => {
+  const dirty = new FakeInput({ dataset: { livecellRestore: 'field:filters.query' }, value: 'hello', defaultValue: '' })
+  const clean = new FakeInput({ dataset: { livecellRestore: 'field:volume' }, value: '42', defaultValue: '42' })
+  const root = new FakeRoot({ volume: 42, filters: { page: 2 } }, [dirty, clean])
+  const capture = captureFormState(root, [], restoreLimits())
+  assert.deepEqual(capture.truncated, [])
+  // 脏值路径排序优先，其余按字典序。
+  assert.deepEqual(capture.updates, [
+    { path: 'field:filters.query', value: 'hello' },
+    { path: 'field:filters.page', value: 2 },
+    { path: 'field:volume', value: 42 },
+  ])
+})
+
+test('capture without a store block still remounts with DOM dirty values', () => {
+  const dirty = new FakeInput({ dataset: { livecellRestore: 'field:name' }, value: 'Alice', defaultValue: '' })
+  const capture = captureFormState(new FakeRoot(null, [dirty]), [], restoreLimits())
+  assert.deepEqual(capture.updates, [{ path: 'field:name', value: 'Alice' }])
+  const empty = captureFormState(new FakeRoot(null, []), [], restoreLimits())
+  assert.deepEqual(empty, { updates: [], truncated: [], storeTruncated: false })
+})
+
+test('capture reads radio groups, checkbox arrays and combobox hidden values', () => {
+  const group = { querySelectorAll: () => [radioB, radioA] }
+  const radioA = new FakeInput({ type: 'radio', dataset: { livecellRestore: 'field:plan' }, value: 'pro', checked: true, defaultChecked: false, group })
+  const radioB = new FakeInput({ type: 'radio', dataset: { livecellRestore: 'field:plan' }, value: 'team', checked: false, defaultChecked: true, group })
+  const tags = new FakeInput({ type: 'checkbox', dataset: { livecellRestore: 'field:roles', livecellValue: 'array' }, value: 'admin', checked: true, group: { querySelectorAll: () => [tags] } })
+  const combobox = new FakeInput({ type: 'hidden', dataset: { livecellRestore: 'field:channels', livecellValue: 'array' }, value: 'mail,sms' })
+  const select = new FakeSelect(
+    [
+      { value: 'a', selected: false, defaultSelected: true },
+      { value: 'b', selected: true, defaultSelected: false },
+    ],
+    { livecellRestore: 'field:choice' },
+  )
+  const untouchedRadio = new FakeInput({ type: 'radio', dataset: { livecellRestore: 'field:tier' }, value: 'free', checked: true, defaultChecked: true, group: { querySelectorAll: () => [untouchedRadio] } })
+  const root = new FakeRoot({}, [radioA, radioB, tags, combobox, select, untouchedRadio])
+  const capture = captureFormState(root, [], restoreLimits())
+  const values = Object.fromEntries(capture.updates.map((update) => [update.path, update.value]))
+  assert.equal(values['field:plan'], 'pro')
+  // 数组值扁平化为 per-index 路径，服务端 set_path 按同一向量重建。
+  assert.equal(values['field:roles.0'], 'admin')
+  assert.equal(values['field:channels.0'], 'mail')
+  assert.equal(values['field:channels.1'], 'sms')
+  assert.equal(values['field:choice'], 'b')
+  assert.equal(values['field:tier'], undefined)
+})
+
+test('capture truncates by operations and request bytes with dirty paths first', () => {
+  const dirty = new FakeInput({ dataset: { livecellRestore: 'field:query' }, value: 'keep-me', defaultValue: '' })
+  const root = new FakeRoot({ alpha: 'a', beta: 'b', gamma: 'c' }, [dirty])
+  const capture = captureFormState(root, [], restoreLimits(2, 4096))
+  assert.deepEqual(capture.updates, [
+    { path: 'field:query', value: 'keep-me' },
+    { path: 'field:alpha', value: 'a' },
+  ])
+  assert.deepEqual(capture.truncated, ['field:beta', 'field:gamma'])
+  const byteCapped = captureFormState(new FakeRoot({ big: 'x'.repeat(200) }, []), [], restoreLimits(16, 64))
+  assert.deepEqual(byteCapped.updates, [])
+  assert.deepEqual(byteCapped.truncated, ['field:big'])
+})
+
+test('capture gives debounce pending values top priority', () => {
+  const root = new FakeRoot({ query: 'stale' }, [])
+  const capture = captureFormState(root, [{ path: 'field:query', value: 'typed-now' }], restoreLimits())
+  assert.deepEqual(capture.updates, [{ path: 'field:query', value: 'typed-now' }])
+})
+
+test('restore limits fall back to safe defaults and derive the byte budget', () => {
+  assert.deepEqual(restoreLimits(), { operations: 128, requestBytes: 48 * 1024 })
+  assert.deepEqual(restoreLimits(64, 65536), { operations: 64, requestBytes: 49152 })
+  assert.deepEqual(restoreLimits(Number.NaN, -1), { operations: 128, requestBytes: 48 * 1024 })
+})
+
+test('capture surfaces the server side store truncation marker', () => {
+  const root = new FakeRoot({ name: 'alice' }, [])
+  root.getAttribute = (name) => (name === 'data-livecell-store-truncated' ? '1' : null)
+  const capture = captureFormState(root, [], restoreLimits())
+  assert.equal(capture.storeTruncated, true)
+  assert.deepEqual(capture.updates, [{ path: 'field:name', value: 'alice' }])
+  const intact = captureFormState(new FakeRoot({ name: 'alice' }, []), [], restoreLimits())
+  assert.equal(intact.storeTruncated, false)
+})

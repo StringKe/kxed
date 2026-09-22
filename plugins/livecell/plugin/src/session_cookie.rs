@@ -1,0 +1,224 @@
+use super::forward::{LcOp, LcReply, LivecellForward, RemountOutcome};
+use super::http::{json_bytes, protocol_error_response};
+use super::placement::Locality;
+use super::{runtime_error_response, viewer};
+use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use kxed_core::AppCtx;
+use kxed_livecell::{LivecellRuntime, MountError, MountedPage, RuntimeError, Viewer};
+use std::sync::Arc;
+
+const COOKIE_NAME: &str = "kxed_livecell_session";
+
+pub(super) async fn mount(
+    runtime: &LivecellRuntime,
+    path: &str,
+    query: Option<&str>,
+    viewer: Viewer,
+    headers: &HeaderMap,
+) -> Result<MountedPage, MountError> {
+    let requested = headers
+        .get(COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(session_token);
+    if let Some(session) = requested {
+        match runtime
+            .mount_in_session(path, query, viewer.clone(), Some(session))
+            .await
+        {
+            Ok(mounted) => return Ok(mounted),
+            Err(MountError::SessionUnauthorized | MountError::SessionUnavailable) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    runtime.mount(path, query, viewer).await
+}
+
+pub(super) fn page_response(html: String, session: &str) -> Response {
+    let mut response = ([(CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response();
+    apply(&mut response, session);
+    response
+}
+
+pub(super) fn requested_session(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(session_token)
+}
+
+pub(super) fn apply(response: &mut Response, session: &str) {
+    let cookie = format!("{COOKIE_NAME}={session}; Path=/; HttpOnly; SameSite=Lax");
+    response.headers_mut().insert(
+        SET_COOKIE,
+        HeaderValue::from_str(&cookie).expect("opaque Livecell session token is a valid cookie"),
+    );
+}
+
+fn session_token(header: &str) -> Option<&str> {
+    header
+        .split(';')
+        .filter_map(|part| part.trim().split_once('='))
+        .find_map(|(name, value)| {
+            (name == COOKIE_NAME
+                && matches!(value.len(), 32 | 48)
+                && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .then_some(value)
+        })
+}
+
+/// remount 的路由按 session tag 而不是 page tag：触发重挂的那个 page tag 必然
+/// 已死，按它路由会形成 404 死循环；转发失败宁可 session 分叉也不让页面死亡。
+pub(super) async fn remount_command(
+    runtime: Arc<LivecellRuntime>,
+    forward: Arc<LivecellForward>,
+    ctx: AppCtx,
+    body: Vec<u8>,
+    headers: &HeaderMap,
+) -> Response {
+    let cookie = requested_session(headers);
+    let locality = cookie.map(|session| forward.locate(session));
+    if let Some(Locality::Foreign(node)) = locality {
+        if let Ok(payload) = super::http::raw_message_payload(body.clone(), cookie) {
+            let identity = ctx.identity();
+            let request_viewer = viewer(identity.as_deref());
+            match forward
+                .ask_owner(node, LcOp::Message, &request_viewer, payload.into())
+                .await
+            {
+                Ok((
+                    LcReply::Inline {
+                        http_status,
+                        session,
+                    },
+                    reply_body,
+                )) => {
+                    forward.record_ok(LcOp::Message);
+                    return super::http::status_with_cookie(
+                        http_status,
+                        reply_body,
+                        session.as_deref(),
+                    );
+                }
+                // 大响应必须按块拉回：owner 已经完成重挂，这里放弃就等于把一次
+                // 成功的重挂洗成永久 502，浏览器带着旧 revision 卡死。
+                Ok((reply @ LcReply::Stream { .. }, _)) => {
+                    match forward.fetch_stream(node, &reply, &request_viewer).await {
+                        Ok((http_status, session, reply_body)) => {
+                            forward.record_ok(LcOp::Message);
+                            return super::http::status_with_cookie(
+                                http_status,
+                                reply_body,
+                                session.as_deref(),
+                            );
+                        }
+                        Err(_) => return super::http::retry_after(StatusCode::BAD_GATEWAY),
+                    }
+                }
+                Ok(_) => {}
+                // 转发失败时 owner 上的 session 可能仍然活着，本地新建就是分叉。
+                Err(_) => forward
+                    .metrics()
+                    .record_remount(RemountOutcome::SessionForked),
+            }
+        }
+    }
+    let session_for_remount = match locality {
+        Some(Locality::Local) => cookie,
+        _ => None,
+    };
+    local_remount(runtime, ctx, body, session_for_remount, Some(&forward)).await
+}
+
+/// forward 关闭但 recovery 开启时的重挂入口：没有这条路径，死 page 的
+/// Remount POST 会再次被翻成一条 Remount 信号，浏览器原地打转直到 fatal。
+pub(super) async fn local_remount_command(
+    runtime: Arc<LivecellRuntime>,
+    ctx: AppCtx,
+    body: Vec<u8>,
+    headers: &HeaderMap,
+) -> Response {
+    let session = requested_session(headers);
+    local_remount(runtime, ctx, body, session, None).await
+}
+
+async fn local_remount(
+    runtime: Arc<LivecellRuntime>,
+    ctx: AppCtx,
+    body: Vec<u8>,
+    session: Option<&str>,
+    forward: Option<&Arc<LivecellForward>>,
+) -> Response {
+    let message = match runtime.decode_message(&body) {
+        Ok(message) => message,
+        Err(error) => return protocol_error_response(error),
+    };
+    let retired = message.page.clone();
+    let identity = ctx.identity();
+    let request_viewer = viewer(identity.as_deref());
+    match runtime.remount(message, &request_viewer, session).await {
+        Ok(remounted) => {
+            let body = match runtime.encode_response(&remounted.response) {
+                Ok(body) => body,
+                Err(error) => return runtime_error_response(error),
+            };
+            if let Some(forward) = forward {
+                super::fanout::broadcast_retire(forward, &retired);
+            }
+            record(forward, RemountOutcome::Ok);
+            let mut response = json_bytes(StatusCode::OK, body);
+            if remounted.session_changed {
+                apply(&mut response, &remounted.session);
+            }
+            response
+        }
+        Err(error) => {
+            let outcome = match error {
+                RuntimeError::ResourceLimit { .. }
+                | RuntimeError::Navigation(MountError::Capacity) => RemountOutcome::Capacity,
+                _ => RemountOutcome::Invalid,
+            };
+            record(forward, outcome);
+            runtime_error_response(error)
+        }
+    }
+}
+
+fn record(forward: Option<&Arc<LivecellForward>>, outcome: RemountOutcome) {
+    if let Some(forward) = forward {
+        forward.metrics().record_remount(outcome);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accepts_only_the_opaque_livecell_cookie() {
+        assert_eq!(
+            session_token("theme=dark; kxed_livecell_session=0123456789abcdef0123456789abcdef"),
+            Some("0123456789abcdef0123456789abcdef")
+        );
+        assert_eq!(session_token("kxed_livecell_session=../../secret"), None);
+    }
+
+    #[test]
+    fn accepts_pinned_session_tokens_and_rejects_broken_lengths() {
+        let token = format!(
+            "{}{}",
+            "0123456789abcdef", "fedcba98765432100123456789abcdef"
+        );
+        assert_eq!(
+            session_token(&format!("kxed_livecell_session={token}")),
+            Some(token.as_str())
+        );
+        assert_eq!(session_token("kxed_livecell_session=short"), None);
+        let too_long = format!("{token}0");
+        assert_eq!(
+            session_token(&format!("kxed_livecell_session={too_long}")),
+            None
+        );
+    }
+}

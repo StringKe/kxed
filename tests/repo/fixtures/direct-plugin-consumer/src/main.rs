@@ -3,9 +3,9 @@ use kxed_core::plugin::{
     PluginStart,
 };
 use kxed_core::{ConfigLoader, ConfigRepository, ProcessTopology};
-use kxed_livewire::{
+use kxed_livecell::{
     ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, Effect,
-    EventContext, Html, LiveComponent, LivewireRuntime, MountContext, RenderContext, Viewer,
+    EventContext, Html, LiveComponent, LivecellRuntime, MountContext, RenderContext, Viewer,
     PROTOCOL_VERSION,
 };
 use kxed_plugin_cache::{CacheKey, CachePlugin, CacheValue, LocalCache};
@@ -98,11 +98,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Stopped);
     assert!(consumer.cache.get(&key).await.is_none());
 
-    let livewire = LivewireRuntime::default();
-    livewire.page("/direct", || DirectPage { visits: 0 })?;
+    let livecell = LivecellRuntime::default();
+    livecell.page("/direct", || DirectPage { visits: 0 })?;
     let viewer = Viewer::anonymous();
-    let mounted = livewire.mount("/direct", None, viewer.clone()).await?;
-    let response = livewire
+    let mounted = livecell.mount("/direct", None, viewer.clone()).await?;
+    let response = livecell
         .handle(
             ClientMessage {
                 version: PROTOCOL_VERSION,
@@ -127,7 +127,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(
         matches!(&response.effects[0], Effect::Morph { target, html } if target == &mounted.page && html.contains("visits=1"))
     );
-    livewire.shutdown().await?;
-    println!("PASS: direct core, cache, Livewire, and consumer plugin composition");
+    livecell.shutdown().await?;
+    println!("PASS: direct core, cache, Livecell, and consumer plugin composition");
     Ok(())
 }

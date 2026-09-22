@@ -4,7 +4,7 @@
 
 ## 受影响合同
 
-- [ ] `docs/SPEC.md`、`docs/DESIGN.md`、`docs/MODEL.md`、`docs/LAYOUT.md`、`docs/BENCH.md`、`docs/RESIDENT.md`、`docs/LIVEWIRE.md`、`SECURITY.md` 中被行为变化触及的条目已同步更新
+- [ ] `docs/SPEC.md`、`docs/DESIGN.md`、`docs/MODEL.md`、`docs/LAYOUT.md`、`docs/BENCH.md`、`docs/RESIDENT.md`、`docs/LIVECELL.md`、`SECURITY.md` 中被行为变化触及的条目已同步更新
 - [ ] 行为变化不波及任何合同文档
 
 ## Evidence

@@ -1,7 +1,7 @@
 mod cron_placement;
 mod default;
-#[cfg(feature = "livewire")]
-mod livewire_mesh;
+#[cfg(feature = "livecell")]
+mod livecell_mesh;
 mod mailbox;
 mod state;
 mod task_adapter;
@@ -17,8 +17,8 @@ pub(crate) use kxed_presence::PresencePlugin;
 
 pub(crate) use cron_placement::FabricCronPlacement;
 pub(crate) use default::AssemblySettings;
-#[cfg(feature = "livewire")]
-pub(crate) use livewire_mesh::installed_livewire_mesh;
+#[cfg(feature = "livecell")]
+pub(crate) use livecell_mesh::installed_livecell_mesh;
 #[cfg(test)]
 pub(crate) use mailbox::build_mailbox_router;
 pub(crate) use mailbox::MailboxPlugin;
