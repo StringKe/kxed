@@ -1,4 +1,4 @@
-use super::{SqlTaskStore, TaskStoreError, CHILDREN};
+use super::{SqlTaskStore, TaskStoreError, CHILDREN, GRAPHS};
 use crate::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement, UpdateStatement};
 use sea_orm::{ConnectionTrait, QueryResult, TransactionTrait};
@@ -55,6 +55,32 @@ impl SqlTaskStore {
             )
             .expr_as(Expr::col((CHILDREN, "ordinal")), "graph_ordinal")
             .expr_as(Expr::col((CHILDREN, "format_version")), "graph_format");
+        let siblings = format!("FROM {CHILDREN} AS sibling JOIN {table} AS child_task ON child_task.namespace = sibling.namespace AND child_task.id = sibling.task_id AND child_task.incarnation = sibling.task_incarnation WHERE sibling.namespace = {CHILDREN}.namespace AND sibling.root_id = {CHILDREN}.root_id AND sibling.root_incarnation = {CHILDREN}.root_incarnation");
+        let capacity = format!("(SELECT COUNT(*) {siblings} AND child_task.state BETWEEN 0 AND 5 AND child_task.lease_until > {}) < candidate_graph.max_in_flight", self.clock);
+        let window = format!("NOT EXISTS (SELECT 1 {siblings} AND child_task.state BETWEEN 0 AND 5 AND sibling.ordinal + candidate_graph.reorder_window <= {CHILDREN}.ordinal)");
+        let graph = Query::select()
+            .expr(Expr::cust("1"))
+            .from_as(GRAPHS, "candidate_graph")
+            .and_where(Expr::col(("candidate_graph", "namespace")).equals((CHILDREN, "namespace")))
+            .and_where(Expr::col(("candidate_graph", "root_id")).equals((CHILDREN, "root_id")))
+            .and_where(
+                Expr::col(("candidate_graph", "root_incarnation"))
+                    .equals((CHILDREN, "root_incarnation")),
+            )
+            .to_owned();
+        // LIMIT 前排除被整图容量或顺序窗口阻塞的 child，防止单条候选永久挡住后续任务。
+        query.cond_where(
+            Cond::any()
+                .add(Expr::col((CHILDREN, "root_id")).is_null())
+                .add(Expr::exists(graph.clone()).not())
+                .add(Expr::exists(
+                    graph
+                        .to_owned()
+                        .and_where(Expr::cust(capacity))
+                        .and_where(Expr::cust(window))
+                        .to_owned(),
+                )),
+        );
         query
     }
 
