@@ -1,4 +1,4 @@
-use super::tests::{message, Counter};
+use super::support::{message, Counter};
 use super::*;
 use crate::ComponentUpdate;
 use serde_json::json;

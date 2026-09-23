@@ -1,6 +1,6 @@
-use super::dispatch::remember_processed;
-use super::navigation::{navigation_response, NavigationPayload};
-use super::*;
+use super::remember_processed;
+use crate::runtime::navigation::{navigation_response, NavigationPayload};
+use crate::runtime::*;
 use crate::{
     ClientMessage, CommandError, ComponentEvent, ComponentOperation, Effect, EventContext,
     PROTOCOL_VERSION,
@@ -216,7 +216,7 @@ impl LivecellRuntime {
                 viewer,
                 crate::RenderOperation::Event,
                 &state.field_store,
-                super::page_render::Snapshot {
+                crate::runtime::page_render::Snapshot {
                     restore: self.inner.recovery_enabled(),
                     max_store_bytes: self.inner.max_store_bytes(),
                     known_sensitive: &mut known_sensitive,

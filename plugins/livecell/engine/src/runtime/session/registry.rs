@@ -4,8 +4,8 @@ use std::collections::{HashMap, VecDeque};
 use std::time::Instant;
 use tokio::sync::broadcast;
 
-use super::super::lease::PageLease;
 use super::super::{LivecellRuntime, RuntimeError, RuntimeInner};
+use super::lease::PageLease;
 
 impl RuntimeInner {
     pub(in super::super) fn register_page(

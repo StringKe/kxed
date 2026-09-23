@@ -1,5 +1,5 @@
-use super::connection_tests::connect_attached;
-use super::session_tests::{message, Subscribed};
+use super::connection::connect_attached;
+use super::session::{message, Subscribed};
 use super::*;
 use serde_json::json;
 use std::time::{Duration, Instant};

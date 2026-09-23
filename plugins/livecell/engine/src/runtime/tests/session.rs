@@ -1,4 +1,4 @@
-use super::connection_tests::connect_attached;
+use super::connection::connect_attached;
 use super::*;
 use crate::{ComponentCall, ComponentFuture, Html};
 use serde_json::json;

@@ -1,4 +1,4 @@
-use super::{LivecellRuntime, RuntimeInner};
+use crate::runtime::{LivecellRuntime, RuntimeInner};
 use std::time::Instant;
 
 impl RuntimeInner {

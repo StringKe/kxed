@@ -1,4 +1,4 @@
-use super::tests::message;
+use super::support::message;
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 

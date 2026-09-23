@@ -1,5 +1,5 @@
-use super::dispatch::remember_processed;
-use super::*;
+use super::remember_processed;
+use crate::runtime::*;
 use crate::{ClientMessage, ComponentEvent, ComponentOperation, QueryContext, ServerMessage};
 
 impl LivecellRuntime {

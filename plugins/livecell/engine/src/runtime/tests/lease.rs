@@ -1,4 +1,4 @@
-use super::session_tests::{message, Subscribed};
+use super::session::{message, Subscribed};
 use super::*;
 use std::time::{Duration, Instant};
 

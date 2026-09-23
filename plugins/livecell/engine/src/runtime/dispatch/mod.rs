@@ -1,3 +1,6 @@
+mod event;
+mod query;
+
 use super::*;
 use crate::{ClientMessage, PROTOCOL_VERSION};
 

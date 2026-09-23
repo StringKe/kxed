@@ -1,4 +1,4 @@
-use super::tests::{message, Counter};
+use super::support::{message, Counter};
 use super::*;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

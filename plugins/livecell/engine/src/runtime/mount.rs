@@ -1,0 +1,184 @@
+use super::*;
+
+impl LivecellRuntime {
+    pub async fn mount(
+        &self,
+        path: &str,
+        query: Option<&str>,
+        viewer: Viewer,
+    ) -> Result<MountedPage, MountError> {
+        self.mount_internal(path, query, viewer, None, None, MountReason::Initial)
+            .await
+    }
+
+    pub async fn mount_in_session(
+        &self,
+        path: &str,
+        query: Option<&str>,
+        viewer: Viewer,
+        session: Option<&str>,
+    ) -> Result<MountedPage, MountError> {
+        self.mount_internal(path, query, viewer, session, None, MountReason::Initial)
+            .await
+    }
+
+    pub(super) async fn mount_internal(
+        &self,
+        path: &str,
+        query: Option<&str>,
+        viewer: Viewer,
+        session: Option<&str>,
+        replacing_page: Option<&str>,
+        reason: MountReason,
+    ) -> Result<MountedPage, MountError> {
+        if !self.inner.accepting.load(Ordering::Acquire) {
+            return Err(MountError::Draining);
+        }
+        self.sweep_expired().await;
+        let matched = self
+            .inner
+            .routes
+            .lock()
+            .expect("Livecell route registry")
+            .resolve(path)
+            .ok_or(MountError::NotFound)?;
+        let page = self.inner.mint_page_token()?;
+        let connection = opaque_token().map_err(|_| MountError::Entropy)?;
+        let csrf = opaque_token().map_err(|_| MountError::Entropy)?;
+        let mut component = (matched.factory)();
+        let mut context = MountContext::new(
+            path,
+            matched.pattern,
+            matched.params,
+            query,
+            &viewer,
+            reason,
+        );
+        component
+            .mount(&mut context)
+            .await
+            .map_err(MountError::Component)?;
+        let topics = context.into_topics();
+        if topics.len() > self.inner.config.max_topics_per_page {
+            let _ = component.drop_component().await;
+            return Err(MountError::TooManyTopics);
+        }
+        let authorizer = self
+            .inner
+            .topic_authorizer
+            .lock()
+            .expect("Livecell topic authorizer")
+            .clone();
+        if topics
+            .iter()
+            .any(|topic| !authorizer.authorize(&viewer, topic))
+        {
+            let _ = component.drop_component().await;
+            return Err(MountError::PrivateTopicUnauthorized);
+        }
+        let mut sensitive = BTreeSet::new();
+        let html = render_page(
+            component.as_ref(),
+            RenderContext::new(&page, 0),
+            &viewer,
+            RenderOperation::Mount,
+            &serde_json::Value::Object(Default::default()),
+            Snapshot {
+                restore: self.inner.recovery_enabled(),
+                max_store_bytes: self.inner.max_store_bytes(),
+                known_sensitive: &mut sensitive,
+            },
+        );
+        let chrome = crate::PageChrome::capture(component.as_ref());
+        let mut assets = crate::Assets::default()
+            .styles(component.styles())
+            .scripts(component.scripts());
+        assets.extend(html.assets());
+        // 预热集合外的渲染期 file 资产在其他节点注册表里不存在，响应改带 Inline 内容，
+        // 使资产引用与 mount 顺序无关；注册表仍登记原始 File 源供本机 GET 服务。
+        let prewarmed = self.inner.prewarmed_keys();
+        let downgraded = prewarmed.as_ref().map(|keys| {
+            let mut response_assets = assets.clone();
+            response_assets.downgrade_unprewarmed(keys);
+            response_assets
+        });
+        let descriptors = downgraded.as_ref().unwrap_or(&assets).descriptors();
+        if let Err(error) = self
+            .inner
+            .check_html(html.as_str())
+            .and_then(|()| self.inner.check_assets(&descriptors))
+        {
+            let _ = component.drop_component().await;
+            return Err(budget::mount_limit(error));
+        }
+        {
+            let mut registry = self.inner.assets.lock().expect("Livecell asset registry");
+            registry.extend(&assets);
+        }
+        let mut state = Some(PageState {
+            connection: connection.clone(),
+            csrf: csrf.clone(),
+            revision: 0,
+            viewer: viewer.clone(),
+            session: String::new(),
+            topics: topics.clone(),
+            component,
+            field_store: serde_json::Value::Object(Default::default()),
+            sensitive,
+            processed: VecDeque::new(),
+        });
+        let registration = {
+            let mut pages = self.inner.pages.lock().expect("Livecell pages");
+            if !self.inner.accepting.load(Ordering::Acquire) {
+                Err(MountError::Draining)
+            } else if pages.len() >= self.inner.config.max_pages
+                && !replacing_page.is_some_and(|old| pages.contains_key(old))
+            {
+                Err(MountError::Capacity)
+            } else if pages.contains_key(&page) {
+                Err(MountError::TokenCollision)
+            } else {
+                match self
+                    .inner
+                    .register_page(session, &page, &viewer, replacing_page)
+                {
+                    Ok(session) => {
+                        let mut page_state = state.take().expect("unregistered page state");
+                        page_state.session = session.clone();
+                        pages.insert(page.clone(), Arc::new(AsyncMutex::new(page_state)));
+                        Ok(session)
+                    }
+                    Err(RuntimeError::Unauthorized) => Err(MountError::SessionUnauthorized),
+                    Err(RuntimeError::Addressing) => Err(MountError::Addressing),
+                    Err(RuntimeError::ResourceLimit { resource, limit }) => {
+                        Err(MountError::ResourceLimit { resource, limit })
+                    }
+                    Err(_) => Err(MountError::SessionUnavailable),
+                }
+            }
+        };
+        let session = match registration {
+            Ok(session) => session,
+            Err(error) => {
+                let _ = state
+                    .as_mut()
+                    .expect("failed registration retains page state")
+                    .component
+                    .drop_component()
+                    .await;
+                return Err(error);
+            }
+        };
+        Ok(MountedPage {
+            page,
+            connection,
+            csrf,
+            session,
+            revision: 0,
+            html,
+            topics,
+            assets: downgraded.unwrap_or(assets),
+            chrome,
+        })
+    }
+}

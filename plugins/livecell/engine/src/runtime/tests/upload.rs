@@ -1,4 +1,4 @@
-use super::tests::Counter;
+use super::support::Counter;
 use super::*;
 use crate::{UploadHandler, UploadedFile};
 use std::sync::atomic::AtomicBool;
