@@ -30,22 +30,27 @@ impl TaskService {
                 .unwrap_or_else(|error| error.into_inner())
                 .as_ref()
                 .is_none_or(JoinHandle::is_finished);
-            if finished {
-                self.close_external();
-                return Err("Task scheduler stopped before plugin drain".into());
-            }
-            if let Some(durable) = self
+            let durable = self
                 .inner
                 .durable
                 .get()
-                .filter(|durable| durable.is_finished())
-            {
+                .filter(|durable| durable.is_finished());
+            if finished || durable.is_some() {
                 self.close_external();
-                return Err(format!(
-                    "Task storage dispatcher stopped: {}",
-                    durable.failure().await
-                )
-                .into());
+                // shutdown 会先停止 dispatcher，不能把主动停止误报成存储故障。
+                let shutdown_requested = self
+                    .inner
+                    .runtime
+                    .shutdown_requested
+                    .load(Ordering::Acquire);
+                let message = match durable {
+                    Some(durable) if !finished && !shutdown_requested => format!(
+                        "Task storage dispatcher stopped: {}",
+                        durable.failure().await
+                    ),
+                    _ => "Task scheduler stopped before plugin drain".to_owned(),
+                };
+                return Err(message.into());
             }
             // 首次 poll 必须先检查 owner，已经停止的 scheduler 不能越过启动屏障。
             tokio::select! {
