@@ -1,9 +1,11 @@
 mod client;
 mod effect;
+mod error;
 mod limits;
 
 pub use client::{ClientKind, ClientMessage, ComponentCall, ComponentUpdate};
 pub use effect::{Dispatch, Effect, RemountReason, ServerMessage};
+pub use error::CommandError;
 pub use limits::{
     DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS, DEFAULT_MAX_RESPONSE_BYTES, MAX_BROWSER_ASSETS,
     MAX_BROWSER_ASSET_KEY_BYTES, MAX_BROWSER_DISPATCHES, MAX_BROWSER_DISPATCH_PARAMS,
@@ -78,5 +80,4 @@ impl std::error::Error for ProtocolError {
 }
 
 #[cfg(test)]
-#[path = "protocol/tests.rs"]
 mod tests;

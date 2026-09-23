@@ -287,9 +287,7 @@ pub fn content_hash(content: &str) -> u64 {
 }
 
 #[cfg(test)]
-#[path = "asset/tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "asset/delivery_tests.rs"]
 mod delivery_tests;

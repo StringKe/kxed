@@ -31,7 +31,7 @@ async fn record_audit(event: AuditEvent) {
 
 ## 容量
 
-四道上限都在 `fanout.rs` 里定死，不走配置：fanout 分 64 个 shard；每个订阅者队列 256 条；单订阅者在途字节 1 MiB；进程级在途字节 64 MiB。
+固定容量由 [fanout 模块](src/fanout/mod.rs) 定义：64 个 shard，每个订阅者队列 256 条，单订阅者在途字节 1 MiB，进程级在途字节 64 MiB。
 
 上限触发时那一份投递被丢弃并计入 metrics（`record_subscriber_items` 与 `record_subscriber_bytes`），发布方不阻塞、不感知。这是 best-effort 的具体含义，队列压力只能从 metrics 看，看不到 `Err`。
 

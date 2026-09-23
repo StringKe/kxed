@@ -355,7 +355,7 @@ kxed adapter 通过两个不绑定 Livecell 产品语义的通用能力接入 en
 1. official/application plugin 能在 Transport graph seal 前注册由 kxed 管理的 typed WebSocket route（`PluginRoutes::ws_with_get`），并与 HTTP route 一起经过完整 pipeline、listener、admission、budget 和 shutdown；
 2. `ConnCtx` 暴露 upgrade 时捕获的 `request_context()`、`identity()` 和 typed `state::<T>()` lookup。
 
-这些能力属于通用 protocol plugin SPI。当前边界：Pinned 归址、HTTP/WebSocket 跨节点转发与 remount 决策全部在 adapter（`plugins/livecell/plugin`）内部完成，但 adapter 不直接访问 Fabric，它只认识自己声明的 `LivecellMesh` SPI（`OwnerId`、`PinnedTag`、ask 与 tell、存活成员 watch）。facade 在 `crates/kxed/src/assembly/livecell_mesh.rs` 用 `FabricHandle` 实现这个 SPI，并在 plugin 注册前放进 framework state；`N=1` 未注入时使用本地实现；集群进程缺少 `InstalledLivecellMesh` 时启动失败，不静默退回本地。`NodeId` 不进入 `kxed_livecell` 与 `kxed-plugin-livecell` 的公开 API；engine 不引入 Fabric 依赖；engine 的第三方依赖按成熟度和维护状态选择，不以依赖数量本身为目标。
+这些能力属于通用 protocol plugin SPI。当前边界：Pinned 归址、HTTP/WebSocket 跨节点转发与 remount 决策全部在 adapter（`plugins/livecell/plugin`）内部完成，但 adapter 不直接访问 Fabric，它只认识自己声明的 `LivecellMesh` SPI（`OwnerId`、`PinnedTag`、ask 与 tell、存活成员 watch）。facade 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 用 `FabricHandle` 实现这个 SPI，并在 plugin 注册前放进 framework state；`N=1` 未注入时使用本地实现；集群进程缺少 `InstalledLivecellMesh` 时启动失败，不静默退回本地。`NodeId` 不进入 `kxed_livecell` 与 `kxed-plugin-livecell` 的公开 API；engine 不引入 Fabric 依赖；engine 的第三方依赖按成熟度和维护状态选择，不以依赖数量本身为目标。
 
 ## 12. 底座验收
 

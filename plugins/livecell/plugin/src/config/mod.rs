@@ -260,5 +260,4 @@ impl ConfigSection for LivecellSection {
 }
 
 #[cfg(test)]
-#[path = "config/tests.rs"]
 mod tests;

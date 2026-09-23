@@ -294,21 +294,21 @@ use tasks::busy_ratio_exceeds_threshold;
 mod tests {
     use super::*;
 
-    include!("handle/tests/support.rs");
-    include!("handle/tests/boot_validation.rs");
-    include!("handle/tests/lifecycle.rs");
-    include!("handle/tests/membership.rs");
-    include!("handle/tests/mesh_contract.rs");
-    include!("handle/tests/departure.rs");
-    include!("handle/tests/user_routing.rs");
-    include!("handle/tests/topic_fanout.rs");
-    include!("handle/tests/user_convergence.rs");
-    include!("handle/tests/network.rs");
-    include!("handle/tests/ask_cancel.rs");
-    include!("handle/tests/task_transport.rs");
-    include!("handle/tests/placement.rs");
-    include!("handle/tests/quorum.rs");
-    include!("handle/tests/interrupted.rs");
-    include!("handle/tests/settlement.rs");
-    include!("handle/tests/psk_cluster.rs");
+    include!("tests/support.rs");
+    include!("tests/boot_validation.rs");
+    include!("tests/lifecycle.rs");
+    include!("tests/membership.rs");
+    include!("tests/mesh_contract.rs");
+    include!("tests/departure.rs");
+    include!("tests/user_routing.rs");
+    include!("tests/topic_fanout.rs");
+    include!("tests/user_convergence.rs");
+    include!("tests/network.rs");
+    include!("tests/ask_cancel.rs");
+    include!("tests/task_transport.rs");
+    include!("tests/placement.rs");
+    include!("tests/quorum.rs");
+    include!("tests/interrupted.rs");
+    include!("tests/settlement.rs");
+    include!("tests/psk_cluster.rs");
 }

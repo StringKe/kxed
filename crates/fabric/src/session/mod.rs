@@ -208,5 +208,5 @@ mod tests {
     use std::pin::Pin;
     use std::task::{Context, Poll};
 
-    include!("session/tests.rs");
+    include!("tests.rs");
 }

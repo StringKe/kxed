@@ -101,7 +101,7 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 - `src/detail.rs` 的 `DetailPage::infolist` 与 `src/dashboard.rs` 的 `widgets`：对应第 3.2 节。
 - `src/editors.rs` 的 `body`、`snippet`、`release_notes`：对应第 3.4 节，包括 `RichText` 不配 `.live()` 这条使用约束。
 - `src/panel.rs` 的 `PanelPage::mount` 与 `PublicOnly`：对应第 3.6 节的导航裁剪合同。
-- `src/notes.rs` 的 `impl ResourceContract for Notes`：`routes`、`table`、`form`、`infolist`、`validator`、`dehydrator`、`access` 与数据操作都是显式契约，不从模型元数据推断。
+- `src/notes/mod.rs` 的 `impl ResourceContract for Notes`：`routes`、`table`、`form`、`infolist`、`validator`、`dehydrator`、`access` 与数据操作都是显式契约，不从模型元数据推断。
 
 组件树里没有 SQL：写操作在 `event` 里经普通 Rust 函数完成，换成真实数据库时只替换这几个函数体。
 

@@ -44,7 +44,7 @@ official plugins <- optional kxed facade features
 
 - `kxed-core` 拥有 handler context `AppCtx`、HTTP 错误域 `AppErr` 与 `Ws` / `WsFrame` / `WsRoutes` / `ConnectionSink` 组成的 WebSocket 合同，不依赖 facade、transport 实现、Fabric 或 integration plugin；
 - `kxed-fabric` 不依赖 `kxed-task`、Event、Presence、Resident 或 facade；
-- `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter.rs`、`cron_placement.rs`）；
+- `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter/`、`crates/kxed/src/assembly/cron_placement/`）；
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
 - official plugin 依赖 `kxed-core` 和对应成熟生态库，不反向依赖 `kxed`；
 - `kxed-livecell` 是不依赖 `kxed-core` 的 SDUI 组件 runtime，`kxed-livecell-sdui` 在其上提供 schema 层；runtime 层不认识任何字段或布局类型，两者都不反向依赖 facade 或 Fabric；
@@ -175,11 +175,11 @@ crates/fabric/src/
   auth.rs                  PSK 派生、握手 transcript MAC 与 gossip kv MAC
   budget.rs                进程级 wire byte budget
   inbound.rs               inbound lease 与 idle 收敛
-  metrics.rs               low-cardinality substrate metrics
+  metrics/                 low-cardinality substrate metrics
   parts.rs                 Envelope 与 reply 的零拷贝 Bytes 分段
   task_gate.rs             TaskAdmissionGates 外部 root 与内部 work 门控
   task_load.rs             Task 执行节点负载 snapshot
-  types.rs                 NodeId、Dest、Envelope、KIND_* 与 payload 容量常量
+  types/                   NodeId、Dest、Envelope、KIND_* 与 payload 容量常量
   lib.rs                   curated public exports
 ```
 
@@ -239,7 +239,7 @@ Map 只能产生 Normal child，等待全部 child terminal 后结束，不执�
 
 `kxed-presence` 拥有 uid route、connection binding、`FrameSink` 抽象、snapshot convergence、capacity 和 metrics。它依赖 Fabric 的窄 route service，不向业务公开 owner identity。HTTP/WebSocket/TCP/UDP connection lifecycle 通过公开 capability contract 调用 Presence，不复制 route table。
 
-topic membership、`push` 与 `broadcast` 的实现属于 facade：topic 表与 fanout 在 `crates/kxed/src/topic.rs` 与 `topic/`，push/broadcast 的 Event 编码与跨节点扇出在 `crates/kxed/src/events.rs`。`kxed-presence` 只提供它们需要的 uid route 与 sink，本身没有 topic 模块。
+topic membership、`push` 与 `broadcast` 的实现属于 facade：topic 表与 fanout 在 `crates/kxed/src/topic/`，push/broadcast 的 Event 编码与跨节点扇出在 `crates/kxed/src/events.rs`。`kxed-presence` 只提供它们需要的 uid route 与 sink，本身没有 topic 模块。
 
 `kxed-resident` 拥有 `#[resident]` 声明 registry、每实体 actor 与 inbox、HRW 放置视图、进程租约、接管门控、`KIND_RESIDENT_CALL`/`KIND_RESIDENT_NOTIFY`/`KIND_RESIDENT_RELEASE` wire 与 `kxed_resident_*`/`kxed_placement_*` metrics。放置正确性依赖 Fabric 的视图一致性 quorum（`fabric.placement.quorum`）：候选集与 quorum 判定由 `kxed-fabric` 从 membership 投影计算，`kxed-resident` 只消费结果。行为合同见 [`RESIDENT.md`](RESIDENT.md)。
 
@@ -307,7 +307,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。共同的 admissi
 
 `plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core`。四者都不依赖 facade 或 Fabric。SDUI 不依赖 Fly，也不保留其应用层实现。
 
-facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
+facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 
 facade convenience：
 
@@ -373,6 +373,8 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 仓库自动化使用 Rust `xtask` 完成 code-shape、package archive、consumer、smoke 和 process orchestration，不用 Python 或 Ruby 复制 Cargo 已有的解析、构建和运行能力。
 
 ## 11. 文件形状与发布门禁
+
+crate 的 `lib.rs` 或 `main.rs` 负责公开导出或程序入口。具有子模块的职责使用 `<module>/mod.rs`，入口文件与实现、测试放在同一目录；单文件职责保留 `<module>.rs`，不创建只有一层转发的空目录。子模块按数据所有权和执行流程组织，不用 `#[path]` 维持与目录不符的内部模块名。
 
 每个 Rust、JavaScript、TypeScript、Shell 和其他代码文件最多 350 个物理行。超限实现按 config、lifecycle、protocol、queue、graph、codec 等真实职责拆成语义 module，不能用编号文件分片规避门禁。
 

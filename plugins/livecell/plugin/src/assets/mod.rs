@@ -73,5 +73,4 @@ fn immutable(body: impl IntoResponse, content_type: &'static str) -> axum::respo
 }
 
 #[cfg(test)]
-#[path = "assets/tests.rs"]
 mod tests;

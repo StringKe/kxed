@@ -28,7 +28,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 
 ## 哪些流量跨执行面
 
-wire kind 定义在 `crates/fabric/src/types.rs`，`0..=31` 为框架保留段（`KIND_RESERVED = 31`），`> 31` 由 `kxed_core::kind_of` 从 `#[dispatch]` 与 Task identity 派生，派生结果落入保留段时会被推到 `32` 以上。N>1 时当前真实跨进程的集合如下：
+wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留段（`KIND_RESERVED = 31`），`> 31` 由 `kxed_core::kind_of` 从 `#[dispatch]` 与 Task identity 派生，派生结果落入保留段时会被推到 `32` 以上。N>1 时当前真实跨进程的集合如下：
 
 | kind | 值 | 语义 | 生产者 -> 消费者 | 传输原语 |
 |---|---|---|---|---|
@@ -75,7 +75,7 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 ### 已保留、未启用
 
-下列 kind 已在 `types.rs` 分配编号并进入 `kind_policy` 校验，但当前工作树没有任何生产者或 route 消费者；它们在 wire 上不会出现，facade mailbox 收到时返回 `NoRoute`：
+下列 kind 已在 `types/mod.rs` 分配编号并进入 `kind_policy` 校验，产品代码没有生产者。保留接收 route 的例外在条目中注明，其余 kind 在 facade mailbox 中返回 `NoRoute`：
 
 - `KIND_JOB_STEAL`（1）、`KIND_CRON_SEEN`（2）、`KIND_JOB_DELAY_SCHEDULE`（11）、`KIND_JOB_DELAY_CANCEL`（12）：早期 Job 与 Cron 协议保留位，`KIND_CRON_SEEN` 只在 `kxed-fabric` 自身的网络测试里作为样本 kind 使用。
 - `KIND_BROADCAST`（6）：facade mailbox 为它注册了 topic fanout route，并在 `kxed_topic_partial_busy_total` 中计数，但产品代码没有生产者；`broadcast` API 一律走 `KIND_BROADCAST_EVENT`，这个 kind 只在 facade 测试里出现。
@@ -86,7 +86,7 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 Livecell page 状态保存在渲染它的进程内存中。`N>1` 或显式开启 `livecell.forward.enabled` 时，page token 前 16 hex 编码 `pinned_tag(NodeId, generation)`。接入节点按该 tag 用 `KIND_PLUGIN_SESSION` 向 owner 转发 HTTP 消息、双向中继 WebSocket 帧、申请上传票据和发送页面 `notify`。`push` 与 `broadcast` 使用 Relay 向活跃成员扇出，浏览器不需要 sticky session。
 
-owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Remount`，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [Livecell 多进程合同](LIVECELL.md#8-多进程与部署)。Pinned 内核（`crates/fabric/src/placement.rs` 的 `pinned_tag` / `pinned_resolve`）按 `(NodeId, generation)` 精确匹配，成员加入不改变已有 page 的 owner，也不受 `fabric.placement.quorum` 约束。放置面 degraded 期间 page 继续可用，页面内的 Resident 调用仍受 quorum 约束并可能返回 `Unavailable`。
+owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Remount`，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [Livecell 多进程合同](LIVECELL.md#8-多进程与部署)。Pinned 内核（`crates/fabric/src/placement/mod.rs` 的 `pinned_tag` / `pinned_resolve`）按 `(NodeId, generation)` 精确匹配，成员加入不改变已有 page 的 owner，也不受 `fabric.placement.quorum` 约束。放置面 degraded 期间 page 继续可用，页面内的 Resident 调用仍受 quorum 约束并可能返回 `Unavailable`。
 
 ## 成员面与放置视图
 

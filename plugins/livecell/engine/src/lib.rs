@@ -1,7 +1,5 @@
 mod address;
 mod asset;
-#[path = "protocol/error.rs"]
-mod command_error;
 mod document;
 pub mod elements;
 mod html;
@@ -21,7 +19,6 @@ pub use asset::{
     content_hash, AssetDescriptor, AssetDescriptorSource, AssetDirError, AssetOverrideReport,
     AssetPublishReport, AssetSource, Assets, Script, ScriptOrder, Style,
 };
-pub use command_error::CommandError;
 pub use document::{Document, DocumentError, HeadTag, Slot, THEME_ATTRIBUTE, THEME_STORAGE_KEY};
 pub use elements::{DomEvent, EventAction};
 pub use html::{escape_attribute, escape_text, Html};
@@ -35,8 +32,8 @@ pub use markup::append_html;
 pub use notification::{Notification, NotificationRenderer};
 pub use page::{Layout, ALPINE_VERSION, ASSET_VERSION, REQUIRED_CSP, RUNTIME_JS, STYLE_CSS};
 pub use protocol::{
-    ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Dispatch, Effect, ProtocolError,
-    RemountReason, ServerMessage, DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS,
+    ClientKind, ClientMessage, CommandError, ComponentCall, ComponentUpdate, Dispatch, Effect,
+    ProtocolError, RemountReason, ServerMessage, DEFAULT_MAX_HTML_BYTES, DEFAULT_MAX_OPERATIONS,
     DEFAULT_MAX_RESPONSE_BYTES, MAX_BROWSER_ASSETS, MAX_BROWSER_ASSET_KEY_BYTES,
     MAX_BROWSER_DISPATCHES, MAX_BROWSER_DISPATCH_PARAMS, MAX_BROWSER_EFFECTS,
     MAX_BROWSER_EFFECT_KIND_BYTES, MAX_BROWSER_HTML_BYTES, MAX_BROWSER_JSON_ARRAY_ITEMS,

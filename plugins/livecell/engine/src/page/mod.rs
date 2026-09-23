@@ -6,21 +6,21 @@ use std::sync::Arc;
 pub const ALPINE_VERSION: &str = "3.14.1";
 pub const ASSET_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "-p1");
 pub const STYLE_CSS: &str = concat!(
-    include_str!("../assets/livecell.css"),
-    include_str!("../assets/components.css"),
-    include_str!("../assets/collections.css"),
-    include_str!("../assets/tables.css"),
-    include_str!("../assets/infolist.css"),
-    include_str!("../assets/widget.css"),
-    include_str!("../assets/uploads.css"),
-    include_str!("../assets/actions.css"),
-    include_str!("../assets/notification.css"),
-    include_str!("../assets/color.css"),
-    include_str!("../assets/layout.css"),
-    include_str!("../assets/slots.css"),
-    include_str!("../assets/table-tools.css")
+    include_str!("../../assets/livecell.css"),
+    include_str!("../../assets/components.css"),
+    include_str!("../../assets/collections.css"),
+    include_str!("../../assets/tables.css"),
+    include_str!("../../assets/infolist.css"),
+    include_str!("../../assets/widget.css"),
+    include_str!("../../assets/uploads.css"),
+    include_str!("../../assets/actions.css"),
+    include_str!("../../assets/notification.css"),
+    include_str!("../../assets/color.css"),
+    include_str!("../../assets/layout.css"),
+    include_str!("../../assets/slots.css"),
+    include_str!("../../assets/table-tools.css")
 );
-pub const RUNTIME_JS: &str = include_str!("../assets/runtime.js");
+pub const RUNTIME_JS: &str = include_str!("../../assets/runtime.js");
 /// 页面能工作所需的最小 Content-Security-Policy。`script-src` 必须带 `'unsafe-eval'`：
 /// vendor 的 Alpine 是标准构建，`x-data`、`x-show` 等表达式经 AsyncFunction 构造器求值，
 /// 被 CSP 视同 eval，`'unsafe-inline'` 不覆盖这一项。
@@ -188,5 +188,4 @@ impl Default for Layout {
 }
 
 #[cfg(test)]
-#[path = "page/tests.rs"]
 mod tests;
