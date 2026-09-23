@@ -67,4 +67,5 @@ pub async fn verify(db: &DatabaseConnection, store: &SeaOrmStore<model::Entity>,
             .note_id,
         Some(owner)
     );
+    crate::relation_pages::verify(relation, store.clone(), owner, comment.0).await;
 }

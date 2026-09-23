@@ -39,6 +39,8 @@ hash 按实际生效的内容算，换了本地文件 URL 就变，`immutable` �
 
 Fly 的 `ResourceContract` 声明 `routes`、`table(state)`、`form`、`infolist`、`validator`、`dehydrator`、`record_value`、`record_id`、`access` 与 `records`/`find`/`create`/`update`/`delete`，`ListPage`、`CreatePage`、`EditPage`、`ViewPage` 据此组装，页面之间只用 URL 跳转。表单、表格与显示投影都显式声明。
 
+`RelationPages` 注册父记录下的四种 CRUD 页面，每次 mount 从路由解析父 ID 并构造绑定父记录的 Resource，生成的地址保留所有父路径参数。factory 只构造 service，不替代操作授权；service 必须检查父、子记录权限，并在查询、总数和写入中加入父归属条件。父 ID 不取自表单，重挂仍执行相同的授权与恢复流程。
+
 `ResourceContract::mount_form(viewer, reason, form)` 在授权后拿到可信 `Viewer` 与 `MountReason`。只有 `Initial` 是业务首次进入，占号、写草稿、发通知这类一次性副作用不能在 `Navigate` 与 `Remount` 下重做。
 
 路径授权使用 `Identity::tenant()` 作为 casbin domain。Fly 的 `access` 每次 mount、event 与列表取数重新检查资源和记录权限，默认拒绝；内置动作禁用后也拒绝直接调用。数据操作接收可信 `Viewer`，service 必须在每条查询、总数与写入中带租户条件，不能从浏览器字段推断身份。租户路由使用路径段。

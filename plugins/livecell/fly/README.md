@@ -12,6 +12,16 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 `ResourceCo
 
 所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。自定义动作也必须自行授权。可运行 consumer 见 `examples/livecell-foundation`；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
 
+## 关联 CRUD 页面
+
+`RelationPages::new(routes, owner_param, factory).register(&runtime)` 注册父记录下的列表、新建、详情和编辑页。`routes` 的 base 包含父参数，例如 `ResourceRoutes::new("/projects/{project}/notes")`，`owner_param` 为 `"project"`。factory 接收实现 `FromStr` 的父 ID，返回绑定该父记录的 `ResourceContract`；可使用自定义 service，或在契约方法里调用 `HasMany`、`ManyToMany`。
+
+父 ID 每次 mount 都从路由重新解析，factory 只负责构造 service，不执行一次性业务副作用。不能解析的 ID 不构造 service，也不派发数据操作。父参数必须存在于 base 中，且不能与子记录的 `id_param` 同名。base 中的其他参数也从本次路由绑定，逐段编码，生成的创建、查看、编辑和返回地址始终保留父记录路径。
+
+关联页面复用四种 CRUD 页面的权限、校验、表单恢复和事件流程。service 的 `access` 必须检查当前父记录和子记录的操作权限；查询、总数与写入必须包含真实父归属条件。路由中的父 ID 只定位记录，不代表授权，表单里的同名字段不能更改绑定。四个页面也提供 `with_routes(resource, routes)` 构造函数，便于宿主显式指定已绑定的地址。
+
+注册错误必须中止宿主启动，避免开放只注册了部分页面的 runtime。独立 consumer 的 `relation_pages.rs` 演示 SeaORM 关联 service、可信 Viewer、父归属检查及真实 Livecell 保存事件。
+
 ## 可选 SeaORM 数据服务
 
 独立使用时选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`。`seaorm` 只提供适配，不选驱动。facade 使用 `livecell-fly-seaorm` 加已有的 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` feature。`SeaOrmStore` 接收调用方已建立的 `DatabaseConnection`，不隐式创建连接，也不根据进程数选择数据库。

@@ -120,6 +120,24 @@ impl ResourceRoutes {
             .param(&self.id_param)
             .filter(|value| !value.is_empty())
     }
+
+    pub(crate) fn bind(&self, context: &MountContext<'_>) -> Option<Self> {
+        let segments = self
+            .base
+            .split('/')
+            .map(|segment| {
+                if let Some(name) = segment
+                    .strip_prefix('{')
+                    .and_then(|name| name.strip_suffix('}'))
+                {
+                    context.param(name).map(encode)
+                } else {
+                    Some(segment.to_string())
+                }
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Self::new(segments.join("/")).with_id_param(&self.id_param))
+    }
 }
 
 fn normalize(base: &str) -> String {

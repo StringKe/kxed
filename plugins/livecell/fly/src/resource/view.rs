@@ -28,7 +28,11 @@ pub struct ViewPage<R: ResourceContract> {
 
 impl<R: ResourceContract> ViewPage<R> {
     pub fn new(resource: R) -> Self {
-        let routes = R::routes();
+        Self::with_routes(resource, R::routes())
+    }
+
+    /// 关联页面的编辑与删除跳转不能脱离当前父记录。
+    pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = R::label();
         Self {
             resource,

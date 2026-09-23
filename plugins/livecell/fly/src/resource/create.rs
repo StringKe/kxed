@@ -34,7 +34,11 @@ pub struct CreatePage<R: ResourceContract> {
 
 impl<R: ResourceContract> CreatePage<R> {
     pub fn new(resource: R) -> Self {
-        let routes = R::routes();
+        Self::with_routes(resource, R::routes())
+    }
+
+    /// 关联页面保存与取消时都返回当前父记录的地址。
+    pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = format!("New {}", R::label());
         Self {
             resource,

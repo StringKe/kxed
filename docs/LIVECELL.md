@@ -537,7 +537,7 @@ schema 层拥有：
 
 两层的分界是：组件 runtime 层不认识任何字段或布局类型，`LiveComponent::schema_state()` 返回 `serde_json::Value` 而不是 `Schema`；schema 层只消费 runtime 层的公开 HTML 构建、资产注册和事件类型。
 
-独立 Fly 应用层拥有 `ResourceContract`、`ResourceRoutes`、`ResourceError`、`ResourceErrorKind`、`ResourceFuture`、`ListPage`、`CreatePage`、`EditPage`、`ViewPage`、`RecordTarget`、`AfterCreate`、`ACTION_SAVE` 与 `ACTION_DELETE`。它调用 SDUI 的页面外壳、表单、表格和样式，不复制基础组件。
+独立 Fly 应用层拥有 `ResourceContract`、`ResourceRoutes`、`ResourceError`、`ResourceErrorKind`、`ResourceFuture`、`ListPage`、`CreatePage`、`EditPage`、`ViewPage`、`RelationPages`、`RecordTarget`、`AfterCreate`、`ACTION_SAVE` 与 `ACTION_DELETE`。它调用 SDUI 的页面外壳、表单、表格和样式，不复制基础组件。
 
 两层都不带组件注册表，扩展点只有公开 trait、公开类型与 builder 宏。写自有字段、布局、entry、列、widget、主题槽位、CSS 与 browser 插件的分步指南见 [`LIVECELL-COMPONENT.md`](LIVECELL-COMPONENT.md)，可运行样例是 `examples/livecell-custom-field`。
 
@@ -938,6 +938,8 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 `access(viewer, id)` 是必须实现的异步权限入口，返回默认拒绝的 `ResourceAccess`。`ResourceOperation` 覆盖 `List`、`Create`、`View`、`Update`、`Delete`；`id == None` 检查列表与新建，`Some(id)` 检查指定记录。每次 mount、event 与列表取数重新授权，不从客户端状态恢复授权结果。列表行链接和内置动作按记录权限显示；`without_delete`、`without_row_delete` 与详情页默认关闭的删除操作也阻止直接事件调用。自定义动作必须在执行处自行授权。
 
 `ListPage`、`CreatePage`、`EditPage` 与 `ViewPage` 是四个按契约组装出来的 `LiveComponent`，共用 `ResourcePage` 提供的标题、页头与动作。四个页面把这份 chrome 同时交给 `LiveComponent::title`、`heading` 与 `subheading`，因此首屏 `<title>`、页根的 `data-kxed-title` 与 `<h1>` 读同一份取值。文档标题固定在页面类型上（`Note`、`Edit Note`），页头在取回记录后换成记录名（`First note`、`Edit Second note`），两者不必相同。页面之间只用 URL 跳转：`ResourceRoutes` 给出 index、create、view、edit 四条地址与对应的 `{id}` pattern，列表整行链接指向编辑页或详情页，id 按 path 分量编码。列表页的查询状态全在 URL 里，与 3.1 节的表格规则一致。编辑页每次 mount 重新 `find` 记录，不依赖进程内存里的残留。
+
+`RelationPages::new(ResourceRoutes::new("/projects/{project}/notes"), "project", factory).register(&runtime)` 在父记录下注册四种 CRUD 页面。factory 接收从路由解析的类型化父 ID，返回绑定该父记录的 Resource。每次 mount 与 Remount 都重建 service，页面复用现有的权限、校验、表单恢复与事件流程；factory 不执行一次性业务副作用。所有父路径参数逐段编码到生成的 URL，子记录参数与父参数不能同名。service 仍须每次检查父、子记录权限，并在查询、总数与写入中保留父归属条件，不能从表单更改绑定。四种页面也提供 `with_routes(resource, routes)` 构造函数，接收宿主已绑定的地址。
 
 kxed 的组件树不执行 SQL，表单与表格不从模型元数据推断。写操作经 handler 调用 service，关联操作、软删除与租户 SQL 条件由 service 实现。
 

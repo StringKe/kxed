@@ -30,7 +30,11 @@ pub struct EditPage<R: ResourceContract> {
 
 impl<R: ResourceContract> EditPage<R> {
     pub fn new(resource: R) -> Self {
-        let routes = R::routes();
+        Self::with_routes(resource, R::routes())
+    }
+
+    /// 关联页面的记录参数与返回地址取自绑定后的路由。
+    pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let heading = format!("Edit {}", R::label());
         Self {
             resource,

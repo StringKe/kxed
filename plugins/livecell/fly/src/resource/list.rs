@@ -43,7 +43,11 @@ pub struct ListPage<R: ResourceContract> {
 impl<R: ResourceContract> ListPage<R> {
     /// 默认页头带一个指向新建页的链接，整行点击去编辑页，行内带删除动作。
     pub fn new(resource: R) -> Self {
-        let routes = R::routes();
+        Self::with_routes(resource, R::routes())
+    }
+
+    /// 关联页面绑定父记录后的地址必须贯穿表格链接与后续导航。
+    pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let table = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])));
         let page = ResourcePage::new(R::plural_label()).title(R::plural_label());
         Self {

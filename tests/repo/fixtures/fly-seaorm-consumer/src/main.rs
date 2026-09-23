@@ -1,4 +1,5 @@
 mod model;
+mod relation_pages;
 mod relations;
 mod resource;
 mod tag_links;
