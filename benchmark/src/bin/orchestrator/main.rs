@@ -1,6 +1,4 @@
-#[path = "orchestrator/process.rs"]
 mod process;
-#[path = "orchestrator/wait.rs"]
 mod wait;
 
 use kxed_bench::{epoch_ms, BenchCommand};

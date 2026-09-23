@@ -2,9 +2,7 @@
 //! Resident，状态经 `KXED_RESIDENT_STORE` 目录里的文件「存储」重建，接管后计数
 //! 必须从存储值延续；写入按 fence 做 CAS，旧 owner 的迟到写入因此被拒绝。
 
-#[path = "resident_node/routes.rs"]
 mod routes;
-#[path = "resident_node/store.rs"]
 mod store;
 
 use kxed::prelude::*;

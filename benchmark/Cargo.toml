@@ -7,27 +7,27 @@ publish = false
 
 [[bin]]
 name = "kxed-gates"
-path = "src/bin/gates.rs"
+path = "src/bin/gates/main.rs"
 
 [[bin]]
 name = "kxed-node"
-path = "src/bin/node.rs"
+path = "src/bin/node/main.rs"
 
 [[bin]]
 name = "kxed-orchestrator"
-path = "src/bin/orchestrator.rs"
+path = "src/bin/orchestrator/main.rs"
 
 [[bin]]
 name = "kxed-resident-node"
-path = "src/bin/resident_node.rs"
+path = "src/bin/resident_node/main.rs"
 
 [[bin]]
 name = "kxed-resident-orchestrator"
-path = "src/bin/resident_orchestrator.rs"
+path = "src/bin/resident_orchestrator/main.rs"
 
 [[bin]]
 name = "kxed-task-orchestrator"
-path = "src/bin/task_orchestrator.rs"
+path = "src/bin/task_orchestrator/main.rs"
 
 [dependencies]
 bytes = "1"

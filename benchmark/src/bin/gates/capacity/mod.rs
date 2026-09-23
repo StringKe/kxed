@@ -1,6 +1,4 @@
-#[path = "capacity/report.rs"]
 mod report;
-#[path = "capacity/worker.rs"]
 mod worker;
 
 pub(super) use report::{failures, print, Measurement};
@@ -159,5 +157,4 @@ where
 }
 
 #[cfg(test)]
-#[path = "capacity/tests.rs"]
 mod tests;

@@ -1,6 +1,4 @@
-#[path = "node/ask.rs"]
 mod ask;
-#[path = "node/user.rs"]
 mod user;
 
 use ask::run_ask;

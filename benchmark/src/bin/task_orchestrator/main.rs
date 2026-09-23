@@ -1,14 +1,8 @@
-#[path = "task_orchestrator/fixture.rs"]
 mod fixture;
-#[path = "task_orchestrator/process.rs"]
 mod process;
-#[path = "task_orchestrator/report.rs"]
 mod report;
-#[path = "task_orchestrator/resources.rs"]
 mod resources;
-#[path = "task_orchestrator/worker.rs"]
 mod worker;
-#[path = "task_orchestrator/workload.rs"]
 mod workload;
 
 use fixture::Fixture;

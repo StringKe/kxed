@@ -1,4 +1,3 @@
-#[path = "http.rs"]
 mod http;
 
 use super::{WorkerResult, ASK_MS, CPU_MS, HTTP_MS, PHASE_GAP_MS, TELL_MS};

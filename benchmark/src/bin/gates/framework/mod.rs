@@ -1,12 +1,7 @@
-#[path = "framework/http.rs"]
 mod http;
-#[path = "framework/jobs.rs"]
 mod jobs;
-#[path = "framework/map_reduce.rs"]
 mod map_reduce;
-#[path = "framework/metrics.rs"]
 mod metrics;
-#[path = "framework/plugins.rs"]
 mod plugins;
 
 use kxed::{App, ConfigLoader, RuntimeConfig};

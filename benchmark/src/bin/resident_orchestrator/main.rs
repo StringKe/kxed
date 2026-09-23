@@ -2,23 +2,14 @@
 //! 冻结、quorum 收缩、crash、同 NodeId 重启与优雅交接下始终只有一个执行者。双
 //! owner、陈旧实例复用与旧 owner 的迟到写入都会被账本或存储 CAS 判失败。
 
-#[path = "resident_orchestrator/fence_cas.rs"]
 mod fence_cas;
-#[path = "resident_orchestrator/handover.rs"]
 mod handover;
-#[path = "resident_orchestrator/http.rs"]
 mod http;
-#[path = "resident_orchestrator/ledger.rs"]
 mod ledger;
-#[path = "resident_orchestrator/phases.rs"]
 mod phases;
-#[path = "resident_orchestrator/probe.rs"]
 mod probe;
-#[path = "resident_orchestrator/process.rs"]
 mod process;
-#[path = "resident_orchestrator/quorum.rs"]
 mod quorum;
-#[path = "resident_orchestrator/restart.rs"]
 mod restart;
 
 use ledger::Ledger;
