@@ -19,6 +19,8 @@ fn load_test_runtime_config(
     http_max_in_flight: Option<usize>,
 ) -> RuntimeConfig {
     let loader = ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .unwrap()
         .with_override("fabric.gossip.bind", "127.0.0.1:0")

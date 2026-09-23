@@ -9,11 +9,70 @@ use std::time::Duration;
 use support::{result, single_slot, Batch, Fold, Host, Pause, Summary};
 
 mod capacity;
+mod linked;
 pub(super) mod support;
 mod triggers;
 
 fn options() -> TaskOptions {
     TaskOptions::new(512).unwrap()
+}
+
+#[tokio::test]
+async fn concurrent_graphs_make_progress_with_one_database_connection() {
+    use kxed_task::storage::{SqlTaskStore, SqlTaskStoreConfig};
+    let fixture = DatabaseFixture::new().await;
+    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
+        url: fixture.url.clone().into(),
+        namespace: fixture.namespace.clone(),
+        max_connections: 1,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let mut settings = super::service_support::settings();
+    settings.running_concurrency = 4;
+    settings.graph_per_root_in_flight = 4;
+    settings.storage_lease_duration = Duration::from_secs(6);
+    settings.storage_poll_interval = Duration::from_millis(1);
+    settings.control_deadline = Duration::from_secs(1);
+    let host = Host::new(Arc::new(store.clone()), 1, settings).await;
+    let mut handles = Vec::new();
+    for _ in 0..8 {
+        handles.push(
+            host.service
+                .submit(Fold::new(16), InstanceTrigger::Now, options())
+                .await
+                .unwrap(),
+        );
+    }
+    for handle in &handles {
+        let outcome = result(handle).await;
+        let TaskOutcome::Succeeded(summary) = outcome.as_ref() else {
+            panic!("{outcome:?}");
+        };
+        assert_eq!(summary.offset, 110);
+        assert_eq!(summary.children.len(), 16);
+        for (ordinal, child) in summary.children.iter().enumerate() {
+            assert_eq!(child, &(ordinal.to_string(), 1, 1));
+        }
+    }
+    assert_eq!(host.stages.maps.load(Ordering::Acquire), 8);
+    assert_eq!(host.stages.reducers.load(Ordering::Acquire), 8);
+    assert_eq!(host.children.finished.load(Ordering::Acquire), 128);
+    host.service.shutdown().await.unwrap();
+    for line in host.service.render_metrics().lines().filter(|line| {
+        line.starts_with("kxed_task_storage_errors_total{")
+            || [
+                "kxed_task_running ",
+                "kxed_task_roots ",
+                "kxed_task_children ",
+            ]
+            .iter()
+            .any(|name| line.starts_with(name))
+    }) {
+        assert!(line.ends_with(" 0"), "{line}");
+    }
+    store.close().await.unwrap();
 }
 
 #[tokio::test]

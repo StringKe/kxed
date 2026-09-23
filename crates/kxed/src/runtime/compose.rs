@@ -4,7 +4,6 @@ use super::admission::{
 };
 use super::types::{ChildTaskRegistry, ReceiverRejectMetrics, Runtime};
 use super::udp_bindings::UdpBindingRegistry;
-use crate::map_reduce;
 use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
 use crate::{
@@ -27,7 +26,6 @@ pub(crate) struct RuntimeComponents {
     pub(crate) events: Arc<EventService>,
     pub(crate) remote_task_rejects: Arc<ReceiverRejectMetrics>,
     pub(crate) connection_push_rejects: Arc<ReceiverRejectMetrics>,
-    pub(crate) map_reduce: Arc<map_reduce::MapReduceRuntime>,
 }
 
 pub(crate) struct RuntimeSettings {
@@ -84,7 +82,6 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         metrics_override: settings.metrics_override,
         remote_task_rejects: parts.remote_task_rejects,
         connection_push_rejects: parts.connection_push_rejects,
-        map_reduce: parts.map_reduce,
         udp_drop: std::sync::atomic::AtomicU64::new(0),
         handler_panic: std::sync::atomic::AtomicU64::new(0),
     })

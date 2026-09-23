@@ -2,7 +2,7 @@ use super::Execution;
 use crate::adapter::{RemoteExecuteError, RemoteExecuteReply, RemoteExecuteRequest};
 use crate::metrics::{RemoteExecuteOutcome, TaskMetrics};
 use crate::registry::ErasedRunner;
-use crate::{TaskAffinity, TaskContext, TaskRouteAdapter, MAX_REMOTE_ENCODED_BYTES};
+use crate::{TaskAffinity, TaskContext, TaskRoute, TaskRouteAdapter};
 use bytes::Bytes;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -43,13 +43,19 @@ pub(super) struct Dispatch {
     pub result_limit: usize,
     pub remote_deadline: Duration,
     pub metrics: Arc<TaskMetrics>,
+    pub lease: Option<crate::storage::TaskLease>,
 }
 
 pub(super) async fn run(dispatch: Dispatch) -> Dispatched {
-    let route = dispatch.adapter.route(dispatch.affinity.as_ref());
+    let route = if dispatch.lease.is_some() && dispatch.affinity.is_none() {
+        // SQL 领取已经完成跨实例分配，普通任务不再转发并占用第二份执行额度。
+        TaskRoute::Local
+    } else {
+        dispatch.adapter.route(dispatch.affinity.as_ref())
+    };
     dispatch.metrics.record_route(route.is_remote());
     if route.is_remote() {
-        match remote(&dispatch).await {
+        match remote(&dispatch, route == TaskRoute::Affine).await {
             Some(attempt) => {
                 dispatch.metrics.record_remote_execute(attempt.outcome);
                 return attempt.dispatched;
@@ -100,8 +106,10 @@ impl RemoteAttempt {
 
 /// 「远端确定没有跑过 handler」的唯一出口：本机有 execution 资格时返回 `None`
 /// 让调用方在同一 attempt 内本机执行；没有资格时不回落，直接终局 `NoExecutor`。
-fn fallback(dispatch: &Dispatch) -> Option<RemoteAttempt> {
-    if dispatch.adapter.local_execution_allowed() {
+fn fallback(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
+    if affine {
+        Some(RemoteAttempt::affinity_unavailable())
+    } else if dispatch.adapter.local_execution_allowed() {
         None
     } else {
         Some(RemoteAttempt::new(Dispatched::NoExecutor))
@@ -109,7 +117,7 @@ fn fallback(dispatch: &Dispatch) -> Option<RemoteAttempt> {
 }
 
 /// `None` 表示「远端确定没有执行」，调用方回落本机。
-async fn remote(dispatch: &Dispatch) -> Option<RemoteAttempt> {
+async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
     let context = &dispatch.context;
     let request = RemoteExecuteRequest {
         kind: dispatch.kind,
@@ -124,8 +132,8 @@ async fn remote(dispatch: &Dispatch) -> Option<RemoteAttempt> {
         payload: dispatch.payload.clone(),
         affinity: dispatch.affinity.clone(),
     };
-    let Ok(wire) = crate::codec::encode_bounded(&request, MAX_REMOTE_ENCODED_BYTES) else {
-        return fallback(dispatch);
+    let Ok(wire) = crate::durable::remote::encode(&request, dispatch.lease) else {
+        return fallback(dispatch, affine);
     };
     let reply = match dispatch
         .adapter
@@ -133,7 +141,7 @@ async fn remote(dispatch: &Dispatch) -> Option<RemoteAttempt> {
         .await
     {
         Ok(reply) => reply,
-        Err(RemoteExecuteError::NotAttempted) => return fallback(dispatch),
+        Err(RemoteExecuteError::NotAttempted) => return fallback(dispatch, affine),
         Err(RemoteExecuteError::Indeterminate) => {
             return Some(RemoteAttempt::new(Dispatched::Indeterminate))
         }
@@ -160,7 +168,7 @@ async fn remote(dispatch: &Dispatch) -> Option<RemoteAttempt> {
         RemoteExecuteReply::Codec => Dispatched::Execution(Execution::Codec),
         RemoteExecuteReply::Panic => Dispatched::Panic,
         RemoteExecuteReply::Aborted => Dispatched::Indeterminate,
-        RemoteExecuteReply::Rejected(_) => return fallback(dispatch),
+        RemoteExecuteReply::Rejected(_) => return fallback(dispatch, affine),
     }))
 }
 

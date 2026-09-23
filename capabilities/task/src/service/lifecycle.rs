@@ -12,9 +12,15 @@ impl TaskService {
     pub(crate) async fn supervise(
         self,
         stop: kxed_core::plugin::PluginStopToken,
+        draining: tokio_util::sync::CancellationToken,
     ) -> kxed_core::plugin::PluginResult {
         loop {
             if stop.is_cancelled() {
+                return Ok(());
+            }
+            if draining.is_cancelled() {
+                // completion barrier 可先停止 Task，只有 Plugin drain 能授权 supervisor 退出。
+                stop.cancelled().await;
                 return Ok(());
             }
             let finished = self

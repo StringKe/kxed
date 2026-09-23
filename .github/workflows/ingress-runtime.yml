@@ -77,6 +77,8 @@ jobs:
             deployment/ingress-nginx-controller --timeout=180s
       - name: Load application image
         run: kind load docker-image kxed-full-backend:local --name kxed-ingress-runtime
+      - name: Prepare shared databases and application Secrets
+        run: cargo run --locked --quiet -p xtask -- k8s-runtime-prepare kind-kxed-ingress-runtime
       - name: Apply homogeneous app Ingress overlay
         run: kubectl --context kind-kxed-ingress-runtime apply -k deploy/k8s/ingress/app
       - name: Verify app Ingress and every public protocol

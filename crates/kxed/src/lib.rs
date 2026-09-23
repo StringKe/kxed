@@ -79,6 +79,7 @@ pub use kxed_resident::{
 };
 #[doc(hidden)]
 pub use kxed_resident::{validate_residents, ResidentDecl};
+pub use kxed_task::storage as task_storage;
 pub use kxed_task::{
     task, CancelOutcome, ChildKey, ChildOutcomeOf, CronCancelOutcome, CronControlError, CronHandle,
     CronLookupError, CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronReadError,
@@ -104,7 +105,6 @@ mod context;
 mod events;
 mod jobs;
 mod mailbox;
-mod map_reduce;
 mod outbound;
 mod outbound_datagram;
 pub mod plugin;
@@ -144,10 +144,6 @@ pub use mailbox::{
     DispatchRoute,
 };
 pub(crate) use mailbox::{render_dispatch_metrics, AppMailbox, HandlerSlot};
-pub use map_reduce::{
-    MapReduce, MapReduceCancel, MapReduceError, MapReduceRun, Mapper, MapperFuture,
-    MAX_MAP_REDUCE_DEADLINE_LIMIT,
-};
 pub(crate) use outbound::{
     frame_send_reject, BytePermits, ClientFrameReceiver, ClientFrameSender, ConnectionFrame,
     QueuedClientFrame, CONNECTION_OUTBOUND_BYTE_CAPACITY, PROCESS_OUTBOUND_BYTE_CAPACITY,

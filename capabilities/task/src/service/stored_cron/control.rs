@@ -28,7 +28,6 @@ impl<T: TaskSpec> CronControl<T> for StoredCronControl<T> {
                 .await
                 .map_err(|_| CronControlError::Storage(TaskStoreError::CronCommitUnknown(self.id)))?
                 .map_err(CronControlError::Storage)?;
-            durable.changed.notify_waiters();
             Ok(if cancelled {
                 CronCancelOutcome::Cancelled
             } else {

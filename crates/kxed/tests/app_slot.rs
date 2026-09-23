@@ -16,6 +16,8 @@ fn free_ports() -> (u16, u16) {
 
 fn fixed_port_config(cluster: u16, gossip: u16) -> RuntimeConfig {
     let repository = ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("fabric.cluster.bind", format!("127.0.0.1:{cluster}"))
         .unwrap()
         .with_override("fabric.gossip.bind", format!("127.0.0.1:{gossip}"))

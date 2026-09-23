@@ -2,13 +2,29 @@
 
 `kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个事务存储。`SqlTaskStore` 使用 SeaORM 连接应用选择的数据源，支持 SQLite、PostgreSQL 和 MySQL。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
-`TaskPlugin::with_storage(Arc<dyn TaskStore>)` 和 `TaskService::with_storage(settings, app_state, store).await` 为 `Normal`、`Map`、`MapReduce` 接通持久执行。`submit`、`submit_at`、`submit_after`、`lookup` 和 `TaskHandle` 使用相同 API。安装存储的进程按本机并发容量自动领取已注册声明的任务，共享相同数据库与 namespace 的新进程自动参与执行。
+facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行。`submit`、`submit_at`、`submit_after`、`lookup` 和 `TaskHandle` 使用相同 API。具备 execution 资格的进程按本机并发容量自动领取 Normal 任务；具备 scheduling 资格的进程扫描 Cron 和领取图根。共享相同数据库与 namespace 的新进程自动参与执行。
 
-`TaskService::new` 和 facade 默认 assembly 使用进程内队列。持久模式支持三种 Task mode 的 Now、At、After、Cron、查询和取消，Normal handler 与图内 Normal child 使用同一重试执行路径。一次性任务的 linked `CancellationToken` 返回 `StorageUnsupported`；Cron 保持拒绝 linked cancellation 的选项约束。
+`TaskService::new` 和未安装存储的独立 `TaskPlugin` 提供显式内存执行。持久模式支持三种 Task mode 的 Now、At、After、Cron、查询和取消，Normal handler 与图内 Normal child 使用同一重试执行路径。一次性任务支持 linked `CancellationToken`；Cron 计划不绑定进程内 token，通过 `CronHandle::cancel` 取消计划。
+
+## facade 配置
+
+`App::new()` 从 typed `tasks.storage` 配置建立 SQL 连接、初始化 schema 并检查健康。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，相对路径以进程工作目录为基准。所有进程使用同一个配置规则，不根据进程数量选择或切换数据源。共享队列的实例必须使用应用配置的同一数据库与 namespace；应用负责选择可共享的持久数据源。
+
+| 配置键 | 环境变量 | 默认值与范围 |
+| --- | --- | --- |
+| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | `sqlite://kxed-tasks.sqlite?mode=rwc`，最多 8192 字节，必须对应已编译驱动 |
+| `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-` |
+| `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
+| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查 |
+| `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s，用于连接与池获取 |
+
+facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分别追加 PostgreSQL 和 MySQL 驱动；`seaorm-postgres`、`seaorm-mysql` 同时启用对应的 Task 驱动。独立 `kxed-task` 使用 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`。无效配置、未编译驱动、连接失败或 schema 不兼容会阻止启动，不回退到内存队列，错误不回显 URL。
+
+`App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task_storage`。默认 SQL 连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`RuntimeConfig::ephemeral()` 显式使用 `sqlite::memory:`，经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据。
 
 ## TaskService 接入
 
-应用先准备 SeaORM 连接与 schema，再把存储注入唯一的 `TaskPlugin`。不增加第二个 TaskPlugin。连接池必须保留到 TaskPlugin 完成 drain 和 shutdown。
+独立 assembly 可使用 `TaskPlugin::with_sql_storage(SqlTaskStoreConfig)`，由 TaskPlugin 初始化并关闭 SQL 连接。应用也可管理一个专用于 Task 的 SeaORM 连接池，先运行 `SqlTaskStore::migrate`，再通过 `with_storage` 注入唯一的 TaskPlugin。连接池必须保留到 TaskPlugin 完成 drain 和 shutdown。
 
 ```rust
 use kxed_task::{TaskPlugin, TaskSettings};
@@ -21,19 +37,39 @@ fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed_task:
 }
 ```
 
-TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取恢复任务。readiness 失败不会提前执行数据库里的业务。独立 `TaskService::with_storage` 创建后立即可执行，应用应在业务服务准备好之后调用。
+`SqlTaskStore::connect` 初始化 Task、Cron 与图 schema，并返回已通过健康检查的存储。表与索引齐备时只读取数据库目录，避免扩容启动重复执行 DDL，阻塞正在运行的 Task/Cron 事务。首次 PostgreSQL 初始化使用事务级 advisory lock，避免多个新进程同时创建系统目录对象时冲突；事务结束后自动释放。锁的语义通过 Context7 查询 [PostgreSQL 官方文档](https://www.postgresql.org/docs/18/explicit-locking.html)核对。独立 `TaskService::with_storage(settings, app_state, store).await` 创建后立即可执行，应用应在业务服务准备好之后调用。
+
+TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取恢复任务。readiness 失败不会提前执行数据库里的业务，回滚会关闭自建连接。默认 assembly 在 custom plugin 的业务 service 停止前完成 Task drain、取消和 join；drain 超时会报告错误，仍执行清理。shutdown 保留未提交终态的任务，完成本机执行清理后才关闭自建连接。
 
 公开句柄只返回数据库确认的状态和结果。接纳确认丢失返回 `TaskSubmitError::Storage(CommitUnknown(id))`，调用方可按 id 查询；有幂等键时也可重提同一个请求。存储调用失败进入各控制 API 的 `Storage` 错误，不把未知状态表示为 `NotFound`、成功或业务失败。结果确认前，drain 继续等待持久化执行者。关闭服务会停止本次执行，未提交终态的记录保留给后续进程恢复，不因停机写成业务取消。
 
 重试检查点保存下一次 attempt 和绝对到期时间。相对总执行时限在首次接纳时冻结，恢复不重新计算。进程在提交检查点前失效时，同一次 attempt 可能再次执行；外部副作用仍须幂等。SIGSTOP 恢复后的本地业务 future 每次 poll 前校验租约，但框架不能抢占已进入的同步 poll，也不能撤销已经发出的外部请求。
 
+普通持久任务由取得 SQL 租约的执行进程直接运行，新增执行实例通过同一数据库自动领取工作，不再按 Fabric 负载重复转发。声明 `TaskAffinity` 时保留亲和放置；跨进程请求同时携带完整租约。接收端必须连接同一任务存储，在首次 poll 业务 future 前核对租约、声明、输入与 attempt，执行期间继续观察租约和检查点。接收端不续租，也不提交终态；协调端失联后原租期仍会到期。
+
+`observe_lease` 在同一次数据库快照中返回有效租约的剩余时间、任务声明与检查点。远端从查询发出前开始计算本地截止时间，网络耗时不会增加可执行窗口。租约失效、attempt 改变或查询失败都会停止远端 future；SIGSTOP 恢复后先检查已观察到的截止时间。取消或提前释放的传播受存储轮询间隔限制，不能据此承诺外部副作用没有重叠窗口。
+
+持久执行 frame 使用前缀 `0, 1`，后接原执行请求与租约。`0` 是禁止注册的业务 kind，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key 和租约的最大编码长度。
+
 `storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。续租从请求发送前计时，响应耗时不会延长本地可执行窗口。
+
+本机接纳和执行槽位释放会立即唤醒领取。批次领取到部分任务后，仍有空闲执行槽时立即继续领取；直到执行容量填满或存储返回空批次。`storage_poll_interval` 控制没有本机通知时的存储扫描和控制状态检查，其他进程提交的工作在下一轮扫描中被发现。
+
+领取通知只有 dispatcher 消费，结果等待者按 TaskId 接收完成通知。完成通知最多缓冲 64 个 id；等待者落后时重新查存储，跨进程完成由定期查询发现。其他任务的本机完成不会触发当前任务重复查库。
 
 每个进程持有的 Normal 执行记录数不超过 `running_concurrency`、`ready_items` 和 `result_items` 的最小值。领取每批最多 64 条，每条输入信封最多 131072 字节；恢复进入现有 ready、result 容量池。已完成结果在数据库确认后释放本机容量。数据库中待执行记录的容量由数据源配额约束，`ready_items` 不限制数据库里的待执行总数。共享工作的执行进程应配置足够的输入与结果容量。
 
-ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行；租约失效可产生本机取消计数，数据库任务仍由其他进程接管。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替。
+同批无父图任务按固定 TaskId 顺序更新租约，在一个事务中提交并批量读取。只有本次 CAS 成功的记录会交给执行器，同 owner 的并发领取也不会重复返回租约。同批图子任务按父图分组，各组在一个父图事务内检查跨进程窗口和并发预算，每次成功领取都扣减本批剩余配额，再共同提交。
 
-后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron 和 graph。瞬时错误不会被当成业务终态，格式损坏导致执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
+ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行。`kxed_task_cancel_total` 记录取消请求得到的 `Cancelled` 或 `TooLate` 答复，重复调用也计数；停机清理和租约撤销不计入取消请求。`kxed_task_result_read_total` 记录结果读取的成功和错误分类。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替。
+
+后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph 和 cancel。瞬时错误不会被当成业务终态，格式损坏导致执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
+
+linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 future 或 TaskHandle 不会移除已登记的关联。首次接纳的 token 是 canonical linkage，重复幂等提交不会替换或合并 token。token 触发后，runtime 向共享存储提交取消；瞬时失败和确认丢失会重试，已经确认的终态不会被覆盖。
+
+每个提交进程最多持有 `result_items` 个关联，包含正在接纳的请求与未结束的监听。待接纳请求的编码信封还受 `ready_bytes` 限制。容量等待受 `admission_deadline` 限制，并响应预取消。请求确认完成、已取消、去重到其他 TaskId 或确定未接纳时释放关联容量；提交结果未知且尚未观察到记录时继续保留关联，防止迟到提交丢失取消。
+
+token 是提交进程内的信号，进程退出后无法继续观察它，也不序列化 token。已提交到数据库的取消跨进程、跨重启保留。关闭提交进程不会取消仍存活的持久任务；需要在关闭前确认取消时，应等待 `TaskHandle::cancel().await` 返回。关联监听与接纳操作由同一个 Task runtime 监督，shutdown 会回收全部监听，不留下后台任务。
 
 ## 持久 Cron
 
@@ -55,11 +91,17 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 
 ## 连接与 schema
 
-选择 `storage-sqlite`、`storage-postgres` 或 `storage-mysql` feature。它们均包含 `storage-sql`，后者提供 SQL adapter；应用也可以复用已有 SeaORM 连接和驱动 feature，不依赖 `kxed-plugin-seaorm`。
+选择 `storage-sqlite`、`storage-postgres` 或 `storage-mysql` feature。它们均包含 `storage-sql`，后者提供 SQL adapter；应用也可以使用已有的 SeaORM 驱动 feature，不依赖 `kxed-plugin-seaorm`。
 
-部署前调用 `SqlTaskStore::migrate(&database).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引。迁移由一个部署入口执行，不由每个 worker 竞争执行。迁移不删除已有数据，不修改已有表结构。应用使用 `SqlTaskStore::new(database, namespace)` 构造存储，然后调用 `health().await` 检查数据库时钟、表访问和记录格式。
+`SqlTaskStore::migrate(&database).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引。默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。迁移不删除已有数据，不修改已有表结构；`health().await` 检查数据库时钟、表访问和记录格式。
+
+`connect` 为 SQLite 文件启用 WAL，并保留 `synchronous=FULL`，使结果查询不阻塞写入，同时保持每次提交的同步落盘。内存 SQLite 使用 SQLite 支持的内存日志模式。直接注入 SeaORM 连接时，由调用方配置日志与同步策略。
 
 namespace 长度为 1 到 128 字节，只允许 ASCII 字母、数字、`.`、`_`、`-`，比较区分大小写。namespace 隔离记录、TaskId 和幂等键，不替代业务权限或数据库账户权限。独立测试、应用和环境使用不同 namespace。SQLite 文件由调用方选择；跨主机共享使用支持该访问方式的数据源，不把 SQLite WAL 文件放在网络文件系统上。
+
+Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业务 handler。PostgreSQL 在事务内设置 5s 的 `statement_timeout` 和 `idle_in_transaction_session_timeout`。MySQL 在连接 session 上设置 5s 的 `wait_timeout` 与 `innodb_lock_wait_timeout`，这些值在事务结束后仍保留，因此注入的 MySQL 连接池必须专用于 Task。框架不修改数据库全局参数。超时或连接断开返回存储错误，提交阶段失联仍按确认未知处理。
+
+租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
 
 ## 接纳与幂等
 
@@ -77,7 +119,7 @@ namespace 长度为 1 到 128 字节，只允许 ASCII 字母、数字、`.`、`
 
 每次成功取得租约都递增 generation。续租、释放和完成提交同时比较 TaskId、incarnation、owner、generation、非终态和有效期。每次新建记录生成独立的 incarnation，防止终态清理后相同 TaskId 和 owner 使历史租约重新生效。相同 owner 重新接管也不能复用旧 generation。旧 owner 在租约过期后不能续租或提交结果，即使还没有其他进程接管。
 
-`checkpoint` 在有效租约下原子保存编码输入、下一次到期时间和非终态，不能改写声明、fingerprint 或提交终态。`inspect` 读取声明、状态、结果和租约，不加载输入信封。排队与等待重试的记录也可持有有效租约。
+`checkpoint` 在有效租约下原子保存编码输入、下一次到期时间和非终态，不能改写声明、fingerprint 或提交终态。`inspect` 读取声明、状态、结果和租约，不加载输入信封。`observe_lease` 只读取匹配的有效租约，并返回当前检查点供实际执行端确认 attempt。排队与等待重试的记录也可持有有效租约。
 
 租约有效期为 1 毫秒到 24 小时。有效期判断使用数据库时间，PostgreSQL 使用 `clock_timestamp()`。SQL 语句不把进程本机时间用于租约有效性判断。
 
@@ -125,8 +167,12 @@ mapper 成功且已 seal 后，MapReduce 把修改后的 Task 值编码为检查
 
 设置 `KXED_TEST_TASK_DATABASE_URL` 后，同一组测试连接指定的专用 PostgreSQL 或 MySQL 测试库。每个测试使用独立 namespace。TaskService 测试覆盖重试进度、启动屏障、跨实例取消、结果提交确认和 drain；Unix 下启动独立测试进程，验证 SIGKILL 接管、SIGSTOP 恢复时的旧租约保护，以及多个进程自动领取同一数据库中的任务。网络分区行为为 UNKNOWN，需在隔离网络故障环境中验证。
 
+CI 的 `task-storage` job 在独立 PostgreSQL 与 MySQL 服务上执行 `cargo test --locked -p kxed-task --all-features --lib --test storage_sql`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端的日志独立保存，一种失败仍会运行另一种。共享数据源的 N=1/2/4/8/10 完成吞吐和资源验证由 `benchmark/` 中的 `kxed-task-orchestrator` 承担。
+
+远端执行测试覆盖终态租约重放、同一 owner 下的旧 attempt、缺少共享存储、取消不合作 handler、协调端退出后的恢复，以及远端执行进程 SIGSTOP 后的过期租约保护。满额 wire 测试同时填满声明 identity、上下文、幂等 key、亲和 key 与租约，验证完整请求仍符合 frame 上限。
+
 Cron 测试覆盖独立连接并发注册与触发、事务中途失败回滚、取消重建后的旧代次拒绝、提交确认丢失、分页与有界清理、重启补跑和 Plugin 启动屏障。独立进程测试验证 Cron executor 的 SIGKILL 恢复、调度进程 SIGSTOP 期间由其他进程触发，以及多个进程竞争计划并分担生成的任务。
 
-GraphStore 测试覆盖封口后重放、输入冲突、按字节比较 key、准入容量、跨连接共享并发配额、候选截断前的重排窗口筛选、阶段与 mapper 完成态恢复、旧租约拒绝、root 与子任务原子结束、分页完整性、TaskId 复用和有界回收。TaskService 测试覆盖单槽执行、延时与 Cron 图、检查点确认丢失、取消、deadline、内存预留及损坏记录停止执行。独立进程验证 mapper 在 seal 前后被 SIGKILL、reducer 读取部分结果后被 SIGKILL、mapper/reducer 在 SIGSTOP 后接管与旧 owner 恢复，以及新增进程分担图内子任务。
+GraphStore 测试覆盖封口后重放、输入冲突、按字节比较 key、准入容量、跨连接共享并发配额、候选截断前的重排窗口筛选、阶段与 mapper 完成态恢复、旧租约拒绝、root 与子任务原子结束、分页完整性、TaskId 复用和有界回收。TaskService 测试覆盖单槽执行、单数据库连接下多个图的持续执行、延时与 Cron 图、检查点确认丢失、取消、deadline、内存预留及损坏记录停止执行。独立进程验证 mapper 在 seal 前后被 SIGKILL、reducer 读取部分结果后被 SIGKILL、mapper/reducer 在 SIGSTOP 后接管与旧 owner 恢复，以及新增进程分担图内子任务。
 
 实现依据通过 Context7 核对：[SeaORM raw SQL](https://www.sea-ql.org/SeaORM/docs/basic-crud/raw-sql/)、[SeaORM 事务使用](https://github.com/SeaQL/sea-orm/blob/master/sea-orm-migration/src/migrator/exec.rs)、[SeaQuery 查询构建](https://github.com/SeaQL/sea-query/blob/master/README.md)、[PostgreSQL 数据库时间](https://www.postgresql.org/docs/18/functions-datetime.html)。SQLite 文件访问边界通过 Exa 核对：[SQLite WAL](https://www.sqlite.org/wal.html)。

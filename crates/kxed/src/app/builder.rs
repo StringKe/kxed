@@ -25,6 +25,7 @@ pub struct App {
     pub(crate) management_addr: Option<SocketAddr>,
     pub(crate) runtime_config: Option<RuntimeConfig>,
     pub(crate) task_concurrency: Option<usize>,
+    pub(crate) task_store: Option<Arc<dyn kxed_task::storage::TaskStore>>,
     pub(crate) udp_idle_timeout: Option<Duration>,
     pub(crate) metrics: Option<MetricsRenderer>,
     pub(crate) plugins: PluginRegistry,
@@ -47,6 +48,7 @@ impl App {
             management_addr: None,
             runtime_config: None,
             task_concurrency: None,
+            task_store: None,
             udp_idle_timeout: None,
             metrics: None,
             plugins: PluginRegistry::new(),
@@ -149,6 +151,11 @@ impl App {
 
     pub fn task_concurrency(mut self, concurrency: usize) -> Self {
         self.task_concurrency = Some(concurrency);
+        self
+    }
+
+    pub fn task_store(mut self, store: Arc<dyn kxed_task::storage::TaskStore>) -> Self {
+        self.task_store = Some(store);
         self
     }
 

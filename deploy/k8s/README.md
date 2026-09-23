@@ -39,6 +39,30 @@ kubectl kustomize "$selected_overlay" | grep 'image: .*@sha256:'
 
 ## 选择一个最终 overlay
 
+全部应用 workload 必须使用同一个 Task 存储 Secret，包含由部署方选择的共享 PostgreSQL URL。namespace 固定为 `kxed-production`；缩回 N=1 仍保留这份配置。先从 secret manager 把实际 URL 写入受保护文件，再创建 Secret：
+
+```bash
+: "${KXED_TASK_URL_FILE:?set the protected file containing the shared Task database URL}"
+kubectl create namespace kxed --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n kxed create secret generic kxed-task-storage \
+  --from-file=url="$KXED_TASK_URL_FILE"
+```
+
+Secret 引用不是 optional，缺失时 Pod 不能启动；数据库无法连接或初始化时应用启动失败。不要把每个 Pod 的临时目录或独立 SQLite 文件作为共享数据源。full-backend 已启用 PostgreSQL，MySQL 需要应用启用 `task-mysql` feature；框架不按 Pod 数量选择驱动或数据源。
+
+应用还把 `kxed-resources` Secret 挂到 `/run/kxed-config`。其 `resources.toml` 选择 `mode = "external"`，`database.toml`、`redis.toml` 与 `session.toml` 分别提供业务数据库、共享 Redis 和全集群一致的 Session cookie 密钥。配置结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL 和 cookie 密钥由部署方提供：
+
+```bash
+: "${KXED_RESOURCE_CONFIG_DIR:?set the protected directory containing external resource TOML files}"
+kubectl -n kxed create secret generic kxed-resources \
+  --from-file=resources.toml="$KXED_RESOURCE_CONFIG_DIR/resources.toml" \
+  --from-file=database.toml="$KXED_RESOURCE_CONFIG_DIR/database.toml" \
+  --from-file=redis.toml="$KXED_RESOURCE_CONFIG_DIR/redis.toml" \
+  --from-file=session.toml="$KXED_RESOURCE_CONFIG_DIR/session.toml"
+```
+
+仓库的本地运行验证可用 `cargo xtask k8s-runtime-prepare <context>` 准备 PostgreSQL、Redis 和随机 Secret。该命令只接受仓库的两个 kind 测试 context 或本机 `orbstack`，要求 `kxed` namespace 尚不存在，并拒绝覆盖已有资源。PostgreSQL 使用 PVC，应用 Pod 重建后 Task 数据保留；删除测试 namespace 会清理该 fixture。该命令不用于生产配置。
+
 不带公网入口，只创建 ClusterIP Service：
 
 ```bash
@@ -149,7 +173,7 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须对 `KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 与 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER` 各写出一个显式取值，`tests/deploy/static.sh` 强制这一条。
 
-`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`：接真实流量前必须把 session 切到 `resources.mode=external` 的 Redis store。`split` 的 background workload 不对外服务 HTTP，写 `true`。cache 一律写 `true`，进程内 cache 只影响命中率。
+`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此写 `KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER=false`，并通过 `kxed-resources` 提供共享 Redis Session。`split` 的 background workload 不对外服务 HTTP，写 `true`。cache 一律写 `true`，进程内 cache 只影响命中率。
 
 `startupProbe` 和 `livenessProbe` 使用 `/healthz`，`readinessProbe` 使用 `/readyz`。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。Pod 进入 terminating 时 endpoint 先被移出 Service，应用收到 SIGTERM 后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。Pod 有 20s 退出窗口，比内部最坏 deadline 多 5 秒余量；PodDisruptionBudget 要求每种 workload 至少保留一个副本。容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
 
@@ -157,7 +181,7 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 该不变量不计入已收到 SIGTERM 但仍在 gossip 里的 Terminating Pod，因为 Deployment controller 只保证非 Terminating 的 Pod 数不超过 `replicas + maxSurge`。这一段尾项由运行期的 `kxed_fabric_placement_quorum_undersized` 与 `KxedPlacementQuorumUndersized` 告警兜底。
 
-滚动替换、20 秒退出窗口耗尽或 Pod 故障都可能丢失内存态的 Task 与未到期定时项。未到期的 At/After timer 在任何 N 下都不做跨进程 handoff，越过退出窗口才到期的定时项被结算为 `Cancelled`。要求持久接纳、重试或故障恢复的业务必须在部署前使用 durable outbox 和幂等键，不能把 Deployment rollout 当作 Task durability。
+Task 接纳成功表示已提交到配置的数据源。Task、未到期的 At/After、Cron 计划以及 MapReduce 图状态保存在数据库，进程退出不会取消尚未到期的任务。退出窗口耗尽或 Pod 故障后，其他合格实例在租约到期后接管；handler 按至少一次执行设计，业务副作用必须幂等。新 binary 必须继续注册存储中尚未完成的任务版本。业务数据库提交与 Task 提交需要原子性时使用 outbox，Pod rollout 本身不能提供该原子性。
 
 ## 回到 N=1
 

@@ -130,14 +130,7 @@ async fn structured_dispatch_error_keeps_its_type_locally_and_across_tcp() {
     *ACTIVE_RUNTIME.write() = Arc::downgrade(&caller);
 
     assert_eq!(structured_dispatch(vec![1, 2, 3], false).await, Ok(3));
-    let mapped = MapReduce::new(mapped_dispatch::mapper())
-        .run([1, 2, 3], Vec::new(), |mut values, value| {
-            values.push(value);
-            Ok::<_, StructuredDispatchError>(values)
-        })
-        .await
-        .expect("remote MapReduce mapper");
-    assert_eq!(mapped, [2, 4, 6]);
+    assert_eq!(mapped_dispatch(3).await, Ok(6));
     assert_eq!(
         structured_dispatch(vec![1], true).await,
         Err(StructuredDispatchError::Business {

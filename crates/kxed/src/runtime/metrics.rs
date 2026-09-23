@@ -72,7 +72,6 @@ impl Runtime {
         );
         self.http_operations_admission_rejects
             .render(&mut output, "kxed_http_operations_admission_reject_total");
-        self.map_reduce.render(&mut output);
         self.topics.render_metrics(&mut output);
         output.push_str(&self.events.render_metrics());
         let _ = writeln!(output, "# TYPE kxed_udp_drop_total counter");

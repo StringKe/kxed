@@ -55,12 +55,22 @@ services:
     secrets:
       - source: fabric_config
         target: /run/kxed-config/fabric.toml
+      - source: tasks_config
+        target: /run/kxed-config/tasks.toml
+      - source: database_config
+        target: /run/kxed-config/database.toml
+      - source: session_config
+        target: /run/kxed-config/session.toml
+    depends_on:
+      postgres:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${KXED_HTTP_PORT:-8080}:8080/tcp"
       - "127.0.0.1:${KXED_TCP_PORT:-9443}:9443/tcp"
       - "127.0.0.1:${KXED_UDP_PORT:-9444}:9444/udp"
       - "127.0.0.1:${KXED_MANAGEMENT_PORT:-9090}:9090/tcp"
     networks:
+      data:
       fabric:
         ipv4_address: ${KXED_PUBLIC_IP:-172.31.0.10}
     healthcheck:
@@ -125,7 +135,17 @@ services:
     secrets:
       - source: fabric_config
         target: /run/kxed-config/fabric.toml
+      - source: tasks_config
+        target: /run/kxed-config/tasks.toml
+      - source: database_config
+        target: /run/kxed-config/database.toml
+      - source: session_config
+        target: /run/kxed-config/session.toml
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
+      data:
       fabric:
         ipv4_address: ${KXED_BACKGROUND_IP:-172.31.0.11}
     healthcheck:
@@ -141,12 +161,59 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  postgres:
+    image: postgres:17.6-alpine@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94
+    init: true
+    user: "70:70"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 20s
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+      - /var/run/postgresql:rw,nosuid,nodev,uid=70,gid=70,mode=0770,size=16m
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: kxed
+      POSTGRES_USER: kxed
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      PGDATA: /var/lib/postgresql/data
+    secrets:
+      - postgres_password
+    networks:
+      - data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready --quiet --username kxed --dbname kxed
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+
 secrets:
   fabric_config:
     file: ./secrets/fabric.toml
+  tasks_config:
+    file: ./secrets/tasks.toml
+  database_config:
+    file: ./secrets/database.toml
+  session_config:
+    file: ./secrets/session.toml
+  postgres_password:
+    file: ./secrets/postgres_password
 
 networks:
+  data:
+    internal: true
   fabric:
     ipam:
       config:
         - subnet: ${KXED_COMPOSE_SUBNET:-172.31.0.0/24}
+
+volumes:
+  postgres:

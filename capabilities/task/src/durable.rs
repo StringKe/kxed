@@ -6,7 +6,6 @@ use crate::TaskFuture;
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -16,11 +15,15 @@ pub(crate) mod envelope;
 pub(crate) mod graph;
 mod job;
 mod lease;
+pub(crate) mod linked;
+pub(crate) mod remote;
+mod signals;
 pub(crate) use lease::ExecutionLease;
 
 pub(crate) struct DurableRuntime {
     pub store: Arc<dyn TaskStore>,
-    pub changed: Arc<Notify>,
+    pub signals: Arc<signals::Signals>,
+    pub linked: linked::LinkedCancellation,
     stop: CancellationToken,
     handle: Mutex<Option<JoinHandle<Result<(), TaskStoreError>>>>,
 }
@@ -32,17 +35,28 @@ impl DurableRuntime {
         registry: Arc<Registry>,
     ) -> Self {
         let stop = CancellationToken::new();
-        let changed = Arc::new(Notify::new());
-        let handle = tokio::spawn(dispatch(
+        let signals = Arc::new(signals::Signals::new());
+        let (linked, requests) = linked::LinkedCancellation::new(&shared.settings, stop.clone());
+        let dispatcher = dispatch(
             store.clone(),
-            shared,
+            shared.clone(),
             registry,
             stop.clone(),
-            changed.clone(),
-        ));
+            signals.clone(),
+        );
+        let cancellations = linked::run(
+            requests,
+            store.clone(),
+            shared,
+            signals.clone(),
+            stop.clone(),
+        );
+        let handle =
+            tokio::spawn(async move { tokio::try_join!(dispatcher, cancellations).map(|_| ()) });
         Self {
             store,
-            changed,
+            signals,
+            linked,
             stop,
             handle: Mutex::new(Some(handle)),
         }
@@ -116,6 +130,7 @@ enum Completed {
         _inflight: InflightGuard,
     },
     Settled {
+        id: crate::TaskId,
         graph: bool,
         result: Result<(), TaskStoreError>,
     },
@@ -128,7 +143,7 @@ async fn dispatch(
     shared: Arc<RuntimeShared>,
     registry: Arc<Registry>,
     stop: CancellationToken,
-    changed: Arc<Notify>,
+    signals: Arc<signals::Signals>,
 ) -> Result<(), TaskStoreError> {
     let owner = *uuid::Uuid::new_v4().as_bytes();
     let mut pending: FuturesUnordered<TaskFuture<'static, Completed>> = FuturesUnordered::new();
@@ -139,11 +154,15 @@ async fn dispatch(
     let mut pruning = false;
     let mut cron_running = false;
     let mut next_cron = Instant::now();
-    let normal_capacity = shared
-        .settings
-        .running_concurrency
-        .min(shared.settings.ready_items)
-        .min(shared.settings.result_items);
+    let normal_capacity = if shared.adapter.local_execution_allowed() {
+        shared
+            .settings
+            .running_concurrency
+            .min(shared.settings.ready_items)
+            .min(shared.settings.result_items)
+    } else {
+        0
+    };
     let capacity = [normal_capacity, shared.settings.result_items];
     loop {
         if stop.is_cancelled() || shared.stopping.load(Ordering::Acquire) {
@@ -253,10 +272,17 @@ async fn dispatch(
                         let lane = usize::from(graph);
                         claiming[lane] = false;
                         match result {
-                            Ok(records) => for record in records {
-                                let task = job::run(shared.clone(), registry.clone(), store.clone(), record, started, memory.pop());
-                                pending.push(Box::pin(async move { Completed::Settled { graph, result: task.await } }));
-                                active[lane] += 1;
+                            Ok(records) => {
+                                // 图配额和跨进程竞争允许部分领取，空闲执行槽仍需立即补满。
+                                if !records.is_empty() {
+                                    next_claim[lane] = Instant::now();
+                                }
+                                for record in records {
+                                    let id = record.admission.id;
+                                    let task = job::run(shared.clone(), registry.clone(), store.clone(), record, started, memory.pop());
+                                    pending.push(Box::pin(async move { Completed::Settled { id, graph, result: task.await } }));
+                                    active[lane] += 1;
+                                }
                             },
                             Err(error) => {
                                 shared.metrics.record_storage_error(StorageOperation::Claim);
@@ -266,10 +292,11 @@ async fn dispatch(
                             },
                         }
                     },
-                    Some(Completed::Settled { graph, result }) => {
+                    Some(Completed::Settled { id, graph, result }) => {
                         active[usize::from(graph)] -= 1;
                         result?;
-                        changed.notify_waiters();
+                        next_claim[usize::from(graph)] = Instant::now();
+                        signals.settled(id);
                     },
                     Some(Completed::Pruned(result)) => {
                         if result.is_err() {
@@ -296,12 +323,14 @@ async fn dispatch(
                                 return Err(error);
                             }
                         }
-                        changed.notify_waiters();
+                        next_claim = [Instant::now(); 2];
                     },
                     None => {},
                 }
             },
-            () = changed.notified() => {},
+            () = signals.admitted.notified() => {
+                next_claim = [Instant::now(); 2];
+            },
             () = tokio::time::sleep(shared.settings.storage_poll_interval) => {},
         }
     }

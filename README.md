@@ -95,7 +95,7 @@ kxed = { version = "0.1", features = ["security", "auth", "authz", "session-memo
 | Livecell | `LivecellPlugin`、`LiveComponent`、`page` | 声明式服务端 UI 与 admin 面板骨架，集群下 Pinned 归址透明代理与 store 快照重挂恢复 |
 | 连接通知 | `push(uid, event)`、`broadcast(topic, event)` | 定位连接所在进程后写入客户端 queue |
 
-Task、result dispatch、Event 和客户端通知具有不同生命周期。默认 assembly 的 Task 使用进程内队列。直接组合 `TaskPlugin::with_storage` 可为 NormalTask 的 Now、At、After、Cron 提供持久接纳、重试与故障恢复；Cron 计划与游标持久保存，触发事务原子接纳任务。数据源由应用选择，见 [Task 存储协议](capabilities/task/STORAGE.md)。业务副作用仍以业务键保证幂等。
+Task、result dispatch、Event 和客户端通知具有不同生命周期。默认 assembly 为 Normal、Map、MapReduce 的 Now、At、After、Cron 提供持久接纳、重试与故障恢复。Cron 计划与游标持久保存，图任务保留 mapper 完成态和有序子结果。数据源由 `tasks.storage` 配置，或通过 `App::task_store` 注入，不随进程数量切换。共享同一数据库与 namespace 的实例自动分担工作，见 [Task 存储协议](capabilities/task/STORAGE.md)。业务副作用仍以业务键保证幂等。
 
 所有同步投递都是有界试探。容量、关闭、路由和尺寸问题通过 `Reject::Busy`、`Closed`、`PeerDead`、`NoRoute`、`TooLarge` 返回，不用无界 queue 隐藏压力。固定预算与 release 门禁见 [`docs/BENCH.md`](docs/BENCH.md)。
 
@@ -211,9 +211,9 @@ ConfigLoader::with_default
 
 这些名称只描述部署 workload，不是 public enum、环境变量枚举、业务 API 或另一种 runtime。`background` 关闭公开连接，它的 HTTP listener 只提供 `/healthz`、`/readyz` 和 `/metrics`。配置 `server.management.bind` 时这三个 endpoint 在该 listener 与运维端口上同时提供；只有 `server.public.enabled = true` 时它们才从业务端口移除，物理隔离到运维端口。`public` 与 `background` 仍运行相同 image、inventory、Event plugin 和 Fabric substrate。execution 与 scheduling 独立开关。声明了 `#[resident]` 的应用不能用 `public` preset：`residents.hosting.enabled = true` 要求 `tasks.execution.enabled = true`，两者矛盾时进程启动失败，需要显式把 `residents.hosting.enabled` 设为 `false` 才能让该进程只做调用方。
 
-Fabric TCP `7900` 和 gossip UDP `7901` 支持通过 `fabric.psk` 启用对称预共享密钥：TCP 握手取得连接绑定的双向 MAC 质询，gossip 的每个被解析 kv 带 keyed MAC，握手后的数据帧不加密也无完整性保护。因此 PSK 是端点准入而不是通道安全，集群端口无论是否配置 PSK 都必须限制在同一应用的可信私网，边界与轮换流程见 [`SECURITY.md`](SECURITY.md)。产品最多支持 32 个活进程；超过上限只让放置面 fail closed（Resident 与 Cron 返回 `Unavailable`），HTTP、WebSocket、业务 TCP、业务 UDP 与本机 Task 继续服务，`/readyz` 不因此返回 503，超限由 `kxed_fabric_over_capacity` 告警。
+Fabric TCP `7900` 和 gossip UDP `7901` 支持通过 `fabric.psk` 启用对称预共享密钥：TCP 握手取得连接绑定的双向 MAC 质询，gossip 的每个被解析 kv 带 keyed MAC，握手后的数据帧不加密也无完整性保护。因此 PSK 是端点准入而不是通道安全，集群端口无论是否配置 PSK 都必须限制在同一应用的可信私网，边界与轮换流程见 [`SECURITY.md`](SECURITY.md)。产品最多支持 32 个活进程；超过上限只让放置面 fail closed（Resident 与显式内存 Cron 返回 `Unavailable`），HTTP、WebSocket、业务 TCP、业务 UDP 与本机 Task 继续服务，`/readyz` 不因此返回 503，超限由 `kxed_fabric_over_capacity` 告警。
 
-Resident 与 Cron 的单 owner 放置要求参与进程看到同一份成员视图：每个进程发布自己的视图指纹，只有与本机指纹一致的成员数达到 `fabric.placement.quorum` 时才放置。N 进程部署把 quorum 设为 `N/2 + 1`，两进程部署设为 `2` 且没有容错；未达 quorum 的进程拒绝新的实体激活与 Cron occurrence，不制造双 owner。详见 [`docs/RESIDENT.md`](docs/RESIDENT.md)。
+Resident 与显式内存 Cron 的单 owner 放置要求参与进程看到同一份成员视图：每个进程发布自己的视图指纹，只有与本机指纹一致的成员数达到 `fabric.placement.quorum` 时才放置。N 进程部署把 quorum 设为 `N/2 + 1`，两进程部署设为 `2` 且没有容错；未达 quorum 的进程拒绝新的实体激活与内存 Cron occurrence。默认持久 Cron 在共享存储中协调，数据库可用时不受 Fabric 放置 quorum 影响。详见 [`docs/RESIDENT.md`](docs/RESIDENT.md) 与 [Task 存储协议](capabilities/task/STORAGE.md)。
 
 ## 生命周期和运维
 

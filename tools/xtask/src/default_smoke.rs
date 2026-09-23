@@ -129,7 +129,7 @@ fn launch(binary: &Path, log_path: &Path) -> Result<Child> {
     let stdout = File::create(log_path)?;
     let stderr = stdout.try_clone()?;
     Command::new(binary)
-        .current_dir(support::workspace_root())
+        .current_dir(log_path.parent().context("process log has no directory")?)
         .env_clear()
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr))

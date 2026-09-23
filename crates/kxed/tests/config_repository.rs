@@ -41,6 +41,8 @@ impl Plugin for MailPlugin {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn plugin_build_reads_the_frozen_typed_repository() {
     let repository = ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .unwrap()
         .with_override("fabric.gossip.bind", "127.0.0.1:0")

@@ -1,3 +1,7 @@
+#[path = "support/panic_logs.rs"]
+mod panic_logs;
+#[path = "support/panics.rs"]
+mod panics;
 mod support;
 
 use kxed_task::{
@@ -13,6 +17,15 @@ fn settings() -> TaskSettings {
     settings.admission_deadline = Duration::from_secs(2);
     settings.control_deadline = Duration::from_secs(2);
     settings
+}
+
+#[tokio::test]
+async fn handler_and_graph_panics_count_each_attempt_without_poisoning_the_scheduler() {
+    let logs = panic_logs::Logs::install();
+    let service = TaskService::new(settings()).unwrap();
+    panics::verify(&service).await;
+    service.shutdown().await.unwrap();
+    logs.verify();
 }
 
 /// 一条 `name{label="value"} n` 计数器的当前值，只读 Prometheus 文本输出。

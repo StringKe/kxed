@@ -39,14 +39,19 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
-/// Cron 断言先跑：它要求两个进程都在视图里，而 Task 断言的最后一条会 SIGKILL
-/// Node A，之后集群不再满足 `quorum=2`。
 fn assertions(nodes: &mut spawn::ClusterNodes) -> Result<()> {
     wait_for_cluster()?;
     cron::assert_cluster_wide_cancellation()?;
-    tasks::assert_cross_process_control(nodes)?;
+    let schedule = cron::create_schedule(spawn::PORT_HTTP_A)?;
+    let survivor = tasks::assert_cross_process_control(nodes)?;
+    cron::assert_survivor_continues_schedule(survivor, &schedule)?;
     // 关停预算是进程级 shutdown_timeout，断言窗口必须比它宽。
-    spawn::stop_cleanly(&mut nodes.process_b, Duration::from_secs(20))
+    let process = if survivor == spawn::PORT_HTTP_A {
+        &mut nodes.process_a
+    } else {
+        &mut nodes.process_b
+    };
+    spawn::stop_cleanly(process, Duration::from_secs(20))
 }
 
 fn wait_for_cluster() -> Result<()> {

@@ -9,6 +9,7 @@ pub(crate) struct AssemblySettings {
     pub(crate) capabilities: kxed_core::ProcessCapabilities,
     pub(crate) http_max_in_flight: usize,
     pub(crate) task: kxed_task::TaskSettings,
+    pub(crate) task_storage: kxed_task::storage::SqlTaskStoreConfig,
     pub(crate) resident: kxed_resident::ResidentSettings,
     pub(crate) udp_idle_timeout: std::time::Duration,
     pub(crate) fabric: crate::FabricHandle,
@@ -31,6 +32,7 @@ impl DefaultAssembly {
             capabilities,
             http_max_in_flight,
             task,
+            task_storage,
             resident,
             udp_idle_timeout,
             fabric,
@@ -43,12 +45,16 @@ impl DefaultAssembly {
         let adapter = std::sync::Arc::new(super::FabricTaskAdapter::new(fabric.clone()));
         let control = std::sync::Arc::new(super::FabricTaskControlAdapter::new(fabric.clone()));
         let cron_placement = std::sync::Arc::new(super::FabricCronPlacement::new(fabric));
-        plugins.register(
-            kxed_task::TaskPlugin::new(task)
-                .with_adapter(adapter)
-                .with_cron_placement(cron_placement)
-                .with_control_adapter(control),
-        )?;
+        let plugin = kxed_task::TaskPlugin::new(task)
+            .with_adapter(adapter)
+            .with_cron_placement(cron_placement)
+            .with_control_adapter(control);
+        let plugin = if let Some(store) = app.task_store.take() {
+            plugin.with_storage(store)
+        } else {
+            plugin.with_sql_storage(task_storage)
+        };
+        plugins.register(plugin)?;
         plugins.register(RuntimeViewPlugin::new(
             udp_idle_timeout,
             app.metrics.clone(),

@@ -9,10 +9,12 @@
 | `n1` | 一个普通 backend | 应用直连 | 应用直连 | 应用直连 | 同一进程 |
 | `nginx` | backend + NGINX | NGINX | NGINX stream | NGINX stream | backend |
 | `caddy` | backend + stock Caddy | Caddy | 应用直连 | 应用直连 | backend |
-| `split` | public + background | public 直连 | public 直连 | public 直连 | background |
+| `split` | public + background + PostgreSQL | public 直连 | public 直连 | public 直连 | background |
 | `full-stack` | backend + NGINX + PostgreSQL + Redis | NGINX | NGINX stream | NGINX stream | backend |
 
 所有 public 端口默认只发布到 host 的 `127.0.0.1`。需要供局域网访问时，使用受控 firewall 或 load balancer，并在 Compose override 中显式修改 host IP。Fabric `7900/tcp` 和 gossip `7901/udp` 从不发布到 host。
+
+`n1`、`nginx`、`caddy` 显式使用 `/var/lib/kxed/tasks.sqlite`，该目录挂载命名卷。`split` 的两个应用进程共用 PostgreSQL；`split` 与 `full-stack` 的业务数据和 Task 存储共用 PostgreSQL 数据库。两个 PostgreSQL 服务的数据目录也挂载命名卷。普通 `down` 保留任务、Cron 计划、图状态和结果；`down --volumes` 会删除这些数据，仅用于清理测试环境。
 
 ## 启动
 
@@ -43,12 +45,12 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 |---|---|---|
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | 接收业务 HTTP、WebSocket、TCP 和 UDP |
 | `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | 执行 Normal Task 与 Map child |
-| `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | 拥有 At/After/Cron timer 与 Map coordinator |
+| `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | 扫描持久 Cron 与领取 Map/MapReduce root；持久 Normal 的 At/After 由 execution 实例按到期时间领取 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | HTTP、health、readiness 和 metrics listener |
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | 业务 TCP listener |
 | `server.udp.bind` | `KXED__SERVER__UDP__BIND` | 业务 UDP listener |
 
-普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。`split` 是两进程拓扑，两个服务都设置 `KXED__FABRIC__PLACEMENT__QUORUM: "2"`：任一进程失联时放置视图 degraded，Resident 与 Cron owner 判定返回 `Unavailable` 而不是制造双 owner。
+普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。两个应用进程都设置 `KXED__FABRIC__PLACEMENT__QUORUM: "2"`，任一进程失联时 Resident 放置视图 degraded。持久 Task 与 Cron 的领取、触发和接管由共享数据库中的事务与租约保证，不依赖 Fabric 选主。
 
 `split` 另外演示两个生产安全特性。`prepare-secrets.sh` 生成一个 32 字节随机 PSK 并渲染成 `secrets/fabric.toml`，两个服务通过 Compose secret 挂到 `/run/kxed-config/fabric.toml` 并用 `KXED_CONFIG_DIR` 读取；仓库里不出现明文，`secrets/` 目录整体被 Git 忽略。两个服务同时设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，把 `/healthz`、`/readyz`、`/metrics` 移到运维端口，healthcheck 打这个端口，host 侧只把 `9090` 发布到 `127.0.0.1`。因此公网端口 `8080` 对这三个路径返回 404。启动前先生成密钥：
 
@@ -77,7 +79,9 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 
 ## Full stack
 
-`full-stack` 通过 Docker Compose secrets 向 Redis Plugin、Redis Session、Cache 和 SeaORM PostgreSQL 提供配置。`resources.mode=external` 让同一个 full-backend binary 把默认的 memory Session 与 SQLite 切换为 Redis Session 与 PostgreSQL；其他 topology 使用 `local`。`/plugins` 的路径、JSON shape、Session、Cache 和 database ping 语义不随 topology 改变，只有 `mode` 与 Redis 状态反映真实资源。应用仍只读取统一 Config Repository：`KXED_CONFIG_DIR=/run/kxed-config` 指向分别挂载的 typed TOML 文件，没有伪造的 `KXED_*_FILE` 配置入口。生成器只在 secret 不存在时创建随机值，权限受 `umask 077` 保护，生成文件被 Git 忽略：
+`full-stack` 通过 Docker Compose secrets 向 Redis Plugin、Redis Session、Cache 和 SeaORM PostgreSQL 提供配置。`resources.mode=external` 让同一个 full-backend binary 把默认的 memory Session 与业务 SQLite 切换为 Redis Session 与 PostgreSQL；其他 topology 使用 `local`。Task 独立读取 `tasks.toml`，不受 `resources.mode` 控制。`/plugins` 的路径、JSON shape、Session、Cache 和 database ping 语义不随 topology 改变，只有 `mode` 与 Redis 状态反映真实资源。应用仍只读取统一 Config Repository：`KXED_CONFIG_DIR=/run/kxed-config` 指向分别挂载的 typed TOML 文件，没有伪造的 `KXED_*_FILE` 配置入口。
+
+`prepare-secrets.sh` 调用 `cargo xtask compose-secrets`。生成器保留已有凭据，拒绝覆盖无效凭据；`secrets/` 权限为 `0700` 且被 Git 忽略。挂载文件权限为 `0644`，使容器固定 UID 能读取，同时宿主机其他用户不能遍历父目录。`split` 和 `full-stack` 都生成业务数据库、Task 存储和 Session cookie 密钥配置，应用等待 PostgreSQL 健康后启动。`split` 保留进程内 Session store，`full-stack` 使用 Redis Session store：
 
 ```bash
 deploy/compose/full-stack/prepare-secrets.sh
@@ -92,13 +96,13 @@ docker compose -f deploy/compose/full-stack/compose.yaml down
 
 应用 image 把 owner 固定为非 root UID/GID `10001:10001`。`validate.sh` 以应用实际 UID 验证挂载文件可读；`smoke.sh full-stack` 还通过两次 `/plugins` 请求验证 Redis Session 从 1 递增到 2，并验证 Cache、Redis pool 和数据库 ping。readiness 只有在外部 plugin 全部 ready 后才通过。
 
-该 topology 使用 tmpfs 数据目录，`down` 后不会保留 PostgreSQL 或 Redis 数据。它用于开发、Plugin contract test 和部署 smoke，不是持久数据库模板。生产环境应使用受管数据库、受管 Redis 和 secret manager，不要复制本机生成的 secret。
+PostgreSQL 命名卷在容器重建后保留数据。Redis 使用 tmpfs，重建后 Session 与缓存不保留。这套配置用于本地开发和部署验证；生产环境应按恢复目标选择数据库、备份、Redis 持久化和 secret manager，不要复制本机生成的 secret。数据源选择属于应用配置，框架不根据实例数量切换存储。
 
 ## Security 和退出
 
-每个服务都固定非 root 用户、read-only root filesystem、`cap_drop: ALL`、`no-new-privileges`、有界 tmpfs、healthcheck 和 `20s` stop grace period。代理拒绝公开 `/metrics`；监控只能通过受控容器网络或应用内部 listener 抓取。
+每个服务都固定非 root 用户、read-only root filesystem、`cap_drop: ALL`、`no-new-privileges`、有界 tmpfs、healthcheck 和 `20s` stop grace period。Caddy 单独保留 `NET_BIND_SERVICE`，因为官方 image 的可执行文件带有这项 file capability，容器完全移除它会让内核拒绝执行。代理拒绝公开 `/metrics`；监控只能通过受控容器网络或应用内部 listener 抓取。
 
-Compose 停止时先让入口停止接收流量，再向应用发送 SIGTERM。应用必须在 20s 内完成 readiness 下线、连接 drain、Task 接纳关闭和 Plugin 逆序 shutdown；内部 12s Plugin 加 3s Fabric deadline 之外保留 5s 容器调度余量：
+Compose 停止时先让入口停止接收流量，再向应用发送 SIGTERM。NGINX 的 `worker_shutdown_timeout=15s` 在退出窗口内关闭残留的长连接和 UDP 映射。应用必须在 20s 内完成 readiness 下线、连接 drain、Task 接纳关闭和 Plugin 逆序 shutdown；内部 12s Plugin 加 3s Fabric deadline 之外保留 5s 容器调度余量：
 
 ```bash
 docker compose -f deploy/compose/nginx/compose.yaml stop --timeout 20 nginx

@@ -16,7 +16,7 @@ pub fn check(options: &Options) -> Result<()> {
     client.send_text(&serde_json::to_string(
         &json!({"text": "websocket-smoke-user"}),
     )?)?;
-    let login = client.recv()?;
+    let login = client.recv().context("WebSocket login response")?;
     ensure!(
         login.is_binary(),
         "login response was not a binary WebSocket frame"
@@ -28,13 +28,13 @@ pub fn check(options: &Options) -> Result<()> {
     client.set_read_timeout(Duration::from_secs(10))?;
     dispatch_task(options)?;
     check_event(
-        client.recv()?.bytes(),
+        client.recv().context("immediate Task result push")?.bytes(),
         "report.ready",
         "protocol-smoke-report",
     )?;
     dispatch_delayed_job(options)?;
     check_event(
-        client.recv()?.bytes(),
+        client.recv().context("delayed Task result push")?.bytes(),
         "report.ready",
         "protocol-smoke-delayed-report",
     )?;
@@ -42,7 +42,7 @@ pub fn check(options: &Options) -> Result<()> {
         &json!({"text": "websocket-smoke-message"}),
     )?)?;
     check_event(
-        client.recv()?.bytes(),
+        client.recv().context("Event broadcast")?.bytes(),
         "chat.posted",
         "websocket-smoke-message",
     )?;

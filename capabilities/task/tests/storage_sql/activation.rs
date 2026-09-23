@@ -147,3 +147,56 @@ async fn storage_health_and_lease_timing_fail_closed_before_starting_execution()
     let store: SqlTaskStore = fixture.reconnect().await;
     store.health().await.unwrap();
 }
+
+#[tokio::test]
+async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback() {
+    for fail_ready in [false, true] {
+        let fixture = DatabaseFixture::new().await;
+        let config = kxed_task::storage::SqlTaskStoreConfig {
+            url: fixture.url.clone().into(),
+            namespace: fixture.namespace.clone(),
+            ..Default::default()
+        };
+        let mut manager = PluginManager::new();
+        manager.provide(ProbeState::new(1)).unwrap();
+        manager
+            .register(TaskPlugin::new(settings()).with_sql_storage(config))
+            .unwrap();
+        if fail_ready {
+            manager.register(FailReadiness).unwrap();
+        }
+        manager.build().unwrap();
+        manager.start().await.unwrap();
+        let service = manager.app_state().require::<TaskService>().unwrap();
+        service.register_normal::<Probe>().unwrap();
+        let id = if fail_ready {
+            assert!(manager.ready().await.is_err());
+            kxed_task::TaskId::from_bytes([1; 16])
+        } else {
+            manager.ready().await.unwrap();
+            let task = service
+                .submit_after(
+                    Probe {
+                        wait: false,
+                        failures: 0,
+                    },
+                    Duration::from_secs(60),
+                    options(),
+                )
+                .await
+                .unwrap();
+            let id = task.id();
+            manager.shutdown().await.unwrap();
+            assert_eq!(
+                fixture.store.inspect(id).await.unwrap().unwrap().status,
+                TaskStatus::Scheduled
+            );
+            id
+        };
+        assert!(matches!(
+            service.lookup::<Probe>(id).await,
+            Err(kxed_task::TaskLookupError::Storage(_))
+        ));
+        fixture.store.health().await.unwrap();
+    }
+}

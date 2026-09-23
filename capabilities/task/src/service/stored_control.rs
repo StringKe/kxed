@@ -1,6 +1,7 @@
 use super::{control::decode_typed, ServiceInner};
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::handle::{TaskControl, TaskResult};
+use crate::metrics::ResultReadOutcome;
 use crate::storage::{TaskSnapshot, TaskStore, TaskStoreError};
 use crate::{
     CancelOutcome, ResultReadError, TaskControlError, TaskFuture, TaskId, TaskLookupError,
@@ -38,10 +39,8 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
     fn result(&self) -> TaskFuture<'_, TaskResult<T>> {
         Box::pin(async move {
             let durable = self.owner.durable.get().expect("stored handle has storage");
+            let mut changed = durable.signals.settled.subscribe();
             loop {
-                let changed = durable.changed.notified();
-                tokio::pin!(changed);
-                changed.as_mut().enable();
                 let snapshot = inspect::<T>(
                     &*durable.store,
                     self.id,
@@ -50,19 +49,44 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
                 .await
                 .map_err(|error| match error {
                     TaskLookupError::Storage(error) => ResultReadError::Storage(error),
-                    TaskLookupError::NotFound => ResultReadError::NotFound,
-                    _ => ResultReadError::Codec,
+                    TaskLookupError::NotFound => {
+                        self.owner
+                            .runtime
+                            .metrics
+                            .record_read(ResultReadOutcome::NotFound);
+                        ResultReadError::NotFound
+                    }
+                    _ => {
+                        self.owner
+                            .runtime
+                            .metrics
+                            .record_read(ResultReadOutcome::Mismatch);
+                        ResultReadError::Codec
+                    }
                 })?;
                 if let Some(wire) = snapshot.result {
-                    return self
+                    let result = self
                         .decoded
                         .get_or_try_init(|| async { decode_typed::<T>(&wire) })
                         .await
                         .cloned();
+                    self.owner.runtime.metrics.record_read(if result.is_ok() {
+                        ResultReadOutcome::Ok
+                    } else {
+                        ResultReadOutcome::Mismatch
+                    });
+                    return result;
                 }
-                tokio::select! {
-                    () = &mut changed => {},
-                    () = tokio::time::sleep(self.owner.settings.storage_poll_interval) => {},
+                let poll = tokio::time::sleep(self.owner.settings.storage_poll_interval);
+                tokio::pin!(poll);
+                loop {
+                    tokio::select! {
+                        signal = changed.recv() => match signal {
+                            Ok(id) if id != self.id => continue,
+                            _ => break,
+                        },
+                        () = &mut poll => break,
+                    }
                 }
             }
         })
@@ -70,45 +94,56 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
 
     fn cancel(&self) -> TaskFuture<'_, Result<CancelOutcome, TaskControlError>> {
         Box::pin(async move {
-            let durable = self.owner.durable.get().expect("stored handle has storage");
-            let snapshot = inspect::<T>(
-                &*durable.store,
-                self.id,
-                self.owner.settings.control_deadline,
-            )
-            .await
-            .map_err(|error| match error {
-                TaskLookupError::Storage(error) => TaskControlError::Storage(error),
-                _ => TaskControlError::NotFound,
-            })?;
-            if snapshot.status.is_terminal() {
-                return Ok(cancel_outcome(snapshot.status));
-            }
-            let result = StoredResult {
-                kind: T::KIND,
-                version: T::VERSION,
-                outcome: StoredOutcome::Cancelled,
-            };
-            let wire = crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
-                .map_err(|_| TaskControlError::Storage(TaskStoreError::InvalidRecord))?;
-            let status = tokio::time::timeout(
-                self.owner.settings.control_deadline,
-                durable
-                    .store
-                    .cancel(self.id, wire, self.owner.settings.result_ttl),
-            )
-            .await
-            .map_err(|_| TaskControlError::Storage(TaskStoreError::CommitUnknown(self.id)))?
-            .map_err(TaskControlError::Storage)?
-            .ok_or(TaskControlError::NotFound)?;
-            if status == TaskStatus::Cancelled {
-                if let Some(entry) = self.owner.runtime.lookup(self.id) {
-                    self.owner.runtime.cancel(&entry);
-                }
-            }
-            durable.changed.notify_waiters();
-            Ok(cancel_outcome(status))
+            let result = self.cancel_stored().await?;
+            self.owner
+                .runtime
+                .metrics
+                .record_cancel(matches!(result, CancelOutcome::TooLate { .. }));
+            Ok(result)
         })
+    }
+}
+
+impl<T: TaskSpec> StoredControl<T> {
+    async fn cancel_stored(&self) -> Result<CancelOutcome, TaskControlError> {
+        let durable = self.owner.durable.get().expect("stored handle has storage");
+        let snapshot = inspect::<T>(
+            &*durable.store,
+            self.id,
+            self.owner.settings.control_deadline,
+        )
+        .await
+        .map_err(|error| match error {
+            TaskLookupError::Storage(error) => TaskControlError::Storage(error),
+            _ => TaskControlError::NotFound,
+        })?;
+        if snapshot.status.is_terminal() {
+            return Ok(cancel_outcome(snapshot.status));
+        }
+        let result = StoredResult {
+            kind: T::KIND,
+            version: T::VERSION,
+            outcome: StoredOutcome::Cancelled,
+        };
+        let wire = crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
+            .map_err(|_| TaskControlError::Storage(TaskStoreError::InvalidRecord))?;
+        let status = tokio::time::timeout(
+            self.owner.settings.control_deadline,
+            durable
+                .store
+                .cancel(self.id, wire, self.owner.settings.result_ttl),
+        )
+        .await
+        .map_err(|_| TaskControlError::Storage(TaskStoreError::CommitUnknown(self.id)))?
+        .map_err(TaskControlError::Storage)?
+        .ok_or(TaskControlError::NotFound)?;
+        if status == TaskStatus::Cancelled {
+            if let Some(entry) = self.owner.runtime.lookup(self.id) {
+                self.owner.runtime.cancel(&entry);
+            }
+        }
+        durable.signals.settled(self.id);
+        Ok(cancel_outcome(status))
     }
 }
 

@@ -2,6 +2,7 @@ use super::GraphExecution;
 use crate::codec::encode_bounded;
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::graph::MapperExecution;
+use crate::metrics::PanicStage;
 use crate::registry::GraphScope;
 use crate::runtime::Execution;
 use crate::storage::{
@@ -88,7 +89,7 @@ impl GraphExecution {
         let mapped = AssertUnwindSafe(future).catch_unwind().await;
         let mapped = match mapped {
             Ok(mapped) => mapped,
-            Err(_) => return Ok(Some(self.failed(StoredOutcome::FailedPanic))),
+            Err(_) => return Ok(Some(self.panicked(PanicStage::Map))),
         };
         let state = match mapped {
             MapperExecution::Mapped => None,
@@ -106,7 +107,7 @@ impl GraphExecution {
                         )))
                     }
                     Ok(Err(_)) => return Ok(Some(self.failed(StoredOutcome::FailedCodec))),
-                    Err(_) => return Ok(Some(self.failed(StoredOutcome::FailedPanic))),
+                    Err(_) => return Ok(Some(self.panicked(PanicStage::Map))),
                 }
             }
             MapperExecution::MapError(error) => {
@@ -156,7 +157,7 @@ impl GraphExecution {
         })) {
             Ok(Ok(reducer)) => reducer,
             Ok(Err(_)) => return Ok(self.failed(StoredOutcome::FailedCodec)),
-            Err(_) => return Ok(self.failed(StoredOutcome::FailedPanic)),
+            Err(_) => return Ok(self.panicked(PanicStage::Reduce)),
         };
         let _execution = self
             .shared
@@ -178,12 +179,23 @@ impl GraphExecution {
                 limit: self.envelope.result_limit,
             }),
             Ok(Execution::Codec) => self.failed(StoredOutcome::FailedCodec),
-            Err(_) => self.failed(StoredOutcome::FailedPanic),
+            Err(_) => self.panicked(PanicStage::Reduce),
         })
     }
 
     fn failed(&self, outcome: StoredOutcome) -> Outcome {
         (TaskStatus::Failed, outcome)
+    }
+
+    fn panicked(&self, stage: PanicStage) -> Outcome {
+        self.shared.metrics.record_panic(
+            stage,
+            self.envelope.mode,
+            self.lease.token.id,
+            self.target.kind,
+            self.target.identity,
+        );
+        self.failed(StoredOutcome::FailedPanic)
     }
 
     fn new_definition(&self) -> Result<GraphDefinition, TaskStoreError> {

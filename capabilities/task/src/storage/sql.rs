@@ -10,12 +10,17 @@ use std::time::Duration;
 
 mod admission;
 mod checkpoint;
+mod claim;
+mod connection;
 mod cron;
 mod graph;
 mod lease;
 mod record;
 mod schema;
 mod settlement;
+mod transaction;
+
+pub use connection::SqlTaskStoreConfig;
 
 const TABLE: &str = "kxed_task_records";
 const FORMAT: i64 = 1;
@@ -33,12 +38,7 @@ impl SqlTaskStore {
         namespace: impl Into<String>,
     ) -> Result<Self, TaskStoreError> {
         let namespace = namespace.into();
-        if namespace.is_empty()
-            || namespace.len() > 128
-            || !namespace
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-        {
+        if !connection::valid_namespace(&namespace) {
             return Err(TaskStoreError::InvalidRecord);
         }
         let clock = match backend(&database)? {
@@ -57,9 +57,7 @@ impl SqlTaskStore {
     }
 
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), TaskStoreError> {
-        schema::migrate(database).await?;
-        cron::schema::migrate(database).await?;
-        graph::schema::migrate(database).await
+        schema::initialize(database).await
     }
 
     fn scope(&self) -> Cond {
@@ -173,6 +171,13 @@ impl TaskStore for SqlTaskStore {
 
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
         Box::pin(self.snapshot(id))
+    }
+
+    fn observe_lease(
+        &self,
+        lease: TaskLease,
+    ) -> TaskFuture<'_, Result<Option<crate::storage::TaskLeaseSnapshot>, TaskStoreError>> {
+        Box::pin(self.observe_execution_lease(lease))
     }
 
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {

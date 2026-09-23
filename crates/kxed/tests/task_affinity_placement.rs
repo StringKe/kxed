@@ -21,6 +21,9 @@ use std::time::Duration;
 
 const AFFINITY_NAMESPACE: &str = "kxed.tests.affine_room";
 
+#[path = "task_affinity_placement/storage.rs"]
+mod storage;
+
 #[task(
     mode = "normal",
     output = u32,
@@ -103,17 +106,26 @@ struct Executor {
     received: Arc<AtomicUsize>,
     seed: String,
     _fabric: FabricHandle,
+    manager: kxed::plugin::PluginManager,
 }
 
 impl Executor {
     fn taken(&self) -> usize {
         self.received.load(Ordering::Acquire)
     }
+
+    async fn shutdown(mut self) {
+        self.manager.shutdown().await.unwrap();
+    }
 }
 
-async fn start_executor(node: u128, seeds: Vec<String>) -> Executor {
+async fn start_executor(
+    node: u128,
+    seeds: Vec<String>,
+    store: Arc<kxed::task_storage::SqlTaskStore>,
+) -> Executor {
     let received = Arc::new(AtomicUsize::new(0));
-    let service = TaskService::new(TaskSettings::default()).expect("executor TaskService");
+    let (manager, service) = storage::receiver(store).await;
     let handler = Arc::new(RecordingExecutor {
         service,
         received: received.clone(),
@@ -152,11 +164,14 @@ async fn start_executor(node: u128, seeds: Vec<String>) -> Executor {
         received,
         seed,
         _fabric: fabric,
+        manager,
     }
 }
 
 fn app_config(seeds: Vec<String>) -> RuntimeConfig {
     let repository = ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .unwrap()
         .with_override("fabric.gossip.bind", "127.0.0.1:0")
@@ -226,11 +241,13 @@ async fn submit_affine(service: &TaskService, value: u32, key: &str) {
 /// HRW owner，证明投递目标来自亲和判据而不是负载快照。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_affine_task_runs_on_its_hrw_owner_not_on_the_least_busy_node() {
-    let first = start_executor(0xA1, Vec::new()).await;
-    let second = start_executor(0xA2, vec![first.seed.clone()]).await;
+    let store = storage::new().await;
+    let first = start_executor(0xA1, Vec::new(), store.clone()).await;
+    let second = start_executor(0xA2, vec![first.seed.clone()], store.clone()).await;
 
     let app = App::new()
         .runtime_config(app_config(vec![first.seed.clone()]))
+        .task_store(store)
         .start()
         .await
         .expect("app start");
@@ -254,15 +271,19 @@ async fn an_affine_task_runs_on_its_hrw_owner_not_on_the_least_busy_node() {
     assert_eq!(first.taken(), 1, "a foreign key reached the first owner");
 
     app.shutdown().await.expect("app shutdown");
+    first.shutdown().await;
+    second.shutdown().await;
 }
 
 /// HRW owner 是本机时框架不跨进程投递：同一批远端候选一直在线，投递计数不动。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_affine_task_owned_by_the_local_node_never_leaves_the_process() {
-    let peer = start_executor(0xB1, Vec::new()).await;
+    let store = storage::new().await;
+    let peer = start_executor(0xB1, Vec::new(), store.clone()).await;
 
     let app = App::new()
         .runtime_config(app_config(vec![peer.seed.clone()]))
+        .task_store(store)
         .start()
         .await
         .expect("app start");
@@ -280,4 +301,5 @@ async fn an_affine_task_owned_by_the_local_node_never_leaves_the_process() {
     );
 
     app.shutdown().await.expect("app shutdown");
+    peer.shutdown().await;
 }

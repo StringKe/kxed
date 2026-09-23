@@ -97,7 +97,7 @@ async fn another_process_triggers_a_stopped_schedulers_plan_without_duplicates_o
         .unwrap();
     producer.shutdown().await.unwrap();
     let mut first = Worker::start(&fixture, directory.path(), 1).await;
-    first.signal("-STOP");
+    first.pause(&fixture).await;
     let now = fixture.store.clock_unix_millis().await.unwrap();
     tokio::time::sleep(Duration::from_millis((due + 50 - now).max(0) as u64)).await;
     let second = Worker::start(&fixture, directory.path(), 2).await;

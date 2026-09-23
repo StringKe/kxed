@@ -1,0 +1,136 @@
+use super::Request;
+use crate::durable::signals::Signals;
+use crate::entry::{StoredOutcome, StoredResult};
+use crate::metrics::StorageOperation;
+use crate::runtime::RuntimeShared;
+use crate::storage::{StoredTaskType, TaskStore, TaskStoreError};
+use crate::{CancellationToken, TaskId, TaskStatus, TaskSubmitError};
+use std::sync::Arc;
+
+pub(super) async fn admit(
+    request: Request,
+    store: Arc<dyn TaskStore>,
+    shared: Arc<RuntimeShared>,
+    signals: Arc<Signals>,
+) -> Result<(), TaskStoreError> {
+    let Request {
+        admission,
+        cancellation,
+        deadline,
+        reservation,
+        inflight,
+        reply,
+    } = request;
+    let id = admission.id;
+    let task_type = admission.task_type.clone();
+    let outcome = if cancellation.is_cancelled() {
+        Err(TaskSubmitError::CancelledBeforeAdmission)
+    } else if tokio::time::Instant::now() >= deadline {
+        Err(TaskSubmitError::AdmissionTimeout)
+    } else {
+        tokio::time::timeout_at(deadline, store.admit(admission))
+            .await
+            .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))
+            .map_err(|error| match error {
+                TaskStoreError::IdempotencyConflict => TaskSubmitError::IdempotencyConflict,
+                other => TaskSubmitError::Storage(other),
+            })
+    };
+    drop(reservation.bytes);
+    drop(inflight);
+    let fresh = outcome == Ok(id);
+    let uncertain = matches!(
+        outcome,
+        Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(unknown))) if unknown == id
+    );
+    let _ = reply.send(outcome);
+    signals.admitted.notify_one();
+    if fresh || uncertain {
+        watch(id, task_type, fresh, cancellation, store, shared, signals).await?;
+    }
+    drop(reservation._slot);
+    Ok(())
+}
+
+async fn watch(
+    id: TaskId,
+    task_type: StoredTaskType,
+    mut confirmed: bool,
+    token: CancellationToken,
+    store: Arc<dyn TaskStore>,
+    shared: Arc<RuntimeShared>,
+    signals: Arc<Signals>,
+) -> Result<(), TaskStoreError> {
+    let result = StoredResult {
+        kind: task_type.kind,
+        version: task_type.version,
+        outcome: StoredOutcome::Cancelled,
+    };
+    let wire = crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
+        .map_err(|_| TaskStoreError::InvalidRecord)?;
+    loop {
+        let timeout = shared.settings.control_deadline;
+        if token.is_cancelled() && confirmed {
+            let result = tokio::time::timeout(
+                timeout,
+                store.cancel(id, wire.clone(), shared.settings.result_ttl),
+            )
+            .await
+            .unwrap_or(Err(TaskStoreError::CommitUnknown(id)));
+            match result {
+                Ok(status) => {
+                    if let Some(status) = status {
+                        shared
+                            .metrics
+                            .record_cancel(status != TaskStatus::Cancelled);
+                    }
+                    if status == Some(TaskStatus::Cancelled) {
+                        if let Some(entry) = shared.lookup(id) {
+                            shared.cancel(&entry);
+                        }
+                    }
+                    signals.settled(id);
+                    return Ok(());
+                }
+                Err(error) => retry(&shared, StorageOperation::Cancel, error)?,
+            }
+        } else {
+            let result = tokio::time::timeout(timeout, store.inspect(id))
+                .await
+                .unwrap_or(Err(TaskStoreError::Unavailable));
+            match result {
+                Ok(Some(snapshot)) => {
+                    if snapshot.task_type != task_type {
+                        return Err(TaskStoreError::CorruptRecord);
+                    }
+                    if snapshot.status.is_terminal() {
+                        return Ok(());
+                    }
+                    confirmed = true;
+                    if token.is_cancelled() {
+                        continue;
+                    }
+                }
+                Ok(None) if confirmed => return Ok(()),
+                Ok(None) => {}
+                Err(error) => retry(&shared, StorageOperation::Inspect, error)?,
+            }
+        }
+        tokio::select! {
+            () = token.cancelled(), if !token.is_cancelled() => {},
+            () = tokio::time::sleep(shared.settings.storage_poll_interval) => {},
+        }
+    }
+}
+
+fn retry(
+    shared: &RuntimeShared,
+    operation: StorageOperation,
+    error: TaskStoreError,
+) -> Result<(), TaskStoreError> {
+    shared.metrics.record_storage_error(operation);
+    match error {
+        TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_) => Ok(()),
+        other => Err(other),
+    }
+}

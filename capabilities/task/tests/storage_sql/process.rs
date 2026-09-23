@@ -1,6 +1,7 @@
 mod cron;
 mod graph;
 mod graph_task;
+mod remote;
 mod worker;
 
 use super::service_support::{options, settings, until};
@@ -33,7 +34,11 @@ async fn fault_recovery(signal: &str) {
     producer.shutdown().await.unwrap();
     let mut first = Worker::start(&fixture, directory.path(), 1).await;
     until(|| first.log().contains(&format!("started:{}", task.id()))).await;
-    first.signal(signal);
+    if signal == "-STOP" {
+        first.pause(&fixture).await;
+    } else {
+        first.signal(signal);
+    }
     let second = Worker::start(&fixture, directory.path(), 2).await;
     let outcome = tokio::time::timeout(Duration::from_secs(10), task.result())
         .await

@@ -1,0 +1,158 @@
+use super::support::admission;
+use kxed_core::ExposeSecret;
+use kxed_task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
+use sea_orm::{ConnectionTrait, TransactionTrait};
+use std::time::Duration;
+
+#[tokio::test]
+async fn sqlite_writer_can_admit_while_another_connection_keeps_a_read_snapshot() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.path().join("tasks.sqlite").display()
+    );
+    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
+        url: url.clone().into(),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let reader = sea_orm::Database::connect(url).await.unwrap();
+    let transaction = reader.begin().await.unwrap();
+    transaction
+        .query_one_raw(sea_orm::Statement::from_string(
+            sea_orm::DbBackend::Sqlite,
+            "SELECT COUNT(*) FROM kxed_task_records",
+        ))
+        .await
+        .unwrap();
+    let task = admission();
+    let admitted = tokio::time::timeout(Duration::from_secs(1), store.admit(task.clone())).await;
+    transaction.rollback().await.unwrap();
+    assert_eq!(
+        admitted
+            .expect("reader blocked persistent admission")
+            .unwrap(),
+        task.id
+    );
+    store.close().await.unwrap();
+    reader.close().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_startup_initializes_one_schema_and_reconnects_to_accepted_work() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap_or_else(|_| {
+        format!(
+            "sqlite://{}?mode=rwc",
+            directory.path().join("tasks.sqlite").display()
+        )
+    });
+    let config = SqlTaskStoreConfig {
+        url: url.into(),
+        namespace: uuid::Uuid::new_v4().to_string(),
+        max_connections: 1,
+        ..Default::default()
+    };
+    let mut attempts = tokio::task::JoinSet::new();
+    for _ in 0..6 {
+        let config = config.clone();
+        attempts.spawn(async move { SqlTaskStore::connect(&config).await.unwrap() });
+    }
+    let mut stores = Vec::new();
+    while let Some(store) = attempts.join_next().await {
+        stores.push(store.unwrap());
+    }
+    let task = admission();
+    let id = stores[0].admit(task.clone()).await.unwrap();
+    for store in &stores {
+        store.health().await.unwrap();
+        assert_eq!(
+            store.get(id).await.unwrap().unwrap().admission.input,
+            task.input
+        );
+    }
+    for store in &stores {
+        store.close().await.unwrap();
+        assert_eq!(store.health().await, Err(TaskStoreError::Unavailable));
+    }
+    let reopened = SqlTaskStore::connect(&config).await.unwrap();
+    assert_eq!(
+        reopened.get(id).await.unwrap().unwrap().admission.input,
+        task.input
+    );
+    reopened.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn invalid_connection_configuration_and_connection_errors_are_redacted() {
+    for config in [
+        SqlTaskStoreConfig {
+            url: "unsupported://sentinel-password@localhost/tasks"
+                .to_owned()
+                .into(),
+            ..Default::default()
+        },
+        SqlTaskStoreConfig {
+            namespace: "sentinel-password/invalid".to_owned(),
+            ..Default::default()
+        },
+        SqlTaskStoreConfig {
+            max_connections: 0,
+            ..Default::default()
+        },
+        SqlTaskStoreConfig {
+            startup_timeout: Duration::ZERO,
+            ..Default::default()
+        },
+        SqlTaskStoreConfig {
+            connect_timeout: Duration::from_secs(301),
+            ..Default::default()
+        },
+    ] {
+        let error = SqlTaskStore::connect(&config)
+            .await
+            .err()
+            .expect("invalid configuration accepted");
+        assert!(!error.to_string().contains("sentinel-password"));
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let config = SqlTaskStoreConfig {
+        url: format!(
+            "sqlite://{}/missing/sentinel-password.sqlite?mode=rw",
+            directory.path().display()
+        )
+        .into(),
+        ..Default::default()
+    };
+    let error = SqlTaskStore::connect(&config)
+        .await
+        .err()
+        .expect("unavailable database accepted");
+    assert_eq!(error, TaskStoreError::Unavailable);
+    assert!(!error.to_string().contains(config.url.expose_secret()));
+}
+
+#[tokio::test]
+async fn starting_another_instance_does_not_lock_the_running_task_schema() {
+    let fixture = super::support::DatabaseFixture::new().await;
+    let transaction = fixture.database.begin().await.unwrap();
+    transaction
+        .execute_unprepared("UPDATE kxed_cron_schedules SET state = state WHERE state = -1")
+        .await
+        .unwrap();
+    transaction
+        .execute_unprepared("UPDATE kxed_task_records SET state = state WHERE state = -1")
+        .await
+        .unwrap();
+    let result = tokio::time::timeout(
+        Duration::from_secs(1),
+        SqlTaskStore::migrate(&fixture.database),
+    )
+    .await;
+    transaction.rollback().await.unwrap();
+    result
+        .expect("startup waited for locks held by running tasks")
+        .unwrap();
+    fixture.store.health().await.unwrap();
+}

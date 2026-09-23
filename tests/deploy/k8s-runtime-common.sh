@@ -3,6 +3,7 @@
 runtime_repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 runtime_context="${KXED_RUNTIME_CONTEXT:-}"
 runtime_protocol_options=()
+runtime_metrics_port=8080
 
 runtime_require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -56,7 +57,7 @@ runtime_fabric_topology_ready() {
     [[ -z "$deleting" && "$ready" == "True" ]] || continue
     actual_nodes=$((actual_nodes + 1))
     metrics="$(runtime_kube -n kxed exec "pod/$pod" -- \
-      curl --fail --silent http://127.0.0.1:8080/metrics)" || return 1
+      curl --fail --silent "http://127.0.0.1:$runtime_metrics_port/metrics")" || return 1
     grep -qx "kxed_fabric_live_nodes $expected_nodes" <<<"$metrics" || return 1
     grep -qx "kxed_fabric_sessions $expected_sessions" <<<"$metrics" || return 1
   done <<<"$pods"
@@ -69,8 +70,8 @@ runtime_dump_fabric_diagnostics() {
     -l app.kubernetes.io/name=kxed-full-backend -o name); do
     echo "DIAGNOSTICS: $pod Fabric metrics" >&2
     runtime_kube -n kxed exec "$pod" -- \
-      curl --fail --silent http://127.0.0.1:8080/metrics 2>&1 | \
-      grep -E '^(kxed_ready|kxed_fabric_|kxed_presence_|kxed_job_)' >&2 || true
+      curl --fail --silent "http://127.0.0.1:$runtime_metrics_port/metrics" 2>&1 | \
+      grep -E '^(kxed_ready|kxed_fabric_|kxed_presence_|kxed_task_)' >&2 || true
     echo "DIAGNOSTICS: $pod logs" >&2
     runtime_kube -n kxed logs "$pod" --tail=100 >&2 || true
   done
@@ -93,8 +94,10 @@ runtime_prepare() {
   runtime_require_environment
   runtime_wait_rollouts
   runtime_protocol_options=()
+  runtime_metrics_port=8080
   if runtime_kube -n kxed get deployment/kxed-background >/dev/null 2>&1; then
     runtime_protocol_options+=(--public-only --min-mapper-pids 2)
+    runtime_metrics_port=9090
   fi
   runtime_wait_fabric_topology
 }
@@ -132,24 +135,24 @@ runtime_check_private_metrics() {
     metrics_deployment=kxed-public
   fi
   private_metrics="$(runtime_kube -n kxed exec "deployment/$metrics_deployment" -- \
-    curl --fail --silent http://127.0.0.1:8080/metrics)"
+    curl --fail --silent "http://127.0.0.1:$runtime_metrics_port/metrics")"
   for metric in \
     kxed_ready \
     kxed_connections \
     kxed_fabric_sessions \
     kxed_fabric_live_nodes \
-    kxed_job_delayed \
-    kxed_map_reduce_started_total; do
+    kxed_task_scheduled_items \
+    kxed_task_started_total; do
     if ! grep -q "^${metric}" <<<"$private_metrics"; then
       echo "FAIL: private Pod metrics lack $metric" >&2
       return 1
     fi
   done
-  grep -q '^kxed_job_queue_depth' <<<"$private_metrics"
-  grep -q '^kxed_cron_fire_total' <<<"$private_metrics"
+  grep -q '^kxed_task_ready_items' <<<"$private_metrics"
+  grep -q '^kxed_task_cron_occurrence_total' <<<"$private_metrics"
   if [[ "${#runtime_protocol_options[@]}" -ne 0 ]]; then
-    grep -q '^kxed_job_queue_depth 0$' <<<"$private_metrics"
-    grep -q '^kxed_cron_fire_total 0$' <<<"$private_metrics"
+    grep -q '^kxed_task_running 0$' <<<"$private_metrics"
+    grep -q '^kxed_task_cron_occurrence_total{outcome="accepted"} 0$' <<<"$private_metrics"
   fi
 }
 

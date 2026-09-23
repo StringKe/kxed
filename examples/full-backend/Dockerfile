@@ -12,10 +12,13 @@ RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates curl \
     && groupadd --gid 10001 kxed \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin kxed \
+    && install -d -o 10001 -g 10001 -m 0700 /var/lib/kxed \
     && find /var/lib/apt/lists -mindepth 1 -delete
 
 COPY --from=builder /src/target/release/kxed-full-backend /usr/local/bin/kxed-full-backend
 COPY examples/full-backend/config /etc/kxed
+
+WORKDIR /var/lib/kxed
 
 ENV KXED_CONFIG_DIR=/etc/kxed \
     KXED__SERVER__PUBLIC__ENABLED=true \

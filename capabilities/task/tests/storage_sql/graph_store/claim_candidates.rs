@@ -4,6 +4,45 @@ use kxed_task::{TaskId, TaskMode, TaskStatus};
 use std::time::Duration;
 
 #[tokio::test]
+async fn a_ready_graph_batch_is_claimed_within_the_default_control_deadline() {
+    let fixture = DatabaseFixture::new().await;
+    let mut definition = definition(TaskMode::Map);
+    definition.max_children = 32;
+    definition.max_bytes = 65_536;
+    definition.max_in_flight = 8;
+    definition.reorder_window = 32;
+    for _ in 0..16 {
+        let root = root(&fixture, definition.clone()).await;
+        assert!(fixture
+            .store
+            .renew(root, Duration::from_secs(60))
+            .await
+            .unwrap());
+        for ordinal in 0..32 {
+            fixture
+                .store
+                .append_graph_child(child(root, ordinal, &ordinal.to_string()))
+                .await
+                .unwrap();
+        }
+    }
+    let mut request = child_claim(2);
+    request.limit = 8;
+    let records = tokio::time::timeout(
+        kxed_task::TaskSettings::default().control_deadline,
+        fixture.store.claim(request),
+    )
+    .await
+    .expect("ready graph claims exceeded the public control deadline")
+    .unwrap();
+    assert_eq!(records.len(), 8);
+    let ids: std::collections::BTreeSet<_> =
+        records.iter().map(|record| record.admission.id).collect();
+    assert_eq!(ids.len(), 8);
+    assert!(records.iter().all(|record| record.lease.is_some()));
+}
+
+#[tokio::test]
 async fn claim_limit_applies_after_graph_window_and_capacity_filters() {
     let fixture = DatabaseFixture::new().await;
     let mut definition = definition(TaskMode::Map);

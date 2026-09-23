@@ -40,11 +40,22 @@ async fn recover(pause: Pause, signal: &str) {
     let mut first = Worker::start(&fixture, directory.path(), 1).await;
     let marker = format!("{}-paused:{}", pause.label(), task.id());
     until(|| first.log().contains(&marker)).await;
-    first.signal(signal);
+    if signal == "-STOP" {
+        first.pause(&fixture).await;
+    } else {
+        first.signal(signal);
+    }
     let second = Worker::start(&fixture, directory.path(), 2).await;
     let outcome = tokio::time::timeout(Duration::from_secs(10), task.result())
         .await
-        .unwrap()
+        .unwrap_or_else(|error| {
+            panic!(
+                "{} {signal}: {error}; first={} second={}",
+                pause.label(),
+                first.log(),
+                second.log()
+            )
+        })
         .unwrap();
     let TaskOutcome::Succeeded(summary) = outcome.as_ref() else {
         panic!("{outcome:?}")

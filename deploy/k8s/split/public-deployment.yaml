@@ -51,6 +51,15 @@ spec:
           env:
             - name: KXED_ENV
               value: production
+            - name: KXED_CONFIG_DIR
+              value: /run/kxed-config
+            - name: KXED__TASKS__STORAGE__URL
+              valueFrom:
+                secretKeyRef:
+                  name: kxed-task-storage
+                  key: url
+            - name: KXED__TASKS__STORAGE__NAMESPACE
+              value: kxed-production
             - name: KXED__SERVER__PUBLIC__ENABLED
               value: "true"
             - name: KXED__TASKS__EXECUTION__ENABLED
@@ -152,3 +161,12 @@ spec:
             limits:
               cpu: "2"
               memory: 512Mi
+          volumeMounts:
+            - name: resources
+              mountPath: /run/kxed-config
+              readOnly: true
+      volumes:
+        - name: resources
+          secret:
+            secretName: kxed-resources
+            defaultMode: 0440

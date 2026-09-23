@@ -490,7 +490,7 @@ mod jobs;
         })
 ```
 
-本例使用默认 assembly，提交成功表示框架已在有界内存里接纳 Task，不表示 handler 已完成，也不提供崩溃恢复。直接组合 `TaskPlugin::with_storage` 可持久接纳 Normal、Map、MapReduce 的 Now、At、After、Cron，并恢复未完成任务、图状态与计划游标，见 [Task 存储协议](../capabilities/task/STORAGE.md)。两种模式的业务副作用都需要稳定业务键保证幂等。
+本例使用默认持久 assembly，提交成功表示数据库已确认接纳，不表示 handler 已完成。通过 `tasks.storage.url` 和 `tasks.storage.namespace` 指定数据源，共享工作队列的实例使用相同配置；默认使用进程工作目录中的 SQLite 文件，不按进程数量切换后端。Normal、Map、MapReduce、延时和 Cron 使用同一套 API，重启可恢复未完成任务、图状态与计划游标，见 [Task 存储协议](../capabilities/task/STORAGE.md)。业务副作用仍需稳定业务键保证幂等。
 
 ### 验证
 
@@ -516,10 +516,10 @@ Cron 是 Task 的第四种 trigger，不是另一套机制：每个到期的 occ
 
 | Config key | 环境变量 | 默认 | 关掉之后 |
 |---|---|---|---|
-| `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` | 本进程不再拥有 At/After/Cron timer 与 Map/MapReduce coordinator。`submit_at` 与 `submit_after` 直接返回 `TaskSubmitError::NoExecutor`；`schedule_cron` 仍然正常注册，只是不由本进程触发，集群里一个成员都不接纳时返回 `CronScheduleError::NoScheduler` |
-| `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` | 本进程不再执行 Normal handler 与 Map child。这类工作被路由到有 execution 资格的进程，一个都没有时落成终态失败 |
+| `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` | 本进程停止扫描持久 Cron 与领取 Map/MapReduce root。Now、At、After 和 Cron 仍可提交，已接纳记录等待具有相应资格的进程处理 |
+| `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` | 本进程停止领取 Normal 任务和 Map child。其他 execution 实例从同一存储领取；暂时没有执行者时记录保留在数据库中 |
 
-两个开关相互独立。N=1 时两个都必须为 `true`，否则本教程的 Task 与 Cron 都没有归宿。
+两个开关相互独立。持久 Normal 的 At/After 由 execution 实例按数据库到期时间领取，不依赖 scheduling。N=1 运行本教程的 Cron 时，两项都需要开启，分别负责生成 occurrence 和执行 Task。未安装存储的独立 TaskPlugin 使用内存调度，其资格与失败语义见 [Task 合同](SPEC.md)。
 
 在 `src/jobs.rs` 末尾追加心跳 Task、排程入口和指标渲染：
 
@@ -1020,6 +1020,8 @@ curl --fail http://127.0.0.1:8080/config; echo
 
 先 `cargo build` 一次，再开两个终端，避免两条 `cargo run` 争同一把 target 锁。两个终端都停在项目目录里，配置文件按工作目录解析。
 
+两个进程必须显式使用同一 Task 数据源与 namespace。本机教程可在共享的 `config/tasks.toml` 中设置 `storage.url = "sqlite://tasks.sqlite?mode=rwc"` 和 `storage.namespace = "chat"`；跨主机使用双方均可访问的 PostgreSQL 或 MySQL 数据源，并启用对应的 `task-postgres` 或 `task-mysql` feature。进程数量不会替应用选择数据源，SQLite WAL 文件不能放在网络文件系统上。
+
 进程 A：
 
 ```bash
@@ -1046,7 +1048,7 @@ KXED__FABRIC__PLACEMENT__QUORUM=2 \
   cargo run
 ```
 
-`fabric.placement.quorum` 在 `seeds` 非空时必须至少是 `2`。两进程部署设 `2` 没有容错：只起一个进程或任一进程失联，放置视图就是 degraded，房间调用和 Cron occurrence 全部 `Unavailable`。所以下面的验证要等两个进程都起来再做。N 进程部署设 `N/2 + 1`。
+`fabric.placement.quorum` 在 `seeds` 非空时必须至少是 `2`。两进程部署设 `2` 没有放置容错：只起一个进程或任一进程失联，放置视图就是 degraded，房间调用返回 `Unavailable`。所以下面的房间验证要等两个进程都起来再做。N 进程部署设 `N/2 + 1`。持久 Cron 使用共享数据库协调，不依赖该 quorum。
 
 跨机部署还要设 `KXED__FABRIC__CLUSTER__ADVERTISE` 与 `KXED__FABRIC__GOSSIP__ADVERTISE`，因为对端要用宣告地址回连，不能用 bind 地址。集群端口必须限制在可信私网，边界见 [`SECURITY.md`](../SECURITY.md)。
 
@@ -1058,10 +1060,10 @@ KXED__FABRIC__PLACEMENT__QUORUM=2 \
 
 什么变了：
 
-- Task 提交后可能被路由到另一个有 execution 资格的进程执行。
-- Cron schedule 的归属由 HRW 决定，一个 occurrence 在全集群只创建一次。`chat_heartbeats_total` 因此只在其中一个进程上增长。
+- Task 提交到共享数据库后，由有 execution 资格的进程按可用容量自动领取；指定亲和键的任务再经框架路由到匹配执行面。
+- Cron occurrence 的接纳和游标推进在同一数据库事务内提交。并发调度不会重复创建 occurrence，其 handler 可由不同进程执行；故障接管仍要求业务副作用幂等。
 - 每个房间 `(chat.room, id)` 的归属由 HRW 决定，只有 owner 进程激活它、只有 owner 触发它的 tick。往 8081 打的房间请求会被透明地路由到 owner，业务看不到 `NodeId`。
-- 放置视图 degraded 或 quorum 不成立时，房间调用与 Cron occurrence 一律 `Unavailable`，不制造第二个 owner。
+- 放置视图 degraded 或 quorum 不成立时，房间调用返回 `Unavailable`。普通持久 Task 与 Cron 在共享数据库仍可访问时继续处理。
 - 进程内的东西不共享。本教程 `src/rooms.rs` 里的 `STORE` 是进程内的 `HashMap`：房间归属迁移后，新 owner 的 `activate` 读的是它自己进程的空表。真实业务必须把它换成数据库，并用 `ctx.fence()` 做条件写。同样，进程内 cache 与 session store 在 N>1 下每个进程各存一份，跨进程不可见。
 
 Livecell 这类有状态 page 是例外，但例外形式是 Pinned 归址加透明代理，不是 sticky session，见 [`LIVECELL.md`](LIVECELL.md) 第 8 节。

@@ -1,6 +1,7 @@
 use super::RuntimeShared;
 use crate::entry::StoredOutcome;
 use crate::graph::{ChildWork, GraphRoot, MapperExecution, MapperJob, ReducerJob};
+use crate::metrics::PanicStage;
 use crate::{TaskFuture, TaskMode, TaskStatus};
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
@@ -107,6 +108,15 @@ fn finish_mapper(
     root: Arc<GraphRoot>,
     result: StageResult<MapperExecution>,
 ) {
+    if matches!(result, StageResult::Panic) {
+        shared.metrics.record_panic(
+            PanicStage::Map,
+            root.mode,
+            root.entry.id,
+            root.entry.kind,
+            root.entry.identity,
+        );
+    }
     if root.is_closed() {
         return;
     }
@@ -155,6 +165,15 @@ fn finish_reducer(
     root: Arc<GraphRoot>,
     result: StageResult<super::Execution>,
 ) {
+    if matches!(result, StageResult::Panic) {
+        shared.metrics.record_panic(
+            PanicStage::Reduce,
+            root.mode,
+            root.entry.id,
+            root.entry.kind,
+            root.entry.identity,
+        );
+    }
     if root.is_closed() {
         return;
     }

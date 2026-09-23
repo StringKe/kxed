@@ -11,7 +11,10 @@ cargo build --locked --release -p kxed-bench --bins
 ./target/release/kxed-gates
 KXED_N=10 ./target/release/kxed-orchestrator
 ./target/release/kxed-resident-orchestrator
+./target/release/kxed-task-orchestrator
 ```
+
+`kxed-task-orchestrator` 需要 `KXED_TASK_BENCH_DATABASE_URL` 指向专用 PostgreSQL 或 MySQL 测试库，两种后端分别运行。它用同一 binary 和业务 handler 验证 N=1/2/4/8/10 的持久完成吞吐、有序 MapReduce、进程参与和资源消耗，并在进程退出后清理独立 namespace。
 
 ## 证据规则
 
@@ -23,6 +26,8 @@ KXED_N=10 ./target/release/kxed-orchestrator
 
 bin 入口：`src/bin/gates.rs` 单进程功能与性能 gate，`src/bin/node.rs` 多进程被测 backend，`src/bin/orchestrator.rs` N=1 与 N>1 编排，`src/bin/resident_node.rs` resident 多进程被测 backend，`src/bin/resident_orchestrator.rs` resident 多进程 harness R0-R9（3 个真实 `kxed-resident-node` 进程，见 `docs/BENCH.md` 第 3.5 节）。固定预算和阈值以 `docs/BENCH.md` 为准。
 
+`src/bin/task_orchestrator.rs` 是持久 Task 的真实 App 性能 harness，固定负载、资源设置和证据边界见 `docs/BENCH.md` 第 3.6 节。
+
 ## Done means
 
-三个 release binary（`kxed-gates`、`kxed-orchestrator`、`kxed-resident-orchestrator`）均运行完成，输出逐项对照 `docs/BENCH.md` 的阈值，`docs/BENCH.md` 的状态与本次原始输出一致。
+四个 release binary（`kxed-gates`、`kxed-orchestrator`、`kxed-resident-orchestrator`、`kxed-task-orchestrator`）均运行完成，持久 Task 的 PostgreSQL 与 MySQL 结果分别记录。输出逐项对照 `docs/BENCH.md` 的阈值，`docs/BENCH.md` 的状态与本次原始输出一致。

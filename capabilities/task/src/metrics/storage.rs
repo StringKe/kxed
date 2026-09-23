@@ -12,10 +12,11 @@ pub(crate) enum StorageOperation {
     Prune,
     Cron,
     Graph,
+    Cancel,
 }
 
 #[derive(Default)]
-pub(super) struct StorageMetrics([AtomicU64; 9]);
+pub(super) struct StorageMetrics([AtomicU64; 10]);
 
 impl StorageMetrics {
     pub fn record(&self, operation: StorageOperation) {
@@ -33,6 +34,7 @@ impl StorageMetrics {
             "prune",
             "cron",
             "graph",
+            "cancel",
         ]
         .iter()
         .zip(&self.0)

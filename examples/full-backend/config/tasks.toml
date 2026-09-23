@@ -1,0 +1,15 @@
+concurrency = 64
+admission_timeout = "2s"
+
+[execution]
+enabled = true
+
+[scheduling]
+enabled = true
+
+[scheduled]
+items = 1024
+horizon = "1h"
+
+[map]
+per_root_in_flight = 32

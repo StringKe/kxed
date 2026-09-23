@@ -2,7 +2,7 @@ use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError,
 use crate::storage::{MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
 use bytes::Bytes;
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, UpdateStatement};
-use sea_orm::{ConnectionTrait, TransactionTrait};
+use sea_orm::ConnectionTrait;
 use std::time::Duration;
 
 impl SqlTaskStore {
@@ -38,11 +38,7 @@ impl SqlTaskStore {
             .terminal(status, result, retention)?
             .cond_where(self.live_lease(lease)?)
             .to_owned();
-        let transaction = self
-            .database
-            .begin()
-            .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+        let transaction = self.begin_transaction().await?;
         let updated = transaction
             .execute(&statement)
             .await
@@ -72,11 +68,7 @@ impl SqlTaskStore {
             .and_where(Expr::col("format_version").eq(FORMAT))
             .and_where(Expr::col("state").is_in(0_i64..6))
             .to_owned();
-        let transaction = self
-            .database
-            .begin()
-            .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+        let transaction = self.begin_transaction().await?;
         let updated = transaction
             .execute(&statement)
             .await

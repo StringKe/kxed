@@ -20,6 +20,8 @@ services:
     stop_grace_period: 20s
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m
+    volumes:
+      - tasks:/var/lib/kxed
     environment:
       KXED_ENV: production
       KXED__SESSION__COOKIE__SECURE: "false"
@@ -30,6 +32,7 @@ services:
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"
       KXED__TASKS__SCHEDULING__ENABLED: "true"
+      KXED__TASKS__STORAGE__URL: sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc
       KXED__FABRIC__CLUSTER__BIND: 127.0.0.1:7900
       KXED__FABRIC__GOSSIP__BIND: 127.0.0.1:7901
       KXED__FABRIC__SEEDS: ""
@@ -49,3 +52,6 @@ services:
       retries: 12
       start_period: 5s
     restart: unless-stopped
+
+volumes:
+  tasks:

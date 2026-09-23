@@ -154,20 +154,12 @@ fn validate(env: &Environment, preset: &Preset) -> Result<()> {
 /// 拆分角色的 preset 另外把 ops endpoint 移到只监听 loopback 的运维端口。
 fn validate_operations(env: &Environment, preset: &Preset) -> Result<()> {
     absent(env, "KXED__FABRIC__PSK")?;
+    expect(env, "KXED_CONFIG_DIR", "/etc/kxed/config")?;
     let management = "KXED__SERVER__MANAGEMENT__BIND";
     match (preset.network, preset.workload) {
-        (Network::Local, _) => {
-            absent(env, "KXED_CONFIG_DIR")?;
-            absent(env, management)
-        }
-        (Network::Distributed, Workload::App) => {
-            expect(env, "KXED_CONFIG_DIR", "/etc/kxed/config")?;
-            absent(env, management)
-        }
-        (Network::Distributed, _) => {
-            expect(env, "KXED_CONFIG_DIR", "/etc/kxed/config")?;
-            expect(env, management, "127.0.0.1:9090")
-        }
+        (Network::Local, _) => absent(env, management),
+        (Network::Distributed, Workload::App) => absent(env, management),
+        (Network::Distributed, _) => expect(env, management, "127.0.0.1:9090"),
     }
 }
 

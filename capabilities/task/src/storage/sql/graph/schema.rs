@@ -1,10 +1,10 @@
 use super::TaskStoreError;
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend};
+use sea_orm::{ConnectionTrait, DbBackend};
 
 pub(in crate::storage::sql) async fn migrate(
-    database: &DatabaseConnection,
+    database: &impl ConnectionTrait,
 ) -> Result<(), TaskStoreError> {
-    let backend = super::super::backend(database)?;
+    let backend = database.get_database_backend();
     let (binary, key) = match backend {
         DbBackend::Postgres => ("BYTEA", "BYTEA"),
         DbBackend::MySql => ("LONGBLOB", "VARBINARY(256)"),

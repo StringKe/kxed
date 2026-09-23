@@ -34,7 +34,7 @@ mod trigger;
 pub use adapter::{
     decode_remote_reply, InstalledTaskAdapter, LocalTaskAdapter, RemoteExecuteError,
     RemoteExecuteFuture, RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection, TaskRoute,
-    TaskRouteAdapter, MAX_REMOTE_ENCODED_BYTES, REPLY_ENVELOPE_OVERHEAD,
+    TaskRouteAdapter, MAX_REMOTE_ENCODED_BYTES, REPLY_ENVELOPE_OVERHEAD, REQUEST_ENVELOPE_OVERHEAD,
 };
 pub use affinity::{
     TaskAffinity, AFFINITY_ENVELOPE_OVERHEAD, MAX_AFFINITY_KEY_BYTES, MAX_AFFINITY_NAMESPACE_BYTES,

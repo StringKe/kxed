@@ -41,7 +41,11 @@ if [[ -n "${KXED_IMAGE:-}" ]]; then
 else
   up_args+=(--build)
 fi
-compose "${up_args[@]}"
+if ! compose "${up_args[@]}"; then
+  compose ps --all >&2
+  compose logs --no-color >&2
+  exit 1
+fi
 
 app_service=app
 resource_mode=local
@@ -55,7 +59,7 @@ fi
 
 if [[ "$topology" == "full-stack" ]]; then
   compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s <<'SCRIPT'
-    for file in /run/kxed-config/database.toml /run/kxed-config/redis.toml /run/kxed-config/session.toml /run/kxed-config/resources.toml; do
+    for file in /run/kxed-config/database.toml /run/kxed-config/tasks.toml /run/kxed-config/redis.toml /run/kxed-config/session.toml /run/kxed-config/resources.toml; do
       test -r "$file"
     done
 SCRIPT

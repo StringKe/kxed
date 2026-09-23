@@ -25,10 +25,20 @@ path = "src/bin/resident_node.rs"
 name = "kxed-resident-orchestrator"
 path = "src/bin/resident_orchestrator.rs"
 
+[[bin]]
+name = "kxed-task-orchestrator"
+path = "src/bin/task_orchestrator.rs"
+
 [dependencies]
 bytes = "1"
 futures-util = "0.3"
-kxed = { path = "../crates/kxed", features = ["auth", "security", "session-memory"] }
+kxed = { path = "../crates/kxed", features = ["auth", "security", "session-memory", "task-postgres", "task-mysql"] }
 kxed-fabric = { path = "../crates/fabric" }
 kxed-presence = { path = "../capabilities/presence" }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "process", "io-util", "sync", "signal"] }
+sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql"] }
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "process", "io-util", "io-std", "sync", "signal"] }
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

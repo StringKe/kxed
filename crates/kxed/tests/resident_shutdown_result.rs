@@ -75,6 +75,8 @@ impl Resident for HeldResident {
 
 fn runtime_config() -> RuntimeConfig {
     let mut loader = ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("server.public.enabled", false)
         .unwrap();
     for (key, value) in [

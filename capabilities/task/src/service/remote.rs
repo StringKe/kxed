@@ -1,6 +1,7 @@
 use super::TaskService;
 use crate::adapter::{RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection};
 use crate::context::Cancellation;
+use crate::durable::remote::RemoteLease;
 use crate::registry::ErasedRunner;
 use crate::runtime::{Execution, RemoteAdmission, RuntimeShared};
 use crate::{CancellationToken, TaskContext, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
@@ -26,9 +27,8 @@ impl TaskService {
     /// 再走本机 Task admission（ready + result + running 三项预算），
     /// 最后按源端给出的 identity 重建 `TaskContext` 执行。
     pub async fn accept_remote_execution(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
-        let request: RemoteExecuteRequest = crate::codec::decode_optional_tail(&wire)
-            .map_err(|_| TaskSubmitError::Serialization)?;
-        let reply = match self.execute_remote_request(request).await {
+        let (request, lease) = crate::durable::remote::decode(&wire)?;
+        let reply = match self.execute_remote_request(request, lease).await {
             Ok(reply) => reply,
             Err(rejection) => RemoteExecuteReply::Rejected(rejection),
         };
@@ -47,6 +47,7 @@ impl TaskService {
     async fn execute_remote_request(
         &self,
         request: RemoteExecuteRequest,
+        lease: Option<crate::storage::TaskLease>,
     ) -> Result<RemoteExecuteReply, RemoteRejection> {
         let runner = self.inner.registry.normal_runner_for(
             request.kind,
@@ -56,6 +57,22 @@ impl TaskService {
             request.result_limit as usize,
         )?;
         let shared = self.inner.runtime.clone();
+        let lease = match lease {
+            Some(token) => {
+                let durable = self
+                    .inner
+                    .durable
+                    .get()
+                    .ok_or(RemoteRejection::SchemaMismatch)?;
+                Some(RemoteLease::new(
+                    durable.store.clone(),
+                    token,
+                    request.clone(),
+                    shared.clone(),
+                ))
+            }
+            None => None,
+        };
         let result_limit = request.result_limit as usize;
         let admission = shared
             .admit_remote_execution(request.payload.len(), result_limit)
@@ -73,6 +90,7 @@ impl TaskService {
                 result_limit,
                 admission,
                 budget,
+                lease,
             },
         )?;
         let reply = execution.await;
@@ -88,6 +106,7 @@ struct RemoteExecution {
     result_limit: usize,
     admission: RemoteAdmission,
     budget: Duration,
+    lease: Option<RemoteLease>,
 }
 
 /// coordinator 给出的 context deadline 是远端兜底时限的第一来源；没有它才用
@@ -119,19 +138,26 @@ fn run_isolated(
         result_limit,
         admission,
         budget,
+        lease,
     } = execution;
     let deadline = tokio::time::Instant::now().checked_add(budget);
     let handle = shared.remote_tasks.spawn(async move {
         let _admission = admission;
         let work =
             AssertUnwindSafe(runner.execute_normal(payload, context, result_limit)).catch_unwind();
+        let work = async {
+            match &lease {
+                Some(lease) => lease.guard(work).await,
+                None => Some(work.await),
+            }
+        };
         crate::runtime::run_before_deadline(deadline, work).await
     })?;
     Ok(async move {
         match handle.await {
-            Ok(Ok(Ok(execution))) => reply_for(execution),
-            Ok(Ok(Err(_))) => RemoteExecuteReply::Panic,
-            Ok(Err(_)) => RemoteExecuteReply::Aborted,
+            Ok(Ok(Some(Ok(execution)))) => reply_for(execution),
+            Ok(Ok(Some(Err(_)))) => RemoteExecuteReply::Panic,
+            Ok(Err(_)) | Ok(Ok(None)) => RemoteExecuteReply::Aborted,
             Err(error) if error.is_panic() => RemoteExecuteReply::Panic,
             Err(_) => RemoteExecuteReply::Aborted,
         }

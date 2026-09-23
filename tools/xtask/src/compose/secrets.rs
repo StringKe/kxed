@@ -1,0 +1,136 @@
+use crate::support;
+use anyhow::{bail, Context, Result};
+use std::fmt::Write as _;
+use std::fs::{self, Permissions};
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+
+pub(crate) fn run(topology: &str) -> Result<()> {
+    let directory = support::workspace_root().join(format!("deploy/compose/{topology}/secrets"));
+    prepare(&directory, topology)?;
+    println!("PASS: {topology} has persistent Task storage and shared application secrets");
+    Ok(())
+}
+
+pub(crate) fn prepare(directory: &Path, topology: &str) -> Result<()> {
+    if !matches!(topology, "split" | "full-stack") {
+        bail!("compose-secrets accepts split or full-stack");
+    }
+    fs::create_dir_all(directory)?;
+    fs::set_permissions(directory, Permissions::from_mode(0o700))?;
+    let password = token(directory, "postgres_password", 32)?;
+    let url = format!("postgres://kxed:{password}@postgres:5432/kxed");
+    config(
+        directory,
+        "tasks.toml",
+        &format!("[storage]\nurl = \"{url}\"\n"),
+    )?;
+    let session = token(directory, "session_key", 64)?;
+    config(directory, "database.toml", &format!("url = \"{url}\"\n"))?;
+    config(directory, "session.toml", &format!("[cookie]\nsecure = false\n[cookie.protection]\nmode = \"private\"\nkey_base64 = \"{session}\"\n"))?;
+    if topology == "split" {
+        let psk = token(directory, "fabric_psk", 32)?;
+        config(directory, "fabric.toml", &format!("psk = \"{psk}\"\n"))?;
+    } else {
+        let redis = token(directory, "redis_password", 32)?;
+        config(
+            directory,
+            "redis.toml",
+            &format!("url = \"redis://default:{redis}@redis:6379/0\"\n"),
+        )?;
+        config(directory, "resources.toml", "mode = \"external\"\n")?;
+    }
+    Ok(())
+}
+
+fn token(directory: &Path, name: &str, bytes: usize) -> Result<String> {
+    let path = directory.join(name);
+    if !path.try_exists()? {
+        let mut random = vec![0; bytes];
+        getrandom::fill(&mut random)
+            .map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;
+        let mut value = String::with_capacity(bytes * 2);
+        for byte in random {
+            write!(value, "{byte:02x}")?;
+        }
+        let mut file = tempfile::NamedTempFile::new_in(directory)?;
+        file.write_all(value.as_bytes())?;
+        file.as_file().sync_all()?;
+        match file.persist_noclobber(&path) {
+            Ok(_) => {}
+            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error.error.into()),
+        }
+    }
+    let value = fs::read_to_string(&path).with_context(|| format!("cannot read {name}"))?;
+    let value = value.trim();
+    if value.len() != bytes * 2 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        bail!(
+            "{name} must contain {} hexadecimal characters; existing secret was preserved",
+            bytes * 2
+        );
+    }
+    // 父目录的 0700 保护宿主机密钥；挂载后的单个文件必须允许容器固定 UID 读取。
+    fs::set_permissions(&path, Permissions::from_mode(0o644))?;
+    Ok(value.to_owned())
+}
+
+fn config(directory: &Path, name: &str, content: &str) -> Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(directory)?;
+    file.write_all(content.as_bytes())?;
+    file.as_file()
+        .set_permissions(Permissions::from_mode(0o644))?;
+    file.as_file().sync_all()?;
+    file.persist(directory.join(name))
+        .map_err(|error| error.error)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preparation_preserves_credentials_and_shares_the_task_database() {
+        let directory = tempfile::tempdir().unwrap();
+        prepare(directory.path(), "full-stack").unwrap();
+        let password = fs::read_to_string(directory.path().join("postgres_password")).unwrap();
+        let database = fs::read_to_string(directory.path().join("database.toml")).unwrap();
+        prepare(directory.path(), "full-stack").unwrap();
+        assert_eq!(
+            password,
+            fs::read_to_string(directory.path().join("postgres_password")).unwrap()
+        );
+        assert_eq!(
+            format!("[storage]\n{database}"),
+            fs::read_to_string(directory.path().join("tasks.toml")).unwrap()
+        );
+        assert_eq!(
+            fs::metadata(directory.path()).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        assert_eq!(
+            fs::metadata(directory.path().join("tasks.toml"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o644
+        );
+    }
+
+    #[test]
+    fn invalid_credentials_are_preserved_and_redacted() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("postgres_password");
+        fs::write(&path, "invalid-private-password").unwrap();
+        let error = prepare(directory.path(), "split").unwrap_err().to_string();
+        assert!(!error.contains("invalid-private-password"));
+        assert_eq!(
+            fs::read_to_string(path).unwrap(),
+            "invalid-private-password"
+        );
+        assert!(!directory.path().join("tasks.toml").exists());
+    }
+}

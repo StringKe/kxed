@@ -1,7 +1,7 @@
 use super::{run_stage, GraphWorkerDone, StageResult};
 use crate::entry::StoredOutcome;
 use crate::graph::{store_child_result, ChildFailureClass, ChildResultInput, ChildWork, GraphRoot};
-use crate::metrics::AttemptOutcome;
+use crate::metrics::{AttemptOutcome, PanicStage};
 use crate::runtime::dispatch::{Dispatch, Dispatched};
 use crate::runtime::{Execution, RuntimeShared};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
@@ -50,6 +50,7 @@ pub(in crate::runtime) fn run_child(
                 result_limit,
                 remote_deadline,
                 metrics,
+                lease: None,
             })
             .await
         });
@@ -74,6 +75,18 @@ pub(super) fn finish_child(
     work: Box<ChildWork>,
     result: StageResult<Execution>,
 ) {
+    if let Some(outcome) = attempt_outcome(&result) {
+        shared.metrics.record_attempt(outcome);
+    }
+    if matches!(result, StageResult::Panic) {
+        shared.metrics.record_panic(
+            PanicStage::Normal,
+            TaskMode::Normal,
+            work.id.context_id(),
+            work.kind,
+            work.runner.identity(),
+        );
+    }
     if root.is_closed() {
         return;
     }
@@ -105,9 +118,6 @@ fn finish_terminal_child(
     result: StageResult<Execution>,
 ) {
     let work = *work;
-    if let Some(outcome) = attempt_outcome(&result) {
-        shared.metrics.record_attempt(outcome);
-    }
     let (status, outcome) = terminal_child(&work, result);
     let failure = failure_class(&outcome);
     let id = work.id;

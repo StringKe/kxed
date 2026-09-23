@@ -1,0 +1,3 @@
+[storage]
+url = "sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc"
+namespace = "kxed-production"

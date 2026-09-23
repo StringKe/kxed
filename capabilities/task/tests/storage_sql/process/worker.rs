@@ -2,8 +2,8 @@ use super::super::service_support::settings;
 use super::super::support::DatabaseFixture;
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::SqlTaskStore;
-use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskMode, TaskService, TaskSpec};
-use sea_orm::{ConnectOptions, Database};
+use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskMode, TaskPlugin, TaskService, TaskSpec};
+use sea_orm::{ConnectOptions, Database, DbBackend};
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -76,18 +76,29 @@ async fn worker_entry() {
             log: directory.join(format!("{host}.log")),
         })
         .unwrap();
+    if std::env::var_os("KXED_TEST_TASK_REMOTE_RECEIVER").is_some() {
+        super::remote::serve(store, manager, &directory, host).await;
+        return;
+    }
     let mut settings = settings();
     settings.running_concurrency = 2;
     settings.graph_per_root_in_flight = 2;
-    let service = TaskService::with_storage(settings, manager.app_state(), Arc::new(store))
-        .await
+    manager
+        .register(TaskPlugin::new(settings).with_storage(Arc::new(store)))
         .unwrap();
+    manager.boot().await.unwrap();
+    let service = manager.app_state().get::<TaskService>().unwrap();
     service.register_normal::<ProcessTask>().unwrap();
     service
         .register_map_reduce::<super::graph_task::ProcessFold>()
         .unwrap();
     std::fs::write(directory.join(format!("{host}.ready")), b"ready").unwrap();
-    std::future::pending::<()>().await;
+    loop {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if !manager.readiness().is_ready() {
+            panic!("worker health failed: {:?}", manager.shutdown().await);
+        }
+    }
 }
 
 pub struct Worker {
@@ -98,7 +109,24 @@ pub struct Worker {
 
 impl Worker {
     pub async fn start(fixture: &DatabaseFixture, directory: &Path, host: u32) -> Self {
-        let child = Command::new(std::env::current_exe().unwrap())
+        Self::start_mode(fixture, directory, host, false).await
+    }
+
+    pub async fn start_remote(fixture: &DatabaseFixture, directory: &Path, host: u32) -> Self {
+        Self::start_mode(fixture, directory, host, true).await
+    }
+
+    async fn start_mode(
+        fixture: &DatabaseFixture,
+        directory: &Path,
+        host: u32,
+        remote: bool,
+    ) -> Self {
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        if remote {
+            command.env("KXED_TEST_TASK_REMOTE_RECEIVER", "1");
+        }
+        let child = command
             .args(["--exact", "process::worker::worker_entry", "--nocapture"])
             .env("KXED_TEST_TASK_DATABASE_URL", &fixture.url)
             .env("KXED_TEST_TASK_WORKER_NAMESPACE", &fixture.namespace)
@@ -125,6 +153,26 @@ impl Worker {
         .await
         .unwrap();
         worker
+    }
+
+    pub async fn pause(&mut self, fixture: &DatabaseFixture) {
+        // SQLite 无法撤销暂停进程的文件锁；先独占写事务，确保这里只注入事务外的进程暂停。
+        let transaction = if fixture.database.get_database_backend() == DbBackend::Sqlite {
+            Some(
+                fixture
+                    .database
+                    .get_sqlite_connection_pool()
+                    .begin_with("BEGIN IMMEDIATE")
+                    .await
+                    .unwrap(),
+            )
+        } else {
+            None
+        };
+        self.signal("-STOP");
+        if let Some(transaction) = transaction {
+            transaction.rollback().await.unwrap();
+        }
     }
 
     pub fn signal(&mut self, signal: &str) {

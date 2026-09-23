@@ -2,7 +2,6 @@ use super::admission::{
     ConnectionAdmission, ConnectionAdmissionRejects, HttpRequestAdmissionRejects,
 };
 use super::udp_bindings::UdpBindingRegistry;
-use crate::map_reduce;
 use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
 use crate::{
@@ -277,7 +276,6 @@ pub(crate) struct Runtime {
     pub(super) metrics_override: Option<MetricsRenderer>,
     pub(crate) remote_task_rejects: Arc<ReceiverRejectMetrics>,
     pub(crate) connection_push_rejects: Arc<ReceiverRejectMetrics>,
-    pub(crate) map_reduce: Arc<map_reduce::MapReduceRuntime>,
     pub(crate) udp_drop: std::sync::atomic::AtomicU64,
     pub(super) handler_panic: std::sync::atomic::AtomicU64,
 }

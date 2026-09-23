@@ -44,12 +44,12 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | 进程 outbound retained bytes | 64MiB | `crates/kxed/src/outbound.rs` |
 | Event subscriber | 256 项且 1MiB；进程合计 64MiB | `capabilities/event/src/fanout.rs` |
 | Task ready | 默认 1024 items、encoded payload 精确合计 64MiB；Normal concurrency 默认 64、范围 1..=4096 | `tasks.ready.*`、`tasks.concurrency` |
-| Task scheduled | 默认 4096 items 且上限 4096、encoded payload 精确合计 128MiB；horizon 默认 30d 且上限 365d；admission timeout 默认 1s 且上限 60s | `tasks.scheduled.*`、`tasks.admission_timeout` |
+| Task 内存 scheduled | 默认 4096 items 且上限 4096、encoded payload 精确合计 128MiB；horizon 默认 30d 且上限 365d；admission timeout 默认 1s 且上限 60s | `tasks.scheduled.*`、`tasks.admission_timeout` |
 | Task graph | 每 root child 默认 1024、per-root in-flight 默认 32、per-root bytes 64MiB；全 Runtime child 默认 4096、graph 合计 256MiB、reorder window 64 | `tasks.map.*` |
 | Task 执行 deadline | 绝对 deadline 与 execution timeout 互斥；execution timeout 与单 attempt timeout 上限各 24h | `capabilities/task/src/options.rs` |
-| Task result ownership | 默认 4096 items、encoded result 精确合计 128MiB、TTL 默认 5m 且最大 24h；Task admission先预留result item与声明的最大result bytes，terminal publish后缩减为实际bytes | `tasks.results.*` |
-| Task Cron schedule 和 occurrence | active schedule 1024、accepted occurrence 1024、每schedule Seen 8、单轮scan/catch-up/transfer各32 | `tasks.cron.*` 与 public type maximum |
-| Task 远端执行 payload | 声明的 `MAX_ENCODED_INPUT_BYTES` 与 `MAX_ENCODED_RESULT_BYTES` 必须落在 1..=64512 bytes，registry 校验越界即失败 | `capabilities/task/src/adapter.rs`、`capabilities/task/src/registry.rs` |
+| Task 内存 result ownership | 默认 4096 items、encoded result 精确合计 128MiB、TTL 默认 5m 且最大 24h；接纳先预留 result item 与声明的最大 result bytes，发布终态后缩减为实际 bytes | `tasks.results.*` |
+| Task 内存 Cron schedule 和 occurrence | active schedule 1024、accepted occurrence 1024、每 schedule Seen 8、单轮 scan/catch-up/transfer 各 32 | `tasks.cron.*` 与 public type maximum |
+| Task 远端执行 payload | 输入至少 1 byte，上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`；结果至少 64 bytes，上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD` | `capabilities/task/src/adapter.rs`、`capabilities/task/src/registry.rs` |
 | Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence.rs` |
 | Topic membership | 每连接 256、每进程 65536、key bytes 16MiB | `crates/kxed/src/topic.rs` |
 | Plugin managed task | 每 plugin 同时最多 1024 项，name 最多 256 bytes | `crates/core/src/plugin/task_group.rs` |
@@ -70,6 +70,8 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 这些预算必须在 admission 前检查，并通过 permit 或等价 ownership 覆盖 queue 中与正在写出的 retained bytes。容量不足返回 bounded error，不能用无界 channel、静默丢弃错误或无界 task spawn 绕过预算。
 
 配置键与取值范围以 [`SPEC.md`](SPEC.md) 第 11 节的配置表为准，本表只列固定预算与它们的实现来源。表中出现的 `tasks.*` 默认值与 `capabilities/task/src/settings.rs` 的 `TaskSettings::default` 一致。
+
+持久 Task 的待执行记录、Cron 计划和已提交结果由数据源配额与保留期约束。每进程领取的 Normal 记录数受 `running_concurrency`、`ready_items` 和 `result_items` 的最小值限制；这些本机容量不限制共享数据库的积压总量。完整边界见 [`Task 存储协议`](../capabilities/task/STORAGE.md)。
 
 ### 2.2 生命周期预算
 
@@ -100,22 +102,25 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | B4 | 暂停对端消费后耗尽 credit | 恰好接纳 256 条，下一条 `Busy` latency ≤ 1000us |
 | B4b | 双向 ask 先各占一个 credit，再填满剩余窗口 | 两个 ask 都在 2s 内通过独立 Reply lane 完成 |
 
-B0 是宿主基线探针：它测量本机把一个任务唤醒并拿回应答的最短往返，用来区分「框架回归」与「宿主唤醒延迟塌了」。F1 与 B2 都是单条在途的往返型指标，实测约为 B0 的 0.4 到 0.6 倍；三者同步下降一个数量级说明宿主降级，只有 F1/B2 相对 B0 的比值变差才指向代码。
+B0 测量本机唤醒任务并取回应答的往返能力，用来辅助判断 B2 的变化是否来自宿主调度。F1d 包含 SQL 持久接纳和结果提交，不能用 B0 的固定比例解释其吞吐。
 
 只有 binary 输出 `GATES PASS` 且退出码为 0 才算通过。单条指标满足但容量 sweep 失败时，整个 binary 仍是 `FAIL`。
 
 ### 3.2 Framework 门禁
 
-`kxed-gates` 启动 facade 私有默认 assembly，`tasks.concurrency` 为 16，装载 SecurityPlugin、SessionPlugin 与 AuthPlugin，通过公开 `TaskService` 与 `MapReduce` API 测量 Normal 与 MapReduce 路径，并从公开 `/metrics` 复核 outcome counter 与 gauge 收敛。
+`kxed-gates` 先以显式内存 `TaskService` 运行 F1，再启动 facade 默认 assembly，`tasks.concurrency` 为 16，装载 SecurityPlugin、SessionPlugin 与 AuthPlugin。两种模式复用同一个 Normal handler、提交、结果读取和 checksum 校验，分别计算完成吞吐。内存服务在测量后关闭，不与持久负载并行。
+
+持久路径每轮使用独立临时目录内的 SQLite 文件，WAL 与 `synchronous=FULL`，从持久化结果计算 Normal 与 `MapReduceTask` 完成吞吐。两条路径的测量窗口上限各为 120s，结束后关闭服务并清理本轮数据。默认 assembly 的公开 `/metrics` 用于复核持久路径的本机执行、取消和存储错误。
 
 | ID | 固定负载 | PASS 条件 |
 |---|---|---|
 | F0 | 真实 `App` 验证 typed config cache、未知嵌套字段拒绝、release 合同 config 值、完整 Plugin lifecycle、Security response header、memory Session cookie 属性与 bounded record 重载、JWT identity 与无凭证 fail closed | lifecycle 为 `Ready`，SecurityPlugin、SessionPlugin、AuthPlugin 全部 ready 且 failure count 为 0；HTTP 与 identity 断言全部通过 |
-| F1 | 8192 个 `Normal + Now` Task，16 worker，逐个 submit 并等待 `TaskHandle` result，按 sequence 校验 checksum | 全部完成且 checksum 正确；吞吐 ≥ 20,000 Task/s |
+| F1 | 显式内存 TaskService；8192 个 `Normal + Now` Task，16 worker，最多 32 个提交与结果等待在途 | 每个结果均为 `Succeeded`，完成总数和 sequence checksum 正确；吞吐 ≥ 20,000 Task/s |
+| F1d | 默认 SQLite WAL/FULL 持久化；与 F1 使用相同 handler、任务数和并发配置 | 每个持久结果均为 `Succeeded`，完成总数和 sequence checksum 正确；吞吐 ≥ 1,000 Task/s |
 | F2 | admission 512 个 `Normal + After(60s)` Task 并逐个 cancel，重复 cancel 已 cancel 的 handle，再运行一个 `After(10ms)` Task | admission 与 cancel 各 ≥ 1,000 Task/s；重复 cancel 稳定返回 `Cancelled`；被 cancel 的 Task 未执行；due latency ≤ 250,000us |
-| F3 | 并行运行 2 个 `MapReduce` root，每 root 256 partitions、root 内 `max_in_flight` 8，随后运行第 3 个 root 并在 20ms 后主动 cancel | 两个 root 的 ordered reduce checksum 正确；吞吐 ≥ 200 partitions/s；观测的全局 max inflight 在 9..=12；本地 partition value 的 serialize 调用为 0；cancel 返回 `MapReduceError::Cancelled` 并报告 completed 数，结束后无 mapper 残留 |
+| F3 | 并行运行 2 个 `MapReduceTask` root，每 root 256 children、`tasks.map.per_root_in_flight=8`，随后运行第 3 个 root 并在实际 child 执行后 cancel | 两个 root 的有序结果和 checksum 正确；吞吐 ≥ 200 children/s；全局 child 并发在 2..=16，每 root 不超过 8；取消后重新 lookup 得到持久 `Cancelled`，结束后无 child handler 残留 |
 
-测量结束后从 `/metrics` 复核：delayed admitted ≥ 513、delayed cancelled ≥ 512、delayed due ≥ 1、MapReduce success ≥ 2、MapReduce cancelled ≥ 1、partition route local ≥ 512 且 remote = 0、admission reject = 0，且 `kxed_map_reduce_operations` 与 `kxed_map_reduce_partitions_inflight` 两个 gauge 收敛为 0。
+测量结束后从 `/metrics` 复核：After started ≥ 1、成功取消答复 ≥ 514、Normal success ≥ 8193、MapReduce started ≥ 3 且 success = 2、Task local route ≥ 8705 且 remote = 0、closed admission 与全部 storage error counter 为 0。ready、running、roots、children gauge 收敛为 0。取消和结果的正确性还由持久句柄验证，指标缺失直接失败。
 
 F0-F3 只覆盖 Normal Now、Normal After 与 MapReduce 的 release 性能路径。`At` trigger、Map 模式、Cron schedule、result TTL、idempotency、retry、linked cancellation、typed lookup 与 `tasks.execution.enabled`/`tasks.scheduling.enabled` 矩阵等框架合同不在本 binary 内，由 workspace tests 证明，见第 4 节对应行。
 
@@ -183,6 +188,22 @@ R3 覆盖恢复进程复用陈旧内存实例这条双 owner 路径；「凭视�
 
 R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 30 秒且没有环境变量可以缩短，默认跳过并打印 `R6 readyz=SKIP`，置 `KXED_RESIDENT_READYZ=1` 才执行。网络分区不在本门禁内，见 [`RESIDENT.md`](RESIDENT.md) 第 7 节。
 
+### 3.6 共享数据源的持久 Task 门禁
+
+`kxed-task-orchestrator` 要求 `KXED_TASK_BENCH_DATABASE_URL` 指向专用 PostgreSQL 或 MySQL 测试库。两种后端分别运行。控制进程启动同一 binary 的 N 个普通 `kxed::App`，其中一个同时提交和执行任务。所有 N 使用相同 handler、Task API、数据源和单实例配置，先等待 Fabric 汇合，再预热和测量。
+
+| 项目 | 固定负载和资源 | 通过条件 |
+|---|---|---|
+| D1 Normal | N=1/2/4/8/10；每轮 512 个 Task，每个执行 4,000,000 次整数计算；提交与结果等待最多 128 个在途 | 每个持久结果成功，sequence、总数和 checksum 正确，每个新增 App 都贡献结果 |
+| D2 MapReduce | 每轮 16 个 root，每个产生 32 个相同 CPU 子任务；每个 root 全局在途上限为 8 | 子结果按提交顺序完整读取，所有 root 的持久结果成功，总数、checksum 和执行进程与 D1 满足相同要求 |
+| D3 扩容收益 | 每个 N 预热后各测 3 轮；每个 App 使用 1 个 Tokio runtime thread、8 个 Task 执行槽和默认 100ms 存储轮询间隔 | 每个 N>1 的 Normal 与 MapReduce 中位完成吞吐分别高于 N=1 |
+| D4 资源与退出 | 每轮前后读取各 App 的 CPU、进程峰值 RSS 和 Task 指标 | 存储错误为 0，执行队列、running、root 和 child gauge 归零，全部 App 正常退出并回收 |
+| D5 数据清理 | 每个 N 生成独立 namespace；成功和失败都先退出全部进程 | 在事务中清理该 namespace 的五张 Task 表记录，并查询确认剩余记录为 0 |
+
+`TASK_CLUSTER` 保存全部 App PID 和提交实例。`TASK_SAMPLE` 保存每轮的完成吞吐、结果延迟、checksum、执行进程的贡献和全部 App 的资源样本。N=1 必须由唯一 App 完成全部任务；N>1 的每个新增 App 必须贡献结果，提交实例承担接纳和结果读取，某轮可以没有完成 handler。Normal 的 p50/p95 是单个任务从提交到持久结果的延迟；MapReduce 按 root 统计。`TASK_SCALE` 保存中位吞吐与 N=1 的比值。进程 CPU 样本包含框架和业务活动，RSS 是各 App 生命周期的高水位；控制进程和数据库资源另行记录。所有 App 共享宿主，N 增加同时增加 runtime 线程总数，D3 的比值用于这一固定配置与负载。
+
+资源读取使用 `getrusage(RUSAGE_SELF)`。macOS 的 RSS 单位为 byte，Linux 的 KiB 转换为 byte；单位通过 gh_grep 核对 [XNU 的 rusage 实现](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_resource.c)、[Mach 类型定义](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/task_info.h)和 [Linux getrusage 文档](https://github.com/mkerrisk/man-pages/blob/master/man2/getrusage.2)。
+
 ## 4. 功能门禁
 
 性能数字不能替代以下行为证明：
@@ -193,14 +214,14 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 | Framework 与 plugin | dependency/capability graph、typed state、lifecycle rollback、async abort/join、blocking queued cancel 与有界返回、health 和 request pipeline | `cargo test --locked --workspace --all-targets --all-features` |
 | Package consumers | facade私有默认assembly与直接`kxed-core`/`kxed-task`/官方plugin依赖都从真实archive编译运行；两条路径使用同一`TaskPlugin`合同 | `cargo xtask package` |
 | Task modes与trigger | Normal、Map、MapReduce恰好三种mode；Now、At、After、Cron恰好四种trigger；过去At立即、After(0)非法；Map只产生Normal child并以固定计数MapReport区分all-success与Children failure；MapReduce复用同一map流程后对mixed child outcomes只做一次ordered bounded streaming reduce | workspace tests、`cargo xtask default-process-smoke` |
-| Task typed API与result | opaque TaskId的typed lookup与type mismatch；一次Task返回`TaskHandle<T>`，一次Cron schedule返回`CronHandle<T>`；handle result为共享`Arc<TaskOutcome<T>>`；公开status含Lost；ResultExpired仅为ResultReadError；result TTL与无持久化边界 | workspace Task contract tests |
+| Task typed API与result | opaque TaskId的typed lookup与type mismatch；一次Task返回`TaskHandle<T>`，一次Cron schedule返回`CronHandle<T>`；handle result为共享`Arc<TaskOutcome<T>>`；公开status含Lost；ResultExpired仅为ResultReadError；持久结果、TTL、租约接管与声明版本隔离 | workspace Task contract tests、SQL storage tests |
 | Task options与Cron | TaskOptions execution deadline、retry、idempotency和linked cancellation；UTC 5/6/7 Cron normalization与timezone/local-time拒绝；schedule/occurrence一对多cardinality、typed lookup、稳定occurrence id和schedule cancel边界 | workspace Task contract tests、controlled-clock tests |
 | Task竞态与ownership | cancel/deadline/shutdown与最后result/reducer、stale/duplicate settlement、external/internal gate drain、admission预留result ownership、pending非TTL eviction、graph pin、所有terminal与rollback路径permit release、exact byte accounting、input一次encode为Bytes、N=1/N>1 O(1) clone | workspace deterministic race tests、N=2 behavior tests |
 | Task capability | `tasks.execution.enabled`与`tasks.scheduling.enabled`独立；execution-only、scheduling-only、全开和全关保持同一TaskPlugin、typed client、lookup、health与metrics合同 | workspace config matrix tests、N=2 behavior tests |
 | Task metrics family | 公开`/metrics`的Task指标只使用`kxed_task_*` family，至少覆盖ready/scheduled items和bytes、running、roots、children、result items/bytes/reserved bytes、Cron schedules/occurrences、mode/trigger start、terminal status、reject、attempt、ignored settlement、route、cancel、result read、Cron occurrence/migration与duration，不得用分散任务指标或应用counter代替 | workspace Task contract tests |
 | 真实进程产品表面 | HTTP、WS、TCP、UDP、Task、MapReduce、Cron、Event、Presence 和 SIGTERM | `cargo xtask default-process-smoke` |
 | Livecell 集群表面 | Pinned 归址、跨节点消息代理、三段式上传落共享存储、owner SIGKILL 后 gone 信号携带 `event_id`、带 store 快照的真实重挂与同 `event_id` 重放幂等、48 hex token 换节点与转发指标 | `cargo xtask livecell-cluster-smoke` |
-| Task 集群控制面 | 非 coordinator 的 lookup/status/result/cancel、owner SIGKILL 后只回 503/404 不伪造终态、Cron 跨进程取消跨过 30 秒重宣告不复活与同内容重建新代次 | `cargo xtask task-cluster-smoke` |
+| Task 集群控制面 | 共享持久存储的跨进程 lookup/status/result/cancel、实际执行进程 SIGKILL 后的租约接管与结果、存活进程继续运行及取消 Cron、同内容重建新代次 | `cargo xtask task-cluster-smoke` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
 | Livecell browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/` |
 | 部署资产自洽 | Compose、EC2、Kustomize 契约，含运维端口隔离、PSK 只经引用注入、滚动策略与 quorum 的静态不变量 | `deploy/compose/validate.sh`、`tests/deploy/static.sh` |
@@ -242,12 +263,26 @@ tests/deploy/static.sh
 set -o pipefail
 mkdir -p benchmark-results
 cargo build --locked --release -p kxed-bench --bins
-./target/release/kxed-gates | tee benchmark-results/gates.txt
-KXED_N=10 ./target/release/kxed-orchestrator | tee benchmark-results/orchestrator.txt
-./target/release/kxed-resident-orchestrator | tee benchmark-results/resident.txt
+./target/release/kxed-gates 2>&1 | tee benchmark-results/gates.txt
+KXED_N=10 ./target/release/kxed-orchestrator 2>&1 | tee benchmark-results/orchestrator.txt
+./target/release/kxed-resident-orchestrator 2>&1 | tee benchmark-results/resident.txt
 ```
 
 三个 binary 的成功标记分别是 `GATES PASS`、`ORCH PASS` 与 `RESIDENT PASS`；失败时以非零退出码结束并输出 `FAIL` 诊断行。
+
+将 `KXED_TASK_BENCH_DATABASE_URL` 设置为专用 PostgreSQL 测试库连接串后运行：
+
+```bash
+./target/release/kxed-task-orchestrator 2>&1 | tee benchmark-results/task-postgres.txt
+```
+
+再将该变量设置为专用 MySQL 测试库连接串，并单独保存结果：
+
+```bash
+./target/release/kxed-task-orchestrator 2>&1 | tee benchmark-results/task-mysql.txt
+```
+
+两次都必须输出 `DURABLE_TASKS PASS` 并返回 0。每次保存的输出包含配置、全部 N 与测量轮次、资源和清理结果。
 
 `kxed-orchestrator` 默认从同目录解析 `kxed-node`，`kxed-resident-orchestrator` 默认从同目录解析 `kxed-resident-node`。需要指定已构建 binary 时分别设置 `KXED_NODE_BIN` 或 `KXED_RESIDENT_NODE_BIN` 为真实文件路径。`kxed-resident-orchestrator` 失败时保留临时目录并打印路径，其中 `node-*.log` 是进程侧 stderr，`store/` 是 Resident 的文件存储。任何非零退出码都必须保留为失败证据，不得只复制最后一行输出。
 
@@ -257,9 +292,94 @@ GitHub Actions 的 `.github/workflows/bench.yml` 是手工 release benchmark 入
 gh workflow run bench.yml -f nodes=10
 ```
 
-workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-results/` 上传为保留 30 天的 artifact。artifact 必须与 commit SHA、runner、Rust toolchain 和 workflow run 对应后，才能作为该 revision 的证据。
+workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R 门禁。独立的 `task-bench` job 使用固定 image digest 的 PostgreSQL 和 MySQL 执行 D1-D5，保存环境、两种后端的原始输出和清理结果。两个 job 分别上传保留 30 天的 artifact。artifact 必须与 commit SHA、runner、Rust toolchain 和 workflow run 对应后，才能作为该 revision 的证据。
 
 ## 6. 已记录证据
+
+### 2026-09-23
+
+本节记录默认持久 Task、Cron 与 Map/MapReduce 的本机验收。release 构建基于 `ad9bc3f3de469aa1977309cdcb6a3092d94786d3` 加未提交实现；测量前 `git diff HEAD --binary` 的 SHA-256 为 `baa92e680a25589267bdee73bf7e9c353be227ffc9b8f0b2ab675d45641085c5`，未跟踪文件逐项摘要的汇总 SHA-256 为 `195e664719e2963e858d09ef74c762bcc82bbf96f0ef24e1b437b5a0e1bbf864`。下列 binary 摘要用于区分实现与随后补充的 Markdown 证据。
+
+环境为 macOS 27.0 build 26A428、Apple M5 Max、arm64、18 个逻辑 CPU、128GiB 内存，`rustc 1.98.0 (88d9e12ae 2026-08-18)`、`cargo 1.98.0 (797e8a9bc 2026-08-05)`。数据库运行于 Docker 29.4.0 的 OrbStack VM，aarch64、18 CPU、37838925824 bytes 内存，kernel `7.0.14-orbstack-00380-ga7e0a2dc9535`。数据库容器未另设 CPU 或内存限额。宿主未隔离其他交互式应用，测量结束时 load average 为 6.09/6.00/5.10；这些数据不代表独占机器或生产容量。
+
+PostgreSQL 18.6-alpine 使用 `postgres@sha256:6c538e7206ea40ff740ef27883529390a690b6ead6ba96b44c67a9f7c638e8fd`，MySQL 8.4.11 使用 `mysql@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb`。两者的公开 registry index 都包含 linux/amd64 和 linux/arm64，已通过匿名 Registry API 核对；本机 Docker Hub 登录的 manifest 查询返回 401，不影响已运行的本地镜像证据。
+
+构建命令为 `cargo build --locked --release -p kxed-bench --bins`，03:51:10 UTC 开始，15.43s 完成，退出码 0。运行命令从仓库根目录执行，release 测量串行进行，没有并发编译或容器构建。数据库连接串通过 `KXED_TASK_BENCH_DATABASE_URL` 注入专用本机数据库。
+
+| 命令 | 开始 UTC | 观察到完成 UTC | 退出码 | 原始输出 |
+| --- | --- | --- | ---: | --- |
+| `./target/release/kxed-gates` | 03:51:42 | 03:53:06 | 0 | `gates-refill.txt` |
+| `KXED_N=10 ./target/release/kxed-orchestrator` | 03:46:05 | 03:46:38 | 0 | `orchestrator-current.txt` |
+| `KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator` | 03:56:25 | 03:57:36 | 0 | `resident-refill.txt` |
+| `./target/release/kxed-task-orchestrator`，PostgreSQL | 03:53:22 | 03:54:44 | 0 | `task-postgres-refill.txt` |
+| `./target/release/kxed-task-orchestrator`，MySQL | 03:54:45 | 03:56:24 | 0 | `task-mysql-refill.txt` |
+| `KXED_DEPLOY_DOCKER=1 cargo run --locked --quiet -p xtask -- gate` | 03:57:38 | 04:45:37 | 0 | `gate-current.txt` |
+
+完成时间是采集进程结果的时间，不用于计算吞吐。吞吐由 binary 内的测量窗口计算。Fabric 命令在本次 Task 调度优化前运行；重新构建后的 controller 与 node 摘要均未变化，因此该项对应相同执行文件。
+
+| Binary | SHA-256 |
+| --- | --- |
+| `kxed-gates` | `e4acc4368d4ffe15a5c6937442aafb505fd612d4f54d841ddcc3a359ce5583d6` |
+| `kxed-orchestrator` | `142c4a6d4b4403f58bd19feecf074d794173ae1719c9f05f90bd4d7597919824` |
+| `kxed-node` | `e2c2535c87dd1d193833a6f87bcf85c21d2b3c4d140cdc52d590bdf170e6b429` |
+| `kxed-resident-orchestrator` | `b86b5d34dfee0172ae3c0038ae4133dea29fb518bcb23e4b029b22ca93a138a7` |
+| `kxed-resident-node` | `48ee8e24d1bf0f0c8cd29a94cffb6c37c7eff390e3e5ea7c426de8acf4ef8c85` |
+| `kxed-task-orchestrator` | `b712463b1c99b81ee7c220aee8b0c52156daa74a96d1f640003ee2ddac7f02b5` |
+
+| 门禁 | 结果 | 运行证据 |
+| --- | --- | --- |
+| B0-B4b | `PASS` | B0 141100 round trips/s、7.1us，`INFO`；B1 3887000 tell/s，B2 107700 ask/s，B3 1954000 tell/s；B4 接纳 256 条且 Busy 0.1us，B4b 双向 reply 完成 |
+| F0-F3 | `PASS` | F0 有 10 个 plugin ready；F1 内存 261600 Task/s，F1d SQLite WAL/FULL 1798 Task/s；F2 admit 3719/s、cancel 4829/s、due 103123.3us；F3 218.2 partitions/s，全局 child 最大并发 14，每 root 为 8/8/7，持久结果、有序 checksum、取消与资源归零检查通过 |
+| N=1/2/4/8/10 容量 | `PASS` | N=2 HTTP/tell/CPU 比值 1.495/1.948/1.948；N=4 tell/CPU 为 3.676/3.810，N=8 为 5.356/7.621，N=10 为 7.430/9.536；全部实例都有完成计数 |
+| O1-O6 Fabric | `PASS` | O1 1994ms、每进程 9 条 session；O2 accepted 与 received_delta 均为 1539814，errors=0、Busy 最大 36us；O3 p50=65us、p99=183us；late join 1545ms，SIGKILL 收敛 3849ms，SIGSTOP 摘除 3879ms，SIGTERM 21ms |
+| R0-R9 Resident | `PASS` | R0 1573ms，SIGSTOP 接管 2947ms，quorum degraded 1422ms；R6 30s 后 readiness=0 且 HTTP 503；R7 拒绝 1 次陈旧 CAS；SIGKILL 接管 2746ms，同 NodeId 重启 1155ms；R9 交接 3415ms、unknown=1，R5 全部正常退出、计数 590 且 fence 单调 |
+| PostgreSQL 存储合同 | `PASS` | `cargo test --locked -p kxed-task --all-features --lib --test storage_sql`，45 unit 与 109 SQL/进程测试通过，耗时 5.66s + 21.08s |
+| MySQL 存储合同 | `PASS` | 相同命令与 feature，45 unit 与 109 SQL/进程测试通过，耗时 5.56s + 19.03s |
+| 完整 18 步门禁 | `PASS` | gate 内部计时 1981s；Clippy 164s、全部 Rust tests 960s、rustdoc 181s、七个 example 207s；三个真实进程 smoke、18 个发布包与外部 consumer、浏览器检查与测试、bundle 一致性、Compose 和部署静态检查全部退出 0；SQLite 的 109 项 SQL/进程测试通过 |
+| 部署静态与告警语义 | `PASS` | 11 个 Kustomize overlay 通过合同和 kubeconform；五种 Compose 模型通过，UID 10001 可读挂载配置；Prometheus 23 条规则和两组规则测试通过；shellcheck、yamllint、NGINX 与 Caddy 配置检查通过 |
+| 当前 Docker image 与本机部署 | `PASS` | arm64 Linux image 重新构建，hadolint 退出 0；container smoke、EC2 本机 NGINX/Caddy 代理与 n1/nginx/caddy/split/full-stack 五种 Compose smoke 全部通过 HTTP、WebSocket、TCP、UDP、即时/延迟 Task、MapReduce、Event、Presence 与 SIGTERM 退出校验；测试容器和卷已清理 |
+| 依赖 advisory | `PASS` | `cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46` 没有活动依赖路径；`cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235` 扫描 546 个依赖后退出 0，仍报告 `smartstring 1.0.1` 的 `RUSTSEC-2026-0249` unmaintained 告警 |
+| 规则与 CI 静态检查 | `PASS` | `stdagent status` 的四个启用目标均为 drift=0、missing=0；`stdagent budget --rendered` 退出 0，Codex AGENTS.md 13937 bytes 超过 8000 bytes 软建议；四个变更 workflow 的 actionlint 退出 0 |
+
+共享数据库的 D1-D4 均为 `PASS`。以下为 3 轮中位完成吞吐。每个新增 App 都贡献执行结果，所有持久结果和 checksum 正确，最终执行 gauge 与 storage error 为 0；两种后端各有 5 个测试 namespace，全部在停止 App 后删除 4736 行并复核剩余 0 行。
+
+| N | PostgreSQL Normal/s | PostgreSQL MapReduce partitions/s | MySQL Normal/s | MySQL MapReduce partitions/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 161.04 | 96.29 | 147.72 | 120.49 |
+| 2 | 276.55 | 159.77 | 259.12 | 194.89 |
+| 4 | 462.07 | 182.13 | 436.79 | 246.87 |
+| 8 | 604.32 | 185.44 | 547.06 | 275.38 |
+| 10 | 579.17 | 189.33 | 566.35 | 278.29 |
+
+N=10 的 PostgreSQL Normal/MapReduce 比值为 3.596/1.966，MySQL 为 3.834/2.310。PostgreSQL Normal 从 N=8 到 N=10 下降，不能据此声称吞吐随实例数线性增长。N 增加同时增加 App 的 runtime 线程总数；这些比值表示该宿主、数据库和固定负载下相对单实例的收益。
+
+| N=10 样本 | App CPU 秒中位数 | 结果延迟 p50/p95 中位数，us | 全部 App 峰值 RSS 之和的最大值，bytes |
+| --- | ---: | ---: | ---: |
+| PostgreSQL Normal | 3.431316 | 193265 / 310548 | 215875584 |
+| PostgreSQL MapReduce | 4.829128 | 2623248 / 2704198 | 216383488 |
+| MySQL Normal | 3.516482 | 197242 / 312502 | 225722368 |
+| MySQL MapReduce | 4.483068 | 1723122 / 1839631 | 226230272 |
+
+资源统计包括全部 N 个 App，未计入控制进程和数据库。RSS 是各进程生命周期高水位之和，不是同时刻内存峰值。数据库的峰值 CPU/RSS 未持续采样，保持 `UNKNOWN`。
+
+部署验证使用本机 image `kxed-full-backend:task-complete-20260923`，index 为 `sha256:97404b7afc1a524e5441c76f5ac7438f2b2cd0797d95edb477ee0dca0a75849c`，linux/arm64 manifest 为 `sha256:60e593d99d84bb7835f667355ca1ce5ef68d9c86e0ea3ede98d5ce192819a575`。`docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:task-complete-20260923 .` 于 04:45:10 UTC 开始，04:47:00 UTC 观察到退出 0。五种 Compose 验证于 04:48:14 至 04:49:59 UTC 串行执行，使用独立 project 和 28080/29443/29444/29090 端口；原始输出为 `compose-<topology>-current.txt`，构建、container 和 EC2 代理分别为 `docker-build-current.txt`、`container-current.txt`、`ec2-proxy-current.txt`，命令与 image 身份见 `deployment-current.json`。该 image 未推送到 registry。
+
+本轮保留了失败与中间实现的证据。图执行监控等待连接时停止轮询 mapper，单连接测试曾失败；并发轮询修复后通过。PostgreSQL 候选查询曾因重复扫描超过默认控制 deadline，执行计划由约 4393ms 降为约 69ms；初始窗口短路在同一 fixture 上由 59.988ms 降为 24.018ms。图子任务按父图批量提交后，F3 从 193.9/s 提升到 211.6/s，但后续一次仍为 196.9/s、`FAIL`。部分领取补位测试先失败，修复 dispatcher 空闲执行槽等待下一轮 poll 后通过；上表为修复后的 F3 218.2/s。
+
+F1 与 F1d 分离前，SQLite 持久路径使用 20000/s 门槛的两次运行分别为 1715/s、1670/s，均为 `FAIL`。第一次分离运行因内存 settings 的图并发超过 worker 数失败，修复配置后由公开 API 测试覆盖。PostgreSQL 的首个 D3 测量曾在 N=10 MapReduce 得到 0.981 倍、`FAIL`；窗口、批量领取和空闲槽位修复后的结果分别留档。Fabric 较早一次 O3 p99=3914us、`FAIL`，本节同 binary 的诊断复测为 183us；未降低 1000us 门槛，失败原因仍为 `UNKNOWN`，不能只采用通过样本描述其稳定性。
+
+原始输出、执行计划与回归测试前后记录保存在本机 `.local/verification/task-20260923/`。目录受 Git 忽略，不随 package 发布。当前 release 主要输出的 SHA-256：
+
+| 文件 | SHA-256 |
+| --- | --- |
+| `gates-refill.txt` | `920d93097d51cfa36802e16cbd6705ae06bd53cb81b8740228a7a2c58b7a462e` |
+| `task-postgres-refill.txt` | `13068b90ff819b19b0841cc6de0e9aa74007fe59b6cfcef2212470fce0c352c2` |
+| `task-mysql-refill.txt` | `3a8bfa27a454f8301a846783b94e5eb2885b31ef64171f01c175267e3342d1a0` |
+| `orchestrator-current.txt` | `2b51a422800756680e4bbba701dab7afd5a30bfc2e44da85903476c30af87e35` |
+| `resident-refill.txt` | `78835755f7cd46ba2acfd2e7eb41fa3aa26ff9e93805288c0a3eac933361cd06` |
+| `gate-current.txt` | `a0220fb5e360cdcd081476af33f45c48942f992caa4896ab5a70c7e273940710` |
+
+网络分区、PSK 下 32 节点容量、真实 Kubernetes ingress/gateway/controller 与托管 CI 运行保持 `UNKNOWN`。本机 OrbStack 集群没有所需 ingress/gateway controller；静态 manifest 与真实 controller 的路由行为分别验收。本机未安装 `systemd-analyze`，unit 解析检查为 `SKIP`，EC2 env 与本机代理验证不能替代真实 systemd service 运行证据。
 
 ### 2026-09-06
 
@@ -305,7 +425,7 @@ workflow 构建全部 release binary，运行三组门禁，并把 `benchmark-re
 - commit SHA，以及工作树是否包含未提交改动；
 - OS、architecture、CPU、logical CPU、memory、`rustc -Vv` 和 `cargo -V`；
 - 完整构建和运行命令、环境变量、开始时间与退出码；
-- `gates.txt` 和 `orchestrator.txt` 原始输出；
+- `gates.txt`、`orchestrator.txt`、`resident.txt` 和持久 Task 两种后端的原始输出；
 - B/F/C/O 每个指标的阈值与 `PASS`、`FAIL` 或 `INFO`；
 - runner contention、CPU governor、container/VM 限额等会影响比较的环境条件。
 

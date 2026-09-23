@@ -16,7 +16,7 @@ require_command() {
 
 cleanup() {
   if docker container inspect "$container" >/dev/null 2>&1; then
-    docker container rm --force "$container" >/dev/null
+    docker container rm --force --volumes "$container" >/dev/null
   fi
 }
 trap cleanup EXIT
@@ -39,6 +39,7 @@ require_command cargo
 docker run --detach \
   --name "$container" \
   --read-only \
+  --volume /var/lib/kxed \
   --cap-drop ALL \
   --security-opt no-new-privileges \
   --publish 127.0.0.1::8080/tcp \

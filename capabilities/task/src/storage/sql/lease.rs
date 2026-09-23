@@ -1,13 +1,62 @@
-use super::{
-    record, SqlTaskStore, StoredTask, TaskClaim, TaskLease, TaskStoreError, FORMAT, TABLE,
-};
-use crate::storage::lease_millis;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, Query};
+use super::{record, SqlTaskStore, TaskLease, TaskStoreError, FORMAT, TABLE};
+use crate::storage::{lease_millis, TaskCheckpoint, TaskLeaseSnapshot, MAX_STORED_TASK_BYTES};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
 use std::time::Duration;
 
 impl SqlTaskStore {
-    fn claimable(&self) -> Cond {
+    pub(super) async fn observe_execution_lease(
+        &self,
+        lease: TaskLease,
+    ) -> Result<Option<TaskLeaseSnapshot>, TaskStoreError> {
+        let query = Query::select()
+            .columns([
+                "input",
+                "due_unix_millis",
+                "state",
+                "kind",
+                "identity",
+                "version",
+            ])
+            .expr_as(Expr::col("lease_until").sub(self.now()), "remaining")
+            .from(TABLE)
+            .cond_where(self.live_lease(lease)?)
+            .to_owned();
+        let Some(row) = self
+            .database
+            .query_one(&query)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?
+        else {
+            return Ok(None);
+        };
+        let corrupt = |_| TaskStoreError::CorruptRecord;
+        let remaining = row.try_get::<i64>("", "remaining").map_err(corrupt)?;
+        let input: Vec<u8> = row.try_get("", "input").map_err(corrupt)?;
+        if remaining <= 0 {
+            return Ok(None);
+        }
+        if remaining > 86_400_000 || input.len() > MAX_STORED_TASK_BYTES {
+            return Err(TaskStoreError::CorruptRecord);
+        }
+        Ok(Some(TaskLeaseSnapshot {
+            remaining: Duration::from_millis(remaining as u64),
+            task_type: crate::storage::StoredTaskType {
+                kind: u16::try_from(row.try_get::<i64>("", "kind").map_err(corrupt)?)
+                    .map_err(|_| TaskStoreError::CorruptRecord)?,
+                identity: row.try_get("", "identity").map_err(corrupt)?,
+                version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
+                    .map_err(|_| TaskStoreError::CorruptRecord)?,
+            },
+            checkpoint: TaskCheckpoint {
+                input: input.into(),
+                due_unix_millis: row.try_get("", "due_unix_millis").map_err(corrupt)?,
+                status: record::status(row.try_get("", "state").map_err(corrupt)?)?,
+            },
+        }))
+    }
+
+    pub(super) fn claimable(&self) -> Cond {
         Cond::all()
             .add(Expr::col("state").is_in(0_i64..6))
             .add(Expr::col("due_unix_millis").lte(self.now()))
@@ -25,91 +74,6 @@ impl SqlTaskStore {
             .add(Expr::col("generation").eq(generation))
             .add(Expr::col("state").is_in(0_i64..6))
             .add(Expr::col("lease_until").gt(self.now())))
-    }
-
-    pub(super) async fn claim_records(
-        &self,
-        request: TaskClaim,
-    ) -> Result<Vec<StoredTask>, TaskStoreError> {
-        request.validate()?;
-        let duration = lease_millis(request.lease_for)?;
-        let declarations =
-            request
-                .declarations
-                .into_iter()
-                .fold(Cond::any(), |condition, declaration| {
-                    condition.add(
-                        Cond::all()
-                            .add(Expr::col("kind").eq(i64::from(declaration.kind)))
-                            .add(Expr::col("identity").eq(declaration.identity))
-                            .add(Expr::col("version").eq(i64::from(declaration.version))),
-                    )
-                });
-        let query = self
-            .with_graph_parent(self.select())
-            .cond_where(self.claimable())
-            .cond_where(declarations)
-            .order_by("due_unix_millis", Order::Asc)
-            .order_by("id", Order::Asc)
-            .limit(request.limit as u64)
-            .to_owned();
-        let rows = self
-            .database
-            .query_all(&query)
-            .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
-        let mut claimed = Vec::with_capacity(rows.len());
-        for row in rows {
-            let placement = super::graph::claim::placement(&row)?;
-            let incarnation = record::incarnation(&row)?;
-            let generation = row
-                .try_get::<i64>("", "generation")
-                .map_err(|_| TaskStoreError::CorruptRecord)?;
-            let next = generation
-                .checked_add(1)
-                .ok_or(TaskStoreError::CorruptRecord)?;
-            let record = record::decode(row)?;
-            let id = record.admission.id;
-            let statement = Query::update()
-                .table(TABLE)
-                .value("owner", const_hex::encode(request.owner))
-                .value("generation", next)
-                .value("lease_until", self.now().add(duration))
-                .value("state", 2_i64)
-                .cond_where(self.by_id(id))
-                .cond_where(self.claimable())
-                .and_where(Expr::col("format_version").eq(FORMAT))
-                .and_where(Expr::col("incarnation").eq(const_hex::encode(incarnation)))
-                .and_where(Expr::col("generation").eq(generation))
-                .to_owned();
-            let acquired = match placement {
-                Some(placement) => self.claim_graph_child(id, placement, statement).await?,
-                None => {
-                    self.database
-                        .execute(&statement)
-                        .await
-                        .map_err(|_| TaskStoreError::Unavailable)?
-                        .rows_affected()
-                        == 1
-                }
-            };
-            if acquired {
-                let lease = TaskLease {
-                    id,
-                    incarnation,
-                    owner: request.owner,
-                    generation: next as u64,
-                };
-                if let Some(record) = self
-                    .read(id)
-                    .await?
-                    .filter(|record| record.lease == Some(lease))
-                {
-                    claimed.push(record);
-                }
-            }
-        }
-        Ok(claimed)
     }
 
     pub(super) async fn renew_lease(

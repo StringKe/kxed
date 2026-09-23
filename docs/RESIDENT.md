@@ -317,5 +317,5 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 
 - `crates/fabric`：quorum 判定、投影指纹忽略负载只跟踪放置事实、两个真实进程收敛到同一指纹、`AskErr::Interrupted` 与发送前拒绝的区分。
 - `capabilities/resident`：fence 的进程内单调与前任高水位吸收、接管门控的纳秒级边界、前任集合、握手 `(epoch, 租约代次)` 绑定与 stale、takeover window 的 1 秒下限、跳过握手对 window 覆盖探针 TTL 的前提、租约失效后已排队调用的拒绝、`activate` 被关停或让出打断、notify 派生任务预算、drain 预算耗尽后的 abort 与 join 以及 plugin shutdown 返回前 actor future 已析构；真实 gossip 上的 release 握手、notify 单跳转发与丢弃计数、租约失效后的全量回收、差分 sweep 的跨 tick 轮转、wire round-trip、配置 fail-closed、hosting 与 `tasks.execution` 的交叉 fail-closed。
-- `crates/kxed`：facade 编译面、`residents` 配置 section、Cron owner 在 quorum 未成立时返回 `Unavailable`、放置面持续 degraded 后 `/readyz` 与 `kxed_placement_readiness` 的翻转。
+- `crates/kxed`：facade 编译面、`residents` 配置 section、显式内存 Cron owner 在 quorum 未成立时返回 `Unavailable`、放置面持续 degraded 后 `/readyz` 与 `kxed_placement_readiness` 的翻转。
 - 多进程 harness `kxed-resident-orchestrator`（`benchmark/`，门禁表见 `BENCH.md` 第 3.5 节）：3 个真实进程上的稳态单 owner、SIGSTOP 接管、SIGCONT 恢复后的残留回收与重新握手、SIGKILL 接管、SIGTERM 清退，以全局计数账本断言不回退不重复，并断言同一 key 的每次接管 fence 严格递增；该 harness 开启 `fabric.psk`。网络分区 `UNKNOWN`。

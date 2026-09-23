@@ -46,6 +46,8 @@ async fn the_capability_endpoint_reports_the_configured_limits() {
     .page("/counter", Counter::default)
     .unwrap();
     let config = kxed::ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("livecell.recovery.max_store_bytes", 4096)
         .unwrap()
         .load()

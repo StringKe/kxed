@@ -30,9 +30,6 @@ impl TaskService {
             .ok_or_else(|| self.fail(TaskSubmitError::NoExecutor))?;
         let timing = Timing::new(trigger, &options, &self.inner.settings)
             .map_err(|error| self.fail(error))?;
-        if self.inner.durable.get().is_some() && options.cancellation().is_some() {
-            return Err(self.fail(TaskSubmitError::StorageUnsupported));
-        }
         if self.inner.durable.get().is_some()
             && T::MODE == crate::TaskMode::Normal
             && !self

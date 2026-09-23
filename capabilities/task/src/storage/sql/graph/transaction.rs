@@ -1,7 +1,7 @@
 use super::{record, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError, GRAPHS};
 use crate::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DatabaseTransaction, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseTransaction};
 
 impl SqlTaskStore {
     pub(super) fn graph_by_root(&self, id: TaskId, incarnation: [u8; 16]) -> Cond {
@@ -14,11 +14,7 @@ impl SqlTaskStore {
         &self,
         root: TaskLease,
     ) -> Result<Option<DatabaseTransaction>, TaskStoreError> {
-        let transaction = self
-            .database
-            .begin()
-            .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+        let transaction = self.begin_transaction().await?;
         let condition = self.live_lease(root)?;
         // 所有图变更先锁 root，SQLite 也先取得写锁，避免两个读事务同时升级。
         let lock = Query::update()

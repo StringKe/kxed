@@ -60,7 +60,7 @@ preset 只描述部署 workload，不是 public enum、环境变量枚举、业�
 
 Map 只能产生 Normal child，等待全部 child terminal 后结束，不执行 reduce；MapReduce 复用同一 child flow 再按 ordinal 通过有界流 reduce。payload 在 admission 编码一次为 `Bytes`，按实际 encoded bytes 取得 permit。
 
-默认 Task assembly 使用进程内队列。`TaskPlugin::with_storage` 为三种 Task mode 的 Now、At、After、Cron 提供持久接纳、重试检查点与租约恢复。MapReduce 保存 mapper 完成态与有序子结果；图协调器领取前预留内存，等待子任务时释放执行槽。Cron 在事务中接纳 occurrence 并推进游标，重启后分批补跑。数据源由应用选择，与进程数量无关。持久模式的容量与恢复语义见 `capabilities/task/STORAGE.md`。业务副作用使用稳定业务键保证幂等。
+默认 Task assembly 为三种 mode 和四种 trigger 安装持久执行。应用通过 `tasks.storage` 选择 SQL 数据源，或用 `App::task_store` 注入存储，不按进程数量切换后端。共享数据库与 namespace 的实例自动领取工作。MapReduce 保存 mapper 完成态和有序子结果；图协调器领取前预留内存，等待 child 时释放执行槽。Cron 在事务中接纳 occurrence 并推进游标，重启后分批补跑。独立 `TaskService::new` 和未安装存储的 TaskPlugin 提供显式内存执行。容量、连接生命周期和恢复语义见 `capabilities/task/STORAGE.md`，业务副作用仍使用稳定业务键保证幂等。
 
 ## Resident 与放置
 
@@ -68,11 +68,11 @@ Map 只能产生 Normal child，等待全部 child terminal 后结束，不执�
 
 `ctx.fence()` 的高 32 位是本次激活时刻的 unix 秒，低 32 位是同秒自增。跨节点单调由前任在 release 应答里回报的 fence 高水位与至少 1 秒的 takeover window 共同保证，前提是集群时钟偏斜小于一个 takeover window。
 
-多进程放置只在参与者看到同一份成员视图时有效：每个进程发布 `placement_view` 指纹，一致成员数达到 `fabric.placement.quorum`（seeds 非空必须 `>= 2`，N 进程取 `N/2 + 1`）才放置；未达 quorum 的进程拒绝新激活与接管，Cron owner 同样返回 `Unavailable`。`Absent -> Activating` 只经过一个接管门控，takeover window 是 `max(lease_ttl + claim_grace, 1s)`；只有从未观察到远端成员的单进程部署，或视图稳定超过一个 takeover window，才跳过探测。`Timeout` 与 `Interrupted` 是终局，框架不重发；远端 owner 预算耗尽返回 `Busy` 而不是 `Unavailable`；notify 是 at-most-once 且只转发一跳。完整合同见 `docs/RESIDENT.md`。
+多进程放置只在参与者看到同一份成员视图时有效：每个进程发布 `placement_view` 指纹，一致成员数达到 `fabric.placement.quorum`（seeds 非空必须 `>= 2`，N 进程取 `N/2 + 1`）才放置；未达 quorum 的进程拒绝新激活与接管，显式内存执行的 Cron owner 同样返回 `Unavailable`。持久 Cron 通过共享存储协调，不依赖 HRW owner。`Absent -> Activating` 只经过一个接管门控，takeover window 是 `max(lease_ttl + claim_grace, 1s)`；只有从未观察到远端成员的单进程部署，或视图稳定超过一个 takeover window，才跳过探测。`Timeout` 与 `Interrupted` 是终局，框架不重发；远端 owner 预算耗尽返回 `Busy` 而不是 `Unavailable`；notify 是 at-most-once 且只转发一跳。完整合同见 `docs/RESIDENT.md`。
 
 ## 退出
 
-`Running::shutdown().await` 与 `App::run()` 的 signal 路径先关闭 admission 和 readiness，再逆序 drain/shutdown 全部 plugin，最后给 Fabric 独立退出窗口。plugin 总 deadline 12 秒，Fabric final shutdown 3 秒，部署终止窗口 20 秒。Task graph 在同一个 12 秒绝对窗口内 drain，`MailboxPlugin` 在关闭本机 route admission 前先驱动一次 Task completion barrier；Presence 的 drain 与 shutdown 各取 `min(剩余预算, 1 秒)`；单条 WS/TCP 普通 FIFO drain 最多 1 秒且不越过全局 deadline。未到期的 At/After timer 不做跨进程 handoff，越窗才到期的定时项结算为 `Cancelled`。已开始执行的同步 blocking closure 无法安全终止，超时后由进程级有界 worker 继续持有。
+`Running::shutdown().await` 与 `App::run()` 的 signal 路径先关闭 admission 和 readiness，再逆序 drain/shutdown 全部 plugin，最后给 Fabric 独立退出窗口。plugin 总 deadline 12 秒，Fabric final shutdown 3 秒，部署终止窗口 20 秒。Task graph 在同一个 12 秒绝对窗口内 drain，`MailboxPlugin` 在关闭本机 route admission 前先驱动一次 Task completion barrier；Presence 的 drain 与 shutdown 各取 `min(剩余预算, 1 秒)`；单条 WS/TCP 普通 FIFO drain 最多 1 秒且不越过全局 deadline。持久 Task 保留未完成记录与定时项，由其他实例或重启后的进程重新领取；显式内存执行的 At/After timer 不做跨进程 handoff，越窗才到期的定时项结算为 `Cancelled`。已开始执行的同步 blocking closure 无法安全终止，超时后由进程级有界 worker 继续持有。
 
 ## 运维端点
 

@@ -3,6 +3,9 @@ use crate::{ConfigError, ConfigSection};
 use kxed_task::TaskSettings;
 use std::time::Duration;
 
+mod storage;
+use storage::StorageSection;
+
 pub const MAX_TASK_CONCURRENCY_LIMIT: usize = 4_096;
 pub const MAX_TASK_SCHEDULED_CAPACITY_LIMIT: usize = 4_096;
 pub const MAX_TASK_SCHEDULED_HORIZON_LIMIT: Duration = Duration::from_secs(365 * 24 * 60 * 60);
@@ -67,14 +70,6 @@ struct CronSection {
 }
 
 #[derive(serde::Deserialize)]
-struct StorageSection {
-    #[serde(with = "humantime_serde")]
-    lease_duration: Duration,
-    #[serde(with = "humantime_serde")]
-    poll_interval: Duration,
-}
-
-#[derive(serde::Deserialize)]
 struct MapSection {
     child_items: usize,
     child_payload_bytes: usize,
@@ -88,6 +83,10 @@ struct MapSection {
 }
 
 impl TasksSection {
+    pub(crate) fn storage(&self) -> kxed_task::storage::SqlTaskStoreConfig {
+        self.storage.sql.clone()
+    }
+
     pub(crate) fn execution_enabled(&self) -> bool {
         self.execution.enabled
     }
@@ -101,6 +100,7 @@ impl TasksSection {
     }
 
     pub(crate) fn settings(&self) -> Result<TaskSettings, ConfigError> {
+        self.storage.validate()?;
         // TaskSettings 是 non_exhaustive，跨 crate 只能从 default 出发逐字段覆盖。
         let mut settings = TaskSettings::default();
         settings.ready_items = self.ready.items;
@@ -219,7 +219,7 @@ impl ConfigSection for TasksSection {
             "admission_timeout": "1s",
             "control_timeout": "1s",
             "remote_execute_timeout": "5s",
-            "storage": { "lease_duration": "30s", "poll_interval": "100ms" }
+            "storage": storage::defaults()
         })
     }
 

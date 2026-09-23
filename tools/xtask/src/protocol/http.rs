@@ -163,9 +163,18 @@ pub fn check_cron(options: &Options) -> Result<()> {
             response.status
         );
         let metrics = response.body;
-        let value = metric_value(&metrics, "full_backend_audit_events_total")
-            .or_else(|_| metric_value(&metrics, "kxed_ready"))?;
-        ensure!(value > 0.0, "Cron/Task activity counter is {value}");
+        let accepted = metric_value(
+            &metrics,
+            "kxed_task_cron_occurrence_total{outcome=\"accepted\"}",
+        )?;
+        let started = metric_value(
+            &metrics,
+            "kxed_task_started_total{mode=\"normal\",trigger=\"cron\"}",
+        )?;
+        ensure!(
+            accepted > 0.0 && started > 0.0,
+            "Cron accepted {accepted} occurrences and started {started} Tasks"
+        );
         Ok(())
     })
 }
@@ -234,7 +243,8 @@ pub fn request_with_headers_to(
     let mut raw = Vec::new();
     stream
         .take(MAX_HTTP_RESPONSE_BYTES + 1)
-        .read_to_end(&mut raw)?;
+        .read_to_end(&mut raw)
+        .with_context(|| format!("reading {method} {path} response from {host}:{port}"))?;
     ensure!(
         raw.len() as u64 <= MAX_HTTP_RESPONSE_BYTES,
         "HTTP response exceeded 2 MiB"

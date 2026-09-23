@@ -1,4 +1,0 @@
-concurrency = 32
-
-[executor]
-enabled = false

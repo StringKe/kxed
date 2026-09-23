@@ -45,7 +45,22 @@ sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system
 | public | `true` | `false` | `false` |
 | background | `false` | `true` | `true` |
 
-每台实例都运行同一个 binary。五个 distributed preset 另外设置 `KXED_CONFIG_DIR=/etc/kxed/config`，Fabric 预共享密钥由运维放进该目录的 TOML 文件，env 文件本身不承载密钥：
+每台实例都运行同一个 binary。全部 preset 设置 `KXED_CONFIG_DIR=/etc/kxed/config`。启动前必须提供 `tasks.toml`，unit 检查该文件可读；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
+
+这个目录还必须提供 full-backend 的业务配置，包括 `database.toml` 的业务数据库 URL 和 `session.toml` 的 cookie 保护密钥；启用 external resources 时同时提供 Redis 与 Session store 配置。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 只在本机测试容器挂载 `examples/full-backend/config`，再用 `tasks-local.toml` 覆盖 Task 存储。
+
+仅使用本机持久数据时安装 SQLite 配置：
+
+```bash
+sudo install -d -o root -g kxed -m 0750 /etc/kxed/config
+sudo install -o root -g kxed -m 0640 deploy/ec2/tasks-local.toml /etc/kxed/config/tasks.toml
+```
+
+跨实例执行时，部署方必须向全部实例提供同一共享数据库 URL 和 namespace；数据库不能是每台机器各自的 SQLite 文件。`tasks.toml` 的 `[storage]` 必须设置实际 `url`，建议显式设置 `namespace = "kxed-production"`。URL 由 secret manager 提供，文件以 `root:kxed`、`0640` 安装，不能提交凭据。连接池与超时字段见 [Task 存储合同](../../capabilities/task/STORAGE.md)。
+
+full-backend image 和 binary 已启用 SQLite、PostgreSQL 与 MySQL Task 驱动。自行组合 facade 的应用按数据源选择 `task-sqlite`、`task-postgres` 或 `task-mysql` feature。扩缩容和滚动替换必须保留数据源与 namespace，不能用本机示例覆盖共享存储。
+
+distributed preset 的 Fabric 预共享密钥也由运维放进该目录，env 文件本身不承载密钥：
 
 ```bash
 sudo install -d -o root -g kxed -m 0750 /etc/kxed/config
@@ -53,7 +68,7 @@ printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/fabric.toml
 ```
 
-同一执行面的全部实例必须写入同一个值。这条路径是 fail-open 的：`kxed.service` 是全部 preset 共用的一份 unit，文件缺失时 config loader 直接跳过该目录，进程照常以没有认证的 mesh 启动。检测依赖 `kxed_fabric_gossip_auth_reject_total` 与对应告警规则，密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
+同一执行面的全部实例必须写入同一个 PSK。unit 的文件检查只保证 Task 配置存在，不验证 `fabric.toml`；缺失 Fabric PSK 时 mesh 仍可能以未认证模式启动。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
 
 三个拆分角色 preset（`kxed-public-nginx.env`、`kxed-public-caddy.env`、`kxed-background.env`）还设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，本机 Prometheus agent 与 target group health check 都改用这个只在 loopback 的运维端口。两个 `public` preset 的业务端口 `8080` 对 `/healthz`、`/readyz`、`/metrics` 返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 也绑在 loopback 并同样提供这三个路径。
 
@@ -89,6 +104,8 @@ NGINX 的 HTTP proxy 自动转发 WebSocket upgrade；`stream` 同时代理业�
 nginx -V 2>&1 | grep -- --with-stream
 sudo nginx -t -c "$PWD/deploy/ec2/nginx/nginx.conf"
 ```
+
+`worker_shutdown_timeout 15s` 限制 graceful shutdown 等待现有连接的时间。NGINX 与应用的停止窗口均至少为 20 秒，避免 UDP session 的 60 秒空闲超时导致代理被强制终止。`tests/deploy/ec2-proxy-smoke.sh` 验证协议后分别检查代理和应用的退出码为 0。
 
 将配置安装后验证并 reload NGINX：
 
@@ -170,7 +187,7 @@ journalctl -u kxed --since "10 minutes ago"
 
 N=1 rollback 不切换 binary、业务 API 或 feature。目标状态是一个使用默认 capability 的 app 实例、`KXED__FABRIC__SEEDS=` 为空、没有仍运行的 peer：
 
-1. 先确认要求持久接纳的业务已使用 durable outbox 和幂等键。滚动替换、SIGTERM 超时或实例故障都可能丢失内存态的 Task 与未到期定时项。
+1. 确认保留实例使用原 Task 数据源与 namespace，并支持存储中尚未完成的任务版本。Task、Cron 与 MapReduce 状态保存在共享数据库；租约到期后接管遵循至少一次执行，业务副作用仍需要幂等。业务数据库提交与 Task 提交之间需要原子性时使用 outbox。
 2. 从 target group 注销全部实例并等待 draining；选择一个保留实例，停止其余 app、public 和 background 进程，并从 seed DNS 中移除这些 peer。
 3. 在保留实例安装与入口匹配的 `kxed-n1-nginx.env` 或 `kxed-n1-caddy.env`。它们依赖默认 capability，使用 loopback Fabric 和空 seeds；split 不能只保留 public 或 background，必须转换为普通 app preset。
 4. 重启保留实例，确认 readiness、成员数和 session 数后再把它注册回 target group。
@@ -182,7 +199,7 @@ curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_live_nodes 1$'
 curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_sessions 0$'
 ```
 
-扩回 N>1 时再恢复私网 seed 记录和非空 `KXED__FABRIC__SEEDS`，启动其他相同 binary，并等待所有实例成员视图收敛后加入 target group。各 env 文件的 `KXED__FABRIC__PLACEMENT__QUORUM` 按同一执行面的实例总数取 `N/2 + 1`：示例 `kxed-caddy.env`、`kxed-nginx.env` 为 `2`（2 到 3 个 app 实例），`kxed-public-*.env` 与 `kxed-background.env` 为 `3`（public 与 background 合计 4 到 5 个实例）。实例数变化时同步改 quorum；quorum 大于实际实例数时放置视图 degraded，Resident 与 Cron owner 判定返回 `Unavailable`。
+扩回 N>1 时再恢复私网 seed 记录和非空 `KXED__FABRIC__SEEDS`，启动其他相同 binary，并等待所有实例成员视图收敛后加入 target group。各 env 文件的 `KXED__FABRIC__PLACEMENT__QUORUM` 按同一执行面的实例总数取 `N/2 + 1`：示例 `kxed-caddy.env`、`kxed-nginx.env` 为 `2`（2 到 3 个 app 实例），`kxed-public-*.env` 与 `kxed-background.env` 为 `3`（public 与 background 合计 4 到 5 个实例）。实例数变化时同步改 quorum；quorum 大于实际实例数时 Resident 放置视图 degraded。持久 Task 与 Cron 使用数据库事务和租约，不依赖该 quorum。
 
 配置和入口静态校验由 `tests/deploy/static.sh` 执行。Prometheus 抓取、告警规则和处置合同见 [`deploy/observability`](../observability/README.md)。
 

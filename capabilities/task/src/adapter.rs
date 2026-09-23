@@ -32,6 +32,20 @@ pub const MAX_REMOTE_ENCODED_BYTES: usize = 64 * 1024 - 1024;
 /// 声明期从 `MAX_REMOTE_ENCODED_BYTES` 里扣掉它，满额结果才不会在远端编码时超帧。
 pub const REPLY_ENVELOPE_OVERHEAD: usize = 8;
 
+/// 输入必须给 identity、上下文、亲和 key 与持久租约留下完整帧空间。
+pub const REQUEST_ENVELOPE_OVERHEAD: usize = 3
+    + (2 + 256)
+    + 5
+    + 16
+    + 5
+    + 32
+    + 11
+    + (1 + 2 + crate::MAX_IDEMPOTENCY_KEY_BYTES)
+    + 5
+    + 3
+    + crate::AFFINITY_ENVELOPE_OVERHEAD
+    + 60;
+
 /// 远端执行请求携带完整 identity：TaskId、attempt、origin、context deadline 与
 /// 幂等 key 由 coordinator 决定，远端只负责按这些值重建 `TaskContext`；
 /// `identity` / `version` 让远端在滚动升级期 fail-closed，而不是让 postcard 错解 payload。

@@ -69,6 +69,7 @@ impl<T: TaskSpec> TaskControl<T> for LocalControl<T> {
         Box::pin(async move {
             let requested = self.owner.runtime.cancel(&self.entry);
             if let CancelOutcome::TooLate { .. } = requested {
+                self.owner.runtime.metrics.record_cancel(true);
                 return Ok(requested);
             }
             let wait = async {
@@ -88,6 +89,12 @@ impl<T: TaskSpec> TaskControl<T> for LocalControl<T> {
             tokio::time::timeout(self.owner.settings.control_deadline, wait)
                 .await
                 .map_err(|_| TaskControlError::Timeout)
+                .inspect(|outcome| {
+                    self.owner
+                        .runtime
+                        .metrics
+                        .record_cancel(matches!(outcome, CancelOutcome::TooLate { .. }))
+                })
         })
     }
 }

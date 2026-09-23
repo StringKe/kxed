@@ -1,11 +1,10 @@
-//! `FabricTaskAdapter` 的 route() 与 execute_remote() 必须同源判定，否则会把任务
-//! 静默判成 `TaskStatus::Lost`；用真实 Fabric 集群（真实 gossip 收敛、真实 ask RPC）
-//! 黑盒验证：存在合格远端时 execute_remote 必须成功，不返回 NoExecutor。
+//! 共享存储让后加入的执行实例直接领取提交进程登记的任务。
 
 use bytes::Bytes;
+use kxed::task_storage::{SqlTaskStore, SqlTaskStoreConfig};
 use kxed::{
-    task, App, ConfigLoader, NormalTask, RuntimeConfig, TaskContext, TaskFailure, TaskFuture,
-    TaskOptions, TaskOutcome, TaskService,
+    task, App, ConfigLoader, NormalTask, RuntimeConfig, TaskContext, TaskFuture, TaskOptions,
+    TaskOutcome, TaskService, TaskStatus,
 };
 use kxed_fabric::{
     AskHandlerError, Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities, NodeId,
@@ -34,8 +33,6 @@ impl NormalTask for RemoteRouteTask {
     }
 }
 
-/// 只转发 `KIND_TASK_EXECUTE`，把 payload 原样交给真实的 `TaskService`
-/// 执行——这就是 `FabricTaskAdapter::execute_remote` 在远端真正落地的地方。
 struct RemoteExecutorHandler {
     service: TaskService,
 }
@@ -90,9 +87,16 @@ fn executor_fabric_config(seeds: Vec<String>) -> FabricConfig {
 /// `kxed::App` 进程内只允许一个存活实例（`APP_SLOT` 单进程约束），所以“远端执行
 /// 节点”不能再起一个 `App`，改用 `FabricHandle::boot` 直接建真实 Fabric 节点，
 /// 配一个转发到 `TaskService::accept_remote_execution` 的 `MailboxHandler`。
-async fn start_remote_executor(seeds: Vec<String>) -> (FabricHandle, String) {
-    let service = TaskService::new(TaskSettings::default()).expect("remote TaskService");
-    let handler = Arc::new(RemoteExecutorHandler { service });
+async fn start_remote_executor(
+    seeds: Vec<String>,
+    store: Arc<SqlTaskStore>,
+) -> (FabricHandle, String, TaskService) {
+    let service = TaskService::with_storage(TaskSettings::default(), Default::default(), store)
+        .await
+        .expect("remote TaskService");
+    let handler = Arc::new(RemoteExecutorHandler {
+        service: service.clone(),
+    });
     let config = executor_fabric_config(seeds);
     let fabric = FabricHandle::boot(config, handler)
         .await
@@ -101,7 +105,15 @@ async fn start_remote_executor(seeds: Vec<String>) -> (FabricHandle, String) {
         .gossip_advertise()
         .expect("remote executor gossip bound")
         .to_string();
-    (fabric, seed)
+    (fabric, seed, service)
+}
+
+async fn task_store() -> Arc<SqlTaskStore> {
+    let config = SqlTaskStoreConfig {
+        url: "sqlite::memory:".to_owned().into(),
+        ..Default::default()
+    };
+    Arc::new(SqlTaskStore::connect(&config).await.unwrap())
 }
 
 fn scheduler_config(seeds: &[String]) -> RuntimeConfig {
@@ -118,7 +130,7 @@ fn scheduler_config(seeds: &[String]) -> RuntimeConfig {
         .unwrap()
         .with_override("server.public.enabled", false)
         .unwrap()
-        // 本机不具备 Task 执行能力，逼迫每次 route() 都判 Remote。
+        // 提交节点只写持久队列，业务 handler 由执行实例领取。
         .with_override("tasks.execution.enabled", false)
         .unwrap();
     if !seeds.is_empty() {
@@ -132,9 +144,10 @@ fn scheduler_config(seeds: &[String]) -> RuntimeConfig {
     RuntimeConfig::from_repository(repository).unwrap()
 }
 
-async fn start_scheduler(seeds: &[String]) -> kxed::Running {
+async fn start_scheduler(seeds: &[String], store: Arc<SqlTaskStore>) -> kxed::Running {
     App::new()
         .runtime_config(scheduler_config(seeds))
+        .task_store(store)
         .start()
         .await
         .expect("scheduler node start")
@@ -160,7 +173,10 @@ async fn submit_and_expect_success(service: &TaskService, value: u32) {
         .submit(service, TaskOptions::new(64).unwrap())
         .await
         .expect("submit accepted");
-    let outcome = handle.result().await.expect("result available");
+    let outcome = tokio::time::timeout(Duration::from_secs(10), handle.result())
+        .await
+        .unwrap()
+        .expect("result available");
     assert_eq!(
         outcome.as_ref(),
         &TaskOutcome::Succeeded(value + 1),
@@ -168,13 +184,12 @@ async fn submit_and_expect_success(service: &TaskService, value: u32) {
     );
 }
 
-/// 存在合格远端节点时，execute_remote 不应该返回 NoExecutor：scheduler 节点关闭
-/// 本机 Task 执行能力，逼迫每次 route() 都判 Remote，唯一候选就是远端执行节点。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn execute_remote_succeeds_when_an_eligible_remote_executor_exists() {
-    let (_executor_fabric, seed) = start_remote_executor(Vec::new()).await;
+async fn another_execution_instance_claims_a_producers_persistent_tasks() {
+    let store = task_store().await;
+    let (_executor_fabric, seed, executor) = start_remote_executor(Vec::new(), store.clone()).await;
 
-    let scheduler = start_scheduler(&[seed]).await;
+    let scheduler = start_scheduler(&[seed], store).await;
     let scheduler_fabric = scheduler
         .state::<FabricHandle>()
         .expect("FabricHandle state");
@@ -186,17 +201,17 @@ async fn execute_remote_succeeds_when_an_eligible_remote_executor_exists() {
     }
 
     scheduler.shutdown().await.expect("scheduler shutdown");
+    executor.shutdown().await.unwrap();
 }
 
-/// route() 的“判 Remote”与 execute_remote 的“选目标”必须同源：两个执行节点
-/// 制造真实的负载差异，并发压出大量 route() 决策，一次 NoExecutor / Lost 都
-/// 不能出现——否则说明两处读到了不一致的快照。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn route_decision_and_execute_remote_target_stay_consistent_under_load() {
-    let (_executor_one, seed) = start_remote_executor(Vec::new()).await;
-    let (_executor_two, _seed_two) = start_remote_executor(vec![seed.clone()]).await;
+async fn shared_storage_preserves_results_with_multiple_execution_instances() {
+    let store = task_store().await;
+    let (_executor_one, seed, first) = start_remote_executor(Vec::new(), store.clone()).await;
+    let (_executor_two, _seed_two, second) =
+        start_remote_executor(vec![seed.clone()], store.clone()).await;
 
-    let scheduler = start_scheduler(&[seed]).await;
+    let scheduler = start_scheduler(&[seed], store).await;
     let scheduler_fabric = scheduler
         .state::<FabricHandle>()
         .expect("FabricHandle state");
@@ -207,6 +222,8 @@ async fn route_decision_and_execute_remote_target_stay_consistent_under_load() {
     futures_util::future::join_all(submissions).await;
 
     scheduler.shutdown().await.expect("scheduler shutdown");
+    first.shutdown().await.unwrap();
+    second.shutdown().await.unwrap();
 }
 
 static SCHEDULING_ONLY_RAN_LOCALLY: AtomicBool = AtomicBool::new(false);
@@ -228,25 +245,27 @@ impl NormalTask for SchedulingOnlyTask {
     }
 }
 
-/// `tasks.execution.enabled = false` 是进程能力声明而不是负载偏好：没有可达的 execution
-/// peer 时框架必须落成终态 NoExecutor，绝不能在这个进程上偷偷跑一次业务 handler。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_scheduling_only_process_never_executes_a_normal_task_locally() {
-    let scheduler = start_scheduler(&[]).await;
+async fn queued_work_waits_for_an_executor_without_running_on_the_producer() {
+    let store = task_store().await;
+    let scheduler = start_scheduler(&[], store.clone()).await;
     let service = scheduler.state::<TaskService>().expect("TaskService state");
 
     let handle = SchedulingOnlyTask(7)
         .submit(&service, TaskOptions::new(64).unwrap())
         .await
         .expect("submit accepted");
-    let outcome = handle.result().await.expect("result available");
-
-    assert_eq!(
-        outcome.as_ref(),
-        &TaskOutcome::Failed(TaskFailure::NoExecutor),
-        "unexpected outcome: {outcome:?}"
-    );
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(handle.status().await.unwrap(), TaskStatus::Queued);
     assert!(!SCHEDULING_ONLY_RAN_LOCALLY.load(Ordering::Acquire));
 
+    let (_fabric, _seed, executor) = start_remote_executor(Vec::new(), store).await;
+    let outcome = tokio::time::timeout(Duration::from_secs(5), handle.result())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded(7));
+
     scheduler.shutdown().await.expect("scheduler shutdown");
+    executor.shutdown().await.unwrap();
 }

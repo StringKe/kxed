@@ -10,6 +10,15 @@ groups:
           summary: kxed process is not ready
           description: The runtime has rejected readiness for 30 seconds. Remove it from traffic and inspect lifecycle, Fabric task, and cluster capacity logs.
 
+      - alert: KxedTaskStorageFailing
+        expr: sum without (operation) (rate(kxed_task_storage_errors_total[2m])) > 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Task storage operations are failing
+          description: Task storage errors have remained in the two-minute window for three minutes. Inspect database availability, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
+
       - alert: KxedLiveNodesDeclined
         expr: max_over_time(kxed_fabric_live_nodes[5m]) - kxed_fabric_live_nodes > 0
         for: 30s
@@ -101,11 +110,12 @@ groups:
           increase(kxed_event_panic_total[5m]) > 0
           or increase(kxed_handler_panic_total[5m]) > 0
           or increase(kxed_resident_deactivate_panic_total[5m]) > 0
+          or sum without (stage) (increase(kxed_task_panic_total[5m])) > 0
         labels:
           severity: critical
         annotations:
           summary: a kxed application handler panicked
-          description: An Event handler, a protocol handler, or a Resident deactivate callback panicked in the last five minutes. The panic was isolated, but the associated business operation did not complete normally.
+          description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
 
       - alert: KxedLivecellForwardFailureHigh
         expr: |
@@ -165,7 +175,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed placement view has been degraded for two minutes ({{ $labels.reason }})
-          description: 'Every Resident call on this process returns Unavailable and its HRW Cron schedules stop creating occurrences. reason=quorum means fewer members publish this projection digest than fabric.placement.quorum requires, so inspect gossip convergence, fabric.psk agreement, and the replica count behind the quorum. reason=empty means no live member advertises both resident hosting and tasks.execution. reason=over_limit means the cluster exceeded the 32 node ceiling.'
+          description: 'Every Resident call on this process returns Unavailable and its in-memory HRW Cron schedules stop creating occurrences. Persistent Cron uses database coordination and does not depend on this placement view. reason=quorum means fewer members publish this projection digest than fabric.placement.quorum requires, so inspect gossip convergence, fabric.psk agreement, and the replica count behind the quorum. reason=empty means no live member advertises both resident hosting and tasks.execution. reason=over_limit means the cluster exceeded the 32 node ceiling.'
 
       # 冷启动到第一次租约刷新之间 primed 本来就是 0，所以判据是「持续为 0」而不是「等于 0」。
       - alert: KxedPlacementNeverPrimed

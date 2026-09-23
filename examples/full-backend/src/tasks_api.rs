@@ -1,6 +1,3 @@
-//! 跨进程 Task 控制面的 HTTP 表面。lookup、status、result 与 cancel 在任意进程上
-//! 都是同一份代码，非 coordinator 进程因此可以被真实进程冒烟直接断言。
-
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::{CancelOutcome, ResultReadError, TaskId, TaskLookupError, TaskStatus, TaskStatusError};
@@ -45,8 +42,7 @@ pub(super) struct CancelResponse {
     status: Option<&'static str>,
 }
 
-// 取消由 runtime 在 worker 的 biased select 里与 `run` 竞速，业务不必自己 select
-// 取消信号；这里保持最朴素的 sleep，cancel 依然在毫秒级生效。
+// 取消由 runtime 终止 future，业务无需重复实现取消轮询。
 #[task(
     mode = "normal",
     output = u64,
@@ -160,8 +156,6 @@ const fn plain_outcome(outcome: &'static str) -> OutcomeResponse {
     }
 }
 
-/// owner 失联返回 503 而不是 404 或伪造的 `Lost`：执行结果未知时本进程不替
-/// 别的 coordinator 下结论，调用方据此退避重试。
 fn lookup_error(error: TaskLookupError) -> AppErr {
     match error {
         TaskLookupError::Storage(error) => storage_error(error),

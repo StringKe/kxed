@@ -38,7 +38,28 @@ pub(crate) fn validate(
     };
     validate_probes(container, probe_port, name)?;
     validate_scrape(template, management.is_some(), name)?;
+    validate_task_storage(env, name)?;
     validate_psk(env, name)
+}
+
+fn validate_task_storage(env: &HashMap<&str, &Value>, name: &str) -> Result<()> {
+    let key = "KXED__TASKS__STORAGE__URL";
+    let entry = env.get(key).copied().unwrap_or(&Value::Null);
+    contract(
+        entry.get("value").is_none()
+            && text(entry, &["valueFrom", "secretKeyRef", "name"]) == Some("kxed-task-storage")
+            && text(entry, &["valueFrom", "secretKeyRef", "key"]) == Some("url")
+            && super::helpers::at(entry, &["valueFrom", "secretKeyRef", "optional"]).and_then(Value::as_bool) != Some(true),
+        format!("Deployment/{name} must read the shared Task database URL from the required kxed-task-storage Secret"),
+    )?;
+    contract(
+        env.get("KXED__TASKS__STORAGE__NAMESPACE")
+            .and_then(|entry| text(entry, &["value"]))
+            == Some("kxed-production"),
+        format!(
+            "Deployment/{name} must retain the shared Task namespace during scaling and rollback"
+        ),
+    )
 }
 
 fn validate_probes(container: &Value, port: &str, name: &str) -> Result<()> {

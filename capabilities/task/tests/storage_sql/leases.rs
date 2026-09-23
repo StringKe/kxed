@@ -35,6 +35,24 @@ async fn independent_connections_claim_each_task_once() {
 }
 
 #[tokio::test]
+async fn concurrent_claims_with_the_same_owner_never_return_the_same_lease_twice() {
+    let fixture = DatabaseFixture::new().await;
+    let other = fixture.reconnect().await;
+    for _ in 0..16 {
+        fixture.store.admit(admission()).await.unwrap();
+    }
+    let (left, right) = tokio::join!(fixture.store.claim(claim(1)), other.claim(claim(1)));
+    let ids = left
+        .unwrap()
+        .into_iter()
+        .chain(right.unwrap())
+        .map(|task| task.admission.id)
+        .collect::<Vec<_>>();
+    assert_eq!(ids.len(), 16);
+    assert_eq!(ids.into_iter().collect::<HashSet<_>>().len(), 16);
+}
+
+#[tokio::test]
 async fn expired_owner_cannot_renew_finish_or_release_a_replacement() {
     let fixture = DatabaseFixture::new().await;
     let other = fixture.reconnect().await;

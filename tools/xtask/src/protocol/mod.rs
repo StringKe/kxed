@@ -3,7 +3,7 @@ mod sockets;
 mod websocket;
 pub(crate) mod ws_client;
 
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use std::time::{Duration, Instant};
 
 pub struct Options {
@@ -28,10 +28,10 @@ pub fn run_cli(args: Vec<String>) -> Result<()> {
 }
 
 pub fn run(options: &Options) -> Result<()> {
-    http::check(options)?;
-    websocket::check(options)?;
-    sockets::check_tcp(options)?;
-    sockets::check_udp(options)?;
+    http::check(options).context("HTTP and MapReduce")?;
+    websocket::check(options).context("WebSocket, Task and Event")?;
+    sockets::check_tcp(options).context("TCP echo")?;
+    sockets::check_udp(options).context("UDP echo and push")?;
     if options.wait_for_cron {
         http::check_cron(options)?;
     }

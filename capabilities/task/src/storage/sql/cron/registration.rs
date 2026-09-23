@@ -2,7 +2,7 @@ use super::{
     record, CronAdmission, SqlTaskStore, StoredCronSchedule, TaskStoreError, FORMAT, SCHEDULES,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, LockType, OnConflict, Query};
-use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend};
 
 impl SqlTaskStore {
     pub(super) async fn register_cron_record(
@@ -10,11 +10,7 @@ impl SqlTaskStore {
         schedule: CronAdmission,
     ) -> Result<StoredCronSchedule, TaskStoreError> {
         schedule.validate()?;
-        let transaction = self
-            .database
-            .begin()
-            .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+        let transaction = self.begin_transaction().await?;
         let result = self
             .register_cron_transaction(&transaction, &schedule)
             .await;

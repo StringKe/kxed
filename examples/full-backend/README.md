@@ -73,9 +73,9 @@ curl --fail \
 
 WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`。第一帧发送 `{"text":"alice"}` 完成 uid bind 并加入 `lobby`；后续同结构消息 broadcast 到所有已加入的连接。
 
-`/compute` 接受最多 4096 个 Unicode character，把输入拆成至少 64 个 partition，以 `max_in_flight = 32` 有界执行 `#[dispatch]` mapper，再按输入顺序 reduce。响应 body 保持规范化文本，`x-kxed-mapper-pids` header 给出实际参与 mapper 的不同 OS PID 数，不暴露 Fabric NodeId。`/jobs/{uid}` 缺省即时排队；`delay_ms=0..60000` 使用一次延时调度并在接纳后返回 `scheduled`。
+`/compute` 接受最多 4096 个 Unicode character，将输入拆成至少 64 个 Normal child，先完成一次 Map，再完成一次 MapReduce。两次图任务都使用持久 Task API，`tasks.map.per_root_in_flight = 32` 限制每张图同时运行的子任务。MapReduce 按输入顺序组合文本，响应的 `x-kxed-mapper-pids` header 给出实际参与子任务执行的不同 OS PID 数。`/jobs/{uid}` 缺省即时排队；`delay_ms=1..60000` 使用一次延时调度并在接纳后返回 `queued`，`delay_ms=0` 因 After(0) 非法而被拒绝。
 
-Cron schedule 通过 `TaskService::schedule_cron` 接纳；失败不会被吞掉。框架不自动重试，业务可用 occurrence 作为幂等键决定补偿。`/metrics` 还包含 `full_backend_audit_events_total`。
+Cron schedule 通过 `TaskService::schedule_cron` 持久接纳；重启后从已提交游标继续。Task 重试由 `TaskOptions` 配置，业务副作用使用稳定幂等键处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
 
 HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。Path、WebSocket login 和 TCP login 中已经拥有的 `String` 或 `Bytes` 直接移入 `Uid`；只有 UDP bind 与 reply 同时持有同一 payload 时执行一次 O(1) `Bytes` clone，不复制业务 body。
 
@@ -106,7 +106,7 @@ curl --fail http://127.0.0.1:8080/rooms/alpha
 
 ## 跨进程 Task 与 Cron 控制面
 
-`src/tasks_api.rs` 与 `src/cron_api.rs` 把 `TaskService` 的控制面直接暴露成 HTTP，所以「在哪个进程上发起」是可观察的。任意进程都跑同一份 handler：提交、查状态、取结果和取消都先 `lookup`，本进程没有记录时向其余成员问一轮。
+`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 `TaskService` API 提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，文件位于进程工作目录；跨主机部署需显式配置共享 PostgreSQL 或 MySQL。
 
 ```bash
 curl --fail -X POST 'http://127.0.0.1:8080/tasks/sleep?ms=3000'
@@ -120,19 +120,19 @@ curl --fail -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 | 方法与路径 | 成功响应 | 错误映射 |
 | --- | --- | --- |
 | `POST /tasks/sleep?ms=<0..=60000>` | `200 {"id":"<TaskId>"}` | `ms` 超限 400；接纳被拒 503 |
-| `GET /tasks/{id}` | `200 {"status":"running"}` 等小写状态名 | id 非法 400；查无记录 404；owner 不可达 503；声明不匹配 409 |
-| `GET /tasks/{id}/result` | `200 {"outcome":"succeeded","value":N}`、`{"outcome":"cancelled"}` 等 | id 非法 400；声明不匹配 409；结果过期 410；查无记录 404；owner 不可达 503；解码失败 500 |
-| `DELETE /tasks/{id}` | `200 {"cancel":"cancelled"}` 或 `{"cancel":"too_late","status":"..."}` | owner 不可达 503；控制超时 504；查无记录 404 |
-| `POST /cron/tick` | `200 {"id":"<CronScheduleId>"}` | 表达式或 options 非法 400；无接纳成员或接纳超时 503；声明被拒 500 |
-| `DELETE /cron/{id}` | `200 {"cancel":"cancelled"}` 或 `already_cancelled` | id 非法 400；查无计划 404；声明不匹配 409；成员未确认 503 |
+| `GET /tasks/{id}` | `200 {"status":"running"}` 等小写状态名 | id 非法 400；查无记录 404；存储不可用 503；声明不匹配 409 |
+| `GET /tasks/{id}/result` | `200 {"outcome":"succeeded","value":N}`、`{"outcome":"cancelled"}` 等 | id 非法 400；声明不匹配 409；结果过期 410；查无记录 404；存储不可用 503；解码失败 500 |
+| `DELETE /tasks/{id}` | `200 {"cancel":"cancelled"}` 或 `{"cancel":"too_late","status":"..."}` | 存储不可用 503；控制超时 504；查无记录 404 |
+| `POST /cron/tick` | `200 {"id":"<CronScheduleId>"}` | 表达式或 options 非法 400；存储不可用或接纳超时 503；声明被拒 500 |
+| `DELETE /cron/{id}` | `200 {"cancel":"cancelled"}` 或 `already_cancelled` | id 非法 400；查无计划 404；声明不匹配 409；存储不可用 503 |
 
-`GET /tasks/{id}/result` 会长轮询到终态，调用方要么先用 `GET /tasks/{id}` 确认状态，要么只对短任务直接取结果，否则先撞上 `security.request_timeout_ms`。`SleepTask` 的 `run` 只是一个 sleep：取消由 runtime 在 worker 里与业务 future 竞速，因此 `DELETE` 在毫秒级生效，不需要 handler 自己监听取消信号。
+`GET /tasks/{id}/result` 会长轮询到终态，调用方要么先用 `GET /tasks/{id}` 确认状态，要么只对短任务直接取结果，否则先撞上 `security.request_timeout_ms`。`SleepTask` 的 `run` 只是一个 sleep。取消写入存储后，runtime 在下一次状态轮询终止业务 future，handler 无需重复实现取消轮询。
 
-owner 不可达时这些路由一律返回 503，不返回 404，也不把未知结果写成 `Lost`：执行结果未知时本进程不替别的 coordinator 下结论。
+执行进程退出不影响其他实例查询已接纳的任务。租约到期后，存活执行进程重新领取并运行任务，最终结果继续由同一个 TaskId 查询。执行至少一次，业务写入必须保证幂等。
 
 `CronScheduleId` 由 `(声明, 版本, 规范化表达式, payload, options)` 派生，所以重复 `POST /cron/tick` 拿到同一个 id，取消之后用同样内容重建会开出新的一代。`CronTick` 每次触发把 `full_backend_cron_ticks_total` 加一，该 counter 与 `full_backend_audit_events_total` 一起出现在 `/metrics`。
 
-`cargo xtask task-cluster-smoke` 启动两个真实进程（HTTP `18281`/`18282`，`placement.quorum=2`，互为 seed）断言这条链路：非创建者进程读到非终态状态、跨进程取消在 owner 上落地、非 coordinator 读到真实结果值、未知 id 是 404、owner 被 SIGKILL 后只允许 503 或 404；Cron 一侧断言跨进程取消后旧计划跨过 30 秒重宣告周期也不复活、同内容重建触发新代次、重复取消幂等。
+`cargo xtask task-cluster-smoke` 启动两个真实进程（HTTP `18281`/`18282`，`placement.quorum=2`，互为 seed），显式连接同一个临时 SQLite 文件。验证跨进程状态、取消、结果、未知 id、成功后取消与 Cron 新代次；随后确认实际执行进程并发送 SIGKILL，验证存活进程接管 Task、返回真实结果并继续运行和取消持久 Cron。
 
 ## Docker
 
@@ -141,13 +141,14 @@ build context 必须是仓库根目录，以便 Cargo workspace path dependency 
 ```bash
 docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .
 docker run --rm \
+  --mount type=volume,source=kxed-example-tasks,target=/var/lib/kxed \
   -p 8080:8080 \
   -p 9443:9443 \
   -p 9444:9444/udp \
   kxed-full-backend:local
 ```
 
-image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍使用回环默认值，因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置私网 Fabric bind、advertise 和 seed。
+image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍使用回环默认值，因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
 
 `kxed-full-backend:local` 只用于本机验证。推送到 registry 后，生产 Kubernetes workload 必须引用 registry 返回的 `@sha256:` digest；具体命令和验证见 Kubernetes 部署文档。
 

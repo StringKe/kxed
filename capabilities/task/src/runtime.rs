@@ -284,10 +284,8 @@ impl RuntimeShared {
         else {
             let status = entry.status();
             if status == TaskStatus::Cancelled {
-                self.metrics.record_cancel(false);
                 return CancelOutcome::Cancelled;
             }
-            self.metrics.record_cancel(true);
             return CancelOutcome::TooLate { status };
         };
         let (outcome, retention) = self
@@ -299,8 +297,6 @@ impl RuntimeShared {
             self.idempotency
                 .mark_terminal(entry.id, retention.generation, retention.expires);
         }
-        self.metrics
-            .record_cancel(matches!(outcome, CancelOutcome::TooLate { .. }));
         self.remove_waiting(entry.id);
         self.notify.notify_one();
         outcome

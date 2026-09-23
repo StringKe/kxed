@@ -86,7 +86,7 @@ fn validate_environment(
     let env_text = |key, path: &[&str]| env.get(key).and_then(|entry| text(entry, path));
     contract(
         env.keys().all(|key| {
-            (*key == "KXED_ENV" || key.starts_with("KXED__"))
+            (*key == "KXED_ENV" || *key == "KXED_CONFIG_DIR" || key.starts_with("KXED__"))
                 && !key.ends_with("_FILE")
                 && !key.contains("ROLE")
         }),

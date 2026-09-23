@@ -5,6 +5,9 @@ use kxed::{
 use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+#[path = "task_plugin/storage.rs"]
+mod storage;
+
 #[task(
     mode = "normal",
     output = u32,

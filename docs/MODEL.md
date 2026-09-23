@@ -103,8 +103,8 @@ framework 使用独立 capability 开关裁剪同一个 binary 中的执行组�
 | Config key | 默认值 | 控制内容 |
 |---|---:|---|
 | `server.public.enabled` | `true` | 业务 HTTP、WebSocket、TCP 和 UDP admission |
-| `tasks.execution.enabled` | `true` | Normal child 与 Task handler 执行 worker |
-| `tasks.scheduling.enabled` | `true` | At、After、Cron 和 Map graph coordinator |
+| `tasks.execution.enabled` | `true` | Normal 任务与 Map child 的执行；持久任务按数据库到期时间领取 |
+| `tasks.scheduling.enabled` | `true` | Cron 扫描与 Map/MapReduce coordinator；显式内存模式另负责 At/After timer |
 
 Task submission client、health、readiness、metrics 和内部接收防御始终存在。开关只改变本进程宣告和启动的 capability，不进入 Task 定义、handler 签名、Plugin identity 或业务分支。三项全开就是普通 backend。
 
@@ -158,7 +158,7 @@ Task 是后台工作、一次性定时工作、延时工作、周期工作和分
 
 facade 自动安装 `TaskPlugin`，普通应用不注册它。direct assembly 可以直接依赖 `kxed-task` 并把同一 `TaskPlugin` 放入自己的 Plugin graph。Cron、Map 和 MapReduce 都不是 Plugin，也不进入 Fabric kernel。
 
-facade 默认 assembly 和 `TaskService::new` 使用内存队列，本节后续的接纳配额、owner 控制、重试与 crash 规则描述该模式。`TaskPlugin::with_storage` 和 `TaskService::with_storage` 为 Normal、Map、MapReduce 的 Now、At、After、Cron 提供数据库确认的接纳、共享幂等、租约接管、重试与图恢复，仍使用相同提交与句柄 API。持久 Cron 在事务中同时接纳 occurrence 与推进游标，恢复后分批补跑。持久图保存 mapper 完成态，读取子结果不会删除记录，供新 owner 恢复执行。持久模式的支持范围、容量和恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)。
+facade 默认 assembly 为三种 Task mode 和四种 trigger 安装持久执行。应用通过 `tasks.storage` 配置数据源，或用 `App::task_store` 注入存储，选择与进程数量无关。共享数据库与 namespace 的实例自动分担工作。持久 Cron 在事务中接纳 occurrence 并推进游标，图任务保存 mapper 完成态和有序子结果，供接管者恢复。`TaskService::new` 和未安装存储的独立 TaskPlugin 提供显式内存执行。配置、容量和恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)。
 
 Task 只有两个正交维度：
 
@@ -176,17 +176,17 @@ Task 只有两个正交维度：
 
 ### 6.1 身份和提交
 
-`submit`、`submit_at` 和 `submit_after` 的 fresh admission 恰好接纳一个 Task instance，产生 opaque `TaskId` 并返回 `TaskHandle<T>`；命中 idempotency record 的重复提交返回已有 handle，不创建 instance 或 TaskId。业务可以保存、typed 查询、等待或取消 handle，但不能从中取得进程 identity、partition owner 或路由信息。`schedule_cron` 每次恰好接纳一个内存 schedule，产生 `CronScheduleId` 并返回 `CronHandle<T>`；schedule 本身没有 Task result，每个 accepted occurrence 才产生一个独立 `TaskId` 和 typed handle。提交成功表示 framework 已在有界内存接纳，不等于 handler 已成功，也不提供 crash durability。
+`submit`、`submit_at` 和 `submit_after` 的 fresh admission 接纳一个 Task instance，返回 opaque `TaskId` 和 `TaskHandle<T>`。命中幂等记录时复用已有 Task。业务可以保存 id、typed 查询、等待或取消，但不能从 handle 取得进程身份或路由。`schedule_cron` 注册计划并返回 `CronHandle<T>`，同内容重复注册复用已有计划；每个 accepted occurrence 才产生独立 Task。默认持久模式提交成功表示数据库已确认接纳，不表示 handler 已成功。显式内存模式只确认本机有界队列接纳，不提供崩溃恢复。
 
 Task definition 使用稳定 type identity 和显式 versioned payload schema。启动统一校验 duplicate kind、reserved kind、缺失 handler、mode/child contract、payload/result 上限和 Cron expression。payload 在 admission 编码一次为共享 `Bytes`，以实际 encoded bytes 精确取得 permit；queue、timer、retry、child graph 和 handoff 后续只移动或 O(1) clone 同一 allocation。N=1 只跳过 socket 与 Fabric frame，不跳过这次统一编码和 handler 前解码。
 
-`TaskOptions` 在 admission 时冻结 execution deadline、`RetryPolicy`、bounded idempotency key 和显式 cancellation linkage；relative execution timeout 与单 attempt deadline 的上限都是 24h。handle Drop 不取消 Task；只有显式 `cancel()` 或 linked `CancellationToken` 传播取消，admission 前已经 cancelled 的 token 同步拒绝且不创建 TaskId。Map/MapReduce child 始终链接 root cancellation，不能 detached。`cancel()` 幂等并与 handler result、最后 child settlement、reducer commit、deadline 和 shutdown争夺同一个 terminal CAS；terminal 后返回 `TooLate`，瞬时无法访问 coordinator 返回 `CancelError::Unavailable` 且不改变 status。retry policy 有明确的最大 attempt、backoff、单 attempt deadline 和可重试 typed failure set，作用于 Normal root 和 Normal child；mapper与reducer failure不隐式重放。同一 instance 的全部 attempt 保持同一 `TaskId`，只发布一个 terminal outcome。timeout 或调用方取消不证明外部副作用没有发生；有副作用的 handler 必须以 `TaskId` 或业务 key 保证幂等。
+`TaskOptions` 冻结 execution deadline、重试策略、bounded idempotency key 和显式 cancellation linkage；总相对执行时限与单 attempt 时限的上限都是 24h。handle Drop 不取消 Task，Map/MapReduce child 始终链接 root 取消。`cancel()` 与完成竞争同一个终态提交，重复取消已取消任务返回 `Cancelled`，其他终态返回 `TooLate`。持久控制错误返回 `Storage`，显式内存 owner 不可达返回 `OwnerUnavailable`，两者都不改变已确认状态。重试策略限制 Normal handler 的 attempt、backoff、deadline 与失败类别，mapper/reducer 业务失败不隐式重试。故障接管可能重复执行未确认的业务，有副作用的 handler 必须用 TaskId 或业务 key 保证幂等。
 
-非空 idempotency key 以 `(declaration identity, key)` 为 scope。retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，不创建第二个 Task；内容不同返回 `IdempotencyConflict`。linked cancellation 的 fingerprint 只区分有或无，不比较进程内 token identity；首次 fresh admission 的 token 是该 Task 的唯一 canonical linkage，重复提交不会替换或合并 token。已经 cancelled 的 token 仍先于 payload encode 和 dedupe lookup同步拒绝。框架不因 unknown completion 自动 retry；内存 dedupe 的作用域是提交进程加 result TTL，不跨进程去重，因此 N>1 下同一个 key 在两个进程上分别提交会各自创建一个 Task，两个 handler 都会执行。跨进程、跨重启或跨分区的幂等由业务 durable outbox 与条件写负责。
+非空 idempotency key 以声明 identity 和 key 为 scope。retention 内相同输入及 frozen options 复用已有 Task，不同内容返回 `IdempotencyConflict`。默认持久模式在同一数据库与 namespace 内跨进程、跨重启去重；显式内存模式仅在提交进程内去重。linked token 的 fingerprint 只记录有无，首个 token 是 canonical linkage；已经取消的 token 在编码前拒绝。存储终态与外部副作用不是同一个事务，业务条件写和 outbox 仍由应用负责。
 
-`TaskService::lookup::<T>(TaskId).await -> Result<TaskHandle<T>, TaskLookupError>` 是唯一公开 Task lookup，在 coordinator 与非 coordinator 进程上写法相同。它校验 declaration identity、result type identity 和 schema version；错误类型返回 `TypeMismatch`，不存在或 retention 已清理返回 `NotFound`，成员未给出结论返回 `OwnerUnavailable`。Cron 使用 `lookup_schedule::<T>(CronScheduleId).await`；`CronHandle<T>::occurrences(cursor, limit)` 只返回 retained window 内、数量受全局 maximum 限制的 typed occurrence 和 handle。`TaskHandle<T>::result()` 返回 `Result<Arc<TaskOutcome<T>>, ResultReadError>`，多个 waiter O(1) clone 同一个 outcome allocation。公开 terminal outcome 与 status 只使用 `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded` 和 `Lost`；`ResultReadError::ResultExpired` 只表示读取时 retention 已清理，不是 Task status、outcome 或 failure。
+`TaskService::lookup::<T>(TaskId).await` 在所有进程上使用相同 API，并校验声明 identity 与 schema version。持久查询直接访问共享存储，确认不存在或已过期才返回 `NotFound`，查询失败返回 `Storage`；显式内存模式还可能返回 `OwnerUnavailable`。Cron 使用 `lookup_schedule::<T>(CronScheduleId).await`，occurrence 查询按有界页返回 typed handle。`TaskHandle<T>::result()` 返回共享的 `Arc<TaskOutcome<T>>`；读取错误不是 Task 终态。
 
-admission 在返回 handle 前预留 input item/精确 bytes、coordinator、idempotency ledger、result item 和声明的最大 result bytes ownership。pending result lease 不参加 TTL eviction，TTL 只从 terminal publish 开始；实际 outcome encode 后 reservation 缩减为精确 bytes。completion 因而不等待 result capacity，runner 不会持有 execution permit 与 result store 互相等待。Map/MapReduce child outcome 另由 graph pin 保留到 summary 或 reducer 消费完成，public result TTL 不能提前淘汰最后一个 child result。
+持久模式在数据库确认后返回 handle，恢复执行时预留本机容量；图协调器在领取前预留图内存。结果提交后释放本机配额，数据库按 TTL 保留结果。显式内存模式在返回 handle 前预留输入、协调器、幂等与最大结果容量，并在完成时缩减到实际结果大小。child 结果在 root 需要时不能过期；持久读取不消费结果，使 reducer 可以重放。
 
 一次性提交可以冻结 absolute deadline 或 relative execution timeout。Cron schedule 只接受 relative timeout，并拒绝进程内 linked cancellation；每个 occurrence 被接纳时生成自己的 absolute deadline。`TaskContext::origin()` 以 `TaskOrigin::Instance` 或 `TaskOrigin::Cron` 表达来源，不暴露执行进程或路由。
 
@@ -201,7 +201,7 @@ admitted -> scheduled -> queued -> running
 
 Now 跳过等待时间但不绕过 admission。过去或等于当前时刻的 At 等价于 Now；`After(Duration::ZERO)` 是 `InvalidTrigger`，在 encode 和 TaskId 分配前同步拒绝。其他 At 与 After 到期时把同一 payload `Bytes` 移入 ready queue，不重新序列化。
 
-`CronSchedule::parse` 只接受 UTC 5、6 或 7 field expression：5 field 前置 seconds `0` 并追加 year `*`，6 field 追加 year `*`，7 field 原样规范化；TZ prefix、命名 timezone 和 local-time 解释全部拒绝。每个 UTC scheduled instant 至多产生一个 `CronOccurrenceId { schedule_id, scheduled_unix_millis, sequence: 0 }`，accepted occurrence 恰好创建一个 root TaskId。最多 1024 个 active schedule 和 1024 个 accepted occurrence；每 schedule Seen window 最多 8 项，单轮 scan、catch-up 和 transfer 各最多 32 项。schedule cancel 只阻止 future occurrence，不取消已 accepted Task；它是「本机立即停止 + 集群最终确认」而不是原子操作，只有 `Ok` 代表全部 scheduling 成员确认，`CronControlError::Unavailable` 表示本机已停、集群未定，重试幂等。同内容重建的 schedule 复用同一个 `CronScheduleId` 但取得新的 incarnation，旧 handle 与迟到的旧代次消息不影响新一代。进程停摆（SIGSTOP、宿主挂起）超过 `tasks.cron.resume_fence` 后恢复时，本机 schedule 先失效、向对端确认后才恢复触发。整个执行面停止期间错过的内存 occurrence 不回放，停摆期间积压的 occurrence 也不补跑，要求持久补偿的业务使用数据库或 outbox。
+`CronSchedule::parse` 只接受 UTC 5、6 或 7 field expression；5 field 补 seconds 与 year，6 field 补 year，拒绝 TZ prefix、命名 timezone 和 local-time 解释。持久 Cron 按数据库时间扫描，Task 接纳、occurrence 和游标在同一事务中提交。重启后按批次补跑，取消在数据库确认后阻止后续 occurrence，已经接纳的 Task 继续执行。同内容重建使用相同计划 id 和新 incarnation，旧 handle 不影响新代次。显式内存模式使用 HRW、Seen window 和成员确认，不回放整个执行面停止期间的 occurrence，具体限制见 SPEC。
 
 ### 6.3 Map
 
@@ -211,9 +211,9 @@ emitter 在 child count、payload bytes、graph bytes 或 queue capacity 达到�
 
 ### 6.4 MapReduce
 
-MapReduce 完整复用 Map 的 emit、dedup、Normal child、等待和 cancel flow。mapper sealed 且全部 accepted child terminal 后，coordinator 按 child ordinal 向 reducer 提供 `MapChildOutcome<T> { child_key, attempts, outcome: Arc<TaskOutcome<T>> }`；success、business failure、cancel、deadline exceeded 和 Lost 可以混合，仍只执行一次 reducer，其返回值成为 root result。
+MapReduce 复用 Map 的 emit、去重、Normal child、等待和取消。mapper sealed 且全部 child terminal 后，coordinator 按 ordinal 向 reducer 提供 typed child outcome；成功与失败可以混合。持久模式保存 mapper 完成后的 Task 值，接管者从该值和完整结果序列重新执行 reducer，最终只有一个 root 终态生效。
 
-result store 同时限制 item、单项 bytes、graph bytes 和 reorder window。reducer 以有界流逐项消费 ordered outcome，消费后的前缀立即释放 graph pin；慢 reducer 会把 backpressure 传回 child admission，不在内存中复制或保留全部 partition result。只有 mapper failure、未 seal、root cancel、root deadline、root Lost 或 shutdown 跳过 reducer；child outcome 类型由 reducer 业务显式处理。
+图限制单项字节、总字节、child 数量、并发数和重排窗口。reducer 流式读取有序 outcome，不在框架内收集全部结果。持久读取保留数据库记录直到 root 不再需要；显式内存读取释放已消费的 graph pin。mapper 失败、未 seal 或 root 已终止时不执行 reduce。正常 shutdown 保留持久图供恢复，不提交业务取消。
 
 MapReduce 的 deadline 覆盖 map、child、ordered wait 和 reduce 全流程。取消先停止新 child admission，再尽力取消 queued/running child 并释放 result permit。已经发生的外部副作用仍由业务幂等保证。
 
@@ -221,7 +221,7 @@ MapReduce 的 deadline 覆盖 map、child、ordered wait 和 reduce 全流程。
 
 Task runtime 从 Fabric 的有界 capability snapshot 选择 accepting executor，业务不能指定进程。选择只读取 lock-free snapshot 和 queue load，不在每次提交扫描、复制或排序全部成员。local 和 remote 路径都复用 admission 已经生成的 payload `Bytes`；remote 只增加有界路由 metadata 和 Fabric frame，不重新编码业务 payload。
 
-每个 scheduled instance 或 graph 有一个内部 owner，但没有全局 leader。owner 负责 timer 或 graph 状态，不拥有业务身份。graceful drain 会停止新 admission，把 Cron Seen window 交接给仍在接纳的 owner，再在本机等待已接纳 graph；active graph 与未到期 timer 都不跨进程搬运，越过退出窗口才到期的定时项被结算为 `Cancelled`。本进程 coordinator 观察到容量租约丢失、graph 不可恢复，或本进程 scheduler 非正常退出时提交 `Lost`：进程还在但 owner 已死时未结算 Task 就地落 `Lost`，结果 TTL 由接管者继续维护；coordinator 进程本身 crash 时 handle 随进程内存消失，没有第二个进程替它提交 `Lost`，框架不伪装成 durable scheduler。
+持久任务由数据库租约确定当前执行者，没有全局 leader。新实例自动领取合格任务，旧租约不能续租或结算。退出停止接纳和领取，未完成任务、未到期 timer、Cron 游标及图状态保留，供其他进程恢复。显式内存模式的 owner 负责本机 timer 与图，退出窗口之外的 timer 被取消，进程整体消失后不接管或重建。
 
 ## 7. Event、Presence 与 Resident
 

@@ -83,3 +83,18 @@ pub fn claim(owner: u8) -> TaskClaim {
         lease_for: Duration::from_secs(5),
     }
 }
+
+pub fn assert_stopped_service_reported(result: kxed_core::plugin::PluginResult) {
+    use kxed_core::plugin::PluginError;
+    let error = result.expect_err("stopping Task outside plugin drain must fail lifecycle health");
+    let PluginError::Shutdown { errors } = error else {
+        panic!("unexpected lifecycle error: {error:?}");
+    };
+    assert!(
+        matches!(errors.as_slice(), [PluginError::TaskFailed { plugin, task, message }]
+            if *plugin == std::any::type_name::<kxed_task::TaskPlugin>()
+                && task == "scheduler-supervisor"
+                && message == "Task scheduler stopped before plugin drain"),
+        "unexpected shutdown errors: {errors:?}"
+    );
+}

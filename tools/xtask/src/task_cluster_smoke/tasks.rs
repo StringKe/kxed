@@ -1,18 +1,18 @@
 use super::spawn::{self, ClusterNodes, PORT_HTTP_A, PORT_HTTP_B};
-use super::{body_text, delete, get, json_string, json_u64, post};
+use super::{body_text, delete, get, json_string, json_u64, metric, post};
 use anyhow::{bail, ensure, Result};
 use std::time::{Duration, Instant};
 
 const UNKNOWN_TASK_ID: &str = "00000000000000000000000000000001";
 const NON_TERMINAL: [&str; 3] = ["scheduled", "queued", "running"];
 
-pub(super) fn assert_cross_process_control(nodes: &mut ClusterNodes) -> Result<()> {
+pub(super) fn assert_cross_process_control(nodes: &mut ClusterNodes) -> Result<u16> {
     let long = submit_sleep(PORT_HTTP_A, 8_000)?;
     assert_peer_sees_non_terminal_status(&long)?;
     assert_peer_cancel_is_authoritative(&long)?;
     assert_peer_reads_real_result()?;
     assert_unknown_id_is_not_found()?;
-    assert_dead_owner_is_not_forged(nodes)
+    assert_executor_failure_is_recovered(nodes)
 }
 
 fn submit_sleep(port: u16, millis: u64) -> Result<String> {
@@ -26,8 +26,6 @@ fn submit_sleep(port: u16, millis: u64) -> Result<String> {
     json_string(&body, "id")
 }
 
-/// 非 coordinator 进程必须能解析出这条 Task 并读到非终态状态：既不能报不存在，
-/// 也不能编造一个终态。
 fn assert_peer_sees_non_terminal_status(id: &str) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(3);
     let mut last = String::new();
@@ -48,8 +46,6 @@ fn assert_peer_sees_non_terminal_status(id: &str) -> Result<()> {
     bail!("node B did not resolve the task within 3s: {last}")
 }
 
-/// 取消由非 coordinator 发起，结论必须在 owner 上落地。重复取消是幂等的：
-/// 已取消的记录仍回 `cancelled`，不改写终态也不报错。
 fn assert_peer_cancel_is_authoritative(id: &str) -> Result<()> {
     expect_cancel(PORT_HTTP_B, id, "cancelled")?;
     let response = get(PORT_HTTP_A, &format!("/tasks/{id}/result"))?;
@@ -83,7 +79,6 @@ fn expect_cancel(port: u16, id: &str, expected: &str) -> Result<()> {
     Ok(())
 }
 
-/// 非 coordinator 读到的是 owner 的真实结果值，不是「记录存在即成功」的占位。
 fn assert_peer_reads_real_result() -> Result<()> {
     let id = submit_sleep(PORT_HTTP_A, 300)?;
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -106,8 +101,6 @@ fn assert_peer_reads_real_result() -> Result<()> {
     }
 }
 
-/// 已经成功的 Task 被取消时必须如实回 `too_late` 并带上真实终态，
-/// 不能把「取消到达得太晚」写成取消成功。
 fn assert_cancel_after_success_is_too_late(id: &str) -> Result<()> {
     let response = delete(PORT_HTTP_B, &format!("/tasks/{id}"))?;
     let body = body_text(&response)?;
@@ -139,28 +132,68 @@ fn assert_unknown_id_is_not_found() -> Result<()> {
     Ok(())
 }
 
-/// owner 进程被 SIGKILL 后，剩下的进程既不知道执行结果也没有接管资格：只能回
-/// 503（owner 不可达）或 404（成员已被驱逐），200 等于替死掉的进程编造终态。
-fn assert_dead_owner_is_not_forged(nodes: &mut ClusterNodes) -> Result<()> {
-    let id = submit_sleep(PORT_HTTP_A, 8_000)?;
-    spawn::send_sigkill(&nodes.process_a)?;
-    let _ = nodes.process_a.wait();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let mut observed = 0_usize;
+fn assert_executor_failure_is_recovered(nodes: &mut ClusterNodes) -> Result<u16> {
+    let id = submit_sleep(PORT_HTTP_A, 4_000)?;
+    let executor = wait_for_sleep_executor(&id)?;
+    let (process, survivor) = if executor == PORT_HTTP_A {
+        (&mut nodes.process_a, PORT_HTTP_B)
+    } else {
+        (&mut nodes.process_b, PORT_HTTP_A)
+    };
+    spawn::send_sigkill(process)?;
+    process.wait()?;
+    let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
-        let response = get(PORT_HTTP_B, &format!("/tasks/{id}"))?;
+        let response = get(survivor, &format!("/tasks/{id}"))?;
         let body = body_text(&response)?;
         ensure!(
-            response.status == 503 || response.status == 404,
-            "node B answered {} for a task whose owner was killed: {body}",
+            response.status == 200,
+            "survivor lost persistent task {id}: {} {body}",
             response.status
         );
-        observed += 1;
-        std::thread::sleep(Duration::from_millis(200));
+        let status = json_string(&body, "status")?;
+        if status == "succeeded" {
+            let response = get(survivor, &format!("/tasks/{id}/result"))?;
+            let body = body_text(&response)?;
+            ensure!(response.status == 200, "recovered result: {body}");
+            ensure!(json_string(&body, "outcome")? == "succeeded");
+            ensure!(json_u64(&body, "value")? == 4_000);
+            return Ok(survivor);
+        }
+        ensure!(
+            NON_TERMINAL.contains(&status.as_str()),
+            "unexpected recovered status: {status}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
     }
-    ensure!(
-        observed >= 3,
-        "only {observed} probes ran after the owner was killed"
-    );
-    Ok(())
+    bail!("task {id} did not recover within 15s after executor {executor} was killed")
+}
+
+fn wait_for_sleep_executor(id: &str) -> Result<u16> {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut candidate = None;
+    let mut consecutive = 0;
+    while Instant::now() < deadline {
+        let response = get(PORT_HTTP_A, &format!("/tasks/{id}"))?;
+        let status = json_string(&body_text(&response)?, "status")?;
+        let running_a = metric(PORT_HTTP_A, "kxed_task_running")?;
+        let running_b = metric(PORT_HTTP_B, "kxed_task_running")?;
+        let observed = match (status.as_str(), running_a, running_b) {
+            ("running", 1.0, 0.0) => Some(PORT_HTTP_A),
+            ("running", 0.0, 1.0) => Some(PORT_HTTP_B),
+            _ => None,
+        };
+        if observed == candidate && observed.is_some() {
+            consecutive += 1;
+        } else {
+            candidate = observed;
+            consecutive = 1;
+        }
+        // 跨多个采样窗口确认唯一长任务，排除瞬时 Cron 对 running 指标的干扰。
+        if consecutive >= 3 {
+            return candidate.ok_or_else(|| anyhow::anyhow!("sleep executor was not observed"));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    bail!("task {id} did not expose a stable execution process within 3s")
 }

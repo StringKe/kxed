@@ -1,7 +1,6 @@
 use super::compose::{compose_runtime, RuntimeComponents, RuntimeSettings};
 use super::config::DEFAULT_HTTP_MAX_IN_FLIGHT;
 use super::types::{ReceiverRejectMetrics, Runtime};
-use crate::map_reduce;
 use crate::plugin::AppState;
 use crate::protocol::http::MetricsRenderer;
 use crate::{
@@ -35,7 +34,6 @@ pub(crate) async fn boot_runtime(
             events,
             remote_task_rejects,
             connection_push_rejects,
-            map_reduce: map_reduce::MapReduceRuntime::new(Default::default()),
         },
         RuntimeSettings {
             plugin_state,

@@ -32,8 +32,7 @@ fn classify(error: &TaskSubmitError) -> AdmissionFailure {
         | TaskSubmitError::NoExecutor
         | TaskSubmitError::InvalidTrigger(_)
         | TaskSubmitError::InvalidOptions(_)
-        | TaskSubmitError::Serialization
-        | TaskSubmitError::StorageUnsupported => AdmissionFailure::Permanent,
+        | TaskSubmitError::Serialization => AdmissionFailure::Permanent,
     }
 }
 

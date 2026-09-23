@@ -13,6 +13,7 @@ use kxed::{App, ConfigLoader, RuntimeConfig};
 use std::time::Duration;
 
 pub(super) struct Measurement {
+    memory_immediate_per_second: f64,
     jobs: jobs::JobMeasurement,
     map_reduce: map_reduce::MapReduceMeasurement,
     metrics: metrics::Metrics,
@@ -20,7 +21,13 @@ pub(super) struct Measurement {
 }
 
 pub(super) async fn run() -> Result<Measurement, String> {
-    let runtime = runtime_config()?;
+    let memory_immediate_per_second = jobs::run_memory().await?;
+    let storage = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        storage.path().join("tasks.sqlite").display()
+    );
+    let runtime = runtime_config(&url)?;
     plugins::verify_config(runtime.repository())?;
     let running = App::new()
         .runtime_config(runtime)
@@ -36,12 +43,13 @@ pub(super) async fn run() -> Result<Measurement, String> {
     let service = running
         .state::<kxed::TaskService>()
         .ok_or_else(|| "TaskService missing from default assembly".to_string())?;
-    let measured = match tokio::time::timeout(Duration::from_secs(30), async {
+    let measured = match tokio::time::timeout(Duration::from_secs(120), async {
         let plugins = plugins::run(&running, http_addr).await?;
         let jobs = jobs::run(&service).await?;
-        let map_reduce = map_reduce::run().await?;
+        let map_reduce = map_reduce::run(&service).await?;
         let metrics = metrics::settled(http_addr, Duration::from_secs(2)).await?;
         Ok(Measurement {
+            memory_immediate_per_second,
             jobs,
             map_reduce,
             metrics,
@@ -51,7 +59,7 @@ pub(super) async fn run() -> Result<Measurement, String> {
     .await
     {
         Ok(result) => result,
-        Err(_) => Err("framework measurement exceeded 30s".into()),
+        Err(_) => Err("durable framework measurement exceeded 120s".into()),
     };
     let shutdown = running
         .shutdown()
@@ -65,7 +73,7 @@ pub(super) async fn run() -> Result<Measurement, String> {
     }
 }
 
-fn runtime_config() -> Result<RuntimeConfig, String> {
+fn runtime_config(storage_url: &str) -> Result<RuntimeConfig, String> {
     let repository = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
@@ -73,8 +81,9 @@ fn runtime_config() -> Result<RuntimeConfig, String> {
         .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.udp.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("tasks.concurrency", 16))
-        .and_then(|loader| loader.with_override("tasks.map.per_root_in_flight", 12))
+        .and_then(|loader| loader.with_override("tasks.map.per_root_in_flight", 8))
         .and_then(|loader| loader.with_override("tasks.results.items", 16_384))
+        .and_then(|loader| loader.with_override("tasks.storage.url", storage_url))
         .and_then(|loader| loader.with_override("auth.default_policy", "required"))
         .and_then(|loader| loader.with_override("auth.anonymous_paths", ["/session"]))
         .and_then(|loader| loader.with_override("auth.jwt.enabled", true))
@@ -100,22 +109,22 @@ fn runtime_config() -> Result<RuntimeConfig, String> {
 
 pub(super) fn print(measurement: &Measurement) {
     plugins::print(&measurement.plugins);
-    jobs::print(&measurement.jobs);
+    jobs::print(&measurement.jobs, measurement.memory_immediate_per_second);
     map_reduce::print(&measurement.map_reduce);
     println!(
-        "FRAMEWORK metrics delayed_admitted={} delayed_cancelled={} map_local={} map_remote={}",
-        measurement.metrics.delayed_admitted,
-        measurement.metrics.delayed_cancelled,
-        measurement.metrics.map_local,
-        measurement.metrics.map_remote,
+        "FRAMEWORK storage=sqlite-file synchronous=FULL metrics delayed_started={} cancel_requests={} local_routes={} remote_routes={}",
+        measurement.metrics.delayed_started,
+        measurement.metrics.cancel_requests,
+        measurement.metrics.local_routes,
+        measurement.metrics.remote_routes,
     );
     println!(
-        "FRAMEWORK CONTRACT immediate>=2e4/s delayed-admit/cancel>=1e3/s due<=250000us MapReduce>=2e2 partitions/s max-inflight=9..12 zero-local-serialization"
+        "FRAMEWORK CONTRACT memory-immediate>=2e4/s durable-immediate>=1e3/s delayed-admit/cancel>=1e3/s due<=250000us MapReduce>=2e2 partitions/s global-inflight=2..16 per-root<=8"
     );
 }
 
 pub(super) fn failures(measurement: &Measurement) -> Vec<String> {
-    let mut failures = jobs::failures(&measurement.jobs);
+    let mut failures = jobs::failures(&measurement.jobs, measurement.memory_immediate_per_second);
     failures.extend(map_reduce::failures(&measurement.map_reduce));
     failures.extend(metrics::failures(&measurement.metrics));
     failures

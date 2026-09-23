@@ -16,10 +16,17 @@ use std::time::Duration;
 
 mod cron;
 mod graph;
+mod linked;
+mod scheduling;
 
 struct FaultStore {
     inner: SqlTaskStore,
     lose_admission_reply: AtomicBool,
+    hold_admission_reply: AtomicBool,
+    admitted: std::sync::Mutex<Option<TaskId>>,
+    block_cancel: AtomicBool,
+    lose_cancel_reply: AtomicBool,
+    cancel_calls: AtomicUsize,
     block_finish: AtomicBool,
     finish_calls: AtomicUsize,
     lose_cron_registration_reply: AtomicBool,
@@ -27,6 +34,8 @@ struct FaultStore {
     lose_child_reply: AtomicBool,
     lose_map_checkpoint_reply: AtomicBool,
     corrupt_finish: AtomicBool,
+    claim_limit: AtomicUsize,
+    inspections: std::sync::Mutex<std::collections::HashMap<TaskId, usize>>,
 }
 
 impl FaultStore {
@@ -34,6 +43,11 @@ impl FaultStore {
         Arc::new(Self {
             inner,
             lose_admission_reply: AtomicBool::new(false),
+            hold_admission_reply: AtomicBool::new(false),
+            admitted: std::sync::Mutex::new(None),
+            block_cancel: AtomicBool::new(false),
+            lose_cancel_reply: AtomicBool::new(false),
+            cancel_calls: AtomicUsize::new(0),
             block_finish: AtomicBool::new(false),
             finish_calls: AtomicUsize::new(0),
             lose_cron_registration_reply: AtomicBool::new(false),
@@ -41,6 +55,8 @@ impl FaultStore {
             lose_child_reply: AtomicBool::new(false),
             lose_map_checkpoint_reply: AtomicBool::new(false),
             corrupt_finish: AtomicBool::new(false),
+            claim_limit: AtomicUsize::new(usize::MAX),
+            inspections: std::sync::Mutex::new(std::collections::HashMap::new()),
         })
     }
 }
@@ -49,6 +65,10 @@ impl TaskStore for FaultStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
         Box::pin(async move {
             let id = self.inner.admit(task).await?;
+            *self.admitted.lock().unwrap() = Some(id);
+            if self.hold_admission_reply.load(Ordering::Acquire) {
+                std::future::pending::<()>().await;
+            }
             if self.lose_admission_reply.swap(false, Ordering::AcqRel) {
                 return Err(TaskStoreError::CommitUnknown(id));
             }
@@ -60,9 +80,20 @@ impl TaskStore for FaultStore {
         self.inner.get(id)
     }
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
+        *self.inspections.lock().unwrap().entry(id).or_default() += 1;
         self.inner.inspect(id)
     }
-    fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+    fn observe_lease(
+        &self,
+        lease: TaskLease,
+    ) -> TaskFuture<'_, Result<Option<kxed_task::storage::TaskLeaseSnapshot>, TaskStoreError>> {
+        self.inner.observe_lease(lease)
+    }
+    fn claim(
+        &self,
+        mut request: TaskClaim,
+    ) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+        request.limit = request.limit.min(self.claim_limit.load(Ordering::Acquire));
         self.inner.claim(request)
     }
     fn renew(
@@ -105,7 +136,17 @@ impl TaskStore for FaultStore {
         result: Bytes,
         retention: Duration,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
-        self.inner.cancel(id, result, retention)
+        Box::pin(async move {
+            self.cancel_calls.fetch_add(1, Ordering::AcqRel);
+            if self.block_cancel.load(Ordering::Acquire) {
+                return Err(TaskStoreError::Unavailable);
+            }
+            let status = self.inner.cancel(id, result, retention).await?;
+            if self.lose_cancel_reply.swap(false, Ordering::AcqRel) {
+                return Err(TaskStoreError::CommitUnknown(id));
+            }
+            Ok(status)
+        })
     }
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         self.inner.release(lease)

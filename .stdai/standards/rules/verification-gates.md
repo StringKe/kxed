@@ -54,6 +54,8 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 部署变化跑 `deploy-verify` skill；性能或 Fabric 变化跑 `bench-gate` skill。
 
+Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库，设置 `KXED_TEST_TASK_DATABASE_URL` 后运行 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --lib --test storage_sql`。workspace 门禁默认只覆盖 SQLite。CI 的 `task-storage` job 执行这两种后端；缺少可用数据源时相应验证标 `UNKNOWN`。
+
 ## 证据词汇
 
 `PASS` 已测通过，`FAIL` 失败，`SKIP` 不适用，`UNKNOWN` 无法验证。部分失败分别报告，不混写全绿。

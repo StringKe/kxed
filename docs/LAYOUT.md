@@ -226,7 +226,7 @@ capabilities/task/src/
   lib.rs                   curated direct-package API
 ```
 
-mode 恰好是 `Normal`、`Map`、`MapReduce`，trigger family 恰好是 `Now`、`At`、`After`、`Cron`。一次性 public 类型是 `InstanceTrigger::{Now, At, After}`，Cron 使用独立 `CronSchedule` 和 `CronHandle`；所有路径仍进入同一 registry、admission、queue、result table、metrics 和 shutdown path。payload 在 admission 编码一次为 `Bytes`，以实际 encoded bytes 精确取得 permit；queue、timer、retry、child graph 和 handoff 只移动或 O(1) clone 同一 allocation。N=1 只省去 socket 与 Fabric frame。
+mode 恰好是 `Normal`、`Map`、`MapReduce`，trigger family 恰好是 `Now`、`At`、`After`、`Cron`。一次性 public 类型是 `InstanceTrigger::{Now, At, After}`，Cron 使用独立 `CronSchedule` 和 `CronHandle`。这些入口由同一 TaskService、registry、metrics 和 TaskPlugin lifecycle 管理。持久模式通过存储接纳和恢复，显式内存模式使用有界队列、timer 和 result ledger。payload 在 admission 编码一次为 `Bytes`，进程内 queue、timer、retry、child graph 和 handoff 只移动或 O(1) clone 同一 allocation。持久记录与执行信封保留相同业务编码，N=1 仍按同一声明解码执行。
 
 Map 只能产生 Normal child，等待全部 child terminal 后结束，不执行 reduce。MapReduce 复用相同 child flow，再按 ordinal 通过有界流执行 reduce。graph child 使用稳定 key 去重，payload、result、child count、graph bytes 和 reorder window 都有独立上限。
 
@@ -264,7 +264,6 @@ app/                       App builder、Running、startup 与 shutdown
 assembly/                  默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
 connection/                connection 创建、wire 校验、公开 ConnCtx 与 ConnectionSink 实现
 mailbox/                   业务 dispatch registry、handler slot 与 local/remote dispatch
-map_reduce/                Mapper、MapReduce 驱动、routing 与 runtime
 plugin/                    kxed-core Plugin SPI re-export
 protocol/                  HTTP、WebSocket、TCP、UDP codec 与 connection runtime
 runtime/                   RuntimeConfig、runtime kernel、admission 与 lifecycle owner

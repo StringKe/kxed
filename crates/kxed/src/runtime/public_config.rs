@@ -12,6 +12,7 @@ pub struct RuntimeConfig {
     repository: ConfigRepository,
     server: ServerBindings,
     task: TaskSettings,
+    task_storage: kxed_task::storage::SqlTaskStoreConfig,
     resident: ResidentSettings,
 }
 
@@ -20,6 +21,7 @@ pub(crate) struct RuntimeConfigParts {
     pub(crate) repository: ConfigRepository,
     pub(crate) server: ServerBindings,
     pub(crate) task: TaskSettings,
+    pub(crate) task_storage: kxed_task::storage::SqlTaskStoreConfig,
     pub(crate) resident: ResidentSettings,
 }
 
@@ -40,6 +42,7 @@ impl RuntimeConfig {
             repository,
             server,
             task: tasks.settings()?,
+            task_storage: tasks.storage(),
             resident: residents.settings()?,
         })
     }
@@ -52,6 +55,7 @@ impl RuntimeConfig {
             .with_override("server.http.bind", "127.0.0.1:0")?
             .with_override("server.tcp.bind", "127.0.0.1:0")?
             .with_override("server.udp.bind", "127.0.0.1:0")?
+            .with_override("tasks.storage.url", "sqlite::memory:")?
             .load()?;
         Self::from_repository(repository)
     }
@@ -66,6 +70,7 @@ impl RuntimeConfig {
             repository: self.repository,
             server: self.server,
             task: self.task,
+            task_storage: self.task_storage,
             resident: self.resident,
         }
     }

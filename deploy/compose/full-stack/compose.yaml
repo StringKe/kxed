@@ -38,6 +38,8 @@ services:
         target: /run/kxed-config/resources.toml
       - source: database_config
         target: /run/kxed-config/database.toml
+      - source: tasks_config
+        target: /run/kxed-config/tasks.toml
       - source: redis_config
         target: /run/kxed-config/redis.toml
       - source: session_config
@@ -116,8 +118,9 @@ services:
     stop_grace_period: 20s
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=16m
-      - /var/lib/postgresql/data:rw,nosuid,nodev,uid=70,gid=70,mode=0700,size=512m
       - /var/run/postgresql:rw,nosuid,nodev,uid=70,gid=70,mode=0770,size=16m
+    volumes:
+      - postgres:/var/lib/postgresql/data
     environment:
       POSTGRES_DB: kxed
       POSTGRES_USER: kxed
@@ -178,6 +181,8 @@ secrets:
     file: ./secrets/postgres_password
   database_config:
     file: ./secrets/database.toml
+  tasks_config:
+    file: ./secrets/tasks.toml
   redis_password:
     file: ./secrets/redis_password
   redis_config:
@@ -186,3 +191,6 @@ secrets:
     file: ./secrets/session.toml
   resources_config:
     file: ./secrets/resources.toml
+
+volumes:
+  postgres:

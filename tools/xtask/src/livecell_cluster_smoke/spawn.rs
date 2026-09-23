@@ -155,8 +155,9 @@ fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<
     let stderr = stdout.try_clone()?;
     let mut command = Command::new(binary);
     command
-        .current_dir(support::workspace_root())
+        .current_dir(log_path.parent().context("process log has no directory")?)
         .env_clear()
+        .env("KXED__TASKS__STORAGE__URL", "sqlite::memory:")
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr));
     for (key, val) in envs {

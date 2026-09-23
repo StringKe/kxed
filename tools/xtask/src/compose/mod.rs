@@ -1,4 +1,6 @@
 mod operations;
+pub(crate) mod secrets;
+mod storage;
 #[cfg(test)]
 mod tests;
 
@@ -52,6 +54,9 @@ fn validate_model(topology: &str, model: &Value, image: &str) -> Result<()> {
         let service = member(services, name, topology)?;
         validate_hardening(service, topology, name, false)?;
         validate_pinned_image(service, topology, name)?;
+        if name == "postgres" {
+            storage::database(topology, service)?;
+        }
     }
     Ok(())
 }
@@ -81,13 +86,13 @@ fn topology_contract(topology: &str) -> Result<TopologyContract> {
             vec![],
         ),
         "split" => (
-            vec!["public", "background"],
+            vec!["public", "background", "postgres"],
             vec![
                 ("public", ("true", "false", "false")),
                 ("background", ("false", "true", "true")),
             ],
             vec![],
-            vec![],
+            vec!["postgres"],
         ),
         "full-stack" => (
             vec!["app", "nginx", "postgres", "redis"],
@@ -155,6 +160,7 @@ fn validate_application(
         format!("{topology}/{name} has the wrong config directory"),
     )?;
     operations::validate(topology, name, service, env, topology == "split")?;
+    storage::application(topology, name, service, env)?;
     if topology != "full-stack" {
         expect_env(
             env,
@@ -177,6 +183,18 @@ fn validate_hardening(service: &Value, topology: &str, name: &str, nofile: bool)
     contract(
         drops.is_some_and(|items| items.len() == 1 && items[0].as_str() == Some("ALL")),
         format!("{topology}/{name} must drop every capability"),
+    )?;
+    let additions = service.get("cap_add");
+    let allowed = if name == "caddy" {
+        additions
+            .and_then(Value::as_array)
+            .is_some_and(|items| items.len() == 1 && items[0].as_str() == Some("NET_BIND_SERVICE"))
+    } else {
+        additions.is_none_or(|value| value.as_array().is_some_and(Vec::is_empty))
+    };
+    contract(
+        allowed,
+        format!("{topology}/{name} has invalid cap_add; only Caddy requires NET_BIND_SERVICE"),
     )?;
     let security = service.get("security_opt").and_then(Value::as_array);
     contract(

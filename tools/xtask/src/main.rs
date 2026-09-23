@@ -29,6 +29,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "code-shape" => code_shape::run(args),
         "gate" => gate::run(args),
         "compose-contract" => no_arguments(&command, args, compose::run),
+        "compose-secrets" => compose::secrets::run(&one_argument(&command, args)?),
         "package" => package::run(),
         "protocol-smoke" => protocol::run_cli(args),
         "default-process-smoke" => default_smoke::run(),
@@ -39,6 +40,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             let overlay = one_argument(&command, args)?;
             kustomize::run(&overlay)
         }
+        "k8s-runtime-prepare" => kustomize::fixtures::prepare(&one_argument(&command, args)?),
         "yaml-parse" => kustomize::parse_files(&args),
         "help" | "--help" | "-h" => {
             print_help();
@@ -69,6 +71,7 @@ fn print_help() {
            code-shape\n\
            gate [--from <step>] [--only <step>] [--list]\n\
            compose-contract\n\
+           compose-secrets <split|full-stack>\n\
            package\n\
            protocol-smoke [options]\n\
            default-process-smoke\n\
@@ -76,6 +79,7 @@ fn print_help() {
            task-cluster-smoke\n\
            ec2-env-contract\n\
            kustomize-contract <overlay>\n\
+           k8s-runtime-prepare <context>\n\
            yaml-parse <path>..."
     );
 }

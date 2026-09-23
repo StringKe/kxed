@@ -1,0 +1,114 @@
+use super::{resources, workload};
+use kxed::serde::{Deserialize, Serialize};
+use kxed::{App, ConfigLoader, RuntimeConfig, TaskService};
+use kxed_fabric::FabricHandle;
+use std::io::Write;
+use tokio::io::{AsyncBufReadExt, BufReader};
+
+pub const WARMUP: u64 = 32;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(crate = "kxed::serde")]
+pub enum Reply {
+    Ready { pid: u32, seed: String },
+    Cluster { live: usize, sessions: usize },
+    Sample(resources::Sample),
+    Measured(workload::Measurement),
+    Stopped,
+}
+
+pub async fn run() -> Result<(), String> {
+    let url = required("KXED_TASK_BENCH_DATABASE_URL")?;
+    let namespace = required("KXED_TASK_BENCH_NAMESPACE")?;
+    let gossip = required("KXED_TASK_BENCH_GOSSIP")?;
+    let nodes: usize = required("KXED_TASK_BENCH_N")?
+        .parse()
+        .map_err(|_| "invalid worker count")?;
+    let seed = std::env::var("KXED_TASK_BENCH_SEED").unwrap_or_default();
+    let repository = ConfigLoader::testing()
+        .with_override("fabric.cluster.bind", "127.0.0.1:0")
+        .and_then(|loader| loader.with_override("fabric.gossip.bind", gossip))
+        .and_then(|loader| loader.with_override("fabric.cluster_id", &namespace))
+        .and_then(|loader| {
+            loader.with_override(
+                "fabric.seeds",
+                if seed.is_empty() { vec![] } else { vec![seed] },
+            )
+        })
+        .and_then(|loader| loader.with_override("fabric.placement.quorum", nodes / 2 + 1))
+        .and_then(|loader| loader.with_override("server.public.enabled", false))
+        .and_then(|loader| loader.with_override("server.http.bind", "127.0.0.1:0"))
+        .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
+        .and_then(|loader| loader.with_override("server.udp.bind", "127.0.0.1:0"))
+        .and_then(|loader| loader.with_override("tasks.concurrency", 8))
+        .and_then(|loader| loader.with_override("tasks.map.per_root_in_flight", 8))
+        .and_then(|loader| loader.with_override("tasks.storage.url", url))
+        .and_then(|loader| loader.with_override("tasks.storage.namespace", namespace))
+        .and_then(ConfigLoader::load)
+        .map_err(|error| error.to_string())?;
+    let running = App::new()
+        .runtime_config(
+            RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())?,
+        )
+        .start()
+        .await
+        .map_err(|error| error.to_string())?;
+    let service = running
+        .state::<TaskService>()
+        .ok_or("App omitted TaskService")?;
+    let fabric = running
+        .state::<FabricHandle>()
+        .ok_or("App omitted FabricHandle")?;
+    let seed = fabric
+        .gossip_advertise()
+        .ok_or("App omitted gossip address")?
+        .to_string();
+    let result = async {
+        send(&Reply::Ready {
+            pid: std::process::id(),
+            seed,
+        })?;
+        serve(&service, &fabric).await
+    }
+    .await;
+    let shutdown = running
+        .shutdown()
+        .await
+        .map_err(|error| format!("App shutdown: {error}"));
+    match (result, shutdown) {
+        (Ok(()), Ok(())) => send(&Reply::Stopped),
+        (Err(left), Err(right)) => Err(format!("{left}; {right}")),
+        (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+    }
+}
+
+async fn serve(service: &TaskService, fabric: &FabricHandle) -> Result<(), String> {
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    while let Some(command) = lines.next_line().await.map_err(|error| error.to_string())? {
+        let reply = match command.as_str() {
+            "cluster" => Reply::Cluster {
+                live: fabric.live_nodes().len(),
+                sessions: fabric.session_count(),
+            },
+            "sample" => Reply::Sample(resources::settled(service).await?),
+            "warmup" => Reply::Measured(workload::normal(service, WARMUP).await?),
+            "normal" => Reply::Measured(workload::normal(service, workload::PARTITIONS).await?),
+            "map_reduce" => Reply::Measured(workload::graph(service).await?),
+            "stop" => return Ok(()),
+            _ => return Err("unknown Task benchmark command".into()),
+        };
+        send(&reply)?;
+    }
+    Err("Task benchmark controller disconnected".into())
+}
+
+fn send(reply: &Reply) -> Result<(), String> {
+    let mut stdout = std::io::stdout().lock();
+    kxed::serde_json::to_writer(&mut stdout, reply).map_err(|error| error.to_string())?;
+    writeln!(stdout).map_err(|error| error.to_string())?;
+    stdout.flush().map_err(|error| error.to_string())
+}
+
+fn required(name: &str) -> Result<String, String> {
+    std::env::var(name).map_err(|_| format!("{name} is required"))
+}

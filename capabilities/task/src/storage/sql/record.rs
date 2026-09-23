@@ -166,7 +166,7 @@ pub(super) fn code(status: TaskStatus) -> i64 {
     }
 }
 
-fn status(code: i64) -> Result<TaskStatus, TaskStoreError> {
+pub(super) fn status(code: i64) -> Result<TaskStatus, TaskStoreError> {
     match code {
         0 => Ok(TaskStatus::Scheduled),
         1 => Ok(TaskStatus::Queued),

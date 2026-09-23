@@ -1,8 +1,45 @@
 use super::TaskStoreError;
 use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend};
 
-pub(super) async fn migrate(database: &DatabaseConnection) -> Result<(), TaskStoreError> {
+mod catalog;
+
+pub(super) async fn initialize(database: &DatabaseConnection) -> Result<(), TaskStoreError> {
     let backend = super::backend(database)?;
+    if catalog::complete(database).await? {
+        return Ok(());
+    }
+    if backend == DbBackend::Postgres {
+        let transaction = super::transaction::begin(database).await?;
+        // PostgreSQL 的 IF NOT EXISTS 不排除并发首次创建时的系统目录冲突。
+        transaction
+            .execute_unprepared("SELECT pg_advisory_xact_lock(1803052388, 1952543595)")
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?;
+        if !catalog::complete(&transaction).await? {
+            migrate_all(&transaction).await?;
+        }
+        transaction
+            .commit()
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)
+    } else {
+        migrate_all(database).await
+    }
+}
+
+async fn migrate_all(database: &impl ConnectionTrait) -> Result<(), TaskStoreError> {
+    migrate(database).await?;
+    super::cron::schema::migrate(database).await?;
+    super::graph::schema::migrate(database).await?;
+    if catalog::complete(database).await? {
+        Ok(())
+    } else {
+        Err(TaskStoreError::CorruptRecord)
+    }
+}
+
+async fn migrate(database: &impl ConnectionTrait) -> Result<(), TaskStoreError> {
+    let backend = database.get_database_backend();
     let binary = match backend {
         DbBackend::Postgres => "BYTEA",
         DbBackend::MySql => "LONGBLOB",

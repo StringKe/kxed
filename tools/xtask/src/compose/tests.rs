@@ -10,11 +10,13 @@ fn hardened(image: &str) -> Value {
         "cap_drop": ["ALL"],
         "security_opt": ["no-new-privileges:true"],
         "ulimits": {"nofile": {"soft": 65536, "hard": 65536}},
+        "volumes": [{"type": "volume", "source": "tasks", "target": "/var/lib/kxed"}],
         "environment": {
             "KXED_ENV": "production",
             "KXED__SESSION__COOKIE__SECURE": "false",
             "KXED__SERVER__PUBLIC__ENABLED": "true",
             "KXED__TASKS__EXECUTION__ENABLED": "true",
+            "KXED__TASKS__STORAGE__URL": "sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc",
             "KXED__TASKS__SCHEDULING__ENABLED": "true"
         }
     })
@@ -24,6 +26,43 @@ fn hardened(image: &str) -> Value {
 fn accepts_normalized_n1_model() {
     let model = json!({"services": {"app": hardened("application:test")}});
     validate_model("n1", &model, "application:test").unwrap();
+}
+
+#[test]
+fn only_caddy_requires_the_net_bind_service_capability() {
+    let mut caddy = hardened(&format!("caddy@sha256:{}", "a".repeat(64)));
+    let app = hardened("application:test");
+    caddy["cap_add"] = json!(["NET_BIND_SERVICE"]);
+    let mut model = json!({"services": {"app": app, "caddy": caddy}});
+    validate_model("caddy", &model, "application:test").unwrap();
+    for additions in [
+        json!([]),
+        json!(["SYS_ADMIN"]),
+        json!(["NET_BIND_SERVICE", "SYS_ADMIN"]),
+        json!("NET_BIND_SERVICE"),
+    ] {
+        model["services"]["caddy"]["cap_add"] = additions;
+        let error = validate_model("caddy", &model, "application:test").unwrap_err();
+        assert!(error.to_string().contains("cap_add"), "{error}");
+    }
+    model["services"]["caddy"]
+        .as_object_mut()
+        .unwrap()
+        .remove("cap_add");
+    let error = validate_model("caddy", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("cap_add"), "{error}");
+}
+
+#[test]
+fn application_cannot_add_capabilities_after_dropping_all() {
+    let mut model = json!({"services": {"app": hardened("application:test")}});
+    model["services"]["app"]["cap_add"] = json!([]);
+    validate_model("n1", &model, "application:test").unwrap();
+    for additions in [json!(["NET_BIND_SERVICE"]), json!(["ALL"]), json!(null)] {
+        model["services"]["app"]["cap_add"] = additions;
+        let error = validate_model("n1", &model, "application:test").unwrap_err();
+        assert!(error.to_string().contains("cap_add"), "{error}");
+    }
 }
 
 #[test]
@@ -59,6 +98,7 @@ fn rejects_an_unexpected_service() {
 fn split_member(public: bool) -> Value {
     let mut service = hardened("application:test");
     let environment = service["environment"].as_object_mut().expect("object");
+    environment.remove("KXED__TASKS__STORAGE__URL");
     environment.insert(
         "KXED__SERVER__PUBLIC__ENABLED".into(),
         json!(public.to_string()),
@@ -84,8 +124,11 @@ fn split_member(public: bool) -> Value {
         "KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER".into(),
         json!("false"),
     );
-    service["secrets"] =
-        json!([{"source": "fabric_config", "target": "/run/kxed-config/fabric.toml"}]);
+    service["secrets"] = json!([
+        {"source": "fabric_config", "target": "/run/kxed-config/fabric.toml"},
+        {"source": "tasks_config", "target": "/run/kxed-config/tasks.toml"}
+    ]);
+    service["depends_on"] = json!({"postgres": {"condition": "service_healthy"}});
     service["healthcheck"] = json!({
         "test": ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9090/readyz"]
     });
@@ -94,7 +137,16 @@ fn split_member(public: bool) -> Value {
 }
 
 fn split_model() -> Value {
-    json!({"services": {"public": split_member(true), "background": split_member(false)}})
+    let mut postgres = hardened(
+        "postgres:17@sha256:ef257d85f76e48da1c64832459b59fcaba1a4dac97bf5d7450c77753542eee94",
+    );
+    postgres["volumes"] =
+        json!([{"type": "volume", "source": "postgres", "target": "/var/lib/postgresql/data"}]);
+    json!({"services": {
+        "public": split_member(true),
+        "background": split_member(false),
+        "postgres": postgres
+    }})
 }
 
 #[test]
@@ -175,4 +227,26 @@ fn rejects_a_process_local_scope_that_is_not_a_boolean_decision() {
 fn does_not_require_a_process_local_scope_on_a_single_process_topology() {
     let model = json!({"services": {"app": hardened("application:test")}});
     validate_model("n1", &model, "application:test").unwrap();
+}
+
+#[test]
+fn rejects_task_storage_lost_with_a_container() {
+    let mut app = hardened("application:test");
+    app["volumes"] = json!([]);
+    let error =
+        validate_model("n1", &json!({"services": {"app": app}}), "application:test").unwrap_err();
+    assert!(error.to_string().contains("persist"));
+    let mut model = split_model();
+    model["services"]["postgres"]["volumes"] = json!([]);
+    let error = validate_model("split", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("persist"));
+}
+
+#[test]
+fn rejects_overriding_shared_task_storage_with_process_local_data() {
+    let mut model = split_model();
+    model["services"]["public"]["environment"]["KXED__TASKS__STORAGE__URL"] =
+        json!("sqlite::memory:");
+    let error = validate_model("split", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("shared Task storage"));
 }

@@ -22,6 +22,8 @@ impl Plugin for ReservedPathThief {
 
 fn management_runtime_config() -> RuntimeConfig {
     let repository = ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .unwrap()
         .with_override("fabric.gossip.bind", "127.0.0.1:0")

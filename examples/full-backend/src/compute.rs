@@ -173,9 +173,13 @@ pub(super) async fn compute_report(
     .submit(&service, map_options)
     .await
     .map_err(|error| AppErr::message(error.to_string()))?;
-    map.result()
+    let mapped = map
+        .result()
         .await
         .map_err(|error| AppErr::message(error.to_string()))?;
+    if !matches!(mapped.as_ref(), TaskOutcome::Succeeded(_)) {
+        return Err(AppErr::message(format!("map failed: {mapped:?}")));
+    }
     let reduced = ComputeJob { text: message.text }
         .submit(&service, reduce_options)
         .await

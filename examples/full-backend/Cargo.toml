@@ -20,4 +20,5 @@ kxed = { path = "../../crates/kxed", features = [
     "security",
     "session-memory",
     "session-redis",
+    "task-mysql",
 ] }

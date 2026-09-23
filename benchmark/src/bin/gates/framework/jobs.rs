@@ -1,12 +1,14 @@
+use futures_util::{stream, StreamExt, TryStreamExt};
 use kxed::prelude::*;
-use kxed::{task, CancelOutcome, TaskSubmitError};
+use kxed::{task, CancelOutcome, TaskSettings, TaskSpec, TaskSubmitError};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const IMMEDIATE_TASKS: u64 = 8_192;
 const DELAYED_TASKS: u64 = 512;
 const DUE_TOKEN: u64 = 0x6b78_6564;
-const IMMEDIATE_FLOOR: f64 = 20_000.0;
+const MEMORY_IMMEDIATE_FLOOR: f64 = 20_000.0;
+const DURABLE_IMMEDIATE_FLOOR: f64 = 1_000.0;
 const DELAYED_FLOOR: f64 = 1_000.0;
 const DUE_LIMIT_US: f64 = 250_000.0;
 
@@ -67,24 +69,10 @@ pub(super) struct JobMeasurement {
 }
 
 pub(super) async fn run(service: &TaskService) -> Result<JobMeasurement, String> {
-    reset();
+    DELAYED_COMPLETED.store(0, Ordering::Release);
+    DELAYED_SUM.store(0, Ordering::Release);
+    let immediate_per_second = immediate(service).await?;
     let options = TaskOptions::new(64).map_err(|error| error.to_string())?;
-    let immediate_started = Instant::now();
-    for sequence in 0..IMMEDIATE_TASKS {
-        submit_immediate(service, ImmediateBench { sequence }, options.clone()).await?;
-    }
-    wait_for(
-        &IMMEDIATE_COMPLETED,
-        IMMEDIATE_TASKS,
-        Duration::from_secs(3),
-    )
-    .await?;
-    let immediate_elapsed = immediate_started.elapsed();
-    let expected_sum = IMMEDIATE_TASKS * (IMMEDIATE_TASKS - 1) / 2;
-    if IMMEDIATE_SUM.load(Ordering::Acquire) != expected_sum {
-        return Err("immediate Task completion checksum differed".into());
-    }
-
     let schedule_started = Instant::now();
     let mut scheduled = Vec::with_capacity(DELAYED_TASKS as usize);
     for token in 0..DELAYED_TASKS {
@@ -114,20 +102,61 @@ pub(super) async fn run(service: &TaskService) -> Result<JobMeasurement, String>
     }
 
     let due_started = Instant::now();
-    DelayedBench { token: DUE_TOKEN }
+    let due = DelayedBench { token: DUE_TOKEN }
         .submit_after(service, Duration::from_millis(10), options)
         .await
         .map_err(|error| format!("due Task admission: {error}"))?;
+    assert_succeeded(&due).await?;
     wait_for(&DELAYED_COMPLETED, 1, Duration::from_secs(2)).await?;
     if DELAYED_SUM.load(Ordering::Acquire) != DUE_TOKEN {
         return Err("cancelled delayed Task executed".into());
     }
     Ok(JobMeasurement {
-        immediate_per_second: rate(IMMEDIATE_TASKS, immediate_elapsed),
+        immediate_per_second,
         delayed_admit_per_second: rate(DELAYED_TASKS, schedule_elapsed),
         delayed_cancel_per_second: rate(DELAYED_TASKS, cancel_elapsed),
         due_latency_us: due_started.elapsed().as_secs_f64() * 1e6,
     })
+}
+
+pub(super) async fn run_memory() -> Result<f64, String> {
+    let mut settings = TaskSettings::default();
+    settings.running_concurrency = 16;
+    settings.graph_per_root_in_flight = 8;
+    settings.result_items = 16_384;
+    let service = TaskService::new(settings).map_err(|error| error.to_string())?;
+    let measured = tokio::time::timeout(Duration::from_secs(120), immediate(&service))
+        .await
+        .unwrap_or_else(|_| Err("memory Task measurement exceeded 120s".into()));
+    let shutdown = service
+        .shutdown()
+        .await
+        .map_err(|error| format!("memory Task shutdown: {error}"));
+    match (measured, shutdown) {
+        (Ok(measurement), Ok(())) => Ok(measurement),
+        (Err(measurement), Err(shutdown)) => Err(format!("{measurement}; {shutdown}")),
+        (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+    }
+}
+
+async fn immediate(service: &TaskService) -> Result<f64, String> {
+    IMMEDIATE_COMPLETED.store(0, Ordering::Release);
+    IMMEDIATE_SUM.store(0, Ordering::Release);
+    let options = TaskOptions::new(64).map_err(|error| error.to_string())?;
+    let started = Instant::now();
+    stream::iter(0..IMMEDIATE_TASKS)
+        .map(|sequence| submit_immediate(service, ImmediateBench { sequence }, options.clone()))
+        .buffer_unordered(32)
+        .try_collect::<Vec<_>>()
+        .await?;
+    let elapsed = started.elapsed();
+    let expected_sum = IMMEDIATE_TASKS * (IMMEDIATE_TASKS - 1) / 2;
+    if IMMEDIATE_COMPLETED.load(Ordering::Acquire) != IMMEDIATE_TASKS
+        || IMMEDIATE_SUM.load(Ordering::Acquire) != expected_sum
+    {
+        return Err("immediate Task completion count or checksum differed".into());
+    }
+    Ok(rate(IMMEDIATE_TASKS, elapsed))
 }
 
 async fn submit_immediate(
@@ -137,10 +166,7 @@ async fn submit_immediate(
 ) -> Result<(), String> {
     match task.submit(service, options).await {
         Ok(handle) => {
-            handle
-                .result()
-                .await
-                .map_err(|error| format!("immediate Task result: {error}"))?;
+            assert_succeeded(&handle).await?;
             Ok(())
         }
         Err(TaskSubmitError::AdmissionTimeout) => {
@@ -148,6 +174,19 @@ async fn submit_immediate(
             Err("immediate Task admission timed out".into())
         }
         Err(error) => Err(format!("immediate Task submit: {error}")),
+    }
+}
+
+async fn assert_succeeded<T: TaskSpec<Output = (), Error = String>>(
+    handle: &TaskHandle<T>,
+) -> Result<(), String> {
+    let outcome = handle
+        .result()
+        .await
+        .map_err(|error| format!("Task result: {error}"))?;
+    match outcome.as_ref() {
+        TaskOutcome::Succeeded(()) => Ok(()),
+        other => Err(format!("Task result was not successful: {other:?}")),
     }
 }
 
@@ -165,16 +204,10 @@ fn rate(count: u64, elapsed: Duration) -> f64 {
     count as f64 / elapsed.as_secs_f64()
 }
 
-fn reset() {
-    IMMEDIATE_COMPLETED.store(0, Ordering::Release);
-    IMMEDIATE_SUM.store(0, Ordering::Release);
-    DELAYED_COMPLETED.store(0, Ordering::Release);
-    DELAYED_SUM.store(0, Ordering::Release);
-}
-
-pub(super) fn print(measurement: &JobMeasurement) {
+pub(super) fn print(measurement: &JobMeasurement, memory_per_second: f64) {
+    println!("F1 storage=memory immediate_tasks={IMMEDIATE_TASKS} rate={memory_per_second:.3e}/s");
     println!(
-        "F1 immediate_tasks={} rate={:.3e}/s",
+        "F1d storage=sqlite-file synchronous=FULL immediate_tasks={} rate={:.3e}/s",
         IMMEDIATE_TASKS, measurement.immediate_per_second
     );
     println!(
@@ -186,11 +219,18 @@ pub(super) fn print(measurement: &JobMeasurement) {
     );
 }
 
-pub(super) fn failures(measurement: &JobMeasurement) -> Vec<String> {
+pub(super) fn failures(measurement: &JobMeasurement, memory_per_second: f64) -> Vec<String> {
     let mut failures = Vec::new();
-    if measurement.immediate_per_second < IMMEDIATE_FLOOR {
+    if !memory_per_second.is_finite() || memory_per_second < MEMORY_IMMEDIATE_FLOOR {
         failures.push(format!(
-            "immediate Task {:.0}/s < {IMMEDIATE_FLOOR}",
+            "memory immediate Task {memory_per_second:.0}/s < {MEMORY_IMMEDIATE_FLOOR}"
+        ));
+    }
+    if !measurement.immediate_per_second.is_finite()
+        || measurement.immediate_per_second < DURABLE_IMMEDIATE_FLOOR
+    {
+        failures.push(format!(
+            "durable immediate Task {:.0}/s < {DURABLE_IMMEDIATE_FLOOR}",
             measurement.immediate_per_second
         ));
     }
@@ -213,4 +253,13 @@ pub(super) fn failures(measurement: &JobMeasurement) -> Vec<String> {
         ));
     }
     failures
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    async fn memory_profile_completes_the_shared_workload() {
+        let rate = super::run_memory().await.unwrap();
+        assert!(rate.is_finite() && rate > 0.0);
+    }
 }

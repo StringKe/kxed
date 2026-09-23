@@ -101,8 +101,6 @@ fn lookup_error(error: CronLookupError) -> AppErr {
     }
 }
 
-/// 跨进程取消没有拿到全部成员的确认时返回 503：此时旧计划可能还在别的进程上，
-/// 报成功等于让调用方相信一条仍会触发的计划已经消失。
 fn control_error(error: CronControlError) -> AppErr {
     match error {
         CronControlError::Storage(error) => super::tasks_api::storage_error(error),

@@ -6,8 +6,44 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
+      - series: 'kxed_task_storage_errors_total{job="kxed",instance="background-1",operation="claim"}'
+        values: '0+1x5 5+0x6'
+      - series: 'kxed_task_storage_errors_total{job="kxed",instance="background-1",operation="renew"}'
+        values: '0+2x5 10+0x6'
+      - series: 'kxed_task_storage_errors_total{job="kxed",instance="background-2",operation="claim"}'
+        values: '0 0 0 1+0x8'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KxedTaskStorageFailing
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: KxedTaskStorageFailing
+        exp_alerts:
+          - exp_labels:
+              instance: background-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed Task storage operations are failing
+              description: Task storage errors have remained in the two-minute window for three minutes. Inspect database availability, transaction timeouts, and the operation label. Cron and task recovery depend on this storage. Query existing TaskIds before resubmitting uncertain work.
+      - eval_time: 8m
+        alertname: KxedTaskStorageFailing
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
       - series: 'kxed_event_panic_total{job="kxed",instance="public-1"}'
         values: '0 0 0 0 0 1 1'
+      - series: 'kxed_task_panic_total{job="kxed",instance="normal-1",stage="normal"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_task_panic_total{job="kxed",instance="normal-1",stage="map"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_task_panic_total{job="kxed",instance="map-1",stage="map"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_task_panic_total{job="kxed",instance="reduce-1",stage="reduce"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_task_panic_total{job="kxed",instance="healthy-1",stage="normal"}'
+        values: '0+0x6'
     alert_rule_test:
       - eval_time: 6m
         alertname: KxedRuntimePanic
@@ -18,7 +54,28 @@ tests:
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: An Event handler, a protocol handler, or a Resident deactivate callback panicked in the last five minutes. The panic was isolated, but the associated business operation did not complete normally.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+          - exp_labels:
+              instance: normal-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+          - exp_labels:
+              instance: map-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+          - exp_labels:
+              instance: reduce-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
 
   - interval: 1m
     input_series:
@@ -201,4 +258,4 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed placement view has been degraded for two minutes (quorum)
-              description: 'Every Resident call on this process returns Unavailable and its HRW Cron schedules stop creating occurrences. reason=quorum means fewer members publish this projection digest than fabric.placement.quorum requires, so inspect gossip convergence, fabric.psk agreement, and the replica count behind the quorum. reason=empty means no live member advertises both resident hosting and tasks.execution. reason=over_limit means the cluster exceeded the 32 node ceiling.'
+              description: 'Every Resident call on this process returns Unavailable and its in-memory HRW Cron schedules stop creating occurrences. Persistent Cron uses database coordination and does not depend on this placement view. reason=quorum means fewer members publish this projection digest than fabric.placement.quorum requires, so inspect gossip convergence, fabric.psk agreement, and the replica count behind the quorum. reason=empty means no live member advertises both resident hosting and tasks.execution. reason=over_limit means the cluster exceeded the 32 node ceiling.'

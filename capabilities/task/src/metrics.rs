@@ -2,16 +2,18 @@ use crate::{TaskMode, TaskOrigin, TaskStatus, TaskSubmitError};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod cron;
+mod panics;
 mod render;
 mod storage;
 pub(crate) use cron::{CronCancelResult, CronControlMetrics, CronFenceOutcome};
+pub(crate) use panics::PanicStage;
 pub(crate) use storage::StorageOperation;
 
 #[derive(Default)]
 pub(crate) struct TaskMetrics {
     started: [AtomicU64; 12],
     terminal: [AtomicU64; 15],
-    reject: [AtomicU64; 12],
+    reject: [AtomicU64; 11],
     attempt: [AtomicU64; 6],
     ignored: [AtomicU64; 3],
     route: [AtomicU64; 2],
@@ -25,6 +27,7 @@ pub(crate) struct TaskMetrics {
     cron_control: CronControlMetrics,
     duration_nanos: AtomicU64,
     storage: storage::StorageMetrics,
+    panics: panics::PanicMetrics,
 }
 
 /// cron occurrence 的四种真实结局，与 render.rs 的 `OCCURRENCES` 顺序一一对应。

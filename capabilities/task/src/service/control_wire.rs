@@ -147,10 +147,17 @@ impl TaskService {
             Target::Mismatch(mismatch) => return TaskCancelReply::Mismatch(mismatch),
         };
         if let CancelOutcome::TooLate { status } = self.inner.runtime.cancel(&entry) {
+            self.inner.runtime.metrics.record_cancel(true);
             return TaskCancelReply::TooLate(status);
         }
         match tokio::time::timeout(wait, await_terminal(&entry)).await {
-            Ok(reply) => reply,
+            Ok(reply) => {
+                self.inner
+                    .runtime
+                    .metrics
+                    .record_cancel(matches!(reply, TaskCancelReply::TooLate(_)));
+                reply
+            }
             Err(_) => TaskCancelReply::Timeout,
         }
     }

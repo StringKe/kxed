@@ -1,3 +1,4 @@
+pub(crate) mod fixtures;
 mod hardening;
 mod helpers;
 mod operations;

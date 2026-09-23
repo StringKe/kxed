@@ -44,8 +44,6 @@ pub enum TaskSubmitError {
     Serialization,
     #[error("{0}")]
     Storage(crate::storage::TaskStoreError),
-    #[error("Task storage does not support this operation")]
-    StorageUnsupported,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]

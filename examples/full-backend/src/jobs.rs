@@ -100,10 +100,5 @@ pub(super) async fn dispatch_report(
 }
 
 fn task_error(error: kxed::TaskSubmitError) -> AppErr {
-    let status = if error == kxed::TaskSubmitError::StorageUnsupported {
-        StatusCode::NOT_IMPLEMENTED
-    } else {
-        StatusCode::SERVICE_UNAVAILABLE
-    };
-    AppErr::new(status, error.to_string())
+    AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
 }

@@ -5,7 +5,7 @@ use kxed_task::{
     MapReport, NormalTask, RetryPolicy, TaskContext, TaskFailure, TaskFuture, TaskMode,
     TaskOptions, TaskOptionsError, TaskOutcome, TaskRegistrationError, TaskService,
     TaskServiceError, TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
-    AFFINITY_ENVELOPE_OVERHEAD, MAX_REMOTE_ENCODED_BYTES,
+    MAX_REMOTE_ENCODED_BYTES, REQUEST_ENVELOPE_OVERHEAD,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::Ordering;
@@ -256,7 +256,7 @@ spec!(
     "test.envelope-input",
     1,
     TaskMode::Normal,
-    MAX_REMOTE_ENCODED_BYTES - AFFINITY_ENVELOPE_OVERHEAD + 1,
+    MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD + 1,
     128
 );
 

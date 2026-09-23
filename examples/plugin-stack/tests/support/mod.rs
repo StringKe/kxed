@@ -11,6 +11,8 @@ pub fn repository(environment: &str, ephemeral: bool) -> ConfigRepository {
         return loader.load().unwrap();
     }
     loader
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("server.http.bind", "127.0.0.1:0")
         .unwrap()
         .with_override("server.tcp.bind", "127.0.0.1:0")

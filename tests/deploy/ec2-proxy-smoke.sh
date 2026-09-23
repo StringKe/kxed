@@ -18,7 +18,7 @@ require_command() {
 remove_container() {
   local container="$1"
   if [[ -n "$container" ]] && docker container inspect "$container" >/dev/null 2>&1; then
-    docker container rm --force "$container" >/dev/null
+    docker container rm --force --volumes "$container" >/dev/null
   fi
 }
 
@@ -60,9 +60,30 @@ wait_for_proxy() {
   exit 1
 }
 
+wait_for_application() {
+  for ((attempt = 1; attempt <= 40; attempt += 1)); do
+    if docker exec "$app_container" curl --fail --silent http://127.0.0.1:8080/readyz >/dev/null 2>&1; then
+      return
+    fi
+    if [[ "$(docker container inspect --format '{{.State.Running}}' "$app_container")" != "true" ]]; then
+      break
+    fi
+    sleep 0.25
+  done
+  docker logs "$app_container" >&2
+  echo "FAIL: proxied application did not become ready" >&2
+  exit 1
+}
+
 stop_topology() {
-  docker stop --time 10 "$proxy_container" >/dev/null
+  docker stop --time 20 "$proxy_container" >/dev/null
   docker stop --time 20 "$app_container" >/dev/null
+  proxy_exit="$(docker container inspect --format '{{.State.ExitCode}}' "$proxy_container")"
+  if [[ "$proxy_exit" != "0" ]]; then
+    docker logs "$proxy_container" >&2
+    echo "FAIL: proxy returned exit code $proxy_exit on shutdown" >&2
+    exit 1
+  fi
   app_exit="$(docker container inspect --format '{{.State.ExitCode}}' "$app_container")"
   if [[ "$app_exit" != "0" ]]; then
     docker logs "$app_container" >&2
@@ -90,14 +111,18 @@ run_nginx() {
   proxy_container="kxed-ec2-nginx-proxy-$$"
   docker run --detach \
     --name "$app_container" \
-    --env-file deploy/ec2/kxed-nginx.env \
+    --env-file deploy/ec2/kxed-n1-nginx.env \
     --read-only \
+    --volume /var/lib/kxed \
+    --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
+    --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
     --publish 127.0.0.1::9443/tcp \
     --publish 127.0.0.1::9444/udp \
     "$image" >/dev/null
+  wait_for_application
   docker run --detach \
     --name "$proxy_container" \
     --network "container:$app_container" \
@@ -114,14 +139,18 @@ run_caddy() {
   proxy_container="kxed-ec2-caddy-proxy-$$"
   docker run --detach \
     --name "$app_container" \
-    --env-file deploy/ec2/kxed-caddy.env \
+    --env-file deploy/ec2/kxed-n1-caddy.env \
     --read-only \
+    --volume /var/lib/kxed \
+    --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
+    --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
     --publish 127.0.0.1::9443/tcp \
     --publish 127.0.0.1::9444/udp \
     "$image" >/dev/null
+  wait_for_application
   docker run --detach \
     --name "$proxy_container" \
     --network "container:$app_container" \

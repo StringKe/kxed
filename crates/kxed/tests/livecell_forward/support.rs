@@ -100,6 +100,8 @@ pub(crate) async fn post_message(addr: SocketAddr, body: &str) -> Response {
 
 pub(crate) fn config_with(overrides: &[(&str, serde_json::Value)]) -> RuntimeConfig {
     let mut loader = kxed::ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .unwrap()
         .with_override("fabric.gossip.bind", "127.0.0.1:0")

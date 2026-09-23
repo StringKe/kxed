@@ -11,6 +11,8 @@ readme = "README.md"
 [features]
 default = []
 testing = ["kxed-core/testing"]
+task-postgres = ["kxed-task/storage-postgres"]
+task-mysql = ["kxed-task/storage-mysql"]
 auth = ["dep:kxed-plugin-auth"]
 authz = ["auth", "dep:kxed-plugin-authz", "kxed-plugin-livecell?/authz"]
 cache = ["dep:kxed-plugin-cache"]
@@ -25,8 +27,8 @@ redis-unix-sockets = ["redis", "kxed-plugin-redis/unix-sockets"]
 security = ["dep:kxed-plugin-security", "kxed-plugin-livecell?/security"]
 session-memory = ["dep:kxed-plugin-session", "kxed-plugin-session/memory-store"]
 session-redis = ["redis", "dep:kxed-plugin-session", "kxed-plugin-session/redis"]
-seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres"]
-seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql"]
+seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres", "task-postgres"]
+seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "task-mysql"]
 seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite"]
 
 [dependencies]
@@ -41,7 +43,7 @@ kxed-fabric = { version = "0.1.0", path = "../fabric" }
 kxed-macros = { version = "0.1.0", path = "../macros" }
 kxed-presence = { version = "0.1.0", path = "../../capabilities/presence" }
 kxed-resident = { version = "0.1.0", path = "../../capabilities/resident" }
-kxed-task = { version = "0.1.0", path = "../../capabilities/task" }
+kxed-task = { version = "0.1.0", path = "../../capabilities/task", features = ["storage-sqlite"] }
 kxed-plugin-cache = { version = "0.1.0", path = "../../plugins/cache", optional = true }
 kxed-plugin-auth = { version = "0.1.0", path = "../../plugins/auth", optional = true }
 kxed-plugin-authz = { version = "0.1.0", path = "../../plugins/authz", optional = true }

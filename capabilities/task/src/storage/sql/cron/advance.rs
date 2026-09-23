@@ -2,7 +2,7 @@ use super::{CronAdvance, SqlTaskStore, TaskStoreError, FORMAT, OCCURRENCES, SCHE
 use crate::storage::cron::retention_millis;
 use crate::CronScheduleId;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DatabaseTransaction, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseTransaction};
 use std::time::Duration;
 
 impl SqlTaskStore {
@@ -11,11 +11,7 @@ impl SqlTaskStore {
         advance: CronAdvance,
     ) -> Result<bool, TaskStoreError> {
         advance.validate()?;
-        let transaction = self
-            .database
-            .begin()
-            .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+        let transaction = self.begin_transaction().await?;
         let result = self.advance_cron_transaction(&transaction, &advance).await;
         match result {
             Ok(true) => {

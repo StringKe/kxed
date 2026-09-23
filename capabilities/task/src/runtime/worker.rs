@@ -1,7 +1,7 @@
 use super::dispatch::{Dispatch, Dispatched};
 use super::{Execution, RuntimeShared};
 use crate::entry::{Entry, StoredOutcome, WorkItem};
-use crate::metrics::AttemptOutcome;
+use crate::metrics::{AttemptOutcome, PanicStage};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
@@ -58,6 +58,7 @@ pub(super) fn run_worker(
         let affinity = work.affinity.clone();
         let result_limit = work.result_limit;
         let kind = entry.kind;
+        let lease = work.durable.as_ref().map(|lease| lease.token);
         let now = Instant::now();
         let attempt_timeout = work.retry.attempt_timeout();
         let remote_deadline = super::dispatch::remote_deadline(
@@ -66,6 +67,7 @@ pub(super) fn run_worker(
             attempt_timeout,
             default_remote_deadline,
         );
+        let observer = metrics.clone();
         let invocation = async move {
             match super::dispatch::run(Dispatch {
                 adapter,
@@ -77,6 +79,7 @@ pub(super) fn run_worker(
                 result_limit,
                 remote_deadline,
                 metrics,
+                lease,
             })
             .await
             {
@@ -119,6 +122,18 @@ pub(super) fn run_worker(
             _ = entry.cancellation.cancelled() => WorkerResult::Cancelled,
             result = execution => result,
         };
+        if let Some(outcome) = attempt_outcome(&result) {
+            observer.record_attempt(outcome);
+        }
+        if matches!(result, WorkerResult::Panic) {
+            observer.record_panic(
+                PanicStage::Normal,
+                entry.mode,
+                entry.id,
+                entry.kind,
+                entry.identity,
+            );
+        }
         if let Some(lease) = &work.durable {
             if let Some(failure) = retryable(&result) {
                 if work.retry.retries(failure) && work.attempt + 1 < work.retry.max_attempts() {
@@ -168,9 +183,6 @@ fn effective_timeout(
 
 pub(super) fn finish_worker(shared: &RuntimeShared, done: WorkerDone) {
     shared.stop_running(done.entry.id);
-    if let Some(outcome) = attempt_outcome(&done.result) {
-        shared.metrics.record_attempt(outcome);
-    }
     if done.entry.cancellation.is_cancelled() {
         shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);
         return;

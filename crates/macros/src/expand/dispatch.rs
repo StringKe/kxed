@@ -125,33 +125,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             #local_name(#(#arg_names),*).await
         }},
     };
-    let mapper = match (typed.as_slice(), dispatch_result_types(&sig.output)) {
-        ([argument], Some((output, error))) => {
-            let input = &argument.ty;
-            quote! {
-                #vis mod #name {
-                    use super::*;
-
-                    pub fn mapper() -> #kxed::Mapper<#input, #output, #error> {
-                        #kxed::Mapper::__new(
-                            super::#kind_const,
-                            super::#identity_const,
-                            super::#version_const,
-                            |input| Box::pin(super::#local_name(input)),
-                        )
-                    }
-                }
-            }
-        }
-        _ => quote! {},
-    };
-
     let expanded = quote! {
         const #kind_const: u16 = #kind;
         const #version_const: u32 = #version;
         const #identity_const: &'static str = #identity;
         #local_fn
-        #mapper
         fn #reg_fn(bytes: #kxed::Bytes) -> ::std::pin::Pin<Box<dyn ::std::future::Future<Output = ::std::result::Result<#kxed::Bytes, #kxed::AskHandlerError>> + Send>> {
             Box::pin(async move {
                 let decoded = #kxed::postcard_from::<#arg_ty>(&bytes)
@@ -244,27 +222,4 @@ fn parse_attr(attr: TokenStream) -> syn::Result<(Option<u16>, u32)> {
     });
     syn::parse::Parser::parse(parser, attr)?;
     Ok((kind, version.unwrap_or(FIRST_VERSION)))
-}
-
-fn dispatch_result_types(output: &syn::ReturnType) -> Option<(&syn::Type, &syn::Type)> {
-    let syn::ReturnType::Type(_, ty) = output else {
-        return None;
-    };
-    let syn::Type::Path(path) = ty.as_ref() else {
-        return None;
-    };
-    let segment = path.path.segments.last()?;
-    if segment.ident != "Result" {
-        return None;
-    }
-    let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-        return None;
-    };
-    let mut types = arguments.args.iter().filter_map(|argument| match argument {
-        syn::GenericArgument::Type(ty) => Some(ty),
-        _ => None,
-    });
-    let value = types.next()?;
-    let error = types.next()?;
-    types.next().is_none().then_some((value, error))
 }

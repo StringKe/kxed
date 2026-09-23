@@ -17,7 +17,7 @@ pub use graph::{
 #[cfg(feature = "storage-sql")]
 mod sql;
 #[cfg(feature = "storage-sql")]
-pub use sql::SqlTaskStore;
+pub use sql::{SqlTaskStore, SqlTaskStoreConfig};
 
 pub const MAX_STORED_TASK_BYTES: usize = 131_072;
 pub const MAX_STORE_CLAIM_BATCH: usize = 64;
@@ -63,7 +63,7 @@ impl TaskAdmission {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TaskLease {
     pub id: TaskId,
     pub incarnation: [u8; 16],
@@ -92,6 +92,13 @@ pub struct TaskCheckpoint {
     pub input: Bytes,
     pub due_unix_millis: i64,
     pub status: TaskStatus,
+}
+
+#[derive(Clone)]
+pub struct TaskLeaseSnapshot {
+    pub remaining: Duration,
+    pub task_type: StoredTaskType,
+    pub checkpoint: TaskCheckpoint,
 }
 
 #[derive(Clone)]
@@ -149,6 +156,11 @@ pub trait TaskStore: CronStore + GraphStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>>;
     fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>>;
+    /// 剩余租期与 checkpoint 必须来自同一次存储快照；调用方从请求发出前开始计时。
+    fn observe_lease(
+        &self,
+        lease: TaskLease,
+    ) -> TaskFuture<'_, Result<Option<TaskLeaseSnapshot>, TaskStoreError>>;
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>>;
     fn renew(
         &self,

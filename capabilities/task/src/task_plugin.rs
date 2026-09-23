@@ -10,7 +10,12 @@ pub struct TaskPlugin {
     cron_placement: Arc<dyn CronPlacement>,
     control: Arc<dyn TaskControlAdapter>,
     service: Option<TaskService>,
+    supervisor_draining: tokio_util::sync::CancellationToken,
     store: Option<Arc<dyn crate::storage::TaskStore>>,
+    #[cfg(feature = "storage-sql")]
+    sql: Option<crate::storage::SqlTaskStoreConfig>,
+    #[cfg(feature = "storage-sql")]
+    owned_store: Option<crate::storage::SqlTaskStore>,
 }
 
 impl TaskPlugin {
@@ -21,7 +26,12 @@ impl TaskPlugin {
             cron_placement: Arc::new(LocalCronPlacement),
             control: Arc::new(LocalTaskControlAdapter),
             service: None,
+            supervisor_draining: tokio_util::sync::CancellationToken::new(),
             store: None,
+            #[cfg(feature = "storage-sql")]
+            sql: None,
+            #[cfg(feature = "storage-sql")]
+            owned_store: None,
         }
     }
 
@@ -31,19 +41,28 @@ impl TaskPlugin {
     }
 
     pub fn with_storage(mut self, store: Arc<dyn crate::storage::TaskStore>) -> Self {
+        #[cfg(feature = "storage-sql")]
+        {
+            self.sql = None;
+        }
         self.store = Some(store);
         self
     }
 
-    /// N>1 facade 用它注入 HRW 归属判定；不设置时恒 `LocalCronPlacement`，
-    /// 行为与不接入 Fabric 的历史版本一致。
+    #[cfg(feature = "storage-sql")]
+    pub fn with_sql_storage(mut self, config: crate::storage::SqlTaskStoreConfig) -> Self {
+        self.sql = Some(config);
+        self.store = None;
+        self
+    }
+
+    /// 内存模式需要宿主提供计划归属；持久 Cron 由数据库事务协调。
     pub fn with_cron_placement(mut self, cron_placement: Arc<dyn CronPlacement>) -> Self {
         self.cron_placement = cron_placement;
         self
     }
 
-    /// N>1 facade 用它注入跨进程控制面；不设置时恒 `LocalTaskControlAdapter`，
-    /// `lookup` 在没有对端时的行为与历史版本一致。
+    /// 内存句柄的跨进程控制由宿主注入，使 Task 无需依赖 Fabric。
     pub fn with_control_adapter(mut self, control: Arc<dyn TaskControlAdapter>) -> Self {
         self.control = control;
         self
@@ -63,6 +82,13 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 .validate_storage()
                 .map_err(|error| error.to_string())?;
         }
+        #[cfg(feature = "storage-sql")]
+        if let Some(config) = &self.sql {
+            self.settings
+                .validate_storage()
+                .map_err(|error| error.to_string())?;
+            config.validate().map_err(|error| error.to_string())?;
+        }
         crate::validate_registry().map_err(|error| error.to_string())?;
         Ok(())
     }
@@ -78,6 +104,14 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         ctx: kxed_core::plugin::PluginStart,
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
+            #[cfg(feature = "storage-sql")]
+            if let Some(config) = &self.sql {
+                let store = crate::storage::SqlTaskStore::connect(config)
+                    .await
+                    .map_err(|error| error.to_string())?;
+                self.store = Some(Arc::new(store.clone()));
+                self.owned_store = Some(store);
+            }
             if let Some(store) = &self.store {
                 crate::service::check_storage_health(&self.settings, store)
                     .await
@@ -101,7 +135,20 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 };
             }
             self.service = Some(service.clone());
-            ctx.spawn("scheduler-supervisor", service.supervise(ctx.stop_token()))?;
+            ctx.spawn(
+                "scheduler-supervisor",
+                service.supervise(ctx.stop_token(), self.supervisor_draining.clone()),
+            )?;
+            Ok(())
+        })
+    }
+
+    fn begin_drain<'a>(
+        &'a mut self,
+        _ctx: kxed_core::plugin::PluginDrain,
+    ) -> kxed_core::plugin::PluginFuture<'a> {
+        Box::pin(async move {
+            self.supervisor_draining.cancel();
             Ok(())
         })
     }
@@ -132,13 +179,28 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         ctx: kxed_core::plugin::PluginShutdown,
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
-            if let Some(service) = self.service.take() {
+            let result = if let Some(service) = self.service.take() {
                 service
                     .shutdown_for(ctx.remaining())
                     .await
-                    .map_err(|error| error.to_string())?;
+                    .map_err(|error| error.to_string())
+            } else {
+                Ok(())
+            };
+            #[cfg(feature = "storage-sql")]
+            if let Some(store) = self.owned_store.take() {
+                self.store = None;
+                let close = tokio::time::timeout(ctx.remaining(), store.close())
+                    .await
+                    .map_err(|_| "Task storage close timed out".to_owned())
+                    .and_then(|result| result.map_err(|error| error.to_string()));
+                return match (result, close) {
+                    (Ok(()), Ok(())) => Ok(()),
+                    (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error.into()),
+                    (Err(task), Err(storage)) => Err(format!("{task}; {storage}").into()),
+                };
             }
-            Ok(())
+            result.map_err(Into::into)
         })
     }
 }

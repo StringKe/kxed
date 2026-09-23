@@ -3,15 +3,19 @@
 mod activation;
 mod admission;
 mod checkpoint;
+mod connection;
 mod cron_service;
 mod cron_store;
 mod faults;
 mod graph_service;
 mod graph_store;
 mod leases;
+mod linked;
+mod metrics;
 #[cfg(unix)]
 mod process;
 mod routing;
+mod scheduling;
 mod service;
 mod service_support;
 mod settlement;

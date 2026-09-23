@@ -81,6 +81,10 @@ impl MailboxPlugin {
 }
 
 impl Plugin for MailboxPlugin {
+    fn cleanup_barrier(&self) -> crate::plugin::CleanupBarrier {
+        crate::plugin::CleanupBarrier::Drain
+    }
+
     fn dependencies(&self, dependencies: &mut PluginDependencies) {
         dependencies.require::<RuntimeViewPlugin>();
         for plugin in &self.after {
@@ -104,12 +108,19 @@ impl Plugin for MailboxPlugin {
 
     fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
-            barrier::run_task_barrier(&ctx).await;
+            let tasks = barrier::run_task_barrier(&ctx).await;
             if let Some(router) = &self.router {
                 router.open.store(false, Ordering::Release);
             }
-            ctx.state::<FabricState>()?.fabric.wait_inbound_idle().await;
-            Ok(())
+            let fabric = ctx.state::<FabricState>()?.fabric.clone();
+            let inbound = tokio::time::timeout(ctx.remaining(), fabric.wait_inbound_idle())
+                .await
+                .map_err(|_| PluginError::message("mailbox inbound drain timed out"));
+            match (tasks, inbound) {
+                (Ok(()), Ok(())) => Ok(()),
+                (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error),
+                (Err(tasks), Err(inbound)) => Err(format!("{tasks}; {inbound}").into()),
+            }
         })
     }
 

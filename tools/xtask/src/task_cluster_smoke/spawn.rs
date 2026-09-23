@@ -66,8 +66,7 @@ pub fn require_ports_available() -> Result<()> {
     Ok(())
 }
 
-/// 两个进程互为 seed 且 `placement.quorum=2`：放置面成立需要双方都在视图里，
-/// Task owner 判定与 Cron 归属因此是真实的多进程判定，不是单进程退化。
+// 共享临时库让 Task 恢复证据独立于 Fabric 的 quorum 与进程工作目录。
 pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
     let log_a = log_dir.join("node_a.log");
     let log_b = log_dir.join("node_b.log");
@@ -157,10 +156,18 @@ fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<
     );
     let stdout = File::create(log_path)?;
     let stderr = stdout.try_clone()?;
+    let directory = log_path.parent().context("process log has no directory")?;
+    let storage_url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.join("tasks.sqlite").display()
+    );
     let mut command = Command::new(binary);
     command
-        .current_dir(support::workspace_root())
+        .current_dir(directory)
         .env_clear()
+        .env("KXED__TASKS__STORAGE__URL", storage_url)
+        .env("KXED__TASKS__STORAGE__LEASE_DURATION", "3s")
+        .env("KXED__TASKS__STORAGE__POLL_INTERVAL", "50ms")
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr));
     for (key, val) in envs {

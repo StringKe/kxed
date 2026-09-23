@@ -3,8 +3,8 @@ use crate::graph::MapperExecution;
 use crate::runtime::Execution;
 use crate::{
     MapReduceTask, MapTask, NormalTask, TaskContext, TaskFuture, TaskMode, TaskSpec,
-    AFFINITY_ENVELOPE_OVERHEAD, MAX_REMOTE_ENCODED_BYTES, MIN_ENCODED_RESULT_BYTES,
-    REPLY_ENVELOPE_OVERHEAD,
+    MAX_REMOTE_ENCODED_BYTES, MIN_ENCODED_RESULT_BYTES, REPLY_ENVELOPE_OVERHEAD,
+    REQUEST_ENVELOPE_OVERHEAD,
 };
 use bytes::Bytes;
 use std::any::TypeId;
@@ -252,11 +252,9 @@ fn validate_spec<T: TaskSpec>() -> Result<(), TaskRegistrationError> {
     if T::VERSION == 0 {
         return Err(TaskRegistrationError::InvalidVersion { kind: T::KIND });
     }
-    // 上限按跨进程 frame 校验：N=1 能跑而 N>1 因为超帧落成终态，是同一份代码
-    // 在两种部署下语义分叉，必须在声明期就 fail-closed。满额 payload 还要和
-    // 满额 affinity 共用同一帧，输入上限因此再扣掉一份 affinity 信封。
+    // N=1 与 N>1 共用声明上限，输入与完整执行信封必须能够装进同一帧。
     if T::MAX_ENCODED_INPUT_BYTES == 0
-        || T::MAX_ENCODED_INPUT_BYTES > MAX_REMOTE_ENCODED_BYTES - AFFINITY_ENVELOPE_OVERHEAD
+        || T::MAX_ENCODED_INPUT_BYTES > MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD
     {
         return Err(TaskRegistrationError::InvalidInputLimit { kind: T::KIND });
     }

@@ -76,6 +76,11 @@ impl TaskService {
             idempotency,
             fingerprint: blake3::derive_key("kxed.task.storage.admission.v1", &fingerprint),
         };
+        if let Some(token) = options.cancellation() {
+            return self
+                .submit_stored_linked::<T>(durable, admission, token.clone())
+                .await;
+        }
         let inflight = {
             let _admission = self
                 .inner
@@ -108,7 +113,51 @@ impl TaskService {
                     error(failure)
                 }
             })?;
-        durable.changed.notify_one();
+        durable.signals.admitted.notify_one();
+        Ok(self.stored_handle(id))
+    }
+
+    async fn submit_stored_linked<T: TaskSpec>(
+        &self,
+        durable: &DurableRuntime,
+        admission: TaskAdmission,
+        token: crate::CancellationToken,
+    ) -> Result<TaskHandle<T>, TaskSubmitError> {
+        let id = admission.id;
+        let deadline = crate::runtime::deadline_after(self.inner.settings.admission_deadline);
+        let reservation = durable
+            .linked
+            .reserve(admission.input.len(), &token, deadline)
+            .await
+            .map_err(|error| self.fail(error))?;
+        let reply = {
+            let _admission = self
+                .inner
+                .runtime
+                .admission
+                .read()
+                .unwrap_or_else(|error| error.into_inner());
+            self.check_external_admission()
+                .map_err(|error| self.fail(error))?;
+            if durable.is_finished() {
+                return Err(self.fail(TaskSubmitError::Storage(TaskStoreError::Unavailable)));
+            }
+            let inflight = InflightGuard::new(
+                self.inner.runtime.inflight.clone(),
+                self.inner.runtime.idle.clone(),
+            );
+            durable
+                .linked
+                .admit(admission, token, deadline, reservation, inflight)
+                .map_err(|error| self.fail(error))?
+        };
+        // 接纳和取消监听已交给 runtime，调用方丢弃 future 不能拆掉已提交任务的关联。
+        let id = reply
+            .await
+            .unwrap_or(Err(TaskSubmitError::Storage(
+                TaskStoreError::CommitUnknown(id),
+            )))
+            .map_err(|error| self.fail(error))?;
         Ok(self.stored_handle(id))
     }
 

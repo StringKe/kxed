@@ -67,6 +67,8 @@ jobs:
             --timeout 5m
       - name: Load application image
         run: kind load docker-image kxed-full-backend:local --name kxed-runtime
+      - name: Prepare shared databases and application Secrets
+        run: cargo run --locked --quiet -p xtask -- k8s-runtime-prepare kind-kxed-runtime
       - name: Apply homogeneous app Gateway API overlay
         run: kubectl --context kind-kxed-runtime apply -k deploy/k8s/gateway-api/app
       - name: Verify homogeneous app routes and every public protocol

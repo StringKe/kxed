@@ -39,9 +39,13 @@ wire kind 定义在 `crates/fabric/src/types.rs`，`0..=31` 为框架保留段�
 | `KIND_PRESENCE_SYNC` | 8 | Presence 对账与退出同步 | `kxed-presence` -> 指定 peer | `tell` / `tell_acked`，`Dest::Node` |
 | `KIND_BROADCAST_EVENT` | 9 | 带 Event 编码的 topic broadcast | facade -> 每个具备 `PUBLIC_CONNECTIONS` 的活进程 | `tell_tagged`，`Dest::Topic` |
 | `KIND_CONNECTION_EVENT` | 10 | 带 Event 编码的单连接 push | facade -> canonical owner | `tell_tagged`，`Dest::User` |
-| `KIND_TASK_EXECUTE` | 15 | Task 远端执行，携带完整声明 identity 与执行上下文 | facade `FabricTaskAdapter` -> 负载最低的 Task executor | `ask`，`Dest::Node` |
-| `KIND_TASK_CRON_ADMIT` | 21 | Cron schedule 模板宣告 | facade `FabricCronPlacement` -> 每个具备 scheduling 资格的活进程 | `ask`，`Dest::Node` |
-| `KIND_TASK_CRON_SEEN_HANDOFF` | 25 | Cron owner 切换时的 Seen window 交接 | facade `FabricCronPlacement` -> HRW 新 owner | `ask`，`Dest::Node` |
+| `KIND_TASK_EXECUTE` | 15 | Task 远端执行；持久执行还携带完整租约 | facade `FabricTaskAdapter` -> 匹配亲和键或负载选择的 executor | `ask`，`Dest::Node` |
+| `KIND_TASK_CANCEL` | 17 | 显式内存 Task 取消 | facade `FabricTaskControlAdapter` -> 已确认的 owner | `ask`，`Dest::Node` |
+| `KIND_TASK_STATUS` | 18 | 显式内存 Task 查找与状态查询 | facade `FabricTaskControlAdapter` -> 候选成员或已确认的 owner | `ask`，`Dest::Node` |
+| `KIND_TASK_RESULT` | 19 | 显式内存 Task 结果等待 | facade `FabricTaskControlAdapter` -> 已确认的 owner | `ask`，`Dest::Node` |
+| `KIND_TASK_CRON_ADMIT` | 21 | 显式内存 Cron 模板宣告与恢复探测 | facade `FabricCronPlacement` -> 每个具备 scheduling 资格的活进程 | `ask`，`Dest::Node` |
+| `KIND_TASK_CRON_CANCEL` | 22 | 显式内存 Cron 取消传播 | facade `FabricCronPlacement` -> 每个具备 scheduling 资格的活进程 | `ask`，`Dest::Node` |
+| `KIND_TASK_CRON_SEEN_HANDOFF` | 25 | 显式内存 Cron 的 Seen window 交接 | facade `FabricCronPlacement` -> HRW 新 owner | `ask`，`Dest::Node` |
 | `KIND_RESIDENT_CALL` | 26 | Resident call | `kxed-resident` -> HRW owner | `ask`，`Dest::Node` |
 | `KIND_RESIDENT_NOTIFY` | 27 | Resident notify，at-most-once | `kxed-resident` -> HRW owner | `tell_acked`，`Dest::Node` |
 | `KIND_RESIDENT_RELEASE` | 28 | 接管前向前任索取 release 结论，应答带前任 fence 高水位 | `kxed-resident` -> 前任 owner | `ask`，`Dest::Node` |
@@ -75,10 +79,10 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 - `KIND_JOB_STEAL`（1）、`KIND_CRON_SEEN`（2）、`KIND_JOB_DELAY_SCHEDULE`（11）、`KIND_JOB_DELAY_CANCEL`（12）：早期 Job 与 Cron 协议保留位，`KIND_CRON_SEEN` 只在 `kxed-fabric` 自身的网络测试里作为样本 kind 使用。
 - `KIND_BROADCAST`（6）：facade mailbox 为它注册了 topic fanout route，并在 `kxed_topic_partial_busy_total` 中计数，但产品代码没有生产者；`broadcast` API 一律走 `KIND_BROADCAST_EVENT`，这个 kind 只在 facade 测试里出现。
-- Task 传输段 13 到 25 中除 15、21 与 25 之外的 10 个 kind（`ROOT_ADMIT`、`CHILD_ADMIT`、`SETTLE`、`CANCEL`、`STATUS`、`RESULT`、`TIMER_HANDOFF`、`CRON_CANCEL`、`CRON_LOOKUP`、`CRON_OCCURRENCES`）：Task 内存态执行只把远端执行、Cron 模板宣告与 Cron Seen handoff 放到 wire 上，其余 admission、settle、status、result 与未到期 timer 都在 coordinator 进程本地完成，coordinator crash 不接管，Task 终态为 `Lost`。
+- Task 传输段保留 `ROOT_ADMIT`（13）、`CHILD_ADMIT`（14）、`SETTLE`（16）、`TIMER_HANDOFF`（20）、`CRON_LOOKUP`（23）和 `CRON_OCCURRENCES`（24）。持久 Task 的接纳、状态、结果、取消、Cron 和图恢复使用共享存储；显式内存执行没有 timer 或 coordinator 故障接管。
 - 未使用的 0 是保留段内最后一个空闲值（codec 不拒绝 kind 0），30 已被 `KIND_PLACEMENT_VIEW` 占用；再增加 wire kind 只能复用某个已有 kind 的 op 判别式，或提升 `KIND_RESERVED`，后者是 wire 不兼容改动。
 
-保留段不会被回收给用户声明：删除这些编号会让 `kxed_core::kind_of` 的派生结果落进 16 到 24，将来实现跨进程 Task status/result/cancel 与 timer 交接时就是 wire 不兼容改动。
+保留段不会被回收给用户声明，避免业务 kind 与框架协议冲突。移除某个生产者不改变 `KIND_RESERVED` 或已有编号。
 
 Livecell 在 N>1 下仍是「N>1 只增加执行面」的例外，但例外的形式是透明代理而不是 LB 亲和：page 状态保存在渲染它的进程内存中，`N>1` 或显式开启 `livecell.forward.enabled` 时 page token 前 16 hex 编码 `pinned_tag(NodeId, generation)`。非 owner 节点收到请求后按该 tag 用 `KIND_PLUGIN_SESSION` 向 owner 转发 HTTP 消息、双向中继 WebSocket 帧、申请上传票据并广播 push/broadcast/notify，浏览器不需要 sticky session。owner 退出后接入节点返回 `Effect::Remount` 信号，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [`LIVECELL.md`](LIVECELL.md) 第 8 节。Pinned 内核（`crates/fabric/src/placement.rs` 的 `pinned_tag` / `pinned_resolve`）按 `(NodeId, generation)` 精确匹配、成员加入零扰动，也不受 `fabric.placement.quorum` 约束，因此放置面 degraded 期间 page 继续可用，而页面内的 Resident 调用返回 `Unavailable`。
 
@@ -98,7 +102,7 @@ Livecell 在 N>1 下仍是「N>1 只增加执行面」的例外，但例外的�
 
 `resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。`placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。
 
-放置有两套内核：可以从业务存储重建的实体用 HRW（Resident 与 Cron owner，`hrw_winner`），加入节点只把约 `1/N` 的 key 移交给新节点；不可重建的实体用 Pinned（Livecell page），只做精确查找、从不重新打分。
+放置有两套内核：可以从业务存储重建的 Resident 用 HRW（`hrw_winner`），显式内存 Cron 同样用 HRW 选择调度 owner；加入节点只把约 `1/N` 的 key 移交给新节点。进程内持有的 Livecell page 用 Pinned，只做精确查找，不重新打分。默认持久 Task 与 Cron 在共享存储中协调，不使用 HRW 分配普通任务或计划。
 
 配置 `fabric.psk` 后，上表每个被 Fabric 解析的 kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC。MAC 缺失或不符时该 kv 按「缺失」处理，`fabric_addr` 因此验不过的成员既进不了 membership 投影，也不计入 `observed_nodes`，并累加 `kxed_fabric_gossip_auth_reject_total`。未配置 PSK 时 kv 原样发布，任何能发 gossip 报文的进程都能进入投影。
 
@@ -123,7 +127,7 @@ Livecell 在 N>1 下仍是「N>1 只增加执行面」的例外，但例外的�
 
 `fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricConfig` 解析时 fail-closed：默认 `1`；`fabric.seeds` 为空是单进程部署，只接受 `1`；`fabric.seeds` 非空时必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。运行时 `PlacementAgreement { view, agreeing, quorum }` 中 `agreeing` 不读 gossip `placement_view` kv 副本（该副本只在值变化时推进版本，可以停留在任意久之前）：每个 mesh tick（100ms）本机把自己的投影指纹经 `KIND_PLACEMENT_VIEW` 直接 tell 给每个成员，接收方记下 `(digest, 接收时刻)`，`agreeing` 只计入指纹匹配且未超过 3 秒 TTL 的成员数含本机，`agreeing >= quorum` 时成立。`KIND_PLACEMENT_VIEW` 在应用 mailbox 之前被拦截吸收，不进入 handler 路由，drain 期间也照常回答（不挂 `INTERNAL_WORK` gate），否则退出中的进程会被对端判定为陈旧而把整个集群推进 degraded。
 
-quorum 不是传输层屏障：不成立时 TCP session 照常建立，`tell`、`ask`、push、broadcast 与 Event 照常投递，只有放置决策 fail-closed。`resident_hosts()` 返回 degraded 及原因（`Quorum`、`Empty`、活进程超过 32 时 `OverLimit`、quorum 持续不是多数派时 `QuorumUndersized`），Resident 拒绝新的激活与接管；Cron 的 `ownership()` 返回 `Unavailable`，既不创建 occurrence 也不发起 `KIND_TASK_CRON_SEEN_HANDOFF`，发起中的 handoff 报 `Unreachable`。放置决策只读 membership 投影，不读 TCP session 状态，因为 session 是否建立在每个节点上不对称，用它做放置会直接制造双 owner。
+quorum 不是传输层屏障：不成立时 TCP session 照常建立，`tell`、`ask`、push、broadcast 与 Event 照常投递，只有放置决策 fail-closed。`resident_hosts()` 返回 degraded 及原因（`Quorum`、`Empty`、活进程超过 32 时 `OverLimit`、quorum 持续不是多数派时 `QuorumUndersized`），Resident 拒绝新的激活与接管；显式内存 Cron 的 `ownership()` 返回 `Unavailable`，既不创建 occurrence 也不发起 `KIND_TASK_CRON_SEEN_HANDOFF`，发起中的 handoff 报 `Unreachable`。持久 Cron 不调用该放置接口。放置决策只读 membership 投影，不读 TCP session 状态，因为 session 是否建立在每个节点上不对称，用它做放置会直接制造双 owner。
 
 `N/2 + 1` 是硬要求而不是建议：quorum 配得不是活节点数的多数派时，对称分区的两侧可以同时成立 agreement 并各自激活同一实体。配置了 `fabric.placement.expected_nodes` 时这条要求在启动期就 fail-closed，`quorum * 2 <= expected_nodes` 直接拒绝启动；没有声明规模时配置层比不了实际规模，复核落在 mesh tick。
 

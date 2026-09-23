@@ -8,9 +8,8 @@ pub(super) struct HostBaseline {
     pub round_trips_per_second: f64,
 }
 
-/// B2 与 F1 都是单条在途的跨任务往返，上界由宿主唤醒一个已 park 的 tokio
-/// worker 的速度决定；B1/B3 只 try_send 不 await，宿主降级时反而会升高，
-/// 不能用来判断机器是否健康。B0 用不含任何 kxed 代码的同形状往返给出该上界。
+/// B2 依赖跨任务唤醒，B0 提供相同串行往返形状的宿主参照。
+/// F1d 还包含 SQL 提交，不能用这个参照解释全部耗时。
 pub(super) async fn measure() -> HostBaseline {
     let (tx, mut rx) = mpsc::channel::<oneshot::Sender<()>>(64);
     let echo = tokio::spawn(async move {
@@ -62,8 +61,7 @@ pub(super) fn print(baseline: &HostBaseline) {
 mod tests {
     use super::measure;
 
-    /// 基线只有真的跑完往返才有归因价值：报成 NaN 会让降级的宿主看起来
-    /// 与健康宿主一样，而宿主降级正是 F1 与 B2 一起掉一个数量级的成因。
+    /// 非有限值无法作为其他往返测试的宿主参照。
     #[test]
     fn baseline_reports_a_finite_positive_round_trip_rate() {
         let runtime = tokio::runtime::Builder::new_multi_thread()
