@@ -11,8 +11,8 @@ const MAX_FILE_LINES: usize = 350;
 const MAX_COMMENT_LINES: usize = 3;
 const SOURCE_SUFFIXES: &[&str] = &[
     "c", "cc", "cpp", "css", "cjs", "cts", "env", "go", "h", "hpp", "java", "js", "jsx", "json",
-    "kt", "less", "mjs", "mts", "py", "rb", "rs", "scss", "sh", "swift", "toml", "ts", "tsx",
-    "yaml", "yml", "conf", "service",
+    "kt", "less", "lua", "mjs", "mts", "py", "rb", "rs", "scss", "sh", "swift", "toml", "ts",
+    "tsx", "yaml", "yml", "conf", "service",
 ];
 const SOURCE_NAMES: &[&str] = &[
     ".dockerignore",

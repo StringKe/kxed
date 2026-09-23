@@ -16,6 +16,10 @@ pub struct TaskPlugin {
     sql: Option<crate::storage::SqlTaskStoreConfig>,
     #[cfg(feature = "storage-sql")]
     owned_store: Option<crate::storage::SqlTaskStore>,
+    #[cfg(feature = "storage-redis")]
+    redis: Option<crate::storage::RedisTaskStoreConfig>,
+    #[cfg(feature = "storage-redis")]
+    owned_redis: Option<crate::storage::RedisTaskStore>,
 }
 
 impl TaskPlugin {
@@ -32,6 +36,10 @@ impl TaskPlugin {
             sql: None,
             #[cfg(feature = "storage-sql")]
             owned_store: None,
+            #[cfg(feature = "storage-redis")]
+            redis: None,
+            #[cfg(feature = "storage-redis")]
+            owned_redis: None,
         }
     }
 
@@ -45,13 +53,32 @@ impl TaskPlugin {
         {
             self.sql = None;
         }
+        #[cfg(feature = "storage-redis")]
+        {
+            self.redis = None;
+        }
         self.store = Some(store);
         self
     }
 
     #[cfg(feature = "storage-sql")]
     pub fn with_sql_storage(mut self, config: crate::storage::SqlTaskStoreConfig) -> Self {
+        #[cfg(feature = "storage-redis")]
+        {
+            self.redis = None;
+        }
         self.sql = Some(config);
+        self.store = None;
+        self
+    }
+
+    #[cfg(feature = "storage-redis")]
+    pub fn with_redis_storage(mut self, config: crate::storage::RedisTaskStoreConfig) -> Self {
+        #[cfg(feature = "storage-sql")]
+        {
+            self.sql = None;
+        }
+        self.redis = Some(config);
         self.store = None;
         self
     }
@@ -89,6 +116,13 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 .map_err(|error| error.to_string())?;
             config.validate().map_err(|error| error.to_string())?;
         }
+        #[cfg(feature = "storage-redis")]
+        if let Some(config) = &self.redis {
+            self.settings
+                .validate_storage()
+                .map_err(|error| error.to_string())?;
+            config.validate().map_err(|error| error.to_string())?;
+        }
         crate::validate_registry().map_err(|error| error.to_string())?;
         Ok(())
     }
@@ -111,6 +145,14 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                     .map_err(|error| error.to_string())?;
                 self.store = Some(Arc::new(store.clone()));
                 self.owned_store = Some(store);
+            }
+            #[cfg(feature = "storage-redis")]
+            if let Some(config) = &self.redis {
+                let store = crate::storage::RedisTaskStore::connect(config.clone())
+                    .await
+                    .map_err(|error| error.to_string())?;
+                self.store = Some(Arc::new(store.clone()));
+                self.owned_redis = Some(store);
             }
             if let Some(store) = &self.store {
                 crate::service::check_storage_health(&self.settings, store)
@@ -187,6 +229,19 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
             } else {
                 Ok(())
             };
+            #[cfg(feature = "storage-redis")]
+            if let Some(store) = self.owned_redis.take() {
+                self.store = None;
+                let close = store
+                    .close_for(ctx.remaining())
+                    .await
+                    .map_err(|error| error.to_string());
+                return match (result, close) {
+                    (Ok(()), Ok(())) => Ok(()),
+                    (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error.into()),
+                    (Err(task), Err(storage)) => Err(format!("{task}; {storage}").into()),
+                };
+            }
             #[cfg(feature = "storage-sql")]
             if let Some(store) = self.owned_store.take() {
                 self.store = None;

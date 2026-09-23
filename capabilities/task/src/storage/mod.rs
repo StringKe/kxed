@@ -19,6 +19,11 @@ mod sql;
 #[cfg(feature = "storage-sql")]
 pub use sql::{SqlTaskStore, SqlTaskStoreConfig};
 
+#[cfg(feature = "storage-redis")]
+mod redis;
+#[cfg(feature = "storage-redis")]
+pub use redis::{RedisTaskStore, RedisTaskStoreConfig};
+
 pub const MAX_STORED_TASK_BYTES: usize = 131_072;
 pub const MAX_STORE_CLAIM_BATCH: usize = 64;
 

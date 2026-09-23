@@ -12,6 +12,11 @@ permissions:
   contents: read
 
 jobs:
+  task-redis-bench:
+    uses: ./.github/workflows/task-redis.yml
+    with:
+      benchmark: true
+
   bench:
     runs-on: ubuntu-latest
     timeout-minutes: 30

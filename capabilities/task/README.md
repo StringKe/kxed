@@ -2,11 +2,11 @@
 
 `kxed-task` 是 kxed 唯一的 Task capability crate，也是 Task 语义的唯一 owner。它拥有 declaration registry、trigger、mode、queue、Cron owner、Map/MapReduce coordinator、result ledger、幂等预留和 drain，通过唯一的 `TaskPlugin` 接入 Plugin lifecycle。Cron、Map 和 MapReduce 都不是独立 Plugin。
 
-本 crate 不依赖 `kxed-fabric`。共享存储的进程通过数据库事务和租约分担任务。亲和执行和显式内存模式的多进程放置经 `kxed-core` SPI（`src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入。业务 API 不暴露 `NodeId`、`Dest`、`tell` 或 `ask`，同一份业务代码在 `N=1` 与 `N>1` 下写法相同。
+本 crate 不依赖 `kxed-fabric`。共享存储的进程通过原子操作和租约分担任务。亲和执行和显式内存模式的多进程放置经 `kxed-core` SPI（`src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入。业务 API 不暴露 `NodeId`、`Dest`、`tell` 或 `ask`，同一份业务代码在 `N=1` 与 `N>1` 下写法相同。
 
 应用可以直接依赖本 crate 并注册 `TaskPlugin`，也可以用 `kxed` facade 的默认 assembly，两条路径使用同一个 `TaskPlugin` 合同。
 
-facade 默认 assembly 为 Normal、Map、MapReduce 的 Now、At、After、Cron 安装持久执行，SQL adapter 支持应用选择的 SQLite、PostgreSQL 和 MySQL。独立 assembly 使用 `TaskPlugin::with_sql_storage`、`TaskPlugin::with_storage` 或 `TaskService::with_storage`。共享同一存储的进程自动领取任务，并保留重试进度、图状态、结果与取消状态。MapReduce 恢复 mapper 完成态并重新读取有序子结果。Cron 计划恢复后分批补跑已到期 occurrence，触发事务同时提交任务与游标。`lookup_schedule::<T>(id).await` 在内存与持久模式下使用相同异步入口。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)。`TaskService::new` 和未安装存储的独立 TaskPlugin 提供显式内存执行。
+facade 默认 assembly 为 Normal、Map、MapReduce 的 Now、At、After、Cron 安装持久执行，SQL adapter 支持 SQLite、PostgreSQL 和 MySQL，Redis adapter 支持 Redis 和 Valkey。独立 assembly 使用 `TaskPlugin::with_sql_storage`、`TaskPlugin::with_redis_storage`、`TaskPlugin::with_storage` 或 `TaskService::with_storage`。共享同一存储的进程自动领取任务，并保留重试进度、图状态、结果与取消状态。MapReduce 恢复 mapper 完成态并重新读取有序子结果。Cron 计划恢复后分批补跑已到期 occurrence，触发事务同时提交任务与游标。`lookup_schedule::<T>(id).await` 在内存与持久模式下使用相同异步入口。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)，NoSQL 配置和持久化要求见 [Redis/Valkey Task 存储](REDIS.md)。`TaskService::new` 和未安装存储的独立 TaskPlugin 提供显式内存执行。
 
 ```toml
 kxed-task = "0.1"

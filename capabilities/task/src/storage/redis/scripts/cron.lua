@@ -1,0 +1,100 @@
+local function cron_key(id)
+    return base .. ':cron:' .. id
+end
+
+local function cron_reply(record)
+    return {cjson.encode(record), redis.call('HGET', cron_key(record.id), 'i')}
+end
+
+local function cron_queue(record)
+    local key = base .. ':cron-ready:' .. record.type_hash
+    if record.state == 0 then
+        redis.call('ZADD', key, tonumber(record.next_due), record.id)
+    else
+        redis.call('ZREM', key, record.id)
+    end
+end
+
+if op == 'register' then
+    local record = request.record
+    local old = load(cron_key(record.id))
+    if old then
+        if old.type_hash ~= record.type_hash or old.fingerprint ~= record.fingerprint
+            or redis.call('HGET', cron_key(old.id), 'i') ~= ARGV[3] then fail('CONFLICT') end
+        if old.state ~= 1 then return cron_reply(old) end
+    end
+    redis.call('HSET', cron_key(record.id), 'm', cjson.encode(record), 'i', ARGV[3])
+    redis.call('ZREM', base .. ':expires', 'cron:' .. record.id)
+    cron_queue(record)
+    return cron_reply(record)
+end
+
+if op == 'get' then
+    local record = load(cron_key(request.id))
+    if not record or (record.state ~= 0 and not less(now_text, record.expires)) then return false end
+    return cron_reply(record)
+end
+
+if op == 'scan' then
+    local records = {}
+    for _, declaration in ipairs(request.declarations) do
+        local ids = redis.call('ZRANGEBYSCORE', base .. ':cron-ready:' .. declaration, '-inf', now, 'LIMIT', 0, request.limit - #records)
+        for _, id in ipairs(ids) do
+            local record = load(cron_key(id))
+            if not record or record.type_hash ~= declaration or record.state ~= 0 then fail('CORRUPT') end
+            table.insert(records, cron_reply(record))
+        end
+        if #records >= request.limit then break end
+    end
+    return {now, records}
+end
+
+if op == 'occurrences' then
+    local key = base .. ':occurrences:' .. request.id .. ':' .. request.incarnation
+    local minimum = request.after and '(' .. request.after .. ':~' or '-'
+    local records, scanned, done, last = {}, 0, false, request.after
+    while #records < request.limit and scanned < 128 do
+        local entries = redis.call('ZRANGEBYLEX', key, minimum, '+', 'LIMIT', 0, 64)
+        for _, entry in ipairs(entries) do
+            local task_id = string.sub(entry, 22)
+            local record = load(task_key(task_id))
+            if not record then fail('CORRUPT') end
+            if visible(record) then table.insert(records, {string.sub(entry, 1, 20), task_id}) end
+            last, scanned = string.sub(entry, 1, 20), scanned + 1
+            minimum = '(' .. last .. ':~'
+            if #records >= request.limit then break end
+        end
+        if #entries < 64 then done = true; break end
+    end
+    return {records, last, done and 1 or 0}
+end
+
+local record = load(cron_key(request.id))
+if not record or record.incarnation ~= request.incarnation then return false end
+
+if op == 'cancel' then
+    if record.state == 1 then return false end
+    record.state, record.next_due, record.expires = 1, '', add(now_text, request.retention)
+    save(cron_key(record.id), record)
+    cron_queue(record)
+    redis.call('ZADD', base .. ':expires', tonumber(record.expires), 'cron:' .. record.id)
+    return true
+end
+
+if op == 'advance' then
+    local task = request.task
+    if record.state ~= 0 or record.type_hash ~= task.type_hash or record.next_due ~= request.scheduled
+        or less(now_text, request.scheduled) then return false end
+    if redis.call('EXISTS', task_key(task.id)) ~= 0 then fail('CONFLICT') end
+    record.next_due, record.expires = request.next_due, add(now_text, request.retention)
+    if record.next_due == '' then record.state = 2 end
+    task.cron, task.occurrence = record.id .. ':' .. record.incarnation, request.occurrence
+    insert_task(task, ARGV[3])
+    redis.call('ZADD', base .. ':occurrences:' .. task.cron, 0, request.occurrence .. ':' .. task.id)
+    save(cron_key(record.id), record)
+    cron_queue(record)
+    if record.state == 2 then redis.call('ZADD', base .. ':expires', tonumber(record.expires), 'cron:' .. record.id) end
+    return true
+end
+
+fail('INVALID')

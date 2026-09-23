@@ -5,6 +5,7 @@ use std::time::Duration;
 
 mod storage;
 use storage::StorageSection;
+pub(crate) use storage::TaskStorageBackend;
 
 pub const MAX_TASK_CONCURRENCY_LIMIT: usize = 4_096;
 pub const MAX_TASK_SCHEDULED_CAPACITY_LIMIT: usize = 4_096;
@@ -83,8 +84,8 @@ struct MapSection {
 }
 
 impl TasksSection {
-    pub(crate) fn storage(&self) -> kxed_task::storage::SqlTaskStoreConfig {
-        self.storage.sql.clone()
+    pub(crate) fn storage(&self) -> Result<TaskStorageBackend, ConfigError> {
+        self.storage.backend()
     }
 
     pub(crate) fn execution_enabled(&self) -> bool {

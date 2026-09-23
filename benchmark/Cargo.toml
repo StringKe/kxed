@@ -36,7 +36,8 @@ path = "src/bin/event_orchestrator/main.rs"
 [dependencies]
 bytes = "1"
 futures-util = "0.3"
-kxed = { path = "../crates/kxed", features = ["auth", "security", "session-memory", "task-postgres", "task-mysql"] }
+fred = { version = "10.1.0", default-features = false, features = ["i-scripts"] }
+kxed = { path = "../crates/kxed", features = ["auth", "security", "session-memory", "task-postgres", "task-mysql", "task-redis"] }
 kxed-fabric = { path = "../crates/fabric" }
 kxed-presence = { path = "../capabilities/presence" }
 sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql"] }

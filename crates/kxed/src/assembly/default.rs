@@ -9,7 +9,7 @@ pub(crate) struct AssemblySettings {
     pub(crate) capabilities: kxed_core::ProcessCapabilities,
     pub(crate) http_max_in_flight: usize,
     pub(crate) task: kxed_task::TaskSettings,
-    pub(crate) task_storage: kxed_task::storage::SqlTaskStoreConfig,
+    pub(crate) task_storage: crate::runtime::TaskStorageBackend,
     pub(crate) resident: kxed_resident::ResidentSettings,
     pub(crate) udp_idle_timeout: std::time::Duration,
     pub(crate) fabric: crate::FabricHandle,
@@ -52,7 +52,7 @@ impl DefaultAssembly {
         let plugin = if let Some(store) = app.task_store.take() {
             plugin.with_storage(store)
         } else {
-            plugin.with_sql_storage(task_storage)
+            task_storage.configure(plugin)
         };
         plugins.register(plugin)?;
         plugins.register(RuntimeViewPlugin::new(

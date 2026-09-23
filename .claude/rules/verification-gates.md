@@ -19,6 +19,8 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库。设置 `KXED_TEST_TASK_DATABASE_URL` 后运行 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --lib --test storage_sql`。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
 
+Redis/Valkey 适配器变化还要分别运行两个专用后端。设置 `KXED_TEST_TASK_REDIS_URL` 与 `KXED_TEST_TASK_REDIS_CONTAINER` 后运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1`。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
+
 ## 依赖 advisory
 
 `RUSTSEC-2026-0235` 的 ignore 只在 all-features、all-target 的依赖图中 `rkyv@0.7.46` 没有 active path 时成立。进入 active path 必须整改；移出 Cargo.lock 时删除 ignore。`smartstring 1.0.1` 的 `RUSTSEC-2026-0249` 是 unmaintained warning，只跟踪不 ignore。其他漏洞一律 FAIL。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。

@@ -93,6 +93,9 @@ else
 fi
 
 while IFS= read -r use; do
+  if [[ "$use" =~ ^uses:[[:space:]]+(\./\.github/workflows/[a-zA-Z0-9_-]+\.ya?ml)$ ]] && [[ -f "${BASH_REMATCH[1]}" ]]; then
+    continue
+  fi
   action_ref="${use##*@}"
   if ! [[ "$action_ref" =~ ^[0-9a-f]{40}$ ]]; then
     echo "FAIL: GitHub Action is not pinned to a full commit SHA: $use" >&2

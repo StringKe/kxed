@@ -1020,7 +1020,7 @@ curl --fail http://127.0.0.1:8080/config; echo
 
 先 `cargo build` 一次，再开两个终端，避免两条 `cargo run` 争同一把 target 锁。两个终端都停在项目目录里，配置文件按工作目录解析。
 
-两个进程必须显式使用同一 Task 数据源与 namespace。本机教程可在共享的 `config/tasks.toml` 中设置 `storage.url = "sqlite://tasks.sqlite?mode=rwc"` 和 `storage.namespace = "chat"`；跨主机使用双方均可访问的 PostgreSQL 或 MySQL 数据源，并启用对应的 `task-postgres` 或 `task-mysql` feature。进程数量不会替应用选择数据源，SQLite WAL 文件不能放在网络文件系统上。
+两个进程必须显式使用同一 Task 数据源与 namespace。本机教程可在共享的 `config/tasks.toml` 中设置 `storage.url = "sqlite://tasks.sqlite?mode=rwc"` 和 `storage.namespace = "chat"`；跨主机使用双方均可访问的 PostgreSQL、MySQL、Redis 或 Valkey 数据源，并启用 `task-postgres`、`task-mysql` 或 `task-redis` feature。Redis/Valkey 的持久化和运行要求见 [Task Redis 存储](../capabilities/task/REDIS.md)。进程数量不会替应用选择数据源，SQLite WAL 文件不能放在网络文件系统上。
 
 进程 A：
 

@@ -1,5 +1,6 @@
 use super::config::{
-    process_capabilities, ResidentsSection, ServerBindings, ServerSection, TasksSection,
+    process_capabilities, ResidentsSection, ServerBindings, ServerSection, TaskStorageBackend,
+    TasksSection,
 };
 use crate::{ConfigLoader, ConfigRepository, Result};
 use kxed_fabric::FabricConfig as InternalFabricConfig;
@@ -12,7 +13,7 @@ pub struct RuntimeConfig {
     repository: ConfigRepository,
     server: ServerBindings,
     task: TaskSettings,
-    task_storage: kxed_task::storage::SqlTaskStoreConfig,
+    task_storage: TaskStorageBackend,
     resident: ResidentSettings,
 }
 
@@ -21,7 +22,7 @@ pub(crate) struct RuntimeConfigParts {
     pub(crate) repository: ConfigRepository,
     pub(crate) server: ServerBindings,
     pub(crate) task: TaskSettings,
-    pub(crate) task_storage: kxed_task::storage::SqlTaskStoreConfig,
+    pub(crate) task_storage: TaskStorageBackend,
     pub(crate) resident: ResidentSettings,
 }
 
@@ -42,7 +43,7 @@ impl RuntimeConfig {
             repository,
             server,
             task: tasks.settings()?,
-            task_storage: tasks.storage(),
+            task_storage: tasks.storage()?,
             resident: residents.settings()?,
         })
     }

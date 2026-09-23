@@ -1,0 +1,9 @@
+[package]
+name = "kxed-task-redis-consumer"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+kxed = { version = "=0.1.0", features = ["task-redis"] }
+kxed-task = { version = "=0.1.0", features = ["storage-redis"] }

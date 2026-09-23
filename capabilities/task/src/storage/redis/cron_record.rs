@@ -1,0 +1,80 @@
+use super::record::{corrupt, decimal, declaration, hex};
+use crate::storage::{
+    CronAdmission, StoredCronSchedule, StoredTaskType, TaskStoreError, MAX_STORED_TASK_BYTES,
+};
+use bytes::Bytes;
+use fred::types::Value;
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+pub(super) struct CronRecord {
+    format: u8,
+    id: String,
+    kind: u16,
+    identity: String,
+    version: u32,
+    type_hash: String,
+    fingerprint: String,
+    incarnation: String,
+    first_due: String,
+    next_due: String,
+    state: u8,
+    expires: String,
+}
+
+impl CronRecord {
+    pub fn new(schedule: &CronAdmission) -> Self {
+        Self {
+            format: 1,
+            id: schedule.id.to_string(),
+            kind: schedule.task_type.kind,
+            identity: schedule.task_type.identity.clone(),
+            version: schedule.task_type.version,
+            type_hash: declaration(&schedule.task_type),
+            fingerprint: const_hex::encode(schedule.fingerprint),
+            incarnation: uuid::Uuid::new_v4().simple().to_string(),
+            first_due: schedule.first_due_unix_millis.to_string(),
+            next_due: schedule.first_due_unix_millis.to_string(),
+            state: 0,
+            expires: "0".into(),
+        }
+    }
+}
+
+pub(super) fn decode(value: Value) -> Result<StoredCronSchedule, TaskStoreError> {
+    let (json, input): (String, Bytes) = value.convert().map_err(corrupt)?;
+    let record: CronRecord = serde_json::from_str(&json).map_err(corrupt)?;
+    let task_type = StoredTaskType {
+        kind: record.kind,
+        identity: record.identity,
+        version: record.version,
+    };
+    let admission = CronAdmission {
+        id: record.id.parse().map_err(corrupt)?,
+        task_type,
+        input,
+        fingerprint: hex(&record.fingerprint)?,
+        first_due_unix_millis: i64::try_from(decimal(&record.first_due)?).map_err(corrupt)?,
+    };
+    admission.validate().map_err(corrupt)?;
+    let next_due_unix_millis = if record.next_due.is_empty() {
+        None
+    } else {
+        Some(i64::try_from(decimal(&record.next_due)?).map_err(corrupt)?)
+    };
+    if record.format != 1
+        || record.type_hash != declaration(&admission.task_type)
+        || record.state > 2
+        || (record.state == 0) != next_due_unix_millis.is_some()
+        || admission.input.len() > MAX_STORED_TASK_BYTES
+    {
+        return Err(TaskStoreError::CorruptRecord);
+    }
+    decimal(&record.expires)?;
+    Ok(StoredCronSchedule {
+        admission,
+        incarnation: hex(&record.incarnation)?,
+        next_due_unix_millis,
+        cancelled: record.state == 1,
+    })
+}

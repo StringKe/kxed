@@ -1,0 +1,178 @@
+use super::{cron_record, record, retention, scripts, RedisTaskStore};
+use crate::storage::{
+    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
+    StoredCronOccurrence, StoredCronSchedule, TaskStoreError,
+};
+use crate::{CronOccurrenceId, CronScheduleId, TaskFuture};
+use bytes::Bytes;
+use fred::types::Value;
+use serde_json::json;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+impl CronStore for RedisTaskStore {
+    fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
+        Box::pin(async move {
+            self.eval(&scripts::CLOCK, "clock", json!({}), &[])
+                .await?
+                .convert()
+                .map_err(record::corrupt)
+        })
+    }
+
+    fn register_cron(
+        &self,
+        schedule: CronAdmission,
+    ) -> TaskFuture<'_, Result<StoredCronSchedule, TaskStoreError>> {
+        Box::pin(async move {
+            schedule.validate()?;
+            let value = self
+                .cron_call(
+                    "register",
+                    schedule.id,
+                    json!({"record": cron_record::CronRecord::new(&schedule)}),
+                    &[schedule.input],
+                )
+                .await?;
+            cron_record::decode(value)
+        })
+    }
+
+    fn get_cron(
+        &self,
+        id: CronScheduleId,
+    ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
+        Box::pin(async move {
+            let value = self
+                .eval(&scripts::CRON, "get", json!({"id": id.to_string()}), &[])
+                .await?;
+            if value.is_null() {
+                Ok(None)
+            } else {
+                cron_record::decode(value).map(Some)
+            }
+        })
+    }
+
+    fn scan_cron(&self, request: CronScan) -> TaskFuture<'_, Result<CronDue, TaskStoreError>> {
+        Box::pin(async move {
+            request.validate()?;
+            let mut declarations: Vec<_> = request
+                .declarations
+                .iter()
+                .map(record::declaration)
+                .collect();
+            declarations.sort_unstable();
+            declarations.dedup();
+            let turn = self.inner.turn.fetch_add(1, Ordering::Relaxed) % declarations.len();
+            declarations.rotate_left(turn);
+            let value = self
+                .eval(
+                    &scripts::CRON,
+                    "scan",
+                    json!({"declarations": declarations, "limit": request.limit}),
+                    &[],
+                )
+                .await?;
+            let (now_unix_millis, records): (i64, Vec<Value>) =
+                value.convert().map_err(record::corrupt)?;
+            let schedules = records
+                .into_iter()
+                .map(cron_record::decode)
+                .collect::<Result<_, _>>()?;
+            Ok(CronDue {
+                now_unix_millis,
+                schedules,
+            })
+        })
+    }
+
+    fn advance_cron(&self, advance: CronAdvance) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(async move {
+            advance.validate()?;
+            let request = json!({
+                "id": advance.id.to_string(), "incarnation": const_hex::encode(advance.incarnation),
+                "scheduled": advance.scheduled_unix_millis.to_string(), "next_due": advance.next_due_unix_millis.map(|due| due.to_string()).unwrap_or_default(),
+                "occurrence": format!("{:020}", advance.scheduled_unix_millis), "task": record::Record::new(&advance.task), "retention": retention(advance.retention)?,
+            });
+            self.cron_flag("advance", advance.id, request, &[advance.task.input])
+                .await
+        })
+    }
+
+    fn cancel_cron(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+        duration: Duration,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(async move {
+            self.cron_flag("cancel", id, json!({"id": id.to_string(), "incarnation": const_hex::encode(incarnation), "retention": retention(duration)?}), &[]).await
+        })
+    }
+
+    fn cron_occurrences(
+        &self,
+        query: CronOccurrenceQuery,
+    ) -> TaskFuture<'_, Result<Vec<StoredCronOccurrence>, TaskStoreError>> {
+        Box::pin(async move {
+            query.validate()?;
+            let mut after = query
+                .after
+                .map(|after| format!("{:020}", after.scheduled_unix_millis()));
+            let mut occurrences = Vec::with_capacity(query.limit);
+            while occurrences.len() < query.limit {
+                let value = self.eval(&scripts::CRON, "occurrences", json!({
+                    "id": query.id.to_string(), "incarnation": const_hex::encode(query.incarnation),
+                    "after": after.as_ref().map_or(json!(false), |after| json!(after)), "limit": query.limit - occurrences.len(),
+                }), &[]).await?;
+                let (records, next, done): (Vec<(String, String)>, Option<String>, bool) =
+                    value.convert().map_err(record::corrupt)?;
+                for (due, id) in records {
+                    let due = due.parse().map_err(record::corrupt)?;
+                    occurrences.push(StoredCronOccurrence {
+                        id: CronOccurrenceId::new(query.id, due),
+                        task_id: id.parse().map_err(record::corrupt)?,
+                    });
+                }
+                if done {
+                    break;
+                }
+                after = next;
+            }
+            Ok(occurrences)
+        })
+    }
+}
+
+impl RedisTaskStore {
+    async fn cron_call(
+        &self,
+        operation: &str,
+        id: CronScheduleId,
+        request: serde_json::Value,
+        bytes: &[Bytes],
+    ) -> Result<Value, TaskStoreError> {
+        self.eval(&scripts::CRON, operation, request, bytes)
+            .await
+            .map_err(|error| match error {
+                TaskStoreError::Unavailable => TaskStoreError::CronCommitUnknown(id),
+                other => other,
+            })
+    }
+
+    async fn cron_flag(
+        &self,
+        operation: &str,
+        id: CronScheduleId,
+        request: serde_json::Value,
+        bytes: &[Bytes],
+    ) -> Result<bool, TaskStoreError> {
+        let value = self.cron_call(operation, id, request, bytes).await?;
+        if value.is_null() {
+            Ok(false)
+        } else {
+            value.convert().map_err(record::corrupt)
+        }
+    }
+}

@@ -1,0 +1,105 @@
+local root = leased(request.lease)
+if not root then return false end
+local id = root.id .. ':' .. root.incarnation
+local key = graph_key(id)
+local graph = load(key)
+
+local function reply()
+    return {cjson.encode(graph), redis.call('HGET', key, 'cancel'), redis.call('HGET', key, 'mapper')}
+end
+
+if op == 'open' then
+    if graph then
+        if graph.definition_hash ~= request.graph.definition_hash then fail('CONFLICT') end
+        return reply()
+    end
+    if root.graph then fail('CORRUPT') end
+    graph = request.graph
+    root.graph, root.state = id, 3
+    redis.call('HSET', key, 'm', cjson.encode(graph), 'cancel', ARGV[3])
+    save(task_key(root.id), root)
+    return reply()
+end
+
+if not graph or graph.closed or root.graph ~= id then fail('CORRUPT') end
+
+if op == 'append' then
+    local child = request.record
+    if child.type_hash ~= graph.child_type_hash then fail('INVALID') end
+    local by_key = redis.call('HGET', key .. ':keys', child.child_key)
+    local by_ordinal = redis.call('ZRANGEBYSCORE', key .. ':children', child.ordinal, child.ordinal)
+    if by_key or #by_ordinal > 0 then
+        if #by_ordinal ~= 1 or by_key ~= child.id or by_ordinal[1] ~= child.id then fail('CONFLICT') end
+        local existing = load(task_key(child.id))
+        if not existing or existing.parent ~= id then fail('CORRUPT') end
+        if existing.initial_digest ~= child.initial_digest then fail('CONFLICT') end
+        return 'existing'
+    end
+    if graph.sealed or graph.phase ~= 0 then return 'sealed' end
+    if child.ordinal ~= graph.emitted then fail('CONFLICT') end
+    local bytes = request.input_bytes + request.key_bytes + graph.child_result_bytes
+    local reserved = add(graph.reserved_bytes, tostring(bytes))
+    if graph.emitted >= graph.max_children or less(graph.max_bytes, reserved) then return 'capacity' end
+    if redis.call('EXISTS', task_key(child.id)) ~= 0 then fail('CONFLICT') end
+    child.parent = id
+    graph.emitted, graph.reserved_bytes = graph.emitted + 1, reserved
+    insert_task(child, ARGV[3])
+    redis.call('ZADD', key .. ':children', child.ordinal, child.id)
+    redis.call('ZADD', key .. ':pending', child.ordinal, child.id)
+    redis.call('HSET', key .. ':keys', child.child_key, child.id)
+    save(key, graph)
+    return 'inserted'
+end
+
+if op == 'seal' then
+    if graph.emitted ~= request.emitted then fail('CONFLICT') end
+    graph.sealed = true
+    save(key, graph)
+    return true
+end
+
+if op == 'checkpoint_map' then
+    if not graph.sealed or graph.emitted ~= request.emitted or request.mapper ~= (graph.mode == 2) then fail('INVALID') end
+    local previous = redis.call('HGET', key, 'mapper')
+    if graph.phase ~= 0 then
+        if (request.mapper and previous ~= ARGV[3]) or (not request.mapper and previous) then fail('CONFLICT') end
+        return true
+    end
+    graph.phase, root.state = 1, 4
+    if request.mapper then redis.call('HSET', key, 'mapper', ARGV[3]) end
+    save(key, graph)
+    save(task_key(root.id), root)
+    return true
+end
+
+if op == 'reduce' then
+    if graph.mode ~= 2 or graph.phase == 0 or redis.call('ZCARD', key .. ':pending') ~= 0 then fail('INVALID') end
+    graph.phase, root.state = 2, 5
+    save(key, graph)
+    save(task_key(root.id), root)
+    return true
+end
+
+if op == 'progress' then
+    return {reply(), graph.emitted - redis.call('ZCARD', key .. ':pending')}
+end
+
+if op == 'children' then
+    local minimum = request.after and '(' .. tostring(request.after) or '-inf'
+    local ids = redis.call('ZRANGEBYSCORE', key .. ':children', minimum, '+inf', 'LIMIT', 0, request.limit)
+    local start = request.after and request.after + 1 or 0
+    local expected = math.min(math.max(graph.emitted - start, 0), request.limit)
+    if #ids ~= expected then fail('CORRUPT') end
+    local children = {}
+    for _, child_id in ipairs(ids) do
+        local record = load(task_key(child_id))
+        if not record or record.parent ~= id or record.ordinal ~= start + #children
+            or record.type_hash ~= graph.child_type_hash then fail('CORRUPT') end
+        local task = task_reply(record, true)
+        if task[3] and #task[3] > graph.child_result_bytes then fail('CORRUPT') end
+        table.insert(children, {record.ordinal, record.child_key, task})
+    end
+    return children
+end
+
+fail('INVALID')

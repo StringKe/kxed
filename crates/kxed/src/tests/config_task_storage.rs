@@ -106,10 +106,12 @@ fn task_storage_connection_settings_follow_sources_and_ephemeral_uses_sqlite_mem
             .read_dotenv(dotenv)
             .load()
             .unwrap();
-        let storage = RuntimeConfig::from_repository(repository)
-            .unwrap()
-            .into_parts()
-            .task_storage;
+        let storage = sql_storage(
+            RuntimeConfig::from_repository(repository)
+                .unwrap()
+                .into_parts()
+                .task_storage,
+        );
         assert_eq!(storage.url.expose_secret(), url);
         assert_eq!(storage.namespace, namespace);
         assert_eq!(storage.max_connections, pool);
@@ -123,23 +125,37 @@ fn task_storage_connection_settings_follow_sources_and_ephemeral_uses_sqlite_mem
         .load()
         .unwrap();
     assert_eq!(
-        RuntimeConfig::from_repository(repository)
-            .unwrap()
-            .into_parts()
-            .task_storage
-            .url
-            .expose_secret(),
+        sql_storage(
+            RuntimeConfig::from_repository(repository)
+                .unwrap()
+                .into_parts()
+                .task_storage
+        )
+        .url
+        .expose_secret(),
         "sqlite://override.sqlite?mode=rwc"
     );
     assert_eq!(
-        RuntimeConfig::ephemeral()
-            .unwrap()
-            .into_parts()
-            .task_storage
-            .url
-            .expose_secret(),
+        sql_storage(
+            RuntimeConfig::ephemeral()
+                .unwrap()
+                .into_parts()
+                .task_storage
+        )
+        .url
+        .expose_secret(),
         "sqlite::memory:"
     );
+}
+
+fn sql_storage(
+    storage: crate::runtime::TaskStorageBackend,
+) -> kxed_task::storage::SqlTaskStoreConfig {
+    match storage {
+        crate::runtime::TaskStorageBackend::Sql(config) => config,
+        #[cfg(feature = "task-redis")]
+        crate::runtime::TaskStorageBackend::Redis(_) => panic!("expected SQLite storage"),
+    }
 }
 
 #[test]

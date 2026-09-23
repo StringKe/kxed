@@ -190,7 +190,7 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 
 ### 3.6 共享数据源的持久 Task 门禁
 
-`kxed-task-orchestrator` 要求 `KXED_TASK_BENCH_DATABASE_URL` 指向专用 PostgreSQL 或 MySQL 测试库。两种后端分别运行。控制进程启动同一 binary 的 N 个普通 `kxed::App`，其中一个同时提交和执行任务。所有 N 使用相同 handler、Task API、数据源和单实例配置，先等待 Fabric 汇合，再预热和测量。
+`kxed-task-orchestrator` 要求 `KXED_TASK_BENCH_DATABASE_URL` 指向专用 PostgreSQL、MySQL、Redis 或 Valkey 数据源。四种后端分别运行；Redis/Valkey 使用 AOF `always` 和 `noeviction`，持久化边界见 [存储合同](../capabilities/task/REDIS.md)。控制进程启动同一 binary 的 N 个普通 `kxed::App`，其中一个同时提交和执行任务。所有 N 使用相同 handler、Task API、数据源和单实例配置，先等待 Fabric 汇合，再预热和测量。
 
 | 项目 | 固定负载和资源 | 通过条件 |
 |---|---|---|
@@ -198,7 +198,7 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 | D2 MapReduce | 每轮 16 个 root，每个产生 32 个相同 CPU 子任务；每个 root 全局在途上限为 8 | 子结果按提交顺序完整读取，所有 root 的持久结果成功，总数、checksum 和执行进程与 D1 满足相同要求 |
 | D3 扩容收益 | 每个 N 预热后各测 3 轮；每个 App 使用 1 个 Tokio runtime thread、8 个 Task 执行槽和默认 100ms 存储轮询间隔 | 每个 N>1 的 Normal 与 MapReduce 中位完成吞吐分别高于 N=1 |
 | D4 资源与退出 | 每轮前后读取各 App 的 CPU、进程峰值 RSS 和 Task 指标 | 存储错误为 0，执行队列、running、root 和 child gauge 归零，全部 App 正常退出并回收 |
-| D5 数据清理 | 每个 N 生成独立 namespace；成功和失败都先退出全部进程 | 在事务中清理该 namespace 的五张 Task 表记录，并查询确认剩余记录为 0 |
+| D5 数据清理 | 每个 N 生成独立 namespace；成功和失败都先退出全部进程 | SQL 在事务中清理五张 Task 表的 namespace 记录；Redis/Valkey 分批清理该 namespace 的键；均查询确认剩余为 0 |
 
 `TASK_CLUSTER` 保存全部 App PID 和提交实例。`TASK_SAMPLE` 保存每轮的完成吞吐、结果延迟、checksum、执行进程的贡献和全部 App 的资源样本。N=1 必须由唯一 App 完成全部任务；N>1 的每个新增 App 必须贡献结果，提交实例承担接纳和结果读取，某轮可以没有完成 handler。Normal 的 p50/p95 是单个任务从提交到持久结果的延迟；MapReduce 按 root 统计。`TASK_SCALE` 保存中位吞吐与 N=1 的比值。进程 CPU 样本包含框架和业务活动，RSS 是各 App 生命周期的高水位；控制进程和数据库资源另行记录。所有 App 共享宿主，N 增加同时增加 runtime 线程总数，D3 的比值用于这一固定配置与负载。
 
@@ -217,7 +217,7 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 | E5 崩溃与重入 | N=2 中 SIGKILL 一个进程，存活进程处理 48 个事件，再启动替代进程 | 替代进程不重放离线期间的事件；成员和连接汇合后两个进程都处理新的 48 个事件 |
 | E6 排空与资源 | 第二个监听者积压 64 个已接纳事件后退出每个 App | 每个监听者都完成 64 个回调，inflight bytes 归零，所有进程退出并回收；报告退出耗时 |
 
-`EVENT_RESULT` 同时输出尝试、接纳、拒绝、完成回调、每个监听者计数、Event/s、callback/s、传播 p50/p95/p99、发布进程与远端 p50、CPU 和 RSS。每个事件广播到 N 个进程会产生 `2 × N` 个回调；callback/s 增长不等同于发布吞吐增长。`EVENT_MEDIAN` 汇总 3 轮中位 callback/s，不预设广播吞吐随 N 线性增长的门槛。
+`EVENT_RESULT` 同时输出尝试、接纳、拒绝、完成回调、每个监听者计数、Event/s、callback/s、传播 p50/p95/p99、CPU 和 RSS。`publisher_p50_us` 按首个进程的监听样本统计，`remote_p50_us` 按其余进程统计；单发布者时分别对应发布端与远端，多发布者时仅表示观察进程分组。每个事件广播到 N 个进程会产生 `2 × N` 个回调；callback/s 增长不等同于发布吞吐增长。`EVENT_MEDIAN` 汇总 3 轮中位 callback/s，不预设广播吞吐随 N 线性增长的门槛。
 
 测量时间包含控制进程的有界窗口调度、IPC 和等待全部监听者完成，因此是该驱动负载的端到端吞吐。传播延迟从构造事件前的同宿主 Unix 时间算到监听者接收，不含之后的载荷校验耗时；CPU 包含完整校验和监听账本。CPU 和 RSS 合计只含 App，RSS 是生命周期峰值；控制进程另计。健康负载不故意填满队列，E3 独立记录过载损失。进程重启不证明网络分区或可靠投递；必须重试的业务落库使用持久 Task。
 
@@ -279,7 +279,7 @@ KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 ./target/release/kxed-task-orchestrator
 ```
 
-两次都必须输出 `DURABLE_TASKS PASS` 并返回 0。两种数据库的结果分别统计，包含配置、全部 N 与测量轮次、资源和清理结果。
+Redis 与 Valkey 分别设置同一变量为 `redis://`、`valkey://` 专用端点并运行相同 binary。四种数据源均须输出 `DURABLE_TASKS PASS` 并返回 0，分别统计配置、全部 N 与测量轮次、资源和清理结果。
 
 `kxed-orchestrator` 默认从同目录解析 `kxed-node`，`kxed-resident-orchestrator` 默认从同目录解析 `kxed-resident-node`。需要指定已构建 binary 时分别设置 `KXED_NODE_BIN` 或 `KXED_RESIDENT_NODE_BIN` 为真实文件路径。`kxed-resident-orchestrator` 失败时保留临时目录并打印路径，其中 `node-*.log` 是进程侧 stderr，`store/` 是 Resident 的文件存储。任何非零退出码都必须报告失败原因，不得只复制通过的指标。
 
@@ -289,7 +289,7 @@ GitHub Actions 的 `.github/workflows/bench.yml` 是手工 release benchmark 入
 gh workflow run bench.yml -f nodes=10
 ```
 
-workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R/E 门禁。独立的 `task-bench` job 使用固定 image digest 的 PostgreSQL 和 MySQL 执行 D1-D5，保存环境、两种后端的原始输出和清理结果。两个 job 分别上传保留 30 天的 artifact。artifact 必须与 commit SHA、runner、Rust toolchain 和 workflow run 对应后，才能作为该 revision 的证据。
+workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R/E 门禁。独立的 `task-bench` job 使用固定 image digest 的 PostgreSQL 和 MySQL 执行 D1-D5，保存环境、两种后端的原始输出和清理结果。`task-redis-bench` 复用 Redis/Valkey 存储验证 workflow，在 AOF `always`、512 MiB、`noeviction` 下执行同一 D1-D5 矩阵。各 job 分别上传保留 30 天的 artifact。artifact 必须与 commit SHA、runner、Rust toolchain 和 workflow run 对应后，才能作为该 revision 的证据。
 
 ## 6. 验收记录
 
@@ -305,7 +305,7 @@ workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R/E 门�
 - OS、architecture、CPU、logical CPU、memory、`rustc -Vv` 和 `cargo -V`；
 - 完整构建和运行命令、影响结果的环境变量、测量日期与退出码；
 - 每项负载的实例数、并发数、测量窗口或完成数量、重复次数和聚合方式；
-- B/F/C/O/R/D 对应的实测指标、门槛与 `PASS`、`FAIL` 或 `INFO`；
+- B/F/C/O/R/D/E 对应的实测指标、门槛与 `PASS`、`FAIL` 或 `INFO`；
 - 内存与 CPU 的统计对象，明确是否包含控制进程、数据库及客户端；
 - runner contention、CPU governor、container/VM 限额等会影响比较的环境条件。
 

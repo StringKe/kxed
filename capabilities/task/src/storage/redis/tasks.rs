@@ -1,0 +1,247 @@
+use super::{commit, lease, record, retention, scripts, RedisTaskStore};
+use crate::storage::{
+    lease_millis, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
+    TaskLeaseSnapshot, TaskSnapshot, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES,
+    MAX_STORE_CLAIM_BATCH,
+};
+use crate::{TaskFuture, TaskId, TaskStatus};
+use bytes::Bytes;
+use fred::types::Value;
+use serde_json::json;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+impl TaskStore for RedisTaskStore {
+    fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
+        Box::pin(async move {
+            task.validate()?;
+            let value = self
+                .eval(
+                    &scripts::TASKS,
+                    "admit",
+                    json!({"record": record::Record::new(&task)}),
+                    &[task.input],
+                )
+                .await
+                .map_err(|error| commit(error, task.id))?;
+            let id: String = value.convert().map_err(record::corrupt)?;
+            id.parse().map_err(record::corrupt)
+        })
+    }
+
+    fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>> {
+        Box::pin(async move {
+            let value = self
+                .eval(&scripts::TASKS, "get", json!({"id": id.to_string()}), &[])
+                .await?;
+            if value.is_null() {
+                Ok(None)
+            } else {
+                record::decode(value).map(Some)
+            }
+        })
+    }
+
+    fn inspect(&self, id: TaskId) -> TaskFuture<'_, Result<Option<TaskSnapshot>, TaskStoreError>> {
+        Box::pin(async move {
+            let value = self
+                .eval(
+                    &scripts::TASKS,
+                    "inspect",
+                    json!({"id": id.to_string()}),
+                    &[],
+                )
+                .await?;
+            if value.is_null() {
+                Ok(None)
+            } else {
+                record::snapshot(value).map(Some)
+            }
+        })
+    }
+
+    fn observe_lease(
+        &self,
+        token: TaskLease,
+    ) -> TaskFuture<'_, Result<Option<TaskLeaseSnapshot>, TaskStoreError>> {
+        Box::pin(async move {
+            let value = self
+                .eval(
+                    &scripts::TASKS,
+                    "observe",
+                    json!({"lease": lease(token)}),
+                    &[],
+                )
+                .await?;
+            if value.is_null() {
+                return Ok(None);
+            }
+            let (value, millis): (Value, u64) = value.convert().map_err(record::corrupt)?;
+            let task = record::decode(value)?;
+            if millis == 0 || task.lease != Some(token) {
+                return Err(TaskStoreError::CorruptRecord);
+            }
+            Ok(Some(TaskLeaseSnapshot {
+                remaining: Duration::from_millis(millis),
+                task_type: task.admission.task_type,
+                checkpoint: TaskCheckpoint {
+                    input: task.admission.input,
+                    due_unix_millis: task.admission.due_unix_millis,
+                    status: task.status,
+                },
+            }))
+        })
+    }
+
+    fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+        Box::pin(async move {
+            request.validate()?;
+            let mut declarations: Vec<_> = request
+                .declarations
+                .iter()
+                .map(record::declaration)
+                .collect();
+            declarations.sort_unstable();
+            declarations.dedup();
+            let turn = self.inner.turn.fetch_add(1, Ordering::Relaxed) % declarations.len();
+            declarations.rotate_left(turn);
+            let mut index = 1usize;
+            let mut offset = 0usize;
+            let mut tasks = Vec::with_capacity(request.limit);
+            while index <= declarations.len() && tasks.len() < request.limit {
+                let value = self.eval(&scripts::CLAIM, "claim", json!({
+                    "declarations": declarations, "index": index, "offset": offset,
+                    "limit": request.limit - tasks.len(), "owner": const_hex::encode(request.owner),
+                    "duration": lease_millis(request.lease_for)?,
+                }), &[]).await?;
+                let (records, next_index, next_offset): (Vec<Value>, usize, usize) =
+                    value.convert().map_err(record::corrupt)?;
+                for value in records {
+                    tasks.push(record::decode(value)?);
+                }
+                index = next_index;
+                offset = next_offset;
+            }
+            Ok(tasks)
+        })
+    }
+
+    fn renew(
+        &self,
+        token: TaskLease,
+        duration: Duration,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(async move {
+            self.task_flag(
+                "renew",
+                token,
+                json!({"lease": lease(token), "duration": lease_millis(duration)?}),
+                &[],
+            )
+            .await
+        })
+    }
+
+    fn checkpoint(
+        &self,
+        token: TaskLease,
+        checkpoint: TaskCheckpoint,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(async move {
+            if checkpoint.status.is_terminal() || checkpoint.input.len() > MAX_STORED_TASK_BYTES {
+                return Err(TaskStoreError::InvalidRecord);
+            }
+            self.task_flag("checkpoint", token, json!({"lease": lease(token), "due": checkpoint.due_unix_millis.to_string(), "state": record::code(checkpoint.status)}), &[checkpoint.input]).await
+        })
+    }
+
+    fn finish(
+        &self,
+        token: TaskLease,
+        status: TaskStatus,
+        result: Bytes,
+        duration: Duration,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(async move {
+            if !status.is_terminal() || result.len() > MAX_STORED_TASK_BYTES {
+                return Err(TaskStoreError::InvalidRecord);
+            }
+            self.task_flag("finish", token, json!({"lease": lease(token), "state": record::code(status), "retention": retention(duration)?}), &[result]).await
+        })
+    }
+
+    fn cancel(
+        &self,
+        id: TaskId,
+        result: Bytes,
+        duration: Duration,
+    ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
+        Box::pin(async move {
+            if result.len() > MAX_STORED_TASK_BYTES {
+                return Err(TaskStoreError::InvalidRecord);
+            }
+            let value = self
+                .eval(
+                    &scripts::TASKS,
+                    "cancel",
+                    json!({"id": id.to_string(), "retention": retention(duration)?}),
+                    &[result],
+                )
+                .await
+                .map_err(|error| commit(error, id))?;
+            if value.is_null() {
+                Ok(None)
+            } else {
+                record::status(value.convert().map_err(record::corrupt)?).map(Some)
+            }
+        })
+    }
+
+    fn release(&self, token: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(async move {
+            self.task_flag("release", token, json!({"lease": lease(token)}), &[])
+                .await
+        })
+    }
+
+    fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
+        Box::pin(async move {
+            if !(1..=MAX_STORE_CLAIM_BATCH).contains(&limit) {
+                return Err(TaskStoreError::InvalidRecord);
+            }
+            self.eval(&scripts::PRUNE, "prune", json!({"limit": limit}), &[])
+                .await?
+                .convert()
+                .map_err(record::corrupt)
+        })
+    }
+
+    fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        Box::pin(async move {
+            self.backend_health().await?;
+            self.eval(&scripts::CLOCK, "clock", json!({}), &[])
+                .await
+                .map(drop)
+        })
+    }
+}
+
+impl RedisTaskStore {
+    async fn task_flag(
+        &self,
+        operation: &str,
+        token: TaskLease,
+        request: serde_json::Value,
+        bytes: &[Bytes],
+    ) -> Result<bool, TaskStoreError> {
+        let value = self
+            .eval(&scripts::TASKS, operation, request, bytes)
+            .await
+            .map_err(|error| commit(error, token.id))?;
+        if value.is_null() {
+            Ok(false)
+        } else {
+            value.convert().map_err(record::corrupt)
+        }
+    }
+}

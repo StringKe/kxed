@@ -1,0 +1,144 @@
+local base = KEYS[1]
+local op = ARGV[1]
+local request = cjson.decode(ARGV[2])
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local now_text = string.format('%.0f', now)
+
+local function fail(reason)
+    error('KXED_' .. reason)
+end
+
+if redis.call('GET', base .. ':format') ~= '1' then
+    fail('CORRUPT')
+end
+
+local function less(a, b)
+    return #a < #b or (#a == #b and a < b)
+end
+
+local function add(a, b)
+    local result, carry, i, j = '', 0, #a, #b
+    while i > 0 or j > 0 or carry > 0 do
+        local digit = carry
+        if i > 0 then digit = digit + tonumber(string.sub(a, i, i)) end
+        if j > 0 then digit = digit + tonumber(string.sub(b, j, j)) end
+        result = tostring(digit % 10) .. result
+        carry, i, j = math.floor(digit / 10), i - 1, j - 1
+    end
+    if less('9223372036854775807', result) then fail('INVALID') end
+    return result
+end
+
+local function load(key)
+    local raw = redis.call('HGET', key, 'm')
+    if not raw then return nil end
+    local ok, record = pcall(cjson.decode, raw)
+    if not ok or type(record) ~= 'table' or record.format ~= 1 then fail('CORRUPT') end
+    return record
+end
+
+local function save(key, record)
+    redis.call('HSET', key, 'm', cjson.encode(record))
+end
+
+local function task_key(id)
+    return base .. ':task:' .. id
+end
+
+local function graph_key(id)
+    return base .. ':graph:' .. id
+end
+
+local function parent(record)
+    if not record.parent then return nil end
+    local graph = load(graph_key(record.parent))
+    if not graph then fail('CORRUPT') end
+    return graph
+end
+
+local function pinned(record)
+    local graph = parent(record)
+    return graph and (not graph.closed or less(now_text, graph.expires))
+end
+
+local function effective(record)
+    local graph = parent(record)
+    if record.state < 6 and graph and graph.closed then
+        record.state, record.owner, record.lease_until, record.expires = 8, '', 0, graph.expires
+        return redis.call('HGET', graph_key(record.parent), 'cancel')
+    end
+    return redis.call('HGET', task_key(record.id), 'r')
+end
+
+local function visible(record)
+    local graph = parent(record)
+    if record.state < 6 and (not graph or not graph.closed) then return true end
+    local expires = record.state < 6 and graph.expires or record.expires
+    return less(now_text, expires) or pinned(record)
+end
+
+local function task_reply(record, input)
+    local result = effective(record)
+    return {cjson.encode(record), input and redis.call('HGET', task_key(record.id), 'i') or false, result}
+end
+
+local function leased(lease)
+    local record = load(task_key(lease.id))
+    if not record then return nil end
+    effective(record)
+    if record.state >= 6 or record.incarnation ~= lease.incarnation or record.owner ~= lease.owner
+        or record.generation ~= lease.generation or record.lease_until <= now then return nil end
+    return record
+end
+
+local function queued(record)
+    local key = base .. ':ready:' .. record.type_hash
+    if record.state >= 6 then
+        redis.call('ZREM', key, record.id)
+    else
+        redis.call('ZADD', key, math.max(tonumber(record.due), record.lease_until, 0), record.id)
+    end
+end
+
+local function unlink_child(record)
+    if not record.parent then return end
+    local key = graph_key(record.parent)
+    redis.call('ZREM', key .. ':children', record.id)
+    redis.call('ZREM', key .. ':pending', record.id)
+    redis.call('ZREM', key .. ':active', record.id)
+    redis.call('HDEL', key .. ':keys', record.child_key)
+end
+
+local function delete_task(record)
+    unlink_child(record)
+    if record.idempotency ~= '' and redis.call('HGET', base .. ':idempotency', record.idempotency) == record.id then
+        redis.call('HDEL', base .. ':idempotency', record.idempotency)
+    end
+    if record.cron then
+        redis.call('ZREM', base .. ':occurrences:' .. record.cron, record.occurrence .. ':' .. record.id)
+    end
+    redis.call('DEL', task_key(record.id))
+    redis.call('ZREM', base .. ':ready:' .. record.type_hash, record.id)
+    redis.call('ZREM', base .. ':expires', 'task:' .. record.id)
+end
+
+local function insert_task(record, input)
+    redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', input)
+    if record.idempotency ~= '' then
+        redis.call('HSET', base .. ':idempotency', record.idempotency, record.id)
+    end
+    queued(record)
+end
+
+local function settle(record, status, result, expires)
+    record.state, record.owner, record.lease_until, record.expires = status, '', 0, expires
+    redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'r', result)
+    queued(record)
+    redis.call('ZADD', base .. ':expires', tonumber(expires), 'task:' .. record.id)
+    if record.parent then
+        local key = graph_key(record.parent)
+        redis.call('ZREM', key .. ':pending', record.id)
+        redis.call('ZREM', key .. ':active', record.id)
+    end
+end

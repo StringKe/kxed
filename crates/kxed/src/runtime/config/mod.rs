@@ -7,7 +7,7 @@ mod residents;
 mod tasks;
 
 pub(crate) use residents::ResidentsSection;
-pub(crate) use tasks::{validate_task_concurrency, TasksSection};
+pub(crate) use tasks::{validate_task_concurrency, TaskStorageBackend, TasksSection};
 pub use tasks::{
     MAX_TASK_ADMISSION_TIMEOUT_LIMIT, MAX_TASK_CONCURRENCY_LIMIT,
     MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT, MAX_TASK_SCHEDULED_CAPACITY_LIMIT,

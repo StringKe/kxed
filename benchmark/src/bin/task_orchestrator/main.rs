@@ -28,7 +28,7 @@ async fn main() {
 
 async fn run() -> Result<(), String> {
     let url = std::env::var("KXED_TASK_BENCH_DATABASE_URL").map_err(|_| {
-        "KXED_TASK_BENCH_DATABASE_URL must select a dedicated PostgreSQL or MySQL database"
+        "KXED_TASK_BENCH_DATABASE_URL must select a dedicated PostgreSQL, MySQL, Redis or Valkey datasource"
     })?;
     let checksum = workload::expected_checksum(workload::PARTITIONS);
     let warmup_checksum = workload::expected_checksum(worker::WARMUP);
@@ -45,7 +45,7 @@ async fn run() -> Result<(), String> {
             "per_root_in_flight": 8,
             "storage_poll_interval_ms": 100,
             "repetitions": 3,
-            "backend": if url.starts_with("mysql:") { "mysql" } else { "postgres" },
+            "backend": fixture::backend(&url),
             "hardware_scope": "same host; N App runtime threads; database and controller excluded from process resources",
         })
     );
@@ -107,7 +107,7 @@ async fn run_case(
     if nodes.iter().all(Node::reaped) {
         match fixture.cleanup().await {
             Ok(rows) => println!(
-                "TASK_CLEANUP n={count} namespace={} deleted_rows={rows} remaining_rows=0",
+                "TASK_CLEANUP n={count} namespace={} deleted_records_or_keys={rows} remaining_records_or_keys=0",
                 fixture.namespace
             ),
             Err(error) => failures.push(format!("{error}; namespace={}", fixture.namespace)),

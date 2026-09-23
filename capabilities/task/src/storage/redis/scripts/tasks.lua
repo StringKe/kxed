@@ -1,0 +1,99 @@
+local function same_admission(old, record)
+    return old.type_hash == record.type_hash and old.fingerprint == record.fingerprint
+        and old.idempotency == record.idempotency
+end
+
+local function graph_closure(record, status, expires)
+    if not record.graph then return nil end
+    local key = graph_key(record.graph)
+    local graph = load(key)
+    if not graph or graph.closed then fail('CORRUPT') end
+    if status == 6 and (graph.phase == 0 or redis.call('ZCARD', key .. ':pending') ~= 0
+        or (graph.mode == 2 and graph.phase ~= 2)) then fail('INVALID') end
+    graph.closed, graph.expires = true, expires
+    return graph
+end
+
+local function close_graph(record, graph)
+    if not graph then return end
+    save(graph_key(record.graph), graph)
+    redis.call('ZADD', base .. ':expires', tonumber(graph.expires), 'graph:' .. record.graph)
+end
+
+if op == 'admit' then
+    local record = request.record
+    local by_id = load(task_key(record.id))
+    local old_id = record.idempotency ~= '' and redis.call('HGET', base .. ':idempotency', record.idempotency)
+    local by_key = old_id and load(task_key(old_id)) or nil
+    if old_id and not by_key then fail('CORRUPT') end
+    local present_id = by_id and visible(by_id)
+    local present_key = by_key and visible(by_key)
+    if present_id and present_key and by_id.id ~= by_key.id then fail('CONFLICT') end
+    local existing = present_id and by_id or present_key and by_key
+    if existing then
+        if not same_admission(existing, record) then fail('CONFLICT') end
+        return existing.id
+    end
+    if by_id then delete_task(by_id) end
+    if by_key and (not by_id or by_key.id ~= by_id.id) then delete_task(by_key) end
+    insert_task(record, ARGV[3])
+    return record.id
+end
+
+if op == 'get' or op == 'inspect' then
+    local record = load(task_key(request.id))
+    if not record or not visible(record) then return false end
+    return task_reply(record, op == 'get')
+end
+
+if op == 'cancel' then
+    local record = load(task_key(request.id))
+    if not record or not visible(record) then return false end
+    effective(record)
+    if record.state >= 6 then return record.state end
+    local expires = add(now_text, request.retention)
+    local graph = graph_closure(record, 8, expires)
+    settle(record, 8, ARGV[3], expires)
+    close_graph(record, graph)
+    return 8
+end
+
+local record = leased(request.lease)
+if not record then return false end
+
+if op == 'observe' then
+    return {task_reply(record, true), record.lease_until - now}
+end
+
+if op == 'renew' then
+    record.lease_until = now + request.duration
+    save(task_key(record.id), record)
+    queued(record)
+    if record.parent then redis.call('ZADD', graph_key(record.parent) .. ':active', record.lease_until, record.id) end
+    return true
+end
+
+if op == 'checkpoint' then
+    record.due, record.state = request.due, request.state
+    redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', ARGV[3])
+    queued(record)
+    return true
+end
+
+if op == 'release' then
+    record.state, record.owner, record.lease_until = 1, '', 0
+    save(task_key(record.id), record)
+    queued(record)
+    if record.parent then redis.call('ZREM', graph_key(record.parent) .. ':active', record.id) end
+    return true
+end
+
+if op == 'finish' then
+    local expires = add(now_text, request.retention)
+    local graph = graph_closure(record, request.state, expires)
+    settle(record, request.state, ARGV[3], expires)
+    close_graph(record, graph)
+    return true
+end
+
+fail('INVALID')

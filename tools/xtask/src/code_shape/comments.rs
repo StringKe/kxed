@@ -1,4 +1,5 @@
 use std::path::Path;
+mod lua;
 
 const C_STYLE_SUFFIXES: &[&str] = &[
     "c", "cc", "cpp", "css", "cjs", "cts", "go", "h", "hpp", "java", "js", "jsx", "kt", "less",
@@ -32,6 +33,11 @@ pub fn failures(path: &Path, lines: &[&str], limit: usize) -> Vec<String> {
                 found
             }
             Style::Hash if !shebang => hash_style_line(line),
+            Style::Lua => {
+                let (found, depth) = lua::line(line, block_depth);
+                block_depth = depth;
+                found
+            }
             _ => false,
         };
         if is_comment {
@@ -69,11 +75,15 @@ fn record(path: &Path, start: usize, length: usize, limit: usize, output: &mut V
 enum Style {
     C,
     Hash,
+    Lua,
     None,
 }
 
 fn style(path: &Path) -> Style {
     let extension = path.extension().and_then(|value| value.to_str());
+    if extension == Some("lua") {
+        return Style::Lua;
+    }
     if extension.is_some_and(|value| C_STYLE_SUFFIXES.contains(&value)) {
         return Style::C;
     }

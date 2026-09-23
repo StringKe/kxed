@@ -3,6 +3,7 @@ mod admission;
 mod boot;
 mod compose;
 mod config;
+pub(crate) use config::TaskStorageBackend;
 mod http_connections;
 mod kernel;
 mod lifecycle;

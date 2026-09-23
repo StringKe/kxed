@@ -1,6 +1,6 @@
 # Task 存储协议
 
-`kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个事务存储。`SqlTaskStore` 使用 SeaORM 连接应用选择的数据源，支持 SQLite、PostgreSQL 和 MySQL。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
+`kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL 和 MySQL；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
 facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行。`submit`、`submit_at`、`submit_after`、`lookup` 和 `TaskHandle` 使用相同 API。具备 execution 资格的进程按本机并发容量自动领取 Normal 任务；具备 scheduling 资格的进程扫描 Cron 和领取图根。共享相同数据库与 namespace 的新进程自动参与执行。
 
@@ -8,7 +8,7 @@ facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行�
 
 ## facade 配置
 
-`App::new()` 从 typed `tasks.storage` 配置建立 SQL 连接、初始化 schema 并检查健康。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，相对路径以进程工作目录为基准。所有进程使用同一个配置规则，不根据进程数量选择或切换数据源。共享队列的实例必须使用应用配置的同一数据库与 namespace；应用负责选择可共享的持久数据源。
+`App::new()` 从 typed `tasks.storage` 配置建立存储连接、初始化记录格式并检查健康。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，相对路径以进程工作目录为基准。所有进程使用同一个配置规则，不根据进程数量选择或切换数据源。共享队列的实例必须使用应用配置的同一数据库与 namespace；应用负责选择可共享的持久数据源。
 
 | 配置键 | 环境变量 | 默认值与范围 |
 | --- | --- | --- |
@@ -18,13 +18,13 @@ facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行�
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查 |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s，用于连接与池获取 |
 
-facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分别追加 PostgreSQL 和 MySQL 驱动；`seaorm-postgres`、`seaorm-mysql` 同时启用对应的 Task 驱动。独立 `kxed-task` 使用 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`。无效配置、未编译驱动、连接失败或 schema 不兼容会阻止启动，不回退到内存队列，错误不回显 URL。
+facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分别追加 PostgreSQL 和 MySQL 驱动；`seaorm-postgres`、`seaorm-mysql` 同时启用对应的 Task 驱动。Redis 和 Valkey 使用 facade feature `task-redis`，独立 `kxed-task` 使用 `storage-redis`；TLS 追加 `task-redis-rustls` 或 `storage-redis-rustls`。独立 SQL assembly 使用 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`。无效配置、未编译驱动、连接失败或 schema 不兼容会阻止启动，不回退到内存队列，错误不回显 URL。
 
-`App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task_storage`。默认 SQL 连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`RuntimeConfig::ephemeral()` 显式使用 `sqlite::memory:`，经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据。
+`App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task_storage`。默认存储连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`RuntimeConfig::ephemeral()` 显式使用 `sqlite::memory:`，经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据。
 
 ## TaskService 接入
 
-独立 assembly 可使用 `TaskPlugin::with_sql_storage(SqlTaskStoreConfig)`，由 TaskPlugin 初始化并关闭 SQL 连接。应用也可管理一个专用于 Task 的 SeaORM 连接池，先运行 `SqlTaskStore::migrate`，再通过 `with_storage` 注入唯一的 TaskPlugin。连接池必须保留到 TaskPlugin 完成 drain 和 shutdown。
+独立 assembly 可使用 `TaskPlugin::with_sql_storage(SqlTaskStoreConfig)` 或 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)`，由 TaskPlugin 初始化并关闭连接。Redis/Valkey 配置、运行要求和持久化边界见 [Redis/Valkey Task 存储](REDIS.md)。应用也可管理一个专用于 Task 的 SeaORM 连接池，先运行 `SqlTaskStore::migrate`，再通过 `with_storage` 注入唯一的 TaskPlugin。连接池必须保留到 TaskPlugin 完成 drain 和 shutdown。
 
 ```rust
 use kxed_task::{TaskPlugin, TaskSettings};
@@ -45,7 +45,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 重试检查点保存下一次 attempt 和绝对到期时间。相对总执行时限在首次接纳时冻结，恢复不重新计算。进程在提交检查点前失效时，同一次 attempt 可能再次执行；外部副作用仍须幂等。SIGSTOP 恢复后的本地业务 future 每次 poll 前校验租约，但框架不能抢占已进入的同步 poll，也不能撤销已经发出的外部请求。
 
-普通持久任务由取得 SQL 租约的执行进程直接运行，新增执行实例通过同一数据库自动领取工作，不再按 Fabric 负载重复转发。声明 `TaskAffinity` 时保留亲和放置；跨进程请求同时携带完整租约。接收端必须连接同一任务存储，在首次 poll 业务 future 前核对租约、声明、输入与 attempt，执行期间继续观察租约和检查点。接收端不续租，也不提交终态；协调端失联后原租期仍会到期。
+普通持久任务由取得存储租约的执行进程直接运行，新增执行实例通过同一数据库自动领取工作，不再按 Fabric 负载重复转发。声明 `TaskAffinity` 时保留亲和放置；跨进程请求同时携带完整租约。接收端必须连接同一任务存储，在首次 poll 业务 future 前核对租约、声明、输入与 attempt，执行期间继续观察租约和检查点。接收端不续租，也不提交终态；协调端失联后原租期仍会到期。
 
 `observe_lease` 在同一次数据库快照中返回有效租约的剩余时间、任务声明与检查点。远端从查询发出前开始计算本地截止时间，网络耗时不会增加可执行窗口。租约失效、attempt 改变或查询失败都会停止远端 future；SIGSTOP 恢复后先检查已观察到的截止时间。取消或提前释放的传播受存储轮询间隔限制，不能据此承诺外部副作用没有重叠窗口。
 
@@ -59,7 +59,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 每个进程持有的 Normal 执行记录数不超过 `running_concurrency`、`ready_items` 和 `result_items` 的最小值。领取每批最多 64 条，每条输入信封最多 131072 字节；恢复进入现有 ready、result 容量池。已完成结果在数据库确认后释放本机容量。数据库中待执行记录的容量由数据源配额约束，`ready_items` 不限制数据库里的待执行总数。共享工作的执行进程应配置足够的输入与结果容量。
 
-同批无父图任务按固定 TaskId 顺序更新租约，在一个事务中提交并批量读取。只有本次 CAS 成功的记录会交给执行器，同 owner 的并发领取也不会重复返回租约。同批图子任务按父图分组，各组在一个父图事务内检查跨进程窗口和并发预算，每次成功领取都扣减本批剩余配额，再共同提交。
+SQL 同批无父图任务按固定 TaskId 顺序更新租约，在一个事务中提交并批量读取。只有本次 CAS 成功的记录会交给执行器，同 owner 的并发领取也不会重复返回租约。同批图子任务按父图分组，各组在一个父图事务内检查跨进程窗口和并发预算，每次成功领取都扣减本批剩余配额，再共同提交。
 
 ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行。`kxed_task_cancel_total` 记录取消请求得到的 `Cancelled` 或 `TooLate` 答复，重复调用也计数；停机清理和租约撤销不计入取消请求。`kxed_task_result_read_total` 记录结果读取的成功和错误分类。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替。
 
@@ -79,7 +79,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 数据库时钟决定首次触发和到期扫描。具备 `scheduling_enabled` 的进程在 Plugin 图激活后自动扫描已注册声明的计划。每轮最多扫描 `cron_scan_limit` 条计划，每条最多补跑 `cron_catch_up_limit` 个到期 occurrence；尚未补跑的部分保留在游标中。进程全部停止后再启动，也从最后一次已提交的游标继续。每个 occurrence 的相对执行时限在本次持久接纳时冻结，不从错过的 scheduled instant 扣除超时。
 
-`advance_cron` 在同一事务中检查计划代次与预期游标，推进游标、写 occurrence 关联并接纳 Task。任一写入失败都会回滚，多个调度进程竞争同一游标只有一个成功。调度事务不依赖 HRW、节点选主或长期计划租约；生成的 Task 按普通持久任务的租约协议执行。唯一 occurrence 不等于 handler 副作用只执行一次。
+`advance_cron` 原子检查计划代次与预期游标，推进游标、写 occurrence 关联并接纳 Task。SQL 使用事务并在失败时回滚；Redis/Valkey 使用 Lua，在第一次写入前检查代次、游标和冲突。多个调度进程竞争同一游标只有一个成功。调度事务不依赖 HRW、节点选主或长期计划租约；生成的 Task 按普通持久任务的租约协议执行。唯一 occurrence 不等于 handler 副作用只执行一次。
 
 注册或事务提交确认丢失返回 `CronCommitUnknown(CronScheduleId)`。调用方按计划 id 查询或重试相同注册；后台按数据库游标继续，不能因为没收到确认就重新创建已接纳的 Task。`CronScheduleError`、`CronLookupError`、`CronControlError` 和 `CronReadError` 的 `Storage` 分支保留存储错误。
 
@@ -115,7 +115,7 @@ Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业�
 
 ## 租约与执行权
 
-`claim` 只选择到期且租约空闲或过期的记录，并按调用方支持的声明过滤。未知声明和被图容量或重排窗口阻塞的子任务不会占用批次名额。单次请求包含 1 到 4096 个声明，最多返回 64 条记录。候选记录按到期时间、TaskId 排序；领取时在事务内复查图配额，并发竞争可能使返回数量小于请求上限。
+`claim` 只选择到期且租约空闲或过期的记录，并按调用方支持的声明过滤。未知声明和被图容量或重排窗口阻塞的子任务不会占用批次名额。单次请求包含 1 到 4096 个声明，最多返回 64 条记录。SQL 候选按到期时间、TaskId 排序；Redis/Valkey 按声明轮转，并在声明内部按可领取时间与 TaskId 排序。领取时原子复查图配额，并发竞争可能使返回数量小于请求上限。
 
 每次成功取得租约都递增 generation。续租、释放和完成提交同时比较 TaskId、incarnation、owner、generation、非终态和有效期。每次新建记录生成独立的 incarnation，防止终态清理后相同 TaskId 和 owner 使历史租约重新生效。相同 owner 重新接管也不能复用旧 generation。旧 owner 在租约过期后不能续租或提交结果，即使还没有其他进程接管。
 
@@ -131,7 +131,7 @@ Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业�
 
 `cancel` 对仍在执行或排队的记录提交 `Cancelled`，使租约失效。调用方据此停止 handler；存储不持有业务 future。对已有终态再次取消只返回当前状态，保留原结果。
 
-保留期限从终态提交的数据库时间开始。普通任务到期后 `get` 和 `inspect` 返回 `None`，幂等键可以重新使用。图内子任务还受 root 保留期保护：root 非终态或仍在保留期内时，子任务结果不会提前消失。`prune` 的一次预算由过期 Task、occurrence 关联、过期计划、图关联与图状态共同使用，总删除数最多 64 行。图关联回收后才能删除对应子任务记录，旧 incarnation 不会关联到复用 TaskId 的新记录。持久 TaskService 自动分批回收，直接使用存储协议的调用方自行定期运行 `prune`。
+保留期限从终态提交的数据库时间开始。普通任务到期后 `get` 和 `inspect` 返回 `None`，幂等键可以重新使用。图内子任务还受 root 保留期保护：root 非终态或仍在保留期内时，子任务结果不会提前消失。`prune` 的一次预算由过期 Task、occurrence 关联、过期计划、图关联与图状态共同使用，一次最多回收 64 个逻辑记录或关联；Redis/Valkey 的索引键随所属记录一起清理。图关联回收后才能删除对应子任务记录，旧 incarnation 不会关联到复用 TaskId 的新记录。持久 TaskService 自动分批回收，直接使用存储协议的调用方自行定期运行 `prune`。
 
 schema 的记录格式为 `format_version = 1`。未知版本、非法声明、非法状态或租约关系返回 `CorruptRecord`，不按当前格式猜测解释。输入和结果是调用方拥有的编码信封，其版本验证也由调用方负责。
 
@@ -143,7 +143,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 `seal_graph` 校验已接纳总数并禁止新的子任务，封口之后仍允许相同子任务重放。`checkpoint_graph_map` 要求已经封口并匹配总数，将阶段推进为 `Waiting`；MapReduce 同时保存不超过 131072 字节的 mapper 完成态，Map 不保存 reducer 状态。重复检查点必须一致，不能把 `Reducing` 降回 `Waiting`。保存的是可重建的业务值，不是 Rust future 栈。
 
-子任务使用普通 Task 租约和终态协议。`claim` 在同一 root 行锁下校验整张图的有效子租约数与最早未完成 ordinal，所有进程共享 `max_in_flight` 和 `reorder_window`。root 的暂时失联不阻止子任务执行；root 已结束后禁止领取其子任务。
+子任务使用普通 Task 租约和终态协议。`claim` 在同一存储原子操作中校验整张图的有效子租约数与最早未完成 ordinal，所有进程共享 `max_in_flight` 和 `reorder_window`。root 的暂时失联不阻止子任务执行；root 已结束后禁止领取其子任务。
 
 所有子任务提交终态后，`begin_graph_reduce` 才能把 MapReduce 推进为 `Reducing`。`graph_children` 按 ordinal 分页，单页最多 64 条，读取不会消费结果。重启后的 reducer 可以从保存的 mapper 完成态和相同结果序列重新执行。`graph_progress` 返回图状态与终态子任务数；缺失记录或不连续的结果页返回 `CorruptRecord`。
 
@@ -166,6 +166,8 @@ mapper 成功且已 seal 后，MapReduce 把修改后的 Task 值编码为检查
 `cargo test --locked -p kxed-task --all-features --test storage_sql` 默认对临时 SQLite 文件执行相同的公开协议测试。测试覆盖独立连接竞争、重连读取、幂等冲突、过期接管、旧租约拒绝、取消与完成竞争、保留回收、声明过滤、namespace 隔离和错误脱敏。
 
 设置 `KXED_TEST_TASK_DATABASE_URL` 后，同一组测试连接指定的专用 PostgreSQL 或 MySQL 测试库。每个测试使用独立 namespace。TaskService 测试覆盖重试进度、启动屏障、跨实例取消、结果提交确认和 drain；Unix 下启动独立测试进程，验证 SIGKILL 接管、SIGSTOP 恢复时的旧租约保护，以及多个进程自动领取同一数据库中的任务。网络分区行为为 UNKNOWN，需在隔离网络故障环境中验证。
+
+Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1`，设置专用 `KXED_TEST_TASK_REDIS_URL` 和可重启的 `KXED_TEST_TASK_REDIS_CONTAINER`。测试包含 Task/Cron/Graph 协议、SIGKILL/SIGSTOP 接管和 AOF 重启；详细运行要求见 [Redis/Valkey Task 存储](REDIS.md)。
 
 CI 的 `task-storage` job 在独立 PostgreSQL 与 MySQL 服务上执行 `cargo test --locked -p kxed-task --all-features --lib --test storage_sql`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端的日志独立保存，一种失败仍会运行另一种。共享数据源的 N=1/2/4/8/10 完成吞吐和资源验证由 `benchmark/` 中的 `kxed-task-orchestrator` 承担。
 

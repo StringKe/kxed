@@ -60,6 +60,7 @@ fn source_file_variants_are_in_scope() {
     assert!(is_source_file(&docker));
     assert!(is_source_file(&container));
     assert!(is_source_file(&runner));
+    assert!(is_source_file(Path::new("claim.lua")));
     assert!(!is_source_file(&markdown));
 }
 
@@ -106,4 +107,31 @@ fn rejects_inline_hash_comment_continuation() {
     let lines = ["value = 1  # one", "# two", "# three", "# four"];
     let failures = comments::failures(Path::new("sample.py"), &lines, 3);
     assert!(failures.iter().any(|failure| failure.contains("4 lines")));
+}
+
+#[test]
+fn lua_line_comments_share_the_comment_budget() {
+    let lines = ["-- one", "-- two", "-- three", "-- four", "return 1"];
+    let failures = comments::failures(Path::new("claim.lua"), &lines, 3);
+    assert!(failures.iter().any(|failure| failure.contains("4 lines")));
+}
+
+#[test]
+fn lua_long_comments_include_delimited_body_lines() {
+    let lines = [
+        "local value = 1 --[=[ one",
+        "two",
+        "three",
+        "four ]=] return value",
+    ];
+    assert!(comments::failures(Path::new("claim.lua"), &lines, 3)
+        .iter()
+        .any(|failure| failure.contains("4 lines")));
+    assert!(!comments::failures(Path::new("claim.lua"), &["--[[ unclosed"], 3).is_empty());
+    assert!(comments::failures(
+        Path::new("claim.lua"),
+        &["local text = '--[[ ignored'", "return text"],
+        3
+    )
+    .is_empty());
 }

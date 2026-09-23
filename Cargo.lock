@@ -2115,6 +2115,7 @@ name = "kxed-bench"
 version = "0.1.0"
 dependencies = [
  "bytes",
+ "fred",
  "futures-util",
  "kxed",
  "kxed-fabric",
@@ -2498,6 +2499,7 @@ dependencies = [
  "chrono",
  "const-hex",
  "cron",
+ "fred",
  "futures-util",
  "humantime-serde",
  "inventory",
