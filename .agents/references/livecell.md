@@ -13,7 +13,7 @@ engine 拥有 page 与 component registry、`mount -> event -> render -> drop` �
 
 engine 另外拥有资产三层解析、`Document` 的具名 slot 与 `<body>` 属性、深色模式首屏属性、页面文案载体 `PageChrome` 与 `ViewerProfile` SPI。
 
-sdui 拥有 `Schema` 与字段、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与认证表单、`ElementKind` 主题槽位。
+sdui 拥有 `Schema` 与字段、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、页面外壳、表单状态、账户表单和 `ElementKind` 主题槽位。独立 crate `kxed-livecell-fly` 依赖 SDUI，拥有 Resource 契约、CRUD 页面、路由与 service 调用；不在 SDUI 内保留相同应用逻辑。
 
 kxed 拥有 listener 与 HTTP/WebSocket transport 与 request pipeline、plugin start/ready/drain/shutdown/health 与 managed task、`RequestContext` 与 `Identity` 与 Session 与 Authentication 与 Authorization、connection admission 与 outbound bounds 与 Presence 与 topic 与 push 与 broadcast、runtime shutdown 与 metrics 与 typed configuration repository。
 
@@ -37,7 +37,7 @@ hash 按实际生效的内容算，换了本地文件 URL 就变，`immutable` �
 
 `PanelLayout` 渲染 sidebar、topbar、content 三段。导航必须在 `mount` 里 `Navigation::resolve(&access, &viewer, path).await` 算出 `ResolvedNavigation`，`render` 同步只读它；裁权入口 `NavigationAccess` 与 engine 侧的 `NavigationAuthorizer` 应接到同一个 authz 服务。
 
-`ResourceContract` 声明 `routes`、`table(state)`、`form`、`infolist`、`validator`、`dehydrator`、`record_value`、`record_id` 与 `records`/`find`/`create`/`update`/`delete`，`ListPage`、`CreatePage`、`EditPage`、`ViewPage` 据此组装，页面之间只用 URL 跳转。框架没有 migration、没有运行时 schema 反射，不从模型元数据推断表单与表格。
+Fly 的 `ResourceContract` 声明 `routes`、`table(state)`、`form`、`infolist`、`validator`、`dehydrator`、`record_value`、`record_id` 与 `records`/`find`/`create`/`update`/`delete`，`ListPage`、`CreatePage`、`EditPage`、`ViewPage` 据此组装，页面之间只用 URL 跳转。表单、表格与显示投影都显式声明。
 
 `ResourceContract::mount_form(reason, form)` 拿到 `MountReason`。只有 `Initial` 是业务首次进入，占号、写草稿、发通知这类一次性副作用不能在 `Navigate` 与 `Remount` 下重做。
 

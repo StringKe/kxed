@@ -2,7 +2,7 @@
 
 `kxed-livecell` 是 Server-Driven UI (SDUI) framework 的组件 runtime 层：页面结构、验证和交互由服务端 Rust 定义，浏览器只做 morph 与事件回传。它提供 component lifecycle、类型化 HTML 构建、版本化 wire protocol、字段值存储、session notification、topic push 和内嵌 browser assets，不依赖 `kxed` facade 或 Fabric。
 
-Filament 风格的 schema 层（字段、布局、动作、主题槽位）在 `kxed-livecell-sdui`，它依赖本 crate。只写自有 HTML 的应用可以只依赖 runtime 层。
+字段、布局、动作和主题槽位由 `kxed-livecell-sdui` 提供，Resource 与 CRUD 应用逻辑由其上的独立 crate `kxed-livecell-fly` 提供。只写自有 HTML 的应用可以只依赖 runtime 层。
 
 ```toml
 [dependencies]

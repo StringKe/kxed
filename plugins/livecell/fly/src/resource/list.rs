@@ -2,10 +2,10 @@
 //! 因此可分享、可回退，换进程重挂后仍停在同一页。
 
 use super::{ResourceContract, ResourcePage, ResourceRoutes, ACTION_DELETE};
-use crate::actions::{Action, DeleteAction, Link};
-use crate::schema::{ClosureCtx, Color};
-use crate::table::{SortDirection, Table, TableEvent, TableQuery, TableState};
-use crate::{
+use kxed_livecell_sdui::actions::{Action, DeleteAction, Link};
+use kxed_livecell_sdui::schema::{ClosureCtx, Color};
+use kxed_livecell_sdui::table::{SortDirection, Table, TableEvent, TableQuery, TableState};
+use kxed_livecell_sdui::{
     cell_text, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html,
     LiveComponent, MountContext, RenderContext, SchemaRender, Style,
 };
@@ -194,7 +194,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     fn styles(&self) -> Vec<Style> {
-        super::styles()
+        ResourcePage::styles()
     }
 }
 

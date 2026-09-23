@@ -3,7 +3,8 @@
 
 use crate::schema::{ElementKind, SchemaComponent, SchemaNode};
 use crate::{
-    Html, HtmlDiv, HtmlH1, HtmlHeader, HtmlP, HtmlSection, RenderContext, SchemaRender, ToHtml,
+    Html, HtmlDiv, HtmlH1, HtmlHeader, HtmlP, HtmlSection, RenderContext, SchemaRender, Style,
+    ToHtml,
 };
 
 /// 页面 chrome。`heading` 是页面主标题，`title` 是文档标题：组件改不了 `<head>`，首屏
@@ -18,6 +19,10 @@ pub struct ResourcePage {
 }
 
 impl ResourcePage {
+    pub fn styles() -> Vec<Style> {
+        vec![crate::style!(file: "assets/resource.css")]
+    }
+
     pub fn new(heading: impl Into<String>) -> Self {
         Self {
             title: None,

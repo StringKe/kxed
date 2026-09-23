@@ -1,11 +1,13 @@
 //! 测试用的资源实现：进程内的一张便签表。四个数据操作都真的改这份集合，
 //! 页面因此能按结果断言，而不是按调用次数断言。
 
-use crate::infolist::{Infolist, TextEntry};
 use crate::resource::{ResourceContract, ResourceError, ResourceFuture, ResourceRoutes};
-use crate::schema::{Dehydrator, Rule, Schema, Validator};
-use crate::table::{record_loader, MemoryRecords, RecordSource, Table, TableQuery, TableState};
-use crate::{cell_text, MountReason, TextColumn, TextInput};
+use kxed_livecell_sdui::infolist::{Infolist, TextEntry};
+use kxed_livecell_sdui::schema::{Dehydrator, Rule, Schema, Validator};
+use kxed_livecell_sdui::table::{
+    record_loader, MemoryRecords, RecordSource, Table, TableQuery, TableState,
+};
+use kxed_livecell_sdui::{cell_text, MountReason, TextColumn, TextInput};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 

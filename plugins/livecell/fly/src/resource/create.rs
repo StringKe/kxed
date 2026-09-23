@@ -1,11 +1,11 @@
 //! 新建页：一份空表单加保存。保存成功后按 `AfterCreate` 跳转，跳转走 URL，
 //! 因此新建出来的记录在任何进程上都能被同一条地址打开。
 
-use super::form::{render_form, FormState};
 use super::{
     page_message, ResourceContract, ResourceError, ResourcePage, ResourceRoutes, ACTION_SAVE,
 };
-use crate::{
+use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link};
+use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
     MountContext, RenderContext, Style,
 };
@@ -165,8 +165,10 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 render_form(
                     &context,
                     R::form(),
-                    &self.submit_label,
-                    Some((self.cancel_label.as_str(), cancel.as_str())),
+                    Button::make(self.submit_label.clone())
+                        .action(ACTION_SAVE)
+                        .color(Color::Primary),
+                    Some(Link::make(self.cancel_label.clone(), cancel)),
                 )
             }
         };
@@ -178,6 +180,6 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     }
 
     fn styles(&self) -> Vec<Style> {
-        super::styles()
+        ResourcePage::styles()
     }
 }

@@ -1,10 +1,12 @@
 //! Resource 四页骨架的最小实现：一份进程内便签表。列表、新建、编辑与详情共用同一份
 //! 契约，页面之间只用 URL 跳转，因此浏览器回退与换进程重挂都能重建同一页。
 
+use kxed::plugins::livecell::fly::{
+    ResourceContract, ResourceError, ResourceFuture, ResourceRoutes,
+};
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Dehydrator, Infolist, MemoryRecords, RecordSource, ResourceContract,
-    ResourceError, ResourceFuture, ResourceRoutes, Rule, Schema, Table, TableQuery, TableState,
-    TextColumn, TextEntry, TextInput, Textarea, Validator,
+    cell_text, record_loader, Dehydrator, Infolist, MemoryRecords, RecordSource, Rule, Schema,
+    Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator,
 };
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};

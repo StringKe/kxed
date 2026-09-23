@@ -4,12 +4,13 @@
 
 这一节从空目录做出一个能在浏览器里打开的 admin 面板：一份内存数据、一个 Resource 契约、列表加新建加详情加编辑四个页面、一条侧栏导航。后面的章节是合同细节，第一次接触先照这一节跑通。
 
-本节的导入路径写成 facade 形式，适用于依赖 `kxed` crate 的应用。直接依赖 livecell 三个 package 时按下表替换，其余不变。
+本节的导入路径写成 facade 形式，适用于依赖 `kxed` crate 的应用。直接依赖 Livecell 各独立 crate 时按下表替换，其余不变。
 
 | facade 路径 | 直接依赖 crate 时的路径 | 内容 |
 |---|---|---|
 | `kxed::plugins::livecell::` | `kxed_livecell::` | runtime 层：`LiveComponent`、`Html`、`elements`、`style!`、`Layout` |
-| `kxed::plugins::livecell::sdui::` | `kxed_livecell_sdui::` | schema 层：`Schema`、字段、表格、`PanelLayout`、`ResourceContract` |
+| `kxed::plugins::livecell::sdui::` | `kxed_livecell_sdui::` | 基础组件：`Schema`、字段、表格、`PanelLayout`、`ResourcePage` |
+| `kxed::plugins::livecell::fly::` | `kxed_livecell_fly::` | 应用层：`ResourceContract`、CRUD 页面与路由 |
 | `kxed::plugins::livecell::LivecellPlugin` | `kxed_plugin_livecell::LivecellPlugin` | host adapter：页面路由与 lifecycle |
 
 schema 层整体 re-export 了 runtime 层，因此 `sdui::` 一条路径就能取到两层的全部公开类型。本文其余章节用 `kxed_livecell_sdui::` 直接 crate 路径写，含义相同。
@@ -33,10 +34,10 @@ edition = "2021"
 rust-version = "1.98"
 
 [dependencies]
-kxed = { version = "0.1", features = ["livecell-sdui"] }
+kxed = { version = "0.1", features = ["livecell-fly"] }
 ```
 
-`livecell-sdui` 隐含 `livecell`，runtime 与 schema 两层一起进来。只写自有 HTML、不用字段与表格的应用改选 `livecell`。`serde_json` 与 `tokio` 由 facade re-export，不必写进依赖表。
+`livecell-fly` 隐含 `livecell-sdui` 与 `livecell`，选入应用层、基础组件与 runtime。只使用基础组件时选 `livecell-sdui`，只写自有 HTML 时选 `livecell`。`serde_json` 与 `tokio` 由 facade re-export，不必写进依赖表。
 
 `assets/app.css` 必须在编译前就存在：`style!(file: ...)` 展开成 `include_str!`，缺文件是编译错误而不是运行期 404。
 
@@ -63,13 +64,16 @@ kxed = { version = "0.1", features = ["livecell-sdui"] }
 
 ```rust
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
+use kxed::plugins::livecell::fly::{
+    CreatePage, EditPage, ListPage, RecordTarget, ResourceContract, ResourceError, ResourceFuture,
+    ResourceRoutes, ViewPage,
+};
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Brand, ComponentEvent, ComponentFuture, ContentWidth, CreatePage,
-    Dehydrator, EditPage, EventContext, Html, Infolist, LiveComponent, ListPage, MemoryRecords,
+    cell_text, record_loader, Brand, ComponentEvent, ComponentFuture, ContentWidth,
+    Dehydrator, EventContext, Html, Infolist, LiveComponent, MemoryRecords,
     MountContext, Navigation, NavigationGroup, NavigationItem, PanelLayout, RecordSource,
-    RecordTarget, RenderContext, ResolvedNavigation, ResourceContract, ResourceError,
-    ResourceFuture, ResourceRoutes, Rule, Schema, SchemaRender, Select, SelectOption, Style, Table,
-    TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator, ViewPage,
+    RenderContext, ResolvedNavigation, Rule, Schema, SchemaRender, Select, SelectOption, Style, Table,
+    TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator,
 };
 use kxed::plugins::livecell::{style, Layout, LivecellPlugin};
 use kxed::prelude::*;
@@ -461,19 +465,20 @@ N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状
 
 `kxed-livecell` 是 kxed 的官方 Server-Driven UI (SDUI) framework，Rust crate 名为 `kxed_livecell`。UI 结构、内容和行为由服务端 Rust 定义，浏览器只负责渲染与事件回传；目标客户端是浏览器，因此 schema 继续绑定 HTML 语义。
 
-它由两个可独立依赖的 package 组成，再由一个官方 plugin package 接进 host：
+runtime、SDUI 和 Fly 分属独立 crate，再由官方 host adapter 接入 HTTP/WebSocket：
 
 | package | 层 | 内容 |
 |---|---|---|
 | `kxed-livecell` | 组件 runtime | page、component lifecycle、HTML-over-the-wire、类型化 HTML 构建、morph、字段值存储、session、browser runtime |
 | `kxed-livecell-sdui` | schema 层 | `Schema` 声明契约、字段、布局、动作、`ElementKind` 主题槽位 |
+| `kxed-livecell-fly` | 应用层 | `ResourceContract`、CRUD 页面、路由和 service 调用 |
 | `kxed-plugin-livecell` | host adapter | `LivecellPlugin`、HTTP/WebSocket route、资产路由、Pinned 归址、跨节点转发、remount 决策、`livecell.*` 配置 |
 
-依赖方向是 `kxed-livecell <- kxed-livecell-sdui <- kxed-plugin-livecell`。adapter 只依赖 `kxed-core` 与这两层，不反向依赖 facade `kxed` 或 `kxed-fabric`。
+基础分层是 `kxed-livecell <- kxed-livecell-sdui <- kxed-livecell-fly`。adapter 依赖 `kxed-core`、runtime 与可选 SDUI，不反向依赖 Fly、facade 或 Fabric。
 
-facade feature `livecell` 选入 adapter 与 runtime 层，`livecell-sdui` 隐含 `livecell` 并追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。选入后 `kxed::plugins::livecell` 是 adapter 的 re-export，`kxed::plugins::livecell::sdui` 是 schema 层的 re-export。不使用 facade 的应用直接依赖 `kxed-plugin-livecell`，在自己的组合根里注册同一个 `LivecellPlugin::new()`。
+facade feature `livecell` 选入 adapter 与 runtime，`livecell-sdui` 追加基础组件，`livecell-fly` 再追加应用层；三层分别从 `kxed::plugins::livecell`、`sdui` 和 `fly` 路径导入。不使用 facade 的应用直接依赖所需 crate，在自己的组合根里注册 `LivecellPlugin::new()`。
 
-两层提供服务端 UI 封装底座。schema 层给出 admin 面板骨架与 Resource 显式契约，但不实现 ORM CRUD、权限模型或完整设计系统：表格、表单、详情与五个数据操作由使用者逐项写出来，框架不从模型元数据推断任何一项。
+SDUI 提供面板、表单和表格等基础组件。Fly 将它们组合成 Resource 页面并调用应用 service；表单、表格和显示投影显式声明，不从数据库模型自动开放字段。
 
 调用方声明 page、component、字段和 handler，不编写 Livecell transport route、WebSocket loop、snapshot、morph、CSRF、Layout runtime 或 topic subscription glue。
 
@@ -520,12 +525,14 @@ schema 层拥有：
 - 通知：`Notification`、`NotificationDuration`、`NotificationTheme`、`notification_renderer` 与 `LEVEL_INFO`、`LEVEL_SUCCESS`、`LEVEL_WARNING`、`LEVEL_DANGER`；
 - 面板骨架：`PanelLayout`、`ContentWidth`、`Brand`、`ThemeSwitch`、`Breadcrumb`、`BreadcrumbItem`、`SubNavigation`；
 - 导航：`Navigation`、`NavigationGroup`、`NavigationItem`、`NavigationActive`、`NavigationBadge`、`NavigationAccess`、`AllowAllNavigation`、`navigation_access`、`ResolvedNavigation`、`ResolvedGroup`、`ResolvedItem`、`navigation_badge_target`、`navigation_badge_html`；
-- Resource：`ResourceContract`、`ResourceRoutes`、`ResourcePage`、`ResourceError`、`ResourceErrorKind`、`ResourceFuture`、`FormState`、`ListPage`、`CreatePage`、`EditPage`、`ViewPage`、`RecordTarget`、`AfterCreate`、`Dashboard`、`page_message`、`ACTION_SAVE`、`ACTION_DELETE`；
+- 页面组件：`ResourcePage`、`FormState`、`Dashboard`、`page_message` 与 `render_form`；
 - 账户域：`GlobalSearch`、`GlobalSearchState`、`GlobalSearchSource`、`SearchQuery`、`SearchResult`、`SearchStatus`、`SearchEvent`、`SearchError`、`search_loader`、`UserMenu`、`TenantSwitcher`、`TenantChoice`、`SimplePage`，以及认证表单 `LoginForm`、`TotpChallenge`、`TotpSetup`、`TotpDisable`；
 - 记录取值规则：`cell_text`、`truncate`、`truthy`、`css_color`，表格、详情与仪表盘共用同一套文本化与颜色白名单；
 - 主题：`ElementKind` 槽位与默认 class 归属、语义色 `Color`、深色模式 `ThemeMode`。
 
 两层的分界是：组件 runtime 层不认识任何字段或布局类型，`LiveComponent::schema_state()` 返回 `serde_json::Value` 而不是 `Schema`；schema 层只消费 runtime 层的公开 HTML 构建、资产注册和事件类型。
+
+独立 Fly 应用层拥有 `ResourceContract`、`ResourceRoutes`、`ResourceError`、`ResourceErrorKind`、`ResourceFuture`、`ListPage`、`CreatePage`、`EditPage`、`ViewPage`、`RecordTarget`、`AfterCreate`、`ACTION_SAVE` 与 `ACTION_DELETE`。它调用 SDUI 的页面外壳、表单、表格和样式，不复制基础组件。
 
 两层都不带组件注册表，扩展点只有公开 trait、公开类型与 builder 宏。写自有字段、布局、entry、列、widget、主题槽位、CSS 与 browser 插件的分步指南见 [`LIVECELL-COMPONENT.md`](LIVECELL-COMPONENT.md)，可运行样例是 `examples/livecell-custom-field`。
 
@@ -880,7 +887,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 ### 3.6 Panel 层
 
-Panel 层是 admin 面板的骨架：三段式布局、导航树、Resource 页面与仪表盘。它是普通 schema 组件，不引入新的运行时概念。
+SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 提供 Resource 页面。两层都使用既有的 LiveComponent 生命周期。
 
 #### 三条地基
 
@@ -917,7 +924,7 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 `NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventContext::morph` 送达。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部。
 
-#### Resource 是显式契约
+#### Fly 的 Resource 是显式契约
 
 `ResourceContract` 声明形状与数据操作，框架不推断任何一项。形状方法是关联函数：`routes`、`label`、`plural_label`、`record_label`、`key_field`、`table(state)`、`form`、`infolist(record)`、`validator`、`dehydrator`、`record_value`、`record_id`。数据操作取 `&self`：`records` 交出 `Arc<dyn RecordSource>`，`find`、`create`、`update`、`delete` 返回 `ResourceFuture`。
 

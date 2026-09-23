@@ -96,6 +96,11 @@ const PACKAGES: &[Package] = &[
         dependencies: &["kxed-livecell"],
     },
     Package {
+        name: "kxed-livecell-fly",
+        path: "plugins/livecell/fly",
+        dependencies: &["kxed-livecell", "kxed-livecell-sdui"],
+    },
+    Package {
         name: "kxed-plugin-livecell",
         path: "plugins/livecell/plugin",
         dependencies: &[
@@ -127,6 +132,7 @@ const PACKAGES: &[Package] = &[
             "kxed-livecell",
             "kxed-livecell-sdui",
             "kxed-plugin-livecell",
+            "kxed-livecell-fly",
         ],
     },
 ];
@@ -282,6 +288,7 @@ fn check_external_consumers(root: &Path) -> Result<()> {
         "direct-plugin-consumer",
         "renamed-facade-consumer",
         "ws-plugin-consumer",
+        "fly-consumer",
     ] {
         let consumer = temporary.path().join(fixture);
         copy_directory(&root.join("tests/repo/fixtures").join(fixture), &consumer)?;

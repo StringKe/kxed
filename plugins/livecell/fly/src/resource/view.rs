@@ -4,8 +4,8 @@
 use super::{
     page_message, ResourceContract, ResourceError, ResourcePage, ResourceRoutes, ACTION_DELETE,
 };
-use crate::actions::{DeleteAction, Link};
-use crate::{
+use kxed_livecell_sdui::actions::{DeleteAction, Link};
+use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
     MountContext, RenderContext, SchemaRender, Style,
 };
@@ -186,6 +186,6 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     }
 
     fn styles(&self) -> Vec<Style> {
-        super::styles()
+        ResourcePage::styles()
     }
 }

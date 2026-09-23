@@ -9,7 +9,7 @@ mod panel;
 mod users;
 
 use kxed::plugins::livecell::elements::{HtmlDiv, ToHtml};
-use kxed::plugins::livecell::sdui::{CreatePage, EditPage, ListPage, ViewPage};
+use kxed::plugins::livecell::fly::{CreatePage, EditPage, ListPage, ViewPage};
 use kxed::plugins::livecell::{Effect, LivecellPlugin, UploadHandler, UploadedFile};
 use kxed::prelude::*;
 use kxed::RuntimeConfig;

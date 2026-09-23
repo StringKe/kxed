@@ -1,7 +1,7 @@
 //! Resource 操作的失败面。四类失败对应四种页面反应：找不到渲染空态，无权渲染拒绝，
 //! 冲突提示重试，其余按失败提示。错误文案会直接进通知，实现方不要把内部细节写进来。
 
-use crate::table::RecordError;
+use kxed_livecell_sdui::table::RecordError;
 use std::fmt;
 
 /// 失败的种类。页面据此决定渲染空态还是发通知，产品据此决定要不要重试。

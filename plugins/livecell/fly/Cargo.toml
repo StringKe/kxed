@@ -1,0 +1,17 @@
+[package]
+name = "kxed-livecell-fly"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Application layer for the kxed Livecell Server-Driven UI framework"
+documentation = "https://docs.rs/kxed-livecell-fly"
+readme = "README.md"
+
+[dependencies]
+kxed-livecell-sdui = { version = "0.1.0", path = "../sdui" }
+percent-encoding = "2"
+serde_json = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

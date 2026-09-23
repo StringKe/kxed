@@ -18,6 +18,9 @@ pub mod cache {
 #[cfg(feature = "livecell")]
 pub mod livecell {
     pub use kxed_plugin_livecell::*;
+
+    #[cfg(feature = "livecell-fly")]
+    pub use kxed_livecell_fly as fly;
 }
 
 #[cfg(feature = "redis")]

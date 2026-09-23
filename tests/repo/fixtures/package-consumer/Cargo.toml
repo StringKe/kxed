@@ -8,7 +8,7 @@ publish = false
 kxed = { version = "=0.1.0", features = [
     "authz",
     "cache",
-    "livecell",
+    "livecell-fly",
     "redis-replicas",
     "redis-rustls-ring",
     "redis-sentinel",

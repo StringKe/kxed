@@ -18,6 +18,7 @@ authz = ["auth", "dep:kxed-plugin-authz", "kxed-plugin-livecell?/authz"]
 cache = ["dep:kxed-plugin-cache"]
 livecell = ["dep:kxed-plugin-livecell"]
 livecell-sdui = ["livecell", "kxed-plugin-livecell/sdui"]
+livecell-fly = ["livecell-sdui", "dep:kxed-livecell-fly"]
 redis = ["dep:kxed-plugin-redis"]
 redis-rustls = ["redis", "kxed-plugin-redis/rustls"]
 redis-rustls-ring = ["redis", "kxed-plugin-redis/rustls-ring"]
@@ -48,6 +49,7 @@ kxed-plugin-cache = { version = "0.1.0", path = "../../plugins/cache", optional 
 kxed-plugin-auth = { version = "0.1.0", path = "../../plugins/auth", optional = true }
 kxed-plugin-authz = { version = "0.1.0", path = "../../plugins/authz", optional = true }
 kxed-plugin-livecell = { version = "0.1.0", path = "../../plugins/livecell/plugin", optional = true }
+kxed-livecell-fly = { version = "0.1.0", path = "../../plugins/livecell/fly", optional = true }
 kxed-plugin-redis = { version = "0.1.0", path = "../../plugins/redis", optional = true }
 kxed-plugin-security = { version = "0.1.0", path = "../../plugins/security", optional = true }
 kxed-plugin-seaorm = { version = "0.1.0", path = "../../plugins/seaorm", optional = true, default-features = false }

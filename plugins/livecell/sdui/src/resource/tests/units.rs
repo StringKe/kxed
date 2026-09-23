@@ -1,9 +1,6 @@
-//! 地址表、表单状态与仪表盘骨架的单元行为。
+//! 重挂后的输入与已取回的数据都由基础组件持有，页面迁移不改变这些状态。
 
-use super::support::Notes;
-use crate::resource::{
-    CreatePage, Dashboard, EditPage, FormState, ListPage, ResourceRoutes, ViewPage,
-};
+use crate::resource::{Dashboard, FormState};
 use crate::schema::ClosureCtx;
 use crate::widget::{Stat, StatWidget};
 use crate::{ComponentEvent, ComponentOperation, RenderContext, RenderOperation, Viewer};
@@ -27,34 +24,6 @@ fn call_event(target: &str) -> ComponentEvent {
             metadata: json!({}),
         },
     }
-}
-
-#[test]
-fn routes_derive_the_four_addresses() {
-    let routes = ResourceRoutes::new("admin/notes/");
-    assert_eq!(routes.index(), "/admin/notes");
-    assert_eq!(routes.create(), "/admin/notes/create");
-    assert_eq!(routes.view("7"), "/admin/notes/7");
-    assert_eq!(routes.edit("7"), "/admin/notes/7/edit");
-    assert_eq!(routes.view_pattern(), "/admin/notes/{id}");
-    assert_eq!(routes.edit_pattern(), "/admin/notes/{id}/edit");
-    assert_eq!(routes.key(), "admin-notes");
-    assert_eq!(routes.patterns().len(), 4);
-}
-
-#[test]
-fn record_ids_are_escaped_into_one_path_segment() {
-    let routes = ResourceRoutes::new("/notes");
-    assert_eq!(routes.view("a/b"), "/notes/a%2Fb");
-    assert_eq!(routes.edit("a b"), "/notes/a%20b/edit");
-}
-
-#[test]
-fn custom_id_parameter_shows_up_in_the_patterns() {
-    let routes = ResourceRoutes::new("/notes").with_id_param("note");
-    assert_eq!(routes.id_param(), "note");
-    assert_eq!(routes.view_pattern(), "/notes/{note}");
-    assert_eq!(routes.edit_pattern(), "/notes/{note}/edit");
 }
 
 #[test]
@@ -120,32 +89,4 @@ fn empty_dashboard_sections_render_nothing() {
     let dashboard = Dashboard::new("Overview");
     let html = dashboard.render_widgets(&ClosureCtx::empty()).into_string();
     assert!(!html.contains("kxed-resource-dashboard-body"));
-}
-
-/// 宿主把 `document_title()` 交给 `Layout::document` 写 `<title>`，因此四页与仪表盘
-/// 都必须在没有 mount 的情况下就答得出自己的标题。
-#[test]
-fn every_page_answers_its_document_title_before_mounting() {
-    let notes = Notes::seed();
-    assert_eq!(ListPage::new(notes.clone()).document_title(), Some("Notes"));
-    assert_eq!(
-        CreatePage::new(notes.clone()).document_title(),
-        Some("New Note")
-    );
-    assert_eq!(
-        EditPage::new(notes.clone()).document_title(),
-        Some("Edit Note")
-    );
-    assert_eq!(ViewPage::new(notes).document_title(), Some("Note"));
-    assert_eq!(
-        Dashboard::new("Overview").document_title(),
-        Some("Overview")
-    );
-}
-
-/// 页头标题可以被覆盖，文档标题不跟着变：`<title>` 与 `<h1>` 是两件事。
-#[test]
-fn overriding_the_heading_leaves_the_document_title_alone() {
-    let page = ListPage::new(Notes::seed()).heading("All notes");
-    assert_eq!(page.document_title(), Some("Notes"));
 }

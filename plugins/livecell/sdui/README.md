@@ -120,11 +120,11 @@ MarkdownEditor::make("readme").rows(16u16)
 
 `PanelLayout` 是 admin 面板骨架，渲染 sidebar、topbar 与 content 三段，配 `Brand`、`ThemeSwitch`、`Breadcrumb`、`SubNavigation` 与五个 `Closure<Html>` 插槽。导航必须在 `mount` 里预先算好可见树：授权裁决是异步的而 `render` 是同步的，`Navigation::resolve(&access, &viewer, path).await` 交出 `ResolvedNavigation`，`render` 只读它。裁权入口是 `NavigationAccess`，与 engine 侧的 `NavigationAuthorizer` 应当接到同一个 authz 服务上。
 
-`ResourceContract` 是显式契约：`routes`、`label`、`table(state)`、`form`、`infolist`、`validator`、`dehydrator`、`record_value`、`record_id` 声明形状，`records`、`find`、`create`、`update`、`delete` 是数据操作，`ListPage`、`CreatePage`、`EditPage` 与 `ViewPage` 据此组装成四个 `LiveComponent`，页面之间只用 URL 跳转。`Dashboard` 是 header、body、footer 三段 widget 栅格。`ResourceContract::mount_form(reason, form)` 拿到 `MountReason`：只有 `Initial` 是业务首次进入，占号、写草稿与发通知这类一次性副作用不能在 `Navigate` 与 `Remount` 下重做。
+`ResourcePage` 提供标题、页头与动作外壳，`FormState` 管理表单回填与重挂输入，`render_form` 接收应用提供的提交按钮与取消链接，`Dashboard` 提供 header、body、footer 三段 widget 栅格。它们不调用业务 service。`ResourceContract` 与四个 CRUD 页面由独立应用层 [`kxed-livecell-fly`](../fly/README.md) 提供。
 
 `GlobalSearch`、`UserMenu`、`TenantSwitcher` 与 `SimplePage` 是账户域组件，`LoginForm`、`TotpChallenge`、`TotpSetup`、`TotpDisable` 是认证表单 Schema。认证是用户名加密码加可选 TOTP；RFC 6238 的计算属于 auth plugin，密码重置、邮箱验证、更换邮箱与邮件 MFA 不实现。多租户下框架只在路径授权这一层做隔离，数据隔离必须由使用者在每条查询与每次写入里自己表达，完整说明见 `docs/LIVECELL.md` 第 3.6 节。
 
-字段值存储、morph、wire protocol、upload 和 browser runtime 属于 `kxed-livecell`。本 crate 提供 admin 面板骨架与 Resource 显式契约，但不实现 ORM CRUD、权限模型或完整设计系统：表格、表单、详情与数据操作由使用者逐项写出来，框架不从模型元数据推断任何一项。组件树不直接执行 SQL，业务写操作在 component event handler 中经应用 service 完成。
+字段值存储、morph、wire protocol、upload 和 browser runtime 属于 `kxed-livecell`。本 crate 提供基础组件与主题槽位；Fly 负责 Resource 应用逻辑。组件树不直接执行 SQL，业务写操作在 component event handler 中经应用 service 完成。
 
 样式使用普通 CSS 文件、语义 class 或组件内 `style!`，不使用 Tailwind CSS、utility CSS framework 或 PostCSS。
 

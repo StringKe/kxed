@@ -172,7 +172,7 @@ cargo run
 | runtime | `kxed-livecell` | component lifecycle、类型化 HTML 构建、wire protocol、字段值存储、资产三层解析、browser runtime | 任何字段或布局类型 |
 | schema | `kxed-livecell-sdui` | `Schema`、字段、布局、动作、表格、详情、仪表盘、`ElementKind` 主题槽位 | 无 |
 
-第三个 package `kxed-plugin-livecell` 是把 runtime 接进 kxed 进程 lifecycle、HTTP 面与 WebSocket 面的 host adapter，`LivecellPlugin` 与 `kxed::plugins::livecell` 就在它里面，facade feature `livecell` 选的也是它。组件作者不依赖它，只有装配应用的人需要它。
+`kxed-plugin-livecell` 是把 runtime 接进 kxed 进程 lifecycle、HTTP 面与 WebSocket 面的 host adapter。`kxed-livecell-fly` 是依赖 SDUI 的独立应用层，拥有 Resource 契约与 CRUD 页面。基础组件不依赖这两个上层 crate。
 
 判断你的组件落在哪一层，问三个问题：
 

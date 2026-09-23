@@ -6,5 +6,5 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-kxed = { path = "../../crates/kxed", features = ["livecell-sdui"] }
+kxed = { path = "../../crates/kxed", features = ["livecell-fly"] }
 serde_json = "1"

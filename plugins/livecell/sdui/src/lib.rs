@@ -62,11 +62,7 @@ pub use panel::{
     DEFAULT_NAVIGATION_LABEL,
 };
 pub use render::SchemaRender;
-pub use resource::{
-    page_message, AfterCreate, CreatePage, Dashboard, EditPage, FormState, ListPage, RecordTarget,
-    ResourceContract, ResourceError, ResourceErrorKind, ResourceFuture, ResourcePage,
-    ResourceRoutes, ViewPage, ACTION_DELETE, ACTION_SAVE,
-};
+pub use resource::{page_message, render_form, Dashboard, FormState, ResourcePage};
 pub use schema::dehydrate::Value;
 pub use schema::{
     AsField, Closure, ClosureCtx, Color, ColumnSpan, Dehydrate, Dehydrator, ElementKind, Field,

@@ -5,9 +5,8 @@
 //! 渲染状态而不补发字段事件，`edits` 在新进程里是空的。提交时以 `rendered` 打底再叠 `edits`，
 //! 重挂之前的输入不会丢，同一批次里刚到的输入也不会被旧值盖掉。
 
-use super::ACTION_SAVE;
 use crate::actions::{Button, Link};
-use crate::schema::{Color, Dehydrator, ElementKind, Schema, Validator};
+use crate::schema::{Dehydrator, ElementKind, Schema, Validator};
 use crate::{
     ComponentEvent, ComponentOperation, EventContext, Html, HtmlDiv, RenderContext,
     RenderOperation, SchemaRender, ToHtml,
@@ -97,21 +96,16 @@ impl Default for FormState {
     }
 }
 
-/// 表单外壳：字段区加底部动作条。提交按钮回传 `ACTION_SAVE`，取消是普通链接，
-/// 因此取消不需要服务端往返，也不会留下一次无意义的事件。
-pub(super) fn render_form(
+/// 动作由应用层提供，使通用表单不依赖 Resource 的事件名称与保存流程。
+pub fn render_form(
     context: &RenderContext<'_>,
     schema: Schema,
-    submit_label: &str,
-    cancel: Option<(&str, &str)>,
+    submit: Button,
+    cancel: Option<Link>,
 ) -> Html {
-    let mut actions = Schema::new().component(
-        Button::make(submit_label.to_string())
-            .action(ACTION_SAVE)
-            .color(Color::Primary),
-    );
-    if let Some((label, url)) = cancel {
-        actions = actions.component(Link::make(label.to_string(), url.to_string()));
+    let mut actions = Schema::new().component(submit);
+    if let Some(cancel) = cancel {
+        actions = actions.component(cancel);
     }
     HtmlDiv::new()
         .class(ElementKind::RESOURCE_FORM.default_classes())

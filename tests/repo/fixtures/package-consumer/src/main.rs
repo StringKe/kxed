@@ -23,6 +23,8 @@ impl NormalTask for Work {
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
+    let routes = kxed::plugins::livecell::fly::ResourceRoutes::new("/articles");
+    assert_eq!(routes.view("7"), "/articles/7");
     let running = App::new()
         .runtime_config(RuntimeConfig::ephemeral()?)
         .routes(|router| {

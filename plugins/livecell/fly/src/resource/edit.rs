@@ -1,13 +1,13 @@
 //! 编辑页：按 URL 里的 id 取回记录，填进表单，保存写回。记录在每次 mount 时重新取回，
 //! 换进程重挂之后页面不依赖任何进程内残留。
 
-use super::form::{render_form, FormState};
 use super::{
     page_message, ResourceContract, ResourceError, ResourcePage, ResourceRoutes, ACTION_DELETE,
     ACTION_SAVE,
 };
-use crate::actions::DeleteAction;
-use crate::{
+use kxed_livecell_sdui::actions::DeleteAction;
+use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link};
+use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
     MountContext, MountReason, RenderContext, Style,
 };
@@ -216,8 +216,10 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                 render_form(
                     &context,
                     R::form(),
-                    &self.submit_label,
-                    Some((self.cancel_label.as_str(), cancel.as_str())),
+                    Button::make(self.submit_label.clone())
+                        .action(ACTION_SAVE)
+                        .color(Color::Primary),
+                    Some(Link::make(self.cancel_label.clone(), cancel)),
                 )
             }
         };
@@ -229,6 +231,6 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
     }
 
     fn styles(&self) -> Vec<Style> {
-        super::styles()
+        ResourcePage::styles()
     }
 }

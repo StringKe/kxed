@@ -220,6 +220,6 @@ impl LiveComponent for Dashboard {
     }
 
     fn styles(&self) -> Vec<Style> {
-        super::styles()
+        ResourcePage::styles()
     }
 }

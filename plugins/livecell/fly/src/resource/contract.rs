@@ -1,12 +1,10 @@
-//! Resource 契约。Filament 指着 Eloquent 模型自动出 CRUD，kxed 没有 migration、
-//! 没有运行时 schema 反射，组件树也不执行 SQL，因此表格、表单、详情与五个数据操作
-//! 全部显式声明；框架不从任何模型元数据里推断它们。
+//! 表单、表格与数据投影显式声明，避免数据库字段直接成为浏览器可读写的字段。
 
 use super::{ResourceError, ResourceRoutes};
-use crate::infolist::Infolist;
-use crate::schema::{Dehydrator, Schema, Validator};
-use crate::table::{RecordSource, Table, TableState};
-use crate::{ComponentFuture, MountReason};
+use kxed_livecell_sdui::infolist::Infolist;
+use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
+use kxed_livecell_sdui::table::{RecordSource, Table, TableState};
+use kxed_livecell_sdui::{ComponentFuture, MountReason};
 use serde_json::{Map, Value};
 use std::fmt::Display;
 use std::str::FromStr;
@@ -15,9 +13,7 @@ use std::sync::Arc;
 /// 数据操作返回的 future。只在 `mount` 与 event handler 里被 await，render 保持同步。
 pub type ResourceFuture<'a, T> = ComponentFuture<'a, Result<T, ResourceError>>;
 
-/// 一个资源的完整契约：四个页面骨架据此组装出列表、新建、编辑与详情。形状方法是关联函数，
-/// 因为 UI 不依赖数据句柄；数据操作取 `&self`，实现方把 `DatabaseConnection`、HTTP client
-/// 或内存集合放进自己的类型里。module 文档列出的四件事不做，需要时写成普通字段与 handler。
+/// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。
 pub trait ResourceContract: Send + Sync + 'static {
     /// 一条记录的领域类型。渲染面只认 `serde_json::Value`，转换由 `record_value` 显式给出。
     type Record: Send + 'static;

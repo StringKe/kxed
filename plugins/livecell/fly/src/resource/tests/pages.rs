@@ -3,7 +3,7 @@
 
 use super::support::Notes;
 use crate::resource::{CreatePage, EditPage, ListPage, ViewPage, ACTION_DELETE, ACTION_SAVE};
-use crate::{
+use kxed_livecell_sdui::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Effect, LivecellRuntime,
     MountReason, MountedPage, Viewer, PROTOCOL_VERSION,
 };

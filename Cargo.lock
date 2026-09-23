@@ -2080,6 +2080,7 @@ dependencies = [
  "kxed-core",
  "kxed-event",
  "kxed-fabric",
+ "kxed-livecell-fly",
  "kxed-macros",
  "kxed-plugin-auth",
  "kxed-plugin-authz",
@@ -2266,6 +2267,16 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.20",
+ "tokio",
+]
+
+[[package]]
+name = "kxed-livecell-fly"
+version = "0.1.0"
+dependencies = [
+ "kxed-livecell-sdui",
+ "percent-encoding",
+ "serde_json",
  "tokio",
 ]
 

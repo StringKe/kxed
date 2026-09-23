@@ -85,7 +85,8 @@ plugins/                   optional facade feature 选入的官方 integration p
   session/                 Tower Sessions memory 或 Redis store
   livecell/                Server-Driven UI framework 与它的 kxed integration plugin
     engine/                组件 runtime、HTML 构建、wire protocol、morph、资产三层解析、browser runtime
-    sdui/                  schema、字段、布局、动作、表格、详情、仪表盘、通知、面板与导航、Resource 契约、账户域、主题
+    sdui/                  schema、字段、布局、动作、表格、详情、仪表盘、通知、面板与导航、表单状态、账户表单、主题
+    fly/                   独立应用层 crate：Resource 契约、CRUD 页面、路由与 service 调用
     plugin/                lifecycle、HTTP 与 WebSocket 挂载、typed config、资产路由、跨进程转发与重挂
 
 examples/                  可运行普通 backend
@@ -301,11 +302,12 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。共同的 admissi
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | `kxed::plugins::seaorm` | SeaORM |
 | `plugins/livecell/plugin` | `livecell` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、`mesh` 跨进程 SPI 与重挂 |
 | `plugins/livecell/engine` | `livecell` | `kxed::plugins::livecell` | SDUI 组件 runtime（`kxed-livecell`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析、browser runtime |
-| `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | SDUI schema 层（`kxed-livecell-sdui`）：字段与通用层、三个编辑器字段、校验规则与提交面、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与认证表单、主题 |
+| `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 基础组件：字段、编辑器、校验与提交面、布局、动作、表格、详情、仪表盘、通知、面板、导航、账户表单与主题 |
+| `plugins/livecell/fly` | `livecell-fly` | `kxed::plugins::livecell::fly` | 独立应用层 `kxed-livecell-fly`：Resource service 契约、CRUD 页面与路由 |
 
-`plugins/livecell` 下有三个可独立依赖的 package。`kxed-livecell`（组件 runtime）与 `kxed-livecell-sdui`（schema 层）组成 Server-Driven UI framework，两者连 `kxed-core` 都不依赖；`kxed-plugin-livecell` 是把它们接进 kxed lifecycle 的 integration plugin，依赖 `kxed-core`。三者都不依赖 facade `kxed`，也不访问 Fabric。
+`plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core`。四者都不依赖 facade 或 Fabric。SDUI 不依赖 Fly，也不保留其应用层实现。
 
-facade feature `livecell` 选择 `kxed-plugin-livecell` 与它带入的 runtime 层，`livecell-sdui` 隐含 `livecell` 并打开 `kxed-plugin-livecell/sdui` 追加 schema 层；只写自有 HTML 的应用不必编译 schema 层。`kxed::plugins::livecell` 是 `kxed-plugin-livecell` 的整体 re-export；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
+facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 
 facade convenience：
 
