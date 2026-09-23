@@ -1,3 +1,4 @@
+use super::compute::Compute;
 use super::observation::{self, Convergence, Counts, Fault, Probe, Report};
 use kxed::prelude::*;
 use kxed::serde::{Deserialize, Serialize};
@@ -17,6 +18,15 @@ pub enum Command {
         total: u32,
         payload_bytes: usize,
         block_second: bool,
+    },
+    ResetCompute {
+        run: u64,
+        expected: Vec<u64>,
+    },
+    EmitCompute {
+        run: u64,
+        first: u32,
+        count: u32,
     },
     Emit {
         run: u64,
@@ -91,6 +101,7 @@ pub async fn run() -> Result<(), String> {
         )
         .events(|events| {
             events.register::<Probe>();
+            events.register::<Compute>();
             events.register::<Fault>();
             events.register::<Convergence>();
         })
@@ -160,6 +171,36 @@ async fn serve(service: &EventService, fabric: &FabricHandle) -> Result<(), Stri
                 wait(service, 0, 0, true).await?;
                 observation::reset(run, total, payload_bytes, block_second);
                 Reply::Ok
+            }
+            Command::ResetCompute { run, expected } => {
+                if expected.is_empty() || expected.len() > super::compute::EVENTS as usize {
+                    return Err("invalid computation reset".into());
+                }
+                wait(service, 0, 0, true).await?;
+                observation::reset_compute(run, expected);
+                Reply::Ok
+            }
+            Command::EmitCompute { run, first, count } => {
+                let end = first.checked_add(count).ok_or("sequence overflow")?;
+                if count > 32 || end > super::compute::EVENTS {
+                    return Err("invalid computation publish command".into());
+                }
+                let mut accepted = 0;
+                let mut rejected = 0;
+                for sequence in first..end {
+                    match (Compute {
+                        run,
+                        sequence,
+                        sent_micros: observation::now_micros(),
+                    })
+                    .emit()
+                    {
+                        Ok(()) => accepted += 1,
+                        Err(Reject::Busy | Reject::NoRoute) => rejected += 1,
+                        Err(error) => return Err(format!("Event compute publish: {error:?}")),
+                    }
+                }
+                Reply::Published { accepted, rejected }
             }
             Command::Emit {
                 run,

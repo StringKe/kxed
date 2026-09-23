@@ -32,6 +32,7 @@ async fn run() -> Result<(), String> {
     })?;
     let checksum = workload::expected_checksum(workload::PARTITIONS);
     let warmup_checksum = workload::expected_checksum(worker::WARMUP);
+    let poll_interval_millis = worker::poll_interval_millis()?;
     println!(
         "TASK_CONFIG {}",
         kxed::serde_json::json!({
@@ -43,7 +44,7 @@ async fn run() -> Result<(), String> {
             "map_reduce_roots": 16,
             "children_per_root": 32,
             "per_root_in_flight": 8,
-            "storage_poll_interval_ms": 100,
+            "storage_poll_interval_ms": poll_interval_millis,
             "repetitions": 3,
             "backend": fixture::backend(&url),
             "hardware_scope": "same host; N App runtime threads; database and controller excluded from process resources",

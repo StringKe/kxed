@@ -19,6 +19,7 @@ pub enum Reply {
 
 pub async fn run() -> Result<(), String> {
     let url = required("KXED_TASK_BENCH_DATABASE_URL")?;
+    let poll_interval_millis = poll_interval_millis()?;
     let namespace = required("KXED_TASK_BENCH_NAMESPACE")?;
     let gossip = required("KXED_TASK_BENCH_GOSSIP")?;
     let nodes: usize = required("KXED_TASK_BENCH_N")?
@@ -44,6 +45,12 @@ pub async fn run() -> Result<(), String> {
         .and_then(|loader| loader.with_override("tasks.map.per_root_in_flight", 8))
         .and_then(|loader| loader.with_override("tasks.storage.url", url))
         .and_then(|loader| loader.with_override("tasks.storage.namespace", namespace))
+        .and_then(|loader| {
+            loader.with_override(
+                "tasks.storage.poll_interval",
+                format!("{poll_interval_millis}ms"),
+            )
+        })
         .and_then(ConfigLoader::load)
         .map_err(|error| error.to_string())?;
     let running = App::new()
@@ -111,4 +118,16 @@ fn send(reply: &Reply) -> Result<(), String> {
 
 fn required(name: &str) -> Result<String, String> {
     std::env::var(name).map_err(|_| format!("{name} is required"))
+}
+
+pub fn poll_interval_millis() -> Result<u64, String> {
+    match std::env::var("KXED_TASK_BENCH_POLL_INTERVAL_MS") {
+        Ok(value) => value
+            .parse::<u64>()
+            .ok()
+            .filter(|value| (1..=1000).contains(value))
+            .ok_or("KXED_TASK_BENCH_POLL_INTERVAL_MS must be 1..=1000".into()),
+        Err(std::env::VarError::NotPresent) => Ok(100),
+        Err(_) => Err("invalid KXED_TASK_BENCH_POLL_INTERVAL_MS".into()),
+    }
 }

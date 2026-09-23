@@ -204,6 +204,8 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 
 资源读取使用 `getrusage(RUSAGE_SELF)`。macOS 的 RSS 单位为 byte，Linux 的 KiB 转换为 byte；单位通过 gh_grep 核对 [XNU 的 rusage 实现](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_resource.c)、[Mach 类型定义](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/task_info.h)和 [Linux getrusage 文档](https://github.com/mkerrisk/man-pages/blob/master/man2/getrusage.2)。
 
+Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`submit_to_handler` 从提交前到 handler 开始，包含接纳；`handler` 包含计算与协作调度的墙钟时间；`result_visibility` 从 handler 结束到提交端读回结果，包含持久结果提交和等待通知或轮询。后三段分解同宿主端到端等待，各阶段分位数不能直接相加。`KXED_TASK_BENCH_POLL_INTERVAL_MS` 仅供受控诊断，允许 1..=1000，默认 100；配置会写入 `TASK_CONFIG`，非默认间隔的结果不能混入默认基线。
+
 ### 3.7 Event 分发、传播与监听者性能
 
 `kxed-event-orchestrator` 启动同一 binary 的 N=1/2/4/8/10 个普通 `kxed::App`，每个进程固定 1 个 Tokio worker thread，主线程运行控制命令和发布 future，并声明两个独立的 `#[on]` 监听者。每个监听者验证完整载荷和唯一序号，只有完成回调才计入吞吐。Event 保持 bounded best-effort；`emit()` 返回成功不能证明远端或全部监听者收到，测试不重发失败的 publish。启动先核对 membership、连接数量和所有发布者的独立 Event 探针；连接建立早于准入状态传播，不能仅凭 socket 存在开始计时。
@@ -216,10 +218,13 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 | E4 异常隔离 | 同一事件的一个监听者首次 panic，另一个正常；随后再发布一次 | 每个进程 panic 增加 1，健康监听者处理两次，发生过 panic 的监听者继续处理下一次 |
 | E5 崩溃与重入 | N=2 中 SIGKILL 一个进程，存活进程处理 48 个事件，再启动替代进程 | 替代进程不重放离线期间的事件；成员和连接汇合后两个进程都处理新的 48 个事件 |
 | E6 排空与资源 | 第二个监听者积压 64 个已接纳事件后退出每个 App | 每个监听者都完成 64 个回调，inflight bytes 归零，所有进程退出并回收；报告退出耗时 |
+| E7 纯计算监听者 | N=1/2/4/8/10，单发布者窗口 32，预热 32 个事件后每轮发布 256 个，测 3 轮；每个进程的两个监听者各执行与 Task 相同的 4,000,000 次整数计算 | 每个监听者逐项验证结果与 sequence，checksum 和完成数准确，丢弃、重复、无效结果为 0；分别报告发布事件/s、完成计算/s、计算完成延迟、CPU 和 RSS |
 
 `EVENT_RESULT` 同时输出尝试、接纳、拒绝、完成回调、每个监听者计数、Event/s、callback/s、传播 p50/p95/p99、CPU 和 RSS。`publisher_p50_us` 按首个进程的监听样本统计，`remote_p50_us` 按其余进程统计；单发布者时分别对应发布端与远端，多发布者时仅表示观察进程分组。每个事件广播到 N 个进程会产生 `2 × N` 个回调；callback/s 增长不等同于发布吞吐增长。`EVENT_MEDIAN` 汇总 3 轮中位 callback/s，不预设广播吞吐随 N 线性增长的门槛。
 
 测量时间包含控制进程的有界窗口调度、IPC 和等待全部监听者完成，因此是该驱动负载的端到端吞吐。传播延迟从构造事件前的同宿主 Unix 时间算到监听者接收，不含之后的载荷校验耗时；CPU 包含完整校验和监听账本。CPU 和 RSS 合计只含 App，RSS 是生命周期峰值；控制进程另计。健康负载不故意填满队列，E3 独立记录过载损失。进程重启不证明网络分区或可靠投递；必须重试的业务落库使用持久 Task。
+
+E7 与 D1/D2 复用 `benchmark/src/cpu.rs` 的计算内核，每次计算分 64 段协作让出 Tokio 执行权，没有 sleep、业务数据库访问或额外计算线程。预期结果在计时窗口外生成，监听者完成计算并核验后才计数。`completion_p50_us`、`completion_p95_us`、`completion_p99_us` 包含排队、传播和计算；传播延迟仍单独报告。Event 是广播，256 个事件在 N 个进程上触发 `512 × N` 次计算；Task 的 512 次计算由 N 个进程分担。两者的总工作量不同，不能用相同发布数或 callback 数直接比较扩容倍数。
 
 ## 4. 功能门禁
 

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 pub const PARTITIONS: u64 = 512;
-pub const CPU_ROUNDS: u64 = 4_000_000;
+pub use kxed_bench::cpu::{expected_checksum, ROUNDS as CPU_ROUNDS};
 const ROOTS: u64 = 16;
 const CHILDREN: u64 = PARTITIONS / ROOTS;
 const IN_FLIGHT: usize = 128;
@@ -18,9 +18,10 @@ pub struct Measurement {
     pub completed: u64,
     pub checksum: u64,
     pub workers: BTreeMap<u32, u64>,
+    pub phases: Vec<[u64; 4]>,
 }
 
-#[task(mode = "normal", output = (u64, u64, u32), error = String, max_input = 64, max_result = 64, kind = 62_010)]
+#[task(mode = "normal", output = (u64, u64, u32, u64, u64), error = String, max_input = 64, max_result = 64, kind = 62_010)]
 pub struct Compute {
     sequence: u64,
 }
@@ -28,35 +29,17 @@ pub struct Compute {
 impl NormalTask for Compute {
     fn run(self, _: TaskContext) -> TaskFuture<'static, Result<Self::Output, String>> {
         Box::pin(async move {
-            let mut value = initial(self.sequence);
-            for chunk in 0..64 {
-                value = calculate(
-                    value,
-                    CPU_ROUNDS * chunk / 64,
-                    CPU_ROUNDS * (chunk + 1) / 64,
-                );
-                tokio::task::yield_now().await;
-            }
-            Ok((self.sequence, value, std::process::id()))
+            let started = now_micros();
+            let value = kxed_bench::cpu::run(self.sequence).await;
+            Ok((
+                self.sequence,
+                value,
+                std::process::id(),
+                started,
+                now_micros(),
+            ))
         })
     }
-}
-
-fn initial(sequence: u64) -> u64 {
-    sequence.wrapping_add(0x9e37_79b9_7f4a_7c15)
-}
-
-fn calculate(mut value: u64, start: u64, end: u64) -> u64 {
-    for round in start..end {
-        value = value.rotate_left(13).wrapping_mul(0xbf58_476d_1ce4_e5b9) ^ round;
-    }
-    std::hint::black_box(value)
-}
-
-pub fn expected_checksum(count: u64) -> u64 {
-    (0..count).fold(0_u64, |sum, sequence| {
-        sum.wrapping_add(calculate(initial(sequence), 0, CPU_ROUNDS))
-    })
 }
 
 #[task(mode = "map_reduce", child = Compute, output = (u64, Vec<(u32, u64)>), error = String, max_input = 64, max_result = 4096, kind = 62_011)]
@@ -91,7 +74,8 @@ impl MapReduceTask for Fold {
             let mut checksum = 0_u64;
             let mut workers = BTreeMap::new();
             while let Some(child) = context.next().await.map_err(|error| error.to_string())? {
-                let TaskOutcome::Succeeded((sequence, value, pid)) = child.outcome.as_ref() else {
+                let TaskOutcome::Succeeded((sequence, value, pid, _, _)) = child.outcome.as_ref()
+                else {
                     return Err(format!("partition did not succeed: {:?}", child.outcome));
                 };
                 if *sequence != expected {
@@ -116,6 +100,7 @@ pub async fn normal(service: &TaskService, count: u64) -> Result<Measurement, St
     let results: Vec<_> = stream::iter(0..count)
         .map(|sequence| async move {
             let started = Instant::now();
+            let submitted = now_micros();
             let handle = Compute { sequence }
                 .submit(
                     service,
@@ -123,10 +108,27 @@ pub async fn normal(service: &TaskService, count: u64) -> Result<Measurement, St
                 )
                 .await
                 .map_err(|error| error.to_string())?;
+            let admitted = now_micros();
             let result = handle.result().await.map_err(|error| error.to_string())?;
+            let observed = now_micros();
             match result.as_ref() {
-                TaskOutcome::Succeeded((actual, checksum, pid)) if *actual == sequence => {
-                    Ok((started.elapsed().as_micros() as u64, *checksum, *pid))
+                TaskOutcome::Succeeded((actual, checksum, pid, running, completed))
+                    if *actual == sequence =>
+                {
+                    let phases = [
+                        admitted.checked_sub(submitted),
+                        running.checked_sub(submitted),
+                        completed.checked_sub(*running),
+                        observed.checked_sub(*completed),
+                    ]
+                    .map(|value| value.ok_or("Task phase clock moved backward".to_string()));
+                    let [admission, queue, handler, visibility] = phases;
+                    Ok((
+                        started.elapsed().as_micros() as u64,
+                        *checksum,
+                        *pid,
+                        [admission?, queue?, handler?, visibility?],
+                    ))
                 }
                 other => Err(format!(
                     "Normal result did not match partition {sequence}: {other:?}"
@@ -142,11 +144,13 @@ pub async fn normal(service: &TaskService, count: u64) -> Result<Measurement, St
         completed: count,
         checksum: 0,
         workers: BTreeMap::new(),
+        phases: Vec::with_capacity(results.len()),
     };
-    for (latency, checksum, pid) in results {
+    for (latency, checksum, pid, phases) in results {
         measurement.latencies_micros.push(latency);
         measurement.checksum = measurement.checksum.wrapping_add(checksum);
         *measurement.workers.entry(pid).or_default() += 1;
+        measurement.phases.push(phases);
     }
     Ok(measurement)
 }
@@ -184,6 +188,7 @@ pub async fn graph(service: &TaskService) -> Result<Measurement, String> {
         completed: 0,
         checksum: 0,
         workers: BTreeMap::new(),
+        phases: Vec::new(),
     };
     for (latency, checksum, workers) in results {
         measurement.latencies_micros.push(latency);
@@ -194,4 +199,11 @@ pub async fn graph(service: &TaskService) -> Result<Measurement, String> {
         }
     }
     Ok(measurement)
+}
+
+fn now_micros() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("host clock after Unix epoch")
+        .as_micros() as u64
 }

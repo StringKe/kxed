@@ -1,3 +1,4 @@
+mod compute;
 mod faults;
 mod measurement;
 mod observation;
@@ -33,6 +34,7 @@ async fn run(counts: &[usize]) -> Result<(), String> {
             "nodes": counts, "tokio_threads_per_app": 1, "listeners_per_process": 2, "repetitions": 3,
         "events_per_round": {"64_bytes": measurement::EVENTS, "1024_bytes": measurement::EVENTS, "16384_bytes": measurement::LARGE_EVENTS},
             "single_publisher_window": 32, "all_publishers_window_each": 16,
+            "compute_events_per_round": compute::EVENTS, "cpu_rounds_per_callback": kxed_bench::cpu::ROUNDS,
             "delivery": "best-effort; no retries; sequence and complete payload verified per listener",
             "timing": "end-to-end bounded publication windows, including controller IPC and waiting for all listeners",
             "resources": "sum of App processes including listener ledgers; controller excluded; RSS is lifetime peak",
@@ -96,7 +98,8 @@ async fn exercise(
         let mut rates = Vec::with_capacity(3);
         for repetition in 1..=3 {
             rates.push(
-                measurement::healthy(nodes, run, payload_bytes, all_publishers, repetition).await?,
+                measurement::healthy(nodes, run, payload_bytes, all_publishers, repetition, None)
+                    .await?,
             );
             run += 1;
         }
@@ -109,6 +112,24 @@ async fn exercise(
             })
         );
     }
+    let expected: Vec<_> = (0..u64::from(compute::EVENTS))
+        .map(kxed_bench::cpu::expected)
+        .collect();
+    measurement::healthy(nodes, run, 0, false, 0, Some(&expected[..32])).await?;
+    run += 1;
+    let mut rates = Vec::with_capacity(3);
+    for repetition in 1..=3 {
+        rates.push(measurement::healthy(nodes, run, 0, false, repetition, Some(&expected)).await?);
+        run += 1;
+    }
+    rates.sort_by(f64::total_cmp);
+    println!(
+        "EVENT_COMPUTE_MEDIAN {}",
+        kxed::serde_json::json!({
+            "n": nodes.len(), "events": compute::EVENTS, "computations": compute::EVENTS as usize * 2 * nodes.len(),
+            "cpu_rounds_per_callback": kxed_bench::cpu::ROUNDS, "computations_per_second": rates[1],
+        })
+    );
     faults::overload(nodes, 100, 64).await?;
     faults::overload(nodes, 101, 16_384).await?;
     faults::panic_isolation(nodes).await?;

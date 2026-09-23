@@ -44,6 +44,9 @@ pub fn print(
     before: &[Sample],
     after: &[Sample],
 ) -> Result<f64, String> {
+    if mode == "normal" && measurement.phases.len() as u64 != measurement.completed {
+        return Err("Task phase timings omitted a completed computation".into());
+    }
     if before.len() != nodes || after.len() != nodes {
         return Err("Task resource samples omitted a process".into());
     }
@@ -62,6 +65,26 @@ pub fn print(
     let rate = PARTITIONS as f64 / measurement.elapsed_seconds;
     let mut latencies = measurement.latencies_micros.clone();
     latencies.sort_unstable();
+    let phases: BTreeMap<_, _> = [
+        "admission",
+        "submit_to_handler",
+        "handler",
+        "result_visibility",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, name)| {
+        let mut values: Vec<_> = measurement
+            .phases
+            .iter()
+            .map(|phase| phase[index])
+            .collect();
+        values.sort_unstable();
+        let summary =
+            (!values.is_empty()).then(|| [percentile(&values, 50), percentile(&values, 95)]);
+        (name, summary)
+    })
+    .collect();
     println!(
         "TASK_SAMPLE {}",
         kxed::serde_json::json!({
@@ -73,6 +96,7 @@ pub fn print(
             "completed_per_second": rate,
             "result_p50_us": percentile(&latencies, 50),
             "result_p95_us": percentile(&latencies, 95),
+            "phase_p50_p95_us": phases,
             "cpu_seconds": cpu_micros as f64 / 1e6,
             "process_peak_rss_bytes": rss,
             "storage_errors": 0,
@@ -124,6 +148,7 @@ mod tests {
             completed: 2,
             checksum: 7,
             workers: BTreeMap::from([(11, 2)]),
+            phases: Vec::new(),
         };
         let pids = BTreeSet::from([11, 12]);
         let added = BTreeSet::from([12]);

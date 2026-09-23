@@ -1,3 +1,4 @@
+use super::compute::Compute;
 use kxed::prelude::*;
 use kxed::serde::{Deserialize, Serialize};
 use kxed::EventService;
@@ -55,7 +56,7 @@ pub fn ready_senders() -> Vec<u32> {
 
 #[on(Probe)]
 async fn observe_first(event: Probe) {
-    record(0, event);
+    record(0, event, None);
 }
 
 #[on(Probe)]
@@ -67,7 +68,7 @@ async fn observe_second(event: Probe) {
             .expect("benchmark gate")
             .forget();
     }
-    record(1, event);
+    record(1, event, None);
 }
 
 #[on(Fault)]
@@ -85,6 +86,8 @@ async fn fault_second(_event: Fault) {
 struct Listener {
     seen: Vec<bool>,
     latencies: Vec<u64>,
+    completion_latencies: Vec<u64>,
+    checksum: u64,
     duplicates: u64,
     invalid: u64,
 }
@@ -93,6 +96,7 @@ struct Listener {
 struct Ledger {
     run: u64,
     payload_bytes: usize,
+    expected: Option<Vec<u64>>,
     listeners: [Listener; 2],
 }
 
@@ -116,6 +120,8 @@ pub struct Counts {
 pub struct Report {
     pub counts: Counts,
     pub latencies: Vec<u64>,
+    pub completion_latencies: Vec<u64>,
+    pub checksums: [u64; 2],
     pub resources: Sample,
 }
 
@@ -123,6 +129,7 @@ pub fn reset(run: u64, total: u32, payload_bytes: usize, block_second: bool) {
     *ledger().lock().expect("benchmark ledger") = Ledger {
         run,
         payload_bytes,
+        expected: None,
         listeners: std::array::from_fn(|_| Listener {
             seen: vec![false; total as usize],
             latencies: Vec::with_capacity(total as usize),
@@ -133,6 +140,11 @@ pub fn reset(run: u64, total: u32, payload_bytes: usize, block_second: bool) {
         permit.forget();
     }
     BLOCK_SECOND.store(block_second, Ordering::Release);
+}
+
+pub fn reset_compute(run: u64, expected: Vec<u64>) {
+    reset(run, expected.len() as u32, 0, false);
+    ledger().lock().expect("benchmark ledger").expected = Some(expected);
 }
 
 pub fn release() {
@@ -177,9 +189,8 @@ pub fn counts(service: &EventService) -> Counts {
 
 pub fn report(service: &EventService) -> Result<Report, String> {
     let counts = counts(service);
-    let latencies = ledger()
-        .lock()
-        .expect("benchmark ledger")
+    let ledger = ledger().lock().expect("benchmark ledger");
+    let latencies = ledger
         .listeners
         .iter()
         .flat_map(|listener| listener.latencies.iter().copied())
@@ -187,6 +198,12 @@ pub fn report(service: &EventService) -> Result<Report, String> {
     Ok(Report {
         counts,
         latencies,
+        completion_latencies: ledger
+            .listeners
+            .iter()
+            .flat_map(|listener| listener.completion_latencies.iter().copied())
+            .collect(),
+        checksums: std::array::from_fn(|index| ledger.listeners[index].checksum),
         resources: resources::capture()?,
     })
 }
@@ -195,10 +212,30 @@ fn ledger() -> &'static Mutex<Ledger> {
     LEDGER.get_or_init(|| Mutex::new(Ledger::default()))
 }
 
-fn record(index: usize, event: Probe) {
-    let received = now_micros();
+pub fn record_computed(index: usize, event: Compute, received: u64, value: u64) {
+    record(
+        index,
+        Probe {
+            run: event.run,
+            sequence: event.sequence,
+            sent_micros: event.sent_micros,
+            payload: Vec::new(),
+        },
+        Some((received, value)),
+    );
+}
+
+fn record(index: usize, event: Probe, computation: Option<(u64, u64)>) {
+    let completed = now_micros();
+    let received = computation.map_or(completed, |(received, _)| received);
     let mut ledger = ledger().lock().expect("benchmark ledger");
+    let result_valid = match (&ledger.expected, computation) {
+        (Some(expected), Some((_, value))) => expected.get(event.sequence as usize) == Some(&value),
+        (None, None) => true,
+        _ => false,
+    };
     let valid = event.run == ledger.run
+        && result_valid
         && event.payload.len() == ledger.payload_bytes
         && event
             .payload
@@ -217,6 +254,12 @@ fn record(index: usize, event: Probe) {
     } else {
         *seen = true;
         listener.latencies.push(received - event.sent_micros);
+        listener
+            .completion_latencies
+            .push(completed - event.sent_micros);
+        if let Some((_, value)) = computation {
+            listener.checksum = listener.checksum.wrapping_add(value);
+        }
     }
     CHANGED.notify_one();
 }
