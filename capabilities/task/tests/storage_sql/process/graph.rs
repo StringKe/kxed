@@ -1,15 +1,15 @@
-use super::super::service_support::{settings, until};
+use super::super::service_support::until;
 use super::super::support::DatabaseFixture;
 use super::graph_task::{Pause, ProcessFold};
 use super::worker::{ProcessTask, Worker};
-use kxed_task::{TaskHandle, TaskOptions, TaskOutcome, TaskService};
+use kxed_task::{TaskHandle, TaskOptions, TaskOutcome, TaskService, TaskSettings};
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
 async fn submit(fixture: &DatabaseFixture, pause: Pause, children: u8) -> TaskHandle<ProcessFold> {
     let producer = TaskService::with_storage(
-        settings(),
+        TaskSettings::default(),
         Default::default(),
         Arc::new(fixture.store.clone()),
     )

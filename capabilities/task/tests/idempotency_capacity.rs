@@ -34,6 +34,7 @@ fn keyed(value: &str, limit: usize) -> TaskOptions {
 
 #[tokio::test(start_paused = true)]
 async fn pending_records_ignore_ttl_and_terminal_expiry_releases_item_capacity() {
+    let _serial = SERIAL_TEST.lock().await;
     let mut limits = settings();
     limits.idempotency_items = 1;
     let service = TaskService::new(limits).unwrap();
