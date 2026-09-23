@@ -1,4 +1,5 @@
 mod access;
+mod actions;
 mod contract;
 mod create;
 mod edit;
@@ -11,6 +12,7 @@ mod tests;
 mod view;
 
 pub use access::{ResourceAccess, ResourceOperation};
+pub use actions::{ActionScope, ActionTarget, ResourceAction};
 pub use contract::{ResourceContract, ResourceFuture};
 pub use create::{AfterCreate, CreatePage};
 pub use edit::EditPage;

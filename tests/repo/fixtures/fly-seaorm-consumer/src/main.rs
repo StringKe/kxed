@@ -1,3 +1,4 @@
+mod actions;
 mod model;
 mod pagination;
 mod relation_pages;
@@ -7,14 +8,14 @@ mod tag_links;
 mod tags;
 
 use kxed_livecell_fly::sdui::{
-    ClientKind, ClientMessage, ComponentCall, ComponentUpdate, LivecellRuntime, Viewer,
-    PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentCall, ComponentUpdate, LivecellRuntime, PROTOCOL_VERSION,
+    Viewer,
 };
 use kxed_livecell_fly::seaorm::{
-    sea_orm::{ConnectionTrait, Database, Schema},
     ColumnRule, DataScope, SeaOrmStore,
+    sea_orm::{ConnectionTrait, Database, Schema},
 };
-use kxed_livecell_fly::{EditPage, ListPage, ResourceContract, ResourceError, ACTION_SAVE};
+use kxed_livecell_fly::{ACTION_SAVE, EditPage, ListPage, ResourceContract, ResourceError};
 use serde_json::json;
 
 #[tokio::main(flavor = "current_thread")]
@@ -114,6 +115,7 @@ async fn main() {
     .await;
     relations::verify(&db, &store, id.0).await;
     tag_links::verify(&db, &store, id.0).await;
+    actions::verify(&store, &alpha).await;
     db.close().await.unwrap();
     println!("PASS: packaged Fly SeaORM CRUD and relations enforced tenant and owner scopes");
 }

@@ -1,13 +1,14 @@
 use crate::model;
 use kxed_livecell_fly::sdui::{
-    Infolist, RecordSource, Schema, Table, TableQuery, TableState, TextColumn, TextEntry,
-    TextInput, Viewer,
+    Dehydrator, Infolist, Modal, RecordSource, Rule, Schema, Table, TableQuery, TableState,
+    TextColumn, TextEntry, TextInput, Validator, Viewer,
 };
-use kxed_livecell_fly::seaorm::{record_key, RecordKey, SeaOrmStore};
+use kxed_livecell_fly::seaorm::{RecordKey, SeaOrmStore, record_key};
 use kxed_livecell_fly::{
-    ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceRoutes,
+    ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
+    ResourceFuture, ResourceRoutes,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 #[derive(Clone)]
@@ -83,5 +84,55 @@ impl ResourceContract for Notes {
 
     fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a Self::Id) -> ResourceFuture<'a, ()> {
         Box::pin(async move { self.0.delete(viewer, id.0).await.map_err(Into::into) })
+    }
+
+    fn actions() -> Vec<ResourceAction> {
+        let field = TextInput::make("title")
+            .rule(Rule::required())
+            .trim()
+            .live();
+        vec![
+            ResourceAction::new("rename", ActionScope::Record)
+                .validator(Validator::new().field(&field))
+                .dehydrator(Dehydrator::new().field(&field))
+                .configure(|action| {
+                    action
+                        .label("Rename")
+                        .modal(Modal::make("Rename").schema([field]))
+                }),
+        ]
+    }
+
+    fn authorize_action<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        action: &'a str,
+        id: Option<&'a Self::Id>,
+    ) -> ResourceFuture<'a, bool> {
+        Box::pin(async move {
+            let Some(id) = id.filter(|_| action == "rename" && viewer.is_authenticated()) else {
+                return Ok(false);
+            };
+            self.0
+                .find(viewer, id.0)
+                .await
+                .map(|_| true)
+                .map_err(Into::into)
+        })
+    }
+
+    fn run_action<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        action: &'a str,
+        target: &'a ActionTarget<Self::Id>,
+        data: &'a Value,
+    ) -> ResourceFuture<'a, ()> {
+        Box::pin(async move {
+            let ("rename", ActionTarget::Record(id)) = (action, target) else {
+                return Err(ResourceError::denied("Action denied"));
+            };
+            self.0.update(viewer, id.0, data).await.map_err(Into::into)
+        })
     }
 }

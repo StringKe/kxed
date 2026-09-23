@@ -2,8 +2,8 @@
 //! 换进程重挂之后页面不依赖任何进程内残留。
 
 use super::{
-    access::authorize, page_message, ResourceAccess, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_SAVE,
+    access::authorize, actions::ActionState, page_message, ResourceAccess, ResourceContract,
+    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_SAVE,
 };
 use kxed_livecell_sdui::actions::DeleteAction;
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link};
@@ -25,6 +25,7 @@ pub struct EditPage<R: ResourceContract> {
     auto_heading: bool,
     deletable: bool,
     access: ResourceAccess,
+    actions: ActionState,
     error: Option<ResourceError>,
 }
 
@@ -48,6 +49,7 @@ impl<R: ResourceContract> EditPage<R> {
             auto_heading: true,
             deletable: true,
             access: ResourceAccess::none(),
+            actions: ActionState::new(R::actions()),
             error: None,
         }
     }
@@ -128,6 +130,23 @@ impl<R: ResourceContract> EditPage<R> {
             }
             Err(error) => self.error = Some(error),
         }
+        if self.error.is_none() {
+            if let Err(error) = self
+                .actions
+                .refresh(
+                    &self.resource,
+                    viewer,
+                    self.id.iter().map(ToString::to_string),
+                    false,
+                )
+                .await
+            {
+                self.record = Value::Null;
+                self.form = FormState::new();
+                self.actions.clear();
+                self.error = Some(error);
+            }
+        }
     }
 
     async fn save(&mut self, context: &mut EventContext<'_>) {
@@ -176,6 +195,11 @@ impl<R: ResourceContract> EditPage<R> {
             && self.access.allows(ResourceOperation::Delete)
         {
             page = page.action(DeleteAction::named(ACTION_DELETE));
+        }
+        if self.error.is_none() {
+            page = self
+                .actions
+                .page(page, self.id.as_ref().map(ToString::to_string).as_deref());
         }
         page
     }
@@ -230,9 +254,29 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                     self.access = ResourceAccess::none();
                     self.record = Value::Null;
                     self.form = FormState::new();
+                    self.actions.clear();
                     self.error = Some(error);
                     return Ok(());
                 }
+            }
+            if let Err(error) = self
+                .actions
+                .refresh(
+                    &self.resource,
+                    context.viewer(),
+                    self.id.iter().map(ToString::to_string),
+                    false,
+                )
+                .await
+            {
+                self.record = Value::Null;
+                self.form = FormState::new();
+                self.actions.clear();
+                self.error = Some(error);
+                return Ok(());
+            }
+            if self.actions.apply(&event) {
+                return Ok(());
             }
             if self.form.apply(&event) {
                 return Ok(());
@@ -240,6 +284,18 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             let ComponentOperation::Call { .. } = &event.operation else {
                 return Ok(());
             };
+            if let Some(success) = self
+                .actions
+                .dispatch(&self.resource, &event, context, true)
+                .await
+            {
+                if success {
+                    if let Some(id) = &self.id {
+                        context.navigate(self.routes.edit(&id.to_string()));
+                    }
+                }
+                return Ok(());
+            }
             match event.target.as_str() {
                 ACTION_SAVE => self.save(context).await,
                 ACTION_DELETE => self.delete(context).await,
@@ -252,6 +308,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
     fn render(&self, context: RenderContext<'_>) -> Html {
         if self.error.is_none() {
             self.form.capture(&context);
+            self.actions.capture(&context);
         }
         let body = match &self.error {
             Some(error) => page_message(error.message()),

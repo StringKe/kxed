@@ -2,8 +2,8 @@
 //! 记录每次 mount 重新取回。
 
 use super::{
-    access::authorize, page_message, ResourceAccess, ResourceContract, ResourceError,
-    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
+    access::authorize, actions::ActionState, page_message, ResourceAccess, ResourceContract,
+    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
 };
 use kxed_livecell_sdui::actions::{DeleteAction, Link};
 use kxed_livecell_sdui::{
@@ -23,6 +23,7 @@ pub struct ViewPage<R: ResourceContract> {
     editable: bool,
     deletable: bool,
     access: ResourceAccess,
+    actions: ActionState,
     error: Option<ResourceError>,
 }
 
@@ -45,6 +46,7 @@ impl<R: ResourceContract> ViewPage<R> {
             editable: true,
             deletable: false,
             access: ResourceAccess::none(),
+            actions: ActionState::new(R::actions()),
             error: None,
         }
     }
@@ -113,6 +115,22 @@ impl<R: ResourceContract> ViewPage<R> {
             }
             Err(error) => self.error = Some(error),
         }
+        if self.error.is_none() {
+            if let Err(error) = self
+                .actions
+                .refresh(
+                    &self.resource,
+                    viewer,
+                    self.id.iter().map(ToString::to_string),
+                    false,
+                )
+                .await
+            {
+                self.record = Value::Null;
+                self.actions.clear();
+                self.error = Some(error);
+            }
+        }
     }
 
     async fn delete(&mut self, context: &mut EventContext<'_>) {
@@ -153,7 +171,7 @@ impl<R: ResourceContract> ViewPage<R> {
         if self.deletable && self.access.allows(ResourceOperation::Delete) {
             page = page.action(DeleteAction::named(ACTION_DELETE));
         }
-        page
+        self.actions.page(page, Some(&id.to_string()))
     }
 }
 
@@ -203,13 +221,44 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 Err(error) => {
                     self.access = ResourceAccess::none();
                     self.record = Value::Null;
+                    self.actions.clear();
                     self.error = Some(error);
                     return Ok(());
                 }
             }
+            if let Err(error) = self
+                .actions
+                .refresh(
+                    &self.resource,
+                    context.viewer(),
+                    self.id.iter().map(ToString::to_string),
+                    false,
+                )
+                .await
+            {
+                self.record = Value::Null;
+                self.actions.clear();
+                self.error = Some(error);
+                return Ok(());
+            }
+            if self.actions.apply(&event) {
+                return Ok(());
+            }
             let ComponentOperation::Call { .. } = &event.operation else {
                 return Ok(());
             };
+            if let Some(success) = self
+                .actions
+                .dispatch(&self.resource, &event, context, true)
+                .await
+            {
+                if success {
+                    if let Some(id) = self.id.clone() {
+                        self.load(context.viewer(), id).await;
+                    }
+                }
+                return Ok(());
+            }
             if event.target != ACTION_DELETE {
                 return Err(format!("unknown event {}", event.target));
             }
@@ -219,6 +268,9 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
+        if self.error.is_none() {
+            self.actions.capture(&context);
+        }
         let body = match &self.error {
             Some(error) => page_message(error.message()),
             None => context.render(R::infolist(&self.record)),

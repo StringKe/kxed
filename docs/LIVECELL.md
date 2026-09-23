@@ -942,7 +942,9 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 `ResourceContract` 声明形状与数据操作，框架不推断任何一项。形状方法是关联函数：`routes`、`label`、`plural_label`、`record_label`、`key_field`、`table(state)`、`form`、`infolist(record)`、`validator`、`dehydrator`、`record_value`、`record_id`。数据操作取 `&self` 与可信 `Viewer`：`records` 交出 `Arc<dyn RecordSource>`，`find`、`create`、`update`、`delete` 返回 `ResourceFuture`。
 
-`access(viewer, id)` 是必须实现的异步权限入口，返回默认拒绝的 `ResourceAccess`。`ResourceOperation` 覆盖 `List`、`Create`、`View`、`Update`、`Delete`；`id == None` 检查列表与新建，`Some(id)` 检查指定记录。每次 mount、event 与列表取数重新授权，不从客户端状态恢复授权结果。列表行链接和内置动作按记录权限显示；`without_delete`、`without_row_delete` 与详情页默认关闭的删除操作也阻止直接事件调用。自定义动作必须在执行处自行授权。
+`access(viewer, id)` 是必须实现的异步权限入口，返回默认拒绝的 `ResourceAccess`。`ResourceOperation` 覆盖 `List`、`Create`、`View`、`Update`、`Delete`；`id == None` 检查列表与新建，`Some(id)` 检查指定记录。每次 mount、event 与列表取数重新授权，不从客户端状态恢复授权结果。列表行链接和内置动作按记录权限显示；`without_delete`、`without_row_delete` 与详情页默认关闭的删除操作也阻止直接事件调用。
+
+`actions()` 声明 `ResourceAction`，`ActionScope` 区分 Page、Record 和 Bulk。外观、Modal、Validator 与 Dehydrator 复用 SDUI，事件目标、记录参数及 modal key 由 Fly 绑定。`authorize_action(viewer, action, id)` 默认拒绝，每次渲染前及执行前重新检查；批量动作在任何写入前逐条授权。列表只接受当前页的规范化 ID，详情和编辑只接受绑定记录；批量最多 100 条，拒绝重复、空集合和已失效的选择。`run_action` 接收类型化 `ActionTarget` 和当前 modal 的提交面，不混入其他表单、行或表格状态。失败保留弹窗与输入，成功刷新列表或记录；新建和编辑成功后重新进入当前页面，放弃未保存输入。service 负责字段白名单、事务、幂等及写入时的租户条件。具体声明和独立 consumer 见 [Fly README](../plugins/livecell/fly/README.md)。
 
 `ListPage`、`CreatePage`、`EditPage` 与 `ViewPage` 是四个按契约组装出来的 `LiveComponent`，共用 `ResourcePage` 提供的标题、页头与动作。四个页面把这份 chrome 同时交给 `LiveComponent::title`、`heading` 与 `subheading`，因此首屏 `<title>`、页根的 `data-kxed-title` 与 `<h1>` 读同一份取值。文档标题固定在页面类型上（`Note`、`Edit Note`），页头在取回记录后换成记录名（`First note`、`Edit Second note`），两者不必相同。页面之间只用 URL 跳转：`ResourceRoutes` 给出 index、create、view、edit 四条地址与对应的 `{id}` pattern，列表整行链接指向编辑页或详情页，id 按 path 分量编码。列表页的查询状态全在 URL 里，与 3.1 节的表格规则一致。编辑页每次 mount 重新 `find` 记录，不依赖进程内存里的残留。
 

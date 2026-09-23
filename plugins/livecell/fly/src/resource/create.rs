@@ -2,8 +2,8 @@
 //! 因此新建出来的记录在任何进程上都能被同一条地址打开。
 
 use super::{
-    access::authorize, page_message, ResourceContract, ResourceError, ResourceOperation,
-    ResourcePage, ResourceRoutes, ACTION_SAVE,
+    access::authorize, actions::ActionState, page_message, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_SAVE,
 };
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link};
 use kxed_livecell_sdui::{
@@ -29,6 +29,7 @@ pub struct CreatePage<R: ResourceContract> {
     submit_label: String,
     cancel_label: String,
     after_create: AfterCreate,
+    actions: ActionState,
     error: Option<ResourceError>,
 }
 
@@ -48,6 +49,7 @@ impl<R: ResourceContract> CreatePage<R> {
             submit_label: "Create".to_string(),
             cancel_label: "Cancel".to_string(),
             after_create: AfterCreate::Index,
+            actions: ActionState::new(R::actions()),
             error: None,
         }
     }
@@ -151,6 +153,17 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 Ok(form) => self.form.fill(form),
                 Err(error) => self.error = Some(error),
             }
+            if self.error.is_none() {
+                if let Err(error) = self
+                    .actions
+                    .refresh(&self.resource, context.viewer(), [], false)
+                    .await
+                {
+                    self.form = FormState::new();
+                    self.actions.clear();
+                    self.error = Some(error);
+                }
+            }
             Ok(())
         })
     }
@@ -173,7 +186,21 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             .await
             {
                 self.form = FormState::new();
+                self.actions.clear();
                 self.error = Some(error);
+                return Ok(());
+            }
+            if let Err(error) = self
+                .actions
+                .refresh(&self.resource, context.viewer(), [], false)
+                .await
+            {
+                self.form = FormState::new();
+                self.actions.clear();
+                self.error = Some(error);
+                return Ok(());
+            }
+            if self.actions.apply(&event) {
                 return Ok(());
             }
             if self.form.apply(&event) {
@@ -182,6 +209,16 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             let ComponentOperation::Call { .. } = &event.operation else {
                 return Ok(());
             };
+            if let Some(success) = self
+                .actions
+                .dispatch(&self.resource, &event, context, true)
+                .await
+            {
+                if success {
+                    context.navigate(self.routes.create());
+                }
+                return Ok(());
+            }
             if event.target != ACTION_SAVE {
                 return Err(format!("unknown event {}", event.target));
             }
@@ -193,6 +230,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     fn render(&self, context: RenderContext<'_>) -> Html {
         if self.error.is_none() {
             self.form.capture(&context);
+            self.actions.capture(&context);
         }
         let body = match &self.error {
             Some(error) => page_message(error.message()),
@@ -208,7 +246,12 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
                 )
             }
         };
-        self.page.render(&context, body)
+        let page = if self.error.is_none() {
+            self.actions.page(self.page.clone(), None)
+        } else {
+            self.page.clone()
+        };
+        page.render(&context, body)
     }
 
     fn schema_state(&self) -> Value {

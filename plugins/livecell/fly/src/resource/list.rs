@@ -1,15 +1,14 @@
 //! 列表页：表格加页头动作。查询状态全部在 URL 里，翻页、排序、筛选与整行链接
 //! 因此可分享、可回退，换进程重挂后仍停在同一页。
 
+mod presentation;
+
 use super::{
-    access::authorize, page_message, records::ScopedRecords, ResourceAccess, ResourceContract,
-    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
+    access::authorize, actions::ActionState, page_message, records::ScopedRecords, ResourceAccess,
+    ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
+    ACTION_DELETE,
 };
-use kxed_livecell_sdui::actions::{Action, DeleteAction, Link};
-use kxed_livecell_sdui::schema::{ClosureCtx, Color};
-use kxed_livecell_sdui::table::{
-    MemoryRecords, SortDirection, Table, TableEvent, TableQuery, TableState,
-};
+use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
 use kxed_livecell_sdui::{
     cell_text, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html,
     LiveComponent, MountContext, RenderContext, SchemaRender, Style, Viewer,
@@ -37,6 +36,7 @@ pub struct ListPage<R: ResourceContract> {
     create_link: bool,
     access: ResourceAccess,
     row_access: BTreeMap<String, ResourceAccess>,
+    actions: ActionState,
     error: Option<ResourceError>,
 }
 
@@ -61,6 +61,7 @@ impl<R: ResourceContract> ListPage<R> {
             create_link: true,
             access: ResourceAccess::none(),
             row_access: BTreeMap::new(),
+            actions: ActionState::new(R::actions()),
             error: None,
         }
     }
@@ -116,45 +117,6 @@ impl<R: ResourceContract> ListPage<R> {
         self.page.document_title()
     }
 
-    fn table(&self) -> Table {
-        let mut table = R::table(&self.table);
-        if !matches!(self.record_target, RecordTarget::None) {
-            let routes = self.routes.clone();
-            let field = R::key_field();
-            let target = self.record_target;
-            let access = self.row_access.clone();
-            table = table.record_url(move |ctx: &ClosureCtx<'_>| {
-                let key = cell_text(ctx.get(field));
-                let operation = if target == RecordTarget::View {
-                    ResourceOperation::View
-                } else {
-                    ResourceOperation::Update
-                };
-                if !access
-                    .get(&key)
-                    .is_some_and(|access| access.allows(operation))
-                {
-                    return String::new();
-                }
-                match (key.is_empty(), target) {
-                    (true, _) => String::new(),
-                    (false, RecordTarget::View) => routes.view(&key),
-                    (false, _) => routes.edit(&key),
-                }
-            });
-        }
-        if self.row_delete {
-            let access = self.row_access.clone();
-            let action = delete_action(R::key_field()).visible(move |ctx: &ClosureCtx<'_>| {
-                access
-                    .get(&cell_text(ctx.get(R::key_field())))
-                    .is_some_and(|access| access.allows(ResourceOperation::Delete))
-            });
-            table = table.row_actions([action]);
-        }
-        table
-    }
-
     /// 删除一条记录，成功后重新取数。id 解析不出来时按未知事件报错，
     /// 因为那说明按钮参数与 `key_field` 已经对不上了。
     async fn delete(&mut self, params: &[Value], context: &mut EventContext<'_>) -> bool {
@@ -190,6 +152,7 @@ impl<R: ResourceContract> ListPage<R> {
     fn reject(&mut self, error: ResourceError) {
         self.access = ResourceAccess::none();
         self.row_access.clear();
+        self.actions.clear();
         self.table.set_source(Arc::new(MemoryRecords::new([])));
         self.error = Some(error);
     }
@@ -230,19 +193,46 @@ impl<R: ResourceContract> ListPage<R> {
             let access = self.resource.access(viewer, Some(&id)).await?;
             self.row_access.insert(key, access);
         }
-        Ok(())
+        self.actions
+            .refresh(
+                self.resource.as_ref(),
+                viewer,
+                self.row_access.keys().cloned(),
+                true,
+            )
+            .await
     }
 
-    fn chrome(&self) -> ResourcePage {
-        let mut page = self.page.clone();
-        if self.error.is_none() && self.create_link && self.access.allows(ResourceOperation::Create)
+    async fn action(
+        &mut self,
+        event: &ComponentEvent,
+        context: &mut EventContext<'_>,
+    ) -> Result<(), String> {
+        if let Some(success) = self
+            .actions
+            .dispatch(
+                self.resource.as_ref(),
+                event,
+                context,
+                self.table.selection_is_stale(),
+            )
+            .await
         {
-            page = page.action(
-                Link::make(format!("New {}", R::label()), self.routes.create())
-                    .color(Color::Primary),
-            );
+            if success {
+                self.table.load().await;
+                self.table.clear_selection();
+            }
+            return Ok(());
         }
-        page
+        match &event.operation {
+            ComponentOperation::Call { params, .. }
+                if event.target == ACTION_DELETE && self.delete(params, context).await =>
+            {
+                Ok(())
+            }
+            ComponentOperation::Call { .. } => Err(format!("unknown event {}", event.target)),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -289,26 +279,18 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             if !self.authorize_list(context.viewer()).await {
                 return Ok(());
             }
-            let result = match self.table.handle_event(&event).await {
-                // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页。
-                TableEvent::Reload => {
-                    self.table.sync_url(context);
-                    Ok(())
+            let result = if self.actions.apply(&event) {
+                Ok(())
+            } else {
+                match self.table.handle_event(&event).await {
+                    // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页。
+                    TableEvent::Reload => {
+                        self.table.sync_url(context);
+                        Ok(())
+                    }
+                    TableEvent::Unchanged => Ok(()),
+                    TableEvent::Ignored => self.action(&event, context).await,
                 }
-                TableEvent::Unchanged => Ok(()),
-                TableEvent::Ignored => match &event.operation {
-                    ComponentOperation::Call { params, .. } if event.target == ACTION_DELETE => {
-                        if self.delete(params, context).await {
-                            Ok(())
-                        } else {
-                            Err(format!("unknown event {}", event.target))
-                        }
-                    }
-                    ComponentOperation::Call { .. } => {
-                        Err(format!("unknown event {}", event.target))
-                    }
-                    _ => Ok(()),
-                },
             };
             if let Err(error) = self.authorize_rows(context.viewer()).await {
                 self.reject(error);
@@ -318,6 +300,9 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
+        if self.error.is_none() {
+            self.actions.capture(&context);
+        }
         let body = match &self.error {
             Some(error) => page_message(error.message()),
             None => context.render(self.table()),
@@ -328,12 +313,4 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
     fn styles(&self) -> Vec<Style> {
         ResourcePage::styles()
     }
-}
-
-/// 每行一个删除动作。key 带上主键：同一个动作在一页里出现多次，共用 key 会让各行的
-/// 确认框共用同一份 modal 作用域。
-fn delete_action(field: &'static str) -> Action {
-    DeleteAction::named(ACTION_DELETE)
-        .key(move |ctx: &ClosureCtx<'_>| format!("{ACTION_DELETE}:{}", cell_text(ctx.get(field))))
-        .arguments_with(move |ctx: &ClosureCtx<'_>| vec![Value::from(cell_text(ctx.get(field)))])
 }

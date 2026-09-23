@@ -1,8 +1,11 @@
 //! Resource 四页骨架的最小实现：一份进程内便签表。列表、新建、编辑与详情共用同一份
 //! 契约，页面之间只用 URL 跳转，因此浏览器回退与换进程重挂都能重建同一页。
 
+mod actions;
+
 use kxed::plugins::livecell::fly::{
-    ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceRoutes,
+    ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceFuture,
+    ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, Dehydrator, Infolist, MemoryRecords, RecordSource, Rule, Schema,
@@ -186,5 +189,38 @@ impl ResourceContract for Notes {
             }
             Ok(())
         })
+    }
+
+    fn actions() -> Vec<ResourceAction> {
+        actions::definitions()
+    }
+
+    fn authorize_action<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        action: &'a str,
+        id: Option<&'a u64>,
+    ) -> ResourceFuture<'a, bool> {
+        Box::pin(async move {
+            Ok(match (action, id) {
+                ("add_sample", None) => true,
+                ("rename" | "append_suffix", Some(id)) => self
+                    .data()
+                    .rows
+                    .iter()
+                    .any(|row| Self::record_id(row) == *id),
+                _ => false,
+            })
+        })
+    }
+
+    fn run_action<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        action: &'a str,
+        target: &'a ActionTarget<u64>,
+        data: &'a Value,
+    ) -> ResourceFuture<'a, ()> {
+        Box::pin(async move { self.apply_action(action, target, data) })
     }
 }

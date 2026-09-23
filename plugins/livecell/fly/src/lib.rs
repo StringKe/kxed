@@ -8,7 +8,7 @@ pub mod seaorm;
 pub use kxed_livecell_sdui as sdui;
 pub use relation::RelationPages;
 pub use resource::{
-    AfterCreate, CreatePage, EditPage, ListPage, RecordTarget, ResourceAccess, ResourceContract,
-    ResourceError, ResourceErrorKind, ResourceFuture, ResourceOperation, ResourceRoutes, ViewPage,
-    ACTION_DELETE, ACTION_SAVE,
+    ActionScope, ActionTarget, AfterCreate, CreatePage, EditPage, ListPage, RecordTarget,
+    ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceErrorKind,
+    ResourceFuture, ResourceOperation, ResourceRoutes, ViewPage, ACTION_DELETE, ACTION_SAVE,
 };

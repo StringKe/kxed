@@ -1,6 +1,6 @@
 //! 表单、表格与数据投影显式声明，避免数据库字段直接成为浏览器可读写的字段。
 
-use super::{ResourceAccess, ResourceError, ResourceRoutes};
+use super::{ActionTarget, ResourceAccess, ResourceAction, ResourceError, ResourceRoutes};
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{RecordSource, Table, TableQuery, TableState};
@@ -103,6 +103,31 @@ pub trait ResourceContract: Send + Sync + 'static {
     ) -> ResourceFuture<'a, ()>;
 
     fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a Self::Id) -> ResourceFuture<'a, ()>;
+
+    fn actions() -> Vec<ResourceAction> {
+        Vec::new()
+    }
+
+    /// 默认拒绝；批量动作在任何写入前逐条重新检查，不能用按钮可见性替代权限。
+    fn authorize_action<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        _action: &'a str,
+        _id: Option<&'a Self::Id>,
+    ) -> ResourceFuture<'a, bool> {
+        Box::pin(async { Ok(false) })
+    }
+
+    /// 批量 service 自行控制事务；每次写入仍需带租户、行级条件及业务幂等条件。
+    fn run_action<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        _action: &'a str,
+        _target: &'a ActionTarget<Self::Id>,
+        _data: &'a Value,
+    ) -> ResourceFuture<'a, ()> {
+        Box::pin(async { Err(ResourceError::denied("This action is not allowed")) })
+    }
 
     /// 表单页每次 mount 之后调用一次，`form` 是初始值，返回值就是最终初始值。占号、写草稿、
     /// 发通知这类一次性副作用只在 `reason` 为 `MountReason::Initial` 时执行：`Navigate` 是

@@ -1,0 +1,88 @@
+mod execute;
+mod presentation;
+mod state;
+
+pub(crate) use state::ActionState;
+
+use kxed_livecell_sdui::{Action, Dehydrator, Validator};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionScope {
+    Page,
+    Record,
+    Bulk,
+}
+
+/// 目标由页面核对记录范围后构造；service 不从 modal 字段或 metadata 取记录身份。
+#[derive(Clone, Debug)]
+pub enum ActionTarget<I> {
+    Page,
+    Record(I),
+    Bulk(Vec<I>),
+}
+
+#[derive(Clone)]
+pub struct ResourceAction {
+    name: String,
+    scope: ActionScope,
+    action: Action,
+    validator: Validator,
+    dehydrator: Dehydrator,
+}
+
+impl ResourceAction {
+    pub fn new(name: impl Into<String>, scope: ActionScope) -> Self {
+        let name = name.into();
+        assert!(
+            !name.is_empty()
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
+            "resource action name must be a nonempty identifier"
+        );
+        Self {
+            action: Action::make(format!("$resource.action.{name}")),
+            name,
+            scope,
+            validator: Validator::new(),
+            dehydrator: Dehydrator::new(),
+        }
+    }
+
+    /// 外观复用 SDUI，事件目标、参数与 modal key 由 Fly 绑定。
+    pub fn configure(mut self, configure: impl FnOnce(Action) -> Action) -> Self {
+        let method = self.method();
+        self.action = configure(self.action).action(method);
+        self
+    }
+
+    pub fn validator(mut self, validator: Validator) -> Self {
+        self.validator = validator;
+        self
+    }
+
+    pub fn dehydrator(mut self, dehydrator: Dehydrator) -> Self {
+        self.dehydrator = dehydrator;
+        self
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub const fn scope(&self) -> ActionScope {
+        self.scope
+    }
+
+    pub fn method(&self) -> String {
+        format!("$resource.action.{}", self.name)
+    }
+
+    /// 行级 key 带规范化后的记录身份，两个同名 modal 不会共用输入。
+    pub fn key(&self, record: Option<&str>) -> String {
+        match record {
+            Some(record) => format!("{}:{record}", self.method()),
+            None => self.method(),
+        }
+    }
+}

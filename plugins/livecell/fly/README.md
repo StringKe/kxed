@@ -10,7 +10,27 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 `ResourceCo
 
 `access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。`without_delete`、`without_row_delete` 和详情页默认关闭的删除操作同时拒绝直接事件调用。拒绝页面权限后清空当前记录或表单，重新进入页面才能恢复使用。
 
-所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。自定义动作也必须自行授权。可运行 consumer 见 `examples/livecell-foundation`；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
+所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。可运行 consumer 见 `examples/livecell-foundation`；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
+
+## 自定义动作
+
+`ResourceContract::actions()` 返回名称唯一的 `ResourceAction`。`ActionScope::Page` 在四种页面的页头显示，目标没有记录 ID；`Record` 显示为列表行操作及详情、编辑页的页头操作；`Bulk` 显示为列表选中记录后的批量操作。名称使用字母、数字、`_` 和 `-`。`configure` 复用 SDUI 的 `Action` 外观与 Modal，Fly 绑定事件名、参数和每条记录独立的 modal key。默认删除按钮与已声明的行操作一起显示。
+
+```rust,ignore
+fn actions() -> Vec<ResourceAction> {
+    let title = TextInput::make("title").rule(Rule::required()).trim().live();
+    vec![ResourceAction::new("rename", ActionScope::Record)
+        .validator(Validator::new().field(&title))
+        .dehydrator(Dehydrator::new().field(&title))
+        .configure(|action| action.label("Rename").modal(Modal::make("Rename").schema([title])))]
+}
+```
+
+`authorize_action(viewer, action, id)` 默认返回 `false`，每次生成动作可见性及执行前重新检查。返回 `false` 隐藏或拒绝该动作，返回错误使本次检查失败。Page 传入 `None`，Record 和 Bulk 传入具体 ID。列表动作只接受当前页已有的规范化记录 ID；详情和编辑动作只能操作路由绑定的记录。批量最多 100 条，拒绝空集合、重复、页外 ID 和已失效的选择，全部记录授权通过后才执行 service。客户端可见性、`metadata` 和 modal 字段不授予权限。
+
+`run_action(viewer, action, target, data)` 接收 `ActionTarget::Page`、`Record(Id)` 或 `Bulk(Vec<Id>)`，以及对应 modal 的校验和脱水结果。表单、其他行的 modal 和表格状态不进入此提交面。校验与业务失败保留弹窗和输入；业务错误显示在弹窗内。成功后列表重新取数并清空选择，详情重新加载，新建和编辑导航回当前页面并重新装载表单。执行成功会放弃当前新建或编辑页的未保存输入。
+
+service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 `examples/livecell-foundation/src/notes/actions.rs`，SeaORM consumer 见 `tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs`。
 
 ## 关联 CRUD 页面
 

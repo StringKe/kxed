@@ -1,8 +1,11 @@
 //! 测试用的资源实现：进程内的一张便签表。四个数据操作都真的改这份集合，
 //! 页面因此能按结果断言，而不是按调用次数断言。
 
+mod actions;
+
 use crate::resource::{
-    ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceRoutes,
+    ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceFuture,
+    ResourceRoutes,
 };
 use kxed_livecell_sdui::infolist::{Infolist, TextEntry};
 use kxed_livecell_sdui::schema::{Dehydrator, Rule, Schema, Validator};
@@ -23,6 +26,9 @@ pub struct NotesData {
     pub access: ResourceAccess,
     pub viewer: Option<Viewer>,
     pub record_access: BTreeMap<u64, ResourceAccess>,
+    pub action_access: BTreeMap<(String, Option<u64>), bool>,
+    pub action_failure: bool,
+    pub action_authorization_failure: bool,
 }
 
 #[derive(Clone, Default)]
@@ -65,6 +71,20 @@ impl Notes {
 
     pub fn require_viewer(&self, viewer: Viewer) {
         self.data().viewer = Some(viewer);
+    }
+
+    pub fn allow_action(&self, name: &str, id: Option<u64>, allowed: bool) {
+        self.data()
+            .action_access
+            .insert((name.to_string(), id), allowed);
+    }
+
+    pub fn fail_actions(&self) {
+        self.data().action_failure = true;
+    }
+
+    pub fn fail_action_authorization(&self) {
+        self.data().action_authorization_failure = true;
     }
 
     fn check_viewer(&self, viewer: &Viewer) -> Result<(), ResourceError> {
@@ -230,6 +250,40 @@ impl ResourceContract for Notes {
             }
             Ok(())
         })
+    }
+
+    fn actions() -> Vec<ResourceAction> {
+        actions::definitions()
+    }
+
+    fn authorize_action<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        action: &'a str,
+        id: Option<&'a u64>,
+    ) -> ResourceFuture<'a, bool> {
+        Box::pin(async move {
+            self.check_viewer(viewer)?;
+            if self.data().action_authorization_failure {
+                return Err(ResourceError::denied("Action permissions unavailable"));
+            }
+            Ok(self
+                .data()
+                .action_access
+                .get(&(action.to_string(), id.copied()))
+                .copied()
+                .unwrap_or(false))
+        })
+    }
+
+    fn run_action<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        action: &'a str,
+        target: &'a ActionTarget<u64>,
+        data: &'a Value,
+    ) -> ResourceFuture<'a, ()> {
+        Box::pin(async move { self.apply_action(viewer, action, target, data) })
     }
 
     /// 记录每次 mount 的来源，并按来源决定要不要占号。重挂不是业务的一次开始，

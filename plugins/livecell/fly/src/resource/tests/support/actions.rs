@@ -1,0 +1,64 @@
+use super::{title_field, Notes};
+use crate::{ActionScope, ActionTarget, ResourceAction, ResourceContract, ResourceError};
+use kxed_livecell_sdui::{cell_text, Dehydrator, Modal, Validator, Viewer};
+use serde_json::{json, Value};
+
+pub(super) fn definitions() -> Vec<ResourceAction> {
+    [
+        ("rename", ActionScope::Record),
+        ("rename_selected", ActionScope::Bulk),
+        ("add_note", ActionScope::Page),
+    ]
+    .into_iter()
+    .map(|(name, scope)| {
+        ResourceAction::new(name, scope)
+            .configure(|action| {
+                action
+                    .label(name)
+                    .modal(Modal::make(name).schema([title_field()]))
+            })
+            .validator(Validator::new().field(&title_field()))
+            .dehydrator(Dehydrator::new().field(&title_field()))
+    })
+    .collect()
+}
+
+impl Notes {
+    pub(super) fn apply_action(
+        &self,
+        viewer: &Viewer,
+        action: &str,
+        target: &ActionTarget<u64>,
+        data: &Value,
+    ) -> Result<(), ResourceError> {
+        self.check_viewer(viewer)?;
+        let mut notes = self.data();
+        if notes.action_failure {
+            return Err(ResourceError::conflict("Cannot change these notes"));
+        }
+        let title = cell_text(data.get("title"));
+        let ids = match (action, target) {
+            ("rename", ActionTarget::Record(id)) => vec![*id],
+            ("rename_selected", ActionTarget::Bulk(ids)) => ids.clone(),
+            ("add_note", ActionTarget::Page) => {
+                let id = notes.next_id;
+                notes.next_id += 1;
+                notes.rows.push(json!({"id": id, "title": title}));
+                return Ok(());
+            }
+            _ => return Err(ResourceError::denied("Unknown action")),
+        };
+        if !ids
+            .iter()
+            .all(|id| notes.rows.iter().any(|row| Self::record_id(row) == *id))
+        {
+            return Err(ResourceError::not_found("Note not found"));
+        }
+        for row in &mut notes.rows {
+            if ids.contains(&Self::record_id(row)) {
+                row["title"] = json!(title);
+            }
+        }
+        Ok(())
+    }
+}

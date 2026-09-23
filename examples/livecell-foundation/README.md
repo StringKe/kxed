@@ -91,6 +91,8 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 
 列表、新建、详情、编辑共用同一份 `ResourceContract`。列表页能搜 `title` 与 `body`，每行默认带删除动作；新建页的 `title` 带 `Rule::required()` 与 `Rule::min_length(3)`，少于 3 个字符提交不过；保存后回到列表能看到新行；编辑页改完再回详情页能看到新值。四页之间只用 URL 跳转，浏览器后退能回到上一页。数据源是进程内集合，重启进程回到两条种子数据。便签是公开示例，`access` 显式返回 `ResourceAccess::all()`；业务应用应使用传入的可信 `Viewer` 查询当前权限并约束每次数据操作。
 
+`Rename` 是单条记录动作，弹窗中的标题经过服务端校验和 trim 后写入。勾选列表中的记录后，`Append suffix` 为选中标题统一追加后缀。`Add sample` 是页面动作，确认后创建一条示例便签。声明和 service 实现位于 `src/notes/actions.rs`，`authorize_action` 显式开放本公开示例的动作，真实应用必须检查当前业务权限。动作成功刷新页面；在新建或编辑页执行会放弃未保存输入。
+
 ## 关键代码
 
 - `src/main.rs` 的 `main`：`LivecellPlugin::new()` 链式 `.upload_handler(...)` 与 13 次 `.page(path, factory)`，然后 `plugin.runtime()` 取出 `LivecellRuntime` 交给推送任务，最后 `App::new().plugin(plugin).run()`。页面工厂是 `Fn() -> impl LiveComponent`，会被额外调用一次用于资产预热且不 `mount`，因此工厂里只克隆共享句柄、不取数。

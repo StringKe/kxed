@@ -40,6 +40,8 @@ hash 按实际生效的内容算，换了本地文件 URL 就变，`immutable` �
 
 Fly 的 `ResourceContract` 声明 `routes`、`table(state)`、`table_defaults`、`form`、`infolist`、`validator`、`dehydrator`、`record_value`、`record_id`、`access` 与 `records`/`find`/`create`/`update`/`delete`，`ListPage`、`CreatePage`、`EditPage`、`ViewPage` 据此组装，页面之间只用 URL 跳转。表单、表格与显示投影都显式声明。
 
+`actions()` 声明 Page、Record、Bulk 三种 `ResourceAction`，外观与 modal 复用 SDUI。`authorize_action` 默认拒绝，执行前重新授权；批量逐条检查后才调用 `run_action`。列表只接受当前页记录，详情和编辑绑定路由 ID；批量拒绝重复、空集合、超限和失效选择。modal 独立恢复、校验和脱水，业务错误保留输入；service 仍负责事务、幂等和写入时的归属条件。新建、编辑的动作成功后重新装载当前页，放弃未保存表单。
+
 `RelationPages` 注册父记录下的四种 CRUD 页面，每次 mount 从路由解析父 ID 并构造绑定父记录的 Resource，生成的地址保留所有父路径参数。factory 只构造 service，不替代操作授权；service 必须检查父、子记录权限，并在查询、总数和写入中加入父归属条件。父 ID 不取自表单，重挂仍执行相同的授权与恢复流程。
 
 `ResourceContract::mount_form(viewer, reason, form)` 在授权后拿到可信 `Viewer` 与 `MountReason`。只有 `Initial` 是业务首次进入，占号、写草稿、发通知这类一次性副作用不能在 `Navigate` 与 `Remount` 下重做。
