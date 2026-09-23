@@ -79,7 +79,7 @@ async fn run() -> Result<(), String> {
         return Err("O2 did not perform a healthy real mesh tell run".into());
     }
 
-    // O3 是 latency gate，因此由一个健康 source 轮转整个 member snapshot。
+    // O3 只用一个健康 source 向一个 peer 发起有界请求，避免把多源竞争计入延迟。
     let o3 = issue_and_wait(&mut nodes[..1], 2, "ask", 500).await?;
     let o3_ok: u64 = o3.iter().map(|result| result.ok).sum();
     let o3_busy: u64 = o3.iter().map(|result| result.busy).sum();

@@ -688,7 +688,7 @@ writer 每轮按以下优先级发送：
 4. Reply。
 5. Tell/Ask application frame。
 
-CancelAsk 使用独立有界 control queue，不消耗 application credit，并可抢在已经形成但尚未写出的 application batch 之前。due Credit 已由自身累计 32 条释放或自身 1ms deadline 触发，因此作为独立 control batch 立即写入，不占 Reply batch 的 32 帧预算。其余帧从第一帧进入 batch 起计时，在 32 帧、8KiB 或 1ms 中最先到达的条件触发 partial-write-safe vectored I/O。后到的 AckBatch 和 Reply 仍排到已等待 application frame 之前。control 和 Reply 不依赖应用 credit，避免应用拥塞阻断释放容量、取消或 ask 结果。
+CancelAsk 使用独立有界 control queue，不消耗 application credit，并可抢在已经形成但尚未写出的 application batch 之前。due Credit 已由自身累计 32 条释放或自身 1ms deadline 触发，因此作为独立 control batch 立即写入，不占 Reply batch 的 32 帧预算。普通 batch 从第一帧进入时开始计时，在 32 帧、8KiB 或 1ms 中最先到达的条件触发 partial-write-safe vectored I/O。包含 Ask 或 Reply 的 batch 收集当前可用帧后立即写出，避免请求往返叠加两次合批等待。Ask 不越过 application FIFO，也不绕过信用和字节容量；后到的 AckBatch 和 Reply 仍排到已等待 application frame 之前。control 和 Reply 不依赖应用 credit，避免应用拥塞阻断释放容量、取消或 ask 结果。
 
 远端 inbound queue 容量 256，并有每 session 8MiB application payload byte budget。信用失同步导致 count Full 时，reader 从同一个 bounded receiver 淘汰最旧 entry，释放它的 inbound lease、byte permit 和 credit，增加 `kxed_fabric_inbound_drop_total`，再以原 Envelope 所有权接纳当前 frame，连接不断且不复制 payload。被淘汰的 Ask 写结构化 Busy reject；Tell 按 at-most-once 语义丢弃。Ack 只证明生成 Ack 时 entry 已进入 mailbox，不提供免受该异常 overflow policy 淘汰的 durability。byte budget 不足在 admission 前拒绝当前 frame，acked tell 和 ask 写结构化 Busy，普通 tell 丢弃，不通过淘汰旧 entry 绕过 8MiB 上限。permit 随 entry 保留到 consumer dequeue、overflow eviction 或 drop。reader 对 Reply lane 只做非阻塞 admission；1024 个 Reply slot 全满时立即关闭失去读取进展保证的 session，不等待容量，因此其余 control frame 不会被一个 application frame 无限期卡住。
 

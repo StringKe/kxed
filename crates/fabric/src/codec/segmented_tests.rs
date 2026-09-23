@@ -70,6 +70,7 @@ fn task_tell_keeps_metadata_and_body_as_distinct_wire_segments() {
     )
     .unwrap();
     let wire = encode_wire(Frame::Tell(parts.clone()));
+    assert!(!wire.is_ask());
     assert_eq!(wire.segment(2).as_ptr(), metadata.as_ptr());
     assert_eq!(wire.segment(3).as_ptr(), payload.as_ptr());
     assert_eq!(wire.len(), encoded_envelope_parts_len(&parts));
@@ -93,6 +94,8 @@ fn segmented_ask_and_reply_roundtrip() {
     let request =
         EnvelopeParts::segmented(envelope, Bytes::from_static(b"request metadata")).unwrap();
     let wire = encode_wire(Frame::Ask(request.clone()));
+    assert!(wire.is_ask());
+    assert!(WireFrame::contiguous(encode(&Frame::Ask(request.clone()))).is_ask());
     assert_eq!(wire.segment(2).as_ptr(), request.metadata().as_ptr());
     assert_eq!(wire.segment(3).as_ptr(), request.payload.as_ptr());
     let encoded = encode(&Frame::Ask(request));

@@ -14,7 +14,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 - 节点间数据面使用 TCP length-prefix，一对活节点一条多路 session；握手帧只携带 magic、version、capability mask、`NodeId`、generation 与 Task admission gates，配置 `fabric.psk` 时另加一个 nonce 与一轮 MAC 交换。
 - `tell` 由条数信用控制；无信用立即返回 `Busy`，不等待业务 handler。
 - `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。deadline 由共享 10ms deadline wheel 驱动判定超时，是「不早于」而不是「不晚于」：落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算。
-- control、Reply 和应用流量分队列调度；普通 batch 在 32 帧、8KiB 或首帧后 1ms 中最先达到的条件触发，`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。
+- control、Reply 和应用流量分队列调度。Tell batch 在 32 帧、8KiB 或首帧后 1ms 中最先达到的条件触发；包含 Ask 或 Reply 的 batch 收集当前可用帧后立即 flush，避免请求与应答分别等待合批 timer。Ask 保留 application FIFO 和信用限制，Reply 保留独立队列的优先级。`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。
 - `Departing` 是无 payload 的控制帧，优雅退出时在关闭 session 之前写出一次，接收方据此标记对端已离开。membership 没有 leave，判死要等 phi 走完；没有这一帧时对端在这段窗口里分不出 TCP 断线与对端主动退出，会把只对活对端有意义的清理帧重试到自己的期限用完。crash、`abort` 与 emergency stop 不发这一帧，那些路径仍然只能靠 membership 判死。它是 wire 变更：不认识这个 frame type 的旧进程会把它判成 protocol error 并拆掉 session，因此与 PSK 握手 transcript 同一口径，集群整批替换，不支持混版本滚动。
 - 单帧 payload 上限 64KiB，metadata 分段上限 2KiB；metadata 只允许附着在 Task 传输 kind 13 到 25 和 `KIND_PLUGIN_SESSION`（29）上，其他 kind 携带 metadata 会被拒绝。
 - 成员面使用 chitchat 的 UDP transport，成员真相与 TCP session 状态分离。

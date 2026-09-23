@@ -115,23 +115,68 @@ async fn due_credit_is_separate_and_replies_bypass_a_full_application_queue() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn reply_tail_keeps_its_deadline_after_due_credit() {
+async fn reply_tail_flushes_without_a_timer_after_due_credit() {
     let harness = writer_harness(usize::MAX);
     harness.session.release_credit(CREDIT_BATCH);
     for _ in 0..BATCH_FRAMES - 1 {
         enqueue_reply(&harness.session, Bytes::from_static(b"reply")).await;
     }
+    let now = tokio::time::Instant::now();
     let (session, writes, task) = start_writer(harness);
-    wait_until(|| !writes.lock().calls.is_empty()).await;
-    tokio::task::yield_now().await;
-    assert_eq!(writes.lock().calls.len(), 1);
-
-    tokio::time::advance(Duration::from_micros(999)).await;
-    tokio::task::yield_now().await;
-    assert_eq!(writes.lock().calls.len(), 1);
-    tokio::time::advance(Duration::from_micros(1)).await;
     wait_until(|| writes.lock().calls.len() == 2).await;
+    assert_eq!(tokio::time::Instant::now(), now);
     assert_eq!(writes.lock().calls[1].len(), BATCH_FRAMES - 1);
+    stop_writer(session, task).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_single_ask_flushes_its_preceding_tell_without_waiting_for_a_timer() {
+    use crate::types::{Envelope, EnvelopeParts};
+    let (session, writes, task) = start_writer(writer_harness(usize::MAX));
+    session
+        .enqueue_app(
+            crate::types::KIND_RESIDENT_CALL,
+            Bytes::from_static(b"tell"),
+        )
+        .unwrap();
+    wait_until(|| session.app_q_len.load(Ordering::Relaxed) == 0).await;
+    assert!(writes.lock().bytes.is_empty());
+    let frame = Frame::Ask(
+        EnvelopeParts::plain(Envelope {
+            id: 1,
+            corr: 1,
+            kind: crate::types::KIND_RESIDENT_CALL,
+            dest: crate::types::Dest::Node(NodeId(2)),
+            payload: Bytes::from_static(b"request"),
+            want_ack: false,
+            source: None,
+            source_generation: None,
+            route_applied: false,
+        })
+        .unwrap(),
+    );
+    let encoded = encode(&frame);
+    let now = tokio::time::Instant::now();
+    session
+        .enqueue_wire(
+            crate::types::KIND_RESIDENT_CALL,
+            crate::codec::encode_wire(frame),
+        )
+        .unwrap();
+    wait_until(|| !writes.lock().bytes.is_empty()).await;
+    assert_eq!(tokio::time::Instant::now(), now);
+    assert_eq!(&writes.lock().bytes[..4], b"tell");
+    assert_eq!(&writes.lock().bytes[4..], encoded.as_ref());
+    session
+        .enqueue_app(
+            crate::types::KIND_RESIDENT_CALL,
+            Bytes::from_static(b"tail"),
+        )
+        .unwrap();
+    wait_until(|| session.app_q_len.load(Ordering::Relaxed) == 0).await;
+    assert_eq!(writes.lock().bytes.len(), 4 + encoded.len());
+    tokio::time::advance(Duration::from_millis(1)).await;
+    wait_until(|| writes.lock().bytes.len() == 8 + encoded.len()).await;
     stop_writer(session, task).await;
 }
 

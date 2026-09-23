@@ -70,6 +70,12 @@ impl WireFrame {
         self.len
     }
 
+    pub(crate) fn is_ask(&self) -> bool {
+        self.segments[0]
+            .get(4)
+            .is_some_and(|flags| *flags == FLAG_ASK)
+    }
+
     pub(crate) fn segment(&self, index: usize) -> &Bytes {
         &self.segments[index]
     }

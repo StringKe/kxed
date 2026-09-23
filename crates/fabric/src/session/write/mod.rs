@@ -10,6 +10,7 @@ pub(super) struct WriteBatch {
     applications: Vec<WireFrame>,
     bytes: usize,
     deadline: Option<tokio::time::Instant>,
+    flush_now: bool,
 }
 
 impl WriteBatch {
@@ -20,6 +21,7 @@ impl WriteBatch {
             applications: Vec::with_capacity(BATCH_FRAMES),
             bytes: 0,
             deadline: None,
+            flush_now: false,
         }
     }
 
@@ -38,10 +40,12 @@ impl WriteBatch {
     fn push_reply(&mut self, frame: WireFrame) {
         self.start(frame.len());
         self.replies.push(frame);
+        self.flush_now = true;
     }
 
     pub(super) fn push_app(&mut self, frame: WireFrame) {
         self.start(frame.len());
+        self.flush_now |= frame.is_ask();
         self.applications.push(frame);
     }
 
@@ -79,6 +83,7 @@ impl WriteBatch {
         self.applications.clear();
         self.bytes = 0;
         self.deadline = None;
+        self.flush_now = false;
     }
 }
 
@@ -133,7 +138,8 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
         if outbound_drained(&session, &batch, &app_rx, &reply_rx, &ack_rx, &cancel_rx) {
             return;
         }
-        if !batch.is_empty() && (batch.is_full() || batch.is_due()) {
+        // 请求和应答不能为凑批各等待一个 timer tick。
+        if !batch.is_empty() && (batch.flush_now || batch.is_full() || batch.is_due()) {
             if write_batch_all(&mut writer, &batch).await.is_err() {
                 session.close();
                 return;
