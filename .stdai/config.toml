@@ -64,7 +64,7 @@ enabled = false
 convert = true
 
 [targets.grok-build]
-enabled = true
+enabled = false
 convert = true
 
 [targets.jules]
@@ -88,7 +88,7 @@ enabled = false
 convert = true
 
 [targets.opencode]
-enabled = true
+enabled = false
 convert = true
 
 [targets.pi]
