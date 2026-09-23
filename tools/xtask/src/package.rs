@@ -289,6 +289,7 @@ fn check_external_consumers(root: &Path) -> Result<()> {
         "renamed-facade-consumer",
         "ws-plugin-consumer",
         "fly-consumer",
+        "fly-seaorm-consumer",
     ] {
         let consumer = temporary.path().join(fixture);
         copy_directory(&root.join("tests/repo/fixtures").join(fixture), &consumer)?;

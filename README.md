@@ -134,10 +134,11 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain
 | `livecell` | `kxed::plugins::livecell` | `LivecellPlugin` | SDUI 组件 runtime、实时 morph、Pinned 归址透明代理与重挂恢复 |
 | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 同上 | 基础组件：字段与编辑器、校验、提交面、布局、动作、表格、详情、仪表盘、通知、面板与导航、账户表单、主题槽位 |
 | `livecell-fly` | `kxed::plugins::livecell::fly` | 同上 | 独立应用层 crate `kxed-livecell-fly`：Resource service 契约、列表、新建、编辑与详情页面 |
+| `livecell-fly-seaorm` | `kxed::plugins::livecell::fly::seaorm` | 同上 | 可选 SeaORM CRUD、可信租户条件、字段白名单与复合主键；驱动由 `seaorm-*` 选择 |
 
 `kxed` 的全部 feature 就是下面这些，默认一个都不开：
 
-- 插件选入：`security`、`session-memory`、`session-redis`、`auth`、`authz`、`cache`、`redis`、`seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`livecell`、`livecell-sdui`、`livecell-fly`；
+- 插件选入：`security`、`session-memory`、`session-redis`、`auth`、`authz`、`cache`、`redis`、`seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`livecell`、`livecell-sdui`、`livecell-fly`、`livecell-fly-seaorm`；
 - Redis 传输与拓扑附加项，各自隐含 `redis`：`redis-rustls`、`redis-rustls-ring`、`redis-sentinel`、`redis-replicas`、`redis-unix-sockets`；
 - 测试：`testing` 打开 `kxed::testing::PluginHarness`，只在 `[dev-dependencies]` 里选入。
 

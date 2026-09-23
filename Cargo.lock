@@ -2276,8 +2276,11 @@ version = "0.1.0"
 dependencies = [
  "kxed-livecell-sdui",
  "percent-encoding",
+ "sea-orm",
+ "serde",
  "serde_json",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

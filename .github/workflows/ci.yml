@@ -109,8 +109,28 @@ jobs:
           set -o pipefail
           mkdir -p task-storage-results
           cargo test --locked -p kxed-task --all-features --lib --test storage_sql 2>&1 | tee task-storage-results/mysql.txt
+      - name: Build Fly database contracts
+        id: fly_build
+        if: ${{ !cancelled() }}
+        run: cargo test --locked -p kxed-livecell-fly --all-features --lib --no-run
+      - name: Verify Fly PostgreSQL CRUD and tenant isolation
+        if: ${{ !cancelled() && steps.fly_build.outcome == 'success' }}
+        env:
+          KXED_FLY_TEST_DATABASE_URL: postgres://kxed_task:kxed_task@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/kxed_task_test
+        run: |
+          set -o pipefail
+          mkdir -p task-storage-results
+          cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests::shared_database_standard_crud_queries_and_scopes -- --ignored --nocapture 2>&1 | tee task-storage-results/fly-postgres.txt
+      - name: Verify Fly MySQL CRUD and tenant isolation
+        if: ${{ !cancelled() && steps.fly_build.outcome == 'success' }}
+        env:
+          KXED_FLY_TEST_DATABASE_URL: mysql://kxed_task:kxed_task@127.0.0.1:${{ job.services.mysql.ports['3306'] }}/kxed_task_test
+        run: |
+          set -o pipefail
+          mkdir -p task-storage-results
+          cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests::shared_database_standard_crud_queries_and_scopes -- --ignored --nocapture 2>&1 | tee task-storage-results/fly-mysql.txt
       - name: Upload storage contract results
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.fly_build.outcome == 'success') }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
           name: kxed-task-storage-${{ github.run_id }}

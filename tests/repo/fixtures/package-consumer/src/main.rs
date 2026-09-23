@@ -25,6 +25,10 @@ impl NormalTask for Work {
 async fn main() -> kxed::Result<()> {
     let routes = kxed::plugins::livecell::fly::ResourceRoutes::new("/articles");
     assert_eq!(routes.view("7"), "/articles/7");
+    assert_eq!(
+        kxed::plugins::livecell::fly::seaorm::RecordKey(7_i64).to_string(),
+        "7"
+    );
     let running = App::new()
         .runtime_config(RuntimeConfig::ephemeral()?)
         .routes(|router| {

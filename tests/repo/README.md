@@ -13,9 +13,9 @@ cargo xtask code-shape
 cargo xtask default-process-smoke
 ```
 
-发布包门禁把清单中的 publishable product crates 打成 `.crate`、检查 package metadata（`documentation` 指向 `docs.rs`、`readme` 字段指向的文件存在）与 README，再解包到仓库外临时目录，用 `[patch.crates-io]` 把解包路径接回七个 fixture consumer，逐个执行 `cargo generate-lockfile`、`cargo check --locked` 和 `cargo run --locked`：
+发布包门禁把清单中的 publishable product crates 打成 `.crate`、检查 package metadata（`documentation` 指向 `docs.rs`、`readme` 字段指向的文件存在）与 README，再解包到仓库外临时目录，用 `[patch.crates-io]` 把解包路径接回八个 fixture consumer，逐个执行 `cargo generate-lockfile`、`cargo check --locked` 和 `cargo run --locked`：
 
-- [`package-consumer`](fixtures/package-consumer) 只声明 `kxed`（启用 `authz`、`cache`、`livecell-fly`、`redis-*`、`seaorm-*`、`security`、`session-*`、`testing` 等 feature），验证默认 assembly 的 `App` 生命周期、HTTP route、`#[event]`、`#[task]`、`TaskService` 与 Fly 类型导出。
+- [`package-consumer`](fixtures/package-consumer) 只声明 `kxed`（启用 `authz`、`cache`、`livecell-fly-seaorm`、`redis-*`、`seaorm-*`、`security`、`session-*`、`testing` 等 feature），验证默认 assembly 的 `App` 生命周期、HTTP route、`#[event]`、`#[task]`、`TaskService` 与 Fly 数据服务类型导出。
 - [`plugin-consumer`](fixtures/plugin-consumer) 只依赖 `kxed-core` 与官方 `kxed-plugin-cache`，直接用 `PluginManager` 组合第三方 `Plugin` 实现，验证不经 facade 也能完成 boot、readiness、state 注入与 shutdown。
 - [`official-plugin-consumer`](fixtures/official-plugin-consumer) 直接依赖全部官方 plugin（`auth`、`authz`、`cache`、`redis`、`seaorm`、`security`、`session`），既用 `PluginHarness` 验证 HTTP 鉴权、授权、session 与 cache 协作，也验证缺少 `redis`、`database` 配置段时 `RedisPlugin`、`SeaOrmPlugin` 按 fail-closed 语义在 start 阶段拒绝 boot。
 - [`direct-plugin-consumer`](fixtures/direct-plugin-consumer) 直接依赖 `kxed-core`、`kxed-livecell` 与 `kxed-plugin-cache`（不经 facade），验证 Livecell `LiveComponent` mount、事件分发与 morph 响应。
@@ -23,6 +23,7 @@ cargo xtask default-process-smoke
 - [`ws-plugin-consumer`](fixtures/ws-plugin-consumer) 只依赖 `kxed-core`，验证第三方 plugin 在 kernel 之上同时注册 HTTP 路由与 WebSocket handler：`http_transform` 加 `merge_main` 挂上用 `AppCtx` 与 `AppErr` 的 HTTP handler，`WsRoutes` 注册签名为 `Fn(Ws)` 的 WebSocket handler，重复路径、`/healthz` `/readyz` `/metrics` 与 seal 之后的注册全部被拒，最后自行实现 `ConnectionSink` 把 seal 出来的 handler 挂到真实 axum server 上跑客户端往返。
 
 - [`fly-consumer`](fixtures/fly-consumer) 直接依赖 `kxed-livecell-fly`，用自定义只读 service 挂载列表与详情页面，验证 Fly archive 能独立使用 SDUI 与 runtime，页面内容、记录链接和样式均可用。
+- [`fly-seaorm-consumer`](fixtures/fly-seaorm-consumer) 直接依赖 Fly 的 `seaorm-sqlite` feature，用独立模型和数据表挂载列表与编辑页面，经 Livecell 事件调用标准 CRUD，并验证跨租户查询与归属列篡改被拒绝。
 
 这些门禁验证真实 lifecycle 和 API 行为，不解析或断言 Rust 源代码文本。
 

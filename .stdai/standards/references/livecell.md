@@ -44,6 +44,8 @@ Fly 的 `ResourceContract` 声明 `routes`、`table(state)`、`form`、`infolist
 
 路径授权使用 `Identity::tenant()` 作为 casbin domain。Fly 的 `access` 每次 mount、event 与列表取数重新检查资源和记录权限，默认拒绝；内置动作禁用后也拒绝直接调用。数据操作接收可信 `Viewer`，service 必须在每条查询、总数与写入中带租户条件，不能从浏览器字段推断身份。租户路由使用路径段。
 
+Fly 可选 `seaorm` 模块提供 `SeaOrmStore`、`DataScope`、`ColumnRule` 与 `RecordKey`。连接由调用方提供，scope resolver 每次操作重算可信条件，实际更新和删除语句保留 scope。表单与显示投影显式声明，不序列化完整模型到页面。facade 使用 `livecell-fly-seaorm` 加 `seaorm-*` 驱动 feature，独立 crate 使用 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`。
+
 认证是用户名加密码加可选 TOTP。RFC 6238 的计算属于 auth plugin，不进组件树。不做邮件，因此密码重置、邮箱验证、更换邮箱与邮件 MFA 都不实现。
 
 ## browser runtime 产物

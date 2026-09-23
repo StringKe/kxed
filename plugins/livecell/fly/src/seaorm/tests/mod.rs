@@ -1,0 +1,119 @@
+mod cases;
+mod models;
+
+use super::{record_key, ColumnRule, DataScope, RecordKey, SeaOrmStore};
+use crate::ResourceError;
+use kxed_livecell_sdui::Viewer;
+use models::{entry, note};
+use sea_orm::{sea_query::Table, ConnectionTrait, Database, DatabaseConnection, Schema};
+use serde_json::json;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
+
+fn notes(db: DatabaseConnection, admitted: Arc<AtomicBool>) -> SeaOrmStore<note::Entity> {
+    SeaOrmStore::new(
+        db,
+        [
+            ColumnRule::new(note::Column::DisplayName)
+                .writable()
+                .searchable()
+                .sortable()
+                .filterable()
+                .groupable(),
+            ColumnRule::new(note::Column::Score)
+                .writable()
+                .filterable()
+                .sortable(),
+            ColumnRule::new(note::Column::OptionalTag).filterable(),
+        ],
+        move |viewer| {
+            let admitted = admitted.clone();
+            async move {
+                if !admitted.load(Ordering::SeqCst) {
+                    return Err(ResourceError::denied("Membership revoked"));
+                }
+                let tenant = viewer
+                    .tenant()
+                    .ok_or_else(|| ResourceError::denied("Tenant required"))?;
+                Ok(DataScope::tenant(note::Column::TenantId, tenant))
+            }
+        },
+        |record: &note::Model| json!({"displayName":record.display_name, "score":record.score}),
+    )
+    .unwrap()
+}
+
+async fn schema(db: &DatabaseConnection) {
+    let schema = Schema::new(db.get_database_backend());
+    db.execute(&schema.create_table_from_entity(note::Entity))
+        .await
+        .unwrap();
+    db.execute(&schema.create_table_from_entity(entry::Entity))
+        .await
+        .unwrap();
+}
+
+async fn cleanup(db: &DatabaseConnection) {
+    db.execute(&Table::drop().table(entry::Entity).if_exists().to_owned())
+        .await
+        .unwrap();
+    db.execute(&Table::drop().table(note::Entity).if_exists().to_owned())
+        .await
+        .unwrap();
+}
+
+async fn backend(url: &str) {
+    let db = Database::connect(url).await.unwrap();
+    cleanup(&db).await;
+    let working = db.clone();
+    let result = tokio::spawn(async move {
+        schema(&working).await;
+        cases::crud_and_query(&working).await;
+        cases::composite_keys(&working).await;
+        cases::scope_revocation(&working).await;
+        cases::create_scope_rollback(&working).await;
+    })
+    .await;
+    cleanup(&db).await;
+    db.close().await.unwrap();
+    result.unwrap();
+}
+
+#[cfg(feature = "seaorm-sqlite")]
+#[tokio::test]
+async fn sqlite_standard_crud_queries_and_scopes() {
+    backend("sqlite::memory:").await;
+}
+
+#[tokio::test]
+#[ignore = "需要 KXED_FLY_TEST_DATABASE_URL 指向专用本地测试数据库"]
+async fn shared_database_standard_crud_queries_and_scopes() {
+    let url = std::env::var("KXED_FLY_TEST_DATABASE_URL").expect("test database URL");
+    assert!(url.starts_with("postgres://") || url.starts_with("mysql://"));
+    assert!(url.contains("@127.0.0.1:"));
+    assert!(url.ends_with("/kxed_task_test"));
+    backend(&url).await;
+}
+
+#[test]
+fn typed_keys_round_trip_without_losing_string_or_tuple_boundaries() {
+    for value in ["123", "\"quoted\"", "a/b?c", "中文"] {
+        let key = RecordKey(value.to_string());
+        assert_eq!(key.to_string().parse::<RecordKey<String>>().unwrap(), key);
+    }
+    let key = RecordKey(("alpha/one".to_string(), 42_i32));
+    assert_eq!(
+        key.to_string().parse::<RecordKey<(String, i32)>>().unwrap(),
+        key
+    );
+    assert!("[\"alpha\", 42]"
+        .parse::<RecordKey<(String, i32)>>()
+        .is_err());
+    assert!("1 trailing".parse::<RecordKey<i64>>().is_err());
+}
+
+fn viewer(tenant: &str) -> Viewer {
+    Viewer::authenticated("member").with_tenant(tenant)
+}
