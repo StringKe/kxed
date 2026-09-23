@@ -33,7 +33,11 @@ pub mod security {
     pub use kxed_plugin_security::*;
 }
 
-#[cfg(any(feature = "session-memory", feature = "session-redis"))]
+#[cfg(any(
+    feature = "session-memory",
+    feature = "session-redis",
+    feature = "auth-session"
+))]
 pub mod session {
     pub use kxed_plugin_session::*;
 }

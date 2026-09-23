@@ -8,7 +8,7 @@
 |---|---|---|
 | `kxed::plugins::livecell::` | `kxed_livecell::` | runtime 层：`LiveComponent`、`Html`、`elements`、`style!`、`Layout` |
 | `kxed::plugins::livecell::sdui::` | `kxed_livecell_sdui::` | 基础组件：`Schema`、字段、表格、`PanelLayout`、`ResourcePage` |
-| `kxed::plugins::livecell::fly::` | `kxed_livecell_fly::` | 应用层：`ResourceContract`、CRUD 页面与路由 |
+| `kxed::plugins::livecell::fly::` | `kxed_livecell_fly::` | 应用层：`Panel`、`ResourceContract`、CRUD 页面与路由 |
 | `kxed::plugins::livecell::LivecellPlugin` | `kxed_plugin_livecell::LivecellPlugin` | host adapter：页面路由与 lifecycle |
 
 schema 层整体 re-export 了 runtime 层，因此 `sdui::` 一条路径就能取到两层的全部公开类型。直接 crate 与 facade 路径指向相同类型。
@@ -43,7 +43,7 @@ kxed = { version = "0.1", features = ["livecell-fly"] }
 
 ```css
 /* 覆盖内置主题变量。深浅两档共用同一条声明，light-dark() 按 color-scheme 选值。 */
-:root {
+.kxed-fly {
   --kxed-primary: light-dark(#0f766e, #2dd4bf);
   --kxed-radius: 0.375rem;
 }
@@ -63,14 +63,13 @@ kxed = { version = "0.1", features = ["livecell-fly"] }
 ```rust
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::fly::{
-    CreatePage, EditPage, ListPage, RecordTarget, ResourceAccess, ResourceContract, ResourceError, ResourceFuture,
-    ResourceRoutes, ViewPage,
+    Panel, PanelAccess, PanelFuture, ResourceAccess, ResourceContract, ResourceError, ResourceFuture,
+    ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Brand, ComponentEvent, ComponentFuture, ContentWidth,
+    cell_text, record_loader, Brand, ComponentEvent, ComponentFuture,
     Dehydrator, EventContext, Html, Infolist, LiveComponent, MemoryRecords,
-    MountContext, Navigation, NavigationGroup, NavigationItem, PanelLayout, RecordSource,
-    RenderContext, ResolvedNavigation, Rule, Schema, SchemaRender, Select, SelectOption, Style, Table,
+    RecordSource, RenderContext, Rule, Schema, Select, SelectOption, Table,
     TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator, Viewer,
 };
 use kxed::plugins::livecell::{style, Layout, LivecellPlugin};
@@ -274,74 +273,12 @@ impl ResourceContract for Articles {
     }
 }
 
-fn navigation() -> Navigation {
-    Navigation::new().group(NavigationGroup::make("Newsroom").items([
-        NavigationItem::make("Dashboard", "/"),
-        NavigationItem::make("Articles", "/articles"),
-    ]))
-}
+struct PublicDemoAccess;
 
-/// 侧栏、导航与主题开关每一页都要，因此做成 wrapper：内层页面只管自己的内容，
-/// 骨架由这里统一给出，`LiveComponent` 的方法逐个转发给内层。
-struct Panel<C> {
-    inner: C,
-    navigation: ResolvedNavigation,
-}
-
-impl<C> Panel<C> {
-    fn new(inner: C) -> Self {
-        Self {
-            inner,
-            navigation: ResolvedNavigation::default(),
-        }
-    }
-}
-
-impl<C: LiveComponent> LiveComponent for Panel<C> {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        // render 同步执行，导航必须在挂载时准备好。
-        self.navigation = navigation().resolve_public(context.path());
-        self.inner.mount(context)
-    }
-
-    fn title(&self) -> Option<String> {
-        self.inner.title()
-    }
-
-    fn heading(&self) -> Option<String> {
-        self.inner.heading()
-    }
-
-    fn subheading(&self) -> Option<String> {
-        self.inner.subheading()
-    }
-
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        self.inner.event(event, context)
-    }
-
-    fn render(&self, context: RenderContext<'_>) -> Html {
-        let body = self.inner.render(context);
-        context.render(
-            PanelLayout::make()
-                .brand(Brand::make("Newsroom").url("/"))
-                .navigation(self.navigation.clone())
-                .breadcrumb_from_navigation()
-                .width(ContentWidth::Wide)
-                .child(body),
-        )
-    }
-
-    fn schema_state(&self) -> Value {
-        self.inner.schema_state()
-    }
-
-    fn styles(&self) -> Vec<Style> {
-        self.inner.styles()
+impl PanelAccess for PublicDemoAccess {
+    fn allows<'a>(&'a self, _panel: &'a str, _viewer: &'a Viewer, _path: &'a str) -> PanelFuture<'a, bool> {
+        // 此示例只有公开的临时文章；生产应用必须查询真实权限。
+        Box::pin(async { Ok(true) })
     }
 }
 
@@ -375,28 +312,13 @@ impl LiveComponent for Home {
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     let articles = Articles::seed();
-    let routes = Articles::routes();
-    let (list, create, view, edit) = (
-        articles.clone(),
-        articles.clone(),
-        articles.clone(),
-        articles,
-    );
     let plugin = LivecellPlugin::new()
-        .layout(Layout::new().styles([style!(file: "assets/app.css")]))
-        .page("/", || Panel::new(Home))?
-        .page(routes.index_pattern(), move || {
-            Panel::new(ListPage::new(list.clone()).record_target(RecordTarget::View))
-        })?
-        .page(routes.create_pattern(), move || {
-            Panel::new(CreatePage::new(create.clone()))
-        })?
-        .page(routes.view_pattern(), move || {
-            Panel::new(ViewPage::new(view.clone()))
-        })?
-        .page(routes.edit_pattern(), move || {
-            Panel::new(EditPage::new(edit.clone()))
-        })?;
+        .layout(Layout::new().styles([style!(file: "assets/app.css")]));
+    Panel::new("newsroom", "/", Arc::new(PublicDemoAccess))
+        .brand(Brand::make("Newsroom").url("/"))
+        .page("/", "Dashboard", || Home)
+        .resource(move || articles.clone())
+        .register(&plugin.runtime())?;
     App::new()
         .runtime_config(RuntimeConfig::ephemeral()?)
         .http_bind(HTTP_BIND.parse()?)
@@ -406,11 +328,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-三处顺序与写法是必须的，改了会静默失效：
-
-- `PanelLayout` 的 `breadcrumb_from_navigation()` 读的是已经设进去的导航树，必须排在 `navigation(...)` 之后。
-- `Panel` 必须转发 `schema_state()`：`CreatePage` 与 `EditPage` 的表单取值经它到达 `RenderContext`，不转发表单每次渲染都是空的。
-- `Panel` 必须转发 `styles()`：四个 Resource 页面的样式表在各自的 `styles()` 里交出，不转发它就进不了首屏，页面只剩底座主题。`query`、`scripts` 与 `drop_component` 同样是 `LiveComponent` 的方法，用到时按同一形式各加一行转发。
+`Panel` 统一注册页面、生成导航、检查入口权限并转发内层组件的完整生命周期。应用不需要编写包装组件。`register` 失败必须终止启动，不能使用部分注册的路由。`PublicDemoAccess` 只适合本教程的公开临时数据；生产应用应接入实际账户与租户权限。
 
 `RuntimeConfig::ephemeral()` 分配 loopback 临时端口，随后的 `http_bind` 指定固定 HTTP 地址。读取配置文件与环境变量的部署使用 `RuntimeConfig::load()`。
 
@@ -423,15 +341,15 @@ cargo run --locked
 
 打开 `http://127.0.0.1:18083/`，页面上是：
 
-- 左侧固定侧栏：品牌名 `Newsroom`，`Newsroom` 分组下 `Dashboard` 与 `Articles` 两条，当前页那条是激活态；
-- 顶栏：侧栏折叠按钮、面包屑、深浅色主题开关，折叠态与主题档位存在浏览器 localStorage；
+- 左侧固定侧栏：品牌名 `Newsroom`，`Dashboard` 与 `Articles` 两个入口，当前页处于激活态；
+- 顶栏：侧栏折叠按钮和主题开关。存在多层导航时显示面包屑，桌面折叠偏好与主题选择保存在浏览器 localStorage；
 - 内容区：`Newsroom` 标题与一行说明。
 
 点侧栏的 `Articles`：地址变成 `/articles`，页面不整页刷新，只有内容区被 morph 成文章列表。列表里有 `Title`、`Status`、`Body` 三列，`Title` 与 `Status` 表头可排序，工具条上有搜索框，每行末尾一个删除按钮，右上角是 `New Article` 链接。
 
 在搜索框里输入：搜索词写进地址栏的 query，刷新与浏览器回退都停在同一份结果上。表格状态不从进程内存恢复，换进程重挂后仍是同一页。
 
-点某一行：进 `/articles/{id}` 详情页，只读字段由 `infolist()` 给出，右上角是 `Edit`。点 `Edit` 进 `/articles/{id}/edit`，改完 `Save` 落到 `update()`，弹出通知 `Article saved`。标题清空再保存会被 `validator()` 拦下，字段下方出现错误文案，`update()` 不会被调用。
+点某一行：进入 `/articles/{id}/edit`，改完 `Save` 落到 `update()`，弹出通知 `Article saved`。标题清空再保存会被 `validator()` 拦下，字段下方出现错误文案，`update()` 不会被调用。详情地址 `/articles/{id}` 使用 `infolist()` 展示只读字段，并提供 `Edit` 入口。
 
 点 `New Article` 进 `/articles/create`，填标题后 `Create` 落到 `create()`，通知 `Article created`，随后跳回列表页。行末的删除按钮先弹确认框 `Delete record`，确认后落到 `delete()`。
 
@@ -446,7 +364,7 @@ cargo run --locked
 | `ViewPage` | `/articles/{id}` | `find`、`record_value`、`infolist`、`record_label`、`label` |
 | `EditPage` | `/articles/{id}/edit` | `find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label` |
 
-从列表页走到另外三页要动的只有两处：注册对应 pattern 的 `.page(...)`，以及决定整行点击去哪里的 `record_target`。`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不给整行链接。指向一个没注册的 pattern 会得到 404，因此删掉某一页时要同时改 `record_target`。
+`Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
 
 页头上的动作同样可以摘掉：`ListPage::without_row_delete()` 去掉行内删除，`ViewPage::without_edit()` 去掉详情页的编辑入口，`EditPage::without_delete()` 去掉编辑页的删除动作。`ViewPage` 默认只读，要在详情页删除得显式调用 `ViewPage::deletable()`。
 
@@ -454,7 +372,7 @@ cargo run --locked
 
 ## 6. 生命周期与部署
 
-`render` 是同步的，取数只能在 `mount` 与 event 里做。导航可见树、表格记录与详情数据都要预先算好存进组件，`render` 只把已经算好的东西写成 HTML。上面的 `Panel::mount` 就是这条规则的最小形态；`Navigation::resolve` 是异步裁剪，必须在 `mount` 里 await 之后把 `ResolvedNavigation` 存起来，`Navigation::resolve_public` 是同步的不裁权版本。
+`render` 是同步的，取数只能在 `mount`、event 与只读 `query` 中做。导航可见树、表格记录与详情数据必须提前准备好。Fly Panel 在挂载和事件处理中准备导航，并在进入内层组件前重新检查权限。直接使用 SDUI 的应用可以组合 `Navigation` 与 `PanelLayout`，自行定义页面和授权流程。
 
 `MountReason::Initial` 表示业务首次进入。`Navigate` 是 SPA 换页，`Remount` 是换进程重建，两者都会再执行 `mount`。在 `ResourceContract::mount_form(viewer, reason, form)` 中，首次进入的副作用应只在 `reason == MountReason::Initial` 时执行。该条件不能保证业务操作全局唯一；重挂期间旧 page 与新 page 可能同时存活，service 仍需通过持久幂等键或条件写防止重复副作用。需要串行实体状态时使用 Resident，并遵守其存储 fence 合同。
 

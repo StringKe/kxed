@@ -1,8 +1,57 @@
 # Fly 应用层合同
 
-Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 `ResourceContract` 和列表、新建、编辑、详情四种 CRUD 页面。它拥有 service 调用、保存与删除流程、路由和页面状态重建。字段、布局、表格、表单状态、页面外壳和 CSS 由 SDUI 提供。
+Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Resource、CRUD、关联、账户 service 契约和后台主题。SDUI 是类似 Flux UI 的通用组件库，提供字段、布局、表格、表单状态、页面外壳与样式接口。Fly 组合这些组件，并拥有 service 调用、应用权限、业务流程、路由和页面状态重建。
 
 依赖与 feature 见 [Fly README](../plugins/livecell/fly/README.md)。从零编写应用见 [Fly 教程](FLY-GUIDE.md)。基础组件合同见 [SDUI](SDUI.md)，生命周期与协议见 [Livecell](LIVECELL.md)。
+
+## Panel
+
+`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `PanelAccess`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。
+
+Panel 在挂载、事件和只读查询前重新调用 `PanelAccess::allows`。被拒的首次挂载返回 Forbidden，并且不构造内层业务组件。已挂载组件失去权限后会被清理；后续事件不再交给业务 handler，只读查询也不构造业务 query future。Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action` 独立检查。
+
+导航只显示本次授权允许的入口，Resource 列表入口还要求 `ResourceAccess.list`。导航隐藏不是授权。取数和导航裁剪在异步生命周期中完成，`render` 只消费已准备的数据。页面 factory 必须只构造组件和克隆句柄，不执行 SQL 或一次性副作用。
+
+`tenant_parameter("tenant")` 要求每条页面路径都包含该参数，并在挂载与操作时将其与可信 `Viewer::tenant()` 比较。Resource 路由自动保留 Panel 前缀及绑定参数。切换租户必须先通过账户 service 变更可信身份，不能只改地址。service 的 SQL 和写入条件仍须约束数据归属。
+
+`brand` 配置品牌，`tools` 组合已经取得的账户和租户信息。Panel 使用 SDUI 的 `PanelLayout`、导航、面包屑与移动侧栏。Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范](FLY-DESIGN.md)。直接使用 SDUI 不加载这个主题，也不采用 Fly 的应用流程。
+
+## 账户与会话
+
+`account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，框架不创建用户表、不推断成员关系，也不提供默认账户或密码。
+
+`kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。`FlyAccounts::new(base, home, service)` 返回账户句柄，`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段。将句柄放入 `Arc`，同时交给 `FlyAccountPlugin::new` 与 `Panel::new` 的 access 参数。独立使用 Fly 的 host 可以自行实现相同契约。
+
+宿主注册 `SessionPlugin`、`AuthPlugin::new().with_store(store).with_sessions().with_validator(accounts.clone())` 和 `FlyAccountPlugin::new(accounts.clone())`。`FlyAccounts` 同时实现 `AuthSessionValidator` 与 `PanelAccess`。AuthPlugin 拥有 Authentication stage，FlyAccountPlugin 只注册账户路由。cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使用 SessionPlugin 配置。多实例的 AuthStore、SessionStore 和账户数据源由应用选择为共享存储，不按进程数量自动切换。认证机制见 [Auth](AUTH.md)。
+
+以下路径均相对于 `base`，POST 使用原生表单和随机 CSRF token。密码、验证码、TOTP 密钥与恢复码不进入 Livecell 字段恢复快照。
+
+| 路径 | HTTP 方法 | 行为 |
+|---|---|---|
+| `/login` | GET、POST | 用户名与密码登录；需要第二因素时进入挑战页 |
+| `/challenge` | GET、POST | 验证 TOTP 或一次性恢复码；待完成挑战没有登录身份 |
+| `/profile` | GET、POST | 显示账户设置、修改显示名称 |
+| `/password` | POST | 验证当前密码，修改密码并撤销账户全部 token 与 session |
+| `/tenant` | POST | 重新验证成员关系，轮换 session 并进入所选租户 |
+| `/totp-start` | POST | 验证密码，生成尚未启用的 TOTP 设置与恢复码 |
+| `/totp-confirm` | POST | 验证代码后启用 TOTP，撤销全部 token 与 session |
+| `/totp-disable` | POST | 验证密码和代码后关闭 TOTP，撤销全部 token 与 session |
+| `/logout` | POST | 先撤销当前认证记录，再删除 cookie session，返回登录页 |
+
+登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。校验失败保留非敏感输入，密码和验证码要求重新输入。
+
+HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Panel 每次授权也复查当前认证记录。WebSocket 在接入、命令、推送和保活时重新检查；认证记录或 cookie 删除、到期、凭据撤销后停止执行与输出。旧请求迟到的 session 写回不能恢复已撤销的认证记录。已经交给业务 service 的操作不能被这次检查撤回；写入仍需由 service 检查当前账户、成员资格及业务条件。
+
+service 必须承担以下持久化与并发合同：
+
+- `login` 使用成熟的密码哈希与验证实现，执行账户维度的限流，失败不透露用户名是否存在。来源维度限流由 HTTP 安全层或部署入口负责。
+- `session_valid` 检查账户可用性、安全戳与当前租户成员资格。`allows` 判断具体 Panel 和路径的权限，不能只检查是否登录。
+- `change_password`、`confirm_totp`、`disable_totp` 原子改变凭据与安全戳，使旧 session 在下一次验证时失效。
+- `challenge` 验证挑战的安全戳，并在共享存储中原子消费 TOTP 时间步或恢复码。并发请求不得重复使用同一代码；挑战默认 300 秒到期。
+- `begin_totp` 验证当前密码，安全存储有期限的待启用密钥与恢复码。`confirm_totp` 校验成功之前不能启用；恢复码只保存安全摘要，并且逐个只能使用一次。
+- 每次资料、密码、TOTP 与租户写入都验证可信 Viewer 和当前权限。`tenants` 的展示结果不替代 `select_tenant` 的授权。
+
+SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原生 HTML 呈现，单独使用不建立身份，也不调用账户服务。Fly host 负责组合流程和附加后台主题。配置见 [Configuration](CONFIGURATION.md)，接线入口见 [adapter README](../plugins/livecell/plugin/README.md)。
 
 ## Resource 与页面
 

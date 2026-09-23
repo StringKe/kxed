@@ -60,7 +60,7 @@ impl RouteAuthorizer {
     }
 }
 
-/// Viewer 只带 subject 与 tenant；scheme 不参与裁决，用一个固定标记补齐即可。
+/// 路径规则只使用 subject 与 tenant，scheme 不参与裁决，用固定标记补齐。
 #[cfg(feature = "authz")]
 fn identity_of(subject: &str, tenant: Option<&str>) -> Option<kxed_core::Identity> {
     let identity = kxed_core::Identity::new(subject, "livecell").ok()?;

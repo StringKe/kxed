@@ -19,6 +19,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 公开 API、执行语义、错误和生命周期 | [产品规格](SPEC.md) |
 | Task、Cron、Map 和 MapReduce 的存储与恢复 | [Task 存储协议](../capabilities/task/STORAGE.md) |
 | Resident 的归属、接管、fence 和失败语义 | [Resident](RESIDENT.md) |
+| 可撤销 token、session、JWT 与业务账户的职责 | [认证](AUTH.md) |
 | Livecell 生命周期、浏览器事件、协议与多进程恢复 | [Livecell runtime](LIVECELL.md) |
 | 字段、动作、表格、分页、详情与布局 | [SDUI 组件](SDUI.md) |
 | Resource、CRUD、自定义动作、关联与 SeaORM | [Fly 应用层](FLY.md) |
@@ -30,6 +31,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 目的 | 文档 |
 | --- | --- |
 | 理解内部结构与设计取舍 | [实现设计](DESIGN.md) |
+| 设计 Panel、Dashboard、Manager 和 Admin 页面 | [Fly 设计规范](FLY-DESIGN.md) |
 | 定位职责、依赖方向和测试归属 | [仓库布局](LAYOUT.md) |
 | 理解 Fabric 的内部传输 | [Fabric transport](FABRIC-TRANSPORT.md) |
 | 编写第三方 Plugin | [Plugin 指南](PLUGIN.md) |

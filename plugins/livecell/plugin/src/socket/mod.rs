@@ -10,6 +10,7 @@ use kxed_livecell::{
 };
 use std::sync::{Arc, OnceLock};
 
+mod access;
 mod channels;
 mod chunks;
 mod proxy;
@@ -45,6 +46,7 @@ pub(super) async fn websocket(
     let Some(frame) = socket.recv().await? else {
         return Ok(());
     };
+    access::authorize(&socket).await?;
     let Some(forward) = forward_slot.get() else {
         let message = decode_frame(runtime.as_ref(), frame)?;
         return local_websocket(socket, runtime, viewer, message).await;
@@ -129,6 +131,7 @@ async fn connected_loop(
     loop {
         tokio::select! {
             _ = keepalive.tick() => {
+                access::authorize(&socket).await?;
                 runtime
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
@@ -137,6 +140,7 @@ async fn connected_loop(
                 let Some(frame) = frame? else {
                     return Ok(());
                 };
+                access::activity(&socket).await?;
                 runtime
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
@@ -155,6 +159,7 @@ async fn connected_loop(
             }
             push = receiver.recv() => match push {
                 Ok(push) if push.applies_to(&page) => {
+                    access::authorize(&socket).await?;
                     runtime
                         .touch_connection(&session, &page)
                         .map_err(runtime_app_error)?;
@@ -186,6 +191,7 @@ async fn send(
     runtime: &LivecellRuntime,
     response: &ServerMessage,
 ) -> Result<(), AppErr> {
+    access::authorize(socket).await?;
     let json = String::from_utf8(
         runtime
             .encode_response(response)

@@ -237,6 +237,14 @@ pub trait LiveComponent: Send + 'static {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a>;
 
+    /// 授权先于 query 的调用，避免创建查询 future 时就触发未授权的 service 操作。
+    fn authorize_query<'a>(
+        &'a mut self,
+        _viewer: &'a Viewer,
+    ) -> ComponentFuture<'a, Result<bool, String>> {
+        Box::pin(async { Ok(true) })
+    }
+
     fn query<'a>(
         &'a self,
         _event: ComponentEvent,

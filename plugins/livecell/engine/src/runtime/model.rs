@@ -201,6 +201,8 @@ pub enum MountError {
     AmbiguousPath { path: String, existing: String },
     #[error("no livecell page is mounted at the requested path")]
     NotFound,
+    #[error("the requested livecell page is not allowed")]
+    Forbidden,
     #[error("the livecell page capacity is exhausted")]
     Capacity,
     #[error("this process is draining and does not mount new livecell pages")]

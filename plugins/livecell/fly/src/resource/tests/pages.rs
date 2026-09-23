@@ -30,7 +30,7 @@ pub(super) fn runtime_for(notes: &Notes) -> LivecellRuntime {
     runtime
 }
 
-pub(super) fn message(
+pub(crate) fn message(
     page: &MountedPage,
     event_id: &str,
     revision: u64,
@@ -52,7 +52,7 @@ pub(super) fn message(
     }
 }
 
-pub(super) fn call(method: &str, params: Vec<serde_json::Value>) -> ComponentCall {
+pub(crate) fn call(method: &str, params: Vec<serde_json::Value>) -> ComponentCall {
     ComponentCall {
         method: method.to_string(),
         params,
@@ -60,7 +60,7 @@ pub(super) fn call(method: &str, params: Vec<serde_json::Value>) -> ComponentCal
     }
 }
 
-pub(super) fn update(path: &str, value: serde_json::Value) -> ComponentUpdate {
+pub(crate) fn update(path: &str, value: serde_json::Value) -> ComponentUpdate {
     ComponentUpdate {
         path: path.to_string(),
         value,

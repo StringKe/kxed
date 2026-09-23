@@ -1,6 +1,6 @@
 # kxed-livecell-fly
 
-Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate。它组合 Resource、列表、新建、编辑、详情、关联页面和自定义动作，调用应用 service 完成业务操作。SDUI 负责字段、布局、表格和页面外壳。
+Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate。它组合 Panel、Resource、列表、新建、编辑、详情、关联页面和自定义动作，调用应用 service 完成业务操作。SDUI 是类似 Flux UI 的通用组件库；Fly 在这些组件上封装管理应用，并拥有基于 Ant Design 的后台主题与页面规范。
 
 ## 使用
 
@@ -11,14 +11,17 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate。它组合 Resource
 kxed-livecell-fly = "0.1"
 ```
 
-在 kxed 应用中也可以启用 `livecell-fly`，从 `kxed::plugins::livecell::fly` 导入相同类型。实现 `ResourceContract`，显式声明页面形状、权限与数据操作，再注册所需 CRUD 页面。Fly 不依赖 facade、Fabric 或 host runtime。
+在 kxed 应用中也可以启用 `livecell-fly`，从 `kxed::plugins::livecell::fly` 导入相同类型。实现 `ResourceContract`，显式声明页面形状、权限与数据操作，通过 `Panel::resource` 注册 CRUD 和导航，也可以单独组合页面。Fly 不依赖 facade、Fabric 或 host runtime。
+
+账户流程通过 `account::AccountService` 连接应用的账户存储，支持用户名和密码、可选 TOTP、资料、密码修改与租户选择。kxed host 使用 `FlyAccountPlugin` 和 SessionPlugin 接入 HTTP、会话与身份；直接使用 Fly 的其他 host 可以实现自己的接线。
 
 可选 SeaORM 服务支持标准 CRUD、一对多和多对多关联。独立 crate 选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`；facade 选择 `livecell-fly-seaorm` 和对应的 `seaorm-*`。连接由应用提供，也可以全程使用自定义 service。
 
 ## 文档与示例
 
 - [Fly 教程](../../../docs/FLY-GUIDE.md)：完整 CRUD 应用。
-- [Fly 合同](../../../docs/FLY.md)：Resource、权限、动作、关联与 SeaORM。
+- [Fly 合同](../../../docs/FLY.md)：Panel、账户与会话、Resource、权限、动作、关联与 SeaORM。
+- [Fly 设计规范](../../../docs/FLY-DESIGN.md)：基于 Ant Design 的后台布局、页面模式、交互、视觉和状态要求。
 - [SDUI](../sdui/README.md)：表单、标准与游标分页、布局和主题。
 - [livecell-foundation](../../../examples/livecell-foundation/README.md)：可运行的自定义 service。
 - [SeaORM consumer](../../../tests/repo/fixtures/fly-seaorm-consumer)：仓库外 package 消费者，覆盖真实数据库与 Livecell 保存事件。

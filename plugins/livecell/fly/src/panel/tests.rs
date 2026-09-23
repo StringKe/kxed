@@ -1,0 +1,223 @@
+use super::{Panel, PanelAccess, PanelFuture};
+use crate::resource::tests::{call, message, support::Notes, update};
+use crate::{ResourceAccess, ACTION_SAVE};
+use kxed_livecell_sdui::{
+    ClientKind, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
+    LivecellRuntime, MountContext, MountError, QueryContext, RenderContext, RuntimeError, Viewer,
+};
+use serde_json::json;
+use std::sync::{
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+    Arc,
+};
+
+#[derive(Default)]
+struct Access(AtomicBool);
+
+impl PanelAccess for Access {
+    fn allows<'a>(&'a self, _: &'a str, viewer: &'a Viewer, _: &'a str) -> PanelFuture<'a, bool> {
+        let allowed = self.0.load(Ordering::SeqCst) && viewer.subject() == Some("alice");
+        Box::pin(async move { Ok(allowed) })
+    }
+}
+
+struct Counter {
+    calls: Arc<AtomicUsize>,
+    drops: Arc<AtomicUsize>,
+}
+
+impl LiveComponent for Counter {
+    fn mount<'a>(&'a mut self, _: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(()) })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        _: ComponentEvent,
+        _: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(()) })
+    }
+
+    fn query<'a>(
+        &'a self,
+        _: ComponentEvent,
+        context: &'a mut QueryContext<'_>,
+    ) -> ComponentFuture<'a> {
+        let value = self.calls.fetch_add(1, Ordering::SeqCst);
+        context.return_value(json!(value));
+        Box::pin(async { Ok(()) })
+    }
+
+    fn render(&self, _: RenderContext<'_>) -> Html {
+        Html::text("Protected workbench")
+    }
+
+    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+        self.drops.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(()) })
+    }
+}
+
+fn counters(
+    access: Arc<Access>,
+    calls: Arc<AtomicUsize>,
+    drops: Arc<AtomicUsize>,
+) -> LivecellRuntime {
+    let runtime = LivecellRuntime::default();
+    Panel::new("admin", "/t/{tenant}", access)
+        .tenant_parameter("tenant")
+        .page("work", "Workbench", move || Counter {
+            calls: calls.clone(),
+            drops: drops.clone(),
+        })
+        .register(&runtime)
+        .unwrap();
+    runtime
+}
+
+#[tokio::test]
+async fn denied_panel_and_wrong_tenant_never_construct_the_page() {
+    let access = Arc::new(Access::default());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let runtime = counters(access.clone(), calls.clone(), Arc::default());
+    let viewer = Viewer::authenticated("alice").with_tenant("alpha");
+    assert!(matches!(
+        runtime.mount("/t/alpha/work", None, viewer.clone()).await,
+        Err(MountError::Forbidden)
+    ));
+    access.0.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        runtime.mount("/t/beta/work", None, viewer.clone()).await,
+        Err(MountError::Forbidden)
+    ));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    let page = runtime.mount("/t/alpha/work", None, viewer).await.unwrap();
+    assert!(page.html.as_str().contains("Protected workbench"));
+    assert!(page.html.as_str().contains("kxed-fly"));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn revocation_precedes_synchronous_query_creation_and_cleans_up() {
+    let access = Arc::new(Access(AtomicBool::new(true)));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let drops = Arc::new(AtomicUsize::new(0));
+    let runtime = counters(access.clone(), calls.clone(), drops.clone());
+    let viewer = Viewer::authenticated("alice").with_tenant("alpha");
+    let page = runtime
+        .mount("/t/alpha/work", None, viewer.clone())
+        .await
+        .unwrap();
+    let mut query = message(&page, "read", 0, vec![], vec![call("read", vec![])]);
+    query.kind = ClientKind::Query;
+    assert_eq!(
+        runtime
+            .handle(query.clone(), &viewer)
+            .await
+            .unwrap()
+            .returns,
+        [json!(1)]
+    );
+    access.0.store(false, Ordering::SeqCst);
+    // 已成功查询的重放也必须重新授权，不能从去重缓存继续读出旧结果。
+    assert_eq!(
+        runtime.handle(query, &viewer).await,
+        Err(RuntimeError::Forbidden)
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+    runtime.shutdown().await.unwrap();
+    assert_eq!(drops.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn revoked_event_clears_content_without_dispatching() {
+    let access = Arc::new(Access(AtomicBool::new(true)));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let runtime = counters(access.clone(), calls.clone(), Arc::default());
+    let viewer = Viewer::authenticated("alice").with_tenant("alpha");
+    let page = runtime
+        .mount("/t/alpha/work", None, viewer.clone())
+        .await
+        .unwrap();
+    access.0.store(false, Ordering::SeqCst);
+    let result = runtime
+        .handle(
+            message(&page, "write", 0, vec![], vec![call("write", vec![])]),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    let rendered = serde_json::to_string(&result.effects).unwrap();
+    assert!(!rendered.contains("Protected workbench"));
+    assert!(rendered.contains("Panel access denied"));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn resource_routes_and_writes_retain_the_panel_tenant() {
+    let access = Arc::new(Access(AtomicBool::new(true)));
+    let notes = Notes::seed();
+    let viewer = Viewer::authenticated("alice").with_tenant("alpha");
+    notes.require_viewer(viewer.clone());
+    let runtime = LivecellRuntime::default();
+    let resource = notes.clone();
+    Panel::new("admin", "/t/{tenant}", access)
+        .tenant_parameter("tenant")
+        .resource(move || resource.clone())
+        .register(&runtime)
+        .unwrap();
+    let list = runtime
+        .mount("/t/alpha/notes", None, viewer.clone())
+        .await
+        .unwrap();
+    assert!(list.html.as_str().contains("/t/alpha/notes/1/edit"));
+    let create = runtime
+        .mount("/t/alpha/notes/create", None, viewer.clone())
+        .await
+        .unwrap();
+    runtime
+        .handle(
+            message(
+                &create,
+                "save",
+                0,
+                vec![update("field:title", json!("Scoped note"))],
+                vec![call(ACTION_SAVE, vec![])],
+            ),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    assert_eq!(notes.titles(), ["First note", "Second note", "Scoped note"]);
+    notes.set_access(ResourceAccess::none());
+    let denied = runtime.mount("/t/alpha/notes", None, viewer).await.unwrap();
+    assert!(!denied.html.as_str().contains("Scoped note"));
+    assert!(!denied.html.as_str().contains("href=\"/t/alpha/notes\""));
+}
+
+#[test]
+fn duplicate_paths_and_unbound_tenant_parameters_fail_registration() {
+    let runtime = LivecellRuntime::default();
+    let page = || Counter {
+        calls: Arc::default(),
+        drops: Arc::default(),
+    };
+    assert!(matches!(
+        Panel::new("admin", "/admin", Arc::new(Access::default()))
+            .page("work", "Work", page)
+            .page("work", "Again", page)
+            .register(&runtime),
+        Err(MountError::DuplicatePath(_))
+    ));
+    assert!(matches!(
+        Panel::new("admin", "/admin", Arc::new(Access::default()))
+            .tenant_parameter("tenant")
+            .page("work", "Work", page)
+            .register(&runtime),
+        Err(MountError::InvalidPath)
+    ));
+}

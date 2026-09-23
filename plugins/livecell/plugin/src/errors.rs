@@ -55,9 +55,9 @@ pub(super) fn mount_status(error: &MountError) -> StatusCode {
         MountError::Capacity | MountError::Draining => StatusCode::SERVICE_UNAVAILABLE,
         MountError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
         MountError::Component(_) => StatusCode::UNPROCESSABLE_ENTITY,
-        MountError::PrivateTopicUnauthorized | MountError::SessionUnauthorized => {
-            StatusCode::FORBIDDEN
-        }
+        MountError::Forbidden
+        | MountError::PrivateTopicUnauthorized
+        | MountError::SessionUnauthorized => StatusCode::FORBIDDEN,
         MountError::InvalidPath
         | MountError::DuplicatePath(_)
         | MountError::AmbiguousPath { .. }
@@ -92,6 +92,7 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
         | RuntimeError::InvalidUpload
         | RuntimeError::InvalidMessage => StatusCode::BAD_REQUEST,
         RuntimeError::Navigation(MountError::NotFound) => StatusCode::NOT_FOUND,
+        RuntimeError::Navigation(MountError::Forbidden) => StatusCode::FORBIDDEN,
         RuntimeError::Navigation(_) => StatusCode::UNPROCESSABLE_ENTITY,
         RuntimeError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
         RuntimeError::ConnectRequired => StatusCode::BAD_REQUEST,

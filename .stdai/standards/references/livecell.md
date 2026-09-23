@@ -17,6 +17,7 @@ applyTo:
 | 生命周期、原生事件、wire、morph、恢复 | `docs/LIVECELL.md` |
 | Schema、字段、标准与游标分页、动作、布局 | `docs/SDUI.md` |
 | Resource、CRUD、权限、关联与 SeaORM | `docs/FLY.md` |
+| Panel、Dashboard、Manager、Admin 的视觉与交互 | `docs/FLY-DESIGN.md` |
 | 完整 CRUD 教程 | `docs/FLY-GUIDE.md` |
 | 字段、列、Entry、Widget 和浏览器扩展 | `docs/LIVECELL-COMPONENT.md` |
 | Host SPI、HTTP/WebSocket 与 mesh | `plugins/livecell/plugin/README.md` |

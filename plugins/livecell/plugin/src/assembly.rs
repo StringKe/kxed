@@ -93,7 +93,10 @@ pub(super) fn validate_endpoint(endpoint: &str) -> PluginResult {
 pub(crate) fn viewer(identity: Option<&Identity>) -> Viewer {
     match identity {
         Some(identity) => {
-            let viewer = Viewer::authenticated(identity.subject());
+            let mut viewer = Viewer::authenticated(identity.subject());
+            if let Some(session) = identity.auth_session() {
+                viewer = viewer.with_auth_session(session);
+            }
             match identity.tenant() {
                 Some(tenant) => viewer.with_tenant(tenant),
                 None => viewer,

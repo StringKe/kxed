@@ -1,0 +1,187 @@
+use super::FlyAccountConfig;
+use kxed_livecell::Viewer;
+use kxed_livecell_fly::{
+    account::{AccountError, AccountService},
+    PanelAccess, PanelFuture,
+};
+use kxed_plugin_auth::{
+    AuthError, AuthFuture, AuthSessionValidator, AuthSessions, StoredAuthSession,
+};
+use kxed_plugin_session::Session;
+use std::sync::{Arc, RwLock};
+
+pub(super) const PENDING_KEY: &str = "fly.challenge";
+pub(super) const CSRF_KEY: &str = "fly.csrf";
+pub(super) const NOTICE_KEY: &str = "fly.notice";
+
+pub(super) struct Installed {
+    pub auth: Arc<AuthSessions>,
+    pub config: Arc<FlyAccountConfig>,
+}
+
+#[derive(Clone)]
+pub struct FlyAccounts {
+    pub(super) base: Arc<str>,
+    home: Arc<str>,
+    pub(super) service: Arc<dyn AccountService>,
+    installed: Arc<RwLock<Option<Arc<Installed>>>>,
+}
+
+impl FlyAccounts {
+    pub fn new(base: &str, home: &str, service: Arc<dyn AccountService>) -> Result<Self, String> {
+        if !safe_path(base)
+            || base == "/"
+            || base.contains(['{', '}'])
+            || !safe_path(home)
+            || home.replace("{tenant}", "").contains(['{', '}'])
+            || home.matches("{tenant}").count() > 1
+            || home
+                .split('/')
+                .any(|segment| segment.contains("{tenant}") && segment != "{tenant}")
+        {
+            return Err("Fly account paths must be local absolute paths".to_string());
+        }
+        Ok(Self {
+            base: Arc::from(base.trim_end_matches('/')),
+            home: Arc::from(home),
+            service,
+            installed: Arc::new(RwLock::new(None)),
+        })
+    }
+
+    pub(super) fn install(
+        &self,
+        auth: Arc<AuthSessions>,
+        config: Arc<FlyAccountConfig>,
+    ) -> Result<(), String> {
+        let mut installed = self
+            .installed
+            .write()
+            .map_err(|_| "Fly account state is unavailable")?;
+        if installed.is_some() {
+            return Err("Fly accounts are already installed".to_string());
+        }
+        *installed = Some(Arc::new(Installed { auth, config }));
+        Ok(())
+    }
+
+    pub(super) fn installed(&self) -> Result<Arc<Installed>, AccountError> {
+        self.installed
+            .read()
+            .map_err(|_| AccountError::Unavailable)?
+            .clone()
+            .ok_or(AccountError::Unavailable)
+    }
+
+    pub(super) fn uninstall(&self) -> Result<(), AccountError> {
+        *self
+            .installed
+            .write()
+            .map_err(|_| AccountError::Unavailable)? = None;
+        Ok(())
+    }
+
+    pub fn path(&self, action: &str) -> String {
+        format!("{}/{action}", self.base)
+    }
+
+    pub(super) fn home(&self, tenant: Option<&str>) -> String {
+        match tenant {
+            Some(tenant) => {
+                let encoded = percent_encoding::utf8_percent_encode(
+                    tenant,
+                    percent_encoding::NON_ALPHANUMERIC,
+                );
+                self.home.replace("{tenant}", &encoded.to_string())
+            }
+            None if self.home.contains("{tenant}") => self.path("profile"),
+            None => self.home.to_string(),
+        }
+    }
+
+    pub(super) async fn current(&self, session: &Session) -> Result<Option<Viewer>, AccountError> {
+        Ok(self
+            .installed()?
+            .auth
+            .authenticate_session(session)
+            .await
+            .map_err(auth_error)?
+            .as_ref()
+            .map(|identity| crate::viewer(Some(identity))))
+    }
+
+    pub async fn valid(&self, viewer: &Viewer) -> Result<bool, AccountError> {
+        let Some(session) = viewer.auth_session() else {
+            return Ok(false);
+        };
+        let Some(record) = self
+            .installed()?
+            .auth
+            .session(session)
+            .await
+            .map_err(auth_error)?
+        else {
+            return Ok(false);
+        };
+        Ok(viewer.subject() == Some(record.subject.as_str())
+            && viewer.tenant() == record.tenant.as_deref())
+    }
+}
+
+impl AuthSessionValidator for FlyAccounts {
+    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async move {
+            let Some(stamp) = &session.principal.security_stamp else {
+                return Ok(false);
+            };
+            let viewer = crate::viewer(Some(&session.identity()?));
+            self.service
+                .session_valid(&viewer, stamp)
+                .await
+                .map_err(|_| AuthError::Unavailable)
+        })
+    }
+}
+
+pub(super) fn auth_error(error: AuthError) -> AccountError {
+    match error {
+        AuthError::Unauthorized => AccountError::InvalidCredentials,
+        AuthError::Invalid => AccountError::Denied,
+        AuthError::Capacity => AccountError::RateLimited,
+        AuthError::Unavailable => AccountError::Unavailable,
+    }
+}
+
+impl PanelAccess for FlyAccounts {
+    fn allows<'a>(
+        &'a self,
+        panel: &'a str,
+        viewer: &'a Viewer,
+        path: &'a str,
+    ) -> PanelFuture<'a, bool> {
+        Box::pin(async move {
+            if !self
+                .valid(viewer)
+                .await
+                .map_err(|error| error.to_string())?
+            {
+                return Ok(false);
+            }
+            self.service
+                .allows(panel, viewer, path)
+                .await
+                .map_err(|error| error.to_string())
+        })
+    }
+}
+
+fn safe_path(path: &str) -> bool {
+    path.len() <= 1024
+        && path.starts_with('/')
+        && !path.starts_with("//")
+        && !path.contains(['?', '#', '\\', '%'])
+        && !path
+            .bytes()
+            .any(|byte| byte.is_ascii_control() || byte == b' ')
+        && !path.split('/').any(|segment| matches!(segment, "." | ".."))
+}

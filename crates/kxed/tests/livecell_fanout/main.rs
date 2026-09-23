@@ -166,7 +166,7 @@ async fn inbound_relay_lands_on_local_pages_without_echo() {
             },
         }
     });
-    let header = r#"{"version":1,"epoch":[0,0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null}"#;
+    let header = r#"{"version":2,"epoch":[0,0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null,"auth_session":null}"#;
     peer.tell_segmented(
         kxed_fabric::Dest::Node(target),
         kxed_fabric::KIND_PLUGIN_SESSION,
@@ -276,7 +276,7 @@ async fn inbound_notify_and_action_execute_on_the_owner() {
 
     let ask = |op: &'static str, payload: String| {
         let header = format!(
-            r#"{{"version":1,"epoch":[0,0,0,0,0,0,0,0],"op":"{op}","channel":0,"subject":null,"tenant":null}}"#
+            r#"{{"version":2,"epoch":[0,0,0,0,0,0,0,0],"op":"{op}","channel":0,"subject":null,"tenant":null,"auth_session":null}}"#
         );
         let peer = peer.clone();
         async move {

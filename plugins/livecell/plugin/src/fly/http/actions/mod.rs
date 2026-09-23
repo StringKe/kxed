@@ -1,0 +1,174 @@
+use super::{forms, pages, protected, session, Failure};
+use crate::fly::FlyAccounts;
+use axum::{
+    extract::State,
+    response::{IntoResponse, Redirect, Response},
+    Form,
+};
+use kxed_livecell_fly::account::{AccountChallenge, AccountError, AccountLogin, AccountPrincipal};
+use kxed_plugin_auth::{AuthPrincipal, LoginOptions};
+use kxed_plugin_session::Session;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+
+mod mutations;
+mod totp;
+
+pub(super) use mutations::account_action;
+
+#[derive(Deserialize, Serialize)]
+struct Pending {
+    subject: String,
+    security_stamp: String,
+    expires_at: i64,
+}
+
+pub(super) async fn pending(
+    accounts: &FlyAccounts,
+    session: &Session,
+) -> Result<AccountChallenge, Failure> {
+    let pending = session
+        .get::<Pending>(session::PENDING_KEY)
+        .await?
+        .ok_or(Failure(AccountError::InvalidCredentials))?;
+    if pending.expires_at <= time::OffsetDateTime::now_utc().unix_timestamp() {
+        session.flush().await?;
+        return Err(Failure(AccountError::InvalidCredentials));
+    }
+    let viewer = kxed_livecell::Viewer::authenticated(pending.subject.clone());
+    if !accounts
+        .service
+        .session_valid(&viewer, &pending.security_stamp)
+        .await?
+    {
+        session.flush().await?;
+        return Err(Failure(AccountError::InvalidCredentials));
+    }
+    Ok(AccountChallenge {
+        principal: AccountPrincipal {
+            subject: pending.subject,
+            security_stamp: pending.security_stamp,
+        },
+    })
+}
+
+pub(super) async fn login(
+    State(accounts): State<Arc<FlyAccounts>>,
+    session: Session,
+    Form(fields): Form<forms::Fields>,
+) -> Result<Response, Failure> {
+    forms::verify(&session, &fields).await?;
+    let limit = accounts.installed()?.config.max_credential_bytes;
+    let credentials = (|| {
+        Ok::<_, Failure>((
+            fields.required(&fields.username, limit)?,
+            fields.required(&fields.password, limit)?,
+        ))
+    })();
+    let result = match credentials {
+        Ok((username, password)) => accounts
+            .service
+            .login(username, password)
+            .await
+            .map_err(Failure),
+        Err(error) => Err(error),
+    };
+    let login = match result {
+        Ok(login) => login,
+        Err(Failure(error)) => {
+            return pages::login_response(
+                &accounts,
+                &session,
+                fields.username.as_deref().unwrap_or(""),
+                Some(error),
+            )
+            .await
+        }
+    };
+    match login {
+        AccountLogin::Authenticated(principal) => {
+            establish(&accounts, &session, principal).await?;
+            Ok(redirect(&accounts.home(None)))
+        }
+        AccountLogin::Challenge(challenge) => {
+            validate_principal(&challenge.principal)?;
+            accounts.installed()?.auth.logout(&session).await?;
+            session.cycle_id().await?;
+            session
+                .insert(
+                    session::PENDING_KEY,
+                    Pending {
+                        subject: challenge.principal.subject,
+                        security_stamp: challenge.principal.security_stamp,
+                        expires_at: time::OffsetDateTime::now_utc().unix_timestamp()
+                            + accounts.installed()?.config.challenge_seconds as i64,
+                    },
+                )
+                .await?;
+            session.save().await?;
+            Ok(redirect(&accounts.path("challenge")))
+        }
+    }
+}
+
+pub(super) async fn challenge(
+    State(accounts): State<Arc<FlyAccounts>>,
+    session: Session,
+    Form(fields): Form<forms::Fields>,
+) -> Result<Response, Failure> {
+    forms::verify(&session, &fields).await?;
+    let challenge = pending(&accounts, &session).await?;
+    let limit = accounts.installed()?.config.max_credential_bytes;
+    let result = match fields.required(&fields.code, limit) {
+        Ok(code) => accounts
+            .service
+            .challenge(&challenge, code)
+            .await
+            .map_err(Failure),
+        Err(error) => Err(error),
+    };
+    let principal = match result {
+        Ok(principal) if principal.subject == challenge.principal.subject => principal,
+        Ok(_) => return Err(Failure(AccountError::Denied)),
+        Err(Failure(error)) => {
+            return pages::challenge_response(&accounts, &session, Some(error)).await
+        }
+    };
+    establish(&accounts, &session, principal).await?;
+    Ok(redirect(&accounts.home(None)))
+}
+
+async fn establish(
+    accounts: &FlyAccounts,
+    session: &Session,
+    principal: AccountPrincipal,
+) -> Result<(), Failure> {
+    validate_principal(&principal)?;
+    accounts
+        .installed()?
+        .auth
+        .login(
+            session,
+            AuthPrincipal::new(principal.subject).with_security_stamp(principal.security_stamp),
+            LoginOptions {
+                device: "browser".to_owned(),
+                ..LoginOptions::default()
+            },
+        )
+        .await?;
+    Ok(())
+}
+
+fn validate_principal(principal: &AccountPrincipal) -> Result<(), Failure> {
+    if kxed_core::Identity::new(principal.subject.as_str(), "session").is_err()
+        || principal.security_stamp.is_empty()
+        || principal.security_stamp.len() > 256
+    {
+        return Err(Failure(AccountError::Unavailable));
+    }
+    Ok(())
+}
+
+fn redirect(path: &str) -> Response {
+    protected(Redirect::to(path).into_response())
+}

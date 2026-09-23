@@ -1,9 +1,10 @@
 use std::sync::{Arc, OnceLock};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct Viewer {
     subject: Option<Arc<str>>,
     tenant: Option<Arc<str>>,
+    auth_session: Option<Arc<str>>,
 }
 
 /// topic 订阅鉴权回调：给定 viewer 与目标 topic，判断是否放行。
@@ -37,6 +38,7 @@ impl Viewer {
         Self {
             subject: Some(subject.into()),
             tenant: None,
+            auth_session: None,
         }
     }
 
@@ -53,17 +55,40 @@ impl Viewer {
         self.tenant.as_deref()
     }
 
+    pub fn with_auth_session(mut self, session: impl Into<Arc<str>>) -> Self {
+        self.auth_session = Some(session.into());
+        self
+    }
+
+    pub fn auth_session(&self) -> Option<&str> {
+        self.auth_session.as_deref()
+    }
+
     pub fn is_authenticated(&self) -> bool {
         self.subject.is_some()
     }
 
     /// chrome 需要的展示资料。没有宿主来源时返回空值：profile 只决定显示什么，
-    /// 授权仍旧只看 subject 与 tenant，缺资料不该把人挡在页面外面。
+    /// 授权依据可信身份与当前策略，不能以展示资料代替会话和权限检查。
     pub fn profile(&self) -> ViewerProfile {
         match VIEWER_PROFILE_SOURCE.get() {
             Some(source) => source.profile(self),
             None => ViewerProfile::default(),
         }
+    }
+}
+
+impl std::fmt::Debug for Viewer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Viewer")
+            .field("subject", &self.subject)
+            .field("tenant", &self.tenant)
+            .field(
+                "auth_session",
+                &self.auth_session.as_ref().map(|_| "[REDACTED]"),
+            )
+            .finish()
     }
 }
 
@@ -134,6 +159,17 @@ pub fn install_viewer_profile_source(source: Arc<dyn ViewerProfileSource>) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rotated_authentication_sessions_are_distinct_and_debug_is_redacted() {
+        let original = Viewer::authenticated("alice")
+            .with_tenant("alpha")
+            .with_auth_session("secret-one");
+        let rotated = original.clone().with_auth_session("secret-two");
+        assert_ne!(original, rotated);
+        assert_eq!(rotated.auth_session(), Some("secret-two"));
+        assert!(!format!("{rotated:?}").contains("secret-two"));
+    }
 
     struct Directory;
 

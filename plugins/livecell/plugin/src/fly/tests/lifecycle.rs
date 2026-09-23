@@ -1,0 +1,156 @@
+use super::service::Directory;
+use crate::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts};
+use kxed_core::{
+    plugin::{HttpStage, Plugin, PluginDependencies, PluginFuture, PluginStart},
+    testing::PluginHarness,
+};
+use kxed_plugin_auth::{AuthPlugin, MemoryAuthStore};
+use kxed_plugin_session::SessionPlugin;
+use std::sync::Arc;
+
+fn accounts() -> Arc<FlyAccounts> {
+    Arc::new(FlyAccounts::new("/account", "/admin", Arc::new(Directory::default())).unwrap())
+}
+
+fn auth(accounts: Arc<FlyAccounts>) -> AuthPlugin {
+    AuthPlugin::new()
+        .with_store(Arc::new(MemoryAuthStore::new(128).unwrap()))
+        .with_sessions()
+        .with_validator(accounts)
+}
+
+#[tokio::test]
+async fn accounts_require_a_session_provider_and_http_only_root_cookie() {
+    let missing = PluginHarness::new()
+        .plugin(FlyAccountPlugin::new(accounts()))
+        .boot()
+        .await
+        .err()
+        .unwrap();
+    assert!(missing.to_string().contains("SessionCapability"));
+    for (key, value) in [
+        ("session.cookie.http_only", serde_json::json!(false)),
+        ("session.cookie.path", serde_json::json!("/account")),
+    ] {
+        let accounts = accounts();
+        let result = PluginHarness::new()
+            .config_override(key, value)
+            .plugin(SessionPlugin::new())
+            .plugin(auth(accounts.clone()))
+            .plugin(FlyAccountPlugin::new(accounts))
+            .boot()
+            .await;
+        assert!(result
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("authentication requires"));
+    }
+}
+
+#[tokio::test]
+async fn account_configuration_has_defaults_precedence_and_bounded_credentials() {
+    let first = accounts();
+    let mut running = PluginHarness::new()
+        .config_override("fly.accounts.challenge_seconds", 60)
+        .config_override("fly.accounts.challenge_seconds", 90)
+        .plugin(SessionPlugin::new())
+        .plugin(auth(first.clone()))
+        .plugin(FlyAccountPlugin::new(first))
+        .boot()
+        .await
+        .unwrap();
+    let config = running.config::<FlyAccountConfig>().unwrap();
+    assert_eq!(config.challenge_seconds, 90);
+    assert_eq!(config.max_form_bytes, 16384);
+    assert_eq!(config.max_credential_bytes, 1024);
+    running.shutdown().await.unwrap();
+    let second = accounts();
+    let result = PluginHarness::new()
+        .config_override("fly.accounts.max_credential_bytes", 4096)
+        .plugin(SessionPlugin::new())
+        .plugin(auth(second.clone()))
+        .plugin(FlyAccountPlugin::new(second))
+        .boot()
+        .await;
+    assert!(result
+        .err()
+        .unwrap()
+        .to_string()
+        .contains("max_credential_bytes"));
+}
+
+struct ConflictingAuthentication;
+
+impl Plugin for ConflictingAuthentication {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.require_capability::<kxed_plugin_auth::AuthCapability>();
+        dependencies.require::<FlyAccountPlugin>();
+    }
+
+    fn start<'a>(&'a mut self, context: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move { context.http_transform(HttpStage::Authentication, |graphs| graphs) })
+    }
+}
+
+#[tokio::test]
+async fn rollback_and_shutdown_release_account_state_for_a_new_application() {
+    let accounts = accounts();
+    let failed = PluginHarness::new()
+        .plugin(SessionPlugin::new())
+        .plugin(auth(accounts.clone()))
+        .plugin(FlyAccountPlugin::new(accounts.clone()))
+        .plugin(ConflictingAuthentication)
+        .boot()
+        .await;
+    assert!(failed.err().unwrap().to_string().contains("Authentication"));
+    for _ in 0..2 {
+        let mut running = PluginHarness::new()
+            .plugin(SessionPlugin::new())
+            .plugin(auth(accounts.clone()))
+            .plugin(FlyAccountPlugin::new(accounts.clone()))
+            .boot()
+            .await
+            .unwrap();
+        assert!(running.state::<FlyAccounts>().is_some());
+        running.shutdown().await.unwrap();
+        assert!(accounts
+            .valid(&kxed_livecell::Viewer::authenticated("alice").with_auth_session("invalid"))
+            .await
+            .is_err());
+    }
+}
+
+#[test]
+fn account_routes_cannot_escape_the_application_origin() {
+    for base in [
+        "//evil.test",
+        "/",
+        "/account?next=evil",
+        "/account/../admin",
+        "/account/{tenant}",
+        "/account/%2e%2e/admin",
+        "/account\tadmin",
+    ] {
+        assert!(FlyAccounts::new(base, "/admin", Arc::new(Directory::default())).is_err());
+    }
+    assert!(FlyAccounts::new(
+        "/account",
+        "https://evil.test",
+        Arc::new(Directory::default())
+    )
+    .is_err());
+    for home in [
+        "/t/prefix{tenant}",
+        "/t/{tenant}/{tenant}",
+        "/admin/%5cevil.test",
+    ] {
+        assert!(FlyAccounts::new("/account", home, Arc::new(Directory::default())).is_err());
+    }
+    assert!(FlyAccounts::new(
+        "/account",
+        "/t/{tenant}/admin",
+        Arc::new(Directory::default())
+    )
+    .is_ok());
+}

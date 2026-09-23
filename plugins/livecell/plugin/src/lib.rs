@@ -41,6 +41,10 @@ mod assets;
 mod capability;
 mod config;
 mod errors;
+#[cfg(feature = "fly")]
+mod fly;
+#[cfg(feature = "fly")]
+pub use fly::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts};
 pub(crate) mod fanout;
 mod forward;
 mod hardening;

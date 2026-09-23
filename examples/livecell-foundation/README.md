@@ -33,8 +33,8 @@ curl --fail --silent http://127.0.0.1:18080/ | grep -o 'data-livecell-page="[0-9
 | `/detail` | `detail::DetailPage` | Infolist 只读详情与 Widget 仪表盘 |
 | `/editors` | `editors::EditorsPage` | RichText、CodeEditor 与 MarkdownEditor 三个编辑器字段 |
 | `/events` | `events::EventsPage` | input/change/focus/blur/Enter、debounce、throttle、原生动作与参数 |
-| `/panel` | `panel::PanelPage` | Panel 三段式骨架、导航树与面包屑 |
-| `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | `ListPage`、`CreatePage`、`ViewPage`、`EditPage` | Resource 四页契约 |
+| `/panel` | `panel::PanelPage` | 独立 SDUI `PanelLayout`、导航树与面包屑 |
+| `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | Fly `Panel` 与四种 CRUD 页面 | 管理应用主题、页面注册、导航和 Resource 四页契约 |
 
 ## 看什么
 
@@ -91,17 +91,20 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 
 列表、新建、详情、编辑共用同一份 `ResourceContract`。列表页能搜 `title` 与 `body`，每行默认带删除动作；新建页的 `title` 带 `Rule::required()` 与 `Rule::min_length(3)`，少于 3 个字符提交不过；保存后回到列表能看到新行；编辑页改完再回详情页能看到新值。四页之间只用 URL 跳转，浏览器后退能回到上一页。数据源是进程内集合，重启进程回到两条种子数据。便签是公开示例，`access` 显式返回 `ResourceAccess::all()`；业务应用应使用传入的可信 `Viewer` 查询当前权限并约束每次数据操作。
 
+`admin::register` 使用 Fly 的 `Panel::resource` 注册这四页，统一添加导航和后台主题。`PublicDemoAccess` 只允许本示例的公开数据。`/panel` 则直接组合 SDUI 组件，两者展示通用组件库与上层应用封装的区别。
+
 `Rename` 是单条记录动作，弹窗中的标题经过服务端校验和 trim 后写入。勾选列表中的记录后，`Append suffix` 为选中标题统一追加后缀。`Add sample` 是页面动作，确认后创建一条示例便签。声明和 service 实现位于 `src/notes/actions.rs`，`authorize_action` 显式开放本公开示例的动作，真实应用必须检查当前业务权限。动作成功刷新页面；在新建或编辑页执行会放弃未保存输入。
 
 ## 关键代码
 
-- `src/main.rs` 的 `main`：`LivecellPlugin::new()` 链式 `.upload_handler(...)` 与 13 次 `.page(path, factory)`，然后 `plugin.runtime()` 取出 `LivecellRuntime` 交给推送任务，最后 `App::new().plugin(plugin).run()`。页面工厂是 `Fn() -> impl LiveComponent`，会被额外调用一次用于资产预热且不 `mount`，因此工厂里只克隆共享句柄、不取数。
-- `src/contact.rs` 的 `schema`、`validator` 与 `submitted`：渲染、服务端校验与提交面读同一组 `Field` 声明，合同见 [校验与提交面](../../docs/SDUI.md#校验与提交面)。
-- `src/users.rs` 的 `UsersPage::mount` 与 `UsersPage::event`：`mount` 里 `from_location` 从 URL 重建查询再 `await` 一次 `load`，`event` 里 `TableEvent::Reload` 之后 `sync_url` 把查询写回地址。对应第 3.1 节，也是「异步取数只能在 `mount` 与 event 里做」的实现形态。
-- `src/detail.rs` 的 `DetailPage::infolist` 与 `src/dashboard.rs` 的 `widgets`：对应第 3.2 节。
-- `src/editors.rs` 的 `body`、`snippet`、`release_notes`：对应第 3.4 节，包括 `RichText` 不配 `.live()` 这条使用约束。
-- `src/panel.rs` 的 `PanelPage::mount` 与 `PublicOnly`：对应第 3.6 节的导航裁剪合同。
-- `src/notes/mod.rs` 的 `impl ResourceContract for Notes`：`routes`、`table`、`form`、`infolist`、`validator`、`dehydrator`、`access` 与数据操作都是显式契约，不从模型元数据推断。
+- [src/main.rs](src/main.rs)：组合上传 handler、SDUI 页面与 Fly Panel，将 runtime 交给推送任务，再注册到 App。页面 factory 只构造组件和克隆句柄，不取数。
+- [src/admin/mod.rs](src/admin/mod.rs)：使用 Fly `Panel` 统一注册便签 CRUD，显式声明公开示例的入口权限。
+- [src/pages/contact.rs](src/pages/contact.rs)：渲染、服务端校验与提交面读同一组 Field 声明，合同见 [校验与提交面](../../docs/SDUI.md#校验与提交面)。
+- [src/pages/users.rs](src/pages/users.rs)：mount 从 URL 重建查询后加载数据，事件通过 `TableEvent::Reload` 和 `sync_url` 更新查询与地址。
+- [src/pages/detail/mod.rs](src/pages/detail/mod.rs) 与 [dashboard.rs](src/pages/detail/dashboard.rs)：只读详情与服务端统计图表。
+- [src/pages/editors.rs](src/pages/editors.rs)：三个编辑器字段，包含 RichText 不配 `.live()` 的使用约束。
+- [src/pages/panel.rs](src/pages/panel.rs)：使用 SDUI 组合页面外壳，异步裁剪导航后交给同步 render。
+- [src/notes/mod.rs](src/notes/mod.rs)：显式的 Resource 页面定义、权限和数据操作，不从模型元数据推断。
 
 组件树里没有 SQL：写操作在 `event` 里经普通 Rust 函数完成，换成真实数据库时只替换这几个函数体。
 

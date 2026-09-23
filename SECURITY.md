@@ -12,10 +12,15 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 
 - `SecurityPlugin`：body limit、request timeout、CORS、security headers、trusted proxy policy 和有界 rate limit。
 - `SessionPlugin`：signed 或 private cookie，以及 memory 或 Redis store。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。
-- `AuthPlugin`：JWT Bearer 验证、bounded Argon2 password service 和 `RequestContext` identity 注入。
+- `AuthPlugin`：服务端可撤销 token 与 session、可选 JWT 验证、bounded Argon2 password service 和 `RequestContext` identity 注入。
 - `AuthorizationPlugin`：Casbin cached domain RBAC、deny override 和 default deny。
+- `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。
 
-这些 Plugin 不提供 CSRF token lifecycle、OIDC redirect/callback/PKCE/state/JWKS discovery、TLS termination、secret manager、tenant data isolation 或全局 edge abuse control。Security 的默认 `disabled` 代理策略不读取来源 header，整个进程共用一个 rate key；只有可信入口删除伪造值并写入来源地址后才可启用 `forwarded_headers`，相关 header 合计超过 2048 bytes 时返回 503。业务 TCP、UDP 的加密与对端身份也由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
+Livecell 协议与 Fly 账户表单各自管理自己的 CSRF；通用 HTTP 路由仍需应用提供 CSRF 保护。这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、TLS termination、secret manager、tenant data isolation 或全局 edge abuse control。Security 的默认 `disabled` 代理策略不读取来源 header，整个进程共用一个 rate key；只有可信入口删除伪造值并写入来源地址后才可启用 `forwarded_headers`，相关 header 合计超过 2048 bytes 时返回 503。业务 TCP、UDP 的加密与对端身份也由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
+
+Auth 的 token 只保存 SHA-256 摘要，session cookie 关联独立的服务端认证记录。登出先撤销认证记录，迟到的 cookie session 写回不能恢复身份。JWT 保持无状态，登出不会撤销 JWT。共享 AuthStore 或 SessionStore 撤销、删除或过期后，Panel 和 WebSocket 在下一次检查时拒绝继续操作；已经进入 service 的写入仍须检查当前权限。机制见 [认证合同](docs/AUTH.md)。
+
+Fly 登录和租户切换轮换 session ID，密码与 TOTP 变更要求账户 service 原子更新安全戳，并撤销账户全部 token 与 session。多实例的认证、session、账户与限流数据源由应用选择为共享存储，完整责任见 [Fly 账户合同](docs/FLY.md#账户与会话)。
 
 配置 secret 使用 `SecretString` 等 secrecy wrapper，框架错误、Debug 和运行时日志不得输出 secret、JWT、cookie、业务 payload、body 或 uid 原值。应用日志和自定义 Plugin 必须遵守相同边界。
 

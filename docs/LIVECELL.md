@@ -12,14 +12,14 @@ runtime、SDUI 和 Fly 分属独立 crate，再由官方 host adapter 接入 HTT
 |---|---|---|
 | `kxed-livecell` | 组件 runtime | page、component lifecycle、HTML-over-the-wire、类型化 HTML 构建、morph、字段值存储、session、browser runtime |
 | `kxed-livecell-sdui` | schema 层 | `Schema` 声明契约、字段、布局、动作、`ElementKind` 主题槽位 |
-| `kxed-livecell-fly` | 应用层 | `ResourceContract`、CRUD 页面、路由和 service 调用 |
+| `kxed-livecell-fly` | 应用层 | `Panel`、`ResourceContract`、CRUD、账户 service 契约与后台主题 |
 | `kxed-plugin-livecell` | host adapter | `LivecellPlugin`、HTTP/WebSocket route、资产路由、Pinned 归址、跨节点转发、remount 决策、`livecell.*` 配置 |
 
-基础分层是 `kxed-livecell <- kxed-livecell-sdui <- kxed-livecell-fly`。adapter 依赖 `kxed-core`、runtime 与可选 SDUI，不反向依赖 Fly、facade 或 Fabric。
+基础分层是 `kxed-livecell <- kxed-livecell-sdui <- kxed-livecell-fly`。adapter 依赖 `kxed-core`、runtime 与可选 SDUI/Fly，不依赖 facade 或 Fabric。runtime、SDUI 和 Fly 都不依赖 adapter。
 
 facade feature `livecell` 选入 adapter 与 runtime，`livecell-sdui` 追加基础组件，`livecell-fly` 再追加应用层；三层分别从 `kxed::plugins::livecell`、`sdui` 和 `fly` 路径导入。不使用 facade 的应用直接依赖所需 crate，在自己的组合根里注册 `LivecellPlugin::new()`。
 
-SDUI 提供面板、表单和表格等基础组件。Fly 将它们组合成 Resource 页面并调用应用 service；表单、表格和显示投影显式声明，不从数据库模型自动开放字段。
+SDUI 是类似 Flux UI 的通用组件库，提供面板外壳、表单和表格等组件，可独立用于不同产品。Fly 组合这些组件，提供管理应用的 Panel、Resource、账户流程和 Ant Design 后台主题；表单、表格和显示投影显式声明，不从数据库模型自动开放字段。
 
 调用方声明 page、component、字段和 handler，不编写 Livecell transport route、WebSocket loop、snapshot、morph、CSRF、Layout runtime 或 topic subscription glue。
 
@@ -37,10 +37,10 @@ engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> 
 | --- | --- | --- |
 | Runtime | page、component、HTML、字段值存储、资产、协议、morph、通知与有界 session | 本文 |
 | SDUI | Schema、字段、布局、动作、表格、详情、仪表盘、导航与账户表单 | [SDUI](SDUI.md) |
-| Fly | Resource、CRUD、关联、动作执行、权限与 service 适配 | [Fly](FLY.md) |
+| Fly | Panel、Resource、CRUD、关联、动作执行、账户契约与后台主题 | [Fly](FLY.md) |
 | Host adapter | HTTP/WebSocket 路由、配置、身份、Pinned 转发和 lifecycle | [adapter README](../plugins/livecell/plugin/README.md) |
 
-Runtime 不认识字段或布局类型。`LiveComponent::schema_state()` 返回 `serde_json::Value`；SDUI 通过 `SchemaRender` 和 `ClosureCtx` 求值组件。Fly 使用基础组件，不复制它们。组件树不执行 SQL，异步取数和写入由 mount 或 event handler 调用 service。
+Runtime 不认识字段或布局类型。`LiveComponent::schema_state()` 返回 `serde_json::Value`；SDUI 通过 `SchemaRender` 和 `ClosureCtx` 求值组件。Fly 使用基础组件，不复制它们。组件树不执行 SQL，异步取数和写入由 mount 或 event handler 调用 service，只读数据请求也可以使用 `query`。
 
 kxed host 拥有 listener、request pipeline、身份、连接准入、Presence 和 managed task。adapter 只依赖公开 host 合同和 `LivecellMesh` SPI，不直接依赖 Fabric。
 
@@ -203,6 +203,10 @@ browser decoder 还限制 JSON depth 32、总 node 65,536、单 object 256 prope
 同一次事件同时命中字段绑定和动作时，字段更新与动作在一个请求中发送，使用动作的 debounce/throttle。其他待发送字段值在动作调用前一起取当前 DOM 值；显式 `$set` 暂存按既有规则合入。离开页面、runtime 清理或元素脱离 DOM 后，待发送计时器不能把旧值带到新页面。业务 handler 仍必须验证参数和权限。
 
 HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用一个不区分上下文的 escape 函数。当前 `LiveComponent::event` 和 `query` 显式匹配 `ComponentEvent.target`；target、params 和 metadata 都来自不可信 request，未识别的 operation 必须由 component handler 明确拒绝。声明式 action registry 不属于当前底座公开 API，底座也不把任意字符串反射成 Rust 方法。
+
+`MountContext::deny_access()` 拒绝组件挂载，runtime 清理组件并返回 `MountError::Forbidden`。`LiveComponent::authorize_query` 在调用只读 query 或重放查询缓存前异步检查权限，返回 `false` 时不会构造业务 query future。这些钩子用于组合层的入口授权，具体记录和写入条件仍由业务 handler 或 service 检查。
+
+`Viewer::auth_session()` 是宿主提供的登录 session 绑定，不来自客户端字段或 metadata。身份相等判定包含该绑定，登录轮换后的请求不能继续使用旧页面。adapter 转发头的版本为 2，包含此绑定；集群必须使用一致版本，未知版本直接拒绝。Fly 的共享 session 复核见 [账户合同](FLY.md#账户与会话)。
 
 每个可 morph 的 region 使用稳定、安全的 token，同时输出 `id="lc-{token}"` 和 `data-livecell-id="{token}"`。browser runtime 使用 `getElementById` 定位，并在同一 animation frame 内按 target 合并 morph。Alpine Morph 的 key 优先级是 `data-livecell-key`、`data-livecell-id`、`id`：同一 page 和同一 region 的稳定 key 保留未被替换的 Alpine state、焦点、selection 和 dirty input；站内导航产生新的 page id，page root key 改变并替换旧 subtree，因此旧页面的 Alpine local state 不会留到新页面。
 

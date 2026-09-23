@@ -1,0 +1,203 @@
+use super::{authenticated, forms, protected, Failure};
+use crate::fly::FlyAccounts;
+use axum::{
+    extract::State,
+    response::{Html, IntoResponse, Redirect, Response},
+};
+use kxed_livecell::{
+    elements::{HtmlA, HtmlP, ToHtml},
+    Html as Content,
+};
+use kxed_livecell_fly::account::{AccountError, AccountForm, AccountInput, AccountPage};
+use kxed_plugin_session::Session;
+use std::sync::Arc;
+
+pub(super) async fn login(
+    State(accounts): State<Arc<FlyAccounts>>,
+    session: Session,
+) -> Result<Response, Failure> {
+    if let Some(viewer) = accounts.current(&session).await? {
+        return Ok(protected(
+            Redirect::to(&accounts.home(viewer.tenant())).into_response(),
+        ));
+    }
+    login_response(&accounts, &session, "", None).await
+}
+
+pub(super) async fn login_response(
+    accounts: &FlyAccounts,
+    session: &Session,
+    username: &str,
+    error: Option<AccountError>,
+) -> Result<Response, Failure> {
+    let page = AccountPage::new("Sign in").form(
+        AccountForm::new(accounts.path("login"), "Sign in")
+            .primary()
+            .input(AccountInput::text("username", "Username", username).autocomplete("username"))
+            .input(AccountInput::password("password", "Password", false)),
+    );
+    response(page, session, error).await
+}
+
+pub(super) async fn challenge(
+    State(accounts): State<Arc<FlyAccounts>>,
+    session: Session,
+) -> Result<Response, Failure> {
+    super::actions::pending(&accounts, &session).await?;
+    challenge_response(&accounts, &session, None).await
+}
+
+pub(super) async fn challenge_response(
+    accounts: &FlyAccounts,
+    session: &Session,
+    error: Option<AccountError>,
+) -> Result<Response, Failure> {
+    let page = AccountPage::new("Verify your identity").form(
+        AccountForm::new(accounts.path("challenge"), "Verify")
+            .primary()
+            .input(
+                AccountInput::text("code", "Authentication or recovery code", "")
+                    .autocomplete("one-time-code"),
+            ),
+    );
+    response(page, session, error).await
+}
+
+pub(super) async fn profile(
+    State(accounts): State<Arc<FlyAccounts>>,
+    session: Session,
+) -> Result<Response, Failure> {
+    profile_response(&accounts, &session, None, None).await
+}
+
+pub(super) async fn profile_response(
+    accounts: &FlyAccounts,
+    session: &Session,
+    error: Option<AccountError>,
+    display_name: Option<&str>,
+) -> Result<Response, Failure> {
+    let viewer = match authenticated(accounts, session).await {
+        Ok(viewer) => viewer,
+        Err(Failure(kxed_livecell_fly::account::AccountError::InvalidCredentials)) => {
+            return Ok(protected(
+                Redirect::to(&accounts.path("login")).into_response(),
+            ));
+        }
+        Err(error) => return Err(error),
+    };
+    let profile = accounts.service.profile(&viewer).await?;
+    let tenants = accounts.service.tenants(&viewer).await?;
+    let mut page = AccountPage::new("Account")
+        .child(
+            HtmlP::new()
+                .child(Content::text(&profile.username))
+                .to_html(),
+        )
+        .form(
+            AccountForm::new(accounts.path("profile"), "Save profile")
+                .heading("Profile")
+                .primary()
+                .input(AccountInput::text(
+                    "display_name",
+                    "Display name",
+                    display_name.unwrap_or(&profile.display_name),
+                )),
+        )
+        .form(
+            AccountForm::new(accounts.path("password"), "Change password")
+                .heading("Password")
+                .input(AccountInput::password(
+                    "current_password",
+                    "Current password",
+                    false,
+                ))
+                .input(AccountInput::password("password", "New password", true))
+                .input(AccountInput::password(
+                    "password_confirmation",
+                    "Confirm new password",
+                    true,
+                )),
+        );
+    if profile.totp_enabled {
+        page = page.form(
+            AccountForm::new(accounts.path("totp-disable"), "Disable authenticator")
+                .heading("Two-factor authentication")
+                .input(AccountInput::password(
+                    "current_password",
+                    "Current password",
+                    false,
+                ))
+                .input(
+                    AccountInput::text("code", "Authentication code", "")
+                        .autocomplete("one-time-code"),
+                ),
+        );
+    } else {
+        page = page.form(
+            AccountForm::new(accounts.path("totp-start"), "Set up authenticator")
+                .heading("Two-factor authentication")
+                .input(AccountInput::password(
+                    "current_password",
+                    "Current password",
+                    false,
+                )),
+        );
+    }
+    for tenant in tenants {
+        if viewer.tenant() == Some(tenant.id.as_str()) {
+            page = page.child(
+                HtmlP::new()
+                    .child(Content::text(&format!("Current tenant: {}", tenant.name)))
+                    .to_html(),
+            );
+        } else {
+            page = page.form(
+                AccountForm::new(
+                    accounts.path("tenant"),
+                    format!("Switch to {}", tenant.name),
+                )
+                .hidden("tenant", tenant.id),
+            );
+        }
+    }
+    page = page.form(AccountForm::new(accounts.path("logout"), "Sign out"));
+    if let Some(notice) = session.remove::<String>(super::session::NOTICE_KEY).await? {
+        page = page.notice(notice);
+    }
+    if viewer.tenant().is_some() || !accounts.home(None).ends_with("/profile") {
+        page = page.child(
+            HtmlA::new()
+                .href(accounts.home(viewer.tenant()))
+                .child(Content::text("Back to panel"))
+                .to_html(),
+        );
+    }
+    response(page, session, error).await
+}
+
+pub(super) async fn render(page: AccountPage, session: &Session) -> Result<Response, Failure> {
+    let csrf = forms::csrf(session).await?;
+    let page = page.class("kxed-fly").style(kxed_livecell_fly::ADMIN_STYLE);
+    Ok(protected(Html(page.document(&csrf)).into_response()))
+}
+
+async fn response(
+    page: AccountPage,
+    session: &Session,
+    error: Option<AccountError>,
+) -> Result<Response, Failure> {
+    match error {
+        Some(error) => render_error(page.error(error.to_string()), session, error).await,
+        None => render(page, session).await,
+    }
+}
+
+pub(super) async fn render_error(
+    page: AccountPage,
+    session: &Session,
+    error: AccountError,
+) -> Result<Response, Failure> {
+    let mut response = render(page, session).await?;
+    *response.status_mut() = Failure(error).status();
+    Ok(response)
+}

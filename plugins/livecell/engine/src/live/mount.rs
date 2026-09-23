@@ -20,6 +20,7 @@ pub struct MountContext<'a> {
     viewer: &'a Viewer,
     topics: Vec<String>,
     reason: MountReason,
+    denied: bool,
 }
 
 impl<'a> MountContext<'a> {
@@ -39,6 +40,7 @@ impl<'a> MountContext<'a> {
             viewer,
             topics: Vec::new(),
             reason,
+            denied: false,
         }
     }
 
@@ -68,6 +70,15 @@ impl<'a> MountContext<'a> {
 
     pub fn viewer(&self) -> &Viewer {
         self.viewer
+    }
+
+    /// 拒绝后不注册页面或订阅，host 可以据此返回 403。
+    pub fn deny_access(&mut self) {
+        self.denied = true;
+    }
+
+    pub(crate) fn access_denied(&self) -> bool {
+        self.denied
     }
 
     pub fn subscribe(&mut self, topic: impl Into<String>) {

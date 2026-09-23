@@ -2,6 +2,8 @@
 
 mod body;
 mod codec;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use body::{
     entropy_epoch, gone_response_body, lagged_push_body, unavailable_response_body,
@@ -14,7 +16,7 @@ use bytes::Bytes;
 use kxed_livecell::Viewer;
 use serde::{Deserialize, Serialize};
 
-pub(crate) const LC_VERSION: u16 = 1;
+pub(crate) const LC_VERSION: u16 = 2;
 pub(crate) const LC_INLINE_BYTES: usize = 60 * 1024;
 pub(crate) const LC_VIEWER_FIELD_BYTES: usize = 512;
 pub(crate) const LC_CHUNK_BYTES: usize = LC_INLINE_BYTES;
@@ -45,7 +47,7 @@ pub(crate) enum LcOp {
     },
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct LcHeader {
     pub version: u16,
     pub epoch: [u8; 8],
@@ -53,13 +55,18 @@ pub(crate) struct LcHeader {
     pub channel: u64,
     pub subject: Option<String>,
     pub tenant: Option<String>,
+    pub auth_session: Option<String>,
 }
 
 impl LcHeader {
     pub(crate) fn encode(&self) -> Result<Bytes, ForwardWireError> {
-        for field in [self.subject.as_deref(), self.tenant.as_deref()]
-            .into_iter()
-            .flatten()
+        for field in [
+            self.subject.as_deref(),
+            self.tenant.as_deref(),
+            self.auth_session.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
         {
             if field.len() > LC_VIEWER_FIELD_BYTES {
                 return Err(ForwardWireError::HeaderTooLarge);
@@ -78,7 +85,16 @@ impl LcHeader {
         }
         let header: Self =
             serde_json::from_slice(bytes).map_err(|_| ForwardWireError::HeaderTooLarge)?;
-        if header.version != LC_VERSION {
+        if header.version != LC_VERSION
+            || [
+                header.subject.as_deref(),
+                header.tenant.as_deref(),
+                header.auth_session.as_deref(),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|field| field.len() > LC_VIEWER_FIELD_BYTES)
+        {
             return Err(ForwardWireError::HeaderTooLarge);
         }
         Ok(header)
@@ -92,13 +108,17 @@ impl LcHeader {
             channel: 0,
             subject: viewer.subject().map(str::to_string),
             tenant: viewer.tenant().map(str::to_string),
+            auth_session: viewer.auth_session().map(str::to_string),
         }
     }
 
     pub(crate) fn viewer(&self) -> Viewer {
         match &self.subject {
             Some(subject) => {
-                let viewer = Viewer::authenticated(subject.clone());
+                let mut viewer = Viewer::authenticated(subject.clone());
+                if let Some(session) = &self.auth_session {
+                    viewer = viewer.with_auth_session(session.clone());
+                }
                 match &self.tenant {
                     Some(tenant) => viewer.with_tenant(tenant.clone()),
                     None => viewer,
@@ -106,6 +126,24 @@ impl LcHeader {
             }
             None => Viewer::anonymous(),
         }
+    }
+}
+
+impl std::fmt::Debug for LcHeader {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("LcHeader")
+            .field("version", &self.version)
+            .field("epoch", &self.epoch)
+            .field("op", &self.op)
+            .field("channel", &self.channel)
+            .field("subject", &self.subject)
+            .field("tenant", &self.tenant)
+            .field(
+                "auth_session",
+                &self.auth_session.as_ref().map(|_| "[REDACTED]"),
+            )
+            .finish()
     }
 }
 

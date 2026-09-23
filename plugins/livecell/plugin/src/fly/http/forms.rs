@@ -1,0 +1,53 @@
+use super::{session, Failure};
+use kxed_livecell_fly::account::AccountError;
+use kxed_plugin_session::Session;
+use serde::Deserialize;
+use subtle::ConstantTimeEq;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Fields {
+    pub csrf: String,
+    pub username: Option<String>,
+    pub password: Option<String>,
+    pub current_password: Option<String>,
+    pub password_confirmation: Option<String>,
+    pub code: Option<String>,
+    pub display_name: Option<String>,
+    pub tenant: Option<String>,
+}
+
+impl Fields {
+    pub fn required<'a>(
+        &self,
+        field: &'a Option<String>,
+        limit: usize,
+    ) -> Result<&'a str, Failure> {
+        field
+            .as_deref()
+            .filter(|value| !value.is_empty() && value.len() <= limit)
+            .ok_or(Failure(AccountError::InvalidCredentials))
+    }
+}
+
+pub(super) async fn csrf(session: &Session) -> Result<String, Failure> {
+    if let Some(token) = session.get::<String>(session::CSRF_KEY).await? {
+        return Ok(token);
+    }
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|_| Failure(AccountError::Unavailable))?;
+    let token = const_hex::encode(bytes);
+    session.insert(session::CSRF_KEY, &token).await?;
+    Ok(token)
+}
+
+pub(super) async fn verify(session: &Session, fields: &Fields) -> Result<(), Failure> {
+    let token = session
+        .get::<String>(session::CSRF_KEY)
+        .await?
+        .ok_or(Failure(AccountError::Denied))?;
+    if token.len() != 64 || !bool::from(token.as_bytes().ct_eq(fields.csrf.as_bytes())) {
+        return Err(Failure(AccountError::Denied));
+    }
+    Ok(())
+}

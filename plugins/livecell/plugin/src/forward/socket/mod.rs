@@ -62,6 +62,7 @@ impl LivecellForward {
             channel,
             subject: viewer.and_then(|viewer| viewer.subject().map(str::to_string)),
             tenant: viewer.and_then(|viewer| viewer.tenant().map(str::to_string)),
+            auth_session: viewer.and_then(|viewer| viewer.auth_session().map(str::to_string)),
         }
     }
 
@@ -187,6 +188,7 @@ fn send_frames(
             channel,
             subject: None,
             tenant: None,
+            auth_session: None,
         };
         let Ok(metadata) = header.encode() else {
             return;

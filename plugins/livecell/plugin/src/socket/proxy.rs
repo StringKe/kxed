@@ -172,6 +172,9 @@ async fn proxy_session(deps: ProxyDeps) {
                     else {
                         break;
                     };
+                    if super::access::activity(&socket).await.is_err() {
+                        break;
+                    }
                     let reply = forward
                         .ask_socket(
                             owner,
@@ -202,6 +205,9 @@ async fn proxy_session(deps: ProxyDeps) {
                 let Some(message) = message else {
                     break;
                 };
+                if super::access::authorize(&socket).await.is_err() {
+                    break;
+                }
                 if pushes.take_lagged() {
                     let lagged = lagged_push_body(&tracked.page, tracked.revision);
                     if send_body(&socket, runtime.as_ref(), &lagged).await.is_err() {
@@ -230,6 +236,9 @@ async fn proxy_session(deps: ProxyDeps) {
                 }
             }
             _ = keepalive.tick() => {
+                if super::access::authorize(&socket).await.is_err() {
+                    break;
+                }
                 let _ = forward.tell_socket(owner, LcOp::Message, registration.channel(), Bytes::new());
             }
         }
@@ -270,6 +279,7 @@ pub(super) async fn send_body(
     runtime: &LivecellRuntime,
     body: &[u8],
 ) -> Result<(), AppErr> {
+    super::access::authorize(socket).await?;
     let Ok(json) = String::from_utf8(body.to_vec()) else {
         return Err(AppErr::message("Livecell proxy frame is not UTF-8"));
     };

@@ -1,8 +1,8 @@
+mod admin;
 mod notes;
 mod pages;
 
 use kxed::plugins::livecell::elements::{HtmlDiv, ToHtml};
-use kxed::plugins::livecell::fly::{CreatePage, EditPage, ListPage, ViewPage};
 use kxed::plugins::livecell::{Effect, LivecellPlugin, UploadHandler, UploadedFile};
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
@@ -17,8 +17,6 @@ async fn main() -> kxed::Result<()> {
     let users = users::Users::seed();
     let orders = detail::Orders::seed();
     let notes = notes::Notes::seed();
-    let (note_list, note_create, note_view, note_edit) =
-        (notes.clone(), notes.clone(), notes.clone(), notes);
     let uploads = Arc::new(Mutex::new(HashMap::<String, Vec<u8>>::new()));
     let upload_store = uploads.clone();
     let plugin = LivecellPlugin::new()
@@ -50,13 +48,8 @@ async fn main() -> kxed::Result<()> {
         .page("/detail", move || orders.page())?
         .page("/editors", editors::EditorsPage::default)?
         .page("/events", events::EventsPage::default)?
-        .page("/panel", panel::PanelPage::default)?
-        .page("/notes", move || ListPage::new(note_list.clone()))?
-        .page("/notes/create", move || {
-            CreatePage::new(note_create.clone())
-        })?
-        .page("/notes/{id}", move || ViewPage::new(note_view.clone()))?
-        .page("/notes/{id}/edit", move || EditPage::new(note_edit.clone()))?;
+        .page("/panel", panel::PanelPage::default)?;
+    admin::register(&plugin.runtime(), notes)?;
     let runtime = plugin.runtime();
     kxed::tokio::spawn(async move {
         let mut tick = 0_u64;

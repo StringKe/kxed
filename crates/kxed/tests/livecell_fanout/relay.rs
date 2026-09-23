@@ -26,7 +26,7 @@ fn morph_relay(seq: u64, html: &str) -> Value {
 }
 
 fn tell_relay(peer: &kxed_fabric::FabricHandle, target: kxed_fabric::NodeId, body: &Value) {
-    let header = r#"{"version":1,"epoch":[0,0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null}"#;
+    let header = r#"{"version":2,"epoch":[0,0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null,"auth_session":null}"#;
     peer.tell_segmented(
         kxed_fabric::Dest::Node(target),
         kxed_fabric::KIND_PLUGIN_SESSION,

@@ -22,6 +22,7 @@ applyTo:
 | Task、Cron 与 MapReduce | `capabilities/task/STORAGE.md`、`docs/SPEC.md` |
 | Resident 放置与故障恢复 | `docs/RESIDENT.md` |
 | Plugin 与配置扩展 | `docs/PLUGIN.md`、`docs/CONFIGURATION.md` |
+| token、session 与账户撤销 | `docs/AUTH.md`、`docs/FLY.md` |
 | Livecell、SDUI、Fly | `docs/LIVECELL.md`、`docs/SDUI.md`、`docs/FLY.md` |
 | 部署与运维 | `deploy/README.md`、`SECURITY.md` |
 | 验证方法与结果 | `CONTRIBUTING.md`、`docs/BENCH.md`、`docs/verification/README.md` |

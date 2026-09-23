@@ -32,12 +32,21 @@ impl LivecellRuntime {
             .get(&message.page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        let state = page.lock().await;
+        let mut state = page.lock().await;
         if state.connection != message.connection
             || state.csrf != message.csrf
             || &state.viewer != viewer
         {
             return Err(RuntimeError::Unauthorized);
+        }
+        if message.kind == ClientKind::Query
+            && !state
+                .component
+                .authorize_query(viewer)
+                .await
+                .map_err(RuntimeError::Component)?
+        {
+            return Err(RuntimeError::Forbidden);
         }
         if let Some(processed) = state
             .processed

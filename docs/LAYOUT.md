@@ -36,6 +36,7 @@ kxed-macros <- kxed-task / kxed-event / kxed-resident
 capability crates + kxed-core <- kxed
 kxed-core <- official and third-party plugins
 kxed-livecell <- kxed-livecell-sdui
+kxed-livecell-sdui <- kxed-livecell-fly
 kxed-core + kxed-livecell <- kxed-plugin-livecell
 official plugins <- optional kxed facade features
 ```
@@ -47,8 +48,8 @@ official plugins <- optional kxed facade features
 - `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/host/routing.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter/`、`crates/kxed/src/assembly/cron_placement/`）；
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
 - official plugin 依赖 `kxed-core` 和对应成熟生态库，不反向依赖 `kxed`；
-- `kxed-livecell` 是不依赖 `kxed-core` 的 SDUI 组件 runtime，`kxed-livecell-sdui` 在其上提供 schema 层；runtime 层不认识任何字段或布局类型，两者都不反向依赖 facade 或 Fabric；
-- `kxed-plugin-livecell` 是把这两层接进 kxed lifecycle 的官方 integration plugin，依赖 `kxed-core` 与 `kxed-livecell`，可选依赖 `kxed-livecell-sdui`、`kxed-plugin-authz` 与 `kxed-plugin-security`；跨进程投递经它自己的 `mesh` SPI 由 host 反向注入，因此它同样不反向依赖 facade 或 Fabric；
+- `kxed-livecell` 是组件 runtime，`kxed-livecell-sdui` 在其上提供类似 Flux UI 的通用组件，`kxed-livecell-fly` 再组合成管理应用；runtime 不认识字段或布局类型，三者都不依赖 `kxed-core`、host adapter、facade 或 Fabric；
+- `kxed-plugin-livecell` 把这些独立层接进 kxed lifecycle，依赖 `kxed-core` 与 `kxed-livecell`，可选依赖 SDUI、Fly、Auth、Session、Authz 与 Security；跨进程投递经它自己的 `mesh` SPI 由 host 反向注入，不依赖 facade 或 Fabric；
 - `kxed` 负责默认 assembly 和便利 re-export，不复制能力 crate 的实现；
 - 第三方 package 不需要把 `kxed` 加入依赖图，也不需要使用 facade feature；
 - direct assembly 与 facade 使用同一 Plugin、Task、Config 和 request pipeline contract。
@@ -76,7 +77,7 @@ capabilities/              默认 assembly 无条件注册的 capability Plugin
   resident/                有状态实体 registry、actor、HRW 放置、租约、接管门控、wire
 
 plugins/                   optional facade feature 选入的官方 integration plugin
-  auth/                    JWT、Argon2 和 Identity
+  auth/                    可撤销 token、session 身份、JWT、Argon2 与认证存储
   authz/                   Casbin authorization
   cache/                   Moka bounded cache
   redis/                   Fred Redis/Valkey client
@@ -86,7 +87,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   livecell/                Server-Driven UI framework 与它的 kxed integration plugin
     engine/                组件 runtime、HTML 构建、wire protocol、morph、资产三层解析、browser runtime
     sdui/                  schema、字段、布局、动作、表格、详情、仪表盘、通知、面板与导航、表单状态、账户表单、主题
-    fly/                   独立应用层 crate：Resource 契约、CRUD 页面、路由与 service 调用
+    fly/                   独立应用层 crate：Panel、Resource、CRUD、账户契约与后台主题
     plugin/                lifecycle、HTTP 与 WebSocket 挂载、typed config、资产路由、跨进程转发与重挂
 
 examples/                  可运行普通 backend
@@ -310,15 +311,15 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/livecell/plugin` | `livecell` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、`mesh` 跨进程 SPI 与重挂 |
 | `plugins/livecell/engine` | `livecell` | `kxed::plugins::livecell` | SDUI 组件 runtime（`kxed-livecell`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析、browser runtime |
 | `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 基础组件：字段、编辑器、校验与提交面、布局、动作、表格、详情、仪表盘、通知、面板、导航、账户表单与主题 |
-| `plugins/livecell/fly` | `livecell-fly`、`livecell-fly-seaorm` | `kxed::plugins::livecell::fly` | 独立应用层 `kxed-livecell-fly`：Resource service 契约、CRUD 页面与路由，可选 SeaORM 数据服务 |
+| `plugins/livecell/fly` | `livecell-fly`、`livecell-fly-seaorm` | `kxed::plugins::livecell::fly` | 独立应用层 `kxed-livecell-fly`：Panel、Resource、CRUD、账户契约、后台主题与可选 SeaORM 数据服务 |
 
 `plugins/livecell` 下有四个可独立依赖的 package。`kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 分别拥有组件 runtime、基础组件和应用逻辑，这三层都不依赖 `kxed-core`；`kxed-plugin-livecell` 是 host adapter，依赖 `kxed-core`。四者都不依赖 facade 或 Fabric。SDUI 不依赖 Fly，也不保留其应用层实现。
 
 facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 
-`engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题。Fly 的 `resource/pages/` 拥有 CRUD 页面，`resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配。
+`engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配。
 
-`plugins/auth/src/jwt/` 共同管理 JWT 配置与签发、校验实现；其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。
+`plugins/auth/src/jwt/` 管理 JWT 配置与校验；`stateful/` 管理 token、cookie 认证绑定、有效期与撤销，`stateful/store/` 管理有界内存和 SQL 存储。其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。
 
 facade convenience：
 
@@ -353,7 +354,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `livecell-custom-field` 证明第三方 crate 不改框架源码就能定义字段类型与主题槽位，并拿到框架 chrome、kxed-input 基类与全套 builder；
 - `livecell-cluster` 证明 Livecell 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂。
 
-`livecell-foundation/src/pages/` 归集演示页面，`notes/` 拥有 Resource 与业务 service。benchmark 的每个 binary 使用 `src/bin/<target>/main.rs` 作为入口，相关实现与测试位于同一目录；Cargo target 名称与内部业务模块身份保持独立。
+`livecell-foundation/src/pages/` 归集通用 SDUI 演示页面，`admin/` 组合 Fly Panel，`notes/` 拥有 Resource 与业务 service。benchmark 的每个 binary 使用 `src/bin/<target>/main.rs` 作为入口，相关实现与测试位于同一目录；Cargo target 名称与内部业务模块身份保持独立。
 
 `benchmark/` 只测试当前 framework release binary。N=1 与 N>1 使用同一应用源码和 API，测量 throughput、latency、allocation、queue bytes、backpressure、Task graph、fan-out 和 graceful shutdown。benchmark 不保存替代 transport 或第二套执行 runtime。
 

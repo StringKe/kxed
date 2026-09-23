@@ -6,7 +6,7 @@ mod pages;
 mod records;
 mod routes;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use access::{ResourceAccess, ResourceOperation};
 pub use actions::{ActionScope, ActionTarget, ResourceAction};

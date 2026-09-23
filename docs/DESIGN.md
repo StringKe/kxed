@@ -142,13 +142,13 @@ Security -> Session -> Authentication -> Authorization -> ApplicationHooks
 |---|---|---|
 | `SecurityPlugin` | tower-http、tower-governor | 在显式注册它的每个进程执行 lifecycle；transform 只作用 public HTTP/WebSocket graph；启动期编译 body、timeout、CORS、header 与 bounded rate key policy；forwarded header 总解析量最多 2048 bytes |
 | `SessionPlugin` | Tower Sessions | memory/custom store 直接 layer；Redis variant 需要 `RedisCapability` 并共享同一个 Fred pool |
-| `AuthPlugin` | jsonwebtoken、Argon2 | 启动期解析 JWT key/policy；请求只做最长 prefix 匹配与验证；password work 由 semaphore 加 `spawn_blocking` 限制 |
+| `AuthPlugin` | SHA-256、SeaORM、Tower Sessions、jsonwebtoken、Argon2 | token 与 session 共用可撤销记录；SQL 账户锁约束签发和撤销；JWT 可选；password work 有界，过期清理归 PluginManager 所有 |
 | `AuthorizationPlugin` | Casbin `CachedEnforcer` | 需要 `AuthCapability`；启动期编译 domain RBAC，读路径使用 cached enforcer；deny override、default deny 和 uppercase request action |
 | `CachePlugin` | Moka | byte/entry 双维 weigher，`Arc<str>` key 与 `Arc<[u8]>` value；shutdown invalidate 后在剩余 deadline 内执行 pending cleanup |
 | `RedisPlugin` | Fred | 8192-byte URL 与 typed parser、bounded command buffer、pool、startup/command/health timeout、reconnect；health task 归 PluginManager 所有 |
 | `SeaOrmPlugin` | SeaORM | 8192-byte URL、pool timeout 与 lifecycle；关闭 request-acquire ping，周期 probe 负责 readiness，shutdown close connection |
 
-Security、Auth 和 Authorization transform 同时覆盖 HTTP 与 WebSocket upgrade route。Security 默认不信任代理 header，并使用一个 process-global rate key；只有可信入口重写来源 header 后才启用 fixed-bucket forwarded policy，超出解析预算 fail closed。框架内置身份协议是 JWT Bearer，password verifier 是可注入的 state；内置授权协议是 Casbin domain RBAC。CSRF 和 OIDC 属于独立协议 Plugin 的边界，因此默认 API 和部署示例不宣称这两类流程。`CorsLayer` 覆盖 HTTP 与独立 WebSocket graph 只表示两处都会按 `cors.allow_origins` 决定要不要写 `Access-Control-Allow-Origin` 响应头；浏览器的 WebSocket 握手本就不走 CORS 预检，`CorsLayer` 不能阻止跨来源 upgrade 本身送达。默认防线是 session cookie 的 `SameSite=Strict`（跨站握手带不上 cookie）；把它放宽到 `lax`/`none` 的部署需要显式打开 `cors.enforce_websocket_origin`（默认 `false`），开启后要求 `cors.allow_origins` 非通配、非空，并在 `CorsLayer` 之前对带 `Upgrade: websocket` 的请求校验 `Origin`，不在白名单直接 403。
+Security、Auth 和 Authorization transform 同时覆盖 HTTP 与 WebSocket upgrade route。Security 默认不信任代理 header，并使用一个 process-global rate key；只有可信入口重写来源 header 后才启用 fixed-bucket forwarded policy，超出解析预算 fail closed。Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写回恢复登出身份；机制见 [认证合同](AUTH.md)。内置授权协议是 Casbin domain RBAC。Fly 原生账户表单与 Livecell 协议各自验证 CSRF，自定义 cookie 路由由应用提供 CSRF 策略，框架不实现 OIDC。`CorsLayer` 覆盖 HTTP 与独立 WebSocket graph 只表示两处都会按 `cors.allow_origins` 决定要不要写 `Access-Control-Allow-Origin` 响应头；浏览器的 WebSocket 握手本就不走 CORS 预检，`CorsLayer` 不能阻止跨来源 upgrade 本身送达。默认防线是 session cookie 的 `SameSite=Strict`（跨站握手带不上 cookie）；把它放宽到 `lax`/`none` 的部署需要显式打开 `cors.enforce_websocket_origin`（默认 `false`），开启后要求 `cors.allow_origins` 非通配、非空，并在 `CorsLayer` 之前对带 `Upgrade: websocket` 的请求校验 `Origin`，不在白名单直接 403。
 
 ### 3.5 Config Repository
 
@@ -841,7 +841,7 @@ codec 严格检查 frame type、reserved bit、length、control header 和 paylo
 
 `/healthz`、`/readyz` 与 `/metrics` 不进 sealed HTTP pipeline，官方 Security、Session、Authentication 与 Authorization transform 对它们不生效；框架改用固定的 4096 bytes 请求体上限与 5 秒超时提供同一类有界保护，因此运维面既不被业务鉴权拦截，也不会被无界请求体拖住。
 
-HTTP 固定 pipeline 由 Security、Session、Auth 和 Authz Plugin 提供 body limit、timeout、CORS、security header、有界 rate limit、session、身份解析、JWT、Argon2 密码校验与 Casbin 授权；应用 hook 只在这些阶段通过后运行。它们不提供 CSRF、OIDC、TLS 终止、secret manager、全局 edge abuse control 或租户数据隔离。业务 TCP、UDP 的身份与加密、入口 TLS 和离线消息由业务协议或部署入口承担。资源上限提供拒绝与可观测性，不等于安全认证。
+HTTP 固定 pipeline 由 Security、Session、Auth 和 Authz Plugin 提供 body limit、timeout、CORS、security header、有界 rate limit、cookie session、可撤销认证记录、JWT、Argon2 密码校验与 Casbin 授权；应用 hook 只在这些阶段通过后运行。通用 pipeline 不提供自定义业务路由的 CSRF、OIDC、TLS 终止、secret manager、全局 edge abuse control 或租户数据隔离。业务 TCP、UDP 的身份与加密、入口 TLS 和离线消息由业务协议或部署入口承担。资源上限提供拒绝与可观测性，不等于安全认证。
 
 ## 21. 部署示例设计
 

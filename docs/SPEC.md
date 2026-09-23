@@ -154,7 +154,7 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 | `security` | `SecurityPlugin` | `security` | tower-http body limit、timeout、CORS、安全 header、敏感 header 标记和 tower-governor 有界 rate limit；可信转发 header 合计最多 2048 bytes |
 | `session-memory` | `SessionPlugin::new()` | `session` | Tower Sessions memory store、expiry、cookie flags、signed/private protection |
 | `session-redis` | `SessionPlugin::redis()` | `session` | 依赖 `RedisCapability`，复用 Fred pool 作为 Tower Sessions Redis store |
-| `auth` | `AuthPlugin` | `auth` | JWT Bearer 验证、`RequestContext` identity 注入、有界 Argon2 password verification |
+| `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | `AuthPlugin` | `auth` | 服务端可撤销 token 与 session、可选 JWT、`RequestContext` identity、有界 Argon2；存储与撤销见 [认证合同](AUTH.md) |
 | `authz` | `AuthorizationPlugin` | `authorization` | 依赖 `AuthCapability`，Casbin cached domain RBAC、deny override、default deny 和 uppercase HTTP action 校验 |
 | `cache` | `CachePlugin` | `cache` | Moka byte 与 entry 双维有界 local cache、TTL/TTI 与 shutdown cleanup |
 | `redis*` | `RedisPlugin` | `redis` | Fred URL parser、pool、startup/command/health timeout、bounded command buffer、reconnect 与可选 TLS/Sentinel/replica/unix socket |
@@ -162,7 +162,7 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 
 HTTP plugin 只在启动时向固定 pipeline stage 注册 transform：`Security -> Session -> Authentication -> Authorization -> ApplicationHooks`。Security、Session、Authentication 和 Authorization 每个 stage 最多一个 provider；同一 custom plugin 的 ApplicationHooks 也只能注册一次。PluginManager 按 stage 和依赖 rank 生成 Axum/Tower graph，seal 后拒绝新增 transform，因此请求热路径不取得 plugin registry lock。
 
-框架在公开 HTTP 和独立 WebSocket Router 上提供同一个 `RequestContext`，以共享 `Arc` state 携带 request id、开始时间、可选 deadline、cancellation、App state 和一次性 `Identity`。身份字段与 metadata 有固定数量和长度上限；clone 共享 allocation。Auth plugin 使用最长 path rule 决定 anonymous/required，JWT key、algorithm、issuer、audience、expiration、not-before、tenant 和 metadata claim 在启动期编译。Password verifier 用 semaphore 限制并发，并在 `spawn_blocking` 中执行 Argon2。Authorization plugin 使用最长 path rule 区分 public/protected，缺失 identity 返回 401，策略拒绝返回 403，engine 不可用返回 503；直接 service 调用也只接受大写 HTTP method，策略 wildcard 不能伪装成请求 action。
+框架在公开 HTTP 和独立 WebSocket Router 上提供同一个 `RequestContext`，以共享 `Arc` state 携带 request id、开始时间、可选 deadline、cancellation、App state 和一次性 `Identity`。身份字段与 metadata 有固定数量和长度上限；clone 共享 allocation。Auth plugin 使用最长 path rule 决定 anonymous/required。token 与 session 每次复查服务端认证记录，可选 JWT 的验证规则在启动期编译。业务 session 登出撤销认证记录，无状态 JWT 不受此撤销影响。Password verifier 用 semaphore 限制并发，并在 `spawn_blocking` 中执行 Argon2。Authorization plugin 使用最长 path rule 区分 public/protected，缺失 identity 返回 401，策略拒绝返回 403，engine 不可用返回 503；直接 service 调用也只接受大写 HTTP method，策略 wildcard 不能伪装成请求 action。
 
 Security 的默认 `trusted_proxy.policy=disabled` 不信任来源 header，并让整个进程的 public graph 共用一个 rate key。只有可信入口先删除客户端伪造值并写入来源地址时才启用 `forwarded_headers`；相关 header 合计超过 2048 bytes 或无法解析时返回 503。Cache 同时约束 weighted bytes 与低 payload entry 数，Redis 和 SeaORM 连接 URL 最多 8192 bytes 且错误不回显 secret。各官方 plugin 的全部 typed key、默认值和组合边界由其 package README 定义，并经过同一个 `ConfigRepository` fail-closed 校验。
 
@@ -659,7 +659,7 @@ Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和
 
 Fabric TCP 和 gossip UDP 没有 mTLS，握手后的数据帧也没有加密与完整性保护。配置 `fabric.psk` 后握手取得连接绑定的双向 MAC 质询，每个被解析的 gossip kv 也带 keyed MAC，因此 PSK 提供的是端点准入而不是通道安全。两个端口无论是否配置 PSK 都必须只存在于可信私网，并由 Security Group、NetworkPolicy 或等价控制限制到同一应用执行面。把 7900/tcp 或 7901/udp 暴露到公网是部署 blocker。PSK 的具体安全属性、边界与轮换流程见 [`SECURITY.md`](../SECURITY.md) 与 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md)。
 
-官方 security、auth、authz 与 session plugin 提供 HTTP 请求级的 body/CORS/rate/header、JWT identity、Casbin policy 和 session 集成。它们不代替 TLS termination、secret manager、业务 TCP/UDP 身份、应用输入校验或租户数据隔离。kxed 的有界 queue 和 frame limit 是资源边界，不代替业务认证授权。
+官方 security、auth、authz 与 session plugin 提供 HTTP 请求级的 body/CORS/rate/header、token/session/JWT identity、Casbin policy 和 cookie session 集成。它们不代替 TLS termination、secret manager、业务 TCP/UDP 身份、应用输入校验或租户数据隔离。kxed 的有界 queue 和 frame limit 是资源边界，不代替业务认证授权。
 
 仓库提供与 `examples/full-backend` 配套的可运行部署示例：
 

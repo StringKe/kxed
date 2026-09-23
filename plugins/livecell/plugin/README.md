@@ -8,7 +8,7 @@ kxed-core = "0.1"
 kxed-plugin-livecell = "0.1"
 ```
 
-`kxed::plugins::livecell` 是同一 package 的便利 re-export。`sdui` feature 追加 `kxed-livecell-sdui` 的 re-export，facade 的 `livecell-sdui` feature 选它。Resource 应用逻辑由独立的 [Fly](../fly/README.md) 提供，adapter 不依赖 Fly。
+`kxed::plugins::livecell` 是同一 package 的便利 re-export。`sdui` feature 追加 `kxed-livecell-sdui` 的 re-export，facade 的 `livecell-sdui` feature 选它。`fly` feature 选入独立的 [Fly](../fly/README.md) 应用层及账户 host 接线，facade 的 `livecell-fly` feature 选它。Fly 本身不依赖 adapter。
 
 ## 接线职责
 
@@ -19,6 +19,7 @@ kxed-plugin-livecell = "0.1"
 - Relay 扇出与 session 归址：`ClusterRelay` 传播 push/broadcast，notify 按 session owner 单跳投递。
 - 重挂成功后向可见 peer 发送旧 page 的 Retire 消息。投递尽力而为，不构成页面唯一性的屏障。
 - `kxed_livecell_*` 指标与它们的零值渲染 `idle_metrics`。
+- 可选 `FlyAccountPlugin`：将 Fly 的账户 service 接入 SessionPlugin、HTTP 表单、可信身份和连接撤销检查。
 
 ## 应用与 runtime 边界
 
@@ -28,7 +29,15 @@ kxed-plugin-livecell = "0.1"
 
 ## 依赖边界
 
-依赖 `kxed-core`、`kxed-livecell`、成熟生态库与官方 plugin 前向依赖。`security` / `authz` 分别选入对应官方 Plugin。跨进程传输通过 SPI 注入，不依赖 facade 或 Fabric。
+依赖 `kxed-core`、`kxed-livecell`、成熟生态库与官方 plugin 前向依赖。`security` / `authz` 分别选入对应官方 Plugin。`fly` 选入 Fly、Session 与 Auth 的公共 capability 合同。跨进程传输通过 SPI 注入，不依赖 facade 或 Fabric。
+
+## Fly 账户接线
+
+实现 `kxed_livecell_fly::account::AccountService`，以 `FlyAccounts::new(base, home, service)` 构造共享账户句柄，再注册 `FlyAccountPlugin::new(accounts.clone())` 和 `SessionPlugin`。`base` 是账户路由前缀，`home` 是登录后的站内地址，可包含一个 `{tenant}` 路径参数。`FlyAccounts` 同时实现 `PanelAccess`，可以直接传给 Fly `Panel`。
+
+同时注册 `AuthPlugin::new().with_store(store).with_sessions().with_validator(accounts.clone())`。AuthPlugin 提供 Authentication stage 和可撤销认证记录，FlyAccountPlugin 注册账户路由。账户 cookie 必须为 `HttpOnly`，path 必须为 `/`；本地 HTTP 调试需显式关闭 `Secure`。多实例使用应用选择的共享 AuthStore 和 SessionStore，用户名、密码、TOTP 与成员关系由账户 service 验证，不根据进程数量切换数据源。
+
+账户 HTTP 路由、session 轮换与撤销、TOTP 责任和配置见 [Fly 账户合同](../../../docs/FLY.md#账户与会话)。SDUI 的账户组件只负责呈现，不建立身份或执行认证。
 
 ## 跨进程 SPI
 

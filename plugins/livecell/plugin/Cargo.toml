@@ -11,6 +11,8 @@ readme = "README.md"
 [features]
 default = []
 sdui = ["dep:kxed-livecell-sdui"]
+fly = ["sdui", "dep:kxed-livecell-fly", "dep:kxed-plugin-session", "auth", "kxed-plugin-auth/session", "dep:getrandom", "dep:subtle", "dep:time"]
+auth = ["dep:kxed-plugin-auth"]
 authz = ["dep:kxed-plugin-authz"]
 security = ["dep:kxed-plugin-security"]
 
@@ -19,18 +21,26 @@ axum = { version = "0.8", features = ["ws"] }
 bytes = "1"
 const-hex = "1"
 futures-util = "0.3"
+getrandom = { version = "0.3", optional = true }
 humantime-serde = "1"
 kxed-core = { version = "0.1.0", path = "../../../crates/core" }
 kxed-livecell = { version = "0.1.0", path = "../engine" }
 kxed-livecell-sdui = { version = "0.1.0", path = "../sdui", optional = true }
+kxed-livecell-fly = { version = "0.1.0", path = "../fly", optional = true }
+kxed-plugin-session = { version = "0.1.0", path = "../../session", default-features = false, optional = true }
+kxed-plugin-auth = { version = "0.1.0", path = "../../auth", optional = true }
 kxed-plugin-authz = { version = "0.1.0", path = "../../authz", optional = true }
 kxed-plugin-security = { version = "0.1.0", path = "../../security", optional = true }
 percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+subtle = { version = "2", optional = true }
+time = { version = "0.3", optional = true }
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 tracing = "0.1"
 
 [dev-dependencies]
 kxed-core = { version = "0.1.0", path = "../../../crates/core", features = ["testing"] }
+kxed-plugin-session = { version = "0.1.0", path = "../../session", features = ["memory-store"] }
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }

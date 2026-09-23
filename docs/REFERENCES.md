@@ -8,11 +8,23 @@
 | --- | --- |
 | [Livewire wire:model](https://livewire.laravel.com/docs/4.x/wire-model) | 字段同步、事件触发与更新时机 |
 | [Livewire actions](https://livewire.laravel.com/docs/4.x/actions) | 浏览器动作与服务端调用 |
+| [Flux UI sidebar](https://fluxui.dev/blog/2025-09-03-collapsible-sidebars)、[callout](https://fluxui.dev/components/callout) | SDUI 的通用组件组合、语义布局与定制边界 |
 | [Filament Resource](https://filamentphp.com/docs/5.x/resources/overview) | 资源、页面与 CRUD 的应用组织 |
 | [Filament nested resources](https://filamentphp.com/docs/5.x/resources/nesting) | 父资源与子资源路由 |
 | [Filament tenancy](https://filamentphp.com/docs/5.x/users/tenancy) | 资源归属与租户上下文 |
+| [Ant Design docs/spec](https://github.com/ant-design/ant-design/tree/230af2a36430609a5164569522bfd0065dd0c059/docs/spec) | Fly 后台页面与主题设计，完整主题映射见 [Fly 设计规范](FLY-DESIGN.md) |
 
 kxed 对应合同分别是 [Livecell runtime](LIVECELL.md)、[SDUI](SDUI.md) 和 [Fly](FLY.md)。Rust 显式契约、同步 render、service 数据操作和普通 CSS 是本项目的实现边界。
+
+## 业务认证
+
+| 来源 | 对应主题 |
+| --- | --- |
+| [Sa-Token 会话模型](https://github.com/dromara/sa-token/blob/dev/sa-token-doc/fun/session-model.md) | 账户、设备与 token 的服务端会话管理 |
+| [Laravel authentication](https://laravel.com/docs/13.x/authentication) | session ID 轮换、登出与凭据失效 |
+| [Laravel Sanctum](https://laravel.com/docs/13.x/sanctum) | 只保存摘要的 API token、abilities 与服务端撤销 |
+
+kxed 的状态归属、共享存储和撤销边界见 [认证合同](AUTH.md)。
 
 ## 任务与周期调度
 

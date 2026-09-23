@@ -58,6 +58,10 @@ impl LivecellRuntime {
             .mount(&mut context)
             .await
             .map_err(MountError::Component)?;
+        if context.access_denied() {
+            let _ = component.drop_component().await;
+            return Err(MountError::Forbidden);
+        }
         let topics = context.into_topics();
         if topics.len() > self.inner.config.max_topics_per_page {
             let _ = component.drop_component().await;
