@@ -698,7 +698,9 @@ impl RecordSource for Users {
 }
 ```
 
-`record_loader(...)` 把产品手里已有的异步查询函数直接包成数据源，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。`load` 失败保留上一页记录并额外渲染一行 `role="alert"` 的错误，因为清空会让用户以为数据真的没了。
+`record_loader(...)` 把产品手里已有的异步查询函数直接包成数据源，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。
+
+`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。
 
 每张表以表名为前缀独占一组 URL 键：
 

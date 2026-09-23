@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// 只成功一次的数据源，用来证明失败时上一页记录仍在。
+/// 只成功一次的数据源，用来证明临时失败时上一页记录仍在。
 struct FlakySource {
     served: AtomicBool,
 }
@@ -85,7 +85,7 @@ async fn rows_carry_a_stable_key_and_cells_follow_the_declared_order() {
 }
 
 #[tokio::test]
-async fn empty_and_failed_states_span_the_whole_row_and_keep_the_last_page() {
+async fn empty_and_retryable_failed_states_span_the_whole_row_and_keep_the_last_page() {
     let context = Render::empty();
     let mut empty = TableState::new("users", Arc::new(MemoryRecords::new(Vec::new())));
     empty.load().await;

@@ -113,7 +113,7 @@ impl TableState {
         self.snapshot.records()
     }
 
-    /// 上一次成功取数的结果。取数失败时它保持不变，表格继续显示旧数据。
+    /// 临时取数失败保留快照；永久失败可能表示权限撤销，必须清除旧数据。
     pub const fn snapshot(&self) -> &RecordPage {
         &self.snapshot
     }
@@ -262,7 +262,7 @@ impl TableState {
         self.field_target(KEY_GROUP_DIRECTION)
     }
 
-    /// 取数。失败保留上一页记录并进入失败态，因为清空会让用户以为数据真的没了。
+    /// 临时失败保留快照供重试；永久失败不能继续展示数据或恢复旧选择集。
     pub async fn load(&mut self) {
         let source = Arc::clone(&self.source);
         let query = self.query.clone();
@@ -272,7 +272,13 @@ impl TableState {
                 self.snapshot = page;
                 self.status = LoadStatus::Ready;
             }
-            Err(error) => self.status = LoadStatus::Failed(error),
+            Err(error) => {
+                if !error.is_retryable() {
+                    self.snapshot = RecordPage::default();
+                    self.clear_selection();
+                }
+                self.status = LoadStatus::Failed(error);
+            }
         }
     }
 

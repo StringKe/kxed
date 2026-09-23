@@ -149,7 +149,7 @@ impl RecordPage {
     }
 }
 
-/// 取数失败。表格保留上一页记录并显示错误，不清空，因为清空会让用户以为数据没了。
+/// 永久失败可能表示权限撤销，表格据此清除快照，临时失败则保留快照供重试。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordError {
     message: String,
