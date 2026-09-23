@@ -1,4 +1,4 @@
-use super::*;
+use crate::handle::*;
 
 /// Departing 只是一次 socket 写，给它一个与 shutdown deadline 无关的小预算：
 /// 写不出去说明链路已经堵死，对端反正也只能靠 membership 判死。
@@ -73,7 +73,7 @@ impl FabricHandle {
     }
 
     /// 离开视图的成员不再是任何清理帧的目标，记录跟着 membership 一起收走。
-    pub(super) fn retain_departed_peers(&self, members: &MembershipProjection) {
+    pub(in crate::handle) fn retain_departed_peers(&self, members: &MembershipProjection) {
         self.inner
             .departed_peers
             .lock()
@@ -95,7 +95,7 @@ impl FabricHandle {
     }
 }
 
-pub(super) fn session_departure_hook(inner: &Arc<Inner>) -> SessionDepartureHook {
+pub(in crate::handle) fn session_departure_hook(inner: &Arc<Inner>) -> SessionDepartureHook {
     let inner = Arc::downgrade(inner);
     Arc::new(move |peer, generation| {
         if let Some(inner) = inner.upgrade() {

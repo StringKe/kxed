@@ -1,7 +1,7 @@
-use super::*;
+use crate::handle::*;
 
 impl FabricHandle {
-    pub(super) async fn ask_inner(
+    pub(in crate::handle) async fn ask_inner(
         &self,
         dest: Dest,
         kind: u16,
@@ -14,7 +14,7 @@ impl FabricHandle {
         )
     }
 
-    pub(super) async fn ask_parts_inner(
+    pub(in crate::handle) async fn ask_parts_inner(
         &self,
         dest: Dest,
         kind: u16,
@@ -114,7 +114,7 @@ impl FabricHandle {
         receiver.await.unwrap_or(Err(AskErr::Closed))
     }
 
-    pub(super) fn with_eligible<R>(
+    pub(in crate::handle) fn with_eligible<R>(
         &self,
         required: NodeCapabilities,
         select: impl FnOnce(&[NodeId]) -> R,
@@ -139,7 +139,7 @@ impl FabricHandle {
         }
     }
 
-    pub(super) fn eligible_nodes(&self, required: NodeCapabilities) -> Vec<NodeId> {
+    pub(in crate::handle) fn eligible_nodes(&self, required: NodeCapabilities) -> Vec<NodeId> {
         self.with_eligible(required, <[NodeId]>::to_vec)
     }
 }

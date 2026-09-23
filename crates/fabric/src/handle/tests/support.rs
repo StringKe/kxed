@@ -1,12 +1,9 @@
-#[test]
-fn busy_ratio_warning_uses_a_strict_ten_percent_threshold() {
-    assert!(!busy_ratio_exceeds_threshold(0, 0));
-    assert!(!busy_ratio_exceeds_threshold(90, 10));
-    assert!(busy_ratio_exceeds_threshold(89, 11));
-    assert!(busy_ratio_exceeds_threshold(u64::MAX, u64::MAX));
-}
+use super::*;
 
-async fn connect_direct(left: &FabricHandle, right: &FabricHandle) -> std::io::Result<()> {
+pub(super) async fn connect_direct(
+    left: &FabricHandle,
+    right: &FabricHandle,
+) -> std::io::Result<()> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let right_inner = right.inner.clone();
@@ -61,7 +58,7 @@ async fn connect_direct(left: &FabricHandle, right: &FabricHandle) -> std::io::R
     Ok(())
 }
 
-async fn local_with_capabilities(
+pub(super) async fn local_with_capabilities(
     capabilities: NodeCapabilities,
     handler: Arc<dyn MailboxHandler>,
 ) -> FabricHandle {
@@ -72,7 +69,7 @@ async fn local_with_capabilities(
         .expect("capability fabric")
 }
 
-fn live_peer(id: u128, generation: u64, capabilities: NodeCapabilities) -> LivePeer {
+pub(super) fn live_peer(id: u128, generation: u64, capabilities: NodeCapabilities) -> LivePeer {
     LivePeer {
         id: NodeId(id),
         generation,
@@ -88,7 +85,7 @@ fn live_peer(id: u128, generation: u64, capabilities: NodeCapabilities) -> LiveP
     }
 }
 
-fn update_test_members(handle: &FabricHandle, peers: &[LivePeer]) {
+pub(super) fn update_test_members(handle: &FabricHandle, peers: &[LivePeer]) {
     update_members(
         handle,
         &LivePeerSnapshot {
@@ -97,4 +94,58 @@ fn update_test_members(handle: &FabricHandle, peers: &[LivePeer]) {
             auth_rejects: 0,
         },
     );
+}
+
+pub(super) fn controlled_config(node: u128, cluster: &str) -> FabricConfig {
+    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+    config.node_id = NodeId(node);
+    config.generation = 1;
+    config.cluster_id = cluster.to_string();
+    config
+}
+
+pub(super) async fn boot_controlled_pair(cluster: &str) -> (FabricHandle, FabricHandle) {
+    let larger = FabricHandle::boot(controlled_config(200, cluster), CountingHandler::new())
+        .await
+        .unwrap();
+    let mut smaller_config = controlled_config(100, cluster);
+    smaller_config.seeds = vec![larger.gossip_advertise().unwrap().to_string()];
+    smaller_config.placement_quorum = 2;
+    let smaller = FabricHandle::boot(smaller_config, CountingHandler::new())
+        .await
+        .unwrap();
+    wait_for_pair(&smaller, &larger).await;
+    (smaller, larger)
+}
+
+pub(super) async fn wait_for_pair(smaller: &FabricHandle, larger: &FabricHandle) {
+    let expected = vec![smaller.local_id(), larger.local_id()];
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            if smaller.live_nodes() == expected
+                && larger.live_nodes() == expected
+                && smaller.session_count() == 1
+                && larger.session_count() == 1
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("controlled Fabric pair did not converge");
+}
+
+pub(super) fn current_session(handle: &FabricHandle, peer: NodeId) -> Option<Arc<Session>> {
+    handle.inner.sessions.lock().get(&peer).cloned()
+}
+
+pub(super) async fn wait_for_tells(handler: &CountingHandler, expected: u64) {
+    tokio::time::timeout(Duration::from_secs(1), async {
+        while handler.tells.load(Ordering::Relaxed) < expected {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("remote User delivery");
 }

@@ -1,4 +1,6 @@
-fn small() -> Bytes {
+use super::*;
+
+pub(super) fn small() -> Bytes {
     Bytes::from_static(&[0u8; 64])
 }
 
@@ -10,13 +12,13 @@ impl Drop for DropFlag {
     }
 }
 
-struct PendingHandler {
+pub(super) struct PendingHandler {
     started: Arc<tokio::sync::Notify>,
     dropped: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl PendingHandler {
-    fn new() -> (
+    pub(super) fn new() -> (
         Arc<Self>,
         Arc<tokio::sync::Notify>,
         Arc<std::sync::atomic::AtomicBool>,

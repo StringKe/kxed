@@ -1,3 +1,5 @@
+use super::*;
+
 struct CaptureDest {
     got: std::sync::Mutex<Vec<Envelope>>,
 }

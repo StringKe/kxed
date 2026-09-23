@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn inbound_desync_drop_is_counted() {
     let (a, b) = tcp_pair(CountingHandler::new(), CountingHandler::new())
@@ -274,5 +276,3 @@ async fn over_capacity_degrades_placement_without_closing_admission() {
     assert_eq!(handle.metrics().over_capacity.load(Ordering::Relaxed), 0);
     handle.shutdown().await;
 }
-
-include!("inbound_overflow.rs");

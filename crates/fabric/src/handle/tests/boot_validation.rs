@@ -1,3 +1,5 @@
+use super::*;
+
 /// direct 构造的 `FabricConfig` 绕过 config source 的全部 fail-closed 判据。
 /// 断言的是 `boot` 的返回结果，不是源码里存在某个函数。
 async fn boot_result(config: FabricConfig) -> Result<FabricHandle, ConfigError> {
@@ -48,7 +50,9 @@ async fn boot_refuses_detector_values_outside_the_supported_range() {
     config.detector.gossip_interval = Duration::from_millis(10);
     let error = boot_result(config).await.err().expect("必须拒绝启动");
     assert!(
-        error.to_string().contains("fabric.detector.gossip_interval"),
+        error
+            .to_string()
+            .contains("fabric.detector.gossip_interval"),
         "{error}"
     );
 }

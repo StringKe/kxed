@@ -1,3 +1,5 @@
+use super::*;
+
 struct SlowEcho;
 
 impl MailboxHandler for SlowEcho {

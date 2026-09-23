@@ -31,7 +31,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | 边界 | 固定预算 | 合同或实现来源 |
 |---|---:|---|
 | Fabric payload | 64KiB | `crates/fabric/src/types/mod.rs` |
-| 本机 Fabric mailbox | 4096 条，payload 合计 16MiB | `crates/fabric/src/handle/bootstrap.rs`、`crates/fabric/src/types/mod.rs` |
+| 本机 Fabric mailbox | 4096 条，payload 合计 16MiB | `crates/fabric/src/handle/lifecycle/mod.rs`、`crates/fabric/src/types/mod.rs` |
 | 每 session 应用 inbound/outbound | 各 256 条，应用 frame 各 8MiB | `crates/fabric/src/types/mod.rs` |
 | 每 peer 初始信用 | 256 条 | `crates/fabric/src/types/mod.rs` |
 | ask 和 ack 等待槽 | 各 1024 | `crates/fabric/src/types/mod.rs` |

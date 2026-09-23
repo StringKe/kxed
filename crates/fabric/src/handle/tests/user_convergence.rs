@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn empty_presence_uses_each_live_peer_once_during_convergence() {
     let owner_handler = CountingHandler::new();
@@ -237,14 +239,4 @@ async fn convergence_fallback_is_observable() {
     );
     source.shutdown().await;
     owner.shutdown().await;
-}
-
-async fn wait_for_tells(handler: &CountingHandler, expected: u64) {
-    tokio::time::timeout(Duration::from_secs(1), async {
-        while handler.tells.load(Ordering::Relaxed) < expected {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("remote User delivery");
 }

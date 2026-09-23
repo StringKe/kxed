@@ -1,3 +1,5 @@
+use super::*;
+
 struct DropOldest;
 
 impl MailboxHandler for DropOldest {

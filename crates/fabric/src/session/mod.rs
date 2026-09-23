@@ -183,7 +183,6 @@ mod route;
 mod shutdown;
 mod task;
 mod write;
-mod write_vectored;
 
 pub use hello::exchange_hello;
 pub use presence::{PresenceEntry, PresenceTable};
@@ -192,8 +191,7 @@ use ask::{drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_i
 use credit::{CreditLease, CreditReturn};
 use read::{reader, RemoteInbound};
 use remote_cancel::{RemoteAskGuard, RemoteAskRegistration, RemoteAskRegistry};
-use write::{writer, FrameSet};
-use write_vectored::write_frame_set_all;
+use write::writer;
 
 #[cfg(test)]
 use hello::{decode_hello, encode_hello};
@@ -203,10 +201,4 @@ use read::read_frame;
 use write::{drain_cancels, write_vectored_all, WriteBatch};
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::pin::Pin;
-    use std::task::{Context, Poll};
-
-    include!("tests.rs");
-}
+mod tests;

@@ -1,11 +1,11 @@
-use super::*;
+use crate::handle::*;
 
 impl FabricHandle {
-    pub(super) fn next_id(&self) -> u128 {
+    pub(in crate::handle) fn next_id(&self) -> u128 {
         self.inner.next_id.fetch_add(1, Ordering::Relaxed) as u128
     }
 
-    pub(super) fn envelope_too_large(&self, envelope: &Envelope) -> bool {
+    pub(in crate::handle) fn envelope_too_large(&self, envelope: &Envelope) -> bool {
         let local = matches!(&envelope.dest, Dest::Local)
             || matches!(&envelope.dest, Dest::Node(node) if *node == self.inner.local_id);
         if local {
@@ -15,7 +15,7 @@ impl FabricHandle {
         }
     }
 
-    pub(super) fn local_tell(&self, mut envelope: Envelope) -> Result<(), Reject> {
+    pub(in crate::handle) fn local_tell(&self, mut envelope: Envelope) -> Result<(), Reject> {
         envelope.source = Some(self.inner.local_id);
         envelope.source_generation = Some(self.inner.generation);
         envelope.route_applied = false;
@@ -23,7 +23,10 @@ impl FabricHandle {
         self.local_tell_parts(parts)
     }
 
-    pub(super) fn local_tell_parts(&self, mut parts: EnvelopeParts) -> Result<(), Reject> {
+    pub(in crate::handle) fn local_tell_parts(
+        &self,
+        mut parts: EnvelopeParts,
+    ) -> Result<(), Reject> {
         if !capabilities_allow_kind(self.inner.capabilities, parts.kind)
             || !kind_is_accepted(self.is_accepting(), self.task_admission_gates(), parts.kind)
         {
@@ -61,7 +64,11 @@ impl FabricHandle {
         self.record_tell_result(&dest, result)
     }
 
-    pub(super) fn remote_tell(&self, peer: NodeId, envelope: Envelope) -> Result<(), Reject> {
+    pub(in crate::handle) fn remote_tell(
+        &self,
+        peer: NodeId,
+        envelope: Envelope,
+    ) -> Result<(), Reject> {
         let dest = envelope.dest.clone();
         let result = self.remote_enqueue(peer, envelope);
         self.record_tell_result(&dest, result)
@@ -72,7 +79,7 @@ impl FabricHandle {
         self.remote_enqueue_parts(peer, parts)
     }
 
-    pub(super) fn remote_enqueue_parts(
+    pub(in crate::handle) fn remote_enqueue_parts(
         &self,
         peer: NodeId,
         parts: EnvelopeParts,
@@ -83,7 +90,7 @@ impl FabricHandle {
         permit.enqueue(encode_wire(Frame::Tell(parts)))
     }
 
-    pub(super) fn remote_session_for_kind(
+    pub(in crate::handle) fn remote_session_for_kind(
         &self,
         peer: NodeId,
         kind: u16,
@@ -98,7 +105,11 @@ impl FabricHandle {
         validate_session_for_kind(session, kind)
     }
 
-    pub(super) fn remote_sessions_for_kind(&self, peers: &[NodeId], kind: u16) -> SessionTargets {
+    pub(in crate::handle) fn remote_sessions_for_kind(
+        &self,
+        peers: &[NodeId],
+        kind: u16,
+    ) -> SessionTargets {
         let sessions = self.inner.sessions.lock();
         let mut targets = SessionTargets::new();
         for &peer in peers {
@@ -112,7 +123,7 @@ impl FabricHandle {
         targets
     }
 
-    pub(super) fn live_delivery_peers(&self, kind: u16) -> NodeTargets {
+    pub(in crate::handle) fn live_delivery_peers(&self, kind: u16) -> NodeTargets {
         let mut peers = NodeTargets::new();
         let has_membership = self.inner.membership.lock().is_some();
         let members = self.inner.members.load();
@@ -143,7 +154,11 @@ impl FabricHandle {
 
     /// 部分 peer Busy 只记 metric 并返回 Ok：整体 Err 会让调用方按失败重发，
     /// 对已经接纳的本机与其余 peer 造成重复投递。全部失败才是 Busy。
-    pub(super) fn tell_topic(&self, topic: TopicId, envelope: Envelope) -> Result<(), Reject> {
+    pub(in crate::handle) fn tell_topic(
+        &self,
+        topic: TopicId,
+        envelope: Envelope,
+    ) -> Result<(), Reject> {
         let peers = self.topic_peers(envelope.kind);
         let mut failed = 0usize;
         let mut delivered = 0usize;
@@ -183,7 +198,7 @@ impl FabricHandle {
         self.record_tell_result(&Dest::Topic(topic), result)
     }
 
-    pub(super) async fn tell_topic_acked(
+    pub(in crate::handle) async fn tell_topic_acked(
         &self,
         topic: TopicId,
         envelope: Envelope,
@@ -265,7 +280,7 @@ impl FabricHandle {
         Ok(())
     }
 
-    pub(super) fn record_tell_result(
+    pub(in crate::handle) fn record_tell_result(
         &self,
         dest: &Dest,
         result: Result<(), Reject>,
@@ -303,7 +318,7 @@ fn validate_session_for_kind(session: Arc<Session>, kind: u16) -> Result<Arc<Ses
 }
 
 impl FabricHandle {
-    pub(super) async fn remote_tell_acked(
+    pub(in crate::handle) async fn remote_tell_acked(
         &self,
         peer: NodeId,
         envelope: Envelope,

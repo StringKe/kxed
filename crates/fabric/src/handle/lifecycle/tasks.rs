@@ -1,6 +1,6 @@
-use super::*;
+use crate::handle::*;
 
-pub(super) fn register_task<F>(
+pub(in crate::handle) fn register_task<F>(
     inner: &Arc<Inner>,
     kind: TaskKind,
     name: &'static str,
@@ -48,7 +48,7 @@ where
     true
 }
 
-pub(super) fn register_required_task<F>(
+pub(in crate::handle) fn register_required_task<F>(
     inner: &Arc<Inner>,
     name: &'static str,
     future: F,
@@ -75,7 +75,7 @@ fn record_task_failure(inner: &Inner, message: String) {
     }
 }
 
-pub(super) fn session_failure_hook(inner: &Arc<Inner>) -> SessionFailureHook {
+pub(in crate::handle) fn session_failure_hook(inner: &Arc<Inner>) -> SessionFailureHook {
     let inner = Arc::downgrade(inner);
     Arc::new(move |message| {
         if let Some(inner) = inner.upgrade() {
@@ -92,7 +92,7 @@ fn truncate_task_failure(mut message: String) -> String {
     message
 }
 
-pub(super) fn retire_session(inner: &Arc<Inner>, session: Arc<Session>) {
+pub(in crate::handle) fn retire_session(inner: &Arc<Inner>, session: Arc<Session>) {
     session.close();
     {
         let mut retired = inner.retired_sessions.lock();
@@ -129,7 +129,7 @@ pub(super) fn retire_session(inner: &Arc<Inner>, session: Arc<Session>) {
     }
 }
 
-pub(super) async fn drain_tasks(inner: &Arc<Inner>) {
+pub(in crate::handle) async fn drain_tasks(inner: &Arc<Inner>) {
     loop {
         let tasks = std::mem::take(&mut *inner.tasks.lock());
         if tasks.is_empty() {
@@ -148,14 +148,17 @@ pub(super) async fn drain_tasks(inner: &Arc<Inner>) {
     }
 }
 
-pub(super) fn reserve_gossip_addr(addr: SocketAddr) -> Result<SocketAddr, ConfigError> {
+pub(in crate::handle) fn reserve_gossip_addr(addr: SocketAddr) -> Result<SocketAddr, ConfigError> {
     let socket = std::net::UdpSocket::bind(addr)?;
     let actual = socket.local_addr()?;
     drop(socket);
     Ok(actual)
 }
 
-pub(super) fn advertised_with_actual_port(advertise: SocketAddr, actual: SocketAddr) -> SocketAddr {
+pub(in crate::handle) fn advertised_with_actual_port(
+    advertise: SocketAddr,
+    actual: SocketAddr,
+) -> SocketAddr {
     if advertise.port() == 0 {
         SocketAddr::new(advertise.ip(), actual.port())
     } else {
@@ -163,7 +166,10 @@ pub(super) fn advertised_with_actual_port(advertise: SocketAddr, actual: SocketA
     }
 }
 
-pub(super) async fn local_worker(handle: FabricHandle, receiver: Receiver<Budgeted<LocalMsg>>) {
+pub(in crate::handle) async fn local_worker(
+    handle: FabricHandle,
+    receiver: Receiver<Budgeted<LocalMsg>>,
+) {
     let mut ask_futures = FuturesUnordered::new();
     let mut input_open = true;
     loop {
@@ -240,7 +246,7 @@ async fn execute_local_ask(
     drop((permit, lease));
 }
 
-pub(super) async fn deadline_wheel(handle: FabricHandle) {
+pub(in crate::handle) async fn deadline_wheel(handle: FabricHandle) {
     let mut interval = tokio::time::interval(Duration::from_millis(10));
     loop {
         tokio::select! {
@@ -253,7 +259,7 @@ pub(super) async fn deadline_wheel(handle: FabricHandle) {
     }
 }
 
-pub(super) async fn busy_ratio_monitor(handle: FabricHandle) {
+pub(in crate::handle) async fn busy_ratio_monitor(handle: FabricHandle) {
     let first_sample = tokio::time::Instant::now() + Duration::from_secs(60);
     let mut samples = tokio::time::interval_at(first_sample, Duration::from_secs(60));
     samples.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -283,12 +289,12 @@ pub(super) async fn busy_ratio_monitor(handle: FabricHandle) {
     }
 }
 
-pub(super) fn busy_ratio_exceeds_threshold(ok: u64, busy: u64) -> bool {
+pub(in crate::handle) fn busy_ratio_exceeds_threshold(ok: u64, busy: u64) -> bool {
     let attempts = ok.saturating_add(busy);
     attempts > 0 && (busy as u128) * 10 > attempts as u128
 }
 
-pub(super) fn local_hello(inner: &Inner) -> PeerHello {
+pub(in crate::handle) fn local_hello(inner: &Inner) -> PeerHello {
     PeerHello {
         node: inner.local_id,
         generation: inner.generation,

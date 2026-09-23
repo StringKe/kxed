@@ -1,3 +1,5 @@
+use super::*;
+
 async fn hosting_handle_with_quorum(quorum: u16) -> FabricHandle {
     let mut config = FabricConfig::with_ephemeral_ports().expect("quorum config");
     config.capabilities = NodeCapabilities::TASK_EXECUTION | NodeCapabilities::PUBLIC_CONNECTIONS;
@@ -204,7 +206,10 @@ async fn quorum_below_half_of_the_live_nodes_is_reported() {
 
     handle.reset_peak_live_nodes();
     update_test_members(&handle, &[]);
-    assert!(!handle.placement_quorum_undersized(), "缩容后显式复位才回落");
+    assert!(
+        !handle.placement_quorum_undersized(),
+        "缩容后显式复位才回落"
+    );
 }
 
 #[tokio::test]

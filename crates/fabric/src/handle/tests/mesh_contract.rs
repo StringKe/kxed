@@ -1,46 +1,4 @@
-fn controlled_config(node: u128, cluster: &str) -> FabricConfig {
-    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
-    config.node_id = NodeId(node);
-    config.generation = 1;
-    config.cluster_id = cluster.to_string();
-    config
-}
-
-async fn boot_controlled_pair(cluster: &str) -> (FabricHandle, FabricHandle) {
-    let larger = FabricHandle::boot(controlled_config(200, cluster), CountingHandler::new())
-        .await
-        .unwrap();
-    let mut smaller_config = controlled_config(100, cluster);
-    smaller_config.seeds = vec![larger.gossip_advertise().unwrap().to_string()];
-    smaller_config.placement_quorum = 2;
-    let smaller = FabricHandle::boot(smaller_config, CountingHandler::new())
-        .await
-        .unwrap();
-    wait_for_pair(&smaller, &larger).await;
-    (smaller, larger)
-}
-
-async fn wait_for_pair(smaller: &FabricHandle, larger: &FabricHandle) {
-    let expected = vec![smaller.local_id(), larger.local_id()];
-    tokio::time::timeout(Duration::from_secs(8), async {
-        loop {
-            if smaller.live_nodes() == expected
-                && larger.live_nodes() == expected
-                && smaller.session_count() == 1
-                && larger.session_count() == 1
-            {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("controlled Fabric pair did not converge");
-}
-
-fn current_session(handle: &FabricHandle, peer: NodeId) -> Option<Arc<Session>> {
-    handle.inner.sessions.lock().get(&peer).cloned()
-}
+use super::*;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn smaller_node_dials_and_larger_node_only_accepts_one_session() {
@@ -151,13 +109,19 @@ async fn a_silent_session_is_reaped_so_mesh_can_redial() {
     sender.reap_silent_sessions();
     assert!(session.is_closed(), "长时间沉默的 session 必须被拆掉");
     assert_eq!(
-        sender.metrics().silent_session_reaped.load(Ordering::Relaxed),
+        sender
+            .metrics()
+            .silent_session_reaped
+            .load(Ordering::Relaxed),
         1
     );
 
     sender.reap_silent_sessions();
     assert_eq!(
-        sender.metrics().silent_session_reaped.load(Ordering::Relaxed),
+        sender
+            .metrics()
+            .silent_session_reaped
+            .load(Ordering::Relaxed),
         1,
         "记录已随拆连接摘除，不得每 tick 重复判死"
     );

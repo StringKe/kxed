@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn known_user_route_sends_only_to_the_canonical_owner() {
     let handler_b = CountingHandler::new();

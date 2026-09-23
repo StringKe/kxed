@@ -167,10 +167,17 @@ crates/fabric/src/
   ask_table/               ask/ack slot、reply channel 与 deadline 跟踪
   codec/                   envelope frame encode/decode 与 validation
   config/                  FabricConfig section、gossip seed 与 validation
-  handle/                  FabricHandle owner：bootstrap、accept、direct/mesh 路由、delivery 与 shutdown
+  handle/                  FabricHandle owner 与共享状态
+    delivery/              tell、ask 与 node/user/topic 投递
+    lifecycle/             bootstrap、后台 task 归属与 shutdown
+    mesh/                  accept、seed 解析、session 安装与 membership 投影刷新
+    placement/             owner 候选视图、quorum 状态与探测
+    tests/                 handle 行为测试与共享连接夹具
   membership/              chitchat gossip live view 与 capability snapshot
   placement/               HRW 与 Pinned 候选集、placement 视图摘要、quorum 判定
-  session/                 peer session：hello、credit、read/write、ask、route、presence、remote cancel、shutdown
+  session/                 peer session：hello、credit、read、ask、route、presence、remote cancel、shutdown
+    write/                 帧批次、优先级与 vectored write
+    tests/                 握手、读写、取消、信用、Presence 与退出测试
   tests/                   真实 gossip、session 与 quorum 行为集成测试
   auth.rs                  PSK 派生、握手 transcript MAC 与 gossip kv MAC
   budget.rs                进程级 wire byte budget

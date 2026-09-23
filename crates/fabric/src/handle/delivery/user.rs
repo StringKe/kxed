@@ -1,4 +1,4 @@
-use super::*;
+use crate::handle::*;
 
 struct UserRoutes {
     convergence: bool,
@@ -44,7 +44,7 @@ impl FabricHandle {
         hook(uid, envelope.kind, envelope.corr, envelope.payload.clone())
     }
 
-    pub(super) fn tell_user(&self, uid: Uid, envelope: Envelope) -> Result<(), Reject> {
+    pub(in crate::handle) fn tell_user(&self, uid: Uid, envelope: Envelope) -> Result<(), Reject> {
         let routes = self.user_routes(&uid, envelope.kind);
         let mut deliveries = RejectSummary::default();
         if routes.local {
@@ -76,7 +76,7 @@ impl FabricHandle {
         self.record_tell_result(&Dest::User(uid), result)
     }
 
-    pub(super) async fn tell_user_acked(
+    pub(in crate::handle) async fn tell_user_acked(
         &self,
         uid: Uid,
         envelope: Envelope,

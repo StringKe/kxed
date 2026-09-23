@@ -1,3 +1,5 @@
+pub(super) mod probe;
+
 use super::*;
 use crate::placement::{projection_digest, MemberFacts};
 

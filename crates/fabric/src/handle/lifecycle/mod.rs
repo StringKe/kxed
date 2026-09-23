@@ -1,3 +1,6 @@
+pub(super) mod shutdown;
+pub(super) mod tasks;
+
 use super::*;
 
 pub(super) async fn boot_inner(

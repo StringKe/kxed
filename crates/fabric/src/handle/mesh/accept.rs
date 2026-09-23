@@ -1,6 +1,6 @@
-use super::*;
+use crate::handle::*;
 
-pub(super) async fn accept_loop(handle: FabricHandle, listener: TcpListener) {
+pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpListener) {
     loop {
         let accepted = tokio::select! {
             accepted = listener.accept() => accepted,

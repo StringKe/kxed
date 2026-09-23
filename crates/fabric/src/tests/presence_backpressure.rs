@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test]
 async fn presence_count_is_global_routing_state() {
     let h = FabricHandle::local_only(CountingHandler::new()).await;

@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test]
 async fn local_tell_and_busy() {
     let h = FabricHandle::local_only(CountingHandler::new()).await;

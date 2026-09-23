@@ -1,3 +1,5 @@
+use super::*;
+
 struct OverflowHandler {
     barrier_started: AtomicBool,
     barrier_done: AtomicBool,

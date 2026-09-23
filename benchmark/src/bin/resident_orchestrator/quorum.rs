@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 /// 已激活实体因为租约过期才失败。
 const COLD: &str = "room-cold";
 
-/// 探针 TTL 3s（`crates/fabric/src/handle/placement_probe.rs` 的
+/// 探针 TTL 3s（`crates/fabric/src/handle/placement/probe.rs` 的
 /// `PLACEMENT_PROBE_TTL`）之后对端才算失联，留一倍余量给一次 gossip 抖动。
 const DEGRADE_WINDOW: Duration = Duration::from_secs(8);
 

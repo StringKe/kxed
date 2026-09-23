@@ -1,3 +1,5 @@
+use super::*;
+
 /// 把这条 session 的出站信用取到扇出地板，之后任何扇出类 kind 都拿不到 permit。
 /// permit 必须一直被持有：drop 会把信用还回去。
 fn starve_fanout_credit(session: &Session) -> Vec<crate::session::AppPermit<'_>> {
@@ -55,7 +57,10 @@ async fn topic_fanout_is_ok_while_any_peer_accepts_and_busy_only_when_none_do() 
         Err(Reject::Busy),
         "一个 peer 都没接纳时必须报 Busy"
     );
-    assert_eq!(source.metrics().topic_partial_busy.load(Ordering::Relaxed), 2);
+    assert_eq!(
+        source.metrics().topic_partial_busy.load(Ordering::Relaxed),
+        2
+    );
 
     drop((starved_permits, accepting_permits));
     source.shutdown().await;

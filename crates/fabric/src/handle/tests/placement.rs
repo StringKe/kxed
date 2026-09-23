@@ -1,3 +1,5 @@
+use super::*;
+
 use crate::placement;
 
 async fn placement_capable_handle() -> FabricHandle {
@@ -17,7 +19,10 @@ async fn resident_hosts_includes_local_when_hosting_and_capable() {
     let handle = placement_capable_handle().await;
     handle.set_resident_hosting(true);
     let hosts = handle.resident_hosts();
-    assert_eq!(hosts.as_slice(), &[(handle.local_id(), handle.local_generation())]);
+    assert_eq!(
+        hosts.as_slice(),
+        &[(handle.local_id(), handle.local_generation())]
+    );
     assert!(!hosts.degraded());
 }
 

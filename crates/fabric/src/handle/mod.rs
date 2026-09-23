@@ -236,79 +236,51 @@ fn session_accepting(inner: &Arc<Inner>) -> Arc<dyn Fn(u16) -> bool + Send + Syn
     })
 }
 
-mod accept;
-mod ask_delivery;
-mod bootstrap;
+mod delivery;
 mod direct;
 mod kind_policy;
+mod lifecycle;
 mod membership_projection;
 mod mesh;
-mod node_delivery;
-mod placement_api;
-mod placement_probe;
-mod public_api;
+mod placement;
 mod results;
 mod routing;
-mod seed;
-mod shutdown;
 mod status;
-mod tasks;
-mod user_delivery;
 
 pub use direct::{tcp_pair, CountingHandler, EchoHandler};
-pub use placement_api::{DegradedReason, PlacementAgreement, ResidentHosts};
-pub use placement_probe::{PLACEMENT_PROBE_INTERVAL, PLACEMENT_PROBE_TTL};
+pub use placement::probe::{PLACEMENT_PROBE_INTERVAL, PLACEMENT_PROBE_TTL};
+pub use placement::{DegradedReason, PlacementAgreement, ResidentHosts};
 
-use accept::accept_loop;
-use bootstrap::boot_inner;
 use kind_policy::{capabilities_allow_kind, kind_is_accepted, required_capability};
-use membership_projection::{allowed_peers, peer_is_current_and_allowed, MembershipProjection};
-use mesh::{gossip_ticks, install_session, mesh_loop};
-use placement_probe::{PlacementProbeHandler, PlacementProbes};
-use results::{
-    emergency_stop_inner, AckSummary, NodeTargets, RejectSummary, SessionTarget, SessionTargets,
-};
-use routing::{best_remote_task, session_close_hook, TaskRouteCache};
-use seed::{seed_refresh_loop, system_seed_lookup};
-use shutdown::session_departure_hook;
-use tasks::{
+use lifecycle::boot_inner;
+use lifecycle::shutdown::session_departure_hook;
+use lifecycle::tasks::{
     advertised_with_actual_port, busy_ratio_monitor, deadline_wheel, drain_tasks, local_hello,
     local_worker, register_required_task, register_task, reserve_gossip_addr, retire_session,
     session_failure_hook,
 };
+use membership_projection::{allowed_peers, peer_is_current_and_allowed, MembershipProjection};
+use mesh::accept::accept_loop;
+use mesh::seed::{seed_refresh_loop, system_seed_lookup};
+use mesh::{gossip_ticks, install_session, mesh_loop};
+use placement::probe::{PlacementProbeHandler, PlacementProbes};
+use results::{
+    emergency_stop_inner, AckSummary, NodeTargets, RejectSummary, SessionTarget, SessionTargets,
+};
+use routing::{best_remote_task, session_close_hook, TaskRouteCache};
 
-#[cfg(test)]
-use bootstrap::boot_inner_with_seed_lookup;
 #[cfg(test)]
 use direct::{install_direct_session, wait_credit};
 #[cfg(test)]
+use lifecycle::boot_inner_with_seed_lookup;
+#[cfg(test)]
+use lifecycle::tasks::busy_ratio_exceeds_threshold;
+#[cfg(test)]
 use mesh::{dial_peer, next_gossip_peer, update_members};
 #[cfg(test)]
-use placement_api::QUORUM_UNDERSIZED_GRACE;
+use placement::probe::PLACEMENT_PROBE_SILENCE;
 #[cfg(test)]
-use placement_probe::PLACEMENT_PROBE_SILENCE;
-#[cfg(test)]
-use tasks::busy_ratio_exceeds_threshold;
+use placement::QUORUM_UNDERSIZED_GRACE;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    include!("tests/support.rs");
-    include!("tests/boot_validation.rs");
-    include!("tests/lifecycle.rs");
-    include!("tests/membership.rs");
-    include!("tests/mesh_contract.rs");
-    include!("tests/departure.rs");
-    include!("tests/user_routing.rs");
-    include!("tests/topic_fanout.rs");
-    include!("tests/user_convergence.rs");
-    include!("tests/network.rs");
-    include!("tests/ask_cancel.rs");
-    include!("tests/task_transport.rs");
-    include!("tests/placement.rs");
-    include!("tests/quorum.rs");
-    include!("tests/interrupted.rs");
-    include!("tests/settlement.rs");
-    include!("tests/psk_cluster.rs");
-}
+mod tests;

@@ -1,13 +1,13 @@
-use super::*;
+use crate::handle::*;
 
-pub(super) async fn system_seed_lookup(seed: String) -> Vec<SocketAddr> {
+pub(in crate::handle) async fn system_seed_lookup(seed: String) -> Vec<SocketAddr> {
     tokio::net::lookup_host(seed)
         .await
         .map(Iterator::collect)
         .unwrap_or_default()
 }
 
-pub(super) async fn seed_refresh_loop<Lookup, LookupFuture>(
+pub(in crate::handle) async fn seed_refresh_loop<Lookup, LookupFuture>(
     handle: FabricHandle,
     membership: Arc<Membership>,
     seeds: Vec<String>,

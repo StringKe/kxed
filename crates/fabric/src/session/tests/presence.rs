@@ -1,0 +1,97 @@
+use super::*;
+
+#[test]
+fn presence_is_single_owner_lww_and_rejects_an_old_owner_evict() {
+    let table = PresenceTable::new();
+    let shared = crate::types::Uid(Bytes::from_static(b"shared"));
+    let only_dead = crate::types::Uid(Bytes::from_static(b"only-dead"));
+    table.put(shared.clone(), NodeId(1), 10).unwrap();
+    table.put(shared.clone(), NodeId(2), 11).unwrap();
+    table.put(only_dead.clone(), NodeId(1), 30).unwrap();
+
+    assert!(!table.evict(&shared, NodeId(1), u64::MAX));
+    assert_eq!(
+        table.owners(&shared),
+        vec![PresenceEntry {
+            node: NodeId(2),
+            seq: 11,
+        }]
+    );
+
+    table.put(shared.clone(), NodeId(7), 20).unwrap();
+    table.put(shared.clone(), NodeId(3), 20).unwrap();
+    table.put(shared.clone(), NodeId(9), 20).unwrap();
+    assert_eq!(table.get(&shared).unwrap().node, NodeId(3));
+
+    table.evict_node(NodeId(1));
+    assert_eq!(table.get(&shared).unwrap().node, NodeId(3));
+    assert!(table.owners(&only_dead).is_empty());
+    assert_eq!(table.len(), 1);
+}
+
+#[test]
+fn authoritative_presence_sync_preserves_newer_and_other_owner_routes() {
+    let table = PresenceTable::new();
+    let owner = NodeId(1);
+    let kept = crate::types::Uid(Bytes::from_static(b"kept"));
+    let stale = crate::types::Uid(Bytes::from_static(b"stale"));
+    let newer = crate::types::Uid(Bytes::from_static(b"newer"));
+    let contested = crate::types::Uid(Bytes::from_static(b"contested"));
+    let other = crate::types::Uid(Bytes::from_static(b"other"));
+    table.put(kept.clone(), owner, 10).unwrap();
+    table.put(stale.clone(), owner, 11).unwrap();
+    table.put(newer.clone(), owner, 30).unwrap();
+    table.put(contested.clone(), NodeId(2), 30).unwrap();
+    table.put(other.clone(), NodeId(2), 12).unwrap();
+
+    table.sync_owner_entry(kept.clone(), owner, 10, 20).unwrap();
+    table
+        .sync_owner_entry(contested.clone(), owner, 19, 20)
+        .unwrap();
+    table.finish_owner_sync(owner, 20);
+
+    assert_eq!(table.get_owner(&kept, owner).unwrap().seq, 10);
+    assert!(table.get_owner(&stale, owner).is_none());
+    assert_eq!(table.get_owner(&newer, owner).unwrap().seq, 30);
+    assert_eq!(table.get(&contested).unwrap().node, NodeId(2));
+    assert_eq!(table.get(&other).unwrap().node, NodeId(2));
+    assert_eq!(table.owner_entries(owner).len(), 2);
+}
+
+/// stale sweep 必须在 entry 写锁内摘 owner 索引：先放锁会让并发 put 重建的
+/// entry 被摘掉，evict_node 之后这条路由永远指向死节点。
+#[test]
+fn a_stale_sweep_never_orphans_a_concurrently_written_route() {
+    let table = Arc::new(PresenceTable::new());
+    let node = NodeId(7);
+    let writer = table.clone();
+    let sweeper = table.clone();
+    let uids: Vec<crate::types::Uid> = (0..64u8)
+        .map(|index| crate::types::Uid(Bytes::from(vec![index])))
+        .collect();
+    let written = uids.clone();
+    let write_thread = std::thread::spawn(move || {
+        for round in 1..=200u64 {
+            for uid in &written {
+                let _ = writer.put(uid.clone(), node, round);
+            }
+        }
+    });
+    for revision in 1..=200u64 {
+        sweeper.finish_owner_sync(node, revision);
+    }
+    write_thread.join().expect("presence writer thread");
+    let indexed: HashSet<crate::types::Uid> = table
+        .owner_entries(node)
+        .into_iter()
+        .map(|(uid, _)| uid)
+        .collect();
+    for uid in &uids {
+        if table.get(uid).is_some() {
+            assert!(
+                indexed.contains(uid),
+                "活路由必须留在 owner 索引里，否则 evict_node 漏掉它"
+            );
+        }
+    }
+}

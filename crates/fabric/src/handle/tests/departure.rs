@@ -1,3 +1,5 @@
+use super::*;
+
 async fn wait_until_departure(label: &str, condition: impl Fn() -> bool) {
     tokio::time::timeout(Duration::from_secs(10), async {
         while !condition() {

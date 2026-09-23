@@ -1,3 +1,7 @@
+mod vectored;
+
+use vectored::write_frame_set_all;
+
 use super::*;
 
 pub(super) struct WriteBatch {

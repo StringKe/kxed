@@ -1,3 +1,13 @@
+use super::*;
+
+#[test]
+fn busy_ratio_warning_uses_a_strict_ten_percent_threshold() {
+    assert!(!busy_ratio_exceeds_threshold(0, 0));
+    assert!(!busy_ratio_exceeds_threshold(90, 10));
+    assert!(busy_ratio_exceeds_threshold(89, 11));
+    assert!(busy_ratio_exceeds_threshold(u64::MAX, u64::MAX));
+}
+
 #[test]
 fn actual_port_preserves_advertised_ip() {
     let advertised = SocketAddr::new(std::net::IpAddr::from([10, 1, 2, 3]), 0);

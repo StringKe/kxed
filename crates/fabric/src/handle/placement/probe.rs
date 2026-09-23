@@ -2,7 +2,7 @@
 //! 落后进程能用陈旧副本凑满一个 quorum，领先进程同时用新副本凑满另一个，
 //! 两个「多数派」失去交集，各自在不同候选集上算 HRW，产生双 owner。
 
-use super::*;
+use crate::handle::*;
 
 /// 推送间隔是 mesh tick（100ms），TTL 留 30 次机会：正常抖动、一次 Busy 或一轮
 /// GC 都不会把稳定集群打成 degraded，连续 3 秒收不到才算这条 TCP 面失联。
@@ -13,11 +13,11 @@ pub const PLACEMENT_PROBE_TTL: Duration = Duration::from_secs(3);
 pub const PLACEMENT_PROBE_INTERVAL: Duration = mesh::MESH_TICK;
 /// 连续这么久收不到对端探针就判定这条 TCP 面已死。取值远大于 TTL：TTL 只让放置
 /// 面暂时 degraded，拆连接必须留足够余量给一次 GC、一段 Busy 和一次 gossip 抖动。
-pub(super) const PLACEMENT_PROBE_SILENCE: Duration = Duration::from_secs(15);
+pub(in crate::handle) const PLACEMENT_PROBE_SILENCE: Duration = Duration::from_secs(15);
 const PROBE_PAYLOAD_LEN: usize = 8;
 
 #[derive(Default)]
-pub(super) struct PlacementProbes {
+pub(in crate::handle) struct PlacementProbes {
     entries: Mutex<HashMap<NodeId, (u64, tokio::time::Instant)>>,
 }
 
@@ -28,7 +28,7 @@ impl PlacementProbes {
             .insert(node, (digest, tokio::time::Instant::now()));
     }
 
-    pub(super) fn agrees(&self, node: NodeId, view: u64) -> bool {
+    pub(in crate::handle) fn agrees(&self, node: NodeId, view: u64) -> bool {
         self.entries
             .lock()
             .get(&node)
@@ -36,7 +36,7 @@ impl PlacementProbes {
     }
 
     /// 只保留仍在 membership 投影里的对端，已离开的条目不会累积。
-    pub(super) fn retain_members(&self, members: &MembershipProjection) {
+    pub(in crate::handle) fn retain_members(&self, members: &MembershipProjection) {
         self.entries
             .lock()
             .retain(|node, _| members.contains_key(node));
@@ -61,7 +61,7 @@ impl PlacementProbes {
 impl FabricHandle {
     /// mesh loop 每 tick 调用：把本机指纹推给每条 session。失败不清除对端旧条目，
     /// 让它按 TTL 自然过期，一次 Busy 不至于立刻把放置面打成 degraded。
-    pub(super) fn publish_placement_view(&self, members: &MembershipProjection) {
+    pub(in crate::handle) fn publish_placement_view(&self, members: &MembershipProjection) {
         self.inner.placement_probes.retain_members(members);
         if members.is_empty() {
             return;
@@ -88,7 +88,7 @@ impl FabricHandle {
     /// 静默黑洞的 TCP 面不产生任何事件：UDP gossip 仍把对端算作 live，HRW 继续
     /// 把约 1/N 的实体判给一个再也送不到的进程。探针每 tick 一帧，长时间收不到
     /// 就主动拆掉这条 session，交给 mesh 下一个 tick 重新 dial。
-    pub(super) fn reap_silent_sessions(&self) {
+    pub(in crate::handle) fn reap_silent_sessions(&self) {
         for node in self.inner.placement_probes.take_silent() {
             let session = self.inner.sessions.lock().get(&node).cloned();
             let Some(session) = session.filter(|session| !session.is_closed()) else {
@@ -114,13 +114,16 @@ impl FabricHandle {
 
 /// 把 `KIND_PLACEMENT_VIEW` 在进入应用 mailbox 之前截下来。放置探针是 Fabric
 /// 自己的控制面，facade 的 handler 既不认识它也不该为它注册路由。
-pub(super) struct PlacementProbeHandler {
+pub(in crate::handle) struct PlacementProbeHandler {
     probes: Arc<PlacementProbes>,
     inner: Arc<dyn MailboxHandler>,
 }
 
 impl PlacementProbeHandler {
-    pub(super) fn new(probes: Arc<PlacementProbes>, inner: Arc<dyn MailboxHandler>) -> Self {
+    pub(in crate::handle) fn new(
+        probes: Arc<PlacementProbes>,
+        inner: Arc<dyn MailboxHandler>,
+    ) -> Self {
         Self { probes, inner }
     }
 
