@@ -18,11 +18,7 @@ pub(crate) struct ChildResult {
 
 impl ChildResult {
     pub fn decode<C: NormalTask>(self) -> Result<Option<ChildOutcomeOf<C>>, TaskControlError> {
-        let stored = postcard::from_bytes::<StoredResult>(&self.wire).codec()?;
-        if stored.kind != C::KIND || stored.version != C::VERSION {
-            return Err(TaskControlError::OwnerUnavailable);
-        }
-        let outcome = decode_outcome::<C>(stored.outcome)?;
+        let outcome = decode::<C>(&self.wire)?;
         Ok(Some(crate::MapChildOutcome {
             child_key: self.key,
             attempts: self.attempts,
@@ -98,7 +94,7 @@ pub(crate) fn store(input: ChildResultInput) -> (TaskStatus, ChildResult) {
     )
 }
 
-fn encode(
+pub(crate) fn encode(
     kind: u16,
     version: u32,
     status: TaskStatus,
@@ -137,6 +133,16 @@ fn encode(
     (TaskStatus::Lost, wire)
 }
 
+pub(crate) fn decode<C: NormalTask>(
+    wire: &[u8],
+) -> Result<TaskOutcome<C::Output, C::Error>, TaskControlError> {
+    let stored = postcard::from_bytes::<StoredResult>(wire).codec()?;
+    if stored.kind != C::KIND || stored.version != C::VERSION {
+        return Err(TaskControlError::OwnerUnavailable);
+    }
+    decode_outcome::<C>(stored.outcome)
+}
+
 fn decode_outcome<C: NormalTask>(
     outcome: StoredOutcome,
 ) -> Result<TaskOutcome<C::Output, C::Error>, TaskControlError> {
@@ -167,6 +173,7 @@ fn decode_outcome<C: NormalTask>(
         StoredOutcome::Lost => TaskOutcome::Lost,
         StoredOutcome::FailedMap(_)
         | StoredOutcome::FailedMapNotSealed
+        | StoredOutcome::FailedMapperStateTooLarge { .. }
         | StoredOutcome::FailedChildren(_)
         | StoredOutcome::FailedReduce(_) => return Err(TaskControlError::OwnerUnavailable),
     };

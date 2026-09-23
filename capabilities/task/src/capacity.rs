@@ -101,11 +101,27 @@ impl BytePool {
     pub fn accepts(&self, bytes: usize) -> bool {
         bytes <= self.limit && u32::try_from(bytes).is_ok()
     }
+
+    pub fn try_acquire(&self, bytes: usize) -> Option<ByteLease> {
+        if !self.accepts(bytes) {
+            return None;
+        }
+        let permit = self
+            .bytes
+            .clone()
+            .try_acquire_many_owned(u32::try_from(bytes).ok()?)
+            .ok()?;
+        Some(ByteLease(Some(permit)))
+    }
 }
 
 pub(crate) struct ByteLease(Option<OwnedSemaphorePermit>);
 
 impl ByteLease {
+    pub fn bytes(&self) -> usize {
+        self.0.as_ref().map_or(0, OwnedSemaphorePermit::num_permits)
+    }
+
     pub fn shrink_bytes_to(&mut self, bytes: usize) -> bool {
         let current = self.0.as_ref().map_or(0, OwnedSemaphorePermit::num_permits);
         if bytes > current {

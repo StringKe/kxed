@@ -15,6 +15,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
+mod linked;
+use linked::{next_linked, wait_linked};
+
 /// schedule 模板的重宣告周期。够慢，不会让 mesh 被模板流量占住；够快，
 /// 晚加入的进程在几十秒内就补齐本地 record，不会长期错过自己被判为 owner 的
 /// schedule。
@@ -99,8 +102,12 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
             }
         }
         while workers.len() < shared.settings.running_concurrency {
+            let Some(execution) = shared.try_execution() else {
+                break;
+            };
             if let Some(job) = shared.pop_reducer() {
                 workers.push(Box::pin(async move {
+                    let _execution = execution;
                     SchedulerDone::Graph(run_reducer(job).await)
                 }));
                 continue;
@@ -112,6 +119,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                         TaskStatus::DeadlineExceeded,
                         StoredOutcome::DeadlineExceeded,
                     );
+                    execution.discard();
                     continue;
                 }
                 shared.start_running(entry.clone());
@@ -121,6 +129,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                     let default_remote_deadline = shared.settings.remote_execute_deadline;
                     let app = shared.app.clone();
                     workers.push(Box::pin(async move {
+                        let _execution = execution;
                         SchedulerDone::Normal(Box::new(
                             run_worker(entry, work, adapter, metrics, default_remote_deadline, app)
                                 .await,
@@ -129,6 +138,7 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                 } else {
                     let job = shared.start_graph(entry, work);
                     workers.push(Box::pin(async move {
+                        let _execution = execution;
                         SchedulerDone::Graph(run_mapper(job).await)
                     }));
                 }
@@ -139,12 +149,14 @@ pub(crate) async fn run_scheduler(shared: Arc<RuntimeShared>) {
                 let metrics = shared.metrics.clone();
                 let default_remote_deadline = shared.settings.remote_execute_deadline;
                 workers.push(Box::pin(async move {
+                    let _execution = execution;
                     SchedulerDone::Graph(
                         run_child(root, work, adapter, metrics, default_remote_deadline).await,
                     )
                 }));
                 continue;
             }
+            execution.discard();
             break;
         }
         let timer = [
@@ -308,35 +320,6 @@ async fn next_cron_handoff(
         pending().await
     } else {
         handoffs.next().await.expect("handoff set is non-empty");
-    }
-}
-
-fn wait_linked(entry: Arc<Entry>) -> TaskFuture<'static, Option<Arc<Entry>>> {
-    Box::pin(async move {
-        let linked = entry.linked_cancellation()?;
-        loop {
-            let changed = entry.changed.notified();
-            if entry.is_terminal() {
-                return None;
-            }
-            tokio::select! {
-                _ = linked.cancelled() => return Some(entry),
-                _ = changed => {},
-            }
-        }
-    })
-}
-
-async fn next_linked(
-    linked: &mut futures_util::stream::FuturesUnordered<TaskFuture<'static, Option<Arc<Entry>>>>,
-) -> Option<Arc<Entry>> {
-    if linked.is_empty() {
-        pending().await
-    } else {
-        linked
-            .next()
-            .await
-            .expect("linked cancellation set is non-empty")
     }
 }
 

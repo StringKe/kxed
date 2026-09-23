@@ -17,6 +17,7 @@ pub(crate) enum StoredOutcome {
     Cancelled,
     DeadlineExceeded,
     Lost,
+    FailedMapperStateTooLarge { limit: usize },
 }
 
 #[derive(Clone, serde::Serialize, serde::Deserialize)]

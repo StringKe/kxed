@@ -3,7 +3,7 @@ use crate::durable::envelope::Envelope;
 use crate::storage::{StoredCronSchedule, TaskAdmission, TaskStoreError, MAX_STORED_TASK_BYTES};
 use crate::{
     CronOccurrenceId, CronSchedule, CronScheduleId, IdempotencyKey, RetryPolicy, TaskAffinity,
-    TaskOptions, TaskOrigin,
+    TaskMode, TaskOptions, TaskOrigin,
 };
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
@@ -12,6 +12,7 @@ use std::time::{Duration, UNIX_EPOCH};
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Template {
     format: u8,
+    pub mode: TaskMode,
     pub schedule: CronSchedule,
     pub payload: Bytes,
     retry: RetryPolicy,
@@ -22,9 +23,15 @@ pub(crate) struct Template {
 }
 
 impl Template {
-    pub fn new(schedule: CronSchedule, payload: Bytes, options: &TaskOptions) -> Self {
+    pub fn new(
+        mode: TaskMode,
+        schedule: CronSchedule,
+        payload: Bytes,
+        options: &TaskOptions,
+    ) -> Self {
         Self {
-            format: 1,
+            format: 2,
+            mode,
             schedule,
             payload,
             retry: options.retry(),
@@ -46,7 +53,7 @@ impl Template {
         }
         let template: Self =
             postcard::from_bytes(input).map_err(|_| TaskStoreError::CorruptRecord)?;
-        if template.format != 1 {
+        if template.format != 2 {
             return Err(TaskStoreError::CorruptRecord);
         }
         template
@@ -143,6 +150,7 @@ impl Template {
             })
             .transpose()?;
         let envelope = Envelope::new(
+            self.mode,
             self.payload.clone(),
             TaskOrigin::Cron(occurrence),
             deadline,

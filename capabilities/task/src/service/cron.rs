@@ -26,15 +26,24 @@ impl TaskService {
         options: TaskOptions,
     ) -> Result<CronHandle<T>, CronScheduleError> {
         self.check_cron_admission()?;
-        if self.inner.durable.get().is_some() && T::MODE != crate::TaskMode::Normal {
-            return Err(CronScheduleError::StorageUnsupported);
-        }
         options.validate_cron_for::<T>()?;
         let runner = self
             .inner
             .registry
             .runner::<T>()
             .ok_or(CronScheduleError::NoExecutor)?;
+        if self.inner.durable.get().is_some()
+            && runner.child_spec().is_some_and(|child| {
+                !crate::durable::graph::capacity::accepts(
+                    &self.inner.settings,
+                    T::MAX_ENCODED_INPUT_BYTES,
+                    T::MAX_ENCODED_RESULT_BYTES,
+                    &child,
+                )
+            })
+        {
+            return Err(CronScheduleError::TooLarge);
+        }
         let payload_limit = self
             .inner
             .settings

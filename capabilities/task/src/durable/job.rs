@@ -32,6 +32,7 @@ pub(super) fn run(
     store: Arc<dyn TaskStore>,
     record: StoredTask,
     claimed_at: Instant,
+    memory: Option<crate::capacity::ByteLease>,
 ) -> TaskFuture<'static, Result<(), TaskStoreError>> {
     let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
     Box::pin(async move {
@@ -43,7 +44,7 @@ pub(super) fn run(
             .cron_target(declaration.kind, &declaration.identity, declaration.version)
             .ok_or(TaskStoreError::CorruptRecord)?;
         let envelope = Envelope::decode(&admission.input)?;
-        if target.runner.mode() != TaskMode::Normal
+        if target.runner.mode() != envelope.mode
             || envelope.payload.len() > target.max_input_bytes
             || envelope.result_limit > target.max_result_bytes
         {
@@ -62,6 +63,16 @@ pub(super) fn run(
         );
         if !lease.is_live() {
             return Ok(());
+        }
+        if envelope.mode != TaskMode::Normal {
+            return super::graph::run(
+                shared,
+                target,
+                envelope,
+                lease,
+                memory.ok_or(TaskStoreError::CorruptRecord)?,
+            )
+            .await;
         }
         let root = EncodedRoot {
             fixed_id: Some(admission.id),
@@ -91,12 +102,11 @@ pub(super) fn run(
             entry: admitted.entry,
             lease,
         };
-        settle(&owned).await;
-        Ok(())
+        settle(&owned).await
     })
 }
 
-async fn settle(owned: &OwnedEntry) {
+async fn settle(owned: &OwnedEntry) -> Result<(), TaskStoreError> {
     let settings = &owned.shared.settings;
     let mut renewal = Instant::now() + settings.storage_lease_duration / 3;
     let mut result = None;
@@ -132,11 +142,8 @@ async fn settle(owned: &OwnedEntry) {
                 settings.result_ttl,
             );
             match tokio::time::timeout(settings.control_deadline, finish).await {
-                Ok(Ok(_)) => return,
-                Ok(Err(_)) | Err(_) => owned
-                    .shared
-                    .metrics
-                    .record_storage_error(StorageOperation::Finish),
+                Ok(Ok(_)) => return Ok(()),
+                error => storage_error(owned, StorageOperation::Finish, error)?,
             }
         } else {
             let snapshot = owned.lease.store.inspect(owned.entry.id);
@@ -149,10 +156,7 @@ async fn settle(owned: &OwnedEntry) {
                     break
                 }
                 Ok(Ok(_)) => {}
-                Ok(Err(_)) | Err(_) => owned
-                    .shared
-                    .metrics
-                    .record_storage_error(StorageOperation::Inspect),
+                error => storage_error(owned, StorageOperation::Inspect, error)?,
             }
         }
         tokio::select! {
@@ -165,9 +169,14 @@ async fn settle(owned: &OwnedEntry) {
     owned.lease.revoke();
     owned.shared.cancel(&owned.entry);
     release(&owned.shared, &*owned.lease.store, owned.lease.token).await;
+    owned.lease.failure().map_or(Ok(()), Err)
 }
 
-async fn release(shared: &RuntimeShared, store: &dyn TaskStore, token: crate::storage::TaskLease) {
+pub(super) async fn release(
+    shared: &RuntimeShared,
+    store: &dyn TaskStore,
+    token: crate::storage::TaskLease,
+) {
     if !matches!(
         tokio::time::timeout(shared.settings.control_deadline, store.release(token)).await,
         Ok(Ok(_))
@@ -176,4 +185,21 @@ async fn release(shared: &RuntimeShared, store: &dyn TaskStore, token: crate::st
             .metrics
             .record_storage_error(StorageOperation::Release);
     }
+}
+
+fn storage_error<T>(
+    owned: &OwnedEntry,
+    operation: StorageOperation,
+    result: Result<Result<T, TaskStoreError>, tokio::time::error::Elapsed>,
+) -> Result<(), TaskStoreError> {
+    owned.shared.metrics.record_storage_error(operation);
+    if let Ok(Err(error)) = result {
+        if !matches!(
+            error,
+            TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
+        ) {
+            return Err(error);
+        }
+    }
+    Ok(())
 }

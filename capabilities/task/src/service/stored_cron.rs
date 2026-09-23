@@ -21,17 +21,18 @@ impl TaskService {
         schedule: CronSchedule,
         options: TaskOptions,
     ) -> Result<CronHandle<T>, CronScheduleError> {
-        if !self
-            .inner
-            .runtime
-            .result_pool
-            .accepts(options.max_encoded_result_bytes())
+        if T::MODE == crate::TaskMode::Normal
+            && !self
+                .inner
+                .runtime
+                .result_pool
+                .accepts(options.max_encoded_result_bytes())
         {
             return Err(CronScheduleError::TooLarge);
         }
         let normalized = CronSchedule::parse(schedule.normalized())
             .map_err(CronScheduleError::InvalidSchedule)?;
-        let template = Template::new(normalized, payload, &options);
+        let template = Template::new(T::MODE, normalized, payload, &options);
         let id = template
             .id(T::IDENTITY, T::VERSION)
             .map_err(CronScheduleError::Storage)?;

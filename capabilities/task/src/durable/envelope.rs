@@ -1,12 +1,18 @@
 use crate::storage::{TaskStoreError, MAX_STORED_TASK_BYTES};
-use crate::{IdempotencyKey, RetryPolicy, TaskAffinity, TaskOptions, TaskOrigin};
+use crate::{IdempotencyKey, RetryPolicy, TaskAffinity, TaskMode, TaskOptions, TaskOrigin};
 use bytes::Bytes;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
 
+pub(crate) const MAX_ENVELOPE_OVERHEAD: usize = 128
+    + crate::MAX_AFFINITY_NAMESPACE_BYTES
+    + crate::MAX_AFFINITY_KEY_BYTES
+    + crate::MAX_IDEMPOTENCY_KEY_BYTES;
+
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Envelope {
     format: u8,
+    pub mode: TaskMode,
     pub payload: Bytes,
     pub origin: TaskOrigin,
     pub deadline: Option<SystemTime>,
@@ -15,17 +21,20 @@ pub(crate) struct Envelope {
     pub affinity: Option<TaskAffinity>,
     pub result_limit: usize,
     pub attempt: u32,
+    pub started: bool,
 }
 
 impl Envelope {
     pub fn new(
+        mode: TaskMode,
         payload: Bytes,
         origin: TaskOrigin,
         deadline: Option<SystemTime>,
         options: &TaskOptions,
     ) -> Self {
         Self {
-            format: 1,
+            format: 2,
+            mode,
             payload,
             origin,
             deadline,
@@ -34,12 +43,16 @@ impl Envelope {
             affinity: options.affinity().cloned(),
             result_limit: options.max_encoded_result_bytes(),
             attempt: 0,
+            started: false,
         }
     }
 
     pub fn encode(&self) -> Result<Bytes, TaskStoreError> {
-        crate::codec::encode_bounded(self, MAX_STORED_TASK_BYTES)
-            .map_err(|_| TaskStoreError::InvalidRecord)
+        crate::codec::encode_bounded(
+            self,
+            MAX_STORED_TASK_BYTES.min(self.payload.len() + MAX_ENVELOPE_OVERHEAD),
+        )
+        .map_err(|_| TaskStoreError::InvalidRecord)
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, TaskStoreError> {
@@ -48,7 +61,7 @@ impl Envelope {
         }
         let envelope: Self =
             postcard::from_bytes(bytes).map_err(|_| TaskStoreError::CorruptRecord)?;
-        if envelope.format != 1 || envelope.attempt >= envelope.retry.max_attempts() {
+        if envelope.format != 2 || envelope.attempt >= envelope.retry.max_attempts() {
             return Err(TaskStoreError::CorruptRecord);
         }
         envelope

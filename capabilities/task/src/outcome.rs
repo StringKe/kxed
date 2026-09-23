@@ -55,6 +55,9 @@ pub enum TaskFailure<E> {
     },
     /// 本进程没有 execution 资格，集群里也没有可达的 execution 进程。
     NoExecutor,
+    MapperStateTooLarge {
+        limit: usize,
+    },
 }
 
 impl<E: Display> Display for TaskFailure<E> {
@@ -85,6 +88,12 @@ impl<E: Display> Display for TaskFailure<E> {
                 write!(formatter, "Task exhausted {attempts} attempts: {last}")
             }
             Self::NoExecutor => formatter.write_str("Task has no execution process"),
+            Self::MapperStateTooLarge { limit } => {
+                write!(
+                    formatter,
+                    "Task mapper state exceeds its {limit}-byte input declaration"
+                )
+            }
         }
     }
 }

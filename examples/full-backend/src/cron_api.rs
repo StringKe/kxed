@@ -121,9 +121,6 @@ fn schedule_error(error: CronScheduleError) -> AppErr {
         CronScheduleError::InvalidSchedule(_)
         | CronScheduleError::InvalidOptions(_)
         | CronScheduleError::TooLarge => AppErr::new(StatusCode::BAD_REQUEST, error.to_string()),
-        CronScheduleError::StorageUnsupported => {
-            AppErr::new(StatusCode::NOT_IMPLEMENTED, error.to_string())
-        }
         CronScheduleError::Closed
         | CronScheduleError::NoExecutor
         | CronScheduleError::NoScheduler

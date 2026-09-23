@@ -2,7 +2,6 @@ use crate::metrics::CronOccurrenceOutcome;
 use crate::registry::Registry;
 use crate::runtime::RuntimeShared;
 use crate::storage::{CronAdvance, CronScan, TaskStore, TaskStoreError};
-use crate::TaskMode;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -13,7 +12,7 @@ pub(super) async fn tick(
     shared: Arc<RuntimeShared>,
     registry: Arc<Registry>,
 ) -> Result<(), TaskStoreError> {
-    let declarations = registry.stored_declarations();
+    let declarations = registry.stored_declarations(None);
     if declarations.is_empty() {
         return Ok(());
     }
@@ -31,7 +30,7 @@ pub(super) async fn tick(
         let target = registry
             .cron_target(declaration.kind, &declaration.identity, declaration.version)
             .ok_or(TaskStoreError::CorruptRecord)?;
-        if target.runner.mode() != TaskMode::Normal
+        if target.runner.mode() != template.mode
             || template.payload.len() > target.max_input_bytes
             || template.options()?.max_encoded_result_bytes() > target.max_result_bytes
             || template.id(&declaration.identity, declaration.version)? != schedule.admission.id

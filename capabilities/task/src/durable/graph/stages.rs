@@ -1,0 +1,234 @@
+use super::GraphExecution;
+use crate::codec::encode_bounded;
+use crate::entry::{StoredOutcome, StoredResult};
+use crate::graph::MapperExecution;
+use crate::registry::GraphScope;
+use crate::runtime::Execution;
+use crate::storage::{
+    GraphDefinition, GraphMapCheckpoint, GraphPhase, StoredGraph, TaskStoreError,
+};
+use crate::{TaskMode, TaskStatus};
+use futures_util::FutureExt;
+use std::panic::AssertUnwindSafe;
+use std::sync::Arc;
+
+pub(super) type Outcome = (TaskStatus, StoredOutcome);
+
+impl GraphExecution {
+    pub(super) async fn execute(self: Arc<Self>) -> Result<Outcome, TaskStoreError> {
+        let definition = self.new_definition()?;
+        let Some(mut graph) = self
+            .request(|| {
+                self.lease
+                    .store
+                    .open_graph(self.lease.token, definition.clone())
+            })
+            .await?
+        else {
+            self.lease.revoke();
+            return Err(TaskStoreError::Unavailable);
+        };
+        self.definition
+            .set(graph.definition.clone())
+            .map_err(|_| TaskStoreError::CorruptRecord)?;
+        self.check_memory_budget(&graph)?;
+        self.shared
+            .metrics
+            .record_started(self.envelope.mode, &self.envelope.origin);
+        if graph.phase == GraphPhase::Mapping {
+            if let Some(outcome) = self.map().await? {
+                return Ok(outcome);
+            }
+        }
+        loop {
+            let Some(progress) = self
+                .request(|| self.lease.store.graph_progress(self.lease.token))
+                .await?
+            else {
+                self.lease.revoke();
+                return Err(TaskStoreError::Unavailable);
+            };
+            graph = progress.graph;
+            if progress.terminal_children == graph.emitted {
+                break;
+            }
+            tokio::time::sleep(self.shared.settings.storage_poll_interval).await;
+        }
+        if self.envelope.mode == TaskMode::Map {
+            let report = self.report().await?;
+            if report.accepted != graph.emitted {
+                return Err(TaskStoreError::CorruptRecord);
+            }
+            return Ok(if report.all_succeeded() {
+                match encode_bounded(&report, self.envelope.result_limit) {
+                    Ok(bytes) => (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes)),
+                    Err(_) => self.failed(StoredOutcome::FailedResultTooLarge {
+                        limit: self.envelope.result_limit,
+                    }),
+                }
+            } else {
+                self.failed(StoredOutcome::FailedChildren(report))
+            });
+        }
+        self.reduce(graph).await
+    }
+
+    async fn map(self: &Arc<Self>) -> Result<Option<Outcome>, TaskStoreError> {
+        let _execution = self
+            .shared
+            .execution()
+            .await
+            .ok_or(TaskStoreError::Unavailable)?;
+        let future = self.target.runner.execute_mapper(
+            self.envelope.payload.clone(),
+            self.context(),
+            GraphScope::Durable(self.clone()),
+            self.envelope.result_limit,
+        );
+        let mapped = AssertUnwindSafe(future).catch_unwind().await;
+        let mapped = match mapped {
+            Ok(mapped) => mapped,
+            Err(_) => return Ok(Some(self.failed(StoredOutcome::FailedPanic))),
+        };
+        let state = match mapped {
+            MapperExecution::Mapped => None,
+            MapperExecution::Reducer(reducer) => {
+                let state = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                    reducer.snapshot(self.target.max_input_bytes)
+                }));
+                match state {
+                    Ok(Ok(state)) => Some(state),
+                    Ok(Err(postcard::Error::SerializeBufferFull)) => {
+                        return Ok(Some(self.failed(
+                            StoredOutcome::FailedMapperStateTooLarge {
+                                limit: self.target.max_input_bytes,
+                            },
+                        )))
+                    }
+                    Ok(Err(_)) => return Ok(Some(self.failed(StoredOutcome::FailedCodec))),
+                    Err(_) => return Ok(Some(self.failed(StoredOutcome::FailedPanic))),
+                }
+            }
+            MapperExecution::MapError(error) => {
+                return Ok(Some(self.failed(StoredOutcome::FailedMap(error))))
+            }
+            MapperExecution::ResultTooLarge => {
+                return Ok(Some(self.failed(StoredOutcome::FailedResultTooLarge {
+                    limit: self.envelope.result_limit,
+                })))
+            }
+            MapperExecution::Codec => return Ok(Some(self.failed(StoredOutcome::FailedCodec))),
+        };
+        drop(_execution);
+        let emission = self.emission.lock().await;
+        if !emission.sealed {
+            return Ok(Some(self.failed(StoredOutcome::FailedMapNotSealed)));
+        }
+        let checkpoint = GraphMapCheckpoint {
+            root: self.lease.token,
+            emitted: emission.emitted,
+            mapper_state: state,
+        };
+        if !self
+            .request(|| self.lease.store.checkpoint_graph_map(checkpoint.clone()))
+            .await?
+        {
+            self.lease.revoke();
+            return Err(TaskStoreError::Unavailable);
+        }
+        Ok(None)
+    }
+
+    async fn reduce(self: &Arc<Self>, graph: StoredGraph) -> Result<Outcome, TaskStoreError> {
+        if !self
+            .request(|| self.lease.store.begin_graph_reduce(self.lease.token))
+            .await?
+        {
+            self.lease.revoke();
+            return Err(TaskStoreError::Unavailable);
+        }
+        let state = graph.mapper_state.ok_or(TaskStoreError::CorruptRecord)?;
+        if state.len() > self.target.max_input_bytes {
+            return Err(TaskStoreError::CorruptRecord);
+        }
+        let reducer = match std::panic::catch_unwind(AssertUnwindSafe(|| {
+            self.target.runner.restore_reducer(&state)
+        })) {
+            Ok(Ok(reducer)) => reducer,
+            Ok(Err(_)) => return Ok(self.failed(StoredOutcome::FailedCodec)),
+            Err(_) => return Ok(self.failed(StoredOutcome::FailedPanic)),
+        };
+        let _execution = self
+            .shared
+            .execution()
+            .await
+            .ok_or(TaskStoreError::Unavailable)?;
+        let future = reducer.execute(
+            self.context(),
+            GraphScope::Durable(self.clone()),
+            self.envelope.result_limit,
+        );
+        Ok(match AssertUnwindSafe(future).catch_unwind().await {
+            Ok(Execution::Success(bytes)) => {
+                (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes))
+            }
+            Ok(Execution::Reduce(bytes)) => self.failed(StoredOutcome::FailedReduce(bytes)),
+            Ok(Execution::Business(bytes)) => self.failed(StoredOutcome::FailedBusiness(bytes)),
+            Ok(Execution::ResultTooLarge) => self.failed(StoredOutcome::FailedResultTooLarge {
+                limit: self.envelope.result_limit,
+            }),
+            Ok(Execution::Codec) => self.failed(StoredOutcome::FailedCodec),
+            Err(_) => self.failed(StoredOutcome::FailedPanic),
+        })
+    }
+
+    fn failed(&self, outcome: StoredOutcome) -> Outcome {
+        (TaskStatus::Failed, outcome)
+    }
+
+    fn new_definition(&self) -> Result<GraphDefinition, TaskStoreError> {
+        let settings = &self.shared.settings;
+        let definition = GraphDefinition {
+            mode: self.envelope.mode,
+            child_type: self.child.declaration.clone(),
+            child_result_bytes: self.child.result_limit,
+            max_children: u32::try_from(settings.graph_per_root_children)
+                .map_err(|_| TaskStoreError::InvalidRecord)?,
+            max_bytes: settings.graph_per_root_bytes as u64,
+            max_in_flight: u32::try_from(settings.graph_per_root_in_flight)
+                .map_err(|_| TaskStoreError::InvalidRecord)?,
+            reorder_window: u32::try_from(settings.graph_reorder_window)
+                .map_err(|_| TaskStoreError::InvalidRecord)?,
+            cancelled_child_result: encode_bounded(
+                &StoredResult {
+                    kind: self.child.declaration.kind,
+                    version: self.child.declaration.version,
+                    outcome: StoredOutcome::Cancelled,
+                },
+                self.child.result_limit,
+            )
+            .map_err(|_| TaskStoreError::InvalidRecord)?,
+        };
+        definition.validate()?;
+        Ok(definition)
+    }
+
+    fn check_memory_budget(&self, graph: &StoredGraph) -> Result<(), TaskStoreError> {
+        let bytes = super::capacity::reservation(
+            self.target.max_input_bytes,
+            self.target.max_result_bytes,
+            &self.child,
+            graph.definition.max_children as usize,
+        )
+        .ok_or(TaskStoreError::InvalidRecord)?;
+        let mut memory = self
+            .memory
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let memory = memory.as_mut().ok_or(TaskStoreError::CorruptRecord)?;
+        if bytes > memory.bytes() || !memory.shrink_bytes_to(bytes) {
+            return Err(TaskStoreError::InvalidRecord);
+        }
+        Ok(())
+    }
+}

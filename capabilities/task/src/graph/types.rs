@@ -13,8 +13,7 @@ pub(crate) struct ChildId {
 }
 
 impl ChildId {
-    /// 与 root 的 128-bit 空间共处但不碰撞。XOR 派生会撞：`next_id` 的低 8 字节
-    /// 是连续计数器，计数器 L 的第 k 个 child 与计数器 `L ^ k` 的 root 逐字节相同。
+    /// 独立派生域避免子任务 ID 与 root ID 的结构性碰撞。
     pub fn context_id(self) -> TaskId {
         let mut input = [0_u8; 20];
         input[..16].copy_from_slice(self.root.as_bytes());

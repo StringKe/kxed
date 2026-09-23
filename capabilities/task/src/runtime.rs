@@ -23,6 +23,7 @@ mod cron;
 mod deadline;
 mod dispatch;
 mod engine;
+mod execution;
 mod graph;
 mod graph_worker;
 mod janitor;
@@ -132,6 +133,7 @@ pub(crate) struct RuntimeShared {
     /// 没有它，入站 `KIND_TASK_EXECUTE` 只受 fabric 进程级 ask 槽约束，
     /// 与配置的 `tasks.concurrency` 完全脱钩。
     pub remote_running: Arc<Semaphore>,
+    local_running: Arc<Semaphore>,
     pub remote_tasks: RemoteTasks,
     /// `drain_for` 记下的绝对窗口：调度器据它区分「窗口内还能跑完的定时项」
     /// 与「无论如何都跑不完、只能就地取消的定时项」。
@@ -172,6 +174,7 @@ impl RuntimeShared {
                 settings.graph_child_result_bytes,
             ),
             graph_bytes_pool: BytePool::new(settings.graph_total_bytes),
+            local_running: Arc::new(Semaphore::new(settings.running_concurrency)),
             settings,
             notify: Notify::new(),
             idle: Arc::new(Notify::new()),

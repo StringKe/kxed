@@ -119,6 +119,9 @@ fn decode<T: TaskSpec>(wire: &[u8]) -> Result<Arc<dyn Any + Send + Sync>, Result
             postcard::from_bytes::<T::Error>(&bytes).codec()?,
         )),
         StoredOutcome::FailedMapNotSealed => TaskOutcome::Failed(TaskFailure::MapNotSealed),
+        StoredOutcome::FailedMapperStateTooLarge { limit } => {
+            TaskOutcome::Failed(TaskFailure::MapperStateTooLarge { limit })
+        }
         StoredOutcome::FailedChildren(report) => {
             TaskOutcome::Failed(TaskFailure::Children { report })
         }

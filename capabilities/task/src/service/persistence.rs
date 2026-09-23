@@ -62,7 +62,7 @@ impl TaskService {
             })
             .transpose()
             .map_err(|_| self.fail(TaskSubmitError::Serialization))?;
-        let envelope = Envelope::new(payload, origin, timing.context_deadline, &options);
+        let envelope = Envelope::new(T::MODE, payload, origin, timing.context_deadline, &options);
         let admission = TaskAdmission {
             id,
             task_type: StoredTaskType {

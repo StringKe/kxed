@@ -294,7 +294,7 @@ UDP outbound writer queue 容量为 256。Runtime 的 datagram sender 使用 `Ar
 
 Task 是唯一后台任务 capability。它与 result dispatch 和 Event 具有不同等待点，不合并成万能消息抽象：Task 返回可查询、可取消的生命周期 handle；result dispatch 等待一次函数结果；Event 只做有界通知。
 
-默认 assembly 和 `TaskService::new` 使用进程内队列。本节的内存 ledger、owner 控制协议与停机取消规则适用于该模式。`TaskPlugin::with_storage` 或 `TaskService::with_storage` 为 NormalTask 的 Now、At、After、Cron 接入持久队列，保留相同提交与句柄 API；其共享幂等、租约恢复、重试检查点、Cron 原子触发与补跑、数据库确认、容量与限制见 [Task 存储协议](../capabilities/task/STORAGE.md)。持久模式不接纳 Map、MapReduce 或 linked cancellation，不会静默退回内存执行。
+默认 assembly 和 `TaskService::new` 使用进程内队列。本节的内存 ledger、owner 控制协议与停机取消规则适用于该模式。`TaskPlugin::with_storage` 或 `TaskService::with_storage` 为 Normal、Map、MapReduce 的 Now、At、After、Cron 接入持久队列，保留相同提交与句柄 API；其共享幂等、租约恢复、重试和 mapper 检查点、Cron 原子触发与补跑、数据库确认、容量与限制见 [Task 存储协议](../capabilities/task/STORAGE.md)。持久模式的一次性任务仍拒绝 linked cancellation。
 
 ### 7.1 封闭类型和声明
 

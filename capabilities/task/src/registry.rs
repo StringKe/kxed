@@ -1,5 +1,5 @@
 use crate::codec::encode_bounded;
-use crate::graph::{GraphRoot, MapperExecution};
+use crate::graph::MapperExecution;
 use crate::runtime::Execution;
 use crate::{
     MapReduceTask, MapTask, NormalTask, TaskContext, TaskFuture, TaskMode, TaskSpec,
@@ -14,8 +14,11 @@ use std::sync::{Arc, RwLock};
 
 mod error;
 mod graph;
+mod scope;
+mod stored;
 pub use error::TaskRegistrationError;
 use graph::{MapReduceRunner, MapRunner};
+pub(crate) use scope::{ChildSpec, GraphScope};
 
 pub(crate) trait ErasedRunner: Send + Sync {
     fn mode(&self) -> TaskMode;
@@ -25,6 +28,14 @@ pub(crate) trait ErasedRunner: Send + Sync {
     fn identity(&self) -> &'static str;
 
     fn version(&self) -> u32;
+
+    fn child_spec(&self) -> Option<ChildSpec> {
+        None
+    }
+
+    fn restore_reducer(&self, _state: &[u8]) -> Result<Box<dyn ErasedReducer>, postcard::Error> {
+        Err(postcard::Error::DeserializeBadEnum)
+    }
 
     fn execute_normal(
         &self,
@@ -39,7 +50,7 @@ pub(crate) trait ErasedRunner: Send + Sync {
         &self,
         _payload: Bytes,
         _context: TaskContext,
-        _root: Arc<GraphRoot>,
+        _scope: GraphScope,
         _result_limit: usize,
     ) -> TaskFuture<'static, MapperExecution> {
         Box::pin(async { MapperExecution::Codec })
@@ -47,10 +58,12 @@ pub(crate) trait ErasedRunner: Send + Sync {
 }
 
 pub(crate) trait ErasedReducer: Send {
+    fn snapshot(&self, limit: usize) -> Result<Bytes, postcard::Error>;
+
     fn execute(
         self: Box<Self>,
         context: TaskContext,
-        root: Arc<GraphRoot>,
+        scope: GraphScope,
         result_limit: usize,
     ) -> TaskFuture<'static, Execution>;
 }
@@ -68,6 +81,7 @@ struct Registration {
 /// 跨进程 cron 模板落地需要的全部本地声明事实：wire 上只带 kind、identity 与
 /// VERSION，其余（TypeId 与两个上限）必须由接收侧自己的注册表提供。
 pub(crate) struct CronTarget {
+    pub kind: u16,
     pub runner: Arc<dyn ErasedRunner>,
     pub identity: &'static str,
     pub type_id: TypeId,
@@ -79,12 +93,17 @@ pub(crate) struct CronTarget {
 pub(crate) struct Registry(RwLock<HashMap<u16, Registration>>);
 
 impl Registry {
-    pub(crate) fn stored_declarations(&self) -> Vec<crate::storage::StoredTaskType> {
+    pub(crate) fn stored_declarations(
+        &self,
+        graph: Option<bool>,
+    ) -> Vec<crate::storage::StoredTaskType> {
         self.0
             .read()
             .unwrap_or_else(|error| error.into_inner())
             .iter()
-            .filter(|(_, registration)| registration.mode == TaskMode::Normal)
+            .filter(|(_, registration)| {
+                graph.is_none_or(|graph| graph == (registration.mode != TaskMode::Normal))
+            })
             .map(|(kind, registration)| crate::storage::StoredTaskType {
                 kind: *kind,
                 identity: registration.identity.to_owned(),
@@ -185,6 +204,7 @@ impl Registry {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
         let entry = entries.get(&kind)?;
         (entry.identity == identity && entry.version == version).then(|| CronTarget {
+            kind,
             runner: entry.runner.clone(),
             identity: entry.identity,
             type_id: entry.type_id,

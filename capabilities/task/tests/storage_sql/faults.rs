@@ -24,6 +24,9 @@ struct FaultStore {
     finish_calls: AtomicUsize,
     lose_cron_registration_reply: AtomicBool,
     lose_cron_advance_reply: AtomicBool,
+    lose_child_reply: AtomicBool,
+    lose_map_checkpoint_reply: AtomicBool,
+    corrupt_finish: AtomicBool,
 }
 
 impl FaultStore {
@@ -35,6 +38,9 @@ impl FaultStore {
             finish_calls: AtomicUsize::new(0),
             lose_cron_registration_reply: AtomicBool::new(false),
             lose_cron_advance_reply: AtomicBool::new(false),
+            lose_child_reply: AtomicBool::new(false),
+            lose_map_checkpoint_reply: AtomicBool::new(false),
+            corrupt_finish: AtomicBool::new(false),
         })
     }
 }
@@ -83,6 +89,9 @@ impl TaskStore for FaultStore {
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {
             self.finish_calls.fetch_add(1, Ordering::AcqRel);
+            if self.corrupt_finish.load(Ordering::Acquire) {
+                return Err(TaskStoreError::CorruptRecord);
+            }
             if self.block_finish.load(Ordering::Acquire) {
                 std::future::pending::<()>().await;
             }

@@ -35,9 +35,12 @@ pub(super) fn run_mapper(job: MapperJob) -> TaskFuture<'static, GraphWorkerDone>
     Box::pin(async move {
         let root = job.root;
         let context = root.task_context(root.mode, 0);
-        let future =
-            job.runner
-                .execute_mapper(job.payload, context, root.clone(), root.result_limit);
+        let future = job.runner.execute_mapper(
+            job.payload,
+            context,
+            crate::registry::GraphScope::Memory(root.clone()),
+            root.result_limit,
+        );
         let result = run_stage(&root, future, None).await;
         GraphWorkerDone::Mapper(root, result)
     })
@@ -47,9 +50,11 @@ pub(super) fn run_reducer(job: ReducerJob) -> TaskFuture<'static, GraphWorkerDon
     Box::pin(async move {
         let root = job.root;
         let context = root.task_context(TaskMode::MapReduce, 0);
-        let future = job
-            .reducer
-            .execute(context, root.clone(), root.result_limit);
+        let future = job.reducer.execute(
+            context,
+            crate::registry::GraphScope::Memory(root.clone()),
+            root.result_limit,
+        );
         let result = run_stage(&root, future, None).await;
         GraphWorkerDone::Reducer(root, result)
     })

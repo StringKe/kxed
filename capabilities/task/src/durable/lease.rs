@@ -1,6 +1,6 @@
 use super::envelope::{unix_millis, Envelope};
 use crate::metrics::{StorageOperation, TaskMetrics};
-use crate::storage::{TaskCheckpoint, TaskLease, TaskStore};
+use crate::storage::{TaskCheckpoint, TaskLease, TaskStore, TaskStoreError};
 use crate::TaskStatus;
 use std::future::{poll_fn, Future};
 use std::sync::{Arc, Mutex};
@@ -17,6 +17,7 @@ pub(crate) struct ExecutionLease {
     envelope: Mutex<Envelope>,
     timeout: Duration,
     metrics: Arc<TaskMetrics>,
+    failure: Mutex<Option<TaskStoreError>>,
 }
 
 impl ExecutionLease {
@@ -36,6 +37,7 @@ impl ExecutionLease {
             envelope: Mutex::new(envelope),
             timeout,
             metrics,
+            failure: Mutex::new(None),
         })
     }
 
@@ -54,6 +56,27 @@ impl ExecutionLease {
         self.revoked.cancel();
     }
 
+    pub fn failure(&self) -> Option<TaskStoreError> {
+        *self
+            .failure
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
+    fn record_failure<T>(&self, result: &Result<T, TaskStoreError>) {
+        if let Err(error) = result {
+            if !matches!(
+                error,
+                TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
+            ) {
+                *self
+                    .failure
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(*error);
+            }
+        }
+    }
+
     pub async fn renew(&self, duration: Duration) -> bool {
         if !self.is_live() {
             self.revoke();
@@ -63,6 +86,9 @@ impl ExecutionLease {
         let start = Instant::now();
         let response =
             tokio::time::timeout(self.timeout, self.store.renew(self.token, duration)).await;
+        if let Ok(result) = &response {
+            self.record_failure(result);
+        }
         if !matches!(response, Ok(Ok(_))) {
             self.metrics.record_storage_error(StorageOperation::Renew);
         }
@@ -101,6 +127,7 @@ impl ExecutionLease {
             .unwrap_or_else(|error| error.into_inner())
             .clone();
         next.attempt = attempt;
+        next.started = status == TaskStatus::Running;
         let (Ok(input), Ok(due_unix_millis)) = (next.encode(), unix_millis(due)) else {
             self.metrics
                 .record_storage_error(StorageOperation::Checkpoint);
@@ -114,6 +141,9 @@ impl ExecutionLease {
         };
         let response =
             tokio::time::timeout(self.timeout, self.store.checkpoint(self.token, checkpoint)).await;
+        if let Ok(result) = &response {
+            self.record_failure(result);
+        }
         if !matches!(response, Ok(Ok(_))) {
             self.metrics
                 .record_storage_error(StorageOperation::Checkpoint);

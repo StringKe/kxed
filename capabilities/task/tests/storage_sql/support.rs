@@ -5,6 +5,8 @@ use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use std::time::Duration;
 
 static MIGRATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+// 每个用例会创建多个连接池与进程，限制用例间竞争以保留故障注入的时间预算。
+static DATABASE_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
 pub struct DatabaseFixture {
     pub database: DatabaseConnection,
@@ -12,10 +14,12 @@ pub struct DatabaseFixture {
     pub namespace: String,
     pub url: String,
     _directory: tempfile::TempDir,
+    _database_slot: tokio::sync::SemaphorePermit<'static>,
 }
 
 impl DatabaseFixture {
     pub async fn new() -> Self {
+        let database_slot = DATABASE_SLOTS.acquire().await.unwrap();
         let directory = tempfile::tempdir().unwrap();
         let url = std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap_or_else(|_| {
             format!(
@@ -36,6 +40,7 @@ impl DatabaseFixture {
             namespace,
             url,
             _directory: directory,
+            _database_slot: database_slot,
         }
     }
 

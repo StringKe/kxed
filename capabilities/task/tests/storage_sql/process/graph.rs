@@ -1,0 +1,141 @@
+use super::super::service_support::{settings, until};
+use super::super::support::DatabaseFixture;
+use super::graph_task::{Pause, ProcessFold};
+use super::worker::{ProcessTask, Worker};
+use kxed_task::{TaskHandle, TaskOptions, TaskOutcome, TaskService};
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
+
+async fn submit(fixture: &DatabaseFixture, pause: Pause, children: u8) -> TaskHandle<ProcessFold> {
+    let producer = TaskService::with_storage(
+        settings(),
+        Default::default(),
+        Arc::new(fixture.store.clone()),
+    )
+    .await
+    .unwrap();
+    producer.register_normal::<ProcessTask>().unwrap();
+    producer.register_map_reduce::<ProcessFold>().unwrap();
+    let task = producer
+        .submit_after(
+            ProcessFold {
+                children,
+                offset: 10,
+                pause,
+            },
+            Duration::from_millis(300),
+            TaskOptions::new(1024).unwrap(),
+        )
+        .await
+        .unwrap();
+    producer.shutdown().await.unwrap();
+    task
+}
+
+async fn recover(pause: Pause, signal: &str) {
+    let fixture = DatabaseFixture::new().await;
+    let directory = tempfile::tempdir().unwrap();
+    let task = submit(&fixture, pause, 3).await;
+    let mut first = Worker::start(&fixture, directory.path(), 1).await;
+    let marker = format!("{}-paused:{}", pause.label(), task.id());
+    until(|| first.log().contains(&marker)).await;
+    first.signal(signal);
+    let second = Worker::start(&fixture, directory.path(), 2).await;
+    let outcome = tokio::time::timeout(Duration::from_secs(10), task.result())
+        .await
+        .unwrap()
+        .unwrap();
+    let TaskOutcome::Succeeded(summary) = outcome.as_ref() else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(summary.offset, 110);
+    assert_eq!(
+        summary
+            .children
+            .iter()
+            .map(|child| child.0.as_str())
+            .collect::<Vec<_>>(),
+        vec!["0", "1", "2"]
+    );
+    if matches!(pause, Pause::Reduce) {
+        assert!(!second.log().contains(&format!("map:{}", task.id())));
+        assert_eq!(
+            summary
+                .children
+                .iter()
+                .map(|child| child.1)
+                .collect::<Vec<_>>(),
+            vec![1, 1, 1]
+        );
+    } else {
+        assert!(second.log().contains(&format!("map:{}", task.id())));
+    }
+    if signal == "-STOP" {
+        first.signal("-CONT");
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        assert!(first.child.try_wait().unwrap().is_none());
+    }
+    assert!(
+        !first
+            .log()
+            .contains(&format!("{}-continued:{}", pause.label(), task.id())),
+        "expired graph owner polled a business stage after takeover"
+    );
+}
+
+#[tokio::test]
+async fn killed_mapper_replays_accepted_children_before_and_after_seal() {
+    for pause in [Pause::Map, Pause::Sealed] {
+        recover(pause, "-KILL").await;
+    }
+}
+
+#[tokio::test]
+async fn killed_reducer_restores_mapper_state_and_the_complete_child_sequence() {
+    recover(Pause::Reduce, "-KILL").await;
+}
+
+#[tokio::test]
+async fn resumed_mapper_and_reducer_are_fenced_before_their_next_business_poll() {
+    for pause in [Pause::Sealed, Pause::Reduce] {
+        recover(pause, "-STOP").await;
+    }
+}
+
+#[tokio::test]
+async fn joining_process_executes_children_while_the_mapper_holds_its_local_slot() {
+    let fixture = DatabaseFixture::new().await;
+    let directory = tempfile::tempdir().unwrap();
+    let task = submit(&fixture, Pause::Sealed, 12).await;
+    let first = Worker::start(&fixture, directory.path(), 1).await;
+    until(|| {
+        first
+            .log()
+            .contains(&format!("sealed-paused:{}", task.id()))
+    })
+    .await;
+    let second = Worker::start(&fixture, directory.path(), 2).await;
+    until(|| second.log().contains("finished:")).await;
+    let outcome = tokio::time::timeout(Duration::from_secs(10), task.result())
+        .await
+        .unwrap()
+        .unwrap();
+    let TaskOutcome::Succeeded(summary) = outcome.as_ref() else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(summary.offset, 110);
+    assert_eq!(summary.children.len(), 12);
+    assert_eq!(
+        summary
+            .children
+            .iter()
+            .map(|child| child.1)
+            .collect::<HashSet<_>>(),
+        HashSet::from([1, 2])
+    );
+    assert_eq!(
+        first.log().matches("finished:").count() + second.log().matches("finished:").count(),
+        12
+    );
+}

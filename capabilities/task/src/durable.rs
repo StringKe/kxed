@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 pub(crate) mod cron;
 pub(crate) mod envelope;
+pub(crate) mod graph;
 mod job;
 mod lease;
 pub(crate) use lease::ExecutionLease;
@@ -108,11 +109,16 @@ impl Drop for DurableRuntime {
 
 enum Completed {
     Claimed {
+        graph: bool,
+        memory: Vec<crate::capacity::ByteLease>,
         result: Result<Vec<StoredTask>, TaskStoreError>,
         started: Instant,
         _inflight: InflightGuard,
     },
-    Settled(Result<(), TaskStoreError>),
+    Settled {
+        graph: bool,
+        result: Result<(), TaskStoreError>,
+    },
     Pruned(Result<u64, TaskStoreError>),
     Cron(Result<(), TaskStoreError>),
 }
@@ -126,18 +132,19 @@ async fn dispatch(
 ) -> Result<(), TaskStoreError> {
     let owner = *uuid::Uuid::new_v4().as_bytes();
     let mut pending: FuturesUnordered<TaskFuture<'static, Completed>> = FuturesUnordered::new();
-    let mut active = 0;
-    let mut claiming = false;
-    let mut next_claim = Instant::now();
+    let mut active = [0; 2];
+    let mut claiming = [false; 2];
+    let mut next_claim = [Instant::now(); 2];
     let mut next_prune = Instant::now();
     let mut pruning = false;
     let mut cron_running = false;
     let mut next_cron = Instant::now();
-    let capacity = shared
+    let normal_capacity = shared
         .settings
         .running_concurrency
         .min(shared.settings.ready_items)
         .min(shared.settings.result_items);
+    let capacity = [normal_capacity, shared.settings.result_items];
     loop {
         if stop.is_cancelled() || shared.stopping.load(Ordering::Acquire) {
             return Ok(());
@@ -177,53 +184,79 @@ async fn dispatch(
             }));
             pruning = true;
         }
-        if !claiming && active < capacity && Instant::now() >= next_claim {
-            let declarations = registry.stored_declarations();
-            let admission = shared
-                .admission
-                .read()
-                .unwrap_or_else(|error| error.into_inner());
-            if shared.is_activated()
-                && shared.external_open.load(Ordering::Acquire)
-                && !declarations.is_empty()
-            {
-                let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
-                let request = TaskClaim {
-                    owner,
-                    declarations,
-                    limit: (capacity - active).min(MAX_STORE_CLAIM_BATCH),
-                    lease_for: shared.settings.storage_lease_duration,
+        for lane in 0..2 {
+            let available = (capacity[lane] - active[lane]).min(if lane == 0 {
+                shared.available_execution()
+            } else if shared.settings.scheduling_enabled {
+                MAX_STORE_CLAIM_BATCH
+            } else {
+                0
+            });
+            if !claiming[lane] && available > 0 && Instant::now() >= next_claim[lane] {
+                let graph = lane == 1;
+                let (declarations, reserved_bytes) = if graph {
+                    registry.stored_graph_claim(&shared.settings)
+                } else {
+                    (registry.stored_declarations(Some(false)), 0)
                 };
-                let store = store.clone();
-                let timeout = shared.settings.control_deadline;
-                pending.push(Box::pin(async move {
-                    let started = Instant::now();
-                    let result = tokio::time::timeout(timeout, store.claim(request))
-                        .await
-                        .unwrap_or(Err(TaskStoreError::Unavailable));
-                    Completed::Claimed {
-                        result,
-                        started,
-                        _inflight: inflight,
-                    }
-                }));
-                claiming = true;
+                let memory: Vec<_> = if graph && !declarations.is_empty() {
+                    (0..available.min(MAX_STORE_CLAIM_BATCH))
+                        .map_while(|_| shared.graph_bytes_pool.try_acquire(reserved_bytes))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let available = if graph { memory.len() } else { available };
+                let admission = shared
+                    .admission
+                    .read()
+                    .unwrap_or_else(|error| error.into_inner());
+                if shared.is_activated()
+                    && shared.external_open.load(Ordering::Acquire)
+                    && !declarations.is_empty()
+                    && available > 0
+                {
+                    let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
+                    let request = TaskClaim {
+                        owner,
+                        declarations,
+                        limit: available.min(MAX_STORE_CLAIM_BATCH),
+                        lease_for: shared.settings.storage_lease_duration,
+                    };
+                    let store = store.clone();
+                    let timeout = shared.settings.control_deadline;
+                    pending.push(Box::pin(async move {
+                        let started = Instant::now();
+                        let result = tokio::time::timeout(timeout, store.claim(request))
+                            .await
+                            .unwrap_or(Err(TaskStoreError::Unavailable));
+                        Completed::Claimed {
+                            graph,
+                            memory,
+                            result,
+                            started,
+                            _inflight: inflight,
+                        }
+                    }));
+                    claiming[lane] = true;
+                }
+                drop(admission);
+                next_claim[lane] = Instant::now() + shared.settings.storage_poll_interval;
             }
-            drop(admission);
-            next_claim = Instant::now() + shared.settings.storage_poll_interval;
         }
         tokio::select! {
             biased;
             () = stop.cancelled() => return Ok(()),
             completed = pending.next(), if !pending.is_empty() => {
                 match completed {
-                    Some(Completed::Claimed { result, started, _inflight }) => {
-                        claiming = false;
+                    Some(Completed::Claimed { graph, mut memory, result, started, _inflight }) => {
+                        let lane = usize::from(graph);
+                        claiming[lane] = false;
                         match result {
                             Ok(records) => for record in records {
-                                let task = job::run(shared.clone(), registry.clone(), store.clone(), record, started);
-                                pending.push(Box::pin(async move { Completed::Settled(task.await) }));
-                                active += 1;
+                                let task = job::run(shared.clone(), registry.clone(), store.clone(), record, started, memory.pop());
+                                pending.push(Box::pin(async move { Completed::Settled { graph, result: task.await } }));
+                                active[lane] += 1;
                             },
                             Err(error) => {
                                 shared.metrics.record_storage_error(StorageOperation::Claim);
@@ -233,14 +266,19 @@ async fn dispatch(
                             },
                         }
                     },
-                    Some(Completed::Settled(result)) => {
-                        active -= 1;
+                    Some(Completed::Settled { graph, result }) => {
+                        active[usize::from(graph)] -= 1;
                         result?;
                         changed.notify_waiters();
                     },
                     Some(Completed::Pruned(result)) => {
                         if result.is_err() {
                             shared.metrics.record_storage_error(StorageOperation::Prune);
+                        }
+                        if let Err(error) = &result {
+                            if !matches!(error, TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)) {
+                                return Err(*error);
+                            }
                         }
                         pruning = false;
                         next_prune = if result == Ok(MAX_STORE_CLAIM_BATCH as u64) {

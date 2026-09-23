@@ -2,9 +2,9 @@
 
 `kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个事务存储。`SqlTaskStore` 使用 SeaORM 连接应用选择的数据源，支持 SQLite、PostgreSQL 和 MySQL。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
-`TaskPlugin::with_storage(Arc<dyn TaskStore>)` 和 `TaskService::with_storage(settings, app_state, store).await` 为 `NormalTask` 接通持久执行。`submit`、`submit_at`、`submit_after`、`lookup` 和 `TaskHandle` 使用相同 API。安装存储的进程按本机并发容量自动领取已注册声明的任务，共享相同数据库与 namespace 的新进程自动参与执行。
+`TaskPlugin::with_storage(Arc<dyn TaskStore>)` 和 `TaskService::with_storage(settings, app_state, store).await` 为 `Normal`、`Map`、`MapReduce` 接通持久执行。`submit`、`submit_at`、`submit_after`、`lookup` 和 `TaskHandle` 使用相同 API。安装存储的进程按本机并发容量自动领取已注册声明的任务，共享相同数据库与 namespace 的新进程自动参与执行。
 
-`TaskService::new` 和 facade 默认 assembly 使用进程内队列。持久模式支持 NormalTask 的 Now、At、After、Cron、重试、查询和取消。Map、MapReduce 和一次性任务的 linked `CancellationToken` 返回明确的 `StorageUnsupported`；Cron 保持拒绝 linked cancellation 的选项约束。未支持的模式不会以进程内记录替代持久接纳。
+`TaskService::new` 和 facade 默认 assembly 使用进程内队列。持久模式支持三种 Task mode 的 Now、At、After、Cron、查询和取消，Normal handler 与图内 Normal child 使用同一重试执行路径。一次性任务的 linked `CancellationToken` 返回 `StorageUnsupported`；Cron 保持拒绝 linked cancellation 的选项约束。
 
 ## TaskService 接入
 
@@ -29,11 +29,11 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 `storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。续租从请求发送前计时，响应耗时不会延长本地可执行窗口。
 
-每个进程持有的执行记录数不超过 `running_concurrency`、`ready_items` 和 `result_items` 的最小值。领取每批最多 64 条，每条输入信封最多 131072 字节；恢复进入现有 ready、result 容量池。已完成结果在数据库确认后释放本机容量。数据库中待执行记录的容量由数据源配额约束，`ready_items` 不限制数据库里的待执行总数。共享工作的执行进程应配置足够的输入与结果容量。
+每个进程持有的 Normal 执行记录数不超过 `running_concurrency`、`ready_items` 和 `result_items` 的最小值。领取每批最多 64 条，每条输入信封最多 131072 字节；恢复进入现有 ready、result 容量池。已完成结果在数据库确认后释放本机容量。数据库中待执行记录的容量由数据源配额约束，`ready_items` 不限制数据库里的待执行总数。共享工作的执行进程应配置足够的输入与结果容量。
 
 ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行；租约失效可产生本机取消计数，数据库任务仍由其他进程接管。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替。
 
-后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune 和 cron。瞬时错误不会被当成业务终态，格式损坏导致执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
+后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron 和 graph。瞬时错误不会被当成业务终态，格式损坏导致执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
 
 ## 持久 Cron
 
@@ -95,7 +95,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 ## GraphStore 协议
 
-`GraphStore` 保存图状态，TaskService 当前支持范围见本文开头。`open_graph` 在有效 root 租约内冻结 mode、子任务声明、结果容量、图容量、并发上限和重排窗口。后续执行者读取原容量；mode、子任务声明或结果编码合同改变时返回 `IdempotencyConflict`。图归属同时包含 root TaskId 和 incarnation。
+`GraphStore` 保存 TaskService 图协调器的状态。`open_graph` 在有效 root 租约内冻结 mode、子任务声明、结果容量、图容量、并发上限和重排窗口。后续执行者读取原容量；mode、子任务声明或结果编码合同改变时返回 `IdempotencyConflict`。图归属同时包含 root TaskId 和 incarnation。
 
 `append_graph_child` 原子写入普通 Task 记录、ordinal/key 关联和容量计数。ordinal 从 0 连续递增；相同 ordinal、key、TaskId 与初始输入的重放返回 `Existing`，不再创建任务。key 按 UTF-8 字节比较，大小写、尾部空格与 NUL 不会因数据库 collation 合并。不同输入、顺序或 key 返回冲突；容量拒绝不留下 Task 或消耗 ordinal。
 
@@ -107,6 +107,18 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 图修改和读取均校验有效 root 租约。旧 owner 被 fencing 后，写入不会生效，读取不会交出可继续执行的状态。图根成功提交要求 mapper 检查点与全部子任务终态都已存在，MapReduce 还要求进入 `Reducing`。失败、取消或 deadline 终态会在事务中取消其未完成子任务。子任务结果仍保留到 root 不再需要它，随后与图状态一起有界回收。
 
+## 持久图执行
+
+持久 mapper 与 reducer 使用原有 `MapContext`、`ReduceContext` 和 handler 声明。子任务的 TaskId 从 root TaskId、root incarnation 和 ordinal 派生，重放仍指向同一条记录。mapper 检查点尚未提交时，恢复会重新调用 map；业务必须产生相同 ordinal、key 与输入序列。同一次 map 调用的重复 key 仍返回 `DuplicateKey`，恢复时不同的序列返回存储冲突并停止执行。
+
+mapper 成功且已 seal 后，MapReduce 把修改后的 Task 值编码为检查点。编码上限使用该 Task 的 `MAX_ENCODED_INPUT_BYTES`，超限以 `TaskFailure::MapperStateTooLarge { limit }` 结束。未 seal 返回 `MapNotSealed`。恢复到 `Waiting` 或 `Reducing` 时不再调用 map，reducer 从该检查点和按 ordinal 排列的完整子结果重新开始。读取子结果不删除持久记录。mapper、reducer 的外部副作用可能重复，不能把唯一终态提交理解为业务只执行一次。
+
+图协调器和 Normal child 分开领取。协调器数量不超过 `result_items`，领取前按 Task 输入与结果声明、子任务声明、最大 key 集合和单条子结果读取预算预留 `graph_total_bytes`。预算不足时保留任务在数据库队列中，不先领取再等待内存。声明不能装入配置容量时，实例和 Cron 准入返回 `TooLarge`。接管进程还必须有足够容量承载旧图冻结的配额。
+
+图协调器不占用 Normal ready/result 槽。只有 mapper 与 reducer 正在执行时占用 `running_concurrency`，等待子任务时释放执行槽；Normal handler 使用相同执行限流。因而 `running_concurrency = ready_items = result_items = 1` 仍能完成包含多个子任务的图。持久模式的提交不要求本机具备 scheduling 资格；只有具备该资格的进程领取图根，所有执行者按共享图配额领取子任务。
+
+图存储请求遇到暂时不可用或提交结果未知时，在有效租约内重试相同操作，不把存储故障交给 mapper 当作业务失败。租约撤销停止业务 future；非暂时存储错误由 supervisor 报告。TaskService 输入信封和 Cron 模板采用格式 2，显式保存 mode；不支持的信封格式或不匹配的注册 mode 会被拒绝。
+
 ## 验证
 
 `cargo test --locked -p kxed-task --all-features --test storage_sql` 默认对临时 SQLite 文件执行相同的公开协议测试。测试覆盖独立连接竞争、重连读取、幂等冲突、过期接管、旧租约拒绝、取消与完成竞争、保留回收、声明过滤、namespace 隔离和错误脱敏。
@@ -115,6 +127,6 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 Cron 测试覆盖独立连接并发注册与触发、事务中途失败回滚、取消重建后的旧代次拒绝、提交确认丢失、分页与有界清理、重启补跑和 Plugin 启动屏障。独立进程测试验证 Cron executor 的 SIGKILL 恢复、调度进程 SIGSTOP 期间由其他进程触发，以及多个进程竞争计划并分担生成的任务。
 
-GraphStore 测试覆盖封口后重放、输入冲突、按字节比较 key、准入容量、跨连接共享并发配额、重排窗口、阶段与 mapper 完成态恢复、旧租约拒绝、root 与子任务原子结束、分页完整性、TaskId 复用和有界回收。图执行器的进程恢复需要由 TaskService 层验证，不能用存储协议测试代替。
+GraphStore 测试覆盖封口后重放、输入冲突、按字节比较 key、准入容量、跨连接共享并发配额、候选截断前的重排窗口筛选、阶段与 mapper 完成态恢复、旧租约拒绝、root 与子任务原子结束、分页完整性、TaskId 复用和有界回收。TaskService 测试覆盖单槽执行、延时与 Cron 图、检查点确认丢失、取消、deadline、内存预留及损坏记录停止执行。独立进程验证 mapper 在 seal 前后被 SIGKILL、reducer 读取部分结果后被 SIGKILL、mapper/reducer 在 SIGSTOP 后接管与旧 owner 恢复，以及新增进程分担图内子任务。
 
 实现依据通过 Context7 核对：[SeaORM raw SQL](https://www.sea-ql.org/SeaORM/docs/basic-crud/raw-sql/)、[SeaORM 事务使用](https://github.com/SeaQL/sea-orm/blob/master/sea-orm-migration/src/migrator/exec.rs)、[SeaQuery 查询构建](https://github.com/SeaQL/sea-query/blob/master/README.md)、[PostgreSQL 数据库时间](https://www.postgresql.org/docs/18/functions-datetime.html)。SQLite 文件访问边界通过 Exa 核对：[SQLite WAL](https://www.sqlite.org/wal.html)。

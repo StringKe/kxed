@@ -13,11 +13,11 @@ use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
 mod admission;
-mod result;
+pub(crate) mod result;
 mod types;
 pub(crate) use admission::GraphEmitter;
 pub(crate) use result::{store as store_child_result, ChildResult, ChildResultInput};
-pub(crate) use types::{ChildFailureClass, ChildId, ChildWork, MapperExecution};
+pub(crate) use types::{tally, ChildFailureClass, ChildId, ChildWork, MapperExecution};
 pub(crate) use types::{MapperJob, ReducerJob};
 
 struct RetryChild {

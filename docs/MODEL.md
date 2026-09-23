@@ -158,7 +158,7 @@ Task 是后台工作、一次性定时工作、延时工作、周期工作和分
 
 facade 自动安装 `TaskPlugin`，普通应用不注册它。direct assembly 可以直接依赖 `kxed-task` 并把同一 `TaskPlugin` 放入自己的 Plugin graph。Cron、Map 和 MapReduce 都不是 Plugin，也不进入 Fabric kernel。
 
-facade 默认 assembly 和 `TaskService::new` 使用内存队列，本节后续的接纳配额、owner 控制、重试与 crash 规则描述该模式。`TaskPlugin::with_storage` 和 `TaskService::with_storage` 为 NormalTask 的 Now、At、After、Cron 提供数据库确认的接纳、共享幂等、租约接管和重试恢复，仍使用相同提交与句柄 API。持久 Cron 在事务中同时接纳 occurrence 与推进游标，恢复后分批补跑。持久模式的支持范围、容量和恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)。
+facade 默认 assembly 和 `TaskService::new` 使用内存队列，本节后续的接纳配额、owner 控制、重试与 crash 规则描述该模式。`TaskPlugin::with_storage` 和 `TaskService::with_storage` 为 Normal、Map、MapReduce 的 Now、At、After、Cron 提供数据库确认的接纳、共享幂等、租约接管、重试与图恢复，仍使用相同提交与句柄 API。持久 Cron 在事务中同时接纳 occurrence 与推进游标，恢复后分批补跑。持久图保存 mapper 完成态，读取子结果不会删除记录，供新 owner 恢复执行。持久模式的支持范围、容量和恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)。
 
 Task 只有两个正交维度：
 

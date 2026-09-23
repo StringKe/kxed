@@ -11,9 +11,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::time::Duration;
 
-struct HostState {
-    host: u32,
-    log: PathBuf,
+pub(super) struct HostState {
+    pub host: u32,
+    pub log: PathBuf,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -44,7 +44,7 @@ impl NormalTask for ProcessTask {
     }
 }
 
-fn append(path: &Path, value: &str) {
+pub(super) fn append(path: &Path, value: &str) {
     let mut file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -83,6 +83,9 @@ async fn worker_entry() {
         .await
         .unwrap();
     service.register_normal::<ProcessTask>().unwrap();
+    service
+        .register_map_reduce::<super::graph_task::ProcessFold>()
+        .unwrap();
     std::fs::write(directory.join(format!("{host}.ready")), b"ready").unwrap();
     std::future::pending::<()>().await;
 }

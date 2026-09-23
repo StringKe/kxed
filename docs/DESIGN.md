@@ -410,7 +410,7 @@ server-side Event 也使用 Fabric topic 路由，但本进程 subscriber 已由
 
 ## 10. Task 实现
 
-默认 assembly 使用下面的进程内 queue 与 ledger。安装 `TaskStore` 后，NormalTask 的 Now、At、After 及 Cron occurrence 由 `durable` 模块领取持久记录，再进入同一个 worker、retry 和 route adapter；公开查询与取消使用数据库确认的状态。持久 Cron 的扫描以数据库时间为准，单个事务同时接纳 Task、写 occurrence 并推进游标。持久模式的 envelope、检查点、租约、故障恢复与支持范围见 [Task 存储协议](../capabilities/task/STORAGE.md)。
+默认 assembly 使用下面的进程内 queue 与 ledger。安装 `TaskStore` 后，三种 Task mode 的 Now、At、After 及 Cron occurrence 由 `durable` 模块领取持久记录；NormalTask 和图内子任务进入同一个 worker、retry 和 route adapter。图协调器在领取前预留内存，保存 mapper 完成态，按 ordinal 读取持久子结果；等待子任务时释放执行槽。公开查询与取消使用数据库确认的状态。持久 Cron 的扫描以数据库时间为准，单个事务同时接纳 Task、写 occurrence 并推进游标。持久模式的 envelope、检查点、租约、故障恢复与支持范围见 [Task 存储协议](../capabilities/task/STORAGE.md)。
 
 `kxed-task::validate_registry()` 首次访问 inventory 时拒绝 reserved kind、duplicate kind/identity、非法 mode、非法或重复 Cron declaration，并缓存 `kind -> TaskReg` 和 identity 索引。所有 public constructor 与 facade 共用该 fallible cache；remote decode 热路径只做 O(1) lookup。`TaskPlugin` 持有 ready/scheduled queue、runner、Cron owner、root coordinator、result ledger、双 admission gate 和一个 `TaskFabricAdapter`。
 
