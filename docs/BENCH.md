@@ -237,15 +237,13 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 
 需要维护 deployment examples 时单独运行 `tests/deploy/static.sh`。本机 Kubernetes server-side dry-run 只允许显式 `--context orbstack`，不能访问或切换其他 context。
 
-运行 release 性能与多进程门禁，并保留原始输出：
+运行 release 性能与多进程门禁。终端输出包含指标和判定，本地执行不要求为每条命令创建独立日志文件：
 
 ```bash
-set -o pipefail
-mkdir -p benchmark-results
 cargo build --locked --release -p kxed-bench --bins
-./target/release/kxed-gates 2>&1 | tee benchmark-results/gates.txt
-KXED_N=10 ./target/release/kxed-orchestrator 2>&1 | tee benchmark-results/orchestrator.txt
-./target/release/kxed-resident-orchestrator 2>&1 | tee benchmark-results/resident.txt
+./target/release/kxed-gates
+KXED_N=10 ./target/release/kxed-orchestrator
+KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 ```
 
 三个 binary 的成功标记分别是 `GATES PASS`、`ORCH PASS` 与 `RESIDENT PASS`；失败时以非零退出码结束并输出 `FAIL` 诊断行。
@@ -253,18 +251,18 @@ KXED_N=10 ./target/release/kxed-orchestrator 2>&1 | tee benchmark-results/orches
 将 `KXED_TASK_BENCH_DATABASE_URL` 设置为专用 PostgreSQL 测试库连接串后运行：
 
 ```bash
-./target/release/kxed-task-orchestrator 2>&1 | tee benchmark-results/task-postgres.txt
+./target/release/kxed-task-orchestrator
 ```
 
-再将该变量设置为专用 MySQL 测试库连接串，并单独保存结果：
+再将该变量设置为专用 MySQL 测试库连接串运行：
 
 ```bash
-./target/release/kxed-task-orchestrator 2>&1 | tee benchmark-results/task-mysql.txt
+./target/release/kxed-task-orchestrator
 ```
 
-两次都必须输出 `DURABLE_TASKS PASS` 并返回 0。每次保存的输出包含配置、全部 N 与测量轮次、资源和清理结果。
+两次都必须输出 `DURABLE_TASKS PASS` 并返回 0。两种数据库的结果分别统计，包含配置、全部 N 与测量轮次、资源和清理结果。
 
-`kxed-orchestrator` 默认从同目录解析 `kxed-node`，`kxed-resident-orchestrator` 默认从同目录解析 `kxed-resident-node`。需要指定已构建 binary 时分别设置 `KXED_NODE_BIN` 或 `KXED_RESIDENT_NODE_BIN` 为真实文件路径。`kxed-resident-orchestrator` 失败时保留临时目录并打印路径，其中 `node-*.log` 是进程侧 stderr，`store/` 是 Resident 的文件存储。任何非零退出码都必须保留为失败证据，不得只复制最后一行输出。
+`kxed-orchestrator` 默认从同目录解析 `kxed-node`，`kxed-resident-orchestrator` 默认从同目录解析 `kxed-resident-node`。需要指定已构建 binary 时分别设置 `KXED_NODE_BIN` 或 `KXED_RESIDENT_NODE_BIN` 为真实文件路径。`kxed-resident-orchestrator` 失败时保留临时目录并打印路径，其中 `node-*.log` 是进程侧 stderr，`store/` 是 Resident 的文件存储。任何非零退出码都必须报告失败原因，不得只复制通过的指标。
 
 GitHub Actions 的 `.github/workflows/bench.yml` 是手工 release benchmark 入口：
 
@@ -276,7 +274,7 @@ workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R 门禁�
 
 ## 6. 验收记录
 
-实际运行结果按 revision 保存在 [验收记录目录](verification/README.md)。每份记录独立声明机器、构建、命令、原始输出和适用边界；历史 PASS 不自动延续到当前工作树。
+当前性能摘要直接展示在 [benchmark README](../benchmark/README.md)，列出机器和数据库配置、实例数、完成数量、吞吐、延迟、内存口径与代码身份。历史运行结果按 revision 保存在 [验收记录目录](verification/README.md)；历史 PASS 不自动延续到当前工作树。
 
 本文件只维护验收方法、预算和阈值。修改门槛需要明确产品依据，不能根据某次失败样本调低要求。
 
@@ -286,10 +284,13 @@ workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R 门禁�
 
 - commit SHA，以及工作树是否包含未提交改动；
 - OS、architecture、CPU、logical CPU、memory、`rustc -Vv` 和 `cargo -V`；
-- 完整构建和运行命令、环境变量、开始时间与退出码；
-- `gates.txt`、`orchestrator.txt`、`resident.txt` 和持久 Task 两种后端的原始输出；
-- B/F/C/O 每个指标的阈值与 `PASS`、`FAIL` 或 `INFO`；
+- 完整构建和运行命令、影响结果的环境变量、测量日期与退出码；
+- 每项负载的实例数、并发数、测量窗口或完成数量、重复次数和聚合方式；
+- B/F/C/O/R/D 对应的实测指标、门槛与 `PASS`、`FAIL` 或 `INFO`；
+- 内存与 CPU 的统计对象，明确是否包含控制进程、数据库及客户端；
 - runner contention、CPU governor、container/VM 限额等会影响比较的环境条件。
+
+发布结果必须直接展示可比较的数据，不能用本机临时日志路径替代。需要定位失败或比较抖动时可以保存原始输出；CI 的 artifact 用于追溯 runner 上的完整运行，不要求在仓库另建每条测试的文本副本。
 
 间歇失败的门禁必须记录重复运行次数与每次结果，不能用其中一次成功覆盖失败，也不能只写「偶发」。
 
