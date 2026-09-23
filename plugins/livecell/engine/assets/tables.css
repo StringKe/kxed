@@ -1,6 +1,28 @@
 .kxed-table-wrap {
   display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
+}
+
+.kxed-table-scroll {
+  position: relative;
+  min-width: 0;
+}
+
+.kxed-table-scroll:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 48rem) {
+  .kxed-table-scroll {
+    overflow-x: auto;
+  }
+
+  .kxed-table-cell {
+    min-width: 8ch;
+  }
 }
 
 .kxed-table-toolbar {
@@ -29,7 +51,7 @@
   box-shadow: 0 0 0 3px var(--kxed-ring);
 }
 
-/* 不给表格加 overflow：单元格里的 select 面板与弹层要能溢出显示，窄屏改为让内容换行。 */
+/* 桌面保留单元格弹层的溢出空间，窄屏由外层提供局部滚动。 */
 .kxed-table {
   width: 100%;
   border: 1px solid var(--kxed-border);
@@ -131,6 +153,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0.35rem;
+  white-space: nowrap;
 }
 
 .kxed-table-empty,

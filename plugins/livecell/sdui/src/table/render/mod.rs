@@ -75,7 +75,18 @@ pub(super) fn render(table: &Table, ctx: &ClosureCtx<'_>) -> Html {
     if let Some(indicators) = toolbar::indicators(&frame) {
         wrap = wrap.child(indicators);
     }
-    wrap = wrap.child(table_element(&frame));
+    let label = table
+        .caption
+        .as_ref()
+        .map_or_else(|| "Table".to_owned(), |caption| caption.get(ctx));
+    wrap = wrap.child(
+        HtmlDiv::new()
+            .class("kxed-table-scroll")
+            .role("region")
+            .aria("label", label)
+            .tabindex(0)
+            .child(table_element(&frame)),
+    );
     if let Some(pagination) = pagination::render(&frame) {
         wrap = wrap.child(pagination);
     }

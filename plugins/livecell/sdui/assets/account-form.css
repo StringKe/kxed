@@ -1,0 +1,80 @@
+.kxed-account-form {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding-block: 1.5rem;
+  border-top: 1px solid var(--kxed-border);
+}
+
+.kxed-account-field {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.kxed-account-field input {
+  min-height: 2.75rem;
+  padding: 0.625rem 0.75rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--kxed-border);
+  border-radius: 0.375rem;
+  font: inherit;
+  color: inherit;
+  background: var(--kxed-surface);
+}
+
+.kxed-account-field input:focus-visible {
+  outline: 2px solid var(--kxed-primary);
+  outline-offset: 3px;
+}
+
+.kxed-account-form button {
+  justify-self: start;
+  min-height: 2.75rem;
+}
+
+.kxed-account-form h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.kxed-account-page {
+  background: var(--kxed-subtle);
+}
+
+.kxed-account-page .kxed-simple-page-panel {
+  box-sizing: border-box;
+  width: min(32rem, 100%);
+  padding: 1.5rem;
+}
+
+.kxed-account-page .kxed-simple-page {
+  box-sizing: border-box;
+  min-height: 100dvh;
+}
+
+.kxed-account-page .kxed-simple-page-heading {
+  text-align: start;
+  font-weight: 600;
+}
+
+.kxed-account-error,
+.kxed-account-notice {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--kxed-primary);
+  border-radius: var(--kxed-radius);
+  overflow-wrap: anywhere;
+}
+
+.kxed-account-error {
+  border-color: var(--kxed-danger);
+}
+
+.kxed-account-page pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

@@ -1,6 +1,6 @@
 # kxed-livecell-sdui
 
-`kxed-livecell-sdui` 是 Livecell 的基础组件 crate，提供 Schema、字段、布局、动作、表格、详情、仪表盘、导航和主题槽位。它依赖并 re-export `kxed-livecell`，不依赖 facade 或 Fabric。
+`kxed-livecell-sdui` 是类似 Flux UI 的通用组件库，提供 Schema、字段、布局、动作、表格、详情、仪表盘、导航和主题槽位。它依赖并 re-export `kxed-livecell`，可以独立用于不同产品，不依赖 Fly、facade 或 Fabric。
 
 ## 使用
 
@@ -23,6 +23,8 @@ fn render(context: &RenderContext<'_>) -> Html {
 ```
 
 `render` 同步求值。数据由应用在 mount 或 event 中取得，基础组件不执行 SQL 或业务 service。Resource 与 CRUD 页面使用独立的 [Fly crate](../fly/README.md)。
+
+Fly 在 SDUI 上组合后台应用，拥有 Panel、Resource、账户、租户流程与后台设计规范。SDUI 提供通用结构、事件、样式接口和无障碍行为，不包含 Fly 的 Ant Design 主题或管理业务规则。
 
 ## 功能与文档
 

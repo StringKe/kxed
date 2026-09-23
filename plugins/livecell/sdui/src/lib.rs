@@ -23,9 +23,9 @@ mod product_tests;
 pub use kxed_livecell::*;
 
 pub use account::{
-    search_loader, GlobalSearch, GlobalSearchSource, GlobalSearchState, SearchError, SearchEvent,
-    SearchFuture, SearchLoader, SearchQuery, SearchResult, SearchStatus, SimplePage, TenantChoice,
-    TenantSwitcher, UserMenu,
+    search_loader, AccountForm, AccountInput, AccountPage, GlobalSearch, GlobalSearchSource,
+    GlobalSearchState, SearchError, SearchEvent, SearchFuture, SearchLoader, SearchQuery,
+    SearchResult, SearchStatus, SimplePage, TenantChoice, TenantSwitcher, UserMenu,
 };
 pub use actions::{
     modal_field, modal_scope, Action, ActionChrome, ActionGroup, ActionGroupAlignment, Button,

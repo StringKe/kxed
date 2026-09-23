@@ -6,6 +6,7 @@ pub mod auth;
 
 mod assets;
 mod menu;
+mod native;
 mod page;
 mod profile;
 mod search;
@@ -14,6 +15,7 @@ mod tenant;
 mod tests;
 
 pub use menu::UserMenu;
+pub use native::{AccountForm, AccountInput, AccountPage};
 pub use page::SimplePage;
 pub use profile::DEFAULT_ACCOUNT_LABEL;
 pub use search::{

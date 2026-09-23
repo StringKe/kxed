@@ -90,6 +90,11 @@
   outline-offset: 2px;
 }
 
+.kxed-panel-backdrop,
+.kxed-panel-sidebar-close {
+  display: none;
+}
+
 /* 汉堡图标用 currentcolor 的三条边画，不引图标字体也不塞 inline SVG。 */
 .kxed-panel-toggle-icon {
   width: 1rem;
@@ -175,6 +180,27 @@
 
 /* 窄屏没有并排的余地：侧栏改成覆盖层，折叠态直接移出视口。 */
 @media (max-width: 48rem) {
+  .kxed-panel-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    background: rgb(0 0 0 / 40%);
+  }
+
+  .kxed-panel-sidebar-close {
+    display: block;
+    align-self: flex-end;
+    min-height: 2.75rem;
+    padding: 0.5rem;
+    border: 1px solid var(--kxed-border);
+    border-radius: var(--kxed-radius);
+    background: var(--kxed-surface);
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+
   .kxed-panel,
   .kxed-panel[data-kxed-sidebar='collapsed'] {
     grid-template-columns: minmax(0, 1fr);
@@ -192,5 +218,15 @@
   .kxed-panel[data-kxed-sidebar='collapsed'] .kxed-panel-sidebar {
     transform: translateX(-100%);
     visibility: hidden;
+  }
+
+  .kxed-panel[data-kxed-sidebar-collapsible='true']:not([data-kxed-sidebar-ready='true']) .kxed-panel-sidebar {
+    visibility: hidden;
+  }
+
+  .kxed-panel:not([data-kxed-sidebar-collapsible]) .kxed-panel-sidebar {
+    position: static;
+    width: auto;
+    max-height: none;
   }
 }

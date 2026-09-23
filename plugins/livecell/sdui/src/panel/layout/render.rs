@@ -28,7 +28,18 @@ impl PanelLayout {
             if self.collapsible {
                 root = root
                     .attr("x-data", self.sidebar_state())
-                    .attr("x-bind:data-kxed-sidebar", "sidebar ? 'open' : 'collapsed'");
+                    .data("kxed-sidebar-collapsible", "true")
+                    .attr("x-on:keydown.escape", "close()")
+                    .attr("x-on:keydown.tab", "trap($event)")
+                    .attr("x-bind:data-kxed-sidebar", "sidebar ? 'open' : 'collapsed'")
+                    .child(
+                        HtmlDiv::new()
+                            .class("kxed-panel-backdrop")
+                            .attr("x-cloak", "")
+                            .attr("x-show", "narrow && sidebar")
+                            .attr("x-on:click", "close()")
+                            .attr("aria-hidden", "true"),
+                    );
             }
             root = root.child(self.aside(ctx));
         }
@@ -46,18 +57,29 @@ impl PanelLayout {
     }
 
     /// 折叠态先读本地偏好，读不到才用页面声明的默认值。
-    fn sidebar_state(&self) -> String {
-        format!(
-            "{{sidebar: (localStorage.getItem('{key}') || '{default}') !== 'collapsed'}}",
-            key = Self::SIDEBAR_STORAGE_KEY,
-            default = self.default_sidebar_state()
-        )
+    fn sidebar_state(&self) -> &'static str {
+        include_str!("../../../assets/panel-state.js")
     }
 
     fn aside(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut aside = HtmlAside::new()
             .id(SIDEBAR_ID)
             .class(ElementKind::PANEL_SIDEBAR.default_classes());
+        if self.collapsible {
+            aside = aside
+                .attr("x-ref", "sidebar")
+                .attr(
+                    "x-on:click",
+                    "if ($event.target.closest('a[href]')) close()",
+                )
+                .child(
+                    HtmlButton::new()
+                        .r#type("button")
+                        .class("kxed-panel-sidebar-close")
+                        .attr("x-on:click", "close()")
+                        .child(Html::text("Close navigation")),
+                );
+        }
         let brand = self
             .brand
             .as_ref()
@@ -102,6 +124,9 @@ impl PanelLayout {
 
     fn main_column(&self, ctx: &ClosureCtx<'_>) -> Html {
         let mut column = HtmlDiv::new().class(ElementKind::PANEL_MAIN.default_classes());
+        if self.sidebar && self.collapsible {
+            column = column.attr("x-bind:inert", "narrow && sidebar");
+        }
         if self.topbar {
             column = column.child(self.topbar_html(ctx));
         }
@@ -137,14 +162,9 @@ impl PanelLayout {
             .aria("label", self.toggle_label.get(ctx))
             .aria("controls", SIDEBAR_ID)
             .aria("expanded", expanded)
+            .attr("x-ref", "toggle")
             .attr("x-bind:aria-expanded", "sidebar")
-            .attr(
-                "x-on:click",
-                format!(
-                    "sidebar=!sidebar; localStorage.setItem('{key}', sidebar ? 'open' : 'collapsed')",
-                    key = Self::SIDEBAR_STORAGE_KEY
-                ),
-            )
+            .attr("x-on:click", "toggle()")
             .child(
                 HtmlSpan::new()
                     .class(ElementKind::PANEL_TOGGLE_ICON.default_classes())

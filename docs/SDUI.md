@@ -1,6 +1,6 @@
 # SDUI 组件合同
 
-`kxed-livecell-sdui` 提供字段、布局、动作、表格、详情、仪表盘和面板外壳。组件只消费 [Livecell runtime](LIVECELL.md) 的生命周期、HTML、字段存储和事件，不执行 SQL 或业务 service。Resource 与 CRUD 流程见 [Fly](FLY.md)。
+`kxed-livecell-sdui` 是类似 Flux UI 的通用组件库，提供字段、布局、动作、表格、详情、仪表盘和页面外壳，可以脱离 Fly 使用。组件只消费 [Livecell runtime](LIVECELL.md) 的生命周期、HTML、字段存储和事件，不执行 SQL 或业务 service。SDUI 不持有 Resource、账户权限、租户流程或后台专用设计；这些由基于 SDUI 的 [Fly](FLY.md) 应用层组织。
 
 依赖方式见 [SDUI README](../plugins/livecell/sdui/README.md)，自定义组件见 [扩展指南](LIVECELL-COMPONENT.md)。
 
@@ -117,6 +117,8 @@ TextInput::make("email")
 ## 表格
 
 `Table` 是 schema 层的列表组件，把一页记录写成 `<table>`。它由三部分组成：`TableState` 持有查询、上一次成功取回的一页记录与加载状态；`RecordSource` 是取数的唯一入口；`TableColumn` 决定每一列渲染成什么。取数只发生在 `mount` 与 `event`，`render` 是同步的，只把已经取回的记录写成 HTML。
+
+窄屏表格在独立区域内横向滚动，保留列关系和完整操作标签。该区域可用键盘聚焦；表格的 `caption` 同时作为区域的可访问名称，应用应提供能区分多张表的标题。弹窗只在打开时处理全局关闭事件，关闭后焦点返回对应触发按钮。
 
 表格状态是上一段状态归属规则的直接应用：搜索词、排序、页码、每页条数与筛选全部进 URL，`TableState` 不从进程内存恢复任何一维。三条入口都接同一份状态。
 
@@ -339,7 +341,7 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16)
 
 ## 面板与导航
 
-SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 提供 Resource 页面。两层都使用既有的 LiveComponent 生命周期。
+SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 在其上提供 Panel 注册、权限、Resource 与账户流程。两层都使用既有的 LiveComponent 生命周期。
 
 ### 页面文案与 Document
 
@@ -349,13 +351,15 @@ SDUI 提供面板的三段式布局、导航树与仪表盘组件，Fly 提供 R
 
 深色模式的首屏属性由 `<head>` 末尾的内联脚本写入，早于首次绘制，因此不闪白。属性名是 `THEME_ATTRIBUTE`（`data-kxed-theme`），存储键是 `THEME_STORAGE_KEY`（`kxed-theme`）。写入的是偏好值本身，取值为 `system`、`light` 或 `dark`，不是解析后的配色。runtime 加载后用同样的规则重写同一个属性。
 
-`ViewerProfile` SPI `Viewer` 只带 subject 与 tenant。面板需要的显示名、头像、角色与租户列表由宿主用 `install_viewer_profile_source` 注入一次，`Viewer::profile()` 是取值入口。未注入时返回全空的 `ViewerProfile`，页面照常渲染。注入是进程级的，一个进程只能装一次。`UserMenu::from_profile` 与 `TenantSwitcher::from_profile` 直接消费它。
+`Viewer` 携带可信 subject、tenant 和可选登录 session 绑定。面板需要的显示名、头像、角色与租户列表由宿主通过 `ViewerProfile` SPI 提供，使用 `install_viewer_profile_source` 注入，`Viewer::profile()` 是取值入口。未注入时返回全空的 `ViewerProfile`，页面照常渲染。注入是进程级的，一个进程只能装一次。`UserMenu::from_profile` 与 `TenantSwitcher::from_profile` 直接消费显示信息，不建立权限。
 
 ### 布局与导航
 
 `PanelLayout` 渲染 sidebar、topbar 与 content 三段。内容最大宽度是 `ContentWidth` newtype，内置 `Narrow`、`Normal`、`Wide`、`Full` 四档，`custom(name, max)` 可以再加。它输出一个 `--kxed-content-max` 变量加一个 `data-kxed-content` 档位属性，不引入 utility 刻度。
 
 sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，Alpine 接管后改同一个属性，首帧因此不闪。折叠偏好存 localStorage，键是 `PanelLayout::SIDEBAR_STORAGE_KEY`，不回传服务端。`topbar_start`、`topbar_end`、`sidebar_header`、`sidebar_footer` 与 `header_action` 五个插槽收 `Closure<Html>`。
+
+可折叠侧栏在窄屏默认关闭。打开时提供遮罩、关闭按钮、Escape 与 Tab 焦点约束，内容区暂时 inert；关闭后焦点返回触发按钮。桌面折叠偏好独立保留，浏览器存储不可用时仍能操作。`fixed_sidebar` 和 `without_sidebar` 不启用这套折叠交互。
 
 导航必须在 mount 里预先算好可见树。授权裁决是异步的，`render` 是同步的，两者不能在同一个调用里完成：
 
@@ -383,7 +387,9 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 ## 认证表单
 
-认证是用户名加密码，加可选 TOTP。`LoginForm` 给出 username、password 与 remember 三个字段，autocomplete 分别是 `username` 与 `current-password`。密码走 `TextInput::password()`，因此默认敏感：值不进 `data-livecell-store` 快照，重挂后为空。
+这里的组件只负责呈现。用户名、密码和可选 TOTP 的业务流程由应用或 Fly 提供。`LoginForm` 给出 username、password 与 remember 三个字段，autocomplete 分别是 `username` 与 `current-password`。密码走 `TextInput::password()`，因此默认敏感：值不进 `data-livecell-store` 快照，重挂后为空。
+
+原生 HTTP 表单可以使用 `AccountPage`、`AccountForm` 和 `AccountInput`。页面按 builder 调用顺序组合内容与表单，生成标题、标签、错误或成功反馈，支持 `lang`、`class` 和应用自有 `style`。`document(csrf)` 把宿主提供的 token 写入每个 POST 表单；组件不生成或验证 token，也不建立 session。密码输入不回显值，不进入 Livecell 字段模型。Fly host 使用这些通用组件，并显式附加自己的后台主题。
 
 TOTP 分三个表单。
 

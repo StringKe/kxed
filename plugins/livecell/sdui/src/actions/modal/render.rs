@@ -124,7 +124,7 @@ fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -
         .attr("x-cloak", "")
         .attr(
             "x-on:kxed:message-completed.dot.window",
-            format!("if ($event.detail.target === {action_json} && $event.detail.valid) {{ {CLOSE_EXPRESSION} }}"),
+            format!("if (open && $event.detail.target === {action_json} && $event.detail.valid) {{ {CLOSE_EXPRESSION} }}"),
         )
         .child(
             HtmlDiv::new()
@@ -133,7 +133,10 @@ fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -
         )
         .child(panel);
     if modal.close_on_escape.get(context) {
-        root = root.attr("x-on:keydown.escape.window", CLOSE_EXPRESSION);
+        root = root.attr(
+            "x-on:keydown.escape.window",
+            format!("if (open) {{ {CLOSE_EXPRESSION} }}"),
+        );
     }
     root.to_html().with_assets(&modal.assets)
 }
