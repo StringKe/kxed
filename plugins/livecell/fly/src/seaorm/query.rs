@@ -38,13 +38,7 @@ where
             .await?;
         let mut records = Vec::with_capacity(models.len());
         for model in &models {
-            let key = record_key::<E>(model).to_string();
-            let mut value = (self.project)(model);
-            let object = value
-                .as_object_mut()
-                .ok_or_else(|| ResourceError::failed("Record projection must be an object"))?;
-            object.insert(self.key_field.clone(), Value::String(key.clone()));
-            records.push(Record::new(key, value));
+            records.push(self.project_record(model)?);
         }
         let groups = query
             .group()
@@ -58,36 +52,29 @@ where
             .with_groups(groups))
     }
 
-    fn query(&self, query: &TableQuery) -> StoreResult<Select<E>> {
+    pub(super) fn project_record(&self, model: &E::Model) -> StoreResult<Record> {
+        let key = record_key::<E>(model).to_string();
+        let mut value = (self.project)(model);
+        let object = value
+            .as_object_mut()
+            .ok_or_else(|| ResourceError::failed("Record projection must be an object"))?;
+        object.insert(self.key_field.clone(), Value::String(key.clone()));
+        Ok(Record::new(key, value))
+    }
+
+    pub(super) fn query(&self, query: &TableQuery) -> StoreResult<Select<E>> {
         let mut select = E::find();
         if !query.search().is_empty() {
-            let mut search = Condition::any();
-            let mut available = false;
-            for rule in self.columns.values().filter(|rule| rule.search) {
-                available = true;
-                search = search.add(rule.column.like(pattern(query.search())));
-            }
-            if !available {
-                return Err(ResourceError::denied("Search is not available").into());
-            }
+            let search = self
+                .search_condition(query.search())
+                .ok_or_else(|| ResourceError::denied("Search is not available"))?;
             select = select.filter(search);
         }
         for (name, value) in query.column_searches() {
-            let rule = self.column(name, |rule| rule.search)?;
-            select = select.filter(rule.column.like(pattern(value)));
+            select = select.filter(self.column_search(name, value)?);
         }
         for (name, value) in query.filters() {
-            let rule = self.column(name, |rule| rule.filter)?;
-            let values = match value {
-                Value::Array(values) => values.as_slice(),
-                value => std::slice::from_ref(value),
-            };
-            let mut filter = Condition::any();
-            for value in values {
-                let value = typed_value::<E>(rule.column, value.clone())?;
-                filter = filter.add(rule.column.eq(value));
-            }
-            select = select.filter(filter);
+            select = select.filter(self.column_filter(name, value)?);
         }
         if let Some(group) = query.group() {
             let rule = self.column(group.column(), |rule| rule.group)?;
@@ -104,7 +91,34 @@ where
         Ok(select)
     }
 
-    fn column(
+    pub(super) fn search_condition(&self, search: &str) -> Option<Condition> {
+        let mut columns = self.columns.values().filter(|rule| rule.search).peekable();
+        columns.peek()?;
+        Some(columns.fold(Condition::any(), |condition, rule| {
+            condition.add(rule.column.like(pattern(search)))
+        }))
+    }
+
+    pub(super) fn column_search(&self, name: &str, value: &str) -> StoreResult<Condition> {
+        let rule = self.column(name, |rule| rule.search)?;
+        Ok(Condition::all().add(rule.column.like(pattern(value))))
+    }
+
+    pub(super) fn column_filter(&self, name: &str, value: &Value) -> StoreResult<Condition> {
+        let rule = self.column(name, |rule| rule.filter)?;
+        let values = match value {
+            Value::Array(values) => values.as_slice(),
+            value => std::slice::from_ref(value),
+        };
+        let mut condition = Condition::any();
+        for value in values {
+            let value = typed_value::<E>(rule.column, value.clone())?;
+            condition = condition.add(rule.column.eq(value));
+        }
+        Ok(condition)
+    }
+
+    pub(super) fn column(
         &self,
         name: &str,
         allowed: impl FnOnce(&ColumnRule<E::Column>) -> bool,
@@ -137,14 +151,17 @@ fn pattern(search: &str) -> LikeExpr {
     LikeExpr::new(format!("%{literal}%")).escape('\\')
 }
 
-fn order(direction: SortDirection) -> Order {
+pub(super) fn order(direction: SortDirection) -> Order {
     match direction {
         SortDirection::Ascending => Order::Asc,
         SortDirection::Descending => Order::Desc,
     }
 }
 
-fn record_groups<E: EntityTrait>(models: &[E::Model], column: E::Column) -> Vec<RecordGroup> {
+pub(super) fn record_groups<E: EntityTrait>(
+    models: &[E::Model],
+    column: E::Column,
+) -> Vec<RecordGroup> {
     let mut groups = Vec::new();
     let mut start = 0;
     while start < models.len() {

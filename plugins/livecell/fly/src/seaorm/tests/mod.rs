@@ -1,4 +1,5 @@
 mod cases;
+mod many_to_many;
 mod models;
 mod relation_models;
 mod relations;
@@ -64,9 +65,11 @@ async fn schema(db: &DatabaseConnection) {
     db.execute(&schema.create_table_from_entity(relation_models::required_item::Entity))
         .await
         .unwrap();
+    many_to_many::schema(db).await;
 }
 
 async fn cleanup(db: &DatabaseConnection) {
+    many_to_many::cleanup(db).await;
     db.execute(
         &Table::drop()
             .table(relation_models::item::Entity)
@@ -113,6 +116,10 @@ async fn backend(url: &str) {
         relations::composite_owner(&working).await;
         relations::revoke_and_race(&working).await;
         relations::parent_lock(&working).await;
+        many_to_many::crud_and_pivot(&working).await;
+        many_to_many::composite_keys(&working).await;
+        many_to_many::scope_and_concurrency(&working).await;
+        many_to_many::target_lock(&working).await;
     })
     .await;
     cleanup(&db).await;

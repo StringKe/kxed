@@ -47,6 +47,8 @@ Fly 可选 `seaorm` 模块提供 `SeaOrmStore`、`DataScope`、`ColumnRule` 与 
 
 `SeaOrmStore::has_many` 提供一对多关联的列表、CRUD、关联与解除。完整父主键与外键显式映射，操作在同一数据库事务中检查两端 scope；外键来自服务端归属，不接受客户端覆盖。解除只清空可空外键，保留固定 tenant，业务操作权限仍由 service 检查。
 
+中间表的 `HasMany::many_to_many` 构造 `ManyToMany`，检查父、目标与 pivot 三方 scope，支持 CRUD、attach/detach 和 pivot 更新。中间表两组完整外键建立唯一约束，目标与 pivot 的组合写入使用同一事务。列表通过 SQL join 返回，`pivot.<column>` 查询沿用中间表列权限。detach 保留目标，删除共享目标的权限由 service 显式检查。
+
 认证是用户名加密码加可选 TOTP。RFC 6238 的计算属于 auth plugin，不进组件树。不做邮件，因此密码重置、邮箱验证、更换邮箱与邮件 MFA 都不实现。
 
 ## browser runtime 产物

@@ -1,20 +1,19 @@
 mod association;
 mod crud;
 
-use super::{ColumnRule, DataScope, EntityKey, SeaOrmStore, StoreResult};
+use super::{foreign_keys, ColumnRule, DataScope, EntityKey, SeaOrmStore, StoreResult};
 use crate::ResourceError;
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
-    ColumnTrait, DatabaseTransaction, EntityTrait, Iterable, ModelTrait, PrimaryKeyToColumn,
-    QueryFilter, QuerySelect, TransactionTrait, Value,
+    DatabaseTransaction, EntityTrait, ModelTrait, QueryFilter, QuerySelect, TransactionTrait, Value,
 };
-use std::{collections::BTreeSet, future::Future};
+use std::future::Future;
 
 #[derive(Clone)]
 pub struct HasMany<O: EntityTrait, R: EntityTrait> {
-    owner: SeaOrmStore<O>,
-    related: SeaOrmStore<R>,
-    keys: Vec<(O::Column, R::Column)>,
+    pub(super) owner: SeaOrmStore<O>,
+    pub(super) related: SeaOrmStore<R>,
+    pub(super) keys: foreign_keys::KeyPairs<O, R>,
 }
 
 impl<O: EntityTrait> SeaOrmStore<O> {
@@ -31,34 +30,7 @@ impl<O: EntityTrait> SeaOrmStore<O> {
         Fut: Future<Output = Result<DataScope<R>, ResourceError>> + Send + 'static,
         P: Fn(&R::Model) -> serde_json::Value + Send + Sync + 'static,
     {
-        let keys: Vec<_> = keys.into_iter().collect();
-        let owner_keys: BTreeSet<_> = O::PrimaryKey::iter()
-            .map(|key| key.into_column().json_key().to_string())
-            .collect();
-        let mapped: BTreeSet<_> = keys
-            .iter()
-            .map(|(owner, _)| owner.json_key().to_string())
-            .collect();
-        let foreign: BTreeSet<_> = keys
-            .iter()
-            .map(|(_, related)| related.json_key().to_string())
-            .collect();
-        if keys.is_empty()
-            || owner_keys != mapped
-            || mapped.len() != keys.len()
-            || foreign.len() != keys.len()
-        {
-            return Err(ResourceError::failed(
-                "A relation must map every owner primary key to a distinct foreign column",
-            ));
-        }
-        if keys.iter().any(|(owner, related)| {
-            owner.def().get_column_type() != related.def().get_column_type()
-        }) {
-            return Err(ResourceError::failed(
-                "Relation foreign columns must use the owner key column types",
-            ));
-        }
+        let keys = foreign_keys::validate::<O, R>(keys)?;
         Ok(HasMany {
             owner: self.clone(),
             related: SeaOrmStore::new(self.db.clone(), columns, scope, project)?,

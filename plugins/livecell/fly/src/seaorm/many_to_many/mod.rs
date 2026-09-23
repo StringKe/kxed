@@ -1,0 +1,188 @@
+mod mutation;
+mod query;
+mod selection;
+
+use super::{
+    foreign_keys, record_key, ColumnRule, DataScope, EntityKey, HasMany, SeaOrmStore, StoreResult,
+};
+use crate::ResourceError;
+use kxed_livecell_sdui::Viewer;
+use sea_orm::{
+    sea_query::LockType, ColumnTrait, Condition, DatabaseTransaction, EntityTrait, ModelTrait,
+    QueryFilter, QuerySelect, TransactionTrait,
+};
+use std::future::Future;
+
+#[derive(Clone)]
+pub struct ManyToMany<O: EntityTrait, R: EntityTrait, J: EntityTrait> {
+    links: HasMany<O, J>,
+    related: SeaOrmStore<R>,
+    keys: foreign_keys::KeyPairs<R, J>,
+    pivot_field: String,
+}
+
+impl<O: EntityTrait, J: EntityTrait> HasMany<O, J> {
+    pub fn many_to_many<R, F, Fut, P>(
+        self,
+        keys: impl IntoIterator<Item = (R::Column, J::Column)>,
+        columns: impl IntoIterator<Item = ColumnRule<R::Column>>,
+        scope: F,
+        project: P,
+    ) -> Result<ManyToMany<O, R, J>, ResourceError>
+    where
+        R: EntityTrait,
+        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<DataScope<R>, ResourceError>> + Send + 'static,
+        P: Fn(&R::Model) -> serde_json::Value + Send + Sync + 'static,
+    {
+        let keys = foreign_keys::validate::<R, J>(keys)?;
+        if R::default().table_ref() == J::default().table_ref() {
+            return Err(ResourceError::failed(
+                "A many-to-many relation needs a separate pivot table",
+            ));
+        }
+        let related = SeaOrmStore::new(self.owner.db.clone(), columns, scope, project)?;
+        Ok(ManyToMany {
+            links: self,
+            related,
+            keys,
+            pivot_field: "pivot".to_string(),
+        })
+    }
+}
+
+impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
+    fn pivot_column<'a>(&self, field: &'a str) -> Option<&'a str> {
+        field.strip_prefix(&self.pivot_field)?.strip_prefix('.')
+    }
+
+    pub fn key_field(mut self, field: impl Into<String>) -> Self {
+        self.related = self.related.key_field(field);
+        self
+    }
+
+    pub fn pivot_field(mut self, field: impl Into<String>) -> Self {
+        self.pivot_field = field.into();
+        self
+    }
+
+    async fn context(
+        &self,
+        viewer: &Viewer,
+        owner: EntityKey<O>,
+        lock: LockType,
+    ) -> StoreResult<Context<R, J>> {
+        let owner_scope = (self.links.owner.scope)(viewer.clone()).await?;
+        let related_scope = (self.related.scope)(viewer.clone()).await?;
+        let mut pivot_scope = (self.links.related.scope)(viewer.clone()).await?;
+        let db = self.links.owner.db.begin().await?;
+        let owner = O::find_by_id(owner)
+            .filter(owner_scope.condition)
+            .lock(lock)
+            .one(&db)
+            .await?
+            .ok_or_else(|| ResourceError::not_found("Owner record not found"))?;
+        let mut pair = Condition::all();
+        for (source, target) in &self.links.keys {
+            let value = owner.get(*source);
+            pair = pair.add(target.eq(value.clone()));
+            pivot_scope = pivot_scope.bind(*target, value);
+        }
+        Ok(Context {
+            db,
+            related_scope,
+            pivot_scope,
+            pair,
+        })
+    }
+
+    async fn target(&self, context: &Context<R, J>, id: EntityKey<R>) -> StoreResult<R::Model> {
+        Ok(R::find_by_id(id)
+            .filter(context.related_scope.condition.clone())
+            .lock_shared()
+            .one(&context.db)
+            .await?
+            .ok_or_else(|| ResourceError::not_found("Related record not found"))?)
+    }
+
+    fn bind_target(&self, context: &mut Context<R, J>, target: &R::Model) {
+        for (source, column) in &self.keys {
+            let value = target.get(*source);
+            context.pair = context.pair.clone().add(column.eq(value.clone()));
+            context.pivot_scope = context.pivot_scope.clone().bind(*column, value);
+        }
+    }
+
+    async fn link(&self, context: &Context<R, J>) -> StoreResult<Option<J::Model>> {
+        let mut found = J::find()
+            .filter(context.pivot_scope.condition.clone())
+            .lock_shared()
+            .limit(2)
+            .all(&context.db)
+            .await?;
+        if found.len() > 1 {
+            return Err(
+                ResourceError::conflict("Multiple pivot records match this relation").into(),
+            );
+        }
+        if found.is_empty()
+            && J::find()
+                .filter(context.pair.clone())
+                .one(&context.db)
+                .await?
+                .is_some()
+        {
+            return Err(ResourceError::not_found("Relation not found").into());
+        }
+        Ok(found.pop())
+    }
+
+    pub async fn find(
+        &self,
+        viewer: &Viewer,
+        owner: EntityKey<O>,
+        id: EntityKey<R>,
+    ) -> StoreResult<(R::Model, J::Model)> {
+        let mut context = self.context(viewer, owner, LockType::Share).await?;
+        let target = self.target(&context, id).await?;
+        self.bind_target(&mut context, &target);
+        let link = self
+            .link(&context)
+            .await?
+            .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
+        context.db.commit().await?;
+        Ok((target, link))
+    }
+
+    pub async fn detach(
+        &self,
+        viewer: &Viewer,
+        owner: EntityKey<O>,
+        id: EntityKey<R>,
+    ) -> StoreResult<()> {
+        let mut context = self.context(viewer, owner, LockType::Share).await?;
+        let target = self.target(&context, id).await?;
+        self.bind_target(&mut context, &target);
+        let link = self
+            .link(&context)
+            .await?
+            .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
+        self.links
+            .related
+            .delete_scoped(
+                &context.db,
+                context.pivot_scope.condition,
+                record_key::<J>(&link).0,
+            )
+            .await?;
+        context.db.commit().await?;
+        Ok(())
+    }
+}
+
+struct Context<R: EntityTrait, J: EntityTrait> {
+    db: DatabaseTransaction,
+    related_scope: DataScope<R>,
+    pivot_scope: DataScope<J>,
+    pair: Condition,
+}

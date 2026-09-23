@@ -943,6 +943,8 @@ Fly 的可选 `seaorm` 模块提供 `SeaOrmStore<Entity>`。调用方传入已�
 
 `SeaOrmStore::has_many` 用完整父主键与外键的显式映射构造 `HasMany`。它在同一数据库事务中提供关联记录的列表、CRUD、`associate` 与 `dissociate`；每次检查父、子 scope，查询和写入保留归属条件，客户端不能修改外键。关联到其他父记录前必须先解除原关联；解除时保留 scope 固定列，只清空可空外键。关联动作的业务权限由 service 在执行处检查。
 
+中间表的 `HasMany` 经 `many_to_many` 接入目标实体，构造 `ManyToMany`。父、目标和中间表分别声明 scope，外键显式映射完整主键。它提供列表、CRUD、`attach`、`detach` 与 `update_pivot`；目标和 pivot 的组合写入在同一事务中完成。列表使用 SQL join，投影的 `pivot` 对象与 `pivot.<column>` 查询前缀受中间表列权限限制。同一父与目标的关联由完整外键唯一约束保护。`detach` 保留目标，`delete` 删除目标；删除共享目标必须由 service 授予对应权限。
+
 独立 crate 选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`；facade 选择 `livecell-fly-seaorm` 加对应 `seaorm-*` 驱动 feature。数据源由使用者决定，与进程数量无关。完整接口合同见 [`Fly README`](../plugins/livecell/fly/README.md)，仓库外消费者见 [`fly-seaorm-consumer`](../tests/repo/fixtures/fly-seaorm-consumer)。
 
 `Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 3.2 节的 widget 与响应式栅格，不新造断点体系。

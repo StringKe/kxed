@@ -34,7 +34,19 @@ Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这
 
 关联操作在同一数据库事务内完成。PostgreSQL 与 MySQL 对父记录使用共享锁，阻止操作期间变更父归属，同时允许不同子记录并行操作；竞争同一子记录时由行锁和写入条件约束。SQLite 使用数据库事务隔离。数据库冲突返回错误，失败事务回滚。Resource 或关联动作的 service 仍须检查父、子记录的业务操作权限，数据 scope 不替代动作授权。
 
-完整独立 consumer 见 `tests/repo/fixtures/fly-seaorm-consumer`。它创建 SQLite 数据表，挂载 Fly 列表与编辑页面，经真实 Livecell 事件保存，并验证客户端无法修改 tenant；关联 consumer 验证关联记录列表、创建、关联与解除关联。
+### 多对多关联
+
+先以中间表为子实体构造 `HasMany<Owner, Pivot>`，再调用 `many_to_many::<Related, _, _, _>(keys, columns, scope_resolver, projection)` 得到 `ManyToMany<Owner, Related, Pivot>`。第二组 `keys` 映射目标记录的完整主键到中间表外键。父记录、目标记录和中间表共用一个数据库连接，各自保留独立 scope；目标表与中间表必须分离。同一父记录与目标记录只保留一条关联，中间表需为两组完整外键建立唯一约束，支持复合主键或独立主键加唯一索引。
+
+`attach` 接收目标 ID 和 pivot 字段，返回中间表记录键。重复提交相同的已提供可写字段返回同一键，字段不同返回 `Conflict`；不覆盖既有 pivot 数据。`find` 返回目标模型和 pivot 模型。`create` 在同一事务中新建目标和关联，返回目标记录键。`update` 同时更新目标与 pivot，`update_pivot` 只修改 pivot；外键始终来自服务端确定的两端记录，不能通过表单转移关联。任一部分失败时整个事务回滚。
+
+`detach` 只删除关联，保留目标记录。`delete` 删除当前关联和目标记录，其他关联的影响由数据库外键规则决定；存在限制删除的外键时整体回滚。service 必须分别授权父记录、目标记录与关联动作，删除共享目标时还须检查全局删除权限，不能把当前父记录的编辑权限当作目标的删除权限。
+
+`list` 与 `records` 使用 SQL join，将中间表投影放进结果的 `pivot` 对象，并保留两端数据服务各自的记录键。`pivot_field` 可以更换此字段及查询前缀，不能与目标记录键字段同名。`TableQuery` 的全局搜索覆盖两组允许搜索的列；单列搜索、筛选、排序和分组用 `pivot.rank` 这样的前缀选择中间表列，其他名称选择目标列。所有列仍受各自 `ColumnRule` 限制。分页和总数使用父归属、中间表 scope 与目标 scope 的同一组 SQL 条件。
+
+PostgreSQL 与 MySQL 的 `attach` 和 `create` 对父记录使用写锁，使同一父记录的关联接纳串行。其他操作对父记录使用共享锁；读取单条关联及修改既有关联时也锁住目标记录，防止检查后转移归属。SQLite 使用事务隔离，数据库竞争错误由调用方处理。每次操作和 source 加载都重新解析三方 scope；隐藏的既有关联不能通过再次 attach 覆盖或复制。
+
+完整独立 consumer 见 `tests/repo/fixtures/fly-seaorm-consumer`。它创建 SQLite 数据表，挂载 Fly 列表与编辑页面，经真实 Livecell 事件保存，并验证客户端无法修改 tenant；关联 consumer 验证一对多与多对多的列表、创建、关联、解除及 pivot 字段更新。
 
 ```bash
 cargo test --locked -p kxed-livecell-fly -p kxed-livecell-sdui
@@ -42,7 +54,7 @@ cargo check --locked -p kxed-example-livecell-foundation
 cargo test --locked -p kxed-livecell-fly --all-features
 ```
 
-共享数据库合同使用专用本地 fixture：`KXED_FLY_TEST_DATABASE_URL` 指向 `127.0.0.1` 上的 PostgreSQL 或 MySQL，数据库名为 `kxed_task_test`。测试只创建和清理 `kxed_fly_test_*` 表，包含测试失败后的清理。CI 使用独立服务容器运行两种后端，覆盖 CRUD、一对多关联、并发归属竞争、复合外键和两端 scope 撤销。
+共享数据库合同使用专用本地 fixture：`KXED_FLY_TEST_DATABASE_URL` 指向 `127.0.0.1` 上的 PostgreSQL 或 MySQL，数据库名为 `kxed_task_test`。测试只创建和清理 `kxed_fly_test_*` 表，包含测试失败后的清理。CI 使用独立服务容器运行两种后端，覆盖 CRUD、一对多与多对多关联、pivot 查询与修改、并发接纳、归属锁、复合外键和 scope 撤销。
 
 ```bash
 cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests::shared_database_standard_crud_queries_and_scopes -- --ignored --nocapture

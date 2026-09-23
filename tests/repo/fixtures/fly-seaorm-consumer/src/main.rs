@@ -1,6 +1,8 @@
 mod model;
 mod relations;
 mod resource;
+mod tag_links;
+mod tags;
 
 use kxed_livecell_fly::sdui::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, LivecellRuntime, Viewer,
@@ -96,6 +98,7 @@ async fn main() {
     let foreign = runtime.mount("/notes", None, beta).await.unwrap();
     assert!(!foreign.html.as_str().contains("Updated"));
     relations::verify(&db, &store, id.0).await;
+    tag_links::verify(&db, &store, id.0).await;
     db.close().await.unwrap();
     println!("PASS: packaged Fly SeaORM CRUD and relations enforced tenant and owner scopes");
 }

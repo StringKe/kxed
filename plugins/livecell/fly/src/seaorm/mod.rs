@@ -1,8 +1,10 @@
 mod columns;
 mod crud;
 mod error;
+mod foreign_keys;
 mod has_many;
 mod key;
+mod many_to_many;
 mod query;
 mod scope;
 #[cfg(test)]
@@ -12,6 +14,7 @@ pub use columns::ColumnRule;
 pub use error::{StoreError, StoreResult};
 pub use has_many::HasMany;
 pub use key::{record_key, RecordKey};
+pub use many_to_many::ManyToMany;
 pub use scope::DataScope;
 pub use sea_orm;
 

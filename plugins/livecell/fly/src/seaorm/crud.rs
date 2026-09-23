@@ -117,7 +117,7 @@ where
         Ok(())
     }
 
-    fn input(
+    pub(super) fn input(
         &self,
         data: &Value,
         scope: &DataScope<E>,

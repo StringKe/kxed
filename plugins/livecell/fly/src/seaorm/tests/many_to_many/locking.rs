@@ -1,0 +1,82 @@
+use super::*;
+use sea_orm::{
+    sea_query::{LockBehavior, LockType},
+    DatabaseBackend, QuerySelect, TransactionTrait,
+};
+use std::time::{Duration, Instant};
+
+pub(in super::super) async fn target_lock(db: &DatabaseConnection) {
+    if db.get_database_backend() == DatabaseBackend::Sqlite {
+        return;
+    }
+    let relation = relation(db, admitted());
+    let viewer = viewer("many-lock");
+    let owner = owner(db, &viewer, "Owner").await;
+    let tag = tags(db)
+        .create(&viewer, &json!({"name":"Target"}))
+        .await
+        .unwrap();
+    let pivot = relation
+        .attach(&viewer, owner, tag.0, &json!({"rank":1}))
+        .await
+        .unwrap();
+    let blocker = db.begin().await.unwrap();
+    note_tag::Entity::find_by_id(pivot.0)
+        .lock_exclusive()
+        .one(&blocker)
+        .await
+        .unwrap()
+        .unwrap();
+    let worker = tokio::spawn(async move {
+        relation
+            .update_pivot(&viewer, owner, tag.0, &json!({"rank":2}))
+            .await
+    });
+    let started = Instant::now();
+    let mut target_protected = false;
+    while started.elapsed() < Duration::from_secs(5) && !worker.is_finished() {
+        let probe = db.begin().await.unwrap();
+        let result = tag::Entity::find_by_id(tag.0)
+            .lock_with_behavior(LockType::Update, LockBehavior::Nowait)
+            .one(&probe)
+            .await;
+        probe.rollback().await.unwrap();
+        if result.is_err() {
+            target_protected = true;
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    blocker.commit().await.unwrap();
+    worker.await.unwrap().unwrap();
+    assert!(
+        target_protected,
+        "related record stayed writable while its pivot mutation was waiting"
+    );
+    let transaction = db.begin().await.unwrap();
+    tag::Entity::find_by_id(tag.0)
+        .lock_with_behavior(LockType::Update, LockBehavior::Nowait)
+        .one(&transaction)
+        .await
+        .unwrap()
+        .unwrap();
+    tag::Entity::update_many()
+        .col_expr(
+            tag::Column::TenantId,
+            sea_orm::sea_query::Expr::val("many-lock-transferred"),
+        )
+        .filter(tag::Column::Id.eq(tag.0))
+        .exec(&transaction)
+        .await
+        .unwrap();
+    transaction.commit().await.unwrap();
+    assert_eq!(
+        note_tag::Entity::find_by_id(pivot.0)
+            .one(db)
+            .await
+            .unwrap()
+            .unwrap()
+            .rank,
+        2
+    );
+}
