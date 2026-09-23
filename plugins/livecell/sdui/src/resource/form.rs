@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 use std::sync::Mutex;
 
 pub struct FormState {
+    scope: Option<String>,
     initial: Value,
     edits: Value,
     rendered: Mutex<Value>,
@@ -24,9 +25,18 @@ pub struct FormState {
 impl FormState {
     pub fn new() -> Self {
         Self {
+            scope: None,
             initial: object(),
             edits: object(),
             rendered: Mutex::new(object()),
+        }
+    }
+
+    /// modal 使用独立的顶层 store 键，提交时只取该作用域的字段。
+    pub fn scoped(scope: impl Into<String>) -> Self {
+        Self {
+            scope: Some(scope.into()),
+            ..Self::new()
         }
     }
 
@@ -40,6 +50,17 @@ impl FormState {
     /// 收一条字段更新。只接普通字段路径：`$table`、`$modal` 这类框架命名空间归各自组件管，
     /// 混进表单提交面会把表格状态一起写进数据库。
     pub fn apply(&mut self, event: &ComponentEvent) -> bool {
+        if let Some(scope) = &self.scope {
+            let Some(path) = event.target.strip_prefix(&format!("field:{scope}.")) else {
+                return false;
+            };
+            let local = ComponentEvent {
+                target: format!("field:{path}"),
+                ..event.clone()
+            };
+            return is_form_update(&local)
+                && apply_field_operation(&mut self.edits, &local) == FieldApply::Written;
+        }
         if !is_form_update(event) {
             return false;
         }
@@ -60,7 +81,18 @@ impl FormState {
     /// 因此把浏览器回放的表单态收进服务端。
     pub fn capture(&self, context: &RenderContext<'_>) {
         if let Some(state) = context.schema_state() {
-            *self.snapshot() = state.clone();
+            *self.snapshot() = match &self.scope {
+                Some(scope) => state.get(scope).cloned().unwrap_or_else(object),
+                None => Value::Object(
+                    state
+                        .as_object()
+                        .into_iter()
+                        .flatten()
+                        .filter(|(name, _)| !name.starts_with('$'))
+                        .map(|(name, value)| (name.clone(), value.clone()))
+                        .collect(),
+                ),
+            };
         }
     }
 
@@ -79,7 +111,18 @@ impl FormState {
         context: &mut EventContext<'_>,
     ) -> Option<Value> {
         let state = self.current();
-        if !validator.report(&state, context) {
+        let errors = validator.run_as(&state, context.viewer(), RenderOperation::Event);
+        let valid = errors.is_empty();
+        for (field, messages) in errors {
+            let path = self
+                .scope
+                .as_ref()
+                .map_or_else(|| field.clone(), |scope| format!("{scope}.{field}"));
+            for message in messages {
+                context.invalidate(path.clone(), message);
+            }
+        }
+        if !valid {
             return None;
         }
         Some(dehydrator.apply_as(&state, context.viewer(), RenderOperation::Event))

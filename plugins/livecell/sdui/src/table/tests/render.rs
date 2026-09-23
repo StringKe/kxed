@@ -156,6 +156,8 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
             .row_actions([Button::make("Edit").action("edit").arguments_with(
                 |ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or(Value::Null)],
             )])
+            .row_action(Button::make("Delete").action("delete"))
+            .bulk_action(Button::make("Publish selected").action("publish"))
             .render_schema(&context.ctx())
             .into_string();
 
@@ -165,12 +167,14 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
     assert!(html.contains(
         "aria-label=\"Select row\" checked data-livecell-events=\"change\" data-livecell-model=\"field:$table.users.selected\" data-livecell-value=\"array\" type=\"checkbox\" value=\"1\""
     ));
-    assert!(html.contains("data-livecell-click=\"$field.select\""));
     assert!(html.contains(
-        "data-livecell-params=\"[&quot;$table.users.selected&quot;,[&quot;1&quot;,&quot;2&quot;]]\""
+        "x-on:click=\"window.$kxed.request.update(...[&quot;field:$table.users.selected&quot;,[&quot;1&quot;,&quot;2&quot;]])\""
     ));
     assert!(html.contains("data-livecell-params=\"[[&quot;1&quot;]]\""));
     assert!(html.contains("data-livecell-click=\"edit\""));
+    assert!(html.contains("data-livecell-click=\"delete\""));
+    assert!(html.contains("data-livecell-click=\"archive\""));
+    assert!(html.contains("data-livecell-click=\"publish\""));
     assert!(html.contains("data-livecell-params=\"[1]\""));
     assert!(html.contains("data-livecell-params=\"[2]\""));
 }

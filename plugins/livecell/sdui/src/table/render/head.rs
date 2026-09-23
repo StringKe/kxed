@@ -127,8 +127,7 @@ fn labelled_header(label: &str) -> Html {
         .to_html()
 }
 
-/// 整页选择走一次 `$field.select`：它直接写 field store，选中集合不改变查询，
-/// 组件因此不必为一次勾选重新取数。
+/// 全选需要通知 TableState 解除失效标记，不能使用只写 store 的框架字段动作。
 fn select_all(frame: &Frame<'_>) -> Html {
     let records = frame.state.records();
     let all_selected = !records.is_empty()
@@ -148,7 +147,7 @@ fn select_all(frame: &Frame<'_>) -> Html {
     } else {
         frame.table.rows.select_all_label.get(&frame.ctx)
     };
-    let params = json!([frame.state.selected_path(), next]);
+    let params = json!([frame.state.selected_target(), next]);
     let button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Gray.class())
@@ -156,10 +155,10 @@ fn select_all(frame: &Frame<'_>) -> Html {
         .class(Variant::Ghost.class().unwrap_or_default())
         .r#type("button")
         .aria("pressed", if all_selected { "true" } else { "false" })
-        .data("livecell-click", crate::FIELD_SELECT)
-        .data(
-            "livecell-params",
-            serde_json::to_string(&params).expect("select-all params serialize"),
+        .attr("x-data", "{}")
+        .attr(
+            "x-on:click",
+            format!("window.$kxed.request.update(...{params})"),
         )
         .child(Html::text(&label));
     HtmlTh::new()

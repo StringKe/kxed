@@ -57,6 +57,28 @@ fn form_state_ignores_framework_namespaces_and_calls() {
 }
 
 #[test]
+fn scoped_form_restores_only_its_own_fields_and_accepts_same_batch_edits() {
+    let state = json!({"title": "page", "$modal:rename": {"title": "restored"}, "$modal:other": {"title": "private"}, "$table": {"notes": {"page": 2}}});
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let context = RenderContext::with_validation("page", 1, &errors);
+    let context = context.with_schema(&state, &viewer, RenderOperation::Event);
+    let page = FormState::new();
+    page.capture(&context);
+    assert_eq!(page.current(), json!({"title": "page"}));
+    let mut modal = FormState::scoped("$modal:rename");
+    modal.capture(&context);
+    assert_eq!(modal.current(), json!({"title": "restored"}));
+    assert!(!modal.apply(&update_event("field:title", json!("page edit"))));
+    assert!(!modal.apply(&update_event(
+        "field:$modal:other.title",
+        json!("other edit")
+    )));
+    assert!(modal.apply(&update_event("field:$modal:rename.title", json!("changed"))));
+    assert_eq!(modal.current(), json!({"title": "changed"}));
+}
+
+#[test]
 fn form_state_merges_nested_objects_without_dropping_siblings() {
     let mut form = FormState::new();
     form.fill(json!({"profile": {"name": "Ada", "team": "core"}}));

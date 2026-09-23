@@ -1,7 +1,9 @@
 //! 数据行构造项：行选择、批量动作、行动作、整行点击行为与拖拽重排。
 
 use super::Table;
-use crate::schema::{Closure, IntoClosure, IntoSchema, SchemaSource};
+use crate::schema::{
+    Closure, ClosureCtx, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaSource,
+};
 use serde_json::Value;
 
 pub(crate) struct TableRows {
@@ -82,6 +84,17 @@ impl Table {
         self
     }
 
+    /// 附加应用层动作时保留表格已经声明的动作。
+    pub fn row_action(mut self, action: impl SchemaComponent) -> Self {
+        append_action(&mut self.rows.actions, action);
+        self
+    }
+
+    pub fn bulk_action(mut self, action: impl SchemaComponent) -> Self {
+        append_action(&mut self.rows.bulk_actions, action);
+        self
+    }
+
     pub fn row_actions_label(mut self, label: impl IntoClosure<String>) -> Self {
         self.rows.actions_label = label.into_closure();
         self
@@ -134,4 +147,18 @@ impl Table {
         self.rows.move_down_label = down.into_closure();
         self
     }
+}
+
+fn append_action(source: &mut Option<SchemaSource>, action: impl SchemaComponent) {
+    let previous = source.take();
+    let extra = Schema::new().component(action);
+    *source = Some(
+        (move |ctx: &ClosureCtx<'_>| {
+            let schema = previous
+                .as_ref()
+                .map_or_else(Schema::new, |source| source.get(ctx));
+            schema.component(extra.clone())
+        })
+        .into_schema(),
+    );
 }

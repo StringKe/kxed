@@ -106,3 +106,22 @@ test('an exhausted 429 fails the command instead of hanging until the browser ti
   assert.ok(failures[0].error instanceof LivecellHttpError)
   assert.equal(failures[0].error.status, 429)
 })
+
+test('completed commands distinguish validation failure from a successful action', async () => {
+  bootWindow([])
+  const sent = []
+  const transports = { websocketReady: () => false, post: (message) => sent.push(message) }
+  const hooks = new KxedHooks()
+  const completed = []
+  hooks.hook('message.completed', (detail) => completed.push(detail))
+  const pump = new CommandPump(hooks, transports, { page: 'page-a', read: () => true }, (item) => ({ ...item, event_id: 'e' + sent.length }))
+  const invalid = pump.enqueue(command('rename'))
+  pump.complete('e0', { returns: [], revision: 1, effects: [{ kind: 'validation', errors: { title: ['Required'] } }] })
+  await invalid
+  assert.equal(completed[0].target, 'rename')
+  assert.equal(completed[0].valid, false)
+  const valid = pump.enqueue(command('rename'))
+  pump.complete('e1', { returns: [], revision: 2, effects: [] })
+  await valid
+  assert.equal(completed[1].valid, true)
+})

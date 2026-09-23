@@ -126,6 +126,8 @@ MarkdownEditor::make("readme").rows(16u16)
 
 `ResourcePage` 提供标题、页头与动作外壳，`FormState` 管理表单回填与重挂输入，`render_form` 接收应用提供的提交按钮与取消链接，`Dashboard` 提供 header、body、footer 三段 widget 栅格。它们不调用业务 service。`ResourceContract` 与四个 CRUD 页面由独立应用层 [`kxed-livecell-fly`](../fly/README.md) 提供。
 
+`FormState::scoped(modal_scope(key))` 只捕获和提交对应 modal 的字段，校验错误保留完整命名域。普通表单不提交 `$table`、`$modal` 等框架状态。行内与批量动作的 modal 从页面 store 恢复输入，不从记录或页面的同名字段补值。`Table::row_action` 与 `bulk_action` 追加单个动作，复数形式 `row_actions` 与 `bulk_actions` 替换整组。browser 的 `message.completed` hook 带 `valid`，Modal 只在目标匹配且校验通过时关闭；应用可以向 `modal_scope(key)` 写入校验错误，显示整个动作的失败原因并保留弹窗。
+
 `GlobalSearch`、`UserMenu`、`TenantSwitcher` 与 `SimplePage` 是账户域组件，`LoginForm`、`TotpChallenge`、`TotpSetup`、`TotpDisable` 是认证表单 Schema。认证是用户名加密码加可选 TOTP；RFC 6238 的计算属于 auth plugin，密码重置、邮箱验证、更换邮箱与邮件 MFA 不实现。多租户下框架只在路径授权这一层做隔离，数据隔离必须由使用者在每条查询与每次写入里自己表达，完整说明见 `docs/LIVECELL.md` 第 3.6 节。
 
 字段值存储、morph、wire protocol、upload 和 browser runtime 属于 `kxed-livecell`。本 crate 提供基础组件与主题槽位；Fly 负责 Resource 应用逻辑。组件树不直接执行 SQL，业务写操作在 component event handler 中经应用 service 完成。

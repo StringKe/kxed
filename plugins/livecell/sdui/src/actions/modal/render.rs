@@ -20,7 +20,7 @@ pub(super) fn render(
     arguments: Vec<Value>,
     metadata: Value,
 ) -> Html {
-    let token = safe_token(key);
+    let token = percent_encoding::utf8_percent_encode(key, percent_encoding::NON_ALPHANUMERIC);
     let heading_id = format!("kxed-modal-{token}-heading");
     let description = modal
         .description
@@ -38,6 +38,9 @@ pub(super) fn render(
         panel = panel.aria("describedby", format!("kxed-modal-{token}-description"));
     }
     panel = panel.child(header(modal, context, &heading_id));
+    if let Some(error) = context.validation_error(&super::modal_scope(key)) {
+        panel = panel.child(HtmlP::new().role("alert").child(Html::text(error)));
+    }
     if let Some(description) = description {
         panel = panel.child(
             HtmlP::new()
@@ -85,7 +88,7 @@ fn header(modal: &Modal, context: &ClosureCtx<'_>, heading_id: &str) -> HtmlDiv 
 /// 两个 modal 同时声明 `reason` 也各写各的 store 键。
 fn body(modal: &Modal, context: &ClosureCtx<'_>, key: &str) -> HtmlDiv {
     let scope = super::modal_scope(key);
-    let form = context.for_scope(&scope);
+    let form = context.for_page_scope(&scope);
     HtmlDiv::new()
         .class("kxed-modal-body")
         .child(modal.schema.get(&form).render(&form))
@@ -121,7 +124,7 @@ fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -
         .attr("x-cloak", "")
         .attr(
             "x-on:kxed:message-completed.dot.window",
-            format!("if ($event.detail.target === {action_json}) open=false"),
+            format!("if ($event.detail.target === {action_json} && $event.detail.valid) {{ {CLOSE_EXPRESSION} }}"),
         )
         .child(
             HtmlDiv::new()
@@ -133,17 +136,4 @@ fn root(modal: &Modal, context: &ClosureCtx<'_>, action: &str, panel: HtmlDiv) -
         root = root.attr("x-on:keydown.escape.window", CLOSE_EXPRESSION);
     }
     root.to_html().with_assets(&modal.assets)
-}
-
-fn safe_token(value: &str) -> String {
-    value
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || matches!(character, '-' | '_') {
-                character
-            } else {
-                '-'
-            }
-        })
-        .collect()
 }

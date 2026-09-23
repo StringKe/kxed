@@ -10,6 +10,7 @@ use crate::schema::{Closure, ClosureCtx, IntoClosure};
 use crate::{Button, Html};
 use serde_json::Value;
 
+#[derive(Clone)]
 pub struct Action {
     name: Closure<String>,
     chrome: ActionChrome,
@@ -29,6 +30,12 @@ impl Action {
             arguments: Closure::value(Vec::new()),
             metadata: Closure::value(Value::Object(Default::default())),
         }
+    }
+
+    /// 应用层组合动作时绑定实际事件，外观与 modal 配置可以独立复用。
+    pub fn action(mut self, name: impl IntoClosure<String>) -> Self {
+        self.name = name.into_closure();
+        self
     }
 
     /// 本 action 在页面上的唯一标识，同时是 modal 表单的 store 命名段。默认取动作名，

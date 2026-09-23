@@ -140,3 +140,48 @@ fn two_modals_with_the_same_field_name_read_two_different_store_entries() {
         "{page}"
     );
 }
+
+#[test]
+fn row_modal_reads_page_store_and_does_not_fall_back_to_record_fields() {
+    let errors = std::collections::BTreeMap::new();
+    let state = serde_json::json!({"reason": "page secret", "$modal:archive-1": {"reason": "typed reason"}});
+    let record = serde_json::json!({"id": 1, "reason": "record secret"});
+    let viewer = Viewer::anonymous();
+    let context = ClosureCtx::for_render(&errors, &state, &viewer, RenderOperation::Event, false);
+    let row = context.for_record(&record);
+    let action = Action::make("archive")
+        .key("archive-1")
+        .modal(reason_modal("Archive"));
+    let html = action.render_schema(&row).into_string();
+    assert!(html.contains("value=\"typed reason\""));
+    assert!(!html.contains("secret"));
+    let empty = action.key("archive-2").render_schema(&row).into_string();
+    assert!(!empty.contains("secret"));
+    assert!(!empty.contains("typed reason"));
+}
+
+#[test]
+fn modal_heading_ids_do_not_collapse_distinct_record_keys() {
+    let html = ["rename:a.b", "rename:a-b", "rename:a/b", "rename:a%2Fb"].map(|key| {
+        Action::make("rename")
+            .key(key)
+            .modal(reason_modal("Rename"))
+            .render()
+            .into_string()
+    });
+    let ids: std::collections::BTreeSet<_> = html
+        .iter()
+        .map(|html| {
+            let id = html
+                .split("aria-labelledby=\"")
+                .nth(1)
+                .unwrap()
+                .split('"')
+                .next()
+                .unwrap();
+            assert!(html.contains(&format!("id=\"{id}\"")));
+            id
+        })
+        .collect();
+    assert_eq!(ids.len(), html.len());
+}

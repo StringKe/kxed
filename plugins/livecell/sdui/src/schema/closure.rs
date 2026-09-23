@@ -1,7 +1,9 @@
-use crate::{Html, RenderOperation, Viewer};
+mod value;
+pub use value::{Closure, IntoClosure};
+
+use crate::{RenderOperation, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 /// 闭包求值时看到的字段上下文。`value` 先求值，随后 chrome 能读到 `state`。
 #[derive(Clone, Copy)]
@@ -11,6 +13,7 @@ pub struct ClosureCtx<'a> {
     state: Option<&'a str>,
     validation_errors: Option<&'a BTreeMap<String, Vec<String>>>,
     schema_state: Option<&'a Value>,
+    page_state: Option<&'a Value>,
     viewer: Option<&'a Viewer>,
     operation: RenderOperation,
     restore: bool,
@@ -24,6 +27,7 @@ impl<'a> ClosureCtx<'a> {
             state: None,
             validation_errors: None,
             schema_state: None,
+            page_state: None,
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
@@ -37,6 +41,7 @@ impl<'a> ClosureCtx<'a> {
             state,
             validation_errors: None,
             schema_state: None,
+            page_state: None,
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
@@ -54,6 +59,7 @@ impl<'a> ClosureCtx<'a> {
             state,
             validation_errors: Some(validation_errors),
             schema_state: None,
+            page_state: None,
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
@@ -73,6 +79,7 @@ impl<'a> ClosureCtx<'a> {
             state: None,
             validation_errors: Some(validation_errors),
             schema_state: Some(schema_state),
+            page_state: Some(schema_state),
             viewer: Some(viewer),
             operation,
             restore,
@@ -90,6 +97,7 @@ impl<'a> ClosureCtx<'a> {
             state,
             validation_errors: self.validation_errors,
             schema_state: self.schema_state,
+            page_state: self.page_state,
             viewer: self.viewer,
             operation: self.operation,
             restore: self.restore,
@@ -105,6 +113,7 @@ impl<'a> ClosureCtx<'a> {
             state: self.state,
             validation_errors: self.validation_errors,
             schema_state: Some(record),
+            page_state: self.page_state,
             viewer: self.viewer,
             operation: self.operation,
             restore: self.restore,
@@ -141,11 +150,12 @@ impl<'a> ClosureCtx<'a> {
         if path.is_empty() {
             return Some(root);
         }
-        if !self.scope.is_empty() {
+        if !self.scope.is_empty()
+            && path != self.scope
+            && !path.starts_with(&format!("{}.", self.scope))
+        {
             let qualified = format!("{}.{}", self.scope, path);
-            if let Some(value) = lookup(root, &qualified) {
-                return Some(value);
-            }
+            return lookup(root, &qualified);
         }
         lookup(root, path)
     }
@@ -157,10 +167,18 @@ impl<'a> ClosureCtx<'a> {
             state: None,
             validation_errors: self.validation_errors,
             schema_state: self.schema_state,
+            page_state: self.page_state,
             viewer: self.viewer,
             operation: self.operation,
             restore: self.restore,
         }
+    }
+
+    /// 行与批量动作仍从页面 store 读取 modal，不能把字段值误当成记录投影。
+    pub(crate) fn for_page_scope<'b>(&'b self, scope: &'b str) -> ClosureCtx<'b> {
+        let mut context = self.for_scope(scope);
+        context.schema_state = self.page_state;
+        context
     }
 
     pub(crate) fn qualify(&self, name: &str) -> String {
@@ -198,104 +216,6 @@ fn lookup<'a>(root: &'a Value, path: &str) -> Option<&'a Value> {
             _ => None,
         })
 }
-
-/// 产品层在 render 时才求值的值。静态量和闭包是同一种类型。
-pub struct Closure<T> {
-    resolve: Arc<dyn Fn(&ClosureCtx<'_>) -> T + Send + Sync>,
-}
-
-impl<T> Closure<T> {
-    pub fn new(resolve: impl Fn(&ClosureCtx<'_>) -> T + Send + Sync + 'static) -> Self {
-        Self {
-            resolve: Arc::new(resolve),
-        }
-    }
-
-    pub fn get(&self, ctx: &ClosureCtx<'_>) -> T {
-        (self.resolve)(ctx)
-    }
-}
-
-impl<T> Closure<T>
-where
-    T: Clone + Send + Sync + 'static,
-{
-    pub fn value(value: T) -> Self {
-        Self::new(move |_| value.clone())
-    }
-}
-
-impl<T> Clone for Closure<T> {
-    fn clone(&self) -> Self {
-        Self {
-            resolve: Arc::clone(&self.resolve),
-        }
-    }
-}
-
-pub trait IntoClosure<T> {
-    fn into_closure(self) -> Closure<T>;
-}
-
-impl<T> IntoClosure<T> for Closure<T> {
-    fn into_closure(self) -> Closure<T> {
-        self
-    }
-}
-
-impl<T> IntoClosure<T> for T
-where
-    T: Clone + Send + Sync + 'static,
-{
-    fn into_closure(self) -> Closure<T> {
-        Closure::value(self)
-    }
-}
-
-impl IntoClosure<String> for &str {
-    fn into_closure(self) -> Closure<String> {
-        Closure::value(self.to_string())
-    }
-}
-
-impl IntoClosure<String> for &String {
-    fn into_closure(self) -> Closure<String> {
-        Closure::value(self.clone())
-    }
-}
-
-impl<F, S> IntoClosure<String> for F
-where
-    F: Fn(&ClosureCtx<'_>) -> S + Send + Sync + 'static,
-    S: Into<String>,
-{
-    fn into_closure(self) -> Closure<String> {
-        Closure::new(move |ctx| self(ctx).into())
-    }
-}
-
-macro_rules! ctx_fn_into_closure {
-    ($t:ty) => {
-        impl<F> IntoClosure<$t> for F
-        where
-            F: Fn(&ClosureCtx<'_>) -> $t + Send + Sync + 'static,
-        {
-            fn into_closure(self) -> Closure<$t> {
-                Closure::new(self)
-            }
-        }
-    };
-}
-
-ctx_fn_into_closure!(bool);
-ctx_fn_into_closure!(u8);
-ctx_fn_into_closure!(u16);
-ctx_fn_into_closure!(u64);
-ctx_fn_into_closure!(usize);
-ctx_fn_into_closure!(Html);
-ctx_fn_into_closure!(Value);
-ctx_fn_into_closure!(Vec<Value>);
-ctx_fn_into_closure!(Vec<String>);
 
 #[cfg(test)]
 mod tests {
