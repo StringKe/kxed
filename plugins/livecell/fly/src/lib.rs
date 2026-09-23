@@ -4,6 +4,7 @@ pub mod resource;
 
 pub use kxed_livecell_sdui as sdui;
 pub use resource::{
-    AfterCreate, CreatePage, EditPage, ListPage, RecordTarget, ResourceContract, ResourceError,
-    ResourceErrorKind, ResourceFuture, ResourceRoutes, ViewPage, ACTION_DELETE, ACTION_SAVE,
+    AfterCreate, CreatePage, EditPage, ListPage, RecordTarget, ResourceAccess, ResourceContract,
+    ResourceError, ResourceErrorKind, ResourceFuture, ResourceOperation, ResourceRoutes, ViewPage,
+    ACTION_DELETE, ACTION_SAVE,
 };

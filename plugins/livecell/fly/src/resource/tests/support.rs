@@ -1,14 +1,17 @@
 //! 测试用的资源实现：进程内的一张便签表。四个数据操作都真的改这份集合，
 //! 页面因此能按结果断言，而不是按调用次数断言。
 
-use crate::resource::{ResourceContract, ResourceError, ResourceFuture, ResourceRoutes};
+use crate::resource::{
+    ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceRoutes,
+};
 use kxed_livecell_sdui::infolist::{Infolist, TextEntry};
 use kxed_livecell_sdui::schema::{Dehydrator, Rule, Schema, Validator};
 use kxed_livecell_sdui::table::{
     record_loader, MemoryRecords, RecordSource, Table, TableQuery, TableState,
 };
-use kxed_livecell_sdui::{cell_text, MountReason, TextColumn, TextInput};
+use kxed_livecell_sdui::{cell_text, MountReason, TextColumn, TextInput, Viewer};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
@@ -17,6 +20,9 @@ pub struct NotesData {
     pub next_id: u64,
     pub mounts: Vec<MountReason>,
     pub drafts: u64,
+    pub access: ResourceAccess,
+    pub viewer: Option<Viewer>,
+    pub record_access: BTreeMap<u64, ResourceAccess>,
 }
 
 #[derive(Clone, Default)]
@@ -32,6 +38,7 @@ impl Notes {
                 json!({"id": 2, "title": "Second note"}),
             ];
             data.next_id = 3;
+            data.access = ResourceAccess::all();
         }
         notes
     }
@@ -46,6 +53,30 @@ impl Notes {
 
     pub fn mounts(&self) -> Vec<MountReason> {
         self.data().mounts.clone()
+    }
+
+    pub fn set_access(&self, access: ResourceAccess) {
+        self.data().access = access;
+    }
+
+    pub fn set_record_access(&self, id: u64, access: ResourceAccess) {
+        self.data().record_access.insert(id, access);
+    }
+
+    pub fn require_viewer(&self, viewer: Viewer) {
+        self.data().viewer = Some(viewer);
+    }
+
+    fn check_viewer(&self, viewer: &Viewer) -> Result<(), ResourceError> {
+        if self
+            .data()
+            .viewer
+            .as_ref()
+            .is_some_and(|expected| expected != viewer)
+        {
+            return Err(ResourceError::denied("Viewer scope mismatch"));
+        }
+        Ok(())
     }
 
     /// 占号次数。业务的一次性副作用用它代表：重挂重复执行会让它多涨一次。
@@ -114,16 +145,37 @@ impl ResourceContract for Notes {
         record.get("id").and_then(Value::as_u64).unwrap_or_default()
     }
 
-    fn records(&self) -> Arc<dyn RecordSource> {
-        let rows = self.0.clone();
-        record_loader(move |query: TableQuery| {
-            let snapshot = rows.lock().expect("notes data").rows.clone();
-            async move { MemoryRecords::new(snapshot).load(&query).await }
+    fn access<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        id: Option<&'a u64>,
+    ) -> ResourceFuture<'a, ResourceAccess> {
+        Box::pin(async move {
+            self.check_viewer(viewer)?;
+            let data = self.data();
+            Ok(id
+                .and_then(|id| data.record_access.get(id).copied())
+                .unwrap_or(data.access))
         })
     }
 
-    fn find<'a>(&'a self, id: &'a u64) -> ResourceFuture<'a, Value> {
+    fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
+        let notes = self.clone();
+        let viewer = viewer.clone();
+        record_loader(move |query: TableQuery| {
+            let notes = notes.clone();
+            let viewer = viewer.clone();
+            async move {
+                notes.check_viewer(&viewer)?;
+                let snapshot = notes.data().rows.clone();
+                MemoryRecords::new(snapshot).load(&query).await
+            }
+        })
+    }
+
+    fn find<'a>(&'a self, viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, Value> {
         Box::pin(async move {
+            self.check_viewer(viewer)?;
             self.data()
                 .rows
                 .iter()
@@ -133,9 +185,10 @@ impl ResourceContract for Notes {
         })
     }
 
-    fn create<'a>(&'a self, data: &'a Value) -> ResourceFuture<'a, u64> {
+    fn create<'a>(&'a self, viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, u64> {
         let title = cell_text(data.get("title"));
         Box::pin(async move {
+            self.check_viewer(viewer)?;
             let mut notes = self.data();
             let id = notes.next_id;
             notes.next_id += 1;
@@ -144,9 +197,15 @@ impl ResourceContract for Notes {
         })
     }
 
-    fn update<'a>(&'a self, id: &'a u64, data: &'a Value) -> ResourceFuture<'a, ()> {
+    fn update<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        id: &'a u64,
+        data: &'a Value,
+    ) -> ResourceFuture<'a, ()> {
         let title = cell_text(data.get("title"));
         Box::pin(async move {
+            self.check_viewer(viewer)?;
             let mut notes = self.data();
             let Some(row) = notes
                 .rows
@@ -160,8 +219,9 @@ impl ResourceContract for Notes {
         })
     }
 
-    fn delete<'a>(&'a self, id: &'a u64) -> ResourceFuture<'a, ()> {
+    fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, ()> {
         Box::pin(async move {
+            self.check_viewer(viewer)?;
             let mut notes = self.data();
             let before = notes.rows.len();
             notes.rows.retain(|row| Self::record_id(row) != *id);
@@ -174,7 +234,15 @@ impl ResourceContract for Notes {
 
     /// 记录每次 mount 的来源，并按来源决定要不要占号。重挂不是业务的一次开始，
     /// 因此只有 `Initial` 才走这条一次性副作用。
-    fn mount_form(&self, reason: MountReason, form: Value) -> ResourceFuture<'_, Value> {
+    fn mount_form<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        reason: MountReason,
+        form: Value,
+    ) -> ResourceFuture<'a, Value> {
+        if let Err(error) = self.check_viewer(viewer) {
+            return Box::pin(async move { Err(error) });
+        }
         let mut data = self.data();
         data.mounts.push(reason);
         if reason == MountReason::Initial {

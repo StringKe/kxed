@@ -2,12 +2,13 @@
 //! 记录每次 mount 重新取回。
 
 use super::{
-    page_message, ResourceContract, ResourceError, ResourcePage, ResourceRoutes, ACTION_DELETE,
+    access::authorize, page_message, ResourceAccess, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
 };
 use kxed_livecell_sdui::actions::{DeleteAction, Link};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
-    MountContext, RenderContext, SchemaRender, Style,
+    MountContext, RenderContext, SchemaRender, Style, Viewer,
 };
 use serde_json::Value;
 
@@ -21,6 +22,7 @@ pub struct ViewPage<R: ResourceContract> {
     auto_heading: bool,
     editable: bool,
     deletable: bool,
+    access: ResourceAccess,
     error: Option<ResourceError>,
 }
 
@@ -38,6 +40,7 @@ impl<R: ResourceContract> ViewPage<R> {
             auto_heading: true,
             editable: true,
             deletable: false,
+            access: ResourceAccess::none(),
             error: None,
         }
     }
@@ -89,8 +92,16 @@ impl<R: ResourceContract> ViewPage<R> {
         self.page.document_title()
     }
 
-    async fn load(&mut self, id: R::Id) {
-        let found = self.resource.find(&id).await;
+    async fn load(&mut self, viewer: &Viewer, id: R::Id) {
+        self.access =
+            match authorize(&self.resource, viewer, Some(&id), ResourceOperation::View).await {
+                Ok(access) => access,
+                Err(error) => {
+                    self.error = Some(error);
+                    return;
+                }
+            };
+        let found = self.resource.find(viewer, &id).await;
         match found {
             Ok(record) => {
                 self.record = R::record_value(&record);
@@ -101,10 +112,14 @@ impl<R: ResourceContract> ViewPage<R> {
     }
 
     async fn delete(&mut self, context: &mut EventContext<'_>) {
+        if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
+            context.notify("warning", "This operation is not allowed");
+            return;
+        }
         let Some(id) = self.id.clone() else {
             return;
         };
-        let outcome = self.resource.delete(&id).await;
+        let outcome = self.resource.delete(context.viewer(), &id).await;
         match outcome {
             Ok(()) => {
                 context.notify("success", format!("{} deleted", R::label()));
@@ -122,13 +137,16 @@ impl<R: ResourceContract> ViewPage<R> {
         let Some(id) = &self.id else {
             return page;
         };
-        if self.editable {
+        if self.error.is_some() {
+            return page;
+        }
+        if self.editable && self.access.allows(ResourceOperation::Update) {
             page = page.action(Link::make(
                 self.edit_label.clone(),
                 self.routes.edit(&id.to_string()),
             ));
         }
-        if self.deletable {
+        if self.deletable && self.access.allows(ResourceOperation::Delete) {
             page = page.action(DeleteAction::named(ACTION_DELETE));
         }
         page
@@ -153,7 +171,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         let raw = self.routes.id_of(context).map(str::to_string);
         Box::pin(async move {
             match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
-                Some(id) => self.load(id).await,
+                Some(id) => self.load(context.viewer(), id).await,
                 None => self.error = Some(ResourceError::not_found("Record id is missing")),
             }
             Ok(())
@@ -166,6 +184,25 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
+            if self.error.is_some() {
+                return Ok(());
+            }
+            match authorize(
+                &self.resource,
+                context.viewer(),
+                self.id.as_ref(),
+                ResourceOperation::View,
+            )
+            .await
+            {
+                Ok(access) => self.access = access,
+                Err(error) => {
+                    self.access = ResourceAccess::none();
+                    self.record = Value::Null;
+                    self.error = Some(error);
+                    return Ok(());
+                }
+            }
             let ComponentOperation::Call { .. } = &event.operation else {
                 return Ok(());
             };

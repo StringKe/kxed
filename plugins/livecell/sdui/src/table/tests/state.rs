@@ -323,3 +323,17 @@ async fn wire_filter_values_take_the_shape_of_the_defaults() {
     table.apply_event(&update(&archived, json!("")));
     assert_eq!(table.query().filter("archived"), None);
 }
+
+#[tokio::test]
+async fn changing_the_source_discards_records_totals_and_selection() {
+    let mut table = users();
+    table.load().await;
+    assert_eq!(table.snapshot().total(), Some(7));
+    table.set_source(Arc::new(MemoryRecords::new([json!({"id": 99})])));
+    assert!(table.records().is_empty());
+    assert_eq!(table.snapshot().total(), None);
+    assert!(table.selection_is_stale());
+    table.load().await;
+    assert_eq!(table.records()[0].key(), "99");
+    assert_eq!(table.snapshot().total(), Some(1));
+}

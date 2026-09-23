@@ -2,14 +2,14 @@
 //! 换进程重挂之后页面不依赖任何进程内残留。
 
 use super::{
-    page_message, ResourceContract, ResourceError, ResourcePage, ResourceRoutes, ACTION_DELETE,
-    ACTION_SAVE,
+    access::authorize, page_message, ResourceAccess, ResourceContract, ResourceError,
+    ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_SAVE,
 };
 use kxed_livecell_sdui::actions::DeleteAction;
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
-    MountContext, MountReason, RenderContext, Style,
+    MountContext, MountReason, RenderContext, Style, Viewer,
 };
 use serde_json::Value;
 
@@ -24,6 +24,7 @@ pub struct EditPage<R: ResourceContract> {
     cancel_label: String,
     auto_heading: bool,
     deletable: bool,
+    access: ResourceAccess,
     error: Option<ResourceError>,
 }
 
@@ -42,6 +43,7 @@ impl<R: ResourceContract> EditPage<R> {
             cancel_label: "Cancel".to_string(),
             auto_heading: true,
             deletable: true,
+            access: ResourceAccess::none(),
             error: None,
         }
     }
@@ -96,8 +98,16 @@ impl<R: ResourceContract> EditPage<R> {
         self.page.document_title()
     }
 
-    async fn load(&mut self, id: R::Id, reason: MountReason) {
-        let found = self.resource.find(&id).await;
+    async fn load(&mut self, viewer: &Viewer, id: R::Id, reason: MountReason) {
+        self.access =
+            match authorize(&self.resource, viewer, Some(&id), ResourceOperation::Update).await {
+                Ok(access) => access,
+                Err(error) => {
+                    self.error = Some(error);
+                    return;
+                }
+            };
+        let found = self.resource.find(viewer, &id).await;
         let value = match found {
             Ok(record) => R::record_value(&record),
             Err(error) => {
@@ -105,7 +115,7 @@ impl<R: ResourceContract> EditPage<R> {
                 return;
             }
         };
-        let prepared = self.resource.mount_form(reason, value).await;
+        let prepared = self.resource.mount_form(viewer, reason, value).await;
         match prepared {
             Ok(form) => {
                 self.record = form.clone();
@@ -123,7 +133,7 @@ impl<R: ResourceContract> EditPage<R> {
         let Some(data) = self.form.submit(&R::validator(), &R::dehydrator(), context) else {
             return;
         };
-        let outcome = self.resource.update(&id, &data).await;
+        let outcome = self.resource.update(context.viewer(), &id, &data).await;
         match outcome {
             Ok(()) => {
                 self.record = data;
@@ -134,10 +144,14 @@ impl<R: ResourceContract> EditPage<R> {
     }
 
     async fn delete(&mut self, context: &mut EventContext<'_>) {
+        if !self.deletable || !self.access.allows(ResourceOperation::Delete) {
+            context.notify("warning", "This operation is not allowed");
+            return;
+        }
         let Some(id) = self.id.clone() else {
             return;
         };
-        let outcome = self.resource.delete(&id).await;
+        let outcome = self.resource.delete(context.viewer(), &id).await;
         match outcome {
             Ok(()) => {
                 context.notify("success", format!("{} deleted", R::label()));
@@ -152,7 +166,11 @@ impl<R: ResourceContract> EditPage<R> {
         if self.auto_heading && !self.record.is_null() {
             page = page.heading(format!("Edit {}", R::record_label(&self.record)));
         }
-        if self.deletable && self.id.is_some() {
+        if self.error.is_none()
+            && self.deletable
+            && self.id.is_some()
+            && self.access.allows(ResourceOperation::Delete)
+        {
             page = page.action(DeleteAction::named(ACTION_DELETE));
         }
         page
@@ -179,7 +197,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         let raw = self.routes.id_of(context).map(str::to_string);
         Box::pin(async move {
             match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
-                Some(id) => self.load(id, reason).await,
+                Some(id) => self.load(context.viewer(), id, reason).await,
                 None => self.error = Some(ResourceError::not_found("Record id is missing")),
             }
             Ok(())
@@ -192,6 +210,26 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
+            if self.error.is_some() {
+                return Ok(());
+            }
+            match authorize(
+                &self.resource,
+                context.viewer(),
+                self.id.as_ref(),
+                ResourceOperation::Update,
+            )
+            .await
+            {
+                Ok(access) => self.access = access,
+                Err(error) => {
+                    self.access = ResourceAccess::none();
+                    self.record = Value::Null;
+                    self.form = FormState::new();
+                    self.error = Some(error);
+                    return Ok(());
+                }
+            }
             if self.form.apply(&event) {
                 return Ok(());
             }
@@ -208,7 +246,9 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
-        self.form.capture(&context);
+        if self.error.is_none() {
+            self.form.capture(&context);
+        }
         let body = match &self.error {
             Some(error) => page_message(error.message()),
             None => {

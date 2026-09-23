@@ -1,13 +1,16 @@
+mod access;
 mod contract;
 mod create;
 mod edit;
 mod error;
 mod list;
+mod records;
 mod routes;
 #[cfg(test)]
 mod tests;
 mod view;
 
+pub use access::{ResourceAccess, ResourceOperation};
 pub use contract::{ResourceContract, ResourceFuture};
 pub use create::{AfterCreate, CreatePage};
 pub use edit::EditPage;

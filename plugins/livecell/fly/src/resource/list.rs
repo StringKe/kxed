@@ -1,15 +1,22 @@
 //! 列表页：表格加页头动作。查询状态全部在 URL 里，翻页、排序、筛选与整行链接
 //! 因此可分享、可回退，换进程重挂后仍停在同一页。
 
-use super::{ResourceContract, ResourcePage, ResourceRoutes, ACTION_DELETE};
+use super::{
+    access::authorize, page_message, records::ScopedRecords, ResourceAccess, ResourceContract,
+    ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
+};
 use kxed_livecell_sdui::actions::{Action, DeleteAction, Link};
 use kxed_livecell_sdui::schema::{ClosureCtx, Color};
-use kxed_livecell_sdui::table::{SortDirection, Table, TableEvent, TableQuery, TableState};
+use kxed_livecell_sdui::table::{
+    MemoryRecords, SortDirection, Table, TableEvent, TableQuery, TableState,
+};
 use kxed_livecell_sdui::{
     cell_text, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html,
-    LiveComponent, MountContext, RenderContext, SchemaRender, Style,
+    LiveComponent, MountContext, RenderContext, SchemaRender, Style, Viewer,
 };
 use serde_json::Value;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// 整行点击去哪里。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,31 +28,35 @@ pub enum RecordTarget {
 }
 
 pub struct ListPage<R: ResourceContract> {
-    resource: R,
+    resource: Arc<R>,
     routes: ResourceRoutes,
     table: TableState,
     page: ResourcePage,
     record_target: RecordTarget,
     row_delete: bool,
+    create_link: bool,
+    access: ResourceAccess,
+    row_access: BTreeMap<String, ResourceAccess>,
+    error: Option<ResourceError>,
 }
 
 impl<R: ResourceContract> ListPage<R> {
     /// 默认页头带一个指向新建页的链接，整行点击去编辑页，行内带删除动作。
     pub fn new(resource: R) -> Self {
         let routes = R::routes();
-        let table = TableState::new(routes.key(), resource.records());
-        let page = ResourcePage::new(R::plural_label())
-            .title(R::plural_label())
-            .action(
-                Link::make(format!("New {}", R::label()), routes.create()).color(Color::Primary),
-            );
+        let table = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])));
+        let page = ResourcePage::new(R::plural_label()).title(R::plural_label());
         Self {
-            resource,
+            resource: Arc::new(resource),
             routes,
             table,
             page,
             record_target: RecordTarget::Edit,
             row_delete: true,
+            create_link: true,
+            access: ResourceAccess::none(),
+            row_access: BTreeMap::new(),
+            error: None,
         }
     }
 
@@ -63,6 +74,7 @@ impl<R: ResourceContract> ListPage<R> {
     /// 整份替换页头，默认的新建链接同时消失。
     pub fn page(mut self, page: ResourcePage) -> Self {
         self.page = page;
+        self.create_link = false;
         self
     }
 
@@ -105,8 +117,20 @@ impl<R: ResourceContract> ListPage<R> {
             let routes = self.routes.clone();
             let field = R::key_field();
             let target = self.record_target;
+            let access = self.row_access.clone();
             table = table.record_url(move |ctx: &ClosureCtx<'_>| {
                 let key = cell_text(ctx.get(field));
+                let operation = if target == RecordTarget::View {
+                    ResourceOperation::View
+                } else {
+                    ResourceOperation::Update
+                };
+                if !access
+                    .get(&key)
+                    .is_some_and(|access| access.allows(operation))
+                {
+                    return String::new();
+                }
                 match (key.is_empty(), target) {
                     (true, _) => String::new(),
                     (false, RecordTarget::View) => routes.view(&key),
@@ -115,7 +139,13 @@ impl<R: ResourceContract> ListPage<R> {
             });
         }
         if self.row_delete {
-            table = table.row_actions([delete_action(R::key_field())]);
+            let access = self.row_access.clone();
+            let action = delete_action(R::key_field()).visible(move |ctx: &ClosureCtx<'_>| {
+                access
+                    .get(&cell_text(ctx.get(R::key_field())))
+                    .is_some_and(|access| access.allows(ResourceOperation::Delete))
+            });
+            table = table.row_actions([action]);
         }
         table
     }
@@ -127,7 +157,21 @@ impl<R: ResourceContract> ListPage<R> {
         let Some(id) = raw.and_then(|raw| raw.parse::<R::Id>().ok()) else {
             return false;
         };
-        let outcome = self.resource.delete(&id).await;
+        if !self.row_delete {
+            context.notify("warning", "This operation is not allowed");
+            return true;
+        }
+        let outcome = match authorize(
+            self.resource.as_ref(),
+            context.viewer(),
+            Some(&id),
+            ResourceOperation::Delete,
+        )
+        .await
+        {
+            Ok(_) => self.resource.delete(context.viewer(), &id).await,
+            Err(error) => Err(error),
+        };
         match outcome {
             Ok(()) => {
                 self.table.load().await;
@@ -136,6 +180,64 @@ impl<R: ResourceContract> ListPage<R> {
             Err(error) => context.notify(error.level(), error.message()),
         }
         true
+    }
+
+    fn reject(&mut self, error: ResourceError) {
+        self.access = ResourceAccess::none();
+        self.row_access.clear();
+        self.table.set_source(Arc::new(MemoryRecords::new([])));
+        self.error = Some(error);
+    }
+
+    async fn authorize_list(&mut self, viewer: &Viewer) -> bool {
+        if self.error.is_some() {
+            return false;
+        }
+        match authorize(
+            self.resource.as_ref(),
+            viewer,
+            None,
+            ResourceOperation::List,
+        )
+        .await
+        {
+            Ok(access) => {
+                self.access = access;
+                true
+            }
+            Err(error) => {
+                self.reject(error);
+                false
+            }
+        }
+    }
+
+    async fn authorize_rows(&mut self, viewer: &Viewer) -> Result<(), ResourceError> {
+        if let Some(error) = self.table.status().error() {
+            return Err(error.clone().into());
+        }
+        self.row_access.clear();
+        for row in self.table.records() {
+            let key = cell_text(row.value().get(R::key_field()));
+            let id = key
+                .parse::<R::Id>()
+                .map_err(|_| ResourceError::failed("Invalid record id"))?;
+            let access = self.resource.access(viewer, Some(&id)).await?;
+            self.row_access.insert(key, access);
+        }
+        Ok(())
+    }
+
+    fn chrome(&self) -> ResourcePage {
+        let mut page = self.page.clone();
+        if self.error.is_none() && self.create_link && self.access.allows(ResourceOperation::Create)
+        {
+            page = page.action(
+                Link::make(format!("New {}", R::label()), self.routes.create())
+                    .color(Color::Primary),
+            );
+        }
+        page
     }
 }
 
@@ -158,7 +260,17 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let query = context.query().map(str::to_string);
         self.table.from_location(&path, query.as_deref());
         Box::pin(async move {
+            if !self.authorize_list(context.viewer()).await {
+                return Ok(());
+            }
+            self.table.set_source(ScopedRecords::source(
+                self.resource.clone(),
+                context.viewer().clone(),
+            ));
             self.table.load().await;
+            if let Err(error) = self.authorize_rows(context.viewer()).await {
+                self.reject(error);
+            }
             Ok(())
         })
     }
@@ -169,28 +281,43 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
-            match self.table.handle_event(&event).await {
+            if !self.authorize_list(context.viewer()).await {
+                return Ok(());
+            }
+            let result = match self.table.handle_event(&event).await {
                 // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页。
                 TableEvent::Reload => {
                     self.table.sync_url(context);
-                    return Ok(());
+                    Ok(())
                 }
-                TableEvent::Unchanged => return Ok(()),
-                TableEvent::Ignored => {}
-            }
-            let ComponentOperation::Call { params, .. } = &event.operation else {
-                return Ok(());
+                TableEvent::Unchanged => Ok(()),
+                TableEvent::Ignored => match &event.operation {
+                    ComponentOperation::Call { params, .. } if event.target == ACTION_DELETE => {
+                        if self.delete(params, context).await {
+                            Ok(())
+                        } else {
+                            Err(format!("unknown event {}", event.target))
+                        }
+                    }
+                    ComponentOperation::Call { .. } => {
+                        Err(format!("unknown event {}", event.target))
+                    }
+                    _ => Ok(()),
+                },
             };
-            if event.target == ACTION_DELETE && self.delete(params, context).await {
-                return Ok(());
+            if let Err(error) = self.authorize_rows(context.viewer()).await {
+                self.reject(error);
             }
-            Err(format!("unknown event {}", event.target))
+            result
         })
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
-        let body = context.render(self.table());
-        self.page.render(&context, body)
+        let body = match &self.error {
+            Some(error) => page_message(error.message()),
+            None => context.render(self.table()),
+        };
+        self.chrome().render(&context, body)
     }
 
     fn styles(&self) -> Vec<Style> {

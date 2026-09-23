@@ -1,10 +1,10 @@
 //! 表单、表格与数据投影显式声明，避免数据库字段直接成为浏览器可读写的字段。
 
-use super::{ResourceError, ResourceRoutes};
+use super::{ResourceAccess, ResourceError, ResourceRoutes};
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{RecordSource, Table, TableState};
-use kxed_livecell_sdui::{ComponentFuture, MountReason};
+use kxed_livecell_sdui::{ComponentFuture, MountReason, Viewer};
 use serde_json::{Map, Value};
 use std::fmt::Display;
 use std::str::FromStr;
@@ -74,21 +74,40 @@ pub trait ResourceContract: Send + Sync + 'static {
         Value::Object(Map::new())
     }
 
-    /// 列表页的数据源。查询模型是既有的 `TableQuery`，分页、排序、搜索与筛选都在里面。
-    fn records(&self) -> Arc<dyn RecordSource>;
+    /// 每次加载和事件重新读取权限；不能把角色或租户归属从浏览器字段中取回。
+    fn access<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        id: Option<&'a Self::Id>,
+    ) -> ResourceFuture<'a, ResourceAccess>;
 
-    fn find<'a>(&'a self, id: &'a Self::Id) -> ResourceFuture<'a, Self::Record>;
+    /// 数据源必须将 viewer 的租户与行级条件应用于查询及总数统计。
+    fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource>;
 
-    fn create<'a>(&'a self, data: &'a Value) -> ResourceFuture<'a, Self::Id>;
+    fn find<'a>(&'a self, viewer: &'a Viewer, id: &'a Self::Id)
+        -> ResourceFuture<'a, Self::Record>;
 
-    fn update<'a>(&'a self, id: &'a Self::Id, data: &'a Value) -> ResourceFuture<'a, ()>;
+    fn create<'a>(&'a self, viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, Self::Id>;
 
-    fn delete<'a>(&'a self, id: &'a Self::Id) -> ResourceFuture<'a, ()>;
+    /// 写入本身必须包含租户与行级条件，先查权限不能替代写入时的条件。
+    fn update<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+        id: &'a Self::Id,
+        data: &'a Value,
+    ) -> ResourceFuture<'a, ()>;
+
+    fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a Self::Id) -> ResourceFuture<'a, ()>;
 
     /// 表单页每次 mount 之后调用一次，`form` 是初始值，返回值就是最终初始值。占号、写草稿、
     /// 发通知这类一次性副作用只在 `reason` 为 `MountReason::Initial` 时执行：`Navigate` 是
     /// SPA 换页，`Remount` 是换进程重建，重复执行会写出第二份草稿、第二个占号与第二条通知。
-    fn mount_form(&self, _reason: MountReason, form: Value) -> ResourceFuture<'_, Value> {
+    fn mount_form<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        _reason: MountReason,
+        form: Value,
+    ) -> ResourceFuture<'a, Value> {
         Box::pin(async move { Ok(form) })
     }
 }

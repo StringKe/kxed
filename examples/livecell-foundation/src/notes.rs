@@ -2,11 +2,11 @@
 //! 契约，页面之间只用 URL 跳转，因此浏览器回退与换进程重挂都能重建同一页。
 
 use kxed::plugins::livecell::fly::{
-    ResourceContract, ResourceError, ResourceFuture, ResourceRoutes,
+    ResourceAccess, ResourceContract, ResourceError, ResourceFuture, ResourceRoutes,
 };
 use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, Dehydrator, Infolist, MemoryRecords, RecordSource, Rule, Schema,
-    Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator,
+    Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator, Viewer,
 };
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -107,7 +107,15 @@ impl ResourceContract for Notes {
         record.get("id").and_then(Value::as_u64).unwrap_or_default()
     }
 
-    fn records(&self) -> Arc<dyn RecordSource> {
+    fn access<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        _id: Option<&'a u64>,
+    ) -> ResourceFuture<'a, ResourceAccess> {
+        Box::pin(async { Ok(ResourceAccess::all()) })
+    }
+
+    fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
         let rows = self.0.clone();
         record_loader(move |query: TableQuery| {
             let snapshot = rows.lock().expect("notes data").rows.clone();
@@ -120,7 +128,7 @@ impl ResourceContract for Notes {
         })
     }
 
-    fn find<'a>(&'a self, id: &'a u64) -> ResourceFuture<'a, Value> {
+    fn find<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, Value> {
         Box::pin(async move {
             self.data()
                 .rows
@@ -131,7 +139,7 @@ impl ResourceContract for Notes {
         })
     }
 
-    fn create<'a>(&'a self, data: &'a Value) -> ResourceFuture<'a, u64> {
+    fn create<'a>(&'a self, _viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, u64> {
         let title = cell_text(data.get("title"));
         let body = cell_text(data.get("body"));
         Box::pin(async move {
@@ -145,7 +153,12 @@ impl ResourceContract for Notes {
         })
     }
 
-    fn update<'a>(&'a self, id: &'a u64, data: &'a Value) -> ResourceFuture<'a, ()> {
+    fn update<'a>(
+        &'a self,
+        _viewer: &'a Viewer,
+        id: &'a u64,
+        data: &'a Value,
+    ) -> ResourceFuture<'a, ()> {
         let title = cell_text(data.get("title"));
         let body = cell_text(data.get("body"));
         Box::pin(async move {
@@ -163,7 +176,7 @@ impl ResourceContract for Notes {
         })
     }
 
-    fn delete<'a>(&'a self, id: &'a u64) -> ResourceFuture<'a, ()> {
+    fn delete<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, ()> {
         Box::pin(async move {
             let mut notes = self.data();
             let before = notes.rows.len();

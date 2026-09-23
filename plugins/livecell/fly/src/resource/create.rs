@@ -2,7 +2,8 @@
 //! 因此新建出来的记录在任何进程上都能被同一条地址打开。
 
 use super::{
-    page_message, ResourceContract, ResourceError, ResourcePage, ResourceRoutes, ACTION_SAVE,
+    access::authorize, page_message, ResourceContract, ResourceError, ResourceOperation,
+    ResourcePage, ResourceRoutes, ACTION_SAVE,
 };
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link};
 use kxed_livecell_sdui::{
@@ -93,7 +94,7 @@ impl<R: ResourceContract> CreatePage<R> {
         let Some(data) = self.form.submit(&R::validator(), &R::dehydrator(), context) else {
             return;
         };
-        let outcome = self.resource.create(&data).await;
+        let outcome = self.resource.create(context.viewer(), &data).await;
         match outcome {
             Ok(id) => {
                 context.notify("success", format!("{} created", R::label()));
@@ -126,8 +127,22 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         let reason = context.reason();
         Box::pin(async move {
+            if let Err(error) = authorize(
+                &self.resource,
+                context.viewer(),
+                None,
+                ResourceOperation::Create,
+            )
+            .await
+            {
+                self.error = Some(error);
+                return Ok(());
+            }
             let blank = self.resource.blank_form();
-            let prepared = self.resource.mount_form(reason, blank).await;
+            let prepared = self
+                .resource
+                .mount_form(context.viewer(), reason, blank)
+                .await;
             match prepared {
                 Ok(form) => self.form.fill(form),
                 Err(error) => self.error = Some(error),
@@ -142,6 +157,21 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
+            if self.error.is_some() {
+                return Ok(());
+            }
+            if let Err(error) = authorize(
+                &self.resource,
+                context.viewer(),
+                None,
+                ResourceOperation::Create,
+            )
+            .await
+            {
+                self.form = FormState::new();
+                self.error = Some(error);
+                return Ok(());
+            }
             if self.form.apply(&event) {
                 return Ok(());
             }
@@ -157,7 +187,9 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
-        self.form.capture(&context);
+        if self.error.is_none() {
+            self.form.capture(&context);
+        }
         let body = match &self.error {
             Some(error) => page_message(error.message()),
             None => {

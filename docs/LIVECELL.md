@@ -65,7 +65,7 @@ kxed = { version = "0.1", features = ["livecell-fly"] }
 ```rust
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::fly::{
-    CreatePage, EditPage, ListPage, RecordTarget, ResourceContract, ResourceError, ResourceFuture,
+    CreatePage, EditPage, ListPage, RecordTarget, ResourceAccess, ResourceContract, ResourceError, ResourceFuture,
     ResourceRoutes, ViewPage,
 };
 use kxed::plugins::livecell::sdui::{
@@ -73,7 +73,7 @@ use kxed::plugins::livecell::sdui::{
     Dehydrator, EventContext, Html, Infolist, LiveComponent, MemoryRecords,
     MountContext, Navigation, NavigationGroup, NavigationItem, PanelLayout, RecordSource,
     RenderContext, ResolvedNavigation, Rule, Schema, SchemaRender, Select, SelectOption, Style, Table,
-    TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator,
+    TableQuery, TableState, TextColumn, TextEntry, TextInput, Textarea, Validator, Viewer,
 };
 use kxed::plugins::livecell::{style, Layout, LivecellPlugin};
 use kxed::prelude::*;
@@ -198,8 +198,13 @@ impl ResourceContract for Articles {
         record.get("id").and_then(Value::as_u64).unwrap_or_default()
     }
 
+    // 公开示例允许全部操作；有身份与租户的数据必须查询实际权限。
+    fn access<'a>(&'a self, _viewer: &'a Viewer, _id: Option<&'a u64>) -> ResourceFuture<'a, ResourceAccess> {
+        Box::pin(async { Ok(ResourceAccess::all()) })
+    }
+
     /// 每次取数都复制一份当前快照，写操作之后的查询立刻反映新数据。
-    fn records(&self) -> Arc<dyn RecordSource> {
+    fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
         let rows = self.0.clone();
         record_loader(move |query: TableQuery| {
             let snapshot = rows.lock().expect("article data").rows.clone();
@@ -212,7 +217,7 @@ impl ResourceContract for Articles {
         })
     }
 
-    fn find<'a>(&'a self, id: &'a u64) -> ResourceFuture<'a, Value> {
+    fn find<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, Value> {
         Box::pin(async move {
             self.data()
                 .rows
@@ -223,7 +228,7 @@ impl ResourceContract for Articles {
         })
     }
 
-    fn create<'a>(&'a self, data: &'a Value) -> ResourceFuture<'a, u64> {
+    fn create<'a>(&'a self, _viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, u64> {
         let title = cell_text(data.get("title"));
         let status = cell_text(data.get("status"));
         let body = cell_text(data.get("body"));
@@ -238,7 +243,7 @@ impl ResourceContract for Articles {
         })
     }
 
-    fn update<'a>(&'a self, id: &'a u64, data: &'a Value) -> ResourceFuture<'a, ()> {
+    fn update<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64, data: &'a Value) -> ResourceFuture<'a, ()> {
         let title = cell_text(data.get("title"));
         let status = cell_text(data.get("status"));
         let body = cell_text(data.get("body"));
@@ -258,7 +263,7 @@ impl ResourceContract for Articles {
         })
     }
 
-    fn delete<'a>(&'a self, id: &'a u64) -> ResourceFuture<'a, ()> {
+    fn delete<'a>(&'a self, _viewer: &'a Viewer, id: &'a u64) -> ResourceFuture<'a, ()> {
         Box::pin(async move {
             let mut articles = self.data();
             let before = articles.rows.len();
@@ -453,13 +458,13 @@ cargo run
 
 `render` 是同步的，取数只能在 `mount` 与 event 里做。导航可见树、表格记录与详情数据都要预先算好存进组件，`render` 只把已经算好的东西写成 HTML。上面的 `Panel::mount` 就是这条规则的最小形态；`Navigation::resolve` 是异步裁剪，必须在 `mount` 里 await 之后把 `ResolvedNavigation` 存起来，`Navigation::resolve_public` 是同步的不裁权版本。
 
-`MountReason::Initial` 才是业务首次进入。`Navigate` 是 SPA 换页，`Remount` 是换进程重建，两者都会再跑一次 `mount`。占号、写草稿、发通知这类一次性副作用放在 `ResourceContract::mount_form(&self, reason: MountReason, form: Value) -> ResourceFuture<'_, Value>` 里，并且只在 `reason == MountReason::Initial` 时执行，否则一次重挂就会写出第二份草稿与第二条通知。要求全局唯一的语义不属于 page：重挂窗口内旧 page 与新 page 可以同时存活，唯一性必须落在 Resident 上。
+`MountReason::Initial` 才是业务首次进入。`Navigate` 是 SPA 换页，`Remount` 是换进程重建，两者都会再跑一次 `mount`。占号、写草稿、发通知这类一次性副作用放在 `ResourceContract::mount_form(viewer, reason, form)` 里，并且只在 `reason == MountReason::Initial` 时执行，否则一次重挂就会写出第二份草稿与第二条通知。要求全局唯一的语义不属于 page：重挂窗口内旧 page 与新 page 可以同时存活，唯一性必须落在 Resident 上。
 
 N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。对象存储、共享卷或集中存储都可以，本地相对路径不行；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 `examples/livecell-cluster`。
 
 组件树不执行 SQL。`RecordSource::load(&TableQuery)` 是表格取数的唯一入口，`ResourceContract` 的 `find`、`create`、`update`、`delete` 是写入口，它们各自调用应用自己的 service，框架不从模型元数据推断表单与表格。
 
-多租户只有路径级授权隔离。数据隔离由使用者在每条查询与每次写入里自己表达，`records()` 与四个数据操作里都要带上租户条件。
+Fly 在每次页面加载、事件和列表查询时检查 `access`。`records(viewer)` 与四个数据操作接收可信 `Viewer`，service 必须在每条查询、总数统计与写入中包含租户条件。
 
 ## 1. 定位
 
@@ -926,11 +931,13 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 #### Fly 的 Resource 是显式契约
 
-`ResourceContract` 声明形状与数据操作，框架不推断任何一项。形状方法是关联函数：`routes`、`label`、`plural_label`、`record_label`、`key_field`、`table(state)`、`form`、`infolist(record)`、`validator`、`dehydrator`、`record_value`、`record_id`。数据操作取 `&self`：`records` 交出 `Arc<dyn RecordSource>`，`find`、`create`、`update`、`delete` 返回 `ResourceFuture`。
+`ResourceContract` 声明形状与数据操作，框架不推断任何一项。形状方法是关联函数：`routes`、`label`、`plural_label`、`record_label`、`key_field`、`table(state)`、`form`、`infolist(record)`、`validator`、`dehydrator`、`record_value`、`record_id`。数据操作取 `&self` 与可信 `Viewer`：`records` 交出 `Arc<dyn RecordSource>`，`find`、`create`、`update`、`delete` 返回 `ResourceFuture`。
+
+`access(viewer, id)` 是必须实现的异步权限入口，返回默认拒绝的 `ResourceAccess`。`ResourceOperation` 覆盖 `List`、`Create`、`View`、`Update`、`Delete`；`id == None` 检查列表与新建，`Some(id)` 检查指定记录。每次 mount、event 与列表取数重新授权，不从客户端状态恢复授权结果。列表行链接和内置动作按记录权限显示；`without_delete`、`without_row_delete` 与详情页默认关闭的删除操作也阻止直接事件调用。自定义动作必须在执行处自行授权。
 
 `ListPage`、`CreatePage`、`EditPage` 与 `ViewPage` 是四个按契约组装出来的 `LiveComponent`，共用 `ResourcePage` 提供的标题、页头与动作。四个页面把这份 chrome 同时交给 `LiveComponent::title`、`heading` 与 `subheading`，因此首屏 `<title>`、页根的 `data-kxed-title` 与 `<h1>` 读同一份取值。文档标题固定在页面类型上（`Note`、`Edit Note`），页头在取回记录后换成记录名（`First note`、`Edit Second note`），两者不必相同。页面之间只用 URL 跳转：`ResourceRoutes` 给出 index、create、view、edit 四条地址与对应的 `{id}` pattern，列表整行链接指向编辑页或详情页，id 按 path 分量编码。列表页的查询状态全在 URL 里，与 3.1 节的表格规则一致。编辑页每次 mount 重新 `find` 记录，不依赖进程内存里的残留。
 
-kxed 有 ORM，但没有 migration、没有运行时 schema 反射，组件树也不执行 SQL。表单与表格因此不从模型元数据长出来，写操作全部经 handler 调用 service。relation manager 的 attach、detach 与 pivot，软删除 trait，以及自动租户 global scope 同样不做。
+kxed 的组件树不执行 SQL，表单与表格不从模型元数据推断。写操作经 handler 调用 service，关联操作、软删除与租户 SQL 条件由 service 实现。
 
 `Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 3.2 节的 widget 与响应式栅格，不新造断点体系。
 
@@ -938,19 +945,15 @@ kxed 有 ORM，但没有 migration、没有运行时 schema 反射，组件树�
 
 `MountReason` 有 `Initial`、`Navigate` 与 `Remount` 三个取值。只有 `Initial` 是业务意义上的首次进入；`Navigate` 是站内跳转，`Remount` 是 owner 进程消失后在新节点上重建同一个页面。占号、写草稿行、发通知、写审计这类一次性副作用必须只在 `Initial` 下发生，否则一次节点置换就会把它们再做一遍。
 
-`ResourceContract::mount_form(reason, form)` 在 create 与 edit 页每次 mount 之后调用一次，`reason` 原样传进来。取数与回填不受限制，三种取值下都应该照常执行。
+`ResourceContract::mount_form(viewer, reason, form)` 在 create 与 edit 页授权成功后调用，`viewer` 与 `reason` 原样传进来。取数与回填不受限制，三种取值下都应该照常执行。
 
-#### 租户隔离只覆盖路径授权，不覆盖数据
+#### 租户权限与数据条件
 
-> 路径级授权有租户隔离。casbin 的 domain 就是 `Identity::tenant()`，`RouteAuthorizer` 把 `Viewer` 的 tenant 填进同一个 identity 再交给同一个 enforcer，因此 viewer 打不开别的租户的页面，导航里也不会出现那些条目。
->
-> **数据隔离没有。** kxed 不提供 Eloquent 那种自动 global scope，也没有创建时自动归属。每一条查询与每一次写入都必须由使用者自己带上租户条件。
->
-> 漏掉一处，别的租户的数据就会出现在这个租户的页面上。`TenantSwitcher` 不会拦住它，`RecordSource` 不会拦住它，`ResourceContract` 也不会拦住它：框架看到的只是一次普通查询。
->
-> 具体到实现：`RecordSource::load` 必须从组件自己保存的租户上下文取条件，不能从 `TableQuery` 推断；`ResourceContract` 的 `find`、`update`、`delete` 必须在租户维度上再验一次归属，只按主键取记录等于允许改写别人的行；`create` 必须显式写入租户列。
->
-> 租户路由只做路径段，不做子域名。kxed 的 HTTP 层没有 host 路由，形态是 `.page("/t/{tenant}/orders", ..)` 加 `MountContext::param("tenant")`。路径里的租户标识与 viewer 实际所属的租户是两个值，必须比对之后才能使用。
+路径级授权中，casbin 的 domain 来自 `Identity::tenant()`，`RouteAuthorizer` 将 `Viewer` 的 tenant 交给同一个 enforcer。Fly 的 `access` 进一步判断资源和记录权限。`ViewerProfile.roles` 只用于展示，不能替代当前权限查询。
+
+数据条件由 service 表达。`records(viewer)` 的查询和总数必须使用可信 viewer 的租户条件，不能从 `TableQuery`、表单或 action metadata 推断身份。`find`、`update`、`delete` 需要同时约束主键和租户；`create` 从可信上下文写入租户列。权限检查完成后，写入语句仍须保留这些条件，防止记录归属发生并发变化。
+
+租户路由使用路径段，例如 `.page("/t/{tenant}/orders", ..)` 加 `MountContext::param("tenant")`。路径里的租户标识与 viewer 的租户必须比对后才能使用。`TenantSwitcher` 只提供切换界面，不建立数据权限。
 
 ### 3.7 认证页面
 

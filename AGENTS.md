@@ -77,7 +77,7 @@ kxed-livecell 的依赖边界、同步 render 与取数时机、Resource 与租�
 
 `render` 是同步的，异步取数只能在 `mount` 与 event 里做：导航可见树、表格记录与详情数据都要预先算好再交给渲染。`MountReason::Initial` 才是业务首次进入，`Navigate` 与 `Remount` 下不重做一次性副作用。
 
-Resource 是显式契约，不从模型元数据推断表单与表格。多租户只有路径级授权隔离，数据隔离由使用者在每条查询与每次写入里自己表达。认证是用户名加密码加可选 TOTP，不做邮件，密码重置、邮箱验证、更换邮箱与邮件 MFA 都不实现。
+Resource 是显式契约，不从模型元数据推断表单与表格。Fly 的 `access` 在每次 mount、event 与列表取数时检查权限；数据操作接收可信 `Viewer`，service 在每条查询、总数与写入中表达租户和行级条件。隐藏控件不能替代服务端授权。认证是用户名加密码加可选 TOTP，不做邮件，密码重置、邮箱验证、更换邮箱与邮件 MFA 都不实现。
 
 page 状态在持有进程内存中；facade 注入 `InstalledLivecellMesh`，plugin 据此做 Pinned tag 转发与 store 快照重挂。N>1 进程缺注入时 `LivecellPlugin::build` fail-closed，不静默退化成单进程。N>1 部署下 UploadHandler 必须写全集群可读共享存储，`livecell.assets.local_dir` 指向的本地覆盖目录内容也必须全集群一致。
 

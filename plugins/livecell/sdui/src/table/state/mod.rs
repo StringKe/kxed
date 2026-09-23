@@ -58,6 +58,14 @@ impl TableState {
         }
     }
 
+    /// 数据源切换可能改变可见范围，旧记录与选中集合不能继续展示或执行动作。
+    pub fn set_source(&mut self, source: Arc<dyn RecordSource>) {
+        self.source = source;
+        self.snapshot = RecordPage::default();
+        self.status = LoadStatus::Idle;
+        self.selection_stale = true;
+    }
+
     /// 查询的初始值，同时是 URL 与 wire 上筛选值的 JSON 形状来源：两条路径都只有字符串，
     /// 回解成 bool、数字还是数组由这里的默认值决定。
     pub fn with_defaults(mut self, defaults: TableQuery) -> Self {

@@ -38,11 +38,11 @@ hash 按实际生效的内容算，换了本地文件 URL 就变，`immutable` �
 
 `PanelLayout` 渲染 sidebar、topbar、content 三段。导航必须在 `mount` 里 `Navigation::resolve(&access, &viewer, path).await` 算出 `ResolvedNavigation`，`render` 同步只读它；裁权入口 `NavigationAccess` 与 engine 侧的 `NavigationAuthorizer` 应接到同一个 authz 服务。
 
-Fly 的 `ResourceContract` 声明 `routes`、`table(state)`、`form`、`infolist`、`validator`、`dehydrator`、`record_value`、`record_id` 与 `records`/`find`/`create`/`update`/`delete`，`ListPage`、`CreatePage`、`EditPage`、`ViewPage` 据此组装，页面之间只用 URL 跳转。表单、表格与显示投影都显式声明。
+Fly 的 `ResourceContract` 声明 `routes`、`table(state)`、`form`、`infolist`、`validator`、`dehydrator`、`record_value`、`record_id`、`access` 与 `records`/`find`/`create`/`update`/`delete`，`ListPage`、`CreatePage`、`EditPage`、`ViewPage` 据此组装，页面之间只用 URL 跳转。表单、表格与显示投影都显式声明。
 
-`ResourceContract::mount_form(reason, form)` 拿到 `MountReason`。只有 `Initial` 是业务首次进入，占号、写草稿、发通知这类一次性副作用不能在 `Navigate` 与 `Remount` 下重做。
+`ResourceContract::mount_form(viewer, reason, form)` 在授权后拿到可信 `Viewer` 与 `MountReason`。只有 `Initial` 是业务首次进入，占号、写草稿、发通知这类一次性副作用不能在 `Navigate` 与 `Remount` 下重做。
 
-租户隔离只覆盖路径授权：casbin 的 domain 就是 `Identity::tenant()`，`RouteAuthorizer` 把 `Viewer` 的 tenant 填进同一个 identity 交给同一个 enforcer。数据隔离没有，每条查询与每次写入都必须由使用者自己带租户条件；`find`/`update`/`delete` 只按主键取记录等于允许改写别的租户的行。租户只走路径段，不走子域名。
+路径授权使用 `Identity::tenant()` 作为 casbin domain。Fly 的 `access` 每次 mount、event 与列表取数重新检查资源和记录权限，默认拒绝；内置动作禁用后也拒绝直接调用。数据操作接收可信 `Viewer`，service 必须在每条查询、总数与写入中带租户条件，不能从浏览器字段推断身份。租户路由使用路径段。
 
 认证是用户名加密码加可选 TOTP。RFC 6238 的计算属于 auth plugin，不进组件树。不做邮件，因此密码重置、邮箱验证、更换邮箱与邮件 MFA 都不实现。
 

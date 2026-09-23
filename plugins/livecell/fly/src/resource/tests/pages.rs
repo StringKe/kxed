@@ -9,7 +9,7 @@ use kxed_livecell_sdui::{
 };
 use serde_json::json;
 
-fn runtime_for(notes: &Notes) -> LivecellRuntime {
+pub(super) fn runtime_for(notes: &Notes) -> LivecellRuntime {
     let runtime = LivecellRuntime::default();
     let list = notes.clone();
     runtime
@@ -30,7 +30,7 @@ fn runtime_for(notes: &Notes) -> LivecellRuntime {
     runtime
 }
 
-fn message(
+pub(super) fn message(
     page: &MountedPage,
     event_id: &str,
     revision: u64,
@@ -52,7 +52,7 @@ fn message(
     }
 }
 
-fn call(method: &str, params: Vec<serde_json::Value>) -> ComponentCall {
+pub(super) fn call(method: &str, params: Vec<serde_json::Value>) -> ComponentCall {
     ComponentCall {
         method: method.to_string(),
         params,
@@ -60,7 +60,7 @@ fn call(method: &str, params: Vec<serde_json::Value>) -> ComponentCall {
     }
 }
 
-fn update(path: &str, value: serde_json::Value) -> ComponentUpdate {
+pub(super) fn update(path: &str, value: serde_json::Value) -> ComponentUpdate {
     ComponentUpdate {
         path: path.to_string(),
         value,

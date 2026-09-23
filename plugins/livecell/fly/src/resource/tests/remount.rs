@@ -2,7 +2,7 @@
 //! 但它不是业务的一次开始：`MountContext::reason()` 让契约能挡住一次性副作用。
 
 use super::support::Notes;
-use crate::resource::{CreatePage, EditPage};
+use crate::resource::{CreatePage, EditPage, ResourceAccess};
 use kxed_livecell_sdui::{
     ClientKind, ClientMessage, ComponentUpdate, Effect, LivecellRuntime, MountReason, MountedPage,
     ServerMessage, Viewer, PROTOCOL_VERSION,
@@ -153,4 +153,29 @@ async fn remount_is_refused_while_recovery_is_off() {
     assert!(refused.is_err());
     assert_eq!(notes.mounts(), vec![MountReason::Initial]);
     assert_eq!(notes.drafts(), 1);
+}
+
+#[tokio::test]
+async fn remount_rechecks_revoked_permissions_before_loading_the_record() {
+    let notes = Notes::seed();
+    let runtime = recovering_runtime(&notes);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/notes/2/edit", None, viewer.clone())
+        .await
+        .unwrap();
+    notes.set_access(ResourceAccess::none());
+    let remounted = runtime
+        .remount(
+            remount_message(&mounted, "/notes/2/edit", Vec::new()),
+            &viewer,
+            Some(&mounted.session),
+        )
+        .await
+        .unwrap();
+    let html = morph_html(&remounted.response);
+    assert!(html.contains("This operation is not allowed"));
+    assert!(!html.contains("Second note"));
+    assert_eq!(notes.drafts(), 1);
+    assert_eq!(notes.mounts(), [MountReason::Initial]);
 }
