@@ -1,4 +1,4 @@
-use crate::jwt_config::JwtConfig;
+use crate::JwtConfig;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};

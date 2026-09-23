@@ -1,6 +1,8 @@
-use crate::jwt_config::{JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
+mod config;
+
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+pub use config::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
 use jsonwebtoken::{decode, decode_header, Algorithm, AlgorithmFamily, DecodingKey, Validation};
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{ExposeSecret, Identity};
