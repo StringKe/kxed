@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn udp_handler_saturation_drops_and_counts_without_blocking_receive() {
     UDP_HANDLER_RELEASE.store(false, Ordering::Release);

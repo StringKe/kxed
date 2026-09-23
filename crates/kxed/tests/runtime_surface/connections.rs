@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn shutdown_cancels_hung_connection_and_blocked_writer() {
     let (started_tx, started_rx) = tokio::sync::oneshot::channel();

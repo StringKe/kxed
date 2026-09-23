@@ -1,3 +1,5 @@
+use super::*;
+
 #[derive(Clone)]
 struct DefaultLifecycleProbe {
     phases: std::sync::Arc<std::sync::Mutex<Vec<&'static str>>>,

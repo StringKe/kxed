@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test]
 async fn explicit_shutdown_releases_the_app_slot_before_returning() {
     let first = App::new()

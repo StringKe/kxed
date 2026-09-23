@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn background_only_exposes_probe_http() {
     let runtime = test_runtime_config(false, true, true);

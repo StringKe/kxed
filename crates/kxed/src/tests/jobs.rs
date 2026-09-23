@@ -1,3 +1,5 @@
+use super::*;
+
 #[task(
     mode = "normal",
     output = u8,

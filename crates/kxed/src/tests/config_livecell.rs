@@ -17,7 +17,9 @@ mod typed_section_contract {
     use serde_json::json;
     use std::time::Duration;
 
-    fn section(overrides: &[(&str, serde_json::Value)]) -> Result<std::sync::Arc<LivecellSection>, ConfigError> {
+    fn section(
+        overrides: &[(&str, serde_json::Value)],
+    ) -> Result<std::sync::Arc<LivecellSection>, ConfigError> {
         super::repository_with(overrides).section::<LivecellSection>()
     }
 
@@ -73,7 +75,10 @@ mod typed_section_contract {
     fn livecell_section_is_fail_closed_on_out_of_range_values() {
         for (path, value) in [
             ("livecell.recovery.max_store_bytes", json!(4095)),
-            ("livecell.recovery.max_store_bytes", json!(4 * 1024 * 1024 + 1)),
+            (
+                "livecell.recovery.max_store_bytes",
+                json!(4 * 1024 * 1024 + 1),
+            ),
             ("livecell.forward.timeout", json!("50ms")),
             ("livecell.forward.timeout", json!("31s")),
             ("livecell.forward.timeout", json!("9s")),
@@ -81,8 +86,14 @@ mod typed_section_contract {
             ("livecell.forward.gone_grace", json!("61s")),
             ("livecell.forward.stream_window", json!(0)),
             ("livecell.forward.stream_window", json!(33)),
-            ("livecell.forward.stream_budget_bytes", json!(1024 * 1024 - 1)),
-            ("livecell.forward.stream_budget_bytes", json!(512 * 1024 * 1024 + 1)),
+            (
+                "livecell.forward.stream_budget_bytes",
+                json!(1024 * 1024 - 1),
+            ),
+            (
+                "livecell.forward.stream_budget_bytes",
+                json!(512 * 1024 * 1024 + 1),
+            ),
             ("livecell.forward.max_inflight", json!(0)),
             ("livecell.forward.max_inflight", json!(1025)),
             ("livecell.forward.source_rps", json!(0)),
@@ -112,7 +123,10 @@ mod typed_section_contract {
         };
         assert_eq!(*namespace, "livecell");
         assert!(message.contains("unknown typed field"), "{message}");
-        assert!(!message.contains("hunter2"), "error must not echo the configured value: {message}");
+        assert!(
+            !message.contains("hunter2"),
+            "error must not echo the configured value: {message}"
+        );
     }
 
     #[test]

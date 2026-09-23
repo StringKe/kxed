@@ -1,3 +1,6 @@
+mod tests;
+
+use super::*;
 use kxed::axum::extract::Request;
 use kxed::axum::middleware::Next;
 use kxed::axum::response::{IntoResponse, Response};

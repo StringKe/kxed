@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test]
 async fn shutdown_closes_http_request_admission() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");

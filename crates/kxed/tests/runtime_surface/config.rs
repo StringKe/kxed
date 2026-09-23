@@ -18,7 +18,7 @@ fn invalid_task_concurrency_env_is_rejected() {
     for value in ["0", "4097", "-1", "invalid"] {
         let status = std::process::Command::new(std::env::current_exe().expect("test executable"))
             .arg("--exact")
-            .arg("invalid_task_concurrency_env_is_rejected")
+            .arg("config::invalid_task_concurrency_env_is_rejected")
             .arg("--nocapture")
             .env(CHILD_VALUE, value)
             .env("KXED__TASKS__CONCURRENCY", value)

@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn all_protocol_surfaces_and_shutdown() {
     let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");

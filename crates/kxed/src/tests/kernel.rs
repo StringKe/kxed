@@ -1,3 +1,5 @@
+use super::*;
+
 struct KernelOwnershipProbe {
     fabric: Option<FabricHandle>,
     sender: Option<tokio::sync::oneshot::Sender<FabricHandle>>,

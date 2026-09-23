@@ -1,3 +1,5 @@
+use super::*;
+
 #[test]
 fn ask_errors_map_to_transport_specific_http_statuses() {
     for (error, expected) in [

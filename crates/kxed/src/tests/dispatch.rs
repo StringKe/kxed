@@ -1,3 +1,5 @@
+use super::*;
+
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum StructuredDispatchError {
     Business { code: u16, retryable: bool },

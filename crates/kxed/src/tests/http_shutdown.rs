@@ -1,3 +1,5 @@
+use super::*;
+
 static PENDING_HANDLER_ENTERED: std::sync::atomic::AtomicUsize =
     std::sync::atomic::AtomicUsize::new(0);
 static PENDING_HANDLER_DROPS: std::sync::atomic::AtomicUsize =

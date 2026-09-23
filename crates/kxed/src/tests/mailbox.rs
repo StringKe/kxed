@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test]
 async fn process_without_job_executor_rejects_misrouted_work() {
     let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");

@@ -1,3 +1,5 @@
+use super::*;
+
 /// 跨节点 Dest::User push 构造的 Event 帧不预渲染 JSON。共享帧的进程级字节租约只领一次，
 /// 所以 binary sink 先于 WebSocket sink 时，租约必须已经覆盖随后才渲染的 JSON。
 #[tokio::test]
@@ -44,7 +46,11 @@ async fn mixed_wire_fanout_charges_json_to_the_process_budget() {
         );
 
         drop(binary_receiver.try_recv().expect("binary fan-out frame"));
-        drop(websocket_receiver.try_recv().expect("WebSocket fan-out frame"));
+        drop(
+            websocket_receiver
+                .try_recv()
+                .expect("WebSocket fan-out frame"),
+        );
         assert_eq!(
             runtime.process_outbound_bytes.available_permits(),
             before,

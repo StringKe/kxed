@@ -1,3 +1,27 @@
+mod capabilities;
+mod config;
+mod connections;
+mod default_assembly;
+mod helpers;
+mod http_pipeline;
+mod lifecycle;
+mod management;
+mod protocols;
+mod udp;
+
+use futures_util::StreamExt;
+use helpers::*;
+use kxed::prelude::*;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+const WS_UID: &[u8] = b"runtime-ws";
+const TCP_UID: &[u8] = b"runtime-tcp";
+const UDP_UID: &[u8] = b"runtime-udp";
+const UDP_BOUNDARY_UID: &[u8] = b"u";
+const PANIC_UID: &[u8] = b"runtime-panic";
+
 static SLOW_RELEASE: AtomicBool = AtomicBool::new(false);
 static ONCE_HITS: AtomicUsize = AtomicUsize::new(0);
 static UDP_HANDLER_RELEASE: AtomicBool = AtomicBool::new(false);

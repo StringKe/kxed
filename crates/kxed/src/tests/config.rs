@@ -1,3 +1,5 @@
+use super::*;
+
 #[test]
 fn config_switches_derive_internal_node_capabilities() {
     let repository = ConfigLoader::testing()

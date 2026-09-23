@@ -196,23 +196,4 @@ pub use kxed_task::__task_kind_of;
 pub use serde as __serde;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    include!("tests/support.rs");
-    include!("tests/runtime.rs");
-    include!("tests/http_admission.rs");
-    include!("tests/http_shutdown.rs");
-    include!("tests/connections.rs");
-    include!("tests/mailbox.rs");
-    include!("tests/dispatch.rs");
-    include!("tests/limits.rs");
-    include!("tests/fanout_budget.rs");
-    include!("tests/jobs.rs");
-    include!("tests/events.rs");
-    include!("tests/config.rs");
-    include!("tests/config_residents.rs");
-    include!("tests/config_task_storage.rs");
-    include!("tests/config_livecell.rs");
-    include!("tests/kernel.rs");
-}
+mod tests;

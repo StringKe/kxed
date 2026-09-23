@@ -1,4 +1,6 @@
-async fn wait_for_no_route(app: &AppCtx, uid: &'static [u8]) {
+use super::*;
+
+pub(super) async fn wait_for_no_route(app: &AppCtx, uid: &'static [u8]) {
     tokio::time::timeout(Duration::from_secs(2), async {
         loop {
             if app.push(Uid(Bytes::from_static(uid)), Notice { value: 9 }) == Err(Reject::NoRoute) {
@@ -11,7 +13,7 @@ async fn wait_for_no_route(app: &AppCtx, uid: &'static [u8]) {
     .expect("connection presence was not cleaned up");
 }
 
-async fn read_tcp_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
+pub(super) async fn read_tcp_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
     let mut length = [0_u8; 4];
     tokio::time::timeout(Duration::from_secs(2), stream.read_exact(&mut length))
         .await
@@ -22,14 +24,14 @@ async fn read_tcp_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
     body
 }
 
-fn big_endian_frame(payload: &[u8]) -> Vec<u8> {
+pub(super) fn big_endian_frame(payload: &[u8]) -> Vec<u8> {
     let mut frame = Vec::with_capacity(payload.len() + 4);
     frame.extend_from_slice(&(payload.len() as u32).to_be_bytes());
     frame.extend_from_slice(payload);
     frame
 }
 
-async fn read_big_endian_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
+pub(super) async fn read_big_endian_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
     let mut length = [0_u8; 4];
     tokio::time::timeout(Duration::from_secs(2), stream.read_exact(&mut length))
         .await
@@ -43,7 +45,7 @@ async fn read_big_endian_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
     body
 }
 
-async fn assert_tcp_eof(stream: &mut tokio::net::TcpStream) {
+pub(super) async fn assert_tcp_eof(stream: &mut tokio::net::TcpStream) {
     let mut byte = [0_u8; 1];
     let read = tokio::time::timeout(Duration::from_secs(2), stream.read(&mut byte))
         .await
@@ -51,7 +53,7 @@ async fn assert_tcp_eof(stream: &mut tokio::net::TcpStream) {
     assert!(matches!(read, Ok(0) | Err(_)), "TCP stream remained open");
 }
 
-async fn assert_tcp_eventual_eof(stream: &mut tokio::net::TcpStream) {
+pub(super) async fn assert_tcp_eventual_eof(stream: &mut tokio::net::TcpStream) {
     tokio::time::timeout(Duration::from_secs(2), async {
         let mut buffer = [0_u8; 64 * 1024];
         loop {
@@ -65,7 +67,7 @@ async fn assert_tcp_eventual_eof(stream: &mut tokio::net::TcpStream) {
     .expect("TCP writer stayed alive after handler completion");
 }
 
-async fn read_udp(socket: &tokio::net::UdpSocket) -> Vec<u8> {
+pub(super) async fn read_udp(socket: &tokio::net::UdpSocket) -> Vec<u8> {
     let mut buffer = [0_u8; 1024];
     let (length, _) = tokio::time::timeout(Duration::from_secs(2), socket.recv_from(&mut buffer))
         .await
@@ -74,7 +76,7 @@ async fn read_udp(socket: &tokio::net::UdpSocket) -> Vec<u8> {
     buffer[..length].to_vec()
 }
 
-async fn http_get(addr: std::net::SocketAddr, path: &str) -> (u16, String) {
+pub(super) async fn http_get(addr: std::net::SocketAddr, path: &str) -> (u16, String) {
     let mut stream = tokio::net::TcpStream::connect(addr)
         .await
         .expect("HTTP connect");
@@ -105,7 +107,7 @@ async fn http_get(addr: std::net::SocketAddr, path: &str) -> (u16, String) {
     (status, body)
 }
 
-fn metric_value(metrics: &str, name: &str) -> u64 {
+pub(super) fn metric_value(metrics: &str, name: &str) -> u64 {
     metrics
         .lines()
         .find_map(|line| {

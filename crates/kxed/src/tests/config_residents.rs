@@ -1,3 +1,5 @@
+use super::*;
+
 #[test]
 fn residents_defaults_match_the_crate_level_defaults() {
     let repository = ConfigLoader::testing().load().unwrap();
@@ -24,10 +26,7 @@ fn residents_source_precedence_layers_defaults_file_and_env() {
     .unwrap();
 
     // 只有 defaults：内置默认值。
-    let defaults_only = ConfigLoader::testing()
-        .root(root.path())
-        .load()
-        .unwrap();
+    let defaults_only = ConfigLoader::testing().root(root.path()).load().unwrap();
     assert_eq!(
         RuntimeConfig::from_repository(defaults_only)
             .unwrap()

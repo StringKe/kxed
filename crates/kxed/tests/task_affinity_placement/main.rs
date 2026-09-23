@@ -21,7 +21,6 @@ use std::time::Duration;
 
 const AFFINITY_NAMESPACE: &str = "kxed.tests.affine_room";
 
-#[path = "task_affinity_placement/storage.rs"]
 mod storage;
 
 #[task(

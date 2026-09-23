@@ -1,3 +1,5 @@
+use super::*;
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn management_listener_isolates_metrics_and_health_from_public_http() {
     let runtime = test_runtime_config(true, true, true);
