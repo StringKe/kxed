@@ -7,6 +7,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub mod resources;
+
 const SAMPLE_TIME: Duration = Duration::from_millis(400);
 const CONTROL_FILE_MAX_BYTES: usize = 4_096;
 

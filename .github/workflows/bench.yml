@@ -55,6 +55,11 @@ jobs:
         run: |
           set -o pipefail
           ./target/release/kxed-resident-orchestrator 2>&1 | tee benchmark-results/resident.txt
+      - name: Measure Event listeners and cross-process propagation
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          set -o pipefail
+          ./target/release/kxed-event-orchestrator 2>&1 | tee benchmark-results/event.txt
       - name: Upload raw results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4

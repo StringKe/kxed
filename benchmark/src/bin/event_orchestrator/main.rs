@@ -1,0 +1,144 @@
+mod faults;
+mod measurement;
+mod observation;
+mod process;
+mod worker;
+
+use process::Node;
+use std::net::UdpSocket;
+use std::time::Duration;
+
+#[tokio::main(flavor = "multi_thread", worker_threads = 1)]
+async fn main() {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let result = match args.as_slice() {
+        [] => run(&[1, 2, 4, 8, 10]).await,
+        [mode] if mode == "--worker" => worker::run().await,
+        [flag, count] if flag == "--nodes" => match count.parse::<usize>() {
+            Ok(count @ (1 | 2 | 4 | 8 | 10)) => run(&[count]).await,
+            _ => Err("--nodes must be 1, 2, 4, 8 or 10".into()),
+        },
+        _ => Err("usage: kxed-event-orchestrator [--nodes N]".into()),
+    };
+    if let Err(error) = result {
+        eprintln!("EVENTS FAIL: {error}");
+        std::process::exit(1);
+    }
+}
+
+async fn run(counts: &[usize]) -> Result<(), String> {
+    println!(
+        "EVENT_CONFIG {}",
+        kxed::serde_json::json!({
+            "nodes": counts, "tokio_threads_per_app": 1, "listeners_per_process": 2, "repetitions": 3,
+        "events_per_round": {"64_bytes": measurement::EVENTS, "1024_bytes": measurement::EVENTS, "16384_bytes": measurement::LARGE_EVENTS},
+            "single_publisher_window": 32, "all_publishers_window_each": 16,
+            "delivery": "best-effort; no retries; sequence and complete payload verified per listener",
+            "timing": "end-to-end bounded publication windows, including controller IPC and waiting for all listeners",
+            "resources": "sum of App processes including listener ledgers; controller excluded; RSS is lifetime peak",
+            "clock": "same-host Unix microseconds; callbacks include payload validation",
+        })
+    );
+    for count in counts {
+        run_case(*count).await?;
+    }
+    println!("EVENTS PASS nodes={counts:?}");
+    Ok(())
+}
+
+async fn run_case(count: usize) -> Result<(), String> {
+    let namespace = format!("event-bench-{}", uuid::Uuid::new_v4().simple());
+    let reservations = (0..count)
+        .map(|_| UdpSocket::bind("127.0.0.1:0"))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    let addresses = reservations
+        .iter()
+        .map(|socket| socket.local_addr().map(|address| address.to_string()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    let mut nodes = Vec::with_capacity(count);
+    let result = async {
+        for (index, reservation) in reservations.into_iter().enumerate() {
+            let seed = if count == 1 { "" } else { &addresses[(index + 1) % count] };
+            drop(reservation);
+            nodes.push(Node::spawn(&namespace, count, &addresses[index], seed)?);
+        }
+        for (node, address) in nodes.iter_mut().zip(&addresses) {
+            node.ready(address).await?;
+        }
+        converge(&mut nodes).await?;
+        println!("EVENT_CLUSTER {}", kxed::serde_json::json!({ "n": count, "pids": nodes.iter().map(|node| node.pid).collect::<Vec<_>>() }));
+        exercise(&mut nodes, &namespace, &addresses).await
+    }.await;
+    let mut failures = result.err().into_iter().collect::<Vec<_>>();
+    for result in futures_util::future::join_all(nodes.iter_mut().map(Node::stop)).await {
+        if let Err(error) = result {
+            failures.push(error);
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
+    }
+}
+
+async fn exercise(
+    nodes: &mut Vec<Node>,
+    namespace: &str,
+    addresses: &[String],
+) -> Result<(), String> {
+    faults::deliver(nodes, 1, 128).await?;
+    let mut run = 10;
+    for (payload_bytes, all_publishers) in [(64, false), (1024, false), (16_384, false), (64, true)]
+    {
+        let mut rates = Vec::with_capacity(3);
+        for repetition in 1..=3 {
+            rates.push(
+                measurement::healthy(nodes, run, payload_bytes, all_publishers, repetition).await?,
+            );
+            run += 1;
+        }
+        rates.sort_by(f64::total_cmp);
+        println!(
+            "EVENT_MEDIAN {}",
+            kxed::serde_json::json!({
+                "n": nodes.len(), "publishers": if all_publishers { nodes.len() } else { 1 }, "payload_bytes": payload_bytes,
+                "mode": if all_publishers { "all_publishers" } else { "single_publisher" }, "callbacks_per_second": rates[1],
+            })
+        );
+    }
+    faults::overload(nodes, 100, 64).await?;
+    faults::overload(nodes, 101, 16_384).await?;
+    faults::panic_isolation(nodes).await?;
+    if nodes.len() == 2 {
+        faults::restart(nodes, namespace, addresses, 110).await?;
+    }
+    faults::drain(nodes, 120).await
+}
+
+pub async fn converge(nodes: &mut [Node]) -> Result<(), String> {
+    let count = nodes.len();
+    let pids: Vec<_> = nodes.iter().map(|node| node.pid).collect();
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            futures_util::future::try_join_all(
+                nodes
+                    .iter_mut()
+                    .map(|node| node.publish(&worker::Command::Probe)),
+            )
+            .await?;
+            let statuses = futures_util::future::try_join_all(
+                nodes.iter_mut().map(|node| node.converged(&pids)),
+            )
+            .await?;
+            if statuses.into_iter().all(|ready| ready) {
+                return Ok::<_, String>(());
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .map_err(|_| format!("Event cluster did not converge to {count} processes within 30s"))?
+}

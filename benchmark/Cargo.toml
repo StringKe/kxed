@@ -29,6 +29,10 @@ path = "src/bin/resident_orchestrator/main.rs"
 name = "kxed-task-orchestrator"
 path = "src/bin/task_orchestrator/main.rs"
 
+[[bin]]
+name = "kxed-event-orchestrator"
+path = "src/bin/event_orchestrator/main.rs"
+
 [dependencies]
 bytes = "1"
 futures-util = "0.3"

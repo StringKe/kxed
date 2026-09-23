@@ -1,14 +1,7 @@
-use kxed::serde::{Deserialize, Serialize};
 use kxed::TaskService;
+use kxed_bench::resources::capture;
+pub use kxed_bench::resources::Sample;
 use std::time::Duration;
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(crate = "kxed::serde")]
-pub struct Sample {
-    pub pid: u32,
-    pub cpu_micros: u64,
-    pub peak_rss_bytes: u64,
-}
 
 pub async fn settled(service: &TaskService) -> Result<Sample, String> {
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -52,33 +45,6 @@ fn metric_sum(metrics: &str, prefix: &str) -> Result<u64, String> {
     } else {
         Err(format!("missing Task metric {prefix}"))
     }
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-fn capture() -> Result<Sample, String> {
-    let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
-    // 成功返回才允许读取由内核初始化的 rusage。
-    if unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) } != 0 {
-        return Err(format!("getrusage: {}", std::io::Error::last_os_error()));
-    }
-    let usage = unsafe { usage.assume_init() };
-    let cpu_micros = (usage.ru_utime.tv_sec as u64 + usage.ru_stime.tv_sec as u64) * 1_000_000
-        + usage.ru_utime.tv_usec as u64
-        + usage.ru_stime.tv_usec as u64;
-    #[cfg(target_os = "macos")]
-    let peak_rss_bytes = usage.ru_maxrss as u64;
-    #[cfg(target_os = "linux")]
-    let peak_rss_bytes = usage.ru_maxrss as u64 * 1024;
-    Ok(Sample {
-        pid: std::process::id(),
-        cpu_micros,
-        peak_rss_bytes,
-    })
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn capture() -> Result<Sample, String> {
-    Err("Task resource measurement requires macOS or Linux".into())
 }
 
 #[cfg(test)]

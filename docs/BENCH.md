@@ -204,6 +204,23 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 
 资源读取使用 `getrusage(RUSAGE_SELF)`。macOS 的 RSS 单位为 byte，Linux 的 KiB 转换为 byte；单位通过 gh_grep 核对 [XNU 的 rusage 实现](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_resource.c)、[Mach 类型定义](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/task_info.h)和 [Linux getrusage 文档](https://github.com/mkerrisk/man-pages/blob/master/man2/getrusage.2)。
 
+### 3.7 Event 分发、传播与监听者性能
+
+`kxed-event-orchestrator` 启动同一 binary 的 N=1/2/4/8/10 个普通 `kxed::App`，每个进程固定 1 个 Tokio worker thread，主线程运行控制命令和发布 future，并声明两个独立的 `#[on]` 监听者。每个监听者验证完整载荷和唯一序号，只有完成回调才计入吞吐。Event 保持 bounded best-effort；`emit()` 返回成功不能证明远端或全部监听者收到，测试不重发失败的 publish。启动先核对 membership、连接数量和所有发布者的独立 Event 探针；连接建立早于准入状态传播，不能仅凭 socket 存在开始计时。
+
+| 项目 | 固定负载与资源 | 通过条件 |
+|---|---|---|
+| E1 单发布者 | 每个 N 预热 128 个事件；64 B 和 1 KiB 载荷各 65,536 个事件，16 KiB 载荷 8,192 个事件；窗口 32，每种测 3 轮 | 每个进程的两个监听者都收到全部事件，重复、无效载荷和丢弃均为 0 |
+| E2 多发布者 | 所有 App 同时发布 64 B 事件，每个发布者窗口 16；总数从 65,536 向下取整到 `16 × N` 的倍数，每种测 3 轮 | 每个监听者独立验证所有发布者的序号集合，不得用合计次数掩盖缺失监听者 |
+| E3 慢监听者与容量 | 每个进程暂停第二个监听者，向第一个持续投递 512 个事件；分别使用 64 B 和 16 KiB 载荷 | 快监听者收到全部事件，慢监听者分别触发 item 或 byte 拒绝；释放后 `已处理 + drop = 期望回调数`，inflight bytes 归零 |
+| E4 异常隔离 | 同一事件的一个监听者首次 panic，另一个正常；随后再发布一次 | 每个进程 panic 增加 1，健康监听者处理两次，发生过 panic 的监听者继续处理下一次 |
+| E5 崩溃与重入 | N=2 中 SIGKILL 一个进程，存活进程处理 48 个事件，再启动替代进程 | 替代进程不重放离线期间的事件；成员和连接汇合后两个进程都处理新的 48 个事件 |
+| E6 排空与资源 | 第二个监听者积压 64 个已接纳事件后退出每个 App | 每个监听者都完成 64 个回调，inflight bytes 归零，所有进程退出并回收；报告退出耗时 |
+
+`EVENT_RESULT` 同时输出尝试、接纳、拒绝、完成回调、每个监听者计数、Event/s、callback/s、传播 p50/p95/p99、发布进程与远端 p50、CPU 和 RSS。每个事件广播到 N 个进程会产生 `2 × N` 个回调；callback/s 增长不等同于发布吞吐增长。`EVENT_MEDIAN` 汇总 3 轮中位 callback/s，不预设广播吞吐随 N 线性增长的门槛。
+
+测量时间包含控制进程的有界窗口调度、IPC 和等待全部监听者完成，因此是该驱动负载的端到端吞吐。传播延迟从构造事件前的同宿主 Unix 时间算到监听者接收，不含之后的载荷校验耗时；CPU 包含完整校验和监听账本。CPU 和 RSS 合计只含 App，RSS 是生命周期峰值；控制进程另计。健康负载不故意填满队列，E3 独立记录过载损失。进程重启不证明网络分区或可靠投递；必须重试的业务落库使用持久 Task。
+
 ## 4. 功能门禁
 
 性能数字不能替代以下行为证明：
@@ -222,6 +239,7 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 | 真实进程产品表面 | HTTP、WS、TCP、UDP、Task、MapReduce、Cron、Event、Presence 和 SIGTERM | `cargo xtask default-process-smoke` |
 | Livecell 集群表面 | Pinned 归址、跨节点消息代理、三段式上传落共享存储、owner SIGKILL 后 gone 信号携带 `event_id`、带 store 快照的真实重挂与同 `event_id` 重放幂等、48 hex token 换节点与转发指标 | `cargo xtask livecell-cluster-smoke` |
 | Task 集群控制面 | 共享持久存储的跨进程 lookup/status/result/cancel、实际执行进程 SIGKILL 后的租约接管与结果、存活进程继续运行及取消 Cron、同内容重建新代次 | `cargo xtask task-cluster-smoke` |
+| Event 集群传播 | 独立监听者完整序号集合、单/多发布者、慢监听者隔离、队列拒绝计数、panic 后继续处理、SIGKILL 后无重放与重新加入、排空 | `kxed-event-orchestrator` |
 | 资源与退出 | queue full、item/精确byte/TTL budget、panic、deadline、async abort/join、blocking 不可抢占边界、PluginManager 先于 Fabric cleanup | workspace behavior tests |
 | Livecell browser runtime | `browser/index.ts` 单入口产出的 `assets/runtime.js` 与 source map 可复现且与仓库内产物逐字节一致 | `cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/` |
 | 部署资产自洽 | Compose、EC2、Kustomize 契约，含运维端口隔离、PSK 只经引用注入、滚动策略与 quorum 的静态不变量 | `deploy/compose/validate.sh`、`tests/deploy/static.sh` |
@@ -244,9 +262,10 @@ cargo build --locked --release -p kxed-bench --bins
 ./target/release/kxed-gates
 KXED_N=10 ./target/release/kxed-orchestrator
 KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
+./target/release/kxed-event-orchestrator
 ```
 
-三个 binary 的成功标记分别是 `GATES PASS`、`ORCH PASS` 与 `RESIDENT PASS`；失败时以非零退出码结束并输出 `FAIL` 诊断行。
+四个 binary 的成功标记分别是 `GATES PASS`、`ORCH PASS`、`RESIDENT PASS` 与 `EVENTS PASS`；失败时以非零退出码结束并输出 `FAIL` 诊断行。Event 诊断可用 `--nodes 1` 或 `--nodes 2` 单独复现，单个 N 的结果不能替代完整矩阵。
 
 将 `KXED_TASK_BENCH_DATABASE_URL` 设置为专用 PostgreSQL 测试库连接串后运行：
 
@@ -270,7 +289,7 @@ GitHub Actions 的 `.github/workflows/bench.yml` 是手工 release benchmark 入
 gh workflow run bench.yml -f nodes=10
 ```
 
-workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R 门禁。独立的 `task-bench` job 使用固定 image digest 的 PostgreSQL 和 MySQL 执行 D1-D5，保存环境、两种后端的原始输出和清理结果。两个 job 分别上传保留 30 天的 artifact。artifact 必须与 commit SHA、runner、Rust toolchain 和 workflow run 对应后，才能作为该 revision 的证据。
+workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R/E 门禁。独立的 `task-bench` job 使用固定 image digest 的 PostgreSQL 和 MySQL 执行 D1-D5，保存环境、两种后端的原始输出和清理结果。两个 job 分别上传保留 30 天的 artifact。artifact 必须与 commit SHA、runner、Rust toolchain 和 workflow run 对应后，才能作为该 revision 的证据。
 
 ## 6. 验收记录
 

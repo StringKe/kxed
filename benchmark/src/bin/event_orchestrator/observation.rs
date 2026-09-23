@@ -1,0 +1,222 @@
+use kxed::prelude::*;
+use kxed::serde::{Deserialize, Serialize};
+use kxed::EventService;
+use kxed_bench::resources::{self, Sample};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::sync::{Notify, Semaphore};
+
+static LEDGER: OnceLock<Mutex<Ledger>> = OnceLock::new();
+static BLOCK_SECOND: AtomicBool = AtomicBool::new(false);
+static SECOND_GATE: Semaphore = Semaphore::const_new(0);
+static FAULT_FIRST: AtomicU64 = AtomicU64::new(0);
+static FAULT_SECOND: AtomicU64 = AtomicU64::new(0);
+static READY_SENDERS: OnceLock<Mutex<BTreeSet<u32>>> = OnceLock::new();
+pub static CHANGED: Notify = Notify::const_new();
+
+#[event]
+pub struct Probe {
+    pub run: u64,
+    pub sequence: u32,
+    pub sent_micros: u64,
+    pub payload: Vec<u8>,
+}
+
+#[event]
+pub struct Fault {
+    pub panic: bool,
+}
+
+#[event]
+pub struct Convergence {
+    pub publisher: u32,
+}
+
+#[on(Convergence)]
+async fn observe_convergence(event: Convergence) {
+    READY_SENDERS
+        .get_or_init(Mutex::default)
+        .lock()
+        .expect("convergence ledger")
+        .insert(event.publisher);
+}
+
+pub fn ready_senders() -> Vec<u32> {
+    READY_SENDERS
+        .get_or_init(Mutex::default)
+        .lock()
+        .expect("convergence ledger")
+        .iter()
+        .copied()
+        .collect()
+}
+
+#[on(Probe)]
+async fn observe_first(event: Probe) {
+    record(0, event);
+}
+
+#[on(Probe)]
+async fn observe_second(event: Probe) {
+    if BLOCK_SECOND.load(Ordering::Acquire) {
+        SECOND_GATE
+            .acquire()
+            .await
+            .expect("benchmark gate")
+            .forget();
+    }
+    record(1, event);
+}
+
+#[on(Fault)]
+async fn fault_first(event: Fault) {
+    assert!(!event.panic, "intentional Event subscriber panic");
+    FAULT_FIRST.fetch_add(1, Ordering::Relaxed);
+}
+
+#[on(Fault)]
+async fn fault_second(_event: Fault) {
+    FAULT_SECOND.fetch_add(1, Ordering::Relaxed);
+}
+
+#[derive(Default)]
+struct Listener {
+    seen: Vec<bool>,
+    latencies: Vec<u64>,
+    duplicates: u64,
+    invalid: u64,
+}
+
+#[derive(Default)]
+struct Ledger {
+    run: u64,
+    payload_bytes: usize,
+    listeners: [Listener; 2],
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(crate = "kxed::serde")]
+pub struct Counts {
+    pub delivered: [usize; 2],
+    pub duplicates: u64,
+    pub invalid: u64,
+    pub faults: [u64; 2],
+    pub dropped: u64,
+    pub item_rejects: u64,
+    pub byte_rejects: u64,
+    pub process_rejects: u64,
+    pub panics: u64,
+    pub inflight_bytes: usize,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(crate = "kxed::serde")]
+pub struct Report {
+    pub counts: Counts,
+    pub latencies: Vec<u64>,
+    pub resources: Sample,
+}
+
+pub fn reset(run: u64, total: u32, payload_bytes: usize, block_second: bool) {
+    *ledger().lock().expect("benchmark ledger") = Ledger {
+        run,
+        payload_bytes,
+        listeners: std::array::from_fn(|_| Listener {
+            seen: vec![false; total as usize],
+            latencies: Vec::with_capacity(total as usize),
+            ..Listener::default()
+        }),
+    };
+    while let Ok(permit) = SECOND_GATE.try_acquire() {
+        permit.forget();
+    }
+    BLOCK_SECOND.store(block_second, Ordering::Release);
+}
+
+pub fn release() {
+    BLOCK_SECOND.store(false, Ordering::Release);
+    SECOND_GATE.add_permits(1);
+}
+
+pub fn now_micros() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("host clock after Unix epoch")
+        .as_micros() as u64
+}
+
+pub fn counts(service: &EventService) -> Counts {
+    let ledger = ledger().lock().expect("benchmark ledger");
+    let metrics = service.metrics();
+    Counts {
+        delivered: std::array::from_fn(|index| ledger.listeners[index].latencies.len()),
+        duplicates: ledger
+            .listeners
+            .iter()
+            .map(|listener| listener.duplicates)
+            .sum(),
+        invalid: ledger
+            .listeners
+            .iter()
+            .map(|listener| listener.invalid)
+            .sum(),
+        faults: [
+            FAULT_FIRST.load(Ordering::Relaxed),
+            FAULT_SECOND.load(Ordering::Relaxed),
+        ],
+        dropped: metrics.drop_total,
+        item_rejects: metrics.subscriber_item_reject_total,
+        byte_rejects: metrics.subscriber_byte_reject_total,
+        process_rejects: metrics.process_byte_reject_total,
+        panics: metrics.panic_total,
+        inflight_bytes: metrics.inflight_bytes,
+    }
+}
+
+pub fn report(service: &EventService) -> Result<Report, String> {
+    let counts = counts(service);
+    let latencies = ledger()
+        .lock()
+        .expect("benchmark ledger")
+        .listeners
+        .iter()
+        .flat_map(|listener| listener.latencies.iter().copied())
+        .collect();
+    Ok(Report {
+        counts,
+        latencies,
+        resources: resources::capture()?,
+    })
+}
+
+fn ledger() -> &'static Mutex<Ledger> {
+    LEDGER.get_or_init(|| Mutex::new(Ledger::default()))
+}
+
+fn record(index: usize, event: Probe) {
+    let received = now_micros();
+    let mut ledger = ledger().lock().expect("benchmark ledger");
+    let valid = event.run == ledger.run
+        && event.payload.len() == ledger.payload_bytes
+        && event
+            .payload
+            .iter()
+            .all(|byte| *byte == event.sequence as u8)
+        && received >= event.sent_micros;
+    let listener = &mut ledger.listeners[index];
+    let Some(seen) = listener.seen.get_mut(event.sequence as usize) else {
+        listener.invalid += 1;
+        return;
+    };
+    if !valid {
+        listener.invalid += 1;
+    } else if *seen {
+        listener.duplicates += 1;
+    } else {
+        *seen = true;
+        listener.latencies.push(received - event.sent_micros);
+    }
+    CHANGED.notify_one();
+}
