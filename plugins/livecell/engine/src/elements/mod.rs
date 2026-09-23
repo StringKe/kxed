@@ -3,6 +3,7 @@ mod document;
 mod edits;
 mod element;
 mod embedded;
+mod events;
 mod forms;
 mod grouping;
 mod heading;
@@ -12,6 +13,8 @@ mod phrasing;
 mod sections;
 mod tables;
 
+#[cfg(test)]
+mod event_tests;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +30,7 @@ pub use embedded::{
     HtmlArea, HtmlAudio, HtmlCanvas, HtmlEmbed, HtmlIframe, HtmlImg, HtmlMap, HtmlObject,
     HtmlPicture, HtmlSource, HtmlTrack, HtmlVideo,
 };
+pub use events::{DomEvent, EventAction};
 pub use forms::{
     HtmlButton, HtmlDatalist, HtmlFieldset, HtmlForm, HtmlInput, HtmlLabel, HtmlLegend, HtmlMeter,
     HtmlOptgroup, HtmlOption, HtmlOutput, HtmlProgress, HtmlSelect, HtmlTextarea,

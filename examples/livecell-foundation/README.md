@@ -1,8 +1,8 @@
 # Livecell foundation
 
-单进程 SDUI 示例：一个 binary 注册 12 条 Livecell 页面路由，把字段与声明式校验、表格、只读详情、仪表盘、三个编辑器、面板骨架与 Resource 四页，连同 morph、navigate、notify、upload 与 topic push 五条运行时行为放在同一个进程里跑通。
+单进程 SDUI 示例：一个 binary 注册 13 条 Livecell 页面路由，覆盖字段与声明式校验、原生事件动作、表格、只读详情、仪表盘、三个编辑器、面板骨架与 Resource 四页，以及 morph、navigate、notify、upload 与 topic push。
 
-这个普通示例只依赖便利 facade crate `kxed` 的 `livecell-sdui` feature，页面类型全部来自 `kxed::plugins::livecell` 与 `kxed::plugins::livecell::sdui`。它不引入认证、数据库或外部服务，所有数据都是进程内内存集合。
+这个普通示例通过 facade crate `kxed` 的 `livecell-sdui` 与 `livecell-fly` feature 使用页面组件。它不引入认证、数据库或外部服务，所有数据都是进程内内存集合。
 
 ## 运行
 
@@ -10,7 +10,7 @@
 cargo run --locked -p kxed-example-livecell-foundation
 ```
 
-进程监听 `127.0.0.1:18080`，不读配置文件也不需要环境变量：`src/main.rs` 用 `RuntimeConfig::ephemeral()` 拿到 loopback 与临时内部端口，再用 `App::http_bind` 把公开 HTTP 固定到 18080。浏览器打开 `http://127.0.0.1:18080/` 即可。
+进程默认监听 `127.0.0.1:18080`，浏览器打开 `http://127.0.0.1:18080/` 即可。`RuntimeConfig::ephemeral()` 提供 loopback 与临时内部端口，无需配置文件。端口被占用时可指定 `KXED_EXAMPLE_HTTP_BIND=127.0.0.1:18081`。
 
 浏览器 runtime 由进程自己提供，没有 npm 或前端构建步骤：
 
@@ -32,6 +32,7 @@ curl --fail --silent http://127.0.0.1:18080/ | grep -o 'data-livecell-page="[0-9
 | `/users` | `users::UsersPage` | 表格：搜索、排序、筛选、分组、列显隐、汇总行、行选择与批量动作 |
 | `/detail` | `detail::DetailPage` | Infolist 只读详情与 Widget 仪表盘 |
 | `/editors` | `editors::EditorsPage` | RichText、CodeEditor 与 MarkdownEditor 三个编辑器字段 |
+| `/events` | `events::EventsPage` | input/change/focus/blur/Enter、debounce、throttle、原生动作与参数 |
 | `/panel` | `panel::PanelPage` | Panel 三段式骨架、导航树与面包屑 |
 | `/notes`、`/notes/create`、`/notes/{id}`、`/notes/{id}/edit` | `ListPage`、`CreatePage`、`ViewPage`、`EditPage` | Resource 四页契约 |
 
@@ -39,11 +40,15 @@ curl --fail --silent http://127.0.0.1:18080/ | grep -o 'data-livecell-page="[0-9
 
 ### `/` 首屏、live 字段与提交面
 
-`name` 输入框带 `.live()`：每次输入走一次往返，留空时服务端回一条 `Name is required` 并只 morph 该字段的错误区。联系人字段组用 `Rule::required()`、`Rule::email()`、`Rule::url()`、`Rule::min_length(3)`、`Rule::alpha_dash()`、`Rule::between(1.0, 50.0)`、`Rule::required_if("plan", "enterprise")` 与 `Rule::accepted()` 声明规则，同一份声明既写出浏览器约束属性，又在保存时由 `Validator` 判定，两侧不会漂移。
+`name` 输入框带 `.live()`：输入停止 150 ms 后发送，留空时服务端回一条 `Name is required` 并只 morph 该字段的错误区。联系人字段组用 `Rule::required()`、`Rule::email()`、`Rule::url()`、`Rule::min_length(3)`、`Rule::alpha_dash()`、`Rule::between(1.0, 50.0)`、`Rule::required_if("plan", "enterprise")` 与 `Rule::accepted()` 声明规则，同一份声明既写出浏览器约束属性，又在保存时由 `Validator` 判定，两侧不会漂移。
 
 点 Save：校验不通过只回错误、不推进；通过则由 `Dehydrator` 产出提交面，`internal_note` 是 `.disabled()` 字段，整条路径从提交面里消失，随后 `redirect` 到 `/b`。`/b` 上的 `data-save-count` 是服务端保存次数，能确认这次保存真的落到了服务端而不是前端跳转。
 
 Count 按钮每次点击加一并弹一条 toast。切到 `/b` 之后 `/a` 的旧 toast 不保留，这是 `docs/LIVECELL.md` 第 10 节的通知归属合同。
+
+### `/events` 字段与原生事件
+
+`/events` 单独演示字段触发时机与动作。每个控件注明触发方式，页面底部显示服务端收到的字段值、动作参数与次数。失焦字段输入时不请求；Enter 字段只在确认键更新；throttle 字段持续输入时每 300 ms 保留最后一次值。最后一个输入框分别绑定 focus、blur 和 Enter 动作，Save 同时提交尚在 debounce/throttle 中的字段值。
 
 ### 实时推送
 
@@ -88,7 +93,7 @@ Trix 富文本、Prism 代码编辑器与服务端 Markdown 各一个，三份 v
 
 ## 关键代码
 
-- `src/main.rs` 的 `main`：`LivecellPlugin::new()` 链式 `.upload_handler(...)` 与 12 次 `.page(path, factory)`，然后 `plugin.runtime()` 取出 `LivecellRuntime` 交给推送任务，最后 `App::new().plugin(plugin).run()`。页面工厂是 `Fn() -> impl LiveComponent`，会被额外调用一次用于资产预热且不 `mount`，因此工厂里只克隆共享句柄、不取数。
+- `src/main.rs` 的 `main`：`LivecellPlugin::new()` 链式 `.upload_handler(...)` 与 13 次 `.page(path, factory)`，然后 `plugin.runtime()` 取出 `LivecellRuntime` 交给推送任务，最后 `App::new().plugin(plugin).run()`。页面工厂是 `Fn() -> impl LiveComponent`，会被额外调用一次用于资产预热且不 `mount`，因此工厂里只克隆共享句柄、不取数。
 - `src/contact.rs` 的 `schema`、`validator` 与 `submitted`：渲染、服务端校验与提交面读同一组 `Field` 声明，对应 `docs/LIVECELL.md` 第 3.3 节。
 - `src/users.rs` 的 `UsersPage::mount` 与 `UsersPage::event`：`mount` 里 `from_location` 从 URL 重建查询再 `await` 一次 `load`，`event` 里 `TableEvent::Reload` 之后 `sync_url` 把查询写回地址。对应第 3.1 节，也是「异步取数只能在 `mount` 与 event 里做」的实现形态。
 - `src/detail.rs` 的 `DetailPage::infolist` 与 `src/dashboard.rs` 的 `widgets`：对应第 3.2 节。

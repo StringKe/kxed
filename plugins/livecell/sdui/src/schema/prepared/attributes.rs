@@ -99,11 +99,15 @@ impl PreparedField<'_> {
         if let Some(live) = &self.field.live {
             attributes = attributes
                 .data("livecell-model", format!("field:{}", self.name))
-                .data("livecell-events", live.events())
-                .data(
+                .data("livecell-events", live.events());
+            attributes = if let Some(milliseconds) = live.throttle_ms() {
+                attributes.data("livecell-throttle", milliseconds.to_string())
+            } else {
+                attributes.data(
                     "livecell-debounce",
                     self.field.debounce.get(ctx).to_string(),
-                );
+                )
+            };
         }
         if self.field.sensitive {
             crate::store::sensitive::mark(&self.name);

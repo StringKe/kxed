@@ -33,6 +33,8 @@ fn view(context: RenderContext<'_>) -> Html {
 
 wire 的 `calls[].params` 与 `calls[].metadata` 承载结构化 action 参数，业务参数不拼进 action 名称。browser runtime 通过 `data-livecell-*` 委托 input/change/focus/blur、action 和 navigation；同 target live update 会合并。Alpine Morph 对同 page 的稳定 key 保留 local state，navigation 使用新 page id 替换 page root，因此旧页面的 Alpine local state 不跨页保留。
 
+HTML 元素与 `HtmlAttributes` 提供 `.on(DomEvent, EventAction)`，支持 click、dblclick、submit、input、change、focus、blur、keydown 和 keyup。`EventAction::new("search").key("Enter").value().prevent_default()` 在 Enter 时把控件值作为参数发送。动作可设置结构化 arguments/metadata、debounce、throttle 与 self-only，不解析 JavaScript 表达式。原生 click/submit 自动阻止默认行为，其他事件可显式选择。字段更新与同事件动作合批；输入法组合期间不发送中间输入，页面切换清理定时器。
+
 event 默认 render 权威 page root。`EventContext::morph(target, html)` 在默认 page render 之外追加明确的 region morph，`patch(target, html)` 登记 region morph 并关闭默认 page render，`skip_render()` 只关闭自动 page render，`render_page()` 可重新启用它。validation error、显式 `Effect::Validation` 或 handler error 始终覆盖 partial/skip 选择，移除非 notification 的 partial morph，并 render 当前真实 page state。底座不扫描字段依赖或猜测 target 对应的 DOM region。
 
 `Html` 携带 markup 与去重后的 assets。完整 event render、`EventContext::morph/patch`、`NotificationRenderer` 和 `LivecellRuntime::realtime` 都把动态 assets 随响应或 push 交付并在 morph 前安装；直接传递 `Effect` 的 `push/broadcast` 不携带 `Html` asset metadata。

@@ -90,6 +90,14 @@ macro_rules! global_attribute_methods {
             self.attributes = self.attributes.attr(name, value);
             self
         }
+        pub fn on(
+            mut self,
+            event: $crate::elements::DomEvent,
+            action: $crate::elements::EventAction,
+        ) -> Self {
+            self.attributes = self.attributes.on(event, action);
+            self
+        }
         pub fn with_attributes(mut self, attributes: $crate::HtmlAttributes) -> Self {
             self.attributes = attributes;
             self

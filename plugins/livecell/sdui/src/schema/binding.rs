@@ -4,7 +4,9 @@ pub struct LiveBinding {
     change: bool,
     blur: bool,
     focus: bool,
-    debounce_ms: u64,
+    enter: bool,
+    debounce_ms: Option<u64>,
+    throttle_ms: Option<u64>,
 }
 
 impl LiveBinding {
@@ -14,7 +16,9 @@ impl LiveBinding {
             change: false,
             blur: false,
             focus: false,
-            debounce_ms: 150,
+            enter: false,
+            debounce_ms: None,
+            throttle_ms: None,
         }
     }
 
@@ -43,7 +47,19 @@ impl LiveBinding {
     }
 
     pub const fn debounce(mut self, milliseconds: u64) -> Self {
-        self.debounce_ms = milliseconds;
+        self.debounce_ms = Some(milliseconds);
+        self.throttle_ms = None;
+        self
+    }
+
+    pub const fn on_enter(mut self) -> Self {
+        self.enter = true;
+        self
+    }
+
+    pub const fn throttle(mut self, milliseconds: u64) -> Self {
+        self.throttle_ms = Some(milliseconds);
+        self.debounce_ms = None;
         self
     }
 
@@ -61,6 +77,9 @@ impl LiveBinding {
         if self.focus {
             events.push("focus");
         }
+        if self.enter {
+            events.push("enter");
+        }
         if events.is_empty() {
             events.push("input");
         }
@@ -69,7 +88,15 @@ impl LiveBinding {
 
     /// `field_live_builders!` 在外部 crate 展开时要读回 debounce，所以它必须公开。
     pub const fn debounce_ms(&self) -> u64 {
-        self.debounce_ms
+        match self.debounce_ms {
+            Some(milliseconds) => milliseconds,
+            None if self.input || !(self.change || self.blur || self.focus || self.enter) => 150,
+            None => 0,
+        }
+    }
+
+    pub const fn throttle_ms(&self) -> Option<u64> {
+        self.throttle_ms
     }
 }
 

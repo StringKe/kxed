@@ -23,6 +23,7 @@ pub use asset::{
 };
 pub use command_error::CommandError;
 pub use document::{Document, DocumentError, HeadTag, Slot, THEME_ATTRIBUTE, THEME_STORAGE_KEY};
+pub use elements::{DomEvent, EventAction};
 pub use html::{escape_attribute, escape_text, Html};
 pub use live::{
     install_viewer_profile_source, ComponentEvent, ComponentFuture, ComponentOperation,

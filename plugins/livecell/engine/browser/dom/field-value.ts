@@ -19,26 +19,31 @@ export function fieldValue(input: BindableElement): unknown {
     // searchable Select 的 combobox hidden input 用逗号拼接承载多选值，必须拆分而不是整串写回。
     if (input instanceof HTMLInputElement && input.type === 'hidden') return splitValues(input.value, input.dataset.livecellSeparator || ',')
     const wrapper = input.closest<HTMLElement>('[data-livecell-field]')
-    const candidates = wrapper?.querySelectorAll<HTMLInputElement>('[data-livecell-model]') || []
+    const candidates = wrapper?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') || []
     const values: string[] = []
     for (let index = 0; index < candidates.length; index += 1) {
       const candidate = candidates[index]
-      if (candidate.dataset.livecellModel === input.dataset.livecellModel && candidate.checked) values.push(candidate.value)
+      if (sameControlGroup(candidate, input) && candidate.checked) values.push(candidate.value)
     }
     return values
   }
   if (input instanceof HTMLInputElement && input.type === 'radio') {
-    const binding = input.dataset.livecellModel || ''
     const scope = input.closest<HTMLElement>('[data-livecell-field]') || input.form || document
     const radios = scope.querySelectorAll<HTMLInputElement>('input[type="radio"]')
     for (let index = 0; index < radios.length; index += 1) {
       const candidate = radios[index]
-      if ((!binding || candidate.dataset.livecellModel === binding) && candidate.checked) return candidate.value
+      if (sameControlGroup(candidate, input) && candidate.checked) return candidate.value
     }
     return undefined
   }
   if (input instanceof HTMLInputElement && input.type === 'checkbox') return input.checked
   return input.value
+}
+
+function sameControlGroup(left: HTMLInputElement, right: BindableElement): boolean {
+  const binding = right.dataset.livecellModel || right.dataset.livecellRestore
+  if (binding) return (left.dataset.livecellModel || left.dataset.livecellRestore) === binding
+  return Boolean(right.name) && left.name === right.name
 }
 
 function splitValues(value: string, separator: string): string[] {

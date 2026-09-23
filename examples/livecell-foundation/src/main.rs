@@ -2,6 +2,7 @@ mod contact;
 mod dashboard;
 mod detail;
 mod editors;
+mod events;
 mod form;
 mod notes;
 mod pages;
@@ -56,6 +57,7 @@ async fn main() -> kxed::Result<()> {
         .page("/users", move || users.page())?
         .page("/detail", move || orders.page())?
         .page("/editors", editors::EditorsPage::default)?
+        .page("/events", events::EventsPage::default)?
         .page("/panel", panel::PanelPage::default)?
         .page("/notes", move || ListPage::new(note_list.clone()))?
         .page("/notes/create", move || {
@@ -87,9 +89,12 @@ async fn main() -> kxed::Result<()> {
                 .await;
         }
     });
+    let http_bind = std::env::var("KXED_EXAMPLE_HTTP_BIND")
+        .unwrap_or_else(|_| "127.0.0.1:18080".to_string())
+        .parse()?;
     App::new()
         .runtime_config(RuntimeConfig::ephemeral()?)
-        .http_bind("127.0.0.1:18080".parse().unwrap())
+        .http_bind(http_bind)
         .plugin(plugin)
         .run()
         .await

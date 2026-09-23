@@ -71,6 +71,8 @@ let submitted = Dehydrator::new().field(&email).field(&slug).apply(&store);
 
 动作外观由 `ActionChrome` 一次给全，`Button`、`Link`、`Action` 与 `ActionGroup` 共用；`authorize` 求值为假时整个 action 不渲染。`DeleteAction`、`EditAction`、`ViewAction`、`CreateAction` 与 `ReplicateAction` 是配好 label、颜色与确认文案的构造函数。modal 表单字段写在 `$modal:<action key>` 命名空间下，两个 modal 用同名字段不共用状态，handler 用 `modal_field(key, field)` 读取。
 
+字段 `.live()` 在 input 后 debounce 150 ms 更新服务端。`.live_with(LiveBinding::new().on_blur())` 失焦时立即更新；也支持 `on_focus()`、`on_change()`、`on_enter()` 和组合事件。`LiveBinding::input().throttle(300)` 在持续输入时按间隔发送最后的值。`.on(DomEvent::Blur, EventAction::new("validate").value())` 则独立调用业务动作，把字段当前值追加到参数；不要求 `.live()`。同事件的字段更新和动作合批，输入法组合输入与换页后的计时器由 runtime 处理。
+
 `Table` 是列表组件。`TableState` 持有查询、上一次成功取回的一页记录与加载状态，`RecordSource` 是取数的唯一入口，`TableColumn` 决定每一列渲染成什么。搜索词、排序、页码、每页条数与筛选全部住在 URL 里：`from_location` 从 path 与 query 重建查询，`handle_event` 返回 `TableEvent::Reload` 时用 `sync_url` 把新查询写回地址，浏览器回退、粘贴链接与换进程重挂因此都落回同一页。
 
 ```rust,ignore

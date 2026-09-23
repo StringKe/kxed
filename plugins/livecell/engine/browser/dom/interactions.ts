@@ -1,5 +1,7 @@
 import type { KxedResult } from '../protocol'
 import { fieldValue } from './field-value'
+import { composing, readAction } from './event-action'
+import { eventDelay, EventTiming } from './event-timing'
 
 export interface KxedInteractionHost {
   currentPage(): string
@@ -12,8 +14,9 @@ export interface KxedInteractionHost {
 export type StagedUpdates = () => { path: string; value: unknown }[]
 
 export class KxedInteractions {
-  private readonly debounce = new WeakMap<Element, number>()
-  private readonly timers = new Map<number, Element>()
+  private readonly timing = new EventTiming()
+  private readonly pending = new Map<Element, string>()
+  private composition = new WeakMap<Element, Event>()
 
   constructor(
     private readonly host: KxedInteractionHost,
@@ -23,21 +26,47 @@ export class KxedInteractions {
   start() {
     document.addEventListener('click', (event) => this.click(event))
     document.addEventListener('submit', (event) => this.submit(event))
-    document.addEventListener('input', (event) => this.model(event, 'input'))
-    document.addEventListener('change', (event) => this.model(event, 'change'))
-    document.addEventListener('focusin', (event) => this.model(event, 'focus'))
-    document.addEventListener('focusout', (event) => this.model(event, 'blur'))
+    for (const [native, trigger] of [
+      ['input', 'input'],
+      ['change', 'change'],
+      ['focusin', 'focus'],
+      ['focusout', 'blur'],
+      ['keydown', 'keydown'],
+      ['keyup', 'keyup'],
+      ['dblclick', 'dblclick'],
+    ]) {
+      document.addEventListener(native, (event) => {
+        if (native === 'input' && event.target instanceof Element && !composing(event)) this.composition.delete(event.target)
+        this.interact(event, trigger)
+      })
+    }
+    document.addEventListener('compositionstart', (event) => {
+      if (!(event.target instanceof Element)) return
+      this.timing.cancel(event.target, 'model')
+      const action = event.target.closest<HTMLElement>('[data-livecell-on-input]')
+      if (action) this.timing.cancel(action, 'action:input')
+    })
+    document.addEventListener('compositionend', (event) => {
+      const element = event.target
+      if (!(element instanceof Element)) return
+      const scope = this.host.currentPage()
+      this.composition.set(element, event)
+      queueMicrotask(() => {
+        if (this.composition.get(element) !== event) return
+        this.composition.delete(element)
+        if (element.isConnected && scope === this.host.currentPage()) this.interact(event, 'input')
+      })
+    })
   }
 
   clear() {
-    for (const [timer, element] of this.timers) {
-      window.clearTimeout(timer)
-      if (this.debounce.get(element) === timer) this.debounce.delete(element)
-    }
-    this.timers.clear()
+    this.timing.clear()
+    this.pending.clear()
+    this.composition = new WeakMap()
   }
 
   private submit(event: Event) {
+    if (this.action(event, 'submit')) return
     if (!(event.target instanceof Element)) return
     const form = event.target.closest<HTMLFormElement>('form[data-livecell-submit]')
     if (!form || event.defaultPrevented) return
@@ -66,6 +95,7 @@ export class KxedInteractions {
       void this.host.navigate(url.pathname + url.search).catch(() => {})
       return
     }
+    if (this.action(event, 'click')) return
     const action = event.target.closest<HTMLElement>('[data-livecell-click]')
     if (!action || event.defaultPrevented) return
     event.preventDefault()
@@ -86,15 +116,14 @@ export class KxedInteractions {
   // $set 的暂存写入排在后面：它是显式赋值，覆盖同一路径上尚未触发的键入。
   flushPendingTimers() {
     const pending = new Map<string, unknown>()
-    for (const [timer, element] of this.timers) {
-      window.clearTimeout(timer)
-      if (this.debounce.get(element) === timer) this.debounce.delete(element)
-      if (!element.isConnected || !(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
+    for (const [element, scope] of this.pending) {
+      this.timing.cancel(element, 'model')
+      if (!element.isConnected || scope !== this.host.currentPage() || !(element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement)) continue
       const path = element.dataset.livecellModel || ''
       const value = fieldValue(element)
       if (path && value !== undefined) pending.set(path, value)
     }
-    this.timers.clear()
+    this.pending.clear()
     for (const update of this.staged()) if (update.path && update.value !== undefined) pending.set(update.path, update.value)
     return [...pending].map(([path, value]) => ({ path, value }))
   }
@@ -103,29 +132,49 @@ export class KxedInteractions {
     return !event.defaultPrevented && !link.download && (!link.target || link.target.toLowerCase() === '_self') && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0
   }
 
-  private model(event: Event, trigger: string) {
-    if (!(event.target instanceof Element)) return
-    const input = event.target.closest<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('[data-livecell-model]')
-    if (!input || !(input.dataset.livecellEvents || 'input').split(',').some((eventName) => eventName.trim() === trigger)) return
-    const previous = this.debounce.get(input)
-    if (previous !== undefined) {
-      window.clearTimeout(previous)
-      this.timers.delete(previous)
+  private interact(event: Event, trigger: string) {
+    if (composing(event) || event.defaultPrevented) return
+    if (!this.action(event, trigger)) this.model(event, trigger)
+  }
+
+  private action(event: Event, trigger: string): boolean {
+    if (!(event.target instanceof Element) || composing(event) || event.defaultPrevented) return false
+    const element = event.target.closest<HTMLElement>(`[data-livecell-on-${trigger}]`)
+    if (!element) return false
+    try {
+      const action = readAction(element, trigger, event)
+      if (!action) return false
+      if (action.prevent || trigger === 'click' || trigger === 'submit') event.preventDefault()
+      if (element.dataset.kxedBusy === 'true' && (trigger === 'click' || trigger === 'dblclick' || trigger === 'submit')) return true
+      this.model(event, trigger, true)
+      const scope = this.host.currentPage()
+      this.timing.run(element, `action:${trigger}`, action.debounce, action.throttle, () => {
+        if (!element.isConnected || scope !== this.host.currentPage()) return
+        void this.host.call(action.method, element, action.params, action.metadata, this.flushPendingTimers()).catch(() => {})
+      })
+    } catch (error) {
+      window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
     }
+    return true
+  }
+
+  private model(event: Event, trigger: string, queueOnly = false) {
+    const input = event.target
+    if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement || input instanceof HTMLTextAreaElement) || !input.dataset.livecellModel || input.disabled) return
+    if (trigger === 'keydown' && 'key' in event && event.key === 'Enter') trigger = 'enter'
+    if (!(input.dataset.livecellEvents || 'input').split(',').some((eventName) => eventName.trim() === trigger)) return
     const value = fieldValue(input)
     if (value === undefined) return
     const scope = this.host.currentPage()
-    const timer = window.setTimeout(
-      () => {
-        this.timers.delete(timer)
-        if (this.debounce.get(input) === timer) this.debounce.delete(input)
-        if (!input.isConnected || scope !== this.host.currentPage()) return
-        void this.host.update(scope, input.dataset.livecellModel || '', value, input).catch(() => {})
-      },
-      Number(input.dataset.livecellDebounce || 150),
-    )
-    this.debounce.set(input, timer)
-    this.timers.set(timer, input)
+    this.pending.set(input, scope)
+    this.timing.cancel(input, 'model')
+    if (queueOnly) return
+    const throttle = input.dataset.livecellThrottle === undefined ? undefined : eventDelay(input.dataset.livecellThrottle)
+    this.timing.run(input, 'model', eventDelay(input.dataset.livecellDebounce, trigger === 'input' ? 150 : 0), throttle, () => {
+      this.pending.delete(input)
+      if (!input.isConnected || scope !== this.host.currentPage()) return
+      void this.host.update(scope, input.dataset.livecellModel || '', value, input).catch(() => {})
+    })
   }
 
   private json(value: string | undefined, fallback: unknown) {

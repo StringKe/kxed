@@ -23,7 +23,7 @@ kxed 拥有 listener 与 HTTP/WebSocket transport 与 request pipeline、plugin 
 
 三条安全边界：Trix 产出的 HTML 只写进 hidden input 的 `value` 属性，框架不提供把它当 trusted HTML 回写页面的方法；Markdown 丢弃全部原始 HTML，链接与图片只放行 `http`、`https`、`mailto` 与相对路径；代码高亮是客户端行为，首屏 `<code>` 是转义后的纯文本，浏览器只写 `textContent`。
 
-`RichText` 的回传靠向 hidden input 派发冒泡 `input` 事件：runtime 在 document 上只监听 click、submit、input、change、focusin、focusout 六个原生事件，自定义事件到不了 model handler。`RichText` 不要配 `.live()`，morph 会重建 `<trix-editor>` 的内容；Trix 附件上传不在合同内。
+`RichText` 的回传靠向 hidden input 派发冒泡 `input` 事件；自定义事件需要转换成 model 支持的原生事件。`RichText` 不要配 `.live()`，morph 会重建 `<trix-editor>` 的内容；Trix 附件上传不在合同内。
 
 ## 资产三层
 
@@ -80,6 +80,8 @@ N>1 部署下 UploadHandler 必须写入全集群可访问的共享存储（如�
 `LiveComponent::schema_state()` 提供结构化 schema 状态，默认 `Value::Null`。通过 `RenderContext::render(...)` 求值时，`ClosureCtx` 暴露当前字段的 `name()`、字符串 `state()`、validation error、`viewer()` 和 `operation()`；`get(path)` 读取直接 key、点分 object path 和数组下标。`RenderOperation` 区分 `Mount`、`Event` 和脱离 runtime 的 `Direct`。
 
 Button 的 `arguments`/`metadata` 进入 wire `calls[].params`/`metadata`，不拼入 action 名称。
+
+`LiveBinding` 声明 input/change/focus/blur/Enter 的服务端字段更新，input 默认 debounce 150 ms，其他触发默认立即更新。throttle 首次发送并在窗口末尾发送最新值。`on(DomEvent, EventAction)` 提供独立原生事件动作、结构化参数和控件值参数，HTML 与 SDUI 共用；不执行表达式。同事件字段更新与动作合批，输入法组合期间不发送中间输入，换页与清理后取消旧计时器。
 
 ## Render 与 effect
 

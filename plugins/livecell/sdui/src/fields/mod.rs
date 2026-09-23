@@ -6,6 +6,8 @@ mod codeeditor;
 mod fileupload;
 mod hidden;
 mod key_value;
+#[cfg(test)]
+mod live_tests;
 mod markdown;
 mod native;
 mod number_input;

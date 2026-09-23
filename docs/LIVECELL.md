@@ -859,7 +859,7 @@ CodeEditor::make("config").language(CodeLanguage::Toml).line_numbers().rows(20u1
 MarkdownEditor::make("readme").label("Readme").rows(16u16)
 ```
 
-`RichText` 渲染成 `.kxed-rich-text-editor` 容器，里面依次是承载值的 hidden input、`<trix-toolbar>` 与 `<trix-editor>`。wire 属性只挂在 hidden input 上，因为 browser runtime 的取值、防抖与 restore 只认 input、select、textarea 三种元素。回传由容器上的 `x-on:trix-change` 向 hidden input 派发一个冒泡的 `input` 事件完成。runtime 在 document 上只监听 click、submit、input、change、focusin、focusout 六个原生事件，`trix-change` 这样的自定义事件到不了 model handler。`RichTextTool` 覆盖十三个工具，默认值等于 Trix 默认工具栏去掉附件按钮。
+`RichText` 渲染成 `.kxed-rich-text-editor` 容器，里面依次是承载值的 hidden input、`<trix-toolbar>` 与 `<trix-editor>`。wire 属性只挂在 hidden input 上，因为 browser runtime 的取值、防抖与 restore 只认 input、select、textarea 三种元素。回传由容器上的 `x-on:trix-change` 向 hidden input 派发一个冒泡的 `input` 事件完成。runtime 委托原生事件，`trix-change` 这样的自定义事件需要先转换成原生 `input`。`RichTextTool` 覆盖十三个工具，默认值等于 Trix 默认工具栏去掉附件按钮。
 
 `CodeEditor` 把 `<pre class="kxed-code-editor-highlight"><code>` 与 `<textarea>` 叠在同一个网格区域，可选的行号列占第一列。`CodeLanguage` 覆盖 core 自带的 markup、css、clike、javascript，以及各带一份 component 的 rust、json、bash、sql、python、yaml、toml。默认值 `PlainText` 输出 `language-none`。语言是构造期取值而不是 `Closure`，因为 component 脚本必须在渲染前登记进字段资产。Tab 插入一级缩进且不跳焦点，Shift+Tab 退一级。行首没有缩进可退时不拦截默认行为，键盘焦点不会被困住。
 
@@ -1094,12 +1094,27 @@ browser decoder 还限制 JSON depth 32、总 node 65,536、单 object 256 prope
 ```rust,ignore
 TextInput::make("name").required().live()
 TextInput::make("query").live_with(LiveBinding::new().on_change().on_blur().on_focus().debounce(200))
+TextInput::make("search").live_with(LiveBinding::input().throttle(300))
+TextInput::make("title").live_with(LiveBinding::new().on_blur())
+TextInput::make("code").live_with(LiveBinding::new().on_enter())
+TextInput::make("lookup")
+    .on(DomEvent::Focus, EventAction::new("opened"))
+    .on(DomEvent::Blur, EventAction::new("validate").value())
+    .on(DomEvent::KeyDown, EventAction::new("search").key("Enter").value().prevent_default())
 TextInput::make("email")
     .label(|ctx| format!("Email ({})", ctx.name()))
     .placeholder(|ctx| format!("Enter {}", ctx.name()))
     .value(|ctx| default_for(ctx.name()))
     .required_if(|ctx| ctx.state().unwrap_or_default().is_empty())
 ```
+
+`live()` 是 input 触发的服务端字段更新，默认 debounce 为 150 ms。`live_with` 可组合 input、change、focus、blur 与 Enter；没有 input 时默认立即更新，也可显式设置 debounce。`throttle(ms)` 首次立即发送，在间隔内保留最后一次值，到期发送；持续输入不会无限延后。debounce 与 throttle 互斥，最后设置的策略生效。中文输入法组合期间不发送中间 input，也不响应确认候选词的 Enter；组合结束后发送最终输入。事件只读取绑定控件自身，不把子控件的冒泡输入解释为父模型值。
+
+`on(DomEvent, EventAction)` 独立绑定原生事件动作，适用于 HTML 元素、`HtmlAttributes` 和 SDUI 字段。支持 click、dblclick、submit、input、change、focus、blur、keydown 与 keyup。`arguments`、`metadata` 保留结构化数据，`value()` 把触发控件当前值追加到参数尾部，checkbox 与多选保留 bool 或数组。`key("Enter")` 按 `KeyboardEvent.key` 精确匹配，`self_only()` 排除子元素事件，`prevent_default()` 阻止浏览器默认行为；click 与 submit 动作自动阻止默认跳转或提交。参数按 JSON 解析，不执行表达式。
+
+同一次事件同时命中字段绑定和动作时，字段更新与动作在一个请求中发送，使用动作的 debounce/throttle。其他待发送字段值在动作调用前一起取当前 DOM 值；显式 `$set` 暂存按既有规则合入。离开页面、runtime 清理或元素脱离 DOM 后，待发送计时器不能把旧值带到新页面。业务 handler 仍必须验证参数和权限。
+
+此 API 对齐 Livewire 的常见交互语义，不解析 `wire:*` 属性或 PHP 表达式。Livewire 4.x 的普通 `wire:model` 默认延迟到动作提交，`.blur`、`.change`、`.enter` 与 `.live` 可组合；这里的 `LiveBinding` 专门声明服务端更新，本地联动使用 `$get`/`$set`。官方对照由 Context7 与 web 核对：[wire:model](https://livewire.laravel.com/docs/4.x/wire-model)、[actions](https://livewire.laravel.com/docs/4.x/actions)。
 
 底座同时支持：
 
