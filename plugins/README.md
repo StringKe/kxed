@@ -1,42 +1,36 @@
-# plugins
+# 官方集成与 Livecell
 
-这里是独立发布的官方 package。判据是不进默认 assembly：应用要么直接依赖它，要么打开对应的 `kxed` facade feature 才会得到它。
+本目录包含可独立依赖的官方 package。应用通过直接 Cargo 依赖或可选 facade feature 选入。integration Plugin 进入统一的依赖、readiness 和退出生命周期；Livecell 的 runtime、SDUI 与 Fly 是由 host adapter 接入的独立库。
 
-它们与 [`capabilities/`](../capabilities/README.md) 的四个 capability 走完全相同的 lifecycle：同一个 `PluginManager`、同一份 dependency graph、同一套 readiness 与逆序 shutdown。区别只在选择时机，不在机制。
+## Integration Plugin
 
-每个 package 都可以脱离 `kxed` facade 单独依赖、与第三方 plugin 组合或整体替换。
+| 包 | facade feature | 用途 |
+| --- | --- | --- |
+| [kxed-plugin-auth](auth/README.md) | `auth` | JWT identity 与有界 Argon2 密码校验 |
+| [kxed-plugin-authz](authz/README.md) | `authz` | Casbin domain RBAC、default deny 与 deny override |
+| [kxed-plugin-cache](cache/README.md) | `cache` | Moka 有界本地 cache |
+| [kxed-plugin-redis](redis/README.md) | `redis` | Fred 连接池、超时、重连与健康检查 |
+| [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | SeaORM 连接池与生命周期 |
+| [kxed-plugin-security](security/README.md) | `security` | 请求限制、CORS、安全 header 与 rate limit |
+| [kxed-plugin-session](session/README.md) | `session-memory`、`session-redis` | Tower Sessions 与 cookie |
+| [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell` | 页面 HTTP/WebSocket、身份、mesh 和资产路由 |
 
-## Package 职责
+`authz` 隐含 `auth`，`session-redis` 隐含 `redis`。Redis 的 TLS、Sentinel、replica 和 Unix socket feature 见 [Redis README](redis/README.md)，全部 feature 声明见 [facade manifest](../crates/kxed/Cargo.toml)。选入 feature 不会隐式创建外部连接，应用仍需注册对应 Plugin。
 
-| 目录 | Package | facade feature | 所有权 |
-|---|---|---|---|
-| `auth` | `kxed-plugin-auth` | `auth` | 基于 `jsonwebtoken` 与 RustCrypto Argon2 的 authentication |
-| `authz` | `kxed-plugin-authz` | `authz` | 基于 Casbin cached domain RBAC 的 authorization：default deny、deny override 与 HTTP authorization stage |
-| `cache` | `kxed-plugin-cache` | `cache` | 基于 Moka 的有界本地 cache，容量与 expiry 由 typed 配置控制 |
-| `redis` | `kxed-plugin-redis` | `redis` | 基于 Fred 的 Redis 与 Valkey 客户端：pool、timeout、reconnect、health probe 与 shutdown |
-| `seaorm` | `kxed-plugin-seaorm` | `seaorm-postgres` / `seaorm-mysql` / `seaorm-sqlite` | SeaORM connection pool 的 startup、health probe 与 graceful close |
-| `security` | `kxed-plugin-security` | `security` | Tower HTTP 组件：body limit、timeout、CORS、sensitive header、security response header、有界 rate limit，同时覆盖 HTTP 与独立 WebSocket graph |
-| `session` | `kxed-plugin-session` | `session-memory` / `session-redis` | Tower Sessions 接入 lifecycle 与 `HttpStage::Session` |
-| `livecell/engine` | `kxed-livecell` | `livecell` | SDUI 组件 runtime：component lifecycle、类型化 HTML 构建、版本化 wire protocol、字段值存储、session notification、topic push、资产三层解析、内嵌 browser assets |
-| `livecell/sdui` | `kxed-livecell-sdui` | `livecell-sdui` | SDUI schema 层：`Schema` 契约、字段与编辑器、布局、动作、表格、只读详情、仪表盘、通知、面板骨架与导航、Resource 契约、账户域与 `ElementKind` 主题槽位 |
+## Livecell 分层
 
-`redis` 与 `seaorm` 的 feature 有多个变体，分别选择 TLS 后端与数据库驱动，完整列表见 `crates/kxed/Cargo.toml`。
+| 包 | facade feature | 所有权 |
+| --- | --- | --- |
+| [kxed-livecell](livecell/engine/README.md) | `livecell` | 组件生命周期、HTML、字段存储、wire protocol 与 browser runtime |
+| [kxed-livecell-sdui](livecell/sdui/README.md) | `livecell-sdui` | 字段、表格、分页、动作、布局、详情、导航与主题 |
+| [kxed-livecell-fly](livecell/fly/README.md) | `livecell-fly`、`livecell-fly-seaorm` | Resource、CRUD、关联、动作执行与可选 SeaORM service |
 
-## livecell 是 framework 不是 integration plugin
+依赖方向为 `kxed-livecell <- kxed-livecell-sdui <- kxed-livecell-fly`。三层都不依赖 `kxed-core`、facade 或 Fabric。`kxed-plugin-livecell` 依赖 core、runtime 与可选 SDUI，不反向依赖 Fly。
 
-其余七个 package 是把成熟生态库接进 kxed lifecycle 的 integration plugin。`kxed-livecell` 与 `kxed-livecell-sdui` 不是：它们组成一个独立的 Server-Driven UI framework，UI 结构、内容和行为由服务端 Rust 定义，浏览器只做 morph 与事件回传。
+facade 的 `livecell` 同时选入 runtime 与 host adapter，`livecell-sdui` 隐含 `livecell`，`livecell-fly` 隐含 `livecell-sdui`。只需要 HTML 的应用可以直接依赖 runtime；写 CRUD 应用可从 [Fly 教程](../docs/FLY-GUIDE.md) 开始。
 
-两层的依赖方向是 `kxed-livecell` <- `kxed-livecell-sdui`。runtime 层不认识任何字段或布局类型。只写自有 HTML 的应用可以只依赖 runtime 层。
+## 扩展与验证
 
-facade feature `livecell` 只选 runtime，`livecell-sdui` 隐含 `livecell` 并追加 schema 层。
+官方和第三方 Plugin 依赖 `kxed-core`，不反向依赖 `kxed` 或 `kxed-fabric`。完整所有权见 [仓库布局](../docs/LAYOUT.md)，扩展步骤见 [Plugin 指南](../docs/PLUGIN.md)。
 
-## 依赖方向
-
-```text
-kxed-core <- 官方与第三方 plugin
-官方 plugin <- optional facade feature
-```
-
-官方 plugin 至多依赖 `kxed-core`、成熟生态库与官方 plugin 的前向依赖，绝不反向依赖 `kxed` 或 `kxed-fabric`。`kxed-livecell` 连 `kxed-core` 都不依赖。
-
-完整所有权表见 [`LAYOUT.md`](../docs/LAYOUT.md)，livecell 的边界与 browser 工具链见 [`LIVECELL.md`](../docs/LIVECELL.md)。
+各 package README 说明配置与本地验证。[plugin-stack](../examples/plugin-stack/README.md) 演示直接组合，`cargo xtask package` 验证仓库外消费者。

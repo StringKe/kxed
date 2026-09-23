@@ -378,13 +378,6 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 
 代码注释和 rustdoc 使用简体中文，只解释 WHY；每个连续注释块最多 3 行。长协议、状态机和容量说明进入相邻 Markdown 文档。测试 fixture 是真实 package、typed value、request 或 frame，不是被测源码文本。
 
-任何代码或可执行配置提交前至少运行：
-
-```text
-cargo test --locked -p xtask
-cargo xtask code-shape
-```
-
-对应范围继续运行 `cargo fmt --all -- --check`、strict Clippy、workspace tests、rustdoc、package archive consumer、真实进程 smoke 和 [`BENCH.md`](BENCH.md) release gate。无法执行的检查标记 `UNKNOWN`，不能用静态阅读替代 PASS。
+代码、可执行配置及发布变更的验证顺序见 [贡献指南](../CONTRIBUTING.md#本地门禁)，性能与多进程验收见 [性能合同](BENCH.md)。无法执行的检查标记 `UNKNOWN`。
 
 每个公开 crate 必须具有独立 package metadata、README、docs.rs surface 和 archive consumer gate。facade consumer 与 direct package consumer 都是发布门禁，确保完整默认 assembly 与自由组合同时成立。

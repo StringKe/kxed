@@ -1,26 +1,26 @@
-# Examples
+# 示例
 
-普通示例选择便利 facade crate `kxed`，并使用 `App::new()` 自动完成的私有默认 assembly。`full-backend` 与 `plugin-stack` 同时演示直接依赖独立 capability 和官方 plugin packages；仓库不限制应用或第三方只能使用 facade。增加进程只改变 capability 配置，不改变业务 API。
+这些应用使用框架公开 API，演示 facade 与直接 package 组合。单进程和多进程使用相同源码与 binary，具体配置和验证方法见各示例 README。
 
-| Example | 产品表面 | 运行命令 |
+| 示例 | 用途 | 运行命令 |
 | --- | --- | --- |
-| `hello` | 最小 HTTP backend 和内置健康端点 | `cargo run --locked -p kxed-example-hello` |
-| `full-backend` | HTTP、WebSocket、TCP、UDP、Task、Cron、Event、Presence、游戏房间 Resident（`tick` 周期结算 + `TaskAffinity` 同进程结算 Task）和指标 | `cargo run --locked -p kxed-example-full-backend` |
-| `custom-tcp-framer` | 可替换且有界的业务 TCP framing | `cargo run --locked -p kxed-example-custom-tcp-framer` |
-| `plugin-lifecycle` | custom Plugin 依赖图、state、managed task、drain 和 testing harness | `cargo test --locked -p kxed-example-plugin-lifecycle` |
-| `plugin-stack` | ConfigRepository、Security、Session、Auth、Authz、Cache、Redis 和 SeaORM | `cargo run --locked -p kxed-example-plugin-stack` |
-| `livecell-foundation` | 官方 Livecell 底座（单进程示例）：字段、声明式校验与提交面、morph、navigate、notify、upload、realtime、表格（筛选面板、列显隐、分组、汇总行）、只读详情、仪表盘，以及三个编辑器字段（`/editors`）、面板骨架与导航（`/panel`）和 Resource 四页（`/notes`） | `cargo run --locked -p kxed-example-livecell-foundation` |
-| `livecell-custom-field` | 第三方扩展路径：example crate 自定义字段类型与主题槽位，不改框架源码 | `cargo run --locked -p kxed-example-livecell-custom-field` |
-| `livecell-cluster` | Livecell 在 N>1 下的 Pinned 归址、跨节点代理、push 跨进程扇出、共享存储上传与 store 快照重挂 | `cargo xtask livecell-cluster-smoke` |
+| [hello](hello/README.md) | 最小 HTTP 应用 | `cargo run --locked -p kxed-example-hello` |
+| [full-backend](full-backend/README.md) | 全部网络协议、持久 Task/Cron/MapReduce、Event、Presence 与 Resident | `cargo run --locked -p kxed-example-full-backend` |
+| [custom-tcp-framer](custom-tcp-framer/README.md) | 自定义有界 TCP framing | `cargo run --locked -p kxed-example-custom-tcp-framer` |
+| [plugin-lifecycle](plugin-lifecycle/README.md) | Plugin 依赖、资源、managed task 与退出 | `cargo test --locked -p kxed-example-plugin-lifecycle` |
+| [plugin-stack](plugin-stack/README.md) | 配置与官方 Plugin 组合 | `cargo run --locked -p kxed-example-plugin-stack` |
+| [livecell-foundation](livecell-foundation/README.md) | 字段事件、分页、Fly CRUD 与动作、编辑器、详情和面板组件 | `cargo run --locked -p kxed-example-livecell-foundation` |
+| [livecell-custom-field](livecell-custom-field/README.md) | 使用公开扩展点定义字段与主题槽位 | `cargo run --locked -p kxed-example-livecell-custom-field` |
+| [livecell-cluster](livecell-cluster/README.md) | Pinned 转发、跨进程推送、共享上传与重挂 | `cargo xtask livecell-cluster-smoke` |
 
-`full-backend` 的 `src/rooms.rs` 是有状态长期实体的目标形态：`#[resident(tick = "1s")]` 的房间在 owner 进程上周期封盘，封盘提交的结算 Task 用 `TaskOptions::with_affinity` 声明与房间同一个放置 key，因此落在同一个进程回写房间状态；HTTP handler 与结算 Task 都不写重试循环，成员变化窗口由 `residents.call_retry` 吸收。`N=1` 与 `N>1` 下各自会发生什么写在 [`examples/full-backend/README.md`](full-backend/README.md)。
+## 数据与资源
 
-`livecell-foundation` 的 `/editors` 页把 RichText、CodeEditor 与 MarkdownEditor 各放一个，Markdown 预览在服务端渲染因此跟着 live 往返走；`/panel` 页在 `mount` 里 await 一次导航裁剪，render 只读那份快照；`/notes` 是 Resource 四页骨架，数据源是进程内集合。12 条路由逐页看什么写在 [`examples/livecell-foundation/README.md`](livecell-foundation/README.md)。通知渲染器、仪表盘骨架与账户域组件仍没有对应的 example，它们的合同写在 [`docs/LIVECELL.md`](../docs/LIVECELL.md) 第 3.4 到 3.7 节，覆盖由 `kxed-livecell-sdui` 自己的测试给出。
+`full-backend` 的 Task 使用配置的数据源。多进程任务和计划恢复使用共享数据库与 namespace，详见 [Task 存储协议](../capabilities/task/STORAGE.md)。
 
-`livecell-custom-field` 的 `src/rating.rs` 用 `SchemaComponent`、`Field` 与 `field_builders!` 三个公开物定义框架里不存在的 `Rating` 字段，扩展点与断言写在 [`examples/livecell-custom-field/README.md`](livecell-custom-field/README.md)。
+`livecell-foundation` 的便签使用进程内集合，适合演示自定义 service，重启后不保留修改。真实 SQL CRUD、关联和租户条件由 [Fly SeaORM consumer](../tests/repo/fixtures/fly-seaorm-consumer) 验证。
 
-`plugin-stack` 是根 workspace member，使用根 `Cargo.lock`。它选择 `kxed` 的 App 便利表面，同时直接依赖并注册独立发布的官方 plugin packages。
+`livecell-cluster` 手动运行时必须提供每个进程的 Fabric 配置，并设置 `KXED_EXAMPLE_SHARED_DIR` 为全部实例可读的上传目录。自动 smoke 负责创建和清理自己的 fixture。
 
-`livecell-cluster` 是 `cargo xtask livecell-cluster-smoke` 的被测应用：门禁启动它的两个真实进程，验证 Pinned 归址转发、三段式共享存储上传、`runtime.push` 从一个进程扇出到另一个进程持有的 WebSocket，以及 owner 被 SIGKILL 后带 store 快照的重挂。七条断言与可直接抄的双进程运行命令写在 [`examples/livecell-cluster/README.md`](livecell-cluster/README.md)。
+## 学习入口
 
-直接 `cargo run` 它需要自行提供两套 Fabric 配置，并用 `KXED_EXAMPLE_SHARED_DIR` 指定上传目录。该变量没有默认值：N>1 下 `UploadHandler` 必须写全集群可读的共享存储，相对路径会让每个进程各写自己的 CWD，上传返回成功但另一个进程读不到，因此未设置时进程直接拒绝启动。`/cluster-broadcast` 路由只为门禁存在，它触发一次面向 `cluster:broadcast` topic 的 `push`，页面在 `mount` 时订阅该 topic。
+初次使用框架见 [上手教程](../docs/GUIDE.md)，CRUD 应用见 [Fly 教程](../docs/FLY-GUIDE.md)，基础组件见 [SDUI 合同](../docs/SDUI.md)。测试分工见 [测试目录](../tests/README.md)，全仓门禁见 [贡献指南](../CONTRIBUTING.md)。

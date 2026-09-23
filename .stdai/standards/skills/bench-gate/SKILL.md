@@ -1,7 +1,7 @@
 ---
 type: skills
 name: bench-gate
-description: 运行 release 性能与 N>=10 多进程门禁，并按证据规则更新 docs/BENCH.md
+description: 运行 release 性能与 N>=10 多进程门禁，按 docs/BENCH.md 判定并保存独立验收记录
 ---
 
 性能或 Fabric hot path 变化必须运行，并保留原始输出。
@@ -18,7 +18,7 @@ KXED_N=10 ./target/release/kxed-orchestrator
 
 ## 证据规则
 
-只有与当前 revision、工作树、机器和命令对应的 release 原始结果才能更新 `docs/BENCH.md` 的 `PASS` 或 `FAIL`。debug 数字、历史 artifact 或单对 socket benchmark 不能替代完整门禁。没有当前 revision 的 release 原始输出时，性能状态是 `UNKNOWN`。
+只有与当前 revision、工作树、机器和命令对应的 release 原始结果才能判定 `PASS` 或 `FAIL`。阈值由 `docs/BENCH.md` 维护，实际结果按 `docs/verification/README.md` 保存独立记录。debug 数字、历史 artifact 或单对 socket benchmark 不能替代完整门禁。没有当前 revision 的 release 原始输出时，性能状态是 `UNKNOWN`。
 
 ## 资产边界
 
@@ -30,4 +30,4 @@ bin 入口：`src/bin/gates.rs` 单进程功能与性能 gate，`src/bin/node.rs
 
 ## Done means
 
-四个 release binary（`kxed-gates`、`kxed-orchestrator`、`kxed-resident-orchestrator`、`kxed-task-orchestrator`）均运行完成，持久 Task 的 PostgreSQL 与 MySQL 结果分别记录。输出逐项对照 `docs/BENCH.md` 的阈值，`docs/BENCH.md` 的状态与本次原始输出一致。
+四个 release binary（`kxed-gates`、`kxed-orchestrator`、`kxed-resident-orchestrator`、`kxed-task-orchestrator`）均运行完成，持久 Task 的 PostgreSQL 与 MySQL 结果分别记录。输出逐项对照 `docs/BENCH.md` 的阈值，验收记录与原始输出一致，不向规范追加执行流水账。

@@ -1,4 +1,4 @@
-# 性能、容量和行为门禁
+# 性能与容量验收
 
 `benchmark/` 是 kxed 唯一的性能与容量资产。它属于根 Cargo workspace，使用根 `Cargo.lock`，并直接链接当前 `kxed`、`kxed-fabric` 和 `kxed-presence` 实现。它不保存替代 transport、替代 runtime 或生成代码。
 
@@ -11,7 +11,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 - 产品预算：代码必须持续满足的固定容量、内存和 deadline；
 - 功能门禁：验证生命周期、错误语义和业务表面是否正确；
 - 性能门禁：必须用 release binary 在实际运行时达到的阈值；
-- 当前证据：只记录已对当前工作树实际执行的命令，未执行或缺少原始输出的项目标为 `UNKNOWN`。
+- 运行证据：在 [验收记录](verification/README.md) 中保存已执行的命令和结果，未执行或缺少原始输出的项目标为 `UNKNOWN`。
 
 状态含义：
 
@@ -69,7 +69,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 这些预算必须在 admission 前检查，并通过 permit 或等价 ownership 覆盖 queue 中与正在写出的 retained bytes。容量不足返回 bounded error，不能用无界 channel、静默丢弃错误或无界 task spawn 绕过预算。
 
-配置键与取值范围以 [`SPEC.md`](SPEC.md) 第 11 节的配置表为准，本表只列固定预算与它们的实现来源。表中出现的 `tasks.*` 默认值与 `capabilities/task/src/settings.rs` 的 `TaskSettings::default` 一致。
+配置键与取值范围以 [配置参考](CONFIGURATION.md) 为准，本表只列固定预算与它们的实现来源。表中出现的 `tasks.*` 默认值与 `capabilities/task/src/settings.rs` 的 `TaskSettings::default` 一致。
 
 持久 Task 的待执行记录、Cron 计划和已提交结果由数据源配额与保留期约束。每进程领取的 Normal 记录数受 `running_concurrency`、`ready_items` 和 `result_items` 的最小值限制；这些本机容量不限制共享数据库的积压总量。完整边界见 [`Task 存储协议`](../capabilities/task/STORAGE.md)。
 
@@ -233,27 +233,7 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 
 ## 5. 可重复运行命令
 
-从仓库根目录运行功能门禁：
-
-```bash
-cargo fmt --all -- --check
-cargo test --locked -p xtask
-cargo xtask code-shape
-CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
-CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation
-cargo test --locked -p kxed-example-plugin-stack
-cargo xtask default-process-smoke
-cargo xtask livecell-cluster-smoke
-cargo xtask task-cluster-smoke
-cargo xtask package
-cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
-deploy/compose/validate.sh
-tests/deploy/static.sh
-```
-
-顺序与 [`CONTRIBUTING.md`](../CONTRIBUTING.md) 一致，首个失败处停止并报告。
+从仓库根目录运行 `cargo xtask gate`。完整步骤、失败续跑和工具要求见 [贡献指南的本地门禁](../CONTRIBUTING.md#本地门禁)。
 
 需要维护 deployment examples 时单独运行 `tests/deploy/static.sh`。本机 Kubernetes server-side dry-run 只允许显式 `--context orbstack`，不能访问或切换其他 context。
 
@@ -294,129 +274,11 @@ gh workflow run bench.yml -f nodes=10
 
 workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R 门禁。独立的 `task-bench` job 使用固定 image digest 的 PostgreSQL 和 MySQL 执行 D1-D5，保存环境、两种后端的原始输出和清理结果。两个 job 分别上传保留 30 天的 artifact。artifact 必须与 commit SHA、runner、Rust toolchain 和 workflow run 对应后，才能作为该 revision 的证据。
 
-## 6. 已记录证据
+## 6. 验收记录
 
-### 2026-09-23
+实际运行结果按 revision 保存在 [验收记录目录](verification/README.md)。每份记录独立声明机器、构建、命令、原始输出和适用边界；历史 PASS 不自动延续到当前工作树。
 
-本节记录默认持久 Task、Cron 与 Map/MapReduce 的本机验收，运行时代码与 Cargo.lock 对应 commit `a9ae5cdd4916981b3d744e535d5853948727c009`。测量时基于 `ad9bc3f3de469aa1977309cdcb6a3092d94786d3` 的工作树，`git diff HEAD --binary` 的 SHA-256 为 `baa92e680a25589267bdee73bf7e9c353be227ffc9b8f0b2ab675d45641085c5`，未跟踪文件逐项摘要的汇总 SHA-256 为 `195e664719e2963e858d09ef74c762bcc82bbf96f0ef24e1b437b5a0e1bbf864`。下列 binary 摘要用于区分运行时代码、门禁配置与 Markdown 证据。
-
-环境为 macOS 27.0 build 26A428、Apple M5 Max、arm64、18 个逻辑 CPU、128GiB 内存，`rustc 1.98.0 (88d9e12ae 2026-08-18)`、`cargo 1.98.0 (797e8a9bc 2026-08-05)`。数据库运行于 Docker 29.4.0 的 OrbStack VM，aarch64、18 CPU、37838925824 bytes 内存，kernel `7.0.14-orbstack-00380-ga7e0a2dc9535`。数据库容器未另设 CPU 或内存限额。宿主未隔离其他交互式应用，测量结束时 load average 为 6.09/6.00/5.10；这些数据不代表独占机器或生产容量。
-
-PostgreSQL 18.6-alpine 使用 `postgres@sha256:6c538e7206ea40ff740ef27883529390a690b6ead6ba96b44c67a9f7c638e8fd`，MySQL 8.4.11 使用 `mysql@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb`。两者的公开 registry index 都包含 linux/amd64 和 linux/arm64，已通过匿名 Registry API 核对；本机 Docker Hub 登录的 manifest 查询返回 401，不影响已运行的本地镜像证据。
-
-构建命令为 `cargo build --locked --release -p kxed-bench --bins`，03:51:10 UTC 开始，15.43s 完成，退出码 0。运行命令从仓库根目录执行，release 测量串行进行，没有并发编译或容器构建。数据库连接串通过 `KXED_TASK_BENCH_DATABASE_URL` 注入专用本机数据库。
-
-| 命令 | 开始 UTC | 观察到完成 UTC | 退出码 | 原始输出 |
-| --- | --- | --- | ---: | --- |
-| `./target/release/kxed-gates` | 03:51:42 | 03:53:06 | 0 | `gates-refill.txt` |
-| `KXED_N=10 ./target/release/kxed-orchestrator` | 03:46:05 | 03:46:38 | 0 | `orchestrator-current.txt` |
-| `KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator` | 03:56:25 | 03:57:36 | 0 | `resident-refill.txt` |
-| `./target/release/kxed-task-orchestrator`，PostgreSQL | 03:53:22 | 03:54:44 | 0 | `task-postgres-refill.txt` |
-| `./target/release/kxed-task-orchestrator`，MySQL | 03:54:45 | 03:56:24 | 0 | `task-mysql-refill.txt` |
-| `KXED_DEPLOY_DOCKER=1 cargo run --locked --quiet -p xtask -- gate` | 03:57:38 | 04:45:37 | 0 | `gate-current.txt` |
-
-完成时间是采集进程结果的时间，不用于计算吞吐。吞吐由 binary 内的测量窗口计算。Fabric 命令在本次 Task 调度优化前运行；重新构建后的 controller 与 node 摘要均未变化，因此该项对应相同执行文件。
-
-| Binary | SHA-256 |
-| --- | --- |
-| `kxed-gates` | `e4acc4368d4ffe15a5c6937442aafb505fd612d4f54d841ddcc3a359ce5583d6` |
-| `kxed-orchestrator` | `142c4a6d4b4403f58bd19feecf074d794173ae1719c9f05f90bd4d7597919824` |
-| `kxed-node` | `e2c2535c87dd1d193833a6f87bcf85c21d2b3c4d140cdc52d590bdf170e6b429` |
-| `kxed-resident-orchestrator` | `b86b5d34dfee0172ae3c0038ae4133dea29fb518bcb23e4b029b22ca93a138a7` |
-| `kxed-resident-node` | `48ee8e24d1bf0f0c8cd29a94cffb6c37c7eff390e3e5ea7c426de8acf4ef8c85` |
-| `kxed-task-orchestrator` | `b712463b1c99b81ee7c220aee8b0c52156daa74a96d1f640003ee2ddac7f02b5` |
-
-| 门禁 | 结果 | 运行证据 |
-| --- | --- | --- |
-| B0-B4b | `PASS` | B0 141100 round trips/s、7.1us，`INFO`；B1 3887000 tell/s，B2 107700 ask/s，B3 1954000 tell/s；B4 接纳 256 条且 Busy 0.1us，B4b 双向 reply 完成 |
-| F0-F3 | `PASS` | F0 有 10 个 plugin ready；F1 内存 261600 Task/s，F1d SQLite WAL/FULL 1798 Task/s；F2 admit 3719/s、cancel 4829/s、due 103123.3us；F3 218.2 partitions/s，全局 child 最大并发 14，每 root 为 8/8/7，持久结果、有序 checksum、取消与资源归零检查通过 |
-| N=1/2/4/8/10 容量 | `PASS` | N=2 HTTP/tell/CPU 比值 1.495/1.948/1.948；N=4 tell/CPU 为 3.676/3.810，N=8 为 5.356/7.621，N=10 为 7.430/9.536；全部实例都有完成计数 |
-| O1-O6 Fabric | `PASS` | O1 1994ms、每进程 9 条 session；O2 accepted 与 received_delta 均为 1539814，errors=0、Busy 最大 36us；O3 p50=65us、p99=183us；late join 1545ms，SIGKILL 收敛 3849ms，SIGSTOP 摘除 3879ms，SIGTERM 21ms |
-| R0-R9 Resident | `PASS` | R0 1573ms，SIGSTOP 接管 2947ms，quorum degraded 1422ms；R6 30s 后 readiness=0 且 HTTP 503；R7 拒绝 1 次陈旧 CAS；SIGKILL 接管 2746ms，同 NodeId 重启 1155ms；R9 交接 3415ms、unknown=1，R5 全部正常退出、计数 590 且 fence 单调 |
-| PostgreSQL 存储合同 | `PASS` | `cargo test --locked -p kxed-task --all-features --lib --test storage_sql`，45 unit 与 109 SQL/进程测试通过，耗时 5.66s + 21.08s |
-| MySQL 存储合同 | `PASS` | 相同命令与 feature，45 unit 与 109 SQL/进程测试通过，耗时 5.56s + 19.03s |
-| 完整 18 步门禁 | `PASS` | gate 内部计时 1981s；Clippy 164s、全部 Rust tests 960s、rustdoc 181s、七个 example 207s；三个真实进程 smoke、18 个发布包与外部 consumer、浏览器检查与测试、bundle 一致性、Compose 和部署静态检查全部退出 0；SQLite 的 109 项 SQL/进程测试通过 |
-| 部署静态与告警语义 | `PASS` | 11 个 Kustomize overlay 通过合同和 kubeconform；五种 Compose 模型通过，UID 10001 可读挂载配置；Prometheus 23 条规则和两组规则测试通过；shellcheck、yamllint、NGINX 与 Caddy 配置检查通过 |
-| 当前 Docker image 与本机部署 | `PASS` | arm64 Linux image 重新构建，hadolint 退出 0；container smoke、EC2 本机 NGINX/Caddy 代理与 n1/nginx/caddy/split/full-stack 五种 Compose smoke 全部通过 HTTP、WebSocket、TCP、UDP、即时/延迟 Task、MapReduce、Event、Presence 与 SIGTERM 退出校验；测试容器和卷已清理 |
-| 依赖 advisory | `PASS` | `cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46` 没有活动依赖路径；`cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235` 扫描 546 个依赖后退出 0，仍报告 `smartstring 1.0.1` 的 `RUSTSEC-2026-0249` unmaintained 告警 |
-| 规则与 CI 静态检查 | `PASS` | `stdagent status` 的四个启用目标均为 drift=0、missing=0；`stdagent budget --rendered` 退出 0，Codex AGENTS.md 13937 bytes 超过 8000 bytes 软建议；四个变更 workflow 的 actionlint 退出 0 |
-
-共享数据库的 D1-D4 均为 `PASS`。以下为 3 轮中位完成吞吐。每个新增 App 都贡献执行结果，所有持久结果和 checksum 正确，最终执行 gauge 与 storage error 为 0；两种后端各有 5 个测试 namespace，全部在停止 App 后删除 4736 行并复核剩余 0 行。
-
-| N | PostgreSQL Normal/s | PostgreSQL MapReduce partitions/s | MySQL Normal/s | MySQL MapReduce partitions/s |
-| ---: | ---: | ---: | ---: | ---: |
-| 1 | 161.04 | 96.29 | 147.72 | 120.49 |
-| 2 | 276.55 | 159.77 | 259.12 | 194.89 |
-| 4 | 462.07 | 182.13 | 436.79 | 246.87 |
-| 8 | 604.32 | 185.44 | 547.06 | 275.38 |
-| 10 | 579.17 | 189.33 | 566.35 | 278.29 |
-
-N=10 的 PostgreSQL Normal/MapReduce 比值为 3.596/1.966，MySQL 为 3.834/2.310。PostgreSQL Normal 从 N=8 到 N=10 下降，不能据此声称吞吐随实例数线性增长。N 增加同时增加 App 的 runtime 线程总数；这些比值表示该宿主、数据库和固定负载下相对单实例的收益。
-
-| N=10 样本 | App CPU 秒中位数 | 结果延迟 p50/p95 中位数，us | 全部 App 峰值 RSS 之和的最大值，bytes |
-| --- | ---: | ---: | ---: |
-| PostgreSQL Normal | 3.431316 | 193265 / 310548 | 215875584 |
-| PostgreSQL MapReduce | 4.829128 | 2623248 / 2704198 | 216383488 |
-| MySQL Normal | 3.516482 | 197242 / 312502 | 225722368 |
-| MySQL MapReduce | 4.483068 | 1723122 / 1839631 | 226230272 |
-
-资源统计包括全部 N 个 App，未计入控制进程和数据库。RSS 是各进程生命周期高水位之和，不是同时刻内存峰值。数据库的峰值 CPU/RSS 未持续采样，保持 `UNKNOWN`。
-
-部署验证使用本机 image `kxed-full-backend:task-complete-20260923`，index 为 `sha256:97404b7afc1a524e5441c76f5ac7438f2b2cd0797d95edb477ee0dca0a75849c`，linux/arm64 manifest 为 `sha256:60e593d99d84bb7835f667355ca1ce5ef68d9c86e0ea3ede98d5ce192819a575`。`docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:task-complete-20260923 .` 于 04:45:10 UTC 开始，04:47:00 UTC 观察到退出 0。五种 Compose 验证于 04:48:14 至 04:49:59 UTC 串行执行，使用独立 project 和 28080/29443/29444/29090 端口；原始输出为 `compose-<topology>-current.txt`，构建、container 和 EC2 代理分别为 `docker-build-current.txt`、`container-current.txt`、`ec2-proxy-current.txt`，命令与 image 身份见 `deployment-current.json`。该 image 未推送到 registry。
-
-本轮保留了失败与中间实现的证据。图执行监控等待连接时停止轮询 mapper，单连接测试曾失败；并发轮询修复后通过。PostgreSQL 候选查询曾因重复扫描超过默认控制 deadline，执行计划由约 4393ms 降为约 69ms；初始窗口短路在同一 fixture 上由 59.988ms 降为 24.018ms。图子任务按父图批量提交后，F3 从 193.9/s 提升到 211.6/s，但后续一次仍为 196.9/s、`FAIL`。部分领取补位测试先失败，修复 dispatcher 空闲执行槽等待下一轮 poll 后通过；上表为修复后的 F3 218.2/s。
-
-F1 与 F1d 分离前，SQLite 持久路径使用 20000/s 门槛的两次运行分别为 1715/s、1670/s，均为 `FAIL`。第一次分离运行因内存 settings 的图并发超过 worker 数失败，修复配置后由公开 API 测试覆盖。PostgreSQL 的首个 D3 测量曾在 N=10 MapReduce 得到 0.981 倍、`FAIL`；窗口、批量领取和空闲槽位修复后的结果分别留档。Fabric 较早一次 O3 p99=3914us、`FAIL`，本节同 binary 的诊断复测为 183us；未降低 1000us 门槛，失败原因仍为 `UNKNOWN`，不能只采用通过样本描述其稳定性。
-
-原始输出、执行计划与回归测试前后记录保存在本机 `.local/verification/task-20260923/`。目录受 Git 忽略，不随 package 发布。当前 release 主要输出的 SHA-256：
-
-| 文件 | SHA-256 |
-| --- | --- |
-| `gates-refill.txt` | `920d93097d51cfa36802e16cbd6705ae06bd53cb81b8740228a7a2c58b7a462e` |
-| `task-postgres-refill.txt` | `13068b90ff819b19b0841cc6de0e9aa74007fe59b6cfcef2212470fce0c352c2` |
-| `task-mysql-refill.txt` | `3a8bfa27a454f8301a846783b94e5eb2885b31ef64171f01c175267e3342d1a0` |
-| `orchestrator-current.txt` | `2b51a422800756680e4bbba701dab7afd5a30bfc2e44da85903476c30af87e35` |
-| `resident-refill.txt` | `78835755f7cd46ba2acfd2e7eb41fa3aa26ff9e93805288c0a3eac933361cd06` |
-| `gate-current.txt` | `a0220fb5e360cdcd081476af33f45c48942f992caa4896ab5a70c7e273940710` |
-
-网络分区、PSK 下 32 节点容量、真实 Kubernetes ingress/gateway/controller 与托管 CI 运行保持 `UNKNOWN`。本机 OrbStack 集群没有所需 ingress/gateway controller；静态 manifest 与真实 controller 的路由行为分别验收。本机未安装 `systemd-analyze`，unit 解析检查为 `SKIP`，EC2 env 与本机代理验证不能替代真实 systemd service 运行证据。
-
-### 2026-09-06
-
-以下记录仅证明对应 revision 的行为。命令、输出和产品名称保留执行时的原文，不代表当前工作树已通过验证。
-
-本节记录的是与 commit `5e90a8d` 绑定的完整取证。该 commit 是本轮验收代码身份：全部门禁与 release 门禁在与它代码内容逐字节一致的工作树上运行，运行之后只剩 `docs/` 下的 Markdown 未提交，随后作为紧接其后的文档 commit 提交。证据日期 2026-09-06。运行环境为 macOS 27.0（`Darwin 27.0.0 arm64`）、Apple M5 Max、18 逻辑核、128GiB 内存、`rustc 1.98.0 (88d9e12ae 2026-08-18)` 与 `cargo 1.98.0 (797e8a9bc 2026-08-05)`。全部命令从仓库根目录执行，`cargo xtask gate` 由单一执行者按第 5 节顺序跑完 18 步，release 门禁在 gate 结束之后串行运行，与其他 cargo 进程不并发；运行期间机器 load average 约 12，来自本机其他交互式应用。
-
-`cargo xtask gate` 首轮在第 4 步 `clippy` 以 3 处 lint 失败停止（`same_item_push`、`bool_assert_comparison`、`trim_split_whitespace`）。修复之后单独复跑 `cargo fmt --all -- --check`、`cargo test --locked -p xtask` 与 `cargo xtask code-shape` 全部 `PASS`，再用 `cargo xtask gate --from clippy` 续跑第 4 到第 18 步全部 `PASS`。下表的每一行都取自修复之后的运行。
-
-| 门禁 | 结果 | 证据 |
-|---|---|---|
-| Workspace fmt | `PASS` | `cargo fmt --all -- --check` 退出码 0 |
-| xtask 单元测试 | `PASS` | `cargo test --locked -p xtask`：51 passed、0 failed、0 ignored，退出码 0 |
-| 仓库 code-shape | `PASS` | `cargo xtask code-shape`：`PASS: 1532 code files are <= 350 lines and comment blocks are <= 3 lines`，退出码 0 |
-| 全量 Clippy `--all-features` | `PASS` | `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` 退出码 0，零 warning，183s |
-| 全量 workspace tests `--all-features` | `PASS` | `cargo test --locked --workspace --all-targets --all-features` 退出码 0：155 个测试 binary 合计 1897 passed、0 failed、0 ignored，无 `test result: FAILED`，498s |
-| 全量 rustdoc `--all-features` | `PASS` | `RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps` 退出码 0，29 个 crate 文档，生成 `kxed/index.html` 与另外 34 个文件，136s |
-| example 编译 | `PASS` | `cargo check --locked` 覆盖第 5 节列出的全部 7 个 example package，退出码 0，225s |
-| plugin-stack 集成 | `PASS` | `cargo test --locked -p kxed-example-plugin-stack` 退出码 0，http 1 passed、stack 2 passed |
-| 真实进程 smoke | `PASS` | `cargo xtask default-process-smoke` 退出码 0，四项全部 `PASS`：协议 smoke、full-backend 默认值与 N=1 Fabric 与 Resident tick 与 SIGTERM 退出码 0、hello 默认 HTTP 与 SIGTERM 退出码 0、零环境进程 smoke |
-| Livewire 集群 smoke | `PASS` | `cargo xtask livewire-cluster-smoke` 退出码 0，两个真实进程完成 Pinned 转发、共享存储上传，以及 owner SIGKILL 后带 `event_id` 的 gone 信号、带 store 快照的重挂 POST、表单值恢复与同 `event_id` 重放幂等 |
-| Task 集群控制面 smoke | `PASS` | `cargo xtask task-cluster-smoke` 退出码 0，47s：两个真实进程互为 seed 且 `placement.quorum=2`；非 coordinator 进程读到非终态 status、发起的 cancel 在 owner 上落地且重复 cancel 幂等、读到 owner 的真实 result、对已成功 Task 的 cancel 回 `too_late` 并带真实终态、未知 id 回 404；Cron 跨进程取消跨过一整个 30 秒重宣告周期后计数不再增长、同内容重建命中同一 id 且新代次真正触发、重复取消不 5xx；owner SIGKILL 后剩余进程只回 503 或 404，不伪造终态 |
-| Package archive 与 consumer | `PASS` | `cargo xtask package` 退出码 0：`PASS: packaged 18 crates and ran facade and direct consumers`，另含 `packaged kxed default assembly lifecycle`、`direct core, official cache, and consumer plugin lifecycle`、`direct official plugin composition and fail-closed startup`、`direct core, cache, Livewire, and consumer plugin composition`、`renamed kxed facade macros execute all capability bridges` 与 `kxed-core only plugin served HTTP and WebSocket routes through one lifecycle` |
-| Livewire browser toolchain | `PASS` | `vp check` 82 个文件格式正确且 76 个文件零 warning 零 lint error；`vp test` 27 个文件 76 tests passed；`vp run bundle` 产出 `assets/runtime.js` 66.72 kB 与 `assets/runtime.js.map` 219.49 kB；`git diff --exit-code assets/` 退出码 0，提交的 bundle 与当前 `browser/` 源码一致 |
-| Compose 契约 | `PASS` | `deploy/compose/validate.sh` 退出码 0，n1、nginx、caddy、split、full-stack 五个归一化模型全部满足契约，full-stack 挂载的 TOML 配置对非 root UID 10001 可读 |
-| 部署静态检查 | `PASS` | `tests/deploy/static.sh` 退出码 0，35 条 `PASS`：11 个 Kustomize overlay、5 个 Compose 模型、7 个 EC2 env preset、Action commit pin 与 Dependabot、systemd 与容器安全合同、无明文 PSK、shellcheck、yamllint 与 Caddyfile。promtool、kubeconform、systemd-analyze 与 NGINX 因本机缺少工具或容器 runtime 未运行标 `SKIP` |
-| cargo audit | `PASS` | `cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235` 扫描 542 个依赖，退出码 0，唯一告警是 `smartstring 1.0.1` 的 `RUSTSEC-2026-0249` unmaintained |
-| rkyv ignore 仍无 active path | `PASS` | `cargo tree --workspace --all-features --target all -i rkyv@0.7.46` 标准输出为空（stderr 为 `warning: nothing to print.`），`RUSTSEC-2026-0235` 的 ignore 前提成立 |
-| Release build | `PASS` | `cargo build --locked --release -p kxed-bench --bins` 退出码 0 |
-| B0-B4b 与 F0-F3、N=1/2/4/8/10 容量 sweep | `PASS` | `./target/release/kxed-gates` 输出 `GATES PASS` 且退出码 0。B1 = 3.682e6 tell/s，B2 = 1.139e5 ask/s，B3 = 2.289e6 tell/s，B4 恰好接纳 256 条且下一条 `Busy` 延迟 0.1us，B4b 为 `true`。F0 lifecycle ready 且 10 个 plugin 就绪，F1 = 9.002e4 Task/s（门槛 2e4），F2 admit = 1.119e6 且 cancel = 1.373e6 Task/s、due latency = 10976.3us（门槛 250000us），F3 = 9.236e2 partitions/s、max_inflight = 12、`serialize_calls = 0`；`/metrics` 复核 delayed_admitted = 513、delayed_cancelled = 513、map_remote = 0。容量 sweep 的 N=2 HTTP/tell/CPU 比值为 1.508/2.060/1.919，N=4 tell/CPU 为 4.342/3.651，N=8 为 8.007/4.997，N=10 为 7.104/8.968，全部满足比值要求。B0 为 1.301e5 次往返每秒、7.7us，`INFO` |
-| O1-O6 多进程运行 | `PASS` | `KXED_N=10 ./target/release/kxed-orchestrator` 退出码 0 并输出 `ORCH PASS`：O1 汇合 1903ms、O1b 每进程 9 条 session、O2 ok=1425000 且 errors=0 且 max_busy=78us、O3 ok=175390 且 busy=0 且 p50=70us 且 p99=142us、O1c late join 1548ms、O4s 23ms、O4 收敛 3936ms、O4u kill 前投递成功且 kill 后精确 `NoRoute` 且 routes_after=0、O5 ok=919691 且 errors=0、O4b SIGSTOP 后 phi 摘除 3760ms、O6 停机 10ms |
-| R0-R9 Resident 迁移、隔离、fence 与重启 | `PASS` | `./target/release/kxed-resident-orchestrator` 运行两次均退出码 0 并输出 `RESIDENT PASS`。默认运行：R0 汇合 1580ms、R1 单 owner 15 次连续计数、R2 SIGSTOP 接管 2846ms、R3 SIGCONT 后残留回收且计数到 454、R6 冻结两个进程后 899ms 内 degraded 且 reason=quorum 且两类 key 都 503（`readyz=SKIP`）、R7 SIGSTOP 中的长 handler 恢复后 `entered` 增量 1 且 fence CAS 拒绝 1 次迟到写入且排队调用回 503、R4 SIGKILL 接管 2869ms、R8 同 `node_id` 与 `generation + 1` 重启 1174ms 内收敛且 `claim_total{absent}=2` 且 `{skipped}=0`、R9 SIGTERM 期间接任 3974ms 且旧进程退出码 0 且调用只见 200 与 503（`unknown=0`）、R5 全部退出码 0 且最终计数 482 且 fence 单调至 7682371838730567680。第二次以 `KXED_RESIDENT_READYZ=1` 运行：R6 在 30s 后 `/readyz` 返回 503 且 readiness=0，R9 `unknown=1`（门槛合计 ≤ 4），R5 最终计数 503 且 fence 单调至 7682372178032984064。R0-R9 全程启用 `KXED__FABRIC__PSK`，PSK 握手与 gossip kv 认证在 3 进程规模上有真实运行证据 |
-| PSK 下的 32 节点上限与全新节点 late join | `UNKNOWN` | `kxed-orchestrator` 跑 plain 握手，`kxed-resident-orchestrator` 只用 3 个 PSK 进程；没有 PSK 下逼近 `MAX_NODES` 与 late join 的多进程运行证据 |
-| 网络分区 | `UNKNOWN` | 现有门禁只覆盖 SIGSTOP、SIGCONT、SIGKILL 与 SIGTERM，不制造真实网络分区 |
-| Prometheus 规则语义 | `UNKNOWN` | 本机未安装 promtool 且容器 runtime 未运行，`prometheus-rules.yaml` 与 `prometheus-rules.test.yaml` 只通过 yamllint 与 YAML 解析，告警 expr 与单测断言未经 `promtool check rules` 与 `promtool test rules` 验证 |
-| 容器与镜像运行时验证 | `UNKNOWN` | 本机容器 runtime 未运行，`deploy/compose/smoke.sh`、`tests/deploy/container-smoke.sh`、`tests/deploy/ec2-proxy-smoke.sh` 与 `KXED_DEPLOY_DOCKER=1` 路径未执行；`docker compose config` 属客户端渲染，不需要 daemon，因此归一化模型契约仍是真实 `PASS` |
-| GitHub benchmark workflow | `UNKNOWN` | 未取得与 `5e90a8d` 对应的 `bench.yml` artifact |
+本文件只维护验收方法、预算和阈值。修改门槛需要明确产品依据，不能根据某次失败样本调低要求。
 
 ## 7. 结果记录格式
 
@@ -431,4 +293,4 @@ F1 与 F1d 分离前，SQLite 持久路径使用 20000/s 门槛的两次运行�
 
 间歇失败的门禁必须记录重复运行次数与每次结果，不能用其中一次成功覆盖失败，也不能只写「偶发」。
 
-没有这些字段的单个吞吐数字、截图、日志摘录或其他 revision 的结果不能覆盖第 6 节状态。
+没有这些字段的单个吞吐数字、截图、日志摘录或其他 revision 的结果不能证明当前工作树通过验收。

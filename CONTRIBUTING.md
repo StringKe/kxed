@@ -1,6 +1,6 @@
 # Contributing
 
-kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs/DESIGN.md)、[`docs/MODEL.md`](docs/MODEL.md)、[`docs/BENCH.md`](docs/BENCH.md)、[`docs/LAYOUT.md`](docs/LAYOUT.md)、[`docs/RESIDENT.md`](docs/RESIDENT.md)、[`docs/LIVECELL.md`](docs/LIVECELL.md)、[`docs/FABRIC-TRANSPORT.md`](docs/FABRIC-TRANSPORT.md)、[`docs/PLUGIN.md`](docs/PLUGIN.md)、[`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md) 和 [`SECURITY.md`](SECURITY.md) 共同定义。`docs/PLUGIN.md` 与 `docs/LIVECELL-COMPONENT.md` 是第三方扩展点的对外合同：改动 Plugin SPI、`ConfigSection` 语义、`WsRoutes` 注册面、`Field`/`Entry`/`Column`/`Widget` 契约、builder 宏或 browser runtime 扩展点时必须同步更新。实现、测试、examples、部署资产和入口文档必须同时满足这些合同。
+产品与技术文档按 [文档索引](docs/README.md) 分工。行为改动同步对应合同、指南、示例和部署资产。Plugin SPI 与 SDUI 扩展点分别由 [Plugin 指南](docs/PLUGIN.md) 和 [组件扩展指南](docs/LIVECELL-COMPONENT.md) 定义。
 
 已进入契约的 API、Plugin lifecycle、协议、配置、指标、部署矩阵和退出路径都是当前完成面。确实缺少当前运行证据时使用 `UNKNOWN`，并写清影响与解除条件，不能把功能改写成延后交付。
 
@@ -23,6 +23,12 @@ kxed 的产品契约由 [`docs/SPEC.md`](docs/SPEC.md)、[`docs/DESIGN.md`](docs
 - 每个代码文件最多 350 个物理行，每个连续注释块最多 3 行；按职责拆成有语义的 module，不使用数字分片绕过门禁。
 - 代码注释和 rustdoc 使用简体中文，只解释 WHY；技术术语、命令和 API 名称保持 English。
 - 保护 unrelated work，不重写他人变更。提交使用 Conventional Commits 中文变体 `type(scope): 简体中文 subject`：`type` 取 feat/fix/docs/style/refactor/perf/test/build/ci/chore，`scope` 为模块或域的英文短名且必填，均小写；subject 与 body 用简体中文，术语、命令、路径和 API 名保持 English。按可独立验证的逻辑部分增量提交。
+
+## 文档维护
+
+文档职责见 [文档索引](docs/README.md#文档职责)。README 保留用途、最短接入和导航；设计解释机制与选择理由；配置和 API 细节只在主参考文档维护。教程写操作与预期结果，某次测试结果单独存入 `docs/verification/`。不得把工作日志、修订过程或未采用方案追加进产品文档。
+
+移动或拆分文档时同步目录入口、相对链接、标题锚点、PR 模板和 `.stdai/standards/` reference。带 stdagent marker 的文件只通过源生成。仓库只启用 `claude-code` 与 `codex`；改源后执行 `stdagent sync --strict`、`stdagent status` 和 `stdagent budget --rendered`。
 
 ## 测试原则
 
@@ -68,13 +74,13 @@ tests/deploy/static.sh
 
 example check、`plugin-stack` 测试、三个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
 
-首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livecell/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livecell-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livecell 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。`cargo xtask task-cluster-smoke` 是 Task 与 Cron 的多进程门禁：两个 `examples/full-backend` 进程在 `placement.quorum=2` 下证明非 coordinator 的 lookup/status/result/cancel、owner 被 SIGKILL 后不伪造终态，以及 Cron 取消跨过 30 秒重宣告周期不复活、同内容重建开出新代次。
+首个失败处停止并报告，不跳过后续门禁再汇总。`vp` 是 `plugins/livecell/engine` 的 browser toolchain 入口，只在该目录下运行；`vp check` 执行 Oxfmt 与 Oxlint，`vp test` 执行 Vitest，`vp run bundle` 从唯一入口 `browser/index.ts` 产出 `assets/runtime.js` 与 source map。bundle 必须与仓库内 `assets/` 逐字节一致；`git diff --exit-code assets/` 非空表示提交里少了 bundle 产物。`cargo xtask livecell-cluster-smoke` 是唯一启动两个真实 OS 进程的 Livecell 门禁，覆盖 Pinned 归址转发、共享存储上传与 owner SIGKILL 后的重挂，workspace test 里的同进程 scripted peer 不能替代它。`cargo xtask task-cluster-smoke` 用两个 `examples/full-backend` 进程和共享数据库验证 lookup/status/result/cancel、执行者 SIGKILL 后同一任务接管完成、Cron 取消不复活，以及原调度进程退出后计划继续触发。
 
 失败诊断用 `CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --workspace --all-targets --all-features --no-fail-fast`（`cargo install cargo-nextest --locked`）一次拿到全部失败清单，修复后从失败步骤续跑门禁。诊断与门禁使用相同的 target 和 feature 选择，并共用 all-features 构建缓存。
 
 nextest 用于失败诊断，不能替代完整门禁。比较覆盖时按测试清单计数，不累加测试子进程重复输出的结果。nextest 和 `cargo test --all-targets` 都不执行 doctest；验证 rustdoc 示例时单独运行 `CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc`。命令语义见 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html) 和 [Nextest](https://nexte.st/)。
 
-根 `Cargo.toml` 的 `[profile.dev]` 把工作区 debug info 降到 `line-tables-only`，`[profile.dev.package."*"]` 关掉依赖的 debug info，单个测试二进制从 126 MB 降到 114 MB。改这两项会强制一次全量重编，平时不要动。
+根 `Cargo.toml` 的 `[profile.dev]` 使用 `line-tables-only`，依赖包关闭 debug info，以限制测试产物大小。调整这两项会触发重新构建，不作为临时加速手段。
 
 门禁里最贵的是 `--all-features` 的 clippy、test、doc 与七个 example check。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
@@ -115,7 +121,7 @@ KXED_N=10 ./target/release/kxed-orchestrator
 
 Resident 放置、租约、接管门控或 fence 变化必须包含 `kxed-resident-orchestrator`：它是唯一用 3 个真实进程覆盖 SIGSTOP 接管、SIGCONT 残留回收、SIGKILL 接管与 fence 单调的门禁，并在 `KXED__FABRIC__PSK` 下运行。
 
-只有与当前 revision、工作树、机器和命令对应的原始结果才能更新 [`docs/BENCH.md`](docs/BENCH.md) 的 `PASS` 或 `FAIL`。debug 数字、历史 artifact 或单对 socket benchmark 不能替代完整门禁。
+验收阈值由 [性能与容量验收](docs/BENCH.md) 维护。实际结果写入 [验收记录](docs/verification/README.md)，绑定 revision、工作树、机器、命令和原始输出。debug 数字、历史 artifact 或单对 socket benchmark 不能替代完整门禁。
 
 ## Pull request 证据
 

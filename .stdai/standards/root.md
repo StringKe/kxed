@@ -14,13 +14,13 @@ kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
 - `deploy/`：compose、ec2、k8s、observability，同一 full-backend image。
 - `tests/`：runtime 进程验证、deploy 镜像与静态验证、repo 打包门禁。
 - `tools/xtask/`：全 Rust 自动化，入口 `cargo xtask`。
-- `docs/`：产品合同，索引见 `architecture` reference。
+- `docs/`：教程、合同、设计与验收规范，总索引和文档职责见 `docs/README.md`。
 
 ## 关键约束
 
 - Rust 固定 `1.98.0`（`rust-toolchain.toml`）。所有 cargo 命令带 `--locked`，根 `Cargo.lock` 是唯一依赖锁。
 - 完成声明必须有当前运行证据。无法执行的检查标记 `UNKNOWN`，静态阅读不能写成 `PASS`。
-- README、CONTRIBUTING、SECURITY 与 `docs/` 是产品合同，行为变化时同步更新。
+- 行为变化时同步相关合同、教程和示例。README 只承担用途与入口，设计解释机制与取舍，验收记录按 revision 独立保存；不写工作流水账，不在多处复制同一细节。
 - 仓库自动化只用 Rust `xtask`，不引入 Python 或 Ruby 脚手架。
 - 依赖选择优先成熟通用库。标准库或生态已有稳定实现的功能不自行实现；判断依据是维护状态、传递依赖规模与是否已在锁文件，不是依赖数量。
 
@@ -31,4 +31,4 @@ cargo test --locked -p xtask
 cargo xtask code-shape
 ```
 
-完整门禁见 `verification-gates` rule。AI 配置源在 `.stdai/standards/`，不编辑带 stdagent marker 的文件；改源后运行 `stdagent sync --strict`、`stdagent status`、`stdagent budget --rendered`。
+完整门禁见 `verification-gates` rule。AI 配置源在 `.stdai/standards/`，只启用 `claude-code` 和 `codex`。不编辑带 stdagent marker 的文件；改源后运行 `stdagent sync --strict`、`stdagent status`、`stdagent budget --rendered`。

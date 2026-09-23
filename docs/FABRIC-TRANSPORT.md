@@ -1,5 +1,5 @@
 # Fabric 传输选择
-
+传输验证位于 [benchmark](../benchmark/README.md)，直接链接产品实现。负载、阈值和判定方法见 [性能与容量验收](BENCH.md)，实际运行结果见 [验收记录](verification/README.md)。记录必须绑定 revision、环境、命令和原始输出，不能从历史 PASS 推断当前工作树。
 ## 产品定位
 
 Fabric 是 kxed runtime 的底层 substrate，不是 Plugin、业务 API 或可单独部署的产品。`FabricKernel` 在 facade 私有默认 assembly 进入 Plugin build 前启动，为 Presence、Event、Task、Resident、Mailbox 和 Transport 提供本机投递、成员、session、放置视图与背压；全部 Plugin 停止后，Fabric 才用独立 deadline 最后关闭。
@@ -84,7 +84,9 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 保留段不会被回收给用户声明，避免业务 kind 与框架协议冲突。移除某个生产者不改变 `KIND_RESERVED` 或已有编号。
 
-Livecell 在 N>1 下仍是「N>1 只增加执行面」的例外，但例外的形式是透明代理而不是 LB 亲和：page 状态保存在渲染它的进程内存中，`N>1` 或显式开启 `livecell.forward.enabled` 时 page token 前 16 hex 编码 `pinned_tag(NodeId, generation)`。非 owner 节点收到请求后按该 tag 用 `KIND_PLUGIN_SESSION` 向 owner 转发 HTTP 消息、双向中继 WebSocket 帧、申请上传票据并广播 push/broadcast/notify，浏览器不需要 sticky session。owner 退出后接入节点返回 `Effect::Remount` 信号，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [`LIVECELL.md`](LIVECELL.md) 第 8 节。Pinned 内核（`crates/fabric/src/placement.rs` 的 `pinned_tag` / `pinned_resolve`）按 `(NodeId, generation)` 精确匹配、成员加入零扰动，也不受 `fabric.placement.quorum` 约束，因此放置面 degraded 期间 page 继续可用，而页面内的 Resident 调用返回 `Unavailable`。
+Livecell page 状态保存在渲染它的进程内存中。`N>1` 或显式开启 `livecell.forward.enabled` 时，page token 前 16 hex 编码 `pinned_tag(NodeId, generation)`。接入节点按该 tag 用 `KIND_PLUGIN_SESSION` 向 owner 转发 HTTP 消息、双向中继 WebSocket 帧、申请上传票据和发送页面 `notify`。`push` 与 `broadcast` 使用 Relay 向活跃成员扇出，浏览器不需要 sticky session。
+
+owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Remount`，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [Livecell 多进程合同](LIVECELL.md#8-多进程与部署)。Pinned 内核（`crates/fabric/src/placement.rs` 的 `pinned_tag` / `pinned_resolve`）按 `(NodeId, generation)` 精确匹配，成员加入不改变已有 page 的 owner，也不受 `fabric.placement.quorum` 约束。放置面 degraded 期间 page 继续可用，页面内的 Resident 调用仍受 quorum 约束并可能返回 `Unavailable`。
 
 ## 成员面与放置视图
 

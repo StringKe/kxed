@@ -4,7 +4,7 @@
 
 框架没有组件注册表。扩展点只有三样：公开 trait、公开类型和 builder 宏。自定义组件是普通 Rust 类型，放在自己的 crate 里，不需要改动 `kxed-livecell` 或 `kxed-livecell-sdui`。
 
-行为合同、wire protocol、容量上限、Panel 与 Resource 契约在 [`LIVECELL.md`](LIVECELL.md)，这里只讲怎么写组件。仓库里的 `examples/livecell-custom-field` 是一个可运行的自定义字段最小工程。
+本指南说明如何编写组件。字段、表格、动作和布局的行为见 [SDUI 合同](SDUI.md)，生命周期与 wire protocol 见 [Livecell](LIVECELL.md)，Resource 与数据操作见 [Fly](FLY.md)。[livecell-custom-field](../examples/livecell-custom-field/README.md) 提供可运行的自定义字段工程。
 
 本文的导入路径写成 facade 形式。直接依赖 crate 时把 `kxed::plugins::livecell::sdui::` 换成 `kxed_livecell_sdui::`，`kxed::plugins::livecell::` 换成 `kxed_livecell::`，其余不变。
 

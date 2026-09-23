@@ -26,26 +26,11 @@ explicit cross-process operation -> private Fabric
 
 ## 2. Workspace 和依赖方向
 
-根 Cargo workspace 是产品 workspace：
+框架将契约、执行底座、能力和宿主组合分开。`kxed-core` 定义 Plugin、配置和 handler 合同；Fabric 负责内部传输；capability crate 拥有各自的业务执行语义。facade 在私有 assembly 中反向注入 adapter，避免能力依赖默认宿主。
 
-| Crate | 所有权 |
-|---|---|
-| `kxed-core` | Config Repository、plugin SPI、request pipeline、health、lifecycle、`AppCtx`/`AppErr` handler 合同、`Ws`/`WsRoutes`/`ConnectionSink` WebSocket 合同与测试 harness |
-| `kxed` | facade、App、Router、协议上下文、运行时组合、prelude |
-| `kxed-macros` | `#[local]`、`#[task]`、`#[dispatch]`、`#[event]`、`#[on]`、`#[resident]` |
-| `kxed-event` | typed Event registry、bounded fan-out 和 subscriber lifecycle |
-| `kxed-presence` | uid、连接、UDP 地址和本机 fan-out |
-| `kxed-resident` | Resident 声明 registry、actor、HRW 放置视图、租约、接管门控和 wire |
-| `kxed-task` | Task declaration、queue、timer、Cron owner、Map coordinator、result ledger 和 drain |
-| `kxed-fabric` | 本机 mailbox、成员、session、codec、credit、ask/ack |
-| `kxed-bench` | 当前产品的 release 性能和多进程门禁 |
-| `kxed-smoke` | facade 运行时 smoke 与 HTTP 对照 |
+Livecell runtime、SDUI 与 Fly 是三层独立 crate。`kxed-plugin-livecell` 通过 core 的公开 SPI 接入宿主，不反向依赖 facade 或 Fabric。
 
-所有 product crate 都是可独立依赖的 package。普通 examples 可以选择 `kxed` 简化 manifest；`plugin-stack` 和 package consumer 还证明应用能直接组合官方 plugin，第三方 plugin 只依赖 `kxed-core` 即可实现 contract。顶层 `benchmark/` 直接链接所测能力 crate，属于根 workspace 并共享根 `Cargo.lock`。
-
-官方 `kxed-plugin-*` package 与 SDUI framework 的 `kxed-livecell`、`kxed-livecell-sdui` 都在 `plugins/` 下，不在上表的框架内核里。它们只前向依赖 `kxed-core`、成熟生态库和其他官方 plugin，绝不反向依赖 `kxed` 或 `kxed-fabric`；`kxed-livecell` 与 `kxed-livecell-sdui` 连 `kxed-core` 都不依赖，接进 kxed 进程由官方 integration plugin `kxed-plugin-livecell` 负责。
-
-完整目录所有权见 [`LAYOUT.md`](LAYOUT.md)。
+完整所有权与 Cargo 依赖方向由 [仓库布局](LAYOUT.md) 维护。直接 package 组合与 facade 消费者使用同一组类型和合同。
 
 ## 3. Facade 和 prelude
 
@@ -420,7 +405,7 @@ TaskPlugin 在 start 登记 managed scheduler supervisor。它在首次 poll 检
 
 scheduler 的外层 future 在 spawn 前持有 SchedulerExit，并在首次受控 poll 时安装一个 result janitor。退出 guard 在 admission 写锁内关闭 external gate、标记 stopping、关闭 Cron，再关闭及取消 remote task registry；退出不是由 `shutdown_for` 发起时额外标记 owner failed 并把队列与 running 中的 entry 就地结算为 `Lost`，最后发布 done 和完成通知。正常返回、unwind 和未首次 poll 就取消都经过此路径。TaskService 收到通知后按 owner failed 标志判定 `OwnerUnavailable`，不依赖 `JoinError` 的具体形状，随后仍 join 原 handle、join janitor，并在退出窗口与 `tasks.control_timeout` 中较晚的一个之前完成 remote task tracker 的 join；join 超时作为 `Timeout` 返回，不吞。
 
-进程仍存活而 scheduler 已故障时，退出 guard 把 ready、scheduled、retry、running，以及一个已经离开 scheduled 队列、还没进 ready 的 promotion 在飞 entry，全部结算成 `Lost`。ready 额度耗尽时 promotion 会一直等 byte permit，这一段窗口里 entry 不在任何队列中，必须单独登记才能扫到。业务 handler future 在此之前随 scheduler 栈析构，不重放。`result()` 因此拿到稳定终态，`cancel()` 返回 `TooLate { status: Lost }`。已经发布的结果保持可读到各自 TTL；janitor 接管这段 TTL，继续回收 result item/byte permit、幂等 retention、entry 索引与 Cron occurrence 槽位，`shutdown_for` 与 `ServiceInner::drop` 负责停止它。这条保证只覆盖进程存活且服务未 shutdown 的窗口：`shutdown_for` 在 scheduler 没能在退出窗口内 join 时走 `force_cleanup`，一并过期全部结果，因为服务此后不再对任何调用方可读。跨进程恢复仍不在实现内：coordinator 进程本身 crash 时没有第二个进程替它提交 `Lost`。
+进程仍存活而 scheduler 已故障时，退出 guard 把 ready、scheduled、retry、running，以及一个已经离开 scheduled 队列、还没进 ready 的 promotion 在飞 entry，全部结算成 `Lost`。ready 额度耗尽时 promotion 会一直等 byte permit，这一段窗口里 entry 不在任何队列中，必须单独登记才能扫到。业务 handler future 在此之前随 scheduler 栈析构，不重放。`result()` 因此拿到稳定终态，`cancel()` 返回 `TooLate { status: Lost }`。已经发布的结果保持可读到各自 TTL；janitor 接管这段 TTL，继续回收 result item/byte permit、幂等 retention、entry 索引与 Cron occurrence 槽位，`shutdown_for` 与 `ServiceInner::drop` 负责停止它。这条保证只覆盖进程存活且服务未 shutdown 的窗口：`shutdown_for` 在 scheduler 没能在退出窗口内 join 时走 `force_cleanup`，一并过期全部结果，因为服务此后不再对任何调用方可读。显式内存服务不恢复进程崩溃：coordinator 进程本身 crash 时，没有其他进程替它提交 `Lost`。默认持久服务根据存储租约恢复执行。
 
 `TaskPlugin::start` 把 `PluginStart::activation()` 绑定到 TaskService，并把同一份 AppState 注入运行时。绑定后 root、`submit_at/after`、Cron schedule 与入站远端执行都要求全图 Active，rollback 阶段不会留下已接纳但无人收尾的业务。未绑定 activation 的 standalone TaskService 视为已激活，direct assembly 用 `TaskService::bind_activation` 自行接入。每个执行阶段构造不含 request scope 的 AppCtx；远端 handler 使用接收进程的 AppState，mapper 与 reducer 使用 coordinator 的 AppState。
 
@@ -453,7 +438,7 @@ Scheduled, Queued, Running, Mapping, WaitingChildren, Reducing,
 Succeeded, Failed, Cancelled, DeadlineExceeded, Lost
 ```
 
-terminal state 由 graph 的单一 compare-and-set 提交，随后 publish 一个 bounded encoded outcome。`TaskOutcome<R>` 恰好是 `Succeeded(R)`、`Failed(TaskFailure)`、`Cancelled`、`DeadlineExceeded` 或 `Lost`。`cancel()` 在非 terminal graph 上先关闭 child/retry admission，再传播 cancellation，并与 handler result、最后一个 child settlement、reducer result、deadline 和 shutdown争夺同一个 terminal CAS；只有 winner 能发布状态和 outcome。loser 作为 late result 丢弃并精确释放自己的 ownership。重复 cancel 返回稳定结果，terminal 后返回 `TooLate`；coordinator 暂时不可达返回 `TaskControlError::OwnerUnavailable` 而不提交 status。`TaskStatus::Lost` 只由本进程 coordinator 在观察到容量租约丢失或 graph 不可恢复时提交；跨进程观察其它 coordinator generation 是否已退休不在当前实现内，coordinator 进程本身 crash 时 `TaskHandle` 随进程内存一起消失，没有第二个进程会替它提交 `Lost`。
+terminal state 由 graph 的单一 compare-and-set 提交，随后 publish 一个 bounded encoded outcome。`TaskOutcome<R>` 恰好是 `Succeeded(R)`、`Failed(TaskFailure)`、`Cancelled`、`DeadlineExceeded` 或 `Lost`。`cancel()` 在非 terminal graph 上先关闭 child/retry admission，再传播 cancellation，并与 handler result、最后一个 child settlement、reducer result、deadline 和 shutdown争夺同一个 terminal CAS；只有 winner 能发布状态和 outcome。loser 作为 late result 丢弃并精确释放自己的 ownership。重复 cancel 返回稳定结果，terminal 后返回 `TooLate`；coordinator 暂时不可达返回 `TaskControlError::OwnerUnavailable` 而不提交 status。`TaskStatus::Lost` 只由本进程 coordinator 在观察到容量租约丢失或 graph 不可恢复时提交；显式内存服务不根据其他 coordinator 的成员状态推断终态，coordinator 进程 crash 后没有其他进程为其提交 `Lost`。
 
 result reservation 从 admission 持有到 terminal cleanup，不进入普通 TTL eviction；TTL 只在 terminal publish 后开始。outcome encode 后 reservation 缩减为实际 encoded bytes，多余 permit 立即归还，因此 completion 不等待 result capacity，也不会在持有 execution permit 时与 result store 互相等待。超过声明上限时使用预留 failure envelope 发布 `TaskFailure::ResultTooLarge`。Map/MapReduce child outcome 另由 graph pin 保留到 Map summary 或 reducer 消费完成，public TTL 不能提前 eviction 最后一个 child result。
 
@@ -463,7 +448,7 @@ terminal status 与 encoded outcome 由 result item、精确 byte budget 和 `ta
 
 root admission 冻结一个绝对 execution deadline。At、After 与 Cron 的等待只受 schedule horizon 约束；occurrence 到期进入 ready admission 后，deadline 覆盖排队、mapping、child、全部 attempt、settlement 和 reduce。到期关闭 graph admission、传播 cancellation并以 `DeadlineExceeded` 争夺 terminal CAS，不给每个阶段重置完整 timeout。
 
-`RetryPolicy` 只能来自 `TaskOptions::retry`，必须同时限制 `max_attempts`、backoff、单 attempt deadline 和可重试 typed failure set，且不能越过 root deadline。TaskId 与 child key 跨 retry 稳定，attempt 每次加一；unknown completion 不自动 retry。retry 表示 Normal handler 可能执行多次；mapper 和 reducer failure 本身不隐式重放，Normal child 复用同一 policy。`TaskContext` 提供 TaskId、mode、attempt、deadline、cancellation 和业务 idempotency key。非空 key 以 `(declaration identity, key)` 为 scope；retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，内容不同返回 `IdempotencyConflict`。fingerprint 对 cancellation 只记录 linked presence；fresh admission 的首个 token 是 canonical linkage。内存 ledger 的作用域是提交进程加 result TTL，不跨进程去重，因此 N>1 下同一个 key 在两个进程上分别提交会各自创建一个 Task。它也不为数据库、HTTP 或其他外部副作用提供 exactly-once。持久接纳、跨重启或跨分区幂等由业务 durable outbox/ledger 与条件写负责。
+`RetryPolicy` 只能来自 `TaskOptions::retry`，必须同时限制 `max_attempts`、backoff、单 attempt deadline 和可重试 typed failure set，且不能越过 root deadline。TaskId 与 child key 跨 retry 稳定，attempt 每次加一；unknown completion 不自动 retry。retry 表示 Normal handler 可能执行多次；mapper 和 reducer failure 本身不隐式重放，Normal child 复用同一 policy。`TaskContext` 提供 TaskId、mode、attempt、deadline、cancellation 和业务 idempotency key。非空 key 以 `(declaration identity, key)` 为 scope；retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，内容不同返回 `IdempotencyConflict`。fingerprint 对 cancellation 只记录 linked presence；fresh admission 的首个 token 是 canonical linkage。内存 ledger 的作用域是提交进程加 result TTL，不跨进程去重，因此 N>1 下同一个 key 在两个进程上分别提交会各自创建一个 Task。它也不为数据库、HTTP 或其他外部副作用提供 exactly-once。默认持久服务在共享存储中完成接纳和任务去重；业务外部副作用仍需要 durable outbox、ledger 或条件写。
 
 一次性 root 可以把 absolute deadline 或 relative execution timeout 冻结为 absolute deadline。Cron schedule 只接受 relative timeout，并拒绝 absolute deadline 与进程内 linked cancellation；每个 occurrence 在 ready admission 时生成自己的 deadline。`TaskContext::origin()` 返回 `TaskOrigin::Instance` 或 `TaskOrigin::Cron`，不暴露 coordinator、NodeId 或 Fabric route。
 
@@ -911,51 +896,17 @@ Pod 通过 downward API 注入 `KXED__FABRIC__POD_IP`，bind 使用 wildcard，�
 
 ## 22. 验证设计
 
-### 22.1 功能与质量
+验证从公开边界观察状态与副作用，不通过源码文本推断功能存在。不同层的测试承担不同故障模型：
 
-根 workspace 必须执行：
+| 层 | 证明目标 | 关键反例 |
+| --- | --- | --- |
+| Codec 与状态机 | 协议 round-trip、有界接纳、唯一状态转换 | 畸形输入、部分写入、重复和陈旧结果 |
+| Plugin harness | 依赖、激活屏障、readiness、资源归属与逆序退出 | 启动失败、panic、超时与晚到 work |
+| Task 与 SQL adapter | 接纳、取消、终态、租约、恢复与容量释放 | cancel/result 竞争、旧租约写入、mapper/reducer 中断 |
+| Livecell 与 Fly | 权威页面状态、授权、表单提交和事件去重 | 伪造 ID、跨租户、失效选择、重复动作与重挂 |
+| 真实进程 | N=1/N>1 使用相同公开 API，故障后继续服务 | SIGSTOP、SIGCONT、SIGKILL、SIGTERM 与重启 |
+| 仓库外 consumer | 发布包可独立使用，facade 与直接组合均可运行 | 缺失依赖、仅工作区可用的路径或私有 API |
+| Release benchmark | 固定负载下的吞吐、延迟、资源与扩展收益 | 只计发送成功、内存与持久化混测、隐藏失败样本 |
+| 部署验证 | 镜像、代理、manifest、协议与退出配置一致 | 静态渲染通过但真实连接或退出失败 |
 
-```bash
-cargo fmt --all -- --check
-cargo test --locked -p xtask
-cargo xtask code-shape
-CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
-CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation
-cargo test --locked -p kxed-example-plugin-stack
-cargo xtask default-process-smoke
-cargo xtask livecell-cluster-smoke
-cargo xtask task-cluster-smoke
-cargo xtask package
-cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
-```
-
-`cargo xtask gate` 是这条序列的单命令入口。它按同一顺序执行 18 步（另含 22.3 节的 `deploy/compose/validate.sh` 与 `tests/deploy/static.sh`），首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时；`--from <step>` 从失败那一步续跑，`--only <step>` 只跑一步，`--list` 打印全部步骤名。
-
-`cargo xtask code-shape` 扫描整个仓库的源码与可执行配置，并拒绝多余参数。门禁强制每个代码文件最多 350 个物理行、每个连续注释块最多 3 行。超限代码必须按职责拆成有语义的 module，不使用数字分片规避门禁。
-
-测试覆盖 codec malformed input、partial vectored write、credit Busy、control priority、ask/ack deadline/cancel 和 peer failure、handler panic、membership generation、session shutdown race、Presence single-owner LWW/anti-entropy/convergence fallback、HTTP request ConnId、固定 pipeline、官方 Plugin lifecycle、custom TCP framer、route/config 拒绝、协议 payload 上限、UDP 饱和和完整 Runtime shutdown。`PluginHarness` 验证 build、start、ready、drain、逆序 shutdown 和 background work；测试只断言行为，不读取源码文本。
-
-Task contract tests覆盖三种TaskMode与四种Trigger，并确定性控制race point：cancel与最后一个Normal result、cancel与Map最后一个child settlement、cancel与MapReduce reducer commit、deadline与retry backoff、external gate关闭与新root、internal gate关闭与accepted graph最后一个child、shutdown与Cron occurrence、old generation handoff Ack、stale attempt result、duplicate settlement和TTL expiry。每个case断言唯一terminal winner、late result不改status、pending只递减一次，以及全部item/byte/root/child/result permit和`kxed_task_*` gauge归零。API case断言typed TaskId lookup拒绝错误result type、多个waiter得到同一个`Arc<TaskOutcome<_>>` allocation、公开terminal只使用`Lost`、`ResultReadError::ResultExpired`只来自result read、handle Drop不取消、linked token传播取消，以及retry/idempotency冲突合同。Trigger case断言过去At立即、After(0)在encode前拒绝、UTC 5/6/7 field normalization、一个Cron schedule只产生一个`CronHandle`且每个accepted occurrence恰好产生一个独立TaskId。Map只返回固定计数`MapReport`且不调用reducer；all-success返回`Succeeded(report)`，任一child非成功返回`Failed(TaskFailure::Children { report })`且摘要可取得。MapReduce用包含success、failure、cancel、deadline和Lost的ordered bounded outcome stream只调用一次reducer。result store满载时，admission预留必须允许accepted Task terminal而不等待容量，pending reservation不能被TTL eviction，child graph pin必须跨public TTL保留到summary或reduce。execution-only、scheduling-only、全开和全关组合分别验证独立capability。N=1与N>1测试都断言payload只encode一次，timer/queue/handoff只移动或O(1) clone同一`Bytes`；N=1只允许socket/Fabric frame计数为0，仍必须发生admission encode。
-
-进程门禁以空环境和split topology运行full-backend，验证默认端口、全部公开协议、三种TaskMode、四种Trigger、Event、Presence和SIGTERM exit 0；package门禁从全部product crate的实际archive在仓库外编译并运行facade consumer与direct crate/plugin consumer。deployment example的build、render或static QA只验证示例自洽，不计作这些运行行为的PASS。
-
-### 22.2 Release 性能
-
-当前产品门禁由顶层 `benchmark/` 提供：
-
-```bash
-cargo build --locked --release -p kxed-bench --bins
-./target/release/kxed-gates
-KXED_N=10 ./target/release/kxed-orchestrator
-./target/release/kxed-resident-orchestrator
-```
-
-门槛、机器信息、当前数字和 UNKNOWN 边界只以 [`BENCH.md`](BENCH.md) 为准。debug build 或单对 socket microbenchmark 不能替代 N>=10 真实 OS 进程编排。
-
-### 22.3 部署示例与依赖安全
-
-`deploy/compose/validate.sh` 解析全部 Compose topology；`tests/deploy/static.sh` 渲染全部 Kustomize overlay，运行 YAML、Kubernetes schema、proxy 和 Dockerfile 检查。这些结果只属于 deployment example QA，不参与 framework PASS，也不证明生产环境可用。若在本机执行 Kubernetes server-side dry-run，只允许显式指定现有 `orbstack` context，不能读取或切换其他 context。GitHub workflow、shell、Dockerfile 和根 `Cargo.lock` 分别运行 actionlint、shellcheck、hadolint 和 cargo-audit。依赖审计对 lockfile 中不可达的 `RUSTSEC-2026-0235` 使用受控 ignore，并以 all-features dependency tree 无 active path 为附加门禁；完整解除条件见 [`SECURITY.md`](../SECURITY.md)。
-
-Fabric 传输边界和当前产品门禁见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md)。
+测试归属见 [LAYOUT](LAYOUT.md#10-测试所有权)。本地门禁顺序与诊断操作只在 [贡献指南](../CONTRIBUTING.md#本地门禁) 维护。性能预算和阈值见 [BENCH](BENCH.md)，某次运行结果见 [验收记录](verification/README.md)。静态检查与真实进程证据分别判定。

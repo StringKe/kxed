@@ -1107,7 +1107,8 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 | 给应用加业务 state、数据库连接池、后台常驻 service 或自己的 HTTP 中间件 | [`PLUGIN.md`](PLUGIN.md)，Plugin 是唯一扩展点，第 1 节五分钟能跑通一个 |
 | 把房间、账号这类实体放到真实存储上，理解接管门控、fence 与容错边界 | [`RESIDENT.md`](RESIDENT.md) |
 | 搞清楚框架给了什么、边界在哪、Task 与 Event 的生命周期差别 | [`MODEL.md`](MODEL.md) 是心智模型，[`SPEC.md`](SPEC.md) 是逐条产品行为 |
-| 做管理界面、表格、详情页与面板骨架 | [`LIVECELL.md`](LIVECELL.md)，写自有字段与主题槽位看 [`LIVECELL-COMPONENT.md`](LIVECELL-COMPONENT.md) |
+| 编写 CRUD 与关联页面 | [Fly 教程](FLY-GUIDE.md) 与 [Fly 合同](FLY.md) |
+| 使用表格、字段、动作与面板组件 | [SDUI 合同](SDUI.md)，自定义字段与主题见 [扩展指南](LIVECELL-COMPONENT.md) |
 | 部署到容器、EC2 或 Kubernetes | [`deploy/`](../deploy)，以及 [`README.md`](../README.md) 的「N=1、N>1 与部署 preset」 |
 | 定容量、看性能门槛和当前证据 | [`BENCH.md`](BENCH.md) |
 

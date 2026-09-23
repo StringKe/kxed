@@ -15,13 +15,13 @@ kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
 - `deploy/`：compose、ec2、k8s、observability，同一 full-backend image。
 - `tests/`：runtime 进程验证、deploy 镜像与静态验证、repo 打包门禁。
 - `tools/xtask/`：全 Rust 自动化，入口 `cargo xtask`。
-- `docs/`：产品合同，索引见 `architecture` reference。
+- `docs/`：教程、合同、设计与验收规范，总索引和文档职责见 `docs/README.md`。
 
 ## 关键约束
 
 - Rust 固定 `1.98.0`（`rust-toolchain.toml`）。所有 cargo 命令带 `--locked`，根 `Cargo.lock` 是唯一依赖锁。
 - 完成声明必须有当前运行证据。无法执行的检查标记 `UNKNOWN`，静态阅读不能写成 `PASS`。
-- README、CONTRIBUTING、SECURITY 与 `docs/` 是产品合同，行为变化时同步更新。
+- 行为变化时同步相关合同、教程和示例。README 只承担用途与入口，设计解释机制与取舍，验收记录按 revision 独立保存；不写工作流水账，不在多处复制同一细节。
 - 仓库自动化只用 Rust `xtask`，不引入 Python 或 Ruby 脚手架。
 - 依赖选择优先成熟通用库。标准库或生态已有稳定实现的功能不自行实现；判断依据是维护状态、传递依赖规模与是否已在锁文件，不是依赖数量。
 
@@ -32,7 +32,7 @@ cargo test --locked -p xtask
 cargo xtask code-shape
 ```
 
-完整门禁见 `verification-gates` rule。AI 配置源在 `.stdai/standards/`，不编辑带 stdagent marker 的文件；改源后运行 `stdagent sync --strict`、`stdagent status`、`stdagent budget --rendered`。
+完整门禁见 `verification-gates` rule。AI 配置源在 `.stdai/standards/`，只启用 `claude-code` 和 `codex`。不编辑带 stdagent marker 的文件；改源后运行 `stdagent sync --strict`、`stdagent status`、`stdagent budget --rendered`。
 
 ## code-shape
 
@@ -85,7 +85,7 @@ page 状态在持有进程内存中；facade 注入 `InstalledLivecellMesh`，pl
 
 browser runtime 属于 `kxed-livecell`。唯一入口是 `engine/browser/index.ts`，一次 `vp pack` 只产出 `assets/runtime.js` 与 source map 两件，没有第二套 bundle，也不发布类型声明：不生成 `api.d.ts`，pack 不设 `globalName` 与 `clean`，package 保持 `private` 且没有 `files`、`types`、`exports`。接入点是页面里的 `window.$kxed`，第三方用普通脚本注册插件。Alpine 与 Morph 必须按 Morph -> Alpine core -> runtime 的顺序以仓库内 vendor IIFE 加载，不进 bundle；schema 层的编辑器依赖同样 vendor 后按字段挂载。其他 browser 依赖按成熟度和维护状态选择；在 `plugins/livecell/engine` 下用 `vp run bundle`、`vp check`、`vp test`。
 
-详见 `livecell` reference。
+运行时合同见 `docs/LIVECELL.md`，基础组件见 `docs/SDUI.md`，应用层见 `docs/FLY.md`，完整教程见 `docs/FLY-GUIDE.md`。`livecell` reference 只维护阅读入口，不复制这些合同。
 
 ## testing-contract
 
@@ -106,70 +106,28 @@ kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 任何代码或可执行配置改动前至少运行 `cargo test --locked -p xtask` 和 `cargo xtask code-shape`。
 
-## 完整门禁
+## 执行门禁
 
-```bash
-cargo xtask gate
-```
-
-一条命令按顺序跑完全部 18 步，首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时。修好之后用 `cargo xtask gate --from <step>` 从失败那一步续跑，禁止从头重跑整条；`--only <step>` 只跑一步，`--list` 打印步骤名。
-
-等价的展开顺序，与 `CONTRIBUTING.md` 一致：
-
-```bash
-cargo fmt --all -- --check
-cargo test --locked -p xtask
-cargo xtask code-shape
-CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
-CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation
-cargo test --locked -p kxed-example-plugin-stack
-cargo xtask default-process-smoke
-cargo xtask livecell-cluster-smoke
-cargo xtask task-cluster-smoke
-cargo xtask package
-cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
-deploy/compose/validate.sh
-tests/deploy/static.sh
-```
-
-`--all-features` 三条用独立的 `CARGO_TARGET_DIR`。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存，重复跑门禁只编译真正改动的部分。
-
-example check、`plugin-stack` 测试、三个 smoke 与 `package` 都用 default features，必须连续执行，中间不插入 all-features 命令。
-
-## 依赖 advisory
-
-```bash
-test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)"
-cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
-```
-
-`RUSTSEC-2026-0235` 的 ignore 仅在前命证明无 active path 时成立；进入 active path 标 `FAIL` 并整改，移出 `Cargo.lock` 时删除 ignore。
-
-`smartstring 1.0.1` 的 `RUSTSEC-2026-0249` 是 unmaintained warning，只跟踪不 ignore；其他漏洞一律 `FAIL`。
+- 完整入口是 `cargo xtask gate`，18 步顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护。
+- 首个失败处停止。修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑。`--only <step>` 运行单步，`--list` 查看步骤名。
+- all-features 的 clippy、test、doc 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、plugin-stack、三个 smoke 与 package 连续运行，不穿插 all-features 命令。
+- 同一轮工作中，昂贵的完整 clippy、test、doc 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
+- 失败诊断可运行 `CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --workspace --all-targets --all-features --no-fail-fast`。它不替代 gate；nextest 与 `cargo test --all-targets` 均不跑 doctest，需另用 `CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc` 验证 rustdoc 示例。
+- 不删除 `target/`、不运行 `cargo clean`，不修改 debug profile 来加速一轮验证；这些动作会触发全量重编。
 
 ## 额外触发
 
-部署变化跑 `deploy-verify` skill；性能或 Fabric 变化跑 `bench-gate` skill。
+部署变化使用 `deploy-verify` skill；性能或 Fabric 变化使用 `bench-gate` skill。
 
-Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库，设置 `KXED_TEST_TASK_DATABASE_URL` 后运行 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --lib --test storage_sql`。workspace 门禁默认只覆盖 SQLite。CI 的 `task-storage` job 执行这两种后端；缺少可用数据源时相应验证标 `UNKNOWN`。
+Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库。设置 `KXED_TEST_TASK_DATABASE_URL` 后运行 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --lib --test storage_sql`。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
 
-## 证据词汇
+## 依赖 advisory
 
-`PASS` 已测通过，`FAIL` 失败，`SKIP` 不适用，`UNKNOWN` 无法验证。部分失败分别报告，不混写全绿。
+`RUSTSEC-2026-0235` 的 ignore 只在 all-features、all-target 的依赖图中 `rkyv@0.7.46` 没有 active path 时成立。进入 active path 必须整改；移出 Cargo.lock 时删除 ignore。`smartstring 1.0.1` 的 `RUSTSEC-2026-0249` 是 unmaintained warning，只跟踪不 ignore。其他漏洞一律 FAIL。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
 
-## 诊断与构建耗时
+## 证据
 
-失败诊断用 `CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --workspace --all-targets --all-features --no-fail-fast` 一次拿到全部失败清单，修复后从失败步骤续跑门禁。诊断与门禁使用相同的 target 和 feature 选择，并共用 all-features 构建缓存。
-
-`cargo nextest` 用于失败诊断，不能替代完整门禁。比较覆盖时按测试清单计数，不累加测试子进程重复输出的结果。nextest 和 `cargo test --all-targets` 都不执行 doctest；验证 rustdoc 示例时单独运行 `CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc`。命令语义见 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html) 和 [Nextest](https://nexte.st/)。
-
-不要为了加速删 `target/`。`cargo clean` 与删除 target 目录换来的是几十分钟全量重编，不是加速。
-
-根 `Cargo.toml` 的 `[profile.dev]` 把工作区 debug info 降到 `line-tables-only`，`[profile.dev.package."*"]` 关掉依赖的 debug info，单个测试二进制从 126 MB 降到 114 MB。改这两项会强制一次全量重编，平时不要动。
-
-门禁里最贵的是 `--all-features` 的 clippy、test、doc 与七个 example check。**同一轮工作里它们只跑一次**：谁负责接线谁只跑 `cargo check`，完整门禁归最后一个环节独家，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑。
+PASS 表示已测通过，FAIL 表示已测失败，SKIP 表示不适用，UNKNOWN 表示缺少验证。部分失败分别报告，不混写全绿。性能与历史运行结果保存在 `docs/verification/`，预算和阈值保存在 `docs/BENCH.md`；历史结果不能证明当前 HEAD。
 
 ## commit-and-pr
 
