@@ -10,8 +10,15 @@ pub const WARMUP: u64 = 32;
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(crate = "kxed::serde")]
 pub enum Reply {
-    Ready { pid: u32, seed: String },
-    Cluster { live: usize, sessions: usize },
+    Ready {
+        pid: u32,
+        seed: String,
+        storage_poll_interval_millis: u64,
+    },
+    Cluster {
+        live: usize,
+        sessions: usize,
+    },
     Sample(resources::Sample),
     Measured(workload::Measurement),
     Stopped,
@@ -74,6 +81,8 @@ pub async fn run() -> Result<(), String> {
         send(&Reply::Ready {
             pid: std::process::id(),
             seed,
+            storage_poll_interval_millis: service.settings().storage_poll_interval.as_millis()
+                as u64,
         })?;
         serve(&service, &fabric).await
     }

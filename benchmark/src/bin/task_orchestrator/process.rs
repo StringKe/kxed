@@ -29,6 +29,10 @@ impl Node {
             .env("KXED_TASK_BENCH_N", nodes.to_string())
             .env("KXED_TASK_BENCH_GOSSIP", gossip)
             .env("KXED_TASK_BENCH_SEED", seed)
+            .env(
+                "KXED_TASK_BENCH_POLL_INTERVAL_MS",
+                super::worker::poll_interval_millis()?.to_string(),
+            )
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
@@ -49,7 +53,15 @@ impl Node {
             .await
             .map_err(|_| "worker startup exceeded 30s")??;
         match reply {
-            Reply::Ready { pid, seed } if pid == self.pid => Ok(seed),
+            Reply::Ready {
+                pid,
+                seed,
+                storage_poll_interval_millis,
+            } if pid == self.pid
+                && storage_poll_interval_millis == super::worker::poll_interval_millis()? =>
+            {
+                Ok(seed)
+            }
             _ => Err("worker did not identify its own App process".into()),
         }
     }
