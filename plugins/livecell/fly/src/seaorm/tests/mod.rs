@@ -1,5 +1,7 @@
 mod cases;
 mod models;
+mod relation_models;
+mod relations;
 
 use super::{record_key, ColumnRule, DataScope, RecordKey, SeaOrmStore};
 use crate::ResourceError;
@@ -53,9 +55,42 @@ async fn schema(db: &DatabaseConnection) {
     db.execute(&schema.create_table_from_entity(entry::Entity))
         .await
         .unwrap();
+    db.execute(&schema.create_table_from_entity(relation_models::item::Entity))
+        .await
+        .unwrap();
+    db.execute(&schema.create_table_from_entity(relation_models::part::Entity))
+        .await
+        .unwrap();
+    db.execute(&schema.create_table_from_entity(relation_models::required_item::Entity))
+        .await
+        .unwrap();
 }
 
 async fn cleanup(db: &DatabaseConnection) {
+    db.execute(
+        &Table::drop()
+            .table(relation_models::item::Entity)
+            .if_exists()
+            .to_owned(),
+    )
+    .await
+    .unwrap();
+    db.execute(
+        &Table::drop()
+            .table(relation_models::part::Entity)
+            .if_exists()
+            .to_owned(),
+    )
+    .await
+    .unwrap();
+    db.execute(
+        &Table::drop()
+            .table(relation_models::required_item::Entity)
+            .if_exists()
+            .to_owned(),
+    )
+    .await
+    .unwrap();
     db.execute(&Table::drop().table(entry::Entity).if_exists().to_owned())
         .await
         .unwrap();
@@ -74,6 +109,10 @@ async fn backend(url: &str) {
         cases::composite_keys(&working).await;
         cases::scope_revocation(&working).await;
         cases::create_scope_rollback(&working).await;
+        relations::crud_and_association(&working).await;
+        relations::composite_owner(&working).await;
+        relations::revoke_and_race(&working).await;
+        relations::parent_lock(&working).await;
     })
     .await;
     cleanup(&db).await;

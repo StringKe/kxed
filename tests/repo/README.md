@@ -23,7 +23,7 @@ cargo xtask default-process-smoke
 - [`ws-plugin-consumer`](fixtures/ws-plugin-consumer) 只依赖 `kxed-core`，验证第三方 plugin 在 kernel 之上同时注册 HTTP 路由与 WebSocket handler：`http_transform` 加 `merge_main` 挂上用 `AppCtx` 与 `AppErr` 的 HTTP handler，`WsRoutes` 注册签名为 `Fn(Ws)` 的 WebSocket handler，重复路径、`/healthz` `/readyz` `/metrics` 与 seal 之后的注册全部被拒，最后自行实现 `ConnectionSink` 把 seal 出来的 handler 挂到真实 axum server 上跑客户端往返。
 
 - [`fly-consumer`](fixtures/fly-consumer) 直接依赖 `kxed-livecell-fly`，用自定义只读 service 挂载列表与详情页面，验证 Fly archive 能独立使用 SDUI 与 runtime，页面内容、记录链接和样式均可用。
-- [`fly-seaorm-consumer`](fixtures/fly-seaorm-consumer) 直接依赖 Fly 的 `seaorm-sqlite` feature，用独立模型和数据表挂载列表与编辑页面，经 Livecell 事件调用标准 CRUD，并验证跨租户查询与归属列篡改被拒绝。
+- [`fly-seaorm-consumer`](fixtures/fly-seaorm-consumer) 直接依赖 Fly 的 `seaorm-sqlite` feature，用独立模型和数据表挂载列表与编辑页面，经 Livecell 事件调用标准 CRUD，验证跨租户查询与归属列篡改被拒绝，并执行一对多关联列表、创建、关联与解除。
 
 这些门禁验证真实 lifecycle 和 API 行为，不解析或断言 Rust 源代码文本。
 

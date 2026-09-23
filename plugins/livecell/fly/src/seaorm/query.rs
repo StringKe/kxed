@@ -5,9 +5,9 @@ use kxed_livecell_sdui::{
 };
 use sea_orm::{
     sea_query::{sea_value_to_json_value, LikeExpr},
-    ActiveModelTrait, ActiveValue, ColumnTrait, Condition, EntityTrait, IntoActiveModel, Iterable,
-    ModelTrait, Order, PaginatorTrait, PrimaryKeyToColumn, QueryFilter, QueryOrder, QuerySelect,
-    Select, TryIntoModel,
+    ActiveModelTrait, ActiveValue, ColumnTrait, Condition, ConnectionTrait, EntityTrait,
+    IntoActiveModel, Iterable, ModelTrait, Order, PaginatorTrait, PrimaryKeyToColumn, QueryFilter,
+    QueryOrder, QuerySelect, Select, TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
@@ -20,12 +20,21 @@ where
 {
     pub async fn list(&self, viewer: &Viewer, query: &TableQuery) -> StoreResult<RecordPage> {
         let scope = (self.scope)(viewer.clone()).await?;
-        let select = self.query(query)?.filter(scope.condition);
-        let total = select.clone().count(&self.db).await?;
+        self.list_scoped(&self.db, scope.condition, query).await
+    }
+
+    pub(super) async fn list_scoped<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        condition: Condition,
+        query: &TableQuery,
+    ) -> StoreResult<RecordPage> {
+        let select = self.query(query)?.filter(condition);
+        let total = select.clone().count(db).await?;
         let models = select
             .offset(query.offset())
             .limit(u64::from(query.per_page()))
-            .all(&self.db)
+            .all(db)
             .await?;
         let mut records = Vec::with_capacity(models.len());
         for model in &models {

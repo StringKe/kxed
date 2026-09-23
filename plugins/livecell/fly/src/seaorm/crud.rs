@@ -2,8 +2,9 @@ use super::{DataScope, EntityKey, RecordKey, SeaOrmStore, StoreResult};
 use crate::ResourceError;
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
-    sea_query::IntoValueTuple, ActiveModelTrait, ColumnTrait, Condition, EntityTrait,
-    IntoActiveModel, Iterable, PrimaryKeyToColumn, QueryFilter, TransactionTrait, TryIntoModel,
+    sea_query::IntoValueTuple, ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait,
+    EntityTrait, IntoActiveModel, Iterable, PrimaryKeyToColumn, QueryFilter, TransactionTrait,
+    TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{Map, Value};
@@ -11,19 +12,37 @@ use serde_json::{Map, Value};
 impl<E: EntityTrait> SeaOrmStore<E> {
     pub async fn find(&self, viewer: &Viewer, id: EntityKey<E>) -> StoreResult<E::Model> {
         let scope = (self.scope)(viewer.clone()).await?;
+        self.find_scoped(&self.db, scope.condition, id).await
+    }
+
+    pub(super) async fn find_scoped<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        condition: Condition,
+        id: EntityKey<E>,
+    ) -> StoreResult<E::Model> {
         Ok(E::find_by_id(id)
-            .filter(scope.condition)
-            .one(&self.db)
+            .filter(condition)
+            .one(db)
             .await?
             .ok_or_else(|| ResourceError::not_found("Record not found"))?)
     }
 
     pub async fn delete(&self, viewer: &Viewer, id: EntityKey<E>) -> StoreResult<()> {
         let scope = (self.scope)(viewer.clone()).await?;
+        self.delete_scoped(&self.db, scope.condition, id).await
+    }
+
+    pub(super) async fn delete_scoped<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        condition: Condition,
+        id: EntityKey<E>,
+    ) -> StoreResult<()> {
         let result = E::delete_many()
-            .filter(scope.condition)
+            .filter(condition)
             .filter(key_condition::<E>(id))
-            .exec(&self.db)
+            .exec(db)
             .await?;
         if result.rows_affected == 0 {
             return Err(ResourceError::not_found("Record not found").into());
@@ -44,36 +63,55 @@ where
         data: &Value,
     ) -> StoreResult<RecordKey<EntityKey<E>>> {
         let scope = (self.scope)(viewer.clone()).await?;
-        let mut model = self.input(data, &scope, true)?;
+        let transaction = self.db.begin().await?;
+        let id = self.insert_scoped(&transaction, &scope, data).await?;
+        transaction.commit().await?;
+        Ok(id)
+    }
+
+    pub(super) async fn insert_scoped<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        scope: &DataScope<E>,
+        data: &Value,
+    ) -> StoreResult<RecordKey<EntityKey<E>>> {
+        let mut model = self.input(data, scope, true)?;
         for (column, value) in &scope.fixed {
             model.set(*column, value.clone());
         }
-        let transaction = self.db.begin().await?;
-        let result = E::insert(model).exec(&transaction).await?;
+        let result = E::insert(model).exec(db).await?;
         let found = E::find_by_id(result.last_insert_id.clone())
-            .filter(scope.condition)
-            .one(&transaction)
+            .filter(scope.condition.clone())
+            .one(db)
             .await?;
         if found.is_none() {
-            transaction.rollback().await?;
             return Err(
                 ResourceError::denied("The new record is outside the allowed scope").into(),
             );
         }
-        transaction.commit().await?;
         Ok(RecordKey(result.last_insert_id))
     }
 
     pub async fn update(&self, viewer: &Viewer, id: EntityKey<E>, data: &Value) -> StoreResult<()> {
         let scope = (self.scope)(viewer.clone()).await?;
-        let model = self.input(data, &scope, false)?;
-        let condition = scope.condition.add(key_condition::<E>(id));
+        self.update_scoped(&self.db, &scope, id, data).await
+    }
+
+    pub(super) async fn update_scoped<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        scope: &DataScope<E>,
+        id: EntityKey<E>,
+        data: &Value,
+    ) -> StoreResult<()> {
+        let model = self.input(data, scope, false)?;
+        let condition = scope.condition.clone().add(key_condition::<E>(id));
         let result = E::update_many()
             .set(model)
             .filter(condition.clone())
-            .exec(&self.db)
+            .exec(db)
             .await?;
-        if result.rows_affected == 0 && E::find().filter(condition).one(&self.db).await?.is_none() {
+        if result.rows_affected == 0 && E::find().filter(condition).one(db).await?.is_none() {
             return Err(ResourceError::not_found("Record not found").into());
         }
         Ok(())

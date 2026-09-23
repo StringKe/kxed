@@ -941,6 +941,8 @@ kxed 的组件树不执行 SQL，表单与表格不从模型元数据推断。�
 
 Fly 的可选 `seaorm` 模块提供 `SeaOrmStore<Entity>`。调用方传入已建立的连接、列权限、异步 scope resolver 与显示投影；它实现 `records`、`list`、`find`、`create`、`update`、`delete`。`DataScope` 把可信归属条件应用于查询、总数与写入，并固定新建的归属列；`ColumnRule` 限定可写入、搜索、筛选、排序与分组的列。`RecordKey<T>` 支持 tuple 复合主键。adapter 使用 Entity 查询 API，业务校验与副作用仍在 Resource service 中执行。
 
+`SeaOrmStore::has_many` 用完整父主键与外键的显式映射构造 `HasMany`。它在同一数据库事务中提供关联记录的列表、CRUD、`associate` 与 `dissociate`；每次检查父、子 scope，查询和写入保留归属条件，客户端不能修改外键。关联到其他父记录前必须先解除原关联；解除时保留 scope 固定列，只清空可空外键。关联动作的业务权限由 service 在执行处检查。
+
 独立 crate 选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`；facade 选择 `livecell-fly-seaorm` 加对应 `seaorm-*` 驱动 feature。数据源由使用者决定，与进程数量无关。完整接口合同见 [`Fly README`](../plugins/livecell/fly/README.md)，仓库外消费者见 [`fly-seaorm-consumer`](../tests/repo/fixtures/fly-seaorm-consumer)。
 
 `Dashboard` 是 header、body、footer 三段 widget 栅格，可配基础与三档断点的列数以及 widget 排序，复用 3.2 节的 widget 与响应式栅格，不新造断点体系。

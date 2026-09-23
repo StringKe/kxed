@@ -45,6 +45,8 @@ Fly 的 `ResourceContract` 声明 `routes`、`table(state)`、`form`、`infolist
 
 Fly 可选 `seaorm` 模块提供 `SeaOrmStore`、`DataScope`、`ColumnRule` 与 `RecordKey`。连接由调用方提供，scope resolver 每次操作重算可信条件，实际更新和删除语句保留 scope。表单与显示投影显式声明，不序列化完整模型到页面。facade 使用 `livecell-fly-seaorm` 加 `seaorm-*` 驱动 feature，独立 crate 使用 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`。
 
+`SeaOrmStore::has_many` 提供一对多关联的列表、CRUD、关联与解除。完整父主键与外键显式映射，操作在同一数据库事务中检查两端 scope；外键来自服务端归属，不接受客户端覆盖。解除只清空可空外键，保留固定 tenant，业务操作权限仍由 service 检查。
+
 认证是用户名加密码加可选 TOTP。RFC 6238 的计算属于 auth plugin，不进组件树。不做邮件，因此密码重置、邮箱验证、更换邮箱与邮件 MFA 都不实现。
 
 ## browser runtime 产物

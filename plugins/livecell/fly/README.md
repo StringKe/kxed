@@ -24,7 +24,17 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 `ResourceCo
 
 Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不执行 `ActiveModelBehavior` 的 save/delete hook；业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL；转换为 `ResourceError` 时约束冲突映射为 `Conflict`，未找到记录映射为 `NotFound`，其他数据库错误写入日志并返回通用失败文案。
 
-完整独立 consumer 见 `tests/repo/fixtures/fly-seaorm-consumer`。它创建 SQLite 数据表，挂载 Fly 列表与编辑页面，经真实 Livecell 事件保存，并验证客户端无法修改 tenant。
+### 一对多关联
+
+`SeaOrmStore<Owner>::has_many::<Related, _, _, _>(keys, columns, scope_resolver, projection)` 创建 `HasMany<Owner, Related>`。`keys` 显式映射每个父主键列与对应外键列，覆盖完整复合主键，列类型必须一致；重复列、不完整映射或类型不匹配在构建时返回错误。关联复用父服务的数据库连接，子记录另行声明列权限、scope 与显示投影。
+
+`HasMany` 提供 `records`、`list`、`find`、`create`、`update`、`delete`、`associate` 与 `dissociate`。每次调用都重新解析两端的 scope，并检查父记录当前归属。查询、总数和写入同时带子记录 scope 与父外键条件。新建强制设置外键，普通更新不能更换外键。`records` 返回的 source 每次加载都重新执行这些检查。
+
+`associate` 处理可变外键：只接纳未归属记录，重复关联到同一父记录成功；已属于另一父记录时返回 `Conflict`，必须先在原归属下解除关联。`dissociate` 只清空可空外键，不删除子记录；scope 固定的 tenant 等共享列保留。外键属于子主键或归属完全由 scope 固定时，不允许关联或解除关联；外键不可空时不允许解除关联。
+
+关联操作在同一数据库事务内完成。PostgreSQL 与 MySQL 对父记录使用共享锁，阻止操作期间变更父归属，同时允许不同子记录并行操作；竞争同一子记录时由行锁和写入条件约束。SQLite 使用数据库事务隔离。数据库冲突返回错误，失败事务回滚。Resource 或关联动作的 service 仍须检查父、子记录的业务操作权限，数据 scope 不替代动作授权。
+
+完整独立 consumer 见 `tests/repo/fixtures/fly-seaorm-consumer`。它创建 SQLite 数据表，挂载 Fly 列表与编辑页面，经真实 Livecell 事件保存，并验证客户端无法修改 tenant；关联 consumer 验证关联记录列表、创建、关联与解除关联。
 
 ```bash
 cargo test --locked -p kxed-livecell-fly -p kxed-livecell-sdui
@@ -32,7 +42,7 @@ cargo check --locked -p kxed-example-livecell-foundation
 cargo test --locked -p kxed-livecell-fly --all-features
 ```
 
-共享数据库合同使用专用本地 fixture：`KXED_FLY_TEST_DATABASE_URL` 指向 `127.0.0.1` 上的 PostgreSQL 或 MySQL，数据库名为 `kxed_task_test`。测试只创建和清理 `kxed_fly_test_*` 表，包含测试失败后的清理。CI 使用独立服务容器运行两种后端。
+共享数据库合同使用专用本地 fixture：`KXED_FLY_TEST_DATABASE_URL` 指向 `127.0.0.1` 上的 PostgreSQL 或 MySQL，数据库名为 `kxed_task_test`。测试只创建和清理 `kxed_fly_test_*` 表，包含测试失败后的清理。CI 使用独立服务容器运行两种后端，覆盖 CRUD、一对多关联、并发归属竞争、复合外键和两端 scope 撤销。
 
 ```bash
 cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests::shared_database_standard_crud_queries_and_scopes -- --ignored --nocapture

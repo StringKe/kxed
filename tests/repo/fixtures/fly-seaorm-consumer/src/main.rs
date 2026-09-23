@@ -1,4 +1,5 @@
 mod model;
+mod relations;
 mod resource;
 
 use kxed_livecell_fly::sdui::{
@@ -94,6 +95,7 @@ async fn main() {
     assert!(listed.html.as_str().contains("Updated"));
     let foreign = runtime.mount("/notes", None, beta).await.unwrap();
     assert!(!foreign.html.as_str().contains("Updated"));
+    relations::verify(&db, &store, id.0).await;
     db.close().await.unwrap();
-    println!("PASS: packaged Fly SeaORM CRUD served tenant-scoped pages and rejected ownership tampering");
+    println!("PASS: packaged Fly SeaORM CRUD and relations enforced tenant and owner scopes");
 }

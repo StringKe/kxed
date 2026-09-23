@@ -1,6 +1,7 @@
 mod columns;
 mod crud;
 mod error;
+mod has_many;
 mod key;
 mod query;
 mod scope;
@@ -9,6 +10,7 @@ mod tests;
 
 pub use columns::ColumnRule;
 pub use error::{StoreError, StoreResult};
+pub use has_many::HasMany;
 pub use key::{record_key, RecordKey};
 pub use scope::DataScope;
 pub use sea_orm;
