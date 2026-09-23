@@ -298,7 +298,7 @@ workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R 门禁�
 
 ### 2026-09-23
 
-本节记录默认持久 Task、Cron 与 Map/MapReduce 的本机验收。release 构建基于 `ad9bc3f3de469aa1977309cdcb6a3092d94786d3` 加未提交实现；测量前 `git diff HEAD --binary` 的 SHA-256 为 `baa92e680a25589267bdee73bf7e9c353be227ffc9b8f0b2ab675d45641085c5`，未跟踪文件逐项摘要的汇总 SHA-256 为 `195e664719e2963e858d09ef74c762bcc82bbf96f0ef24e1b437b5a0e1bbf864`。下列 binary 摘要用于区分实现与随后补充的 Markdown 证据。
+本节记录默认持久 Task、Cron 与 Map/MapReduce 的本机验收，运行时代码与 Cargo.lock 对应 commit `a9ae5cdd4916981b3d744e535d5853948727c009`。测量时基于 `ad9bc3f3de469aa1977309cdcb6a3092d94786d3` 的工作树，`git diff HEAD --binary` 的 SHA-256 为 `baa92e680a25589267bdee73bf7e9c353be227ffc9b8f0b2ab675d45641085c5`，未跟踪文件逐项摘要的汇总 SHA-256 为 `195e664719e2963e858d09ef74c762bcc82bbf96f0ef24e1b437b5a0e1bbf864`。下列 binary 摘要用于区分运行时代码、门禁配置与 Markdown 证据。
 
 环境为 macOS 27.0 build 26A428、Apple M5 Max、arm64、18 个逻辑 CPU、128GiB 内存，`rustc 1.98.0 (88d9e12ae 2026-08-18)`、`cargo 1.98.0 (797e8a9bc 2026-08-05)`。数据库运行于 Docker 29.4.0 的 OrbStack VM，aarch64、18 CPU、37838925824 bytes 内存，kernel `7.0.14-orbstack-00380-ga7e0a2dc9535`。数据库容器未另设 CPU 或内存限额。宿主未隔离其他交互式应用，测量结束时 load average 为 6.09/6.00/5.10；这些数据不代表独占机器或生产容量。
 

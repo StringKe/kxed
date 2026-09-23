@@ -57,6 +57,67 @@ jobs:
           export PATH="$HOME/.vite-plus/bin:$PATH"
           cd plugins/livecell/engine && vp check && vp test && vp run bundle && git diff --exit-code assets/
 
+  task-storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres@sha256:6c538e7206ea40ff740ef27883529390a690b6ead6ba96b44c67a9f7c638e8fd
+        env:
+          POSTGRES_USER: kxed_task
+          POSTGRES_PASSWORD: kxed_task
+          POSTGRES_DB: kxed_task_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U kxed_task -d kxed_task_test"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+      mysql:
+        image: mysql@sha256:b3b90af2a6552ae30c266fdb7d5dd55f3afb72404bb78d37fe8a23eb857fd3fb
+        env:
+          MYSQL_ROOT_PASSWORD: kxed_root_test
+          MYSQL_USER: kxed_task
+          MYSQL_PASSWORD: kxed_task
+          MYSQL_DATABASE: kxed_task_test
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install 1.98.0 --profile minimal
+          rustup default 1.98.0
+      - name: Build Task storage contracts
+        id: build
+        run: cargo test --locked -p kxed-task --all-features --lib --test storage_sql --no-run
+      - name: Verify PostgreSQL persistence and process recovery
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          KXED_TEST_TASK_DATABASE_URL: postgres://kxed_task:kxed_task@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/kxed_task_test
+        run: |
+          set -o pipefail
+          mkdir -p task-storage-results
+          cargo test --locked -p kxed-task --all-features --lib --test storage_sql 2>&1 | tee task-storage-results/postgres.txt
+      - name: Verify MySQL persistence and process recovery
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          KXED_TEST_TASK_DATABASE_URL: mysql://kxed_task:kxed_task@127.0.0.1:${{ job.services.mysql.ports['3306'] }}/kxed_task_test
+        run: |
+          set -o pipefail
+          mkdir -p task-storage-results
+          cargo test --locked -p kxed-task --all-features --lib --test storage_sql 2>&1 | tee task-storage-results/mysql.txt
+      - name: Upload storage contract results
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
+        with:
+          name: kxed-task-storage-${{ github.run_id }}
+          path: task-storage-results
+          if-no-files-found: error
+          retention-days: 30
+
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 30
