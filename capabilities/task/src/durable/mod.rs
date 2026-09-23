@@ -279,7 +279,7 @@ async fn dispatch(
                                 }
                                 for record in records {
                                     let id = record.admission.id;
-                                    let task = job::run(shared.clone(), registry.clone(), store.clone(), record, started, memory.pop());
+                                    let task = job::run(shared.clone(), registry.clone(), store.clone(), signals.clone(), record, started, memory.pop());
                                     pending.push(Box::pin(async move { Completed::Settled { id, graph, result: task.await } }));
                                     active[lane] += 1;
                                 }

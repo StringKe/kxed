@@ -26,6 +26,7 @@ struct Emission {
 pub(crate) struct GraphExecution {
     shared: Arc<RuntimeShared>,
     lease: Arc<ExecutionLease>,
+    signals: Arc<super::signals::Signals>,
     envelope: Envelope,
     target: CronTarget,
     child: ChildSpec,
@@ -41,6 +42,7 @@ pub(super) async fn run(
     target: CronTarget,
     envelope: Envelope,
     lease: Arc<ExecutionLease>,
+    signals: Arc<super::signals::Signals>,
     memory: crate::capacity::ByteLease,
 ) -> Result<(), TaskStoreError> {
     let child = target
@@ -50,6 +52,7 @@ pub(super) async fn run(
     let root = Arc::new(GraphExecution {
         shared,
         lease,
+        signals,
         envelope,
         target,
         child,

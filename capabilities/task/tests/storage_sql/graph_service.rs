@@ -12,6 +12,7 @@ mod capacity;
 mod linked;
 pub(super) mod support;
 mod triggers;
+mod wake;
 
 fn options() -> TaskOptions {
     TaskOptions::new(512).unwrap()

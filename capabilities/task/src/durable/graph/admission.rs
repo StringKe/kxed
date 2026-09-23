@@ -78,6 +78,8 @@ impl GraphExecution {
             GraphAppendOutcome::Inserted | GraphAppendOutcome::Existing => {
                 emission.emitted += 1;
                 emission.keys.insert(key);
+                // 本机空闲领取者已进入轮询等待时，子任务接纳必须主动唤醒。
+                self.signals.admitted.notify_one();
                 Ok(())
             }
             GraphAppendOutcome::Fenced => {

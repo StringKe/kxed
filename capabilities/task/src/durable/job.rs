@@ -30,6 +30,7 @@ pub(super) fn run(
     shared: Arc<RuntimeShared>,
     registry: Arc<Registry>,
     store: Arc<dyn TaskStore>,
+    signals: Arc<super::signals::Signals>,
     record: StoredTask,
     claimed_at: Instant,
     memory: Option<crate::capacity::ByteLease>,
@@ -70,6 +71,7 @@ pub(super) fn run(
                 target,
                 envelope,
                 lease,
+                signals,
                 memory.ok_or(TaskStoreError::CorruptRecord)?,
             )
             .await;
