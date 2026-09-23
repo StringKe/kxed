@@ -49,7 +49,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Task 执行 deadline | 绝对 deadline 与 execution timeout 互斥；execution timeout 与单 attempt timeout 上限各 24h | `capabilities/task/src/options/mod.rs` |
 | Task 内存 result ownership | 默认 4096 items、encoded result 精确合计 128MiB、TTL 默认 5m 且最大 24h；接纳先预留 result item 与声明的最大 result bytes，发布终态后缩减为实际 bytes | `tasks.results.*` |
 | Task 内存 Cron schedule 和 occurrence | active schedule 1024、accepted occurrence 1024、每 schedule Seen 8、单轮 scan/catch-up/transfer 各 32 | `tasks.cron.*` 与 public type maximum |
-| Task 远端执行 payload | 输入至少 1 byte，上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`；结果至少 64 bytes，上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD` | `capabilities/task/src/adapter.rs`、`capabilities/task/src/registry/mod.rs` |
+| Task 远端执行 payload | 输入至少 1 byte，上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`；结果至少 64 bytes，上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD` | `capabilities/task/src/host/routing.rs`、`capabilities/task/src/registry/mod.rs` |
 | Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence.rs` |
 | Topic membership | 每连接 256、每进程 65536、key bytes 16MiB | `crates/kxed/src/topic/mod.rs` |
 | Plugin managed task | 每 plugin 同时最多 1024 项，name 最多 256 bytes | `crates/core/src/plugin/task_group/mod.rs` |
@@ -57,7 +57,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Resident 差分 sweep | 每轮 256 个 slot，整轮 O(n)；轮内快照最多 `residents.capacity.instances` 个 key | `capabilities/resident/src/table/mod.rs`、`capabilities/resident/src/placement/watch/mod.rs` |
 | Resident 接管握手并发 | 单个 key 同时探测的前任数 `residents.placement.claim_concurrency`，默认 4、上限 64 | `capabilities/resident/src/placement/claim/mod.rs` |
 | Resident 调用重试 | `residents.call_retry.attempts` 默认 3、上限 16；退避 `initial_backoff` 默认 50ms、`max_backoff` 默认 400ms | `capabilities/resident/src/settings/mod.rs` |
-| Task 放置亲和 key | namespace 与 key 各最多 256 bytes，key 必须非空且是合法 UTF-8 | `capabilities/task/src/affinity.rs` |
+| Task 放置亲和 key | namespace 与 key 各最多 256 bytes，key 必须非空且是合法 UTF-8 | `capabilities/task/src/identity/affinity.rs` |
 | Process blocking pool | 1..=32 worker，global queue 1024 项，满载同步拒绝 | `crates/core/src/plugin/task_group/blocking.rs` |
 | Security request | body 最多 1GiB；可信转发 header 合计最多 2048 bytes；rate key bucket 最多 65536 | `plugins/security/src/config.rs`、`plugins/security/src/rate.rs` |
 | Session | record 最多 1MiB；memory store 最多 1000000 条；两者组合逻辑 payload 最多 256MiB | `plugins/session/src/config.rs` |

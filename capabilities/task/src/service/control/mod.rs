@@ -1,3 +1,7 @@
+mod remote;
+pub(super) mod stored;
+mod wire;
+
 use super::ServiceInner;
 use crate::entry::{Entry, ResultSnapshot, StoredOutcome, StoredResult};
 use crate::handle::TaskControl;

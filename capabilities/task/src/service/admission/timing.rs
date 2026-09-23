@@ -4,7 +4,7 @@ use crate::{
 use std::time::{Duration, SystemTime};
 use tokio::time::Instant;
 
-pub(super) struct Timing {
+pub(in crate::service) struct Timing {
     pub trigger: InstanceTrigger,
     pub due: Instant,
     pub system_due: SystemTime,

@@ -1,6 +1,6 @@
-use super::TaskService;
 use crate::metrics::SeenTransferOutcome;
 use crate::runtime::{deliver_handoff, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT};
+use crate::service::TaskService;
 use crate::TaskSubmitError;
 use bytes::Bytes;
 use tokio::time::Instant;
@@ -9,7 +9,7 @@ impl TaskService {
     /// 退出路径上把本机仍然拥有的 schedule 的 seen window 交给接任者。必须在
     /// `close_external` 之前跑，否则 record 不再 active，一次交接都发不出去。
     /// 归属以 `exit_handoff_intents` 里的「最后一次确定判定」为准。
-    pub(super) async fn handoff_owned_schedules(&self, deadline: Instant) {
+    pub(in crate::service) async fn handoff_owned_schedules(&self, deadline: Instant) {
         let shared = &self.inner.runtime;
         let intents = shared
             .cron

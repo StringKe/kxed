@@ -1,7 +1,8 @@
-use super::{control::decode_typed, ServiceInner};
+use super::decode_typed;
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::handle::{TaskControl, TaskResult};
 use crate::metrics::ResultReadOutcome;
+use crate::service::ServiceInner;
 use crate::storage::{TaskSnapshot, TaskStore, TaskStoreError};
 use crate::{
     CancelOutcome, ResultReadError, TaskControlError, TaskFuture, TaskId, TaskLookupError,
@@ -11,7 +12,7 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
 
-pub(super) struct StoredControl<T: TaskSpec> {
+pub(in crate::service) struct StoredControl<T: TaskSpec> {
     pub owner: Arc<ServiceInner>,
     pub id: TaskId,
     pub marker: PhantomData<T>,
@@ -155,7 +156,7 @@ fn cancel_outcome(status: TaskStatus) -> CancelOutcome {
     }
 }
 
-pub(super) async fn inspect<T: TaskSpec>(
+pub(in crate::service) async fn inspect<T: TaskSpec>(
     store: &dyn TaskStore,
     id: TaskId,
     timeout: Duration,

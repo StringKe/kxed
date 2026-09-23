@@ -1,4 +1,4 @@
-use crate::kind::RESERVED_TASK_KIND_MAX;
+use crate::identity::RESERVED_TASK_KIND_MAX;
 use crate::{TaskMode, TaskRegistrationError, TaskService};
 use std::collections::HashMap;
 use std::sync::LazyLock;

@@ -1,4 +1,3 @@
-use super::TaskService;
 use crate::cron::identity::derive_schedule_id_parts;
 use crate::cron::protocol::CronInsert;
 use crate::cron::CronScheduleId;
@@ -7,6 +6,7 @@ use crate::runtime::{
     announce_new_schedule, initial_occurrence, CronAdmitReply, CronAdmitRequest, CronRecord,
     NewCronRecord,
 };
+use crate::service::TaskService;
 use crate::{
     CronSchedule, CronScheduleError, TaskOptions, TaskSubmitError, TriggerError,
     MAX_REMOTE_ENCODED_BYTES,
@@ -18,7 +18,7 @@ use tokio::time::Instant;
 
 /// 本地落地一条 cron 模板需要的全部事实。业务入口从 `T` 推导它，
 /// wire 入口从 `CronAdmitRequest` 加本地注册表推导它，之后共用同一条插入路径。
-pub(super) struct CronTemplateInput {
+pub(in crate::service) struct CronTemplateInput {
     pub kind: u16,
     pub identity: &'static str,
     pub version: u32,
@@ -38,7 +38,7 @@ const MAX_PUBLISH_ROUNDS: usize = 3;
 impl TaskService {
     /// 落地一条 cron 模板。代次比较与插入在 `CronRuntime::insert` 的同一个锁
     /// 区间内完成，调用方据返回的三种结局决定回什么应答。
-    pub(super) async fn insert_cron_template(
+    pub(in crate::service) async fn insert_cron_template(
         &self,
         input: CronTemplateInput,
     ) -> Result<CronInsert, CronScheduleError> {
@@ -112,7 +112,7 @@ impl TaskService {
     /// 新建成功后立刻扇出一次模板。集群可能已在更高代次上持有同一份内容（采纳
     /// 它），也可能取消过这个代次（跳到取消之后重发）；本机没有调度资格且无人
     /// 接纳时这条 schedule 不可能有 owner，必须 fail-closed。
-    pub(super) async fn publish_new_schedule(
+    pub(in crate::service) async fn publish_new_schedule(
         &self,
         record: &Arc<CronRecord>,
         fresh: bool,

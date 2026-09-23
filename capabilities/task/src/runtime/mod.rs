@@ -21,18 +21,14 @@ mod admission;
 mod cleanup;
 mod cron;
 mod deadline;
-mod dispatch;
 mod engine;
 mod execution;
 mod graph;
-mod graph_worker;
 mod janitor;
 mod metrics;
 mod queues;
-mod remote_tasks;
 mod scheduler;
 mod shared_pools;
-mod worker;
 pub(crate) use admission::{admit_encoded_root, EncodedRoot};
 pub(crate) use cron::{
     admit_occurrence, announce_new_schedule, announce_owned_templates, deliver_handoff,
@@ -40,9 +36,9 @@ pub(crate) use cron::{
     CronRecord, NewCronRecord, SeenHandoffReply, SeenHandoffRequest, SEEN_LIMIT,
 };
 pub(crate) use deadline::{deadline_after, run_before_deadline};
+use execution::RemoteTasks;
 use janitor::Janitor;
 use queues::{ReadyQueue, RetryQueue, ScheduledQueue};
-use remote_tasks::RemoteTasks;
 pub(crate) use scheduler::run_scheduler;
 
 /// 远端执行在接收侧持有的三份额度：与本机 admission 同源，随 handler 的

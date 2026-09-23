@@ -1,9 +1,9 @@
 use super::cron::background::CronBackground;
 use super::cron::fence::FenceTimer;
-use super::graph_worker::{
+use super::execution::graph::{
     finish_graph_worker, run_child, run_mapper, run_reducer, GraphWorkerDone,
 };
-use super::worker::{finish_worker, run_worker, WorkerDone};
+use super::execution::worker::{finish_worker, run_worker, WorkerDone};
 use super::{admit_occurrence, send_handoff, CronAdmissionDone, RuntimeShared};
 use crate::capacity::{CapacityLease, CapacityPool};
 use crate::entry::{Entry, StoredOutcome, WorkItem};

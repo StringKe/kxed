@@ -21,7 +21,7 @@ kxed-core + kxed-fabric + kxed-macros <- kxed-event / kxed-resident
 kxed-core + kxed-fabric <- kxed-presence
 ```
 
-`kxed-task` 不依赖 `kxed-fabric`。Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入，给 `capabilities/task/Cargo.toml` 添加 `kxed-fabric` 是被禁止的。
+`kxed-task` 不依赖 `kxed-fabric`。Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/host/routing.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入，给 `capabilities/task/Cargo.toml` 添加 `kxed-fabric` 是被禁止的。
 
 capability crate 一律不反向依赖 facade `kxed`。应用可以绕过 facade 直接依赖单个 package，自行组合或替换。
 

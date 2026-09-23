@@ -1,5 +1,5 @@
-use super::TaskService;
 use crate::entry::{Entry, ResultSnapshot};
+use crate::service::TaskService;
 use crate::{
     CancelOutcome, TaskControlOp, TaskId, TaskSpec, TaskStatus, TaskSubmitError,
     MAX_REMOTE_ENCODED_BYTES,

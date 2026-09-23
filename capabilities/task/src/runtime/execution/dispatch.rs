@@ -1,7 +1,7 @@
-use super::Execution;
-use crate::adapter::{RemoteExecuteError, RemoteExecuteReply, RemoteExecuteRequest};
 use crate::metrics::{RemoteExecuteOutcome, TaskMetrics};
 use crate::registry::ErasedRunner;
+use crate::runtime::Execution;
+use crate::{RemoteExecuteError, RemoteExecuteReply, RemoteExecuteRequest};
 use crate::{TaskAffinity, TaskContext, TaskRoute, TaskRouteAdapter};
 use bytes::Bytes;
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use tokio::time::Instant;
 
 /// 一次 attempt 的执行结局。远端瞬时不可用不出现在这里：`run` 已经在同一
 /// attempt 内回落本机执行，因此调用方只需要区分「有结果」「panic」「结果未知」。
-pub(super) enum Dispatched {
+pub(in crate::runtime) enum Dispatched {
     Execution(Execution),
     Panic,
     /// 请求已经交给传输层但结果未知：按 attempt 超时收尾，交给 `RetryPolicy`，
@@ -22,7 +22,7 @@ pub(super) enum Dispatched {
 
 /// 优先用单次 attempt 的超时预算，其次用整体 execution 剩余时间，
 /// 都没有声明时才回落到 settings 的 remote_execute_deadline 默认值。
-pub(super) fn remote_deadline(
+pub(in crate::runtime) fn remote_deadline(
     now: Instant,
     deadline: Option<Instant>,
     attempt_timeout: Option<Duration>,
@@ -33,7 +33,7 @@ pub(super) fn remote_deadline(
         .unwrap_or(default)
 }
 
-pub(super) struct Dispatch {
+pub(in crate::runtime) struct Dispatch {
     pub adapter: Arc<dyn TaskRouteAdapter>,
     pub kind: u16,
     pub runner: Arc<dyn ErasedRunner>,
@@ -46,7 +46,7 @@ pub(super) struct Dispatch {
     pub lease: Option<crate::storage::TaskLease>,
 }
 
-pub(super) async fn run(dispatch: Dispatch) -> Dispatched {
+pub(in crate::runtime) async fn run(dispatch: Dispatch) -> Dispatched {
     let route = if dispatch.lease.is_some() && dispatch.affinity.is_none() {
         // SQL 领取已经完成跨实例分配，普通任务不再转发并占用第二份执行额度。
         TaskRoute::Local

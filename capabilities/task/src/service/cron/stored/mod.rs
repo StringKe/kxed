@@ -1,7 +1,7 @@
-use super::TaskService;
 use crate::durable::cron::template::Template;
 use crate::durable::DurableRuntime;
 use crate::runtime::{deadline_after, InflightGuard};
+use crate::service::TaskService;
 use crate::storage::{CronAdmission, StoredCronSchedule, StoredTaskType, TaskStoreError};
 use crate::{
     CronHandle, CronLookupError, CronSchedule, CronScheduleError, CronScheduleId, TaskOptions,
@@ -14,7 +14,7 @@ use std::sync::Arc;
 mod control;
 
 impl TaskService {
-    pub(super) async fn schedule_stored<T: TaskSpec>(
+    pub(in crate::service) async fn schedule_stored<T: TaskSpec>(
         &self,
         durable: &DurableRuntime,
         payload: Bytes,
@@ -103,7 +103,7 @@ impl TaskService {
         Ok(self.stored_cron_handle(record))
     }
 
-    pub(super) async fn lookup_stored_cron<T: TaskSpec>(
+    pub(in crate::service) async fn lookup_stored_cron<T: TaskSpec>(
         &self,
         durable: &DurableRuntime,
         id: CronScheduleId,

@@ -1,7 +1,7 @@
 use super::dispatch::{Dispatch, Dispatched};
-use super::{Execution, RuntimeShared};
 use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::metrics::{AttemptOutcome, PanicStage};
+use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
 
-pub(super) struct WorkerDone {
+pub(in crate::runtime) struct WorkerDone {
     entry: Arc<Entry>,
     work: WorkItem,
     result: WorkerResult,
@@ -25,7 +25,7 @@ enum WorkerResult {
     NoExecutor,
 }
 
-pub(super) fn run_worker(
+pub(in crate::runtime) fn run_worker(
     entry: Arc<Entry>,
     mut work: WorkItem,
     adapter: Arc<dyn TaskRouteAdapter>,
@@ -99,7 +99,7 @@ pub(super) fn run_worker(
                     Err(_) => WorkerResult::Panic,
                 },
                 Some((deadline, kind)) => {
-                    match super::run_before_deadline(Some(deadline), boundary).await {
+                    match run_before_deadline(Some(deadline), boundary).await {
                         Err(_) => kind,
                         Ok(Err(_)) => WorkerResult::Panic,
                         Ok(Ok(result)) => result,
@@ -181,7 +181,7 @@ fn effective_timeout(
     }
 }
 
-pub(super) fn finish_worker(shared: &RuntimeShared, done: WorkerDone) {
+pub(in crate::runtime) fn finish_worker(shared: &RuntimeShared, done: WorkerDone) {
     shared.stop_running(done.entry.id);
     if done.entry.cancellation.is_cancelled() {
         shared.finish(done.entry, TaskStatus::Cancelled, StoredOutcome::Cancelled);

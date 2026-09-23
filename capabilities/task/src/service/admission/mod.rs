@@ -1,3 +1,5 @@
+pub(super) mod timing;
+
 use super::TaskService;
 use crate::codec::encode_bounded;
 use crate::runtime::{admit_encoded_root, EncodedRoot};
@@ -7,7 +9,7 @@ use std::panic::AssertUnwindSafe;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
-use super::timing::Timing;
+use timing::Timing;
 
 impl TaskService {
     pub async fn submit<T: TaskSpec>(

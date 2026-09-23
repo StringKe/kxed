@@ -1,10 +1,10 @@
 use super::TaskService;
-use crate::adapter::{RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection};
 use crate::context::Cancellation;
 use crate::durable::remote::RemoteLease;
 use crate::registry::ErasedRunner;
 use crate::runtime::{Execution, RemoteAdmission, RuntimeShared};
 use crate::{CancellationToken, TaskContext, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
+use crate::{RemoteExecuteReply, RemoteExecuteRequest, RemoteRejection};
 use bytes::Bytes;
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;

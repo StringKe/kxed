@@ -29,7 +29,7 @@
 
 经 facade 时 `kind` 可以省略，由 identity 派生。两个宏的 identity 取法不同，后果也不同：
 
-- `#[task]` 的 identity 是 `module_path!()` 与类型名拼接（`capabilities/task/src/kind.rs:9-12`）。把任务类型在 module 之间搬家会改变它的 wire kind，滚动升级期新旧进程对不上。要跨重构保持稳定就显式写 `kind = N`。
+- `#[task]` 的 identity 是 `module_path!()` 与类型名拼接，kind 派生实现在 `capabilities/task/src/identity/kind.rs`。移动源码文件时应保留任务类型的 Rust module path。移动类型所属 module 会改变 identity，派生的 kind 也随之变化；显式 `kind = N` 只能固定 kind，不能保持持久记录和跨进程信封的 identity 兼容。
 - `#[resident]` 的 identity 只是 `NAMESPACE`，与类型所在 module 无关。搬家不影响归属。
 
 直接依赖 capability crate 而不经 facade 时，两者都必须自己选一个值并保证进程内唯一。

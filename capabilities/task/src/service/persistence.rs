@@ -1,5 +1,5 @@
-use super::stored_control::{inspect, StoredControl};
-use super::timing::Timing;
+use super::admission::timing::Timing;
+use super::control::stored::{inspect, StoredControl};
 use super::{TaskService, TaskServiceError};
 use crate::durable::envelope::{unix_millis, Envelope};
 use crate::durable::DurableRuntime;

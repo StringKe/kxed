@@ -1,7 +1,7 @@
-use super::RuntimeShared;
 use crate::entry::StoredOutcome;
 use crate::graph::{ChildWork, GraphRoot, MapperExecution, MapperJob, ReducerJob};
 use crate::metrics::PanicStage;
+use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
 use crate::{TaskFuture, TaskMode, TaskStatus};
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
@@ -10,19 +10,15 @@ use tokio::time::Instant;
 
 mod child;
 use child::finish_child;
-pub(super) use child::run_child;
+pub(in crate::runtime) use child::run_child;
 
-pub(super) enum GraphWorkerDone {
+pub(in crate::runtime) enum GraphWorkerDone {
     Mapper(Arc<GraphRoot>, StageResult<MapperExecution>),
-    Child(
-        Arc<GraphRoot>,
-        Box<ChildWork>,
-        StageResult<super::Execution>,
-    ),
-    Reducer(Arc<GraphRoot>, StageResult<super::Execution>),
+    Child(Arc<GraphRoot>, Box<ChildWork>, StageResult<Execution>),
+    Reducer(Arc<GraphRoot>, StageResult<Execution>),
 }
 
-pub(super) enum StageResult<T> {
+pub(in crate::runtime) enum StageResult<T> {
     Value(T),
     Cancelled,
     Deadline,
@@ -32,7 +28,7 @@ pub(super) enum StageResult<T> {
     NoExecutor,
 }
 
-pub(super) fn run_mapper(job: MapperJob) -> TaskFuture<'static, GraphWorkerDone> {
+pub(in crate::runtime) fn run_mapper(job: MapperJob) -> TaskFuture<'static, GraphWorkerDone> {
     Box::pin(async move {
         let root = job.root;
         let context = root.task_context(root.mode, 0);
@@ -47,7 +43,7 @@ pub(super) fn run_mapper(job: MapperJob) -> TaskFuture<'static, GraphWorkerDone>
     })
 }
 
-pub(super) fn run_reducer(job: ReducerJob) -> TaskFuture<'static, GraphWorkerDone> {
+pub(in crate::runtime) fn run_reducer(job: ReducerJob) -> TaskFuture<'static, GraphWorkerDone> {
     Box::pin(async move {
         let root = job.root;
         let context = root.task_context(TaskMode::MapReduce, 0);
@@ -80,7 +76,7 @@ async fn run_stage<T>(
         _ = root.entry.cancellation.cancelled() => StageResult::Cancelled,
         result = async {
             match timer {
-                Some((deadline, attempt)) => match super::run_before_deadline(Some(deadline), boundary).await {
+                Some((deadline, attempt)) => match run_before_deadline(Some(deadline), boundary).await {
                     Err(_) if attempt => StageResult::AttemptTimeout,
                     Err(_) => StageResult::Deadline,
                     Ok(Ok(value)) => StageResult::Value(value),
@@ -95,7 +91,7 @@ async fn run_stage<T>(
     }
 }
 
-pub(super) fn finish_graph_worker(shared: &RuntimeShared, done: GraphWorkerDone) {
+pub(in crate::runtime) fn finish_graph_worker(shared: &RuntimeShared, done: GraphWorkerDone) {
     match done {
         GraphWorkerDone::Mapper(root, result) => finish_mapper(shared, root, result),
         GraphWorkerDone::Child(root, work, result) => finish_child(shared, root, work, result),
@@ -160,11 +156,7 @@ fn finish_mapper(
     shared.settle_graphs(Instant::now());
 }
 
-fn finish_reducer(
-    shared: &RuntimeShared,
-    root: Arc<GraphRoot>,
-    result: StageResult<super::Execution>,
-) {
+fn finish_reducer(shared: &RuntimeShared, root: Arc<GraphRoot>, result: StageResult<Execution>) {
     if matches!(result, StageResult::Panic) {
         shared.metrics.record_panic(
             PanicStage::Reduce,

@@ -2,7 +2,7 @@ use super::{run_stage, GraphWorkerDone, StageResult};
 use crate::entry::StoredOutcome;
 use crate::graph::{store_child_result, ChildFailureClass, ChildResultInput, ChildWork, GraphRoot};
 use crate::metrics::{AttemptOutcome, PanicStage};
-use crate::runtime::dispatch::{Dispatch, Dispatched};
+use crate::runtime::execution::dispatch::{Dispatch, Dispatched};
 use crate::runtime::{Execution, RuntimeShared};
 use crate::{RetryableFailure, TaskContext, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
 use std::sync::atomic::Ordering;
@@ -33,14 +33,14 @@ pub(in crate::runtime) fn run_child(
         let payload = work.payload.clone();
         let affinity = root.affinity.clone();
         let result_limit = work.result_limit;
-        let remote_deadline = crate::runtime::dispatch::remote_deadline(
+        let remote_deadline = crate::runtime::execution::dispatch::remote_deadline(
             Instant::now(),
             root.deadline,
             root.retry.attempt_timeout(),
             default_remote_deadline,
         );
         let future = Box::pin(async move {
-            crate::runtime::dispatch::run(Dispatch {
+            crate::runtime::execution::dispatch::run(Dispatch {
                 adapter,
                 kind,
                 runner,

@@ -44,7 +44,7 @@ official plugins <- optional kxed facade features
 
 - `kxed-core` 拥有 handler context `AppCtx`、HTTP 错误域 `AppErr` 与 `Ws` / `WsFrame` / `WsRoutes` / `ConnectionSink` 组成的 WebSocket 合同，不依赖 facade、transport 实现、Fabric 或 integration plugin；
 - `kxed-fabric` 不依赖 `kxed-task`、Event、Presence、Resident 或 facade；
-- `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter/`、`crates/kxed/src/assembly/cron_placement/`）；
+- `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/host/routing.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter/`、`crates/kxed/src/assembly/cron_placement/`）；
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
 - official plugin 依赖 `kxed-core` 和对应成熟生态库，不反向依赖 `kxed`；
 - `kxed-livecell` 是不依赖 `kxed-core` 的 SDUI 组件 runtime，`kxed-livecell-sdui` 在其上提供 schema 层；runtime 层不认识任何字段或布局类型，两者都不反向依赖 facade 或 Fabric；
@@ -205,27 +205,27 @@ capabilities/task/src/
   durable/                 持久执行领取、租约保护、重试检查点、Cron 补跑与结果确认
   entry/                   task entry lifecycle、outcome 与 result 记账
   graph/                   child graph admission、types 与 result
+  host/                    宿主注入的执行路由、跨进程控制与 Cron 放置 SPI
+  identity/                TaskId、ChildKey、TaskAffinity 与 kind 派生
   idempotency/             idempotency fingerprint 与 reservation
   metrics/                 kxed_task_* families 与渲染
   options/                 TaskOptions、RetryPolicy、IdempotencyKey 与 cron identity
   registry/                registration error 与 child graph registry
-  runtime/                 engine、worker、queues、dispatch、cron owner 与 graph worker
-  service/                 TaskService admission、control、Cron 内存及存储入口、remote execute
+  runtime/                 engine、queues、deadline、cron owner 与 graph 记账
+    execution/             Normal 与 MapReduce worker、远端 dispatch、执行额度与在途任务
+  service/                 TaskService 生命周期、持久化入口与 remote execute
+    admission/             一次性任务接纳与时间校验
+    control/               本机、远端、持久任务的状态、结果与取消
+    cron/                  Cron 模板接纳、交接、取消与持久存储入口
   storage/                 Task 租约与 Cron 原子触发协议、可选 SeaORM SQL adapter
-  adapter.rs               local/remote TaskRoute adapter
-  affinity.rs              TaskAffinity 放置亲和 key 与跨进程信封开销常量
   capacity.rs              admission 容量上限
   codec.rs                 payload encode/decode
   context.rs               TaskContext、Map/ReduceContext 与 CancellationToken
   contract.rs              NormalTask、MapTask、MapReduceTask 与 TaskSpec
   error.rs                 public error taxonomy
   handle.rs                TaskHandle 与 TaskResult
-  id.rs                    TaskId
-  key.rs                   ChildKey 稳定去重 key
-  kind.rs                  task kind 识别
   mode.rs                  TaskMode
   outcome.rs               TaskOutcome、CancelOutcome 与 MapReport
-  placement.rs             CronPlacement SPI 与 handoff
   result_store.rs          terminal result 存取
   settings.rs              TaskSettings
   status.rs                TaskStatus

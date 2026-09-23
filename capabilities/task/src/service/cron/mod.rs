@@ -1,4 +1,7 @@
-use super::cron_admit::CronTemplateInput;
+mod admit;
+mod handoff;
+mod stored;
+
 use super::{ServiceInner, TaskService};
 use crate::codec::encode_bounded;
 use crate::cron::protocol::{CronCancelStart, CronInsert};
@@ -10,6 +13,7 @@ use crate::{
     CronOccurrenceCursor, CronReadError, CronSchedule, CronScheduleError, CronScheduleId,
     TaskOptions, TaskSpec, TaskSubmitError, MAX_CRON_OCCURRENCE_PAGE,
 };
+use admit::CronTemplateInput;
 use std::any::TypeId;
 use std::marker::PhantomData;
 use std::panic::AssertUnwindSafe;

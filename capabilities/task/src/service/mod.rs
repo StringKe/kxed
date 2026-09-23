@@ -15,17 +15,10 @@ use tokio::task::JoinHandle;
 
 mod admission;
 mod control;
-mod control_wire;
 mod cron;
-mod cron_admit;
-mod cron_handoff;
 mod lifecycle;
 mod persistence;
 mod remote;
-mod remote_control;
-mod stored_control;
-mod stored_cron;
-mod timing;
 use control::LocalControl;
 pub(crate) use persistence::check_health as check_storage_health;
 

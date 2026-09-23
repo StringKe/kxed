@@ -1,10 +1,10 @@
-use super::control::decode_typed;
-use super::control_wire::{
+use super::decode_typed;
+use super::wire::{
     encode_request, TaskCancelReply, TaskControlMismatch, TaskResultReply, TaskStatusReply,
 };
-use super::{ServiceInner, TaskService};
 use crate::handle::{TaskControl, TaskResult};
 use crate::metrics::ResultReadOutcome;
+use crate::service::{ServiceInner, TaskService};
 use crate::{
     CancelOutcome, ResultReadError, TaskControlError, TaskControlOp, TaskControlUnreachable,
     TaskFuture, TaskHandle, TaskId, TaskLookupError, TaskOutcome, TaskOwnerTag, TaskSpec,
@@ -20,7 +20,7 @@ type SettledOutcome<T> = Arc<TaskOutcome<<T as TaskSpec>::Output, <T as TaskSpec
 /// 非 coordinator 进程持有的 handle 实现：三个操作都只打解析出来的那一个
 /// owner。status 与 result 是纯读，cancel 幂等，因此通信失败一律报
 /// `OwnerUnavailable`，既不推断结果也不换一个进程重放。
-pub(super) struct RemoteControl<T: TaskSpec> {
+pub(in crate::service) struct RemoteControl<T: TaskSpec> {
     pub local: Arc<ServiceInner>,
     pub target: TaskOwnerTag,
     pub id: TaskId,
@@ -142,7 +142,7 @@ impl TaskService {
     /// 本进程没有这条记录时向全部成员各发一次 Status。命中的成员就是 owner；
     /// 全员都回 `NotFound` 才是真正的不存在，只要有一个成员没给出结论就报
     /// `OwnerUnavailable`，绝不把「问不到」写成「不存在」。
-    pub(super) async fn lookup_remote<T: TaskSpec>(
+    pub(in crate::service) async fn lookup_remote<T: TaskSpec>(
         &self,
         id: TaskId,
     ) -> Result<TaskHandle<T>, TaskLookupError> {
