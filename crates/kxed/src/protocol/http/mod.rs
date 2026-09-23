@@ -1,3 +1,9 @@
+mod admission;
+mod server;
+
+pub(crate) use admission::track_http_requests;
+pub(crate) use server::serve;
+
 use axum::extract::State;
 use axum::response::IntoResponse;
 use axum::routing::{any, get, MethodRouter};
@@ -6,7 +12,6 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio::net::TcpListener;
 
-pub(crate) const MAX_WEBSOCKET_PAYLOAD: usize = 64 * 1024;
 pub(crate) type MetricsRenderer = Arc<dyn Fn() -> String + Send + Sync>;
 type ReadinessCheck = Arc<dyn Fn() -> bool + Send + Sync>;
 

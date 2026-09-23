@@ -3,7 +3,7 @@ use super::admission::{
     HTTP_OPERATIONS_CAPACITY,
 };
 use super::types::{ChildTaskRegistry, ReceiverRejectMetrics, Runtime};
-use super::udp_bindings::UdpBindingRegistry;
+use super::udp::bindings::UdpBindingRegistry;
 use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
 use crate::{

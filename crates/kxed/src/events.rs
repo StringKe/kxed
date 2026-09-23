@@ -47,7 +47,7 @@ pub(crate) fn validated_websocket_text(
     json: Bytes,
     on_validation: impl FnOnce(),
 ) -> std::result::Result<Utf8Bytes, PresenceEventJsonError> {
-    if json.len() > protocol::http::MAX_WEBSOCKET_PAYLOAD {
+    if json.len() > protocol::MAX_WEBSOCKET_PAYLOAD {
         return Err(PresenceEventJsonError::TooLarge);
     }
     on_validation();

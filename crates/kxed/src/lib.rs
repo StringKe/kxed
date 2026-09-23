@@ -41,10 +41,10 @@ use kxed_fabric::{
 #[cfg(test)]
 use kxed_presence::CONNECTION_OUTBOUND_CAPACITY;
 use kxed_presence::{ClientFrame, PresenceRuntime};
+use protocol::http::serve as http_serve;
 use protocol::http::{
     bind as http_bind, health_router, reserved_path_guard, HttpState, MetricsRenderer,
 };
-use protocol::http_serve::serve as http_serve;
 #[cfg(test)]
 use serde::Serialize;
 #[cfg(test)]
@@ -106,7 +106,6 @@ mod events;
 mod jobs;
 mod mailbox;
 mod outbound;
-mod outbound_datagram;
 pub mod plugin;
 pub mod plugins;
 pub mod prelude;
@@ -144,12 +143,12 @@ pub use mailbox::{
     DispatchRoute,
 };
 pub(crate) use mailbox::{render_dispatch_metrics, AppMailbox, HandlerSlot};
+pub(crate) use outbound::datagram::{
+    DatagramReceiver, DatagramSender, QueuedDatagram, UdpFrameSink,
+};
 pub(crate) use outbound::{
     frame_send_reject, BytePermits, ClientFrameReceiver, ClientFrameSender, ConnectionFrame,
     QueuedClientFrame, CONNECTION_OUTBOUND_BYTE_CAPACITY, PROCESS_OUTBOUND_BYTE_CAPACITY,
-};
-pub(crate) use outbound_datagram::{
-    DatagramReceiver, DatagramSender, QueuedDatagram, UdpFrameSink,
 };
 pub(crate) use protocol::{
     mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer,

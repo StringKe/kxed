@@ -1,3 +1,5 @@
+mod drop;
+
 use super::types::{
     Runtime, RuntimeTask, ShutdownTaskSet, TrackedChildTask, ACTIVE_RUNTIME, ACTIVE_RUNTIME_CACHE,
     ACTIVE_RUNTIME_GENERATION,

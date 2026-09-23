@@ -4,24 +4,24 @@ pub(crate) const UDP_EXPIRY_BATCH: usize = 64;
 type UdpBindingShard = Mutex<HashMap<SocketAddr, UdpBinding>>;
 
 pub(crate) struct UdpBinding {
-    pub(super) uid: Uid,
-    pub(super) id: ConnId,
-    pub(super) last_seen: Instant,
+    pub(in crate::runtime) uid: Uid,
+    pub(in crate::runtime) id: ConnId,
+    pub(in crate::runtime) last_seen: Instant,
 }
 
 pub(crate) struct UdpBindingRegistry {
-    pub(super) open: AtomicBool,
-    pub(super) lifecycle: RwLock<()>,
-    pub(super) shards: Box<[UdpBindingShard]>,
+    pub(in crate::runtime) open: AtomicBool,
+    pub(in crate::runtime) lifecycle: RwLock<()>,
+    pub(in crate::runtime) shards: Box<[UdpBindingShard]>,
     hash: std::collections::hash_map::RandomState,
-    pub(super) count: std::sync::atomic::AtomicUsize,
-    pub(super) capacity_rejects: std::sync::atomic::AtomicU64,
-    pub(super) closed_rejects: std::sync::atomic::AtomicU64,
-    pub(super) too_large_rejects: std::sync::atomic::AtomicU64,
+    pub(in crate::runtime) count: std::sync::atomic::AtomicUsize,
+    pub(in crate::runtime) capacity_rejects: std::sync::atomic::AtomicU64,
+    pub(in crate::runtime) closed_rejects: std::sync::atomic::AtomicU64,
+    pub(in crate::runtime) too_large_rejects: std::sync::atomic::AtomicU64,
 }
 
 impl UdpBindingRegistry {
-    pub(super) fn new() -> Self {
+    pub(in crate::runtime) fn new() -> Self {
         Self {
             open: AtomicBool::new(true),
             lifecycle: RwLock::new(()),
@@ -40,11 +40,11 @@ impl UdpBindingRegistry {
         self.hash.hash_one(src) as usize % self.shards.len()
     }
 
-    pub(super) fn shard(&self, src: &SocketAddr) -> &UdpBindingShard {
+    pub(in crate::runtime) fn shard(&self, src: &SocketAddr) -> &UdpBindingShard {
         &self.shards[self.shard_index(src)]
     }
 
-    pub(super) fn try_reserve_new(&self) -> bool {
+    pub(in crate::runtime) fn try_reserve_new(&self) -> bool {
         self.count
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 (count < UDP_BINDING_CAPACITY).then_some(count + 1)
@@ -52,7 +52,7 @@ impl UdpBindingRegistry {
             .is_ok()
     }
 
-    pub(super) fn release(&self, removed: usize) {
+    pub(in crate::runtime) fn release(&self, removed: usize) {
         if removed == 0 {
             return;
         }
@@ -63,19 +63,19 @@ impl UdpBindingRegistry {
             });
     }
 
-    pub(super) fn count(&self) -> usize {
+    pub(in crate::runtime) fn count(&self) -> usize {
         self.count.load(Ordering::Acquire)
     }
 
-    pub(super) fn record_capacity_reject(&self) {
+    pub(in crate::runtime) fn record_capacity_reject(&self) {
         self.capacity_rejects.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(super) fn record_closed_reject(&self) {
+    pub(in crate::runtime) fn record_closed_reject(&self) {
         self.closed_rejects.fetch_add(1, Ordering::Relaxed);
     }
 
-    pub(super) fn record_too_large_reject(&self) {
+    pub(in crate::runtime) fn record_too_large_reject(&self) {
         self.too_large_rejects.fetch_add(1, Ordering::Relaxed);
     }
 

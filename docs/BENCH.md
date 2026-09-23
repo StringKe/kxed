@@ -39,9 +39,9 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Reply queue | 1024 条 | `crates/fabric/src/types/mod.rs` |
 | Fabric 成员上限 | 32 个进程；超限只让放置面 degraded，连接面与本机 Task 继续服务 | `crates/fabric/src/types/mod.rs`、`crates/fabric/src/handle/mesh/members.rs` |
 | WS/TCP owned connection | 4096 个 | `crates/kxed/src/runtime/admission.rs` |
-| UDP Presence idle | 默认 30s，范围大于 0 且不超过 1h；binding 总数 4096 | `crates/kxed/src/runtime/config/mod.rs`、`crates/kxed/src/runtime/udp_bindings.rs` |
-| 每个 WS/TCP/UDP destination outbound | 256 项，retained bytes 1MiB | `capabilities/presence/src/types.rs`、`crates/kxed/src/outbound.rs` |
-| 进程 outbound retained bytes | 64MiB | `crates/kxed/src/outbound.rs` |
+| UDP Presence idle | 默认 30s，范围大于 0 且不超过 1h；binding 总数 4096 | `crates/kxed/src/runtime/config/mod.rs`、`crates/kxed/src/runtime/udp/bindings.rs` |
+| 每个 WS/TCP/UDP destination outbound | 256 项，retained bytes 1MiB | `capabilities/presence/src/types.rs`、`crates/kxed/src/outbound/mod.rs` |
+| 进程 outbound retained bytes | 64MiB | `crates/kxed/src/outbound/mod.rs` |
 | Event subscriber | 256 项且 1MiB；进程合计 64MiB | `capabilities/event/src/fanout/mod.rs` |
 | Task ready | 默认 1024 items、encoded payload 精确合计 64MiB；Normal concurrency 默认 64、范围 1..=4096 | `tasks.ready.*`、`tasks.concurrency` |
 | Task 内存 scheduled | 默认 4096 items 且上限 4096、encoded payload 精确合计 128MiB；horizon 默认 30d 且上限 365d；admission timeout 默认 1s 且上限 60s | `tasks.scheduled.*`、`tasks.admission_timeout` |

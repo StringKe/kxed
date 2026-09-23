@@ -1,4 +1,4 @@
-use super::types::Runtime;
+use super::Runtime;
 
 impl Drop for Runtime {
     fn drop(&mut self) {

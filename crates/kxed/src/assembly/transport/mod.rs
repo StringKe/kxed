@@ -1,5 +1,6 @@
-use super::transport_spawn::BoundSockets;
-use super::transport_supervisor::{supervise, transport_tasks_healthy};
+mod spawn;
+mod supervisor;
+
 use super::{MailboxPlugin, RuntimeViewState};
 use crate::plugin::{
     Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture, PluginReady, PluginResult,
@@ -9,9 +10,11 @@ use crate::{
     http_bind, App, PluginError, PluginId, PluginRoutes, Router, Runtime, TcpFn, TcpFramer, UdpFn,
     WsRoute, MAX_TCP_PAYLOAD,
 };
+use spawn::BoundSockets;
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use supervisor::{supervise, transport_tasks_healthy};
 
 /// 每连接的 TCP 读缓冲与自定义 framer 的 scratch buffer 都按 `max_frame_len` 增长，
 /// 且都不计入 outbound 字节预算；上界让「连接数 x 每连接内存」有确定的上限。

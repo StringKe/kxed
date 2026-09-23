@@ -1,3 +1,8 @@
+mod codec;
+mod runtime;
+
+pub(crate) use runtime::spawn_tcp_accept;
+
 pub const MAX_TCP_PAYLOAD: usize = kxed_fabric::MAX_PAYLOAD;
 
 /// 业务 TCP 连接使用的 streaming codec。
@@ -22,7 +27,7 @@ impl TcpFramer for LengthPrefixTcpFramer {
     }
 
     fn decode(&self, source: &mut BytesMut) -> std::result::Result<Option<Bytes>, AppErr> {
-        crate::protocol::tcp_codec::decode_frame(source)
+        codec::decode_frame(source)
             .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))
     }
 
@@ -31,7 +36,7 @@ impl TcpFramer for LengthPrefixTcpFramer {
         payload: &[u8],
         destination: &mut BytesMut,
     ) -> std::result::Result<(), AppErr> {
-        crate::protocol::tcp_codec::encode_frame(payload, destination)
+        codec::encode_frame(payload, destination)
             .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))
     }
 }

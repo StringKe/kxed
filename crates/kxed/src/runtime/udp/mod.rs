@@ -1,8 +1,10 @@
+pub(super) mod bindings;
+
 use super::types::Runtime;
-#[cfg(test)]
-use super::udp_bindings::UDP_BINDING_SHARDS;
-use super::udp_bindings::{UdpBinding, UDP_EXPIRY_BATCH};
 use crate::{Bytes, Reject, UdpFrameSink, Uid, MAX_UDP_PAYLOAD};
+#[cfg(test)]
+use bindings::UDP_BINDING_SHARDS;
+use bindings::{UdpBinding, UDP_EXPIRY_BATCH};
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

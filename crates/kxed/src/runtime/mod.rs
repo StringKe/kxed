@@ -10,11 +10,8 @@ pub(crate) mod metrics;
 mod operations;
 mod placement;
 mod public_config;
-#[path = "drop.rs"]
-mod runtime_drop;
 mod types;
 mod udp;
-mod udp_bindings;
 
 pub(crate) use admission::{ConnectionAdmission, ConnectionProtocol, HttpRequestAdmission};
 #[cfg(test)]
@@ -41,4 +38,4 @@ pub(crate) use types::{
 };
 #[cfg(test)]
 pub(crate) use types::{TrackedChildTask, ACTIVE_RUNTIME};
-pub(crate) use udp_bindings::{UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH};
+pub(crate) use udp::bindings::{UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH};

@@ -1,5 +1,5 @@
-use super::tcp_codec;
-use super::ws_runtime::{log_connection_drain_timeout, new_admitted_connection};
+use super::codec;
+use crate::protocol::connection::{log_connection_drain_timeout, new_admitted_connection};
 use crate::{
     wait_for_watch, AppErr, BytePermits, ClientFrameReceiver, ConnInner, ConnectionOwnerGuard,
     ConnectionProtocol, ConnectionWire, QueuedClientFrame, Runtime, Tcp, TcpFn, TcpFramer,
@@ -138,20 +138,20 @@ async fn default_tcp_writer(
     mut receiver: ClientFrameReceiver,
     mut termination: watch::Receiver<bool>,
 ) -> std::result::Result<(), AppErr> {
-    let mut frames = std::collections::VecDeque::with_capacity(tcp_codec::OUTBOUND_BATCH_FRAMES);
-    let mut permits = Vec::with_capacity(tcp_codec::OUTBOUND_BATCH_FRAMES);
+    let mut frames = std::collections::VecDeque::with_capacity(codec::OUTBOUND_BATCH_FRAMES);
+    let mut permits = Vec::with_capacity(codec::OUTBOUND_BATCH_FRAMES);
     loop {
         let Some(frame) = receiver.recv_or_terminate(&mut termination).await else {
             break;
         };
         queue_default_frame(frame, &mut frames, &mut permits)?;
-        while frames.len() < tcp_codec::OUTBOUND_BATCH_FRAMES {
+        while frames.len() < codec::OUTBOUND_BATCH_FRAMES {
             let Some(frame) = receiver.try_recv_ready() else {
                 break;
             };
             queue_default_frame(frame, &mut frames, &mut permits)?;
         }
-        tcp_codec::write_outbound_batch(&mut write, &mut frames).await?;
+        codec::write_outbound_batch(&mut write, &mut frames).await?;
         permits.clear();
     }
     write.shutdown().await?;
@@ -160,12 +160,12 @@ async fn default_tcp_writer(
 
 fn queue_default_frame(
     queued: QueuedClientFrame,
-    frames: &mut std::collections::VecDeque<tcp_codec::OutboundTcpFrame>,
+    frames: &mut std::collections::VecDeque<codec::OutboundTcpFrame>,
     permits: &mut Vec<BytePermits>,
 ) -> std::result::Result<(), AppErr> {
     let (frame, frame_permits) = queued.into_parts();
     let bytes = frame.into_binary_payload()?;
-    frames.push_back(tcp_codec::OutboundTcpFrame::length_prefixed(bytes)?);
+    frames.push_back(codec::OutboundTcpFrame::length_prefixed(bytes)?);
     permits.push(frame_permits);
     Ok(())
 }

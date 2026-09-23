@@ -1,3 +1,5 @@
+pub(crate) mod datagram;
+
 use crate::{wait_for_watch, AppErr, ConnectionTermination, Reject};
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;

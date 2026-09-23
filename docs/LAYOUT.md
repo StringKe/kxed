@@ -265,6 +265,7 @@ app/                       App builder、Running、startup 与 shutdown
 assembly/                  默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
 connection/                connection 创建、wire 校验、公开 ConnCtx 与 ConnectionSink 实现
 mailbox/                   业务 dispatch registry、handler slot 与 local/remote dispatch
+outbound/                  connection frame、UDP datagram 队列、sink 与 byte permits
 plugin/                    kxed-core Plugin SPI re-export
 protocol/                  HTTP、WebSocket、TCP、UDP codec 与 connection runtime
 runtime/                   RuntimeConfig、runtime kernel、admission 与 lifecycle owner
@@ -274,8 +275,6 @@ api.rs                     framework Result、JobCtx 与 kxed-core AppErr re-exp
 context.rs                 HTTP request guard、AppCtxExt 与 kxed-core AppCtx re-export
 events.rs                  Event websocket frame、push 与 broadcast 适配
 jobs.rs                    Task、Dispatch 与 Resident kind 注册校验
-outbound.rs                connection outbound frame 队列与 byte permits
-outbound_datagram.rs       UDP outbound datagram 队列与 sink
 plugins.rs                 official plugin package 的 feature-gated re-export
 prelude.rs                 普通 backend 常用类型：TaskContext、JobCtx、InstanceTrigger、CronSchedule
 residents.rs               facade #[resident] 与 ResidentCtx 扩展
@@ -283,7 +282,7 @@ serialization.rs           postcard bytes 编码 helper
 lib.rs                     facade public surface
 ```
 
-HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。共同的 admission、connection、writer、payload budget 和 shutdown ownership 放在 `protocol/` 的语义 module 中；协议差异只留在各自 codec 和 handler adapter。
+HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。`assembly/transport/` 负责启动与监督，`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。
 
 `kxed::prelude` 导出 `TaskContext`（Task handler 上下文）和 `JobCtx`（无 request 时的 push/broadcast 定位器），不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 

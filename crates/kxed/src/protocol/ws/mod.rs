@@ -1,3 +1,8 @@
+mod runtime;
+
+pub(crate) use runtime::mount_ws_routes;
+pub(crate) const MAX_WEBSOCKET_PAYLOAD: usize = 64 * 1024;
+
 use crate::{
     event_json_reject, event_json_result, validated_websocket_text, Event, EventJsonError, Reject,
 };

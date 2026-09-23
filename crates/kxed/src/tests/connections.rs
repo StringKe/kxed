@@ -242,7 +242,7 @@ async fn waiting_websocket_send_is_bounded_by_the_connection_window() {
         .expect("runtime");
     let (ws, mut receiver) = new_ws_connection(&runtime);
     // 占满 1MiB 连接字节预算，等待型发送因此拿不到 permit。
-    let filler = "f".repeat(crate::protocol::http::MAX_WEBSOCKET_PAYLOAD);
+    let filler = "f".repeat(crate::protocol::MAX_WEBSOCKET_PAYLOAD);
     while ws.send_text(filler.clone()).is_ok() {}
 
     let started = std::time::Instant::now();

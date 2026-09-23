@@ -1,14 +1,14 @@
-use super::http::MAX_WEBSOCKET_PAYLOAD;
+use super::MAX_WEBSOCKET_PAYLOAD;
+use crate::protocol::connection::{log_connection_drain_timeout, new_admitted_connection};
 use crate::{
-    create_connection, event_json_category, event_websocket_text, reject_status,
-    validate_binary_frame, wait_for_watch, AxumRouter, ClientFrameReceiver, ConnCtx, ConnInner,
-    ConnectionAdmission, ConnectionFrame, ConnectionOwnerGuard, ConnectionProtocol, ConnectionWire,
-    HttpRequestBody, HttpRequestGuard, Reject, RequestContext, Runtime, Ws, WsHandler, WsRoute,
+    event_json_category, event_websocket_text, reject_status, validate_binary_frame,
+    wait_for_watch, AxumRouter, ClientFrameReceiver, ConnInner, ConnectionFrame,
+    ConnectionOwnerGuard, ConnectionProtocol, ConnectionWire, Reject, RequestContext, Runtime, Ws,
+    WsHandler, WsRoute,
 };
 use axum::extract::ws::{Message, WebSocket};
-use axum::extract::{Request, WebSocketUpgrade};
+use axum::extract::WebSocketUpgrade;
 use axum::http::StatusCode;
-use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get as axum_get;
 use futures_util::{SinkExt, StreamExt};
@@ -16,76 +16,6 @@ use kxed_core::ConnectionSink;
 use kxed_presence::ClientFrame;
 use std::sync::Arc;
 use tokio::sync::watch;
-
-#[cfg(test)]
-pub(crate) fn new_connection(runtime: &Arc<Runtime>) -> (ConnCtx, ClientFrameReceiver) {
-    create_connection(runtime, ConnectionWire::Binary, None)
-}
-
-#[cfg(test)]
-pub(crate) fn new_ws_connection(runtime: &Arc<Runtime>) -> (ConnCtx, ClientFrameReceiver) {
-    create_connection(runtime, ConnectionWire::WebSocket, None)
-}
-
-pub(super) fn new_admitted_connection(
-    runtime: &Arc<Runtime>,
-    wire: ConnectionWire,
-    _admission: &ConnectionAdmission,
-    request: Option<RequestContext>,
-) -> (ConnCtx, ClientFrameReceiver) {
-    create_connection(runtime, wire, request)
-}
-
-pub(crate) fn track_http_requests(router: AxumRouter, runtime: Arc<Runtime>) -> AxumRouter {
-    router.layer(axum::middleware::from_fn(
-        move |mut request: Request, next: Next| {
-            let runtime = runtime.clone();
-            async move {
-                let operations = is_operations_path(request.uri().path());
-                let admission = if operations {
-                    runtime.try_admit_http_operations()
-                } else {
-                    runtime.try_admit_http_request()
-                };
-                let admission = match admission {
-                    Ok(admission) => admission,
-                    Err(_) => return http_request_admission_rejection(),
-                };
-                let guard = HttpRequestGuard::new(runtime, admission);
-                if !operations && !guard.is_accepting() {
-                    let response = (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        "application is not accepting traffic",
-                    )
-                        .into_response();
-                    return attach_request_guard(response, guard);
-                }
-                request.extensions_mut().insert(guard.request_context());
-                let response = next.run(request).await;
-                attach_request_guard(response, guard)
-            }
-        },
-    ))
-}
-
-fn http_request_admission_rejection() -> Response {
-    (
-        StatusCode::SERVICE_UNAVAILABLE,
-        "application is not accepting HTTP requests",
-    )
-        .into_response()
-}
-
-fn is_operations_path(path: &str) -> bool {
-    matches!(path, "/healthz" | "/readyz" | "/metrics")
-}
-
-fn attach_request_guard(mut response: Response, guard: HttpRequestGuard) -> Response {
-    let request_id = axum::http::HeaderValue::from_str(guard.request_id())
-        .expect("framework request IDs are valid HTTP header values");
-    response.headers_mut().insert("x-request-id", request_id);
-    response.map(|body| axum::body::Body::new(HttpRequestBody::new(body, guard)))
-}
 
 pub(crate) fn mount_ws_routes(
     mut router: AxumRouter,
@@ -256,17 +186,6 @@ async fn ws_writer(
         }
     }
     let _ = sink.send(Message::Close(None)).await;
-}
-
-pub(super) fn log_connection_drain_timeout(protocol: &'static str) {
-    tracing::warn!(
-        category = "timeout",
-        status = "aborted",
-        handler = "writer",
-        protocol,
-        lifecycle = "drain",
-        "protocol writer drain deadline elapsed"
-    );
 }
 
 fn log_ws_writer_reject(reject: Reject) {
