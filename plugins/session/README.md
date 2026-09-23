@@ -12,6 +12,8 @@ kxed-plugin-session = { version = "0.1", features = ["memory-store"] }
 
 `kxed::plugins::session` 只是同一 package 的便利 re-export。
 
+Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同一受容量约束的 store 读取未过期记录里的一个值，记录不存在或到期返回 `None`。长连接可以用它重新确认 session 是否仍有效，不必沿用 upgrade 时的身份快照。该句柄不创建、延长或恢复 session；读错误必须拒绝依赖此身份的操作。
+
 ## Config
 
 | key | default | contract |

@@ -1,5 +1,5 @@
 use crate::jwt::JwtVerifier;
-use crate::{AuthConfig, AuthPolicy};
+use crate::{AuthConfig, AuthError, AuthPolicy, AuthSessions};
 use axum::extract::{Request, State};
 use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
@@ -13,6 +13,7 @@ pub(crate) struct AuthRuntime {
     policy: PathPolicy,
     max_bearer_bytes: usize,
     jwt: Option<JwtVerifier>,
+    sessions: Option<Arc<AuthSessions>>,
 }
 
 struct PathPolicy {
@@ -26,11 +27,15 @@ struct PathRule {
 }
 
 impl AuthRuntime {
-    pub(crate) fn compile(config: &AuthConfig) -> PluginResult<Arc<Self>> {
+    pub(crate) fn compile(
+        config: &AuthConfig,
+        sessions: Option<Arc<AuthSessions>>,
+    ) -> PluginResult<Arc<Self>> {
         Ok(Arc::new(Self {
             policy: PathPolicy::compile(config),
             max_bearer_bytes: config.max_bearer_bytes,
             jwt: JwtVerifier::compile(&config.jwt)?,
+            sessions,
         }))
     }
 }
@@ -86,16 +91,50 @@ async fn authenticate(
         Err(rejection) => return rejection.into_response(),
     };
     let mut has_identity = context.has_identity();
+    #[cfg(feature = "session")]
+    if let Some(sessions) = runtime
+        .sessions
+        .as_ref()
+        .filter(|sessions| sessions.supports_sessions())
+    {
+        let Some(session) = request.extensions().get::<kxed_plugin_session::Session>() else {
+            return Rejection::Unavailable.into_response();
+        };
+        let identity = match sessions.authenticate_session(session).await {
+            Ok(identity) => identity,
+            Err(error) => return Rejection::from(error).into_response(),
+        };
+        if let Some(identity) = identity {
+            if has_identity || token.is_some() {
+                return Rejection::Conflict.into_response();
+            }
+            if context.set_identity(Arc::new(identity)).is_err() {
+                return Rejection::Conflict.into_response();
+            }
+            has_identity = true;
+        }
+    }
     if has_identity && token.is_some() {
         return Rejection::Conflict.into_response();
     }
     if let Some(token) = token {
-        let identity = match runtime
-            .jwt
-            .as_ref()
-            .ok_or(Rejection::Unauthorized)
-            .and_then(|jwt| jwt.authenticate(token).map_err(|_| Rejection::Unauthorized))
-        {
+        let identity = if token.starts_with("kxt1_") {
+            match &runtime.sessions {
+                Some(sessions) => sessions
+                    .authenticate_token(token)
+                    .await
+                    .map(Arc::new)
+                    .map_err(Rejection::from),
+                None => Err(Rejection::Unauthorized),
+            }
+        } else {
+            runtime
+                .jwt
+                .as_ref()
+                .ok_or(Rejection::Unauthorized)
+                .and_then(|jwt| jwt.authenticate(token).map_err(|_| Rejection::Unauthorized))
+        };
+        let identity = match identity {
             Ok(identity) => identity,
             Err(rejection) => return rejection.into_response(),
         };
@@ -142,6 +181,15 @@ enum Rejection {
     Unauthorized,
     Conflict,
     Unavailable,
+}
+
+impl From<AuthError> for Rejection {
+    fn from(error: AuthError) -> Self {
+        match error {
+            AuthError::Invalid | AuthError::Unauthorized => Self::Unauthorized,
+            AuthError::Capacity | AuthError::Unavailable => Self::Unavailable,
+        }
+    }
 }
 
 impl IntoResponse for Rejection {

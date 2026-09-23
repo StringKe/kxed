@@ -4,22 +4,37 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "JWT and Argon2 authentication plugin for kxed"
+description = "Revocable token, session, JWT and password authentication for kxed"
 documentation = "https://docs.rs/kxed-plugin-auth"
 readme = "README.md"
+
+[features]
+session = ["dep:kxed-plugin-session"]
+storage-sql = ["dep:sea-orm"]
+storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite"]
+storage-postgres = ["storage-sql", "sea-orm/sqlx-postgres"]
+storage-mysql = ["storage-sql", "sea-orm/sqlx-mysql"]
 
 [dependencies]
 argon2 = { version = "0.6.0", features = ["zeroize"] }
 axum = "0.8"
 base64 = "0.22"
+getrandom = "0.3"
 jsonwebtoken = { version = "11.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
+kxed-plugin-session = { version = "0.1.0", path = "../session", default-features = false, optional = true }
+sea-orm = { version = "2.0.2", default-features = false, features = ["runtime-tokio-rustls"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["rt", "sync"] }
+sha2 = "0.10"
+subtle = "2"
+tokio = { version = "1", features = ["rt", "sync", "time", "macros"] }
 zeroize = "1"
 
 [dev-dependencies]
+async-trait = "0.1"
 http-body-util = "0.1"
+kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
+kxed-plugin-session = { version = "0.1.0", path = "../session", features = ["memory-store"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }

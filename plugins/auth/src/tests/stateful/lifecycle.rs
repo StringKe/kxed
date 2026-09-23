@@ -1,0 +1,110 @@
+use crate::{
+    AuthError, AuthFuture, AuthPlugin, AuthSessions, AuthStore, LoginPolicy, MemoryAuthStore,
+    RevokeScope, StoredAuthSession,
+};
+use kxed_core::testing::PluginHarness;
+use std::{
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
+
+struct MonitoredStore {
+    inner: MemoryAuthStore,
+    fail: AtomicBool,
+    cleanups: AtomicUsize,
+}
+
+impl MonitoredStore {
+    fn new() -> Self {
+        Self {
+            inner: MemoryAuthStore::new(16).unwrap(),
+            fail: AtomicBool::new(false),
+            cleanups: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl AuthStore for MonitoredStore {
+    fn health(&self) -> AuthFuture<'_, ()> {
+        Box::pin(async {
+            if self.fail.load(Ordering::SeqCst) {
+                Err(AuthError::Unavailable)
+            } else {
+                self.inner.health().await
+            }
+        })
+    }
+    fn issue(
+        &self,
+        record: StoredAuthSession,
+        policy: LoginPolicy,
+        limit: usize,
+        now: i64,
+    ) -> AuthFuture<'_, ()> {
+        self.inner.issue(record, policy, limit, now)
+    }
+    fn load<'a>(
+        &'a self,
+        id: &'a str,
+        now: i64,
+        touch: bool,
+    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
+        self.inner.load(id, now, touch)
+    }
+    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
+        self.inner.list(subject, now)
+    }
+    fn revoke<'a>(&'a self, subject: &'a str, scope: RevokeScope) -> AuthFuture<'a, u64> {
+        self.inner.revoke(subject, scope)
+    }
+    fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
+        Box::pin(async move {
+            self.cleanups.fetch_add(1, Ordering::SeqCst);
+            self.health().await?;
+            self.inner.prune(now, limit).await
+        })
+    }
+}
+
+#[tokio::test]
+async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
+    let store = Arc::new(MonitoredStore::new());
+    store.fail.store(true, Ordering::SeqCst);
+    assert!(PluginHarness::new()
+        .plugin(AuthPlugin::new().with_store(store.clone()))
+        .boot()
+        .await
+        .is_err());
+    store.fail.store(false, Ordering::SeqCst);
+    let mut running = PluginHarness::new()
+        .config_override("auth.stateful.cleanup_interval_seconds", 1)
+        .plugin(AuthPlugin::new().with_store(store.clone()))
+        .boot()
+        .await
+        .unwrap();
+    assert!(running.state::<AuthSessions>().is_some());
+    assert!(running.status::<AuthPlugin>().unwrap().ready);
+    store.fail.store(true, Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while running.status::<AuthPlugin>().unwrap().ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    store.fail.store(false, Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while !running.status::<AuthPlugin>().unwrap().ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    running.shutdown().await.unwrap();
+    let count = store.cleanups.load(Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    assert_eq!(store.cleanups.load(Ordering::SeqCst), count);
+}

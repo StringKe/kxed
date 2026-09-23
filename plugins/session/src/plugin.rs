@@ -6,8 +6,13 @@ use kxed_core::plugin::{
 use kxed_core::ProcessTopology;
 use tower_sessions::SessionStore;
 
-type StoreInstaller =
-    Box<dyn FnOnce(&SessionConfig) -> kxed_core::plugin::PluginResult<HttpTransform> + Send>;
+type StoreInstaller = Box<
+    dyn FnOnce(
+            &SessionConfig,
+        )
+            -> kxed_core::plugin::PluginResult<(HttpTransform, crate::SessionStoreHandle)>
+        + Send,
+>;
 
 enum StoreSource {
     Provided {
@@ -96,7 +101,7 @@ impl Plugin for SessionPlugin {
             let config = ctx.config::<SessionConfig>()?;
             let topology = ctx.state::<ProcessTopology>()?;
             let locality = self.source.locality();
-            let transform = match &mut self.source {
+            let (transform, store) = match &mut self.source {
                 StoreSource::Provided { installer, .. } => installer.take().ok_or_else(|| {
                     kxed_core::plugin::PluginError::message(
                         "session store installer was already consumed",
@@ -105,6 +110,7 @@ impl Plugin for SessionPlugin {
                 #[cfg(feature = "redis")]
                 StoreSource::Redis => redis_transform(&ctx, config.as_ref())?,
             };
+            ctx.provide(store)?;
             ctx.provide(SessionStoreScope::evaluate(
                 &topology,
                 locality,
@@ -119,7 +125,7 @@ impl Plugin for SessionPlugin {
 fn redis_transform(
     ctx: &PluginStart,
     config: &SessionConfig,
-) -> kxed_core::plugin::PluginResult<HttpTransform> {
+) -> kxed_core::plugin::PluginResult<(HttpTransform, crate::SessionStoreHandle)> {
     let pool = ctx.state::<kxed_plugin_redis::RedisPool>()?;
     let store = tower_sessions_redis_store::RedisStore::new(pool.as_ref().clone());
     build_transform(store, config)

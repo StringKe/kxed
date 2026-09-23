@@ -1,4 +1,4 @@
-use crate::JwtConfig;
+use crate::{JwtConfig, StatefulAuthConfig};
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -21,6 +21,8 @@ pub struct AuthConfig {
     pub max_bearer_bytes: usize,
     pub password: PasswordConfig,
     pub jwt: JwtConfig,
+    #[serde(default)]
+    pub stateful: StatefulAuthConfig,
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -49,6 +51,15 @@ impl ConfigSection for AuthConfig {
             "anonymous_paths": [],
             "required_paths": [],
             "max_bearer_bytes": 8_192,
+            "stateful": {
+                "token_lifetime_seconds": 2_592_000,
+                "session_lifetime_seconds": 86_400,
+                "session_idle_seconds": 1_800,
+                "max_sessions_per_subject": 64,
+                "operation_timeout_seconds": 5,
+                "cleanup_interval_seconds": 300,
+                "cleanup_batch_size": 1_000
+            },
             "password": {
                 "max_concurrency": 4,
                 "max_password_bytes": 1_024,
@@ -82,6 +93,7 @@ impl ConfigSection for AuthConfig {
             ));
         }
         self.password.validate()?;
+        self.stateful.validate()?;
         self.jwt.validate()
     }
 }

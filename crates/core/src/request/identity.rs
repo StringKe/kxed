@@ -11,12 +11,13 @@ const MAX_SCHEME_BYTES: usize = 64;
 
 type MetadataEntry = (Arc<str>, Arc<str>);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Identity {
     subject: Arc<str>,
     tenant: Option<Arc<str>>,
     scheme: Arc<str>,
     metadata: Arc<[MetadataEntry]>,
+    auth_session: Option<Arc<str>>,
 }
 
 impl Identity {
@@ -33,6 +34,7 @@ impl Identity {
             tenant: None,
             scheme,
             metadata: Arc::from([]),
+            auth_session: None,
         })
     }
 
@@ -76,6 +78,20 @@ impl Identity {
         self.tenant.as_deref()
     }
 
+    pub fn with_auth_session(
+        mut self,
+        session: impl Into<Arc<str>>,
+    ) -> Result<Self, IdentityError> {
+        let session = session.into();
+        validate_field("auth session", &session, MAX_IDENTITY_METADATA_VALUE_BYTES)?;
+        self.auth_session = Some(session);
+        Ok(self)
+    }
+
+    pub fn auth_session(&self) -> Option<&str> {
+        self.auth_session.as_deref()
+    }
+
     pub fn scheme(&self) -> &str {
         &self.scheme
     }
@@ -88,6 +104,22 @@ impl Identity {
 
     pub fn metadata_len(&self) -> usize {
         self.metadata.len()
+    }
+}
+
+impl std::fmt::Debug for Identity {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Identity")
+            .field("subject", &self.subject)
+            .field("tenant", &self.tenant)
+            .field("scheme", &self.scheme)
+            .field("metadata", &self.metadata)
+            .field(
+                "auth_session",
+                &self.auth_session.as_ref().map(|_| "[REDACTED]"),
+            )
+            .finish()
     }
 }
 
@@ -132,6 +164,20 @@ impl std::error::Error for IdentityError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn authentication_session_is_bounded_redacted_and_part_of_identity() {
+        let identity = Identity::new("alice", "fly").unwrap();
+        let session = identity
+            .clone()
+            .with_auth_session("confidential-session-token")
+            .unwrap();
+        assert_ne!(identity, session);
+        assert_eq!(session.auth_session(), Some("confidential-session-token"));
+        assert!(!format!("{session:?}").contains("confidential-session-token"));
+        assert!(identity.clone().with_auth_session("").is_err());
+        assert!(identity.with_auth_session("x".repeat(257)).is_err());
+    }
 
     #[test]
     fn clone_reuses_identity_allocations_and_metadata_is_bounded() {

@@ -1,0 +1,191 @@
+use crate::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore, RevokeScope};
+use kxed_core::testing::PluginHarness;
+use kxed_plugin_session::tower_sessions::{
+    session::{Id, Record},
+    session_store,
+};
+use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionStore};
+use std::sync::{atomic::Ordering, Arc};
+
+#[tokio::test]
+async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authentication() {
+    let cookies = MokaStore::new(Some(16));
+    let store = Arc::new(MemoryAuthStore::new(16).unwrap());
+    let mut running = PluginHarness::new()
+        .plugin(SessionPlugin::with_store(cookies.clone()))
+        .plugin(AuthPlugin::new().with_store(store).with_sessions())
+        .boot()
+        .await
+        .unwrap();
+    let auth = running.state::<AuthSessions>().unwrap();
+    let cookie_store = Arc::new(cookies.clone());
+    let session = Session::new(None, cookie_store.clone(), None);
+    session.insert("csrf", "old-csrf").await.unwrap();
+    session.save().await.unwrap();
+    let anonymous_id = session.id().unwrap();
+    let info = auth
+        .login(
+            &session,
+            AuthPrincipal::new("alice"),
+            LoginOptions::default(),
+        )
+        .await
+        .unwrap();
+    let id = session.id().unwrap();
+    assert_ne!(anonymous_id, id);
+    assert!(session.get::<String>("csrf").await.unwrap().is_none());
+    let identity = auth.authenticate_session(&session).await.unwrap().unwrap();
+    assert_eq!(identity.auth_session(), Some(info.id.as_str()));
+    assert_ne!(info.id, id.to_string());
+    let stale = Session::new(Some(id), cookie_store.clone(), None);
+    assert!(auth.authenticate_session(&stale).await.unwrap().is_some());
+    auth.logout(&session).await.unwrap();
+    stale.insert("draft", "late response").await.unwrap();
+    stale.save().await.unwrap();
+    assert!(cookies.load(&id).await.unwrap().is_some());
+    assert!(auth.authenticate_session(&stale).await.unwrap().is_none());
+    assert!(!auth.validate_identity(&identity).await.unwrap());
+    let reopened = Session::new(Some(id), cookie_store, None);
+    assert!(auth
+        .authenticate_session(&reopened)
+        .await
+        .unwrap()
+        .is_none());
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion() {
+    let cookies = MokaStore::new(Some(16));
+    let store = Arc::new(MemoryAuthStore::new(16).unwrap());
+    let version = Arc::new(super::AccountVersion::default());
+    let mut applications = Vec::new();
+    for _ in 0..2 {
+        applications.push(
+            PluginHarness::new()
+                .plugin(SessionPlugin::with_store(cookies.clone()))
+                .plugin(
+                    AuthPlugin::new()
+                        .with_store(store.clone())
+                        .with_sessions()
+                        .with_validator(version.clone()),
+                )
+                .boot()
+                .await
+                .unwrap(),
+        );
+    }
+    let one = applications[0].state::<AuthSessions>().unwrap();
+    let two = applications[1].state::<AuthSessions>().unwrap();
+    let session = Session::new(None, Arc::new(cookies.clone()), None);
+    let principal = AuthPrincipal::new("alice").with_security_stamp("0");
+    one.login(&session, principal.clone(), LoginOptions::default())
+        .await
+        .unwrap();
+    let token = one
+        .issue_token(principal, LoginOptions::default())
+        .await
+        .unwrap();
+    let identity = two.authenticate_session(&session).await.unwrap().unwrap();
+    assert_eq!(two.revoke("alice", RevokeScope::All).await.unwrap(), 2);
+    assert!(!one.validate_identity(&identity).await.unwrap());
+    assert!(cookies
+        .load(&session.id().unwrap())
+        .await
+        .unwrap()
+        .is_some());
+    assert!(one.session(&token.session.id).await.unwrap().is_none());
+    one.login(
+        &session,
+        AuthPrincipal::new("alice").with_security_stamp("0"),
+        LoginOptions::default(),
+    )
+    .await
+    .unwrap();
+    let before = session.id();
+    one.change_session_tenant(&session, Some("tenant-a".into()))
+        .await
+        .unwrap();
+    assert_ne!(before, session.id());
+    assert_eq!(
+        two.authenticate_session(&session)
+            .await
+            .unwrap()
+            .unwrap()
+            .tenant(),
+        Some("tenant-a")
+    );
+    version.0.store(1, Ordering::SeqCst);
+    assert!(two.authenticate_session(&session).await.unwrap().is_none());
+    for application in &mut applications {
+        application.shutdown().await.unwrap();
+    }
+}
+
+#[derive(Clone, Debug)]
+struct SlowCookieStore {
+    inner: MokaStore,
+    stalled: Arc<std::sync::atomic::AtomicBool>,
+}
+
+#[async_trait::async_trait]
+impl SessionStore for SlowCookieStore {
+    async fn create(&self, record: &mut Record) -> session_store::Result<()> {
+        self.inner.create(record).await
+    }
+
+    async fn save(&self, record: &Record) -> session_store::Result<()> {
+        self.inner.save(record).await
+    }
+
+    async fn load(&self, id: &Id) -> session_store::Result<Option<Record>> {
+        if self.stalled.load(Ordering::SeqCst) {
+            std::future::pending().await
+        } else {
+            self.inner.load(id).await
+        }
+    }
+
+    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+        self.inner.delete(id).await
+    }
+}
+
+#[tokio::test]
+async fn long_connection_validation_bounds_cookie_store_reads() {
+    let cookies = SlowCookieStore {
+        inner: MokaStore::new(Some(16)),
+        stalled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    };
+    let mut running = PluginHarness::new()
+        .config_override("auth.stateful.operation_timeout_seconds", 1)
+        .plugin(SessionPlugin::with_store(cookies.clone()))
+        .plugin(
+            AuthPlugin::new()
+                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_sessions(),
+        )
+        .boot()
+        .await
+        .unwrap();
+    let auth = running.state::<AuthSessions>().unwrap();
+    let session = Session::new(None, Arc::new(cookies.clone()), None);
+    auth.login(
+        &session,
+        AuthPrincipal::new("alice"),
+        LoginOptions::default(),
+    )
+    .await
+    .unwrap();
+    let identity = auth.authenticate_session(&session).await.unwrap().unwrap();
+    cookies.stalled.store(true, Ordering::SeqCst);
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        auth.validate_identity(&identity),
+    )
+    .await
+    .expect("cookie validation must finish within its configured deadline");
+    assert_eq!(result, Err(crate::AuthError::Unavailable));
+    cookies.stalled.store(false, Ordering::SeqCst);
+    running.shutdown().await.unwrap();
+}

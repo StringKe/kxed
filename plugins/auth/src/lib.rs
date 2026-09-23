@@ -1,18 +1,28 @@
-//! 为 kxed 提供 JWT authentication 与有界 Argon2 password verification。
+//! 服务端认证记录让登出与撤销在 HTTP 和长连接之间保持一致。
 
 mod config;
 mod jwt;
 mod layer;
 mod password;
 mod plugin;
+mod stateful;
 
 pub use config::{AuthConfig, AuthPolicy, PasswordConfig};
 pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
 pub use password::{PasswordVerifier, PasswordVerifyError};
 pub use plugin::{AuthCapability, AuthPlugin};
+#[cfg(feature = "storage-sql")]
+pub use stateful::SqlAuthStore;
+pub use stateful::{
+    AuthError, AuthFuture, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
+    AuthSessions, AuthStore, IssuedToken, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
+    StatefulAuthConfig, StoredAuthSession,
+};
 
 pub use argon2;
 pub use jsonwebtoken;
+#[cfg(feature = "storage-sql")]
+pub use sea_orm;
 
 #[cfg(test)]
 mod tests;

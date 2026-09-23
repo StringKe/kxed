@@ -53,7 +53,7 @@ const PACKAGES: &[Package] = &[
     Package {
         name: "kxed-plugin-auth",
         path: "plugins/auth",
-        dependencies: &["kxed-core"],
+        dependencies: &["kxed-core", "kxed-plugin-session"],
     },
     Package {
         name: "kxed-plugin-authz",

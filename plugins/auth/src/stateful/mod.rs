@@ -1,0 +1,257 @@
+mod config;
+#[cfg(feature = "session")]
+mod cookie;
+mod model;
+pub mod store;
+mod token;
+
+pub use config::StatefulAuthConfig;
+pub use model::*;
+#[cfg(feature = "storage-sql")]
+pub use store::SqlAuthStore;
+pub use store::{AuthStore, MemoryAuthStore};
+
+use kxed_core::Identity;
+use std::{
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Clone)]
+pub struct AuthSessions {
+    store: Arc<dyn AuthStore>,
+    config: StatefulAuthConfig,
+    validator: Option<Arc<dyn AuthSessionValidator>>,
+    #[cfg(feature = "session")]
+    cookie_store: Option<Arc<kxed_plugin_session::SessionStoreHandle>>,
+}
+
+impl AuthSessions {
+    pub fn new(store: Arc<dyn AuthStore>, config: StatefulAuthConfig) -> Result<Self, AuthError> {
+        config.validate().map_err(|_| AuthError::Invalid)?;
+        let store = Arc::new(store::timed::TimedAuthStore {
+            inner: store,
+            timeout: std::time::Duration::from_secs(config.operation_timeout_seconds),
+        });
+        Ok(Self {
+            store,
+            config,
+            validator: None,
+            #[cfg(feature = "session")]
+            cookie_store: None,
+        })
+    }
+
+    pub fn with_validator(mut self, validator: Arc<dyn AuthSessionValidator>) -> Self {
+        self.validator = Some(validator);
+        self
+    }
+
+    pub fn has_validator(&self) -> bool {
+        self.validator.is_some()
+    }
+
+    pub async fn health(&self) -> Result<(), AuthError> {
+        self.store.health().await
+    }
+
+    pub async fn validate_identity(&self, identity: &Identity) -> Result<bool, AuthError> {
+        self.check_identity(identity, false).await
+    }
+
+    pub async fn record_activity(&self, identity: &Identity) -> Result<bool, AuthError> {
+        self.check_identity(identity, true).await
+    }
+
+    async fn check_identity(&self, identity: &Identity, touch: bool) -> Result<bool, AuthError> {
+        let Some(id) = identity.auth_session() else {
+            return Ok(false);
+        };
+        let Some(record) = self.valid_record(id, touch).await? else {
+            return Ok(false);
+        };
+        Ok(record.principal.subject == identity.subject()
+            && record.principal.tenant.as_deref() == identity.tenant()
+            && record.info.kind.scheme() == identity.scheme())
+    }
+
+    pub async fn allows(&self, identity: &Identity, ability: &str) -> Result<bool, AuthError> {
+        let Some(id) = identity.auth_session() else {
+            return Ok(false);
+        };
+        let Some(record) = self.valid_record(id, false).await? else {
+            return Ok(false);
+        };
+        Ok(record.identity()? == *identity
+            && record
+                .info
+                .abilities
+                .iter()
+                .any(|value| value == "*" || value == ability))
+    }
+
+    pub async fn sessions(&self, subject: &str) -> Result<Vec<AuthSessionInfo>, AuthError> {
+        let mut sessions = self
+            .store
+            .list(subject, now()?)
+            .await?
+            .into_iter()
+            .map(|session| session.info)
+            .collect::<Vec<_>>();
+        sessions.sort_by(|a, b| {
+            b.created_at
+                .cmp(&a.created_at)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        Ok(sessions)
+    }
+
+    pub async fn session(&self, id: &str) -> Result<Option<AuthSessionInfo>, AuthError> {
+        Ok(self
+            .valid_record(id, false)
+            .await?
+            .map(|record| record.info))
+    }
+
+    pub async fn revoke(&self, subject: &str, scope: RevokeScope) -> Result<u64, AuthError> {
+        self.store.revoke(subject, scope).await
+    }
+
+    pub async fn revoke_current(&self, identity: &Identity) -> Result<bool, AuthError> {
+        let id = identity.auth_session().ok_or(AuthError::Invalid)?;
+        Ok(self
+            .revoke(identity.subject(), RevokeScope::Session(id.to_owned()))
+            .await?
+            != 0)
+    }
+
+    pub async fn prune(&self, limit: usize) -> Result<u64, AuthError> {
+        if !(1..=10_000).contains(&limit) {
+            return Err(AuthError::Invalid);
+        }
+        self.store.prune(now()?, limit).await
+    }
+
+    async fn valid_record(
+        &self,
+        id: &str,
+        touch: bool,
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        if !token::valid_id(id) {
+            return Ok(None);
+        }
+        let at = now()?;
+        let Some(record) = self.store.load(id, at, false).await? else {
+            return Ok(None);
+        };
+        self.validate_record(record, touch).await
+    }
+
+    async fn validate_record(
+        &self,
+        record: StoredAuthSession,
+        touch: bool,
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        if !self.principal_valid(&record).await? {
+            return Ok(None);
+        }
+        if record.info.kind == AuthKind::Session {
+            #[cfg(feature = "session")]
+            if !self.cookie_valid(&record).await? {
+                return Ok(None);
+            }
+            #[cfg(not(feature = "session"))]
+            return Ok(None);
+        }
+        // 验证器可能执行远程调用，结束后再次读取，不能让已撤销记录被活动续期复活。
+        self.store.load(&record.info.id, now()?, touch).await
+    }
+
+    async fn principal_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
+        match &self.validator {
+            Some(validator) => tokio::time::timeout(
+                std::time::Duration::from_secs(self.config.operation_timeout_seconds),
+                validator.valid(record),
+            )
+            .await
+            .map_err(|_| AuthError::Unavailable)?,
+            None if record.principal.security_stamp.is_some() => Err(AuthError::Unavailable),
+            None => Ok(true),
+        }
+    }
+
+    fn prepare(
+        &self,
+        principal: AuthPrincipal,
+        kind: AuthKind,
+        options: &LoginOptions,
+    ) -> Result<StoredAuthSession, AuthError> {
+        principal.validate()?;
+        let max_lifetime = match kind {
+            AuthKind::Token => self.config.token_lifetime_seconds,
+            AuthKind::Session => self.config.session_lifetime_seconds,
+        };
+        let lifetime = options.lifetime_seconds.unwrap_or(max_lifetime);
+        let idle = options.idle_seconds.unwrap_or(match kind {
+            AuthKind::Token => 0,
+            AuthKind::Session => self.config.session_idle_seconds.min(lifetime),
+        });
+        let mut abilities = std::collections::HashSet::new();
+        if lifetime == 0
+            || lifetime > max_lifetime
+            || idle > lifetime
+            || options.device.len() > 128
+            || options.device.bytes().any(|byte| byte.is_ascii_control())
+            || options.abilities.len() > 64
+            || options.abilities.iter().any(|ability| {
+                ability.is_empty()
+                    || ability.len() > 128
+                    || ability
+                        .bytes()
+                        .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control())
+                    || !abilities.insert(ability)
+            })
+        {
+            return Err(AuthError::Invalid);
+        }
+        let now = now()?;
+        Ok(StoredAuthSession {
+            info: AuthSessionInfo {
+                id: token::random_id()?,
+                subject: principal.subject.clone(),
+                tenant: principal.tenant.clone(),
+                kind,
+                device: options.device.clone(),
+                abilities: options.abilities.clone(),
+                created_at: now,
+                expires_at: now + lifetime as i64,
+                last_seen_at: now,
+                idle_seconds: idle,
+            },
+            principal,
+            token_hash: None,
+            cookie_id: None,
+        })
+    }
+
+    async fn persist(
+        &self,
+        record: StoredAuthSession,
+        policy: LoginPolicy,
+    ) -> Result<(), AuthError> {
+        if !self.principal_valid(&record).await? {
+            return Err(AuthError::Unauthorized);
+        }
+        self.store
+            .issue(record, policy, self.config.max_sessions_per_subject, now()?)
+            .await
+    }
+}
+
+fn now() -> Result<i64, AuthError> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|time| i64::try_from(time.as_secs()).ok())
+        .ok_or(AuthError::Unavailable)
+}

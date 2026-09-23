@@ -14,11 +14,12 @@ pub(crate) type HttpTransform =
 pub(crate) fn build_transform<Store>(
     store: Store,
     config: &SessionConfig,
-) -> PluginResult<HttpTransform>
+) -> PluginResult<(HttpTransform, crate::SessionStoreHandle)>
 where
     Store: SessionStore,
 {
     let store = BoundedStore::new(store, config.max_record_bytes);
+    let handle = crate::SessionStoreHandle::new(store.clone());
     let mut layer = SessionManagerLayer::new(store)
         .with_name(config.cookie.name.clone())
         .with_path(config.cookie.path.clone())
@@ -39,17 +40,17 @@ where
     match &config.cookie.protection {
         CookieProtection::Plaintext => {
             let transform: HttpTransform = Box::new(move |graphs| graphs.layer_all(layer));
-            Ok(transform)
+            Ok((transform, handle))
         }
         CookieProtection::Signed { key_base64 } => {
             let layer = layer.with_signed(decode_key(key_base64)?);
             let transform: HttpTransform = Box::new(move |graphs| graphs.layer_all(layer));
-            Ok(transform)
+            Ok((transform, handle))
         }
         CookieProtection::Private { key_base64 } => {
             let layer = layer.with_private(decode_key(key_base64)?);
             let transform: HttpTransform = Box::new(move |graphs| graphs.layer_all(layer));
-            Ok(transform)
+            Ok((transform, handle))
         }
     }
 }

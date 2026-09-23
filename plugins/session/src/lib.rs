@@ -3,6 +3,7 @@
 mod config;
 mod layer;
 mod plugin;
+mod reader;
 mod store;
 mod topology;
 
@@ -11,6 +12,7 @@ pub use config::{
     SessionMemoryConfig,
 };
 pub use plugin::{SessionCapability, SessionPlugin};
+pub use reader::SessionStoreHandle;
 pub use topology::{SessionStoreLocality, SessionStoreScope};
 pub use tower_sessions::{Expiry, Session, SessionStore};
 

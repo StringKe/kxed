@@ -1,0 +1,126 @@
+use super::{replaced, AuthStore};
+use crate::{AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession};
+use std::{collections::HashMap, sync::Mutex};
+
+pub struct MemoryAuthStore {
+    sessions: Mutex<HashMap<String, StoredAuthSession>>,
+    capacity: usize,
+}
+
+impl MemoryAuthStore {
+    pub fn new(capacity: usize) -> Result<Self, AuthError> {
+        if capacity == 0 {
+            return Err(AuthError::Invalid);
+        }
+        Ok(Self {
+            sessions: Mutex::new(HashMap::new()),
+            capacity,
+        })
+    }
+}
+
+impl AuthStore for MemoryAuthStore {
+    fn health(&self) -> AuthFuture<'_, ()> {
+        Box::pin(async {
+            if self.sessions.is_poisoned() {
+                Err(AuthError::Unavailable)
+            } else {
+                Ok(())
+            }
+        })
+    }
+
+    fn issue(
+        &self,
+        session: StoredAuthSession,
+        policy: LoginPolicy,
+        limit: usize,
+        now: i64,
+    ) -> AuthFuture<'_, ()> {
+        Box::pin(async move {
+            if !(1..=1_024).contains(&limit) || !session.active(now) {
+                return Err(AuthError::Invalid);
+            }
+            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
+            records.retain(|_, record| record.active(now));
+            let count = records
+                .values()
+                .filter(|record| {
+                    record.principal.subject == session.principal.subject
+                        && !replaced(policy, record, &session)
+                })
+                .count();
+            let replaced_count = records
+                .values()
+                .filter(|record| replaced(policy, record, &session))
+                .count();
+            if count >= limit
+                || records.len() - replaced_count >= self.capacity
+                || records.contains_key(&session.info.id)
+            {
+                return Err(AuthError::Capacity);
+            }
+            records.retain(|_, record| !replaced(policy, record, &session));
+            records.insert(session.info.id.clone(), session);
+            Ok(())
+        })
+    }
+
+    fn load<'a>(
+        &'a self,
+        id: &'a str,
+        now: i64,
+        touch: bool,
+    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
+        Box::pin(async move {
+            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
+            let Some(record) = records.get_mut(id).filter(|record| record.active(now)) else {
+                return Ok(None);
+            };
+            if touch {
+                record.info.last_seen_at = record.info.last_seen_at.max(now);
+            }
+            Ok(Some(record.clone()))
+        })
+    }
+
+    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
+        Box::pin(async move {
+            Ok(self
+                .sessions
+                .lock()
+                .map_err(|_| AuthError::Unavailable)?
+                .values()
+                .filter(|record| record.principal.subject == subject && record.active(now))
+                .cloned()
+                .collect())
+        })
+    }
+
+    fn revoke<'a>(&'a self, subject: &'a str, scope: RevokeScope) -> AuthFuture<'a, u64> {
+        Box::pin(async move {
+            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
+            let before = records.len();
+            records.retain(|_, record| {
+                record.principal.subject != subject || !scope.matches(&record.info)
+            });
+            Ok((before - records.len()) as u64)
+        })
+    }
+
+    fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
+        Box::pin(async move {
+            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
+            let ids = records
+                .iter()
+                .filter(|(_, record)| !record.active(now))
+                .take(limit.min(10_000))
+                .map(|(id, _)| id.clone())
+                .collect::<Vec<_>>();
+            for id in &ids {
+                records.remove(id);
+            }
+            Ok(ids.len() as u64)
+        })
+    }
+}

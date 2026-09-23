@@ -1,0 +1,193 @@
+use crate::{
+    AuthError, AuthPrincipal, AuthSessions, AuthStore, LoginOptions, LoginPolicy, MemoryAuthStore,
+    RevokeScope, StatefulAuthConfig,
+};
+use std::sync::Arc;
+
+pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStore>) {
+    first.health().await.unwrap();
+    second.health().await.unwrap();
+    let auth = AuthSessions::new(first.clone(), StatefulAuthConfig::default()).unwrap();
+    let token = auth
+        .issue_token(
+            AuthPrincipal::new("idle-user"),
+            LoginOptions {
+                lifetime_seconds: Some(10),
+                idle_seconds: Some(4),
+                ..LoginOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+    let id = &token.session.id;
+    let now = token.session.created_at;
+    assert!(second.load(id, now + 3, true).await.unwrap().is_some());
+    assert!(first.load(id, now + 6, false).await.unwrap().is_some());
+    assert!(first.load(id, now + 7, true).await.unwrap().is_none());
+    assert_eq!(second.prune(now + 7, 1).await.unwrap(), 1);
+    assert!(first.load(id, now + 7, true).await.unwrap().is_none());
+
+    let token = auth
+        .issue_token(
+            AuthPrincipal::new("expires-user"),
+            LoginOptions {
+                lifetime_seconds: Some(2),
+                ..LoginOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+    let expired = first
+        .load(&token.session.id, token.session.created_at, false)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        first
+            .issue(
+                expired,
+                LoginPolicy::Concurrent,
+                64,
+                token.session.created_at + 2
+            )
+            .await,
+        Err(AuthError::Invalid)
+    );
+    assert!(second
+        .load(&token.session.id, token.session.created_at + 2, true)
+        .await
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        second
+            .prune(token.session.created_at + 2, 10)
+            .await
+            .unwrap(),
+        1
+    );
+
+    let token = auth
+        .issue_token(AuthPrincipal::new("revoked-user"), LoginOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        second
+            .revoke("revoked-user", RevokeScope::All)
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(first
+        .load(&token.session.id, token.session.created_at, true)
+        .await
+        .unwrap()
+        .is_none());
+
+    let mut devices = Vec::new();
+    for device in ["phone", "phone "] {
+        devices.push(
+            auth.issue_token(
+                AuthPrincipal::new("device-user"),
+                LoginOptions {
+                    device: device.into(),
+                    ..LoginOptions::default()
+                },
+            )
+            .await
+            .unwrap(),
+        );
+    }
+    let replacement = auth
+        .issue_token(
+            AuthPrincipal::new("device-user"),
+            LoginOptions {
+                device: "phone".into(),
+                policy: LoginPolicy::ReplaceDevice,
+                ..LoginOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+    let now = replacement.session.created_at;
+    assert!(second
+        .load(&devices[0].session.id, now, false)
+        .await
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        second
+            .revoke("device-user", RevokeScope::Device("phone".into()))
+            .await
+            .unwrap(),
+        1
+    );
+    assert!(first
+        .load(&replacement.session.id, now, true)
+        .await
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        second
+            .load(&devices[1].session.id, now, false)
+            .await
+            .unwrap()
+            .unwrap()
+            .info
+            .device,
+        "phone "
+    );
+    auth.revoke("device-user", RevokeScope::All).await.unwrap();
+
+    let config = StatefulAuthConfig {
+        max_sessions_per_subject: 1,
+        ..StatefulAuthConfig::default()
+    };
+    let one = AuthSessions::new(first, config).unwrap();
+    let two = AuthSessions::new(second, config).unwrap();
+    let mut tasks = tokio::task::JoinSet::new();
+    for index in 0..16 {
+        let auth = if index % 2 == 0 {
+            one.clone()
+        } else {
+            two.clone()
+        };
+        tasks.spawn(async move {
+            auth.issue_token(
+                AuthPrincipal::new("concurrent-user"),
+                LoginOptions::default(),
+            )
+            .await
+        });
+    }
+    let mut issued = 0;
+    while let Some(result) = tasks.join_next().await {
+        match result.unwrap() {
+            Ok(_) => issued += 1,
+            Err(error) => assert_eq!(error, AuthError::Capacity),
+        }
+    }
+    assert_eq!(issued, 1);
+    let replacement = two
+        .issue_token(
+            AuthPrincipal::new("concurrent-user"),
+            LoginOptions {
+                policy: LoginPolicy::ReplaceAll,
+                ..LoginOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        one.sessions("concurrent-user").await.unwrap(),
+        vec![replacement.session]
+    );
+    one.revoke("concurrent-user", RevokeScope::All)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn memory_store_expiry_revocation_and_admission_contract() {
+    let store = Arc::new(MemoryAuthStore::new(64).unwrap());
+    contract(store.clone(), store).await;
+}

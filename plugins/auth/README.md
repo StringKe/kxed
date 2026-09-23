@@ -1,20 +1,42 @@
 # kxed-plugin-auth
 
-`kxed-plugin-auth` 是基于 `jsonwebtoken` 与 RustCrypto Argon2 的 authentication plugin。它直接实现 `kxed_core::plugin::Plugin`，应用可以独立依赖、与第三方 plugin 组合或替换它，不要求经过 `kxed` facade。
+`kxed-plugin-auth` 提供服务端可撤销 token、cookie session、可选 JWT 验证和有界 Argon2 密码验证。业务登录态使用 `AuthSessions` 管理，登出会撤销服务端认证记录。它直接实现 `kxed_core::plugin::Plugin`，可以独立于 facade 使用。
 
 ```toml
 [dependencies]
 kxed-core = "0.1"
-kxed-plugin-auth = "0.1"
+kxed-plugin-auth = { version = "0.1", features = ["session", "storage-postgres"] }
 ```
 
-`AuthPlugin` 在 `HttpStage::Authentication` 安装一次 middleware，并在 `AppState` 发布 `PasswordVerifier`。使用 `kxed` 组装包时，`kxed::plugins::auth` 只是同一 package 的便利 re-export。
+`AuthPlugin` 在 `HttpStage::Authentication` 安装 middleware，在 `AppState` 发布 `PasswordVerifier`，配置 store 时同时发布 `AuthSessions`。`kxed::plugins::auth` 是同一 package 的 re-export。
+
+## 接入业务认证
+
+调用方提供数据源与隔离 namespace，框架不根据进程数量切换存储。SQL 连接由应用创建和关闭；各实例使用相同 namespace 和共享数据库。SQLite 与 MySQL 分别开启 `storage-sqlite`、`storage-mysql`。
+
+```rust
+use kxed_plugin_auth::{AuthError, AuthPlugin, SqlAuthStore};
+use kxed_plugin_auth::sea_orm::DatabaseConnection;
+use std::sync::Arc;
+
+async fn authentication(database: DatabaseConnection) -> Result<AuthPlugin, AuthError> {
+    SqlAuthStore::migrate(&database).await?;
+    let store = Arc::new(SqlAuthStore::new(database, "business")?);
+    Ok(AuthPlugin::new().with_store(store).with_sessions())
+}
+```
+
+`with_sessions()` 要求同时注册 `SessionPlugin`。生产环境为 cookie 数据提供共享 SessionStore，例如现有 Redis adapter；认证记录与 cookie 数据必须都可由接入实例读取。仅使用 bearer token 时省略 `with_sessions()`。`MemoryAuthStore::new(capacity)` 用于明确接受进程内语义的场景。
+
+业务验证密码或其他凭据后调用 `AuthSessions::issue_token` 或 `login`。token 原文只在签发结果的 `SecretString` 中返回一次；数据库只保存摘要。应用使用 `revoke_current`、`RevokeScope` 和 `logout` 撤销登录态，用 `AuthSessionValidator` 检查账户状态、租户资格与安全戳。Fly 的 `FlyAccounts` 实现该 validator。
+
+会话 API、撤销边界、SQL 并发合同及业务接入责任见 [认证合同](../../docs/AUTH.md)。
 
 ## HTTP authentication
 
-JWT 开启后，plugin 使用固定 issuer、audience、algorithm 与 verification key 校验 bearer token，再把 `sub`、可选 tenant claim 和 metadata claims 编译为 framework `Identity`。HTTP 与独立 WebSocket upgrade graph 使用同一套 path policy。最长匹配规则获胜，`/api` 只匹配 `/api` 与 `/api/...`，不匹配 `/apix`。
+middleware 接受可撤销 bearer token、已登录 cookie session 和显式开启的 JWT。JWT 使用固定 issuer、audience、algorithm 与 verification key 校验，再将 claims 编译为 `Identity`。JWT 保持无状态，`logout` 不撤销 JWT。HTTP 与 WebSocket upgrade 使用同一 path policy。最长匹配规则获胜，`/api` 只匹配 `/api` 与 `/api/...`，不匹配 `/apix`。
 
-`default_policy` 默认为 `anonymous`，因此安装 plugin 本身不会隐式保护路由。需要保护的应用应设为 `required`，再用 `anonymous_paths` 明确列出登录、health 和 metrics 等公开入口；也可以保持默认值并用 `required_paths` 精确保护部分路由。required 路由缺少或携带无效凭据时返回 `401`，重复 bearer header 或与上游 identity 冲突时返回 `400`，缺少 framework `RequestContext` 时返回 `503`。
+`default_policy` 默认为 `anonymous`，安装 plugin 本身不会隐式保护路由。需要保护的应用应设为 `required`，再用 `anonymous_paths` 列出登录等公开入口；也可以用 `required_paths` 保护部分路由。required 路由缺少身份或 bearer 无效时返回 `401`。重复 bearer header、已登录 cookie 与 bearer 并存、已有 identity 与新凭据冲突时返回 `400`。认证存储、validator 或请求上下文不可用时返回 `503`。
 
 请求热路径借用 `RequestContext`，并用 `has_identity()` 检查身份存在性，不 clone context 或 identity。JWT payload 大小先受 `max_bearer_bytes` 限制；claim 字符串随后受 framework `Identity` 的 subject、tenant 与 metadata 上限约束。
 
@@ -26,6 +48,7 @@ JWT 开启后，plugin 使用固定 issuer、audience、algorithm 与 verificati
 | `auth.anonymous_paths` | `[]` | 与 required path 合计最多 64 条，每条最多 256 bytes |
 | `auth.required_paths` | `[]` | 绝对 path prefix，不含 query、fragment 或结尾 `/` |
 | `auth.max_bearer_bytes` | `8192` | `128..=16384` |
+| `auth.stateful.*` | 见认证合同 | 有效期、闲置超时、会话容量、存储期限与清理预算 |
 | `auth.password.max_concurrency` | `4` | `1..=32` |
 | `auth.password.max_password_bytes` | `1024` | `1..=16384` |
 | `auth.password.max_hash_bytes` | `2048` | `64..=16384` |
