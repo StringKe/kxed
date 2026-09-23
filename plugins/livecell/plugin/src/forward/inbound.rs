@@ -2,7 +2,7 @@
 
 use super::attach::LivecellAttachments;
 use super::failure::{error_body, owner_outcome, InboundFailure};
-use super::stage::{inline_or_stream, StreamStage};
+use super::stream::stage::{inline_or_stream, StreamStage};
 use super::wire::{
     LcHeader, LcMessage, LcOp, LcRender, LcReply, LcUploadAuth, LcUploadCommit, LcUploadCredentials,
 };

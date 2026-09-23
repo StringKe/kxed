@@ -1,7 +1,7 @@
 //! 详情页：按 URL 里的 id 取回记录，渲染成只读 Infolist。这一页不写状态，
 //! 记录每次 mount 重新取回。
 
-use super::{
+use crate::resource::{
     access::authorize, actions::ActionState, page_message, ResourceAccess, ResourceContract,
     ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
 };

@@ -1,4 +1,10 @@
-use crate::{contact, form};
+mod contact;
+pub(super) mod detail;
+pub(super) mod editors;
+pub(super) mod events;
+mod form;
+pub(super) mod panel;
+pub(super) mod users;
 use kxed::plugins::livecell::elements::{
     HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlSection, ToHtml,
 };

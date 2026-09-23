@@ -2,7 +2,7 @@
 //! 它们的样式随列一起发布（`table/column` 的 `column_style`），不进页面基础样式表，
 //! 没用到这些列的表格因此不必下载这份 CSS。
 
-use super::kind::ElementKind;
+use crate::ElementKind;
 
 impl ElementKind {
     pub const TABLE_CELL_ICON: Self = Self::new("kxed-table-cell-icon");

@@ -3,7 +3,7 @@
 
 mod presentation;
 
-use super::{
+use crate::resource::{
     access::authorize, actions::ActionState, page_message, records::ScopedRecords, ResourceAccess,
     ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
     ACTION_DELETE,

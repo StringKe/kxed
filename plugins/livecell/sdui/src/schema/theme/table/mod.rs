@@ -1,5 +1,7 @@
 //! 表格域槽位：表体、工具栏、分页与列工具。
 
+mod column;
+
 use super::kind::ElementKind;
 
 impl ElementKind {

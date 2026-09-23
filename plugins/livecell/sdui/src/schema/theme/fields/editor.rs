@@ -1,7 +1,7 @@
 //! 编辑器域槽位：富文本、代码与 Markdown。三者的输入控件都是 `input_control`，
 //! 工具栏、高亮层与预览区是它的兄弟节点。
 
-use super::kind::ElementKind;
+use crate::ElementKind;
 
 /// 富文本槽位：Trix 的 `<trix-editor>` 是 textarea 等价的输入控件，工具栏与编辑区是它的两个兄弟节点，
 /// 外观全部由仓库自写样式提供，不加载 Trix 默认样式表。

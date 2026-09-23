@@ -1,6 +1,10 @@
 //! mesh socket 收发层：代理 ask/tell 封装、owner 侧 tell 分发与推送泵。
 //! owner 产出的最终帧在这里分块、逐帧过 mesh。
 
+mod sequence;
+
+pub(crate) use sequence::RelaySequencer;
+
 use super::attach::PumpDeps;
 use super::wire::{LcHeader, LcOp, LC_VERSION};
 use super::LivecellForward;

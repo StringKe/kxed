@@ -1,7 +1,7 @@
 //! 集合字段与滑块的补充槽位：折叠 chrome、table 模式的表格骨架、block 预览与刻度。
 //! 与 `layout` 里的基础集合槽位分开，因为这些形态是可选的，主题可以只给基础形态出样式。
 
-use super::kind::ElementKind;
+use crate::ElementKind;
 
 /// Repeater 的可选形态。table 模式自带一套表格骨架 class，不复用 `kxed-table`：
 /// 表格组件的 class 带排序与筛选 chrome 的样式假设，套到子表单上会撑坏行高。

@@ -1,7 +1,7 @@
 //! wire JSON 与 engine 类型之间的换算：Effect 按 kind 标签重建，资产按描述符
 //! 在接收节点重建出与发送侧逐字节相同的 source key。
 
-use super::wire::ForwardWireError;
+use super::ForwardWireError;
 use crate::metrics::LivecellMetrics;
 
 /// Effect 的 wire 形状是 kind 标签的扁平 map（engine 侧自定义 Serialize）。

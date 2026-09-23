@@ -1,7 +1,7 @@
 //! 文件上传域槽位：已上传文件列表的外壳、条目、预览、元信息与条目动作。
 //! 上传进度条沿用 runtime 自带的 kxed-upload-progress，不在这里重复声明。
 
-use super::kind::ElementKind;
+use crate::ElementKind;
 
 /// 文件列表槽位。列表是 reorder、open、download、preview 与 delete 的共同落点，
 /// 没有列表 DOM 时这些能力无处附着，因此它是文件上传字段的主结构而不是装饰。

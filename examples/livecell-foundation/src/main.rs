@@ -1,20 +1,12 @@
-mod contact;
-mod dashboard;
-mod detail;
-mod editors;
-mod events;
-mod form;
 mod notes;
 mod pages;
-mod panel;
-mod users;
 
 use kxed::plugins::livecell::elements::{HtmlDiv, ToHtml};
 use kxed::plugins::livecell::fly::{CreatePage, EditPage, ListPage, ViewPage};
 use kxed::plugins::livecell::{Effect, LivecellPlugin, UploadHandler, UploadedFile};
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
-use pages::{PageA, PageB, PagePrivate};
+use pages::{detail, editors, events, panel, users, PageA, PageB, PagePrivate};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

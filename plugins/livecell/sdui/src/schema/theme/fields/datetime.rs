@@ -1,7 +1,7 @@
 //! 日期时间域槽位：月历模式的容器、触发器、面板、表头与日格。
 //! 原生 input 模式不新增槽位，它复用 `ElementKind::TEXT_INPUT` 与字段外壳。
 
-use super::kind::ElementKind;
+use crate::ElementKind;
 
 /// 月历槽位。`DATE_PICKER` 是定位参照物，面板绝对定位挂在它下方，
 /// 因此月历模式不走 `kxed-input-wrap`：那一层的 overflow: hidden 会把面板裁掉。

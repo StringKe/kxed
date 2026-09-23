@@ -1,7 +1,7 @@
 //! 编辑页：按 URL 里的 id 取回记录，填进表单，保存写回。记录在每次 mount 时重新取回，
 //! 换进程重挂之后页面不依赖任何进程内残留。
 
-use super::{
+use crate::resource::{
     access::authorize, actions::ActionState, page_message, ResourceAccess, ResourceContract,
     ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE, ACTION_SAVE,
 };

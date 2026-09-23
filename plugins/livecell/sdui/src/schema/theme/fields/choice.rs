@@ -1,7 +1,7 @@
 //! 选项类字段槽位：Select、Radio、CheckboxList 与 ToggleButtons 共用的选项文案、
 //! 多列栅格、分组标题与紧凑连排。控件外壳槽位仍在 `field` module，这里只收选项本身。
 
-use super::kind::ElementKind;
+use crate::ElementKind;
 
 /// 单个选项的文案结构：有描述时标签与描述竖排，`OPTION_NOWRAP` 关掉换行改成截断。
 impl ElementKind {

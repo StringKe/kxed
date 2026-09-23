@@ -5,7 +5,7 @@ mod reap;
 
 use super::failure::InboundFailure;
 use super::socket::push_pump;
-use super::stage::{inline_or_stream, StreamStage};
+use super::stream::stage::{inline_or_stream, StreamStage};
 use super::wire::{LcHeader, LcReply};
 use crate::mesh::{LivecellMesh, OwnerId};
 use bytes::Bytes;

@@ -1,4 +1,4 @@
-use crate::contact;
+use super::contact;
 use kxed::plugins::livecell::sdui::{
     Action, ActionGroup, Builder, BuilderType, Checkbox, ClosureCtx, DeleteAction, EditAction,
     FileUpload, Html, KeyValue, Modal, RenderContext, Repeater, Schema, SchemaRender, Select,

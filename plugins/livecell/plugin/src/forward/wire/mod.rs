@@ -1,5 +1,14 @@
 //! 会话 kind 的分段帧形状：路由头走 header 段，全部变长字段进 payload。
 
+mod body;
+mod codec;
+
+pub(crate) use body::{
+    entropy_epoch, gone_response_body, lagged_push_body, unavailable_response_body,
+    upload_gone_body,
+};
+pub(crate) use codec::{assets_from_descriptors, effect_from_value, effect_to_value};
+
 use crate::mesh::MAX_MESH_HEADER;
 use bytes::Bytes;
 use kxed_livecell::Viewer;

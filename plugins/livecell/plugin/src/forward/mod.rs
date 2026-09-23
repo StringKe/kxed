@@ -1,27 +1,23 @@
 //! 接入节点侧转发器：按 Pinned tag 归址，单跳 ask owner，原始字节直进直出。
 
 mod attach;
-mod body;
 mod budget;
-mod codec;
 mod failure;
 mod inbound;
-mod sequence;
 mod socket;
-mod stage;
 mod stream;
 mod wire;
 
 pub(crate) use attach::LivecellAttachments;
-pub(crate) use body::{
-    gone_response_body, lagged_push_body, unavailable_response_body, upload_gone_body,
-};
 pub(crate) use budget::{Admission, AdmissionRejected};
-pub(crate) use codec::{assets_from_descriptors, effect_from_value, effect_to_value};
 pub(crate) use failure::{ForwardFailure, InboundFailure};
 pub use inbound::{InboxFuture, LivecellInbound};
-pub(crate) use sequence::RelaySequencer;
-pub(crate) use stage::StreamStage;
+pub(crate) use socket::RelaySequencer;
+pub(crate) use stream::stage::StreamStage;
+pub(crate) use wire::{assets_from_descriptors, effect_from_value, effect_to_value};
+pub(crate) use wire::{
+    gone_response_body, lagged_push_body, unavailable_response_body, upload_gone_body,
+};
 pub(crate) use wire::{
     LcHeader, LcMessage, LcNotificationAction, LcNotify, LcOp, LcRelay, LcRelayBody,
     LcRelayDelivery, LcRelayTarget, LcRender, LcReply, LcUploadAuth, LcUploadCommit,
@@ -89,8 +85,11 @@ impl LivecellForward {
         let metrics = Arc::new(LivecellMetrics::new());
         let addressing = Arc::new(MeshAddressing::new(mesh.clone()));
         let placement = MeshPlacement::new(mesh.clone(), gone_grace, metrics.clone());
-        let stage = Arc::new(StreamStage::new(stream_budget_bytes, stage::STREAM_TTL));
-        let epoch = body::entropy_epoch();
+        let stage = Arc::new(StreamStage::new(
+            stream_budget_bytes,
+            stream::stage::STREAM_TTL,
+        ));
+        let epoch = wire::entropy_epoch();
         // 回推面自带配额：泵是每条 attachment 一个，配额是全进程一份，
         // 不设它就等于让回推与 Task/Resident 抢同一份 per-peer 信用。
         let push_budget = Arc::new(Semaphore::new(max_inflight));

@@ -1,5 +1,11 @@
 //! 字段域槽位：外壳、内容槽、输入控件与选项控件。
 
+mod choice;
+mod collection;
+mod datetime;
+mod editor;
+mod fileupload;
+
 use super::kind::ElementKind;
 
 /// 字段外壳与输入控件槽位：与仓库内 CSS 的 kxed-* class 一一对应。

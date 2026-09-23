@@ -1,7 +1,7 @@
 //! 订单详情页：一个 Infolist 把一条记录写成只读 `<dl>`，一组 Widget 把同一条记录的
 //! 汇总画成统计卡与服务端渲染的 SVG 图表。页面不取数、不轮询，刷新由用户动作触发。
 
-use crate::dashboard;
+mod dashboard;
 use kxed::plugins::livecell::elements::{HtmlA, HtmlButton, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
     ClosureCtx, ColorEntry, ComponentEvent, ComponentFuture, EventContext, Html, IconEntry,

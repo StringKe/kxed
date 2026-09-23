@@ -1,6 +1,6 @@
 //! owner 侧大响应暂存表：60 KiB 以上的回复由接入节点按滑动窗口拉取。
 
-use super::wire::{ForwardWireError, LcReply};
+use crate::forward::wire::{ForwardWireError, LcReply};
 use bytes::Bytes;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -158,8 +158,8 @@ pub(crate) enum StageRejected {
 fn chunk_reply(reply: Bytes) -> Vec<Bytes> {
     let mut chunks = Vec::new();
     let mut rest = reply;
-    while rest.len() > super::wire::LC_CHUNK_BYTES {
-        chunks.push(rest.split_to(super::wire::LC_CHUNK_BYTES));
+    while rest.len() > crate::forward::wire::LC_CHUNK_BYTES {
+        chunks.push(rest.split_to(crate::forward::wire::LC_CHUNK_BYTES));
     }
     if !rest.is_empty() {
         chunks.push(rest);
@@ -173,7 +173,7 @@ pub(crate) fn inline_or_stream(
     body: Bytes,
     stage: &StreamStage,
 ) -> Result<(LcReply, Bytes), ForwardWireError> {
-    if body.len() <= super::wire::LC_INLINE_BYTES {
+    if body.len() <= crate::forward::wire::LC_INLINE_BYTES {
         return Ok((
             LcReply::Inline {
                 http_status,
@@ -199,8 +199,8 @@ pub(crate) fn inline_or_stream(
 
 #[cfg(test)]
 mod tests {
-    use super::super::wire::LC_INLINE_BYTES;
     use super::*;
+    use crate::forward::wire::LC_INLINE_BYTES;
 
     #[test]
     fn small_replies_stay_inline_and_large_replies_stage() {
