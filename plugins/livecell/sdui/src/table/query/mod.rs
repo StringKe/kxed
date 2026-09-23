@@ -1,8 +1,9 @@
-//! 表格查询状态：搜索词、单列搜索、排序、分组、筛选、列可见性与分页。改变结果集的变换一律
-//! 复位页码，否则筛掉大半记录之后仍停在第 7 页，用户看到的是一张空表。
+//! 改变结果集后重置页码或游标边界，避免用旧分页位置查询新的结果集。
 
+mod pagination;
 mod sort;
 
+pub use pagination::TablePagination;
 pub use sort::{SortDirection, TableGroup, TableSort};
 
 use serde_json::Value;
@@ -14,8 +15,7 @@ pub const DEFAULT_PER_PAGE: u32 = 25;
 /// 每页记录数上限。行选择用当前页数组形状，一次能选中的规模因此有确定上界。
 pub const MAX_PER_PAGE: u32 = 100;
 
-/// 一张表当前要取哪批记录。页码是 1-based，`offset` 是 0-based，两者只在这里换算。
-/// 列可见性也搭这趟车进 URL，但它不改变结果集，`same_data` 因此把它排除在取数判定之外。
+/// 分页模式与查询条件一起进入 URL；列可见性不改变结果集，不参与重新取数的判定。
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableQuery {
     search: String,
@@ -24,7 +24,7 @@ pub struct TableQuery {
     group: Option<TableGroup>,
     filters: BTreeMap<String, Value>,
     visible_columns: Option<BTreeSet<String>>,
-    page: u32,
+    pagination: TablePagination,
     per_page: u32,
 }
 
@@ -43,7 +43,7 @@ impl TableQuery {
             group: None,
             filters: BTreeMap::new(),
             visible_columns: None,
-            page: 1,
+            pagination: TablePagination::Page(1),
             per_page: DEFAULT_PER_PAGE,
         }
     }
@@ -98,17 +98,8 @@ impl TableQuery {
         }
     }
 
-    pub const fn page(&self) -> u32 {
-        self.page
-    }
-
     pub const fn per_page(&self) -> u32 {
         self.per_page
-    }
-
-    /// 数据源要跳过的记录数。页码从 1 数，偏移量从 0 数，第 1 页的偏移量是 0。
-    pub const fn offset(&self) -> u64 {
-        (self.page.saturating_sub(1) as u64).saturating_mul(self.per_page as u64)
     }
 
     /// 两个查询是否会取回同一批记录。列可见性只影响渲染，不参与判定，
@@ -119,7 +110,7 @@ impl TableQuery {
             && self.sort == other.sort
             && self.group == other.group
             && self.filters == other.filters
-            && self.page == other.page
+            && self.pagination == other.pagination
             && self.per_page == other.per_page
     }
 
@@ -136,7 +127,7 @@ impl TableQuery {
 
     pub fn set_sort(&mut self, sort: Option<TableSort>) {
         self.sort = sort;
-        self.page = 1;
+        self.reset_pagination();
     }
 
     pub fn toggle_sort(&mut self, column: &str) {
@@ -146,12 +137,12 @@ impl TableQuery {
 
     pub fn set_group(&mut self, group: Option<TableGroup>) {
         self.group = group;
-        self.page = 1;
+        self.reset_pagination();
     }
 
     pub fn set_search(&mut self, search: impl Into<String>) {
         self.search = search.into();
-        self.page = 1;
+        self.reset_pagination();
     }
 
     /// 空串即清除这一列的搜索词。
@@ -163,7 +154,7 @@ impl TableQuery {
         } else {
             self.column_searches.insert(column, search);
         }
-        self.page = 1;
+        self.reset_pagination();
     }
 
     /// 空值即清除：Null、空串与空数组都表示这一维不再筛选。
@@ -174,17 +165,17 @@ impl TableQuery {
         } else {
             self.filters.insert(name, value);
         }
-        self.page = 1;
+        self.reset_pagination();
     }
 
     pub fn clear_filter(&mut self, name: &str) {
         self.filters.remove(name);
-        self.page = 1;
+        self.reset_pagination();
     }
 
     pub fn clear_filters(&mut self) {
         self.filters.clear();
-        self.page = 1;
+        self.reset_pagination();
     }
 
     /// 列可见性不改变结果集，写入它不复位页码。
@@ -192,15 +183,10 @@ impl TableQuery {
         self.visible_columns = columns;
     }
 
-    /// 页码低于 1 一律按第 1 页处理，避免 offset 下溢。
-    pub fn set_page(&mut self, page: u32) {
-        self.page = page.max(1);
-    }
-
     /// 每页记录数被夹在 1..=MAX_PER_PAGE，客户端传什么都不会超发。
     pub fn set_per_page(&mut self, per_page: u32) {
         self.per_page = per_page.clamp(1, MAX_PER_PAGE);
-        self.page = 1;
+        self.reset_pagination();
     }
 
     pub fn with_search(mut self, search: impl Into<String>) -> Self {

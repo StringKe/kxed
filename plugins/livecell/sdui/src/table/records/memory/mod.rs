@@ -1,6 +1,7 @@
 //! 内存数据源：整份数据常驻进程，筛选、搜索、排序、分组与分页都在本地完成。
 //! 适合示例、测试与小数据集，大数据集由产品自己的 `RecordSource` 承担。
 
+mod cursor;
 mod order;
 
 use super::group::RecordGroup;
@@ -155,8 +156,12 @@ impl MemoryRecords {
 
 impl RecordSource for MemoryRecords {
     fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
-        let page = self.select(query);
-        Box::pin(async move { Ok(page) })
+        let page = if query.uses_cursor() {
+            self.select_cursor(query)
+        } else {
+            Ok(self.select(query))
+        };
+        Box::pin(async move { page })
     }
 }
 

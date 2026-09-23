@@ -3,7 +3,7 @@
 use super::{ResourceAccess, ResourceError, ResourceRoutes};
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
-use kxed_livecell_sdui::table::{RecordSource, Table, TableState};
+use kxed_livecell_sdui::table::{RecordSource, Table, TableQuery, TableState};
 use kxed_livecell_sdui::{ComponentFuture, MountReason, Viewer};
 use serde_json::{Map, Value};
 use std::fmt::Display;
@@ -44,6 +44,11 @@ pub trait ResourceContract: Send + Sync + 'static {
 
     /// 列表页的表格。列、筛选、批量动作都写在这里；取数由 `records` 提供。
     fn table(state: &TableState) -> Table;
+
+    /// 关联页面与普通列表共用查询默认值，URL 仍可覆盖分页、排序和筛选。
+    fn table_defaults() -> TableQuery {
+        TableQuery::new()
+    }
 
     /// 新建与编辑共用的表单。要按操作分叉时读 `ClosureCtx::operation`。
     fn form() -> Schema;

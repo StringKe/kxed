@@ -1,10 +1,12 @@
 mod composite;
 mod crud;
+mod cursor;
 mod locking;
 mod revocation;
 
 pub(super) use composite::composite_owner;
 pub(super) use crud::crud_and_association;
+pub(super) use cursor::cursor_pagination;
 pub(super) use locking::parent_lock;
 pub(super) use revocation::revoke_and_race;
 

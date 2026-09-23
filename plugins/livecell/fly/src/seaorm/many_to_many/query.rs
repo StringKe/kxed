@@ -41,13 +41,19 @@ where
                 join.add(Expr::col(related.as_column_ref()).eq(Expr::col(pivot.as_column_ref())));
         }
         QueryTrait::query(&mut select).join(JoinType::InnerJoin, J::default(), join);
-        let total = select.clone().count(&context.db).await?;
-        let rows = select
-            .offset(query.offset())
-            .limit(u64::from(query.per_page()))
-            .select_two_required(J::default())
-            .all(&context.db)
-            .await?;
+        let (rows, total, cursors) = if query.uses_cursor() {
+            let page = self.cursor_rows(&context.db, select, query).await?;
+            (page.models, None, Some((page.previous, page.next)))
+        } else {
+            let total = select.clone().count(&context.db).await?;
+            let rows = select
+                .offset(query.offset())
+                .limit(u64::from(query.per_page()))
+                .select_two_required(J::default())
+                .all(&context.db)
+                .await?;
+            (rows, Some(total), None)
+        };
         let (models, pivots): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
         let mut keys = BTreeSet::new();
         let mut records = Vec::with_capacity(models.len());
@@ -79,9 +85,14 @@ where
             })
             .unwrap_or_default();
         context.db.commit().await?;
-        Ok(RecordPage::new(records)
-            .with_total(total)
-            .with_groups(groups))
+        let mut page = RecordPage::new(records).with_groups(groups);
+        if let Some(total) = total {
+            page = page.with_total(total);
+        }
+        if let Some((previous, next)) = cursors {
+            page = page.with_cursors(previous, next);
+        }
+        Ok(page)
     }
 
     pub fn records(&self, viewer: &Viewer, owner: EntityKey<O>) -> Arc<dyn RecordSource>

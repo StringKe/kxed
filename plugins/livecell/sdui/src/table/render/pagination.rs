@@ -1,5 +1,4 @@
-//! 分页条：上一页、页码窗口与下一页。总数已知时渲染页码，游标式数据源只知道
-//! 「后面还有」，这时只渲染上一页与下一页。
+//! 游标地址由数据源返回，不从页码推算；只有页码模式且总数已知时才显示页码窗口。
 
 use super::Frame;
 use crate::schema::ElementKind;
@@ -21,10 +20,8 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
         .aria("label", frame.table.pagination.label.get(&frame.ctx));
     let current = frame.state.query().page();
     nav = nav.child(step(
-        frame,
         &frame.table.pagination.previous_label.get(&frame.ctx),
-        current.saturating_sub(1).max(1),
-        previous,
+        frame.state.previous_url(),
         "prev",
     ));
     if let Some(total) = frame.state.total_pages() {
@@ -36,10 +33,8 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
         }
     }
     nav = nav.child(step(
-        frame,
         &frame.table.pagination.next_label.get(&frame.ctx),
-        current.saturating_add(1),
-        next,
+        frame.state.next_url(),
         "next",
     ));
     Some(nav.to_html())
@@ -47,18 +42,18 @@ pub(super) fn render(frame: &Frame<'_>) -> Option<Html> {
 
 /// 不可用的上一页与下一页渲染成 disabled 按钮而不是无 href 的链接：
 /// 没有 href 的 `<a>` 不可聚焦，键盘用户会直接跳过它。
-fn step(frame: &Frame<'_>, label: &str, page: u32, enabled: bool, relation: &str) -> Html {
-    if !enabled {
+fn step(label: &str, url: Option<String>, relation: &str) -> Html {
+    let Some(url) = url else {
         return HtmlButton::new()
             .class(ElementKind::TABLE_PAGE_LINK.default_classes())
             .r#type("button")
             .disabled()
             .child(Html::text(label))
             .to_html();
-    }
+    };
     HtmlA::new()
         .class(ElementKind::TABLE_PAGE_LINK.default_classes())
-        .href(frame.state.page_url(page))
+        .href(url)
         .rel(relation)
         .data("livecell-navigate", "")
         .child(Html::text(label))

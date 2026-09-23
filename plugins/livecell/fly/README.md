@@ -32,6 +32,10 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 `ResourceCo
 
 `list` 和 `records` 提供 `TableQuery` 的分页、全局及单列字面搜索、等值及多选筛选、排序与分组。结果追加完整主键排序以稳定分页，每页最多取 `TableQuery` 的 100 条上限。`projection` 只返回允许进入页面的字段，不自动序列化完整模型。记录键默认写入投影的 `id`，可用 `key_field` 配置。`RecordKey<T>` 支持数值、字符串与 tuple 复合主键，`record_key::<Entity>(&model)` 从模型取得同一类型的键。
 
+默认使用页码与总数。`TableQuery::new().cursor_pagination()` 改用双向游标，单表、HasMany 和 ManyToMany 使用同一 API。Resource 可通过 `table_defaults()` 声明初始查询，普通列表与 `RelationPages` 都会采用它。查询只取 `per_page + 1` 行，不执行 COUNT 或 OFFSET。排序追加完整主键，支持混合方向与空值，升序空值在前、降序空值在后。`RecordPage::cursors()` 给出前后边界，`total()` 为 `None`。
+
+游标是未经加密的查询边界，包含排序值和查询条件，不是权限凭证。服务每次重新应用 scope，拒绝无效或超过 16 KiB 的 token。搜索、筛选和排序变化后必须从第一页开始。删除边界记录仍可继续；并发修改排序值不提供跨页快照保证。
+
 Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不执行 `ActiveModelBehavior` 的 save/delete hook；业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL；转换为 `ResourceError` 时约束冲突映射为 `Conflict`，未找到记录映射为 `NotFound`，其他数据库错误写入日志并返回通用失败文案。
 
 ### 一对多关联

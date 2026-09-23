@@ -1,4 +1,5 @@
 mod model;
+mod pagination;
 mod relation_pages;
 mod relations;
 mod resource;
@@ -94,10 +95,23 @@ async fn main() {
     assert_eq!(record.title, "Updated");
     assert_eq!(record.tenant, "alpha");
     assert!(store.find(&beta, id.0).await.is_err());
-    let listed = runtime.mount("/notes", None, alpha).await.unwrap();
+    let listed = runtime.mount("/notes", None, alpha.clone()).await.unwrap();
     assert!(listed.html.as_str().contains("Updated"));
     let foreign = runtime.mount("/notes", None, beta).await.unwrap();
     assert!(!foreign.html.as_str().contains("Updated"));
+    store
+        .create(&alpha, &json!({"title":"Next note"}))
+        .await
+        .unwrap();
+    pagination::verify(
+        &runtime,
+        "/notes",
+        &alpha,
+        store.records(&alpha),
+        resource::Notes::table_defaults(),
+        ["Updated", "Next note"],
+    )
+    .await;
     relations::verify(&db, &store, id.0).await;
     tag_links::verify(&db, &store, id.0).await;
     db.close().await.unwrap();

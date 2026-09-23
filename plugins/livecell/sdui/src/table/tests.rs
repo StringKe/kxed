@@ -1,5 +1,6 @@
 mod aggregate;
 mod column;
+mod cursor;
 mod loading;
 mod query;
 mod records;

@@ -1,4 +1,5 @@
 mod cases;
+mod cursor;
 mod many_to_many;
 mod models;
 mod relation_models;
@@ -29,7 +30,10 @@ fn notes(db: DatabaseConnection, admitted: Arc<AtomicBool>) -> SeaOrmStore<note:
                 .writable()
                 .filterable()
                 .sortable(),
-            ColumnRule::new(note::Column::OptionalTag).filterable(),
+            ColumnRule::new(note::Column::OptionalTag)
+                .writable()
+                .filterable()
+                .sortable(),
         ],
         move |viewer| {
             let admitted = admitted.clone();
@@ -112,14 +116,18 @@ async fn backend(url: &str) {
         cases::composite_keys(&working).await;
         cases::scope_revocation(&working).await;
         cases::create_scope_rollback(&working).await;
+        cursor::pagination(&working).await;
+        cursor::composite_keys(&working).await;
         relations::crud_and_association(&working).await;
         relations::composite_owner(&working).await;
         relations::revoke_and_race(&working).await;
         relations::parent_lock(&working).await;
+        relations::cursor_pagination(&working).await;
         many_to_many::crud_and_pivot(&working).await;
         many_to_many::composite_keys(&working).await;
         many_to_many::scope_and_concurrency(&working).await;
         many_to_many::target_lock(&working).await;
+        many_to_many::cursor_pagination(&working).await;
     })
     .await;
     cleanup(&db).await;

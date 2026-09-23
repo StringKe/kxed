@@ -4,8 +4,8 @@
 use super::{TableState, KEY_SELECTED, TABLE_FIELD_ROOT};
 use crate::table::query::{SortDirection, TableGroup, TableSort, DEFAULT_PER_PAGE};
 use crate::table::url::{
-    decode_filter_value, element_shape, FILTER_PREFIX, KEY_COLUMNS, KEY_DIRECTION, KEY_GROUP,
-    KEY_GROUP_DIRECTION, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH, KEY_SORT, SEARCH_PREFIX,
+    decode_filter_value, element_shape, FILTER_PREFIX, KEY_COLUMNS, KEY_CURSOR, KEY_DIRECTION,
+    KEY_GROUP, KEY_GROUP_DIRECTION, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH, KEY_SORT, SEARCH_PREFIX,
 };
 use crate::{ComponentEvent, ComponentOperation};
 use serde_json::Value;
@@ -82,7 +82,10 @@ impl TableState {
             return true;
         }
         match key {
-            KEY_PAGE => self.query.set_page(unsigned(value).unwrap_or(1)),
+            KEY_PAGE if !self.query.uses_cursor() => {
+                self.query.set_page(unsigned(value).unwrap_or(1))
+            }
+            KEY_CURSOR if self.query.uses_cursor() => self.query.set_cursor(Some(text(value))),
             KEY_PER_PAGE => self
                 .query
                 .set_per_page(unsigned(value).unwrap_or(DEFAULT_PER_PAGE)),

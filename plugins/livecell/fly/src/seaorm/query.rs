@@ -30,12 +30,18 @@ where
         query: &TableQuery,
     ) -> StoreResult<RecordPage> {
         let select = self.query(query)?.filter(condition);
-        let total = select.clone().count(db).await?;
-        let models = select
-            .offset(query.offset())
-            .limit(u64::from(query.per_page()))
-            .all(db)
-            .await?;
+        let (models, total, cursors) = if query.uses_cursor() {
+            let page = self.cursor_rows(db, select, query).await?;
+            (page.models, None, Some((page.previous, page.next)))
+        } else {
+            let total = select.clone().count(db).await?;
+            let models = select
+                .offset(query.offset())
+                .limit(u64::from(query.per_page()))
+                .all(db)
+                .await?;
+            (models, Some(total), None)
+        };
         let mut records = Vec::with_capacity(models.len());
         for model in &models {
             records.push(self.project_record(model)?);
@@ -47,9 +53,14 @@ where
                 record_groups::<E>(&models, column)
             })
             .unwrap_or_default();
-        Ok(RecordPage::new(records)
-            .with_total(total)
-            .with_groups(groups))
+        let mut page = RecordPage::new(records).with_groups(groups);
+        if let Some(total) = total {
+            page = page.with_total(total);
+        }
+        if let Some((previous, next)) = cursors {
+            page = page.with_cursors(previous, next);
+        }
+        Ok(page)
     }
 
     pub(super) fn project_record(&self, model: &E::Model) -> StoreResult<Record> {
@@ -130,7 +141,10 @@ where
     }
 }
 
-fn typed_value<E: EntityTrait>(column: E::Column, value: Value) -> StoreResult<sea_orm::Value>
+pub(super) fn typed_value<E: EntityTrait>(
+    column: E::Column,
+    value: Value,
+) -> StoreResult<sea_orm::Value>
 where
     E::Model: DeserializeOwned + Serialize + IntoActiveModel<E::ActiveModel>,
     E::ActiveModel: TryIntoModel<E::Model>,

@@ -1,11 +1,13 @@
 mod composite;
 mod crud;
+mod cursor;
 mod locking;
 mod models;
 mod scopes;
 
 pub(super) use composite::composite_keys;
 pub(super) use crud::crud_and_pivot;
+pub(super) use cursor::cursor_pagination;
 pub(super) use locking::target_lock;
 pub(super) use scopes::scope_and_concurrency;
 

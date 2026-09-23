@@ -1,6 +1,7 @@
 use crate::model;
 use kxed_livecell_fly::sdui::{
-    Infolist, RecordSource, Schema, Table, TableState, TextColumn, TextEntry, TextInput, Viewer,
+    Infolist, RecordSource, Schema, Table, TableQuery, TableState, TextColumn, TextEntry,
+    TextInput, Viewer,
 };
 use kxed_livecell_fly::seaorm::{record_key, RecordKey, SeaOrmStore};
 use kxed_livecell_fly::{
@@ -24,6 +25,9 @@ impl ResourceContract for Notes {
     }
     fn table(state: &TableState) -> Table {
         Table::make(state).column(TextColumn::make("title"))
+    }
+    fn table_defaults() -> TableQuery {
+        TableQuery::new().cursor_pagination().with_per_page(1)
     }
     fn form() -> Schema {
         Schema::new().component(TextInput::make("title").live())

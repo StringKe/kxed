@@ -700,6 +700,12 @@ impl RecordSource for Users {
 
 `record_loader(...)` 把产品手里已有的异步查询函数直接包成数据源，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。
 
+`TableQuery::new().cursor_pagination()` 选择游标分页，标准页码分页仍为默认模式。数据源从 `query.cursor()` 读取不透明边界，并用 `RecordPage::with_cursors(previous, next)` 返回前后游标；第一页也必须返回此标记，即使两端都为空。`TableState` 拒绝查询模式与返回模式不一致的数据源，避免把游标误当成 offset。游标模式只显示上一页与下一页，不显示页码和总页数。`previous_url`、`next_url` 可直接用于自定义导航。
+
+搜索、筛选、排序、分组和每页条数变化会清空游标，列显隐不改变边界。`MemoryRecords` 支持按分组、排序和唯一记录键翻页；游标模式要求每行都有唯一的标量键，不允许按行序号补键。Fly 的可选 SeaORM 服务按完整主键补齐排序，支持复合主键、混合升降序和可空排序列；升序空值在前，降序空值在后。每次只查询 `per_page + 1` 行来判断下一页，不执行总数统计或 offset 扫描。
+
+游标只是查询边界，不是授权凭证，也不提供加密。内存和 SeaORM 游标包含查询条件及排序值，限制为 16 KiB，解析失败或查询不匹配时拒绝加载。数据源仍必须在每次加载时应用可信 scope。删除边界记录不会使下一页失效，但并发修改排序字段可能移动记录；游标不提供跨请求的数据快照保证。自定义 service 可以使用自己的 token 格式。
+
 `load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。
 
 每张表以表名为前缀独占一组 URL 键：
@@ -710,6 +716,7 @@ impl RecordSource for Users {
 | `<表>_sort` | 排序列，空串表示不排序 |
 | `<表>_dir` | `asc` 或 `desc`，缺省 `asc` |
 | `<表>_page` | 1-based 页码，`TableQuery::offset()` 给出 0-based 偏移 |
+| `<表>_cursor` | 不透明游标；空串表示游标模式的第一页，优先于同表页码 |
 | `<表>_per_page` | 每页条数，夹在 `1..=MAX_PER_PAGE` |
 | `<表>_f_<名>` | 一维筛选，空串表示清除 |
 | `<表>_s_<列>` | 单列搜索词 |
@@ -717,9 +724,9 @@ impl RecordSource for Users {
 | `<表>_group_dir` | 分组方向，`asc` 或 `desc` |
 | `<表>_cols` | 可见列名，逗号分隔 |
 
-等于 `with_defaults` 的键不写进 URL，干净的第一页因此是干净的地址。筛选值按同名默认值的 JSON 形状回解：bool、数字、逗号分隔的数组与 JSON object；没有默认形状时按字符串收下，解不出目标形状时清掉这一维而不是塞进一个错类型。其他表的键与未知键原样保留，重复键取最后一个。
+普通查询键等于 `with_defaults` 时不写进 URL；游标模式保留 `<表>_cursor=` 来标识第一页。筛选值按同名默认值的 JSON 形状回解：bool、数字、逗号分隔的数组与 JSON object；没有默认形状时按字符串收下，解不出目标形状时清掉这一维而不是塞进一个错类型。其他表的键与未知键原样保留，重复键取最后一个。
 
-表格控件写在 `field:$table.<表>.<键>` 命名空间下：`search`、`sort`、`dir`、`page`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols` 与 `selected`。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，`TableState::reorder` 把它解回 `TableReorder`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义，`TableState::edit` 把事件解回 `TableEdit { column, key, value }`。
+表格控件写在 `field:$table.<表>.<键>` 命名空间下：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols` 与 `selected`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，`TableState::reorder` 把它解回 `TableReorder`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义，`TableState::edit` 把事件解回 `TableEdit { column, key, value }`。
 
 `selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。`bulk_actions` 的求值根是合成记录 `{"selected": [...], "count": n}`，`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
 

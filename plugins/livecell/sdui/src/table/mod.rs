@@ -24,10 +24,13 @@ pub use filter::{
     CustomFilter, DateRangeFilter, FilterOption, PreparedFilter, SelectFilter, TableFilter,
     TernaryFilter,
 };
-pub use query::{SortDirection, TableGroup, TableQuery, TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE};
+pub use query::{
+    SortDirection, TableGroup, TablePagination, TableQuery, TableSort, DEFAULT_PER_PAGE,
+    MAX_PER_PAGE,
+};
 pub use records::{
-    record_loader, MemoryRecords, Record, RecordError, RecordFuture, RecordGroup, RecordLoader,
-    RecordPage, RecordSource,
+    record_loader, MemoryRecords, PageCursors, Record, RecordError, RecordFuture, RecordGroup,
+    RecordLoader, RecordPage, RecordSource,
 };
 pub use state::{
     LoadStatus, TableEvent, TableState, KEY_SELECTED, REORDER_SEGMENT, TABLE_FIELD_ROOT,

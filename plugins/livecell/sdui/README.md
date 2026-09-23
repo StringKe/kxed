@@ -86,7 +86,9 @@ Table::make(&table)
     .selectable()
 ```
 
-每张表以表名为前缀独占 `<表>_search`、`<表>_sort`、`<表>_dir`、`<表>_page`、`<表>_per_page`、`<表>_f_<名>`、`<表>_s_<列>`、`<表>_group`、`<表>_group_dir` 与 `<表>_cols` 十组 URL 键，一页放多张表互不干扰；等于 `with_defaults` 的键不写进 URL。行选择是当前页 key 的数组，存在 field store 的 `$table.<表>.selected`，一次能选中的上限因此是 `MAX_PER_PAGE`（100）；查询一变选中集合当场失效，需要保留时写 `TableState::keep_selection_on_reload`。筛选器是 `TableFilter` 实现，内置 `SelectFilter`、`TernaryFilter`、`DateRangeFilter` 与 `CustomFilter`；汇总与分组由 `RecordPage::with_summaries` 和 `RecordGroup` 提供，渲染层只插行。`MemoryRecords` 是数据的一份进程本地副本，换进程重挂后查询会从 URL 重建，但原进程内发生过的写入不恢复；N>1 下的 `RecordSource` 必须读全集群可读的存储。列名是记录内的点分路径，第三方列持有一个 `Column` 并实现 `TableColumn` 即可与内置列混排。完整合同见 `docs/LIVECELL.md` 第 3.1 节。
+每张表以表名为前缀独占 `<表>_search`、`<表>_sort`、`<表>_dir`、`<表>_page`、`<表>_cursor`、`<表>_per_page`、`<表>_f_<名>`、`<表>_s_<列>`、`<表>_group`、`<表>_group_dir` 与 `<表>_cols`，一页放多张表互不干扰。普通查询键等于 `with_defaults` 时不写进 URL，游标模式保留 `<表>_cursor=` 标识第一页。行选择是当前页 key 的数组，存在 field store 的 `$table.<表>.selected`，一次能选中的上限因此是 `MAX_PER_PAGE`（100）；查询一变选中集合当场失效，需要保留时写 `TableState::keep_selection_on_reload`。筛选器是 `TableFilter` 实现，内置 `SelectFilter`、`TernaryFilter`、`DateRangeFilter` 与 `CustomFilter`；汇总与分组由 `RecordPage::with_summaries` 和 `RecordGroup` 提供，渲染层只插行。`MemoryRecords` 是数据的一份进程本地副本，换进程重挂后查询会从 URL 重建，但原进程内发生过的写入不恢复；N>1 下的 `RecordSource` 必须读全集群可读的存储。列名是记录内的点分路径，第三方列持有一个 `Column` 并实现 `TableColumn` 即可与内置列混排。完整合同见 `docs/LIVECELL.md` 第 3.1 节。
+
+`TableQuery::new().cursor_pagination()` 启用双向游标。数据源读取 `query.cursor()`，返回 `RecordPage::with_cursors(previous, next)`，导航仅显示上一页和下一页。`MemoryRecords` 内置支持，但要求每行有唯一标量键。搜索、筛选、排序、分组或每页条数变化会回到首个游标页。普通页码仍使用 `page`、`offset` 和可选总数；不支持游标的数据源收到游标查询时应拒绝，不能将它解释成偏移量。
 
 `Infolist` 把一条记录写成 `<dl>` 只读详情，`Widgets` 把一组卡片铺成仪表盘栅格。两者不取数、不轮询：记录与数值由调用方在 `mount` 或 `event` 里取好后传进来，`render` 是同步的，刷新走用户动作或 realtime 推送。图表在服务端算好坐标渲染成 inline SVG，浏览器不参与绘制。
 

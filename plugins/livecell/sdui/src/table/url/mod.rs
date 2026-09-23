@@ -16,6 +16,7 @@ pub const KEY_GROUP: &str = "group";
 pub const KEY_GROUP_DIRECTION: &str = "group_dir";
 pub const KEY_COLUMNS: &str = "cols";
 pub const KEY_PAGE: &str = "page";
+pub const KEY_CURSOR: &str = "cursor";
 pub const KEY_PER_PAGE: &str = "per_page";
 
 /// 筛选键的命名空间。有了它，名叫 `page` 的筛选也不会顶掉页码键。
@@ -86,7 +87,13 @@ impl TableUrl {
         }
         self.decode_column_searches(&pairs, defaults, &mut result);
         self.decode_filters(&pairs, defaults, &mut result);
-        result.set_page(self.decode_page(&pairs, defaults));
+        if let Some(cursor) = pairs.get(&self.key(KEY_CURSOR)) {
+            result.set_cursor(Some(cursor.clone()));
+        } else if defaults.uses_cursor() && !pairs.contains_key(&self.key(KEY_PAGE)) {
+            result.set_cursor(defaults.cursor().map(str::to_string));
+        } else {
+            result.set_page(self.decode_page(&pairs, defaults));
+        }
         result
     }
 
@@ -114,6 +121,7 @@ impl TableUrl {
                 | KEY_GROUP_DIRECTION
                 | KEY_COLUMNS
                 | KEY_PAGE
+                | KEY_CURSOR
                 | KEY_PER_PAGE
         ) || name.starts_with(FILTER_PREFIX)
             || name.starts_with(SEARCH_PREFIX)
@@ -215,7 +223,12 @@ impl TableUrl {
         pairs.extend(self.column_search_pairs(query, defaults));
         pairs.extend(self.filter_pairs(query, defaults));
         pairs.extend(self.column_pairs(query, defaults));
-        if query.page() != defaults.page() {
+        if query.uses_cursor() {
+            pairs.push(pair(
+                &self.key(KEY_CURSOR),
+                query.cursor().unwrap_or_default(),
+            ));
+        } else if defaults.uses_cursor() || query.page() != defaults.page() {
             pairs.push(pair(&self.key(KEY_PAGE), &query.page().to_string()));
         }
         pairs

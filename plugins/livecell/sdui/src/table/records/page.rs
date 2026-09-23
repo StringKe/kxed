@@ -2,6 +2,7 @@
 //! 列闭包以整条记录为求值根，这里因此不认识任何字段类型。
 
 use super::group::{summaries_value, RecordGroup};
+use super::PageCursors;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -56,6 +57,7 @@ pub struct RecordPage {
     has_more: bool,
     summaries: BTreeMap<String, Value>,
     groups: Vec<RecordGroup>,
+    cursors: Option<PageCursors>,
 }
 
 impl RecordPage {
@@ -67,6 +69,7 @@ impl RecordPage {
             has_more: false,
             summaries: BTreeMap::new(),
             groups: Vec::new(),
+            cursors: None,
         }
     }
 
@@ -75,10 +78,20 @@ impl RecordPage {
         self
     }
 
-    /// 游标式数据源不知道总数，用这一位表达「后面还有」。
+    /// 未统计总数的页码数据源用这一位表达后面还有记录。
     pub fn with_more(mut self, has_more: bool) -> Self {
         self.has_more = has_more;
         self
+    }
+
+    /// 游标由数据源产生，分页组件只负责把它带到下一次查询。
+    pub fn with_cursors(mut self, previous: Option<String>, next: Option<String>) -> Self {
+        self.cursors = Some(PageCursors::new(previous, next));
+        self
+    }
+
+    pub const fn cursors(&self) -> Option<&PageCursors> {
+        self.cursors.as_ref()
     }
 
     /// 整个结果集的汇总值，键是列名。列只声明如何渲染这个值，如何算属于数据源，
@@ -117,7 +130,10 @@ impl RecordPage {
     }
 
     pub const fn has_more(&self) -> bool {
-        self.has_more
+        match &self.cursors {
+            Some(cursors) => cursors.has_next(),
+            None => self.has_more,
+        }
     }
 
     pub const fn summaries(&self) -> &BTreeMap<String, Value> {

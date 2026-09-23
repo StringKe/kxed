@@ -1,7 +1,7 @@
 use crate::{model, relations};
 use kxed_livecell_fly::sdui::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Infolist, LivecellRuntime,
-    RecordSource, Schema, Table, TableState, TextColumn, TextEntry, TextInput, Viewer,
+    RecordSource, Schema, Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Viewer,
     PROTOCOL_VERSION,
 };
 use kxed_livecell_fly::seaorm::{record_key, HasMany, RecordKey, SeaOrmStore};
@@ -30,6 +30,9 @@ impl ResourceContract for Comments {
     }
     fn table(state: &TableState) -> Table {
         Table::make(state).column(TextColumn::make("text"))
+    }
+    fn table_defaults() -> TableQuery {
+        TableQuery::new().cursor_pagination().with_per_page(1)
     }
     fn form() -> Schema {
         Schema::new().component(TextInput::make("text").live())
@@ -131,6 +134,20 @@ pub async fn verify(
         .as_str()
         .contains(&format!("{base}/{comment}/edit")));
     assert!(listed.html.as_str().contains("Related"));
+    let next = relation
+        .create(&viewer, owner, &json!({"text":"Next comment"}))
+        .await
+        .unwrap();
+    crate::pagination::verify(
+        &runtime,
+        &base,
+        &viewer,
+        relation.records(&viewer, owner),
+        Comments::table_defaults(),
+        ["Related", "Next comment"],
+    )
+    .await;
+    relation.delete(&viewer, owner, next.0).await.unwrap();
     let edit = runtime
         .mount(&format!("{base}/{comment}/edit"), None, viewer.clone())
         .await

@@ -2,13 +2,14 @@
 //! 页码、排序与筛选因此在浏览器回退与换进程重挂之后仍然成立。
 
 mod events;
+mod pagination;
 mod status;
 
 pub use events::TableEvent;
 pub use status::LoadStatus;
 
 use super::query::{SortDirection, TableGroup, TableQuery, TableSort};
-use super::records::{Record, RecordPage, RecordSource};
+use super::records::{Record, RecordError, RecordPage, RecordSource};
 use super::url::{
     TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_GROUP, KEY_GROUP_DIRECTION, SEARCH_PREFIX,
 };
@@ -267,7 +268,15 @@ impl TableState {
         let source = Arc::clone(&self.source);
         let query = self.query.clone();
         self.status = LoadStatus::Loading;
-        match source.load(&query).await {
+        let loaded = source.load(&query).await.and_then(|page| {
+            if query.uses_cursor() != page.cursors().is_some() {
+                return Err(RecordError::permanent(
+                    "Data source returned a different pagination mode",
+                ));
+            }
+            Ok(page)
+        });
+        match loaded {
             Ok(page) => {
                 self.snapshot = page;
                 self.status = LoadStatus::Ready;
@@ -279,21 +288,6 @@ impl TableState {
                 }
                 self.status = LoadStatus::Failed(error);
             }
-        }
-    }
-
-    pub fn total_pages(&self) -> Option<u32> {
-        self.snapshot.page_count(self.query.per_page())
-    }
-
-    pub fn has_previous_page(&self) -> bool {
-        self.query.page() > 1
-    }
-
-    pub fn has_next_page(&self) -> bool {
-        match self.total_pages() {
-            Some(total) => self.query.page() < total,
-            None => self.snapshot.has_more(),
         }
     }
 }

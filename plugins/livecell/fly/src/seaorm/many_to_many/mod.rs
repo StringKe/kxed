@@ -1,3 +1,4 @@
+mod cursor;
 mod mutation;
 mod query;
 mod selection;

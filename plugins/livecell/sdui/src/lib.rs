@@ -73,13 +73,13 @@ pub use schema::{
 pub use table::{
     column_style, record_loader, selected_keys, BadgeColumn, CheckboxColumn, ColorColumn, Column,
     ColumnAlign, ColumnEdit, ColumnOption, CustomFilter, DateColumn, DateRangeFilter, FilterOption,
-    IconColumn, ImageColumn, LoadStatus, MemoryRecords, PreparedColumn, PreparedFilter,
-    ProgressColumn, RatingColumn, Record, RecordError, RecordFuture, RecordGroup, RecordLink,
-    RecordLoader, RecordPage, RecordSource, SelectColumn, SelectFilter, SortDirection, Table,
-    TableColumn, TableEdit, TableEvent, TableFilter, TableGroup, TableQuery, TableReorder,
-    TableSort, TableState, TableUrl, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn,
-    DEFAULT_PER_PAGE, KEY_COLUMNS, KEY_GROUP, KEY_GROUP_DIRECTION, MAX_PER_PAGE, REORDER_SEGMENT,
-    SEARCH_PREFIX,
+    IconColumn, ImageColumn, LoadStatus, MemoryRecords, PageCursors, PreparedColumn,
+    PreparedFilter, ProgressColumn, RatingColumn, Record, RecordError, RecordFuture, RecordGroup,
+    RecordLink, RecordLoader, RecordPage, RecordSource, SelectColumn, SelectFilter, SortDirection,
+    Table, TableColumn, TableEdit, TableEvent, TableFilter, TableGroup, TablePagination,
+    TableQuery, TableReorder, TableSort, TableState, TableUrl, TernaryFilter, TextColumn,
+    TextInputColumn, ToggleColumn, DEFAULT_PER_PAGE, KEY_COLUMNS, KEY_GROUP, KEY_GROUP_DIRECTION,
+    MAX_PER_PAGE, REORDER_SEGMENT, SEARCH_PREFIX,
 };
 pub use value::{cell_text, css_color, truncate, truthy};
 pub use widget::{

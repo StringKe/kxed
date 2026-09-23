@@ -1,10 +1,12 @@
 //! 表格数据源：一次 load 返回一页记录。trait 保持 dyn 安全，表格因此能持有
 //! `Arc<dyn RecordSource>`；load 的借用活到 future 结束，实现里可以直接 await 外部查询。
 
+mod cursors;
 mod group;
 mod memory;
 mod page;
 
+pub use cursors::PageCursors;
 pub use group::RecordGroup;
 pub use memory::MemoryRecords;
 pub use page::{Record, RecordError, RecordPage};

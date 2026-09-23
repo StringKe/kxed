@@ -1,5 +1,6 @@
 mod columns;
 mod crud;
+mod cursor;
 mod error;
 mod foreign_keys;
 mod has_many;
