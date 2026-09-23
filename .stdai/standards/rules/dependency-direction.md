@@ -5,6 +5,7 @@ description: crates 与 plugins 之间允许的 Cargo 依赖方向
 priority: high
 applyTo:
   - "crates/**"
+  - "capabilities/**"
   - "plugins/**"
   - "**/Cargo.toml"
 ---

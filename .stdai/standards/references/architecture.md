@@ -4,6 +4,7 @@ name: architecture
 description: kxed 分层、Fabric 位置、plugin lifecycle、进程能力开关、协议表面与 Task 语义
 applyTo:
   - "crates/**"
+  - "capabilities/**"
   - "plugins/**"
   - "examples/**"
 ---

@@ -1,6 +1,7 @@
 ---
 paths:
   - "crates/**"
+  - "capabilities/**"
   - "plugins/**"
   - "**/Cargo.toml"
 description: crates 与 plugins 之间允许的 Cargo 依赖方向
