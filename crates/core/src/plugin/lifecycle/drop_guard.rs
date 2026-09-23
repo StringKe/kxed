@@ -1,5 +1,5 @@
-use super::lifecycle::{ManagerState, PluginManager};
-use super::AppState;
+use crate::plugin::lifecycle::{ManagerState, PluginManager};
+use crate::plugin::AppState;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 struct ClearState(AppState);
@@ -71,10 +71,10 @@ fn emergency_stop(manager: &mut PluginManager) {
     manager.app_state.clear();
     manager.order.clear();
     manager.state = ManagerState::Stopped;
-    manager.lifecycle.set(super::LifecyclePhase::Failed);
+    manager.lifecycle.set(crate::plugin::LifecyclePhase::Failed);
 }
 
-fn drop_node(node: super::lifecycle::PluginNode) {
+fn drop_node(node: crate::plugin::lifecycle::PluginNode) {
     let plugin = node.registration.id.name();
     if catch_unwind(AssertUnwindSafe(|| drop(node))).is_err() {
         tracing::error!(

@@ -295,6 +295,4 @@ fn visit(
 }
 
 #[cfg(test)]
-mod tests {
-    include!("graph_tests.rs");
-}
+mod tests;

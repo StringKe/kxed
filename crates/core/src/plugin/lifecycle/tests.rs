@@ -1,4 +1,4 @@
-use super::{
+use crate::plugin::{
     LifecyclePhase, Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture,
     PluginManager, PluginReady, PluginShutdown, PluginStart,
 };
@@ -13,7 +13,7 @@ fn record(log: &Log, event: &'static str) {
 struct ReadyBase(Log);
 
 impl Plugin for ReadyBase {
-    fn build(&mut self, ctx: &mut PluginBuild) -> super::PluginResult {
+    fn build(&mut self, ctx: &mut PluginBuild) -> crate::plugin::PluginResult {
         ctx.provide(73_u16)?;
         Ok(())
     }

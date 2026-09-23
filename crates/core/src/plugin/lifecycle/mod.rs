@@ -1,3 +1,7 @@
+mod api;
+mod cleanup;
+mod drop_guard;
+
 use super::graph::{resolve_graph, PluginRegistry, RegisteredPlugin};
 use super::health::{PluginHealth, PluginReadiness};
 use super::task_group::TaskGroup;
@@ -282,3 +286,6 @@ impl PluginManager {
         self.drop_guard = false;
     }
 }
+
+#[cfg(test)]
+mod tests;

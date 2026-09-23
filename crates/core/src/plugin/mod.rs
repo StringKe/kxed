@@ -1,15 +1,10 @@
 mod api;
 mod capability;
-mod cleanup;
 mod context;
-mod drop_guard;
 mod error;
 mod graph;
 mod health;
 mod lifecycle;
-mod manager_api;
-#[cfg(test)]
-mod rollback_tests;
 mod state;
 mod status;
 mod task_group;

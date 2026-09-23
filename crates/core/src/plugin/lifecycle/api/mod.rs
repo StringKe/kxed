@@ -1,5 +1,5 @@
-use super::lifecycle::{ManagerState, PluginManager};
-use super::{
+use crate::plugin::lifecycle::{ManagerState, PluginManager};
+use crate::plugin::{
     AppState, CleanupBarrier, Plugin, PluginLifecycle, PluginReadiness, PluginRegistry,
     PluginResult,
 };
@@ -68,14 +68,14 @@ impl PluginManager {
     pub fn register_all_after(
         &mut self,
         mut registry: PluginRegistry,
-        after: Vec<super::PluginId>,
+        after: Vec<crate::plugin::PluginId>,
     ) -> PluginResult<&mut Self> {
         registry.add_ordered_after(&after);
         self.register_all(registry)
     }
 
     #[doc(hidden)]
-    pub fn registered_ids(&self) -> PluginResult<Vec<super::PluginId>> {
+    pub fn registered_ids(&self) -> PluginResult<Vec<crate::plugin::PluginId>> {
         self.ensure(ManagerState::Registering, "inspect registrations")?;
         Ok(self
             .registry
@@ -95,7 +95,7 @@ impl PluginManager {
     pub fn hold_app_guard(&mut self, guard: OwnedMutexGuard<()>) -> PluginResult {
         self.ensure(ManagerState::Registering, "hold app guard")?;
         if self.app_guard.is_some() {
-            return Err(super::PluginError::message(
+            return Err(crate::plugin::PluginError::message(
                 "application lifecycle guard is already installed",
             ));
         }
@@ -136,7 +136,9 @@ impl PluginManager {
     }
 
     #[cfg(any(test, feature = "testing"))]
-    pub(crate) fn seal_http_pipeline_for_testing(&self) -> PluginResult<super::SealedHttpPipeline> {
+    pub(crate) fn seal_http_pipeline_for_testing(
+        &self,
+    ) -> PluginResult<crate::plugin::SealedHttpPipeline> {
         self.ensure(ManagerState::Ready, "seal HTTP pipeline for testing")?;
         self.http.seal()
     }
@@ -154,6 +156,4 @@ impl Default for PluginManager {
 }
 
 #[cfg(test)]
-mod tests {
-    include!("manager_tests.rs");
-}
+mod tests;

@@ -1,6 +1,6 @@
-use super::lifecycle::{ManagerState, PluginManager};
-use super::trace::{hook_failed, hook_finished, hook_started};
-use super::{
+use crate::plugin::lifecycle::{ManagerState, PluginManager};
+use crate::plugin::trace::{hook_failed, hook_finished, hook_started};
+use crate::plugin::{
     CleanupBarrier, LifecyclePhase, PluginDrain, PluginError, PluginFuture, PluginPhase,
     PluginResult, PluginShutdown,
 };
@@ -182,7 +182,7 @@ async fn bounded_hook<'a>(
 ) -> PluginResult {
     let timeout = deadline.saturating_duration_since(Instant::now());
     hook_started(plugin, phase);
-    let hook = super::trace::run_hook(factory);
+    let hook = crate::plugin::trace::run_hook(factory);
     tokio::pin!(hook);
     let deadline = tokio::time::sleep_until(deadline.into());
     tokio::pin!(deadline);
@@ -229,7 +229,7 @@ async fn completion_barrier_hook<'a>(
     factory: impl FnOnce() -> PluginFuture<'a>,
 ) -> PluginResult {
     hook_started(plugin, phase);
-    let guarded = AssertUnwindSafe(super::trace::run_hook(factory))
+    let guarded = AssertUnwindSafe(crate::plugin::trace::run_hook(factory))
         .catch_unwind()
         .await;
     match guarded {
@@ -254,6 +254,4 @@ fn aggregate(errors: Vec<PluginError>) -> PluginResult {
 }
 
 #[cfg(test)]
-mod tests {
-    include!("drain_tests.rs");
-}
+mod tests;

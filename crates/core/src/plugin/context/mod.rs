@@ -338,6 +338,4 @@ fn budget_slice(total: Duration, remaining: Duration, fraction: f32, floor: Dura
 }
 
 #[cfg(test)]
-mod tests {
-    include!("context_tests.rs");
-}
+mod tests;

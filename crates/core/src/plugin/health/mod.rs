@@ -281,6 +281,4 @@ impl Default for PluginReadiness {
 }
 
 #[cfg(test)]
-mod tests {
-    include!("health_tests.rs");
-}
+mod tests;

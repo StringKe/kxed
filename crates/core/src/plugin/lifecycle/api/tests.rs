@@ -25,7 +25,7 @@ impl Plugin for First {
         })
     }
 
-    fn ready<'a>(&'a mut self, _ctx: super::super::PluginReady) -> PluginFuture<'a> {
+    fn ready<'a>(&'a mut self, _ctx: crate::plugin::PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
             record(&self.0, "first.ready");
             Ok(())
@@ -50,7 +50,7 @@ impl Plugin for First {
 struct Second(Arc<Mutex<Vec<&'static str>>>);
 
 impl Plugin for Second {
-    fn dependencies(&self, dependencies: &mut super::super::PluginDependencies) {
+    fn dependencies(&self, dependencies: &mut crate::plugin::PluginDependencies) {
         dependencies.require::<First>();
     }
 
@@ -66,7 +66,7 @@ impl Plugin for Second {
         })
     }
 
-    fn ready<'a>(&'a mut self, _ctx: super::super::PluginReady) -> PluginFuture<'a> {
+    fn ready<'a>(&'a mut self, _ctx: crate::plugin::PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
             record(&self.0, "second.ready");
             Ok(())
@@ -121,7 +121,7 @@ async fn lifecycle_respects_dependency_order_and_reverse_cleanup() {
 struct StartFailure;
 
 impl Plugin for StartFailure {
-    fn dependencies(&self, dependencies: &mut super::super::PluginDependencies) {
+    fn dependencies(&self, dependencies: &mut crate::plugin::PluginDependencies) {
         dependencies.require::<First>();
     }
 
@@ -150,11 +150,16 @@ async fn failed_start_rolls_back_and_clears_owned_state() {
     assert!(slot.try_lock().is_ok());
     assert_eq!(
         manager.lifecycle().phase(),
-        super::super::LifecyclePhase::Failed
+        crate::plugin::LifecyclePhase::Failed
     );
     assert_eq!(
         *log.lock().unwrap(),
-        ["first.build", "first.start", "first.drain", "first.shutdown"]
+        [
+            "first.build",
+            "first.start",
+            "first.drain",
+            "first.shutdown"
+        ]
     );
 }
 

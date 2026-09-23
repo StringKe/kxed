@@ -57,7 +57,6 @@ fn concurrent_probe_recovery_never_reopens_admission_after_a_terminal_failure() 
     }
 }
 
-
 /// 依赖探测的软失败只应摘掉本 plugin 的 readiness，全局 admission 继续开着，
 /// 本机才不会因为一次 DB 抖动退出放置候选集。
 #[test]
