@@ -101,11 +101,12 @@ examples/                  可运行普通 backend
 
 benchmark/                 唯一性能、容量和多进程行为资产
   README.md                release gate、环境和复现命令
-  src/bin/gates.rs                 单进程功能与性能 gate（host、capacity、framework 子模块）
-  src/bin/node.rs                  多进程被测 backend
-  src/bin/orchestrator.rs          N=1 与 N>1 编排
-  src/bin/resident_node.rs         Resident 接管被测 backend：存储重建与计数延续
-  src/bin/resident_orchestrator.rs Resident 稳态、owner 冻结与 crash 接管门禁（phases、ledger、http、process 子模块）
+  src/bin/gates/main.rs                 单进程功能与性能 gate（host、capacity、framework 子模块）
+  src/bin/node/main.rs                  多进程被测 backend
+  src/bin/orchestrator/main.rs          N=1 与 N>1 编排
+  src/bin/resident_node/main.rs         Resident 接管被测 backend：存储重建与计数延续
+  src/bin/resident_orchestrator/main.rs Resident 稳态、owner 冻结与 crash 接管门禁
+  src/bin/task_orchestrator/main.rs     持久 Task 与 MapReduce 的 N=1/2/4/8/10 性能门禁
 
 deploy/                    同一 example image 的配置示例
   compose/                 N=1、NGINX、Caddy、split、依赖栈
@@ -315,6 +316,10 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐含 `livecell` 并追加基础组件，`livecell-fly` 隐含 `livecell-sdui` 并选入应用层。`livecell-fly-seaorm` 增加数据服务，驱动由已有 `seaorm-*` feature 选择，连接由调用方提供。`kxed::plugins::livecell` re-export adapter，`kxed::plugins::livecell::fly` re-export Fly；跨进程投递由 facade 私有 assembly 在 `crates/kxed/src/assembly/livecell_mesh/mod.rs` 实现 plugin 的 `mesh` SPI 后注入。设计合同见 [`LIVECELL.md`](LIVECELL.md)。
 
+`engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题。Fly 的 `resource/pages/` 拥有 CRUD 页面，`resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配。
+
+`plugins/auth/src/jwt/` 共同管理 JWT 配置与签发、校验实现；其他小型 plugin 按已有的 config、plugin lifecycle 和业务服务职责保留单文件模块。
+
 facade convenience：
 
 ```toml
@@ -348,6 +353,8 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `livecell-custom-field` 证明第三方 crate 不改框架源码就能定义字段类型与主题槽位，并拿到框架 chrome、kxed-input 基类与全套 builder；
 - `livecell-cluster` 证明 Livecell 在 N>1 集群下的 Pinned 归址、跨节点代理、三段式共享存储上传与 store 快照重挂。
 
+`livecell-foundation/src/pages/` 归集演示页面，`notes/` 拥有 Resource 与业务 service。benchmark 的每个 binary 使用 `src/bin/<target>/main.rs` 作为入口，相关实现与测试位于同一目录；Cargo target 名称与内部业务模块身份保持独立。
+
 `benchmark/` 只测试当前 framework release binary。N=1 与 N>1 使用同一应用源码和 API，测量 throughput、latency、allocation、queue bytes、backpressure、Task graph、fan-out 和 graceful shutdown。benchmark 不保存替代 transport 或第二套执行 runtime。
 
 `deploy/` 只提供同一 `full-backend` image 的可复制配置示例：
@@ -375,6 +382,8 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 | deployment QA | example 文件、image、proxy 和 manifest 静态自洽 |
 
 测试不得读取 Rust 源代码内容、字符串或文件排版来推断 API 正确性。compile-fail test 验证真实 consumer 编译结果；runtime test 调用公开 API 并观察返回值、socket、metrics、health 和 shutdown。
+
+crate 内测试使用正常 Rust module，共享 fixture 由父模块或 `support` 提供；多文件 integration test 使用 `tests/<target>/main.rs`，避免通过 `include!` 拼接源码。多个 integration target 共享 fixture 时可以显式引用同一 support 文件。
 
 仓库自动化使用 Rust `xtask` 完成 code-shape、package archive、consumer、smoke 和 process orchestration，不用 Python 或 Ruby 复制 Cargo 已有的解析、构建和运行能力。
 
