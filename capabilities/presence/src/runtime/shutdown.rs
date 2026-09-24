@@ -99,11 +99,13 @@ impl PresenceRuntime {
         let local = self.fabric.local_id();
         let mut sends = self
             .fabric
-            .live_nodes()
+            .live_node_generations()
             .into_iter()
             // 已宣告离开的对端不会再消费快照，membership 只是还没判死它。
-            .filter(|peer| *peer != local && !self.fabric.peer_departed(*peer))
-            .map(|peer| self.send_final_empty_to_peer(peer, payload.clone(), deadline))
+            .filter(|(peer, _)| *peer != local && !self.fabric.peer_departed(*peer))
+            .map(|(peer, generation)| {
+                self.send_final_empty_to_peer(peer, generation, payload.clone(), deadline)
+            })
             .collect::<FuturesUnordered<_>>();
         let mut errors = Vec::new();
         while let Some(result) = sends.next().await {
@@ -124,15 +126,16 @@ impl PresenceRuntime {
     async fn send_final_empty_to_peer(
         &self,
         peer: NodeId,
+        generation: u64,
         payload: Bytes,
         deadline: TokioInstant,
     ) -> Result<(), PresenceShutdownError> {
         loop {
             let remaining = deadline.saturating_duration_since(TokioInstant::now());
             if remaining.is_zero() {
-                return Err(PresenceShutdownError::FinalSnapshot(
-                    "shutdown deadline elapsed".to_string(),
-                ));
+                return Err(PresenceShutdownError::FinalSnapshot(format!(
+                    "peer {peer}: shutdown deadline elapsed"
+                )));
             }
             let result = self
                 .fabric
@@ -147,8 +150,11 @@ impl PresenceRuntime {
                 Ok(()) => return Ok(()),
                 // Empty 的 generation/revision 允许重复接纳；session 中断不证明远端旧路由已清理。
                 Err(AckErr::Busy | AckErr::Overloaded | AckErr::PeerDead | AckErr::Interrupted) => {
-                    // 对端宣告 Departing 后关闭的 session 是它自己清理过的，不是断线。
-                    if self.fabric.peer_departed(peer) {
+                    // 宣告过 Departing 的对端已自行清理；被 membership 移出或换代的对端从空表重建，
+                    // 移出视图时 departed 记录也一并收走，只看它会一直重试到 deadline。
+                    if self.fabric.peer_departed(peer)
+                        || self.fabric.live_node_generation(peer) != Some(generation)
+                    {
                         return Ok(());
                     }
                     tokio::time::sleep(Duration::from_millis(2).min(remaining)).await;

@@ -59,3 +59,51 @@ async fn a_departed_peer_does_not_consume_the_final_snapshot_budget() {
         "the departed peer still consumed the retry budget: {elapsed:?}"
     );
 }
+
+/// crash 不留 Departing，退出方只能等 membership 判死；判死同时收走 departed 记录，
+/// 重试循环必须以「对端已不在视图」结束，而不是把整段 deadline 耗光。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_crashed_peer_removed_from_membership_ends_the_final_snapshot_retry() {
+    let mut config = paired_config(2);
+    config.detector.gossip_interval = Duration::from_millis(100);
+    let crashed = Peer::with_config(config).await;
+    let mut config = paired_config(1);
+    config.detector.gossip_interval = Duration::from_millis(100);
+    config.seeds = vec![crashed.fabric.gossip_advertise().unwrap().to_string()];
+    let source = Peer::with_config(config).await;
+    let peers = [&source, &crashed];
+    wait_for(|| {
+        peers
+            .iter()
+            .all(|peer| peer.fabric.live_nodes().len() == 2 && peer.fabric.session_count() == 1)
+    })
+    .await;
+
+    let uid = Uid(Bytes::from_static(b"connection-outliving-a-crashed-peer"));
+    let (sender, _receiver) = mpsc::channel::<ClientFrame>(2);
+    source
+        .presence
+        .bind_user(uid.clone(), source.presence.conns.alloc(), sender)
+        .unwrap();
+    wait_for(|| peers.iter().all(|peer| owns(peer, &uid, NodeId(1)))).await;
+
+    crashed.fabric.emergency_stop();
+    wait_for(|| source.fabric.session_count() == 0).await;
+    let membership_alive = source.fabric.live_nodes().len() == 2;
+
+    let window = Duration::from_secs(30);
+    let started = Instant::now();
+    let result = source.presence.shutdown_with_timeout(window).await;
+    let elapsed = started.elapsed();
+    let membership_removed = source.fabric.live_nodes().len() == 1;
+    source.fabric.shutdown().await;
+    assert!(
+        membership_alive,
+        "membership judged the crashed peer dead before the snapshot was attempted"
+    );
+    assert!(result.is_ok(), "{result:?}");
+    assert!(
+        membership_removed && elapsed < window / 2,
+        "the snapshot retry outlived the membership view: removed={membership_removed}, elapsed={elapsed:?}"
+    );
+}
