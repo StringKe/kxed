@@ -220,8 +220,8 @@ KXED_N=10 ./target/release/kxed-orchestrator
 ./target/release/kxed-resident-orchestrator
 ```
 
-B0-B4b、N=1/2/4/8/10 容量、F0-F3、O1-O6、R0-R9、固定参数、实测结果和证据边界只以 [`BENCH.md`](BENCH.md) 为准。当前工作树缺少 release build 与这三个 binary 的原始输出，因此运行时性能与多进程结果是 `UNKNOWN`；只有对应命令退出 0 并保存 revision、环境和原始输出后才能解除。
+B0-B4b、N=1/2/4/8/10 容量、F0-F3、O1-O6、R0-R9、固定参数、实测结果和证据边界只以 [`BENCH.md`](BENCH.md) 为准。运行时性能与多进程结论必须对应实际运行的 revision、环境、命令和结果；缺少对应验证时为 `UNKNOWN`，不以历史结果代替。
 
-PSK 握手 transcript 与 gossip kv 格式与不带 PSK 的 wire 不兼容，多进程门禁需要分别覆盖两种配置。`kxed-resident-orchestrator` 的 R0-R9 设置 `KXED__FABRIC__PSK` 后运行，覆盖 PSK 下的 mesh 形成、owner 冻结恢复与 SIGKILL 接管；`kxed-orchestrator` 的 O1-O6 仍跑 plain 握手，因此 PSK 下的 32 节点上限行为与全新节点 late join 是 `UNKNOWN`。解除条件：带 `KXED__FABRIC__PSK` 运行一次 `KXED_N=10 ./target/release/kxed-orchestrator` 并保留原始输出。
+PSK 握手 transcript 与 gossip kv 格式与不带 PSK 的 wire 不兼容，多进程门禁需要分别覆盖两种配置。`kxed-resident-orchestrator` 的 R0-R9 设置 `KXED__FABRIC__PSK` 后运行，覆盖 PSK 下的 mesh 形成、owner 冻结恢复与 SIGKILL 接管；`kxed-orchestrator` 的 O1-O6 仍跑 plain 握手，因此 PSK 下的 32 节点上限行为与全新节点 late join 是 `UNKNOWN`。解除条件：带 `KXED__FABRIC__PSK` 运行对应场景，汇总配置、指标和判定。
 
 Resident 的多进程 harness 只覆盖进程冻结与 crash 两类故障；网络分区下 Fabric session 断开而 gossip 仍可达、或 gossip 断开而 session 仍存活时的放置行为没有运行证据，标记为 `UNKNOWN`。解除条件：在多进程 harness 中注入单向或双向分区，并证明分区两侧至多一侧的 `PlacementAgreement` 成立。

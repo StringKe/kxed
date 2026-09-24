@@ -25,4 +25,4 @@ description: 生成 kxed pull request 需要的行为变化与验证证据描述
 
 部分门禁失败时分别列出相关 `PASS` 与无关 `FAIL`，不把整组描述成全绿。
 
-需要长期保留的运行结果写入 `docs/verification/`，附 revision、环境和原始输出。PR 描述说明最终行为与证据，不复述开发过程。
+需要长期保留的运行结果在 `docs/verification/` 汇总 revision、环境、命令、指标和判定，不创建原始日志副本。PR 描述说明最终行为与证据，不复述开发过程。
