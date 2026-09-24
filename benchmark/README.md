@@ -2,6 +2,8 @@
 
 本目录提供 kxed 的 release 性能、容量和多进程行为验证。所有 binary 属于根 Cargo workspace，使用根 `Cargo.lock`，链接产品实现。下列实测数据来自 2026-09-23 至 2026-09-24。核心通道、数据库查询和扩容限制的归因见 [性能分析](ANALYSIS.md)。
 
+外部系统的调度、连接、背压和数据路径见 [架构对照](ARCHITECTURE.md)。Fabric 的源码诊断、重构建议和采用条件见 [Fabric 重构评估](FABRIC-REVIEW.md)。
+
 ## 测试配置
 
 | 项目 | 配置 |
