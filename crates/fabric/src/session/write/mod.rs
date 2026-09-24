@@ -9,8 +9,7 @@ pub(super) struct WriteBatch {
     replies: Vec<WireFrame>,
     applications: Vec<WireFrame>,
     bytes: usize,
-    deadline: Option<tokio::time::Instant>,
-    flush_now: bool,
+    coalesced_frames: usize,
 }
 
 impl WriteBatch {
@@ -20,32 +19,22 @@ impl WriteBatch {
             replies: Vec::new(),
             applications: Vec::with_capacity(BATCH_FRAMES),
             bytes: 0,
-            deadline: None,
-            flush_now: false,
+            coalesced_frames: 0,
         }
-    }
-
-    fn start(&mut self, frame_len: usize) {
-        if self.frame_count() == 0 {
-            self.deadline = Some(tokio::time::Instant::now() + CREDIT_FLUSH);
-        }
-        self.bytes += frame_len;
     }
 
     fn push_control(&mut self, frame: Bytes) {
-        self.start(frame.len());
+        self.bytes += frame.len();
         self.controls.push(WireFrame::contiguous(frame));
     }
 
     fn push_reply(&mut self, frame: WireFrame) {
-        self.start(frame.len());
+        self.bytes += frame.len();
         self.replies.push(frame);
-        self.flush_now = true;
     }
 
     pub(super) fn push_app(&mut self, frame: WireFrame) {
-        self.start(frame.len());
-        self.flush_now |= frame.is_ask();
+        self.bytes += frame.len();
         self.applications.push(frame);
     }
 
@@ -72,18 +61,20 @@ impl WriteBatch {
         self.frame_count() >= BATCH_FRAMES || self.bytes >= BATCH_BYTES
     }
 
-    fn is_due(&self) -> bool {
-        self.deadline
-            .is_some_and(|deadline| deadline <= tokio::time::Instant::now())
-    }
-
     fn clear(&mut self) {
         self.controls.clear();
         self.replies.clear();
         self.applications.clear();
         self.bytes = 0;
-        self.deadline = None;
-        self.flush_now = false;
+        self.coalesced_frames = 0;
+    }
+
+    fn should_coalesce(&self) -> bool {
+        self.frame_count() > self.coalesced_frames
+            && !self.is_full()
+            && self.controls.is_empty()
+            && self.replies.is_empty()
+            && self.applications.iter().all(|frame| !frame.is_ask())
     }
 }
 
@@ -138,8 +129,13 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
         if outbound_drained(&session, &batch, &app_rx, &reply_rx, &ack_rx, &cancel_rx) {
             return;
         }
-        // 请求和应答不能为凑批各等待一个 timer tick。
-        if !batch.is_empty() && (batch.flush_now || batch.is_full() || batch.is_due()) {
+        if !batch.is_empty() {
+            if batch.should_coalesce() {
+                // 只有上一轮让出后增加了帧才继续合批；无新增立即写出，最多由帧数上限约束。
+                batch.coalesced_frames = batch.frame_count();
+                tokio::task::yield_now().await;
+                continue;
+            }
             if write_batch_all(&mut writer, &batch).await.is_err() {
                 session.close();
                 return;
@@ -148,7 +144,7 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
             continue;
         }
 
-        let deadline = next_deadline(&session, &batch);
+        let deadline = credit_wait(&session).map(|wait| tokio::time::Instant::now() + wait);
         if let Some(deadline) = deadline {
             timer.as_mut().reset(deadline);
             tokio::select! {
@@ -241,16 +237,6 @@ pub(super) fn drain_cancels(batch: &mut WriteBatch, cancel_rx: &Receiver<u128>) 
         }
     }
     batch.frame_count() != before
-}
-
-fn next_deadline(session: &Session, batch: &WriteBatch) -> Option<tokio::time::Instant> {
-    let credit_deadline = credit_wait(session).map(|wait| tokio::time::Instant::now() + wait);
-    match (batch.deadline, credit_deadline) {
-        (Some(batch), Some(credit)) => Some(batch.min(credit)),
-        (Some(batch), None) => Some(batch),
-        (None, Some(credit)) => Some(credit),
-        (None, None) => None,
-    }
 }
 
 fn credit_wait(session: &Session) -> Option<Duration> {

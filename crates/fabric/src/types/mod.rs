@@ -26,7 +26,7 @@ pub const INITIAL_CREDIT: u32 = 256;
 pub const CREDIT_BATCH: u32 = 32;
 pub const ACK_BATCH_IDS: usize = 32;
 pub const BATCH_FRAMES: usize = 32;
-pub const BATCH_BYTES: usize = 8 * 1024;
+pub const BATCH_BYTES: usize = 64 * 1024;
 pub const MAX_NODES: usize = 32;
 pub const KIND_JOB_STEAL: u16 = 1;
 pub const KIND_CRON_SEEN: u16 = 2;
@@ -302,7 +302,10 @@ pub const fn is_presence_control_kind(kind: u16) -> bool {
 /// 必须给点对点的控制面与业务调用留下不被它们耗尽的地板。
 #[doc(hidden)]
 pub const fn is_bulk_fanout_kind(kind: u16) -> bool {
-    matches!(kind, KIND_BROADCAST | KIND_BROADCAST_EVENT | KIND_EVENT)
+    matches!(
+        kind,
+        KIND_BROADCAST | KIND_BROADCAST_EVENT | KIND_EVENT | KIND_TASK_SETTLE
+    )
 }
 
 /// 决定 metadata 分段是否允许附着在这个 kind 上。故意不拓宽

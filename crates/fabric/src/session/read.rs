@@ -24,7 +24,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
     });
     session.register_task("consumer", consumer, false);
 
-    let mut buffer = BytesMut::with_capacity(BATCH_BYTES);
+    let mut buffer = BytesMut::with_capacity(8 * 1024);
     loop {
         if session.is_closed() {
             return;
