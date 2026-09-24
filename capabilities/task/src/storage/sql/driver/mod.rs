@@ -1,0 +1,108 @@
+use super::claim::{ClaimCandidate, WindowKey};
+use super::{SqlTaskStore, TaskStoreError};
+use crate::TaskFuture;
+use sea_orm::sea_query::{Cond, SelectStatement};
+use sea_orm::{DatabaseTransaction, DbBackend, IsolationLevel, Statement};
+use std::sync::Arc;
+use tokio::sync::OwnedMutexGuard;
+
+mod mysql;
+mod pgsql;
+pub(in crate::storage::sql) mod sqlite;
+
+pub(in crate::storage::sql) use sqlite::GroupCommit;
+
+/// 同一语义在各数据库中的写法。
+pub(in crate::storage::sql) struct Dialect {
+    /// 数据库时钟的毫秒值，写成无关联标量子查询，每条语句只求值一次。
+    pub clock: &'static str,
+    pub integer: &'static str,
+    pub binary: &'static str,
+    pub graph_key: &'static str,
+    pub table_options: &'static str,
+}
+
+/// 领取、结算、图和 cron 的算法由各数据库共享；这里只列出必须按数据库区分的行为。
+pub(in crate::storage::sql) trait Driver: Send + Sync {
+    fn dialect(&self) -> &'static Dialect;
+
+    /// 有行锁的数据库用 `FOR UPDATE` 互斥；没有行锁时由写事务串行化。
+    fn row_locks(&self) -> bool {
+        true
+    }
+
+    fn claim_isolation(&self) -> Option<IsolationLevel> {
+        None
+    }
+
+    /// 事务开始时执行的会话设置。
+    fn session_limits(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// 领取窗口的每个状态分段是否各自带 `ORDER BY ... LIMIT`；PostgreSQL 与 MySQL 只有这样才走索引有序扫描，
+    /// 否则会读完整个状态分区再排序。
+    fn bounded_window_arms(&self) -> bool {
+        true
+    }
+
+    /// `query` 不能再带 LIMIT 或锁子句。
+    fn limited(&self, query: &SelectStatement, limit: u64) -> Statement;
+
+    /// `ON CONFLICT DO NOTHING` 冲突时受影响行数是否仍可能为 1。
+    fn ignored_insert_counts(&self) -> bool {
+        false
+    }
+
+    /// 返回建表语句内联的索引片段和建表后单独执行的语句；`indexes` 为 (名称, 列) 对。
+    fn indexes(&self, table: &str, indexes: &[(&str, &str)]) -> (String, Vec<String>) {
+        let statements = indexes
+            .iter()
+            .map(|(name, columns)| {
+                format!("CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})")
+            })
+            .collect();
+        (String::new(), statements)
+    }
+
+    /// 统计已存在的表与有效索引个数的 SQL，列名为 `object_count`。
+    fn catalog(&self, tables: &str, indexes: &str) -> String;
+
+    /// 并发首次建表前在同一事务中执行的互斥语句。
+    fn migration_lock(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn group(&self) -> Option<&Arc<GroupCommit>> {
+        None
+    }
+
+    /// 在领取事务中按 `keys` 的顺序取回至多 `limit` 条可领取记录，已被其他事务持有的行不返回。
+    fn candidates<'a>(
+        &'a self,
+        store: &'a SqlTaskStore,
+        transaction: &'a DatabaseTransaction,
+        eligible: Cond,
+        keys: &'a [WindowKey],
+        limit: usize,
+    ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>>;
+}
+
+pub(in crate::storage::sql) fn of(backend: DbBackend) -> Result<Arc<dyn Driver>, TaskStoreError> {
+    match backend {
+        DbBackend::Sqlite => Ok(Arc::new(sqlite::Sqlite::default())),
+        DbBackend::Postgres => Ok(Arc::new(pgsql::Postgres)),
+        DbBackend::MySql => Ok(Arc::new(mysql::MySql)),
+        _ => Err(TaskStoreError::UnsupportedBackend),
+    }
+}
+
+impl SqlTaskStore {
+    /// 没有行锁的数据库在进程内按 FIFO 排队后再向数据库要写锁。
+    pub(in crate::storage::sql) async fn writer(&self) -> Option<OwnedMutexGuard<()>> {
+        match self.driver.group() {
+            Some(group) => Some(group.writer().await),
+            None => None,
+        }
+    }
+}

@@ -3,6 +3,7 @@ use crate::{
     ChildKey, CronOccurrenceId, IdempotencyKey, InstanceTrigger, MapEmitError, TaskControlError,
     TaskId, TaskMode,
 };
+use std::collections::HashSet;
 use std::fmt::{Debug, Formatter};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
@@ -214,6 +215,15 @@ impl<C: 'static> MapContext<C> {
         self.emitter.emit(key, child).await
     }
 
+    /// 按顺序接纳一批 child，语义等同逐个 `emit`；重复 key、总数超限或编码失败会在写入任何 child 前整批拒绝。
+    /// 持久模式按 `GRAPH_APPEND_BATCH` 分块原子提交，一次存储往返接纳一块；后续块失败时已提交的块保留，map 重放得到相同记录。
+    pub async fn emit_all<I>(&self, children: I) -> Result<(), MapEmitError>
+    where
+        I: IntoIterator<Item = (ChildKey, C)>,
+    {
+        self.emitter.emit_all(children.into_iter().collect()).await
+    }
+
     pub async fn seal(&self) -> Result<(), MapEmitError> {
         self.emitter.seal().await
     }
@@ -272,7 +282,21 @@ impl<T: 'static> Debug for ReduceContext<T> {
 
 pub(crate) trait ChildEmitter<C>: Send + Sync + 'static {
     fn emit<'a>(&'a self, key: ChildKey, child: C) -> TaskFuture<'a, Result<(), MapEmitError>>;
+    fn emit_all<'a>(
+        &'a self,
+        children: Vec<(ChildKey, C)>,
+    ) -> TaskFuture<'a, Result<(), MapEmitError>>;
     fn seal(&self) -> TaskFuture<'_, Result<(), MapEmitError>>;
+}
+
+pub(crate) fn duplicate_key<'a>(
+    emitted: &HashSet<ChildKey>,
+    keys: impl IntoIterator<Item = &'a ChildKey>,
+) -> Option<ChildKey> {
+    let mut seen = HashSet::new();
+    keys.into_iter()
+        .find(|key| emitted.contains(*key) || !seen.insert(*key))
+        .cloned()
 }
 
 pub(crate) trait ReduceSource<T>: Send + Sync + 'static {

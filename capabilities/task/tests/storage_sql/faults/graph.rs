@@ -1,6 +1,6 @@
 use super::FaultStore;
 use kxed_task::storage::{
-    GraphAppendOutcome, GraphChildAdmission, GraphChildrenQuery, GraphDefinition,
+    GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
     GraphMapCheckpoint, GraphProgress, GraphStore, StoredGraph, StoredGraphChild, TaskLease,
     TaskStoreError,
 };
@@ -19,9 +19,19 @@ impl GraphStore for FaultStore {
         &self,
         child: GraphChildAdmission,
     ) -> TaskFuture<'_, Result<GraphAppendOutcome, TaskStoreError>> {
+        self.append_graph_children(child.into())
+    }
+    fn append_graph_children(
+        &self,
+        batch: GraphChildBatch,
+    ) -> TaskFuture<'_, Result<GraphAppendOutcome, TaskStoreError>> {
         Box::pin(async move {
-            let id = child.root.id;
-            let outcome = self.inner.append_graph_child(child).await?;
+            let id = batch.root.id;
+            self.graph_appends
+                .lock()
+                .unwrap()
+                .push(batch.children.len());
+            let outcome = self.inner.append_graph_children(batch).await?;
             if self.lose_child_reply.swap(false, Ordering::AcqRel) {
                 return Err(TaskStoreError::CommitUnknown(id));
             }
@@ -78,6 +88,7 @@ impl GraphStore for FaultStore {
     }
 }
 
+mod batch;
 mod completion;
 mod paging;
 

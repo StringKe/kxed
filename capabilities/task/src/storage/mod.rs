@@ -10,8 +10,9 @@ pub use cron::{
 
 mod graph;
 pub use graph::{
-    GraphAppendOutcome, GraphChildAdmission, GraphChildrenQuery, GraphDefinition,
-    GraphMapCheckpoint, GraphPhase, GraphProgress, GraphStore, StoredGraph, StoredGraphChild,
+    GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildEntry, GraphChildrenQuery,
+    GraphDefinition, GraphMapCheckpoint, GraphPhase, GraphProgress, GraphStore, StoredGraph,
+    StoredGraphChild, GRAPH_APPEND_BATCH, GRAPH_APPEND_BATCH_BYTES,
 };
 
 #[cfg(feature = "storage-sql")]

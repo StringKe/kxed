@@ -1,32 +1,78 @@
+use super::driver::Driver;
 use super::{SqlTaskStore, TaskStoreError};
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, TransactionTrait,
+    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, IsolationLevel,
+    TransactionTrait,
 };
+use std::ops::Deref;
+use tokio::sync::OwnedMutexGuard;
 
 #[cfg(test)]
 mod tests;
 
+/// SQLite 的写事务在提交或回滚前一直占用进程内写闸。
+pub(super) struct SqlTransaction {
+    transaction: DatabaseTransaction,
+    _writer: Option<OwnedMutexGuard<()>>,
+}
+
+impl SqlTransaction {
+    pub(super) async fn commit(self) -> Result<(), DbErr> {
+        self.transaction.commit().await
+    }
+
+    pub(super) async fn rollback(self) -> Result<(), DbErr> {
+        self.transaction.rollback().await
+    }
+}
+
+impl Deref for SqlTransaction {
+    type Target = DatabaseTransaction;
+
+    fn deref(&self) -> &DatabaseTransaction {
+        &self.transaction
+    }
+}
+
 impl SqlTaskStore {
-    pub(super) async fn begin_transaction(&self) -> Result<DatabaseTransaction, TaskStoreError> {
-        begin(&self.database).await
+    pub(super) async fn begin_transaction(&self) -> Result<SqlTransaction, TaskStoreError> {
+        self.begin_with(None).await
+    }
+
+    pub(super) async fn begin_with(
+        &self,
+        isolation: Option<IsolationLevel>,
+    ) -> Result<SqlTransaction, TaskStoreError> {
+        let writer = self.writer().await;
+        let transaction = self
+            .database
+            .begin_with_config(isolation, None)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?;
+        Ok(SqlTransaction {
+            transaction: limit_waits(transaction, self.driver.as_ref()).await?,
+            _writer: writer,
+        })
     }
 }
 
 pub(super) async fn begin(
     database: &DatabaseConnection,
+    driver: &dyn Driver,
 ) -> Result<DatabaseTransaction, TaskStoreError> {
     let transaction = database
         .begin()
         .await
         .map_err(|_| TaskStoreError::Unavailable)?;
+    limit_waits(transaction, driver).await
+}
+
+async fn limit_waits(
+    transaction: DatabaseTransaction,
+    driver: &dyn Driver,
+) -> Result<DatabaseTransaction, TaskStoreError> {
     // 租约无法释放被暂停进程持有的行锁，必须由数据库终止空闲事务。
-    let timeout = match transaction.get_database_backend() {
-        DbBackend::Postgres => Some("SET LOCAL statement_timeout = '5s'; SET LOCAL idle_in_transaction_session_timeout = '5s'"),
-        DbBackend::MySql => Some("SET SESSION wait_timeout = 5, SESSION innodb_lock_wait_timeout = 5"),
-        DbBackend::Sqlite => None,
-        _ => return Err(TaskStoreError::UnsupportedBackend),
-    };
-    if let Some(statement) = timeout {
+    if let Some(statement) = driver.session_limits() {
         transaction
             .execute_unprepared(statement)
             .await

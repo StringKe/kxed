@@ -1,16 +1,17 @@
 use super::{SqlTaskStore, TaskLease, TaskStoreError};
 use crate::storage::{
-    GraphAppendOutcome, GraphChildAdmission, GraphChildrenQuery, GraphDefinition,
+    GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
     GraphMapCheckpoint, GraphPhase, GraphProgress, GraphStore, StoredGraph, StoredGraphChild,
 };
 use crate::TaskFuture;
 
 mod admission;
-mod candidates;
+pub(super) mod candidates;
 pub(super) mod claim;
 mod cleanup;
 mod health;
 mod lifecycle;
+mod links;
 mod open;
 mod read;
 mod record;
@@ -36,7 +37,14 @@ impl GraphStore for SqlTaskStore {
         &self,
         child: GraphChildAdmission,
     ) -> TaskFuture<'_, Result<GraphAppendOutcome, TaskStoreError>> {
-        Box::pin(self.append_graph_child_record(child))
+        Box::pin(self.append_graph_children_record(child.into()))
+    }
+
+    fn append_graph_children(
+        &self,
+        batch: GraphChildBatch,
+    ) -> TaskFuture<'_, Result<GraphAppendOutcome, TaskStoreError>> {
+        Box::pin(self.append_graph_children_record(batch))
     }
 
     fn seal_graph(

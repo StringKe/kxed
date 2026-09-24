@@ -68,7 +68,7 @@ pub(super) async fn tick(
             if !accepted {
                 break;
             }
-            signals.admitted();
+            signals.admitted(template.mode);
             shared
                 .metrics
                 .record_occurrence(CronOccurrenceOutcome::Accepted);

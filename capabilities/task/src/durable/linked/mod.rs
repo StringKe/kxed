@@ -3,7 +3,7 @@ mod watch;
 use crate::capacity::{ByteLease, BytePool};
 use crate::runtime::{InflightGuard, RuntimeShared};
 use crate::storage::{TaskAdmission, TaskStore, TaskStoreError};
-use crate::{CancellationToken, TaskFuture, TaskId, TaskSettings, TaskSubmitError};
+use crate::{CancellationToken, TaskFuture, TaskId, TaskMode, TaskSettings, TaskSubmitError};
 use futures_util::{stream::FuturesUnordered, StreamExt};
 use std::sync::Arc;
 use tokio::sync::{mpsc, oneshot, OwnedSemaphorePermit, Semaphore};
@@ -24,6 +24,7 @@ pub(crate) struct Reservation {
 
 pub(crate) struct Request {
     admission: TaskAdmission,
+    mode: TaskMode,
     cancellation: CancellationToken,
     deadline: Instant,
     reservation: Reservation,
@@ -72,6 +73,7 @@ impl LinkedCancellation {
     pub fn admit(
         &self,
         admission: TaskAdmission,
+        mode: TaskMode,
         cancellation: CancellationToken,
         deadline: Instant,
         reservation: Reservation,
@@ -80,6 +82,7 @@ impl LinkedCancellation {
         let (reply, receiver) = oneshot::channel();
         let request = Request {
             admission,
+            mode,
             cancellation,
             deadline,
             reservation,

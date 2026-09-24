@@ -122,6 +122,7 @@ impl SqlTaskStore {
             .and_where(Expr::col("format_version").eq(FORMAT))
             .and_where(Expr::col("state").is_in([0_i64, 2_i64]))
             .to_owned();
+        let _writer = self.writer().await;
         let cancelled = self
             .database
             .execute(&statement)

@@ -51,11 +51,10 @@ impl SqlTaskStore {
             .and_where(Expr::col("next_due").lte(now))
             .order_by("next_due", Order::Asc)
             .order_by("id", Order::Asc)
-            .limit(request.limit as u64)
             .to_owned();
         let schedules = self
             .database
-            .query_all(&query)
+            .query_all_raw(self.limited(&query, request.limit as u64))
             .await
             .map_err(|_| TaskStoreError::Unavailable)?
             .into_iter()
@@ -96,13 +95,12 @@ impl SqlTaskStore {
             .and_where(Expr::col("incarnation").eq(const_hex::encode(request.incarnation)))
             .and_where(Expr::exists(self.retained_cron_task()))
             .order_by("scheduled_at", Order::Asc)
-            .limit(request.limit as u64)
             .to_owned();
         if let Some(after) = request.after {
             query.and_where(Expr::col("scheduled_at").gt(after.scheduled_unix_millis()));
         }
         self.database
-            .query_all(&query)
+            .query_all_raw(self.limited(&query, request.limit as u64))
             .await
             .map_err(|_| TaskStoreError::Unavailable)?
             .into_iter()

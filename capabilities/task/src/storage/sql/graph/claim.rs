@@ -1,9 +1,10 @@
-use super::{SqlTaskStore, TaskLease, TaskStoreError};
-use crate::storage::StoredTask;
+use super::super::claim::ClaimCandidate;
+use super::links::{summarize, GraphKey};
+use super::{record, SqlTaskStore, StoredGraph, TaskStoreError, GRAPHS};
 use crate::TaskId;
-use sea_orm::sea_query::{Expr, ExprTrait, UpdateStatement};
-use sea_orm::{ConnectionTrait, QueryResult};
-use std::collections::HashMap;
+use sea_orm::sea_query::Query;
+use sea_orm::{ConnectionTrait, DatabaseTransaction, QueryResult};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub(in crate::storage::sql) struct ChildPlacement {
     pub root: TaskId,
@@ -11,95 +12,103 @@ pub(in crate::storage::sql) struct ChildPlacement {
     pub ordinal: u32,
 }
 
-pub(in crate::storage::sql) fn placement(
-    row: &QueryResult,
-) -> Result<Option<ChildPlacement>, TaskStoreError> {
-    let corrupt = |_| TaskStoreError::CorruptRecord;
-    let Some(id) = row
-        .try_get::<Option<String>>("", "graph_root")
-        .map_err(corrupt)?
-    else {
-        return Ok(None);
-    };
-    if row.try_get::<i64>("", "graph_format").map_err(corrupt)? != super::super::FORMAT {
-        return Err(TaskStoreError::CorruptRecord);
-    }
-    Ok(Some(ChildPlacement {
-        root: id.parse().map_err(|_| TaskStoreError::CorruptRecord)?,
-        incarnation: const_hex::decode_to_array(
-            row.try_get::<String>("", "graph_incarnation")
-                .map_err(corrupt)?,
-        )
-        .map_err(|_| TaskStoreError::CorruptRecord)?,
-        ordinal: u32::try_from(row.try_get::<i64>("", "graph_ordinal").map_err(corrupt)?)
-            .map_err(|_| TaskStoreError::CorruptRecord)?,
-    }))
+struct ClaimGraph {
+    graph: StoredGraph,
+    active: u32,
+    first_pending: u32,
 }
 
 impl SqlTaskStore {
-    pub(in crate::storage::sql) async fn claim_graph_children(
+    /// 配额在 root 行锁之后的新语句中统计，因此能看到先前持有该 root 的领取者已提交的租约。
+    /// 第二个返回值表示有仍可推进的 root 因被其他事务锁住而跳过，调用方需要很快重领。
+    pub(in crate::storage::sql) async fn admit_graph_children(
         &self,
-        root: TaskId,
-        incarnation: [u8; 16],
-        mut candidates: Vec<(u32, TaskLease, UpdateStatement)>,
-    ) -> Result<Vec<StoredTask>, TaskStoreError> {
-        candidates.sort_by_key(|(_, lease, _)| lease.id);
-        let transaction = self.begin_transaction().await?;
-        let result = async {
-            let parent = self
-                .by_id(root)
-                .add(Expr::col("incarnation").eq(const_hex::encode(incarnation)))
-                .add(Expr::col("format_version").eq(super::super::FORMAT))
-                .add(Expr::col("state").is_in(0_i64..6));
-            // 同图候选共享 parent -> child 锁序和一次配额检查，避免逐项重复统计与提交。
-            if !self.lock_graph_root(&transaction, parent).await? {
-                return Ok(Vec::new());
+        transaction: &DatabaseTransaction,
+        graphs: BTreeMap<GraphKey, Vec<(u32, ClaimCandidate)>>,
+    ) -> Result<(Vec<ClaimCandidate>, bool), TaskStoreError> {
+        let roots = graphs.keys().copied().collect::<Vec<_>>();
+        let locked = self.lock_claim_roots(transaction, &roots).await?;
+        let contended = locked.len() < roots.len()
+            && self.live_claim_roots(transaction, &roots).await? > locked.len();
+        if locked.is_empty() {
+            return Ok((Vec::new(), contended));
+        }
+        let mut states = self.read_claim_graphs(transaction, &locked).await?;
+        let mut admitted = Vec::new();
+        for (key, mut children) in graphs {
+            if !locked.contains(&key) {
+                continue;
             }
-            let graph = self
-                .read_graph_record(&transaction, root, incarnation)
-                .await?
-                .ok_or(TaskStoreError::CorruptRecord)?;
-            let mut stats = self
-                .graph_child_stats(&transaction, root, incarnation, graph.emitted)
-                .await?;
-            let mut leases = HashMap::with_capacity(candidates.len());
-            for (ordinal, lease, statement) in candidates {
-                if ordinal >= graph.emitted {
+            let state = states.get_mut(&key).ok_or(TaskStoreError::CorruptRecord)?;
+            children.sort_by_key(|(_, candidate)| {
+                let admission = &candidate.record.admission;
+                (admission.due_unix_millis, admission.id)
+            });
+            for (ordinal, candidate) in children {
+                if ordinal >= state.graph.emitted {
                     return Err(TaskStoreError::CorruptRecord);
                 }
-                if stats.active >= graph.definition.max_in_flight
+                if state.active >= state.graph.definition.max_in_flight
                     || u64::from(ordinal)
-                        >= u64::from(stats.first_pending)
-                            + u64::from(graph.definition.reorder_window)
+                        >= u64::from(state.first_pending)
+                            + u64::from(state.graph.definition.reorder_window)
                 {
                     continue;
                 }
-                if transaction
-                    .execute(&statement)
-                    .await
-                    .map_err(|_| TaskStoreError::Unavailable)?
-                    .rows_affected()
-                    == 1
-                {
-                    stats.active += 1;
-                    leases.insert(lease.id, lease);
-                }
-            }
-            self.read_claimed_batch(&transaction, &leases).await
-        }
-        .await;
-        match result {
-            Ok(claimed) => {
-                transaction
-                    .commit()
-                    .await
-                    .map_err(|_| TaskStoreError::Unavailable)?;
-                Ok(claimed)
-            }
-            Err(error) => {
-                let _ = transaction.rollback().await;
-                Err(error)
+                state.active += 1;
+                admitted.push(candidate);
             }
         }
+        Ok((admitted, contended))
     }
+
+    async fn read_claim_graphs(
+        &self,
+        transaction: &DatabaseTransaction,
+        roots: &HashSet<GraphKey>,
+    ) -> Result<HashMap<GraphKey, ClaimGraph>, TaskStoreError> {
+        let roots = roots.iter().copied().collect::<Vec<_>>();
+        let query = Query::select()
+            .columns(record::COLUMNS.map(|column| (GRAPHS, column)))
+            .from(GRAPHS)
+            .cond_where(self.graph_keys(GRAPHS, &roots))
+            .to_owned();
+        let rows = transaction
+            .query_all(&query)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?;
+        let links = self.links_by_root(transaction, &roots).await?;
+        let mut summaries = summarize(&links, &self.child_tasks(transaction, &links).await?);
+        let mut graphs = HashMap::with_capacity(rows.len());
+        for row in rows {
+            let key = graph_key(&row)?;
+            let graph = record::decode(row)?;
+            let summary = summaries.remove(&key).unwrap_or_default();
+            summary.verify(graph.emitted)?;
+            graphs.insert(
+                key,
+                ClaimGraph {
+                    first_pending: summary.first_pending.unwrap_or(graph.emitted),
+                    active: summary.active,
+                    graph,
+                },
+            );
+        }
+        Ok(graphs)
+    }
+}
+
+pub(super) fn graph_key(row: &QueryResult) -> Result<GraphKey, TaskStoreError> {
+    let corrupt = |_| TaskStoreError::CorruptRecord;
+    let root = row
+        .try_get::<String>("", "root_id")
+        .map_err(corrupt)?
+        .parse()
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    let incarnation = const_hex::decode_to_array(
+        row.try_get::<String>("", "root_incarnation")
+            .map_err(corrupt)?,
+    )
+    .map_err(|_| TaskStoreError::CorruptRecord)?;
+    Ok((root, incarnation))
 }

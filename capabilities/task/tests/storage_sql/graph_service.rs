@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use support::{result, single_slot, Batch, Fold, Host, Pause, Summary};
 
+pub(super) mod batch;
 mod capacity;
 mod linked;
 pub(super) mod support;

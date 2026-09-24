@@ -1,6 +1,6 @@
 use super::{commit, graph_record, lease, record, scripts, RedisTaskStore};
 use crate::storage::{
-    GraphAppendOutcome, GraphChildAdmission, GraphChildrenQuery, GraphDefinition,
+    GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
     GraphMapCheckpoint, GraphProgress, GraphStore, StoredGraph, StoredGraphChild, TaskLease,
     TaskStoreError,
 };
@@ -38,18 +38,34 @@ impl GraphStore for RedisTaskStore {
         &self,
         child: GraphChildAdmission,
     ) -> TaskFuture<'_, Result<GraphAppendOutcome, TaskStoreError>> {
+        self.append_graph_children(child.into())
+    }
+
+    fn append_graph_children(
+        &self,
+        batch: GraphChildBatch,
+    ) -> TaskFuture<'_, Result<GraphAppendOutcome, TaskStoreError>> {
         Box::pin(async move {
-            child.validate()?;
-            let mut metadata = record::Record::new(&child.task);
-            metadata.ordinal = Some(child.ordinal);
-            metadata.child_key = Some(const_hex::encode(child.key.as_str()));
-            metadata.initial_digest = Some(const_hex::encode(blake3::derive_key(
-                "kxed.task.graph.child-input.v1",
-                &child.task.input,
-            )));
-            let value = self.graph_call("append", child.root, json!({
-                "lease": lease(child.root), "record": metadata, "input_bytes": child.task.input.len(), "key_bytes": child.key.as_str().len(),
-            }), &[child.task.input]).await?;
+            batch.validate()?;
+            let mut children = Vec::with_capacity(batch.children.len());
+            let mut inputs = Vec::with_capacity(batch.children.len());
+            for child in batch.children {
+                let mut metadata = record::Record::new(&child.task);
+                metadata.ordinal = Some(child.ordinal);
+                metadata.child_key = Some(const_hex::encode(child.key.as_str()));
+                metadata.initial_digest = Some(const_hex::encode(blake3::derive_key(
+                    "kxed.task.graph.child-input.v1",
+                    &child.task.input,
+                )));
+                children.push(json!({
+                    "record": metadata, "input_bytes": child.task.input.len(), "key_bytes": child.key.as_str().len(),
+                }));
+                inputs.push(child.task.input);
+            }
+            let request = json!({"lease": lease(batch.root), "children": children});
+            let value = self
+                .graph_call("append", batch.root, request, &inputs)
+                .await?;
             if value.is_null() {
                 return Ok(GraphAppendOutcome::Fenced);
             }

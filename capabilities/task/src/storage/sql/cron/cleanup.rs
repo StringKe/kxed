@@ -38,11 +38,10 @@ impl SqlTaskStore {
             .cond_where(expired.clone())
             .order_by("expires", Order::Asc)
             .order_by("id", Order::Asc)
-            .limit(limit as u64)
             .to_owned();
         let ids = self
             .database
-            .query_all(&query)
+            .query_all_raw(self.limited(&query, limit as u64))
             .await
             .map_err(|_| TaskStoreError::Unavailable)?
             .into_iter()
@@ -59,6 +58,7 @@ impl SqlTaskStore {
             .cond_where(expired)
             .and_where(Expr::col("id").is_in(ids))
             .to_owned();
+        let _writer = self.writer().await;
         Ok(self
             .database
             .execute(&statement)
@@ -78,11 +78,10 @@ impl SqlTaskStore {
             .cond_where(expired.clone())
             .order_by("scheduled_at", Order::Asc)
             .order_by("schedule_id", Order::Asc)
-            .limit(limit as u64)
             .to_owned();
         let rows = self
             .database
-            .query_all(&query)
+            .query_all_raw(self.limited(&query, limit as u64))
             .await
             .map_err(|_| TaskStoreError::Unavailable)?;
         if rows.is_empty() {
@@ -112,6 +111,7 @@ impl SqlTaskStore {
             .cond_where(expired)
             .cond_where(selected)
             .to_owned();
+        let _writer = self.writer().await;
         Ok(self
             .database
             .execute(&statement)

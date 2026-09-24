@@ -2,11 +2,27 @@ use super::{
     record, SqlTaskStore, TaskAdmission, TaskId, TaskStatus, TaskStoreError, FORMAT, TABLE,
 };
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, OnConflict, Query};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, DbErr};
 
 impl SqlTaskStore {
     pub(super) async fn admit_record(&self, task: TaskAdmission) -> Result<TaskId, TaskStoreError> {
         task.validate()?;
+        match self.driver.group() {
+            Some(group) => self.grouped_admit(group, task).await,
+            None => self.admit_on(&self.database, &task).await,
+        }
+    }
+
+    pub(super) async fn admit_on<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        task: &TaskAdmission,
+    ) -> Result<TaskId, TaskStoreError> {
+        let counted = !self.driver.ignored_insert_counts();
+        // 先直接插入；只有与已有 id 或幂等键冲突时，才清理过期记录并比对，常见路径少一条语句。
+        if counted && self.insert_new(connection, task).await? {
+            return Ok(task.id);
+        }
         let mut identity = Cond::any().add(Expr::col("id").eq(task.id.to_string()));
         if let Some(key) = task.idempotency {
             identity = identity.add(Expr::col("idempotency").eq(const_hex::encode(key)));
@@ -20,21 +36,15 @@ impl SqlTaskStore {
             .and_where(Expr::col("expires").lte(self.now()))
             .and_where(Expr::exists(self.graph_child_link()).not())
             .to_owned();
-        self.database
+        connection
             .execute(&expired)
             .await
             .map_err(|_| TaskStoreError::Unavailable)?;
-        let statement = self
-            .insert_task(&task, *uuid::Uuid::new_v4().as_bytes())
-            .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
-            .to_owned();
-        self.database
-            .execute(&statement)
-            .await
-            .map_err(|_| TaskStoreError::CommitUnknown(task.id))?;
+        if self.insert_new(connection, task).await? && counted {
+            return Ok(task.id);
+        }
         let query = self.select().cond_where(identity).to_owned();
-        let rows = self
-            .database
+        let rows = connection
             .query_all(&query)
             .await
             .map_err(|_| TaskStoreError::CommitUnknown(task.id))?;
@@ -59,39 +69,76 @@ impl SqlTaskStore {
         Ok(stored.admission.id)
     }
 
+    async fn insert_new<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        task: &TaskAdmission,
+    ) -> Result<bool, TaskStoreError> {
+        let statement = self
+            .insert_task(task, *uuid::Uuid::new_v4().as_bytes())
+            .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
+            .to_owned();
+        let outcome = connection.execute(&statement).await.map_err(|error| {
+            // 连接都没取到时语句没有发出，结果确定未写入。
+            match error {
+                DbErr::ConnectionAcquire(_) => TaskStoreError::Unavailable,
+                _ => TaskStoreError::CommitUnknown(task.id),
+            }
+        })?;
+        Ok(outcome.rows_affected() == 1)
+    }
+
     pub(super) fn insert_task(
         &self,
         task: &TaskAdmission,
         incarnation: [u8; 16],
     ) -> InsertStatement {
+        self.insert_tasks([(task, incarnation)])
+    }
+
+    pub(super) fn insert_tasks<'a>(
+        &self,
+        tasks: impl IntoIterator<Item = (&'a TaskAdmission, [u8; 16])>,
+    ) -> InsertStatement {
+        let mut statement = Query::insert()
+            .into_table(TABLE)
+            .columns(record::COLUMNS)
+            .to_owned();
+        for (task, incarnation) in tasks {
+            statement.values_panic(self.task_values(task, incarnation));
+        }
+        statement
+    }
+
+    fn task_values(
+        &self,
+        task: &TaskAdmission,
+        incarnation: [u8; 16],
+    ) -> [Expr; record::COLUMNS.len()] {
         let status = if task.scheduled {
             TaskStatus::Scheduled
         } else {
             TaskStatus::Queued
         };
-        Query::insert()
-            .into_table(TABLE)
-            .columns(record::COLUMNS)
-            .values_panic([
-                task.id.to_string().into(),
-                const_hex::encode(incarnation).into(),
-                FORMAT.into(),
-                i64::from(task.task_type.kind).into(),
-                task.task_type.identity.clone().into(),
-                i64::from(task.task_type.version).into(),
-                task.input.to_vec().into(),
-                task.due_unix_millis.into(),
-                i64::from(task.scheduled).into(),
-                record::code(status).into(),
-                task.idempotency.map(const_hex::encode).into(),
-                const_hex::encode(task.fingerprint).into(),
-                0_i64.into(),
-                Option::<String>::None.into(),
-                0_i64.into(),
-                Option::<Vec<u8>>::None.into(),
-                0_i64.into(),
-                self.namespace.clone().into(),
-            ])
-            .to_owned()
+        [
+            task.id.to_string().into(),
+            const_hex::encode(incarnation).into(),
+            FORMAT.into(),
+            i64::from(task.task_type.kind).into(),
+            task.task_type.identity.clone().into(),
+            i64::from(task.task_type.version).into(),
+            task.input.to_vec().into(),
+            task.due_unix_millis.into(),
+            i64::from(task.scheduled).into(),
+            record::code(status).into(),
+            task.idempotency.map(const_hex::encode).into(),
+            const_hex::encode(task.fingerprint).into(),
+            0_i64.into(),
+            Option::<String>::None.into(),
+            0_i64.into(),
+            Option::<Vec<u8>>::None.into(),
+            0_i64.into(),
+            self.namespace.clone().into(),
+        ]
     }
 }

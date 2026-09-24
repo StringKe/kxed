@@ -24,29 +24,38 @@ end
 if not graph or graph.closed or root.graph ~= id then fail('CORRUPT') end
 
 if op == 'append' then
-    local child = request.record
-    if child.type_hash ~= graph.child_type_hash then fail('INVALID') end
-    local by_key = redis.call('HGET', key .. ':keys', child.child_key)
-    local by_ordinal = redis.call('ZRANGEBYSCORE', key .. ':children', child.ordinal, child.ordinal)
-    if by_key or #by_ordinal > 0 then
-        if #by_ordinal ~= 1 or by_key ~= child.id or by_ordinal[1] ~= child.id then fail('CONFLICT') end
-        local existing = load(task_key(child.id))
-        if not existing or existing.parent ~= id then fail('CORRUPT') end
-        if existing.initial_digest ~= child.initial_digest then fail('CONFLICT') end
-        return 'existing'
+    -- 错误不会回滚已执行的写命令，整批校验全部通过后才开始写入。
+    local fresh, emitted, reserved = {}, graph.emitted, graph.reserved_bytes
+    for index, entry in ipairs(request.children) do
+        local child = entry.record
+        if child.type_hash ~= graph.child_type_hash then fail('INVALID') end
+        local by_key = redis.call('HGET', key .. ':keys', child.child_key)
+        local by_ordinal = redis.call('ZRANGEBYSCORE', key .. ':children', child.ordinal, child.ordinal)
+        if by_key or #by_ordinal > 0 then
+            if #fresh > 0 or #by_ordinal ~= 1 or by_key ~= child.id or by_ordinal[1] ~= child.id then fail('CONFLICT') end
+            local existing = load(task_key(child.id))
+            if not existing or existing.parent ~= id then fail('CORRUPT') end
+            if existing.initial_digest ~= child.initial_digest then fail('CONFLICT') end
+        else
+            if graph.sealed or graph.phase ~= 0 then return 'sealed' end
+            if child.ordinal ~= emitted then fail('CONFLICT') end
+            reserved = add(reserved, tostring(entry.input_bytes + entry.key_bytes + graph.child_result_bytes))
+            if emitted >= graph.max_children or less(graph.max_bytes, reserved) then return 'capacity' end
+            if redis.call('EXISTS', task_key(child.id)) ~= 0 then fail('CONFLICT') end
+            emitted = emitted + 1
+            table.insert(fresh, index)
+        end
     end
-    if graph.sealed or graph.phase ~= 0 then return 'sealed' end
-    if child.ordinal ~= graph.emitted then fail('CONFLICT') end
-    local bytes = request.input_bytes + request.key_bytes + graph.child_result_bytes
-    local reserved = add(graph.reserved_bytes, tostring(bytes))
-    if graph.emitted >= graph.max_children or less(graph.max_bytes, reserved) then return 'capacity' end
-    if redis.call('EXISTS', task_key(child.id)) ~= 0 then fail('CONFLICT') end
-    child.parent = id
-    graph.emitted, graph.reserved_bytes = graph.emitted + 1, reserved
-    insert_task(child, ARGV[3])
-    redis.call('ZADD', key .. ':children', child.ordinal, child.id)
-    redis.call('ZADD', key .. ':pending', child.ordinal, child.id)
-    redis.call('HSET', key .. ':keys', child.child_key, child.id)
+    if #fresh == 0 then return 'existing' end
+    for _, index in ipairs(fresh) do
+        local child = request.children[index].record
+        child.parent = id
+        insert_task(child, ARGV[2 + index])
+        redis.call('ZADD', key .. ':children', child.ordinal, child.id)
+        redis.call('ZADD', key .. ':pending', child.ordinal, child.id)
+        redis.call('HSET', key .. ':keys', child.child_key, child.id)
+    end
+    graph.emitted, graph.reserved_bytes = emitted, reserved
     save(key, graph)
     return 'inserted'
 end

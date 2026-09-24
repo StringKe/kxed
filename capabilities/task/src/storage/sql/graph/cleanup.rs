@@ -35,14 +35,13 @@ impl SqlTaskStore {
                 .cond_where(expired.clone())
                 .order_by("root_id", Order::Asc)
                 .order_by("root_incarnation", Order::Asc)
-                .limit(limit as u64 - removed)
                 .to_owned();
             if table == CHILDREN {
                 query.column("ordinal").order_by("ordinal", Order::Asc);
             }
             let rows = self
                 .database
-                .query_all(&query)
+                .query_all_raw(self.limited(&query, limit as u64 - removed))
                 .await
                 .map_err(|_| TaskStoreError::Unavailable)?;
             if rows.is_empty() {
@@ -74,6 +73,7 @@ impl SqlTaskStore {
                 .cond_where(expired)
                 .cond_where(selected)
                 .to_owned();
+            let _writer = self.writer().await;
             removed += self
                 .database
                 .execute(&delete)

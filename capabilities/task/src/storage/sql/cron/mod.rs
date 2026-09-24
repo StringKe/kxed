@@ -65,11 +65,10 @@ impl SqlTaskStore {
                 .from(table)
                 .cond_where(self.scope())
                 .cond_where(invalid)
-                .limit(1)
                 .to_owned();
             if self
                 .database
-                .query_one(&query)
+                .query_one_raw(self.limited(&query, 1))
                 .await
                 .map_err(|_| TaskStoreError::Unavailable)?
                 .is_some()

@@ -12,6 +12,18 @@ impl SqlTaskStore {
         if checkpoint.status.is_terminal() || checkpoint.input.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::InvalidRecord);
         }
+        match self.driver.group() {
+            Some(group) => self.grouped_checkpoint(group, lease, checkpoint).await,
+            None => self.checkpoint_on(&self.database, lease, &checkpoint).await,
+        }
+    }
+
+    pub(super) async fn checkpoint_on<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        lease: TaskLease,
+        checkpoint: &TaskCheckpoint,
+    ) -> Result<bool, TaskStoreError> {
         let state = record::code(checkpoint.status);
         let condition = self.live_lease(lease)?;
         let statement = Query::update()
@@ -21,8 +33,7 @@ impl SqlTaskStore {
             .value("state", state)
             .cond_where(condition.clone())
             .to_owned();
-        if self
-            .database
+        if connection
             .execute(&statement)
             .await
             .map_err(|_| TaskStoreError::CommitUnknown(lease.id))?
@@ -40,8 +51,7 @@ impl SqlTaskStore {
             .and_where(Expr::col("due_unix_millis").eq(checkpoint.due_unix_millis))
             .and_where(Expr::col("state").eq(state))
             .to_owned();
-        Ok(self
-            .database
+        Ok(connection
             .query_one(&query)
             .await
             .map_err(|_| TaskStoreError::CommitUnknown(lease.id))?

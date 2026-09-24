@@ -218,5 +218,6 @@ async fn map_reduce_replay_bounds_order_and_state_survive_reconnection() {
 }
 
 mod admission;
+mod batch;
 mod integrity;
 mod retention;

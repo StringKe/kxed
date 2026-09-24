@@ -360,7 +360,7 @@ MapReduce: Queued -> Mapping -> WaitingChildren -> Reducing -> terminal output
 
 ### 7.3 Normal、Map 和 MapReduce
 
-Normal 执行一个 handler 并产生 bounded encoded result。Map mapper 通过有界 async emitter 逐个产生 Normal child。持久模式约束 child 数量、单项及图总字节，并在数据库中按整张图的并发数与重排窗口领取；显式内存模式在 item、byte 与执行配额不足时等待或返回容量错误。mapper 必须显式 seal，成功检查点提交前不能进入 `WaitingChildren`。每个已接纳 child 都必须有一个终态。
+Normal 执行一个 handler 并产生 bounded encoded result。Map mapper 通过有界 async emitter 产生 Normal child：`MapContext::emit` 接纳一个，`MapContext::emit_all` 按顺序接纳一批，结果等同逐个 `emit`。`emit_all` 在写入任何 child 前校验整批：批内或与已接纳 key 重复返回第一个重复 key 的 `DuplicateKey`，累计数量超过每 root 上限返回 `Capacity`，任一 child 编码失败同样整批拒绝；空批直接成功。持久模式把一批按 `GRAPH_APPEND_BATCH` 个 child 和 `GRAPH_APPEND_BATCH_BYTES` 字节分块，每块一次存储往返原子接纳；后续块失败时前面的块已持久接纳，map 重放产生相同 ordinal 与 TaskId，重新提交时复用已有记录。持久模式约束 child 数量、单项及图总字节，并在数据库中按整张图的并发数与重排窗口领取；显式内存模式在 item、byte 与执行配额不足时等待或返回容量错误。mapper 必须显式 seal，成功检查点提交前不能进入 `WaitingChildren`。每个已接纳 child 都必须有一个终态。
 
 Map 不向业务返回 child result，也不执行 reduce。mapper seal 且全部 accepted child terminal 后形成固定大小 `MapReport`，其中五个 terminal 计数之和等于 accepted，并区分业务与传输失败及 attempts。全部 child 成功时返回 `Succeeded(report)`，否则返回 `Failed(TaskFailure::Children { report })`。mapper failure、root cancel、root deadline 或 root Lost 产生各自 outcome。持久存储保留 child 编码结果用于恢复计数，报告本身不包含 child list、key、result 或 error。
 

@@ -1,95 +1,106 @@
-use super::{SqlTaskStore, CHILDREN, GRAPHS};
-use sea_orm::sea_query::{
-    Asterisk, CommonTableExpression, Cond, Expr, ExprTrait, Query, SelectStatement, WithClause,
-};
+use super::claim::{graph_key, ChildPlacement};
+use super::links::{summarize, GraphKey, TaskKey};
+use super::{SqlTaskStore, TaskStoreError, GRAPHS};
+use crate::storage::sql::claim::WindowKey;
+use sea_orm::sea_query::Query;
+use sea_orm::{ConnectionTrait, DatabaseTransaction};
+use std::collections::{BTreeSet, HashMap};
+
+pub(in crate::storage::sql) type Placements = HashMap<TaskKey, ChildPlacement>;
 
 impl SqlTaskStore {
-    pub(in crate::storage::sql) fn with_graph_parent(
+    /// 在加锁前过滤整图配额与顺序窗口，避免 LIMIT 被暂不可领的 child 占满；真正领取仍在锁住 root 后重新核验。
+    /// 每一步都是只带常量键的单表读取，统计过期时每条语句至多扫描一次 namespace，不随候选或 child 数放大。
+    pub(in crate::storage::sql) async fn admissible_window(
         &self,
-        mut query: SelectStatement,
-    ) -> SelectStatement {
-        for (column, alias) in [
-            ("root_id", "graph_root"),
-            ("root_incarnation", "graph_incarnation"),
-            ("ordinal", "graph_ordinal"),
-            ("format_version", "graph_format"),
-        ] {
-            query.expr_as(Expr::cust(child_column(column)), alias);
+        transaction: &DatabaseTransaction,
+        window: &[WindowKey],
+    ) -> Result<(Vec<WindowKey>, Placements), TaskStoreError> {
+        let tasks = window
+            .iter()
+            .map(|key| (key.id.clone(), key.incarnation.clone()))
+            .collect::<Vec<_>>();
+        let links = self.links_by_task(transaction, &tasks).await?;
+        if links.is_empty() {
+            return Ok((window.to_vec(), HashMap::new()));
         }
-        let candidates = CommonTableExpression::new()
-            .table_name("candidate_tasks")
-            .query(query)
-            .materialized(true)
-            .to_owned();
-        let capacity = CommonTableExpression::new()
-            .table_name("candidate_stats")
-            .query(self.pending_graph_capacity())
-            .materialized(true)
-            .to_owned();
-        let roots = CommonTableExpression::new()
-            .table_name("candidate_roots")
-            .query(
-                Query::select()
-                    .distinct()
-                    .column("namespace")
-                    .expr_as(Expr::col("graph_root"), "root_id")
-                    .expr_as(Expr::col("graph_incarnation"), "root_incarnation")
-                    .from("candidate_tasks")
-                    .and_where(Expr::col("graph_root").is_not_null())
-                    .to_owned(),
-            )
-            .materialized(true)
-            .to_owned();
-        let active = parent_column("candidate_stats", "active");
-        let first_pending = parent_column("candidate_stats", "first_pending");
-        let max_in_flight = parent_column(GRAPHS, "max_in_flight");
-        let reorder_window = parent_column(GRAPHS, "reorder_window");
-        // LIMIT 前过滤整图配额与顺序窗口；真正领取仍在锁住 parent 后重新核验。
-        Query::select()
-            .with_cte(WithClause::new().cte(candidates).cte(roots).cte(capacity).to_owned())
-            .column(Asterisk)
-            .from("candidate_tasks")
-            .cond_where(
-                Cond::any()
-                    .add(Expr::col("graph_root").is_null())
-                    .add(Expr::cust(format!("{max_in_flight} IS NULL")))
-                    .add(Expr::cust(format!("COALESCE({active}, 0) < {max_in_flight} AND ({first_pending} IS NULL OR graph_ordinal < {first_pending} + {reorder_window})"))),
-            )
-            .to_owned()
+        let roots = links
+            .iter()
+            .map(|link| link.root)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+        let limits = self.graph_limits(transaction, &roots).await?;
+        let limited = roots
+            .into_iter()
+            .filter(|root| limits.contains_key(root))
+            .collect::<Vec<_>>();
+        let members = self.links_by_root(transaction, &limited).await?;
+        let summaries = summarize(&members, &self.child_tasks(transaction, &members).await?);
+        let links = links
+            .into_iter()
+            .map(|link| (link.task.clone(), link))
+            .collect::<HashMap<_, _>>();
+        let mut admissible = Vec::with_capacity(window.len());
+        let mut placements = HashMap::with_capacity(links.len());
+        for (key, task) in window.iter().zip(tasks) {
+            let Some(link) = links.get(&task) else {
+                admissible.push(key.clone());
+                continue;
+            };
+            let placement = link.placement()?;
+            if let Some(&(max_in_flight, reorder_window)) = limits.get(&link.root) {
+                let summary = summaries.get(&link.root);
+                let active = summary.map_or(0, |summary| summary.active);
+                let first_pending = summary.and_then(|summary| summary.first_pending);
+                if active >= max_in_flight
+                    || first_pending.is_some_and(|first| {
+                        u64::from(placement.ordinal) >= u64::from(first) + u64::from(reorder_window)
+                    })
+                {
+                    continue;
+                }
+            }
+            admissible.push(key.clone());
+            placements.insert(task, placement);
+        }
+        Ok((admissible, placements))
     }
 
-    fn pending_graph_capacity(&self) -> SelectStatement {
-        let state = super::stats::child_task_column("state");
-        let lease_until = super::stats::child_task_column("lease_until");
-        // 只统计本轮候选所属的图，已结束且仍在保留期内的图不能增加每次领取的成本。
-        Query::select()
-            .columns(["namespace", "root_id", "root_incarnation"])
-            .expr_as(
-                graph_stat(&format!(
-                    "SUM(CASE WHEN {state} BETWEEN 0 AND 5 AND {lease_until} > {} THEN 1 ELSE 0 END)",
-                    self.clock
-                )),
-                "active",
+    async fn graph_limits(
+        &self,
+        transaction: &DatabaseTransaction,
+        roots: &[GraphKey],
+    ) -> Result<HashMap<GraphKey, (u32, u32)>, TaskStoreError> {
+        let query = Query::select()
+            .columns(
+                [
+                    "root_id",
+                    "root_incarnation",
+                    "max_in_flight",
+                    "reorder_window",
+                ]
+                .map(|column| (GRAPHS, column)),
             )
-            .expr_as(
-                graph_stat(&format!("MIN(CASE WHEN {state} BETWEEN 0 AND 5 THEN ordinal END)")),
-                "first_pending",
-            )
-            .from("candidate_roots")
-            .to_owned()
+            .from(GRAPHS)
+            .cond_where(self.graph_keys(GRAPHS, roots))
+            .to_owned();
+        let corrupt = |_| TaskStoreError::CorruptRecord;
+        let mut limits = HashMap::with_capacity(roots.len());
+        for row in transaction
+            .query_all(&query)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?
+        {
+            let number = |name| {
+                u32::try_from(row.try_get::<i64>("", name).map_err(corrupt)?)
+                    .map_err(|_| TaskStoreError::CorruptRecord)
+            };
+            limits.insert(
+                graph_key(&row)?,
+                (number("max_in_flight")?, number("reorder_window")?),
+            );
+        }
+        Ok(limits)
     }
-}
-
-fn graph_stat(expression: &str) -> sea_orm::sea_query::SimpleExpr {
-    Expr::cust(format!("(SELECT {expression} FROM {CHILDREN} WHERE {CHILDREN}.namespace = candidate_roots.namespace AND {CHILDREN}.root_id = candidate_roots.root_id AND {CHILDREN}.root_incarnation = candidate_roots.root_incarnation)"))
-}
-
-fn child_column(column: &str) -> String {
-    let table = super::super::TABLE;
-    // 新 namespace 的行数估计可能为 1；相关子查询保留完整主键，避免连接退化成乘积扫描。
-    format!("(SELECT child.{column} FROM {CHILDREN} AS child WHERE child.namespace = {table}.namespace AND child.task_id = {table}.id AND child.task_incarnation = {table}.incarnation)")
-}
-
-fn parent_column(table: &str, column: &str) -> String {
-    format!("(SELECT parent.{column} FROM {table} AS parent WHERE parent.namespace = candidate_tasks.namespace AND parent.root_id = candidate_tasks.graph_root AND parent.root_incarnation = candidate_tasks.graph_incarnation)")
 }

@@ -1,7 +1,7 @@
 use super::support::admission;
 use kxed_core::ExposeSecret;
 use kxed_task::storage::{SqlTaskStore, SqlTaskStoreConfig, TaskStore, TaskStoreError};
-use sea_orm::{ConnectionTrait, TransactionTrait};
+use sea_orm::{ConnectionTrait, DbBackend, IsolationLevel, TransactionTrait};
 use std::time::Duration;
 
 #[tokio::test]
@@ -136,15 +136,24 @@ async fn invalid_connection_configuration_and_connection_errors_are_redacted() {
 #[tokio::test]
 async fn starting_another_instance_does_not_lock_the_running_task_schema() {
     let fixture = super::support::DatabaseFixture::new().await;
-    let transaction = fixture.database.begin().await.unwrap();
-    transaction
-        .execute_unprepared("UPDATE kxed_cron_schedules SET state = state WHERE state = -1")
+    // 共享测试库上，MySQL REPEATABLE READ 的范围扫描会锁住相邻 namespace 的行与间隙，
+    // 阻塞其他测试的接纳与 SKIP LOCKED 领取；READ COMMITTED 下仍持有表级锁。
+    let isolation = (fixture.database.get_database_backend() == DbBackend::MySql)
+        .then_some(IsolationLevel::ReadCommitted);
+    let transaction = fixture
+        .database
+        .begin_with_config(isolation, None)
         .await
         .unwrap();
-    transaction
-        .execute_unprepared("UPDATE kxed_task_records SET state = state WHERE state = -1")
-        .await
-        .unwrap();
+    for table in ["kxed_cron_schedules", "kxed_task_records"] {
+        transaction
+            .execute_unprepared(&format!(
+                "UPDATE {table} SET state = state WHERE namespace = '{}' AND state = -1",
+                fixture.namespace
+            ))
+            .await
+            .unwrap();
+    }
     let result = tokio::time::timeout(
         Duration::from_secs(1),
         SqlTaskStore::migrate(&fixture.database),

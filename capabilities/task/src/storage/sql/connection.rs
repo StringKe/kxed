@@ -69,18 +69,15 @@ impl SqlTaskStore {
             .connect_timeout(config.connect_timeout)
             .acquire_timeout(config.connect_timeout)
             .sqlx_logging(false);
-        #[cfg(feature = "storage-sqlite")]
-        options.map_sqlx_sqlite_opts(|options| {
-            options
-                .journal_mode(sea_orm::sqlx::sqlite::SqliteJournalMode::Wal)
-                .synchronous(sea_orm::sqlx::sqlite::SqliteSynchronous::Full)
-        });
         let sqlite = config.url.expose_secret().starts_with("sqlite:");
+        if sqlite {
+            super::driver::sqlite::connect_options(&mut options);
+        }
         let database = tokio::time::timeout_at(deadline, async {
             loop {
                 match Database::connect(options.clone()).await {
                     Ok(database) => return Ok(database),
-                    Err(error) if sqlite && sqlite_busy(&error) => {
+                    Err(error) if sqlite && super::driver::sqlite::busy(&error) => {
                         // 首次切换 WAL 的锁升级可能直接返回 BUSY，不经过 SQLite busy handler。
                         tokio::time::sleep(Duration::from_millis(20)).await;
                     }
@@ -111,16 +108,5 @@ impl SqlTaskStore {
             .close_by_ref()
             .await
             .map_err(|_| TaskStoreError::Unavailable)
-    }
-}
-
-fn sqlite_busy(error: &sea_orm::DbErr) -> bool {
-    match error {
-        sea_orm::DbErr::Conn(sea_orm::RuntimeErr::SqlxError(error)) => error
-            .as_database_error()
-            .and_then(|error| error.code())
-            .and_then(|code| code.parse::<u32>().ok())
-            .is_some_and(|code| matches!(code & 0xff, 5 | 6)),
-        _ => false,
     }
 }

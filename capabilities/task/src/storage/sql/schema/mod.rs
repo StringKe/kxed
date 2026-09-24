@@ -1,61 +1,62 @@
-use super::TaskStoreError;
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend};
+use super::{driver::Driver, TaskStoreError};
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 
 mod catalog;
 
-pub(super) async fn initialize(database: &DatabaseConnection) -> Result<(), TaskStoreError> {
-    let backend = super::backend(database)?;
-    if catalog::complete(database).await? {
+pub(super) async fn initialize(
+    database: &DatabaseConnection,
+    driver: &dyn Driver,
+) -> Result<(), TaskStoreError> {
+    if catalog::complete(database, driver).await? {
         return Ok(());
     }
-    if backend == DbBackend::Postgres {
-        let transaction = super::transaction::begin(database).await?;
-        // PostgreSQL 的 IF NOT EXISTS 不排除并发首次创建时的系统目录冲突。
+    if let Some(lock) = driver.migration_lock() {
+        let transaction = super::transaction::begin(database, driver).await?;
         transaction
-            .execute_unprepared("SELECT pg_advisory_xact_lock(1803052388, 1952543595)")
+            .execute_unprepared(lock)
             .await
             .map_err(|_| TaskStoreError::Unavailable)?;
-        if !catalog::complete(&transaction).await? {
-            migrate_all(&transaction).await?;
+        if !catalog::complete(&transaction, driver).await? {
+            migrate_all(&transaction, driver).await?;
         }
         transaction
             .commit()
             .await
             .map_err(|_| TaskStoreError::Unavailable)
     } else {
-        migrate_all(database).await
+        migrate_all(database, driver).await
     }
 }
 
-async fn migrate_all(database: &impl ConnectionTrait) -> Result<(), TaskStoreError> {
-    migrate(database).await?;
-    super::cron::schema::migrate(database).await?;
-    super::graph::schema::migrate(database).await?;
-    if catalog::complete(database).await? {
+async fn migrate_all(
+    database: &impl ConnectionTrait,
+    driver: &dyn Driver,
+) -> Result<(), TaskStoreError> {
+    migrate(database, driver).await?;
+    super::cron::schema::migrate(database, driver).await?;
+    super::graph::schema::migrate(database, driver).await?;
+    if catalog::complete(database, driver).await? {
         Ok(())
     } else {
         Err(TaskStoreError::CorruptRecord)
     }
 }
 
-async fn migrate(database: &impl ConnectionTrait) -> Result<(), TaskStoreError> {
-    let backend = database.get_database_backend();
-    let binary = match backend {
-        DbBackend::Postgres => "BYTEA",
-        DbBackend::MySql => "LONGBLOB",
-        DbBackend::Sqlite => "BLOB",
-        _ => return Err(TaskStoreError::UnsupportedBackend),
-    };
-    let indexes = if backend == DbBackend::MySql {
-        ", INDEX kxed_task_due (namespace, state, due_unix_millis, id), INDEX kxed_task_lease (namespace, state, lease_until, id), INDEX kxed_task_expiry (namespace, state, expires, id)"
-    } else {
-        ""
-    };
-    let options = if backend == DbBackend::MySql {
-        " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"
-    } else {
-        ""
-    };
+async fn migrate(
+    database: &impl ConnectionTrait,
+    driver: &dyn Driver,
+) -> Result<(), TaskStoreError> {
+    let dialect = driver.dialect();
+    let binary = dialect.binary;
+    let options = dialect.table_options;
+    let (indexes, statements) = driver.indexes(
+        "kxed_task_records",
+        &[
+            ("kxed_task_due", "namespace, state, due_unix_millis, id"),
+            ("kxed_task_lease", "namespace, state, lease_until, id"),
+            ("kxed_task_expiry", "namespace, state, expires, id"),
+        ],
+    );
     let statement = format!(
         "CREATE TABLE IF NOT EXISTS kxed_task_records (
             namespace VARCHAR(128) NOT NULL,
@@ -84,14 +85,11 @@ async fn migrate(database: &impl ConnectionTrait) -> Result<(), TaskStoreError> 
         .execute_unprepared(&statement)
         .await
         .map_err(|_| TaskStoreError::Unavailable)?;
-    if backend != DbBackend::MySql {
-        for (name, column) in [
-            ("due", "due_unix_millis"),
-            ("lease", "lease_until"),
-            ("expiry", "expires"),
-        ] {
-            database.execute_unprepared(&format!("CREATE INDEX IF NOT EXISTS kxed_task_{name} ON kxed_task_records (namespace, state, {column}, id)")).await.map_err(|_| TaskStoreError::Unavailable)?;
-        }
+    for statement in statements {
+        database
+            .execute_unprepared(&statement)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?;
     }
     Ok(())
 }

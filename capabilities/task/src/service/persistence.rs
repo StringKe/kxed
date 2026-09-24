@@ -91,6 +91,7 @@ impl TaskService {
                 .submit_stored_linked::<T>(durable, admission, token.clone())
                 .await;
         }
+        let due = admission.due_unix_millis;
         let inflight = {
             let _admission = self
                 .inner
@@ -123,7 +124,7 @@ impl TaskService {
                     error(failure)
                 }
             })?;
-        durable.signals.admitted();
+        durable.signals.admitted_due(T::MODE, due);
         Ok(self.stored_handle(id))
     }
 
@@ -158,7 +159,7 @@ impl TaskService {
             );
             durable
                 .linked
-                .admit(admission, token, deadline, reservation, inflight)
+                .admit(admission, T::MODE, token, deadline, reservation, inflight)
                 .map_err(|error| self.fail(error))?
         };
         // 接纳和取消监听已交给 runtime，调用方丢弃 future 不能拆掉已提交任务的关联。

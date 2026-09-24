@@ -1,0 +1,69 @@
+use super::{Dialect, Driver};
+use crate::storage::sql::claim::{decode_all, window_keys, ClaimCandidate, WindowKey};
+use crate::storage::sql::{SqlTaskStore, TABLE};
+use crate::storage::TaskStoreError;
+use crate::TaskFuture;
+use sea_orm::sea_query::{Cond, LockBehavior, LockType, Order, SelectStatement};
+use sea_orm::{DatabaseTransaction, DbBackend, Statement};
+
+const DIALECT: Dialect = Dialect {
+    // clock_timestamp() 是 VOLATILE，直接比较会逐行求值且不能作为索引范围边界，到期与租约扫描会读完整个状态分区。
+    clock: "(SELECT CAST(FLOOR(EXTRACT(EPOCH FROM clock_timestamp()) * 1000) AS BIGINT))",
+    integer: "BIGINT",
+    binary: "BYTEA",
+    graph_key: "BYTEA",
+    table_options: "",
+};
+
+pub(in crate::storage::sql) struct Postgres;
+
+impl Driver for Postgres {
+    fn dialect(&self) -> &'static Dialect {
+        &DIALECT
+    }
+
+    /// 租约无法释放被暂停进程持有的行锁，必须由数据库终止空闲事务。
+    fn session_limits(&self) -> Option<&'static str> {
+        Some("SET LOCAL statement_timeout = '5s'; SET LOCAL idle_in_transaction_session_timeout = '5s'")
+    }
+
+    fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {
+        let mut query = query.clone();
+        query.limit(limit);
+        DbBackend::Postgres.build(&query)
+    }
+
+    fn catalog(&self, tables: &str, indexes: &str) -> String {
+        format!(
+            "SELECT COUNT(*) FROM pg_catalog.pg_class c WHERE pg_catalog.pg_table_is_visible(c.oid) AND ((c.relkind IN ('r', 'p') AND c.relname IN ({tables})) OR (c.relkind = 'i' AND c.relname IN ({indexes}) AND EXISTS (SELECT 1 FROM pg_catalog.pg_index i WHERE i.indexrelid = c.oid AND i.indisvalid AND i.indisready)))"
+        )
+    }
+
+    /// PostgreSQL 的 IF NOT EXISTS 不排除并发首次创建时的系统目录冲突。
+    fn migration_lock(&self) -> Option<&'static str> {
+        Some("SELECT pg_advisory_xact_lock(1803052388, 1952543595)")
+    }
+
+    /// PostgreSQL 的 `LIMIT` 位于 `LockRows` 之上，有序扫描可以跳过被持有的行继续取候选。
+    fn candidates<'a>(
+        &'a self,
+        store: &'a SqlTaskStore,
+        transaction: &'a DatabaseTransaction,
+        eligible: Cond,
+        keys: &'a [WindowKey],
+        limit: usize,
+    ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>> {
+        Box::pin(async move {
+            let query = store
+                .select()
+                .cond_where(eligible)
+                .cond_where(window_keys(keys))
+                .order_by((TABLE, "due_unix_millis"), Order::Asc)
+                .order_by((TABLE, "id"), Order::Asc)
+                .limit(limit as u64)
+                .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
+                .to_owned();
+            decode_all(transaction, &query).await
+        })
+    }
+}

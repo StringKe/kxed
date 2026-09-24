@@ -4,6 +4,12 @@ use super::{
 };
 use crate::{ChildKey, TaskFuture, TaskMode, MIN_ENCODED_RESULT_BYTES};
 use bytes::Bytes;
+use std::collections::HashSet;
+
+/// 单次 `append_graph_children` 最多携带的子任务数。
+pub const GRAPH_APPEND_BATCH: usize = 64;
+/// 单批输入与 key 的字节上限，使一条 SQL 语句或一次 Lua 调用的参数保持有界。
+pub const GRAPH_APPEND_BATCH_BYTES: usize = 1_048_576;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GraphDefinition {
@@ -79,6 +85,66 @@ impl GraphChildAdmission {
     }
 }
 
+#[derive(Clone)]
+pub struct GraphChildEntry {
+    pub ordinal: u32,
+    pub key: ChildKey,
+    pub task: TaskAdmission,
+}
+
+/// 同一 root 下 ordinal 连续递增的一批子任务，存储端整批提交或整批拒绝。
+#[derive(Clone)]
+pub struct GraphChildBatch {
+    pub root: TaskLease,
+    pub children: Vec<GraphChildEntry>,
+}
+
+impl GraphChildBatch {
+    pub fn validate(&self) -> Result<(), TaskStoreError> {
+        let first = self
+            .children
+            .first()
+            .ok_or(TaskStoreError::InvalidRecord)?
+            .ordinal;
+        if self.children.len() > GRAPH_APPEND_BATCH {
+            return Err(TaskStoreError::InvalidRecord);
+        }
+        let mut keys = HashSet::with_capacity(self.children.len());
+        let mut ids = HashSet::with_capacity(self.children.len());
+        let mut bytes = 0_usize;
+        for (offset, child) in (0_u32..).zip(&self.children) {
+            child.task.validate()?;
+            if child.task.idempotency.is_some()
+                || child.task.id == self.root.id
+                || first.checked_add(offset) != Some(child.ordinal)
+                || !keys.insert(&child.key)
+                || !ids.insert(child.task.id)
+            {
+                return Err(TaskStoreError::InvalidRecord);
+            }
+            bytes += child.task.input.len() + child.key.as_str().len();
+        }
+        // 单个 child 只受自身 admission 上限约束，批字节上限不能收紧逐个 emit 的原有合同。
+        if self.children.len() > 1 && bytes > GRAPH_APPEND_BATCH_BYTES {
+            return Err(TaskStoreError::InvalidRecord);
+        }
+        Ok(())
+    }
+}
+
+impl From<GraphChildAdmission> for GraphChildBatch {
+    fn from(child: GraphChildAdmission) -> Self {
+        Self {
+            root: child.root,
+            children: vec![GraphChildEntry {
+                ordinal: child.ordinal,
+                key: child.key,
+                task: child.task,
+            }],
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GraphAppendOutcome {
     Inserted,
@@ -140,6 +206,12 @@ pub trait GraphStore: Send + Sync + 'static {
     fn append_graph_child(
         &self,
         child: GraphChildAdmission,
+    ) -> TaskFuture<'_, Result<GraphAppendOutcome, TaskStoreError>>;
+    /// 全部为相同重放时返回 `Existing`，至少写入一条时返回 `Inserted`；
+    /// `Fenced`、`Capacity`、`Sealed` 与错误都不留下本批任何记录。
+    fn append_graph_children(
+        &self,
+        batch: GraphChildBatch,
     ) -> TaskFuture<'_, Result<GraphAppendOutcome, TaskStoreError>>;
     fn seal_graph(
         &self,

@@ -99,7 +99,7 @@ impl TaskService {
             .await
             .map_err(|_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id)))?
             .map_err(CronScheduleError::Storage)?;
-        durable.signals.admitted();
+        durable.signals.admitted_due(T::MODE, first);
         Ok(self.stored_cron_handle(record))
     }
 

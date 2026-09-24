@@ -29,10 +29,16 @@ impl TaskControlAdapter for Recorder {
     }
 }
 
+async fn woken(notify: &Notify) -> bool {
+    tokio::time::timeout(Duration::from_millis(20), notify.notified())
+        .await
+        .is_ok()
+}
+
 #[tokio::test]
 async fn notifications_batch_at_capacity_without_blocking_local_completion_or_echoing() {
     let (sender, receiver) = Signals::new();
-    sender.admitted();
+    sender.admitted(TaskMode::Normal);
     for i in 0..MAX_STORE_CLAIM_BATCH {
         let id = TaskId::from_bytes([i as u8; 16]);
         let mut local = sender.subscribe(id);
@@ -59,9 +65,8 @@ async fn notifications_batch_at_capacity_without_blocking_local_completion_or_ec
         .map(|i| destination.subscribe(TaskId::from_bytes([i as u8; 16])))
         .collect();
     destination.receive(&frames[0]).unwrap();
-    tokio::time::timeout(Duration::from_millis(20), destination.admitted.notified())
-        .await
-        .unwrap();
+    assert!(woken(&destination.admitted[0]).await);
+    assert!(!woken(&destination.admitted[1]).await);
     for reader in &mut completed[..MAX_STORE_CLAIM_BATCH - 1] {
         reader.changed().await;
         assert!(reader.changed().now_or_never().is_none());
@@ -85,17 +90,64 @@ async fn malformed_and_oversized_notifications_do_not_wake_readers() {
         postcard::to_stdvec(&Notification {
             admitted: true,
             settled: vec![TaskId::from_bytes([1; 16]); MAX_STORE_CLAIM_BATCH + 1],
+            lanes: 0b11,
         })
         .unwrap(),
     ] {
         assert_eq!(signals.receive(&wire), Err(TaskSubmitError::Serialization));
     }
     assert!(completed.changed().now_or_never().is_none());
-    assert!(
-        tokio::time::timeout(Duration::from_millis(20), signals.admitted.notified())
-            .await
-            .is_err()
-    );
+    for admitted in &signals.admitted {
+        assert!(!woken(admitted).await);
+    }
+}
+
+#[tokio::test]
+async fn admissions_wake_only_their_claim_lane_and_frames_without_lanes_wake_all() {
+    let (signals, _receiver) = Signals::new();
+    signals.admitted(TaskMode::MapReduce);
+    assert!(woken(&signals.admitted[lane(TaskMode::MapReduce)]).await);
+    assert!(!woken(&signals.admitted[lane(TaskMode::Normal)]).await);
+    let graph = Notification {
+        admitted: true,
+        settled: Vec::new(),
+        lanes: 1 << lane(TaskMode::Map),
+    };
+    signals
+        .receive(&postcard::to_stdvec(&graph).unwrap())
+        .unwrap();
+    assert!(woken(&signals.admitted[lane(TaskMode::Map)]).await);
+    assert!(!woken(&signals.admitted[lane(TaskMode::Normal)]).await);
+
+    #[derive(Serialize)]
+    struct Previous {
+        admitted: bool,
+        settled: Vec<TaskId>,
+    }
+    let previous = Previous {
+        admitted: true,
+        settled: vec![TaskId::from_bytes([3; 16])],
+    };
+    let mut completed = signals.subscribe(TaskId::from_bytes([3; 16]));
+    signals
+        .receive(&postcard::to_stdvec(&previous).unwrap())
+        .unwrap();
+    completed.changed().await;
+    for admitted in &signals.admitted {
+        assert!(woken(admitted).await);
+    }
+}
+
+#[tokio::test]
+async fn admissions_due_later_do_not_wake_claims() {
+    let (signals, mut outbound) = Signals::new();
+    let now = crate::durable::envelope::unix_millis(std::time::SystemTime::now()).unwrap();
+    signals.admitted_due(TaskMode::Normal, now + 60_000);
+    assert!(!woken(&signals.admitted[lane(TaskMode::Normal)]).await);
+    assert!(outbound.try_recv().is_err());
+    signals.admitted_due(TaskMode::Normal, now);
+    assert!(woken(&signals.admitted[lane(TaskMode::Normal)]).await);
+    assert!(outbound.try_recv().is_ok());
 }
 
 #[tokio::test]

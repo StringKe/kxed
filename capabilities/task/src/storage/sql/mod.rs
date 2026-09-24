@@ -5,7 +5,8 @@ use super::{
 use crate::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
-use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, Statement};
+use std::sync::Arc;
 use std::time::Duration;
 
 mod admission;
@@ -13,6 +14,7 @@ mod checkpoint;
 mod claim;
 mod connection;
 mod cron;
+mod driver;
 mod graph;
 mod lease;
 mod record;
@@ -29,7 +31,7 @@ const FORMAT: i64 = 1;
 pub struct SqlTaskStore {
     database: DatabaseConnection,
     namespace: String,
-    clock: &'static str,
+    driver: Arc<dyn driver::Driver>,
 }
 
 impl SqlTaskStore {
@@ -41,23 +43,17 @@ impl SqlTaskStore {
         if !connection::valid_namespace(&namespace) {
             return Err(TaskStoreError::InvalidRecord);
         }
-        let clock = match backend(&database)? {
-            DbBackend::Postgres => {
-                "CAST(FLOOR(EXTRACT(EPOCH FROM clock_timestamp()) * 1000) AS BIGINT)"
-            }
-            DbBackend::MySql => "CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 AS SIGNED)",
-            DbBackend::Sqlite => "CAST(unixepoch('subsec') * 1000 AS INTEGER)",
-            _ => return Err(TaskStoreError::UnsupportedBackend),
-        };
+        let driver = driver::of(backend(&database)?)?;
         Ok(Self {
             database,
             namespace,
-            clock,
+            driver,
         })
     }
 
     pub async fn migrate(database: &DatabaseConnection) -> Result<(), TaskStoreError> {
-        schema::initialize(database).await
+        let driver = driver::of(backend(database)?)?;
+        schema::initialize(database, driver.as_ref()).await
     }
 
     fn scope(&self) -> Cond {
@@ -69,7 +65,7 @@ impl SqlTaskStore {
     }
 
     fn now(&self) -> Expr {
-        Expr::cust(self.clock)
+        Expr::cust(self.driver.dialect().clock)
     }
 
     fn select(&self) -> SelectStatement {
@@ -78,6 +74,10 @@ impl SqlTaskStore {
             .columns(record::COLUMNS.map(|column| (TABLE, column)))
             .and_where(Expr::col((TABLE, "namespace")).eq(self.namespace.clone()))
             .to_owned()
+    }
+
+    fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {
+        self.driver.limited(query, limit)
     }
 
     async fn read(&self, id: TaskId) -> Result<Option<StoredTask>, TaskStoreError> {
@@ -117,11 +117,10 @@ impl SqlTaskStore {
         let query = self
             .select()
             .and_where(Expr::col("format_version").ne(FORMAT))
-            .limit(1)
             .to_owned();
         if self
             .database
-            .query_one(&query)
+            .query_one_raw(self.limited(&query, 1))
             .await
             .map_err(|_| TaskStoreError::Unavailable)?
             .is_some()

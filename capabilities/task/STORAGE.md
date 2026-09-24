@@ -53,17 +53,40 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 `storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。续租从请求发送前计时，响应耗时不会延长本地可执行窗口。
 
-本机接纳会唤醒领取，执行记录完成提交后继续补充本机容量。批次领取到部分任务后，仍有空闲执行槽时立即继续领取；直到执行容量填满或存储返回空批次。facade 通过现有 Fabric 连接发送存储变更提示。只有接纳标记的批次轮转提示一个额外实例，避免所有成员同时争抢同一批记录；包含完成 TaskId 的批次发给其他活实例，唤醒可能位于任意节点的结果等待者。任务、图子任务和 Cron occurrence 都在接纳确认后产生提示。通知只提示重新查询，不携带结果、租约或执行命令。
+持久领取分两个 lane，各自轮询并补充容量。lane 0 领取 Normal 声明，包含图子任务；lane 1 领取 Map/MapReduce 图根。接纳只唤醒其 Task mode 对应的 lane，本机与远端提示相同。空 lane 的候选读取要扫过另一 lane 的积压，因此不响应另一 lane 的接纳。到期时间晚于当前时间的接纳，包括 After、未来的 At 和 Cron 注册，不唤醒领取：此刻领取只会读到空集，并把下一次轮询推后一个完整间隔；到期后的任务由轮询领取。
 
-领取通知只有 dispatcher 消费，完成通知唤醒对应 TaskId 的结果等待者和父图，同一任务的多个等待者都能观察变更。重复提示合并为一次重新查询，最后一个等待者退出时回收本机订阅。发送队列最多缓冲 64 条提示，每批最多 64 条，接纳提示合并为一个标记；远端提示不再次转发。提示拥塞、断线、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
+执行记录完成提交后，所属 lane 立即继续领取以补充本机容量。批次领取到部分任务后，仍有空闲执行槽时立即继续领取；直到执行容量填满或存储返回空批次。facade 通过现有 Fabric 连接发送存储变更提示。只有接纳标记的批次轮转提示一个额外实例，避免所有成员同时争抢同一批记录；包含完成 TaskId 的批次发给其他活实例，唤醒可能位于任意节点的结果等待者。已到期的任务、图子任务和 Cron occurrence 在接纳确认后产生提示。通知只提示重新查询，不携带结果、租约或执行命令。
+
+领取通知只有 dispatcher 消费，完成通知唤醒对应 TaskId 的结果等待者和父图，同一任务的多个等待者都能观察变更。重复提示合并为一次重新查询，最后一个等待者退出时回收本机订阅。发送队列最多缓冲 64 条提示，每批最多 64 条。同批接纳提示合并为一个接纳标记和一个 lane 位图，位图追加在通知帧末尾；没有位图的旧版本帧唤醒两个 lane。远端提示不再次转发。提示拥塞、断线、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
 
 Mapper 完成后，父图在首次查询进度前订阅已接纳子任务的完成提示。收齐当前剩余数量的提示时提前查询，否则等到原轮询期限再查询。只有存储确认全部子任务终态后才能进入汇总或 Reduce，提示本身不证明完成。订阅按每个子任务 1KiB 从进程图预算预留容量；预算不足时直接使用轮询，不等待额外内存。进入结果消费阶段前释放订阅和预留容量。
 
 每个进程持有的 Normal 执行记录数不超过 `running_concurrency`、`ready_items` 和 `result_items` 的最小值。领取每批最多 64 条，每条输入信封最多 131072 字节；恢复进入现有 ready、result 容量池。已完成结果在数据库确认后释放本机容量。数据库中待执行记录的容量由数据源配额约束，`ready_items` 不限制数据库里的待执行总数。共享工作的执行进程应配置足够的输入与结果容量。
 
-SQL 同批无父图任务按固定 TaskId 顺序更新租约，在一个事务中提交并批量读取。只有本次 CAS 成功的记录会交给执行器，同 owner 的并发领取也不会重复返回租约。同批图子任务按父图分组，各组在一个父图事务内检查跨进程窗口和并发预算，每次成功领取都扣减本批剩余配额，再共同提交。
+SQL 领取在一个事务内完成选取、图配额核对和租约写入。候选来自一个有界窗口，读取量取决于窗口大小，不随积压量增长：
 
-SQL 图候选按完整 child 主键解析归属，每轮只统计候选所属的图，避免保留期内的已结束图放大领取成本。PostgreSQL/MySQL 通过 `SELECT FOR UPDATE` 锁住 root；SQLite 先取得写锁。所有后端在取得锁后重新核对租约与 fence，锁等待不能延长执行权限。图快照和变更遵循相同的 root -> child 锁序。
+- 状态码 0 到 5 的每个未结束状态各自沿 `(namespace, state, due_unix_millis, id)` 索引有序读取，再按 `due_unix_millis, id` 归并。
+- 窗口大小是领取上限的 4 倍。
+- 窗口内的候选被图配额或其他领取者挡住时，按 `(due_unix_millis, id)` keyset 读取下一页。领满或某页不足窗口大小时停止。
+
+空轮询只在事务外做一次大小为 1 的无锁窗口读取，没有候选时不开启事务。窗口读出后，先按下文的图配额预过滤，再由各后端取回剩余候选：
+
+- SQLite 的领取并入 group commit 的 IMMEDIATE 写事务，读取候选与写入租约之间没有其他写者。窗口是一条复合查询，顶层 `ORDER BY` 带字面 LIMIT，SQLite 归并各状态分段并在读满后停止。随后按主键取回候选整行。
+- PostgreSQL 的每个状态分段各带 `ORDER BY ... LIMIT`，以走索引有序扫描。随后在候选键集合内执行 `ORDER BY due_unix_millis, id LIMIT n FOR UPDATE SKIP LOCKED`。锁在满足 LIMIT 后停止，被其他事务持有的行直接跳过。
+- MySQL 的窗口分段与 PostgreSQL 相同。MySQL 的排序加锁会锁住 filesort 读到的全部行，因此按候选主键分批 `FOR UPDATE SKIP LOCKED`，最多 4 批。
+
+一条 UPDATE 写入整批租约，租期使用数据库时钟。每行比较 TaskId、incarnation、generation 与 format_version，不重复可领取条件，因为候选行从读取起就由行锁或 SQLite 写锁持有到提交。UPDATE 全部命中时直接由已读记录构造结果；否则按 TaskId 读回，只返回租约与本次写入一致的记录。同 owner 的并发领取也不会重复返回租约。
+
+SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解析归属，每轮只统计候选所属的图，避免保留期内的已结束图放大领取成本。这项统计只在加锁前过滤候选，真正的配额核对在 root 锁下进行：
+
+- 同批图子任务按父图分组，PostgreSQL/MySQL 用 `FOR UPDATE SKIP LOCKED` 一次锁住这些 root。root 被其他事务持有时，本事务跳过整张图。仍在推进的图被跳过且未领满时，本次调用以 2ms 起的指数退避最多重领 3 次，之后等下一次轮询或提示。重领出错时仍返回已提交的租约。
+- SQLite 在领取事务持有的写锁下读取 root。
+- 取得 root 后，在新语句中读取全部已锁图的记录、child 链接与 child 状态。读已提交隔离下，这些语句能看到上一个 root 持有者已提交的租约。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
+- 每张图按到期时间、TaskId 顺序逐个扣减 `max_in_flight`，并检查相对最早未完成 ordinal 的 `reorder_window`。
+
+图归属、图配额、child 状态和图子任务分页都由只带常量键的单表语句读取，在进程内按 child 链接配对，不使用从 child 到任务记录的关联子查询或连接。所有索引都以 namespace 开头。新 namespace 或近空表的 ANALYZE 会让 PostgreSQL 把 namespace 条件估计为 1 行，这时关联子查询可能为每个 child 选择只带 namespace 条件的索引，逐行扫描整个 namespace。单表语句在同样的统计下至多扫描一次 namespace，不随候选或 child 数放大。
+
+PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环。图快照和变更仍通过阻塞的 root 锁遵循 root -> child 锁序，锁等待后重新核对租约与 fence。
 
 ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行。`kxed_task_cancel_total` 记录取消请求得到的 `Cancelled` 或 `TooLate` 答复，重复调用也计数；停机清理和租约撤销不计入取消请求。`kxed_task_result_read_total` 记录结果读取的成功和错误分类。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替。
 
@@ -99,9 +122,17 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 选择 `storage-sqlite`、`storage-postgres` 或 `storage-mysql` feature。它们均包含 `storage-sql`，后者提供 SQL adapter；应用也可以使用已有的 SeaORM 驱动 feature，不依赖 `kxed-plugin-seaorm`。
 
+SQL adapter 由一套共享算法和每种数据库的 `Driver` 组成。接纳、领取窗口与分页、图配额、Cron、结算和保留回收只有一份实现。`Driver` 只提供以下差异：数据库时钟表达式、DDL 类型与索引声明方式、行锁语义、领取窗口分段写法、领取候选的取回方式、领取隔离级别、事务超时设置、LIMIT 写法、冲突插入的行数语义、目录查询和迁移互斥。SQLite 的 `Driver` 还持有 group commit 与进程内写闸。三种实现位于 `src/storage/sql/driver/` 下的 `sqlite/`、`pgsql.rs` 和 `mysql.rs`。
+
+SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都会让缓存语句重新 prepare。PostgreSQL 与 MySQL 绑定 LIMIT 参数。
+
 `SqlTaskStore::migrate(&database).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引。默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。迁移不删除已有数据，不修改已有表结构；`health().await` 检查数据库时钟、表访问和记录格式。
 
-`connect` 为 SQLite 文件启用 WAL，并保留 `synchronous=FULL`，使结果查询不阻塞写入，同时保持每次提交的同步落盘。内存 SQLite 使用 SQLite 支持的内存日志模式。直接注入 SeaORM 连接时，由调用方配置日志与同步策略。
+`connect` 为 SQLite 文件启用 WAL，并保留 `synchronous=FULL`，使结果查询不阻塞写入，同时保持每次提交的同步落盘。SQLite 连接是本进程内的 worker 线程，连接池取用前不做 ping。内存 SQLite 使用 SQLite 支持的内存日志模式。直接注入 SeaORM 连接时，由调用方配置日志与同步策略。
+
+SQLite 同一时刻只有一个写者，同一进程的接纳、执行检查点、结算和领取写入因此合并提交。每批最多 64 项，在一个 IMMEDIATE 事务中只提交一次。单项的逻辑错误只作用于该项：图 root 的结算和领取使用 savepoint，接纳、检查点和其他结算依靠 SQLite 的语句级回滚。数据库错误让整批回滚，没有逻辑错误的项都返回 `Unavailable`。提交结果未知时，接纳、检查点和结算返回 `CommitUnknown`，领取返回 `Unavailable`。批次在独立 task 中执行，调用方超时或取消不会中断已开始的事务。
+
+所有 SQLite 写入先在进程内写闸上按 FIFO 排队，再向 SQLite 请求写锁。SQLite busy handler 的退避轮询会让某个写者反复错过锁，进程内排队避免这种情况。写闸只排序同一进程的写入，其他进程仍在 SQLite 写锁上竞争。
 
 namespace 长度为 1 到 128 字节，只允许 ASCII 字母、数字、`.`、`_`、`-`，比较区分大小写。namespace 隔离记录、TaskId 和幂等键，不替代业务权限或数据库账户权限。独立测试、应用和环境使用不同 namespace。SQLite 文件由调用方选择；跨主机共享使用支持该访问方式的数据源，不把 SQLite WAL 文件放在网络文件系统上。
 
@@ -115,6 +146,8 @@ Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业�
 
 幂等键是 32 字节摘要。调用方先把业务键与声明 identity 纳入摘要，避免不同声明共享业务字符串时互相冲突。相同键、声明和 fingerprint 返回原 TaskId；内容不一致返回 `IdempotencyConflict`。fingerprint 由调用方对输入和冻结的执行选项计算。存储不解释业务 payload，也不替调用方推断等价选项。
 
+SQL 接纳先直接插入，TaskId 或幂等键已存在时不写入。插入成功即返回。冲突时先删除同 TaskId 或同幂等键的过期终态记录，再插入一次；仍冲突时读取已有记录比对。MySQL 冲突时报告的受影响行数有歧义，因此跳过首次插入，总是先清理，插入后读回比对。插入语句取不到数据库连接时没有发出，接纳返回 `Unavailable`。
+
 接纳写入与后续确认之间可能发生连接中断。`CommitUnknown(TaskId)` 表示无法确定提交结果，不能当成未接纳。调用方保留该 TaskId，以相同声明、fingerprint 和幂等键重试。数据库错误不包含连接串、SQL、输入、结果或底层错误文本。
 
 初始状态为 `Queued` 或 `Scheduled`。输入与结果分别最多 131072 字节。声明 kind 必须大于 31，version 大于 0，identity 为不含空白或 NUL 的 ASCII 字符串，长度不超过 256 字节。
@@ -127,7 +160,7 @@ Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业�
 
 `checkpoint` 在有效租约下原子保存编码输入、下一次到期时间和非终态，不能改写声明、fingerprint 或提交终态。`inspect` 读取声明、状态、结果和租约，不加载输入信封。`observe_lease` 只读取匹配的有效租约，并返回当前检查点供实际执行端确认 attempt。排队与等待重试的记录也可持有有效租约。
 
-租约有效期为 1 毫秒到 24 小时。有效期判断使用数据库时间，PostgreSQL 使用 `clock_timestamp()`。SQL 语句不把进程本机时间用于租约有效性判断。
+租约有效期为 1 毫秒到 24 小时。有效期判断使用数据库时间，SQL 语句不把进程本机时间用于租约有效性判断。数据库时钟写成无关联标量子查询，每条语句只求值一次。PostgreSQL 的时钟来自 VOLATILE 函数 `clock_timestamp()`，只有写成这种子查询才能界定索引范围。
 
 调用方必须持续续租，在无法确认有效租约时停止该次执行，并在正常交接时调用 `release`。租约超时允许其他执行者接管；返回 `false` 表示调用方已经没有修改该记录的权限。存储原子条件写保护终态，不保证外部副作用只发生一次；业务使用稳定业务键、事务或外部系统的幂等能力处理重复执行。
 
@@ -145,7 +178,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 `GraphStore` 保存 TaskService 图协调器的状态。`open_graph` 在有效 root 租约内冻结 mode、子任务声明、结果容量、图容量、并发上限和重排窗口。后续执行者读取原容量；mode、子任务声明或结果编码合同改变时返回 `IdempotencyConflict`。图归属同时包含 root TaskId 和 incarnation。
 
-`append_graph_child` 原子写入普通 Task 记录、ordinal/key 关联和容量计数。ordinal 从 0 连续递增；相同 ordinal、key、TaskId 与初始输入的重放返回 `Existing`，不再创建任务。key 按 UTF-8 字节比较，大小写、尾部空格与 NUL 不会因数据库 collation 合并。不同输入、顺序或 key 返回冲突；容量拒绝不留下 Task 或消耗 ordinal。
+`append_graph_children` 在一次存储操作中原子写入一批普通 Task 记录、ordinal/key 关联和容量计数，`append_graph_child` 等同只含一个子任务的批次。一批最多 `GRAPH_APPEND_BATCH`（64）个子任务，输入与 key 合计不超过 `GRAPH_APPEND_BATCH_BYTES`（1 MiB），ordinal 在批内连续递增，key 与 TaskId 在批内互不相同；空批或违反这些条件返回 `InvalidRecord`。ordinal 从 0 连续递增；与已有记录相交的子任务必须与同 ordinal 的记录在 key、TaskId 与初始输入上完全相同，全部相同时返回 `Existing`，不再创建任务。新子任务只能是批次的连续后缀，且从图当前的已接纳数开始，写入后返回 `Inserted`。key 按 UTF-8 字节比较，大小写、尾部空格与 NUL 不会因数据库 collation 合并。不同输入、顺序或 key 返回冲突；`Fenced`、`Capacity`、`Sealed` 与冲突都拒绝整批，不留下本批任何 Task，也不消耗 ordinal。SQL 在一个事务内锁定 root、批量查询已有关联、用多行 INSERT 写入任务与关联并一次更新计数；Redis/Valkey 用一次 Lua 调用先校验整批再写入，因为脚本错误不会回滚已经执行的写命令。
 
 `seal_graph` 校验已接纳总数并禁止新的子任务，封口之后仍允许相同子任务重放。`checkpoint_graph_map` 要求已经封口并匹配总数，将阶段推进为 `Waiting`；MapReduce 同时保存不超过 131072 字节的 mapper 完成态，Map 不保存 reducer 状态。重复检查点必须一致，不能把 `Reducing` 降回 `Waiting`。保存的是可重建的业务值，不是 Rust future 栈。
 
@@ -157,7 +190,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 ## 持久图执行
 
-持久 mapper 与 reducer 使用原有 `MapContext`、`ReduceContext` 和 handler 声明。子任务的 TaskId 从 root TaskId、root incarnation 和 ordinal 派生，重放仍指向同一条记录。mapper 检查点尚未提交时，恢复会重新调用 map；业务必须产生相同 ordinal、key 与输入序列。同一次 map 调用的重复 key 仍返回 `DuplicateKey`，恢复时不同的序列返回存储冲突并停止执行。
+持久 mapper 与 reducer 使用原有 `MapContext`、`ReduceContext` 和 handler 声明。子任务的 TaskId 从 root TaskId、root incarnation 和 ordinal 派生，重放仍指向同一条记录。mapper 检查点尚未提交时，恢复会重新调用 map；业务必须产生相同 ordinal、key 与输入序列。同一次 map 调用的重复 key 仍返回 `DuplicateKey`，恢复时不同的序列返回存储冲突并停止执行。`MapContext::emit_all` 先在本机校验整批，再按 `GRAPH_APPEND_BATCH` 与字节预算分块调用 `append_graph_children`，每块一次存储往返；`emit` 是单个子任务的同一路径。某块失败时前面的块已经持久接纳，重放按相同序列重新提交会复用这些记录。
 
 mapper 成功且已 seal 后，MapReduce 把修改后的 Task 值编码为检查点。编码上限使用该 Task 的 `MAX_ENCODED_INPUT_BYTES`，超限以 `TaskFailure::MapperStateTooLarge { limit }` 结束。未 seal 返回 `MapNotSealed`。恢复到 `Waiting` 或 `Reducing` 时不再调用 map，reducer 从该检查点和按 ordinal 排列的完整子结果重新开始。读取子结果不删除持久记录。mapper、reducer 的外部副作用可能重复，不能把唯一终态提交理解为业务只执行一次。
 

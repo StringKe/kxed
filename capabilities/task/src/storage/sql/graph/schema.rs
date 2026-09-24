@@ -1,21 +1,15 @@
 use super::TaskStoreError;
-use sea_orm::{ConnectionTrait, DbBackend};
+use crate::storage::sql::driver::Driver;
+use sea_orm::ConnectionTrait;
 
 pub(in crate::storage::sql) async fn migrate(
     database: &impl ConnectionTrait,
+    driver: &dyn Driver,
 ) -> Result<(), TaskStoreError> {
-    let backend = database.get_database_backend();
-    let (binary, key) = match backend {
-        DbBackend::Postgres => ("BYTEA", "BYTEA"),
-        DbBackend::MySql => ("LONGBLOB", "VARBINARY(256)"),
-        DbBackend::Sqlite => ("BLOB", "BLOB"),
-        _ => return Err(TaskStoreError::UnsupportedBackend),
-    };
-    let options = if backend == DbBackend::MySql {
-        " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"
-    } else {
-        ""
-    };
+    let dialect = driver.dialect();
+    let binary = dialect.binary;
+    let key = dialect.graph_key;
+    let options = dialect.table_options;
     database
         .execute_unprepared(&format!(
             "CREATE TABLE IF NOT EXISTS kxed_task_graphs (

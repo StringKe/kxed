@@ -88,6 +88,7 @@ impl SqlTaskStore {
             .value("lease_until", self.now().add(duration))
             .cond_where(condition.clone())
             .to_owned();
+        let _writer = self.writer().await;
         if self
             .database
             .execute(&statement)
@@ -119,6 +120,7 @@ impl SqlTaskStore {
             .value("state", 1_i64)
             .cond_where(self.live_lease(lease)?)
             .to_owned();
+        let _writer = self.writer().await;
         Ok(self
             .database
             .execute(&statement)

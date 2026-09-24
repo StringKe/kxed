@@ -2,8 +2,15 @@ use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError,
 use crate::storage::{MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
 use bytes::Bytes;
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, UpdateStatement};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, DatabaseTransaction};
 use std::time::Duration;
+
+pub(in crate::storage::sql) struct Finish {
+    pub statement: UpdateStatement,
+    pub lease: TaskLease,
+    pub status: TaskStatus,
+    pub retention: Duration,
+}
 
 impl SqlTaskStore {
     pub(super) fn terminal(
@@ -38,22 +45,53 @@ impl SqlTaskStore {
             .terminal(status, result, retention)?
             .cond_where(self.live_lease(lease)?)
             .to_owned();
-        let transaction = self.begin_transaction().await?;
-        let updated = transaction
-            .execute(&statement)
-            .await
-            .map_err(|_| TaskStoreError::Unavailable)?
-            .rows_affected()
-            == 1;
-        if updated {
-            self.close_graph_children(&transaction, lease.id, lease.incarnation, status, retention)
-                .await?;
+        if let Some(group) = self.driver.group() {
+            let finish = Finish {
+                statement,
+                lease,
+                status,
+                retention,
+            };
+            return self.grouped_finish(group, finish).await;
         }
+        let transaction = self.begin_transaction().await?;
+        let updated = self
+            .finish_on(&transaction, &statement, lease, status, retention)
+            .await?;
         transaction
             .commit()
             .await
             .map_err(|_| TaskStoreError::CommitUnknown(lease.id))?;
         Ok(updated)
+    }
+
+    pub(super) async fn finish_on(
+        &self,
+        transaction: &DatabaseTransaction,
+        statement: &UpdateStatement,
+        lease: TaskLease,
+        status: TaskStatus,
+        retention: Duration,
+    ) -> Result<bool, TaskStoreError> {
+        let updated = self.finish_update(transaction, statement).await?;
+        if updated {
+            self.close_graph_children(transaction, lease.id, lease.incarnation, status, retention)
+                .await?;
+        }
+        Ok(updated)
+    }
+
+    pub(super) async fn finish_update<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        statement: &UpdateStatement,
+    ) -> Result<bool, TaskStoreError> {
+        Ok(connection
+            .execute(statement)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?
+            .rows_affected()
+            == 1)
     }
 
     pub(super) async fn cancel_record(
@@ -99,6 +137,9 @@ impl SqlTaskStore {
             .commit()
             .await
             .map_err(|_| TaskStoreError::CommitUnknown(id))?;
+        if updated {
+            return Ok(Some(TaskStatus::Cancelled));
+        }
         Ok(self.read(id).await?.map(|record| record.status))
     }
 
@@ -118,11 +159,10 @@ impl SqlTaskStore {
             .cond_where(expired.clone())
             .order_by("expires", Order::Asc)
             .order_by("id", Order::Asc)
-            .limit(limit as u64)
             .to_owned();
         let ids = self
             .database
-            .query_all(&query)
+            .query_all_raw(self.limited(&query, limit as u64))
             .await
             .map_err(|_| TaskStoreError::Unavailable)?
             .into_iter()
@@ -139,6 +179,7 @@ impl SqlTaskStore {
             .cond_where(expired)
             .and_where(Expr::col("id").is_in(ids))
             .to_owned();
+        let _writer = self.writer().await;
         Ok(self
             .database
             .execute(&statement)

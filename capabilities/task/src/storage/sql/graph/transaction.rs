@@ -1,7 +1,9 @@
 use super::{record, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError, GRAPHS};
+use crate::storage::sql::transaction::SqlTransaction;
 use crate::TaskId;
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockBehavior, LockType, Query};
+use sea_orm::{ConnectionTrait, DatabaseTransaction};
+use std::collections::HashSet;
 
 impl SqlTaskStore {
     pub(super) fn graph_by_root(&self, id: TaskId, incarnation: [u8; 16]) -> Cond {
@@ -13,7 +15,7 @@ impl SqlTaskStore {
     pub(super) async fn graph_transaction(
         &self,
         root: TaskLease,
-    ) -> Result<Option<DatabaseTransaction>, TaskStoreError> {
+    ) -> Result<Option<SqlTransaction>, TaskStoreError> {
         let transaction = self.begin_transaction().await?;
         let condition = self.live_lease(root)?;
         if !self.lock_graph_root(&transaction, condition).await? {
@@ -31,7 +33,7 @@ impl SqlTaskStore {
         transaction: &DatabaseTransaction,
         condition: Cond,
     ) -> Result<bool, TaskStoreError> {
-        if transaction.get_database_backend() == DbBackend::Sqlite {
+        if !self.driver.row_locks() {
             // SQLite 先取得写锁，避免两个读事务同时升级。
             let lock = Query::update()
                 .table(super::super::TABLE)
@@ -68,6 +70,79 @@ impl SqlTaskStore {
             .is_some())
     }
 
+    /// 领取路径不等待 root：被其他事务持有的 root 不出现在结果中，本轮跳过整图。
+    pub(super) async fn lock_claim_roots(
+        &self,
+        transaction: &DatabaseTransaction,
+        roots: &[(TaskId, [u8; 16])],
+    ) -> Result<HashSet<(TaskId, [u8; 16])>, TaskStoreError> {
+        let condition = self.claim_roots(roots);
+        if !self.driver.row_locks() {
+            // SQLite 先取得写锁，root 状态与图统计都在串行化的写事务中读取。
+            let lock = Query::update()
+                .table(super::super::TABLE)
+                .value("lease_until", Expr::col("lease_until"))
+                .cond_where(condition.clone())
+                .to_owned();
+            transaction
+                .execute(&lock)
+                .await
+                .map_err(|_| TaskStoreError::Unavailable)?;
+        }
+        let query = Query::select()
+            .columns(["id", "incarnation"])
+            .from(super::super::TABLE)
+            .cond_where(condition)
+            .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
+            .to_owned();
+        transaction
+            .query_all(&query)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?
+            .into_iter()
+            .map(|row| {
+                let id: TaskId = row
+                    .try_get::<String>("", "id")
+                    .map_err(|_| TaskStoreError::CorruptRecord)?
+                    .parse()
+                    .map_err(|_| TaskStoreError::CorruptRecord)?;
+                Ok((id, super::super::record::incarnation(&row)?))
+            })
+            .collect()
+    }
+
+    /// 无锁读仍在推进中的 root 数；与已锁数量之差就是被其他事务短暂持有而跳过的图。
+    pub(super) async fn live_claim_roots(
+        &self,
+        transaction: &DatabaseTransaction,
+        roots: &[(TaskId, [u8; 16])],
+    ) -> Result<usize, TaskStoreError> {
+        let query = Query::select()
+            .column("id")
+            .from(super::super::TABLE)
+            .cond_where(self.claim_roots(roots))
+            .to_owned();
+        transaction
+            .query_all(&query)
+            .await
+            .map(|rows| rows.len())
+            .map_err(|_| TaskStoreError::Unavailable)
+    }
+
+    fn claim_roots(&self, roots: &[(TaskId, [u8; 16])]) -> Cond {
+        self.scope()
+            .add(Expr::col("id").is_in(roots.iter().map(|(id, _)| id.to_string())))
+            .add(
+                Expr::tuple([Expr::col("id"), Expr::col("incarnation")]).in_tuples(
+                    roots
+                        .iter()
+                        .map(|(id, incarnation)| (id.to_string(), const_hex::encode(incarnation))),
+                ),
+            )
+            .add(Expr::col("format_version").eq(super::super::FORMAT))
+            .add(Expr::col("state").is_in(0_i64..6))
+    }
+
     pub(in crate::storage::sql) async fn read_graph_record<C: ConnectionTrait>(
         &self,
         connection: &C,
@@ -89,7 +164,7 @@ impl SqlTaskStore {
 }
 
 pub(super) async fn complete<T>(
-    transaction: DatabaseTransaction,
+    transaction: SqlTransaction,
     root: TaskLease,
     result: Result<T, TaskStoreError>,
 ) -> Result<T, TaskStoreError> {

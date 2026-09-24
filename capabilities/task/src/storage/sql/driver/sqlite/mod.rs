@@ -1,0 +1,104 @@
+use super::{Dialect, Driver};
+use crate::storage::sql::claim::{decode_rows, ClaimCandidate, WindowKey};
+use crate::storage::sql::{SqlTaskStore, TaskStoreError, TABLE};
+use crate::TaskFuture;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, SelectStatement};
+use sea_orm::{
+    ConnectOptions, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, RuntimeErr, Statement,
+};
+use std::sync::Arc;
+
+mod group;
+
+pub(in crate::storage::sql) use group::GroupCommit;
+
+const DIALECT: Dialect = Dialect {
+    clock: "(SELECT CAST(unixepoch('subsec') * 1000 AS INTEGER))",
+    integer: "BIGINT",
+    binary: "BLOB",
+    graph_key: "BLOB",
+    table_options: "",
+};
+
+#[derive(Default)]
+pub(in crate::storage::sql) struct Sqlite {
+    group: Arc<GroupCommit>,
+}
+
+impl Driver for Sqlite {
+    fn dialect(&self) -> &'static Dialect {
+        &DIALECT
+    }
+
+    fn row_locks(&self) -> bool {
+        false
+    }
+
+    /// SQLite 按顶层 ORDER BY 把各分段编成有序协程归并，读满 LIMIT 即停。
+    fn bounded_window_arms(&self) -> bool {
+        false
+    }
+
+    /// SQLite 把绑定的 LIMIT 视为可能改变计划的参数，每次重新绑定都会让预编译语句失效并在执行时重新编译；上限写成字面量后缓存的语句才能复用。
+    fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {
+        let mut statement = DbBackend::Sqlite.build(query);
+        statement.sql.push_str(&format!(" LIMIT {limit}"));
+        statement
+    }
+
+    fn catalog(&self, tables: &str, indexes: &str) -> String {
+        format!("SELECT COUNT(*) FROM sqlite_schema WHERE (type = 'table' AND name IN ({tables})) OR (type = 'index' AND name IN ({indexes}))")
+    }
+
+    fn group(&self) -> Option<&Arc<GroupCommit>> {
+        Some(&self.group)
+    }
+
+    /// SQLite 没有行锁：领取并入 group commit 的 IMMEDIATE 写事务，在写锁内读候选并写租约。
+    /// 窗口键在同一写事务内刚按可领取条件读出，只按主键取回整行；再带上状态与时间条件，
+    /// 没有统计信息的规划器会改走状态索引，扫描整个积压后才按键过滤。
+    fn candidates<'a>(
+        &'a self,
+        store: &'a SqlTaskStore,
+        transaction: &'a DatabaseTransaction,
+        _eligible: Cond,
+        keys: &'a [WindowKey],
+        limit: usize,
+    ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>> {
+        Box::pin(async move {
+            let query = store
+                .select()
+                .and_where(Expr::col((TABLE, "id")).is_in(keys.iter().map(|key| key.id.clone())))
+                .order_by((TABLE, "due_unix_millis"), Order::Asc)
+                .order_by((TABLE, "id"), Order::Asc)
+                .to_owned();
+            decode_rows(
+                transaction
+                    .query_all_raw(store.limited(&query, limit as u64))
+                    .await,
+            )
+        })
+    }
+}
+
+/// 连接是本进程内的 SQLite worker 线程，取用前的 ping 检查不到任何外部状态，只多一次线程往返。
+pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions) {
+    options.test_before_acquire(false);
+    #[cfg(feature = "storage-sqlite")]
+    options.map_sqlx_sqlite_opts(|options| {
+        options
+            .journal_mode(sea_orm::sqlx::sqlite::SqliteJournalMode::Wal)
+            .synchronous(sea_orm::sqlx::sqlite::SqliteSynchronous::Full)
+    });
+}
+
+pub(in crate::storage::sql) fn busy(error: &DbErr) -> bool {
+    match error {
+        DbErr::Conn(RuntimeErr::SqlxError(error)) => error
+            .as_database_error()
+            .and_then(|error| error.code())
+            .and_then(|code| code.parse::<u32>().ok())
+            .is_some_and(|code| matches!(code & 0xff, 5 | 6)),
+        _ => false,
+    }
+}

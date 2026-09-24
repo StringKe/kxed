@@ -1,6 +1,7 @@
 use super::support::{admission, claim, DatabaseFixture};
+use futures_util::future::join_all;
 use kxed_task::storage::{TaskStore, TaskStoreError};
-use kxed_task::TaskStatus;
+use kxed_task::{TaskId, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
 use std::time::Duration;
@@ -82,6 +83,60 @@ async fn concurrent_completion_and_cancellation_commit_one_result() {
         assert_eq!(result.result.unwrap(), "cancelled");
     }
     assert_eq!(cancelled.unwrap(), Some(result.status));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_writes_on_one_store_each_receive_their_own_outcome() {
+    let fixture = DatabaseFixture::new().await;
+    let store = &fixture.store;
+    let mut keyed = admission();
+    keyed.idempotency = Some([9; 32]);
+    store.admit(keyed.clone()).await.unwrap();
+    let mut retry = keyed.clone();
+    retry.id = TaskId::from_bytes([3; 16]);
+    let mut conflicting = retry.clone();
+    conflicting.id = TaskId::from_bytes([4; 16]);
+    conflicting.fingerprint = [1; 32];
+    let fresh: Vec<_> = (0..40).map(|_| admission()).collect();
+    let (retried, conflicted, duplicated, admitted) = tokio::join!(
+        store.admit(retry),
+        store.admit(conflicting),
+        store.admit(fresh[0].clone()),
+        join_all(fresh.iter().cloned().map(|task| store.admit(task)))
+    );
+    assert_eq!(retried, Ok(keyed.id));
+    assert_eq!(conflicted, Err(TaskStoreError::IdempotencyConflict));
+    assert_eq!(duplicated, Ok(fresh[0].id));
+    let expected: Vec<_> = fresh.iter().map(|task| Ok(task.id)).collect();
+    assert_eq!(admitted, expected);
+
+    let leases: Vec<_> = store
+        .claim(claim(1))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|record| record.lease.unwrap())
+        .collect();
+    assert_eq!(leases.len(), fresh.len() + 1);
+    let mut stale = leases[0];
+    stale.generation += 1;
+    let ttl = Duration::from_secs(60);
+    let (stale, finished) = tokio::join!(
+        store.finish(stale, TaskStatus::Failed, "stale".into(), ttl),
+        join_all(leases.iter().map(|lease| store.finish(
+            *lease,
+            TaskStatus::Succeeded,
+            lease.id.to_string().into(),
+            ttl
+        )))
+    );
+    assert_eq!(stale, Ok(false));
+    assert!(finished.iter().all(|finished| *finished == Ok(true)));
+    for lease in &leases {
+        let stored = store.get(lease.id).await.unwrap().unwrap();
+        assert_eq!(stored.status, TaskStatus::Succeeded);
+        assert_eq!(stored.result.unwrap(), lease.id.to_string());
+    }
 }
 
 #[tokio::test]

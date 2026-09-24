@@ -76,19 +76,7 @@ impl MapTask for ComputeFanout {
         self,
         context: MapContext<Self::Child>,
     ) -> TaskFuture<'static, std::result::Result<(), String>> {
-        Box::pin(async move {
-            for child in partitions(&self.text).map_err(|error| error.to_string())? {
-                context
-                    .emit(
-                        ChildKey::new(child.sequence.to_string())
-                            .map_err(|error| error.to_string())?,
-                        child,
-                    )
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            context.seal().await.map_err(|error| error.to_string())
-        })
+        Box::pin(async move { emit_partitions(&context, &self.text).await })
     }
 }
 
@@ -113,19 +101,7 @@ impl MapReduceTask for ComputeJob {
         context: MapContext<Self::Child>,
     ) -> TaskFuture<'a, std::result::Result<(), String>> {
         let text = self.text.clone();
-        Box::pin(async move {
-            for child in partitions(&text).map_err(|error| error.to_string())? {
-                context
-                    .emit(
-                        ChildKey::new(child.sequence.to_string())
-                            .map_err(|error| error.to_string())?,
-                        child,
-                    )
-                    .await
-                    .map_err(|error| error.to_string())?;
-            }
-            context.seal().await.map_err(|error| error.to_string())
-        })
+        Box::pin(async move { emit_partitions(&context, &text).await })
     }
 
     fn reduce<'a>(
@@ -203,6 +179,22 @@ pub(super) async fn compute_report(
 fn task_service(ctx: &AppCtx) -> std::result::Result<std::sync::Arc<TaskService>, AppErr> {
     ctx.state::<TaskService>()
         .ok_or_else(|| AppErr::message("TaskService unavailable"))
+}
+
+async fn emit_partitions(
+    context: &MapContext<ComputeChild>,
+    text: &str,
+) -> std::result::Result<(), String> {
+    let mut children = Vec::with_capacity(MIN_PARTITIONS);
+    for child in partitions(text).map_err(|error| error.to_string())? {
+        let key = ChildKey::new(child.sequence.to_string()).map_err(|error| error.to_string())?;
+        children.push((key, child));
+    }
+    context
+        .emit_all(children)
+        .await
+        .map_err(|error| error.to_string())?;
+    context.seal().await.map_err(|error| error.to_string())
 }
 
 fn partitions(text: &str) -> std::result::Result<Vec<ComputeChild>, AppErr> {

@@ -1,8 +1,9 @@
 use crate::storage::MAX_STORE_CLAIM_BATCH;
-use crate::{TaskControlAdapter, TaskId, TaskSubmitError};
+use crate::{TaskControlAdapter, TaskId, TaskMode, TaskSubmitError};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
+use std::time::SystemTime;
 use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
 
@@ -10,9 +11,17 @@ mod readers;
 
 const MAX_NOTIFICATION_BYTES: usize = 2048;
 
+/// 领取 lane：0 领取 Normal 声明（含图的子任务），1 领取图 root 声明。
+pub(crate) const fn lane(mode: TaskMode) -> usize {
+    match mode {
+        TaskMode::Normal => 0,
+        TaskMode::Map | TaskMode::MapReduce => 1,
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum Signal {
-    Admitted,
+    Admitted(usize),
     Settled(TaskId),
 }
 
@@ -20,10 +29,13 @@ pub(super) enum Signal {
 struct Notification {
     admitted: bool,
     settled: Vec<TaskId>,
+    /// 尾部追加的 lane 位图；旧进程的帧没有这一段，按 0 解码，唤醒全部 lane。
+    lanes: u8,
 }
 
 pub(crate) struct Signals {
-    pub admitted: Notify,
+    /// 按 lane 分开唤醒：空 lane 的领取要扫过另一 lane 的整个积压，不能被别的 lane 的接纳唤醒。
+    pub admitted: [Notify; 2],
     readers: Arc<readers::Readers>,
     outbound: mpsc::Sender<Signal>,
 }
@@ -33,7 +45,7 @@ impl Signals {
         let (outbound, receiver) = mpsc::channel(MAX_STORE_CLAIM_BATCH);
         (
             Self {
-                admitted: Notify::new(),
+                admitted: [Notify::new(), Notify::new()],
                 readers: Arc::default(),
                 outbound,
             },
@@ -41,10 +53,18 @@ impl Signals {
         )
     }
 
-    pub fn admitted(&self) {
-        self.admitted.notify_one();
+    pub fn admitted(&self, mode: TaskMode) {
+        let lane = lane(mode);
+        self.admitted[lane].notify_one();
         // 有界提示可以丢弃；接纳事务和轮询才决定任务是否存在。
-        let _ = self.outbound.try_send(Signal::Admitted);
+        let _ = self.outbound.try_send(Signal::Admitted(lane));
+    }
+
+    /// 未到期的任务此刻领取不到，唤醒只会多一次空领取；到期后由存储轮询领取。
+    pub fn admitted_due(&self, mode: TaskMode, due_unix_millis: i64) {
+        if super::envelope::unix_millis(SystemTime::now()).is_ok_and(|now| due_unix_millis <= now) {
+            self.admitted(mode);
+        }
     }
 
     pub fn settled(&self, id: TaskId) {
@@ -61,12 +81,16 @@ impl Signals {
             return Err(TaskSubmitError::Serialization);
         }
         let notification: Notification =
-            crate::codec::decode_bounded(wire).map_err(|_| TaskSubmitError::Serialization)?;
+            crate::codec::decode_optional_tail(wire).map_err(|_| TaskSubmitError::Serialization)?;
         if notification.settled.len() > MAX_STORE_CLAIM_BATCH {
             return Err(TaskSubmitError::Serialization);
         }
         if notification.admitted {
-            self.admitted.notify_one();
+            for (lane, admitted) in self.admitted.iter().enumerate() {
+                if notification.lanes == 0 || notification.lanes & (1 << lane) != 0 {
+                    admitted.notify_one();
+                }
+            }
         }
         for id in notification.settled {
             // 入站提示不能再次转发，否则集群会反复传播同一批变更。
@@ -93,7 +117,10 @@ pub(super) async fn forward(
         let mut notification = Notification::default();
         for signal in pending.drain(..) {
             match signal {
-                Signal::Admitted => notification.admitted = true,
+                Signal::Admitted(lane) => {
+                    notification.admitted = true;
+                    notification.lanes |= 1 << lane;
+                }
                 Signal::Settled(id) => notification.settled.push(id),
             }
         }

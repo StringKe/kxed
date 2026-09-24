@@ -3,6 +3,7 @@
 mod activation;
 mod admission;
 mod checkpoint;
+mod claim_locking;
 mod connection;
 mod cron_service;
 mod cron_store;

@@ -1,8 +1,10 @@
 use super::{ChildId, ChildWork, GraphRoot};
 use crate::codec::encode_bounded;
-use crate::context::ChildEmitter;
+use crate::context::{duplicate_key, ChildEmitter};
 use crate::registry::ErasedRunner;
+use crate::runtime::RuntimeShared;
 use crate::{ChildKey, MapEmitError, NormalTask, TaskFuture, TaskSubmitError};
+use bytes::Bytes;
 use std::marker::PhantomData;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
@@ -29,6 +31,13 @@ impl<C: NormalTask> ChildEmitter<C> for GraphEmitter<C> {
         Box::pin(async move { self.root.admit(key, child, self.runner.clone()).await })
     }
 
+    fn emit_all<'a>(
+        &'a self,
+        children: Vec<(ChildKey, C)>,
+    ) -> TaskFuture<'a, Result<(), MapEmitError>> {
+        Box::pin(async move { self.root.admit_all(children, self.runner.clone()).await })
+    }
+
     fn seal(&self) -> TaskFuture<'_, Result<(), MapEmitError>> {
         Box::pin(async move { self.root.seal() })
     }
@@ -44,26 +53,41 @@ impl GraphRoot {
         self.check_open(false)?;
         self.check_key(&key)?;
         let shared = self.shared.upgrade().ok_or(MapEmitError::Closed)?;
-        let payload_limit =
-            C::MAX_ENCODED_INPUT_BYTES.min(shared.settings.graph_child_payload_bytes);
-        let payload =
-            std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(&child, payload_limit)))
-                .map_err(|_| MapEmitError::Serialization)?
-                .map_err(|error| match error {
-                    postcard::Error::SerializeBufferFull => MapEmitError::Capacity,
-                    _ => MapEmitError::Serialization,
-                })?;
-        let graph_bytes = payload
-            .len()
-            .checked_add(C::MAX_ENCODED_RESULT_BYTES)
-            .ok_or(MapEmitError::Capacity)?;
-        if !shared.graph_child_payload_pool.accepts(payload.len())
-            || !shared
-                .graph_child_result_pool
-                .accepts(C::MAX_ENCODED_RESULT_BYTES)
-        {
-            return Err(MapEmitError::Capacity);
+        let payload = encode_child(&shared, &child)?;
+        self.admit_payload::<C>(&shared, key, payload, runner).await
+    }
+
+    /// 进程内图没有存储往返，整批校验后逐个接纳，每个 child 仍按单个 `emit` 背压。
+    async fn admit_all<C: NormalTask>(
+        &self,
+        children: Vec<(ChildKey, C)>,
+        runner: Arc<dyn ErasedRunner>,
+    ) -> Result<(), MapEmitError> {
+        if children.is_empty() {
+            return Ok(());
         }
+        self.check_open(false)?;
+        self.check_batch(&children)?;
+        let shared = self.shared.upgrade().ok_or(MapEmitError::Closed)?;
+        let mut payloads = Vec::with_capacity(children.len());
+        for (key, child) in children {
+            payloads.push((key, encode_child(&shared, &child)?));
+        }
+        for (key, payload) in payloads {
+            self.admit_payload::<C>(&shared, key, payload, runner.clone())
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn admit_payload<C: NormalTask>(
+        &self,
+        shared: &RuntimeShared,
+        key: ChildKey,
+        payload: Bytes,
+        runner: Arc<dyn ErasedRunner>,
+    ) -> Result<(), MapEmitError> {
+        let graph_bytes = payload.len() + C::MAX_ENCODED_RESULT_BYTES;
         let acquire = async {
             let payload_lease = shared
                 .graph_child_payload_pool
@@ -194,6 +218,43 @@ impl GraphRoot {
         }
         Ok(())
     }
+
+    fn check_batch<C>(&self, children: &[(ChildKey, C)]) -> Result<(), MapEmitError> {
+        let state = self.lock();
+        if let Some(key) = duplicate_key(&state.keys, children.iter().map(|(key, _)| key)) {
+            return Err(MapEmitError::DuplicateKey(key));
+        }
+        let accepted = u32::try_from(children.len())
+            .ok()
+            .and_then(|count| state.report.accepted.checked_add(count));
+        if accepted.is_none_or(|accepted| accepted > self.per_root_children) {
+            return Err(MapEmitError::Capacity);
+        }
+        Ok(())
+    }
+}
+
+fn encode_child<C: NormalTask>(shared: &RuntimeShared, child: &C) -> Result<Bytes, MapEmitError> {
+    let payload_limit = C::MAX_ENCODED_INPUT_BYTES.min(shared.settings.graph_child_payload_bytes);
+    let payload =
+        std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(child, payload_limit)))
+            .map_err(|_| MapEmitError::Serialization)?
+            .map_err(|error| match error {
+                postcard::Error::SerializeBufferFull => MapEmitError::Capacity,
+                _ => MapEmitError::Serialization,
+            })?;
+    if payload
+        .len()
+        .checked_add(C::MAX_ENCODED_RESULT_BYTES)
+        .is_none()
+        || !shared.graph_child_payload_pool.accepts(payload.len())
+        || !shared
+            .graph_child_result_pool
+            .accepts(C::MAX_ENCODED_RESULT_BYTES)
+    {
+        return Err(MapEmitError::Capacity);
+    }
+    Ok(payload)
 }
 
 fn map_capacity(error: TaskSubmitError) -> MapEmitError {

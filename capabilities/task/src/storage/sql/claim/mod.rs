@@ -1,0 +1,198 @@
+use super::graph::candidates::Placements;
+use super::{SqlTaskStore, StoredTask, TaskClaim, TaskStoreError};
+use crate::storage::lease_millis;
+use sea_orm::sea_query::{Cond, Expr, ExprTrait};
+use sea_orm::DatabaseTransaction;
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+mod candidate;
+mod lease;
+mod window;
+
+pub(in crate::storage::sql) use candidate::{decode_all, decode_rows};
+pub(in crate::storage::sql) use window::{window_keys, WindowKey, WINDOW};
+
+/// root 锁只在 emit、seal 与结算的短事务里持有；被它跳过的图在本次调用内短退避重领，
+/// 否则触发领取的提示已被这次空领取消费，图要等到下一次存储轮询。
+const CONTENDED_RETRIES: u32 = 3;
+const CONTENDED_BACKOFF: Duration = Duration::from_millis(2);
+
+pub(in crate::storage::sql) struct PreparedClaim {
+    declarations: Cond,
+    limit: usize,
+    owner: [u8; 16],
+    duration: i64,
+}
+
+pub(in crate::storage::sql) struct ClaimCandidate {
+    pub record: StoredTask,
+    pub incarnation: [u8; 16],
+    pub generation: i64,
+}
+
+impl SqlTaskStore {
+    pub(super) async fn claim_records(
+        &self,
+        request: TaskClaim,
+    ) -> Result<Vec<StoredTask>, TaskStoreError> {
+        request.validate()?;
+        let duration = lease_millis(request.lease_for)?;
+        let declarations =
+            request
+                .declarations
+                .into_iter()
+                .fold(Cond::any(), |condition, declaration| {
+                    condition.add(
+                        Cond::all()
+                            .add(Expr::col("kind").eq(i64::from(declaration.kind)))
+                            .add(Expr::col("identity").eq(declaration.identity))
+                            .add(Expr::col("version").eq(i64::from(declaration.version))),
+                    )
+                });
+        // 空轮询只付一次无锁读，不为空集开事务、设锁等待再提交。
+        if !self.has_candidate(&declarations).await? {
+            return Ok(Vec::new());
+        }
+        let claim = PreparedClaim {
+            declarations,
+            limit: request.limit,
+            owner: request.owner,
+            duration,
+        };
+        let mut claimed = match self.driver.group() {
+            Some(group) => self.grouped_claim(group, claim).await?,
+            None => self.claim_skipping_locked(claim).await?,
+        };
+        claimed.sort_by_key(|record| (record.admission.due_unix_millis, record.admission.id));
+        Ok(claimed)
+    }
+
+    /// 已持有 SQLite 写锁的 group commit 事务内领取，候选读取与租约写入之间没有其他写者。
+    pub(in crate::storage::sql) async fn claim_on(
+        &self,
+        transaction: &DatabaseTransaction,
+        claim: &PreparedClaim,
+    ) -> Result<Vec<StoredTask>, TaskStoreError> {
+        self.claim_pages(transaction, claim)
+            .await
+            .map(|(leased, _)| leased)
+    }
+
+    /// 按窗口逐页领取；窗口内的候选被图配额或其他领取者挡住时继续读下一页，直到领满或候选读完。
+    async fn claim_pages(
+        &self,
+        transaction: &DatabaseTransaction,
+        claim: &PreparedClaim,
+    ) -> Result<(Vec<StoredTask>, bool), TaskStoreError> {
+        let size = claim.limit * WINDOW;
+        let eligible = self.claimable().add(claim.declarations.clone());
+        let mut leased = Vec::new();
+        let mut contended = false;
+        let mut after: Option<WindowKey> = None;
+        loop {
+            let window = self
+                .candidate_window(transaction, &claim.declarations, after.as_ref(), size)
+                .await?;
+            let Some(last) = window.last().cloned() else {
+                break;
+            };
+            let (keys, placements) = self.admissible_window(transaction, &window).await?;
+            if !keys.is_empty() {
+                let remaining = claim.limit - leased.len();
+                let candidates = self
+                    .driver
+                    .candidates(self, transaction, eligible.clone(), &keys, remaining)
+                    .await?;
+                let (admitted, skipped) = self
+                    .admit_candidates(transaction, candidates, placements)
+                    .await?;
+                contended |= skipped;
+                leased.extend(
+                    self.lease_candidates(transaction, admitted, claim.owner, claim.duration)
+                        .await?,
+                );
+            }
+            if window.len() < size || leased.len() >= claim.limit {
+                break;
+            }
+            after = Some(last);
+        }
+        Ok((leased, contended))
+    }
+
+    async fn claim_skipping_locked(
+        &self,
+        mut claim: PreparedClaim,
+    ) -> Result<Vec<StoredTask>, TaskStoreError> {
+        let limit = claim.limit;
+        let mut claimed = Vec::new();
+        for attempt in 0..=CONTENDED_RETRIES {
+            if attempt > 0 {
+                tokio::time::sleep(CONTENDED_BACKOFF * (1 << (attempt - 1))).await;
+            }
+            claim.limit = limit - claimed.len();
+            let (batch, contended) = match self.claim_once(&claim).await {
+                Ok(outcome) => outcome,
+                // 已提交的租约必须交给调用方执行，不能因为后续重领失败而丢到过期。
+                Err(_) if !claimed.is_empty() => break,
+                Err(error) => return Err(error),
+            };
+            claimed.extend(batch);
+            if !contended || claimed.len() >= limit {
+                break;
+            }
+        }
+        Ok(claimed)
+    }
+
+    async fn claim_once(
+        &self,
+        claim: &PreparedClaim,
+    ) -> Result<(Vec<StoredTask>, bool), TaskStoreError> {
+        let transaction = self.begin_with(self.driver.claim_isolation()).await?;
+        let result = self.claim_pages(&transaction, claim).await;
+        match result {
+            Ok(claimed) => {
+                transaction
+                    .commit()
+                    .await
+                    .map_err(|_| TaskStoreError::Unavailable)?;
+                Ok(claimed)
+            }
+            Err(error) => {
+                let _ = transaction.rollback().await;
+                Err(error)
+            }
+        }
+    }
+
+    async fn admit_candidates(
+        &self,
+        transaction: &DatabaseTransaction,
+        candidates: Vec<ClaimCandidate>,
+        mut placements: Placements,
+    ) -> Result<(Vec<ClaimCandidate>, bool), TaskStoreError> {
+        let mut admitted = Vec::with_capacity(candidates.len());
+        let mut graphs = BTreeMap::new();
+        for candidate in candidates {
+            let task = (
+                candidate.record.admission.id.to_string(),
+                const_hex::encode(candidate.incarnation),
+            );
+            match placements.remove(&task) {
+                Some(placement) => graphs
+                    .entry((placement.root, placement.incarnation))
+                    .or_insert_with(Vec::new)
+                    .push((placement.ordinal, candidate)),
+                None => admitted.push(candidate),
+            }
+        }
+        if graphs.is_empty() {
+            return Ok((admitted, false));
+        }
+        let (children, contended) = self.admit_graph_children(transaction, graphs).await?;
+        admitted.extend(children);
+        Ok((admitted, contended))
+    }
+}

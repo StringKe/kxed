@@ -1,26 +1,21 @@
 use super::TaskStoreError;
-use sea_orm::{ConnectionTrait, DbBackend};
+use crate::storage::sql::driver::Driver;
+use sea_orm::ConnectionTrait;
 
 pub(in crate::storage::sql) async fn migrate(
     database: &impl ConnectionTrait,
+    driver: &dyn Driver,
 ) -> Result<(), TaskStoreError> {
-    let backend = database.get_database_backend();
-    let binary = match backend {
-        DbBackend::Postgres => "BYTEA",
-        DbBackend::MySql => "LONGBLOB",
-        DbBackend::Sqlite => "BLOB",
-        _ => return Err(TaskStoreError::UnsupportedBackend),
-    };
-    let indexes = if backend == DbBackend::MySql {
-        ", INDEX kxed_cron_due (namespace, state, next_due, id), INDEX kxed_cron_expiry (namespace, state, expires, id)"
-    } else {
-        ""
-    };
-    let options = if backend == DbBackend::MySql {
-        " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin"
-    } else {
-        ""
-    };
+    let dialect = driver.dialect();
+    let binary = dialect.binary;
+    let options = dialect.table_options;
+    let (indexes, statements) = driver.indexes(
+        "kxed_cron_schedules",
+        &[
+            ("kxed_cron_due", "namespace, state, next_due, id"),
+            ("kxed_cron_expiry", "namespace, state, expires, id"),
+        ],
+    );
     database
         .execute_unprepared(&format!(
             "CREATE TABLE IF NOT EXISTS kxed_cron_schedules (
@@ -58,10 +53,11 @@ pub(in crate::storage::sql) async fn migrate(
         ))
         .await
         .map_err(|_| TaskStoreError::Unavailable)?;
-    if backend != DbBackend::MySql {
-        for (name, column) in [("due", "next_due"), ("expiry", "expires")] {
-            database.execute_unprepared(&format!("CREATE INDEX IF NOT EXISTS kxed_cron_{name} ON kxed_cron_schedules (namespace, state, {column}, id)")).await.map_err(|_| TaskStoreError::Unavailable)?;
-        }
+    for statement in statements {
+        database
+            .execute_unprepared(&statement)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?;
     }
     Ok(())
 }

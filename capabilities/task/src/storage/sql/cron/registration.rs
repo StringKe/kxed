@@ -2,7 +2,7 @@ use super::{
     record, CronAdmission, SqlTaskStore, StoredCronSchedule, TaskStoreError, FORMAT, SCHEDULES,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, LockType, OnConflict, Query};
-use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend};
+use sea_orm::{ConnectionTrait, DatabaseTransaction};
 
 impl SqlTaskStore {
     pub(super) async fn register_cron_record(
@@ -64,7 +64,7 @@ impl SqlTaskStore {
             .select_cron()
             .and_where(Expr::col("id").eq(schedule.id.to_string()))
             .to_owned();
-        if transaction.get_database_backend() != DbBackend::Sqlite {
+        if self.driver.row_locks() {
             select.lock(LockType::Update);
         }
         let row = transaction

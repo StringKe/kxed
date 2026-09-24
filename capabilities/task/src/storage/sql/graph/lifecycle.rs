@@ -16,7 +16,7 @@ impl SqlTaskStore {
         };
         let result = async {
             let graph = self
-                .read_graph_record(&transaction, root.id, root.incarnation)
+                .read_graph_record(&*transaction, root.id, root.incarnation)
                 .await?
                 .ok_or(TaskStoreError::CorruptRecord)?;
             if graph.emitted != emitted {
@@ -48,7 +48,7 @@ impl SqlTaskStore {
         };
         let result = async {
             let graph = self
-                .read_graph_record(&transaction, root.id, root.incarnation)
+                .read_graph_record(&*transaction, root.id, root.incarnation)
                 .await?
                 .ok_or(TaskStoreError::CorruptRecord)?;
             if !graph.sealed || graph.emitted != checkpoint.emitted {
@@ -93,14 +93,14 @@ impl SqlTaskStore {
         };
         let result = async {
             let graph = self
-                .read_graph_record(&transaction, root.id, root.incarnation)
+                .read_graph_record(&*transaction, root.id, root.incarnation)
                 .await?
                 .ok_or(TaskStoreError::CorruptRecord)?;
             if graph.definition.mode != TaskMode::MapReduce || graph.phase == GraphPhase::Mapping {
                 return Err(TaskStoreError::InvalidRecord);
             }
             let stats = self
-                .graph_child_stats(&transaction, root.id, root.incarnation, graph.emitted)
+                .graph_child_stats(&*transaction, root.id, root.incarnation, graph.emitted)
                 .await?;
             if stats.terminal != graph.emitted {
                 return Ok(false);

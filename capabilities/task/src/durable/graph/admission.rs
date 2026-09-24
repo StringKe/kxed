@@ -1,9 +1,13 @@
-use super::GraphExecution;
+use super::{Emission, GraphExecution};
 use crate::codec::encode_bounded;
-use crate::context::ChildEmitter;
+use crate::context::{duplicate_key, ChildEmitter};
 use crate::durable::envelope::Envelope;
-use crate::storage::{GraphAppendOutcome, GraphChildAdmission, TaskAdmission};
+use crate::storage::{
+    GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphDefinition, TaskAdmission,
+    GRAPH_APPEND_BATCH, GRAPH_APPEND_BATCH_BYTES,
+};
 use crate::{ChildKey, MapEmitError, NormalTask, TaskFuture, TaskId, TaskMode, TaskOptions};
+use bytes::Bytes;
 use std::marker::PhantomData;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
@@ -13,7 +17,14 @@ impl GraphExecution {
         Arc::new(Emitter::<C>(self, PhantomData))
     }
 
-    async fn emit<C: NormalTask>(&self, key: ChildKey, child: C) -> Result<(), MapEmitError> {
+    /// 整批校验先于任何存储写入；存储按块提交，已提交的块在 map 重放时得到相同记录。
+    async fn emit_all<C: NormalTask>(
+        &self,
+        children: Vec<(ChildKey, C)>,
+    ) -> Result<(), MapEmitError> {
+        if children.is_empty() {
+            return Ok(());
+        }
         let mut emission = self.emission.lock().await;
         if !self.lease.is_live() {
             return Err(MapEmitError::Closed);
@@ -21,17 +32,74 @@ impl GraphExecution {
         if emission.sealed {
             return Err(MapEmitError::Sealed);
         }
-        if emission.keys.contains(&key) {
+        if let Some(key) = duplicate_key(&emission.keys, children.iter().map(|(key, _)| key)) {
             return Err(MapEmitError::DuplicateKey(key));
         }
         let definition = self.definition().map_err(|_| MapEmitError::Closed)?;
-        if emission.emitted >= definition.max_children {
+        let total = u32::try_from(children.len())
+            .ok()
+            .and_then(|count| emission.emitted.checked_add(count));
+        if total.is_none_or(|total| total > definition.max_children) {
             return Err(MapEmitError::Capacity);
         }
+        let mut inputs = Vec::with_capacity(children.len());
+        for (key, child) in children {
+            inputs.push((key, self.child_input(&child)?));
+        }
+        let mut inputs = inputs.into_iter().peekable();
+        while inputs.peek().is_some() {
+            let mut entries = Vec::new();
+            let mut bytes = 0;
+            while let Some((key, input)) = inputs.next_if(|(key, input)| {
+                entries.is_empty()
+                    || (entries.len() < GRAPH_APPEND_BATCH
+                        && bytes + key.as_str().len() + input.len() <= GRAPH_APPEND_BATCH_BYTES)
+            }) {
+                bytes += key.as_str().len() + input.len();
+                let ordinal = emission.emitted + entries.len() as u32;
+                entries.push(self.child_entry(definition, ordinal, key, input));
+            }
+            self.append(&mut emission, entries).await?;
+        }
+        Ok(())
+    }
+
+    async fn append(
+        &self,
+        emission: &mut Emission,
+        children: Vec<GraphChildEntry>,
+    ) -> Result<(), MapEmitError> {
+        let batch = GraphChildBatch {
+            root: self.lease.token,
+            children,
+        };
+        let outcome = self
+            .request(|| self.lease.store.append_graph_children(batch.clone()))
+            .await
+            .map_err(|_| MapEmitError::Closed)?;
+        match outcome {
+            GraphAppendOutcome::Inserted | GraphAppendOutcome::Existing => {
+                emission.emitted += batch.children.len() as u32;
+                emission
+                    .keys
+                    .extend(batch.children.into_iter().map(|child| child.key));
+                self.signals.admitted(crate::TaskMode::Normal);
+                Ok(())
+            }
+            GraphAppendOutcome::Fenced => {
+                self.lease.revoke();
+                Err(MapEmitError::Closed)
+            }
+            GraphAppendOutcome::Capacity => Err(MapEmitError::Capacity),
+            GraphAppendOutcome::Sealed => Err(MapEmitError::Sealed),
+        }
+    }
+
+    fn child_input<C: NormalTask>(&self, child: &C) -> Result<Bytes, MapEmitError> {
         let limit = C::MAX_ENCODED_INPUT_BYTES
             .min(self.shared.settings.graph_child_payload_bytes)
             .min(self.shared.settings.ready_bytes);
-        let payload = std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(&child, limit)))
+        let payload = std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(child, limit)))
             .map_err(|_| MapEmitError::Serialization)?
             .map_err(|error| match error {
                 postcard::Error::SerializeBufferFull => MapEmitError::Capacity,
@@ -46,7 +114,7 @@ impl GraphExecution {
         if let Some(affinity) = &self.envelope.affinity {
             options = options.with_affinity(affinity.clone());
         }
-        let input = Envelope::new(
+        Envelope::new(
             TaskMode::Normal,
             payload,
             self.envelope.origin.clone(),
@@ -54,9 +122,18 @@ impl GraphExecution {
             &options,
         )
         .encode()
-        .map_err(|_| MapEmitError::Capacity)?;
+        .map_err(|_| MapEmitError::Capacity)
+    }
+
+    fn child_entry(
+        &self,
+        definition: &GraphDefinition,
+        ordinal: u32,
+        key: ChildKey,
+        input: Bytes,
+    ) -> GraphChildEntry {
         let task = TaskAdmission {
-            id: self.child_id(emission.emitted),
+            id: self.child_id(ordinal),
             task_type: definition.child_type.clone(),
             fingerprint: blake3::derive_key("kxed.task.graph.child-admission.v1", &input),
             input,
@@ -64,30 +141,7 @@ impl GraphExecution {
             scheduled: false,
             idempotency: None,
         };
-        let request = GraphChildAdmission {
-            root: self.lease.token,
-            ordinal: emission.emitted,
-            key: key.clone(),
-            task,
-        };
-        let outcome = self
-            .request(|| self.lease.store.append_graph_child(request.clone()))
-            .await
-            .map_err(|_| MapEmitError::Closed)?;
-        match outcome {
-            GraphAppendOutcome::Inserted | GraphAppendOutcome::Existing => {
-                emission.emitted += 1;
-                emission.keys.insert(key);
-                self.signals.admitted();
-                Ok(())
-            }
-            GraphAppendOutcome::Fenced => {
-                self.lease.revoke();
-                Err(MapEmitError::Closed)
-            }
-            GraphAppendOutcome::Capacity => Err(MapEmitError::Capacity),
-            GraphAppendOutcome::Sealed => Err(MapEmitError::Sealed),
-        }
+        GraphChildEntry { ordinal, key, task }
     }
 
     async fn seal(&self) -> Result<(), MapEmitError> {
@@ -127,7 +181,14 @@ struct Emitter<C>(Arc<GraphExecution>, PhantomData<C>);
 
 impl<C: NormalTask> ChildEmitter<C> for Emitter<C> {
     fn emit<'a>(&'a self, key: ChildKey, child: C) -> TaskFuture<'a, Result<(), MapEmitError>> {
-        Box::pin(self.0.emit(key, child))
+        Box::pin(self.0.emit_all(vec![(key, child)]))
+    }
+
+    fn emit_all<'a>(
+        &'a self,
+        children: Vec<(ChildKey, C)>,
+    ) -> TaskFuture<'a, Result<(), MapEmitError>> {
+        Box::pin(self.0.emit_all(children))
     }
 
     fn seal(&self) -> TaskFuture<'_, Result<(), MapEmitError>> {

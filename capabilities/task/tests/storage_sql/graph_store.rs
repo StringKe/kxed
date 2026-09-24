@@ -6,7 +6,9 @@ use kxed_task::storage::{
 use kxed_task::{ChildKey, TaskMode};
 
 mod admission;
+mod batch;
 mod claim_candidates;
+mod claim_locking;
 mod concurrency;
 mod integrity;
 mod lifecycle;

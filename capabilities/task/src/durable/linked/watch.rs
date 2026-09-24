@@ -15,6 +15,7 @@ pub(super) async fn admit(
 ) -> Result<(), TaskStoreError> {
     let Request {
         admission,
+        mode,
         cancellation,
         deadline,
         reservation,
@@ -22,6 +23,7 @@ pub(super) async fn admit(
         reply,
     } = request;
     let id = admission.id;
+    let due = admission.due_unix_millis;
     let task_type = admission.task_type.clone();
     let outcome = if cancellation.is_cancelled() {
         Err(TaskSubmitError::CancelledBeforeAdmission)
@@ -44,7 +46,7 @@ pub(super) async fn admit(
         Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(unknown))) if unknown == id
     );
     if outcome.is_ok() {
-        signals.admitted();
+        signals.admitted_due(mode, due);
     }
     let _ = reply.send(outcome);
     if fresh || uncertain {

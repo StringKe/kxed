@@ -328,14 +328,12 @@ async fn dispatch(
                                 return Err(error);
                             }
                         }
-                        next_claim = [Instant::now(); 2];
                     },
                     None => {},
                 }
             },
-            () = signals.admitted.notified() => {
-                next_claim = [Instant::now(); 2];
-            },
+            () = signals.admitted[0].notified() => next_claim[0] = Instant::now(),
+            () = signals.admitted[1].notified() => next_claim[1] = Instant::now(),
             () = tokio::time::sleep(shared.settings.storage_poll_interval) => {},
         }
     }
