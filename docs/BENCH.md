@@ -104,6 +104,10 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 B0 测量本机唤醒任务并取回应答的往返能力，用来辅助判断 B2 的变化是否来自宿主调度。F1d 包含 SQL 持久接纳和结果提交，不能用 B0 的固定比例解释其吞吐。
 
+`cargo run --locked --release -p kxed-bench --bin kxed-gates -- --channel-control` 在同一个 current-thread runtime 上比较裸 TCP echo 与 Fabric TCP pair ask。两端启用 TCP_NODELAY，载荷为 64 B、1 KiB、16 KiB，最多 1、32、256 个在途请求，每组重复 3 次并交替顺序。两种路径都校验完整响应及序号。裸 TCP 逐条写入，echo 使用 Tokio copy；Fabric 保留 framing、流控、handler 和队列，因此这是实现开销与批量策略对照，不是语义等价的 RPC 库排名。
+
+默认每轮发送 500ms，吞吐计时还包含连接建立、最后一批应答和关闭；延迟从各请求提交时开始。`CHANNEL_SAMPLE` 区分完成次数与 `Busy`，只从成功往返计算吞吐和分位数。CPU 覆盖同进程的客户端及两端服务，RSS 是整个 sweep 的进程高水位，不能解释为该样本独占内存。`--channel-control fabric 16384 256` 可选择单组，`KXED_CHANNEL_DURATION_MS=5000` 可延长发送阶段供采样；采样运行不能混入无采样的性能中位数。
+
 只有 binary 输出 `GATES PASS` 且退出码为 0 才算通过。单条指标满足但容量 sweep 失败时，整个 binary 仍是 `FAIL`。
 
 ### 3.2 Framework 门禁
@@ -136,6 +140,8 @@ tell 700ms -> 100ms -> ask 400ms -> 100ms -> CPU 700ms -> 100ms -> HTTP 700ms
 ```
 
 HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 串行请求 `/capacity`；每次 request 必须在 1s 内得到 `200` 和 `ok` body。
+
+`cargo run --locked --release -p kxed-bench --bin kxed-gates -- --http-control` 提供同条件的原生 Axum 对照。每档分别运行完整 App 和只含同一路由的 Axum，每进程使用同一个 current-thread runtime 承载服务端与客户端，分别开 1 或 16 条 keep-alive 连接。每条连接同一时刻只有一个请求，预热 100ms、测量 1s、重复 3 次并交替服务端顺序。输出实际请求数、QPS、每个 PID、CPU 秒和峰值 RSS。CPU/RSS 包含本机压测客户端；该对照用于判断框架附加开销和并发连接影响，不作为独立压测机驱动的服务端饱和 QPS。
 
 | 档位 | tell | CPU | HTTP | ask |
 |---|---|---|---|---|
@@ -195,16 +201,22 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 | 项目 | 固定负载和资源 | 通过条件 |
 |---|---|---|
 | D1 Normal | N=1/2/4/8/10；每轮 512 个 Task，每个执行 4,000,000 次整数计算；提交与结果等待最多 128 个在途 | 每个持久结果成功，sequence、总数和 checksum 正确，每个新增 App 都贡献结果 |
-| D2 MapReduce | 每轮 16 个 root，每个产生 32 个相同 CPU 子任务；每个 root 全局在途上限为 8 | 子结果按提交顺序完整读取，所有 root 的持久结果成功，总数、checksum 和执行进程与 D1 满足相同要求 |
+| D2 MapReduce | 每轮 16 个 root，每个产生 32 个相同 CPU 子任务；每个 root 全局在途上限为 8 | 子结果按提交顺序完整读取，512 个 child 的数量和 checksum 正确，16 个 root 的持久结果与成功计数完整；每个新增 App 至少完成 child 或成功协调 root，二者分别记录 |
 | D3 扩容收益 | 每个 N 预热后各测 3 轮；每个 App 使用 1 个 Tokio runtime thread、8 个 Task 执行槽和默认 100ms 存储轮询间隔 | 每个 N>1 的 Normal 与 MapReduce 中位完成吞吐分别高于 N=1 |
 | D4 资源与退出 | 每轮前后读取各 App 的 CPU、进程峰值 RSS 和 Task 指标 | 存储错误为 0，执行队列、running、root 和 child gauge 归零，全部 App 正常退出并回收 |
 | D5 数据清理 | 每个 N 生成独立 namespace；成功和失败都先退出全部进程 | SQL 在事务中清理五张 Task 表的 namespace 记录；Redis/Valkey 分批清理该 namespace 的键；均查询确认剩余为 0 |
 
-`TASK_CLUSTER` 保存全部 App PID 和提交实例。`TASK_SAMPLE` 保存每轮的完成吞吐、结果延迟、checksum、执行进程的贡献和全部 App 的资源样本。N=1 必须由唯一 App 完成全部任务；N>1 的每个新增 App 必须贡献结果，提交实例承担接纳和结果读取，某轮可以没有完成 handler。Normal 的 p50/p95 是单个任务从提交到持久结果的延迟；MapReduce 按 root 统计。`TASK_SCALE` 保存中位吞吐与 N=1 的比值。进程 CPU 样本包含框架和业务活动，RSS 是各 App 生命周期的高水位；控制进程和数据库资源另行记录。所有 App 共享宿主，N 增加同时增加 runtime 线程总数，D3 的比值用于这一固定配置与负载。
+`TASK_CLUSTER` 保存全部 App PID、提交实例和具备 scheduling 资格的实例。`TASK_SAMPLE` 保存每轮的完成吞吐、结果延迟、checksum、执行进程的贡献和全部 App 的资源样本。N=1 必须由唯一 App 完成全部任务；N>1 的每个新增 App 必须贡献结果，提交实例承担接纳和结果读取，某轮可以没有完成 handler。Normal 必须完成计算，MapReduce 可以完成 child 或成功协调 root；root 数不加入 child/s，新增 App 两者都为 0 则 FAIL。Normal 的 p50/p95 是单个任务从提交到持久结果的延迟；MapReduce 按 root 统计。`TASK_SCALE` 保存中位吞吐与 N=1 的比值。进程 CPU 样本包含框架和业务活动，RSS 是各 App 生命周期的高水位；控制进程和数据库资源另行记录。所有 App 共享宿主，N 增加同时增加 runtime 线程总数，D3 的比值用于这一固定配置与负载。
+
+集群汇合后先取一秒无业务负载样本，`TASK_IDLE` 报告所有 App 的 CPU 合计和峰值 RSS。这一阶段仍运行 membership、持久领取和 Cron 轮询，用于检查增加实例后的空闲成本，不能视为纯 TCP 空闲连接成本。
 
 资源读取使用 `getrusage(RUSAGE_SELF)`。macOS 的 RSS 单位为 byte，Linux 的 KiB 转换为 byte；单位通过 gh_grep 核对 [XNU 的 rusage 实现](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_resource.c)、[Mach 类型定义](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/task_info.h)和 [Linux getrusage 文档](https://github.com/mkerrisk/man-pages/blob/master/man2/getrusage.2)。
 
 Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`submit_to_handler` 从提交前到 handler 开始，包含接纳；`handler` 包含计算与协作调度的墙钟时间；`result_visibility` 从 handler 结束到提交端读回结果，包含持久结果提交和等待通知或轮询。后三段分解同宿主端到端等待，各阶段分位数不能直接相加。`KXED_TASK_BENCH_POLL_INTERVAL_MS` 仅供受控诊断，允许 1..=1000，默认 100；配置会写入 `TASK_CONFIG`，非默认间隔的结果不能混入默认基线。
+
+`process_started` 和 `process_succeeded` 记录每轮各进程 Normal、Map 和 MapReduce 的实际开始与成功完成次数，来自计时区间外读取的公开指标。child 结果 PID 证明计算完成，root 成功计数证明协调工作完成；只开始而未成功的 root 不能证明参与。两者的数量分别校验，root 成功不能补足缺失的 child。分担失败时另输出 `TASK_DISTRIBUTION_SAMPLE`，保留完成账本及各进程前后资源、执行计数，随后按原规则清理进程和 namespace。
+
+`./target/release/kxed-task-orchestrator --distribution-control` 固定 N=10，使用同一业务负载连续测量 20 轮 Normal 和 MapReduce。第 2 个 App 是唯一具备 scheduling 资格的实例，全部 App 保持 8 个执行槽，用于验证 root 协调位于非提交进程时的分担。子进程回报实际 scheduling 配置，控制进程逐个核对。它保留每轮结果、checksum、每个新增进程贡献和资源归零断言，首个失败处停止；通过输出 `TASK_DISTRIBUTION PASS`。该模式没有 N=1 对照，不替代 D3 扩容验收；`TASK_SCALE` 的 `baseline_nodes` 明确当前比值的基准实例数。
 
 ### 3.7 Event 分发、传播与监听者性能
 

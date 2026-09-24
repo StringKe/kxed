@@ -1,13 +1,8 @@
 use kxed::axum::routing::get;
 use kxed::{App, Running, RuntimeConfig};
 use std::net::SocketAddr;
-use std::time::{Duration, Instant};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::TcpStream;
 
-const REQUEST: &[u8] =
-    b"GET /capacity HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n";
-const MAX_HEADER_LINE_BYTES: usize = 8_192;
+pub(super) use kxed_bench::http::run;
 
 pub(super) async fn start() -> Result<Running, String> {
     let loopback = SocketAddr::from(([127, 0, 0, 1], 0));
@@ -23,89 +18,4 @@ pub(super) async fn start() -> Result<Running, String> {
         .start()
         .await
         .map_err(|error| error.to_string())
-}
-
-pub(super) async fn run(addr: SocketAddr, duration: Duration) -> Result<u64, String> {
-    let stream = TcpStream::connect(addr)
-        .await
-        .map_err(|error| format!("HTTP connect: {error}"))?;
-    let mut stream = BufReader::new(stream);
-    let mut line = String::with_capacity(256);
-    let started = Instant::now();
-    let mut count = 0u64;
-    while started.elapsed() < duration {
-        tokio::time::timeout(Duration::from_secs(1), round_trip(&mut stream, &mut line))
-            .await
-            .map_err(|_| "HTTP response exceeded 1s".to_owned())??;
-        count += 1;
-    }
-    Ok(count)
-}
-
-async fn round_trip(stream: &mut BufReader<TcpStream>, line: &mut String) -> Result<(), String> {
-    stream
-        .get_mut()
-        .write_all(REQUEST)
-        .await
-        .map_err(|error| format!("HTTP write: {error}"))?;
-    stream
-        .get_mut()
-        .flush()
-        .await
-        .map_err(|error| format!("HTTP flush: {error}"))?;
-
-    line.clear();
-    read_line(stream, line).await?;
-    if line.split_whitespace().nth(1) != Some("200") {
-        return Err(format!("unexpected HTTP status: {}", line.trim()));
-    }
-
-    let mut content_length = None;
-    loop {
-        line.clear();
-        read_line(stream, line).await?;
-        if line == "\r\n" {
-            break;
-        }
-        let Some((name, value)) = line.split_once(':') else {
-            return Err("malformed HTTP response header".into());
-        };
-        if name.eq_ignore_ascii_case("content-length") {
-            content_length = Some(
-                value
-                    .trim()
-                    .parse::<usize>()
-                    .map_err(|error| format!("invalid Content-Length: {error}"))?,
-            );
-        }
-    }
-
-    let length = content_length.ok_or_else(|| "HTTP response omitted Content-Length".to_owned())?;
-    if length != 2 {
-        return Err(format!("unexpected HTTP body length: {length}"));
-    }
-    let mut body = [0u8; 2];
-    stream
-        .read_exact(&mut body)
-        .await
-        .map_err(|error| format!("HTTP body: {error}"))?;
-    if body != *b"ok" {
-        return Err("unexpected HTTP response body".into());
-    }
-    Ok(())
-}
-
-async fn read_line(stream: &mut BufReader<TcpStream>, line: &mut String) -> Result<(), String> {
-    let mut limited = stream.take((MAX_HEADER_LINE_BYTES + 1) as u64);
-    let bytes = limited
-        .read_line(line)
-        .await
-        .map_err(|error| format!("HTTP read: {error}"))?;
-    if bytes == 0 {
-        return Err("HTTP server closed the keep-alive connection".into());
-    }
-    if bytes > MAX_HEADER_LINE_BYTES {
-        return Err("HTTP response header line exceeded 8 KiB".into());
-    }
-    Ok(())
 }

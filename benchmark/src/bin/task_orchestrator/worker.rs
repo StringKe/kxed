@@ -14,6 +14,7 @@ pub enum Reply {
         pid: u32,
         seed: String,
         storage_poll_interval_millis: u64,
+        scheduling_enabled: bool,
     },
     Cluster {
         live: usize,
@@ -27,6 +28,9 @@ pub enum Reply {
 pub async fn run() -> Result<(), String> {
     let url = required("KXED_TASK_BENCH_DATABASE_URL")?;
     let poll_interval_millis = poll_interval_millis()?;
+    let scheduling_enabled: bool = required("KXED_TASK_BENCH_SCHEDULING")?
+        .parse()
+        .map_err(|_| "invalid scheduling flag")?;
     let namespace = required("KXED_TASK_BENCH_NAMESPACE")?;
     let gossip = required("KXED_TASK_BENCH_GOSSIP")?;
     let nodes: usize = required("KXED_TASK_BENCH_N")?
@@ -49,6 +53,7 @@ pub async fn run() -> Result<(), String> {
         .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.udp.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("tasks.concurrency", 8))
+        .and_then(|loader| loader.with_override("tasks.scheduling.enabled", scheduling_enabled))
         .and_then(|loader| loader.with_override("tasks.map.per_root_in_flight", 8))
         .and_then(|loader| loader.with_override("tasks.storage.url", url))
         .and_then(|loader| loader.with_override("tasks.storage.namespace", namespace))
@@ -83,6 +88,7 @@ pub async fn run() -> Result<(), String> {
             seed,
             storage_poll_interval_millis: service.settings().storage_poll_interval.as_millis()
                 as u64,
+            scheduling_enabled: service.settings().scheduling_enabled,
         })?;
         serve(&service, &fabric).await
     }

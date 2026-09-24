@@ -1,13 +1,19 @@
 mod capacity;
+mod channel_control;
 mod framework;
 mod host;
+mod http_control;
 
 use kxed_bench::{b1_local_tell, b2_local_ask, b3_tcp_tell, b4_busy, b4b_ok};
 
 const B4_BUSY_LIMIT_US: f64 = 1_000.0;
 
 fn main() {
-    if capacity::worker_mode() {
+    if channel_control::requested() {
+        channel_control::main();
+    } else if http_control::requested() {
+        http_control::main();
+    } else if capacity::worker_mode() {
         capacity::worker_main();
     } else {
         gates_main();

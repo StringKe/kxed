@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub mod cpu;
+pub mod http;
 pub mod resources;
 
 const SAMPLE_TIME: Duration = Duration::from_millis(400);

@@ -6,7 +6,7 @@ use std::time::Instant;
 
 pub const PARTITIONS: u64 = 512;
 pub use kxed_bench::cpu::{expected_checksum, ROUNDS as CPU_ROUNDS};
-const ROOTS: u64 = 16;
+pub const ROOTS: u64 = 16;
 const CHILDREN: u64 = PARTITIONS / ROOTS;
 const IN_FLIGHT: usize = 128;
 

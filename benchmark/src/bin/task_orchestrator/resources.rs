@@ -1,7 +1,16 @@
+use kxed::serde::{Deserialize, Serialize};
 use kxed::TaskService;
-use kxed_bench::resources::capture;
-pub use kxed_bench::resources::Sample;
+use kxed_bench::resources::{capture, Sample as ProcessSample};
+use std::collections::BTreeMap;
 use std::time::Duration;
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(crate = "kxed::serde")]
+pub struct Sample {
+    pub process: ProcessSample,
+    pub started: BTreeMap<String, u64>,
+    pub succeeded: BTreeMap<String, u64>,
+}
 
 pub async fn settled(service: &TaskService) -> Result<Sample, String> {
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -21,7 +30,33 @@ pub async fn settled(service: &TaskService) -> Result<Sample, String> {
                 idle &= metric_sum(&metrics, name)? == 0;
             }
             if idle {
-                return capture();
+                let started = ["normal", "map", "map_reduce"]
+                    .into_iter()
+                    .map(|mode| {
+                        metric_sum(
+                            &metrics,
+                            &format!("kxed_task_started_total{{mode=\"{mode}\","),
+                        )
+                        .map(|count| (mode.to_owned(), count))
+                    })
+                    .collect::<Result<_, _>>()?;
+                let succeeded = ["normal", "map", "map_reduce"]
+                    .into_iter()
+                    .map(|mode| {
+                        metric_sum(
+                            &metrics,
+                            &format!(
+                                "kxed_task_terminal_total{{mode=\"{mode}\",status=\"succeeded\"}}"
+                            ),
+                        )
+                        .map(|count| (mode.to_owned(), count))
+                    })
+                    .collect::<Result<_, _>>()?;
+                return Ok(Sample {
+                    process: capture()?,
+                    started,
+                    succeeded,
+                });
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }

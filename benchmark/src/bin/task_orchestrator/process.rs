@@ -8,6 +8,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 pub struct Node {
     pub pid: u32,
+    scheduling_enabled: bool,
     child: Option<Child>,
     input: Option<ChildStdin>,
     output: Lines<BufReader<ChildStdout>>,
@@ -20,6 +21,7 @@ impl Node {
         nodes: usize,
         gossip: &str,
         seed: &str,
+        scheduling_enabled: bool,
     ) -> Result<Self, String> {
         let mut child = Command::new(std::env::current_exe().map_err(|error| error.to_string())?)
             .arg("--worker")
@@ -29,6 +31,7 @@ impl Node {
             .env("KXED_TASK_BENCH_N", nodes.to_string())
             .env("KXED_TASK_BENCH_GOSSIP", gossip)
             .env("KXED_TASK_BENCH_SEED", seed)
+            .env("KXED_TASK_BENCH_SCHEDULING", scheduling_enabled.to_string())
             .env(
                 "KXED_TASK_BENCH_POLL_INTERVAL_MS",
                 super::worker::poll_interval_millis()?.to_string(),
@@ -41,6 +44,7 @@ impl Node {
             .map_err(|error| error.to_string())?;
         Ok(Self {
             pid: child.id().ok_or("worker omitted its process id")?,
+            scheduling_enabled,
             input: Some(child.stdin.take().ok_or("worker omitted stdin pipe")?),
             output: BufReader::new(child.stdout.take().ok_or("worker omitted stdout pipe")?)
                 .lines(),
@@ -57,7 +61,9 @@ impl Node {
                 pid,
                 seed,
                 storage_poll_interval_millis,
+                scheduling_enabled,
             } if pid == self.pid
+                && scheduling_enabled == self.scheduling_enabled
                 && storage_poll_interval_millis == super::worker::poll_interval_millis()? =>
             {
                 Ok(seed)
@@ -75,7 +81,7 @@ impl Node {
 
     pub async fn sample(&mut self) -> Result<Sample, String> {
         match self.exchange("sample", Duration::from_secs(10)).await? {
-            Reply::Sample(sample) if sample.pid == self.pid => Ok(sample),
+            Reply::Sample(sample) if sample.process.pid == self.pid => Ok(sample),
             _ => Err("worker omitted its resource sample".into()),
         }
     }
