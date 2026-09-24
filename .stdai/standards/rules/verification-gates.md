@@ -5,7 +5,7 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 priority: high
 ---
 
-任何代码或可执行配置改动前至少运行 `cargo test --locked -p xtask` 和 `cargo xtask code-shape`。
+代码或可执行配置改动后、完成声明前至少运行 `cargo test --locked -p xtask` 和 `cargo xtask code-shape`。
 
 ## 执行门禁
 

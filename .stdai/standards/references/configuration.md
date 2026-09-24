@@ -5,7 +5,7 @@ description: ConfigLoader 优先级链、环境变量映射、关键默认值与
 applyTo:
   - "crates/core/**"
   - "deploy/**"
-  - "config/**"
+  - "**/config/**"
 ---
 
 # 配置阅读入口

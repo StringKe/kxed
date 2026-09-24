@@ -4,7 +4,7 @@ name: bench-gate
 description: 运行 release 性能与 N>=10 多进程门禁，按 docs/BENCH.md 判定并保存独立验收记录
 ---
 
-性能或 Fabric hot path 变化必须运行。读取终端结果并提炼指标，不创建或提交原始日志、逐条输出副本或日志摘要文件。
+读取终端结果并提炼指标，不创建或提交原始日志、逐条输出副本或日志摘要文件。
 
 ```bash
 cargo build --locked --release -p kxed-bench --bins
