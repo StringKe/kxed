@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-09-24 AWS](2026-09-24-aws.md) | `f74e0e262686ad523ac2fc92542c359c87309098`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的单实例基线、容量与 HTTP 扩容、通道与网络对照、Fabric 与 Resident 故障恢复、Event、dispatch、四种共享数据源的 Task 与 MapReduce |
 | [2026-09-24 dispatch](2026-09-24-dispatch.md) | `2c4363f1` 与 `6187633` | 单进程与双进程四线程计算、dispatch 分担、有界 Ask 执行、轻量调用退化、取消与回收 |
 | [2026-09-24](2026-09-24.md) | `9ada92de0006b753418628f107fe5ee01f62917a`，另列工作树与 binary 摘要 | 核心通道对照、Fabric 合批、Task 存储提示与 SQL 查询、四种共享数据源、Event 传播与纯计算、Resident 故障恢复 |
 | [2026-09-23](2026-09-23.md) | `a9ae5cdd4916981b3d744e535d5853948727c009`，另列工作树与 binary 摘要 | 持久 Task、Cron、MapReduce，三种 SQL 后端，框架与部署门禁，release 与多进程性能 |

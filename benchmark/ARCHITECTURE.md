@@ -2,7 +2,7 @@
 
 kxed 的性能评估覆盖调度、连接、数据移动和持久状态。比较其他项目时，先确认它们减少了什么工作，以及相应的顺序、容量和恢复约束。外部项目的吞吐数字不能直接替代 kxed 的验收。
 
-本文依据官方文档和源码。文档通过 Context7、Exa 查询，代码通过 gh_grep 定位，并用 GitHub API 核对 revision。源码链接固定到具体 commit；设计文章中的版本与当前实现分开说明。资料核对日期为 2026-09-24，kxed 对照基线是 `8821bfbafddaaae95b12b56a40f539c0993d63c0`。Fabric 的源码诊断、重构建议和验证条件见 [Fabric 重构评估](FABRIC-REVIEW.md)。
+本文依据官方文档和源码。文档通过 Context7、Exa 查询，代码通过 gh_grep 定位，并用 GitHub API 核对 revision。源码链接固定到具体 commit；设计文章中的版本与当前实现分开说明。资料核对日期为 2026-09-24，kxed 对照基线是 [AWS 验收记录](../docs/verification/2026-09-24-aws.md) 中的代码身份。Fabric 的源码诊断、重构建议和验证条件见 [Fabric 重构评估](FABRIC-REVIEW.md)。
 
 比较范围包括电信运行时、Web 实时通信、actor、网络框架、消息系统、流计算、持久任务和内存数据源。项目的编程模型、投递语义、部署要求和许可分别判断；公开设计资料不等于可以直接作为 kxed 依赖。
 
@@ -116,7 +116,7 @@ PowerJob 的 `MapProcessor.map` 接收一批 child，通过一次请求交给 Ta
 
 HeavyTaskTracker 分批查询待派发任务，并根据可用 worker 和线程并发限制派发量。但该路径仍逐项更新派发状态，CommonTaskTracker 使用定时派发；不能把 PowerJob 当作所有阶段都已批量化的低延迟范本。工作节点使用本地 H2，与 kxed 的共享存储租约接管也不等价。[派发实现](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/core/tracker/task/heavy/HeavyTaskTracker.java)、[调度周期](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/core/tracker/task/heavy/CommonTaskTracker.java)、[H2 存储](https://github.com/PowerJob/PowerJob/blob/332179de26b44f0a949f7594ce9f57ee26fb6b27/powerjob-worker/src/main/java/tech/powerjob/worker/persistence/db/ConnectionFactory.java)。
 
-kxed 的每次 `emit().await` 等待持久接纳。调用者逐个等待时，仅在连接层打开 pipeline 无法消除调用依赖。显式批量接纳可以减少这部分往返，但需先定义整批或逐项成功、幂等冲突、容量不足、取消与响应丢失的结果。这属于 API 与存储合同的设计问题。
+kxed 的每次 `emit().await` 等待持久接纳。调用者逐个等待时，仅在连接层打开 pipeline 无法消除调用依赖。`MapContext::emit_all` 提供显式批量接纳：整批先在本机校验，再按 64 个 child 与 1 MiB 分块，每块一次存储往返原子接纳；后续块失败时前面的块已持久接纳，重放按相同 ordinal 复用。合同见 [SPEC](../docs/SPEC.md) 第 7.3 节。
 
 ## Ray 的数据路径与任务粒度
 
@@ -134,9 +134,9 @@ Temporal 将 Task Queue、worker polling、执行槽和持久工作流状态分�
 
 | 评估项 | 当前依据 | 有效证据 |
 | --- | --- | --- |
-| 公共图结果读取 | `durable/graph/result.rs` 固定每次读取一个 child；存储接口支持分页 | 相同 child 数与结果大小下的存储调用数、字节预算、完成吞吐与尾延迟 |
-| child 接纳批次 | 每次 emit 等待持久确认；PowerJob 提供批量入口 | 接纳往返与 fsync 批次；部分失败、幂等重放和 CommitUnknown 下的完整结果 |
-| 完成通知与轮询 | 图进度仍按 100ms 轮询；result waiter 共享广播通道 | 每次完成唤醒的 waiter 数、查询次数、完成发现延迟和提示丢失后的恢复 |
+| 公共图结果读取 | Map 汇总与 Reduce 按最多 64 条分页，预算不足时逐条读取 | SQL MapReduce 扩容仍明显低于 Redis/Valkey；需要按存储调用数、字节预算和 root 协调耗时分开归因 |
+| child 接纳批次 | `emit_all` 每块最多 64 个 child、1 MiB，一次存储往返 | 与 `KXED_TASK_BENCH_EMIT=each` 相同负载的 map 阶段耗时、fsync 批次和完成吞吐；部分失败与重放已有合同测试 |
+| 完成通知与轮询 | 完成提示按 TaskId 唤醒结果等待者和父图，领取按 lane 唤醒；丢失提示由 100ms 轮询恢复 | 每次完成唤醒的 waiter 数、查询次数、完成发现延迟和提示丢失后的恢复 |
 | 本机队列与执行 | Tokio/Tower 将队列、容量预留和 worker 选择分别处理 | 相同计算核的直接 Tokio、内存 Task 与持久 Task 对照，附队列等待、分配和 CPU |
 | Fabric 共享连接 | 优先队列最终写入同一 session，当前批次写完后重新调度 | bulk 与控制流混合时各自的 p99、队列字节、信用等待、慢接收端和退出行为 |
 | 数据源执行成本 | Valkey I/O 并行与 Dragonfly 分片并行解决不同成本 | 命令与 Lua 耗时、数据源 CPU、fsync、网络往返和 App 空闲等待的独立归因 |

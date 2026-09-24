@@ -1,8 +1,8 @@
 # Fabric 重构评估
 
-Fabric 的 dispatch 已使用在途负载预占，Ask 在取得既有额度后由独立 Tokio task 执行。两进程计算对照确认了分担和接收端并行度的收益，也观察到轻量远端 Ask 的调度成本增加。共享连接上的流量竞争、全局请求表及发送热路径仍需独立定位；传输协议替换不能代替对这些成本的测量。
+Fabric 的 dispatch 已使用在途负载预占，Ask 在取得既有额度后由独立 Tokio task 执行，reader 在接收队列为空时直接分派接收帧。1 vCPU 测试机上，Fabric 单连接往返吞吐为裸 TCP 的 45% 至 71%，每条消息的固定 CPU 成本是跨进程路径的主要限制。共享连接上的流量竞争、全局请求表及发送热路径仍需独立定位；传输协议替换不能代替对这些成本的测量。
 
-源码基线为 `8821bfbafddaaae95b12b56a40f539c0993d63c0`。dispatch 与执行隔离的实测见 [benchmark](README.md#dispatch-计算与执行隔离) 和 [验收记录](../docs/verification/2026-09-24-dispatch.md)。外部实现与完整来源见 [架构对照](ARCHITECTURE.md)。下面区分已落地机制与候选改动，未测候选的收益为 `UNKNOWN`；wire 与部署拓扑仍遵守 [传输合同](../docs/FABRIC-TRANSPORT.md)。
+源码基线为 [AWS 验收记录](../docs/verification/2026-09-24-aws.md) 中的代码身份。dispatch 与执行隔离的实测见 [benchmark](README.md#dispatch-计算与执行隔离)，通道对照见 [性能分析](ANALYSIS.md#通道对照)。外部实现与完整来源见 [架构对照](ARCHITECTURE.md)。下面区分已落地机制与候选改动，未测候选的收益为 `UNKNOWN`；wire 与部署拓扑仍遵守 [传输合同](../docs/FABRIC-TRANSPORT.md)。
 
 ## 定位与不可丢失的语义
 
@@ -16,8 +16,9 @@ Fabric 的 dispatch 已使用在途负载预占，Ask 在取得既有额度后�
 
 | 优先级 | 源码事实 | 对应影响 | 重构方向 |
 | --- | --- | --- | --- |
-| 执行放置 | dispatch 记录本机在途负载，并在选择目标时立即预占 | 两进程计算分担由 `512/0` 改为约 `256/256` | 检查更多来源、异构 handler 与负载变化时的估计偏差 |
-| 执行隔离 | consumer 并发等待准入额度，取得额度后才独立运行 Ask handler | 指定 peer 计算提高约 3.94 倍，轻量远端 Ask 下降 24.2% | 减少短调用的调度成本，保留并行度、背压和回收 |
+| 执行放置 | dispatch 记录本机在途负载，并在选择目标时立即预占 | AWS N=10 计算为 N=1 的 9.299 倍，Tokio 均分对照为 9.769 倍；一轮中一台只完成 11 次 | 检查更多来源、异构 handler 与负载变化时的估计偏差 |
+| 选路成本 | 轻量调用始终留在发起端，每次调用仍比较本机与全部 peer | 1 线程时 N=10 轻量 dispatch 为 N=1 的 0.449 倍，p50 从 51us 升到 300us | 先分别测量选路比较与成员维护的份额，再决定是否缓存选择结果 |
+| 执行隔离 | consumer 并发等待准入额度，取得额度后才独立运行 Ask handler；reader 在队列为空时直接分派 | 4 线程时指定 peer 轻量 Ask 为本机 Ask 的 60%；1 vCPU 通道往返为裸 TCP 的 45% 至 71% | 减少短调用的调度成本，保留并行度、背压和回收 |
 | 第二批 | control、Reply 和应用队列最终复用一个 socket；当前批次写完后才重新选择队列 | 新到的紧急帧无法越过已经进入当前写批次或内核发送缓冲的数据 | 完整帧边界调度、限制一次写入工作量；再比较独立连接 |
 | 第二批 | peer 的应用流量共享 256 条信用，另有 byte budget；bulk 保留 32 条信用给其他流量 | 既有保护不能保证任意业务类别之间的公平，条数也不能代表字节或执行成本 | 联合测量按类别的信用、字节和执行槽；独立流预算需定义 wire 合同 |
 | 第二批 | 全进程 Ask 表使用一个 Mutex，登记同时维护 HashMap 与 deadline heap；session 失效时按 owner 筛选全表 | 多 peer 请求与完成竞争同一热点；清理成本可能影响健康 peer | 比较按 peer/分片持有请求表与截止时间索引，保留全局容量上限 |
@@ -25,7 +26,7 @@ Fabric 的 dispatch 已使用在途负载预占，Ask 在取得既有额度后�
 | 第三批 | topic 广播已编码一次并复用帧，payload 已分段并通过 vectored I/O 写出 | 不能再用增加零拷贝或批量概括问题；剩余成本可能在头部分配、通知、上层解码和 fanout | 按分配次数、复制字节和唤醒次数定位后缩减实际重复工作 |
 | 独立验证 | 本机 CPU、失效检测、重连、放置探测和业务传输共同影响集群稳定 | CPU 饱和或慢 peer 可能放大恢复与重连工作，当前贡献未知 | 混合负载下测本机调度延迟、误判和重连，不先扩大超时掩盖问题 |
 
-优先级表示修复与实验的顺序，不表示已证明某项占据最多耗时。HTTP 的同机裸 Axum 对照也有扩容平台期，持久 Task 的存储路径有独立等待；不能把整个系统的损失都归给 Fabric。
+优先级表示修复与实验的顺序，不表示已证明某项占据最多耗时。HTTP 在分机放置下与裸 Axum 同样接近线性扩容，持久 Task 的存储路径有独立等待；不能把整个系统的损失都归给 Fabric。
 
 ## 通用 dispatch 的调度闭环
 
@@ -43,7 +44,9 @@ Task adapter 已按远端快照深度加本机在途预留选择候选，因此�
 
 这一结构限定了来自同一个 consumer 的 CPU 并行度。Tokio 可以在不同次 poll 之间移动该任务，但不会同时在多个线程 poll 同一个任务。Erlang/OTP 的多个 runnable process、Orleans 的独立 activation 和 Seastar 的所有权分片，都提示执行单位应更接近业务独立性，不能只按网络来源划分。
 
-当前 consumer 只并发等待准入。拿到全局 handler permit 和远端 session permit 后，由 Tokio 独立 task 执行业务；TaskTracker 与取消 token 保证关闭时析构 future。请求字节、信用与执行 permit 随调用持有，关闭等待 consumer 和执行任务全部结束。Tell 路由和 Resident 的同 key mailbox 不在本次并行化范围。[执行所有权](../crates/fabric/src/executor.rs)、[本机入口](../crates/fabric/src/handle/lifecycle/tasks.rs)、[远端入口](../crates/fabric/src/session/ask.rs)。
+当前 consumer 只并发等待准入。拿到全局 handler permit 和远端 session permit 后，由 Tokio 独立 task 执行业务；TaskTracker 与取消 token 保证关闭时析构 future。reader 解码出应用帧时，如果已交给 consumer 的帧全部处理完且没有暂停应用消费，就直接执行 Tell，或在两级额度都能立即取得时直接交给执行器；其余情况仍进入 consumer 队列，保留同一 session 的 Tell 顺序与 Ask 排队顺序。[直接分派](../crates/fabric/src/session/dispatch.rs)。
+
+发起端的 `PendingAsk` 记录 receiver 是否已经得到结果。请求表总是先移除表项再结算，因此已得到结果的 Ask 在析构时跳过一次按 correlation 的表内取消，少取一次请求表锁。暂停应用消费时同样唤醒 consumer，使已挂在接收上的 consumer 重新读取暂停位。请求字节、信用与执行 permit 随调用持有，关闭等待 consumer 和执行任务全部结束。Tell 路由和 Resident 的同 key mailbox 不在本次并行化范围。[执行所有权](../crates/fabric/src/executor.rs)、[本机入口](../crates/fabric/src/handle/lifecycle/tasks.rs)、[远端入口](../crates/fabric/src/session/ask.rs)。
 
 持久 Task 的远端 handler 仍由 Task runtime 拥有业务执行，外层 Fabric task 增加了一次调度，是否抵消其他收益需由 Task 回归测量确认。Event 按订阅者启动 runner，不走这条 Ask 执行路径。[Task 独立执行](../capabilities/task/src/service/remote.rs#L127)、[Event runner](../capabilities/event/src/plugin.rs#L73)。
 
@@ -111,6 +114,6 @@ N=10 的 full mesh 只有 45 条节点间连接，数量本身不足以证明瓶
 
 ## 采用条件
 
-dispatch 反馈与执行隔离已有计算对照，轻量远端 Ask 的退化仍需解决。请求状态分片和路由快照以同步成本测量决定；共享连接的重构以混合流量和慢接收端证据决定。若帧边界调度仍不能提供所需隔离，再评审多连接或 QUIC。
+dispatch 反馈与执行隔离已有计算对照，轻量远端 Ask 的成本与多 peer 下轻量 dispatch 的退化仍需解决。请求状态分片和路由快照以同步成本测量决定；共享连接的重构以混合流量和慢接收端证据决定。若帧边界调度仍不能提供所需隔离，再评审多连接或 QUIC。
 
 成熟系统的共同做法是明确工作所有权、减少重复处理、限制单次占用和传播背压。对 kxed，是否减少了真实链路成本需要上述实验回答。当前不能承诺一次协议替换彻底解决性能问题，也不能把存储、业务计算或压测端的限制计为 Fabric 的收益。
