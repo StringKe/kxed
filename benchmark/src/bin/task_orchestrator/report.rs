@@ -88,6 +88,8 @@ pub fn print(
     let mut rss = BTreeMap::new();
     let mut started = BTreeMap::new();
     let mut succeeded = BTreeMap::new();
+    let mut graph_phase_seconds = BTreeMap::<String, f64>::new();
+    let mut graph_phase_observations = BTreeMap::<String, u64>::new();
     for (before, after) in before.iter().zip(after) {
         if before.process.pid != after.process.pid {
             return Err("Task resource sample changed process".into());
@@ -106,6 +108,25 @@ pub fn print(
             after.process.pid,
             mode_delta(&before.succeeded, &after.succeeded)?,
         );
+        for (phase, seconds) in &after.graph_phase_seconds {
+            let previous = before
+                .graph_phase_seconds
+                .get(phase)
+                .ok_or("graph phase duration omitted from initial sample")?;
+            if seconds < previous {
+                return Err("graph phase duration moved backward".into());
+            }
+            *graph_phase_seconds.entry(phase.clone()).or_default() += seconds - previous;
+        }
+        for (phase, count) in &after.graph_phase_observations {
+            let previous = before
+                .graph_phase_observations
+                .get(phase)
+                .ok_or("graph phase count omitted from initial sample")?;
+            *graph_phase_observations.entry(phase.clone()).or_default() += count
+                .checked_sub(*previous)
+                .ok_or("graph phase count moved backward")?;
+        }
     }
     let rate = PARTITIONS as f64 / measurement.elapsed_seconds;
     let mut latencies = measurement.latencies_micros.clone();
@@ -146,6 +167,8 @@ pub fn print(
             "process_peak_rss_bytes": rss,
             "process_started": started,
             "process_succeeded": succeeded,
+            "graph_phase_seconds": graph_phase_seconds,
+            "graph_phase_observations": graph_phase_observations,
             "storage_errors": 0,
             "execution_gauges": 0,
         })
@@ -291,6 +314,8 @@ mod tests {
             },
             started: BTreeMap::from([("map_reduce".to_owned(), started)]),
             succeeded: BTreeMap::from([("map_reduce".to_owned(), succeeded)]),
+            graph_phase_seconds: BTreeMap::new(),
+            graph_phase_observations: BTreeMap::new(),
         }
     }
 }

@@ -10,6 +10,8 @@ pub struct Sample {
     pub process: ProcessSample,
     pub started: BTreeMap<String, u64>,
     pub succeeded: BTreeMap<String, u64>,
+    pub graph_phase_seconds: BTreeMap<String, f64>,
+    pub graph_phase_observations: BTreeMap<String, u64>,
 }
 
 pub async fn settled(service: &TaskService) -> Result<Sample, String> {
@@ -52,10 +54,37 @@ pub async fn settled(service: &TaskService) -> Result<Sample, String> {
                         .map(|count| (mode.to_owned(), count))
                     })
                     .collect::<Result<_, _>>()?;
+                let mut graph_phase_seconds = BTreeMap::new();
+                let mut graph_phase_observations = BTreeMap::new();
+                for phase in ["prepare", "map", "children", "reduce", "settle"] {
+                    let prefix =
+                        format!("kxed_task_graph_phase_seconds_total{{phase=\"{phase}\"}} ");
+                    let seconds: f64 = metrics
+                        .lines()
+                        .find_map(|line| line.strip_prefix(&prefix))
+                        .ok_or_else(|| format!("missing Task metric {prefix}"))?
+                        .parse()
+                        .map_err(|_| "invalid graph phase duration")?;
+                    if !seconds.is_finite() || seconds < 0.0 {
+                        return Err("invalid graph phase duration".into());
+                    }
+                    graph_phase_seconds.insert(phase.to_owned(), seconds);
+                    graph_phase_observations.insert(
+                        phase.to_owned(),
+                        metric_sum(
+                            &metrics,
+                            &format!(
+                                "kxed_task_graph_phase_observations_total{{phase=\"{phase}\"}} "
+                            ),
+                        )?,
+                    );
+                }
                 return Ok(Sample {
                     process: capture()?,
                     started,
                     succeeded,
+                    graph_phase_seconds,
+                    graph_phase_observations,
                 });
             }
             tokio::time::sleep(Duration::from_millis(10)).await;

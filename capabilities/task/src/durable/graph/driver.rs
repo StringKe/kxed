@@ -1,7 +1,7 @@
 use super::GraphExecution;
 use crate::durable::envelope::system_instant;
 use crate::entry::StoredOutcome;
-use crate::metrics::StorageOperation;
+use crate::metrics::{GraphPhase, StorageOperation};
 use crate::storage::TaskStoreError;
 use crate::TaskStatus;
 use std::sync::atomic::Ordering;
@@ -28,6 +28,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
     let started = Instant::now();
     // 执行 future 必须先释放事务，终态提交才能取得同一 root 的锁。
     if let Some((status, outcome)) = execute(&root).await? {
+        let _phase = root.shared.metrics.graph_phase(GraphPhase::Settle);
         let (status, wire) = encode(&root, status, outcome);
         while renew_if_due(&root).await {
             let finish = root.lease.store.finish(

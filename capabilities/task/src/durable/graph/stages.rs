@@ -2,7 +2,7 @@ use super::GraphExecution;
 use crate::codec::encode_bounded;
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::graph::MapperExecution;
-use crate::metrics::PanicStage;
+use crate::metrics::{GraphPhase as MetricPhase, PanicStage};
 use crate::registry::GraphScope;
 use crate::runtime::Execution;
 use crate::storage::{
@@ -17,6 +17,7 @@ pub(super) type Outcome = (TaskStatus, StoredOutcome);
 
 impl GraphExecution {
     pub(super) async fn execute(self: Arc<Self>) -> Result<Outcome, TaskStoreError> {
+        let prepare = self.shared.metrics.graph_phase(MetricPhase::Prepare);
         let definition = self.new_definition()?;
         let Some(mut graph) = self
             .request(|| {
@@ -33,6 +34,7 @@ impl GraphExecution {
             .set(graph.definition.clone())
             .map_err(|_| TaskStoreError::CorruptRecord)?;
         self.check_memory_budget(&graph)?;
+        drop(prepare);
         self.shared
             .metrics
             .record_started(self.envelope.mode, &self.envelope.origin);
@@ -40,7 +42,10 @@ impl GraphExecution {
             if let Some(outcome) = self.map().await? {
                 return Ok(outcome);
             }
+            graph.emitted = self.emission.lock().await.emitted;
         }
+        let mut hints = super::completion::ChildHints::subscribe(&self, graph.emitted);
+        let children = self.shared.metrics.graph_phase(MetricPhase::Children);
         loop {
             let Some(progress) = self
                 .request(|| self.lease.store.graph_progress(self.lease.token))
@@ -50,12 +55,24 @@ impl GraphExecution {
                 return Err(TaskStoreError::Unavailable);
             };
             graph = progress.graph;
-            if progress.terminal_children == graph.emitted {
+            let remaining = graph
+                .emitted
+                .checked_sub(progress.terminal_children)
+                .ok_or_else(|| self.fail(TaskStoreError::CorruptRecord))?;
+            if remaining == 0 {
                 break;
             }
-            tokio::time::sleep(self.shared.settings.storage_poll_interval).await;
+            let interval = self.shared.settings.storage_poll_interval;
+            if let Some(hints) = &mut hints {
+                hints.wait(remaining, interval).await;
+            } else {
+                tokio::time::sleep(interval).await;
+            }
         }
+        drop(hints);
+        drop(children);
         if self.envelope.mode == TaskMode::Map {
+            let _phase = self.shared.metrics.graph_phase(MetricPhase::Reduce);
             let report = self.report().await?;
             if report.accepted != graph.emitted {
                 return Err(TaskStoreError::CorruptRecord);
@@ -75,6 +92,7 @@ impl GraphExecution {
     }
 
     async fn map(self: &Arc<Self>) -> Result<Option<Outcome>, TaskStoreError> {
+        let _phase = self.shared.metrics.graph_phase(MetricPhase::Map);
         let _execution = self
             .shared
             .execution()
@@ -141,6 +159,7 @@ impl GraphExecution {
     }
 
     async fn reduce(self: &Arc<Self>, graph: StoredGraph) -> Result<Outcome, TaskStoreError> {
+        let _phase = self.shared.metrics.graph_phase(MetricPhase::Reduce);
         if !self
             .request(|| self.lease.store.begin_graph_reduce(self.lease.token))
             .await?

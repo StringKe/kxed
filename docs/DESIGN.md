@@ -794,6 +794,8 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 
 Livecell 一行只在启用 `livecell` feature 时出现，其余 family 在所有 capability preset 上稳定存在。三个 `kxed_livecell_stream_*` 由 `LivecellForward` 的 stream stage 输出，`livecell.forward.enabled` 关闭时该进程只渲染前八个 family。
 
+持久图另输出 `kxed_task_graph_phase_seconds_total{phase}` 与 `kxed_task_graph_phase_observations_total{phase}`，阶段固定为 `prepare|map|children|reduce|settle`。计时包含对应阶段的容量等待和存储往返，Map 汇总归入 `reduce`。这些是各次执行结束时累加的墙钟时间，不是 CPU 时间；多个图重叠执行时不能与整批耗时直接相加比较。
+
 `kxed_*` family 全部由固定 renderer 手写产出，不经过 `metrics` registry。facade 在 runtime 组装时安装进程级 Prometheus recorder，应用用 `metrics` re-export 打的点无需额外配置就出现在 `/metrics`。recorder 不带 HTTP listener，只提供渲染 handle；`metrics::set_global_recorder` 进程内只能成功一次，因此 handle 在首次组装时缓存，`APP_SLOT` 顺序运行的后续 App 复用同一个 recorder，应用计数跨 App 连续累积。应用自行安装了 global recorder 时 facade 不抢占，记一条 warn 并把应用埋点留给应用自己的 exporter 渲染。
 
 `/metrics` 的文本顺序是核心 `kxed_*` 文本、应用埋点、custom renderer 输出；custom renderer 始终是最后一段。应用没有埋点时中间一段为空，不产生额外行。

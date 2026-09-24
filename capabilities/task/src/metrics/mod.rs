@@ -2,10 +2,12 @@ use crate::{TaskMode, TaskOrigin, TaskStatus, TaskSubmitError};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod cron;
+mod graph;
 mod panics;
 mod render;
 mod storage;
 pub(crate) use cron::{CronCancelResult, CronControlMetrics, CronFenceOutcome};
+pub(crate) use graph::{GraphPhase, GraphPhaseTimer};
 pub(crate) use panics::PanicStage;
 pub(crate) use storage::StorageOperation;
 
@@ -25,6 +27,7 @@ pub(crate) struct TaskMetrics {
     placement_unavailable: AtomicU64,
     seen_transfer: [AtomicU64; 4],
     cron_control: CronControlMetrics,
+    graph: graph::GraphMetrics,
     duration_nanos: AtomicU64,
     storage: storage::StorageMetrics,
     panics: panics::PanicMetrics,
@@ -103,6 +106,10 @@ pub(crate) struct TaskGaugeSnapshot {
 }
 
 impl TaskMetrics {
+    pub fn graph_phase(&self, phase: GraphPhase) -> GraphPhaseTimer<'_> {
+        self.graph.time(phase)
+    }
+
     pub fn record_storage_error(&self, operation: StorageOperation) {
         self.storage.record(operation);
     }

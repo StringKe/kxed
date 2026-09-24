@@ -37,6 +37,7 @@ struct FaultStore {
     claim_limit: AtomicUsize,
     inspections: std::sync::Mutex<std::collections::HashMap<TaskId, usize>>,
     graph_reads: std::sync::Mutex<Vec<(Option<u32>, usize)>>,
+    graph_pending_reads: AtomicUsize,
 }
 
 impl FaultStore {
@@ -59,6 +60,7 @@ impl FaultStore {
             claim_limit: AtomicUsize::new(usize::MAX),
             inspections: std::sync::Mutex::new(std::collections::HashMap::new()),
             graph_reads: std::sync::Mutex::new(Vec::new()),
+            graph_pending_reads: AtomicUsize::new(0),
         })
     }
 }

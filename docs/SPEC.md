@@ -649,6 +649,8 @@ TCP session 缺失产生的 `PeerDead` 和等待 Ack 时断线产生的 `Interru
 
 Task attempt 计数覆盖 Normal 和子任务的每次执行，包括重试前的失败。Task panic 按 `stage="normal|map|reduce"` 统计协调者观测到的异常，子任务使用 `normal`；Mapper 和 Reducer 不计为 Normal attempt。远端 panic 在协调者收到结果后计数，存储接管后的新执行独立计数。
 
+持久图使用 `kxed_task_graph_phase_seconds_total{phase}` 与 `kxed_task_graph_phase_observations_total{phase}` 记录各阶段累计墙钟时间与次数。固定标签 `prepare|map|children|reduce|settle` 分别表示恢复和容量检查、Mapper 与持久接纳及检查点、子任务终态等待、Map 汇总或 Reducer、根结果持久提交。计数在阶段退出时更新，包含失败和取消，也包含阶段内的容量等待与存储往返。并行图的阶段时间可以重叠，不能用其总和代替整批耗时或 CPU 时间。
+
 Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和 `kxed_plugin_failure_total{plugin}`。Redis、SeaORM 等依赖探测失败会把对应 plugin health 置为 not ready，并使全局 readiness fail closed；恢复探测可以重新置 ready，但 shutdown 期间不会重新开放 admission。
 
 运行时日志记录 lifecycle、peer、kind、目标类别和错误，不记录 Fabric payload。Fabric Session 的 reader、writer 或 consumer panic、以及未关闭时意外返回，会先物理关闭该 Session、清除匹配 route、触发重连，并进入有界 Fabric task failure history，使 readiness fail closed。该日志只记录 peer、稳定 task 名和 task id，不渲染 panic message。框架生成的 WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只记录稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle` 字段，不渲染 `AppErr` message、panic message、payload、body 或 uid 原值。Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、numeric kind、TaskId 和声明 identity，不包含 panic message、Task payload、result 或 body。应用 handler 自己负责业务日志脱敏。

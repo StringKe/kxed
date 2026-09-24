@@ -55,7 +55,16 @@ impl GraphStore for FaultStore {
         &self,
         root: TaskLease,
     ) -> TaskFuture<'_, Result<Option<GraphProgress>, TaskStoreError>> {
-        self.inner.graph_progress(root)
+        Box::pin(async move {
+            let progress = self.inner.graph_progress(root).await?;
+            if progress
+                .as_ref()
+                .is_some_and(|progress| progress.terminal_children < progress.graph.emitted)
+            {
+                self.graph_pending_reads.fetch_add(1, Ordering::AcqRel);
+            }
+            Ok(progress)
+        })
     }
     fn graph_children(
         &self,
@@ -69,6 +78,7 @@ impl GraphStore for FaultStore {
     }
 }
 
+mod completion;
 mod paging;
 
 #[tokio::test]

@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 mod admission;
 pub(crate) mod capacity;
+mod completion;
 mod driver;
 mod result;
 mod stages;

@@ -111,7 +111,7 @@ impl GraphExecution {
         Ok(())
     }
 
-    fn child_id(&self, ordinal: u32) -> TaskId {
+    pub(super) fn child_id(&self, ordinal: u32) -> TaskId {
         let mut input = [0_u8; 36];
         input[..16].copy_from_slice(self.lease.token.id.as_bytes());
         input[16..32].copy_from_slice(&self.lease.token.incarnation);
