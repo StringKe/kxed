@@ -43,8 +43,10 @@ pub(super) async fn admit(
         outcome,
         Err(TaskSubmitError::Storage(TaskStoreError::CommitUnknown(unknown))) if unknown == id
     );
+    if outcome.is_ok() {
+        signals.admitted();
+    }
     let _ = reply.send(outcome);
-    signals.admitted.notify_one();
     if fresh || uncertain {
         watch(id, task_type, fresh, cancellation, store, shared, signals).await?;
     }

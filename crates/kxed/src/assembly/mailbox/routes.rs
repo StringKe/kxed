@@ -8,7 +8,7 @@ use kxed_fabric::{
     KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT, KIND_PRESENCE_EVICT,
     KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, KIND_TASK_CANCEL, KIND_TASK_CRON_ADMIT,
     KIND_TASK_CRON_CANCEL, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_RESULT,
-    KIND_TASK_STATUS,
+    KIND_TASK_SETTLE, KIND_TASK_STATUS,
 };
 use kxed_task::{TaskControlOp, TaskService};
 use std::sync::Arc;
@@ -93,6 +93,12 @@ pub(super) fn register_task_routes(
         return Ok(());
     };
     let owner = PluginId::of::<kxed_task::TaskPlugin>();
+    let notification_service = service.clone();
+    router.register_tell(KIND_TASK_SETTLE, owner, move |envelope| {
+        notification_service
+            .accept_storage_notification(&envelope.payload)
+            .map_err(|_| kxed_fabric::Reject::NoRoute)
+    })?;
     let execute_service = service.clone();
     router.register_ask(KIND_TASK_EXECUTE, owner, move |envelope| {
         let service = execute_service.clone();

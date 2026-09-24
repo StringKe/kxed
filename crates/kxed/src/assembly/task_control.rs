@@ -1,12 +1,15 @@
 use bytes::Bytes;
 use futures_util::stream::StreamExt;
 use kxed_fabric::{
-    AskErr, Dest, FabricHandle, NodeId, KIND_TASK_CANCEL, KIND_TASK_RESULT, KIND_TASK_STATUS,
+    AskErr, Dest, FabricHandle, NodeId, KIND_TASK_CANCEL, KIND_TASK_RESULT, KIND_TASK_SETTLE,
+    KIND_TASK_STATUS,
 };
 use kxed_task::{
     TaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp,
     TaskControlUnreachable, TaskOwnerTag,
 };
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// 一次 lookup 扇出的并发上限。活进程上限是 32，全并发会让一个 lookup 同时占
@@ -19,15 +22,51 @@ const FANOUT_CONCURRENCY: usize = 8;
 #[derive(Clone)]
 pub(crate) struct FabricTaskControlAdapter {
     fabric: FabricHandle,
+    admission_cursor: Arc<AtomicUsize>,
 }
 
 impl FabricTaskControlAdapter {
     pub(crate) fn new(fabric: FabricHandle) -> Self {
-        Self { fabric }
+        Self {
+            fabric,
+            admission_cursor: Arc::new(AtomicUsize::new(0)),
+        }
     }
 }
 
 impl TaskControlAdapter for FabricTaskControlAdapter {
+    fn notify_admission(&self, wire: Bytes) {
+        let local = self.fabric.local_id();
+        let peers: Vec<_> = self
+            .fabric
+            .live_nodes()
+            .into_iter()
+            .filter(|peer| *peer != local)
+            .collect();
+        if !peers.is_empty() {
+            let index = self.admission_cursor.fetch_add(1, Ordering::Relaxed) % peers.len();
+            // 存储仍决定归属；轮转提示只减少空闲等待和同时领取造成的事务争抢。
+            let _ = self
+                .fabric
+                .tell(Dest::Node(peers[index]), KIND_TASK_SETTLE, wire);
+        }
+    }
+
+    fn notify_storage(&self, wire: Bytes) {
+        let local = self.fabric.local_id();
+        for peer in self
+            .fabric
+            .live_nodes()
+            .into_iter()
+            .filter(|peer| *peer != local)
+        {
+            // 提示不重试、不占 ask 槽；背压或断线时依靠持久存储轮询恢复。
+            let _ = self
+                .fabric
+                .tell(Dest::Node(peer), KIND_TASK_SETTLE, wire.clone());
+        }
+    }
+
     fn broadcast(
         &self,
         op: TaskControlOp,

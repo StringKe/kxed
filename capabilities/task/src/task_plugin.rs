@@ -89,7 +89,7 @@ impl TaskPlugin {
         self
     }
 
-    /// 内存句柄的跨进程控制由宿主注入，使 Task 无需依赖 Fabric。
+    /// 内存句柄控制与持久存储变更提示由宿主注入，使 Task 无需依赖 Fabric。
     pub fn with_control_adapter(mut self, control: Arc<dyn TaskControlAdapter>) -> Self {
         self.control = control;
         self

@@ -12,6 +12,7 @@ mod graph_store;
 mod leases;
 mod linked;
 mod metrics;
+mod notifications;
 #[cfg(unix)]
 mod process;
 mod routing;

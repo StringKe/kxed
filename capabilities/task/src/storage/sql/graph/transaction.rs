@@ -1,7 +1,7 @@
 use super::{record, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError, GRAPHS};
 use crate::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DatabaseTransaction};
+use sea_orm::{ConnectionTrait, DatabaseTransaction, DbBackend};
 
 impl SqlTaskStore {
     pub(super) fn graph_by_root(&self, id: TaskId, incarnation: [u8; 16]) -> Cond {
@@ -16,27 +16,7 @@ impl SqlTaskStore {
     ) -> Result<Option<DatabaseTransaction>, TaskStoreError> {
         let transaction = self.begin_transaction().await?;
         let condition = self.live_lease(root)?;
-        // 所有图变更先锁 root，SQLite 也先取得写锁，避免两个读事务同时升级。
-        let lock = Query::update()
-            .table(super::super::TABLE)
-            .value("lease_until", Expr::col("lease_until"))
-            .cond_where(condition.clone())
-            .to_owned();
-        transaction
-            .execute(&lock)
-            .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
-        let query = Query::select()
-            .column("id")
-            .from(super::super::TABLE)
-            .cond_where(condition)
-            .to_owned();
-        if transaction
-            .query_one(&query)
-            .await
-            .map_err(|_| TaskStoreError::Unavailable)?
-            .is_none()
-        {
+        if !self.lock_graph_root(&transaction, condition).await? {
             transaction
                 .rollback()
                 .await
@@ -44,6 +24,48 @@ impl SqlTaskStore {
             return Ok(None);
         }
         Ok(Some(transaction))
+    }
+
+    pub(super) async fn lock_graph_root(
+        &self,
+        transaction: &DatabaseTransaction,
+        condition: Cond,
+    ) -> Result<bool, TaskStoreError> {
+        if transaction.get_database_backend() == DbBackend::Sqlite {
+            // SQLite 先取得写锁，避免两个读事务同时升级。
+            let lock = Query::update()
+                .table(super::super::TABLE)
+                .value("lease_until", Expr::col("lease_until"))
+                .cond_where(condition.clone())
+                .to_owned();
+            transaction
+                .execute(&lock)
+                .await
+                .map_err(|_| TaskStoreError::Unavailable)?;
+        } else {
+            // 行锁不需要制造一份新行版本；图快照也不能为了互斥产生无效 UPDATE。
+            let lock = Query::select()
+                .column("id")
+                .from(super::super::TABLE)
+                .cond_where(condition.clone())
+                .lock_exclusive()
+                .to_owned();
+            transaction
+                .query_one(&lock)
+                .await
+                .map_err(|_| TaskStoreError::Unavailable)?;
+        }
+        // 等待锁期间租约可能过期，必须在取得锁后重新检查数据库时钟与 fence。
+        let query = Query::select()
+            .column("id")
+            .from(super::super::TABLE)
+            .cond_where(condition)
+            .to_owned();
+        Ok(transaction
+            .query_one(&query)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?
+            .is_some())
     }
 
     pub(in crate::storage::sql) async fn read_graph_record<C: ConnectionTrait>(

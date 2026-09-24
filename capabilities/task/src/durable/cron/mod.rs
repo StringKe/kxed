@@ -11,6 +11,7 @@ pub(super) async fn tick(
     store: Arc<dyn TaskStore>,
     shared: Arc<RuntimeShared>,
     registry: Arc<Registry>,
+    signals: Arc<super::signals::Signals>,
 ) -> Result<(), TaskStoreError> {
     let declarations = registry.stored_declarations(None);
     if declarations.is_empty() {
@@ -67,6 +68,7 @@ pub(super) async fn tick(
             if !accepted {
                 break;
             }
+            signals.admitted();
             shared
                 .metrics
                 .record_occurrence(CronOccurrenceOutcome::Accepted);

@@ -33,9 +33,11 @@ impl DurableRuntime {
         store: Arc<dyn TaskStore>,
         shared: Arc<RuntimeShared>,
         registry: Arc<Registry>,
+        control: Arc<dyn crate::TaskControlAdapter>,
     ) -> Self {
         let stop = CancellationToken::new();
-        let signals = Arc::new(signals::Signals::new());
+        let (signals, notifications) = signals::Signals::new();
+        let signals = Arc::new(signals);
         let (linked, requests) = linked::LinkedCancellation::new(&shared.settings, stop.clone());
         let dispatcher = dispatch(
             store.clone(),
@@ -51,8 +53,10 @@ impl DurableRuntime {
             signals.clone(),
             stop.clone(),
         );
-        let handle =
-            tokio::spawn(async move { tokio::try_join!(dispatcher, cancellations).map(|_| ()) });
+        let forwarding = signals::forward(notifications, control, stop.clone());
+        let handle = tokio::spawn(async move {
+            tokio::try_join!(dispatcher, cancellations, forwarding).map(|_| ())
+        });
         Self {
             store,
             signals,
@@ -178,9 +182,10 @@ async fn dispatch(
                 let store = store.clone();
                 let shared = shared.clone();
                 let registry = registry.clone();
+                let signals = signals.clone();
                 pending.push(Box::pin(async move {
                     let _inflight = inflight;
-                    Completed::Cron(cron::tick(store, shared, registry).await)
+                    Completed::Cron(cron::tick(store, shared, registry, signals).await)
                 }));
                 cron_running = true;
             }

@@ -6,6 +6,7 @@ use crate::storage::{
 use crate::TaskFuture;
 
 mod admission;
+mod candidates;
 pub(super) mod claim;
 mod cleanup;
 mod health;

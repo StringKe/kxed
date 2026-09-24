@@ -15,6 +15,16 @@ use std::marker::PhantomData;
 use std::sync::Arc;
 
 impl TaskService {
+    /// host 转交存储变更提示；提示只能唤醒读取，不能替代持久状态或触发业务 handler。
+    pub fn accept_storage_notification(&self, wire: &[u8]) -> Result<(), TaskSubmitError> {
+        self.inner
+            .durable
+            .get()
+            .ok_or(TaskSubmitError::Closed)?
+            .signals
+            .receive(wire)
+    }
+
     pub async fn with_storage(
         settings: TaskSettings,
         state: kxed_core::plugin::AppState,
@@ -113,7 +123,7 @@ impl TaskService {
                     error(failure)
                 }
             })?;
-        durable.signals.admitted.notify_one();
+        durable.signals.admitted();
         Ok(self.stored_handle(id))
     }
 

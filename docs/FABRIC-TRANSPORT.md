@@ -14,7 +14,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 - 节点间数据面使用 TCP length-prefix，一对活节点一条多路 session；握手帧只携带 magic、version、capability mask、`NodeId`、generation 与 Task admission gates，配置 `fabric.psk` 时另加一个 nonce 与一轮 MAC 交换。
 - `tell` 由条数信用控制；无信用立即返回 `Busy`，不等待业务 handler。
 - `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。deadline 由共享 10ms deadline wheel 驱动判定超时，是「不早于」而不是「不晚于」：落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算。
-- control、Reply 和应用流量分队列调度。Tell batch 在 32 帧、8KiB 或首帧后 1ms 中最先达到的条件触发；包含 Ask 或 Reply 的 batch 收集当前可用帧后立即 flush，避免请求与应答分别等待合批 timer。Ask 保留 application FIFO 和信用限制，Reply 保留独立队列的优先级。`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。
+- control、Reply 和应用流量分队列调度。writer 在追加完整帧后达到 32 帧或 64KiB 时执行 vectored write。未满的纯 Tell 批次让出调度后补充就绪帧，只有帧数增加才继续合批，没有新增就写出，次数受帧数上限约束；不使用合批定时器。Ask、Reply 和 control 直接写出。读取缓冲从 8KiB 按需增长，不随写入门槛预分配。Ask 保留 application FIFO 和信用限制，Reply 保留独立队列的优先级。`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。Event、广播和持久 Task 存储变更提示都保留 32 条点对点信用，扇出不能耗尽整个 session 的信用。
 - `Departing` 是无 payload 的控制帧，优雅退出时在关闭 session 之前写出一次，接收方据此标记对端已离开。membership 没有 leave，判死要等 phi 走完；没有这一帧时对端在这段窗口里分不出 TCP 断线与对端主动退出，会把只对活对端有意义的清理帧重试到自己的期限用完。crash、`abort` 与 emergency stop 不发这一帧，那些路径仍然只能靠 membership 判死。它是 wire 变更：不认识这个 frame type 的旧进程会把它判成 protocol error 并拆掉 session，因此与 PSK 握手 transcript 同一口径，集群整批替换，不支持混版本滚动。
 - 单帧 payload 上限 64KiB，metadata 分段上限 2KiB；metadata 只允许附着在 Task 传输 kind 13 到 25 和 `KIND_PLUGIN_SESSION`（29）上，其他 kind 携带 metadata 会被拒绝。
 - 成员面使用 chitchat 的 UDP transport，成员真相与 TCP session 状态分离。
@@ -40,6 +40,7 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 | `KIND_BROADCAST_EVENT` | 9 | 带 Event 编码的 topic broadcast | facade -> 每个具备 `PUBLIC_CONNECTIONS` 的活进程 | `tell_tagged`，`Dest::Topic` |
 | `KIND_CONNECTION_EVENT` | 10 | 带 Event 编码的单连接 push | facade -> canonical owner | `tell_tagged`，`Dest::User` |
 | `KIND_TASK_EXECUTE` | 15 | Task 远端执行；持久执行还携带完整租约 | facade `FabricTaskAdapter` -> 匹配亲和键或负载选择的 executor | `ask`，`Dest::Node` |
+| `KIND_TASK_SETTLE` | 16 | 持久 Task 存储变更提示，合并接纳标记与完成 TaskId | 纯接纳提示轮转给一个其他活进程，包含完成标识时发给全部其他活进程 | best-effort `tell`，`Dest::Node` |
 | `KIND_TASK_CANCEL` | 17 | 显式内存 Task 取消 | facade `FabricTaskControlAdapter` -> 已确认的 owner | `ask`，`Dest::Node` |
 | `KIND_TASK_STATUS` | 18 | 显式内存 Task 查找与状态查询 | facade `FabricTaskControlAdapter` -> 候选成员或已确认的 owner | `ask`，`Dest::Node` |
 | `KIND_TASK_RESULT` | 19 | 显式内存 Task 结果等待 | facade `FabricTaskControlAdapter` -> 已确认的 owner | `ask`，`Dest::Node` |
@@ -79,7 +80,7 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 - `KIND_JOB_STEAL`（1）、`KIND_CRON_SEEN`（2）、`KIND_JOB_DELAY_SCHEDULE`（11）、`KIND_JOB_DELAY_CANCEL`（12）：早期 Job 与 Cron 协议保留位，`KIND_CRON_SEEN` 只在 `kxed-fabric` 自身的网络测试里作为样本 kind 使用。
 - `KIND_BROADCAST`（6）：facade mailbox 为它注册了 topic fanout route，并在 `kxed_topic_partial_busy_total` 中计数，但产品代码没有生产者；`broadcast` API 一律走 `KIND_BROADCAST_EVENT`，这个 kind 只在 facade 测试里出现。
-- Task 传输段保留 `ROOT_ADMIT`（13）、`CHILD_ADMIT`（14）、`SETTLE`（16）、`TIMER_HANDOFF`（20）、`CRON_LOOKUP`（23）和 `CRON_OCCURRENCES`（24）。持久 Task 的接纳、状态、结果、取消、Cron 和图恢复使用共享存储；显式内存执行没有 timer 或 coordinator 故障接管。
+- Task 传输段保留 `ROOT_ADMIT`（13）、`CHILD_ADMIT`（14）、`TIMER_HANDOFF`（20）、`CRON_LOOKUP`（23）和 `CRON_OCCURRENCES`（24）。持久 Task 的接纳、状态、结果、取消、Cron 和图恢复使用共享存储；`SETTLE` 仅唤醒读取，丢失时由轮询恢复。显式内存执行没有 timer 或 coordinator 故障接管。
 - 未使用的 0 是保留段内最后一个空闲值（codec 不拒绝 kind 0），30 已被 `KIND_PLACEMENT_VIEW` 占用；再增加 wire kind 只能复用某个已有 kind 的 op 判别式，或提升 `KIND_RESERVED`，后者是 wire 不兼容改动。
 
 保留段不会被回收给用户声明，避免业务 kind 与框架协议冲突。移除某个生产者不改变 `KIND_RESERVED` 或已有编号。

@@ -49,6 +49,14 @@ pub type TaskControlFanout = Pin<Box<dyn Future<Output = Vec<TaskControlReply>> 
 /// 跨进程 Task 控制面的 SPI。请求与应答都是 `kxed-task` 自己编解码的不透明
 /// 字节，实现者只负责路由与并发上限。
 pub trait TaskControlAdapter: Send + Sync + 'static {
+    /// 持久存储变更提示只缩短等待，丢失时由存储轮询恢复，不携带执行结果或租约。
+    fn notify_storage(&self, _wire: Bytes) {}
+
+    /// 新任务只需唤醒一个额外领取者，host 可据此避免所有成员争抢同一批记录。
+    fn notify_admission(&self, wire: Bytes) {
+        self.notify_storage(wire);
+    }
+
     /// 向除本机以外的全部成员各发一次，实现者自己施加 fan-out 并发上限。
     /// 少一个成员的结论，`lookup` 就不能断言记录不存在，因此不可达的成员也要
     /// 出现在结果里，而不是被静默丢弃。

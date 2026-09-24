@@ -53,13 +53,15 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 `storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。续租从请求发送前计时，响应耗时不会延长本地可执行窗口。
 
-本机接纳和执行槽位释放会立即唤醒领取。批次领取到部分任务后，仍有空闲执行槽时立即继续领取；直到执行容量填满或存储返回空批次。`storage_poll_interval` 控制没有本机通知时的存储扫描和控制状态检查，其他进程提交的工作在下一轮扫描中被发现。
+本机接纳会唤醒领取，执行记录完成提交后继续补充本机容量。批次领取到部分任务后，仍有空闲执行槽时立即继续领取；直到执行容量填满或存储返回空批次。facade 通过现有 Fabric 连接发送存储变更提示。只有接纳标记的批次轮转提示一个额外实例，避免所有成员同时争抢同一批记录；包含完成 TaskId 的批次发给其他活实例，唤醒可能位于任意节点的结果等待者。任务、图子任务和 Cron occurrence 都在接纳确认后产生提示。通知只提示重新查询，不携带结果、租约或执行命令。
 
-领取通知只有 dispatcher 消费，结果等待者按 TaskId 接收完成通知。完成通知最多缓冲 64 个 id；等待者落后时重新查存储，跨进程完成由定期查询发现。其他任务的本机完成不会触发当前任务重复查库。
+领取通知只有 dispatcher 消费，结果等待者按 TaskId 接收完成通知。发送队列最多缓冲 64 条提示，每批最多 64 条，接纳提示合并为一个标记；远端提示不再次转发。完成通知最多缓冲 64 个 id，等待者落后时重新查存储。提示拥塞、断线、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
 
 每个进程持有的 Normal 执行记录数不超过 `running_concurrency`、`ready_items` 和 `result_items` 的最小值。领取每批最多 64 条，每条输入信封最多 131072 字节；恢复进入现有 ready、result 容量池。已完成结果在数据库确认后释放本机容量。数据库中待执行记录的容量由数据源配额约束，`ready_items` 不限制数据库里的待执行总数。共享工作的执行进程应配置足够的输入与结果容量。
 
 SQL 同批无父图任务按固定 TaskId 顺序更新租约，在一个事务中提交并批量读取。只有本次 CAS 成功的记录会交给执行器，同 owner 的并发领取也不会重复返回租约。同批图子任务按父图分组，各组在一个父图事务内检查跨进程窗口和并发预算，每次成功领取都扣减本批剩余配额，再共同提交。
+
+SQL 图候选按完整 child 主键解析归属，每轮只统计候选所属的图，避免保留期内的已结束图放大领取成本。PostgreSQL/MySQL 通过 `SELECT FOR UPDATE` 锁住 root；SQLite 先取得写锁。所有后端在取得锁后重新核对租约与 fence，锁等待不能延长执行权限。图快照和变更遵循相同的 root -> child 锁序。
 
 ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行。`kxed_task_cancel_total` 记录取消请求得到的 `Cancelled` 或 `TooLate` 答复，重复调用也计数；停机清理和租约撤销不计入取消请求。`kxed_task_result_read_total` 记录结果读取的成功和错误分类。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替。
 

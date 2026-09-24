@@ -137,6 +137,7 @@ impl TaskService {
                 store,
                 service.inner.runtime.clone(),
                 service.inner.registry.clone(),
+                service.inner.control.clone(),
             ));
         }
         let task_runtime = service.inner.runtime.clone();

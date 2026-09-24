@@ -26,10 +26,13 @@ impl SqlTaskStore {
                             .add(Expr::col("version").eq(i64::from(declaration.version))),
                     )
                 });
-        let query = self
-            .with_graph_parent(self.select())
+        let eligible = self
+            .select()
             .cond_where(self.claimable())
             .cond_where(declarations)
+            .to_owned();
+        let query = self
+            .with_graph_parent(eligible)
             .order_by("due_unix_millis", Order::Asc)
             .order_by("id", Order::Asc)
             .limit(request.limit as u64)
