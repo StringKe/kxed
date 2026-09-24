@@ -40,7 +40,7 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
     fn result(&self) -> TaskFuture<'_, TaskResult<T>> {
         Box::pin(async move {
             let durable = self.owner.durable.get().expect("stored handle has storage");
-            let mut changed = durable.signals.settled.subscribe();
+            let mut changed = durable.signals.subscribe(self.id);
             loop {
                 let snapshot = inspect::<T>(
                     &*durable.store,
@@ -78,16 +78,9 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
                     });
                     return result;
                 }
-                let poll = tokio::time::sleep(self.owner.settings.storage_poll_interval);
-                tokio::pin!(poll);
-                loop {
-                    tokio::select! {
-                        signal = changed.recv() => match signal {
-                            Ok(id) if id != self.id => continue,
-                            _ => break,
-                        },
-                        () = &mut poll => break,
-                    }
+                tokio::select! {
+                    () = changed.changed() => {},
+                    () = tokio::time::sleep(self.owner.settings.storage_poll_interval) => {},
                 }
             }
         })

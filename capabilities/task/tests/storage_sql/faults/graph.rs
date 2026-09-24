@@ -61,9 +61,15 @@ impl GraphStore for FaultStore {
         &self,
         query: GraphChildrenQuery,
     ) -> TaskFuture<'_, Result<Option<Vec<StoredGraphChild>>, TaskStoreError>> {
+        self.graph_reads
+            .lock()
+            .unwrap()
+            .push((query.after, query.limit));
         self.inner.graph_children(query)
     }
 }
+
+mod paging;
 
 #[tokio::test]
 async fn unknown_child_and_mapper_checkpoint_replies_are_retried_without_repeating_handlers() {

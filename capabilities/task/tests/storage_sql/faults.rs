@@ -36,6 +36,7 @@ struct FaultStore {
     corrupt_finish: AtomicBool,
     claim_limit: AtomicUsize,
     inspections: std::sync::Mutex<std::collections::HashMap<TaskId, usize>>,
+    graph_reads: std::sync::Mutex<Vec<(Option<u32>, usize)>>,
 }
 
 impl FaultStore {
@@ -57,6 +58,7 @@ impl FaultStore {
             corrupt_finish: AtomicBool::new(false),
             claim_limit: AtomicUsize::new(usize::MAX),
             inspections: std::sync::Mutex::new(std::collections::HashMap::new()),
+            graph_reads: std::sync::Mutex::new(Vec::new()),
         })
     }
 }

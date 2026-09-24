@@ -3,8 +3,10 @@ use crate::{TaskControlAdapter, TaskId, TaskSubmitError};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tokio::sync::{broadcast, mpsc, Notify};
+use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
+
+mod readers;
 
 const MAX_NOTIFICATION_BYTES: usize = 2048;
 
@@ -22,18 +24,17 @@ struct Notification {
 
 pub(crate) struct Signals {
     pub admitted: Notify,
-    pub settled: broadcast::Sender<TaskId>,
+    readers: Arc<readers::Readers>,
     outbound: mpsc::Sender<Signal>,
 }
 
 impl Signals {
     pub(super) fn new() -> (Self, mpsc::Receiver<Signal>) {
-        let (settled, _) = broadcast::channel(MAX_STORE_CLAIM_BATCH);
         let (outbound, receiver) = mpsc::channel(MAX_STORE_CLAIM_BATCH);
         (
             Self {
                 admitted: Notify::new(),
-                settled,
+                readers: Arc::default(),
                 outbound,
             },
             receiver,
@@ -47,8 +48,12 @@ impl Signals {
     }
 
     pub fn settled(&self, id: TaskId) {
-        let _ = self.settled.send(id);
+        self.readers.notify(id);
         let _ = self.outbound.try_send(Signal::Settled(id));
+    }
+
+    pub fn subscribe(&self, id: TaskId) -> readers::Reader {
+        self.readers.subscribe(id)
     }
 
     pub fn receive(&self, wire: &[u8]) -> Result<(), TaskSubmitError> {
@@ -65,7 +70,7 @@ impl Signals {
         }
         for id in notification.settled {
             // 入站提示不能再次转发，否则集群会反复传播同一批变更。
-            let _ = self.settled.send(id);
+            self.readers.notify(id);
         }
         Ok(())
     }

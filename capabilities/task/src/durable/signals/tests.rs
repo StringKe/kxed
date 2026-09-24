@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     LocalTaskControlAdapter, TaskControlFanout, TaskControlFuture, TaskControlOp, TaskOwnerTag,
 };
+use futures_util::FutureExt;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -31,12 +32,12 @@ impl TaskControlAdapter for Recorder {
 #[tokio::test]
 async fn notifications_batch_at_capacity_without_blocking_local_completion_or_echoing() {
     let (sender, receiver) = Signals::new();
-    let mut local = sender.settled.subscribe();
     sender.admitted();
     for i in 0..MAX_STORE_CLAIM_BATCH {
         let id = TaskId::from_bytes([i as u8; 16]);
+        let mut local = sender.subscribe(id);
         sender.settled(id);
-        assert_eq!(local.recv().await.unwrap(), id);
+        local.changed().await;
     }
     let recorder = Arc::new(Recorder::default());
     let stop = CancellationToken::new();
@@ -54,25 +55,30 @@ async fn notifications_batch_at_capacity_without_blocking_local_completion_or_ec
     assert_eq!(frames.len(), 1);
     assert!(frames[0].len() <= MAX_NOTIFICATION_BYTES);
     let (destination, mut outbound) = Signals::new();
-    let mut completed = destination.settled.subscribe();
+    let mut completed: Vec<_> = (0..MAX_STORE_CLAIM_BATCH)
+        .map(|i| destination.subscribe(TaskId::from_bytes([i as u8; 16])))
+        .collect();
     destination.receive(&frames[0]).unwrap();
     tokio::time::timeout(Duration::from_millis(20), destination.admitted.notified())
         .await
         .unwrap();
-    for i in 0..MAX_STORE_CLAIM_BATCH - 1 {
-        assert_eq!(
-            completed.recv().await.unwrap(),
-            TaskId::from_bytes([i as u8; 16])
-        );
+    for reader in &mut completed[..MAX_STORE_CLAIM_BATCH - 1] {
+        reader.changed().await;
+        assert!(reader.changed().now_or_never().is_none());
     }
-    assert!(completed.try_recv().is_err());
+    assert!(completed
+        .last_mut()
+        .unwrap()
+        .changed()
+        .now_or_never()
+        .is_none());
     assert!(outbound.try_recv().is_err());
 }
 
 #[tokio::test]
 async fn malformed_and_oversized_notifications_do_not_wake_readers() {
     let (signals, _receiver) = Signals::new();
-    let mut completed = signals.settled.subscribe();
+    let mut completed = signals.subscribe(TaskId::from_bytes([1; 16]));
     for wire in [
         vec![255],
         vec![0; MAX_NOTIFICATION_BYTES + 1],
@@ -84,10 +90,36 @@ async fn malformed_and_oversized_notifications_do_not_wake_readers() {
     ] {
         assert_eq!(signals.receive(&wire), Err(TaskSubmitError::Serialization));
     }
-    assert!(completed.try_recv().is_err());
+    assert!(completed.changed().now_or_never().is_none());
     assert!(
         tokio::time::timeout(Duration::from_millis(20), signals.admitted.notified())
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn completion_wakes_only_matching_readers_and_retains_inflight_notifications() {
+    let (signals, _) = Signals::new();
+    let id = TaskId::from_bytes([1; 16]);
+    let mut first = signals.subscribe(id);
+    let mut second = signals.subscribe(id);
+    let mut unrelated = signals.subscribe(TaskId::from_bytes([2; 16]));
+    assert!(first.changed().now_or_never().is_none());
+    signals.settled(id);
+    signals.settled(id);
+    first.changed().await;
+    second.changed().await;
+    assert!(first.changed().now_or_never().is_none());
+    assert!(second.changed().now_or_never().is_none());
+    assert!(unrelated.changed().now_or_never().is_none());
+    drop(first);
+    signals.settled(id);
+    second.changed().await;
+    drop(second);
+    signals.settled(id);
+    let mut replacement = signals.subscribe(id);
+    assert!(replacement.changed().now_or_never().is_none());
+    signals.settled(id);
+    replacement.changed().await;
 }

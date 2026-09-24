@@ -3,10 +3,12 @@ use crate::context::ReduceSource;
 use crate::durable::envelope::Envelope;
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::graph::{tally, ChildFailureClass};
-use crate::storage::{GraphChildrenQuery, StoredGraphChild, TaskStoreError};
+use crate::storage::{StoredGraphChild, TaskStoreError};
 use crate::{ChildOutcomeOf, MapReport, NormalTask, TaskControlError, TaskFuture, TaskMode};
 use std::marker::PhantomData;
 use std::sync::Arc;
+
+mod page;
 
 impl GraphExecution {
     pub(crate) fn source<C: NormalTask>(
@@ -14,44 +16,15 @@ impl GraphExecution {
     ) -> Arc<dyn ReduceSource<ChildOutcomeOf<C>>> {
         Arc::new(Source::<C> {
             root: self,
-            after: tokio::sync::Mutex::new(None),
+            children: tokio::sync::Mutex::new(page::Children::default()),
             marker: PhantomData,
         })
     }
 
-    async fn next_child(
-        &self,
-        after: Option<u32>,
-    ) -> Result<Option<StoredGraphChild>, TaskStoreError> {
-        let query = GraphChildrenQuery {
-            root: self.lease.token,
-            after,
-            limit: 1,
-        };
-        let Some(mut page) = self
-            .request(|| self.lease.store.graph_children(query))
-            .await?
-        else {
-            self.lease.revoke();
-            return Err(TaskStoreError::Unavailable);
-        };
-        let Some(child) = page.pop() else {
-            return Ok(None);
-        };
-        if !page.is_empty()
-            || child.ordinal != after.map_or(0, |ordinal| ordinal + 1)
-            || !child.task.status.is_terminal()
-            || child.task.admission.task_type != self.child.declaration
-        {
-            return Err(self.fail(TaskStoreError::CorruptRecord));
-        }
-        Ok(Some(child))
-    }
-
     pub(super) async fn report(&self) -> Result<MapReport, TaskStoreError> {
         let mut report = MapReport::default();
-        let mut after = None;
-        while let Some(child) = self.next_child(after).await? {
+        let mut children = page::Children::default();
+        while let Some(child) = children.next(self).await? {
             let wire = child
                 .task
                 .result
@@ -76,7 +49,6 @@ impl GraphExecution {
                 .attempts
                 .checked_add(attempts(&child)?)
                 .ok_or_else(|| self.fail(TaskStoreError::CorruptRecord))?;
-            after = Some(child.ordinal);
         }
         Ok(report)
     }
@@ -84,17 +56,16 @@ impl GraphExecution {
 
 struct Source<C> {
     root: Arc<GraphExecution>,
-    after: tokio::sync::Mutex<Option<u32>>,
+    children: tokio::sync::Mutex<page::Children>,
     marker: PhantomData<C>,
 }
 
 impl<C: NormalTask> ReduceSource<ChildOutcomeOf<C>> for Source<C> {
     fn next(&self) -> TaskFuture<'_, Result<Option<ChildOutcomeOf<C>>, TaskControlError>> {
         Box::pin(async move {
-            let mut after = self.after.lock().await;
-            let Some(child) = self
-                .root
-                .next_child(*after)
+            let mut children = self.children.lock().await;
+            let Some(child) = children
+                .next(&self.root)
                 .await
                 .map_err(TaskControlError::Storage)?
             else {
@@ -108,7 +79,6 @@ impl<C: NormalTask> ReduceSource<ChildOutcomeOf<C>> for Source<C> {
             })?;
             let attempts = attempts(&child)
                 .map_err(|error| TaskControlError::Storage(self.root.fail(error)))?;
-            *after = Some(child.ordinal);
             Ok(Some(crate::MapChildOutcome {
                 child_key: child.key,
                 attempts,

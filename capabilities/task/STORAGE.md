@@ -55,7 +55,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 本机接纳会唤醒领取，执行记录完成提交后继续补充本机容量。批次领取到部分任务后，仍有空闲执行槽时立即继续领取；直到执行容量填满或存储返回空批次。facade 通过现有 Fabric 连接发送存储变更提示。只有接纳标记的批次轮转提示一个额外实例，避免所有成员同时争抢同一批记录；包含完成 TaskId 的批次发给其他活实例，唤醒可能位于任意节点的结果等待者。任务、图子任务和 Cron occurrence 都在接纳确认后产生提示。通知只提示重新查询，不携带结果、租约或执行命令。
 
-领取通知只有 dispatcher 消费，结果等待者按 TaskId 接收完成通知。发送队列最多缓冲 64 条提示，每批最多 64 条，接纳提示合并为一个标记；远端提示不再次转发。完成通知最多缓冲 64 个 id，等待者落后时重新查存储。提示拥塞、断线、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
+领取通知只有 dispatcher 消费，完成通知只唤醒对应 TaskId 的结果等待者，同一任务的多个等待者都能观察变更。重复提示合并为一次重新查询，最后一个等待者退出时回收本机订阅。发送队列最多缓冲 64 条提示，每批最多 64 条，接纳提示合并为一个标记；远端提示不再次转发。提示拥塞、断线、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
 
 每个进程持有的 Normal 执行记录数不超过 `running_concurrency`、`ready_items` 和 `result_items` 的最小值。领取每批最多 64 条，每条输入信封最多 131072 字节；恢复进入现有 ready、result 容量池。已完成结果在数据库确认后释放本机容量。数据库中待执行记录的容量由数据源配额约束，`ready_items` 不限制数据库里的待执行总数。共享工作的执行进程应配置足够的输入与结果容量。
 
@@ -158,6 +158,8 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 mapper 成功且已 seal 后，MapReduce 把修改后的 Task 值编码为检查点。编码上限使用该 Task 的 `MAX_ENCODED_INPUT_BYTES`，超限以 `TaskFailure::MapperStateTooLarge { limit }` 结束。未 seal 返回 `MapNotSealed`。恢复到 `Waiting` 或 `Reducing` 时不再调用 map，reducer 从该检查点和按 ordinal 排列的完整子结果重新开始。读取子结果不删除持久记录。mapper、reducer 的外部副作用可能重复，不能把唯一终态提交理解为业务只执行一次。
 
 图协调器和 Normal child 分开领取。协调器数量不超过 `result_items`，领取前按 Task 输入与结果声明、子任务声明、最大 key 集合和单条子结果读取预算预留 `graph_total_bytes`。预算不足时保留任务在数据库队列中，不先领取再等待内存。声明不能装入配置容量时，实例和 Cron 准入返回 `TooLarge`。接管进程还必须有足够容量承载旧图冻结的配额。
+
+Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同一个 `graph_total_bytes` 池申请额外页面预算，覆盖输入信封、结果和记录开销；可用预算不足时缩小页面，池已满时使用基础预算逐条读取。消费完页面或结束执行时释放预取预算，不等待额外内存而阻塞其他 root。页面进入本机缓冲后，每次交付仍检查本地租约有效性；最终结果提交继续由存储端 fencing 决定。
 
 图协调器不占用 Normal ready/result 槽。只有 mapper 与 reducer 正在执行时占用 `running_concurrency`，等待子任务时释放执行槽；Normal handler 使用相同执行限流。因而 `running_concurrency = ready_items = result_items = 1` 仍能完成包含多个子任务的图。持久模式的提交不要求本机具备 scheduling 资格；只有具备该资格的进程领取图根，所有执行者按共享图配额领取子任务。
 
