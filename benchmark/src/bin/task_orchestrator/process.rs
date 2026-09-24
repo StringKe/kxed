@@ -1,54 +1,62 @@
 use super::resources::Sample;
+use super::sustained::run::WindowSample;
+use super::sustained::{Sustained, Window};
 use super::worker::Reply;
 use super::workload::Measurement;
+use kxed_bench::launch::{Instance, Launcher, HOST_ENV};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::process::{ChildStdin, ChildStdout};
+
+pub struct Spec<'a> {
+    pub url: &'a str,
+    pub namespace: &'a str,
+    pub nodes: usize,
+    pub gossip: &'a str,
+    pub seed: &'a str,
+    pub scheduling_enabled: bool,
+}
 
 pub struct Node {
     pub pid: u32,
     scheduling_enabled: bool,
-    child: Option<Child>,
+    instance: Option<Instance>,
     input: Option<ChildStdin>,
     output: Lines<BufReader<ChildStdout>>,
 }
 
 impl Node {
-    pub fn spawn(
-        url: &str,
-        namespace: &str,
-        nodes: usize,
-        gossip: &str,
-        seed: &str,
-        scheduling_enabled: bool,
-    ) -> Result<Self, String> {
-        let mut child = Command::new(std::env::current_exe().map_err(|error| error.to_string())?)
+    pub fn spawn(launcher: &Launcher, index: usize, spec: &Spec<'_>) -> Result<Self, String> {
+        let mut instance = launcher
+            .launch(
+                index,
+                std::env::current_exe().map_err(|error| error.to_string())?,
+            )
             .arg("--worker")
-            .env_clear()
-            .env("KXED_TASK_BENCH_DATABASE_URL", url)
-            .env("KXED_TASK_BENCH_NAMESPACE", namespace)
-            .env("KXED_TASK_BENCH_N", nodes.to_string())
-            .env("KXED_TASK_BENCH_GOSSIP", gossip)
-            .env("KXED_TASK_BENCH_SEED", seed)
-            .env("KXED_TASK_BENCH_SCHEDULING", scheduling_enabled.to_string())
+            .env("KXED_TASK_BENCH_DATABASE_URL", spec.url)
+            .env("KXED_TASK_BENCH_NAMESPACE", spec.namespace)
+            .env("KXED_TASK_BENCH_N", spec.nodes.to_string())
+            .env("KXED_TASK_BENCH_GOSSIP", spec.gossip)
+            .env("KXED_TASK_BENCH_SEED", spec.seed)
+            .env(
+                "KXED_TASK_BENCH_SCHEDULING",
+                spec.scheduling_enabled.to_string(),
+            )
             .env(
                 "KXED_TASK_BENCH_POLL_INTERVAL_MS",
                 super::worker::poll_interval_millis()?.to_string(),
             )
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|error| error.to_string())?;
+            .env("KXED_TASK_BENCH_EMIT", super::worker::emit_mode()?)
+            .env(HOST_ENV, launcher.host(index)?.to_string())
+            .stdio(Stdio::piped(), Stdio::piped(), Stdio::inherit())
+            .spawn()?;
         Ok(Self {
-            pid: child.id().ok_or("worker omitted its process id")?,
-            scheduling_enabled,
-            input: Some(child.stdin.take().ok_or("worker omitted stdin pipe")?),
-            output: BufReader::new(child.stdout.take().ok_or("worker omitted stdout pipe")?)
-                .lines(),
-            child: Some(child),
+            pid: instance.id().ok_or("worker omitted its process id")?,
+            scheduling_enabled: spec.scheduling_enabled,
+            input: Some(instance.stdin().ok_or("worker omitted stdin pipe")?),
+            output: BufReader::new(instance.stdout().ok_or("worker omitted stdout pipe")?).lines(),
+            instance: Some(instance),
         })
     }
 
@@ -62,10 +70,15 @@ impl Node {
                 seed,
                 storage_poll_interval_millis,
                 scheduling_enabled,
-            } if pid == self.pid
-                && scheduling_enabled == self.scheduling_enabled
+            } if scheduling_enabled == self.scheduling_enabled
                 && storage_poll_interval_millis == super::worker::poll_interval_millis()? =>
             {
+                self.pid = self
+                    .instance
+                    .as_mut()
+                    .ok_or("worker already reaped")?
+                    .identify(pid)
+                    .map_err(|_| "worker did not identify its own App process")?;
                 Ok(seed)
             }
             _ => Err("worker did not identify its own App process".into()),
@@ -93,6 +106,39 @@ impl Node {
         }
     }
 
+    pub async fn schedule_cpu(&mut self, window: &Window) -> Result<(), String> {
+        let command = format!("cpu_window {} {}", window.open_ms(), window.close_ms());
+        match self.exchange(&command, Duration::from_secs(5)).await? {
+            Reply::Scheduled => Ok(()),
+            _ => Err("worker did not schedule its CPU window".into()),
+        }
+    }
+
+    pub async fn cpu_window(&mut self) -> Result<(WindowSample, WindowSample), String> {
+        match self
+            .exchange("cpu_window_result", Duration::from_secs(10))
+            .await?
+        {
+            Reply::CpuWindow { before, after }
+                if before.process.pid == self.pid && after.process.pid == self.pid =>
+            {
+                Ok((before, after))
+            }
+            _ => Err("worker omitted its CPU window".into()),
+        }
+    }
+
+    pub async fn sustain(&mut self, mode: &str, window: &Window) -> Result<Sustained, String> {
+        let budget = Duration::from_millis(window.warmup_ms + window.window_ms);
+        match self
+            .exchange(&window.command(mode), budget + Duration::from_secs(180))
+            .await?
+        {
+            Reply::Sustained(measurement) => Ok(measurement),
+            _ => Err("worker omitted sustained Task measurements".into()),
+        }
+    }
+
     pub async fn stop(&mut self) -> Result<(), String> {
         let graceful = self.stop_gracefully().await;
         if let Err(first) = graceful {
@@ -105,18 +151,18 @@ impl Node {
     }
 
     pub fn reaped(&self) -> bool {
-        self.child.is_none()
+        self.instance.is_none()
     }
 
     async fn stop_gracefully(&mut self) -> Result<(), String> {
         if let Some(status) = self
-            .child
+            .instance
             .as_mut()
             .ok_or("worker already reaped")?
             .try_wait()
             .map_err(|error| error.to_string())?
         {
-            self.child = None;
+            self.instance = None;
             return Err(format!(
                 "worker {} exited before shutdown: {status}",
                 self.pid
@@ -131,12 +177,15 @@ impl Node {
         self.input.take();
         let status = tokio::time::timeout(
             Duration::from_secs(5),
-            self.child.as_mut().ok_or("worker already reaped")?.wait(),
+            self.instance
+                .as_mut()
+                .ok_or("worker already reaped")?
+                .wait(),
         )
         .await
         .map_err(|_| "worker exit exceeded 5s")?
         .map_err(|error| error.to_string())?;
-        self.child = None;
+        self.instance = None;
         if status.success() {
             Ok(())
         } else {
@@ -145,15 +194,15 @@ impl Node {
     }
 
     async fn force_reap(&mut self) -> Result<(), String> {
-        let Some(child) = self.child.as_mut() else {
+        let Some(instance) = self.instance.as_mut() else {
             return Ok(());
         };
-        let _ = child.start_kill();
-        tokio::time::timeout(Duration::from_secs(5), child.wait())
+        let _ = instance.start_kill();
+        tokio::time::timeout(Duration::from_secs(5), instance.wait())
             .await
             .map_err(|_| format!("worker {} could not be reaped", self.pid))?
             .map_err(|error| error.to_string())?;
-        self.child = None;
+        self.instance = None;
         Ok(())
     }
 

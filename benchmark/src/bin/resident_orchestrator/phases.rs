@@ -154,8 +154,8 @@ pub(super) async fn crash(
 ) -> Result<(usize, u32), String> {
     let killed = node_by_pid(nodes, owner)?;
     signal(owner, "-KILL").await?;
-    nodes[killed].forget();
     let killed_at = Instant::now();
+    nodes[killed].forget();
     let others: Vec<usize> = (0..nodes.len()).filter(|index| *index != killed).collect();
     let deadline = Instant::now() + Duration::from_secs(20);
     let mut new_owner = None;

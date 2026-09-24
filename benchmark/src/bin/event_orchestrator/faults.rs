@@ -1,6 +1,7 @@
 use super::measurement::{reports, reset, verify, wait};
 use super::process::Node;
 use super::worker::Command;
+use kxed_bench::launch::Launcher;
 use std::time::{Duration, Instant};
 
 pub async fn overload(nodes: &mut [Node], run: u64, payload_bytes: usize) -> Result<(), String> {
@@ -106,6 +107,7 @@ pub async fn panic_isolation(nodes: &mut [Node]) -> Result<(), String> {
 }
 
 pub async fn restart(
+    launcher: &Launcher,
     nodes: &mut Vec<Node>,
     namespace: &str,
     addresses: &[String],
@@ -117,7 +119,14 @@ pub async fn restart(
     victim.kill().await?;
     super::converge(nodes).await?;
     deliver(nodes, run, 48).await?;
-    let mut replacement = Node::spawn(namespace, count, &addresses[count - 1], &addresses[0])?;
+    let mut replacement = Node::spawn(
+        launcher,
+        count - 1,
+        namespace,
+        count,
+        &addresses[count - 1],
+        &addresses[0],
+    )?;
     replacement.ready(&addresses[count - 1]).await?;
     let new_pid = replacement.pid;
     nodes.push(replacement);

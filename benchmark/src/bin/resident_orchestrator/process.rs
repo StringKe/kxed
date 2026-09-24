@@ -1,11 +1,12 @@
 //! 被测进程的启动与信号：每个进程是一个真实的 `kxed-resident-node`，端口由
-//! orchestrator 预留后以 `KXED__*` 环境变量传入，seeds 互指，quorum 取多数派。
+//! launcher 分配（local 预留临时端口，docker 用实例 IP 上的固定端口）后以
+//! `KXED__*` 环境变量传入，seeds 互指，quorum 取多数派。
 
-use std::net::{SocketAddr, TcpListener, UdpSocket};
+use kxed_bench::launch::{ports, Instance, Launcher};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
-use tokio::process::{Child, Command};
 
 pub(super) struct Ports {
     pub http: SocketAddr,
@@ -16,27 +17,15 @@ pub(super) struct Ports {
 }
 
 impl Ports {
-    pub fn reserve() -> Result<Self, String> {
+    pub fn reserve(launcher: &Launcher, index: usize) -> Result<Self, String> {
         Ok(Self {
-            http: reserve_tcp()?,
-            tcp: reserve_tcp()?,
-            udp: reserve_udp()?,
-            cluster: reserve_tcp()?,
-            gossip: reserve_udp()?,
+            http: launcher.reserve_tcp(index, ports::HTTP)?,
+            tcp: launcher.reserve_tcp(index, ports::TCP)?,
+            udp: launcher.reserve_udp(index, ports::UDP)?.address,
+            cluster: launcher.reserve_tcp(index, ports::CLUSTER)?,
+            gossip: launcher.reserve_udp(index, ports::GOSSIP)?.address,
         })
     }
-}
-
-fn reserve_tcp() -> Result<SocketAddr, String> {
-    TcpListener::bind("127.0.0.1:0")
-        .and_then(|listener| listener.local_addr())
-        .map_err(|error| error.to_string())
-}
-
-fn reserve_udp() -> Result<SocketAddr, String> {
-    UdpSocket::bind("127.0.0.1:0")
-        .and_then(|socket| socket.local_addr())
-        .map_err(|error| error.to_string())
 }
 
 pub(super) struct Node {
@@ -46,12 +35,21 @@ pub(super) struct Node {
     generation: u64,
     ports: Ports,
     seeds: String,
-    child: Option<Child>,
+    child: Option<Instance>,
 }
 
 impl Node {
+    /// 发信号与判定执行者用的 PID；docker 模式在 `identify` 之前为空。
     pub fn pid(&self) -> Option<u32> {
-        self.child.as_ref().and_then(Child::id)
+        self.child.as_ref().and_then(Instance::worker_pid)
+    }
+
+    pub fn identify(&mut self, pid: u32) -> Result<(), String> {
+        let child = self.child.as_mut().ok_or("node is not running")?;
+        child
+            .identify(pid)
+            .map(|_| ())
+            .map_err(|error| format!("node {}: {error}", self.index))
     }
 
     pub fn node_id(&self) -> &str {
@@ -76,6 +74,7 @@ impl Drop for Node {
 }
 
 pub(super) struct Settings<'a> {
+    pub launcher: &'a Launcher,
     pub bin: &'a Path,
     pub store: &'a Path,
     pub cluster_id: &'a str,
@@ -97,6 +96,8 @@ const RESIDENT_ENV: &[(&str, &str)] = &[
     ("KXED__RESIDENTS__PLACEMENT__RELEASE_TIMEOUT", "300ms"),
     ("KXED__RESIDENTS__CALL_TIMEOUT", "2s"),
     ("KXED__RESIDENTS__DEACTIVATE_TIMEOUT", "1s"),
+    // 工作目录是跨机器的共享目录，默认的 SQLite Task 文件落在其上会被多台机器共用 WAL。
+    ("KXED__TASKS__STORAGE__URL", "sqlite::memory:"),
 ];
 
 pub(super) fn takeover_window() -> Duration {
@@ -144,7 +145,7 @@ pub(super) fn respawn(
     nodes: &mut [Node],
     index: usize,
 ) -> Result<(), String> {
-    let ports = Ports::reserve()?;
+    let ports = Ports::reserve(settings.launcher, index)?;
     let node = &mut nodes[index];
     node.http = ports.http;
     node.ports = ports;
@@ -170,11 +171,11 @@ fn reseed(nodes: &mut [Node]) {
 
 fn start(settings: &Settings<'_>, node: &mut Node) -> Result<(), String> {
     let ports = &node.ports;
-    let mut command = Command::new(settings.bin);
-    command
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-        .current_dir(settings.store)
+    let log = log_file(settings.store, node.index, node.generation)?;
+    let mut launch = settings
+        .launcher
+        .launch(node.index, settings.bin)
+        .workdir(settings.store)
         .env("KXED_RESIDENT_STORE", settings.store.join("store"))
         .env("KXED__SERVER__HTTP__BIND", ports.http.to_string())
         .env("KXED__SERVER__TCP__BIND", ports.tcp.to_string())
@@ -195,17 +196,14 @@ fn start(settings: &Settings<'_>, node: &mut Node) -> Result<(), String> {
         .env("KXED__FABRIC__PSK", PSK)
         .env("KXED__FABRIC__NODE_ID", &node.node_id)
         .env("KXED__FABRIC__GENERATION", node.generation.to_string())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::from(log_file(
-            settings.store,
-            node.index,
-            node.generation,
-        )?));
-    for (key, value) in RESIDENT_ENV {
-        command.env(key, value);
+        .stdio(Stdio::null(), Stdio::null(), Stdio::from(log));
+    if !settings.launcher.isolated() {
+        launch = launch.env("PATH", std::env::var_os("PATH").unwrap_or_default());
     }
-    node.child = Some(command.spawn().map_err(|error| error.to_string())?);
+    for (key, value) in RESIDENT_ENV {
+        launch = launch.env(key, *value);
+    }
+    node.child = Some(launch.spawn()?);
     Ok(())
 }
 
@@ -215,17 +213,7 @@ fn log_file(store: &Path, index: usize, generation: u64) -> Result<std::fs::File
 }
 
 pub(super) async fn signal(pid: u32, signal: &str) -> Result<(), String> {
-    let status = Command::new("kill")
-        .arg(signal)
-        .arg(pid.to_string())
-        .status()
-        .await
-        .map_err(|error| error.to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("kill {signal} {pid} exited {status}"))
-    }
+    kxed_bench::launch::signal(pid, signal)
 }
 
 /// 单个进程的退出码断言；`Ok(())` 表示已经回收且退出码为 0。
@@ -278,8 +266,8 @@ pub(super) struct TempWorkspace {
 }
 
 impl TempWorkspace {
-    pub fn new() -> Result<Self, String> {
-        let path = std::env::temp_dir().join(format!(
+    pub fn new(root: &Path) -> Result<Self, String> {
+        let path = root.join(format!(
             "kxed-resident-harness-{}-{}",
             std::process::id(),
             kxed_bench::epoch_ms()

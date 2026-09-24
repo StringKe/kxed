@@ -1,38 +1,44 @@
 use super::observation::{Counts, Report};
 use super::worker::{Command, Reply};
+use kxed_bench::launch::{Instance, Launcher, HOST_ENV};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
-use tokio::process::{Child, ChildStdin, ChildStdout};
+use tokio::process::{ChildStdin, ChildStdout};
 
 pub struct Node {
     pub pid: u32,
-    child: Option<Child>,
+    child: Option<Instance>,
     input: ChildStdin,
     output: Lines<BufReader<ChildStdout>>,
 }
 
 impl Node {
-    pub fn spawn(namespace: &str, count: usize, gossip: &str, seed: &str) -> Result<Self, String> {
-        let mut child = tokio::process::Command::new(
-            std::env::current_exe().map_err(|error| error.to_string())?,
-        )
-        .arg("--worker")
-        .env_clear()
-        .env("KXED_EVENT_BENCH_NAMESPACE", namespace)
-        .env("KXED_EVENT_BENCH_N", count.to_string())
-        .env("KXED_EVENT_BENCH_GOSSIP", gossip)
-        .env("KXED_EVENT_BENCH_SEED", seed)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|error| error.to_string())?;
+    pub fn spawn(
+        launcher: &Launcher,
+        index: usize,
+        namespace: &str,
+        count: usize,
+        gossip: &str,
+        seed: &str,
+    ) -> Result<Self, String> {
+        let mut child = launcher
+            .launch(
+                index,
+                std::env::current_exe().map_err(|error| error.to_string())?,
+            )
+            .arg("--worker")
+            .env("KXED_EVENT_BENCH_NAMESPACE", namespace)
+            .env("KXED_EVENT_BENCH_N", count.to_string())
+            .env("KXED_EVENT_BENCH_GOSSIP", gossip)
+            .env("KXED_EVENT_BENCH_SEED", seed)
+            .env(HOST_ENV, launcher.host(index)?.to_string())
+            .stdio(Stdio::piped(), Stdio::piped(), Stdio::inherit())
+            .spawn()?;
         Ok(Self {
             pid: child.id().ok_or("missing Event worker pid")?,
-            input: child.stdin.take().ok_or("missing worker stdin")?,
-            output: BufReader::new(child.stdout.take().ok_or("missing worker stdout")?).lines(),
+            input: child.stdin().ok_or("missing worker stdin")?,
+            output: BufReader::new(child.stdout().ok_or("missing worker stdout")?).lines(),
             child: Some(child),
         })
     }
@@ -45,7 +51,13 @@ impl Node {
             Reply::Ready {
                 pid,
                 gossip: actual,
-            } if pid == self.pid && gossip == actual => Ok(()),
+            } if gossip == actual => {
+                let child = self.child.as_mut().ok_or("Event worker already reaped")?;
+                self.pid = child
+                    .identify(pid)
+                    .map_err(|error| format!("invalid Event worker identity: {error}"))?;
+                Ok(())
+            }
             reply => Err(format!("invalid Event worker identity: {reply:?}")),
         }
     }
@@ -122,7 +134,7 @@ impl Node {
 
     pub async fn kill(&mut self) -> Result<(), String> {
         if let Some(child) = self.child.as_mut() {
-            child.start_kill().map_err(|error| error.to_string())?;
+            child.start_kill()?;
             tokio::time::timeout(Duration::from_secs(5), child.wait())
                 .await
                 .map_err(|_| "Event worker kill timeout")?

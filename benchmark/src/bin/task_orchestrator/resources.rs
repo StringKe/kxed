@@ -20,7 +20,15 @@ pub async fn settled(service: &TaskService) -> Result<Sample, String> {
             let metrics = service.render_metrics();
             let errors = metric_sum(&metrics, "kxed_task_storage_errors_total{")?;
             if errors != 0 {
-                return Err(format!("Task recorded {errors} storage errors"));
+                let operations: Vec<&str> = metrics
+                    .lines()
+                    .filter(|line| line.starts_with("kxed_task_storage_errors_total{"))
+                    .filter(|line| !line.ends_with(" 0"))
+                    .collect();
+                return Err(format!(
+                    "Task recorded {errors} storage errors: {}",
+                    operations.join(", ")
+                ));
             }
             let mut idle = true;
             for name in [
@@ -45,13 +53,8 @@ pub async fn settled(service: &TaskService) -> Result<Sample, String> {
                 let succeeded = ["normal", "map", "map_reduce"]
                     .into_iter()
                     .map(|mode| {
-                        metric_sum(
-                            &metrics,
-                            &format!(
-                                "kxed_task_terminal_total{{mode=\"{mode}\",status=\"succeeded\"}}"
-                            ),
-                        )
-                        .map(|count| (mode.to_owned(), count))
+                        metric_sum(&metrics, &succeeded_prefix(mode))
+                            .map(|count| (mode.to_owned(), count))
                     })
                     .collect::<Result<_, _>>()?;
                 let mut graph_phase_seconds = BTreeMap::new();
@@ -92,6 +95,14 @@ pub async fn settled(service: &TaskService) -> Result<Sample, String> {
     })
     .await
     .map_err(|_| "Task execution resources did not settle within 5s".to_string())?
+}
+
+pub fn succeeded(service: &TaskService, mode: &str) -> Result<u64, String> {
+    metric_sum(&service.render_metrics(), &succeeded_prefix(mode))
+}
+
+fn succeeded_prefix(mode: &str) -> String {
+    format!("kxed_task_terminal_total{{mode=\"{mode}\",status=\"succeeded\"}}")
 }
 
 fn metric_sum(metrics: &str, prefix: &str) -> Result<u64, String> {

@@ -83,6 +83,7 @@ impl Resident for Counter {
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
+    kxed_bench::require_release_build();
     let root = std::env::var_os("KXED_RESIDENT_STORE")
         .map(PathBuf::from)
         .expect("KXED_RESIDENT_STORE must point at a shared directory");

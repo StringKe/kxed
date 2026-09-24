@@ -1,26 +1,23 @@
+mod exercise;
 mod fixture;
 mod process;
 mod report;
 mod resources;
+mod scale;
+mod sustained;
 mod worker;
 mod workload;
 
+use exercise::Case;
 use fixture::Fixture;
+use kxed_bench::launch::Launcher;
 use process::Node;
-use report::Summary;
-use std::collections::BTreeSet;
-use std::net::UdpSocket;
-use std::time::Duration;
-
-#[derive(Clone, Copy)]
-struct Case {
-    nodes: usize,
-    repetitions: usize,
-    scheduler: Option<usize>,
-}
+use scale::Summary;
+use sustained::check::Expected;
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 1)]
 async fn main() {
+    kxed_bench::require_release_build();
     let args: Vec<_> = std::env::args().skip(1).collect();
     let distribution = matches!(args.as_slice(), [mode] if mode == "--distribution-control");
     let result = match args.as_slice() {
@@ -46,13 +43,19 @@ async fn run(distribution: bool) -> Result<(), String> {
     })?;
     let checksum = workload::expected_checksum(workload::PARTITIONS);
     let warmup_checksum = workload::expected_checksum(worker::WARMUP);
+    let launcher = Launcher::from_env()?;
     let poll_interval_millis = worker::poll_interval_millis()?;
+    let sustained_ms = sustained::window_ms()?;
     let counts: &[usize] = if distribution {
         &[10]
     } else {
         &[1, 2, 4, 8, 10]
     };
     let repetitions = if distribution { 20 } else { 3 };
+    let scope = format!(
+        "{}; database and controller run outside the App instances and are excluded from process resources",
+        launcher.topology()
+    );
     println!(
         "TASK_CONFIG {}",
         kxed::serde_json::json!({
@@ -65,23 +68,35 @@ async fn run(distribution: bool) -> Result<(), String> {
             "children_per_root": 32,
             "per_root_in_flight": 8,
             "storage_poll_interval_ms": poll_interval_millis,
+            "map_emit": worker::emit_mode()?,
             "nodes": counts,
             "repetitions": repetitions,
             "distribution_control": distribution,
             "single_scheduler_index": distribution.then_some(1),
             "backend": fixture::backend(&url),
-            "hardware_scope": "same host; N App runtime threads; database and controller excluded from process resources",
+            "sustained_modes": sustained::MODES,
+            "sustained_warmup_ms": sustained::WARMUP_MS,
+            "sustained_window_ms": sustained_ms,
+            "sustained_rule": "in-flight window kept full; Normal counts verified results observed inside the window, MapReduce counts children each process completed between the window samples; every submitted task drained and verified before the next mode",
+            "launcher": launcher.kind(),
+            "launcher_settings": launcher.settings(),
+            "instances": launcher.instances(counts.iter().copied().max().unwrap_or(1))?,
+            "hardware_scope": scope,
         })
     );
     let mut baseline = None;
     let mut failures = Vec::new();
+    let mut expected = Expected::default();
     for &count in counts {
         let case = Case {
             nodes: count,
             repetitions,
             scheduler: distribution.then_some(1),
+            checksum,
+            warmup_checksum,
+            sustained_ms,
         };
-        let summary = run_case(&url, case, checksum, warmup_checksum, baseline.as_ref()).await?;
+        let summary = run_case(&launcher, &url, case, baseline.as_ref(), &mut expected).await?;
         if let Some(reference) = &baseline {
             for (mode, actual, base) in [
                 ("normal", summary.normal, reference.normal),
@@ -113,23 +128,17 @@ async fn run(distribution: bool) -> Result<(), String> {
 }
 
 async fn run_case(
+    launcher: &Launcher,
     url: &str,
     case: Case,
-    checksum: u64,
-    warmup_checksum: u64,
     baseline: Option<&Summary>,
+    expected: &mut Expected,
 ) -> Result<Summary, String> {
     let count = case.nodes;
     let fixture = Fixture::new(url).await?;
     let mut nodes = Vec::with_capacity(count);
-    let result = exercise(
-        url,
-        &fixture,
-        &mut nodes,
-        case,
-        checksum,
-        warmup_checksum,
-        baseline,
+    let result = exercise::run(
+        launcher, url, &fixture, &mut nodes, case, baseline, expected,
     )
     .await;
     let mut failures = Vec::new();
@@ -160,153 +169,4 @@ async fn run_case(
     } else {
         Err(failures.join("; "))
     }
-}
-
-async fn exercise(
-    url: &str,
-    fixture: &Fixture,
-    nodes: &mut Vec<Node>,
-    case: Case,
-    checksum: u64,
-    warmup_checksum: u64,
-    baseline: Option<&Summary>,
-) -> Result<Summary, String> {
-    let count = case.nodes;
-    let reservations = (0..count)
-        .map(|_| UdpSocket::bind("127.0.0.1:0"))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
-    let addresses = reservations
-        .iter()
-        .map(|socket| socket.local_addr().map(|address| address.to_string()))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
-    for (index, reservation) in reservations.into_iter().enumerate() {
-        let seed = if count == 1 {
-            ""
-        } else {
-            &addresses[(index + 1) % count]
-        };
-        drop(reservation);
-        nodes.push(Node::spawn(
-            url,
-            &fixture.namespace,
-            count,
-            &addresses[index],
-            seed,
-            case.scheduler.is_none_or(|scheduler| scheduler == index),
-        )?);
-    }
-    for (node, expected) in nodes.iter_mut().zip(&addresses) {
-        if &node.ready().await? != expected {
-            return Err("worker announced a different gossip address".into());
-        }
-    }
-    wait_cluster(nodes, count).await?;
-    let pids: BTreeSet<_> = nodes.iter().map(|node| node.pid).collect();
-    let required = if count == 1 {
-        pids.clone()
-    } else {
-        nodes.iter().skip(1).map(|node| node.pid).collect()
-    };
-    println!(
-        "TASK_CLUSTER {}",
-        kxed::serde_json::json!({
-            "n": count, "submitter_pid": nodes[0].pid, "pids": pids,
-            "scheduler_pids": nodes.iter().enumerate()
-                .filter(|(index, _)| case.scheduler.is_none_or(|scheduler| scheduler == *index))
-                .map(|(_, node)| node.pid).collect::<Vec<_>>(),
-        })
-    );
-    let idle_before = samples(nodes).await?;
-    let idle_started = std::time::Instant::now();
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    let idle_after = samples(nodes).await?;
-    let idle_elapsed = idle_started.elapsed().as_secs_f64();
-    let idle_cpu_micros: u64 = idle_after
-        .iter()
-        .zip(&idle_before)
-        .map(|(after, before)| after.process.cpu_micros - before.process.cpu_micros)
-        .sum();
-    println!(
-        "TASK_IDLE {}",
-        kxed::serde_json::json!({
-            "n": count, "peer_sessions_per_app": count - 1, "elapsed_seconds": idle_elapsed,
-            "cpu_percent": idle_cpu_micros as f64 / 10_000.0 / idle_elapsed,
-            "peak_rss_bytes": idle_after.iter().map(|sample| sample.process.peak_rss_bytes).sum::<u64>(),
-        })
-    );
-    let warmup = nodes[0].measure("warmup").await?;
-    report::verify(
-        &warmup,
-        worker::WARMUP,
-        warmup_checksum,
-        &pids,
-        &BTreeSet::new(),
-        &BTreeSet::new(),
-    )?;
-    let mut normal = Vec::new();
-    let mut graph = Vec::new();
-    for repetition in 1..=case.repetitions {
-        for mode in ["normal", "map_reduce"] {
-            let before = samples(nodes).await?;
-            let measurement = nodes[0].measure(mode).await?;
-            let after = samples(nodes).await?;
-            let expected_roots = if mode == "map_reduce" {
-                workload::ROOTS
-            } else {
-                0
-            };
-            let proof = report::completed_coordinators(&before, &after, expected_roots).and_then(
-                |coordinators| {
-                    report::verify(
-                        &measurement,
-                        workload::PARTITIONS,
-                        checksum,
-                        &pids,
-                        &required,
-                        &coordinators,
-                    )
-                },
-            );
-            if let Err(error) = proof {
-                eprintln!(
-                    "TASK_DISTRIBUTION_SAMPLE {}",
-                    kxed::serde_json::json!({
-                        "n": count, "repetition": repetition, "mode": mode,
-                        "measurement": measurement, "before": before, "after": after,
-                    })
-                );
-                return Err(error);
-            }
-            let rate = report::print(count, repetition, mode, &measurement, &before, &after)?;
-            if mode == "normal" {
-                normal.push(rate);
-            } else {
-                graph.push(rate);
-            }
-        }
-    }
-    Ok(report::summarize(count, &mut normal, &mut graph, baseline))
-}
-
-async fn samples(nodes: &mut [Node]) -> Result<Vec<resources::Sample>, String> {
-    futures_util::future::try_join_all(nodes.iter_mut().map(Node::sample)).await
-}
-
-async fn wait_cluster(nodes: &mut [Node], expected: usize) -> Result<(), String> {
-    tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
-            let mut converged = true;
-            for node in nodes.iter_mut() {
-                converged &= node.converged(expected).await?;
-            }
-            if converged {
-                return Ok(());
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    })
-    .await
-    .map_err(|_| "Task benchmark Fabric did not converge within 30s".to_string())?
 }

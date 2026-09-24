@@ -9,10 +9,19 @@ use std::time::{Duration, Instant};
 
 pub mod cpu;
 pub mod http;
+pub mod launch;
 pub mod resources;
 
 const SAMPLE_TIME: Duration = Duration::from_millis(400);
 const CONTROL_FILE_MAX_BYTES: usize = 4_096;
+
+/// 未优化构建的吞吐与延迟不代表框架，测量入口在 debug 构建下直接退出。
+pub fn require_release_build() {
+    if cfg!(debug_assertions) {
+        eprintln!("kxed-bench measures release builds only: cargo build --locked --release -p kxed-bench --bins");
+        std::process::exit(2);
+    }
+}
 
 pub fn small() -> Bytes {
     Bytes::from_static(&[0u8; 64])
@@ -36,7 +45,8 @@ pub async fn b1_local_tell() -> f64 {
         for _ in 0..256 {
             match handle.tell(Dest::Local, 40, payload.clone()) {
                 Ok(()) => accepted += 1,
-                Err(Reject::Busy) => std::hint::spin_loop(),
+                // Busy 时消费线程还没排空；单 CPU 主机上自旋会占满时间片，让出后消费线程才能运行。
+                Err(Reject::Busy) => std::thread::yield_now(),
                 Err(_) => break,
             }
         }
@@ -81,7 +91,7 @@ pub async fn b3_tcp_tell() -> f64 {
     while started.elapsed() < SAMPLE_TIME {
         match a.tell(Dest::Node(peer), 40, payload.clone()) {
             Ok(()) => accepted += 1,
-            Err(Reject::Busy) => std::hint::spin_loop(),
+            Err(Reject::Busy) => std::thread::yield_now(),
             Err(_) => break,
         }
     }

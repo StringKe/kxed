@@ -12,6 +12,7 @@ mod process;
 mod quorum;
 mod restart;
 
+use kxed_bench::launch::Launcher;
 use ledger::Ledger;
 use process::{signal, spawn, wait_clean_exit, Node, Ports, Settings};
 use std::time::{Duration, Instant};
@@ -20,23 +21,40 @@ const NODES: usize = 3;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    let temp = match process::TempWorkspace::new() {
-        Ok(temp) => temp,
+    kxed_bench::require_release_build();
+    let setup = Launcher::from_env().and_then(|launcher| {
+        let temp = process::TempWorkspace::new(&launcher.work_root()?)?;
+        Ok((launcher, temp))
+    });
+    let (launcher, temp) = match setup {
+        Ok(setup) => setup,
         Err(error) => {
             eprintln!("FAIL {error}");
             std::process::exit(1);
         }
     };
-    match run(&temp).await {
+    match run(&launcher, &temp).await {
         Ok(()) => println!("RESIDENT PASS"),
         Err(error) => {
             // 失败时保留工作目录：node-*.log 是唯一的进程侧证据。
             eprintln!("FAIL {error}");
             eprintln!("logs kept at {}", temp.path().display());
             std::mem::forget(temp);
+            drop(launcher);
             std::process::exit(1);
         }
     }
+}
+
+/// docker 模式的信号目标只能取 worker 自报的 PID；local 模式据此核对子进程身份。
+async fn identify(nodes: &mut [Node]) -> Result<(), String> {
+    for node in nodes.iter_mut().filter(|node| node.is_running()) {
+        let probe = http::probe(node.http)
+            .await
+            .ok_or_else(|| format!("node {} did not answer /probe", node.index))?;
+        node.identify(probe.pid)?;
+    }
+    Ok(())
 }
 
 async fn wait_converged(nodes: &[Node], live: usize, timeout: Duration) -> Result<(), String> {
@@ -65,14 +83,23 @@ async fn wait_converged(nodes: &[Node], live: usize, timeout: Duration) -> Resul
     Ok(())
 }
 
-async fn run(temp: &process::TempWorkspace) -> Result<(), String> {
+async fn run(launcher: &Launcher, temp: &process::TempWorkspace) -> Result<(), String> {
     let bin = process::node_bin()?;
+    println!(
+        "RESIDENT_CONFIG {}",
+        kxed::serde_json::json!({
+            "nodes": NODES, "launcher": launcher.kind(), "launcher_settings": launcher.settings(),
+            "instances": launcher.instances(NODES)?,
+            "startup_allowance_ms": launcher.startup_allowance().as_millis() as u64,
+        })
+    );
     let cluster_id = format!(
         "kxed-resident-{}-{}",
         std::process::id(),
         kxed_bench::epoch_ms()
     );
     let settings = Settings {
+        launcher,
         bin: &bin,
         store: temp.path(),
         cluster_id: &cluster_id,
@@ -108,7 +135,7 @@ async fn run(temp: &process::TempWorkspace) -> Result<(), String> {
 /// R0：预留端口、互指 seeds、拉起 3 个进程并等 mesh 汇合。
 async fn launch(settings: &Settings<'_>) -> Result<Vec<Node>, String> {
     let ports: Vec<Ports> = (0..NODES)
-        .map(|_| Ports::reserve())
+        .map(|index| Ports::reserve(settings.launcher, index))
         .collect::<Result<_, _>>()?;
     let gossip: Vec<String> = ports.iter().map(|port| port.gossip.to_string()).collect();
     let started = Instant::now();
@@ -122,7 +149,9 @@ async fn launch(settings: &Settings<'_>) -> Result<Vec<Node>, String> {
             .collect();
         nodes.push(spawn(settings, index, port, &seeds.join(","))?);
     }
-    wait_converged(&nodes, NODES, Duration::from_secs(15)).await?;
+    let startup = Duration::from_secs(15) + settings.launcher.startup_allowance();
+    wait_converged(&nodes, NODES, startup).await?;
     println!("R0 converge={}ms", started.elapsed().as_millis());
+    identify(&mut nodes).await?;
     Ok(nodes)
 }

@@ -11,7 +11,7 @@ pub(super) struct Metrics {
     admission_closed: u64,
     map_success: u64,
     map_started: u64,
-    storage_errors: u64,
+    storage_errors: Vec<(&'static str, u64)>,
 }
 
 pub(super) async fn settled(addr: SocketAddr, timeout: Duration) -> Result<Metrics, String> {
@@ -72,10 +72,9 @@ fn parse(body: &str) -> Result<Metrics, String> {
                 body,
                 &format!("kxed_task_storage_errors_total{{operation=\"{operation}\"}}"),
             )
+            .map(|count| (operation, count))
         })
-        .collect::<Result<Vec<_>, _>>()?
-        .into_iter()
-        .sum(),
+        .collect::<Result<Vec<_>, _>>()?,
     })
 }
 
@@ -121,10 +120,17 @@ pub(super) fn failures(metrics: &Metrics) -> Vec<String> {
             failures.push(format!("framework metric {name} {actual} < {expected}"));
         }
     }
-    if metrics.admission_closed != 0 || metrics.storage_errors != 0 {
+    let storage_errors: Vec<_> = metrics
+        .storage_errors
+        .iter()
+        .filter(|(_, count)| *count != 0)
+        .map(|(operation, count)| format!("{operation}={count}"))
+        .collect();
+    if metrics.admission_closed != 0 || !storage_errors.is_empty() {
         failures.push(format!(
-            "framework closed admission {} times and recorded {} storage errors",
-            metrics.admission_closed, metrics.storage_errors
+            "framework closed admission {} times and recorded storage errors [{}]",
+            metrics.admission_closed,
+            storage_errors.join(" ")
         ));
     }
     if metrics.local_routes < 8193 + 512 || metrics.remote_routes != 0 {

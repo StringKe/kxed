@@ -77,8 +77,9 @@ pub async fn run() -> Result<(), String> {
     let nodes: usize = required("KXED_EVENT_BENCH_N")?
         .parse()
         .map_err(|_| "invalid node count")?;
+    let ephemeral = format!("{}:0", kxed_bench::launch::bind_host()?);
     let repository = ConfigLoader::testing()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")
+        .with_override("fabric.cluster.bind", ephemeral.as_str())
         .and_then(|loader| loader.with_override("fabric.gossip.bind", gossip))
         .and_then(|loader| loader.with_override("fabric.cluster_id", namespace))
         .and_then(|loader| {
@@ -89,9 +90,9 @@ pub async fn run() -> Result<(), String> {
         })
         .and_then(|loader| loader.with_override("fabric.placement.quorum", nodes / 2 + 1))
         .and_then(|loader| loader.with_override("server.public.enabled", false))
-        .and_then(|loader| loader.with_override("server.http.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("server.tcp.bind", "127.0.0.1:0"))
-        .and_then(|loader| loader.with_override("server.udp.bind", "127.0.0.1:0"))
+        .and_then(|loader| loader.with_override("server.http.bind", ephemeral.as_str()))
+        .and_then(|loader| loader.with_override("server.tcp.bind", ephemeral.as_str()))
+        .and_then(|loader| loader.with_override("server.udp.bind", ephemeral.as_str()))
         .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
         .and_then(ConfigLoader::load)
         .map_err(|error| error.to_string())?;

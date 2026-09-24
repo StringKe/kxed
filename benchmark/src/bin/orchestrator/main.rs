@@ -1,11 +1,14 @@
 mod process;
 mod wait;
 
+use kxed_bench::launch::Launcher;
 use kxed_bench::{epoch_ms, BenchCommand};
-use process::{node_bin, signal, spawn_node, wait_clean_exit, write_command, NodeProcess};
+use process::{
+    node_bin, signal, spawn_node, wait_clean_exit, write_command, NodeProcess, NodeSpec,
+};
 use std::time::{Duration, Instant};
 use wait::{
-    issue_and_wait, received_delta, received_snapshot, wait_announce, wait_cluster,
+    identify, issue_and_wait, received_delta, received_snapshot, wait_announce, wait_cluster,
     wait_command_results, wait_sessions, wait_user_received, wait_user_routes,
 };
 
@@ -13,6 +16,7 @@ const O2_BUSY_LIMIT_US: u64 = 10_000;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
+    kxed_bench::require_release_build();
     match run().await {
         Ok(()) => println!("ORCH PASS"),
         Err(error) => {
@@ -31,33 +35,52 @@ async fn run() -> Result<(), String> {
         return Err("KXED_N must be in 10..=31 so the late node remains within 32".into());
     }
     let node_bin = node_bin()?;
-    let temp = process::TempWorkspace::new()?;
+    let launcher = Launcher::from_env()?;
+    let allowance = launcher.startup_allowance();
+    let startup_limit = Duration::from_millis(2000) + allowance;
+    let startup_limit_ms = startup_limit.as_millis();
+    println!(
+        "ORCH_CONFIG {}",
+        kxed::serde_json::json!({
+            "nodes": count, "late_nodes": 2, "late_slots": 1, "launcher": launcher.kind(),
+            "launcher_settings": launcher.settings(), "instances": launcher.instances(count + 1)?,
+            "startup_allowance_ms": allowance.as_millis() as u64,
+            "startup_allowance_scope": "announce wait, O1, O1c, O4b rejoin and O6 limits; O2-O5 and O4b detection unchanged",
+        })
+    );
+    let temp = process::TempWorkspace::new(&launcher.work_root()?)?;
     let cluster_id = format!("kxed-bench-{}-{}", std::process::id(), epoch_ms());
     let overall_started = Instant::now();
 
     // 首节点没有 seeds，quorum 只能是 1；其余节点按目标规模的多数派配置。
     let quorum = count / 2 + 1;
     let mut nodes = Vec::<NodeProcess>::new();
-    nodes.push(spawn_node(&node_bin, temp.path(), 0, "", &cluster_id, 1)?);
-    let first_announce = wait_announce(&mut nodes[0], Duration::from_secs(1)).await?;
+    let first = NodeSpec {
+        bin: &node_bin,
+        temp: temp.path(),
+        seed: "",
+        cluster_id: &cluster_id,
+        quorum: 1,
+    };
+    nodes.push(spawn_node(&launcher, 0, 0, &first)?);
+    let first_announce = wait_announce(&mut nodes[0], Duration::from_secs(1) + allowance).await?;
     let seed = first_announce.gossip.to_string();
+    let member = NodeSpec {
+        seed: &seed,
+        quorum,
+        ..first
+    };
     for index in 1..count {
-        nodes.push(spawn_node(
-            &node_bin,
-            temp.path(),
-            index,
-            &seed,
-            &cluster_id,
-            quorum,
-        )?);
+        nodes.push(spawn_node(&launcher, index, index, &member)?);
     }
-    wait_cluster(&mut nodes, count, Duration::from_millis(2000)).await?;
+    wait_cluster(&mut nodes, count, startup_limit).await?;
     let o1_ms = overall_started.elapsed().as_millis();
     println!("O1 {o1_ms}ms");
     println!("O1b sessions={}", count - 1);
-    if o1_ms > 2000 {
-        return Err(format!("O1 {o1_ms}ms > 2000ms"));
+    if o1_ms > startup_limit_ms {
+        return Err(format!("O1 {o1_ms}ms > {startup_limit_ms}ms"));
     }
+    identify(&mut nodes)?;
 
     let before_o2 = received_snapshot(&nodes)?;
     let o2 = issue_and_wait(&mut nodes, 1, "tell", 500).await?;
@@ -97,20 +120,14 @@ async fn run() -> Result<(), String> {
     }
 
     let late_started = Instant::now();
-    nodes.push(spawn_node(
-        &node_bin,
-        temp.path(),
-        count,
-        &seed,
-        &cluster_id,
-        quorum,
-    )?);
-    wait_cluster(&mut nodes, count + 1, Duration::from_millis(2000)).await?;
+    nodes.push(spawn_node(&launcher, count, count, &member)?);
+    wait_cluster(&mut nodes, count + 1, startup_limit).await?;
     let o1c_ms = late_started.elapsed().as_millis();
     println!("O1c {o1c_ms}ms");
-    if o1c_ms > 2000 {
-        return Err(format!("O1c {o1c_ms}ms > 2000ms"));
+    if o1c_ms > startup_limit_ms {
+        return Err(format!("O1c {o1c_ms}ms > {startup_limit_ms}ms"));
     }
+    identify(&mut nodes)?;
 
     let holder_index = count;
     let bind = issue_and_wait(&mut nodes[holder_index..], 3, "bind-user", 0).await?;
@@ -183,15 +200,10 @@ async fn run() -> Result<(), String> {
         return Err("O5 remaining mesh did not deliver new tells".into());
     }
 
-    nodes.push(spawn_node(
-        &node_bin,
-        temp.path(),
-        count + 1,
-        &seed,
-        &cluster_id,
-        quorum,
-    )?);
-    wait_cluster(&mut nodes, count + 1, Duration::from_millis(2000)).await?;
+    // O4 的 late 进程已被回收，O4b 的新进程复用它的实例位，多机放置只需要 N+1 台机器。
+    nodes.push(spawn_node(&launcher, count, count + 1, &member)?);
+    wait_cluster(&mut nodes, count + 1, startup_limit).await?;
+    identify(&mut nodes)?;
     let stopped_pid = nodes
         .last()
         .and_then(NodeProcess::id)
@@ -224,7 +236,8 @@ async fn run() -> Result<(), String> {
     if o4b_load.iter().map(|result| result.ok).sum::<u64>() == 0 {
         return Err("O4b had no application load while phi removed the stopped node".into());
     }
-    signal(stopped_pid, "-CONT").await?;
+    // SIGKILL 直接结束停止态进程；先 SIGCONT 会让它在两次远程信号之间恢复 gossip 重新入列，
+    // 随后不发 Departing 就消失，O6 的最终快照只能等到 deadline。
     let stopped_status = nodes.last_mut().expect("stopped node").kill().await?;
     if stopped_status.success() {
         return Err("O4b victim exited successfully instead of being killed".into());
@@ -243,11 +256,11 @@ async fn run() -> Result<(), String> {
         )?;
     }
     let shutdown_started = Instant::now();
-    wait_clean_exit(&mut nodes, Duration::from_millis(2000)).await?;
+    wait_clean_exit(&mut nodes, startup_limit).await?;
     let o6_ms = shutdown_started.elapsed().as_millis();
     println!("O6 {o6_ms}ms");
-    if o6_ms > 2000 {
-        return Err(format!("O6 {o6_ms}ms > 2000ms"));
+    if o6_ms > startup_limit_ms {
+        return Err(format!("O6 {o6_ms}ms > {startup_limit_ms}ms"));
     }
     Ok(())
 }

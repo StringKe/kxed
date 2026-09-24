@@ -5,10 +5,10 @@ pub(super) use report::{failures, print, Measurement};
 use report::{Trial, WorkerResult};
 
 use kxed_bench::epoch_ms;
+use kxed_bench::launch::{Instance, Launcher, HOST_ENV};
 use std::collections::HashSet;
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::process::{Child, Command};
 
 pub(super) const LEVELS: [usize; 5] = [1, 2, 4, 8, 10];
 pub(super) const TRIALS: usize = 3;
@@ -28,23 +28,40 @@ pub(super) fn worker_main() {
 }
 
 pub(super) async fn sweep() -> Result<Vec<Measurement>, String> {
+    let launcher = Launcher::from_env()?;
+    let largest = LEVELS.iter().copied().max().unwrap_or(1);
+    println!(
+        "CAPACITY_CONFIG {}",
+        kxed::serde_json::json!({
+            "levels": LEVELS, "trials": TRIALS, "launcher": launcher.kind(),
+            "launcher_settings": launcher.settings(), "instances": launcher.instances(largest)?,
+            "start_delay_ms": START_DELAY_MS + allowance_ms(&launcher),
+        })
+    );
     let mut measurements = Vec::with_capacity(LEVELS.len());
     for processes in LEVELS {
         let mut trials = Vec::with_capacity(TRIALS);
         for _ in 0..TRIALS {
-            trials.push(run(processes).await?);
+            trials.push(run(&launcher, processes).await?);
         }
         measurements.push(Measurement::from_trials(processes, &trials)?);
     }
     Ok(measurements)
 }
 
-async fn run(processes: usize) -> Result<Trial, String> {
+/// 容器启动耗时只推迟共同起跑时刻与回收期限，测量窗口本身不变。
+fn allowance_ms(launcher: &Launcher) -> u64 {
+    launcher.startup_allowance().as_millis() as u64
+}
+
+async fn run(launcher: &Launcher, processes: usize) -> Result<Trial, String> {
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    let start_ms = epoch_ms() + START_DELAY_MS;
+    let start_ms = epoch_ms() + START_DELAY_MS + allowance_ms(launcher);
     let mut children = Vec::with_capacity(processes);
-    for _ in 0..processes {
-        let child = Command::new(&executable)
+    for index in 0..processes {
+        let child = launcher
+            .launch(index, &executable)
+            .inherit_env()
             .env("KXED_CAPACITY_WORKER", "1")
             .env("KXED_CAPACITY_START_MS", start_ms.to_string())
             .env("KXED_CAPACITY_TELL_MS", TELL_MS.to_string())
@@ -52,35 +69,30 @@ async fn run(processes: usize) -> Result<Trial, String> {
             .env("KXED_CAPACITY_CPU_MS", CPU_MS.to_string())
             .env("KXED_CAPACITY_HTTP_MS", HTTP_MS.to_string())
             .env("KXED_CAPACITY_PHASE_GAP_MS", PHASE_GAP_MS.to_string())
-            .kill_on_drop(true)
-            .stdin(Stdio::null())
-            .stderr(Stdio::piped())
-            .stdout(Stdio::piped())
+            .env(HOST_ENV, launcher.host(index)?.to_string())
+            .stdio(Stdio::null(), Stdio::piped(), Stdio::piped())
             .spawn();
         match child {
-            Ok(mut child) => match child.id() {
-                Some(pid) => children.push((pid, child)),
-                None => {
-                    let _ = child.start_kill();
-                    let _ = child.wait().await;
-                    stop_children(&mut children).await;
-                    return Err("capacity child has no process id".into());
-                }
-            },
+            Ok(child) => children.push(child),
             Err(error) => {
                 stop_children(&mut children).await;
                 return Err(format!("spawn N={processes} worker: {error}"));
             }
         }
     }
-    collect_trial(processes, children).await
+    collect_trial(launcher, processes, children).await
 }
 
-async fn collect_trial(processes: usize, children: Vec<(u32, Child)>) -> Result<Trial, String> {
+async fn collect_trial(
+    launcher: &Launcher,
+    processes: usize,
+    children: Vec<Instance>,
+) -> Result<Trial, String> {
+    let limit = Duration::from_secs(8) + launcher.startup_allowance();
     let mut workers = Vec::with_capacity(processes);
     let mut errors = Vec::new();
-    for (pid, child) in children {
-        match collect_worker(pid, child).await {
+    for child in children {
+        match collect_worker(child, limit).await {
             Ok(worker) => workers.push(worker),
             Err(error) => errors.push(error),
         }
@@ -98,19 +110,20 @@ async fn collect_trial(processes: usize, children: Vec<(u32, Child)>) -> Result<
     Ok(Trial { workers })
 }
 
-async fn stop_children(children: &mut [(u32, Child)]) {
-    for (_, child) in children.iter_mut() {
+async fn stop_children(children: &mut [Instance]) {
+    for child in children.iter_mut() {
         let _ = child.start_kill();
     }
-    for (_, child) in children.iter_mut() {
+    for child in children.iter_mut() {
         let _ = child.wait().await;
     }
 }
 
-async fn collect_worker(expected_pid: u32, child: Child) -> Result<WorkerResult, String> {
-    let output = tokio::time::timeout(Duration::from_secs(8), child.wait_with_output())
+async fn collect_worker(mut child: Instance, limit: Duration) -> Result<WorkerResult, String> {
+    let expected_pid = child.id().ok_or("capacity child has no process id")?;
+    let output = tokio::time::timeout(limit, child.wait_with_output())
         .await
-        .map_err(|_| format!("worker pid={expected_pid} exceeded 8s"))?
+        .map_err(|_| format!("worker pid={expected_pid} exceeded {}s", limit.as_secs()))?
         .map_err(|error| error.to_string())?;
     if !output.status.success() {
         return Err(format!(
@@ -136,12 +149,9 @@ async fn collect_worker(expected_pid: u32, child: Child) -> Result<WorkerResult,
             "worker pid={expected_pid} emitted unexpected output"
         ));
     }
-    if result.pid != expected_pid {
-        return Err(format!(
-            "worker process id mismatch: child={expected_pid} output={}",
-            result.pid
-        ));
-    }
+    child
+        .identify(result.pid)
+        .map_err(|error| format!("worker process id mismatch: {error}"))?;
     Ok(result)
 }
 

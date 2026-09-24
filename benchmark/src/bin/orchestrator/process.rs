@@ -1,8 +1,8 @@
+use kxed_bench::launch::{Instance, Launcher};
 use kxed_bench::{epoch_ms, read_control_file, BenchCommand, NodeStatus};
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
-use tokio::process::{Child, Command};
 
 pub(super) fn node_bin() -> Result<PathBuf, String> {
     if let Some(path) = std::env::var_os("KXED_NODE_BIN") {
@@ -30,8 +30,8 @@ pub(super) struct TempWorkspace {
 }
 
 impl TempWorkspace {
-    pub(super) fn new() -> Result<Self, String> {
-        let path = std::env::temp_dir().join(format!(
+    pub(super) fn new(root: &Path) -> Result<Self, String> {
+        let path = root.join(format!(
             "kxed-orchestrator-{}-{}",
             std::process::id(),
             epoch_ms()
@@ -52,15 +52,32 @@ impl Drop for TempWorkspace {
 }
 
 pub(super) struct NodeProcess {
-    child: Option<Child>,
+    child: Option<Instance>,
     announce: PathBuf,
     status: PathBuf,
     command: PathBuf,
+    stderr: PathBuf,
 }
 
 impl NodeProcess {
+    /// 临时目录在编排结束时删除，异常退出的原因只能随错误信息带出。
+    pub(super) fn stderr_tail(&self) -> String {
+        let text = std::fs::read_to_string(&self.stderr).unwrap_or_default();
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .collect();
+        lines[lines.len().saturating_sub(8)..].join(" | ")
+    }
+
+    /// 发信号用的 node PID；docker 模式在读到 announce 里的自报 PID 之前为空。
     pub(super) fn id(&self) -> Option<u32> {
-        self.child.as_ref().and_then(Child::id)
+        self.child.as_ref().and_then(Instance::worker_pid)
+    }
+
+    pub(super) fn identify(&mut self, pid: u32) -> Result<(), String> {
+        let child = self.child.as_mut().ok_or("node was already reaped")?;
+        child.identify(pid).map(|_| ())
     }
 
     pub(super) fn announce(&self) -> &Path {
@@ -79,7 +96,10 @@ impl NodeProcess {
             None => Ok(()),
             Some(status) => {
                 self.child = None;
-                Err(format!("node exited early with {status}"))
+                Err(format!(
+                    "node exited early with {status}; stderr: {}",
+                    self.stderr_tail()
+                ))
             }
         }
     }
@@ -89,7 +109,7 @@ impl NodeProcess {
             .child
             .take()
             .ok_or_else(|| "node already stopped".to_string())?;
-        child.start_kill().map_err(|error| error.to_string())?;
+        child.start_kill()?;
         child.wait().await.map_err(|error| error.to_string())
     }
 }
@@ -102,38 +122,48 @@ impl Drop for NodeProcess {
     }
 }
 
+pub(super) struct NodeSpec<'a> {
+    pub bin: &'a Path,
+    pub temp: &'a Path,
+    pub seed: &'a str,
+    pub cluster_id: &'a str,
+    pub quorum: usize,
+}
+
+/// `slot` 选择实例放置，`index` 命名本进程的控制文件；先后运行的进程可以共用一个 slot。
 pub(super) fn spawn_node(
-    bin: &Path,
-    temp: &Path,
+    launcher: &Launcher,
+    slot: usize,
     index: usize,
-    seed: &str,
-    cluster_id: &str,
-    quorum: usize,
+    spec: &NodeSpec<'_>,
 ) -> Result<NodeProcess, String> {
-    let announce = temp.join(format!("node-{index}.announce"));
-    let status = temp.join(format!("node-{index}.status"));
-    let command = temp.join(format!("node-{index}.command"));
-    let child = Command::new(bin)
-        .env("KXED__FABRIC__CLUSTER__BIND", "127.0.0.1:0")
-        .env("KXED__FABRIC__GOSSIP__BIND", "127.0.0.1:0")
-        .env("KXED__FABRIC__CLUSTER__ADVERTISE", "127.0.0.1:0")
-        .env("KXED__FABRIC__GOSSIP__ADVERTISE", "127.0.0.1:0")
-        .env("KXED__FABRIC__SEEDS", seed)
-        .env("KXED__FABRIC__PLACEMENT__QUORUM", quorum.to_string())
-        .env("KXED__FABRIC__CLUSTER_ID", cluster_id)
+    let announce = spec.temp.join(format!("node-{index}.announce"));
+    let status = spec.temp.join(format!("node-{index}.status"));
+    let command = spec.temp.join(format!("node-{index}.command"));
+    let stderr = spec.temp.join(format!("node-{index}.stderr"));
+    let stderr_file = std::fs::File::create(&stderr).map_err(|error| error.to_string())?;
+    let ephemeral = format!("{}:0", launcher.host(slot)?);
+    let child = launcher
+        .launch(slot, spec.bin)
+        .inherit_env()
+        .env("KXED__FABRIC__CLUSTER__BIND", ephemeral.as_str())
+        .env("KXED__FABRIC__GOSSIP__BIND", ephemeral.as_str())
+        .env("KXED__FABRIC__CLUSTER__ADVERTISE", ephemeral.as_str())
+        .env("KXED__FABRIC__GOSSIP__ADVERTISE", ephemeral.as_str())
+        .env("KXED__FABRIC__SEEDS", spec.seed)
+        .env("KXED__FABRIC__PLACEMENT__QUORUM", spec.quorum.to_string())
+        .env("KXED__FABRIC__CLUSTER_ID", spec.cluster_id)
         .env("KXED_ANNOUNCE", &announce)
         .env("KXED_STATUS", &status)
         .env("KXED_COMMAND", &command)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| error.to_string())?;
+        .stdio(Stdio::null(), Stdio::null(), Stdio::from(stderr_file))
+        .spawn()?;
     Ok(NodeProcess {
         child: Some(child),
         announce,
         status,
         command,
+        stderr,
     })
 }
 
@@ -149,17 +179,7 @@ pub(super) fn write_command(node: &NodeProcess, command: &BenchCommand) -> Resul
 }
 
 pub(super) async fn signal(pid: u32, signal: &str) -> Result<(), String> {
-    let status = Command::new("kill")
-        .arg(signal)
-        .arg(pid.to_string())
-        .status()
-        .await
-        .map_err(|error| error.to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("kill {signal} {pid} exited {status}"))
-    }
+    kxed_bench::launch::signal(pid, signal)
 }
 
 pub(super) async fn wait_clean_exit(
@@ -176,7 +196,12 @@ pub(super) async fn wait_clean_exit(
             match child.try_wait().map_err(|error| error.to_string())? {
                 None => running += 1,
                 Some(status) if status.success() => node.child = None,
-                Some(status) => return Err(format!("node shutdown exit {status}")),
+                Some(status) => {
+                    return Err(format!(
+                        "node shutdown exit {status}; stderr: {}",
+                        node.stderr_tail()
+                    ))
+                }
             }
         }
         if running == 0 {

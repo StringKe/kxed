@@ -2,11 +2,6 @@ use super::resources::Sample;
 use super::workload::{Measurement, PARTITIONS};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub struct Summary {
-    pub normal: f64,
-    pub map_reduce: f64,
-}
-
 pub fn verify(
     measurement: &Measurement,
     count: u64,
@@ -176,38 +171,11 @@ pub fn print(
     Ok(rate)
 }
 
-pub fn summarize(
-    nodes: usize,
-    normal: &mut [f64],
-    graph: &mut [f64],
-    baseline: Option<&Summary>,
-) -> Summary {
-    normal.sort_by(f64::total_cmp);
-    graph.sort_by(f64::total_cmp);
-    let summary = Summary {
-        normal: normal[normal.len() / 2],
-        map_reduce: graph[graph.len() / 2],
-    };
-    let reference = baseline.unwrap_or(&summary);
-    println!(
-        "TASK_SCALE {}",
-        kxed::serde_json::json!({
-            "n": nodes,
-            "baseline_nodes": if baseline.is_some() { 1 } else { nodes },
-            "normal_median_per_second": summary.normal,
-            "map_reduce_median_partitions_per_second": summary.map_reduce,
-            "normal_speedup": summary.normal / reference.normal,
-            "map_reduce_speedup": summary.map_reduce / reference.map_reduce,
-        })
-    );
-    summary
-}
-
 fn percentile(values: &[u64], percentile: usize) -> u64 {
     values[(values.len() * percentile).div_ceil(100) - 1]
 }
 
-fn mode_delta<'a>(
+pub fn mode_delta<'a>(
     before: &BTreeMap<String, u64>,
     after: &'a BTreeMap<String, u64>,
 ) -> Result<BTreeMap<&'a str, u64>, String> {

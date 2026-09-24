@@ -16,8 +16,9 @@ pub async fn run() -> Result<(), String> {
     let seed = required("KXED_DISPATCH_SEED")?;
     let gossip = required("KXED_DISPATCH_GOSSIP")?;
     let namespace = required("KXED_DISPATCH_NAMESPACE")?;
+    let ephemeral = format!("{}:0", kxed_bench::launch::bind_host()?);
     let repository = ConfigLoader::testing()
-        .with_override("fabric.cluster.bind", "127.0.0.1:0")
+        .with_override("fabric.cluster.bind", ephemeral.as_str())
         .and_then(|loader| loader.with_override("fabric.gossip.bind", gossip))
         .and_then(|loader| loader.with_override("fabric.cluster_id", namespace))
         .and_then(|loader| loader.with_override("fabric.node_id", format!("{:032x}", index + 1)))
@@ -30,7 +31,7 @@ pub async fn run() -> Result<(), String> {
         })
         .and_then(|loader| loader.with_override("fabric.placement.quorum", count / 2 + 1))
         .and_then(|loader| loader.with_override("server.public.enabled", false))
-        .and_then(|loader| loader.with_override("server.http.bind", "127.0.0.1:0"))
+        .and_then(|loader| loader.with_override("server.http.bind", ephemeral.as_str()))
         .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
         .and_then(ConfigLoader::load)
         .map_err(|error| error.to_string())?;

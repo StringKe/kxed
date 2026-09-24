@@ -104,6 +104,8 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 
 B0 测量本机唤醒任务并取回应答的往返能力，用来辅助判断 B2 的变化是否来自宿主调度。F1d 包含 SQL 持久接纳和结果提交，不能用 B0 的固定比例解释其吞吐。
 
+B1 与 B3 的生产者在主线程上运行，消费者在 runtime worker 线程上运行。生产者遇到 `Busy` 时让出 OS 线程；单 CPU 主机上两者共用一个核，自旋会占满时间片，使测量值变成时间片轮转的结果。多核主机上没有其他可运行线程时，让出立即返回，与自旋等价。
+
 `cargo run --locked --release -p kxed-bench --bin kxed-gates -- --channel-control` 在同一个 current-thread runtime 上比较裸 TCP echo 与 Fabric TCP pair ask。两端启用 TCP_NODELAY，载荷为 64 B、1 KiB、16 KiB，最多 1、32、256 个在途请求，每组重复 3 次并交替顺序。两种路径都校验完整响应及序号。裸 TCP 逐条写入，echo 使用 Tokio copy；Fabric 保留 framing、流控、handler 和队列，因此这是实现开销与批量策略对照，不是语义等价的 RPC 库排名。
 
 默认每轮发送 500ms，吞吐计时还包含连接建立、最后一批应答和关闭；延迟从各请求提交时开始。`CHANNEL_SAMPLE` 区分完成次数与 `Busy`，只从成功往返计算吞吐和分位数。CPU 覆盖同进程的客户端及两端服务，RSS 是整个 sweep 的进程高水位，不能解释为该样本独占内存。`--channel-control fabric 16384 256` 可选择单组，`KXED_CHANNEL_DURATION_MS=5000` 可延长发送阶段供采样；采样运行不能混入无采样的性能中位数。
@@ -150,9 +152,11 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 
 该门禁测量负载分配到多个执行面后的主机总容量，不把对同一 mailbox 的并发竞争当作扩进程收益，也不承诺线性扩展公式。
 
+`kxed-gates --network-control` 是不经过 kxed 的裸 TCP echo 对照，用于区分框架瓶颈与宿主网络栈瓶颈。每个实例在一个 current-thread runtime 上同时运行 echo 服务与客户端，64 B 载荷、TCP_NODELAY，窗口为 1 和 32，每档测量 2s、重复 3 次。`local_pair` 连接本实例的服务，`cross_instance` 让实例 i 连接实例 `(i+1) % N` 的服务，N=1 时跳过。聚合吞吐是各实例往返数之和除以最慢实例的耗时，倍率以同窗口 `local_pair` N=1 的中位数为基准。吞吐与倍率是 `INFO`；只有 worker 协议错误或非零退出才判为失败。
+
 ### 3.4 多进程 Fabric 门禁
 
-`kxed-orchestrator` 默认启动 10 个真实 OS 进程，允许 `KXED_N=10..31`，并在过程中追加一个 late process，始终不超过 Fabric 的 32 进程上限。
+`kxed-orchestrator` 默认启动 10 个真实 OS 进程，允许 `KXED_N=10..31`，并在过程中追加一个 late process，始终不超过 Fabric 的 32 进程上限。O4 的 late process 被 SIGKILL 并回收后，O4b 的新进程复用它的实例位，因此隔离放置需要 N+1 个实例位。
 
 | ID | 行为 | PASS 条件 |
 |---|---|---|
@@ -214,6 +218,13 @@ R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 3
 
 Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`submit_to_handler` 从提交前到 handler 开始，包含接纳；`handler` 包含计算与协作调度的墙钟时间；`result_visibility` 从 handler 结束到提交端读回结果，包含持久结果提交和等待通知或轮询。后三段分解同宿主端到端等待，各阶段分位数不能直接相加。`KXED_TASK_BENCH_POLL_INTERVAL_MS` 仅供受控诊断，允许 1..=1000，默认 100；配置会写入 `TASK_CONFIG`，非默认间隔的结果不能混入默认基线。
 
+每轮固定批次之后再测两种稳态模式。提交端在 1s 预热和默认 3s 的测量窗口内保持在途窗口满载，Normal 保持 128 个 Task，MapReduce 保持 16 个 root。计数方式如下：
+
+- Normal 统计窗口内被提交端读回且通过校验的 Task。
+- MapReduce 的 root 同步推进、成批完成，按 root 计数会随窗口边界整批跳变。它统计各进程在窗口开闭两个墙钟时刻的 child 成功数之差，root 延迟取全部已排空的 root。
+
+窗口关闭后停止提交，排空并逐个校验全部已提交任务和参与规则；窗口内没有完成任何分区判为 FAIL。`TASK_SUSTAINED` 输出窗口吞吐、窗口 CPU 与各进程完成数。`TASK_SCALE` 同时输出固定批次与稳态的 N=1 比值，稳态比值为 `INFO`，不参与 D3 判定。`KXED_TASK_BENCH_SUSTAINED_MS` 可把窗口设为 500..=600000ms。`KXED_TASK_BENCH_EMIT=each` 让 mapper 逐个调用 `emit`，只用于对照默认的 `emit_all` 批量接纳。
+
 `process_started` 和 `process_succeeded` 记录每轮各进程 Normal、Map 和 MapReduce 的实际开始与成功完成次数，来自计时区间外读取的公开指标。child 结果 PID 证明计算完成，root 成功计数证明协调工作完成；只开始而未成功的 root 不能证明参与。两者的数量分别校验，root 成功不能补足缺失的 child。分担失败时另输出 `TASK_DISTRIBUTION_SAMPLE`，保留完成账本及各进程前后资源、执行计数，随后按原规则清理进程和 namespace。
 
 `./target/release/kxed-task-orchestrator --distribution-control` 固定 N=10，使用同一业务负载连续测量 20 轮 Normal 和 MapReduce。第 2 个 App 是唯一具备 scheduling 资格的实例，全部 App 保持 8 个执行槽，用于验证 root 协调位于非提交进程时的分担。子进程回报实际 scheduling 配置，控制进程逐个核对。它保留每轮结果、checksum、每个新增进程贡献和资源归零断言，首个失败处停止；通过输出 `TASK_DISTRIBUTION PASS`。该模式没有 N=1 对照，不替代 D3 扩容验收；`TASK_SCALE` 的 `baseline_nodes` 明确当前比值的基准实例数。
@@ -237,6 +248,28 @@ Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`
 测量时间包含控制进程的有界窗口调度、IPC 和等待全部监听者完成，因此是该驱动负载的端到端吞吐。传播延迟从构造事件前的同宿主 Unix 时间算到监听者接收，不含之后的载荷校验耗时；CPU 包含完整校验和监听账本。CPU 和 RSS 合计只含 App，RSS 是生命周期峰值；控制进程另计。健康负载不故意填满队列，E3 独立记录过载损失。进程重启不证明网络分区或可靠投递；必须重试的业务落库使用持久 Task。
 
 E7 与 D1/D2 复用 `benchmark/src/cpu.rs` 的计算内核，每次计算分 64 段协作让出 Tokio 执行权，没有 sleep、业务数据库访问或额外计算线程。预期结果在计时窗口外生成，监听者完成计算并核验后才计数。`completion_p50_us`、`completion_p95_us`、`completion_p99_us` 包含排队、传播和计算；传播延迟仍单独报告。Event 是广播，256 个事件在 N 个进程上触发 `512 × N` 次计算；Task 的 512 次计算由 N 个进程分担。两者的总工作量不同，不能用相同发布数或 callback 数直接比较扩容倍数。
+
+### 3.8 实例放置与单实例基线
+
+全部 benchmark binary 只接受 release 构建，debug 构建启动即以退出码 2 结束。多进程 binary 通过 `KXED_BENCH_LAUNCHER` 选择实例放置：
+
+| 值 | 放置 | 变量 |
+|---|---|---|
+| `local`（默认） | 本机子进程，回环地址与临时端口 | 无；同时设置 docker 或 ssh 变量时拒绝启动 |
+| `docker` | 每实例一个容器，独立网络命名空间、固定 IP 与专属 cpuset；控制进程须与容器共享 PID namespace | 必需 `KXED_BENCH_DOCKER_IMAGE`、`KXED_BENCH_DOCKER_NETWORK`、`KXED_BENCH_DOCKER_SUBNET`、`KXED_BENCH_DOCKER_CPU_BASE`；可选 `KXED_BENCH_DOCKER_CPUS_PER_NODE`（默认 1）、`KXED_BENCH_DOCKER_MEMORY`、`KXED_BENCH_DOCKER_VOLUMES`、`KXED_BENCH_DOCKER_BINARY_DIR`（默认 `/target/release`） |
+| `ssh` | 实例 i 固定在 `KXED_BENCH_SSH_HOSTS` 的第 i 台机器，监听该机器的内网 IP | 必需 `KXED_BENCH_SSH_HOSTS`（逗号分隔、不重复的 IPv4）与 `KXED_BENCH_SSH_BINARY_DIR`；可选 `KXED_BENCH_SSH_USER` |
+
+隔离模式使用固定端口：集群 7900、gossip 7901、HTTP 8080、业务 TCP 9000、UDP 9001、echo 7000。容器启动与 ssh 建连只推迟共同起跑时刻和启动超时，额外 5s，测量窗口不变。`KXED_BENCH_SHARED_DIR` 是控制进程与全部实例在同一路径可读写的目录；Resident 等需要共享工作目录的编排在隔离模式下必须设置，docker 模式下它必须位于可写的 `KXED_BENCH_DOCKER_VOLUMES` 挂载内。
+
+ssh 模式的前提：
+
+- 每台机器的 `KXED_BENCH_SSH_BINARY_DIR` 存放与控制进程同一构建的 binary。启动前逐台检查该目录与共享目录。
+- 主机数不少于编排的实例位数：`kxed-orchestrator` 需要 N+1 台，其余编排需要各自的最大 N。
+- 启动时按 binary 目录清理上次中断遗留的 worker。控制进程从该目录运行在任一目标机上时直接报错，否则会先杀掉自己。
+- 信号按 worker 自报的 PID 发送。不同机器报告相同 PID 时直接失败，因此每次运行前给各机器设置不重叠的 PID 起点，Linux 上写 `kernel.ns_last_pid`。
+- 跨机器延迟用各机器的墙钟计算，包含 NTP 偏差。
+
+`kxed-gates --single-process` 只运行 B 与 F，不运行容量 sweep。多台同规格机器可以同时各运行一次，以平均值作为单实例指标，并同时报告最小值与最大值。这种聚合只适用于不共享外部资源的负载；共享数据源的 D 门禁不能这样做，多个单实例同时运行会改变数据库负载。
 
 ## 4. 功能门禁
 
@@ -280,6 +313,16 @@ cargo build --locked --release -p kxed-bench --bins
 KXED_N=10 ./target/release/kxed-orchestrator
 KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 ./target/release/kxed-event-orchestrator
+```
+
+多机运行时，把 binary 复制到每台机器的同一目录，控制进程从另一目录启动，例如：
+
+```bash
+export KXED_BENCH_LAUNCHER=ssh
+export KXED_BENCH_SSH_HOSTS=10.50.0.11,10.50.0.12,10.50.0.13,10.50.0.14,10.50.0.15,10.50.0.16,10.50.0.17,10.50.0.18,10.50.0.19,10.50.0.20
+export KXED_BENCH_SSH_USER=ec2-user KXED_BENCH_SSH_BINARY_DIR=/data/kxed-bin KXED_BENCH_SHARED_DIR=/data/kxed-shared
+/data/kxed-ctl/kxed-gates
+KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/kxed-orchestrator
 ```
 
 四个 binary 的成功标记分别是 `GATES PASS`、`ORCH PASS`、`RESIDENT PASS` 与 `EVENTS PASS`；失败时以非零退出码结束并输出 `FAIL` 诊断行。Event 诊断可用 `--nodes 1` 或 `--nodes 2` 单独复现，单个 N 的结果不能替代完整矩阵。

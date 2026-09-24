@@ -7,6 +7,7 @@ const FRESH_STATUS: Duration = Duration::from_millis(500);
 
 pub(super) struct Announce {
     pub gossip: std::net::SocketAddr,
+    pid: u32,
 }
 
 pub(super) async fn wait_announce(
@@ -17,26 +18,48 @@ pub(super) async fn wait_announce(
     while started.elapsed() <= timeout {
         node.ensure_running()?;
         if let Some(contents) = read_control_file(node.announce()) {
-            let mut fields = contents.split_whitespace();
-            let _node = fields.next().ok_or_else(|| "announce node".to_string())?;
-            let gossip = fields
-                .next()
-                .ok_or_else(|| "announce gossip".to_string())?
-                .parse::<std::net::SocketAddr>()
-                .map_err(|error| error.to_string())?;
-            let fabric = fields
-                .next()
-                .ok_or_else(|| "announce fabric".to_string())?
-                .parse::<std::net::SocketAddr>()
-                .map_err(|error| error.to_string())?;
-            if gossip.port() == 0 || fabric.port() == 0 {
-                return Err("announce retained port 0".into());
-            }
-            return Ok(Announce { gossip });
+            let announce = parse_announce(&contents)?;
+            node.identify(announce.pid)?;
+            return Ok(announce);
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     Err("node announce timeout".into())
+}
+
+/// 收敛后每个 node 都写过 announce；docker 模式只能从这里拿到可发信号的 PID。
+pub(super) fn identify(nodes: &mut [NodeProcess]) -> Result<(), String> {
+    for node in nodes {
+        let contents = read_control_file(node.announce())
+            .ok_or_else(|| "node announce missing after convergence".to_string())?;
+        let announce = parse_announce(&contents)?;
+        node.identify(announce.pid)?;
+    }
+    Ok(())
+}
+
+fn parse_announce(contents: &str) -> Result<Announce, String> {
+    let mut fields = contents.split_whitespace();
+    let _node = fields.next().ok_or_else(|| "announce node".to_string())?;
+    let gossip = fields
+        .next()
+        .ok_or_else(|| "announce gossip".to_string())?
+        .parse::<std::net::SocketAddr>()
+        .map_err(|error| error.to_string())?;
+    let fabric = fields
+        .next()
+        .ok_or_else(|| "announce fabric".to_string())?
+        .parse::<std::net::SocketAddr>()
+        .map_err(|error| error.to_string())?;
+    let pid = fields
+        .next()
+        .ok_or_else(|| "announce pid".to_string())?
+        .parse::<u32>()
+        .map_err(|error| error.to_string())?;
+    if gossip.port() == 0 || fabric.port() == 0 {
+        return Err("announce retained port 0".into());
+    }
+    Ok(Announce { gossip, pid })
 }
 
 pub(super) async fn wait_cluster(

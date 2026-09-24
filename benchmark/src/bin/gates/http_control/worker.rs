@@ -18,7 +18,7 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
     if ![1, 16].contains(&connections) {
         return Err("unsupported HTTP connection count".into());
     }
-    let bind = SocketAddr::from(([127, 0, 0, 1], 0));
+    let bind = SocketAddr::new(kxed_bench::launch::bind_host()?, 0);
     match mode {
         "kxed" => {
             let running = App::new()

@@ -18,11 +18,12 @@ pub(super) async fn same_identity(
     let live = nodes.len();
     let started = Instant::now();
     respawn(settings, nodes, killed)?;
+    super::wait_converged(nodes, live, Duration::from_secs(30)).await?;
+    let restart_ms = started.elapsed().as_millis();
+    super::identify(&mut nodes[killed..=killed]).await?;
     let restarted = nodes[killed]
         .pid()
         .ok_or("R8: the restarted node has no pid")?;
-    super::wait_converged(nodes, live, Duration::from_secs(30)).await?;
-    let restart_ms = started.elapsed().as_millis();
     let settle = Duration::from_secs(10);
     probe::wait_value(&nodes[killed], probe::UNSTABLE_IDENTITY, 0.0, settle).await?;
 

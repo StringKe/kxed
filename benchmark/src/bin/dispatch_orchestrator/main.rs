@@ -4,12 +4,13 @@ mod protocol;
 mod worker;
 mod workload;
 
+use kxed_bench::launch::{ports, Launcher};
 use process::Node;
 use protocol::{Command, Mode, Reply};
-use std::net::UdpSocket;
 use std::time::Duration;
 
 fn main() {
+    kxed_bench::require_release_build();
     let args: Vec<_> = std::env::args().skip(1).collect();
     let result = match args.as_slice() {
         [mode, threads] if mode == "--worker" => parse_threads(threads)
@@ -57,6 +58,9 @@ async fn run(args: &[String]) -> Result<(), String> {
     };
     let expected: Vec<_> = (0..512).map(kxed_bench::cpu::expected).collect();
     let light: Vec<_> = (0..8192).collect();
+    let launcher = Launcher::from_env()?;
+    let topology = format!("real App processes, same binary; {}", launcher.topology());
+    let largest = cases.iter().map(|(count, _)| *count).max().unwrap_or(1);
     println!(
         "DISPATCH_CONFIG {}",
         kxed::serde_json::json!({
@@ -65,37 +69,38 @@ async fn run(args: &[String]) -> Result<(), String> {
             "source": "highest node id; Tokio control distributes fixed work evenly across Apps",
             "timing": "controller round trip including reply IPC; worker compute interval also reported",
             "resources": "App CPU deltas and lifetime peak RSS; controller excluded; no busy retries",
-            "topology": "real App processes on one host, same binary, ephemeral loopback sockets",
+            "topology": topology,
+            "launcher": launcher.kind(), "launcher_settings": launcher.settings(),
+            "instances": launcher.instances(largest)?,
         })
     );
     for (count, threads) in cases {
-        run_case(count, threads, &expected, &light).await?;
+        run_case(&launcher, count, threads, &expected, &light).await?;
     }
     println!("DISPATCH PASS");
     Ok(())
 }
 
 async fn run_case(
+    launcher: &Launcher,
     count: usize,
     threads: usize,
     expected: &[u64],
     light: &[u64],
 ) -> Result<(), String> {
     let reservations = (0..count)
-        .map(|_| UdpSocket::bind("127.0.0.1:0"))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
-    let addresses = reservations
+        .map(|index| launcher.reserve_udp(index, ports::GOSSIP))
+        .collect::<Result<Vec<_>, _>>()?;
+    let addresses: Vec<_> = reservations
         .iter()
-        .map(|socket| socket.local_addr().map(|address| address.to_string()))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|error| error.to_string())?;
+        .map(|reservation| reservation.address.to_string())
+        .collect();
     let namespace = format!("dispatch-bench-{}", uuid::Uuid::new_v4().simple());
     let mut nodes = Vec::with_capacity(count);
     let result = async {
         for (index, reservation) in reservations.into_iter().enumerate() {
             drop(reservation);
-            nodes.push(Node::spawn(&namespace, &addresses, index, threads)?);
+            nodes.push(Node::spawn(launcher, &namespace, &addresses, index, threads)?);
         }
         for node in &mut nodes { node.ready().await?; }
         converge(&mut nodes).await?;

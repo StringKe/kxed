@@ -3,16 +3,20 @@ mod channel_control;
 mod framework;
 mod host;
 mod http_control;
+mod network_control;
 
 use kxed_bench::{b1_local_tell, b2_local_ask, b3_tcp_tell, b4_busy, b4b_ok};
 
 const B4_BUSY_LIMIT_US: f64 = 1_000.0;
 
 fn main() {
+    kxed_bench::require_release_build();
     if channel_control::requested() {
         channel_control::main();
     } else if http_control::requested() {
         http_control::main();
+    } else if network_control::requested() {
+        network_control::main();
     } else if capacity::worker_mode() {
         capacity::worker_main();
     } else {
@@ -31,7 +35,8 @@ fn gates_main() {
             std::process::exit(2);
         }
     };
-    let failures = runtime.block_on(run_gates());
+    let capacity = !std::env::args().any(|arg| arg == "--single-process");
+    let failures = runtime.block_on(run_gates(capacity));
     if failures.is_empty() {
         println!("GATES PASS");
     } else {
@@ -42,7 +47,7 @@ fn gates_main() {
     }
 }
 
-async fn run_gates() -> Vec<String> {
+async fn run_gates(capacity: bool) -> Vec<String> {
     let mut failures = Vec::<String>::new();
     host::print(&host::measure().await);
 
@@ -91,6 +96,9 @@ async fn run_gates() -> Vec<String> {
             failures.extend(framework::failures(&measurement));
         }
         Err(error) => failures.push(format!("framework measurement failed: {error}")),
+    }
+    if !capacity {
+        return failures;
     }
 
     match capacity::sweep().await {

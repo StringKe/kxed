@@ -1,50 +1,49 @@
 use super::protocol::{Command, Reply};
+use kxed_bench::launch::{Instance, Launcher, HOST_ENV};
 use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
-use tokio::process::{Child, ChildStdin, ChildStdout};
+use tokio::process::{ChildStdin, ChildStdout};
 
 pub struct Node {
     pub pid: u32,
-    child: Child,
+    child: Instance,
     input: ChildStdin,
     output: Lines<BufReader<ChildStdout>>,
 }
 
 impl Node {
     pub fn spawn(
+        launcher: &Launcher,
         namespace: &str,
         addresses: &[String],
         index: usize,
         threads: usize,
     ) -> Result<Self, String> {
-        let mut child = tokio::process::Command::new(
-            std::env::current_exe().map_err(|error| error.to_string())?,
-        )
-        .args(["--worker", &threads.to_string()])
-        .env_clear()
-        .env("KXED_DISPATCH_N", addresses.len().to_string())
-        .env("KXED_DISPATCH_INDEX", index.to_string())
-        .env("KXED_DISPATCH_NAMESPACE", namespace)
-        .env("KXED_DISPATCH_GOSSIP", &addresses[index])
-        .env(
-            "KXED_DISPATCH_SEED",
-            if addresses.len() == 1 {
-                ""
-            } else {
-                &addresses[(index + 1) % addresses.len()]
-            },
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(|error| error.to_string())?;
+        let seed = if addresses.len() == 1 {
+            ""
+        } else {
+            &addresses[(index + 1) % addresses.len()]
+        };
+        let mut child = launcher
+            .launch(
+                index,
+                std::env::current_exe().map_err(|error| error.to_string())?,
+            )
+            .arg("--worker")
+            .arg(threads.to_string())
+            .env("KXED_DISPATCH_N", addresses.len().to_string())
+            .env("KXED_DISPATCH_INDEX", index.to_string())
+            .env("KXED_DISPATCH_NAMESPACE", namespace)
+            .env("KXED_DISPATCH_GOSSIP", &addresses[index])
+            .env("KXED_DISPATCH_SEED", seed)
+            .env(HOST_ENV, launcher.host(index)?.to_string())
+            .stdio(Stdio::piped(), Stdio::piped(), Stdio::inherit())
+            .spawn()?;
         Ok(Self {
             pid: child.id().ok_or("missing worker pid")?,
-            input: child.stdin.take().ok_or("missing worker stdin")?,
-            output: BufReader::new(child.stdout.take().ok_or("missing worker stdout")?).lines(),
+            input: child.stdin().ok_or("missing worker stdin")?,
+            output: BufReader::new(child.stdout().ok_or("missing worker stdout")?).lines(),
             child,
         })
     }
@@ -54,7 +53,13 @@ impl Node {
             .await
             .map_err(|_| "worker startup timeout")??
         {
-            Reply::Ready { pid } if pid == self.pid => Ok(()),
+            Reply::Ready { pid } => {
+                self.pid = self
+                    .child
+                    .identify(pid)
+                    .map_err(|error| format!("invalid worker identity: {error}"))?;
+                Ok(())
+            }
             reply => Err(format!("invalid worker identity: {reply:?}")),
         }
     }
@@ -101,7 +106,7 @@ impl Node {
         }
         .await;
         if result.is_err() {
-            self.child.start_kill().map_err(|error| error.to_string())?;
+            self.child.start_kill()?;
             tokio::time::timeout(Duration::from_secs(5), self.child.wait())
                 .await
                 .map_err(|_| "worker kill timeout")?

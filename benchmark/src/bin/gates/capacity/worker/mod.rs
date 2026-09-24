@@ -94,7 +94,8 @@ fn run_tell(handle: &FabricHandle, duration: Duration) -> u64 {
         if handle.tell(Dest::Local, 40, payload.clone()).is_ok() {
             count += 1;
         } else {
-            std::hint::spin_loop();
+            // 单 CPU 主机上自旋会占满时间片，让出后消费线程才能排空。
+            std::thread::yield_now();
         }
     }
     count

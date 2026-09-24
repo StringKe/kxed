@@ -2,9 +2,9 @@ mod worker;
 
 use futures_util::future::try_join_all;
 use kxed::serde::{Deserialize, Serialize};
+use kxed_bench::launch::{Launcher, HOST_ENV};
 use std::process::Stdio;
 use std::time::Duration;
-use tokio::process::Command;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(crate = "kxed::serde")]
@@ -45,7 +45,13 @@ pub(super) fn main() {
 }
 
 async fn sweep() -> Result<(), String> {
-    println!("HTTP_CONTROL_CONFIG server_and_client=one_current_thread_runtime connections_per_worker=1,16 duration_seconds=1 warmup_ms=100 trials=3 response_bytes=2 database=ephemeral_sqlite_for_kxed");
+    let launcher = Launcher::from_env()?;
+    println!(
+        "HTTP_CONTROL_CONFIG server_and_client=one_current_thread_runtime connections_per_worker=1,16 duration_seconds=1 warmup_ms=100 trials=3 response_bytes=2 database=ephemeral_sqlite_for_kxed launcher={} launcher_settings={} instances={}",
+        launcher.kind(),
+        launcher.settings(),
+        launcher.instances(10)?
+    );
     for n in [1, 2, 4, 8, 10] {
         for connections in [1, 16] {
             for repetition in 1..=3 {
@@ -56,7 +62,7 @@ async fn sweep() -> Result<(), String> {
                     ["kxed", "axum"]
                 };
                 for mode in modes {
-                    let samples = trial(n, connections, mode).await?;
+                    let samples = trial(&launcher, n, connections, mode).await?;
                     let requests: u64 = samples.iter().map(|row| row.requests).sum();
                     let elapsed = samples
                         .iter()
@@ -81,27 +87,31 @@ async fn sweep() -> Result<(), String> {
     Ok(())
 }
 
-async fn trial(n: usize, connections: usize, mode: &str) -> Result<Vec<Sample>, String> {
+async fn trial(
+    launcher: &Launcher,
+    n: usize,
+    connections: usize,
+    mode: &str,
+) -> Result<Vec<Sample>, String> {
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    let start = kxed_bench::epoch_ms() + 1000;
+    let allowance = launcher.startup_allowance();
+    let start = kxed_bench::epoch_ms() + 1000 + allowance.as_millis() as u64;
+    let limit = Duration::from_secs(10) + allowance;
     let mut pending = Vec::new();
-    for _ in 0..n {
-        let child = Command::new(&executable)
-            .env_clear()
+    for index in 0..n {
+        let mut child = launcher
+            .launch(index, &executable)
             .env("KXED_HTTP_CONTROL_WORKER", mode)
             .env("KXED_HTTP_CONTROL_CONNECTIONS", connections.to_string())
             .env("KXED_HTTP_CONTROL_START", start.to_string())
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|error| error.to_string())?;
+            .env(HOST_ENV, launcher.host(index)?.to_string())
+            .stdio(Stdio::null(), Stdio::piped(), Stdio::piped())
+            .spawn()?;
         let pid = child.id().ok_or("HTTP worker did not expose its pid")?;
         pending.push(async move {
-            let output = tokio::time::timeout(Duration::from_secs(10), child.wait_with_output())
+            let output = tokio::time::timeout(limit, child.wait_with_output())
                 .await
-                .map_err(|_| "HTTP worker exceeded 10s")?
+                .map_err(|_| format!("HTTP worker exceeded {}s", limit.as_secs()))?
                 .map_err(|error| error.to_string())?;
             if !output.status.success() {
                 return Err(format!(
@@ -111,7 +121,7 @@ async fn trial(n: usize, connections: usize, mode: &str) -> Result<Vec<Sample>, 
             }
             let sample: Sample =
                 kxed::serde_json::from_slice(&output.stdout).map_err(|error| error.to_string())?;
-            if sample.pid != pid
+            if child.identify(sample.pid).is_err()
                 || sample.requests == 0
                 || !sample.elapsed_seconds.is_finite()
                 || sample.elapsed_seconds < 1.0

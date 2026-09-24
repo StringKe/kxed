@@ -17,6 +17,7 @@ use user::{HandlerSlot, UserHarness};
 
 #[tokio::main(flavor = "multi_thread", worker_threads = 1)]
 async fn main() {
+    kxed_bench::require_release_build();
     if let Err(error) = run().await {
         eprintln!("kxed-node: {error}");
         std::process::exit(1);
@@ -48,7 +49,13 @@ async fn run() -> Result<(), String> {
     let command_path = required_path("KXED_COMMAND")?;
     atomic_write(
         &announce_path,
-        &format!("{} {} {}\n", fabric.local_id(), gossip_addr, fabric_addr),
+        &format!(
+            "{} {} {} {}\n",
+            fabric.local_id(),
+            gossip_addr,
+            fabric_addr,
+            std::process::id()
+        ),
     )?;
 
     let mut interval = tokio::time::interval(Duration::from_millis(20));

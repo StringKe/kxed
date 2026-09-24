@@ -7,8 +7,8 @@ use std::time::Instant;
 pub const PARTITIONS: u64 = 512;
 pub use kxed_bench::cpu::{expected_checksum, ROUNDS as CPU_ROUNDS};
 pub const ROOTS: u64 = 16;
-const CHILDREN: u64 = PARTITIONS / ROOTS;
-const IN_FLIGHT: usize = 128;
+pub const CHILDREN: u64 = PARTITIONS / ROOTS;
+pub const IN_FLIGHT: usize = 128;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(crate = "kxed::serde")]
@@ -52,12 +52,23 @@ impl MapReduceTask for Fold {
 
     fn map<'a>(&'a mut self, context: MapContext<Compute>) -> TaskFuture<'a, Result<(), String>> {
         Box::pin(async move {
-            for sequence in self.first..self.first + CHILDREN {
+            let children = (self.first..self.first + CHILDREN)
+                .map(|sequence| {
+                    let key =
+                        ChildKey::new(sequence.to_string()).map_err(|error| error.to_string())?;
+                    Ok((key, Compute { sequence }))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            if crate::worker::emits_each() {
+                for (key, child) in children {
+                    context
+                        .emit(key, child)
+                        .await
+                        .map_err(|error| error.to_string())?;
+                }
+            } else {
                 context
-                    .emit(
-                        ChildKey::new(sequence.to_string()).map_err(|error| error.to_string())?,
-                        Compute { sequence },
-                    )
+                    .emit_all(children)
                     .await
                     .map_err(|error| error.to_string())?;
             }
@@ -199,6 +210,50 @@ pub async fn graph(service: &TaskService) -> Result<Measurement, String> {
         }
     }
     Ok(measurement)
+}
+
+/// 稳态模式的单个 Normal 任务，返回结果值与执行进程。
+pub async fn sustained_normal(
+    service: &TaskService,
+    sequence: u64,
+) -> Result<(u64, Vec<(u32, u64)>), String> {
+    let handle = Compute { sequence }
+        .submit(
+            service,
+            TaskOptions::new(64).map_err(|error| error.to_string())?,
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    let result = handle.result().await.map_err(|error| error.to_string())?;
+    match result.as_ref() {
+        TaskOutcome::Succeeded((actual, value, pid, _, _)) if *actual == sequence => {
+            Ok((*value, vec![(*pid, 1)]))
+        }
+        other => Err(format!(
+            "Normal result did not match partition {sequence}: {other:?}"
+        )),
+    }
+}
+
+/// 稳态模式的单个 MapReduce root，覆盖分区 `root * CHILDREN` 起的连续区间。
+pub async fn sustained_root(
+    service: &TaskService,
+    root: u64,
+) -> Result<(u64, Vec<(u32, u64)>), String> {
+    let handle = Fold {
+        first: root * CHILDREN,
+    }
+    .submit(
+        service,
+        TaskOptions::new(4096).map_err(|error| error.to_string())?,
+    )
+    .await
+    .map_err(|error| error.to_string())?;
+    let result = handle.result().await.map_err(|error| error.to_string())?;
+    match result.as_ref() {
+        TaskOutcome::Succeeded((checksum, workers)) => Ok((*checksum, workers.clone())),
+        other => Err(format!("MapReduce did not succeed: {other:?}")),
+    }
 }
 
 fn now_micros() -> u64 {
