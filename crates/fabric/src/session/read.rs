@@ -17,10 +17,20 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
 ) {
     let (in_tx, in_rx) = bounded::<Budgeted<RemoteInbound>>(APP_INBOUND);
     let overflow_rx = in_rx.clone();
+    let backlog = Arc::new(AtomicUsize::new(0));
     let consumer_session = session.clone();
     let consumer_handler = handler.clone();
+    let consumer_asks = ask_handlers.clone();
+    let consumer_backlog = backlog.clone();
     let consumer = tokio::spawn(async move {
-        consume_inbound(consumer_session, in_rx, consumer_handler, ask_handlers).await;
+        consume_inbound(
+            consumer_session,
+            in_rx,
+            consumer_handler,
+            consumer_asks,
+            consumer_backlog,
+        )
+        .await;
     });
     session.register_task("consumer", consumer, false);
 
@@ -199,16 +209,21 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     reply: is_ask.then(|| reply.take().expect("ask reply permit")),
                     cancel,
                 };
-                if enqueue_inbound(
-                    session.as_ref(),
-                    &in_tx,
-                    &overflow_rx,
+                let direct = dispatch_direct(
+                    &session,
+                    &handler,
+                    &ask_handlers,
+                    &backlog,
                     Budgeted::new(inbound, bytes),
-                )
-                .is_err()
-                {
-                    session.close();
-                    return;
+                );
+                if let Some(queued) = direct {
+                    backlog.fetch_add(1, Ordering::AcqRel);
+                    if enqueue_inbound(session.as_ref(), &in_tx, &overflow_rx, &backlog, queued)
+                        .is_err()
+                    {
+                        session.close();
+                        return;
+                    }
                 }
                 if let Some(id) = ack_id {
                     drop(reply);
@@ -240,70 +255,6 @@ fn record_settle(session: &Session, outcome: Settle, corr: u128) {
             corr,
             "fabric settlement from a foreign session dropped"
         );
-    }
-}
-
-fn enqueue_inbound(
-    session: &Session,
-    sender: &Sender<Budgeted<RemoteInbound>>,
-    overflow: &Receiver<Budgeted<RemoteInbound>>,
-    mut queued: Budgeted<RemoteInbound>,
-) -> Result<(), ()> {
-    loop {
-        match sender.try_send(queued) {
-            Ok(()) => return Ok(()),
-            Err(TrySendError::Disconnected(_)) => return Err(()),
-            Err(TrySendError::Full(returned)) => queued = returned,
-        }
-        match overflow.try_recv() {
-            Ok(dropped) => drop_oldest_inbound(session, dropped)?,
-            Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => return Err(()),
-        }
-    }
-}
-
-async fn consume_inbound(
-    session: Arc<Session>,
-    receiver: Receiver<Budgeted<RemoteInbound>>,
-    handler: Arc<dyn MailboxHandler>,
-    ask_handlers: Arc<Semaphore>,
-) {
-    let mut ask_futures = FuturesUnordered::new();
-    let mut input_open = true;
-    loop {
-        if session.is_closed() {
-            return;
-        }
-        if !input_open {
-            while ask_futures.next().await.is_some() {}
-            return;
-        }
-        let mut wake = std::pin::pin!(session.close_notify.notified());
-        let _ = wake.as_mut().enable();
-        let paused = session.pause_app.load(Ordering::Acquire) && !session.is_closed();
-        tokio::select! {
-            received = receiver.recv_async(), if !paused => match received {
-                Ok(received) if received.item().is_ask => {
-                    ask_futures.push(execute_remote_ask(
-                        session.clone(),
-                        handler.clone(),
-                        ask_handlers.clone(),
-                        received,
-                    ));
-                }
-                Ok(received) => {
-                    execute_remote_tell(session.as_ref(), handler.as_ref(), received);
-                }
-                Err(_) => input_open = false,
-            },
-            _ = ask_futures.next(), if !ask_futures.is_empty() => {}
-            _ = wake.as_mut() => {
-                if session.is_closed() {
-                    return;
-                }
-            }
-        }
     }
 }
 

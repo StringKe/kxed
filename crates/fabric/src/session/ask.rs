@@ -41,6 +41,58 @@ pub(super) async fn execute_remote_ask(
     ask_handlers: Arc<Semaphore>,
     received: Budgeted<RemoteInbound>,
 ) {
+    let permits = {
+        let cancel = received
+            .item()
+            .cancel
+            .as_ref()
+            .expect("ask has cancellation guard");
+        tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return,
+            permits = acquire_ask_permits(&session, ask_handlers) => permits,
+        }
+    };
+    match permits {
+        Some(permits) => spawn_remote_ask(session, handler, permits, received),
+        None => {
+            let (inbound, _bytes) = received.into_parts();
+            let reply = inbound.reply.expect("ask has reply permit");
+            let _ = reply.enqueue(
+                &session,
+                encode_wire(Frame::Reject {
+                    id: inbound.envelope.corr,
+                    ask: true,
+                    reason: Reject::Closed,
+                }),
+            );
+        }
+    }
+}
+
+/// 两级额度都能立即取得时直接交给执行器，省去 consumer 排队与唤醒；取不到时原样交还排队。
+pub(super) fn try_spawn_remote_ask(
+    session: &Arc<Session>,
+    handler: &Arc<dyn MailboxHandler>,
+    ask_handlers: &Arc<Semaphore>,
+    received: Budgeted<RemoteInbound>,
+) -> Option<Budgeted<RemoteInbound>> {
+    let Ok(local) = session.session_ask_handlers.clone().try_acquire_owned() else {
+        return Some(received);
+    };
+    let Ok(global) = ask_handlers.clone().try_acquire_owned() else {
+        return Some(received);
+    };
+    spawn_remote_ask(session.clone(), handler.clone(), (local, global), received);
+    None
+}
+
+fn spawn_remote_ask(
+    session: Arc<Session>,
+    handler: Arc<dyn MailboxHandler>,
+    permits: (OwnedSemaphorePermit, OwnedSemaphorePermit),
+    received: Budgeted<RemoteInbound>,
+) {
     let (inbound, bytes) = received.into_parts();
     let RemoteInbound {
         envelope,
@@ -53,24 +105,6 @@ pub(super) async fn execute_remote_ask(
     debug_assert!(is_ask);
     let reply = reply.expect("ask has reply permit");
     let cancel = cancel.expect("ask has cancellation guard");
-    // 先取 session 本地额度再取全局额度：没有本地上限时，一个对端压满 256 条
-    // 在途 ask 就能占尽全局池，其它 session 的 CreditLease 一并停止归还。
-    let permits = tokio::select! {
-        biased;
-        _ = cancel.cancelled() => return,
-        permits = acquire_ask_permits(&session, ask_handlers) => permits,
-    };
-    let Some(permits) = permits else {
-        let _ = reply.enqueue(
-            &session,
-            encode_wire(Frame::Reject {
-                id: envelope.corr,
-                ask: true,
-                reason: Reject::Closed,
-            }),
-        );
-        return;
-    };
     let executor_session = session.clone();
     let failure_session = session.clone();
     executor_session.ask_tasks.spawn(
@@ -136,7 +170,8 @@ pub(super) async fn execute_remote_ask(
 }
 
 /// 两个 permit 的生命周期必须与 inbound lease、byte permit 和远程 CreditLease 相同，
-/// 所以一起取、一起在 handler 结束后释放。
+/// 所以一起取、一起在 handler 结束后释放。先取 session 本地额度再取全局额度：
+/// 没有本地上限时，一个对端压满在途 ask 就能占尽全局池，其它 session 的信用归还一并停止。
 async fn acquire_ask_permits(
     session: &Session,
     ask_handlers: Arc<Semaphore>,

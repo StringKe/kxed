@@ -75,11 +75,10 @@ impl Session {
         session
     }
 
+    /// 暂停同样要唤醒：consumer 可能在暂停前已挂在 recv 上，醒来后才会重读暂停位。
     pub fn pause_app(&self, pause: bool) {
         self.pause_app.store(pause, Ordering::SeqCst);
-        if !pause {
-            self.close_notify.notify_waiters();
-        }
+        self.close_notify.notify_waiters();
     }
 
     pub fn outbound_credit(&self) -> u32 {

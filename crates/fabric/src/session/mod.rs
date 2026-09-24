@@ -21,7 +21,7 @@ use std::collections::{hash_map::RandomState, HashMap, HashSet};
 use std::future::Future;
 use std::hash::BuildHasher;
 use std::io::IoSlice;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -176,6 +176,7 @@ impl Drop for SessionShutdownGuard<'_> {
 mod ask;
 mod core;
 mod credit;
+mod dispatch;
 mod hello;
 mod presence;
 mod read;
@@ -188,8 +189,12 @@ mod write;
 pub use hello::exchange_hello;
 pub use presence::{PresenceEntry, PresenceTable};
 
-use ask::{drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_inbound};
+use ask::{
+    drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_inbound,
+    try_spawn_remote_ask,
+};
 use credit::{CreditLease, CreditReturn};
+use dispatch::{consume_inbound, dispatch_direct, enqueue_inbound};
 use read::{reader, RemoteInbound};
 use remote_cancel::{RemoteAskGuard, RemoteAskRegistration, RemoteAskRegistry};
 use write::writer;

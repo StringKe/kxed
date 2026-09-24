@@ -1,0 +1,95 @@
+use super::*;
+
+/// 返回 `Some` 表示帧必须交给 consumer 排队。backlog 统计已交给 consumer 但尚未处理完的帧；
+/// 只有它为零且未暂停时才能绕过队列，否则直接执行的 Tell 会越过更早的 Tell，Ask 会插到排队 Ask 前面。
+pub(super) fn dispatch_direct(
+    session: &Arc<Session>,
+    handler: &Arc<dyn MailboxHandler>,
+    ask_handlers: &Arc<Semaphore>,
+    backlog: &AtomicUsize,
+    received: Budgeted<RemoteInbound>,
+) -> Option<Budgeted<RemoteInbound>> {
+    if backlog.load(Ordering::Acquire) != 0 || session.pause_app.load(Ordering::Acquire) {
+        return Some(received);
+    }
+    if received.item().is_ask {
+        try_spawn_remote_ask(session, handler, ask_handlers, received)
+    } else {
+        execute_remote_tell(session.as_ref(), handler.as_ref(), received);
+        None
+    }
+}
+
+pub(super) fn enqueue_inbound(
+    session: &Session,
+    sender: &Sender<Budgeted<RemoteInbound>>,
+    overflow: &Receiver<Budgeted<RemoteInbound>>,
+    backlog: &AtomicUsize,
+    mut queued: Budgeted<RemoteInbound>,
+) -> Result<(), ()> {
+    loop {
+        match sender.try_send(queued) {
+            Ok(()) => return Ok(()),
+            Err(TrySendError::Disconnected(_)) => return Err(()),
+            Err(TrySendError::Full(returned)) => queued = returned,
+        }
+        match overflow.try_recv() {
+            Ok(dropped) => {
+                backlog.fetch_sub(1, Ordering::AcqRel);
+                drop_oldest_inbound(session, dropped)?
+            }
+            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => return Err(()),
+        }
+    }
+}
+
+pub(super) async fn consume_inbound(
+    session: Arc<Session>,
+    receiver: Receiver<Budgeted<RemoteInbound>>,
+    handler: Arc<dyn MailboxHandler>,
+    ask_handlers: Arc<Semaphore>,
+    backlog: Arc<AtomicUsize>,
+) {
+    let mut ask_futures = FuturesUnordered::new();
+    let mut input_open = true;
+    loop {
+        if session.is_closed() {
+            return;
+        }
+        if !input_open {
+            while ask_futures.next().await.is_some() {}
+            return;
+        }
+        let mut wake = std::pin::pin!(session.close_notify.notified());
+        let _ = wake.as_mut().enable();
+        let paused = session.pause_app.load(Ordering::Acquire) && !session.is_closed();
+        // 唤醒先于取帧：暂停与帧同时就绪时必须先重读暂停位；ask_futures 排在取帧前防饥饿。
+        tokio::select! {
+            biased;
+            _ = wake.as_mut() => {
+                if session.is_closed() {
+                    return;
+                }
+            }
+            Some(()) = ask_futures.next(), if !ask_futures.is_empty() => {
+                backlog.fetch_sub(1, Ordering::AcqRel);
+            }
+            received = receiver.recv_async(), if !paused => match received {
+                Ok(received) if received.item().is_ask => {
+                    ask_futures.push(execute_remote_ask(
+                        session.clone(),
+                        handler.clone(),
+                        ask_handlers.clone(),
+                        received,
+                    ));
+                }
+                Ok(received) => {
+                    execute_remote_tell(session.as_ref(), handler.as_ref(), received);
+                    backlog.fetch_sub(1, Ordering::AcqRel);
+                }
+                Err(_) => input_open = false,
+            },
+        }
+    }
+}

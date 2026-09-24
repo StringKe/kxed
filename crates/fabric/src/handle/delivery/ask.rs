@@ -150,6 +150,7 @@ struct PendingAsk {
     receiver: tokio::sync::oneshot::Receiver<Result<ReplyParts, AskErr>>,
     remote_session: Option<Arc<Session>>,
     finished: bool,
+    resolved: bool,
 }
 
 impl PendingAsk {
@@ -165,6 +166,7 @@ impl PendingAsk {
             receiver,
             remote_session,
             finished: false,
+            resolved: false,
         }
     }
 }
@@ -178,6 +180,7 @@ impl Future for PendingAsk {
     ) -> std::task::Poll<Self::Output> {
         let result = std::pin::Pin::new(&mut self.receiver).poll(context);
         if let std::task::Poll::Ready(ref output) = result {
+            self.resolved = true;
             self.finished = !matches!(output, Ok(Err(AskErr::Timeout)));
         }
         result
@@ -194,7 +197,10 @@ fn plain_reply(result: Result<ReplyParts, AskErr>) -> Result<Bytes, AskErr> {
 
 impl Drop for PendingAsk {
     fn drop(&mut self) {
-        self.table.cancel(self.corr);
+        // 表项总是先移除再结算，receiver 已就绪说明槽位已经不在表里。
+        if !self.resolved {
+            self.table.cancel(self.corr);
+        }
         if !self.finished {
             if let Some(session) = &self.remote_session {
                 session.queue_ask_cancel(self.corr);
