@@ -124,6 +124,7 @@ fn writer_harness(max: usize) -> WriterHarness {
         inbound_app_budget: ByteBudget::new(SESSION_APP_BYTES),
         reply_slots: Arc::new(Semaphore::new(REPLY_Q)),
         session_ask_handlers: Arc::new(Semaphore::new(SESSION_ASK_HANDLERS)),
+        ask_tasks: crate::executor::AskExecutor::default(),
         reply_budget: ByteBudget::new(REPLY_Q * MAX_REPLY_FRAME),
         aborted: AtomicBool::new(false),
         next_task: AtomicU64::new(1),

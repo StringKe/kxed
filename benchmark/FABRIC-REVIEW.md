@@ -1,8 +1,8 @@
 # Fabric 重构评估
 
-Fabric 优先需要处理通用 dispatch 的负载反馈和执行隔离，其次是共享连接上的流量竞争、全局请求表及发送热路径的同步成本。传输协议替换必须作为独立对照，不能代替对这些内部结构的修正。
+Fabric 的 dispatch 已使用在途负载预占，Ask 在取得既有额度后由独立 Tokio task 执行。两进程计算对照确认了分担和接收端并行度的收益，也观察到轻量远端 Ask 的调度成本增加。共享连接上的流量竞争、全局请求表及发送热路径仍需独立定位；传输协议替换不能代替对这些成本的测量。
 
-本评估核对的源码基线为 `8821bfbafddaaae95b12b56a40f539c0993d63c0`。已有实测数据见 [benchmark](README.md)，外部实现与完整来源见 [架构对照](ARCHITECTURE.md)。下面的源码事实已经静态核对，新增方案的性能收益均为 `UNKNOWN`。这份评估不改变 [现行传输合同](../docs/FABRIC-TRANSPORT.md)。
+源码基线为 `8821bfbafddaaae95b12b56a40f539c0993d63c0`。dispatch 与执行隔离的实测见 [benchmark](README.md#dispatch-计算与执行隔离) 和 [验收记录](../docs/verification/2026-09-24-dispatch.md)。外部实现与完整来源见 [架构对照](ARCHITECTURE.md)。下面区分已落地机制与候选改动，未测候选的收益为 `UNKNOWN`；wire 与部署拓扑仍遵守 [传输合同](../docs/FABRIC-TRANSPORT.md)。
 
 ## 定位与不可丢失的语义
 
@@ -16,8 +16,8 @@ Fabric 优先需要处理通用 dispatch 的负载反馈和执行隔离，其次
 
 | 优先级 | 源码事实 | 对应影响 | 重构方向 |
 | --- | --- | --- | --- |
-| 第一批 | dispatch 用 `least_busy()`；负载生产者只读取 TaskService；相同深度按 NodeId 选择 | 纯 dispatch 的在途计算没有进入该负载反馈，平局会集中选中同一节点 | 独立记录 dispatch 执行负载与发起方在途预留；比较局部优先、分散平局和 P2C |
-| 第一批 | 本机一个 consumer、每条远端 session 一个 consumer，各自在 `FuturesUnordered` 中直接 poll Ask handler | 同一 consumer 内通用 handler 的 CPU 工作不能并行使用多个核；同步处理也延迟同 consumer 的其他工作 | 分开传输接收与业务执行；有界执行调度和明确的每轮工作配额 |
+| 执行放置 | dispatch 记录本机在途负载，并在选择目标时立即预占 | 两进程计算分担由 `512/0` 改为约 `256/256` | 检查更多来源、异构 handler 与负载变化时的估计偏差 |
+| 执行隔离 | consumer 并发等待准入额度，取得额度后才独立运行 Ask handler | 指定 peer 计算提高约 3.94 倍，轻量远端 Ask 下降 24.2% | 减少短调用的调度成本，保留并行度、背压和回收 |
 | 第二批 | control、Reply 和应用队列最终复用一个 socket；当前批次写完后才重新选择队列 | 新到的紧急帧无法越过已经进入当前写批次或内核发送缓冲的数据 | 完整帧边界调度、限制一次写入工作量；再比较独立连接 |
 | 第二批 | peer 的应用流量共享 256 条信用，另有 byte budget；bulk 保留 32 条信用给其他流量 | 既有保护不能保证任意业务类别之间的公平，条数也不能代表字节或执行成本 | 联合测量按类别的信用、字节和执行槽；独立流预算需定义 wire 合同 |
 | 第二批 | 全进程 Ask 表使用一个 Mutex，登记同时维护 HashMap 与 deadline heap；session 失效时按 owner 筛选全表 | 多 peer 请求与完成竞争同一热点；清理成本可能影响健康 peer | 比较按 peer/分片持有请求表与截止时间索引，保留全局容量上限 |
@@ -29,23 +29,23 @@ Fabric 优先需要处理通用 dispatch 的负载反馈和执行隔离，其次
 
 ## 通用 dispatch 的调度闭环
 
-调用链为 `dispatch_route()` -> `FabricHandle::least_busy()` -> 本机调用或远端 Ask。`least_busy()` 比较本机与缓存远端候选的 `(queue_depth, NodeId)`；远端候选本身也按同一规则取最小值。负载采样器只调用 `TaskService::queue_depth()`，其内容是 Task 的 ready、running 与 remote running 数量。[调用入口](../crates/kxed/src/mailbox/dispatch.rs#L144)、[选路](../crates/fabric/src/handle/delivery/mod.rs#L317)、[远端候选](../crates/fabric/src/handle/routing.rs#L105)、[采样器](../crates/kxed/src/assembly/view.rs#L48)、[Task 计数](../capabilities/task/src/runtime/shared_pools.rs#L122)。
+基线的调用链为 `dispatch_route()` -> `FabricHandle::least_busy()` -> 本机调用或远端 Ask。它按 `(queue_depth, NodeId)` 取最小值，而采样器只读取 TaskService 的 ready、running 和 remote running。纯 dispatch 没有改变该反馈，两进程实测每轮 512 次计算全部集中到同一节点。
 
-由此可以确定，在成员视图收敛、节点资格相同、Task 深度相同而只有 dispatch 工作时，现有反馈不会因 dispatch 变忙而增加该节点的负载值。这是负载模型的缺口。热点造成的实际损失为 `UNKNOWN`，需要记录每个实例完成的 dispatch 数和 CPU 时间。
+当前 Runtime 使用固定容量的预占表和本机在途计数。选择目标和预占原子完成，相同估计负载优先本机。远端比较发布深度与该发送方在途数的较大值；本机使用 Task 采样深度加实时 dispatch 在途数。完成、取消和失败通过 RAII 释放；采样器把本机 dispatch 计入 `queue_depth`。[负载所有权](../crates/kxed/src/mailbox/dispatch_load.rs)、[调用入口](../crates/kxed/src/mailbox/dispatch.rs)、[采样器](../crates/kxed/src/assembly/view.rs)。
 
 Task adapter 已按远端快照深度加本机在途预留选择候选，因此这一结论不能套用到所有 Task。共享存储领取和亲和 HRW 也有各自的规则。[Task adapter](../crates/kxed/src/assembly/task_adapter/mod.rs#L41)。
 
-建议让 dispatch 的排队、执行和发起方预留参与它自己的选路，避免重复计入 Task 负载。平局采用局部优先或分散选择，不能总由 NodeId 决定。P2C 是对照候选；当前只有至多 32 个节点，线性扫描本身是否昂贵需要测量。HRW 亲和和 Resident owner 不参与这种随机选择。
+这个估计不提供全局一致调度，也不推断 handler 的计算成本。P2C 是后续对照候选；当前至多 32 个节点，线性扫描的竞争成本需要测量。HRW 亲和和 Resident owner 保持各自的规则。
 
 ## 执行单位与故障隔离
 
-本机 worker 和远端 consumer 把 Ask future 加入各自的 `FuturesUnordered`。这个容器提供同一任务内的并发推进，不把每个 future 自动交给独立线程。通用 dispatch 的生成代码直接 await 业务函数，因此它的计算沿这条路径执行。[本机 worker](../crates/fabric/src/handle/lifecycle/tasks.rs#L169)、[远端 consumer](../crates/fabric/src/session/read.rs#L266)、[handler 调用](../crates/fabric/src/session/ask.rs#L77)、[dispatch 展开](../crates/macros/src/expand/dispatch.rs#L133)。
+基线的本机 worker 和远端 consumer 在各自的 `FuturesUnordered` 中直接 poll Ask handler。这个容器提供同一任务内的并发推进，不自动把 future 分配到独立线程。通用 dispatch 直接 await 业务函数，因此一个 consumer 的计算只能同时占用一个核心。
 
 这一结构限定了来自同一个 consumer 的 CPU 并行度。Tokio 可以在不同次 poll 之间移动该任务，但不会同时在多个线程 poll 同一个任务。Erlang/OTP 的多个 runnable process、Orleans 的独立 activation 和 Seastar 的所有权分片，都提示执行单位应更接近业务独立性，不能只按网络来源划分。
 
-建议由有界执行调度持有通用 Ask 的任务和完成结果，consumer 负责解析后接纳与转交。完成、取消、panic 和 shutdown 都必须回收对应执行任务及 permit。Tell 的入队顺序和 Resident 的同 key 顺序不能因并行化改变。短 handler 的额外调度成本要与直接 poll 对照，不能无条件为每条消息增加多层队列。
+当前 consumer 只并发等待准入。拿到全局 handler permit 和远端 session permit 后，由 Tokio 独立 task 执行业务；TaskTracker 与取消 token 保证关闭时析构 future。请求字节、信用与执行 permit 随调用持有，关闭等待 consumer 和执行任务全部结束。Tell 路由和 Resident 的同 key mailbox 不在本次并行化范围。[执行所有权](../crates/fabric/src/executor.rs)、[本机入口](../crates/fabric/src/handle/lifecycle/tasks.rs)、[远端入口](../crates/fabric/src/session/ask.rs)。
 
-持久 Task 的远端 handler 已通过 Task runtime 单独 spawn，并持有自己的配额和取消 token。Event 也有按订阅者启动的 runner。它们不等于通用 dispatch 的执行路径；重构不应重复建立第二套执行池。[Task 独立执行](../capabilities/task/src/service/remote.rs#L127)、[Event runner](../capabilities/event/src/plugin.rs#L73)。
+持久 Task 的远端 handler 仍由 Task runtime 拥有业务执行，外层 Fabric task 增加了一次调度，是否抵消其他收益需由 Task 回归测量确认。Event 按订阅者启动 runner，不走这条 Ask 执行路径。[Task 独立执行](../capabilities/task/src/service/remote.rs#L127)、[Event runner](../capabilities/event/src/plugin.rs#L73)。
 
 现有 Task 扩容基线每个实例使用一个 Tokio 线程，不能验证同一实例多线程下的上述差别。执行隔离对照必须加入单个 receiver 的多线程档位，并同时保留相同总 CPU 资源的比较。
 
@@ -111,6 +111,6 @@ N=10 的 full mesh 只有 45 条节点间连接，数量本身不足以证明瓶
 
 ## 采用条件
 
-先验证并修复 dispatch 的反馈缺口，再比较执行隔离、请求状态分片和路由快照。共享连接的重构以混合流量和慢接收端证据决定；若帧边界调度仍不能提供所需隔离，再评审多连接或 QUIC。
+dispatch 反馈与执行隔离已有计算对照，轻量远端 Ask 的退化仍需解决。请求状态分片和路由快照以同步成本测量决定；共享连接的重构以混合流量和慢接收端证据决定。若帧边界调度仍不能提供所需隔离，再评审多连接或 QUIC。
 
 成熟系统的共同做法是明确工作所有权、减少重复处理、限制单次占用和传播背压。对 kxed，是否减少了真实链路成本需要上述实验回答。当前不能承诺一次协议替换彻底解决性能问题，也不能把存储、业务计算或压测端的限制计为 Fabric 的收益。

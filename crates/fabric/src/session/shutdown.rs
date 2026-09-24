@@ -83,6 +83,7 @@ impl Session {
             }
             forced |= drain_session_tasks(self, tasks, deadline, forced).await;
         }
+        self.ask_tasks.wait().await;
         guard.armed = false;
         !forced
     }

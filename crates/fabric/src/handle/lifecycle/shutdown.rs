@@ -28,9 +28,11 @@ impl FabricHandle {
 
         let mut graceful = wait_fabric_inbound(&self.inner, deadline).await;
         self.inner.ask_handlers.close();
+        self.inner.local_ask_tasks.close();
         self.inner.close_notify.notify_waiters();
         close_fabric_sessions(&self.inner);
         drain_tasks(&self.inner).await;
+        self.inner.local_ask_tasks.wait().await;
         graceful &= deadline.is_none_or(|deadline| Instant::now() < deadline);
 
         let sessions = take_fabric_sessions(&self.inner);

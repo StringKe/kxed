@@ -1,4 +1,5 @@
-use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, NodeCapabilities, Reject, Runtime};
+use super::dispatch_load::DispatchReservation;
+use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
 use axum::http::StatusCode;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -115,6 +116,7 @@ pub(crate) fn dispatch_registration(kind: u16) -> Option<&'static DispatchReg> {
 pub struct DispatchRoute {
     pub(crate) runtime: Arc<Runtime>,
     pub(crate) target: kxed_fabric::NodeId,
+    _reservation: DispatchReservation,
 }
 
 impl DispatchRoute {
@@ -143,15 +145,18 @@ impl DispatchRemoteError {
 #[doc(hidden)]
 pub fn dispatch_route() -> std::result::Result<DispatchRoute, AppErr> {
     let runtime = Runtime::current().map_err(dispatch_error_from_reject)?;
-    let target = runtime.fabric.least_busy();
-    if target == runtime.fabric.local_id()
-        && !runtime
-            .capabilities
-            .contains(NodeCapabilities::TASK_EXECUTION)
-    {
-        return Err(dispatch_error_from_reject(Reject::NoRoute));
-    }
-    Ok(DispatchRoute { runtime, target })
+    let (target, reservation) = runtime
+        .dispatch_load
+        .reserve(
+            runtime.fabric.local_id(),
+            &runtime.fabric.eligible_task_load_snapshot(),
+        )
+        .map_err(dispatch_error_from_reject)?;
+    Ok(DispatchRoute {
+        runtime,
+        target,
+        _reservation: reservation,
+    })
 }
 
 #[doc(hidden)]

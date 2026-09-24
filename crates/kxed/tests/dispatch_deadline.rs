@@ -12,7 +12,7 @@ struct Observed {
     effects: AtomicUsize,
 }
 
-static OBSERVED: LazyLock<[Observed; 2]> = LazyLock::new(Default::default);
+static OBSERVED: LazyLock<[Observed; 3]> = LazyLock::new(Default::default);
 const KIND: u16 = 64_125;
 const IDENTITY: &str = concat!(module_path!(), "::", "controlled_dispatch");
 
@@ -90,4 +90,36 @@ async fn a_dispatch_macro_call_does_not_resume_business_after_its_deadline() {
     assert_eq!(result.unwrap_err().status().as_u16(), 504);
     live.unwrap();
     assert_eq!(OBSERVED[1].effects.load(Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn dispatch_load_is_published_until_the_call_is_dropped() {
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .start()
+        .await
+        .unwrap();
+    let fabric = running.state::<kxed_fabric::FabricHandle>().unwrap();
+    let mut call = Box::pin(controlled_dispatch(2, true));
+    assert!(call
+        .as_mut()
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+        .is_pending());
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while fabric.queue_depth() == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("dispatch execution must be advertised");
+    drop(call);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while fabric.queue_depth() != 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("cancellation must release dispatch load");
+    assert_eq!(OBSERVED[2].effects.load(Ordering::Relaxed), 0);
+    running.shutdown().await.unwrap();
 }

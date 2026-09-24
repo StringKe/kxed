@@ -286,9 +286,9 @@ async fn consume_inbound(
             received = receiver.recv_async(), if !paused => match received {
                 Ok(received) if received.item().is_ask => {
                     ask_futures.push(execute_remote_ask(
-                        session.as_ref(),
-                        handler.as_ref(),
-                        ask_handlers.as_ref(),
+                        session.clone(),
+                        handler.clone(),
+                        ask_handlers.clone(),
                         received,
                     ));
                 }

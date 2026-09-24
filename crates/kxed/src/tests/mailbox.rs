@@ -13,6 +13,7 @@ async fn process_without_job_executor_rejects_misrouted_work() {
         events: runtime.events.clone(),
         fabric: runtime.fabric.clone(),
         capabilities: runtime.capabilities,
+        dispatch_load: runtime.dispatch_load.clone(),
         connection_push_rejects: runtime.connection_push_rejects.clone(),
     };
     mailbox.on_tell(Envelope {
@@ -69,6 +70,7 @@ async fn local_topic_busy_still_attempts_fabric_and_counts_partial() {
         events: runtime.events.clone(),
         fabric: runtime.fabric.clone(),
         capabilities: runtime.capabilities,
+        dispatch_load: runtime.dispatch_load.clone(),
         connection_push_rejects: runtime.connection_push_rejects.clone(),
     };
     mailbox.on_tell(Envelope {
@@ -130,6 +132,7 @@ async fn tagged_remote_events_keep_the_full_body_outside_the_codec_tag() {
         events: runtime.events.clone(),
         fabric: runtime.fabric.clone(),
         capabilities: runtime.capabilities,
+        dispatch_load: runtime.dispatch_load.clone(),
         connection_push_rejects: runtime.connection_push_rejects.clone(),
     };
     let payload = Bytes::from(vec![9_u8; kxed_fabric::MAX_PAYLOAD]);

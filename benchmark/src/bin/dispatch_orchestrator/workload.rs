@@ -1,0 +1,101 @@
+use super::protocol::{Answer, Measurement, Mode, Work};
+use kxed::{dispatch, AppErr, DispatchReply};
+use kxed_fabric::{Dest, FabricHandle, NodeId};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+use tokio::task::JoinSet;
+
+pub static COMPLETED: AtomicU64 = AtomicU64::new(0);
+const KIND: u16 = 64_130;
+const IDENTITY: &str = concat!(module_path!(), "::calculate");
+
+#[dispatch(kind = 64130)]
+async fn calculate(work: Work) -> Result<Answer, AppErr> {
+    Ok(compute(work).await)
+}
+
+async fn compute(work: Work) -> Answer {
+    let value = if work.compute {
+        kxed_bench::cpu::run(work.sequence).await
+    } else {
+        std::hint::black_box(work.sequence)
+    };
+    COMPLETED.fetch_add(1, Ordering::Relaxed);
+    Answer {
+        sequence: work.sequence,
+        value,
+        pid: std::process::id(),
+    }
+}
+
+pub async fn run(
+    fabric: &FabricHandle,
+    mode: Mode,
+    compute: bool,
+    first: u64,
+    count: u64,
+    window: usize,
+) -> Result<Measurement, String> {
+    if count > 16_384 || !(1..=128).contains(&window) || first.checked_add(count).is_none() {
+        return Err("invalid dispatch workload".into());
+    }
+    let mut pending = JoinSet::new();
+    let mut next = first;
+    let mut answers = Vec::with_capacity(count as usize);
+    let mut latency_micros = Vec::with_capacity(count as usize);
+    let start = Instant::now();
+    while next < first + count || !pending.is_empty() {
+        while next < first + count && pending.len() < window {
+            let work = Work {
+                sequence: next,
+                compute,
+            };
+            let fabric = fabric.clone();
+            let submitted = Instant::now();
+            pending.spawn(async move {
+                let answer = execute(&fabric, mode, work).await;
+                (submitted.elapsed().as_micros() as u64, answer)
+            });
+            next += 1;
+        }
+        let (elapsed, answer) = pending
+            .join_next()
+            .await
+            .ok_or("missing pending work")?
+            .map_err(|error| error.to_string())?;
+        answers.push(answer?);
+        latency_micros.push(elapsed);
+    }
+    Ok(Measurement {
+        elapsed_micros: start.elapsed().as_micros() as u64,
+        answers,
+        latency_micros,
+    })
+}
+
+async fn execute(fabric: &FabricHandle, mode: Mode, work: Work) -> Result<Answer, String> {
+    match mode {
+        Mode::Tokio => Ok(compute(work).await),
+        Mode::Dispatch => calculate(work).await.map_err(|error| error.to_string()),
+        Mode::LocalAsk | Mode::PeerAsk => {
+            let payload =
+                kxed::postcard_bytes(&work).map_err(|error| format!("encode: {error:?}"))?;
+            let frame = kxed::dispatch_request_bytes(IDENTITY, 1, payload)
+                .map_err(|error| format!("dispatch envelope: {error:?}"))?;
+            let target = if matches!(mode, Mode::LocalAsk) {
+                Dest::Local
+            } else {
+                Dest::Node(NodeId(1))
+            };
+            let reply = fabric
+                .ask(target, KIND, frame, Duration::from_secs(10))
+                .await
+                .map_err(|error| format!("Fabric Ask: {error:?}"))?;
+            match kxed::postcard_from::<DispatchReply<Answer, String>>(&reply) {
+                Some(DispatchReply::Ok(answer)) => Ok(answer),
+                Some(DispatchReply::BusinessErr(error)) => Err(error),
+                None => Err("invalid dispatch reply".into()),
+            }
+        }
+    }
+}

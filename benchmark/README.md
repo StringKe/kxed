@@ -2,6 +2,8 @@
 
 本目录提供 kxed 的 release 性能、容量和多进程行为验证。所有 binary 属于根 Cargo workspace，使用根 `Cargo.lock`，链接产品实现。下列实测数据来自 2026-09-23 至 2026-09-24。核心通道、数据库查询和扩容限制的归因见 [性能分析](ANALYSIS.md)。
 
+除 dispatch 专项外，下面的全链路数据对应已验收的产品基线 `8821bfba`。dispatch 专项单独比较该基线与有界 Ask 执行、dispatch 负载预占的实现；其他表格不代表这些改动后的重新验收。
+
 外部系统的调度、连接、背压和数据路径见 [架构对照](ARCHITECTURE.md)。Fabric 的源码诊断、重构建议和采用条件见 [Fabric 重构评估](FABRIC-REVIEW.md)。
 
 ## 测试配置
@@ -53,6 +55,25 @@ App 原生运行于宿主，数据库运行于同一宿主的 VM。性能命令�
 | 10 | 25,627,580 | 186,559 | 4,190,884,608 |
 
 N=10 相对 N=1 的 Tell、Ask 和计算完成数量分别为 10.207、6.112 和 9.679 倍。这组固定时长的整数循环与下面每个 Task 或 Event handler 的固定工作量不同，迭代数不能当成 Task/s。
+
+## Dispatch 计算与执行隔离
+
+同一宿主启动 2 个真实 App 进程，每个进程使用 4 个 Tokio worker thread，全局在途窗口固定为 64。轻量调用每轮 8,192 次，计算调用每轮 512 次、每次 4,000,000 次整数迭代并协作让出 64 次。每档预热 32 次，测量 3 轮，逐项校验 sequence、结果、执行进程和完成计数。发起端是固定的第二个进程；原生 Tokio 对照把相同总工作量和窗口均分给两个 App，指定 peer 的 Ask 始终由第一个 App 执行。
+
+吞吐、分位数和 App CPU 秒取 3 轮中位数，RSS 为两个 App 生命周期峰值之和的最大值。时间包含控制进程到 App 的命令和结果回传，控制进程的 CPU 和 RSS 不计入。App 使用 `sqlite::memory:` 满足默认装配，负载不经过持久 Task 存储，结果不能当作 Task/s 或 Redis QPS。
+
+| 路径 | 每轮完成次数 | 基线，次/s | 当前，次/s | 当前/基线 | 当前 p50 / p95 / p99，ms | 当前 App CPU 秒/轮 | 当前峰值 RSS 合计，MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Tokio 计算 | 512 | 1,607.20 | 1,593.80 | 0.992 | 39.460 / 45.466 / 47.253 | 2.463 | 36.73 |
+| dispatch 计算 | 512 | 204.60 | 1,584.93 | 7.747 | 38.934 / 50.127 / 56.819 | 2.489 | 36.73 |
+| 指定 peer Ask 计算 | 512 | 203.01 | 799.49 | 3.938 | 79.290 / 90.471 / 93.003 | 2.510 | 36.73 |
+| Tokio 轻量调用 | 8,192 | 1,052,956 | 1,145,187 | 1.088 | 0.010 / 0.028 / 0.041 | 0.028 | 36.45 |
+| dispatch 轻量调用 | 8,192 | 330,315 | 552,551 | 1.673 | 0.008 / 0.033 / 0.061 | 0.042 | 36.45 |
+| 指定 peer Ask 轻量调用 | 8,192 | 342,949 | 259,953 | 0.758 | 0.200 / 0.286 / 0.335 | 0.177 | 36.45 |
+
+基线的 dispatch 计算每轮都由第一个 App 完成全部 512 次。当前三轮分担为 `256/256`、`255/257`、`255/257`；计算负载已利用两个进程。指定 peer 对照保持相同连接和目标，计算吞吐提高约 3.94 倍，说明接收进程的多线程执行限制已解除。这些结果没有证明 TCP 或存储的容量上限。
+
+轻量 dispatch 约 97% 在本机完成，局部优先减少了网络调用。强制定向远端的轻量 Ask 吞吐下降 24.2%，新增执行调度的成本仍然存在。专项输出 `DISPATCH PASS` 只表示结果、计数和进程退出校验通过，不代表其他 Fabric、Task 或全仓门禁通过。完整数据及限制见 [dispatch 验收记录](../docs/verification/2026-09-24-dispatch.md)。
 
 ## 单进程 Task
 
@@ -280,6 +301,7 @@ HTTP 与通道对照单独运行，不与其他性能命令并行：
 ```bash
 ./target/release/kxed-gates --http-control
 ./target/release/kxed-gates --channel-control
+./target/release/kxed-dispatch-orchestrator --nodes 2 --threads 4
 ```
 
 | 入口 | 用途 | 验收方法 |
@@ -289,6 +311,7 @@ HTTP 与通道对照单独运行，不与其他性能命令并行：
 | `kxed-resident-orchestrator` | 编排 `kxed-resident-node`，验证租约、接管、fence 和退出 | [R 门禁](../docs/BENCH.md#35-resident-多进程门禁) |
 | `kxed-task-orchestrator` | 验证共享数据源下 Task 与 MapReduce 的完成吞吐和实例分担 | [D 门禁](../docs/BENCH.md#36-共享数据源的持久-task-门禁) |
 | `kxed-event-orchestrator` | 验证本机与跨进程的实际监听回调、过载、崩溃重入和排空 | [E 门禁](../docs/BENCH.md#37-event-分发传播与监听者性能) |
+| `kxed-dispatch-orchestrator` | 对照原生 Tokio、dispatch、本机与指定 peer Ask 的计算、实例分担和线程利用 | 诊断入口；不替代 B/F/O/D/E 门禁 |
 
 持久 Task 门禁需要专用 PostgreSQL、MySQL、Redis 或 Valkey 测试数据源。将 `KXED_TASK_BENCH_DATABASE_URL` 设为 `postgres://`、`mysql://`、`redis://` 或 `valkey://` 连接串后运行：
 

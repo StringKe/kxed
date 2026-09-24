@@ -151,6 +151,7 @@ struct Inner {
     asks: Arc<AskTable>,
     acks: Arc<AckTable>,
     ask_handlers: Arc<Semaphore>,
+    local_ask_tasks: crate::executor::AskExecutor,
     handshakes: Arc<Semaphore>,
     inbound: InboundTracker,
     sessions: Mutex<HashMap<NodeId, Arc<Session>>>,

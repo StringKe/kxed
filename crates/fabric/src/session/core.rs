@@ -53,6 +53,7 @@ impl Session {
             inbound_app_budget: ByteBudget::new(SESSION_APP_BYTES),
             reply_slots: Arc::new(Semaphore::new(REPLY_Q)),
             session_ask_handlers: Arc::new(Semaphore::new(SESSION_ASK_HANDLERS)),
+            ask_tasks: crate::executor::AskExecutor::default(),
             reply_budget: ByteBudget::new(REPLY_Q * MAX_REPLY_FRAME),
             aborted: AtomicBool::new(false),
             next_task: AtomicU64::new(1),
@@ -265,6 +266,7 @@ impl Session {
             self.close_outbound();
             self.reply_slots.close();
             self.session_ask_handlers.close();
+            self.ask_tasks.close();
             self.reply_tx.lock().take();
             self.ack_tx.lock().take();
             self.cancel_tx.lock().take();

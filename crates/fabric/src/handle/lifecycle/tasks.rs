@@ -181,9 +181,7 @@ pub(in crate::handle) async fn local_worker(
             message = receiver.recv_async() => match message {
                 Ok(message) if matches!(message.item(), LocalMsg::Ask(_, _)) => {
                     ask_futures.push(execute_local_ask(
-                        handle.inner.handler.as_ref(),
-                        handle.inner.asks.as_ref(),
-                        handle.inner.ask_handlers.as_ref(),
+                        handle.inner.clone(),
                         message,
                     ));
                 }
@@ -204,46 +202,52 @@ pub(in crate::handle) async fn local_worker(
     }
 }
 
-async fn execute_local_ask(
-    handler: &dyn MailboxHandler,
-    asks: &AskTable,
-    ask_handlers: &Semaphore,
-    message: Budgeted<LocalMsg>,
-) {
-    let permit = match ask_handlers.acquire().await {
+async fn execute_local_ask(inner: Arc<Inner>, message: Budgeted<LocalMsg>) {
+    let permit = match inner.ask_handlers.clone().acquire_owned().await {
         Ok(permit) => permit,
         Err(_) => {
             let LocalMsg::Ask(parts, _lease) = message.release() else {
                 unreachable!("local mailbox message kind changed")
             };
-            asks.complete(parts.corr, Err(AskErr::Closed));
+            inner.asks.complete(parts.corr, Err(AskErr::Closed));
             return;
         }
     };
-    let LocalMsg::Ask(parts, lease) = message.release() else {
+    let (message, bytes) = message.into_parts();
+    let LocalMsg::Ask(parts, lease) = message else {
         unreachable!("local mailbox message kind changed")
     };
-    let corr = parts.corr;
-    let kind = parts.kind;
-    let handler_result =
-        std::panic::AssertUnwindSafe(async move { handler.on_ask_parts(parts).await })
-            .catch_unwind()
-            .await;
-    let result = match handler_result {
-        Ok(Ok(parts)) => Ok(parts),
-        Ok(Err(AskHandlerError::Handler(payload))) if payload.len() <= MAX_PAYLOAD => {
-            Err(AskErr::Handler(payload))
-        }
-        Ok(Err(AskHandlerError::Handler(_))) | Ok(Err(AskHandlerError::TooLarge)) => {
-            Err(AskErr::TooLarge)
-        }
-        Err(_) => {
-            tracing::error!(corr, kind, "fabric local ask handler panicked");
-            Err(AskErr::Handler(Bytes::from_static(HANDLER_PANIC_PAYLOAD)))
-        }
-    };
-    asks.complete(corr, result);
-    drop((permit, lease));
+    let handler = inner.handler.clone();
+    let asks = inner.asks.clone();
+    let failure_inner = inner.clone();
+    inner.local_ask_tasks.spawn(
+        async move {
+            let corr = parts.corr;
+            let kind = parts.kind;
+            let handler_result =
+                std::panic::AssertUnwindSafe(async move { handler.on_ask_parts(parts).await })
+                    .catch_unwind()
+                    .await;
+            let result = match handler_result {
+                Ok(Ok(parts)) => Ok(parts),
+                Ok(Err(AskHandlerError::Handler(payload))) if payload.len() <= MAX_PAYLOAD => {
+                    Err(AskErr::Handler(payload))
+                }
+                Ok(Err(AskHandlerError::Handler(_))) | Ok(Err(AskHandlerError::TooLarge)) => {
+                    Err(AskErr::TooLarge)
+                }
+                Err(_) => {
+                    tracing::error!(corr, kind, "fabric local ask handler panicked");
+                    Err(AskErr::Handler(Bytes::from_static(HANDLER_PANIC_PAYLOAD)))
+                }
+            };
+            asks.complete(corr, result);
+            drop((permit, lease, bytes));
+        },
+        move || {
+            record_task_failure(&failure_inner, "Fabric local Ask execution panicked".into());
+        },
+    );
 }
 
 pub(in crate::handle) async fn deadline_wheel(handle: FabricHandle) {

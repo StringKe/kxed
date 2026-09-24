@@ -442,7 +442,7 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 ### 7.8 Result dispatch
 
-`#[dispatch]`标注一次请求响应async function。参数和远端`Result<T, E>` wire envelope经过postcard编码，函数在具有Task execution资格且queue depth最小的进程执行；本机最闲时不经过TCP。远端业务`Err(E)`恢复原错误类型，不降级为字符串或`AppErr`。route selection后建立统一deadline，本机直接调用与远端Fabric ask消耗同一预算。
+`#[dispatch]` 标注一次请求响应 async function。参数和远端 `Result<T, E>` wire envelope 经过 postcard 编码，函数在具有 Task execution 资格的可用进程执行。选路比较 Task 和 dispatch 的负载，并立即预占目标，避免并发调用在 gossip 更新前集中选择同一进程；相同估计负载优先本机。本机调用不经过 TCP。远端业务 `Err(E)` 恢复原错误类型，不降级为字符串或 `AppErr`。route selection 后建立统一 deadline，本机直接调用与远端 Fabric Ask 消耗同一预算。
 
 两条本机 dispatch 入口在每次 poll 业务 future 前检查统一 deadline，过期时不开始或恢复业务执行，返回既有 504 timeout 错误。该检查不能抢占已经进入的同步 poll。
 

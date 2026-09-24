@@ -5,6 +5,7 @@ pub mod auth;
 mod budget;
 mod codec;
 mod config;
+mod executor;
 mod handle;
 mod inbound;
 mod membership;

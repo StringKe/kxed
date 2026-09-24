@@ -46,6 +46,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         plugin_readiness: settings.plugin_readiness,
         plugin_lifecycle: settings.plugin_lifecycle,
         fabric: parts.fabric,
+        dispatch_load: Arc::new(crate::mailbox::DispatchLoad::default()),
         placement_readiness: super::placement::PlacementReadiness::new(),
         capabilities: parts.capabilities,
         presence: parts.presence,

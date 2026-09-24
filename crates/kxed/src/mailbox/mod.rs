@@ -1,4 +1,5 @@
 mod dispatch;
+mod dispatch_load;
 mod slot;
 
 #[cfg(test)]
@@ -15,6 +16,7 @@ pub use dispatch::{
     DispatchCall, DispatchFut, DispatchReg, DispatchRemoteError, DispatchReply, DispatchRequest,
     DispatchRoute,
 };
+pub(crate) use dispatch_load::DispatchLoad;
 pub(crate) use slot::HandlerSlot;
 
 use crate::events::fanout_local;
@@ -33,6 +35,7 @@ pub(crate) struct AppMailbox {
     pub(crate) events: Arc<EventService>,
     pub(crate) fabric: FabricHandle,
     pub(crate) capabilities: NodeCapabilities,
+    pub(crate) dispatch_load: Arc<DispatchLoad>,
     pub(crate) connection_push_rejects: Arc<ReceiverRejectMetrics>,
 }
 
@@ -147,7 +150,12 @@ impl MailboxHandler for AppMailbox {
             });
         }
         if let Some(registration) = dispatch_registration(envelope.kind) {
-            return dispatch::invoke_dispatch(registration, envelope.payload);
+            let active = self.dispatch_load.enter();
+            let future = dispatch::invoke_dispatch(registration, envelope.payload);
+            return Box::pin(async move {
+                let _active = active;
+                future.await
+            });
         }
         Box::pin(async {
             Err(AskHandlerError::from(Bytes::from_static(

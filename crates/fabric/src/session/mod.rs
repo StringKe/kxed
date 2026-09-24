@@ -26,7 +26,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, SemaphorePermit};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use tokio::task::{AbortHandle, JoinHandle};
 
 const CREDIT_FLUSH: Duration = Duration::from_millis(1);
@@ -121,6 +121,7 @@ pub struct Session {
     /// 每 session 的 ask handler 并发上限，叠在全局 ASK_SLOTS 之上：
     /// 没有它，一个对端的慢 handler 就能占满全局池并卡住所有 session 的信用归还。
     session_ask_handlers: Arc<Semaphore>,
+    ask_tasks: crate::executor::AskExecutor,
     reply_budget: ByteBudget,
     aborted: AtomicBool,
     next_task: AtomicU64,

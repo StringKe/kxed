@@ -48,6 +48,7 @@ impl RuntimeViewPlugin {
 async fn publish_queue_depth(
     fabric: FabricHandle,
     service: Arc<kxed_task::TaskService>,
+    dispatch: Arc<crate::mailbox::DispatchLoad>,
     stop: PluginStopToken,
 ) -> PluginResult {
     let mut interval = tokio::time::interval(QUEUE_DEPTH_SAMPLE_INTERVAL);
@@ -60,7 +61,7 @@ async fn publish_queue_depth(
             _ = interval.tick() => {}
         }
         let depth = u32::try_from(service.queue_depth()).unwrap_or(u32::MAX);
-        fabric.set_queue_depth(depth);
+        fabric.set_queue_depth(dispatch.publish_task_depth(depth));
     }
 }
 
@@ -107,7 +108,12 @@ impl Plugin for RuntimeViewPlugin {
                 let stop = ctx.stop_token();
                 ctx.spawn(
                     "queue-depth-sampler",
-                    publish_queue_depth(kernel.fabric.clone(), service, stop),
+                    publish_queue_depth(
+                        kernel.fabric.clone(),
+                        service,
+                        runtime.dispatch_load.clone(),
+                        stop,
+                    ),
                 )?;
             }
             install_active_runtime(&runtime);
@@ -173,13 +179,20 @@ mod tests {
                 .expect("submit");
         }
         let (signal, stop) = PluginStopSignal::new();
-        let sampler = tokio::spawn(publish_queue_depth(fabric.clone(), service.clone(), stop));
+        let dispatch = Arc::new(crate::mailbox::DispatchLoad::default());
+        let active = dispatch.enter();
+        let sampler = tokio::spawn(publish_queue_depth(
+            fabric.clone(),
+            service.clone(),
+            dispatch,
+            stop,
+        ));
 
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
-        while fabric.queue_depth() < 2 {
+        while fabric.queue_depth() < 3 {
             assert!(
                 tokio::time::Instant::now() < deadline,
-                "本机排队深度必须被发布到 Fabric"
+                "Task 和 dispatch 的负载必须被发布到 Fabric"
             );
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -191,6 +204,7 @@ mod tests {
             .expect("sampler task joins");
         // 正常停机必须是 Ok：TaskGroup 会把提前返回的 Err 记成 plugin 失败并写进退出错误。
         assert!(finished.is_ok());
+        drop(active);
 
         let _ = service.as_ref().shutdown().await;
         fabric.shutdown().await;

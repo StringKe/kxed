@@ -67,6 +67,7 @@ where
         asks: asks.clone(),
         acks: acks.clone(),
         ask_handlers: Arc::new(Semaphore::new(ASK_SLOTS)),
+        local_ask_tasks: crate::executor::AskExecutor::default(),
         handshakes: Arc::new(Semaphore::new(HANDSHAKE_SLOTS)),
         inbound: InboundTracker::default(),
         sessions: Mutex::new(HashMap::new()),

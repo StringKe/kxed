@@ -514,7 +514,9 @@ drain 成功或期限到达后关闭 internal gate，取消并等待本机 owned
 
 ### 11.1 Result dispatch
 
-eligible set 由启用 `tasks.execution.enabled` 且 execution gate 仍 accepting 的进程构成。queue depth最小者获选，相同depth使用NodeId稳定打破平局。route selection后建立统一deadline；目标为本机时在该deadline内直接调用registration，目标为远程时把剩余预算交给Fabric ask。
+eligible set 由启用 `tasks.execution.enabled` 且 execution gate 仍 accepting 的进程构成，远端还必须具有当前 generation 的可用 Session。Runtime 拥有 dispatch 在途计数和固定容量的发送方预占表。选路和预占在同一个短锁内完成：本机比较 Task 采样深度加实时 dispatch 在途数，远端比较发布深度与该发送方未完成调用数的较大值，避免把已进入 gossip 的同一调用重复相加。相同估计负载优先本机，其余按 NodeId 排序；只有本机可用时不锁预占表。预占随调用完成、错误、超时或 future drop 释放。
+
+本机 typed 调用在选路时计入 dispatch 在途负载，远端调用在接收侧 handler 创建时计入。每 100ms 发布的 `queue_depth` 包含 Task 深度和本机 dispatch 在途数。该负载用于估计放置，不代替 handler 准入额度，也不提供全局一致的调度视图。route selection 后建立统一 deadline；本机直接调用 registration，远端把剩余预算交给 Fabric Ask。
 
 本机 typed dispatch 与本机 DispatchRoute 共用 poll guard，每次执行业务 future 前检查绝对 deadline。已经到期时直接返回既有 timeout，不因为业务 future 立即就绪而执行它。外层 Tokio timeout 只负责 pending 期间的 timer 唤醒。该边界不抢占单次同步 poll，也不撤回此前已经提交的副作用。
 
@@ -592,11 +594,11 @@ facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提�
 
 Fabric 的本机投递路径创建与 N>1 相同的 local mailbox、ask table、ack table 和 deadline wheel。零配置进程仍在 loopback 绑定 gossip 和 Fabric TCP listener，但本机目标直接进入 local mailbox，不经过 socket。
 
-本机 mailbox 使用容量 4096 的 flume channel，并由全进程 16MiB byte budget 约束 queued payload。byte permit 随 entry 持有到 consumer dequeue 或 drop：
+本机 mailbox 使用容量 4096 的 flume channel，并由全进程 16MiB byte budget 约束 payload。Tell 的 byte permit 持有到 consumer dequeue 或 drop；Ask 持有到 handler 完成或取消：
 
 - Tell `try_send`，Full -> Busy，Disconnected -> Closed。
 - Ask 先占 corr slot，再入本机 queue；handler 受全进程共享的 1024 permit 限制。
-- local worker 用内部 `FuturesUnordered` 持有并发 Ask，Tell 在 Ask 等待 permit 时仍可继续；每个 Ask 不创建独立 Tokio task 或 registry entry。panic 由 future boundary 捕获并返回 `AskErr::Handler("handler panic")`，不杀 local worker。
+- local worker 用 `FuturesUnordered` 并发等待 Ask 准入额度，Tell 在 Ask 等待时仍可继续。拿到额度后才创建独立 Tokio task 执行业务 future，使同一 mailbox 的计算可以利用多个 runtime 线程。TaskTracker 拥有这些执行任务，取消 token 在关闭时使它们停止，关闭流程等待 consumer 和执行任务都结束。handler panic 转为 `AskErr::Handler("handler panic")`，不会杀死 local worker。
 - 本机 payload 保持 `Bytes`，不经过节点 frame codec 和 socket。Task input 在 admission 时已经完成唯一一次 encode，本机路径不保留 typed payload，也不宣称零 serialization。
 
 这条路径保证 N=1 不是网络化 cluster 的特例模式，而是同一 runtime 的最短执行路径。
@@ -636,7 +638,7 @@ extra liveness predicate 要求 `fabric_addr` 可解析且不是 unspecified 或
 
 配置 `fabric.psk` 时，上面每个 kv 的 value 后附一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC。MAC 缺失或不符时该 kv 按缺失处理；因为 `fabric_addr` 缺失直接丢弃整条 peer，未认证成员既进不了 membership 投影也不计入 `observed_nodes`，并累加 `kxed_fabric_gossip_auth_reject_total`。chitchat 0.13 的 `ChitchatEnvelope` 序列化是 crate 私有的，因此认证落在 kv 层而不是报文层：datagram 本身仍未认证，攻击者可以重放或丢弃报文，只是无法让伪造成员进入投影。
 
-mesh loop 每 100ms 借用 chitchat 自己维护的 `BTreeMap<ChitchatId, NodeState>` watch snapshot，发布 Task queue depth 和 conn_count、清理离开或换代成员，并从已有当前 Session、Task execution capable 且 external gate accepting 的进程中预计算最佳远端 `(queue_depth, NodeId)`；新 Session 安装也立即刷新候选。固定 32-byte lowercase NodeId hex 使 logical NodeId 按数值连续有序，扫描时保留每组最新 valid generation、精确累计完整 live count，但只 retain 最小 32 个 candidate，额外空间为 O(32)。不再另外构造 O(observed nodes) HashMap、Vec 或排序副本。完整 live count 只进入 metric 和容量门禁；有界 candidate 一次生成 `MembershipProjection`，其中本机最多保存 31 个远端 peer，并内联保存预排序 Task execution/Cron scheduling eligible slice，projection 外的本机保存空 remote map。`ArcSwap` 原子发布后，gossip、dial、资格和变化判断读取 lock-free guard；topic、Presence、Task、主动 gossip 和 dial 都只消费该 projection。尚未建立可投递 Session 的成员不进入 Task route 候选。候选由只含原子标量的 seqlock 快照保存，不持有成员或 Session 的强引用；值未变化时不写快照。`least_busy` 以 O(1) 读取远端候选，只与本机原子 queue depth 比较，tuple 顺序保持 NodeId tie-break。只有 NodeId、generation、capability、admission gate 资格、`resident_hosting` 或 `placement_view` 投影改变时才推进 membership epoch；queue depth 独立更新负载快照，conn_count 只用于观测。启动前 3 秒主动 gossip burst，随后按 500ms cadence。seed hostname 持续重解析；seed 只引导加入，不参与 steady-state 路由。
+mesh loop 每 100ms 借用 chitchat 自己维护的 `BTreeMap<ChitchatId, NodeState>` watch snapshot，发布包含 Task 与 dispatch 负载的 queue_depth 和 conn_count、清理离开或换代成员，并从已有当前 Session、Task execution capable 且 external gate accepting 的进程中预计算最佳远端 `(queue_depth, NodeId)`；新 Session 安装也立即刷新候选。固定 32-byte lowercase NodeId hex 使 logical NodeId 按数值连续有序，扫描时保留每组最新 valid generation、精确累计完整 live count，但只 retain 最小 32 个 candidate，额外空间为 O(32)。不再另外构造 O(observed nodes) HashMap、Vec 或排序副本。完整 live count 只进入 metric 和容量门禁；有界 candidate 一次生成 `MembershipProjection`，其中本机最多保存 31 个远端 peer，并内联保存预排序 Task execution/Cron scheduling eligible slice，projection 外的本机保存空 remote map。`ArcSwap` 原子发布后，gossip、dial、资格和变化判断读取 lock-free guard；topic、Presence、Task、主动 gossip 和 dial 都只消费该 projection。尚未建立可投递 Session 的成员不进入 Task route 候选。候选由只含原子标量的 seqlock 快照保存，不持有成员或 Session 的强引用；值未变化时不写快照。`least_busy` 以 O(1) 读取远端候选，只与本机原子 queue depth 比较，tuple 顺序保持 NodeId tie-break。只有 NodeId、generation、capability、admission gate 资格、`resident_hosting` 或 `placement_view` 投影改变时才推进 membership epoch；queue depth 独立更新负载快照，conn_count 只用于观测。启动前 3 秒主动 gossip burst，随后按 500ms cadence。seed hostname 持续重解析；seed 只引导加入，不参与 steady-state 路由。
 
 ### 14.2 数据面 session
 
@@ -700,7 +702,9 @@ Ask 不越过 application FIFO，也不绕过信用和字节容量；同一轮�
 
 AskTable 容量 1024，键为 corr，保存 deadline 和可选 peer。共享 10ms deadline wheel 使用最小 deadline heap，只弹出已到期 slot，不在每个 tick 扫描整张 Ask/Ack HashMap，也不为每个 slot 建 timer；已完成 slot 留下的 stale heap key 由有界阈值触发重建，heap 不随历史吞吐无界增长。session death 只失败该 peer 的 slot；shutdown 失败全部 slot。caller `PendingAsk` 正常完成时只移除 slot，Drop 或 timeout时向原session尝试enqueue CancelAsk。deadline 是「不早于」而不是「不晚于」：ask/ack 的超时判定由该 10ms deadline wheel 驱动，落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算，不因刚好越过 deadline 而被判 Timeout。
 
-每个 session consumer 用内部 `FuturesUnordered` 持有远程 Ask，并由容量 1024 的 remote registry 定位正在等待或执行的 corr；每个 Ask 不创建独立 Tokio task。request/cancel race 通过注册 guard 与 atomic cancellation处理，cancel-before-handler、等待全局handler permit和运行中cancel都会实际drop future。queued entry拆成原Envelope和现有byte permit，不复制payload；等待permit、执行handler和Reply queue admission期间一直持有inbound lease、byte permit和远程`CreditLease`，随后统一释放。normal close与session断线都会drop registry内尚未完成的Ask；reject、panic、close和emergency abort由同一RAII owner恰好释放一次。panic转为固定Handler error，Reply queue容量1024。receive-side admission在handler前执行，Busy、Closed、NoRoute和TooLarge走reject control frame，sender恢复为对应`AskErr`，不编码成业务Handler bytes。
+每个 session consumer 用 `FuturesUnordered` 等待远程 Ask 准入，容量 1024 的 remote registry 定位正在等待或执行的 corr。取得每 session 的 24 个 handler permit 之一和全进程的 1024 个 permit 之一后，才把业务 future 交给独立 Tokio task；等待额度时不创建执行任务。Session 的 TaskTracker 和取消 token 负责执行所有权，关闭先停止 consumer，再等待 handler future 析构。Tokio 不能抢占同步 poll，业务每次 poll 仍须有界。
+
+request/cancel race 通过注册 guard 与 atomic cancellation 处理，cancel-before-handler、等待全局 handler permit 和运行中 cancel 都会 drop future。queued entry 拆成原 Envelope 和现有 byte permit，不复制 payload；等待 permit、执行 handler 和 Reply queue admission 期间一直持有 inbound lease、byte permit 和远程 `CreditLease`，随后统一释放。normal close 与 session 断线都会取消尚未完成的 Ask；reject、panic、close 和 emergency abort 由同一 RAII owner 恰好释放一次。handler panic 转为固定 Handler error；执行包装本身的 panic 进入 Fabric health failure。Reply queue 容量 1024。receive-side admission 在 handler 前执行，Busy、Closed、NoRoute 和 TooLarge 走 reject control frame，sender 恢复为对应 `AskErr`，不编码成业务 Handler bytes。
 
 AckTable 容量 1024，键为 `(peer, id)`，因此相同 fan-out id 可以分别等待多个 peer。AckBatch 只在 receive-side admission、exact route 和有界 inbound queue enqueue 都成功后生成；它不表示普通 route consumer 或异步 handler 副作用完成，也不提供 crash durability。Presence control 是特例，其身份、容量和 snapshot 状态在 admission 内接纳，queued route 不重复 apply。decode 保留原 frame 的 `Bytes` id slice，完成阶段使用固定 32 项栈数组把 waiter 移出锁后唤醒，不为每批分配两个 Vec。reject control frame 使 sender 得到对应 `AckErr`，ack queue 可容纳 1024 个 id。
 

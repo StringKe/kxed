@@ -168,6 +168,7 @@ pub(super) fn emergency_stop_inner(inner: &Inner) {
     inner.shutdown_done.store(true, Ordering::Release);
     inner.membership_epoch_tx.lock().take();
     inner.ask_handlers.close();
+    inner.local_ask_tasks.close();
     inner.close_notify.notify_waiters();
 
     let mut sessions: Vec<_> = inner
