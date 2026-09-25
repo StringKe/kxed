@@ -5,6 +5,7 @@ use kxed::serde::{Deserialize, Serialize};
 use kxed::{ConfigLoader, EventService, RuntimeConfig};
 use kxed_fabric::FabricHandle;
 use std::io::Write;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
@@ -135,7 +136,7 @@ pub async fn run() -> Result<(), String> {
     }
 }
 
-async fn serve(service: &EventService, fabric: &FabricHandle) -> Result<(), String> {
+async fn serve(service: &Arc<EventService>, fabric: &FabricHandle) -> Result<(), String> {
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     while let Some(line) = lines.next_line().await.map_err(|error| error.to_string())? {
         let command = kxed::serde_json::from_str(&line).map_err(|error| error.to_string())?;
@@ -169,7 +170,7 @@ async fn serve(service: &EventService, fabric: &FabricHandle) -> Result<(), Stri
                 if total > 65_536 || payload_bytes > 16_384 {
                     return Err("invalid benchmark reset".into());
                 }
-                wait(service, 0, 0, true).await?;
+                settle(service, 0, 0, true).await?;
                 observation::reset(run, total, payload_bytes, block_second);
                 Reply::Ok
             }
@@ -177,7 +178,7 @@ async fn serve(service: &EventService, fabric: &FabricHandle) -> Result<(), Stri
                 if expected.is_empty() || expected.len() > super::compute::EVENTS as usize {
                     return Err("invalid computation reset".into());
                 }
-                wait(service, 0, 0, true).await?;
+                settle(service, 0, 0, true).await?;
                 observation::reset_compute(run, expected);
                 Reply::Ok
             }
@@ -233,7 +234,7 @@ async fn serve(service: &EventService, fabric: &FabricHandle) -> Result<(), Stri
                 first,
                 second,
                 settled,
-            } => Reply::State(wait(service, first, second, settled).await?),
+            } => Reply::State(settle(service, first, second, settled).await?),
             Command::Snapshot => Reply::State(observation::counts(service)),
             Command::Report => Reply::Report(observation::report(service)?),
             Command::Release => {
@@ -253,12 +254,26 @@ async fn serve(service: &EventService, fabric: &FabricHandle) -> Result<(), Stri
     Err("Event benchmark controller disconnected".into())
 }
 
+/// 等待在 Event 回调所在的 worker 上协作让出；留在主线程时，唤醒与自旋都在唯一 vCPU 上与 worker 争抢。
+async fn settle(
+    service: &Arc<EventService>,
+    first: usize,
+    second: usize,
+    settled: bool,
+) -> Result<Counts, String> {
+    let service = Arc::clone(service);
+    tokio::spawn(async move { wait(&service, first, second, settled).await })
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 async fn wait(
     service: &EventService,
     first: usize,
     second: usize,
     settled: bool,
 ) -> Result<Counts, String> {
+    observation::wake_at(first, second);
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             let changed = observation::CHANGED.notified();

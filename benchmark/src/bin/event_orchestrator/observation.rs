@@ -4,7 +4,7 @@ use kxed::serde::{Deserialize, Serialize};
 use kxed::EventService;
 use kxed_bench::resources::{self, Sample};
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::{Notify, Semaphore};
@@ -16,6 +16,8 @@ static FAULT_FIRST: AtomicU64 = AtomicU64::new(0);
 static FAULT_SECOND: AtomicU64 = AtomicU64::new(0);
 static READY_SENDERS: OnceLock<Mutex<BTreeSet<u32>>> = OnceLock::new();
 pub static CHANGED: Notify = Notify::const_new();
+/// 等待方只在计数达到目标时读取账本与 metrics，不为每个回调付一次读取。
+static WAKE_AT: [AtomicUsize; 2] = [const { AtomicUsize::new(0) }; 2];
 
 #[event]
 pub struct Probe {
@@ -152,6 +154,11 @@ pub fn release() {
     SECOND_GATE.add_permits(1);
 }
 
+pub fn wake_at(first: usize, second: usize) {
+    WAKE_AT[0].store(first, Ordering::Relaxed);
+    WAKE_AT[1].store(second, Ordering::Relaxed);
+}
+
 pub fn now_micros() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -245,6 +252,7 @@ fn record(index: usize, event: Probe, computation: Option<(u64, u64)>) {
     let listener = &mut ledger.listeners[index];
     let Some(seen) = listener.seen.get_mut(event.sequence as usize) else {
         listener.invalid += 1;
+        CHANGED.notify_one();
         return;
     };
     if !valid {
@@ -259,6 +267,9 @@ fn record(index: usize, event: Probe, computation: Option<(u64, u64)>) {
             .push(completed - event.sent_micros);
         if let Some((_, value)) = computation {
             listener.checksum = listener.checksum.wrapping_add(value);
+        }
+        if listener.latencies.len() < WAKE_AT[index].load(Ordering::Relaxed) {
+            return;
         }
     }
     CHANGED.notify_one();
