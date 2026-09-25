@@ -13,5 +13,7 @@ pub use secret::{ExposeSecret, Secret, SecretString};
 mod cache_tests;
 #[cfg(test)]
 mod section_tests;
+#[cfg(all(test, unix))]
+mod source_tests;
 #[cfg(test)]
 mod tests;

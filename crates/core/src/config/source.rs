@@ -1,8 +1,8 @@
 use super::ConfigError;
 use config::builder::DefaultState;
 use config::{Config, ConfigBuilder, File, FileFormat, Source, Value, ValueKind};
-use std::fs;
 use std::path::{Path, PathBuf};
+use walkdir::{DirEntry, WalkDir};
 
 #[derive(Clone, Debug)]
 struct NamespacedSource {
@@ -70,31 +70,28 @@ fn add_file(
 }
 
 fn toml_files(directory: &Path) -> Result<Vec<PathBuf>, ConfigError> {
-    let mut pending = vec![directory.to_path_buf()];
     let mut files = Vec::new();
-    while let Some(current) = pending.pop() {
-        let entries = fs::read_dir(&current).map_err(|source| ConfigError::Read {
-            path: current.clone(),
-            source,
+    let entries = WalkDir::new(directory)
+        .follow_links(true)
+        .into_iter()
+        .filter_entry(|entry| entry.depth() == 0 || !is_hidden(entry));
+    for entry in entries {
+        let entry = entry.map_err(|error| ConfigError::Read {
+            path: error.path().unwrap_or(directory).to_path_buf(),
+            source: error.into(),
         })?;
-        for entry in entries {
-            let entry = entry.map_err(|source| ConfigError::Read {
-                path: current.clone(),
-                source,
-            })?;
-            let kind = entry.file_type().map_err(|source| ConfigError::Read {
-                path: entry.path(),
-                source,
-            })?;
-            if kind.is_dir() {
-                pending.push(entry.path());
-            } else if kind.is_file() && entry.path().extension().is_some_and(|ext| ext == "toml") {
-                files.push(entry.path());
-            }
+        if entry.file_type().is_file() && entry.path().extension().is_some_and(|ext| ext == "toml")
+        {
+            files.push(entry.into_path());
         }
     }
     files.sort();
     Ok(files)
+}
+
+// Kubernetes 投影卷把同一份数据放在 `..data` 与 `..<时间戳>` 下，顶层 key 是指向它们的 symlink。
+fn is_hidden(entry: &DirEntry) -> bool {
+    entry.file_name().as_encoded_bytes().starts_with(b".")
 }
 
 fn namespace(relative: &Path) -> Result<String, ConfigError> {
