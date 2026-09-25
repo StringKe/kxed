@@ -5,7 +5,7 @@ use kxed_livecell_fly::{
     PanelAccess, PanelFuture,
 };
 use kxed_plugin_auth::{
-    AuthError, AuthFuture, AuthSessionValidator, AuthSessions, StoredAuthSession,
+    AuthError, AuthFuture, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession,
 };
 use kxed_plugin_session::Session;
 use std::sync::{Arc, RwLock};
@@ -123,7 +123,9 @@ impl FlyAccounts {
         else {
             return Ok(false);
         };
-        Ok(viewer.subject() == Some(record.subject.as_str())
+        // Viewer 表达不了 token 的 abilities 上限，Panel 只认浏览器 session 记录。
+        Ok(record.kind == AuthKind::Session
+            && viewer.subject() == Some(record.subject.as_str())
             && viewer.tenant() == record.tenant.as_deref())
     }
 }
