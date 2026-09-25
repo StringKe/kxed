@@ -49,6 +49,7 @@ impl Drop for PluginManager {
 
 fn emergency_stop(manager: &mut PluginManager) {
     manager.begin_shutdown();
+    let _ = manager.readiness.set_accepting(false);
     let started = std::mem::take(&mut manager.started);
     let mut nodes = std::mem::take(&mut manager.nodes)
         .into_iter()

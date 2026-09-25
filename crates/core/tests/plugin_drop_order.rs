@@ -1,8 +1,9 @@
 use kxed_core::plugin::{
-    Plugin, PluginDependencies, PluginDrain, PluginFuture, PluginManager, PluginStart,
+    Plugin, PluginActivation, PluginDependencies, PluginDrain, PluginFuture, PluginManager,
+    PluginStart,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Notify;
 
@@ -74,4 +75,35 @@ async fn dropping_a_running_manager_drains_dependents_before_stopping_their_depe
         pool_during_drain.load(Ordering::Acquire),
         "the dependency's service stopped before its dependent drained"
     );
+}
+
+struct ActivationProbe(Arc<Mutex<Option<PluginActivation>>>);
+
+impl Plugin for ActivationProbe {
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        *self.0.lock().unwrap() = Some(ctx.activation());
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test]
+async fn an_emergency_stop_closes_admission_and_activation() {
+    let slot = Arc::new(Mutex::new(None));
+    let mut manager = PluginManager::new();
+    manager.register(ActivationProbe(slot.clone())).unwrap();
+    manager.boot().await.unwrap();
+    let readiness = manager.readiness();
+    let activation = slot.lock().unwrap().take().unwrap();
+    assert!(readiness.is_ready() && activation.is_active());
+    manager.disarm_drop_spawn();
+    drop(manager);
+    assert!(
+        !readiness.is_ready(),
+        "admission stayed open after an emergency stop"
+    );
+    assert!(
+        !activation.is_active(),
+        "activation stayed active after an emergency stop"
+    );
+    assert!(!activation.activated().await);
 }
