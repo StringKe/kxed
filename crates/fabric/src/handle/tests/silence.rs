@@ -197,6 +197,100 @@ async fn only_current_members_count_as_reporters_and_subjects() {
     handle.shutdown().await;
 }
 
+/// 隔离的 X 与一条尚未撤销报告的抖动链路叠加时三方互相报告，报告图对称，一个都不排除而不是排空候选集；
+/// 抖动链路的报告撤销后只剩 X 被排除。
+#[tokio::test]
+async fn a_symmetric_report_graph_does_not_empty_the_candidates() {
+    let handle = hosting_handle(2).await;
+    let local = handle.local_id();
+    let flaky = live_peer(20, 1, NodeCapabilities::TASK_EXECUTION);
+    let isolated = live_peer(30, 1, NodeCapabilities::TASK_EXECUTION);
+    update_test_members(&handle, &[flaky.clone(), isolated.clone()]);
+    tokio::time::pause();
+    handle.observe_placement_silence(&handle.inner.members.load());
+    tick_for(
+        &handle,
+        &[],
+        PLACEMENT_PROBE_SILENCE + Duration::from_secs(1),
+    )
+    .await;
+    assert_eq!(handle.placement_silent_reports(), [flaky.id, isolated.id]);
+
+    let mut everyone_but_isolated = vec![local, flaky.id];
+    everyone_but_isolated.sort_unstable();
+    let mut everyone_but_flaky = vec![local, isolated.id];
+    everyone_but_flaky.sort_unstable();
+    update_test_members(
+        &handle,
+        &[
+            reporting(&flaky, &everyone_but_flaky),
+            reporting(&isolated, &everyone_but_isolated),
+        ],
+    );
+    let hosts = handle.resident_hosts();
+    assert!(hosts.excluded().is_empty(), "{:?}", hosts.excluded());
+    assert_eq!(candidates(&handle).len(), 3);
+
+    tick_for(
+        &handle,
+        &[flaky.id],
+        PLACEMENT_PROBE_TTL + Duration::from_secs(1),
+    )
+    .await;
+    assert_eq!(handle.placement_silent_reports(), [isolated.id]);
+    update_test_members(
+        &handle,
+        &[
+            reporting(&flaky, &[isolated.id]),
+            reporting(&isolated, &everyone_but_isolated),
+        ],
+    );
+    assert_eq!(handle.resident_hosts().excluded(), [isolated.id]);
+    assert!(candidates(&handle).contains(&local));
+    assert!(candidates(&handle).contains(&flaky.id));
+    tokio::time::resume();
+    handle.shutdown().await;
+}
+
+/// N=5 时隔离的 X、Y 先被剥离，它们的票不再计数，本机对 B 的一份滞留报告不足以排除 B。
+#[tokio::test]
+async fn the_isolated_layer_is_peeled_before_its_votes_count() {
+    let handle = hosting_handle(3).await;
+    let local = handle.local_id();
+    let [b, c, x, y] =
+        [20, 30, 40, 50].map(|id| live_peer(id, 1, NodeCapabilities::TASK_EXECUTION));
+    update_test_members(&handle, &[b.clone(), c.clone(), x.clone(), y.clone()]);
+    tokio::time::pause();
+    handle.observe_placement_silence(&handle.inner.members.load());
+    tick_for(
+        &handle,
+        &[c.id],
+        PLACEMENT_PROBE_SILENCE + Duration::from_secs(1),
+    )
+    .await;
+    assert_eq!(handle.placement_silent_reports(), [b.id, x.id, y.id]);
+
+    let others = |peer: &LivePeer| {
+        let mut all = vec![local, b.id, c.id, x.id, y.id];
+        all.retain(|node| *node != peer.id);
+        all.sort_unstable();
+        all
+    };
+    update_test_members(
+        &handle,
+        &[
+            reporting(&b, &[x.id, y.id]),
+            reporting(&c, &[x.id, y.id]),
+            reporting(&x, &others(&x)),
+            reporting(&y, &others(&y)),
+        ],
+    );
+    assert_eq!(handle.resident_hosts().excluded(), [x.id, y.id]);
+    assert!(candidates(&handle).contains(&b.id));
+    tokio::time::resume();
+    handle.shutdown().await;
+}
+
 /// 不 hosting 的成员不进排除集，它不是任何 key 的前任；quorum 为 1 时本机一票不能排除任何成员。
 #[tokio::test]
 async fn non_hosting_members_and_a_single_vote_never_exclude() {

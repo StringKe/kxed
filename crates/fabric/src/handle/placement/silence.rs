@@ -128,42 +128,54 @@ impl FabricHandle {
         self.inner.placement_probes.silence.reports()
     }
 
-    /// 被至少 quorum 个报告者（含本机）同时报告、且声明 hosting 的成员，升序。quorum 小于 2 时本机一票就够，不做排除。
-    /// 报告者与被报告者都必须在当前 membership 里，已离开进程留下的陈旧报告不再计数；
-    /// 各进程按同一份 gossip 数据得出同一结论，分歧期间视图指纹不同而 degraded。
+    /// 逐层剥离被 quorum 个报告者（含本机）同时报告的成员：每层取被报告最多的一批，其中声明 hosting 的排除，
+    /// 这一批的报告不再计票后重算。被隔离的进程报告所有人，先剥掉它，它的票就不会把只是链路抖动的成员推过门槛；
+    /// 某一层会排空 hosting 成员时停止，报告图对称时谁也分辨不出。quorum 小于 2 时不做排除。升序返回。
     pub(in crate::handle) fn placement_excluded(
         &self,
         members: &MembershipProjection,
     ) -> Vec<NodeId> {
-        if self.inner.placement_quorum < 2 {
+        let quorum = self.inner.placement_quorum;
+        if quorum < 2 {
             return Vec::new();
         }
         let local = self.inner.local_id;
         let local_reports = self.placement_silent_reports();
-        let reporters = std::iter::once((local, local_reports.as_slice())).chain(
-            members
-                .values()
-                .map(|peer| (peer.id, peer.placement_silent.as_slice())),
-        );
-        let mut counts: Vec<(NodeId, usize)> = Vec::new();
-        for (reporter, reported) in reporters {
-            for node in reported {
-                if *node == reporter || (*node != local && !members.contains_key(node)) {
-                    continue;
-                }
-                match counts.iter_mut().find(|(counted, _)| counted == node) {
-                    Some((_, count)) => *count += 1,
-                    None => counts.push((*node, 1)),
-                }
+        let mut reporters: Vec<(NodeId, &[NodeId])> =
+            std::iter::once((local, local_reports.as_slice()))
+                .chain(
+                    members
+                        .values()
+                        .map(|peer| (peer.id, peer.placement_silent.as_slice())),
+                )
+                .collect();
+        let mut peeled: Vec<NodeId> = Vec::new();
+        let mut excluded: Vec<NodeId> = Vec::new();
+        loop {
+            let counts: Vec<(NodeId, usize)> = tally(local, members, &reporters)
+                .into_iter()
+                .filter(|(node, count)| *count >= quorum && !peeled.contains(node))
+                .collect();
+            let Some(top) = counts.iter().map(|(_, count)| *count).max() else {
+                break;
+            };
+            let layer: Vec<NodeId> = counts
+                .into_iter()
+                .filter(|(_, count)| *count == top)
+                .map(|(node, _)| node)
+                .collect();
+            let hosting = layer
+                .iter()
+                .copied()
+                .filter(|node| self.declares_hosting(members, *node));
+            let next: Vec<NodeId> = excluded.iter().copied().chain(hosting).collect();
+            if !self.some_host_outside(members, &next) {
+                break;
             }
+            excluded = next;
+            reporters.retain(|(reporter, _)| !layer.contains(reporter));
+            peeled.extend(layer);
         }
-        let mut excluded: Vec<NodeId> = counts
-            .into_iter()
-            .filter(|(node, count)| {
-                *count >= self.inner.placement_quorum && self.declares_hosting(members, *node)
-            })
-            .map(|(node, _)| node)
-            .collect();
         excluded.sort_unstable();
         excluded
     }
@@ -174,4 +186,33 @@ impl FabricHandle {
             None => self.resident_hosting(),
         }
     }
+
+    fn some_host_outside(&self, members: &MembershipProjection, excluded: &[NodeId]) -> bool {
+        let local = self.resident_hosting() && !excluded.contains(&self.inner.local_id);
+        local
+            || members
+                .values()
+                .any(|peer| peer.resident_hosting && !excluded.contains(&peer.id))
+    }
+}
+
+/// 报告者与被报告者都必须在当前 membership 里，已离开进程留下的陈旧报告不再计数；自报不计。
+fn tally(
+    local: NodeId,
+    members: &MembershipProjection,
+    reporters: &[(NodeId, &[NodeId])],
+) -> Vec<(NodeId, usize)> {
+    let mut counts: Vec<(NodeId, usize)> = Vec::new();
+    for (reporter, reported) in reporters {
+        for node in *reported {
+            if node == reporter || (*node != local && !members.contains_key(node)) {
+                continue;
+            }
+            match counts.iter_mut().find(|(counted, _)| counted == node) {
+                Some((_, count)) => *count += 1,
+                None => counts.push((*node, 1)),
+            }
+        }
+    }
+    counts
 }

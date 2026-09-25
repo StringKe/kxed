@@ -104,7 +104,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 | `placement_view` | 16 位小写十六进制 blake3 指纹 | 视为 `None`，peer 仍保留，但永远不与本机一致 |
 | `placement_silent` | 逗号分隔、严格升序的 32 位小写十六进制 NodeId，至多 32 项；空串表示没有 | 视为没有报告，peer 仍保留 |
 
-`resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。`placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。`placement_silent` 列出本机连续 15 秒收不到其放置探针的成员；被至少 `fabric.placement.quorum`（不小于 2）个成员同时列出且发布了 `resident_hosting` 的成员退出 Resident 候选集，指纹按它不 hosting 计算，规则见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节。
+`resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。`placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。`placement_silent` 列出本机连续 15 秒收不到其放置探针的成员；被至少 `fabric.placement.quorum`（不小于 2）个成员同时列出且发布了 `resident_hosting` 的成员退出 Resident 候选集，计票按被列出次数逐层剥离，指纹按它不 hosting 计算，规则见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节。
 
 放置有两套内核：可以从业务存储重建的 Resident 用 HRW（`hrw_winner`），显式内存 Cron 同样用 HRW 选择调度 owner；加入节点只把约 `1/N` 的 key 移交给新节点。进程内持有的 Livecell page 用 Pinned，只做精确查找，不重新打分。默认持久 Task 与 Cron 在共享存储中协调，不使用 HRW 分配普通任务或计划。
 
