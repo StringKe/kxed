@@ -65,6 +65,8 @@ pub(crate) struct ResidentTable {
     /// managed task 组里（每实体一条，逐个注册会把关停变成 O(n)），没有这个
     /// tracker 就没有任何办法证明它们的 future 真的被析构过。
     tracker: TaskTracker,
+    #[cfg(test)]
+    miss_hook: parking_lot::Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl ResidentTable {
@@ -82,6 +84,8 @@ impl ResidentTable {
                 cursor: 0,
             }),
             tracker: TaskTracker::new(),
+            #[cfg(test)]
+            miss_hook: parking_lot::Mutex::new(None),
         }
     }
 
@@ -175,8 +179,24 @@ impl ResidentTable {
     }
 
     pub fn get(&self, key: &ResidentKey, digest: &[u8; 16]) -> Option<ResidentHandle> {
-        let shard = self.shards[Self::shard_index(digest)].read();
-        shard.get(key).map(ResidentSlot::handle)
+        let handle = self.shards[Self::shard_index(digest)]
+            .read()
+            .get(key)
+            .map(ResidentSlot::handle);
+        #[cfg(test)]
+        if handle.is_none() {
+            let hook = self.miss_hook.lock().take();
+            if let Some(hook) = hook {
+                hook();
+            }
+        }
+        handle
+    }
+
+    /// 测试专用：下一次查表未命中、释放分片锁之后执行一次，用来确定性地构造查表与后续判定之间的交错。
+    #[cfg(test)]
+    pub fn on_next_miss(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.miss_hook.lock() = Some(Box::new(hook));
     }
 
     /// `accept_release` 在 `release_timeout` 内轮询等待一个 slot 真正从表

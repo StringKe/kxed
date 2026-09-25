@@ -287,19 +287,24 @@ pub(crate) async fn accept_release<R: Resident>(
     let digest = ResidentTable::digest_of(R::NAMESPACE, id.as_str());
     let table = service.table();
     let now = tokio::time::Instant::now();
-    let Some(handle) = table.get(&key, &digest) else {
-        // 没有 slot 不等于「不是 owner」：本机可能只是还没冷激活。直接回
-        // Absent 会让接管方的门控放行一个仍自认 owner 的前任。只认 Local 一
-        // 种：degraded / 租约失效的进程本来就无法冷激活，回 Absent 是安全的。
-        if matches!(
-            service.placement().locate_new(&digest, now),
-            Locate::Local(_)
-        ) {
-            service.metrics().record_release(ReleaseOutcome::Retained);
-            return reply_with_fence(service, ResidentReleaseOutcome::Retained);
+    let handle = match table.get(&key, &digest) {
+        Some(handle) => handle,
+        None => {
+            // 没有 slot 不等于「不是 owner」：本机可能只是还没冷激活。只认 Local 一种：degraded 或租约失效的进程无法冷激活。
+            if matches!(
+                service.placement().locate_new(&digest, now),
+                Locate::Local(_)
+            ) {
+                service.metrics().record_release(ReleaseOutcome::Retained);
+                return reply_with_fence(service, ResidentReleaseOutcome::Retained);
+            }
+            // 两次查表之间本机可能按旧视图插入了 slot；判定之后的插入必须在分片写锁内通过对这份或更新视图的复核。
+            let Some(handle) = table.get(&key, &digest) else {
+                service.metrics().record_release(ReleaseOutcome::Absent);
+                return absent(service.fence().high_water());
+            };
+            handle
         }
-        service.metrics().record_release(ReleaseOutcome::Absent);
-        return absent(service.fence().high_water());
     };
     if matches!(
         service

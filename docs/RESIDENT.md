@@ -222,7 +222,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 4. 全部前任清除后，再等到与步骤 1 相同的 `ready_at()` 锚点之后满一个接管跨度，即 max(进程就绪时刻, 最近一次开始持有租约的时刻) 起算，租约失效后重新续约会重置起点（覆盖启动前就已离开、本进程从未见过的前任）；且 `(视图 epoch, 租约代次)` 未变，才把该 key 标记为该代次下的 `Cleared`。任一维度变化则本轮结果作废（`stale`），超过一个接管跨度未完成则放弃（`timeout`）；下一次调用重新发起。等待期间每次醒来都重算锚点，因此中途发生的租约失效会立刻把等待延长而不是提前放行。
 5. `Cleared` 只对同一 `(epoch, 租约代次)` 有效且只放行一次。
 
-前任收到 release 请求时只依赖自己的视图：没有 slot 不等于不是 owner，本机没有该实体时先复核视图，仍判定自己是 `Local` owner 回 `Retained`（未冷激活但仍应持有归属），只有视图已不认为自己是 owner（`Foreign`/`Degraded`/`LeaseExpired`/`Bootstrapping`）才回 `Absent`；有 slot 时同样先按视图复核，仍是 owner 回 `Retained`，否则触发 `Relocated` 停用，在 `release_timeout` 内完成回 `Released`，未完成回 `Busy`。四种应答都携带前任当前的 fence 高水位，接管方在激活前吸收它。
+前任收到 release 请求时只依赖自己的视图：没有 slot 不等于不是 owner，本机没有该实体时先复核视图，仍判定自己是 `Local` owner 回 `Retained`（未冷激活但仍应持有归属），只有视图已不认为自己是 owner（`Foreign`/`Degraded`/`LeaseExpired`/`Bootstrapping`）且复核之后再查一次仍没有 slot 才回 `Absent`（首次查表与复核之间按旧视图插入的 slot 由第二次查表发现，复核之后的插入必须通过对同一份或更新视图的归属校验）；有 slot 时同样先按视图复核，仍是 owner 回 `Retained`，否则触发 `Relocated` 停用，在 `release_timeout` 内完成回 `Released`，未完成回 `Busy`。四种应答都携带前任当前的 fence 高水位，接管方在激活前吸收它。
 
 同时进行中的握手 key 数以 `residents.capacity.instances` 为界，超出直接 `Busy`。每个 in-flight 条目带一个接管跨度长度的 TTL，由租约 tick 周期清扫，因此放弃或超时的握手不会永久占用预算。
 

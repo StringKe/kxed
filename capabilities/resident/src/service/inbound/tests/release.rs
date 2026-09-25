@@ -125,6 +125,43 @@ async fn accept_release_refuses_when_the_local_view_still_owns_a_cold_key() {
     assert_eq!(service.metrics_snapshot().release_retained, 1);
 }
 
+/// 查表未命中后、判定视图前，本机按旧视图激活了该 key 并发布让出它的新视图：
+/// 回 `Absent` 会让接管方在本机 slot 仍在时激活，形成双 owner。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn accept_release_never_reports_absent_while_a_slot_activated_under_an_older_view_exists() {
+    let local = NodeId(1);
+    let (service, placement) = ResidentService::for_clustered_test(
+        release_settings(Duration::from_millis(100)),
+        AppState::default(),
+        local,
+    );
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let id = ResidentId::new("room-race").unwrap();
+    let racer = service.clone();
+    let racing_id = id.clone();
+    service.table().on_next_miss(move || {
+        tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current()
+                .block_on(racer.of::<Fast>(racing_id).call(Unit))
+                .unwrap();
+        });
+        placement.publish_single(local, NodeId(2));
+    });
+
+    let reply = accept_release::<Fast>(&service, id.clone()).await;
+    let key = ResidentKey {
+        kind: Fast::KIND,
+        id: id.clone(),
+    };
+    let digest = ResidentTable::digest_of(Fast::NAMESPACE, id.as_str());
+    let slot_left = service.table().get(&key, &digest).is_some();
+    assert!(
+        reply.outcome != ResidentReleaseOutcome::Absent || !slot_left,
+        "released as Absent while the local slot is still active"
+    );
+}
+
 #[tokio::test]
 async fn accept_release_still_reports_absent_when_the_key_belongs_elsewhere() {
     let local = NodeId(1);
