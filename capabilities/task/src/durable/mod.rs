@@ -10,6 +10,7 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+mod claim;
 pub(crate) mod cron;
 pub(crate) mod envelope;
 pub(crate) mod graph;
@@ -248,12 +249,10 @@ async fn dispatch(
                         lease_for: shared.settings.storage_lease_duration,
                     };
                     let store = store.clone();
-                    let timeout = shared.settings.control_deadline;
+                    let shared = shared.clone();
                     pending.push(Box::pin(async move {
                         let started = Instant::now();
-                        let result = tokio::time::timeout(timeout, store.claim(request))
-                            .await
-                            .unwrap_or(Err(TaskStoreError::Unavailable));
+                        let result = claim::claim(&shared, &store, request).await;
                         Completed::Claimed {
                             graph,
                             memory,

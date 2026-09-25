@@ -10,7 +10,7 @@ use kxed_task::{
     CronScheduleId, InstanceTrigger, TaskControlError, TaskFuture, TaskId, TaskOutcome, TaskStatus,
     TaskSubmitError,
 };
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,6 +35,10 @@ struct FaultStore {
     lose_map_checkpoint_reply: AtomicBool,
     corrupt_finish: AtomicBool,
     claim_limit: AtomicUsize,
+    delay_claim_reply_millis: AtomicU64,
+    slow_claim_millis: AtomicU64,
+    claims_in_flight: AtomicUsize,
+    max_claims_in_flight: AtomicUsize,
     inspections: std::sync::Mutex<std::collections::HashMap<TaskId, usize>>,
     graph_reads: std::sync::Mutex<Vec<(Option<u32>, usize)>>,
     graph_appends: std::sync::Mutex<Vec<usize>>,
@@ -59,6 +63,10 @@ impl FaultStore {
             lose_map_checkpoint_reply: AtomicBool::new(false),
             corrupt_finish: AtomicBool::new(false),
             claim_limit: AtomicUsize::new(usize::MAX),
+            delay_claim_reply_millis: AtomicU64::new(0),
+            slow_claim_millis: AtomicU64::new(0),
+            claims_in_flight: AtomicUsize::new(0),
+            max_claims_in_flight: AtomicUsize::new(0),
             inspections: std::sync::Mutex::new(std::collections::HashMap::new()),
             graph_reads: std::sync::Mutex::new(Vec::new()),
             graph_appends: std::sync::Mutex::new(Vec::new()),
@@ -100,7 +108,21 @@ impl TaskStore for FaultStore {
         mut request: TaskClaim,
     ) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
         request.limit = request.limit.min(self.claim_limit.load(Ordering::Acquire));
-        self.inner.claim(request)
+        Box::pin(async move {
+            let in_flight = self.claims_in_flight.fetch_add(1, Ordering::AcqRel) + 1;
+            self.max_claims_in_flight
+                .fetch_max(in_flight, Ordering::AcqRel);
+            let slow = self.slow_claim_millis.load(Ordering::Acquire);
+            tokio::time::sleep(Duration::from_millis(slow)).await;
+            let records = self.inner.claim(request).await;
+            self.claims_in_flight.fetch_sub(1, Ordering::AcqRel);
+            let records = records?;
+            if !records.is_empty() {
+                let delay = self.delay_claim_reply_millis.swap(0, Ordering::AcqRel);
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+            }
+            Ok(records)
+        })
     }
     fn renew(
         &self,

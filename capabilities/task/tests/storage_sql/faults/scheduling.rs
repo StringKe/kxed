@@ -59,6 +59,78 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
 }
 
 #[tokio::test]
+async fn a_claim_committed_after_its_deadline_releases_the_leases_it_took() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(30);
+    store.delay_claim_reply_millis.store(
+        config.control_deadline.as_millis() as u64 * 2,
+        Ordering::Release,
+    );
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    let task = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        .await
+        .expect("超时领取拿到的租约必须释放，不能等 30 秒租期结束")
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
+    assert_eq!(store.delay_claim_reply_millis.load(Ordering::Acquire), 0);
+    let metrics = host.service.render_metrics();
+    assert!(metrics.contains("kxed_task_storage_errors_total{operation=\"claim\"}"));
+    assert!(!metrics.contains("kxed_task_storage_errors_total{operation=\"claim\"} 0\n"));
+    host.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_lane_waits_for_its_timed_out_claim_before_claiming_again() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let config = settings();
+    let deadline = config.control_deadline;
+    store
+        .slow_claim_millis
+        .store(deadline.as_millis() as u64 * 3, Ordering::Release);
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    tokio::time::sleep(deadline * 7).await;
+    let metrics = host.service.render_metrics();
+    assert!(metrics.contains("kxed_task_storage_errors_total{operation=\"claim\"}"));
+    assert!(!metrics.contains("kxed_task_storage_errors_total{operation=\"claim\"} 0\n"));
+    assert_eq!(store.max_claims_in_flight.load(Ordering::Acquire), 1);
+    store.slow_claim_millis.store(0, Ordering::Release);
+    let task = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
+    assert_eq!(store.max_claims_in_flight.load(Ordering::Acquire), 1);
+    host.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_completions() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
