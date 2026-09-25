@@ -182,7 +182,7 @@ impl TaskGroup {
             )));
         }
         if matches!(kind, TaskKind::Work)
-            && (!self.activation.is_active() || !self.health.is_ready())
+            && (!self.activation.is_active() || self.health.has_failed())
         {
             return Err(PluginError::message(format!(
                 "plugin {} work requires active admission",

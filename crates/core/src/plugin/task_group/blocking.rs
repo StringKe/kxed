@@ -116,7 +116,7 @@ impl TaskGroup {
                 self.plugin
             )));
         }
-        if !self.activation.is_active() || !self.health.is_ready() {
+        if !self.activation.is_active() || self.health.has_failed() {
             return Err(PluginError::message(format!(
                 "plugin {} work requires active admission",
                 self.plugin
