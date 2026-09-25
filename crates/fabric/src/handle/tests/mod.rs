@@ -15,6 +15,7 @@ mod placement;
 mod psk_cluster;
 mod quorum;
 mod settlement;
+mod silence;
 mod support;
 mod task_transport;
 mod topic_fanout;

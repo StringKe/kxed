@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 pub(super) const DEGRADED: &str = "kxed_placement_degraded";
 pub(super) const DEGRADED_QUORUM: &str = r#"kxed_placement_degraded_reason{reason="quorum"}"#;
 pub(super) const SILENT_PEERS: &str = "kxed_fabric_placement_silent_peers";
+pub(super) const EXCLUDED_PEERS: &str = "kxed_fabric_placement_excluded_peers";
 pub(super) const UNSTABLE_IDENTITY: &str = "kxed_placement_unstable_identity";
 pub(super) const LEASE_TEARDOWN: &str = "kxed_placement_lease_teardown_total";
 pub(super) const CLAIM_RELEASED: &str = r#"kxed_placement_claim_total{outcome="released"}"#;

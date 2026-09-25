@@ -1,3 +1,4 @@
+mod excluded;
 mod fanout;
 mod fencing;
 mod handshake;
@@ -5,6 +6,7 @@ mod handshake;
 use super::*;
 use crate::settings::ResidentSettings;
 use crate::table::ResidentKey;
+use crate::wire::{self, ResidentReleaseOutcome, ResidentReleaseReply};
 use crate::ResidentId;
 use bytes::Bytes;
 use kxed_fabric::placement::key_digest;

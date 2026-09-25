@@ -2,7 +2,7 @@
 //! 是丢弃整条 peer 还是退回默认值。
 
 use super::LivePeer;
-use crate::types::{NodeCapabilities, NodeId};
+use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
 use crate::TaskAdmissionGates;
 use chitchat::{ChitchatId, NodeState};
 use std::net::SocketAddr;
@@ -23,6 +23,30 @@ pub(crate) fn placement_view_gossip_value(digest: u64) -> String {
 
 pub(crate) fn parse_placement_view(value: &str) -> Option<u64> {
     decode_lower_hex::<8>(value).map(u64::from_be_bytes)
+}
+
+pub(crate) fn placement_silent_gossip_value(nodes: &[NodeId]) -> String {
+    nodes
+        .iter()
+        .map(|node| node.hex())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// 空串是「没有报告」。必须严格升序且不超过 `MAX_NODES` 项：同一报告者不能把一个成员数两次。
+pub(crate) fn parse_placement_silent(value: &str) -> Option<Vec<NodeId>> {
+    let mut nodes = Vec::new();
+    if value.is_empty() {
+        return Some(nodes);
+    }
+    for part in value.split(',') {
+        let node = parse_hex_node(part)?;
+        if nodes.len() == MAX_NODES || nodes.last().is_some_and(|last| *last >= node) {
+            return None;
+        }
+        nodes.push(node);
+    }
+    Some(nodes)
 }
 
 pub(crate) fn capability_gossip_value(capabilities: NodeCapabilities) -> String {
@@ -70,6 +94,9 @@ pub(super) fn parse_live_peer(
             .unwrap_or(0),
         resident_hosting: read("resident_hosting") == Some("true"),
         placement_view: read("placement_view").and_then(parse_placement_view),
+        placement_silent: read("placement_silent")
+            .and_then(parse_placement_silent)
+            .unwrap_or_default(),
     })
 }
 
@@ -107,5 +134,25 @@ mod tests {
         );
         assert_eq!(parse_task_gates("0x0"), None);
         assert_eq!(parse_capabilities("0x0005"), None);
+    }
+
+    #[test]
+    fn silent_reports_round_trip_and_reject_non_canonical_lists() {
+        let nodes = [NodeId(3), NodeId(0xab)];
+        let text = placement_silent_gossip_value(&nodes);
+        assert_eq!(parse_placement_silent(&text), Some(nodes.to_vec()));
+        assert_eq!(parse_placement_silent(""), Some(Vec::new()));
+        let reversed = placement_silent_gossip_value(&[NodeId(0xab), NodeId(3)]);
+        let repeated = placement_silent_gossip_value(&[NodeId(3), NodeId(3)]);
+        let oversized: Vec<NodeId> = (1..=MAX_NODES as u128 + 1).map(NodeId).collect();
+        for invalid in [
+            reversed.as_str(),
+            repeated.as_str(),
+            &placement_silent_gossip_value(&oversized),
+            &format!("{text},"),
+            &text.to_uppercase(),
+        ] {
+            assert_eq!(parse_placement_silent(invalid), None, "{invalid}");
+        }
     }
 }

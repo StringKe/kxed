@@ -101,7 +101,8 @@ fn tick(
         degraded,
         now,
         horizon,
-    );
+    )
+    .with_excluded(hosts.excluded());
     // 先发布新视图——旧 `verified_epoch` 从这一刻起立即失效，即使差分 pass
     // 还没跑完，失去所有权的 slot 也会在 `admit()` 的 HRW 重算里被拒绝。
     let republished = next.epoch() != previous.epoch();

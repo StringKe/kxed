@@ -4,6 +4,7 @@
 use super::super::*;
 use super::{fast_settings, node, room_key, ScriptedRelease};
 use crate::table::{ClaimAdmission, ResidentTable};
+use crate::wire::ResidentReleaseOutcome;
 use std::sync::atomic::AtomicUsize;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

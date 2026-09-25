@@ -105,10 +105,7 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
         (previous, retired)
     };
     if membership_routing_changed(&previous.peers, &next.peers) {
-        let epoch = handle.inner.membership_epoch.fetch_add(1, Ordering::AcqRel) + 1;
-        if let Some(sender) = handle.inner.membership_epoch_tx.lock().as_ref() {
-            sender.send_replace(epoch);
-        }
+        advance_membership_epoch(&handle.inner);
     }
     for (node, old) in previous.iter() {
         match next.get(node) {
@@ -129,6 +126,13 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
 
     for session in retired {
         retire_session(&handle.inner, session);
+    }
+}
+
+pub(in crate::handle) fn advance_membership_epoch(inner: &Inner) {
+    let epoch = inner.membership_epoch.fetch_add(1, Ordering::AcqRel) + 1;
+    if let Some(sender) = inner.membership_epoch_tx.lock().as_ref() {
+        sender.send_replace(epoch);
     }
 }
 
@@ -197,6 +201,7 @@ fn membership_routing_changed(
                     || old.task_gates != new.task_gates
                     || old.resident_hosting != new.resident_hosting
                     || old.placement_view != new.placement_view
+                    || old.placement_silent != new.placement_silent
             })
         })
 }

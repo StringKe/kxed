@@ -1,6 +1,7 @@
 //! 接管握手的扇出上限与传输层失败分类：再平衡时同时冷激活的 key 很多，每个
 //! key 又向全部前任发 ask，无上限并发会直接打爆对端的 peer credit。
 
+use super::super::ask::{ask_failure, ReleaseAskOutcome};
 use super::super::*;
 use super::{node, room_key, settings, AskFuture};
 use crate::table::{ClaimAdmission, ResidentTable};

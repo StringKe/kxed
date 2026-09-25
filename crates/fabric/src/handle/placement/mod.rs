@@ -1,4 +1,5 @@
 pub(super) mod probe;
+mod silence;
 
 use super::*;
 use crate::placement::{projection_digest, MemberFacts};
@@ -40,6 +41,8 @@ impl PlacementAgreement {
 pub struct ResidentHosts {
     entries: [(NodeId, u64); MAX_NODES],
     len: usize,
+    excluded: [NodeId; MAX_NODES],
+    excluded_len: usize,
     degraded: Option<DegradedReason>,
     agreement: PlacementAgreement,
 }
@@ -47,6 +50,12 @@ pub struct ResidentHosts {
 impl ResidentHosts {
     pub fn as_slice(&self) -> &[(NodeId, u64)] {
         &self.entries[..self.len]
+    }
+
+    /// 仍在 gossip membership 里、但被 quorum 报告为静默而退出候选集的成员（可能含本机），升序。
+    /// 它们可能仍以旧视图持有 key，接管方不能把它们当作已离开。
+    pub fn excluded(&self) -> &[NodeId] {
+        &self.excluded[..self.excluded_len]
     }
 
     pub fn len(&self) -> usize {
@@ -72,20 +81,29 @@ impl ResidentHosts {
 }
 
 impl FabricHandle {
-    fn local_facts(&self) -> MemberFacts {
+    fn local_facts(&self, excluded: &[NodeId]) -> MemberFacts {
         MemberFacts {
             node: self.inner.local_id,
             generation: self.inner.generation,
             accepting: self.is_accepting(),
             task_gates: self.task_admission_gates(),
             capabilities: self.inner.capabilities,
-            resident_hosting: self.resident_hosting(),
+            resident_hosting: self.resident_hosting()
+                && excluded.binary_search(&self.inner.local_id).is_err(),
         }
     }
 
-    fn projection_digest_of(&self, members: &MembershipProjection) -> u64 {
-        let mut facts: Vec<MemberFacts> = members.values().map(LivePeer::facts).collect();
-        facts.push(self.local_facts());
+    /// 被排除的成员按不 hosting 计入：排除集不同的两个进程算出的候选集不同，指纹也必须不同。
+    fn projection_digest_of(&self, members: &MembershipProjection, excluded: &[NodeId]) -> u64 {
+        let mut facts: Vec<MemberFacts> = members
+            .values()
+            .map(|peer| MemberFacts {
+                resident_hosting: peer.resident_hosting
+                    && excluded.binary_search(&peer.id).is_err(),
+                ..peer.facts()
+            })
+            .collect();
+        facts.push(self.local_facts(excluded));
         projection_digest(&facts)
     }
 
@@ -93,18 +111,23 @@ impl FabricHandle {
     /// gossip kv `placement_view` 发布，对端据此判断是否与本机看到同一个集群。
     #[doc(hidden)]
     pub fn local_projection_digest(&self) -> u64 {
-        self.projection_digest_of(&self.inner.members.load())
+        let members = self.inner.members.load();
+        self.projection_digest_of(&members, &self.placement_excluded(&members))
     }
 
     /// 视图一致性判定。`quorum` 为 1（单进程部署）时恒成立。
     #[doc(hidden)]
     pub fn placement_agreement(&self) -> PlacementAgreement {
         let members = self.inner.members.load();
-        self.agreement_of(&members)
+        self.agreement_of(&members, &self.placement_excluded(&members))
     }
 
-    fn agreement_of(&self, members: &MembershipProjection) -> PlacementAgreement {
-        let view = self.projection_digest_of(members);
+    fn agreement_of(
+        &self,
+        members: &MembershipProjection,
+        excluded: &[NodeId],
+    ) -> PlacementAgreement {
+        let view = self.projection_digest_of(members, excluded);
         // 只数经 mesh TCP session 在 TTL 内证实过的对端。gossip kv 的
         // placement_view 副本没有时效上界，落后与领先的进程能同时凑满多数派。
         let agreeing = 1 + members
@@ -123,7 +146,8 @@ impl FabricHandle {
     /// 这是每节点非对称的事实，用它做放置会直接制造双 owner。
     pub fn resident_hosts(&self) -> ResidentHosts {
         let members = self.inner.members.load();
-        let agreement = self.agreement_of(&members);
+        let excluded_nodes = self.placement_excluded(&members);
+        let agreement = self.agreement_of(&members, &excluded_nodes);
         let mut candidates: Vec<(NodeId, u64)> = members
             .values()
             .filter(|peer| {
@@ -131,6 +155,7 @@ impl FabricHandle {
                     && peer.task_gates.contains(TaskAdmissionGates::EXTERNAL_ROOT)
                     && peer.capabilities.contains(NodeCapabilities::TASK_EXECUTION)
                     && peer.resident_hosting
+                    && excluded_nodes.binary_search(&peer.id).is_err()
             })
             .map(|peer| (peer.id, peer.generation))
             .collect();
@@ -143,6 +168,7 @@ impl FabricHandle {
                 .capabilities
                 .contains(NodeCapabilities::TASK_EXECUTION)
             && self.resident_hosting()
+            && excluded_nodes.binary_search(&self.inner.local_id).is_err()
         {
             candidates.push((self.inner.local_id, self.inner.generation));
         }
@@ -150,6 +176,9 @@ impl FabricHandle {
         let mut entries = [(NodeId(0), 0u64); MAX_NODES];
         let len = candidates.len().min(MAX_NODES);
         entries[..len].copy_from_slice(&candidates[..len]);
+        let mut excluded = [NodeId(0); MAX_NODES];
+        let excluded_len = excluded_nodes.len().min(MAX_NODES);
+        excluded[..excluded_len].copy_from_slice(&excluded_nodes[..excluded_len]);
         let degraded = if !self.within_node_limit() {
             Some(DegradedReason::OverLimit)
         } else if self.quorum_undersized_beyond_grace() {
@@ -164,6 +193,8 @@ impl FabricHandle {
         ResidentHosts {
             entries,
             len,
+            excluded,
+            excluded_len,
             degraded,
             agreement,
         }

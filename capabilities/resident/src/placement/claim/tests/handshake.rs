@@ -4,6 +4,7 @@
 use super::super::*;
 use super::{fast_settings, node, room_key, settings, AskFuture, ScriptedRelease};
 use crate::table::{ClaimAdmission, ResidentTable};
+use crate::wire::ResidentReleaseOutcome;
 use kxed_fabric::{Envelope, MailboxHandler};
 use std::sync::atomic::AtomicUsize;
 

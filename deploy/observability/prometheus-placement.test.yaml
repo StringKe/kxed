@@ -44,7 +44,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: 'kxed placement candidates are unreachable over Fabric'
-              description: 'Gossip still reports 1 member(s) as live, but no placement probe has arrived from them over the Fabric session for more than three seconds. They stay in the HRW candidate set, so the entities they own are unavailable from this process while its own placement view stays healthy. Inspect the Fabric cluster port, NetworkPolicy or Security Group rules, and one-way packet loss between the processes.'
+              description: 'Gossip still reports 1 member(s) as live, but no placement probe has arrived from them over the Fabric session for more than three seconds. Until a quorum of members has reported them silent for fifteen seconds they stay in the HRW candidate set, so the entities they own are unavailable from this process while its own placement view stays healthy; after that kxed_fabric_placement_excluded_peers rises and their entities move to the remaining members. Inspect the Fabric cluster port, NetworkPolicy or Security Group rules, and one-way packet loss between the processes.'
       # 探针恢复后立刻熄灭。
       - eval_time: 7m
         alertname: KxedPlacementSilentPeers

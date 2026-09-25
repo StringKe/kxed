@@ -11,18 +11,20 @@ use kxed_bench::launch::{Cut, Launcher, Plane};
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
-/// 覆盖探针 TTL、gossip 判死与接管窗口。
-const WINDOW: Duration = Duration::from_secs(15);
+/// 覆盖静默排除、gossip 传播与被排除前任的租约等待（约 25s），留出容器调度余量。
+const WINDOW: Duration = Duration::from_secs(35);
 /// `PLACEMENT_PROBE_TTL`（3s）加一次视图刷新：此前少数派仍持有分区前收到的新鲜指纹。
 const AGREEMENT_SETTLE: Duration = Duration::from_secs(4);
+/// `PLACEMENT_PROBE_SILENCE`：经静默排除的接管不可能早于它。
+const PROBE_SILENCE: Duration = Duration::from_secs(15);
 
-/// `(平面, 双向, 多数派必须接管)`。只切 session 或只切入站时，被隔离进程的 gossip 仍到达
-/// 多数派，它留在多数派的成员视图里并保持 HRW owner，该 key 在分区期间不可用，不断言接管。
+/// `(平面, 双向, 经静默排除接管)`。只切 session 或只切入站时，被隔离进程的 gossip 仍到达多数派，
+/// 它留在成员视图里，要等多数派把它报告为静默、移出候选集后才接管；其余场景由 gossip 判死接管。
 const SCENARIOS: [(Plane, bool, bool); 4] = [
-    (Plane::Session, true, false),
-    (Plane::Gossip, true, true),
-    (Plane::Both, true, true),
-    (Plane::Both, false, false),
+    (Plane::Session, true, true),
+    (Plane::Gossip, true, false),
+    (Plane::Both, true, false),
+    (Plane::Both, false, true),
 ];
 
 pub(super) async fn scenarios(
@@ -34,8 +36,8 @@ pub(super) async fn scenarios(
         println!("R10 partition=SKIP reason={reason:?}");
         return Ok(());
     }
-    for (plane, both_ways, takeover) in SCENARIOS {
-        let result = scenario(launcher, nodes, ledger, plane, both_ways, takeover).await;
+    for (plane, both_ways, via_silence) in SCENARIOS {
+        let result = scenario(launcher, nodes, ledger, plane, both_ways, via_silence).await;
         let heal: Vec<Cut> = (0..nodes.len())
             .map(|index| Cut {
                 index,
@@ -46,6 +48,7 @@ pub(super) async fn scenarios(
         result?;
         healed?;
         super::wait_converged(nodes, nodes.len(), Duration::from_secs(30)).await?;
+        wait_readmitted(nodes, Duration::from_secs(30)).await?;
         let deadline = Instant::now() + Duration::from_secs(30);
         phases::call_until_ok(&nodes[0], ledger, "R10", deadline).await?;
     }
@@ -58,7 +61,7 @@ async fn scenario(
     ledger: &mut Ledger,
     plane: Plane,
     both_ways: bool,
-    takeover: bool,
+    via_silence: bool,
 ) -> Result<(), String> {
     let label = format!(
         "R10 plane={} direction={}",
@@ -95,33 +98,58 @@ async fn scenario(
             "{label}: isolated node {isolated} still held placement agreement when the window closed"
         ));
     }
-    if takeover && tally.takeover_ms.is_none() {
+    let Some(takeover_ms) = tally.takeover_ms else {
         return Err(format!(
             "{label}: the majority never executed a call within {WINDOW:?}"
         ));
-    }
-    // 不接管时多数派放置面仍非 degraded，被隔离 owner 只能由 silent peers 看出来。
-    if let Some(index) = majority
-        .iter()
-        .find(|index| !takeover && agreement.silent_max[**index] < 1.0)
-    {
+    };
+    if via_silence && takeover_ms < PROBE_SILENCE.as_millis() {
         return Err(format!(
-            "{label}: node {index} never reported the isolated owner as a silent placement peer"
+            "{label}: the majority took over after {takeover_ms}ms, before the isolated owner could be reported silent"
+        ));
+    }
+    if let Some(index) = majority.iter().find(|index| {
+        via_silence
+            && (agreement.silent_max[**index] < 1.0 || agreement.excluded_max[**index] < 1.0)
+    }) {
+        return Err(format!(
+            "{label}: node {index} never excluded the isolated owner as a silent placement peer"
         ));
     }
     println!(
-        "{label} isolated={isolated} minority_degraded_ms={} overlap_ms={} silent_max={:?} isolated_executed={} takeover_ms={} successor={:?} refused={} unknown={} calls={}",
+        "{label} isolated={isolated} minority_degraded_ms={} overlap_ms={} silent_max={:?} excluded_max={:?} isolated_executed={} takeover_ms={} successor={:?} refused={} unknown={} calls={}",
         agreement.minority_degraded_ms.map_or(-1, |ms| ms as i64),
         agreement.overlap_ms,
         agreement.silent_max,
+        agreement.excluded_max,
         tally.isolated_executed,
-        tally.takeover_ms.map_or(-1, |ms| ms as i64),
+        takeover_ms,
         tally.successor,
         tally.refused,
         tally.unknown,
         ledger.calls()
     );
     Ok(())
+}
+
+/// 分区恢复后探针连续到达 3s 才撤销静默报告；排除集清零之前被隔离进程不会重新进入候选集。
+async fn wait_readmitted(nodes: &[Node], timeout: Duration) -> Result<(), String> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let mut excluded = 0.0;
+        for node in nodes {
+            excluded += probe::baseline(node, &[probe::EXCLUDED_PEERS]).await?[0];
+        }
+        if excluded == 0.0 {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "R10: {excluded} placement exclusions remained {timeout:?} after the partition healed"
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 /// 按执行者 pid 计数：经多数派进程转发给被隔离 owner 执行的调用仍算被隔离一侧。
@@ -187,6 +215,7 @@ struct Agreement {
     minority_degraded_at_end: bool,
     overlap_ms: u128,
     silent_max: Vec<f64>,
+    excluded_max: Vec<f64>,
 }
 
 /// 非 degraded 即该进程的 `PlacementAgreement` 成立。
@@ -202,14 +231,18 @@ async fn agreement(
         minority_degraded_at_end: false,
         overlap_ms: 0,
         silent_max: vec![0.0; nodes.len()],
+        excluded_max: vec![0.0; nodes.len()],
     };
     while running.get() {
         let mut agreed = Vec::with_capacity(nodes.len());
         for node in nodes {
-            let sample = probe::baseline(node, &[probe::DEGRADED, probe::SILENT_PEERS]).await?;
+            let metrics = [probe::DEGRADED, probe::SILENT_PEERS, probe::EXCLUDED_PEERS];
+            let sample = probe::baseline(node, &metrics).await?;
             agreed.push(sample[0] == 0.0);
             let silent = &mut observed.silent_max[node.index];
             *silent = silent.max(sample[1]);
+            let excluded = &mut observed.excluded_max[node.index];
+            *excluded = excluded.max(sample[2]);
         }
         let elapsed = cut_at.elapsed();
         let minority = agreed[isolated];

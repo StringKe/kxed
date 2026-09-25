@@ -4,8 +4,8 @@ pub(super) mod accept;
 mod members;
 pub(super) mod seed;
 
-use members::has_current_session;
 pub(super) use members::update_members;
+use members::{advance_membership_epoch, has_current_session};
 
 /// mesh tick 固定 100ms：它还要驱动成员刷新、放置探针与 session 收割，
 /// 这三件事的节奏不随 gossip 间隔变化。定向 gossip 只按整数个 tick 抽稀。
@@ -77,6 +77,17 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             .await;
         membership
             .set_kv("resident_hosting", &handle.resident_hosting().to_string())
+            .await;
+        if handle.observe_placement_silence(&peers) {
+            advance_membership_epoch(&handle.inner);
+        }
+        membership
+            .set_kv(
+                "placement_silent",
+                &crate::membership::placement_silent_gossip_value(
+                    &handle.placement_silent_reports(),
+                ),
+            )
             .await;
         membership
             .set_kv(

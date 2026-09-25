@@ -102,8 +102,9 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 | `queue_depth`、`conn_count` | 十进制 | 视为 `0`，只用于负载与观测 |
 | `resident_hosting` | `true` / `false` | 视为 `false`，peer 仍保留 |
 | `placement_view` | 16 位小写十六进制 blake3 指纹 | 视为 `None`，peer 仍保留，但永远不与本机一致 |
+| `placement_silent` | 逗号分隔、严格升序的 32 位小写十六进制 NodeId，至多 32 项；空串表示没有 | 视为没有报告，peer 仍保留 |
 
-`resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。`placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。
+`resident_hosting` 由 `ResidentPlugin` 在 start 时按 `residents.hosting.enabled`（默认 `true`）设置；设为 `false` 的进程不发布，不进入 Resident 放置候选集，只能作为调用方。`placement_view` 是本机 membership 投影的指纹：按 `NodeId` 排序的 `(id, generation, accepting, task_gates, capabilities, resident_hosting)` 经 blake3 派生，故意不含 `queue_depth` 与 `conn_count`，否则每个 tick 都变化的负载值会让集群永远达不成一致。两个进程发布相同指纹，就意味着它们对任何 key 会算出相同的 HRW 赢家。`placement_silent` 列出本机连续 15 秒收不到其放置探针的成员；被至少 `fabric.placement.quorum`（不小于 2）个成员同时列出且发布了 `resident_hosting` 的成员退出 Resident 候选集，指纹按它不 hosting 计算，规则见 [`RESIDENT.md`](RESIDENT.md) 第 5.2 节。
 
 放置有两套内核：可以从业务存储重建的 Resident 用 HRW（`hrw_winner`），显式内存 Cron 同样用 HRW 选择调度 owner；加入节点只把约 `1/N` 的 key 移交给新节点。进程内持有的 Livecell page 用 Pinned，只做精确查找，不重新打分。默认持久 Task 与 Cron 在共享存储中协调，不使用 HRW 分配普通任务或计划。
 
@@ -130,7 +131,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 `fabric.placement.quorum`（`KXED__FABRIC__PLACEMENT__QUORUM`）在 `FabricConfig` 解析时 fail-closed：默认 `1`；`fabric.seeds` 为空是单进程部署，只接受 `1`；`fabric.seeds` 非空时必须 `>= 2`，否则被隔离的进程会继续自认 owner，启动直接失败。运行时 `PlacementAgreement { view, agreeing, quorum }` 中 `agreeing` 不读 gossip `placement_view` kv 副本（该副本只在值变化时推进版本，可以停留在任意久之前）：每个 mesh tick（100ms）本机把自己的投影指纹经 `KIND_PLACEMENT_VIEW` 直接 tell 给每个成员，接收方记下 `(digest, 接收时刻)`，`agreeing` 只计入指纹匹配且未超过 3 秒 TTL 的成员数含本机，`agreeing >= quorum` 时成立。`KIND_PLACEMENT_VIEW` 在应用 mailbox 之前被拦截吸收，不进入 handler 路由，drain 期间也照常回答（不挂 `INTERNAL_WORK` gate），否则退出中的进程会被对端判定为陈旧而把整个集群推进 degraded。
 
-quorum 不是传输层屏障：不成立时 TCP session 照常建立，`tell`、`ask`、push、broadcast 与 Event 照常投递，只有放置决策 fail-closed。`resident_hosts()` 返回 degraded 及原因（`Quorum`、`Empty`、活进程超过 32 时 `OverLimit`、quorum 持续不是多数派时 `QuorumUndersized`），Resident 拒绝新的激活与接管；显式内存 Cron 的 `ownership()` 返回 `Unavailable`，既不创建 occurrence 也不发起 `KIND_TASK_CRON_SEEN_HANDOFF`，发起中的 handoff 报 `Unreachable`。持久 Cron 不调用该放置接口。放置决策只读 membership 投影，不读 TCP session 状态，因为 session 是否建立在每个节点上不对称，用它做放置会直接制造双 owner。代价是 session 断开而 gossip 仍可达的进程继续被算作候选，它名下的 key 在分区期间不可用，见 [`RESIDENT.md`](RESIDENT.md) 第 7 节。
+quorum 不是传输层屏障：不成立时 TCP session 照常建立，`tell`、`ask`、push、broadcast 与 Event 照常投递，只有放置决策 fail-closed。`resident_hosts()` 返回 degraded 及原因（`Quorum`、`Empty`、活进程超过 32 时 `OverLimit`、quorum 持续不是多数派时 `QuorumUndersized`），Resident 拒绝新的激活与接管；显式内存 Cron 的 `ownership()` 返回 `Unavailable`，既不创建 occurrence 也不发起 `KIND_TASK_CRON_SEEN_HANDOFF`，发起中的 handoff 报 `Unreachable`。持久 Cron 不调用该放置接口。放置决策只读 membership 投影与经 gossip 发布的静默报告，不读本机 TCP session 状态，因为 session 是否建立在每个节点上不对称，用它做放置会直接制造双 owner。session 断开而 gossip 仍可达的进程要等被 quorum 个成员报告静默满 15 秒才退出 Resident 候选集，此前它名下的 key 不可用，见 [`RESIDENT.md`](RESIDENT.md) 第 7 节；显式内存 Cron 的候选集不应用静默排除，这样的进程名下的 schedule 在整个分区期间都不触发。
 
 `N/2 + 1` 是硬要求而不是建议：quorum 配得不是活节点数的多数派时，对称分区的两侧可以同时成立 agreement 并各自激活同一实体。配置了 `fabric.placement.expected_nodes` 时这条要求在启动期就 fail-closed，`quorum * 2 <= expected_nodes` 直接拒绝启动；没有声明规模时配置层比不了实际规模，复核落在 mesh tick。
 
@@ -207,7 +208,7 @@ gossip：`cluster_id` 追加一段 PSK 派生后缀，非匹配包被 chitchat �
 
 ### 可观测性
 
-`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、foreign settle、placement quorum undersized、placement silent peers、task reject 和 task failure series；`kxed_fabric_placement_silent_peers` 是 membership 中 3 秒内没有放置探针到达的对端数，这些对端仍在 HRW 候选集里；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。支持通过 `server.management.bind`（`KXED__SERVER__MANAGEMENT__BIND`）把 `/metrics`、`/healthz`、`/readyz` 独立暴露在专属运维端口，与公网业务端口物理隔离；运维端口的请求同样建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有 64-slot operations permit。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
+`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、foreign settle、placement quorum undersized、placement silent peers、placement excluded peers、task reject 和 task failure series；`kxed_fabric_placement_silent_peers` 是 membership 中 3 秒内没有放置探针到达的对端数，这些对端在被静默排除之前仍在 HRW 候选集里；`kxed_fabric_placement_excluded_peers` 是被 quorum 报告为静默而退出候选集的成员数，可能含本机；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。支持通过 `server.management.bind`（`KXED__SERVER__MANAGEMENT__BIND`）把 `/metrics`、`/healthz`、`/readyz` 独立暴露在专属运维端口，与公网业务端口物理隔离；运维端口的请求同样建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有 64-slot operations permit。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
 
 ## 产品验证
 
@@ -224,4 +225,4 @@ B0-B4b、N=1/2/4/8/10 容量、F0-F3、O1-O6、R0-R10、固定参数、实测结
 
 PSK 握手 transcript 与 gossip kv 格式与不带 PSK 的 wire 不兼容，多进程门禁需要分别覆盖两种配置。`kxed-resident-orchestrator` 的 R0-R10 设置 `KXED__FABRIC__PSK` 后运行，覆盖 PSK 下的 mesh 形成、owner 冻结恢复与 SIGKILL 接管；`kxed-orchestrator` 的 O1-O6 仍跑 plain 握手，因此 PSK 下的 32 节点上限行为与全新节点 late join 是 `UNKNOWN`。解除条件：带 `KXED__FABRIC__PSK` 运行对应场景，汇总配置、指标和判定。
 
-Resident 的多进程 harness 覆盖进程冻结、crash 与网络分区。R10 在 docker 放置下分别切断 TCP session、UDP gossip、两者与单向入站，证明探针 TTL 之后分区两侧至多一侧的 `PlacementAgreement` 成立且执行者唯一；只断 session 或只断入站时多数派不接管被隔离进程名下的 key。多机 ssh 放置与间接连通分区是 `UNKNOWN`，解除条件：在对应拓扑中注入分区并按 R10 的判据汇总。
+Resident 的多进程 harness 覆盖进程冻结、crash 与网络分区。R10 在 docker 放置下分别切断 TCP session、UDP gossip、两者与单向入站，证明探针 TTL 之后分区两侧至多一侧的 `PlacementAgreement` 成立且执行者唯一，四种分区下多数派都接管被隔离进程名下的 key；只断 session 或只断入站时接管经静默排除，不早于 15 秒。多机 ssh 放置与间接连通分区是 `UNKNOWN`，解除条件：在对应拓扑中注入分区并按 R10 的判据汇总。

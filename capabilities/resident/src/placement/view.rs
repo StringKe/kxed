@@ -29,6 +29,8 @@ pub(crate) struct PlacementView {
     /// 窗口内的 `left_at` 记录被挤掉的累计次数。这是 fail-open：被挤掉的前任
     /// 不会进入握手目标集，接管会在没有探测过它的情况下放行，必须可观测。
     left_at_evicted: u64,
+    excluded: [NodeId; MAX_NODES],
+    excluded_len: usize,
 }
 
 impl PlacementView {
@@ -47,6 +49,8 @@ impl PlacementView {
             left_at: [None; LEFT_AT_SLOTS],
             recent: [0; RECENT_DIGESTS],
             left_at_evicted: 0,
+            excluded: [local; MAX_NODES],
+            excluded_len: 0,
         }
     }
 
@@ -80,6 +84,8 @@ impl PlacementView {
                 left_at: previous.left_at,
                 recent: previous.recent,
                 left_at_evicted: previous.left_at_evicted,
+                excluded: previous.excluded,
+                excluded_len: previous.excluded_len,
             };
         }
         let mut left_at = previous.left_at;
@@ -106,7 +112,21 @@ impl PlacementView {
             left_at,
             recent,
             left_at_evicted: evicted,
+            excluded: previous.excluded,
+            excluded_len: previous.excluded_len,
         }
+    }
+
+    /// 记下仍在 gossip membership 里、却因静默被 quorum 排除出候选集的成员（`ResidentHosts::excluded`）。
+    pub(crate) fn with_excluded(mut self, excluded: &[NodeId]) -> Self {
+        let len = excluded.len().min(MAX_NODES);
+        self.excluded[..len].copy_from_slice(&excluded[..len]);
+        self.excluded_len = len;
+        self
+    }
+
+    pub(crate) fn excluded(&self) -> &[NodeId] {
+        &self.excluded[..self.excluded_len]
     }
 
     /// 见 `left_at_evicted` 字段说明；`watch` 每次发布视图时同步到指标。

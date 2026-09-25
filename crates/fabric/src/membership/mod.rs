@@ -278,6 +278,9 @@ pub struct LivePeer {
     /// 对端发布的放置视图指纹（`placement::projection_digest`）。缺失或格式错误
     /// 记为 `None`：它永远不与本机一致，但不因此丢弃整条 peer。
     pub placement_view: Option<u64>,
+    /// 对端报告为静默（`PLACEMENT_PROBE_SILENCE` 以上收不到其放置探针）的成员，升序。
+    /// 缺失或格式错误记为空：旧版本进程不发这个 key，不能因此丢弃整条 peer。
+    pub placement_silent: Vec<NodeId>,
 }
 
 impl LivePeer {
@@ -317,5 +320,6 @@ use auth::liveness_predicate;
 pub(crate) use gossip_values::parse_capabilities;
 use gossip_values::parse_live_peer;
 pub(crate) use gossip_values::{
-    capability_gossip_value, placement_view_gossip_value, task_gate_gossip_value,
+    capability_gossip_value, placement_silent_gossip_value, placement_view_gossip_value,
+    task_gate_gossip_value,
 };

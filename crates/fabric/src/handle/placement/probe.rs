@@ -2,6 +2,7 @@
 //! 落后进程能用陈旧副本凑满一个 quorum，领先进程同时用新副本凑满另一个，
 //! 两个「多数派」失去交集，各自在不同候选集上算 HRW，产生双 owner。
 
+use super::silence::SilenceLedger;
 use crate::handle::*;
 
 /// 推送间隔是 mesh tick（100ms），TTL 留 30 次机会：正常抖动、一次 Busy 或一轮
@@ -19,6 +20,7 @@ const PROBE_PAYLOAD_LEN: usize = 8;
 #[derive(Default)]
 pub(in crate::handle) struct PlacementProbes {
     entries: Mutex<HashMap<NodeId, (u64, tokio::time::Instant)>>,
+    pub(super) silence: SilenceLedger,
 }
 
 impl PlacementProbes {
@@ -26,6 +28,7 @@ impl PlacementProbes {
         self.entries
             .lock()
             .insert(node, (digest, tokio::time::Instant::now()));
+        self.silence.probe(node);
     }
 
     pub(in crate::handle) fn agrees(&self, node: NodeId, view: u64) -> bool {
@@ -119,8 +122,8 @@ impl FabricHandle {
         }
     }
 
-    /// 候选集只读 gossip：TCP 面收不到探针的成员仍会被 HRW 选为 owner，本机放置面却不因它
-    /// degraded，这个数是放置层唯一能看到它的信号。
+    /// TCP 面收不到探针的成员要沉默满 `PLACEMENT_PROBE_SILENCE` 并被 quorum 报告才退出候选集，
+    /// 在此之前仍会被 HRW 选为 owner，本机放置面却不因它 degraded，这个数是这段时间唯一的信号。
     pub(in crate::handle) fn record_silent_peers(&self, members: &MembershipProjection) {
         let silent = self.inner.placement_probes.silent_among(members);
         self.inner
