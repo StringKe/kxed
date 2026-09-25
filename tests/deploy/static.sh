@@ -5,6 +5,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 
 prometheus_image="prom/prometheus@sha256:5ce7540c3c00ef4ab0c9d2c995c6a5b9c421f44b4a115d97a2c7af3b1c21cbb0"
+# Amazon Linux 2023 容器镜像不带 systemd；UBI 9 与 AL2023 同为 systemd 252。
+systemd_image="registry.access.redhat.com/ubi9/ubi-init@sha256:762319bbd0b15a4eff9078eb373b1f426de3e8b5560cf314715c62844b7b0fc8"
 gateway_kinds="GatewayClass,Gateway,HTTPRoute,TCPRoute,UDPRoute"
 
 overlays=(
@@ -121,7 +123,7 @@ rg -q '^LimitNOFILE=65536$' deploy/ec2/kxed.service
 rg -q '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256$' deploy/ec2/kxed.service
 rg -q '^NoNewPrivileges=true$' deploy/ec2/kxed.service
 rg -q '^ProtectSystem=strict$' deploy/ec2/kxed.service
-if command -v systemd-analyze >/dev/null 2>&1; then
+if command -v systemd-analyze >/dev/null 2>&1 || [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   systemd_dir="$(mktemp -d "${TMPDIR:-/tmp}/kxed-systemd.XXXXXX")"
   systemd_unit="$systemd_dir/kxed.service"
   sed \
@@ -130,12 +132,21 @@ if command -v systemd-analyze >/dev/null 2>&1; then
     -e 's|^EnvironmentFile=|EnvironmentFile=-|' \
     -e 's|^ExecStart=.*|ExecStart=/bin/true|' \
     deploy/ec2/kxed.service >"$systemd_unit"
-  systemd-analyze verify "$systemd_unit"
+  if command -v systemd-analyze >/dev/null 2>&1; then
+    systemd-analyze verify "$systemd_unit"
+    echo "PASS: systemd parsed the EC2 unit"
+  else
+    require_command docker
+    docker run --rm \
+      --volume "$systemd_dir:/etc/kxed-systemd:ro" \
+      "$systemd_image" \
+      systemd-analyze verify /etc/kxed-systemd/kxed.service
+    echo "PASS: systemd parsed the EC2 unit container"
+  fi
   unlink "$systemd_unit"
   rmdir "$systemd_dir"
-  echo "PASS: systemd parsed the EC2 unit"
 else
-  echo "SKIP: systemd-analyze not installed"
+  echo "SKIP: systemd-analyze validation requires systemd-analyze or KXED_DEPLOY_DOCKER=1"
 fi
 
 cargo xtask ec2-env-contract

@@ -8,4 +8,4 @@
 
 YAML 解析、Kustomize 合同与全协议 client 由 Rust `xtask` 提供。Shell 只编排 kubectl、Docker、proxy 这类外部进程，不调用仓库内的 Python 或 Ruby 驱动。
 
-外部工具不可用时，脚本可能输出 `SKIP`；这不证明对应产品行为，缺少的运行证据仍记 `UNKNOWN`。NGINX 校验在 `KXED_DEPLOY_DOCKER=1` 的容器路径执行。完整命令顺序见 [贡献指南](../CONTRIBUTING.md)，历史结果见 [验收记录](../docs/verification/README.md)。
+外部工具不可用时，脚本可能输出 `SKIP`；这不证明对应产品行为，缺少的运行证据仍记 `UNKNOWN`。设置 `KXED_DEPLOY_DOCKER=1` 后，NGINX 与本机缺少的 promtool、kubeconform、Caddy、`systemd-analyze` 校验在容器中执行。完整命令顺序见 [贡献指南](../CONTRIBUTING.md)，历史结果见 [验收记录](../docs/verification/README.md)。
