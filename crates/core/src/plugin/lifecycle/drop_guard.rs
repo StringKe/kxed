@@ -20,7 +20,6 @@ impl Drop for PluginManager {
             return;
         }
         self.begin_shutdown();
-        self.request_task_stop();
         if self.started.is_empty() {
             emergency_stop(self);
             return;

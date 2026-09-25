@@ -275,12 +275,6 @@ impl PluginManager {
         }
     }
 
-    pub(super) fn request_task_stop(&self) {
-        for position in self.started.iter().rev() {
-            self.nodes[*position].tasks.request_stop();
-        }
-    }
-
     #[doc(hidden)]
     pub fn disarm_drop_spawn(&mut self) {
         self.drop_guard = false;
