@@ -33,7 +33,11 @@ impl GraphExecution {
         self.definition
             .set(graph.definition.clone())
             .map_err(|_| TaskStoreError::CorruptRecord)?;
-        self.check_memory_budget(&graph)?;
+        if !self.reserve_memory(&graph)? {
+            // 放回后 dispatcher 会立即重领，隔一个轮询间隔再放，本机容纳不下的图才不会与领取形成忙循环。
+            tokio::time::sleep(self.shared.settings.storage_poll_interval).await;
+            return Err(TaskStoreError::Unavailable);
+        }
         drop(prepare);
         self.shared
             .metrics
@@ -244,7 +248,8 @@ impl GraphExecution {
         Ok(definition)
     }
 
-    fn check_memory_budget(&self, graph: &StoredGraph) -> Result<(), TaskStoreError> {
+    /// 容量在建图时冻结，可能大于领取时按本机配置的预留；补不上时返回 false，由调用方放回 root 交给有余量的执行者。
+    fn reserve_memory(&self, graph: &StoredGraph) -> Result<bool, TaskStoreError> {
         let bytes = super::capacity::reservation(
             self.target.max_input_bytes,
             self.target.max_result_bytes,
@@ -257,9 +262,15 @@ impl GraphExecution {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let memory = memory.as_mut().ok_or(TaskStoreError::CorruptRecord)?;
-        if bytes > memory.bytes() || !memory.shrink_bytes_to(bytes) {
+        if let Some(extra) = bytes.checked_sub(memory.bytes()).filter(|extra| *extra > 0) {
+            let Some(extra) = self.shared.graph_bytes_pool.try_acquire(extra) else {
+                return Ok(false);
+            };
+            memory.merge(extra);
+        }
+        if !memory.shrink_bytes_to(bytes) {
             return Err(TaskStoreError::InvalidRecord);
         }
-        Ok(())
+        Ok(true)
     }
 }

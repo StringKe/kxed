@@ -1,9 +1,10 @@
-use super::super::service_support::until;
+use super::super::service_support::{options as probe_options, until, Probe};
 use super::super::support::DatabaseFixture;
 use super::options;
 use super::support::{result, single_slot, Fold, Host, Pause};
 use kxed_task::storage::TaskStore;
 use kxed_task::{CronSchedule, CronScheduleError, InstanceTrigger, TaskOutcome, TaskSubmitError};
+use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -104,6 +105,83 @@ async fn a_process_without_scheduling_admits_graphs_for_another_process_to_coord
     let executor = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
     assert!(matches!(
         result(&task).await.as_ref(),
+        TaskOutcome::Succeeded(_)
+    ));
+    executor.service.shutdown().await.unwrap();
+}
+
+async fn paused_graph(fixture: &DatabaseFixture, children: usize) -> kxed_task::TaskId {
+    let mut settings = single_slot();
+    settings.graph_per_root_children = children;
+    let opener = Host::new(Arc::new(fixture.store.clone()), 1, settings).await;
+    let mut task = Fold::new(3);
+    task.pause = Pause::Sealed;
+    let handle = opener
+        .service
+        .submit(task, InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    until(|| opener.stages.paused.load(Ordering::Acquire) == 1).await;
+    opener.service.shutdown().await.unwrap();
+    handle.id()
+}
+
+#[tokio::test]
+async fn a_graph_opened_with_a_larger_per_root_limit_is_coordinated_by_a_smaller_process() {
+    let fixture = DatabaseFixture::new().await;
+    let id = paused_graph(&fixture, 64).await;
+    let smaller = Host::new(Arc::new(fixture.reconnect().await), 2, single_slot()).await;
+    let handle = smaller.service.lookup::<Fold>(id).await.unwrap();
+    assert!(matches!(
+        result(&handle).await.as_ref(),
+        TaskOutcome::Succeeded(_)
+    ));
+    smaller.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_graph_beyond_the_local_memory_budget_is_released_without_stopping_the_process() {
+    let fixture = DatabaseFixture::new().await;
+    let id = paused_graph(&fixture, 4096).await;
+    let opener = fixture.store.inspect(id).await.unwrap().unwrap().lease;
+    let small = Host::new(Arc::new(fixture.reconnect().await), 2, bounded(256 * 1024)).await;
+    let mut claims = BTreeSet::new();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while claims.len() < 2 {
+            if let Some(lease) = fixture.store.inspect(id).await.unwrap().unwrap().lease {
+                if opener.is_none_or(|opener| opener.owner != lease.owner) {
+                    claims.insert(lease.generation);
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("a root the process cannot hold must be released for another claim");
+    let probe = small
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            probe_options(),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        result(&probe).await.as_ref(),
+        TaskOutcome::Succeeded(_)
+    ));
+    assert_eq!(small.stages.reducers.load(Ordering::Acquire), 0);
+    small.service.shutdown().await.unwrap();
+    let mut large = single_slot();
+    large.graph_per_root_children = 4096;
+    let executor = Host::new(Arc::new(fixture.reconnect().await), 3, large).await;
+    let handle = executor.service.lookup::<Fold>(id).await.unwrap();
+    assert!(matches!(
+        result(&handle).await.as_ref(),
         TaskOutcome::Succeeded(_)
     ));
     executor.service.shutdown().await.unwrap();

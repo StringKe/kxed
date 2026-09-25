@@ -122,6 +122,14 @@ impl ByteLease {
         self.0.as_ref().map_or(0, OwnedSemaphorePermit::num_permits)
     }
 
+    pub fn merge(&mut self, other: ByteLease) {
+        match (&mut self.0, other.0) {
+            (Some(permit), Some(other)) => permit.merge(other),
+            (slot @ None, other) => *slot = other,
+            (Some(_), None) => {}
+        }
+    }
+
     pub fn shrink_bytes_to(&mut self, bytes: usize) -> bool {
         let current = self.0.as_ref().map_or(0, OwnedSemaphorePermit::num_permits);
         if bytes > current {
