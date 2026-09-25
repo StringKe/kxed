@@ -1,5 +1,7 @@
 use super::{child, child_claim, definition, root, DatabaseFixture};
-use kxed_task::storage::{GraphStore, TaskStore};
+use kxed_task::storage::{
+    GraphAppendOutcome, GraphChildBatch, GraphChildEntry, GraphStore, TaskStore, GRAPH_APPEND_BATCH,
+};
 use kxed_task::{TaskId, TaskMode, TaskStatus};
 use std::time::Duration;
 
@@ -40,6 +42,66 @@ async fn a_ready_graph_batch_is_claimed_within_the_default_control_deadline() {
         records.iter().map(|record| record.admission.id).collect();
     assert_eq!(ids.len(), 8);
     assert!(records.iter().all(|record| record.lease.is_some()));
+}
+
+#[tokio::test]
+async fn a_saturated_graph_does_not_delay_claims_of_later_ready_tasks() {
+    let fixture = DatabaseFixture::new().await;
+    let mut definition = definition(TaskMode::Map);
+    definition.max_children = 4096;
+    definition.max_bytes = 4096 * 2048;
+    let root = root(&fixture, definition.clone()).await;
+    assert!(fixture
+        .store
+        .renew(root, Duration::from_secs(60))
+        .await
+        .unwrap());
+    for first in (0..4096).step_by(GRAPH_APPEND_BATCH) {
+        let children = (first..first + GRAPH_APPEND_BATCH as u32)
+            .map(|ordinal| {
+                let child = child(root, ordinal, &ordinal.to_string());
+                GraphChildEntry {
+                    ordinal,
+                    key: child.key,
+                    task: child.task,
+                }
+            })
+            .collect();
+        assert_eq!(
+            fixture
+                .store
+                .append_graph_children(GraphChildBatch { root, children })
+                .await
+                .unwrap(),
+            GraphAppendOutcome::Inserted
+        );
+    }
+    let mut request = child_claim(2);
+    request.limit = 2;
+    assert_eq!(fixture.store.claim(request.clone()).await.unwrap().len(), 2);
+    let mut ready = super::super::support::admission();
+    ready.due_unix_millis = 1;
+    fixture.store.admit(ready.clone()).await.unwrap();
+    request
+        .declarations
+        .push(super::super::support::declaration());
+    request.limit = 1;
+    let records = tokio::time::timeout(
+        kxed_task::TaskSettings::default().control_deadline,
+        fixture.store.claim(request),
+    )
+    .await
+    .expect(
+        "children held back by the in-flight quota delayed a ready task past the control deadline",
+    )
+    .unwrap();
+    assert_eq!(
+        records
+            .iter()
+            .map(|record| record.admission.id)
+            .collect::<Vec<_>>(),
+        [ready.id]
+    );
 }
 
 #[tokio::test]

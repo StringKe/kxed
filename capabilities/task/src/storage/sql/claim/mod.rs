@@ -1,3 +1,4 @@
+use super::graph::blocked::BlockedChildren;
 use super::graph::candidates::Placements;
 use super::{SqlTaskStore, StoredTask, TaskClaim, TaskStoreError};
 use crate::storage::lease_millis;
@@ -90,14 +91,24 @@ impl SqlTaskStore {
         let mut leased = Vec::new();
         let mut contended = false;
         let mut after: Option<WindowKey> = None;
+        let mut blocked = BlockedChildren::default();
         loop {
+            let unblocked = self.unblocked_children(&blocked);
             let window = self
-                .candidate_window(transaction, &claim.declarations, after.as_ref(), size)
+                .candidate_window(
+                    transaction,
+                    &claim.declarations,
+                    after.as_ref(),
+                    unblocked.as_ref(),
+                    size,
+                )
                 .await?;
             let Some(last) = window.last().cloned() else {
                 break;
             };
-            let (keys, placements) = self.admissible_window(transaction, &window).await?;
+            let (keys, placements) = self
+                .admissible_window(transaction, &window, &mut blocked)
+                .await?;
             if !keys.is_empty() {
                 let remaining = claim.limit - leased.len();
                 let candidates = self

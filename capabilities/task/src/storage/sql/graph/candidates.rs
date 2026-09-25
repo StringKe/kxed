@@ -1,3 +1,4 @@
+use super::blocked::BlockedChildren;
 use super::claim::{graph_key, ChildPlacement};
 use super::links::{GraphKey, TaskKey};
 use super::{SqlTaskStore, TaskStoreError, GRAPHS};
@@ -11,10 +12,12 @@ pub(in crate::storage::sql) type Placements = HashMap<TaskKey, ChildPlacement>;
 impl SqlTaskStore {
     /// 在加锁前过滤整图配额与顺序窗口，避免 LIMIT 被暂不可领的 child 占满；真正领取仍在锁住 root 后重新核验。
     /// 每一步都是只带常量键的单表读取，统计过期时每条语句至多扫描一次 namespace，不随候选或 child 数放大。
+    /// 被挡住的范围记入 `blocked`，同一次领取的后续窗口在数据库内跳过它们。
     pub(in crate::storage::sql) async fn admissible_window(
         &self,
         transaction: &DatabaseTransaction,
         window: &[WindowKey],
+        blocked: &mut BlockedChildren,
     ) -> Result<(Vec<WindowKey>, Placements), TaskStoreError> {
         let tasks = window
             .iter()
@@ -36,6 +39,16 @@ impl SqlTaskStore {
             .filter(|root| limits.contains_key(root))
             .collect::<Vec<_>>();
         let summaries = self.child_summaries(transaction, &limited).await?;
+        for root in &limited {
+            let (max_in_flight, reorder_window) = limits[root];
+            let summary = summaries.get(root);
+            let from_ordinal = if summary.is_some_and(|summary| summary.active >= max_in_flight) {
+                Some(0)
+            } else {
+                summary.and_then(|summary| summary.first_pending?.checked_add(reorder_window))
+            };
+            blocked.update(*root, from_ordinal);
+        }
         let links = links
             .into_iter()
             .map(|link| (link.task.clone(), link))

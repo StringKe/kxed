@@ -21,7 +21,7 @@ fn candidate(row: QueryResult) -> Result<ClaimCandidate, TaskStoreError> {
 
 impl SqlTaskStore {
     pub(super) async fn has_candidate(&self, declarations: &Cond) -> Result<bool, TaskStoreError> {
-        self.candidate_window(&self.database, declarations, None, 1)
+        self.candidate_window(&self.database, declarations, None, None, 1)
             .await
             .map(|window| !window.is_empty())
     }

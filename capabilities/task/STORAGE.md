@@ -68,6 +68,7 @@ SQL 领取在一个事务内完成选取、图配额核对和租约写入。候�
 - 状态码 0 到 5 的每个未结束状态各自沿 `(namespace, state, due_unix_millis, id)` 索引有序读取，再按 `due_unix_millis, id` 归并。
 - 窗口大小是领取上限的 4 倍。
 - 窗口内的候选被图配额或其他领取者挡住时，按 `(due_unix_millis, id)` keyset 读取下一页。领满或某页不足窗口大小时停止。
+- 图 child 的到期时间都是 0，TaskId 与 ordinal 无关，同一张图的候选在窗口中随机分布。预过滤确认某张图在途已满时，整张图的 child 都不可领；否则最早未完成 ordinal 加 `reorder_window` 之后的 child 不可领。同一次领取的后续页用 `(id, incarnation) NOT IN` 子查询在数据库内排除这些范围；子查询只按 child 表主键前缀 `(namespace, root_id, root_incarnation, ordinal)` 读取，不与外层关联。不排除时，每页只剩少量可领 child，图满时领取要翻完整张图的未完成 child，排在其后的 Normal 任务也要等翻页结束。单次领取最多排除 64 张图，其余图仍在进程内逐页过滤。
 
 空轮询只在事务外做一次大小为 1 的无锁窗口读取，没有候选时不开启事务。窗口读出后，先按下文的图配额预过滤，再由各后端取回剩余候选：
 

@@ -23,15 +23,20 @@ impl SqlTaskStore {
         connection: &C,
         declarations: &Cond,
         after: Option<&WindowKey>,
+        unblocked: Option<&Expr>,
         size: usize,
     ) -> Result<Vec<WindowKey>, TaskStoreError> {
         let bounded = self.driver.bounded_window_arms().then_some(size);
-        let mut union = self.window_arm(CLAIMABLE_STATES.start, declarations, after, bounded);
+        let arm = |state| {
+            let mut arm = self.window_arm(state, declarations, after);
+            if let Some(unblocked) = unblocked {
+                arm.and_where(unblocked.clone());
+            }
+            bounded_arm(arm, state, bounded)
+        };
+        let mut union = arm(CLAIMABLE_STATES.start);
         for state in CLAIMABLE_STATES.skip(1) {
-            union.union(
-                UnionType::All,
-                self.window_arm(state, declarations, after, bounded),
-            );
+            union.union(UnionType::All, arm(state));
         }
         let mut query = match bounded {
             Some(_) => Query::select()
@@ -64,7 +69,6 @@ impl SqlTaskStore {
         state: i64,
         declarations: &Cond,
         after: Option<&WindowKey>,
-        limit: Option<usize>,
     ) -> SelectStatement {
         let mut arm = Query::select()
             .columns(["id", "incarnation", "due_unix_millis"])
@@ -84,17 +88,21 @@ impl SqlTaskStore {
                         .add(Expr::col("id").gt(key.id.clone())),
                 );
         }
-        let Some(limit) = limit else {
-            return arm;
-        };
-        arm.order_by("due_unix_millis", Order::Asc)
-            .order_by("id", Order::Asc)
-            .limit(limit as u64);
-        Query::select()
-            .column(Asterisk)
-            .from_subquery(arm, Alias::new(format!("claim_state_{state}")))
-            .to_owned()
+        arm
     }
+}
+
+fn bounded_arm(mut arm: SelectStatement, state: i64, limit: Option<usize>) -> SelectStatement {
+    let Some(limit) = limit else {
+        return arm;
+    };
+    arm.order_by("due_unix_millis", Order::Asc)
+        .order_by("id", Order::Asc)
+        .limit(limit as u64);
+    Query::select()
+        .column(Asterisk)
+        .from_subquery(arm, Alias::new(format!("claim_state_{state}")))
+        .to_owned()
 }
 
 pub(in crate::storage::sql) fn window_keys(keys: &[WindowKey]) -> Cond {
