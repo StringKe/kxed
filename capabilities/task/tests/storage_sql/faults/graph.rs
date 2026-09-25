@@ -6,6 +6,7 @@ use kxed_task::storage::{
 };
 use kxed_task::TaskFuture;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 impl GraphStore for FaultStore {
     fn open_graph(
@@ -32,6 +33,8 @@ impl GraphStore for FaultStore {
                 .unwrap()
                 .push(batch.children.len());
             let outcome = self.inner.append_graph_children(batch).await?;
+            let hold = self.hold_child_reply_millis.swap(0, Ordering::AcqRel);
+            tokio::time::sleep(Duration::from_millis(hold)).await;
             if self.lose_child_reply.swap(false, Ordering::AcqRel) {
                 return Err(TaskStoreError::CommitUnknown(id));
             }
@@ -89,6 +92,7 @@ impl GraphStore for FaultStore {
 }
 
 mod batch;
+mod cancel;
 mod completion;
 mod paging;
 

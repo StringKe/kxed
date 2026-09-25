@@ -181,17 +181,34 @@ struct Emitter<C>(Arc<GraphExecution>, PhantomData<C>);
 
 impl<C: NormalTask> ChildEmitter<C> for Emitter<C> {
     fn emit<'a>(&'a self, key: ChildKey, child: C) -> TaskFuture<'a, Result<(), MapEmitError>> {
-        Box::pin(self.0.emit_all(vec![(key, child)]))
+        self.emit_all(vec![(key, child)])
     }
 
     fn emit_all<'a>(
         &'a self,
         children: Vec<(ChildKey, C)>,
     ) -> TaskFuture<'a, Result<(), MapEmitError>> {
-        Box::pin(self.0.emit_all(children))
+        let root = self.0.clone();
+        detached(async move { root.emit_all(children).await })
     }
 
     fn seal(&self) -> TaskFuture<'_, Result<(), MapEmitError>> {
-        Box::pin(self.0.seal())
+        let root = self.0.clone();
+        detached(async move { root.seal().await })
     }
+}
+
+/// 存储提交后本地 emission 必须随之推进：调用方丢弃 future（例如业务 `timeout`）时写入可能已提交，
+/// 本地计数若停在旧值，后续 emit 或 seal 会与库内记录冲突并让 root 失败。
+fn detached<'a>(
+    work: impl std::future::Future<Output = Result<(), MapEmitError>> + Send + 'static,
+) -> TaskFuture<'a, Result<(), MapEmitError>> {
+    let task = tokio::spawn(work);
+    Box::pin(async move {
+        match task.await {
+            Ok(result) => result,
+            Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+            Err(_) => Err(MapEmitError::Closed),
+        }
+    })
 }

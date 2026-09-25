@@ -207,7 +207,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 ## 持久图执行
 
-持久 mapper 与 reducer 使用原有 `MapContext`、`ReduceContext` 和 handler 声明。子任务的 TaskId 从 root TaskId、root incarnation 和 ordinal 派生，重放仍指向同一条记录。mapper 检查点尚未提交时，恢复会重新调用 map；业务必须产生相同 ordinal、key 与输入序列。同一次 map 调用的重复 key 仍返回 `DuplicateKey`，恢复时不同的序列返回存储冲突并停止执行。`MapContext::emit_all` 先在本机校验整批，再按 `GRAPH_APPEND_BATCH` 与字节预算分块调用 `append_graph_children`，每块一次存储往返；`emit` 是单个子任务的同一路径。某块失败时前面的块已经持久接纳，重放按相同序列重新提交会复用这些记录。
+持久 mapper 与 reducer 使用原有 `MapContext`、`ReduceContext` 和 handler 声明。子任务的 TaskId 从 root TaskId、root incarnation 和 ordinal 派生，重放仍指向同一条记录。mapper 检查点尚未提交时，恢复会重新调用 map；业务必须产生相同 ordinal、key 与输入序列。同一次 map 调用的重复 key 仍返回 `DuplicateKey`，恢复时不同的序列返回存储冲突并停止执行。`MapContext::emit_all` 先在本机校验整批，再按 `GRAPH_APPEND_BATCH` 与字节预算分块调用 `append_graph_children`，每块一次存储往返；`emit` 是单个子任务的同一路径。某块失败时前面的块已经持久接纳，重放按相同序列重新提交会复用这些记录。`emit`、`emit_all` 与 `seal` 的存储写入在独立任务中完成：业务丢弃这些 future（例如用 `timeout` 包住 `emit`）时，已发出的写入仍会结束并推进 mapper 的已接纳计数，后续调用排在它之后，按提交后的状态继续。
 
 mapper 成功且已 seal 后，MapReduce 把修改后的 Task 值编码为检查点。编码上限使用该 Task 的 `MAX_ENCODED_INPUT_BYTES`，超限以 `TaskFailure::MapperStateTooLarge { limit }` 结束。未 seal 返回 `MapNotSealed`。恢复到 `Waiting` 或 `Reducing` 时不再调用 map，reducer 从该检查点和按 ordinal 排列的完整子结果重新开始。读取子结果不删除持久记录。mapper、reducer 的外部副作用可能重复，不能把唯一终态提交理解为业务只执行一次。
 
