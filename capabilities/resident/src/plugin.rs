@@ -141,12 +141,9 @@ impl Plugin for ResidentPlugin {
     }
 
     /// 停止接纳新的冷激活与新的接管握手，但不动已激活实体：它们要继续服务到
-    /// `drain` 真正开始停用为止。这一步跑完之前不会有任何 plugin 进入 `drain`。
+    /// `drain` 真正开始停用为止。hosting 留到 `drain` 才撤：撤掉即退出候选集，已激活实体的调用随视图变化被拒。
     fn begin_drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
-            if let Some(fabric) = &self.fabric {
-                fabric.set_resident_hosting(false);
-            }
             if let Some(service) = &self.service {
                 service.begin_drain();
             }
