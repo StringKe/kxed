@@ -1,4 +1,5 @@
 mod env;
+mod netfilter;
 mod registry;
 
 use super::vars::{absolute, optional, required};
@@ -12,8 +13,9 @@ pub(super) const RUN_PREFIX: &str = "kxed-bench-app";
 const RUN_LABEL: &str = "kxed.bench.run";
 const FIRST_HOST_OFFSET: u32 = 10;
 
-pub(super) const VARIABLES: [&str; 9] = [
+pub(super) const VARIABLES: [&str; 10] = [
     "KXED_BENCH_DOCKER_IMAGE",
+    "KXED_BENCH_DOCKER_NETFILTER_IMAGE",
     "KXED_BENCH_DOCKER_NETWORK",
     "KXED_BENCH_DOCKER_SUBNET",
     "KXED_BENCH_DOCKER_CPUS_PER_NODE",
@@ -26,6 +28,7 @@ pub(super) const VARIABLES: [&str; 9] = [
 
 pub(super) struct DockerConfig {
     image: String,
+    netfilter_image: Option<String>,
     network: String,
     subnet: (u32, u8),
     cpus_per_node: usize,
@@ -41,6 +44,7 @@ impl DockerConfig {
     pub(super) fn from_env() -> Result<Self, String> {
         let config = Self {
             image: required("KXED_BENCH_DOCKER_IMAGE")?,
+            netfilter_image: optional("KXED_BENCH_DOCKER_NETFILTER_IMAGE")?,
             network: required("KXED_BENCH_DOCKER_NETWORK")?,
             subnet: parse_subnet(&required("KXED_BENCH_DOCKER_SUBNET")?)?,
             cpus_per_node: match optional("KXED_BENCH_DOCKER_CPUS_PER_NODE")? {
@@ -103,8 +107,10 @@ impl DockerConfig {
                 subnets.trim()
             ));
         }
-        registry::output(&["image", "inspect", "--format", "{{.Id}}", &self.image])
-            .map_err(|error| format!("image {} is not available locally: {error}", self.image))?;
+        for image in std::iter::once(&self.image).chain(&self.netfilter_image) {
+            registry::output(&["image", "inspect", "--format", "{{.Id}}", image])
+                .map_err(|error| format!("image {image} is not available locally: {error}"))?;
+        }
         Ok(())
     }
 
@@ -147,7 +153,7 @@ impl DockerConfig {
 
     pub(super) fn settings(&self) -> kxed::serde_json::Value {
         kxed::serde_json::json!({
-            "image": self.image, "network": self.network, "subnet": self.subnet_text(),
+            "image": self.image, "netfilter_image": self.netfilter_image, "network": self.network, "subnet": self.subnet_text(),
             "cpus_per_node": self.cpus_per_node, "cpu_base": self.cpu_base, "memory": self.memory,
             "binary_dir": self.binary_dir, "shared_dir": self.shared_dir, "pid_namespace": "host",
         })

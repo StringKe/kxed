@@ -189,14 +189,17 @@ O1-O6 跑 plain 握手。PSK 下的 32 节点上限行为与全新节点 late jo
 | R7 | owner 在一次长 handler 中被 SIGSTOP，接任者写入 6 次后 SIGCONT | 恢复后只有已在执行的调用可以跑完（`/probe` 的 `entered` 增量恰为 1），排队 envelope 回 `Unavailable` 不执行 handler；迟到写入被 fence CAS 拒（`rejected` 增量 ≥ 1）；存储 value 与 fence 都不回退；实体以 `Relocated` 停用 |
 | R8 | 用同一 `fabric.node_id`、`generation + 1` 重启 R4 里被 SIGKILL 的进程 | 30s 内收敛回 3 live 且非 degraded；`kxed_placement_unstable_identity = 0`；HRW 只按 NodeId 打分，该进程重新赢回同一 key；`kxed_placement_claim_total{outcome="released"|"absent"} ≥ 1` 且 `{outcome="skipped"} = 0`；全集群 `kxed_resident_active` 求和恒为 1；fence 严格递增，计数连续 |
 | R9 | SIGTERM owner 期间持续调用同一 key | 接任者 `claim_total{released|absent}` 增量 ≥ 1；旧进程 20s 内退出码 0；调用方只看到 200 或 503，`Timeout`/`Interrupted`（504/502）合计 ≤ 4，出现其他错误类型即 FAIL |
+| R10 | 丢弃当前 owner 与另两个进程之间的 Fabric 入站包，依次只切 TCP session、只切 UDP gossip、双向切两者、只切 owner 入站，各持续 15s，期间从三个进程持续调用同一 key；每个场景后恢复并等 3 live 非 degraded | 账本不回退、不重复，没有 409（fence CAS 拒绝）；切断 4s 后两侧不同时非 degraded，窗口结束时被隔离进程 degraded；只切 gossip 与双向切两者时多数派在窗口内接管，其余两种场景每个多数派进程的 `kxed_fabric_placement_silent_peers` 在窗口内达到 1 |
 
-执行顺序是 R0-R3、R6、R7、R4、R8、R9、R5。全局账本另外断言 fence 单调：同一 key 的每次接管必须给出严格大于前一次的 fence，否则是 FAIL。R0-R9 设置 `KXED__FABRIC__PSK` 运行，并显式给定 `fabric.node_id` 与 `fabric.generation`，因此它同时是 PSK 下 mesh 形成、owner 冻结恢复、SIGKILL 接管与同身份重启的唯一多进程证据。
+执行顺序是 R0-R3、R6、R10、R7、R4、R8、R9、R5。全局账本另外断言 fence 单调：同一 key 的每次接管必须给出严格大于前一次的 fence，否则是 FAIL。R0-R10 设置 `KXED__FABRIC__PSK` 运行，并显式给定 `fabric.node_id` 与 `fabric.generation`，因此它同时是 PSK 下 mesh 形成、owner 冻结恢复、SIGKILL 接管与同身份重启的唯一多进程证据。
 
 R3 覆盖恢复进程复用陈旧内存实例这条双 owner 路径；「凭视图没变跳过接管握手」的路径在本 harness 的 1s window 下结构上不可达，由 `capabilities/resident` 的单元测试覆盖。R7 覆盖另一类：旧 owner 恢复后迟到的写入。它是 [`RESIDENT.md`](RESIDENT.md) 第 7 节「存储层的 compare-and-set 加 fence() 是防止旧实例晚到写入的最后一道防线」的唯一多进程证据：node 的存储按 `fence >= 已记录 fence` 做 CAS，接管方写过之后旧 owner 的写入被拒绝并计数。
 
 本 harness 的 takeover window 是 1s（`lease_ttl 500ms + claim_grace 200ms`，取 1s 下限），短于 `PLACEMENT_PROBE_TTL` 加一个探针推送间隔，因此集群进程的冷激活不会走零 RTT 捷径。R8 的 `claim_total{outcome="skipped"} = 0` 是这条配置不变式的回归保护，不是门控本身的证据。
 
-R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 30 秒且没有环境变量可以缩短，默认跳过并打印 `R6 readyz=SKIP`，置 `KXED_RESIDENT_READYZ=1` 才执行。网络分区不在本门禁内，见 [`RESIDENT.md`](RESIDENT.md) 第 7 节。
+R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 30 秒且没有环境变量可以缩短，默认跳过并打印 `R6 readyz=SKIP`，置 `KXED_RESIDENT_READYZ=1` 才执行。
+
+R10 只在 docker 放置且设置 `KXED_BENCH_DOCKER_NETFILTER_IMAGE` 时运行：辅助容器共享实例的网络命名空间，用 `iptables-restore` 丢弃来自对侧的 7900/tcp 或 7901/udp 入站包，发送方看到的是静默丢包；双向分区由两侧各自丢弃对方的入站包组成。local 放置共用一个网络命名空间，ssh 放置不管理主机防火墙，两者打印 `R10 partition=SKIP`。只切 session 或只切 owner 入站时被隔离进程的 gossip 仍到达多数派，多数派不接管，原因见 [`RESIDENT.md`](RESIDENT.md) 第 7 节。
 
 ### 3.6 共享数据源的持久 Task 门禁
 
@@ -256,7 +259,7 @@ E7 与 D1/D2 复用 `benchmark/src/cpu.rs` 的计算内核，每次计算分 64 
 | 值 | 放置 | 变量 |
 |---|---|---|
 | `local`（默认） | 本机子进程，回环地址与临时端口 | 无；同时设置 docker 或 ssh 变量时拒绝启动 |
-| `docker` | 每实例一个容器，独立网络命名空间、固定 IP 与专属 cpuset；控制进程须与容器共享 PID namespace | 必需 `KXED_BENCH_DOCKER_IMAGE`、`KXED_BENCH_DOCKER_NETWORK`、`KXED_BENCH_DOCKER_SUBNET`、`KXED_BENCH_DOCKER_CPU_BASE`；可选 `KXED_BENCH_DOCKER_CPUS_PER_NODE`（默认 1）、`KXED_BENCH_DOCKER_MEMORY`、`KXED_BENCH_DOCKER_VOLUMES`、`KXED_BENCH_DOCKER_BINARY_DIR`（默认 `/target/release`） |
+| `docker` | 每实例一个容器，独立网络命名空间、固定 IP 与专属 cpuset；控制进程须与容器共享 PID namespace | 必需 `KXED_BENCH_DOCKER_IMAGE`、`KXED_BENCH_DOCKER_NETWORK`、`KXED_BENCH_DOCKER_SUBNET`、`KXED_BENCH_DOCKER_CPU_BASE`；可选 `KXED_BENCH_DOCKER_CPUS_PER_NODE`（默认 1）、`KXED_BENCH_DOCKER_MEMORY`、`KXED_BENCH_DOCKER_VOLUMES`、`KXED_BENCH_DOCKER_BINARY_DIR`（默认 `/target/release`）、`KXED_BENCH_DOCKER_NETFILTER_IMAGE`（提供 `iptables-restore` 的本地镜像，设置后才能注入网络分区） |
 | `ssh` | 实例 i 固定在 `KXED_BENCH_SSH_HOSTS` 的第 i 台机器，监听该机器的内网 IP | 必需 `KXED_BENCH_SSH_HOSTS`（逗号分隔、不重复的 IPv4）与 `KXED_BENCH_SSH_BINARY_DIR`；可选 `KXED_BENCH_SSH_USER` |
 
 隔离模式使用固定端口：集群 7900、gossip 7901、HTTP 8080、业务 TCP 9000、UDP 9001、echo 7000。容器启动与 ssh 建连只推迟共同起跑时刻和启动超时，额外 5s，测量窗口不变。`KXED_BENCH_SHARED_DIR` 是控制进程与全部实例在同一路径可读写的目录；Resident 等需要共享工作目录的编排在隔离模式下必须设置，docker 模式下它必须位于可写的 `KXED_BENCH_DOCKER_VOLUMES` 挂载内。

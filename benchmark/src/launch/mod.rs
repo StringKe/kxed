@@ -3,6 +3,7 @@
 
 mod docker;
 mod instance;
+mod partition;
 mod signal;
 mod ssh;
 mod vars;
@@ -10,6 +11,7 @@ mod vars;
 use docker::{DockerConfig, Registry};
 pub use instance::Instance;
 use kxed::serde_json::{json, Value};
+pub use partition::{Cut, Plane};
 pub use signal::signal;
 use ssh::SshConfig;
 use std::ffi::OsString;
@@ -37,7 +39,7 @@ pub mod ports {
 
 enum Mode {
     Local,
-    Docker(DockerConfig, Arc<Registry>),
+    Docker(Box<DockerConfig>, Arc<Registry>),
     Ssh(Arc<SshConfig>),
 }
 
@@ -69,7 +71,7 @@ impl Launcher {
                         docker::RUN_PREFIX
                     );
                 }
-                Mode::Docker(config, Arc::default())
+                Mode::Docker(Box::new(config), Arc::default())
             }
             Ok("ssh") => {
                 let config = SshConfig::from_env()?;

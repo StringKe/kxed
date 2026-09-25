@@ -442,6 +442,6 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 | `KXED_TASK_BENCH_SUSTAINED_MS` | 稳态模式的测量窗口，500 至 600000ms，默认 3000ms |
 | `KXED_TASK_BENCH_EMIT` | 设为 `each` 时 mapper 逐个 `emit`，用于对照默认的 `emit_all` |
 
-Resident 编排失败会保留并打印临时目录。`node-<index>-<generation>.log` 保存进程 stderr，`store/` 保存带 fence 的实体状态。Fabric 编排失败时，错误信息附带退出进程 stderr 的最后几行。网络分区不在这些门禁内。
+Resident 编排失败会保留并打印临时目录。`node-<index>-<generation>.log` 保存进程 stderr，`store/` 保存带 fence 的实体状态。Fabric 编排失败时，错误信息附带退出进程 stderr 的最后几行。网络分区只由 Resident 编排的 R10 在 docker 放置下注入。
 
 阈值、负载、资源统计范围与输出格式由 [性能与容量验收](../docs/BENCH.md) 维护，[验收记录](../docs/verification/README.md) 保存历史 revision 的结果。本 README 直接展示实测数据；本机临时日志不是阅读结果的前提。新增 benchmark 必须调用产品公开或稳定的内部实现，使用 release build，以退出码和 PASS/FAIL 输出判定结果。

@@ -162,13 +162,13 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 ### 5.2 视图一致性 quorum
 
-HRW 只有在参与者看到同一份候选集时才唯一。为此每个进程每个 mesh tick 把自己的 membership 投影指纹（`id`、`generation`、`accepting`、task gates、capabilities、`resident_hosting`，不含 queue depth 与 conn_count）作为 gossip kv `placement_view` 发布。放置视图只有在与本机发布相同指纹的成员数（含本机）达到 `fabric.placement.quorum` 时才有效；否则视图 degraded，原因为 `quorum`。
+HRW 只有在参与者看到同一份候选集时才唯一。为此每个进程每个 mesh tick 计算自己的 membership 投影指纹（`id`、`generation`、`accepting`、task gates、capabilities、`resident_hosting`，不含 queue depth 与 conn_count），经 Fabric session 直接推送给每个成员。放置视图只有在指纹与本机相同、且 3 秒内收到过推送的成员数（含本机）达到 `fabric.placement.quorum` 时才有效；否则视图 degraded，原因为 `quorum`。指纹同时作为 gossip kv `placement_view` 发布，但该副本没有时效上界，不参与计数。候选集来自 gossip membership，agreement 来自 session 推送，两者走不同的网络平面，分区下的组合结果见第 7 节。
 
 | 部署 | `fabric.placement.quorum` | 容错 |
 |---|---:|---|
 | `fabric.seeds` 为空 | 固定 `1` | 单进程，无对端 |
 | 2 进程 | `2` | 无容错：任一进程失联，双方都 degraded |
-| `N` 进程 | `N/2 + 1` | 少数派分区 degraded，多数派继续放置 |
+| `N` 进程 | `N/2 + 1` | 少数派分区 degraded，多数派继续放置；少数派的 gossip 仍到达多数派时例外，见第 7 节 |
 
 配置 fail-closed：`seeds` 非空且 `quorum < 2`，或 `seeds` 为空且 `quorum > 1` 都拒绝启动。未达 quorum 的进程拒绝新的冷激活与接管、不刷新租约；已激活实体不再接受新调用（`Unavailable`），但不被主动停用。间接连通的分区（A 与 B、B 与 C 互见，A 与 C 不互见）会让全部三方指纹互不相同，整个集群 degraded 直到 membership 收敛：这是选择一致性优先于可用性的直接后果。
 
@@ -231,9 +231,10 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 - 进程 crash：chitchat failure detector（`fabric.detector.phi_threshold` 默认 8，`fabric.detector.gossip_interval_ms` 默认 500ms）把它移出 membership；新 owner 通过 lease_wait 或 release 握手接管。crash 前未落盘的状态丢失。
 - 进程冻结：租约在 `lease_ttl` 内过期，冻结期间零服务；恢复后 actor 在每次执行 `handle` 或 `tick` 之前复核归属（`OwnershipToken` 加租约代次），已经排进 inbox 的调用因此被拒成 `Unavailable` 而不是用陈旧内存状态执行，实体以 `Relocated` 停用，再按恢复后的视图重新放置；`Relocated` 退出仍执行 `deactivate`，它的写入由 `fence` CAS 兜底。冻结期间在别处激活的实例不会与残留实例并存服务。
 - 少数派分区：degraded，新调用与已激活实体的调用一律 `Unavailable`：`locate_existing` 命中 `view.degraded()` 就返回 `Degraded`，已激活实体不再接受任何调用，但也不被主动停用。degraded 期间租约停止刷新，一旦按 `residents.placement.lease_ttl` 失效，watch loop 在下一轮 tick 立即把本机全部已激活实体整体标记 `Relocated` 并等待停用完成，不等分区恢复、不逐个实体单独判定，回收判定排在 degraded 早退之前。`IDLE_TIMEOUT` 独立计时，可能先于租约失效单独触发某个实体的停用。
-- 多数派：继续放置并在少数派上的旧实例仍驻留时激活新实例；两边不会同时处理调用，但旧实例进行中的 `handle` 不被抢占。存储层的 compare-and-set 加 `fence()` 是防止旧实例晚到写入的最后一道防线。
+- 多数派：少数派的 gossip 同样到不了多数派时，多数派把它移出 membership，继续放置并在少数派上的旧实例仍驻留时激活新实例；两边不会同时处理调用，但旧实例进行中的 `handle` 不被抢占。存储层的 compare-and-set 加 `fence()` 是防止旧实例晚到写入的最后一道防线。
+- 只断 Fabric session 而 gossip 仍可达，或只断被隔离进程的入站方向（它发出的 gossip 仍到达多数派）：候选集只来自 gossip membership，被隔离进程仍在多数派的视图里并保持 HRW owner。它收不到探针，约 3 秒后 degraded 并按租约回收实体；多数派不 degraded，也不接管，该进程名下的 key 在分区期间一律 `Unavailable` 或 `Timeout`，直到分区恢复或该进程退出。多数派的 `kxed_placement_degraded` 保持 0，这种状态由 `kxed_fabric_placement_silent_peers` 大于 0 与告警 `KxedPlacementSilentPeers` 反映。
 - 时钟偏斜：`fence()` 的跨节点单调性在跳过 release 握手的接管路径上依赖「接管方激活秒 > 前任激活秒」。集群时钟偏斜超过一个 takeover window 时该前提不成立，旧 owner 的晚到写入可能挤掉新 owner。这是 fence 合同唯一的外部依赖，见第 3.2 节。
-- 网络分区下的多进程行为在真实进程 harness 中的验证状态为 `UNKNOWN`（本仓库进程 harness 覆盖冻结与 crash，不覆盖分区；见第 10 节）。
+- 网络分区的多进程证据是 `kxed-resident-orchestrator` 的 R10：docker 放置下 3 个进程分别切断 TCP session、UDP gossip、两者与单向入站，探针 TTL 之后两侧不同时成立 agreement，账本没有重复执行（见第 10 节）。多机 ssh 放置下的分区与间接连通分区的验证状态为 `UNKNOWN`。
 - `fabric.placement.quorum` 配得不是活节点数的多数派时，对称分区两侧可以同时成立 agreement 并各自激活同一实体。运行期信号是按高水位判定的 `kxed_fabric_placement_quorum_undersized`；按当前活节点数判定并持续 30 秒后，放置面另以 `quorum_undersized` degraded fail-closed，两个口径的差异见第 5.3 节。配置了 `fabric.placement.expected_nodes` 时这条错误在启动期就被拒绝：quorum 必须是声明规模的严格多数派。
 - push 与 broadcast 不带 fence：它们是无序、无补偿的尽力投递，不查询 `PlacementView` 或 `ResidentCtx::fence`。归属迁移期间旧 owner 的 `deactivate` 与新 owner 的 `activate` 可以各自向持有连接的进程 push，两批帧经不同 mesh session 到达，顺序不确定。需要顺序或去重的业务必须在 payload 内自带单调序号。
 
@@ -318,4 +319,4 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 - `crates/fabric`：quorum 判定、投影指纹忽略负载只跟踪放置事实、两个真实进程收敛到同一指纹、`AskErr::Interrupted` 与发送前拒绝的区分。
 - `capabilities/resident`：fence 的进程内单调与前任高水位吸收、接管门控的纳秒级边界、前任集合、握手 `(epoch, 租约代次)` 绑定与 stale、takeover window 的 1 秒下限、跳过握手对 window 覆盖探针 TTL 的前提、租约失效后已排队调用的拒绝、`activate` 被关停或让出打断、notify 派生任务预算、drain 预算耗尽后的 abort 与 join 以及 plugin shutdown 返回前 actor future 已析构；真实 gossip 上的 release 握手、notify 单跳转发与丢弃计数、租约失效后的全量回收、差分 sweep 的跨 tick 轮转、wire round-trip、配置 fail-closed、hosting 与 `tasks.execution` 的交叉 fail-closed。
 - `crates/kxed`：facade 编译面、`residents` 配置 section、显式内存 Cron owner 在 quorum 未成立时返回 `Unavailable`、放置面持续 degraded 后 `/readyz` 与 `kxed_placement_readiness` 的翻转。
-- 多进程 harness `kxed-resident-orchestrator`（`benchmark/`，门禁表见 `BENCH.md` 第 3.5 节）：3 个真实进程上的稳态单 owner、SIGSTOP 接管、SIGCONT 恢复后的残留回收与重新握手、SIGKILL 接管、SIGTERM 清退，以全局计数账本断言不回退不重复，并断言同一 key 的每次接管 fence 严格递增；该 harness 开启 `fabric.psk`。网络分区 `UNKNOWN`。
+- 多进程 harness `kxed-resident-orchestrator`（`benchmark/`，门禁表见 `BENCH.md` 第 3.5 节）：3 个真实进程上的稳态单 owner、SIGSTOP 接管、SIGCONT 恢复后的残留回收与重新握手、SIGKILL 接管、SIGTERM 清退，以全局计数账本断言不回退不重复，并断言同一 key 的每次接管 fence 严格递增；该 harness 开启 `fabric.psk`。docker 放置下另注入 4 种网络分区（R10），多机分区 `UNKNOWN`。
