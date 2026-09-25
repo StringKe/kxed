@@ -514,7 +514,7 @@ drain 成功或期限到达后关闭 internal gate，取消并等待本机 owned
 
 ### 11.1 Result dispatch
 
-eligible set 由启用 `tasks.execution.enabled` 且 execution gate 仍 accepting 的进程构成，远端还必须具有当前 generation 的可用 Session。Runtime 拥有 dispatch 在途计数和固定容量的发送方预占表。选路和预占在同一个短锁内完成：本机比较 Task 采样深度加实时 dispatch 在途数，远端比较发布深度与该发送方未完成调用数的较大值，避免把已进入 gossip 的同一调用重复相加。相同估计负载优先本机，其余按 NodeId 排序；只有本机可用时不锁预占表。预占随调用完成、错误、超时或 future drop 释放。
+eligible set 由启用 `tasks.execution.enabled` 且 execution gate 仍 accepting 的进程构成，远端还必须具有当前 generation 的可用 Session。Runtime 拥有 dispatch 在途计数和固定容量的发送方预占表。选路和预占在同一个短锁内完成：本机比较 Task 采样深度加实时 dispatch 在途数，远端比较发布深度与该发送方未完成调用数的较大值，避免把已进入 gossip 的同一调用重复相加。相同估计负载优先本机，其余按 NodeId 排序。本机可用且估计负载为 0 时，本机的排序键已是最小值，直接选本机，不构造远端负载快照，也不锁预占表；只有本机可用时同样不锁预占表。预占随调用完成、错误、超时或 future drop 释放。
 
 本机 typed 调用在选路时计入 dispatch 在途负载，远端调用在接收侧 handler 创建时计入。每 100ms 发布的 `queue_depth` 包含 Task 深度和本机 dispatch 在途数。该负载用于估计放置，不代替 handler 准入额度，也不提供全局一致的调度视图。route selection 后建立统一 deadline；本机直接调用 registration，远端把剩余预算交给 Fabric Ask。
 

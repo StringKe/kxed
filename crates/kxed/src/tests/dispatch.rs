@@ -195,3 +195,40 @@ async fn an_explicit_dispatch_kind_replaces_the_derived_one() {
     assert_eq!(pinned_dispatch(41).await, Ok(42));
     local.shutdown().await.expect("local shutdown");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_idle_caller_runs_dispatch_locally_and_a_busy_one_routes_to_the_idle_peer() {
+    let _app_guard = APP_SLOT.clone().lock_owned().await;
+    let peer = dispatch_runtime(700, None).await;
+    let caller = dispatch_runtime(
+        800,
+        Some(
+            peer.fabric
+                .gossip_advertise()
+                .expect("peer gossip")
+                .to_string(),
+        ),
+    )
+    .await;
+    wait_for_dispatch_mesh(&caller, &peer).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while caller.fabric.eligible_task_load_snapshot().len() != 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("peer did not become a dispatch candidate");
+    *ACTIVE_RUNTIME.write() = Arc::downgrade(&caller);
+
+    let first = crate::mailbox::dispatch_route().expect("first route");
+    assert!(first.is_local());
+    let second = crate::mailbox::dispatch_route().expect("second route");
+    assert_eq!(second.target, peer.fabric.local_id());
+    drop((first, second));
+    assert!(crate::mailbox::dispatch_route()
+        .expect("third route")
+        .is_local());
+
+    caller.shutdown().await.expect("caller shutdown");
+    peer.shutdown().await.expect("peer shutdown");
+}

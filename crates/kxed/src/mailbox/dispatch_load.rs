@@ -30,6 +30,14 @@ impl DispatchLoad {
         DispatchActive(self.clone())
     }
 
+    /// 空闲本机的排序键 `(0, false, local)` 已是最小值，`reserve` 必然选它，不必读取各 peer 负载。
+    pub(crate) fn reserve_idle_local(self: &Arc<Self>) -> Option<DispatchReservation> {
+        (self.task_depth.load(Ordering::Relaxed) == 0 && self.active.load(Ordering::Relaxed) == 0)
+            .then(|| DispatchReservation::Local {
+                _active: self.enter(),
+            })
+    }
+
     pub(crate) fn reserve(
         self: &Arc<Self>,
         local: NodeId,

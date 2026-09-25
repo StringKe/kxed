@@ -291,7 +291,15 @@ impl FabricHandle {
                 routes.insert((peer.id, peer.queue_depth));
             }
         }
-        if self.is_accepting()
+        if self.local_task_eligible() {
+            routes.insert((self.inner.local_id, self.queue_depth()));
+        }
+        routes
+    }
+
+    #[doc(hidden)]
+    pub fn local_task_eligible(&self) -> bool {
+        self.is_accepting()
             && self
                 .task_admission_gates()
                 .contains(TaskAdmissionGates::EXTERNAL_ROOT)
@@ -299,10 +307,6 @@ impl FabricHandle {
                 .inner
                 .capabilities
                 .contains(NodeCapabilities::TASK_EXECUTION)
-        {
-            routes.insert((self.inner.local_id, self.queue_depth()));
-        }
-        routes
     }
 
     pub fn eligible_task_schedulers(&self) -> Vec<NodeId> {
@@ -315,15 +319,9 @@ impl FabricHandle {
     }
 
     pub fn least_busy(&self) -> NodeId {
-        let local = (self.is_accepting()
-            && self
-                .task_admission_gates()
-                .contains(TaskAdmissionGates::EXTERNAL_ROOT)
-            && self
-                .inner
-                .capabilities
-                .contains(NodeCapabilities::TASK_EXECUTION))
-        .then(|| (self.queue_depth(), self.inner.local_id));
+        let local = self
+            .local_task_eligible()
+            .then(|| (self.queue_depth(), self.inner.local_id));
         local
             .into_iter()
             .chain(

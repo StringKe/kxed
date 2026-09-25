@@ -145,13 +145,19 @@ impl DispatchRemoteError {
 #[doc(hidden)]
 pub fn dispatch_route() -> std::result::Result<DispatchRoute, AppErr> {
     let runtime = Runtime::current().map_err(dispatch_error_from_reject)?;
-    let (target, reservation) = runtime
-        .dispatch_load
-        .reserve(
-            runtime.fabric.local_id(),
-            &runtime.fabric.eligible_task_load_snapshot(),
-        )
-        .map_err(dispatch_error_from_reject)?;
+    let local = runtime.fabric.local_id();
+    let idle = runtime
+        .fabric
+        .local_task_eligible()
+        .then(|| runtime.dispatch_load.reserve_idle_local())
+        .flatten();
+    let (target, reservation) = match idle {
+        Some(reservation) => (local, reservation),
+        None => runtime
+            .dispatch_load
+            .reserve(local, &runtime.fabric.eligible_task_load_snapshot())
+            .map_err(dispatch_error_from_reject)?,
+    };
     Ok(DispatchRoute {
         runtime,
         target,
