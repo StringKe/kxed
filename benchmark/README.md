@@ -11,7 +11,7 @@
 | 项目 | 配置 |
 | --- | --- |
 | 区域与网络 | AWS ap-south-1a，同一 VPC 子网 `10.50.0.0/24`，实例间只走内网 IP |
-| 测试机 | 10 台 c7gd.medium：Graviton3 1 vCPU，1.8 GiB 可用内存，55 GiB 本地 NVMe 挂载于 `/data`，8 GiB EBS 根分区；内网 `10.50.0.11` 至 `10.50.0.20` |
+| 测试机 | 10 台 c7gd.medium：Graviton3 1 vCPU，1.8 GiB 可用内存，55 GiB 本地 NVMe 挂载于 `/data`（XFS，同步写持续上限约 39 MB/s，空闲后短时可到约 73 MB/s），8 GiB EBS 根分区；内网 `10.50.0.11` 至 `10.50.0.20` |
 | 数据库与控制机 | 1 台 c7gd.2xlarge：8 vCPU，15 GiB 内存，441 GiB 本地 NVMe 挂载于 `/data`；内网 `10.50.0.10` |
 | 操作系统 | Amazon Linux 2023.12.20260918，kernel 6.18.48-109.150.amzn2023.aarch64；数据库机 Docker 25.0.14 |
 | Rust | rustc 1.98.0，cargo 1.98.0，release build，目标 `aarch64-unknown-linux-gnu`，在 Amazon Linux 2023 容器内构建 |

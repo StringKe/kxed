@@ -69,20 +69,25 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 
 ## SQLite 延迟 Task
 
-F2 在 10 台测试机上全部低于 1,000 Task/s 的门槛：接纳均值 912/s，取消均值 954/s。同一 binary 的即时持久 Task F1d 为 1,469/s，MapReduce F3 为 274 child/s，均通过。F2 每个接纳和取消都是一次独立的 SQLite 写事务，`synchronous=FULL` 下每次提交都等待落盘。
+F2 在 10 台测试机上全部低于 1,000 Task/s 的门槛：接纳均值 912/s，取消均值 954/s。同一 binary 的即时持久 Task F1d 为 1,469/s，MapReduce F3 为 274 child/s，均通过。F2 每个接纳和取消都是一次独立的 SQLite 写事务，`synchronous=FULL` 下每次提交都等待落盘；驱动逐个 await，group commit 同一时刻只有一个写入可合并。
 
-测试机的 `/data` 是本地 NVMe instance store，根分区是 EBS。同日使用较早 binary 的诊断结果如下：
+限制来自测试机本地 NVMe（instance store）的写入带宽。在 kxed-test-01 上用 fio 做 `O_DIRECT` 同步顺序写，每档持续 4 秒：
 
-| 测量 | NVMe `/data` | EBS 根分区 | tmpfs |
-| --- | ---: | ---: | ---: |
-| 4 KiB `O_DSYNC` 写，us/次 | 77 至 83 | 604 至 952 | 不适用 |
-| sqlite3 CLI 单次提交，us | 146 | 827 | 不适用 |
-| F2 接纳，Task/s，10 台均值 | 1,096 | 1,696 | 单机 7,784 |
-| F2 取消，Task/s，10 台均值 | 957 | 1,346 | 单机 3,792 |
+| 块大小 | NVMe `/data` | EBS 根分区 |
+| --- | --- | --- |
+| 4 KiB | 23.9 MB/s，167us/次 | 4.2 MB/s，950us/次 |
+| 40 KiB | 38.9 MB/s，1,027us/次 | 46.8 MB/s，854us/次 |
+| 1 MiB | 39.0 MB/s，26.2ms/次 | 757.8 MB/s，1.3ms/次 |
 
-NVMe 的单次同步写比 EBS 快约 8 倍，F2 却比 EBS 慢。`strace -c` 在一次 NVMe 运行中记录 223,556 次 `pread64`、131,590 次 `pwrite64` 和 5,541 次 `fsync`，`fsync` 平均 137us。挂上 strace 后 F2 反而升到 2.7k/2.0k，观察者效应没有得到解释。以下因素已排除：消费者自旋改为 `SCHED_IDLE`、磁盘写缓存与 FUA（全部为 write-through，fua=0）、`stable_writes`、nanosleep。F2 在 NVMe 上变慢的机制是 UNKNOWN，报告保留 FAIL。
+NVMe 的小块延迟低，但持续写入被限制在约 39 MB/s。空闲 30 秒后的第 1 秒可以写到 73.5 MB/s，紧接着的 1 秒是 45.9 MB/s，5 秒平均回到 38.5 MB/s，行为类似带突发额度的令牌桶。
 
-结论是 F2 受每次提交的同步写延迟和 SQLite 单写者串行共同限制。group commit 已把同一进程的并发写合并提交，但 F2 的驱动逐个 await 接纳与取消，同一时刻只有一个写入可合并。
+F2 接纳窗口内（512 次接纳，563ms），`/data` 设备完成 959 次写、共 20.6 MiB，每次接纳约 40.4 KiB：一次插入修改行表、主键、幂等唯一约束和三个二级索引共 6 棵 B-tree，约 9 个 WAL 帧，另有一次 XFS 日志写。折算约 36.7 MB/s，已贴近持续上限。只记录 `fsync` 进出两个 tracepoint 时，窗口内 524 次 `fsync` 平均 903us，其中 600 到 1,000us 占多数；EBS 上为 597us。同一窗口内全部线程的 on-CPU 时间合计约 95ms，其余时间在等 IO。`TMPDIR=/dev/shm` 时单次接纳 p50 为 121us，这就是不含落盘的 CPU 成本。
+
+早先 NVMe 慢于 EBS 与挂 strace 后变快的现象也由此解释。EBS gp3 的单次同步写慢，但带宽更高，40 KiB 的提交不会排队。strace、`perf trace` 与带调用栈的调度采样都会拖慢 F2 之前写入量更大的 F1d，令牌桶在 F2 开始时仍有突发额度，F2 接纳因此升到 1.4k 到 2.3k/s。只采样 `sched_switch` 或 fsync tracepoint 时开销小，F2 仍在 900/s 左右。
+
+已用对照排除的因素：`SCHED_IDLE` 自旋进程占住 CPU 后 F2 不变，排除 vCPU 空闲唤醒；F2 窗口内 `nanosleep` 为 0，SQLite busy handler 没有休眠；`LIBSQLITE3_FLAGS=-DHAVE_FDATASYNC=1` 把 5,587 次 `fsync` 全部换成 `fdatasync` 后，交替各 3 次，NVMe 为 902 对 902/s、EBS 为 1,303 对 1,377/s，写入字节不变，没有采用。
+
+报告保留 F2 FAIL，它在这类实例上受设备持续写入带宽限制。继续提高要减少每次接纳写入的页数，这属于 schema 改动，在 backlog 中单独跟踪。
 
 ## 持久 Task 等待
 
