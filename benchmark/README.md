@@ -198,7 +198,7 @@ PostgreSQL、MySQL、Redis 和 Valkey 使用相同业务代码、同一个 binar
 
 四种后端的完整矩阵均通过 D1-D5，每个数据库输出 `DURABLE_TASKS PASS`。每个新增 App 在每轮都有执行结果，所有持久结果、数量与 checksum 正确，存储错误为 0，执行队列和 running/root/child gauge 最终归零。每个 N 的 namespace 都在 App 退出后清理并复核剩余为 0。PostgreSQL 与 MySQL 服务端日志没有 ERROR；Redis/Valkey 日志只有 `vm.overcommit_memory` 与未启用认证的启动警告。
 
-Redis/Valkey 的 Normal 与 MapReduce 在 N=10 分别达到 8.58/8.59 倍和 8.34/8.16 倍。PostgreSQL 的 Normal 为 9.03 倍，MapReduce 在 N=4 与 N=8 停在约 2.3 倍，N=10 升到 5.74 倍，随 N 不单调，原因 UNKNOWN。MySQL MapReduce 只有 2.92 倍，且低于同日较早 binary 的结果，见 [性能分析](ANALYSIS.md#sql-领取修复的代价)。
+Redis/Valkey 的 Normal 与 MapReduce 在 N=10 分别达到 8.58/8.59 倍和 8.34/8.16 倍。PostgreSQL 的 Normal 为 9.03 倍，MapReduce 在 N=4 与 N=8 停在约 2.3 倍，N=10 升到 5.74 倍，随 N 不单调。原因是每个 N 使用新 namespace，过期统计下按主键取数的语句走 due 索引，同一 N 按 autoanalyze 时机落在高低两档，与 N 无关，见 [性能分析](ANALYSIS.md#postgresql-的双峰吞吐与-root-锁)。MySQL MapReduce 只有 2.92 倍，且低于同日较早 binary 的结果，见 [性能分析](ANALYSIS.md#sql-领取修复的代价)。
 
 ### 稳态吞吐
 

@@ -232,7 +232,29 @@ MySQL 与 SQLite 随后改为一条聚合语句：child 表按主键左连接任
 
 每个 N 下，改动后的每一次结果都高于改动前的每一次结果。Normal 不经过图统计，差异在噪声内。本机每次提交平均 4.5ms，读取成本在总耗时中的占比低于 AWS，AWS 上的恢复幅度仍为 UNKNOWN。MySQL MapReduce 的 map 阶段在 N=10 为 354.64ms，是 PostgreSQL 的 3.7 倍，root 锁等待与读取成本的拆分同样等待 AWS 复测。记录见 [2026-09-25 child 统计](../docs/verification/2026-09-25-child-stats.md)。
 
-PostgreSQL MapReduce 的扩容随 N 不单调：固定批次 N=4/8/10 为 2.334/2.254/5.744 倍，稳态 N=8 为 1.608 倍，低于 N=4 的 2.697 倍。每个 N 使用新 namespace，统计信息的状态随运行时间变化，其他仍带关联条件的语句也可能受过期统计影响。这一现象只有一次矩阵，原因 UNKNOWN。
+## PostgreSQL 的双峰吞吐与 root 锁
+
+PostgreSQL MapReduce 的扩容随 N 不单调，例如一次矩阵的稳态 N=8 为 1.608 倍，低于 N=4 的 2.697 倍。原因是同一个 N 在不同运行里有高低两种水平，取决于测量窗口内的统计信息与死索引条目，与 N 无关。
+
+每个 N 使用新 namespace。上一次 ANALYZE 后 `pg_stats` 只记录上一个 namespace，新 namespace 被估计为 1 行。按主键读取 child 状态的 `namespace = $1 AND id IN (…)` 在这种统计下，PostgreSQL 18 给 `kxed_task_due`（namespace, state, due_unix_millis, id）的 skip scan 估价 6.21，低于主键的 81.80，因此选择 due 索引。AWS 上在测量间隙用回滚事务复现：同样 96 个 id，due 索引 6.7ms、757 个 buffer，主键 0.5ms、457 个 buffer。`state` 是索引列，状态更新都不是 HOT，每次更新都在每个索引留下死条目，due 索引路径的成本随两次 autovacuum 之间积累的死条目增长。autovacuum 每分钟唤醒一次，autoanalyze 是否落在某个 N 的窗口内，决定这个 N 走哪条计划。Normal 同样受影响：下表 10 次运行中，N=4 的 Normal 有 4 次为 353 至 443 Task/s，其余为 503 至 522 Task/s。
+
+另一项成本是 root 锁。协调者每 100ms 对每个 root 调用一次 `graph_progress`，此前它与 `graph_children` 都先取阻塞的 root `FOR UPDATE`。领取对 root 使用 `FOR UPDATE SKIP LOCKED`，被进度读取持有的 root 会让整张图在这一轮被跳过；进度读取也要排在持有 root 的领取事务之后。两者现在在 REPEATABLE READ 只读事务里读取，同一快照内先核对租约与 fence，不取 root 锁。打开图、接纳、封口、检查点与进入 reduce 仍取 root 锁，SQLite 不变。
+
+AWS 上改动前后的 release binary 交替各运行 5 次完整矩阵，锁统计来自 `pg_stat_statements` 中阻塞的 root 锁语句：
+
+| 测量 | 改动前 | 改动后 |
+| --- | --- | --- |
+| N=8 root 锁语句次数 | 3,344 至 4,066 | 790 至 1,125 |
+| N=8 root 锁累计耗时 | 25.6 至 47.7s | 2.4 至 4.3s |
+| N=10 root 锁语句次数 | 2,884 至 4,010 | 780 至 1,120 |
+| N=10 root 锁累计耗时 | 35.6 至 78.6s | 4.6 至 7.3s |
+| MapReduce 固定批次中位数，child/s，N=1/2/4/8/10 | 102.4 / 197.1 / 294.5 / 401.0 / 286.8 | 109.4 / 207.6 / 294.1 / 389.5 / 264.0 |
+| MapReduce 稳态中位数，child/s，N=1/2/4/8/10 | 108.3 / 197.3 / 256.7 / 444.0 / 298.3 | 100.3 / 196.7 / 271.7 / 435.8 / 200.3 |
+| 因领取存储错误 FAIL 的矩阵 | 2 / 5，均在 N=10 | 1 / 5，在 N=8 |
+
+root 锁次数减少约 70% 至 80%，锁累计耗时减少约 90%。吞吐变化落在双峰范围之内：N=10 固定批次改动前为 284.0 至 445.2，改动后为 256.0 至 482.6。失败的矩阵在失败的 N 没有吞吐，中位数只来自完成的运行。
+
+两个 binary 都出现过领取超过 1s 的 `control_deadline`，记为 `operation="claim"` 存储错误，D4 判为 FAIL，都发生在 N≥8。失败率不能区分两个 binary。这批运行没有开启 `auto_explain`，超过期限的具体语句为 UNKNOWN。记录见 [2026-09-25 图读取快照](../docs/verification/2026-09-25-graph-read-snapshot.md)。
 
 ## 图结果与批量接纳
 
