@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn hello_v4_carries_generation_capabilities_and_task_gates() {
+fn hello_v5_carries_generation_capabilities_and_task_gates() {
     let hello = PeerHello {
         node: NodeId(9),
         generation: 42,
@@ -9,7 +9,7 @@ fn hello_v4_carries_generation_capabilities_and_task_gates() {
         task_gates: TaskAdmissionGates::INTERNAL_WORK,
     };
     let encoded = encode_hello(hello);
-    assert_eq!(encoded[4], 4);
+    assert_eq!(encoded[4], 5);
     assert_eq!(&encoded[5..8], &[5, 0, 0]);
     assert_eq!(encoded[32], TaskAdmissionGates::INTERNAL_WORK.bits());
     assert_eq!(decode_hello(encoded).unwrap(), hello);
@@ -31,7 +31,7 @@ fn hello_rejects_unknown_capability_bits_and_old_versions() {
     );
 
     let mut old = encode_hello(hello);
-    old[4] = 3;
+    old[4] = 4;
     assert_eq!(
         decode_hello(old).unwrap_err().kind(),
         std::io::ErrorKind::InvalidData

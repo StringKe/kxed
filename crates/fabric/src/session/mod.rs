@@ -33,7 +33,7 @@ const CREDIT_FLUSH: Duration = Duration::from_millis(1);
 /// 扇出类应用帧不得触碰的信用地板，224/32 的划分。
 const BULK_CREDIT_FLOOR: u32 = 32;
 const HELLO_MAGIC: [u8; 4] = *b"KXED";
-const HELLO_VERSION: u8 = 4;
+const HELLO_VERSION: u8 = 5;
 const HELLO_LEN: usize = 33;
 pub(crate) type SessionCloseHook = Arc<dyn Fn(NodeId, u64, u64) + Send + Sync>;
 pub(crate) type SessionFailureHook = Arc<dyn Fn(String) + Send + Sync>;

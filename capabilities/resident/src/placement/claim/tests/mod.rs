@@ -31,7 +31,7 @@ fn settings() -> ResidentSettings {
     }
 }
 
-/// 默认窗口（4s）盖不住不经握手的下界（默认 4.6s），所有断言「跳过成立」的用例都要
+/// 默认窗口（4s）盖不住不经握手的下界（默认 4.5s），所有断言「跳过成立」的用例都要
 /// 一份窗口更宽的配置；握手路径的用例继续用 [`settings`]，它们不经过这条门限。
 fn skip_settings() -> ResidentSettings {
     ResidentSettings {
@@ -139,7 +139,7 @@ fn skip_probe_requires_window_to_cover_agreement_ttl() {
 
     // 同一份视图、同一个时刻，只是窗口从 4s 放宽到 5s，盖住了整条下界。
     let wide = skip_settings();
-    assert_eq!(no_handshake_floor(&wide), Duration::from_millis(4600));
+    assert_eq!(no_handshake_floor(&wide), Duration::from_millis(4500));
     assert!(takeover_window(&wide) >= no_handshake_floor(&wide));
     assert!(can_skip_probe(&state, &wide, now + Duration::from_secs(60)));
     assert_eq!(state.metrics().snapshot().claim_skipped, 1);

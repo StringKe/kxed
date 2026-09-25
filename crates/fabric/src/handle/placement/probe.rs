@@ -2,40 +2,53 @@
 //! 落后进程能用陈旧副本凑满一个 quorum，领先进程同时用新副本凑满另一个，
 //! 两个「多数派」失去交集，各自在不同候选集上算 HRW，产生双 owner。
 
+use super::echo::{ProbeClock, ProbeFrame};
 use super::silence::SilenceLedger;
 use crate::handle::*;
+use tokio::time::Instant;
 
 /// 推送间隔是 mesh tick（100ms），TTL 留 30 次机会：正常抖动、一次 Busy 或一轮
 /// GC 都不会把稳定集群打成 degraded，连续 3 秒收不到才算这条 TCP 面失联。
 pub const PLACEMENT_PROBE_TTL: Duration = Duration::from_secs(3);
-/// 探针就挂在 mesh tick 上推送，所以间隔取同一个常量而不是复制字面量。跳过接管握手
-/// 的放置面要用它给 TTL 加一格余量：一个 gossip 滞后的前任最迟在「最后一次收到探针 +
-/// TTL」被打成 degraded，而那次探针本身可以晚到一整个推送间隔。
-pub const PLACEMENT_PROBE_INTERVAL: Duration = mesh::MESH_TICK;
 /// 连续这么久收不到对端探针就判定这条 TCP 面已死。取值远大于 TTL：TTL 只让放置
 /// 面暂时 degraded，拆连接必须留足够余量给一次 GC、一段 Busy 和一次 gossip 抖动。
 pub(in crate::handle) const PLACEMENT_PROBE_SILENCE: Duration = Duration::from_secs(15);
-const PROBE_PAYLOAD_LEN: usize = 8;
+
+/// `fresh_at` 是对端采样 `digest` 时刻的下界（见 [`super::echo`]），`None` 表示还没收到回显；
+/// `arrived` 只服务于 TCP 面是否还活着的判断，不参与 agreement。
+struct Probe {
+    digest: u64,
+    fresh_at: Option<Instant>,
+    arrived: Instant,
+}
 
 #[derive(Default)]
 pub(in crate::handle) struct PlacementProbes {
-    entries: Mutex<HashMap<NodeId, (u64, tokio::time::Instant)>>,
+    entries: Mutex<HashMap<NodeId, Probe>>,
+    clock: ProbeClock,
     pub(super) silence: SilenceLedger,
 }
 
 impl PlacementProbes {
-    fn record(&self, node: NodeId, digest: u64) {
-        self.entries
-            .lock()
-            .insert(node, (digest, tokio::time::Instant::now()));
+    fn record(&self, node: NodeId, generation: u64, frame: &ProbeFrame) {
+        let now = Instant::now();
+        self.clock.heard(node, generation, frame.stamp);
+        let probe = Probe {
+            digest: frame.digest,
+            fresh_at: self.clock.resolve(frame.echo, now),
+            arrived: now,
+        };
+        self.entries.lock().insert(node, probe);
         self.silence.probe(node);
     }
 
     pub(in crate::handle) fn agrees(&self, node: NodeId, view: u64) -> bool {
-        self.entries
-            .lock()
-            .get(&node)
-            .is_some_and(|(digest, at)| *digest == view && at.elapsed() <= PLACEMENT_PROBE_TTL)
+        self.entries.lock().get(&node).is_some_and(|probe| {
+            probe.digest == view
+                && probe
+                    .fresh_at
+                    .is_some_and(|at| at.elapsed() <= PLACEMENT_PROBE_TTL)
+        })
     }
 
     /// 不看指纹是否一致，只看 TTL 内有没有探针到达。
@@ -46,7 +59,7 @@ impl PlacementProbes {
             .filter(|node| {
                 !entries
                     .get(*node)
-                    .is_some_and(|(_, at)| at.elapsed() <= PLACEMENT_PROBE_TTL)
+                    .is_some_and(|probe| probe.arrived.elapsed() <= PLACEMENT_PROBE_TTL)
             })
             .count()
     }
@@ -56,6 +69,7 @@ impl PlacementProbes {
         self.entries
             .lock()
             .retain(|node, _| members.contains_key(node));
+        self.clock.retain_members(members);
     }
 
     /// 摘掉并返回沉默过久的对端。必须摘掉而不是只读：留着会让重建的 session
@@ -64,7 +78,7 @@ impl PlacementProbes {
         let mut entries = self.entries.lock();
         let silent: Vec<NodeId> = entries
             .iter()
-            .filter(|(_, (_, at))| at.elapsed() > PLACEMENT_PROBE_SILENCE)
+            .filter(|(_, probe)| probe.arrived.elapsed() > PLACEMENT_PROBE_SILENCE)
             .map(|(node, _)| *node)
             .collect();
         for node in &silent {
@@ -78,25 +92,37 @@ impl FabricHandle {
     /// mesh loop 每 tick 调用：把本机指纹推给每条 session。失败不清除对端旧条目，
     /// 让它按 TTL 自然过期，一次 Busy 不至于立刻把放置面打成 degraded。
     pub(in crate::handle) fn publish_placement_view(&self, members: &MembershipProjection) {
-        self.inner.placement_probes.retain_members(members);
+        let probes = &self.inner.placement_probes;
+        probes.retain_members(members);
         if members.is_empty() {
             return;
         }
-        let payload = Bytes::copy_from_slice(&self.local_projection_digest().to_le_bytes());
-        for peer in members.values() {
+        let stamp = probes.clock.stamp(Instant::now());
+        // 回显必须先于采样指纹读取，否则采样之后才到的时钟戳会把新鲜度记得比指纹更晚。
+        let echoes: Vec<(NodeId, u64)> = members
+            .values()
+            .map(|peer| (peer.id, probes.clock.echo_for(peer.id, peer.generation)))
+            .collect();
+        let digest = self.local_projection_digest();
+        for (peer, echo) in echoes {
+            let frame = ProbeFrame {
+                digest,
+                stamp,
+                echo,
+            };
             let envelope = Envelope {
                 id: self.next_id(),
                 corr: 0,
                 kind: KIND_PLACEMENT_VIEW,
-                dest: Dest::Node(peer.id),
-                payload: payload.clone(),
+                dest: Dest::Node(peer),
+                payload: frame.encode(),
                 want_ack: false,
                 source: Some(self.inner.local_id),
                 source_generation: Some(self.inner.generation),
                 route_applied: true,
             };
             if let Ok(parts) = EnvelopeParts::plain(envelope) {
-                let _ = self.remote_enqueue_parts(peer.id, parts);
+                let _ = self.remote_enqueue_parts(peer, parts);
             }
         }
     }
@@ -134,7 +160,15 @@ impl FabricHandle {
 
     #[cfg(test)]
     pub(crate) fn record_test_placement_view(&self, node: NodeId, digest: u64) {
-        self.inner.placement_probes.record(node, digest);
+        let now = Instant::now();
+        let probe = Probe {
+            digest,
+            fresh_at: Some(now),
+            arrived: now,
+        };
+        let probes = &self.inner.placement_probes;
+        probes.entries.lock().insert(node, probe);
+        probes.silence.probe(node);
     }
 }
 
@@ -156,13 +190,13 @@ impl PlacementProbeHandler {
     /// 只认 reader 写进 envelope 的 session peer。让帧自己声明来源等于把
     /// agreement 交给任意一个已握手对端伪造，正是这条探针要堵的洞。
     fn absorb(&self, env: &Envelope) {
-        let Some(node) = env.source else {
+        let (Some(node), Some(generation)) = (env.source, env.source_generation) else {
             return;
         };
-        let Ok(digest) = <[u8; PROBE_PAYLOAD_LEN]>::try_from(env.payload.as_ref()) else {
+        let Some(frame) = ProbeFrame::decode(&env.payload) else {
             return;
         };
-        self.probes.record(node, u64::from_le_bytes(digest));
+        self.probes.record(node, generation, &frame);
     }
 }
 
@@ -235,5 +269,64 @@ impl MailboxHandler for PlacementProbeHandler {
         parts: EnvelopeParts,
     ) -> Pin<Box<dyn Future<Output = Result<ReplyParts, AskHandlerError>> + Send>> {
         self.inner.on_ask_parts(parts)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(probes: &PlacementProbes, digest: u64, echoed: Option<Instant>) -> ProbeFrame {
+        let echo = echoed.map_or(0, |at| probes.clock.stamp(at));
+        ProbeFrame {
+            digest,
+            stamp: 7,
+            echo,
+        }
+    }
+
+    /// 探针在队列、重传或接收端积压里耽搁多久，旧指纹都不能因为刚到达而显得新鲜。
+    #[tokio::test(start_paused = true)]
+    async fn a_late_probe_is_only_as_fresh_as_the_stamp_it_echoes() {
+        let probes = PlacementProbes::default();
+        let peer = NodeId(2);
+        let sent = Instant::now();
+        tokio::time::advance(PLACEMENT_PROBE_TTL + Duration::from_millis(1)).await;
+        probes.record(peer, 1, &frame(&probes, 9, Some(sent)));
+        assert!(!probes.agrees(peer, 9));
+        probes.record(peer, 1, &frame(&probes, 9, None));
+        assert!(!probes.agrees(peer, 9));
+        probes.record(peer, 1, &frame(&probes, 9, Some(Instant::now())));
+        assert!(probes.agrees(peer, 9));
+        assert!(!probes.agrees(peer, 8));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_stamps_this_process_issued_to_the_same_generation_are_echoed() {
+        let clock = ProbeClock::default();
+        let now = Instant::now();
+        assert_eq!(clock.resolve(clock.stamp(now), now), Some(now));
+        assert_eq!(clock.resolve(0, now), None);
+        let later = clock.stamp(now + Duration::from_secs(1));
+        assert_eq!(clock.resolve(later, now), None);
+        clock.heard(NodeId(2), 1, 42);
+        assert_eq!(clock.echo_for(NodeId(2), 1), 42);
+        assert_eq!(clock.echo_for(NodeId(2), 2), 0);
+        assert_eq!(clock.echo_for(NodeId(3), 1), 0);
+    }
+
+    #[test]
+    fn probe_frames_round_trip_and_reject_other_lengths() {
+        let frame = ProbeFrame {
+            digest: u64::MAX,
+            stamp: 1,
+            echo: 2,
+        };
+        let decoded = ProbeFrame::decode(&frame.encode()).expect("24-byte frame");
+        assert_eq!(
+            (decoded.digest, decoded.stamp, decoded.echo),
+            (u64::MAX, 1, 2)
+        );
+        assert!(ProbeFrame::decode(&u64::MAX.to_le_bytes()).is_none());
     }
 }

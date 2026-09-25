@@ -10,7 +10,7 @@ use crate::settings::ResidentSettings;
 use crate::table::{ClaimStamp, ResidentKey, ResidentTable};
 use ask::{ask_release, ReleaseAskOutcome};
 use futures_util::StreamExt;
-use kxed_fabric::{FabricHandle, NodeId, PLACEMENT_PROBE_INTERVAL, PLACEMENT_PROBE_TTL};
+use kxed_fabric::{FabricHandle, NodeId, PLACEMENT_PROBE_TTL};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -40,11 +40,11 @@ pub(crate) fn claim_span(settings: &ResidentSettings) -> Duration {
     takeover_window(settings).max(departed_hold(settings))
 }
 
-/// 不经握手直接激活所需的最短稳定时长。一个 gossip 滞后但仍存活的前任最迟在「最后一次探针 + `PLACEMENT_PROBE_TTL`」
-/// 才被打成 degraded，那次探针本身能晚到一个 `PLACEMENT_PROBE_INTERVAL`，degraded 还要等下一次 lease tick 才发布进视图，
-/// 而 `locate_new` 读的是已发布视图；末尾的 [`FENCE_SECOND`] 保证两边的冷激活不共用同一个 fence 秒基数。
+/// 不经握手直接激活所需的最短稳定时长。探针新鲜度按前任自己的时钟回显记账，前任最迟在交集成员改换指纹后
+/// `PLACEMENT_PROBE_TTL` 失去 agreement，degraded 还要等下一次 lease tick 才发布进视图，而 `locate_new` 读的是
+/// 已发布视图；末尾的 [`FENCE_SECOND`] 保证两边的冷激活不共用同一个 fence 秒基数。
 fn no_handshake_floor(settings: &ResidentSettings) -> Duration {
-    PLACEMENT_PROBE_TTL + PLACEMENT_PROBE_INTERVAL + settings.placement_lease_tick + FENCE_SECOND
+    PLACEMENT_PROBE_TTL + settings.placement_lease_tick + FENCE_SECOND
 }
 
 /// 当前放置代次；`Cleared` 结论只在同一份 `(epoch, lease_generation)` 下有效。

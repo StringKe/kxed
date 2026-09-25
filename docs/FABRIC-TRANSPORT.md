@@ -51,7 +51,7 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 | `KIND_RESIDENT_NOTIFY` | 27 | Resident notify，at-most-once | `kxed-resident` -> HRW owner | `tell_acked`，`Dest::Node` |
 | `KIND_RESIDENT_RELEASE` | 28 | 接管前向前任索取 release 结论，应答带前任 fence 高水位 | `kxed-resident` -> 前任 owner | `ask`，`Dest::Node` |
 | `KIND_PLUGIN_SESSION` | 29 | plugin 拥有的会话流量，当前的占用者是 Livecell page 跨进程消息代理、WebSocket 中继、上传票据与集群扇出 | host 注入的 mesh 实现 -> Pinned owner 或每个具备 `PUBLIC_CONNECTIONS` 的活进程 | `ask` / `tell_segmented`，`Dest::Node` |
-| `KIND_PLACEMENT_VIEW` | 30 | 放置视图指纹的定向推送，供 `agreement_of` 判定新鲜度 | `kxed-fabric` mesh tick -> 每个成员 | `tell`，`Dest::Node`；在应用 mailbox 前被拦截吸收，drain 期间也回答 |
+| `KIND_PLACEMENT_VIEW` | 30 | 放置视图指纹的定向推送，供 `agreement_of` 判定新鲜度；payload 为指纹、发送方时钟戳与回显接收方时钟戳各 8 字节 | `kxed-fabric` mesh tick -> 每个成员 | `tell`，`Dest::Node`；在应用 mailbox 前被拦截吸收，drain 期间也回答 |
 | `> 31` | 派生 | `#[dispatch]` 远端执行 | facade -> 按 Task/dispatch 负载与发送方预占选择的 executor | `ask`，`Dest::Node` |
 
 `Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`Dest::User` 优先投给 Presence route 指向的 canonical owner；route 为空表示可能处于 bind -> Presence Put 的传播窗口，此时构造一次 convergence fallback，先尝试本机 hook 再向每个活远程进程各 enqueue 一次，候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描，任一份成功即算送达；只有既无本机连接也无 peer 路径时才是 `NoRoute`。成员离开或换代会触发一次 `presence.evict_node`（清空该节点名下全部 canonical route），在 Presence 全量对账完成之前，受影响 uid 的每条推送会从 1 帧放大成 N-1 帧，`kxed_fabric_user_convergence_fanout_total` 记录这类 fallback 触发次数。

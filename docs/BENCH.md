@@ -195,7 +195,7 @@ O1-O6 跑 plain 握手。PSK 下的 32 节点上限行为与全新节点 late jo
 
 R3 覆盖恢复进程复用陈旧内存实例这条双 owner 路径；「凭视图没变跳过接管握手」的路径在本 harness 的 1s window 下结构上不可达，由 `capabilities/resident` 的单元测试覆盖。R7 覆盖另一类：旧 owner 恢复后迟到的写入。它是 [`RESIDENT.md`](RESIDENT.md) 第 7 节「存储层的 compare-and-set 加 fence() 是防止旧实例晚到写入的最后一道防线」的唯一多进程证据：node 的存储按 `fence >= 已记录 fence` 做 CAS，接管方写过之后旧 owner 的写入被拒绝并计数。
 
-本 harness 的 takeover window 是 1s（`lease_ttl 500ms + claim_grace 200ms`，取 1s 下限），短于 `PLACEMENT_PROBE_TTL` 加一个探针推送间隔，因此集群进程的冷激活不会走零 RTT 捷径；离开保持期是 4.7s（不握手下界 4.2s 加 `lease_ttl`），联系不上的前任从确认离开起等满它才放行。R8 的 `claim_total{outcome="skipped"} = 0` 是这条配置不变式的回归保护，不是门控本身的证据。
+本 harness 的 takeover window 是 1s（`lease_ttl 500ms + claim_grace 200ms`，取 1s 下限），短于 `PLACEMENT_PROBE_TTL`，因此集群进程的冷激活不会走零 RTT 捷径；离开保持期是 4.6s（不握手下界 4.1s 加 `lease_ttl`），联系不上的前任从确认离开起等满它才放行。R8 的 `claim_total{outcome="skipped"} = 0` 是这条配置不变式的回归保护，不是门控本身的证据。
 
 R6 的 `/readyz` 30s 翻转是可选断言：`PLACEMENT_DEGRADED_GRACE` 固定 30 秒且没有环境变量可以缩短，默认跳过并打印 `R6 readyz=SKIP`，置 `KXED_RESIDENT_READYZ=1` 才执行。
 
