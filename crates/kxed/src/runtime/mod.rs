@@ -30,7 +30,6 @@ pub use config::{
 };
 pub(crate) use kernel::{FabricKernel, FabricState, RuntimeOwner};
 pub(crate) use lifecycle::{active_runtime_weak, install_active_runtime};
-pub(crate) use operations::reject_status;
 pub use public_config::RuntimeConfig;
 pub(crate) use public_config::RuntimeConfigParts;
 pub(crate) use types::{

@@ -106,25 +106,22 @@ impl PluginHarness {
         let (mut manager, ws_routes) = self.boot_manager().await?;
         let pipeline = match manager.seal_http_pipeline_for_testing() {
             Ok(pipeline) => pipeline,
-            Err(primary) => {
-                let error = match manager.shutdown().await {
-                    Ok(()) => primary,
-                    Err(cleanup) => crate::plugin::PluginError::Rollback {
-                        primary: Box::new(primary),
-                        errors: vec![cleanup],
-                    },
-                };
-                return Err(error.into());
-            }
+            Err(primary) => return Err(fail_after_start(&mut manager, primary).await),
         };
         let graphs = pipeline
             .apply(crate::plugin::PublicHttpGraphs::new(http, websocket))
             .into_parts();
+        if crate::claims_reserved_http_path(&graphs.0) {
+            let claimed = crate::plugin::PluginError::message(
+                "a plugin transform claimed a reserved path: /healthz, /readyz, and /metrics are reserved by kxed",
+            );
+            return Err(fail_after_start(&mut manager, claimed).await);
+        }
         Ok(RunningPluginHarness::with_http(manager, graphs, ws_routes))
     }
 
-    /// harness 与真实进程一样在 boot 后 seal 一次 WebSocket 路由表，
-    /// 注册 WS 路由的 plugin 因此能在 harness 下完整走完 lifecycle。
+    /// 与 facade 的 Transport 一样在全部 `start` 之后、第一个 `ready` 之前 seal 一次 WebSocket 路由表：
+    /// 在 `ready` 里才注册路由的 plugin 在 harness 下与真实进程一样启动失败。
     async fn boot_manager(self) -> Result<(PluginManager, Vec<WsRoute>), PluginHarnessError> {
         let repository = self.config?.load()?;
         let mut manager = PluginManager::new();
@@ -136,10 +133,34 @@ impl PluginHarness {
             provide(&mut manager)?;
         }
         manager.register_all(self.plugins)?;
-        manager.boot().await?;
-        let ws_routes = manager.app_state().require::<WsRoutes>()?.seal()?;
+        manager.build()?;
+        manager.start().await?;
+        let sealed = manager
+            .app_state()
+            .require::<WsRoutes>()
+            .and_then(|routes| routes.seal());
+        let ws_routes = match sealed {
+            Ok(routes) => routes,
+            Err(primary) => return Err(fail_after_start(&mut manager, primary).await),
+        };
+        manager.ready().await?;
         Ok((manager, ws_routes))
     }
+}
+
+/// start 之后的失败要先把已启动的 plugin 收尾，只靠 manager 的 Drop 会留下一个没人等待的后台 shutdown。
+async fn fail_after_start(
+    manager: &mut PluginManager,
+    primary: crate::plugin::PluginError,
+) -> PluginHarnessError {
+    let error = match manager.shutdown().await {
+        Ok(()) => primary,
+        Err(cleanup) => crate::plugin::PluginError::Rollback {
+            primary: Box::new(primary),
+            errors: vec![cleanup],
+        },
+    };
+    error.into()
 }
 
 #[derive(Clone)]
@@ -191,6 +212,8 @@ impl Default for PluginHarness {
     }
 }
 
+#[cfg(test)]
+mod reserved_path_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

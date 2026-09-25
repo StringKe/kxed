@@ -1,0 +1,105 @@
+use axum::routing::{any, MethodRouter};
+use axum::Router;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
+
+/// axum 以 panic 报告路由重复与 layer 冲突。host 组装 Router 时用它把 panic 收成 `None`，
+/// 只静音当前线程的 panic 输出，其他线程照常输出。
+pub fn catch_route_conflict<T>(build: impl FnOnce() -> T) -> Option<T> {
+    let quiet = QuietPanics::install();
+    let built = catch_unwind(AssertUnwindSafe(build)).ok();
+    drop(quiet);
+    built
+}
+
+/// Router 不能按路径查询，只能与占住全部方法的保留路径 merge 看是否冲突；
+/// host 在 plugin transform 之后的最终 graph 上调用它，与 facade 的启动检查一致。
+pub fn claims_reserved_http_path(router: &Router) -> bool {
+    catch_route_conflict(|| drop(reserved_path_guard().merge(router.clone()))).is_none()
+}
+
+async fn reserved_probe() {}
+
+fn reserved_methods() -> MethodRouter {
+    any(reserved_probe)
+        .connect(reserved_probe)
+        .delete(reserved_probe)
+        .get(reserved_probe)
+        .head(reserved_probe)
+        .options(reserved_probe)
+        .patch(reserved_probe)
+        .post(reserved_probe)
+        .put(reserved_probe)
+        .trace(reserved_probe)
+}
+
+fn reserved_path_guard() -> Router {
+    super::RESERVED_HTTP_PATHS
+        .into_iter()
+        .fold(Router::new(), |router, path| {
+            router.route(path, reserved_methods())
+        })
+}
+
+type PanicHook = Box<dyn Fn(&std::panic::PanicHookInfo<'_>) + Sync + Send>;
+
+struct QuietPanics {
+    previous: Arc<PanicHook>,
+}
+
+impl QuietPanics {
+    fn install() -> Self {
+        let previous = Arc::new(std::panic::take_hook());
+        let forwarded = previous.clone();
+        let quiet = std::thread::current().id();
+        std::panic::set_hook(Box::new(move |info| {
+            if std::thread::current().id() != quiet {
+                forwarded(info);
+            }
+        }));
+        Self { previous }
+    }
+}
+
+impl Drop for QuietPanics {
+    fn drop(&mut self) {
+        // 先丢弃静音 hook 才能独占 Arc，从而原样装回上一个 hook 而不是每次组装都多包一层。
+        drop(std::panic::take_hook());
+        let previous = std::mem::replace(&mut self.previous, Arc::new(Box::new(|_| {})));
+        match Arc::try_unwrap(previous) {
+            Ok(hook) => std::panic::set_hook(hook),
+            Err(shared) => std::panic::set_hook(Box::new(move |info| shared(info))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{catch_route_conflict, claims_reserved_http_path};
+    use axum::routing::{get, post};
+    use axum::Router;
+
+    #[test]
+    fn every_method_on_a_reserved_path_is_a_claim() {
+        for path in super::super::RESERVED_HTTP_PATHS {
+            assert!(
+                claims_reserved_http_path(&Router::new().route(path, post(|| async {}))),
+                "{path}"
+            );
+        }
+        assert!(!claims_reserved_http_path(
+            &Router::new().route("/metrics/app", get(|| async {}))
+        ));
+    }
+
+    #[test]
+    fn a_route_conflict_becomes_none() {
+        let duplicate = catch_route_conflict(|| {
+            Router::<()>::new()
+                .route("/a", get(|| async {}))
+                .route("/a", get(|| async {}))
+        });
+        assert!(duplicate.is_none());
+        assert!(catch_route_conflict(|| 7).is_some());
+    }
+}

@@ -1,14 +1,14 @@
 use super::TransportPlugin;
 use crate::{
-    health_router, http_serve, mount_ws_routes, reserved_path_guard, spawn_tcp_accept,
-    spawn_udp_expirer, spawn_udp_receive, spawn_udp_writer, track_http_requests, AxumRouter,
-    DatagramSender, HttpState, PluginError, PluginResult, PublicHttpGraphs, Router, Runtime,
-    RuntimeTask, SealedHttpPipeline,
+    health_router, http_serve, mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer,
+    spawn_udp_receive, spawn_udp_writer, track_http_requests, AxumRouter, DatagramSender,
+    HttpState, PluginError, PluginResult, PublicHttpGraphs, Router, Runtime, RuntimeTask,
+    SealedHttpPipeline,
 };
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use kxed_core::{catch_route_conflict, claims_reserved_http_path};
 use std::net::SocketAddr;
-use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::{TcpListener, UdpSocket};
@@ -242,71 +242,38 @@ fn merge_public_routes(
     separate_ws: bool,
     public_enabled: bool,
 ) -> PluginResult<(AxumRouter, Option<AxumRouter>)> {
-    let quiet = QuietPanics::install();
-    let reserved = catch_unwind(AssertUnwindSafe(|| {
-        drop(reserved_path_guard().merge(router.inner.clone()));
-    }));
-    let route_graphs = reserved.is_ok().then(|| {
-        catch_unwind(AssertUnwindSafe(|| {
-            let mut user_router = router.inner;
-            if public_enabled && !separate_ws {
-                user_router = mount_ws_routes(user_router, &router.ws, runtime.clone());
-            }
-            let separate = separate_ws
-                .then(|| mount_ws_routes(AxumRouter::new(), &router.ws, runtime.clone()));
-            let graphs = pipeline.apply(PublicHttpGraphs::new(user_router, separate));
-            let (user_router, separate) = graphs.into_parts();
-            // 保留路径必须在 transform 之后的最终 graph 上再验一次：management 分离时 health 是空
-            // router，merge 不再冲突，Plugin 的 http_transform 就能在公网端口占用 /metrics。
-            drop(reserved_path_guard().merge(user_router.clone()));
-            if public_enabled {
-                (health.merge(user_router), separate)
-            } else {
-                (health, None)
-            }
-        }))
-    });
-    drop(quiet);
-    match route_graphs {
-        Some(Ok(graphs)) => Ok(graphs),
-        Some(Err(_)) => Err(PluginError::message(
-            "public HTTP route graph construction panicked: duplicate route path or invalid layer, or a plugin transform claimed a reserved path",
-        )),
-        None => Err(PluginError::message(
+    if claims_reserved_http_path(&router.inner) {
+        return Err(PluginError::message(
             "route conflict: /healthz, /readyz, and /metrics are reserved by kxed",
-        )),
+        ));
     }
-}
-
-type PanicHook = Box<dyn Fn(&std::panic::PanicHookInfo<'_>) + Sync + Send>;
-
-/// 冲突探测用 panic 做信号，但进程级 hook 是全局的：只静音本线程，其他线程的 panic message 与 backtrace 照常输出。
-struct QuietPanics {
-    previous: Arc<PanicHook>,
-}
-
-impl QuietPanics {
-    fn install() -> Self {
-        let previous = Arc::new(std::panic::take_hook());
-        let forwarded = previous.clone();
-        let quiet = std::thread::current().id();
-        std::panic::set_hook(Box::new(move |info| {
-            if std::thread::current().id() != quiet {
-                forwarded(info);
-            }
-        }));
-        Self { previous }
-    }
-}
-
-impl Drop for QuietPanics {
-    fn drop(&mut self) {
-        // 先丢弃静音 hook 才能独占 Arc，从而原样装回上一个 hook 而不是每次 App 启动都多包一层。
-        drop(std::panic::take_hook());
-        let previous = std::mem::replace(&mut self.previous, Arc::new(Box::new(|_| {})));
-        match Arc::try_unwrap(previous) {
-            Ok(hook) => std::panic::set_hook(hook),
-            Err(shared) => std::panic::set_hook(Box::new(move |info| shared(info))),
+    let graph_panicked = || {
+        PluginError::message(
+            "public HTTP route graph construction panicked: duplicate route path or invalid layer",
+        )
+    };
+    let (user_router, separate) = catch_route_conflict(|| {
+        let mut user_router = router.inner;
+        if public_enabled && !separate_ws {
+            user_router = mount_ws_routes(user_router, &router.ws, runtime.clone());
         }
+        let separate =
+            separate_ws.then(|| mount_ws_routes(AxumRouter::new(), &router.ws, runtime.clone()));
+        pipeline
+            .apply(PublicHttpGraphs::new(user_router, separate))
+            .into_parts()
+    })
+    .ok_or_else(graph_panicked)?;
+    // 保留路径必须在 transform 之后的最终 graph 上再验一次：management 分离时 health 是空
+    // router，merge 不再冲突，Plugin 的 http_transform 就能在公网端口占用 /metrics。
+    if claims_reserved_http_path(&user_router) {
+        return Err(PluginError::message(RESERVED_PATH_CLAIMED));
     }
+    if !public_enabled {
+        return Ok((health, None));
+    }
+    catch_route_conflict(|| (health.merge(user_router), separate)).ok_or_else(graph_panicked)
 }
+
+const RESERVED_PATH_CLAIMED: &str =
+    "a plugin transform claimed a reserved path: /healthz, /readyz, and /metrics are reserved by kxed";

@@ -18,7 +18,8 @@ pub struct Ws {
 }
 
 impl Ws {
-    #[doc(hidden)]
+    /// host 为每条已升级的连接构造句柄。`shutdown` 变为 true 与其 sender 被丢弃同样视为关停：
+    /// `recv` 返回 `None` 并 terminate sink，所以 host 必须在连接存活期间持有 sender。
     pub fn new(
         stream: SplitStream<WebSocket>,
         sink: Arc<dyn ConnectionSink>,

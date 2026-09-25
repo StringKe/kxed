@@ -106,7 +106,7 @@ impl RunningPluginHarness {
         self.websocket.clone()
     }
 
-    /// boot 后 seal 出来的 plugin WebSocket 路由，按注册顺序返回。
+    /// start 之后 seal 出来的 plugin WebSocket 路由，按注册顺序返回。
     pub fn ws_routes(&self) -> &[WsRoute] {
         &self.ws_routes
     }

@@ -6,7 +6,7 @@ pub(crate) use server::serve;
 
 use axum::extract::State;
 use axum::response::IntoResponse;
-use axum::routing::{any, get, MethodRouter};
+use axum::routing::get;
 use axum::Router;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -27,28 +27,6 @@ pub(crate) fn health_router(state: HttpState) -> Router {
         .route("/readyz", get(readyz))
         .route("/metrics", get(metrics))
         .with_state(state)
-}
-
-async fn reserved_probe() {}
-
-fn reserved_methods() -> MethodRouter {
-    any(reserved_probe)
-        .connect(reserved_probe)
-        .delete(reserved_probe)
-        .get(reserved_probe)
-        .head(reserved_probe)
-        .options(reserved_probe)
-        .patch(reserved_probe)
-        .post(reserved_probe)
-        .put(reserved_probe)
-        .trace(reserved_probe)
-}
-
-pub(crate) fn reserved_path_guard() -> Router {
-    Router::new()
-        .route("/healthz", reserved_methods())
-        .route("/readyz", reserved_methods())
-        .route("/metrics", reserved_methods())
 }
 
 async fn readyz(State(state): State<HttpState>) -> impl IntoResponse {

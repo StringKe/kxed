@@ -312,7 +312,7 @@ stage 决定顺序，与注册代码的书写位置无关：
 
 ## 6. 注册 WebSocket handler
 
-WebSocket 路由表 `WsRoutes` 是 framework state。在 `build` 里注册最安全：host 会在 boot 的后段把路由表 seal 一次，seal 之后任何注册都被拒绝。
+WebSocket 路由表 `WsRoutes` 是 framework state，只能在 `build` 或 `start` 里注册：host 在全部 `start` 之后、第一个 `ready` 之前把路由表 seal 一次，`ready` 及之后的注册都被拒绝。
 
 ```rust
 use bytes::Bytes;
@@ -590,7 +590,7 @@ builder 面：
 | `boot()` | 只跑 lifecycle |
 | `boot_http(router, websocket)` | 额外应用 HTTP pipeline，返回可 `oneshot` 的 `Router` |
 
-harness 默认使用 `ConfigLoader::testing()`：environment 是 `test`，不读文件、不读 `.env`、不读进程环境变量，测试之间互不串味。它还预先提供 `ConfigRepository`、`ProcessTopology` 与 `WsRoutes` 三份 framework state，并在 boot 之后 seal 一次 WebSocket 路由表。
+harness 默认使用 `ConfigLoader::testing()`：environment 是 `test`，不读文件、不读 `.env`、不读进程环境变量，测试之间互不串味。它还预先提供 `ConfigRepository`、`ProcessTopology` 与 `WsRoutes` 三份 framework state，并与 facade 一样在全部 `start` 之后、第一个 `ready` 之前 seal 一次 WebSocket 路由表；seal 失败时先 shutdown 已启动的 plugin 再返回错误。
 
 `RunningPluginHarness` 必须显式 `shutdown()`。忘记会在 `Drop` 里 panic，消息是 `RunningPluginHarness must be shut down explicitly`。
 
@@ -731,17 +731,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     manager.provide(ProcessTopology::default())?;
     manager.provide_framework_state(WsRoutes::default())?;
     manager.register(MailPlugin::new())?;
-    manager.boot().await?;
+    manager.build()?;
+    manager.start().await?;
+    let ws_routes = match manager.app_state().require::<WsRoutes>().and_then(|routes| routes.seal()) {
+        Ok(routes) => routes,
+        Err(error) => {
+            manager.shutdown().await?;
+            return Err(error.into());
+        }
+    };
+    manager.ready().await?;
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Ready);
 
-    // 自己的 server 循环。
+    // 自己的 server 循环，把 ws_routes 挂到自己的 server 上。
 
     manager.shutdown().await?;
     Ok(())
 }
 ```
 
-自建 host 需要自己提供三份 framework state：读配置的 plugin 需要 `ConfigRepository`，读拓扑的 plugin 需要 `ProcessTopology`，注册 WebSocket 路由的 plugin 需要 `WsRoutes`。boot 之后调用 `WsRoutes::seal()` 取回 `Vec<WsRoute>`，每条包含 `path`、`handler` 与可选的 `get`，由 host 挂到自己的 server 上。
+自建 host 需要自己提供三份 framework state：读配置的 plugin 需要 `ConfigRepository`，读拓扑的 plugin 需要 `ProcessTopology`，注册 WebSocket 路由的 plugin 需要 `WsRoutes`。host 与 facade 一样在 `start` 与 `ready` 之间调用 `WsRoutes::seal()` 取回 `Vec<WsRoute>`，每条包含 `path`、`handler` 与可选的 `get`，由 host 挂到自己的 server 上；seal 失败时先 `shutdown` 已启动的 plugin 再返回错误。
 
 HTTP pipeline 由 host 自己的 plugin 在 `ready` 里 seal，取到的 `SealedHttpPipeline` 再由 host 应用到自己的 graph：
 

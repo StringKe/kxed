@@ -1,10 +1,9 @@
 use super::MAX_WEBSOCKET_PAYLOAD;
 use crate::protocol::connection::{log_connection_drain_timeout, new_admitted_connection};
 use crate::{
-    event_json_category, event_websocket_text, reject_status, validate_binary_frame,
-    wait_for_watch, AxumRouter, ClientFrameReceiver, ConnInner, ConnectionFrame,
-    ConnectionOwnerGuard, ConnectionProtocol, ConnectionWire, Reject, RequestContext, Runtime, Ws,
-    WsHandler, WsRoute,
+    event_json_category, event_websocket_text, validate_binary_frame, wait_for_watch, AppErr,
+    AxumRouter, ClientFrameReceiver, ConnInner, ConnectionFrame, ConnectionOwnerGuard,
+    ConnectionProtocol, ConnectionWire, Reject, RequestContext, Runtime, Ws, WsHandler, WsRoute,
 };
 use axum::extract::ws::{Message, WebSocket};
 use axum::extract::WebSocketUpgrade;
@@ -191,7 +190,7 @@ async fn ws_writer(
 fn log_ws_writer_reject(reject: Reject) {
     tracing::error!(
         category = "validation",
-        status = reject_status(reject),
+        status = AppErr::from(reject).status().as_u16(),
         handler = "writer",
         protocol = "websocket",
         lifecycle = "encode",

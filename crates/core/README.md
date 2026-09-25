@@ -9,7 +9,7 @@ kxed-core = "0.1"
 
 第三方 plugin 直接实现 `kxed_core::plugin::Plugin`，通过 `PluginDependencies` 声明 concrete 或 typed capability 依赖，并在 build、start、ready、drain、shutdown context 中使用受生命周期约束的 state、task 与 HTTP transform。
 
-WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。`Ws` 的写入面是 object-safe 的 `ConnectionSink`，由 host runtime 提供实现；`/healthz`、`/readyz`、`/metrics` 被保留，路由表在 boot 后 seal 一次。
+WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。`Ws` 的写入面是 object-safe 的 `ConnectionSink`，由 host runtime 提供实现；`/healthz`、`/readyz`、`/metrics` 被保留，路由表在全部 `start` 之后、第一个 `ready` 之前 seal 一次。
 
 `PluginStart::spawn`、`PluginReady::spawn` 和 `PluginTasks::spawn` 只接收协作式 async future。future 的每次 poll 必须有界，deadline 后 manager 会 abort 并 join，随后才释放 dependency。
 

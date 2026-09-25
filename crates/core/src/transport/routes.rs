@@ -19,8 +19,8 @@ pub struct WsRoute {
     pub get: Option<WsGetFn>,
 }
 
-/// plugin 注册 WebSocket 路由的入口。以 framework state 提供，boot 结束后 seal 一次，
-/// 之后再注册一律拒绝，避免路由表在运行期被改写。
+/// plugin 注册 WebSocket 路由的入口。以 framework state 提供，host 在全部 `start` 之后、第一个 `ready` 之前 seal 一次，
+/// 之后再注册一律拒绝，避免路由表在运行期被改写；路由因此只能在 `build` 或 `start` 注册。
 #[derive(Clone, Default)]
 pub struct WsRoutes {
     inner: Arc<Mutex<WsRouteState>>,
@@ -88,7 +88,7 @@ impl WsRoutes {
         Ok(())
     }
 
-    #[doc(hidden)]
+    /// host 在全部 `start` 之后、第一个 `ready` 之前调用一次，取走已注册的路由；再次调用返回错误。
     pub fn seal(&self) -> PluginResult<Vec<WsRoute>> {
         let mut state = self.inner.lock();
         if state.sealed {

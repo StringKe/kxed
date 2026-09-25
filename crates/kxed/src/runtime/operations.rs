@@ -2,7 +2,6 @@
 use super::admission::ConnectionProtocol;
 use super::admission::{ConnectionAdmission, CONNECTION_CAPACITY};
 use super::types::{Runtime, TrackedChildTask};
-use crate::Reject;
 use futures_util::FutureExt;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -196,13 +195,5 @@ impl Runtime {
             return false;
         };
         self.track_connection_task(future, protocol, handler, admission)
-    }
-}
-
-pub(crate) fn reject_status(reject: Reject) -> u16 {
-    match reject {
-        Reject::Busy | Reject::Closed | Reject::PeerDead => 503,
-        Reject::NoRoute => 404,
-        Reject::TooLarge => 413,
     }
 }

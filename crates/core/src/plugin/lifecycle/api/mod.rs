@@ -103,7 +103,7 @@ impl PluginManager {
         Ok(())
     }
 
-    #[doc(hidden)]
+    /// 自建 host 在 build 前注入 plugin 按合同读取的 framework state：`ConfigRepository`、`ProcessTopology` 与 `WsRoutes`。
     pub fn provide_framework_state<T>(&mut self, value: T) -> PluginResult
     where
         T: Send + Sync + 'static,

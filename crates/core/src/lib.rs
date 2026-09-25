@@ -29,7 +29,7 @@ pub use request::{
     MAX_IDENTITY_METADATA_KEY_BYTES, MAX_IDENTITY_METADATA_VALUE_BYTES,
 };
 pub use transport::{
-    is_reserved_http_path, ConnectionSink, Ws, WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes,
-    RESERVED_HTTP_PATHS,
+    catch_route_conflict, claims_reserved_http_path, is_reserved_http_path, ConnectionSink, Ws,
+    WsFrame, WsGetFn, WsHandlerFn, WsRoute, WsRoutes, RESERVED_HTTP_PATHS,
 };
 pub use wire::{Reject, Uid};

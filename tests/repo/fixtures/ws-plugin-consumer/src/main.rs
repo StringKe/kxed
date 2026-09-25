@@ -29,6 +29,7 @@ async fn main() -> Result<(), BoxError> {
     verify_route_table(&running)?;
     verify_http(&running).await?;
     verify_websocket(&running).await?;
+    verify_dropped_shutdown_sender(&running).await?;
 
     running.shutdown().await?;
     assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);
@@ -98,6 +99,15 @@ async fn verify_websocket(running: &RunningPluginHarness) -> Result<(), BoxError
             "close",
         ]
     );
+    Ok(())
+}
+
+async fn verify_dropped_shutdown_sender(running: &RunningPluginHarness) -> Result<(), BoxError> {
+    let route = &running.ws_routes()[0];
+    let closed = serve::dropped_shutdown_sender(route.handler.clone(), running.app_state()).await?;
+    assert_eq!(closed.outcome, "ok");
+    assert!(closed.close_frame);
+    assert_eq!(closed.events, ["bind:fixture-user", "join:lobby", "terminate", "leave:lobby", "unbind", "close"]);
     Ok(())
 }
 

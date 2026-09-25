@@ -156,7 +156,7 @@ crates/core/src/
 - request pipeline 在启动时组装并 seal，运行热路径不扫描 Plugin registry；
 - testing harness 运行真实 lifecycle clock、health、state 和 task ownership，不模拟另一套 manager；
 - handler 用 `AppCtx` 取 typed state、config 与 identity，用 `AppErr` 返回 HTTP 状态，两者都不需要 facade；
-- WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`，路由表在 boot 后 seal 一次，`/healthz`、`/readyz`、`/metrics` 与重复路径被拒；
+- WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`，路由表在全部 `start` 之后、第一个 `ready` 之前 seal 一次，`/healthz`、`/readyz`、`/metrics` 与重复路径被拒；
 - `Ws` 的写入面是 object-safe 的 `ConnectionSink`，实现由 host runtime 提供，core 因此不认识任何具体连接类型；
 - core 不拥有 listener、连接实现、成员身份、Task queue、Event fan-out 或 Presence route。
 

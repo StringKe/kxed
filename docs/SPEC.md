@@ -105,7 +105,7 @@ Fabric 是 PluginManager 下方的 framework substrate，不是 plugin。`App::s
 
 应用扩展实现 `kxed::plugin::Plugin` 并调用 `App::plugin(value)`，或通过 `App::plugins(registry)` 追加 `PluginRegistry` collection。Plugin concrete type 是 identity，一个 App 内重复 concrete type 会在启动前失败；多个同实现实例必须使用不同 newtype。Plugin 不由 inventory 自动发现，不加载动态库，不生成源码，也不引入另一种 binary 或进程写法。
 
-不使用默认 facade assembly 时，应用可以直接依赖 `kxed-core`。`PluginRegistry::extend` 组合多个 collection；`PluginManager::provide` 在 build 前以同一 `Arc` 注入 host state；`register_all`、`boot`、`app_state` 和 `shutdown` 管理完整 graph。自定义 HTTP host 使用公开的 `PublicHttpGraphs::new/into_parts`、`PluginReady::seal_http_pipeline` 和 `SealedHttpPipeline::apply` 一次构建 HTTP/WebSocket Router。WebSocket handler 从 framework state 的 `WsRoutes` 注册，签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`；host 在 boot 后 `seal` 一次路由表，并为每条连接提供 `ConnectionSink` 实现。这些是正式 public SPI，不是隐藏测试入口，也不要求依赖 `kxed`。
+不使用默认 facade assembly 时，应用可以直接依赖 `kxed-core`。`PluginRegistry::extend` 组合多个 collection；`PluginManager::provide` 在 build 前以同一 `Arc` 注入 host state；`register_all`、`build`、`start`、`ready`、`boot`、`app_state` 和 `shutdown` 管理完整 graph。自定义 HTTP host 使用公开的 `PublicHttpGraphs::new/into_parts`、`PluginReady::seal_http_pipeline` 和 `SealedHttpPipeline::apply` 一次构建 HTTP/WebSocket Router。WebSocket handler 从 framework state 的 `WsRoutes` 注册，签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`；plugin 只能在 `build` 或 `start` 注册，host 在全部 `start` 之后、第一个 `ready` 之前 `seal` 一次路由表，并为每条连接提供 `ConnectionSink` 实现。这些是正式 public SPI，不是隐藏测试入口，也不要求依赖 `kxed`。
 
 Plugin hook 固定为：
 
@@ -172,7 +172,7 @@ Security 的默认 `trusted_proxy.policy=disabled` 不信任来源 header，并�
 
 框架的安全边界不提供 CSRF token lifecycle 或 OIDC redirect/callback/PKCE/state/JWKS discovery，文档和 API 也不宣称这些能力。需要这些协议时由独立 Plugin 在固定 request pipeline 中完整实现。
 
-`testing` feature 从 facade 公开 `kxed::testing::PluginHarness`。测试可以注入 typed config、initial typed state、plugin registry 与 shutdown timeout，启动真实 `build/start/ready`，读取 state、health 和 status，通过 harness 取得完成 pipeline 的 HTTP/WebSocket Router，再走完整 drain/shutdown。测试必须验证公开行为、生命周期和错误结果，不以读取源代码文本或注释作为产品正确性证据。
+`testing` feature 从 facade 公开 `kxed::testing::PluginHarness`。测试可以注入 typed config、initial typed state、plugin registry 与 shutdown timeout，启动真实 `build/start/ready`，并与 facade 一样在 `start` 与 `ready` 之间 seal WebSocket 路由表，读取 state、health 和 status，通过 harness 取得完成 pipeline 的 HTTP/WebSocket Router，再走完整 drain/shutdown。测试必须验证公开行为、生命周期和错误结果，不以读取源代码文本或注释作为产品正确性证据。
 
 框架保留以下 HTTP 路径：
 

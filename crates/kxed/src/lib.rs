@@ -42,9 +42,7 @@ use kxed_fabric::{
 use kxed_presence::CONNECTION_OUTBOUND_CAPACITY;
 use kxed_presence::{ClientFrame, PresenceRuntime};
 use protocol::http::serve as http_serve;
-use protocol::http::{
-    bind as http_bind, health_router, reserved_path_guard, HttpState, MetricsRenderer,
-};
+use protocol::http::{bind as http_bind, health_router, HttpState, MetricsRenderer};
 #[cfg(test)]
 use serde::Serialize;
 #[cfg(test)]
@@ -162,11 +160,11 @@ pub use protocol::{
 };
 pub use residents::{resident, ResidentCtxExt};
 pub(crate) use runtime::{
-    active_runtime_weak, compose_runtime, install_active_runtime, reject_status,
-    validate_task_concurrency, validate_udp_idle_timeout, ConnectionAdmission, ConnectionProtocol,
-    FabricKernel, FabricState, HttpRequestAdmission, ReceiverRejectMetrics, Runtime,
-    RuntimeComponents, RuntimeOwner, RuntimeSettings, RuntimeTask, TcpFn, UdpFn, WsHandler,
-    WsRoute, APP_SLOT, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
+    active_runtime_weak, compose_runtime, install_active_runtime, validate_task_concurrency,
+    validate_udp_idle_timeout, ConnectionAdmission, ConnectionProtocol, FabricKernel, FabricState,
+    HttpRequestAdmission, ReceiverRejectMetrics, Runtime, RuntimeComponents, RuntimeOwner,
+    RuntimeSettings, RuntimeTask, TcpFn, UdpFn, WsHandler, WsRoute, APP_SLOT, UDP_BINDING_SHARDS,
+    UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
 };
 #[cfg(test)]
 pub(crate) use runtime::{
