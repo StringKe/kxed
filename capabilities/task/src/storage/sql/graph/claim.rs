@@ -1,5 +1,5 @@
 use super::super::claim::ClaimCandidate;
-use super::links::{summarize, GraphKey};
+use super::links::GraphKey;
 use super::{record, SqlTaskStore, StoredGraph, TaskStoreError, GRAPHS};
 use crate::TaskId;
 use sea_orm::sea_query::Query;
@@ -77,8 +77,7 @@ impl SqlTaskStore {
             .query_all(&query)
             .await
             .map_err(|_| TaskStoreError::Unavailable)?;
-        let links = self.links_by_root(transaction, &roots).await?;
-        let mut summaries = summarize(&links, &self.child_tasks(transaction, &links).await?);
+        let mut summaries = self.child_summaries(transaction, &roots).await?;
         let mut graphs = HashMap::with_capacity(rows.len());
         for row in rows {
             let key = graph_key(&row)?;

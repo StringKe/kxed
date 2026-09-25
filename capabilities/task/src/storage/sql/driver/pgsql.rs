@@ -27,6 +27,11 @@ impl Driver for Postgres {
         Some("SET LOCAL statement_timeout = '5s'; SET LOCAL idle_in_transaction_session_timeout = '5s'")
     }
 
+    /// 新 namespace 的过期统计会让连接选中只带 namespace 条件的唯一索引，每个 child 扫描整个 namespace。
+    fn aggregates_child_stats(&self) -> bool {
+        false
+    }
+
     fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {
         let mut query = query.clone();
         query.limit(limit);

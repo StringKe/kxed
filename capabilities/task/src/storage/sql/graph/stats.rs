@@ -1,4 +1,3 @@
-use super::links::summarize;
 use super::{SqlTaskStore, TaskStoreError};
 use crate::TaskId;
 use sea_orm::ConnectionTrait;
@@ -16,9 +15,11 @@ impl SqlTaskStore {
         emitted: u32,
     ) -> Result<ChildStats, TaskStoreError> {
         let root = (id, incarnation);
-        let links = self.links_by_root(connection, &[root]).await?;
-        let tasks = self.child_tasks(connection, &links).await?;
-        let summary = summarize(&links, &tasks).remove(&root).unwrap_or_default();
+        let summary = self
+            .child_summaries(connection, &[root])
+            .await?
+            .remove(&root)
+            .unwrap_or_default();
         summary.verify(emitted)?;
         Ok(ChildStats {
             terminal: summary.terminal,

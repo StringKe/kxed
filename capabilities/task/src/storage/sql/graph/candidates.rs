@@ -1,5 +1,5 @@
 use super::claim::{graph_key, ChildPlacement};
-use super::links::{summarize, GraphKey, TaskKey};
+use super::links::{GraphKey, TaskKey};
 use super::{SqlTaskStore, TaskStoreError, GRAPHS};
 use crate::storage::sql::claim::WindowKey;
 use sea_orm::sea_query::Query;
@@ -35,8 +35,7 @@ impl SqlTaskStore {
             .into_iter()
             .filter(|root| limits.contains_key(root))
             .collect::<Vec<_>>();
-        let members = self.links_by_root(transaction, &limited).await?;
-        let summaries = summarize(&members, &self.child_tasks(transaction, &members).await?);
+        let summaries = self.child_summaries(transaction, &limited).await?;
         let links = links
             .into_iter()
             .map(|link| (link.task.clone(), link))

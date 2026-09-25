@@ -81,10 +81,15 @@ SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解
 
 - 同批图子任务按父图分组，PostgreSQL/MySQL 用 `FOR UPDATE SKIP LOCKED` 一次锁住这些 root。root 被其他事务持有时，本事务跳过整张图。仍在推进的图被跳过且未领满时，本次调用以 2ms 起的指数退避最多重领 3 次，之后等下一次轮询或提示。重领出错时仍返回已提交的租约。
 - SQLite 在领取事务持有的写锁下读取 root。
-- 取得 root 后，在新语句中读取全部已锁图的记录、child 链接与 child 状态。读已提交隔离下，这些语句能看到上一个 root 持有者已提交的租约。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
+- 取得 root 后，在新语句中读取全部已锁图的记录与 child 统计。读已提交隔离下，这些语句能看到上一个 root 持有者已提交的租约。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
 - 每张图按到期时间、TaskId 顺序逐个扣减 `max_in_flight`，并检查相对最早未完成 ordinal 的 `reorder_window`。
 
-图归属、图配额、child 状态和图子任务分页都由只带常量键的单表语句读取，在进程内按 child 链接配对，不使用从 child 到任务记录的关联子查询或连接。所有索引都以 namespace 开头。新 namespace 或近空表的 ANALYZE 会让 PostgreSQL 把 namespace 条件估计为 1 行，这时关联子查询可能为每个 child 选择只带 namespace 条件的索引，逐行扫描整个 namespace。单表语句在同样的统计下至多扫描一次 namespace，不随候选或 child 数放大。
+图归属、图配额和图子任务分页都由只带常量键的单表语句读取，不使用从 child 到任务记录的关联子查询。所有索引都以 namespace 开头。新 namespace 或近空表的 ANALYZE 会让 PostgreSQL 把 namespace 条件估计为 1 行，这时关联子查询或连接可能为每个 child 选择只带 namespace 条件的唯一索引，逐行扫描整个 namespace。单表语句在同样的统计下至多扫描一次 namespace，不随候选或 child 数放大。
+
+child 统计包括每张图的 child 数、最大 ordinal、损坏计数、在途数与最早未完成 ordinal，按数据库分两种读法：
+
+- PostgreSQL 用两条单表语句读取 child 链接与任务状态，在进程内配对。
+- MySQL 与 SQLite 用一条语句完成：child 表按 `(namespace, id)` 主键左连接任务记录，再按 root 分组聚合。这两种数据库对全主键等值连接总是走主键，不受 namespace 统计影响；每次领取只返回每张图一行，root 锁持有期间不需要把整图 child 读回进程。
 
 PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环。图快照和变更仍通过阻塞的 root 锁遵循 root -> child 锁序，锁等待后重新核对租约与 fence。
 
@@ -122,7 +127,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 选择 `storage-sqlite`、`storage-postgres` 或 `storage-mysql` feature。它们均包含 `storage-sql`，后者提供 SQL adapter；应用也可以使用已有的 SeaORM 驱动 feature，不依赖 `kxed-plugin-seaorm`。
 
-SQL adapter 由一套共享算法和每种数据库的 `Driver` 组成。接纳、领取窗口与分页、图配额、Cron、结算和保留回收只有一份实现。`Driver` 只提供以下差异：数据库时钟表达式、DDL 类型与索引声明方式、行锁语义、领取窗口分段写法、领取候选的取回方式、领取隔离级别、事务超时设置、LIMIT 写法、冲突插入的行数语义、目录查询和迁移互斥。SQLite 的 `Driver` 还持有 group commit 与进程内写闸。三种实现位于 `src/storage/sql/driver/` 下的 `sqlite/`、`pgsql.rs` 和 `mysql.rs`。
+SQL adapter 由一套共享算法和每种数据库的 `Driver` 组成。接纳、领取窗口与分页、图配额、Cron、结算和保留回收只有一份实现。`Driver` 只提供以下差异：数据库时钟表达式、DDL 类型与索引声明方式、行锁语义、领取窗口分段写法、领取候选的取回方式、child 统计的读法、领取隔离级别、事务超时设置、LIMIT 写法、冲突插入的行数语义、目录查询和迁移互斥。SQLite 的 `Driver` 还持有 group commit 与进程内写闸。三种实现位于 `src/storage/sql/driver/` 下的 `sqlite/`、`pgsql.rs` 和 `mysql.rs`。
 
 SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都会让缓存语句重新 prepare。PostgreSQL 与 MySQL 绑定 LIMIT 参数。
 

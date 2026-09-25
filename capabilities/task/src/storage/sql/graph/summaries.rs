@@ -1,0 +1,181 @@
+use super::claim::graph_key;
+use super::links::{ChildLink, GraphKey, TaskKey};
+use super::{SqlTaskStore, TaskStoreError, CHILDREN};
+use crate::storage::sql::{FORMAT, TABLE};
+use sea_orm::sea_query::{Expr, Query};
+use sea_orm::{ConnectionTrait, QueryResult};
+use std::cmp;
+use std::collections::HashMap;
+
+pub(super) struct ChildTask {
+    pub state: i64,
+    pub format: i64,
+    pub leased: bool,
+}
+
+#[derive(Default)]
+pub(super) struct ChildSummary {
+    pub total: u64,
+    pub terminal: u32,
+    pub active: u32,
+    pub first_pending: Option<u32>,
+    last_ordinal: Option<i64>,
+    invalid: bool,
+}
+
+impl ChildSummary {
+    /// 已锁 root 的统计必须与图记录的 emitted 完全一致，任何缺失或越界的 child 都是损坏。
+    pub fn verify(&self, emitted: u32) -> Result<(), TaskStoreError> {
+        if self.invalid
+            || self.total != u64::from(emitted)
+            || self
+                .last_ordinal
+                .is_some_and(|ordinal| ordinal >= i64::from(emitted))
+        {
+            return Err(TaskStoreError::CorruptRecord);
+        }
+        Ok(())
+    }
+}
+
+impl SqlTaskStore {
+    /// 按 root 汇总 child 数量、在途数与第一个未结束的 ordinal。
+    pub(super) async fn child_summaries<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        roots: &[GraphKey],
+    ) -> Result<HashMap<GraphKey, ChildSummary>, TaskStoreError> {
+        if roots.is_empty() {
+            return Ok(HashMap::new());
+        }
+        if !self.driver.aggregates_child_stats() {
+            let links = self.links_by_root(connection, roots).await?;
+            let tasks = self.child_tasks(connection, &links).await?;
+            return Ok(summarize(&links, &tasks));
+        }
+        let dialect = self.driver.dialect();
+        let child = |column: &str| format!("{CHILDREN}.{column}");
+        let task = |column: &str| format!("{TABLE}.{column}");
+        let valid = format!("{} = {FORMAT}", task("format_version"));
+        let pending = format!("{valid} AND {} BETWEEN 0 AND 5", task("state"));
+        let ordinal = child("ordinal");
+        let ordinal_range = format!("{ordinal} BETWEEN 0 AND {}", u32::MAX);
+        let invalid = format!(
+            "{} IS NULL OR NOT ({valid}) OR {} <> {FORMAT} OR NOT ({ordinal_range}) OR {} NOT BETWEEN 0 AND 10",
+            task("id"),
+            child("format_version"),
+            task("state"),
+        );
+        let integer =
+            |expression: String| Expr::cust(format!("CAST({expression} AS {})", dialect.integer));
+        let query = Query::select()
+            .column((CHILDREN, "root_id"))
+            .column((CHILDREN, "root_incarnation"))
+            .expr_as(integer("COUNT(*)".to_owned()), "total")
+            .expr_as(integer(format!("MAX({ordinal})")), "last_ordinal")
+            .expr_as(
+                integer(format!("SUM(CASE WHEN {invalid} THEN 1 ELSE 0 END)")),
+                "invalid",
+            )
+            .expr_as(
+                integer(format!(
+                    "SUM(CASE WHEN {valid} AND {} BETWEEN 6 AND 10 THEN 1 ELSE 0 END)",
+                    task("state")
+                )),
+                "terminal",
+            )
+            .expr_as(
+                integer(format!(
+                    "SUM(CASE WHEN {pending} AND {} > {} THEN 1 ELSE 0 END)",
+                    task("lease_until"),
+                    dialect.clock
+                )),
+                "active",
+            )
+            .expr_as(
+                integer(format!(
+                    "MIN(CASE WHEN {pending} AND {ordinal_range} THEN {ordinal} END)"
+                )),
+                "first_pending",
+            )
+            .from(CHILDREN)
+            .left_join(
+                TABLE,
+                Expr::cust(format!(
+                    "{} = {} AND {} = {} AND {} = {}",
+                    task("namespace"),
+                    child("namespace"),
+                    task("id"),
+                    child("task_id"),
+                    task("incarnation"),
+                    child("task_incarnation"),
+                )),
+            )
+            .cond_where(self.graph_keys(CHILDREN, roots))
+            .group_by_col((CHILDREN, "root_id"))
+            .group_by_col((CHILDREN, "root_incarnation"))
+            .to_owned();
+        connection
+            .query_all(&query)
+            .await
+            .map_err(|_| TaskStoreError::Unavailable)?
+            .iter()
+            .map(|row| Ok((graph_key(row)?, aggregated(row)?)))
+            .collect()
+    }
+}
+
+fn aggregated(row: &QueryResult) -> Result<ChildSummary, TaskStoreError> {
+    let corrupt = |_| TaskStoreError::CorruptRecord;
+    let count = |name| -> Result<u32, TaskStoreError> {
+        u32::try_from(row.try_get::<i64>("", name).map_err(corrupt)?)
+            .map_err(|_| TaskStoreError::CorruptRecord)
+    };
+    let first_pending = row
+        .try_get::<Option<i64>>("", "first_pending")
+        .map_err(corrupt)?
+        .map(u32::try_from)
+        .transpose()
+        .map_err(|_| TaskStoreError::CorruptRecord)?;
+    Ok(ChildSummary {
+        total: u64::from(count("total")?),
+        terminal: count("terminal")?,
+        active: count("active")?,
+        first_pending,
+        last_ordinal: row.try_get("", "last_ordinal").map_err(corrupt)?,
+        invalid: count("invalid")? > 0,
+    })
+}
+
+/// child 链接与任务状态分两条单表语句读取后在进程内配对。关联子查询依赖 namespace 统计，
+/// 新 namespace 或近空时的 ANALYZE 会让 PostgreSQL 为每个 child 走只带 namespace 条件的索引，逐行扫描整个 namespace。
+fn summarize(
+    links: &[ChildLink],
+    tasks: &HashMap<TaskKey, ChildTask>,
+) -> HashMap<GraphKey, ChildSummary> {
+    let mut summaries = HashMap::<GraphKey, ChildSummary>::new();
+    for link in links {
+        let summary = summaries.entry(link.root).or_default();
+        summary.total += 1;
+        summary.last_ordinal = cmp::max(summary.last_ordinal, Some(link.ordinal));
+        let task = tasks.get(&link.task).filter(|task| task.format == FORMAT);
+        let (Some(task), Ok(ordinal)) = (task, u32::try_from(link.ordinal)) else {
+            summary.invalid = true;
+            continue;
+        };
+        summary.invalid |= link.format != FORMAT;
+        match task.state {
+            0..=5 => {
+                summary.first_pending = Some(
+                    summary
+                        .first_pending
+                        .map_or(ordinal, |first| cmp::min(first, ordinal)),
+                );
+                summary.active += u32::from(task.leased);
+            }
+            6..=10 => summary.terminal += 1,
+            _ => summary.invalid = true,
+        }
+    }
+    summaries
+}

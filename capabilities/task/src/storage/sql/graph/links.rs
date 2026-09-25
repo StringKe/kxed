@@ -1,9 +1,9 @@
 use super::claim::ChildPlacement;
+use super::summaries::ChildTask;
 use super::{SqlTaskStore, TaskStoreError, CHILDREN};
 use crate::TaskId;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, QueryResult};
-use std::cmp;
 use std::collections::HashMap;
 
 /// 单条语句携带的任务键上限，使绑定参数保持在三种数据库的限制内。
@@ -16,24 +16,8 @@ pub(in crate::storage::sql) type TaskKey = (String, String);
 pub(super) struct ChildLink {
     pub root: GraphKey,
     pub task: TaskKey,
-    ordinal: i64,
-    format: i64,
-}
-
-pub(super) struct ChildTask {
-    state: i64,
-    format: i64,
-    leased: bool,
-}
-
-#[derive(Default)]
-pub(super) struct ChildSummary {
-    pub total: u64,
-    pub terminal: u32,
-    pub active: u32,
-    pub first_pending: Option<u32>,
-    last_ordinal: Option<i64>,
-    invalid: bool,
+    pub ordinal: i64,
+    pub format: i64,
 }
 
 impl ChildLink {
@@ -47,56 +31,6 @@ impl ChildLink {
             ordinal: u32::try_from(self.ordinal).map_err(|_| TaskStoreError::CorruptRecord)?,
         })
     }
-}
-
-impl ChildSummary {
-    /// 已锁 root 的统计必须与图记录的 emitted 完全一致，任何缺失或越界的 child 都是损坏。
-    pub fn verify(&self, emitted: u32) -> Result<(), TaskStoreError> {
-        if self.invalid
-            || self.total != u64::from(emitted)
-            || self
-                .last_ordinal
-                .is_some_and(|ordinal| ordinal >= i64::from(emitted))
-        {
-            return Err(TaskStoreError::CorruptRecord);
-        }
-        Ok(())
-    }
-}
-
-/// child 链接与任务状态分两条单表语句读取后在进程内配对。关联子查询依赖 namespace 统计，
-/// 新 namespace 或近空时的 ANALYZE 会让 PostgreSQL 为每个 child 走只带 namespace 条件的索引，逐行扫描整个 namespace。
-pub(super) fn summarize(
-    links: &[ChildLink],
-    tasks: &HashMap<TaskKey, ChildTask>,
-) -> HashMap<GraphKey, ChildSummary> {
-    let mut summaries = HashMap::<GraphKey, ChildSummary>::new();
-    for link in links {
-        let summary = summaries.entry(link.root).or_default();
-        summary.total += 1;
-        summary.last_ordinal = cmp::max(summary.last_ordinal, Some(link.ordinal));
-        let task = tasks
-            .get(&link.task)
-            .filter(|task| task.format == super::super::FORMAT);
-        let (Some(task), Ok(ordinal)) = (task, u32::try_from(link.ordinal)) else {
-            summary.invalid = true;
-            continue;
-        };
-        summary.invalid |= link.format != super::super::FORMAT;
-        match task.state {
-            0..=5 => {
-                summary.first_pending = Some(
-                    summary
-                        .first_pending
-                        .map_or(ordinal, |first| cmp::min(first, ordinal)),
-                );
-                summary.active += u32::from(task.leased);
-            }
-            6..=10 => summary.terminal += 1,
-            _ => summary.invalid = true,
-        }
-    }
-    summaries
 }
 
 impl SqlTaskStore {

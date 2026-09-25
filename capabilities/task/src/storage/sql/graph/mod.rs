@@ -19,6 +19,7 @@ mod retention;
 pub(super) mod schema;
 mod settlement;
 mod stats;
+mod summaries;
 mod transaction;
 
 const GRAPHS: &str = "kxed_task_graphs";

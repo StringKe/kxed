@@ -46,6 +46,11 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
         true
     }
 
+    /// child 统计是否用一条按主键连接的聚合语句完成，省去把整图 child 读回进程并延长 root 锁。
+    fn aggregates_child_stats(&self) -> bool {
+        true
+    }
+
     /// `query` 不能再带 LIMIT 或锁子句。
     fn limited(&self, query: &SelectStatement, limit: u64) -> Statement;
 
