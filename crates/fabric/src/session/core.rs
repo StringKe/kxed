@@ -248,6 +248,11 @@ impl Session {
         self.outbound_credit.fetch_add(count, Ordering::Release);
     }
 
+    #[cfg(test)]
+    pub(crate) fn take_test_credit(&self) -> bool {
+        self.try_take_credit(0)
+    }
+
     pub(super) fn release_credit(&self, count: u32) {
         self.credit_return.release(count);
     }

@@ -117,6 +117,28 @@ async fn pause_inbound_consumer(
     receiver.pause_all_peers(true);
     release.send(()).expect("release barrier Tell");
     handler.wait_flag(&handler.barrier_done).await;
+    wait_credit_settled(sender, peer).await;
+}
+
+// 额外授予的信用要在对端归还后收回：否则窗口结算到 INITIAL_CREDIT + 1，
+// 发送端按协议违规关闭 session。
+async fn reclaim_test_credit(sender: &FabricHandle, peer: NodeId) {
+    loop {
+        let taken = sender
+            .inner
+            .sessions
+            .lock()
+            .get(&peer)
+            .expect("sender session")
+            .take_test_credit();
+        if taken {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+}
+
+async fn wait_credit_settled(sender: &FabricHandle, peer: NodeId) {
     while sender.outbound_credit(peer) != crate::types::INITIAL_CREDIT {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
@@ -172,6 +194,7 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
             )
             .await;
         wait_for_drop(&receiver, 1).await;
+        reclaim_test_credit(&sender, peer).await;
     })
     .await
     .expect("inbound Tell overflow");
@@ -190,6 +213,10 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
         *handler.processed.lock(),
         (1..=crate::types::APP_INBOUND as u64).collect::<Vec<_>>()
     );
+    tokio::time::timeout(Duration::from_secs(30), wait_credit_settled(&sender, peer))
+        .await
+        .expect("credit window settles");
+    assert_eq!(sender.session_count(), 1);
     assert_eq!(receiver.session_count(), 1);
 
     sender.shutdown().await;
@@ -237,6 +264,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
             .wait_for(&handler.admitted_tells, crate::types::APP_INBOUND as u64)
             .await;
         wait_for_drop(&receiver, 1).await;
+        reclaim_test_credit(&sender, peer).await;
     })
     .await
     .expect("inbound Ask overflow");
@@ -262,6 +290,10 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
         *handler.processed.lock(),
         (0..crate::types::APP_INBOUND as u64).collect::<Vec<_>>()
     );
+    tokio::time::timeout(Duration::from_secs(30), wait_credit_settled(&sender, peer))
+        .await
+        .expect("credit window settles");
+    assert_eq!(sender.session_count(), 1);
     assert_eq!(receiver.session_count(), 1);
 
     sender.shutdown().await;
