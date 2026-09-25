@@ -65,6 +65,11 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
         true
     }
 
+    /// `candidates` 是否用一条语句对整个窗口加锁；只有这样放大后续窗口才能一次越过被其他领取者锁住的队头。
+    fn locks_whole_window(&self) -> bool {
+        true
+    }
+
     /// child 统计是否用一条按主键连接的聚合语句完成，省去把整图 child 读回进程并延长 root 锁。
     fn aggregates_child_stats(&self) -> bool {
         true

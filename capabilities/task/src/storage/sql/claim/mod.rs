@@ -1,10 +1,11 @@
 use super::graph::blocked::BlockedChildren;
 use super::graph::candidates::Placements;
+use super::graph::links::{GraphKey, TaskKey};
 use super::{SqlTaskStore, StoredTask, TaskClaim, TaskStoreError};
 use crate::storage::lease_millis;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait};
 use sea_orm::DatabaseTransaction;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
 mod candidate;
@@ -18,6 +19,10 @@ pub(in crate::storage::sql) use window::{window_keys, WindowKey, WINDOW};
 /// 否则触发领取的提示已被这次空领取消费，图要等到下一次存储轮询。
 const CONTENDED_RETRIES: u32 = 3;
 const CONTENDED_BACKOFF: Duration = Duration::from_millis(2);
+
+/// 每页的窗口读取成本基本固定，与行数关系不大；队头被并发领取者锁住时逐页翻倍，
+/// 穿过这些行的页数随行数对数增长，而不是按首页大小线性增长。
+const GROWN_WINDOW: usize = 64;
 
 pub(in crate::storage::sql) struct PreparedClaim {
     declarations: Cond,
@@ -86,7 +91,7 @@ impl SqlTaskStore {
         transaction: &DatabaseTransaction,
         claim: &PreparedClaim,
     ) -> Result<(Vec<StoredTask>, bool), TaskStoreError> {
-        let size = claim.limit * WINDOW;
+        let mut size = claim.limit * WINDOW;
         let eligible = self.claimable().add(claim.declarations.clone());
         let mut leased = Vec::new();
         let mut contended = false;
@@ -106,28 +111,44 @@ impl SqlTaskStore {
             let Some(last) = window.last().cloned() else {
                 break;
             };
-            let (keys, placements) = self
+            let (mut keys, placements) = self
                 .admissible_window(transaction, &window, &mut blocked)
                 .await?;
-            if !keys.is_empty() {
+            // 锁住的候选被图拒绝时同页其余键仍要尝试，否则短窗口会在排在后面的就绪任务之前结束领取。
+            while !keys.is_empty() && leased.len() < claim.limit {
                 let remaining = claim.limit - leased.len();
                 let candidates = self
                     .driver
                     .candidates(self, transaction, eligible.clone(), &keys, remaining)
                     .await?;
-                let (admitted, skipped) = self
-                    .admit_candidates(transaction, candidates, placements)
+                let picked = candidates.iter().map(task_key).collect::<HashSet<_>>();
+                let (admitted, skipped, busy) = self
+                    .admit_candidates(transaction, candidates, &placements, &mut blocked)
                     .await?;
-                contended |= skipped;
+                contended |= busy;
+                let rejected = admitted.len() < picked.len();
                 leased.extend(
                     self.lease_candidates(transaction, admitted, claim.owner, claim.duration)
                         .await?,
                 );
+                if !rejected {
+                    break;
+                }
+                keys.retain(|key| {
+                    let task = (key.id.clone(), key.incarnation.clone());
+                    !picked.contains(&task)
+                        && placements.get(&task).is_none_or(|placement| {
+                            !skipped.contains(&(placement.root, placement.incarnation))
+                        })
+                });
             }
             if window.len() < size || leased.len() >= claim.limit {
                 break;
             }
             after = Some(last);
+            if self.driver.locks_whole_window() {
+                size = size.max((size * 2).min(GROWN_WINDOW));
+            }
         }
         Ok((leased, contended))
     }
@@ -182,16 +203,13 @@ impl SqlTaskStore {
         &self,
         transaction: &DatabaseTransaction,
         candidates: Vec<ClaimCandidate>,
-        mut placements: Placements,
-    ) -> Result<(Vec<ClaimCandidate>, bool), TaskStoreError> {
+        placements: &Placements,
+        blocked: &mut BlockedChildren,
+    ) -> Result<(Vec<ClaimCandidate>, Vec<GraphKey>, bool), TaskStoreError> {
         let mut admitted = Vec::with_capacity(candidates.len());
         let mut graphs = BTreeMap::new();
         for candidate in candidates {
-            let task = (
-                candidate.record.admission.id.to_string(),
-                const_hex::encode(candidate.incarnation),
-            );
-            match placements.remove(&task) {
+            match placements.get(&task_key(&candidate)) {
                 Some(placement) => graphs
                     .entry((placement.root, placement.incarnation))
                     .or_insert_with(Vec::new)
@@ -200,10 +218,21 @@ impl SqlTaskStore {
             }
         }
         if graphs.is_empty() {
-            return Ok((admitted, false));
+            return Ok((admitted, Vec::new(), false));
         }
-        let (children, contended) = self.admit_graph_children(transaction, graphs).await?;
+        let (children, skipped, contended) = self.admit_graph_children(transaction, graphs).await?;
+        // 没拿到锁的 root 在本次领取的后续页整图排除，否则每页都会再挑到它的 child 并被跳过；重领在新事务里重新尝试。
+        for root in &skipped {
+            blocked.update(*root, Some(0));
+        }
         admitted.extend(children);
-        Ok((admitted, contended))
+        Ok((admitted, skipped, contended))
     }
+}
+
+fn task_key(candidate: &ClaimCandidate) -> TaskKey {
+    (
+        candidate.record.admission.id.to_string(),
+        const_hex::encode(candidate.incarnation),
+    )
 }

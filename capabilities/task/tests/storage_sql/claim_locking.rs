@@ -2,7 +2,7 @@ use super::support::{admission, claim, DatabaseFixture};
 use kxed_task::storage::{StoredTask, TaskStore};
 use kxed_task::TaskStatus;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectionTrait, DbBackend, TransactionTrait};
+use sea_orm::{ConnectionTrait, DbBackend, IsolationLevel, TransactionTrait};
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -88,4 +88,58 @@ async fn a_claim_skips_candidate_rows_locked_by_another_transaction() {
     let released = claimer.claim(claim(3)).await.unwrap();
     assert_eq!(released.len(), 1);
     assert_eq!(released[0].admission.id, held);
+}
+
+/// 队头连续多页都被其他事务锁住时，领取仍要按序拿到其后的空闲行，不能因窗口放大越过未尝试的键。
+#[tokio::test]
+async fn a_claim_reaches_free_candidates_behind_a_long_run_of_locked_rows() {
+    let fixture = DatabaseFixture::new().await;
+    if fixture.database.get_database_backend() == DbBackend::Sqlite {
+        eprintln!("SKIP: SQLite serializes writers and has no row locks to skip");
+        return;
+    }
+    let mut ids = Vec::new();
+    for _ in 0..70 {
+        ids.push(fixture.store.admit(admission()).await.unwrap());
+    }
+    ids.sort_by_key(|id| id.to_string());
+    let (held, free) = ids.split_at(64);
+    // 与领取者相同：MySQL REPEATABLE READ 的 IN 范围加锁会连带锁住其后的空闲行。
+    let isolation = (fixture.database.get_database_backend() == DbBackend::MySql)
+        .then_some(IsolationLevel::ReadCommitted);
+    let blocker = fixture
+        .database
+        .begin_with_config(isolation, None)
+        .await
+        .unwrap();
+    let lock = Query::select()
+        .column("id")
+        .from("kxed_task_records")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").is_in(held.iter().map(ToString::to_string)))
+        .lock_exclusive()
+        .to_owned();
+    assert_eq!(blocker.query_all(&lock).await.unwrap().len(), held.len());
+    let claimer = fixture.reconnect().await;
+    let mut request = claim(2);
+    request.limit = 1;
+    let mut claimed = Vec::new();
+    for _ in 0..3 {
+        let batch = tokio::time::timeout(Duration::from_secs(5), claimer.claim(request.clone()))
+            .await
+            .expect("claim waited for candidate rows locked elsewhere")
+            .unwrap();
+        claimed.extend(batch.into_iter().map(|task| task.admission.id));
+    }
+    request.limit = 3;
+    claimed.extend(
+        claimer
+            .claim(request)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|task| task.admission.id),
+    );
+    assert_eq!(claimed, free);
+    blocker.rollback().await.unwrap();
 }

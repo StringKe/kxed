@@ -191,11 +191,13 @@ F2 的 due latency 从 14 到 23ms 变为 45 到 56ms，仍在 250ms 门槛内�
 
 ## SQL 领取
 
-领取在一个事务内完成选取、图配额核对和租约写入。候选来自有界窗口，每个未结束状态沿 `(namespace, state, due_unix_millis, id)` 索引有序读取后归并，窗口为领取上限的 4 倍；被图配额或其他领取者挡住时按 keyset 读下一页。PostgreSQL 在候选键内 `FOR UPDATE SKIP LOCKED`，MySQL 按主键分批加锁，SQLite 在 group commit 的写事务内领取。完整合同见 [Task 存储](../capabilities/task/STORAGE.md)。
+领取在一个事务内完成选取、图配额核对和租约写入。候选来自有界窗口，每个未结束状态沿 `(namespace, state, due_unix_millis, id)` 索引有序读取后归并，首页窗口为领取上限的 4 倍；被图配额或其他领取者挡住时按 keyset 读下一页，PostgreSQL 与 SQLite 的后续页逐页翻倍到 64。PostgreSQL 在候选键内 `FOR UPDATE SKIP LOCKED`，MySQL 按主键分批加锁，SQLite 在 group commit 的写事务内领取。完整合同见 [Task 存储](../capabilities/task/STORAGE.md)。
 
 AWS 上首轮 PostgreSQL 矩阵在 N=1 出现 1 次 `operation="claim"` 存储错误，D4 判为 FAIL。开启 `auto_explain` 后，39 条 100 至 515ms 的慢语句全部是候选扫描。候选的图统计用关联子查询从 child 查任务记录，新 namespace 的统计把 namespace 条件估计为 1 行，所有以 namespace 开头的索引代价相同。优化器为每个 child 选择只有 namespace 条件的幂等键索引：一条语句中 `loops=448`，每次 `Rows Removed by Filter: 1071`，单条耗时 509.6ms。一次领取累计超过 1s 的 `control_deadline`，领取以 `Unavailable` 结束并记录存储错误。
 
 本机用只含 1 行的 ANALYZE 复现了同一计划。修复不使用 planner hint、不关闭 nested loop、不增加连接或延长期限。图归属、图配额和子任务分页改为只带常量键的单表语句；PostgreSQL 的 child 统计也拆成 child 链接与任务状态两条单表语句，由进程配对。同样的过期统计下，每条语句至多扫描一次 namespace，不再随候选数或 child 数放大。
+
+之后的交替 A/B 中 PostgreSQL 矩阵仍间歇出现 `operation="claim"` 错误，多在 N=8 与 N=10。逐页计时显示慢领取为 650 至 700ms，由 8 至 10 页组成，每页约 45ms。执行槽只剩 1 个时每页只锁 1 行；这一行常是某张图的 child，而该图 root 正被其他领取者锁住，整页因此被跳过，下一页又挑到同一张图的 child，`CONTENDED_RETRIES` 再把整次扫描重复。本机把 4096 个 child 排在一个就绪任务之前并锁住 root，旧实现的领取直接返回空，就绪任务被饿死。修复让领取在同页继续对其余候选取行，并把被跳过的 root 在本次领取的后续页整图排除。交替 5 次中基线 4 次 FAIL，修复 5 次全部 PASS，N=8 MapReduce 固定批次中位数从 328.7 升到 606.3 child/s，见 [验收记录](../docs/verification/2026-09-25-claim-contended-root.md)。
 
 MySQL 在 REPEATABLE READ 下沿用领取事务首次读取的快照，root 锁之后读不到上一个持有者刚提交的租约，因此领取事务使用 READ COMMITTED。存储测试也暴露了相同的锁语义：测试在共享库上用 REPEATABLE READ 做范围 UPDATE，会在相邻 namespace 的首行加 `X,GAP` 锁，阻塞其他测试的接纳与 `SKIP LOCKED` 领取。测试改为按 namespace 过滤并在 MySQL 上使用 READ COMMITTED，`performance_schema.data_locks` 中只剩表级 `IX` 锁。
 

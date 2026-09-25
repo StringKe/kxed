@@ -37,6 +37,11 @@ impl Driver for MySql {
         DbBackend::MySql.build(&query)
     }
 
+    /// 每页至多逐批加锁 `WINDOW` 轮，窗口放大后下一页会越过从未尝试加锁的键。
+    fn locks_whole_window(&self) -> bool {
+        false
+    }
+
     /// ON DUPLICATE KEY UPDATE 在 FOUND_ROWS 下冲突也计为一行，计数不能证明写入的是本条记录。
     fn ignored_insert_counts(&self) -> bool {
         true

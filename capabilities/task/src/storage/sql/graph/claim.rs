@@ -20,18 +20,23 @@ struct ClaimGraph {
 
 impl SqlTaskStore {
     /// 配额在 root 行锁之后的新语句中统计，因此能看到先前持有该 root 的领取者已提交的租约。
-    /// 第二个返回值表示有仍可推进的 root 因被其他事务锁住而跳过，调用方需要很快重领。
+    /// 返回没拿到锁的 root，以及其中是否有仍可推进的 root 因被其他事务锁住而跳过，后者需要调用方很快重领。
     pub(in crate::storage::sql) async fn admit_graph_children(
         &self,
         transaction: &DatabaseTransaction,
         graphs: BTreeMap<GraphKey, Vec<(u32, ClaimCandidate)>>,
-    ) -> Result<(Vec<ClaimCandidate>, bool), TaskStoreError> {
+    ) -> Result<(Vec<ClaimCandidate>, Vec<GraphKey>, bool), TaskStoreError> {
         let roots = graphs.keys().copied().collect::<Vec<_>>();
         let locked = self.lock_claim_roots(transaction, &roots).await?;
-        let contended = locked.len() < roots.len()
-            && self.live_claim_roots(transaction, &roots).await? > locked.len();
+        let skipped = roots
+            .iter()
+            .filter(|root| !locked.contains(root))
+            .copied()
+            .collect::<Vec<_>>();
+        let contended =
+            !skipped.is_empty() && self.live_claim_roots(transaction, &roots).await? > locked.len();
         if locked.is_empty() {
-            return Ok((Vec::new(), contended));
+            return Ok((Vec::new(), skipped, contended));
         }
         let mut states = self.read_claim_graphs(transaction, &locked).await?;
         let mut admitted = Vec::new();
@@ -59,7 +64,7 @@ impl SqlTaskStore {
                 admitted.push(candidate);
             }
         }
-        Ok((admitted, contended))
+        Ok((admitted, skipped, contended))
     }
 
     async fn read_claim_graphs(

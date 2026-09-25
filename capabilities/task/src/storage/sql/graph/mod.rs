@@ -12,7 +12,7 @@ pub(super) mod claim;
 mod cleanup;
 mod health;
 mod lifecycle;
-mod links;
+pub(super) mod links;
 mod open;
 mod read;
 mod record;

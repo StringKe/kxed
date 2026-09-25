@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-09-25 领取跳过被锁 root](2026-09-25-claim-contended-root.md) | `3b99e99` 加领取改动，基线同图读取快照对照，另列 binary 摘要 | AWS PostgreSQL 18 上领取在 root 被锁时同页继续取行并整图排除前后的领取超时次数与 MapReduce 吞吐 |
 | [2026-09-25 图读取快照](2026-09-25-graph-read-snapshot.md) | `099b171e` 与 `c6715fcb`，另列 binary 摘要 | AWS PostgreSQL 18 上图进度与结果页改为快照读前后的 root 锁次数与耗时、MapReduce 吞吐、领取超时次数与过期统计下的查询计划 |
 | [2026-09-25 child 统计](2026-09-25-child-stats.md) | `f979a195` 与 `8afb9916`，另列 binary 摘要 | 本机 MySQL 上 SQL 领取 child 统计改为主键聚合前后的 Task 与 MapReduce 吞吐、语句数与读取行数 |
 | [2026-09-24 AWS](2026-09-24-aws.md) | `f74e0e262686ad523ac2fc92542c359c87309098`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的单实例基线、容量与 HTTP 扩容、通道与网络对照、Fabric 与 Resident 故障恢复、Event、dispatch、四种共享数据源的 Task 与 MapReduce |
