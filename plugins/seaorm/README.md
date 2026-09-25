@@ -29,6 +29,9 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 | `database.health_check_timeout_ms` | `2000` | `1..=300000` |
 | `database.health_failure_threshold` | `3` | `1..=100`，连续失败达到该次数才降级 readiness |
 | `database.sqlx_logging` | `false` | 交给 SeaORM/SQLx 的 statement logging 开关 |
+| `database.sqlite_journal_mode` | `null` | `null` 或 `delete`、`truncate`、`persist`、`memory`、`wal`、`off`；只接受 `sqlite:` URL，`null` 沿用 SQLite 默认与文件已有的模式 |
+
+多个进程共用一个 SQLite 文件时设置 `wal`：默认的 rollback journal 下，一个停在读事务里的进程（例如被冻结）会让其他进程的写入持续 BUSY，直到超过 SQLx 的 busy timeout 报错。`wal` 不适合网络文件系统，SQLite 要求 WAL 的所有进程在同一主机上。
 
 ## State 与 lifecycle
 

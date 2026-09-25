@@ -27,6 +27,20 @@ pub struct DatabaseConfig {
     pub health_check_timeout_ms: u64,
     pub health_failure_threshold: u32,
     pub sqlx_logging: bool,
+    pub sqlite_journal_mode: Option<SqliteJournalMode>,
+}
+
+/// 默认的 rollback journal 下，一个停在读事务里的进程会让共用同一文件的其他进程写入持续 BUSY；
+/// 多进程共用文件库时选 `wal`。不设置时沿用 SQLite 默认与文件已有的模式。
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SqliteJournalMode {
+    Delete,
+    Truncate,
+    Persist,
+    Memory,
+    Wal,
+    Off,
 }
 
 impl ConfigSection for DatabaseConfig {
@@ -46,12 +60,18 @@ impl ConfigSection for DatabaseConfig {
             "health_check_interval_secs": 30,
             "health_check_timeout_ms": 2_000,
             "health_failure_threshold": 3,
-            "sqlx_logging": false
+            "sqlx_logging": false,
+            "sqlite_journal_mode": null
         })
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
         validate_url(self.url.expose_secret())?;
+        if self.sqlite_journal_mode.is_some() && !self.url.expose_secret().starts_with("sqlite:") {
+            return Err(section_error(
+                "sqlite_journal_mode requires a sqlite database URL",
+            ));
+        }
         validate_range(
             "max_connections",
             u64::from(self.max_connections),
@@ -152,7 +172,25 @@ impl DatabaseConfig {
         if let Some(timeout) = self.statement_timeout_ms {
             options.statement_timeout(Duration::from_millis(timeout));
         }
+        #[cfg(feature = "sqlite")]
+        if let Some(mode) = self.sqlite_journal_mode {
+            options.map_sqlx_sqlite_opts(move |sqlite| sqlite.journal_mode(mode.into()));
+        }
         options
+    }
+}
+
+#[cfg(feature = "sqlite")]
+impl From<SqliteJournalMode> for sea_orm::sqlx::sqlite::SqliteJournalMode {
+    fn from(mode: SqliteJournalMode) -> Self {
+        match mode {
+            SqliteJournalMode::Delete => Self::Delete,
+            SqliteJournalMode::Truncate => Self::Truncate,
+            SqliteJournalMode::Persist => Self::Persist,
+            SqliteJournalMode::Memory => Self::Memory,
+            SqliteJournalMode::Wal => Self::Wal,
+            SqliteJournalMode::Off => Self::Off,
+        }
     }
 }
 

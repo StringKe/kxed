@@ -62,7 +62,7 @@ HTTP 每次认证刷新活动时间。Livecell WebSocket 在接入、命令、�
 
 `MemoryAuthStore::new(capacity)` 提供有界进程内存储，重启丢失记录。`SqlAuthStore` 通过 SeaORM 支持 SQLite、PostgreSQL、MySQL，分别启用 `storage-sqlite`、`storage-postgres`、`storage-mysql`。facade 对应 `auth-sqlite`、`auth-postgres`、`auth-mysql`；`auth-session` 开启 cookie 接入。
 
-数据源由调用方选择，Auth 不读取进程数量或 Fabric。多实例需连接同一共享数据库和 namespace；cookie session 还需要共享 SessionStore。SQLite 文件只适用于能可靠访问同一个数据库文件的部署，不能用各实例独立文件声称共享撤销。
+数据源由调用方选择，Auth 不读取进程数量或 Fabric。多实例需连接同一共享数据库和 namespace；cookie session 还需要共享 SessionStore。SQLite 文件只适用于能可靠访问同一个数据库文件的部署，不能用各实例独立文件声称共享撤销；多个进程共用一个文件时设置 `database.sqlite_journal_mode = "wal"`，默认的 rollback journal 下一个停在读事务里的进程会让其他进程的写入持续 BUSY。
 
 `SqlAuthStore::migrate(&database)` 幂等创建 `kxed_auth_accounts` 与 `kxed_auth_sessions`。`SqlAuthStore::new(database, namespace)` 使用已迁移的连接，namespace 为 1..=64 bytes 的字母、数字、`.`、`_`、`-`。SQL 条件总是包含 namespace。数据库连接由调用方管理，AuthPlugin 不关闭共享连接。
 
