@@ -1,9 +1,10 @@
 use futures_util::FutureExt;
 use kxed_core::plugin::{
-    LifecyclePhase, Plugin, PluginFuture, PluginManager, PluginShutdown, PluginStart,
+    LifecyclePhase, Plugin, PluginDependencies, PluginDrain, PluginFuture, PluginManager,
+    PluginShutdown, PluginStart,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Notify;
 
@@ -84,4 +85,70 @@ async fn cancelled_cleanup_keeps_tasks_owned_until_a_resumed_shutdown_joins_them
         observed_shutdown.load(Ordering::Acquire),
         "plugin shutdown ran before its service was released"
     );
+}
+
+type HookLog = Arc<Mutex<Vec<&'static str>>>;
+
+struct CountingDependent(HookLog);
+
+impl Plugin for CountingDependent {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.require::<OwnedService>();
+    }
+
+    fn begin_drain<'a>(&'a mut self, _: PluginDrain) -> PluginFuture<'a> {
+        self.0.lock().unwrap().push("dependent.begin_drain");
+        Box::pin(async { Ok(()) })
+    }
+
+    fn drain<'a>(&'a mut self, _: PluginDrain) -> PluginFuture<'a> {
+        self.0.lock().unwrap().push("dependent.drain");
+        Box::pin(async { Ok(()) })
+    }
+
+    fn shutdown<'a>(&'a mut self, _: PluginShutdown) -> PluginFuture<'a> {
+        self.0.lock().unwrap().push("dependent.shutdown");
+        Box::pin(async { Ok(()) })
+    }
+}
+
+/// 取消发生在依赖方 drain 之后、被依赖方 join 期间；再次 shutdown 从头执行，已完成的 hook 再跑一次。
+#[tokio::test]
+async fn a_resumed_shutdown_restarts_cleanup_and_runs_completed_hooks_again() {
+    let log = HookLog::default();
+    let entered = Arc::new(Notify::new());
+    let mut manager = PluginManager::new();
+    manager
+        .register(OwnedService {
+            entered: entered.clone(),
+            stopped: Arc::new(AtomicBool::new(false)),
+            observed_shutdown: Arc::new(AtomicBool::new(false)),
+        })
+        .unwrap();
+    manager.register(CountingDependent(log.clone())).unwrap();
+    manager.boot().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(1), entered.notified())
+        .await
+        .unwrap();
+
+    assert!(manager.shutdown().now_or_never().is_none());
+    assert_eq!(
+        *log.lock().unwrap(),
+        ["dependent.begin_drain", "dependent.drain"]
+    );
+    tokio::time::timeout(Duration::from_secs(1), manager.shutdown())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        *log.lock().unwrap(),
+        [
+            "dependent.begin_drain",
+            "dependent.drain",
+            "dependent.begin_drain",
+            "dependent.drain",
+            "dependent.shutdown",
+        ]
+    );
+    assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Stopped);
 }
