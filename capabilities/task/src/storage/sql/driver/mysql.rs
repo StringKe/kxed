@@ -1,4 +1,4 @@
-use super::{Dialect, Driver};
+use super::{Dialect, Driver, Index};
 use crate::storage::sql::claim::{decode_all, window_keys, ClaimCandidate, WindowKey, WINDOW};
 use crate::storage::sql::SqlTaskStore;
 use crate::storage::TaskStoreError;
@@ -43,10 +43,13 @@ impl Driver for MySql {
     }
 
     /// MySQL 没有 CREATE INDEX IF NOT EXISTS，索引随建表声明。
-    fn indexes(&self, _table: &str, indexes: &[(&str, &str)]) -> (String, Vec<String>) {
+    fn indexes(&self, _table: &str, indexes: &[Index]) -> (String, Vec<String>) {
         let inline = indexes
             .iter()
-            .map(|(name, columns)| format!(", INDEX {name} ({columns})"))
+            .map(|index| {
+                let unique = if index.unique { "UNIQUE " } else { "" };
+                format!(", {unique}INDEX {} ({})", index.name, index.columns)
+            })
             .collect::<String>();
         (inline, Vec::new())
     }

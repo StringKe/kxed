@@ -1,5 +1,5 @@
 use super::TaskStoreError;
-use crate::storage::sql::driver::Driver;
+use crate::storage::sql::driver::{Driver, Index};
 use sea_orm::ConnectionTrait;
 
 pub(in crate::storage::sql) async fn migrate(
@@ -12,8 +12,8 @@ pub(in crate::storage::sql) async fn migrate(
     let (indexes, statements) = driver.indexes(
         "kxed_cron_schedules",
         &[
-            ("kxed_cron_due", "namespace, state, next_due, id"),
-            ("kxed_cron_expiry", "namespace, state, expires, id"),
+            Index::new("kxed_cron_due", "namespace, state, next_due, id"),
+            Index::new("kxed_cron_expiry", "namespace, state, expires, id"),
         ],
     );
     database

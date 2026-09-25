@@ -1,3 +1,4 @@
+use super::schema::RETAINED;
 use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError, FORMAT, TABLE};
 use crate::storage::{MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
 use bytes::Bytes;
@@ -152,6 +153,7 @@ impl SqlTaskStore {
             .add(Expr::col("format_version").eq(FORMAT))
             .add(Expr::col("state").is_in(6_i64..11))
             .add(Expr::col("expires").lte(self.now()))
+            .add(Expr::cust(RETAINED))
             .add(Expr::exists(self.graph_child_link()).not());
         let query = Query::select()
             .column("id")

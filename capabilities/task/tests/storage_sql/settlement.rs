@@ -156,7 +156,7 @@ async fn pruning_is_bounded_and_retains_nonterminal_jobs() {
     assert_eq!(fixture.store.prune(64).await.unwrap(), 0);
     let expired = Query::update()
         .table("kxed_task_records")
-        .value("expires", 0_i64)
+        .value("expires", 1_i64)
         .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
         .to_owned();
     fixture.database.execute(&expired).await.unwrap();

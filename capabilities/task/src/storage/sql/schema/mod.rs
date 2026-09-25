@@ -1,7 +1,11 @@
-use super::{driver::Driver, TaskStoreError};
+use super::driver::{Driver, Index};
+use super::TaskStoreError;
 use sea_orm::{ConnectionTrait, DatabaseConnection};
 
 mod catalog;
+
+/// 只有终态记录的 `expires` 大于 0；回收查询带上这条字面谓词才能使用保留索引。
+pub(super) const RETAINED: &str = "expires > 0";
 
 pub(super) async fn initialize(
     database: &DatabaseConnection,
@@ -49,12 +53,20 @@ async fn migrate(
     let dialect = driver.dialect();
     let binary = dialect.binary;
     let options = dialect.table_options;
+    // 部分索引让无幂等键的接纳不写幂等与保留索引；同步提交每多改一棵 B-tree 就多写一页。
     let (indexes, statements) = driver.indexes(
         "kxed_task_records",
         &[
-            ("kxed_task_due", "namespace, state, due_unix_millis, id"),
-            ("kxed_task_lease", "namespace, state, lease_until, id"),
-            ("kxed_task_expiry", "namespace, state, expires, id"),
+            Index {
+                unique: true,
+                only: Some("idempotency IS NOT NULL"),
+                ..Index::new("kxed_task_idempotency", "namespace, idempotency")
+            },
+            Index::new("kxed_task_due", "namespace, state, due_unix_millis, id"),
+            Index {
+                only: Some(RETAINED),
+                ..Index::new("kxed_task_retention", "namespace, expires, id")
+            },
         ],
     );
     let statement = format!(
@@ -77,8 +89,7 @@ async fn migrate(
             lease_until BIGINT NOT NULL,
             result {binary},
             expires BIGINT NOT NULL,
-            PRIMARY KEY (namespace, id),
-            UNIQUE (namespace, idempotency){indexes}
+            PRIMARY KEY (namespace, id){indexes}
         ){options}"
     );
     database

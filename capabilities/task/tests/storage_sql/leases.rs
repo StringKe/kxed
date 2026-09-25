@@ -212,7 +212,7 @@ async fn a_pruned_identifier_cannot_revive_an_old_lease() {
         .unwrap();
     let expired = Query::update()
         .table("kxed_task_records")
-        .value("expires", 0_i64)
+        .value("expires", 1_i64)
         .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
         .to_owned();
     fixture.database.execute(&expired).await.unwrap();

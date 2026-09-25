@@ -22,6 +22,25 @@ pub(in crate::storage::sql) struct Dialect {
     pub table_options: &'static str,
 }
 
+pub(in crate::storage::sql) struct Index {
+    pub name: &'static str,
+    pub columns: &'static str,
+    pub unique: bool,
+    /// 部分索引只收录满足谓词的行，查询须带同一字面谓词才会选用；不支持部分索引的数据库建完整索引。
+    pub only: Option<&'static str>,
+}
+
+impl Index {
+    pub const fn new(name: &'static str, columns: &'static str) -> Self {
+        Self {
+            name,
+            columns,
+            unique: false,
+            only: None,
+        }
+    }
+}
+
 /// 领取、结算、图和 cron 的算法由各数据库共享；这里只列出必须按数据库区分的行为。
 pub(in crate::storage::sql) trait Driver: Send + Sync {
     fn dialect(&self) -> &'static Dialect;
@@ -59,12 +78,20 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
         false
     }
 
-    /// 返回建表语句内联的索引片段和建表后单独执行的语句；`indexes` 为 (名称, 列) 对。
-    fn indexes(&self, table: &str, indexes: &[(&str, &str)]) -> (String, Vec<String>) {
+    /// 返回建表语句内联的索引片段和建表后单独执行的语句。
+    fn indexes(&self, table: &str, indexes: &[Index]) -> (String, Vec<String>) {
         let statements = indexes
             .iter()
-            .map(|(name, columns)| {
-                format!("CREATE INDEX IF NOT EXISTS {name} ON {table} ({columns})")
+            .map(|index| {
+                let unique = if index.unique { "UNIQUE " } else { "" };
+                let only = index
+                    .only
+                    .map(|predicate| format!(" WHERE {predicate}"))
+                    .unwrap_or_default();
+                format!(
+                    "CREATE {unique}INDEX IF NOT EXISTS {} ON {table} ({}){only}",
+                    index.name, index.columns
+                )
             })
             .collect();
         (String::new(), statements)

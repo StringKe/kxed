@@ -18,6 +18,7 @@ mod notifications;
 mod process;
 mod routing;
 mod scheduling;
+mod schema;
 mod service;
 mod service_support;
 mod settlement;
