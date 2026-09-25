@@ -86,6 +86,13 @@ pub(super) fn live_peer(id: u128, generation: u64, capabilities: NodeCapabilitie
     }
 }
 
+pub(super) fn reporting(peer: &LivePeer, silent: &[NodeId]) -> LivePeer {
+    LivePeer {
+        placement_silent: silent.to_vec(),
+        ..peer.clone()
+    }
+}
+
 pub(super) fn update_test_members(handle: &FabricHandle, peers: &[LivePeer]) {
     update_members(
         handle,

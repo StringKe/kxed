@@ -119,24 +119,42 @@ impl FabricHandle {
         required: NodeCapabilities,
         select: impl FnOnce(&[NodeId]) -> R,
     ) -> R {
-        let members = self.inner.members.load();
-        let remote = members.eligible(required);
-        let mut nodes = [NodeId(0); MAX_NODES];
-        if self.is_accepting()
+        self.with_eligible_in(&self.inner.members.load(), required, &[], select)
+    }
+
+    /// `excluded` 升序；本机与对端同样按它剔除。
+    pub(in crate::handle) fn with_eligible_in<R>(
+        &self,
+        members: &MembershipProjection,
+        required: NodeCapabilities,
+        excluded: &[NodeId],
+        select: impl FnOnce(&[NodeId]) -> R,
+    ) -> R {
+        let local = self.inner.local_id;
+        let mut local_pending = self.is_accepting()
             && self
                 .task_admission_gates()
                 .contains(TaskAdmissionGates::EXTERNAL_ROOT)
             && self.inner.capabilities.contains(required)
-        {
-            let insertion = remote.partition_point(|node| *node < self.inner.local_id);
-            nodes[..insertion].copy_from_slice(&remote[..insertion]);
-            nodes[insertion] = self.inner.local_id;
-            nodes[insertion + 1..remote.len() + 1].copy_from_slice(&remote[insertion..]);
-            select(&nodes[..remote.len() + 1])
-        } else {
-            nodes[..remote.len()].copy_from_slice(remote);
-            select(&nodes[..remote.len()])
+            && excluded.binary_search(&local).is_err();
+        let mut nodes = [NodeId(0); MAX_NODES];
+        let mut len = 0;
+        for node in members.eligible(required).iter().copied() {
+            if local_pending && node > local {
+                nodes[len] = local;
+                len += 1;
+                local_pending = false;
+            }
+            if excluded.binary_search(&node).is_err() {
+                nodes[len] = node;
+                len += 1;
+            }
         }
+        if local_pending {
+            nodes[len] = local;
+            len += 1;
+        }
+        select(&nodes[..len])
     }
 
     pub(in crate::handle) fn eligible_nodes(&self, required: NodeCapabilities) -> Vec<NodeId> {

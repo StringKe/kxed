@@ -11,13 +11,6 @@ async fn hosting_handle(quorum: u16) -> FabricHandle {
     handle
 }
 
-fn reporting(peer: &LivePeer, silent: &[NodeId]) -> LivePeer {
-    LivePeer {
-        placement_silent: silent.to_vec(),
-        ..peer.clone()
-    }
-}
-
 /// 模拟 mesh tick：每秒一次探针（只给 `heard`）并重算报告，tick 间隔保持在 TTL 内，不触发本机停顿判据。
 async fn tick_for(handle: &FabricHandle, heard: &[NodeId], duration: Duration) {
     let mut elapsed = Duration::ZERO;

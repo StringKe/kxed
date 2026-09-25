@@ -24,8 +24,8 @@ impl FabricCronPlacement {
         Self { fabric }
     }
 
-    /// 投给全部 scheduling 资格成员（不含本机），既不按 HRW 收窄到单个 owner
-    /// 也不受 `placement_agreement` 约束：取消要让每份副本都停，停摆恢复要能
+    /// 投给全部 scheduling 资格成员（不含本机），不按 HRW 收窄、不去掉静默排除的成员，也不受
+    /// `placement_agreement` 约束：取消要让每份副本都停，被隔离的副本要计入 unreachable；停摆恢复要能
     /// 分清「没有对端」与「都失联」，quorum 不成立时两者都更需要问出去。
     fn round(&self, kind: u16, payload: Bytes, deadline: Duration) -> CronRoundFuture {
         let local = self.fabric.local_id();
@@ -62,11 +62,11 @@ impl CronPlacement for FabricCronPlacement {
     /// 与 Resident 放置共用同一条 fail-closed 规则：视图一致性 quorum 不成立时
     /// 本机既不触发也不推进，否则被隔离的进程会与多数派各自触发同一 occurrence。
     fn ownership(&self, schedule: &[u8; 16]) -> CronOwnership {
-        if !self.fabric.placement_agreement().holds() {
-            return CronOwnership::Unavailable;
-        }
         let digest = placement::key_digest("kxed.cron", &hex(schedule));
-        self.fabric.with_eligible_task_schedulers(|nodes| {
+        self.fabric.with_placement_schedulers(|nodes, agreement| {
+            if !agreement.holds() {
+                return CronOwnership::Unavailable;
+            }
             match placement::hrw_winner(digest, nodes) {
                 Some(owner) if owner == self.fabric.local_id() => CronOwnership::Owned,
                 Some(_) => CronOwnership::Foreign,
@@ -88,8 +88,10 @@ impl CronPlacement for FabricCronPlacement {
         let local = self.fabric.local_id();
         let target = self
             .fabric
-            .with_eligible_task_schedulers(|nodes| placement::hrw_winner(digest, nodes))
-            .filter(|owner| *owner != local && self.fabric.placement_agreement().holds());
+            .with_placement_schedulers(|nodes, agreement| {
+                placement::hrw_winner(digest, nodes).filter(|_| agreement.holds())
+            })
+            .filter(|owner| *owner != local);
         let fabric = self.fabric.clone();
         Box::pin(async move {
             let Some(target) = target else {
@@ -117,7 +119,7 @@ impl CronPlacement for FabricCronPlacement {
     ) -> CronHandoffFuture {
         let digest = placement::key_digest("kxed.cron", &hex(schedule));
         let local = self.fabric.local_id();
-        let target = self.fabric.with_eligible_task_schedulers(|nodes| {
+        let target = self.fabric.with_placement_schedulers(|nodes, _| {
             let successors = nodes
                 .iter()
                 .copied()
@@ -184,17 +186,14 @@ impl CronPlacement for FabricCronPlacement {
     ) -> CronAnnounceFuture {
         let digest = placement::key_digest("kxed.cron", &hex(schedule));
         let local = self.fabric.local_id();
-        let target = self
-            .fabric
-            .with_eligible_task_schedulers(|nodes| {
-                let successors = nodes
-                    .iter()
-                    .copied()
-                    .filter(|node| *node != local)
-                    .collect::<Vec<_>>();
-                placement::hrw_winner(digest, &successors)
-            })
-            .filter(|_| self.fabric.placement_agreement().holds());
+        let target = self.fabric.with_placement_schedulers(|nodes, agreement| {
+            let successors = nodes
+                .iter()
+                .copied()
+                .filter(|node| *node != local)
+                .collect::<Vec<_>>();
+            placement::hrw_winner(digest, &successors).filter(|_| agreement.holds())
+        });
         let fabric = self.fabric.clone();
         Box::pin(async move {
             let Some(target) = target else {

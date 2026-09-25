@@ -28,6 +28,60 @@ impl Heard {
     }
 }
 
+/// 按角色的静默排除集，均升序：`hosting` 退出 Resident 候选集，`scheduling` 退出显式内存 Cron 候选集。
+#[derive(Default)]
+pub(in crate::handle) struct PlacementExclusion {
+    pub(in crate::handle) hosting: Vec<NodeId>,
+    pub(in crate::handle) scheduling: Vec<NodeId>,
+}
+
+impl PlacementExclusion {
+    pub(in crate::handle) fn excludes_hosting(&self, node: NodeId) -> bool {
+        self.hosting.binary_search(&node).is_ok()
+    }
+
+    pub(in crate::handle) fn excludes_scheduling(&self, node: NodeId) -> bool {
+        self.scheduling.binary_search(&node).is_ok()
+    }
+
+    fn union_len(&self) -> usize {
+        self.hosting.len()
+            + self
+                .scheduling
+                .iter()
+                .filter(|node| !self.excludes_hosting(**node))
+                .count()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Role {
+    Hosting,
+    Scheduling,
+}
+
+/// 一个角色的截断状态：某层会排空本角色时停止，保留此前已排除的层。
+struct RoleCut {
+    role: Role,
+    excluded: Vec<NodeId>,
+    stopped: bool,
+}
+
+impl RoleCut {
+    fn new(role: Role) -> Self {
+        Self {
+            role,
+            excluded: Vec::new(),
+            stopped: false,
+        }
+    }
+
+    fn into_sorted(mut self) -> Vec<NodeId> {
+        self.excluded.sort_unstable();
+        self.excluded
+    }
+}
+
 #[derive(Default)]
 pub(in crate::handle) struct SilenceLedger {
     heard: Mutex<HashMap<NodeId, Heard>>,
@@ -120,7 +174,7 @@ impl FabricHandle {
         self.inner
             .metrics
             .placement_excluded_peers
-            .store(excluded.len() as u64, Ordering::Relaxed);
+            .store(excluded.union_len() as u64, Ordering::Relaxed);
         changed
     }
 
@@ -128,16 +182,16 @@ impl FabricHandle {
         self.inner.placement_probes.silence.reports()
     }
 
-    /// 逐层剥离被 quorum 个报告者（含本机）同时报告的成员：每层取被报告最多的一批，其中声明 hosting 的排除，
+    /// 逐层剥离被 quorum 个报告者（含本机）同时报告的成员：每层取被报告最多的一批，按角色排除其中声明该角色的成员，
     /// 这一批的报告不再计票后重算。被隔离的进程报告所有人，先剥掉它，它的票就不会把只是链路抖动的成员推过门槛；
-    /// 某一层会排空 hosting 成员时停止，报告图对称时谁也分辨不出。quorum 小于 2 时不做排除。升序返回。
+    /// 各角色在会排空本角色的层单独停止，报告图对称时谁也分辨不出。quorum 小于 2 时不做排除。
     pub(in crate::handle) fn placement_excluded(
         &self,
         members: &MembershipProjection,
-    ) -> Vec<NodeId> {
+    ) -> PlacementExclusion {
         let quorum = self.inner.placement_quorum;
         if quorum < 2 {
-            return Vec::new();
+            return PlacementExclusion::default();
         }
         let local = self.inner.local_id;
         let local_reports = self.placement_silent_reports();
@@ -150,7 +204,7 @@ impl FabricHandle {
                 )
                 .collect();
         let mut peeled: Vec<NodeId> = Vec::new();
-        let mut excluded: Vec<NodeId> = Vec::new();
+        let mut cuts = [RoleCut::new(Role::Hosting), RoleCut::new(Role::Scheduling)];
         loop {
             let counts: Vec<(NodeId, usize)> = tally(local, members, &reporters)
                 .into_iter()
@@ -164,35 +218,61 @@ impl FabricHandle {
                 .filter(|(_, count)| *count == top)
                 .map(|(node, _)| node)
                 .collect();
-            let hosting = layer
-                .iter()
-                .copied()
-                .filter(|node| self.declares_hosting(members, *node));
-            let next: Vec<NodeId> = excluded.iter().copied().chain(hosting).collect();
-            if !self.some_host_outside(members, &next) {
+            for cut in cuts.iter_mut().filter(|cut| !cut.stopped) {
+                let role = cut.role;
+                let next: Vec<NodeId> = cut
+                    .excluded
+                    .iter()
+                    .copied()
+                    .chain(
+                        layer
+                            .iter()
+                            .copied()
+                            .filter(|node| self.declares(members, *node, role)),
+                    )
+                    .collect();
+                if self.some_outside(members, role, &next) {
+                    cut.excluded = next;
+                } else {
+                    cut.stopped = true;
+                }
+            }
+            if cuts.iter().all(|cut| cut.stopped) {
                 break;
             }
-            excluded = next;
             reporters.retain(|(reporter, _)| !layer.contains(reporter));
             peeled.extend(layer);
         }
-        excluded.sort_unstable();
-        excluded
-    }
-
-    fn declares_hosting(&self, members: &MembershipProjection, node: NodeId) -> bool {
-        match members.get(&node) {
-            Some(peer) => peer.resident_hosting,
-            None => self.resident_hosting(),
+        let [hosting, scheduling] = cuts;
+        PlacementExclusion {
+            hosting: hosting.into_sorted(),
+            scheduling: scheduling.into_sorted(),
         }
     }
 
-    fn some_host_outside(&self, members: &MembershipProjection, excluded: &[NodeId]) -> bool {
-        let local = self.resident_hosting() && !excluded.contains(&self.inner.local_id);
-        local
-            || members
-                .values()
-                .any(|peer| peer.resident_hosting && !excluded.contains(&peer.id))
+    fn declares(&self, members: &MembershipProjection, node: NodeId, role: Role) -> bool {
+        match (role, members.get(&node)) {
+            (Role::Hosting, Some(peer)) => peer.resident_hosting,
+            (Role::Hosting, None) => self.resident_hosting(),
+            (Role::Scheduling, Some(peer)) => peer
+                .capabilities
+                .contains(NodeCapabilities::TASK_SCHEDULING),
+            (Role::Scheduling, None) => self
+                .inner
+                .capabilities
+                .contains(NodeCapabilities::TASK_SCHEDULING),
+        }
+    }
+
+    fn some_outside(
+        &self,
+        members: &MembershipProjection,
+        role: Role,
+        excluded: &[NodeId],
+    ) -> bool {
+        std::iter::once(self.inner.local_id)
+            .chain(members.keys().copied())
+            .any(|node| self.declares(members, node, role) && !excluded.contains(&node))
     }
 }
 
