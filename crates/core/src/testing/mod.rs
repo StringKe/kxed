@@ -1,5 +1,6 @@
 mod error;
 mod running;
+mod ws_mount;
 
 pub use error::PluginHarnessError;
 pub use running::RunningPluginHarness;
@@ -108,9 +109,21 @@ impl PluginHarness {
             Ok(pipeline) => pipeline,
             Err(primary) => return Err(fail_after_start(&mut manager, primary).await),
         };
-        let graphs = pipeline
-            .apply(crate::plugin::PublicHttpGraphs::new(http, websocket))
-            .into_parts();
+        let built = crate::catch_route_conflict(|| {
+            let (http, websocket) = match websocket {
+                Some(websocket) => (http, Some(ws_mount::mount_ws_routes(websocket, &ws_routes))),
+                None => (ws_mount::mount_ws_routes(http, &ws_routes), None),
+            };
+            pipeline
+                .apply(crate::plugin::PublicHttpGraphs::new(http, websocket))
+                .into_parts()
+        });
+        let Some(graphs) = built else {
+            let conflict = crate::plugin::PluginError::message(
+                "public HTTP route graph construction panicked: duplicate route path or invalid layer",
+            );
+            return Err(fail_after_start(&mut manager, conflict).await);
+        };
         if crate::claims_reserved_http_path(&graphs.0) {
             let claimed = crate::plugin::PluginError::message(
                 "a plugin transform claimed a reserved path: /healthz, /readyz, and /metrics are reserved by kxed",
@@ -216,5 +229,7 @@ impl Default for PluginHarness {
 mod reserved_path_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod ws_mount_tests;
 #[cfg(test)]
 mod ws_route_tests;

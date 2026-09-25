@@ -592,7 +592,7 @@ builder 面：
 | `boot()` | 只跑 lifecycle |
 | `boot_http(router, websocket)` | 额外应用 HTTP pipeline，返回可 `oneshot` 的 `Router` |
 
-harness 默认使用 `ConfigLoader::testing()`：environment 是 `test`，不读文件、不读 `.env`、不读进程环境变量，测试之间互不串味。它还预先提供 `ConfigRepository`、`ProcessTopology` 与 `WsRoutes` 三份 framework state，并与 facade 一样在全部 `start` 之后、第一个 `ready` 之前 seal 一次 WebSocket 路由表；seal 失败时先 shutdown 已启动的 plugin 再返回错误。
+harness 默认使用 `ConfigLoader::testing()`：environment 是 `test`，不读文件、不读 `.env`、不读进程环境变量，测试之间互不串味。它还预先提供 `ConfigRepository`、`ProcessTopology` 与 `WsRoutes` 三份 framework state，并与 facade 一样在全部 `start` 之后、第一个 `ready` 之前 seal 一次 WebSocket 路由表；seal 失败时先 shutdown 已启动的 plugin 再返回错误。`boot_http` 按 facade 的方式在应用 pipeline 之前把 WebSocket 路径挂进 graph（传入 `websocket` router 时挂在它上面，否则挂在 HTTP router 上）：非升级 GET 走路由的 `get` 降级，没有 `get` 时回 426；与 HTTP 路由同路径冲突时启动失败。升级请求需要 facade runtime 提供的连接写入面，harness 回 501；`RunningPluginHarness::ws_routes()` 只用来断言注册结果，handler 的收发行为要在 facade 进程里验证。
 
 `RunningPluginHarness` 必须显式 `shutdown()`。忘记会在 `Drop` 里 panic，消息是 `RunningPluginHarness must be shut down explicitly`。
 
