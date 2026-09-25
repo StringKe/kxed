@@ -100,7 +100,7 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 
 后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph 和 cancel。瞬时错误不会被当成业务终态，格式损坏导致执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
 
-linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 future 或 TaskHandle 不会移除已登记的关联。首次接纳的 token 是 canonical linkage，重复幂等提交不会替换或合并 token。token 触发后，runtime 向共享存储提交取消；瞬时失败和确认丢失会重试，已经确认的终态不会被覆盖。
+linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 future 或 TaskHandle 不会移除已登记的关联。首次接纳的 token 是 canonical linkage，重复幂等提交不会替换或合并 token。token 触发后，runtime 向共享存储提交取消；瞬时失败和确认丢失会重试，已经确认的终态不会被覆盖。接纳返回 `CommitUnknown` 后监听继续按 id 查询，记录出现即恢复关联；一个存储租期内记录始终不可见时按未提交处理，监听结束并释放结果槽位，此后才可见的记录不再随该 token 取消。
 
 每个提交进程最多持有 `result_items` 个关联，包含正在接纳的请求与未结束的监听。待接纳请求的编码信封还受 `ready_bytes` 限制。容量等待受 `admission_deadline` 限制，并响应预取消。请求确认完成、已取消、去重到其他 TaskId 或确定未接纳时释放关联容量；提交结果未知且尚未观察到记录时继续保留关联，防止迟到提交丢失取消。
 

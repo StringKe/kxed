@@ -72,6 +72,8 @@ async fn watch(
     };
     let wire = crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
         .map_err(|_| TaskStoreError::InvalidRecord)?;
+    // 确认未知的写入若一个租期内仍不可见，就当作从未提交：继续等只会永久占住结果槽位。
+    let unconfirmed_until = tokio::time::Instant::now() + shared.settings.storage_lease_duration;
     loop {
         let timeout = shared.settings.control_deadline;
         if token.is_cancelled() && confirmed {
@@ -115,7 +117,9 @@ async fn watch(
                         continue;
                     }
                 }
-                Ok(None) if confirmed => return Ok(()),
+                Ok(None) if confirmed || tokio::time::Instant::now() >= unconfirmed_until => {
+                    return Ok(())
+                }
                 Ok(None) => {}
                 Err(error) => retry(&shared, StorageOperation::Inspect, error)?,
             }

@@ -1,5 +1,5 @@
 use super::{options, until, DatabaseFixture, FaultStore, Host, Probe};
-use crate::service_support::settled;
+use crate::service_support::{settings, settled};
 use kxed_task::storage::TaskStoreError;
 use kxed_task::{CancellationToken, TaskOutcome, TaskSubmitError};
 use std::sync::atomic::Ordering;
@@ -38,6 +38,44 @@ async fn an_unknown_admission_does_not_lose_its_linked_cancellation() {
         &TaskOutcome::Cancelled
     );
     assert!(host.state.attempts.lock().unwrap().is_empty());
+    host.service.shutdown().await.unwrap();
+}
+
+/// 确认未知而写入从未到达数据库时，监听不能无限持有结果槽位并持续查询。
+#[tokio::test]
+async fn an_unknown_admission_that_never_committed_releases_its_watch_after_a_lease() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.drop_admission.store(true, Ordering::Release);
+    let mut config = settings();
+    config.result_items = 1;
+    let lease = config.storage_lease_duration;
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    let token = CancellationToken::new();
+    let submit = |token: CancellationToken| {
+        host.service.submit_after(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            Duration::from_secs(60),
+            options().with_cancellation(token),
+        )
+    };
+    let error = submit(token.clone()).await.unwrap_err();
+    let TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id)) = error else {
+        panic!("{error}");
+    };
+    token.cancel();
+    assert_eq!(
+        submit(CancellationToken::new()).await.unwrap_err(),
+        TaskSubmitError::AdmissionTimeout
+    );
+    tokio::time::sleep(lease + Duration::from_millis(500)).await;
+    let inspected = store.inspections.lock().unwrap()[&id];
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(store.inspections.lock().unwrap()[&id], inspected);
+    submit(CancellationToken::new()).await.unwrap();
     host.service.shutdown().await.unwrap();
 }
 

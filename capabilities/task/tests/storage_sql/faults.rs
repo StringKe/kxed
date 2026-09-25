@@ -23,6 +23,7 @@ struct FaultStore {
     inner: SqlTaskStore,
     lose_admission_reply: AtomicBool,
     hold_admission_reply: AtomicBool,
+    drop_admission: AtomicBool,
     admitted: std::sync::Mutex<Option<TaskId>>,
     block_cancel: AtomicBool,
     lose_cancel_reply: AtomicBool,
@@ -51,6 +52,7 @@ impl FaultStore {
             inner,
             lose_admission_reply: AtomicBool::new(false),
             hold_admission_reply: AtomicBool::new(false),
+            drop_admission: AtomicBool::new(false),
             admitted: std::sync::Mutex::new(None),
             block_cancel: AtomicBool::new(false),
             lose_cancel_reply: AtomicBool::new(false),
@@ -78,6 +80,9 @@ impl FaultStore {
 impl TaskStore for FaultStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
         Box::pin(async move {
+            if self.drop_admission.swap(false, Ordering::AcqRel) {
+                return Err(TaskStoreError::CommitUnknown(task.id));
+            }
             let id = self.inner.admit(task).await?;
             *self.admitted.lock().unwrap() = Some(id);
             if self.hold_admission_reply.load(Ordering::Acquire) {
