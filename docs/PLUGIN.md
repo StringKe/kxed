@@ -197,6 +197,8 @@ Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在�
 | `seal_http_pipeline()` | 无 | 无 | 有 | 无 |
 | `deadline()`、`remaining()`、`total_budget()`、`slice(fraction, floor)` | 无 | 无 | 无 | 有 |
 
+`drain` 与 `shutdown` 拿到的 `stop_token()` 已被取消，与该 plugin 是否还有存活的 managed task 无关；`begin_drain` 时尚未取消。
+
 `PluginStart` 与 `PluginReady` 的上下文只在本次 hook 执行期间有效。把它们克隆出去在 hook 返回后再调用 `spawn` 或 `http_transform`，返回 `PluginError::InactiveContext`。要在运行期继续登记后台工作，在 `start` 里取 `ctx.tasks()?` 并把 `PluginTasks` 放进 state。
 
 state 的键是类型：`provide::<T>` 每种类型只能成功一次，第二次返回 `PluginError::DuplicateState`。`state::<T>()` 缺失时返回 `PluginError::MissingState`。Plugin 之间共享的是 `Arc<T>`，不是副本。

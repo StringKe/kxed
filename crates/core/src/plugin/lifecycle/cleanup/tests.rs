@@ -127,6 +127,46 @@ async fn a_failed_drain_keeps_admission_open_for_the_remaining_drains() {
     assert!(!manager.readiness().is_ready());
 }
 
+struct StopObserver(Arc<Mutex<Vec<bool>>>);
+
+impl Plugin for StopObserver {
+    fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
+            Ok(())
+        })
+    }
+
+    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
+            Ok(())
+        })
+    }
+
+    fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
+        Box::pin(async move {
+            self.0.lock().unwrap().push(ctx.stop_token().is_cancelled());
+            ctx.stop_token().cancelled().await;
+            Ok(())
+        })
+    }
+}
+
+/// 没有 service task 的 plugin 在 request_stop 时没有 receiver，之后发给 hook 的 token 仍须已取消。
+#[tokio::test]
+async fn hooks_of_a_plugin_without_services_see_a_cancelled_stop_token() {
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let mut manager = PluginManager::new();
+    manager.register(StopObserver(observed.clone())).unwrap();
+    manager.boot().await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), manager.shutdown())
+        .await
+        .expect("shutdown hook waited on a stop token that was never cancelled")
+        .unwrap();
+    assert_eq!(*observed.lock().unwrap(), [false, true, true]);
+}
+
 #[tokio::test]
 async fn a_failed_begin_drain_still_runs_every_remaining_hook() {
     let log: DrainLog = Arc::new(Mutex::new(Vec::new()));

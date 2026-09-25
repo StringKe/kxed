@@ -252,7 +252,8 @@ impl TaskGroup {
 
     pub(crate) fn request_stop(&self) {
         self.state.lock().closed = true;
-        let _ = self.stop.send(true);
+        // 没有存活 receiver 时 send 不保存值，之后发放的 drain/shutdown token 会读到未取消。
+        self.stop.send_replace(true);
     }
 
     pub(crate) fn abort_all(&self) {
