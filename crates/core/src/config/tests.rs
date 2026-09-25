@@ -253,7 +253,7 @@ fn secret_values_are_redacted_by_formatters() {
         .unwrap_err()
         .to_string();
     assert!(!error.contains("private-token"));
-    assert!(error.contains("key `security`"), "{error}");
+    assert!(error.contains("key `security.token`"), "{error}");
 }
 
 #[test]

@@ -81,6 +81,22 @@ pub(crate) fn sanitized(error: &config::ConfigError) -> String {
     }
 }
 
+/// serde 的类型错误原文带着输入值，只保留 `expected` 之后由 schema 给出的部分；缺字段与未知字段只含字段名。
+pub(crate) fn field_diagnostic(message: &str, key: &str, origin: Option<&str>) -> String {
+    let (head, expected) = message
+        .rsplit_once(", expected ")
+        .unwrap_or((message, "valid configuration"));
+    if head.starts_with("missing field `") || head.starts_with("unknown field `") {
+        return diagnostic(head, expected, Some(key), origin);
+    }
+    let kind = if head.starts_with("invalid type") {
+        "invalid type"
+    } else {
+        "invalid value"
+    };
+    diagnostic(kind, expected, Some(key), origin)
+}
+
 fn diagnostic(kind: &str, expected: &str, key: Option<&str>, origin: Option<&str>) -> String {
     let mut message = format!("{kind}; expected {expected}");
     if let Some(key) = key {

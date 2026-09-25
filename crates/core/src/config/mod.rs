@@ -3,6 +3,7 @@ mod loader;
 mod repository;
 mod secret;
 mod source;
+mod text;
 
 pub use error::ConfigError;
 pub use loader::ConfigLoader;

@@ -1,8 +1,9 @@
 use super::loader::serialized_layer;
+use super::text::Text;
 use super::ConfigError;
 use config::Config;
 use parking_lot::RwLock;
-use serde::de::{DeserializeOwned, IntoDeserializer};
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use std::any::{type_name, Any, TypeId};
 use std::collections::HashMap;
@@ -200,27 +201,39 @@ where
     let value = values
         .get::<Value>(T::NAMESPACE)
         .map_err(section_error::<T>)?;
-    match tracked_deserialize::<T, _>(value.into_deserializer()) {
+    let mut track = serde_path_to_error::Track::new();
+    let parsed = tracked_deserialize::<T, _>(serde_path_to_error::Deserializer::new(
+        Text(value),
+        &mut track,
+    ));
+    match parsed {
         Ok(section) => Ok(section),
         Err(SectionFailure::Unknown(path)) => Err(unknown_field::<T>(&path)),
-        Err(SectionFailure::Invalid(_)) => coerced_section::<T>(values),
+        Err(SectionFailure::Invalid(error)) => Err(invalid_field::<T>(
+            values,
+            &track.path().to_string(),
+            &error,
+        )),
     }
 }
 
-// JSON 路径拒绝的取值可能只是需要 config-rs 的类型强制转换，这条回退必须保持同样的 unknown-field fail-closed。
-fn coerced_section<T>(values: &Config) -> Result<T, ConfigError>
+/// 取值来源（文件或环境变量）只有 config-rs 记得，按出错字段的完整 key 回查。
+fn invalid_field<T>(values: &Config, path: &str, error: &serde_json::Error) -> ConfigError
 where
     T: ConfigSection,
 {
-    let value = values
-        .get::<config::Value>(T::NAMESPACE)
-        .map_err(section_error::<T>)?;
-    match tracked_deserialize::<T, _>(value) {
-        Ok(section) => Ok(section),
-        Err(SectionFailure::Unknown(path)) => Err(unknown_field::<T>(&path)),
-        // 只有 Config::get 会把 namespace 补进 config-rs 的错误信息，错误归属靠这条路径保留。
-        Err(SectionFailure::Invalid(_)) => values.get(T::NAMESPACE).map_err(section_error::<T>),
-    }
+    let key = match path {
+        "." => T::NAMESPACE.to_string(),
+        path => format!("{}.{path}", T::NAMESPACE),
+    };
+    let origin = values
+        .get::<config::Value>(&key)
+        .ok()
+        .and_then(|value| value.origin().map(str::to_owned));
+    ConfigError::section(
+        T::NAMESPACE,
+        super::error::field_diagnostic(&error.to_string(), &key, origin.as_deref()),
+    )
 }
 
 fn section_error<T>(error: config::ConfigError) -> ConfigError

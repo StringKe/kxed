@@ -17,21 +17,23 @@ impl ConfigSection for ToggleConfig {
 }
 
 #[test]
-fn coerced_values_keep_the_section_readable() {
+fn text_and_integers_keep_the_section_readable() {
     let repository = ConfigLoader::testing()
-        .with_override("toggle.enabled", 1)
+        .with_override("toggle.enabled", "on")
+        .unwrap()
+        .with_override("toggle.label", 10)
         .unwrap()
         .load()
         .unwrap();
     let section = repository.section::<ToggleConfig>().unwrap();
     assert!(section.enabled);
-    assert_eq!(section.label, "compiled");
+    assert_eq!(section.label, "10");
 }
 
 #[test]
-fn coerced_values_do_not_disable_unknown_field_rejection() {
+fn parsed_text_does_not_disable_unknown_field_rejection() {
     let repository = ConfigLoader::testing()
-        .with_override("toggle.enabled", 1)
+        .with_override("toggle.enabled", "1")
         .unwrap()
         .with_override("toggle.labell", "typo")
         .unwrap()
@@ -42,14 +44,78 @@ fn coerced_values_do_not_disable_unknown_field_rejection() {
 }
 
 #[test]
-fn coerced_values_do_not_disable_validation_errors() {
+fn unparseable_text_names_the_key_without_echoing_the_value() {
     let repository = ConfigLoader::testing()
         .with_override("toggle.enabled", "not-a-bool")
         .unwrap()
         .load()
         .unwrap();
-    let error = repository.section::<ToggleConfig>().unwrap_err();
-    assert!(error.to_string().contains("toggle"), "{error}");
+    let error = repository
+        .section::<ToggleConfig>()
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("`toggle.enabled`"), "{error}");
+    assert!(error.contains("a boolean"), "{error}");
+    assert!(!error.contains("not-a-bool"), "{error}");
+}
+
+#[derive(Debug, Deserialize)]
+struct LimitsConfig {
+    port: u16,
+    ratio: f64,
+    enabled: bool,
+    ports: Vec<u16>,
+}
+
+impl ConfigSection for LimitsConfig {
+    const NAMESPACE: &'static str = "limits";
+
+    fn defaults() -> Value {
+        json!({ "port": 1, "ratio": 0.5, "enabled": false, "ports": [] })
+    }
+}
+
+#[test]
+fn text_parses_into_nested_numbers_and_booleans() {
+    let repository = ConfigLoader::testing()
+        .with_override(
+            "limits",
+            json!({ "port": "0080", "ratio": "1.5", "enabled": "YES", "ports": ["80", "443"] }),
+        )
+        .unwrap()
+        .load()
+        .unwrap();
+    let limits = repository.section::<LimitsConfig>().unwrap();
+    assert_eq!((limits.port, limits.ratio, limits.enabled), (80, 1.5, true));
+    assert_eq!(limits.ports, [80, 443]);
+}
+
+/// 取整、非零即真、`yes` -> 1 与非有限浮点都是有损或无意义的转换，一律 fail-closed。
+#[test]
+fn lossy_conversions_fail_closed() {
+    let cases = [
+        ("limits.port", json!(1.5)),
+        ("limits.port", json!("yes")),
+        ("limits.enabled", json!(0.1)),
+        ("limits.enabled", json!(2)),
+        ("limits.ratio", json!("nan")),
+        ("limits.ports", json!(["80", 1.5])),
+    ];
+    for (path, value) in cases {
+        let repository = ConfigLoader::testing()
+            .with_override(path, &value)
+            .unwrap()
+            .load()
+            .unwrap();
+        let error = repository
+            .section::<LimitsConfig>()
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("config section limits"),
+            "{path}={value}: {error}"
+        );
+    }
 }
 
 /// 拼错第一段的配置不属于任何 schema，section 内部的 unknown-field fail-closed 看不见它。
