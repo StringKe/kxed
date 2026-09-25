@@ -92,28 +92,13 @@ impl PresenceTable {
     pub fn put(&self, uid: crate::types::Uid, node: NodeId, seq: u64) -> Result<(), Reject> {
         let mut entries = self.shard(&uid).write();
         match entries.get_mut(&uid) {
-            None => {
-                let (slot, bytes) = self.reserve_route(&uid)?;
-                self.index_insert(&uid, node);
-                entries.insert(
-                    uid,
-                    PresenceState {
-                        entry: PresenceEntry { node, seq },
-                        sync_revision: 0,
-                        _slot: slot,
-                        _bytes: bytes,
-                    },
-                );
-            }
+            None => self.insert_route(&mut entries, &uid, PresenceEntry { node, seq }, 0)?,
             Some(current) if route_wins(&current.entry, node, seq) => {
                 let previous = current.entry.node;
-                if previous != node {
-                    self.index_insert(&uid, node);
-                    current.sync_revision = 0;
-                }
                 current.entry = PresenceEntry { node, seq };
                 if previous != node {
-                    self.index_remove(&uid, previous);
+                    current.sync_revision = 0;
+                    self.move_owner(&entries, &uid, previous, node);
                 }
             }
             Some(_) => {}
@@ -143,36 +128,59 @@ impl PresenceTable {
     ) -> Result<(), Reject> {
         let mut entries = self.shard(&uid).write();
         match entries.get_mut(&uid) {
-            None => {
-                let (slot, bytes) = self.reserve_route(&uid)?;
-                self.index_insert(&uid, node);
-                entries.insert(
-                    uid,
-                    PresenceState {
-                        entry: PresenceEntry { node, seq },
-                        sync_revision: revision,
-                        _slot: slot,
-                        _bytes: bytes,
-                    },
-                );
-            }
+            None => self.insert_route(&mut entries, &uid, PresenceEntry { node, seq }, revision)?,
             Some(current) if current.entry.node == node && current.entry.seq >= seq => {
                 current.sync_revision = revision;
             }
             Some(current) if route_wins(&current.entry, node, seq) => {
                 let previous = current.entry.node;
-                if previous != node {
-                    self.index_insert(&uid, node);
-                }
                 current.entry = PresenceEntry { node, seq };
                 current.sync_revision = revision;
                 if previous != node {
-                    self.index_remove(&uid, previous);
+                    self.move_owner(&entries, &uid, previous, node);
                 }
             }
             Some(_) => {}
         }
         Ok(())
+    }
+
+    /// 表与 owner 索引保存 uid 的独立副本并共用这一份分配：来帧的 uid 是读缓冲切片，
+    /// 直接保存会让一条 route 钉住整块缓冲，uid 字节预算就约束不了实际内存。
+    fn insert_route(
+        &self,
+        entries: &mut HashMap<crate::types::Uid, PresenceState>,
+        uid: &crate::types::Uid,
+        entry: PresenceEntry,
+        sync_revision: u64,
+    ) -> Result<(), Reject> {
+        let (slot, bytes) = self.reserve_route(uid)?;
+        let uid = crate::types::Uid(Bytes::copy_from_slice(&uid.0));
+        self.index_insert(&uid, entry.node);
+        entries.insert(
+            uid,
+            PresenceState {
+                entry,
+                sync_revision,
+                _slot: slot,
+                _bytes: bytes,
+            },
+        );
+        Ok(())
+    }
+
+    fn move_owner(
+        &self,
+        entries: &HashMap<crate::types::Uid, PresenceState>,
+        uid: &crate::types::Uid,
+        previous: NodeId,
+        node: NodeId,
+    ) {
+        let Some((stored, _)) = entries.get_key_value(uid) else {
+            return;
+        };
+        self.index_insert(stored, node);
+        self.index_remove(uid, previous);
     }
 
     /// 登记一次待清扫的 owner snapshot；同一 owner 只保留最新 revision。

@@ -58,6 +58,34 @@ fn authoritative_presence_sync_preserves_newer_and_other_owner_routes() {
     assert_eq!(table.owner_entries(owner).len(), 2);
 }
 
+#[test]
+fn stored_routes_do_not_retain_the_frame_buffers_their_uids_arrived_in() {
+    let table = PresenceTable::new();
+    let first = Bytes::from(vec![7u8; 64 * 1024]);
+    let second = Bytes::from(vec![7u8; 64 * 1024]);
+    let snapshot = Bytes::from(vec![9u8; 64 * 1024]);
+    table
+        .put(crate::types::Uid(first.slice(..8)), NodeId(3), 1)
+        .unwrap();
+    table
+        .put(crate::types::Uid(second.slice(..8)), NodeId(2), 2)
+        .unwrap();
+    table
+        .sync_owner_entry(crate::types::Uid(snapshot.slice(..8)), NodeId(4), 1, 1)
+        .unwrap();
+    assert_eq!(
+        table
+            .get(&crate::types::Uid(first.slice(..8)))
+            .unwrap()
+            .node,
+        NodeId(2)
+    );
+    assert_eq!(table.uid_bytes(), 16);
+    assert!(first.is_unique(), "表 key 仍引用首帧缓冲");
+    assert!(second.is_unique(), "换 owner 后的索引项仍引用来帧缓冲");
+    assert!(snapshot.is_unique(), "snapshot 合并的 route 仍引用来帧缓冲");
+}
+
 /// stale sweep 必须在 entry 写锁内摘 owner 索引：先放锁会让并发 put 重建的
 /// entry 被摘掉，evict_node 之后这条路由永远指向死节点。
 #[test]

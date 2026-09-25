@@ -476,7 +476,7 @@ Presence 是连接位置索引，不是用户数据库、鉴权系统或离线�
 
 `Uid` 是不透明 bytes，最大 65408 bytes。超限 bind 在修改本机连接表和发布 Presence 前返回 `Reject::TooLarge`，因此任何合法 Put、Evict 和权威快照都能放入 Fabric frame。
 
-每个 Runtime 的 canonical Presence table 同时受 262144 条 route 和 64MiB uid 原始字节约束。新 route 在修改 route shard 或 owner index 前一次性取得两份 RAII permit，permit 随 route 持有到 Evict、成员死亡清理或 table drop；已有 uid 的 LWW 更新不重复计费。任一预算不足返回 `Busy`，增加 `kxed_presence_admission_reject_total`，当前 `kxed_presence_uid_bytes` 作为 gauge 输出。
+每个 Runtime 的 canonical Presence table 同时受 262144 条 route 和 64MiB uid 原始字节约束。新 route 在修改 route shard 或 owner index 前一次性取得两份 RAII permit，permit 随 route 持有到 Evict、成员死亡清理或 table drop；已有 uid 的 LWW 更新不重复计费。table 与 owner index 共用 uid 的一份独立副本，不引用调用方或来帧的缓冲，uid 预算对应实际保存的字节。任一预算不足返回 `Busy`，增加 `kxed_presence_admission_reject_total`，当前 `kxed_presence_uid_bytes` 作为 gauge 输出。
 
 同一 uid 可以绑定在一个进程的多条 WebSocket/TCP/UDP 通道，本机 `ConnMap` 以 copy-on-write `Arc<[ConnEntry]>` 保留该 uid 的全部连接。投递热路径只 O(1) clone 不可变 snapshot 并在 shard lock 外校验和 enqueue；bind、unbind 或清理 Closed 时才重建该 uid 的有界列表。rebind 先接纳并提交新 uid，失败时旧 uid 保持可投递，成功后才移除旧 uid；同 uid 重复 bind 是 no-op。同步 bind/unbind 的结果表示本机 mutation 是否提交，提交后的 Put/Evict 广播失败不伪装成未绑定，而是记录稳定 warn、提升 recovery revision 并由反熵修复。跨进程 Presence 对每个 uid 只保存一个 canonical owner：
 
