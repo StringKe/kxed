@@ -1,4 +1,4 @@
-use super::service_support::{settings, until};
+use super::service_support::{settings, until, Probe};
 use super::support::Fixture;
 use kxed_task::{InstanceTrigger, RetryPolicy, TaskOptions, TaskOutcome};
 use std::sync::{atomic::Ordering, Arc};
@@ -7,6 +7,17 @@ use std::time::Duration;
 #[path = "../storage_sql/graph_service/support.rs"]
 pub(super) mod support;
 use support::{result, single_slot, Batch, Fold, Host, Pause};
+
+/// `shutdown` 停止在途执行，业务已完成而结果未提交的 child 按合同由接管进程重跑。
+/// 停机前等 host 执行完 `emitted` 个 child 并确认结果已提交，两个 host 的执行数之和才能证明重放复用已提交的 child。
+async fn children_committed(host: &Host, emitted: usize) {
+    until(|| host.children.finished.load(Ordering::Acquire) == emitted).await;
+    let ids = host.children.finished_ids.lock().unwrap().clone();
+    for id in ids {
+        let child = host.service.lookup::<Probe>(id).await.unwrap();
+        result(&child).await;
+    }
+}
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
@@ -76,6 +87,7 @@ async fn map_seal_and_reduce_recovery_restore_children_and_mutated_mapper_state(
             .await
             .unwrap();
         until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
+        children_committed(&first, if matches!(pause, Pause::Map) { 1 } else { 4 }).await;
         first.service.shutdown().await.unwrap();
         let second = Host::new(Arc::new(fixture.reconnect().await), 2, settings()).await;
         let recovered = second.service.lookup::<Fold>(handle.id()).await.unwrap();

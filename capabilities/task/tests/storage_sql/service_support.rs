@@ -1,7 +1,8 @@
 use kxed_core::plugin::PluginManager;
-use kxed_task::storage::TaskStore;
+use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{
-    NormalTask, TaskContext, TaskFuture, TaskMode, TaskOptions, TaskService, TaskSettings, TaskSpec,
+    NormalTask, ResultReadError, TaskContext, TaskFuture, TaskHandle, TaskMode, TaskOptions,
+    TaskResult, TaskService, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -14,6 +15,7 @@ pub struct ProbeState {
     pub origins: Mutex<Vec<kxed_task::TaskOrigin>>,
     pub gate: tokio::sync::Semaphore,
     pub finished: AtomicUsize,
+    pub finished_ids: Mutex<Vec<kxed_task::TaskId>>,
     pub dropped: AtomicUsize,
 }
 
@@ -25,6 +27,7 @@ impl ProbeState {
             origins: Mutex::new(Vec::new()),
             gate: tokio::sync::Semaphore::new(0),
             finished: AtomicUsize::new(0),
+            finished_ids: Mutex::new(Vec::new()),
             dropped: AtomicUsize::new(0),
         }
     }
@@ -71,6 +74,7 @@ impl NormalTask for Probe {
             if self.wait {
                 state.gate.acquire().await.unwrap().forget();
             }
+            state.finished_ids.lock().unwrap().push(context.id());
             state.finished.fetch_add(1, Ordering::AcqRel);
             Ok((state.host, context.attempt()))
         })
@@ -117,6 +121,18 @@ pub fn settings() -> TaskSettings {
 
 pub fn options() -> TaskOptions {
     TaskOptions::new(128).unwrap()
+}
+
+/// 读取失败不产生 Task outcome。单次读取超过 `control_deadline` 返回的 `Unavailable` 按合同重读，持续失败由调用方的总时限暴露。
+pub async fn settled<T: TaskSpec>(handle: &TaskHandle<T>) -> TaskResult<T> {
+    loop {
+        match handle.result().await {
+            Err(ResultReadError::Storage(TaskStoreError::Unavailable)) => {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            result => return result,
+        }
+    }
 }
 
 pub async fn until(mut ready: impl FnMut() -> bool) {

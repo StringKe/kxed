@@ -1,4 +1,4 @@
-use super::super::service_support::until;
+use super::super::service_support::{settled, until};
 use super::super::support::DatabaseFixture;
 use super::graph_task::{Pause, ProcessFold};
 use super::worker::{ProcessTask, Worker};
@@ -46,7 +46,7 @@ async fn recover(pause: Pause, signal: &str) {
         first.signal(signal);
     }
     let second = Worker::start(&fixture, directory.path(), 2).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(10), task.result())
+    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
         .await
         .unwrap_or_else(|error| {
             panic!(
@@ -128,7 +128,7 @@ async fn joining_process_executes_children_while_the_mapper_holds_its_local_slot
     .await;
     let second = Worker::start(&fixture, directory.path(), 2).await;
     until(|| second.log().contains("finished:")).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(10), task.result())
+    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
         .await
         .unwrap()
         .unwrap();

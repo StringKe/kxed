@@ -1,6 +1,6 @@
 mod fencing;
 
-use super::service_support::{options, settings, until, Probe, ProbeState};
+use super::service_support::{options, settings, settled, until, Probe, ProbeState};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
@@ -110,7 +110,7 @@ async fn sql_claims_execute_locally_without_a_second_dispatch() {
         .await
         .unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), task.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&task))
             .await
             .unwrap()
             .unwrap()
@@ -152,7 +152,7 @@ async fn affine_execution_uses_the_remote_host_and_cannot_replay_a_terminal_leas
         .await
         .unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), task.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&task))
             .await
             .unwrap()
             .unwrap()

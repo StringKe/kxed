@@ -1,6 +1,6 @@
 use super::super::routing::ReceiverOnly;
 use super::worker::{HostState, ProcessTask, Worker};
-use super::{options, settings, until, DatabaseFixture};
+use super::{options, settings, settled, until, DatabaseFixture};
 use bytes::Bytes;
 use kxed_core::plugin::PluginManager;
 use kxed_core::testing::PluginHarness;
@@ -129,7 +129,7 @@ async fn a_paused_remote_executor_cannot_resume_an_expired_coordinator_lease() {
     service.shutdown().await.unwrap();
     let recovered = Worker::start(&fixture, directory.path(), 3).await;
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(10), task.result())
+        tokio::time::timeout(Duration::from_secs(10), settled(&task))
             .await
             .unwrap()
             .unwrap()

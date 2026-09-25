@@ -1,9 +1,9 @@
 use super::super::service_support::settings;
-use super::super::support::DatabaseFixture;
+use super::super::support::{connect, DatabaseFixture};
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::SqlTaskStore;
 use kxed_task::{NormalTask, TaskContext, TaskFuture, TaskMode, TaskPlugin, TaskService, TaskSpec};
-use sea_orm::{ConnectOptions, Database, DbBackend};
+use sea_orm::DbBackend;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -61,9 +61,7 @@ async fn worker_entry() {
     };
     let host: u32 = host.parse().unwrap();
     let directory = PathBuf::from(std::env::var_os("KXED_TEST_TASK_WORKER_DIRECTORY").unwrap());
-    let mut connect = ConnectOptions::new(std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap());
-    connect.max_connections(4).sqlx_logging(false);
-    let database = Database::connect(connect).await.unwrap();
+    let database = connect(&std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap()).await;
     let store = SqlTaskStore::new(
         database,
         std::env::var("KXED_TEST_TASK_WORKER_NAMESPACE").unwrap(),
@@ -156,7 +154,8 @@ impl Worker {
     }
 
     pub async fn pause(&mut self, fixture: &DatabaseFixture) {
-        // SQLite 无法撤销暂停进程的文件锁；先独占写事务，确保这里只注入事务外的进程暂停。
+        // SQLite 无法撤销暂停进程的文件锁。WAL 下停在读取中的进程不阻塞其他连接，
+        // 只有写事务会；先占住写锁，确保暂停不落在写事务中。
         let transaction = if fixture.database.get_database_backend() == DbBackend::Sqlite {
             Some(
                 fixture

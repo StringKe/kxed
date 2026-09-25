@@ -133,7 +133,7 @@ SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都�
 
 `SqlTaskStore::migrate(&database).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引。默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。迁移不删除已有数据，不修改已有表结构；`health().await` 检查数据库时钟、表访问和记录格式。
 
-`connect` 为 SQLite 文件启用 WAL，并保留 `synchronous=FULL`，使结果查询不阻塞写入，同时保持每次提交的同步落盘。SQLite 连接是本进程内的 worker 线程，连接池取用前不做 ping。内存 SQLite 使用 SQLite 支持的内存日志模式。直接注入 SeaORM 连接时，由调用方配置日志与同步策略。
+`connect` 为 SQLite 文件启用 WAL，并保留 `synchronous=FULL`，使结果查询不阻塞写入，同时保持每次提交的同步落盘。SQLite 连接是本进程内的 worker 线程，连接池取用前不做 ping。内存 SQLite 使用 SQLite 支持的内存日志模式。直接注入 SeaORM 连接时，由调用方配置日志与同步策略；SQLx 不设置 `journal_mode`，未显式配置的新文件使用 rollback journal。多个进程共享同一个 SQLite 文件时应同样启用 WAL：rollback journal 下，一个停在读取中的进程（例如被 SIGSTOP）持有 SHARED 锁，其他进程的提交与新读取会一直 busy，直到该进程恢复或退出。
 
 SQLite 同一时刻只有一个写者，同一进程的接纳、执行检查点、结算和领取写入因此合并提交。每批最多 64 项，在一个 IMMEDIATE 事务中只提交一次。单项的逻辑错误只作用于该项：图 root 的结算和领取使用 savepoint，接纳、检查点和其他结算依靠 SQLite 的语句级回滚。数据库错误让整批回滚，没有逻辑错误的项都返回 `Unavailable`。提交结果未知时，接纳、检查点和结算返回 `CommitUnknown`，领取返回 `Unavailable`。批次在独立 task 中执行，调用方超时或取消不会中断已开始的事务。
 

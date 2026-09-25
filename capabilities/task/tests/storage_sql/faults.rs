@@ -1,4 +1,4 @@
-use super::service_support::{options, until, Host, Probe};
+use super::service_support::{options, settled, until, Host, Probe};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
 use kxed_task::storage::{
@@ -241,7 +241,7 @@ async fn an_unknown_admission_reply_keeps_the_durable_identifier_queryable() {
         panic!("{error}");
     };
     let task = host.service.lookup::<Probe>(id).await.unwrap();
-    let result = tokio::time::timeout(Duration::from_secs(5), task.result())
+    let result = tokio::time::timeout(Duration::from_secs(5), settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -287,7 +287,7 @@ async fn result_and_drain_wait_for_database_confirmation_while_renewing_the_leas
     assert!(metrics.contains("kxed_task_storage_errors_total{operation=\"finish\"}"));
     assert!(!metrics.contains("kxed_task_storage_errors_total{operation=\"finish\"} 0\n"));
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), task.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&task))
             .await
             .unwrap()
             .unwrap()

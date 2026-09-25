@@ -1,7 +1,7 @@
 use super::{
     options, until, DatabaseFixture, FaultStore, Host, InstanceTrigger, Probe, TaskOutcome,
 };
-use crate::service_support::settings;
+use crate::service_support::{settings, settled};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -46,7 +46,7 @@ async fn partial_claims_fill_idle_execution_slots_before_the_next_storage_poll()
     executor.state.gate.add_permits(4);
     for handle in handles {
         assert_eq!(
-            tokio::time::timeout(Duration::from_secs(5), handle.result())
+            tokio::time::timeout(Duration::from_secs(5), settled(&handle))
                 .await
                 .unwrap()
                 .unwrap()
@@ -82,7 +82,7 @@ async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_c
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
     let waiting = blocked.clone();
-    let waiter = tokio::spawn(async move { waiting.result().await });
+    let waiter = tokio::spawn(async move { settled(&waiting).await });
     until(|| {
         store
             .inspections
@@ -110,7 +110,7 @@ async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_c
                 .await
                 .unwrap();
             assert_eq!(
-                task.result().await.unwrap().as_ref(),
+                settled(&task).await.unwrap().as_ref(),
                 &TaskOutcome::Succeeded((7, 0))
             );
         }

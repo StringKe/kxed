@@ -1,4 +1,4 @@
-use super::service_support::{options, settings, until, Host, Probe};
+use super::service_support::{options, settings, settled, until, Host, Probe};
 use super::support::DatabaseFixture;
 use kxed_task::{
     CancellationToken, IdempotencyKey, InstanceTrigger, TaskOutcome, TaskStatus, TaskSubmitError,
@@ -31,7 +31,7 @@ async fn linked_cancel_survives_handle_drop_and_is_visible_after_reconnect() {
     let follower = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     let remote = follower.service.lookup::<Probe>(id).await.unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), remote.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&remote))
             .await
             .unwrap()
             .unwrap()
@@ -71,7 +71,7 @@ async fn linked_cancel_reaches_a_handler_running_on_another_instance() {
     until(|| executor.state.attempts.lock().unwrap().len() == 1).await;
     token.cancel();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), queued.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&queued))
             .await
             .unwrap()
             .unwrap()
@@ -116,7 +116,7 @@ async fn duplicate_admission_cannot_replace_the_first_cancellation_token() {
     assert_eq!(task.status().await.unwrap(), TaskStatus::Running);
     first.cancel();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), task.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&task))
             .await
             .unwrap()
             .unwrap()
@@ -170,7 +170,7 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
     );
     first.cancel();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), task.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&task))
             .await
             .unwrap()
             .unwrap()
@@ -187,7 +187,7 @@ async fn cancellation_watch_capacity_is_bounded_and_released_on_terminal_state()
         .await
         .unwrap();
     assert!(matches!(
-        tokio::time::timeout(Duration::from_secs(5), next.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&next))
             .await
             .unwrap()
             .unwrap()
@@ -215,7 +215,7 @@ async fn stopping_the_submitter_does_not_cancel_its_durable_task() {
     token.cancel();
     let follower = Host::new(Arc::new(fixture.reconnect().await), 2).await;
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), task.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&task))
             .await
             .unwrap()
             .unwrap()

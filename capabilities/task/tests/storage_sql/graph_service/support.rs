@@ -1,4 +1,4 @@
-use super::super::service_support::{settings, Probe, ProbeState};
+use super::super::service_support::{settings, settled, Probe, ProbeState};
 use kxed_core::plugin::PluginManager;
 use kxed_task::storage::TaskStore;
 use kxed_task::{
@@ -212,7 +212,7 @@ pub fn single_slot() -> TaskSettings {
 pub async fn result<T: TaskSpec>(
     handle: &kxed_task::TaskHandle<T>,
 ) -> Arc<TaskOutcome<T::Output, T::Error>> {
-    match tokio::time::timeout(std::time::Duration::from_secs(10), handle.result()).await {
+    match tokio::time::timeout(std::time::Duration::from_secs(10), settled(handle)).await {
         Ok(Ok(result)) => result,
         Ok(Err(error)) => panic!(
             "result read failed: {error}, status: {:?}",

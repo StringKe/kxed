@@ -1,5 +1,5 @@
 use super::graph_service::support::{Fold, Host as GraphHost, Pause};
-use super::service_support::{options, settings, Host, Probe};
+use super::service_support::{options, settings, settled, Host, Probe};
 use super::support::{until, Fixture};
 use kxed_task::storage::RedisTaskStore;
 use kxed_task::TaskOutcome;
@@ -111,7 +111,7 @@ async fn killed_and_paused_workers_lose_their_lease_and_replacement_returns_the_
         worker.signal(signal);
         let replacement = Host::new(Arc::new(fixture.reconnect().await), 2).await;
         replacement.state.gate.add_permits(1);
-        let outcome = tokio::time::timeout(Duration::from_secs(8), task.result())
+        let outcome = tokio::time::timeout(Duration::from_secs(8), settled(&task))
             .await
             .unwrap()
             .unwrap();

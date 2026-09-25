@@ -4,7 +4,7 @@ mod graph_task;
 mod remote;
 mod worker;
 
-use super::service_support::{options, settings, until};
+use super::service_support::{options, settings, settled, until};
 use super::support::DatabaseFixture;
 use kxed_task::{TaskOutcome, TaskService};
 use std::collections::HashSet;
@@ -40,7 +40,7 @@ async fn fault_recovery(signal: &str) {
         first.signal(signal);
     }
     let second = Worker::start(&fixture, directory.path(), 2).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(10), task.result())
+    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
         .await
         .unwrap()
         .unwrap();
@@ -98,7 +98,7 @@ async fn extra_processes_claim_pending_work_without_changing_the_task_api() {
     let second = Worker::start(&fixture, directory.path(), 2).await;
     let mut executors = HashSet::new();
     for task in tasks {
-        let outcome = tokio::time::timeout(Duration::from_secs(10), task.result())
+        let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&task))
             .await
             .unwrap()
             .unwrap();

@@ -168,12 +168,28 @@ async fn wait_for_eligible_remotes(fabric: &FabricHandle, min_remote: usize, tim
     }
 }
 
+/// 读取失败不产生 Task outcome。单次读取超时返回的 `Unavailable` 按合同重读，持续失败由调用方的总时限暴露。
+async fn settled<T: kxed_task::TaskSpec>(
+    handle: &kxed_task::TaskHandle<T>,
+) -> kxed_task::TaskResult<T> {
+    loop {
+        match handle.result().await {
+            Err(kxed_task::ResultReadError::Storage(
+                kxed_task::storage::TaskStoreError::Unavailable,
+            )) => {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            result => return result,
+        }
+    }
+}
+
 async fn submit_and_expect_success(service: &TaskService, value: u32) {
     let handle = RemoteRouteTask(value)
         .submit(service, TaskOptions::new(64).unwrap())
         .await
         .expect("submit accepted");
-    let outcome = tokio::time::timeout(Duration::from_secs(10), handle.result())
+    let outcome = tokio::time::timeout(Duration::from_secs(10), settled(&handle))
         .await
         .unwrap()
         .expect("result available");
@@ -260,7 +276,7 @@ async fn queued_work_waits_for_an_executor_without_running_on_the_producer() {
     assert!(!SCHEDULING_ONLY_RAN_LOCALLY.load(Ordering::Acquire));
 
     let (_fabric, _seed, executor) = start_remote_executor(Vec::new(), store).await;
-    let outcome = tokio::time::timeout(Duration::from_secs(5), handle.result())
+    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&handle))
         .await
         .unwrap()
         .unwrap();

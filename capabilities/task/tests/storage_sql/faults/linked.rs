@@ -1,4 +1,5 @@
 use super::{options, until, DatabaseFixture, FaultStore, Host, Probe};
+use crate::service_support::settled;
 use kxed_task::storage::TaskStoreError;
 use kxed_task::{CancellationToken, TaskOutcome, TaskSubmitError};
 use std::sync::atomic::Ordering;
@@ -29,7 +30,7 @@ async fn an_unknown_admission_does_not_lose_its_linked_cancellation() {
     token.cancel();
     let handle = host.service.lookup::<Probe>(id).await.unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), handle.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&handle))
             .await
             .unwrap()
             .unwrap()
@@ -68,7 +69,7 @@ async fn abandoning_the_submission_future_does_not_abandon_the_link() {
     token.cancel();
     let handle = host.service.lookup::<Probe>(id).await.unwrap();
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), handle.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&handle))
             .await
             .unwrap()
             .unwrap()
@@ -102,7 +103,7 @@ async fn transient_cancellation_failure_and_lost_reply_are_retried() {
     store.lose_cancel_reply.store(true, Ordering::Release);
     store.block_cancel.store(false, Ordering::Release);
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), handle.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&handle))
             .await
             .unwrap()
             .unwrap()

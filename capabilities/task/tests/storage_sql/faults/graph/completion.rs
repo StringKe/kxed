@@ -1,6 +1,6 @@
 use super::super::FaultStore;
 use crate::graph_service::support::Host;
-use crate::service_support::{settings, until, Probe};
+use crate::service_support::{settings, settled, until, Probe};
 use crate::support::DatabaseFixture;
 use kxed_task::{
     ChildKey, ChildOutcomeOf, InstanceTrigger, MapContext, MapReduceTask, ReduceContext,
@@ -84,7 +84,7 @@ async fn child_completion_starts_reduction_before_the_next_storage_poll() {
         .unwrap();
     until(|| store.graph_pending_reads.load(Ordering::Acquire) > 0).await;
     host.children.gate.add_permits(4);
-    let completed = tokio::time::timeout(Duration::from_secs(2), root.result()).await;
+    let completed = tokio::time::timeout(Duration::from_secs(2), settled(&root)).await;
     root.cancel().await.unwrap();
     host.service.shutdown().await.unwrap();
     assert_eq!(

@@ -39,7 +39,7 @@ async fn a_request_from_the_previous_attempt_cannot_execute_under_the_same_owner
     assert_eq!(*state.attempts.lock().unwrap(), vec![0, 1]);
     state.gate.add_permits(1);
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), task.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&task))
             .await
             .unwrap()
             .unwrap()
@@ -76,7 +76,7 @@ async fn affine_execution_without_the_shared_lease_never_runs_a_handler() {
             .await
             .unwrap();
         assert_eq!(
-            tokio::time::timeout(Duration::from_secs(5), task.result())
+            tokio::time::timeout(Duration::from_secs(5), settled(&task))
                 .await
                 .unwrap()
                 .unwrap()
@@ -172,7 +172,7 @@ async fn remote_observation_does_not_renew_a_retired_coordinator_lease() {
     let recovered = crate::service_support::Host::new(Arc::new(fixture.store.clone()), 3).await;
     recovered.state.gate.add_permits(1);
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), task.result())
+        tokio::time::timeout(Duration::from_secs(5), settled(&task))
             .await
             .unwrap()
             .unwrap()

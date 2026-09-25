@@ -1,5 +1,5 @@
 use super::routing::ReceiverOnly;
-use super::service_support::{options, settings, until, Probe, ProbeState};
+use super::service_support::{options, settings, settled, until, Probe, ProbeState};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
@@ -100,7 +100,7 @@ async fn storage_notifications_wake_remote_claims_and_result_readers_without_bec
     )
     .await
     .unwrap();
-    let waiting = tokio::spawn(async move { task.result().await });
+    let waiting = tokio::spawn(async move { settled(&task).await });
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(!waiting.is_finished());
     state.gate.add_permits(1);
@@ -149,7 +149,7 @@ async fn dropped_storage_notifications_fall_back_to_shared_state_polling() {
         )
         .await
         .unwrap();
-    let result = tokio::time::timeout(Duration::from_secs(2), task.result())
+    let result = tokio::time::timeout(Duration::from_secs(2), settled(&task))
         .await
         .unwrap()
         .unwrap();

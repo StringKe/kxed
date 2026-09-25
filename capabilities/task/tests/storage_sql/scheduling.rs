@@ -1,4 +1,4 @@
-use super::service_support::{options, settings, until, Host, Probe};
+use super::service_support::{options, settings, settled, until, Host, Probe};
 use super::support::DatabaseFixture;
 use kxed_task::{InstanceTrigger, TaskOutcome};
 use std::sync::Arc;
@@ -41,11 +41,11 @@ async fn a_freed_execution_slot_claims_pending_work_without_waiting_for_the_idle
     host.state.gate.add_permits(1);
     tokio::time::timeout(Duration::from_secs(2), async {
         assert_eq!(
-            blocked.result().await.unwrap().as_ref(),
+            settled(&blocked).await.unwrap().as_ref(),
             &TaskOutcome::Succeeded((7, 0))
         );
         assert_eq!(
-            queued.result().await.unwrap().as_ref(),
+            settled(&queued).await.unwrap().as_ref(),
             &TaskOutcome::Succeeded((7, 0))
         );
     })

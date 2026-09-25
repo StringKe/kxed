@@ -1,4 +1,4 @@
-use super::service_support::{options, Host, Probe};
+use super::service_support::{options, settled, Host, Probe};
 use super::support::DatabaseFixture;
 use kxed_task::{CancelOutcome, InstanceTrigger, TaskOutcome, TaskStatus};
 use std::sync::Arc;
@@ -57,7 +57,7 @@ async fn durable_cancel_metrics_count_replies_without_shutdown_cleanup() {
         .await
         .unwrap();
     assert_eq!(
-        completed.result().await.unwrap().as_ref(),
+        settled(&completed).await.unwrap().as_ref(),
         &TaskOutcome::Succeeded((7, 0))
     );
     assert_eq!(

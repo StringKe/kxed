@@ -1,4 +1,4 @@
-use super::service_support::{options, settings, Host, Probe, ProbeState};
+use super::service_support::{options, settings, settled, Host, Probe, ProbeState};
 use super::support::Fixture;
 use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady};
 use kxed_task::storage::TaskStore;
@@ -61,7 +61,7 @@ async fn plugin_activation_rollback_and_shutdown_own_connections_without_losing_
             assert!(manager.ready().await.is_err());
         } else {
             manager.ready().await.unwrap();
-            let result = tokio::time::timeout(Duration::from_secs(5), task.result())
+            let result = tokio::time::timeout(Duration::from_secs(5), settled(&task))
                 .await
                 .unwrap()
                 .unwrap();

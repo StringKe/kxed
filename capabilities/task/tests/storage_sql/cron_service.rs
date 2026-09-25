@@ -1,10 +1,10 @@
-use super::service_support::{options, settings, until, Host, Probe};
+use super::service_support::{options, settings, settled, until, Host, Probe};
 use super::support::DatabaseFixture;
 use chrono::{Datelike, Timelike};
-use kxed_task::storage::{CronStore, TaskStore};
+use kxed_task::storage::{CronStore, TaskStore, TaskStoreError};
 use kxed_task::{
-    CronCancelOutcome, CronHandle, CronOccurrence, CronOccurrenceCursor, CronSchedule, RetryPolicy,
-    TaskOrigin, TaskOutcome, TaskSpec,
+    CronCancelOutcome, CronHandle, CronOccurrence, CronOccurrenceCursor, CronReadError,
+    CronSchedule, RetryPolicy, TaskOrigin, TaskOutcome, TaskSpec,
 };
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -35,12 +35,10 @@ pub(super) async fn wait_occurrences<T: TaskSpec>(
 ) -> Vec<CronOccurrence<T>> {
     tokio::time::timeout(Duration::from_secs(8), async {
         loop {
-            let records = handle
-                .occurrences(CronOccurrenceCursor::Start, 32)
-                .await
-                .unwrap();
-            if records.len() >= count {
-                return records;
+            match handle.occurrences(CronOccurrenceCursor::Start, 32).await {
+                Ok(records) if records.len() >= count => return records,
+                Ok(_) | Err(CronReadError::Storage(TaskStoreError::Unavailable)) => {}
+                Err(error) => panic!("{error:?}"),
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
@@ -99,7 +97,7 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
         vec![first, first + 1_000, first + 2_000]
     );
     for occurrence in records.iter().take(3) {
-        let outcome = tokio::time::timeout(Duration::from_secs(5), occurrence.handle().result())
+        let outcome = tokio::time::timeout(Duration::from_secs(5), settled(occurrence.handle()))
             .await
             .unwrap()
             .unwrap();
@@ -188,7 +186,7 @@ async fn cross_instance_cancel_preserves_accepted_work_and_old_handles_cannot_ca
     right.state.gate.add_permits(16);
     for occurrence in accepted.iter().chain(&new_records) {
         assert!(matches!(
-            tokio::time::timeout(Duration::from_secs(5), occurrence.handle().result())
+            tokio::time::timeout(Duration::from_secs(5), settled(occurrence.handle()))
                 .await
                 .unwrap()
                 .unwrap()
@@ -223,7 +221,7 @@ async fn cron_retry_derives_its_idempotency_key_and_exhausted_schedules_remain_q
         .await
         .unwrap();
     let occurrences = wait_occurrences(&schedule, 1).await;
-    let result = tokio::time::timeout(Duration::from_secs(5), occurrences[0].handle().result())
+    let result = tokio::time::timeout(Duration::from_secs(5), settled(occurrences[0].handle()))
         .await
         .unwrap()
         .unwrap();

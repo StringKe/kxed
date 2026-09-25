@@ -1,4 +1,4 @@
-use super::service_support::{options, settings, Host, Probe, ProbeState};
+use super::service_support::{options, settings, settled, Host, Probe, ProbeState};
 use super::support::DatabaseFixture;
 use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady};
 use kxed_task::storage::{CronStore, SqlTaskStore, TaskStore};
@@ -108,13 +108,13 @@ async fn recovery_waits_for_activation_and_readiness_failure_does_not_claim_work
     let service = active.app_state().require::<TaskService>().unwrap();
     service.register_normal::<Probe>().unwrap();
     active.ready().await.unwrap();
-    let result = tokio::time::timeout(Duration::from_secs(5), task.result())
+    let result = tokio::time::timeout(Duration::from_secs(5), settled(&task))
         .await
         .unwrap()
         .unwrap();
     assert_eq!(result.as_ref(), &TaskOutcome::Succeeded((3, 0)));
     let occurrences = super::cron_service::wait_occurrences(&plan, 1).await;
-    let result = tokio::time::timeout(Duration::from_secs(5), occurrences[0].handle().result())
+    let result = tokio::time::timeout(Duration::from_secs(5), settled(occurrences[0].handle()))
         .await
         .unwrap()
         .unwrap();

@@ -1,6 +1,6 @@
 use super::FaultStore;
 use crate::cron_service::{future_once, wait_occurrences};
-use crate::service_support::{options, Host, Probe};
+use crate::service_support::{options, settled, Host, Probe};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::{CronStore, TaskStoreError};
 use kxed_task::{CronOccurrenceCursor, CronScheduleError, TaskOutcome};
@@ -48,7 +48,7 @@ async fn unknown_registration_reply_is_queryable_and_repeated_registration_is_id
     assert_eq!(queried.id(), repeated.id());
     let records = wait_occurrences(&queried, 1).await;
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), records[0].handle().result())
+        tokio::time::timeout(Duration::from_secs(5), settled(records[0].handle()))
             .await
             .unwrap()
             .unwrap()
@@ -87,7 +87,7 @@ async fn lost_occurrence_commit_reply_does_not_repeat_work_after_restart() {
         .unwrap();
     let records = wait_occurrences(&schedule, 1).await;
     assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), records[0].handle().result())
+        tokio::time::timeout(Duration::from_secs(5), settled(records[0].handle()))
             .await
             .unwrap()
             .unwrap()

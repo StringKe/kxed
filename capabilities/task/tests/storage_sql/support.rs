@@ -1,6 +1,7 @@
 use bytes::Bytes;
 use kxed_task::storage::{SqlTaskStore, StoredTaskType, TaskAdmission, TaskClaim};
 use kxed_task::TaskId;
+use sea_orm::sqlx::sqlite::{SqliteJournalMode, SqliteSynchronous};
 use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use std::time::Duration;
 
@@ -49,9 +50,18 @@ impl DatabaseFixture {
     }
 }
 
-async fn connect(url: &str) -> DatabaseConnection {
+/// 注入的连接由调用方配置 SQLite 日志模式；与 `SqlTaskStore::connect` 一致使用 WAL。
+/// rollback journal 下停在读取中的进程持有 SHARED 锁，其他进程的提交与新读取会一直 busy。
+pub async fn connect(url: &str) -> DatabaseConnection {
     let mut options = ConnectOptions::new(url);
-    options.max_connections(4).sqlx_logging(false);
+    options
+        .max_connections(4)
+        .sqlx_logging(false)
+        .map_sqlx_sqlite_opts(|options| {
+            options
+                .journal_mode(SqliteJournalMode::Wal)
+                .synchronous(SqliteSynchronous::Full)
+        });
     Database::connect(options).await.unwrap()
 }
 
