@@ -28,6 +28,28 @@ impl SqlTaskStore {
         Ok(Some(transaction))
     }
 
+    /// 进度与结果页只读，在同一快照里校验 fence 后读取；持有 root 锁会让领取者跳过整图，也会排在领取事务之后。
+    pub(super) async fn graph_snapshot(
+        &self,
+        root: TaskLease,
+    ) -> Result<Option<SqlTransaction>, TaskStoreError> {
+        if !self.driver.row_locks() {
+            return self.graph_transaction(root).await;
+        }
+        let transaction = self.begin_snapshot().await?;
+        if !self
+            .root_is_live(&transaction, self.live_lease(root)?)
+            .await?
+        {
+            transaction
+                .rollback()
+                .await
+                .map_err(|_| TaskStoreError::Unavailable)?;
+            return Ok(None);
+        }
+        Ok(Some(transaction))
+    }
+
     pub(super) async fn lock_graph_root(
         &self,
         transaction: &DatabaseTransaction,
@@ -58,6 +80,14 @@ impl SqlTaskStore {
                 .map_err(|_| TaskStoreError::Unavailable)?;
         }
         // 等待锁期间租约可能过期，必须在取得锁后重新检查数据库时钟与 fence。
+        self.root_is_live(transaction, condition).await
+    }
+
+    async fn root_is_live(
+        &self,
+        transaction: &DatabaseTransaction,
+        condition: Cond,
+    ) -> Result<bool, TaskStoreError> {
         let query = Query::select()
             .column("id")
             .from(super::super::TABLE)

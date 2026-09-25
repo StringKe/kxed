@@ -24,7 +24,7 @@ pub(super) struct ChildSummary {
 }
 
 impl ChildSummary {
-    /// 已锁 root 的统计必须与图记录的 emitted 完全一致，任何缺失或越界的 child 都是损坏。
+    /// 已锁 root 或同一快照内的统计必须与图记录的 emitted 完全一致，任何缺失或越界的 child 都是损坏。
     pub fn verify(&self, emitted: u32) -> Result<(), TaskStoreError> {
         if self.invalid
             || self.total != u64::from(emitted)

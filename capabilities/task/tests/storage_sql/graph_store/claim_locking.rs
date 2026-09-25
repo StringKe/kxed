@@ -1,4 +1,4 @@
-use super::{admission, child, child_claim, definition, root, DatabaseFixture};
+use super::{admission, child, child_claim, children, definition, root, DatabaseFixture};
 use kxed_task::storage::{GraphStore, TaskStore};
 use kxed_task::{TaskId, TaskMode, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -43,6 +43,46 @@ async fn a_claim_skips_a_graph_whose_root_is_locked_elsewhere() {
     blocker.rollback().await.unwrap();
     let children = claimer.claim(child_claim(3)).await.unwrap();
     assert_eq!(children.len(), 2);
+}
+
+#[tokio::test]
+async fn graph_reads_do_not_wait_for_a_root_locked_elsewhere() {
+    let fixture = DatabaseFixture::new().await;
+    if fixture.database.get_database_backend() == DbBackend::Sqlite {
+        eprintln!("SKIP: SQLite serializes writers and has no row locks to wait on");
+        return;
+    }
+    let root = root(&fixture, definition(TaskMode::Map)).await;
+    for ordinal in 0..2 {
+        fixture
+            .store
+            .append_graph_child(child(root, ordinal, &ordinal.to_string()))
+            .await
+            .unwrap();
+    }
+    let blocker = fixture.database.begin().await.unwrap();
+    let lock = Query::select()
+        .column("id")
+        .from("kxed_task_records")
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").eq(root.id.to_string()))
+        .lock_exclusive()
+        .to_owned();
+    assert!(blocker.query_one(&lock).await.unwrap().is_some());
+    let reader = fixture.reconnect().await;
+    let (progress, children) = tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::join!(
+            reader.graph_progress(root),
+            reader.graph_children(children(root))
+        )
+    })
+    .await
+    .expect("graph read waited for a root locked elsewhere");
+    let progress = progress.unwrap().unwrap();
+    assert_eq!(progress.graph.emitted, 2);
+    assert_eq!(progress.terminal_children, 0);
+    assert_eq!(children.unwrap().unwrap().len(), 2);
+    blocker.rollback().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

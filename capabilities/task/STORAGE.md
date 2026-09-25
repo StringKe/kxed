@@ -92,7 +92,7 @@ child 统计包括每张图的 child 数、最大 ordinal、损坏计数、在�
 - PostgreSQL 用两条单表语句读取 child 链接与任务状态，在进程内配对。
 - MySQL 与 SQLite 用一条语句完成：child 表按 `(namespace, id)` 主键左连接任务记录，再按 root 分组聚合。这两种数据库对全主键等值连接总是走主键，不受 namespace 统计影响；每次领取只返回每张图一行，root 锁持有期间不需要把整图 child 读回进程。
 
-PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环。图快照和变更仍通过阻塞的 root 锁遵循 root -> child 锁序，锁等待后重新核对租约与 fence。
+PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环。打开图、接纳 child、封口、检查点与进入 reduce 仍通过阻塞的 root 锁遵循 root -> child 锁序，锁等待后重新核对租约与 fence。`graph_progress` 与 `graph_children` 只读，在 REPEATABLE READ 只读事务里用同一快照核对租约与 fence 后读取，不取 root 锁：协调者轮询进度时既不排在领取事务之后，也不让领取者跳过整张图。SQLite 仍在写锁下读取。
 
 ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行。`kxed_task_cancel_total` 记录取消请求得到的 `Cancelled` 或 `TooLate` 答复，重复调用也计数；停机清理和租约撤销不计入取消请求。`kxed_task_result_read_total` 记录结果读取的成功和错误分类。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替。
 

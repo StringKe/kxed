@@ -11,7 +11,7 @@ impl SqlTaskStore {
         &self,
         root: TaskLease,
     ) -> Result<Option<GraphProgress>, TaskStoreError> {
-        let Some(transaction) = self.graph_transaction(root).await? else {
+        let Some(transaction) = self.graph_snapshot(root).await? else {
             return Ok(None);
         };
         let result = async {
@@ -38,7 +38,7 @@ impl SqlTaskStore {
         query: GraphChildrenQuery,
     ) -> Result<Option<Vec<StoredGraphChild>>, TaskStoreError> {
         query.validate()?;
-        let Some(transaction) = self.graph_transaction(query.root).await? else {
+        let Some(transaction) = self.graph_snapshot(query.root).await? else {
             return Ok(None);
         };
         let result = async {

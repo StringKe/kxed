@@ -1,7 +1,7 @@
 use super::driver::Driver;
 use super::{SqlTaskStore, TaskStoreError};
 use sea_orm::{
-    ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, IsolationLevel,
+    AccessMode, ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbErr, IsolationLevel,
     TransactionTrait,
 };
 use std::ops::Deref;
@@ -43,10 +43,27 @@ impl SqlTaskStore {
         &self,
         isolation: Option<IsolationLevel>,
     ) -> Result<SqlTransaction, TaskStoreError> {
+        self.begin_config(isolation, None).await
+    }
+
+    /// 多条语句读同一提交点，不取行锁。
+    pub(super) async fn begin_snapshot(&self) -> Result<SqlTransaction, TaskStoreError> {
+        self.begin_config(
+            Some(IsolationLevel::RepeatableRead),
+            Some(AccessMode::ReadOnly),
+        )
+        .await
+    }
+
+    async fn begin_config(
+        &self,
+        isolation: Option<IsolationLevel>,
+        access: Option<AccessMode>,
+    ) -> Result<SqlTransaction, TaskStoreError> {
         let writer = self.writer().await;
         let transaction = self
             .database
-            .begin_with_config(isolation, None)
+            .begin_with_config(isolation, access)
             .await
             .map_err(|_| TaskStoreError::Unavailable)?;
         Ok(SqlTransaction {
