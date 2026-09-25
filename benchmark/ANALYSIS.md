@@ -100,7 +100,7 @@ NVMe 的单次同步写比 EBS 快约 8 倍，F2 却比 EBS 慢。`strace -c` �
 
 AWS 上首轮 PostgreSQL 矩阵在 N=1 出现 1 次 `operation="claim"` 存储错误，D4 判为 FAIL。开启 `auto_explain` 后，39 条 100 至 515ms 的慢语句全部是候选扫描。候选的图统计用关联子查询从 child 查任务记录，新 namespace 的统计把 namespace 条件估计为 1 行，所有以 namespace 开头的索引代价相同。优化器为每个 child 选择只有 namespace 条件的幂等键索引：一条语句中 `loops=448`，每次 `Rows Removed by Filter: 1071`，单条耗时 509.6ms。一次领取累计超过 1s 的 `control_deadline`，领取以 `Unavailable` 结束并记录存储错误。
 
-本机用只含 1 行的 ANALYZE 复现了同一计划。修复不使用 planner hint、不关闭 nested loop、不增加连接或延长期限。图归属、图配额、child 状态和子任务分页改为只带常量键的单表语句，由进程按 child 链接配对。同样的过期统计下，每条语句至多扫描一次 namespace，不再随候选数或 child 数放大。
+本机用只含 1 行的 ANALYZE 复现了同一计划。修复不使用 planner hint、不关闭 nested loop、不增加连接或延长期限。图归属、图配额和子任务分页改为只带常量键的单表语句；PostgreSQL 的 child 统计也拆成 child 链接与任务状态两条单表语句，由进程配对。同样的过期统计下，每条语句至多扫描一次 namespace，不再随候选数或 child 数放大。
 
 MySQL 在 REPEATABLE READ 下沿用领取事务首次读取的快照，root 锁之后读不到上一个持有者刚提交的租约，因此领取事务使用 READ COMMITTED。存储测试也暴露了相同的锁语义：测试在共享库上用 REPEATABLE READ 做范围 UPDATE，会在相邻 namespace 的首行加 `X,GAP` 锁，阻塞其他测试的接纳与 `SKIP LOCKED` 领取。测试改为按 namespace 过滤并在 MySQL 上使用 READ COMMITTED，`performance_schema.data_locks` 中只剩表级 `IX` 锁。
 
@@ -121,7 +121,21 @@ MySQL 在 REPEATABLE READ 下沿用领取事务首次读取的快照，root 锁�
 
 较早 binary 的 PostgreSQL 矩阵因领取超时没有完成，无法给出同口径对照；最终 binary 的 PostgreSQL N=1 Normal 与 MapReduce 分别为 125.07 Task/s 和 116.43 child/s。较早的 MySQL 结果只有一次完整矩阵，SQLite 为同样 10 台机器的均值。
 
-改写后，每次领取对候选所属的图读取全部 child 链接与状态并在进程内配对，语句数和读取行数随图的 child 数增长；原实现用一条带关联子查询的语句完成。这是候选原因，每次领取的语句数、行数与耗时尚未分项测量，下降的确切归因为 UNKNOWN。MySQL MapReduce 的 map 阶段在 N=10 为 354.64ms，是 PostgreSQL 的 3.7 倍，也需要同一测量区分 root 锁等待与读取成本。
+本机 MySQL 8.4 的全量语句日志给出了分项成本。表中最终 binary 在一次领取里读两遍整图 child：root 锁之前的配额预过滤读一遍，锁住 root 之后的配额核对再读一遍。一次完整矩阵中，child 链接读取 99,951 次、返回 7,766,238 行，child 状态读取 55,805 次、返回 7,423,680 行，平均每次约 78 行和 133 行。root 锁持有到领取事务提交，这些读取与进程内解码直接延长同一张图其他 child 的领取与结算等待。
+
+MySQL 与 SQLite 随后改为一条聚合语句：child 表按主键左连接任务记录，再按 root 分组，每张图只返回一行。EXPLAIN 显示 MySQL 以主键 range 读取 child、以主键 eq_ref 读取任务记录，4 张图读 128 个 child 与 128 条任务记录；SQLite 在 ANALYZE 前后都走两张表的主键。PostgreSQL 保留两条单表语句。
+
+本机对照在 Docker 中的 MySQL 8.4.11 上进行，binlog 与每次提交刷盘均开启，改动前后的 release binary 交替各运行 2 次：
+
+| N | MapReduce 固定批次，child/s，改动前 -> 改动后 | 稳态，child/s，改动前 -> 改动后 |
+| --- | --- | --- |
+| 1 | 124.3 -> 130.6（+5.1%） | 135.8 -> 141.7（+4.3%） |
+| 2 | 215.0 -> 233.4（+8.6%） | 219.8 -> 243.2（+10.6%） |
+| 4 | 313.2 -> 328.5（+4.9%） | 314.2 -> 352.2（+12.1%） |
+| 8 | 391.4 -> 446.6（+14.1%） | 401.8 -> 461.5（+14.9%） |
+| 10 | 401.4 -> 453.6（+13.0%） | 411.2 -> 462.7（+12.5%） |
+
+每个 N 下，改动后的每一次结果都高于改动前的每一次结果。Normal 不经过图统计，差异在噪声内。本机每次提交平均 4.5ms，读取成本在总耗时中的占比低于 AWS，AWS 上的恢复幅度仍为 UNKNOWN。MySQL MapReduce 的 map 阶段在 N=10 为 354.64ms，是 PostgreSQL 的 3.7 倍，root 锁等待与读取成本的拆分同样等待 AWS 复测。记录见 [2026-09-25 child 统计](../docs/verification/2026-09-25-child-stats.md)。
 
 PostgreSQL MapReduce 的扩容随 N 不单调：固定批次 N=4/8/10 为 2.334/2.254/5.744 倍，稳态 N=8 为 1.608 倍，低于 N=4 的 2.697 倍。每个 N 使用新 namespace，统计信息的状态随运行时间变化，其他仍带关联条件的语句也可能受过期统计影响。这一现象只有一次矩阵，原因 UNKNOWN。
 
