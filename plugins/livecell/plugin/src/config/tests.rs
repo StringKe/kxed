@@ -1,6 +1,6 @@
 //! `livecell.assets` 的配置合同：默认值、source precedence、fail-closed 与错误脱敏。
 
-use super::LivecellSection;
+use super::{LivecellSection, SwitchMode};
 use kxed_core::{ConfigError, ConfigLoader, ConfigSection};
 use serde_json::json;
 use std::path::Path;
@@ -105,6 +105,36 @@ fn asset_errors_do_not_echo_the_configured_value() {
 #[test]
 fn asset_keys_are_rejected_when_they_are_misspelled() {
     let error = section(&[], &[("livecell.assets.base_uri", json!("/static"))])
+        .expect_err("unknown field must fail closed");
+    assert!(
+        matches!(&error, ConfigError::Section { namespace, .. } if *namespace == "livecell"),
+        "{error:?}"
+    );
+}
+
+/// 环境变量以文本到达：开关接受 `true`/`false` 文本，`recovery` 表内的大小接受数字文本。
+#[test]
+fn switches_and_sizes_accept_their_environment_text() {
+    let detailed = section(
+        &[],
+        &[
+            ("livecell.recovery.mode", json!("false")),
+            ("livecell.recovery.max_store_bytes", json!("1048576")),
+            ("livecell.forward.enabled", json!("true")),
+        ],
+    )
+    .expect("section");
+    assert_eq!(detailed.recovery().mode, SwitchMode::Off);
+    assert_eq!(detailed.recovery().max_store_bytes, 1_048_576);
+    assert_eq!(detailed.forward().enabled, SwitchMode::On);
+
+    let scalar = section(&[], &[("livecell.recovery", json!("true"))]).expect("section");
+    assert_eq!(scalar.recovery().mode, SwitchMode::On);
+}
+
+#[test]
+fn recovery_keys_are_rejected_when_they_are_misspelled() {
+    let error = section(&[], &[("livecell.recovery.max_store_byte", json!(4096))])
         .expect_err("unknown field must fail closed");
     assert!(
         matches!(&error, ConfigError::Section { namespace, .. } if *namespace == "livecell"),

@@ -131,6 +131,28 @@ fn node_id_distinguishes_fixed_hex_from_decimal() {
     assert!(identity(Some("not-a-node-id"), Some("3")).is_err());
 }
 
+/// 环境变量按文本进入 schema：固定 32 位的十六进制 node_id 与带前导零的 cluster_id 不能被当作数字改写。
+#[test]
+fn environment_identity_keeps_its_text() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(
+        root.path().join(".env"),
+        "KXED__FABRIC__NODE_ID=00000000000000000000000000000010\n\
+         KXED__FABRIC__GENERATION=1\n\
+         KXED__FABRIC__CLUSTER_ID=007\n",
+    )
+    .unwrap();
+    let repository = kxed_core::ConfigLoader::testing()
+        .root(root.path())
+        .read_dotenv(true)
+        .load()
+        .unwrap();
+    let config = FabricConfig::from_repository(&repository).unwrap();
+    assert_eq!(config.node_id, NodeId(0x10));
+    assert_eq!(config.generation, 1);
+    assert_eq!(config.cluster_id, "007");
+}
+
 #[test]
 fn stable_identity_requires_a_positive_explicit_generation() {
     for values in [

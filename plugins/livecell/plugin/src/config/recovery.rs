@@ -1,6 +1,9 @@
 //! `livecell.recovery` 的取值域：`auto` 开关与标量/对象两种写法的归一。
 
 use super::DEFAULT_STORE_BYTES;
+use serde::de::{self, value::MapAccessDeserializer, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
+use std::fmt;
 
 /// `auto` 跟随 `fabric.seeds` 是否非空；显式 bool 强制开或关。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -19,88 +22,113 @@ impl SwitchMode {
             SwitchMode::Off => false,
         }
     }
+
+    fn from_bool(value: bool) -> Self {
+        if value {
+            SwitchMode::On
+        } else {
+            SwitchMode::Off
+        }
+    }
+
+    /// 环境变量只提供文本，`true`/`false` 与 TOML 布尔同义。
+    fn from_text<E: de::Error>(value: &str) -> Result<Self, E> {
+        match value {
+            "auto" => Ok(SwitchMode::Auto),
+            "true" => Ok(SwitchMode::On),
+            "false" => Ok(SwitchMode::Off),
+            _ => Err(E::custom("must be `auto`, `true` or `false`")),
+        }
+    }
 }
 
-impl<'de> serde::Deserialize<'de> for SwitchMode {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        struct SwitchVisitor;
-        impl serde::de::Visitor<'_> for SwitchVisitor {
-            type Value = SwitchMode;
-            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                formatter.write_str("a boolean or the string \"auto\"")
-            }
-            fn visit_bool<E>(self, value: bool) -> Result<SwitchMode, E> {
-                Ok(if value {
-                    SwitchMode::On
-                } else {
-                    SwitchMode::Off
-                })
-            }
-            fn visit_str<E>(self, value: &str) -> Result<SwitchMode, E>
-            where
-                E: serde::de::Error,
-            {
-                if value == "auto" {
-                    Ok(SwitchMode::Auto)
-                } else {
-                    Err(E::custom("must be `auto`, `true` or `false`"))
-                }
-            }
-        }
+struct SwitchVisitor;
+
+impl Visitor<'_> for SwitchVisitor {
+    type Value = SwitchMode;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a boolean or the string \"auto\"")
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<SwitchMode, E> {
+        Ok(SwitchMode::from_bool(value))
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<SwitchMode, E> {
+        SwitchMode::from_text(value)
+    }
+}
+
+impl<'de> Deserialize<'de> for SwitchMode {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         deserializer.deserialize_any(SwitchVisitor)
     }
 }
 
-/// `recovery` 兼容两种写法：标量只给 mode（其余键取默认），对象给全部键。
-#[derive(serde::Deserialize)]
-#[serde(untagged)]
-enum RecoveryDe {
-    Scalar(SwitchMode),
-    Detailed {
-        #[serde(default)]
-        mode: SwitchMode,
-        #[serde(default = "default_store_bytes")]
-        max_store_bytes: usize,
-    },
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecoverySettings {
+    pub mode: SwitchMode,
+    pub max_store_bytes: usize,
+}
+
+impl RecoverySettings {
+    fn scalar(mode: SwitchMode) -> Self {
+        Self {
+            mode,
+            max_store_bytes: DEFAULT_STORE_BYTES,
+        }
+    }
+}
+
+impl Default for RecoverySettings {
+    fn default() -> Self {
+        Self::scalar(SwitchMode::Auto)
+    }
+}
+
+#[derive(Deserialize)]
+struct DetailedRecovery {
+    #[serde(default)]
+    mode: SwitchMode,
+    #[serde(default = "default_store_bytes")]
+    max_store_bytes: usize,
 }
 
 fn default_store_bytes() -> usize {
     DEFAULT_STORE_BYTES
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(from = "RecoveryDe")]
-pub struct RecoverySettings {
-    pub mode: SwitchMode,
-    pub max_store_bytes: usize,
-}
+/// 标量只给 mode（其余键取默认），对象给全部键。不用 untagged 枚举：它先把值缓冲成
+/// `Content`，数字文本无法再按 usize 解析，拼错的键也绕过 unknown-field 检查。
+struct RecoveryVisitor;
 
-impl Default for RecoverySettings {
-    fn default() -> Self {
-        Self {
-            mode: SwitchMode::Auto,
-            max_store_bytes: DEFAULT_STORE_BYTES,
-        }
+impl<'de> Visitor<'de> for RecoveryVisitor {
+    type Value = RecoverySettings;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a recovery mode or a table with `mode` and `max_store_bytes`")
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<RecoverySettings, E> {
+        Ok(RecoverySettings::scalar(SwitchMode::from_bool(value)))
+    }
+
+    fn visit_str<E: de::Error>(self, value: &str) -> Result<RecoverySettings, E> {
+        SwitchMode::from_text(value).map(RecoverySettings::scalar)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<RecoverySettings, A::Error> {
+        let detailed = DetailedRecovery::deserialize(MapAccessDeserializer::new(map))?;
+        Ok(RecoverySettings {
+            mode: detailed.mode,
+            max_store_bytes: detailed.max_store_bytes,
+        })
     }
 }
 
-impl From<RecoveryDe> for RecoverySettings {
-    fn from(value: RecoveryDe) -> Self {
-        match value {
-            RecoveryDe::Scalar(mode) => Self {
-                mode,
-                max_store_bytes: DEFAULT_STORE_BYTES,
-            },
-            RecoveryDe::Detailed {
-                mode,
-                max_store_bytes,
-            } => Self {
-                mode,
-                max_store_bytes,
-            },
-        }
+impl<'de> Deserialize<'de> for RecoverySettings {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(RecoveryVisitor)
     }
 }

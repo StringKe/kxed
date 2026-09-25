@@ -24,7 +24,7 @@ ConfigLoader::with_default
 
 ## 配置键
 
-环境变量使用 `KXED__<NAMESPACE>__<PATH>`：
+环境变量使用 `KXED__<NAMESPACE>__<PATH>`。取值一律按文本读入，由 typed section 解析：数值与布尔字段接受对应文本，字符串字段原样保留，`fabric.node_id` 的前导零、`1.10` 这类文本不会先被改写成数字。自定义 `Deserialize` 若用 `deserialize_any` 或 untagged 枚举，会看到字符串而不是数字或布尔，需要自行接受文本形式。
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|

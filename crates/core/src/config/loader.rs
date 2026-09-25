@@ -228,11 +228,11 @@ fn add_dotenv(
     Ok(builder)
 }
 
+// 不开 try_parsing：它会把 `0010`、`1.10` 这类文本改写成数字再丢掉原文，类型交给 typed schema 决定。
 fn kxed_environment(source: Option<config::Map<String, String>>) -> Environment {
     Environment::with_prefix("KXED")
         .prefix_separator("__")
         .separator("__")
-        .try_parsing(true)
         .source(source)
 }
 
