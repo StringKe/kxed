@@ -9,6 +9,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 static SLOW_HANDLER_ENTERED: AtomicUsize = AtomicUsize::new(0);
+static SLOWER_HANDLER_ENTERED: AtomicUsize = AtomicUsize::new(0);
 static WS_HANDLER_ENTERED: AtomicUsize = AtomicUsize::new(0);
 static WS_HANDLER_DROPS: AtomicUsize = AtomicUsize::new(0);
 static ENDLESS_CHUNK: [u8; 64 * 1024] = [b'x'; 64 * 1024];
@@ -131,6 +132,36 @@ async fn a_response_accepted_before_shutdown_is_completed() {
 
     let mut client = open_get(running.http, "/slow").await;
     wait_for_counter(&SLOW_HANDLER_ENTERED, 1).await;
+    let shutdown = tokio::spawn(async move { running.shutdown().await });
+
+    let response = read_until(&mut client, "done").await;
+    assert!(
+        response.starts_with("HTTP/1.1 200 OK"),
+        "unexpected response: {response}"
+    );
+    shutdown.await.expect("shutdown task").expect("shutdown");
+}
+
+/// 默认 assembly 的 begin_drain 单体上限约是 12s 窗口的 25% 再按 7 个 plugin 均分，
+/// 比它长的在途请求仍在总窗口内，停机不能因此报错。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_response_longer_than_the_begin_drain_share_does_not_fail_shutdown() {
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .routes(|router| {
+            router.get("/slower", || async {
+                SLOWER_HANDLER_ENTERED.fetch_add(1, Ordering::Release);
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                "done"
+            });
+        })
+        .start()
+        .await
+        .expect("start");
+
+    let mut client = open_get(running.http, "/slower").await;
+    wait_for_counter(&SLOWER_HANDLER_ENTERED, 1).await;
     let shutdown = tokio::spawn(async move { running.shutdown().await });
 
     let response = read_until(&mut client, "done").await;

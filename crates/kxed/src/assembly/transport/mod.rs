@@ -20,8 +20,8 @@ use supervisor::{supervise, transport_tasks_healthy};
 /// 且都不计入 outbound 字节预算；上界让「连接数 x 每连接内存」有确定的上限。
 pub const MAX_TCP_FRAME_LEN: usize = 4 * MAX_TCP_PAYLOAD;
 
-/// begin_drain 只等在途 HTTP 请求交回 permit，收尾主体在 drain；从总窗口里
-/// 切一小段，卡住的 handler 吃不掉后面实体 deactivate 的预算。
+/// drain 关连接前先等在途 HTTP 请求交回 permit；从总窗口里切一小段，
+/// 卡住的 handler 吃不掉后面实体 deactivate 的预算。
 const HTTP_SETTLE_FRACTION: f32 = 0.1;
 const HTTP_SETTLE_FLOOR: std::time::Duration = std::time::Duration::from_millis(100);
 
@@ -148,18 +148,19 @@ impl Plugin for TransportPlugin {
     /// 已建连接不动，真正的关闭留给 `drain`。
     fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
-            let runtime = Self::runtime(&ctx)?;
-            runtime.stop_admission();
-            runtime
-                .settle_http_requests(ctx.slice(HTTP_SETTLE_FRACTION, HTTP_SETTLE_FLOOR))
-                .await;
+            Self::runtime(&ctx)?.stop_admission();
             Ok(())
         })
     }
 
+    /// 在途 HTTP 请求的等待放在这里而不是 begin_drain：begin_drain 的单体上限只有
+    /// 剩余窗口 25% 按 plugin 数均分，Transport 是 completion barrier，drain 不被它截断。
     fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
             let runtime = Self::runtime(&ctx)?;
+            runtime
+                .settle_http_requests(ctx.slice(HTTP_SETTLE_FRACTION, HTTP_SETTLE_FLOOR))
+                .await;
             runtime.begin_shutdown();
             runtime.close_connections();
             runtime.stop_tasks(ctx.deadline()).await;
