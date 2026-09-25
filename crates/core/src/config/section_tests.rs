@@ -69,3 +69,34 @@ fn namespaces_without_a_schema_owner_are_reported() {
     assert!(unclaimed.contains(&"servr".to_string()), "{unclaimed:?}");
     assert!(!unclaimed.contains(&"toggle".to_string()), "{unclaimed:?}");
 }
+
+#[derive(Debug, Deserialize)]
+struct MailConfig {
+    host: String,
+}
+
+impl ConfigSection for MailConfig {
+    const NAMESPACE: &'static str = "plugins.mail";
+}
+
+#[test]
+fn a_dotted_namespace_claims_only_its_own_subtree() {
+    let repository = ConfigLoader::testing()
+        .with_override("plugins.mail.host", "smtp.internal")
+        .unwrap()
+        .with_override("plugins.mial.host", "typo")
+        .unwrap()
+        .with_override("plugins.cache", 64)
+        .unwrap()
+        .load()
+        .unwrap();
+
+    assert_eq!(
+        repository.section::<MailConfig>().unwrap().host,
+        "smtp.internal"
+    );
+    assert_eq!(
+        repository.unclaimed_namespaces(),
+        ["plugins.cache", "plugins.mial"]
+    );
+}

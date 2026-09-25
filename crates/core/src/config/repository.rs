@@ -76,7 +76,7 @@ impl ConfigRepository {
             })
     }
 
-    /// 列出没有任何 `ConfigSection` 认领的顶层 namespace。unknown-field fail-closed 只在 section
+    /// 列出没有任何 `ConfigSection` 认领的 namespace。unknown-field fail-closed 只在 section
     /// 内部生效，拼错第一段（`KXED__SERVR__HTTP__BIND`）的配置无人读取也无人报错。owners 在
     /// `section::<T>()` 首次读取时登记，因此调用点必须在全部 plugin 完成 boot 之后。
     pub fn unclaimed_namespaces(&self) -> Vec<String> {
@@ -89,11 +89,9 @@ impl ConfigRepository {
             return Vec::new();
         };
         let cache = self.inner.sections.read();
-        let mut names = root
-            .into_iter()
-            .map(|(name, _)| name)
-            .filter(|name| !cache.owners.contains_key(name.as_str()))
-            .collect::<Vec<_>>();
+        let owners = cache.owners.keys().copied().collect::<Vec<_>>();
+        let mut names = Vec::new();
+        collect_unclaimed(&owners, "", root, &mut names);
         names.sort();
         names
     }
@@ -148,6 +146,36 @@ impl ConfigRepository {
         let section = Arc::new(section);
         cache.values.insert(requested, section.clone());
         Ok(section)
+    }
+}
+
+/// 点分 namespace（`plugins.mail`）的上层 key 本身没有 owner，要下探到 owner 或第一个不在任何 owner 路径上的 key。
+fn collect_unclaimed(
+    owners: &[&str],
+    prefix: &str,
+    table: Map<String, Value>,
+    out: &mut Vec<String>,
+) {
+    for (name, value) in table {
+        let path = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}.{name}")
+        };
+        if owners.contains(&path.as_str()) {
+            continue;
+        }
+        let encloses_owner = owners.iter().any(|owner| {
+            owner
+                .strip_prefix(path.as_str())
+                .is_some_and(|rest| rest.starts_with('.'))
+        });
+        match value {
+            Value::Object(children) if encloses_owner => {
+                collect_unclaimed(owners, &path, children, out)
+            }
+            _ => out.push(path),
+        }
     }
 }
 
