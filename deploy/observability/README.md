@@ -1,6 +1,6 @@
 # Prometheus 监控
 
-[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共二十三条告警：readiness、Task 存储错误、成员下降、full-mesh session 不一致、节点上限超限、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手限流比、Resident tick 失败比与 Event 版本不匹配。CI 使用固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
+[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共二十四条告警：readiness、Task 存储错误、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手限流比、Resident tick 失败比与 Event 版本不匹配。CI 使用固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
 ```bash
 promtool check rules deploy/observability/prometheus-rules.yaml
@@ -23,7 +23,7 @@ Prometheus 必须为每个 scrape target 保留唯一 `instance`，并让同一�
 1. `KxedNotReady`：确认入口已摘除实例，查看 runtime task failure 与退出状态。节点上限不进入 readiness，超限时这条不会成立。
 2. `KxedMeshSessionMismatch` 或 `KxedLiveNodesDeclined`：检查 `KXED__FABRIC__CLUSTER__ADVERTISE`、`KXED__FABRIC__GOSSIP__ADVERTISE`、seed DNS、Security Group 和 NetworkPolicy。
 3. `KxedFabricOverCapacity`：活节点超过 32，allowed projection 被截断，HRW 结果不再跨进程一致。放置面已 fail-closed，连接面仍在服务，因此 readiness 与业务 5xx 都看不到它。把集群缩回 32 个进程以内。
-4. `KxedFabricSilentSessionReaped` 或 `KxedFabricDialFailed`：gossip 认为存活的 peer 在 TCP 面不可达。前者是已建立的 session 停止应答放置探针后被拆掉，后者是重新 dial 失败。检查中间设备的空闲超时、NAT 表、Fabric cluster 端口的 Security Group 与 NetworkPolicy，以及 PSK 一致性。
+4. `KxedPlacementSilentPeers`、`KxedFabricSilentSessionReaped` 或 `KxedFabricDialFailed`：gossip 认为存活的 peer 在 TCP 面不可达。第一条是 3 秒以上收不到它的放置探针，它仍在 HRW 候选集里，名下实体从本进程不可用，而本进程放置面不 degraded；第二条是已建立的 session 停止应答放置探针后被拆掉，第三条是重新 dial 失败。检查中间设备的空闲超时、NAT 表、Fabric cluster 端口的 Security Group 与 NetworkPolicy，以及 PSK 一致性。
 5. `KxedFabricBusyRatioHigh` 或 `KxedFabricInboundDrop`：检查 `kxed_task_ready_items`、`kxed_fabric_credit`、连接 fan-out 和 workload 放大；业务按 at-most-once 合同执行补偿。
 6. `KxedFabricUserConvergenceFanout`：超过一成的 `Dest::User` 投递找不到 canonical Presence route，这部分推送从 1 帧放大成 N-1 帧。少量占比是 bind 到 Presence Put 的正常传播窗口；越过阈值说明成员离开或换代后的 Presence 对账没有收敛。
 7. `KxedRuntimePanic`：覆盖 Task handler、Mapper、Reducer、Event、协议 handler 和 Resident deactivate。Task 的 `kxed_task_panic_total` 按 `normal|map|reduce` 标注 stage，告警合并同一 target 的 stage。按无 payload 的结构化日志定位 kind、TaskId 和声明 identity，确认重试、幂等键和业务状态后再重放。

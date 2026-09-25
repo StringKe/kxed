@@ -86,6 +86,7 @@ pub(super) async fn mesh_loop(handle: FabricHandle, membership: Arc<Membership>)
             .await;
 
         handle.publish_placement_view(&peers);
+        handle.record_silent_peers(&peers);
         handle.reap_silent_sessions();
 
         for peer in peers.values() {

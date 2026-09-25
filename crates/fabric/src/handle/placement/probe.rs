@@ -35,6 +35,19 @@ impl PlacementProbes {
             .is_some_and(|(digest, at)| *digest == view && at.elapsed() <= PLACEMENT_PROBE_TTL)
     }
 
+    /// 不看指纹是否一致，只看 TTL 内有没有探针到达。
+    fn silent_among(&self, members: &MembershipProjection) -> usize {
+        let entries = self.entries.lock();
+        members
+            .keys()
+            .filter(|node| {
+                !entries
+                    .get(*node)
+                    .is_some_and(|(_, at)| at.elapsed() <= PLACEMENT_PROBE_TTL)
+            })
+            .count()
+    }
+
     /// 只保留仍在 membership 投影里的对端，已离开的条目不会累积。
     pub(in crate::handle) fn retain_members(&self, members: &MembershipProjection) {
         self.entries
@@ -104,6 +117,16 @@ impl FabricHandle {
             );
             session.close();
         }
+    }
+
+    /// 候选集只读 gossip：TCP 面收不到探针的成员仍会被 HRW 选为 owner，本机放置面却不因它
+    /// degraded，这个数是放置层唯一能看到它的信号。
+    pub(in crate::handle) fn record_silent_peers(&self, members: &MembershipProjection) {
+        let silent = self.inner.placement_probes.silent_among(members);
+        self.inner
+            .metrics
+            .placement_silent_peers
+            .store(silent as u64, Ordering::Relaxed);
     }
 
     #[cfg(test)]

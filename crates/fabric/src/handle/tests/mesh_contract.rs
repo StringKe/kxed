@@ -90,6 +90,31 @@ fn directed_gossip_visits_every_peer_in_a_bounded_number_of_rounds() {
     assert!(next_gossip_peer(&MembershipProjection::empty(), 0).is_none());
 }
 
+/// 指纹不一致也算收到探针：它说明 TCP 面是通的，视图分歧另由 agreement 表达。
+#[tokio::test]
+async fn members_without_a_recent_probe_are_reported_as_silent() {
+    let handle = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
+    let heard = live_peer(20, 1, NodeCapabilities::ALL);
+    update_test_members(
+        &handle,
+        &[heard.clone(), live_peer(30, 1, NodeCapabilities::ALL)],
+    );
+    handle.record_test_placement_view(heard.id, handle.local_projection_digest() ^ 1);
+    handle.record_silent_peers(&handle.inner.members.load());
+    assert!(handle
+        .render_metrics()
+        .contains("kxed_fabric_placement_silent_peers 1\n"));
+
+    tokio::time::pause();
+    tokio::time::advance(PLACEMENT_PROBE_TTL + Duration::from_millis(1)).await;
+    handle.record_silent_peers(&handle.inner.members.load());
+    assert!(handle
+        .render_metrics()
+        .contains("kxed_fabric_placement_silent_peers 2\n"));
+    tokio::time::resume();
+    handle.shutdown().await;
+}
+
 /// TCP 面被中间设备静默回收时不产生任何事件，UDP gossip 仍把对端算作 live，
 /// HRW 会一直把约 1/N 的实体判给一个再也送不到的进程。探针停摆超过上限就必须
 /// 主动拆掉这条 session，让 mesh 在下一个 tick 重新 dial。

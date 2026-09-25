@@ -28,6 +28,8 @@ pub struct Metrics {
     pub gossip_auth_reject: AtomicU64,
     pub foreign_settle: AtomicU64,
     pub placement_quorum_undersized: AtomicU64,
+    /// membership 里 `PLACEMENT_PROBE_TTL` 内没有探针到达的对端数。
+    pub placement_silent_peers: AtomicU64,
     /// 本进程见过的活节点数高水位。分区后当前值会缩小，undersized 判据必须用它，
     /// 否则少数派一侧的告警恰好在最危险的时刻归零。
     pub peak_live_nodes: AtomicU64,
@@ -72,6 +74,7 @@ impl Default for Metrics {
             gossip_auth_reject: AtomicU64::new(0),
             foreign_settle: AtomicU64::new(0),
             placement_quorum_undersized: AtomicU64::new(0),
+            placement_silent_peers: AtomicU64::new(0),
             peak_live_nodes: AtomicU64::new(1),
             over_capacity: AtomicU64::new(0),
             dial_failed: AtomicU64::new(0),

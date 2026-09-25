@@ -158,6 +158,16 @@ groups:
           summary: kxed placement quorum is not a majority
           description: fabric.placement.quorum is not greater than half of the highest live-node count this process has ever observed, so a symmetric partition can elect two owners for the same entity. The criterion uses that high-water mark rather than the current count, so the alert keeps firing on the minority side of a partition. Raise fabric.placement.quorum above half of the deployed replica count. The high-water mark never decays on its own, so after a deliberate scale-down it only follows the new size once the process restarts or the application calls FabricHandle::reset_peak_live_nodes.
 
+      # 候选集只读 gossip，多数派的放置面在这种状态下保持非 degraded，其他放置告警都不触发。
+      - alert: KxedPlacementSilentPeers
+        expr: kxed_fabric_placement_silent_peers > 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed placement candidates are unreachable over Fabric
+          description: Gossip still reports {{ $value }} member(s) as live, but no placement probe has arrived from them over the Fabric session for more than three seconds. They stay in the HRW candidate set, so the entities they own are unavailable from this process while its own placement view stays healthy. Inspect the Fabric cluster port, NetworkPolicy or Security Group rules, and one-way packet loss between the processes.
+
       - alert: KxedPlacementUnavailable
         expr: kxed_placement_readiness == 0
         for: 1m

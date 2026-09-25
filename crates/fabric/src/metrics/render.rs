@@ -144,6 +144,12 @@ impl Metrics {
         );
         render_scalar(
             &mut out,
+            "kxed_fabric_placement_silent_peers",
+            "gauge",
+            &self.placement_silent_peers,
+        );
+        render_scalar(
+            &mut out,
             "kxed_fabric_peak_live_nodes",
             "gauge",
             &self.peak_live_nodes,
@@ -225,6 +231,7 @@ mod tests {
         assert!(text.contains("kxed_fabric_gossip_auth_reject_total 0"));
         assert!(text.contains("kxed_fabric_foreign_settle_total 0"));
         assert!(text.contains("kxed_fabric_placement_quorum_undersized 0"));
+        assert!(text.contains("kxed_fabric_placement_silent_peers 0"));
         assert!(text.contains("kxed_fabric_peak_live_nodes 1"));
         assert!(text.contains("kxed_fabric_over_capacity 0"));
         assert!(text.contains("kxed_fabric_dial_failed_total 0"));

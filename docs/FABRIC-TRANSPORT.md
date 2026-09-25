@@ -207,7 +207,7 @@ gossip：`cluster_id` 追加一段 PSK 派生后缀，非匹配包被 chitchat �
 
 ### 可观测性
 
-`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、foreign settle、placement quorum undersized、task reject 和 task failure series；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。支持通过 `server.management.bind`（`KXED__SERVER__MANAGEMENT__BIND`）把 `/metrics`、`/healthz`、`/readyz` 独立暴露在专属运维端口，与公网业务端口物理隔离；运维端口的请求同样建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有 64-slot operations permit。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
+`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、foreign settle、placement quorum undersized、placement silent peers、task reject 和 task failure series；`kxed_fabric_placement_silent_peers` 是 membership 中 3 秒内没有放置探针到达的对端数，这些对端仍在 HRW 候选集里；放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。支持通过 `server.management.bind`（`KXED__SERVER__MANAGEMENT__BIND`）把 `/metrics`、`/healthz`、`/readyz` 独立暴露在专属运维端口，与公网业务端口物理隔离；运维端口的请求同样建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有 64-slot operations permit。Fabric 日志只记录稳定 peer、task 和错误类别，不记录 payload、uid 或应用 body。
 
 ## 产品验证
 

@@ -32,6 +32,26 @@ tests:
 
   - interval: 1m
     input_series:
+      - series: 'kxed_fabric_placement_silent_peers{job="kxed",instance="background-1"}'
+        values: '0 0 1 1 1 1 0 0'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: KxedPlacementSilentPeers
+        exp_alerts:
+          - exp_labels:
+              instance: background-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: 'kxed placement candidates are unreachable over Fabric'
+              description: 'Gossip still reports 1 member(s) as live, but no placement probe has arrived from them over the Fabric session for more than three seconds. They stay in the HRW candidate set, so the entities they own are unavailable from this process while its own placement view stays healthy. Inspect the Fabric cluster port, NetworkPolicy or Security Group rules, and one-way packet loss between the processes.'
+      # 探针恢复后立刻熄灭。
+      - eval_time: 7m
+        alertname: KxedPlacementSilentPeers
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
       - series: 'kxed_placement_fence_skew_total{job="kxed",instance="background-1"}'
         values: '0 0 0 0 0 2 2 2'
       - series: 'kxed_placement_fence_skew_max_seconds{job="kxed",instance="background-1"}'
