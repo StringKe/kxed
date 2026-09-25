@@ -1,5 +1,48 @@
-use super::{child, root, Fixture, GraphChildrenQuery, GraphStore, TaskStoreError};
+use super::{child, definition, root, Fixture, GraphChildrenQuery, GraphStore, TaskStoreError};
 use fred::interfaces::LuaInterface;
+use kxed_task::storage::TaskStore;
+use kxed_task::TaskId;
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn a_failed_scan_page_returns_the_tasks_earlier_pages_claimed() {
+    let fixture = Fixture::new().await;
+    let root = root(&fixture).await;
+    for ordinal in 0..192 {
+        fixture
+            .store
+            .append_graph_child(child(root, ordinal))
+            .await
+            .unwrap();
+    }
+    let mut ready = super::super::support::admission();
+    ready.id = TaskId::from_bytes([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    ready.task_type = definition().child_type;
+    fixture.store.admit(ready.clone()).await.unwrap();
+    let _: i64 = fixture
+        .client
+        .eval(
+            "for _, key in ipairs(redis.call('KEYS', ARGV[1])) do if redis.call('ZSCORE', key, ARGV[2]) then redis.call('ZADD', key, 0, ARGV[3]) end end; return 1",
+            Vec::<String>::new(),
+            vec![
+                format!("{}:ready:*", fixture.base()),
+                ready.id.to_string(),
+                "f".repeat(32),
+            ],
+        )
+        .await
+        .unwrap();
+    let mut request = super::super::support::claim(2);
+    request.declarations = vec![definition().child_type];
+    request.limit = 8;
+    let claimed = fixture.store.claim(request.clone()).await.unwrap();
+    assert!(claimed.iter().any(|task| task.admission.id == ready.id));
+    assert!(matches!(
+        fixture.store.claim(request).await,
+        Err(TaskStoreError::CorruptRecord)
+    ));
+    fixture.close().await;
+}
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]

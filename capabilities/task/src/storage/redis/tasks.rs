@@ -109,11 +109,17 @@ impl TaskStore for RedisTaskStore {
             let mut offset = 0usize;
             let mut tasks = Vec::with_capacity(request.limit);
             while index <= declarations.len() && tasks.len() < request.limit {
-                let value = self.eval(&scripts::CLAIM, "claim", json!({
+                let claimed = self.eval(&scripts::CLAIM, "claim", json!({
                     "declarations": declarations, "index": index, "offset": offset,
                     "limit": request.limit - tasks.len(), "owner": const_hex::encode(request.owner),
                     "duration": lease_millis(request.lease_for)?,
-                }), &[]).await?;
+                }), &[]).await;
+                let value = match claimed {
+                    Ok(value) => value,
+                    // 每次 eval 各自生效，前面已写入的租约必须交给调用方执行，不能丢到租期结束。
+                    Err(_) if !tasks.is_empty() => break,
+                    Err(error) => return Err(error),
+                };
                 let (records, next_index, next_offset): (Vec<Value>, usize, usize) =
                     value.convert().map_err(record::corrupt)?;
                 for value in records {
