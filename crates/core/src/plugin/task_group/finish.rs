@@ -64,7 +64,7 @@ impl TaskGroup {
                 biased;
                 result = async_pending.next(), if !async_pending.is_empty() => {
                     if let Some(Err(error)) = result {
-                        record_failure(&mut owner_failures, error.to_string());
+                        record_join_error(&mut owner_failures, error);
                     }
                 }
                 result = blocking_pending.next(), if !blocking_pending.is_empty() => {
@@ -85,9 +85,7 @@ impl TaskGroup {
             }
             while let Some(result) = async_pending.next().await {
                 if let Err(error) = result {
-                    if !error.is_cancelled() {
-                        record_failure(&mut owner_failures, error.to_string());
-                    }
+                    record_join_error(&mut owner_failures, error);
                 }
             }
         }
@@ -120,6 +118,13 @@ fn finish_errors(
         });
     }
     errors
+}
+
+/// task 只会被本组 abort：超时分支，或上一次被取消的 finish 在 drop 时。取消是收尾的正常结局，不是 task 失败。
+fn record_join_error(failures: &mut Vec<String>, error: tokio::task::JoinError) {
+    if !error.is_cancelled() {
+        record_failure(failures, error.to_string());
+    }
 }
 
 fn record_failure(failures: &mut Vec<String>, message: String) {

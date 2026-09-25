@@ -1,5 +1,7 @@
 use futures_util::FutureExt;
-use kxed_core::plugin::{Plugin, PluginFuture, PluginManager, PluginShutdown, PluginStart};
+use kxed_core::plugin::{
+    LifecyclePhase, Plugin, PluginFuture, PluginManager, PluginShutdown, PluginStart,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -61,9 +63,19 @@ async fn cancelled_cleanup_keeps_tasks_owned_until_a_resumed_shutdown_joins_them
         .unwrap();
 
     assert!(manager.shutdown().now_or_never().is_none());
-    let _ = tokio::time::timeout(Duration::from_secs(1), manager.shutdown())
+    let resumed = tokio::time::timeout(Duration::from_secs(1), manager.shutdown())
         .await
         .unwrap();
+    assert!(
+        resumed.is_ok(),
+        "joining a task the cancelled shutdown aborted is not a task failure: {resumed:?}"
+    );
+    assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Stopped);
+    assert!(manager
+        .readiness()
+        .statuses()
+        .iter()
+        .all(|status| status.failure_count == 0));
     assert!(
         stopped.load(Ordering::Acquire),
         "the service remained detached after shutdown"

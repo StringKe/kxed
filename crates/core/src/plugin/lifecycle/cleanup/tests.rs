@@ -81,6 +81,52 @@ async fn every_begin_drain_completes_before_the_first_drain() {
     assert_eq!(*log.lock().unwrap(), EXPECTED);
 }
 
+struct ObservingDrain {
+    readiness: crate::plugin::PluginReadiness,
+    accepting: Arc<Mutex<Option<bool>>>,
+}
+
+impl Plugin for ObservingDrain {
+    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            *self.accepting.lock().unwrap() = Some(self.readiness.is_ready());
+            Ok(())
+        })
+    }
+}
+
+struct FailingDrain;
+
+impl Plugin for FailingDrain {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.require::<ObservingDrain>();
+    }
+
+    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async { Err(PluginError::message("transport drain timed out")) })
+    }
+}
+
+/// 逆拓扑序里先 drain 的 plugin 失败时，后面的 plugin 仍在收尾，accepting 必须保持真。
+#[tokio::test]
+async fn a_failed_drain_keeps_admission_open_for_the_remaining_drains() {
+    let accepting = Arc::new(Mutex::new(None));
+    let mut manager = PluginManager::new();
+    let readiness = manager.readiness();
+    manager
+        .register(ObservingDrain {
+            readiness,
+            accepting: accepting.clone(),
+        })
+        .unwrap();
+    manager.register(FailingDrain).unwrap();
+    manager.boot().await.unwrap();
+    let error = manager.shutdown().await.unwrap_err().to_string();
+    assert!(error.contains("transport drain timed out"), "{error}");
+    assert_eq!(*accepting.lock().unwrap(), Some(true));
+    assert!(!manager.readiness().is_ready());
+}
+
 #[tokio::test]
 async fn a_failed_begin_drain_still_runs_every_remaining_hook() {
     let log: DrainLog = Arc::new(Mutex::new(Vec::new()));

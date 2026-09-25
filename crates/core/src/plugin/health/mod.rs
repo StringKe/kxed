@@ -69,6 +69,20 @@ struct AdmissionGate {
     transition: Mutex<AdmissionState>,
 }
 
+impl AdmissionGate {
+    fn is_draining(&self) -> bool {
+        self.draining.load(Ordering::Acquire)
+    }
+
+    /// drain 开始后 accepting 只由 manager 在 drain 全部结束时关闭：它同时表达「本机仍是有效的放置与执行成员」，
+    /// 某个 hook 失败就关掉会让其余能力在收尾前失效；drain 中的失败只记入 health。调用方必须持有 `transition` 锁。
+    fn close_unless_draining(&self) {
+        if !self.is_draining() {
+            self.accepting.store(false, Ordering::Release);
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct PluginHealth {
     plugin: &'static str,
@@ -116,7 +130,7 @@ impl PluginHealth {
             state.unready = state.unready.saturating_sub(1);
         }
         *self.transient.lock() = None;
-        if state.requested && state.unready == 0 {
+        if state.requested && state.unready == 0 && !self.admission.is_draining() {
             self.admission.accepting.store(true, Ordering::Release);
         }
     }
@@ -127,7 +141,7 @@ impl PluginHealth {
             state.unready = state.unready.saturating_add(1);
         }
         *self.transient.lock() = Some(bounded_failure(reason.into()));
-        self.admission.accepting.store(false, Ordering::Release);
+        self.admission.close_unless_draining();
     }
 
     /// 依赖探测抖动只应让本 plugin 的 readiness 转红。`accepting` 同时决定 Fabric 放置候选集与
@@ -153,7 +167,7 @@ impl PluginHealth {
         if self.ready.swap(false, Ordering::AcqRel) {
             state.unready = state.unready.saturating_add(1);
         }
-        self.admission.accepting.store(false, Ordering::Release);
+        self.admission.close_unless_draining();
         let _ = self
             .failure_count
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
@@ -247,20 +261,24 @@ impl PluginReadiness {
         self.activation_tx.send_replace(ActivationState::Services);
     }
 
+    /// 在 `transition` 锁内翻转，health 的状态转换据此判定是否仍可关闭或重开 accepting。
     pub(crate) fn set_draining(&self) {
+        let _state = self.admission.transition.lock();
         self.admission.draining.store(true, Ordering::Release);
     }
 
+    /// 被拒的开启请求不留下 `requested`：否则之后任一 health 恢复都会替从未激活的进程打开 accepting。
     pub(crate) fn set_accepting(&self, accepting: bool) -> bool {
         let mut state = self.admission.transition.lock();
-        state.requested = accepting;
         if accepting && state.unready == 0 {
+            state.requested = true;
             self.activation_tx.send_replace(ActivationState::Active);
             self.admission.accepting.store(true, Ordering::Release);
             true
         } else if accepting {
             false
         } else {
+            state.requested = false;
             self.admission.accepting.store(false, Ordering::Release);
             self.activation_tx.send_replace(ActivationState::Closed);
             true

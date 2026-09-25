@@ -81,6 +81,56 @@ fn a_soft_not_ready_keeps_global_admission_open() {
     assert!(!readiness.is_ready());
 }
 
+/// drain 中某个 hook 失败只记入 health，accepting 要保持到 manager 在 drain 全部结束后统一关闭。
+#[test]
+fn a_failure_while_draining_keeps_admission_open_until_the_manager_closes_it() {
+    let readiness = PluginReadiness::default();
+    let health = readiness.health("transport");
+    readiness.install(vec![health.clone()]);
+    health.ready();
+    assert!(readiness.set_accepting(true));
+
+    readiness.set_draining();
+    health.not_ready_soft("plugin is draining");
+    health.fail("drain: timed out");
+    health.not_ready("dependency unavailable");
+    assert!(readiness.is_ready());
+    assert!(health.has_failed());
+
+    assert!(readiness.set_accepting(false));
+    assert!(!readiness.is_ready());
+}
+
+/// drain 开始前已被关闭的 accepting 不能在 drain 窗口里被 health 恢复重新打开。
+#[test]
+fn recovery_while_draining_never_reopens_admission() {
+    let readiness = PluginReadiness::default();
+    let health = readiness.health("database");
+    readiness.install(vec![health.clone()]);
+    health.ready();
+    assert!(readiness.set_accepting(true));
+    health.not_ready("probe unavailable");
+    assert!(!readiness.is_ready());
+
+    readiness.set_draining();
+    health.ready();
+    assert!(!readiness.is_ready());
+}
+
+/// 被拒的开启请求不能留下「已请求」：否则之后 health 恢复会替从未激活的进程打开 accepting。
+#[test]
+fn a_rejected_activation_never_opens_admission_on_recovery() {
+    let readiness = PluginReadiness::default();
+    let health = readiness.health("database");
+    readiness.install(vec![health.clone()]);
+    assert!(!readiness.set_accepting(true));
+
+    health.ready();
+    assert!(!readiness.is_ready());
+    assert!(readiness.set_accepting(true));
+    assert!(readiness.is_ready());
+}
+
 /// drain 窗口会给每个 plugin 打上 not_ready_soft，能力准入若跟着关闭，
 /// 收尾中的实体调用会在 deactivate 之前就被判失效。
 #[test]

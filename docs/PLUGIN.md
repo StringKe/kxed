@@ -556,10 +556,12 @@ service task 必须响应 `stop_token()`。`drain` 会先 `request_stop()` 再�
 
 | 方法 | 影响本 plugin readiness | 影响进程 admission | 可恢复 |
 |---|:---:|:---:|:---:|
-| `ready()` | 置为 ready | 全部 plugin ready 时重新打开 | 是 |
+| `ready()` | 置为 ready | 进程已激活、全部 plugin ready 且未进入 drain 时重新打开 | 是 |
 | `not_ready_soft(reason)` | 置为 not ready | 不关闭 | 是 |
-| `not_ready(reason)` | 置为 not ready | 立即关闭 | 是 |
-| `fail(message)` | 置为 not ready | 立即关闭 | 否，终局 |
+| `not_ready(reason)` | 置为 not ready | 立即关闭；drain 期间不关闭 | 是 |
+| `fail(message)` | 置为 not ready | 立即关闭；drain 期间不关闭 | 否，终局 |
+
+drain 开始后进程 admission 只由 manager 在全部 `drain` hook 结束、进入 `shutdown` 之前关闭：它同时表达「本机仍是有效的放置与执行成员」，drain 中的失败只记入该 plugin 的 health 与退出错误。激活被拒（`ready` 阶段仍有 plugin 未 ready）时 admission 不会因之后的 `ready()` 自行打开。
 
 依赖探测抖动用 `not_ready_soft`。`not_ready` 和 `fail` 会关闭 admission，等于把本进程移出负载轮转与放置候选集，一次数据库抖动不值得付这个代价。官方 `RedisPlugin` 的健康轮询就是先累计失败阈值再调 `not_ready_soft`。
 
