@@ -39,7 +39,7 @@ fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed_task:
 
 `SqlTaskStore::connect` 初始化 Task、Cron 与图 schema，并返回已通过健康检查的存储。表与索引齐备时只读取数据库目录，避免扩容启动重复执行 DDL，阻塞正在运行的 Task/Cron 事务。首次 PostgreSQL 初始化使用事务级 advisory lock，避免多个新进程同时创建系统目录对象时冲突；事务结束后自动释放。锁的语义通过 Context7 查询 [PostgreSQL 官方文档](https://www.postgresql.org/docs/18/explicit-locking.html)核对。独立 `TaskService::with_storage(settings, app_state, store).await` 创建后立即可执行，应用应在业务服务准备好之后调用。
 
-TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取恢复任务。readiness 失败不会提前执行数据库里的业务，回滚会关闭自建连接。默认 assembly 在 custom plugin 的业务 service 停止前完成 Task drain、取消和 join；drain 超时会报告错误，仍执行清理。shutdown 保留未提交终态的任务，完成本机执行清理后才关闭自建连接。
+TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取恢复任务。SQL 健康检查读完 namespace 的全部记录；TaskPlugin 自建的 SQL 连接已在 `connect` 内按 `startup_timeout` 完成这项检查，start 不再重复，注入的存储在 `control_deadline` 内检查。readiness 失败不会提前执行数据库里的业务，回滚会关闭自建连接。默认 assembly 在 custom plugin 的业务 service 停止前完成 Task drain、取消和 join；drain 超时会报告错误，仍执行清理。shutdown 保留未提交终态的任务，完成本机执行清理后才关闭自建连接。
 
 公开句柄只返回数据库确认的状态和结果。接纳确认丢失返回 `TaskSubmitError::Storage(CommitUnknown(id))`，调用方可按 id 查询；有幂等键时也可重提同一个请求。存储调用失败进入各控制 API 的 `Storage` 错误，不把未知状态表示为 `NotFound`、成功或业务失败。结果确认前，drain 继续等待持久化执行者。关闭服务会停止本次执行，未提交终态的记录保留给后续进程恢复，不因停机写成业务取消。
 

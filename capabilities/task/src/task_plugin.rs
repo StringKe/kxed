@@ -94,6 +94,19 @@ impl TaskPlugin {
         self.control = control;
         self
     }
+
+    /// 自建 SQL 存储在 connect 内已按 `startup_timeout` 读完整表做健康检查，
+    /// 在 `control_deadline` 内重扫会让大表上的进程起不来。
+    fn checked_on_connect(&self) -> bool {
+        #[cfg(feature = "storage-sql")]
+        {
+            self.owned_store.is_some()
+        }
+        #[cfg(not(feature = "storage-sql"))]
+        {
+            false
+        }
+    }
 }
 
 impl kxed_core::plugin::Plugin for TaskPlugin {
@@ -154,7 +167,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 self.store = Some(Arc::new(store.clone()));
                 self.owned_redis = Some(store);
             }
-            if let Some(store) = &self.store {
+            if let Some(store) = self.store.as_ref().filter(|_| !self.checked_on_connect()) {
                 crate::service::check_storage_health(&self.settings, store)
                     .await
                     .map_err(|error| error.to_string())?;

@@ -3,6 +3,7 @@ use super::support::DatabaseFixture;
 use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady};
 use kxed_task::storage::{CronStore, SqlTaskStore, TaskStore};
 use kxed_task::{TaskOutcome, TaskPlugin, TaskService, TaskServiceError, TaskStatus};
+use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -199,4 +200,50 @@ async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback()
         ));
         fixture.store.health().await.unwrap();
     }
+}
+
+const BULK_COLUMNS: &str = "namespace, id, incarnation, format_version, kind, identity, version, input, due_unix_millis, scheduled, state, idempotency, fingerprint, generation, owner, lease_until, result, expires";
+
+#[tokio::test]
+async fn a_plugin_owned_store_starts_when_the_health_scan_outlasts_the_control_deadline() {
+    let fixture = DatabaseFixture::new().await;
+    let backend = fixture.database.get_database_backend();
+    let rows = match backend {
+        DbBackend::Sqlite => "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000000) SELECT ?, printf('%032x', i), printf('%032x', i), 1, 9, 'bulk', 1, x'00', 0, 0, 6, NULL, 'f', 1, NULL, 0, x'00', 0 FROM n",
+        DbBackend::Postgres => "SELECT $1, lpad(to_hex(i), 32, '0'), lpad(to_hex(i), 32, '0'), 1, 9, 'bulk', 1, '\\x00'::bytea, 0, 0, 6, NULL, 'f', 1, NULL, 0, '\\x00'::bytea, 0 FROM generate_series(1, 1000000) AS i",
+        _ => {
+            eprintln!("SKIP: bulk rows use SQLite and PostgreSQL row generators");
+            return;
+        }
+    };
+    let bulk = format!("INSERT INTO kxed_task_records ({BULK_COLUMNS}) {rows}");
+    fixture
+        .database
+        .execute_raw(Statement::from_sql_and_values(
+            backend,
+            bulk,
+            [fixture.namespace.clone().into()],
+        ))
+        .await
+        .unwrap();
+    let mut settings = settings();
+    settings.control_deadline = Duration::from_millis(10);
+    let started = std::time::Instant::now();
+    fixture.store.health().await.unwrap();
+    assert!(
+        started.elapsed() > settings.control_deadline * 5,
+        "the health scan must outlast the control deadline"
+    );
+    let config = kxed_task::storage::SqlTaskStoreConfig {
+        url: fixture.url.clone().into(),
+        namespace: fixture.namespace.clone(),
+        ..Default::default()
+    };
+    let mut manager = PluginManager::new();
+    manager
+        .register(TaskPlugin::new(settings).with_sql_storage(config))
+        .unwrap();
+    manager.build().unwrap();
+    manager.start().await.unwrap();
+    manager.shutdown().await.unwrap();
 }
