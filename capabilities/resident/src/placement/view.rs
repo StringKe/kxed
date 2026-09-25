@@ -13,6 +13,15 @@ const RECENT_DIGESTS: usize = 4;
 /// 在窗口未过时就淘汰掉真实前任，握手因此漏掉它们。
 const LEFT_AT_SLOTS: usize = 2 * MAX_NODES;
 
+/// 一条离开记录。degraded 视图里的离开没有 quorum 背书，前任可能仍凭其他成员的探针续约，
+/// 所以 `at` 在本机第一次得到非 degraded 视图时重新起算，此前 `confirmed` 为假。
+#[derive(Clone, Copy)]
+struct Departure {
+    node: NodeId,
+    at: Instant,
+    confirmed: bool,
+}
+
 /// 一次放置视图快照：候选集（含本机，按 NodeId 升序）、epoch、degraded 与去
 /// 抖历史。全部字段只读，每次 membership 变化产出一份新快照，不原地修改。
 #[derive(Clone, Copy)]
@@ -24,7 +33,7 @@ pub(crate) struct PlacementView {
     epoch: u64,
     degraded: bool,
     since: Instant,
-    left_at: [Option<(NodeId, Instant)>; LEFT_AT_SLOTS],
+    left_at: [Option<Departure>; LEFT_AT_SLOTS],
     recent: [u64; RECENT_DIGESTS],
     /// 窗口内的 `left_at` 记录被挤掉的累计次数。这是 fail-open：被挤掉的前任
     /// 不会进入握手目标集，接管会在没有探测过它的情况下放行，必须可观测。
@@ -98,6 +107,9 @@ impl PlacementView {
         for node in &nodes[..len] {
             clear_left(&mut left_at, *node);
         }
+        if !degraded {
+            confirm_left(&mut left_at, now);
+        }
         let mut recent = previous.recent;
         recent.rotate_right(1);
         recent[0] = previous.digest;
@@ -166,67 +178,87 @@ impl PlacementView {
         &self.recent
     }
 
-    /// 在 `since` 之后离开候选集、且尚未回来的节点。接管门控把它们与当前
+    /// 在 `since` 之后确认离开、或尚未确认离开的节点。接管门控把它们与当前
     /// 候选集并在一起当作「可能仍持有某个 key」的前任全集，不按 HRW 排名裁剪：
     /// 任何在租约寿命内出现过的成员都可能是某个已消失视图的赢家。
     pub(crate) fn recently_left(&self, since: Instant) -> impl Iterator<Item = NodeId> + '_ {
         self.left_at
             .iter()
             .flatten()
-            .filter(move |(_, at)| *at >= since)
-            .map(|(node, _)| *node)
+            .filter(move |departure| !departure.confirmed || departure.at >= since)
+            .map(|departure| departure.node)
     }
 
-    /// 某节点最近一次从候选集消失的时刻；`None` 表示它仍在视图里，或者从未
-    /// 被有界环记录过——调用方必须把 `None` 当「还不能确定它已经走了」处
+    /// 本机在非 degraded 视图里确认某节点离开的时刻；`None` 表示它仍在视图里、离开尚未确认，
+    /// 或者从未被有界环记录过——调用方必须把 `None` 当「还不能确定它已经走了」处
     /// 理，不能当「它一直都在」，否则会把有界淘汰误判成安全信号。
     pub(crate) fn left_at(&self, node: NodeId) -> Option<Instant> {
         self.left_at
             .iter()
             .flatten()
-            .find(|(n, _)| *n == node)
-            .map(|(_, at)| *at)
+            .find(|departure| departure.node == node && departure.confirmed)
+            .map(|departure| departure.at)
     }
 }
 
-/// 返回是否挤掉了一条仍在窗口内的记录。窗口外的记录先淘汰：`recently_left` 本
+/// 返回是否挤掉了一条仍在窗口内的记录。窗口外的已确认记录先淘汰：`recently_left` 本
 /// 来就不会枚举它们，替换掉它们不损失任何信息；只有全部记录都在窗口内时才会真
 /// 的丢掉一个可能仍持有 key 的前任，那一次必须被计数。
 fn mark_left(
-    left_at: &mut [Option<(NodeId, Instant)>; LEFT_AT_SLOTS],
+    left_at: &mut [Option<Departure>; LEFT_AT_SLOTS],
     node: NodeId,
     now: Instant,
     horizon: Instant,
 ) -> bool {
-    if let Some(existing) = left_at.iter_mut().flatten().find(|(n, _)| *n == node) {
-        existing.1 = now;
+    let departure = Some(Departure {
+        node,
+        at: now,
+        confirmed: false,
+    });
+    if let Some(existing) = left_at
+        .iter_mut()
+        .find(|slot| slot.is_some_and(|d| d.node == node))
+    {
+        *existing = departure;
         return false;
     }
     if let Some(empty) = left_at.iter_mut().find(|slot| slot.is_none()) {
-        *empty = Some((node, now));
+        *empty = departure;
         return false;
     }
     if let Some(stale) = left_at
         .iter_mut()
-        .find(|slot| slot.is_some_and(|(_, at)| at < horizon))
+        .find(|slot| slot.is_some_and(|d| d.confirmed && d.at < horizon))
     {
-        *stale = Some((node, now));
+        *stale = departure;
         return false;
     }
     let oldest = left_at
-        .iter_mut()
+        .iter()
         .enumerate()
-        .min_by_key(|(_, slot)| slot.expect("full ring has no None slots").1)
+        .min_by_key(|(_, slot)| {
+            let d = slot.expect("full ring has no None slots");
+            (!d.confirmed, d.at)
+        })
         .map(|(index, _)| index)
         .expect("LEFT_AT_SLOTS > 0");
-    left_at[oldest] = Some((node, now));
+    left_at[oldest] = departure;
     true
 }
 
-fn clear_left(left_at: &mut [Option<(NodeId, Instant)>; LEFT_AT_SLOTS], node: NodeId) {
+fn clear_left(left_at: &mut [Option<Departure>; LEFT_AT_SLOTS], node: NodeId) {
     for slot in left_at.iter_mut() {
-        if slot.is_some_and(|(n, _)| n == node) {
+        if slot.is_some_and(|d| d.node == node) {
             *slot = None;
+        }
+    }
+}
+
+fn confirm_left(left_at: &mut [Option<Departure>; LEFT_AT_SLOTS], now: Instant) {
+    for departure in left_at.iter_mut().flatten() {
+        if !departure.confirmed {
+            departure.at = now;
+            departure.confirmed = true;
         }
     }
 }

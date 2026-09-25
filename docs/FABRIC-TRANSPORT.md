@@ -225,4 +225,4 @@ B0-B4b、N=1/2/4/8/10 容量、F0-F3、O1-O6、R0-R10、固定参数、实测结
 
 PSK 握手 transcript 与 gossip kv 格式与不带 PSK 的 wire 不兼容，多进程门禁需要分别覆盖两种配置。`kxed-resident-orchestrator` 的 R0-R10 设置 `KXED__FABRIC__PSK` 后运行，覆盖 PSK 下的 mesh 形成、owner 冻结恢复与 SIGKILL 接管；`kxed-orchestrator` 的 O1-O6 仍跑 plain 握手，因此 PSK 下的 32 节点上限行为与全新节点 late join 是 `UNKNOWN`。解除条件：带 `KXED__FABRIC__PSK` 运行对应场景，汇总配置、指标和判定。
 
-Resident 的多进程 harness 覆盖进程冻结、crash 与网络分区。R10 在 docker 放置下分别切断 TCP session、UDP gossip、两者与单向入站，证明探针 TTL 之后分区两侧至多一侧的 `PlacementAgreement` 成立且执行者唯一，四种分区下多数派都接管被隔离进程名下的 key；只断 session 或只断入站时接管经静默排除，不早于 15 秒。多机 ssh 放置与间接连通分区是 `UNKNOWN`，解除条件：在对应拓扑中注入分区并按 R10 的判据汇总。
+Resident 的多进程 harness 覆盖进程冻结、crash 与网络分区。R10 在 docker 放置下分别切断 TCP session、UDP gossip、两者、单向入站与被隔离进程发出的 gossip，证明执行者唯一，五种分区下多数派都接管被隔离进程名下的 key 且接管之后被隔离进程不再执行调用，除只丢出向 gossip 外探针 TTL 之后分区两侧至多一侧的 `PlacementAgreement` 成立；只断 session 或只断入站时接管经静默排除，不早于 15 秒。多机 ssh 放置与间接连通分区是 `UNKNOWN`，解除条件：在对应拓扑中注入分区并按 R10 的判据汇总。

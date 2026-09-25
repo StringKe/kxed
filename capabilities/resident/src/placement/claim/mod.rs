@@ -24,10 +24,20 @@ const RETRY_BACKOFF: Duration = Duration::from_millis(120);
 /// 大于前任的激活秒，否则同一秒内接管会发出比前任更小的 fence。
 const FENCE_SECOND: Duration = Duration::from_secs(1);
 
-/// 一个前任的租约在它离开视图之后最多还能存活多久；也是本进程启动后
-/// 「看不见的前任」可能仍持有 key 的静默期。下界 [`FENCE_SECOND`] 见其说明。
+/// 进程就绪或租约恢复后至少静默的时长，也是 `Cleared` 结论的有效期。下界 [`FENCE_SECOND`] 见其说明。
 pub(crate) fn takeover_window(settings: &ResidentSettings) -> Duration {
     (settings.placement_lease_ttl + settings.placement_claim_grace).max(FENCE_SECOND)
+}
+
+/// 离开已确认视图的前任最多还能持有归属多久，从本机第一次在非 degraded 视图里确认它不在候选集起算：
+/// quorum 相交保证它最迟再过 [`no_handshake_floor`] 失去 agreement，最后一次续约的租约还能存活一个 `placement_lease_ttl`。
+pub(crate) fn departed_hold(settings: &ResidentSettings) -> Duration {
+    no_handshake_floor(settings) + settings.placement_lease_ttl
+}
+
+/// 握手占位的 TTL 与单轮握手的时限：必须盖住联系不上的前任的放行点，否则第一轮必然超时。
+pub(crate) fn claim_span(settings: &ResidentSettings) -> Duration {
+    takeover_window(settings).max(departed_hold(settings))
 }
 
 /// 不经握手直接激活所需的最短稳定时长。一个 gossip 滞后但仍存活的前任最迟在「最后一次探针 + `PLACEMENT_PROBE_TTL`」
@@ -64,19 +74,14 @@ pub(crate) fn can_skip_probe(
     }
     let view = placement.view();
     let stable_since = view.since().max(placement.ready_at());
-    let mut safe_at = stable_since + window;
-    // 被静默排除的前任在当前视图之后仍可能持有租约，窗口再长也要等过它。
-    if !view.excluded().is_empty() {
-        safe_at = safe_at.max(silenced_lease_end(&view, settings));
-    }
-    let stable_enough = now >= safe_at;
+    let stable_enough = now >= stable_since + claim_span(settings);
     if stable_enough {
         placement.metrics().record_claim(ClaimOutcome::Skipped);
     }
     stable_enough
 }
 
-/// 步骤 2：前任全集 = 当前候选集去掉本机，并上一个 takeover window 内离开的节点，以及仍在 gossip 里、因静默被排除的成员。
+/// 步骤 2：前任全集 = 当前候选集去掉本机，并上一个 [`departed_hold`] 内离开的节点，以及仍在 gossip 里、因静默被排除的成员。
 /// 不按 HRW 排名裁剪：join 之前的视图不含本机，任何成员都可能是那份视图的赢家。
 fn predecessors(view: &PlacementView, local: NodeId, since: Instant) -> Vec<NodeId> {
     let mut found: Vec<NodeId> = view
@@ -97,29 +102,21 @@ fn predecessors(view: &PlacementView, local: NodeId, since: Instant) -> Vec<Node
 }
 
 /// 联系不上的前任最早何时必然已停止发放归属；`None` 表示它仍在候选集里，只能重试。
-/// 被静默排除的前任仍在 gossip 里，它可能凭迟到的旧指纹探针继续非 degraded，直到本机当前视图之后再过
-/// [`no_handshake_floor`]，此后租约还能存活一个 `placement_lease_ttl`，所以不能只从它离开候选集算起。
+/// 锚点是本机确认它离开的时刻（[`PlacementView::left_at`]），不是它从 gossip 消失的时刻：多数派判离有先后，
+/// 先判离的进程 degraded 期间它仍能凭后判离者的探针续约。被排除成员的离开记录被挤掉时退回非 degraded 视图的时刻。
 fn lease_wait_until(
     view: &PlacementView,
     predecessor: NodeId,
     settings: &ResidentSettings,
 ) -> Option<Instant> {
-    let departed = view
-        .left_at(predecessor)
-        .map(|left_at| left_at + takeover_window(settings));
-    if !view.excluded().contains(&predecessor) {
-        return departed;
-    }
-    let silenced = silenced_lease_end(view, settings);
-    Some(departed.map_or(silenced, |departed| departed.max(silenced)))
+    let excluded = !view.degraded() && view.excluded().contains(&predecessor);
+    view.left_at(predecessor)
+        .or_else(|| excluded.then(|| view.since()))
+        .map(|confirmed| confirmed + departed_hold(settings))
 }
 
-fn silenced_lease_end(view: &PlacementView, settings: &ResidentSettings) -> Instant {
-    view.since() + no_handshake_floor(settings) + settings.placement_lease_ttl
-}
-
-/// 后台握手任务体：并发解析每一个前任；全部清除后再等到本进程静默满一个 takeover window
-/// （覆盖启动前就已离开、本进程从未见过的前任），且放置代次未变，才把 `key` 标记为该代次下 `Cleared`。
+/// 后台握手任务体：并发解析每一个前任；全部清除后再等 [`wait_quiet`]（覆盖启动前就已离开、
+/// 本进程从未见过的前任），且放置代次未变，才把 `key` 标记为该代次下 `Cleared`。
 /// 任何一步失败都放弃这次门控，`route()` 的下一次冷激活重新发起。
 pub(crate) async fn run_handshake(
     fabric: FabricHandle,
@@ -135,8 +132,9 @@ pub(crate) async fn run_handshake(
     let stamp = stamp_of(&placement);
     let now = Instant::now();
     let window = takeover_window(&settings);
-    let targets = predecessors(&view, local, now.checked_sub(window).unwrap_or(now));
-    let deadline = now + window;
+    let hold = departed_hold(&settings);
+    let targets = predecessors(&view, local, now.checked_sub(hold).unwrap_or(now));
+    let deadline = now + claim_span(&settings);
     let cleared = resolve_all(
         targets,
         settings.placement_claim_concurrency,
@@ -158,7 +156,7 @@ pub(crate) async fn run_handshake(
         table.claim_abandon(&key, round);
         return;
     }
-    if !wait_quiet(&placement, stamp, window).await {
+    if !wait_quiet(&placement, stamp, claim_span(&settings)).await {
         placement.metrics().record_claim(ClaimOutcome::Stale);
         table.claim_abandon(&key, round);
         return;
@@ -179,15 +177,15 @@ where
         .await
 }
 
-/// 等到「本进程连续静默满一个 takeover window」。锚点 `ready_at()` 会在等待期间
+/// 等到本进程首次（或租约恢复后首次）确认视图之后满 `span`，覆盖本进程从未见过的前任。锚点 `ready_at()` 会在等待期间
 /// 因为租约失效恢复被推后，所以每次醒来都要重新求值；代次一变就说明这次门控的
 /// 前提已经作废，返回 false 让调用方放弃。
-async fn wait_quiet(placement: &PlacementState, stamp: ClaimStamp, window: Duration) -> bool {
+async fn wait_quiet(placement: &PlacementState, stamp: ClaimStamp, span: Duration) -> bool {
     loop {
         if stamp_of(placement) != stamp {
             return false;
         }
-        let target = placement.ready_at() + window;
+        let target = placement.ready_at() + span;
         if Instant::now() >= target {
             return true;
         }

@@ -7,7 +7,7 @@ use kxed_core::plugin::PluginManager;
 use kxed_fabric::placement::{hrw_winner, key_digest};
 use kxed_fabric::{
     Envelope, FabricConfig, FabricHandle, MailboxHandler, NodeCapabilities, NodeId,
-    KIND_RESIDENT_RELEASE,
+    KIND_RESIDENT_RELEASE, PLACEMENT_PROBE_INTERVAL, PLACEMENT_PROBE_TTL,
 };
 use kxed_resident::{
     decode_bounded, encode_bounded, Resident, ResidentCtx, ResidentDecl, ResidentFuture,
@@ -157,6 +157,15 @@ fn probe_settings() -> ResidentSettings {
     }
 }
 
+/// 接管跨度：这份配置下是不握手下界 4.15s 加 `lease_ttl`，长于 takeover window。
+fn claim_span(settings: &ResidentSettings) -> Duration {
+    PLACEMENT_PROBE_TTL
+        + PLACEMENT_PROBE_INTERVAL
+        + settings.placement_lease_tick
+        + Duration::from_secs(1)
+        + settings.placement_lease_ttl
+}
+
 async fn wait_until(mut predicate: impl FnMut() -> bool, timeout: Duration, what: &str) {
     let deadline = tokio::time::Instant::now() + timeout;
     while !predicate() {
@@ -220,14 +229,18 @@ async fn claim_gate_covers_absent_retained_and_skip_over_a_real_wire_path() {
     )
     .await;
 
-    // 步骤 1：刚 join 不能零 RTT。假前任对这个 id 回 `Absent`；owner 的真实
-    // 握手走完整条 ask -> 解码 -> 清空前任集合 -> 启动静默期的路径后才激活。
+    // 步骤 1：刚 join 不能零 RTT，第一次调用只发起握手。假前任对这个 id 回 `Absent`；owner 的真实
+    // 握手走完整条 ask -> 解码 -> 清空前任集合 -> 启动静默期的路径，静默期与零 RTT 的稳定判据同时到期。
     let absent_id = id_favoring(owner_fabric.local_id(), predecessor_fabric.local_id(), 0);
     predecessor.script(&absent_id, vec![ResidentReleaseOutcome::Absent]);
-    activate_with_retries(&owner, absent_id).await;
-    let snapshot = owner.placement_metrics_snapshot();
-    assert!(snapshot.claim_absent >= 1);
-    assert_eq!(snapshot.claim_skipped, 0);
+    assert!(owner
+        .of::<Room>(absent_id.clone())
+        .call(Unit)
+        .await
+        .is_err());
+    assert_eq!(owner.placement_metrics_snapshot().claim_skipped, 0);
+    activate_with_retries(&owner, absent_id, claim_span(&settings)).await;
+    assert!(owner.placement_metrics_snapshot().claim_absent >= 1);
 
     // 步骤 2：让视图再变一次（假前任退出又回到候选集），使稳定窗口重新计时；
     // 假前任先回两次 `Retained` 再回 `Released`；owner 必须真实退避重试，
@@ -262,14 +275,14 @@ async fn claim_gate_covers_absent_retained_and_skip_over_a_real_wire_path() {
             ResidentReleaseOutcome::Released,
         ],
     );
-    activate_with_retries(&owner, retained_id).await;
+    activate_with_retries(&owner, retained_id, claim_span(&settings)).await;
     let snapshot = owner.placement_metrics_snapshot();
     assert!(snapshot.claim_retained >= 2);
     assert!(snapshot.claim_released >= 1);
 
     // 步骤 3：窗口（5s）盖住不经握手的下界（探针 TTL 3s + 推送间隔 0.1s + lease tick
-    // 0.05s + fence 秒 1s），视图又稳定了一整个窗口，冷激活零 RTT 直接放行。
-    tokio::time::sleep(settings.placement_lease_ttl + settings.placement_claim_grace).await;
+    // 0.05s + fence 秒 1s），视图又稳定了一整个接管跨度，冷激活零 RTT 直接放行。
+    tokio::time::sleep(claim_span(&settings)).await;
     let stable_id = id_favoring(
         owner_fabric.local_id(),
         predecessor_fabric.local_id(),
@@ -287,8 +300,12 @@ async fn claim_gate_covers_absent_retained_and_skip_over_a_real_wire_path() {
 
 /// 门控不阻塞调用：非零重试次数就是它没有在第一次调用里挂到超时的证据；
 /// 真正的「立刻返回」时序断言在白盒测试里用 paused clock 做过精确证明。
-async fn activate_with_retries(owner: &Arc<kxed_resident::ResidentService>, id: ResidentId) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+async fn activate_with_retries(
+    owner: &Arc<kxed_resident::ResidentService>,
+    id: ResidentId,
+    gate: Duration,
+) {
+    let deadline = tokio::time::Instant::now() + gate + Duration::from_secs(5);
     loop {
         if owner.of::<Room>(id.clone()).call(Unit).await.is_ok() {
             return;

@@ -92,7 +92,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 跨节点单调性由两条路径共同保证，取决于接管走哪条闸门：
 
 - 走 release 握手时，前任在 `ResidentReleaseReply` 里回报自己的 fence 高水位，接管方在激活前 `fetch_max` 吸收它，因此同一秒内接管也严格递增。
-- 跳过握手（单进程部署、`lease_wait`、视图已稳定超过 takeover window）时拿不到前任高水位，改由 takeover window 的 1 秒下限保证：接管方的激活秒严格大于前任的激活秒。
+- 跳过握手（单进程部署、`lease_wait`、视图已稳定超过接管跨度）时拿不到前任高水位，改由等待中至少一个 fence 秒保证：接管方的激活秒严格大于前任的激活秒。
 
 成立前提是集群时钟偏斜小于一个 takeover window（默认 `lease_ttl + claim_grace = 4s`，下限 1s）。偏斜超过该窗口时，一个墙钟落后的节点接管后可能发出比前任更小的 fence，业务的 CAS 会拒绝新 owner 的写入。生产部署必须开启 NTP 或等价时间同步，这是 fence 合同唯一的外部依赖。
 
@@ -202,10 +202,12 @@ fail-closed 口径用**当前**活节点数，并要求连续成立 30 秒：`qu
 
 `Absent -> Activating` 只有一个闸门。本机被判定为某个 key 的 owner 但没有该实体时：
 
-takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence：跳过握手的路径拿不到前任 fence 高水位，只能靠「接管方的激活秒严格大于前任的激活秒」维持单调，而 fence 的秒基数分辨率就是 1 秒。
+takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论的有效期。1 秒下限来自 fence：跳过握手的路径拿不到前任 fence 高水位，只能靠「接管方的激活秒严格大于前任的激活秒」维持单调，而 fence 的秒基数分辨率就是 1 秒。
 
-1. 若本进程从未观察到任何远端成员且 `fabric.seeds` 为空（按定义没有前任），或视图与本进程都已稳定超过一个 takeover window，直接激活（`claim_total{outcome="skipped"}`）。稳定的起点取视图最近一次变化、进程就绪和最近一次租约失效后续约三者中最晚者：冻结进程在失效期间什么都观察不到，「视图没变」不能证明没有前任。「当前视图只有本机」也不是理由：刚 join、gossip 尚未收敛的进程也只看得见自己。`fabric.seeds` 为空但运行期已经通过 gossip 观察到过远端成员的进程不走这条捷径，观察位一旦置起就不回落。视图里有被静默排除的成员时，「视图稳定」还要等到当前视图确认后再过不握手下界加 `lease_ttl`，与下表「联系不上且被静默排除」一行的等待一致。「视图稳定」这条路径额外要求 takeover window 不短于放置 agreement 探针 TTL 加一个推送间隔加 `residents.placement.lease_tick` 加一个 fence 秒（`kxed_fabric::PLACEMENT_PROBE_TTL + PLACEMENT_PROBE_INTERVAL + lease_tick + 1s`，默认值下为 4.6 秒）；更短的窗口一律走握手。原因：一个 gossip 滞后但仍存活的前任在探针 TTL 内还持有陈旧 agreement，失去 quorum 后要到下一次 watch tick 才发布 degraded，在那之前它仍能冷激活并发放 fence；只有本机的跳过激活晚于这个时刻至少一个 fence 秒，两边 fence 的秒基数才严格有序。默认配置的 4 秒窗口不满足该前提，N>1 下默认冷激活一律走 release 握手，多付一次 ask RTT；N=1 无 seeds 的短路不受影响。该门限用本机的 `residents.placement.lease_tick` 估算前任发布 degraded 的延迟，因此集群内 `residents.placement.*` 必须同构，异构配置下跳过握手的推理不成立。
-2. 否则把本次调用判成 `Unavailable`，并在后台对全部前任发起 `KIND_RESIDENT_RELEASE` 握手。前任 = 当前候选集去掉本机，加上一个 takeover window 内离开视图的节点，以及仍在 gossip membership 里、被静默排除的成员；不按 HRW 排名裁剪，因为 join 之前的视图任何成员都可能是赢家。
+不握手下界是放置 agreement 探针 TTL 加一个推送间隔加 `residents.placement.lease_tick` 加一个 fence 秒（`kxed_fabric::PLACEMENT_PROBE_TTL + PLACEMENT_PROBE_INTERVAL + lease_tick + 1s`，默认值下为 4.6 秒）。离开保持期是不握手下界加 `lease_ttl`（默认 7.6 秒），从本机第一次在非 degraded 视图里确认某前任不在候选集起算：该视图有 quorum 背书，与前任赖以成立 agreement 的 quorum 至少共享一个成员，这个成员此后不再推送前任认可的指纹，前任最迟再过一个不握手下界失去 agreement，它最后一次续约的租约还能存活一个 `lease_ttl`。多数派判离有先后，degraded 视图里看到的离开没有 quorum 背书，要等本机下一次得到非 degraded 视图才开始计时。这条论证还依赖各进程对同一成员的存活判定大致同步：chitchat 把间接收到的心跳同样交给 failure detector，心跳约一个 gossip 间隔传遍集群，不会出现部分成员持续纳入、其余成员持续排除同一进程的交替视图。接管跨度是 takeover window 与离开保持期中较大者（默认 7.6 秒）。
+
+1. 若本进程从未观察到任何远端成员且 `fabric.seeds` 为空（按定义没有前任），或视图与本进程都已稳定超过一个接管跨度，直接激活（`claim_total{outcome="skipped"}`）。稳定的起点取视图最近一次变化、进程就绪和最近一次开始持有租约（首次续约或失效后恢复）三者中最晚者：本进程开始持有租约之前什么都没确认过，冻结进程在失效期间也什么都观察不到，「视图没变」不能证明没有前任。「当前视图只有本机」也不是理由：刚 join、gossip 尚未收敛的进程也只看得见自己。`fabric.seeds` 为空但运行期已经通过 gossip 观察到过远端成员的进程不走这条捷径，观察位一旦置起就不回落。「视图稳定」这条路径额外要求 takeover window 不短于不握手下界；更短的窗口一律走握手。原因：一个 gossip 滞后但仍存活的前任在探针 TTL 内还持有陈旧 agreement，失去 quorum 后要到下一次 watch tick 才发布 degraded，在那之前它仍能冷激活并发放 fence；只有本机的跳过激活晚于这个时刻至少一个 fence 秒，两边 fence 的秒基数才严格有序。默认配置的 4 秒窗口不满足该前提，N>1 下默认冷激活一律走 release 握手，多付一次 ask RTT；N=1 无 seeds 的短路不受影响。该门限用本机的 `residents.placement.lease_tick` 估算前任发布 degraded 的延迟，因此集群内 `residents.placement.*` 必须同构，异构配置下跳过握手的推理不成立。
+2. 否则把本次调用判成 `Unavailable`，并在后台对全部前任发起 `KIND_RESIDENT_RELEASE` 握手。前任 = 当前候选集去掉本机，加上一个离开保持期内确认离开或尚未确认离开的节点，以及仍在 gossip membership 里、被静默排除的成员；不按 HRW 排名裁剪，因为 join 之前的视图任何成员都可能是赢家。
 3. 每个前任的判定：
 
 | 前任回复 | 处理 |
@@ -213,17 +215,16 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 | `Released`、`Absent` | 已清除 |
 | `Retained`（对方视图仍判定自己是 owner）、`Busy`（排空未完成） | 退避重试，绝不退化为等租约 |
 | 传输层背压（`AskErr::is_backpressure`） | 在同一前任上按指数退避加抖动重试（`backpressure`）；背压不证明清除也不证明持有 |
-| 联系不上且已离开视图（`AskErr::is_never_delivered`） | 等到 `left_at + takeover window` 后视为清除（`lease_wait`）；与步骤 1 共用同一个带 1 秒下限的窗口，拿不到前任 fence 高水位的放行路径都不会短于一个 fence 秒 |
-| 联系不上且被静默排除 | 等到 `left_at + takeover window` 与「当前视图确认时刻 + 步骤 1 的不握手下界 + `lease_ttl`」中较晚者后视为清除（`lease_wait`）；它仍在 gossip 里，能凭迟到的旧指纹推送保持 agreement 到当前视图之后一个不握手下界，此后租约还能存活一个 `lease_ttl`，默认配置下合计 7.6 秒 |
+| 联系不上（`AskErr::is_never_delivered`）且已离开视图或被静默排除 | 等到本机确认它离开的时刻加离开保持期后视为清除（`lease_wait`）；离开尚未在非 degraded 视图里确认时只能重试。被静默排除成员的离开记录被有界环挤掉时，以当前非 degraded 视图的确认时刻为起点 |
 | 联系不上但仍在视图里 | 只能重试同一个 ask |
 | 对端可能已经执行（`AskErr::may_have_executed`） | 判未清除并放弃本轮，重试换不来更强的结论 |
 
-4. 全部前任清除后，再等到与步骤 1 相同的 `ready_at()` 锚点之后满一个 takeover window，即 max(进程就绪时刻, 最近一次租约失效恢复时刻) 起算，租约失效后重新续约会重置起点（覆盖启动前就已离开、本进程从未见过的前任）；且 `(视图 epoch, 租约代次)` 未变，才把该 key 标记为该代次下的 `Cleared`。任一维度变化则本轮结果作废（`stale`），超过 takeover window 未完成则放弃（`timeout`）；下一次调用重新发起。等待期间每次醒来都重算锚点，因此中途发生的租约失效会立刻把等待延长而不是提前放行。
+4. 全部前任清除后，再等到与步骤 1 相同的 `ready_at()` 锚点之后满一个接管跨度，即 max(进程就绪时刻, 最近一次开始持有租约的时刻) 起算，租约失效后重新续约会重置起点（覆盖启动前就已离开、本进程从未见过的前任）；且 `(视图 epoch, 租约代次)` 未变，才把该 key 标记为该代次下的 `Cleared`。任一维度变化则本轮结果作废（`stale`），超过一个接管跨度未完成则放弃（`timeout`）；下一次调用重新发起。等待期间每次醒来都重算锚点，因此中途发生的租约失效会立刻把等待延长而不是提前放行。
 5. `Cleared` 只对同一 `(epoch, 租约代次)` 有效且只放行一次。
 
 前任收到 release 请求时只依赖自己的视图：没有 slot 不等于不是 owner，本机没有该实体时先复核视图，仍判定自己是 `Local` owner 回 `Retained`（未冷激活但仍应持有归属），只有视图已不认为自己是 owner（`Foreign`/`Degraded`/`LeaseExpired`/`Bootstrapping`）才回 `Absent`；有 slot 时同样先按视图复核，仍是 owner 回 `Retained`，否则触发 `Relocated` 停用，在 `release_timeout` 内完成回 `Released`，未完成回 `Busy`。四种应答都携带前任当前的 fence 高水位，接管方在激活前吸收它。
 
-同时进行中的握手 key 数以 `residents.capacity.instances` 为界，超出直接 `Busy`。每个 in-flight 条目带一个 takeover window 长度的 TTL，由租约 tick 周期清扫，因此放弃或超时的握手不会永久占用预算。
+同时进行中的握手 key 数以 `residents.capacity.instances` 为界，超出直接 `Busy`。每个 in-flight 条目带一个接管跨度长度的 TTL，由租约 tick 周期清扫，因此放弃或超时的握手不会永久占用预算。
 
 单个 key 向多个前任的探测另有并发上限 `residents.placement.claim_concurrency`：任意时刻在途的前任探测不超过该值，任一前任未清除即短路，不再等其余结果。一次再平衡会让大量 key 同时冷激活，每个 key 又向全部前任扇出，无上限并发会直接打爆对端的 peer credit，握手集体退化成背压。前任回背压（对端过载，`AskErr::is_backpressure`）时在同一个前任上退避重试，退避在握手窗口内按指数增长并叠加抖动，熵源取前任 `NodeId` 的低位而不是随机数，因此同一批握手错开的方式可复现。背压既不是「前任仍持有 key」也不是「前任已清干净」的证据，所以它既不算清除，也不退化为等租约过期。
 
@@ -235,9 +236,9 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 - 进程冻结：租约在 `lease_ttl` 内过期，冻结期间零服务；恢复后 actor 在每次执行 `handle` 或 `tick` 之前复核归属（`OwnershipToken` 加租约代次），已经排进 inbox 的调用因此被拒成 `Unavailable` 而不是用陈旧内存状态执行，实体以 `Relocated` 停用，再按恢复后的视图重新放置；`Relocated` 退出仍执行 `deactivate`，它的写入由 `fence` CAS 兜底。冻结期间在别处激活的实例不会与残留实例并存服务。
 - 少数派分区：degraded，新调用与已激活实体的调用一律 `Unavailable`：`locate_existing` 命中 `view.degraded()` 就返回 `Degraded`，已激活实体不再接受任何调用，但也不被主动停用。degraded 期间租约停止刷新，一旦按 `residents.placement.lease_ttl` 失效，watch loop 在下一轮 tick 立即把本机全部已激活实体整体标记 `Relocated` 并等待停用完成，不等分区恢复、不逐个实体单独判定，回收判定排在 degraded 早退之前。`IDLE_TIMEOUT` 独立计时，可能先于租约失效单独触发某个实体的停用。
 - 多数派：少数派的 gossip 同样到不了多数派时，多数派把它移出 membership，继续放置并在少数派上的旧实例仍驻留时激活新实例；两边不会同时处理调用，但旧实例进行中的 `handle` 不被抢占。存储层的 compare-and-set 加 `fence()` 是防止旧实例晚到写入的最后一道防线。
-- 只断 Fabric session 而 gossip 仍可达，或只断被隔离进程的入站方向（它发出的 gossip 仍到达多数派）：被隔离进程仍在多数派的 gossip membership 里。它收不到推送，约 3 秒后 degraded 并按租约回收实体。多数派在它沉默满 15 秒后各自报告，报告数达到 quorum 时经 gossip 传播把它移出候选集并重新放置；接管方按第 6 节把它当作仍可能持有 key 的前任，默认配置下再等当前视图确认后的 7.6 秒。在此之前该进程名下的 key 一律 `Unavailable` 或 `Timeout`，`kxed_fabric_placement_silent_peers` 大于 0；排除之后 `kxed_fabric_placement_excluded_peers` 大于 0。分区恢复后推送以不超过 1 秒的间隔连续到达 3 秒报告撤销，它重新进入候选集。一个进程只与部分成员失联、报告数不足 quorum 时它留在候选集里，从失联成员发起的调用不可用，这属于间接连通分区。
+- 只断 Fabric session 而 gossip 仍可达，或只断被隔离进程的入站方向（它发出的 gossip 仍到达多数派）：被隔离进程仍在多数派的 gossip membership 里。它收不到推送，约 3 秒后 degraded 并按租约回收实体。多数派在它沉默满 15 秒后各自报告，报告数达到 quorum 时经 gossip 传播把它移出候选集并重新放置；接管方按第 6 节把它当作仍可能持有 key 的前任，默认配置下再等本机在非 degraded 视图里确认排除后的 7.6 秒。在此之前该进程名下的 key 一律 `Unavailable` 或 `Timeout`，`kxed_fabric_placement_silent_peers` 大于 0；排除之后 `kxed_fabric_placement_excluded_peers` 大于 0。分区恢复后推送以不超过 1 秒的间隔连续到达 3 秒报告撤销，它重新进入候选集。一个进程只与部分成员失联、报告数不足 quorum 时它留在候选集里，从失联成员发起的调用不可用，这属于间接连通分区。
 - 时钟偏斜：`fence()` 的跨节点单调性在跳过 release 握手的接管路径上依赖「接管方激活秒 > 前任激活秒」。集群时钟偏斜超过一个 takeover window 时该前提不成立，旧 owner 的晚到写入可能挤掉新 owner。这是 fence 合同唯一的外部依赖，见第 3.2 节。
-- 网络分区的多进程证据是 `kxed-resident-orchestrator` 的 R10：docker 放置下 3 个进程分别切断 TCP session、UDP gossip、两者与单向入站，探针 TTL 之后两侧不同时成立 agreement，账本没有重复执行，四个场景多数派都在窗口内接管，经静默排除的两个场景接管不早于 15 秒（见第 10 节）。多机 ssh 放置下的分区与间接连通分区的验证状态为 `UNKNOWN`。
+- 网络分区的多进程证据是 `kxed-resident-orchestrator` 的 R10：docker 放置下 3 个进程分别切断 TCP session、UDP gossip、两者、单向入站与只丢被隔离进程发出的 gossip，账本没有重复执行，五个场景多数派都在窗口内接管且接管之后被隔离进程不再执行调用，经静默排除的两个场景接管不早于 15 秒；除只丢出向的场景外，探针 TTL 之后两侧不同时成立 agreement（见第 10 节）。多机 ssh 放置下的分区与间接连通分区的验证状态为 `UNKNOWN`。
 - `fabric.placement.quorum` 配得不是活节点数的多数派时，对称分区两侧可以同时成立 agreement 并各自激活同一实体。运行期信号是按高水位判定的 `kxed_fabric_placement_quorum_undersized`；按当前活节点数判定并持续 30 秒后，放置面另以 `quorum_undersized` degraded fail-closed，两个口径的差异见第 5.3 节。配置了 `fabric.placement.expected_nodes` 时这条错误在启动期就被拒绝：quorum 必须是声明规模的严格多数派。
 - push 与 broadcast 不带 fence：它们是无序、无补偿的尽力投递，不查询 `PlacementView` 或 `ResidentCtx::fence`。归属迁移期间旧 owner 的 `deactivate` 与新 owner 的 `activate` 可以各自向持有连接的进程 push，两批帧经不同 mesh session 到达，顺序不确定。需要顺序或去重的业务必须在 payload 内自带单调序号。
 
@@ -310,7 +311,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`。1 秒下限来自 fence
 |---|---:|
 | 活进程 | 32 |
 | 每进程激活实体 | `residents.capacity.instances` |
-| 进行中的接管握手 key | `residents.capacity.instances`，每条带一个 takeover window 的 TTL |
+| 进行中的接管握手 key | `residents.capacity.instances`，每条带一个接管跨度的 TTL |
 | 入站 notify 派生任务（转发与等 primed） | `residents.capacity.instances`，许可随任务持有到结束，满则丢弃并计 `reason="capacity"` |
 | 每轮差分 sweep | 256，跨 tick 连续轮转直到覆盖全部激活实体；整轮 O(n)，轮内快照最多 `residents.capacity.instances` 个 key |
 | 单个 key 同时探测的前任数 | `residents.placement.claim_concurrency` |

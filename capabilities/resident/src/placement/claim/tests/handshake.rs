@@ -90,7 +90,7 @@ async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
     let table = Arc::new(ResidentTable::new(4, 4_096));
     let key = room_key();
     let now = Instant::now();
-    let ttl = takeover_window(&fast_settings());
+    let ttl = claim_span(&fast_settings());
     let round = admitted_round(table.claim_begin(&key, stamp, now, ttl));
 
     let started = Instant::now();
@@ -107,7 +107,7 @@ async fn run_handshake_clears_the_claim_set_once_every_predecessor_replies() {
     .await;
 
     assert_eq!(placement.metrics().snapshot().claim_absent, 1);
-    let quiet = takeover_window(&fast_settings());
+    let quiet = claim_span(&fast_settings());
     assert!(
         started.elapsed() >= quiet,
         "启动静默期必须覆盖本进程从未见过的前任"
@@ -158,7 +158,7 @@ async fn run_handshake_abandons_when_the_view_changes_before_it_completes() {
     let stamp = stamp_of(&placement);
     let table = Arc::new(ResidentTable::new(4, 4_096));
     let key = room_key();
-    let ttl = takeover_window(&fast_settings());
+    let ttl = claim_span(&fast_settings());
     let round = admitted_round(table.claim_begin(&key, stamp, Instant::now(), ttl));
     let handshake = tokio::spawn(run_handshake(
         fabric,
@@ -224,8 +224,7 @@ async fn unreachable_predecessor_is_not_cleared_one_millisecond_before_its_lease
     placement.publish(after);
 
     let settings = settings();
-    let safe_at =
-        recorded_departure + settings.placement_lease_ttl + settings.placement_claim_grace;
+    let safe_at = recorded_departure + departed_hold(&settings);
     let key = room_key();
     let handle = tokio::spawn({
         let placement = placement.clone();
@@ -259,11 +258,10 @@ async fn unreachable_predecessor_is_not_cleared_one_millisecond_before_its_lease
     assert_eq!(placement.metrics().snapshot().claim_lease_wait, 1);
 }
 
-/// A13：`lease_wait` 与零 RTT 跳过一样拿不到前任的 fence 高水位，因此必须共用
-/// 带 1 秒下限的 takeover window；`lease_ttl + claim_grace` 可以被配置成远小于
-/// 一秒，那时接管方会在与前任相同的 unix 秒里发出不更大的 fence。
+/// 多数派判离有先后：本机在 degraded 视图里先看到前任离开时，它仍可能凭后判离者的探针续约，
+/// `lease_wait` 只能从本机第一次在非 degraded 视图里确认离开的时刻起算。
 #[tokio::test(start_paused = true)]
-async fn lease_wait_never_releases_before_one_whole_fence_second() {
+async fn lease_wait_starts_when_a_healthy_view_confirms_the_departure() {
     struct NeverAsked;
     impl MailboxHandler for NeverAsked {
         fn on_tell(&self, _envelope: Envelope) {}
@@ -274,35 +272,29 @@ async fn lease_wait_never_releases_before_one_whole_fence_second() {
     let fabric = FabricHandle::local_only(Arc::new(NeverAsked)).await;
     let predecessor = node(999);
     let local = node(1);
-    let departed_at = Instant::now();
-    let placement = Arc::new(PlacementState::clustered(local, departed_at));
+    let t0 = Instant::now();
+    let placement = Arc::new(PlacementState::clustered(local, t0));
     let with_predecessor = PlacementView::build(
         local,
         &placement.view(),
         &[(local, 1), (predecessor, 1)],
         false,
-        departed_at,
-        departed_at,
+        t0,
+        t0,
     );
     placement.publish(with_predecessor);
     tokio::time::advance(Duration::from_millis(1)).await;
-    let after = PlacementView::build(
-        local,
-        &placement.view(),
-        &[(local, 1)],
-        false,
-        Instant::now(),
-        Instant::now(),
-    );
-    let recorded_departure = after.left_at(predecessor).expect("departure recorded");
-    placement.publish(after);
+    let now = Instant::now();
+    let unconfirmed = PlacementView::build(local, &placement.view(), &[(local, 1)], true, now, now);
+    assert_eq!(unconfirmed.left_at(predecessor), None);
+    placement.publish(unconfirmed);
 
-    // 200ms + 50ms 是合法配置，但直接相加只有 250ms，不够跨过一个 fence 秒。
-    let settings = fast_settings();
+    let settings = settings();
+    let hold = departed_hold(&settings);
     let key = room_key();
     let handle = tokio::spawn({
         let placement = placement.clone();
-        let deadline = recorded_departure + Duration::from_secs(30);
+        let deadline = t0 + Duration::from_secs(60);
         async move {
             let fence = FenceSource::new();
             resolve_predecessor(
@@ -318,12 +310,27 @@ async fn lease_wait_never_releases_before_one_whole_fence_second() {
         }
     });
 
-    let almost =
-        (recorded_departure + Duration::from_millis(999)).saturating_duration_since(Instant::now());
+    tokio::time::advance(hold).await;
+    tokio::task::yield_now().await;
+    assert!(!handle.is_finished(), "degraded 期间的离开没有 quorum 背书");
+    let confirmed_at = Instant::now();
+    let healthy = PlacementView::build(
+        local,
+        &placement.view(),
+        &[(local, 1)],
+        false,
+        confirmed_at,
+        confirmed_at,
+    );
+    assert_eq!(healthy.left_at(predecessor), Some(confirmed_at));
+    placement.publish(healthy);
+
+    let almost = (confirmed_at + hold)
+        .saturating_duration_since(Instant::now())
+        .saturating_sub(Duration::from_millis(1));
     tokio::time::advance(almost).await;
     tokio::task::yield_now().await;
-    assert!(!handle.is_finished(), "999ms 时还不能放行");
-
+    assert!(!handle.is_finished());
     tokio::time::advance(Duration::from_millis(2)).await;
     assert!(handle.await.expect("task did not panic"));
     assert_eq!(placement.metrics().snapshot().claim_lease_wait, 1);

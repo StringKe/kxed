@@ -1,6 +1,6 @@
-//! R10：网络分区。丢弃当前 owner 与其余进程之间的 Fabric 入站包，依次只切 TCP session、
-//! 只切 UDP gossip、两者都切，以及只切 owner 的入站方向。分区期间持续从三个进程调用同一
-//! key 由账本判定执行者唯一，同时轮询放置面，判定两侧不会同时成立 agreement。
+//! R10：网络分区。丢弃当前 owner 与其余进程之间的 Fabric 入站包，依次只切 TCP session、只切 UDP gossip、
+//! 两者都切、只切 owner 的入站方向，以及只丢 owner 发出的 gossip。分区期间持续从三个进程调用同一
+//! key 由账本判定执行者唯一且接管后旧 owner 不再执行，同时轮询放置面，判定两侧不会同时成立 agreement。
 
 use super::http::{self, Outcome};
 use super::ledger::Ledger;
@@ -18,13 +18,23 @@ const AGREEMENT_SETTLE: Duration = Duration::from_secs(4);
 /// `PLACEMENT_PROBE_SILENCE`：经静默排除的接管不可能早于它。
 const PROBE_SILENCE: Duration = Duration::from_secs(15);
 
-/// `(平面, 双向, 经静默排除接管)`。只切 session 或只切入站时，被隔离进程的 gossip 仍到达多数派，
+#[derive(Clone, Copy)]
+enum Direction {
+    Both,
+    /// 只丢 owner 收到的包。
+    Inbound,
+    /// 只丢 owner 发出的包：多数派判它离开，owner 自己仍收得到多数派的 gossip 与 session。
+    Outbound,
+}
+
+/// `(平面, 方向, 经静默排除接管)`。只切 session 或只切入站时，被隔离进程的 gossip 仍到达多数派，
 /// 它留在成员视图里，要等多数派把它报告为静默、移出候选集后才接管；其余场景由 gossip 判死接管。
-const SCENARIOS: [(Plane, bool, bool); 4] = [
-    (Plane::Session, true, true),
-    (Plane::Gossip, true, false),
-    (Plane::Both, true, false),
-    (Plane::Both, false, true),
+const SCENARIOS: [(Plane, Direction, bool); 5] = [
+    (Plane::Session, Direction::Both, true),
+    (Plane::Gossip, Direction::Both, false),
+    (Plane::Both, Direction::Both, false),
+    (Plane::Both, Direction::Inbound, true),
+    (Plane::Gossip, Direction::Outbound, false),
 ];
 
 pub(super) async fn scenarios(
@@ -36,8 +46,8 @@ pub(super) async fn scenarios(
         println!("R10 partition=SKIP reason={reason:?}");
         return Ok(());
     }
-    for (plane, both_ways, via_silence) in SCENARIOS {
-        let result = scenario(launcher, nodes, ledger, plane, both_ways, via_silence).await;
+    for (plane, direction, via_silence) in SCENARIOS {
+        let result = scenario(launcher, nodes, ledger, plane, direction, via_silence).await;
         let heal: Vec<Cut> = (0..nodes.len())
             .map(|index| Cut {
                 index,
@@ -60,13 +70,17 @@ async fn scenario(
     nodes: &[Node],
     ledger: &mut Ledger,
     plane: Plane,
-    both_ways: bool,
+    direction: Direction,
     via_silence: bool,
 ) -> Result<(), String> {
     let label = format!(
         "R10 plane={} direction={}",
         plane.name(),
-        if both_ways { "both" } else { "inbound" }
+        match direction {
+            Direction::Both => "both",
+            Direction::Inbound => "inbound",
+            Direction::Outbound => "outbound",
+        }
     );
     let deadline = Instant::now() + Duration::from_secs(20);
     let owner = phases::call_until_ok(&nodes[0], ledger, "R10", deadline)
@@ -76,11 +90,14 @@ async fn scenario(
     let majority: Vec<usize> = (0..nodes.len())
         .filter(|index| *index != isolated)
         .collect();
-    let mut cuts = vec![Cut {
-        index: isolated,
-        sources: majority.clone(),
-    }];
-    if both_ways {
+    let mut cuts = Vec::new();
+    if !matches!(direction, Direction::Outbound) {
+        cuts.push(Cut {
+            index: isolated,
+            sources: majority.clone(),
+        });
+    }
+    if !matches!(direction, Direction::Inbound) {
         cuts.extend(majority.iter().map(|&index| Cut {
             index,
             sources: vec![isolated],
@@ -89,10 +106,18 @@ async fn scenario(
     launcher.partition(&cuts, plane)?;
     let cut_at = Instant::now();
     let running = Cell::new(true);
+    // 只丢出向时多数派要等 gossip 判死才改视图，此前两侧看到的是同一个集群，同时成立 agreement 不是分裂。
+    let settle = !matches!(direction, Direction::Outbound);
     let (tally, agreement) = tokio::try_join!(
         calls(nodes, ledger, owner, cut_at, &running, &label),
-        agreement(nodes, isolated, cut_at, &running, &label),
+        agreement(nodes, isolated, cut_at, &running, &label, settle),
     )?;
+    if tally.isolated_after_takeover > 0 {
+        return Err(format!(
+            "{label}: the isolated owner executed {} call(s) after the successor had taken over",
+            tally.isolated_after_takeover
+        ));
+    }
     if !agreement.minority_degraded_at_end {
         return Err(format!(
             "{label}: isolated node {isolated} still held placement agreement when the window closed"
@@ -156,6 +181,7 @@ async fn wait_readmitted(nodes: &[Node], timeout: Duration) -> Result<(), String
 #[derive(Default)]
 struct Tally {
     isolated_executed: u32,
+    isolated_after_takeover: u32,
     takeover_ms: Option<u128>,
     successor: Option<u32>,
     refused: u32,
@@ -181,6 +207,9 @@ async fn calls(
                         ledger.record("R10", reply)?;
                         if reply.pid == owner {
                             tally.isolated_executed += 1;
+                            if tally.takeover_ms.is_some() {
+                                tally.isolated_after_takeover += 1;
+                            }
                         } else {
                             tally.successor = Some(reply.pid);
                             tally
@@ -225,6 +254,7 @@ async fn agreement(
     cut_at: Instant,
     running: &Cell<bool>,
     label: &str,
+    settle: bool,
 ) -> Result<Agreement, String> {
     let mut observed = Agreement {
         minority_degraded_ms: None,
@@ -249,7 +279,7 @@ async fn agreement(
         let majority = (0..nodes.len()).any(|index| index != isolated && agreed[index]);
         if minority && majority {
             observed.overlap_ms = elapsed.as_millis();
-            if elapsed > AGREEMENT_SETTLE {
+            if settle && elapsed > AGREEMENT_SETTLE {
                 return Err(format!(
                     "{label}: both sides of the partition held placement agreement {}ms after the cut",
                     elapsed.as_millis()

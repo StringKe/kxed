@@ -193,7 +193,7 @@ impl ResidentService {
             epoch,
             lease_generation: self.placement.lease_generation(),
         };
-        let ttl = claim::takeover_window(&self.settings);
+        let ttl = claim::claim_span(&self.settings);
         match self.table.claim_begin(key, stamp, now, ttl) {
             ClaimAdmission::Proceed => Ok(true),
             ClaimAdmission::Started(round) => {

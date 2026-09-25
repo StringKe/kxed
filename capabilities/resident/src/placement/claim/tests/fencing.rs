@@ -33,7 +33,7 @@ async fn a_predecessor_with_a_larger_fence_raises_the_local_fence_source() {
     let fence = Arc::new(FenceSource::new());
     assert!(fence.next() < PREDECESSOR_FENCE);
     let stamp = stamp_of(&placement);
-    let ttl = takeover_window(&fast_settings());
+    let ttl = claim_span(&fast_settings());
     let round = match table.claim_begin(&key, stamp, Instant::now(), ttl) {
         ClaimAdmission::Started(round) => round,
         _ => panic!("expected a fresh handshake round"),
@@ -80,7 +80,7 @@ async fn a_lease_lapse_during_the_quiet_period_abandons_the_handshake() {
     let stamp = stamp_of(&placement);
     let table = Arc::new(ResidentTable::new(4, 4_096));
     let key = room_key();
-    let ttl = takeover_window(&fast_settings());
+    let ttl = claim_span(&fast_settings());
     let round = match table.claim_begin(&key, stamp, Instant::now(), ttl) {
         ClaimAdmission::Started(round) => round,
         _ => panic!("expected a fresh handshake round"),

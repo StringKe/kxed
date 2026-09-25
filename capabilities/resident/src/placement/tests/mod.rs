@@ -273,6 +273,29 @@ fn left_at_tracks_departure_and_clears_on_return() {
     assert_eq!(rejoined.left_at(node(2)), None);
 }
 
+/// 候选集不变、只是 degraded 翻假的那次重建也要确认离开，离开时刻取确认时刻而不是 degraded 期间看到的时刻。
+#[test]
+fn a_departure_seen_while_degraded_is_dated_by_the_next_healthy_view() {
+    let local = node(1);
+    let t0 = Instant::now();
+    let previous = PlacementView::bootstrap(local, t0);
+    let with_peer =
+        PlacementView::build(local, &previous, &[(local, 1), (node(2), 1)], false, t0, t0);
+    let t1 = t0 + Duration::from_millis(10);
+    let degraded = PlacementView::build(local, &with_peer, &[(local, 1)], true, t1, t1);
+    assert_eq!(degraded.left_at(node(2)), None);
+    assert!(degraded
+        .recently_left(t1 + Duration::from_secs(60))
+        .any(|n| n == node(2)));
+
+    let t2 = t1 + Duration::from_secs(2);
+    let still_degraded = PlacementView::build(local, &degraded, &[(local, 1)], true, t2, t2);
+    assert_eq!(still_degraded.left_at(node(2)), None);
+    let healthy = PlacementView::build(local, &still_degraded, &[(local, 1)], false, t2, t2);
+    assert_eq!(healthy.left_at(node(2)), Some(t2));
+    assert!(healthy.recently_left(t2).any(|n| n == node(2)));
+}
+
 #[test]
 fn recent_rolls_the_last_digests_newest_first() {
     let local = node(1);

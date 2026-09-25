@@ -2,7 +2,7 @@
 //! 变化或 `lease_tick` 超时都当作「重算一次」的信号，不消费具体 epoch
 //! 值——连续变更被自然合并。N=1 无声明时不会 spawn；有声明时不发帧、不建 session。
 
-use super::claim::takeover_window;
+use super::claim::departed_hold;
 use super::{PlacementState, PlacementView};
 use crate::settings::ResidentSettings;
 use crate::table::ResidentTable;
@@ -92,8 +92,8 @@ fn tick(
         .set_degraded_reason(hosts.degraded_reason());
     let candidates: Vec<(kxed_fabric::NodeId, u64)> = hosts.as_slice().to_vec();
     let previous = *placement.view();
-    // `left_at` 的淘汰起点：窗口之外的离开记录不再是握手目标，可以安全挤掉。
-    let horizon = now.checked_sub(takeover_window(settings)).unwrap_or(now);
+    // `left_at` 的淘汰起点：放行跨度之外的离开记录不再是握手目标，可以安全挤掉。
+    let horizon = now.checked_sub(departed_hold(settings)).unwrap_or(now);
     let next = PlacementView::build(
         fabric.local_id(),
         &previous,

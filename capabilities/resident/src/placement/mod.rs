@@ -93,8 +93,8 @@ pub(crate) struct PlacementState {
     primed: AtomicBool,
     /// 租约失效后的全量回收是否已经发出；续约成功即复位，保证每次失效只回收一轮。
     lease_teardown: AtomicBool,
-    /// 最近一次从租约失效中恢复的时刻：失效期间本进程什么都没观察到，视图看似
-    /// 稳定并不能证明没有前任，接管窗口必须从这里重新起算。
+    /// 最近一次开始持有租约的时刻（首次续约或从失效中恢复）：此前本进程没有确认过视图或什么都观察不到，
+    /// 本机没见过的前任可能仍持有 key，视图看似稳定也不能证明没有前任，接管窗口必须从这里重新起算。
     quiet_since: parking_lot::Mutex<Instant>,
     /// 租约代次，每次从失效中恢复加一。视图 epoch 看不见「冻结期间别的进程接管
     /// 了本机实体」这条变化，接管门控的 `Cleared` 结论必须同时绑定这个代次。
@@ -175,7 +175,7 @@ impl PlacementState {
         &self.metrics
     }
 
-    /// 接管门控的等待锚：进程就绪时刻与最近一次租约失效恢复时刻中较晚者。
+    /// 接管门控的等待锚：进程就绪时刻与 `quiet_since` 中较晚者。
     fn ready_at(&self) -> Instant {
         self.ready_at.max(*self.quiet_since.lock())
     }
@@ -195,6 +195,7 @@ impl PlacementState {
         self.lease.refresh(now, ttl);
         self.lease_teardown.store(false, Ordering::Release);
         if !self.primed.swap(true, Ordering::AcqRel) {
+            *self.quiet_since.lock() = now;
             self.metrics.set_primed(true);
             self.primed_notify.notify_waiters();
         }

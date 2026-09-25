@@ -167,7 +167,7 @@ async fn a_handshake_that_never_clears_abandons_the_claim_at_its_deadline() {
     let stamp = stamp_of(&placement);
     let table = Arc::new(ResidentTable::new(4, 4_096));
     let key = room_key();
-    let ttl = takeover_window(&settings());
+    let ttl = claim_span(&settings());
     let round = match table.claim_begin(&key, stamp, Instant::now(), ttl) {
         ClaimAdmission::Started(round) => round,
         _ => panic!("expected a fresh handshake round"),

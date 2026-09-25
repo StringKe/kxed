@@ -97,7 +97,7 @@ fn skips_one_nanosecond_after_the_view_has_been_stable_long_enough() {
     );
     state.publish(view);
     let settings = skip_settings();
-    let boundary = now + settings.placement_lease_ttl + settings.placement_claim_grace;
+    let boundary = now + claim_span(&settings);
 
     assert!(!can_skip_probe(
         &state,
@@ -208,7 +208,7 @@ fn a_lease_lapse_restarts_the_takeover_window_even_if_the_view_never_changed() {
     );
     state.publish(view);
     let settings = skip_settings();
-    let window = settings.placement_lease_ttl + settings.placement_claim_grace;
+    let window = claim_span(&settings);
     state.refresh_lease(t0, settings.placement_lease_ttl);
     assert!(can_skip_probe(&state, &settings, t0 + window));
 
@@ -238,8 +238,29 @@ fn observing_a_peer_permanently_disables_the_single_process_shortcut() {
     // 没有前任」不再成立，零 RTT 短路必须永久关闭。
     state.observe_cluster_peers();
     assert!(!can_skip_probe(&state, &skip_settings(), t0));
-    let window = skip_settings().placement_lease_ttl + skip_settings().placement_claim_grace;
+    let window = claim_span(&skip_settings());
     assert!(can_skip_probe(&state, &skip_settings(), t0 + window));
+}
+
+/// 进程构造之后迟迟没有得到非 degraded 视图时，此前离开的前任本机从未见过，静默期从首次续约起算。
+#[test]
+fn the_quiet_span_starts_when_the_lease_is_first_held() {
+    let local = node(1);
+    let t0 = Instant::now();
+    let state = PlacementState::clustered(local, t0);
+    let view = PlacementView::build(local, &state.view(), &[(local, 1)], false, t0, t0);
+    state.publish(view);
+    let settings = skip_settings();
+    let primed = t0 + Duration::from_secs(10);
+    state.refresh_lease(primed, settings.placement_lease_ttl);
+    assert_eq!(state.ready_at(), primed);
+    let span = claim_span(&settings);
+    assert!(!can_skip_probe(
+        &state,
+        &settings,
+        primed + span - Duration::from_nanos(1)
+    ));
+    assert!(can_skip_probe(&state, &settings, primed + span));
 }
 
 #[test]
@@ -257,6 +278,7 @@ fn the_takeover_window_is_never_shorter_than_one_fence_second() {
     // fence 的秒基数只有等满一整秒才能保证严格增长，所以不经握手的放行路径
     // 不能比一秒更短，哪怕配置把 lease_ttl + claim_grace 压到 700ms。
     assert_eq!(takeover_window(&tight), Duration::from_secs(1));
+    assert!(departed_hold(&tight) > FENCE_SECOND);
     assert_eq!(
         takeover_window(&settings()),
         Duration::from_secs(3) + Duration::from_secs(1)
