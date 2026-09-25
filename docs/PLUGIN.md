@@ -752,7 +752,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-自建 host 需要自己提供三份 framework state：读配置的 plugin 需要 `ConfigRepository`，读拓扑的 plugin 需要 `ProcessTopology`，注册 WebSocket 路由的 plugin 需要 `WsRoutes`。host 与 facade 一样在 `start` 与 `ready` 之间调用 `WsRoutes::seal()` 取回 `Vec<WsRoute>`，每条包含 `path`、`handler` 与可选的 `get`，由 host 挂到自己的 server 上；seal 失败时先 `shutdown` 已启动的 plugin 再返回错误。
+自建 host 需要自己提供三份 framework state：读配置的 plugin 需要 `ConfigRepository`，读拓扑的 plugin 需要 `ProcessTopology`，注册 WebSocket 路由的 plugin 需要 `WsRoutes`。host 与 facade 一样在 `start` 与 `ready` 之间调用 `WsRoutes::seal()` 取回 `Vec<WsRoute>`，每条包含 `path`、`handler` 与可选的 `get`，由 host 挂到自己的 server 上；seal 失败时先 `shutdown` 已启动的 plugin 再返回错误。`WsRoute` 与 `Ws` 不携带帧与消息上限，上限由 host 在 upgrade 时设置：facade 对全部 WebSocket 路径把 `max_message_size` 与 `max_frame_size` 都设为 64 KiB（见 [`DESIGN.md`](DESIGN.md) 第 6 节），自建 host 用 Axum 的 `WebSocketUpgrade` 挂载时要在 `on_upgrade` 之前自己设置，否则继承 Axum 的 64 MiB message 与 16 MiB frame 默认值。
 
 HTTP pipeline 由 host 自己的 plugin 在 `ready` 里 seal，取到的 `SealedHttpPipeline` 再由 host 应用到自己的 graph：
 
