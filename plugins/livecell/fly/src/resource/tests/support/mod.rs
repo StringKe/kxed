@@ -30,6 +30,7 @@ pub struct NotesData {
     pub action_failure: bool,
     pub action_authorization_failure: bool,
     pub load_failures: u32,
+    pub access_failures: u32,
 }
 
 #[derive(Clone, Default)]
@@ -87,6 +88,11 @@ impl Notes {
     /// 接下来的 `count` 次列表取数以可重试错误失败，模拟连接池短暂超时。
     pub fn fail_loads(&self, count: u32) {
         self.data().load_failures = count;
+    }
+
+    /// 接下来的 `count` 次 `access` 以可重试错误失败，模拟权限表短暂不可达。
+    pub fn fail_access(&self, count: u32) {
+        self.data().access_failures = count;
     }
 
     pub fn fail_action_authorization(&self) {
@@ -178,7 +184,11 @@ impl ResourceContract for Notes {
     ) -> ResourceFuture<'a, ResourceAccess> {
         Box::pin(async move {
             self.check_viewer(viewer)?;
-            let data = self.data();
+            let mut data = self.data();
+            if data.access_failures > 0 {
+                data.access_failures -= 1;
+                return Err(ResourceError::failed("Permissions unavailable"));
+            }
             Ok(id
                 .and_then(|id| data.record_access.get(id).copied())
                 .unwrap_or(data.access))

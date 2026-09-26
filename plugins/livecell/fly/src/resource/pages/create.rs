@@ -177,7 +177,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             if self.error.is_some() {
                 return Ok(());
             }
-            if let Err(error) = authorize(
+            let authorized = match authorize(
                 &self.resource,
                 context.viewer(),
                 None,
@@ -185,20 +185,26 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             )
             .await
             {
-                self.form = FormState::new();
-                self.actions.clear();
-                self.error = Some(error);
-                return Ok(());
-            }
-            if let Err(error) = self
-                .actions
-                .refresh(&self.resource, context.viewer(), [], false)
-                .await
-            {
-                self.form = FormState::new();
-                self.actions.clear();
-                self.error = Some(error);
-                return Ok(());
+                Ok(_) => {
+                    self.actions
+                        .refresh(&self.resource, context.viewer(), [], false)
+                        .await
+                }
+                Err(error) => Err(error),
+            };
+            match authorized {
+                Ok(()) => {}
+                // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
+                Err(error) if error.is_retryable() => {
+                    context.notify(error.level(), error.message());
+                    return Ok(());
+                }
+                Err(error) => {
+                    self.form = FormState::new();
+                    self.actions.clear();
+                    self.error = Some(error);
+                    return Ok(());
+                }
             }
             if self.actions.apply(&event) {
                 return Ok(());

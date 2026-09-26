@@ -8,7 +8,7 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 `Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `PanelAccess`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。
 
-Panel 在挂载、事件和只读查询前重新调用 `PanelAccess::allows`。被拒的首次挂载返回 Forbidden，并且不构造内层业务组件。已挂载组件失去权限后会被清理；后续事件不再交给业务 handler，只读查询也不构造业务 query future。Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action` 独立检查。
+Panel 在挂载、事件和只读查询前重新调用 `PanelAccess::allows`。被拒的首次挂载返回 Forbidden，并且不构造内层业务组件。已挂载组件失去权限后会被清理；后续事件不再交给业务 handler，只读查询也不构造业务 query future。`allows` 返回 `Err` 表示权限暂时无法确认：本次事件或查询以错误结束且不交给内层组件，内层组件保留，下一次操作重新授权。Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action` 独立检查。
 
 导航只显示本次授权允许的入口，Resource 列表入口还要求 `ResourceAccess.list`。导航隐藏不是授权。取数和导航裁剪在异步生命周期中完成，`render` 只消费已准备的数据。页面 factory 必须只构造组件和克隆句柄，不执行 SQL 或一次性副作用。
 
@@ -38,7 +38,7 @@ Panel 在挂载、事件和只读查询前重新调用 `PanelAccess::allows`。�
 | `/totp-disable` | POST | 验证密码和代码后关闭 TOTP，撤销全部 token 与 session |
 | `/logout` | POST | 先撤销当前认证记录，再删除 cookie session，返回登录页 |
 
-登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。第二因素已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。校验失败保留非敏感输入，密码和验证码要求重新输入。
+登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。第二因素已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。校验失败保留非敏感输入，密码和验证码要求重新输入。
 
 HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Panel 每次授权也复查当前认证记录，且只接受 cookie 登录建立的 session 记录：`Viewer` 不携带 token 的 abilities 上限，同一账户签发的 `kxt2_` token 与 JWT 访问 Panel 一律被拒，token 只用于应用自己检查 abilities 的 API。WebSocket 在接入、命令、推送和保活时重新检查；认证记录或 cookie 删除、到期、凭据撤销后停止执行与输出。旧请求迟到的 session 写回不能恢复已撤销的认证记录。已经交给业务 service 的操作不能被这次检查撤回；写入仍需由 service 检查当前账户、成员资格及业务条件。
 
@@ -61,7 +61,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 `ListPage` 构造时用 `ResourceContract::table` 的 `Table::capabilities()` 调用 `TableState::declare`。URL 与 wire 只能按 `sortable` 列排序、按 `searchable` 列单列搜索、按已登记 `TableFilter` 的键筛选、按 `group` 下拉的列分组；表格打开搜索框时才接受全局搜索。其他键被丢弃，不报错，也不写回地址，未展示的字段因此不能用于筛选、搜索或排序。工具条里不经 `TableFilter` 注册的自定义控件不会进入声明，需要可筛选时改用 `CustomFilter`。`table_defaults()` 中的服务端维度仍然生效。`SeaOrmStore` 的 `ColumnRule` 在数据服务一侧再检查一次。
 
-`access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。`without_delete`、`without_row_delete` 和详情页默认关闭的删除操作同时拒绝直接事件调用。拒绝页面权限后清空当前记录或表单，重新进入页面才能恢复使用。
+`access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。`without_delete`、`without_row_delete` 和详情页默认关闭的删除操作同时拒绝直接事件调用。拒绝页面权限后清空当前记录或表单，重新进入页面才能恢复使用。事件中的 `access` 或 `authorize_action` 返回 `Failed` 时，页面通知错误并跳过本次事件，记录、表单与表格保留，下一个事件重新授权；挂载时的 `Failed` 仍渲染错误页。
 
 所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md)；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
 

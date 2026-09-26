@@ -157,6 +157,77 @@ async fn revoked_event_clears_content_without_dispatching() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
+/// 前 N 次授权返回 `Err`，模拟会话存储超时，之后放行。
+struct Flaky(AtomicUsize);
+
+impl PanelAccess for Flaky {
+    fn allows<'a>(&'a self, _: &'a str, _: &'a Viewer, _: &'a str) -> PanelFuture<'a, bool> {
+        let failing = self
+            .0
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok();
+        Box::pin(async move {
+            if failing {
+                Err("Session store timed out".to_string())
+            } else {
+                Ok(true)
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn an_access_error_rejects_one_event_without_clearing_the_page() {
+    let access = Arc::new(Flaky(AtomicUsize::new(0)));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let drops = Arc::new(AtomicUsize::new(0));
+    let runtime = LivecellRuntime::default();
+    let (page_calls, page_drops) = (calls.clone(), drops.clone());
+    Panel::new("admin", "/t/{tenant}", access.clone())
+        .tenant_parameter("tenant")
+        .page("work", "Workbench", move || Counter {
+            calls: page_calls.clone(),
+            drops: page_drops.clone(),
+        })
+        .register(&runtime)
+        .unwrap();
+    let viewer = Viewer::authenticated("alice").with_tenant("alpha");
+    let page = runtime
+        .mount("/t/alpha/work", None, viewer.clone())
+        .await
+        .unwrap();
+    access.0.store(1, Ordering::SeqCst);
+    let failed = runtime
+        .handle(
+            message(&page, "write", 0, vec![], vec![call("write", vec![])]),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    assert!(failed.error.is_some());
+    assert!(serde_json::to_string(&failed.effects)
+        .unwrap()
+        .contains("Protected workbench"));
+    assert_eq!(drops.load(Ordering::SeqCst), 0);
+    let retried = runtime
+        .handle(
+            message(
+                &page,
+                "retry",
+                failed.revision,
+                vec![],
+                vec![call("write", vec![])],
+            ),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    assert_eq!(retried.error, None);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
 #[tokio::test]
 async fn resource_routes_and_writes_retain_the_panel_tenant() {
     let access = Arc::new(Access(AtomicBool::new(true)));

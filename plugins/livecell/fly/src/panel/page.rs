@@ -100,15 +100,16 @@ impl LiveComponent for PanelPage {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
-            let allowed = self
-                .shared
-                .access
-                .allows(&self.shared.id, context.viewer(), &self.path)
-                .await;
-            if !self.tenant_matches(context.viewer()) || !matches!(allowed, Ok(true)) {
+            // 权限查询失败只拒绝本次事件并保留内层页面，明确拒绝才清空。
+            let allowed = self.tenant_matches(context.viewer())
+                && self
+                    .shared
+                    .access
+                    .allows(&self.shared.id, context.viewer(), &self.path)
+                    .await?;
+            if !allowed {
                 self.clear().await?;
                 context.render_page();
-                allowed?;
                 return Ok(());
             }
             self.navigation =
@@ -126,14 +127,14 @@ impl LiveComponent for PanelPage {
         viewer: &'a Viewer,
     ) -> ComponentFuture<'a, Result<bool, String>> {
         Box::pin(async move {
-            let allowed = self
-                .shared
-                .access
-                .allows(&self.shared.id, viewer, &self.path)
-                .await;
-            if !self.tenant_matches(viewer) || !matches!(allowed, Ok(true)) {
+            let allowed = self.tenant_matches(viewer)
+                && self
+                    .shared
+                    .access
+                    .allows(&self.shared.id, viewer, &self.path)
+                    .await?;
+            if !allowed {
                 self.clear().await?;
-                allowed?;
                 return Ok(false);
             }
             match &mut self.inner {

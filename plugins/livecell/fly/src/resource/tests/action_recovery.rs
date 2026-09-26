@@ -1,6 +1,6 @@
 use super::pages::{call, message, runtime_for, update};
 use super::support::Notes;
-use crate::{ActionScope, ResourceAction};
+use crate::{ActionScope, ResourceAction, ACTION_DELETE, ACTION_SAVE};
 use kxed_livecell_sdui::{modal_field, ClientKind, Effect, Viewer};
 use serde_json::json;
 
@@ -95,5 +95,74 @@ async fn recovered_modal_input_can_be_submitted_without_replaying_a_mutation() {
         let result = runtime.handle(submit, &viewer).await.unwrap();
         assert!(result.error.is_none());
         assert_eq!(notes.titles(), ["Restored title", "Second note"]);
+    }
+}
+
+/// 权限查询暂时失败只拒绝那一次事件，页面不固定成拒绝态，恢复后同一页面照常写入。
+#[tokio::test]
+async fn a_retryable_access_failure_skips_one_event_and_keeps_the_page_usable() {
+    for (path, method, params, expected) in [
+        (
+            "/notes/2/edit",
+            ACTION_SAVE,
+            vec![],
+            vec!["First note", "Retried"],
+        ),
+        (
+            "/notes/create",
+            ACTION_SAVE,
+            vec![],
+            vec!["First note", "Second note", "Retried"],
+        ),
+        (
+            "/notes",
+            ACTION_DELETE,
+            vec![json!("1")],
+            vec!["Second note"],
+        ),
+    ] {
+        let notes = Notes::seed();
+        let viewer = Viewer::anonymous();
+        let runtime = runtime_for(&notes);
+        let mounted = runtime.mount(path, None, viewer.clone()).await.unwrap();
+        notes.fail_access(1);
+        let blocked = runtime
+            .handle(
+                message(
+                    &mounted,
+                    "blocked",
+                    mounted.revision,
+                    vec![],
+                    vec![call(method, params.clone())],
+                ),
+                &viewer,
+            )
+            .await
+            .unwrap();
+        assert_eq!(notes.titles(), ["First note", "Second note"], "{path}");
+        let effects = serde_json::to_string(&blocked.effects).unwrap();
+        assert!(
+            effects.contains("Permissions unavailable"),
+            "{path}: {effects}"
+        );
+        let updates = match method {
+            ACTION_SAVE => vec![update("field:title", json!("Retried"))],
+            _ => vec![],
+        };
+        let retried = runtime
+            .handle(
+                message(
+                    &mounted,
+                    "retried",
+                    blocked.revision,
+                    updates,
+                    vec![call(method, params)],
+                ),
+                &viewer,
+            )
+            .await
+            .unwrap();
+        assert_eq!(retried.error, None, "{path}");
+        assert_eq!(notes.titles(), expected, "{path}");
     }
 }

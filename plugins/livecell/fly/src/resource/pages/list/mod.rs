@@ -160,9 +160,10 @@ impl<R: ResourceContract> ListPage<R> {
         self.error = Some(error);
     }
 
-    async fn authorize_list(&mut self, viewer: &Viewer) -> bool {
+    /// 可重试失败原样交回调用方，不固定拒绝态；终局失败才清空页面。
+    async fn authorize_list(&mut self, viewer: &Viewer) -> Result<bool, ResourceError> {
         if self.error.is_some() {
-            return false;
+            return Ok(false);
         }
         match authorize(
             self.resource.as_ref(),
@@ -174,11 +175,12 @@ impl<R: ResourceContract> ListPage<R> {
         {
             Ok(access) => {
                 self.access = access;
-                true
+                Ok(true)
             }
+            Err(error) if error.is_retryable() => Err(error),
             Err(error) => {
                 self.reject(error);
-                false
+                Ok(false)
             }
         }
     }
@@ -190,23 +192,25 @@ impl<R: ResourceContract> ListPage<R> {
                 return Err(error.clone().into());
             }
         }
-        self.row_access.clear();
+        let mut row_access = BTreeMap::new();
         for row in self.table.records() {
             let key = cell_text(row.value().get(R::key_field()));
             let id = key
                 .parse::<R::Id>()
                 .map_err(|_| ResourceError::failed("Invalid record id"))?;
             let access = self.resource.access(viewer, Some(&id)).await?;
-            self.row_access.insert(key, access);
+            row_access.insert(key, access);
         }
         self.actions
             .refresh(
                 self.resource.as_ref(),
                 viewer,
-                self.row_access.keys().cloned(),
+                row_access.keys().cloned(),
                 true,
             )
-            .await
+            .await?;
+        self.row_access = row_access;
+        Ok(())
     }
 
     async fn action(
@@ -261,8 +265,13 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         let query = context.query().map(str::to_string);
         self.table.from_location(&path, query.as_deref());
         Box::pin(async move {
-            if !self.authorize_list(context.viewer()).await {
-                return Ok(());
+            match self.authorize_list(context.viewer()).await {
+                Ok(true) => {}
+                Ok(false) => return Ok(()),
+                Err(error) => {
+                    self.reject(error);
+                    return Ok(());
+                }
             }
             self.table.set_source(ScopedRecords::source(
                 self.resource.clone(),
@@ -282,8 +291,13 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
-            if !self.authorize_list(context.viewer()).await {
-                return Ok(());
+            match self.authorize_list(context.viewer()).await {
+                Ok(true) => {}
+                Ok(false) => return Ok(()),
+                Err(error) => {
+                    context.notify(error.level(), error.message());
+                    return Ok(());
+                }
             }
             let result = if self.actions.apply(&event) {
                 Ok(())
@@ -298,8 +312,12 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
                     TableEvent::Ignored => self.action(&event, context).await,
                 }
             };
-            if let Err(error) = self.authorize_rows(context.viewer()).await {
-                self.reject(error);
+            match self.authorize_rows(context.viewer()).await {
+                Ok(()) => {}
+                Err(error) if error.is_retryable() => {
+                    context.notify(error.level(), error.message())
+                }
+                Err(error) => self.reject(error),
             }
             result
         })

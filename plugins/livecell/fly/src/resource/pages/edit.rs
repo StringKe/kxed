@@ -241,7 +241,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             if self.error.is_some() {
                 return Ok(());
             }
-            match authorize(
+            let authorized = match authorize(
                 &self.resource,
                 context.viewer(),
                 self.id.as_ref(),
@@ -249,7 +249,25 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             )
             .await
             {
+                Ok(access) => self
+                    .actions
+                    .refresh(
+                        &self.resource,
+                        context.viewer(),
+                        self.id.iter().map(ToString::to_string),
+                        false,
+                    )
+                    .await
+                    .map(|()| access),
+                Err(error) => Err(error),
+            };
+            match authorized {
                 Ok(access) => self.access = access,
+                // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
+                Err(error) if error.is_retryable() => {
+                    context.notify(error.level(), error.message());
+                    return Ok(());
+                }
                 Err(error) => {
                     self.access = ResourceAccess::none();
                     self.record = Value::Null;
@@ -258,22 +276,6 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
                     self.error = Some(error);
                     return Ok(());
                 }
-            }
-            if let Err(error) = self
-                .actions
-                .refresh(
-                    &self.resource,
-                    context.viewer(),
-                    self.id.iter().map(ToString::to_string),
-                    false,
-                )
-                .await
-            {
-                self.record = Value::Null;
-                self.form = FormState::new();
-                self.actions.clear();
-                self.error = Some(error);
-                return Ok(());
             }
             if self.actions.apply(&event) {
                 return Ok(());

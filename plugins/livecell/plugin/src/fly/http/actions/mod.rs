@@ -184,6 +184,8 @@ async fn establish(
 ) -> Result<(), Failure> {
     let auth = &accounts.installed()?.auth;
     validate_principal(&principal, auth.guard())?;
+    // 其他 guard 仍登录时 cookie session 不会被 flush，待完成挑战必须显式删除。
+    session.remove_value(session::PENDING_KEY).await?;
     auth.login(
         session,
         AuthPrincipal::new(principal.subject).with_security_stamp(principal.security_stamp),

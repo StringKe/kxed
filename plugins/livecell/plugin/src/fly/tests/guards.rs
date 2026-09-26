@@ -141,6 +141,46 @@ async fn accounts_on_a_named_guard_pass_a_challenge_without_signing_out_other_gu
     running.shutdown().await.unwrap();
 }
 
+/// 其他 guard 让 cookie session 存活时，已完成的挑战也不能在登出后被再次提交。
+#[tokio::test]
+async fn a_completed_challenge_does_not_survive_logout_while_another_guard_keeps_the_session() {
+    let directory = Arc::new(Directory::default());
+    directory.require_totp();
+    let accounts = admin_accounts(directory);
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(store())
+        .with_sessions()
+        .with_validator(accounts.clone());
+    let user = AuthPlugin::new().with_store(store()).with_sessions();
+    let mut running = boot(accounts, admin, user).await.unwrap();
+    let mut browser = Browser {
+        router: running.http().unwrap(),
+        cookie: None,
+    };
+    browser.get("/login-user").await;
+    browser.login().await;
+    let page = browser.get("/account/challenge").await;
+    let verified = browser
+        .post(
+            "/account/challenge",
+            &page.csrf(),
+            &[("code", "recovery-code")],
+        )
+        .await;
+    assert_eq!(verified.status, StatusCode::SEE_OTHER);
+    let profile = browser.get("/account/profile").await;
+    let signed_out = browser.post("/account/logout", &profile.csrf(), &[]).await;
+    assert_eq!(signed_out.location.as_deref(), Some("/account/login"));
+    let bob = ("user".to_string(), "bob".to_string());
+    assert_eq!(signed_in(&mut browser).await, [bob]);
+    assert_eq!(
+        browser.get("/account/challenge").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    running.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn accounts_fail_to_start_when_their_guard_has_no_account_validator() {
     let directory = Arc::new(Directory::default());

@@ -13,6 +13,7 @@ pub(in crate::fly::http) async fn account_action(
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
     if action == "logout" {
+        session.remove_value(session::PENDING_KEY).await?;
         accounts.installed()?.auth.logout(&session).await?;
         return Ok(redirect(&accounts.path("login")));
     }

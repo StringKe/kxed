@@ -61,6 +61,10 @@ impl ResourceError {
         matches!(self.kind, ResourceErrorKind::NotFound)
     }
 
+    pub(crate) const fn is_retryable(&self) -> bool {
+        matches!(self.kind, ResourceErrorKind::Failed)
+    }
+
     /// 通知级别：找不到与无权是终局，按 warning 报；其余按 danger 报。
     pub const fn level(&self) -> &'static str {
         match self.kind {
