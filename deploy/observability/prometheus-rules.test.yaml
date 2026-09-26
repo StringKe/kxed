@@ -193,7 +193,7 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed Fabric user push convergence fallback exceeds 10 percent
-              description: More than 10 percent of Dest::User deliveries found no canonical Presence route for ten minutes, so those pushes cost N-1 frames instead of 1. A low steady share is the normal bind to Presence Put window; this ratio means Presence reconciliation is not converging after a member left or changed generation. Inspect Presence sync, gossip convergence, and the connection ownership of the affected users.
+              description: More than 10 percent of Dest::User deliveries found no canonical Presence route for ten minutes, so those pushes cost N-1 frames instead of 1. A low steady share is the normal bind to Presence Put window; this ratio means Presence reconciliation is not converging after a member left or changed generation. Inspect kxed_presence_sync_failure_total by reason and kxed_presence_sync_failing_peers for failing snapshot sync, then gossip convergence and the connection ownership of the affected users.
       # 一次孤立的 fanout 不会持续满足 for: 10m，避免把正常的 bind 传播窗口报成故障。
       - eval_time: 4m
         alertname: KxedFabricUserConvergenceFanout
@@ -236,8 +236,8 @@ tests:
               job: kxed
               severity: critical
             exp_annotations:
-              summary: kxed Fabric rejected unauthenticated gossip values
-              description: fabric.psk is configured and at least one gossip member published key-value pairs without a valid MAC for one minute. Those members are excluded from membership. Inspect for a PSK mismatch during rollout or for an unauthorised process on the gossip port.
+              summary: kxed Fabric rejected unauthenticated gossip
+              description: This process received gossip for the same cluster name with a different fabric.psk (or with fabric.psk missing on one side), or gossip values without a valid MAC. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
 
   - interval: 1m
     input_series:

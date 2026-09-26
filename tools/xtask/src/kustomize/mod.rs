@@ -1,6 +1,7 @@
 pub(crate) mod fixtures;
 mod hardening;
 mod helpers;
+mod network;
 mod operations;
 mod rollout;
 mod routes;
@@ -25,7 +26,7 @@ pub fn run(overlay: &str) -> Result<()> {
     validate_namespaces(&documents)?;
     validate_labels(&documents)?;
     validate_mesh(&documents)?;
-    validate_network_policy(&documents)?;
+    network::validate(&documents)?;
     workloads::validate(&documents, overlay)?;
     routes::validate(&documents, overlay)?;
 
@@ -161,51 +162,5 @@ fn validate_mesh(documents: &[Value]) -> Result<()> {
     contract(
         ports == expected,
         "kxed-mesh must expose only private Fabric TCP and gossip UDP",
-    )
-}
-
-fn validate_network_policy(documents: &[Value]) -> Result<()> {
-    let policy = one(documents, "NetworkPolicy", "kxed-ingress")?;
-    let ingress = sequence(
-        policy,
-        &["spec", "ingress"],
-        "NetworkPolicy/kxed-ingress ingress",
-    )?;
-    let mut fabric_rule = None;
-    for rule in ingress {
-        let mut ports =
-            helpers::sequence_or_empty(rule, "ports", "NetworkPolicy/kxed-ingress rule ports")?
-                .iter()
-                .map(|port| {
-                    integer(port, &["port"]).ok_or_else(|| {
-                        anyhow::anyhow!("NetworkPolicy/kxed-ingress port must be an integer")
-                    })
-                })
-                .collect::<Result<Vec<_>>>()?;
-        ports.sort();
-        if ports == [7900, 7901] {
-            fabric_rule = Some(rule);
-            break;
-        }
-    }
-    contract(
-        fabric_rule.is_some(),
-        "NetworkPolicy must contain a Fabric-only ingress rule",
-    )?;
-    let peers = helpers::sequence_or_empty(
-        fabric_rule.expect("presence checked"),
-        "from",
-        "Fabric ingress peers",
-    )?;
-    contract(
-        peers.len() == 1,
-        "Fabric ingress must have one restricted peer selector",
-    )?;
-    contract(
-        text(
-            &peers[0],
-            &["podSelector", "matchLabels", "app.kubernetes.io/name"],
-        ) == Some("kxed-full-backend"),
-        "Fabric ingress must only accept same-namespace kxed application Pods",
     )
 }

@@ -45,7 +45,7 @@ sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system
 | public | `true` | `false` | `false` |
 | background | `false` | `true` | `true` |
 
-每台实例都运行同一个 binary。全部 preset 设置 `KXED_CONFIG_DIR=/etc/kxed/config`。启动前必须提供 `tasks.toml`，unit 检查该文件可读；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
+每台实例都运行同一个 binary。全部 preset 设置 `KXED_CONFIG_DIR=/etc/kxed/config`。启动前必须在该目录提供 `tasks.toml`，unit 按 env 文件里的 `KXED_CONFIG_DIR` 检查 `${KXED_CONFIG_DIR}/tasks.toml` 可读，目录拼错时 unit 与应用都拒绝启动，不会回落到本机 SQLite；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
 
 这个目录还必须提供 full-backend 的业务配置，包括 `database.toml` 的业务数据库 URL 和 `session.toml` 的 cookie 保护密钥；启用 external resources 时同时提供 Redis 与 Session store 配置。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 只在本机测试容器挂载 `examples/full-backend/config`，再用 `tasks-local.toml` 覆盖 Task 存储。
 

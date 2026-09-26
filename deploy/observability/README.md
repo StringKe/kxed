@@ -25,24 +25,24 @@ Prometheus 必须为每个 scrape target 保留唯一 `instance`，并让同一�
 3. `KxedFabricOverCapacity`：活节点超过 32，allowed projection 被截断，HRW 结果不再跨进程一致。放置面已 fail-closed，连接面仍在服务，因此 readiness 与业务 5xx 都看不到它。把集群缩回 32 个进程以内。
 4. `KxedPlacementSilentPeers`、`KxedFabricSilentSessionReaped` 或 `KxedFabricDialFailed`：gossip 认为存活的 peer 在 TCP 面不可达。第一条是 3 秒以上收不到它的放置探针，在被 quorum 个成员报告静默满 15 秒之前它仍在 HRW 候选集里，名下实体从本进程不可用，而本进程放置面不 degraded，之后 `kxed_fabric_placement_excluded_peers` 上升、实体迁到其余成员；第二条是已建立的 session 停止应答放置探针后被拆掉，第三条是重新 dial 失败。检查中间设备的空闲超时、NAT 表、Fabric cluster 端口的 Security Group 与 NetworkPolicy，以及 PSK 一致性。
 5. `KxedFabricBusyRatioHigh` 或 `KxedFabricInboundDrop`：检查 `kxed_task_ready_items`、`kxed_fabric_credit`、连接 fan-out 和 workload 放大；业务按 at-most-once 合同执行补偿。
-6. `KxedFabricUserConvergenceFanout`：超过一成的 `Dest::User` 投递找不到 canonical Presence route，这部分推送从 1 帧放大成 N-1 帧。少量占比是 bind 到 Presence Put 的正常传播窗口；越过阈值说明成员离开或换代后的 Presence 对账没有收敛。
-7. `KxedRuntimePanic`：覆盖 Task handler、Mapper、Reducer、Event、协议 handler 和 Resident deactivate。Task 的 `kxed_task_panic_total` 按 `normal|map|reduce` 标注 stage，告警合并同一 target 的 stage。按无 payload 的结构化日志定位 kind、TaskId 和声明 identity，确认重试、幂等键和业务状态后再重放。
+6. `KxedFabricUserConvergenceFanout`：超过一成的 `Dest::User` 投递找不到 canonical Presence route，这部分推送从 1 帧放大成 N-1 帧。少量占比是 bind 到 Presence Put 的正常传播窗口；越过阈值说明成员离开或换代后的 Presence 对账没有收敛。先看 `kxed_presence_sync_failing_peers` 与按 reason 分的 `kxed_presence_sync_failure_total`：某个对端的快照同步转入失败时记一条 warn，恢复时记一条 info；`kxed_presence_resync_request_total` 持续增长说明增量广播或收到的快照不完整，本机在反复请求全量对账。
+7. `KxedRuntimePanic`：覆盖 Task handler、Mapper、Reducer、Event、协议 handler、result dispatch 和 Resident deactivate；dispatch panic 计在执行它的进程上。Task 的 `kxed_task_panic_total` 按 `normal|map|reduce` 标注 stage，告警合并同一 target 的 stage。按无 payload 的结构化日志定位 kind、TaskId 和声明 identity，确认重试、幂等键和业务状态后再重放。
 8. `KxedLivecellForwardFailureHigh`：检查 owner 节点存活、mesh session 与 `livecell.forward` 的并发闸和限流预算。
 9. `KxedFabricForeignSettle`：非本 session 登记的 Reply、Reject 或 AckBatch 被丢弃，按协议违规或伪造结算处理，定位发出方。
 10. `KxedFabricGossipAuthReject`：配置了 `fabric.psk` 却有成员发出未认证 kv。先排除 PSK 轮换窗口，再排查 gossip 端口上的未授权进程。
 11. `KxedPlacementQuorumUndersized`：`fabric.placement.quorum` 不是活节点数的多数派，对称分区可产生双 owner。按实际副本数把 quorum 提到 `N/2 + 1`。
 12. `KxedPlacementUnavailable` 或 `KxedPlacementDegraded`：本进程的 Resident 调用全部返回 `Unavailable`，显式内存模式的 HRW Cron 停止创建 occurrence。持久 Cron 由数据库事务协调，不依赖该放置视图。按 `reason` 标签分流：`quorum` 查 gossip 收敛、PSK 一致与副本数，`empty` 查是否还有成员同时具备 resident hosting 与 `tasks.execution`，`over_limit` 查是否超过 32 节点上限。
 13. `KxedPlacementNeverPrimed`：本进程自启动以来一次租约都没刷新成功，Resident 调用全部 `Unavailable`，notify 全部按 `reason="bootstrapping"` 丢弃。Fabric 视图可能看起来是健康的，`KxedPlacementUnavailable` 不会替它成立。查放置 watch task、PSK 一致、gossip 可达，以及本进程是否同时具备 resident hosting 与 `tasks.execution`。
-14. `KxedPlacementFenceSkew`：墙钟相对本进程已发放的 fence 高水位回拨，跨接管的 fence 单调前提失效，业务的 `WHERE fence < $new` 条件写可能接受一次过期写。查该主机的 NTP 或 chrony，并把 `kxed_placement_fence_skew_max_seconds` 与接管窗口对比。
+14. `KxedPlacementFenceSkew`：墙钟相对本进程已发放的 fence 高水位回拨，跨接管的 fence 单调前提失效，业务的 `WHERE fence <= $fence` 条件写可能接受一次过期写。查该主机的 NTP 或 chrony，并把 `kxed_placement_fence_skew_max_seconds` 与接管窗口对比。
 15. `KxedResidentCallRetryRatioHigh` 或 `KxedPlacementClaimBackpressure`：前者是超过两成的 Resident 调用需要框架重试，后者是超过一成的接管握手撞上 `residents.placement.claim_concurrency` 闸。成员变化后的短暂上升是常态，持续越阈说明视图不收敛或前任不应答 release 探测。确认对端应答正常后才提高 `claim_concurrency`，否则只是把扇出压力转给 peer credit。
 16. `KxedResidentTickFailing`：超过 5% 的周期回调返回错误，tick 负责的周期结算没有发生。框架不重试 tick，下一个间隔照常再跑一次。查 handler 错误、它写的存储与它提交的 Task。
 17. `KxedEventVersionMismatch`：`identity` 标签指出哪个 Event 声明的版本在进程之间不一致，不匹配的跨进程投递被 fail-closed 丢弃。先确认滚动升级已经结束，再统一 `#[event]` 的 `version`，然后按业务幂等性重放受影响的操作。
-18. `KxedTaskStorageFailing`：最近 2m 内的 Task 存储错误持续满足告警条件 3m，单次已恢复的错误不会触发。检查数据库可用性、事务锁和连接超时，再按 `kxed_task_storage_errors_total` 的 `operation` 定位领取、续租、结果提交、取消或 Cron 操作。存储确认未知时先查原 TaskId，避免把连接故障当成任务未执行而重复提交。
+18. `KxedTaskStorageFailing`：最近 2m 内的 Task 存储错误持续满足告警条件 3m，单次已恢复的错误不会触发。检查数据库可用性、事务锁和连接超时，再按 `kxed_task_storage_errors_total` 的 `operation` 定位领取、续租、结果提交、取消或 Cron 操作。`operation="record"` 表示某条已领取的记录无法继续执行，它每个租期重试一次，按日志中的 `task_id` 检查该记录与本次发布是否改了声明或上限；Cron 计划被跳过时日志带 `schedule_id`。存储确认未知时先查原 TaskId，避免把连接故障当成任务未执行而重复提交。
 
 `KxedPlacementDegraded` 会在计划内滚动更新期间短暂成立，`for: 2m` 已经覆盖正常收敛；发布窗口内可以 silence 它，但不能 silence `KxedPlacementUnavailable`。
 
 计划内滚动更新期间还会短暂成立 `KxedResidentCallRetryRatioHigh`、`KxedPlacementClaimBackpressure` 与 `KxedEventVersionMismatch`：三条的判据都是比例或持续时间，正常收敛与正常升级窗口不满足。超过一个发布窗口仍然成立就是故障，不要靠延长 silence 掩盖。`KxedPlacementNeverPrimed` 与 `KxedPlacementFenceSkew` 任何时候都不 silence。
 
-PSK 轮换窗口内成立的是 `KxedFabricGossipAuthReject`、`KxedLiveNodesDeclined`、`KxedMeshSessionMismatch`、`KxedFabricDialFailed` 与 `KxedPlacementDegraded{reason="quorum"}`：持不同密钥的两组进程互相不可见，两个半区都达不到多数派。轮换按整批替换执行，见 [`SECURITY.md`](../../SECURITY.md)。
+PSK 轮换窗口内成立的是 `KxedFabricGossipAuthReject`、`KxedLiveNodesDeclined`、`KxedMeshSessionMismatch` 与 `KxedPlacementDegraded{reason="quorum"}`：持不同密钥的两组进程互相不可见，两个半区都达不到多数派。互相不可见的进程不会互相 dial，`KxedFabricDialFailed` 不因密钥不一致成立。`KxedFabricGossipAuthReject` 在收到对方 gossip Syn 的一侧成立：它的计数包含集群名相同、PSK 派生后缀不同或一侧没有后缀的 Syn。轮换按整批替换执行，见 [`SECURITY.md`](../../SECURITY.md)。
 
 `KxedPlacementQuorumUndersized` 的判据是 `kxed_fabric_peak_live_nodes`，即本进程见过的活节点数高水位，不是当前 tick 的活节点数。因此密钥不一致或网络分区导致的节点数下降不会让它熄灭，少数派一侧同样报警。高水位只增不减，计划内缩容后需要重启进程或由应用调用 `FabricHandle::reset_peak_live_nodes` 才会跟随新规模；在此之前这条告警会持续成立，缩容流程必须包含这一步。

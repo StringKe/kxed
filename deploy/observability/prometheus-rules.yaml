@@ -103,7 +103,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed Fabric user push convergence fallback exceeds 10 percent
-          description: More than 10 percent of Dest::User deliveries found no canonical Presence route for ten minutes, so those pushes cost N-1 frames instead of 1. A low steady share is the normal bind to Presence Put window; this ratio means Presence reconciliation is not converging after a member left or changed generation. Inspect Presence sync, gossip convergence, and the connection ownership of the affected users.
+          description: More than 10 percent of Dest::User deliveries found no canonical Presence route for ten minutes, so those pushes cost N-1 frames instead of 1. A low steady share is the normal bind to Presence Put window; this ratio means Presence reconciliation is not converging after a member left or changed generation. Inspect kxed_presence_sync_failure_total by reason and kxed_presence_sync_failing_peers for failing snapshot sync, then gossip convergence and the connection ownership of the affected users.
 
       - alert: KxedRuntimePanic
         expr: |
@@ -146,8 +146,8 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: kxed Fabric rejected unauthenticated gossip values
-          description: fabric.psk is configured and at least one gossip member published key-value pairs without a valid MAC for one minute. Those members are excluded from membership. Inspect for a PSK mismatch during rollout or for an unauthorised process on the gossip port.
+          summary: kxed Fabric rejected unauthenticated gossip
+          description: This process received gossip for the same cluster name with a different fabric.psk (or with fabric.psk missing on one side), or gossip values without a valid MAC. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
 
       - alert: KxedPlacementQuorumUndersized
         expr: kxed_fabric_placement_quorum_undersized == 1
@@ -204,7 +204,7 @@ groups:
           severity: critical
         annotations:
           summary: kxed observed a backwards wall clock while issuing resident fences
-          description: The wall clock moved backwards relative to the fence high-water mark this process had already issued. Fence monotonicity across a takeover assumes the cluster clock skew stays inside one takeover window, so a business store using WHERE fence < $new can now accept a stale write. Inspect NTP or chrony on this host and compare kxed_placement_fence_skew_max_seconds with the takeover window.
+          description: The wall clock moved backwards relative to the fence high-water mark this process had already issued. Fence monotonicity across a takeover assumes the cluster clock skew stays inside one takeover window, so a business store using WHERE fence <= $fence can now accept a stale write. Inspect NTP or chrony on this host and compare kxed_placement_fence_skew_max_seconds with the takeover window.
 
       # 成员变化窗口里框架本来就会重试，所以判据是重试占全部调用的比例而不是重试出现与否。
       - alert: KxedResidentCallRetryRatioHigh

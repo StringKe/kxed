@@ -95,7 +95,7 @@ Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架�
 
 公开 Gateway API 和 Ingress 只匹配 full-backend 的业务路径以及 `/healthz`、`/readyz`，不匹配 `/metrics`。每个 Pod 都声明 `prometheus.io/scrape=true` 和路径 `/metrics`；Prometheus 使用 Pod discovery 直接抓取这些 Pod。`split` 必须同时抓 `public` 和 `background` Pod，不能只抓公开的 `kxed-http` Service。规则和标签合同见 [`deploy/observability`](../observability/README.md)。
 
-抓取端口按 overlay 不同：`app` 与 `rollback` 用业务端口 `8080`，`split` 设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，三个探针与 `prometheus.io/port` 都指向名为 `management` 的容器端口 `9090`。`public` workload 的 `/healthz`、`/readyz`、`/metrics` 从业务端口移除，只留在 `9090`；`background` workload 关闭了公开连接，它的 `8080` 本身就是运维面，两个端口都提供这三个 endpoint，`8080` 不被任何 Service 选中。NetworkPolicy 只对集群内放行 `9090`，没有任何 Service、Ingress 或 Route 指向该端口。运维端口上的请求同样建立 request context、带 `x-request-id` 并计入 `kxed_connections`。
+抓取端口按 overlay 不同：`app` 与 `rollback` 用业务端口 `8080`，`split` 设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，三个探针与 `prometheus.io/port` 都指向名为 `management` 的容器端口 `9090`。`public` workload 的 `/healthz`、`/readyz`、`/metrics` 从业务端口移除，只留在 `9090`；`background` workload 关闭了公开连接，它的 `8080` 本身就是运维面，只绑 `127.0.0.1` 且不声明容器端口，Pod 外只能经 `9090` 访问这三个 endpoint。NetworkPolicy 只对带 `kxed.io/metrics-scraper=true` 标签的 namespace 放行 `9090`，部署前给 Prometheus 所在 namespace 打标签：`kubectl label namespace <monitoring> kxed.io/metrics-scraper=true`；kubelet 探针来自 Pod 所在 node，不受该规则限制。没有任何 Service、Ingress 或 Route 指向该端口。运维端口上的请求同样建立 request context、带 `x-request-id` 并计入 `kxed_connections`。
 
 清单不保存证书或私钥，示例 HTTP listener 是明文 `80/tcp`，业务 TCP、UDP 也不自动增加传输加密。公网部署必须由平台 LoadBalancer、Gateway/Ingress controller 或业务协议终止所需的 TLS 和对端认证；证书 Secret 由集群的密钥与证书流程提供，不能提交到本目录。
 

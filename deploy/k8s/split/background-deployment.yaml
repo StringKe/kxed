@@ -108,14 +108,12 @@ spec:
               value: "true"
             - name: KXED__SERVER__MANAGEMENT__BIND
               value: 0.0.0.0:9090
+            # 公开连接关闭后 8080 只剩运维 endpoint，与 9090 共用运维并发槽；只绑 loopback，运维面只经受限的 9090 进入。
             - name: KXED__SERVER__HTTP__BIND
-              value: 0.0.0.0:8080
+              value: 127.0.0.1:8080
             - name: KXED__TASKS__CONCURRENCY
               value: "256"
           ports:
-            - name: http
-              containerPort: 8080
-              protocol: TCP
             - name: management
               containerPort: 9090
               protocol: TCP

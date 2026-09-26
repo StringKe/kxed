@@ -6,6 +6,9 @@ use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
     let deployments = resources(documents, "Deployment");
     let rollback = overlay.starts_with("deploy/k8s/rollback");
@@ -162,14 +165,14 @@ fn validate_public_bindings(
     component: Option<&str>,
     name: &str,
 ) -> Result<()> {
-    contract(
-        env.get("KXED__SERVER__HTTP__BIND")
-            .and_then(|entry| text(entry, &["value"]))
-            == Some("0.0.0.0:8080")
-            && port_names.contains(&"http"),
-        format!("Deployment/{name} must retain the operations HTTP listener"),
-    )?;
+    let http_bind = env
+        .get("KXED__SERVER__HTTP__BIND")
+        .and_then(|entry| text(entry, &["value"]));
     if component == Some("background") {
+        contract(
+            http_bind == Some("127.0.0.1:8080") && !port_names.contains(&"http"),
+            "background workload must keep its operations-only HTTP listener on loopback",
+        )?;
         contract(
             !env.contains_key("KXED__SERVER__TCP__BIND")
                 && !env.contains_key("KXED__SERVER__UDP__BIND"),
@@ -182,6 +185,10 @@ fn validate_public_bindings(
             "background workload must not declare public TCP or UDP ports",
         )?;
     } else {
+        contract(
+            http_bind == Some("0.0.0.0:8080") && port_names.contains(&"http"),
+            format!("Deployment/{name} must retain the operations HTTP listener"),
+        )?;
         contract(
             env.get("KXED__SERVER__TCP__BIND")
                 .and_then(|entry| text(entry, &["value"]))
