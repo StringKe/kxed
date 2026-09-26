@@ -4,7 +4,10 @@ use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::prelude::*;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+
+static CACHE_PROBES: AtomicU64 = AtomicU64::new(0);
 
 #[derive(kxed::serde::Deserialize)]
 #[serde(crate = "kxed::serde", deny_unknown_fields)]
@@ -74,28 +77,28 @@ pub(super) fn install(app: App, mode: ResourceMode) -> App {
 async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, AppErr> {
     let resources = ctx
         .config::<ResourcesConfig>()
-        .map_err(|_| internal("resource configuration unavailable"))?;
+        .map_err(|error| logged("resource configuration unavailable", error))?;
     let visits = session
         .get::<u64>("visits")
         .await
-        .map_err(|_| internal("session read failed"))?
+        .map_err(|error| logged("session read failed", error))?
         .unwrap_or_default()
         .saturating_add(1);
     session
         .insert("visits", visits)
         .await
-        .map_err(|_| internal("session write failed"))?;
+        .map_err(|error| logged("session write failed", error))?;
 
     let cache = ctx
         .state::<LocalCache>()
         .ok_or_else(|| internal("cache unavailable"))?;
-    let key: CacheKey = Arc::from("full-backend:resource-check");
-    let value: CacheValue = Arc::from(&b"ready"[..]);
+    // 每个请求独占一个 key：并发探测共享固定 key 时会读到彼此的写入。
+    let probe = CACHE_PROBES.fetch_add(1, Ordering::Relaxed);
+    let key: CacheKey = Arc::from(format!("full-backend:resource-check:{probe}"));
+    let value: CacheValue = Arc::from(probe.to_le_bytes().as_slice());
     cache.insert(key.clone(), value.clone()).await;
-    let cached = cache
-        .get(&key)
-        .await
-        .is_some_and(|cached| Arc::ptr_eq(&cached, &value));
+    let cached = cache.get(&key).await.is_some_and(|cached| cached == value);
+    cache.invalidate(&key).await;
     if !cached {
         return Err(internal("cache verification failed"));
     }
@@ -114,7 +117,7 @@ async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, A
     database
         .ping()
         .await
-        .map_err(|_| internal("database ping failed"))?;
+        .map_err(|error| logged("database ping failed", error))?;
 
     Ok(Json(ResourceStatus {
         mode: resources.mode.as_str(),
@@ -125,11 +128,17 @@ async fn status(session: Session, ctx: AppCtx) -> Result<Json<ResourceStatus>, A
     }))
 }
 
-fn config_loader() -> ConfigLoader {
+pub(super) fn config_loader() -> ConfigLoader {
     ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR"))
 }
 
 fn internal(message: &'static str) -> AppErr {
+    AppErr::message(message)
+}
+
+/// 对外只给通用文本，底层错误写日志，否则运维区分不了连接、权限与数据错误。
+fn logged(message: &'static str, error: impl std::fmt::Display) -> AppErr {
+    tracing::error!(error = %error, "{message}");
     AppErr::message(message)
 }
 

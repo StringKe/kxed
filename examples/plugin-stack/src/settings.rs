@@ -31,7 +31,7 @@ impl ConfigSection for AppConfig {
         kxed::serde_json::json!({
             "name": "kxed plugin stack",
             "resources": "local",
-            "demo_token_issuer": true
+            "demo_token_issuer": false
         })
     }
 

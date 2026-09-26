@@ -2188,6 +2188,7 @@ version = "0.1.0"
 dependencies = [
  "kxed",
  "kxed-task",
+ "tracing",
 ]
 
 [[package]]
@@ -2239,6 +2240,7 @@ dependencies = [
  "kxed-plugin-seaorm",
  "kxed-plugin-security",
  "kxed-plugin-session",
+ "tracing",
 ]
 
 [[package]]

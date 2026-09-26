@@ -12,4 +12,5 @@ items = 1024
 horizon = "1h"
 
 [map]
+per_root_children = 1024
 per_root_in_flight = 32

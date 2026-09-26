@@ -52,3 +52,13 @@ pub fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
     };
     Ok(app.plugin(notes::NotesPlugin))
 }
+
+/// 对外只给通用文本，底层错误写日志，否则运维区分不了连接、权限与约束错误。
+pub(crate) fn logged(
+    status: kxed::axum::http::StatusCode,
+    message: &'static str,
+    error: impl std::fmt::Display,
+) -> AppErr {
+    tracing::error!(error = %error, status = status.as_u16(), "{message}");
+    AppErr::new(status, message)
+}

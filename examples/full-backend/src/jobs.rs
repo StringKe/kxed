@@ -1,3 +1,4 @@
+use super::tasks_api::submit_error;
 use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
@@ -80,10 +81,10 @@ pub(super) async fn dispatch_report(
     let options = TaskOptions::new(4096).map_err(|error| AppErr::message(error.to_string()))?;
     let result = match query.delay_ms {
         None => task.submit(&service, options).await,
-        Some(delay_ms) if delay_ms > MAX_DELAY_MS => {
+        Some(delay_ms) if !(1..=MAX_DELAY_MS).contains(&delay_ms) => {
             return Err(AppErr::new(
                 StatusCode::BAD_REQUEST,
-                format!("delay_ms must be in 0..={MAX_DELAY_MS}"),
+                format!("delay_ms must be in 1..={MAX_DELAY_MS}"),
             ));
         }
         Some(delay_ms) if query.at.unwrap_or(false) => {
@@ -95,10 +96,6 @@ pub(super) async fn dispatch_report(
                 .await
         }
     };
-    result.map_err(task_error)?;
+    result.map_err(submit_error)?;
     Ok("queued\n")
-}
-
-fn task_error(error: kxed::TaskSubmitError) -> AppErr {
-    AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
 }

@@ -88,6 +88,26 @@ async fn http_behavior() {
     running.shutdown().await.unwrap();
 }
 
+#[test]
+fn demo_token_issuer_stays_closed_outside_local_and_test() {
+    kxed::tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let config =
+                RuntimeConfig::from_repository(support::repository("staging", true)).unwrap();
+            let running = kxed_example_plugin_stack::build_app(config)
+                .unwrap()
+                .start()
+                .await
+                .unwrap();
+            let issued = request(running.http_addr(), "POST", "/token", "", &[]).await;
+            assert_eq!(issued.status, 404, "{}", issued.body);
+            running.shutdown().await.unwrap();
+        });
+}
+
 /// JWT 身份属于默认 guard `user`，subject `1001`；touch 的写入发生在 Task handler 里。
 async fn audited_notes_record_the_requesting_user(address: SocketAddr, bearer: &str) {
     let demo_user = ("user".to_owned(), 1001);

@@ -287,11 +287,20 @@ mod tests {
             work.submit(state.clone(), 1),
             WorkAdmission::Accepted(1)
         ));
-        kxed::tokio::time::sleep(Duration::from_millis(10)).await;
-        let snapshot = state.snapshot();
+        // work 跑在独立 task 上，满载时的调度延迟没有上界，只能轮询完成条件。
+        let deadline = kxed::tokio::time::Instant::now() + Duration::from_secs(5);
+        let snapshot = loop {
+            let snapshot = state.snapshot();
+            if snapshot.work_completed == 1 && snapshot.active_work == 0 {
+                break snapshot;
+            }
+            assert!(
+                kxed::tokio::time::Instant::now() < deadline,
+                "work did not finish within 5s"
+            );
+            kxed::tokio::time::sleep(Duration::from_millis(5)).await;
+        };
         assert_eq!(snapshot.work_started, 1);
-        assert_eq!(snapshot.work_completed, 1);
-        assert_eq!(snapshot.active_work, 0);
 
         running.shutdown().await.unwrap();
         assert!(running.is_shutdown());

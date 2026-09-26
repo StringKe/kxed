@@ -1,17 +1,23 @@
 pub mod entity;
 mod touch;
 
+use crate::logged;
 use kxed::axum::http::StatusCode;
 use kxed::plugin::{Plugin, PluginDependencies, PluginError, PluginFuture, PluginStart};
 use kxed::prelude::*;
-use kxed::TaskSpec;
+use kxed::task_storage::TaskStoreError;
+use kxed::{ResultReadError, TaskSpec, TaskSubmitError};
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection,
+    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, DbBackend, DbErr,
+    TransactionTrait,
 };
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use std::sync::Arc;
 use touch::TouchNote;
+
+/// 与 auth、task schema 不同的 advisory lock 键，两个 i32 取自 ASCII `note` 与 `kxed`。
+const SCHEMA_LOCK: &str = "SELECT pg_advisory_xact_lock(1852798053, 1803052388)";
 
 /// 建表放在 plugin start：失败即启动失败，进程不会带着缺表的数据库对外服务。
 pub(crate) struct NotesPlugin;
@@ -24,12 +30,25 @@ impl Plugin for NotesPlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let db = ctx.state::<DatabaseConnection>()?;
-            db.execute(&entity::create_table(db.get_database_backend()))
-                .await
-                .map_err(|_| PluginError::message("notes table creation failed"))?;
-            Ok(())
+            ensure_table(&db).await.map_err(|error| {
+                tracing::error!(error = %error, "notes table creation failed");
+                PluginError::message("notes table creation failed")
+            })
         })
     }
+}
+
+/// PostgreSQL 的 `CREATE TABLE IF NOT EXISTS` 在并发会话间不是原子的，多副本同时首启时
+/// 后到者会撞上 catalog 唯一约束，因此先在事务里取 advisory lock 串行化。
+pub async fn ensure_table(db: &DatabaseConnection) -> Result<(), DbErr> {
+    let backend = db.get_database_backend();
+    if backend != DbBackend::Postgres {
+        return db.execute(&entity::create_table(backend)).await.map(drop);
+    }
+    let transaction = db.begin().await?;
+    transaction.execute_unprepared(SCHEMA_LOCK).await?;
+    transaction.execute(&entity::create_table(backend)).await?;
+    transaction.commit().await
 }
 
 #[derive(Deserialize)]
@@ -85,7 +104,13 @@ pub(crate) async fn create_note(
     }
     .insert(&*db)
     .await
-    .map_err(|_| AppErr::message("note creation failed"))?;
+    .map_err(|error| {
+        logged(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "note creation failed",
+            error,
+        )
+    })?;
     Ok((StatusCode::CREATED, Json(note.into())))
 }
 
@@ -101,26 +126,48 @@ pub(crate) async fn touch_note(Path(id): Path<i64>, ctx: AppCtx) -> Result<Json<
     let service = ctx
         .state::<TaskService>()
         .ok_or_else(|| AppErr::message("task service unavailable"))?;
-    let options = TaskOptions::new(TouchNote::MAX_ENCODED_RESULT_BYTES)
-        .map_err(|_| AppErr::message("touch task options rejected"))?;
+    let options = TaskOptions::new(TouchNote::MAX_ENCODED_RESULT_BYTES).map_err(|error| {
+        logged(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "touch task options rejected",
+            error,
+        )
+    })?;
     let handle = TouchNote { id }
         .submit(&service, options)
         .await
-        .map_err(|_| unavailable("touch task was not accepted"))?;
-    let outcome = handle
-        .result()
-        .await
-        .map_err(|_| unavailable("touch task result unavailable"))?;
+        .map_err(|error| logged(submit_status(&error), "touch task was not accepted", error))?;
+    let outcome = handle.result().await.map_err(|error| {
+        logged(
+            result_status(&error),
+            "touch task result unavailable",
+            error,
+        )
+    })?;
     match outcome.as_ref() {
         TaskOutcome::Succeeded(()) => Ok(Json(visible(&db, id).await?.into())),
-        _ => Err(AppErr::message("note touch failed")),
+        // Task 与请求之间 note 可能已被删除，此时回到查询给出的 404。
+        other => {
+            visible(&db, id).await?;
+            Err(logged(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "note touch failed",
+                format!("{other:?}"),
+            ))
+        }
     }
 }
 
 async fn visible(db: &DatabaseConnection, id: i64) -> Result<entity::Model, AppErr> {
     entity::visible(db, id)
         .await
-        .map_err(|_| AppErr::message("note lookup failed"))?
+        .map_err(|error| {
+            logged(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "note lookup failed",
+                error,
+            )
+        })?
         .ok_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "note not found"))
 }
 
@@ -129,6 +176,29 @@ fn database(ctx: &AppCtx) -> Result<Arc<DatabaseConnection>, AppErr> {
         .ok_or_else(|| AppErr::message("database connection unavailable"))
 }
 
-fn unavailable(message: &'static str) -> AppErr {
-    AppErr::new(StatusCode::SERVICE_UNAVAILABLE, message)
+fn submit_status(error: &TaskSubmitError) -> StatusCode {
+    match error {
+        TaskSubmitError::Closed
+        | TaskSubmitError::AdmissionTimeout
+        | TaskSubmitError::NoExecutor => StatusCode::SERVICE_UNAVAILABLE,
+        TaskSubmitError::Storage(error) => storage_status(error),
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
+fn result_status(error: &ResultReadError) -> StatusCode {
+    match error {
+        ResultReadError::OwnerUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+        ResultReadError::Storage(error) => storage_status(error),
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
+fn storage_status(error: &TaskStoreError) -> StatusCode {
+    match error {
+        TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_) => {
+            StatusCode::SERVICE_UNAVAILABLE
+        }
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    }
 }

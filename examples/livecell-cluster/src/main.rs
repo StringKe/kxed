@@ -1,7 +1,8 @@
 mod page;
+mod upload;
 
 use kxed::axum::http::StatusCode;
-use kxed::plugins::livecell::{Effect, LivecellPlugin, UploadHandler, UploadedFile};
+use kxed::plugins::livecell::{Effect, LivecellPlugin};
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
 use page::ClusterPage;
@@ -17,24 +18,7 @@ async fn main() -> kxed::Result<()> {
         .map_err(|_| "set KXED_EXAMPLE_SHARED_DIR to a cluster-shared directory")?;
 
     let plugin = LivecellPlugin::new()
-        .upload_handler(UploadHandler::new(move |request| {
-            let dir = shared_dir.clone();
-            async move {
-                // 生产环境应使用对象存储（S3/OSS）、共享卷（NFS/EFS）或集中存储；
-                // 示例通过环境变量指定的本地共享目录支撑跨节点文件落盘与读取。
-                std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
-                let filename = format!("{}-{}", request.page, request.name);
-                let target_path = std::path::Path::new(&dir).join(&filename);
-                std::fs::write(&target_path, &request.bytes).map_err(|err| err.to_string())?;
-                let size = request.bytes.len() as u64;
-                Ok(UploadedFile {
-                    token: format!("shared:{filename}"),
-                    name: request.name,
-                    content_type: request.content_type,
-                    size,
-                })
-            }
-        }))
+        .upload_handler(upload::handler(shared_dir.into()))
         .page("/", ClusterPage::default)?;
     let realtime = plugin.runtime();
 

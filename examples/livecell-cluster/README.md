@@ -142,7 +142,7 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 ## 关键代码
 
 - `src/main.rs` 的 `main`：`ConfigLoader::new().load()` 加 `RuntimeConfig::from_repository` 让所有配置走 `KXED__...` 环境变量；`std::env::var("KXED_EXAMPLE_SHARED_DIR")` 缺失即返回错误，对应 `docs/LIVECELL.md` 第 8.4 节第 1 条部署硬约束；`App::routes` 注册 `/cluster-broadcast`，它调用 `LivecellRuntime::push` 并把失败翻成 `500`，让门禁拿到真正的失败原因而不是对端读超时。
-- `src/main.rs` 的 `UploadHandler` 闭包：文件名为 `<page>-<name>`，写入共享目录，返回 `shared:<filename>` 作为 token。三段式上传里这一段只在接入节点执行，字节不过 mesh。
+- `src/upload.rs` 的 `UploadHandler`：文件名为 `<page>-<name>`，写入共享目录，返回 `shared:<filename>` 作为 token。三段式上传里这一段只在接入节点执行，字节不过 mesh。落盘经 `spawn_blocking` 放到阻塞线程池，NFS/EFS 上的慢写不占 async worker。page 与 name 只接受 1..=128 字节的 `[A-Za-z0-9._-]` 且不以 `.` 开头，客户端给的名字因此不能写出共享目录；单个文件最多 5 MiB，每个 page 最多 4 个文件，同名上传覆盖旧文件。handler 不校验文件类型，客户端声明的 content type 原样返回；业务要接受的类型必须按文件内容重新判定，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md) 第 9 节。共享目录没有自动回收，部署需要按 page 生命周期或保留期清理。
 - `src/page.rs` 的 `ClusterPage::mount`：`context.subscribe("cluster:broadcast")` 是跨进程扇出的接收端，对应第 8.2 节第 4 条。
 - `src/page.rs` 的 `ClusterPage::event`：`noop` 分支是门禁用来触发一次纯转发往返的最小事件；`field:note` 把值存进组件，重挂断言就是拿它证明表单态跨进程恢复了。
 - `src/page.rs` 的 `render_cluster_form`：`note` 是唯一没有 `.live()` 的字段，只在整批提交时传递，其余字段每次输入都走一次往返。

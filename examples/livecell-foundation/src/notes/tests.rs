@@ -1,0 +1,112 @@
+use super::Notes;
+use kxed::plugins::livecell::fly::{ActionTarget, ResourceContract};
+use kxed::plugins::livecell::sdui::Viewer;
+use serde_json::{json, Value};
+use std::future::Future;
+
+fn block<T>(future: impl Future<Output = T>) -> T {
+    kxed::tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap()
+        .block_on(future)
+}
+
+fn titles(notes: &Notes) -> Vec<Value> {
+    notes
+        .data()
+        .rows
+        .iter()
+        .map(|row| row["title"].clone())
+        .collect()
+}
+
+#[test]
+fn contract_operations_change_the_shared_collection() {
+    let notes = Notes::seed();
+    let viewer = Viewer::default();
+    block(async {
+        let id = notes
+            .create(&viewer, &json!({"title": "Third", "body": "b"}))
+            .await
+            .unwrap();
+        assert_eq!(id, 3);
+        notes
+            .update(&viewer, &id, &json!({"title": "Renamed", "body": "c"}))
+            .await
+            .unwrap();
+        let stored = notes.find(&viewer, &id).await.unwrap();
+        assert_eq!(stored, json!({"id": 3, "title": "Renamed", "body": "c"}));
+        notes.delete(&viewer, &id).await.unwrap();
+        assert!(notes.find(&viewer, &id).await.is_err());
+        assert!(notes.delete(&viewer, &id).await.is_err());
+        assert!(notes.update(&viewer, &id, &json!({})).await.is_err());
+    });
+}
+
+#[test]
+fn actions_only_touch_their_declared_targets() {
+    let notes = Notes::seed();
+    notes
+        .apply_action(
+            "rename",
+            &ActionTarget::Record(1),
+            &json!({"title": "Renamed"}),
+        )
+        .unwrap();
+    notes
+        .apply_action(
+            "append_suffix",
+            &ActionTarget::Bulk(vec![1, 2]),
+            &json!({"suffix": "x"}),
+        )
+        .unwrap();
+    assert_eq!(titles(&notes), [json!("Renamed x"), json!("Second note x")]);
+
+    notes
+        .apply_action("add_sample", &ActionTarget::Page, &Value::Null)
+        .unwrap();
+    assert_eq!(notes.data().rows[2]["title"], "Sample note 3");
+
+    assert!(notes
+        .apply_action(
+            "rename",
+            &ActionTarget::Bulk(vec![1]),
+            &json!({"title": "no"})
+        )
+        .is_err());
+    assert!(notes
+        .apply_action(
+            "append_suffix",
+            &ActionTarget::Bulk(vec![1, 42]),
+            &json!({"suffix": "y"})
+        )
+        .is_err());
+    assert_eq!(
+        titles(&notes)[..2],
+        [json!("Renamed x"), json!("Second note x")]
+    );
+}
+
+#[test]
+fn action_authorization_requires_an_existing_record() {
+    let notes = Notes::seed();
+    let viewer = Viewer::default();
+    block(async {
+        assert!(notes
+            .authorize_action(&viewer, "add_sample", None)
+            .await
+            .unwrap());
+        assert!(notes
+            .authorize_action(&viewer, "rename", Some(&1))
+            .await
+            .unwrap());
+        assert!(!notes
+            .authorize_action(&viewer, "rename", Some(&42))
+            .await
+            .unwrap());
+        assert!(!notes
+            .authorize_action(&viewer, "delete_all", None)
+            .await
+            .unwrap());
+    });
+}

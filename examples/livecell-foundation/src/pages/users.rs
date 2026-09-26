@@ -222,3 +222,33 @@ fn key_text(value: &Value) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn row_and_bulk_archive_remove_exactly_the_selected_rows() {
+        let users = Users::seed();
+        assert_eq!(users.archive(&keys(&[json!(3)])), 1);
+        let bulk = [json!(["1", 2, "", null, "3"])];
+        assert_eq!(keys(&bulk), ["1", "2", "3"]);
+        assert_eq!(users.archive(&keys(&bulk)), 2);
+        assert_eq!(users.archive(&keys(&[json!("missing")])), 0);
+        let rows = users.0.lock().unwrap();
+        assert_eq!(rows.len(), 20);
+        assert!(rows.iter().all(|row| row["id"].as_u64().unwrap() > 3));
+    }
+
+    #[test]
+    fn summary_covers_every_filtered_row() {
+        let users = Users::seed();
+        let rows = users.0.lock().unwrap();
+        let refs = rows.iter().collect::<Vec<_>>();
+        let admins = refs.iter().filter(|row| row["role"] == "admin").count();
+        assert!(admins > 0);
+        let summary = summarize(&refs);
+        assert_eq!(summary["name"], json!(23));
+        assert_eq!(summary["role"], json!(format!("{admins} admins")));
+    }
+}

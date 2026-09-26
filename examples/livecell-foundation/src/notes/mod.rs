@@ -2,6 +2,8 @@
 //! 契约，页面之间只用 URL 跳转，因此浏览器回退与换进程重挂都能重建同一页。
 
 mod actions;
+#[cfg(test)]
+mod tests;
 
 use kxed::plugins::livecell::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceFuture,

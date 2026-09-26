@@ -22,3 +22,4 @@ kxed = { path = "../../crates/kxed", features = [
     "session-redis",
     "task-mysql",
 ] }
+tracing = "0.1"

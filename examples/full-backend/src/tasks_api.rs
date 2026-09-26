@@ -1,6 +1,9 @@
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
-use kxed::{CancelOutcome, ResultReadError, TaskId, TaskLookupError, TaskStatus, TaskStatusError};
+use kxed::{
+    CancelOutcome, ResultReadError, TaskId, TaskLookupError, TaskStatus, TaskStatusError,
+    TaskSubmitError,
+};
 use kxed_task::TaskControlError;
 use std::str::FromStr;
 use std::time::Duration;
@@ -80,7 +83,7 @@ pub(super) async fn submit_sleep(
     let handle = SleepTask { millis: query.ms }
         .submit(&service, options)
         .await
-        .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
+        .map_err(submit_error)?;
     Ok(Json(TaskIdResponse {
         id: handle.id().to_string(),
     }))
@@ -179,7 +182,7 @@ fn status_error(error: TaskStatusError) -> AppErr {
     }
 }
 
-fn result_error(error: ResultReadError) -> AppErr {
+pub(super) fn result_error(error: ResultReadError) -> AppErr {
     match error {
         ResultReadError::Storage(error) => storage_error(error),
         ResultReadError::ResultExpired => AppErr::new(StatusCode::GONE, "task result expired"),
@@ -205,6 +208,26 @@ fn control_error(error: TaskControlError) -> AppErr {
         }
         TaskControlError::NotFound => AppErr::new(StatusCode::NOT_FOUND, "task not found"),
     }
+}
+
+/// 永久性的请求错误用 4xx，避免把同一个非法请求变成客户端与 LB 眼里可重试的 503。
+pub(super) fn submit_error(error: TaskSubmitError) -> AppErr {
+    let status = match error {
+        TaskSubmitError::Storage(error) => return storage_error(error),
+        TaskSubmitError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        TaskSubmitError::InvalidTrigger(_) | TaskSubmitError::InvalidOptions(_) => {
+            StatusCode::BAD_REQUEST
+        }
+        TaskSubmitError::IdempotencyConflict => StatusCode::CONFLICT,
+        TaskSubmitError::Closed
+        | TaskSubmitError::AdmissionTimeout
+        | TaskSubmitError::NoExecutor
+        | TaskSubmitError::CancelledBeforeAdmission => StatusCode::SERVICE_UNAVAILABLE,
+        TaskSubmitError::ForbiddenOrigin | TaskSubmitError::Serialization => {
+            StatusCode::INTERNAL_SERVER_ERROR
+        }
+    };
+    AppErr::new(status, error.to_string())
 }
 
 pub(super) fn storage_error(error: kxed_task::storage::TaskStoreError) -> AppErr {

@@ -40,7 +40,6 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
 - `redis.toml` 定义 Redis pool、command queue、reconnect 和 health boundary，空 URL 强制启动失败。
 - `session.toml` 清空示例 key，强制部署提供独立 signed-cookie key。
 - `auth.toml` 清空示例 HMAC key，强制部署提供独立 JWT key。
-- `app.toml` 关闭公开的固定 identity token issuer。
 
 external 模式注册 `RedisPlugin::new()`、`SessionPlugin::redis()` 和 `SeaOrmPlugin::new()`。database、Redis、session cookie 和 JWT key 是启动必需配置。前三个值可直接使用 environment 注入：
 
@@ -69,7 +68,7 @@ curl --fail http://127.0.0.1:18080/cache/alice
 curl --fail http://127.0.0.1:18080/database
 ```
 
-`POST /token` 是只在 local 配置开启、只签发固定 Alice identity 的本机演示入口。external 配置对该路径返回 `404`。取得 token 后访问 RBAC 保护的 endpoint：
+`POST /token` 是匿名的本机演示入口，用配置里的第一把 JWT key 签发固定身份（subject `1001`、tenant `example`、role `admin`，有效期 10 分钟）。`app.demo_token_issuer` 默认关闭，只有 `config/environments/local` 与 `config/environments/test` 打开；其他 `KXED_ENV`（包括 external 与自定义环境）以及不含这两个 overlay 的配置目录对该路径返回 `404`。取得 token 后访问 RBAC 保护的 endpoint：
 
 ```bash
 TOKEN="$(curl --silent --fail -X POST http://127.0.0.1:18080/token \
@@ -78,11 +77,11 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
   http://127.0.0.1:18080/private
 ```
 
-没有 token 的 `/private` 返回 `401`，有效 Alice token 的 `GET /private` 通过 authentication 和 authorization。收到 SIGINT 或 SIGTERM 后，框架先 drain 和 shutdown plugin，再关闭 Fabric substrate。
+没有 token 的 `/private` 返回 `401`，有效演示 token 的 `GET /private` 通过 authentication 和 authorization。收到 SIGINT 或 SIGTERM 后，框架先 drain 和 shutdown plugin，再关闭 Fabric substrate。
 
 ## 审计业务表
 
-`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段用 `audit::columns` 建表，建表失败即启动失败。
+`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段用 `audit::columns` 建表，建表失败即启动失败。PostgreSQL 的 `CREATE TABLE IF NOT EXISTS` 在并发会话间不是原子的，`ensure_table` 因此先在事务内取 `pg_advisory_xact_lock` 再建表，多副本同时首次启动时只有一个会话真正建表。handler 对外只返回通用错误文本，底层 `DbErr`、session、Task 错误写入 `tracing` 日志。
 
 | 路由 | 行为 |
 |---|---|
@@ -108,6 +107,10 @@ curl --fail -X POST -H "authorization: Bearer ${TOKEN}" \
 ```bash
 cargo test --locked -p kxed-example-plugin-stack
 cargo clippy --locked -p kxed-example-plugin-stack --all-targets -- -D warnings
+KXED_TEST_PLUGIN_STACK_DATABASE_URL=postgres://... \
+  cargo test --locked -p kxed-example-plugin-stack --test notes_schema -- --include-ignored
 ```
+
+最后一条需要专用 PostgreSQL 库：它反复删除 `notes` 表并让 8 个连接同时执行 `ensure_table`，证明多副本首次启动不会因建表竞争失败。
 
 测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。

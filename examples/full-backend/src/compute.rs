@@ -1,11 +1,14 @@
+use super::tasks_api::{result_error, submit_error};
 use super::ClientMessage;
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use kxed::prelude::*;
+use kxed::TaskSpec;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
 const MIN_PARTITIONS: usize = 64;
-const MAX_PARTITIONS: usize = 4096;
+/// 与 `config/tasks.toml` 的 `map.per_root_children` 一致，每个字符占一个 child。
+const MAX_PARTITIONS: usize = 1024;
 const MAPPER_DELAY: Duration = Duration::from_millis(15);
 const PID_HEADER: HeaderName = HeaderName::from_static("x-kxed-mapper-pids");
 
@@ -135,35 +138,32 @@ impl MapReduceTask for ComputeJob {
     }
 }
 
+/// 超限在提交前按字符数判 413：图容量与编码上限都按 `MAX_PARTITIONS` 推导，
+/// 等到 Task 内部才失败只能变成 500。
 pub(super) async fn compute_report(
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> std::result::Result<(HeaderMap, String), AppErr> {
+    let text = message.text.trim().to_owned();
+    check_budget(&text)?;
     let service = task_service(&ctx)?;
-    let map_options = TaskOptions::new(256).map_err(|error| AppErr::message(error.to_string()))?;
-    let reduce_options =
-        TaskOptions::new(8192).map_err(|error| AppErr::message(error.to_string()))?;
-    let map = ComputeFanout {
-        text: message.text.clone(),
-    }
-    .submit(&service, map_options)
-    .await
-    .map_err(|error| AppErr::message(error.to_string()))?;
-    let mapped = map
-        .result()
-        .await
+    let map_options = TaskOptions::new(ComputeFanout::MAX_ENCODED_RESULT_BYTES)
         .map_err(|error| AppErr::message(error.to_string()))?;
+    let reduce_options = TaskOptions::new(ComputeJob::MAX_ENCODED_RESULT_BYTES)
+        .map_err(|error| AppErr::message(error.to_string()))?;
+    let map = ComputeFanout { text: text.clone() }
+        .submit(&service, map_options)
+        .await
+        .map_err(submit_error)?;
+    let mapped = map.result().await.map_err(result_error)?;
     if !matches!(mapped.as_ref(), TaskOutcome::Succeeded(_)) {
         return Err(AppErr::message(format!("map failed: {mapped:?}")));
     }
-    let reduced = ComputeJob { text: message.text }
+    let reduced = ComputeJob { text }
         .submit(&service, reduce_options)
         .await
-        .map_err(|error| AppErr::message(error.to_string()))?;
-    let outcome = reduced
-        .result()
-        .await
-        .map_err(|error| AppErr::message(error.to_string()))?;
+        .map_err(submit_error)?;
+    let outcome = reduced.result().await.map_err(result_error)?;
     let TaskOutcome::Succeeded(result) = outcome.as_ref() else {
         return Err(AppErr::message(format!("compute failed: {outcome:?}")));
     };
@@ -197,15 +197,21 @@ async fn emit_partitions(
     context.seal().await.map_err(|error| error.to_string())
 }
 
+fn check_budget(text: &str) -> std::result::Result<(), AppErr> {
+    if text.chars().nth(MAX_PARTITIONS).is_some() {
+        return Err(AppErr::new(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            format!("compute text exceeds {MAX_PARTITIONS} characters"),
+        ));
+    }
+    Ok(())
+}
+
 fn partitions(text: &str) -> std::result::Result<Vec<ComputeChild>, AppErr> {
+    let text = text.trim();
+    check_budget(text)?;
     let mut inputs = Vec::with_capacity(MIN_PARTITIONS);
-    for (sequence, character) in text.trim().chars().enumerate() {
-        if sequence == MAX_PARTITIONS {
-            return Err(AppErr::new(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                format!("compute text exceeds {MAX_PARTITIONS} characters"),
-            ));
-        }
+    for (sequence, character) in text.chars().enumerate() {
         inputs.push(ComputeChild {
             sequence,
             character: Some(character),
@@ -231,6 +237,21 @@ mod tests {
             .filter_map(|partition| partition.character)
             .collect::<String>();
         assert_eq!(text, "Straße");
+    }
+
+    /// postcard 的 String 长度前缀最多 3 字节，结果里的 usize 最多 10 字节。
+    #[test]
+    fn encoded_limits_cover_the_widest_accepted_input() {
+        let widest_upper = (0..=char::MAX as u32)
+            .filter_map(char::from_u32)
+            .map(|character| character.to_uppercase().map(char::len_utf8).sum::<usize>())
+            .max()
+            .unwrap();
+        let input = 4 * MAX_PARTITIONS + 3;
+        assert!(input <= ComputeFanout::MAX_ENCODED_INPUT_BYTES);
+        assert!(input <= ComputeJob::MAX_ENCODED_INPUT_BYTES);
+        assert!(widest_upper * MAX_PARTITIONS + 13 <= ComputeJob::MAX_ENCODED_RESULT_BYTES);
+        assert!(widest_upper + 20 <= ComputeChild::MAX_ENCODED_RESULT_BYTES);
     }
 
     #[test]

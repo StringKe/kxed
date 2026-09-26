@@ -73,13 +73,19 @@ curl --fail \
 
 WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`。第一帧发送 `{"text":"alice"}` 完成 uid bind 并加入 `lobby`；后续同结构消息 broadcast 到所有已加入的连接。
 
-`/compute` 接受最多 4096 个 Unicode character，将输入拆成至少 64 个 Normal child，先完成一次 Map，再完成一次 MapReduce。两次图任务都使用持久 Task API，`tasks.map.per_root_in_flight = 32` 限制每张图同时运行的子任务。MapReduce 按输入顺序组合文本，响应的 `x-kxed-mapper-pids` header 给出实际参与子任务执行的不同 OS PID 数。`/jobs/{uid}` 缺省即时排队；`delay_ms=1..60000` 使用一次延时调度并在接纳后返回 `queued`，`delay_ms=0` 因 After(0) 非法而被拒绝。
+`/compute` 去掉首尾空白后接受最多 1024 个 Unicode character，每个字符一个 Normal child，不足 64 个时补空 child，先完成一次 Map，再完成一次 MapReduce。1024 与 `config/tasks.toml` 的 `tasks.map.per_root_children = 1024` 一致，Task 的 `max_input` 与 `max_result` 按 1024 个 4 字节字符及其大写展开留足；超过 1024 个字符在提交前返回 413。两次图任务都使用持久 Task API，`tasks.map.per_root_in_flight = 32` 限制每张图同时运行的子任务。MapReduce 按输入顺序组合文本，响应的 `x-kxed-mapper-pids` header 给出实际参与子任务执行的不同 OS PID 数。`/jobs/{uid}` 缺省即时排队；`delay_ms=1..=60000` 使用一次延时调度并在接纳后返回 `queued`，`delay_ms=0` 与超过 60000 的值返回 400，report 编码后超过 `DeliverReport` 的 4096 字节上限返回 413。
+
+Task 提交错误按类别映射：参数或触发器非法 400，超出声明容量 413，幂等键冲突 409，接纳关闭、接纳超时与存储不可用 503。只有 503 表示可以重试。
 
 Cron schedule 通过 `TaskService::schedule_cron` 持久接纳；重启后从已提交游标继续。Task 重试由 `TaskOptions` 配置，业务副作用使用稳定幂等键处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
 
 HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。Path、WebSocket login 和 TCP login 中已经拥有的 `String` 或 `Bytes` 直接移入 `Uid`；只有 UDP bind 与 reply 同时持有同一 payload 时执行一次 O(1) `Bytes` clone，不复制业务 body。
 
 业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是 uid，后续帧原样 echo。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是 uid；handler 把来源地址绑定到该 uid 后原样 reply，因此 `/push/{uid}` 也能写回该活动 UDP mapping。
+
+## 安全边界
+
+这个示例没有认证。WebSocket 与 TCP 把客户端第一帧、UDP 把数据报内容与源地址直接 bind 为 uid，任何客户端都能声称任意 uid 并收到发给它的推送；`/push/{uid}`、`/broadcast/{topic}`、`/jobs/{uid}`、`/compute`、`/tasks/*`、`/cron/*` 与 `/rooms/*` 都接受匿名请求，其中 `/compute` 每次请求写入两张持久 Task 图。这些入口只用于本机与冒烟验证，不能原样暴露到公网。真实部署要接入 `AuthPlugin`：bind 前从已认证身份取 uid，推送、广播与重型 Task 入口要求授权，并按身份限流。
 
 ## 游戏房间：Resident tick 与放置亲和
 
@@ -92,9 +98,11 @@ curl --fail http://127.0.0.1:8080/rooms/alpha
 
 `POST /rooms/{room}/score` 累计本回合得分，`GET /rooms/{room}` 返回 `round=已封盘回合 pending=本回合待结算 settled=已落账` 三个计数。
 
-`GameRoom` 声明 `tick = "1s"`：owner 进程每秒调用一次 `Resident::tick`，它与 `handle` 走同一条 actor loop，因此独占 `&mut self`、不与调用并发，也只在当前 owner 上触发。`pending` 非零时 tick 把回合号加一、清空 `pending`，并提交一个 `SettleRoom` Task。
+`GameRoom` 声明 `tick = "1s"`：owner 进程每秒调用一次 `Resident::tick`，它与 `handle` 走同一条 actor loop，因此独占 `&mut self`、不与调用并发，也只在当前 owner 上触发。`pending` 非零时 tick 把回合号加一、把 `pending` 封进这一回合，并提交一个 `SettleRoom` Task。
 
-`SettleRoom` 的 `TaskOptions` 带 `with_affinity(TaskAffinity::new(GameRoom::NAMESPACE, room_id))`：namespace 取该 Resident 的 `NAMESPACE`、key 取房间 id，框架用与 Resident 相同的 HRW 判据算出目标进程，于是结算 Task 与房间落在同一个进程，回写房间状态不跨进程。Task 回写用 `RoomCall::Settled { round, amount }`，房间只接受严格大于已结算回合号的回执，因此重复投递是幂等的。
+提交失败（接纳关闭、接纳超时、存储不可用或提交结果未知）时，封盘的回合留在房间里，下一次 tick 用同一回合号、同一金额和同一幂等键 `settle-room:{round}:{room}` 重交；已经提交成功的那次由幂等键复用，不会产生第二个结算。提交成功后该回合进入待回执集合。
+
+`SettleRoom` 的 `TaskOptions` 带 `with_affinity(TaskAffinity::new(GameRoom::NAMESPACE, room_id))`：namespace 取该 Resident 的 `NAMESPACE`、key 取房间 id，框架用与 Resident 相同的 HRW 判据算出目标进程，于是结算 Task 与房间落在同一个进程，回写房间状态不跨进程。Task 回写用 `RoomCall::Settled { round, amount }`，房间按回合号精确去重：待回执集合里的回合入账一次并移出，迟到的旧回合照常入账，重放与未知回合被忽略，入账金额取房间自己记下的值。`SettleRoom` 配置 `RetryPolicy::fixed(5, 1s)`，`call` 在重试预算内仍失败时 Task 以 Failed 结束，该回合留在待回执集合里，`settled` 不包含它；真实业务应把回合持久化并由补偿流程重交。房间 id 最多 200 字节，保证幂等键不超过 256 字节。
 
 两类调用方都没有重试循环：HTTP handler 与结算 Task 都是直接 `call`。成员变化窗口里的 `Unavailable` 与 `Busy` 由 `residents.call_retry`（见 `config/residents.toml`）在同一个调用 deadline 内吸收；重试次数没用完也不会为了重试而超时。到达 handler 的 `Unavailable` 因此是「当前确实没有可用 owner」，按 503 交给调用方退避。
 

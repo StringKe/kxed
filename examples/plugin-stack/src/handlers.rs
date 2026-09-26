@@ -1,4 +1,4 @@
-use crate::AppConfig;
+use crate::{logged, AppConfig};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
@@ -7,6 +7,8 @@ use kxed_plugin_cache::{CacheKey, CacheValue, LocalCache};
 use kxed_plugin_seaorm::DatabaseConnection;
 use kxed_plugin_session::Session;
 use std::sync::Arc;
+
+const INTERNAL: StatusCode = StatusCode::INTERNAL_SERVER_ERROR;
 
 #[derive(Serialize)]
 #[serde(crate = "kxed::serde")]
@@ -65,7 +67,7 @@ pub(crate) struct Profile {
 pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
     let app = ctx
         .config::<AppConfig>()
-        .map_err(|_| internal("application configuration unavailable"))?;
+        .map_err(|error| logged(INTERNAL, "application configuration unavailable", error))?;
     let repository = ctx
         .state::<ConfigRepository>()
         .ok_or_else(|| internal("configuration repository unavailable"))?;
@@ -79,13 +81,13 @@ pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
 pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppErr> {
     let app = ctx
         .config::<AppConfig>()
-        .map_err(|_| internal("application configuration unavailable"))?;
+        .map_err(|error| logged(INTERNAL, "application configuration unavailable", error))?;
     if !app.demo_token_issuer {
         return Err(AppErr::new(StatusCode::NOT_FOUND, "route not found"));
     }
     let auth = ctx
         .config::<AuthConfig>()
-        .map_err(|_| internal("authentication configuration unavailable"))?;
+        .map_err(|error| logged(INTERNAL, "authentication configuration unavailable", error))?;
     let key = auth
         .jwt
         .keys
@@ -119,9 +121,9 @@ pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppE
         exp: kxed_plugin_auth::jsonwebtoken::get_current_timestamp() + expires_in,
     };
     let encoding = EncodingKey::from_base64_secret(value.expose_secret())
-        .map_err(|_| internal("JWT signing key is invalid"))?;
-    let access_token =
-        encode(&header, &claims, &encoding).map_err(|_| internal("JWT signing failed"))?;
+        .map_err(|error| logged(INTERNAL, "JWT signing key is invalid", error))?;
+    let access_token = encode(&header, &claims, &encoding)
+        .map_err(|error| logged(INTERNAL, "JWT signing failed", error))?;
     Ok(Json(TokenResponse {
         access_token,
         token_type: "Bearer",
@@ -133,13 +135,13 @@ pub(crate) async fn session_visits(session: Session) -> Result<Json<VisitCount>,
     let visits = session
         .get::<u64>("visits")
         .await
-        .map_err(|_| internal("session read failed"))?
+        .map_err(|error| logged(INTERNAL, "session read failed", error))?
         .unwrap_or_default()
         .saturating_add(1);
     session
         .insert("visits", visits)
         .await
-        .map_err(|_| internal("session write failed"))?;
+        .map_err(|error| logged(INTERNAL, "session write failed", error))?;
     Ok(Json(VisitCount { visits }))
 }
 
@@ -181,7 +183,7 @@ pub(crate) async fn database_health(ctx: AppCtx) -> Result<&'static str, AppErr>
     connection
         .ping()
         .await
-        .map_err(|_| internal("database health check failed"))?;
+        .map_err(|error| logged(INTERNAL, "database health check failed", error))?;
     Ok("database ready\n")
 }
 

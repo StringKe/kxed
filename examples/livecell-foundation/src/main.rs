@@ -1,14 +1,13 @@
 mod admin;
 mod notes;
 mod pages;
+mod upload;
 
 use kxed::plugins::livecell::elements::{HtmlDiv, ToHtml};
-use kxed::plugins::livecell::{Effect, LivecellPlugin, UploadHandler, UploadedFile};
+use kxed::plugins::livecell::{Effect, LivecellPlugin};
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
 use pages::{detail, editors, events, panel, users, PageA, PageB, PagePrivate};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 #[kxed::tokio::main]
@@ -17,29 +16,8 @@ async fn main() -> kxed::Result<()> {
     let users = users::Users::seed();
     let orders = detail::Orders::seed();
     let notes = notes::Notes::seed();
-    let uploads = Arc::new(Mutex::new(HashMap::<String, Vec<u8>>::new()));
-    let upload_store = uploads.clone();
     let plugin = LivecellPlugin::new()
-        .upload_handler(UploadHandler::new(move |request| {
-            let upload_store = upload_store.clone();
-            async move {
-                if !request.content_type.starts_with("image/") {
-                    return Err("not an image".to_string());
-                }
-                let token = format!("memory:{}/{}", request.page, request.name);
-                let size = request.bytes.len() as u64;
-                upload_store
-                    .lock()
-                    .expect("upload store")
-                    .insert(token.clone(), request.bytes);
-                Ok(UploadedFile {
-                    token,
-                    name: request.name,
-                    content_type: request.content_type,
-                    size,
-                })
-            }
-        }))
+        .upload_handler(upload::handler())
         .page("/", PageA::default)?
         .page("/a", PageA::default)?
         .page("/b", || PageB)?

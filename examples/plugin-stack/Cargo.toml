@@ -17,3 +17,4 @@ kxed-plugin-redis = { path = "../../plugins/redis" }
 kxed-plugin-seaorm = { path = "../../plugins/seaorm", default-features = false, features = ["postgres", "sqlite"] }
 kxed-plugin-security = { path = "../../plugins/security" }
 kxed-plugin-session = { path = "../../plugins/session", default-features = false, features = ["memory-store", "redis"] }
+tracing = "0.1"
