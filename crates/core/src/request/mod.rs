@@ -2,6 +2,7 @@ mod context;
 mod guard;
 mod identity;
 mod identity_set;
+mod path;
 mod pipeline;
 
 pub use context::RequestContext;
@@ -11,6 +12,7 @@ pub use identity::{
     MAX_IDENTITY_METADATA_VALUE_BYTES,
 };
 pub use identity_set::{IdentitySet, IdentitySetError, MAX_REQUEST_GUARDS};
+pub use path::canonical_path;
 pub use pipeline::{HttpPipelineRegistry, HttpStage, PublicHttpGraphs, SealedHttpPipeline};
 
 #[cfg(test)]

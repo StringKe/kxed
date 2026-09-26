@@ -1,4 +1,3 @@
-use crate::path::canonical_path;
 use crate::{AuthorizationError, AuthorizationService};
 use axum::extract::{Request, State};
 use axum::http::header::WWW_AUTHENTICATE;
@@ -6,7 +5,7 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::plugin::PublicHttpGraphs;
-use kxed_core::RequestContext;
+use kxed_core::{canonical_path, RequestContext};
 use std::sync::Arc;
 
 pub(crate) fn transform(

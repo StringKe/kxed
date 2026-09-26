@@ -8,7 +8,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
-use kxed_core::{Identity, IdentitySet, RequestContext};
+use kxed_core::{canonical_path, Identity, IdentitySet, RequestContext};
 use std::sync::Arc;
 
 pub(crate) struct AuthRuntime {
@@ -103,7 +103,10 @@ async fn authenticate(
         Some(context) => context,
         None => return Rejection::Unavailable.into_response(),
     };
-    let path = request.uri().path();
+    let Some(path) = canonical_path(request.uri().path()) else {
+        return Rejection::BadRequest.into_response();
+    };
+    let path = path.as_ref();
     let credentials = match bearer_token(&request, runtime.max_bearer_bytes) {
         Ok(token) => Credentials {
             token,
@@ -194,6 +197,7 @@ pub(crate) fn path_matches(path: &str, prefix: &str) -> bool {
 }
 
 enum Rejection {
+    BadRequest,
     Unauthorized,
     Conflict,
     Unavailable,
@@ -211,6 +215,7 @@ impl From<AuthError> for Rejection {
 impl IntoResponse for Rejection {
     fn into_response(self) -> Response {
         match self {
+            Self::BadRequest => (StatusCode::BAD_REQUEST, "ambiguous request path").into_response(),
             Self::Unauthorized => {
                 let mut response = (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
                 response.headers_mut().insert(

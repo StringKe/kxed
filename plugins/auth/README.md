@@ -42,7 +42,7 @@ async fn authentication(
 
 middleware 接受可撤销 bearer token、已登录 cookie session 和显式开启的 JWT。JWT 使用固定 issuer、audience、algorithm 与 verification key 校验，再将 claims 编译为 `Identity`。JWT 保持无状态，`logout` 不撤销 JWT。HTTP 与 WebSocket upgrade 使用同一 path policy。最长匹配规则获胜，`/api` 只匹配 `/api` 与 `/api/...`，不匹配 `/apix`。
 
-`default_policy` 默认为 `anonymous`，安装 plugin 本身不会隐式保护路由。需要保护的应用应设为 `required`，再用 `anonymous_paths` 列出登录等公开入口；也可以用 `required_paths` 保护部分路由。required 路由缺少 primary guard 的身份或 bearer 无效时返回 `401`。重复 bearer header、同一 guard 的 cookie 与 bearer 并存、已有 identity 与新凭据冲突时返回 `400`。认证存储、validator 或请求上下文不可用时返回 `503`。
+`default_policy` 默认为 `anonymous`，安装 plugin 本身不会隐式保护路由。需要保护的应用应设为 `required`，再用 `anonymous_paths` 列出登录等公开入口；也可以用 `required_paths` 保护部分路由。required 路由缺少 primary guard 的身份或 bearer 无效时返回 `401`。路径规则按 percent-decode 后的路径匹配，无法唯一解码的路径返回 `400`。重复 bearer header、同一 guard 的 cookie 与 bearer 并存、已有 identity 与新凭据冲突时返回 `400`。认证存储、validator 或请求上下文不可用时返回 `503`。
 
 请求热路径借用 `RequestContext`，并用 `has_identity()` 检查身份存在性，不 clone context 或 identity。JWT payload 大小先受 `max_bearer_bytes` 限制；claim 字符串随后受 framework `Identity` 的 subject、tenant 与 metadata 上限约束。
 

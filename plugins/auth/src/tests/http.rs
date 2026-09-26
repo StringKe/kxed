@@ -120,6 +120,44 @@ async fn token_size_and_longest_path_policy_are_enforced() {
     manager.shutdown().await.unwrap();
 }
 
+/// 路由参数按解码后的值交给 handler，路径策略必须按同一形式判定，编码字符不能绕过 required 前缀。
+#[tokio::test]
+async fn path_policy_matches_the_decoded_path_the_handler_receives() {
+    let repository = loader(AuthPolicy::Anonymous, &[], 8_192)
+        .with_override("auth.required_paths", ["/files/secret"])
+        .unwrap()
+        .load()
+        .unwrap();
+    let (router, mut manager) = boot(repository).await;
+    for path in ["/files/secret", "/files/%73ecret"] {
+        let response = router.clone().oneshot(request(path, None)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{path}");
+    }
+    let token = token(Algorithm::HS256, KEY, Some("main"));
+    let response = router
+        .clone()
+        .oneshot(request("/files/%73ecret", Some(&token)))
+        .await
+        .unwrap();
+    assert_eq!(
+        response_body(response).await,
+        (StatusCode::OK, "secret|alice|tenant-a|admin".to_owned())
+    );
+    for path in ["/files/a%2Fb", "/files/%2e%2e", "/files/%zz"] {
+        let response = router.clone().oneshot(request(path, None)).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
+    }
+    let response = router
+        .oneshot(request("/files/public", None))
+        .await
+        .unwrap();
+    assert_eq!(
+        response_body(response).await,
+        (StatusCode::OK, "public|anonymous".to_owned())
+    );
+    manager.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn expired_future_and_wrong_audience_tokens_fail_closed() {
     let (router, mut manager) = boot(repository(AuthPolicy::Required, &[], 8_192)).await;

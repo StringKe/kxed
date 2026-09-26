@@ -1,10 +1,9 @@
 use crate::config::valid_request;
 use crate::model::{build_engines, Engine};
-use crate::path::canonical_path;
 use crate::AuthorizationConfig;
 use kxed_core::access::{Grants, GuardAccessRegistry};
 use kxed_core::plugin::PluginResult;
-use kxed_core::{GuardName, Identity};
+use kxed_core::{canonical_path, GuardName, Identity};
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::{Display, Formatter};

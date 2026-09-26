@@ -1,6 +1,6 @@
 use crate::{AuthPlugin, AuthPolicy};
 use axum::body::Body;
-use axum::extract::Request;
+use axum::extract::{Path, Request};
 use axum::http::header::AUTHORIZATION;
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
@@ -58,6 +58,16 @@ pub(super) fn repository(
     anonymous_paths: &[&str],
     max_bearer_bytes: usize,
 ) -> ConfigRepository {
+    loader(default_policy, anonymous_paths, max_bearer_bytes)
+        .load()
+        .unwrap()
+}
+
+pub(super) fn loader(
+    default_policy: AuthPolicy,
+    anonymous_paths: &[&str],
+    max_bearer_bytes: usize,
+) -> ConfigLoader {
     let policy = match default_policy {
         AuthPolicy::Anonymous => "anonymous",
         AuthPolicy::Required => "required",
@@ -98,8 +108,6 @@ pub(super) fn repository(
             }),
         )
         .unwrap()
-        .load()
-        .unwrap()
 }
 
 pub(super) async fn boot(repository: ConfigRepository) -> (Router, PluginManager) {
@@ -113,7 +121,8 @@ pub(super) async fn boot(repository: ConfigRepository) -> (Router, PluginManager
     let routes = Router::new()
         .route("/private", get(who))
         .route("/private/login", get(who))
-        .route("/private/expiry", get(expiry));
+        .route("/private/expiry", get(expiry))
+        .route("/files/{name}", get(file));
     let (router, websocket) = sealed
         .apply(PublicHttpGraphs::new(routes, None))
         .into_parts();
@@ -208,6 +217,10 @@ async fn expiry(context: RequestContext) -> String {
             let since = expires_at.duration_since(std::time::UNIX_EPOCH).unwrap();
             since.as_secs().to_string()
         })
+}
+
+async fn file(Path(name): Path<String>, context: RequestContext) -> String {
+    format!("{name}|{}", who(context).await)
 }
 
 async fn who(context: RequestContext) -> String {

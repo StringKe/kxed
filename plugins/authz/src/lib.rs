@@ -3,7 +3,6 @@
 mod config;
 mod layer;
 mod model;
-mod path;
 mod plugin;
 mod service;
 

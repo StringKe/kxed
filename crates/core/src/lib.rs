@@ -27,8 +27,8 @@ pub use handler::{AppCtx, AppErr, Authenticated, Guard};
 #[doc(hidden)]
 pub use kind::kind_of;
 pub use request::{
-    GuardName, GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError,
-    RequestContext, MAX_GUARD_NAME_BYTES, MAX_IDENTITY_METADATA_ENTRIES,
+    canonical_path, GuardName, GuardNameError, Identity, IdentityError, IdentitySet,
+    IdentitySetError, RequestContext, MAX_GUARD_NAME_BYTES, MAX_IDENTITY_METADATA_ENTRIES,
     MAX_IDENTITY_METADATA_KEY_BYTES, MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_REQUEST_GUARDS,
     RESERVED_ACTOR_TYPES,
 };

@@ -13,7 +13,6 @@ axum = "0.8"
 casbin = { version = "2.20", default-features = false, features = ["cached", "runtime-tokio"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-auth = { version = "0.1.0", path = "../auth" }
-percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

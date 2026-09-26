@@ -1,9 +1,9 @@
 use percent_encoding::percent_decode_str;
 use std::borrow::Cow;
 
-/// axum 按原始路径路由，参数和静态文件却按解码后的值取用，所以授权按解码后的路径裁决。
+/// axum 按原始路径路由，参数和静态文件却按解码后的值取用，所以按路径做的安全裁决都用解码后的路径。
 /// 解码会改变分段（编码的 `/`、点段、中间空段）或转义残缺的路径没有唯一解释，返回 `None`。
-pub(crate) fn canonical_path(raw: &str) -> Option<Cow<'_, str>> {
+pub fn canonical_path(raw: &str) -> Option<Cow<'_, str>> {
     if !raw.starts_with('/') || !escapes_are_complete(raw) {
         return None;
     }
