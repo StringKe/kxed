@@ -111,7 +111,8 @@ async fn invalid_requests_and_unknown_formats_fail_closed() {
             .cancel_cron(
                 record.admission.id,
                 record.incarnation,
-                std::time::Duration::from_secs(1)
+                std::time::Duration::from_secs(1),
+                kxed_core::audit::Actor::system()
             )
             .await,
         Err(TaskStoreError::CorruptRecord)

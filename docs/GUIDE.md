@@ -394,7 +394,7 @@ Task 是 kxed 唯一的后台工作模型：立即执行、定时执行、延时
 
 `TaskService` 从 `AppCtx::state::<TaskService>()` 或 `Running::state::<TaskService>()` 取。
 
-Task handler 通过 `context.app().state::<YourService>()` 读取业务 plugin 提供的服务，通过 `context.app().config::<YourConfig>()` 读取 typed config。Map 与 Reduce 使用 `context.task().app()`。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。
+Task handler 通过 `context.app().state::<YourService>()` 读取业务 plugin 提供的服务，通过 `context.app().config::<YourConfig>()` 读取 typed config。Map 与 Reduce 使用 `context.task().app()`。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或授权 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。审计操作者会随任务传递：在 HTTP handler 里提交的 Task 以提交者身份执行，handler 内的 `current_actor()` 与 `context.actor()` 都是提交者，审计列据此记录；Cron occurrence 以 `cron` 执行，没有操作者作用域的提交以 `system` 执行。
 
 `TaskOptions::new(max_encoded_result_bytes)` 是唯一的构造入口，参数不得小于 `64`，也不得大于该 Task 声明的 `max_result`。可选项用链式方法追加：`with_timeout`、`with_deadline`（两者互斥）、`with_retry`、`with_idempotency_key`、`with_cancellation`、`with_affinity`。`with_retry` 的 `max_attempts > 1` 时必须同时给 `with_idempotency_key`，否则 `TaskOptions` 校验失败。
 

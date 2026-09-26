@@ -2,6 +2,7 @@ use super::super::SqlTaskStore;
 use crate::storage::{StoredTaskType, TaskAdmission, TaskStore};
 use crate::{TaskId, TaskStatus};
 use bytes::Bytes;
+use kxed_core::audit::{Actor, ActorIdKind};
 use sea_orm::sea_query::Query;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend};
 use std::time::Duration;
@@ -19,8 +20,15 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
         eprintln!("SKIP: SQLite cannot terminate a suspended process holding a file lock");
         return;
     }
-    SqlTaskStore::migrate(&database).await.unwrap();
-    let store = SqlTaskStore::new(database.clone(), uuid::Uuid::new_v4().to_string()).unwrap();
+    SqlTaskStore::migrate(&database, ActorIdKind::BigInt)
+        .await
+        .unwrap();
+    let store = SqlTaskStore::new(
+        database.clone(),
+        uuid::Uuid::new_v4().to_string(),
+        ActorIdKind::BigInt,
+    )
+    .unwrap();
     let id = TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes());
     store
         .admit(TaskAdmission {
@@ -35,6 +43,7 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
             scheduled: false,
             idempotency: None,
             fingerprint: *blake3::hash(b"original").as_bytes(),
+            actor: Actor::system(),
         })
         .await
         .unwrap();
@@ -49,7 +58,7 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
     assert_eq!(
         tokio::time::timeout(
             Duration::from_secs(2),
-            store.cancel(id, Bytes::new(), Duration::from_secs(1))
+            store.cancel(id, Bytes::new(), Duration::from_secs(1), Actor::system())
         )
         .await
         .unwrap()

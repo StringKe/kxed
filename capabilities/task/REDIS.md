@@ -39,6 +39,48 @@ Cron 的游标、occurrence 和 Task 在同一次脚本内写入。脚本在第�
 
 Fred 禁止命令隐式重试。提交响应丢失时返回 `CommitUnknown` 或 `CronCommitUnknown`，由现有持久执行协议按 id 和幂等键恢复。`NOSCRIPT` 明确表示脚本尚未运行，适配器可以重新加载脚本并执行。客户端退出和重新连接不重置 namespace 格式或运行状态。
 
+## 审计字段
+
+Redis 记录保存与 SQL 审计列等价的操作者和时刻。操作者写成 `["<规范 id 或空串>", "<actor_type>"]`，时刻写成 Redis `TIME` 拼出的十进制微秒字符串。两者都用字符串，因为 Lua cjson 编码数字只保留 14 位有效数字，bigint id 和微秒时刻会失真。
+
+| 位置 | 字段 | 含义 |
+| --- | --- | --- |
+| task hash `m` | `cb` | 提交者，取自这条 task 自己的 `TaskAdmission.actor`，读回为 `StoredTask.admission.actor` |
+| task hash `a` | `ca`、`ua`、`ub` | 创建时刻、最后更新时刻与更新者，只写不读 |
+| graph hash `a` | `ca`、`cb`、`ua`、`ub` | `cb` 取 root 的 `m.cb`，只写不读 |
+| cron hash `a` | `ca`、`cb`、`ua`、`ub`、`da`、`db` | `cb` 是注册者，读回为 `StoredCronSchedule.admission.actor`；`da`、`db` 只在取消后存在 |
+
+task 与 cron hash 的写入规则：
+
+- admit、cron advance 与 graph append 新建 task 时，`m.cb` 取这条 task 自己的 `TaskAdmission.actor`，`ca`、`ua` 为当前时刻，`ub` 等于 `m.cb`。graph append 不把子任务的操作者改写成 root 的操作者；持久运行时在构造子任务 admission 时传入 root 的操作者，子任务由此继承 root。
+- claim 与 release 写 `ub = scheduler`，由 Rust 以 `Actor::scheduler()` 传入。
+- checkpoint 与 finish 写 `ub = m.cb`，即这条 task 自己的提交者。
+- cancel 写 `ub = 调用者`。
+- renew 与 prune 不写审计字段，prune 解除子任务关联时也不改 `a`。
+- cron register 新建时 `cb`、`ub` 为注册者；advance 写 `ub = cron`；`cancel_cron` 是软删除，写 `ua`、`ub`、`da`、`db`。
+- 重新注册已取消的计划按恢复处理：保留 `ca`、`cb`，写 `ua`、`ub` 为新注册者，删除 `da`、`db`。
+
+graph 操作按下表更新 root task hash 与 graph hash 的 `a`。除 cancel 写调用者外，两个 hash 的 `ub` 都是 root 的 `m.cb`。
+
+| 操作 | root task hash | graph hash |
+| --- | --- | --- |
+| `open_graph` 新建图 | 更新 | 创建，`ca`、`ua` 为当前时刻，`cb`、`ub` 为 root 的 `m.cb` |
+| `open_graph` 图已存在 | 更新 | 不变 |
+| `append_graph_child`、`append_graph_children` 插入子任务 | 不变 | 更新 |
+| `seal_graph` | 不变 | 更新 |
+| `checkpoint_graph_map` 从 Mapping 进入 Waiting | 更新 | 更新 |
+| `begin_graph_reduce` | 更新 | 更新 |
+| root finish 关闭图 | 更新 | 更新 |
+| root cancel 关闭图 | 更新，`ub` 为调用者 | 更新，`ub` 为调用者 |
+
+append 全部命中已有子任务，以及 Mapping 之后重复的 `checkpoint_graph_map`，都是重放，不写任何 hash。关闭图时 Redis 不逐个改写子任务 hash，子任务的关闭由 graph hash 的 `closed` 表示，关闭者只记在 graph hash 的 `ub`；SQL 存储则逐行改写被关闭子任务的 `updated_*`。
+
+写入前按 `RedisTaskStoreConfig.actor_id` 调用 `Actor::stamp` 校验操作者，id 写 `ActorIdValue::subject()` 的规范文本：bigint 是不带前导零的十进制，uuid 是小写 hyphenated，varchar 是原文，零值写空串。subject 不是该类型的规范写法时返回 `InvalidRecord`，不写入任何键，例如 uuid 类型下的大写或无连字符写法、varchar 类型下超过长度上限的 subject。`TaskPlugin` 在连接前用 `[audit]` 的 actor id 类型覆盖该字段；应用自行调用 `RedisTaskStore::connect` 时需要设置同一类型，默认为 bigint。
+
+脚本在一次操作的第一次写入前解码要更新的每个 `a`，同时更新 root 与 graph hash 的操作先解码两边。`a` 不是合法 JSON，或解码为字符串、数字等标量时返回 `CorruptRecord`，这次操作涉及的 hash 都保持原样。cron hash 的注册者从 `a.cb` 读回，因此 `a` 损坏时 `get_cron`、`scan_cron` 和对未取消计划的重复注册也返回 `CorruptRecord`。
+
+`:format` 与各记录的 `format` 仍为 1，旧数据无需迁移。缺 `cb` 或 `a` 的旧记录照常领取、完成和取消，操作者读回为 `Actor::system()`。旧记录此后写入的 `a` 没有 `ca`，按 `m.cb` 复制的 `ub` 也保持缺省。
+
 ## 持久化边界
 
 应用负责配置 Redis/Valkey 的磁盘持久化、备份和故障切换。框架不会修改服务端配置。需要进程重启后恢复时使用 AOF，并选择符合业务要求的 fsync 策略；本仓库验收使用 `appendonly yes`、`appendfsync always`、`maxmemory-policy noeviction`。仅启用 RDB 或使用 `appendfsync everysec` 会产生不同的数据丢失窗口，关闭持久化则不提供服务器重启恢复。
@@ -58,6 +100,8 @@ Event 用于可丢失通知。需要最终落库的流程不能依赖 Event list
 ```bash
 cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1
 ```
+
+审计字段测试覆盖各写入路径的 `cb`、`ub` 与读回的操作者，graph 各操作写入哪个 hash，BigInt、UUID、VARCHAR 三种 id 类型的规范文本与拒绝写入，TaskPlugin 按 `[audit]` 覆盖 `actor_id`，缺 `cb`、`a` 的旧记录，以及 task、graph、cron hash 的 `a` 损坏时各写操作返回 `CorruptRecord` 且 `m`、`a` 不变。
 
 共享后端性能由 `KXED_TASK_BENCH_DATABASE_URL` 选择，运行 `benchmark/` 中的 `kxed-task-orchestrator`，覆盖 N=1/2/4/8/10 的 Normal 与 MapReduce 完成吞吐、延迟、CPU、RSS 和参与进程。配置和实测数字见 [benchmark README](../../benchmark/README.md)。
 

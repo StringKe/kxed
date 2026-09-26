@@ -52,14 +52,17 @@ impl DurableRuntime {
             stop.clone(),
         );
         let forwarding = signals::forward(notifications, control, stop.clone());
-        let handle = tokio::spawn(async move {
-            let result = tokio::try_join!(dispatcher, cancellations, forwarding).map(|_| ());
-            // 直接 assembly 没有 supervisor，这条日志是 dispatcher 永久停止的唯一现场。
-            if let Err(error) = &result {
-                tracing::error!(%error, "durable Task dispatcher stopped on a non-transient storage error; Task admission is closed");
-            }
-            result
-        });
+        let handle = tokio::spawn(kxed_core::audit::as_actor(
+            kxed_core::audit::Actor::scheduler(),
+            async move {
+                let result = tokio::try_join!(dispatcher, cancellations, forwarding).map(|_| ());
+                // 直接 assembly 没有 supervisor，这条日志是 dispatcher 永久停止的唯一现场。
+                if let Err(error) = &result {
+                    tracing::error!(%error, "durable Task dispatcher stopped on a non-transient storage error; Task admission is closed");
+                }
+                result
+            },
+        ));
         Self {
             store,
             signals,

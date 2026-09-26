@@ -156,7 +156,7 @@ async fn starting_another_instance_does_not_lock_the_running_task_schema() {
     }
     let result = tokio::time::timeout(
         Duration::from_secs(1),
-        SqlTaskStore::migrate(&fixture.database),
+        SqlTaskStore::migrate(&fixture.database, kxed_core::audit::ActorIdKind::BigInt),
     )
     .await;
     transaction.rollback().await.unwrap();

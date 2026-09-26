@@ -31,7 +31,7 @@ kxed-macros = { version = "0.1.0", path = "../../crates/macros" }
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", optional = true }
-sea-orm = { version = "2.0.2", optional = true, default-features = false, features = ["runtime-tokio-rustls"] }
+sea-orm = { version = "2.0.2", optional = true, default-features = false, features = ["runtime-tokio-rustls", "with-uuid"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }

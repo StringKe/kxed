@@ -1,3 +1,4 @@
+use kxed::audit::ActorIdKind;
 use kxed::task_storage::SqlTaskStore;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, TransactionTrait};
@@ -33,7 +34,7 @@ impl Fixture {
         let database = Database::connect(options)
             .await
             .map_err(|_| "benchmark database unavailable")?;
-        SqlTaskStore::migrate(&database)
+        SqlTaskStore::migrate(&database, ActorIdKind::BigInt)
             .await
             .map_err(|error| error.to_string())?;
         let namespace = format!("kxed-bench-{}", uuid::Uuid::new_v4());

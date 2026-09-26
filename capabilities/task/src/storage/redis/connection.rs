@@ -16,6 +16,7 @@ impl RedisTaskStore {
                 timeout: config.connect_timeout,
                 drivers: Mutex::new(drivers),
                 turn: AtomicUsize::new(0),
+                actor_id: config.actor_id,
             }),
         };
         let initialized = tokio::time::timeout(config.startup_timeout, async {

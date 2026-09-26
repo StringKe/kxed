@@ -1,9 +1,11 @@
 use super::TaskStoreError;
 use fred::clients::Pool;
+use kxed_core::audit::ActorIdKind;
 use std::sync::{atomic::AtomicUsize, Arc};
 use std::time::Duration;
 use tokio::sync::Mutex;
 
+mod audit;
 mod config;
 mod connection;
 mod cron;
@@ -27,6 +29,7 @@ struct Inner {
     timeout: Duration,
     drivers: Mutex<Vec<tokio::task::JoinHandle<Result<(), fred::error::Error>>>>,
     turn: AtomicUsize,
+    actor_id: ActorIdKind,
 }
 
 impl Drop for Inner {

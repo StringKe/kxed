@@ -75,7 +75,12 @@ async fn a_reused_root_identifier_cannot_reopen_its_old_graph() {
         .unwrap();
     fixture
         .store
-        .cancel(old.id, "cancelled".into(), Duration::from_millis(10))
+        .cancel(
+            old.id,
+            "cancelled".into(),
+            Duration::from_millis(10),
+            kxed_core::audit::Actor::system(),
+        )
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(40)).await;

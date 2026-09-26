@@ -1,0 +1,133 @@
+use super::{catalog, columns};
+use crate::storage::sql::claim::{ClaimCandidate, WindowKey};
+use crate::storage::sql::driver::{self, Dialect, Driver};
+use crate::storage::sql::{SqlTaskStore, TABLE};
+use crate::storage::TaskStoreError;
+use crate::TaskFuture;
+use kxed_core::audit::ActorIdKind;
+use sea_orm::sea_query::{Cond, SelectStatement};
+use sea_orm::{
+    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DatabaseTransaction, DbBackend,
+    Statement,
+};
+use std::sync::Arc;
+
+const KIND: ActorIdKind = ActorIdKind::BigInt;
+
+/// 完整 schema 删掉 `deleted_by_type` 后的旧表；单连接池让连接级 PRAGMA 作用于之后的每条语句。
+struct Legacy {
+    database: DatabaseConnection,
+    driver: Arc<dyn Driver>,
+    _directory: tempfile::TempDir,
+}
+
+impl Legacy {
+    async fn new() -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let url = format!(
+            "sqlite://{}?mode=rwc",
+            directory.path().join("tasks.sqlite").display()
+        );
+        let mut options = ConnectOptions::new(url);
+        options.max_connections(1).sqlx_logging(false);
+        let database = Database::connect(options).await.unwrap();
+        let driver = driver::of(DbBackend::Sqlite).unwrap();
+        super::initialize(&database, driver.as_ref(), KIND)
+            .await
+            .unwrap();
+        database
+            .execute_unprepared(&format!("ALTER TABLE {TABLE} DROP COLUMN deleted_by_type"))
+            .await
+            .unwrap();
+        let legacy = Self {
+            database,
+            driver,
+            _directory: directory,
+        };
+        assert_eq!(legacy.missing().await, [(TABLE, "deleted_by_type")]);
+        legacy
+    }
+
+    async fn missing(&self) -> Vec<(&'static str, &'static str)> {
+        catalog::inspect(&self.database, self.driver.as_ref(), KIND)
+            .await
+            .unwrap()
+            .missing
+    }
+}
+
+/// SQLite 驱动只换上迁移锁，确定性地走到 PostgreSQL 在锁内补列的分支。
+struct Locked(Arc<dyn Driver>);
+
+impl Driver for Locked {
+    fn dialect(&self) -> &'static Dialect {
+        self.0.dialect()
+    }
+
+    fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {
+        self.0.limited(query, limit)
+    }
+
+    fn catalog(&self, tables: &str, indexes: &str) -> String {
+        self.0.catalog(tables, indexes)
+    }
+
+    fn columns(&self, tables: &[&str], columns: &[&str]) -> String {
+        self.0.columns(tables, columns)
+    }
+
+    fn migration_lock(&self) -> Option<&'static str> {
+        Some("SELECT 1")
+    }
+
+    fn candidates<'a>(
+        &'a self,
+        store: &'a SqlTaskStore,
+        transaction: &'a DatabaseTransaction,
+        eligible: Cond,
+        keys: &'a [WindowKey],
+        limit: usize,
+    ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>> {
+        self.0.candidates(store, transaction, eligible, keys, limit)
+    }
+}
+
+#[tokio::test]
+async fn a_column_another_process_added_first_is_skipped_and_the_rest_are_added() {
+    let legacy = Legacy::new().await;
+    let missing = [(TABLE, "created_by_type"), (TABLE, "deleted_by_type")];
+    assert_eq!(
+        columns::add(&legacy.database, legacy.driver.as_ref(), KIND, &missing).await,
+        Ok(())
+    );
+    assert!(legacy.missing().await.is_empty());
+}
+
+#[tokio::test]
+async fn an_alter_that_fails_while_the_column_is_still_missing_returns_unavailable() {
+    let legacy = Legacy::new().await;
+    // query_only 拒绝 ALTER 但放行目录查询，复查时这一列仍然缺失。
+    legacy
+        .database
+        .execute_unprepared("PRAGMA query_only = ON")
+        .await
+        .unwrap();
+    let missing = [(TABLE, "deleted_by_type")];
+    assert_eq!(
+        columns::add(&legacy.database, legacy.driver.as_ref(), KIND, &missing).await,
+        Err(TaskStoreError::Unavailable)
+    );
+    assert_eq!(legacy.missing().await, missing);
+}
+
+#[tokio::test]
+async fn under_a_migration_lock_a_failed_alter_is_returned_without_rechecking() {
+    let legacy = Legacy::new().await;
+    let locked = Locked(legacy.driver.clone());
+    let missing = [(TABLE, "created_by_type"), (TABLE, "deleted_by_type")];
+    assert_eq!(
+        columns::add(&legacy.database, &locked, KIND, &missing).await,
+        Err(TaskStoreError::Unavailable)
+    );
+    assert_eq!(legacy.missing().await, [(TABLE, "deleted_by_type")]);
+}

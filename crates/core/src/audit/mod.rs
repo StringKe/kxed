@@ -4,7 +4,7 @@ mod actor;
 mod scope;
 mod sql;
 
-pub use actor::{Actor, ActorIdValue, Stamp, MAX_ACTOR_TYPE_BYTES};
+pub use actor::{Actor, ActorIdValue, Stamp, MAX_ACTOR_ID_BYTES, MAX_ACTOR_TYPE_BYTES};
 pub use scope::{as_actor, current_actor, with_current_actor, within_request};
 pub use sql::{
     actor_id_type, actor_id_zero, audit_column_definitions, now_expr, timestamp_type, SqlDialect,
@@ -81,7 +81,9 @@ impl Display for AuditError {
                 formatter,
                 "actor type must be 1..={MAX_ACTOR_TYPE_BYTES} bytes of [a-z][a-z0-9_]*"
             ),
-            Self::InvalidActorId => formatter.write_str("actor id must be 1..=256 bytes"),
+            Self::InvalidActorId => {
+                write!(formatter, "actor id must be 1..={MAX_ACTOR_ID_BYTES} bytes")
+            }
             Self::ActorIdMismatch(kind) => {
                 write!(formatter, "subject is not a canonical {kind:?} actor id")
             }

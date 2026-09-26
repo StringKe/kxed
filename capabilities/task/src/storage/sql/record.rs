@@ -1,3 +1,4 @@
+use super::audit::Audit;
 use super::{
     StoredTask, TaskAdmission, TaskLease, TaskSnapshot, TaskStatus, TaskStoreError, FORMAT,
 };
@@ -39,8 +40,9 @@ pub(super) const SNAPSHOT_COLUMNS: [&str; 10] = [
     "result",
 ];
 
-pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
-    decode_row(&row).inspect_err(|_| corrupt_row(&row))
+/// 行必须同时选出 `audit::CREATOR`，提交者从 created_by_* 读回。
+pub(super) fn decode(row: QueryResult, audit: Audit) -> Result<StoredTask, TaskStoreError> {
+    decode_row(&row, audit).inspect_err(|_| corrupt_row(&row))
 }
 
 pub(super) fn snapshot(row: &QueryResult) -> Result<TaskSnapshot, TaskStoreError> {
@@ -56,7 +58,7 @@ pub(super) fn corrupt_row(row: &QueryResult) {
     );
 }
 
-fn decode_row(row: &QueryResult) -> Result<StoredTask, TaskStoreError> {
+fn decode_row(row: &QueryResult, audit: Audit) -> Result<StoredTask, TaskStoreError> {
     let corrupt = |_| TaskStoreError::CorruptRecord;
     let snapshot = snapshot_row(row)?;
     let idempotency = row
@@ -81,6 +83,7 @@ fn decode_row(row: &QueryResult) -> Result<StoredTask, TaskStoreError> {
         scheduled,
         idempotency,
         fingerprint,
+        actor: audit.creator(row)?,
     };
     admission
         .validate()

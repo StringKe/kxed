@@ -1,15 +1,18 @@
 use super::TaskStoreError;
 use crate::storage::sql::driver::Driver;
+use kxed_core::audit::{audit_column_definitions, ActorIdKind};
 use sea_orm::ConnectionTrait;
 
 pub(in crate::storage::sql) async fn migrate(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
+    kind: ActorIdKind,
 ) -> Result<(), TaskStoreError> {
     let dialect = driver.dialect();
     let binary = dialect.binary;
     let key = dialect.graph_key;
     let options = dialect.table_options;
+    let audit = audit_column_definitions(dialect.audit, kind);
     database
         .execute_unprepared(&format!(
             "CREATE TABLE IF NOT EXISTS kxed_task_graphs (
@@ -32,6 +35,7 @@ pub(in crate::storage::sql) async fn migrate(
             emitted BIGINT NOT NULL,
             reserved_bytes BIGINT NOT NULL,
             mapper_state {binary},
+            {audit},
             PRIMARY KEY (namespace, root_id, root_incarnation)
         ){options}"
         ))
@@ -49,6 +53,7 @@ pub(in crate::storage::sql) async fn migrate(
             task_id VARCHAR(32) NOT NULL,
             task_incarnation VARCHAR(32) NOT NULL,
             input_digest VARCHAR(64) NOT NULL,
+            {audit},
             PRIMARY KEY (namespace, root_id, root_incarnation, ordinal),
             UNIQUE (namespace, root_id, root_incarnation, child_key),
             UNIQUE (namespace, task_id, task_incarnation)

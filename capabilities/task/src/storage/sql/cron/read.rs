@@ -25,7 +25,7 @@ impl SqlTaskStore {
             .query_one(&query)
             .await
             .map_err(crate::storage::backend::unavailable)?
-            .map(record::decode)
+            .map(|row| record::decode(row, self.audit))
             .transpose()
     }
 
@@ -58,7 +58,7 @@ impl SqlTaskStore {
             .await
             .map_err(crate::storage::backend::unavailable)?
             .into_iter()
-            .map(record::decode)
+            .map(|row| record::decode(row, self.audit))
             .collect::<Result<_, _>>()?;
         Ok(CronDue {
             now_unix_millis: now,

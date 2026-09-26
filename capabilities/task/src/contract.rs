@@ -87,6 +87,7 @@ mod tests {
             cancellation: Arc::new(Cancellation::default()),
             idempotency_key: None,
             app: kxed_core::AppCtx::new(Default::default()),
+            actor: kxed_core::audit::Actor::system(),
         };
         let result = futures_executor(Probe(4).run(context));
         assert_eq!(result, Ok(7));

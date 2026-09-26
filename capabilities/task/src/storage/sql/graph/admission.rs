@@ -1,9 +1,22 @@
+use super::super::audit::{UpdatedBy, CREATED};
 use super::{
     transaction, GraphAppendOutcome, GraphChildBatch, GraphPhase, SqlTaskStore, TaskStoreError,
     CHILDREN, GRAPHS,
 };
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
+
+const LINK_COLUMNS: [&str; 9] = [
+    "namespace",
+    "root_id",
+    "root_incarnation",
+    "format_version",
+    "ordinal",
+    "child_key",
+    "task_id",
+    "task_incarnation",
+    "input_digest",
+];
 
 impl SqlTaskStore {
     pub(super) async fn append_graph_children_record(
@@ -84,28 +97,18 @@ impl SqlTaskStore {
                 .iter()
                 .zip(&incarnations)
                 .map(|(child, incarnation)| (&child.task, *incarnation)),
-        );
+        )?;
         transaction
             .execute(&tasks)
             .await
             .map_err(crate::storage::backend::unavailable)?;
         let mut links = Query::insert()
             .into_table(CHILDREN)
-            .columns([
-                "namespace",
-                "root_id",
-                "root_incarnation",
-                "format_version",
-                "ordinal",
-                "child_key",
-                "task_id",
-                "task_incarnation",
-                "input_digest",
-            ])
+            .columns(LINK_COLUMNS.into_iter().chain(CREATED))
             .to_owned();
         let digests = &digests[digests.len() - fresh.len()..];
         for ((child, incarnation), digest) in fresh.iter().zip(&incarnations).zip(digests) {
-            links.values_panic([
+            let link: [Expr; LINK_COLUMNS.len()] = [
                 self.namespace.clone().into(),
                 batch.root.id.to_string().into(),
                 const_hex::encode(batch.root.incarnation).into(),
@@ -115,7 +118,9 @@ impl SqlTaskStore {
                 child.task.id.to_string().into(),
                 const_hex::encode(incarnation).into(),
                 digest.clone().into(),
-            ]);
+            ];
+            let created = self.audit.created(&self.audit.stamp(&child.task.actor)?);
+            links.values_panic(link.into_iter().chain(created));
         }
         transaction
             .execute(&links)
@@ -125,6 +130,7 @@ impl SqlTaskStore {
             .table(GRAPHS)
             .value("emitted", i64::from(emitted))
             .value("reserved_bytes", reserved as i64)
+            .values(self.audit.updated(UpdatedBy::Creator))
             .cond_where(self.graph_by_root(batch.root.id, batch.root.incarnation))
             .to_owned();
         transaction

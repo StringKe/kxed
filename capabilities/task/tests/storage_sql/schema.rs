@@ -64,7 +64,12 @@ async fn a_table_with_full_lease_and_expiry_indexes_is_served_without_index_ddl(
     );
 
     store
-        .cancel(id, "cancelled".into(), Duration::from_secs(60))
+        .cancel(
+            id,
+            "cancelled".into(),
+            Duration::from_secs(60),
+            kxed_core::audit::Actor::system(),
+        )
         .await
         .unwrap();
     let expired = Query::update()

@@ -1,3 +1,4 @@
+use super::super::audit::Audit;
 use super::{CronAdmission, StoredCronSchedule, TaskStoreError, FORMAT};
 use crate::storage::StoredTaskType;
 use sea_orm::QueryResult;
@@ -18,7 +19,7 @@ pub(super) const COLUMNS: [&str; 13] = [
     "expires",
 ];
 
-pub(super) fn decode(row: QueryResult) -> Result<StoredCronSchedule, TaskStoreError> {
+pub(super) fn decode(row: QueryResult, audit: Audit) -> Result<StoredCronSchedule, TaskStoreError> {
     let corrupt = |_| TaskStoreError::CorruptRecord;
     if row.try_get::<i64>("", "format_version").map_err(corrupt)? != FORMAT {
         return Err(TaskStoreError::CorruptRecord);
@@ -46,6 +47,7 @@ pub(super) fn decode(row: QueryResult) -> Result<StoredCronSchedule, TaskStoreEr
         )
         .map_err(|_| TaskStoreError::CorruptRecord)?,
         first_due_unix_millis: row.try_get("", "first_due").map_err(corrupt)?,
+        actor: audit.creator(&row)?,
     };
     admission
         .validate()

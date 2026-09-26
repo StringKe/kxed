@@ -131,6 +131,7 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         result_limit: dispatch.result_limit.min(u32::MAX as usize) as u32,
         payload: dispatch.payload.clone(),
         affinity: dispatch.affinity.clone(),
+        actor: Some(context.actor().clone()),
     };
     let Ok(wire) = crate::durable::remote::encode(&request, dispatch.lease) else {
         return fallback(dispatch, affine);

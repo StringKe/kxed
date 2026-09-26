@@ -36,6 +36,9 @@ async fn plugin_activation_rollback_and_shutdown_own_connections_without_losing_
     original.service.shutdown().await.unwrap();
     for fail in [true, false] {
         let mut manager = PluginManager::new();
+        manager
+            .provide_framework_state(kxed_core::ConfigLoader::testing().load().unwrap())
+            .unwrap();
         let state = manager.provide(ProbeState::new(2)).unwrap();
         manager
             .register(TaskPlugin::new(settings()).with_redis_storage(fixture.config.clone()))

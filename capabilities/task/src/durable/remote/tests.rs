@@ -1,5 +1,6 @@
 use super::*;
 use crate::{IdempotencyKey, TaskAffinity, TaskId, TaskOrigin, REQUEST_ENVELOPE_OVERHEAD};
+use kxed_core::audit::{Actor, MAX_ACTOR_ID_BYTES, MAX_ACTOR_TYPE_BYTES};
 
 fn request() -> RemoteExecuteRequest {
     RemoteExecuteRequest {
@@ -19,7 +20,23 @@ fn request() -> RemoteExecuteRequest {
         ),
         result_limit: u32::MAX,
         payload: vec![255; MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD].into(),
-        affinity: Some(TaskAffinity::new("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", vec![b'x'; 256]).unwrap()),
+        affinity: Some(
+            TaskAffinity::new(
+                Box::leak(
+                    "x".repeat(crate::MAX_AFFINITY_NAMESPACE_BYTES)
+                        .into_boxed_str(),
+                ),
+                vec![b'x'; crate::MAX_AFFINITY_KEY_BYTES],
+            )
+            .unwrap(),
+        ),
+        actor: Some(
+            Actor::new(
+                "a".repeat(MAX_ACTOR_TYPE_BYTES),
+                "x".repeat(MAX_ACTOR_ID_BYTES),
+            )
+            .unwrap(),
+        ),
     }
 }
 
@@ -44,6 +61,7 @@ fn maximum_request_and_lease_fit_the_same_frame_as_the_declared_input() {
     assert_eq!(decoded.affinity, request.affinity);
     assert_eq!(decoded.origin, request.origin);
     assert_eq!(decoded.idempotency_key, request.idempotency_key);
+    assert_eq!(decoded.actor, request.actor);
 }
 
 #[test]
@@ -55,10 +73,59 @@ fn a_stored_frame_cannot_be_downgraded_to_an_unfenced_request() {
         assert_eq!(old.kind, 0);
     }
     let mut invalid = wire.to_vec();
-    invalid[1] = 2;
+    invalid[1] = 3;
     assert!(decode(&invalid).is_err());
     assert!(decode(&wire[..wire.len() - 1]).is_err());
     let mut invalid = wire.to_vec();
     invalid.push(0);
     assert!(decode(&invalid).is_err());
+}
+
+#[test]
+fn a_version_one_stored_frame_decodes_without_an_actor() {
+    let mut request = request();
+    request.payload = Bytes::from_static(b"payload");
+    let token = lease(request.task_id);
+    let fields = (
+        request.kind,
+        &request.identity,
+        request.version,
+        request.task_id,
+        request.attempt,
+        &request.origin,
+        request.context_deadline_unix_millis,
+        &request.idempotency_key,
+        request.result_limit,
+        &request.payload,
+        &request.affinity,
+    );
+    let wire = postcard::to_stdvec(&(0_u8, 1_u8, fields, token)).unwrap();
+    let (decoded, received) = decode(&wire).unwrap();
+    assert_eq!(received, Some(token));
+    assert_eq!(decoded.actor, None);
+    assert_eq!(decoded.payload, request.payload);
+    assert_eq!(decoded.affinity, request.affinity);
+    let mut trailing = wire;
+    trailing.push(0);
+    assert!(decode(&trailing).is_err());
+}
+
+#[test]
+fn an_unfenced_frame_rejects_a_truncated_or_invalid_actor() {
+    let mut request = request();
+    request.payload = Bytes::new();
+    request.actor = None;
+    let wire = encode(&request, None).unwrap();
+    let without_actor = &wire[..wire.len() - 1];
+    assert_eq!(decode(without_actor).unwrap().0.actor, None);
+    let tails: [&[u8]; 3] = [
+        &[1],
+        &[1, 5, b'a', b'd', b'm'],
+        &[1, 5, b'A', b'd', b'm', b'i', b'n', 0],
+    ];
+    for tail in tails {
+        let mut frame = without_actor.to_vec();
+        frame.extend_from_slice(tail);
+        assert!(decode(&frame).is_err(), "{tail:?}");
+    }
 }

@@ -1,5 +1,6 @@
 use super::support::{admission, claim, Fixture};
 use bytes::Bytes;
+use kxed_core::audit::Actor;
 use kxed_task::storage::{CronStore, RedisTaskStore, TaskCheckpoint, TaskStore, TaskStoreError};
 use kxed_task::TaskStatus;
 use std::time::Duration;
@@ -154,7 +155,12 @@ async fn declarations_due_time_and_competing_claimers_have_no_duplicates() {
     assert_eq!(
         fixture
             .store
-            .cancel(delayed.id, "cancelled".into(), Duration::from_secs(1))
+            .cancel(
+                delayed.id,
+                "cancelled".into(),
+                Duration::from_secs(1),
+                Actor::system()
+            )
             .await
             .unwrap(),
         Some(TaskStatus::Cancelled)
@@ -226,7 +232,12 @@ async fn release_retention_reuse_and_script_cache_reload_preserve_fencing() {
         .unwrap());
     fixture
         .store
-        .cancel(task.id, "cancelled".into(), Duration::from_millis(10))
+        .cancel(
+            task.id,
+            "cancelled".into(),
+            Duration::from_millis(10),
+            Actor::system(),
+        )
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(20)).await;

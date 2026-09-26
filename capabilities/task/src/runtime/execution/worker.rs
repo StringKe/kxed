@@ -52,6 +52,7 @@ pub(in crate::runtime) fn run_worker(
             cancellation: entry.cancellation.clone(),
             idempotency_key: work.idempotency_key.clone(),
             app,
+            actor: work.actor.clone(),
         };
         let runner = work.runner.clone();
         let payload = work.payload.clone();

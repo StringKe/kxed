@@ -1,0 +1,74 @@
+use super::catalog::{self, declared_type};
+use crate::storage::sql::driver::Driver;
+use crate::storage::TaskStoreError;
+use kxed_core::audit::{actor_id_zero, ActorIdKind, SqlDialect};
+use sea_orm::sea_query::{Expr, Query};
+use sea_orm::ConnectionTrait;
+
+/// 给已存在的表补审计列；存量行的时刻回填为迁移时刻，操作者为空串，读回时还原为 system。
+pub(super) async fn add(
+    database: &impl ConnectionTrait,
+    driver: &dyn Driver,
+    kind: ActorIdKind,
+    missing: &[(&'static str, &'static str)],
+) -> Result<(), TaskStoreError> {
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let dialect = driver.dialect().audit;
+    let migrated = migrated_at(database, driver).await?;
+    for &(table, column) in missing {
+        let mut definition = format!("{column} {}", declared_type(dialect, kind, column));
+        if column.starts_with("deleted_") {
+            definition.push_str(" NULL");
+        } else if column.ends_with("_at") {
+            definition.push_str(&format!(" NOT NULL DEFAULT {migrated}"));
+        } else if column.ends_with("_by_id") {
+            definition.push_str(&format!(
+                " NOT NULL DEFAULT {}",
+                actor_id_zero(dialect, kind)
+            ));
+        } else {
+            definition.push_str(" NOT NULL DEFAULT ''");
+        }
+        let statement = format!("ALTER TABLE {table} ADD COLUMN {definition}");
+        if let Err(error) = database.execute_unprepared(&statement).await {
+            // 没有迁移锁的数据库上另一个进程可能刚加了同一列，复查到列已存在即视为成功。
+            if driver.migration_lock().is_some()
+                || catalog::inspect(database, driver, kind)
+                    .await?
+                    .missing
+                    .contains(&(table, column))
+            {
+                return Err(crate::storage::backend::unavailable(error));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// SQLite 与 MySQL 的 ADD COLUMN 只接受常量默认值，回填时刻取数据库时钟并写成字面量。
+async fn migrated_at(
+    database: &impl ConnectionTrait,
+    driver: &dyn Driver,
+) -> Result<String, TaskStoreError> {
+    let dialect = driver.dialect();
+    let format = match dialect.audit {
+        SqlDialect::Postgres => return Ok("CURRENT_TIMESTAMP".to_owned()),
+        SqlDialect::MySql => "%Y-%m-%d %H:%M:%S%.6f",
+        SqlDialect::Sqlite => "%Y-%m-%dT%H:%M:%S%.3f+00:00",
+    };
+    let clock = Query::select()
+        .expr_as(Expr::cust(dialect.clock), "clock")
+        .to_owned();
+    let millis = database
+        .query_one(&clock)
+        .await
+        .map_err(crate::storage::backend::unavailable)?
+        .ok_or(TaskStoreError::Unavailable)?
+        .try_get::<i64>("", "clock")
+        .map_err(|_| TaskStoreError::UnsupportedBackend)?;
+    let time = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(millis)
+        .ok_or(TaskStoreError::UnsupportedBackend)?;
+    Ok(format!("'{}'", time.format(format)))
+}

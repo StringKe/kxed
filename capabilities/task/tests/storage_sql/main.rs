@@ -2,6 +2,7 @@
 
 mod activation;
 mod admission;
+mod audit;
 mod checkpoint;
 mod claim_locking;
 mod connection;

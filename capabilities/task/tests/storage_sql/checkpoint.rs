@@ -70,6 +70,7 @@ async fn invalid_and_cancelled_checkpoints_cannot_change_saved_input() {
             input.id,
             Bytes::from_static(b"cancel"),
             std::time::Duration::from_secs(5),
+            kxed_core::audit::Actor::system(),
         )
         .await
         .unwrap();

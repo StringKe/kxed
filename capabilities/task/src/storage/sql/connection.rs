@@ -1,4 +1,5 @@
 use super::{SqlTaskStore, TaskStoreError};
+use kxed_core::audit::ActorIdKind;
 use kxed_core::{ExposeSecret, SecretString};
 use sea_orm::{ConnectOptions, Database};
 use std::time::Duration;
@@ -12,6 +13,9 @@ pub struct SqlTaskStoreConfig {
     pub startup_timeout: Duration,
     #[serde(with = "humantime_serde")]
     pub connect_timeout: Duration,
+    /// 来自全应用的 `[audit]` 配置，不属于 `tasks.storage`；TaskPlugin 在连接前覆盖。
+    #[serde(skip, default = "bigint")]
+    pub actor_id: ActorIdKind,
 }
 
 impl Default for SqlTaskStoreConfig {
@@ -22,8 +26,13 @@ impl Default for SqlTaskStoreConfig {
             max_connections: 4,
             startup_timeout: Duration::from_secs(10),
             connect_timeout: Duration::from_secs(5),
+            actor_id: bigint(),
         }
     }
+}
+
+fn bigint() -> ActorIdKind {
+    ActorIdKind::BigInt
 }
 
 impl SqlTaskStoreConfig {
@@ -87,9 +96,9 @@ impl SqlTaskStore {
         })
         .await
         .map_err(crate::storage::backend::unavailable)??;
-        let store = Self::new(database, &config.namespace)?;
+        let store = Self::new(database, &config.namespace, config.actor_id)?;
         let initialized = tokio::time::timeout_at(deadline, async {
-            Self::migrate(&store.database).await?;
+            Self::migrate(&store.database, config.actor_id).await?;
             store.check_health().await
         })
         .await

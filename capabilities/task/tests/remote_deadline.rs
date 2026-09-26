@@ -112,6 +112,7 @@ fn execute_request(id: u64, deadline_unix_millis: Option<u64>) -> Bytes {
         result_limit: 128,
         payload: Bytes::from(postcard::to_allocvec(&task).unwrap()),
         affinity: None,
+        actor: None,
     };
     Bytes::from(postcard::to_allocvec(&request).unwrap())
 }

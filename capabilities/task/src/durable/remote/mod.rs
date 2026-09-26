@@ -5,8 +5,12 @@ mod tests;
 pub(crate) use observer::RemoteLease;
 
 use crate::storage::TaskLease;
+use crate::{IdempotencyKey, TaskAffinity, TaskId, TaskOrigin};
 use crate::{RemoteExecuteRequest, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES};
 use bytes::Bytes;
+use serde::de::DeserializeOwned;
+
+const FENCED_FRAME_VERSION: u8 = 2;
 
 pub(crate) fn encode(
     request: &RemoteExecuteRequest,
@@ -14,9 +18,10 @@ pub(crate) fn encode(
 ) -> Result<Bytes, postcard::Error> {
     match lease {
         // kind 0 不能注册为业务任务，旧接收端不能把带租约的帧当作无租约任务执行。
-        Some(lease) => {
-            crate::codec::encode_bounded(&(0_u8, 1_u8, request, lease), MAX_REMOTE_ENCODED_BYTES)
-        }
+        Some(lease) => crate::codec::encode_bounded(
+            &(0_u8, FENCED_FRAME_VERSION, request, lease),
+            MAX_REMOTE_ENCODED_BYTES,
+        ),
         None => crate::codec::encode_bounded(request, MAX_REMOTE_ENCODED_BYTES),
     }
 }
@@ -32,15 +37,60 @@ pub(crate) fn decode(
             .map(|request| (request, None))
             .map_err(|_| TaskSubmitError::Serialization);
     }
-    let ((marker, version, request, lease), rest): ((u8, u8, RemoteExecuteRequest, TaskLease), _) =
-        postcard::take_from_bytes(wire).map_err(|_| TaskSubmitError::Serialization)?;
-    if marker != 0
-        || version != 1
-        || !rest.is_empty()
-        || request.task_id != lease.id
-        || lease.generation == 0
-    {
+    let (request, lease) = match wire.get(1).copied() {
+        Some(FENCED_FRAME_VERSION) => fenced::<RemoteExecuteRequest>(wire)?,
+        // 滚动升级期旧 coordinator 仍发版本 1：帧里没有操作者，接收端按 `system` 执行。
+        Some(1) => {
+            let (request, lease) = fenced::<RequestV1>(wire)?;
+            (request.into(), lease)
+        }
+        _ => return Err(TaskSubmitError::Serialization),
+    };
+    if request.task_id != lease.id || lease.generation == 0 {
         return Err(TaskSubmitError::Serialization);
     }
     Ok((request, Some(lease)))
+}
+
+fn fenced<R: DeserializeOwned>(wire: &[u8]) -> Result<(R, TaskLease), TaskSubmitError> {
+    let ((_, _, request, lease), rest): ((u8, u8, R, TaskLease), _) =
+        postcard::take_from_bytes(wire).map_err(|_| TaskSubmitError::Serialization)?;
+    if !rest.is_empty() {
+        return Err(TaskSubmitError::Serialization);
+    }
+    Ok((request, lease))
+}
+
+#[derive(serde::Deserialize)]
+struct RequestV1 {
+    kind: u16,
+    identity: String,
+    version: u32,
+    task_id: TaskId,
+    attempt: u32,
+    origin: TaskOrigin,
+    context_deadline_unix_millis: Option<u64>,
+    idempotency_key: Option<IdempotencyKey>,
+    result_limit: u32,
+    payload: Bytes,
+    affinity: Option<TaskAffinity>,
+}
+
+impl From<RequestV1> for RemoteExecuteRequest {
+    fn from(request: RequestV1) -> Self {
+        Self {
+            kind: request.kind,
+            identity: request.identity,
+            version: request.version,
+            task_id: request.task_id,
+            attempt: request.attempt,
+            origin: request.origin,
+            context_deadline_unix_millis: request.context_deadline_unix_millis,
+            idempotency_key: request.idempotency_key,
+            result_limit: request.result_limit,
+            payload: request.payload,
+            affinity: request.affinity,
+            actor: None,
+        }
+    }
 }

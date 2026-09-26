@@ -1,3 +1,4 @@
+use super::super::audit::UpdatedBy;
 use super::{GraphPhase, SqlTaskStore, TaskStoreError, CHILDREN};
 use crate::{TaskId, TaskMode, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -5,6 +6,7 @@ use sea_orm::{ConnectionTrait, DatabaseTransaction};
 use std::time::Duration;
 
 impl SqlTaskStore {
+    /// `by` 与 root 的终态来源一致：结算复制各 child 的提交者，取消写调用者。
     pub(in crate::storage::sql) async fn close_graph_children(
         &self,
         transaction: &DatabaseTransaction,
@@ -12,6 +14,7 @@ impl SqlTaskStore {
         incarnation: [u8; 16],
         status: TaskStatus,
         retention: Duration,
+        by: UpdatedBy<'_>,
     ) -> Result<(), TaskStoreError> {
         let Some(graph) = self.read_graph_record(transaction, id, incarnation).await? else {
             return Ok(());
@@ -43,6 +46,7 @@ impl SqlTaskStore {
                 TaskStatus::Cancelled,
                 graph.definition.cancelled_child_result,
                 retention,
+                by,
             )?
             .cond_where(self.scope())
             .and_where(Expr::col("state").is_in(0_i64..6))

@@ -24,20 +24,21 @@ facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分
 
 ## TaskService 接入
 
-独立 assembly 可使用 `TaskPlugin::with_sql_storage(SqlTaskStoreConfig)` 或 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)`，由 TaskPlugin 初始化并关闭连接。Redis/Valkey 配置、运行要求和持久化边界见 [Redis/Valkey Task 存储](REDIS.md)。应用也可管理一个专用于 Task 的 SeaORM 连接池，先运行 `SqlTaskStore::migrate`，再通过 `with_storage` 注入唯一的 TaskPlugin。连接池必须保留到 TaskPlugin 完成 drain 和 shutdown。
+独立 assembly 可使用 `TaskPlugin::with_sql_storage(SqlTaskStoreConfig)` 或 `TaskPlugin::with_redis_storage(RedisTaskStoreConfig)`，由 TaskPlugin 初始化并关闭连接。Redis/Valkey 配置、运行要求和持久化边界见 [Redis/Valkey Task 存储](REDIS.md)。应用也可管理一个专用于 Task 的 SeaORM 连接池，先运行 `SqlTaskStore::migrate`，再通过 `with_storage` 注入唯一的 TaskPlugin。`migrate` 与 `new` 的 `ActorIdKind` 取应用 `[audit]` 配置的 `AuditConfig::actor_id_kind()`，两者必须相同，见[审计列](#审计列)。连接池必须保留到 TaskPlugin 完成 drain 和 shutdown。
 
 ```rust
+use kxed_core::audit::ActorIdKind;
 use kxed_task::{TaskPlugin, TaskSettings};
 use kxed_task::storage::SqlTaskStore;
 use std::sync::Arc;
 
 fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed_task::storage::TaskStoreError> {
-    let store = Arc::new(SqlTaskStore::new(database, "backend")?);
+    let store = Arc::new(SqlTaskStore::new(database, "backend", ActorIdKind::BigInt)?);
     Ok(TaskPlugin::new(TaskSettings::default()).with_storage(store))
 }
 ```
 
-`SqlTaskStore::connect` 初始化 Task、Cron 与图 schema，并返回已通过健康检查的存储。表与索引齐备时只读取数据库目录，避免扩容启动重复执行 DDL，阻塞正在运行的 Task/Cron 事务。首次 PostgreSQL 初始化使用事务级 advisory lock，避免多个新进程同时创建系统目录对象时冲突；事务结束后自动释放。锁的语义通过 Context7 查询 [PostgreSQL 官方文档](https://www.postgresql.org/docs/18/explicit-locking.html)核对。独立 `TaskService::with_storage(settings, app_state, store).await` 创建后立即可执行，应用应在业务服务准备好之后调用。
+`SqlTaskStore::connect` 初始化 Task、Cron 与图 schema，并返回已通过健康检查的存储。表、索引与审计列齐备时只读取数据库目录，避免扩容启动重复执行 DDL，阻塞正在运行的 Task/Cron 事务。首次 PostgreSQL 初始化使用事务级 advisory lock，避免多个新进程同时创建系统目录对象时冲突；事务结束后自动释放。锁的语义通过 Context7 查询 [PostgreSQL 官方文档](https://www.postgresql.org/docs/18/explicit-locking.html)核对。独立 `TaskService::with_storage(settings, app_state, store).await` 创建后立即可执行，应用应在业务服务准备好之后调用。
 
 TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取恢复任务。SQL 健康检查读完 namespace 的全部记录，耗时随行数增长；TaskPlugin 自建的 SQL 连接已在 `connect` 内按 `startup_timeout` 完成这项检查，start 不再重复。注入的存储（`TaskPlugin::with_storage`、`TaskService::with_storage`）在 `TaskSettings::storage_startup_deadline` 内检查，facade 取 `tasks.storage.startup_timeout`，不套用单次控制操作的 `control_deadline`；超出预算按存储不可用拒绝启动。readiness 失败不会提前执行数据库里的业务，回滚会关闭自建连接。健康检查只在启动时执行一次；运行期的驱动错误（认证失败、DNS、库不存在、只读副本、Redis 的 `NOPERM` 或 `OOM` 等）都按暂时的 `Unavailable` 退避重试，不改变 readiness，由 `kxed_task_storage_errors_total` 与 `KxedTaskStorageFailing` 告警暴露。驱动原文写入 warn 日志，每进程每 30 秒至多一条，期间其余错误降为 debug 并计入下一条的 `suppressed` 字段。读到损坏或格式不支持的记录时写 error 日志并带 `task_id`，元数据本身无法解析的 Redis 记录无法给出 id。默认 assembly 在 custom plugin 的业务 service 停止前完成 Task drain、取消和 join；drain 超时会报告错误，仍执行清理。shutdown 保留未提交终态的任务，完成本机执行清理后才关闭自建连接。
 
@@ -49,7 +50,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 `observe_lease` 在同一次数据库快照中返回有效租约的剩余时间、任务声明与检查点。远端从查询发出前开始计算本地截止时间，网络耗时不会增加可执行窗口。租约失效、attempt 改变或查询失败都会停止远端 future；SIGSTOP 恢复后先检查已观察到的截止时间。取消或提前释放的传播受存储轮询间隔限制，不能据此承诺外部副作用没有重叠窗口。
 
-持久执行 frame 使用前缀 `0, 1`，后接原执行请求与租约。`0` 是禁止注册的业务 kind，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key 和租约的最大编码长度。
+持久执行 frame 使用前缀 `0, 2`，后接含审计操作者字段的执行请求与租约。`0` 是禁止注册的业务 kind，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `1` 的帧，这种帧的执行请求没有操作者，按 `Actor::system()` 执行；只认识版本 `1` 的旧接收端拒绝版本 `2` 帧，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key、审计操作者和租约的最大编码长度。
 
 `storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。续租从请求发送前计时，响应耗时不会延长本地可执行窗口。持有租约的执行者在租期过去三分之一时续租；单次续租超过 `control_deadline`、返回 `Unavailable` 或确认丢失时不延长本地窗口，按 `storage_poll_interval` 重试，直到已确认的租期耗尽才停止执行。存储确认租约已失效或返回其他错误时立即停止。PostgreSQL/MySQL 领取事务持有 root 行锁期间，同一 root 的续租会等待这把锁，重试避免一次慢领取就撤销协调者。
 
@@ -133,7 +134,7 @@ SQL adapter 由一套共享算法和每种数据库的 `Driver` 组成。接纳�
 
 SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都会让缓存语句重新 prepare。PostgreSQL 与 MySQL 绑定 LIMIT 参数。
 
-`SqlTaskStore::migrate(&database).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引。默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。迁移不删除已有数据，不修改已有表结构；`health().await` 检查数据库时钟、表访问和记录格式。
+`SqlTaskStore::migrate(&database, actor_id).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引，每张表带九个审计列。默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。迁移不删除已有数据；已有表缺少审计列时只追加这些列，不改动其他列和索引；审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行 DDL。`health().await` 检查数据库时钟、表访问和记录格式。
 
 `kxed_task_records` 在主键 `(namespace, id)` 之外有三个索引：
 
@@ -156,6 +157,38 @@ namespace 长度为 1 到 128 字节，只允许 ASCII 字母、数字、`.`、`
 Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业务 handler。PostgreSQL 在事务内设置 5s 的 `statement_timeout` 和 `idle_in_transaction_session_timeout`。MySQL 在连接 session 上设置 5s 的 `wait_timeout` 与 `innodb_lock_wait_timeout`，这些值在事务结束后仍保留，因此注入的 MySQL 连接池必须专用于 Task。框架不修改数据库全局参数。超时或连接断开返回存储错误，提交阶段失联仍按确认未知处理。
 
 租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
+
+## 审计列
+
+五张表都带[审计字段](../../docs/AUDIT.md)定义的九个审计列，id 列类型由 `SqlTaskStoreConfig.actor_id` 决定。这个字段不属于 `tasks.storage`，TaskPlugin 在连接前用 `[audit]` 配置覆盖它；直接构造 `SqlTaskStore` 时由调用方传入同一个值。存储只写入参数与记录中携带的操作者，不读取当前异步作用域，SQLite group commit 在独立 task 中执行也不影响写入的操作者。
+
+| 写入 | `created_*` | `updated_*` | `deleted_*` |
+| --- | --- | --- | --- |
+| `admit`、Cron occurrence 与图子任务的记录 INSERT | `TaskAdmission.actor` | 同 `created_*` | NULL |
+| 图子任务关联与 Cron occurrence 关联 INSERT | 对应 Task 的 `TaskAdmission.actor` | 同 `created_*` | NULL |
+| `open_graph` 写图记录 | root 的 `created_by_*` | 同 `created_*` | NULL |
+| `claim`、`release` | 不变 | `Actor::scheduler()` | 不变 |
+| `renew` | 不变 | 不变 | 不变 |
+| `checkpoint`、`finish`、`open_graph` 恢复 root 阶段、图计数、`seal_graph`、`checkpoint_graph_map`、`begin_graph_reduce` | 不变 | 复制本行 `created_by_*`，时刻为当前时间 | 不变 |
+| `cancel` 及其连带关闭的子任务 | 不变 | 调用者 | 不变 |
+| root 以失败、取消或 deadline 结束时连带关闭的子任务 | 不变 | 复制各子任务的 `created_by_*` | 不变 |
+| `register_cron` 新建计划 | 注册者 | 注册者 | NULL |
+| `register_cron` 恢复已取消的计划 | 保留原值 | 注册者 | 置 NULL |
+| `advance_cron` 推进计划 | 不变 | `Actor::cron()` | 不变 |
+| `cancel_cron` | 不变 | 调用者 | 调用者与当前时间 |
+| `prune` 与过期回收 | 物理删除 | 物理删除 | 物理删除 |
+
+Task 记录不软删除，取消只改写更新者。Cron 计划的取消是软删除，计划是否已取消仍由 `state` 判定，读取不按 `deleted_at` 过滤。恢复后读回的 `CronAdmission.actor` 仍是最初的注册者。
+
+`StoredTask.admission.actor` 与 `StoredCronSchedule.admission.actor` 从 `created_by_*` 还原：`created_by_type` 为空串的迁移回填行还原为 `Actor::system()`，id 为零值的行还原为 `Actor::anonymous(type)`。操作者的 subject 不能无损转换为配置的 id 类型时（例如 BigInt 下的 `alice`），写入在发出任何语句前返回 `InvalidRecord`，不写零值。
+
+`migrate` 与 `connect` 先读目录，按审计列区分三种状态：
+
+- 表、索引与审计列都齐全：只读目录，不执行 DDL。
+- 已有表缺少审计列：逐列执行 `ALTER TABLE ... ADD COLUMN`。存量行的 `created_at` 与 `updated_at` 回填为迁移时刻，`*_by_id` 为零值，`*_by_type` 为空串，`deleted_*` 为 NULL。PostgreSQL 的时刻默认值是 `CURRENT_TIMESTAMP`，补列在 advisory lock 事务内执行，锁内的 ALTER 失败直接返回 `Unavailable`。MySQL 与 SQLite 的 ADD COLUMN 只接受常量默认值，时刻写成由数据库时钟换算的字面量；两者没有迁移锁，另一个进程先加上同一列会让本进程的 ALTER 失败，复查到该列已存在即视为成功并继续补其余列，复查到该列仍缺失时返回 `Unavailable`。
+- 已有审计列的类型与 `actor_id` 不符：写一条带表名、列名、实际类型和期望类型的 error 日志，返回 `SchemaMismatch`，不执行任何 DDL。
+
+类型比较忽略大小写。PostgreSQL 按 `format_type` 报告的规范名比较，MySQL 按 `DATA_TYPE` 加长度或精度比较，SQLite 按声明类型比较。
 
 ## 接纳与幂等
 
@@ -229,9 +262,11 @@ Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --featur
 
 持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `cargo test --locked -p kxed-task --all-features --lib --test storage_sql`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。共享数据源的 N=1/2/4/8/10 完成吞吐和资源验证由 `benchmark/` 中的 `kxed-task-orchestrator` 承担。
 
-远端执行测试覆盖终态租约重放、同一 owner 下的旧 attempt、缺少共享存储、取消不合作 handler、协调端退出后的恢复，以及远端执行进程 SIGSTOP 后的过期租约保护。满额 wire 测试同时填满声明 identity、上下文、幂等 key、亲和 key 与租约，验证完整请求仍符合 frame 上限。
+远端执行测试覆盖终态租约重放、同一 owner 下的旧 attempt、缺少共享存储、取消不合作 handler、协调端退出后的恢复，以及远端执行进程 SIGSTOP 后的过期租约保护。满额 wire 测试同时填满声明 identity、上下文、幂等 key、亲和 key、审计操作者与租约，验证完整请求仍符合 frame 上限；版本 `1` 帧解码为没有操作者的请求。
 
 Cron 测试覆盖独立连接并发注册与触发、事务中途失败回滚、取消重建后的旧代次拒绝、提交确认丢失、分页与有界清理、重启补跑和 Plugin 启动屏障。独立进程测试验证 Cron executor 的 SIGKILL 恢复、调度进程 SIGSTOP 期间由其他进程触发，以及多个进程竞争计划并分担生成的任务。
+
+审计列测试覆盖各写入路径写下的 `created_*`、`updated_*`、`deleted_*` 与读回的操作者，BigInt、UUID、VARCHAR 三种 id 类型，旧表补列后存量行读回 `Actor::system()`，类型不符时返回 `SchemaMismatch` 且不执行 DDL，以及无法转换的 subject 返回 `InvalidRecord`。补列时 ALTER 失败的三种处理（无迁移锁且列已存在、无迁移锁且列仍缺失、持有迁移锁）由 `--lib` 单元测试在临时 SQLite 文件上验证，迁移锁分支用只替换迁移锁的 SQLite 驱动构造。改动表结构的用例在独立的 SQLite 文件、PostgreSQL schema 或 MySQL database 中运行，测试账户需要 `CREATE SCHEMA` 或 `CREATE DATABASE` 权限。
 
 GraphStore 测试覆盖封口后重放、输入冲突、按字节比较 key、准入容量、跨连接共享并发配额、候选截断前的重排窗口筛选、阶段与 mapper 完成态恢复、旧租约拒绝、root 与子任务原子结束、分页完整性、TaskId 复用和有界回收。TaskService 测试覆盖单槽执行、单数据库连接下多个图的持续执行、延时与 Cron 图、检查点确认丢失、取消、deadline、内存预留，以及无法提交的记录只停止自身、租约到期后重试一次。独立进程验证 mapper 在 seal 前后被 SIGKILL、reducer 读取部分结果后被 SIGKILL、mapper/reducer 在 SIGSTOP 后接管与旧 owner 恢复，以及新增进程分担图内子任务。
 

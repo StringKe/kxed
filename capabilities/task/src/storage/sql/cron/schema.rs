@@ -1,14 +1,17 @@
 use super::TaskStoreError;
 use crate::storage::sql::driver::{Driver, Index};
+use kxed_core::audit::{audit_column_definitions, ActorIdKind};
 use sea_orm::ConnectionTrait;
 
 pub(in crate::storage::sql) async fn migrate(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
+    kind: ActorIdKind,
 ) -> Result<(), TaskStoreError> {
     let dialect = driver.dialect();
     let binary = dialect.binary;
     let options = dialect.table_options;
+    let audit = audit_column_definitions(dialect.audit, kind);
     let (indexes, statements) = driver.indexes(
         "kxed_cron_schedules",
         &[
@@ -32,6 +35,7 @@ pub(in crate::storage::sql) async fn migrate(
             next_due BIGINT,
             state BIGINT NOT NULL,
             expires BIGINT NOT NULL,
+            {audit},
             PRIMARY KEY (namespace, id){indexes}
         ){options}"
         ))
@@ -47,6 +51,7 @@ pub(in crate::storage::sql) async fn migrate(
             scheduled_at BIGINT NOT NULL,
             task_id VARCHAR(32) NOT NULL,
             task_incarnation VARCHAR(32) NOT NULL,
+            {audit},
             PRIMARY KEY (namespace, schedule_id, incarnation, scheduled_at),
             UNIQUE (namespace, task_id)
         ){options}"

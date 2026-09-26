@@ -3,7 +3,8 @@ local function cron_key(id)
 end
 
 local function cron_reply(record)
-    return {cjson.encode(record), redis.call('HGET', cron_key(record.id), 'i')}
+    local key = cron_key(record.id)
+    return {cjson.encode(record), redis.call('HGET', key, 'i'), redis.call('HGET', key, 'a')}
 end
 
 local function cron_queue(record)
@@ -18,12 +19,16 @@ end
 if op == 'register' then
     local record = request.record
     local old = load(cron_key(record.id))
+    local audit = created(request.by, request.by)
     if old then
         if old.type_hash ~= record.type_hash or old.fingerprint ~= record.fingerprint
             or redis.call('HGET', cron_key(old.id), 'i') ~= ARGV[3] then fail('CONFLICT') end
         if old.state ~= 1 then return cron_reply(old) end
+        local restored = updated(cron_key(old.id), request.by)
+        restored.da, restored.db = nil, nil
+        audit = cjson.encode(restored)
     end
-    redis.call('HSET', cron_key(record.id), 'm', cjson.encode(record), 'i', ARGV[3])
+    redis.call('HSET', cron_key(record.id), 'm', cjson.encode(record), 'i', ARGV[3], 'a', audit)
     redis.call('ZREM', base .. ':expires', 'cron:' .. record.id)
     cron_queue(record)
     return cron_reply(record)
@@ -74,8 +79,10 @@ if not record or record.incarnation ~= request.incarnation then return false end
 
 if op == 'cancel' then
     if record.state == 1 then return false end
+    local audit = updated(cron_key(record.id), request.by)
+    audit.da, audit.db = now_micros, request.by
     record.state, record.next_due, record.expires = 1, '', add(now_text, request.retention)
-    save(cron_key(record.id), record)
+    save_stamped(cron_key(record.id), record, cjson.encode(audit))
     cron_queue(record)
     redis.call('ZADD', base .. ':expires', tonumber(record.expires), 'cron:' .. record.id)
     return true
@@ -86,12 +93,13 @@ if op == 'advance' then
     if record.state ~= 0 or record.type_hash ~= task.type_hash or record.next_due ~= request.scheduled
         or less(now_text, request.scheduled) then return false end
     if redis.call('EXISTS', task_key(task.id)) ~= 0 then fail('CONFLICT') end
+    local audit = stamp(cron_key(record.id), request.by)
     record.next_due, record.expires = request.next_due, add(now_text, request.retention)
     if record.next_due == '' then record.state = 2 end
     task.cron, task.occurrence = record.id .. ':' .. record.incarnation, request.occurrence
     insert_task(task, ARGV[3])
     redis.call('ZADD', base .. ':occurrences:' .. task.cron, 0, request.occurrence .. ':' .. task.id)
-    save(cron_key(record.id), record)
+    save_stamped(cron_key(record.id), record, audit)
     cron_queue(record)
     if record.state == 2 then redis.call('ZADD', base .. ':expires', tonumber(record.expires), 'cron:' .. record.id) end
     return true

@@ -4,6 +4,7 @@ local request = cjson.decode(ARGV[2])
 local clock = redis.call('TIME')
 local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
 local now_text = string.format('%.0f', now)
+local now_micros = clock[1] .. string.format('%06d', tonumber(clock[2]))
 
 local function fail(reason)
     error('KXED_' .. reason)
@@ -40,6 +41,28 @@ end
 
 local function save(key, record)
     redis.call('HSET', key, 'm', cjson.encode(record))
+end
+
+-- 读取并更新 a；错误不回滚已执行的写命令，调用方必须在该操作的第一次写入前求值。
+local function updated(key, by)
+    local raw = redis.call('HGET', key, 'a')
+    local ok, audit = true, {}
+    if raw then ok, audit = pcall(cjson.decode, raw) end
+    if not ok or type(audit) ~= 'table' then fail('CORRUPT') end
+    audit.ua, audit.ub = now_micros, by
+    return audit
+end
+
+local function stamp(key, by)
+    return cjson.encode(updated(key, by))
+end
+
+local function created(by, creator)
+    return cjson.encode({ca = now_micros, cb = creator, ua = now_micros, ub = by})
+end
+
+local function save_stamped(key, record, audit)
+    redis.call('HSET', key, 'm', cjson.encode(record), 'a', audit)
 end
 
 local function task_key(id)
@@ -124,16 +147,16 @@ local function delete_task(record)
 end
 
 local function insert_task(record, input)
-    redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', input)
+    redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', input, 'a', created(record.cb))
     if record.idempotency ~= '' then
         redis.call('HSET', base .. ':idempotency', record.idempotency, record.id)
     end
     queued(record)
 end
 
-local function settle(record, status, result, expires)
+local function settle(record, status, result, expires, audit)
     record.state, record.owner, record.lease_until, record.expires = status, '', 0, expires
-    redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'r', result)
+    redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'r', result, 'a', audit)
     queued(record)
     redis.call('ZADD', base .. ':expires', tonumber(expires), 'task:' .. record.id)
     if record.parent then

@@ -1,8 +1,9 @@
-use super::{Dialect, Driver};
+use super::{quoted, Dialect, Driver};
 use crate::storage::sql::claim::{decode_all, window_keys, ClaimCandidate, WindowKey};
 use crate::storage::sql::{SqlTaskStore, TABLE};
 use crate::storage::TaskStoreError;
 use crate::TaskFuture;
+use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, LockBehavior, LockType, Order, SelectStatement};
 use sea_orm::{DatabaseTransaction, DbBackend, Statement};
 
@@ -13,6 +14,7 @@ const DIALECT: Dialect = Dialect {
     binary: "BYTEA",
     graph_key: "BYTEA",
     table_options: "",
+    audit: SqlDialect::Postgres,
 };
 
 pub(in crate::storage::sql) struct Postgres;
@@ -44,6 +46,13 @@ impl Driver for Postgres {
         )
     }
 
+    fn columns(&self, tables: &[&str], columns: &[&str]) -> String {
+        let (tables, columns) = (quoted(tables), quoted(columns));
+        format!(
+            "SELECT c.relname::text AS table_name, a.attname::text AS column_name, pg_catalog.format_type(a.atttypid, a.atttypmod) AS column_type FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid WHERE pg_catalog.pg_table_is_visible(c.oid) AND c.relkind IN ('r', 'p') AND a.attnum > 0 AND NOT a.attisdropped AND c.relname IN ({tables}) AND a.attname IN ({columns})"
+        )
+    }
+
     /// PostgreSQL 的 IF NOT EXISTS 不排除并发首次创建时的系统目录冲突。
     fn migration_lock(&self) -> Option<&'static str> {
         Some("SELECT pg_advisory_xact_lock(1803052388, 1952543595)")
@@ -68,7 +77,7 @@ impl Driver for Postgres {
                 .limit(limit as u64)
                 .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
                 .to_owned();
-            decode_all(transaction, &query).await
+            decode_all(transaction, &query, store.audit).await
         })
     }
 }

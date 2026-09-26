@@ -1,6 +1,8 @@
+use super::super::audit::UpdatedBy;
 use super::super::{record, SqlTaskStore, StoredTask, TaskLease, TaskStoreError, FORMAT, TABLE};
 use super::ClaimCandidate;
 use crate::{TaskId, TaskStatus};
+use kxed_core::audit::Actor;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
 use std::collections::HashMap;
@@ -36,6 +38,7 @@ impl SqlTaskStore {
                 candidate.generation,
             )
         });
+        let scheduler = self.audit.stamp(&Actor::scheduler())?;
         // 一条 UPDATE 领取整批；候选行从读取起就被写锁或行锁持有，逐行 fence 比较 incarnation 与 generation。
         // 不再重复可领取条件：状态与时间谓词会让 SQLite 规划器改走状态索引，扫描整个积压。
         let statement = Query::update()
@@ -47,6 +50,7 @@ impl SqlTaskStore {
                 "state",
                 Expr::case(Expr::col("state").lt(2_i64), 2_i64).finally(Expr::col("state")),
             )
+            .values(self.audit.updated(UpdatedBy::Actor(&scheduler)))
             .cond_where(self.scope())
             .and_where(Expr::col("id").is_in(leases.keys().map(ToString::to_string)))
             .and_where(
@@ -98,7 +102,7 @@ impl SqlTaskStore {
                 .await
                 .map_err(crate::storage::backend::unavailable)?
             {
-                let record = record::decode(row)?;
+                let record = record::decode(row, self.audit)?;
                 if record.lease.as_ref() == leases.get(&record.admission.id) {
                     claimed.push(record);
                 }

@@ -1,5 +1,6 @@
 use super::super::TaskStoreError;
 use fred::prelude::{Builder, Config, ReconnectPolicy};
+use kxed_core::audit::ActorIdKind;
 use kxed_core::{ExposeSecret, SecretString};
 use std::time::Duration;
 
@@ -12,6 +13,13 @@ pub struct RedisTaskStoreConfig {
     pub startup_timeout: Duration,
     #[serde(with = "humantime_serde")]
     pub connect_timeout: Duration,
+    /// 由 `[audit]` 注入，不属于 `tasks.storage` 配置。
+    #[serde(skip, default = "default_actor_id")]
+    pub actor_id: ActorIdKind,
+}
+
+fn default_actor_id() -> ActorIdKind {
+    ActorIdKind::BigInt
 }
 
 impl Default for RedisTaskStoreConfig {
@@ -22,6 +30,7 @@ impl Default for RedisTaskStoreConfig {
             max_connections: 4,
             startup_timeout: Duration::from_secs(10),
             connect_timeout: Duration::from_secs(5),
+            actor_id: default_actor_id(),
         }
     }
 }

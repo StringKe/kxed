@@ -1,7 +1,8 @@
-use super::{Dialect, Driver};
+use super::{quoted, Dialect, Driver};
 use crate::storage::sql::claim::{decode_rows, ClaimCandidate, WindowKey};
 use crate::storage::sql::{SqlTaskStore, TaskStoreError, TABLE};
 use crate::TaskFuture;
+use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, SelectStatement};
 use sea_orm::{
     ConnectOptions, ConnectionTrait, DatabaseTransaction, DbBackend, DbErr, RuntimeErr, Statement,
@@ -18,6 +19,7 @@ const DIALECT: Dialect = Dialect {
     binary: "BLOB",
     graph_key: "BLOB",
     table_options: "",
+    audit: SqlDialect::Sqlite,
 };
 
 #[derive(Default)]
@@ -50,6 +52,15 @@ impl Driver for Sqlite {
         format!("SELECT COUNT(*) FROM sqlite_schema WHERE (type = 'table' AND name IN ({tables})) OR (type = 'index' AND name IN ({indexes}))")
     }
 
+    fn columns(&self, tables: &[&str], columns: &[&str]) -> String {
+        let columns = quoted(columns);
+        tables
+            .iter()
+            .map(|table| format!("SELECT '{table}' AS table_name, name AS column_name, type AS column_type FROM pragma_table_info('{table}') WHERE name IN ({columns})"))
+            .collect::<Vec<_>>()
+            .join(" UNION ALL ")
+    }
+
     fn group(&self) -> Option<&Arc<GroupCommit>> {
         Some(&self.group)
     }
@@ -76,6 +87,7 @@ impl Driver for Sqlite {
                 transaction
                     .query_all_raw(store.limited(&query, limit as u64))
                     .await,
+                store.audit,
             )
         })
     }

@@ -174,8 +174,8 @@ fn reply_for(execution: Execution) -> RemoteExecuteReply {
     }
 }
 
-/// 远端不新建 identity：`TaskId`、attempt、origin、deadline 与幂等 key 全部
-/// 来自 coordinator，`ctx` 的这五项在 N=1 与 N>1 下因此完全一致。
+/// 远端不新建 identity：`TaskId`、attempt、origin、deadline、幂等 key 与审计操作者全部
+/// 来自 coordinator，`ctx` 的这六项在 N=1 与 N>1 下因此完全一致；不带操作者的旧帧按 `system`。
 fn remote_context(
     request: &RemoteExecuteRequest,
     token: CancellationToken,
@@ -192,6 +192,10 @@ fn remote_context(
         cancellation: Arc::new(Cancellation::new(Some(token))),
         idempotency_key: request.idempotency_key.clone(),
         app,
+        actor: request
+            .actor
+            .clone()
+            .unwrap_or_else(kxed_core::audit::Actor::system),
     }
 }
 

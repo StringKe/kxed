@@ -4,6 +4,7 @@ use crate::storage::{
     StoredCronOccurrence, StoredCronSchedule,
 };
 use crate::{CronScheduleId, TaskFuture};
+use kxed_core::audit::Actor;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
 use sea_orm::ConnectionTrait;
 use std::time::Duration;
@@ -27,6 +28,7 @@ impl SqlTaskStore {
         Query::select()
             .from(SCHEDULES)
             .columns(record::COLUMNS)
+            .columns(super::audit::CREATOR)
             .cond_where(self.scope())
             .to_owned()
     }
@@ -112,8 +114,9 @@ impl CronStore for SqlTaskStore {
         id: CronScheduleId,
         incarnation: [u8; 16],
         retention: Duration,
+        actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(self.cancel_cron_record(id, incarnation, retention))
+        Box::pin(self.cancel_cron_record(id, incarnation, retention, actor))
     }
 
     fn cron_occurrences(

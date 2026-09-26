@@ -32,6 +32,7 @@ async fn a_retained_occurrence_does_not_trap_a_recreated_schedule_at_the_same_in
         options: TaskOptions::new(64).unwrap(),
         durable: None,
         attempt: 0,
+        actor: kxed_core::audit::Actor::system(),
     };
     let entry = admit_encoded_root(
         &shared,

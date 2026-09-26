@@ -6,6 +6,7 @@ use crate::storage::{
 use crate::{CronOccurrenceId, CronScheduleId, TaskFuture};
 use bytes::Bytes;
 use fred::types::Value;
+use kxed_core::audit::Actor;
 use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -26,13 +27,9 @@ impl CronStore for RedisTaskStore {
     ) -> TaskFuture<'_, Result<StoredCronSchedule, TaskStoreError>> {
         Box::pin(async move {
             schedule.validate()?;
+            let request = json!({"record": cron_record::CronRecord::new(&schedule), "by": self.by(&schedule.actor)?});
             let value = self
-                .cron_call(
-                    "register",
-                    schedule.id,
-                    json!({"record": cron_record::CronRecord::new(&schedule)}),
-                    &[schedule.input],
-                )
+                .cron_call("register", schedule.id, request, &[schedule.input])
                 .await?;
             cron_record::decode(value)
         })
@@ -93,7 +90,8 @@ impl CronStore for RedisTaskStore {
             let request = json!({
                 "id": advance.id.to_string(), "incarnation": const_hex::encode(advance.incarnation),
                 "scheduled": advance.scheduled_unix_millis.to_string(), "next_due": advance.next_due_unix_millis.map(|due| due.to_string()).unwrap_or_default(),
-                "occurrence": format!("{:020}", advance.scheduled_unix_millis), "task": record::Record::new(&advance.task), "retention": retention(advance.retention)?,
+                "occurrence": format!("{:020}", advance.scheduled_unix_millis), "task": record::Record::new(&advance.task, self.inner.actor_id)?, "retention": retention(advance.retention)?,
+                "by": self.by(&Actor::cron())?,
             });
             self.cron_flag("advance", advance.id, request, &[advance.task.input])
                 .await
@@ -105,9 +103,10 @@ impl CronStore for RedisTaskStore {
         id: CronScheduleId,
         incarnation: [u8; 16],
         duration: Duration,
+        actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {
-            self.cron_flag("cancel", id, json!({"id": id.to_string(), "incarnation": const_hex::encode(incarnation), "retention": retention(duration)?}), &[]).await
+            self.cron_flag("cancel", id, json!({"id": id.to_string(), "incarnation": const_hex::encode(incarnation), "retention": retention(duration)?, "by": self.by(&actor)?}), &[]).await
         })
     }
 

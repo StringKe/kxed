@@ -4,12 +4,14 @@ use super::{
 };
 use crate::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
+use kxed_core::audit::{Actor, ActorIdKind};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
 use sea_orm::{ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, Statement};
 use std::sync::Arc;
 use std::time::Duration;
 
 mod admission;
+mod audit;
 mod checkpoint;
 mod claim;
 mod connection;
@@ -32,28 +34,40 @@ pub struct SqlTaskStore {
     database: DatabaseConnection,
     namespace: String,
     driver: Arc<dyn driver::Driver>,
+    audit: audit::Audit,
 }
 
 impl SqlTaskStore {
+    /// `actor_id` 必须与建表时的类型一致，审计列按它编码写入与读回。
     pub fn new(
         database: DatabaseConnection,
         namespace: impl Into<String>,
+        actor_id: ActorIdKind,
     ) -> Result<Self, TaskStoreError> {
         let namespace = namespace.into();
         if !connection::valid_namespace(&namespace) {
             return Err(TaskStoreError::InvalidRecord);
         }
         let driver = driver::of(backend(&database)?)?;
+        let audit = audit::Audit {
+            dialect: driver.dialect().audit,
+            kind: actor_id,
+        };
         Ok(Self {
             database,
             namespace,
             driver,
+            audit,
         })
     }
 
-    pub async fn migrate(database: &DatabaseConnection) -> Result<(), TaskStoreError> {
+    /// 已有表的审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行任何 DDL。
+    pub async fn migrate(
+        database: &DatabaseConnection,
+        actor_id: ActorIdKind,
+    ) -> Result<(), TaskStoreError> {
         let driver = driver::of(backend(database)?)?;
-        schema::initialize(database, driver.as_ref()).await
+        schema::initialize(database, driver.as_ref(), actor_id).await
     }
 
     fn scope(&self) -> Cond {
@@ -72,6 +86,7 @@ impl SqlTaskStore {
         Query::select()
             .from(TABLE)
             .columns(record::COLUMNS.map(|column| (TABLE, column)))
+            .columns(audit::CREATOR.map(|column| (TABLE, column)))
             .and_where(Expr::col((TABLE, "namespace")).eq(self.namespace.clone()))
             .to_owned()
     }
@@ -95,7 +110,7 @@ impl SqlTaskStore {
             .query_one(&query)
             .await
             .map_err(crate::storage::backend::unavailable)?
-            .map(record::decode)
+            .map(|row| record::decode(row, self.audit))
             .transpose()
     }
 
@@ -214,8 +229,9 @@ impl TaskStore for SqlTaskStore {
         id: TaskId,
         result: Bytes,
         retention: Duration,
+        actor: Actor,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
-        Box::pin(self.cancel_record(id, result, retention))
+        Box::pin(self.cancel_record(id, result, retention, actor))
     }
 
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {

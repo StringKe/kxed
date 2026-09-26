@@ -1,7 +1,10 @@
 #![allow(dead_code)]
 
+pub mod actor;
 pub mod adapters;
 pub mod cron;
+#[cfg(feature = "storage-sqlite")]
+pub mod durable;
 pub mod graph;
 pub mod metrics;
 

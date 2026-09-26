@@ -27,6 +27,7 @@ pub(in crate::runtime) fn run_child(
             cancellation: root.entry.cancellation.clone(),
             idempotency_key: root.idempotency_key.clone(),
             app: root.app.clone(),
+            actor: root.actor.clone(),
         };
         let kind = work.kind;
         let runner = work.runner.clone();

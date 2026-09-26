@@ -1,4 +1,5 @@
 use super::support::{admission, declaration, Fixture};
+use kxed_core::audit::Actor;
 use kxed_task::storage::{
     CronAdmission, CronAdvance, CronOccurrenceQuery, CronScan, CronStore, StoredCronSchedule,
     TaskStore, TaskStoreError,
@@ -12,6 +13,7 @@ fn schedule() -> CronAdmission {
         input: "schedule-input".into(),
         fingerprint: [3; 32],
         first_due_unix_millis: 0,
+        actor: Actor::system(),
     }
 }
 
@@ -101,7 +103,12 @@ async fn cron_cancel_reregister_fences_old_generation_and_retains_history() {
         .is_none());
     assert!(fixture
         .store
-        .cancel_cron(input.id, first.incarnation, Duration::from_secs(1))
+        .cancel_cron(
+            input.id,
+            first.incarnation,
+            Duration::from_secs(1),
+            Actor::system()
+        )
         .await
         .unwrap());
     let second = fixture.store.register_cron(input.clone()).await.unwrap();
@@ -113,7 +120,12 @@ async fn cron_cancel_reregister_fences_old_generation_and_retains_history() {
         .unwrap());
     assert!(!fixture
         .store
-        .cancel_cron(input.id, first.incarnation, Duration::from_secs(1))
+        .cancel_cron(
+            input.id,
+            first.incarnation,
+            Duration::from_secs(1),
+            Actor::system()
+        )
         .await
         .unwrap());
     let history = fixture
@@ -153,7 +165,12 @@ async fn cron_cursor_skips_expired_occurrences_without_scanning_unbounded_lua() 
         if ordinal < 140 {
             fixture
                 .store
-                .cancel(id, "cancelled".into(), Duration::from_millis(1))
+                .cancel(
+                    id,
+                    "cancelled".into(),
+                    Duration::from_millis(1),
+                    Actor::system(),
+                )
                 .await
                 .unwrap();
         }

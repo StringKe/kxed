@@ -32,7 +32,13 @@ pub const MAX_REMOTE_ENCODED_BYTES: usize = 64 * 1024 - 1024;
 /// 声明期从 `MAX_REMOTE_ENCODED_BYTES` 里扣掉它，满额结果才不会在远端编码时超帧。
 pub const REPLY_ENVELOPE_OVERHEAD: usize = 8;
 
-/// 输入必须给 identity、上下文、亲和 key 与持久租约留下完整帧空间。
+/// 最长审计操作者的编码：`Some` 标签、type 字符串、id 的 `Some` 标签与两字节长度前缀的 id 字符串。
+pub const ACTOR_ENVELOPE_OVERHEAD: usize = 1
+    + (1 + kxed_core::audit::MAX_ACTOR_TYPE_BYTES)
+    + 1
+    + (2 + kxed_core::audit::MAX_ACTOR_ID_BYTES);
+
+/// 输入必须给 identity、上下文、亲和 key、审计操作者与持久租约留下完整帧空间。
 pub const REQUEST_ENVELOPE_OVERHEAD: usize = 3
     + (2 + 256)
     + 5
@@ -44,6 +50,7 @@ pub const REQUEST_ENVELOPE_OVERHEAD: usize = 3
     + 5
     + 3
     + crate::AFFINITY_ENVELOPE_OVERHEAD
+    + ACTOR_ENVELOPE_OVERHEAD
     + 60;
 
 /// 远端执行请求携带完整 identity：TaskId、attempt、origin、context deadline 与
@@ -65,6 +72,10 @@ pub struct RemoteExecuteRequest {
     /// 接收侧按 `None` 补齐；新帧发给旧进程时多出的尾字节被旧解码忽略，
     /// 而落点本来就由 coordinator 选定，旧进程不读它也不改变执行结果。
     pub affinity: Option<TaskAffinity>,
+    /// 提交者随帧传输，远端 handler 以它为审计操作者；授权 identity 与 request scope 不传输。
+    /// 与 `affinity` 同为可补零尾字段，旧 coordinator 的帧解为 `None`，接收端按 `system` 执行。
+    #[serde(with = "super::actor_wire")]
+    pub actor: Option<kxed_core::audit::Actor>,
 }
 
 /// 远端在执行 handler 之前拒绝这次请求的原因。全部四种都表示 handler 一次也没有

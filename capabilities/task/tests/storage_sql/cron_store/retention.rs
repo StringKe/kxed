@@ -40,7 +40,12 @@ async fn retained_occurrences_are_paginated_and_all_storage_cleanup_shares_one_b
     }
     assert!(fixture
         .store
-        .cancel_cron(record.admission.id, record.incarnation, retention)
+        .cancel_cron(
+            record.admission.id,
+            record.incarnation,
+            retention,
+            kxed_core::audit::Actor::system()
+        )
         .await
         .unwrap());
     tokio::time::sleep(Duration::from_millis(80)).await;

@@ -1,5 +1,6 @@
 #![cfg(feature = "storage-redis")]
 
+mod audit;
 mod config;
 mod cron;
 mod graph;

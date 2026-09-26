@@ -9,6 +9,10 @@ use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::sync::Arc;
 use std::time::Duration;
 
+fn configuration() -> kxed_core::ConfigRepository {
+    kxed_core::ConfigLoader::testing().load().unwrap()
+}
+
 struct FailReadiness;
 
 impl Plugin for FailReadiness {
@@ -161,6 +165,7 @@ async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback()
             ..Default::default()
         };
         let mut manager = PluginManager::new();
+        manager.provide_framework_state(configuration()).unwrap();
         manager.provide(ProbeState::new(1)).unwrap();
         manager
             .register(TaskPlugin::new(settings()).with_sql_storage(config))
@@ -247,6 +252,7 @@ async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_contr
         TaskPlugin::new(settings.clone()).with_storage(injected.clone()),
     ] {
         let mut manager = PluginManager::new();
+        manager.provide_framework_state(configuration()).unwrap();
         manager.register(plugin).unwrap();
         manager.build().unwrap();
         manager.start().await.unwrap();

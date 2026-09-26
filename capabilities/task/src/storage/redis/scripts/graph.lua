@@ -11,15 +11,17 @@ end
 if op == 'open' then
     if graph then
         if graph.definition_hash ~= request.graph.definition_hash then fail('CONFLICT') end
+        local audit = stamp(task_key(root.id), root.cb)
         root.state = 3 + graph.phase
-        save(task_key(root.id), root)
+        save_stamped(task_key(root.id), root, audit)
         return reply()
     end
     if root.graph then fail('CORRUPT') end
+    local audit = stamp(task_key(root.id), root.cb)
     graph = request.graph
     root.graph, root.state = id, 3
-    redis.call('HSET', key, 'm', cjson.encode(graph), 'cancel', ARGV[3])
-    save(task_key(root.id), root)
+    redis.call('HSET', key, 'm', cjson.encode(graph), 'cancel', ARGV[3], 'a', created(root.cb, root.cb))
+    save_stamped(task_key(root.id), root, audit)
     return reply()
 end
 
@@ -49,6 +51,7 @@ if op == 'append' then
         end
     end
     if #fresh == 0 then return 'existing' end
+    local audit = stamp(key, root.cb)
     for _, index in ipairs(fresh) do
         local child = request.children[index].record
         child.parent = id
@@ -58,14 +61,15 @@ if op == 'append' then
         redis.call('HSET', key .. ':keys', child.child_key, child.id)
     end
     graph.emitted, graph.reserved_bytes = emitted, reserved
-    save(key, graph)
+    save_stamped(key, graph, audit)
     return 'inserted'
 end
 
 if op == 'seal' then
     if graph.emitted ~= request.emitted then fail('CONFLICT') end
+    local audit = stamp(key, root.cb)
     graph.sealed = true
-    save(key, graph)
+    save_stamped(key, graph, audit)
     return true
 end
 
@@ -76,18 +80,20 @@ if op == 'checkpoint_map' then
         if (request.mapper and previous ~= ARGV[3]) or (not request.mapper and previous) then fail('CONFLICT') end
         return true
     end
+    local graph_audit, root_audit = stamp(key, root.cb), stamp(task_key(root.id), root.cb)
     graph.phase, root.state = 1, 4
     if request.mapper then redis.call('HSET', key, 'mapper', ARGV[3]) end
-    save(key, graph)
-    save(task_key(root.id), root)
+    save_stamped(key, graph, graph_audit)
+    save_stamped(task_key(root.id), root, root_audit)
     return true
 end
 
 if op == 'reduce' then
     if graph.mode ~= 2 or graph.phase == 0 or redis.call('ZCARD', key .. ':pending') ~= 0 then fail('INVALID') end
+    local graph_audit, root_audit = stamp(key, root.cb), stamp(task_key(root.id), root.cb)
     graph.phase, root.state = 2, 5
-    save(key, graph)
-    save(task_key(root.id), root)
+    save_stamped(key, graph, graph_audit)
+    save_stamped(task_key(root.id), root, root_audit)
     return true
 end
 

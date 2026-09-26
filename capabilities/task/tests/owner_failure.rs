@@ -267,6 +267,7 @@ async fn a_dead_scheduler_closes_remote_execution_admission() {
         result_limit: 128,
         payload: postcard::to_allocvec(&EchoTask(vec![4])).unwrap().into(),
         affinity: None,
+        actor: None,
     };
     let wire = service
         .accept_remote_execution(postcard::to_allocvec(&request).unwrap().into())

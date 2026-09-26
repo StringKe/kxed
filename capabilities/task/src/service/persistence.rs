@@ -11,6 +11,7 @@ use crate::{
     TaskOrigin, TaskSettings, TaskSpec, TaskSubmitError,
 };
 use bytes::Bytes;
+use kxed_core::audit::Actor;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -50,6 +51,7 @@ impl TaskService {
         payload: Bytes,
         timing: Timing,
         options: TaskOptions,
+        actor: Actor,
     ) -> Result<TaskHandle<T>, TaskSubmitError> {
         let error = |error| self.fail(TaskSubmitError::Storage(error));
         let id = super::next_id();
@@ -85,6 +87,7 @@ impl TaskService {
             scheduled: timing.scheduled,
             idempotency,
             fingerprint: blake3::derive_key("kxed.task.storage.admission.v1", &fingerprint),
+            actor,
         };
         if let Some(token) = options.cancellation() {
             return self

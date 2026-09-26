@@ -152,7 +152,10 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
             #[cfg(feature = "storage-sql")]
-            if let Some(config) = &self.sql {
+            if let Some(config) = &mut self.sql {
+                config.actor_id = ctx
+                    .config::<kxed_core::audit::AuditConfig>()?
+                    .actor_id_kind();
                 let store = crate::storage::SqlTaskStore::connect(config)
                     .await
                     .map_err(|error| error.to_string())?;
@@ -160,7 +163,10 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 self.owned_store = Some(store);
             }
             #[cfg(feature = "storage-redis")]
-            if let Some(config) = &self.redis {
+            if let Some(config) = &mut self.redis {
+                config.actor_id = ctx
+                    .config::<kxed_core::audit::AuditConfig>()?
+                    .actor_id_kind();
                 let store = crate::storage::RedisTaskStore::connect(config.clone())
                     .await
                     .map_err(|error| error.to_string())?;

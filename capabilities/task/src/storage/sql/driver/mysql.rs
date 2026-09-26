@@ -1,8 +1,9 @@
-use super::{Dialect, Driver, Index};
+use super::{quoted, Dialect, Driver, Index};
 use crate::storage::sql::claim::{decode_all, window_keys, ClaimCandidate, WindowKey, WINDOW};
 use crate::storage::sql::SqlTaskStore;
 use crate::storage::TaskStoreError;
 use crate::TaskFuture;
+use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, LockBehavior, LockType, SelectStatement};
 use sea_orm::{DatabaseTransaction, DbBackend, IsolationLevel, Statement};
 
@@ -12,6 +13,7 @@ const DIALECT: Dialect = Dialect {
     binary: "LONGBLOB",
     graph_key: "VARBINARY(256)",
     table_options: " ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin",
+    audit: SqlDialect::MySql,
 };
 
 pub(in crate::storage::sql) struct MySql;
@@ -65,6 +67,14 @@ impl Driver for MySql {
         )
     }
 
+    /// `COLUMN_TYPE` 在 8.0.19 之前带整数显示宽度，类型由 DATA_TYPE 加长度或精度拼出。
+    fn columns(&self, tables: &[&str], columns: &[&str]) -> String {
+        let (tables, columns) = (quoted(tables), quoted(columns));
+        format!(
+            "SELECT CAST(TABLE_NAME AS CHAR) AS table_name, CAST(COLUMN_NAME AS CHAR) AS column_name, CAST(CASE WHEN DATETIME_PRECISION IS NOT NULL THEN CONCAT(DATA_TYPE, '(', DATETIME_PRECISION, ')') WHEN CHARACTER_MAXIMUM_LENGTH IS NOT NULL THEN CONCAT(DATA_TYPE, '(', CHARACTER_MAXIMUM_LENGTH, ')') ELSE DATA_TYPE END AS CHAR) AS column_type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ({tables}) AND COLUMN_NAME IN ({columns})"
+        )
+    }
+
     /// MySQL 的排序加锁会锁住 filesort 读到的全部行，只能按候选主键逐批加锁。
     fn candidates<'a>(
         &'a self,
@@ -90,7 +100,7 @@ impl Driver for MySql {
                     .cond_where(window_keys(chunk))
                     .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
                     .to_owned();
-                locked.extend(decode_all(transaction, &query).await?);
+                locked.extend(decode_all(transaction, &query, store.audit).await?);
             }
             Ok(locked)
         })

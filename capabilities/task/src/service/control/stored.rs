@@ -123,9 +123,12 @@ impl<T: TaskSpec> StoredControl<T> {
             .map_err(|_| TaskControlError::Storage(TaskStoreError::InvalidRecord))?;
         let status = tokio::time::timeout(
             self.owner.settings.control_deadline,
-            durable
-                .store
-                .cancel(self.id, wire, self.owner.settings.result_ttl),
+            durable.store.cancel(
+                self.id,
+                wire,
+                self.owner.settings.result_ttl,
+                kxed_core::audit::current_actor(),
+            ),
         )
         .await
         .map_err(|_| TaskControlError::Storage(TaskStoreError::CommitUnknown(self.id)))?

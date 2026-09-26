@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_task::storage::{SqlTaskStore, StoredTaskType, TaskAdmission, TaskClaim};
 use kxed_task::TaskId;
 use sea_orm::sqlx::sqlite::{SqliteJournalMode, SqliteSynchronous};
@@ -7,7 +8,7 @@ use std::time::Duration;
 
 static MIGRATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 // 每个用例会创建多个连接池与进程，限制用例间竞争以保留故障注入的时间预算。
-static DATABASE_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
+pub static DATABASE_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
 pub struct DatabaseFixture {
     pub database: DatabaseConnection,
@@ -31,10 +32,12 @@ impl DatabaseFixture {
         let database = connect(&url).await;
         {
             let _migration = MIGRATION.lock().await;
-            SqlTaskStore::migrate(&database).await.unwrap();
+            SqlTaskStore::migrate(&database, ActorIdKind::BigInt)
+                .await
+                .unwrap();
         }
         let namespace = uuid::Uuid::new_v4().to_string();
-        let store = SqlTaskStore::new(database.clone(), &namespace).unwrap();
+        let store = SqlTaskStore::new(database.clone(), &namespace, ActorIdKind::BigInt).unwrap();
         Self {
             database,
             store,
@@ -46,7 +49,12 @@ impl DatabaseFixture {
     }
 
     pub async fn reconnect(&self) -> SqlTaskStore {
-        SqlTaskStore::new(connect(&self.url).await, &self.namespace).unwrap()
+        SqlTaskStore::new(
+            connect(&self.url).await,
+            &self.namespace,
+            ActorIdKind::BigInt,
+        )
+        .unwrap()
     }
 }
 
@@ -82,6 +90,7 @@ pub fn admission() -> TaskAdmission {
         scheduled: false,
         idempotency: None,
         fingerprint: *blake3::hash(b"payload").as_bytes(),
+        actor: Actor::system(),
     }
 }
 

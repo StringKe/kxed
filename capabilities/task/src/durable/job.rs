@@ -41,6 +41,7 @@ pub(super) fn run(
         let token = record.lease.ok_or(TaskStoreError::CorruptRecord)?;
         let admission = record.admission;
         let declaration = admission.task_type;
+        let actor = admission.actor;
         let target = registry
             .cron_target(declaration.kind, &declaration.identity, declaration.version)
             .ok_or(TaskStoreError::CorruptRecord)?;
@@ -74,6 +75,7 @@ pub(super) fn run(
                 lease,
                 signals,
                 memory.ok_or(TaskStoreError::CorruptRecord)?,
+                actor,
             )
             .await;
         }
@@ -93,6 +95,7 @@ pub(super) fn run(
             options,
             durable: Some(lease.clone()),
             attempt: envelope.attempt,
+            actor,
         };
         let limit = deadline_after(shared.settings.admission_deadline).min(lease.valid_until());
         let Ok(admitted) = admit_encoded_root(&shared, root, limit).await else {

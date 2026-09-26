@@ -176,7 +176,12 @@ async fn cancelling_the_root_atomically_revokes_unfinished_children() {
     let ttl = Duration::from_secs(10);
     fixture
         .store
-        .cancel(root.id, "root-cancelled".into(), ttl)
+        .cancel(
+            root.id,
+            "root-cancelled".into(),
+            ttl,
+            kxed_core::audit::Actor::system(),
+        )
         .await
         .unwrap();
     let stored = fixture.store.get(request.task.id).await.unwrap().unwrap();

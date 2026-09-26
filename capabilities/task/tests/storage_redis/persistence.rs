@@ -73,6 +73,7 @@ async fn aof_restart_preserves_tasks_results_and_cron_cursor() {
             input: "cron".into(),
             fingerprint: [4; 32],
             first_due_unix_millis: 0,
+            actor: kxed_core::audit::Actor::system(),
         })
         .await
         .unwrap();

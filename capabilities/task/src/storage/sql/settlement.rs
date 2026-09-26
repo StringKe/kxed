@@ -1,7 +1,9 @@
+use super::audit::UpdatedBy;
 use super::schema::RETAINED;
 use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError, FORMAT, TABLE};
 use crate::storage::{MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
 use bytes::Bytes;
+use kxed_core::audit::Actor;
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, UpdateStatement};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
 use std::time::Duration;
@@ -19,6 +21,7 @@ impl SqlTaskStore {
         status: TaskStatus,
         result: Bytes,
         retention: Duration,
+        by: UpdatedBy<'_>,
     ) -> Result<UpdateStatement, TaskStoreError> {
         let retention =
             i64::try_from(retention.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
@@ -32,6 +35,7 @@ impl SqlTaskStore {
             .value("owner", Option::<String>::None)
             .value("lease_until", 0_i64)
             .value("expires", self.now().add(retention))
+            .values(self.audit.updated(by))
             .to_owned())
     }
 
@@ -43,7 +47,7 @@ impl SqlTaskStore {
         retention: Duration,
     ) -> Result<bool, TaskStoreError> {
         let statement = self
-            .terminal(status, result, retention)?
+            .terminal(status, result, retention, UpdatedBy::Creator)?
             .cond_where(self.live_lease(lease)?)
             .to_owned();
         if let Some(group) = self.driver.group() {
@@ -76,8 +80,15 @@ impl SqlTaskStore {
     ) -> Result<bool, TaskStoreError> {
         let updated = self.finish_update(transaction, statement).await?;
         if updated {
-            self.close_graph_children(transaction, lease.id, lease.incarnation, status, retention)
-                .await?;
+            self.close_graph_children(
+                transaction,
+                lease.id,
+                lease.incarnation,
+                status,
+                retention,
+                UpdatedBy::Creator,
+            )
+            .await?;
         }
         Ok(updated)
     }
@@ -95,14 +106,22 @@ impl SqlTaskStore {
             == 1)
     }
 
+    /// 取消由调用者写 updated_by_*，连带关闭的图子任务同样记为调用者。
     pub(super) async fn cancel_record(
         &self,
         id: TaskId,
         result: Bytes,
         retention: Duration,
+        actor: Actor,
     ) -> Result<Option<TaskStatus>, TaskStoreError> {
+        let by = self.audit.stamp(&actor)?;
         let statement = self
-            .terminal(TaskStatus::Cancelled, result, retention)?
+            .terminal(
+                TaskStatus::Cancelled,
+                result,
+                retention,
+                UpdatedBy::Actor(&by),
+            )?
             .cond_where(self.by_id(id))
             .and_where(Expr::col("format_version").eq(FORMAT))
             .and_where(Expr::col("state").is_in(0_i64..6))
@@ -131,6 +150,7 @@ impl SqlTaskStore {
                 record::incarnation(&row)?,
                 TaskStatus::Cancelled,
                 retention,
+                UpdatedBy::Actor(&by),
             )
             .await?;
         }

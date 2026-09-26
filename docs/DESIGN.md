@@ -411,6 +411,8 @@ scheduler 的外层 future 在 spawn 前持有 SchedulerExit，并在首次受�
 
 `TaskPlugin::start` 把 `PluginStart::activation()` 绑定到 TaskService，并把同一份 AppState 注入运行时。绑定后 root、`submit_at/after`、Cron schedule 与入站远端执行都要求全图 Active，rollback 阶段不会留下已接纳但无人收尾的业务。未绑定 activation 的 standalone TaskService 视为已激活，direct assembly 用 `TaskService::bind_activation` 自行接入。每个执行阶段构造不含 request scope 的 AppCtx；远端 handler 使用接收进程的 AppState，mapper 与 reducer 使用 coordinator 的 AppState。
 
+审计操作者在 admission 时冻结进 Task：`submit`、`submit_at`、`submit_after` 读取一次提交方的 `current_actor()`，内存模式随 `EncodedRoot` 进入 work item，持久模式写进 `TaskAdmission.actor`；Cron occurrence 固定为 `Actor::cron()`，graph child 与 reducer 继承 root。registry 的四个执行点（Normal handler、Map mapper、MapReduce mapper、reducer）是唯一的 `as_actor` 包装点，本机、远端、持久领取与 graph child 都经过这里，handler 的同步前缀也在作用域内。`tokio::spawn` 不继承 task-local，因此后台循环各自建立作用域：持久 dispatcher 与内存 scheduler 为 `scheduler`，result janitor 为 `janitor`。存储层不读 `current_actor()`，因为领取与批量提交运行在 spawn 出的 task 中；它只使用 `TaskAdmission.actor` 与 `cancel`、`cancel_cron` 的显式参数。linked token 触发的取消用接纳时冻结的操作者，而不是 token 被取消时的作用域。
+
 `TaskService::drain_for` 关闭 external gate，并等待已接纳工作。默认 assembly 的 `MailboxPlugin` 声明 `CleanupBarrier::Drain`，在关闭业务路由和进入 custom plugin drain 前，先等待 Task，再无条件执行 `shutdown_for`，完成 handler 取消与 join。drain 超时仍报告错误，但不跳过清理。独立 assembly 的 TaskPlugin 在自己的 Drain barrier 执行同一收尾流程，依赖服务必须保留到该流程结束。
 
 Cron handoff、scheduler join 与 janitor join 使用剩余退出预算；远端 tracker 的 join 使用退出窗口与 `tasks.control_timeout` 中较晚的一个。零预算也执行 abort 和 join，manager 不在 deadline 到达时丢弃清理 hook；远端 tracker 仍未清空时返回 `Timeout`。Mailbox 随后在剩余预算内等待入站 handler，不因使用 completion barrier 而无界等待。
@@ -423,7 +425,7 @@ Cron handoff、scheduler join 与 janitor join 使用剩余退出预算；远端
 
 TaskSettings 在 scheduler 创建前检查全部 duration 的非零与平台时钟范围，无法表示的 deadline 以字段级配置错误返回。准入和退出窗口通过私有 `deadline_after` 生成绝对时刻：通常路径只做 checked_add，溢出时复用 Tokio duration timer 的未来 deadline。这样显式超大退出窗口仍会关闭准入并等待 owned task，不会在开始清理前 panic；不增加自定义时间上限，也不改变 facade 已有的公开上限。
 
-一次性 root 的 `TaskId` 使用随机 UUID v4，保持 16 字节 opaque wire identity，业务不解析其中字段。Map child identity 从 root 与稳定 child key 派生；attempt 是独立的 execution generation。`KIND_TASK_EXECUTE` 携带 TaskId、attempt、声明 identity 与 `VERSION`，持久执行另携带租约。`KIND_TASK_SETTLE` 用作有界、best-effort 的存储变更提示，触发领取或结果重查，不传送结果或提交终态。内存 timer 交接未实现，`KIND_TASK_ROOT_ADMIT`、`KIND_TASK_CHILD_ADMIT`、`KIND_TASK_TIMER_HANDOFF` 是保留 kind。跨进程 status、result 与 cancel 已实现，见 10.2。进程内 ledger 只接受当前 generation/current attempt 的第一次 terminal settlement；stale attempt、duplicate settlement 和旧 coordinator result只增加 `kxed_task_settlement_ignored_total{reason}`，不递减 pending、不覆盖 result、不触发 reducer。
+一次性 root 的 `TaskId` 使用随机 UUID v4，保持 16 字节 opaque wire identity，业务不解析其中字段。Map child identity 从 root 与稳定 child key 派生；attempt 是独立的 execution generation。`KIND_TASK_EXECUTE` 携带 TaskId、attempt、声明 identity、`VERSION` 与审计操作者，持久执行另携带租约。`KIND_TASK_SETTLE` 用作有界、best-effort 的存储变更提示，触发领取或结果重查，不传送结果或提交终态。内存 timer 交接未实现，`KIND_TASK_ROOT_ADMIT`、`KIND_TASK_CHILD_ADMIT`、`KIND_TASK_TIMER_HANDOFF` 是保留 kind。跨进程 status、result 与 cancel 已实现，见 10.2。进程内 ledger 只接受当前 generation/current attempt 的第一次 terminal settlement；stale attempt、duplicate settlement 和旧 coordinator result只增加 `kxed_task_settlement_ignored_total{reason}`，不递减 pending、不覆盖 result、不触发 reducer。
 
 `TaskService::lookup::<R>(TaskId).await -> Result<TaskHandle<R>, TaskLookupError>` 是唯一公开 Task lookup。ledger 同时校验 declaration identity、result type identity 与 schema version；不匹配返回 `TypeMismatch`，不存在或 retention 已清理返回 `NotFound`，成员未给出结论返回 `OwnerUnavailable`，不能按调用方指定的任意类型 decode bytes。
 
@@ -450,7 +452,7 @@ terminal status 与 encoded outcome 由 result item、精确 byte budget 和 `ta
 
 root admission 冻结一个绝对 execution deadline。At、After 与 Cron 的等待只受 schedule horizon 约束；occurrence 到期进入 ready admission 后，deadline 覆盖排队、mapping、child、全部 attempt、settlement 和 reduce。到期关闭 graph admission、传播 cancellation并以 `DeadlineExceeded` 争夺 terminal CAS，不给每个阶段重置完整 timeout。
 
-`RetryPolicy` 只能来自 `TaskOptions::retry`，必须同时限制 `max_attempts`、backoff、单 attempt deadline 和可重试 typed failure set，且不能越过 root deadline。TaskId 与 child key 跨 retry 稳定，attempt 每次加一；unknown completion 不自动 retry。retry 表示 Normal handler 可能执行多次；mapper 和 reducer failure 本身不隐式重放，Normal child 复用同一 policy。`TaskContext` 提供 TaskId、mode、attempt、deadline、cancellation 和业务 idempotency key。非空 key 以 `(declaration identity, key)` 为 scope；retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，内容不同返回 `IdempotencyConflict`。fingerprint 对 cancellation 只记录 linked presence；fresh admission 的首个 token 是 canonical linkage。内存 ledger 的作用域是提交进程加 result TTL，不跨进程去重，因此 N>1 下同一个 key 在两个进程上分别提交会各自创建一个 Task。它也不为数据库、HTTP 或其他外部副作用提供 exactly-once。默认持久服务在共享存储中完成接纳和任务去重；业务外部副作用仍需要 durable outbox、ledger 或条件写。
+`RetryPolicy` 只能来自 `TaskOptions::retry`，必须同时限制 `max_attempts`、backoff、单 attempt deadline 和可重试 typed failure set，且不能越过 root deadline。TaskId 与 child key 跨 retry 稳定，attempt 每次加一；unknown completion 不自动 retry。retry 表示 Normal handler 可能执行多次；mapper 和 reducer failure 本身不隐式重放，Normal child 复用同一 policy。`TaskContext` 提供 TaskId、mode、attempt、deadline、cancellation、业务 idempotency key 和审计操作者。fingerprint 不包含操作者，同 key 的重复提交复用首个提交者的 Task。非空 key 以 `(declaration identity, key)` 为 scope；retention 内相同 key、相同 payload digest 和等价 frozen options 返回已有 typed handle，内容不同返回 `IdempotencyConflict`。fingerprint 对 cancellation 只记录 linked presence；fresh admission 的首个 token 是 canonical linkage。内存 ledger 的作用域是提交进程加 result TTL，不跨进程去重，因此 N>1 下同一个 key 在两个进程上分别提交会各自创建一个 Task。它也不为数据库、HTTP 或其他外部副作用提供 exactly-once。默认持久服务在共享存储中完成接纳和任务去重；业务外部副作用仍需要 durable outbox、ledger 或条件写。
 
 一次性 root 可以把 absolute deadline 或 relative execution timeout 冻结为 absolute deadline。Cron schedule 只接受 relative timeout，并拒绝 absolute deadline 与进程内 linked cancellation；每个 occurrence 在 ready admission 时生成自己的 deadline。`TaskContext::origin()` 返回 `TaskOrigin::Instance` 或 `TaskOrigin::Cron`，不暴露 coordinator、NodeId 或 Fabric route。
 
@@ -490,13 +492,13 @@ resume fence 由主循环 1 秒心跳驱动，检测排在本轮触发之前。�
 
 放置面 degraded 或候选集为空时无法判定亲和目标：本机有 execution 资格则返回 `Local`，否则返回 `Remote` 并按负载选择执行者。亲和是 best-effort 提示；Task SQL 租约保护任务执行记录，不替代 Resident 的实体串行化与外部写入 fence。
 
-`TaskAffinity::new` 与 `Deserialize` 使用相同边界：namespace 为非空 ASCII，key 为非空 UTF-8，两者分别不超过 256 字节。错误不包含 key 内容。显式内存请求仍接受缺少 affinity 的旧尾字段；持久请求采用禁止注册的 kind `0` 与协议版本 `1` 作为前缀，后接执行请求和完整租约，不允许缺失、截断或忽略租约。声明期扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖完整执行信封的最大长度。
+`TaskAffinity::new` 与 `Deserialize` 使用相同边界：namespace 为非空 ASCII，key 为非空 UTF-8，两者分别不超过 256 字节。错误不包含 key 内容。执行请求的最后两个字段是 affinity 与审计操作者 `Option<Actor>`，操作者按 `Option<(type, Option<id>)>` 编码，解码经 `Actor::new` 或 `Actor::anonymous` 重新校验，不合法时整帧失败。显式内存请求沿用 `decode_optional_tail`，缺少这两个尾字段的旧帧补零后解码为 `None`，操作者为 `None` 时接收端按 `Actor::system()` 执行。持久请求采用禁止注册的 kind `0` 与协议版本 `2` 作为前缀，后接执行请求和完整租约，不允许缺失、截断或忽略租约；接收端仍解码版本 `1`（执行请求没有操作者字段，按 `system` 执行），其他版本拒绝。只认识版本 `1` 的旧接收端对版本 `2` 帧返回解码错误，源端按结果未知处理并交给 `RetryPolicy`，因此滚动升级期间新 coordinator 投给旧进程的持久亲和执行不会成功，旧 coordinator 投给新进程的帧照常执行。声明期扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖完整执行信封的最大长度，其中 `ACTOR_ENVELOPE_OVERHEAD` 为最长操作者预留 293 字节（Option 标记 1、type 长度前缀 1 加 32 字节、id Option 标记 1、id 长度前缀 2 加 256 字节）。
 
 默认持久模式由具备执行资格的实例领取 SQL 记录，普通 Normal root 与 Map child 在领取实例运行，不再按负载转发。图根由具备调度资格的实例领取。显式内存模式与亲和请求使用 `FabricTaskAdapter`，从 accepting、connected、generation/capability 匹配的快照选路；负载由 `RuntimeViewPlugin` 每 100ms 采样并经 gossip 发布。
 
 默认持久模式的幂等、状态与结果由同一 namespace 的共享数据库协调。显式内存模式的 ledger 只属于接纳进程，同一个幂等 key 在两个进程提交会分别执行，进程退出会丢失该 ledger。远端 admission 在执行前完整预留 ready byte、result byte 与 running 槽，拒绝不保留容量。
 
-`KIND_TASK_EXECUTE` 携带完整声明与执行上下文。接收侧校验注册声明、输入和结果容量，失败时在执行前返回 `Rejected`。ready/result 共用本机预算，入站远端 running 槽独立，默认上限与 `tasks.concurrency` 相同；同时执行本机与入站远端工作的总并发上限是两者之和。handler 由 runtime 持有，ask 被丢弃会触发协作取消；配额保留到 handler 被清理。普通路由在确定未执行时可回落合格本机，亲和目标拒绝不回落；结果未知交给 `RetryPolicy`。
+`KIND_TASK_EXECUTE` 携带完整声明与执行上下文，包括审计操作者；远端 handler 在帧携带的操作者作用域内运行，不继承接收侧 ask handler 的作用域。接收侧校验注册声明、输入和结果容量，失败时在执行前返回 `Rejected`。ready/result 共用本机预算，入站远端 running 槽独立，默认上限与 `tasks.concurrency` 相同；同时执行本机与入站远端工作的总并发上限是两者之和。handler 由 runtime 持有，ask 被丢弃会触发协作取消；配额保留到 handler 被清理。普通路由在确定未执行时可回落合格本机，亲和目标拒绝不回落；结果未知交给 `RetryPolicy`。
 
 持久远端 handler 还受 SQL 租约观察器保护。首次 poll 前校验同一存储中的租约、声明、输入与 attempt，后续只读观察租约和检查点，不替协调端续租。截止时间使用数据库剩余租期并扣除完整查询耗时。观察失败、attempt 改变或租约失效时停止 future；SIGSTOP 恢复后先检查截止时间。取消与提前释放仍有轮询传播窗口，外部副作用须幂等。
 

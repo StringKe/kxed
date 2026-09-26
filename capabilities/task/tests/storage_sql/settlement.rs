@@ -1,5 +1,6 @@
 use super::support::{admission, claim, DatabaseFixture};
 use futures_util::future::join_all;
+use kxed_core::audit::Actor;
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{TaskId, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -23,7 +24,7 @@ async fn cancellation_revokes_the_lease_and_is_terminal() {
     assert_eq!(
         fixture
             .store
-            .cancel(task.id, "cancelled".into(), ttl)
+            .cancel(task.id, "cancelled".into(), ttl, Actor::system())
             .await
             .unwrap(),
         Some(TaskStatus::Cancelled)
@@ -37,7 +38,7 @@ async fn cancellation_revokes_the_lease_and_is_terminal() {
     assert_eq!(
         fixture
             .store
-            .cancel(task.id, "replaced".into(), ttl)
+            .cancel(task.id, "replaced".into(), ttl, Actor::system())
             .await
             .unwrap(),
         Some(TaskStatus::Cancelled)
@@ -72,7 +73,7 @@ async fn concurrent_completion_and_cancellation_commit_one_result() {
         fixture
             .store
             .finish(lease, TaskStatus::Succeeded, "done".into(), ttl),
-        other.cancel(task.id, "cancelled".into(), ttl)
+        other.cancel(task.id, "cancelled".into(), ttl, Actor::system())
     );
     let result = fixture.store.get(task.id).await.unwrap().unwrap();
     if finished.unwrap() {
@@ -149,7 +150,12 @@ async fn pruning_is_bounded_and_retains_nonterminal_jobs() {
         fixture.store.admit(task.clone()).await.unwrap();
         fixture
             .store
-            .cancel(task.id, "cancelled".into(), Duration::from_secs(60))
+            .cancel(
+                task.id,
+                "cancelled".into(),
+                Duration::from_secs(60),
+                Actor::system(),
+            )
             .await
             .unwrap();
     }
@@ -219,7 +225,12 @@ async fn terminal_retention_uses_database_time() {
     fixture.store.admit(task.clone()).await.unwrap();
     fixture
         .store
-        .cancel(task.id, "cancelled".into(), Duration::from_millis(80))
+        .cancel(
+            task.id,
+            "cancelled".into(),
+            Duration::from_millis(80),
+            Actor::system(),
+        )
         .await
         .unwrap();
     tokio::time::timeout(Duration::from_secs(2), async {

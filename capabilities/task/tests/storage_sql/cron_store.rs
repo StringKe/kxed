@@ -1,5 +1,6 @@
 use super::support::{admission, declaration, DatabaseFixture};
 use bytes::Bytes;
+use kxed_core::audit::Actor;
 use kxed_task::storage::{
     CronAdmission, CronAdvance, CronOccurrenceQuery, CronStore, StoredCronSchedule, TaskStore,
     TaskStoreError,
@@ -16,6 +17,7 @@ fn schedule(first: i64) -> CronAdmission {
         input: Bytes::from_static(b"cron template"),
         fingerprint: *blake3::hash(b"cron template").as_bytes(),
         first_due_unix_millis: first,
+        actor: Actor::system(),
     }
 }
 
@@ -155,7 +157,12 @@ async fn old_cancel_and_cursor_cannot_change_a_rebuilt_schedule() {
     let old = fixture.store.register_cron(input.clone()).await.unwrap();
     assert!(fixture
         .store
-        .cancel_cron(input.id, old.incarnation, Duration::from_secs(60))
+        .cancel_cron(
+            input.id,
+            old.incarnation,
+            Duration::from_secs(60),
+            Actor::system()
+        )
         .await
         .unwrap());
     let rebuilt = fixture
@@ -172,7 +179,12 @@ async fn old_cancel_and_cursor_cannot_change_a_rebuilt_schedule() {
         .unwrap());
     assert!(!fixture
         .store
-        .cancel_cron(old.admission.id, old.incarnation, Duration::from_secs(60))
+        .cancel_cron(
+            old.admission.id,
+            old.incarnation,
+            Duration::from_secs(60),
+            Actor::system()
+        )
         .await
         .unwrap());
     assert!(fixture

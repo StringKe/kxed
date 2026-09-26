@@ -1,3 +1,4 @@
+use super::audit::{self, ActorPair};
 use super::record::{corrupt, decimal, declaration, hex};
 use crate::storage::{
     CronAdmission, StoredCronSchedule, StoredTaskType, TaskStoreError, MAX_STORED_TASK_BYTES,
@@ -5,6 +6,12 @@ use crate::storage::{
 use bytes::Bytes;
 use fred::types::Value;
 use serde::{Deserialize, Serialize};
+
+/// 计划 hash 的 `a` 字段；这里只取注册者，其余审计值只写不读。
+#[derive(Deserialize)]
+struct CronAudit {
+    cb: Option<ActorPair>,
+}
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct CronRecord {
@@ -42,8 +49,17 @@ impl CronRecord {
 }
 
 pub(super) fn decode(value: Value) -> Result<StoredCronSchedule, TaskStoreError> {
-    let (json, input): (String, Bytes) = value.convert().map_err(corrupt)?;
+    let (json, input, audit_json): (String, Bytes, Option<String>) =
+        value.convert().map_err(corrupt)?;
     let record: CronRecord = serde_json::from_str(&json).map_err(corrupt)?;
+    let creator = match audit_json {
+        Some(text) => {
+            serde_json::from_str::<CronAudit>(&text)
+                .map_err(corrupt)?
+                .cb
+        }
+        None => None,
+    };
     let task_type = StoredTaskType {
         kind: record.kind,
         identity: record.identity,
@@ -55,6 +71,7 @@ pub(super) fn decode(value: Value) -> Result<StoredCronSchedule, TaskStoreError>
         input,
         fingerprint: hex(&record.fingerprint)?,
         first_due_unix_millis: i64::try_from(decimal(&record.first_due)?).map_err(corrupt)?,
+        actor: audit::stored(creator.as_ref())?,
     };
     admission.validate().map_err(corrupt)?;
     let next_due_unix_millis = if record.next_due.is_empty() {

@@ -140,6 +140,7 @@ impl GraphExecution {
             due_unix_millis: 0,
             scheduled: false,
             idempotency: None,
+            actor: self.actor.clone(),
         };
         GraphChildEntry { ordinal, key, task }
     }

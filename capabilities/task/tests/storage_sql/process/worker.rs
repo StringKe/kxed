@@ -65,6 +65,7 @@ async fn worker_entry() {
     let store = SqlTaskStore::new(
         database,
         std::env::var("KXED_TEST_TASK_WORKER_NAMESPACE").unwrap(),
+        kxed_core::audit::ActorIdKind::BigInt,
     )
     .unwrap();
     let mut manager = PluginManager::new();

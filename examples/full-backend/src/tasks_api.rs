@@ -216,7 +216,8 @@ pub(super) fn storage_error(error: kxed_task::storage::TaskStoreError) -> AppErr
         TaskStoreError::IdempotencyConflict => StatusCode::CONFLICT,
         TaskStoreError::UnsupportedBackend
         | TaskStoreError::InvalidRecord
-        | TaskStoreError::CorruptRecord => StatusCode::INTERNAL_SERVER_ERROR,
+        | TaskStoreError::CorruptRecord
+        | TaskStoreError::SchemaMismatch => StatusCode::INTERNAL_SERVER_ERROR,
     };
     AppErr::new(status, error.to_string())
 }

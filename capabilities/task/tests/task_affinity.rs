@@ -199,6 +199,7 @@ fn a_remote_request_round_trips_its_affinity() {
         result_limit: 128,
         payload: Bytes::from_static(b"payload"),
         affinity: Some(room_affinity()),
+        actor: None,
     };
 
     let wire = postcard::to_allocvec(&request).unwrap();

@@ -47,7 +47,7 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 
 `TaskMode` 有三种：`Normal` 单次执行，`Map` 扇出子任务，`MapReduce` 在子任务全部落定后再跑 reduce。Map 与 MapReduce 的子任务归属、准入与结果回收由 `graph` 模块处理，不由业务维护。
 
-`TaskContext::app()` 读取实际执行进程的 typed state 和 config。Map 与 Reduce 用 `context.task().app()` 访问同一个入口。`TaskPlugin` 注入所在 App 的状态，远端执行注入接收进程的状态，不传输 service 实例，也不继承 HTTP request 或 identity。独立 assembly 可用 `TaskService::with_app_state(settings, state)` 注入业务依赖。
+`TaskContext::app()` 读取实际执行进程的 typed state 和 config。Map 与 Reduce 用 `context.task().app()` 访问同一个入口。`TaskPlugin` 注入所在 App 的状态，远端执行注入接收进程的状态，不传输 service 实例，也不继承 HTTP request 或授权 identity。`TaskContext::actor()` 是随任务传递的审计操作者：提交方的 `current_actor()`，没有作用域时为 `system`，Cron occurrence 为 `cron`；handler、mapper 与 reducer 在该操作者的作用域内运行，本机、远端和持久领取后一致。独立 assembly 可用 `TaskService::with_app_state(settings, state)` 注入业务依赖。
 
 ## 生命周期与可观测状态
 

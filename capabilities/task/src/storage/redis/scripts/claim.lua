@@ -37,10 +37,11 @@ while index <= #request.declarations and scanned < 128 and #claimed < request.li
         if record.state >= 6 or (graph and graph.closed) then
             redis.call('ZREM', queue, id)
         elseif tonumber(record.due) <= now and record.lease_until <= now and available(record) then
+            local audit = stamp(task_key(id), request.by)
             record.generation = add(record.generation, '1')
             record.owner, record.lease_until = request.owner, now + request.duration
             if record.state < 2 then record.state = 2 end
-            save(task_key(id), record)
+            save_stamped(task_key(id), record, audit)
             queued(record)
             if record.parent then
                 stats[record.parent].active = stats[record.parent].active + 1

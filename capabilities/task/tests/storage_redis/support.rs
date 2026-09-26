@@ -1,6 +1,7 @@
 use bytes::Bytes;
 use fred::interfaces::{ClientLike, LuaInterface};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
+use kxed_core::audit::Actor;
 use kxed_task::storage::{
     RedisTaskStore, RedisTaskStoreConfig, StoredTaskType, TaskAdmission, TaskClaim,
 };
@@ -82,6 +83,7 @@ pub fn admission() -> TaskAdmission {
         scheduled: false,
         idempotency: None,
         fingerprint: *blake3::hash(b"payload\0\xff").as_bytes(),
+        actor: Actor::system(),
     }
 }
 

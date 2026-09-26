@@ -1,6 +1,7 @@
 use super::claim::{ClaimCandidate, WindowKey};
 use super::{SqlTaskStore, TaskStoreError};
 use crate::TaskFuture;
+use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, SelectStatement};
 use sea_orm::{DatabaseTransaction, DbBackend, IsolationLevel, Statement};
 use std::sync::Arc;
@@ -20,6 +21,8 @@ pub(in crate::storage::sql) struct Dialect {
     pub binary: &'static str,
     pub graph_key: &'static str,
     pub table_options: &'static str,
+    /// 审计列的类型与时刻表达式；审计时刻是 SQL 时间类型，与毫秒 `clock` 分开。
+    pub audit: SqlDialect,
 }
 
 pub(in crate::storage::sql) struct Index {
@@ -105,6 +108,9 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
     /// 统计已存在的表与有效索引个数的 SQL，列名为 `object_count`。
     fn catalog(&self, tables: &str, indexes: &str) -> String;
 
+    /// 列出已存在表中指定列的 SQL，结果列为 `table_name`、`column_name` 与数据库报告的 `column_type`。
+    fn columns(&self, tables: &[&str], columns: &[&str]) -> String;
+
     /// 并发首次建表前在同一事务中执行的互斥语句。
     fn migration_lock(&self) -> Option<&'static str> {
         None
@@ -123,6 +129,15 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
         keys: &'a [WindowKey],
         limit: usize,
     ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>>;
+}
+
+/// 只用于框架常量名，调用方不传入外部输入。
+fn quoted(names: &[&str]) -> String {
+    names
+        .iter()
+        .map(|name| format!("'{name}'"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 pub(in crate::storage::sql) fn of(backend: DbBackend) -> Result<Arc<dyn Driver>, TaskStoreError> {

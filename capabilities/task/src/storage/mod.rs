@@ -1,5 +1,6 @@
 use crate::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
+use kxed_core::audit::Actor;
 use std::time::Duration;
 
 mod cron;
@@ -61,6 +62,7 @@ pub struct TaskAdmission {
     pub scheduled: bool,
     pub idempotency: Option<[u8; 32]>,
     pub fingerprint: [u8; 32],
+    pub actor: Actor,
 }
 
 impl TaskAdmission {
@@ -158,9 +160,12 @@ pub enum TaskStoreError {
     CorruptRecord,
     #[error("task idempotency key conflicts with an existing admission")]
     IdempotencyConflict,
+    #[error("task storage schema does not match the configured audit columns")]
+    SchemaMismatch,
 }
 
 /// 实现方必须在存储端原子比较租约，失效 owner 不得延长租约或提交结果。
+/// 审计操作者只取 `TaskAdmission.actor` 与方法参数：领取与批量提交在 spawn 中执行，读不到提交方的 `current_actor()`。
 pub trait TaskStore: CronStore + GraphStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>>;
     fn get(&self, id: TaskId) -> TaskFuture<'_, Result<Option<StoredTask>, TaskStoreError>>;
@@ -193,6 +198,7 @@ pub trait TaskStore: CronStore + GraphStore {
         id: TaskId,
         result: Bytes,
         retention: Duration,
+        actor: Actor,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>>;
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
     fn prune(&self, limit: usize) -> TaskFuture<'_, Result<u64, TaskStoreError>>;

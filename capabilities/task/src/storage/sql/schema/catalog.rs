@@ -1,15 +1,48 @@
 use crate::storage::sql::driver::Driver;
 use crate::storage::TaskStoreError;
+use kxed_core::audit::{actor_id_type, timestamp_type, ActorIdKind, SqlDialect, AUDIT_COLUMNS};
 use sea_orm::sea_query::{Expr, Query};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, Statement};
+use std::collections::HashMap;
 
 const TABLES: &str = "'kxed_task_records', 'kxed_cron_schedules', 'kxed_cron_occurrences', 'kxed_task_graphs', 'kxed_task_graph_children'";
 const INDEXES: &str = "'kxed_task_idempotency', 'kxed_task_due', 'kxed_task_retention', 'kxed_cron_due', 'kxed_cron_expiry'";
 /// 表级幂等约束加完整 lease、expiry 索引的表同样可用；在已有大表上增删索引会长时间阻塞写入。
 const WIDE_INDEXES: &str =
     "'kxed_task_due', 'kxed_task_lease', 'kxed_task_expiry', 'kxed_cron_due', 'kxed_cron_expiry'";
+const AUDITED: [&str; 5] = [
+    "kxed_task_records",
+    "kxed_cron_schedules",
+    "kxed_cron_occurrences",
+    "kxed_task_graphs",
+    "kxed_task_graph_children",
+];
 
-pub(super) async fn complete(
+pub(super) struct Catalog {
+    pub(super) objects: bool,
+    /// 已存在的表上缺少的审计列；尚未建立的表随建表带上全部审计列。
+    pub(super) missing: Vec<(&'static str, &'static str)>,
+}
+
+impl Catalog {
+    pub(super) fn complete(&self) -> bool {
+        self.objects && self.missing.is_empty()
+    }
+}
+
+/// 已有审计列的类型与配置不符时返回 `SchemaMismatch`，调用方不得再执行任何 DDL。
+pub(super) async fn inspect(
+    database: &impl ConnectionTrait,
+    driver: &dyn Driver,
+    kind: ActorIdKind,
+) -> Result<Catalog, TaskStoreError> {
+    Ok(Catalog {
+        objects: objects(database, driver).await?,
+        missing: missing_columns(database, driver, kind).await?,
+    })
+}
+
+async fn objects(
     database: &impl ConnectionTrait,
     driver: &dyn Driver,
 ) -> Result<bool, TaskStoreError> {
@@ -34,4 +67,82 @@ pub(super) async fn complete(
             .map_err(crate::storage::backend::unavailable)
     };
     Ok(count("narrow_count")? == 10 || count("wide_count")? == 10)
+}
+
+async fn missing_columns(
+    database: &impl ConnectionTrait,
+    driver: &dyn Driver,
+    kind: ActorIdKind,
+) -> Result<Vec<(&'static str, &'static str)>, TaskStoreError> {
+    let probed: Vec<&str> = AUDIT_COLUMNS.into_iter().chain(["namespace"]).collect();
+    let statement = Statement::from_string(
+        database.get_database_backend(),
+        driver.columns(&AUDITED, &probed),
+    );
+    let mut found = HashMap::new();
+    for row in database
+        .query_all_raw(statement)
+        .await
+        .map_err(crate::storage::backend::unavailable)?
+    {
+        let text = |column| {
+            row.try_get::<String>("", column)
+                .map_err(crate::storage::backend::unavailable)
+        };
+        found.insert(
+            (text("table_name")?, text("column_name")?),
+            text("column_type")?,
+        );
+    }
+    let dialect = driver.dialect().audit;
+    let mut missing = Vec::new();
+    for table in AUDITED {
+        let key = |column: &str| (table.to_owned(), column.to_owned());
+        if !found.contains_key(&key("namespace")) {
+            continue;
+        }
+        for column in AUDIT_COLUMNS {
+            let expected = reported_type(dialect, &declared_type(dialect, kind, column));
+            match found.get(&key(column)) {
+                None => missing.push((table, column)),
+                Some(actual) if actual.eq_ignore_ascii_case(&expected) => {}
+                Some(actual) => {
+                    tracing::error!(
+                        table,
+                        column,
+                        actual = %actual,
+                        expected = %expected,
+                        "task storage audit column type does not match the configured actor id kind"
+                    );
+                    return Err(TaskStoreError::SchemaMismatch);
+                }
+            }
+        }
+    }
+    Ok(missing)
+}
+
+pub(super) fn declared_type(dialect: SqlDialect, kind: ActorIdKind, column: &str) -> String {
+    if column.ends_with("_at") {
+        timestamp_type(dialect).to_owned()
+    } else if column.ends_with("_by_id") {
+        actor_id_type(dialect, kind)
+    } else {
+        "VARCHAR(32)".to_owned()
+    }
+}
+
+/// PostgreSQL 的 `format_type` 报告规范名，其余数据库报告声明时的写法。
+fn reported_type(dialect: SqlDialect, declared: &str) -> String {
+    let declared = declared.to_ascii_lowercase();
+    if dialect != SqlDialect::Postgres {
+        return declared;
+    }
+    if let Some(precision) = declared.strip_prefix("timestamptz") {
+        return format!("timestamp{precision} with time zone");
+    }
+    match declared.strip_prefix("varchar") {
+        Some(length) => format!("character varying{length}"),
+        None => declared,
+    }
 }

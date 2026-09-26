@@ -1,3 +1,4 @@
+use super::audit::CREATED;
 use super::{
     record, SqlTaskStore, TaskAdmission, TaskId, TaskStatus, TaskStoreError, FORMAT, TABLE,
 };
@@ -7,6 +8,8 @@ use sea_orm::{ConnectionTrait, DbErr};
 impl SqlTaskStore {
     pub(super) async fn admit_record(&self, task: TaskAdmission) -> Result<TaskId, TaskStoreError> {
         task.validate()?;
+        // MySQL 路径插入前会先清理过期记录，操作者必须在任何写入前校验。
+        self.audit.stamp(&task.actor)?;
         match self.driver.group() {
             Some(group) => self.grouped_admit(group, task).await,
             None => self.admit_on(&self.database, &task).await,
@@ -59,6 +62,7 @@ impl SqlTaskStore {
             rows.into_iter()
                 .next()
                 .ok_or(TaskStoreError::CommitUnknown(task.id))?,
+            self.audit,
         )?;
         if stored.admission.task_type != task.task_type
             || stored.admission.fingerprint != task.fingerprint
@@ -75,7 +79,7 @@ impl SqlTaskStore {
         task: &TaskAdmission,
     ) -> Result<bool, TaskStoreError> {
         let statement = self
-            .insert_task(task, *uuid::Uuid::new_v4().as_bytes())
+            .insert_task(task, *uuid::Uuid::new_v4().as_bytes())?
             .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
             .to_owned();
         let outcome = connection.execute(&statement).await.map_err(|error| {
@@ -92,22 +96,28 @@ impl SqlTaskStore {
         &self,
         task: &TaskAdmission,
         incarnation: [u8; 16],
-    ) -> InsertStatement {
+    ) -> Result<InsertStatement, TaskStoreError> {
         self.insert_tasks([(task, incarnation)])
     }
 
+    /// created_* 与 updated_* 都取 `TaskAdmission.actor`，存储层不读取当前作用域。
     pub(super) fn insert_tasks<'a>(
         &self,
         tasks: impl IntoIterator<Item = (&'a TaskAdmission, [u8; 16])>,
-    ) -> InsertStatement {
+    ) -> Result<InsertStatement, TaskStoreError> {
         let mut statement = Query::insert()
             .into_table(TABLE)
-            .columns(record::COLUMNS)
+            .columns(record::COLUMNS.into_iter().chain(CREATED))
             .to_owned();
         for (task, incarnation) in tasks {
-            statement.values_panic(self.task_values(task, incarnation));
+            let created = self.audit.created(&self.audit.stamp(&task.actor)?);
+            statement.values_panic(
+                self.task_values(task, incarnation)
+                    .into_iter()
+                    .chain(created),
+            );
         }
-        statement
+        Ok(statement)
     }
 
     fn task_values(

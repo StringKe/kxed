@@ -1,6 +1,7 @@
 use super::service_support::{options, until, Host, Probe};
 use super::support::DatabaseFixture;
 use bytes::Bytes;
+use kxed_core::audit::Actor;
 use kxed_task::storage::{
     CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore, SqlTaskStore,
     StoredCronOccurrence, StoredCronSchedule, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim,
@@ -195,13 +196,14 @@ impl TaskStore for FaultStore {
         id: TaskId,
         result: Bytes,
         retention: Duration,
+        actor: Actor,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
         Box::pin(async move {
             self.cancel_calls.fetch_add(1, Ordering::AcqRel);
             if self.block_cancel.load(Ordering::Acquire) {
                 return Err(TaskStoreError::Unavailable);
             }
-            let status = self.inner.cancel(id, result, retention).await?;
+            let status = self.inner.cancel(id, result, retention, actor).await?;
             if self.lose_cancel_reply.swap(false, Ordering::AcqRel) {
                 return Err(TaskStoreError::CommitUnknown(id));
             }
@@ -266,8 +268,9 @@ impl CronStore for FaultStore {
         id: CronScheduleId,
         incarnation: [u8; 16],
         retention: Duration,
+        actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        self.inner.cancel_cron(id, incarnation, retention)
+        self.inner.cancel_cron(id, incarnation, retention, actor)
     }
     fn cron_occurrences(
         &self,

@@ -1,6 +1,7 @@
 #![cfg(feature = "storage-sqlite")]
 
 use bytes::Bytes;
+use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_task::storage::{SqlTaskStore, StoredTaskType, TaskAdmission, TaskStore, TaskStoreError};
 use kxed_task::TaskId;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -75,6 +76,7 @@ fn admission() -> TaskAdmission {
         scheduled: false,
         idempotency: None,
         fingerprint: *blake3::hash(b"payload").as_bytes(),
+        actor: Actor::system(),
     }
 }
 
@@ -89,8 +91,10 @@ async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
         directory.path().join("tasks.sqlite").display()
     );
     let database = Database::connect(url.as_str()).await.unwrap();
-    SqlTaskStore::migrate(&database).await.unwrap();
-    let store = SqlTaskStore::new(database.clone(), "logs").unwrap();
+    SqlTaskStore::migrate(&database, ActorIdKind::BigInt)
+        .await
+        .unwrap();
+    let store = SqlTaskStore::new(database.clone(), "logs", ActorIdKind::BigInt).unwrap();
     let id = store.admit(admission()).await.unwrap();
     let corrupt = Query::update()
         .table("kxed_task_records")
@@ -138,4 +142,20 @@ async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
         logs.take().is_empty(),
         "a second failure inside the interval is not logged at warn"
     );
+
+    assert!(matches!(
+        SqlTaskStore::migrate(&database, ActorIdKind::Uuid).await,
+        Err(TaskStoreError::SchemaMismatch)
+    ));
+    let expected = BTreeMap::from([
+        (
+            "message".to_owned(),
+            "task storage audit column type does not match the configured actor id kind".to_owned(),
+        ),
+        ("table".to_owned(), "kxed_cron_schedules".to_owned()),
+        ("column".to_owned(), "created_by_id".to_owned()),
+        ("actual".to_owned(), "INTEGER".to_owned()),
+        ("expected".to_owned(), "blob".to_owned()),
+    ]);
+    assert_eq!(logs.take(), [(Level::ERROR, expected)]);
 }

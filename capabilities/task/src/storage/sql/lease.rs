@@ -1,5 +1,7 @@
+use super::audit::UpdatedBy;
 use super::{record, SqlTaskStore, TaskLease, TaskStoreError, FORMAT, TABLE};
 use crate::storage::{lease_millis, TaskCheckpoint, TaskLeaseSnapshot, MAX_STORED_TASK_BYTES};
+use kxed_core::audit::Actor;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query};
 use sea_orm::ConnectionTrait;
 use std::time::Duration;
@@ -113,6 +115,7 @@ impl SqlTaskStore {
     }
 
     pub(super) async fn release_lease(&self, lease: TaskLease) -> Result<bool, TaskStoreError> {
+        let scheduler = self.audit.stamp(&Actor::scheduler())?;
         let statement = Query::update()
             .table(TABLE)
             .value("owner", Option::<String>::None)
@@ -121,6 +124,7 @@ impl SqlTaskStore {
                 "state",
                 Expr::case(Expr::col("state").eq(0_i64), 0_i64).finally(1_i64),
             )
+            .values(self.audit.updated(UpdatedBy::Actor(&scheduler)))
             .cond_where(self.live_lease(lease)?)
             .to_owned();
         let _writer = self.writer().await;

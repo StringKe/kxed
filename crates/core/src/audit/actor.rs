@@ -3,7 +3,7 @@ use crate::Identity;
 use std::sync::Arc;
 
 pub const MAX_ACTOR_TYPE_BYTES: usize = 32;
-const MAX_ACTOR_ID_BYTES: usize = 256;
+pub const MAX_ACTOR_ID_BYTES: usize = 256;
 
 /// 写入审计 `*_by_id` 与 `*_by_type` 的操作者。id 保存认证 subject 原文，写库时才按全应用统一的
 /// `ActorIdKind` 转换，避免同一操作者在不同表里出现两种编码。
@@ -19,6 +19,20 @@ pub enum ActorIdValue {
     Int(i64),
     Uuid(uuid::Uuid),
     Text(Arc<str>),
+}
+
+impl ActorIdValue {
+    /// 还原成认证 subject 原文；零值（无登录用户）为 `None`。Uuid 用 hyphenated 格式。
+    pub fn subject(&self) -> Option<String> {
+        match self {
+            Self::Int(0) => None,
+            Self::Int(id) => Some(id.to_string()),
+            Self::Uuid(id) if id.is_nil() => None,
+            Self::Uuid(id) => Some(id.hyphenated().to_string()),
+            Self::Text(text) if text.is_empty() => None,
+            Self::Text(text) => Some(text.to_string()),
+        }
+    }
 }
 
 impl Actor {
@@ -48,6 +62,18 @@ impl Actor {
         Self {
             actor_type: Arc::from(identity.guard().as_str()),
             id: Some(Arc::from(identity.subject())),
+        }
+    }
+
+    /// 从审计列的 `*_by_type`/`*_by_id` 还原操作者。空 type 是迁移回填或未知来源，还原为 `system`；
+    /// id 为零值还原为该 type 下的匿名操作者，不假造一个不存在的 subject。
+    pub fn from_stored(actor_type: &str, id: &ActorIdValue) -> Result<Self, AuditError> {
+        if actor_type.is_empty() {
+            return Ok(Self::system());
+        }
+        match id.subject() {
+            None => Self::anonymous(actor_type),
+            Some(subject) => Self::new(actor_type, subject),
         }
     }
 

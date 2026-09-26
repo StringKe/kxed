@@ -94,6 +94,7 @@ impl TaskService {
             input,
             fingerprint,
             first_due_unix_millis: first,
+            actor: kxed_core::audit::current_actor(),
         };
         let record = tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
             .await

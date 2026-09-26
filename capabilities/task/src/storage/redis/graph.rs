@@ -50,7 +50,7 @@ impl GraphStore for RedisTaskStore {
             let mut children = Vec::with_capacity(batch.children.len());
             let mut inputs = Vec::with_capacity(batch.children.len());
             for child in batch.children {
-                let mut metadata = record::Record::new(&child.task);
+                let mut metadata = record::Record::new(&child.task, self.inner.actor_id)?;
                 metadata.ordinal = Some(child.ordinal);
                 metadata.child_key = Some(const_hex::encode(child.key.as_str()));
                 metadata.initial_digest = Some(const_hex::encode(blake3::derive_key(

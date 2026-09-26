@@ -6,6 +6,7 @@ use crate::registry::{ChildSpec, CronTarget};
 use crate::runtime::RuntimeShared;
 use crate::storage::{GraphDefinition, TaskStoreError};
 use crate::{ChildKey, TaskContext, TaskFuture};
+use kxed_core::audit::Actor;
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, OnceLock};
 use tokio::time::Instant;
@@ -36,6 +37,7 @@ pub(crate) struct GraphExecution {
     cancellation: Arc<Cancellation>,
     failure: Mutex<Option<TaskStoreError>>,
     memory: Mutex<Option<crate::capacity::ByteLease>>,
+    actor: Actor,
 }
 
 pub(super) async fn run(
@@ -45,6 +47,7 @@ pub(super) async fn run(
     lease: Arc<ExecutionLease>,
     signals: Arc<super::signals::Signals>,
     memory: crate::capacity::ByteLease,
+    actor: Actor,
 ) -> Result<(), TaskStoreError> {
     let child = target
         .runner
@@ -62,6 +65,7 @@ pub(super) async fn run(
         cancellation: Arc::new(Cancellation::default()),
         failure: Mutex::new(None),
         memory: Mutex::new(Some(memory)),
+        actor,
     });
     driver::run(root).await
 }
@@ -77,6 +81,7 @@ impl GraphExecution {
             cancellation: self.cancellation.clone(),
             idempotency_key: self.envelope.idempotency_key.clone(),
             app: self.shared.app.clone(),
+            actor: self.actor.clone(),
         }
     }
 

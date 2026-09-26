@@ -3,6 +3,7 @@ use super::{
 };
 use crate::{CronOccurrenceId, CronScheduleId, TaskFuture, TaskId, MAX_CRON_OCCURRENCE_PAGE};
 use bytes::Bytes;
+use kxed_core::audit::Actor;
 use std::time::Duration;
 
 #[derive(Clone)]
@@ -12,6 +13,7 @@ pub struct CronAdmission {
     pub input: Bytes,
     pub fingerprint: [u8; 32],
     pub first_due_unix_millis: i64,
+    pub actor: Actor,
 }
 
 impl CronAdmission {
@@ -139,6 +141,7 @@ pub trait CronStore: Send + Sync + 'static {
         id: CronScheduleId,
         incarnation: [u8; 16],
         retention: Duration,
+        actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
     fn cron_occurrences(
         &self,

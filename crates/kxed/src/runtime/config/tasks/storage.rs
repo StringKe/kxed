@@ -34,6 +34,7 @@ impl StorageSection {
                         max_connections: self.max_connections,
                         startup_timeout: self.startup_timeout,
                         connect_timeout: self.connect_timeout,
+                        ..Default::default()
                     },
                 ));
             }
@@ -49,6 +50,7 @@ impl StorageSection {
             max_connections: self.max_connections,
             startup_timeout: self.startup_timeout,
             connect_timeout: self.connect_timeout,
+            ..Default::default()
         }))
     }
 

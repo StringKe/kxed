@@ -101,6 +101,7 @@ fn request(pending: bool) -> Bytes {
             result_limit: 128,
             payload: Bytes::from(postcard::to_allocvec(&PendingTask(pending)).unwrap()),
             affinity: None,
+            actor: None,
         })
         .unwrap(),
     )

@@ -125,6 +125,7 @@ impl Template {
             due_unix_millis: due,
             scheduled: true,
             idempotency: None,
+            actor: kxed_core::audit::Actor::cron(),
         })
     }
 

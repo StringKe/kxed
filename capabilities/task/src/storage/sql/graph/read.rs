@@ -103,7 +103,7 @@ impl SqlTaskStore {
                 let task = tasks
                     .remove(&task_key)
                     .ok_or(TaskStoreError::CorruptRecord)?;
-                let task = super::super::record::decode(task)?;
+                let task = super::super::record::decode(task, self.audit)?;
                 if task.admission.task_type != graph.definition.child_type
                     || task
                         .result

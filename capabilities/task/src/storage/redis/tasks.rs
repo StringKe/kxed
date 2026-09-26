@@ -7,6 +7,7 @@ use crate::storage::{
 use crate::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
 use fred::types::Value;
+use kxed_core::audit::Actor;
 use serde_json::json;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -15,11 +16,12 @@ impl TaskStore for RedisTaskStore {
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
         Box::pin(async move {
             task.validate()?;
+            let metadata = record::Record::new(&task, self.inner.actor_id)?;
             let value = self
                 .eval(
                     &scripts::TASKS,
                     "admit",
-                    json!({"record": record::Record::new(&task)}),
+                    json!({"record": metadata}),
                     &[task.input],
                 )
                 .await
@@ -105,6 +107,7 @@ impl TaskStore for RedisTaskStore {
             declarations.dedup();
             let turn = self.inner.turn.fetch_add(1, Ordering::Relaxed) % declarations.len();
             declarations.rotate_left(turn);
+            let by = self.by(&Actor::scheduler())?;
             let mut index = 1usize;
             let mut offset = 0usize;
             let mut tasks = Vec::with_capacity(request.limit);
@@ -112,7 +115,7 @@ impl TaskStore for RedisTaskStore {
                 let claimed = self.eval(&scripts::CLAIM, "claim", json!({
                     "declarations": declarations, "index": index, "offset": offset,
                     "limit": request.limit - tasks.len(), "owner": const_hex::encode(request.owner),
-                    "duration": lease_millis(request.lease_for)?,
+                    "duration": lease_millis(request.lease_for)?, "by": by,
                 }), &[]).await;
                 let value = match claimed {
                     Ok(value) => value,
@@ -181,18 +184,15 @@ impl TaskStore for RedisTaskStore {
         id: TaskId,
         result: Bytes,
         duration: Duration,
+        actor: Actor,
     ) -> TaskFuture<'_, Result<Option<TaskStatus>, TaskStoreError>> {
         Box::pin(async move {
             if result.len() > MAX_STORED_TASK_BYTES {
                 return Err(TaskStoreError::InvalidRecord);
             }
+            let request = json!({"id": id.to_string(), "retention": retention(duration)?, "by": self.by(&actor)?});
             let value = self
-                .eval(
-                    &scripts::TASKS,
-                    "cancel",
-                    json!({"id": id.to_string(), "retention": retention(duration)?}),
-                    &[result],
-                )
+                .eval(&scripts::TASKS, "cancel", request, &[result])
                 .await
                 .map_err(|error| commit(error, id))?;
             if value.is_null() {
@@ -205,8 +205,8 @@ impl TaskStore for RedisTaskStore {
 
     fn release(&self, token: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {
-            self.task_flag("release", token, json!({"lease": lease(token)}), &[])
-                .await
+            let request = json!({"lease": lease(token), "by": self.by(&Actor::scheduler())?});
+            self.task_flag("release", token, request, &[]).await
         })
     }
 

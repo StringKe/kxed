@@ -80,9 +80,10 @@ impl TaskService {
                         _ => TaskSubmitError::Serialization,
                     })
                 })?;
+        let actor = kxed_core::audit::current_actor();
         if let Some(durable) = self.inner.durable.get() {
             return self
-                .submit_stored::<T>(durable, payload, timing, options)
+                .submit_stored::<T>(durable, payload, timing, options, actor)
                 .await;
         }
         let admission_deadline =
@@ -105,6 +106,7 @@ impl TaskService {
                 options,
                 durable: None,
                 attempt: 0,
+                actor,
             },
             admission_deadline,
         )

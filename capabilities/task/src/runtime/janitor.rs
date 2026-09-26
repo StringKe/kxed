@@ -49,7 +49,10 @@ pub(super) fn spawn_janitor(shared: &Arc<RuntimeShared>) {
     let Ok(runtime) = tokio::runtime::Handle::try_current() else {
         return;
     };
-    let handle = runtime.spawn(run(shared.clone()));
+    let handle = runtime.spawn(kxed_core::audit::as_actor(
+        kxed_core::audit::Actor::janitor(),
+        run(shared.clone()),
+    ));
     *shared
         .janitor
         .handle

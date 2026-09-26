@@ -77,6 +77,7 @@ pub(crate) async fn admit_occurrence(
         options: pending.options.clone(),
         durable: None,
         attempt: 0,
+        actor: kxed_core::audit::Actor::cron(),
     };
     let admission_deadline = crate::runtime::deadline_after(shared.settings.admission_deadline);
     let outcome = tokio::select! {

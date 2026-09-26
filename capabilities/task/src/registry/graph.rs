@@ -3,6 +3,7 @@ use crate::graph::MapperExecution;
 use crate::runtime::Execution;
 use crate::{MapContext, MapReduceTask, MapTask, ReduceContext, TaskContext, TaskFuture, TaskMode};
 use bytes::Bytes;
+use kxed_core::audit::as_actor;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -51,7 +52,9 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
                 Err(_) => return MapperExecution::Codec,
             };
             let emitter = scope.emitter::<T::Child>(child);
-            match task.map(MapContext::new(context, emitter)).await {
+            let actor = context.actor().clone();
+            let mapped = async move { task.map(MapContext::new(context, emitter)).await };
+            match as_actor(actor, mapped).await {
                 Ok(()) => MapperExecution::Mapped,
                 Err(error) => stage_error(&error, result_limit),
             }
@@ -108,7 +111,9 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
                 Err(_) => return MapperExecution::Codec,
             };
             let emitter = scope.emitter::<T::Child>(child);
-            match task.map(MapContext::new(context, emitter)).await {
+            let actor = context.actor().clone();
+            let mapped = async { task.map(MapContext::new(context, emitter)).await };
+            match as_actor(actor, mapped).await {
                 Ok(()) => MapperExecution::Reducer(Box::new(TypedReducer(task))),
                 Err(error) => stage_error(&error, result_limit),
             }
@@ -132,7 +137,9 @@ impl<T: MapReduceTask> ErasedReducer for TypedReducer<T> {
         Box::pin(async move {
             let mut task = self.0;
             let source = scope.source::<T::Child>();
-            match task.reduce(ReduceContext::new(context, source)).await {
+            let actor = context.actor().clone();
+            let reduced = async move { task.reduce(ReduceContext::new(context, source)).await };
+            match as_actor(actor, reduced).await {
                 Ok(output) => encode_result(&output, result_limit, Execution::Success),
                 Err(error) => encode_result(&error, result_limit, Execution::Reduce),
             }

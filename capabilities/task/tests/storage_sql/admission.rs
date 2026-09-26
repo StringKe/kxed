@@ -1,4 +1,5 @@
 use super::support::{admission, DatabaseFixture};
+use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_task::storage::{SqlTaskStore, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES};
 use kxed_task::{TaskId, TaskStatus};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -46,6 +47,7 @@ async fn namespaces_isolate_identifiers_and_idempotency_keys() {
     let other = SqlTaskStore::new(
         fixture.database.clone(),
         format!("{}.other", fixture.namespace),
+        ActorIdKind::BigInt,
     )
     .unwrap();
     let mut task = admission();
@@ -108,7 +110,12 @@ async fn invalid_input_is_rejected_before_writing() {
         Err(TaskStoreError::InvalidRecord)
     );
     assert!(fixture.store.get(task.id).await.unwrap().is_none());
-    assert!(SqlTaskStore::new(fixture.database.clone(), "untrusted' namespace").is_err());
+    assert!(SqlTaskStore::new(
+        fixture.database.clone(),
+        "untrusted' namespace",
+        ActorIdKind::BigInt
+    )
+    .is_err());
 }
 
 #[tokio::test]
@@ -123,6 +130,7 @@ async fn expired_idempotency_keys_can_be_reused_without_waiting_for_pruning() {
             task.id,
             "cancelled".into(),
             std::time::Duration::from_secs(10),
+            Actor::system(),
         )
         .await
         .unwrap();
@@ -149,11 +157,13 @@ async fn namespace_and_declaration_comparisons_are_case_sensitive() {
     let lower = SqlTaskStore::new(
         fixture.database.clone(),
         format!("case-{}", fixture.namespace),
+        ActorIdKind::BigInt,
     )
     .unwrap();
     let upper = SqlTaskStore::new(
         fixture.database.clone(),
         format!("CASE-{}", fixture.namespace),
+        ActorIdKind::BigInt,
     )
     .unwrap();
     let task = admission();
@@ -184,11 +194,11 @@ async fn unavailable_connections_return_redacted_errors() {
     );
     let disconnected = sea_orm::DatabaseConnection::default();
     assert!(matches!(
-        SqlTaskStore::new(disconnected.clone(), "test"),
+        SqlTaskStore::new(disconnected.clone(), "test", ActorIdKind::BigInt),
         Err(TaskStoreError::Unavailable)
     ));
     assert_eq!(
-        SqlTaskStore::migrate(&disconnected).await,
+        SqlTaskStore::migrate(&disconnected, ActorIdKind::BigInt).await,
         Err(TaskStoreError::Unavailable)
     );
 }

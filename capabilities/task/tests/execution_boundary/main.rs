@@ -41,6 +41,7 @@ fn wire(id: u64, wait: bool, deadline: SystemTime) -> Bytes {
                 .unwrap(),
             ),
             affinity: None,
+            actor: None,
         })
         .unwrap(),
     )

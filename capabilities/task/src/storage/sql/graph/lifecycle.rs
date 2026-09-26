@@ -1,3 +1,4 @@
+use super::super::audit::UpdatedBy;
 use super::{
     transaction, GraphMapCheckpoint, GraphPhase, SqlTaskStore, TaskLease, TaskStoreError, GRAPHS,
 };
@@ -25,6 +26,7 @@ impl SqlTaskStore {
             let query = Query::update()
                 .table(GRAPHS)
                 .value("sealed", 1_i64)
+                .values(self.audit.updated(UpdatedBy::Creator))
                 .cond_where(self.graph_by_root(root.id, root.incarnation))
                 .to_owned();
             transaction
@@ -71,6 +73,7 @@ impl SqlTaskStore {
                     "mapper_state",
                     checkpoint.mapper_state.map(|state| state.to_vec()),
                 )
+                .values(self.audit.updated(UpdatedBy::Creator))
                 .cond_where(self.graph_by_root(root.id, root.incarnation))
                 .to_owned();
             transaction
@@ -108,6 +111,7 @@ impl SqlTaskStore {
             let query = Query::update()
                 .table(GRAPHS)
                 .value("phase", 2_i64)
+                .values(self.audit.updated(UpdatedBy::Creator))
                 .cond_where(self.graph_by_root(root.id, root.incarnation))
                 .to_owned();
             transaction
@@ -131,6 +135,7 @@ impl SqlTaskStore {
         let query = Query::update()
             .table(super::super::TABLE)
             .value("state", phase)
+            .values(self.audit.updated(UpdatedBy::Creator))
             .cond_where(self.by_id(root.id))
             .and_where(Expr::col("incarnation").eq(const_hex::encode(root.incarnation)))
             .to_owned();

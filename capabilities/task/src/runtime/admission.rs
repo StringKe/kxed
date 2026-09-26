@@ -27,6 +27,7 @@ pub(crate) struct EncodedRoot {
     pub options: TaskOptions,
     pub durable: Option<Arc<crate::durable::ExecutionLease>>,
     pub attempt: u32,
+    pub actor: kxed_core::audit::Actor,
 }
 
 pub(crate) struct RootAdmission {
@@ -116,6 +117,7 @@ async fn admit_root(
         durable: root.durable,
         retry_due: None,
         payload_lease,
+        actor: root.actor,
     };
     let entry = Entry::new(
         id,

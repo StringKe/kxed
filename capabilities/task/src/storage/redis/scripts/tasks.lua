@@ -3,7 +3,7 @@ local function same_admission(old, record)
         and old.idempotency == record.idempotency
 end
 
-local function graph_closure(record, status, expires)
+local function graph_closure(record, status, expires, by)
     if not record.graph then return nil end
     local key = graph_key(record.graph)
     local graph = load(key)
@@ -11,12 +11,12 @@ local function graph_closure(record, status, expires)
     if status == 6 and (graph.phase == 0 or redis.call('ZCARD', key .. ':pending') ~= 0
         or (graph.mode == 2 and graph.phase ~= 2)) then fail('INVALID') end
     graph.closed, graph.expires = true, expires
-    return graph
+    return graph, stamp(key, by)
 end
 
-local function close_graph(record, graph)
+local function close_graph(record, graph, audit)
     if not graph then return end
-    save(graph_key(record.graph), graph)
+    save_stamped(graph_key(record.graph), graph, audit)
     redis.call('ZADD', base .. ':expires', tonumber(graph.expires), 'graph:' .. record.graph)
 end
 
@@ -52,9 +52,9 @@ if op == 'cancel' then
     effective(record)
     if record.state >= 6 then return record.state end
     local expires = add(now_text, request.retention)
-    local graph = graph_closure(record, 8, expires)
-    settle(record, 8, ARGV[3], expires)
-    close_graph(record, graph)
+    local graph, graph_audit = graph_closure(record, 8, expires, request.by)
+    settle(record, 8, ARGV[3], expires, stamp(task_key(record.id), request.by))
+    close_graph(record, graph, graph_audit)
     return 8
 end
 
@@ -74,16 +74,18 @@ if op == 'renew' then
 end
 
 if op == 'checkpoint' then
+    local audit = stamp(task_key(record.id), record.cb)
     record.due, record.state = request.due, request.state
-    redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', ARGV[3])
+    redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', ARGV[3], 'a', audit)
     queued(record)
     return true
 end
 
 if op == 'release' then
+    local audit = stamp(task_key(record.id), request.by)
     if record.state ~= 0 then record.state = 1 end
     record.owner, record.lease_until = '', 0
-    save(task_key(record.id), record)
+    save_stamped(task_key(record.id), record, audit)
     queued(record)
     if record.parent then redis.call('ZREM', graph_key(record.parent) .. ':active', record.id) end
     return true
@@ -91,9 +93,9 @@ end
 
 if op == 'finish' then
     local expires = add(now_text, request.retention)
-    local graph = graph_closure(record, request.state, expires)
-    settle(record, request.state, ARGV[3], expires)
-    close_graph(record, graph)
+    local graph, graph_audit = graph_closure(record, request.state, expires, record.cb)
+    settle(record, request.state, ARGV[3], expires, stamp(task_key(record.id), record.cb))
+    close_graph(record, graph, graph_audit)
     return true
 end
 

@@ -35,6 +35,7 @@ pub(crate) struct WorkItem {
     pub durable: Option<Arc<crate::durable::ExecutionLease>>,
     pub retry_due: Option<Instant>,
     pub payload_lease: CapacityLease,
+    pub actor: kxed_core::audit::Actor,
 }
 
 pub(crate) struct Entry {

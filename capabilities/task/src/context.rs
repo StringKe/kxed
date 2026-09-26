@@ -135,12 +135,18 @@ pub struct TaskContext {
     pub(crate) cancellation: Arc<Cancellation>,
     pub(crate) idempotency_key: Option<IdempotencyKey>,
     pub(crate) app: kxed_core::AppCtx,
+    pub(crate) actor: kxed_core::audit::Actor,
 }
 
 impl TaskContext {
     /// 服务和配置取自实际执行进程，不携带提交方的 request scope 或 HTTP identity。
     pub fn app(&self) -> &kxed_core::AppCtx {
         &self.app
+    }
+
+    /// 审计操作者随任务传递：提交者、Cron occurrence 为 `cron`，没有作用域的提交为 `system`。
+    pub fn actor(&self) -> &kxed_core::audit::Actor {
+        &self.actor
     }
 
     pub const fn id(&self) -> TaskId {
@@ -186,6 +192,7 @@ impl Debug for TaskContext {
             .field("origin", &self.origin)
             .field("deadline", &self.deadline)
             .field("idempotency_key", &self.idempotency_key)
+            .field("actor", &self.actor)
             .field("cancelled", &self.is_cancelled())
             .finish()
     }

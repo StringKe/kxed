@@ -7,6 +7,7 @@ use crate::{
     REQUEST_ENVELOPE_OVERHEAD,
 };
 use bytes::Bytes;
+use kxed_core::audit::as_actor;
 use std::any::TypeId;
 use std::collections::HashMap;
 use std::marker::PhantomData;
@@ -294,7 +295,8 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
                 Ok(task) => task,
                 Err(_) => return Execution::Codec,
             };
-            match task.run(context).await {
+            let actor = context.actor().clone();
+            match as_actor(actor, async move { task.run(context).await }).await {
                 Ok(output) => encode_result(&output, result_limit, Execution::Success),
                 Err(error) => encode_result(&error, result_limit, Execution::Business),
             }

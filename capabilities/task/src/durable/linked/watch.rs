@@ -5,7 +5,14 @@ use crate::metrics::StorageOperation;
 use crate::runtime::RuntimeShared;
 use crate::storage::{StoredTaskType, TaskStore, TaskStoreError};
 use crate::{CancellationToken, TaskId, TaskStatus, TaskSubmitError};
+use kxed_core::audit::Actor;
 use std::sync::Arc;
+
+struct Watched {
+    id: TaskId,
+    task_type: StoredTaskType,
+    actor: Actor,
+}
 
 pub(super) async fn admit(
     request: Request,
@@ -24,7 +31,11 @@ pub(super) async fn admit(
     } = request;
     let id = admission.id;
     let due = admission.due_unix_millis;
-    let task_type = admission.task_type.clone();
+    let watched = Watched {
+        id,
+        task_type: admission.task_type.clone(),
+        actor: admission.actor.clone(),
+    };
     let outcome = if cancellation.is_cancelled() {
         Err(TaskSubmitError::CancelledBeforeAdmission)
     } else if tokio::time::Instant::now() >= deadline {
@@ -50,21 +61,25 @@ pub(super) async fn admit(
     }
     let _ = reply.send(outcome);
     if fresh || uncertain {
-        watch(id, task_type, fresh, cancellation, store, shared, signals).await?;
+        watch(watched, fresh, cancellation, store, shared, signals).await?;
     }
     drop(reservation._slot);
     Ok(())
 }
 
 async fn watch(
-    id: TaskId,
-    task_type: StoredTaskType,
+    watched: Watched,
     mut confirmed: bool,
     token: CancellationToken,
     store: Arc<dyn TaskStore>,
     shared: Arc<RuntimeShared>,
     signals: Arc<Signals>,
 ) -> Result<(), TaskStoreError> {
+    let Watched {
+        id,
+        task_type,
+        actor,
+    } = watched;
     let result = StoredResult {
         kind: task_type.kind,
         version: task_type.version,
@@ -79,7 +94,7 @@ async fn watch(
         if token.is_cancelled() && confirmed {
             let result = tokio::time::timeout(
                 timeout,
-                store.cancel(id, wire.clone(), shared.settings.result_ttl),
+                store.cancel(id, wire.clone(), shared.settings.result_ttl, actor.clone()),
             )
             .await
             .unwrap_or(Err(TaskStoreError::CommitUnknown(id)));

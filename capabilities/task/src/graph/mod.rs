@@ -57,6 +57,7 @@ pub(crate) struct GraphRoot {
     pub result_limit: usize,
     pub shared: Weak<RuntimeShared>,
     pub app: kxed_core::AppCtx,
+    pub actor: kxed_core::audit::Actor,
     in_flight: Arc<Semaphore>,
     root_pool: CapacityPool,
     reorder_window: u32,
@@ -84,6 +85,7 @@ impl GraphRoot {
             affinity,
             result_limit,
             payload_lease,
+            actor,
             ..
         } = work;
         let mode = runner.mode();
@@ -99,6 +101,7 @@ impl GraphRoot {
             result_limit,
             shared: Arc::downgrade(shared),
             app: shared.app.clone(),
+            actor,
             in_flight: Arc::new(Semaphore::new(shared.settings.graph_per_root_in_flight)),
             root_pool: CapacityPool::new(
                 shared.settings.graph_per_root_children,
@@ -144,6 +147,7 @@ impl GraphRoot {
             cancellation: self.entry.cancellation.clone(),
             idempotency_key: self.idempotency_key.clone(),
             app: self.app.clone(),
+            actor: self.actor.clone(),
         }
     }
 

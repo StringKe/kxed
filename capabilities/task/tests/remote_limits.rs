@@ -46,6 +46,7 @@ fn request(payload: Bytes, result_limit: u32) -> Bytes {
             result_limit,
             payload,
             affinity: None,
+            actor: None,
         })
         .unwrap(),
     )

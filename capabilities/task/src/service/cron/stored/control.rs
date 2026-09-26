@@ -23,6 +23,7 @@ impl<T: TaskSpec> CronControl<T> for StoredCronControl<T> {
                 self.id,
                 self.incarnation,
                 self.owner.settings.result_ttl,
+                kxed_core::audit::current_actor(),
             );
             let cancelled = tokio::time::timeout(self.owner.settings.control_deadline, request)
                 .await

@@ -1,9 +1,21 @@
+use super::super::audit::{UpdatedBy, CREATED};
 use super::{CronAdvance, SqlTaskStore, TaskStoreError, FORMAT, OCCURRENCES, SCHEDULES};
 use crate::storage::cron::retention_millis;
 use crate::CronScheduleId;
+use kxed_core::audit::{Actor, Stamp};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, DatabaseTransaction};
 use std::time::Duration;
+
+const OCCURRENCE_COLUMNS: [&str; 7] = [
+    "namespace",
+    "schedule_id",
+    "incarnation",
+    "format_version",
+    "scheduled_at",
+    "task_id",
+    "task_incarnation",
+];
 
 impl SqlTaskStore {
     pub(super) async fn advance_cron_record(
@@ -11,8 +23,11 @@ impl SqlTaskStore {
         advance: CronAdvance,
     ) -> Result<bool, TaskStoreError> {
         advance.validate()?;
+        let task = self.audit.stamp(&advance.task.actor)?;
         let transaction = self.begin_transaction().await?;
-        let result = self.advance_cron_transaction(&transaction, &advance).await;
+        let result = self
+            .advance_cron_transaction(&transaction, &advance, &task)
+            .await;
         match result {
             Ok(true) => {
                 transaction
@@ -35,7 +50,9 @@ impl SqlTaskStore {
         &self,
         transaction: &DatabaseTransaction,
         advance: &CronAdvance,
+        task: &Stamp,
     ) -> Result<bool, TaskStoreError> {
+        let cron = self.audit.stamp(&Actor::cron())?;
         let expires = if advance.next_due_unix_millis.is_none() {
             self.now().add(retention_millis(advance.retention)?)
         } else {
@@ -53,6 +70,7 @@ impl SqlTaskStore {
                 },
             )
             .value("expires", expires)
+            .values(self.audit.updated(UpdatedBy::Actor(&cron)))
             .cond_where(self.cron_by_id(advance.id))
             .and_where(Expr::col("incarnation").eq(const_hex::encode(advance.incarnation)))
             .and_where(Expr::col("format_version").eq(FORMAT))
@@ -74,29 +92,22 @@ impl SqlTaskStore {
         }
         let incarnation = *uuid::Uuid::new_v4().as_bytes();
         transaction
-            .execute(&self.insert_task(&advance.task, incarnation))
+            .execute(&self.insert_task(&advance.task, incarnation)?)
             .await
             .map_err(crate::storage::backend::unavailable)?;
+        let values: [Expr; OCCURRENCE_COLUMNS.len()] = [
+            self.namespace.clone().into(),
+            advance.id.to_string().into(),
+            const_hex::encode(advance.incarnation).into(),
+            FORMAT.into(),
+            advance.scheduled_unix_millis.into(),
+            advance.task.id.to_string().into(),
+            const_hex::encode(incarnation).into(),
+        ];
         let occurrence = Query::insert()
             .into_table(OCCURRENCES)
-            .columns([
-                "namespace",
-                "schedule_id",
-                "incarnation",
-                "format_version",
-                "scheduled_at",
-                "task_id",
-                "task_incarnation",
-            ])
-            .values_panic([
-                self.namespace.clone().into(),
-                advance.id.to_string().into(),
-                const_hex::encode(advance.incarnation).into(),
-                FORMAT.into(),
-                advance.scheduled_unix_millis.into(),
-                advance.task.id.to_string().into(),
-                const_hex::encode(incarnation).into(),
-            ])
+            .columns(OCCURRENCE_COLUMNS.into_iter().chain(CREATED))
+            .values_panic(values.into_iter().chain(self.audit.created(task)))
             .to_owned();
         transaction
             .execute(&occurrence)
@@ -110,13 +121,17 @@ impl SqlTaskStore {
         id: CronScheduleId,
         incarnation: [u8; 16],
         retention: Duration,
+        actor: Actor,
     ) -> Result<bool, TaskStoreError> {
         let retention = retention_millis(retention)?;
+        let by = self.audit.stamp(&actor)?;
         let statement = Query::update()
             .table(SCHEDULES)
             .value("state", 1_i64)
             .value("next_due", Option::<i64>::None)
             .value("expires", self.now().add(retention))
+            .values(self.audit.updated(UpdatedBy::Actor(&by)))
+            .values(self.audit.deleted(&by))
             .cond_where(self.cron_by_id(id))
             .and_where(Expr::col("incarnation").eq(const_hex::encode(incarnation)))
             .and_where(Expr::col("format_version").eq(FORMAT))

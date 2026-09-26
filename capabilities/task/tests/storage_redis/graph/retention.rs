@@ -24,7 +24,12 @@ async fn cancellation_fences_children_and_cleanup_is_bounded_across_root_reuse()
         .unwrap();
     fixture
         .store
-        .cancel(root.id, "root-cancelled".into(), Duration::from_millis(500))
+        .cancel(
+            root.id,
+            "root-cancelled".into(),
+            Duration::from_millis(500),
+            kxed_core::audit::Actor::system(),
+        )
         .await
         .unwrap();
     assert!(fixture.store.claim(request).await.unwrap().is_empty());

@@ -2,9 +2,11 @@ use super::super::{
     StoredTask, StoredTaskType, TaskAdmission, TaskLease, TaskSnapshot, TaskStoreError,
     MAX_STORED_TASK_BYTES,
 };
+use super::audit::{self, ActorPair};
 use crate::TaskStatus;
 use bytes::Bytes;
 use fred::types::Value;
+use kxed_core::audit::ActorIdKind;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -39,11 +41,13 @@ pub(super) struct Record {
     pub cron: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occurrence: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cb: Option<ActorPair>,
 }
 
 impl Record {
-    pub fn new(admission: &TaskAdmission) -> Self {
-        Self {
+    pub fn new(admission: &TaskAdmission, actor_id: ActorIdKind) -> Result<Self, TaskStoreError> {
+        Ok(Self {
             format: 1,
             id: admission.id.to_string(),
             kind: admission.task_type.kind,
@@ -70,7 +74,8 @@ impl Record {
             initial_digest: None,
             cron: None,
             occurrence: None,
-        }
+            cb: Some(audit::pair(&admission.actor, actor_id)?),
+        })
     }
 
     pub fn task_type(&self) -> Result<StoredTaskType, TaskStoreError> {
@@ -151,6 +156,7 @@ fn decode_parts(
             Some(hex(&record.idempotency)?)
         },
         fingerprint: hex(&record.fingerprint)?,
+        actor: audit::stored(record.cb.as_ref())?,
     };
     admission.validate().map_err(corrupt)?;
     Ok(StoredTask {

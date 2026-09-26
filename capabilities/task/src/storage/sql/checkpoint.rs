@@ -1,3 +1,4 @@
+use super::audit::UpdatedBy;
 use super::{record, SqlTaskStore, TaskCheckpoint, TaskLease, TaskStoreError, TABLE};
 use crate::storage::MAX_STORED_TASK_BYTES;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
@@ -31,6 +32,7 @@ impl SqlTaskStore {
             .value("input", checkpoint.input.to_vec())
             .value("due_unix_millis", checkpoint.due_unix_millis)
             .value("state", state)
+            .values(self.audit.updated(UpdatedBy::Creator))
             .cond_where(condition.clone())
             .to_owned();
         if connection

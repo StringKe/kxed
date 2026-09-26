@@ -85,6 +85,58 @@ fn internal_and_declared_actors_write_the_zero_id() {
 }
 
 #[test]
+fn stamp_and_from_stored_round_trip_for_every_actor_id_kind() {
+    let admin = |subject: &str| {
+        Actor::from_identity(
+            &Identity::new(GuardName::new("admin").unwrap(), subject, "test").unwrap(),
+        )
+    };
+    for (kind, subject) in [
+        (ActorIdKind::BigInt, "42"),
+        (ActorIdKind::Uuid, "67e55044-10b1-426f-9247-bb680e5fe0c8"),
+        (ActorIdKind::Varchar(8), "alice"),
+    ] {
+        let actor = admin(subject);
+        let stamp = actor.stamp(kind).unwrap();
+        let restored = Actor::from_stored(&stamp.actor_type, &stamp.id).unwrap();
+        assert_eq!(restored, actor, "{kind:?}");
+    }
+}
+
+#[test]
+fn from_stored_with_empty_type_restores_system() {
+    for id in [
+        ActorIdValue::Int(7),
+        ActorIdValue::Uuid(uuid::Uuid::parse_str("67e55044-10b1-426f-9247-bb680e5fe0c8").unwrap()),
+        ActorIdValue::Int(0),
+    ] {
+        assert_eq!(Actor::from_stored("", &id), Ok(Actor::system()));
+    }
+}
+
+#[test]
+fn from_stored_with_zero_id_restores_anonymous() {
+    for id in [
+        ActorIdKind::BigInt.zero(),
+        ActorIdKind::Uuid.zero(),
+        ActorIdKind::Varchar(8).zero(),
+    ] {
+        assert_eq!(
+            Actor::from_stored("webhook", &id),
+            Ok(Actor::anonymous("webhook").unwrap())
+        );
+    }
+}
+
+#[test]
+fn from_stored_with_invalid_type_returns_invalid_actor_type() {
+    assert_eq!(
+        Actor::from_stored("Not-Valid", &ActorIdValue::Int(1)),
+        Err(AuditError::InvalidActorType)
+    );
+}
+
+#[test]
 fn audit_config_defaults_to_bigint_and_rejects_invalid_values() {
     let repository = ConfigLoader::testing().load().unwrap();
     let config = repository.section::<AuditConfig>().unwrap();
