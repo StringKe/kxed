@@ -1020,6 +1020,7 @@ fn patch(mounted: &MountedPage, revision: u64, path: &str, value: Value) -> Clie
         version: PROTOCOL_VERSION,
         connection: mounted.connection.clone(),
         page: mounted.page.clone(),
+        guard: mounted.guard.clone(),
         csrf: mounted.csrf.clone(),
         revision,
         event_id: "e1".to_string(),
@@ -1060,7 +1061,7 @@ async fn store_value_wins_over_the_authored_default() {
 }
 ```
 
-`runtime.mount(path, query, viewer)` 返回 `MountedPage`，`mounted.html` 是首屏 HTML。`runtime.handle(message, &viewer)` 返回 `ServerMessage`，morph 效果里是重渲染后的 HTML。校验错误在 `Effect::Validation` 里，也在渲染出的 `data-livecell-error` 节点上。
+`runtime.mount(path, query, viewer)` 返回 `MountedPage`，`mounted.html` 是首屏 HTML。消息的 `guard` 回显 `mounted.guard`，含义见 [客户端消息](LIVECELL.md)。`runtime.handle(message, &viewer)` 返回 `ServerMessage`，morph 效果里是重渲染后的 HTML。校验错误在 `Effect::Validation` 里，也在渲染出的 `data-livecell-error` 节点上。
 
 ### 13.3 浏览器侧
 
