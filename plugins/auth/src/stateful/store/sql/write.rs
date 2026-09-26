@@ -2,12 +2,36 @@ use super::{
     active, unavailable, AuthError, LoginPolicy, RevokeScope, SqlAuthStore, StoredAuthSession,
     ACCOUNTS, TABLE,
 };
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, OnConflict, Order, Query};
-use sea_orm::{ConnectionTrait, DatabaseTransaction, TransactionTrait};
+use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockType, OnConflict, Order, Query};
+use sea_orm::{
+    ConnectionTrait, DatabaseTransaction, DbBackend, IsolationLevel, SqliteTransactionMode,
+    TransactionOptions, TransactionTrait,
+};
+use std::collections::BTreeSet;
 
 impl SqlAuthStore {
+    async fn begin(&self) -> Result<DatabaseTransaction, AuthError> {
+        // MySQL 默认 REPEATABLE READ 在无匹配的删除上留间隙锁，不同账户并发登录会互相死锁；同账户写入已由账户行串行化。
+        // SQLite 先读后写的延迟事务在快照过期时直接 BUSY，写事务开始即取写锁。
+        let options = match self.database.get_database_backend() {
+            DbBackend::MySql => TransactionOptions {
+                isolation_level: Some(IsolationLevel::ReadCommitted),
+                ..TransactionOptions::default()
+            },
+            DbBackend::Sqlite => TransactionOptions {
+                sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+                ..TransactionOptions::default()
+            },
+            _ => TransactionOptions::default(),
+        };
+        self.database
+            .begin_with_options(options)
+            .await
+            .map_err(unavailable)
+    }
+
     async fn lock_account(&self, subject: &str) -> Result<DatabaseTransaction, AuthError> {
-        let transaction = self.database.begin().await.map_err(unavailable)?;
+        let transaction = self.begin().await?;
         // 固定账户行使首次登录、替换登录和全端撤销也能在多个进程间串行化。
         let query = Query::insert()
             .into_table(ACCOUNTS)
@@ -134,31 +158,45 @@ impl SqlAuthStore {
     pub(super) async fn prune_records(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
         let query = Query::select()
             .from(TABLE)
-            .column("id")
+            .columns(["id", "account"])
             .cond_where(self.scope())
             .cond_where(active(now).not())
             .order_by("expires_at", Order::Asc)
             .limit(limit.min(10_000) as u64)
             .to_owned();
         let rows = self.database.query_all(&query).await.map_err(unavailable)?;
-        let ids = rows
-            .into_iter()
-            .map(|row| row.try_get::<String>("", "id").map_err(unavailable))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut ids = Vec::with_capacity(rows.len());
+        let mut accounts = BTreeSet::new();
+        for row in rows {
+            ids.push(row.try_get::<String>("", "id").map_err(unavailable)?);
+            accounts.insert(row.try_get::<String>("", "account").map_err(unavailable)?);
+        }
         if ids.is_empty() {
             return Ok(0);
         }
+        let transaction = self.begin().await?;
+        // 登录与撤销先锁账户行再经账户索引改会话；清理按账户排序先锁同一批账户行，按主键删除才不会与之形成相反的加锁顺序。
+        let query = Query::select()
+            .from(ACCOUNTS)
+            .column("account")
+            .cond_where(self.scope())
+            .and_where(Expr::col("account").is_in(accounts))
+            .order_by("account", Order::Asc)
+            .lock(LockType::Update)
+            .to_owned();
+        transaction.query_all(&query).await.map_err(unavailable)?;
         let query = Query::delete()
             .from_table(TABLE)
             .cond_where(self.scope())
             .cond_where(active(now).not())
             .and_where(Expr::col("id").is_in(ids))
             .to_owned();
-        Ok(self
-            .database
+        let deleted = transaction
             .execute(&query)
             .await
             .map_err(unavailable)?
-            .rows_affected())
+            .rows_affected();
+        transaction.commit().await.map_err(unavailable)?;
+        Ok(deleted)
     }
 }

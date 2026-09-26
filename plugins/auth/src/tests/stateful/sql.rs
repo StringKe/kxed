@@ -37,6 +37,7 @@ async fn contract(url: &str) {
     let one = Arc::new(SqlAuthStore::new(first.clone(), &namespace).unwrap());
     let two = Arc::new(SqlAuthStore::new(second.clone(), &namespace).unwrap());
     super::store::contract(one.clone(), two.clone()).await;
+    concurrent_writers(one.clone(), two.clone()).await;
     let auth = AuthSessions::new(one, StatefulAuthConfig::default()).unwrap();
     let token = auth
         .issue_token(AuthPrincipal::new("restart-user"), LoginOptions::default())
@@ -79,6 +80,58 @@ async fn contract(url: &str) {
     cleanup(&reopened, &namespace).await;
     second.close().await.unwrap();
     reopened.close().await.unwrap();
+}
+
+async fn concurrent_writers(one: Arc<SqlAuthStore>, two: Arc<SqlAuthStore>) {
+    let first = AuthSessions::new(one, StatefulAuthConfig::default()).unwrap();
+    let second = AuthSessions::new(two, StatefulAuthConfig::default()).unwrap();
+    let short = LoginOptions {
+        lifetime_seconds: Some(1),
+        ..LoginOptions::default()
+    };
+    for index in 0..8 {
+        for _ in 0..2 {
+            first
+                .issue_token(AuthPrincipal::new(format!("pruned-{index}")), short.clone())
+                .await
+                .unwrap();
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(2_100)).await;
+    // 新账户登录、替换过期记录的登录与后台清理同时写同一张表，任何一方都不能因锁冲突失败。
+    let mut tasks = tokio::task::JoinSet::new();
+    for index in 0..32 {
+        let auth = if index % 2 == 0 {
+            first.clone()
+        } else {
+            second.clone()
+        };
+        let subject = if index < 16 {
+            format!("parallel-{index}")
+        } else {
+            format!("pruned-{}", index % 8)
+        };
+        tasks.spawn(async move {
+            auth.issue_token(AuthPrincipal::new(subject), LoginOptions::default())
+                .await
+                .map(drop)
+        });
+    }
+    let pruner = second.clone();
+    tasks.spawn(async move { pruner.prune(10_000).await.map(drop) });
+    while let Some(result) = tasks.join_next().await {
+        result.unwrap().unwrap();
+    }
+    for index in 0..8 {
+        assert_eq!(
+            first
+                .sessions(&format!("pruned-{index}"))
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+    }
 }
 
 async fn cleanup(database: &DatabaseConnection, namespace: &str) {
