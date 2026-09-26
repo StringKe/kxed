@@ -41,6 +41,12 @@ impl<T> ReplayRing<T> {
         self.entries.iter().map(|(_, entry)| entry)
     }
 
+    /// 按完成顺序交出全部条目与各自的计费字节。
+    pub(super) fn drain(&mut self) -> impl Iterator<Item = (usize, T)> + '_ {
+        self.bytes = 0;
+        self.entries.drain(..)
+    }
+
     #[cfg(test)]
     pub(super) fn bytes(&self) -> usize {
         self.bytes

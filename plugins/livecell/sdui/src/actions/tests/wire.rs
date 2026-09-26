@@ -22,6 +22,7 @@ fn link_only_emits_relative_and_http_hrefs() {
         "data:text/html,<script>alert(1)</script>",
         "vbscript:msgbox(1)",
         "JavaScript:alert(1)",
+        " javascript:alert(1)",
     ] {
         let html = Link::make("go", hostile).render().into_string();
         assert!(html.contains("href=\"#\""), "{hostile} kept its href");

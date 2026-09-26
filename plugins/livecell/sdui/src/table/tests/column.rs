@@ -105,7 +105,7 @@ async fn edit_paths_survive_dots_and_never_grow_an_array() {
 
     let event = update(&target, json!("core"));
     let edit = state
-        .edit(&event)
+        .parse_edit(&event)
         .expect("edit target belongs to this table");
     assert_eq!(edit.column, "team.name");
     assert_eq!(edit.key, "42.x");
@@ -114,7 +114,7 @@ async fn edit_paths_survive_dots_and_never_grow_an_array() {
     let mut state = state;
     assert_eq!(state.apply_event(&event), TableEvent::Ignored);
     assert!(state
-        .edit(&update("field:$table.orders.$edit.qty:1", json!(2)))
+        .parse_edit(&update("field:$table.orders.$edit.qty:1", json!(2)))
         .is_none());
 
     let mut store = json!({});
@@ -126,6 +126,38 @@ async fn edit_paths_survive_dots_and_never_grow_an_array() {
     assert_eq!(
         store,
         json!({"$table": {"users": {"$edit": {"qty:300": 7}}}})
+    );
+}
+
+#[tokio::test]
+async fn table_edit_accepts_only_declared_enabled_columns_on_the_current_page() {
+    let state = users(2).await;
+    let context = Render::empty();
+    let table = Table::make(&state)
+        .column(TextColumn::make("name"))
+        .column(SelectColumn::make("status").options([ColumnOption::new("open", "Open")]))
+        .column(
+            ToggleColumn::make("active")
+                .disabled_if(|ctx: &ClosureCtx| ctx.get("id") == Some(&json!(2))),
+        );
+    let edit = |column: &str, key: &str, value: serde_json::Value| {
+        table.edit(
+            &context.ctx(),
+            &update(&state.edit_target(column, key), value),
+        )
+    };
+
+    assert!(edit("status", "1", json!("open")).is_some());
+    assert!(edit("active", "1", json!(true)).is_some());
+    assert!(edit("name", "1", json!("admin")).is_none(), "只读列");
+    assert!(
+        edit("status", "1", json!("admin")).is_none(),
+        "选项之外的值"
+    );
+    assert!(edit("active", "2", json!(true)).is_none(), "disabled 行");
+    assert!(
+        edit("status", "7", json!("open")).is_none(),
+        "当前页之外的行"
     );
 }
 

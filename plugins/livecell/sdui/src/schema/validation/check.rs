@@ -179,7 +179,10 @@ fn numeric_value(value: Option<&Value>) -> Option<f64> {
 }
 
 fn number_of(value: Option<&Value>, text: &str) -> Option<f64> {
-    numeric_value(value).or_else(|| text.trim().parse::<f64>().ok())
+    // f64 的 FromStr 接受 NaN、inf 与 infinity，它们不是业务意义上的数字。
+    numeric_value(value)
+        .or_else(|| text.trim().parse::<f64>().ok())
+        .filter(|number| number.is_finite())
 }
 
 fn is_integer(value: Option<&Value>, text: &str) -> bool {

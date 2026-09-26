@@ -38,13 +38,7 @@ impl LivecellRuntime {
             },
             1,
         )?;
-        remember_processed(
-            &mut state,
-            message.clone(),
-            response.clone(),
-            &self.inner.config,
-        );
-        self.remember_retired(message, state.viewer.clone(), response.clone());
+        remember_processed(&mut state, message, response.clone(), &self.inner.config);
         Ok(response)
     }
 }

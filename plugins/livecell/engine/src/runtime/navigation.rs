@@ -162,6 +162,7 @@ impl LivecellRuntime {
     ) -> Result<Vec<String>, RuntimeError> {
         self.inner.forget_page(page);
         state.retired = true;
+        self.retire_processed(page, state);
         let drop_result = state
             .component
             .drop_component()

@@ -229,7 +229,7 @@ pub fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {
     for segment in path.split('.') {
         current = match current {
             Value::Object(object) => object.get(segment)?,
-            Value::Array(items) => items.get(segment.parse::<usize>().ok()?)?,
+            Value::Array(items) => items.get(index(segment)?)?,
             _ => return None,
         };
     }
@@ -284,7 +284,7 @@ fn path_within_limits(segments: &[&str]) -> bool {
     }
     let mut growth = 0_usize;
     for segment in segments {
-        let Ok(offset) = segment.parse::<usize>() else {
+        let Some(offset) = index(segment) else {
             continue;
         };
         if offset > MAX_FIELD_INDEX {

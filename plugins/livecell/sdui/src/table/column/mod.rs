@@ -30,6 +30,7 @@ pub use measure::{ProgressColumn, RatingColumn};
 pub use prepared::{PreparedColumn, RecordLink};
 
 use crate::Html;
+use serde_json::Value;
 
 /// 一列的合同：交出 chrome 供表头与单元格外壳使用，再按行渲染单元格内容。
 /// 第三方列实现它就能与内置列混排，主题槽位用 `ElementKind::new` 自行声明，
@@ -38,4 +39,9 @@ pub trait TableColumn: Send + Sync + 'static {
     fn column(&self) -> &Column;
 
     fn cell(&self, cell: &PreparedColumn<'_>) -> Html;
+
+    /// 行内编辑的服务端复核。默认拒绝：只读列不能因为客户端伪造一条编辑路径就被改写。
+    fn accepts_edit(&self, _cell: &PreparedColumn<'_>, _value: &Value) -> bool {
+        false
+    }
 }

@@ -312,7 +312,14 @@ pub(crate) fn opaque_token() -> Result<String, getrandom::Error> {
 }
 
 pub(super) fn navigation_target(url: &str) -> Result<(&str, Option<&str>), RuntimeError> {
-    if !url.starts_with('/') || url.starts_with("//") || url.contains('#') {
+    // 浏览器把路径里的 `\` 当作 `/` 并删掉 TAB/LF/CR，`/\host` 与 `/<TAB>/host` 都会变成站外的 `//host`。
+    let path = url.split('?').next().unwrap_or(url);
+    if !url.starts_with('/')
+        || url.starts_with("//")
+        || url.contains('#')
+        || url.chars().any(char::is_control)
+        || path.contains('\\')
+    {
         return Err(RuntimeError::InvalidNavigation);
     }
     Ok(match url.split_once('?') {

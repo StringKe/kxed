@@ -8,6 +8,7 @@ use super::TableColumn;
 use crate::schema::{Closure, ClosureCtx, ElementKind, IntoClosure};
 use crate::value::truthy;
 use crate::{Html, HtmlAttributes, HtmlInput, HtmlOption, HtmlSelect, ToHtml};
+use serde_json::Value;
 
 /// 可编辑列共用的控件状态。
 #[derive(Clone)]
@@ -130,6 +131,18 @@ impl TableColumn for SelectColumn {
         }
         control.to_html()
     }
+
+    fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {
+        let Value::String(value) = value else {
+            return false;
+        };
+        !self.edit.is_disabled(cell.ctx())
+            && ((value.is_empty() && self.placeholder_option.is_some())
+                || self
+                    .options
+                    .iter()
+                    .any(|option| option.value.get(cell.ctx()) == *value))
+    }
 }
 
 /// 开关列。
@@ -155,6 +168,10 @@ impl TableColumn for ToggleColumn {
     fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
         checkbox(cell, &self.edit, ElementKind::TOGGLE, true)
     }
+
+    fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {
+        value.is_boolean() && !self.edit.is_disabled(cell.ctx())
+    }
 }
 
 /// 勾选框列。
@@ -179,6 +196,10 @@ impl TableColumn for CheckboxColumn {
 
     fn cell(&self, cell: &PreparedColumn<'_>) -> Html {
         checkbox(cell, &self.edit, ElementKind::CHECKBOX, false)
+    }
+
+    fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {
+        value.is_boolean() && !self.edit.is_disabled(cell.ctx())
     }
 }
 
@@ -238,6 +259,10 @@ impl TableColumn for TextInputColumn {
             control = control.disabled();
         }
         control.to_html()
+    }
+
+    fn accepts_edit(&self, cell: &PreparedColumn<'_>, value: &Value) -> bool {
+        (value.is_string() || value.is_number()) && !self.edit.is_disabled(cell.ctx())
     }
 }
 

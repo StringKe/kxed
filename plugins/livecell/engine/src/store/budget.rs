@@ -46,7 +46,11 @@ impl<'a> Meter<'a> {
     }
 }
 
+/// 只认纯 ASCII 数字：`usize::from_str` 接受的 `+0` 在浏览器 `/^\d+$/` 下是对象键，两端会建出不同形状。
 pub(super) fn index(segment: &str) -> Option<usize> {
+    if segment.is_empty() || !segment.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
     segment.parse::<usize>().ok()
 }
 

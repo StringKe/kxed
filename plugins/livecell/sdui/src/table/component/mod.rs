@@ -9,13 +9,14 @@ pub(super) use empty::{TableEmpty, TablePagination};
 pub(super) use rows::TableRows;
 pub(super) use toolbar::TableToolbar;
 
-use super::column::TableColumn;
+use super::column::{PreparedColumn, TableColumn};
 use super::query::TableCapabilities;
 use super::state::TableState;
+use super::wire::TableEdit;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent,
 };
-use crate::{Assets, Html};
+use crate::{Assets, ComponentEvent, Html};
 
 /// 一张表格。取数发生在组件的 `mount` 与 `event` 里，渲染只读已经取回的一页记录；
 /// 排序与分页渲染成链接，是可分享、可回退、可粘贴的状态，换进程重挂时
@@ -94,6 +95,28 @@ impl Table {
             capabilities = capabilities.global_search();
         }
         capabilities
+    }
+
+    /// 解出并复核一次行内编辑：列须是本表声明且接受该值的可编辑列，行须在当前页且
+    /// `disabled` 对该行求值为假，否则返回 None。浏览器的 disabled 与选项只是展示，不构成授权。
+    pub fn edit(&self, context: &ClosureCtx<'_>, event: &ComponentEvent) -> Option<TableEdit> {
+        let edit = self.state.parse_edit(event)?;
+        let record = self
+            .state
+            .records()
+            .iter()
+            .find(|record| record.key() == edit.key)?;
+        let row = context.for_record(record.value());
+        let field_root = self.state.field_root();
+        let accepted = self
+            .columns
+            .iter()
+            .filter(|column| column.column().name == edit.column)
+            .any(|column| {
+                let cell = PreparedColumn::new(column.column(), row, record, &field_root);
+                column.accepts_edit(&cell, &edit.value)
+            });
+        accepted.then_some(edit)
     }
 
     pub fn render(&self) -> Html {

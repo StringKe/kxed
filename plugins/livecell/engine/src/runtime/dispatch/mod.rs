@@ -17,7 +17,7 @@ impl LivecellRuntime {
                 self.inner.config.max_operations_per_message,
             )
             .map_err(|_| RuntimeError::InvalidMessage)?;
-        self.sweep_expired().await;
+        self.expire_page_if_stale(&message.page).await;
         if let Some(response) = self.replay_retired(&message, viewer).await {
             return response;
         }
@@ -58,13 +58,7 @@ impl LivecellRuntime {
             .iter()
             .find(|processed| processed.event_id == message.event_id)
         {
-            if processed.revision == message.revision
-                && processed.kind == message.kind
-                && processed.target == message.target
-                && processed.payload == message.payload
-                && processed.updates == message.updates
-                && processed.calls == message.calls
-            {
+            if processed.matches(&message) {
                 self.inner.touch_page(&state.session, &message.page)?;
                 return Ok(processed.outcome.clone());
             }
@@ -135,6 +129,7 @@ impl LivecellRuntime {
             Err(error) => return Some(Err(error)),
         };
         if response.page != message.page {
+            self.expire_page_if_stale(&response.page).await;
             if let Err(error) = self.touch_retired_page(&response.page, viewer).await {
                 return Some(Err(error));
             }
@@ -151,7 +146,16 @@ pub(super) fn remember_processed(
 ) {
     let bytes = crate::store::json_len(&message) + crate::store::json_len(&response);
     state.processed.push(
-        ProcessedOutcome {
+        ProcessedOutcome::from_message(message, response),
+        bytes,
+        limits.max_dedup_events,
+        limits.max_response_bytes,
+    );
+}
+
+impl ProcessedOutcome {
+    pub(in crate::runtime) fn from_message(message: ClientMessage, outcome: ServerMessage) -> Self {
+        Self {
             event_id: message.event_id,
             revision: message.revision,
             kind: message.kind,
@@ -159,10 +163,17 @@ pub(super) fn remember_processed(
             payload: message.payload,
             updates: message.updates,
             calls: message.calls,
-            outcome: response,
-        },
-        bytes,
-        limits.max_dedup_events,
-        limits.max_response_bytes,
-    );
+            outcome,
+        }
+    }
+
+    /// 同一 event_id 只有命令内容完全一致才算重放，否则是 id 冲突。
+    pub(in crate::runtime) fn matches(&self, message: &ClientMessage) -> bool {
+        self.revision == message.revision
+            && self.kind == message.kind
+            && self.target == message.target
+            && self.payload == message.payload
+            && self.updates == message.updates
+            && self.calls == message.calls
+    }
 }

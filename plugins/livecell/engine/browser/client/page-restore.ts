@@ -149,7 +149,8 @@ function walkStore(value: unknown, prefix: string, dirtyPaths: string[], entries
     return
   }
   if (Array.isArray(value)) {
-    if (value.length === 0) return emitEntry(entries, prefix, value, dirtyPaths)
+    // 服务端 set_path 的终端下标不扩容，标量数组逐下标回放会在空 store 上全部丢失，只能整值写回。
+    if (value.length === 0 || !value.some((item) => typeof item === 'object' && item !== null)) return emitEntry(entries, prefix, value, dirtyPaths)
     for (let index = 0; index < value.length; index += 1) walkStore(value[index], prefix + '.' + index, dirtyPaths, entries)
     return
   }

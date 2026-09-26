@@ -68,9 +68,8 @@ impl TableState {
         format!("field:{}", self.edit_path(column, key))
     }
 
-    /// 从事件里解出这次行内编辑。目标不属于本表或不是编辑路径时返回 None，
-    /// 组件据此把事件继续交给其他控件。
-    pub fn edit(&self, event: &ComponentEvent) -> Option<TableEdit> {
+    /// 只做路径解析，不做授权：列、行与取值的复核在 `Table::edit`。
+    pub(crate) fn parse_edit(&self, event: &ComponentEvent) -> Option<TableEdit> {
         let ComponentOperation::Update { value } = &event.operation else {
             return None;
         };

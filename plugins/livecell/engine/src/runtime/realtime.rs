@@ -20,13 +20,13 @@ impl LivecellRuntime {
         delivery: EffectDelivery,
     ) -> Result<usize, RuntimeError> {
         self.inner.check_delivery(&delivery)?;
-        self.sweep_expired().await;
         let targets = self
             .inner
             .topics
             .lock()
             .expect("Livecell topics")
             .subscribers(topic);
+        self.expire_stale_subscribers(&targets).await;
         let sessions = self.inner.sessions.lock().expect("Livecell sessions");
         let mut delivered = 0;
         let now = Instant::now();

@@ -47,9 +47,62 @@ impl RuntimeInner {
 }
 
 impl LivecellRuntime {
+    /// 全量扫描只由宿主按 `sweep_interval` 周期调用；命令与推送热路径只复核自己涉及的 page。
     pub async fn sweep_expired(&self) -> usize {
         let now = Instant::now();
         let candidates = self.inner.expired_page_candidates(now);
+        self.expire_candidates(candidates, now).await
+    }
+
+    pub(in crate::runtime) async fn expire_page_if_stale(&self, page: &str) {
+        let state = self
+            .inner
+            .pages
+            .lock()
+            .expect("Livecell pages")
+            .get(page)
+            .cloned();
+        let Some(state) = state else {
+            return;
+        };
+        let Ok(session) = state.try_lock().map(|state| state.session.clone()) else {
+            return;
+        };
+        self.expire_candidates(vec![(session, page.to_string())], Instant::now())
+            .await;
+    }
+
+    pub(in crate::runtime) async fn expire_stale_subscribers(
+        &self,
+        targets: &std::collections::HashMap<String, std::collections::HashSet<String>>,
+    ) {
+        let now = Instant::now();
+        let stale: Vec<(String, String)> = {
+            let sessions = self.inner.sessions.lock().expect("Livecell sessions");
+            targets
+                .iter()
+                .flat_map(|(session, pages)| pages.iter().map(move |page| (session, page)))
+                .filter(|(session, page)| {
+                    sessions
+                        .get(*session)
+                        .and_then(|state| state.pages.get(*page))
+                        .is_some_and(|lease| {
+                            !lease.is_live(
+                                now,
+                                self.inner.config.resume_ttl,
+                                self.inner.config.connection_ttl,
+                            )
+                        })
+                })
+                .map(|(session, page)| (session.clone(), page.clone()))
+                .collect()
+        };
+        if !stale.is_empty() {
+            self.expire_candidates(stale, now).await;
+        }
+    }
+
+    async fn expire_candidates(&self, candidates: Vec<(String, String)>, now: Instant) -> usize {
         let mut dropped = 0;
         for (session, page) in candidates {
             let state = self

@@ -189,3 +189,34 @@ async fn touch_connection_requires_a_live_session_and_page() {
         .touch_connection(&mounted.session, &mounted.page)
         .unwrap();
 }
+
+#[tokio::test]
+async fn commands_leave_unrelated_stale_pages_to_the_periodic_sweep() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        resume_ttl: Duration::from_secs(1),
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime.page("/a", || Subscribed).unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let idle = runtime.mount("/a", None, viewer.clone()).await.unwrap();
+    let active = runtime.mount("/a", None, viewer.clone()).await.unwrap();
+    runtime
+        .inner
+        .sessions
+        .lock()
+        .unwrap()
+        .get_mut(&idle.session)
+        .unwrap()
+        .pages
+        .get_mut(&idle.page)
+        .unwrap()
+        .last_seen = Instant::now() - Duration::from_secs(2);
+
+    runtime
+        .connect(message(&active, ClientKind::Connect, "connect"), &viewer)
+        .await
+        .unwrap();
+    assert!(runtime.inner.pages.lock().unwrap().contains_key(&idle.page));
+    assert_eq!(runtime.sweep_expired().await, 1);
+}

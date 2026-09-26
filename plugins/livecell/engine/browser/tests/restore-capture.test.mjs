@@ -149,12 +149,21 @@ test('capture reads radio groups, checkbox arrays and combobox hidden values', (
   const capture = captureFormState(root, [], restoreLimits())
   const values = Object.fromEntries(capture.updates.map((update) => [update.path, update.value]))
   assert.equal(values['field:plan'], 'pro')
-  // 数组值扁平化为 per-index 路径，服务端 set_path 按同一向量重建。
-  assert.equal(values['field:roles.0'], 'admin')
-  assert.equal(values['field:channels.0'], 'mail')
-  assert.equal(values['field:channels.1'], 'sms')
+  assert.deepEqual(values['field:roles'], ['admin'])
+  assert.deepEqual(values['field:channels'], ['mail', 'sms'])
   assert.equal(values['field:choice'], 'b')
   assert.equal(values['field:tier'], undefined)
+})
+
+test('capture replays scalar arrays whole and object arrays per index', () => {
+  const root = new FakeRoot({ region: ['eu', 'us'], items: [{ name: 'a' }] }, [])
+  const capture = captureFormState(root, [], restoreLimits())
+  assert.deepEqual(capture.updates, [
+    { path: 'field:items.0.name', value: 'a' },
+    { path: 'field:region', value: ['eu', 'us'] },
+  ])
+  const rebuilt = capture.updates.reduce((store, update) => setPath(store, update.path.slice('field:'.length), update.value), {})
+  assert.deepEqual(rebuilt, { region: ['eu', 'us'], items: [{ name: 'a' }] })
 })
 
 test('capture truncates by operations and request bytes with dirty paths first', () => {

@@ -86,6 +86,16 @@
           "store": { "tags": ["kxed", "web"] }
         }
       ]
+    },
+    {
+      "name": "signed_segments_are_object_keys_not_indexes",
+      "steps": [
+        {
+          "path": "items.+0.name",
+          "value": "a",
+          "store": { "items": { "+0": { "name": "a" } } }
+        }
+      ]
     }
   ],
   "rejectedComment": "超限向量：从 store 出发应用 path 必须整条拒绝且不改写 store。Rust 侧断言 FieldApply::Rejected，浏览器侧断言 setPath 原样返回。",

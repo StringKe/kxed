@@ -315,7 +315,13 @@ async fn validation_or_component_failure_cancels_deferred_navigation() {
 
 #[test]
 fn navigation_rejects_external_or_fragment_urls() {
-    for url in ["https://example.com", "//example.com", "/page#fragment"] {
+    for url in [
+        "https://example.com",
+        "//example.com",
+        "/page#fragment",
+        "/\\example.com",
+        "/\t/example.com",
+    ] {
         assert_eq!(navigation_target(url), Err(RuntimeError::InvalidNavigation));
     }
 }

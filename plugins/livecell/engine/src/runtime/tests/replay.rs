@@ -96,6 +96,13 @@ async fn the_per_page_dedup_ring_holds_at_most_one_response_budget_of_bytes() {
 }
 
 #[tokio::test]
+async fn ordinary_events_stay_out_of_the_shared_retired_ring() {
+    let runtime = LivecellRuntime::try_new(limits()).unwrap();
+    run_events(&runtime, 4).await;
+    assert_eq!(runtime.inner.retired.lock().unwrap().iter().count(), 0);
+}
+
+#[tokio::test]
 async fn the_retired_ring_stays_within_its_byte_budget() {
     let runtime = LivecellRuntime::try_new(limits()).unwrap();
     let (mounted, last) = run_events(&runtime, 16).await;

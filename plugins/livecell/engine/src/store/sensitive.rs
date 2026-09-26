@@ -61,7 +61,7 @@ fn child_mut<'a>(
     match value {
         serde_json::Value::Object(map) => map.get_mut(segment),
         serde_json::Value::Array(items) => {
-            let index = segment.parse::<usize>().ok()?;
+            let index = super::budget::index(segment)?;
             items.get_mut(index)
         }
         _ => None,
@@ -72,8 +72,8 @@ fn child_mut<'a>(
 fn remove_leaf(value: &mut serde_json::Value, segment: &str) -> bool {
     match value {
         serde_json::Value::Object(map) => map.remove(segment).is_some(),
-        serde_json::Value::Array(items) => match segment.parse::<usize>() {
-            Ok(index) if index < items.len() && !items[index].is_null() => {
+        serde_json::Value::Array(items) => match super::budget::index(segment) {
+            Some(index) if index < items.len() && !items[index].is_null() => {
                 items[index] = serde_json::Value::Null;
                 true
             }

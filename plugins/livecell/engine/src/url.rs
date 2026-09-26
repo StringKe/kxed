@@ -24,6 +24,8 @@ pub fn safe_href(url: &str) -> bool {
     if url.chars().any(char::is_control) {
         return false;
     }
+    // WHATWG URL parser 先剥掉首尾空格再认 scheme，判定必须看同一份输入。
+    let url = url.trim_matches(' ');
     if let Some(authority) = url.strip_prefix("//") {
         return valid_authority(authority);
     }
