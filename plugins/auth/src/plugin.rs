@@ -1,22 +1,27 @@
 use crate::layer::{transform, AuthRuntime};
-use crate::{AuthConfig, AuthSessionValidator, AuthSessions, AuthStore, PasswordVerifier};
+use crate::{
+    AuthConfig, AuthGuard, AuthGuards, AuthSessionValidator, AuthSessions, AuthStore,
+    PasswordVerifier,
+};
+use kxed_core::audit::AuditConfig;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDependencies, PluginDrain, PluginFuture,
-    PluginReady, PluginShutdown, PluginStart,
+    PluginReady, PluginResult, PluginShutdown, PluginStart,
 };
+use kxed_core::GuardName;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 pub struct AuthCapability;
 
 impl PluginCapability for AuthCapability {}
 
+/// `with_*` 配置 `auth.default_guard`；`guard(..)` 追加其他用户体系。
 #[derive(Default)]
 pub struct AuthPlugin {
     password: Option<Arc<PasswordVerifier>>,
-    store: Option<Arc<dyn AuthStore>>,
-    validator: Option<Arc<dyn AuthSessionValidator>>,
-    #[cfg(feature = "session")]
-    sessions: bool,
+    default: AuthGuard,
+    guards: Vec<AuthGuard>,
 }
 
 impl AuthPlugin {
@@ -25,19 +30,68 @@ impl AuthPlugin {
     }
 
     pub fn with_store(mut self, store: Arc<dyn AuthStore>) -> Self {
-        self.store = Some(store);
+        self.default.store = Some(store);
         self
     }
 
     pub fn with_validator(mut self, validator: Arc<dyn AuthSessionValidator>) -> Self {
-        self.validator = Some(validator);
+        self.default.validator = Some(validator);
         self
     }
 
     #[cfg(feature = "session")]
     pub fn with_sessions(mut self) -> Self {
-        self.sessions = true;
+        self.default.sessions = true;
         self
+    }
+
+    pub fn guard(mut self, guard: AuthGuard) -> Self {
+        self.guards.push(guard);
+        self
+    }
+
+    fn uses_sessions(&self) -> bool {
+        #[cfg(feature = "session")]
+        return std::iter::once(&self.default)
+            .chain(&self.guards)
+            .any(|guard| guard.sessions);
+        #[cfg(not(feature = "session"))]
+        false
+    }
+
+    /// 按配置补全默认 guard 的名字，并拒绝重复或配置里引用了却没有声明的 guard。
+    fn declared(&self, config: &AuthConfig) -> PluginResult<BTreeMap<GuardName, &AuthGuard>> {
+        let mut declared = BTreeMap::new();
+        if !self.default.is_empty()
+            || !self
+                .guards
+                .iter()
+                .any(|guard| guard.name.as_ref() == Some(&config.default_guard))
+        {
+            declared.insert(config.default_guard.clone(), &self.default);
+        }
+        for guard in &self.guards {
+            let name = guard
+                .name
+                .clone()
+                .ok_or("an additional guard requires a name")?;
+            if declared.insert(name.clone(), guard).is_some() {
+                return Err(format!("authentication guard {name} is declared twice").into());
+            }
+        }
+        let referenced = config
+            .guards
+            .keys()
+            .chain(config.guard_paths.iter().map(|rule| &rule.guard))
+            .chain(std::iter::once(config.jwt_guard()));
+        for name in referenced {
+            if !declared.contains_key(name) {
+                return Err(
+                    format!("authentication guard {name} is configured but not declared").into(),
+                );
+            }
+        }
+        Ok(declared)
     }
 }
 
@@ -45,7 +99,7 @@ impl Plugin for AuthPlugin {
     fn dependencies(&self, dependencies: &mut PluginDependencies) {
         dependencies.provide_capability::<AuthCapability>();
         #[cfg(feature = "session")]
-        if self.sessions {
+        if self.uses_sessions() {
             dependencies.require_capability::<kxed_plugin_session::SessionCapability>();
         }
     }
@@ -53,21 +107,11 @@ impl Plugin for AuthPlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = ctx.config::<AuthConfig>()?;
-            if self.validator.is_some() && self.store.is_none() {
-                return Err("an authentication validator requires an AuthStore".into());
-            }
-            #[cfg(feature = "session")]
-            if self.sessions && self.store.is_none() {
-                return Err("session authentication requires an AuthStore".into());
-            }
-            let sessions = if let Some(store) = &self.store {
-                let mut sessions = AuthSessions::new(store.clone(), config.stateful)
-                    .map_err(|error| error.to_string())?;
-                if let Some(validator) = &self.validator {
-                    sessions = sessions.with_validator(validator.clone());
-                }
+            let actor_id = ctx.config::<AuditConfig>()?.actor_id_kind();
+            let declared = self.declared(&config)?;
+            if self.uses_sessions() {
                 #[cfg(feature = "session")]
-                if self.sessions {
+                {
                     let cookie = ctx.config::<kxed_plugin_session::SessionConfig>()?;
                     if !cookie.cookie.http_only || cookie.cookie.path != "/" {
                         return Err(
@@ -75,15 +119,66 @@ impl Plugin for AuthPlugin {
                                 .into(),
                         );
                     }
-                    sessions = sessions
-                        .with_cookie_store(ctx.state::<kxed_plugin_session::SessionStoreHandle>()?);
+                }
+            }
+            #[cfg(feature = "session")]
+            let peers = crate::stateful::CookiePeers::default();
+            let mut built = BTreeMap::new();
+            for (name, guard) in declared {
+                if guard.validator.is_some() && guard.store.is_none() {
+                    return Err(format!(
+                        "authentication guard {name} has a validator without an AuthStore"
+                    )
+                    .into());
+                }
+                let Some(store) = &guard.store else {
+                    #[cfg(feature = "session")]
+                    if guard.sessions {
+                        return Err(format!(
+                            "session authentication for guard {name} requires an AuthStore"
+                        )
+                        .into());
+                    }
+                    continue;
+                };
+                let mut sessions = AuthSessions::new(
+                    name.clone(),
+                    store.clone(),
+                    config.stateful_for(name.as_str()),
+                    actor_id,
+                )
+                .map_err(|error| error.to_string())?;
+                if let Some(validator) = &guard.validator {
+                    sessions = sessions.with_validator(validator.clone());
+                }
+                #[cfg(feature = "session")]
+                if guard.sessions {
+                    sessions = sessions.with_cookie_store(
+                        ctx.state::<kxed_plugin_session::SessionStoreHandle>()?,
+                        peers.clone(),
+                    );
                 }
                 sessions.health().await.map_err(|error| error.to_string())?;
-                Some(ctx.provide(sessions)?)
-            } else {
-                None
-            };
-            let runtime = AuthRuntime::compile(config.as_ref(), sessions)?;
+                built.insert(name, sessions);
+            }
+            #[cfg(feature = "session")]
+            let _ = peers.set(
+                built
+                    .values()
+                    .filter_map(AuthSessions::cookie_peer)
+                    .collect(),
+            );
+            let mut guards = BTreeMap::new();
+            if let Some(default) = built.remove(&config.default_guard) {
+                guards.insert(config.default_guard.clone(), ctx.provide(default)?);
+            }
+            guards.extend(
+                built
+                    .into_iter()
+                    .map(|(name, sessions)| (name, Arc::new(sessions))),
+            );
+            let guards = ctx.provide(AuthGuards::new(config.default_guard.clone(), guards))?;
+            let runtime = AuthRuntime::compile(config.as_ref(), guards, actor_id)?;
             let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?))?;
             if let Err(error) = ctx.http_transform(HttpStage::Authentication, transform(runtime)) {
                 password.close();
@@ -105,22 +200,39 @@ impl Plugin for AuthPlugin {
 
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
-            if self.store.is_none() {
+            let guards = ctx.state::<AuthGuards>()?;
+            if guards.iter().next().is_none() {
                 return Ok(());
             }
-            let auth = ctx.state::<AuthSessions>()?;
-            let config = ctx.config::<AuthConfig>()?.stateful;
+            let config = ctx.config::<AuthConfig>()?;
+            let interval = guards
+                .iter()
+                .map(|sessions| {
+                    config
+                        .stateful_for(sessions.guard().as_str())
+                        .cleanup_interval_seconds
+                })
+                .min()
+                .unwrap_or(config.stateful.cleanup_interval_seconds);
             let health = ctx.health();
             let stop = ctx.stop_token();
             ctx.spawn("auth-session-cleanup", async move {
                 loop {
                     tokio::select! {
                         _ = stop.cancelled() => return Ok(()),
-                        _ = tokio::time::sleep(std::time::Duration::from_secs(config.cleanup_interval_seconds)) => {}
+                        _ = tokio::time::sleep(std::time::Duration::from_secs(interval)) => {}
                     }
-                    match auth.prune(config.cleanup_batch_size).await {
-                        Ok(_) => health.ready(),
-                        Err(_) => health.not_ready_soft("authentication store cleanup failed"),
+                    let mut failed = false;
+                    for sessions in guards.iter() {
+                        let batch = config
+                            .stateful_for(sessions.guard().as_str())
+                            .cleanup_batch_size;
+                        failed |= sessions.prune(batch).await.is_err();
+                    }
+                    if failed {
+                        health.not_ready_soft("authentication store cleanup failed");
+                    } else {
+                        health.ready();
                     }
                 }
             })

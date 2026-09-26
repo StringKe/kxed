@@ -1,6 +1,6 @@
 use crate::{
-    AuthError, AuthPrincipal, AuthSessions, AuthStore, LoginOptions, LoginPolicy, MemoryAuthStore,
-    RevokeScope, StatefulAuthConfig,
+    AuthError, AuthPrincipal, AuthStore, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
+    StatefulAuthConfig,
 };
 use kxed_core::ExposeSecret;
 use std::sync::{atomic::Ordering, Arc};
@@ -8,7 +8,7 @@ use std::sync::{atomic::Ordering, Arc};
 #[tokio::test]
 async fn opaque_tokens_store_only_a_digest_and_support_scoped_revocation() {
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
-    let auth = AuthSessions::new(store.clone(), StatefulAuthConfig::default()).unwrap();
+    let auth = super::sessions(store.clone(), StatefulAuthConfig::default());
     let token = auth
         .issue_token(
             AuthPrincipal::new("alice").with_tenant("a"),
@@ -62,12 +62,11 @@ async fn opaque_tokens_store_only_a_digest_and_support_scoped_revocation() {
 
 #[tokio::test]
 async fn a_self_contained_identity_is_valid_only_until_it_expires() {
-    let auth = AuthSessions::new(
+    let auth = super::sessions(
         Arc::new(MemoryAuthStore::new(16).unwrap()),
         StatefulAuthConfig::default(),
-    )
-    .unwrap();
-    let bearer = kxed_core::Identity::new(crate::auth_guard(), "alice", "bearer").unwrap();
+    );
+    let bearer = kxed_core::Identity::new(super::user(), "alice", "bearer").unwrap();
     assert!(!auth.validate_identity(&bearer).await.unwrap());
     let now = std::time::SystemTime::now();
     let live = bearer
@@ -81,11 +80,10 @@ async fn a_self_contained_identity_is_valid_only_until_it_expires() {
 
 #[tokio::test]
 async fn device_replacement_and_other_session_logout_preserve_the_selected_session() {
-    let auth = AuthSessions::new(
+    let auth = super::sessions(
         Arc::new(MemoryAuthStore::new(16).unwrap()),
         StatefulAuthConfig::default(),
-    )
-    .unwrap();
+    );
     let options = |device: &str, policy| LoginOptions {
         device: device.into(),
         policy,
@@ -143,7 +141,7 @@ async fn device_replacement_and_other_session_logout_preserve_the_selected_sessi
 async fn credential_versions_fail_closed_and_are_not_logged() {
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
     let principal = AuthPrincipal::new("alice").with_security_stamp("0");
-    let auth = AuthSessions::new(store.clone(), StatefulAuthConfig::default()).unwrap();
+    let auth = super::sessions(store.clone(), StatefulAuthConfig::default());
     assert_eq!(
         auth.issue_token(principal.clone(), LoginOptions::default())
             .await
@@ -176,14 +174,13 @@ async fn credential_versions_fail_closed_and_are_not_logged() {
 
 #[tokio::test]
 async fn token_options_are_bounded_and_concurrent_admission_obeys_capacity() {
-    let auth = AuthSessions::new(
+    let auth = super::sessions(
         Arc::new(MemoryAuthStore::new(32).unwrap()),
         StatefulAuthConfig {
             max_sessions_per_subject: 1,
             ..StatefulAuthConfig::default()
         },
-    )
-    .unwrap();
+    );
     for options in [
         LoginOptions {
             lifetime_seconds: Some(0),
@@ -237,7 +234,11 @@ impl crate::AuthSessionValidator for RevokeDuringCheck {
         Box::pin(async move {
             if self.revoke.load(Ordering::SeqCst) {
                 self.store
-                    .revoke(&record.principal.subject, RevokeScope::All)
+                    .revoke(
+                        &record.principal.subject,
+                        RevokeScope::All,
+                        &super::audit(record.info.created_at),
+                    )
                     .await?;
             }
             Ok(true)
@@ -252,9 +253,8 @@ async fn revocation_during_account_validation_cannot_be_renewed() {
         store: store.clone(),
         revoke: std::sync::atomic::AtomicBool::new(false),
     });
-    let auth = AuthSessions::new(store, StatefulAuthConfig::default())
-        .unwrap()
-        .with_validator(validator.clone());
+    let auth =
+        super::sessions(store, StatefulAuthConfig::default()).with_validator(validator.clone());
     let token = auth
         .issue_token(AuthPrincipal::new("alice"), LoginOptions::default())
         .await

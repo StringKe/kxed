@@ -1,21 +1,59 @@
 use super::{
-    now, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, LoginOptions,
-    RevokeScope, StoredAuthSession,
+    now, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, AuthStore,
+    LoginOptions, RevokeScope, StoredAuthSession,
 };
 use kxed_core::Identity;
 use kxed_plugin_session::{Session, SessionStoreHandle};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
-const KEY: &str = "kxed.auth.session";
+/// 各 guard 在同一个 cookie session 里各用一个 key。登录轮换 cookie ID 防会话固定，
+/// 同一 session 里其他 guard 的记录随之改绑到新 ID，否则它们的 cookie 复查会失败。
+#[derive(Clone)]
+pub(crate) struct CookieBinding {
+    store: Arc<SessionStoreHandle>,
+    key: Arc<str>,
+    peers: CookiePeers,
+}
+
+pub(crate) type CookiePeers = Arc<OnceLock<Arc<[CookiePeer]>>>;
+
+pub(crate) struct CookiePeer {
+    key: Arc<str>,
+    store: Arc<dyn AuthStore>,
+}
+
+pub(crate) fn session_key(guard: &str) -> String {
+    format!("kxed.auth.{guard}")
+}
 
 impl AuthSessions {
-    pub(crate) fn with_cookie_store(mut self, store: Arc<SessionStoreHandle>) -> Self {
-        self.cookie_store = Some(store);
+    pub(crate) fn with_cookie_store(
+        mut self,
+        store: Arc<SessionStoreHandle>,
+        peers: CookiePeers,
+    ) -> Self {
+        self.cookie = Some(CookieBinding {
+            store,
+            key: Arc::from(session_key(self.guard.as_str())),
+            peers,
+        });
         self
     }
 
+    pub(crate) fn cookie_peer(&self) -> Option<CookiePeer> {
+        let cookie = self.cookie.as_ref()?;
+        Some(CookiePeer {
+            key: cookie.key.clone(),
+            store: self.store.clone(),
+        })
+    }
+
     pub fn supports_sessions(&self) -> bool {
-        self.cookie_store.is_some()
+        self.cookie.is_some()
+    }
+
+    fn binding(&self) -> Result<&CookieBinding, AuthError> {
+        self.cookie.as_ref().ok_or(AuthError::Unavailable)
     }
 
     pub async fn login(
@@ -24,9 +62,7 @@ impl AuthSessions {
         principal: AuthPrincipal,
         options: LoginOptions,
     ) -> Result<AuthSessionInfo, AuthError> {
-        if !self.supports_sessions() {
-            return Err(AuthError::Unavailable);
-        }
+        self.binding()?;
         let mut record = self.prepare(principal, AuthKind::Session, &options)?;
         if !self.principal_valid(&record).await? {
             return Err(AuthError::Unauthorized);
@@ -35,7 +71,7 @@ impl AuthSessions {
         self.bind(session, &mut record).await?;
         let info = record.info.clone();
         if let Err(error) = self.persist(record, options.policy).await {
-            session.flush().await.map_err(|_| AuthError::Unavailable)?;
+            self.clear(session).await?;
             return Err(error);
         }
         Ok(info)
@@ -46,18 +82,52 @@ impl AuthSessions {
         session: &Session,
         record: &mut StoredAuthSession,
     ) -> Result<(), AuthError> {
+        let binding = self.binding()?;
+        let previous = session.id().map(|id| id.to_string());
         session
             .cycle_id()
             .await
             .map_err(|_| AuthError::Unavailable)?;
         session
-            .insert(KEY, &record.info.id)
+            .insert(&binding.key, &record.info.id)
             .await
             .map_err(|_| AuthError::Unavailable)?;
         session.save().await.map_err(|_| AuthError::Unavailable)?;
         record.cookie_id = session.id().map(|id| id.to_string());
-        if record.cookie_id.is_none() {
+        let Some(current) = record.cookie_id.as_deref() else {
             return Err(AuthError::Unavailable);
+        };
+        if let Some(previous) = previous.filter(|previous| previous != current) {
+            self.rebind_peers(session, &previous, current).await?;
+        }
+        Ok(())
+    }
+
+    /// 改绑失败的 guard 从 session 中移除，按未登录处理，不让它继续引用旧 cookie ID。
+    async fn rebind_peers(&self, session: &Session, from: &str, to: &str) -> Result<(), AuthError> {
+        let binding = self.binding()?;
+        let Some(peers) = binding.peers.get() else {
+            return Ok(());
+        };
+        let mut dropped = false;
+        for peer in peers.iter().filter(|peer| peer.key != binding.key) {
+            let Some(id) = session
+                .get::<String>(&peer.key)
+                .await
+                .map_err(|_| AuthError::Unavailable)?
+            else {
+                continue;
+            };
+            if peer.store.rebind(&id, from, to, now()?).await != Ok(true) {
+                session
+                    .remove_value(&peer.key)
+                    .await
+                    .map_err(|_| AuthError::Unavailable)?;
+                dropped = true;
+            }
+        }
+        if dropped {
+            session.save().await.map_err(|_| AuthError::Unavailable)?;
         }
         Ok(())
     }
@@ -66,11 +136,9 @@ impl AuthSessions {
         &self,
         session: &Session,
     ) -> Result<Option<Identity>, AuthError> {
-        if !self.supports_sessions() {
-            return Err(AuthError::Unavailable);
-        }
+        let binding = self.binding()?;
         let Some(id) = session
-            .get::<String>(KEY)
+            .get::<String>(&binding.key)
             .await
             .map_err(|_| AuthError::Unavailable)?
         else {
@@ -87,9 +155,11 @@ impl AuthSessions {
         record.identity().map(Some)
     }
 
+    /// 只退出本 guard；其他 guard 仍登录时保留 cookie session，最后一个 guard 退出时清空整个 session。
     pub async fn logout(&self, session: &Session) -> Result<(), AuthError> {
+        let binding = self.binding()?;
         if let Some(id) = session
-            .get::<String>(KEY)
+            .get::<String>(&binding.key)
             .await
             .map_err(|_| AuthError::Unavailable)?
         {
@@ -103,7 +173,29 @@ impl AuthSessions {
             }
         }
         // 先撤销身份，再删除 cookie 数据；并发请求晚到的 session save 不能恢复登录态。
-        session.flush().await.map_err(|_| AuthError::Unavailable)
+        self.clear(session).await
+    }
+
+    async fn clear(&self, session: &Session) -> Result<(), AuthError> {
+        let binding = self.binding()?;
+        session
+            .remove_value(&binding.key)
+            .await
+            .map_err(|_| AuthError::Unavailable)?;
+        let mut others = false;
+        for peer in binding.peers.get().iter().flat_map(|peers| peers.iter()) {
+            others |= session
+                .get_value(&peer.key)
+                .await
+                .map_err(|_| AuthError::Unavailable)?
+                .is_some();
+        }
+        if others {
+            session.save().await
+        } else {
+            session.flush().await
+        }
+        .map_err(|_| AuthError::Unavailable)
     }
 
     pub async fn change_session_tenant(
@@ -111,6 +203,7 @@ impl AuthSessions {
         session: &Session,
         tenant: Option<String>,
     ) -> Result<AuthSessionInfo, AuthError> {
+        let binding = self.binding()?;
         let identity = self
             .authenticate_session(session)
             .await?
@@ -138,13 +231,17 @@ impl AuthSessions {
         if !self.principal_valid(&replacement).await? {
             return Err(AuthError::Unauthorized);
         }
-        session.flush().await.map_err(|_| AuthError::Unavailable)?;
+        session
+            .remove_value(&binding.key)
+            .await
+            .map_err(|_| AuthError::Unavailable)?;
         self.bind(session, &mut replacement).await?;
         let info = replacement.info.clone();
         // 旧记录与新记录在存储的同一账户串行化内互换，旧记录已被并发撤销时不签发新记录。
-        let result = self.store.replace(current, replacement, now()?).await;
+        let audit = self.audit(Some(&replacement.principal))?;
+        let result = self.store.replace(current, replacement, &audit).await;
         if result != Ok(true) {
-            session.flush().await.map_err(|_| AuthError::Unavailable)?;
+            self.clear(session).await?;
         }
         match result? {
             true => Ok(info),
@@ -153,13 +250,13 @@ impl AuthSessions {
     }
 
     pub(super) async fn cookie_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
-        let store = self.cookie_store.as_ref().ok_or(AuthError::Unavailable)?;
+        let binding = self.binding()?;
         let Some(cookie) = &record.cookie_id else {
             return Err(AuthError::Unavailable);
         };
         let value = tokio::time::timeout(
             std::time::Duration::from_secs(self.config.operation_timeout_seconds),
-            store.read(cookie, KEY),
+            binding.store.read(cookie, &binding.key),
         )
         .await
         .map_err(|_| AuthError::Unavailable)?

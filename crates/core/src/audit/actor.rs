@@ -97,6 +97,24 @@ impl Actor {
         };
         kind.parse(id)
     }
+
+    pub fn stamp(&self, kind: ActorIdKind) -> Result<Stamp, AuditError> {
+        Ok(Stamp {
+            actor_type: self.actor_type.clone(),
+            id: self.id_value(kind)?,
+        })
+    }
+
+    pub fn is_system(&self) -> bool {
+        self.id.is_none() && &*self.actor_type == "system"
+    }
+}
+
+/// 已按 actor id 类型转换、可直接写入 `*_by_id` 与 `*_by_type` 的操作者。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stamp {
+    pub actor_type: Arc<str>,
+    pub id: ActorIdValue,
 }
 
 impl std::fmt::Debug for Actor {

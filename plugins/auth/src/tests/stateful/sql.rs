@@ -1,6 +1,7 @@
 use crate::{
-    AuthPrincipal, AuthSessions, AuthStore, LoginOptions, SqlAuthStore, StatefulAuthConfig,
+    AuthPrincipal, AuthStore, LoginOptions, RevokeScope, SqlAuthStore, StatefulAuthConfig,
 };
+use kxed_core::audit::{as_actor, Actor};
 use kxed_core::ExposeSecret;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{
@@ -26,8 +27,12 @@ fn options(url: &str) -> ConnectOptions {
 async fn contract(url: &str) {
     let first = Database::connect(options(url)).await.unwrap();
     let second = Database::connect(options(url)).await.unwrap();
-    SqlAuthStore::migrate(&first).await.unwrap();
-    SqlAuthStore::migrate(&second).await.unwrap();
+    SqlAuthStore::migrate(&first, super::TEXT_IDS)
+        .await
+        .unwrap();
+    SqlAuthStore::migrate(&second, super::TEXT_IDS)
+        .await
+        .unwrap();
     let namespace = format!(
         "auth_test_{}_{}",
         std::process::id(),
@@ -41,7 +46,8 @@ async fn contract(url: &str) {
     super::store::contract(one.clone(), two.clone()).await;
     concurrent_writers(one.clone(), two.clone()).await;
     same_second_activity(&first, one.clone(), &namespace).await;
-    let auth = AuthSessions::new(one, StatefulAuthConfig::default()).unwrap();
+    soft_deletion(&first, &namespace).await;
+    let auth = super::sessions(one, StatefulAuthConfig::default());
     let token = auth
         .issue_token(AuthPrincipal::new("restart-user"), LoginOptions::default())
         .await
@@ -55,11 +61,10 @@ async fn contract(url: &str) {
     drop(auth);
     first.close().await.unwrap();
     let reopened = Database::connect(options(url)).await.unwrap();
-    let auth = AuthSessions::new(
+    let auth = super::sessions(
         Arc::new(SqlAuthStore::new(reopened.clone(), &namespace).unwrap()),
         StatefulAuthConfig::default(),
-    )
-    .unwrap();
+    );
     let identity = auth
         .authenticate_token(token.token.expose_secret())
         .await
@@ -77,7 +82,7 @@ async fn contract(url: &str) {
         .status()
         .unwrap();
     assert!(status.success(), "authentication subprocess failed");
-    let observer = AuthSessions::new(two, StatefulAuthConfig::default()).unwrap();
+    let observer = super::sessions(two, StatefulAuthConfig::default());
     assert!(!observer.validate_identity(&identity).await.unwrap());
     assert!(!auth.validate_identity(&identity).await.unwrap());
     cleanup(&reopened, &namespace).await;
@@ -86,8 +91,8 @@ async fn contract(url: &str) {
 }
 
 async fn concurrent_writers(one: Arc<SqlAuthStore>, two: Arc<SqlAuthStore>) {
-    let first = AuthSessions::new(one, StatefulAuthConfig::default()).unwrap();
-    let second = AuthSessions::new(two, StatefulAuthConfig::default()).unwrap();
+    let first = super::sessions(one, StatefulAuthConfig::default());
+    let second = super::sessions(two, StatefulAuthConfig::default());
     let short = LoginOptions {
         lifetime_seconds: Some(1),
         ..LoginOptions::default()
@@ -142,7 +147,7 @@ async fn same_second_activity(
     store: Arc<SqlAuthStore>,
     namespace: &str,
 ) {
-    let auth = AuthSessions::new(store.clone(), StatefulAuthConfig::default()).unwrap();
+    let auth = super::sessions(store.clone(), StatefulAuthConfig::default());
     let token = auth
         .issue_token(AuthPrincipal::new("touch-user"), LoginOptions::default())
         .await
@@ -155,7 +160,7 @@ async fn same_second_activity(
         }
         let statement = Statement::from_sql_and_values(
             DbBackend::Postgres,
-            "SELECT xmin::text AS version FROM kxed_auth_sessions WHERE namespace = $1 AND id = $2",
+            "SELECT xmin::text AS version FROM kxed_auth_records WHERE namespace = $1 AND id = $2",
             [namespace.into(), id.as_str().into()],
         );
         let row = database.query_one_raw(statement).await.unwrap().unwrap();
@@ -183,8 +188,57 @@ async fn same_second_activity(
     }
 }
 
+async fn soft_deletion(database: &DatabaseConnection, namespace: &str) {
+    let namespace = format!("{namespace}_kept");
+    let store = Arc::new(SqlAuthStore::new(database.clone(), &namespace).unwrap());
+    let config = StatefulAuthConfig {
+        revoked_retention_seconds: 60,
+        ..StatefulAuthConfig::default()
+    };
+    let auth = super::sessions(store.clone(), config);
+    let token = auth
+        .issue_token(AuthPrincipal::new("kept-user"), LoginOptions::default())
+        .await
+        .unwrap();
+    let (id, now) = (token.session.id.as_str(), token.session.created_at);
+    let admin = Actor::new("admin", "root").unwrap();
+    let revoked = as_actor(admin, auth.revoke("kept-user", RevokeScope::All)).await;
+    assert_eq!(revoked.unwrap(), 1);
+    assert!(store.load(id, now, false).await.unwrap().is_none());
+    assert_eq!(auth.revoke("kept-user", RevokeScope::All).await.unwrap(), 0);
+    let query = Query::select()
+        .from("kxed_auth_records")
+        .columns([
+            "created_by_type",
+            "created_by_id",
+            "updated_by_type",
+            "updated_by_id",
+        ])
+        .columns(["deleted_by_type", "deleted_by_id"])
+        .and_where(Expr::col("namespace").eq(namespace.as_str()))
+        .and_where(Expr::col("id").eq(id))
+        .and_where(Expr::col("created_at").is_not_null())
+        .and_where(Expr::col("deleted_at").is_not_null())
+        .to_owned();
+    let row = database.query_one(&query).await.unwrap().unwrap();
+    let pair = |kind: &str, id: &str| {
+        let text = |column: &str| row.try_get::<String>("", column).unwrap();
+        (text(kind), text(id))
+    };
+    let created = ("user".to_owned(), "kept-user".to_owned());
+    let deleted = ("admin".to_owned(), "root".to_owned());
+    assert_eq!(pair("created_by_type", "created_by_id"), created);
+    assert_eq!(pair("updated_by_type", "updated_by_id"), deleted);
+    assert_eq!(pair("deleted_by_type", "deleted_by_id"), deleted);
+    // 撤销后的记录只保留到保留期结束，不再随原到期时刻存活。
+    assert_eq!(store.prune(now + 30, 10).await.unwrap(), 0);
+    assert_eq!(store.prune(now + 120, 10).await.unwrap(), 1);
+    assert!(database.query_one(&query).await.unwrap().is_none());
+    cleanup(database, &namespace).await;
+}
+
 async fn cleanup(database: &DatabaseConnection, namespace: &str) {
-    for table in ["kxed_auth_sessions", "kxed_auth_accounts"] {
+    for table in ["kxed_auth_records", "kxed_auth_subjects"] {
         let query = Query::delete()
             .from_table(table)
             .and_where(Expr::col("namespace").eq(namespace))
@@ -217,11 +271,10 @@ async fn shared_database_auth_contract() {
     if let Ok(namespace) = std::env::var("KXED_AUTH_CHILD_NAMESPACE") {
         let token = std::env::var("KXED_AUTH_CHILD_TOKEN").unwrap();
         let database = Database::connect(options(&url)).await.unwrap();
-        let auth = AuthSessions::new(
+        let auth = super::sessions(
             Arc::new(SqlAuthStore::new(database.clone(), namespace).unwrap()),
             StatefulAuthConfig::default(),
-        )
-        .unwrap();
+        );
         let identity = auth.authenticate_token(&token).await.unwrap();
         assert_eq!(identity.subject(), "restart-user");
         assert!(auth.revoke_current(&identity).await.unwrap());

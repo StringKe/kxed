@@ -14,7 +14,7 @@ use tower::ServiceExt;
 
 #[tokio::test]
 async fn middleware_accepts_tokens_and_rejects_them_after_revocation() {
-    let mut running = PluginHarness::new()
+    let mut running = super::harness()
         .config_override("auth.required_paths", ["/private"])
         .plugin(AuthPlugin::new().with_store(Arc::new(MemoryAuthStore::new(16).unwrap())))
         .boot_http(
@@ -85,7 +85,7 @@ async fn cookie_and_bearer_credentials_cannot_choose_different_identities() {
             }),
         )
         .route("/private", get(|| async { "private" }));
-    let mut running = PluginHarness::new()
+    let mut running = super::harness()
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
@@ -215,8 +215,7 @@ async fn account_validator_timeouts_fail_closed() {
         operation_timeout_seconds: 1,
         ..crate::StatefulAuthConfig::default()
     };
-    let auth = AuthSessions::new(Arc::new(MemoryAuthStore::new(16).unwrap()), config)
-        .unwrap()
+    let auth = super::sessions(Arc::new(MemoryAuthStore::new(16).unwrap()), config)
         .with_validator(Arc::new(SlowValidator));
     let result = tokio::time::timeout(
         Duration::from_secs(3),

@@ -6,45 +6,77 @@ pub mod store;
 mod token;
 
 pub use config::StatefulAuthConfig;
+#[cfg(feature = "session")]
+pub(crate) use cookie::CookiePeers;
 pub use model::*;
 #[cfg(feature = "storage-sql")]
 pub use store::SqlAuthStore;
 pub use store::{AuthStore, MemoryAuthStore};
+pub(crate) use token::token_guard;
 
-use kxed_core::Identity;
+use kxed_core::audit::{current_actor, Actor, ActorIdKind};
+use kxed_core::{GuardName, Identity};
 use std::{
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
 
+/// 一个 guard 的认证记录管理：签发、验证、撤销都只作用于本 guard 的存储与 cookie key。
 #[derive(Clone)]
 pub struct AuthSessions {
+    guard: GuardName,
+    actor_id: ActorIdKind,
     store: Arc<dyn AuthStore>,
     config: StatefulAuthConfig,
     validator: Option<Arc<dyn AuthSessionValidator>>,
     #[cfg(feature = "session")]
-    cookie_store: Option<Arc<kxed_plugin_session::SessionStoreHandle>>,
+    cookie: Option<cookie::CookieBinding>,
 }
 
 impl AuthSessions {
-    pub fn new(store: Arc<dyn AuthStore>, config: StatefulAuthConfig) -> Result<Self, AuthError> {
+    pub fn new(
+        guard: GuardName,
+        store: Arc<dyn AuthStore>,
+        config: StatefulAuthConfig,
+        actor_id: ActorIdKind,
+    ) -> Result<Self, AuthError> {
         config.validate().map_err(|_| AuthError::Invalid)?;
         let store = Arc::new(store::timed::TimedAuthStore {
             inner: store,
             timeout: std::time::Duration::from_secs(config.operation_timeout_seconds),
         });
         Ok(Self {
+            guard,
+            actor_id,
             store,
             config,
             validator: None,
             #[cfg(feature = "session")]
-            cookie_store: None,
+            cookie: None,
         })
+    }
+
+    pub fn guard(&self) -> &GuardName {
+        &self.guard
     }
 
     pub fn with_validator(mut self, validator: Arc<dyn AuthSessionValidator>) -> Self {
         self.validator = Some(validator);
         self
+    }
+
+    /// 没有登录用户时，签发由被签发的 principal 自己完成；其余写入记录当前操作者。
+    fn audit(&self, principal: Option<&AuthPrincipal>) -> Result<AuthAudit, AuthError> {
+        let mut actor = current_actor();
+        if let Some(principal) = principal.filter(|_| actor.is_system()) {
+            actor = Actor::new(self.guard.as_str(), principal.subject.as_str())
+                .map_err(|_| AuthError::Invalid)?;
+        }
+        Ok(AuthAudit {
+            now: now()?,
+            by: actor.stamp(self.actor_id).map_err(|_| AuthError::Invalid)?,
+            retention_seconds: self.config.revoked_retention_seconds,
+        })
     }
 
     pub fn has_validator(&self) -> bool {
@@ -69,6 +101,9 @@ impl AuthSessions {
                 identity.expires_at().is_some() && !identity.is_expired_at(SystemTime::now())
             );
         };
+        if identity.guard() != &self.guard {
+            return Ok(false);
+        }
         let Some(record) = self.valid_record(id, touch).await? else {
             return Ok(false);
         };
@@ -116,11 +151,15 @@ impl AuthSessions {
     }
 
     pub async fn revoke(&self, subject: &str, scope: RevokeScope) -> Result<u64, AuthError> {
-        self.store.revoke(subject, scope).await
+        let audit = self.audit(None)?;
+        self.store.revoke(subject, scope, &audit).await
     }
 
     pub async fn revoke_current(&self, identity: &Identity) -> Result<bool, AuthError> {
         let id = identity.auth_session().ok_or(AuthError::Invalid)?;
+        if identity.guard() != &self.guard {
+            return Err(AuthError::Invalid);
+        }
         Ok(self
             .revoke(identity.subject(), RevokeScope::Session(id.to_owned()))
             .await?
@@ -154,6 +193,10 @@ impl AuthSessions {
         record: StoredAuthSession,
         touch: bool,
     ) -> Result<Option<StoredAuthSession>, AuthError> {
+        // 两个 guard 误用同一存储 namespace 时，拒绝把另一套用户体系的记录当成本 guard 的身份。
+        if record.info.guard != self.guard {
+            return Err(AuthError::Unavailable);
+        }
         if !self.principal_valid(&record).await? {
             return Ok(None);
         }
@@ -188,7 +231,7 @@ impl AuthSessions {
         kind: AuthKind,
         options: &LoginOptions,
     ) -> Result<StoredAuthSession, AuthError> {
-        principal.validate()?;
+        principal.validate(&self.guard, self.actor_id)?;
         let max_lifetime = match kind {
             AuthKind::Token => self.config.token_lifetime_seconds,
             AuthKind::Session => self.config.session_lifetime_seconds,
@@ -220,6 +263,7 @@ impl AuthSessions {
         Ok(StoredAuthSession {
             info: AuthSessionInfo {
                 id: token::random_id()?,
+                guard: self.guard.clone(),
                 subject: principal.subject.clone(),
                 tenant: principal.tenant.clone(),
                 kind,
@@ -244,8 +288,9 @@ impl AuthSessions {
         if !self.principal_valid(&record).await? {
             return Err(AuthError::Unauthorized);
         }
+        let audit = self.audit(Some(&record.principal))?;
         self.store
-            .issue(record, policy, self.config.max_sessions_per_subject, now()?)
+            .issue(record, policy, self.config.max_sessions_per_subject, &audit)
             .await
     }
 }

@@ -2,7 +2,6 @@ use crate::{
     AuthError, AuthFuture, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions,
     AuthStore, LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_core::testing::PluginHarness;
 use kxed_plugin_session::tower_sessions::{
     session::{Id, Record},
     session_store,
@@ -14,7 +13,7 @@ use std::sync::{atomic::Ordering, Arc};
 async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authentication() {
     let cookies = MokaStore::new(Some(16));
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
-    let mut running = PluginHarness::new()
+    let mut running = super::harness()
         .plugin(SessionPlugin::with_store(cookies.clone()))
         .plugin(AuthPlugin::new().with_store(store).with_sessions())
         .boot()
@@ -65,7 +64,7 @@ async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion(
     let mut applications = Vec::new();
     for _ in 0..2 {
         applications.push(
-            PluginHarness::new()
+            super::harness()
                 .plugin(SessionPlugin::with_store(cookies.clone()))
                 .plugin(
                     AuthPlugin::new()
@@ -140,7 +139,10 @@ impl AuthSessionValidator for RevokeDuringSwitch {
                 .unwrap()
                 .take_if(|(current, _)| *current != record.info.id);
             if let Some((_, scope)) = armed {
-                self.store.revoke(&record.principal.subject, scope).await?;
+                let audit = super::audit(record.info.created_at);
+                self.store
+                    .revoke(&record.principal.subject, scope, &audit)
+                    .await?;
             }
             Ok(true)
         })
@@ -156,7 +158,7 @@ async fn a_tenant_change_racing_a_revocation_does_not_issue_a_live_session() {
             store: store.clone(),
             armed: std::sync::Mutex::new(None),
         });
-        let mut running = PluginHarness::new()
+        let mut running = super::harness()
             .plugin(SessionPlugin::with_store(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
@@ -229,7 +231,7 @@ async fn long_connection_validation_bounds_cookie_store_reads() {
         inner: MokaStore::new(Some(16)),
         stalled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
-    let mut running = PluginHarness::new()
+    let mut running = super::harness()
         .config_override("auth.stateful.operation_timeout_seconds", 1)
         .plugin(SessionPlugin::with_store(cookies.clone()))
         .plugin(

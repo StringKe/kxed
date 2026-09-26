@@ -4,7 +4,16 @@ use kxed_core::Identity;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-pub(crate) const PREFIX: &str = "kxt1_";
+pub(crate) const PREFIX: &str = "kxt2_";
+/// `_` 加 32 位 hex 记录 ID、`.` 加 43 位 base64url secret。
+const SUFFIX_BYTES: usize = 77;
+
+/// token 形如 `kxt2_<guard>_<id>.<secret>`，guard 名本身可含 `_`，因此按固定长度的尾部切分。
+pub(crate) fn token_guard(token: &str) -> Option<&str> {
+    let rest = token.strip_prefix(PREFIX)?;
+    let split = rest.len().checked_sub(SUFFIX_BYTES)?;
+    (split > 0 && rest.as_bytes()[split] == b'_').then(|| &rest[..split])
+}
 
 impl AuthSessions {
     pub async fn issue_token(
@@ -16,7 +25,8 @@ impl AuthSessions {
         let mut secret = [0_u8; 32];
         getrandom::fill(&mut secret).map_err(|_| AuthError::Unavailable)?;
         let token = format!(
-            "{PREFIX}{}.{}",
+            "{PREFIX}{}_{}.{}",
+            self.guard,
             record.info.id,
             URL_SAFE_NO_PAD.encode(secret)
         );
@@ -30,12 +40,11 @@ impl AuthSessions {
     }
 
     pub async fn authenticate_token(&self, token: &str) -> Result<Identity, AuthError> {
-        if token.len() != 81 {
+        if token_guard(token) != Some(self.guard.as_str()) {
             return Err(AuthError::Unauthorized);
         }
-        let (id, secret) = token
-            .strip_prefix(PREFIX)
-            .and_then(|value| value.split_once('.'))
+        let (id, secret) = token[token.len() - SUFFIX_BYTES + 1..]
+            .split_once('.')
             .ok_or(AuthError::Unauthorized)?;
         if !valid_id(id)
             || URL_SAFE_NO_PAD

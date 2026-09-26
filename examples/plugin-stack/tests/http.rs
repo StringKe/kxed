@@ -77,7 +77,7 @@ async fn http_behavior() {
     )
     .await;
     assert_eq!(allowed.status, 200);
-    assert_eq!(allowed.json()["subject"], "alice");
+    assert_eq!(allowed.json()["subject"], "1001");
     assert_eq!(allowed.json()["tenant"], "example");
 
     running.shutdown().await.unwrap();

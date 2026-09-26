@@ -1,42 +1,59 @@
 use crate::jwt::JwtVerifier;
-use crate::{AuthConfig, AuthError, AuthPolicy, AuthSessions};
+use crate::stateful::token_guard;
+use crate::{AuthConfig, AuthError, AuthGuards, AuthPolicy};
 use axum::extract::{Request, State};
 use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
-use kxed_core::RequestContext;
+use kxed_core::{GuardName, Identity, IdentitySet, RequestContext};
 use std::sync::Arc;
 
 pub(crate) struct AuthRuntime {
     policy: PathPolicy,
     max_bearer_bytes: usize,
     jwt: Option<JwtVerifier>,
-    sessions: Option<Arc<AuthSessions>>,
+    guards: Arc<AuthGuards>,
 }
 
 struct PathPolicy {
     default: AuthPolicy,
-    rules: Arc<[PathRule]>,
+    rules: Arc<[PathRule<AuthPolicy>]>,
+    default_guard: GuardName,
+    guards: Arc<[PathRule<GuardName>]>,
 }
 
-struct PathRule {
+struct PathRule<T> {
     prefix: Arc<str>,
-    policy: AuthPolicy,
+    value: T,
 }
 
 impl AuthRuntime {
     pub(crate) fn compile(
         config: &AuthConfig,
-        sessions: Option<Arc<AuthSessions>>,
+        guards: Arc<AuthGuards>,
+        actor_id: ActorIdKind,
     ) -> PluginResult<Arc<Self>> {
         Ok(Arc::new(Self {
             policy: PathPolicy::compile(config),
             max_bearer_bytes: config.max_bearer_bytes,
-            jwt: JwtVerifier::compile(&config.jwt)?,
-            sessions,
+            jwt: JwtVerifier::compile(&config.jwt, config.jwt_guard().clone(), actor_id)?,
+            guards,
         }))
+    }
+
+    async fn token_identity(&self, token: &str) -> Result<Arc<Identity>, Rejection> {
+        let Some(guard) = token_guard(token) else {
+            return self
+                .jwt
+                .as_ref()
+                .ok_or(Rejection::Unauthorized)
+                .and_then(|jwt| jwt.authenticate(token).map_err(|_| Rejection::Unauthorized));
+        };
+        let sessions = self.guards.get(guard).ok_or(Rejection::Unauthorized)?;
+        Ok(Arc::new(sessions.authenticate_token(token).await?))
     }
 }
 
@@ -45,30 +62,50 @@ impl PathPolicy {
         let mut rules = config
             .anonymous_paths
             .iter()
-            .map(|prefix| PathRule {
+            .map(|prefix| (prefix, AuthPolicy::Anonymous))
+            .chain(
+                config
+                    .required_paths
+                    .iter()
+                    .map(|prefix| (prefix, AuthPolicy::Required)),
+            )
+            .map(|(prefix, value)| PathRule {
                 prefix: Arc::from(prefix.as_str()),
-                policy: AuthPolicy::Anonymous,
+                value,
             })
-            .chain(config.required_paths.iter().map(|prefix| PathRule {
-                prefix: Arc::from(prefix.as_str()),
-                policy: AuthPolicy::Required,
-            }))
             .collect::<Vec<_>>();
         rules.sort_by_key(|rule| std::cmp::Reverse(rule.prefix.len()));
+        let mut guards = config
+            .guard_paths
+            .iter()
+            .map(|rule| PathRule {
+                prefix: Arc::from(rule.prefix.as_str()),
+                value: rule.guard.clone(),
+            })
+            .collect::<Vec<_>>();
+        guards.sort_by_key(|rule| std::cmp::Reverse(rule.prefix.len()));
         Self {
             default: config.default_policy,
             rules: rules.into(),
+            default_guard: config.default_guard.clone(),
+            guards: guards.into(),
         }
     }
 
     fn requires_identity(&self, path: &str) -> bool {
-        self.rules
-            .iter()
-            .find(|rule| path_matches(path, &rule.prefix))
-            .map_or(self.default == AuthPolicy::Required, |rule| {
-                rule.policy == AuthPolicy::Required
-            })
+        longest(&self.rules, path).unwrap_or(&self.default) == &AuthPolicy::Required
     }
+
+    fn primary_guard(&self, path: &str) -> &GuardName {
+        longest(&self.guards, path).unwrap_or(&self.default_guard)
+    }
+}
+
+fn longest<'a, T>(rules: &'a [PathRule<T>], path: &str) -> Option<&'a T> {
+    rules
+        .iter()
+        .find(|rule| path_matches(path, &rule.prefix))
+        .map(|rule| &rule.value)
 }
 
 pub(crate) fn transform(
@@ -86,67 +123,66 @@ async fn authenticate(
         Some(context) => context,
         None => return Rejection::Unavailable.into_response(),
     };
-    let token = match bearer_token(&request, runtime.max_bearer_bytes) {
-        Ok(token) => token,
+    let path = request.uri().path();
+    let credentials = match bearer_token(&request, runtime.max_bearer_bytes) {
+        Ok(token) => Credentials {
+            token,
+            #[cfg(feature = "session")]
+            session: request.extensions().get::<kxed_plugin_session::Session>(),
+        },
         Err(rejection) => return rejection.into_response(),
     };
-    let mut has_identity = context.has_identity();
-    #[cfg(feature = "session")]
-    if let Some(sessions) = runtime
-        .sessions
-        .as_ref()
-        .filter(|sessions| sessions.supports_sessions())
-    {
-        let Some(session) = request.extensions().get::<kxed_plugin_session::Session>() else {
-            return Rejection::Unavailable.into_response();
-        };
-        let identity = match sessions.authenticate_session(session).await {
-            Ok(identity) => identity,
-            Err(error) => return Rejection::from(error).into_response(),
-        };
-        if let Some(identity) = identity {
-            if has_identity || token.is_some() {
-                return Rejection::Conflict.into_response();
-            }
-            if context.set_identity(Arc::new(identity)).is_err() {
-                return Rejection::Conflict.into_response();
-            }
-            has_identity = true;
-        }
+    if let Err(rejection) = resolve(&runtime, credentials, context, path).await {
+        return rejection.into_response();
     }
-    if has_identity && token.is_some() {
-        return Rejection::Conflict.into_response();
-    }
-    if let Some(token) = token {
-        let identity = if token.starts_with("kxt1_") {
-            match &runtime.sessions {
-                Some(sessions) => sessions
-                    .authenticate_token(token)
-                    .await
-                    .map(Arc::new)
-                    .map_err(Rejection::from),
-                None => Err(Rejection::Unauthorized),
-            }
-        } else {
-            runtime
-                .jwt
-                .as_ref()
-                .ok_or(Rejection::Unauthorized)
-                .and_then(|jwt| jwt.authenticate(token).map_err(|_| Rejection::Unauthorized))
-        };
-        let identity = match identity {
-            Ok(identity) => identity,
-            Err(rejection) => return rejection.into_response(),
-        };
-        if context.set_identity(identity).is_err() {
-            return Rejection::Conflict.into_response();
-        }
-        has_identity = true;
-    }
-    if runtime.policy.requires_identity(request.uri().path()) && !has_identity {
+    if runtime.policy.requires_identity(path) && context.identity().is_none() {
         return Rejection::Unauthorized.into_response();
     }
     next.run(request).await
+}
+
+struct Credentials<'a> {
+    token: Option<&'a str>,
+    #[cfg(feature = "session")]
+    session: Option<&'a kxed_plugin_session::Session>,
+}
+
+/// 同一 guard 只能由一种凭据认证：cookie 与 bearer 指向同一 guard，或上游已写入身份时返回 400。
+async fn resolve(
+    runtime: &AuthRuntime,
+    credentials: Credentials<'_>,
+    context: &RequestContext,
+    path: &str,
+) -> Result<(), Rejection> {
+    let mut identities = IdentitySet::new(Some(runtime.policy.primary_guard(path).clone()));
+    #[cfg(feature = "session")]
+    for sessions in runtime
+        .guards
+        .iter()
+        .filter(|sessions| sessions.supports_sessions())
+    {
+        let session = credentials.session.ok_or(Rejection::Unavailable)?;
+        if let Some(identity) = sessions.authenticate_session(session).await? {
+            identities
+                .insert(Arc::new(identity))
+                .map_err(|_| Rejection::Conflict)?;
+        }
+    }
+    if let Some(token) = credentials.token {
+        let identity = runtime.token_identity(token).await?;
+        identities
+            .insert(identity)
+            .map_err(|_| Rejection::Conflict)?;
+    }
+    if identities.is_empty() {
+        return Ok(());
+    }
+    if context.has_identity() {
+        return Err(Rejection::Conflict);
+    }
+    context
+        .set_identities(identities)
+        .map_err(|_| Rejection::Conflict)
 }
 
 fn bearer_token(request: &Request, max_bytes: usize) -> Result<Option<&str>, Rejection> {

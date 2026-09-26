@@ -1,4 +1,5 @@
-use kxed_core::{Identity, SecretString};
+use kxed_core::audit::{ActorIdKind, Stamp};
+use kxed_core::{GuardName, Identity, SecretString};
 use serde::{Deserialize, Serialize};
 use std::{fmt, future::Future, pin::Pin};
 
@@ -51,8 +52,10 @@ impl AuthPrincipal {
         self
     }
 
-    pub(super) fn validate(&self) -> Result<(), AuthError> {
-        let identity = Identity::new(crate::auth_guard(), self.subject.as_str(), "session")
+    /// subject 必须能转换成审计 actor id，否则这个用户做的写入无法记录创建者。
+    pub(super) fn validate(&self, guard: &GuardName, kind: ActorIdKind) -> Result<(), AuthError> {
+        kind.parse(&self.subject).map_err(|_| AuthError::Invalid)?;
+        let identity = Identity::new(guard.clone(), self.subject.as_str(), "session")
             .map_err(|_| AuthError::Invalid)?;
         if let Some(tenant) = &self.tenant {
             identity
@@ -119,6 +122,7 @@ pub struct LoginOptions {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthSessionInfo {
     pub id: String,
+    pub guard: GuardName,
     pub subject: String,
     pub tenant: Option<String>,
     pub kind: AuthKind,
@@ -151,7 +155,7 @@ impl StoredAuthSession {
 
     pub fn identity(&self) -> Result<Identity, AuthError> {
         let mut identity = Identity::new(
-            crate::auth_guard(),
+            self.info.guard.clone(),
             self.principal.subject.as_str(),
             self.info.kind.scheme(),
         )
@@ -165,6 +169,14 @@ impl StoredAuthSession {
             .with_auth_session(self.info.id.as_str())
             .map_err(|_| AuthError::Unavailable)
     }
+}
+
+/// 一次写入的时刻、操作者与撤销后的保留期；`retention_seconds` 为 0 时撤销直接删除记录。
+#[derive(Clone, Debug)]
+pub struct AuthAudit {
+    pub now: i64,
+    pub by: Stamp,
+    pub retention_seconds: u64,
 }
 
 pub struct IssuedToken {

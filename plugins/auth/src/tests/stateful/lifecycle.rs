@@ -1,6 +1,6 @@
 use crate::{
-    AuthError, AuthFuture, AuthPlugin, AuthSessions, AuthStore, LoginPolicy, MemoryAuthStore,
-    RevokeScope, StoredAuthSession,
+    AuthAudit, AuthError, AuthFuture, AuthPlugin, AuthSessions, AuthStore, LoginPolicy,
+    MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use kxed_core::testing::PluginHarness;
 use std::{
@@ -37,22 +37,31 @@ impl AuthStore for MonitoredStore {
             }
         })
     }
-    fn issue(
-        &self,
+    fn issue<'a>(
+        &'a self,
         record: StoredAuthSession,
         policy: LoginPolicy,
         limit: usize,
-        now: i64,
-    ) -> AuthFuture<'_, ()> {
-        self.inner.issue(record, policy, limit, now)
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, ()> {
+        self.inner.issue(record, policy, limit, audit)
     }
     fn replace<'a>(
         &'a self,
         current: &'a str,
         record: StoredAuthSession,
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, bool> {
+        self.inner.replace(current, record, audit)
+    }
+    fn rebind<'a>(
+        &'a self,
+        id: &'a str,
+        from: &'a str,
+        to: &'a str,
         now: i64,
     ) -> AuthFuture<'a, bool> {
-        self.inner.replace(current, record, now)
+        self.inner.rebind(id, from, to, now)
     }
     fn load<'a>(
         &'a self,
@@ -65,8 +74,13 @@ impl AuthStore for MonitoredStore {
     fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
         self.inner.list(subject, now)
     }
-    fn revoke<'a>(&'a self, subject: &'a str, scope: RevokeScope) -> AuthFuture<'a, u64> {
-        self.inner.revoke(subject, scope)
+    fn revoke<'a>(
+        &'a self,
+        subject: &'a str,
+        scope: RevokeScope,
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, u64> {
+        self.inner.revoke(subject, scope, audit)
     }
     fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
         Box::pin(async move {

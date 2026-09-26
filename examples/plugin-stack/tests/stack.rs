@@ -57,7 +57,7 @@ async fn stack_behavior() {
         .ping()
         .await
         .unwrap();
-    let identity = Identity::new(kxed::GuardName::new("user").unwrap(), "alice", "test")
+    let identity = Identity::new(kxed::GuardName::new("user").unwrap(), "1001", "test")
         .unwrap()
         .with_tenant("example")
         .unwrap();

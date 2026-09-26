@@ -111,7 +111,7 @@ pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppE
     header.kid.clone_from(&key.kid);
     let expires_in = 600;
     let claims = Claims {
-        sub: "alice",
+        sub: "1001",
         tenant: "example",
         role: "admin",
         iss: issuer,

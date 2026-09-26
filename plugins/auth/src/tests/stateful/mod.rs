@@ -1,3 +1,5 @@
+#[cfg(feature = "session")]
+mod guards;
 mod lifecycle;
 mod plugin;
 #[cfg(feature = "session")]
@@ -7,8 +9,38 @@ mod sql;
 mod store;
 mod token;
 
-use crate::{AuthError, AuthFuture, AuthSessionValidator, StoredAuthSession};
+use crate::{
+    AuthAudit, AuthError, AuthFuture, AuthSessionValidator, AuthSessions, AuthStore,
+    StatefulAuthConfig, StoredAuthSession,
+};
+use kxed_core::audit::{Actor, ActorIdKind};
+use kxed_core::testing::PluginHarness;
+use kxed_core::GuardName;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+/// 测试 subject 用 `alice` 这类文本，审计 id 取 varchar。
+pub(super) const TEXT_IDS: ActorIdKind = ActorIdKind::Varchar(64);
+
+pub(super) fn user() -> GuardName {
+    GuardName::new("user").unwrap()
+}
+
+pub(super) fn sessions(store: Arc<dyn AuthStore>, config: StatefulAuthConfig) -> AuthSessions {
+    AuthSessions::new(user(), store, config, TEXT_IDS).unwrap()
+}
+
+pub(super) fn harness() -> PluginHarness {
+    PluginHarness::new().config_override("audit.actor_id_type", "varchar")
+}
+
+pub(super) fn audit(now: i64) -> AuthAudit {
+    AuthAudit {
+        now,
+        by: Actor::system().stamp(TEXT_IDS).unwrap(),
+        retention_seconds: 0,
+    }
+}
 
 #[derive(Default)]
 struct AccountVersion(AtomicUsize);

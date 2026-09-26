@@ -63,6 +63,8 @@ pub(super) fn repository(
         AuthPolicy::Required => "required",
     };
     ConfigLoader::testing()
+        .with_override("audit.actor_id_type", "varchar")
+        .unwrap()
         .with_override("auth.default_policy", policy)
         .unwrap()
         .with_override("auth.anonymous_paths", anonymous_paths)
@@ -190,7 +192,7 @@ async fn context(mut request: Request, next: Next) -> Response {
     if request.headers().contains_key("x-existing-identity") {
         context
             .set_identity(Arc::new(
-                Identity::new(crate::auth_guard(), "session-user", "session").unwrap(),
+                Identity::new(super::stateful::user(), "session-user", "session").unwrap(),
             ))
             .unwrap();
     }

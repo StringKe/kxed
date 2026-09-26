@@ -12,6 +12,8 @@ pub struct StatefulAuthConfig {
     pub operation_timeout_seconds: u64,
     pub cleanup_interval_seconds: u64,
     pub cleanup_batch_size: usize,
+    /// 撤销的记录软删除后保留多久再物理删除；0 表示撤销时直接删除。
+    pub revoked_retention_seconds: u64,
 }
 
 impl Default for StatefulAuthConfig {
@@ -24,6 +26,7 @@ impl Default for StatefulAuthConfig {
             operation_timeout_seconds: 5,
             cleanup_interval_seconds: 300,
             cleanup_batch_size: 1_000,
+            revoked_retention_seconds: 604_800,
         }
     }
 }
@@ -37,6 +40,7 @@ impl StatefulAuthConfig {
             || !(1..=60).contains(&self.operation_timeout_seconds)
             || !(1..=3_600).contains(&self.cleanup_interval_seconds)
             || !(1..=10_000).contains(&self.cleanup_batch_size)
+            || self.revoked_retention_seconds > 31_536_000
         {
             return Err(section_error(
                 "stateful authentication lifetime, idle timeout or capacity is out of range",

@@ -20,6 +20,6 @@ action = "GET"
 effect = "allow"
 
 [[grouping]]
-subject = "alice"
+subject = "1001"
 role = "admin"
 domain = "example"

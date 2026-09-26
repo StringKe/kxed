@@ -8,15 +8,47 @@
 
 | 方式 | 客户端凭据 | 服务端依据 | 登出与撤销 |
 | --- | --- | --- | --- |
-| token | `Authorization: Bearer kxt1_...` | 每次查询 AuthStore，比较 SHA-256 摘要并调用 validator | 删除认证记录；后续请求立即拒绝 |
+| token | `Authorization: Bearer kxt2_<guard>_...` | 每次查询该 guard 的 AuthStore，比较 SHA-256 摘要并调用 validator | 撤销认证记录；后续请求立即拒绝 |
 | session | HttpOnly cookie | SessionStore 中的认证 ID、AuthStore 中的认证记录与 validator | 先撤销认证记录，再清空 cookie session |
 | JWT | `Authorization: Bearer ...` | 启动期编译的签名、issuer、audience、有效期与 claim 规则 | 无服务端撤销；依赖 JWT 到期或外部发行方策略 |
 
 JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描述成服务端撤销。业务登录态使用 token 或 session。JWT 身份没有认证记录，`Identity::expires_at()` 是 `exp` 加 `clock_skew_secs`，即 HTTP 校验不再接受这张 JWT 的时刻；没有 `exp` 的 JWT 身份不带到期时间。
 
-AuthPlugin 签发与验证的 token、session 和 JWT 身份都属于 guard `user`（`AUTH_GUARD`），`Identity::guard()` 返回该名字。
+`AuthPlugin::with_store` 接受 `Arc<dyn AuthStore>`。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。`with_validator` 注入账户有效性检查。这三个方法声明默认 guard。默认 guard 的 `AuthSessions` 由 plugin 发布到 `AppState`。独立 service 可以通过 `AuthSessions::new(guard, store, config, actor_id)` 创建只使用 token 的实例。
 
-`AuthPlugin::with_store` 接受 `Arc<dyn AuthStore>`。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。`with_validator` 注入账户有效性检查。`AuthSessions` 由 plugin 发布到 `AppState`；独立 service 可以通过 `AuthSessions::new` 创建只使用 token 的实例。
+subject 必须能转换成 `audit.actor_id_type` 的值，见 [审计字段](AUDIT.md#actor-id-类型)。默认 `bigint` 下 subject 是用户表的十进制主键。无法转换的 principal 在签发时返回 `Invalid`；JWT 的 `sub` 无法转换时拒绝认证。
+
+## 多用户体系
+
+一个应用可以有多套互不相通的用户体系，例如前台用户 `user` 与后台管理员 `admin`。每套称为一个 guard。guard 名为 1..=32 bytes 的 `[a-z][a-z0-9_]*`，不能使用内部操作者名 `system`、`cron`、`scheduler`、`janitor`、`event`、`resident`。
+
+```rust
+let admin = AuthGuard::new("admin")?
+    .with_store(admin_store)
+    .with_sessions()
+    .with_validator(admins);
+let plugin = AuthPlugin::new()
+    .with_store(user_store)
+    .with_sessions()
+    .with_validator(users)
+    .guard(admin);
+```
+
+默认 guard 由 `auth.default_guard` 命名，默认 `user`。每个 guard 有自己的 AuthStore、validator 与认证配置。`auth.guards.<guard>.stateful` 整体覆盖 `auth.stateful`，未写的 guard 沿用 `auth.stateful`。多个 guard 共用一个 SQL 数据库时各用不同 namespace；一个 guard 读到另一个 guard 签发的记录时返回 `Unavailable`。
+
+`AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`。`auth.guards`、`auth.guard_paths` 或 `auth.jwt.guard` 引用了代码中没有声明的 guard 时启动失败。
+
+一个请求可以同时携带多个 guard 的身份：
+
+| 凭据 | guard 归属 |
+| --- | --- |
+| cookie session | 同一个 cookie session 可以同时保存多个 guard 的登录，每个 guard 使用独立 key `kxed.auth.<guard>` |
+| token | 前缀 `kxt2_<guard>_` 选择 guard 的存储；改写前缀不能把 token 换到另一个 guard |
+| JWT | 属于 `auth.jwt.guard`，未设置时属于默认 guard |
+
+同一 guard 同时由 cookie 与 bearer 认证时返回 400。
+
+`RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，未匹配时使用 `auth.default_guard`。`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
 
 ## 签发与使用
 
@@ -24,7 +56,7 @@ AuthPlugin 签发与验证的 token、session 和 JWT 身份都属于 guard `use
 
 `issue_token(principal, options)` 返回 `IssuedToken`，含认证记录摘要和原文 `SecretString`。token 使用随机 128-bit 记录 ID 与 256-bit secret，数据库只保存完整 token 的 SHA-256 摘要。原文不能从存储恢复，不进入 Debug、日志或 URL。
 
-`login(session, principal, options)` 验证 principal，撤销旧认证记录，清空 session 并轮换 cookie ID。cookie 数据先持久化，认证记录确认写入后才开放身份。写入失败时清空新 cookie；存储故障不能降级成匿名签发或 JWT。
+`login(session, principal, options)` 验证 principal，撤销本 guard 在该 cookie 上的旧认证记录并轮换 cookie ID。同一 cookie 上已登录的其他 guard 随新 ID 迁移，迁移失败的 guard 被登出。cookie 数据先持久化，认证记录确认写入后才开放身份。写入失败时移除本 guard 的 key；存储故障不能降级成匿名签发或 JWT。
 
 `LoginOptions` 提供 device、abilities、有效期、闲置超时与登录策略。device 最多 128 bytes，abilities 最多 64 条，每条最多 128 bytes，拒绝重复或空值。默认 abilities 为空，`allows(identity, ability)` 只有显式能力或 `*` 才返回 true。abilities 是 token 的授权上限，不能替代业务行级、租户和操作权限。
 
@@ -47,14 +79,14 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 | `RevokeScope::Device(device)` | 撤销账户指定设备的记录 |
 | `RevokeScope::Except(id)` | 保留指定记录，撤销其他记录 |
 | `RevokeScope::All` | 全端下线，包括所有 token 和 session |
-| `logout(session)` | 撤销当前 cookie 关联的认证记录并 flush session |
+| `logout(session)` | 撤销当前 cookie 上本 guard 的认证记录。其他 guard 仍登录时只移除本 guard 的 key；否则 flush session |
 | `change_session_tenant(session, tenant)` | 用新租户重新验证 principal，轮换 cookie，由 `AuthStore::replace` 把旧记录原子换成新记录，保留原绝对到期时间；旧记录已被并发撤销时不签发新记录，清空 cookie session 并返回 `Unauthorized` |
 | `validate_identity(identity)` | 为长连接重新验证身份，不延长闲置期限 |
 | `record_activity(identity)` | 重新验证并记录客户端活动 |
 
 这些管理 API 供可信服务端代码使用，不自动暴露 HTTP 路由。管理其他 subject 或设备前由业务检查权限。请求身份不能从表单中的 subject、tenant 或 session ID 构造。
 
-认证记录与 cookie 数据分开保存。并发请求即使在登出之后把旧 cookie 数据写回，也不能重建已经删除的认证记录。活动续期只更新现存且未过期的记录，不执行 upsert。退出结果成功返回之前必须完成存储撤销；存储故障返回错误。
+认证记录与 cookie 数据分开保存。并发请求即使在登出之后把旧 cookie 数据写回，也不能重建已经撤销的认证记录。活动续期只更新现存且未过期的记录，不执行 upsert。退出结果成功返回之前必须完成存储撤销；存储故障返回错误。
 
 HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。其他 WebSocket 或业务协议应在操作前调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份并关闭连接。cookie 本身的 SessionStore expiry 仍是独立上限。
 
@@ -66,15 +98,30 @@ HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的
 
 数据源由调用方选择，Auth 不读取进程数量或 Fabric。多实例需连接同一共享数据库和 namespace；cookie session 还需要共享 SessionStore。SQLite 文件只适用于能可靠访问同一个数据库文件的部署，不能用各实例独立文件声称共享撤销；多个进程共用一个文件时设置 `database.sqlite_journal_mode = "wal"`，默认的 rollback journal 下一个停在读事务里的进程会让其他进程的写入持续 BUSY。
 
-`SqlAuthStore::migrate(&database)` 幂等创建 `kxed_auth_accounts` 与 `kxed_auth_sessions`。`SqlAuthStore::new(database, namespace)` 使用已迁移的连接，namespace 为 1..=64 bytes 的字母、数字、`.`、`_`、`-`。SQL 条件总是包含 namespace。数据库连接由调用方管理，AuthPlugin 不关闭共享连接。
+`SqlAuthStore::migrate(&database, actor_id)` 幂等创建 `kxed_auth_subjects` 与 `kxed_auth_records`。`actor_id` 取 `AuditConfig::actor_id_kind()`，决定审计列的 id 类型。`SqlAuthStore::new(database, namespace)` 使用已迁移的连接，namespace 为 1..=64 bytes 的字母、数字、`.`、`_`、`-`。SQL 条件总是包含 namespace。数据库连接由调用方管理，AuthPlugin 不关闭共享连接。
 
-SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断、换租户替换和撤销在同一账户行锁下执行，防止跨实例超额签发或部分替换。后台清理先按摘要顺序锁住本批记录所属的账户行再删除，与登录保持相同的加锁顺序。`expires_at` 列保存绝对到期与闲置到期中较早者，写入和续期时维护，清理沿 `(namespace, expires_at)` 索引范围扫描，不遍历仍有效的记录；绝对到期以记录 body 为准。旧版本写入的记录该列为绝对到期，其中闲置过期的记录在绝对到期后清理。MySQL 写事务使用 READ COMMITTED，不同 subject 的并发登录不会因间隙锁互相死锁；SQLite 写事务以 IMMEDIATE 开始。账户行保留作为串行化依据；账户永久删除且所有访问停止后，应用可以在自己的删除事务中清理相应锚点。存储自定义实现必须保持相同原子性。
+`kxed_auth_accounts`、`kxed_auth_sessions` 两张表与 `kxt1_` token 不再读取。换用这两张新表后，原有 token 与 cookie 登录全部失效，旧表可以删除。
+
+SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断、换租户替换和撤销在同一账户行锁下执行，防止跨实例超额签发或部分替换。后台清理先按摘要顺序锁住本批记录所属的账户行再删除，与登录保持相同的加锁顺序。`expires_at` 列保存绝对到期与闲置到期中较早者，写入和续期时维护，清理沿 `(namespace, expires_at)` 索引范围扫描，不遍历仍有效的记录；绝对到期以记录 body 为准。MySQL 写事务使用 READ COMMITTED，不同 subject 的并发登录不会因间隙锁互相死锁；SQLite 写事务以 IMMEDIATE 开始。账户行保留作为串行化依据；账户永久删除且所有访问停止后，应用可以在自己的删除事务中清理相应锚点。存储自定义实现必须保持相同原子性。
+
+两张 SQL 表都带 [审计列](AUDIT.md)。签发写 `created_*` 与 `updated_*`，撤销写 `deleted_*` 并更新 `updated_*`；活动续期与 cookie 迁移不改审计列。没有登录用户时，签发的操作者是被签发的 principal 本身，即 guard 名与 subject；其余写入记录 `current_actor()`。
+
+撤销是软删除：记录写入 `deleted_*` 后立即不可用，`expires_at` 提前到 `revoked_retention_seconds` 之后，到期由后台清理物理删除。保留期内可以查询谁在何时撤销了哪条记录。`revoked_retention_seconds = 0` 时撤销直接删除记录。`MemoryAuthStore` 总是直接删除。
 
 AuthPlugin 启动检查存储可用性。plugin 所有的后台任务按配置分批删除过期认证记录，失败将 readiness 设为 NotReady，恢复后设为 Ready。shutdown 和启动回滚取消该任务。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
 
 ## 配置
 
-配置 namespace 为 `auth`，来源优先级与其他 typed ConfigSection 一致。以下字段位于 `auth.stateful`，环境变量使用 `KXED__AUTH__STATEFUL__字段名大写`。
+配置 namespace 为 `auth`，来源优先级与其他 typed ConfigSection 一致。
+
+| 字段 | 默认值 | 用途 |
+| --- | --- | --- |
+| `default_guard` | `user` | `with_store`、`with_sessions`、`with_validator` 声明的 guard 名 |
+| `guard_paths` | `[]` | `{ prefix, guard }` 列表，最多 64 条，最长前缀选择 primary guard |
+| `guards.<guard>.stateful` | 无 | 该 guard 的认证配置，整体覆盖 `auth.stateful`；最多 16 个 guard |
+| `jwt.guard` | 无 | JWT 身份所属 guard，未设置时为 `default_guard` |
+
+以下字段位于 `auth.stateful`，环境变量使用 `KXED__AUTH__STATEFUL__字段名大写`。
 
 | 字段 | 默认值 | 范围与用途 |
 | --- | ---: | --- |
@@ -85,6 +132,7 @@ AuthPlugin 启动检查存储可用性。plugin 所有的后台任务按配置�
 | `operation_timeout_seconds` | 5 | 1..=60，单次 AuthStore、账户 validator 或 cookie 有效性复查的调用期限 |
 | `cleanup_interval_seconds` | 300 | 1..=3600，后台清理间隔 |
 | `cleanup_batch_size` | 1000 | 1..=10000，每轮最多删除记录数 |
+| `revoked_retention_seconds` | 604800 | 0..=31536000，SQL 中已撤销记录的保留期；0 表示撤销时直接删除 |
 
 签发 options 可以缩短有效期，闲置超时不得大于本次有效期。密码验证、JWT 和路径策略配置见 [Auth README](../plugins/auth/README.md)。cookie 属性、存储和 expiry 见 [Session README](../plugins/session/README.md)。
 

@@ -4,7 +4,7 @@ mod actor;
 mod scope;
 mod sql;
 
-pub use actor::{Actor, ActorIdValue, MAX_ACTOR_TYPE_BYTES};
+pub use actor::{Actor, ActorIdValue, Stamp, MAX_ACTOR_TYPE_BYTES};
 pub use scope::{as_actor, current_actor, with_current_actor, within_request};
 pub use sql::{
     actor_id_type, actor_id_zero, audit_column_definitions, now_expr, timestamp_type, SqlDialect,

@@ -1,8 +1,8 @@
 use crate::{JwtConfig, StatefulAuthConfig};
-use kxed_core::{ConfigError, ConfigSection};
+use kxed_core::{ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 const MAX_PATH_RULES: usize = 64;
 const MAX_PATH_BYTES: usize = 256;
@@ -13,16 +13,48 @@ const MAX_ARGON2_TOTAL_WORK_KIB_PASSES: u64 = 4_194_304;
 
 #[derive(Deserialize)]
 pub struct AuthConfig {
+    pub default_guard: GuardName,
     pub default_policy: AuthPolicy,
     #[serde(default)]
     pub anonymous_paths: Vec<String>,
     #[serde(default)]
     pub required_paths: Vec<String>,
+    #[serde(default)]
+    pub guard_paths: Vec<GuardPathConfig>,
     pub max_bearer_bytes: usize,
     pub password: PasswordConfig,
     pub jwt: JwtConfig,
     #[serde(default)]
     pub stateful: StatefulAuthConfig,
+    #[serde(default)]
+    pub guards: BTreeMap<GuardName, AuthGuardConfig>,
+}
+
+/// 路径前缀对应的 primary guard，最长前缀优先；未匹配的路径使用 `default_guard`。
+#[derive(Clone, Deserialize)]
+pub struct GuardPathConfig {
+    pub prefix: String,
+    pub guard: GuardName,
+}
+
+#[derive(Clone, Copy, Default, Deserialize)]
+pub struct AuthGuardConfig {
+    /// 整体覆盖 `auth.stateful`，未写的字段取内置默认值。
+    #[serde(default)]
+    pub stateful: Option<StatefulAuthConfig>,
+}
+
+impl AuthConfig {
+    pub fn stateful_for(&self, guard: &str) -> StatefulAuthConfig {
+        self.guards
+            .get(guard)
+            .and_then(|config| config.stateful)
+            .unwrap_or(self.stateful)
+    }
+
+    pub fn jwt_guard(&self) -> &GuardName {
+        self.jwt.guard.as_ref().unwrap_or(&self.default_guard)
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -47,9 +79,11 @@ impl ConfigSection for AuthConfig {
 
     fn defaults() -> Value {
         json!({
+            "default_guard": "user",
             "default_policy": "anonymous",
             "anonymous_paths": [],
             "required_paths": [],
+            "guard_paths": [],
             "max_bearer_bytes": 8_192,
             "stateful": {
                 "token_lifetime_seconds": 2_592_000,
@@ -58,8 +92,10 @@ impl ConfigSection for AuthConfig {
                 "max_sessions_per_subject": 64,
                 "operation_timeout_seconds": 5,
                 "cleanup_interval_seconds": 300,
-                "cleanup_batch_size": 1_000
+                "cleanup_batch_size": 1_000,
+                "revoked_retention_seconds": 604_800
             },
+            "guards": {},
             "password": {
                 "max_concurrency": 4,
                 "max_password_bytes": 1_024,
@@ -70,6 +106,7 @@ impl ConfigSection for AuthConfig {
             },
             "jwt": {
                 "enabled": false,
+                "guard": null,
                 "issuers": [],
                 "audiences": [],
                 "clock_skew_secs": 60,
@@ -87,15 +124,39 @@ impl ConfigSection for AuthConfig {
 
     fn validate(&self) -> Result<(), ConfigError> {
         validate_paths(&self.anonymous_paths, &self.required_paths)?;
+        validate_guard_paths(&self.guard_paths)?;
         if !(128..=16_384).contains(&self.max_bearer_bytes) {
             return Err(section_error(
                 "max_bearer_bytes must be between 128 and 16384",
             ));
         }
+        if self.guards.len() > kxed_core::MAX_REQUEST_GUARDS {
+            return Err(section_error("auth.guards exceed 16 entries"));
+        }
         self.password.validate()?;
         self.stateful.validate()?;
+        for guard in self.guards.values() {
+            if let Some(stateful) = &guard.stateful {
+                stateful.validate()?;
+            }
+        }
         self.jwt.validate()
     }
+}
+
+fn validate_guard_paths(rules: &[GuardPathConfig]) -> Result<(), ConfigError> {
+    if rules.len() > MAX_PATH_RULES {
+        return Err(section_error("auth.guard_paths exceed 64 entries"));
+    }
+    let mut seen = HashSet::new();
+    for rule in rules {
+        if !valid_path(&rule.prefix) || !seen.insert(rule.prefix.as_str()) {
+            return Err(section_error(
+                "auth.guard_paths prefixes must be unique absolute paths without query or fragment",
+            ));
+        }
+    }
+    Ok(())
 }
 
 impl PasswordConfig {

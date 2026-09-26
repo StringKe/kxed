@@ -15,18 +15,24 @@ kxed-plugin-auth = { version = "0.1", features = ["session", "storage-postgres"]
 调用方提供数据源与隔离 namespace，框架不根据进程数量切换存储。SQL 连接由应用创建和关闭；各实例使用相同 namespace 和共享数据库。SQLite 与 MySQL 分别开启 `storage-sqlite`、`storage-mysql`。
 
 ```rust
+use kxed_core::audit::AuditConfig;
 use kxed_plugin_auth::{AuthError, AuthPlugin, SqlAuthStore};
 use kxed_plugin_auth::sea_orm::DatabaseConnection;
 use std::sync::Arc;
 
-async fn authentication(database: DatabaseConnection) -> Result<AuthPlugin, AuthError> {
-    SqlAuthStore::migrate(&database).await?;
+async fn authentication(
+    database: DatabaseConnection,
+    audit: &AuditConfig,
+) -> Result<AuthPlugin, AuthError> {
+    SqlAuthStore::migrate(&database, audit.actor_id_kind()).await?;
     let store = Arc::new(SqlAuthStore::new(database, "business")?);
     Ok(AuthPlugin::new().with_store(store).with_sessions())
 }
 ```
 
 `with_sessions()` 要求同时注册 `SessionPlugin`。生产环境为 cookie 数据提供共享 SessionStore，例如现有 Redis adapter；认证记录与 cookie 数据必须都可由接入实例读取。仅使用 bearer token 时省略 `with_sessions()`。`MemoryAuthStore::new(capacity)` 用于明确接受进程内语义的场景。
+
+`with_*` 声明默认 guard `user`。另一套用户体系用 `AuthPlugin::guard(AuthGuard::new("admin")?.with_store(..).with_sessions())` 追加，业务从 `AuthGuards::get("admin")` 取它的 `AuthSessions`。principal 的 subject 必须能转换成 `audit.actor_id_type`，默认是十进制主键。
 
 业务验证密码或其他凭据后调用 `AuthSessions::issue_token` 或 `login`。token 原文只在签发结果的 `SecretString` 中返回一次；数据库只保存摘要。应用使用 `revoke_current`、`RevokeScope` 和 `logout` 撤销登录态，用 `AuthSessionValidator` 检查账户状态、租户资格与安全戳。Fly 的 `FlyAccounts` 实现该 validator。
 
@@ -36,7 +42,7 @@ async fn authentication(database: DatabaseConnection) -> Result<AuthPlugin, Auth
 
 middleware 接受可撤销 bearer token、已登录 cookie session 和显式开启的 JWT。JWT 使用固定 issuer、audience、algorithm 与 verification key 校验，再将 claims 编译为 `Identity`。JWT 保持无状态，`logout` 不撤销 JWT。HTTP 与 WebSocket upgrade 使用同一 path policy。最长匹配规则获胜，`/api` 只匹配 `/api` 与 `/api/...`，不匹配 `/apix`。
 
-`default_policy` 默认为 `anonymous`，安装 plugin 本身不会隐式保护路由。需要保护的应用应设为 `required`，再用 `anonymous_paths` 列出登录等公开入口；也可以用 `required_paths` 保护部分路由。required 路由缺少身份或 bearer 无效时返回 `401`。重复 bearer header、已登录 cookie 与 bearer 并存、已有 identity 与新凭据冲突时返回 `400`。认证存储、validator 或请求上下文不可用时返回 `503`。
+`default_policy` 默认为 `anonymous`，安装 plugin 本身不会隐式保护路由。需要保护的应用应设为 `required`，再用 `anonymous_paths` 列出登录等公开入口；也可以用 `required_paths` 保护部分路由。required 路由缺少 primary guard 的身份或 bearer 无效时返回 `401`。重复 bearer header、同一 guard 的 cookie 与 bearer 并存、已有 identity 与新凭据冲突时返回 `400`。认证存储、validator 或请求上下文不可用时返回 `503`。
 
 请求热路径借用 `RequestContext`，并用 `has_identity()` 检查身份存在性，不 clone context 或 identity。JWT payload 大小先受 `max_bearer_bytes` 限制；claim 字符串随后受 framework `Identity` 的 subject、tenant 与 metadata 上限约束。
 
@@ -44,6 +50,9 @@ middleware 接受可撤销 bearer token、已登录 cookie session 和显式开�
 
 | key | default | contract |
 |---|---:|---|
+| `auth.default_guard` | `user` | `with_*` 声明的 guard 名 |
+| `auth.guard_paths` | `[]` | `{ prefix, guard }`，最长前缀选择 primary guard |
+| `auth.guards.<guard>.stateful` | 无 | 该 guard 的认证配置，整体覆盖 `auth.stateful` |
 | `auth.default_policy` | `anonymous` | `anonymous` 或 `required` |
 | `auth.anonymous_paths` | `[]` | 与 required path 合计最多 64 条，每条最多 256 bytes |
 | `auth.required_paths` | `[]` | 绝对 path prefix，不含 query、fragment 或结尾 `/` |
@@ -62,6 +71,7 @@ JWT 默认关闭。开启时必须同时配置至少一个 issuer、audience 与
 
 | key | default | contract |
 |---|---:|---|
+| `auth.jwt.guard` | `null` | JWT 身份所属 guard，未设置时为 `auth.default_guard` |
 | `auth.jwt.issuers` | `[]` | 最多 16 个唯一值，每个最多 512 bytes |
 | `auth.jwt.audiences` | `[]` | 最多 16 个唯一值，每个最多 512 bytes |
 | `auth.jwt.clock_skew_secs` | `60` | `0..=300` |

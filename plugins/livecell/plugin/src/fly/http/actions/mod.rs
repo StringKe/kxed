@@ -105,8 +105,9 @@ pub(super) async fn login(
             Ok(redirect(&accounts.home(None)))
         }
         AccountLogin::Challenge(challenge) => {
-            validate_principal(&challenge.principal)?;
-            accounts.installed()?.auth.logout(&session).await?;
+            let auth = &accounts.installed()?.auth;
+            validate_principal(&challenge.principal, auth.guard())?;
+            auth.logout(&session).await?;
             session.cycle_id().await?;
             session
                 .insert(
@@ -179,26 +180,25 @@ async fn establish(
     session: &Session,
     principal: AccountPrincipal,
 ) -> Result<(), Failure> {
-    validate_principal(&principal)?;
-    accounts
-        .installed()?
-        .auth
-        .login(
-            session,
-            AuthPrincipal::new(principal.subject).with_security_stamp(principal.security_stamp),
-            LoginOptions {
-                device: "browser".to_owned(),
-                ..LoginOptions::default()
-            },
-        )
-        .await?;
+    let auth = &accounts.installed()?.auth;
+    validate_principal(&principal, auth.guard())?;
+    auth.login(
+        session,
+        AuthPrincipal::new(principal.subject).with_security_stamp(principal.security_stamp),
+        LoginOptions {
+            device: "browser".to_owned(),
+            ..LoginOptions::default()
+        },
+    )
+    .await?;
     Ok(())
 }
 
-fn validate_principal(principal: &AccountPrincipal) -> Result<(), Failure> {
-    let guard = kxed_core::GuardName::new(kxed_plugin_auth::AUTH_GUARD)
-        .map_err(|_| Failure(AccountError::Unavailable))?;
-    if kxed_core::Identity::new(guard, principal.subject.as_str(), "session").is_err()
+fn validate_principal(
+    principal: &AccountPrincipal,
+    guard: &kxed_core::GuardName,
+) -> Result<(), Failure> {
+    if kxed_core::Identity::new(guard.clone(), principal.subject.as_str(), "session").is_err()
         || principal.security_stamp.is_empty()
         || principal.security_stamp.len() > 256
     {

@@ -1,13 +1,13 @@
 use crate::{
-    AuthError, AuthPrincipal, AuthSessions, AuthStore, LoginOptions, LoginPolicy, MemoryAuthStore,
-    RevokeScope, StatefulAuthConfig,
+    AuthError, AuthPrincipal, AuthStore, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
+    StatefulAuthConfig,
 };
 use std::sync::Arc;
 
 pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStore>) {
     first.health().await.unwrap();
     second.health().await.unwrap();
-    let auth = AuthSessions::new(first.clone(), StatefulAuthConfig::default()).unwrap();
+    let auth = super::sessions(first.clone(), StatefulAuthConfig::default());
     let token = auth
         .issue_token(
             AuthPrincipal::new("idle-user"),
@@ -48,7 +48,7 @@ pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStor
                 expired,
                 LoginPolicy::Concurrent,
                 64,
-                token.session.created_at + 2
+                &super::audit(token.session.created_at + 2)
             )
             .await,
         Err(AuthError::Invalid)
@@ -72,7 +72,11 @@ pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStor
         .unwrap();
     assert_eq!(
         second
-            .revoke("revoked-user", RevokeScope::All)
+            .revoke(
+                "revoked-user",
+                RevokeScope::All,
+                &super::audit(token.session.created_at)
+            )
             .await
             .unwrap(),
         1
@@ -97,7 +101,7 @@ pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStor
     replacement.principal.tenant = Some("tenant-b".into());
     replacement.info.tenant = replacement.principal.tenant.clone();
     assert!(second
-        .replace(&token.session.id, replacement.clone(), now)
+        .replace(&token.session.id, replacement.clone(), &super::audit(now))
         .await
         .unwrap());
     assert!(first
@@ -114,7 +118,7 @@ pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStor
     let mut late = replacement.clone();
     late.info.id = "b".repeat(32);
     assert!(!first
-        .replace(&token.session.id, late.clone(), now)
+        .replace(&token.session.id, late.clone(), &super::audit(now))
         .await
         .unwrap());
     assert!(second
@@ -125,11 +129,14 @@ pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStor
     late.principal.subject = "other-user".into();
     late.info.subject = "other-user".into();
     assert!(!first
-        .replace(&replacement.info.id, late, now)
+        .replace(&replacement.info.id, late, &super::audit(now))
         .await
         .unwrap());
     assert_eq!(
-        second.revoke("swap-user", RevokeScope::All).await.unwrap(),
+        second
+            .revoke("swap-user", RevokeScope::All, &super::audit(now))
+            .await
+            .unwrap(),
         1
     );
 
@@ -166,7 +173,11 @@ pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStor
         .is_none());
     assert_eq!(
         second
-            .revoke("device-user", RevokeScope::Device("phone".into()))
+            .revoke(
+                "device-user",
+                RevokeScope::Device("phone".into()),
+                &super::audit(now)
+            )
             .await
             .unwrap(),
         1
@@ -192,8 +203,8 @@ pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStor
         max_sessions_per_subject: 1,
         ..StatefulAuthConfig::default()
     };
-    let one = AuthSessions::new(first, config).unwrap();
-    let two = AuthSessions::new(second, config).unwrap();
+    let one = super::sessions(first, config);
+    let two = super::sessions(second, config);
     let mut tasks = tokio::task::JoinSet::new();
     for index in 0..16 {
         let auth = if index % 2 == 0 {

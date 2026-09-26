@@ -1,4 +1,4 @@
-use kxed_core::{testing::PluginHarness, ExposeSecret};
+use kxed_core::{audit::ActorIdKind, testing::PluginHarness, ExposeSecret};
 use kxed_plugin_auth::{
     sea_orm::{ConnectOptions, Database},
     AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, RevokeScope, SqlAuthStore,
@@ -10,7 +10,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let mut options = ConnectOptions::new("sqlite::memory:");
     options.max_connections(1).sqlx_logging(false);
     let database = Database::connect(options).await?;
-    SqlAuthStore::migrate(&database).await?;
+    SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
     let store = Arc::new(SqlAuthStore::new(database.clone(), "consumer")?);
     let cookies = MokaStore::new(Some(16));
     let mut running = PluginHarness::new()
@@ -20,24 +20,20 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     let auth = running.require_state::<AuthSessions>()?;
     let token = auth
-        .issue_token(AuthPrincipal::new("consumer-user"), LoginOptions::default())
+        .issue_token(AuthPrincipal::new("1001"), LoginOptions::default())
         .await?;
     let identity = auth.authenticate_token(token.token.expose_secret()).await?;
     let session = Session::new(None, Arc::new(cookies), None);
-    auth.login(
-        &session,
-        AuthPrincipal::new("consumer-user"),
-        LoginOptions::default(),
-    )
-    .await?;
+    auth.login(&session, AuthPrincipal::new("1001"), LoginOptions::default())
+        .await?;
     assert_eq!(
         auth.authenticate_session(&session)
             .await?
             .unwrap()
             .subject(),
-        "consumer-user"
+        "1001"
     );
-    assert_eq!(auth.revoke("consumer-user", RevokeScope::All).await?, 2);
+    assert_eq!(auth.revoke("1001", RevokeScope::All).await?, 2);
     assert!(!auth.validate_identity(&identity).await?);
     assert!(auth.authenticate_session(&session).await?.is_none());
     running.shutdown().await?;

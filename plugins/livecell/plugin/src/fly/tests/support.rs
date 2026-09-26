@@ -55,6 +55,7 @@ impl Fixture {
             .register(&livecell.runtime())
             .unwrap();
         let running = PluginHarness::new()
+            .config_override("audit.actor_id_type", "varchar")
             .plugin(SessionPlugin::new())
             .plugin(
                 AuthPlugin::new()

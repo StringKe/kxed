@@ -4,8 +4,9 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 pub use config::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
 use jsonwebtoken::{decode, decode_header, Algorithm, AlgorithmFamily, DecodingKey, Validation};
+use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginError, PluginResult};
-use kxed_core::{ExposeSecret, Identity};
+use kxed_core::{ExposeSecret, GuardName, Identity};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -27,6 +28,8 @@ struct CompiledKey {
 }
 
 struct IdentityMapping {
+    guard: GuardName,
+    actor_id: ActorIdKind,
     tenant: Option<Arc<str>>,
     metadata: Arc<[MetadataMapping]>,
 }
@@ -38,7 +41,11 @@ struct MetadataMapping {
 }
 
 impl JwtVerifier {
-    pub(crate) fn compile(config: &JwtConfig) -> PluginResult<Option<Self>> {
+    pub(crate) fn compile(
+        config: &JwtConfig,
+        guard: GuardName,
+        actor_id: ActorIdKind,
+    ) -> PluginResult<Option<Self>> {
         let mut keys = Vec::with_capacity(config.keys.len());
         let mut keyed = HashMap::with_capacity(config.keys.len());
         for source in &config.keys {
@@ -67,6 +74,8 @@ impl JwtVerifier {
             keyed,
             require_type: config.require_type,
             identity: IdentityMapping {
+                guard,
+                actor_id,
                 tenant: config.tenant_claim.as_deref().map(Arc::from),
                 metadata,
             },
@@ -122,7 +131,8 @@ impl IdentityMapping {
             _ => return Err(()),
         };
         let subject = take_string(&mut claims, "sub", true)?.ok_or(())?;
-        let mut identity = Identity::new(crate::auth_guard(), subject, "bearer").map_err(|_| ())?;
+        self.actor_id.parse(&subject).map_err(|_| ())?;
+        let mut identity = Identity::new(self.guard.clone(), subject, "bearer").map_err(|_| ())?;
         if let Some(claim) = &self.tenant {
             if let Some(tenant) = take_string(&mut claims, claim, true)? {
                 identity = identity.with_tenant(tenant).map_err(|_| ())?;

@@ -1,7 +1,8 @@
 use super::{replaced, AuthStore};
-use crate::{AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession};
+use crate::{AuthAudit, AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession};
 use std::{collections::HashMap, sync::Mutex};
 
+/// 进程内存储不保留审计列，撤销与替换直接删除记录。
 pub struct MemoryAuthStore {
     sessions: Mutex<HashMap<String, StoredAuthSession>>,
     capacity: usize,
@@ -30,14 +31,15 @@ impl AuthStore for MemoryAuthStore {
         })
     }
 
-    fn issue(
-        &self,
+    fn issue<'a>(
+        &'a self,
         session: StoredAuthSession,
         policy: LoginPolicy,
         limit: usize,
-        now: i64,
-    ) -> AuthFuture<'_, ()> {
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, ()> {
         Box::pin(async move {
+            let now = audit.now;
             if !(1..=1_024).contains(&limit) || !session.active(now) {
                 return Err(AuthError::Invalid);
             }
@@ -70,9 +72,10 @@ impl AuthStore for MemoryAuthStore {
         &'a self,
         current: &'a str,
         session: StoredAuthSession,
-        now: i64,
+        audit: &'a AuthAudit,
     ) -> AuthFuture<'a, bool> {
         Box::pin(async move {
+            let now = audit.now;
             if !session.active(now) {
                 return Err(AuthError::Invalid);
             }
@@ -87,6 +90,26 @@ impl AuthStore for MemoryAuthStore {
             }
             records.remove(current);
             records.insert(session.info.id.clone(), session);
+            Ok(true)
+        })
+    }
+
+    fn rebind<'a>(
+        &'a self,
+        id: &'a str,
+        from: &'a str,
+        to: &'a str,
+        now: i64,
+    ) -> AuthFuture<'a, bool> {
+        Box::pin(async move {
+            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
+            let Some(record) = records
+                .get_mut(id)
+                .filter(|record| record.active(now) && record.cookie_id.as_deref() == Some(from))
+            else {
+                return Ok(false);
+            };
+            record.cookie_id = Some(to.to_owned());
             Ok(true)
         })
     }
@@ -122,7 +145,12 @@ impl AuthStore for MemoryAuthStore {
         })
     }
 
-    fn revoke<'a>(&'a self, subject: &'a str, scope: RevokeScope) -> AuthFuture<'a, u64> {
+    fn revoke<'a>(
+        &'a self,
+        subject: &'a str,
+        scope: RevokeScope,
+        _audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, u64> {
         Box::pin(async move {
             let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
             let before = records.len();

@@ -15,6 +15,9 @@ const MAX_PEM_BYTES: usize = 65_536;
 #[derive(Deserialize)]
 pub struct JwtConfig {
     pub enabled: bool,
+    /// JWT 身份所属的 guard，省略时为 `auth.default_guard`。
+    #[serde(default)]
+    pub guard: Option<kxed_core::GuardName>,
     #[serde(default)]
     pub issuers: Vec<String>,
     #[serde(default)]

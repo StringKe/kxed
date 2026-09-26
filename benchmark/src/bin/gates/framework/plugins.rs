@@ -138,7 +138,7 @@ async fn verify_auth(http_addr: SocketAddr) -> Result<(), String> {
         &[("Authorization", authorization.as_str())],
     )
     .await?;
-    if authenticated.status != 200 || authenticated.body != "benchmark-user" {
+    if authenticated.status != 200 || authenticated.body != "1001" {
         return Err("authentication did not publish the framework identity".into());
     }
     Ok(())
@@ -150,7 +150,7 @@ fn token() -> Result<String, String> {
     encode(
         &header,
         &Claims {
-            sub: "benchmark-user",
+            sub: "1001",
             iss: "https://issuer.example",
             aud: "kxed-bench",
             exp: get_current_timestamp() + 300,

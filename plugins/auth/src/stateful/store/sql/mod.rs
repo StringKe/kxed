@@ -1,20 +1,25 @@
 use super::AuthStore;
-use crate::{AuthError, AuthFuture, AuthSessionInfo, LoginPolicy, RevokeScope, StoredAuthSession};
+use crate::{
+    AuthAudit, AuthError, AuthFuture, AuthSessionInfo, LoginPolicy, RevokeScope, StoredAuthSession,
+};
+use kxed_core::audit::{ActorIdKind, SqlDialect};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, QueryResult,
 };
 
+mod audit;
 mod schema;
 mod write;
 
-const TABLE: &str = "kxed_auth_sessions";
-const ACCOUNTS: &str = "kxed_auth_accounts";
+const TABLE: &str = "kxed_auth_records";
+const SUBJECTS: &str = "kxed_auth_subjects";
 
 #[derive(Clone)]
 pub struct SqlAuthStore {
     database: DatabaseConnection,
     namespace: String,
+    dialect: SqlDialect,
 }
 
 impl SqlAuthStore {
@@ -32,20 +37,20 @@ impl SqlAuthStore {
         {
             return Err(AuthError::Invalid);
         }
-        if !matches!(
-            database.get_database_backend(),
-            DbBackend::Postgres | DbBackend::MySql | DbBackend::Sqlite
-        ) {
-            return Err(AuthError::Invalid);
-        }
+        let dialect = dialect(database.get_database_backend())?;
         Ok(Self {
             database,
             namespace,
+            dialect,
         })
     }
 
-    pub async fn migrate(database: &DatabaseConnection) -> Result<(), AuthError> {
-        schema::migrate(database).await
+    /// 审计 id 列按 `kind` 建表，必须与应用 `audit.actor_id_type` 一致。
+    pub async fn migrate(
+        database: &DatabaseConnection,
+        kind: ActorIdKind,
+    ) -> Result<(), AuthError> {
+        schema::migrate(database, kind).await
     }
 
     fn scope(&self) -> Cond {
@@ -60,7 +65,7 @@ impl SqlAuthStore {
     fn select(&self) -> SelectStatement {
         Query::select()
             .from(TABLE)
-            .columns(["id", "body", "last_seen_at"])
+            .columns(["id", "body", "last_seen_at", "cookie_id"])
             .cond_where(self.scope())
             .to_owned()
     }
@@ -111,7 +116,21 @@ impl SqlAuthStore {
     }
 }
 
+pub(super) fn dialect(backend: DbBackend) -> Result<SqlDialect, AuthError> {
+    match backend {
+        DbBackend::Postgres => Ok(SqlDialect::Postgres),
+        DbBackend::MySql => Ok(SqlDialect::MySql),
+        DbBackend::Sqlite => Ok(SqlDialect::Sqlite),
+        _ => Err(AuthError::Invalid),
+    }
+}
+
+/// 未撤销且未过期；撤销后软删除的记录保留到清理，但不再被认证或列出。
 fn active(now: i64) -> Cond {
+    live(now).add(Expr::col("deleted_at").is_null())
+}
+
+fn live(now: i64) -> Cond {
     Cond::all().add(Expr::col("expires_at").gt(now)).add(
         Cond::any().add(Expr::col("idle_seconds").eq(0_i64)).add(
             Expr::col("last_seen_at")
@@ -148,6 +167,7 @@ fn decode(row: QueryResult) -> Result<StoredAuthSession, AuthError> {
         return Err(AuthError::Unavailable);
     }
     record.info.last_seen_at = row.try_get("", "last_seen_at").map_err(unavailable)?;
+    record.cookie_id = row.try_get("", "cookie_id").map_err(unavailable)?;
     Ok(record)
 }
 
@@ -158,13 +178,18 @@ fn unavailable(_: sea_orm::DbErr) -> AuthError {
 impl AuthStore for SqlAuthStore {
     fn health(&self) -> AuthFuture<'_, ()> {
         Box::pin(async move {
-            let query = self.select().limit(1).to_owned();
+            let query = self
+                .select()
+                .columns(kxed_core::audit::AUDIT_COLUMNS)
+                .limit(1)
+                .to_owned();
             if let Some(row) = self.database.query_one(&query).await.map_err(unavailable)? {
                 decode(row)?;
             }
             let query = Query::select()
-                .from(ACCOUNTS)
+                .from(SUBJECTS)
                 .column("account")
+                .columns(kxed_core::audit::AUDIT_COLUMNS)
                 .cond_where(self.scope())
                 .limit(1)
                 .to_owned();
@@ -173,22 +198,31 @@ impl AuthStore for SqlAuthStore {
         })
     }
 
-    fn issue(
-        &self,
+    fn issue<'a>(
+        &'a self,
         session: StoredAuthSession,
         policy: LoginPolicy,
         limit: usize,
-        now: i64,
-    ) -> AuthFuture<'_, ()> {
-        Box::pin(self.insert(session, policy, limit, now))
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, ()> {
+        Box::pin(self.insert(session, policy, limit, audit))
     }
     fn replace<'a>(
         &'a self,
         current: &'a str,
         session: StoredAuthSession,
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, bool> {
+        Box::pin(self.swap(current, session, audit))
+    }
+    fn rebind<'a>(
+        &'a self,
+        id: &'a str,
+        from: &'a str,
+        to: &'a str,
         now: i64,
     ) -> AuthFuture<'a, bool> {
-        Box::pin(self.swap(current, session, now))
+        Box::pin(self.move_cookie(id, from, to, now))
     }
     fn load<'a>(
         &'a self,
@@ -201,8 +235,13 @@ impl AuthStore for SqlAuthStore {
     fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
         Box::pin(self.list_records(subject, now))
     }
-    fn revoke<'a>(&'a self, subject: &'a str, scope: RevokeScope) -> AuthFuture<'a, u64> {
-        Box::pin(self.remove(subject, scope))
+    fn revoke<'a>(
+        &'a self,
+        subject: &'a str,
+        scope: RevokeScope,
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, u64> {
+        Box::pin(self.remove(subject, scope, audit))
     }
     fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
         Box::pin(self.prune_records(now, limit))
