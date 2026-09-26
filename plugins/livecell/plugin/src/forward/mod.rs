@@ -173,10 +173,6 @@ impl LivecellForward {
         self.runtime.clone()
     }
 
-    pub(crate) fn channels(&self) -> Arc<LivecellChannels> {
-        self.channels.clone()
-    }
-
     pub(crate) fn attachments(&self) -> Arc<LivecellAttachments> {
         self.attachments.clone()
     }

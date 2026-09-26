@@ -23,7 +23,7 @@ pub(super) async fn run(
     message: ClientMessage,
     raw: Vec<u8>,
 ) -> Result<(), AppErr> {
-    let Ok((registration, pushes)) = forward.channels().register() else {
+    let Some((registration, pushes)) = forward.open_channel() else {
         return Ok(());
     };
     // 代理会话的限流 key 是本机通道号：不采信任何客户端 header，也不让全节点
@@ -46,14 +46,15 @@ pub(super) async fn run(
         revision: message.revision,
         event_id: message.event_id.clone(),
     };
-    let handshake = match resolve(&forward, owner, &viewer, reply, echo.clone()).await {
-        Outcome::Body(body) => body,
-        Outcome::Remount(body) => {
-            let _ = send_body(&socket, &viewer, runtime.as_ref(), &body).await;
-            return Ok(());
-        }
-        Outcome::Close => return Ok(()),
-    };
+    let handshake =
+        match resolve(&forward, LcOp::Connect, owner, &viewer, reply, echo.clone()).await {
+            Outcome::Body(body) => body,
+            Outcome::Remount(body) => {
+                let _ = send_body(&socket, &viewer, runtime.as_ref(), &body).await;
+                return Ok(());
+            }
+            Outcome::Close => return Ok(()),
+        };
     let mut tracked = echo;
     if let Some(next) = reply_probe(&handshake) {
         tracked.page = next.0;
@@ -106,11 +107,13 @@ pub(super) struct TrackedPage {
 /// 单次回程统一处置：Missing/Draining 按 §3.9 合成 Remount 帧，其余 Close。
 async fn resolve(
     forward: &Arc<LivecellForward>,
+    op: LcOp,
     owner: OwnerId,
     viewer: &Viewer,
     reply: Result<(LcReply, Bytes), ForwardFailure>,
     echo: TrackedPage,
 ) -> Outcome {
+    forward.record_socket_reply(op, &reply);
     match reply {
         Ok((
             LcReply::Inline {
@@ -120,8 +123,18 @@ async fn resolve(
         )) => Outcome::Body(body),
         Ok((reply @ LcReply::Stream { .. }, _)) => {
             match forward.fetch_stream(owner, &reply, viewer).await {
-                Ok((200, _, body)) => Outcome::Body(body),
-                _ => Outcome::Close,
+                Ok((status, _, body)) => {
+                    forward.record_ok(op);
+                    if status == 200 {
+                        Outcome::Body(body)
+                    } else {
+                        Outcome::Close
+                    }
+                }
+                Err(failure) => {
+                    forward.record_failure(op, &failure);
+                    Outcome::Close
+                }
             }
         }
         Ok((LcReply::Missing, _)) if forward.recovery_enabled() => Outcome::Remount(
@@ -258,7 +271,16 @@ async fn deliver_reply(
     reply: Result<(LcReply, Bytes), ForwardFailure>,
     tracked: &mut TrackedPage,
 ) -> bool {
-    match resolve(forward, owner, viewer, reply, tracked.clone()).await {
+    match resolve(
+        forward,
+        LcOp::Message,
+        owner,
+        viewer,
+        reply,
+        tracked.clone(),
+    )
+    .await
+    {
         Outcome::Body(body) => {
             if let Some(next) = reply_probe(&body) {
                 tracked.page = next.0;

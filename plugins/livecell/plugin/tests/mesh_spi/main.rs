@@ -2,6 +2,7 @@
 //! token 与 fail-closed 的唯一依据。整组用例不链接 facade 也不链接 Fabric，
 //! 依赖方向因此由能否编译并跑通来证明，而不是由声明来证明。
 
+mod recovery;
 mod scripted;
 
 use kxed_core::testing::PluginHarness;

@@ -109,6 +109,48 @@ async fn list_page_delete_action_removes_the_record() {
     assert_eq!(notes.titles(), vec!["Second note".to_string()]);
 }
 
+/// 一次可重试的读取失败只是暂时状态：页面保留表格与动作，数据源恢复后下一个事件照常执行。
+#[tokio::test]
+async fn a_retryable_list_failure_leaves_the_page_usable() {
+    let notes = Notes::seed();
+    let runtime = runtime_for(&notes);
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/notes", None, viewer.clone())
+        .await
+        .expect("mount list");
+    notes.fail_loads(1);
+    let first = runtime
+        .handle(
+            message(
+                &mounted,
+                "delete-1",
+                mounted.revision,
+                Vec::new(),
+                vec![call(ACTION_DELETE, vec![json!("1")])],
+            ),
+            &viewer,
+        )
+        .await
+        .expect("delete with a failed reload");
+    assert_eq!(notes.titles(), vec!["Second note".to_string()]);
+    let second = runtime
+        .handle(
+            message(
+                &mounted,
+                "delete-2",
+                first.revision,
+                Vec::new(),
+                vec![call(ACTION_DELETE, vec![json!("2")])],
+            ),
+            &viewer,
+        )
+        .await
+        .expect("delete after the source recovered");
+    assert_eq!(second.error, None);
+    assert!(notes.titles().is_empty(), "{:?}", notes.titles());
+}
+
 #[tokio::test]
 async fn create_page_reports_validation_before_writing() {
     let notes = Notes::seed();

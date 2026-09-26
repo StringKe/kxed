@@ -181,8 +181,11 @@ impl<R: ResourceContract> ListPage<R> {
     }
 
     async fn authorize_rows(&mut self, viewer: &Viewer) -> Result<(), ResourceError> {
+        // 可重试错误下表格保留上一页快照，行权限与动作按快照重算，页面才能在数据源恢复后继续操作。
         if let Some(error) = self.table.status().error() {
-            return Err(error.clone().into());
+            if !error.is_retryable() {
+                return Err(error.clone().into());
+            }
         }
         self.row_access.clear();
         for row in self.table.records() {

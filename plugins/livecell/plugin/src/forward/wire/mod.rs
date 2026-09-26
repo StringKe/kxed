@@ -281,9 +281,11 @@ pub(crate) enum LcRelayBody {
         chunks: u32,
     },
     /// 不是扇出：重挂成功的节点用它作废别处可能仍然活着的同名 page，
-    /// 封住 Gone 误判把一个逻辑会话分叉成两份页面的窗口。
+    /// 封住 Gone 误判把一个逻辑会话分叉成两份页面的窗口。page token 不是凭证，
+    /// 接收侧只摘除属于 `session`（发起重挂的浏览器 cookie）的 page。
     Retire {
         page: String,
+        session: String,
     },
 }
 

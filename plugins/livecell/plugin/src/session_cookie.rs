@@ -131,7 +131,16 @@ pub(super) async fn remount_command(
         Some(Locality::Local) => cookie,
         _ => None,
     };
-    local_remount(runtime, ctx, body, session_for_remount, Some(&forward)).await
+    let retire = cookie.map(|session| (&forward, session));
+    local_remount(
+        runtime,
+        ctx,
+        body,
+        session_for_remount,
+        Some(&forward),
+        retire,
+    )
+    .await
 }
 
 /// forward 关闭但 recovery 开启时的重挂入口：没有这条路径，死 page 的
@@ -143,15 +152,17 @@ pub(super) async fn local_remount_command(
     headers: &HeaderMap,
 ) -> Response {
     let session = requested_session(headers);
-    local_remount(runtime, ctx, body, session, None).await
+    local_remount(runtime, ctx, body, session, None, None).await
 }
 
+/// `retire` 是作废广播的收件凭据：旧 page 所在 session 的 cookie，没有它就不广播。
 async fn local_remount(
     runtime: Arc<LivecellRuntime>,
     ctx: AppCtx,
     body: Vec<u8>,
     session: Option<&str>,
     forward: Option<&Arc<LivecellForward>>,
+    retire: Option<(&Arc<LivecellForward>, &str)>,
 ) -> Response {
     let message = match runtime.decode_message(&body) {
         Ok(message) => message,
@@ -166,8 +177,8 @@ async fn local_remount(
                 Ok(body) => body,
                 Err(error) => return runtime_error_response(error),
             };
-            if let Some(forward) = forward {
-                super::fanout::broadcast_retire(forward, &retired);
+            if let Some((forward, session)) = retire {
+                super::fanout::broadcast_retire(forward, &retired, session);
             }
             record(forward, RemountOutcome::Ok);
             let mut response = json_bytes(StatusCode::OK, body);

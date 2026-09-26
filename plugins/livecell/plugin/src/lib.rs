@@ -263,9 +263,11 @@ impl Plugin for LivecellPlugin {
                     runtime.clone(),
                     Some(forwarder.clone()),
                 ))?;
-                let attachments = forwarder.attachments();
-                ctx.provide(attachments.clone())?;
-                spawn_attach_reaper(&ctx, attachments, forward_section.connection_ttl)?;
+                spawn_attach_reaper(
+                    &ctx,
+                    forwarder.attachments(),
+                    forward_section.connection_ttl,
+                )?;
                 Some(forwarder)
             } else {
                 ctx.provide(notify::LivecellFanout::new(runtime.clone(), None))?;
@@ -296,8 +298,8 @@ impl Plugin for LivecellPlugin {
         self.runtime.begin_drain();
         // drain 中的进程不再为远端连接保活 page：全部 attachment 立即回收，
         // 各节点的浏览器会重连到存活节点并按 recovery 合同原地重挂。
-        if let Ok(attachments) = ctx.state::<forward::LivecellAttachments>() {
-            attachments.reap_all();
+        if let Ok(forward) = ctx.state::<LivecellForward>() {
+            forward.attachments().reap_all();
         }
         Box::pin(async { Ok(()) })
     }

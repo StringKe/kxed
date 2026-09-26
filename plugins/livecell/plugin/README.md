@@ -12,12 +12,12 @@ kxed-plugin-livecell = "0.1"
 
 ## 接线职责
 
-- `LivecellPlugin`：build 期挂 WebSocket 路由与能力发现 GET，start 期挂 HTTP router、页面清扫任务与转发面，drain 期回收全部远端 attachment。
+- `LivecellPlugin`：build 期挂 WebSocket 路由与能力发现 GET，start 期挂 HTTP router、页面清扫任务与转发面，drain 期回收全部远端 attachment 并拒绝新的远端连接。
 - `livecell.*` typed `ConfigSection`：`LivecellSection` 及其 `recovery` / `forward` 两组设置是默认值、取值范围与 fail-closed 校验的唯一 owner。
 - Pinned 归址：page token 前 16 个十六进制字符是铸造进程的归址标签，`Locality` 的 Local / Foreign / Gone / Unsettled 四态判定在本 package 内完成。
 - 转发面：HTTP 命令、首屏渲染、上传三段式与 WebSocket 代理会话的单跳投递，含准入闸、按来源令牌桶、大响应分块暂存与拉取。
 - Relay 扇出与 session 归址：`ClusterRelay` 传播 push/broadcast，notify 按 session owner 单跳投递。
-- 重挂成功后向可见 peer 发送旧 page 的 Retire 消息。投递尽力而为，不构成页面唯一性的屏障。
+- 重挂成功后向可见 peer 发送旧 page 与发起方 session 的 Retire 消息，接收方只摘除属于该 session 的 page。投递尽力而为，不构成页面唯一性的屏障。
 - `kxed_livecell_*` 指标与它们的零值渲染 `idle_metrics`。
 - 可选 `FlyAccountPlugin`：将 Fly 的账户 service 接入 SessionPlugin、HTTP 表单、可信身份和连接撤销检查。
 

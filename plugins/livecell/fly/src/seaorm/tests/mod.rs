@@ -138,12 +138,14 @@ async fn backend(url: &str) {
         many_to_many::composite_keys(&working).await;
         many_to_many::scope_and_concurrency(&working).await;
         many_to_many::target_lock(&working).await;
+        many_to_many::concurrent_writers(&working).await;
         many_to_many::cursor_pagination(&working).await;
         audit::stamps_and_soft_delete(&working).await;
         audit::visibility_and_scope(&working).await;
         audit::fail_closed(&working).await;
         audit::has_many_association(&working).await;
         audit::many_to_many_restore(&working).await;
+        audit::unaudited_target_delete(&working).await;
         audit::time_cursor(&working).await;
         audit::pivot_time_cursor(&working).await;
     })

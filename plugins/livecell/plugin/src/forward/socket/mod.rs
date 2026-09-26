@@ -2,14 +2,17 @@
 //! owner 产出的最终帧在这里分块、逐帧过 mesh。
 
 mod sequence;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use sequence::RelaySequencer;
 
 use super::attach::PumpDeps;
-use super::wire::{LcHeader, LcOp};
+use super::wire::{LcHeader, LcOp, LcReply};
 use super::LivecellForward;
 use crate::mesh::{LivecellMesh, MeshInbound, OwnerId};
-use crate::socket::{frames_with, PROXY_THRESHOLD};
+use crate::metrics::{ForwardOp, ForwardOutcome};
+use crate::socket::{frames_with, ChannelReceiver, ChannelRegistration, PROXY_THRESHOLD};
 use bytes::Bytes;
 use kxed_core::Reject;
 use kxed_livecell::{LivecellRuntime, ServerMessage, Viewer};
@@ -38,6 +41,40 @@ impl LivecellForward {
         let reply =
             super::wire::LcReply::decode(&reply_header).map_err(super::ForwardFailure::Wire)?;
         Ok((reply, body))
+    }
+
+    /// 代理会话的通道登记。表满时连接只能被关闭，必须留下计数与日志，
+    /// 否则浏览器反复重连而 /metrics 上没有任何拒绝信号。
+    pub(crate) fn open_channel(&self) -> Option<(ChannelRegistration, ChannelReceiver)> {
+        let opened = self.channels.register().ok();
+        if opened.is_none() {
+            tracing::warn!(target: "kxed::livecell", "livecell proxy channel table is full");
+            self.metrics
+                .record_forward(ForwardOp::Connect, ForwardOutcome::Overloaded);
+        }
+        opened
+    }
+
+    /// WS 代理回程的计量，与 HTTP 转发共用 forward_total：Stream 要等分块拉回
+    /// 才有结论，由调用方在拉取之后记账。
+    pub(crate) fn record_socket_reply(
+        &self,
+        op: LcOp,
+        reply: &Result<(LcReply, Bytes), super::ForwardFailure>,
+    ) {
+        let outcome = match reply {
+            Ok((LcReply::Stream { .. }, _)) => return,
+            Ok((LcReply::Inline { .. }, _)) => ForwardOutcome::Ok,
+            Ok((LcReply::Missing, _)) => ForwardOutcome::Missing,
+            Ok((LcReply::Draining, _)) => ForwardOutcome::Draining,
+            Ok((LcReply::Busy, _)) => ForwardOutcome::Busy,
+            Err(failure) => {
+                tracing::debug!(target: "kxed::livecell", op = ?op, "livecell proxy ask failed");
+                failure.outcome()
+            }
+        };
+        self.metrics
+            .record_forward(super::wire_op_label(op), outcome);
     }
 
     /// 代理 keepalive 与 Detach 的空载 tell：尽力而为，失败只代表 attachment

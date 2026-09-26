@@ -93,6 +93,11 @@ pub(super) fn runtime_status(error: &RuntimeError) -> StatusCode {
         | RuntimeError::InvalidMessage => StatusCode::BAD_REQUEST,
         RuntimeError::Navigation(MountError::NotFound) => StatusCode::NOT_FOUND,
         RuntimeError::Navigation(MountError::Forbidden) => StatusCode::FORBIDDEN,
+        // 满载、drain 与归址不可用是本进程的暂时状态：给可重试的 503，浏览器的
+        // POST 重试与重挂退避才不会把它记成一次结构性失败。
+        RuntimeError::Navigation(
+            MountError::Capacity | MountError::Draining | MountError::Addressing,
+        ) => StatusCode::SERVICE_UNAVAILABLE,
         RuntimeError::Navigation(_) => StatusCode::UNPROCESSABLE_ENTITY,
         RuntimeError::ResourceLimit { .. } => StatusCode::PAYLOAD_TOO_LARGE,
         RuntimeError::ConnectRequired => StatusCode::BAD_REQUEST,

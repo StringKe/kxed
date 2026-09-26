@@ -11,6 +11,7 @@ use crate::mesh::{LivecellMesh, OwnerId};
 use bytes::Bytes;
 use kxed_livecell::{ClientMessage, ConnectOutcome, LivecellRuntime, RuntimeError, Viewer};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{broadcast, Semaphore};
@@ -40,6 +41,8 @@ pub(crate) struct LivecellAttachments {
     connection_ttl: Duration,
     stage: Arc<StreamStage>,
     push_budget: Arc<Semaphore>,
+    /// drain 之后不再接纳新的远端连接：接入节点收到 Draining 后让浏览器迁往存活节点。
+    closed: AtomicBool,
     inner: Mutex<HashMap<AttachKey, AttachedConnection>>,
 }
 
@@ -73,6 +76,7 @@ impl LivecellAttachments {
             connection_ttl,
             stage,
             push_budget,
+            closed: AtomicBool::new(false),
             inner: Mutex::new(HashMap::new()),
         }
     }
@@ -89,6 +93,9 @@ impl LivecellAttachments {
         let Some(source) = source else {
             return Ok((LcReply::Busy, Bytes::new()));
         };
+        if self.closed.load(Ordering::Acquire) {
+            return Ok((LcReply::Draining, Bytes::new()));
+        }
         if self.len() >= self.max_attachments {
             return Ok((LcReply::Busy, Bytes::new()));
         }
@@ -108,7 +115,12 @@ impl LivecellAttachments {
                     .encode_response(&connected.response)
                     .map_err(InboundFailure::Runtime)?;
                 if !self.attach(source, header.epoch, header.channel, viewer, connected) {
-                    return Ok((LcReply::Busy, Bytes::new()));
+                    let reply = if self.closed.load(Ordering::Acquire) {
+                        LcReply::Draining
+                    } else {
+                        LcReply::Busy
+                    };
+                    return Ok((reply, Bytes::new()));
                 }
                 self.reply(body)
             }
@@ -243,7 +255,7 @@ impl LivecellAttachments {
         ))
         .abort_handle();
         let mut guard = self.inner.lock().expect("Livecell attachments");
-        if guard.len() >= self.max_attachments {
+        if guard.len() >= self.max_attachments || self.closed.load(Ordering::Acquire) {
             drop(guard);
             pump.abort();
             self.runtime.disconnect(&connected.session, &connected.page);

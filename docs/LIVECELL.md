@@ -272,7 +272,7 @@ expiry/shutdown -> drop -> leave all topics -> release state
 
 pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。客户端可以从合法 token 读出 tag，因此它只用于归址，不能作为身份凭证。owner 校验 page、session、connection、CSRF 与 Viewer；不存在的 page 返回 `PageNotFound`，不存在的 session 不能指定远端创建页面。接入节点的转发和重挂仍受并发、来源速率与 page 容量限制。
 
-`Locality::Gone` 是活性超时，不证明 owner 已经终止。重挂成功后，adapter 向可见 peer 发送旧 page 的 Retire 消息，接收方幂等 drop 对应页面。该投递尽力而为，不是 fencing 或一致性屏障；分区、暂停或背压可能阻止作废到达，旧 page 仍按自己的 lease 与 `resume_ttl` 回收。
+`Locality::Gone` 是活性超时，不证明 owner 已经终止。重挂成功后，adapter 向可见 peer 发送旧 page 的 Retire 消息，消息携带发起重挂的浏览器 session cookie；接收方只在该 page 登记于这个 session 时幂等 drop，只知道 page token 的请求摘不掉别人的页面，没有 session cookie 的重挂不广播。该投递尽力而为，不是 fencing 或一致性屏障；分区、暂停或背压可能阻止作废到达，旧 page 仍按自己的 lease 与 `resume_ttl` 回收。
 
 因此短暂的页面并存仍然可能发生。页面 mount 不能承担全局唯一资源占用；业务副作用需要 service 的持久幂等约束。有状态实体的唯一归属与接管由独立的 [Resident 合同](RESIDENT.md) 保证。
 
@@ -287,7 +287,7 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
 
 Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.quorum` 约束（见 [`RESIDENT.md`](RESIDENT.md) 第 5 节）。因此放置面 degraded 期间 page 继续可用，而同一页面内发起的 Resident 调用返回 `Unavailable`。
 
-接入节点的转发准入闸对 HTTP 转发、WebSocket 中继和 `POST /_livecell/upload` 统一生效：并发闸 `try_acquire` 失败直接 503 不排队，按来源限流使用定长 4096 桶的令牌桶。限流 key 默认不采信 `X-Forwarded-For`，改为请求自带的 page 或 session token；只有把 `livecell.forward.trusted_proxy` 设为 `forwarded_headers` 才取该 header 的首段，语义与 `security.trusted_proxy.policy` 一致。
+forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST 与 QUERY 命令（在归址判定之前，本机 page 的命令同样计入）、首屏渲染转发、WebSocket 中继和 `POST /_livecell/upload`。HTTP 面的并发闸 `try_acquire` 失败直接 503 不排队。WebSocket 中继使用独立的并发额度，取 `max_inflight` 的一半且至少 1；握手即时判定，逐帧转发时等待并发额度与令牌，等满 `livecell.forward.timeout` 仍拿不到才断开。按来源限流使用定长 4096 桶的令牌桶，速率为 `source_rps`，突发为它的 2 倍。HTTP 面的限流 key 依次取：`livecell.forward.trusted_proxy = forwarded_headers` 时 `X-Forwarded-For` 的首段、已认证 viewer 的 subject、连接对端 IP；三者都没有时共用一个桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后且保持 `disabled` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
 
 ### 8.3 状态恢复
 

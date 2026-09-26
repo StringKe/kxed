@@ -113,6 +113,9 @@ fn runtime_reply(error: &RuntimeError) -> LcReply {
     match error {
         RuntimeError::PageNotFound | RuntimeError::SessionNotFound => LcReply::Missing,
         RuntimeError::UploadUnavailable | RuntimeError::Addressing => LcReply::Busy,
+        RuntimeError::Navigation(
+            mount @ (MountError::Capacity | MountError::Draining | MountError::Addressing),
+        ) => mount_reply(mount),
         _ => LcReply::Inline {
             http_status: errors::runtime_status(error).as_u16(),
             session: None,

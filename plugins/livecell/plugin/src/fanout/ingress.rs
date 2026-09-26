@@ -41,10 +41,14 @@ pub(crate) fn spawn_relay_ingress(
 
 async fn deliver_relayed(forward: Arc<LivecellForward>, source: OwnerId, body: LcRelayBody) {
     let metrics = forward.metrics();
-    if let LcRelayBody::Retire { page } = &body {
-        // 别处已经为同一个逻辑会话重挂成功：本机还留着的同名 page 是 Gone
-        // 误判留下的分叉副本，drop_page 幂等，不存在时无事发生。
+    if let LcRelayBody::Retire { page, session } = &body {
+        // touch_connection 只在 page 登记于该 session 时成功：token 可被旁人看到，
+        // session cookie 不能，伪造的作废因此摘不掉别人的页面。
         let runtime = forward.runtime();
+        if runtime.touch_connection(session, page).is_err() {
+            metrics.record_relay("all", "rejected");
+            return;
+        }
         let _ = runtime.drop_page(page).await;
         metrics.record_relay("all", "delivered");
         return;

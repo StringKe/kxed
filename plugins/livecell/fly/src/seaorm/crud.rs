@@ -41,8 +41,28 @@ impl<E: EntityTrait> SeaOrmStore<E> {
         condition: Condition,
         id: EntityKey<E>,
     ) -> StoreResult<()> {
-        let key = key_condition::<E>(id);
         let deletion = self.deletion(viewer)?;
+        self.remove(db, condition, id, deletion).await
+    }
+
+    /// 无论是否启用审计都物理删除：只给「所指记录随之被物理删除」的中间行使用。
+    pub(super) async fn purge_scoped<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        condition: Condition,
+        id: EntityKey<E>,
+    ) -> StoreResult<()> {
+        self.remove(db, condition, id, None).await
+    }
+
+    async fn remove<C: ConnectionTrait>(
+        &self,
+        db: &C,
+        condition: Condition,
+        id: EntityKey<E>,
+        deletion: Option<E::ActiveModel>,
+    ) -> StoreResult<()> {
+        let key = key_condition::<E>(id);
         let affected = match deletion {
             Some(model) => {
                 E::update_many()

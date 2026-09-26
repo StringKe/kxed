@@ -92,7 +92,13 @@ async fn authorize(
     };
     match service.authorize(&identity, path, "GET").await {
         Ok(true) => NavigationDecision::Allow,
-        _ => NavigationDecision::Deny,
+        Ok(false) => NavigationDecision::Deny,
+        // NavigationDecision 没有「暂不可用」出口，只能 fail-closed；日志是区分
+        // 基础设施故障与真实拒绝的唯一信号。
+        Err(error) => {
+            tracing::warn!(target: "kxed::livecell", %path, error = ?error, "livecell navigation authorization unavailable");
+            NavigationDecision::Deny
+        }
     }
 }
 

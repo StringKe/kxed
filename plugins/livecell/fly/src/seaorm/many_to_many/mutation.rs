@@ -27,9 +27,9 @@ where
     ) -> StoreResult<RecordKey<EntityKey<J>>> {
         // 父写锁让不存在的关联也有串行接纳点，避免代理主键中间表重复插入。
         let mut context = self.context(viewer, owner, LockType::Update).await?;
-        let target = self.target(&context, id).await?;
+        let target = self.target(&context, id, LockType::Share).await?;
         self.bind_target(&mut context, &target);
-        let id = if let Some(existing) = self.link(&context).await? {
+        let id = if let Some(existing) = self.link(&context, LockType::Share).await? {
             let input = self
                 .links
                 .related
@@ -110,7 +110,7 @@ where
             .related
             .insert_scoped(&context.db, viewer, &context.related_scope, data)
             .await?;
-        let target = self.target(&context, id.0.clone()).await?;
+        let target = self.target(&context, id.0.clone(), LockType::Share).await?;
         self.bind_target(&mut context, &target);
         self.links
             .related
@@ -129,10 +129,10 @@ where
         pivot: &Value,
     ) -> StoreResult<()> {
         let mut context = self.context(viewer, owner, LockType::Share).await?;
-        let target = self.target(&context, id.clone()).await?;
+        let target = self.target(&context, id.clone(), LockType::Update).await?;
         self.bind_target(&mut context, &target);
         let link = self
-            .link(&context)
+            .link(&context, LockType::Update)
             .await?
             .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
         self.related
@@ -160,10 +160,10 @@ where
         pivot: &Value,
     ) -> StoreResult<()> {
         let mut context = self.context(viewer, owner, LockType::Share).await?;
-        let target = self.target(&context, id).await?;
+        let target = self.target(&context, id, LockType::Share).await?;
         self.bind_target(&mut context, &target);
         let link = self
-            .link(&context)
+            .link(&context, LockType::Update)
             .await?
             .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
         self.links
@@ -187,21 +187,23 @@ where
         id: EntityKey<R>,
     ) -> StoreResult<()> {
         let mut context = self.context(viewer, owner, LockType::Share).await?;
-        let target = self.target(&context, id.clone()).await?;
+        let target = self.target(&context, id.clone(), LockType::Update).await?;
         self.bind_target(&mut context, &target);
         let link = self
-            .link(&context)
+            .link(&context, LockType::Update)
             .await?
             .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
-        self.links
-            .related
-            .delete_scoped(
-                &context.db,
-                viewer,
-                context.pivot_scope.condition,
-                record_key::<J>(&link).0,
-            )
-            .await?;
+        let pivots = &self.links.related;
+        let condition = context.pivot_scope.condition;
+        let link = record_key::<J>(&link).0;
+        // 目标被物理删除时，软删除留下的中间行仍以外键引用它，会挡住本次删除。
+        if self.related.deleted()?.is_none() {
+            pivots.purge_scoped(&context.db, condition, link).await?;
+        } else {
+            pivots
+                .delete_scoped(&context.db, viewer, condition, link)
+                .await?;
+        }
         self.related
             .delete_scoped(&context.db, viewer, context.related_scope.condition, id)
             .await?;

@@ -5,6 +5,64 @@ use sea_orm::{
 };
 use std::time::{Duration, Instant};
 
+/// 两个写者在同一目标与同一中间行上排队：先共享锁再写同一行时，数据库会判死锁
+/// 并中止其中一方，调用方拿到 Failed。blocker 让两个写者在同一时刻越过目标锁。
+pub(in super::super) async fn concurrent_writers(db: &DatabaseConnection) {
+    if db.get_database_backend() == DatabaseBackend::Sqlite {
+        return;
+    }
+    let relation = relation(db, admitted());
+    let viewer = viewer("many-writers");
+    let first = owner(db, &viewer, "First").await;
+    let second = owner(db, &viewer, "Second").await;
+    let tag = tags(db)
+        .create(&viewer, &json!({"name":"Shared"}))
+        .await
+        .unwrap();
+    for owner in [first, second] {
+        relation
+            .attach(&viewer, owner, tag.0, &json!({"rank":1}))
+            .await
+            .unwrap();
+    }
+    for round in 0..3_i64 {
+        let blocker = db.begin().await.unwrap();
+        tag::Entity::find_by_id(tag.0)
+            .lock_exclusive()
+            .one(&blocker)
+            .await
+            .unwrap()
+            .unwrap();
+        let pivots = [0, 1].map(|index| {
+            let (relation, viewer) = (relation.clone(), viewer.clone());
+            tokio::spawn(async move {
+                let pivot = json!({"rank": round * 10 + index});
+                relation.update_pivot(&viewer, first, tag.0, &pivot).await
+            })
+        });
+        let targets = [first, second].map(|owner| {
+            let (relation, viewer) = (relation.clone(), viewer.clone());
+            tokio::spawn(async move {
+                let data = json!({"name": format!("Shared {round} {owner}")});
+                relation
+                    .update(&viewer, owner, tag.0, &data, &json!({"rank":round}))
+                    .await
+            })
+        });
+        let started = Instant::now();
+        while started.elapsed() < Duration::from_millis(200) {
+            tokio::task::yield_now().await;
+        }
+        blocker.commit().await.unwrap();
+        for worker in pivots.into_iter().chain(targets) {
+            worker
+                .await
+                .unwrap()
+                .expect("concurrent writers queue on row locks instead of deadlocking");
+        }
+    }
+}
+
 pub(in super::super) async fn target_lock(db: &DatabaseConnection) {
     if db.get_database_backend() == DatabaseBackend::Sqlite {
         return;

@@ -101,7 +101,7 @@ async fn a_retire_tell_removes_the_page_this_node_still_holds() {
         .clone();
     wait_convergence(&peer, &app_fabric).await;
     let target = app_node(&peer);
-    let (mounted, _) = mount_page(running.http).await;
+    let (mounted, session) = mount_page(running.http).await;
 
     let (status, body) = post_event(running.http, &mounted, "e1").await;
     assert_eq!(status, 200, "{body}");
@@ -110,7 +110,11 @@ async fn a_retire_tell_removes_the_page_this_node_still_holds() {
         "作废前 page 必须仍然接受命令: {body}"
     );
 
-    tell_relay(&peer, target, &json!({"retire": {"page": mounted.page}}));
+    tell_relay(
+        &peer,
+        target,
+        &json!({"retire": {"page": mounted.page, "session": session}}),
+    );
 
     // 每轮换一个 event_id：重放缓存按 (page, event_id) 命中，复用同一个 id 只会
     // 拿回作废前那次的成功响应，证明不了 page 是否还在。

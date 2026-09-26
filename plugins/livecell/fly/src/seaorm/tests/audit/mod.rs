@@ -1,10 +1,12 @@
 mod entities;
 mod links;
 mod ordering;
+mod purge;
 mod records;
 
 pub(super) use links::{has_many_association, many_to_many_restore};
 pub(super) use ordering::{pivot_time_cursor, time_cursor};
+pub(super) use purge::unaudited_target_delete;
 pub(super) use records::{fail_closed, stamps_and_soft_delete, visibility_and_scope};
 
 use super::*;
@@ -24,6 +26,8 @@ pub(super) async fn create_tables(db: &DatabaseConnection) {
         schema.create_table_from_entity(ledger_line::Entity),
         schema.create_table_from_entity(label::Entity),
         schema.create_table_from_entity(ledger_label::Entity),
+        schema.create_table_from_entity(purge::plain_label::Entity),
+        schema.create_table_from_entity(purge::ledger_plain_label::Entity),
     ] {
         db.execute(&statement).await.unwrap();
     }
@@ -41,6 +45,18 @@ pub(super) async fn create_tables(db: &DatabaseConnection) {
 }
 
 pub(super) async fn drop_tables(db: &DatabaseConnection) {
+    for table in [
+        Table::drop()
+            .table(purge::ledger_plain_label::Entity)
+            .if_exists()
+            .to_owned(),
+        Table::drop()
+            .table(purge::plain_label::Entity)
+            .if_exists()
+            .to_owned(),
+    ] {
+        db.execute(&table).await.unwrap();
+    }
     db.execute(
         &Table::drop()
             .table(ledger_label::Entity)

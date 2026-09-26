@@ -102,10 +102,17 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         })
     }
 
-    async fn target(&self, context: &Context<R, J>, id: EntityKey<R>) -> StoreResult<R::Model> {
+    /// 随后要写的行必须直接取排他锁：两个事务都先持有共享锁再申请写锁会互相等待，
+    /// 数据库判死锁并中止其中一方，而不是让写入排队。
+    async fn target(
+        &self,
+        context: &Context<R, J>,
+        id: EntityKey<R>,
+        lock: LockType,
+    ) -> StoreResult<R::Model> {
         Ok(R::find_by_id(id)
             .filter(context.related_scope.condition.clone())
-            .lock_shared()
+            .lock(lock)
             .one(&context.db)
             .await?
             .ok_or_else(|| ResourceError::not_found("Related record not found"))?)
@@ -119,10 +126,10 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         }
     }
 
-    async fn link(&self, context: &Context<R, J>) -> StoreResult<Option<J::Model>> {
+    async fn link(&self, context: &Context<R, J>, lock: LockType) -> StoreResult<Option<J::Model>> {
         let mut found = J::find()
             .filter(context.pivot_scope.condition.clone())
-            .lock_shared()
+            .lock(lock)
             .limit(2)
             .all(&context.db)
             .await?;
@@ -150,10 +157,10 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         id: EntityKey<R>,
     ) -> StoreResult<(R::Model, J::Model)> {
         let mut context = self.context(viewer, owner, LockType::Share).await?;
-        let target = self.target(&context, id).await?;
+        let target = self.target(&context, id, LockType::Share).await?;
         self.bind_target(&mut context, &target);
         let link = self
-            .link(&context)
+            .link(&context, LockType::Share)
             .await?
             .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
         context.db.commit().await?;
@@ -167,10 +174,10 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         id: EntityKey<R>,
     ) -> StoreResult<()> {
         let mut context = self.context(viewer, owner, LockType::Share).await?;
-        let target = self.target(&context, id).await?;
+        let target = self.target(&context, id, LockType::Share).await?;
         self.bind_target(&mut context, &target);
         let link = self
-            .link(&context)
+            .link(&context, LockType::Update)
             .await?
             .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
         self.links

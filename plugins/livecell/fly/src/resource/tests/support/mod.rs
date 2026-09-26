@@ -29,6 +29,7 @@ pub struct NotesData {
     pub action_access: BTreeMap<(String, Option<u64>), bool>,
     pub action_failure: bool,
     pub action_authorization_failure: bool,
+    pub load_failures: u32,
 }
 
 #[derive(Clone, Default)]
@@ -81,6 +82,11 @@ impl Notes {
 
     pub fn fail_actions(&self) {
         self.data().action_failure = true;
+    }
+
+    /// 接下来的 `count` 次列表取数以可重试错误失败，模拟连接池短暂超时。
+    pub fn fail_loads(&self, count: u32) {
+        self.data().load_failures = count;
     }
 
     pub fn fail_action_authorization(&self) {
@@ -187,7 +193,18 @@ impl ResourceContract for Notes {
             let viewer = viewer.clone();
             async move {
                 notes.check_viewer(&viewer)?;
-                let snapshot = notes.data().rows.clone();
+                let snapshot = {
+                    let mut data = notes.data();
+                    if data.load_failures > 0 {
+                        data.load_failures -= 1;
+                        None
+                    } else {
+                        Some(data.rows.clone())
+                    }
+                };
+                let Some(snapshot) = snapshot else {
+                    return Err(ResourceError::failed("Database busy").into());
+                };
                 MemoryRecords::new(snapshot).load(&query).await
             }
         })

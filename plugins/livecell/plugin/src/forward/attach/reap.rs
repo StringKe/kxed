@@ -45,17 +45,18 @@ impl LivecellAttachments {
 
     /// drain / shutdown 时全部回收：drain 中的进程不再为远端连接保活 page。
     pub(crate) fn reap_all(&self) {
-        for key in self
+        // 先关入口再清表：attach 在同一把锁内复查该标记，清表之后不会再有新条目插入。
+        self.closed
+            .store(true, std::sync::atomic::Ordering::Release);
+        let removed: Vec<_> = self
             .inner
             .lock()
             .expect("Livecell attachments")
-            .keys()
-            .copied()
-            .collect::<Vec<_>>()
-        {
-            if let Some(removed) = self.remove(key) {
-                release(self.runtime.as_ref(), removed);
-            }
+            .drain()
+            .map(|(_, connection)| connection)
+            .collect();
+        for connection in removed {
+            release(self.runtime.as_ref(), connection);
         }
     }
 }

@@ -17,7 +17,7 @@ mod channels;
 mod chunks;
 mod proxy;
 
-pub(crate) use channels::LivecellChannels;
+pub(crate) use channels::{ChannelReceiver, ChannelRegistration, LivecellChannels};
 pub(crate) use chunks::{frames_with, PROXY_THRESHOLD};
 
 /// build 期注册、start 期填充的转发器槽位：WS 路由必须在 build 期挂上，
