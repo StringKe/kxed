@@ -18,6 +18,8 @@ impl Plugin for FailAfterCache {
             cache
                 .insert(Arc::from("rollback"), Arc::from(&b"value"[..]))
                 .await;
+            cache.run_pending_tasks().await;
+            assert_eq!(cache.entry_count(), 1);
             *self.0.lock().unwrap() = Some(cache);
             Err(PluginError::message("dependent startup failed"))
         })
@@ -48,18 +50,25 @@ fn invalid_capacity_and_entry_bounds_are_rejected() {
 }
 
 #[test]
-fn expiration_beyond_moka_limit_is_rejected_before_build() {
+fn expiration_outside_one_second_and_the_moka_limit_is_rejected_before_build() {
     for key in ["cache.time_to_live_secs", "cache.time_to_idle_secs"] {
-        let repository = ConfigLoader::testing()
-            .with_override(key, 31_536_000_001_u64)
-            .unwrap()
-            .load()
-            .unwrap();
-        let error = repository
-            .section::<CacheConfig>()
-            .err()
-            .expect("oversized expiration must fail");
-        assert!(error.to_string().contains("must be between"), "{error}");
+        for value in [0_u64, 31_536_000_001] {
+            let repository = ConfigLoader::testing()
+                .with_override(key, value)
+                .unwrap()
+                .load()
+                .unwrap();
+            let error = repository
+                .section::<CacheConfig>()
+                .err()
+                .expect("out of range expiration must fail");
+            let message = error.to_string();
+            assert!(
+                message.contains(key.trim_start_matches("cache."))
+                    && message.contains("must be between"),
+                "{key}={value}: {message}"
+            );
+        }
     }
 }
 
@@ -80,9 +89,18 @@ async fn lifecycle_publishes_zero_copy_values_and_clears_on_shutdown() {
     cache.insert(key.clone(), value.clone()).await;
     let loaded = cache.get(&key).await.unwrap();
     assert!(Arc::ptr_eq(&value, &loaded));
+    cache.run_pending_tasks().await;
+    assert_eq!(cache.entry_count(), 1);
 
     manager.shutdown().await.unwrap();
+    assert_maintenance_removed_every_entry(&cache);
     assert!(cache.get(&key).await.is_none());
+}
+
+// entry_count 与 weighted_size 只在 maintenance 结束时更新，invalidate_all 本身不改变它们。
+fn assert_maintenance_removed_every_entry(cache: &LocalCache) {
+    assert_eq!(cache.entry_count(), 0);
+    assert_eq!(cache.weighted_size(), 0);
 }
 
 #[tokio::test]
@@ -119,8 +137,39 @@ async fn later_start_failure_rolls_back_cache_maintenance() {
     assert!(manager.boot().await.is_err());
 
     let cache = observed.lock().unwrap().take().unwrap();
+    assert_maintenance_removed_every_entry(&cache);
     let key: CacheKey = Arc::from("rollback");
     assert!(cache.get(&key).await.is_none());
+}
+
+#[tokio::test]
+async fn a_value_larger_than_the_byte_budget_is_never_kept() {
+    let cache = ConfigLoader::testing()
+        .with_override("cache.max_capacity_bytes", 64)
+        .unwrap()
+        .with_override("cache.max_entries", 8)
+        .unwrap()
+        .load()
+        .unwrap()
+        .section::<CacheConfig>()
+        .unwrap()
+        .build_cache();
+    for key in ["a", "b", "c"] {
+        cache.insert(Arc::from(key), Arc::from(&b"v"[..])).await;
+    }
+    cache.run_pending_tasks().await;
+    assert_eq!(cache.entry_count(), 3);
+
+    let oversized: CacheValue = Arc::from(vec![0_u8; 64]);
+    cache.insert(Arc::from("fresh"), oversized.clone()).await;
+    cache.run_pending_tasks().await;
+    assert!(cache.get("fresh").await.is_none());
+    assert_eq!(cache.entry_count(), 3);
+
+    cache.insert(Arc::from("a"), oversized).await;
+    cache.run_pending_tasks().await;
+    assert!(cache.get("a").await.is_none());
+    assert_eq!(cache.entry_count(), 0);
 }
 
 #[tokio::test]

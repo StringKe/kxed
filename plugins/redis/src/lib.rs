@@ -1,6 +1,7 @@
 //! 为 kxed 提供基于 Fred 的 Redis 与 Valkey lifecycle。
 
 mod config;
+mod connections;
 mod health;
 mod plugin;
 

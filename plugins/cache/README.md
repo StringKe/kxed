@@ -20,7 +20,7 @@ kxed-plugin-cache = "0.1"
 | `cache.time_to_idle_secs` | `null` | `null` 或 `1..=31536000000` |
 | `cache.allow_process_local_in_cluster` | `false` | `true` 时不再对 N>1 的进程内 cache 发降级告警 |
 
-每条记录至少按 `ceil(max_capacity_bytes / max_entries)` 计重，因此空 key/value 也不能绕过 entry 上限；超过 byte budget 的单条记录由 Moka 拒绝。Moka 的 expiry 最大值是 1000 年，typed config 在构建 cache 前拒绝更大值，因此配置错误不会变成 startup panic。
+每条记录至少按 `ceil(max_capacity_bytes / max_entries)` 计重，因此空 key/value 也不能绕过 entry 上限。key 与 value 合计超过 `max_capacity_bytes` 的记录不会被保留：写入新 key 时 Moka 在下一次 maintenance 拒绝这一条；更新已有 key 时 Moka 先淘汰其余全部记录，最后淘汰这条记录。单值大小由调用方在写入前限制。Moka 的 expiry 最大值是 1000 年，typed config 在构建 cache 前拒绝更大值，因此配置错误不会变成 startup panic。
 
 ## State 与 lifecycle
 

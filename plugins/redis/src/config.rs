@@ -1,4 +1,5 @@
 use fred::clients::Pool;
+use fred::error::{Error, ErrorKind};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
 use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
@@ -165,19 +166,35 @@ impl RedisConfig {
 }
 
 fn validate_url(value: &str) -> Result<(), ConfigError> {
+    let invalid =
+        || section_error("redis URL is invalid or unsupported; url must not exceed 8192 bytes");
     if value.is_empty()
         || value.len() > MAX_URL_BYTES
         || value.trim() != value
         || value.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
         || !supported_scheme(value)
-        || Config::from_url(value).is_err()
     {
-        Err(section_error(
-            "redis URL is invalid or unsupported; url must not exceed 8192 bytes",
-        ))
-    } else {
-        Ok(())
+        return Err(invalid());
     }
+    match Config::from_url(value) {
+        Ok(_) => Ok(()),
+        // WHY: rediss/valkeys 在解析 URL 时就加载系统根证书，证书库读取失败不是 URL 写错
+        Err(error) if is_tls(&error) => Err(section_error(format!(
+            "redis TLS configuration could not be loaded: {}",
+            error.details()
+        ))),
+        Err(_) => Err(invalid()),
+    }
+}
+
+#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
+fn is_tls(error: &Error) -> bool {
+    matches!(error.kind(), ErrorKind::Tls)
+}
+
+#[cfg(not(any(feature = "rustls", feature = "rustls-ring")))]
+fn is_tls(_error: &Error) -> bool {
+    false
 }
 
 fn supported_scheme(value: &str) -> bool {
@@ -276,4 +293,15 @@ fn validate_range(name: &str, value: u64, min: u64, max: u64) -> Result<(), Conf
 
 pub(crate) fn redis_error(message: &'static str) -> PluginError {
     PluginError::message(message)
+}
+
+/// 连接、认证、TLS 与服务端错误的原文不含 credentials，保留它才能区分故障类别；
+/// Config/Url 类错误可能回显 URL 中的节点地址，只保留 kind。
+pub(crate) fn fred_error(context: &str, error: &Error) -> PluginError {
+    match error.kind() {
+        ErrorKind::Config | ErrorKind::Url => {
+            PluginError::message(format!("{context}: {}", error.kind().to_str()))
+        }
+        _ => PluginError::message(format!("{context}: {error}")),
+    }
 }

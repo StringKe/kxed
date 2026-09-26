@@ -1,0 +1,148 @@
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::tcp::OwnedReadHalf;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::task::JoinHandle;
+
+#[derive(Default)]
+struct Behaviour {
+    failing_ping: AtomicBool,
+    silent: AtomicBool,
+    accepted: AtomicUsize,
+    open: AtomicUsize,
+}
+
+/// 只实现 Fred 建连握手、PING 与 QUIT 的最小 RESP2 服务端，用来驱动真实 Fred pool 的故障路径。
+pub struct FakeRedis {
+    url: String,
+    behaviour: Arc<Behaviour>,
+    tasks: Arc<Mutex<Vec<JoinHandle<()>>>>,
+}
+
+impl FakeRedis {
+    pub async fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("redis://{}", listener.local_addr().unwrap());
+        let behaviour = Arc::new(Behaviour::default());
+        let tasks = Arc::new(Mutex::new(Vec::new()));
+        let accept = tokio::spawn(accept(listener, behaviour.clone(), tasks.clone()));
+        tasks.lock().unwrap().push(accept);
+        Self {
+            url,
+            behaviour,
+            tasks,
+        }
+    }
+
+    pub fn url(&self) -> &str {
+        &self.url
+    }
+
+    pub fn fail_ping(&self, failing: bool) {
+        self.behaviour.failing_ping.store(failing, Ordering::SeqCst);
+    }
+
+    pub fn go_silent(&self) {
+        self.behaviour.silent.store(true, Ordering::SeqCst);
+    }
+
+    pub fn accepted_connections(&self) -> usize {
+        self.behaviour.accepted.load(Ordering::SeqCst)
+    }
+
+    pub fn open_connections(&self) -> usize {
+        self.behaviour.open.load(Ordering::SeqCst)
+    }
+
+    /// 关闭 listener 与全部已建连接，之后的重连都会被拒绝。
+    pub fn kill(&self) {
+        for task in self.tasks.lock().unwrap().drain(..) {
+            task.abort();
+        }
+    }
+}
+
+impl Drop for FakeRedis {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+async fn accept(
+    listener: TcpListener,
+    behaviour: Arc<Behaviour>,
+    tasks: Arc<Mutex<Vec<JoinHandle<()>>>>,
+) {
+    while let Ok((stream, _)) = listener.accept().await {
+        behaviour.accepted.fetch_add(1, Ordering::SeqCst);
+        behaviour.open.fetch_add(1, Ordering::SeqCst);
+        let connection = tokio::spawn(serve(stream, OpenConnection(behaviour.clone())));
+        tasks.lock().unwrap().push(connection);
+    }
+}
+
+struct OpenConnection(Arc<Behaviour>);
+
+impl Drop for OpenConnection {
+    fn drop(&mut self) {
+        self.0.open.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+async fn serve(stream: TcpStream, connection: OpenConnection) {
+    let behaviour = connection.0.clone();
+    let (read, mut write) = stream.into_split();
+    let mut reader = BufReader::new(read);
+    while let Some(command) = read_command(&mut reader).await {
+        if behaviour.silent.load(Ordering::SeqCst) {
+            continue;
+        }
+        let name = command.first().map(|part| part.to_ascii_uppercase());
+        let reply = match name.as_deref() {
+            Some("PING") if behaviour.failing_ping.load(Ordering::SeqCst) => {
+                b"-ERR injected ping failure\r\n".to_vec()
+            }
+            Some("PING") => b"+PONG\r\n".to_vec(),
+            Some("QUIT") => {
+                let _ = write.write_all(b"+OK\r\n").await;
+                return;
+            }
+            Some("CLIENT")
+                if command
+                    .get(1)
+                    .is_some_and(|arg| arg.eq_ignore_ascii_case("ID")) =>
+            {
+                b":1\r\n".to_vec()
+            }
+            Some("INFO") => bulk("redis_version:7.2.4\r\n"),
+            _ => b"+OK\r\n".to_vec(),
+        };
+        if write.write_all(&reply).await.is_err() {
+            return;
+        }
+    }
+}
+
+fn bulk(value: &str) -> Vec<u8> {
+    format!("${}\r\n{value}\r\n", value.len()).into_bytes()
+}
+
+async fn read_command(reader: &mut BufReader<OwnedReadHalf>) -> Option<Vec<String>> {
+    let mut line = String::new();
+    if reader.read_line(&mut line).await.ok()? == 0 {
+        return None;
+    }
+    let count: usize = line.trim_end().strip_prefix('*')?.parse().ok()?;
+    let mut parts = Vec::with_capacity(count);
+    for _ in 0..count {
+        line.clear();
+        reader.read_line(&mut line).await.ok()?;
+        let len: usize = line.trim_end().strip_prefix('$')?.parse().ok()?;
+        let mut payload = vec![0; len + 2];
+        reader.read_exact(&mut payload).await.ok()?;
+        payload.truncate(len);
+        parts.push(String::from_utf8(payload).ok()?);
+    }
+    Some(parts)
+}
