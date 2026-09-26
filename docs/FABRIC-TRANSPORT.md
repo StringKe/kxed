@@ -54,7 +54,7 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 | `KIND_PLACEMENT_VIEW` | 30 | 放置视图指纹的定向推送，供 `agreement_of` 判定新鲜度；payload 为指纹、发送方时钟戳与回显接收方时钟戳各 8 字节 | `kxed-fabric` mesh tick -> 每个成员 | `tell`，`Dest::Node`；在应用 mailbox 前被拦截吸收，drain 期间也回答 |
 | `> 31` | 派生 | `#[dispatch]` 远端执行 | facade -> 按 Task/dispatch 负载与发送方预占选择的 executor | `ask`，`Dest::Node` |
 
-`Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`Dest::User` 优先投给 Presence route 指向的 canonical owner；route 为空表示可能处于 bind -> Presence Put 的传播窗口，此时构造一次 convergence fallback，先尝试本机 hook 再向每个活远程进程各 enqueue 一次，候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描，任一份成功即算送达；只有既无本机连接也无 peer 路径时才是 `NoRoute`。成员离开或换代会触发一次 `presence.evict_node`（清空该节点名下全部 canonical route），在 Presence 全量对账完成之前，受影响 uid 的每条推送会从 1 帧放大成 N-1 帧，`kxed_fabric_user_convergence_fanout_total` 记录这类 fallback 触发次数。
+`Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`Dest::User` 优先投给 Presence route 指向的 canonical owner；route 为空表示可能处于 bind -> Presence Put 的传播窗口，此时构造一次 convergence fallback，先尝试本机 hook 再向每个活远程进程各 enqueue 一次，候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描；各候选的同步错误按固定优先级聚合，任一候选失败即返回该错误，即使帧已经送达 owner。只有既无本机连接也无 peer 路径时才是 `NoRoute`。成员离开或换代会触发一次 `presence.evict_node`（清空该节点名下全部 canonical route），在 Presence 全量对账完成之前，受影响 uid 的每条推送会从 1 帧放大成 N-1 帧，`kxed_fabric_user_convergence_fanout_total` 记录这类 fallback 触发次数。
 
 HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP 固定在接入进程且不热迁移，UDP 不跨进程。facade mailbox 对没有注册 route 的 kind 一律返回 `NoRoute`，不存在隐式转发。
 
@@ -72,7 +72,7 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 | 忽略 `accepting` 与 gate，始终接受 | 13 到 25 中未列于上两行的 kind、29，以及 Presence 控制帧 3、4、8 |
 | 只要求对端 `accepting` | 其余全部 kind，包括 26、27 与 `> 31` |
 
-`KIND_RESIDENT_RELEASE` 挂在 `INTERNAL_WORK` 上，是为了让 drain 中的进程仍能回答接管方的 release 询问；`KIND_RESIDENT_CALL` 与 `KIND_RESIDENT_NOTIFY` 只看 `accepting`，drain 一开始就拒绝新的业务调用。`KIND_PRESENCE_PUT`、`KIND_PRESENCE_EVICT` 与 `KIND_PRESENCE_SYNC` 是集群状态同步而不是新工作，因此同时被 `kind_policy` 与 facade mailbox 的 `HandlerSlot` 豁免：admission 已关闭或 Mailbox 已 drain 的进程仍然接受并同步应用它们，多个进程同时退出时对端的最终 Empty snapshot 才能取得 Ack。
+`KIND_RESIDENT_RELEASE` 挂在 `INTERNAL_WORK` 上，是为了让 drain 中的进程仍能回答接管方的 release 询问；`KIND_RESIDENT_CALL` 与 `KIND_RESIDENT_NOTIFY` 只看 `accepting`；`accepting` 在 plugin drain 全部结束时才关闭，已激活实体因此能服务到 Resident drain，新的冷激活由 Resident 自己的 `begin_drain` 拒绝。facade mailbox 的 route admission 在 Mailbox drain 时关闭，但对 26/27/28 放行，Mailbox drain 等待的在途入站也不含这三个 kind，它们由 Resident drain 排空。`KIND_PRESENCE_PUT`、`KIND_PRESENCE_EVICT` 与 `KIND_PRESENCE_SYNC` 是集群状态同步而不是新工作，因此同时被 `kind_policy` 与 facade mailbox 的 `HandlerSlot` 豁免：admission 已关闭或 Mailbox 已 drain 的进程仍然接受并同步应用它们，多个进程同时退出时对端的最终 Empty snapshot 才能取得 Ack。
 
 ### 已保留、未启用
 
@@ -108,7 +108,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 放置有两套内核：可以从业务存储重建的 Resident 用 HRW（`hrw_winner`），显式内存 Cron 同样用 HRW 选择调度 owner；加入节点只把约 `1/N` 的 key 移交给新节点。进程内持有的 Livecell page 用 Pinned，只做精确查找，不重新打分。默认持久 Task 与 Cron 在共享存储中协调，不使用 HRW 分配普通任务或计划。
 
-配置 `fabric.psk` 后，上表每个被 Fabric 解析的 kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC。MAC 缺失或不符时该 kv 按「缺失」处理，`fabric_addr` 因此验不过的成员既进不了 membership 投影，也不计入 `observed_nodes`，并累加 `kxed_fabric_gossip_auth_reject_total`。未配置 PSK 时 kv 原样发布，任何能发 gossip 报文的进程都能进入投影。
+配置 `fabric.psk` 后，上表每个被 Fabric 解析的 kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC。MAC 缺失或不符时该 kv 按「缺失」处理，`fabric_addr` 因此验不过的成员既进不了 membership 投影，也不计入 `observed_nodes`，并累加 `kxed_fabric_gossip_auth_reject_total`。集群名相同而 PSK 派生后缀不同（含一侧未配置 PSK）的 Syn 被 chitchat 按 BadCluster 丢弃，收到它的一侧同样累加这个计数。未配置 PSK 时 kv 原样发布，任何能发 gossip 报文的进程都能进入投影。
 
 ### 失效检测与 session 生命周期的配置
 

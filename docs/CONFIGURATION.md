@@ -18,13 +18,13 @@ ConfigLoader::with_default
 -> ConfigLoader::with_override
 ```
 
-默认 `root` 是当前目录，`config-dir` 是 `config`，`environment` 是 `local`。`KXED_CONFIG_DIR` 和 `KXED_ENV` 可选择它们；builder 的 `root`、`config_dir`、`environment` 显式值优先。`ConfigLoader::testing()` 固定 environment 为 `test`，默认不读取文件、dotenv 或 process environment。文件相对路径形成 namespace：`config/server.toml` 映射 `server`，`config/plugins/mail.toml` 映射 `plugins.mail`。符号链接按目标读取，namespace 取链接所在路径；名字以 `.` 开头的文件和目录不读取，因此 Kubernetes Secret 与 ConfigMap 可以整卷挂载为 config-dir（其 `..data` 与 `..<时间戳>` 目录被跳过）。悬空符号链接与目录环使加载失败。
+默认 `root` 是当前目录，`config-dir` 是 `config`，`environment` 是 `local`。`KXED_CONFIG_DIR` 和 `KXED_ENV` 可选择它们；builder 的 `root`、`config_dir`、`environment` 显式值优先。默认的 `config` 目录不存在时视为没有配置文件；由 `config_dir` 或 `KXED_CONFIG_DIR` 显式选择的目录不存在或不是目录时，加载以 `ConfigError::MissingConfigDir` 失败。所选 environment 没有对应的 `environments/<environment>` 目录时只是没有覆盖层。`ConfigLoader::testing()` 固定 environment 为 `test`，默认不读取文件、dotenv 或 process environment。文件相对路径形成 namespace：`config/server.toml` 映射 `server`，`config/plugins/mail.toml` 映射 `plugins.mail`。符号链接按目标读取，namespace 取链接所在路径；名字以 `.` 开头的文件和目录不读取，因此 Kubernetes Secret 与 ConfigMap 可以整卷挂载为 config-dir（其 `..data` 与 `..<时间戳>` 目录被跳过）。悬空符号链接与目录环使加载失败。
 
 没有任何 `ConfigSection` 认领的顶层 namespace 保留为 raw config，不 fail-closed，例如拼错第一段的 `KXED__SERVR__HTTP__BIND` 不属于任何 schema，进程会静默用默认值跑起来。`App::start()` 在全部 plugin boot 完成后用 `ConfigRepository::unclaimed_namespaces()` 枚举这类 namespace 并各写一条 `target: "kxed::config"` 的 warn；点分 namespace（`plugins.mail`）只认领自己的子树，`plugins.mial` 这类同级拼错仍按完整路径报告；这只是启动期诊断，不拒绝启动，也不覆盖已认领 namespace 内部的 unknown field（那条路径仍是[校验与错误](#校验与错误)中的 fail closed）。
 
 ## 配置键
 
-环境变量使用 `KXED__<NAMESPACE>__<PATH>`。取值一律按文本读入，由 typed section 解析：整数字段接受整数文本，浮点字段接受有限小数文本，布尔字段接受不区分大小写的 `true`/`false`、`1`/`0`、`on`/`off`、`yes`/`no`，字符串字段原样保留，`fabric.node_id` 的前导零、`1.10` 这类文本不会先被改写成数字。文本解析是唯一的类型转换：TOML 文件与 builder override 给出的类型不匹配（小数写进整数字段、数字写进布尔字段）一律 fail-closed，不取整也不按非零判真；整数与布尔可以写进字符串字段。自定义 `Deserialize` 若用 `deserialize_any` 或 untagged 枚举，会看到字符串而不是数字或布尔，需要自行接受文本形式。
+环境变量使用 `KXED__<NAMESPACE>__<PATH>`。取值一律按文本读入，由 typed section 解析：整数字段接受整数文本，浮点字段接受有限小数文本，布尔字段接受不区分大小写的 `true`/`false`、`1`/`0`、`on`/`off`、`yes`/`no`，字符串字段原样保留，`fabric.node_id` 的前导零、`1.10` 这类文本不会先被改写成数字。文本解析是唯一的类型转换：TOML 文件与 builder override 给出的类型不匹配（小数写进整数字段、数字写进布尔字段）一律 fail-closed，不取整也不按非零判真；整数与布尔可以写进字符串字段。`ConfigRepository::get::<T>()` 按路径读取任意 key 时使用同一套规则，同一个 key 经 section 与经 `get` 读出的结论一致。自定义 `Deserialize` 若用 `deserialize_any` 或 untagged 枚举，会看到字符串而不是数字或布尔，需要自行接受文本形式。
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
@@ -67,7 +67,7 @@ ConfigLoader::with_default
 | `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | `sqlite://kxed-tasks.sqlite?mode=rwc`，最多 8192 字节；SQL 对应驱动或 `task-redis` 支持 `redis://`、`valkey://`，TLS 追加 `task-redis-rustls`；见 [存储运行要求](../capabilities/task/REDIS.md) |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-` |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
-| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s |
+| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s；覆盖自建连接的初始化与健康检查，也是注入存储在 start 时健康检查的预算 |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s |
 | `tasks.storage.lease_duration` | `KXED__TASKS__STORAGE__LEASE_DURATION` | `30s`，范围 1ms 到 24h；持久 TaskService 要求至少为 `tasks.control_timeout` 的三倍 |
 | `tasks.storage.poll_interval` | `KXED__TASKS__STORAGE__POLL_INTERVAL` | `100ms`，大于 0 且不超过租期的三分之一；约束空闲存储扫描和控制状态轮询，本机接纳或执行槽位释放会立即唤醒领取 |
@@ -80,8 +80,8 @@ ConfigLoader::with_default
 | `fabric.pod_ip` | `KXED__FABRIC__POD_IP` | Kubernetes downward API 来源 |
 | `fabric.node_id` | `KXED__FABRIC__NODE_ID` | 与 generation 同时省略或设置 |
 | `fabric.generation` | `KXED__FABRIC__GENERATION` | 正整数，稳定 identity 每次重启严格递增 |
-| `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`fabric.seeds` 非空时必须 `>= 2`，为空时必须为 `1` |
-| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空；给出时必须 `>= 1`，且要求 `quorum * 2 > expected_nodes` |
+| `fabric.placement.quorum` | `KXED__FABRIC__PLACEMENT__QUORUM` | `1`；`fabric.seeds` 非空时必须 `>= 2`，为空时必须为 `1`；不超过集群成员上限 32 |
+| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空；给出时必须 `>= 1`，且要求 `expected_nodes >= quorum` 与 `quorum * 2 > expected_nodes` |
 | `fabric.detector.phi_threshold` | `KXED__FABRIC__DETECTOR__PHI_THRESHOLD` | `8.0`，范围大于 0 且不超过 `64.0` |
 | `fabric.detector.gossip_interval_ms` | `KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL_MS` | `500`，范围 50..=5000 |
 | `fabric.detector.dead_node_grace_secs` | `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS` | `3600`，范围 60..=86400 |

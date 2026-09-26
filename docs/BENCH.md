@@ -33,10 +33,10 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Fabric payload | 64KiB | `crates/fabric/src/types/mod.rs` |
 | 本机 Fabric mailbox | 4096 条，payload 合计 16MiB | `crates/fabric/src/handle/lifecycle/mod.rs`、`crates/fabric/src/types/mod.rs` |
 | 每 session 应用 inbound/outbound | 各 256 条，应用 frame 各 8MiB | `crates/fabric/src/types/mod.rs` |
-| 每 peer 初始信用 | 256 条 | `crates/fabric/src/types/mod.rs` |
+| 每 peer 初始信用 | 256 条，其中 1 条只供放置探针 | `crates/fabric/src/types/mod.rs` |
 | ask 和 ack 等待槽 | 各 1024 | `crates/fabric/src/types/mod.rs` |
 | 每 Session remote Ask registry 与 cancel queue | registry 1024，control queue固定有界 | `crates/fabric/src/session/remote_cancel.rs`、`crates/fabric/src/session/mod.rs` |
-| Reply queue | 1024 条 | `crates/fabric/src/types/mod.rs` |
+| Reply queue | 每 session 256 条（等于信用窗口），每条预留 67630 字节，字节上界约 16.5MiB | `crates/fabric/src/types/mod.rs`、`crates/fabric/src/session/core.rs` |
 | Fabric 成员上限 | 32 个进程；超限只让放置面 degraded，连接面与本机 Task 继续服务 | `crates/fabric/src/types/mod.rs`、`crates/fabric/src/handle/mesh/members.rs` |
 | WS/TCP owned connection | 4096 个 | `crates/kxed/src/runtime/admission.rs` |
 | UDP Presence idle | 默认 30s，范围大于 0 且不超过 1h；binding 总数 4096 | `crates/kxed/src/runtime/config/mod.rs`、`crates/kxed/src/runtime/udp/bindings.rs` |
@@ -79,7 +79,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 |---|---:|---|
 | Plugin drain 和 shutdown 总 deadline | 12s | async task 超时必须失败、abort 并 join；blocking 排队项取消，运行中 closure 停止观察 |
 | `begin_drain` 轮 | 进入该轮时剩余时间的 25%，按本轮 plugin 数均分成单体上限 | 整轮返回后才执行第一个 `drain`；卡死的 `begin_drain` 不得吃掉 drain 窗口 |
-| Resident 停用屏障 | `min(deactivate_timeout + PluginDrain::slice(0.1, 250ms), remaining())` | 预算耗尽写 warn 并放行，不挡住退出 |
+| Resident 停用屏障 | `min(call_timeout + deactivate_timeout + PluginDrain::slice(0.1, 250ms), remaining())` | 预算耗尽写 warn 并放行，不挡住退出 |
 | Fabric final shutdown | PluginManager lifecycle cleanup 后独立 3s | 超时必须返回错误；drop 无 runtime 时 emergency stop |
 | Task graph drain | Plugin 12s 绝对 deadline 内 | 先关 external root/Cron gate，已接纳 graph 保留 internal child gate；deadline 到达后关 internal gate、cancel graph、跳过未开始 reduce、abort 并 join |
 | Presence drain 与 shutdown | 各取 `min(lifecycle 剩余预算, 1s)` | 持续 Busy 的对端不能吃掉 12 秒全局预算 |
@@ -99,7 +99,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | B1 | `Dest::Local` bounded mailbox tell | 有限值且 ≥ 1,000,000 tell/s |
 | B2 | local handler 加 oneshot ask | 有限正数，作为功能吞吐门禁 |
 | B3 | localhost TCP pair tell | 有限值且 ≥ 100,000 tell/s |
-| B4 | 暂停对端消费后耗尽 credit | 恰好接纳 256 条，下一条 `Busy` latency ≤ 1000us |
+| B4 | 暂停对端消费后耗尽 credit | 恰好接纳 255 条（最后 1 条信用只供放置探针），下一条 `Busy` latency ≤ 1000us |
 | B4b | 双向 ask 先各占一个 credit，再填满剩余窗口 | 两个 ask 都在 2s 内通过独立 Reply lane 完成 |
 
 B0 测量本机唤醒任务并取回应答的往返能力，用来辅助判断 B2 的变化是否来自宿主调度。F1d 包含 SQL 持久接纳和结果提交，不能用 B0 的固定比例解释其吞吐。

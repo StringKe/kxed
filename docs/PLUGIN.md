@@ -222,7 +222,7 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain <-----+
 
 退出侧是两轮独立的逆拓扑遍历，共享同一个 deadline：
 
-1. `begin_drain`：只停止接纳新工作，已建立的连接保持可写。整轮返回之后才执行第一个 `drain`。这一轮的预算是剩余窗口的四分之一，按本轮 plugin 数均分。
+1. `begin_drain`：只停止接纳新工作，已建立的连接保持可写。整轮返回之后才执行第一个 `drain`。facade 的 Transport 在 drain 轮排在所有 custom plugin 之前并关闭连接，需要给客户端发最后一帧的 plugin 必须在这一轮发。这一轮的预算是剩余窗口的四分之一，按本轮 plugin 数均分。
 2. `drain`：关闭本 plugin 的 task scope、等待在途工作、abort 并 join 超时 task。
 3. `shutdown`：释放资源。
 4. 清空 app state，`LifecyclePhase` 变为 `Stopped`；有错误时是 `Failed`。
@@ -308,6 +308,8 @@ stage 决定顺序，与注册代码的书写位置无关：
 
 前四个是 singleton stage：两个 plugin 抢同一个 stage 返回 `PluginError::DuplicateHttpStage { stage, first, second }`。同一个 plugin 对 `ApplicationHooks` 注册两次返回 `PluginError::DuplicateHttpRegistration { plugin, stage }`。pipeline 已被 seal 之后再注册返回 `PluginError::HttpPipelineSealed { plugin }`。
 
+多个 plugin 的 `ApplicationHooks` 按依赖 rank 叠放：被依赖的 plugin 后应用，它的 `layer_all` 在外层。`layer_all` 只包裹应用时 graph 里已有的路由，所以一个 plugin 的业务 middleware 要覆盖另一个 plugin `merge_main` 加入的路由时，路由所在的 plugin 必须对 middleware 所在的 plugin 声明 `require` 或 `after`。两者没有依赖边时相对顺序不作保证，覆盖结果也不作保证。
+
 `AppCtx` 是 handler 的上下文，用 `state::<T>()` 取 typed state、`config::<T>()` 取 typed 配置、`identity()` 取认证身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码，`AppErr::message(..)` 等价于 500。
 
 `/healthz`、`/readyz` 与 `/metrics` 是 `RESERVED_HTTP_PATHS`，由框架独占。transform 里占用它们会在 Transport 启动期失败，错误文本是 `a plugin transform claimed a reserved path`。用 `kxed_core::is_reserved_http_path(path)` 可以提前自查。
@@ -351,7 +353,7 @@ pub async fn echo(mut socket: Ws) -> Result<(), AppErr> {
 
 handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。它与 facade 的 `App::ws` 不是同一个签名：后者是应用自己的 `Fn(Ws, ConnCtx)`，需要 facade 类型。
 
-`Ws` 的读侧是 `recv()`，返回 `Ok(None)` 表示对端关闭或进程正在关停，此时应当收尾返回 `Ok(())`。写侧全部走 `ConnectionSink`：
+`Ws` 的读侧是 `recv()`，返回 `Ok(None)` 表示对端已关闭。连接随即进入终止路径，handler future 在下一个挂起点被取消，因此 `None` 之后只能做同步收尾；进程关停时框架直接停止 handler，不保证它先看到 `None`。断开时必须释放的资源放进 `Drop`，future 被取消时同样会执行。写侧全部走 `ConnectionSink`：
 
 | 方法 | 语义 |
 |---|---|
@@ -550,7 +552,9 @@ fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
 
 约束：每个 plugin 同时最多 1024 个未完成 managed task，task 名字最多 256 字节，超出分别返回 `reached its 1024 managed task limit` 与 `managed task name exceeds 256 bytes`。
 
-service task 必须响应 `stop_token()`。`drain` 会先 `request_stop()` 再等待，等不到就在 deadline 处 abort 并 join，超时记为 `PluginError::TaskTimeout`。
+service task 必须响应 `stop_token()`。`drain` 会先 `request_stop()` 再等待，等不到就在 deadline 处 abort 并 join，超时记为 `PluginError::TaskTimeout`，同时以 target `kxed::plugin` 写一条 warn，`tasks` 字段列出仍在运行的 task 名。
+
+managed task 返回 `Err`、panic 或 service 提前退出时，除了拉低 readiness，还当场以 target `kxed::plugin` 写一条 error，字段为 `plugin`、`task`、`status="failed"` 与 `error`；panic 的 `error` 是 `panicked: <panic 原文>`。lifecycle hook panic 的错误同样带 panic 原文。
 
 ## 10. health 与 readiness
 
@@ -569,7 +573,7 @@ drain 开始后进程 admission 只由 manager 在全部 `drain` hook 结束、�
 
 `fail` 是不可逆的：调用之后 `ready()` 不会再生效。只在确认 plugin 无法继续服务时使用。
 
-`ready` hook 返回 `Ok(())` 之后框架会自动把 plugin 置为 ready；如果此时 health 已经被标红，boot 立即进入 rollback。
+`ready` hook 返回 `Ok(())` 之后框架会自动调用一次 `ready()`：hook 期间留下的 `not_ready` 与 `not_ready_soft` 标记被它清除，不阻止启动；只有 hook 期间调用过 `fail`（`ready()` 对终局失败不生效）时 boot 才立即进入 rollback。要在 ready 阶段拒绝启动，hook 返回 `Err` 或调用 `fail`。
 
 ## 11. 用 `PluginHarness` 测试
 
