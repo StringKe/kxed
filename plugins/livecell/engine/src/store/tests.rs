@@ -153,6 +153,88 @@ fn field_calls_reject_oversized_paths_in_their_first_param() {
     assert_eq!(store, json!({}));
 }
 
+fn bounded_steps() -> Vec<ComponentEvent> {
+    let mut steps = vec![
+        update("field:name", json!("a\"<b>")),
+        update("field:name", json!({"nested": [1, 2]})),
+        update("field:grid.2.1", json!("x")),
+        update("field:grid.5.0.label", json!("y")),
+        update("field:grid.1", json!(null)),
+        update("field:grid.9", json!("out of range")),
+        update("field:name.inner.0", json!(true)),
+        update("field:grid.label", json!("object over array")),
+        update("field:0.a", json!("root array")),
+        update("field:solo", json!("root object again")),
+        call(FIELD_ADD, vec![json!("rows")]),
+        call(FIELD_ADD, vec![json!("rows"), json!("kind")]),
+        call(FIELD_ADD, vec![json!("rows"), json!({"title": "t"})]),
+        call(FIELD_ADD, vec![json!("solo"), json!(7)]),
+        call(FIELD_REORDER, vec![json!("rows"), json!(0), json!(1)]),
+        call(FIELD_REMOVE, vec![json!("rows"), json!(1)]),
+        call(FIELD_REMOVE, vec![json!("fresh"), json!(0)]),
+        call(FIELD_REORDER, vec![json!("other"), json!(0), json!(1)]),
+        call(FIELD_SELECT, vec![json!("status.value"), json!("open")]),
+        call(FIELD_NEXT, vec![json!("wizard")]),
+        call(FIELD_PREV, vec![json!("wizard")]),
+        call(FIELD_LOAD_MORE, vec![json!("list")]),
+    ];
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/field-store-paths.json"))
+            .expect("shared path fixture is valid JSON");
+    for case in fixture["cases"].as_array().expect("fixture cases") {
+        for step in case["steps"].as_array().expect("fixture steps") {
+            let path = step["path"].as_str().expect("step path");
+            steps.push(update(&format!("field:{path}"), step["value"].clone()));
+        }
+    }
+    steps
+}
+
+#[test]
+fn the_bounded_store_account_tracks_the_exact_serialized_length() {
+    let mut store = json!({});
+    let mut used = EMPTY_STORE_BYTES;
+    for step in bounded_steps() {
+        apply_field_operation_within(&mut store, &mut used, usize::MAX, &step)
+            .expect("unbounded budget accepts every in-limit write");
+        assert_eq!(
+            used,
+            serde_json::to_vec(&store).unwrap().len(),
+            "{} drifted the account",
+            step.target
+        );
+    }
+}
+
+#[test]
+fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
+    let mut store = json!({"name": "a"});
+    let mut used = serde_json::to_vec(&store).unwrap().len();
+    let limit = used + 8;
+    assert_eq!(
+        apply_field_operation_within(
+            &mut store,
+            &mut used,
+            limit,
+            &update("field:name", json!("123456789"))
+        ),
+        Ok(FieldApply::Written)
+    );
+    let before = store.clone();
+    for step in [
+        update("field:name", json!("1234567890")),
+        update("field:other", json!(1)),
+        call(FIELD_ADD, vec![json!("rows")]),
+    ] {
+        assert_eq!(
+            apply_field_operation_within(&mut store, &mut used, limit, &step),
+            Err(FieldLimit::Bytes(limit))
+        );
+        assert_eq!(store, before);
+        assert_eq!(used, limit);
+    }
+}
+
 /// 超限向量与浏览器 setPath 共用同一份 fixture：任一侧改写 store 即偏离合同。
 #[test]
 fn rejected_path_vectors_match_the_browser_contract() {

@@ -3,7 +3,7 @@ use crate::{
     ClientKind, LiveComponent, MountContext, MountReason, NotificationRenderer, RenderContext,
     RenderOperation, ServerMessage, Viewer,
 };
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Mutex as AsyncMutex;
@@ -27,9 +27,11 @@ mod push_response;
 mod realtime;
 mod relay;
 mod remount;
+mod replay;
 mod retired;
 mod routes;
 mod session;
+mod topics;
 mod upload;
 pub use authorize::{
     NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision, NavigationDecisionFuture,
@@ -72,16 +74,18 @@ struct RuntimeInner {
     prewarmed_assets: Mutex<Option<Arc<HashSet<String>>>>,
     routes: Mutex<RouteRegistry>,
     pages: Mutex<HashMap<String, Arc<AsyncMutex<PageState>>>>,
+    /// 与 pages 同步增删；加锁顺序固定为 pages -> topics。
+    topics: Mutex<topics::TopicIndex>,
     sessions: Mutex<HashMap<String, SessionState>>,
     pending_uploads: Mutex<upload::PendingUploads>,
     notification_renderer: Mutex<NotificationRenderer>,
     topic_authorizer: Mutex<crate::TopicAuthorizer>,
     upload_handler: Mutex<Option<crate::UploadHandler>>,
     assets: Mutex<crate::Assets>,
-    retired: Mutex<VecDeque<retired::RetiredEvent>>,
+    retired: Mutex<replay::ReplayRing<retired::RetiredEvent>>,
     /// 重挂产物的回放环：浏览器超时后会以同一 event_id 重放同一条 POST，
     /// 不回放就每次净多建一个 page 并占住 max_pages_per_session。
-    remounts: Mutex<VecDeque<remount::RemountEcho>>,
+    remounts: Mutex<replay::ReplayRing<remount::RemountEcho>>,
 }
 
 impl RuntimeInner {
@@ -99,9 +103,22 @@ struct PageState {
     topics: Vec<String>,
     component: Box<dyn LiveComponent>,
     field_store: serde_json::Value,
+    /// `field_store` 当前的序列化字节数，写入前据此判定 `max_field_store_bytes`。
+    store_bytes: usize,
     /// 跨渲染累积的敏感字段路径：只用本次渲染收集到的标记，未渲染分支的明文会回到快照里。
     sensitive: BTreeSet<String>,
-    processed: VecDeque<ProcessedOutcome>,
+    processed: replay::ReplayRing<ProcessedOutcome>,
+    /// 已在持锁状态下摘除：排在锁后面的请求据此判定 page 已死，而不是在已 drop 的组件上继续执行。
+    retired: bool,
+}
+
+impl PageState {
+    fn ensure_live(&self) -> Result<(), RuntimeError> {
+        if self.retired {
+            return Err(RuntimeError::PageNotFound);
+        }
+        Ok(())
+    }
 }
 
 struct ProcessedOutcome {

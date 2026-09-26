@@ -1,4 +1,5 @@
 mod event;
+mod notification;
 mod query;
 
 use super::*;
@@ -17,12 +18,8 @@ impl LivecellRuntime {
             )
             .map_err(|_| RuntimeError::InvalidMessage)?;
         self.sweep_expired().await;
-        if let Some(response) = self.retired_response(&message, viewer) {
-            let response = response?;
-            if response.page != message.page {
-                self.touch_retired_page(&response.page, viewer).await?;
-            }
-            return Ok(response);
+        if let Some(response) = self.replay_retired(&message, viewer).await {
+            return response;
         }
         let page = self
             .inner
@@ -33,6 +30,14 @@ impl LivecellRuntime {
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
         let mut state = page.lock().await;
+        // 排在摘除它的命令后面：原命令已在释放锁前写入 retired，同一 event_id 的重放据此拿回原结果。
+        if state.retired {
+            drop(state);
+            return self
+                .replay_retired(&message, viewer)
+                .await
+                .unwrap_or(Err(RuntimeError::PageNotFound));
+        }
         if state.connection != message.connection
             || state.csrf != message.csrf
             || &state.viewer != viewer
@@ -73,18 +78,13 @@ impl LivecellRuntime {
         }
         self.inner.touch_page(&state.session, &message.page)?;
         if message.kind == ClientKind::Navigate {
-            let old_page = message.page.clone();
-            let viewer = state.viewer.clone();
-            let session = state.session.clone();
             let revision = state.revision;
-            drop(state);
             let Some(response) = self
                 .navigate(
-                    old_page,
-                    message.event_id.clone(),
-                    message.target.clone(),
-                    viewer.clone(),
-                    session,
+                    &message.page,
+                    &mut state,
+                    &message.event_id,
+                    &message.target,
                 )
                 .await?
             else {
@@ -95,7 +95,7 @@ impl LivecellRuntime {
                     &message.target,
                 );
             };
-            self.remember_retired(message, viewer, response.clone());
+            self.remember_retired(message, state.viewer.clone(), response.clone());
             return Ok(response);
         }
         if message.kind == ClientKind::Drop {
@@ -112,8 +112,7 @@ impl LivecellRuntime {
                 assets: Vec::new(),
                 effects: Vec::new(),
             };
-            drop(state);
-            self.drop_page(&message.page).await?;
+            self.retire_locked(&message.page, &mut state).await?;
             self.remember_retired(message, viewer.clone(), response.clone());
             return Ok(response);
         }
@@ -125,25 +124,45 @@ impl LivecellRuntime {
         }
         Err(RuntimeError::UnsupportedKind)
     }
+
+    async fn replay_retired(
+        &self,
+        message: &ClientMessage,
+        viewer: &Viewer,
+    ) -> Option<Result<ServerMessage, RuntimeError>> {
+        let response = match self.retired_response(message, viewer)? {
+            Ok(response) => response,
+            Err(error) => return Some(Err(error)),
+        };
+        if response.page != message.page {
+            if let Err(error) = self.touch_retired_page(&response.page, viewer).await {
+                return Some(Err(error));
+            }
+        }
+        Some(Ok(response))
+    }
 }
 
 pub(super) fn remember_processed(
     state: &mut PageState,
     message: ClientMessage,
     response: ServerMessage,
-    limit: usize,
+    limits: &LivecellLimits,
 ) {
-    state.processed.push_back(ProcessedOutcome {
-        event_id: message.event_id,
-        revision: message.revision,
-        kind: message.kind,
-        target: message.target,
-        payload: message.payload,
-        updates: message.updates,
-        calls: message.calls,
-        outcome: response,
-    });
-    while state.processed.len() > limit {
-        state.processed.pop_front();
-    }
+    let bytes = crate::store::json_len(&message) + crate::store::json_len(&response);
+    state.processed.push(
+        ProcessedOutcome {
+            event_id: message.event_id,
+            revision: message.revision,
+            kind: message.kind,
+            target: message.target,
+            payload: message.payload,
+            updates: message.updates,
+            calls: message.calls,
+            outcome: response,
+        },
+        bytes,
+        limits.max_dedup_events,
+        limits.max_response_bytes,
+    );
 }

@@ -16,7 +16,7 @@ impl LivecellRuntime {
         viewer: &Viewer,
     ) -> Option<Result<ServerMessage, RuntimeError>> {
         let mut retired = self.inner.retired.lock().expect("Livecell retired events");
-        retired.retain(|event| event.completed_at.elapsed() < self.inner.config.resume_ttl);
+        retired.expire_while(|event| event.completed_at.elapsed() >= self.inner.config.resume_ttl);
         let event = retired.iter().find(|event| {
             event.message.page == message.page && event.message.event_id == message.event_id
         })?;
@@ -38,15 +38,18 @@ impl LivecellRuntime {
         viewer: Viewer,
         response: ServerMessage,
     ) {
+        let bytes = crate::store::json_len(&message) + crate::store::json_len(&response);
         let mut retired = self.inner.retired.lock().expect("Livecell retired events");
-        retired.push_back(RetiredEvent {
-            message,
-            viewer,
-            response,
-            completed_at: Instant::now(),
-        });
-        while retired.len() > self.inner.config.max_retired_events {
-            retired.pop_front();
-        }
+        retired.push(
+            RetiredEvent {
+                message,
+                viewer,
+                response,
+                completed_at: Instant::now(),
+            },
+            bytes,
+            self.inner.config.max_retired_events,
+            self.inner.config.max_replay_bytes,
+        );
     }
 }

@@ -3,7 +3,6 @@ use super::relay::RelayTarget;
 use super::session::SessionPush;
 use super::{LivecellRuntime, RuntimeError};
 use crate::{Effect, Html};
-use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 impl LivecellRuntime {
@@ -22,24 +21,12 @@ impl LivecellRuntime {
     ) -> Result<usize, RuntimeError> {
         self.inner.check_delivery(&delivery)?;
         self.sweep_expired().await;
-        let pages: Vec<_> = self
+        let targets = self
             .inner
-            .pages
+            .topics
             .lock()
-            .expect("Livecell pages")
-            .iter()
-            .map(|(page, state)| (page.clone(), state.clone()))
-            .collect();
-        let mut targets: HashMap<String, HashSet<String>> = HashMap::new();
-        for (page, state) in pages {
-            let state = state.lock().await;
-            if state.topics.iter().any(|candidate| candidate == topic) {
-                targets
-                    .entry(state.session.clone())
-                    .or_default()
-                    .insert(page);
-            }
-        }
+            .expect("Livecell topics")
+            .subscribers(topic);
         let sessions = self.inner.sessions.lock().expect("Livecell sessions");
         let mut delivered = 0;
         let now = Instant::now();

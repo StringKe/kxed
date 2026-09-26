@@ -45,14 +45,14 @@ impl RuntimeInner {
             notification.visible_pages.remove(old_page);
         }
         next.retain(|notification| !notification.visible_pages.is_empty());
-        let delivery = self.notification_effect_from(&next, new_page);
+        let delivery = self.notification_effect_from(&next, new_page)?;
         validate(&delivery)?;
         let pushes = if added {
             visible_pages
                 .iter()
                 .filter(|target| target.as_str() != old_page && target.as_str() != new_page)
                 .map(|target_page| {
-                    let delivery = self.notification_effect_from(&next, target_page);
+                    let delivery = self.notification_effect_from(&next, target_page)?;
                     self.check_delivery(&delivery)?;
                     Ok((target_page.clone(), delivery))
                 })
@@ -103,13 +103,13 @@ impl RuntimeInner {
             while next.len() > self.config.max_notifications_per_session {
                 next.pop_front();
             }
-            let current = self.notification_effect_from(&next, page);
+            let current = self.notification_effect_from(&next, page)?;
             self.check_delivery(&current)?;
             let pushes = visible_pages
                 .iter()
                 .filter(|target| target.as_str() != page)
                 .map(|target_page| {
-                    let delivery = self.notification_effect_from(&next, target_page);
+                    let delivery = self.notification_effect_from(&next, target_page)?;
                     self.check_delivery(&delivery)?;
                     Ok((target_page.clone(), delivery))
                 })
@@ -147,26 +147,36 @@ impl RuntimeInner {
             .collect()
     }
 
-    pub(super) fn notification_effect(&self, state: &SessionState, page: &str) -> EffectDelivery {
+    pub(super) fn notification_effect(
+        &self,
+        state: &SessionState,
+        page: &str,
+    ) -> Result<EffectDelivery, RuntimeError> {
         self.notification_effect_from(&state.notifications, page)
     }
 
+    /// 调用方持有 sessions 锁：宿主 renderer 的 panic 若穿出这里会毒化该锁，
+    /// 此后整个 runtime 的每个请求都在 `expect` 上 panic，所以就地截住并按组件失败返回。
     fn notification_effect_from(
         &self,
         notifications: &std::collections::VecDeque<SessionNotification>,
         page: &str,
-    ) -> EffectDelivery {
+    ) -> Result<EffectDelivery, RuntimeError> {
         let notifications: Vec<_> = notifications
             .iter()
             .filter(|notification| notification.visible_pages.contains(page))
             .map(|notification| notification.notification.clone())
             .collect();
-        let body = self
+        let renderer = self
             .notification_renderer
             .lock()
             .expect("Livecell notification renderer")
-            .render(&notifications);
-        EffectDelivery::morph(
+            .clone();
+        let body = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            renderer.render(&notifications)
+        }))
+        .map_err(|_| RuntimeError::Component("notification renderer panicked".to_string()))?;
+        Ok(EffectDelivery::morph(
             "livecell-notifications",
             HtmlDiv::new()
                 .id("lc-livecell-notifications")
@@ -174,7 +184,7 @@ impl RuntimeInner {
                 .aria("live", "polite")
                 .child(body)
                 .to_html(),
-        )
+        ))
     }
 }
 
@@ -211,7 +221,7 @@ impl LivecellRuntime {
         let pushes = visible_pages
             .iter()
             .map(|page| {
-                let delivery = self.inner.notification_effect_from(&next, page);
+                let delivery = self.inner.notification_effect_from(&next, page)?;
                 self.inner.check_delivery(&delivery)?;
                 Ok((page.clone(), delivery))
             })
@@ -261,7 +271,7 @@ impl LivecellRuntime {
         } else {
             notification.notification.read = true;
         }
-        let current = self.inner.notification_effect_from(&next, page);
+        let current = self.inner.notification_effect_from(&next, page)?;
         self.inner.check_delivery(&current)?;
         let visible_pages = state.live_pages(
             Instant::now(),
@@ -272,7 +282,7 @@ impl LivecellRuntime {
             .iter()
             .filter(|target| target.as_str() != page)
             .map(|target_page| {
-                let delivery = self.inner.notification_effect_from(&next, target_page);
+                let delivery = self.inner.notification_effect_from(&next, target_page)?;
                 self.inner.check_delivery(&delivery)?;
                 Ok((target_page.clone(), delivery))
             })

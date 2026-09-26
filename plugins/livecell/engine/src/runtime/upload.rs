@@ -124,6 +124,9 @@ impl LivecellRuntime {
             return Err(RuntimeError::UploadRaced);
         }
         let state = page.lock().await;
+        if state.retired {
+            return Err(RuntimeError::UploadRaced);
+        }
         verify(&state, &credentials, viewer)?;
         Ok(uploaded)
     }
@@ -221,6 +224,9 @@ impl LivecellRuntime {
             return Err(RuntimeError::UploadRaced);
         }
         let state = page.lock().await;
+        if state.retired {
+            return Err(RuntimeError::UploadRaced);
+        }
         verify(&state, &entry.credentials, viewer)
     }
 }
@@ -230,6 +236,7 @@ fn verify(
     credentials: &UploadCredentials,
     viewer: &Viewer,
 ) -> Result<(), RuntimeError> {
+    state.ensure_live()?;
     if state.connection != credentials.connection
         || state.csrf != credentials.csrf
         || &state.viewer != viewer

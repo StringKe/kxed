@@ -1,10 +1,11 @@
-use super::{navigation_target, LivecellRuntime, MountError, MountedPage, RuntimeError};
+use super::{navigation_target, LivecellRuntime, MountError, MountedPage, PageState, RuntimeError};
 use crate::{
     ClientKind, ClientMessage, ComponentEvent, ComponentOperation, Effect, MountReason,
     RemountReason, RenderOperation, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::time::Instant;
+use tokio::sync::OwnedMutexGuard;
 
 /// 一次重挂产物的回放条目。键是客户端传来的旧 page token 与 event_id：
 /// 与发起重挂所需的凭据同级，重放因此不引入新的可达面。
@@ -57,14 +58,16 @@ impl LivecellRuntime {
         }
         // 旧 page token 由客户端提供且不带凭据：只有同一 viewer 与同一 session 的 page
         // 才允许被摘除并让位，否则伪造 token 既能摘别人的页也能绕过 max_pages。
+        // 旧页锁从这里一直持有到摘除，并发重挂拿不到锁就不能再用同一份容量豁免。
         let replacing = self.replaceable_page(&message.page, viewer, session);
+        let replacing_page = replacing.as_ref().map(|_| message.page.as_str());
         let mounted = match self
             .mount_internal(
                 path,
                 query,
                 viewer.clone(),
                 session,
-                replacing.then_some(message.page.as_str()),
+                replacing_page,
                 MountReason::Remount,
             )
             .await
@@ -81,7 +84,7 @@ impl LivecellRuntime {
                     query,
                     viewer.clone(),
                     None,
-                    replacing.then_some(message.page.as_str()),
+                    replacing_page,
                     MountReason::Remount,
                 )
                 .await
@@ -120,7 +123,7 @@ impl LivecellRuntime {
         viewer: &Viewer,
     ) -> Option<Result<Remounted, RuntimeError>> {
         let mut echoes = self.inner.remounts.lock().expect("Livecell remount echoes");
-        echoes.retain(|echo| echo.completed_at.elapsed() < self.inner.config.resume_ttl);
+        echoes.expire_while(|echo| echo.completed_at.elapsed() >= self.inner.config.resume_ttl);
         let echo = echoes
             .iter()
             .find(|echo| echo.page == message.page && echo.event_id == message.event_id)?;
@@ -138,41 +141,46 @@ impl LivecellRuntime {
         }))
     }
 
-    /// 旧 page 是否属于本次请求：不属于就既不让位也不摘除，伪造 token 只能建自己的新 page。
-    fn replaceable_page(&self, page: &str, viewer: &Viewer, session: Option<&str>) -> bool {
+    /// 旧 page 属于本次请求时返回它的锁：匿名 viewer 彼此相等，所以必须同时出示同一
+    /// session，缺 cookie 的请求只能建自己的新 page。
+    fn replaceable_page(
+        &self,
+        page: &str,
+        viewer: &Viewer,
+        session: Option<&str>,
+    ) -> Option<OwnedMutexGuard<PageState>> {
         let state = self
             .inner
             .pages
             .lock()
             .expect("Livecell pages")
             .get(page)
-            .cloned();
-        let Some(state) = state else {
-            return false;
-        };
-        // 持锁跨 await 会与页面自身的命令处理死锁；拿不到锁按不匹配处理。
-        let Ok(state) = state.try_lock() else {
-            return false;
-        };
-        &state.viewer == viewer && session.is_none_or(|session| state.session == session)
+            .cloned()?;
+        // 等锁会与页面自身的命令处理死锁；拿不到锁按不匹配处理。
+        let state = state.try_lock_owned().ok()?;
+        (!state.retired && &state.viewer == viewer && session == Some(state.session.as_str()))
+            .then_some(state)
     }
 
     fn remember_remount(&self, message: &ClientMessage, viewer: &Viewer, remounted: &Remounted) {
+        let bytes = crate::store::json_len(message) + crate::store::json_len(&remounted.response);
         let mut echoes = self.inner.remounts.lock().expect("Livecell remount echoes");
-        echoes.push_back(RemountEcho {
-            page: message.page.clone(),
-            event_id: message.event_id.clone(),
-            viewer: viewer.clone(),
-            message: message.clone(),
-            session: remounted.session.clone(),
-            session_changed: remounted.session_changed,
-            response: remounted.response.clone(),
-            restored: remounted.restored,
-            completed_at: Instant::now(),
-        });
-        while echoes.len() > self.inner.config.max_retired_events {
-            echoes.pop_front();
-        }
+        echoes.push(
+            RemountEcho {
+                page: message.page.clone(),
+                event_id: message.event_id.clone(),
+                viewer: viewer.clone(),
+                message: message.clone(),
+                session: remounted.session.clone(),
+                session_changed: remounted.session_changed,
+                response: remounted.response.clone(),
+                restored: remounted.restored,
+                completed_at: Instant::now(),
+            },
+            bytes,
+            self.inner.config.max_retired_events,
+            self.inner.config.max_replay_bytes,
+        );
     }
 
     async fn build_remount_response(
@@ -180,7 +188,7 @@ impl LivecellRuntime {
         message: &ClientMessage,
         mounted: &MountedPage,
         viewer: &Viewer,
-        replacing: bool,
+        replacing: Option<OwnedMutexGuard<PageState>>,
     ) -> Result<ServerMessage, RuntimeError> {
         let state = self
             .inner
@@ -191,6 +199,7 @@ impl LivecellRuntime {
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
         let mut state = state.lock().await;
+        state.ensure_live()?;
         for update in &message.updates {
             let event = ComponentEvent {
                 target: update.path.clone(),
@@ -199,10 +208,21 @@ impl LivecellRuntime {
                     value: update.value.clone(),
                 },
             };
-            if crate::store::apply_field_operation(&mut state.field_store, &event)
-                != crate::store::FieldApply::Written
-            {
-                return Err(RuntimeError::InvalidMessage);
+            let page = &mut *state;
+            match crate::store::apply_field_operation_within(
+                &mut page.field_store,
+                &mut page.store_bytes,
+                self.inner.config.max_field_store_bytes,
+                &event,
+            ) {
+                Ok(crate::store::FieldApply::Written) => {}
+                Err(crate::store::FieldLimit::Bytes(limit)) => {
+                    return Err(RuntimeError::ResourceLimit {
+                        resource: "field store bytes",
+                        limit,
+                    })
+                }
+                _ => return Err(RuntimeError::InvalidMessage),
             }
         }
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
@@ -231,9 +251,9 @@ impl LivecellRuntime {
             .expect("Livecell asset registry")
             .extend(&assets);
         // 旧 page 的注册让位给重挂产物，否则 max_pages_per_session 会在同一
-        // session 内累积，第 32 次重挂起页面永久死亡。旧 token 可能已死，忽略结果。
-        if replacing {
-            let _ = self.drop_page(&message.page).await;
+        // session 内累积，第 32 次重挂起页面永久死亡。旧组件 drop 失败不影响重挂结果。
+        if let Some(mut old) = replacing {
+            let _ = self.retire_locked(&message.page, &mut old).await;
         }
         let response = ServerMessage {
             version: PROTOCOL_VERSION,

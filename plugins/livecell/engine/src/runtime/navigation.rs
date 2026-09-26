@@ -1,5 +1,7 @@
 use super::delivery::EffectDelivery;
-use super::{navigation_target, LivecellRuntime, MountReason, MountedPage, NavigationDecision};
+use super::{
+    navigation_target, LivecellRuntime, MountReason, MountedPage, NavigationDecision, PageState,
+};
 use crate::{
     Assets, CommandError, Dispatch, Effect, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
@@ -18,14 +20,15 @@ impl LivecellRuntime {
     /// `None` 表示宿主要求整页加载，旧 page 保持原状，由调用方回一条 Redirect。
     pub(super) async fn navigate(
         &self,
-        old_page: String,
-        event_id: String,
-        url: String,
-        viewer: Viewer,
-        session: String,
+        old_page: &str,
+        old_state: &mut PageState,
+        event_id: &str,
+        url: &str,
     ) -> Result<Option<ServerMessage>, RuntimeError> {
+        let viewer = old_state.viewer.clone();
+        let session = old_state.session.clone();
         let Some(mounted) = self
-            .mount_navigation(&url, viewer, &session, &old_page)
+            .mount_navigation(url, viewer, &session, old_page)
             .await?
         else {
             return Ok(None);
@@ -33,12 +36,12 @@ impl LivecellRuntime {
         let payload = NavigationPayload::default();
         let notification_effect = self.inner.finalize_navigation_notifications(
             &mounted.session,
-            &old_page,
+            old_page,
             &mounted.page,
             Vec::new(),
             |effect| {
                 let response =
-                    navigation_response(&old_page, &event_id, &url, &mounted, &payload, effect);
+                    navigation_response(old_page, event_id, url, &mounted, &payload, effect);
                 self.inner.check_navigation_response(&response)
             },
         );
@@ -50,14 +53,14 @@ impl LivecellRuntime {
             }
         };
         let response = navigation_response(
-            &old_page,
-            &event_id,
-            &url,
+            old_page,
+            event_id,
+            url,
             &mounted,
             &payload,
             &notification_effect,
         );
-        self.complete_navigation(old_page, response, 0)
+        self.complete_navigation(old_page, old_state, response, 0)
             .await
             .map(Some)
     }
@@ -117,15 +120,18 @@ impl LivecellRuntime {
         Ok(response)
     }
 
+    /// 调用方全程持有旧 page 的锁：新 page 已挂上后才摘除旧 page，排队的重放与并发导航
+    /// 拿到锁时只能看到已退役的旧 page，替换资格因此只被使用一次。
     pub(super) async fn complete_navigation(
         &self,
-        old_page: String,
+        old_page: &str,
+        old_state: &mut PageState,
         mut response: ServerMessage,
         operation_count: usize,
     ) -> Result<ServerMessage, RuntimeError> {
-        if let Err(error) = self.drop_page(&old_page).await {
-            response.error = Some(CommandError::finalization(
-                error.to_string(),
+        if let Err(error) = self.retire_locked(old_page, old_state).await {
+            response.error = Some(CommandError::finalization_error(
+                &error,
                 operation_count,
                 response.error,
             ));
@@ -140,9 +146,22 @@ impl LivecellRuntime {
             .pages
             .lock()
             .expect("Livecell pages")
-            .remove(page)
+            .get(page)
+            .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
         let mut state = state.lock().await;
+        state.ensure_live()?;
+        self.retire_locked(page, &mut state).await
+    }
+
+    /// 在已持有页锁时摘除 page：先移出 page 表与 topic 索引并标记退役，再释放组件。
+    pub(super) async fn retire_locked(
+        &self,
+        page: &str,
+        state: &mut PageState,
+    ) -> Result<Vec<String>, RuntimeError> {
+        self.inner.forget_page(page);
+        state.retired = true;
         let drop_result = state
             .component
             .drop_component()
@@ -151,6 +170,15 @@ impl LivecellRuntime {
         self.inner.remove_page(&state.session, page);
         let topics = std::mem::take(&mut state.topics);
         drop_result.map(|()| topics)
+    }
+}
+
+impl super::RuntimeInner {
+    /// 从 page 表与 topic 索引移除；返回 page 表里是否确有该项。
+    pub(super) fn forget_page(&self, page: &str) -> bool {
+        let mut pages = self.pages.lock().expect("Livecell pages");
+        self.topics.lock().expect("Livecell topics").remove(page);
+        pages.remove(page).is_some()
     }
 }
 

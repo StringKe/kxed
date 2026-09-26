@@ -7,15 +7,21 @@ pub struct CommandError {
     pub message: String,
     pub operation_index: usize,
     pub target: String,
+    /// 组件、上传 handler 返回的原始错误串可能带连接串或内部路径，只留给宿主写日志，不上 wire。
+    #[serde(skip)]
+    pub detail: Option<String>,
 }
+
+const COMPONENT_FAILED: &str = "livecell component failed";
 
 impl CommandError {
     pub(crate) fn component(message: String, operation_index: usize, target: String) -> Self {
         Self {
             code: "component_error".to_string(),
-            message: bounded_message(message),
+            message: COMPONENT_FAILED.to_string(),
             operation_index,
             target,
+            detail: Some(bounded_message(message)),
         }
     }
 
@@ -24,15 +30,55 @@ impl CommandError {
         operation_index: usize,
         prior: Option<Self>,
     ) -> Self {
-        let message = match prior {
-            Some(prior) => format!("{}; finalization failed: {message}", prior.message),
-            None => message,
+        Self::finalization_with_detail(message, None, operation_index, prior)
+    }
+
+    /// 由 `RuntimeError` 终结命令：携带第三方原始错误串的变体对浏览器只给固定文案。
+    pub(crate) fn finalization_error(
+        error: &crate::RuntimeError,
+        operation_index: usize,
+        prior: Option<Self>,
+    ) -> Self {
+        use crate::{MountError, RuntimeError};
+        let public = match error {
+            RuntimeError::Component(_) | RuntimeError::Navigation(MountError::Component(_)) => {
+                COMPONENT_FAILED.to_string()
+            }
+            RuntimeError::Upload(_) => "livecell upload handler failed".to_string(),
+            error => return Self::finalization(error.to_string(), operation_index, prior),
+        };
+        Self::finalization_with_detail(public, Some(error.to_string()), operation_index, prior)
+    }
+
+    fn finalization_with_detail(
+        message: String,
+        detail: Option<String>,
+        operation_index: usize,
+        prior: Option<Self>,
+    ) -> Self {
+        let (message, detail) = match prior {
+            Some(prior) => {
+                let detail = match (prior.detail, detail) {
+                    (None, None) => None,
+                    (prior_detail, detail) => Some(format!(
+                        "{}; finalization failed: {}",
+                        prior_detail.unwrap_or_else(|| prior.message.clone()),
+                        detail.unwrap_or_else(|| message.clone())
+                    )),
+                };
+                (
+                    format!("{}; finalization failed: {message}", prior.message),
+                    detail,
+                )
+            }
+            None => (message, detail),
         };
         Self {
             code: "finalization_error".to_string(),
             message: bounded_message(message),
             operation_index,
             target: "$runtime".to_string(),
+            detail: detail.map(bounded_message),
         }
     }
 
@@ -46,6 +92,7 @@ impl CommandError {
             message: format!("Livecell {resource} exceeds {limit}"),
             operation_index,
             target: "$runtime".to_string(),
+            detail: None,
         }
     }
 }
@@ -68,18 +115,49 @@ mod tests {
     fn oversized_messages_truncate_on_a_character_boundary() {
         for filler in [1_022, 1_023] {
             let message = format!("{}好", "x".repeat(filler));
-            let error = CommandError::component(message, 0, "$runtime".to_string());
+            let error = CommandError::finalization(message, 0, None);
             assert_eq!(error.message.len(), filler);
             assert!(error.message.chars().all(|character| character == 'x'));
         }
 
         let exact = "y".repeat(1_024);
-        let error = CommandError::component(exact.clone(), 0, "$runtime".to_string());
+        let error = CommandError::finalization(exact.clone(), 0, None);
         assert_eq!(error.message, exact);
 
         let multibyte = "好".repeat(400);
         let error = CommandError::component(multibyte, 0, "$runtime".to_string());
-        assert_eq!(error.message.len(), 1_023);
-        assert_eq!(error.message.chars().count(), 341);
+        let detail = error.detail.expect("component detail");
+        assert_eq!(detail.len(), 1_023);
+        assert_eq!(detail.chars().count(), 341);
+    }
+
+    #[test]
+    fn component_and_upload_failures_reach_the_wire_as_fixed_text() {
+        let secret = "postgres://app:hunter2@db.internal:5432/app refused";
+        let errors = [
+            CommandError::component(secret.to_string(), 0, "save".to_string()),
+            CommandError::finalization_error(
+                &crate::RuntimeError::Navigation(crate::MountError::Component(secret.to_string())),
+                1,
+                None,
+            ),
+            CommandError::finalization_error(
+                &crate::RuntimeError::Upload(secret.to_string()),
+                1,
+                Some(CommandError::component(
+                    secret.to_string(),
+                    0,
+                    "save".to_string(),
+                )),
+            ),
+        ];
+        for error in errors {
+            let wire = serde_json::to_string(&error).expect("serialize command error");
+            assert!(!wire.contains("hunter2"), "{wire}");
+            assert!(error
+                .detail
+                .expect("detail kept for logs")
+                .contains("hunter2"));
+        }
     }
 }

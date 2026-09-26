@@ -50,12 +50,7 @@ impl LivecellRuntime {
             },
             message.calls.len(),
         )?;
-        remember_processed(
-            &mut state,
-            message,
-            response.clone(),
-            self.inner.config.max_dedup_events,
-        );
+        remember_processed(&mut state, message, response.clone(), &self.inner.config);
         Ok(response)
     }
 }

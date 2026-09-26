@@ -66,17 +66,11 @@ impl LivecellRuntime {
             let Ok(mut state) = state.try_lock() else {
                 continue;
             };
-            if !self.inner.expire_page_membership(&session, &page, now) {
+            if state.retired || !self.inner.expire_page_membership(&session, &page, now) {
                 continue;
             }
-            if self
-                .inner
-                .pages
-                .lock()
-                .expect("Livecell pages")
-                .remove(&page)
-                .is_some()
-            {
+            if self.inner.forget_page(&page) {
+                state.retired = true;
                 dropped += 1;
                 let _ = state.component.drop_component().await;
             }

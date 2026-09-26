@@ -61,14 +61,15 @@ impl LivecellRuntime {
                 prewarmed_assets: Mutex::new(None),
                 routes: Mutex::new(RouteRegistry::default()),
                 pages: Mutex::new(HashMap::new()),
+                topics: Mutex::new(Default::default()),
                 sessions: Mutex::new(HashMap::new()),
                 pending_uploads: Mutex::new(upload::PendingUploads::default()),
                 notification_renderer: Mutex::new(NotificationRenderer::default()),
                 topic_authorizer: Mutex::new(TopicAuthorizer::default()),
                 upload_handler: Mutex::new(None),
                 assets: Mutex::new(crate::Assets::default()),
-                retired: Mutex::new(std::collections::VecDeque::new()),
-                remounts: Mutex::new(std::collections::VecDeque::new()),
+                retired: Mutex::new(Default::default()),
+                remounts: Mutex::new(Default::default()),
             }),
         }
     }

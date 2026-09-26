@@ -20,6 +20,14 @@ fn try_new_rejects_every_zero_runtime_budget() {
             ..base
         },
         LivecellLimits {
+            max_replay_bytes: 0,
+            ..base
+        },
+        LivecellLimits {
+            max_field_store_bytes: 0,
+            ..base
+        },
+        LivecellLimits {
             max_notifications_per_session: 0,
             ..base
         },

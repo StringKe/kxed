@@ -162,6 +162,16 @@ fn a_runtime_named_attribute_lands_in_its_own_slot_exactly_once() {
 }
 
 #[test]
+fn a_runtime_tabindex_that_is_not_an_integer_is_left_out_instead_of_panicking() {
+    for value in ["auto", "", "1.5"] {
+        let html = HtmlDiv::new()
+            .with_attributes(HtmlAttributes::new().attr("tabindex", value))
+            .to_html();
+        assert_eq!(html.as_str(), "<div></div>");
+    }
+}
+
+#[test]
 fn a_boolean_attribute_set_by_name_still_answers_to_without() {
     let html = HtmlDiv::new()
         .with_attributes(

@@ -19,6 +19,9 @@ pub struct LivecellLimits {
     pub max_websocket_chunks: usize,
     pub max_dedup_events: usize,
     pub max_retired_events: usize,
+    /// 全局 retired 与 remount 回放环各自保存的请求加响应序列化字节上限；单 page 的
+    /// processed 环按 `max_response_bytes` 限额。超出时淘汰最旧条目，最新一条总保留。
+    pub max_replay_bytes: usize,
     pub max_notifications_per_session: usize,
     pub notification_channel_capacity: usize,
     pub resume_ttl: Duration,
@@ -27,6 +30,8 @@ pub struct LivecellLimits {
     pub connection_ttl: Duration,
     /// page root 内 store 快照 JSON 的字节预算，超出时省略该块并标记 truncated。
     pub max_store_bytes: usize,
+    /// 每个 page 的 field store 序列化字节上限；会越过它的写入整条拒绝，store 不变。
+    pub max_field_store_bytes: usize,
     /// 转发上传在 owner 侧挂起的凭据票据上限。
     pub max_pending_uploads: usize,
 }
@@ -49,12 +54,14 @@ impl Default for LivecellLimits {
             max_websocket_chunks: crate::MAX_BROWSER_RESPONSE_CHUNKS,
             max_dedup_events: 128,
             max_retired_events: 4096,
+            max_replay_bytes: 64 * 1024 * 1024,
             max_notifications_per_session: 128,
             notification_channel_capacity: 128,
             resume_ttl: Duration::from_secs(300),
             sweep_interval: Duration::from_secs(30),
             connection_ttl: Duration::from_secs(30),
             max_store_bytes: 256 * 1024,
+            max_field_store_bytes: 1024 * 1024,
             max_pending_uploads: 256,
         }
     }
@@ -84,6 +91,7 @@ impl LivecellLimits {
             ("max_websocket_chunks", self.max_websocket_chunks),
             ("max_dedup_events", self.max_dedup_events),
             ("max_retired_events", self.max_retired_events),
+            ("max_replay_bytes", self.max_replay_bytes),
             (
                 "max_notifications_per_session",
                 self.max_notifications_per_session,
@@ -93,6 +101,7 @@ impl LivecellLimits {
                 self.notification_channel_capacity,
             ),
             ("max_store_bytes", self.max_store_bytes),
+            ("max_field_store_bytes", self.max_field_store_bytes),
             ("max_pending_uploads", self.max_pending_uploads),
         ] {
             if value == 0 {

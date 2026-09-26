@@ -43,6 +43,37 @@ async fn notification_actions_render_each_target_page_visibility() {
 }
 
 #[tokio::test]
+async fn a_panicking_notification_renderer_fails_one_call_without_poisoning_the_runtime() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/notifications", || Subscribed).unwrap();
+    runtime.notification_renderer(crate::NotificationRenderer::new(|notifications| {
+        assert!(notifications.iter().all(|item| item.message != "boom"));
+        Html::text("notifications")
+    }));
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime
+        .mount("/notifications", None, viewer.clone())
+        .await
+        .unwrap();
+
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        runtime.notify(&mounted.session, "info", "boom")
+    }));
+    assert!(
+        matches!(outcome, Ok(Err(RuntimeError::Component(_)))),
+        "{outcome:?}"
+    );
+
+    runtime
+        .mount("/notifications", None, viewer.clone())
+        .await
+        .expect("the runtime keeps mounting after a renderer panic");
+    runtime
+        .notify(&mounted.session, "info", "fine")
+        .expect("the session keeps accepting notifications");
+}
+
+#[tokio::test]
 async fn synchronous_notify_and_broadcast_skip_an_expired_page() {
     let runtime = LivecellRuntime::try_new(LivecellLimits {
         resume_ttl: Duration::from_millis(5),

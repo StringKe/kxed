@@ -1,6 +1,7 @@
 //! 字段值存储：wire 侧 `$field.*` 操作名、store 写入判定与敏感路径登记。
 //! runtime 只认识路径与 JSON 值，字段与布局类型属于上层 schema crate。
 
+mod budget;
 pub mod sensitive;
 #[cfg(test)]
 mod tests;
@@ -9,6 +10,8 @@ use crate::{
     ComponentEvent, ComponentOperation, MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH,
     MAX_FIELD_PATH_SEGMENTS,
 };
+use budget::{index, Meter};
+pub(crate) use budget::{json_len, FieldLimit, EMPTY_STORE_BYTES};
 use serde_json::{json, Map, Value};
 
 pub const FIELD_ADD: &str = "$field.add";
@@ -24,7 +27,7 @@ pub enum FieldApply {
     Ignored,
     Written,
     Consumed,
-    /// 路径超出结构上限，store 未被改写：必须在任何扩容之前判定，否则
+    /// 路径超出结构上限或数组已满，store 未被改写：必须在任何扩容之前判定，否则
     /// `field:a.100000000.b` 这样的短路径会在校验前就把进程撑爆。
     Rejected,
 }
@@ -43,68 +46,90 @@ pub fn merge_schema(component_state: Value, field_store: &Value) -> Value {
 }
 
 pub fn apply_field_operation(store: &mut Value, event: &ComponentEvent) -> FieldApply {
+    apply(store, event, &mut Meter::unbounded()).unwrap_or(FieldApply::Rejected)
+}
+
+/// page store 的计账写入：`used` 是当前 store 的序列化字节数，写入后仍不超过 `limit`
+/// 才落地；数组元素数另受 `MAX_FIELD_INDEX` 约束。被拒时 store 与 `used` 都不变。
+pub(crate) fn apply_field_operation_within(
+    store: &mut Value,
+    used: &mut usize,
+    limit: usize,
+    event: &ComponentEvent,
+) -> Result<FieldApply, FieldLimit> {
+    apply(store, event, &mut Meter::bounded(used, limit))
+}
+
+fn apply(
+    store: &mut Value,
+    event: &ComponentEvent,
+    meter: &mut Meter<'_>,
+) -> Result<FieldApply, FieldLimit> {
     match &event.operation {
         ComponentOperation::Update { value } => {
             let Some(path) = field_path(&event.target) else {
-                return FieldApply::Ignored;
+                return Ok(FieldApply::Ignored);
             };
-            if set_path(store, path, value.clone()) {
-                FieldApply::Written
-            } else {
-                FieldApply::Rejected
-            }
+            write_path(store, path, value.clone(), meter)?;
+            Ok(FieldApply::Written)
         }
-        ComponentOperation::Call { params, .. } => apply_call(store, &event.target, params),
+        ComponentOperation::Call { params, .. } => apply_call(store, &event.target, params, meter),
     }
 }
 
-fn apply_call(store: &mut Value, target: &str, params: &[Value]) -> FieldApply {
+fn apply_call(
+    store: &mut Value,
+    target: &str,
+    params: &[Value],
+    meter: &mut Meter<'_>,
+) -> Result<FieldApply, FieldLimit> {
     let name = params.first().and_then(Value::as_str).unwrap_or("");
     if name.is_empty() {
-        return FieldApply::Ignored;
+        return Ok(FieldApply::Ignored);
     }
     match target {
         FIELD_ADD => {
-            push_item(store, name, params.get(1).cloned());
-            FieldApply::Consumed
+            let (prepare, items) = budget::array_prep(store, name);
+            if items.len() > MAX_FIELD_INDEX {
+                return Err(FieldLimit::Items);
+            }
+            let item = new_item(items, params.get(1).cloned());
+            meter.charge(|| prepare + budget::push_delta(items, &item))?;
+            array_mut(store, name).push(item);
         }
         FIELD_REMOVE => {
-            remove_item(store, name, index_param(params.get(1)));
-            FieldApply::Consumed
+            let index = index_param(params.get(1));
+            let (prepare, items) = budget::array_prep(store, name);
+            meter.charge(|| prepare + budget::remove_delta(items, index))?;
+            remove_item(store, name, index);
         }
         FIELD_REORDER => {
+            meter.charge(|| budget::array_prep(store, name).0)?;
             reorder_item(
                 store,
                 name,
                 index_param(params.get(1)),
                 params.get(2).and_then(Value::as_i64).unwrap_or(0),
             );
-            FieldApply::Consumed
         }
-        FIELD_SELECT => consumed(set_path(
+        FIELD_SELECT => write_path(
             store,
             name,
             params.get(1).cloned().unwrap_or(Value::Null),
-        )),
-        FIELD_NEXT => consumed(step(store, name, 1)),
-        FIELD_PREV => consumed(step(store, name, -1)),
+            meter,
+        )?,
+        FIELD_NEXT => step(store, name, 1, meter)?,
+        FIELD_PREV => step(store, name, -1, meter)?,
         FIELD_LOAD_MORE => {
             let page_key = format!("{name}:page");
             let page = get_path(store, &page_key)
                 .and_then(Value::as_u64)
                 .unwrap_or(0);
-            consumed(set_path(store, &page_key, json!(page.saturating_add(1))))
+            write_path(store, &page_key, json!(page.saturating_add(1)), meter)?;
         }
-        _ => FieldApply::Ignored,
+        _ => return Ok(FieldApply::Ignored),
     }
-}
-
-fn consumed(written: bool) -> FieldApply {
-    if written {
-        FieldApply::Consumed
-    } else {
-        FieldApply::Rejected
-    }
+    Ok(FieldApply::Consumed)
 }
 
 fn field_path(target: &str) -> Option<&str> {
@@ -137,10 +162,9 @@ fn array_mut<'a>(store: &'a mut Value, name: &str) -> &'a mut Vec<Value> {
         .expect("field store array")
 }
 
-fn push_item(store: &mut Value, name: &str, item: Option<Value>) {
-    let items = array_mut(store, name);
+fn new_item(items: &[Value], item: Option<Value>) -> Value {
     let key = next_item_key(items);
-    items.push(match item {
+    match item {
         Some(Value::String(kind)) => json!({"id": key, "kind": kind}),
         Some(Value::Object(mut object)) => {
             object.entry("id").or_insert_with(|| json!(key));
@@ -148,7 +172,7 @@ fn push_item(store: &mut Value, name: &str, item: Option<Value>) {
         }
         Some(value) => value,
         None => json!({"id": key}),
-    });
+    }
 }
 
 fn next_item_key(items: &[Value]) -> String {
@@ -185,9 +209,19 @@ fn reorder_item(store: &mut Value, name: &str, index: usize, direction: i64) {
     items.swap(index, next as usize);
 }
 
-fn step(store: &mut Value, name: &str, delta: i64) -> bool {
+fn step(
+    store: &mut Value,
+    name: &str,
+    delta: i64,
+    meter: &mut Meter<'_>,
+) -> Result<(), FieldLimit> {
     let current = get_path(store, name).and_then(Value::as_i64).unwrap_or(0);
-    set_path(store, name, json!(current.saturating_add(delta).max(0)))
+    write_path(
+        store,
+        name,
+        json!(current.saturating_add(delta).max(0)),
+        meter,
+    )
 }
 
 pub fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {
@@ -202,39 +236,44 @@ pub fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {
     Some(current)
 }
 
-/// 写入前先按结构上限判定，判定通过才动 store：返回 false 表示整条路径被拒绝且 store 未被改写。
-fn set_path(store: &mut Value, path: &str, value: Value) -> bool {
+/// 写入前先按结构上限与字节预算判定，判定通过才动 store：被拒时 store 未被改写。
+fn write_path(
+    store: &mut Value,
+    path: &str,
+    value: Value,
+    meter: &mut Meter<'_>,
+) -> Result<(), FieldLimit> {
     if !path.contains('.') {
+        meter.charge(|| budget::set_key_delta(store, path, &value))?;
         object_mut(store).insert(path.to_string(), value);
-        return true;
+        return Ok(());
     }
     let segments: Vec<&str> = path.split('.').collect();
     if !path_within_limits(&segments) {
-        return false;
+        return Err(FieldLimit::Path);
     }
+    meter.charge(|| budget::set_path_delta(store, &segments, &value))?;
     let mut current = store;
-    for (index, segment) in segments.iter().enumerate() {
-        let last = index + 1 == segments.len();
+    for (position, segment) in segments.iter().enumerate() {
+        let last = position + 1 == segments.len();
         if last {
             match current {
                 Value::Object(object) => {
                     object.insert((*segment).to_string(), value);
                 }
                 Value::Array(items) => {
-                    if let Ok(offset) = segment.parse::<usize>() {
-                        if offset < items.len() {
-                            items[offset] = value;
-                        }
+                    if let Some(slot) = index(segment).and_then(|offset| items.get_mut(offset)) {
+                        *slot = value;
                     }
                 }
                 _ => {}
             }
-            return true;
+            return Ok(());
         }
-        let next_is_index = segments[index + 1].parse::<usize>().is_ok();
+        let next_is_index = index(segments[position + 1]).is_some();
         current = descend(current, segment, next_is_index);
     }
-    true
+    Ok(())
 }
 
 /// 判定只看路径本身，一次分配都不做：段数、单个下标与全路径可新建元素总数同时成立才放行。
@@ -260,7 +299,7 @@ fn path_within_limits(segments: &[&str]) -> bool {
 }
 
 fn descend<'a>(current: &'a mut Value, segment: &str, next_is_index: bool) -> &'a mut Value {
-    if let Ok(offset) = segment.parse::<usize>() {
+    if let Some(offset) = index(segment) {
         if !current.is_array() {
             *current = json!([]);
         }

@@ -98,6 +98,7 @@ pub(super) fn command_error(operation_index: usize) -> CommandError {
         message: String::new(),
         operation_index,
         target: "field".to_string(),
+        detail: None,
     }
 }
 

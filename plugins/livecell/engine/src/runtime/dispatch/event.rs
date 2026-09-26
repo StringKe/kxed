@@ -13,7 +13,7 @@ impl LivecellRuntime {
         mut state: tokio::sync::MutexGuard<'_, PageState>,
         viewer: &Viewer,
     ) -> Result<ServerMessage, RuntimeError> {
-        if is_notification_command(&message) {
+        if super::notification::is_notification_command(&message) {
             return self.handle_notification(message, state).await;
         }
         let mut context = EventContext::new(viewer);
@@ -50,17 +50,22 @@ impl LivecellRuntime {
         for (operation_index, event) in operations.into_iter().enumerate() {
             let is_call = matches!(&event.operation, ComponentOperation::Call { .. });
             let target = event.target.clone();
-            let apply = crate::store::apply_field_operation(&mut state.field_store, &event);
-            // 超限 field path 在写入前就被拒；不能把它交给组件，否则同一条消息里的
+            let page = &mut *state;
+            let apply = crate::store::apply_field_operation_within(
+                &mut page.field_store,
+                &mut page.store_bytes,
+                self.inner.config.max_field_store_bytes,
+                &event,
+            );
+            // 超限写入在落地前就被拒；不能把它交给组件，否则同一条消息里的
             // 后续 operation 会基于一个客户端以为已写入的 store 继续跑。
-            if apply == crate::store::FieldApply::Rejected {
-                error = Some(CommandError::resource_limit(
-                    "field path",
-                    crate::MAX_FIELD_INDEX,
-                    operation_index,
-                ));
-                break;
-            }
+            let apply = match apply {
+                Ok(apply) => apply,
+                Err(limit) => {
+                    error = Some(field_limit_error(limit, operation_index));
+                    break;
+                }
+            };
             if apply == crate::store::FieldApply::Consumed {
                 if is_call {
                     returns.push(serde_json::Value::Null);
@@ -150,9 +155,13 @@ impl LivecellRuntime {
                                     .lock()
                                     .expect("Livecell asset registry")
                                     .extend(&output.assets);
-                                drop(state);
                                 let response = self
-                                    .complete_navigation(old_page, response, operation_count)
+                                    .complete_navigation(
+                                        &old_page,
+                                        &mut state,
+                                        response,
+                                        operation_count,
+                                    )
                                     .await?;
                                 self.remember_retired(message, page_viewer, response.clone());
                                 return Ok(response);
@@ -263,66 +272,20 @@ impl LivecellRuntime {
             &mut state,
             message.clone(),
             response.clone(),
-            self.inner.config.max_dedup_events,
+            &self.inner.config,
         );
         self.remember_retired(message, viewer.clone(), response.clone());
         Ok(response)
     }
-
-    async fn handle_notification(
-        &self,
-        message: ClientMessage,
-        mut state: tokio::sync::MutexGuard<'_, PageState>,
-    ) -> Result<ServerMessage, RuntimeError> {
-        let id = message
-            .calls
-            .first()
-            .and_then(|call| call.params.first())
-            .and_then(|payload| payload.get("id"))
-            .and_then(serde_json::Value::as_str)
-            .ok_or(RuntimeError::InvalidNotification)?;
-        let delivery = self.notification_action_delivery(
-            &state.session,
-            &message.page,
-            id,
-            message.calls[0].method == "$notifications.close",
-        )?;
-        state.revision = state.revision.saturating_add(1);
-        let response = self.inner.finalize_command_response(
-            ServerMessage {
-                version: PROTOCOL_VERSION,
-                page: message.page.clone(),
-                connection: None,
-                csrf: None,
-                event_id: Some(message.event_id.clone()),
-                revision: state.revision,
-                returns: vec![serde_json::Value::Null],
-                dispatches: Vec::new(),
-                error: None,
-                assets: delivery.assets.descriptors(),
-                effects: vec![delivery.effect],
-            },
-            1,
-        )?;
-        remember_processed(
-            &mut state,
-            message.clone(),
-            response.clone(),
-            self.inner.config.max_dedup_events,
-        );
-        self.remember_retired(message, state.viewer.clone(), response.clone());
-        Ok(response)
-    }
 }
 
-fn is_notification_command(message: &ClientMessage) -> bool {
-    message.kind == ClientKind::Event
-        && message.updates.is_empty()
-        && message.calls.len() == 1
-        && matches!(
-            message.calls[0].method.as_str(),
-            "$notifications.read" | "$notifications.close"
-        )
+fn field_limit_error(limit: crate::store::FieldLimit, operation_index: usize) -> CommandError {
+    let (resource, limit) = match limit {
+        crate::store::FieldLimit::Path => ("field path", crate::MAX_FIELD_INDEX),
+        crate::store::FieldLimit::Bytes(limit) => ("field store bytes", limit),
+        crate::store::FieldLimit::Items => ("field items", crate::MAX_FIELD_INDEX + 1),
+    };
+    CommandError::resource_limit(resource, limit, operation_index)
 }
 
 fn runtime_command_error(
@@ -335,6 +298,6 @@ fn runtime_command_error(
         | RuntimeError::Navigation(MountError::ResourceLimit { resource, limit }) => {
             CommandError::resource_limit(resource, limit, operation_count)
         }
-        error => CommandError::finalization(error.to_string(), operation_count, prior),
+        error => CommandError::finalization_error(&error, operation_count, prior),
     }
 }

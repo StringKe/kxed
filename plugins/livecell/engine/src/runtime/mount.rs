@@ -128,8 +128,10 @@ impl LivecellRuntime {
             topics: topics.clone(),
             component,
             field_store: serde_json::Value::Object(Default::default()),
+            store_bytes: crate::store::EMPTY_STORE_BYTES,
             sensitive,
-            processed: VecDeque::new(),
+            processed: Default::default(),
+            retired: false,
         });
         let registration = {
             let mut pages = self.inner.pages.lock().expect("Livecell pages");
@@ -150,6 +152,11 @@ impl LivecellRuntime {
                         let mut page_state = state.take().expect("unregistered page state");
                         page_state.session = session.clone();
                         pages.insert(page.clone(), Arc::new(AsyncMutex::new(page_state)));
+                        self.inner
+                            .topics
+                            .lock()
+                            .expect("Livecell topics")
+                            .insert(&page, &session, &topics);
                         Ok(session)
                     }
                     Err(RuntimeError::Unauthorized) => Err(MountError::SessionUnauthorized),

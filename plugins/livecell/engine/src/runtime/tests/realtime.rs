@@ -112,8 +112,67 @@ async fn server_notify_realtime_and_broadcast_reach_all_matching_pages() {
     }
 }
 
+/// 在自身 event handler 里向自己订阅的 topic 广播：push 不能等待 handler 正持有的页锁。
+struct Broadcaster(Arc<std::sync::OnceLock<LivecellRuntime>>);
+
+impl LiveComponent for Broadcaster {
+    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> crate::ComponentFuture<'a> {
+        context.subscribe("public:room");
+        Box::pin(async { Ok(()) })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        context: &'a mut EventContext<'_>,
+    ) -> crate::ComponentFuture<'a> {
+        let runtime = self.0.get().expect("runtime installed").clone();
+        Box::pin(async move {
+            let effect = Effect::Event {
+                name: "room:message".to_string(),
+                payload: json!({}),
+            };
+            let delivered = runtime
+                .push("public:room", effect)
+                .await
+                .map_err(|error| error.to_string())?;
+            context.return_value(delivered);
+            Ok(())
+        })
+    }
+
+    fn render(&self, _context: RenderContext<'_>) -> Html {
+        Html::trusted("<div></div>")
+    }
+}
+
 #[tokio::test]
-async fn topic_push_waits_for_a_busy_page_instead_of_dropping_it() {
+async fn a_handler_can_push_to_a_topic_its_own_page_subscribes_to() {
+    let runtime = LivecellRuntime::default();
+    let slot = Arc::new(std::sync::OnceLock::new());
+    slot.set(runtime.clone()).ok();
+    runtime
+        .page("/room", move || Broadcaster(slot.clone()))
+        .unwrap();
+    let viewer = Viewer::authenticated("alice");
+    let mounted = runtime.mount("/room", None, viewer.clone()).await.unwrap();
+    let handling = tokio::spawn({
+        let runtime = runtime.clone();
+        let message = message(&mounted, ClientKind::Event, "send");
+        async move { runtime.handle(message, &viewer).await }
+    });
+    for _ in 0..64 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        handling.is_finished(),
+        "push inside the handler deadlocked on its own page"
+    );
+    assert_eq!(handling.await.unwrap().unwrap().returns, vec![json!(1)]);
+}
+
+#[tokio::test]
+async fn topic_push_reaches_a_busy_page_without_waiting_for_its_lock() {
     let runtime = LivecellRuntime::default();
     runtime.page("/counter", || Subscribed).unwrap();
     let mounted = runtime
@@ -128,23 +187,16 @@ async fn topic_push_waits_for_a_busy_page_instead_of_dropping_it() {
         .get(&mounted.page)
         .unwrap()
         .clone();
-    let guard = page.lock().await;
-    let pushing = tokio::spawn({
-        let runtime = runtime.clone();
-        async move {
-            runtime
-                .push(
-                    "public:counters",
-                    Effect::Event {
-                        name: "counter:pushed".to_string(),
-                        payload: json!({}),
-                    },
-                )
-                .await
-        }
-    });
-    tokio::task::yield_now().await;
-    assert!(!pushing.is_finished());
-    drop(guard);
-    assert_eq!(pushing.await.unwrap().unwrap(), 1);
+    let _busy = page.lock().await;
+    let delivered = runtime
+        .push(
+            "public:counters",
+            Effect::Event {
+                name: "counter:pushed".to_string(),
+                payload: json!({}),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(delivered, 1);
 }

@@ -123,7 +123,8 @@ impl HtmlAttributes {
             "autofocus" => self.autofocus = boolean_attribute(&value),
             "inert" => self.inert = boolean_attribute(&value),
             "spellcheck" => self.spellcheck = Some(boolean_attribute(&value)),
-            "tabindex" => self.tabindex = Some(value.parse().expect("tabindex must be an integer")),
+            // 浏览器把解析不出整数的 tabindex 当作未设置；运行期数据来的值不能让渲染 panic。
+            "tabindex" => self.tabindex = value.parse().ok(),
             _ => self.insert_extra(name, AttributeValue::Text(value)),
         }
         self

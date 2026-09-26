@@ -42,6 +42,7 @@ impl LivecellRuntime {
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
         let state = state.lock().await;
+        state.ensure_live()?;
         if state.session != session || &state.viewer != viewer {
             return Err(RuntimeError::Unauthorized);
         }

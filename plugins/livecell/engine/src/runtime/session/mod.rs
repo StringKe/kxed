@@ -134,7 +134,11 @@ impl LivecellRuntime {
             .expect("Livecell pages")
             .get(&message.page)
             .cloned();
-        let Some(page) = page else {
+        let page_state = match &page {
+            Some(page) => Some(page.lock().await).filter(|state| !state.retired),
+            None => None,
+        };
+        let Some(page_state) = page_state else {
             // recovery 关闭时保持既有的 PageNotFound 语义，N=1 的响应逐字节不变；
             // 开启时死 page 转成一条可回显的 Remount 帧，浏览器带表单态原地重挂。
             if self.inner.recovery_enabled() {
@@ -144,7 +148,6 @@ impl LivecellRuntime {
             }
             return Err(RuntimeError::PageNotFound);
         };
-        let page_state = page.lock().await;
         if page_state.connection != message.connection
             || page_state.csrf != message.csrf
             || &page_state.viewer != viewer
@@ -176,7 +179,7 @@ impl LivecellRuntime {
         {
             None
         } else {
-            Some(self.inner.notification_effect(session, &message.page))
+            Some(self.inner.notification_effect(session, &message.page)?)
         };
         let (effects, assets) = match &notification {
             Some(delivery) => (

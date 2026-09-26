@@ -276,3 +276,35 @@ async fn remount_with_a_foreign_page_token_neither_drops_it_nor_skips_the_capaci
     assert_eq!(pages.len(), 1);
     assert!(pages.contains_key(&victim.page));
 }
+
+#[tokio::test]
+async fn an_anonymous_remount_without_the_session_cookie_cannot_replace_another_anonymous_page() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        max_pages: 1,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime.recovery(true);
+    let reasons = Arc::new(Mutex::new(Vec::new()));
+    runtime
+        .page("/form", move || FormPage {
+            reasons: reasons.clone(),
+        })
+        .unwrap();
+    let victim = runtime
+        .mount("/form", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    let error = runtime
+        .remount(
+            remount_message(&victim.page, 0, "r1", "/form", Vec::new()),
+            &Viewer::anonymous(),
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(error, RuntimeError::Navigation(MountError::Capacity));
+    let pages = runtime.inner.pages.lock().unwrap();
+    assert_eq!(pages.len(), 1);
+    assert!(pages.contains_key(&victim.page));
+}

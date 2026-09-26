@@ -73,6 +73,12 @@ async fn failed_batch_consumes_revision_and_replays_terminal_outcome() {
     assert_eq!(first.error.as_ref().unwrap().code, "component_error");
     assert_eq!(first.error.as_ref().unwrap().operation_index, 1);
     assert_eq!(first.error.as_ref().unwrap().target, "fail");
+    let wire = serde_json::to_string(&first).unwrap();
+    assert!(!wire.contains("second call failed"), "{wire}");
+    assert_eq!(
+        first.error.as_ref().unwrap().detail.as_deref(),
+        Some("second call failed")
+    );
     assert!(matches!(&first.effects[0], Effect::Morph { html, .. } if html.contains("value=1")));
 
     let replay = runtime.handle(request.clone(), &viewer).await.unwrap();

@@ -16,6 +16,7 @@ impl LivecellRuntime {
             .drain()
             .map(|(_, state)| state)
             .collect();
+        self.inner.topics.lock().expect("Livecell topics").clear();
         self.inner
             .sessions
             .lock()
@@ -23,7 +24,12 @@ impl LivecellRuntime {
             .clear();
         let mut first_error = None;
         for state in pages {
-            if let Err(error) = state.lock().await.component.drop_component().await {
+            let mut state = state.lock().await;
+            if state.retired {
+                continue;
+            }
+            state.retired = true;
+            if let Err(error) = state.component.drop_component().await {
                 first_error.get_or_insert(RuntimeError::Component(error));
             }
         }
