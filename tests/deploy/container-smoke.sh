@@ -6,6 +6,8 @@ cd "$repo_root"
 
 image="${KXED_IMAGE:-kxed-full-backend:local}"
 container="kxed-full-backend-smoke-$$"
+key_dir="$(mktemp -d)"
+jwt_key_file="$key_dir/access_jwt_key"
 
 require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -18,6 +20,7 @@ cleanup() {
   if docker container inspect "$container" >/dev/null 2>&1; then
     docker container rm --force --volumes "$container" >/dev/null
   fi
+  rm -rf "$key_dir"
 }
 trap cleanup EXIT
 
@@ -36,8 +39,14 @@ published_port() {
 require_command docker
 require_command cargo
 
+# image 默认 KXED_ENV=production，不注入签名密钥时进程拒绝启动；值经环境传给 docker，不出现在 argv。
+head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
+KXED__ACCESS__JWT_KEY_BASE64="$(cat "$jwt_key_file")"
+export KXED__ACCESS__JWT_KEY_BASE64
+
 docker run --detach \
   --name "$container" \
+  --env KXED__ACCESS__JWT_KEY_BASE64 \
   --read-only \
   --volume /var/lib/kxed \
   --cap-drop ALL \
@@ -52,6 +61,7 @@ tcp_port="$(published_port 9443 tcp)"
 udp_port="$(published_port 9444 udp)"
 
 if ! cargo xtask protocol-smoke \
+  --jwt-key-file "$jwt_key_file" \
   --http-port "$http_port" \
   --tcp-port "$tcp_port" \
   --udp-port "$udp_port"; then

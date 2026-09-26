@@ -26,13 +26,21 @@ compose() {
   docker compose --project-name "$project" -f "$file" "$@"
 }
 
+key_dir="$(mktemp -d)"
 cleanup() {
   compose down --volumes --remove-orphans >/dev/null 2>&1 || true
+  rm -rf "$key_dir"
 }
 trap cleanup EXIT
 
 if [[ "$topology" == "full-stack" || "$topology" == "split" ]]; then
   "$root/deploy/compose/$topology/prepare-secrets.sh" >/dev/null
+  jwt_key_file="$root/deploy/compose/$topology/secrets/access_jwt_key"
+else
+  jwt_key_file="$key_dir/access_jwt_key"
+  head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
+  KXED_ACCESS_JWT_KEY_BASE64="$(cat "$jwt_key_file")"
+  export KXED_ACCESS_JWT_KEY_BASE64
 fi
 
 up_args=(up --detach --wait)
@@ -59,7 +67,7 @@ fi
 
 if [[ "$topology" == "full-stack" ]]; then
   compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s <<'SCRIPT'
-    for file in /run/kxed-config/database.toml /run/kxed-config/tasks.toml /run/kxed-config/redis.toml /run/kxed-config/session.toml /run/kxed-config/resources.toml; do
+    for file in /run/kxed-config/database.toml /run/kxed-config/tasks.toml /run/kxed-config/redis.toml /run/kxed-config/session.toml /run/kxed-config/resources.toml /run/kxed-config/access.toml; do
       test -r "$file"
     done
 SCRIPT
@@ -95,6 +103,7 @@ case "$topology" in
   split) assert_nofile background ;;
 esac
 args=(
+  --jwt-key-file "$jwt_key_file"
   --http-port "$http_port"
   --tcp-port "$tcp_port"
   --udp-port "$udp_port"

@@ -20,7 +20,9 @@ COPY examples/full-backend/config /etc/kxed
 
 WORKDIR /var/lib/kxed
 
-ENV KXED_CONFIG_DIR=/etc/kxed \
+# production 不加载 local overlay 里的演示签名密钥，未注入 access.jwt_key_base64 时拒绝启动。
+ENV KXED_ENV=production \
+    KXED_CONFIG_DIR=/etc/kxed \
     KXED__SERVER__PUBLIC__ENABLED=true \
     KXED__SERVER__HTTP__BIND=0.0.0.0:8080 \
     KXED__SERVER__TCP__BIND=0.0.0.0:9443 \

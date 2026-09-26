@@ -1,0 +1,102 @@
+//! 推送、广播、Task 与 WebSocket uid 绑定只接受部署密钥签发的 HS256 JWT。
+//! 校验规则写成最高优先级 override：只挂载部分文件的配置目录也无法关闭保护。
+
+use kxed::axum::extract::FromRequestParts;
+use kxed::axum::http::request::Parts;
+use kxed::axum::http::StatusCode;
+use kxed::plugins::auth::AuthPlugin;
+use kxed::prelude::*;
+use kxed::serde_json::json;
+use kxed::ConfigError;
+
+pub(super) const ISSUER: &str = "kxed-full-backend";
+pub(super) const AUDIENCE: &str = "kxed-full-backend";
+pub(super) const ROLE_CLAIM: &str = "role";
+pub(super) const OPERATOR_ROLE: &str = "operator";
+const PROTECTED_PATHS: [&str; 9] = [
+    "/ws",
+    "/audit",
+    "/compute",
+    "/jobs",
+    "/push",
+    "/broadcast",
+    "/tasks",
+    "/cron",
+    "/rooms",
+];
+
+#[derive(kxed::serde::Deserialize)]
+#[serde(crate = "kxed::serde", deny_unknown_fields)]
+pub(super) struct AccessConfig {
+    jwt_key_base64: SecretString,
+}
+
+impl ConfigSection for AccessConfig {
+    const NAMESPACE: &'static str = "access";
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if self.jwt_key_base64.expose_secret().is_empty() {
+            return Err(ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: "jwt_key_base64 must not be empty".to_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// 两次加载同一组来源：第一次只取签名密钥，第二次把 JWT 校验与受保护路径作为 override 写入。
+pub(super) fn runtime(
+    loader: impl Fn() -> Result<ConfigLoader, ConfigError>,
+) -> kxed::Result<RuntimeConfig> {
+    let key = loader()?
+        .load()?
+        .section::<AccessConfig>()?
+        .jwt_key_base64
+        .expose_secret()
+        .to_owned();
+    let overrides = [
+        ("auth.required_paths", json!(PROTECTED_PATHS)),
+        ("auth.jwt.enabled", json!(true)),
+        ("auth.jwt.issuers", json!([ISSUER])),
+        ("auth.jwt.audiences", json!([AUDIENCE])),
+        (
+            "auth.jwt.metadata_claims",
+            json!([{ "name": ROLE_CLAIM, "claim": ROLE_CLAIM, "required": false }]),
+        ),
+        (
+            "auth.jwt.keys",
+            json!([{ "algorithm": "HS256", "material": { "format": "hmac_base64", "value": key } }]),
+        ),
+    ];
+    let mut loader = loader()?;
+    for (path, value) in overrides {
+        loader = loader.with_override(path, value)?;
+    }
+    let runtime = RuntimeConfig::from_repository(loader.load()?)?;
+    runtime.repository().section::<AccessConfig>()?;
+    Ok(runtime)
+}
+
+pub(super) fn install(app: App) -> App {
+    app.plugin(AuthPlugin::new())
+}
+
+/// 推送、广播和 Task 入口只接受带 `role=operator` claim 的身份；普通用户 token 只能绑定自己的 uid。
+pub(super) struct Operator;
+
+impl<S: Send + Sync> FromRequestParts<S> for Operator {
+    type Rejection = AppErr;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, AppErr> {
+        let identity = parts
+            .extensions
+            .get::<RequestContext>()
+            .and_then(RequestContext::identity);
+        match identity {
+            None => Err(AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized")),
+            Some(identity) if identity.metadata(ROLE_CLAIM) == Some(OPERATOR_ROLE) => Ok(Self),
+            Some(_) => Err(AppErr::new(StatusCode::FORBIDDEN, "operator role required")),
+        }
+    }
+}

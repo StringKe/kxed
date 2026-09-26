@@ -1,6 +1,7 @@
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use kxed::tokio::net::TcpStream;
 use std::net::SocketAddr;
+use std::time::Duration;
 
 pub(super) struct Response {
     pub(super) status: u16,
@@ -8,19 +9,53 @@ pub(super) struct Response {
     pub(super) body: String,
 }
 
-pub(super) async fn post_json(address: SocketAddr, path: &str, body: &str) -> Response {
-    send(
-        address,
-        "POST",
-        path,
-        body,
-        "content-type: application/json\r\n",
-    )
-    .await
+pub(super) async fn post_json(
+    address: SocketAddr,
+    path: &str,
+    body: &str,
+    token: Option<&str>,
+) -> Response {
+    let headers = format!("content-type: application/json\r\n{}", authorization(token));
+    send(address, "POST", path, body, &headers).await
 }
 
-pub(super) async fn get(address: SocketAddr, path: &str) -> Response {
-    send(address, "GET", path, "", "").await
+pub(super) async fn get(address: SocketAddr, path: &str, token: Option<&str>) -> Response {
+    send(address, "GET", path, "", &authorization(token)).await
+}
+
+/// 只读握手响应头并交回连接：升级成功后连接保持打开，读到 EOF 会一直阻塞。
+pub(super) async fn upgrade(
+    address: SocketAddr,
+    path: &str,
+    token: Option<&str>,
+) -> (u16, TcpStream) {
+    let request = format!(
+        "GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n{}\r\n",
+        authorization(token)
+    );
+    let mut stream = TcpStream::connect(address).await.unwrap();
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut head = Vec::new();
+    let mut chunk = [0_u8; 512];
+    while !head.windows(4).any(|window| window == b"\r\n\r\n") {
+        let read = kxed::tokio::time::timeout(Duration::from_secs(5), stream.read(&mut chunk))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_ne!(read, 0, "server closed before the handshake response");
+        head.extend_from_slice(&chunk[..read]);
+    }
+    let head = String::from_utf8_lossy(&head);
+    (
+        head.split_whitespace().nth(1).unwrap().parse().unwrap(),
+        stream,
+    )
+}
+
+fn authorization(token: Option<&str>) -> String {
+    token
+        .map(|token| format!("authorization: Bearer {token}\r\n"))
+        .unwrap_or_default()
 }
 
 async fn send(

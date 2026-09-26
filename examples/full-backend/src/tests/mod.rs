@@ -1,10 +1,12 @@
 mod client;
+mod token;
 
-use super::{build_app, resources};
-use client::{get, post_json};
+use super::{access, build_app, resources};
+use client::{get, post_json, upgrade};
 use kxed::prelude::*;
 use kxed::Running;
 use std::future::Future;
+use std::time::Duration;
 
 fn run<F: Future<Output = ()>>(scenario: impl FnOnce(Running) -> F) {
     kxed::tokio::runtime::Builder::new_multi_thread()
@@ -18,22 +20,24 @@ fn run<F: Future<Output = ()>>(scenario: impl FnOnce(Running) -> F) {
 }
 
 fn runtime_config() -> RuntimeConfig {
-    let mut loader = resources::config_loader()
-        .environment("local")
-        .unwrap()
-        .read_dotenv(false)
-        .read_process_environment(false);
-    for (key, value) in [
-        ("tasks.storage.url", "sqlite::memory:"),
-        ("server.http.bind", "127.0.0.1:0"),
-        ("server.tcp.bind", "127.0.0.1:0"),
-        ("server.udp.bind", "127.0.0.1:0"),
-        ("fabric.cluster.bind", "127.0.0.1:0"),
-        ("fabric.gossip.bind", "127.0.0.1:0"),
-    ] {
-        loader = loader.with_override(key, value).unwrap();
-    }
-    RuntimeConfig::from_repository(loader.load().unwrap()).unwrap()
+    access::runtime(|| {
+        let mut loader = resources::config_loader()
+            .environment("local")?
+            .read_dotenv(false)
+            .read_process_environment(false);
+        for (key, value) in [
+            ("tasks.storage.url", "sqlite::memory:"),
+            ("server.http.bind", "127.0.0.1:0"),
+            ("server.tcp.bind", "127.0.0.1:0"),
+            ("server.udp.bind", "127.0.0.1:0"),
+            ("fabric.cluster.bind", "127.0.0.1:0"),
+            ("fabric.gossip.bind", "127.0.0.1:0"),
+        ] {
+            loader = loader.with_override(key, value)?;
+        }
+        Ok(loader)
+    })
+    .unwrap()
 }
 
 fn text_body(text: &str) -> String {
@@ -44,6 +48,7 @@ fn text_body(text: &str) -> String {
 fn compute_serves_the_documented_budget_and_rejects_the_rest_with_413() {
     run(|running| async move {
         let address = running.http_addr();
+        let operator = token::operator();
         for (input, expected) in [
             ("a".repeat(1024), "A".repeat(1024)),
             ("汉".repeat(1024), "汉".repeat(1024)),
@@ -53,12 +58,14 @@ fn compute_serves_the_documented_budget_and_rejects_the_rest_with_413() {
                 "SS".to_owned(),
             ),
         ] {
-            let response = post_json(address, "/compute", &text_body(&input)).await;
+            let response =
+                post_json(address, "/compute", &text_body(&input), Some(&operator)).await;
             assert_eq!(response.status, 200, "{}", response.body);
             assert_eq!(response.body, format!("{expected}\n"));
         }
         for input in ["a".repeat(1025), "汉".repeat(3000), "a".repeat(5000)] {
-            let response = post_json(address, "/compute", &text_body(&input)).await;
+            let response =
+                post_json(address, "/compute", &text_body(&input), Some(&operator)).await;
             assert_eq!(response.status, 413, "{}", response.body);
         }
         running.shutdown().await.unwrap();
@@ -69,14 +76,21 @@ fn compute_serves_the_documented_budget_and_rejects_the_rest_with_413() {
 fn jobs_map_permanent_client_errors_to_4xx() {
     run(|running| async move {
         let address = running.http_addr();
+        let operator = token::operator();
         let report = text_body("report");
-        let queued = post_json(address, "/jobs/alice?delay_ms=1", &report).await;
+        let queued = post_json(address, "/jobs/alice?delay_ms=1", &report, Some(&operator)).await;
         assert_eq!(queued.status, 200, "{}", queued.body);
         for path in ["/jobs/alice?delay_ms=0", "/jobs/alice?delay_ms=60001"] {
-            let response = post_json(address, path, &report).await;
+            let response = post_json(address, path, &report, Some(&operator)).await;
             assert_eq!(response.status, 400, "{path}: {}", response.body);
         }
-        let oversized = post_json(address, "/jobs/alice", &text_body(&"r".repeat(5000))).await;
+        let oversized = post_json(
+            address,
+            "/jobs/alice",
+            &text_body(&"r".repeat(5000)),
+            Some(&operator),
+        )
+        .await;
         assert_eq!(oversized.status, 413, "{}", oversized.body);
         running.shutdown().await.unwrap();
     });
@@ -86,15 +100,16 @@ fn jobs_map_permanent_client_errors_to_4xx() {
 fn room_scores_settle_through_the_keyed_retrying_task() {
     run(|running| async move {
         let address = running.http_addr();
+        let operator = token::operator();
         for points in [7, 5] {
             let body = format!(r#"{{"points":{points}}}"#);
-            let accepted = post_json(address, "/rooms/alpha/score", &body).await;
+            let accepted = post_json(address, "/rooms/alpha/score", &body, Some(&operator)).await;
             assert_eq!(accepted.status, 200, "{}", accepted.body);
-            kxed::tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+            kxed::tokio::time::sleep(Duration::from_millis(1500)).await;
         }
-        let deadline = kxed::tokio::time::Instant::now() + std::time::Duration::from_secs(20);
+        let deadline = kxed::tokio::time::Instant::now() + Duration::from_secs(20);
         loop {
-            let snapshot = get(address, "/rooms/alpha").await;
+            let snapshot = get(address, "/rooms/alpha", Some(&operator)).await;
             if snapshot.body == "round=2 pending=0 settled=12\n" {
                 break;
             }
@@ -103,18 +118,103 @@ fn room_scores_settle_through_the_keyed_retrying_task() {
                 "{}",
                 snapshot.body
             );
-            kxed::tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            kxed::tokio::time::sleep(Duration::from_millis(100)).await;
         }
         running.shutdown().await.unwrap();
     });
+}
+
+const PROTECTED_POSTS: [&str; 8] = [
+    "/push/1001",
+    "/broadcast/lobby",
+    "/compute",
+    "/jobs/1001",
+    "/audit",
+    "/tasks/sleep?ms=0",
+    "/cron/tick",
+    "/rooms/alpha/score",
+];
+
+#[test]
+fn side_effect_routes_and_uid_binding_reject_anonymous_callers() {
+    run(|running| async move {
+        let address = running.http_addr();
+        let body = text_body("anonymous");
+        for path in PROTECTED_POSTS {
+            let response = post_json(address, path, &body, None).await;
+            assert_eq!(response.status, 401, "{path}: {}", response.body);
+        }
+        for path in ["/rooms/alpha", "/tasks/00000000000000000000000000"] {
+            assert_eq!(get(address, path, None).await.status, 401, "{path}");
+        }
+        assert_eq!(upgrade(address, "/ws", None).await.0, 401);
+        running.shutdown().await.unwrap();
+    });
+}
+
+#[test]
+fn user_tokens_bind_only_their_subject_and_cannot_operate() {
+    run(|running| async move {
+        let address = running.http_addr();
+        let user = token::user("1001");
+        let body = text_body("not an operator");
+        for path in PROTECTED_POSTS {
+            let response = post_json(address, path, &body, Some(&user)).await;
+            assert_eq!(response.status, 403, "{path}: {}", response.body);
+        }
+        let (status, _socket) = upgrade(address, "/ws", Some(&user)).await;
+        assert_eq!(status, 101);
+        let operator = token::operator();
+        let deadline = kxed::tokio::time::Instant::now() + Duration::from_secs(5);
+        loop {
+            let pushed =
+                post_json(address, "/push/1001", &text_body("hello"), Some(&operator)).await;
+            if pushed.status == 200 {
+                break;
+            }
+            assert!(
+                kxed::tokio::time::Instant::now() < deadline,
+                "{}: {}",
+                pushed.status,
+                pushed.body
+            );
+            kxed::tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let unbound = post_json(address, "/push/1002", &text_body("hello"), Some(&operator)).await;
+        assert_eq!(unbound.status, 404, "{}", unbound.body);
+        running.shutdown().await.unwrap();
+    });
+}
+
+#[test]
+fn startup_fails_closed_without_the_signing_key() {
+    let missing = access::runtime(|| {
+        Ok(resources::config_loader()
+            .environment("production")?
+            .read_dotenv(false)
+            .read_process_environment(false))
+    });
+    assert!(missing.is_err());
+    let empty = access::runtime(|| {
+        resources::config_loader()
+            .environment("production")?
+            .read_dotenv(false)
+            .read_process_environment(false)
+            .with_override("access.jwt_key_base64", "")
+    });
+    let message = empty.err().unwrap().to_string();
+    assert!(
+        message.contains("jwt_key_base64 must not be empty"),
+        "{message}"
+    );
 }
 
 #[test]
 fn concurrent_plugin_probes_all_succeed() {
     run(|running| async move {
         let address = running.http_addr();
-        let probes =
-            (0..64).map(|_| kxed::tokio::spawn(async move { get(address, "/plugins").await }));
+        let probes = (0..64)
+            .map(|_| kxed::tokio::spawn(async move { get(address, "/plugins", None).await }));
         for probe in probes.collect::<Vec<_>>() {
             let response = probe.await.unwrap();
             assert_eq!(response.status, 200, "{}\n{}", response.head, response.body);

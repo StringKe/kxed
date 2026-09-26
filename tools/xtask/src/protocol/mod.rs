@@ -1,12 +1,16 @@
+mod access;
 pub(crate) mod http;
 mod sockets;
 mod websocket;
 pub(crate) mod ws_client;
 
+use crate::support::jwt::Signer;
 use anyhow::{bail, Context, Result};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 pub struct Options {
+    pub signer: Signer,
     pub host: String,
     pub http_host: String,
     pub public_only: bool,
@@ -30,6 +34,7 @@ pub fn run_cli(args: Vec<String>) -> Result<()> {
 
 pub fn run(options: &Options) -> Result<()> {
     http::check(options).context("HTTP and MapReduce")?;
+    access::check(options).context("anonymous and non-operator rejection")?;
     websocket::check(options).context("WebSocket, Task and Event")?;
     sockets::check_tcp(options).context("TCP echo")?;
     sockets::check_udp(options).context("UDP echo and push")?;
@@ -37,7 +42,7 @@ pub fn run(options: &Options) -> Result<()> {
         http::check_cron(options)?;
     }
     println!(
-        "PASS: HTTP, WebSocket, TCP, UDP, immediate/delayed Task, MapReduce, Event and Presence protocol smoke"
+        "PASS: JWT access, HTTP, WebSocket, TCP, UDP, immediate/delayed Task, MapReduce, Event and Presence protocol smoke"
     );
     Ok(())
 }
@@ -57,6 +62,9 @@ impl Options {
                 "--host" => options.host = Some(value(key, inline, &mut arguments)?),
                 "--http-host" => options.http_host = Some(value(key, inline, &mut arguments)?),
                 "--public-only" => flag(inline, &mut options.public_only)?,
+                "--jwt-key-file" => {
+                    options.jwt_key_file = Some(PathBuf::from(value(key, inline, &mut arguments)?))
+                }
                 "--http-port" => options.http_port = Some(port(key, inline, &mut arguments)?),
                 "--tcp-port" => options.tcp_port = Some(port(key, inline, &mut arguments)?),
                 "--udp-port" => options.udp_port = Some(port(key, inline, &mut arguments)?),
@@ -73,7 +81,11 @@ impl Options {
             }
         }
         let host = options.host.unwrap_or_else(|| "127.0.0.1".to_owned());
+        let key_file = options
+            .jwt_key_file
+            .ok_or_else(|| anyhow::anyhow!("--jwt-key-file is required"))?;
         Ok(Some(Self {
+            signer: Signer::from_file(&key_file)?,
             http_host: options.http_host.unwrap_or_else(|| host.clone()),
             management_host: options.management_host.unwrap_or_else(|| host.clone()),
             host,
@@ -97,6 +109,7 @@ impl Options {
 
 #[derive(Default)]
 struct Parsed {
+    jwt_key_file: Option<PathBuf>,
     host: Option<String>,
     http_host: Option<String>,
     public_only: bool,
@@ -180,6 +193,7 @@ fn print_help() {
         "{}",
         concat!(
             "cargo xtask protocol-smoke \\\n",
+            "  --jwt-key-file <path> \\\n",
             "  --http-port <port> --tcp-port <port> --udp-port <port> \\\n",
             "  [--host <host>] [--http-host <host>] [--public-only] \\\n",
             "  [--management-host <host>] [--management-port <port>] \\\n",
@@ -193,23 +207,46 @@ fn print_help() {
 mod tests {
     use super::*;
 
+    fn parse(arguments: &[&str]) -> Result<Option<Options>> {
+        let key = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(key.path(), Signer::random().unwrap().1).unwrap();
+        let mut arguments: Vec<String> = arguments
+            .iter()
+            .map(|argument| (*argument).to_owned())
+            .collect();
+        arguments.push(format!("--jwt-key-file={}", key.path().display()));
+        Options::parse(arguments)
+    }
+
     #[test]
-    fn mapper_pid_threshold_is_positive_and_configurable() {
-        let options = Options::parse(vec![
+    fn protected_routes_require_a_signing_key_file() {
+        let error = Options::parse(vec![
             "--http-port=1".to_owned(),
             "--tcp-port=2".to_owned(),
             "--udp-port=3".to_owned(),
-            "--min-mapper-pids=2".to_owned(),
+        ])
+        .err()
+        .unwrap();
+        assert!(error.to_string().contains("--jwt-key-file"), "{error}");
+    }
+
+    #[test]
+    fn mapper_pid_threshold_is_positive_and_configurable() {
+        let options = parse(&[
+            "--http-port=1",
+            "--tcp-port=2",
+            "--udp-port=3",
+            "--min-mapper-pids=2",
         ])
         .unwrap()
         .unwrap();
         assert_eq!(options.min_mapper_pids, 2);
 
-        let invalid = Options::parse(vec![
-            "--http-port=1".to_owned(),
-            "--tcp-port=2".to_owned(),
-            "--udp-port=3".to_owned(),
-            "--min-mapper-pids=0".to_owned(),
+        let invalid = parse(&[
+            "--http-port=1",
+            "--tcp-port=2",
+            "--udp-port=3",
+            "--min-mapper-pids=0",
         ]);
         assert!(invalid.is_err());
     }
@@ -235,13 +272,14 @@ mod tests {
                 )
                 .unwrap();
         });
-        let options = Options::parse(vec![
-            "--host=192.0.2.1".to_owned(),
-            "--http-port=1".to_owned(),
-            "--tcp-port=2".to_owned(),
-            "--udp-port=3".to_owned(),
-            "--management-host=127.0.0.1".to_owned(),
-            format!("--management-port={port}"),
+        let management_port = format!("--management-port={port}");
+        let options = parse(&[
+            "--host=192.0.2.1",
+            "--http-port=1",
+            "--tcp-port=2",
+            "--udp-port=3",
+            "--management-host=127.0.0.1",
+            &management_port,
         ])
         .unwrap()
         .unwrap();
@@ -252,11 +290,11 @@ mod tests {
             (200, &b"ready"[..])
         );
 
-        let defaulted = Options::parse(vec![
-            "--host=198.51.100.7".to_owned(),
-            "--http-port=1".to_owned(),
-            "--tcp-port=2".to_owned(),
-            "--udp-port=3".to_owned(),
+        let defaulted = parse(&[
+            "--host=198.51.100.7",
+            "--http-port=1",
+            "--tcp-port=2",
+            "--udp-port=3",
         ])
         .unwrap()
         .unwrap();

@@ -3,6 +3,7 @@
 
 mod ledger;
 
+use super::access::Operator;
 use super::{ServerMessage, ServerMessageType};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
@@ -165,6 +166,7 @@ fn settle_options(room: &str, round: u64) -> Result<TaskOptions, String> {
 }
 
 pub(super) async fn score(
+    _operator: Operator,
     Path(room): Path<String>,
     Json(request): Json<ScoreRequest>,
 ) -> Result<&'static str, AppErr> {
@@ -175,7 +177,10 @@ pub(super) async fn score(
     Ok("accepted\n")
 }
 
-pub(super) async fn snapshot(Path(room): Path<String>) -> Result<String, AppErr> {
+pub(super) async fn snapshot(
+    _operator: Operator,
+    Path(room): Path<String>,
+) -> Result<String, AppErr> {
     let room = room_ref(&room).map_err(bad_request)?;
     match room.call(RoomCall::Snapshot).await.map_err(call_error)? {
         RoomReply::Snapshot {

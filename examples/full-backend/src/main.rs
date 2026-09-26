@@ -1,3 +1,4 @@
+mod access;
 mod compute;
 mod cron_api;
 mod jobs;
@@ -7,8 +8,10 @@ mod tasks_api;
 #[cfg(test)]
 mod tests;
 
+use access::Operator;
+use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
-use kxed::{Bytes, Running};
+use kxed::{Bytes, BytesMut, Running};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static AUDIT_EVENTS: AtomicU64 = AtomicU64::new(0);
@@ -104,7 +107,7 @@ fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
                 cron_api::ticks(),
             )
         });
-    Ok(resources::install(app, resource_mode))
+    Ok(access::install(resources::install(app, resource_mode)))
 }
 
 async fn schedule_heartbeat(running: &Running) -> kxed::Result<()> {
@@ -147,7 +150,10 @@ async fn index() -> &'static str {
     "kxed full backend: HTTP + WebSocket + TCP + UDP + Task + Event\n"
 }
 
-async fn emit_audit(Json(message): Json<ClientMessage>) -> std::result::Result<String, AppErr> {
+async fn emit_audit(
+    _operator: Operator,
+    Json(message): Json<ClientMessage>,
+) -> std::result::Result<String, AppErr> {
     (AuditEvent {
         action: message.text,
     })
@@ -160,6 +166,7 @@ async fn emit_audit(Json(message): Json<ClientMessage>) -> std::result::Result<S
 }
 
 async fn push_to_user(
+    _operator: Operator,
     Path(user): Path<String>,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
@@ -176,6 +183,7 @@ async fn push_to_user(
 }
 
 async fn broadcast_to_topic(
+    _operator: Operator,
     Path(topic): Path<String>,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
@@ -191,12 +199,14 @@ async fn broadcast_to_topic(
     Ok("accepted\n")
 }
 
+/// uid 只取已验证 JWT 的 subject，客户端无法在帧里声称别人的 uid。
 async fn websocket(mut socket: Ws, ctx: ConnCtx) -> std::result::Result<(), AppErr> {
-    let Some(first) = socket.recv().await? else {
-        return Ok(());
-    };
-    let login: ClientMessage = first.json()?;
-    socket.bind(Uid(Bytes::from(login.text))).map_err(reject)?;
+    let identity = socket
+        .identity()
+        .ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized"))?;
+    socket
+        .bind(Uid(Bytes::copy_from_slice(identity.subject().as_bytes())))
+        .map_err(reject)?;
     socket.join("lobby").map_err(reject)?;
     socket
         .send_bytes(Bytes::from_static(b"bound to uid and joined lobby"))
@@ -220,7 +230,7 @@ async fn tcp(mut socket: Tcp, _ctx: ConnCtx) -> std::result::Result<(), AppErr> 
     let Some(login) = socket.recv().await? else {
         return Ok(());
     };
-    socket.bind(Uid(login)).map_err(reject)?;
+    socket.bind(claimed_uid(b"tcp:", &login)).map_err(reject)?;
     socket.join("lobby").map_err(reject)?;
 
     while let Some(frame) = socket.recv().await? {
@@ -230,9 +240,17 @@ async fn tcp(mut socket: Tcp, _ctx: ConnCtx) -> std::result::Result<(), AppErr> 
 }
 
 async fn udp(packet: Datagram, ctx: UdpCtx) -> std::result::Result<(), AppErr> {
-    ctx.bind_addr(packet.src, Uid(packet.bytes.clone()))
+    ctx.bind_addr(packet.src, claimed_uid(b"udp:", &packet.bytes))
         .map_err(reject)?;
     ctx.reply_bytes(packet.src, packet.bytes).map_err(reject)
+}
+
+/// TCP、UDP 登录没有凭据，声称的 uid 放进独立前缀，不能冒领 WebSocket 上由 JWT 证明的 uid。
+fn claimed_uid(scheme: &[u8], login: &[u8]) -> Uid {
+    let mut uid = BytesMut::with_capacity(scheme.len() + login.len());
+    uid.extend_from_slice(scheme);
+    uid.extend_from_slice(login);
+    Uid(uid.freeze())
 }
 
 fn reject(error: Reject) -> AppErr {

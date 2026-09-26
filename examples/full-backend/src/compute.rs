@@ -1,3 +1,4 @@
+use super::access::Operator;
 use super::tasks_api::{result_error, submit_error};
 use super::ClientMessage;
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
@@ -141,6 +142,7 @@ impl MapReduceTask for ComputeJob {
 /// 超限在提交前按字符数判 413：图容量与编码上限都按 `MAX_PARTITIONS` 推导，
 /// 等到 Task 内部才失败只能变成 500。
 pub(super) async fn compute_report(
+    _operator: Operator,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> std::result::Result<(HeaderMap, String), AppErr> {

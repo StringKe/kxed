@@ -1113,4 +1113,4 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 | 部署到容器、EC2 或 Kubernetes | [`deploy/`](../deploy)，以及 [`README.md`](../README.md) 的「N=1、N>1 与部署 preset」 |
 | 定容量、看性能门槛和当前证据 | [`BENCH.md`](BENCH.md) |
 
-可运行的参考实现在 [`examples/full-backend`](../examples/full-backend/README.md)：它在一个 binary 里覆盖本教程的全部能力，另加业务 TCP、业务 UDP、Map 与 MapReduce、放置亲和的结算 Task，以及 Security、Session、Cache、SeaORM 官方插件。
+可运行的参考实现在 [`examples/full-backend`](../examples/full-backend/README.md)：它在一个 binary 里覆盖本教程的全部能力，另加业务 TCP、业务 UDP、Map 与 MapReduce、放置亲和的结算 Task，以及 Security、Session、Cache、SeaORM、Auth 官方插件；WebSocket uid 取自 JWT subject，推送、广播与重型 Task 入口要求 operator JWT。

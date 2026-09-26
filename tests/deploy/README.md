@@ -8,7 +8,9 @@ YAML 解析、Kustomize 合同和全协议 client 均由 Rust `xtask` 提供。S
 tests/deploy/static.sh
 ```
 
-本机零环境进程门禁直接复用 Rust `protocol-smoke` 的完整协议路径，并额外验证默认 Fabric 端口、单节点 metrics 和两个 example 的 SIGTERM 退出：
+`protocol-smoke` 必须收到 `--jwt-key-file`，用与被测进程相同的签名密钥签发 operator 和普通用户 JWT：先经公网入口确认匿名请求对 `/push`、`/broadcast`、`/compute`、`/jobs` 与 `/ws` 握手得到 401、普通用户 token 对前四者得到 403，再用用户 token 建立 WebSocket（uid 取 JWT subject）、用 operator token 走完整协议路径。compose、container、EC2 proxy 与 k8s 脚本分别从本次生成的 secret、随机密钥或 `kxed-resources` Secret 取密钥。
+
+本机零环境进程门禁直接复用 Rust `protocol-smoke` 的完整协议路径（使用 local overlay 的演示密钥），并额外验证默认 Fabric 端口、单节点 metrics 和两个 example 的 SIGTERM 退出：
 
 ```bash
 cargo xtask default-process-smoke

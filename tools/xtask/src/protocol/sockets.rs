@@ -37,7 +37,11 @@ pub fn check_udp(options: &Options) -> Result<()> {
         ensure!(response == payload, "unexpected UDP echo");
         Ok(())
     })?;
-    let path = format!("/push/{}", percent_encode(payload));
+    // 未认证的 UDP 登录落在 `udp:` 前缀下，与 JWT 证明的 WebSocket uid 分开。
+    let path = format!(
+        "/push/{}",
+        percent_encode(&[b"udp:", payload.as_slice()].concat())
+    );
     let body = br#"{"text":"udp-server-push"}"#;
     retry("UDP server push", Duration::from_secs(30), || {
         let response = http::ok(options, "POST", &path, Some(body))?;

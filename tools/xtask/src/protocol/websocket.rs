@@ -5,25 +5,27 @@ use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::time::Duration;
 
+/// 连接的 uid 就是 JWT subject；full-backend 用 bigint actor id，因此取十进制数字。
+pub const USER_SUBJECT: &str = "1001";
+
 pub fn check(options: &Options) -> Result<()> {
-    let mut client = WsClient::connect(
+    let token = options.signer.user(USER_SUBJECT)?;
+    let mut client = WsClient::connect_with_bearer(
         &options.host,
         options.http_port,
         &options.http_host,
         "/ws",
+        Some(&token),
         Duration::from_secs(3),
     )?;
-    client.send_text(&serde_json::to_string(
-        &json!({"text": "websocket-smoke-user"}),
-    )?)?;
-    let login = client.recv().context("WebSocket login response")?;
+    let login = client.recv().context("WebSocket bind response")?;
     ensure!(
         login.is_binary(),
-        "login response was not a binary WebSocket frame"
+        "bind response was not a binary WebSocket frame"
     );
     ensure!(
         login.bytes() == b"bound to uid and joined lobby",
-        "unexpected WebSocket login response"
+        "unexpected WebSocket bind response"
     );
     client.set_read_timeout(Duration::from_secs(10))?;
     dispatch_task(options)?;
@@ -54,7 +56,7 @@ fn dispatch_task(options: &Options) -> Result<()> {
         let response = http::ok(
             options,
             "POST",
-            "/jobs/websocket-smoke-user",
+            &format!("/jobs/{USER_SUBJECT}"),
             Some(br#"{"text":"protocol-smoke-report"}"#),
         )?;
         ensure!(response == b"queued\n", "unexpected Task response");
@@ -67,7 +69,7 @@ fn dispatch_delayed_job(options: &Options) -> Result<()> {
         let response = http::ok(
             options,
             "POST",
-            "/jobs/websocket-smoke-user?delay_ms=50",
+            &format!("/jobs/{USER_SUBJECT}?delay_ms=50"),
             Some(br#"{"text":"protocol-smoke-delayed-report"}"#),
         )?;
         ensure!(response == b"queued\n", "unexpected delayed Task response");

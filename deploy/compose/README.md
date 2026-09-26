@@ -26,7 +26,20 @@ curl --fail http://127.0.0.1:8080/readyz
 docker compose -f deploy/compose/n1/compose.yaml down
 ```
 
-将 `n1` 替换为 `nginx`、`caddy` 或 `split` 即可运行相应拓扑。`split` 与 `full-stack` 先运行各自的 `prepare-secrets.sh`；`deploy/compose/smoke.sh` 与 `validate.sh` 会自动执行这一步。同一时刻运行多个拓扑时，通过环境变量修改 host 端口：
+将 `n1` 替换为 `nginx`、`caddy` 或 `split` 即可运行相应拓扑。`split` 与 `full-stack` 先运行各自的 `prepare-secrets.sh`；`deploy/compose/smoke.sh` 与 `validate.sh` 会自动执行这一步。
+
+image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64`，否则拒绝启动。它是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。`n1`、`nginx`、`caddy` 从 host 环境变量 `KXED_ACCESS_JWT_KEY_BASE64` 注入；`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/access_jwt_key` 与 `secrets/access.toml`，后者作为 Compose secret 挂到 `/run/kxed-config/access.toml`。签发调用这些路由的 token：
+
+```bash
+key_file="$(mktemp)"
+head -c 48 /dev/urandom | base64 >"$key_file"
+export KXED_ACCESS_JWT_KEY_BASE64="$(cat "$key_file")"
+docker compose -f deploy/compose/n1/compose.yaml up --build --wait
+curl --fail -H "authorization: Bearer $(cargo xtask full-backend-token --jwt-key-file "$key_file")" \
+  -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/broadcast/lobby
+```
+
+同一时刻运行多个拓扑时，通过环境变量修改 host 端口：
 
 ```bash
 KXED_HTTP_PORT=18080 \
@@ -81,12 +94,13 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 
 `full-stack` 通过 Docker Compose secrets 向 Redis Plugin、Redis Session、Cache 和 SeaORM PostgreSQL 提供配置。`resources.mode=external` 让同一个 full-backend binary 把默认的 memory Session 与业务 SQLite 切换为 Redis Session 与 PostgreSQL；其他 topology 使用 `local`。Task 独立读取 `tasks.toml`，不受 `resources.mode` 控制。`/plugins` 的路径、JSON shape、Session、Cache 和 database ping 语义不随 topology 改变，只有 `mode` 与 Redis 状态反映真实资源。应用仍只读取统一 Config Repository：`KXED_CONFIG_DIR=/run/kxed-config` 指向分别挂载的 typed TOML 文件，没有伪造的 `KXED_*_FILE` 配置入口。
 
-`prepare-secrets.sh` 调用 `cargo xtask compose-secrets`。生成器保留已有凭据，拒绝覆盖无效凭据；`secrets/` 权限为 `0700` 且被 Git 忽略。挂载文件权限为 `0644`，使容器固定 UID 能读取，同时宿主机其他用户不能遍历父目录。`split` 和 `full-stack` 都生成业务数据库、Task 存储和 Session cookie 密钥配置，应用等待 PostgreSQL 健康后启动。`split` 保留进程内 Session store，`full-stack` 使用 Redis Session store：
+`prepare-secrets.sh` 调用 `cargo xtask compose-secrets`。生成器保留已有凭据，拒绝覆盖无效凭据；`secrets/` 权限为 `0700` 且被 Git 忽略。挂载文件权限为 `0644`，使容器固定 UID 能读取，同时宿主机其他用户不能遍历父目录。`split` 和 `full-stack` 都生成业务数据库、Task 存储、Session cookie 密钥和 JWT 签名密钥配置，应用等待 PostgreSQL 健康后启动。`split` 保留进程内 Session store，`full-stack` 使用 Redis Session store：
 
 ```bash
 deploy/compose/full-stack/prepare-secrets.sh
 docker compose -f deploy/compose/full-stack/compose.yaml up --build --wait
 cargo xtask protocol-smoke \
+  --jwt-key-file deploy/compose/full-stack/secrets/access_jwt_key \
   --public-metrics-denied \
   --http-port 8080 \
   --tcp-port 9443 \
@@ -118,7 +132,7 @@ Parser gate 会生成临时 full-stack secrets，再让 Docker Compose 规范化
 deploy/compose/validate.sh
 ```
 
-真实协议 smoke 会启动指定 topology，验证 HTTP、WebSocket、TCP、UDP、公开 metrics 策略和 SIGTERM：
+真实协议 smoke 会启动指定 topology，验证 HTTP、WebSocket、TCP、UDP、公开 metrics 策略和 SIGTERM。它用本次拓扑的签名密钥签发 token，同时经公网入口确认匿名请求得到 401、普通用户 token 访问推送与重型入口得到 403：
 
 ```bash
 deploy/compose/smoke.sh n1

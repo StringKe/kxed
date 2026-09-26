@@ -160,13 +160,23 @@ runtime_run_protocol_smoke() {
   local http_port="$2"
   local tcp_port="$3"
   local udp_port="$4"
+  local key_file status
+  # 受保护路由只认 kxed-resources 里 access.toml 的签名密钥，smoke 用同一把密钥签发 token。
+  key_file="$(mktemp)"
+  runtime_kube -n kxed get secret kxed-resources -o jsonpath='{.data.access\.toml}' |
+    base64 --decode |
+    sed -n 's/^jwt_key_base64 = "\(.*\)"$/\1/p' >"$key_file"
+  status=0
   cargo xtask protocol-smoke \
+    --jwt-key-file "$key_file" \
     --host "$host" \
     "${runtime_protocol_options[@]}" \
     --public-metrics-denied \
     --http-port "$http_port" \
     --tcp-port "$tcp_port" \
-    --udp-port "$udp_port"
+    --udp-port "$udp_port" || status=$?
+  rm -f "$key_file"
+  return "$status"
 }
 
 runtime_check_private_metrics() {

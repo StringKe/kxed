@@ -7,6 +7,9 @@ cd "$repo_root"
 image="${KXED_IMAGE:-kxed-full-backend:local}"
 app_container=""
 proxy_container=""
+key_dir="$(mktemp -d)"
+jwt_key_file="$key_dir/access_jwt_key"
+access_config="$key_dir/access.toml"
 
 require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -25,6 +28,7 @@ remove_container() {
 cleanup() {
   remove_container "$proxy_container"
   remove_container "$app_container"
+  rm -rf "$key_dir"
 }
 trap cleanup EXIT
 
@@ -100,6 +104,7 @@ stop_topology() {
 run_protocol_smoke() {
   local http_host="$1"
   cargo xtask protocol-smoke \
+    --jwt-key-file "$jwt_key_file" \
     --http-host "$http_host" \
     --public-metrics-denied \
     --http-port "$(published_port 80 tcp)" \
@@ -117,6 +122,7 @@ run_nginx() {
     --volume /var/lib/kxed \
     --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
     --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
+    --volume "$access_config:/etc/kxed/config/access.toml:ro" \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
@@ -145,6 +151,7 @@ run_caddy() {
     --volume /var/lib/kxed \
     --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
     --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
+    --volume "$access_config:/etc/kxed/config/access.toml:ro" \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
@@ -180,6 +187,7 @@ start_split_public() {
     --volume /var/lib/kxed \
     --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
     --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
+    --volume "$access_config:/etc/kxed/config/access.toml:ro" \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
@@ -235,6 +243,11 @@ run_split_public_caddy() {
 require_command docker
 require_command cargo
 require_command curl
+
+# EC2 从配置目录读取签名密钥；测试容器挂载本轮随机生成的 access.toml，smoke 用同一把密钥签发 token。
+head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
+printf 'jwt_key_base64 = "%s"\n' "$(cat "$jwt_key_file")" >"$access_config"
+chmod 0644 "$access_config"
 
 run_nginx
 run_caddy

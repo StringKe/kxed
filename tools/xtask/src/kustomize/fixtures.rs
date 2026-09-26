@@ -28,6 +28,7 @@ pub(crate) fn prepare(context: &str) -> Result<()> {
     compose::secrets::prepare(directory.path(), "split")?;
     let read = |name| fs::read_to_string(directory.path().join(name));
     let resource_names = [
+        "access.toml",
         "resources.toml",
         "database.toml",
         "redis.toml",

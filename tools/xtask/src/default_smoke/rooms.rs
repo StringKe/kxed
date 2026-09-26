@@ -1,4 +1,5 @@
 use crate::protocol::{http, retry};
+use crate::support::jwt::Signer;
 use anyhow::{bail, ensure, Result};
 use std::time::Duration;
 
@@ -9,7 +10,10 @@ const ROOM: &str = "/rooms/default-smoke";
 /// 房间实体要同时证明三件事：调用方不写重试循环也拿得到答复，`Resident::tick` 在
 /// owner 进程上周期封盘，带 `TaskAffinity` 的结算 Task 回到同一进程并把回执写回房间。
 /// 只断言最终快照，不断言封盘前的中间值：tick 每秒触发一次，中间值本身是竞态。
-pub(super) fn check() -> Result<()> {
+pub(super) fn check(signer: &Signer) -> Result<()> {
+    let authorization = format!("Bearer {}", signer.operator()?);
+    let request =
+        |method: &str, path: &str, body: Option<&[u8]>| request(&authorization, method, path, body);
     let accepted = request("POST", &format!("{ROOM}/score"), Some(br#"{"points":7}"#))?;
     ensure!(
         accepted == b"accepted\n",
@@ -54,8 +58,9 @@ fn check_metrics() -> Result<()> {
     Ok(())
 }
 
-fn request(method: &str, path: &str, body: Option<&[u8]>) -> Result<Vec<u8>> {
-    let response = http::request_to(HOST, PORT, HOST, method, path, body)?;
+fn request(authorization: &str, method: &str, path: &str, body: Option<&[u8]>) -> Result<Vec<u8>> {
+    let headers = [("Authorization", authorization)];
+    let response = http::request_with_headers_to(HOST, PORT, HOST, method, path, &headers, body)?;
     ensure!(
         response.status == 200,
         "{method} {path} returned {} with {}",

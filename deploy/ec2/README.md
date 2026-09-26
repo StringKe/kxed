@@ -47,7 +47,15 @@ sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system
 
 每台实例都运行同一个 binary。全部 preset 设置 `KXED_CONFIG_DIR=/etc/kxed/config`。启动前必须在该目录提供 `tasks.toml`，unit 按 env 文件里的 `KXED_CONFIG_DIR` 检查 `${KXED_CONFIG_DIR}/tasks.toml` 可读，目录拼错时 unit 与应用都拒绝启动，不会回落到本机 SQLite；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
 
-这个目录还必须提供 full-backend 的业务配置，包括 `database.toml` 的业务数据库 URL 和 `session.toml` 的 cookie 保护密钥；启用 external resources 时同时提供 Redis 与 Session store 配置。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 只在本机测试容器挂载 `examples/full-backend/config`，再用 `tasks-local.toml` 覆盖 Task 存储。
+这个目录还必须提供 full-backend 的业务配置，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `access.toml` 的 JWT 签名密钥；启用 external resources 时同时提供 Redis 与 Session store 配置。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 只在本机测试容器挂载 `examples/full-backend/config`，再用 `tasks-local.toml` 覆盖 Task 存储，并挂载本次随机生成的 `access.toml`。
+
+`access.toml` 的 `jwt_key_base64` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/access.toml` 可读，应用在密钥缺失或为空时拒绝启动。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
+
+```bash
+key="$(openssl rand -base64 48)"
+printf 'jwt_key_base64 = "%s"\n' "$key" \
+  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/access.toml
+```
 
 仅使用本机持久数据时安装 SQLite 配置：
 
@@ -68,7 +76,7 @@ printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/fabric.toml
 ```
 
-同一执行面的全部实例必须写入同一个 PSK。unit 的文件检查只保证 Task 配置存在，不验证 `fabric.toml`；缺失 Fabric PSK 时 mesh 仍可能以未认证模式启动。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
+同一执行面的全部实例必须写入同一个 PSK。unit 的文件检查只保证 Task 与 access 配置存在，不验证 `fabric.toml`；缺失 Fabric PSK 时 mesh 仍可能以未认证模式启动。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
 
 三个拆分角色 preset（`kxed-public-nginx.env`、`kxed-public-caddy.env`、`kxed-background.env`）还设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，本机 Prometheus agent 改抓这个只在 loopback 的运维端口。两个 `public` preset 的业务端口 `8080` 对 `/healthz`、`/readyz`、`/metrics` 返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 也绑在 loopback 并同样提供这三个路径。load balancer 到不了 loopback，因此公网代理在 `80` 端口转发 `/readyz`：NGINX 先问 `8080`，得到 404 时改问 `9090`；Caddy 按 `KXED_READY_PORT` 选择端口，split public 安装 `caddy-public.env` 把它设为 `9090`，Caddy 自己的 active health check 也用这个端口。所有 preset 的 target group 因此都用代理的 `/readyz`。
 

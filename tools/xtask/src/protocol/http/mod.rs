@@ -76,7 +76,7 @@ fn check_jobs(options: &Options) -> Result<()> {
         Some(body),
     )?;
     ensure!(delayed == b"queued\n", "unexpected delayed Task response");
-    let invalid = request(
+    let invalid = authorized(
         options,
         "POST",
         "/jobs/http-smoke-invalid?delay_ms=60001",
@@ -202,6 +202,35 @@ pub fn request(
     )
 }
 
+/// 业务路由都要求 operator JWT；运维路径与公开页面仍走不带凭据的 `request`。
+pub fn authorized(
+    options: &Options,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+) -> Result<Response> {
+    bearer(options, &options.signer.operator()?, method, path, body)
+}
+
+pub fn bearer(
+    options: &Options,
+    token: &str,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+) -> Result<Response> {
+    let authorization = format!("Bearer {token}");
+    request_with_headers_to(
+        &options.host,
+        options.http_port,
+        &options.http_host,
+        method,
+        path,
+        &[("Authorization", &authorization)],
+        body,
+    )
+}
+
 pub fn request_to(
     host: &str,
     port: u16,
@@ -269,7 +298,7 @@ fn ok_response(
     path: &str,
     body: Option<&[u8]>,
 ) -> Result<Response> {
-    let response = request(options, method, path, body)?;
+    let response = authorized(options, method, path, body)?;
     ensure!(
         response.status == 200,
         "{method} {path} returned {} with {:?}",

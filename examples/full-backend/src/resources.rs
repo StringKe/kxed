@@ -50,8 +50,7 @@ struct ResourceStatus {
 }
 
 pub(super) fn load_runtime() -> kxed::Result<RuntimeConfig> {
-    let repository = config_loader().load()?;
-    RuntimeConfig::from_repository(repository)
+    super::access::runtime(|| Ok(config_loader()))
 }
 
 pub(super) fn mode(repository: &ConfigRepository) -> Result<ResourceMode, kxed::ConfigError> {

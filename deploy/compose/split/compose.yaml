@@ -61,6 +61,8 @@ services:
         target: /run/kxed-config/database.toml
       - source: session_config
         target: /run/kxed-config/session.toml
+      - source: access_config
+        target: /run/kxed-config/access.toml
     depends_on:
       postgres:
         condition: service_healthy
@@ -141,6 +143,8 @@ services:
         target: /run/kxed-config/database.toml
       - source: session_config
         target: /run/kxed-config/session.toml
+      - source: access_config
+        target: /run/kxed-config/access.toml
     depends_on:
       postgres:
         condition: service_healthy
@@ -204,6 +208,8 @@ secrets:
     file: ./secrets/database.toml
   session_config:
     file: ./secrets/session.toml
+  access_config:
+    file: ./secrets/access.toml
   postgres_password:
     file: ./secrets/postgres_password
 

@@ -1,6 +1,7 @@
 //! Cron 控制面的 HTTP 表面。schedule id 由内容派生，因此同一份计划在任意进程上
 //! 创建都得到同一个 id；取消也可以由非创建者发起。
 
+use crate::access::Operator;
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::{
@@ -51,7 +52,10 @@ impl NormalTask for CronTick {
     }
 }
 
-pub(super) async fn create_tick_schedule(ctx: AppCtx) -> Result<Json<ScheduleIdResponse>, AppErr> {
+pub(super) async fn create_tick_schedule(
+    _operator: Operator,
+    ctx: AppCtx,
+) -> Result<Json<ScheduleIdResponse>, AppErr> {
     let service = service(&ctx)?;
     let schedule = CronSchedule::parse(TICK_EXPRESSION)
         .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
@@ -67,6 +71,7 @@ pub(super) async fn create_tick_schedule(ctx: AppCtx) -> Result<Json<ScheduleIdR
 }
 
 pub(super) async fn cancel_schedule(
+    _operator: Operator,
     Path(id): Path<String>,
     ctx: AppCtx,
 ) -> Result<Json<CronCancelResponse>, AppErr> {

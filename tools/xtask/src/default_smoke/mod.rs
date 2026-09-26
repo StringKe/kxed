@@ -3,6 +3,7 @@ mod rooms;
 use crate::protocol::{self, http, Options};
 use crate::support::{
     self,
+    jwt::Signer,
     process::{self, ensure_running, force_cleanup, stop_cleanly},
 };
 use anyhow::{bail, ensure, Context, Result};
@@ -53,9 +54,11 @@ fn run_full_backend(binary: &Path) -> Result<()> {
         .prefix("kxed-full-smoke-")
         .tempdir()?;
     let log = temporary.path().join("process.log");
+    let signer = Signer::local_example()?;
     let mut process = launch(binary, &log)?;
     let result = (|| {
         protocol::run(&Options {
+            signer: signer.clone(),
             host: "127.0.0.1".to_owned(),
             http_host: "127.0.0.1".to_owned(),
             public_only: false,
@@ -69,7 +72,7 @@ fn run_full_backend(binary: &Path) -> Result<()> {
             wait_for_cron: true,
         })?;
         ensure_running(&mut process, "full-backend")?;
-        rooms::check()?;
+        rooms::check(&signer)?;
         assert_single_node_metrics()?;
         assert_tcp_bound(7900)?;
         assert_udp_bound(7901)?;

@@ -906,7 +906,7 @@ Kustomize base 提供 namespace、ServiceAccount、headless mesh Service 和 Net
 - `app`：一个使用默认 capability 的 Deployment。
 - `split`：相同 image 的 `public` 与 `background` Deployment；public Service 只选择 `public`。
 
-Gateway API 的 `app`、`split` overlay 提供 GatewayClass、Gateway、HTTPRoute、TCPRoute 和 UDPRoute。Ingress 的 `app`、`split` overlay 用 `networking.k8s.io/v1` Ingress 承载 HTTP/WS，业务 TCP/UDP 使用独立 LoadBalancer Service，因为标准 Ingress 不定义 L4 route。公开 HTTP route 只列出 full-backend 业务路径和 health/readiness，不匹配 `/metrics`；Prometheus 通过 Pod discovery 抓取全部执行面。
+Gateway API 的 `app`、`split` overlay 提供 GatewayClass、Gateway、HTTPRoute、TCPRoute 和 UDPRoute。Ingress 的 `app`、`split` overlay 用 `networking.k8s.io/v1` Ingress 承载 HTTP/WS，业务 TCP/UDP 使用独立 LoadBalancer Service，因为标准 Ingress 不定义 L4 route。公开 HTTP route 只列出 full-backend 业务路径和 health/readiness，不匹配 `/metrics`；有副作用的业务路径与 WebSocket uid 绑定由应用内 JWT 认证把关，路由层不做访问控制；Prometheus 通过 Pod discovery 抓取全部执行面。
 
 Pod 通过 downward API 注入 `KXED__FABRIC__POD_IP`，bind 使用 wildcard，运行时推导私网 advertise。readiness 和 liveness 分别使用 `/readyz` 与 `/healthz`。完整清单和控制器前提见 [`deploy/k8s/README.md`](../deploy/k8s/README.md)。
 

@@ -6,6 +6,7 @@ use std::net::TcpStream;
 use std::time::Duration;
 use tungstenite::client::client_with_config;
 use tungstenite::handshake::client::generate_key;
+use tungstenite::handshake::HandshakeError;
 use tungstenite::protocol::frame::coding::CloseCode;
 use tungstenite::protocol::{CloseFrame, WebSocketConfig};
 use tungstenite::{Message, WebSocket};
@@ -53,25 +54,36 @@ impl WsClient {
         path: &str,
         timeout: Duration,
     ) -> Result<Self> {
-        let stream = TcpStream::connect((host, port))?;
-        stream.set_read_timeout(Some(timeout))?;
-        stream.set_write_timeout(Some(timeout))?;
-        let request = tungstenite::http::Request::builder()
-            .method("GET")
-            .uri(format!("ws://{host_header}{path}"))
-            .header("Host", host_header)
-            .header("Connection", "Upgrade")
-            .header("Upgrade", "websocket")
-            .header("Sec-WebSocket-Version", "13")
-            .header("Sec-WebSocket-Key", generate_key())
-            .body(())
-            .context("could not build the WebSocket handshake request")?;
-        let config = WebSocketConfig::default()
-            .max_message_size(Some(MAX_MESSAGE_BYTES))
-            .max_frame_size(Some(MAX_MESSAGE_BYTES));
-        let (socket, _) = client_with_config(request, stream, Some(config))
-            .map_err(|error| anyhow::anyhow!("WebSocket upgrade failed: {error}"))?;
-        Ok(Self { socket })
+        Self::connect_with_bearer(host, port, host_header, path, None, timeout)
+    }
+
+    pub(crate) fn connect_with_bearer(
+        host: &str,
+        port: u16,
+        host_header: &str,
+        path: &str,
+        bearer: Option<&str>,
+        timeout: Duration,
+    ) -> Result<Self> {
+        match handshake(host, port, host_header, path, bearer, timeout)? {
+            Ok(socket) => Ok(Self { socket }),
+            Err(status) => bail!("WebSocket upgrade failed with HTTP {status}"),
+        }
+    }
+
+    /// 期望服务端拒绝握手时返回它给出的 HTTP 状态；升级成功视为失败。
+    pub(crate) fn rejected_status(
+        host: &str,
+        port: u16,
+        host_header: &str,
+        path: &str,
+        bearer: Option<&str>,
+        timeout: Duration,
+    ) -> Result<u16> {
+        match handshake(host, port, host_header, path, bearer, timeout)? {
+            Ok(_) => bail!("WebSocket upgrade to {path} was accepted"),
+            Err(status) => Ok(status),
+        }
     }
 
     pub(crate) fn set_read_timeout(&mut self, timeout: Duration) -> Result<()> {
@@ -108,5 +120,43 @@ impl WsClient {
             reason: Default::default(),
         }))?;
         Ok(())
+    }
+}
+
+/// 外层错误是连接或协议失败，内层 `Err` 是服务端用非 101 状态拒绝了握手。
+fn handshake(
+    host: &str,
+    port: u16,
+    host_header: &str,
+    path: &str,
+    bearer: Option<&str>,
+    timeout: Duration,
+) -> Result<std::result::Result<WebSocket<TcpStream>, u16>> {
+    let stream = TcpStream::connect((host, port))?;
+    stream.set_read_timeout(Some(timeout))?;
+    stream.set_write_timeout(Some(timeout))?;
+    let mut request = tungstenite::http::Request::builder()
+        .method("GET")
+        .uri(format!("ws://{host_header}{path}"))
+        .header("Host", host_header)
+        .header("Connection", "Upgrade")
+        .header("Upgrade", "websocket")
+        .header("Sec-WebSocket-Version", "13")
+        .header("Sec-WebSocket-Key", generate_key());
+    if let Some(token) = bearer {
+        request = request.header("Authorization", format!("Bearer {token}"));
+    }
+    let request = request
+        .body(())
+        .context("could not build the WebSocket handshake request")?;
+    let config = WebSocketConfig::default()
+        .max_message_size(Some(MAX_MESSAGE_BYTES))
+        .max_frame_size(Some(MAX_MESSAGE_BYTES));
+    match client_with_config(request, stream, Some(config)) {
+        Ok((socket, _)) => Ok(Ok(socket)),
+        Err(HandshakeError::Failure(tungstenite::Error::Http(response))) => {
+            Ok(Err(response.status().as_u16()))
+        }
+        Err(error) => bail!("WebSocket upgrade failed: {error}"),
     }
 }

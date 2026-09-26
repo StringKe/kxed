@@ -85,15 +85,25 @@ fn ready_with_two_nodes(port: u16) -> bool {
 }
 
 pub(super) fn get(port: u16, path: &str) -> Result<Response> {
-    http::request_to("127.0.0.1", port, "127.0.0.1", "GET", path, None)
+    operator_request(port, "GET", path)
 }
 
 pub(super) fn post(port: u16, path: &str) -> Result<Response> {
-    http::request_to("127.0.0.1", port, "127.0.0.1", "POST", path, None)
+    operator_request(port, "POST", path)
 }
 
 pub(super) fn delete(port: u16, path: &str) -> Result<Response> {
-    http::request_to("127.0.0.1", port, "127.0.0.1", "DELETE", path, None)
+    operator_request(port, "DELETE", path)
+}
+
+/// Task 与 Cron 控制面只接受 operator JWT；token 在 `spawn_nodes` 生成本轮随机密钥时签发。
+fn operator_request(port: u16, method: &str, path: &str) -> Result<Response> {
+    let token = spawn::OPERATOR_TOKEN
+        .get()
+        .context("cluster nodes were not spawned")?;
+    let authorization = format!("Bearer {token}");
+    let headers = [("Authorization", authorization.as_str())];
+    http::request_with_headers_to("127.0.0.1", port, "127.0.0.1", method, path, &headers, None)
 }
 
 pub(super) fn body_text(response: &Response) -> Result<String> {

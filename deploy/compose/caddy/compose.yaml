@@ -36,6 +36,8 @@ services:
       KXED__FABRIC__CLUSTER__BIND: 127.0.0.1:7900
       KXED__FABRIC__GOSSIP__BIND: 127.0.0.1:7901
       KXED__FABRIC__SEEDS: ""
+      # 为空时进程拒绝启动；密钥由运行者从 secret manager 注入。
+      KXED__ACCESS__JWT_KEY_BASE64: ${KXED_ACCESS_JWT_KEY_BASE64:-}
     ports:
       - "127.0.0.1:${KXED_TCP_PORT:-9443}:9443/tcp"
       - "127.0.0.1:${KXED_UDP_PORT:-9444}:9444/udp"

@@ -12,14 +12,16 @@
 - `#[resident(tick = "1s")]` 的游戏房间实体、周期结算与放置亲和结算 Task
 - 跨进程 Task lookup、status、result、cancel 与 Cron 计划的创建、取消和同内容重建
 - `#[local]` 显式本机 handler
-- `ConfigRepository`、Security、Session、Cache、SeaORM 和可选 Redis plugin
+- `ConfigRepository`、Auth（HS256 JWT）、Security、Session、Cache、SeaORM 和可选 Redis plugin
 - 应用指标追加到核心 `/metrics`
 
 这个普通示例主要依赖便利 facade crate `kxed`；tokio、axum、serde 和 metrics 均通过 facade 使用。放置亲和的 `TaskAffinity` 由 capability crate `kxed-task` 拥有，示例直接依赖它取用该类型；仓库不限制应用只能走 facade。
 
 ## 配置
 
-`ConfigLoader` 统一加载 `config/*.toml`、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}` 和 `KXED__...` process environment。示例以自身目录作为配置根，所以可从 workspace 任意目录启动。local 配置使用 signed cookie、容量受限的 memory session 和 SQLite memory database，不需要外部服务。
+`ConfigLoader` 统一加载 `config/*.toml`、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}` 和 `KXED__...` process environment。示例以自身目录作为配置根，所以可从 workspace 任意目录启动。未设置 `KXED_ENV` 时使用 `local` 环境：signed cookie、容量受限的 memory session、SQLite memory database，以及 `config/environments/local/access.toml` 里的演示 JWT 签名密钥，不需要外部服务。
+
+`access.jwt_key_base64` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。只有 `local` 环境带演示值；其他环境缺少或为空时进程拒绝启动。它由 `KXED__ACCESS__JWT_KEY_BASE64` 注入，或由配置目录里的 `access.toml` 提供。
 
 `KXED_ENV=external` 切换到 Redis session 和外部 database。external overlay 将 database URL、Redis URL 和 signed-cookie key 留空，缺少 secret 时启动失败。调用方必须注入以下配置：
 
@@ -28,10 +30,11 @@ KXED_ENV=external \
 KXED__DATABASE__URL="${DATABASE_URL:?DATABASE_URL is required}" \
 KXED__REDIS__URL="${REDIS_URL:?REDIS_URL is required}" \
 KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="${SESSION_KEY_BASE64:?SESSION_KEY_BASE64 is required}" \
+KXED__ACCESS__JWT_KEY_BASE64="${ACCESS_JWT_KEY_BASE64:?ACCESS_JWT_KEY_BASE64 is required}" \
   cargo run --locked -p kxed-example-full-backend
 ```
 
-这些值由 secret 管理设施提供。local 配置中的固定 key 只保护本机示例 cookie，不是部署 secret。
+这些值由 secret 管理设施提供。local 配置中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，不加载它们。
 
 ## 运行
 
@@ -39,39 +42,46 @@ KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="${SESSION_KEY_BASE64:?SESSION_KEY
 cargo run --locked -p kxed-example-full-backend
 ```
 
-HTTP 验证：
+`/`、`/plugins` 与运维路径不需要凭据。其余业务路由要求 `Authorization: Bearer <JWT>`，访问控制见后文「安全边界」。`cargo xtask full-backend-token` 用 local 演示密钥签发 operator token，`--user <uid>` 签发普通用户 token，`--jwt-key-file <path>` 改用文件里的密钥：
 
 ```bash
+operator="$(cargo xtask full-backend-token)"
 curl --fail http://127.0.0.1:8080/
 curl --fail -c /tmp/kxed-full-backend.cookie http://127.0.0.1:8080/plugins
 curl --fail -b /tmp/kxed-full-backend.cookie http://127.0.0.1:8080/plugins
 curl --fail \
+  -H "authorization: Bearer $operator" \
   -H 'content-type: application/json' \
   -d '{"text":"login"}' \
   http://127.0.0.1:8080/audit
 curl --fail \
+  -H "authorization: Bearer $operator" \
   -H 'content-type: application/json' \
   -d '{"text":" monthly report "}' \
   http://127.0.0.1:8080/compute
 curl --fail \
+  -H "authorization: Bearer $operator" \
   -H 'content-type: application/json' \
   -d '{"text":"monthly report"}' \
-  http://127.0.0.1:8080/jobs/alice
+  http://127.0.0.1:8080/jobs/1001
 curl --fail \
+  -H "authorization: Bearer $operator" \
   -H 'content-type: application/json' \
   -d '{"text":"monthly report"}' \
-  'http://127.0.0.1:8080/jobs/alice?delay_ms=500'
+  'http://127.0.0.1:8080/jobs/1001?delay_ms=500'
 curl --fail \
+  -H "authorization: Bearer $operator" \
   -H 'content-type: application/json' \
-  -d '{"text":"hello alice"}' \
-  http://127.0.0.1:8080/push/alice
+  -d '{"text":"hello 1001"}' \
+  http://127.0.0.1:8080/push/1001
 curl --fail \
+  -H "authorization: Bearer $operator" \
   -H 'content-type: application/json' \
   -d '{"text":"hello lobby"}' \
   http://127.0.0.1:8080/broadcast/lobby
 ```
 
-WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`。第一帧发送 `{"text":"alice"}` 完成 uid bind 并加入 `lobby`；后续同结构消息 broadcast 到所有已加入的连接。
+WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization: Bearer <JWT>`。连接建立后 handler 把 JWT 的 `sub` bind 为 uid、加入 `lobby` 并回一帧 `bound to uid and joined lobby`；之后每一帧 `{"text":"..."}` broadcast 到所有已加入的连接。
 
 `/compute` 去掉首尾空白后接受最多 1024 个 Unicode character，每个字符一个 Normal child，不足 64 个时补空 child，先完成一次 Map，再完成一次 MapReduce。1024 与 `config/tasks.toml` 的 `tasks.map.per_root_children = 1024` 一致，Task 的 `max_input` 与 `max_result` 按 1024 个 4 字节字符及其大写展开留足；超过 1024 个字符在提交前返回 413。两次图任务都使用持久 Task API，`tasks.map.per_root_in_flight = 32` 限制每张图同时运行的子任务。MapReduce 按输入顺序组合文本，响应的 `x-kxed-mapper-pids` header 给出实际参与子任务执行的不同 OS PID 数。`/jobs/{uid}` 缺省即时排队；`delay_ms=1..=60000` 使用一次延时调度并在接纳后返回 `queued`，`delay_ms=0` 与超过 60000 的值返回 400，report 编码后超过 `DeliverReport` 的 4096 字节上限返回 413。
 
@@ -79,21 +89,30 @@ Task 提交错误按类别映射：参数或触发器非法 400，超出声明�
 
 Cron schedule 通过 `TaskService::schedule_cron` 持久接纳；重启后从已提交游标继续。Task 重试由 `TaskOptions` 配置，业务副作用使用稳定幂等键处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
 
-HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。Path、WebSocket login 和 TCP login 中已经拥有的 `String` 或 `Bytes` 直接移入 `Uid`；只有 UDP bind 与 reply 同时持有同一 payload 时执行一次 O(1) `Bytes` clone，不复制业务 body。
+HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。
 
-业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是 uid，后续帧原样 echo。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是 uid；handler 把来源地址绑定到该 uid 后原样 reply，因此 `/push/{uid}` 也能写回该活动 UDP mapping。
+业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是登录名，连接 bind 到 uid `tcp:<登录名>`，后续帧原样 echo。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是登录名；handler 把来源地址绑定到 uid `udp:<登录名>` 后原样 reply，因此 `/push/udp%3A<登录名>` 也能写回该活动 UDP mapping。
 
 ## 安全边界
 
-这个示例没有认证。WebSocket 与 TCP 把客户端第一帧、UDP 把数据报内容与源地址直接 bind 为 uid，任何客户端都能声称任意 uid 并收到发给它的推送；`/push/{uid}`、`/broadcast/{topic}`、`/jobs/{uid}`、`/compute`、`/tasks/*`、`/cron/*` 与 `/rooms/*` 都接受匿名请求，其中 `/compute` 每次请求写入两张持久 Task 图。这些入口只用于本机与冒烟验证，不能原样暴露到公网。真实部署要接入 `AuthPlugin`：bind 前从已认证身份取 uid，推送、广播与重型 Task 入口要求授权，并按身份限流。
+`access.rs` 安装 `AuthPlugin`，只接受用 `access.jwt_key_base64` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。JWT 校验参数与受保护路径以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
+
+| 入口 | 无凭据 | 普通用户 token | `role=operator` token |
+| --- | --- | --- | --- |
+| `/`、`/plugins`、`/healthz`、`/readyz`、`/metrics` | 允许 | 允许 | 允许 |
+| `/ws` | 握手 401 | bind 到自己的 `sub` | bind 到自己的 `sub` |
+| `/push/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |
+
+WebSocket 的 uid 只来自 JWT subject，客户端无法在帧里声称别人的 uid。推送、广播和重型 Task 入口只接受 operator token，普通用户拿到自己的 token 也不能向其他 uid 推送或提交 Task 图。业务 TCP、UDP 协议没有凭据字段，它们声称的 uid 落在 `tcp:`、`udp:` 前缀下，不会与 JWT 证明的数字 uid 重叠；真实业务要在这两种协议里自行认证。签名密钥是对称密钥，持有者能签发任意身份，只能由签发 token 的服务与本应用持有。示例不做按身份限流，公网部署仍需在入口或业务层限制 operator 调用频率。
 
 ## 游戏房间：Resident tick 与放置亲和
 
 `src/rooms.rs` 是「上万个房间、每个房间定时结算、房间状态唯一归属一个进程」这类业务的最小完整形态。
 
 ```bash
-curl --fail -H 'content-type: application/json' -d '{"points":7}' http://127.0.0.1:8080/rooms/alpha/score
-curl --fail http://127.0.0.1:8080/rooms/alpha
+operator="$(cargo xtask full-backend-token)"
+curl --fail -H "authorization: Bearer $operator" -H 'content-type: application/json' -d '{"points":7}' http://127.0.0.1:8080/rooms/alpha/score
+curl --fail -H "authorization: Bearer $operator" http://127.0.0.1:8080/rooms/alpha
 ```
 
 `POST /rooms/{room}/score` 累计本回合得分，`GET /rooms/{room}` 返回 `round=已封盘回合 pending=本回合待结算 settled=已落账` 三个计数。
@@ -117,12 +136,13 @@ curl --fail http://127.0.0.1:8080/rooms/alpha
 `src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 `TaskService` API 提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，文件位于进程工作目录；跨主机部署需显式配置共享 PostgreSQL 或 MySQL。
 
 ```bash
-curl --fail -X POST 'http://127.0.0.1:8080/tasks/sleep?ms=3000'
-curl --fail http://127.0.0.1:8080/tasks/<task-id>
-curl --fail http://127.0.0.1:8080/tasks/<task-id>/result
-curl --fail -X DELETE http://127.0.0.1:8080/tasks/<task-id>
-curl --fail -X POST http://127.0.0.1:8080/cron/tick
-curl --fail -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
+auth="authorization: Bearer $(cargo xtask full-backend-token)"
+curl --fail -H "$auth" -X POST 'http://127.0.0.1:8080/tasks/sleep?ms=3000'
+curl --fail -H "$auth" http://127.0.0.1:8080/tasks/<task-id>
+curl --fail -H "$auth" http://127.0.0.1:8080/tasks/<task-id>/result
+curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/tasks/<task-id>
+curl --fail -H "$auth" -X POST http://127.0.0.1:8080/cron/tick
+curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 ```
 
 | 方法与路径 | 成功响应 | 错误映射 |
@@ -148,7 +168,9 @@ build context 必须是仓库根目录，以便 Cargo workspace path dependency 
 
 ```bash
 docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .
+export KXED__ACCESS__JWT_KEY_BASE64="$(head -c 48 /dev/urandom | base64)"
 docker run --rm \
+  --env KXED__ACCESS__JWT_KEY_BASE64 \
   --mount type=volume,source=kxed-example-tasks,target=/var/lib/kxed \
   -p 8080:8080 \
   -p 9443:9443 \
@@ -156,7 +178,7 @@ docker run --rm \
   kxed-full-backend:local
 ```
 
-image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍使用回环默认值，因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
+image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `access.jwt_key_base64` 时拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍使用回环默认值，因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
 
 `kxed-full-backend:local` 只用于本机验证。推送到 registry 后，生产 Kubernetes workload 必须引用 registry 返回的 `@sha256:` digest；具体命令和验证见 Kubernetes 部署文档。
 

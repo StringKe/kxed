@@ -44,6 +44,8 @@ services:
         target: /run/kxed-config/redis.toml
       - source: session_config
         target: /run/kxed-config/session.toml
+      - source: access_config
+        target: /run/kxed-config/access.toml
     networks:
       - frontend
       - data
@@ -189,6 +191,8 @@ secrets:
     file: ./secrets/redis.toml
   session_config:
     file: ./secrets/session.toml
+  access_config:
+    file: ./secrets/access.toml
   resources_config:
     file: ./secrets/resources.toml
 

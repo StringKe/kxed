@@ -1,8 +1,9 @@
-use crate::support::{self, process};
+use crate::support::{self, jwt::Signer, process};
 use anyhow::{ensure, Context, Result};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 
 pub const PORT_HTTP_A: u16 = 18281;
 pub const PORT_HTTP_B: u16 = 18282;
@@ -49,16 +50,21 @@ pub fn require_ports_available() -> Result<()> {
     )
 }
 
+pub static OPERATOR_TOKEN: OnceLock<String> = OnceLock::new();
+
 // 共享临时库让 Task 恢复证据独立于 Fabric 的 quorum 与进程工作目录。
 pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
     let log_a = log_dir.join("node_a.log");
     let log_b = log_dir.join("node_b.log");
+    let (signer, key) = Signer::random()?;
+    let _ = OPERATOR_TOKEN.set(signer.operator()?);
 
     let mut process_a = launch_node(
         binary,
         &log_a,
         &[
             ("KXED_ENV", "testing"),
+            ("KXED__ACCESS__JWT_KEY_BASE64", &key),
             (
                 "KXED__SERVER__HTTP__BIND",
                 &format!("127.0.0.1:{PORT_HTTP_A}"),
@@ -89,6 +95,7 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
         &log_b,
         &[
             ("KXED_ENV", "testing"),
+            ("KXED__ACCESS__JWT_KEY_BASE64", &key),
             (
                 "KXED__SERVER__HTTP__BIND",
                 &format!("127.0.0.1:{PORT_HTTP_B}"),

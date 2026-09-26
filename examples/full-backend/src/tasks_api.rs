@@ -1,3 +1,4 @@
+use crate::access::Operator;
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::{
@@ -68,6 +69,7 @@ impl NormalTask for SleepTask {
 }
 
 pub(super) async fn submit_sleep(
+    _operator: Operator,
     Query(query): Query<SleepQuery>,
     ctx: AppCtx,
 ) -> Result<Json<TaskIdResponse>, AppErr> {
@@ -90,6 +92,7 @@ pub(super) async fn submit_sleep(
 }
 
 pub(super) async fn task_status(
+    _operator: Operator,
     Path(id): Path<String>,
     ctx: AppCtx,
 ) -> Result<Json<StatusResponse>, AppErr> {
@@ -103,6 +106,7 @@ pub(super) async fn task_status(
 /// `result` 会长轮询到终态，调用方要么先确认状态、要么只对短任务取结果，
 /// 否则会先撞上 security 的 request timeout。
 pub(super) async fn task_result(
+    _operator: Operator,
     Path(id): Path<String>,
     ctx: AppCtx,
 ) -> Result<Json<OutcomeResponse>, AppErr> {
@@ -122,6 +126,7 @@ pub(super) async fn task_result(
 }
 
 pub(super) async fn cancel_task(
+    _operator: Operator,
     Path(id): Path<String>,
     ctx: AppCtx,
 ) -> Result<Json<CancelResponse>, AppErr> {

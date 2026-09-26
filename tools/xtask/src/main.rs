@@ -32,6 +32,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "compose-secrets" => compose::secrets::run(&one_argument(&command, args)?),
         "package" => package::run(),
         "protocol-smoke" => protocol::run_cli(args),
+        "full-backend-token" => support::jwt::run_cli(args),
         "default-process-smoke" => default_smoke::run(),
         "livecell-cluster-smoke" => no_arguments(&command, args, livecell_cluster_smoke::run),
         "task-cluster-smoke" => no_arguments(&command, args, task_cluster_smoke::run),
@@ -74,6 +75,7 @@ fn print_help() {
            compose-secrets <split|full-stack>\n\
            package\n\
            protocol-smoke [options]\n\
+           full-backend-token [--jwt-key-file <path>] [--user <subject>]\n\
            default-process-smoke\n\
            livecell-cluster-smoke\n\
            task-cluster-smoke\n\

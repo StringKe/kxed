@@ -1,10 +1,13 @@
 use crate::support;
+use crate::support::jwt::Signer;
 use anyhow::{bail, Context, Result};
 use std::fmt::Write as _;
 use std::fs::{self, Permissions};
 use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+
+pub(crate) const JWT_KEY_FILE: &str = "access_jwt_key";
 
 pub(crate) fn run(topology: &str) -> Result<()> {
     let directory = support::workspace_root().join(format!("deploy/compose/{topology}/secrets"));
@@ -29,6 +32,12 @@ pub(crate) fn prepare(directory: &Path, topology: &str) -> Result<()> {
     let session = token(directory, "session_key", 64)?;
     config(directory, "database.toml", &format!("url = \"{url}\"\n"))?;
     config(directory, "session.toml", &format!("[cookie]\nsecure = false\n[cookie.protection]\nmode = \"private\"\nkey_base64 = \"{session}\"\n"))?;
+    let access = jwt_key(directory)?;
+    config(
+        directory,
+        "access.toml",
+        &format!("jwt_key_base64 = \"{access}\"\n"),
+    )?;
     if topology == "split" {
         let psk = token(directory, "fabric_psk", 32)?;
         config(directory, "fabric.toml", &format!("psk = \"{psk}\"\n"))?;
@@ -44,6 +53,21 @@ pub(crate) fn prepare(directory: &Path, topology: &str) -> Result<()> {
     Ok(())
 }
 
+/// full-backend 的 HS256 签名密钥；原文件留给 smoke 的 `--jwt-key-file` 签发 token。
+fn jwt_key(directory: &Path) -> Result<String> {
+    let path = directory.join(JWT_KEY_FILE);
+    if !path.try_exists()? {
+        persist_new(directory, &path, &Signer::random()?.1)?;
+    }
+    let value = fs::read_to_string(&path).with_context(|| format!("cannot read {JWT_KEY_FILE}"))?;
+    let value = value.trim();
+    if Signer::from_base64(value).is_err() {
+        bail!("{JWT_KEY_FILE} must contain a standard base64 key of at least 32 bytes; existing secret was preserved");
+    }
+    fs::set_permissions(&path, Permissions::from_mode(0o644))?;
+    Ok(value.to_owned())
+}
+
 fn token(directory: &Path, name: &str, bytes: usize) -> Result<String> {
     let path = directory.join(name);
     if !path.try_exists()? {
@@ -54,14 +78,7 @@ fn token(directory: &Path, name: &str, bytes: usize) -> Result<String> {
         for byte in random {
             write!(value, "{byte:02x}")?;
         }
-        let mut file = tempfile::NamedTempFile::new_in(directory)?;
-        file.write_all(value.as_bytes())?;
-        file.as_file().sync_all()?;
-        match file.persist_noclobber(&path) {
-            Ok(_) => {}
-            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error.error.into()),
-        }
+        persist_new(directory, &path, &value)?;
     }
     let value = fs::read_to_string(&path).with_context(|| format!("cannot read {name}"))?;
     let value = value.trim();
@@ -74,6 +91,18 @@ fn token(directory: &Path, name: &str, bytes: usize) -> Result<String> {
     // 父目录的 0700 保护宿主机密钥；挂载后的单个文件必须允许容器固定 UID 读取。
     fs::set_permissions(&path, Permissions::from_mode(0o644))?;
     Ok(value.to_owned())
+}
+
+/// 并发准备时先落盘者胜出，已有密钥不被覆盖。
+fn persist_new(directory: &Path, path: &Path, value: &str) -> Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(directory)?;
+    file.write_all(value.as_bytes())?;
+    file.as_file().sync_all()?;
+    match file.persist_noclobber(path) {
+        Ok(_) => Ok(()),
+        Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error.error.into()),
+    }
 }
 
 fn config(directory: &Path, name: &str, content: &str) -> Result<()> {
@@ -117,6 +146,23 @@ mod tests {
                 .mode()
                 & 0o777,
             0o644
+        );
+    }
+
+    #[test]
+    fn access_config_carries_the_preserved_signing_key() {
+        let directory = tempfile::tempdir().unwrap();
+        prepare(directory.path(), "split").unwrap();
+        let key = fs::read_to_string(directory.path().join(JWT_KEY_FILE)).unwrap();
+        Signer::from_base64(&key).unwrap();
+        prepare(directory.path(), "split").unwrap();
+        assert_eq!(
+            key,
+            fs::read_to_string(directory.path().join(JWT_KEY_FILE)).unwrap()
+        );
+        assert_eq!(
+            fs::read_to_string(directory.path().join("access.toml")).unwrap(),
+            format!("jwt_key_base64 = \"{key}\"\n")
         );
     }
 

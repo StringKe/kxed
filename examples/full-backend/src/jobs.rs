@@ -1,3 +1,4 @@
+use super::access::Operator;
 use super::tasks_api::submit_error;
 use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
 use kxed::axum::http::StatusCode;
@@ -66,6 +67,7 @@ impl NormalTask for CronHeartbeat {
 }
 
 pub(super) async fn dispatch_report(
+    _operator: Operator,
     Path(user): Path<String>,
     Query(query): Query<DispatchQuery>,
     ctx: AppCtx,

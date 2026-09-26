@@ -161,6 +161,7 @@ fn validate_application(
     )?;
     operations::validate(topology, name, service, env, topology == "split")?;
     storage::application(topology, name, service, env)?;
+    validate_access_key(topology, name, service, env)?;
     if topology != "full-stack" {
         expect_env(
             env,
@@ -171,6 +172,34 @@ fn validate_application(
         )?;
     }
     Ok(())
+}
+
+/// 受保护路由的签名密钥：配置目录拓扑挂载 `access.toml`，其余拓扑从运行者环境注入，缺失时进程拒绝启动。
+fn validate_access_key(
+    topology: &str,
+    name: &str,
+    service: &Value,
+    env: &Map<String, Value>,
+) -> Result<()> {
+    let mounted = service
+        .get("secrets")
+        .and_then(Value::as_array)
+        .is_some_and(|secrets| {
+            secrets.iter().any(|secret| {
+                text(secret, "source") == Some("access_config")
+                    && text(secret, "target") == Some("/run/kxed-config/access.toml")
+            })
+        });
+    let injected = env.contains_key("KXED__ACCESS__JWT_KEY_BASE64");
+    let valid = if matches!(topology, "split" | "full-stack") {
+        mounted && !injected
+    } else {
+        injected && !mounted
+    };
+    contract(
+        valid,
+        format!("{topology}/{name} must receive access.jwt_key_base64 from its deployment secret"),
+    )
 }
 
 fn validate_hardening(service: &Value, topology: &str, name: &str, nofile: bool) -> Result<()> {
