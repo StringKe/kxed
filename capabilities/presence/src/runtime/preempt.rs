@@ -57,7 +57,11 @@ impl PresenceRuntime {
 
     /// 抢占者离开或死亡后 canonical route 被删除，本机被抢占的旧连接还在却收不到远端推送；
     /// N=1 下同一 uid 只要还有连接就可达，这里为这类 uid 重新发布本机 route，N>1 保持同一语义。
+    /// 只有远端 route 顶替过本机 route 才会出现孤儿；从未接纳远端 route 时跳过全量扫描。
     pub(crate) fn reclaim_orphaned_routes(&self) {
+        if !self.remote_routes_seen.load(Ordering::Acquire) {
+            return;
+        }
         for uid in self.conns.live_uids() {
             if self.fabric.presence().get(&uid).is_some() {
                 continue;

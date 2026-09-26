@@ -1,3 +1,4 @@
+mod bind_race;
 mod bindings;
 mod clock;
 mod frames;

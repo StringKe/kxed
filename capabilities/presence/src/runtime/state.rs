@@ -55,16 +55,7 @@ impl PresenceRuntime {
             return Ok(false);
         }
         let mut versions = self.owner_versions.lock();
-        let version = versions.entry(node).or_insert(OwnerVersion {
-            generation,
-            revision: 0,
-        });
-        if version.generation != generation {
-            *version = OwnerVersion {
-                generation,
-                revision: 0,
-            };
-        }
+        let version = current_version(&mut versions, node, generation);
         if revision <= version.revision {
             return Ok(false);
         }
@@ -74,23 +65,38 @@ impl PresenceRuntime {
     }
 
     pub(crate) fn apply_put_value(&self, put: Put) -> Result<(), Reject> {
-        self.apply_put_locked(put)?.close();
+        let preempted = {
+            let apply = self.apply.lock();
+            self.apply_put_under(&apply, put)?
+        };
+        preempted.close();
         Ok(())
     }
 
-    fn apply_put_locked(&self, put: Put) -> Result<Preempted, Reject> {
-        let _apply = self.apply.lock();
+    /// 本机 bind 把连接登记与本机 route 写入放在同一次 apply 锁内，
+    /// 否则中间接纳的远端 Put 会把刚登记、随后按 LWW 胜出的本机连接一起抢占掉。
+    pub(super) fn apply_put_under(
+        &self,
+        _apply: &MutexGuard<'_, ()>,
+        put: Put,
+    ) -> Result<Preempted, Reject> {
         let node = NodeId(put.node);
         let uid = put.uid.clone();
         self.observe_sequence(put.seq);
         let accepted = self.accept_event(node, put.generation, put.seq, || {
             self.fabric.presence().put(put.uid, node, put.seq)
         })?;
-        Ok(if accepted {
-            self.preempt_for_owner(&uid, node)
-        } else {
-            Preempted::default()
-        })
+        if !accepted {
+            return Ok(Preempted::default());
+        }
+        self.note_remote_route(node);
+        Ok(self.preempt_for_owner(&uid, node))
+    }
+
+    fn note_remote_route(&self, node: NodeId) {
+        if node != self.fabric.local_id() {
+            self.remote_routes_seen.store(true, Ordering::Release);
+        }
     }
 
     pub(crate) fn apply_evict_value(&self, evict: Evict) -> Result<(), Reject> {
@@ -140,17 +146,7 @@ impl PresenceRuntime {
                     return Ok(());
                 }
                 let mut versions = self.owner_versions.lock();
-                let version = versions.entry(node).or_insert(OwnerVersion {
-                    generation,
-                    revision: 0,
-                });
-                if version.generation != generation {
-                    *version = OwnerVersion {
-                        generation,
-                        revision: 0,
-                    };
-                }
-                if revision < version.revision {
+                if revision < current_version(&mut versions, node, generation).revision {
                     return Ok(());
                 }
                 drop(versions);
@@ -219,6 +215,7 @@ impl PresenceRuntime {
                 }
                 state.seen += 1;
                 drop(pending);
+                self.note_remote_route(node);
                 *preempted = self.preempt_for_owner(&route_uid, node);
             }
             SyncFrame::End {
@@ -257,16 +254,7 @@ impl PresenceRuntime {
                     return Err(Reject::Busy);
                 }
                 let mut versions = self.owner_versions.lock();
-                let version = versions.entry(node).or_insert(OwnerVersion {
-                    generation,
-                    revision: 0,
-                });
-                if version.generation != generation {
-                    *version = OwnerVersion {
-                        generation,
-                        revision: 0,
-                    };
-                }
+                let version = current_version(&mut versions, node, generation);
                 if version.revision > revision {
                     return Ok(());
                 }
@@ -285,16 +273,7 @@ impl PresenceRuntime {
                 }
                 self.pending_syncs.lock().remove(&node);
                 let mut versions = self.owner_versions.lock();
-                let version = versions.entry(node).or_insert(OwnerVersion {
-                    generation,
-                    revision: 0,
-                });
-                if version.generation != generation {
-                    *version = OwnerVersion {
-                        generation,
-                        revision: 0,
-                    };
-                }
+                let version = current_version(&mut versions, node, generation);
                 if version.revision > revision {
                     return Ok(());
                 }
@@ -305,6 +284,25 @@ impl PresenceRuntime {
         }
         Ok(())
     }
+}
+
+/// owner 换代后旧代的 revision 不再可比，从 0 重新计数。
+fn current_version(
+    versions: &mut HashMap<NodeId, OwnerVersion>,
+    node: NodeId,
+    generation: u64,
+) -> &mut OwnerVersion {
+    let version = versions.entry(node).or_insert(OwnerVersion {
+        generation,
+        revision: 0,
+    });
+    if version.generation != generation {
+        *version = OwnerVersion {
+            generation,
+            revision: 0,
+        };
+    }
+    version
 }
 
 /// snapshot revision 与 Put/Evict 的 seq 取自同一个混合时钟，因此同样参与时钟推进。

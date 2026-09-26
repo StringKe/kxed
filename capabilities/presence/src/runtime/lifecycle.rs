@@ -18,6 +18,9 @@ pub struct PresenceRuntime {
     pub(super) task: Mutex<Option<JoinHandle<()>>>,
     pub(super) single_connection: AtomicBool,
     pub(super) sync_health: SyncHealth,
+    pub(super) remote_routes_seen: AtomicBool,
+    #[cfg(test)]
+    pub(crate) after_local_bind: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl PresenceRuntime {
@@ -66,6 +69,9 @@ impl PresenceRuntime {
             task: Mutex::new(None),
             single_connection: AtomicBool::new(false),
             sync_health: SyncHealth::default(),
+            remote_routes_seen: AtomicBool::new(false),
+            #[cfg(test)]
+            after_local_bind: Mutex::new(None),
         });
         target
             .set(Arc::downgrade(&this))
@@ -142,6 +148,7 @@ impl PresenceRuntime {
             if self.closed.load(Ordering::Acquire) {
                 return Err(Reject::Closed);
             }
+            let apply = self.apply.lock();
             if self.owner_routes_full(&uid) {
                 return Err(Reject::Busy);
             }
@@ -164,9 +171,14 @@ impl PresenceRuntime {
                 }
                 None => self.conns.bind_with_limit(uid, id, sink, max_payload),
             }
-            let bound = self.apply_put_value(put);
-            match bound {
-                Ok(()) => {
+            #[cfg(test)]
+            if let Some(hook) = self.after_local_bind.lock().take() {
+                hook();
+            }
+            let bound = self.apply_put_under(&apply, put);
+            drop(apply);
+            match &bound {
+                Ok(_) => {
                     self.change_revision.fetch_add(1, Ordering::Release);
                     self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
                 }
@@ -177,7 +189,8 @@ impl PresenceRuntime {
             (preempted, bound)
         };
         preempted.close();
-        bound
+        bound?.close();
+        Ok(())
     }
 
     pub fn unbind_user(&self, uid: &Uid, id: ConnId) -> Result<(), Reject> {
