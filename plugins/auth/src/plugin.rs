@@ -1,7 +1,7 @@
 use crate::cleanup::Janitor;
 use crate::layer::{transform, AuthRuntime};
 use crate::{
-    AuthConfig, AuthGuard, AuthGuards, AuthSessionValidator, AuthSessions, AuthStore,
+    AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessionValidator, AuthSessions, AuthStore,
     PasswordVerifier,
 };
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
@@ -193,7 +193,10 @@ impl Plugin for AuthPlugin {
             let default = config.default_guard.clone();
             let guards =
                 ctx.provide(AuthGuards::new(default, names, guards, &config.guard_paths))?;
-            let runtime = AuthRuntime::compile(config.as_ref(), guards, actor_id)?;
+            let metrics =
+                AuthMetrics::new(guards.default_guard().clone(), guards.declared().cloned());
+            let metrics = ctx.provide(metrics)?;
+            let runtime = AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id)?;
             let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?))?;
             if let Err(error) = ctx.http_transform(HttpStage::Authentication, transform(runtime)) {
                 password.close();

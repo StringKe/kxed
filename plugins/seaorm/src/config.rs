@@ -191,6 +191,16 @@ impl DatabaseConfig {
         }
         options
     }
+
+    pub(crate) fn probe_connect_options(&self) -> ConnectOptions {
+        let mut options = self.connect_options();
+        options
+            .max_connections(1)
+            .min_connections(0)
+            .acquire_timeout(self.health_check_timeout())
+            .connect_lazy(true);
+        options
+    }
 }
 
 #[cfg(feature = "sqlite")]

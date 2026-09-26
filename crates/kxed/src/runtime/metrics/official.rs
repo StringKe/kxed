@@ -8,7 +8,24 @@ impl Runtime {
         }
         self.render_security_metrics(output);
         self.render_session_metrics(output);
+        self.render_auth_metrics(output);
         self.render_authz_metrics(output);
+    }
+
+    #[cfg(not(feature = "auth"))]
+    fn render_auth_metrics(&self, _output: &mut String) {}
+
+    #[cfg(feature = "auth")]
+    fn render_auth_metrics(&self, output: &mut String) {
+        use crate::plugins::auth::AuthMetrics;
+        output.push_str(
+            &self
+                .plugin_state
+                .get::<AuthMetrics>()
+                .map_or_else(AuthMetrics::idle_metrics, |metrics| {
+                    metrics.render_metrics()
+                }),
+        );
     }
 
     #[cfg(not(feature = "security"))]

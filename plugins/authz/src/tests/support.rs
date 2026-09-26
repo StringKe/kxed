@@ -38,7 +38,7 @@ impl Plugin for TestAuthentication {
     }
 }
 
-/// admin guard 的角色权限：1 有 ops 与 report.view，2 有 report.*，3 的来源故障，ops 有同名角色，5 到 8 供语义表使用。
+/// admin guard 的角色权限：1 有 ops 与 report.view，2 有 report.*，3 的来源故障，hang 的来源不返回，ops 有同名角色，5 到 8 供语义表使用。
 pub(super) struct AdminAccess;
 
 impl GuardAccess for AdminAccess {
@@ -49,6 +49,7 @@ impl GuardAccess for AdminAccess {
                 "1" => Ok(Grants::new(["ops"], ["report.view"]).unwrap()),
                 "2" => Ok(Grants::new(none, ["report.*"]).unwrap()),
                 "3" => Err(AccessError::Unavailable),
+                "hang" => std::future::pending().await,
                 "ops" => Ok(Grants::new(["ops"], none).unwrap()),
                 "5" => Ok(Grants::new(["auditor"], ["docs.*"]).unwrap()),
                 "6" => Ok(Grants::new(none, ["*"]).unwrap()),

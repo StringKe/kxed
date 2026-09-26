@@ -152,7 +152,7 @@ AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cle
 | `session_lifetime_seconds` | 86400 | 1..=31536000，session 默认及单次签发最大有效期 |
 | `session_idle_seconds` | 1800 | 0..=session 有效期，0 关闭闲置限制；token 默认无闲置限制 |
 | `max_sessions_per_subject` | 64 | 1..=1024，token 与 session 合计 |
-| `operation_timeout_seconds` | 5 | 1..=60，单次 AuthStore、账户 validator 或 cookie 有效性复查的调用期限 |
+| `operation_timeout_seconds` | 5 | 1..=60，单次 AuthStore、账户 validator、cookie 有效性复查或 `AuthorizationPlugin` 调用 `GuardAccess` 的期限 |
 | `cleanup_interval_seconds` | 300 | 1..=3600，后台清理间隔 |
 | `cleanup_batch_size` | 1000 | 1..=10000，每批最多删除记录数；删满一批时立即清理下一批 |
 | `revoked_retention_seconds` | 604800 | 0..=31536000，SQL 中已撤销记录的保留期；0 表示撤销时直接删除 |

@@ -18,6 +18,7 @@ impl PluginCapability for DatabaseCapability {}
 #[derive(Default)]
 pub struct SeaOrmPlugin {
     connection: Option<Arc<DatabaseConnection>>,
+    probe: Option<DatabaseConnection>,
 }
 
 impl SeaOrmPlugin {
@@ -63,7 +64,14 @@ impl Plugin for SeaOrmPlugin {
         Box::pin(async move {
             let config = ctx.config::<DatabaseConfig>()?;
             let connection = ctx.state::<DatabaseConnection>()?;
-            if let Err(error) = probe(&connection, config.health_check_timeout()).await {
+            let fallback = Database::connect(config.probe_connect_options())
+                .await
+                .map_err(|error| {
+                    crate::cause::warn("database probe pool setup failed", &error);
+                    database_error("database probe pool setup failed")
+                })?;
+            self.probe = Some(fallback.clone());
+            if let Err(error) = probe(&connection, &fallback, config.health_check_timeout()).await {
                 error.log("database health check failed before ready");
                 return Err(error.into());
             }
@@ -77,7 +85,7 @@ impl Plugin for SeaOrmPlugin {
                     // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
                     let result = tokio::select! {
                         _ = stop.cancelled() => return Ok(()),
-                        result = probe(&connection, probe_timeout) => result,
+                        result = probe(&connection, &fallback, probe_timeout) => result,
                     };
                     let was_degraded = gate.degraded();
                     match (gate.record(result.is_ok()), result) {
@@ -106,10 +114,16 @@ impl Plugin for SeaOrmPlugin {
 
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
-            let Some(connection) = self.connection.take() else {
-                return Ok(());
+            let probe = match self.probe.take() {
+                Some(probe) => close_connection(&probe, ctx.remaining()).await,
+                None => Ok(()),
             };
-            close_connection(&connection, ctx.remaining()).await
+            let Some(connection) = self.connection.take() else {
+                return probe;
+            };
+            close_connection(&connection, ctx.remaining())
+                .await
+                .and(probe)
         })
     }
 }

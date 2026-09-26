@@ -1,4 +1,5 @@
 mod config;
+mod failures;
 mod guards;
 mod http;
 mod logs;

@@ -20,7 +20,7 @@ pub(crate) fn transform(
     move |graphs| graphs.layer_all(axum::middleware::from_fn_with_state(state, authorize))
 }
 
-async fn authorize(
+pub(crate) async fn authorize(
     State((service, metrics)): State<LayerState>,
     request: Request,
     next: Next,

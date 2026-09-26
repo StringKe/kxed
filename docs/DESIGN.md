@@ -800,11 +800,12 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | Livecell | `kxed_livecell_locate_total{result}`、`kxed_livecell_forward_total{op,outcome}`、`kxed_livecell_forward_micros_total{op}`、`kxed_livecell_forward_inflight_rejected_total`、`kxed_livecell_forward_rate_rejected_total`、`kxed_livecell_relay_total{target,outcome}`、`kxed_livecell_relay_asset_dropped_total`、`kxed_livecell_remount_total{outcome}`、`kxed_livecell_stream_active`、`kxed_livecell_stream_bytes_total`、`kxed_livecell_stream_rejected_total` |
 | Security | `kxed_security_reject_total{reason}` |
 | Session | `kxed_session_evicted_total`、`kxed_session_record_reject_total{op}` |
+| Auth | `kxed_auth_decisions_total{guard,outcome}` |
 | Authz | `kxed_authz_decisions_total{guard,outcome}` |
 
 Livecell 一行只在启用 `livecell` feature 时出现，其余 family 在所有 capability preset 上稳定存在。三个 `kxed_livecell_stream_*` 由 `LivecellForward` 的 stream stage 输出，`livecell.forward.enabled` 关闭时该进程只渲染前八个 family。
 
-Security、Session 与 Authz 三行分别在启用 facade `security`、任一 session feature（`session-memory`、`session-redis`、`auth-session`）与 `authz` feature 时出现。plugin 在 start 时把计数句柄（`SecurityMetrics`、`SessionMetrics`、`AuthorizationMetrics`）发布到 `AppState`，固定 renderer 按类型读取；plugin 未注册时 Security 与 Session 以全零输出，Authz 只输出 `# TYPE` 行，因为没有可枚举的 guard。`reason` 取 `body_limit|rate_limit|timeout|forwarded_header|websocket_origin`，`op` 取 `write|load`，`outcome` 取 `allow|deny|unauthorized|bad_request|unavailable`；各标签的含义见对应 plugin README。
+Security、Session、Auth 与 Authz 四行分别在启用 facade `security`、任一 session feature（`session-memory`、`session-redis`、`auth-session`）、`auth` 与 `authz` feature 时出现。plugin 在 start 时把计数句柄（`SecurityMetrics`、`SessionMetrics`、`AuthMetrics`、`AuthorizationMetrics`）发布到 `AppState`，固定 renderer 按类型读取；plugin 未注册时 Security 与 Session 以全零输出，Auth 与 Authz 只输出 `# TYPE` 行，因为没有可枚举的 guard。`reason` 取 `body_limit|rate_limit|timeout|forwarded_header|websocket_origin`，`op` 取 `write|load`，Auth 的 `outcome` 取 `authenticated|anonymous|unauthorized|conflict|bad_request|unavailable`，Authz 的 `outcome` 取 `allow|deny|unauthorized|bad_request|unavailable`；各标签的含义见对应 plugin README。
 
 持久图另输出 `kxed_task_graph_phase_seconds_total{phase}` 与 `kxed_task_graph_phase_observations_total{phase}`，阶段固定为 `prepare|map|children|reduce|settle`。计时包含对应阶段的容量等待和存储往返，Map 汇总归入 `reduce`。这些是各次执行结束时累加的墙钟时间，不是 CPU 时间；多个图重叠执行时不能与整批耗时直接相加比较。
 

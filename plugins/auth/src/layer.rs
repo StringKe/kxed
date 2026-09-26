@@ -1,6 +1,6 @@
 use crate::jwt::JwtVerifier;
 use crate::stateful::token_guard;
-use crate::{AuthConfig, AuthError, AuthGuards, AuthPolicy};
+use crate::{AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, AuthPolicy};
 use axum::extract::{Request, State};
 use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
@@ -8,7 +8,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
-use kxed_core::{canonical_path, Identity, IdentitySet, RequestContext};
+use kxed_core::{canonical_path, GuardName, Identity, IdentitySet, RequestContext};
 use std::sync::Arc;
 
 pub(crate) struct AuthRuntime {
@@ -16,6 +16,7 @@ pub(crate) struct AuthRuntime {
     max_bearer_bytes: usize,
     jwt: Option<JwtVerifier>,
     guards: Arc<AuthGuards>,
+    metrics: Arc<AuthMetrics>,
 }
 
 struct PathPolicy {
@@ -32,6 +33,7 @@ impl AuthRuntime {
     pub(crate) fn compile(
         config: &AuthConfig,
         guards: Arc<AuthGuards>,
+        metrics: Arc<AuthMetrics>,
         actor_id: ActorIdKind,
     ) -> PluginResult<Arc<Self>> {
         Ok(Arc::new(Self {
@@ -39,6 +41,7 @@ impl AuthRuntime {
             max_bearer_bytes: config.max_bearer_bytes,
             jwt: JwtVerifier::compile(&config.jwt, config.jwt_guard().clone(), actor_id)?,
             guards,
+            metrics,
         }))
     }
 
@@ -99,28 +102,37 @@ async fn authenticate(
     request: Request,
     next: Next,
 ) -> Response {
+    let metrics = &runtime.metrics;
     let context = match request.extensions().get::<RequestContext>() {
         Some(context) => context,
-        None => return Rejection::Unavailable.into_response(),
+        None => return Rejection::Unavailable.record(metrics, None),
     };
     let Some(path) = canonical_path(request.uri().path()) else {
-        return Rejection::BadRequest.into_response();
+        return Rejection::BadRequest.record(metrics, None);
     };
     let path = path.as_ref();
+    let guard = Some(runtime.guards.guard_for_path(path));
     let credentials = match bearer_token(&request, runtime.max_bearer_bytes) {
         Ok(token) => Credentials {
             token,
             #[cfg(feature = "session")]
             session: request.extensions().get::<kxed_plugin_session::Session>(),
         },
-        Err(rejection) => return rejection.into_response(),
+        Err(rejection) => return rejection.record(metrics, guard),
     };
     if let Err(rejection) = resolve(&runtime, credentials, context, path).await {
-        return rejection.into_response();
+        return rejection.record(metrics, guard);
     }
-    if runtime.policy.requires_identity(path) && context.identity().is_none() {
-        return Rejection::Unauthorized.into_response();
+    let authenticated = context.identity().is_some();
+    if runtime.policy.requires_identity(path) && !authenticated {
+        return Rejection::Unauthorized.record(metrics, guard);
     }
+    let outcome = if authenticated {
+        AuthOutcome::Authenticated
+    } else {
+        AuthOutcome::Anonymous
+    };
+    metrics.record(guard, outcome);
     next.run(request).await
 }
 
@@ -201,6 +213,19 @@ enum Rejection {
     Unauthorized,
     Conflict,
     Unavailable,
+}
+
+impl Rejection {
+    fn record(self, metrics: &AuthMetrics, guard: Option<&GuardName>) -> Response {
+        let outcome = match self {
+            Self::BadRequest => AuthOutcome::BadRequest,
+            Self::Unauthorized => AuthOutcome::Unauthorized,
+            Self::Conflict => AuthOutcome::Conflict,
+            Self::Unavailable => AuthOutcome::Unavailable,
+        };
+        metrics.record(guard, outcome);
+        self.into_response()
+    }
 }
 
 impl From<AuthError> for Rejection {

@@ -44,6 +44,8 @@ middleware 接受可撤销 bearer token、已登录 cookie session 和显式开�
 
 `default_policy` 默认为 `anonymous`，安装 plugin 本身不会隐式保护路由。需要保护的应用应设为 `required`，再用 `anonymous_paths` 列出登录等公开入口；也可以用 `required_paths` 保护部分路由。required 路由缺少 primary guard 的身份或 bearer 无效时返回 `401`。路径规则按 percent-decode 后的路径匹配，无法唯一解码的路径返回 `400`。重复 bearer header、同一 guard 的 cookie 与 bearer 并存、已有 identity 与新凭据冲突时返回 `400`。认证存储、validator 或请求上下文不可用时返回 `503`。
 
+start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为 `kxed_auth_decisions_total{guard,outcome}`。guard 是请求路径的 primary guard；路径无法解码或缺少请求上下文时记在默认 guard 下。`authenticated` 是带 primary guard 身份放行，`anonymous` 是无身份放行，`unauthorized` 是 401，`conflict` 是凭据冲突的 400，`bad_request` 是路径无法唯一解码的 400，`unavailable` 是 503。所有声明的 guard 每个 outcome 都从 0 输出，失败原因（验签、过期、撤销）不进标签。`count(guard, outcome)` 读单个计数；启用 kxed facade 的 `auth` feature 时固定 renderer 把 `render_metrics()` 写进 `/metrics`。
+
 请求热路径借用 `RequestContext`，并用 `has_identity()` 检查身份存在性，不 clone context 或 identity。JWT payload 大小先受 `max_bearer_bytes` 限制；claim 字符串随后受 framework `Identity` 的 subject、tenant 与 metadata 上限约束。
 
 ## Config

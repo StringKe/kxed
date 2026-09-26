@@ -5,6 +5,7 @@ mod config;
 mod guards;
 mod jwt;
 mod layer;
+mod metrics;
 mod password;
 mod plugin;
 mod stateful;
@@ -12,6 +13,7 @@ mod stateful;
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
 pub use guards::{AuthGuard, AuthGuards};
 pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
+pub use metrics::{AuthMetrics, AuthOutcome};
 pub use password::{PasswordVerifier, PasswordVerifyError};
 pub use plugin::{AuthCapability, AuthPlugin};
 #[cfg(feature = "storage-sql")]

@@ -103,6 +103,40 @@ fn statement_timeout_on_a_non_postgres_url_fails_closed() {
     assert!(!error.contains("secret"), "{error}");
 }
 
+#[tokio::test]
+async fn a_saturated_pool_keeps_readiness_while_the_database_answers() {
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", "sqlite::memory:")
+        .unwrap()
+        .with_override("database.max_connections", 1)
+        .unwrap()
+        .with_override("database.health_check_interval_secs", 1)
+        .unwrap()
+        .with_override("database.health_check_timeout_ms", 200)
+        .unwrap()
+        .with_override("database.health_failure_threshold", 1)
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository).unwrap();
+    manager.register(SeaOrmPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let readiness = manager.readiness();
+    let connection = manager.app_state().require::<DatabaseConnection>().unwrap();
+
+    let transaction = connection.begin().await.unwrap();
+    for _ in 0..50 {
+        assert!(
+            readiness.statuses().iter().all(|status| status.ready),
+            "pool saturation must not degrade readiness"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    drop(transaction);
+    manager.shutdown().await.unwrap();
+}
+
 /// 启动回滚时关闭超时，返回的错误仍以原始启动错误为首因。
 #[tokio::test]
 async fn rollback_close_failure_keeps_the_start_error_as_primary() {

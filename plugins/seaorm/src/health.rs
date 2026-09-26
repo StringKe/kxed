@@ -1,5 +1,5 @@
 use kxed_core::plugin::PluginError;
-use sea_orm::{DatabaseConnection, DbErr};
+use sea_orm::{ConnAcquireErr, DatabaseConnection, DbErr};
 use std::time::Duration;
 use tokio::time::timeout;
 
@@ -78,11 +78,17 @@ impl From<ProbeError> for PluginError {
     }
 }
 
+/// 业务池的 ping 要先取池内连接；取不到时用独立单连接池复查，池被业务占满不算数据库故障。
 pub(crate) async fn probe(
     connection: &DatabaseConnection,
+    fallback: &DatabaseConnection,
     duration: Duration,
 ) -> Result<(), ProbeError> {
-    timeout(duration, connection.ping())
+    match timeout(duration, connection.ping()).await {
+        Ok(Err(DbErr::ConnectionAcquire(ConnAcquireErr::Timeout))) | Err(_) => {}
+        Ok(result) => return result.map_err(ProbeError::Failed),
+    }
+    timeout(duration, fallback.ping())
         .await
         .map_err(|_| ProbeError::TimedOut)?
         .map_err(ProbeError::Failed)
