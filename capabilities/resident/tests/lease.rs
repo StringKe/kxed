@@ -10,6 +10,9 @@ use kxed_resident::{
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
+use support::wait_until;
+
+mod support;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 enum Call {
@@ -65,16 +68,6 @@ inventory::submit! {
     }
 }
 
-async fn wait_until(mut predicate: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while !predicate() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("placement watch loop reached its deadline");
-}
-
 #[tokio::test]
 async fn lease_lapse_tears_down_every_active_entity_before_the_process_serves_again() {
     let settings = ResidentSettings {
@@ -96,10 +89,24 @@ async fn lease_lapse_tears_down_every_active_entity_before_the_process_serves_ag
 
     // degraded 期间租约失效：接管窗口已经对别的进程打开，本机不能继续持有实例。
     fabric.set_resident_hosting(false);
-    wait_until(|| service.placement_metrics_snapshot().degraded).await;
-    wait_until(|| service.placement_metrics_snapshot().lease_teardown_total == 1).await;
-    wait_until(|| service.metrics_snapshot().deactivate_relocated == 1 && service.active() == 0)
-        .await;
+    wait_until(
+        || service.placement_metrics_snapshot().degraded,
+        Duration::from_secs(2),
+        "placement degraded",
+    )
+    .await;
+    wait_until(
+        || service.placement_metrics_snapshot().lease_teardown_total == 1,
+        Duration::from_secs(2),
+        "lease teardown",
+    )
+    .await;
+    wait_until(
+        || service.metrics_snapshot().deactivate_relocated == 1 && service.active() == 0,
+        Duration::from_secs(2),
+        "relocated deactivation",
+    )
+    .await;
     assert!(service.placement_metrics_snapshot().degraded);
 
     // 视图恢复：续约后的调用一律是冷激活，残留状态不会被续用。

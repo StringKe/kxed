@@ -6,7 +6,7 @@ mod codec;
 pub(crate) use codec::{decode_filter_value, element_shape};
 
 use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
-use codec::{decode_component, encode_filter_value, key_of, pair, parse_pairs, raw_pairs};
+use codec::{encode_filter_value, pair, parse_pairs, raw_pairs, segment_key};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const KEY_SEARCH: &str = "search";
@@ -126,7 +126,7 @@ impl TableUrl {
     /// 等于 defaults 的键不出现，被清掉的默认筛选写成空串。
     pub fn encode(&self, existing: &str, query: &TableQuery, defaults: &TableQuery) -> String {
         let mut parts: Vec<String> = raw_pairs(existing)
-            .filter(|segment| !self.owns(&decode_component(key_of(segment))))
+            .filter(|segment| !self.owns(&segment_key(segment)))
             .map(|segment| segment.to_string())
             .collect();
         parts.extend(self.own_pairs(query, defaults));

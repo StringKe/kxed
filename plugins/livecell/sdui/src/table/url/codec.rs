@@ -1,7 +1,7 @@
 //! query string 的字符编码与筛选值的形状回解。URL 上只有字符串，筛选值回解成 bool、
 //! 数字还是数组由 defaults 里那一维的 JSON 形状决定。
 
-use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -80,20 +80,21 @@ fn encode_component(raw: &str) -> String {
     utf8_percent_encode(raw, QUERY_ESCAPE).to_string()
 }
 
-/// 表单编码里 `+` 是空格，必须先还原再 percent 解码，否则 `%2B` 会被一并改写。
-pub(crate) fn decode_component(raw: &str) -> String {
-    let spaced = raw.replace('+', " ");
-    percent_decode_str(&spaced).decode_utf8_lossy().into_owned()
-}
-
 /// 重复键取最后一个：BTreeMap 的 insert 覆盖前值，浏览器与手写 URL 的行为一致。
 pub(crate) fn parse_pairs(query: &str) -> BTreeMap<String, String> {
     let mut pairs = BTreeMap::new();
-    for segment in raw_pairs(query) {
-        let (key, value) = segment.split_once('=').unwrap_or((segment, ""));
-        pairs.insert(decode_component(key), decode_component(value));
+    for (key, value) in form_urlencoded::parse(query.trim_start_matches('?').as_bytes()) {
+        pairs.insert(key.into_owned(), value.into_owned());
     }
     pairs
+}
+
+/// 原样保留的 segment 只在比较归属时解码键名。
+pub(crate) fn segment_key(segment: &str) -> String {
+    form_urlencoded::parse(segment.as_bytes())
+        .next()
+        .map(|(key, _)| key.into_owned())
+        .unwrap_or_default()
 }
 
 pub(crate) fn raw_pairs(query: &str) -> impl Iterator<Item = &str> + '_ {
@@ -101,8 +102,4 @@ pub(crate) fn raw_pairs(query: &str) -> impl Iterator<Item = &str> + '_ {
         .trim_start_matches('?')
         .split('&')
         .filter(|segment| !segment.is_empty())
-}
-
-pub(crate) fn key_of(segment: &str) -> &str {
-    segment.split_once('=').map_or(segment, |(key, _)| key)
 }

@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use support::wait_until;
+
+mod support;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
@@ -25,14 +28,6 @@ fn teardown_settings() -> ResidentSettings {
         deactivate_timeout: Duration::from_secs(30),
         idle_timeout: Duration::ZERO,
         ..ResidentSettings::default()
-    }
-}
-
-async fn wait_until(mut predicate: impl FnMut() -> bool, what: &str) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-    while !predicate() {
-        assert!(tokio::time::Instant::now() < deadline, "{what}");
-        tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 
@@ -81,6 +76,7 @@ async fn activate_is_interrupted_by_shutdown() {
     service.drain();
     wait_until(
         || service.active() == 0,
+        Duration::from_secs(5),
         "卡住的 activate 没有被 shutdown 中断",
     )
     .await;
@@ -233,6 +229,7 @@ async fn abort_answers_the_running_call_interrupted_and_retries_the_queued_one()
     });
     wait_until(
         || HUNG_STARTED.load(Ordering::SeqCst) == 1,
+        Duration::from_secs(5),
         "Hang 没有进入 handler",
     )
     .await;

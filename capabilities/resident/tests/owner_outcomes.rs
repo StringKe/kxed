@@ -10,9 +10,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use support::wait_until;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};
+
+mod support;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
@@ -138,14 +141,6 @@ impl Subscriber for Logs {
     fn exit(&self, _: &Id) {}
 }
 
-async fn wait_until(mut predicate: impl FnMut() -> bool, what: &str) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-    while !predicate() {
-        assert!(tokio::time::Instant::now() < deadline, "{what}");
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-}
-
 #[tokio::test]
 async fn owner_counts_and_logs_every_handler_outcome() {
     let logs = Logs::default();
@@ -171,6 +166,7 @@ async fn owner_counts_and_logs_every_handler_outcome() {
     }
     wait_until(
         || service.metrics_snapshot().handle_notify_timeout == 1,
+        Duration::from_secs(5),
         "owner 没有记录 notify 超时",
     )
     .await;
@@ -219,6 +215,7 @@ async fn owner_logs_failed_activation_and_forced_deactivation() {
     assert_eq!(wedged.stop().await, Ok(true));
     wait_until(
         || service.metrics_snapshot().deactivate_forced == 1,
+        Duration::from_secs(5),
         "deactivate 没有被 deactivate_timeout 取消",
     )
     .await;

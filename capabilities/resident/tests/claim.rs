@@ -22,6 +22,9 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use support::wait_until;
+
+mod support;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
@@ -163,16 +166,6 @@ fn claim_span(settings: &ResidentSettings) -> Duration {
         + settings.placement_lease_tick
         + Duration::from_secs(1)
         + settings.placement_lease_ttl
-}
-
-async fn wait_until(mut predicate: impl FnMut() -> bool, timeout: Duration, what: &str) {
-    let deadline = tokio::time::Instant::now() + timeout;
-    while !predicate() {
-        if tokio::time::Instant::now() >= deadline {
-            panic!("{what} did not happen before the deadline");
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
 }
 
 /// 在 `[local, other]` 之间挑一个 `hrw_winner` 判给 `local` 的 id，从

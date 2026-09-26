@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use support::wait_until;
+
+mod support;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
@@ -91,16 +94,6 @@ fn service() -> (Arc<ResidentService>, Arc<Observed>) {
     (service, observed)
 }
 
-async fn wait_for(mut predicate: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while !predicate() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("resident callback did not reach the expected outcome");
-}
-
 #[tokio::test]
 async fn activation_construction_panic_releases_the_slot_and_ownership() {
     let (service, observed) = service();
@@ -132,7 +125,12 @@ async fn tick_construction_panic_is_observed_and_later_calls_still_work() {
     let (service, _) = service();
     let resident = service.of::<Hooks<2>>(ResidentId::new("entity").unwrap());
     assert_eq!(resident.call(Unit).await, Ok(Unit));
-    wait_for(|| service.metrics_snapshot().tick_error_total == 1).await;
+    wait_until(
+        || service.metrics_snapshot().tick_error_total == 1,
+        Duration::from_secs(2),
+        "tick error counted",
+    )
+    .await;
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     service.drain();
     assert!(service.wait_drained(Duration::from_secs(2)).await);

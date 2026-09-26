@@ -1,8 +1,11 @@
-use crate::support::{self, process};
+use crate::support::{
+    self,
+    process::{self, ChildGuard},
+};
 use anyhow::{ensure, Context, Result};
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 
 pub const PORT_HTTP_A: u16 = 18181;
 pub const PORT_HTTP_B: u16 = 18182;
@@ -16,8 +19,8 @@ pub const PORT_UDP_A: u16 = 18187;
 pub const PORT_UDP_B: u16 = 18188;
 
 pub struct ClusterNodes {
-    pub process_a: Child,
-    pub process_b: Child,
+    pub process_a: ChildGuard,
+    pub process_b: ChildGuard,
     pub log_a: PathBuf,
     pub log_b: PathBuf,
 }
@@ -126,7 +129,7 @@ pub fn spawn_nodes(binary: &Path, shared_dir: &Path, log_dir: &Path) -> Result<C
     })
 }
 
-fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<Child> {
+fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<ChildGuard> {
     ensure!(
         binary.is_file(),
         "missing cluster example binary: {}",
@@ -146,6 +149,7 @@ fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<
     }
     command
         .spawn()
+        .map(ChildGuard::new)
         .with_context(|| format!("could not launch cluster node {}", binary.display()))
 }
 

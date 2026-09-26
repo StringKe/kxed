@@ -9,6 +9,7 @@ documentation = "https://docs.rs/kxed-livecell-sdui"
 readme = "README.md"
 
 [dependencies]
+form_urlencoded = "1"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 kxed-livecell = { version = "0.1.0", path = "../engine" }
 percent-encoding = "2"

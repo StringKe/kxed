@@ -12,9 +12,9 @@ pub fn append_html(output: &mut String, html: &Html) {
 macro_rules! html {
     ($($tokens:tt)*) => {{
         let mut output = String::new();
-        let mut assets = $crate::Assets::default();
+        let assets = &mut $crate::Assets::default();
         $crate::__kxed_html_parts!(output, assets; $($tokens)*);
-        $crate::Html::trusted(output).with_assets(&assets)
+        $crate::Html::trusted(output).with_assets(assets)
     }};
 }
 
@@ -24,6 +24,10 @@ macro_rules! __kxed_html_parts {
     ($output:ident, $assets:ident;) => {};
     ($output:ident, $assets:ident; @text $value:expr $(, $($rest:tt)*)?) => {{
         $output.push_str(&$crate::escape_text(&$value.to_string()));
+        $crate::__kxed_html_parts!($output, $assets; $($($rest)*)?);
+    }};
+    ($output:ident, $assets:ident; @attr $value:expr $(, $($rest:tt)*)?) => {{
+        $output.push_str(&$crate::escape_attribute(&$value.to_string()));
         $crate::__kxed_html_parts!($output, $assets; $($($rest)*)?);
     }};
     ($output:ident, $assets:ident; @html $value:expr $(, $($rest:tt)*)?) => {{
@@ -50,6 +54,16 @@ mod tests {
         assert_eq!(
             html.as_str(),
             "<div>&lt;Admin&gt;<strong>child</strong></div>"
+        );
+    }
+
+    #[test]
+    fn html_macro_escapes_quotes_in_attribute_values() {
+        let title = "a\" onclick=\"x' <b>";
+        let html = crate::html!("<p title=\"", @attr title, "\">", @text "ok", "</p>");
+        assert_eq!(
+            html.as_str(),
+            "<p title=\"a&quot; onclick=&quot;x&#39; &lt;b&gt;\">ok</p>"
         );
     }
 

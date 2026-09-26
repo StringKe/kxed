@@ -1,8 +1,12 @@
-use crate::support::{self, jwt::Signer, process};
+use crate::support::{
+    self,
+    jwt::Signer,
+    process::{self, ChildGuard},
+};
 use anyhow::{ensure, Context, Result};
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 
 pub const PORT_HTTP_A: u16 = 18281;
@@ -17,8 +21,8 @@ const PORT_GOSSIP_A: u16 = 18293;
 const PORT_GOSSIP_B: u16 = 18294;
 
 pub struct ClusterNodes {
-    pub process_a: Child,
-    pub process_b: Child,
+    pub process_a: ChildGuard,
+    pub process_b: ChildGuard,
     pub log_a: PathBuf,
     pub log_b: PathBuf,
 }
@@ -59,7 +63,7 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
     let (signer, key) = Signer::random()?;
     let _ = OPERATOR_TOKEN.set(signer.operator()?);
 
-    let mut process_a = launch_node(
+    let process_a = launch_node(
         binary,
         &log_a,
         &[
@@ -119,16 +123,7 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
             ("KXED__FABRIC__SEEDS", &format!("127.0.0.1:{PORT_GOSSIP_A}")),
             ("KXED__FABRIC__PLACEMENT__QUORUM", "2"),
         ],
-    );
-    let process_b = match process_b {
-        Ok(process) => process,
-        Err(error) => {
-            // 第二个进程没起来时第一个已经在跑，不收掉它就是孤儿进程占着固定端口。
-            let _ = process_a.kill();
-            let _ = process_a.wait();
-            return Err(error);
-        }
-    };
+    )?;
 
     Ok(ClusterNodes {
         process_a,
@@ -138,7 +133,7 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
     })
 }
 
-fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<Child> {
+fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<ChildGuard> {
     ensure!(
         binary.is_file(),
         "missing full-backend binary: {}",
@@ -165,6 +160,7 @@ fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<
     }
     command
         .spawn()
+        .map(ChildGuard::new)
         .with_context(|| format!("could not launch cluster node {}", binary.display()))
 }
 

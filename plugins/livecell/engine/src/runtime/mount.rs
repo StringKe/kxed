@@ -59,12 +59,12 @@ impl LivecellRuntime {
             .await
             .map_err(MountError::Component)?;
         if context.access_denied() {
-            let _ = component.drop_component().await;
+            discard_rejected(component.as_mut(), path).await;
             return Err(MountError::Forbidden);
         }
         let topics = context.into_topics();
         if topics.len() > self.inner.config.max_topics_per_page {
-            let _ = component.drop_component().await;
+            discard_rejected(component.as_mut(), path).await;
             return Err(MountError::TooManyTopics);
         }
         let authorizer = self
@@ -77,7 +77,7 @@ impl LivecellRuntime {
             .iter()
             .any(|topic| !authorizer.authorize(&viewer, topic))
         {
-            let _ = component.drop_component().await;
+            discard_rejected(component.as_mut(), path).await;
             return Err(MountError::PrivateTopicUnauthorized);
         }
         let mut sensitive = BTreeSet::new();
@@ -112,7 +112,7 @@ impl LivecellRuntime {
             .check_html(html.as_str())
             .and_then(|()| self.inner.check_assets(&descriptors))
         {
-            let _ = component.drop_component().await;
+            discard_rejected(component.as_mut(), path).await;
             return Err(budget::mount_limit(error));
         }
         {
@@ -171,12 +171,10 @@ impl LivecellRuntime {
         let session = match registration {
             Ok(session) => session,
             Err(error) => {
-                let _ = state
+                let state = state
                     .as_mut()
-                    .expect("failed registration retains page state")
-                    .component
-                    .drop_component()
-                    .await;
+                    .expect("failed registration retains page state");
+                discard_rejected(state.component.as_mut(), path).await;
                 return Err(error);
             }
         };
@@ -192,5 +190,12 @@ impl LivecellRuntime {
             assets: downgraded.unwrap_or(assets),
             chrome,
         })
+    }
+}
+
+/// mount 已被拒绝，调用方要返回的是拒绝原因；释放失败只能记录，否则组件资源泄漏无人可见。
+async fn discard_rejected(component: &mut dyn LiveComponent, path: &str) {
+    if let Err(error) = component.drop_component().await {
+        tracing::warn!(path, error = %error, "Livecell component drop failed after rejected mount");
     }
 }

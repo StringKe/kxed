@@ -10,6 +10,9 @@ use kxed_resident::{
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
+use support::wait_until;
+
+mod support;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
@@ -64,16 +67,6 @@ fn fast_placement_settings() -> ResidentSettings {
     }
 }
 
-async fn wait_until(mut predicate: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while !predicate() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("placement watch loop reached its deadline");
-}
-
 /// 业务的重建循环需要两样东西：一个「归属可能变了」的唤醒点，和一个不会顺手把
 /// 实体激活起来的归属查询。视图不可用时查询必须报 `Unavailable`——「不知道」与
 /// 「确定不归我」对账号类业务是完全不同的结论。
@@ -88,7 +81,12 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
         .unwrap();
     manager.boot().await.unwrap();
     let service = manager.app_state().require::<ResidentService>().unwrap();
-    wait_until(|| !service.placement_metrics_snapshot().degraded).await;
+    wait_until(
+        || !service.placement_metrics_snapshot().degraded,
+        Duration::from_secs(5),
+        "placement ready",
+    )
+    .await;
 
     let account = service.of::<Account>(ResidentId::new("account-1").unwrap());
     assert_eq!(account.owned_locally(), Ok(true));
@@ -112,7 +110,12 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
     .await
     .expect("视图变化必须唤醒订阅者并推进 epoch");
 
-    wait_until(|| service.placement_metrics_snapshot().degraded).await;
+    wait_until(
+        || service.placement_metrics_snapshot().degraded,
+        Duration::from_secs(5),
+        "placement degraded",
+    )
+    .await;
     assert_eq!(account.owned_locally(), Err(ResidentError::Unavailable));
 
     manager.begin_shutdown();

@@ -10,6 +10,9 @@ use kxed_resident::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
+use support::wait_until;
+
+mod support;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
@@ -78,16 +81,6 @@ fn service(idle_timeout: Duration) -> Arc<ResidentService> {
     ))
 }
 
-async fn wait_until(mut predicate: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while !predicate() {
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-    })
-    .await
-    .expect("resident behavior reached its deadline");
-}
-
 #[tokio::test]
 async fn an_undeclared_idle_timeout_falls_back_to_the_process_setting() {
     let service = service(Duration::from_millis(80));
@@ -98,7 +91,12 @@ async fn an_undeclared_idle_timeout_falls_back_to_the_process_setting() {
         .unwrap();
     assert_eq!(service.active(), 1);
 
-    wait_until(|| service.active() == 0).await;
+    wait_until(
+        || service.active() == 0,
+        Duration::from_secs(2),
+        "idle deactivation",
+    )
+    .await;
     assert_eq!(service.metrics_snapshot().deactivate_idle, 1);
 }
 

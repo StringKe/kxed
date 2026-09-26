@@ -4,7 +4,7 @@ use crate::protocol::{self, http, Options};
 use crate::support::{
     self,
     jwt::Signer,
-    process::{self, ensure_running, force_cleanup, stop_cleanly},
+    process::{self, ensure_running, force_cleanup, stop_cleanly, ChildGuard},
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::fs::File;
@@ -107,7 +107,7 @@ fn run_hello(binary: &Path) -> Result<()> {
     Ok(())
 }
 
-fn launch(binary: &Path, log_path: &Path) -> Result<Child> {
+fn launch(binary: &Path, log_path: &Path) -> Result<ChildGuard> {
     ensure!(
         binary.is_file(),
         "missing example binary: {}",
@@ -121,6 +121,7 @@ fn launch(binary: &Path, log_path: &Path) -> Result<Child> {
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr))
         .spawn()
+        .map(ChildGuard::new)
         .with_context(|| format!("could not launch {}", binary.display()))
 }
 

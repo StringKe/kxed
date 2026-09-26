@@ -11,6 +11,9 @@ use kxed_resident::{
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
+use support::wait_until;
+
+mod support;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 enum Call {
@@ -101,16 +104,6 @@ fn view_digest_and_hrw_are_order_independent_and_generation_aware() {
     );
 }
 
-async fn wait_until(mut predicate: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(2), async {
-        while !predicate() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("placement watch loop reached its deadline");
-}
-
 fn fast_placement_settings() -> ResidentSettings {
     ResidentSettings {
         placement_lease_tick: Duration::from_millis(50),
@@ -146,7 +139,12 @@ async fn degraded_rejects_new_activation_but_preserves_existing_state() {
 
     // 关闭 hosting：候选集变空，下一次 tick 之后视图 degraded。
     fabric.set_resident_hosting(false);
-    wait_until(|| service.placement_metrics_snapshot().degraded).await;
+    wait_until(
+        || service.placement_metrics_snapshot().degraded,
+        Duration::from_secs(2),
+        "placement degraded",
+    )
+    .await;
     assert_eq!(service.placement_metrics_snapshot().candidates, 0);
 
     // 新的冷激活被拒绝，且计入 activate_reject_total{reason="degraded"}。
@@ -165,7 +163,12 @@ async fn degraded_rejects_new_activation_but_preserves_existing_state() {
     // 视图恢复后，room-1 的调用重新成功，并且计数从 1 延续到 2——证明它是
     // 同一个内存中的 actor，没有经历过一次 deactivate/reactivate。
     fabric.set_resident_hosting(true);
-    wait_until(|| !service.placement_metrics_snapshot().degraded).await;
+    wait_until(
+        || !service.placement_metrics_snapshot().degraded,
+        Duration::from_secs(2),
+        "placement recovered",
+    )
+    .await;
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(2)));
     assert_eq!(service.metrics_snapshot().activate_ok, 1);
 

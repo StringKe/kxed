@@ -72,7 +72,9 @@ impl LivecellRuntime {
             if self.inner.forget_page(&page) {
                 state.retired = true;
                 dropped += 1;
-                let _ = state.component.drop_component().await;
+                if let Err(error) = state.component.drop_component().await {
+                    tracing::warn!(page = %page, error = %error, "Livecell component drop failed during expiry sweep");
+                }
             }
         }
         dropped

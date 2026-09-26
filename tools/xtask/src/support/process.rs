@@ -70,6 +70,35 @@ pub fn stop_cleanly(process: &mut Child, timeout: Duration) -> Result<()> {
     bail!("process did not exit cleanly within {}s", timeout.as_secs())
 }
 
+/// 断言 panic 或 `?` 提前返回时不会走到显式清理，由 Drop 收掉仍在运行的子进程，避免孤儿进程占住固定端口。
+pub struct ChildGuard(Child);
+
+impl ChildGuard {
+    pub fn new(child: Child) -> Self {
+        Self(child)
+    }
+}
+
+impl std::ops::Deref for ChildGuard {
+    type Target = Child;
+
+    fn deref(&self) -> &Child {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for ChildGuard {
+    fn deref_mut(&mut self) -> &mut Child {
+        &mut self.0
+    }
+}
+
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        force_cleanup(&mut self.0);
+    }
+}
+
 pub fn force_cleanup(process: &mut Child) {
     if process.try_wait().ok().flatten().is_some() {
         return;
@@ -127,5 +156,13 @@ mod tests {
         std::thread::sleep(Duration::from_millis(200));
         force_cleanup(&mut process);
         assert!(process.try_wait().unwrap().is_some());
+    }
+
+    #[test]
+    fn dropping_a_child_guard_reaps_a_running_process() {
+        let process = shell("while :; do sleep 0.05; done");
+        let pid = process.id() as libc::pid_t;
+        drop(super::ChildGuard::new(process));
+        assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
     }
 }

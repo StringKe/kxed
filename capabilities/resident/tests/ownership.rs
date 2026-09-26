@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use support::wait_until;
+
+mod support;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
@@ -22,16 +25,6 @@ fn fresh_service() -> Arc<ResidentService> {
         ResidentSettings::default(),
         AppState::default(),
     ))
-}
-
-async fn wait_until(mut predicate: impl FnMut() -> bool) {
-    tokio::time::timeout(Duration::from_secs(5), async {
-        while !predicate() {
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("resident behavior reached its deadline");
 }
 
 static SOCKET_LOOP_STOPPED: AtomicBool = AtomicBool::new(false);
@@ -95,8 +88,18 @@ async fn losing_ownership_wakes_the_self_driven_loop_before_deactivate_runs() {
     );
 
     service.drain();
-    wait_until(|| SOCKET_LOOP_STOPPED.load(Ordering::Acquire)).await;
-    wait_until(|| service.active() == 0).await;
+    wait_until(
+        || SOCKET_LOOP_STOPPED.load(Ordering::Acquire),
+        Duration::from_secs(5),
+        "socket loop stopped",
+    )
+    .await;
+    wait_until(
+        || service.active() == 0,
+        Duration::from_secs(5),
+        "deactivation",
+    )
+    .await;
     assert!(
         SOCKET_LOST_BEFORE_DEACTIVATE.load(Ordering::Acquire),
         "deactivate 开始时归属必须已经失效"
@@ -206,7 +209,12 @@ async fn a_panicking_deactivate_is_counted_separately_from_a_clean_stop() {
         .expect("cold activation succeeds");
 
     service.drain();
-    wait_until(|| service.active() == 0).await;
+    wait_until(
+        || service.active() == 0,
+        Duration::from_secs(5),
+        "deactivation",
+    )
+    .await;
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.deactivate_panic, 1);
     assert_eq!(snapshot.deactivate_forced, 0);

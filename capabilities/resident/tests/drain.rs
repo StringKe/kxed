@@ -9,6 +9,9 @@ use kxed_resident::{
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
+use support::wait_until;
+
+mod support;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Increment;
@@ -58,17 +61,6 @@ fn settings() -> ResidentSettings {
     }
 }
 
-async fn wait_until(mut predicate: impl FnMut() -> bool) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-    while !predicate() {
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "condition never held"
-        );
-        tokio::time::sleep(Duration::from_millis(5)).await;
-    }
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn begin_drain_stops_cold_activation_while_active_entities_keep_serving() {
     let service = Arc::new(ResidentService::new(settings(), AppState::default()));
@@ -92,6 +84,11 @@ async fn begin_drain_stops_cold_activation_while_active_entities_keep_serving() 
 
     // 停用全部实体是 `drain` 的事，不是 `begin_drain` 的。
     service.drain();
-    wait_until(|| service.active() == 0).await;
+    wait_until(
+        || service.active() == 0,
+        Duration::from_secs(5),
+        "shutdown deactivation",
+    )
+    .await;
     assert_eq!(service.metrics_snapshot().deactivate_shutdown, 1);
 }
