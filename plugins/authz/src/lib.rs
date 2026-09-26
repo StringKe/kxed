@@ -3,6 +3,7 @@
 mod config;
 mod layer;
 mod model;
+mod path;
 mod plugin;
 mod service;
 
@@ -12,8 +13,6 @@ pub use config::{
 };
 pub use plugin::{AuthorizationCapability, AuthorizationPlugin};
 pub use service::{AuthorizationError, AuthorizationService};
-
-pub use casbin;
 
 #[cfg(test)]
 mod tests;

@@ -1,9 +1,10 @@
-use super::support::{boot, repository, TestAuthentication};
+use super::support::{boot, policy, repository, TestAuthentication};
 use crate::{AuthorizationError, AuthorizationPlugin, AuthorizationService};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginDependencies, PluginError, PluginFuture, PluginManager, PluginStart,
 };
-use kxed_core::Identity;
+use kxed_core::{ConfigLoader, Identity};
+use serde_json::json;
 
 struct ConflictingAuthorization;
 
@@ -60,6 +61,52 @@ async fn direct_service_rejects_non_http_actions_before_enforcement() {
         Err(AuthorizationError::InvalidRequest)
     );
     harness.manager.shutdown().await.unwrap();
+}
+
+async fn boot_error(path: &str, rules: serde_json::Value) -> String {
+    let repository = ConfigLoader::testing()
+        .with_override(path, rules)
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository).unwrap();
+    manager.register(TestAuthentication).unwrap();
+    manager.register(AuthorizationPlugin::new()).unwrap();
+    manager.boot().await.unwrap_err().to_string()
+}
+
+/// 省略 guard 与显式写默认 guard 是同一个 guard，duplicate 与 conflict 要按解析后的 guard 判定。
+#[tokio::test]
+async fn rules_are_compared_after_resolving_the_default_guard() {
+    let implicit = policy("identity", "alice", "t", "/x", "exact", "GET", "allow");
+    let mut explicit = policy("identity", "alice", "t", "/x", "exact", "GET", "deny");
+    explicit["guard"] = json!("user");
+    let error = boot_error("authorization.policies", json!([implicit, explicit])).await;
+    assert!(
+        error.contains("policies contain conflicting effects"),
+        "{error}"
+    );
+
+    let implicit = json!({"subject": "alice", "role": "admin", "domain": "t"});
+    let mut explicit = implicit.clone();
+    explicit["guard"] = json!("user");
+    let error = boot_error("authorization.grouping", json!([implicit, explicit])).await;
+    assert!(
+        error.contains("grouping rules contain a duplicate"),
+        "{error}"
+    );
+}
+
+/// 没有 policy 的 guard 不编译 enforcer，它的 grouping 不会生效，启动时拒绝。
+#[tokio::test]
+async fn grouping_for_a_guard_without_policies_fails_startup() {
+    let grouping = json!([{"guard": "ops", "subject": "alice", "role": "admin", "domain": "t"}]);
+    let error = boot_error("authorization.grouping", grouping).await;
+    assert!(
+        error.contains("grouping names guard ops without policies"),
+        "{error}"
+    );
 }
 
 #[tokio::test]

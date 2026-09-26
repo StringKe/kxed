@@ -71,7 +71,7 @@ handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `
 
 角色精确匹配。权限 `*` 覆盖全部权限；以 `.*` 结尾的权限覆盖该前缀下的所有权限，`report.*` 覆盖 `report.view` 与 `report.view.all`，不覆盖 `report`。其他位置不能写 `*`。每个名字 1..=128 bytes，不含空白与控制字符，角色与权限各最多 1024 个。
 
-每次检查都调用 `GuardAccess`，授权 middleware 与 handler 在同一请求内会分别调用。来源查询数据库时由实现自己缓存，并在角色或权限变更时失效。`AuthorizationPlugin` 的 role 与 permission policy 也使用这些 grants，见 [authz README](../plugins/authz/README.md#多用户体系)。
+每次检查都调用 `GuardAccess`，授权 middleware 与 handler 在同一请求内会分别调用；授权 middleware 只在该 guard 有 role 或 permission policy 时调用。来源查询数据库时由实现自己缓存，并在角色或权限变更时失效。`AuthorizationPlugin` 的 role 与 permission policy 也使用这些 grants，见 [authz README](../plugins/authz/README.md#多用户体系)。
 
 ## 签发与使用
 

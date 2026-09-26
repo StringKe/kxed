@@ -1,3 +1,4 @@
+use crate::path::canonical_path;
 use crate::{AuthorizationError, AuthorizationService};
 use axum::extract::{Request, State};
 use axum::http::header::WWW_AUTHENTICATE;
@@ -22,15 +23,17 @@ async fn authorize(
     let Some(context) = request.extensions().get::<RequestContext>() else {
         return Rejection::Unavailable.into_response();
     };
-    let path = request.uri().path();
-    if service.is_public_path(path) {
+    let Some(path) = canonical_path(request.uri().path()) else {
+        return Rejection::BadRequest.into_response();
+    };
+    if service.is_public_canonical(&path) {
         return next.run(request).await;
     }
     let Some(identity) = context.identity() else {
         return Rejection::Unauthorized.into_response();
     };
     let decision = service
-        .authorize(&identity, path, request.method().as_str())
+        .decide(&identity, &path, request.method().as_str())
         .await;
     match decision {
         Ok(true) => next.run(request).await,
@@ -42,6 +45,7 @@ async fn authorize(
 }
 
 enum Rejection {
+    BadRequest,
     Unauthorized,
     Forbidden,
     Unavailable,
@@ -50,6 +54,7 @@ enum Rejection {
 impl IntoResponse for Rejection {
     fn into_response(self) -> Response {
         match self {
+            Self::BadRequest => (StatusCode::BAD_REQUEST, "invalid request path").into_response(),
             Self::Unauthorized => {
                 let mut response = (StatusCode::UNAUTHORIZED, "unauthorized").into_response();
                 response.headers_mut().insert(

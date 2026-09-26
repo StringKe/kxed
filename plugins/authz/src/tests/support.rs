@@ -1,6 +1,6 @@
 use crate::{AuthorizationPlugin, AuthorizationService};
 use axum::body::Body;
-use axum::extract::{Request, State};
+use axum::extract::{Path, Request, State};
 use axum::http::{HeaderName, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -47,7 +47,7 @@ impl Plugin for TestAuthentication {
     }
 }
 
-/// admin guard 的角色权限：1 有 ops 角色与 report.view，2 有 report.*，3 的来源故障。
+/// admin guard 的角色权限：1 有 ops 角色与 report.view，2 有 report.*，3 的来源故障，ops 有同名角色。
 pub(super) struct AdminAccess;
 
 impl GuardAccess for AdminAccess {
@@ -57,6 +57,7 @@ impl GuardAccess for AdminAccess {
                 "1" => Ok(Grants::new(["ops"], ["report.view"]).unwrap()),
                 "2" => Ok(Grants::new(Vec::<&str>::new(), ["report.*"]).unwrap()),
                 "3" => Err(AccessError::Unavailable),
+                "ops" => Ok(Grants::new(["ops"], Vec::<&str>::new()).unwrap()),
                 _ => Ok(Grants::default()),
             }
         })
@@ -84,10 +85,13 @@ pub(super) fn repository() -> ConfigRepository {
             "authorization",
             json!({
                 "cache_capacity": 128,
-                "public_paths": ["/public"],
-                "protected_paths": ["/public/private"],
+                "public_paths": ["/public", "/files"],
+                "protected_paths": ["/public/private", "/files/private"],
                 "policies": [
                     policy("identity", "alice", "tenant-a", "/direct", "exact", "GET", "allow"),
+                    policy("identity", "alice", "tenant-a", "/api", "prefix", "GET", "allow"),
+                    policy("identity", "alice", "tenant-a", "/docs", "prefix", "GET", "allow"),
+                    policy("identity", "alice", "tenant-a", "/docs/secret", "prefix", "GET", "deny"),
                     policy("identity", "alice", "tenant-a", "/handler", "exact", "GET", "allow"),
                     policy("identity", "alice", "tenant-a", "/business", "exact", "POST", "allow"),
                     policy("role", "admin", "tenant-a", "/admin", "prefix", "GET", "allow"),
@@ -153,7 +157,11 @@ pub(super) async fn boot(repository: ConfigRepository) -> Harness {
         .route("/public/info", any(ok))
         .route("/public/private", any(ok))
         .route("/ops/deploy", any(ok))
-        .route("/reports", any(ok));
+        .route("/reports", any(ok))
+        .route("/files/{*rest}", get(echo))
+        .route("/docs/{*rest}", get(echo))
+        .route("/api/{id}", get(echo))
+        .route("/secret/{id}", get(echo));
     let websocket = Router::new().route("/socket", get(ok));
     let sealed = pipeline.lock().unwrap().take().unwrap();
     let (http, websocket) = sealed
@@ -236,4 +244,9 @@ async fn handler_authorize(context: RequestContext) -> Response {
 
 async fn ok() -> &'static str {
     "ok"
+}
+
+/// handler 看到的是 axum 解码后的参数，用来对照授权裁决的对象。
+async fn echo(Path(value): Path<String>) -> String {
+    value
 }

@@ -1,4 +1,4 @@
-use super::support::{boot, repository, request, response, GUARD};
+use super::support::{boot, policy, repository, request, response, GUARD};
 use crate::AuthorizationPlugin;
 use axum::http::{HeaderValue, Method, StatusCode};
 use kxed_core::plugin::PluginManager;
@@ -76,6 +76,43 @@ async fn each_guard_is_decided_by_its_own_policies_and_grants() {
     );
     assert_eq!(
         status(&harness, "user", "alice", None, "/direct").await,
+        StatusCode::FORBIDDEN
+    );
+    harness.manager.shutdown().await.unwrap();
+}
+
+/// subject 恰好与角色同名时，GuardAccess 明确给出的该角色仍然生效。
+#[tokio::test]
+async fn a_granted_role_applies_even_when_the_subject_has_the_same_name() {
+    let mut harness = boot(repository()).await;
+    assert_eq!(
+        status(&harness, "admin", "ops", None, "/ops/deploy").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        status(&harness, "admin", "ops", None, "/reports").await,
+        StatusCode::FORBIDDEN
+    );
+    harness.manager.shutdown().await.unwrap();
+}
+
+/// guard 只有 identity policy 时裁决与 grants 无关，GuardAccess 故障不能把它变成 503。
+#[tokio::test]
+async fn identity_only_guards_are_decided_without_fetching_grants() {
+    let mut rule = policy("identity", "3", "*", "/reports", "exact", "GET", "allow");
+    rule["guard"] = json!("admin");
+    let repository = ConfigLoader::testing()
+        .with_override("authorization.policies", json!([rule]))
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut harness = boot(repository).await;
+    assert_eq!(
+        status(&harness, "admin", "3", None, "/reports").await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        status(&harness, "admin", "3", None, "/ops/deploy").await,
         StatusCode::FORBIDDEN
     );
     harness.manager.shutdown().await.unwrap();

@@ -1,7 +1,7 @@
 use crate::config::valid_request;
-use crate::model::build_enforcers;
+use crate::model::{build_engines, Engine};
+use crate::path::canonical_path;
 use crate::AuthorizationConfig;
-use casbin::{CachedEnforcer, CoreApi};
 use kxed_core::access::{Grants, GuardAccessRegistry};
 use kxed_core::plugin::PluginResult;
 use kxed_core::{GuardName, Identity};
@@ -13,7 +13,7 @@ use std::sync::Arc;
 /// 每个 guard 一个 enforcer：不同用户体系的 subject、角色与策略互不相通。
 pub struct AuthorizationService {
     default: GuardName,
-    engines: BTreeMap<GuardName, CachedEnforcer>,
+    engines: BTreeMap<GuardName, Engine>,
     access: Option<Arc<GuardAccessRegistry>>,
     paths: PathPolicy,
 }
@@ -42,7 +42,7 @@ impl AuthorizationService {
     ) -> PluginResult<Self> {
         Ok(Self {
             default: default.clone(),
-            engines: build_enforcers(config, default).await?,
+            engines: build_engines(config, default).await?,
             access,
             paths: PathPolicy::compile(config),
         })
@@ -53,8 +53,28 @@ impl AuthorizationService {
         &self.default
     }
 
+    /// `object` 是 URL path 形式，按解码后的路径裁决，无法唯一解码时返回 `InvalidRequest`。
     /// 身份的 guard 没有任何策略时拒绝；没有租户的身份只受 `domain = "*"` 的策略约束。
     pub async fn authorize(
+        &self,
+        identity: &Identity,
+        object: &str,
+        action: &str,
+    ) -> Result<bool, AuthorizationError> {
+        let object = canonical_path(object).ok_or(AuthorizationError::InvalidRequest)?;
+        self.decide(identity, &object, action).await
+    }
+
+    /// 无法唯一解码的路径不是 public。
+    pub fn is_public_path(&self, path: &str) -> bool {
+        canonical_path(path).is_some_and(|path| self.paths.is_public(&path))
+    }
+
+    pub(crate) fn is_public_canonical(&self, path: &str) -> bool {
+        self.paths.is_public(path)
+    }
+
+    pub(crate) async fn decide(
         &self,
         identity: &Identity,
         object: &str,
@@ -67,29 +87,40 @@ impl AuthorizationService {
             return Ok(false);
         };
         let grants = match &self.access {
-            Some(access) if access.contains(identity.guard().as_str()) => access
-                .grants(identity)
-                .await
-                .map_err(|_| AuthorizationError::GrantsUnavailable)?,
+            Some(access) if engine.needs_grants() && access.contains(identity.guard().as_str()) => {
+                access.grants(identity).await.map_err(|_| {
+                    unavailable(identity, AuthorizationError::GrantsUnavailable, None)
+                })?
+            }
             _ => Grants::default(),
         };
-        let join = |items: &mut dyn Iterator<Item = &str>| items.collect::<Vec<_>>().join("\n");
-        let request = (
-            identity.subject(),
-            identity.tenant().unwrap_or(""),
-            object,
-            action,
-            join(&mut grants.roles()),
-            join(&mut grants.permissions()),
-        );
         engine
-            .enforce(request)
-            .map_err(|_| AuthorizationError::EngineUnavailable)
+            .enforce(identity, object, action, &grants)
+            .map_err(|error| {
+                unavailable(
+                    identity,
+                    AuthorizationError::EngineUnavailable,
+                    Some(&error),
+                )
+            })
     }
+}
 
-    pub fn is_public_path(&self, path: &str) -> bool {
-        self.paths.is_public(path)
+/// 503 对外不带原因，guard 与故障类别只进日志。
+fn unavailable(
+    identity: &Identity,
+    error: AuthorizationError,
+    cause: Option<&dyn Error>,
+) -> AuthorizationError {
+    match cause {
+        Some(cause) => {
+            tracing::warn!(guard = %identity.guard(), error = %error, cause = %cause, "authorization unavailable")
+        }
+        None => {
+            tracing::warn!(guard = %identity.guard(), error = %error, "authorization unavailable")
+        }
     }
+    error
 }
 
 impl PathPolicy {

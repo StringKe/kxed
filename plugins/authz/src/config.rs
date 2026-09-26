@@ -155,7 +155,6 @@ fn validate_policies(policies: &[PolicyRule]) -> Result<(), ConfigError> {
     if policies.len() > MAX_POLICIES {
         return Err(section_error("policies exceed 8192 entries"));
     }
-    let mut seen = HashMap::new();
     for policy in policies {
         validate_name(policy.principal.name())?;
         if let PolicyPrincipal::Permission(permission) = &policy.principal {
@@ -169,8 +168,19 @@ fn validate_policies(policies: &[PolicyRule]) -> Result<(), ConfigError> {
         validate_name(&policy.domain)?;
         validate_object(&policy.object)?;
         validate_action(&policy.action)?;
+    }
+    check_policy_keys(policies, |policy| policy.guard.as_ref()).map_err(section_error)
+}
+
+/// config 阶段还不知道默认 guard，按写出的 guard 比较；启动时再按解析后的 guard 比较一次。
+pub(crate) fn check_policy_keys<'a>(
+    policies: &'a [PolicyRule],
+    guard: impl Fn(&'a PolicyRule) -> Option<&'a GuardName>,
+) -> Result<(), &'static str> {
+    let mut seen = HashMap::new();
+    for policy in policies {
         let key = (
-            &policy.guard,
+            guard(policy),
             &policy.principal,
             policy.domain.as_str(),
             policy.object.as_str(),
@@ -178,12 +188,29 @@ fn validate_policies(policies: &[PolicyRule]) -> Result<(), ConfigError> {
             policy.action.as_str(),
         );
         if let Some(effect) = seen.insert(key, policy.effect) {
-            let message = if effect == policy.effect {
+            return Err(if effect == policy.effect {
                 "policies contain a duplicate"
             } else {
                 "policies contain conflicting effects"
-            };
-            return Err(section_error(message));
+            });
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn check_grouping_keys<'a>(
+    grouping: &'a [GroupingRule],
+    guard: impl Fn(&'a GroupingRule) -> Option<&'a GuardName>,
+) -> Result<(), &'static str> {
+    let mut seen = HashSet::new();
+    for rule in grouping {
+        if !seen.insert((
+            guard(rule),
+            rule.subject.as_str(),
+            rule.role.as_str(),
+            rule.domain.as_str(),
+        )) {
+            return Err("grouping rules contain a duplicate");
         }
     }
     Ok(())
@@ -193,7 +220,6 @@ fn validate_grouping(grouping: &[GroupingRule]) -> Result<(), ConfigError> {
     if grouping.len() > MAX_GROUPING_RULES {
         return Err(section_error("grouping rules exceed 8192 entries"));
     }
-    let mut seen = HashSet::new();
     for rule in grouping {
         validate_name(&rule.subject)?;
         validate_name(&rule.role)?;
@@ -204,16 +230,8 @@ fn validate_grouping(grouping: &[GroupingRule]) -> Result<(), ConfigError> {
         if rule.domain == "*" {
             return Err(section_error("grouping rules need a concrete domain"));
         }
-        if !seen.insert((
-            &rule.guard,
-            rule.subject.as_str(),
-            rule.role.as_str(),
-            rule.domain.as_str(),
-        )) {
-            return Err(section_error("grouping rules contain a duplicate"));
-        }
     }
-    Ok(())
+    check_grouping_keys(grouping, |rule| rule.guard.as_ref()).map_err(section_error)
 }
 
 fn validate_path_rules(public: &[String], protected: &[String]) -> Result<(), ConfigError> {

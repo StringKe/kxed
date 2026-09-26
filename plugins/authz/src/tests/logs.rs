@@ -1,0 +1,76 @@
+use super::support::{boot, repository, request, response, GUARD};
+use axum::http::{HeaderValue, Method, StatusCode};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use tower::ServiceExt;
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id, Record};
+use tracing::{Event, Metadata, Subscriber};
+
+type Fields = BTreeMap<String, String>;
+
+#[derive(Clone, Default)]
+struct Logs(Arc<Mutex<Vec<Fields>>>);
+
+struct Visitor(Fields);
+
+impl Visit for Visitor {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        self.0.insert(field.name().into(), format!("{value:?}"));
+    }
+
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.0.insert(field.name().into(), value.into());
+    }
+}
+
+impl Subscriber for Logs {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        metadata.target().starts_with("kxed_plugin_authz")
+    }
+
+    fn event(&self, event: &Event<'_>) {
+        let mut visitor = Visitor(Fields::new());
+        visitor
+            .0
+            .insert("level".into(), event.metadata().level().to_string());
+        event.record(&mut visitor);
+        self.0.lock().unwrap().push(visitor.0);
+    }
+
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn enter(&self, _: &Id) {}
+
+    fn exit(&self, _: &Id) {}
+}
+
+/// 503 对外不带细节，运维必须能从日志看出是哪个 guard 的哪类故障。
+#[tokio::test]
+async fn unavailable_decisions_are_logged_with_guard_and_cause() {
+    let logs = Logs::default();
+    let _subscriber = tracing::subscriber::set_default(logs.clone());
+    let mut harness = boot(repository()).await;
+    let mut request = request(Method::GET, "/reports", Some(("3", None)));
+    request
+        .headers_mut()
+        .insert(&GUARD, HeaderValue::from_static("admin"));
+    let result = harness.http.clone().oneshot(request).await.unwrap();
+    assert_eq!(response(result).await.0, StatusCode::SERVICE_UNAVAILABLE);
+
+    let events = logs.0.lock().unwrap().clone();
+    let event = events
+        .iter()
+        .find(|fields| fields["message"] == "authorization unavailable")
+        .unwrap_or_else(|| panic!("no unavailable decision was logged: {events:?}"));
+    assert_eq!(event["level"], "WARN");
+    assert_eq!(event["guard"], "admin");
+    assert_eq!(event["error"], "authorization grants are unavailable");
+    harness.manager.shutdown().await.unwrap();
+}
