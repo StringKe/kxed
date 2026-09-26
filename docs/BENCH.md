@@ -50,7 +50,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Task 内存 result ownership | 默认 4096 items、encoded result 精确合计 128MiB、TTL 默认 5m 且最大 24h；接纳先预留 result item 与声明的最大 result bytes，发布终态后缩减为实际 bytes | `tasks.results.*` |
 | Task 内存 Cron schedule 和 occurrence | active schedule 1024、accepted occurrence 1024、每 schedule Seen 8、单轮 scan/catch-up/transfer 各 32 | `tasks.cron.*` 与 public type maximum |
 | Task 远端执行 payload | 输入至少 1 byte，上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`；结果至少 64 bytes，上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD` | `capabilities/task/src/host/routing.rs`、`capabilities/task/src/registry/mod.rs` |
-| Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence.rs` |
+| Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence/mod.rs` |
 | Topic membership | 每连接 256、每进程 65536、key bytes 16MiB | `crates/kxed/src/topic/mod.rs` |
 | Plugin managed task | 每 plugin 同时最多 1024 项，name 最多 256 bytes | `crates/core/src/plugin/task_group/mod.rs` |
 | Resident 每进程激活实体 | `residents.capacity.instances`，默认 16384、上限 262144 | `capabilities/resident/src/settings/mod.rs` |
@@ -62,7 +62,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Security request | body 最多 1GiB；可信转发 header 合计最多 2048 bytes；rate key bucket 最多 65536 | `plugins/security/src/config.rs`、`plugins/security/src/rate.rs` |
 | Session | record 最多 1MiB；memory store 最多 1000000 条；两者组合逻辑 payload 最多 256MiB | `plugins/session/src/config.rs` |
 | Auth password | 最多 32 并发；组合 memory 最多 524288KiB；组合 work 最多 4194304KiB-passes | `plugins/auth/src/config.rs` |
-| Authorization | 每个带 policy 的 guard 一个 enforcer，enforcer 数不超过 policy 条数；每个 enforcer 的 decision cache 最多 65536；policy 和 grouping 各最多 8192 条 | `plugins/authz/src/config.rs`、`plugins/authz/src/model.rs` |
+| Authorization | 全部 guard 合计 policy 和 grouping 各最多 8192 条，public 与 protected path 合计最多 128 条；启动时每个带 policy 的 guard 编译一份按 principal 与 object 建索引的表和按 domain 分组的 grouping 链接，规模与该 guard 的配置条数成正比；运行期不缓存裁决结果；name 最多 256 bytes，object 与 path 最多 512 bytes，action 最多 32 bytes | `plugins/authz/src/config.rs`、`plugins/authz/src/engine.rs` |
 | Local cache | weighted bytes `1..=1GiB`；entry `1..=1048576`；最小 weight 同时执行两种上限 | `plugins/cache/src/config.rs` |
 | Redis | URL 最多 8192 bytes；pool 最多 256；总 command buffer 最多 1048576 | `plugins/redis/src/config.rs` |
 | SeaORM | URL 最多 8192 bytes；pool 最多 256 connections | `plugins/seaorm/src/config.rs` |
@@ -168,7 +168,7 @@ HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 
 | O1c | late process 加入并形成新 full mesh | ≤ 2000ms |
 | O4/O4u | kill Presence owner，等待 membership 与 user route 收敛 | ≤ 6000ms；kill 前投递成功，kill 后精确 `NoRoute` |
 | O5 | 剩余进程重新运行 300ms mesh tell | `ok>0`、新 `received_delta>0`、`errors=0` |
-| O4b | 持续 6s tell 时 SIGSTOP 一个进程 | phi removal ≤ 10000ms，负载期间 `ok>0` |
+| O4b | SIGSTOP 一个进程后立即开始持续 6s 的 tell | phi removal ≤ 10000ms，SIGSTOP 之后的负载 `ok>0` |
 | O6 | 向剩余进程发 stop 并等待退出 | ≤ 2000ms，全部退出码为 0 |
 
 TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membership death 证据。`received_delta` 必须来自本次命令前后的新差值，历史累计量不能通过 O2 或 O5。

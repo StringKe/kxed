@@ -1,5 +1,6 @@
 use super::resources::Sample;
 use super::workload::{Measurement, PARTITIONS};
+use kxed_bench::nearest_rank as percentile;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn verify(
@@ -126,6 +127,8 @@ pub fn print(
     let rate = PARTITIONS as f64 / measurement.elapsed_seconds;
     let mut latencies = measurement.latencies_micros.clone();
     latencies.sort_unstable();
+    let result_p50 = percentile(&latencies, 50).ok_or("Task measurement has no result latency")?;
+    let result_p95 = percentile(&latencies, 95).ok_or("Task measurement has no result latency")?;
     let phases: BTreeMap<_, _> = [
         "admission",
         "submit_to_handler",
@@ -141,8 +144,9 @@ pub fn print(
             .map(|phase| phase[index])
             .collect();
         values.sort_unstable();
-        let summary =
-            (!values.is_empty()).then(|| [percentile(&values, 50), percentile(&values, 95)]);
+        let summary = percentile(&values, 50)
+            .zip(percentile(&values, 95))
+            .map(|(p50, p95)| [p50, p95]);
         (name, summary)
     })
     .collect();
@@ -155,8 +159,8 @@ pub fn print(
             "workers": measurement.workers,
             "elapsed_seconds": measurement.elapsed_seconds,
             "completed_per_second": rate,
-            "result_p50_us": percentile(&latencies, 50),
-            "result_p95_us": percentile(&latencies, 95),
+            "result_p50_us": result_p50,
+            "result_p95_us": result_p95,
             "phase_p50_p95_us": phases,
             "cpu_seconds": cpu_micros as f64 / 1e6,
             "process_peak_rss_bytes": rss,
@@ -169,10 +173,6 @@ pub fn print(
         })
     );
     Ok(rate)
-}
-
-fn percentile(values: &[u64], percentile: usize) -> u64 {
-    values[(values.len() * percentile).div_ceil(100) - 1]
 }
 
 pub fn mode_delta<'a>(

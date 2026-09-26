@@ -58,7 +58,7 @@ fn accepts_normalized_n1_model() {
 #[test]
 fn only_caddy_requires_the_net_bind_service_capability() {
     let mut caddy = hardened(&format!("caddy@sha256:{}", "a".repeat(64)));
-    let app = hardened("application:test");
+    let app = behind_proxy(hardened("application:test"));
     caddy["cap_add"] = json!(["NET_BIND_SERVICE"]);
     let mut model = json!({"services": {"app": app, "caddy": caddy}});
     validate_model("caddy", &model, "application:test").unwrap();
@@ -78,6 +78,25 @@ fn only_caddy_requires_the_net_bind_service_capability() {
         .remove("cap_add");
     let error = validate_model("caddy", &model, "application:test").unwrap_err();
     assert!(error.to_string().contains("cap_add"), "{error}");
+}
+
+fn behind_proxy(mut app: Value) -> Value {
+    app["environment"]["KXED__SECURITY__TRUSTED_PROXY__POLICY"] = json!("forwarded_headers");
+    app
+}
+
+#[test]
+fn trusts_forwarded_headers_only_behind_an_overwriting_proxy() {
+    let nginx = hardened(&format!("nginx@sha256:{}", "a".repeat(64)));
+    let mut model = json!({"services": {"app": hardened("application:test"), "nginx": nginx}});
+    let error = validate_model("nginx", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("TRUSTED_PROXY"), "{error}");
+    model["services"]["app"] = behind_proxy(hardened("application:test"));
+    validate_model("nginx", &model, "application:test").unwrap();
+
+    let model = json!({"services": {"app": behind_proxy(hardened("application:test"))}});
+    let error = validate_model("n1", &model, "application:test").unwrap_err();
+    assert!(error.to_string().contains("TRUSTED_PROXY"), "{error}");
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use super::ActorIdKind;
+use super::{ActorIdKind, MAX_ACTOR_TYPE_BYTES};
 
 /// 框架内部表建表用的方言。业务表通过 SeaORM 实体声明同一组列。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,11 +73,15 @@ pub fn audit_column_definitions(dialect: SqlDialect, kind: ActorIdKind) -> Strin
     for prefix in ["created", "updated"] {
         columns.push(format!("{prefix}_at {time} NOT NULL DEFAULT {now}"));
         columns.push(format!("{prefix}_by_id {id} NOT NULL DEFAULT {zero}"));
-        columns.push(format!("{prefix}_by_type VARCHAR(32) NOT NULL DEFAULT ''"));
+        columns.push(format!(
+            "{prefix}_by_type VARCHAR({MAX_ACTOR_TYPE_BYTES}) NOT NULL DEFAULT ''"
+        ));
     }
     columns.push(format!("deleted_at {time} NULL"));
     columns.push(format!("deleted_by_id {id} NULL"));
-    columns.push("deleted_by_type VARCHAR(32) NULL".to_owned());
+    columns.push(format!(
+        "deleted_by_type VARCHAR({MAX_ACTOR_TYPE_BYTES}) NULL"
+    ));
     columns.join(",\n    ")
 }
 

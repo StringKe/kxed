@@ -9,11 +9,11 @@ priority: high
 
 ## 执行门禁
 
-- 完整入口是 `cargo xtask gate`，18 步顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护。
+- 完整入口是 `cargo xtask gate`，19 步顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护。
 - 首个失败处停止。修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑。`--only <step>` 运行单步，`--list` 查看步骤名。
-- all-features 的 clippy、test、doc 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、plugin-stack、三个 smoke 与 package 连续运行，不穿插 all-features 命令。
+- all-features 的 clippy、test、doctest、doc 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、plugin-stack、三个 smoke 与 package 连续运行，不穿插 all-features 命令。
 - 同一轮工作中，昂贵的完整 clippy、test、doc 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
-- 失败诊断可运行 `CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --workspace --all-targets --all-features --no-fail-fast`。它不替代 gate；nextest 与 `cargo test --all-targets` 均不跑 doctest，需另用 `CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc` 验证 rustdoc 示例。
+- 失败诊断可运行 `CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --workspace --all-targets --all-features --no-fail-fast`。它不替代 gate；nextest 与 `cargo test --all-targets` 均不跑 doctest，rustdoc 示例由 gate 的 `doctest` 步骤验证。
 - 不删除 `target/`、不运行 `cargo clean`，不修改 debug profile 来加速一轮验证；这些动作会触发全量重编。
 
 ## 额外触发

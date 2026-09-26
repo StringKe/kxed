@@ -83,6 +83,15 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     local_fn.attrs = local_attrs;
     local_fn.vis = syn::Visibility::Inherited;
     local_fn.sig.ident = local_name.clone();
+    let mut public_sig = sig.clone();
+    for argument in &mut public_sig.inputs {
+        if let FnArg::Typed(argument) = argument {
+            if let Pat::Ident(binding) = &mut *argument.pat {
+                binding.mutability = None;
+                binding.by_ref = None;
+            }
+        }
+    }
 
     let typed: Vec<&PatType> = sig
         .inputs
@@ -152,7 +161,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             }
         }
         #(#public_attrs)*
-        #vis #sig {
+        #vis #public_sig {
             let route = match #kxed::dispatch_route() {
                 Ok(route) => route,
                 Err(error) => return Err(::std::convert::From::from(error)),

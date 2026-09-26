@@ -27,6 +27,7 @@ services:
       KXED__SESSION__COOKIE__SECURE: "false"
       KXED__SERVER__PUBLIC__ENABLED: "true"
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
+      KXED__SECURITY__TRUSTED_PROXY__POLICY: forwarded_headers
       KXED__SERVER__TCP__BIND: 0.0.0.0:9443
       KXED__SERVER__UDP__BIND: 0.0.0.0:9444
       KXED__TASKS__EXECUTION__ENABLED: "true"

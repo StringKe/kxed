@@ -192,7 +192,11 @@ pub fn print(
             mode_delta(&before.succeeded, &after.succeeded)?,
         );
     }
-    let percentile = |percent: usize| latencies[(latencies.len() * percent).div_ceil(100) - 1];
+    let percentile = |percent: usize| {
+        kxed_bench::nearest_rank(&latencies, percent)
+            .ok_or("Task sustained window has no result latency")
+    };
+    let (result_p50, result_p95) = (percentile(50)?, percentile(95)?);
     println!(
         "TASK_SUSTAINED {}",
         kxed::serde_json::json!({
@@ -206,8 +210,8 @@ pub fn print(
             "window_completed": window.len(),
             "window_partitions": completed,
             "completed_per_second": rate,
-            "result_p50_us": percentile(50),
-            "result_p95_us": percentile(95),
+            "result_p50_us": result_p50,
+            "result_p95_us": result_p95,
             "cpu_seconds": cpu_micros as f64 / 1e6,
             "cpu_percent": cpu_micros as f64 / 10_000.0 / measurement.window_seconds,
             "window_workers": window_workers,

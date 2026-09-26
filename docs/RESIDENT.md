@@ -50,7 +50,7 @@ impl Resident for Room {
 
 直接依赖 `kxed-resident` 的 consumer 手写全部常量并自行 `inventory::submit!` 一个 `ResidentDecl`；facade 宏生成同一份声明。
 
-可运行的完整声明见 [`examples/full-backend/src/rooms.rs`](../examples/full-backend/src/rooms.rs)：`GameRoom` 覆盖 `activate` 重建、`handle` 串行调用、`tick = "1s"` 周期封盘、`TaskAffinity` 把结算 Task 送回同一进程，以及重复回执的幂等判定。运行方式与逐条说明见 [`examples/full-backend/README.md`](../examples/full-backend/README.md) 的「游戏房间」一节。
+可运行的完整声明见 [`examples/full-backend/src/rooms/mod.rs`](../examples/full-backend/src/rooms/mod.rs) 与 [`rooms/ledger.rs`](../examples/full-backend/src/rooms/ledger.rs)：`GameRoom` 覆盖 `activate` 重建、`handle` 串行调用、`tick = "1s"` 周期封盘、`TaskAffinity` 把结算 Task 送回同一进程，以及重复回执的幂等判定。运行方式与逐条说明见 [`examples/full-backend/README.md`](../examples/full-backend/README.md) 的「游戏房间」一节。
 
 ## 3. 生命周期
 

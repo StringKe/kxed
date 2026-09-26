@@ -124,14 +124,14 @@ pub async fn wait_until_epoch(target_ms: u64) {
 }
 
 pub fn percentile_us(samples: &mut [u64], percentile: f64) -> u64 {
-    if samples.is_empty() {
-        return 0;
-    }
     samples.sort_unstable();
-    let index = ((samples.len() as f64 * percentile).ceil() as usize)
-        .saturating_sub(1)
-        .min(samples.len() - 1);
-    samples[index]
+    nearest_rank(samples, (percentile * 100.0).round() as usize).unwrap_or(0)
+}
+
+/// 已排序样本的 nearest-rank 百分位；空样本返回 `None`，由调用方决定报错还是省略该项。
+pub fn nearest_rank(sorted: &[u64], percent: usize) -> Option<u64> {
+    let rank = (sorted.len() * percent).div_ceil(100).max(1);
+    sorted.get(rank.min(sorted.len()).checked_sub(1)?).copied()
 }
 
 #[cfg(test)]
@@ -179,5 +179,7 @@ mod tests {
         let mut values = vec![9, 1, 5, 3];
         assert_eq!(percentile_us(&mut values, 0.50), 3);
         assert_eq!(percentile_us(&mut values, 0.99), 9);
+        assert_eq!(nearest_rank(&[], 50), None);
+        assert_eq!(percentile_us(&mut [], 0.50), 0);
     }
 }

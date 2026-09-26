@@ -107,7 +107,7 @@ WebSocket 的 uid 只来自 JWT subject，客户端无法在帧里声称别人�
 
 ## 游戏房间：Resident tick 与放置亲和
 
-`src/rooms.rs` 是「上万个房间、每个房间定时结算、房间状态唯一归属一个进程」这类业务的最小完整形态。
+`src/rooms/mod.rs` 与回合去重账本 `src/rooms/ledger.rs` 是「上万个房间、每个房间定时结算、房间状态唯一归属一个进程」这类业务的最小完整形态。
 
 ```bash
 operator="$(cargo xtask full-backend-token)"

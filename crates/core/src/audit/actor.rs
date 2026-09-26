@@ -73,8 +73,8 @@ impl Actor {
 
     pub fn from_identity(identity: &Identity) -> Self {
         Self {
-            actor_type: Arc::from(identity.guard().as_str()),
-            id: Some(Arc::from(identity.subject())),
+            actor_type: Arc::clone(identity.guard().as_arc()),
+            id: Some(Arc::clone(identity.subject_arc())),
         }
     }
 
@@ -138,13 +138,7 @@ impl std::fmt::Debug for Actor {
 }
 
 fn actor_type_name(name: Arc<str>) -> Result<Arc<str>, AuditError> {
-    let bytes = name.as_bytes();
-    let valid = (1..=MAX_ACTOR_TYPE_BYTES).contains(&bytes.len())
-        && bytes[0].is_ascii_lowercase()
-        && bytes
-            .iter()
-            .all(|&byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
-    if valid {
+    if crate::request::is_type_name(&name) {
         Ok(name)
     } else {
         Err(AuditError::InvalidActorType)

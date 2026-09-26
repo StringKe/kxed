@@ -226,17 +226,22 @@ fn validate_workload(env: &Environment, workload: Workload) -> Result<()> {
     }
 }
 
+/// 本机代理覆盖写入 `X-Forwarded-For`，公开 HTTP 按来源分桶限流；没有公开 HTTP 的角色不声明该策略。
 fn validate_listener(env: &Environment, listener: Listener) -> Result<()> {
+    let trusted_proxy = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
     match listener {
         Listener::Nginx => {
+            expect(env, trusted_proxy, "forwarded_headers")?;
             expect(env, "KXED__SERVER__TCP__BIND", "127.0.0.1:19443")?;
             expect(env, "KXED__SERVER__UDP__BIND", "127.0.0.1:19444")
         }
         Listener::Caddy => {
+            expect(env, trusted_proxy, "forwarded_headers")?;
             expect(env, "KXED__SERVER__TCP__BIND", "0.0.0.0:9443")?;
             expect(env, "KXED__SERVER__UDP__BIND", "0.0.0.0:9444")
         }
         Listener::None => {
+            absent(env, trusted_proxy)?;
             absent(env, "KXED__SERVER__TCP__BIND")?;
             absent(env, "KXED__SERVER__UDP__BIND")
         }

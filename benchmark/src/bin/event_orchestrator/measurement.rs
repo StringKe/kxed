@@ -1,6 +1,7 @@
 use super::observation::Report;
 use super::process::Node;
 use super::worker::Command;
+use kxed_bench::nearest_rank as percentile;
 use std::time::Instant;
 
 pub const EVENTS: u32 = 65_536;
@@ -199,14 +200,6 @@ pub fn verify(report: &Report, expected: usize) -> Result<(), String> {
         ));
     }
     Ok(())
-}
-
-fn percentile(sorted: &[u64], percent: usize) -> Option<u64> {
-    if sorted.is_empty() {
-        None
-    } else {
-        Some(sorted[(sorted.len() * percent).div_ceil(100).saturating_sub(1)])
-    }
 }
 
 #[cfg(test)]

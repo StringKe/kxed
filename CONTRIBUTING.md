@@ -48,7 +48,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 cargo xtask gate
 ```
 
-它按下面的顺序执行全部 18 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
+它按下面的顺序执行全部 19 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
 
 `cargo xtask gate` 等价于依次执行：
 
@@ -58,6 +58,7 @@ cargo test --locked -p xtask
 cargo xtask code-shape
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
+CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc
 CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 cargo check --locked -p kxed-example-hello -p kxed-example-full-backend -p kxed-example-custom-tcp-framer -p kxed-example-plugin-lifecycle -p kxed-example-livecell-cluster -p kxed-example-livecell-custom-field -p kxed-example-livecell-foundation
 cargo test --locked -p kxed-example-plugin-stack
@@ -70,7 +71,7 @@ deploy/compose/validate.sh
 tests/deploy/static.sh
 ```
 
-`--all-features` 三条用独立的 `CARGO_TARGET_DIR`。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存。
+`--all-features` 四条用独立的 `CARGO_TARGET_DIR`。`--all-targets` 不编译 doctest，所以 rustdoc 示例（包括用 `include_str!` 引入 README 的 crate 文档）由单独的 `--doc` 步骤验证。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存。
 
 example check、`plugin-stack` 测试、三个 smoke 与 `package` 都用 default features，保持连续执行，中间不插入 all-features 命令。
 
@@ -78,7 +79,7 @@ example check、`plugin-stack` 测试、三个 smoke 与 `package` 都用 defaul
 
 失败诊断用 `CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --workspace --all-targets --all-features --no-fail-fast`（`cargo install cargo-nextest --locked`）一次拿到全部失败清单，修复后从失败步骤续跑门禁。诊断与门禁使用相同的 target 和 feature 选择，并共用 all-features 构建缓存。
 
-nextest 用于失败诊断，不能替代完整门禁。比较覆盖时按测试清单计数，不累加测试子进程重复输出的结果。nextest 和 `cargo test --all-targets` 都不执行 doctest；验证 rustdoc 示例时单独运行 `CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc`。命令语义见 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html) 和 [Nextest](https://nexte.st/)。
+nextest 用于失败诊断，不能替代完整门禁。比较覆盖时按测试清单计数，不累加测试子进程重复输出的结果。nextest 和 `cargo test --all-targets` 都不执行 doctest；诊断 rustdoc 示例时用 `cargo xtask gate --only doctest`。命令语义见 [Cargo test](https://doc.rust-lang.org/cargo/commands/cargo-test.html) 和 [Nextest](https://nexte.st/)。
 
 根 `Cargo.toml` 的 `[profile.dev]` 使用 `line-tables-only`，依赖包关闭 debug info，以限制测试产物大小。调整这两项会触发重新构建，不作为临时加速手段。
 

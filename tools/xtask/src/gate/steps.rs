@@ -50,7 +50,7 @@ fn in_process(name: &'static str, run: fn() -> Result<()>) -> Step {
     }
 }
 
-/// 顺序与 `CONTRIBUTING.md` 一致。`--all-features` 三条用独立 `CARGO_TARGET_DIR`，
+/// 顺序与 `CONTRIBUTING.md` 一致。`--all-features` 各步用独立 `CARGO_TARGET_DIR`，
 /// 其余 default features 的步骤必须连续，中间插入 all-features 会互相失效缓存。
 pub fn all() -> Vec<Step> {
     vec![
@@ -95,6 +95,13 @@ pub fn all() -> Vec<Step> {
                 "--all-targets",
                 "--all-features",
             ],
+            None,
+            ALL_FEATURES,
+        ),
+        spawn(
+            "doctest",
+            "cargo",
+            &["test", "--locked", "--workspace", "--all-features", "--doc"],
             None,
             ALL_FEATURES,
         ),

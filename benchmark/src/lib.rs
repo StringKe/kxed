@@ -215,6 +215,6 @@ pub async fn b4b_ok() -> bool {
 mod protocol;
 
 pub use protocol::{
-    epoch_ms, percentile_us, wait_until_epoch, BenchCommand, CommandResult, NodeStatus,
-    USER_GATE_PAYLOAD, USER_GATE_UID,
+    epoch_ms, nearest_rank, percentile_us, wait_until_epoch, BenchCommand, CommandResult,
+    NodeStatus, USER_GATE_PAYLOAD, USER_GATE_UID,
 };

@@ -3,7 +3,7 @@ use std::fmt::{Debug, Display, Formatter};
 use std::str::FromStr;
 use std::sync::Arc;
 
-pub const MAX_GUARD_NAME_BYTES: usize = 32;
+pub const MAX_GUARD_NAME_BYTES: usize = crate::audit::MAX_ACTOR_TYPE_BYTES;
 
 /// 审计 `*_by_type` 用这些名字记录框架自身的操作者，guard 同名会让登录用户与框架操作无法区分。
 pub const RESERVED_ACTOR_TYPES: [&str; 6] = [
@@ -22,13 +22,7 @@ pub struct GuardName(Arc<str>);
 impl GuardName {
     pub fn new(name: impl Into<Arc<str>>) -> Result<Self, GuardNameError> {
         let name = name.into();
-        let bytes = name.as_bytes();
-        let valid = (1..=MAX_GUARD_NAME_BYTES).contains(&bytes.len())
-            && bytes[0].is_ascii_lowercase()
-            && bytes
-                .iter()
-                .all(|&byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
-        if !valid {
+        if !is_type_name(&name) {
             return Err(GuardNameError::Invalid);
         }
         if let Some(reserved) = RESERVED_ACTOR_TYPES.iter().find(|r| **r == &*name) {
@@ -40,6 +34,20 @@ impl GuardName {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    pub(crate) fn as_arc(&self) -> &Arc<str> {
+        &self.0
+    }
+}
+
+/// guard 名与审计 actor type 写入同一列，共用一份字符集与长度规则。
+pub(crate) fn is_type_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    (1..=MAX_GUARD_NAME_BYTES).contains(&bytes.len())
+        && bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|&byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 impl AsRef<str> for GuardName {

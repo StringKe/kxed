@@ -159,6 +159,7 @@ fn validate_application(
         config_dir == expected_dir,
         format!("{topology}/{name} has the wrong config directory"),
     )?;
+    validate_trusted_proxy(topology, name, env)?;
     operations::validate(topology, name, service, env, topology == "split")?;
     storage::application(topology, name, service, env)?;
     validate_access_key(topology, name, service, env)?;
@@ -172,6 +173,17 @@ fn validate_application(
         )?;
     }
     Ok(())
+}
+
+/// 代理拓扑的入口覆盖写入 `X-Forwarded-For`，按来源分桶才不会让单个客户端耗尽全进程限流；
+/// 直连拓扑的来源 header 由客户端控制，必须保持 `disabled`。
+fn validate_trusted_proxy(topology: &str, name: &str, env: &Map<String, Value>) -> Result<()> {
+    let key = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
+    let behind_proxy = matches!(topology, "nginx" | "caddy" | "full-stack");
+    contract(
+        env.get(key).and_then(Value::as_str) == behind_proxy.then_some("forwarded_headers"),
+        format!("{topology}/{name} must set {key}=forwarded_headers exactly when a reverse proxy overwrites X-Forwarded-For"),
+    )
 }
 
 /// 受保护路由的签名密钥：配置目录拓扑挂载 `access.toml`，其余拓扑从运行者环境注入，缺失时进程拒绝启动。

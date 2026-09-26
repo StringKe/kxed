@@ -85,6 +85,10 @@ impl Identity {
         &self.subject
     }
 
+    pub(crate) fn subject_arc(&self) -> &Arc<str> {
+        &self.subject
+    }
+
     pub fn tenant(&self) -> Option<&str> {
         self.tenant.as_deref()
     }

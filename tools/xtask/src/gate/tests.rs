@@ -62,6 +62,20 @@ fn from_without_a_name_fails_instead_of_defaulting() {
     assert!(plan(&all, &args).is_err());
 }
 
+/// `--all-targets` 不编译 doctest，README 作为 crate rustdoc 的示例只能靠独立的 `--doc` 步骤覆盖。
+#[test]
+fn the_doctest_step_runs_inside_the_all_features_block() {
+    let selected = names(&[]);
+    let index = |name: &str| {
+        selected
+            .iter()
+            .position(|step| step == name)
+            .unwrap_or_else(|| panic!("gate is missing {name}"))
+    };
+    assert_eq!(index("doctest"), index("test") + 1);
+    assert_eq!(index("doc"), index("doctest") + 1);
+}
+
 /// Task 多进程 smoke 用 default features 构建 example，必须留在 default features
 /// 连续段内；插进 all-features 步骤之间会让两套 fingerprint 互相失效缓存。
 #[test]

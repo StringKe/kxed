@@ -75,6 +75,30 @@ fn rejects_a_literal_psk_in_the_environment_file() {
 }
 
 #[test]
+fn a_proxied_preset_must_rate_limit_by_the_forwarded_client_address() {
+    let source = "KXED_ENV=production\n\
+         KXED_CONFIG_DIR=/etc/kxed/config\n\
+         KXED__FABRIC__CLUSTER_ID=kxed-production\n\
+         KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900\n\
+         KXED__FABRIC__GOSSIP__BIND=127.0.0.1:7901\n\
+         KXED__FABRIC__SEEDS=\n\
+         KXED__SERVER__HTTP__BIND=127.0.0.1:8080\n\
+         KXED__SERVER__TCP__BIND=127.0.0.1:19443\n\
+         KXED__SERVER__UDP__BIND=127.0.0.1:19444\n\
+         KXED__TASKS__CONCURRENCY=256\n";
+    let nginx = Preset {
+        file: "fixture.env",
+        network: Network::Local,
+        workload: Workload::App,
+        listener: Listener::Nginx,
+    };
+    let error = validate(&parse(source).unwrap(), &nginx).unwrap_err();
+    assert!(error.to_string().contains("TRUSTED_PROXY"), "{error}");
+    let trusted = format!("{source}KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers\n");
+    validate(&parse(&trusted).unwrap(), &nginx).unwrap();
+}
+
+#[test]
 fn rejects_publishing_the_operations_port_beyond_loopback() {
     let source = background(
         "KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090\nKXED_CONFIG_DIR=/etc/kxed/config\n",

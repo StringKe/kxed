@@ -208,18 +208,18 @@ async fn run() -> Result<(), String> {
         .last()
         .and_then(NodeProcess::id)
         .ok_or_else(|| "O4b node has no pid".to_string())?;
+    // 负载在 SIGSTOP 之后才开始，ok 计数只来自停止进程尚未被 phi 摘除的窗口。
+    signal(stopped_pid, "-STOP").await?;
+    let stop_started = Instant::now();
     let o4b_command = BenchCommand {
         seq: 6,
         op: "tell".into(),
-        start_ms: epoch_ms() + 100,
+        start_ms: epoch_ms() + 50,
         duration_ms: 6000,
     };
     for node in &nodes[..count] {
         write_command(node, &o4b_command)?;
     }
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    signal(stopped_pid, "-STOP").await?;
-    let stop_started = Instant::now();
     wait_cluster(&mut nodes[..count], count, Duration::from_millis(10_000)).await?;
     let o4b_ms = stop_started.elapsed().as_millis();
     println!("O4b {o4b_ms}ms");
