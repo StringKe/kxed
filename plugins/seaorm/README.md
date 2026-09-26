@@ -1,6 +1,6 @@
 # kxed-plugin-seaorm
 
-`kxed-plugin-seaorm` 是官方 SeaORM connection pool plugin，管理 startup、health probe 与 graceful close。
+`kxed-plugin-seaorm` 是官方 SeaORM connection pool plugin，管理 startup、health probe 与 graceful close，并通过 `#[audit]` 为业务实体提供审计列与软删除。
 
 ```toml
 [dependencies]
@@ -38,5 +38,64 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 Plugin start 在 startup timeout 内建立 SeaORM pool，成功后发布 `DatabaseConnection`，state 冲突时在剩余 startup 预算内关闭新 pool。request acquire 不增加逐次 ping；managed periodic probe 先探测再等待地负责 readiness。单次探测失败不改变 readiness：连续失败达到 `database.health_failure_threshold` 才把本 plugin 的 readiness 转红，随后任意一次成功立即恢复 ready。降级只作用于 `/readyz`，不关闭进程 admission，也不把本进程移出 Resident 放置候选集，因此一次数据库抖动只摘 LB 流量、不触发实体冷迁移。
 
 shutdown 在 framework 剩余 deadline 内调用 SeaORM close。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query、transaction、entity 和 migration API 继续由 SeaORM 提供。
+
+## 审计实体
+
+`#[kxed_plugin_seaorm::audit]` 放在 `#[derive(DeriveEntityModel)]` 之前，为 `Model` 注入九个审计字段并实现 `audit::Audited`。开启任一 `seaorm-*` facade feature 时，`kxed::audit` 就是本 plugin 的 `audit` 模块与宏，也可以写 `#[kxed::audit]`。宏展开沿用 SeaORM 的 `sea_orm::` 路径，实体所在模块需要把 `sea_orm` 引入作用域，例如 `use kxed_plugin_seaorm::sea_orm;` 或 `use kxed::plugins::seaorm::sea_orm;`。
+
+```rust
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+
+#[kxed_plugin_seaorm::audit(id = Uuid)]
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+#[sea_orm(table_name = "tickets")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    pub title: String,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+```
+
+| 参数 | 默认 | 含义 |
+|---|---|---|
+| `id = i64`、`id = Uuid`、`id = String` | `i64` | `*_by_id` 字段类型，必须与 `audit.actor_id_type` 的 `bigint`、`uuid`、`varchar` 同族 |
+| `behavior = false` | `true` | 不生成 `ActiveModelBehavior`，由应用自己的实现在 `before_save` 返回 `audit::before_save(self, insert)`，在 `before_delete` 返回 `audit::before_delete(self)` |
+
+注入的字段是 `created_at`、`updated_at`（`DateTimeUtc`），`created_by_id`、`updated_by_id`（id 类型），`created_by_type`、`updated_by_type`（`String`），以及可空的 `deleted_at`、`deleted_by_id`、`deleted_by_type`。列名固定为这九个 snake_case 名称，不受 `rename_all` 影响。`Model` 已声明其中任一字段时编译失败。默认生成的 `ActiveModelBehavior` 与手写实现（包括空 impl）冲突，需要其他 hook 逻辑时使用 `behavior = false`。
+
+### 写入规则
+
+- 盖章（`before_save`）与删除拒绝（`before_delete`）只挂在 `ActiveModelBehavior` 上，只有 `ActiveModel::insert`/`update`/`save`/`delete` 会调用它们。`Entity::insert(am).exec(db)`、`Entity::update(am).exec(db)`、`Entity::delete(am).exec(db)`、`Entity::delete_by_id(id).exec(db)`、`Entity::delete_many()` 与带 `on_conflict` 的 upsert 是 SeaORM 的 builder 方法，直接调用会绕开盖章与删除拒绝：insert 场景下未赋值的审计列落成 schema 默认值（时刻取当前时间、id 取零值、type 取空串，读回视为匿名操作者），delete 场景下物理删除不报错也不留痕迹。写审计实体只用 `ActiveModel::insert`/`update`/`delete` 或本节列出的 `audit::*` 包装函数，不直接调用上述 `Entity` builder。
+- 操作者取 `audit::current_actor()`，按实体 id 类型转换：`i64` 对应 `BigInt`，`Uuid` 对应 `Uuid`，`String` 接受 1 到 255 字节的 subject。无法转换时写入返回 `DbErr::Custom`，不回落零值；没有登录用户的内部操作者写零值 id（`0`、nil uuid 或空串）。
+- 时刻取 `audit::now()`，即应用时钟截到微秒，读回的值与写入值相等。
+- `ActiveModel::insert` 把 created_* 与 updated_* 写成同一时刻和操作者，并把 deleted_* 置 NULL；调用方对这些字段的赋值被覆盖。
+- `ActiveModel::update` 只写 updated_*，调用方对 created_* 与 deleted_* 的赋值不进入 SET。
+- `ActiveModel::delete` 返回 `DbErr::Custom`；软删除用 `audit::soft_delete`，物理删除用 `audit::force_delete`。
+- `insert_many` 与 `update_many` 同样不经过 `ActiveModelBehavior`，分别用 `audit::insert_many_stamped(models)?` 与 `audit::update_many_stamped(update)?` 包装后再 exec。
+
+### 软删除与查询
+
+| 函数 | 行为 |
+|---|---|
+| `audit::soft_delete::<E>(db, condition)` | 只命中 `deleted_at IS NULL` 的行，同一语句写 updated_* 与 deleted_*；已删除的行保留第一次的删除者 |
+| `audit::restore::<E>(db, condition)` | 只命中已软删除的行，清空 deleted_* 并写 updated_* |
+| `audit::force_delete::<E>(db, condition)` | 物理删除，不区分行是否已软删除 |
+| `audit::find_visible::<E>()` | 附加 `deleted_at IS NULL` 的 `Select<E>` |
+| `audit::find_deleted::<E>()` | 附加 `deleted_at IS NOT NULL` 的 `Select<E>` |
+
+`E::find()` 不过滤已删除的行，读取未删除数据使用 `find_visible`。
+
+### 建表与启动检查
+
+`audit::columns(backend, kind)` 返回九列 `sea_query::ColumnDef`：时刻列默认数据库当前时间，id 列默认零值，类型列默认空串，deleted_* 可空。`kind` 取 `<E as Audited>::ID.actor_id_kind()`，与写入时的转换一致。bigint 与 uuid 的类型和默认值与框架内部表相同；字符串 id 在业务表固定为 `VARCHAR(255)`，与框架内部表的 `audit.actor_id_length`（默认 64）无关，两者列宽可以不同：超过 `audit.actor_id_length` 字节的 subject 能写入业务表，但写入框架内部表会被 `ActorIdMismatch` 拒绝。`Schema::create_table_from_entity` 推断的时刻与 uuid 列类型不同，审计实体的建表与 migration 使用 `audit::columns`。它只支持 PostgreSQL、MySQL 与 SQLite，其他 backend 会 panic。
+
+`SeaOrmPlugin::start` 在连接数据库之前检查链接进二进制的全部审计实体。任一实体的 `id` 与 `audit.actor_id_type` 不同族时启动失败，错误列出表名与声明的 id 类型。
+
+### 本地验证
+
+SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite` 运行。PostgreSQL 与 MySQL 场景是 ignored 测试：把 `KXED_SEAORM_TEST_DATABASE_URL` 指向隔离测试库，运行 `cargo test --locked -p kxed-plugin-seaorm --features mysql --test audit -- --ignored`。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets` 与 `kxed_audit_notes`。
 
 API 文档：https://docs.rs/kxed-plugin-seaorm

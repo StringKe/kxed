@@ -15,7 +15,9 @@ mysql = ["sea-orm/sqlx-mysql"]
 sqlite = ["sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35"]
 
 [dependencies]
+inventory = "0.3"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
+kxed-plugin-seaorm-macros = { version = "0.1.0", path = "macros" }
 sea-orm = { version = "2.0.2", default-features = false, features = [
     "macros",
     "runtime-tokio-rustls",
@@ -32,3 +34,4 @@ tokio = { version = "1", features = ["time"] }
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+trybuild = "1"

@@ -1,0 +1,5 @@
+error: unsupported #[audit] argument
+ --> tests/ui/fail/unknown_argument.rs:1:29
+  |
+1 | #[kxed_plugin_seaorm::audit(soft_delete = false)]
+  |                             ^^^^^^^^^^^

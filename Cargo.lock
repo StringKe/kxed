@@ -2408,12 +2408,25 @@ dependencies = [
 name = "kxed-plugin-seaorm"
 version = "0.1.0"
 dependencies = [
+ "inventory",
  "kxed-core",
+ "kxed-plugin-seaorm-macros",
  "sea-orm",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
+ "trybuild",
+]
+
+[[package]]
+name = "kxed-plugin-seaorm-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

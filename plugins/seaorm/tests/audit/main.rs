@@ -1,0 +1,45 @@
+//! 审计实体的写入、软删除与查询合同。SQLite 内存库默认运行；PostgreSQL 与 MySQL 在
+//! `KXED_SEAORM_TEST_DATABASE_URL` 指向的隔离测试库上依次运行同一组场景。
+#![cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
+
+mod batch;
+mod entities;
+mod writes;
+
+macro_rules! scenarios {
+    ($($module:ident::$name:ident),+ $(,)?) => {
+        $(
+            #[cfg(feature = "sqlite")]
+            #[tokio::test]
+            async fn $name() {
+                $module::$name(&entities::sqlite().await).await;
+            }
+        )+
+
+        #[cfg(any(feature = "postgres", feature = "mysql"))]
+        #[tokio::test]
+        #[ignore = "requires KXED_SEAORM_TEST_DATABASE_URL pointing to an isolated PostgreSQL or MySQL test database"]
+        async fn shared_database_audit_contract() {
+            let db = entities::shared().await;
+            $(
+                entities::create(&db).await;
+                $module::$name(&db).await;
+            )+
+            entities::drop_tables(&db).await;
+            db.close().await.unwrap();
+        }
+    };
+}
+
+scenarios!(
+    writes::insert_stamps_the_current_actor,
+    writes::update_writes_only_the_updated_columns,
+    writes::active_model_delete_is_rejected,
+    writes::actor_ids_follow_the_entity_id_type,
+    writes::unconvertible_actors_fail_the_write,
+    writes::raw_rows_take_the_column_defaults,
+    batch::soft_delete_hits_only_visible_rows,
+    batch::restore_clears_the_deletion,
+    batch::queries_split_visible_and_deleted_rows,
+    batch::batch_writes_stamp_the_current_actor,
+);

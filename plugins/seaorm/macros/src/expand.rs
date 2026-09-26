@@ -1,0 +1,139 @@
+use crate::{entity, path};
+use proc_macro2::{Span, TokenStream};
+use quote::quote;
+use syn::parse::Parser;
+use syn::{Ident, ItemStruct, LitBool, Path};
+
+#[derive(Clone, Copy)]
+pub(crate) enum IdType {
+    BigInt,
+    Uuid,
+    Text,
+}
+
+impl IdType {
+    pub(crate) fn field_type(self, audit: &TokenStream) -> TokenStream {
+        match self {
+            Self::BigInt => quote!(i64),
+            Self::Uuid => quote!(#audit::Uuid),
+            Self::Text => quote!(String),
+        }
+    }
+
+    fn variant(self, audit: &TokenStream) -> TokenStream {
+        match self {
+            Self::BigInt => quote!(#audit::AuditIdType::BigInt),
+            Self::Uuid => quote!(#audit::AuditIdType::Uuid),
+            Self::Text => quote!(#audit::AuditIdType::Text),
+        }
+    }
+}
+
+struct Arguments {
+    id: IdType,
+    behavior: bool,
+}
+
+pub(crate) fn audit(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
+    let arguments = arguments(attr)?;
+    let mut model: ItemStruct = syn::parse2(item)?;
+    let table = entity::table_name(&model)?;
+    let root = path::root()?;
+    let audit = quote!(#root::audit);
+    entity::inject(&mut model, arguments.id, &audit)?;
+    let id = arguments.id.variant(&audit);
+    let columns = entity::FIELDS.iter().map(|(field, variant)| {
+        let field = Ident::new(field, Span::call_site());
+        let variant = Ident::new(variant, Span::call_site());
+        quote!(#field: Column::#variant)
+    });
+    let behavior = arguments.behavior.then(|| behavior_impl(&audit));
+    Ok(quote! {
+        #model
+
+        impl #audit::Audited for Entity {
+            const ID: #audit::AuditIdType = #id;
+            const COLUMNS: #audit::AuditColumns<Column> = #audit::AuditColumns {
+                #(#columns,)*
+            };
+        }
+
+        #audit::__private::inventory::submit! {
+            #audit::AuditedEntity { table: #table, id: #id }
+        }
+
+        #behavior
+    })
+}
+
+fn arguments(attr: TokenStream) -> syn::Result<Arguments> {
+    let mut id = None;
+    let mut behavior = None;
+    let parser = syn::meta::parser(|meta| {
+        if meta.path.is_ident("id") {
+            if id.is_some() {
+                return Err(meta.error("duplicate #[audit] argument"));
+            }
+            id = Some(id_type(&meta.value()?.parse::<Path>()?)?);
+            Ok(())
+        } else if meta.path.is_ident("behavior") {
+            if behavior.is_some() {
+                return Err(meta.error("duplicate #[audit] argument"));
+            }
+            behavior = Some(meta.value()?.parse::<LitBool>()?.value);
+            Ok(())
+        } else {
+            Err(meta.error("unsupported #[audit] argument"))
+        }
+    });
+    parser.parse2(attr)?;
+    Ok(Arguments {
+        id: id.unwrap_or(IdType::BigInt),
+        behavior: behavior.unwrap_or(true),
+    })
+}
+
+fn id_type(path: &Path) -> syn::Result<IdType> {
+    if path.is_ident("i64") {
+        Ok(IdType::BigInt)
+    } else if path.is_ident("Uuid") {
+        Ok(IdType::Uuid)
+    } else if path.is_ident("String") {
+        Ok(IdType::Text)
+    } else {
+        Err(syn::Error::new_spanned(
+            path,
+            "#[audit] id must be i64, Uuid or String",
+        ))
+    }
+}
+
+/// hook 只做同步盖章，`db` 不参与；关闭后由调用方的实现负责调用同两个函数。
+fn behavior_impl(audit: &TokenStream) -> TokenStream {
+    let private = quote!(#audit::__private);
+    quote! {
+        #[#private::async_trait::async_trait]
+        impl #private::sea_orm::ActiveModelBehavior for ActiveModel {
+            async fn before_save<C>(
+                self,
+                _db: &C,
+                insert: bool,
+            ) -> ::core::result::Result<Self, #private::sea_orm::DbErr>
+            where
+                C: #private::sea_orm::ConnectionTrait,
+            {
+                #audit::before_save(self, insert)
+            }
+
+            async fn before_delete<C>(
+                self,
+                _db: &C,
+            ) -> ::core::result::Result<Self, #private::sea_orm::DbErr>
+            where
+                C: #private::sea_orm::ConnectionTrait,
+            {
+                #audit::before_delete(self)
+            }
+        }
+    }
+}

@@ -1,5 +1,7 @@
+use crate::audit::check_entities;
 use crate::health::{probe, HealthGate, HealthVerdict};
 use crate::DatabaseConfig;
+use kxed_core::audit::AuditConfig;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginReady, PluginResult,
     PluginShutdown, PluginStart,
@@ -31,6 +33,7 @@ impl Plugin for SeaOrmPlugin {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
+            check_entities(ctx.config::<AuditConfig>()?.actor_id_kind())?;
             let config = ctx.config::<DatabaseConfig>()?;
             let started = Instant::now();
             let startup_timeout = config.startup_timeout();

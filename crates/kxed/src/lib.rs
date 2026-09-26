@@ -15,6 +15,11 @@ use axum::http::StatusCode;
 pub use axum::Router as AxumRouter;
 pub use bytes::{Bytes, BytesMut};
 pub use kxed_core::access;
+#[cfg(not(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+)))]
 pub use kxed_core::audit;
 #[cfg(feature = "testing")]
 pub use kxed_core::testing;
@@ -40,6 +45,12 @@ use kxed_fabric::{
     MailboxHandler, TopicId, KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
     KIND_CONNECTION_PUSH, KIND_EVENT, KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
 };
+#[cfg(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+))]
+pub use kxed_plugin_seaorm::audit;
 
 #[cfg(test)]
 use kxed_presence::CONNECTION_OUTBOUND_CAPACITY;

@@ -1,0 +1,5 @@
+error: #[audit] requires #[sea_orm(table_name = "...")]
+ --> tests/ui/fail/missing_table_name.rs:3:12
+  |
+3 | pub struct Model {
+  |            ^^^^^

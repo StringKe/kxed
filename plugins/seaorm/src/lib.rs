@@ -1,10 +1,12 @@
-//! 为 kxed 提供基于 SeaORM 的数据库 lifecycle。
+//! 为 kxed 提供基于 SeaORM 的数据库 lifecycle 与业务实体审计列。
 
+pub mod audit;
 mod config;
 mod health;
 mod plugin;
 
 pub use config::{DatabaseConfig, SqliteJournalMode};
+pub use kxed_plugin_seaorm_macros::audit;
 pub use plugin::{DatabaseCapability, SeaOrmPlugin};
 pub use sea_orm;
 pub use sea_orm::DatabaseConnection;
