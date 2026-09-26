@@ -54,12 +54,19 @@ fn field(raw: Option<&str>, name: &str) -> Result<u64, String> {
 /// 激活里反复写入用的是同一个 fence，所以相等必须放行；严格小于才是「被接管
 /// 之后的迟到写入」，拒绝、计数并返回 `Ok(false)`。
 pub(super) fn commit(id: &str, fence: u64, value: u64) -> Result<bool, String> {
+    let text = |error: std::io::Error| error.to_string();
+    // 多个进程共享同一目录，读、比较、写必须在同一把文件锁内完成，否则迟到写入能让 fence 回退。
+    let lock = std::fs::File::create(path(&format!("{id}.lock"))).map_err(text)?;
+    lock.lock().map_err(text)?;
     let current = read(id)?;
     if fence < current.fence {
         REJECTED.fetch_add(1, Ordering::Relaxed);
         return Ok(false);
     }
-    std::fs::write(path(id), format!("{fence} {value}")).map_err(|error| error.to_string())?;
+    // 先写临时文件再 rename，不加锁的 `read` 只会看到完整的旧值或新值。
+    let staging = path(&format!("{id}.{}.staging", std::process::id()));
+    std::fs::write(&staging, format!("{fence} {value}")).map_err(text)?;
+    std::fs::rename(&staging, path(id)).map_err(text)?;
     Ok(true)
 }
 

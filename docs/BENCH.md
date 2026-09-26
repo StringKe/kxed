@@ -178,7 +178,7 @@ O1-O6 跑 plain 握手。PSK 下的 32 节点上限行为与全新节点 late jo
 
 ### 3.5 Resident 多进程门禁
 
-`kxed-resident-orchestrator` 启动 3 个真实 `kxed-resident-node` 进程（普通 `kxed::App`，声明一个以文件为存储的 `Counter` Resident，`fabric.placement.quorum = 2`，`lease_tick 100ms`、`lease_ttl 500ms`、`claim_grace 200ms`），通过每个进程的 `POST /counter/room-1` 驱动同一实体。全局账本要求每次成功调用恰好加一：结果未知（504/502）的调用允许后续值最多跳过等量个数，任何回退、重复或跳号都是 FAIL。
+`kxed-resident-orchestrator` 启动 3 个真实 `kxed-resident-node` 进程（普通 `kxed::App`，声明一个以文件为存储的 `Counter` Resident，`fabric.placement.quorum = 2`，`lease_tick 100ms`、`lease_ttl 500ms`、`claim_grace 200ms`），通过每个进程的 `POST /counter/room-1` 驱动同一实体。全局账本要求每次成功调用恰好加一：结果未知（504/502，或请求已写出但连接断开、应答超时或畸形）的调用允许后续值最多跳过等量个数，任何回退、重复或跳号都是 FAIL。
 
 | ID | 行为 | PASS 条件 |
 |---|---|---|
@@ -273,7 +273,7 @@ ssh 模式的前提：
 - 主机数不少于编排的实例位数：`kxed-orchestrator` 需要 N+1 台，其余编排需要各自的最大 N。
 - 启动时按 binary 目录清理上次中断遗留的 worker。控制进程从该目录运行在任一目标机上时直接报错，否则会先杀掉自己。
 - 信号按 worker 自报的 PID 发送。不同机器报告相同 PID 时直接失败，因此每次运行前给各机器设置不重叠的 PID 起点，Linux 上写 `kernel.ns_last_pid`。
-- 跨机器延迟用各机器的墙钟计算，包含 NTP 偏差。
+- 跨机器延迟用各机器的墙钟计算，包含 NTP 偏差。接收端时钟慢于发送端时该次延迟记为 0，投递正确性只看 run、sequence 与 payload。
 
 `kxed-gates --single-process` 只运行 B 与 F，不运行容量 sweep。多台同规格机器可以同时各运行一次，以平均值作为单实例指标，并同时报告最小值与最大值。这种聚合只适用于不共享外部资源的负载；共享数据源的 D 门禁不能这样做，多个单实例同时运行会改变数据库负载。
 

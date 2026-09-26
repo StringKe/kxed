@@ -16,12 +16,19 @@ pub(super) struct CounterReply {
     pub fence: u64,
 }
 
-/// 一次 counter 调用的三种结局：成功、被明确拒绝（可重试或终局）、连不上进程。
+/// 一次 counter 调用的结局。`Unreachable` 表示连接没建立、请求一定没执行；
+/// `Lost` 表示请求已写出但没拿到完整应答，handler 可能已经执行并提交。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Outcome {
     Reply(CounterReply),
     Status(u16),
     Unreachable,
+    Lost,
+}
+
+enum Failure {
+    NotSent,
+    Lost,
 }
 
 /// 进程侧探针：HTTP 端点交给 Resident 的调用数、handler 真正开始执行的次数与 fence CAS 拒绝的次数。
@@ -40,7 +47,7 @@ pub(super) struct Stored {
     pub value: u64,
 }
 
-async fn request(addr: SocketAddr, method: &str, path: &str) -> Result<(u16, String), String> {
+async fn request(addr: SocketAddr, method: &str, path: &str) -> Result<(u16, String), Failure> {
     request_within(addr, method, path, READ_TIMEOUT).await
 }
 
@@ -49,33 +56,31 @@ async fn request_within(
     method: &str,
     path: &str,
     read_timeout: Duration,
-) -> Result<(u16, String), String> {
-    let connect = tokio::time::timeout(Duration::from_millis(500), TcpStream::connect(addr))
+) -> Result<(u16, String), Failure> {
+    let mut stream = tokio::time::timeout(Duration::from_millis(500), TcpStream::connect(addr))
         .await
-        .map_err(|_| "connect timeout".to_string())?
-        .map_err(|error| error.to_string())?;
-    let mut stream = connect;
+        .map_err(|_| Failure::NotSent)?
+        .map_err(|_| Failure::NotSent)?;
     let raw = format!(
         "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
     );
+    // 写入中途失败时对端可能已收到完整请求，因此从这里起一律按结果未知处理。
     stream
         .write_all(raw.as_bytes())
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|_| Failure::Lost)?;
     let mut buffer = Vec::new();
     tokio::time::timeout(read_timeout, stream.read_to_end(&mut buffer))
         .await
-        .map_err(|_| "response timeout".to_string())?
-        .map_err(|error| error.to_string())?;
+        .map_err(|_| Failure::Lost)?
+        .map_err(|_| Failure::Lost)?;
     let text = String::from_utf8_lossy(&buffer).into_owned();
-    let (head, body) = text
-        .split_once("\r\n\r\n")
-        .ok_or_else(|| "malformed response".to_string())?;
+    let (head, body) = text.split_once("\r\n\r\n").ok_or(Failure::Lost)?;
     let status = head
         .split_whitespace()
         .nth(1)
         .and_then(|code| code.parse::<u16>().ok())
-        .ok_or_else(|| "missing status".to_string())?;
+        .ok_or(Failure::Lost)?;
     Ok((status, body.to_string()))
 }
 
@@ -94,11 +99,12 @@ pub(super) async fn block(addr: SocketAddr, id: &str, millis: u64, read: Duratio
     outcome(request_within(addr, "POST", &format!("/block/{id}?millis={millis}"), read).await)
 }
 
-fn outcome(result: Result<(u16, String), String>) -> Outcome {
+fn outcome(result: Result<(u16, String), Failure>) -> Outcome {
     match result {
         Ok((200, body)) => parse_reply(&body).map_or(Outcome::Status(200), Outcome::Reply),
         Ok((status, _)) => Outcome::Status(status),
-        Err(_) => Outcome::Unreachable,
+        Err(Failure::NotSent) => Outcome::Unreachable,
+        Err(Failure::Lost) => Outcome::Lost,
     }
 }
 
@@ -162,4 +168,34 @@ pub(super) fn metric(text: &str, series: &str) -> Option<f64> {
         let (name, value) = line.rsplit_once(' ')?;
         (name == series).then(|| value.parse::<f64>().ok())?
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{increment, Outcome};
+    use tokio::io::AsyncReadExt;
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn a_request_the_peer_received_but_never_answered_is_lost() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut buffer = [0u8; 256];
+            let _ = stream.read(&mut buffer).await;
+        });
+        assert_eq!(increment(addr, "room").await, Outcome::Lost);
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_refused_connection_is_unreachable() {
+        let addr = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        assert_eq!(increment(addr, "room").await, Outcome::Unreachable);
+    }
 }

@@ -2,7 +2,7 @@
 //! launcher 分配（local 预留临时端口，docker 用实例 IP 上的固定端口）后以
 //! `KXED__*` 环境变量传入，seeds 互指，quorum 取多数派。
 
-use kxed_bench::launch::{ports, Instance, Launcher};
+use kxed_bench::launch::{ports, Instance, Launcher, Reservation};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -14,16 +14,26 @@ pub(super) struct Ports {
     pub udp: SocketAddr,
     pub cluster: SocketAddr,
     pub gossip: SocketAddr,
+    held: Vec<Reservation>,
 }
 
 impl Ports {
+    /// 五个预留一直占位到 `start` 拉起进程前，否则 local 模式的内核会把刚释放的端口再分给下一次 bind(0)。
     pub fn reserve(launcher: &Launcher, index: usize) -> Result<Self, String> {
+        let held = vec![
+            launcher.reserve_tcp(index, ports::HTTP)?,
+            launcher.reserve_tcp(index, ports::TCP)?,
+            launcher.reserve_udp(index, ports::UDP)?,
+            launcher.reserve_tcp(index, ports::CLUSTER)?,
+            launcher.reserve_udp(index, ports::GOSSIP)?,
+        ];
         Ok(Self {
-            http: launcher.reserve_tcp(index, ports::HTTP)?,
-            tcp: launcher.reserve_tcp(index, ports::TCP)?,
-            udp: launcher.reserve_udp(index, ports::UDP)?.address,
-            cluster: launcher.reserve_tcp(index, ports::CLUSTER)?,
-            gossip: launcher.reserve_udp(index, ports::GOSSIP)?.address,
+            http: held[0].address,
+            tcp: held[1].address,
+            udp: held[2].address,
+            cluster: held[3].address,
+            gossip: held[4].address,
+            held,
         })
     }
 }
@@ -170,6 +180,7 @@ fn reseed(nodes: &mut [Node]) {
 }
 
 fn start(settings: &Settings<'_>, node: &mut Node) -> Result<(), String> {
+    node.ports.held.clear();
     let ports = &node.ports;
     let log = log_file(settings.store, node.index, node.generation)?;
     let mut launch = settings

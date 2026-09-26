@@ -247,8 +247,7 @@ fn record(index: usize, event: Probe, computation: Option<(u64, u64)>) {
         && event
             .payload
             .iter()
-            .all(|byte| *byte == event.sequence as u8)
-        && received >= event.sent_micros;
+            .all(|byte| *byte == event.sequence as u8);
     let listener = &mut ledger.listeners[index];
     let Some(seen) = listener.seen.get_mut(event.sequence as usize) else {
         listener.invalid += 1;
@@ -261,10 +260,13 @@ fn record(index: usize, event: Probe, computation: Option<(u64, u64)>) {
         listener.duplicates += 1;
     } else {
         *seen = true;
-        listener.latencies.push(received - event.sent_micros);
+        // ssh 多机下收发两端墙钟有 NTP 偏差，负延迟不代表投递错误。
+        listener
+            .latencies
+            .push(received.saturating_sub(event.sent_micros));
         listener
             .completion_latencies
-            .push(completed - event.sent_micros);
+            .push(completed.saturating_sub(event.sent_micros));
         if let Some((_, value)) = computation {
             listener.checksum = listener.checksum.wrapping_add(value);
         }

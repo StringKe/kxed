@@ -201,7 +201,10 @@ async fn calls(
                         tally.executed(reply.pid, owner, sent, cut_at.elapsed());
                     }
                     Outcome::Status(503) => tally.refused += 1,
-                    Outcome::Status(504) | Outcome::Status(502) | Outcome::Unreachable => {
+                    Outcome::Status(504)
+                    | Outcome::Status(502)
+                    | Outcome::Unreachable
+                    | Outcome::Lost => {
                         ledger.unknown();
                         tally.unknown += 1;
                     }

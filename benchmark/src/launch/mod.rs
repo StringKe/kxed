@@ -138,28 +138,37 @@ impl Launcher {
         }
     }
 
-    /// local 模式持有一个已绑定的 UDP socket，直到调用方在拉起进程前释放它。
+    /// local 模式持有一个已绑定的 socket，直到调用方在拉起进程前释放它。
     pub fn reserve_udp(&self, index: usize, fixed: u16) -> Result<Reservation, String> {
         if self.isolated() {
-            return Ok(Reservation {
-                address: SocketAddr::new(self.host(index)?, fixed),
-                _socket: None,
-            });
+            return self.reserve_fixed(index, fixed);
         }
         let socket = UdpSocket::bind("127.0.0.1:0").map_err(|error| error.to_string())?;
         Ok(Reservation {
             address: socket.local_addr().map_err(|error| error.to_string())?,
-            _socket: Some(socket),
+            _udp: Some(socket),
+            _tcp: None,
         })
     }
 
-    pub fn reserve_tcp(&self, index: usize, fixed: u16) -> Result<SocketAddr, String> {
+    pub fn reserve_tcp(&self, index: usize, fixed: u16) -> Result<Reservation, String> {
         if self.isolated() {
-            return Ok(SocketAddr::new(self.host(index)?, fixed));
+            return self.reserve_fixed(index, fixed);
         }
-        TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .map_err(|error| error.to_string())
+        let listener = TcpListener::bind("127.0.0.1:0").map_err(|error| error.to_string())?;
+        Ok(Reservation {
+            address: listener.local_addr().map_err(|error| error.to_string())?,
+            _udp: None,
+            _tcp: Some(listener),
+        })
+    }
+
+    fn reserve_fixed(&self, index: usize, port: u16) -> Result<Reservation, String> {
+        Ok(Reservation {
+            address: SocketAddr::new(self.host(index)?, port),
+            _udp: None,
+            _tcp: None,
+        })
     }
 
     pub fn startup_allowance(&self) -> Duration {
@@ -227,7 +236,8 @@ impl Drop for Launcher {
 
 pub struct Reservation {
     pub address: SocketAddr,
-    _socket: Option<UdpSocket>,
+    _udp: Option<UdpSocket>,
+    _tcp: Option<TcpListener>,
 }
 
 pub struct Launch<'a> {

@@ -111,7 +111,7 @@ async fn drive(
                 ledger.unknown();
                 tally.unknown += 1;
             }
-            Outcome::Status(_) | Outcome::Unreachable => {
+            Outcome::Status(_) | Outcome::Unreachable | Outcome::Lost => {
                 unreachable!("classify admits only replies, 503, 504 and 502")
             }
         }
@@ -131,7 +131,7 @@ async fn drive(
 fn classify(outcome: Outcome) -> Result<Outcome, String> {
     match outcome {
         Outcome::Reply(_) | Outcome::Status(502..=504) => Ok(outcome),
-        Outcome::Unreachable => Err("did not answer".into()),
+        Outcome::Unreachable | Outcome::Lost => Err("did not answer".into()),
         Outcome::Status(other) => Err(format!("answered HTTP {other}")),
     }
 }

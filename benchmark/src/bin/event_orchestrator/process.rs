@@ -126,10 +126,13 @@ impl Node {
             Ok(Some(report))
         }
         .await;
-        if result.is_err() {
-            self.kill().await?;
+        match result {
+            Err(first) => match self.kill().await {
+                Ok(()) => Err(first),
+                Err(second) => Err(format!("{first}; {second}")),
+            },
+            ok => ok,
         }
-        result
     }
 
     pub async fn kill(&mut self) -> Result<(), String> {

@@ -105,13 +105,21 @@ impl Node {
             }
         }
         .await;
-        if result.is_err() {
-            self.child.start_kill()?;
-            tokio::time::timeout(Duration::from_secs(5), self.child.wait())
-                .await
-                .map_err(|_| "worker kill timeout")?
-                .map_err(|error| error.to_string())?;
+        match result {
+            Err(first) => match self.force_kill().await {
+                Ok(()) => Err(first),
+                Err(second) => Err(format!("{first}; {second}")),
+            },
+            ok => ok,
         }
-        result
+    }
+
+    async fn force_kill(&mut self) -> Result<(), String> {
+        self.child.start_kill().map_err(|error| error.to_string())?;
+        tokio::time::timeout(Duration::from_secs(5), self.child.wait())
+            .await
+            .map_err(|_| "worker kill timeout")?
+            .map_err(|error| error.to_string())?;
+        Ok(())
     }
 }

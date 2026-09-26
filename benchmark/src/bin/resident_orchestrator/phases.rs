@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 pub(super) const ROOM: &str = "room-1";
 
-/// 在 `deadline` 内反复调用直到成功；503 是可重试拒绝，504/502 记为结果未知。
+/// 在 `deadline` 内反复调用直到成功；503 与连接未建立可重试，504/502 与
+/// 请求写出后丢失应答记为结果未知。
 pub(super) async fn call_until_ok(
     node: &Node,
     ledger: &mut Ledger,
@@ -24,7 +25,7 @@ pub(super) async fn call_until_ok(
                 return Ok(reply);
             }
             Outcome::Status(503) | Outcome::Unreachable => {}
-            Outcome::Status(504) | Outcome::Status(502) => ledger.unknown(),
+            Outcome::Status(504) | Outcome::Status(502) | Outcome::Lost => ledger.unknown(),
             Outcome::Status(other) => {
                 return Err(format!(
                     "{phase}: node {} answered HTTP {other}",

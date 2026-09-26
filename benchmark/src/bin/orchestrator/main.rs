@@ -27,10 +27,13 @@ async fn main() {
 }
 
 async fn run() -> Result<(), String> {
-    let count = std::env::var("KXED_N")
-        .ok()
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(10);
+    let count = match std::env::var("KXED_N") {
+        Err(std::env::VarError::NotPresent) => 10,
+        Ok(value) => value
+            .parse::<usize>()
+            .map_err(|error| format!("KXED_N={value:?} is not a process count: {error}"))?,
+        Err(error) => return Err(format!("KXED_N: {error}")),
+    };
     if !(10..=31).contains(&count) {
         return Err("KXED_N must be in 10..=31 so the late node remains within 32".into());
     }

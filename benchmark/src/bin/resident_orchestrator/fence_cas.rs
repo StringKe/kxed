@@ -150,7 +150,7 @@ async fn read_until_ok(node: &Node, deadline: Instant) -> Result<http::CounterRe
     loop {
         match http::read(node.http, ROOM).await {
             Outcome::Reply(reply) => return Ok(reply),
-            Outcome::Status(502..=504) | Outcome::Unreachable => {}
+            Outcome::Status(502..=504) | Outcome::Unreachable | Outcome::Lost => {}
             Outcome::Status(other) => {
                 return Err(format!(
                     "R7: node {} answered a read with HTTP {other}",
@@ -231,7 +231,7 @@ fn absorb(outcome: Outcome, owner: u32, ledger: &mut Ledger, what: &str) -> Resu
             reply.value, reply.fence
         )),
         Outcome::Reply(reply) => ledger.record("R7", reply),
-        Outcome::Status(504) | Outcome::Status(502) => {
+        Outcome::Status(504) | Outcome::Status(502) | Outcome::Lost => {
             ledger.unknown();
             Ok(())
         }
