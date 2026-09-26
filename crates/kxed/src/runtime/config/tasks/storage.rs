@@ -8,7 +8,7 @@ pub(super) struct StorageSection {
     namespace: String,
     max_connections: u32,
     #[serde(with = "humantime_serde")]
-    startup_timeout: Duration,
+    pub startup_timeout: Duration,
     #[serde(with = "humantime_serde")]
     connect_timeout: Duration,
     #[serde(with = "humantime_serde")]

@@ -58,6 +58,7 @@ pub(crate) fn spawn_udp_receive(
         let mut buffer = vec![0_u8; UDP_RECEIVE_BUFFER_SIZE];
         let mut handlers = FuturesUnordered::new();
         let mut receiving = true;
+        let mut paused_until = None;
         loop {
             if !receiving && handlers.is_empty() {
                 break;
@@ -68,14 +69,14 @@ pub(crate) fn spawn_udp_receive(
                 Some(outcome) = handlers.next(), if !handlers.is_empty() => {
                     record_udp_handler_outcome(&runtime, outcome);
                 }
-                received = socket.recv_from(&mut buffer), if receiving => {
+                () = sleep_until(paused_until), if receiving && paused_until.is_some() => paused_until = None,
+                received = socket.recv_from(&mut buffer), if receiving && paused_until.is_none() => {
                     let (length, src) = match received {
                         Ok(received) => received,
                         Err(error) => {
-                            if !*shutdown.borrow() {
-                                runtime.task_failed(format!("UDP receive: {error}"));
-                            }
-                            receiving = false;
+                            // 退避期间仍驱动已派发的 handler，只暂停接收。
+                            paused_until = crate::protocol::accept::backoff(&error, "udp", "receive")
+                                .map(|delay| tokio::time::Instant::now() + delay);
                             continue;
                         }
                     };
@@ -112,6 +113,13 @@ pub(crate) fn spawn_udp_receive(
 
 fn udp_payload_allowed(length: usize) -> bool {
     length <= MAX_UDP_PAYLOAD
+}
+
+async fn sleep_until(deadline: Option<tokio::time::Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => std::future::pending().await,
+    }
 }
 
 enum UdpHandlerOutcome {

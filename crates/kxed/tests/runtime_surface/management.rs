@@ -170,3 +170,55 @@ async fn background_processes_keep_operations_endpoints_on_the_public_listener()
 
     running.shutdown().await.expect("shutdown");
 }
+
+/// text format 0.0.4 按 family 成组解析：样本前必须有自己 family 的 `# TYPE`，同一 family 不能在别处再出现。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn metrics_exposition_groups_every_sample_under_its_type_line() {
+    let running = App::new()
+        .runtime_config(test_runtime_config(true, true, true))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .routes(|router| {
+            router.get("/api/hello", || async { "world" });
+        })
+        .start()
+        .await
+        .expect("start");
+    assert_eq!(http_get(running.http_addr(), "/api/hello").await.0, 200);
+    let (status, body) = http_get(running.http_addr(), "/metrics").await;
+    assert_eq!(status, 200);
+
+    let mut typed = std::collections::HashSet::new();
+    let mut current: Option<(&str, &str)> = None;
+    let mut violations = Vec::new();
+    for line in body.lines() {
+        if let Some(declaration) = line.strip_prefix("# TYPE ") {
+            let (family, kind) = declaration.split_once(' ').expect("TYPE line has a kind");
+            if !typed.insert(family) {
+                violations.push(format!("family {family} is declared twice"));
+            }
+            current = Some((family, kind));
+            continue;
+        }
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let sample = line.split(['{', ' ']).next().unwrap();
+        let belongs = current.is_some_and(|(family, kind)| {
+            sample == family
+                || (matches!(kind, "histogram" | "summary")
+                    && ["_bucket", "_sum", "_count"]
+                        .iter()
+                        .any(|suffix| sample.strip_suffix(suffix) == Some(family)))
+        });
+        if !belongs {
+            violations.push(format!("`{line}` under {current:?}"));
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "samples outside their own TYPE group:\n{}",
+        violations.join("\n")
+    );
+
+    running.shutdown().await.expect("shutdown");
+}

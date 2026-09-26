@@ -2,7 +2,7 @@ use super::admission::{
     ConnectionAdmissionRejects, HttpRequestAdmissionRejects, CONNECTION_CAPACITY,
     HTTP_OPERATIONS_CAPACITY,
 };
-use super::types::{ChildTaskRegistry, ReceiverRejectMetrics, Runtime};
+use super::types::{ChildTaskRegistry, ReceiverRejectMetrics, Runtime, RuntimeTask};
 use super::udp::bindings::UdpBindingRegistry;
 use crate::plugin::{AppState, PluginLifecycle, PluginReadiness};
 use crate::protocol::http::MetricsRenderer;
@@ -38,9 +38,9 @@ pub(crate) struct RuntimeSettings {
 }
 
 pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSettings) -> Arc<Runtime> {
-    // 埋点在 plugin init 和 handler 里随时发生，recorder 必须先于 runtime 可见就位。
-    super::metrics::recorder::install();
     let (shutdown_tx, _) = watch::channel(false);
+    // 埋点在 plugin init 和 handler 里随时发生，recorder 必须先于 runtime 可见就位。
+    let upkeep = super::metrics::recorder::spawn_upkeep(shutdown_tx.subscribe());
     Arc::new(Runtime {
         plugin_state: settings.plugin_state,
         plugin_readiness: settings.plugin_readiness,
@@ -69,7 +69,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         shutdown_tx,
         #[cfg(test)]
         shutdown_started: AtomicBool::new(false),
-        tasks: Mutex::new(Vec::new()),
+        tasks: Mutex::new(upkeep.into_iter().map(RuntimeTask::Plain).collect()),
         task_errors: Mutex::new(Vec::new()),
         connections: Mutex::new(HashMap::new()),
         connection_count: std::sync::atomic::AtomicU64::new(0),

@@ -1,0 +1,126 @@
+//! HTTP listener 的连接边界：请求头读取超时覆盖慢速请求头与空闲连接，连接上限在
+//! request permit 之前生效。
+
+use crate::runtime::HTTP_HEADER_READ_TIMEOUT;
+use crate::{http_serve, AxumRouter, HttpConnectionLimit};
+use axum::routing::get;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::watch;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+struct Served {
+    addr: SocketAddr,
+    busy: Arc<AtomicU64>,
+    _shutdown: watch::Sender<bool>,
+}
+
+async fn serve_with(capacity: usize, header_read_timeout: Duration) -> Served {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let busy = Arc::new(AtomicU64::new(0));
+    let (shutdown, receiver) = watch::channel(false);
+    let router = AxumRouter::new().route("/", get(|| async { "ok" }));
+    http_serve(
+        listener,
+        router,
+        receiver,
+        TaskTracker::new(),
+        CancellationToken::new(),
+        HttpConnectionLimit::new(capacity, busy.clone(), header_read_timeout),
+    );
+    Served {
+        addr,
+        busy,
+        _shutdown: shutdown,
+    }
+}
+
+/// EOF 与连接错误都说明服务端已经关闭连接。
+async fn wait_closed(stream: &mut TcpStream) {
+    let mut buffer = [0_u8; 256];
+    while let Ok(read) = stream.read(&mut buffer).await {
+        if read == 0 {
+            return;
+        }
+    }
+}
+
+const SHORT_HEADER_READ: Duration = Duration::from_millis(300);
+
+async fn read_response(stream: &mut TcpStream) {
+    let mut response = Vec::new();
+    let mut buffer = [0_u8; 256];
+    while !response.ends_with(b"\r\n\r\nok") {
+        let read = stream.read(&mut buffer).await.unwrap();
+        assert_ne!(read, 0, "the connection closed before the response");
+        response.extend_from_slice(&buffer[..read]);
+    }
+}
+
+#[tokio::test]
+async fn idle_slow_header_and_keep_alive_connections_close_after_the_header_read_timeout() {
+    let served = serve_with(8, SHORT_HEADER_READ).await;
+    let mut idle = TcpStream::connect(served.addr).await.unwrap();
+    let mut slow = TcpStream::connect(served.addr).await.unwrap();
+    slow.write_all(b"GET / HTTP/1.1\r\nHost: kxed\r\n")
+        .await
+        .unwrap();
+    let mut kept = TcpStream::connect(served.addr).await.unwrap();
+    kept.write_all(b"GET / HTTP/1.1\r\nHost: kxed\r\n\r\n")
+        .await
+        .unwrap();
+    read_response(&mut kept).await;
+    let started = Instant::now();
+
+    let bound = Duration::from_secs(5);
+    tokio::time::timeout(bound, wait_closed(&mut idle))
+        .await
+        .expect("an idle connection stayed open past the header read timeout");
+    tokio::time::timeout(bound, wait_closed(&mut slow))
+        .await
+        .expect("a slow header stayed open past the header read timeout");
+    tokio::time::timeout(bound, wait_closed(&mut kept))
+        .await
+        .expect("an idle keep-alive connection stayed open past the header read timeout");
+    assert!(started.elapsed() >= SHORT_HEADER_READ);
+}
+
+#[tokio::test]
+async fn a_full_listener_closes_new_connections_until_one_is_released() {
+    let served = serve_with(2, HTTP_HEADER_READ_TIMEOUT).await;
+    let first = TcpStream::connect(served.addr).await.unwrap();
+    let _second = TcpStream::connect(served.addr).await.unwrap();
+    let mut rejected = TcpStream::connect(served.addr).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), wait_closed(&mut rejected))
+        .await
+        .expect("the connection over the limit was kept open");
+    assert_eq!(served.busy.load(Ordering::Relaxed), 1);
+
+    drop(first);
+    // 服务端读到 EOF、连接 future 结束之后 permit 才归还。
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let mut stream = TcpStream::connect(served.addr).await.unwrap();
+        stream
+            .write_all(b"GET / HTTP/1.1\r\nHost: kxed\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let mut response = Vec::new();
+        let _ = stream.read_to_end(&mut response).await;
+        if response.starts_with(b"HTTP/1.1 200") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "a released slot was never reused"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}

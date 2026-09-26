@@ -157,3 +157,75 @@ async fn cancel_and_probe_rounds_collect_every_peer_reply_and_count_the_unreacha
     }
     first.shutdown().await;
 }
+
+/// 已建 session 却从不应答的成员（SIGSTOP 未判死）：ask 只能等满 deadline。
+struct Stalled;
+
+impl kxed_fabric::MailboxHandler for Stalled {
+    fn on_tell(&self, _envelope: kxed_fabric::Envelope) {}
+
+    fn on_ask(&self, _envelope: kxed_fabric::Envelope) -> crate::DispatchFut {
+        Box::pin(std::future::pending())
+    }
+}
+
+/// 串行宣告会把 schedule_cron 拖成停摆成员数乘以 deadline；与 cancel、probe 同一条有界并发扇出时，
+/// 停摆成员的等待互相重叠，送达成员的应答照常收齐。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn announce_overlaps_stalled_members_and_still_collects_live_replies() {
+    let first = FabricHandle::boot(config(Vec::new()), Arc::new(EchoHandler))
+        .await
+        .expect("boot first");
+    let seeds = vec![first.gossip_advertise().unwrap().to_string()];
+    let mut peers = Vec::new();
+    for handler in [
+        Arc::new(Stalled) as Arc<dyn kxed_fabric::MailboxHandler>,
+        Arc::new(Stalled),
+        Arc::new(EchoHandler),
+    ] {
+        peers.push(
+            FabricHandle::boot(config(seeds.clone()), handler)
+                .await
+                .expect("boot peer"),
+        );
+    }
+    let placement = FabricCronPlacement::new(first.clone());
+    let ids: Vec<_> = peers.iter().map(FabricHandle::local_id).collect();
+    wait_until(
+        || {
+            first.session_count() == ids.len()
+                && first
+                    .with_eligible_task_schedulers(|nodes| ids.iter().all(|id| nodes.contains(id)))
+        },
+        "three peers joining the mesh and the scheduling projection",
+    )
+    .await;
+    let warm = tokio::time::Instant::now() + Duration::from_secs(10);
+    while placement
+        .announce_schedule(Bytes::from_static(b"warm"), Duration::from_millis(200))
+        .await
+        .is_empty()
+    {
+        assert!(
+            tokio::time::Instant::now() < warm,
+            "the live peer never answered"
+        );
+    }
+
+    let deadline = Duration::from_secs(1);
+    let started = tokio::time::Instant::now();
+    let replies = placement
+        .announce_schedule(Bytes::from_static(b"announce"), deadline)
+        .await;
+    let elapsed = started.elapsed();
+    for peer in peers {
+        peer.shutdown().await;
+    }
+    first.shutdown().await;
+
+    assert_eq!(replies, vec![Bytes::from_static(b"announce")]);
+    assert!(
+        elapsed < deadline * 2,
+        "two stalled members were waited on one after another: {elapsed:?}"
+    );
+}

@@ -14,9 +14,14 @@ mod public_config;
 mod types;
 mod udp;
 
-pub(crate) use admission::{ConnectionAdmission, ConnectionProtocol, HttpRequestAdmission};
+pub(crate) use admission::{
+    ConnectionAdmission, ConnectionProtocol, HttpConnectionLimit, HttpListener,
+    HttpRequestAdmission,
+};
 #[cfg(test)]
-pub(crate) use admission::{CONNECTION_CAPACITY, HTTP_OPERATIONS_CAPACITY};
+pub(crate) use admission::{
+    CONNECTION_CAPACITY, HTTP_HEADER_READ_TIMEOUT, HTTP_OPERATIONS_CAPACITY,
+};
 #[cfg(test)]
 pub(crate) use boot::boot_runtime;
 pub(crate) use compose::{compose_runtime, RuntimeComponents, RuntimeSettings};

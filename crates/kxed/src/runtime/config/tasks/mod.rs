@@ -133,6 +133,7 @@ impl TasksSection {
         settings.remote_execute_deadline = self.remote_execute_timeout;
         settings.storage_lease_duration = self.storage.lease_duration;
         settings.storage_poll_interval = self.storage.poll_interval;
+        settings.storage_startup_deadline = self.storage.startup_timeout;
         // 先报公开配置键：consumer 写的是 `tasks.*`，先撞上内部字段名的错误
         // 会把「超出承诺上限」说成一个他们没写过的字段。
         self.validate_public_limits()?;

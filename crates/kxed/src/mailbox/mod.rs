@@ -20,14 +20,17 @@ pub(crate) use dispatch_load::DispatchLoad;
 pub(crate) use slot::HandlerSlot;
 
 use crate::events::fanout_local;
+use crate::Runtime;
 use crate::{
     AskHandlerError, Bytes, ClientFrame, Dest, Envelope, EventService, FabricHandle,
     MailboxHandler, NodeCapabilities, PresenceRuntime, ReceiverRejectMetrics, Reject, TopicFanout,
     KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_EVENT,
     KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC,
 };
+use futures_util::FutureExt;
+use std::panic::AssertUnwindSafe;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 pub(crate) struct AppMailbox {
     pub(crate) presence: Arc<PresenceRuntime>,
@@ -37,6 +40,7 @@ pub(crate) struct AppMailbox {
     pub(crate) capabilities: NodeCapabilities,
     pub(crate) dispatch_load: Arc<DispatchLoad>,
     pub(crate) connection_push_rejects: Arc<ReceiverRejectMetrics>,
+    pub(crate) runtime: Weak<Runtime>,
 }
 
 impl AppMailbox {
@@ -152,9 +156,18 @@ impl MailboxHandler for AppMailbox {
         if let Some(registration) = dispatch_registration(envelope.kind) {
             let active = self.dispatch_load.enter();
             let future = dispatch::invoke_dispatch(registration, envelope.payload);
+            let runtime = self.runtime.clone();
             return Box::pin(async move {
                 let _active = active;
-                future.await
+                let outcome = AssertUnwindSafe(future).catch_unwind().await;
+                outcome.unwrap_or_else(|_| {
+                    if let Some(runtime) = runtime.upgrade() {
+                        runtime.handler_panicked("dispatch", registration.name);
+                    }
+                    Err(AskHandlerError::from(Bytes::from_static(
+                        kxed_fabric::HANDLER_PANIC_PAYLOAD,
+                    )))
+                })
             });
         }
         Box::pin(async {

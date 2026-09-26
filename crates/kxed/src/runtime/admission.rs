@@ -1,7 +1,10 @@
 use super::Runtime;
 use crate::Reject;
 use std::fmt::Write as _;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 pub(crate) const CONNECTION_CAPACITY: usize = 4_096;
 pub(crate) const HTTP_OPERATIONS_CAPACITY: usize = 64;
@@ -22,6 +25,52 @@ pub(crate) struct ConnectionAdmission {
 
 pub(crate) struct HttpRequestAdmission {
     _permit: tokio::sync::OwnedSemaphorePermit,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum HttpListener {
+    /// 公网与独立 WebSocket 端口，请求容量是 `server.http.max_in_flight`。
+    Business,
+    /// 独立 management 端口，请求容量是 operations semaphore。
+    Operations,
+}
+
+/// 每个请求头（含 keep-alive 连接等待下一个请求的空闲期）必须在这段时间内读完。
+pub(crate) const HTTP_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// 单个 HTTP listener 的连接边界。request permit 在请求头解析完才取，慢速发送请求头或
+/// 空闲 keep-alive 的连接此前已经占住 fd、task 与读缓冲，只能按连接计数与读头时限约束。
+#[derive(Clone)]
+pub(crate) struct HttpConnectionLimit {
+    slots: Arc<Semaphore>,
+    busy: Arc<AtomicU64>,
+    header_read_timeout: Duration,
+}
+
+impl HttpConnectionLimit {
+    pub(crate) fn new(
+        capacity: usize,
+        busy: Arc<AtomicU64>,
+        header_read_timeout: Duration,
+    ) -> Self {
+        Self {
+            slots: Arc::new(Semaphore::new(capacity)),
+            busy,
+            header_read_timeout,
+        }
+    }
+
+    pub(crate) fn try_admit(&self) -> Option<OwnedSemaphorePermit> {
+        let permit = self.slots.clone().try_acquire_owned().ok();
+        if permit.is_none() {
+            self.busy.fetch_add(1, Ordering::Relaxed);
+        }
+        permit
+    }
+
+    pub(crate) fn header_read_timeout(&self) -> Duration {
+        self.header_read_timeout
+    }
 }
 
 #[derive(Default)]
@@ -56,6 +105,7 @@ pub(super) struct ConnectionAdmissionRejects {
     websocket_closed: std::sync::atomic::AtomicU64,
     tcp_busy: std::sync::atomic::AtomicU64,
     tcp_closed: std::sync::atomic::AtomicU64,
+    http_busy: Arc<AtomicU64>,
 }
 
 impl ConnectionAdmissionRejects {
@@ -87,6 +137,7 @@ impl ConnectionAdmissionRejects {
             ),
             ("tcp", "busy", self.tcp_busy.load(Ordering::Relaxed)),
             ("tcp", "closed", self.tcp_closed.load(Ordering::Relaxed)),
+            ("http", "busy", self.http_busy.load(Ordering::Relaxed)),
         ] {
             let _ = writeln!(
                 output,
@@ -97,6 +148,19 @@ impl ConnectionAdmissionRejects {
 }
 
 impl Runtime {
+    /// HTTP/1 每条连接同一时刻只有一个请求，连接上限取请求容量的 2 倍，余量留给 keep-alive 空闲连接。
+    pub(crate) fn http_connection_limit(&self, listener: HttpListener) -> HttpConnectionLimit {
+        let requests = match listener {
+            HttpListener::Business => self.http_max_in_flight,
+            HttpListener::Operations => HTTP_OPERATIONS_CAPACITY,
+        };
+        HttpConnectionLimit::new(
+            requests.saturating_mul(2),
+            self.connection_admission_rejects.http_busy.clone(),
+            HTTP_HEADER_READ_TIMEOUT,
+        )
+    }
+
     pub(crate) fn try_admit_http_request(
         &self,
     ) -> std::result::Result<HttpRequestAdmission, Reject> {

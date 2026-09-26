@@ -2,8 +2,8 @@ use super::TransportPlugin;
 use crate::{
     health_router, http_serve, mount_ws_routes, spawn_tcp_accept, spawn_udp_expirer,
     spawn_udp_receive, spawn_udp_writer, track_http_requests, AxumRouter, DatagramSender,
-    HttpState, PluginError, PluginResult, PublicHttpGraphs, Router, Runtime, RuntimeTask,
-    SealedHttpPipeline,
+    HttpListener, HttpState, PluginError, PluginResult, PublicHttpGraphs, Router, Runtime,
+    RuntimeTask, SealedHttpPipeline,
 };
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -83,11 +83,21 @@ impl TransportPlugin {
         } else {
             reserve_probe_capacity(public_router, runtime.clone())
         };
-        self.spawn_http(runtime.clone(), http_listener, public_router);
+        self.spawn_http(
+            runtime.clone(),
+            http_listener,
+            public_router,
+            HttpListener::Business,
+        );
         if let Some((mgmt_listener, _)) = management_listener {
             let router = track_http_requests(health, runtime.clone());
             let router = reserve_probe_capacity(router, runtime.clone());
-            self.spawn_http(runtime.clone(), mgmt_listener, router);
+            self.spawn_http(
+                runtime.clone(),
+                mgmt_listener,
+                router,
+                HttpListener::Operations,
+            );
         }
         self.spawn_websocket(
             runtime.clone(),
@@ -101,13 +111,20 @@ impl TransportPlugin {
         Ok(())
     }
 
-    fn spawn_http(&self, runtime: Arc<Runtime>, listener: TcpListener, router: AxumRouter) {
+    fn spawn_http(
+        &self,
+        runtime: Arc<Runtime>,
+        listener: TcpListener,
+        router: AxumRouter,
+        kind: HttpListener,
+    ) {
         runtime.tasks.lock().push(RuntimeTask::Http(http_serve(
             listener,
             router,
             runtime.shutdown_tx.subscribe(),
             runtime.http_connections.clone(),
             runtime.http_connection_cancel.clone(),
+            runtime.http_connection_limit(kind),
         )));
     }
 
@@ -127,7 +144,7 @@ impl TransportPlugin {
             // 独立 WebSocket 端口从不提供 operations 端点，但准入按路径分类：不挡住这三个路径，
             // 打向它的 GET /metrics 照样能吃掉 health 端口的 operations 预算。
             let router = isolate_operations_paths(router);
-            self.spawn_http(runtime, listener, router);
+            self.spawn_http(runtime, listener, router, HttpListener::Business);
             Some(addr)
         } else if self.public_enabled && has_routes {
             Some(actual_http)

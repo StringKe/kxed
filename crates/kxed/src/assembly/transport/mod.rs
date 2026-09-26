@@ -143,9 +143,8 @@ impl Plugin for TransportPlugin {
         })
     }
 
-    /// 停止接纳与关连接必须分开：能力 plugin 排在 transport 之后 drain，实体
-    /// `deactivate` 要给客户端发最后一帧，此刻连接必须还在。这里只关准入，
-    /// 已建连接不动，真正的关闭留给 `drain`。
+    /// 停止接纳与关连接必须分开：其余 plugin 的 `begin_drain` 排在这里之后、任何 `drain`
+    /// 之前，业务在那里给客户端发最后一帧，此刻连接必须还在。这里只关准入，关闭留给 `drain`。
     fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
             Self::runtime(&ctx)?.stop_admission();

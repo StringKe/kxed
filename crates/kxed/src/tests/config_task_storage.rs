@@ -6,18 +6,18 @@ fn task_storage_defaults_and_source_precedence_reach_typed_settings() {
     std::fs::create_dir_all(root.path().join("config")).unwrap();
     std::fs::write(
         root.path().join("config/tasks.toml"),
-        "[storage]\nlease_duration = '15s'\npoll_interval = '250ms'\n",
+        "[storage]\nlease_duration = '15s'\npoll_interval = '250ms'\nstartup_timeout = '20s'\n",
     )
     .unwrap();
     std::fs::write(
         root.path().join(".env"),
-        "KXED__TASKS__STORAGE__LEASE_DURATION=12s\nKXED__TASKS__STORAGE__POLL_INTERVAL=200ms\n",
+        "KXED__TASKS__STORAGE__LEASE_DURATION=12s\nKXED__TASKS__STORAGE__POLL_INTERVAL=200ms\nKXED__TASKS__STORAGE__STARTUP_TIMEOUT=15s\n",
     )
     .unwrap();
-    for (files, dotenv, expected_lease, expected_poll) in [
-        (false, false, 30, 100),
-        (true, false, 15, 250),
-        (true, true, 12, 200),
+    for (files, dotenv, expected_lease, expected_poll, expected_startup) in [
+        (false, false, 30, 100, 10),
+        (true, false, 15, 250, 20),
+        (true, true, 12, 200, 15),
     ] {
         let repository = ConfigLoader::testing()
             .root(root.path())
@@ -36,6 +36,10 @@ fn task_storage_defaults_and_source_precedence_reach_typed_settings() {
         assert_eq!(
             settings.storage_poll_interval,
             std::time::Duration::from_millis(expected_poll)
+        );
+        assert_eq!(
+            settings.storage_startup_deadline,
+            std::time::Duration::from_secs(expected_startup)
         );
     }
     let repository = ConfigLoader::testing()

@@ -30,8 +30,8 @@ pub(crate) fn spawn_tcp_accept(
             let (stream, _) = match accepted {
                 Ok(accepted) => accepted,
                 Err(error) => {
-                    if !*shutdown.borrow() {
-                        runtime.task_failed(format!("TCP accept: {error}"));
+                    if crate::protocol::accept::retry_after(&error, "tcp", &mut shutdown).await {
+                        continue;
                     }
                     break;
                 }
@@ -47,6 +47,7 @@ pub(crate) fn spawn_tcp_accept(
                     continue;
                 }
             };
+            crate::protocol::accept::enable_keepalive(&stream, "tcp");
             let (read, write) = stream.into_split();
             let (ctx, receiver) =
                 new_admitted_connection(&runtime, ConnectionWire::Binary, &admission, None);

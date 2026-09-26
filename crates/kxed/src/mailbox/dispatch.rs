@@ -4,6 +4,7 @@ use axum::http::StatusCode;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::future::{poll_fn, Future};
+use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, LazyLock};
@@ -218,6 +219,8 @@ pub fn dispatch_deadline() -> tokio::time::Instant {
 }
 
 async fn run_local_until<F: Future>(
+    runtime: &Runtime,
+    identity: &'static str,
     future: F,
     deadline: tokio::time::Instant,
 ) -> std::result::Result<F::Output, DispatchRemoteError> {
@@ -227,7 +230,14 @@ async fn run_local_until<F: Future>(
         if tokio::time::Instant::now() >= deadline {
             return Poll::Ready(Err(DispatchRemoteError::Timeout));
         }
-        future.as_mut().poll(context).map(Ok)
+        // 远端执行进程把 panic 收成 500；本机调用同样收口，不能打穿调用方的连接任务。
+        match std::panic::catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(context))) {
+            Ok(poll) => poll.map(Ok),
+            Err(_) => {
+                runtime.handler_panicked("dispatch", identity);
+                Poll::Ready(Err(DispatchRemoteError::HandlerPanic))
+            }
+        }
     });
     tokio::time::timeout_at(deadline, guarded)
         .await
@@ -236,6 +246,8 @@ async fn run_local_until<F: Future>(
 
 #[doc(hidden)]
 pub async fn dispatch_local_until<F, T, E>(
+    route: DispatchRoute,
+    identity: &'static str,
     future: F,
     deadline: tokio::time::Instant,
 ) -> std::result::Result<T, E>
@@ -243,7 +255,7 @@ where
     F: Future<Output = std::result::Result<T, E>>,
     E: From<AppErr>,
 {
-    match run_local_until(future, deadline).await {
+    match run_local_until(&route.runtime, identity, future, deadline).await {
         Ok(result) => result,
         Err(error) => Err(E::from(error.into_app())),
     }
@@ -269,9 +281,16 @@ pub async fn dispatch_remote_until_detailed(
     deadline: tokio::time::Instant,
 ) -> std::result::Result<Bytes, DispatchRemoteError> {
     if route.is_local() {
-        return run_local_until(dispatch_local(kind, payload), deadline)
-            .await?
-            .map_err(DispatchRemoteError::App);
+        let identity =
+            dispatch_registration(kind).map_or("unregistered", |registration| registration.name);
+        return run_local_until(
+            &route.runtime,
+            identity,
+            dispatch_local(kind, payload),
+            deadline,
+        )
+        .await?
+        .map_err(DispatchRemoteError::App);
     }
     let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
     if remaining.is_zero() {

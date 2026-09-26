@@ -80,8 +80,8 @@ impl Running {
             .take()
             .ok_or_else(|| AppErr::message("runtime lifecycle is unavailable"))?;
         owner.begin_shutdown();
-        // 只停准入：连接的收口信号由 TransportPlugin::drain 发，在此之前实体
-        // deactivate 还要往已建连接写最后一帧。
+        // 只停准入：连接的收口信号由 TransportPlugin::drain 发，在此之前各 plugin 的
+        // begin_drain 还要往已建连接写最后一帧。
         self.runtime.stop_admission();
         owner.disarm_drop_spawn();
         let runtime = self.runtime.clone();

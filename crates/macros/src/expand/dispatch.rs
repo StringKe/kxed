@@ -157,7 +157,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             };
             let deadline = #kxed::dispatch_deadline();
             if route.is_local() {
-                #kxed::dispatch_local_until(#local_call, deadline).await
+                #kxed::dispatch_local_until(route, #identity_const, #local_call, deadline).await
             } else {
                 let payload = match #kxed::postcard_bytes(&#payload_expr)
                     .and_then(|args| #kxed::dispatch_request_bytes(#identity_const, #version_const, args))

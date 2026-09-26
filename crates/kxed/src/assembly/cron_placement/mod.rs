@@ -144,35 +144,11 @@ impl CronPlacement for FabricCronPlacement {
         })
     }
 
-    /// schedule 模板扇出：逐个投给 scheduling 资格成员（不含本机），
-    /// 原样回传每个成员的应答。送不到的成员靠 owner 的周期性重宣告收敛。
+    /// schedule 模板扇出：与 probe 同一条有界并发扇出，原样回传每个成员的应答。
+    /// 送不到的成员靠 owner 的周期性重宣告收敛。
     fn announce_schedule(&self, payload: Bytes, deadline: Duration) -> CronAnnounceFuture {
-        let local = self.fabric.local_id();
-        let targets = self.fabric.with_eligible_task_schedulers(|nodes| {
-            nodes
-                .iter()
-                .copied()
-                .filter(|node| *node != local)
-                .collect::<Vec<_>>()
-        });
-        let fabric = self.fabric.clone();
-        Box::pin(async move {
-            let mut replies = Vec::new();
-            for target in targets {
-                let sent = fabric
-                    .ask(
-                        Dest::Node(target),
-                        KIND_TASK_CRON_ADMIT,
-                        payload.clone(),
-                        deadline,
-                    )
-                    .await;
-                if let Ok(reply) = sent {
-                    replies.push(reply);
-                }
-            }
-            replies
-        })
+        let round = self.round(KIND_TASK_CRON_ADMIT, payload, deadline);
+        Box::pin(async move { round.await.replies })
     }
 
     /// 定向重宣告：本机持有 record 但归属是 Foreign 时，只把模板投给当前 owner。

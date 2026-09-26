@@ -44,6 +44,7 @@ impl Runtime {
             "kxed_connection_wire_drop_total {}",
             self.presence.conns.wire_drops()
         );
+        output.push_str(&self.presence.render_metrics());
         self.connection_admission_rejects.render(&mut output);
         let http_in_flight = self
             .http_max_in_flight
@@ -163,18 +164,22 @@ impl Runtime {
         let Some(readiness) = &self.plugin_readiness else {
             return;
         };
+        let statuses = readiness.statuses();
         let _ = writeln!(output, "# TYPE kxed_plugin_ready gauge");
-        let _ = writeln!(output, "# TYPE kxed_plugin_failure_total counter");
-        for status in readiness.statuses() {
-            let plugin = metric_label(status.plugin);
+        for status in &statuses {
             let _ = writeln!(
                 output,
-                "kxed_plugin_ready{{plugin=\"{plugin}\"}} {}",
+                "kxed_plugin_ready{{plugin=\"{}\"}} {}",
+                metric_label(status.plugin),
                 u8::from(status.ready)
             );
+        }
+        let _ = writeln!(output, "# TYPE kxed_plugin_failure_total counter");
+        for status in &statuses {
             let _ = writeln!(
                 output,
-                "kxed_plugin_failure_total{{plugin=\"{plugin}\"}} {}",
+                "kxed_plugin_failure_total{{plugin=\"{}\"}} {}",
+                metric_label(status.plugin),
                 status.failure_count
             );
         }

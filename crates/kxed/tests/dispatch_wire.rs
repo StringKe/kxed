@@ -18,9 +18,17 @@ const DISPATCH_KIND: u16 = 64121;
 const DISPATCH_VERSION: u32 = 3;
 const DISPATCH_IDENTITY: &str = concat!(module_path!(), "::", "echo_dispatch");
 
+const PANIC_KIND: u16 = 64122;
+const PANIC_IDENTITY: &str = concat!(module_path!(), "::", "panic_dispatch");
+
 #[dispatch(kind = 64121, version = 3)]
 async fn echo_dispatch(value: u32) -> Result<u32, AppErr> {
     Ok(value + 1)
+}
+
+#[dispatch(kind = 64122)]
+async fn panic_dispatch(value: u32) -> Result<u32, AppErr> {
+    panic!("remote dispatch fuse {value}");
 }
 
 struct Silent;
@@ -99,12 +107,21 @@ async fn ask_until_routed(
     target: NodeId,
     payload: Bytes,
 ) -> Result<Bytes, AskErr> {
+    ask_kind_until_routed(caller, target, DISPATCH_KIND, payload).await
+}
+
+async fn ask_kind_until_routed(
+    caller: &FabricHandle,
+    target: NodeId,
+    kind: u16,
+    payload: Bytes,
+) -> Result<Bytes, AskErr> {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
     loop {
         let result = caller
             .ask(
                 Dest::Node(target),
-                DISPATCH_KIND,
+                kind,
                 payload.clone(),
                 Duration::from_secs(5),
             )
@@ -198,4 +215,31 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
     );
 
     app.shutdown().await.expect("app shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_remote_dispatch_panic_is_answered_and_counted_on_the_executing_process() {
+    let (caller, seed) = start_caller().await;
+    let app = App::new()
+        .runtime_config(app_config(seed))
+        .start()
+        .await
+        .expect("app start");
+    let target = app
+        .state::<FabricHandle>()
+        .expect("FabricHandle state")
+        .local_id();
+
+    let panicked = ask_kind_until_routed(&caller, target, PANIC_KIND, frame(PANIC_IDENTITY, 1, 7))
+        .await
+        .expect_err("a panicking handler must not produce a reply value");
+    let panics = metric(app.http, "kxed_handler_panic_total").await;
+    app.shutdown().await.expect("app shutdown");
+    caller.shutdown().await;
+
+    assert!(
+        matches!(&panicked, AskErr::Handler(body) if body.as_ref() == kxed_fabric::HANDLER_PANIC_PAYLOAD),
+        "unexpected rejection: {panicked:?}"
+    );
+    assert_eq!(panics, 1);
 }

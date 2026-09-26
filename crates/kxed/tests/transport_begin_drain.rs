@@ -1,6 +1,6 @@
-//! transport 的 `begin_drain` 只停准入，不关已建连接。能力 plugin 在逆拓扑里
-//! 排在 transport 之后 drain，实体 `deactivate` 要给客户端发最后一帧，此刻连接
-//! 必须还在；关闭动作留在 transport 自己的 `drain`。
+//! transport 的 `begin_drain` 只停准入，不关已建连接。其余 plugin 的 `begin_drain`
+//! 在逆拓扑里紧跟其后、排在任何 `drain` 之前，业务在那里给客户端发最后一帧，此刻
+//! 连接必须还在；关闭动作留在 transport 自己的 `drain`。
 
 use kxed::plugin::{Plugin, PluginDrain, PluginFuture};
 use kxed::prelude::*;

@@ -23,6 +23,7 @@ pub(super) fn build_app_mailbox(view: &RuntimeViewState) -> Arc<AppMailbox> {
         capabilities: runtime.capabilities,
         dispatch_load: runtime.dispatch_load.clone(),
         connection_push_rejects: runtime.connection_push_rejects.clone(),
+        runtime: Arc::downgrade(runtime),
     })
 }
 

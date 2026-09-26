@@ -1,5 +1,11 @@
 use metrics_exporter_prometheus::{PrometheusBuilder, PrometheusHandle};
 use std::sync::OnceLock;
+use std::time::Duration;
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
+
+/// 与 exporter 自带 upkeep 相同周期；histogram 样本在 upkeep 前只追加不汇总，无人抓取 /metrics 时会无界增长。
+const UPKEEP_INTERVAL: Duration = Duration::from_secs(5);
 
 /// `metrics::set_global_recorder` 进程内只能成功一次，而 `APP_SLOT` 允许顺序运行多个 App。
 /// handle 在第一次 runtime 组装时落进 OnceLock，之后的 App 复用同一个 recorder，
@@ -18,6 +24,19 @@ pub(crate) fn install() -> Option<&'static PrometheusHandle> {
             }
         })
         .as_ref()
+}
+
+/// recorder 由 kxed 安装时，每个 App 的 runtime 在停机前负责 upkeep。
+pub(crate) fn spawn_upkeep(mut shutdown: watch::Receiver<bool>) -> Option<JoinHandle<()>> {
+    let handle = install()?;
+    Some(tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                () = crate::wait_for_watch(&mut shutdown) => break,
+                () = tokio::time::sleep(UPKEEP_INTERVAL) => handle.run_upkeep(),
+            }
+        }
+    }))
 }
 
 /// 把应用埋点接在框架手写的 kxed_* 文本之后、custom renderer 之前。

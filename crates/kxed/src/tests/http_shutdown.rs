@@ -60,6 +60,7 @@ async fn serve_probe_http(runtime: &Arc<Runtime>, router: AxumRouter) -> SocketA
         runtime.shutdown_tx.subscribe(),
         runtime.http_connections.clone(),
         runtime.http_connection_cancel.clone(),
+        runtime.http_connection_limit(crate::HttpListener::Operations),
     )));
     addr
 }
