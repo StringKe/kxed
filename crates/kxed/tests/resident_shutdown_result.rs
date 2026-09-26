@@ -124,6 +124,7 @@ fn runtime_config(call_timeout: &str) -> RuntimeConfig {
         .with_override("server.public.enabled", false)
         .unwrap();
     for (key, value) in [
+        ("server.http.bind", "127.0.0.1:0"),
         ("fabric.cluster.bind", "127.0.0.1:0"),
         ("fabric.gossip.bind", "127.0.0.1:0"),
         ("residents.call_timeout", call_timeout),
