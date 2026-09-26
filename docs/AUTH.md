@@ -14,6 +14,8 @@
 
 JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描述成服务端撤销。业务登录态使用 token 或 session。JWT 身份没有认证记录，`Identity::expires_at()` 是 `exp` 加 `clock_skew_secs`，即 HTTP 校验不再接受这张 JWT 的时刻；没有 `exp` 的 JWT 身份不带到期时间。
 
+AuthPlugin 签发与验证的 token、session 和 JWT 身份都属于 guard `user`（`AUTH_GUARD`），`Identity::guard()` 返回该名字。
+
 `AuthPlugin::with_store` 接受 `Arc<dyn AuthStore>`。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。`with_validator` 注入账户有效性检查。`AuthSessions` 由 plugin 发布到 `AppState`；独立 service 可以通过 `AuthSessions::new` 创建只使用 token 的实例。
 
 ## 签发与使用

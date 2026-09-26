@@ -1,3 +1,4 @@
+use super::GuardName;
 use std::collections::HashSet;
 use std::fmt::{Display, Formatter};
 use std::sync::Arc;
@@ -14,6 +15,7 @@ type MetadataEntry = (Arc<str>, Arc<str>);
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Identity {
+    guard: GuardName,
     subject: Arc<str>,
     tenant: Option<Arc<str>>,
     scheme: Arc<str>,
@@ -24,6 +26,7 @@ pub struct Identity {
 
 impl Identity {
     pub fn new(
+        guard: GuardName,
         subject: impl Into<Arc<str>>,
         scheme: impl Into<Arc<str>>,
     ) -> Result<Self, IdentityError> {
@@ -32,6 +35,7 @@ impl Identity {
         validate_field("subject", &subject, MAX_SUBJECT_BYTES)?;
         validate_field("scheme", &scheme, MAX_SCHEME_BYTES)?;
         Ok(Self {
+            guard,
             subject,
             tenant: None,
             scheme,
@@ -71,6 +75,10 @@ impl Identity {
         }
         self.metadata = metadata.into();
         Ok(self)
+    }
+
+    pub fn guard(&self) -> &GuardName {
+        &self.guard
     }
 
     pub fn subject(&self) -> &str {
@@ -128,6 +136,7 @@ impl std::fmt::Debug for Identity {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Identity")
+            .field("guard", &self.guard)
             .field("subject", &self.subject)
             .field("tenant", &self.tenant)
             .field("scheme", &self.scheme)
@@ -183,9 +192,18 @@ impl std::error::Error for IdentityError {}
 mod tests {
     use super::*;
 
+    fn user() -> GuardName {
+        GuardName::new("user").unwrap()
+    }
+
     #[test]
     fn authentication_session_is_bounded_redacted_and_part_of_identity() {
-        let identity = Identity::new("alice", "fly").unwrap();
+        let identity = Identity::new(user(), "alice", "fly").unwrap();
+        assert_eq!(identity.guard(), "user");
+        assert_ne!(
+            identity,
+            Identity::new(GuardName::new("admin").unwrap(), "alice", "fly").unwrap()
+        );
         let session = identity
             .clone()
             .with_auth_session("confidential-session-token")
@@ -199,7 +217,7 @@ mod tests {
 
     #[test]
     fn clone_reuses_identity_allocations_and_metadata_is_bounded() {
-        let identity = Identity::new("subject", "bearer")
+        let identity = Identity::new(user(), "subject", "bearer")
             .unwrap()
             .with_tenant("tenant")
             .unwrap()
@@ -213,14 +231,14 @@ mod tests {
         let entries = (0..=MAX_IDENTITY_METADATA_ENTRIES)
             .map(|index| (format!("key-{index}"), String::from("value")));
         assert_eq!(
-            Identity::new("subject", "bearer")
+            Identity::new(user(), "subject", "bearer")
                 .unwrap()
                 .with_metadata(entries),
             Err(IdentityError::TooManyMetadataEntries)
         );
         let long_key = "k".repeat(MAX_IDENTITY_METADATA_KEY_BYTES + 1);
         assert!(matches!(
-            Identity::new("subject", "bearer")
+            Identity::new(user(), "subject", "bearer")
                 .unwrap()
                 .with_metadata([(long_key, String::from("value"))]),
             Err(IdentityError::TooLong {

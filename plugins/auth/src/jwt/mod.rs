@@ -122,7 +122,7 @@ impl IdentityMapping {
             _ => return Err(()),
         };
         let subject = take_string(&mut claims, "sub", true)?.ok_or(())?;
-        let mut identity = Identity::new(subject, "bearer").map_err(|_| ())?;
+        let mut identity = Identity::new(crate::auth_guard(), subject, "bearer").map_err(|_| ())?;
         if let Some(claim) = &self.tenant {
             if let Some(tenant) = take_string(&mut claims, claim, true)? {
                 identity = identity.with_tenant(tenant).map_err(|_| ())?;

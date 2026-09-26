@@ -1,12 +1,16 @@
 mod context;
+mod guard;
 mod identity;
+mod identity_set;
 mod pipeline;
 
-pub use context::{IdentitySetError, RequestContext};
+pub use context::RequestContext;
+pub use guard::{GuardName, GuardNameError, MAX_GUARD_NAME_BYTES, RESERVED_ACTOR_TYPES};
 pub use identity::{
     Identity, IdentityError, MAX_IDENTITY_METADATA_ENTRIES, MAX_IDENTITY_METADATA_KEY_BYTES,
     MAX_IDENTITY_METADATA_VALUE_BYTES,
 };
+pub use identity_set::{IdentitySet, IdentitySetError, MAX_REQUEST_GUARDS};
 pub use pipeline::{HttpPipelineRegistry, HttpStage, PublicHttpGraphs, SealedHttpPipeline};
 
 #[cfg(test)]

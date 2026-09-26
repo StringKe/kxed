@@ -24,5 +24,12 @@ pub use jsonwebtoken;
 #[cfg(feature = "storage-sql")]
 pub use sea_orm;
 
+/// Auth 签发与验证的身份所属的 guard。
+pub const AUTH_GUARD: &str = "user";
+
+pub(crate) fn auth_guard() -> kxed_core::GuardName {
+    kxed_core::GuardName::new(AUTH_GUARD).expect("AUTH_GUARD is a valid guard name")
+}
+
 #[cfg(test)]
 mod tests;

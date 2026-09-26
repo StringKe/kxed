@@ -67,7 +67,7 @@ async fn a_self_contained_identity_is_valid_only_until_it_expires() {
         StatefulAuthConfig::default(),
     )
     .unwrap();
-    let bearer = kxed_core::Identity::new("alice", "bearer").unwrap();
+    let bearer = kxed_core::Identity::new(crate::auth_guard(), "alice", "bearer").unwrap();
     assert!(!auth.validate_identity(&bearer).await.unwrap());
     let now = std::time::SystemTime::now();
     let live = bearer

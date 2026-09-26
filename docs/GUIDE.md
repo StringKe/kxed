@@ -92,7 +92,8 @@ HTTP 面就是普通 axum：`Router::route` 接受 axum 的 `MethodRouter`，han
 |---|---|---|
 | `state::<T>()` | `Option<Arc<T>>` | 取 Plugin 通过 `PluginStart::provide` 装进 `AppState` 的 typed state。框架自带的有 `ConfigRepository` 和 `TaskService` |
 | `config::<T>()` | `Result<Arc<T>, ConfigError>` | 解析一个 `ConfigSection`，缺省值来自 `T::defaults()`，解析结果按类型缓存 |
-| `identity()` | `Option<Arc<Identity>>` | 认证 plugin 写入的身份，没有认证 plugin 时恒为 `None` |
+| `identity()` | `Option<Arc<Identity>>` | 当前路由 primary guard 的身份，没有认证 plugin 时恒为 `None` |
+| `identity_for(guard)` | `Option<Arc<Identity>>` | 指定 guard 的身份，一次请求可同时带多个 guard 的身份 |
 | `request_context()` | `Option<&RequestContext>` | request id、cancellation 与 request 级 state |
 
 业务自己的 state 由 Plugin 提供，写法见 [`PLUGIN.md`](PLUGIN.md) 第 1 节；本教程不需要 Plugin。

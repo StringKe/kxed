@@ -16,6 +16,10 @@ impl ConnCtx {
         self.inner.request.as_ref()?.identity()
     }
 
+    pub fn identity_for(&self, guard: &str) -> Option<Arc<Identity>> {
+        self.inner.request.as_ref()?.identity_for(guard)
+    }
+
     pub fn state<T>(&self) -> Option<Arc<T>>
     where
         T: Send + Sync + 'static,

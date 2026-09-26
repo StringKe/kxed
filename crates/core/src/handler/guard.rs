@@ -1,0 +1,130 @@
+use crate::{Identity, RequestContext};
+use axum::extract::FromRequestParts;
+use axum::http::header::WWW_AUTHENTICATE;
+use axum::http::{request::Parts, StatusCode};
+use axum::response::{IntoResponse, Response};
+use std::marker::PhantomData;
+use std::ops::Deref;
+use std::sync::Arc;
+
+/// 在类型上声明一套用户体系，供 `Authenticated<G>` 按 guard 取身份。
+pub trait Guard: Send + Sync + 'static {
+    const NAME: &'static str;
+}
+
+/// 要求请求已在 guard `G` 下认证，与路由的 primary guard 无关。
+pub struct Authenticated<G: Guard> {
+    identity: Arc<Identity>,
+    guard: PhantomData<fn() -> G>,
+}
+
+impl<G: Guard> Authenticated<G> {
+    pub fn identity(&self) -> &Arc<Identity> {
+        &self.identity
+    }
+
+    pub fn into_inner(self) -> Arc<Identity> {
+        self.identity
+    }
+}
+
+impl<G: Guard> Deref for Authenticated<G> {
+    type Target = Identity;
+
+    fn deref(&self) -> &Identity {
+        &self.identity
+    }
+}
+
+impl<G: Guard> std::fmt::Debug for Authenticated<G> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_tuple("Authenticated")
+            .field(&self.identity)
+            .finish()
+    }
+}
+
+impl<G: Guard> Clone for Authenticated<G> {
+    fn clone(&self) -> Self {
+        Self {
+            identity: self.identity.clone(),
+            guard: PhantomData,
+        }
+    }
+}
+
+impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
+    type Rejection = Response;
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Response> {
+        let Some(context) = parts.extensions.get::<RequestContext>() else {
+            return Err((
+                StatusCode::SERVICE_UNAVAILABLE,
+                "framework request context is unavailable",
+            )
+                .into_response());
+        };
+        match context.identity_for(G::NAME) {
+            Some(identity) => Ok(Self {
+                identity,
+                guard: PhantomData,
+            }),
+            None => Err((
+                StatusCode::UNAUTHORIZED,
+                [(WWW_AUTHENTICATE, "Bearer realm=\"kxed\"")],
+                "unauthorized",
+            )
+                .into_response()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugin::AppState;
+    use crate::GuardName;
+
+    struct Admin;
+
+    impl Guard for Admin {
+        const NAME: &'static str = "admin";
+    }
+
+    async fn extract(context: Option<RequestContext>) -> Result<String, (StatusCode, bool)> {
+        let mut request = axum::http::Request::new(());
+        if let Some(context) = context {
+            request.extensions_mut().insert(context);
+        }
+        let (mut parts, ()) = request.into_parts();
+        match Authenticated::<Admin>::from_request_parts(&mut parts, &()).await {
+            Ok(admin) => Ok(admin.subject().to_owned()),
+            Err(response) => Err((
+                response.status(),
+                response.headers().contains_key(WWW_AUTHENTICATE),
+            )),
+        }
+    }
+
+    #[tokio::test]
+    async fn guard_extractor_reads_only_its_own_guard() {
+        let context = RequestContext::new("request", AppState::default());
+        let user = Identity::new(GuardName::new("user").unwrap(), "7", "test").unwrap();
+        context.set_identity(Arc::new(user)).unwrap();
+        assert_eq!(
+            extract(Some(context)).await,
+            Err((StatusCode::UNAUTHORIZED, true))
+        );
+
+        let context = RequestContext::new("request", AppState::default());
+        let admin = Identity::new(GuardName::new("admin").unwrap(), "1", "test").unwrap();
+        context.set_identity(Arc::new(admin)).unwrap();
+        assert_eq!(extract(Some(context)).await.as_deref(), Ok("1"));
+
+        assert_eq!(
+            extract(None).await,
+            Err((StatusCode::SERVICE_UNAVAILABLE, false))
+        );
+    }
+}

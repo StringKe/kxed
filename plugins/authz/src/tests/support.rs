@@ -176,7 +176,8 @@ async fn authenticate(request: Request, next: Next) -> Response {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let subject = subject.to_str().unwrap();
-    let mut identity = Identity::new(subject, "test").unwrap();
+    let guard = kxed_core::GuardName::new("user").unwrap();
+    let mut identity = Identity::new(guard, subject, "test").unwrap();
     if let Some(tenant) = request.headers().get(&TENANT) {
         identity = identity.with_tenant(tenant.to_str().unwrap()).unwrap();
     }

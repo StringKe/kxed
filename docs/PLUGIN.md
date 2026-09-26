@@ -310,7 +310,9 @@ stage 决定顺序，与注册代码的书写位置无关：
 
 多个 plugin 的 `ApplicationHooks` 按依赖 rank 叠放：被依赖的 plugin 后应用，它的 `layer_all` 在外层。`layer_all` 只包裹应用时 graph 里已有的路由，所以一个 plugin 的业务 middleware 要覆盖另一个 plugin `merge_main` 加入的路由时，路由所在的 plugin 必须对 middleware 所在的 plugin 声明 `require` 或 `after`。两者没有依赖边时相对顺序不作保证，覆盖结果也不作保证。
 
-`AppCtx` 是 handler 的上下文，用 `state::<T>()` 取 typed state、`config::<T>()` 取 typed 配置、`identity()` 取认证身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码，`AppErr::message(..)` 等价于 500。
+`AppCtx` 是 handler 的上下文，用 `state::<T>()` 取 typed state、`config::<T>()` 取 typed 配置、`identity()` 取 primary guard 的身份、`identity_for(guard)` 取指定 guard 的身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码，`AppErr::message(..)` 等价于 500。
+
+每个 `Identity` 属于一个 guard（`GuardName`，1..=32 bytes 的 `[a-z][a-z0-9_]*`），一套 guard 是一套用户体系。`RequestContext` 以 `IdentitySet` 保存本次请求各 guard 的身份，每个 guard 至多一个、最多 16 个，只能设置一次；primary 由认证 plugin 按路由决定，不按客户端带了哪些凭据推断。`system`、`cron`、`scheduler`、`janitor`、`event`、`resident` 保留给框架自身的操作者，不能作 guard 名。handler 需要固定 guard 时用 `Authenticated<G>` extractor，`G` 实现 `Guard` 并声明 `NAME`，该 guard 没有身份时返回 401。
 
 `/healthz`、`/readyz` 与 `/metrics` 是 `RESERVED_HTTP_PATHS`，由框架独占。transform 里占用它们会在 Transport 启动期失败，错误文本是 `a plugin transform claimed a reserved path`。用 `kxed_core::is_reserved_http_path(path)` 可以提前自查。
 
@@ -362,7 +364,7 @@ handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。它
 | `bind(Uid)` / `unbind()` | 把连接登记到 uid，供 `push` 定位 |
 | `join(topic)` / `leave(topic)` | topic 成员关系，供 `broadcast` 扇出 |
 | `close()` | 请求关闭连接 |
-| `state::<T>()` / `identity()` / `request_context()` | 读取本连接的 request 作用域 |
+| `state::<T>()` / `identity()` / `identity_for(guard)` / `request_context()` | 读取本连接的 request 作用域 |
 
 `ConnectionSink` 的实现由 host runtime 提供，Plugin 不需要也不应该实现它。只有自建 composition root 且自己跑 socket 时才需要实现一份，`tests/repo/fixtures/ws-plugin-consumer/src/sink.rs` 是完整参考。
 

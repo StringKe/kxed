@@ -1,6 +1,5 @@
-use super::Identity;
+use super::{Identity, IdentitySet, IdentitySetError};
 use crate::plugin::AppState;
-use std::fmt::{Display, Formatter};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -14,7 +13,7 @@ struct RequestContextInner {
     deadline: Option<Instant>,
     cancellation: Option<CancellationToken>,
     state: AppState,
-    identity: OnceLock<Arc<Identity>>,
+    identities: OnceLock<IdentitySet>,
 }
 
 impl RequestContext {
@@ -63,7 +62,7 @@ impl RequestContext {
             deadline,
             cancellation,
             state,
-            identity: OnceLock::new(),
+            identities: OnceLock::new(),
         }))
     }
 
@@ -94,16 +93,37 @@ impl RequestContext {
         self.0.state.get::<T>()
     }
 
+    /// 当前路由 primary guard 的身份。
     pub fn identity(&self) -> Option<Arc<Identity>> {
-        self.0.identity.get().cloned()
+        self.identities()?.primary().cloned()
+    }
+
+    pub fn identity_for(&self, guard: &str) -> Option<Arc<Identity>> {
+        self.identities()?.get(guard).cloned()
+    }
+
+    pub fn identities(&self) -> Option<&IdentitySet> {
+        self.0.identities.get()
     }
 
     pub fn has_identity(&self) -> bool {
-        self.0.identity.get().is_some()
+        self.0.identities.get().is_some()
     }
 
+    /// 以该身份的 guard 为 primary 设置单一身份。
     pub fn set_identity(&self, identity: Arc<Identity>) -> Result<(), IdentitySetError> {
-        self.0.identity.set(identity).map_err(|_| IdentitySetError)
+        self.set_identities(IdentitySet::single(identity))
+    }
+
+    /// 身份在一次请求内只设置一次；空集合不占用，后续认证仍可设置。
+    pub fn set_identities(&self, identities: IdentitySet) -> Result<(), IdentitySetError> {
+        if identities.is_empty() {
+            return Ok(());
+        }
+        self.0
+            .identities
+            .set(identities)
+            .map_err(|_| IdentitySetError::AlreadySet)
     }
 
     /// 通知 request-scoped work 停止；重复调用保持幂等。
@@ -113,17 +133,6 @@ impl RequestContext {
         }
     }
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct IdentitySetError;
-
-impl Display for IdentitySetError {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("request identity is already set")
-    }
-}
-
-impl std::error::Error for IdentitySetError {}
 
 impl<S> axum::extract::FromRequestParts<S> for RequestContext
 where
@@ -145,6 +154,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::GuardName;
 
     #[test]
     fn identity_is_shared_and_can_only_be_set_once() {
@@ -153,12 +163,22 @@ mod tests {
             RequestContext::cancellable_with_deadline("request", AppState::default(), deadline);
         let cancellation = context.cancellation().unwrap();
         let clone = context.clone();
-        let identity = Arc::new(Identity::new("subject", "session").unwrap());
+        let guard = GuardName::new("user").unwrap();
+        let identity = Arc::new(Identity::new(guard.clone(), "subject", "session").unwrap());
+        assert!(!context.has_identity());
+        context
+            .set_identities(IdentitySet::new(Some(guard)))
+            .unwrap();
         assert!(!context.has_identity());
         context.set_identity(identity.clone()).unwrap();
         assert!(clone.has_identity());
         assert!(Arc::ptr_eq(&clone.identity().unwrap(), &identity));
-        assert_eq!(clone.set_identity(identity), Err(IdentitySetError));
+        assert!(Arc::ptr_eq(&clone.identity_for("user").unwrap(), &identity));
+        assert!(clone.identity_for("admin").is_none());
+        assert_eq!(
+            clone.set_identity(identity),
+            Err(IdentitySetError::AlreadySet)
+        );
         assert_eq!(context.request_id(), "request");
         assert_eq!(context.deadline(), Some(deadline));
         context.cancel();

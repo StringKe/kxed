@@ -1,0 +1,171 @@
+use std::borrow::Borrow;
+use std::fmt::{Debug, Display, Formatter};
+use std::str::FromStr;
+use std::sync::Arc;
+
+pub const MAX_GUARD_NAME_BYTES: usize = 32;
+
+/// 审计 `*_by_type` 用这些名字记录框架自身的操作者，guard 同名会让登录用户与框架操作无法区分。
+pub const RESERVED_ACTOR_TYPES: [&str; 6] = [
+    "system",
+    "cron",
+    "scheduler",
+    "janitor",
+    "event",
+    "resident",
+];
+
+/// 一套用户体系的名字，同时写入审计 `*_by_type`，所以限定为 1..=32 bytes 的 `[a-z][a-z0-9_]*`。
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct GuardName(Arc<str>);
+
+impl GuardName {
+    pub fn new(name: impl Into<Arc<str>>) -> Result<Self, GuardNameError> {
+        let name = name.into();
+        let bytes = name.as_bytes();
+        let valid = (1..=MAX_GUARD_NAME_BYTES).contains(&bytes.len())
+            && bytes[0].is_ascii_lowercase()
+            && bytes
+                .iter()
+                .all(|&byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
+        if !valid {
+            return Err(GuardNameError::Invalid);
+        }
+        if let Some(reserved) = RESERVED_ACTOR_TYPES.iter().find(|r| **r == &*name) {
+            return Err(GuardNameError::Reserved(reserved));
+        }
+        Ok(Self(name))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl AsRef<str> for GuardName {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Borrow<str> for GuardName {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl PartialEq<str> for GuardName {
+    fn eq(&self, other: &str) -> bool {
+        &*self.0 == other
+    }
+}
+
+impl PartialEq<&str> for GuardName {
+    fn eq(&self, other: &&str) -> bool {
+        &*self.0 == *other
+    }
+}
+
+impl Display for GuardName {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl Debug for GuardName {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        Debug::fmt(&*self.0, formatter)
+    }
+}
+
+impl FromStr for GuardName {
+    type Err = GuardNameError;
+
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        Self::new(name)
+    }
+}
+
+impl TryFrom<&str> for GuardName {
+    type Error = GuardNameError;
+
+    fn try_from(name: &str) -> Result<Self, Self::Error> {
+        Self::new(name)
+    }
+}
+
+impl TryFrom<String> for GuardName {
+    type Error = GuardNameError;
+
+    fn try_from(name: String) -> Result<Self, Self::Error> {
+        Self::new(name)
+    }
+}
+
+impl serde::Serialize for GuardName {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for GuardName {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Self::new(name).map_err(serde::de::Error::custom)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuardNameError {
+    Invalid,
+    Reserved(&'static str),
+}
+
+impl Display for GuardNameError {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Invalid => write!(
+                formatter,
+                "guard name must be 1..={MAX_GUARD_NAME_BYTES} bytes of [a-z][a-z0-9_]*"
+            ),
+            Self::Reserved(name) => {
+                write!(
+                    formatter,
+                    "guard name {name:?} is reserved for framework actors"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for GuardNameError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guard_names_are_bounded_lowercase_identifiers_outside_reserved_actor_types() {
+        for name in ["user", "admin", "a", "merchant_2", &"g".repeat(32)] {
+            assert_eq!(GuardName::new(name).unwrap().as_str(), name);
+        }
+        for name in [
+            "",
+            "Admin",
+            "2fa",
+            "_user",
+            "a-b",
+            "a b",
+            "用户",
+            &"g".repeat(33),
+        ] {
+            assert_eq!(GuardName::new(name), Err(GuardNameError::Invalid), "{name}");
+        }
+        for name in RESERVED_ACTOR_TYPES {
+            assert_eq!(GuardName::new(name), Err(GuardNameError::Reserved(name)));
+        }
+        let parsed: GuardName = serde_json::from_str("\"admin\"").unwrap();
+        assert_eq!(parsed, "admin");
+        assert!(serde_json::from_str::<GuardName>("\"system\"").is_err());
+    }
+}

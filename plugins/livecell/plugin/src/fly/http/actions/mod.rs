@@ -196,7 +196,9 @@ async fn establish(
 }
 
 fn validate_principal(principal: &AccountPrincipal) -> Result<(), Failure> {
-    if kxed_core::Identity::new(principal.subject.as_str(), "session").is_err()
+    let guard = kxed_core::GuardName::new(kxed_plugin_auth::AUTH_GUARD)
+        .map_err(|_| Failure(AccountError::Unavailable))?;
+    if kxed_core::Identity::new(guard, principal.subject.as_str(), "session").is_err()
         || principal.security_stamp.is_empty()
         || principal.security_stamp.len() > 256
     {

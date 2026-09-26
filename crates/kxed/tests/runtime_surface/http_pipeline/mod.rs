@@ -32,7 +32,10 @@ fn recorded_layer(
                     .expect("framework request context");
                 if authenticate {
                     context
-                        .set_identity(Arc::new(Identity::new("user-7", "test").unwrap()))
+                        .set_identity(Arc::new(
+                            Identity::new(kxed::GuardName::new("user").unwrap(), "user-7", "test")
+                                .unwrap(),
+                        ))
                         .expect("identity is unset");
                 }
                 let response: Response = next.run(request).await;

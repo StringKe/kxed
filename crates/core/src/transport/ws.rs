@@ -44,6 +44,10 @@ impl Ws {
         self.sink.identity()
     }
 
+    pub fn identity_for(&self, guard: &str) -> Option<Arc<Identity>> {
+        self.sink.identity_for(guard)
+    }
+
     pub fn state<T>(&self) -> Option<Arc<T>>
     where
         T: Send + Sync + 'static,

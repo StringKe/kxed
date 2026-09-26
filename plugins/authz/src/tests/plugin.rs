@@ -47,7 +47,7 @@ async fn direct_service_rejects_non_http_actions_before_enforcement() {
         .app_state()
         .require::<AuthorizationService>()
         .unwrap();
-    let identity = Identity::new("alice", "test")
+    let identity = Identity::new(kxed_core::GuardName::new("user").unwrap(), "alice", "test")
         .unwrap()
         .with_tenant("tenant-a")
         .unwrap();

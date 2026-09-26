@@ -105,7 +105,8 @@ async fn websocket_connection_inherits_upgrade_request_context() {
     .await
     .expect("runtime");
     let request = RequestContext::new("upgrade", runtime.plugin_state.clone());
-    let identity = Arc::new(Identity::new("subject", "test").expect("identity"));
+    let guard = crate::GuardName::new("user").expect("guard");
+    let identity = Arc::new(Identity::new(guard, "subject", "test").expect("identity"));
     request
         .set_identity(identity.clone())
         .expect("set upgrade identity");

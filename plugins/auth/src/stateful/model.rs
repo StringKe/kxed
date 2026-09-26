@@ -52,8 +52,8 @@ impl AuthPrincipal {
     }
 
     pub(super) fn validate(&self) -> Result<(), AuthError> {
-        let identity =
-            Identity::new(self.subject.as_str(), "session").map_err(|_| AuthError::Invalid)?;
+        let identity = Identity::new(crate::auth_guard(), self.subject.as_str(), "session")
+            .map_err(|_| AuthError::Invalid)?;
         if let Some(tenant) = &self.tenant {
             identity
                 .with_tenant(tenant.as_str())
@@ -150,8 +150,12 @@ impl StoredAuthSession {
     }
 
     pub fn identity(&self) -> Result<Identity, AuthError> {
-        let mut identity = Identity::new(self.principal.subject.as_str(), self.info.kind.scheme())
-            .map_err(|_| AuthError::Unavailable)?;
+        let mut identity = Identity::new(
+            crate::auth_guard(),
+            self.principal.subject.as_str(),
+            self.info.kind.scheme(),
+        )
+        .map_err(|_| AuthError::Unavailable)?;
         if let Some(tenant) = &self.principal.tenant {
             identity = identity
                 .with_tenant(tenant.as_str())

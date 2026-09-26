@@ -134,7 +134,7 @@ Security -> Session -> Authentication -> Authorization -> ApplicationHooks
 
 前四个 stage 是 singleton，第二个 provider 直接形成启动错误。`ApplicationHooks` 允许多个 plugin，但同一 plugin 只能注册一次。registration 保存 graph rank，seal 时按 stage 与 rank 排序，逆序应用 transform，随后构建主 HTTP Router 和可选独立 WebSocket Router。逆序让前面的 stage 和被依赖的 plugin 成为外层；axum 的 layer 只包裹已存在的路由，因此 ApplicationHooks 之间的 middleware 覆盖只由依赖边保证，没有依赖边时不作保证。Transport ready 后 registry 永久 sealed；request 热路径只经过生成的 Axum/Tower graph，不查 plugin registry，不取得 pipeline mutex。
 
-框架最外层 request guard 分配短期 request id，创建 `RequestContext`，并在 response、error 或 cancellation 时释放连接计数。`RequestContext` 内部是一个 `Arc`，共享 started time、可选 deadline、CancellationToken、AppState 与 `OnceLock<Arc<Identity>>`。Identity subject、tenant、scheme 和 metadata 有固定数量与字节限制；clone 复用 Arc allocation。`AppCtx` 与官方 HTTP plugin 从 request extension 取得同一个 context，不使用当前进程的 global runtime slot。
+框架最外层 request guard 分配短期 request id，创建 `RequestContext`，并在 response、error 或 cancellation 时释放连接计数。`RequestContext` 内部是一个 `Arc`，共享 started time、可选 deadline、CancellationToken、AppState 与 `OnceLock<IdentitySet>`。`IdentitySet` 按 guard 保存本次请求的身份并记录 primary guard，同一请求可以同时带多套用户体系的身份。Identity guard、subject、tenant、scheme 和 metadata 有固定数量与字节限制；clone 复用 Arc allocation。`AppCtx` 与官方 HTTP plugin 从 request extension 取得同一个 context，不使用当前进程的 global runtime slot。
 
 官方 plugin 都实现 `kxed-core` contract，并同时通过独立 `kxed-plugin-*` package 和 facade feature 公开；两种路径都显式使用 `App::plugin(...)`：
 

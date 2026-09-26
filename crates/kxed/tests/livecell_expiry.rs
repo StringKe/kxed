@@ -137,7 +137,8 @@ impl Plugin for ExpiringCredential {
                 graphs.layer_all(kxed::axum::middleware::from_fn(
                     move |request: Request, next: Next| async move {
                         let context = request.extensions().get::<RequestContext>().cloned();
-                        let identity = Identity::new("alice", "bearer").unwrap();
+                        let guard = kxed::GuardName::new("user").unwrap();
+                        let identity = Identity::new(guard, "alice", "bearer").unwrap();
                         let expires_at = SystemTime::now() + lifetime;
                         context
                             .expect("framework request context")

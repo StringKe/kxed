@@ -2,6 +2,8 @@
 
 mod context;
 mod error;
+mod guard;
 
 pub use context::AppCtx;
 pub use error::AppErr;
+pub use guard::{Authenticated, Guard};

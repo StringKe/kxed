@@ -17,8 +17,9 @@ pub use bytes::{Bytes, BytesMut};
 #[cfg(feature = "testing")]
 pub use kxed_core::testing;
 pub use kxed_core::{
-    ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ExposeSecret, Identity,
-    IdentityError, IdentitySetError, RequestContext, Secret, SecretString,
+    Authenticated, ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ExposeSecret, Guard,
+    GuardName, GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError,
+    RequestContext, Secret, SecretString,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]

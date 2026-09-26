@@ -189,7 +189,9 @@ async fn context(mut request: Request, next: Next) -> Response {
     let context = RequestContext::new("test", AppState::default());
     if request.headers().contains_key("x-existing-identity") {
         context
-            .set_identity(Arc::new(Identity::new("session-user", "session").unwrap()))
+            .set_identity(Arc::new(
+                Identity::new(crate::auth_guard(), "session-user", "session").unwrap(),
+            ))
             .unwrap();
     }
     request.extensions_mut().insert(context);

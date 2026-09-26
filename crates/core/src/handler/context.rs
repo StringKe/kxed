@@ -1,6 +1,6 @@
 use crate::handler::AppErr;
 use crate::plugin::AppState;
-use crate::{ConfigError, ConfigRepository, ConfigSection, Identity, RequestContext};
+use crate::{ConfigError, ConfigRepository, ConfigSection, Identity, IdentitySet, RequestContext};
 use axum::extract::FromRequestParts;
 use axum::http::{request::Parts, StatusCode};
 use std::sync::Arc;
@@ -59,6 +59,14 @@ impl AppCtx {
     pub fn identity(&self) -> Option<Arc<Identity>> {
         self.request.as_ref()?.identity()
     }
+
+    pub fn identity_for(&self, guard: &str) -> Option<Arc<Identity>> {
+        self.request.as_ref()?.identity_for(guard)
+    }
+
+    pub fn identities(&self) -> Option<&IdentitySet> {
+        self.request.as_ref()?.identities()
+    }
 }
 
 impl<S> FromRequestParts<S> for AppCtx
@@ -110,12 +118,18 @@ mod tests {
             .insert("test", ConfigLoader::testing().load().unwrap())
             .unwrap();
         let request = RequestContext::new("request", state.clone());
-        let identity = Arc::new(Identity::new("subject", "session").unwrap());
+        let guard = crate::GuardName::new("user").unwrap();
+        let identity = Arc::new(Identity::new(guard, "subject", "session").unwrap());
         request.set_identity(identity.clone()).unwrap();
 
         let scoped = AppCtx::with_request(request);
         assert!(scoped.request_context().is_some());
         assert!(Arc::ptr_eq(&scoped.identity().unwrap(), &identity));
+        assert!(Arc::ptr_eq(
+            &scoped.identity_for("user").unwrap(),
+            &identity
+        ));
+        assert_eq!(scoped.identities().unwrap().len(), 1);
         assert_eq!(scoped.config::<ProbeConfig>().unwrap().limit, 7);
 
         let detached = AppCtx::new(state);
