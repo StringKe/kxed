@@ -5,18 +5,21 @@ mod preempt;
 mod reconcile;
 mod shutdown;
 mod state;
+mod sync_health;
 
 pub use lifecycle::PresenceRuntime;
 
 use decode::{decode_evict, decode_put, decode_sync};
 use reconcile::reconcile_loop;
+use sync_health::{SyncFailure, SyncHealth};
 
 use crate::connections::ConnMap;
 use crate::frame::{ClientFrame, FrameDeliveryError, FrameSink, FrameValidator};
 use crate::types::{
-    Evict, OwnerVersion, PendingSync, PresenceShutdownError, Put, SyncFrame, SyncedPeer,
-    END_ACK_DEADLINE, FRAME_RETRY_LIMIT, FULL_SYNC_INTERVAL, MAX_UID_BYTES, OWNER_SWEEP_BATCH,
-    PRESENCE_OWNER_ROUTE_CAPACITY, PRESENCE_TOPIC, RECONCILE_INTERVAL, SHUTDOWN_LIMIT,
+    Evict, OwnerVersion, PendingSync, PresenceShutdownError, PresenceStartError, Put, SyncFrame,
+    SyncedPeer, END_ACK_DEADLINE, FRAME_RETRY_LIMIT, FULL_SYNC_INTERVAL, MAX_UID_BYTES,
+    OWNER_SWEEP_BATCH, PRESENCE_OWNER_ROUTE_CAPACITY, PRESENCE_TOPIC, RECONCILE_INTERVAL,
+    SHUTDOWN_LIMIT,
 };
 use bytes::Bytes;
 use futures_util::stream::{FuturesUnordered, StreamExt};
@@ -24,11 +27,11 @@ use kxed_fabric::{
     AckErr, ConnId, Dest, Envelope, FabricHandle, NodeId, Reject, TopicId, Uid,
     KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT, KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, MAX_PAYLOAD,
 };
-use parking_lot::Mutex;
+use parking_lot::{Mutex, MutexGuard};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio::task::JoinHandle;

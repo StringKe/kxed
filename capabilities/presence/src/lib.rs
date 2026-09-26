@@ -13,7 +13,9 @@ pub use frame::{
 pub use handler::PresenceHandler;
 pub use plugin::{PresencePlugin, PresenceService};
 pub use runtime::PresenceRuntime;
-pub use types::{PresenceShutdownError, CONNECTION_OUTBOUND_CAPACITY, MAX_UID_BYTES};
+pub use types::{
+    PresenceShutdownError, PresenceStartError, CONNECTION_OUTBOUND_CAPACITY, MAX_UID_BYTES,
+};
 
 #[cfg(test)]
 mod tests;

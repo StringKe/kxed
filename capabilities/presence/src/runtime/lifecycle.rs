@@ -17,19 +17,37 @@ pub struct PresenceRuntime {
     pub(super) close_notify: Arc<Notify>,
     pub(super) task: Mutex<Option<JoinHandle<()>>>,
     pub(super) single_connection: AtomicBool,
+    pub(super) sync_health: SyncHealth,
 }
 
 impl PresenceRuntime {
-    pub fn new(fabric: FabricHandle) -> Arc<Self> {
-        let this = Self::managed(fabric);
+    pub fn new(fabric: FabricHandle) -> Result<Arc<Self>, PresenceStartError> {
+        let this = Self::managed(fabric)?;
         let runtime = this.clone();
         *this.task.lock() = Some(tokio::spawn(async move {
             runtime.run().await;
         }));
-        this
+        Ok(this)
     }
 
-    pub fn managed(fabric: FabricHandle) -> Arc<Self> {
+    /// 出口先于 runtime 安装：安装失败时没有半构造的 runtime，其 Drop 不会清掉在役 runtime 的本机路由。
+    pub fn managed(fabric: FabricHandle) -> Result<Arc<Self>, PresenceStartError> {
+        let target = Arc::new(OnceLock::<Weak<Self>>::new());
+        let hook = {
+            let target = target.clone();
+            move |uid: &Uid, kind: u16, tag: u128, bytes: Bytes| {
+                let runtime = target.get().and_then(Weak::upgrade).ok_or(Reject::Closed)?;
+                let frame = if kind == kxed_fabric::KIND_CONNECTION_EVENT {
+                    ClientFrame::event(tag.to_le_bytes(), bytes)
+                } else {
+                    ClientFrame::decode(&bytes).map_err(|_| Reject::NoRoute)?
+                };
+                runtime.deliver_local(uid, frame)
+            }
+        };
+        fabric
+            .set_local_push(hook)
+            .map_err(|_| PresenceStartError::FabricInUse)?;
         let this = Arc::new(Self {
             fabric,
             conns: ConnMap::new(),
@@ -47,23 +65,12 @@ impl PresenceRuntime {
             close_notify: Arc::new(Notify::new()),
             task: Mutex::new(None),
             single_connection: AtomicBool::new(false),
+            sync_health: SyncHealth::default(),
         });
-        let hook = {
-            let runtime = Arc::downgrade(&this);
-            move |uid: &Uid, kind: u16, tag: u128, bytes: Bytes| {
-                let runtime = runtime.upgrade().ok_or(Reject::Closed)?;
-                let frame = if kind == kxed_fabric::KIND_CONNECTION_EVENT {
-                    ClientFrame::event(tag.to_le_bytes(), bytes)
-                } else {
-                    ClientFrame::decode(&bytes).map_err(|_| Reject::NoRoute)?
-                };
-                runtime.deliver_local(uid, frame)
-            }
-        };
-        this.fabric
-            .set_local_push(hook)
-            .expect("a FabricHandle carries a single PresenceRuntime");
-        this
+        target
+            .set(Arc::downgrade(&this))
+            .expect("fresh local push target");
+        Ok(this)
     }
 
     pub async fn run(self: Arc<Self>) {
@@ -130,10 +137,13 @@ impl PresenceRuntime {
         if uid.0.len() > MAX_UID_BYTES {
             return Err(Reject::TooLarge);
         }
-        let payload = {
-            let _mutation = self.mutation.lock();
+        {
+            let mutation = self.mutation.lock();
             if self.closed.load(Ordering::Acquire) {
                 return Err(Reject::Closed);
+            }
+            if self.owner_routes_full(&uid) {
+                return Err(Reject::Busy);
             }
             if let Some(current) = self.fabric.presence().get(&uid) {
                 self.observe_sequence(current.seq);
@@ -159,9 +169,8 @@ impl PresenceRuntime {
                 return Err(reject);
             }
             self.change_revision.fetch_add(1, Ordering::Release);
-            Bytes::from(payload)
-        };
-        self.publish_presence(KIND_PRESENCE_PUT, payload);
+            self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
+        }
         Ok(())
     }
 
@@ -169,33 +178,30 @@ impl PresenceRuntime {
         if self.closed.load(Ordering::Acquire) {
             return Err(Reject::Closed);
         }
-        let payload = {
-            let _mutation = self.mutation.lock();
-            if self.closed.load(Ordering::Acquire) {
-                return Err(Reject::Closed);
-            }
-            if !self.conns.unbind(uid, id) {
-                return Ok(());
-            }
-            let Some(entry) = self
-                .fabric
-                .presence()
-                .get_owner(uid, self.fabric.local_id())
-            else {
-                return Ok(());
-            };
-            let evict = Evict {
-                uid: uid.clone(),
-                node: entry.node.0,
-                generation: self.fabric.local_generation(),
-                seq: self.next_sequence(),
-            };
-            let payload = postcard::to_allocvec(&evict).map_err(|_| Reject::TooLarge)?;
-            self.apply_evict_value(evict)?;
-            self.change_revision.fetch_add(1, Ordering::Release);
-            Bytes::from(payload)
+        let mutation = self.mutation.lock();
+        if self.closed.load(Ordering::Acquire) {
+            return Err(Reject::Closed);
+        }
+        if !self.conns.unbind(uid, id) {
+            return Ok(());
+        }
+        let Some(entry) = self
+            .fabric
+            .presence()
+            .get_owner(uid, self.fabric.local_id())
+        else {
+            return Ok(());
         };
-        self.publish_presence(KIND_PRESENCE_EVICT, payload);
+        let evict = Evict {
+            uid: uid.clone(),
+            node: entry.node.0,
+            generation: self.fabric.local_generation(),
+            seq: self.next_sequence(),
+        };
+        let payload = postcard::to_allocvec(&evict).map_err(|_| Reject::TooLarge)?;
+        self.apply_evict_value(evict)?;
+        self.change_revision.fetch_add(1, Ordering::Release);
+        self.publish_presence(&mutation, KIND_PRESENCE_EVICT, Bytes::from(payload));
         Ok(())
     }
 
@@ -231,45 +237,50 @@ impl PresenceRuntime {
     }
 
     fn evict_local_if_current(&self, uid: &Uid) {
-        let payload = {
-            let _mutation = self.mutation.lock();
-            if self.closed.load(Ordering::Acquire) || !self.conns.empty_for(uid) {
-                return;
-            }
-            let Some(entry) = self
-                .fabric
-                .presence()
-                .get_owner(uid, self.fabric.local_id())
-            else {
-                return;
-            };
-            let evict = Evict {
-                uid: uid.clone(),
-                node: entry.node.0,
-                generation: self.fabric.local_generation(),
-                seq: self.next_sequence(),
-            };
-            let Ok(payload) = postcard::to_allocvec(&evict) else {
-                return;
-            };
-            if self.apply_evict_value(evict).is_err() {
-                return;
-            }
-            self.change_revision.fetch_add(1, Ordering::Release);
-            Bytes::from(payload)
+        let mutation = self.mutation.lock();
+        if self.closed.load(Ordering::Acquire) || !self.conns.empty_for(uid) {
+            return;
+        }
+        let Some(entry) = self
+            .fabric
+            .presence()
+            .get_owner(uid, self.fabric.local_id())
+        else {
+            return;
         };
-        self.publish_presence(KIND_PRESENCE_EVICT, payload);
+        let evict = Evict {
+            uid: uid.clone(),
+            node: entry.node.0,
+            generation: self.fabric.local_generation(),
+            seq: self.next_sequence(),
+        };
+        let Ok(payload) = postcard::to_allocvec(&evict) else {
+            return;
+        };
+        if self.apply_evict_value(evict).is_err() {
+            return;
+        }
+        self.change_revision.fetch_add(1, Ordering::Release);
+        self.publish_presence(&mutation, KIND_PRESENCE_EVICT, Bytes::from(payload));
     }
 
-    fn publish_presence(&self, kind: u16, payload: Bytes) {
-        let result = self.fabric.tell(
-            Dest::Topic(TopicId(Bytes::from_static(PRESENCE_TOPIC))),
+    /// 接收端按节点丢弃不大于已见 revision 的 seq，所以发布与 seq 分配必须在同一次 mutation 锁内：
+    /// 锁外发布时先分配的 seq 可能晚入出站队列，被对端静默丢弃到下一轮全量快照。
+    /// 只有部分对端没入队时 topic tell 仍是 Ok，这里按漏投数请求下一个 tick 的权威快照。
+    pub(super) fn publish_presence(
+        &self,
+        _mutation: &MutexGuard<'_, ()>,
+        kind: u16,
+        payload: Bytes,
+    ) {
+        let missed = self.fabric.tell_topic_missed(
+            TopicId(Bytes::from_static(PRESENCE_TOPIC)),
             kind,
             payload,
         );
-        if let Err(error) = result {
+        if missed != Ok(0) {
             self.request_recovery();
-            tracing::warn!(kind, ?error, "presence mutation requires reconciliation");
+            tracing::warn!(kind, ?missed, "presence mutation requires reconciliation");
         }
     }
 }

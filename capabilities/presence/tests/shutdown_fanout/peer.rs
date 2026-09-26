@@ -106,7 +106,7 @@ impl Peer {
             refused: AtomicU64::new(0),
         });
         let fabric = FabricHandle::boot(config, mailbox.clone()).await.unwrap();
-        let presence = PresenceRuntime::new(fabric.clone());
+        let presence = PresenceRuntime::new(fabric.clone()).unwrap();
         *mailbox.presence.lock().unwrap() = Arc::downgrade(&presence);
         Self {
             fabric,

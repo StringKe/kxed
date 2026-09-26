@@ -19,7 +19,7 @@ pub(crate) async fn boot_runtime(
     let handler_slot = Arc::new(HandlerSlot::new());
     let fabric = FabricHandle::boot(config, handler_slot.clone()).await?;
     let capabilities = fabric.capabilities();
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = PresenceRuntime::new(fabric.clone())?;
     let topics = TopicFanout::new();
     let events = kxed_event::testing::empty_service(fabric.clone());
     let remote_task_rejects = Arc::new(ReceiverRejectMetrics::default());

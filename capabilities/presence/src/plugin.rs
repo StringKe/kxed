@@ -31,7 +31,8 @@ impl Plugin for PresencePlugin {
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let fabric = ctx.state::<FabricHandle>()?;
-            let runtime = PresenceRuntime::managed(fabric.as_ref().clone());
+            let runtime = PresenceRuntime::managed(fabric.as_ref().clone())
+                .map_err(|error| error.to_string())?;
             match ctx.provide(PresenceService {
                 runtime: runtime.clone(),
             }) {

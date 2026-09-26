@@ -29,6 +29,14 @@ pub enum PresenceShutdownError {
     Multiple(Vec<String>),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum PresenceStartError {
+    /// 关闭后的 runtime 仍按 Fabric 的 (node, generation) 执行清理：析构清空本机 route，重试的 shutdown 向对端发 Empty，
+    /// 同一身份上的后继 runtime 发布的路由会被前任删除。
+    #[error("this FabricHandle already hosts a PresenceRuntime; rebuild Presence together with its Fabric")]
+    FabricInUse,
+}
+
 #[derive(Clone)]
 pub(super) struct ConnEntry {
     pub(super) id: ConnId,

@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use futures_util::{poll, FutureExt};
 use kxed_fabric::{CountingHandler, FabricHandle, Uid};
-use kxed_presence::{ClientFrame, PresenceRuntime, PresenceShutdownError};
+use kxed_presence::{ClientFrame, PresenceRuntime, PresenceShutdownError, PresenceStartError};
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,7 +9,7 @@ use tokio::sync::mpsc;
 
 async fn oversized_window(shutdown: bool) {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
     let uid = Uid(Bytes::from_static(b"cleanup-window"));
     let (sender, receiver) = mpsc::channel::<ClientFrame>(1);
     presence
@@ -51,7 +51,7 @@ async fn an_oversized_shutdown_window_still_releases_routes_and_sinks() {
 #[tokio::test]
 async fn shutdown_after_cancellation_waits_for_the_owned_future_to_drop() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
     let observation = Arc::downgrade(&presence);
     {
         let mut first = Box::pin(presence.shutdown());
@@ -71,7 +71,7 @@ async fn shutdown_after_cancellation_waits_for_the_owned_future_to_drop() {
 #[tokio::test]
 async fn a_concurrent_shutdown_cannot_skip_the_in_progress_join() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
     let mut first = Box::pin(presence.shutdown());
     assert!(poll!(&mut first).is_pending());
     let early = {
@@ -83,9 +83,40 @@ async fn a_concurrent_shutdown_cannot_skip_the_in_progress_join() {
     assert!(early.is_pending(), "concurrent shutdown returned {early:?}");
 }
 
+#[tokio::test]
+async fn a_second_runtime_on_the_same_fabric_is_refused_and_leaves_the_live_one_serving() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
+    let uid = Uid(Bytes::from_static(b"live-owner"));
+    let (sender, mut receiver) = mpsc::channel::<ClientFrame>(1);
+    presence
+        .bind_user(uid.clone(), presence.conns.alloc(), sender)
+        .unwrap();
+
+    let managed = PresenceRuntime::managed(fabric.clone()).map(|_| ());
+    let standalone = PresenceRuntime::new(fabric.clone()).map(|_| ());
+    let frame = ClientFrame::Bytes(Bytes::from_static(b"still-served"));
+    let pushed = presence.push_bytes(&uid, frame.encode().unwrap());
+    let delivered = receiver.try_recv().ok();
+    let owned = !fabric.presence().owners(&uid).is_empty();
+    presence.shutdown().await.unwrap();
+    let after_shutdown = PresenceRuntime::managed(fabric.clone()).map(|_| ());
+    fabric.shutdown().await;
+
+    assert_eq!(managed, Err(PresenceStartError::FabricInUse));
+    assert_eq!(standalone, Err(PresenceStartError::FabricInUse));
+    assert_eq!(after_shutdown, Err(PresenceStartError::FabricInUse));
+    assert!(owned, "the refused runtime evicted the live owner route");
+    assert_eq!(pushed, Ok(()));
+    assert!(
+        matches!(&delivered, Some(ClientFrame::Bytes(body)) if body == "still-served"),
+        "{delivered:?}"
+    );
+}
+
 async fn concurrent_window(shutdown: bool) {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
     let (sender, _receiver) = mpsc::channel::<ClientFrame>(1);
     presence
         .bind_user(

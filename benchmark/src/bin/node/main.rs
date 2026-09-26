@@ -31,7 +31,7 @@ async fn run() -> Result<(), String> {
     let fabric = FabricHandle::boot(config, handler_slot.clone())
         .await
         .map_err(|error| error.to_string())?;
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = PresenceRuntime::new(fabric.clone()).map_err(|error| error.to_string())?;
     let user = UserHarness::new();
     user.install(presence.clone(), handler.clone(), &handler_slot);
     let fabric_addr = fabric

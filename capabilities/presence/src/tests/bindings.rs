@@ -12,7 +12,7 @@ async fn evict_only_matching_node() {
 #[tokio::test]
 async fn repeated_bind_replaces_sender_and_unbinds_cleanly() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
     let uid = Uid(Bytes::from_static(b"repeat"));
     let id = presence.conns.alloc();
     let (first_tx, mut first_rx) = mpsc::channel(1);
@@ -38,7 +38,7 @@ async fn repeated_bind_replaces_sender_and_unbinds_cleanly() {
 #[tokio::test]
 async fn newer_local_bind_replaces_remote_route_without_restoring_it_on_unbind() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
     let uid = Uid(Bytes::from_static(b"single-owner"));
     let remote = NodeId(fabric.local_id().0.wrapping_add(1));
     fabric.presence().put(uid.clone(), remote, 7).unwrap();
@@ -56,7 +56,7 @@ async fn newer_local_bind_replaces_remote_route_without_restoring_it_on_unbind()
 #[tokio::test]
 async fn uid_admission_guarantees_every_presence_control_frame_fits() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
     let rejected = Uid(Bytes::from(vec![0; MAX_UID_BYTES + 1]));
     let (rejected_tx, _rejected_rx) = mpsc::channel(1);
     assert_eq!(
@@ -106,5 +106,108 @@ async fn uid_admission_guarantees_every_presence_control_frame_fits() {
 
     presence.shutdown().await.unwrap();
     fabric.shutdown().await;
+}
+
+/// 接收端拒收 count 超过单 owner 上限的快照，所以本进程持有的 canonical route 不能超过它。
+#[tokio::test]
+async fn bind_stops_admitting_new_uids_at_the_owner_snapshot_capacity() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
+    let capacity = crate::types::PRESENCE_OWNER_ROUTE_CAPACITY as usize;
+    let uid = |index: usize| Uid(Bytes::from(format!("owned-{index}")));
+    let mut receivers = Vec::new();
+    let mut bind = |uid: Uid, id: ConnId| {
+        let (sender, receiver) = mpsc::channel::<ClientFrame>(1);
+        receivers.push(receiver);
+        presence.bind_user(uid, id, sender)
+    };
+    let ids: Vec<ConnId> = (0..capacity)
+        .map(|index| {
+            let id = presence.conns.alloc();
+            bind(uid(index), id).expect("bind below capacity");
+            id
+        })
+        .collect();
+    let local = fabric.local_id();
+    assert_eq!(fabric.presence().owner_count(local), capacity);
+
+    assert_eq!(
+        bind(uid(capacity), presence.conns.alloc()),
+        Err(Reject::Busy)
+    );
+    assert!(fabric.presence().get(&uid(capacity)).is_none());
+    assert_eq!(presence.conns.uid_count(), capacity);
+    bind(uid(0), presence.conns.alloc()).expect("a held uid can take another connection");
+
+    presence.unbind_user(&uid(1), ids[1]).unwrap();
+    bind(uid(capacity), presence.conns.alloc()).expect("a freed slot admits a new uid");
+    assert_eq!(fabric.presence().owner_count(local), capacity);
+
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
+/// 对端按节点丢弃不大于已见 revision 的 seq；同一节点并发 bind 的 Put 若不按 seq 入队，
+/// 较早的一帧会被静默丢弃，没有 reconcile 时对端永远看不到那个 uid。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn concurrent_binds_on_one_node_all_reach_the_peer_without_a_snapshot() {
+    const THREADS: usize = 4;
+    const PER_THREAD: usize = 16;
+    const ROUNDS: usize = 64;
+    let (a_fabric, a_presence, _) =
+        boot_network_presence_without_reconcile(FabricConfig::with_ephemeral_ports().unwrap())
+            .await;
+    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+    b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    b_config.placement_quorum = 2;
+    let (b_fabric, b_presence, _) = boot_network_presence_without_reconcile(b_config).await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Fabric pair did not converge");
+
+    let owner = a_fabric.local_id();
+    let mut receivers = Vec::new();
+    for round in 0..ROUNDS {
+        let start = Arc::new(std::sync::Barrier::new(THREADS));
+        let workers: Vec<_> = (0..THREADS)
+            .map(|thread| {
+                let presence = a_presence.clone();
+                let start = start.clone();
+                tokio::task::spawn_blocking(move || {
+                    start.wait();
+                    (0..PER_THREAD)
+                        .map(|index| {
+                            let uid = Uid(Bytes::from(format!("burst-{round}-{thread}-{index}")));
+                            let (sender, receiver) = mpsc::channel::<ClientFrame>(1);
+                            presence
+                                .bind_user(uid, presence.conns.alloc(), sender)
+                                .expect("concurrent bind");
+                            receiver
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        for worker in workers {
+            receivers.extend(worker.await.unwrap());
+        }
+        let expected = receivers.len();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while b_fabric.presence().owner_entries(owner).len() != expected {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("round {round}: the peer dropped a Put"));
+    }
+
+    a_presence.shutdown().await.unwrap();
+    b_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
 }
 use super::*;

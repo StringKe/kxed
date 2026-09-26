@@ -1,4 +1,5 @@
 use super::*;
+use std::future::Future;
 
 impl PresenceRuntime {
     fn snapshot(&self) -> (u64, Vec<(Uid, u64)>) {
@@ -37,6 +38,7 @@ impl PresenceRuntime {
         for node in departed {
             self.fabric.presence().evict_node(node);
         }
+        self.sync_health.retain_live(live);
     }
 
     /// snapshot 收尾的 stale route 清扫在这里分批执行，因此不占用 Fabric session reader。
@@ -49,14 +51,37 @@ impl PresenceRuntime {
         }
     }
 
+    async fn maintain(&self) -> HashMap<NodeId, u64> {
+        self.sweep_owner_routes().await;
+        let live: HashMap<_, _> = self.fabric.live_node_generations().into_iter().collect();
+        self.prune_remote_state(&live);
+        self.reclaim_orphaned_routes();
+        live
+    }
+
+    /// 慢而未死的对端能把一轮快照拖到分钟级；清扫、死节点清理和孤儿 route 重发
+    /// 不能跟着等整轮，发送期间按 tick 穿插执行。
+    async fn while_maintaining<T>(&self, work: impl Future<Output = T>) -> T {
+        let mut work = std::pin::pin!(work);
+        let first = TokioInstant::now() + RECONCILE_INTERVAL;
+        let mut ticker = tokio::time::interval_at(first, RECONCILE_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                output = &mut work => return output,
+                _ = ticker.tick() => {
+                    self.maintain().await;
+                }
+            }
+        }
+    }
+
     async fn reconcile_once(&self, synced: &mut HashMap<NodeId, SyncedPeer>) {
         let _lifecycle = self.lifecycle.lock().await;
         if self.closed.load(Ordering::Acquire) {
             return;
         }
-        self.sweep_owner_routes().await;
-        let live: HashMap<_, _> = self.fabric.live_node_generations().into_iter().collect();
-        self.prune_remote_state(&live);
+        let live = self.maintain().await;
         synced.retain(|node, state| {
             live.get(node)
                 .is_some_and(|generation| *generation == state.generation)
@@ -81,10 +106,13 @@ impl PresenceRuntime {
         }
 
         let (revision, entries) = self.snapshot();
-        let completed = self.send_snapshot(&due, revision, entries.as_slice()).await;
+        let completed = self
+            .while_maintaining(self.send_snapshot(&due, revision, entries.as_slice()))
+            .await;
         let authoritative = self.change_revision.load(Ordering::Acquire) == change_revision
             && self.recovery_revision.load(Ordering::Acquire) == recovery_revision;
         for (peer, generation) in completed {
+            self.sync_health.completed(peer);
             if authoritative {
                 synced.insert(
                     peer,
@@ -161,23 +189,31 @@ impl PresenceRuntime {
         let mut sends = FuturesUnordered::new();
         for (peer, generation) in peers.drain(..) {
             sends.push(async move {
-                let accepted = self.send_sync_payload(peer, payload, ack_end).await;
-                (peer, generation, accepted)
+                let sent = self.send_sync_payload(peer, payload, ack_end).await;
+                (peer, generation, sent)
             });
         }
-        while let Some((peer, generation, accepted)) = sends.next().await {
-            if accepted {
-                scratch.push((peer, generation));
+        while let Some((peer, generation, sent)) = sends.next().await {
+            match sent {
+                Ok(()) => scratch.push((peer, generation)),
+                Err(Some(reason)) => self.sync_health.failed(peer, generation, reason),
+                Err(None) => {}
             }
         }
         std::mem::swap(peers, scratch);
     }
 
-    async fn send_sync_payload(&self, peer: NodeId, payload: &Bytes, ack_end: bool) -> bool {
+    /// `Err(None)` 是本机正在关闭，不算对端同步失败。
+    async fn send_sync_payload(
+        &self,
+        peer: NodeId,
+        payload: &Bytes,
+        ack_end: bool,
+    ) -> Result<(), Option<SyncFailure>> {
         let started = Instant::now();
         loop {
             if self.closed.load(Ordering::Acquire) {
-                return false;
+                return Err(None);
             }
             if ack_end {
                 let result = tokio::select! {
@@ -187,35 +223,36 @@ impl PresenceRuntime {
                         payload.clone(),
                         END_ACK_DEADLINE,
                     ) => result,
-                    _ = self.close_notify.notified() => return false,
+                    _ = self.close_notify.notified() => return Err(None),
                 };
                 match result {
-                    Ok(()) => return true,
+                    Ok(()) => return Ok(()),
                     Err(AckErr::Busy | AckErr::Overloaded)
                         if started.elapsed() < FRAME_RETRY_LIMIT =>
                     {
                         if !self.retry_delay().await {
-                            return false;
+                            return Err(None);
                         }
+                        continue;
                     }
-                    Err(_) => return false,
+                    Err(error) => return Err(Some(SyncFailure::from_ack(error))),
                 }
             }
             match self
                 .fabric
                 .tell(Dest::Node(peer), KIND_PRESENCE_SYNC, payload.clone())
             {
-                Ok(()) => return true,
+                Ok(()) => return Ok(()),
                 Err(Reject::Busy) if started.elapsed() < FRAME_RETRY_LIMIT => {
                     if !self.retry_delay().await {
-                        return false;
+                        return Err(None);
                     }
                 }
                 Err(Reject::TooLarge) => {
                     tracing::error!(peer = %peer, "presence snapshot frame exceeds Fabric limit");
-                    return false;
+                    return Err(Some(SyncFailure::TooLarge));
                 }
-                Err(_) => return false,
+                Err(reject) => return Err(Some(SyncFailure::from_reject(reject))),
             }
         }
     }

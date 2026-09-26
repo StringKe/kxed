@@ -4,7 +4,7 @@ use kxed_fabric::{
     AskHandlerError, CountingHandler, Envelope, FabricConfig, FabricHandle, InboundMode,
     MailboxHandler, Reject, Uid, KIND_PRESENCE_SYNC,
 };
-use kxed_presence::{PresencePlugin, PresenceService};
+use kxed_presence::{PresencePlugin, PresenceService, PresenceStartError};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -31,6 +31,26 @@ async fn public_plugin_owns_service_and_shutdown() {
         Err(Reject::Closed)
     );
     fabric.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_second_manager_on_the_same_fabric_fails_its_boot_with_a_typed_reason() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let mut first = PluginManager::new();
+    first.provide(fabric.clone()).unwrap();
+    first.register(PresencePlugin::new()).unwrap();
+    first.boot().await.unwrap();
+    first.shutdown().await.unwrap();
+
+    let mut second = PluginManager::new();
+    second.provide(fabric.clone()).unwrap();
+    second.register(PresencePlugin::new()).unwrap();
+    let error = second.boot().await.unwrap_err().to_string();
+    fabric.shutdown().await;
+    assert!(
+        error.contains(&PresenceStartError::FabricInUse.to_string()),
+        "{error}"
+    );
 }
 
 struct BusyPresenceMailbox;

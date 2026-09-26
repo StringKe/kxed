@@ -174,4 +174,135 @@ async fn acked_user_delivery_reports_exact_route_while_plain_tell_keeps_fallback
     a_fabric.shutdown().await;
     b_fabric.shutdown().await;
 }
+
+/// 广播只漏投部分对端时 topic tell 仍返回 Ok；漏投的对端必须在下一个 reconcile tick 拿到
+/// 权威快照，而不是等 5 秒周期全量。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_put_missed_by_one_of_two_peers_is_repaired_before_the_periodic_sync() {
+    let (a_fabric, a_presence, _) =
+        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
+    let seeded = || {
+        let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+        config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+        config.placement_quorum = 2;
+        config
+    };
+    let (b_fabric, b_presence, _) = boot_network_presence(seeded()).await;
+    let (c_fabric, c_presence, _) = boot_network_presence(seeded()).await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while [&a_fabric, &b_fabric, &c_fabric]
+            .iter()
+            .any(|fabric| fabric.session_count() != 2)
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Fabric trio did not converge");
+    let owner = a_fabric.local_id();
+    // 等初始权威快照在无并发 mutation 时完成，之后 5 秒内只有 recovery 会再向 C 发快照。
+    tokio::time::sleep(Duration::from_millis(750)).await;
+
+    c_fabric.pause_peer(owner, true);
+    let mut receivers = Vec::new();
+    let missed = loop {
+        let uid = Uid(Bytes::from(format!("partial-{}", receivers.len())));
+        let (sender, receiver) = mpsc::channel::<ClientFrame>(1);
+        a_presence
+            .bind_user(uid.clone(), a_presence.conns.alloc(), sender)
+            .expect("bind while one peer is paused");
+        receivers.push(receiver);
+        if a_fabric
+            .metrics()
+            .topic_partial_busy
+            .load(Ordering::Relaxed)
+            > 0
+        {
+            break uid;
+        }
+        assert!(
+            receivers.len() <= kxed_fabric::INITIAL_CREDIT as usize,
+            "the paused peer never ran out of credit"
+        );
+    };
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while b_fabric.presence().get_owner(&missed, owner).is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the running peer did not accept the partially delivered Put");
+    c_fabric.pause_peer(owner, false);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while c_fabric.presence().get_owner(&missed, owner).is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the peer that missed the Put waited for the periodic full sync");
+
+    a_presence.shutdown().await.unwrap();
+    b_presence.shutdown().await.unwrap();
+    c_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
+    c_fabric.shutdown().await;
+}
+
+/// 接收端因快照缺 Entry 对 End 回 Busy 时，发送端不能把这个对端记成已同步：
+/// 下一个 tick 必须重发整份快照，而不是等 5 秒周期全量。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_end_rejected_as_incomplete_is_resent_before_the_periodic_sync() {
+    let (a_fabric, a_presence, _) =
+        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
+    let mut c_config = FabricConfig::with_ephemeral_ports().unwrap();
+    c_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    c_config.placement_quorum = 2;
+    let (c_fabric, c_presence, c_mailbox) = boot_network_presence(c_config).await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while a_fabric.session_count() != 1 || c_fabric.session_count() != 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Fabric pair did not converge");
+    let owner = a_fabric.local_id();
+    // 等初始权威快照完成，之后 5 秒内只有 recovery 会再向 C 发快照。
+    tokio::time::sleep(Duration::from_millis(750)).await;
+
+    c_fabric.pause_peer(owner, true);
+    let mut receivers = Vec::new();
+    let missed = loop {
+        let uid = Uid(Bytes::from(format!("resent-{}", receivers.len())));
+        let (sender, receiver) = mpsc::channel::<ClientFrame>(1);
+        a_presence
+            .bind_user(uid.clone(), a_presence.conns.alloc(), sender)
+            .expect("bind while the peer is paused");
+        receivers.push(receiver);
+        if a_fabric
+            .metrics()
+            .topic_partial_busy
+            .load(Ordering::Relaxed)
+            > 0
+        {
+            break uid;
+        }
+        assert!(receivers.len() <= kxed_fabric::INITIAL_CREDIT as usize);
+    };
+    // 丢掉的正是 Put 没送到的那条 Entry，C 只能靠下一份完整快照拿到它。
+    c_mailbox.drop_next_sync_entry_for(missed);
+    c_fabric.pause_peer(owner, false);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while c_fabric.presence().owner_count(owner) != receivers.len() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the incomplete snapshot was treated as delivered");
+
+    a_presence.shutdown().await.unwrap();
+    c_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    c_fabric.shutdown().await;
+}
 use super::*;

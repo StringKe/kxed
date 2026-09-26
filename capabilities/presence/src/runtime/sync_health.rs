@@ -1,0 +1,138 @@
+use super::*;
+use std::fmt::Write as _;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SyncFailure {
+    Busy,
+    Overloaded,
+    Timeout,
+    PeerDead,
+    Closed,
+    NoRoute,
+    TooLarge,
+    Interrupted,
+}
+
+impl SyncFailure {
+    const ALL: [Self; 8] = [
+        Self::Busy,
+        Self::Overloaded,
+        Self::Timeout,
+        Self::PeerDead,
+        Self::Closed,
+        Self::NoRoute,
+        Self::TooLarge,
+        Self::Interrupted,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Busy => "busy",
+            Self::Overloaded => "overloaded",
+            Self::Timeout => "timeout",
+            Self::PeerDead => "peer_dead",
+            Self::Closed => "closed",
+            Self::NoRoute => "no_route",
+            Self::TooLarge => "too_large",
+            Self::Interrupted => "interrupted",
+        }
+    }
+
+    pub(super) fn from_reject(reject: Reject) -> Self {
+        match reject {
+            Reject::Busy => Self::Busy,
+            Reject::Closed => Self::Closed,
+            Reject::PeerDead => Self::PeerDead,
+            Reject::NoRoute => Self::NoRoute,
+            Reject::TooLarge => Self::TooLarge,
+        }
+    }
+
+    pub(super) fn from_ack(error: AckErr) -> Self {
+        match error {
+            AckErr::Busy => Self::Busy,
+            AckErr::Overloaded => Self::Overloaded,
+            AckErr::Timeout => Self::Timeout,
+            AckErr::PeerDead => Self::PeerDead,
+            AckErr::Closed => Self::Closed,
+            AckErr::NoRoute => Self::NoRoute,
+            AckErr::TooLarge => Self::TooLarge,
+            AckErr::Interrupted => Self::Interrupted,
+        }
+    }
+}
+
+impl PresenceRuntime {
+    /// fabric 的 tell 计数不区分 Presence 流量，对账是否收敛只能从这里看。
+    pub fn render_metrics(&self) -> String {
+        let mut output = String::new();
+        self.sync_health.render(&mut output);
+        output
+    }
+}
+
+#[derive(Default)]
+pub(super) struct SyncHealth {
+    failures: [AtomicU64; 8],
+    completed: AtomicU64,
+    resync_requests: AtomicU64,
+    failing: Mutex<HashMap<NodeId, u64>>,
+}
+
+impl SyncHealth {
+    /// 对端每个 reconcile tick 都会重试，只在转入失败时告警，避免持续失败时每 250ms 一条日志。
+    pub(super) fn failed(&self, peer: NodeId, generation: u64, reason: SyncFailure) {
+        let first = self.failing.lock().insert(peer, generation).is_none();
+        self.failures[reason as usize].fetch_add(1, Ordering::Relaxed);
+        if first {
+            tracing::warn!(peer = %peer, reason = reason.label(), "presence snapshot sync to peer failed; retrying every reconcile tick");
+        }
+    }
+
+    pub(super) fn completed(&self, peer: NodeId) {
+        self.completed.fetch_add(1, Ordering::Relaxed);
+        if self.failing.lock().remove(&peer).is_some() {
+            tracing::info!(peer = %peer, "presence snapshot sync to peer recovered");
+        }
+    }
+
+    pub(super) fn resync_requested(&self) {
+        self.resync_requests.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(super) fn retain_live(&self, live: &HashMap<NodeId, u64>) {
+        self.failing
+            .lock()
+            .retain(|node, generation| live.get(node) == Some(generation));
+    }
+
+    pub(super) fn render(&self, output: &mut String) {
+        let _ = writeln!(output, "# TYPE kxed_presence_sync_failure_total counter");
+        for reason in SyncFailure::ALL {
+            let _ = writeln!(
+                output,
+                "kxed_presence_sync_failure_total{{reason=\"{}\"}} {}",
+                reason.label(),
+                self.failures[reason as usize].load(Ordering::Relaxed)
+            );
+        }
+        let _ = writeln!(output, "# TYPE kxed_presence_sync_complete_total counter");
+        let _ = writeln!(
+            output,
+            "kxed_presence_sync_complete_total {}",
+            self.completed.load(Ordering::Relaxed)
+        );
+        let _ = writeln!(output, "# TYPE kxed_presence_sync_failing_peers gauge");
+        let _ = writeln!(
+            output,
+            "kxed_presence_sync_failing_peers {}",
+            self.failing.lock().len()
+        );
+        let _ = writeln!(output, "# TYPE kxed_presence_resync_request_total counter");
+        let _ = writeln!(
+            output,
+            "kxed_presence_resync_request_total {}",
+            self.resync_requests.load(Ordering::Relaxed)
+        );
+    }
+}

@@ -4,6 +4,7 @@ use parking_lot::RwLock;
 pub(super) struct NetworkMailbox {
     presence: RwLock<Weak<PresenceRuntime>>,
     drop_evict: AtomicBool,
+    drop_entry: parking_lot::Mutex<Option<Uid>>,
     sync_begins: AtomicU64,
 }
 
@@ -12,6 +13,7 @@ impl NetworkMailbox {
         Arc::new(Self {
             presence: RwLock::new(Weak::new()),
             drop_evict: AtomicBool::new(false),
+            drop_entry: parking_lot::Mutex::new(None),
             sync_begins: AtomicU64::new(0),
         })
     }
@@ -24,12 +26,59 @@ impl NetworkMailbox {
         self.drop_evict.store(true, Ordering::Release);
     }
 
+    pub(super) fn drop_next_sync_entry_for(&self, uid: Uid) {
+        *self.drop_entry.lock() = Some(uid);
+    }
+
     pub(super) fn sync_begins(&self) -> u64 {
         self.sync_begins.load(Ordering::Acquire)
     }
+
+    fn apply_presence(
+        &self,
+        presence: &PresenceRuntime,
+        envelope: &Envelope,
+    ) -> Result<(), Reject> {
+        match envelope.kind {
+            KIND_PRESENCE_PUT => presence.apply_put(envelope),
+            KIND_PRESENCE_EVICT if self.drop_evict.swap(false, Ordering::AcqRel) => Ok(()),
+            KIND_PRESENCE_EVICT => presence.apply_evict(envelope),
+            _ => {
+                match postcard::from_bytes::<SyncFrame>(&envelope.payload) {
+                    Ok(SyncFrame::Begin { .. }) => {
+                        self.sync_begins.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Ok(SyncFrame::Entry { uid, .. }) => {
+                        let mut target = self.drop_entry.lock();
+                        if target.as_ref() == Some(&uid) {
+                            *target = None;
+                            return Ok(());
+                        }
+                    }
+                    _ => {}
+                }
+                presence.apply_sync(envelope)
+            }
+        }
+    }
 }
 
+/// 与 `PresenceHandler` 一致：远端 Presence 控制帧在准入时 apply，End 的 Ack 反映快照是否完整。
 impl MailboxHandler for NetworkMailbox {
+    fn admit_envelope(&self, mode: InboundMode, envelope: &mut Envelope) -> Result<(), Reject> {
+        let presence_kind = matches!(
+            envelope.kind,
+            KIND_PRESENCE_PUT | KIND_PRESENCE_EVICT | KIND_PRESENCE_SYNC
+        );
+        if !presence_kind || !matches!(mode, InboundMode::RemoteTell) {
+            return self.admit(mode, envelope);
+        }
+        let presence = self.presence.read().upgrade().ok_or(Reject::Closed)?;
+        self.apply_presence(&presence, envelope)?;
+        envelope.route_applied = true;
+        Ok(())
+    }
+
     fn admit(&self, _mode: InboundMode, envelope: &Envelope) -> Result<(), Reject> {
         if envelope.kind != KIND_CONNECTION_PUSH {
             return Ok(());
@@ -49,22 +98,11 @@ impl MailboxHandler for NetworkMailbox {
             return;
         };
         match envelope.kind {
-            KIND_PRESENCE_PUT => presence.apply_put(&envelope).expect("valid Presence Put"),
-            KIND_PRESENCE_EVICT => {
-                if !self.drop_evict.swap(false, Ordering::AcqRel) {
-                    presence
-                        .apply_evict(&envelope)
-                        .expect("valid Presence Evict");
+            KIND_PRESENCE_PUT | KIND_PRESENCE_EVICT | KIND_PRESENCE_SYNC => {
+                if !envelope.route_applied {
+                    self.apply_presence(&presence, &envelope)
+                        .expect("valid Presence control frame");
                 }
-            }
-            KIND_PRESENCE_SYNC => {
-                if matches!(
-                    postcard::from_bytes::<SyncFrame>(&envelope.payload),
-                    Ok(SyncFrame::Begin { .. })
-                ) {
-                    self.sync_begins.fetch_add(1, Ordering::Relaxed);
-                }
-                presence.apply_sync(&envelope).expect("valid Presence Sync");
             }
             KIND_CONNECTION_PUSH => {
                 if let (Dest::User(uid), Ok(frame)) =
@@ -89,9 +127,23 @@ impl MailboxHandler for NetworkMailbox {
 pub(super) async fn boot_network_presence(
     config: FabricConfig,
 ) -> (FabricHandle, Arc<PresenceRuntime>, Arc<NetworkMailbox>) {
+    boot_with(config, PresenceRuntime::new).await
+}
+
+/// 不启动 reconcile，丢掉的增量广播不会被周期快照补上。
+pub(super) async fn boot_network_presence_without_reconcile(
+    config: FabricConfig,
+) -> (FabricHandle, Arc<PresenceRuntime>, Arc<NetworkMailbox>) {
+    boot_with(config, PresenceRuntime::managed).await
+}
+
+async fn boot_with(
+    config: FabricConfig,
+    runtime: fn(FabricHandle) -> Result<Arc<PresenceRuntime>, PresenceStartError>,
+) -> (FabricHandle, Arc<PresenceRuntime>, Arc<NetworkMailbox>) {
     let mailbox = NetworkMailbox::new();
     let fabric = FabricHandle::boot(config, mailbox.clone()).await.unwrap();
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = runtime(fabric.clone()).unwrap();
     mailbox.set_presence(&presence);
     (fabric, presence, mailbox)
 }

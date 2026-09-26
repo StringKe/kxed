@@ -25,6 +25,16 @@ impl PresenceRuntime {
 
     pub(super) fn request_recovery(&self) {
         self.recovery_revision.fetch_add(1, Ordering::Release);
+        self.sync_health.resync_requested();
+    }
+
+    /// 本进程持有的 canonical route 条数就是它快照声明的 count，超过接收端上限会让整份快照被拒；
+    /// 新 uid 在这里被挡住，已由本进程持有的 uid 重绑不受影响。
+    pub(super) fn owner_routes_full(&self, uid: &Uid) -> bool {
+        let presence = self.fabric.presence();
+        let local = self.fabric.local_id();
+        presence.get_owner(uid, local).is_none()
+            && presence.owner_count(local) as u64 >= PRESENCE_OWNER_ROUTE_CAPACITY
     }
 
     fn live_generation(&self, node: NodeId) -> Option<u64> {

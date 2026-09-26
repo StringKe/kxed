@@ -253,6 +253,24 @@ impl ConnMap {
         })
     }
 
+    pub(crate) fn live_uids(&self) -> Vec<Uid> {
+        let mut uids = Vec::new();
+        for shard in self.shards.iter() {
+            uids.extend(
+                shard
+                    .lock()
+                    .iter()
+                    .filter(|(_, connections)| {
+                        connections
+                            .iter()
+                            .any(|connection| !connection.sink.is_closed())
+                    })
+                    .map(|(uid, _)| uid.clone()),
+            );
+        }
+        uids
+    }
+
     pub fn uid_count(&self) -> usize {
         self.shards.iter().map(|shard| shard.lock().len()).sum()
     }

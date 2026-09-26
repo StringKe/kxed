@@ -5,13 +5,13 @@ mod reconcile;
 mod snapshots;
 mod support;
 
-use support::boot_network_presence;
+use support::{boot_network_presence, boot_network_presence_without_reconcile};
 
 use super::*;
 use crate::types::{Evict, Put, SyncFrame, PRESENCE_TOPIC};
 use bytes::Bytes;
 use kxed_fabric::{
-    AckErr, AskHandlerError, CountingHandler, Dest, Envelope, FabricConfig, FabricHandle,
+    AckErr, AskHandlerError, ConnId, CountingHandler, Dest, Envelope, FabricConfig, FabricHandle,
     InboundMode, MailboxHandler, NodeId, Reject, Uid, KIND_CONNECTION_PUSH, KIND_PRESENCE_EVICT,
     KIND_PRESENCE_PUT, KIND_PRESENCE_SYNC, MAX_PAYLOAD,
 };

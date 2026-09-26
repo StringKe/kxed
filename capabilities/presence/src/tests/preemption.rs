@@ -83,6 +83,79 @@ async fn newer_bind_preempts_a_canonical_owner_whose_clock_runs_ahead() {
     b_fabric.shutdown().await;
 }
 
+/// 抢占者断开后，旧 owner 进程上仍在线的连接必须重新可达：N=1 下同一 uid 只要还有连接就可达。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_preempted_connection_is_reachable_again_after_the_preemptor_leaves() {
+    let (a_fabric, a_presence, _) =
+        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+    b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    b_config.placement_quorum = 2;
+    let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Fabric pair did not converge");
+    let owner_on = |fabric: &FabricHandle, uid: &Uid, node: NodeId| {
+        fabric.presence().get_owner(uid, node).is_some()
+    };
+
+    let uid = Uid(Bytes::from_static(b"orphaned-owner"));
+    let stale = a_presence.conns.alloc();
+    let (stale_sender, mut stale_receiver) = mpsc::channel(4);
+    a_presence
+        .bind_user(uid.clone(), stale, stale_sender)
+        .expect("old owner bind");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !owner_on(&b_fabric, &uid, a_fabric.local_id()) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("old owner never became canonical on the new node");
+    let fresh = b_presence.conns.alloc();
+    let (fresh_sender, _fresh_receiver) = mpsc::channel(4);
+    b_presence
+        .bind_user(uid.clone(), fresh, fresh_sender)
+        .expect("preempting bind");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !owner_on(&a_fabric, &uid, b_fabric.local_id()) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("old owner never accepted the preemption");
+
+    b_presence
+        .unbind_user(&uid, fresh)
+        .expect("preemptor leaves");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !owner_on(&b_fabric, &uid, a_fabric.local_id()) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the remaining connection never became reachable again");
+    let pushed = ClientFrame::Bytes(Bytes::from_static(b"after-the-preemptor-left"));
+    b_presence
+        .push_bytes(&uid, pushed.encode().unwrap())
+        .expect("push to the remaining connection");
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), stale_receiver.recv())
+            .await
+            .unwrap(),
+        Some(pushed)
+    );
+
+    a_presence.shutdown().await.unwrap();
+    b_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
+}
+
 fn sequence_one_hour_ahead() -> u64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     let millis = SystemTime::now()
@@ -95,7 +168,7 @@ fn sequence_one_hour_ahead() -> u64 {
 #[tokio::test]
 async fn single_connection_gate_closes_the_superseded_connection_in_the_same_process() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
-    let presence = PresenceRuntime::new(fabric.clone());
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
     presence.set_single_connection(true);
     let uid = Uid(Bytes::from_static(b"single-login-local"));
 
