@@ -1,0 +1,95 @@
+//! 审计字段的操作者、作用域与建表定义。业务表与框架内部表共用同一组列和同一种 actor id 类型。
+
+mod actor;
+mod scope;
+mod sql;
+
+pub use actor::{Actor, ActorIdValue, MAX_ACTOR_TYPE_BYTES};
+pub use scope::{as_actor, current_actor, with_current_actor, within_request};
+pub use sql::{
+    actor_id_type, actor_id_zero, audit_column_definitions, now_expr, timestamp_type, SqlDialect,
+    AUDIT_COLUMNS,
+};
+
+use crate::{ConfigError, ConfigSection};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::fmt::{Display, Formatter};
+
+/// 全应用统一的 actor id 列类型，需要与用户表主键一致才能直接关联。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ActorIdKind {
+    BigInt,
+    Uuid,
+    Varchar(u16),
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ActorIdType {
+    Bigint,
+    Uuid,
+    Varchar,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct AuditConfig {
+    pub actor_id_type: ActorIdType,
+    pub actor_id_length: u16,
+}
+
+impl AuditConfig {
+    pub fn actor_id_kind(&self) -> ActorIdKind {
+        match self.actor_id_type {
+            ActorIdType::Bigint => ActorIdKind::BigInt,
+            ActorIdType::Uuid => ActorIdKind::Uuid,
+            ActorIdType::Varchar => ActorIdKind::Varchar(self.actor_id_length),
+        }
+    }
+}
+
+impl ConfigSection for AuditConfig {
+    const NAMESPACE: &'static str = "audit";
+
+    fn defaults() -> Value {
+        json!({"actor_id_type": "bigint", "actor_id_length": 64})
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if (1..=255).contains(&self.actor_id_length) {
+            Ok(())
+        } else {
+            Err(ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: "actor_id_length must be between 1 and 255".to_owned(),
+            })
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuditError {
+    InvalidActorType,
+    InvalidActorId,
+    ActorIdMismatch(ActorIdKind),
+}
+
+impl Display for AuditError {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::InvalidActorType => write!(
+                formatter,
+                "actor type must be 1..={MAX_ACTOR_TYPE_BYTES} bytes of [a-z][a-z0-9_]*"
+            ),
+            Self::InvalidActorId => formatter.write_str("actor id must be 1..=256 bytes"),
+            Self::ActorIdMismatch(kind) => {
+                write!(formatter, "subject is not a canonical {kind:?} actor id")
+            }
+        }
+    }
+}
+
+impl std::error::Error for AuditError {}
+
+#[cfg(test)]
+mod tests;

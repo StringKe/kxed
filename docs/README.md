@@ -20,6 +20,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | Task、Cron、Map 和 MapReduce 的存储与恢复 | [Task 存储协议](../capabilities/task/STORAGE.md) |
 | Resident 的归属、接管、fence 和失败语义 | [Resident](RESIDENT.md) |
 | 可撤销 token、session、JWT 与业务账户的职责 | [认证](AUTH.md) |
+| 审计列、统一 actor id 与操作者作用域 | [审计字段](AUDIT.md) |
 | Livecell 生命周期、浏览器事件、协议与多进程恢复 | [Livecell runtime](LIVECELL.md) |
 | 字段、动作、表格、分页、详情与布局 | [SDUI 组件](SDUI.md) |
 | Resource、CRUD、自定义动作、关联与 SeaORM | [Fly 应用层](FLY.md) |

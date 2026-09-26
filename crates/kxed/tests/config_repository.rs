@@ -96,3 +96,21 @@ fn a_coerced_server_section_still_fails_closed_on_an_unknown_key() {
     };
     assert!(error.contains("bindd"), "{error}");
 }
+
+#[test]
+fn an_invalid_audit_actor_id_type_fails_closed_before_boot() {
+    let repository = ConfigLoader::testing()
+        .with_override("fabric.cluster.bind", "127.0.0.1:0")
+        .unwrap()
+        .with_override("fabric.gossip.bind", "127.0.0.1:0")
+        .unwrap()
+        .with_override("audit.actor_id_type", "serial")
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = match RuntimeConfig::from_repository(repository) {
+        Ok(_) => panic!("unknown actor id type must fail closed"),
+        Err(error) => error.to_string(),
+    };
+    assert!(error.contains("audit.actor_id_type"), "{error}");
+}

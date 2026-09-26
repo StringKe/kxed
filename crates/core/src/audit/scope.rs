@@ -1,0 +1,75 @@
+use super::Actor;
+use crate::RequestContext;
+use std::future::Future;
+
+tokio::task_local! {
+    static ACTOR: ActorScope;
+}
+
+/// 请求作用域保存 context 而不是当时的身份：认证 middleware 在 admission 之后才写入身份。
+#[derive(Clone)]
+enum ActorScope {
+    Fixed(Actor),
+    Request(RequestContext),
+}
+
+/// 当前异步调用链的操作者。请求内取 primary guard 的身份，没有登录用户或不在任何作用域时为 `system`。
+/// `tokio::spawn` 出去的任务不继承作用域，需要先用 `with_current_actor` 包装。
+pub fn current_actor() -> Actor {
+    ACTOR
+        .try_with(|scope| match scope {
+            ActorScope::Fixed(actor) => actor.clone(),
+            ActorScope::Request(context) => context
+                .identity()
+                .map_or_else(Actor::system, |identity| Actor::from_identity(&identity)),
+        })
+        .unwrap_or_else(|_| Actor::system())
+}
+
+pub async fn as_actor<F: Future>(actor: Actor, future: F) -> F::Output {
+    ACTOR.scope(ActorScope::Fixed(actor), future).await
+}
+
+pub async fn within_request<F: Future>(context: RequestContext, future: F) -> F::Output {
+    ACTOR.scope(ActorScope::Request(context), future).await
+}
+
+/// 把当前作用域带进将要 spawn 的 future。
+pub fn with_current_actor<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    let scope = ACTOR
+        .try_with(Clone::clone)
+        .unwrap_or_else(|_| ActorScope::Fixed(Actor::system()));
+    ACTOR.scope(scope, future)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plugin::AppState;
+    use crate::{GuardName, Identity};
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn request_scope_sees_identity_set_after_entry_and_spawn_needs_explicit_carry() {
+        assert_eq!(current_actor(), Actor::system());
+        let context = RequestContext::new("request", AppState::default());
+        within_request(context.clone(), async {
+            assert_eq!(current_actor(), Actor::system());
+            let guard = GuardName::new("admin").unwrap();
+            let identity = Identity::new(guard, "42", "test").unwrap();
+            context.set_identity(Arc::new(identity)).unwrap();
+            let actor = current_actor();
+            assert_eq!((actor.actor_type(), actor.id()), ("admin", Some("42")));
+
+            let bare = tokio::spawn(async { current_actor() }).await.unwrap();
+            assert_eq!(bare, Actor::system());
+            let carried = tokio::spawn(with_current_actor(async { current_actor() }));
+            assert_eq!(carried.await.unwrap(), actor);
+
+            let nested = as_actor(Actor::janitor(), async { current_actor() }).await;
+            assert_eq!(nested, Actor::janitor());
+            assert_eq!(current_actor(), actor);
+        })
+        .await;
+    }
+}

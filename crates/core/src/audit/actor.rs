@@ -1,0 +1,157 @@
+use super::{ActorIdKind, AuditError};
+use crate::Identity;
+use std::sync::Arc;
+
+pub const MAX_ACTOR_TYPE_BYTES: usize = 32;
+const MAX_ACTOR_ID_BYTES: usize = 256;
+
+/// 写入审计 `*_by_id` 与 `*_by_type` 的操作者。id 保存认证 subject 原文，写库时才按全应用统一的
+/// `ActorIdKind` 转换，避免同一操作者在不同表里出现两种编码。
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Actor {
+    actor_type: Arc<str>,
+    id: Option<Arc<str>>,
+}
+
+/// 按 `ActorIdKind` 转换后的 id 列值；0、nil uuid 与空串表示没有登录用户。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ActorIdValue {
+    Int(i64),
+    Uuid(uuid::Uuid),
+    Text(Arc<str>),
+}
+
+impl Actor {
+    pub fn new(
+        actor_type: impl Into<Arc<str>>,
+        id: impl Into<Arc<str>>,
+    ) -> Result<Self, AuditError> {
+        let id = id.into();
+        if id.is_empty() || id.len() > MAX_ACTOR_ID_BYTES {
+            return Err(AuditError::InvalidActorId);
+        }
+        Ok(Self {
+            actor_type: actor_type_name(actor_type.into())?,
+            id: Some(id),
+        })
+    }
+
+    /// 调用方声明的操作者类型，没有具体用户，id 列写零值。
+    pub fn anonymous(actor_type: impl Into<Arc<str>>) -> Result<Self, AuditError> {
+        Ok(Self {
+            actor_type: actor_type_name(actor_type.into())?,
+            id: None,
+        })
+    }
+
+    pub fn from_identity(identity: &Identity) -> Self {
+        Self {
+            actor_type: Arc::from(identity.guard().as_str()),
+            id: Some(Arc::from(identity.subject())),
+        }
+    }
+
+    pub fn system() -> Self {
+        Self::internal("system")
+    }
+
+    pub fn cron() -> Self {
+        Self::internal("cron")
+    }
+
+    pub fn scheduler() -> Self {
+        Self::internal("scheduler")
+    }
+
+    pub fn janitor() -> Self {
+        Self::internal("janitor")
+    }
+
+    pub fn event() -> Self {
+        Self::internal("event")
+    }
+
+    pub fn resident() -> Self {
+        Self::internal("resident")
+    }
+
+    fn internal(name: &'static str) -> Self {
+        Self {
+            actor_type: Arc::from(name),
+            id: None,
+        }
+    }
+
+    pub fn actor_type(&self) -> &str {
+        &self.actor_type
+    }
+
+    pub fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+
+    /// 转成审计 id 列的值。subject 无法无损表示为该类型时报错，不静默写零值。
+    pub fn id_value(&self, kind: ActorIdKind) -> Result<ActorIdValue, AuditError> {
+        let Some(id) = self.id.as_deref() else {
+            return Ok(kind.zero());
+        };
+        kind.parse(id)
+    }
+}
+
+impl std::fmt::Debug for Actor {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Actor")
+            .field("actor_type", &self.actor_type)
+            .field("id", &self.id)
+            .finish()
+    }
+}
+
+fn actor_type_name(name: Arc<str>) -> Result<Arc<str>, AuditError> {
+    let bytes = name.as_bytes();
+    let valid = (1..=MAX_ACTOR_TYPE_BYTES).contains(&bytes.len())
+        && bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|&byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
+    if valid {
+        Ok(name)
+    } else {
+        Err(AuditError::InvalidActorType)
+    }
+}
+
+impl ActorIdKind {
+    pub fn zero(self) -> ActorIdValue {
+        match self {
+            Self::BigInt => ActorIdValue::Int(0),
+            Self::Uuid => ActorIdValue::Uuid(uuid::Uuid::nil()),
+            Self::Varchar(_) => ActorIdValue::Text(Arc::from("")),
+        }
+    }
+
+    /// 只接受规范写法，并拒绝与零值相同的 subject，保证一个 id 值只对应一个 subject。
+    pub fn parse(self, subject: &str) -> Result<ActorIdValue, AuditError> {
+        match self {
+            Self::BigInt => match subject.parse::<i64>() {
+                Ok(id) if id > 0 && id.to_string() == subject => Ok(ActorIdValue::Int(id)),
+                _ => Err(AuditError::ActorIdMismatch(self)),
+            },
+            Self::Uuid => match uuid::Uuid::try_parse(subject) {
+                Ok(id) if !id.is_nil() && id.hyphenated().to_string() == subject => {
+                    Ok(ActorIdValue::Uuid(id))
+                }
+                _ => Err(AuditError::ActorIdMismatch(self)),
+            },
+            Self::Varchar(length) => {
+                if subject.is_empty() || subject.len() > usize::from(length) {
+                    Err(AuditError::ActorIdMismatch(self))
+                } else {
+                    Ok(ActorIdValue::Text(Arc::from(subject)))
+                }
+            }
+        }
+    }
+}

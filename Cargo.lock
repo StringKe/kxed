@@ -2151,6 +2151,7 @@ dependencies = [
  "tokio-util",
  "tower",
  "tracing",
+ "uuid",
  "walkdir",
 ]
 

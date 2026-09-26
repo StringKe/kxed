@@ -1,0 +1,109 @@
+use super::ActorIdKind;
+
+/// 框架内部表建表用的方言。业务表通过 SeaORM 实体声明同一组列。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SqlDialect {
+    Postgres,
+    MySql,
+    Sqlite,
+}
+
+pub const AUDIT_COLUMNS: [&str; 9] = [
+    "created_at",
+    "created_by_id",
+    "created_by_type",
+    "updated_at",
+    "updated_by_id",
+    "updated_by_type",
+    "deleted_at",
+    "deleted_by_id",
+    "deleted_by_type",
+];
+
+/// 当前 UTC 时刻的 SQL 表达式。SQLite 没有微秒时钟，精确到毫秒。
+pub fn now_expr(dialect: SqlDialect) -> &'static str {
+    match dialect {
+        SqlDialect::Postgres => "CURRENT_TIMESTAMP",
+        SqlDialect::MySql => "UTC_TIMESTAMP(6)",
+        SqlDialect::Sqlite => "strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')",
+    }
+}
+
+pub fn timestamp_type(dialect: SqlDialect) -> &'static str {
+    match dialect {
+        SqlDialect::Postgres => "TIMESTAMPTZ(6)",
+        SqlDialect::MySql => "DATETIME(6)",
+        SqlDialect::Sqlite => "TEXT",
+    }
+}
+
+pub fn actor_id_type(dialect: SqlDialect, kind: ActorIdKind) -> String {
+    match (kind, dialect) {
+        (ActorIdKind::BigInt, SqlDialect::Sqlite) => "INTEGER".to_owned(),
+        (ActorIdKind::BigInt, _) => "BIGINT".to_owned(),
+        (ActorIdKind::Uuid, SqlDialect::Postgres) => "UUID".to_owned(),
+        (ActorIdKind::Uuid, SqlDialect::MySql) => "BINARY(16)".to_owned(),
+        (ActorIdKind::Uuid, SqlDialect::Sqlite) => "BLOB".to_owned(),
+        (ActorIdKind::Varchar(_), SqlDialect::Sqlite) => "TEXT".to_owned(),
+        (ActorIdKind::Varchar(length), _) => format!("VARCHAR({length})"),
+    }
+}
+
+/// id 列零值的 SQL 字面量，与 SeaORM 对同一 Rust 类型的编码一致。
+pub fn actor_id_zero(dialect: SqlDialect, kind: ActorIdKind) -> &'static str {
+    match (kind, dialect) {
+        (ActorIdKind::BigInt, _) => "0",
+        (ActorIdKind::Uuid, SqlDialect::Postgres) => "'00000000-0000-0000-0000-000000000000'",
+        (ActorIdKind::Uuid, SqlDialect::MySql) => "0x00000000000000000000000000000000",
+        (ActorIdKind::Uuid, SqlDialect::Sqlite) => "X'00000000000000000000000000000000'",
+        (ActorIdKind::Varchar(_), _) => "''",
+    }
+}
+
+/// 九个审计列的建表定义，以逗号分隔，可直接拼进 `CREATE TABLE`。
+pub fn audit_column_definitions(dialect: SqlDialect, kind: ActorIdKind) -> String {
+    let time = timestamp_type(dialect);
+    let id = actor_id_type(dialect, kind);
+    let zero = actor_id_zero(dialect, kind);
+    let now = match dialect {
+        SqlDialect::Postgres => "CURRENT_TIMESTAMP".to_owned(),
+        _ => format!("({})", now_expr(dialect)),
+    };
+    let mut columns = Vec::with_capacity(AUDIT_COLUMNS.len());
+    for prefix in ["created", "updated"] {
+        columns.push(format!("{prefix}_at {time} NOT NULL DEFAULT {now}"));
+        columns.push(format!("{prefix}_by_id {id} NOT NULL DEFAULT {zero}"));
+        columns.push(format!("{prefix}_by_type VARCHAR(32) NOT NULL DEFAULT ''"));
+    }
+    columns.push(format!("deleted_at {time} NULL"));
+    columns.push(format!("deleted_by_id {id} NULL"));
+    columns.push("deleted_by_type VARCHAR(32) NULL".to_owned());
+    columns.join(",\n    ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn column_definitions_cover_every_audit_column_once_per_dialect() {
+        for dialect in [SqlDialect::Postgres, SqlDialect::MySql, SqlDialect::Sqlite] {
+            for kind in [
+                ActorIdKind::BigInt,
+                ActorIdKind::Uuid,
+                ActorIdKind::Varchar(64),
+            ] {
+                let definitions = audit_column_definitions(dialect, kind);
+                let names: Vec<_> = definitions
+                    .split(",\n    ")
+                    .map(|column| column.split_once(' ').unwrap().0)
+                    .collect();
+                assert_eq!(names, AUDIT_COLUMNS, "{dialect:?} {kind:?}");
+            }
+        }
+        assert!(
+            audit_column_definitions(SqlDialect::MySql, ActorIdKind::Varchar(40))
+                .contains("created_by_id VARCHAR(40) NOT NULL DEFAULT ''")
+        );
+    }
+}
