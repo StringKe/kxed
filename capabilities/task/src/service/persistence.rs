@@ -101,8 +101,9 @@ impl TaskService {
                 .unwrap_or_else(|error| error.into_inner());
             self.check_external_admission()
                 .map_err(|error| self.fail(error))?;
+            // dispatcher 停止是永久状态，不能与可重试的 `Storage(Unavailable)` 混用。
             if durable.is_finished() {
-                return Err(error(TaskStoreError::Unavailable));
+                return Err(self.fail(TaskSubmitError::Closed));
             }
             InflightGuard::new(
                 self.inner.runtime.inflight.clone(),
@@ -151,7 +152,7 @@ impl TaskService {
             self.check_external_admission()
                 .map_err(|error| self.fail(error))?;
             if durable.is_finished() {
-                return Err(self.fail(TaskSubmitError::Storage(TaskStoreError::Unavailable)));
+                return Err(self.fail(TaskSubmitError::Closed));
             }
             let inflight = InflightGuard::new(
                 self.inner.runtime.inflight.clone(),

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 mod confirmation;
 mod cron;
+mod dispatcher;
 mod graph;
 mod isolation;
 mod linked;
@@ -37,6 +38,8 @@ struct FaultStore {
     hold_child_reply_millis: AtomicU64,
     lose_map_checkpoint_reply: AtomicBool,
     corrupt_finish: AtomicBool,
+    corrupt_claim: AtomicBool,
+    panic_claim: AtomicBool,
     claim_limit: AtomicUsize,
     delay_claim_reply_millis: AtomicU64,
     slow_claim_millis: AtomicU64,
@@ -69,6 +72,8 @@ impl FaultStore {
             hold_child_reply_millis: AtomicU64::new(0),
             lose_map_checkpoint_reply: AtomicBool::new(false),
             corrupt_finish: AtomicBool::new(false),
+            corrupt_claim: AtomicBool::new(false),
+            panic_claim: AtomicBool::new(false),
             claim_limit: AtomicUsize::new(usize::MAX),
             delay_claim_reply_millis: AtomicU64::new(0),
             slow_claim_millis: AtomicU64::new(0),
@@ -121,6 +126,13 @@ impl TaskStore for FaultStore {
     ) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
         request.limit = request.limit.min(self.claim_limit.load(Ordering::Acquire));
         Box::pin(async move {
+            if self.corrupt_claim.load(Ordering::Acquire) {
+                return Err(TaskStoreError::CorruptRecord);
+            }
+            assert!(
+                !self.panic_claim.load(Ordering::Acquire),
+                "injected claim panic"
+            );
             let in_flight = self.claims_in_flight.fetch_add(1, Ordering::AcqRel) + 1;
             self.max_claims_in_flight
                 .fetch_max(in_flight, Ordering::AcqRel);

@@ -53,7 +53,12 @@ impl DurableRuntime {
         );
         let forwarding = signals::forward(notifications, control, stop.clone());
         let handle = tokio::spawn(async move {
-            tokio::try_join!(dispatcher, cancellations, forwarding).map(|_| ())
+            let result = tokio::try_join!(dispatcher, cancellations, forwarding).map(|_| ());
+            // 直接 assembly 没有 supervisor，这条日志是 dispatcher 永久停止的唯一现场。
+            if let Err(error) = &result {
+                tracing::error!(%error, "durable Task dispatcher stopped on a non-transient storage error; Task admission is closed");
+            }
+            result
         });
         Self {
             store,
@@ -72,18 +77,21 @@ impl DurableRuntime {
             .is_none_or(JoinHandle::is_finished)
     }
 
-    pub async fn failure(&self) -> TaskStoreError {
+    /// 退出原因写进 supervisor 的 health failure，存储错误、panic 与无错误退出的处置不同，不能折叠成同一个 Unavailable。
+    pub async fn failure(&self) -> String {
         let handle = self
             .handle
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        match handle {
-            Some(handle) => match handle.await {
-                Ok(Err(error)) => error,
-                _ => TaskStoreError::Unavailable,
-            },
-            None => TaskStoreError::Unavailable,
+        let Some(handle) = handle else {
+            return "was already joined".to_owned();
+        };
+        match handle.await {
+            Ok(Err(error)) => format!("stopped on a non-transient storage error: {error}"),
+            Ok(Ok(())) => "exited without an error".to_owned(),
+            Err(error) if error.is_panic() => "panicked".to_owned(),
+            Err(_) => "was cancelled".to_owned(),
         }
     }
 

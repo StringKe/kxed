@@ -53,7 +53,7 @@ impl TaskService {
                 .unwrap_or_else(|error| error.into_inner());
             self.check_cron_admission()?;
             if durable.is_finished() {
-                return Err(CronScheduleError::Storage(TaskStoreError::Unavailable));
+                return Err(CronScheduleError::Closed);
             }
             InflightGuard::new(
                 self.inner.runtime.inflight.clone(),

@@ -49,10 +49,9 @@ impl TaskService {
                     .shutdown_requested
                     .load(Ordering::Acquire);
                 let message = match durable {
-                    Some(durable) if !finished && !shutdown_requested => format!(
-                        "Task storage dispatcher stopped: {}",
-                        durable.failure().await
-                    ),
+                    Some(durable) if !finished && !shutdown_requested => {
+                        format!("Task storage dispatcher {}", durable.failure().await)
+                    }
                     _ => "Task scheduler stopped before plugin drain".to_owned(),
                 };
                 return Err(message.into());

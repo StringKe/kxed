@@ -324,7 +324,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 `TaskSettings` 的全部 duration 必须非零，且在创建服务时能转换为当前平台可表示的 `Instant` deadline；超出范围返回包含字段名的 `TaskSettingsError`，不启动 scheduler。facade 的 typed config 继续执行其公开上限。显式 `drain_for` 和 `shutdown_for` 的调用窗口沿用 Tokio duration timer 的溢出处理，无法表示的远期时刻使用 Tokio 的未来 deadline，不因时间加法 panic 而跳过准入关闭或任务清理。
 
-`TaskPlugin` 通过 managed supervisor 检查 scheduler 的存活状态。首次受控 poll 发现 scheduler 已停止时，App 启动失败。Active 期间 scheduler 退出会立即唤醒检查，持久 dispatcher 每 50ms 检查一次；在 plugin drain 之外停止 TaskService 或 scheduler 异常退出，会关闭 Task external 与 Cron admission，并通过 PluginHealth 使 readiness 失败，App shutdown 返回相应错误。正常 plugin drain 先发出 supervisor 的 stop 信号，再执行 Task 的 drain 和 shutdown，不把正常退出报告为故障。
+`TaskPlugin` 通过 managed supervisor 检查 scheduler 的存活状态。首次受控 poll 发现 scheduler 已停止时，App 启动失败。Active 期间 scheduler 退出会立即唤醒检查，持久 dispatcher 每 50ms 检查一次；在 plugin drain 之外停止 TaskService 或 scheduler 异常退出，会关闭 Task external 与 Cron admission，并通过 PluginHealth 使 readiness 失败，App shutdown 返回相应错误。持久 dispatcher 遇到非暂时存储错误或 panic 即永久停止并写 error 日志，health failure 写明是存储错误（附错误文本）、panic 还是无错误退出；此后 `submit` 与 Cron 注册返回 `Closed`，不返回可重试的 `Storage(Unavailable)`。`TaskService::with_storage` 直接 assembly 没有 supervisor，调用方据 `Closed` 与这条日志判定服务已不可用，需要重建 TaskService。正常 plugin drain 先发出 supervisor 的 stop 信号，再执行 Task 的 drain 和 shutdown，不把正常退出报告为故障。
 
 TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回、panic 或首次 poll 前被取消时，都关闭 root、Cron、child 和 remote admission，并发布 owner 完成通知。持久任务未提交的终态继续由存储租约保护，后续进程可接管，不因本机执行器退出写成 `Lost`。显式内存模式在非 shutdown 退出时把未完成任务结算为 `Lost`，已发布结果保留到 TTL，并由 janitor 释放配额。shutdown 等待实际 JoinHandle、janitor 和远端 owned future，超时返回 `Timeout`，scheduler 异常退出返回 `OwnerUnavailable`。
 
