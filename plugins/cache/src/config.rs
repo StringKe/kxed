@@ -31,13 +31,20 @@ impl ConfigSection for CacheConfig {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        validate_range(
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
             "max_capacity_bytes",
             self.max_capacity_bytes,
             1,
             MAX_CAPACITY_BYTES,
         )?;
-        validate_range("max_entries", self.max_entries, 1, MAX_ENTRIES)?;
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
+            "max_entries",
+            self.max_entries,
+            1,
+            MAX_ENTRIES,
+        )?;
         validate_optional("time_to_live_secs", self.time_to_live_secs)?;
         validate_optional("time_to_idle_secs", self.time_to_idle_secs)
     }
@@ -60,16 +67,6 @@ impl CacheConfig {
             builder = builder.time_to_idle(Duration::from_secs(seconds));
         }
         builder.build()
-    }
-}
-
-fn validate_range(name: &str, value: u64, min: u64, max: u64) -> Result<(), ConfigError> {
-    if (min..=max).contains(&value) {
-        Ok(())
-    } else {
-        Err(section_error(format!(
-            "{name} must be between {min} and {max}"
-        )))
     }
 }
 

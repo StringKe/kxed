@@ -53,6 +53,23 @@ impl ConfigError {
             message: message.into(),
         }
     }
+
+    pub fn ensure_range(
+        namespace: &'static str,
+        name: &str,
+        value: u64,
+        min: u64,
+        max: u64,
+    ) -> Result<(), Self> {
+        if (min..=max).contains(&value) {
+            Ok(())
+        } else {
+            Err(Self::section(
+                namespace,
+                format!("{name} must be between {min} and {max}"),
+            ))
+        }
+    }
 }
 
 pub(crate) fn sanitized(error: &config::ConfigError) -> String {

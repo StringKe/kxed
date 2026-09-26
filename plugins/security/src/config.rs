@@ -85,21 +85,36 @@ impl ConfigSection for SecurityConfig {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        validate_range("body_limit_bytes", self.body_limit_bytes as u64, 1, 1 << 30)?;
-        validate_range("request_timeout_ms", self.request_timeout_ms, 1, 300_000)?;
-        validate_range(
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
+            "body_limit_bytes",
+            self.body_limit_bytes as u64,
+            1,
+            1 << 30,
+        )?;
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
+            "request_timeout_ms",
+            self.request_timeout_ms,
+            1,
+            300_000,
+        )?;
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
             "rate_limit.requests_per_second",
             self.rate_limit.requests_per_second as u64,
             1,
             1_000_000,
         )?;
-        validate_range(
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
             "rate_limit.burst",
             self.rate_limit.burst as u64,
             1,
             1_000_000,
         )?;
-        validate_range(
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
             "trusted_proxy.rate_key_buckets",
             self.trusted_proxy.rate_key_buckets as u64,
             1,
@@ -238,16 +253,6 @@ fn validate_header(name: &str, value: &str) -> Result<(), ConfigError> {
         )))
     } else {
         Ok(())
-    }
-}
-
-fn validate_range(name: &str, value: u64, min: u64, max: u64) -> Result<(), ConfigError> {
-    if (min..=max).contains(&value) {
-        Ok(())
-    } else {
-        Err(section_error(format!(
-            "{name} must be between {min} and {max}"
-        )))
     }
 }
 

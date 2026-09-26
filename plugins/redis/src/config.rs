@@ -70,28 +70,37 @@ impl ConfigSection for RedisConfig {
 
     fn validate(&self) -> Result<(), ConfigError> {
         validate_url(self.url.expose_secret())?;
-        validate_range("pool_size", self.pool_size as u64, 1, MAX_POOL_SIZE as u64)?;
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
+            "pool_size",
+            self.pool_size as u64,
+            1,
+            MAX_POOL_SIZE as u64,
+        )?;
         for (name, value) in [
             ("startup_timeout_ms", self.startup_timeout_ms),
             ("connection_timeout_ms", self.connection_timeout_ms),
             ("command_timeout_ms", self.command_timeout_ms),
             ("health_check_timeout_ms", self.health_check_timeout_ms),
         ] {
-            validate_range(name, value, 1, MAX_TIMEOUT_MS)?;
+            ConfigError::ensure_range(Self::NAMESPACE, name, value, 1, MAX_TIMEOUT_MS)?;
         }
-        validate_range(
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
             "health_check_interval_secs",
             self.health_check_interval_secs,
             1,
             MAX_HEALTH_INTERVAL_SECS,
         )?;
-        validate_range(
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
             "health_failure_threshold",
             u64::from(self.health_failure_threshold),
             1,
             MAX_HEALTH_FAILURE_THRESHOLD,
         )?;
-        validate_range(
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
             "max_command_buffer_len",
             self.max_command_buffer_len as u64,
             1,
@@ -103,13 +112,15 @@ impl ConfigSection for RedisConfig {
                 "pool_size multiplied by max_command_buffer_len must not exceed 1048576",
             ));
         }
-        validate_range(
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
             "reconnect_min_delay_ms",
             self.reconnect_min_delay_ms as u64,
             1,
             MAX_RECONNECT_DELAY_MS as u64,
         )?;
-        validate_range(
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
             "reconnect_max_delay_ms",
             self.reconnect_max_delay_ms as u64,
             1,
@@ -120,7 +131,8 @@ impl ConfigSection for RedisConfig {
                 "reconnect_min_delay_ms must not exceed reconnect_max_delay_ms",
             ));
         }
-        validate_range(
+        ConfigError::ensure_range(
+            Self::NAMESPACE,
             "reconnect_backoff_base",
             self.reconnect_backoff_base as u64,
             2,
@@ -278,16 +290,6 @@ fn section_error(message: impl Into<String>) -> ConfigError {
     ConfigError::Section {
         namespace: RedisConfig::NAMESPACE,
         message: message.into(),
-    }
-}
-
-fn validate_range(name: &str, value: u64, min: u64, max: u64) -> Result<(), ConfigError> {
-    if (min..=max).contains(&value) {
-        Ok(())
-    } else {
-        Err(section_error(format!(
-            "{name} must be between {min} and {max}"
-        )))
     }
 }
 

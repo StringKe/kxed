@@ -146,29 +146,6 @@ impl MailboxRouter {
         self.insert_tell(kind, owner, None, handler)
     }
 
-    #[allow(dead_code)]
-    fn register_validated_tell<F, V>(
-        &mut self,
-        kind: u16,
-        owner: PluginId,
-        admission: V,
-        handler: F,
-    ) -> PluginResult
-    where
-        F: Fn(Envelope) -> Result<(), Reject> + Send + Sync + 'static,
-        V: Fn(&Envelope) -> Result<(), Reject> + Send + Sync + 'static,
-    {
-        self.insert_tell(
-            kind,
-            owner,
-            Some(Arc::new(move |_, _, envelope| {
-                admission(envelope)?;
-                Ok(AdmissionStatus::Queued)
-            })),
-            handler,
-        )
-    }
-
     pub(super) fn register_admitted_tell<F, V>(
         &mut self,
         kind: u16,

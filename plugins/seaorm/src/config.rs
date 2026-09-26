@@ -72,7 +72,8 @@ impl ConfigSection for DatabaseConfig {
                 "sqlite_journal_mode requires a sqlite database URL",
             ));
         }
-        validate_range(
+        ConfigError::ensure_range(
+            DatabaseConfig::NAMESPACE,
             "max_connections",
             u64::from(self.max_connections),
             1,
@@ -89,15 +90,17 @@ impl ConfigSection for DatabaseConfig {
             ("acquire_timeout_ms", self.acquire_timeout_ms),
             ("health_check_timeout_ms", self.health_check_timeout_ms),
         ] {
-            validate_range(name, value, 1, MAX_TIMEOUT_MS)?;
+            ConfigError::ensure_range(DatabaseConfig::NAMESPACE, name, value, 1, MAX_TIMEOUT_MS)?;
         }
-        validate_range(
+        ConfigError::ensure_range(
+            DatabaseConfig::NAMESPACE,
             "health_check_interval_secs",
             self.health_check_interval_secs,
             1,
             MAX_HEALTH_INTERVAL_SECS,
         )?;
-        validate_range(
+        ConfigError::ensure_range(
+            DatabaseConfig::NAMESPACE,
             "health_failure_threshold",
             u64::from(self.health_failure_threshold),
             1,
@@ -196,19 +199,9 @@ impl From<SqliteJournalMode> for sea_orm::sqlx::sqlite::SqliteJournalMode {
 
 fn validate_optional(name: &str, value: Option<u64>, max: u64) -> Result<(), ConfigError> {
     if let Some(value) = value {
-        validate_range(name, value, 1, max)?;
+        ConfigError::ensure_range(DatabaseConfig::NAMESPACE, name, value, 1, max)?;
     }
     Ok(())
-}
-
-fn validate_range(name: &str, value: u64, min: u64, max: u64) -> Result<(), ConfigError> {
-    if (min..=max).contains(&value) {
-        Ok(())
-    } else {
-        Err(section_error(format!(
-            "{name} must be between {min} and {max}"
-        )))
-    }
 }
 
 fn section_error(message: impl Into<String>) -> ConfigError {

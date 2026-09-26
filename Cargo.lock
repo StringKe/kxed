@@ -1991,7 +1991,6 @@ dependencies = [
  "metrics",
  "metrics-exporter-prometheus",
  "parking_lot",
- "percent-encoding",
  "postcard",
  "serde",
  "serde_json",
