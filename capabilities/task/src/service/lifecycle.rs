@@ -23,13 +23,18 @@ impl TaskService {
                 stop.cancelled().await;
                 return Ok(());
             }
-            let finished = self
-                .inner
-                .scheduler
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .as_ref()
-                .is_none_or(JoinHandle::is_finished);
+            // 先登记 waiter 再读状态，scheduler 退出后紧接着的 Plugin stop 不能抢在检测之前。
+            let done = self.inner.runtime.done_notify.notified();
+            tokio::pin!(done);
+            done.as_mut().enable();
+            let finished = self.inner.runtime.done.load(Ordering::Acquire)
+                || self
+                    .inner
+                    .scheduler
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .as_ref()
+                    .is_none_or(JoinHandle::is_finished);
             let durable = self
                 .inner
                 .durable
@@ -55,6 +60,7 @@ impl TaskService {
             // 首次 poll 必须先检查 owner，已经停止的 scheduler 不能越过启动屏障。
             tokio::select! {
                 biased;
+                () = &mut done => {}
                 () = stop.cancelled() => return Ok(()),
                 () = tokio::time::sleep(SUPERVISOR_POLL_INTERVAL) => {}
             }
@@ -135,6 +141,7 @@ impl TaskService {
             .shutdown_requested
             .store(true, Ordering::Release);
         self.inner.runtime.stopping.store(true, Ordering::Release);
+        self.inner.runtime.lease_stop.cancel();
         self.inner.runtime.remote_tasks.abort_and_close();
         self.inner.runtime.notify.notify_one();
         let storage = match self.inner.durable.get() {
@@ -232,6 +239,7 @@ impl Drop for ServiceInner {
             .shutdown_requested
             .store(true, Ordering::Release);
         self.runtime.stopping.store(true, Ordering::Release);
+        self.runtime.lease_stop.cancel();
         self.runtime.janitor.abort();
         self.runtime.remote_tasks.abort_and_close();
         self.runtime.force_cleanup();

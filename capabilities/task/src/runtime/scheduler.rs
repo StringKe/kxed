@@ -24,6 +24,7 @@ impl Drop for SchedulerExit {
             .unwrap_or_else(|error| error.into_inner());
         shared.external_open.store(false, Ordering::Release);
         shared.stopping.store(true, Ordering::Release);
+        shared.lease_stop.cancel();
         shared.cron.close();
         shared.remote_tasks.abort_and_close();
         // 非 `shutdown_for` 发起的退出说明 owner 自己死了：队列与 running 里的

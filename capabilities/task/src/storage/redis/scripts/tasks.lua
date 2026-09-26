@@ -81,7 +81,8 @@ if op == 'checkpoint' then
 end
 
 if op == 'release' then
-    record.state, record.owner, record.lease_until = 1, '', 0
+    if record.state ~= 0 then record.state = 1 end
+    record.owner, record.lease_until = '', 0
     save(task_key(record.id), record)
     queued(record)
     if record.parent then redis.call('ZREM', graph_key(record.parent) .. ':active', record.id) end

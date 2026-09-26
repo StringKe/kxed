@@ -1,7 +1,9 @@
 use super::service_support::{options, settings, settled, Host, Probe, ProbeState};
 use super::support::DatabaseFixture;
-use kxed_core::plugin::{Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady};
-use kxed_task::storage::{CronStore, SqlTaskStore, TaskStore};
+use kxed_core::plugin::{
+    AppState, Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady,
+};
+use kxed_task::storage::{CronStore, SqlTaskStore, TaskStore, TaskStoreError};
 use kxed_task::{TaskOutcome, TaskPlugin, TaskService, TaskServiceError, TaskStatus};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use std::sync::Arc;
@@ -205,7 +207,7 @@ async fn plugin_owned_sql_connections_close_on_shutdown_and_readiness_rollback()
 const BULK_COLUMNS: &str = "namespace, id, incarnation, format_version, kind, identity, version, input, due_unix_millis, scheduled, state, idempotency, fingerprint, generation, owner, lease_until, result, expires";
 
 #[tokio::test]
-async fn a_plugin_owned_store_starts_when_the_health_scan_outlasts_the_control_deadline() {
+async fn owned_and_injected_stores_start_when_the_health_scan_outlasts_the_control_deadline() {
     let fixture = DatabaseFixture::new().await;
     let backend = fixture.database.get_database_backend();
     let rows = match backend {
@@ -239,11 +241,26 @@ async fn a_plugin_owned_store_starts_when_the_health_scan_outlasts_the_control_d
         namespace: fixture.namespace.clone(),
         ..Default::default()
     };
-    let mut manager = PluginManager::new();
-    manager
-        .register(TaskPlugin::new(settings).with_sql_storage(config))
-        .unwrap();
-    manager.build().unwrap();
-    manager.start().await.unwrap();
-    manager.shutdown().await.unwrap();
+    let injected: Arc<dyn TaskStore> = Arc::new(fixture.store.clone());
+    for plugin in [
+        TaskPlugin::new(settings.clone()).with_sql_storage(config),
+        TaskPlugin::new(settings.clone()).with_storage(injected.clone()),
+    ] {
+        let mut manager = PluginManager::new();
+        manager.register(plugin).unwrap();
+        manager.build().unwrap();
+        manager.start().await.unwrap();
+        manager.shutdown().await.unwrap();
+    }
+    let service =
+        TaskService::with_storage(settings.clone(), AppState::default(), injected.clone())
+            .await
+            .unwrap();
+    service.shutdown().await.unwrap();
+
+    settings.storage_startup_deadline = settings.control_deadline;
+    assert!(matches!(
+        TaskService::with_storage(settings, AppState::default(), injected).await,
+        Err(TaskServiceError::Storage(TaskStoreError::Unavailable))
+    ));
 }

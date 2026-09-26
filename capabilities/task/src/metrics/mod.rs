@@ -170,7 +170,7 @@ impl TaskMetrics {
         self.read[render::read_index(outcome)].fetch_add(1, Ordering::Relaxed);
     }
 
-    /// 一次 attempt 从接纳到终态的墙钟时长累加，渲染成 `kxed_task_duration_seconds`。
+    /// 一个 Task 从接纳到终态的墙钟时长累加，渲染成 `kxed_task_duration_seconds_total`，次数即 `kxed_task_terminal_total`。
     pub fn record_duration(&self, elapsed: std::time::Duration) {
         self.duration_nanos.fetch_add(
             u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX),

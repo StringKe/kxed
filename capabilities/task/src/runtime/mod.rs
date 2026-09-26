@@ -105,6 +105,8 @@ pub(crate) struct RuntimeShared {
     /// 「自己死了」，只有后者需要就地把未结算的 Task 落成 `Lost`。
     pub shutdown_requested: AtomicBool,
     pub stopping: AtomicBool,
+    /// 与 `stopping` 同时取消；持久租约以它为父 token，等待中的执行立即走到 release。
+    pub lease_stop: tokio_util::sync::CancellationToken,
     pub owner_failed: AtomicBool,
     pub done: AtomicBool,
     pub done_notify: Notify,
@@ -180,6 +182,7 @@ impl RuntimeShared {
             draining: AtomicBool::new(false),
             shutdown_requested: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
+            lease_stop: tokio_util::sync::CancellationToken::new(),
             owner_failed: AtomicBool::new(false),
             done: AtomicBool::new(false),
             done_notify: Notify::new(),

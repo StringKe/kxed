@@ -185,10 +185,10 @@ impl TaskMetrics {
             "kxed_task_cron_placement_unavailable_total {}",
             self.placement_unavailable.load(Ordering::Relaxed)
         );
-        let _ = writeln!(output, "# TYPE kxed_task_duration_seconds counter");
+        let _ = writeln!(output, "# TYPE kxed_task_duration_seconds_total counter");
         let _ = writeln!(
             output,
-            "kxed_task_duration_seconds {}",
+            "kxed_task_duration_seconds_total {}",
             self.duration_nanos.load(Ordering::Relaxed) as f64 / 1e9
         );
         output

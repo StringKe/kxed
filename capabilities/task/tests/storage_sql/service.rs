@@ -1,5 +1,5 @@
 use super::service_support::{options, settings, settled, until, Host, Probe};
-use super::support::DatabaseFixture;
+use super::support::{retry_checkpoint, retrying, DatabaseFixture};
 use kxed_task::storage::TaskStore;
 use kxed_task::{
     CancelOutcome, IdempotencyKey, InstanceTrigger, RetryPolicy, TaskOutcome, TaskStatus,
@@ -111,6 +111,31 @@ async fn retry_checkpoint_retains_attempt_and_backoff_after_shutdown() {
     assert_eq!(*first.state.attempts.lock().unwrap(), vec![0]);
     assert_eq!(*second.state.attempts.lock().unwrap(), vec![1]);
     second.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn shutdown_releases_the_lease_of_a_task_waiting_for_retry() {
+    let fixture = DatabaseFixture::new().await;
+    let mut settings = settings();
+    settings.storage_lease_duration = Duration::from_secs(30);
+    let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, settings).await;
+    let task = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 1,
+            },
+            InstanceTrigger::Now,
+            retrying("release", Duration::from_secs(30)),
+        )
+        .await
+        .unwrap();
+    retry_checkpoint(&fixture.store, task.id()).await;
+    host.service.shutdown().await.unwrap();
+    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    assert!(!record.status.is_terminal());
+    assert!(record.lease.is_none());
 }
 
 #[tokio::test]

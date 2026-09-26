@@ -43,7 +43,10 @@ impl SqlTaskStore {
             .value("owner", const_hex::encode(owner))
             .value("generation", Expr::col("generation").add(1_i64))
             .value("lease_until", self.now().add(duration))
-            .value("state", 2_i64)
+            .value(
+                "state",
+                Expr::case(Expr::col("state").lt(2_i64), 2_i64).finally(Expr::col("state")),
+            )
             .cond_where(self.scope())
             .and_where(Expr::col("id").is_in(leases.keys().map(ToString::to_string)))
             .and_where(
@@ -67,7 +70,10 @@ impl SqlTaskStore {
             return Ok(candidates
                 .into_iter()
                 .map(|candidate| StoredTask {
-                    status: TaskStatus::Running,
+                    status: match candidate.record.status {
+                        TaskStatus::Scheduled | TaskStatus::Queued => TaskStatus::Running,
+                        phase => phase,
+                    },
                     lease: leases.get(&candidate.record.admission.id).copied(),
                     ..candidate.record
                 })

@@ -198,7 +198,7 @@ pub(crate) async fn check_health(
     settings: &TaskSettings,
     store: &Arc<dyn TaskStore>,
 ) -> Result<(), TaskServiceError> {
-    tokio::time::timeout(settings.control_deadline, store.health())
+    tokio::time::timeout(settings.storage_startup_deadline, store.health())
         .await
         .map_err(|_| TaskServiceError::Storage(TaskStoreError::Unavailable))?
         .map_err(TaskServiceError::Storage)

@@ -49,6 +49,9 @@ pub struct TaskSettings {
     pub remote_execute_deadline: Duration,
     pub storage_lease_duration: Duration,
     pub storage_poll_interval: Duration,
+    /// start 时存储健康检查的预算。SQL 检查读完 namespace 的全部记录，耗时随行数增长，
+    /// 不能套用单次控制操作的 `control_deadline`。
+    pub storage_startup_deadline: Duration,
 }
 
 impl Default for TaskSettings {
@@ -87,6 +90,7 @@ impl Default for TaskSettings {
             remote_execute_deadline: Duration::from_secs(5),
             storage_lease_duration: Duration::from_secs(30),
             storage_poll_interval: Duration::from_millis(100),
+            storage_startup_deadline: Duration::from_secs(10),
         }
     }
 }
@@ -153,10 +157,16 @@ impl TaskSettings {
             ("remote_execute_deadline", self.remote_execute_deadline),
             ("storage_lease_duration", self.storage_lease_duration),
             ("storage_poll_interval", self.storage_poll_interval),
+            ("storage_startup_deadline", self.storage_startup_deadline),
         ] {
             if value.is_zero() || now.checked_add(value).is_none() {
                 return Err(TaskSettingsError { field });
             }
+        }
+        if self.storage_startup_deadline > Duration::from_secs(300) {
+            return Err(TaskSettingsError {
+                field: "storage_startup_deadline",
+            });
         }
         if std::time::SystemTime::now()
             .checked_add(self.scheduled_horizon)

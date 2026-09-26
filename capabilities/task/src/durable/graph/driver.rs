@@ -1,5 +1,6 @@
 use super::GraphExecution;
 use crate::durable::envelope::system_instant;
+use crate::durable::Renewal;
 use crate::entry::StoredOutcome;
 use crate::metrics::{GraphPhase, StorageOperation};
 use crate::storage::TaskStoreError;
@@ -55,14 +56,16 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
             }
         }
     }
-    super::super::job::release(&root.shared, &*root.lease.store, root.lease.token).await;
     let failure = *root
         .failure
         .lock()
         .unwrap_or_else(|error| error.into_inner());
     match failure.or(root.lease.failure()) {
         Some(error) => Err(error),
-        None => Ok(()),
+        None => {
+            super::super::job::release(&root.shared, &*root.lease.store, root.lease.token).await;
+            Ok(())
+        }
     }
 }
 
@@ -121,7 +124,7 @@ async fn renew_if_due(root: &GraphExecution) -> bool {
     }
     let duration = root.shared.settings.storage_lease_duration;
     if Instant::now() >= root.lease.valid_until() - duration + duration / 3 {
-        root.lease.renew(duration).await
+        root.lease.renew(duration).await != Renewal::Lost
     } else {
         true
     }

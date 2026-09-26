@@ -1,4 +1,3 @@
-use std::fmt::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Clone, Copy)]
@@ -13,10 +12,25 @@ pub(crate) enum StorageOperation {
     Cron,
     Graph,
     Cancel,
+    Record,
 }
 
+const OPERATIONS: [&str; 11] = [
+    "claim",
+    "renew",
+    "checkpoint",
+    "finish",
+    "inspect",
+    "release",
+    "prune",
+    "cron",
+    "graph",
+    "cancel",
+    "record",
+];
+
 #[derive(Default)]
-pub(super) struct StorageMetrics([AtomicU64; 10]);
+pub(super) struct StorageMetrics([AtomicU64; 11]);
 
 impl StorageMetrics {
     pub fn record(&self, operation: StorageOperation) {
@@ -24,26 +38,12 @@ impl StorageMetrics {
     }
 
     pub fn render(&self, output: &mut String) {
-        for (operation, count) in [
-            "claim",
-            "renew",
-            "checkpoint",
-            "finish",
-            "inspect",
-            "release",
-            "prune",
-            "cron",
-            "graph",
-            "cancel",
-        ]
-        .iter()
-        .zip(&self.0)
-        {
-            let _ = writeln!(
-                output,
-                "kxed_task_storage_errors_total{{operation=\"{operation}\"}} {}",
-                count.load(Ordering::Relaxed)
-            );
-        }
+        super::render::write_single_labeled(
+            output,
+            "kxed_task_storage_errors_total",
+            "operation",
+            &OPERATIONS,
+            &self.0,
+        );
     }
 }

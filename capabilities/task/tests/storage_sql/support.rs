@@ -108,3 +108,24 @@ pub fn assert_stopped_service_reported(result: kxed_core::plugin::PluginResult) 
         "unexpected shutdown errors: {errors:?}"
     );
 }
+
+pub fn retrying(key: &str, backoff: Duration) -> kxed_task::TaskOptions {
+    super::service_support::options()
+        .with_idempotency_key(kxed_task::IdempotencyKey::new(key).unwrap())
+        .with_retry(kxed_task::RetryPolicy::fixed(2, backoff).unwrap())
+}
+
+/// 首轮失败后 retry checkpoint 已落库：记录回到 Scheduled 且本机仍持有租约。
+pub async fn retry_checkpoint(store: &dyn kxed_task::storage::TaskStore, id: TaskId) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let record = store.get(id).await.unwrap().unwrap();
+            if record.status == kxed_task::TaskStatus::Scheduled && record.lease.is_some() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+}

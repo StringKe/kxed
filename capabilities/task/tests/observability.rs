@@ -72,7 +72,7 @@ async fn attempt_route_read_and_duration_series_are_recorded() {
     assert!(counter(&metrics, "kxed_task_attempt_total{outcome=\"success\"} ") >= 1.0);
     assert!(counter(&metrics, "kxed_task_route_total{scope=\"local\"} ") >= 1.0);
     assert!(counter(&metrics, "kxed_task_result_read_total{outcome=\"ok\"} ") >= 1.0);
-    assert!(counter(&metrics, "kxed_task_duration_seconds ") > 0.0);
+    assert!(counter(&metrics, "kxed_task_duration_seconds_total ") > 0.0);
 
     tokio::time::advance(Duration::from_secs(6)).await;
     settle().await;

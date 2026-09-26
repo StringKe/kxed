@@ -39,7 +39,7 @@ pub(crate) struct WorkItem {
 
 pub(crate) struct Entry {
     pub id: TaskId,
-    /// 接纳时刻，终态时用来累加 `kxed_task_duration_seconds`。
+    /// 接纳时刻，终态时用来累加 `kxed_task_duration_seconds_total`。
     pub admitted_at: Instant,
     pub kind: u16,
     pub identity: &'static str,

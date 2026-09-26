@@ -95,8 +95,8 @@ impl TaskPlugin {
         self
     }
 
-    /// 自建 SQL 存储在 connect 内已按 `startup_timeout` 读完整表做健康检查，
-    /// 在 `control_deadline` 内重扫会让大表上的进程起不来。
+    /// 自建 SQL 存储在 connect 内已按 `startup_timeout` 读完整表做过健康检查，
+    /// start 再扫一遍只会让大表上的启动时间翻倍。
     fn checked_on_connect(&self) -> bool {
         #[cfg(feature = "storage-sql")]
         {
@@ -214,7 +214,13 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
             if let Some(service) = &self.service {
-                let drain = service.drain_for(ctx.remaining()).await;
+                // drain 超时后仍要留出一次 release 往返，让重试等待中的持久任务立即交接。
+                let release = self.store.as_ref().map_or(std::time::Duration::ZERO, |_| {
+                    self.settings.control_deadline + self.settings.storage_poll_interval
+                });
+                let drain = service
+                    .drain_for(ctx.remaining().saturating_sub(release))
+                    .await;
                 let shutdown = service.shutdown_for(ctx.remaining()).await;
                 return match (drain, shutdown) {
                     (Ok(()), Ok(())) => Ok(()),

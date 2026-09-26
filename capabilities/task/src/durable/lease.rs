@@ -9,6 +9,13 @@ use std::time::{Duration, SystemTime};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Renewal {
+    Extended,
+    Unconfirmed,
+    Lost,
+}
+
 pub(crate) struct ExecutionLease {
     pub store: Arc<dyn TaskStore>,
     pub token: TaskLease,
@@ -28,11 +35,12 @@ impl ExecutionLease {
         deadline: Instant,
         timeout: Duration,
         metrics: Arc<TaskMetrics>,
+        revoked: CancellationToken,
     ) -> Arc<Self> {
         Arc::new(Self {
             store,
             token,
-            revoked: CancellationToken::new(),
+            revoked,
             deadline: Mutex::new(deadline),
             envelope: Mutex::new(envelope),
             timeout,
@@ -77,10 +85,10 @@ impl ExecutionLease {
         }
     }
 
-    pub async fn renew(&self, duration: Duration) -> bool {
+    pub async fn renew(&self, duration: Duration) -> Renewal {
         if !self.is_live() {
             self.revoke();
-            return false;
+            return Renewal::Lost;
         }
         // 从请求发出前计时，网络耗时不得被算成额外租期。
         let start = Instant::now();
@@ -92,15 +100,26 @@ impl ExecutionLease {
         if !matches!(response, Ok(Ok(_))) {
             self.metrics.record_storage_error(StorageOperation::Renew);
         }
+        let transient = matches!(
+            response,
+            Err(_)
+                | Ok(Err(
+                    TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)
+                ))
+        );
         if matches!(response, Ok(Ok(true))) && self.is_live() {
             *self
                 .deadline
                 .lock()
                 .unwrap_or_else(|error| error.into_inner()) = start + duration;
-            return true;
+            return Renewal::Extended;
+        }
+        // 未确认的续约不延长本地租期；已确认的租期还没用完时，由调用方稍后重试。
+        if transient && self.is_live() {
+            return Renewal::Unconfirmed;
         }
         self.revoke();
-        false
+        Renewal::Lost
     }
 
     pub async fn begin(&self, attempt: u32) -> bool {

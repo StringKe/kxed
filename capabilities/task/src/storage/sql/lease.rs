@@ -117,7 +117,10 @@ impl SqlTaskStore {
             .table(TABLE)
             .value("owner", Option::<String>::None)
             .value("lease_until", 0_i64)
-            .value("state", 1_i64)
+            .value(
+                "state",
+                Expr::case(Expr::col("state").eq(0_i64), 0_i64).finally(1_i64),
+            )
             .cond_where(self.live_lease(lease)?)
             .to_owned();
         let _writer = self.writer().await;

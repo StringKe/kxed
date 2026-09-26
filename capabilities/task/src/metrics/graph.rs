@@ -11,6 +11,8 @@ pub(crate) enum GraphPhase {
     Settle,
 }
 
+const PHASES: [&str; 5] = ["prepare", "map", "children", "reduce", "settle"];
+
 #[derive(Default)]
 pub(super) struct GraphMetrics {
     calls: [AtomicU64; 5],
@@ -34,25 +36,20 @@ impl GraphMetrics {
 
     pub(super) fn render(&self, output: &mut String) {
         let _ = writeln!(output, "# TYPE kxed_task_graph_phase_seconds_total counter");
-        let _ = writeln!(
-            output,
-            "# TYPE kxed_task_graph_phase_observations_total counter"
-        );
-        for (index, phase) in ["prepare", "map", "children", "reduce", "settle"]
-            .iter()
-            .enumerate()
-        {
+        for (phase, nanos) in PHASES.iter().zip(&self.nanos) {
             let _ = writeln!(
                 output,
                 "kxed_task_graph_phase_seconds_total{{phase=\"{phase}\"}} {}",
-                self.nanos[index].load(Ordering::Relaxed) as f64 / 1e9
-            );
-            let _ = writeln!(
-                output,
-                "kxed_task_graph_phase_observations_total{{phase=\"{phase}\"}} {}",
-                self.calls[index].load(Ordering::Relaxed)
+                nanos.load(Ordering::Relaxed) as f64 / 1e9
             );
         }
+        super::render::write_single_labeled(
+            output,
+            "kxed_task_graph_phase_observations_total",
+            "phase",
+            &PHASES,
+            &self.calls,
+        );
     }
 }
 

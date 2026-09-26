@@ -1,5 +1,5 @@
 use super::{checkpoint, child, child_claim, children, definition, root, DatabaseFixture};
-use crate::support::claim;
+use crate::support::{admission, claim};
 use kxed_task::storage::{GraphAppendOutcome, GraphPhase, GraphStore, TaskStore, TaskStoreError};
 use kxed_task::{TaskMode, TaskStatus};
 use std::time::Duration;
@@ -109,6 +109,55 @@ async fn a_replaced_root_owner_cannot_change_or_read_the_graph() {
             .unwrap(),
         GraphAppendOutcome::Inserted
     );
+}
+
+#[tokio::test]
+async fn a_released_graph_root_is_queued_and_returns_to_its_phase_on_reopen() {
+    let fixture = DatabaseFixture::new().await;
+    let definition = definition(TaskMode::MapReduce);
+    let root = root(&fixture, definition.clone()).await;
+    fixture
+        .store
+        .append_graph_child(child(root, 0, "child"))
+        .await
+        .unwrap();
+    fixture.store.seal_graph(root, 1).await.unwrap();
+    fixture
+        .store
+        .checkpoint_graph_map(checkpoint(root, 1))
+        .await
+        .unwrap();
+    let status = || async { fixture.store.get(root.id).await.unwrap().unwrap().status };
+    assert!(fixture.store.release(root).await.unwrap());
+    assert_eq!(status().await, TaskStatus::Queued);
+    let claimed = fixture.store.claim(claim(2)).await.unwrap().pop().unwrap();
+    fixture
+        .store
+        .open_graph(claimed.lease.unwrap(), definition)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(status().await, TaskStatus::WaitingChildren);
+}
+
+#[tokio::test]
+async fn an_expired_graph_root_is_taken_over_in_its_phase() {
+    let fixture = DatabaseFixture::new().await;
+    fixture.store.admit(admission()).await.unwrap();
+    let mut short = claim(1);
+    short.lease_for = Duration::from_millis(80);
+    let root = fixture.store.claim(short).await.unwrap()[0].lease.unwrap();
+    fixture
+        .store
+        .open_graph(root, definition(TaskMode::Map))
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(120)).await;
+    let taken = fixture.store.claim(claim(2)).await.unwrap().pop().unwrap();
+    assert_eq!(taken.status, TaskStatus::Mapping);
+    let stored = fixture.store.get(root.id).await.unwrap().unwrap();
+    assert_eq!(stored.status, TaskStatus::Mapping);
 }
 
 #[tokio::test]

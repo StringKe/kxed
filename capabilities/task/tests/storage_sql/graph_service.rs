@@ -160,6 +160,34 @@ async fn mapper_replay_reuses_children_before_and_after_seal() {
 }
 
 #[tokio::test]
+async fn shutdown_releases_a_paused_root_for_immediate_handoff() {
+    use kxed_task::storage::TaskStore;
+    let fixture = DatabaseFixture::new().await;
+    let mut settings = single_slot();
+    settings.storage_lease_duration = Duration::from_secs(30);
+    let first = Host::new(Arc::new(fixture.store.clone()), 1, settings.clone()).await;
+    let mut task = Fold::new(3);
+    task.pause = Pause::Map;
+    let handle = first
+        .service
+        .submit(task, InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    until(|| first.stages.paused.load(Ordering::Acquire) == 1).await;
+    first.service.shutdown().await.unwrap();
+    let root = fixture.store.inspect(handle.id()).await.unwrap().unwrap();
+    assert!(root.lease.is_none());
+    let second = Host::new(Arc::new(fixture.reconnect().await), 2, settings).await;
+    let handle = second.service.lookup::<Fold>(handle.id()).await.unwrap();
+    let outcome = result(&handle).await;
+    assert!(
+        matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)),
+        "{outcome:?}"
+    );
+    second.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn reducer_restart_restores_post_map_state_and_replays_already_read_children() {
     let fixture = DatabaseFixture::new().await;
     let first = Host::new(Arc::new(fixture.store.clone()), 1, single_slot()).await;

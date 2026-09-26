@@ -1,5 +1,5 @@
 use super::envelope::{due_instant, system_instant, Envelope};
-use super::ExecutionLease;
+use super::{ExecutionLease, Renewal};
 use crate::entry::{Entry, ResultSnapshot};
 use crate::metrics::StorageOperation;
 use crate::registry::Registry;
@@ -61,6 +61,7 @@ pub(super) fn run(
             claimed_at + shared.settings.storage_lease_duration,
             shared.settings.control_deadline,
             shared.metrics.clone(),
+            shared.lease_stop.child_token(),
         );
         if !lease.is_live() {
             return Ok(());
@@ -117,10 +118,12 @@ async fn settle(owned: &OwnedEntry) -> Result<(), TaskStoreError> {
             break;
         }
         if Instant::now() >= renewal {
-            if !owned.lease.renew(settings.storage_lease_duration).await {
-                break;
-            }
-            renewal = Instant::now() + settings.storage_lease_duration / 3;
+            renewal = Instant::now()
+                + match owned.lease.renew(settings.storage_lease_duration).await {
+                    Renewal::Extended => settings.storage_lease_duration / 3,
+                    Renewal::Unconfirmed => settings.storage_poll_interval,
+                    Renewal::Lost => break,
+                };
         }
         let changed = owned.entry.changed.notified();
         tokio::pin!(changed);
@@ -170,8 +173,11 @@ async fn settle(owned: &OwnedEntry) -> Result<(), TaskStoreError> {
     }
     owned.lease.revoke();
     owned.shared.cancel(&owned.entry);
+    if let Some(error) = owned.lease.failure() {
+        return Err(error);
+    }
     release(&owned.shared, &*owned.lease.store, owned.lease.token).await;
-    owned.lease.failure().map_or(Ok(()), Err)
+    Ok(())
 }
 
 pub(super) async fn release(

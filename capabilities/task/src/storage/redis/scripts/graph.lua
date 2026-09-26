@@ -11,6 +11,8 @@ end
 if op == 'open' then
     if graph then
         if graph.definition_hash ~= request.graph.definition_hash then fail('CONFLICT') end
+        root.state = 3 + graph.phase
+        save(task_key(root.id), root)
         return reply()
     end
     if root.graph then fail('CORRUPT') end
