@@ -1,4 +1,5 @@
 use super::{
+    declared_group, declared_sort,
     order::{order, scalar_text, value_at},
     MemoryRecords,
 };
@@ -97,10 +98,10 @@ impl MemoryRecords {
 
 fn columns<'a>(query: &'a TableQuery, key: &'a str) -> Vec<(&'a str, SortDirection)> {
     let mut columns = Vec::new();
-    if let Some(group) = query.group() {
+    if let Some(group) = declared_group(query) {
         columns.push((group.column(), group.direction()));
     }
-    if let Some(sort) = query.sort() {
+    if let Some(sort) = declared_sort(query) {
         columns.push((sort.column(), sort.direction()));
     }
     columns.push((key, SortDirection::Ascending));

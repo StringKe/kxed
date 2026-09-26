@@ -143,6 +143,25 @@ fn event<'a>(&'a mut self, event: ComponentEvent, context: &'a mut EventContext<
 }
 ```
 
+浏览器只能驱动表格声明过的查询维度。`Table::capabilities()` 从表格声明收集 `TableCapabilities`：`sortable` 列的排序键、`searchable` 列的单列搜索键、已登记 `TableFilter` 的筛选键、`group` 下拉的分组列，以及工具条 `searchable()` 打开的全局搜索。构造状态时把它交给 `TableState::declare`，必须在 `from_location` 之前：
+
+```rust,ignore
+fn users_table(state: &TableState) -> Table {
+    Table::make(state)
+        .column(TextColumn::make("name").sortable().searchable())
+        .filter(SelectFilter::make("role"))
+        .searchable()
+}
+
+let table = TableState::new("users", source);
+let capabilities = users_table(&table).capabilities();
+let table = table.declare(capabilities);
+```
+
+没有声明的键不报错，也不回显。`TableUrl::decode` 跳过未声明的 `<表>_sort`、`<表>_group`、`<表>_f_<名>`、`<表>_s_<列>` 与未开放的 `<表>_search`，查询保持 `with_defaults` 的值；wire 上的同类事件返回 `Unchanged`，查询不变，`sync_url` 也不会把这些键写回地址。默认排序列与默认分组列可以翻转方向，因为它们的顺序本来就可见。不经 `TableFilter` 注册的自定义筛选控件要用 `TableCapabilities::filters` 补上键，再 `merge` 进表格声明。不调用 `declare` 时浏览器只能翻页、改每页条数和切换列显隐。
+
+`TableState::load` 交给数据源的查询带着 `TableQuery::capabilities()`，其中包含声明与 `with_defaults` 里的服务端维度。自定义 `RecordSource` 可以据此再做一次白名单检查。`capabilities()` 为 `None` 表示查询完全由服务端代码构造，没有经过 URL 或 wire。
+
 `TableState::apply_event` 按表名精确匹配后返回三态：`Ignored` 表示目标不属于本表，调用方必须原样放行给其他组件；`Unchanged` 表示已应用但查询没变；`Reload` 表示查询变了。`handle_event` 在 `Reload` 时顺带取数，`sync_url` 走 `EventContext::navigate`：新地址上重新 mount 一次，旧 page 随即释放，因此浏览器回退、粘贴链接与换进程重挂都落回同一页。一页放多张表时，`users` 的翻页不会落到 `users_archive` 上。
 
 数据源只有「按查询取一页记录」一个语义，没有查询构造器、关系或迁移概念，SQL、HTTP、缓存与内存集合都能实现它：
@@ -194,7 +213,7 @@ impl RecordSource for Users {
 
 分页模式只由 `with_defaults` 决定，URL 不能把游标表切回页码或反之，与 wire 事件一致。普通查询键等于 `with_defaults` 时不写进 URL；游标模式保留 `<表>_cursor=` 来标识第一页。筛选值按同名默认值的 JSON 形状回解：bool、数字、逗号分隔的数组与 JSON object；没有默认形状时按字符串收下，解不出目标形状时清掉这一维而不是塞进一个错类型。其他表的键与未知键原样保留，重复键取最后一个。
 
-表格控件写在 `field:$table.<表>.<键>` 命名空间下：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols` 与 `selected`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，`TableState::reorder` 把它解回 `TableReorder`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义，`TableState::edit` 把事件解回 `TableEdit { column, key, value }`。
+表格控件写在 `field:$table.<表>.<键>` 命名空间下（纯数字表名在 field path 中写成 `_<表>`，例如 `$table._2024`，否则 store 会把 `$table` 建成数组并冲掉同页其他表的状态；URL 键前缀仍用原表名）：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols` 与 `selected`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，`TableState::reorder` 把它解回 `TableReorder`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义，`TableState::edit` 把事件解回 `TableEdit { column, key, value }`。
 
 `selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。`bulk_actions` 的求值根是合成记录 `{"selected": [...], "count": n}`，`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
 
@@ -204,7 +223,7 @@ impl RecordSource for Users {
 
 汇总与分组由数据源提供，渲染层只负责插行：`RecordPage::with_summaries` 给整表汇总，`RecordGroup` 给一段连续行的组头与组汇总。列用 `summarize()`、`summarize_using(...)` 与 `summary_label(...)` 声明怎么渲染这个值，翻页因此不改变汇总。列显隐用 `toggleable()` 与 `toggleable_hidden()`，可见列写进 `<表>_cols`。`width` 与 `align` 各写一条声明，同时设置时两条都在 `style` 里。
 
-`MemoryRecords` 把整份数据放在进程内存里，适合示例、测试与小数据集。它是数据的一份进程本地副本，不是共享存储：换进程重挂后 `TableState` 会从 URL 重建出同一个查询，但新进程读到的是自己那一份数据，原进程内发生过的写入不恢复。要在 N>1 下拿回同一批记录，`RecordSource` 必须读全集群可读的存储。
+`MemoryRecords` 把整份数据放在进程内存里，适合示例、测试与小数据集。查询带能力声明时，它只按声明过的路径筛选、单列搜索、排序和分组，其余条件直接跳过；全局搜索比对 `MemoryRecords::searchable` 指定的路径，未指定时只比对声明了单列搜索的键。不带声明的查询来自服务端代码，全局搜索比对全部顶层标量。它是数据的一份进程本地副本，不是共享存储：换进程重挂后 `TableState` 会从 URL 重建出同一个查询，但新进程读到的是自己那一份数据，原进程内发生过的写入不恢复。要在 N>1 下拿回同一批记录，`RecordSource` 必须读全集群可读的存储。
 
 列是普通类型。内置列覆盖文本、图标、图片、颜色与四种行内编辑控件；第三方列只需持有一个 `Column` 并实现 `TableColumn` 的 `column()` 与 `cell()`，就能与内置列混排并声明自己的 `ElementKind` 槽位。`column_builders!`、`column_link_builders!` 与 `column_edit_builders!` 一次生成与内置列一致的链式 builder。列名是记录内的点分路径，`team.name` 直接取嵌套字段；排序键默认等于列名，`sortable_by` 可以指定另一个。`TextColumn::html` 是唯一的 trusted HTML 逃生口，其余路径一律 escape，`url` 与 `ImageColumn::src` 经 `safe_href` 白名单。
 

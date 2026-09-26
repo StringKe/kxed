@@ -1,5 +1,5 @@
 use super::support::Render;
-use crate::table::query::{SortDirection, TableGroup, TableQuery};
+use crate::table::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};
 use crate::table::records::{
     MemoryRecords, Record, RecordError, RecordFuture, RecordPage, RecordSource,
 };
@@ -16,8 +16,15 @@ fn rows() -> Vec<Value> {
 }
 
 fn users() -> TableState {
+    let declared = TableCapabilities::new()
+        .global_search()
+        .sortable(["name"])
+        .searchable(["name"])
+        .filters(["status", "archived", "ids"])
+        .groups(["status"]);
     TableState::new("users", Arc::new(MemoryRecords::new(rows())))
         .with_defaults(TableQuery::new().with_per_page(2))
+        .declare(declared)
 }
 
 fn update(target: &str, value: Value) -> ComponentEvent {
@@ -305,7 +312,7 @@ async fn grouping_and_column_search_move_the_query_and_reset_the_page() {
 
 #[tokio::test]
 async fn wire_filter_values_take_the_shape_of_the_defaults() {
-    let mut table = TableState::new("users", Arc::new(MemoryRecords::new(rows()))).with_defaults(
+    let mut table = users().with_defaults(
         TableQuery::new()
             .with_filter("archived", json!(false))
             .with_filter("ids", json!([0])),

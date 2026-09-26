@@ -20,7 +20,8 @@ fn rows() -> Vec<Value> {
         .collect()
 }
 
-/// 列表页：状态全部来自 URL，组件自身只持有取回的一页记录。
+/// 列表页：状态全部来自 URL，组件自身只持有取回的一页记录。`status` 与 `team.name`
+/// 不是可排序、可筛选列，URL 与 wire 都不能拿它们驱动查询。
 struct UsersPage {
     table: TableState,
 }
@@ -28,11 +29,22 @@ struct UsersPage {
 impl Default for UsersPage {
     fn default() -> Self {
         let source = MemoryRecords::new(rows()).searchable(["name"]);
+        let table = TableState::new("users", Arc::new(source))
+            .with_defaults(TableQuery::new().with_per_page(PER_PAGE));
+        let capabilities = users_table(&table).capabilities();
         Self {
-            table: TableState::new("users", Arc::new(source))
-                .with_defaults(TableQuery::new().with_per_page(PER_PAGE)),
+            table: table.declare(capabilities),
         }
     }
+}
+
+fn users_table(state: &TableState) -> Table {
+    Table::make(state)
+        .caption("Users")
+        .column(TextColumn::make("id").sortable())
+        .column(TextColumn::make("name").sortable())
+        .column(TextColumn::make("team.name").label("Team"))
+        .searchable()
 }
 
 impl LiveComponent for UsersPage {
@@ -60,13 +72,7 @@ impl LiveComponent for UsersPage {
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
-        context.render(
-            Table::make(&self.table)
-                .caption("Users")
-                .column(TextColumn::make("name").sortable())
-                .column(TextColumn::make("team.name").label("Team"))
-                .searchable(),
-        )
+        context.render(users_table(&self.table))
     }
 }
 
@@ -234,4 +240,35 @@ async fn remounting_a_full_url_on_a_fresh_incarnation_returns_the_same_page() {
 
     assert_eq!(rendered_rows(morph_html(&remounted.response)), before);
     assert!(morph_html(&remounted.response).contains("value=\"row\""));
+}
+
+/// 修复前 URL 上的 `status` 排序、筛选与 `team.name` 单列搜索都会进入查询，结果集变成空页，
+/// 列头链接还把它们回显；wire 排序事件也会导航到 `users_sort=status`。
+#[tokio::test]
+async fn undeclared_query_keys_from_the_url_and_the_wire_are_dropped() {
+    let runtime = runtime();
+    let viewer = Viewer::anonymous();
+    let probe = "users_sort=status&users_dir=desc&users_f_status=closed&users_s_team.name=team%209";
+    let mounted = runtime
+        .mount("/users", Some(probe), viewer.clone())
+        .await
+        .unwrap();
+    let html = mounted.html.as_str();
+    assert_eq!(rendered_rows(html), ["row 1", "row 2", "row 3"]);
+    assert!(!html.contains("users_f_status"));
+    assert!(!html.contains("users_s_team.name"));
+    assert!(!html.contains("users_sort=status"));
+
+    let mut sort = navigate(&mounted, mounted.revision, "s1", "field:$table.users.sort");
+    sort.kind = ClientKind::Event;
+    sort.payload = json!({"value": "status"});
+    sort.updates = vec![ComponentUpdate {
+        path: "field:$table.users.sort".to_string(),
+        value: json!("status"),
+    }];
+    let response = runtime.handle(sort, &viewer).await.unwrap();
+    assert!(!response
+        .effects
+        .iter()
+        .any(|effect| matches!(effect, Effect::Navigate { .. })));
 }

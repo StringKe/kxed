@@ -76,67 +76,72 @@ pub struct UsersPage {
 }
 
 impl UsersPage {
+    /// URL 与 wire 只能驱动表格声明过的排序、搜索、筛选与分组。
     fn new(users: Users) -> Self {
         let table = TableState::new("users", users.source())
             .with_defaults(TableQuery::new().with_per_page(PER_PAGE));
-        Self { users, table }
+        let capabilities = users_table(&table).capabilities();
+        Self {
+            users,
+            table: table.declare(capabilities),
+        }
     }
+}
 
-    fn table(&self) -> Table {
-        Table::make(&self.table)
-            .caption("Users")
-            .column(
-                TextColumn::make("name")
-                    .sortable()
-                    .searchable()
-                    .summary_label("Rows")
-                    .summarize(),
-            )
-            .column(TextColumn::make("email").sortable().toggleable())
-            .column(
-                TextColumn::make("team.name")
-                    .label("Team")
-                    .sortable()
-                    .toggleable_hidden(),
-            )
-            .column(TextColumn::make("role").badge().sortable().summarize())
-            .column(
-                IconColumn::make("active")
-                    .label("Active")
-                    .boolean(Html::text("yes"), Html::text("no"))
-                    .align_center()
-                    .width("6rem"),
-            )
-            .searchable()
-            .search_placeholder("Search name or email")
-            .filter(
-                SelectFilter::make("role")
-                    .label("Role")
-                    .options(
-                        ROLES
-                            .iter()
-                            .map(|(value, label)| FilterOption::new(*value, *label)),
-                    )
-                    .placeholder("Any role"),
-            )
-            .filter(
-                TernaryFilter::make("active")
-                    .label("Active")
-                    .labels("Yes", "No"),
-            )
-            .group("role", "Role")
-            .per_page_options([5, 10, 25])
-            .columns_label("Visible columns")
-            .selectable()
-            .bulk_actions([Button::make("Archive selected")
-                .action("archive")
-                .arguments_with(|ctx: &ClosureCtx| {
-                    vec![ctx.get("selected").cloned().unwrap_or(Value::Null)]
-                })])
-            .row_actions([Button::make("Archive").action("archive").arguments_with(
-                |ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or(Value::Null)],
-            )])
-    }
+fn users_table(state: &TableState) -> Table {
+    Table::make(state)
+        .caption("Users")
+        .column(
+            TextColumn::make("name")
+                .sortable()
+                .searchable()
+                .summary_label("Rows")
+                .summarize(),
+        )
+        .column(TextColumn::make("email").sortable().toggleable())
+        .column(
+            TextColumn::make("team.name")
+                .label("Team")
+                .sortable()
+                .toggleable_hidden(),
+        )
+        .column(TextColumn::make("role").badge().sortable().summarize())
+        .column(
+            IconColumn::make("active")
+                .label("Active")
+                .boolean(Html::text("yes"), Html::text("no"))
+                .align_center()
+                .width("6rem"),
+        )
+        .searchable()
+        .search_placeholder("Search name or email")
+        .filter(
+            SelectFilter::make("role")
+                .label("Role")
+                .options(
+                    ROLES
+                        .iter()
+                        .map(|(value, label)| FilterOption::new(*value, *label)),
+                )
+                .placeholder("Any role"),
+        )
+        .filter(
+            TernaryFilter::make("active")
+                .label("Active")
+                .labels("Yes", "No"),
+        )
+        .group("role", "Role")
+        .per_page_options([5, 10, 25])
+        .columns_label("Visible columns")
+        .selectable()
+        .bulk_actions([Button::make("Archive selected")
+            .action("archive")
+            .arguments_with(|ctx: &ClosureCtx| {
+                vec![ctx.get("selected").cloned().unwrap_or(Value::Null)]
+            })])
+        .row_actions([Button::make("Archive").action("archive").arguments_with(
+            |ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or(Value::Null)],
+        )])
 }
 
 impl LiveComponent for UsersPage {
@@ -181,7 +186,7 @@ impl LiveComponent for UsersPage {
     fn render(&self, context: RenderContext<'_>) -> Html {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Users")).to_html())
-            .child(context.render(self.table()))
+            .child(context.render(users_table(&self.table)))
             .child(
                 HtmlA::new()
                     .href("/a")

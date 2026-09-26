@@ -25,8 +25,8 @@ pub use filter::{
     TernaryFilter,
 };
 pub use query::{
-    SortDirection, TableGroup, TablePagination, TableQuery, TableSort, DEFAULT_PER_PAGE,
-    MAX_PER_PAGE,
+    SortDirection, TableCapabilities, TableGroup, TablePagination, TableQuery, TableSort,
+    DEFAULT_PER_PAGE, MAX_PER_PAGE,
 };
 pub use records::{
     record_loader, MemoryRecords, PageCursors, Record, RecordError, RecordFuture, RecordGroup,

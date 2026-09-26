@@ -5,7 +5,7 @@ mod codec;
 
 pub(crate) use codec::{decode_filter_value, element_shape};
 
-use super::query::{SortDirection, TableGroup, TableQuery, TableSort};
+use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
 use codec::{decode_component, encode_filter_value, key_of, pair, parse_pairs, raw_pairs};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,9 +31,11 @@ pub const SEARCH_PREFIX: &str = "s_";
 pub struct TableUrl {
     table: String,
     prefix: String,
+    capabilities: TableCapabilities,
 }
 
 impl TableUrl {
+    /// 新建时不开放任何搜索、排序、分组与筛选键，`with_capabilities` 按表格声明放行。
     pub fn new(table: impl Into<String>) -> Self {
         let table = table.into();
         let prefix = if table.is_empty() {
@@ -41,7 +43,20 @@ impl TableUrl {
         } else {
             format!("{table}_")
         };
-        Self { table, prefix }
+        Self {
+            table,
+            prefix,
+            capabilities: TableCapabilities::new(),
+        }
+    }
+
+    pub fn with_capabilities(mut self, capabilities: TableCapabilities) -> Self {
+        self.capabilities = capabilities;
+        self
+    }
+
+    pub const fn capabilities(&self) -> &TableCapabilities {
+        &self.capabilities
     }
 
     pub fn table(&self) -> &str {
@@ -63,25 +78,32 @@ impl TableUrl {
         format!("{}{}{}", self.prefix, SEARCH_PREFIX, column)
     }
 
-    /// 从 query string 重建查询：缺席的键沿用 defaults，筛选值按 defaults 的 JSON 形状回解，
-    /// 空串表示清除。列可见性的 defaults 应留空，列自己的默认态由列声明。分页模式只由 defaults
-    /// 决定：游标表是为避开总数统计与深 offset，URL 页码不能把它切回页码模式，反之亦然。
+    /// 从 query string 重建查询：缺席的键与未声明的搜索、排序、分组、筛选键都沿用 defaults，
+    /// 筛选值按 defaults 的 JSON 形状回解，空串表示清除。分页模式只由 defaults 决定：游标表
+    /// 是为避开总数统计与深 offset，URL 页码不能把它切回页码模式，反之亦然。
     pub fn decode(&self, query: &str, defaults: &TableQuery) -> TableQuery {
         let pairs = parse_pairs(query);
         let mut result = defaults.clone();
+        let allowed = &self.capabilities;
         if let Some(per_page) = pairs.get(&self.key(KEY_PER_PAGE)) {
             if let Ok(per_page) = per_page.parse::<u32>() {
                 result.set_per_page(per_page);
             }
         }
         if let Some(search) = pairs.get(&self.key(KEY_SEARCH)) {
-            result.set_search(search.clone());
+            if allowed.allows_global_search() {
+                result.set_search(search.clone());
+            }
         }
         if let Some(column) = pairs.get(&self.key(KEY_SORT)) {
-            result.set_sort(self.decode_sort(column, &pairs));
+            if column.is_empty() || allowed.allows_sort_in(column, defaults) {
+                result.set_sort(self.decode_sort(column, &pairs));
+            }
         }
         if let Some(column) = pairs.get(&self.key(KEY_GROUP)) {
-            result.set_group(self.decode_group(column, &pairs));
+            if column.is_empty() || allowed.allows_group_in(column, defaults) {
+                result.set_group(self.decode_group(column, &pairs));
+            }
         }
         if let Some(raw) = pairs.get(&self.key(KEY_COLUMNS)) {
             result.set_visible_columns(Some(split_list(raw)));
@@ -180,6 +202,9 @@ impl TableUrl {
         let mut names: BTreeSet<&str> = defaults.filters().keys().map(String::as_str).collect();
         names.extend(pairs.keys().filter_map(|key| self.filter_name(key)));
         for name in names {
+            if !self.capabilities.allows_filter(name) {
+                continue;
+            }
             let Some(raw) = pairs.get(&self.filter_key(name)) else {
                 continue;
             };
@@ -203,6 +228,9 @@ impl TableUrl {
             .collect();
         names.extend(pairs.keys().filter_map(|key| self.column_search_name(key)));
         for name in names {
+            if !self.capabilities.allows_column_search(name) {
+                continue;
+            }
             if let Some(raw) = pairs.get(&self.column_search_key(name)) {
                 result.set_column_search(name, raw.clone());
             }

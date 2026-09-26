@@ -1,13 +1,16 @@
 //! 改变结果集后重置页码或游标边界，避免用旧分页位置查询新的结果集。
 
+mod capabilities;
 mod pagination;
 mod sort;
 
+pub use capabilities::TableCapabilities;
 pub use pagination::TablePagination;
 pub use sort::{SortDirection, TableGroup, TableSort};
 
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// 默认每页记录数。
 pub const DEFAULT_PER_PAGE: u32 = 25;
@@ -26,6 +29,7 @@ pub struct TableQuery {
     visible_columns: Option<BTreeSet<String>>,
     pagination: TablePagination,
     per_page: u32,
+    capabilities: Option<Arc<TableCapabilities>>,
 }
 
 impl Default for TableQuery {
@@ -45,11 +49,23 @@ impl TableQuery {
             visible_columns: None,
             pagination: TablePagination::Page(1),
             per_page: DEFAULT_PER_PAGE,
+            capabilities: None,
         }
     }
 
     pub fn search(&self) -> &str {
         &self.search
+    }
+
+    /// 本次查询携带的能力声明。`TableState` 交给数据源的查询总是带着它；None 表示查询
+    /// 完全由服务端代码构造，没有经过 URL 或 wire。
+    pub fn capabilities(&self) -> Option<&TableCapabilities> {
+        self.capabilities.as_deref()
+    }
+
+    pub fn with_capabilities(mut self, capabilities: impl Into<Arc<TableCapabilities>>) -> Self {
+        self.capabilities = Some(capabilities.into());
+        self
     }
 
     /// 逐列搜索词。全局搜索命中哪些列由 `RecordSource` 决定，这里是「只在这一列里搜」。

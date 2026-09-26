@@ -1,5 +1,5 @@
 use super::support::{rows, users, Render};
-use crate::table::query::TableQuery;
+use crate::table::query::{TableCapabilities, TableQuery};
 use crate::table::records::{
     MemoryRecords, Record, RecordError, RecordFuture, RecordPage, RecordSource,
 };
@@ -29,7 +29,8 @@ impl RecordSource for FlakySource {
 
 async fn located(query: Option<&str>) -> TableState {
     let mut state = TableState::new("users", Arc::new(MemoryRecords::new(rows())))
-        .with_defaults(TableQuery::new().with_per_page(2));
+        .with_defaults(TableQuery::new().with_per_page(2))
+        .declare(TableCapabilities::new().sortable(["name"]));
     state.from_location("/users", query);
     state.load().await;
     state
@@ -182,7 +183,8 @@ async fn selection_is_a_current_page_array_that_bulk_actions_read_back() {
 #[tokio::test]
 async fn a_sorted_query_reaches_the_records_it_renders() {
     let mut state = TableState::new("users", Arc::new(MemoryRecords::new(rows())))
-        .with_defaults(TableQuery::new().with_per_page(3));
+        .with_defaults(TableQuery::new().with_per_page(3))
+        .declare(TableCapabilities::new().sortable(["id"]));
     state.from_location("/users", Some("users_sort=id&users_dir=desc"));
     state.load().await;
     let context = Render::empty();

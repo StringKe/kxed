@@ -1,4 +1,5 @@
 mod aggregate;
+mod capabilities;
 mod column;
 mod cursor;
 mod loading;

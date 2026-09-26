@@ -8,7 +8,7 @@ mod status;
 pub use events::TableEvent;
 pub use status::LoadStatus;
 
-use super::query::{SortDirection, TableGroup, TableQuery, TableSort};
+use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
 use super::records::{Record, RecordError, RecordPage, RecordSource};
 use super::url::{
     TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_GROUP, KEY_GROUP_DIRECTION, SEARCH_PREFIX,
@@ -73,6 +73,17 @@ impl TableState {
         self.query = defaults.clone();
         self.defaults = defaults;
         self
+    }
+
+    /// URL 与 wire 能驱动哪些查询维度，通常取自 `Table::capabilities`。必须在 `from_location`
+    /// 之前调用；不调用时浏览器只能翻页、改每页条数与切换列显隐。
+    pub fn declare(mut self, capabilities: TableCapabilities) -> Self {
+        self.url = self.url.with_capabilities(capabilities);
+        self
+    }
+
+    pub const fn capabilities(&self) -> &TableCapabilities {
+        self.url.capabilities()
     }
 
     /// 没有显式排序时用哪一列。必须在 `from_location` 之前调用。
@@ -223,7 +234,18 @@ impl TableState {
     /// 表格控件的 field 路径，例如 `$table.users.page`。排序、页码与筛选都显式
     /// 写在这里，浏览器的 restore 回放因此带着表格状态一起回来。
     pub fn field_path(&self, key: &str) -> String {
-        format!("{}.{}.{}", TABLE_FIELD_ROOT, self.table(), key)
+        format!("{}.{}.{}", TABLE_FIELD_ROOT, self.field_segment(), key)
+    }
+
+    /// 表名在 field path 里的那一段。纯数字段会被 store 当成数组下标，`$table` 被建成数组后
+    /// 同页其他表的状态全部丢失，因此加 `_` 前缀；URL 键前缀仍用原表名。
+    pub(super) fn field_segment(&self) -> String {
+        let table = self.table();
+        if table.parse::<usize>().is_ok() {
+            format!("_{table}")
+        } else {
+            table.to_string()
+        }
     }
 
     /// 控件的 wire target。`field:` 前缀让一条更新既写进 store，又送到组件 event。
@@ -263,10 +285,12 @@ impl TableState {
         self.field_target(KEY_GROUP_DIRECTION)
     }
 
-    /// 临时失败保留快照供重试；永久失败不能继续展示数据或恢复旧选择集。
+    /// 临时失败保留快照供重试；永久失败不能继续展示数据或恢复旧选择集。交给数据源的查询
+    /// 带着能力声明，数据源据此只在声明过的路径上筛选、搜索与排序。
     pub async fn load(&mut self) {
         let source = Arc::clone(&self.source);
-        let query = self.query.clone();
+        let capabilities = self.capabilities().including(&self.defaults);
+        let query = self.query.clone().with_capabilities(capabilities);
         self.status = LoadStatus::Loading;
         let loaded = source.load(&query).await.and_then(|page| {
             if query.uses_cursor() != page.cursors().is_some() {

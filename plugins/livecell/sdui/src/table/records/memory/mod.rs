@@ -7,7 +7,7 @@ mod order;
 use super::group::RecordGroup;
 use super::page::{Record, RecordPage};
 use super::{RecordFuture, RecordSource};
-use crate::table::query::{SortDirection, TableQuery};
+use crate::table::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
 use order::{filter_matches, order, scalar_text, scalars, value_at};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -39,7 +39,8 @@ impl MemoryRecords {
         self
     }
 
-    /// 全局搜索命中哪些路径。不指定时比对记录里全部顶层标量，示例表因此开箱可搜。
+    /// 全局搜索命中哪些路径。不指定时，带能力声明的查询只比对声明了单列搜索的键，
+    /// 服务端直接构造、不带声明的查询比对记录里全部顶层标量。
     pub fn searchable(mut self, fields: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.searchable = fields.into_iter().map(Into::into).collect();
         self
@@ -84,10 +85,10 @@ impl MemoryRecords {
             .iter()
             .filter(|row| self.matches(row, query))
             .collect();
-        if let Some(sort) = query.sort() {
+        if let Some(sort) = declared_sort(query) {
             sort_rows(&mut rows, sort.column(), sort.direction());
         }
-        if let Some(group) = query.group() {
+        if let Some(group) = declared_group(query) {
             sort_rows(&mut rows, group.column(), group.direction());
         }
         rows
@@ -101,7 +102,7 @@ impl MemoryRecords {
         offset: usize,
         length: usize,
     ) -> Vec<RecordGroup> {
-        let Some(group) = query.group() else {
+        let Some(group) = declared_group(query) else {
             return Vec::new();
         };
         let end = offset.saturating_add(length);
@@ -128,30 +129,64 @@ impl MemoryRecords {
         }
     }
 
+    /// 未声明的筛选与单列搜索直接跳过，隐藏字段因此不能被逐字符筛选出取值。
     fn matches(&self, row: &Value, query: &TableQuery) -> bool {
+        let declared = query.capabilities();
         query
             .filters()
             .iter()
+            .filter(|(name, _)| declared.is_none_or(|allowed| allowed.allows_filter(name)))
             .all(|(name, expected)| filter_matches(value_at(row, name), expected))
             && query
                 .column_searches()
                 .iter()
+                .filter(|(column, _)| {
+                    declared.is_none_or(|allowed| allowed.allows_column_search(column))
+                })
                 .all(|(column, needle)| column_matches(row, column, needle))
-            && self.search_matches(row, query.search())
+            && self.search_matches(row, query.search(), declared)
     }
 
-    fn search_matches(&self, row: &Value, search: &str) -> bool {
+    fn search_matches(
+        &self,
+        row: &Value,
+        search: &str,
+        declared: Option<&TableCapabilities>,
+    ) -> bool {
         if search.is_empty() {
             return true;
         }
         let needle = search.to_lowercase();
-        if self.searchable.is_empty() {
-            return scalars(row).any(|text| text.to_lowercase().contains(&needle));
+        if !self.searchable.is_empty() {
+            return self
+                .searchable
+                .iter()
+                .any(|field| column_matches(row, field, &needle));
         }
-        self.searchable
-            .iter()
-            .any(|field| column_matches(row, field, &needle))
+        match declared {
+            Some(allowed) => allowed
+                .searchable_columns()
+                .any(|field| column_matches(row, field, &needle)),
+            None => scalars(row).any(|text| text.to_lowercase().contains(&needle)),
+        }
     }
+}
+
+/// 排序与分组同样只认声明过的列：按隐藏列排序会从行序泄露它的取值。
+pub(super) fn declared_sort(query: &TableQuery) -> Option<&TableSort> {
+    query.sort().filter(|sort| {
+        query
+            .capabilities()
+            .is_none_or(|allowed| allowed.allows_sort(sort.column()))
+    })
+}
+
+pub(super) fn declared_group(query: &TableQuery) -> Option<&TableGroup> {
+    query.group().filter(|group| {
+        query
+            .capabilities()
+            .is_none_or(|allowed| allowed.allows_group(group.column()))
+    })
 }
 
 impl RecordSource for MemoryRecords {

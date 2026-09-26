@@ -83,19 +83,22 @@ async fn a_table_without_declared_summaries_renders_no_footer() {
 
 #[tokio::test]
 async fn filters_render_a_panel_and_a_clearable_indicator() {
-    let mut state = TableState::new("users", source());
+    let table = |state: &TableState| {
+        Table::make(state)
+            .column(TextColumn::make("name"))
+            .filter(SelectFilter::make("team").label("Team").options([
+                FilterOption::new("core", "Core"),
+                FilterOption::plain("edge"),
+            ]))
+            .filter(TernaryFilter::make("archived").label("Archived"))
+    };
+    let state = TableState::new("users", source());
+    let capabilities = table(&state).capabilities();
+    let mut state = state.declare(capabilities);
     state.from_location("/users", Some("users_f_team=core"));
     state.load().await;
     let context = Render::empty();
-    let html = Table::make(&state)
-        .column(TextColumn::make("name"))
-        .filter(SelectFilter::make("team").label("Team").options([
-            FilterOption::new("core", "Core"),
-            FilterOption::plain("edge"),
-        ]))
-        .filter(TernaryFilter::make("archived").label("Archived"))
-        .render_schema(&context.ctx())
-        .into_string();
+    let html = table(&state).render_schema(&context.ctx()).into_string();
 
     assert!(html.contains("class=\"kxed-table-filter-panel\""));
     assert!(html.contains("data-livecell-model=\"field:$table.users.f_team\""));

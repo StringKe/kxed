@@ -1,6 +1,17 @@
-use crate::table::query::{SortDirection, TableGroup, TableQuery, TableSort};
+use crate::table::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
 use crate::table::url::TableUrl;
 use serde_json::json;
+
+fn declared_url() -> TableUrl {
+    TableUrl::new("users").with_capabilities(
+        TableCapabilities::new()
+            .global_search()
+            .sortable(["name"])
+            .searchable(["email"])
+            .filters(["status", "archived", "min_age", "tags"])
+            .groups(["team"]),
+    )
+}
 
 fn defaults() -> TableQuery {
     TableQuery::new()
@@ -13,7 +24,7 @@ fn defaults() -> TableQuery {
 
 #[test]
 fn round_trips_search_sort_filters_and_page() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let query = defaults()
         .with_search("ada lovelace")
         .with_sort(TableSort::descending("name"))
@@ -29,7 +40,7 @@ fn round_trips_search_sort_filters_and_page() {
 
 #[test]
 fn decodes_plus_as_space_and_takes_the_last_duplicate_key() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let query = url.decode(
         "users_search=ada+lovelace&users_page=2&users_page=5",
         &defaults(),
@@ -40,7 +51,7 @@ fn decodes_plus_as_space_and_takes_the_last_duplicate_key() {
 
 #[test]
 fn keeps_unknown_keys_and_other_tables_untouched() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let existing = "tab=members&orders_page=3&users_page=2&users_f_status=closed";
     let encoded = url.encode(existing, &defaults().with_page(7), &defaults());
     assert!(encoded.starts_with("tab=members&orders_page=3"));
@@ -65,7 +76,7 @@ fn table_prefixes_keep_two_tables_apart() {
 
 #[test]
 fn filter_values_are_decoded_with_the_default_json_shape() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let query = url.decode(
         "users_f_archived=true&users_f_min_age=30&users_f_tags=red,blue&users_f_status=closed",
         &defaults(),
@@ -78,14 +89,14 @@ fn filter_values_are_decoded_with_the_default_json_shape() {
 
 #[test]
 fn unparsable_filter_values_clear_instead_of_changing_shape() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let query = url.decode("users_f_min_age=soon", &defaults());
     assert_eq!(query.filter("min_age"), None);
 }
 
 #[test]
 fn an_empty_value_clears_a_default_filter_and_survives_the_round_trip() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let mut query = defaults();
     query.clear_filter("status");
     let encoded = url.encode("", &query, &defaults());
@@ -97,7 +108,7 @@ fn an_empty_value_clears_a_default_filter_and_survives_the_round_trip() {
 
 #[test]
 fn values_equal_to_the_defaults_are_left_out_of_the_url() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     assert_eq!(url.encode("", &defaults(), &defaults()), "");
     assert_eq!(
         url.encode("tab=members", &defaults(), &defaults()),
@@ -108,7 +119,7 @@ fn values_equal_to_the_defaults_are_left_out_of_the_url() {
 
 #[test]
 fn separators_inside_values_are_escaped_rather_than_splitting_the_query() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let query = defaults().with_search("a&b=c+d%e");
     let encoded = url.encode("", &query, &defaults());
     assert_eq!(url.decode(&encoded, &defaults()).search(), "a&b=c+d%e");
@@ -116,7 +127,7 @@ fn separators_inside_values_are_escaped_rather_than_splitting_the_query() {
 
 #[test]
 fn a_missing_sort_key_leaves_the_default_sort_alone() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let sorted = defaults().with_sort(TableSort::new("name", SortDirection::Descending));
     let kept = url.decode("users_page=2", &sorted);
     assert_eq!(kept.sort(), sorted.sort());
@@ -126,7 +137,7 @@ fn a_missing_sort_key_leaves_the_default_sort_alone() {
 
 #[test]
 fn group_column_search_and_column_visibility_round_trip() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let query = defaults()
         .with_group(TableGroup::descending("team"))
         .with_column_search("email", "ada@")
@@ -141,7 +152,7 @@ fn group_column_search_and_column_visibility_round_trip() {
 
 #[test]
 fn an_empty_column_list_hides_every_toggleable_column() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let hidden = url.decode("users_cols=", &defaults());
     assert_eq!(
         hidden.visible_columns().map(|columns| columns.len()),
@@ -157,7 +168,7 @@ fn an_empty_column_list_hides_every_toggleable_column() {
 
 #[test]
 fn clearing_a_group_and_a_column_search_survives_the_round_trip() {
-    let url = TableUrl::new("users");
+    let url = declared_url();
     let grouped = defaults()
         .with_group(TableGroup::ascending("team"))
         .with_column_search("email", "ada");

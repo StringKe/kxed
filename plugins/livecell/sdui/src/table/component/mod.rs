@@ -10,6 +10,7 @@ pub(super) use rows::TableRows;
 pub(super) use toolbar::TableToolbar;
 
 use super::column::TableColumn;
+use super::query::TableCapabilities;
 use super::state::TableState;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, IntoClosure, SchemaComponent,
@@ -69,6 +70,30 @@ impl Table {
     pub fn caption(mut self, caption: impl IntoClosure<String>) -> Self {
         self.caption = Some(caption.into_closure());
         self
+    }
+
+    /// 本表声明的查询能力：`sortable` 与 `searchable` 列、已登记筛选器的键、分组下拉的列
+    /// 与工具条搜索框。交给 `TableState::declare` 后，URL 与 wire 只能驱动这些维度。
+    pub fn capabilities(&self) -> TableCapabilities {
+        let columns = self.columns.iter().map(|column| column.column());
+        let mut capabilities = TableCapabilities::new()
+            .sortable(
+                columns
+                    .clone()
+                    .filter(|column| column.sortable)
+                    .map(|column| column.sort_key().to_string()),
+            )
+            .searchable(
+                columns
+                    .filter(|column| column.searchable)
+                    .map(|column| column.search_key().to_string()),
+            )
+            .filters(self.toolbar.filters.iter().flat_map(|filter| filter.keys()))
+            .groups(self.toolbar.groups.iter().map(|(column, _)| column.clone()));
+        if self.toolbar.searchable {
+            capabilities = capabilities.global_search();
+        }
+        capabilities
     }
 
     pub fn render(&self) -> Html {

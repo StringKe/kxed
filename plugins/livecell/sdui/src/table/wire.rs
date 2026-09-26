@@ -47,9 +47,9 @@ impl TableReorder {
 }
 
 impl TableState {
-    /// 本表在 field store 里的命名空间，例如 `$table.users`。
+    /// 本表在 field store 里的命名空间，例如 `$table.users`；纯数字表名写成 `$table._7`。
     pub fn field_root(&self) -> String {
-        format!("{}.{}", TABLE_FIELD_ROOT, self.table())
+        format!("{}.{}", TABLE_FIELD_ROOT, self.field_segment())
     }
 
     /// 一个单元格的编辑路径，例如 `$table.users.$edit.status:42`。列名与行 key 都先

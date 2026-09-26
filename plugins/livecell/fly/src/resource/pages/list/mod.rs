@@ -46,10 +46,13 @@ impl<R: ResourceContract> ListPage<R> {
         Self::with_routes(resource, R::routes())
     }
 
-    /// 关联页面绑定父记录后的地址必须贯穿表格链接与后续导航。
+    /// 关联页面绑定父记录后的地址必须贯穿表格链接与后续导航。URL 与 wire 能驱动的查询维度
+    /// 取自 `R::table` 声明的列与筛选器，未展示的字段不能被拿来筛选、搜索或排序。
     pub fn with_routes(resource: R, routes: ResourceRoutes) -> Self {
         let table = TableState::new(routes.key(), Arc::new(MemoryRecords::new([])))
             .with_defaults(R::table_defaults());
+        let capabilities = R::table(&table).capabilities();
+        let table = table.declare(capabilities);
         let page = ResourcePage::new(R::plural_label()).title(R::plural_label());
         Self {
             resource: Arc::new(resource),

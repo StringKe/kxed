@@ -68,17 +68,23 @@ impl TableState {
             .strip_prefix(TABLE_FIELD_ROOT)?
             .strip_prefix('.')?;
         let (table, key) = rest.split_once('.')?;
-        (table == self.table() && !key.is_empty()).then_some(key)
+        (table == self.field_segment() && !key.is_empty()).then_some(key)
     }
 
+    /// 未声明的搜索、排序、分组与筛选键仍算本表的事件，只是不改查询：返回 Unchanged，
+    /// 既不报错也不把这个键写回 URL。
     fn apply_key(&mut self, key: &str, value: &Value) -> bool {
         if let Some(name) = key.strip_prefix(FILTER_PREFIX) {
-            let coerced = self.filter_value(name, value);
-            self.query.set_filter(name, coerced);
+            if self.capabilities().allows_filter(name) {
+                let coerced = self.filter_value(name, value);
+                self.query.set_filter(name, coerced);
+            }
             return true;
         }
         if let Some(column) = key.strip_prefix(SEARCH_PREFIX) {
-            self.query.set_column_search(column, text(value));
+            if self.capabilities().allows_column_search(column) {
+                self.query.set_column_search(column, text(value));
+            }
             return true;
         }
         match key {
@@ -89,7 +95,10 @@ impl TableState {
             KEY_PER_PAGE => self
                 .query
                 .set_per_page(unsigned(value).unwrap_or(DEFAULT_PER_PAGE)),
-            KEY_SEARCH => self.query.set_search(text(value)),
+            KEY_SEARCH if self.capabilities().allows_global_search() => {
+                self.query.set_search(text(value))
+            }
+            KEY_SEARCH => {}
             KEY_SORT => self.apply_sort(value),
             KEY_DIRECTION => self.apply_direction(value),
             KEY_GROUP => self.apply_group(value),
@@ -125,7 +134,7 @@ impl TableState {
         let column = text(value);
         if column.is_empty() {
             self.query.set_sort(None);
-        } else {
+        } else if self.capabilities().allows_sort_in(&column, &self.defaults) {
             self.query.toggle_sort(&column);
         }
     }
@@ -145,6 +154,9 @@ impl TableState {
         let column = text(value);
         if column.is_empty() {
             self.query.set_group(None);
+            return;
+        }
+        if !self.capabilities().allows_group_in(&column, &self.defaults) {
             return;
         }
         let direction = self
