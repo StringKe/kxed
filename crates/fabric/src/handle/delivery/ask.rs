@@ -86,7 +86,7 @@ impl FabricHandle {
         let send_result = if let Some(permit) = remote_permit {
             permit.enqueue(encode_wire(Frame::Ask(parts)))
         } else {
-            let Some(lease) = self.inner.inbound.try_enter() else {
+            let Some(lease) = self.inner.inbound.try_enter(kind) else {
                 self.inner.asks.complete(corr, Err(AskErr::Closed));
                 return receiver.await.unwrap_or(Err(AskErr::Closed));
             };

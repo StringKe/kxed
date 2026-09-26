@@ -3,7 +3,6 @@ use crate::config::FabricConfig;
 use crate::placement::MemberFacts;
 use crate::types::{NodeCapabilities, NodeId, MAX_NODES};
 use crate::TaskAdmissionGates;
-use chitchat::transport::UdpTransport;
 use chitchat::{
     spawn_chitchat, Chitchat, ChitchatConfig, ChitchatHandle, ChitchatId, FailureDetectorConfig,
     NodeState, ProtocolVersion,
@@ -51,8 +50,8 @@ impl Membership {
         let cluster_id = match auth.as_ref() {
             Some(key) => {
                 let mac = key.compute_mac(cfg.cluster_id.as_bytes());
-                let mut suffix = String::with_capacity(16);
-                for b in &mac[..8] {
+                let mut suffix = String::with_capacity(PSK_SUFFIX_HEX);
+                for b in &mac[..PSK_SUFFIX_HEX / 2] {
                     use std::fmt::Write;
                     let _ = write!(suffix, "{b:02x}");
                 }
@@ -91,7 +90,12 @@ impl Membership {
             )
         })
         .collect();
-        let handle = spawn_chitchat(config, kvs, &UdpTransport).await?;
+        let transport = PskMismatchTransport {
+            configured: cfg.cluster_id.clone(),
+            derived: cluster_id.clone(),
+            rejects: auth_rejects.clone(),
+        };
+        let handle = spawn_chitchat(config, kvs, &transport).await?;
         let state = handle.chitchat();
         let live_nodes = state.lock().await.live_nodes_watcher();
         let termination = Box::pin(handle.termination_watcher());
@@ -314,6 +318,7 @@ mod auth;
 mod gossip_values;
 #[cfg(test)]
 mod tests;
+mod transport;
 
 use auth::liveness_predicate;
 #[cfg(test)]
@@ -323,3 +328,4 @@ pub(crate) use gossip_values::{
     capability_gossip_value, placement_silent_gossip_value, placement_view_gossip_value,
     task_gate_gossip_value,
 };
+use transport::{PskMismatchTransport, PSK_SUFFIX_HEX};

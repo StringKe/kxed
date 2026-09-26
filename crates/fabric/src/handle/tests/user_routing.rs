@@ -24,7 +24,8 @@ async fn known_user_route_sends_only_to_the_canonical_owner() {
             .load(Ordering::Acquire)
             .then_some(())
             .ok_or(Reject::Busy)
-    });
+    })
+    .unwrap();
 
     assert_eq!(
         a.tell(
@@ -85,10 +86,12 @@ async fn known_dead_owner_does_not_probe_a_live_non_owner() {
     );
     let local_attempts = Arc::new(AtomicU64::new(0));
     let attempts = local_attempts.clone();
-    source.set_local_push(move |_, _, _, _| {
-        attempts.fetch_add(1, Ordering::Relaxed);
-        Ok(())
-    });
+    source
+        .set_local_push(move |_, _, _, _| {
+            attempts.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        })
+        .unwrap();
     let uid = Uid(Bytes::from_static(b"known-dead"));
     source
         .presence()

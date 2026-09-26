@@ -10,7 +10,8 @@ use crate::types::{
     is_bulk_fanout_kind, AckErr, AskErr, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
     MailboxHandler, NodeCapabilities, NodeId, Reject, ReplyParts, ACK_BATCH_IDS, APP_INBOUND,
     BATCH_BYTES, BATCH_FRAMES, CREDIT_BATCH, CTRL_Q, HANDLER_PANIC_PAYLOAD, INITIAL_CREDIT,
-    REPLY_Q, SESSION_APP_BYTES, SESSION_ASK_HANDLERS,
+    KIND_PLACEMENT_VIEW, PLACEMENT_PROBE_PAYLOAD, PROBE_CREDIT_RESERVE, REPLY_Q, SESSION_APP_BYTES,
+    SESSION_ASK_HANDLERS,
 };
 use crate::TaskAdmissionGates;
 use bytes::{Buf, Bytes, BytesMut};
@@ -135,10 +136,13 @@ pub(crate) struct AppPermit<'a> {
     restore_credit: bool,
 }
 
+/// 请求的 credit 随 Reply 或 Reject 留到 writer 取走：handler 结束就归还的话，
+/// 对端取消后重发会让排队的 Reply 超出信用窗口，最终占满 Reply slot 拆掉 session。
 struct QueuedReply {
     frame: WireFrame,
     _slot: OwnedSemaphorePermit,
     _bytes: BytePermit,
+    _credit: CreditLease,
 }
 
 impl QueuedReply {
@@ -193,7 +197,7 @@ use ask::{
     drop_oldest_inbound, execute_remote_ask, execute_remote_tell, reject_inbound,
     try_spawn_remote_ask,
 };
-use credit::{CreditLease, CreditReturn};
+use credit::{inbound_charge, outbound_charge, CreditLease, CreditReturn};
 use dispatch::{consume_inbound, dispatch_direct, enqueue_inbound};
 use read::{reader, RemoteInbound};
 use remote_cancel::{RemoteAskGuard, RemoteAskRegistration, RemoteAskRegistry};

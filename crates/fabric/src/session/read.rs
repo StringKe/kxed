@@ -151,8 +151,15 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                             continue;
                         }
                         RemoteAskRegistration::Rejected => {
-                            if reject_inbound(&session, &envelope, true, Reject::Busy, reply.take())
-                                .is_err()
+                            if reject_inbound(
+                                &session,
+                                &envelope,
+                                true,
+                                Reject::Busy,
+                                reply.take(),
+                                credit,
+                            )
+                            .is_err()
                             {
                                 session.close();
                                 return;
@@ -163,9 +170,16 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                 } else {
                     None
                 };
-                let Some(lease) = session.inbound.try_enter() else {
-                    if reject_inbound(&session, &envelope, is_ask, Reject::Busy, reply.take())
-                        .is_err()
+                let Some(lease) = session.inbound.try_enter(envelope.kind) else {
+                    if reject_inbound(
+                        &session,
+                        &envelope,
+                        is_ask,
+                        Reject::Busy,
+                        reply.take(),
+                        credit,
+                    )
+                    .is_err()
                     {
                         session.close();
                         return;
@@ -173,8 +187,15 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     continue;
                 };
                 if !(session.accepting)(envelope.kind) {
-                    if reject_inbound(&session, &envelope, is_ask, Reject::Busy, reply.take())
-                        .is_err()
+                    if reject_inbound(
+                        &session,
+                        &envelope,
+                        is_ask,
+                        Reject::Busy,
+                        reply.take(),
+                        credit,
+                    )
+                    .is_err()
                     {
                         session.close();
                         return;
@@ -183,10 +204,17 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                 }
                 let Some(bytes) = session
                     .inbound_app_budget
-                    .try_acquire(encoded_envelope_parts_len(&envelope))
+                    .try_acquire(inbound_charge(&envelope))
                 else {
-                    if reject_inbound(&session, &envelope, is_ask, Reject::Busy, reply.take())
-                        .is_err()
+                    if reject_inbound(
+                        &session,
+                        &envelope,
+                        is_ask,
+                        Reject::Busy,
+                        reply.take(),
+                        credit,
+                    )
+                    .is_err()
                     {
                         session.close();
                         return;
@@ -194,7 +222,9 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     continue;
                 };
                 if let Err(reason) = handler.admit_envelope_parts(mode, &mut envelope) {
-                    if reject_inbound(&session, &envelope, is_ask, reason, reply.take()).is_err() {
+                    if reject_inbound(&session, &envelope, is_ask, reason, reply.take(), credit)
+                        .is_err()
+                    {
                         session.close();
                         return;
                     }

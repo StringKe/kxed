@@ -120,10 +120,14 @@ async fn pause_inbound_consumer(
     wait_credit_settled(sender, peer).await;
 }
 
-// 额外授予的信用要在对端归还后收回：否则窗口结算到 INITIAL_CREDIT + 1，
+/// 普通 Tell 用不到探针保留的那条信用，要多发一帧就得多授予同样条数。
+const EXTRA_TEST_CREDIT: u32 = 1 + crate::types::PROBE_CREDIT_RESERVE;
+
+// 额外授予的信用要在对端归还后收回：否则窗口结算到 INITIAL_CREDIT 以上，
 // 发送端按协议违规关闭 session。
 async fn reclaim_test_credit(sender: &FabricHandle, peer: NodeId) {
-    loop {
+    let mut reclaimed = 0;
+    while reclaimed < EXTRA_TEST_CREDIT {
         let taken = sender
             .inner
             .sessions
@@ -132,9 +136,10 @@ async fn reclaim_test_credit(sender: &FabricHandle, peer: NodeId) {
             .expect("sender session")
             .take_test_credit();
         if taken {
-            return;
+            reclaimed += 1;
+        } else {
+            tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 
@@ -181,7 +186,7 @@ async fn inbound_overflow_drops_oldest_tell_and_keeps_current_frame() {
         .lock()
         .get(&peer)
         .expect("sender session")
-        .grant_test_credit(1);
+        .grant_test_credit(EXTRA_TEST_CREDIT);
 
     tokio::time::timeout(Duration::from_secs(30), async {
         for sequence in 0..=crate::types::APP_INBOUND as u64 {
@@ -242,7 +247,7 @@ async fn inbound_overflow_replies_busy_when_oldest_ask_is_dropped() {
         .lock()
         .get(&peer)
         .expect("sender session")
-        .grant_test_credit(1);
+        .grant_test_credit(EXTRA_TEST_CREDIT);
 
     let ask_sender = sender.clone();
     let ask = tokio::spawn(async move {

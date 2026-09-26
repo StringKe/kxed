@@ -4,12 +4,11 @@
 use super::{duplicate_route, AdmissionPhase, AdmissionStatus, MailboxRouter, Route};
 use crate::plugin::{PluginId, PluginResult};
 use kxed_fabric::{
-    is_presence_control_kind, AskHandlerError, Envelope, EnvelopeParts, InboundMode,
-    MailboxHandler, Reject, ReplyParts, KIND_TASK_EXECUTE,
+    AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
+    KIND_TASK_EXECUTE,
 };
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 pub(super) type AskPartsFuture =
@@ -131,7 +130,7 @@ impl MailboxRouter {
         phase: AdmissionPhase,
         envelope: &Envelope,
     ) -> Result<AdmissionStatus, Reject> {
-        if !self.open.load(Ordering::Acquire) && !is_presence_control_kind(envelope.kind) {
+        if self.closed_to(envelope.kind) {
             return Err(Reject::Busy);
         }
         let kind = envelope.kind;

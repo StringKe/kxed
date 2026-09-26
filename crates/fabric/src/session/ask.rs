@@ -65,6 +65,7 @@ pub(super) async fn execute_remote_ask(
                     ask: true,
                     reason: Reject::Closed,
                 }),
+                inbound.credit,
             );
         }
     }
@@ -154,10 +155,10 @@ fn spawn_remote_ask(
                     })
                 }
             };
-            if reply.enqueue(&session, frame).is_err() {
+            if reply.enqueue(&session, frame, credit).is_err() {
                 session.close();
             }
-            drop((permits, bytes, lease, credit, cancel));
+            drop((permits, bytes, lease, cancel));
         },
         move || {
             (failure_session.failure_hook)(format!(
@@ -192,6 +193,7 @@ pub(super) fn reject_inbound(
     ask: bool,
     reason: Reject,
     reply: Option<ReplyPermit>,
+    credit: CreditLease,
 ) -> Result<(), ()> {
     session.metrics.inbound_drop.fetch_add(1, Ordering::Relaxed);
     if !ask && !envelope.want_ack {
@@ -211,6 +213,7 @@ pub(super) fn reject_inbound(
                 ask,
                 reason,
             }),
+            credit,
         )
         .map_err(|_| ())
 }
@@ -223,10 +226,11 @@ pub(super) fn drop_oldest_inbound(
         envelope,
         is_ask,
         reply,
+        credit,
         ..
     } = dropped.release();
     if is_ask {
-        reject_inbound(session, &envelope, true, Reject::Busy, reply)
+        reject_inbound(session, &envelope, true, Reject::Busy, reply, credit)
     } else {
         session.metrics.inbound_drop.fetch_add(1, Ordering::Relaxed);
         Ok(())

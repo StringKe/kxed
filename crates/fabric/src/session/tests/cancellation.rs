@@ -31,6 +31,26 @@ fn remote_ask_registry_is_bounded_until_the_owned_work_is_dropped() {
     drop(replacement);
 }
 
+/// 每条 session 各有一个 registry，但 gauge 是进程级的：它必须是全部 session 在途数之和，
+/// 一条 session 的登记或结束不能覆盖另一条的计数。
+#[test]
+fn remote_ask_inflight_sums_every_session_sharing_the_process_metrics() {
+    let metrics = Arc::new(Metrics::default());
+    let first = Arc::new(RemoteAskRegistry::new(metrics.clone()));
+    let second = Arc::new(RemoteAskRegistry::new(metrics.clone()));
+    let active = |registry: &Arc<RemoteAskRegistry>, corr| match registry.register(corr) {
+        RemoteAskRegistration::Active(guard) => guard,
+        _ => panic!("remote Ask registration was rejected"),
+    };
+    let first_asks = [active(&first, 1), active(&first, 2)];
+    let second_ask = active(&second, 1);
+    assert_eq!(metrics.remote_ask_inflight.load(Ordering::Acquire), 3);
+    drop(second_ask);
+    assert_eq!(metrics.remote_ask_inflight.load(Ordering::Acquire), 2);
+    drop(first_asks);
+    assert_eq!(metrics.remote_ask_inflight.load(Ordering::Acquire), 0);
+}
+
 #[test]
 fn cancel_tombstones_are_bounded_and_consumed_by_a_later_request() {
     let metrics = Arc::new(Metrics::default());

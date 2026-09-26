@@ -60,7 +60,9 @@ impl PresenceRuntime {
                 runtime.deliver_local(uid, frame)
             }
         };
-        this.fabric.set_local_push(hook);
+        this.fabric
+            .set_local_push(hook)
+            .expect("a FabricHandle carries a single PresenceRuntime");
         this
     }
 

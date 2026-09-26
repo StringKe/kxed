@@ -1,5 +1,9 @@
 use super::*;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("local push hook is already installed on this FabricHandle")]
+pub struct LocalPushInstalled;
+
 impl FabricHandle {
     pub fn local_id(&self) -> NodeId {
         self.inner.local_id
@@ -92,8 +96,9 @@ impl FabricHandle {
         self.is_accepting()
     }
 
-    pub async fn wait_inbound_idle(&self) {
-        self.inner.inbound.wait_idle().await;
+    /// 不等 Resident kind：它们服务到 ResidentPlugin 自己的 drain，由它排空。
+    pub async fn wait_mailbox_inbound_idle(&self) {
+        self.inner.inbound.wait_mailbox_idle().await;
     }
 
     pub fn within_node_limit(&self) -> bool {
@@ -118,14 +123,15 @@ impl FabricHandle {
         self.inner.task_failures.lock().clone()
     }
 
-    pub fn set_local_push<F>(&self, hook: F)
+    /// 本机 uid 投递出口在 handle 生命周期内只能安装一次，第二个安装者拿到错误而不是替换在役出口。
+    pub fn set_local_push<F>(&self, hook: F) -> Result<(), LocalPushInstalled>
     where
         F: Fn(&Uid, u16, u128, Bytes) -> Result<(), Reject> + Send + Sync + 'static,
     {
-        assert!(
-            self.inner.local_push.set(Arc::new(hook)).is_ok(),
-            "local push hook is already installed"
-        );
+        self.inner
+            .local_push
+            .set(Arc::new(hook))
+            .map_err(|_| LocalPushInstalled)
     }
 
     pub fn set_queue_depth(&self, count: u32) {

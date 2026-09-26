@@ -121,15 +121,19 @@ async fn due_credit_is_separate_and_replies_bypass_a_full_application_queue() {
     for _ in 0..BATCH_FRAMES {
         enqueue_reply(&harness.session, Bytes::from_static(b"reply")).await;
     }
-    for _ in 0..APP_INBOUND {
+    for _ in 0..APP_INBOUND - PROBE_CREDIT_RESERVE as usize {
         harness
             .session
             .enqueue_app(crate::types::KIND_RESIDENT_CALL, Bytes::from_static(b"app"))
             .unwrap();
     }
+    harness
+        .session
+        .enqueue_app(KIND_PLACEMENT_VIEW, Bytes::from_static(b"app"))
+        .unwrap();
     let credit = encode(&Frame::Credit(CREDIT_BATCH));
     let (session, writes, task) = start_writer(harness);
-    wait_until(|| writes.lock().calls.len() >= 2).await;
+    wait_until(|| writes.lock().calls.len() >= 3).await;
 
     {
         let state = writes.lock();
@@ -137,6 +141,7 @@ async fn due_credit_is_separate_and_replies_bypass_a_full_application_queue() {
         assert_eq!(state.calls[0].len(), 1);
         assert_eq!(state.calls[1].len(), BATCH_FRAMES);
         assert!(state.calls[1].iter().all(|frame| frame == b"reply"));
+        assert_eq!(state.calls[2], vec![credit.to_vec()]);
     }
     assert_eq!(session.credit_return.pending(), 0);
     stop_writer(session, task).await;

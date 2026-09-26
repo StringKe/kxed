@@ -1,13 +1,37 @@
 use crate::handle::*;
 
 impl FabricHandle {
+    /// 与 `tell(Dest::Topic)` 同一次扇出，另返回没有入队的 peer 数。部分失败时 `tell` 仍是 Ok，
+    /// 靠反熵修复的调用方据此立即安排修复，而不是等下一次周期全量。
+    #[doc(hidden)]
+    pub fn tell_topic_missed(
+        &self,
+        topic: TopicId,
+        kind: u16,
+        payload: Bytes,
+    ) -> Result<usize, Reject> {
+        let envelope = Envelope {
+            id: self.next_id(),
+            corr: 0,
+            kind,
+            dest: Dest::Topic(topic.clone()),
+            payload,
+            want_ack: false,
+            source: None,
+            source_generation: None,
+            route_applied: false,
+        };
+        self.admit_tell(&envelope)?;
+        self.tell_topic(topic, envelope)
+    }
+
     /// 部分 peer Busy 只记 metric 并返回 Ok：整体 Err 会让调用方按失败重发，
     /// 对已经接纳的本机与其余 peer 造成重复投递。全部失败才是 Busy。
     pub(in crate::handle) fn tell_topic(
         &self,
         topic: TopicId,
         envelope: Envelope,
-    ) -> Result<(), Reject> {
+    ) -> Result<usize, Reject> {
         let peers = self.live_delivery_peers(envelope.kind);
         let mut failed = 0usize;
         let mut delivered = 0usize;
@@ -45,6 +69,7 @@ impl FabricHandle {
             Ok(())
         };
         self.record_tell_result(&Dest::Topic(topic), result)
+            .map(|()| failed)
     }
 
     pub(in crate::handle) async fn tell_topic_acked(

@@ -23,10 +23,12 @@ async fn empty_presence_uses_each_live_peer_once_during_convergence() {
     assert!(source.presence().owners(&uid).is_empty());
     let local_attempts = Arc::new(AtomicU64::new(0));
     let attempts = local_attempts.clone();
-    source.set_local_push(move |_, _, _, _| {
-        attempts.fetch_add(1, Ordering::Relaxed);
-        Err(Reject::NoRoute)
-    });
+    source
+        .set_local_push(move |_, _, _, _| {
+            attempts.fetch_add(1, Ordering::Relaxed);
+            Err(Reject::NoRoute)
+        })
+        .unwrap();
 
     assert_eq!(
         source.tell(
@@ -77,10 +79,12 @@ async fn empty_presence_without_a_local_or_live_peer_path_is_no_route() {
     let source = FabricHandle::local_only(CountingHandler::new()).await;
     let local_attempts = Arc::new(AtomicU64::new(0));
     let attempts = local_attempts.clone();
-    source.set_local_push(move |_, _, _, _| {
-        attempts.fetch_add(1, Ordering::Relaxed);
-        Err(Reject::NoRoute)
-    });
+    source
+        .set_local_push(move |_, _, _, _| {
+            attempts.fetch_add(1, Ordering::Relaxed);
+            Err(Reject::NoRoute)
+        })
+        .unwrap();
     let uid = Uid(Bytes::from_static(b"offline"));
 
     assert_eq!(
@@ -127,7 +131,9 @@ async fn convergence_fallback_aggregates_busy_before_peer_dead() {
             missing.clone(),
         ],
     );
-    source.set_local_push(|_, _, _, _| Err(Reject::NoRoute));
+    source
+        .set_local_push(|_, _, _, _| Err(Reject::NoRoute))
+        .unwrap();
     blocked.pause_all_peers(true);
     for _ in 0..=crate::types::INITIAL_CREDIT {
         let result = source.tell(Dest::Node(blocked_id), 30, Bytes::new());

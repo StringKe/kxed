@@ -174,6 +174,12 @@ impl Metrics {
         );
         render_scalar(
             &mut out,
+            "kxed_fabric_accept_error_total",
+            "counter",
+            &self.accept_error,
+        );
+        render_scalar(
+            &mut out,
             "kxed_fabric_silent_session_reaped_total",
             "counter",
             &self.silent_session_reaped,

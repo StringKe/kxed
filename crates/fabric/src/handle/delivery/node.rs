@@ -15,6 +15,18 @@ impl FabricHandle {
         }
     }
 
+    pub(in crate::handle) fn admit_tell(&self, envelope: &Envelope) -> Result<(), Reject> {
+        let reject = if self.envelope_too_large(envelope) {
+            Reject::TooLarge
+        } else if self.inner.closed.load(Ordering::Acquire) {
+            Reject::Closed
+        } else {
+            return Ok(());
+        };
+        self.inner.metrics.record_reject(reject);
+        Err(reject)
+    }
+
     pub(in crate::handle) fn local_tell(&self, mut envelope: Envelope) -> Result<(), Reject> {
         envelope.source = Some(self.inner.local_id);
         envelope.source_generation = Some(self.inner.generation);
@@ -36,7 +48,7 @@ impl FabricHandle {
         parts.envelope_mut().source_generation = Some(self.inner.generation);
         parts.envelope_mut().route_applied = false;
         let dest = parts.dest.clone();
-        let Some(lease) = self.inner.inbound.try_enter() else {
+        let Some(lease) = self.inner.inbound.try_enter(parts.kind) else {
             return self.record_tell_result(&dest, Err(Reject::Closed));
         };
         let result = self

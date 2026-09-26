@@ -183,6 +183,10 @@ async fn enqueue_reply(session: &Session, frame: Bytes) {
     session
         .try_reserve_reply()
         .unwrap()
-        .enqueue(session, WireFrame::contiguous(frame))
+        .enqueue(
+            session,
+            WireFrame::contiguous(frame),
+            session.credit_return.lease(),
+        )
         .unwrap();
 }

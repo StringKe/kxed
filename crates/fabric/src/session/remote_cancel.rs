@@ -63,7 +63,7 @@ impl RemoteAskRegistry {
         }
         let entry = Arc::new(RemoteAskEntry::new());
         state.entries.insert(corr, entry.clone());
-        self.metrics.set_remote_ask_inflight(state.entries.len());
+        self.metrics.remote_ask_started();
         RemoteAskRegistration::Active(RemoteAskGuard {
             registry: self.clone(),
             corr,
@@ -111,7 +111,7 @@ impl RemoteAskRegistry {
             .is_some_and(|current| Arc::ptr_eq(current, entry))
         {
             state.entries.remove(&corr);
-            self.metrics.set_remote_ask_inflight(state.entries.len());
+            self.metrics.remote_ask_finished();
         }
     }
 }

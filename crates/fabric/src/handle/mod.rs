@@ -251,6 +251,7 @@ mod status;
 pub use direct::{tcp_pair, CountingHandler, EchoHandler};
 pub use placement::probe::PLACEMENT_PROBE_TTL;
 pub use placement::{DegradedReason, PlacementAgreement, ResidentHosts};
+pub use status::LocalPushInstalled;
 
 use kind_policy::{capabilities_allow_kind, kind_is_accepted, required_capability};
 use lifecycle::boot_inner;

@@ -21,8 +21,12 @@ pub(crate) const SESSION_ASK_HANDLERS: usize = 24;
 pub(crate) const TASK_FAILURE_MESSAGES: usize = 64;
 pub(crate) const TASK_FAILURE_MESSAGE_BYTES: usize = 512;
 pub const CTRL_Q: usize = 32;
-pub const REPLY_Q: usize = 1024;
+/// 排队的 Reply 与 Reject 各持有一条请求 credit，守信用的对端占用的 slot 不会超过信用窗口；
+/// 每条按最大 Reply 帧预留字节，容量越大每 session 的字节上界越高。
+pub const REPLY_Q: usize = INITIAL_CREDIT as usize;
 pub const INITIAL_CREDIT: u32 = 256;
+/// 信用窗口里只有放置探针能用的条数，其余应用帧最多用 `INITIAL_CREDIT - PROBE_CREDIT_RESERVE`。
+pub const PROBE_CREDIT_RESERVE: u32 = 1;
 pub const CREDIT_BATCH: u32 = 32;
 pub const ACK_BATCH_IDS: usize = 32;
 pub const BATCH_FRAMES: usize = 32;
@@ -63,6 +67,7 @@ pub const KIND_PLUGIN_SESSION: u16 = 29;
 /// 放置视图指纹的定向推送：mesh 每 tick 在 TCP session 上把本机 digest 推给每个 peer，
 /// 让 agreement 只数「一个 TTL 内经 TCP 证实过」的对端，而不是 gossip 缓存副本。
 pub const KIND_PLACEMENT_VIEW: u16 = 30;
+pub(crate) const PLACEMENT_PROBE_PAYLOAD: usize = 24;
 /// 30 已被 KIND_PLACEMENT_VIEW 占用，KIND_RESERVED 之前不再有空位；
 /// 下一个需要 wire kind 的能力要么复用某个已有 kind 的 op 判别式，要么提升 KIND_RESERVED（wire 不兼容改动）。
 pub const KIND_RESERVED: u16 = 31;
@@ -295,6 +300,16 @@ pub const fn is_presence_control_kind(kind: u16) -> bool {
     matches!(
         kind,
         KIND_PRESENCE_PUT | KIND_PRESENCE_EVICT | KIND_PRESENCE_SYNC
+    )
+}
+
+/// Resident 的调用、通知与 release 由 ResidentPlugin 在自己的 drain 里排空：业务 mailbox
+/// drain 之后已激活实体仍要服务到 Resident drain，接管方的 release 询问也要在交接期间得到回答。
+#[doc(hidden)]
+pub const fn is_resident_kind(kind: u16) -> bool {
+    matches!(
+        kind,
+        KIND_RESIDENT_CALL | KIND_RESIDENT_NOTIFY | KIND_RESIDENT_RELEASE
     )
 }
 

@@ -3,7 +3,7 @@
 //! 于是 quorum、PSK 与 advertise 这三条安全相关的规则必须在 `boot` 再跑一次。
 
 use super::detector::validate_detector;
-use super::placement::reject_isolated_quorum;
+use super::placement::{reject_isolated_quorum, reject_unreachable_quorum};
 use super::session::validate_retire_deadline;
 use super::{is_unspecified, ConfigError, FabricConfig};
 use std::net::SocketAddr;
@@ -14,6 +14,7 @@ impl FabricConfig {
     /// 节点判错。那半条规则只在 config source 层成立。
     pub fn validate_for_boot(&self) -> Result<(), ConfigError> {
         reject_isolated_quorum(self.placement_quorum, &self.seeds)?;
+        reject_unreachable_quorum(self.placement_quorum)?;
         validate_psk(self.psk.clone())?;
         validate_advertise(self.cluster_advertise, self.gossip_advertise)?;
         validate_detector(&self.detector)?;

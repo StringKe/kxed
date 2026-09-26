@@ -39,6 +39,8 @@ pub struct Metrics {
     pub over_capacity: AtomicU64,
     /// mesh 主动 dial 失败次数：黑洞或不可达的 peer 只有这个计数器可见。
     pub dial_failed: AtomicU64,
+    /// cluster listener accept 失败次数（EMFILE 等），每次失败后退避 1 秒。
+    pub accept_error: AtomicU64,
     /// 长时间收不到放置探针而被主动拆掉的 session 数：静默黑洞的唯一信号。
     pub silent_session_reaped: AtomicU64,
     /// `Dest::User` 没有 canonical route 时退化成向全部活成员扇出的次数。
@@ -81,6 +83,7 @@ impl Default for Metrics {
             peak_live_nodes: AtomicU64::new(1),
             over_capacity: AtomicU64::new(0),
             dial_failed: AtomicU64::new(0),
+            accept_error: AtomicU64::new(0),
             silent_session_reaped: AtomicU64::new(0),
             user_convergence_fanout: AtomicU64::new(0),
             task_reject: AtomicU64::new(0),
@@ -117,9 +120,13 @@ impl Metrics {
         self.ack_inflight.store(value as u64, Ordering::Relaxed);
     }
 
-    pub fn set_remote_ask_inflight(&self, value: usize) {
-        self.remote_ask_inflight
-            .store(value as u64, Ordering::Relaxed);
+    /// 每条 session 各持一个远端 ask 表，进程级 gauge 只能按登记与移除增减。
+    pub(crate) fn remote_ask_started(&self) {
+        self.remote_ask_inflight.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn remote_ask_finished(&self) {
+        self.remote_ask_inflight.fetch_sub(1, Ordering::Relaxed);
     }
 }
 

@@ -20,7 +20,7 @@ mod types;
 pub use config::{ConfigError, FabricConfig, FabricDetector};
 pub use handle::PLACEMENT_PROBE_TTL;
 pub use handle::{tcp_pair, CountingHandler, EchoHandler, FabricHandle};
-pub use handle::{DegradedReason, PlacementAgreement, ResidentHosts};
+pub use handle::{DegradedReason, LocalPushInstalled, PlacementAgreement, ResidentHosts};
 pub use metrics::Metrics;
 pub use parts::{EnvelopeParts, ReplyParts};
 pub use session::{exchange_hello, PeerHello, PresenceEntry, PresenceTable};

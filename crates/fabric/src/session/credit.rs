@@ -115,6 +115,29 @@ impl Session {
     }
 }
 
+/// 扇出类 kind 只能用地板以上的信用，耗尽后连 Presence 控制帧和 Resident 调用都会 Busy。
+/// 最后一条信用留给放置探针且探针不计字节：它每 tick 一帧、固定 24 字节，与长 ask 或大帧
+/// 争同一份额度而连续 Busy 时，对端 15 秒后会把这条 session 当作沉默拆掉。
+pub(super) fn outbound_charge(kind: u16, bytes: usize) -> (u32, usize) {
+    match kind {
+        KIND_PLACEMENT_VIEW => (0, 0),
+        kind if is_bulk_fanout_kind(kind) => (BULK_CREDIT_FLOOR, bytes),
+        _ => (PROBE_CREDIT_RESERVE, bytes),
+    }
+}
+
+/// 入站只对固定长度的探针帧免计字节，其他大小照常计费，对端不能借 kind 绕过预算。
+pub(super) fn inbound_charge(envelope: &EnvelopeParts) -> usize {
+    if envelope.kind == KIND_PLACEMENT_VIEW
+        && envelope.metadata().is_empty()
+        && envelope.payload.len() == PLACEMENT_PROBE_PAYLOAD
+    {
+        0
+    } else {
+        encoded_envelope_parts_len(envelope)
+    }
+}
+
 impl Drop for CreditLease {
     fn drop(&mut self) {
         self.state.release(1);

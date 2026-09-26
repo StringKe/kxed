@@ -106,17 +106,11 @@ impl Session {
             .expect("stored peer Task admission gates")
     }
 
-    /// 扇出类 kind 只能用地板以上的信用：一次 topic/event 广播对每个活成员各占
-    /// 一条，耗尽 256 条后连 Presence 控制帧和 Resident 调用都会 Busy。
     pub(crate) fn reserve_app(&self, kind: u16, bytes: usize) -> Result<AppPermit<'_>, Reject> {
         if self.is_closed() {
             return Err(Reject::Closed);
         }
-        let floor = if is_bulk_fanout_kind(kind) {
-            BULK_CREDIT_FLOOR
-        } else {
-            0
-        };
+        let (floor, bytes) = outbound_charge(kind, bytes);
         if !self.try_take_credit(floor) {
             return Err(Reject::Busy);
         }
@@ -298,7 +292,12 @@ impl Session {
 }
 
 impl ReplyPermit {
-    pub(super) fn enqueue(self, session: &Session, frame: WireFrame) -> Result<(), Reject> {
+    pub(super) fn enqueue(
+        self,
+        session: &Session,
+        frame: WireFrame,
+        credit: CreditLease,
+    ) -> Result<(), Reject> {
         if frame.len() > MAX_REPLY_FRAME || session.is_closed() {
             return Err(if frame.len() > MAX_REPLY_FRAME {
                 Reject::TooLarge
@@ -310,6 +309,7 @@ impl ReplyPermit {
             frame,
             _slot: self.slot,
             _bytes: self.bytes,
+            _credit: credit,
         };
         session
             .reply_tx

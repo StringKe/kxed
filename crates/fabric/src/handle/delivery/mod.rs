@@ -108,14 +108,7 @@ impl FabricHandle {
     }
 
     pub fn tell_env(&self, envelope: Envelope) -> Result<(), Reject> {
-        if self.envelope_too_large(&envelope) {
-            self.inner.metrics.record_reject(Reject::TooLarge);
-            return Err(Reject::TooLarge);
-        }
-        if self.inner.closed.load(Ordering::Acquire) {
-            self.inner.metrics.record_reject(Reject::Closed);
-            return Err(Reject::Closed);
-        }
+        self.admit_tell(&envelope)?;
         match &envelope.dest {
             Dest::Local => self.local_tell(envelope),
             Dest::Node(node) if *node == self.inner.local_id => self.local_tell(envelope),
@@ -126,7 +119,7 @@ impl FabricHandle {
             }
             Dest::Topic(topic) => {
                 let topic = topic.clone();
-                self.tell_topic(topic, envelope)
+                self.tell_topic(topic, envelope).map(drop)
             }
         }
     }

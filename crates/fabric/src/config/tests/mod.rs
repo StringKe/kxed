@@ -250,6 +250,34 @@ fn quorum_must_be_a_strict_majority_of_the_declared_cluster_size() {
 }
 
 #[test]
+fn a_quorum_larger_than_the_cluster_can_ever_be_fails_closed() {
+    let quorum = |quorum: &str, expected: Option<&str>| {
+        let (quorum, expected) = (quorum.to_string(), expected.map(str::to_string));
+        FabricConfig::from_vars(move |key| match key {
+            "CLUSTER_SEEDS" => Some("seed.internal:7901".to_string()),
+            "PLACEMENT_QUORUM" => Some(quorum.clone()),
+            "PLACEMENT_EXPECTED_NODES" => expected.clone(),
+            _ => None,
+        })
+    };
+    let error = quorum("33", None).unwrap_err();
+    assert!(error.to_string().contains("32-member"), "{error}");
+    assert_eq!(quorum("32", None).unwrap().placement_quorum, 32);
+    let error = quorum("4", Some("3")).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("must not exceed fabric.placement.expected_nodes"),
+        "{error}"
+    );
+    assert_eq!(quorum("3", Some("3")).unwrap().placement_quorum, 3);
+
+    let mut direct = quorum("2", None).unwrap();
+    direct.placement_quorum = 40;
+    assert!(direct.validate_for_boot().is_err());
+}
+
+#[test]
 fn expected_nodes_fails_closed_without_echoing_the_input() {
     for value in ["0", "-1", "many", " "] {
         let result = FabricConfig::from_vars(|key| match key {

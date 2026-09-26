@@ -57,31 +57,42 @@ async fn a_psk_pair_forms_a_mesh_and_completes_an_ask() {
     larger.shutdown().await;
 }
 
-/// PSK 不一致的进程互相不可见：gossip 的 cluster_id 与 kv MAC 都不成立，
-/// 双方的成员视图各自只有自己。
+/// PSK 不一致或加入方缺 PSK 的进程互相不可见：gossip 的 cluster_id 与 kv MAC 都
+/// 不成立，双方的成员视图各自只有自己；被当作 seed 的一侧把这类报文计入
+/// `gossip_auth_reject`，告警因此能发现密钥不一致。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_mismatched_psk_node_never_joins_the_view() {
-    let larger = FabricHandle::boot(
-        psk_config(200, "psk-split-contract", "cluster-secret-alpha"),
-        CountingHandler::new(),
-    )
-    .await
-    .expect("psk acceptor");
-    let mut smaller_config = psk_config(100, "psk-split-contract", "cluster-secret-beta");
-    smaller_config.seeds = vec![larger.gossip_advertise().expect("gossip").to_string()];
-    smaller_config.placement_quorum = 2;
-    let smaller = FabricHandle::boot(smaller_config, CountingHandler::new())
+async fn a_mismatched_or_missing_psk_node_never_joins_and_the_seed_counts_it() {
+    for (cluster, joiner_psk) in [
+        ("psk-split-contract", Some("cluster-secret-beta")),
+        ("psk-missing-contract", None),
+    ] {
+        let larger = FabricHandle::boot(
+            psk_config(200, cluster, "cluster-secret-alpha"),
+            CountingHandler::new(),
+        )
         .await
-        .expect("psk dialer");
+        .expect("psk acceptor");
+        let mut smaller_config = controlled_config(100, cluster);
+        smaller_config.psk = joiner_psk.map(SecretString::from);
+        smaller_config.seeds = vec![larger.gossip_advertise().expect("gossip").to_string()];
+        smaller_config.placement_quorum = 2;
+        let smaller = FabricHandle::boot(smaller_config, CountingHandler::new())
+            .await
+            .expect("joiner");
 
-    tokio::time::sleep(Duration::from_secs(2)).await;
-    assert_eq!(smaller.live_nodes(), vec![smaller.local_id()]);
-    assert_eq!(larger.live_nodes(), vec![larger.local_id()]);
-    assert_eq!(smaller.session_count(), 0);
-    assert_eq!(larger.session_count(), 0);
+        wait_until("the seed counts the mismatched gossip", || {
+            larger.metrics().gossip_auth_reject.load(Ordering::Relaxed) > 0
+        })
+        .await;
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert_eq!(smaller.live_nodes(), vec![smaller.local_id()]);
+        assert_eq!(larger.live_nodes(), vec![larger.local_id()]);
+        assert_eq!(smaller.session_count(), 0);
+        assert_eq!(larger.session_count(), 0);
 
-    smaller.shutdown().await;
-    larger.shutdown().await;
+        smaller.shutdown().await;
+        larger.shutdown().await;
+    }
 }
 
 /// accept 侧：任何不持 PSK 的对端完成不了握手，并计入 auth_reject。

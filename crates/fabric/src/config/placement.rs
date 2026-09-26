@@ -2,6 +2,7 @@
 //! 唯一 owner，而进程启动时唯一能拿到的规模信息就是运维声明的 expected_nodes。
 
 use super::ConfigError;
+use crate::types::MAX_NODES;
 
 /// quorum 只能在「有对端」时保护任何东西：`seeds` 为空是单进程部署，固定 1；
 /// `seeds` 非空却允许 1 会让被隔离的进程继续自认 owner，所以 fail-closed 拒绝启动。
@@ -19,6 +20,7 @@ pub(super) fn placement_quorum(
             .ok_or_else(|| ConfigError::Invalid("fabric.placement.quorum".into()))?,
     };
     reject_isolated_quorum(quorum, seeds)?;
+    reject_unreachable_quorum(quorum)?;
     if seeds.is_empty() && quorum > 1 {
         return Err(ConfigError::Invalid(
             "fabric.placement.quorum > 1 requires fabric.seeds; a seedless process can never reach it".into(),
@@ -34,6 +36,16 @@ pub(super) fn reject_isolated_quorum(quorum: u16, seeds: &[String]) -> Result<()
         return Err(ConfigError::Invalid(
             "fabric.placement.quorum must be >= 2 when fabric.seeds is configured".into(),
         ));
+    }
+    Ok(())
+}
+
+/// 成员表最多 `MAX_NODES` 项，更大的 quorum 永远凑不齐，放置面会一直 degraded 而进程照常启动。
+pub(super) fn reject_unreachable_quorum(quorum: u16) -> Result<(), ConfigError> {
+    if usize::from(quorum) > MAX_NODES {
+        return Err(ConfigError::Invalid(format!(
+            "fabric.placement.quorum must not exceed the {MAX_NODES}-member cluster limit"
+        )));
     }
     Ok(())
 }
@@ -57,6 +69,11 @@ fn reject_minority_quorum(quorum: u16, expected_nodes: Option<&str>) -> Result<(
         return Err(ConfigError::Invalid(
             "fabric.placement.quorum must be a strict majority of fabric.placement.expected_nodes"
                 .into(),
+        ));
+    }
+    if quorum > expected {
+        return Err(ConfigError::Invalid(
+            "fabric.placement.quorum must not exceed fabric.placement.expected_nodes".into(),
         ));
     }
     Ok(())

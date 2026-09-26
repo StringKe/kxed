@@ -1,16 +1,34 @@
 use crate::handle::*;
 
+/// fd 或内核缓冲耗尽时 accept 立刻再失败，不退避就会让一个 worker 空转到资源恢复。
+const ACCEPT_ERROR_BACKOFF: Duration = Duration::from_secs(1);
+
 pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpListener) {
     loop {
         let accepted = tokio::select! {
             accepted = listener.accept() => accepted,
             _ = handle.inner.close_notify.notified() => return,
         };
-        let Ok((mut stream, remote_addr)) = accepted else {
-            if handle.inner.closed.load(Ordering::Acquire) {
-                return;
+        let (mut stream, remote_addr) = match accepted {
+            Ok(accepted) => accepted,
+            Err(error) => {
+                if handle.inner.closed.load(Ordering::Acquire) {
+                    return;
+                }
+                if !is_connection_error(&error) {
+                    handle
+                        .inner
+                        .metrics
+                        .accept_error
+                        .fetch_add(1, Ordering::Relaxed);
+                    tracing::error!(error = %error, "Fabric accept failed; retrying after backoff");
+                    tokio::select! {
+                        () = tokio::time::sleep(ACCEPT_ERROR_BACKOFF) => {}
+                        _ = handle.inner.close_notify.notified() => return,
+                    }
+                }
+                continue;
             }
-            continue;
         };
         #[cfg(test)]
         handle
@@ -71,4 +89,14 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
         };
         let _ = register_task(&handle.inner, TaskKind::Work, "inbound-handshake", task);
     }
+}
+
+/// 这些错误只属于那一条对端连接，listener 本身完好，立即取下一条。
+fn is_connection_error(error: &std::io::Error) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::ConnectionRefused
+            | std::io::ErrorKind::ConnectionAborted
+            | std::io::ErrorKind::ConnectionReset
+    )
 }
