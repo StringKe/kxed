@@ -1,0 +1,124 @@
+use kxed_fabric::TopicId;
+
+fn envelope(
+    kind: u16,
+    payload: Vec<u8>,
+    source: Option<NodeId>,
+    generation: Option<u64>,
+) -> Envelope {
+    Envelope {
+        id: 1,
+        corr: 0,
+        kind,
+        dest: Dest::Topic(TopicId(Bytes::from_static(PRESENCE_TOPIC))),
+        payload: Bytes::from(payload),
+        want_ack: false,
+        source,
+        source_generation: generation,
+        route_applied: false,
+    }
+}
+
+/// 帧自称的 owner 就是本机的活身份：一旦身份绑定放行，这些帧都会改写本机名下的路由。
+fn frames_claiming(presence: &PresenceRuntime, held: &Uid, forged: &Uid) -> Vec<(u16, Vec<u8>)> {
+    let node = presence.fabric.local_id().0;
+    let generation = presence.fabric.local_generation();
+    let revision = presence.next_sequence();
+    let sync = |frame: SyncFrame| (KIND_PRESENCE_SYNC, postcard::to_allocvec(&frame).unwrap());
+    vec![
+        (
+            KIND_PRESENCE_PUT,
+            postcard::to_allocvec(&Put {
+                uid: forged.clone(),
+                node,
+                generation,
+                seq: presence.next_sequence(),
+            })
+            .unwrap(),
+        ),
+        (
+            KIND_PRESENCE_EVICT,
+            postcard::to_allocvec(&Evict {
+                uid: held.clone(),
+                node,
+                generation,
+                seq: presence.next_sequence(),
+            })
+            .unwrap(),
+        ),
+        sync(SyncFrame::Begin {
+            node,
+            generation,
+            revision,
+            count: 1,
+        }),
+        sync(SyncFrame::Entry {
+            node,
+            generation,
+            revision,
+            uid: forged.clone(),
+            seq: revision,
+        }),
+        sync(SyncFrame::End {
+            node,
+            generation,
+            revision,
+            count: 1,
+        }),
+        sync(SyncFrame::Empty {
+            node,
+            generation,
+            revision: presence.next_sequence(),
+        }),
+    ]
+}
+
+/// SPEC 的身份绑定：Put、Evict 与 Sync 声明的 node 和 generation 必须等于承载它的 Fabric session 身份，
+/// 本地投递没有 session 身份，同样不能冒充任何节点。
+#[tokio::test]
+async fn presence_frames_not_bound_to_the_session_identity_are_refused() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::managed(fabric.clone()).unwrap();
+    let handler = crate::PresenceHandler::wrap(presence.clone(), CountingHandler::new());
+    let node = fabric.local_id();
+    let generation = fabric.local_generation();
+    let held = Uid(Bytes::from_static(b"held-by-the-claimed-node"));
+    let forged = Uid(Bytes::from_static(b"forged-for-the-claimed-node"));
+    let (sender, _receiver) = mpsc::channel(1);
+    presence
+        .bind_user(held.clone(), presence.conns.alloc(), sender)
+        .unwrap();
+    let held_route = fabric.presence().get(&held);
+
+    let identities = [
+        (Some(NodeId(node.0.wrapping_add(1))), Some(generation)),
+        (Some(node), Some(generation.wrapping_add(1))),
+        (Some(node), None),
+        (None, None),
+    ];
+    for (source, source_generation) in identities {
+        for (kind, payload) in frames_claiming(&presence, &held, &forged) {
+            let mut applied = envelope(kind, payload.clone(), source, source_generation);
+            assert_eq!(
+                handler.admit_envelope(InboundMode::RemoteTell, &mut applied),
+                Err(Reject::NoRoute),
+                "remote kind {kind} from {source:?}/{source_generation:?}"
+            );
+            assert!(!applied.route_applied);
+            for mode in [InboundMode::LocalTell, InboundMode::RemoteTell] {
+                let admitted = envelope(kind, payload.clone(), source, source_generation);
+                assert_eq!(handler.admit(mode, &admitted), Err(Reject::NoRoute));
+            }
+            let routed = envelope(kind, payload, source, source_generation);
+            assert_eq!(handler.route_tell(routed), Err(Reject::NoRoute));
+        }
+    }
+    presence.sweep_owner_routes().await;
+
+    assert_eq!(fabric.presence().get(&held), held_route);
+    assert!(fabric.presence().get(&forged).is_none());
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
+use super::*;

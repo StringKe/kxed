@@ -1,7 +1,10 @@
 mod bindings;
+mod clock;
 mod frames;
+mod identity;
 mod preemption;
 mod reconcile;
+mod sink_close;
 mod snapshots;
 mod support;
 

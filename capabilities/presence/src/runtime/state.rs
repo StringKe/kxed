@@ -74,6 +74,11 @@ impl PresenceRuntime {
     }
 
     pub(crate) fn apply_put_value(&self, put: Put) -> Result<(), Reject> {
+        self.apply_put_locked(put)?.close();
+        Ok(())
+    }
+
+    fn apply_put_locked(&self, put: Put) -> Result<Preempted, Reject> {
         let _apply = self.apply.lock();
         let node = NodeId(put.node);
         let uid = put.uid.clone();
@@ -81,10 +86,11 @@ impl PresenceRuntime {
         let accepted = self.accept_event(node, put.generation, put.seq, || {
             self.fabric.presence().put(put.uid, node, put.seq)
         })?;
-        if accepted {
-            self.preempt_for_owner(&uid, node);
-        }
-        Ok(())
+        Ok(if accepted {
+            self.preempt_for_owner(&uid, node)
+        } else {
+            Preempted::default()
+        })
     }
 
     pub(crate) fn apply_evict_value(&self, evict: Evict) -> Result<(), Reject> {
@@ -113,6 +119,13 @@ impl PresenceRuntime {
     }
 
     pub(crate) fn apply_sync_frame(&self, frame: SyncFrame) -> Result<(), Reject> {
+        let mut preempted = Preempted::default();
+        let applied = self.apply_sync_locked(frame, &mut preempted);
+        preempted.close();
+        applied
+    }
+
+    fn apply_sync_locked(&self, frame: SyncFrame, preempted: &mut Preempted) -> Result<(), Reject> {
         let _apply = self.apply.lock();
         self.observe_sequence(sync_frame_sequence(&frame));
         match frame {
@@ -194,7 +207,7 @@ impl PresenceRuntime {
                     self.request_recovery();
                     return Err(Reject::Busy);
                 }
-                let preempted = uid.clone();
+                let route_uid = uid.clone();
                 if let Err(reject) = self
                     .fabric
                     .presence()
@@ -206,7 +219,7 @@ impl PresenceRuntime {
                 }
                 state.seen += 1;
                 drop(pending);
-                self.preempt_for_owner(&preempted, node);
+                *preempted = self.preempt_for_owner(&route_uid, node);
             }
             SyncFrame::End {
                 node,
@@ -295,13 +308,20 @@ impl PresenceRuntime {
 }
 
 /// snapshot revision 与 Put/Evict 的 seq 取自同一个混合时钟，因此同样参与时钟推进。
-fn sync_frame_sequence(frame: &SyncFrame) -> u64 {
+pub(super) fn sync_frame_sequence(frame: &SyncFrame) -> u64 {
     match frame {
         SyncFrame::Begin { revision, .. }
         | SyncFrame::End { revision, .. }
         | SyncFrame::Empty { revision, .. } => *revision,
         SyncFrame::Entry { revision, seq, .. } => (*revision).max(*seq),
     }
+}
+
+/// 时钟只吸收不回退，接纳任意远端值会让一帧 u64::MAX 把全集群时钟钉在上限，
+/// 此后每次 Put/Evict 都分到同一个 sequence 并被 revision 闸门丢弃。
+pub(super) fn sequence_admissible(sequence: u64) -> bool {
+    let lead = (MAX_SEQUENCE_LEAD.as_millis() as u64) << 16;
+    sequence <= wall_sequence().saturating_add(lead)
 }
 
 fn wall_sequence() -> u64 {

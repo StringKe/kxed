@@ -137,7 +137,7 @@ impl PresenceRuntime {
         if uid.0.len() > MAX_UID_BYTES {
             return Err(Reject::TooLarge);
         }
-        {
+        let (preempted, bound) = {
             let mutation = self.mutation.lock();
             if self.closed.load(Ordering::Acquire) {
                 return Err(Reject::Closed);
@@ -156,7 +156,7 @@ impl PresenceRuntime {
             };
             let payload = postcard::to_allocvec(&put).map_err(|_| Reject::TooLarge)?;
             let route_uid = uid.clone();
-            self.preempt_local(&route_uid, Some(id));
+            let preempted = self.preempt_local(&route_uid, Some(id));
             match validator {
                 Some(validator) => {
                     self.conns
@@ -164,14 +164,20 @@ impl PresenceRuntime {
                 }
                 None => self.conns.bind_with_limit(uid, id, sink, max_payload),
             }
-            if let Err(reject) = self.apply_put_value(put) {
-                self.conns.unbind(&route_uid, id);
-                return Err(reject);
+            let bound = self.apply_put_value(put);
+            match bound {
+                Ok(()) => {
+                    self.change_revision.fetch_add(1, Ordering::Release);
+                    self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
+                }
+                Err(_) => {
+                    self.conns.unbind(&route_uid, id);
+                }
             }
-            self.change_revision.fetch_add(1, Ordering::Release);
-            self.publish_presence(&mutation, KIND_PRESENCE_PUT, Bytes::from(payload));
-        }
-        Ok(())
+            (preempted, bound)
+        };
+        preempted.close();
+        bound
     }
 
     pub fn unbind_user(&self, uid: &Uid, id: ConnId) -> Result<(), Reject> {

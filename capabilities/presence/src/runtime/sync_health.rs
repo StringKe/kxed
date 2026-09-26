@@ -76,6 +76,7 @@ pub(super) struct SyncHealth {
     failures: [AtomicU64; 8],
     completed: AtomicU64,
     resync_requests: AtomicU64,
+    sequence_ahead: AtomicU64,
     failing: Mutex<HashMap<NodeId, u64>>,
 }
 
@@ -98,6 +99,13 @@ impl SyncHealth {
 
     pub(super) fn resync_requested(&self) {
         self.resync_requests.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// 被拒的对端会一直重发，只在本进程第一次拒收时告警，后续靠计数观察。
+    pub(super) fn sequence_ahead_rejected(&self, peer: NodeId) {
+        if self.sequence_ahead.fetch_add(1, Ordering::Relaxed) == 0 {
+            tracing::warn!(peer = %peer, "presence frame sequence runs too far ahead of the local wall clock; frames from this clock are refused");
+        }
     }
 
     pub(super) fn retain_live(&self, live: &HashMap<NodeId, u64>) {
@@ -133,6 +141,15 @@ impl SyncHealth {
             output,
             "kxed_presence_resync_request_total {}",
             self.resync_requests.load(Ordering::Relaxed)
+        );
+        let _ = writeln!(
+            output,
+            "# TYPE kxed_presence_sequence_ahead_reject_total counter"
+        );
+        let _ = writeln!(
+            output,
+            "kxed_presence_sequence_ahead_reject_total {}",
+            self.sequence_ahead.load(Ordering::Relaxed)
         );
     }
 }

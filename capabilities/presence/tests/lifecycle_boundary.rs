@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use futures_util::{poll, FutureExt};
-use kxed_fabric::{CountingHandler, FabricHandle, Uid};
+use kxed_fabric::{CountingHandler, FabricHandle, Reject, Uid};
 use kxed_presence::{ClientFrame, PresenceRuntime, PresenceShutdownError, PresenceStartError};
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
@@ -112,6 +112,54 @@ async fn a_second_runtime_on_the_same_fabric_is_refused_and_leaves_the_live_one_
         matches!(&delivered, Some(ClientFrame::Bytes(body)) if body == "still-served"),
         "{delivered:?}"
     );
+}
+
+async fn closed_runtime_refuses_connection_mutations(abort: bool) {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
+    let held = Uid(Bytes::from_static(b"bound-before-close"));
+    let held_id = presence.conns.alloc();
+    let (sender, _receiver) = mpsc::channel::<ClientFrame>(1);
+    presence.bind_user(held.clone(), held_id, sender).unwrap();
+    if abort {
+        presence.abort();
+    } else {
+        presence.shutdown().await.unwrap();
+    }
+
+    let late = Uid(Bytes::from_static(b"bound-after-close"));
+    let (late_sender, late_receiver) = mpsc::channel::<ClientFrame>(1);
+    let bound = presence.bind_user(late.clone(), presence.conns.alloc(), late_sender);
+    let unbound = presence.unbind_user(&held, held_id);
+    let delivered = presence.deliver_local(&late, ClientFrame::Bytes(Bytes::from_static(b"late")));
+    let validated = presence.validate_local_delivery(&late);
+    let state = (presence.conns.uid_count(), fabric.presence().len());
+    drop(presence);
+    fabric.shutdown().await;
+
+    assert_eq!(bound, Err(Reject::Closed), "abort={abort}");
+    assert_eq!(unbound, Err(Reject::Closed), "abort={abort}");
+    assert_eq!(delivered, Err(Reject::Closed), "abort={abort}");
+    assert_eq!(validated, Err(Reject::Closed), "abort={abort}");
+    assert_eq!(
+        state,
+        (0, 0),
+        "abort={abort}: a closed runtime kept or gained routes"
+    );
+    assert!(
+        late_receiver.is_closed(),
+        "abort={abort}: the refused sink was retained"
+    );
+}
+
+#[tokio::test]
+async fn a_shut_down_runtime_refuses_every_connection_mutation() {
+    closed_runtime_refuses_connection_mutations(false).await;
+}
+
+#[tokio::test]
+async fn an_aborted_runtime_refuses_every_connection_mutation() {
+    closed_runtime_refuses_connection_mutations(true).await;
 }
 
 async fn concurrent_window(shutdown: bool) {

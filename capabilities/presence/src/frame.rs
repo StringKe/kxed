@@ -138,7 +138,8 @@ pub trait FrameSink: Send + Sync {
     fn try_send(&self, frame: ClientFrame, wire_bytes: usize) -> Result<(), FrameSendError>;
     fn is_closed(&self) -> bool;
 
-    /// 单登录闸门抢占这条连接时调用，实现方应主动终止底层连接。
+    /// 单登录闸门抢占这条连接时调用，实现方应主动终止底层连接；调用发生在 Presence 锁外，可以回调 `PresenceRuntime`。
+    /// 远端抢占在 Fabric session reader 上调用它，阻塞会推迟该 session 后续入站帧。
     /// 默认实现只让路由摘除生效，适用于生命周期完全由 sink 引用计数决定的 channel sink。
     fn close(&self) {}
 }
