@@ -8,6 +8,7 @@ use crate::resource::{
     ResourceContract, ResourceError, ResourceOperation, ResourcePage, ResourceRoutes,
     ACTION_DELETE,
 };
+use futures_util::future::try_join_all;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
 use kxed_livecell_sdui::{
     cell_text, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html,
@@ -192,15 +193,23 @@ impl<R: ResourceContract> ListPage<R> {
                 return Err(error.clone().into());
             }
         }
-        let mut row_access = BTreeMap::new();
-        for row in self.table.records() {
-            let key = cell_text(row.value().get(R::key_field()));
-            let id = key
-                .parse::<R::Id>()
-                .map_err(|_| ResourceError::failed("Invalid record id"))?;
-            let access = self.resource.access(viewer, Some(&id)).await?;
-            row_access.insert(key, access);
-        }
+        let rows = self
+            .table
+            .records()
+            .iter()
+            .map(|row| {
+                let key = cell_text(row.value().get(R::key_field()));
+                let id = key
+                    .parse::<R::Id>()
+                    .map_err(|_| ResourceError::failed("Invalid record id"))?;
+                Ok((key, id))
+            })
+            .collect::<Result<Vec<_>, ResourceError>>()?;
+        let resource = self.resource.as_ref();
+        let grants =
+            try_join_all(rows.iter().map(|(_, id)| resource.access(viewer, Some(id)))).await?;
+        let row_access: BTreeMap<String, ResourceAccess> =
+            rows.into_iter().map(|(key, _)| key).zip(grants).collect();
         self.actions
             .refresh(
                 self.resource.as_ref(),

@@ -61,7 +61,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 `ListPage` 构造时用 `ResourceContract::table` 的 `Table::capabilities()` 调用 `TableState::declare`。URL 与 wire 只能按 `sortable` 列排序、按 `searchable` 列单列搜索、按已登记 `TableFilter` 的键筛选、按 `group` 下拉的列分组；表格打开搜索框时才接受全局搜索。其他键被丢弃，不报错，也不写回地址，未展示的字段因此不能用于筛选、搜索或排序。工具条里不经 `TableFilter` 注册的自定义控件不会进入声明，需要可筛选时改用 `CustomFilter`。`table_defaults()` 中的服务端维度仍然生效。`SeaOrmStore` 的 `ColumnRule` 在数据服务一侧再检查一次。
 
-`access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。`without_delete`、`without_row_delete` 和详情页默认关闭的删除操作同时拒绝直接事件调用。拒绝页面权限后清空当前记录或表单，重新进入页面才能恢复使用。事件中的 `access` 或 `authorize_action` 返回 `Failed` 时，页面通知错误并跳过本次事件，记录、表单与表格保留，下一个事件重新授权；挂载时的 `Failed` 仍渲染错误页。
+`access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。列表页对当前页各行的 `access` 与各 (动作, 记录) 的 `authorize_action` 并发发起，Panel 导航各条目的 `PanelAccess::allows` 同样并发裁决，实现必须能承受同一页面内的并发调用，任一调用失败即本次检查失败。`without_delete`、`without_row_delete` 和详情页默认关闭的删除操作同时拒绝直接事件调用。拒绝页面权限后清空当前记录或表单，重新进入页面才能恢复使用。事件中的 `access` 或 `authorize_action` 返回 `Failed` 时，页面通知错误并跳过本次事件，记录、表单与表格保留，下一个事件重新授权；挂载时的 `Failed` 仍渲染错误页。
 
 所有数据操作和 `mount_form` 接收 runtime 提供的可信 `Viewer`。service 必须将 tenant 与行级条件应用于查询、总数及每次写入，不能使用表单或事件 metadata 里的身份。写入时的条件不能由先前的权限检查替代。可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md)；其中便签是公开示例，显式使用 `ResourceAccess::all()`。
 

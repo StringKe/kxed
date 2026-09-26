@@ -49,16 +49,7 @@ impl TernaryFilter {
     /// 把筛选值读成三态。布尔与 `true`/`1`/`on`/`yes` 这类字符串都认，
     /// `RecordSource` 因此不必关心这一维是从 URL 还是从控件来的。
     pub fn state(value: Option<&Value>) -> Option<bool> {
-        match value? {
-            Value::Bool(flag) => Some(*flag),
-            Value::String(text) => match text.trim().to_ascii_lowercase().as_str() {
-                "true" | "1" | "on" | "yes" => Some(true),
-                "false" | "0" | "off" | "no" => Some(false),
-                _ => None,
-            },
-            Value::Number(number) => number.as_f64().map(|number| number != 0.0),
-            _ => None,
-        }
+        crate::value::boolean_state(value)
     }
 
     fn option(&self, current: Option<bool>, flag: bool, label: &str) -> Html {

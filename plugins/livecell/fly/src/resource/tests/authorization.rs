@@ -212,6 +212,18 @@ async fn record_permissions_are_distinct_and_rechecked_for_forged_ids() {
 }
 
 #[tokio::test]
+async fn list_rows_are_authorized_concurrently_not_one_after_another() {
+    let notes = Notes::seed();
+    let runtime = runtime_for(&notes);
+    let page = runtime
+        .mount("/notes", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    assert!(page.html.as_str().contains("/notes/2/edit"));
+    assert_eq!(notes.access_peak(), 2);
+}
+
+#[tokio::test]
 async fn trusted_viewer_reaches_data_operations_and_form_hooks() {
     let notes = Notes::seed();
     let viewer = Viewer::authenticated("member").with_tenant("alpha");

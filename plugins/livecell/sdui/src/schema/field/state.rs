@@ -5,7 +5,7 @@ use super::Field;
 use crate::schema::prepared::PreparedField;
 use crate::schema::validation::is_empty_value;
 use crate::schema::ClosureCtx;
-use crate::value::cell_text;
+use crate::value::{cell_text, text_state, truthy};
 use serde_json::Value;
 
 impl Field {
@@ -59,7 +59,7 @@ impl Field {
             Some(hook) => hook.get(&prepared.ctx()),
             None => raw.to_string(),
         };
-        let flag = matches!(hydrated.as_str(), "true" | "1" | "on" | "yes");
+        let flag = text_state(&hydrated) == Some(true);
         (prepared.with_state(hydrated), flag)
     }
 
@@ -145,9 +145,7 @@ fn bind_text(prepared: &PreparedField<'_>, authored: String) -> String {
 
 fn bind_flag(prepared: &PreparedField<'_>, authored: bool) -> bool {
     match prepared.ctx().get(&prepared.name) {
-        Some(Value::Bool(flag)) => *flag,
-        Some(Value::String(text)) => text == "true" || text == "1" || text == "on",
-        Some(Value::Number(number)) => number.as_u64() == Some(1),
+        Some(value @ (Value::Bool(_) | Value::String(_) | Value::Number(_))) => truthy(Some(value)),
         _ => authored,
     }
 }

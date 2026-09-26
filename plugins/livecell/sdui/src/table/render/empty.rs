@@ -1,4 +1,5 @@
 //! 错误独占一行，临时取数失败时可与保留的快照同时展示。
+//! alert 放在单元格内部，td 保持 cell 角色，表格导航的行列计数才不乱。
 
 use super::Frame;
 use crate::schema::ElementKind;
@@ -8,8 +9,7 @@ pub(super) fn error(frame: &Frame<'_>, message: &str) -> Html {
     let cell = HtmlTd::new()
         .class(ElementKind::TABLE_ERROR.default_classes())
         .colspan(frame.span())
-        .role("alert")
-        .child(Html::text(message));
+        .child(HtmlDiv::new().role("alert").child(Html::text(message)));
     line(cell)
 }
 

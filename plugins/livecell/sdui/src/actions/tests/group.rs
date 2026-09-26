@@ -17,17 +17,29 @@ fn dropdown_group_puts_every_action_behind_one_alpine_panel() {
         .into_string();
     assert!(html.contains("class=\"kxed-action-group\""));
     assert!(html.contains("kxed-action-group-trigger"));
-    assert!(html.contains("aria-haspopup=\"menu\""));
     assert!(html.contains("x-bind:aria-expanded=\"open\""));
     assert!(html.contains("x-on:click=\"open=!open\""));
     assert!(html.contains("class=\"kxed-action-group-panel\""));
-    assert!(html.contains("role=\"menu\""));
     assert!(html.contains("x-on:click.outside=\"open=false\""));
-    assert!(html.contains("x-on:keydown.escape=\"open=false\""));
     assert!(html.contains("inset-inline-start:0"));
     assert!(html.contains("data-livecell-key=\"action-group:row-1\""));
     assert!(html.contains("data-livecell-click=\"edit\""));
     assert!(html.contains("data-livecell-click=\"delete\""));
+}
+
+#[test]
+fn dropdown_group_is_a_disclosure_whose_escape_returns_focus_to_the_trigger() {
+    let html = ActionGroup::make(two_actions())
+        .label("More")
+        .render()
+        .into_string();
+    assert!(!html.contains("role=\"menu\""), "{html}");
+    assert!(!html.contains("aria-haspopup"), "{html}");
+    assert!(html.contains("x-ref=\"kxedActionGroupTrigger\""), "{html}");
+    assert!(
+        html.contains("$refs.kxedActionGroupTrigger?.focus()"),
+        "{html}"
+    );
 }
 
 #[test]

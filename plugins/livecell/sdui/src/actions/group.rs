@@ -25,6 +25,11 @@ impl ActionGroupAlignment {
     }
 }
 
+/// 面板是 disclosure 而不是 menu：组内是普通按钮与链接，按 Tab 顺序可达，
+/// 声明 menu 语义却不给 menuitem 与方向键模型，读屏会读出空菜单。
+const TRIGGER_REF: &str = "kxedActionGroupTrigger";
+const ESCAPE_EXPRESSION: &str = "if (open) { open=false; $refs.kxedActionGroupTrigger?.focus() }";
+
 pub struct ActionGroup {
     chrome: ActionChrome,
     actions: Vec<Action>,
@@ -106,7 +111,7 @@ impl ActionGroup {
         let mut wrapper = HtmlDiv::new()
             .class(ElementKind::ACTION_GROUP.default_classes())
             .attr("x-data", "{open:false}")
-            .attr("x-on:keydown.escape", "open=false")
+            .attr("x-on:keydown.escape", ESCAPE_EXPRESSION)
             .child(self.trigger(ctx))
             .child(self.panel(items));
         if let Some(key) = &self.key {
@@ -118,7 +123,7 @@ impl ActionGroup {
     fn trigger(&self, ctx: &ClosureCtx<'_>) -> Html {
         Button::from_chrome(self.chrome.clone())
             .class(ElementKind::ACTION_GROUP_TRIGGER.default_classes())
-            .extra_attribute("aria-haspopup", "menu")
+            .alpine("x-ref", TRIGGER_REF)
             .alpine("x-bind:aria-expanded", "open")
             .alpine("x-on:click", "open=!open")
             .render_with_context(ctx)
@@ -127,7 +132,6 @@ impl ActionGroup {
     fn panel(&self, items: Html) -> HtmlDiv {
         let mut panel = HtmlDiv::new()
             .class(ElementKind::ACTION_GROUP_PANEL.default_classes())
-            .role("menu")
             .attr("x-show", "open")
             .attr("x-cloak", "")
             .attr("x-on:click.outside", "open=false")

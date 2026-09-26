@@ -4,7 +4,7 @@
 use super::GridDirection;
 use crate::schema::ClosureCtx;
 use crate::{
-    CheckboxList, CheckboxOption, Color, Html, Radio, RadioOption, RenderOperation,
+    Checkbox, CheckboxList, CheckboxOption, Color, Html, Radio, RadioOption, RenderOperation,
     SchemaComponent, Select, SelectOption, Toggle, ToggleButtonOption, ToggleButtons, Viewer,
 };
 use serde_json::{json, Value};
@@ -137,6 +137,38 @@ fn radio_boolean_selects_the_value_a_toggle_wrote() {
         !html.contains("checked name=\"agree\" type=\"radio\" value=\"0\""),
         "{html}"
     );
+}
+
+#[test]
+fn form_boolean_controls_agree_with_truthy_for_every_stored_shape() {
+    for stored in [
+        json!("yes"),
+        json!(2),
+        json!(1.0),
+        json!("true"),
+        json!("no"),
+        json!(0),
+        json!("off"),
+    ] {
+        let expected = crate::truthy(Some(&stored));
+        let state = json!({"flag": stored});
+        let toggle = render(state.clone(), Toggle::make("flag"));
+        let checkbox = render(state.clone(), Checkbox::make("flag"));
+        let radio = render(state, Radio::make("flag").boolean());
+        assert_eq!(toggle.contains(" checked"), expected, "{stored}: {toggle}");
+        assert_eq!(
+            checkbox.contains(" checked"),
+            expected,
+            "{stored}: {checkbox}"
+        );
+        let selected = if expected { "1" } else { "0" };
+        assert!(
+            radio.contains(&format!(
+                "checked name=\"flag\" type=\"radio\" value=\"{selected}\""
+            )),
+            "{stored}: {radio}"
+        );
+    }
 }
 
 #[test]

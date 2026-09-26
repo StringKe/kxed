@@ -30,13 +30,32 @@ pub fn truncate(text: &str, limit: usize) -> String {
     format!("{}...", head.trim_end())
 }
 
-/// 取值的真假判定，与 field store 的 checkbox 语义一致。
+/// 取值的真假判定。表单开关、布尔单选、表格与详情共用这一份，同一记录值在各处结论一致。
 pub fn truthy(value: Option<&Value>) -> bool {
-    match value {
-        Some(Value::Bool(flag)) => *flag,
-        Some(Value::Number(number)) => number.as_f64().is_some_and(|number| number != 0.0),
-        Some(Value::String(text)) => matches!(text.as_str(), "true" | "1" | "on" | "yes"),
-        _ => false,
+    boolean_state(value) == Some(true)
+}
+
+/// 三态布尔判定：认不出真假的取值返回 `None`，由调用方决定按缺席还是按原值处理。
+pub(crate) fn boolean_state(value: Option<&Value>) -> Option<bool> {
+    match value? {
+        Value::Bool(flag) => Some(*flag),
+        Value::Number(number) => number.as_f64().map(|number| number != 0.0),
+        Value::String(text) => text_state(text),
+        _ => None,
+    }
+}
+
+/// 文本形态的布尔判定。数字文本按数值判定，store 里的 `2` 与 `1.0` 经文本路径后结论不变。
+pub(crate) fn text_state(text: &str) -> Option<bool> {
+    let text = text.trim().to_ascii_lowercase();
+    match text.as_str() {
+        "true" | "on" | "yes" => Some(true),
+        "false" | "off" | "no" => Some(false),
+        other => other
+            .parse::<f64>()
+            .ok()
+            .filter(|number| number.is_finite())
+            .map(|number| number != 0.0),
     }
 }
 

@@ -5,13 +5,16 @@
 mod parse;
 mod translate;
 
-use regex::RegexBuilder;
+use regex::{Regex, RegexBuilder};
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 /// pattern 与被测文本的长度上限，以及编译后自动机的体积上限。匹配耗时正比于
 /// 自动机体积乘文本长度，三者任一超限都直接判不通过，属于 fail-closed 的一侧。
 const MAX_PATTERN_CHARS: usize = 512;
 const MAX_TEXT_CHARS: usize = 4096;
 const MAX_PROGRAM_BYTES: usize = 256 * 1024;
+const MAX_CACHED_PATTERNS: usize = 256;
 
 #[derive(Clone, Debug)]
 pub(super) enum ClassItem {
@@ -43,12 +46,28 @@ pub(super) fn matches(pattern: &str, text: &str) -> bool {
     if pattern.chars().count() > MAX_PATTERN_CHARS || text.chars().count() > MAX_TEXT_CHARS {
         return false;
     }
-    let Some(alternatives) = parse::parse(pattern) else {
-        return false;
-    };
-    let source = format!("\\A(?:{})\\z", translate::alternation(&alternatives));
-    RegexBuilder::new(&source)
-        .size_limit(MAX_PROGRAM_BYTES)
-        .build()
-        .is_ok_and(|regex| regex.is_match(text))
+    compiled(pattern).is_some_and(|regex| regex.is_match(text))
+}
+
+/// pattern 来自服务端声明的规则，种类有限；按原串缓存编译结果，Repeater 逐项校验不再重复编译。
+/// 缓存满时整体清空，异常多的动态 pattern 也不会让内存无界增长。
+fn compiled(pattern: &str) -> Option<Regex> {
+    static CACHE: LazyLock<Mutex<HashMap<String, Option<Regex>>>> = LazyLock::new(Default::default);
+    let lock = || CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(regex) = lock().get(pattern) {
+        return regex.clone();
+    }
+    let regex = parse::parse(pattern).and_then(|alternatives| {
+        let source = format!("\\A(?:{})\\z", translate::alternation(&alternatives));
+        RegexBuilder::new(&source)
+            .size_limit(MAX_PROGRAM_BYTES)
+            .build()
+            .ok()
+    });
+    let mut cache = lock();
+    if cache.len() >= MAX_CACHED_PATTERNS {
+        cache.clear();
+    }
+    cache.insert(pattern.to_string(), regex.clone());
+    regex
 }

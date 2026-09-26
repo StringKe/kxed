@@ -1,6 +1,7 @@
 //! query string 的字符编码与筛选值的形状回解。URL 上只有字符串，筛选值回解成 bool、
 //! 数字还是数组由 defaults 里那一维的 JSON 形状决定。
 
+use crate::value::text_state;
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -21,7 +22,7 @@ pub(crate) fn decode_filter_value(raw: &str, shape: Option<&Value>) -> Option<Va
         return None;
     }
     match shape {
-        Some(Value::Bool(_)) => Some(Value::Bool(is_truthy(raw))),
+        Some(Value::Bool(_)) => Some(Value::Bool(text_state(raw) == Some(true))),
         Some(Value::Number(_)) => decode_number(raw),
         Some(Value::Array(items)) => Some(decode_array(raw, items.first())),
         Some(Value::Object(_)) => serde_json::from_str::<Value>(raw)
@@ -66,10 +67,6 @@ pub(crate) fn encode_filter_value(value: &Value) -> String {
             .join(","),
         other => other.to_string(),
     }
-}
-
-fn is_truthy(raw: &str) -> bool {
-    matches!(raw, "1" | "on") || raw.eq_ignore_ascii_case("true") || raw.eq_ignore_ascii_case("yes")
 }
 
 pub(crate) fn pair(key: &str, value: &str) -> String {

@@ -152,9 +152,9 @@ pub(super) const FALSE_VALUE: &str = "0";
 /// 把 store 里的布尔量归一成 "1"/"0"。文本字段路径读到的是 `true`/`false` 字面量，
 /// 不归一就会与选项值比不上，布尔单选因此选不中。
 pub(super) fn boolean_value(state: &str) -> String {
-    match state {
-        "true" | "1" | "on" | "yes" => TRUE_VALUE.to_string(),
-        "false" | "0" | "off" | "no" => FALSE_VALUE.to_string(),
-        other => other.to_string(),
+    match crate::value::text_state(state) {
+        Some(true) => TRUE_VALUE.to_string(),
+        Some(false) => FALSE_VALUE.to_string(),
+        None => state.to_string(),
     }
 }

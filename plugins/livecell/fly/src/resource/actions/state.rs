@@ -1,5 +1,6 @@
 use super::{ActionScope, ResourceAction};
 use crate::{ResourceContract, ResourceError};
+use futures_util::future::try_join_all;
 use kxed_livecell_sdui::{modal_scope, ComponentEvent, FormState, RenderContext, Viewer};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,43 +30,52 @@ impl ActionState {
         records: impl IntoIterator<Item = String>,
         bulk: bool,
     ) -> Result<(), ResourceError> {
-        let records: BTreeSet<String> = records.into_iter().collect();
-        let mut allowed = BTreeMap::new();
-        let mut keys = BTreeSet::new();
+        let mut allowed: BTreeMap<String, BTreeSet<Option<String>>> = BTreeMap::new();
         for action in &self.actions {
-            let mut grants = BTreeSet::new();
+            if allowed
+                .insert(action.name.clone(), BTreeSet::new())
+                .is_some()
+            {
+                return Err(ResourceError::failed("Duplicate resource action name"));
+            }
+        }
+        let records: BTreeSet<String> = records.into_iter().collect();
+        let ids = records
+            .iter()
+            .map(|key| {
+                let id = key
+                    .parse::<R::Id>()
+                    .map_err(|_| ResourceError::failed("Invalid record id"))?;
+                Ok((key, id))
+            })
+            .collect::<Result<Vec<_>, ResourceError>>()?;
+        let mut checks = Vec::new();
+        for action in &self.actions {
             match action.scope {
-                ActionScope::Page => {
-                    if resource
-                        .authorize_action(viewer, &action.name, None)
-                        .await?
-                    {
-                        grants.insert(None);
-                        keys.insert(action.key(None));
-                    }
-                }
+                ActionScope::Page => checks.push((action, None)),
                 ActionScope::Record | ActionScope::Bulk
                     if action.scope != ActionScope::Bulk || bulk =>
                 {
-                    for key in &records {
-                        let id = key
-                            .parse::<R::Id>()
-                            .map_err(|_| ResourceError::failed("Invalid record id"))?;
-                        if resource
-                            .authorize_action(viewer, &action.name, Some(&id))
-                            .await?
-                        {
-                            grants.insert(Some(key.clone()));
-                            keys.insert(
-                                action.key((action.scope == ActionScope::Record).then_some(key)),
-                            );
-                        }
-                    }
+                    checks.extend(ids.iter().map(|(key, id)| (action, Some((*key, id)))));
                 }
                 _ => {}
             }
-            if allowed.insert(action.name.clone(), grants).is_some() {
-                return Err(ResourceError::failed("Duplicate resource action name"));
+        }
+        // 各 (动作, 记录) 裁决互相独立，并发发起，事件延迟不随行数与动作数的乘积增长。
+        let decisions = try_join_all(checks.iter().map(|(action, record)| {
+            resource.authorize_action(viewer, &action.name, record.map(|(_, id)| id))
+        }))
+        .await?;
+        let mut keys = BTreeSet::new();
+        for ((action, record), granted) in checks.into_iter().zip(decisions) {
+            if !granted {
+                continue;
+            }
+            let key = record.map(|(key, _)| key.as_str());
+            let scoped = key.filter(|_| action.scope == ActionScope::Record);
+            keys.insert(action.key(scoped));
+            if let Some(grants) = allowed.get_mut(&action.name) {
+                grants.insert(key.map(str::to_string));
             }
         }
         self.forms.retain(|key, _| keys.contains(key));
