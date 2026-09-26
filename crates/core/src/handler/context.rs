@@ -1,3 +1,4 @@
+use crate::access::{Grants, GuardAccessRegistry};
 use crate::handler::AppErr;
 use crate::plugin::AppState;
 use crate::{ConfigError, ConfigRepository, ConfigSection, Identity, IdentitySet, RequestContext};
@@ -66,6 +67,35 @@ impl AppCtx {
 
     pub fn identities(&self) -> Option<&IdentitySet> {
         self.request.as_ref()?.identities()
+    }
+
+    /// primary guard 身份的角色与权限；没有身份时返回 401。
+    pub async fn grants(&self) -> Result<Grants, AppErr> {
+        self.grants_of(self.identity()).await
+    }
+
+    pub async fn grants_for(&self, guard: &str) -> Result<Grants, AppErr> {
+        self.grants_of(self.identity_for(guard)).await
+    }
+
+    pub async fn require_role(&self, role: &str) -> Result<(), AppErr> {
+        self.grants().await?.require_role(role)
+    }
+
+    pub async fn require_permission(&self, permission: &str) -> Result<(), AppErr> {
+        self.grants().await?.require_permission(permission)
+    }
+
+    async fn grants_of(&self, identity: Option<Arc<Identity>>) -> Result<Grants, AppErr> {
+        let identity =
+            identity.ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "unauthorized"))?;
+        let Some(registry) = self.state::<GuardAccessRegistry>() else {
+            return Ok(Grants::default());
+        };
+        registry
+            .grants(&identity)
+            .await
+            .map_err(|_| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable"))
     }
 }
 

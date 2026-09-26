@@ -29,8 +29,7 @@ impl kxed_livecell::NavigationAuthorizer for RouteAuthorizer {
         &'a self,
         request: kxed_livecell::NavigationAuthorizeRequest<'a>,
     ) -> kxed_livecell::NavigationDecisionFuture<'a> {
-        let decision = self.decide(request.path, request.viewer);
-        Box::pin(async move { decision })
+        Box::pin(self.decide(request.path, request.viewer))
     }
 }
 
@@ -38,7 +37,7 @@ impl kxed_livecell::NavigationAuthorizer for RouteAuthorizer {
 impl RouteAuthorizer {
     /// 与 authz layer 逐条对齐：public path 放行、无 subject 拒绝、engine 报错拒绝。
     /// 目标路径是一次页面装载，动作按 GET 求值。
-    fn decide(
+    async fn decide(
         &self,
         path: &str,
         viewer: &kxed_livecell::Viewer,
@@ -50,20 +49,24 @@ impl RouteAuthorizer {
         let Some(subject) = viewer.subject() else {
             return NavigationDecision::Deny;
         };
-        let Some(identity) = identity_of(subject, viewer.tenant()) else {
+        let guard = self.service.default_guard().clone();
+        let Some(identity) = identity_of(guard, subject, viewer.tenant()) else {
             return NavigationDecision::Deny;
         };
-        match self.service.authorize(&identity, path, "GET") {
+        match self.service.authorize(&identity, path, "GET").await {
             Ok(true) => NavigationDecision::Allow,
             _ => NavigationDecision::Deny,
         }
     }
 }
 
-/// 路径规则只使用 subject 与 tenant，guard 与 scheme 不参与裁决，用固定标记补齐。
+/// Viewer 只带 subject 与 tenant，按 authz 的默认 guard 裁决；scheme 不参与裁决，用固定标记补齐。
 #[cfg(feature = "authz")]
-fn identity_of(subject: &str, tenant: Option<&str>) -> Option<kxed_core::Identity> {
-    let guard = kxed_core::GuardName::new("user").ok()?;
+fn identity_of(
+    guard: kxed_core::GuardName,
+    subject: &str,
+    tenant: Option<&str>,
+) -> Option<kxed_core::Identity> {
     let identity = kxed_core::Identity::new(guard, subject, "livecell").ok()?;
     match tenant {
         Some(tenant) => identity.with_tenant(tenant).ok(),

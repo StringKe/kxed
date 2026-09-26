@@ -140,7 +140,7 @@ PostgreSQL 与 MySQL 的 `attach` 和 `create` 对父记录使用写锁，使同
 
 ### 租户权限与数据条件
 
-路径级授权中，casbin 的 domain 来自 `Identity::tenant()`，`RouteAuthorizer` 将 `Viewer` 的 tenant 交给同一个 enforcer。Fly 的 `access` 进一步判断资源和记录权限。`ViewerProfile.roles` 只用于展示，不能替代当前权限查询。
+路径级授权中，casbin 的 domain 来自 `Identity::tenant()`，`RouteAuthorizer` 将 `Viewer` 的 subject 与 tenant 按 authz 默认 guard 交给同一个 enforcer。Fly 的 `access` 进一步判断资源和记录权限。`ViewerProfile.roles` 只用于展示，不能替代当前权限查询。
 
 数据条件由 service 表达。`records(viewer)` 的查询和总数必须使用可信 viewer 的租户条件，不能从 `TableQuery`、表单或 action metadata 推断身份。`find`、`update`、`delete` 需要同时约束主键和租户；`create` 从可信上下文写入租户列。权限检查完成后，写入语句仍须保留这些条件，防止记录归属发生并发变化。
 

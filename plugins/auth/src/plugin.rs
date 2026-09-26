@@ -3,6 +3,7 @@ use crate::{
     AuthConfig, AuthGuard, AuthGuards, AuthSessionValidator, AuthSessions, AuthStore,
     PasswordVerifier,
 };
+use kxed_core::access::{GuardAccess, GuardAccessRegistry};
 use kxed_core::audit::AuditConfig;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDependencies, PluginDrain, PluginFuture,
@@ -36,6 +37,11 @@ impl AuthPlugin {
 
     pub fn with_validator(mut self, validator: Arc<dyn AuthSessionValidator>) -> Self {
         self.default.validator = Some(validator);
+        self
+    }
+
+    pub fn with_access(mut self, access: Arc<dyn GuardAccess>) -> Self {
+        self.default.access = Some(access);
         self
     }
 
@@ -123,8 +129,13 @@ impl Plugin for AuthPlugin {
             }
             #[cfg(feature = "session")]
             let peers = crate::stateful::CookiePeers::default();
+            let names = declared.keys().cloned().collect();
+            let mut access = GuardAccessRegistry::new();
             let mut built = BTreeMap::new();
             for (name, guard) in declared {
+                if let Some(source) = &guard.access {
+                    access.register(name.clone(), source.clone());
+                }
                 if guard.validator.is_some() && guard.store.is_none() {
                     return Err(format!(
                         "authentication guard {name} has a validator without an AuthStore"
@@ -177,7 +188,9 @@ impl Plugin for AuthPlugin {
                     .into_iter()
                     .map(|(name, sessions)| (name, Arc::new(sessions))),
             );
-            let guards = ctx.provide(AuthGuards::new(config.default_guard.clone(), guards))?;
+            ctx.provide(access)?;
+            let default = config.default_guard.clone();
+            let guards = ctx.provide(AuthGuards::new(default, names, guards))?;
             let runtime = AuthRuntime::compile(config.as_ref(), guards, actor_id)?;
             let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?))?;
             if let Err(error) = ctx.http_transform(HttpStage::Authentication, transform(runtime)) {

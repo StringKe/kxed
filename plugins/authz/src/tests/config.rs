@@ -104,3 +104,33 @@ fn default_configuration_is_a_valid_default_deny_policy() {
     assert!(config.public_paths.is_empty());
     assert_eq!(AuthorizationConfig::NAMESPACE, "authorization");
 }
+
+#[test]
+fn permission_principals_and_guard_grouping_are_validated() {
+    for name in ["report.*", "*", "report view"] {
+        let rule = policy("permission", name, "*", "/r", "exact", "GET", "allow");
+        assert!(
+            load("authorization.policies", json!([rule])).is_err(),
+            "{name}"
+        );
+    }
+    let rule = policy(
+        "permission",
+        "report.view",
+        "*",
+        "/r",
+        "exact",
+        "GET",
+        "allow",
+    );
+    assert!(load("authorization.policies", json!([rule])).is_ok());
+    let wildcard = json!([{"subject": "alice", "role": "admin", "domain": "*"}]);
+    assert!(load("authorization.grouping", wildcard).is_err());
+    let invalid = json!([{"guard": "system", "subject": "a", "role": "b", "domain": "t"}]);
+    assert!(load("authorization.grouping", invalid).is_err());
+    let mut user = policy("identity", "alice", "t", "/ok", "exact", "GET", "allow");
+    let mut admin = user.clone();
+    user["guard"] = json!("user");
+    admin["guard"] = json!("admin");
+    assert!(load("authorization.policies", json!([user, admin])).is_ok());
+}

@@ -14,6 +14,7 @@ pub use tower_http;
 use axum::http::StatusCode;
 pub use axum::Router as AxumRouter;
 pub use bytes::{Bytes, BytesMut};
+pub use kxed_core::access;
 pub use kxed_core::audit;
 #[cfg(feature = "testing")]
 pub use kxed_core::testing;

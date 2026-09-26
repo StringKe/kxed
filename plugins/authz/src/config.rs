@@ -1,5 +1,5 @@
 use axum::http::Method;
-use kxed_core::{ConfigError, ConfigSection};
+use kxed_core::{ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -24,11 +24,13 @@ pub struct AuthorizationConfig {
     pub protected_paths: Vec<String>,
 }
 
+/// `Role` 同时匹配 grouping 与 `GuardAccess` 给出的角色，`Permission` 匹配 `GuardAccess` 给出的权限。
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash)]
 #[serde(tag = "kind", content = "name", rename_all = "snake_case")]
 pub enum PolicyPrincipal {
     Identity(String),
     Role(String),
+    Permission(String),
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Hash)]
@@ -50,8 +52,11 @@ pub enum PolicyEffect {
     Deny,
 }
 
+/// `guard` 缺省为 `auth.default_guard`；`domain = "*"` 匹配任意租户，也匹配没有租户的身份。
 #[derive(Clone, Debug, Deserialize)]
 pub struct PolicyRule {
+    #[serde(default)]
+    pub guard: Option<GuardName>,
     pub principal: PolicyPrincipal,
     pub domain: String,
     pub object: String,
@@ -63,6 +68,8 @@ pub struct PolicyRule {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct GroupingRule {
+    #[serde(default)]
+    pub guard: Option<GuardName>,
     pub subject: String,
     pub role: String,
     pub domain: String,
@@ -100,10 +107,15 @@ impl PolicyPrincipal {
         Self::Role(role.into())
     }
 
+    pub fn permission(permission: impl Into<String>) -> Self {
+        Self::Permission(permission.into())
+    }
+
     pub fn name(&self) -> &str {
         match self {
             Self::Identity(subject) => subject,
             Self::Role(role) => role,
+            Self::Permission(permission) => permission,
         }
     }
 
@@ -111,6 +123,7 @@ impl PolicyPrincipal {
         match self {
             Self::Identity(_) => "identity",
             Self::Role(_) => "role",
+            Self::Permission(_) => "permission",
         }
     }
 }
@@ -145,10 +158,19 @@ fn validate_policies(policies: &[PolicyRule]) -> Result<(), ConfigError> {
     let mut seen = HashMap::new();
     for policy in policies {
         validate_name(policy.principal.name())?;
+        if let PolicyPrincipal::Permission(permission) = &policy.principal {
+            let grants = kxed_core::access::Grants::new([] as [&str; 0], [permission.as_str()]);
+            if permission.contains('*') || grants.is_err() {
+                return Err(section_error(
+                    "permission principals must be grant names without wildcards",
+                ));
+            }
+        }
         validate_name(&policy.domain)?;
         validate_object(&policy.object)?;
         validate_action(&policy.action)?;
         let key = (
+            &policy.guard,
             &policy.principal,
             policy.domain.as_str(),
             policy.object.as_str(),
@@ -179,7 +201,11 @@ fn validate_grouping(grouping: &[GroupingRule]) -> Result<(), ConfigError> {
         if rule.subject == rule.role {
             return Err(section_error("grouping subject and role must differ"));
         }
+        if rule.domain == "*" {
+            return Err(section_error("grouping rules need a concrete domain"));
+        }
         if !seen.insert((
+            &rule.guard,
             rule.subject.as_str(),
             rule.role.as_str(),
             rule.domain.as_str(),

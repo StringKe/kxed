@@ -29,10 +29,15 @@ async fn authorize(
     let Some(identity) = context.identity() else {
         return Rejection::Unauthorized.into_response();
     };
-    match service.authorize(&identity, path, request.method().as_str()) {
+    let decision = service
+        .authorize(&identity, path, request.method().as_str())
+        .await;
+    match decision {
         Ok(true) => next.run(request).await,
         Ok(false) | Err(AuthorizationError::InvalidRequest) => Rejection::Forbidden.into_response(),
-        Err(AuthorizationError::EngineUnavailable) => Rejection::Unavailable.into_response(),
+        Err(AuthorizationError::EngineUnavailable | AuthorizationError::GrantsUnavailable) => {
+            Rejection::Unavailable.into_response()
+        }
     }
 }
 

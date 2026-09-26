@@ -1,14 +1,20 @@
 use crate::config::valid_request;
-use crate::model::build_enforcer;
+use crate::model::build_enforcers;
 use crate::AuthorizationConfig;
 use casbin::{CachedEnforcer, CoreApi};
+use kxed_core::access::{Grants, GuardAccessRegistry};
 use kxed_core::plugin::PluginResult;
-use kxed_core::Identity;
+use kxed_core::{GuardName, Identity};
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::{Display, Formatter};
+use std::sync::Arc;
 
+/// 每个 guard 一个 enforcer：不同用户体系的 subject、角色与策略互不相通。
 pub struct AuthorizationService {
-    engine: CachedEnforcer,
+    default: GuardName,
+    engines: BTreeMap<GuardName, CachedEnforcer>,
+    access: Option<Arc<GuardAccessRegistry>>,
     paths: PathPolicy,
 }
 
@@ -25,30 +31,59 @@ struct PathRule {
 pub enum AuthorizationError {
     InvalidRequest,
     EngineUnavailable,
+    GrantsUnavailable,
 }
 
 impl AuthorizationService {
-    pub(crate) async fn build(config: &AuthorizationConfig) -> PluginResult<Self> {
+    pub(crate) async fn build(
+        config: &AuthorizationConfig,
+        default: &GuardName,
+        access: Option<Arc<GuardAccessRegistry>>,
+    ) -> PluginResult<Self> {
         Ok(Self {
-            engine: build_enforcer(config).await?,
+            default: default.clone(),
+            engines: build_enforcers(config, default).await?,
+            access,
             paths: PathPolicy::compile(config),
         })
     }
 
-    pub fn authorize(
+    /// 未写 `guard` 的策略所属的 guard。
+    pub fn default_guard(&self) -> &GuardName {
+        &self.default
+    }
+
+    /// 身份的 guard 没有任何策略时拒绝；没有租户的身份只受 `domain = "*"` 的策略约束。
+    pub async fn authorize(
         &self,
         identity: &Identity,
         object: &str,
         action: &str,
     ) -> Result<bool, AuthorizationError> {
-        let Some(domain) = identity.tenant() else {
-            return Ok(false);
-        };
         if !valid_request(object, action) {
             return Err(AuthorizationError::InvalidRequest);
         }
-        self.engine
-            .enforce((identity.subject(), domain, object, action))
+        let Some(engine) = self.engines.get(identity.guard().as_str()) else {
+            return Ok(false);
+        };
+        let grants = match &self.access {
+            Some(access) if access.contains(identity.guard().as_str()) => access
+                .grants(identity)
+                .await
+                .map_err(|_| AuthorizationError::GrantsUnavailable)?,
+            _ => Grants::default(),
+        };
+        let join = |items: &mut dyn Iterator<Item = &str>| items.collect::<Vec<_>>().join("\n");
+        let request = (
+            identity.subject(),
+            identity.tenant().unwrap_or(""),
+            object,
+            action,
+            join(&mut grants.roles()),
+            join(&mut grants.permissions()),
+        );
+        engine
+            .enforce(request)
             .map_err(|_| AuthorizationError::EngineUnavailable)
     }
 
@@ -98,6 +133,7 @@ impl Display for AuthorizationError {
         formatter.write_str(match self {
             Self::InvalidRequest => "authorization request is invalid",
             Self::EngineUnavailable => "authorization engine is unavailable",
+            Self::GrantsUnavailable => "authorization grants are unavailable",
         })
     }
 }

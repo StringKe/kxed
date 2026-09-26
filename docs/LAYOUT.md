@@ -134,6 +134,7 @@ docs/                      产品规格、设计、模型、benchmark 和布局�
 
 ```text
 crates/core/src/
+  access/                  按 guard 的角色与权限：Grants、GuardAccess 与注册表
   audit/                   审计 Actor、actor id 类型配置、操作者作用域与审计列 DDL
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
   handler/                 AppCtx handler 上下文、Authenticated<G> guard extractor 与 AppErr HTTP 错误域

@@ -50,6 +50,29 @@ let plugin = AuthPlugin::new()
 
 `RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，未匹配时使用 `auth.default_guard`。`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
 
+## 角色与权限
+
+应用为 guard 实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access` 为默认 guard 注册来源，`AuthGuard::with_access` 为其他 guard 注册。AuthPlugin 把各 guard 的来源发布为 `GuardAccessRegistry`。没有注册来源的 guard 没有任何角色与权限。
+
+```rust
+struct AdminAccess(AdminService);
+
+impl GuardAccess for AdminAccess {
+    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
+        Box::pin(async move {
+            let (roles, permissions) = self.0.load(identity.subject()).await.map_err(|_| AccessError::Unavailable)?;
+            Grants::new(roles, permissions).map_err(|_| AccessError::Unavailable)
+        })
+    }
+}
+```
+
+handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403，没有身份时返回 401，来源返回错误时返回 503。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
+
+角色精确匹配。权限 `*` 覆盖全部权限；以 `.*` 结尾的权限覆盖该前缀下的所有权限，`report.*` 覆盖 `report.view` 与 `report.view.all`，不覆盖 `report`。其他位置不能写 `*`。每个名字 1..=128 bytes，不含空白与控制字符，角色与权限各最多 1024 个。
+
+每次检查都调用 `GuardAccess`，授权 middleware 与 handler 在同一请求内会分别调用。来源查询数据库时由实现自己缓存，并在角色或权限变更时失效。`AuthorizationPlugin` 的 role 与 permission policy 也使用这些 grants，见 [authz README](../plugins/authz/README.md#多用户体系)。
+
 ## 签发与使用
 
 `AuthPrincipal` 包含 subject、可选 tenant 和安全戳。签发前由业务验证密码、TOTP、账户状态与租户资格。携带安全戳的 principal 必须配置 validator；缺少 validator 时拒绝签发和认证。`AuthSessionValidator::valid` 每次查询当前账户状态，不能使用长期缓存绕过撤销。

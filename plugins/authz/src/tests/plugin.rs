@@ -52,11 +52,11 @@ async fn direct_service_rejects_non_http_actions_before_enforcement() {
         .with_tenant("tenant-a")
         .unwrap();
     assert_eq!(
-        service.authorize(&identity, "/direct", "get"),
+        service.authorize(&identity, "/direct", "get").await,
         Err(AuthorizationError::InvalidRequest)
     );
     assert_eq!(
-        service.authorize(&identity, "/direct", "*"),
+        service.authorize(&identity, "/direct", "*").await,
         Err(AuthorizationError::InvalidRequest)
     );
     harness.manager.shutdown().await.unwrap();

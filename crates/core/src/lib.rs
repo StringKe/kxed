@@ -2,6 +2,7 @@
 //! 负责配置、进程能力、plugin SPI、lifecycle、health、task ownership，
 //! 以及 handler 上下文、错误类型与 WebSocket transport 合同。
 
+pub mod access;
 pub mod audit;
 mod capability;
 mod config;

@@ -7,17 +7,19 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::Router;
 use http_body_util::BodyExt;
+use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::plugin::{
     AppState, HttpStage, Plugin, PluginDependencies, PluginFuture, PluginManager, PluginReady,
     PluginStart, PublicHttpGraphs, SealedHttpPipeline,
 };
-use kxed_core::{ConfigLoader, ConfigRepository, Identity, RequestContext};
+use kxed_core::{ConfigLoader, ConfigRepository, GuardName, Identity, RequestContext};
 use kxed_plugin_auth::AuthCapability;
 use serde_json::json;
 use std::sync::{Arc, Mutex};
 
 const SUBJECT: HeaderName = HeaderName::from_static("x-test-subject");
 const TENANT: HeaderName = HeaderName::from_static("x-test-tenant");
+pub(super) const GUARD: HeaderName = HeaderName::from_static("x-test-guard");
 type Pipeline = Arc<Mutex<Option<SealedHttpPipeline>>>;
 
 pub(super) struct Harness {
@@ -35,9 +37,28 @@ impl Plugin for TestAuthentication {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
+            let mut access = GuardAccessRegistry::new();
+            access.register(GuardName::new("admin").unwrap(), Arc::new(AdminAccess));
+            ctx.provide(access)?;
             ctx.http_transform(HttpStage::Authentication, |graphs| {
                 graphs.layer_all(axum::middleware::from_fn(authenticate))
             })
+        })
+    }
+}
+
+/// admin guard 的角色权限：1 有 ops 角色与 report.view，2 有 report.*，3 的来源故障。
+pub(super) struct AdminAccess;
+
+impl GuardAccess for AdminAccess {
+    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
+        Box::pin(async move {
+            match identity.subject() {
+                "1" => Ok(Grants::new(["ops"], ["report.view"]).unwrap()),
+                "2" => Ok(Grants::new(Vec::<&str>::new(), ["report.*"]).unwrap()),
+                "3" => Err(AccessError::Unavailable),
+                _ => Ok(Grants::default()),
+            }
         })
     }
 }
@@ -71,7 +92,11 @@ pub(super) fn repository() -> ConfigRepository {
                     policy("identity", "alice", "tenant-a", "/business", "exact", "POST", "allow"),
                     policy("role", "admin", "tenant-a", "/admin", "prefix", "GET", "allow"),
                     policy("identity", "alice", "tenant-a", "/admin/blocked", "exact", "GET", "deny"),
-                    policy("role", "socket-user", "tenant-a", "/socket", "exact", "GET", "allow")
+                    policy("role", "socket-user", "tenant-a", "/socket", "exact", "GET", "allow"),
+                    admin(policy("role", "ops", "*", "/ops", "prefix", "GET", "allow")),
+                    admin(policy("permission", "report.view", "*", "/reports", "exact", "GET", "allow")),
+                    admin(policy("permission", "report.export", "*", "/reports", "exact", "GET", "deny")),
+                    admin(policy("identity", "alice", "tenant-a", "/admin", "prefix", "GET", "deny"))
                 ],
                 "grouping": [
                     {"subject": "alice", "role": "admin", "domain": "tenant-a"},
@@ -104,6 +129,11 @@ pub(super) fn policy(
     })
 }
 
+fn admin(mut policy: serde_json::Value) -> serde_json::Value {
+    policy["guard"] = json!("admin");
+    policy
+}
+
 pub(super) async fn boot(repository: ConfigRepository) -> Harness {
     let pipeline = Arc::new(Mutex::new(None));
     let mut manager = PluginManager::new();
@@ -121,7 +151,9 @@ pub(super) async fn boot(repository: ConfigRepository) -> Harness {
         .route("/handler", get(handler_authorize))
         .route("/unknown", any(ok))
         .route("/public/info", any(ok))
-        .route("/public/private", any(ok));
+        .route("/public/private", any(ok))
+        .route("/ops/deploy", any(ok))
+        .route("/reports", any(ok));
     let websocket = Router::new().route("/socket", get(ok));
     let sealed = pipeline.lock().unwrap().take().unwrap();
     let (http, websocket) = sealed
@@ -176,7 +208,11 @@ async fn authenticate(request: Request, next: Next) -> Response {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
     let subject = subject.to_str().unwrap();
-    let guard = kxed_core::GuardName::new("user").unwrap();
+    let guard = request
+        .headers()
+        .get(&GUARD)
+        .map_or("user", |guard| guard.to_str().unwrap());
+    let guard = GuardName::new(guard).unwrap();
     let mut identity = Identity::new(guard, subject, "test").unwrap();
     if let Some(tenant) = request.headers().get(&TENANT) {
         identity = identity.with_tenant(tenant.to_str().unwrap()).unwrap();
@@ -192,7 +228,7 @@ async fn handler_authorize(context: RequestContext) -> Response {
     let Some(service) = context.state::<AuthorizationService>() else {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     };
-    match service.authorize(&identity, "/business", "POST") {
+    match service.authorize(&identity, "/business", "POST").await {
         Ok(true) => "handler-allowed".into_response(),
         _ => StatusCode::FORBIDDEN.into_response(),
     }

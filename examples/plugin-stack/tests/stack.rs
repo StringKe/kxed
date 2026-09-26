@@ -64,9 +64,11 @@ async fn stack_behavior() {
     let authorization = running.state::<AuthorizationService>().unwrap();
     assert!(authorization
         .authorize(&identity, "/private", "GET")
+        .await
         .unwrap());
     assert!(!authorization
         .authorize(&identity, "/private", "POST")
+        .await
         .unwrap());
 
     let hash = Argon2::default()

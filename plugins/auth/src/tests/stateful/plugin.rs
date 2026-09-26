@@ -8,7 +8,8 @@ use axum::{
     routing::get,
     Router,
 };
-use kxed_core::{testing::PluginHarness, ConfigLoader, ExposeSecret, RequestContext};
+use kxed_core::access::{AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
+use kxed_core::{testing::PluginHarness, AppCtx, ConfigLoader, ExposeSecret, RequestContext};
 use std::{sync::Arc, time::Duration};
 use tower::ServiceExt;
 
@@ -224,4 +225,65 @@ async fn account_validator_timeouts_fail_closed() {
     .await
     .unwrap();
     assert_eq!(result.err(), Some(AuthError::Unavailable));
+}
+
+struct Reports;
+
+impl GuardAccess for Reports {
+    fn grants<'a>(&'a self, identity: &'a kxed_core::Identity) -> AccessFuture<'a> {
+        let permissions = if identity.subject() == "alice" {
+            vec!["report.*"]
+        } else {
+            Vec::new()
+        };
+        Box::pin(async move { Ok(Grants::new(Vec::<&str>::new(), permissions).unwrap()) })
+    }
+}
+
+#[tokio::test]
+async fn guard_access_supplies_grants_to_handler_permission_checks() {
+    let routes = Router::new().route(
+        "/report",
+        get(
+            |ctx: AppCtx| async move { ctx.require_permission("report.view").await.map(|()| "ok") },
+        ),
+    );
+    let mut running = super::harness()
+        .plugin(
+            AuthPlugin::new()
+                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_access(Arc::new(Reports)),
+        )
+        .boot_http(routes, None)
+        .await
+        .unwrap();
+    assert!(running
+        .state::<GuardAccessRegistry>()
+        .unwrap()
+        .contains("user"));
+    let auth = running.state::<AuthSessions>().unwrap();
+    let router = running.http().unwrap();
+    let mut statuses = Vec::new();
+    for subject in [Some("alice"), Some("bob"), None] {
+        let mut request = Request::builder().uri("/report");
+        if let Some(subject) = subject {
+            let issued = auth
+                .issue_token(AuthPrincipal::new(subject), LoginOptions::default())
+                .await
+                .unwrap();
+            let bearer = format!("Bearer {}", issued.token.expose_secret());
+            request = request.header("Authorization", bearer);
+        }
+        let request = request.body(Body::empty()).unwrap();
+        statuses.push(router.clone().oneshot(request).await.unwrap().status());
+    }
+    assert_eq!(
+        statuses,
+        [
+            StatusCode::OK,
+            StatusCode::FORBIDDEN,
+            StatusCode::UNAUTHORIZED
+        ]
+    );
+    running.shutdown().await.unwrap();
 }
