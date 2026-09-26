@@ -29,8 +29,9 @@ pub(crate) fn track_http_requests(router: AxumRouter, runtime: Arc<Runtime>) -> 
                         .into_response();
                     return attach_request_guard(response, guard);
                 }
-                request.extensions_mut().insert(guard.request_context());
-                let response = next.run(request).await;
+                let context = guard.request_context();
+                request.extensions_mut().insert(context.clone());
+                let response = kxed_core::audit::within_request(context, next.run(request)).await;
                 attach_request_guard(response, guard)
             }
         },

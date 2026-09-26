@@ -1,3 +1,4 @@
+use kxed_core::audit::{current_actor, Actor};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{execution_origin, ExecutionOrigin};
 use kxed_event::{
@@ -67,7 +68,9 @@ fn probe_on(bytes: Bytes) -> OnFut {
         }
         if execution_origin() == ExecutionOrigin::EventHandler && kxed_event::in_event_handler() {
             tokio::task::yield_now().await;
-            if execution_origin() == ExecutionOrigin::EventHandler {
+            if execution_origin() == ExecutionOrigin::EventHandler
+                && current_actor() == Actor::event()
+            {
                 ORIGIN_CHECKS.fetch_add(1, Ordering::Relaxed);
             }
         }

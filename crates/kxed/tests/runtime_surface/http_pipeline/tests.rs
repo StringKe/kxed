@@ -20,14 +20,22 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
                             ctx.request_context().unwrap().request_id()
                         );
                         *retained.lock().unwrap() = Some(request.clone());
+                        let actor = kxed::audit::current_actor();
                         format!(
-                            "{}|{}",
+                            "{}|{}|{}:{}",
                             request.request_id(),
-                            ctx.identity().unwrap().subject()
+                            ctx.identity().unwrap().subject(),
+                            actor.actor_type(),
+                            actor.id().unwrap_or("")
                         )
                     }
                 });
                 router.ws("/socket", |socket, _ctx| async move {
+                    let actor = kxed::audit::current_actor();
+                    let id = actor.id().unwrap_or("");
+                    socket
+                        .send_text_wait(format!("{}:{id}", actor.actor_type()))
+                        .await?;
                     socket.close()?;
                     Ok(())
                 });
@@ -48,7 +56,10 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
     let response = http_with_allow(running.http, "/identity", true).await;
     assert_eq!(response.status, 200);
     let request_id = response.header("x-request-id").unwrap();
-    assert!(response.body.contains(&format!("{request_id}|user-7")));
+    // 认证 middleware 晚于 admission 写入身份，handler 里的操作者仍是该身份。
+    assert!(response
+        .body
+        .contains(&format!("{request_id}|user-7|user:user-7")));
     assert_eq!(
         *log.lock().unwrap(),
         [
@@ -79,6 +90,8 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
     let (mut socket, _) = tokio_tungstenite::connect_async(websocket_request)
         .await
         .unwrap();
+    let actor = socket.next().await.unwrap().unwrap();
+    assert_eq!(actor.to_text().unwrap(), "user:user-7");
     let _ = socket.close(None).await;
     assert!(log.lock().unwrap().contains(&"auth.in"));
 

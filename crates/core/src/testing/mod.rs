@@ -212,14 +212,16 @@ async fn request_context(
     mut request: Request,
     next: Next,
 ) -> Response {
-    if request.extensions().get::<RequestContext>().is_none() {
-        let id = state.next_request_id.fetch_add(1, Ordering::Relaxed);
-        request.extensions_mut().insert(RequestContext::new(
-            format!("plugin-harness-{id}"),
-            state.app,
-        ));
-    }
-    next.run(request).await
+    let context = match request.extensions().get::<RequestContext>() {
+        Some(context) => context.clone(),
+        None => {
+            let id = state.next_request_id.fetch_add(1, Ordering::Relaxed);
+            let context = RequestContext::new(format!("plugin-harness-{id}"), state.app);
+            request.extensions_mut().insert(context.clone());
+            context
+        }
+    };
+    crate::audit::within_request(context, next.run(request)).await
 }
 
 impl Default for PluginHarness {

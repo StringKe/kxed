@@ -61,6 +61,7 @@ pub(crate) fn mount_ws_routes(
                             .max_frame_size(MAX_WEBSOCKET_PAYLOAD)
                             .on_upgrade(move |socket| async move {
                                 let (sink, stream) = socket.split();
+                                let scope = request.clone();
                                 let (ctx, receiver) = new_admitted_connection(
                                     &runtime,
                                     ConnectionWire::WebSocket,
@@ -81,6 +82,8 @@ pub(crate) fn mount_ws_routes(
                                         WsHandler::App(handler) => handler(ws, ctx.clone()),
                                         WsHandler::Plugin(handler) => handler(ws),
                                     };
+                                    let invocation =
+                                        kxed_core::audit::within_request(scope, invocation);
                                     let writer_finished = tokio::select! {
                                         biased;
                                         _ = wait_for_watch(&mut connection_close) => false,

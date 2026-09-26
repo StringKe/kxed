@@ -4,7 +4,7 @@ use crate::{
     PasswordVerifier,
 };
 use kxed_core::access::{GuardAccess, GuardAccessRegistry};
-use kxed_core::audit::AuditConfig;
+use kxed_core::audit::{as_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDependencies, PluginDrain, PluginFuture,
     PluginReady, PluginResult, PluginShutdown, PluginStart,
@@ -229,26 +229,29 @@ impl Plugin for AuthPlugin {
                 .unwrap_or(config.stateful.cleanup_interval_seconds);
             let health = ctx.health();
             let stop = ctx.stop_token();
-            ctx.spawn("auth-session-cleanup", async move {
-                loop {
-                    tokio::select! {
-                        _ = stop.cancelled() => return Ok(()),
-                        _ = tokio::time::sleep(std::time::Duration::from_secs(interval)) => {}
+            ctx.spawn(
+                "auth-session-cleanup",
+                as_actor(Actor::janitor(), async move {
+                    loop {
+                        tokio::select! {
+                            _ = stop.cancelled() => return Ok(()),
+                            _ = tokio::time::sleep(std::time::Duration::from_secs(interval)) => {}
+                        }
+                        let mut failed = false;
+                        for sessions in guards.iter() {
+                            let batch = config
+                                .stateful_for(sessions.guard().as_str())
+                                .cleanup_batch_size;
+                            failed |= sessions.prune(batch).await.is_err();
+                        }
+                        if failed {
+                            health.not_ready_soft("authentication store cleanup failed");
+                        } else {
+                            health.ready();
+                        }
                     }
-                    let mut failed = false;
-                    for sessions in guards.iter() {
-                        let batch = config
-                            .stateful_for(sessions.guard().as_str())
-                            .cleanup_batch_size;
-                        failed |= sessions.prune(batch).await.is_err();
-                    }
-                    if failed {
-                        health.not_ready_soft("authentication store cleanup failed");
-                    } else {
-                        health.ready();
-                    }
-                }
-            })
+                }),
+            )
         })
     }
 

@@ -9,6 +9,7 @@ use crate::ownership::{ActivationGuard, OwnershipGuard};
 use crate::table::{ResidentEnvelope, ResidentKey, ResidentTable, ShutdownSignal};
 use crate::{DeactivateReason, Resident, ResidentCtx, ResidentId};
 use futures_util::FutureExt;
+use kxed_core::audit::{as_actor, Actor};
 use kxed_core::plugin::AppState;
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, OnceLock};
@@ -73,9 +74,10 @@ pub(crate) fn spawn<R: Resident>(args: ActorArgs) {
     let cleanup = cleanup::ActorCleanup::new(&args);
     let table = args.table.clone();
     let abort = args.abort.clone();
+    // 调用不携带调用方身份，activate、handle 与 deactivate 都以内部操作者 `resident` 运行。
     let handle = table.tracker().spawn(async move {
         let _cleanup = cleanup;
-        run::<R>(args).await;
+        as_actor(Actor::resident(), run::<R>(args)).await;
     });
     // slot 已经在表里，取消句柄只能事后回填；短命 actor 可能先跑完，此时这次
     // set 写进一个即将被丢弃的 slot，无害。

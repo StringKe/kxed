@@ -55,3 +55,16 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 认证记录表的审计写入规则见 [认证合同](AUTH.md#存储与生命周期)。
 
 `current_actor()` 返回当前异步调用链的操作者。`within_request(context, future)` 让 future 内读取该请求 primary guard 的身份；认证 middleware 晚于作用域建立写入身份，读取时仍能看到。`as_actor(actor, future)` 在 future 内改用指定操作者。`tokio::spawn` 出去的任务不继承作用域，需要先用 `with_current_actor(future)` 包装。
+
+框架入口建立的作用域：
+
+| 入口 | 操作者 |
+| --- | --- |
+| HTTP handler 与 HTTP pipeline 内的 middleware | 请求 primary guard 的身份，未登录时 `system` |
+| WebSocket handler 整个连接期间 | 升级请求 primary guard 的身份，未登录时 `system` |
+| Event handler | `event`，事件不携带发布者 |
+| Resident 的 `activate`、`handle`、`tick`、`deactivate` | `resident`，调用方身份不进入实体 task |
+| 认证记录过期清理 | `janitor` |
+| 业务 TCP、UDP handler | `system`，连接没有身份 |
+
+需要记录真实发起人的 Event 或 Resident 写入，把发起人放进事件或调用内容，由 handler 用 `as_actor` 声明。
