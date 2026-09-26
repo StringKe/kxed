@@ -4,6 +4,8 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+mod crontab;
+
 const MAX_CRON_EXPRESSION_BYTES: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -63,12 +65,18 @@ impl CronSchedule {
                 limit: MAX_CRON_EXPRESSION_BYTES,
             });
         }
-        let fields = source.split_whitespace().count();
-        let normalized = match fields {
-            5 => format!("0 {source} *"),
-            6 => format!("{source} *"),
-            7 => source.to_string(),
-            _ => return Err(TriggerError::CronFields { fields }),
+        let fields = source.split_whitespace().collect::<Vec<_>>();
+        let normalized = match fields[..] {
+            [minute, hour, day_of_month, month, day_of_week] => {
+                crontab::normalize([minute, hour, day_of_month, month, day_of_week])?
+            }
+            [_, _, _, _, _, _] => format!("{source} *"),
+            [_, _, _, _, _, _, _] => source.to_string(),
+            _ => {
+                return Err(TriggerError::CronFields {
+                    fields: fields.len(),
+                })
+            }
         };
         Schedule::from_str(&normalized)
             .map_err(|error| TriggerError::CronSyntax(error.to_string()))?;

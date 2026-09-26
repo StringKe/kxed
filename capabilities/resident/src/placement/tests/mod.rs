@@ -27,6 +27,7 @@ impl PlacementState {
             clustering_enabled: true,
             single_process: AtomicBool::new(false),
             lease,
+            view_epoch: AtomicU64::new(view.epoch()),
             view: parking_lot::RwLock::new(Arc::new(view)),
             metrics: Arc::new(PlacementMetrics::default()),
             ready_at: now,

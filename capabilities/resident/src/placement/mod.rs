@@ -83,6 +83,8 @@ pub(crate) struct PlacementState {
     single_process: AtomicBool,
     lease: PlacementLease,
     view: parking_lot::RwLock<Arc<PlacementView>>,
+    /// `view` 的 epoch 镜像，让 `verified_epoch` 命中路径不取读锁、不 clone Arc。
+    view_epoch: AtomicU64,
     metrics: Arc<PlacementMetrics>,
     /// 进程构造这份放置状态的时刻；接管门控（`claim.rs`）步骤 1 的等待锚
     /// 之一，覆盖「视图早已稳定但进程刚重启」时不能误判成零 RTT 的场景。
@@ -116,6 +118,7 @@ impl PlacementState {
             single_process: AtomicBool::new(true),
             lease: PlacementLease::new(now),
             view: parking_lot::RwLock::new(Arc::new(PlacementView::bootstrap(NodeId(0), now))),
+            view_epoch: AtomicU64::new(0),
             metrics: Arc::new(PlacementMetrics::default()),
             ready_at: now,
             primed: AtomicBool::new(true),
@@ -137,6 +140,7 @@ impl PlacementState {
             single_process: AtomicBool::new(false),
             lease: PlacementLease::new(now),
             view: parking_lot::RwLock::new(Arc::new(PlacementView::bootstrap(local, now))),
+            view_epoch: AtomicU64::new(0),
             metrics: Arc::new(PlacementMetrics::default()),
             ready_at: now,
             primed: AtomicBool::new(false),
@@ -203,12 +207,12 @@ impl PlacementState {
 
     /// 在 `deadline` 之前等待 `primed` 变真；超时仍未 primed 返回 `false`，
     /// 调用方据此判定为终局的 `Unavailable`。`primed` 只会从假变真一次，不
-    /// 会复位，所以不需要循环重试，只需处理一次「检查 -> 等待」的竞态。
+    /// 会复位；先创建 `notified()` 再检查，检查与登记之间翻真的唤醒不会丢失。
     pub(crate) async fn wait_primed(&self, deadline: Instant) -> bool {
+        let notified = self.primed_notify.notified();
         if self.primed.load(Ordering::Acquire) {
             return true;
         }
-        let notified = self.primed_notify.notified();
         let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
             return self.primed.load(Ordering::Acquire);
         };
@@ -256,8 +260,8 @@ impl PlacementState {
     }
 
     /// 已存在 slot 的判定：先查 `verified_epoch` 记忆化命中，未命中且未
-    /// degraded 才算一次 HRW 并回写。命中时只有两次原子读加一次比较：租约
-    /// 校验一次，`view` 指针一次；`verified_epoch` 的读写各自独立原子。
+    /// degraded 才算一次 HRW 并回写。命中时只读租约、`view_epoch` 与
+    /// `verified_epoch` 三个原子，不取 `view` 读锁。
     pub(crate) fn locate_existing(
         &self,
         digest: &[u8; 16],
@@ -274,10 +278,11 @@ impl PlacementState {
             self.metrics.record_lease_expired();
             return Locate::LeaseExpired;
         }
-        let view = self.view();
-        if verified_epoch.load(Ordering::Acquire) == view.epoch() {
-            return Locate::Local(view.epoch());
+        let epoch = self.view_epoch.load(Ordering::Acquire);
+        if verified_epoch.load(Ordering::Acquire) == epoch {
+            return Locate::Local(epoch);
         }
+        let view = self.view();
         if view.degraded() {
             return Locate::Degraded;
         }
@@ -297,6 +302,7 @@ impl PlacementState {
         self.metrics.set_degraded(next.degraded());
         self.metrics.set_left_at_evicted(next.left_at_evicted());
         *self.view.write() = Arc::new(next);
+        self.view_epoch.store(epoch, Ordering::Release);
         // watch loop 每个 lease_tick 都会重算并发布；epoch 不变就不唤醒订阅者，业务扫描只跟随真实的视图变化。
         self.epoch_tx.send_if_modified(|current| {
             let changed = *current != epoch;

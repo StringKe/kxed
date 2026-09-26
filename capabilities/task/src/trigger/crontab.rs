@@ -1,0 +1,152 @@
+use crate::TriggerError;
+use std::collections::BTreeSet;
+
+const SUNDAY_ALIAS: u32 = 7;
+
+/// 5 字段按标准 crontab 解释：星期 0-7 且 0 与 7 为周日；cron crate 用 1-7 且 1 为周日，
+/// 因此数字星期换算后再交给引擎。crontab 在日与周同时受限时取 OR，引擎取 AND，这种组合直接拒绝。
+pub(super) fn normalize(fields: [&str; 5]) -> Result<String, TriggerError> {
+    let [minute, hour, day_of_month, month, day_of_week] = fields;
+    if restricted(day_of_month) && restricted(day_of_week) {
+        return Err(TriggerError::CronSyntax(format!(
+            "5-field Cron cannot restrict both day-of-month `{day_of_month}` and day-of-week `{day_of_week}`: crontab matches either field while this engine requires both; use `*` in one of them or schedule each condition separately"
+        )));
+    }
+    let day_of_week = day_of_week
+        .split(',')
+        .map(day_of_week_item)
+        .collect::<Result<Vec<_>, _>>()?
+        .join(",");
+    Ok(format!(
+        "0 {minute} {hour} {day_of_month} {month} {day_of_week} *"
+    ))
+}
+
+// crontab 以首字符 `*` 判定字段未受限，`*/2` 也按未受限处理，此时两边语义同为 AND。
+fn restricted(field: &str) -> bool {
+    !field.starts_with(['*', '?'])
+}
+
+fn day_of_week_item(item: &str) -> Result<String, TriggerError> {
+    if item == "*" || item == "?" || item.bytes().any(|byte| byte.is_ascii_alphabetic()) {
+        return Ok(item.to_owned());
+    }
+    let (base, step) = match item.split_once('/') {
+        Some((base, step)) => (base, Some(number(step, item)?)),
+        None => (item, None),
+    };
+    let (start, end) = match base.split_once('-') {
+        _ if base == "*" => (0, SUNDAY_ALIAS),
+        Some((start, end)) => (weekday(start, item)?, weekday(end, item)?),
+        None => {
+            let point = weekday(base, item)?;
+            (point, if step.is_some() { SUNDAY_ALIAS } else { point })
+        }
+    };
+    let step = step.unwrap_or(1);
+    if start > end || step == 0 {
+        return Err(invalid(item));
+    }
+    let days = (start..=end)
+        .step_by(step as usize)
+        .map(|day| day % 7 + 1)
+        .collect::<BTreeSet<_>>();
+    Ok(days
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(","))
+}
+
+fn weekday(text: &str, item: &str) -> Result<u32, TriggerError> {
+    number(text, item).and_then(|day| {
+        if day <= SUNDAY_ALIAS {
+            Ok(day)
+        } else {
+            Err(invalid(item))
+        }
+    })
+}
+
+fn number(text: &str, item: &str) -> Result<u32, TriggerError> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(invalid(item));
+    }
+    text.parse().map_err(|_| invalid(item))
+}
+
+fn invalid(item: &str) -> TriggerError {
+    TriggerError::CronSyntax(format!(
+        "invalid day-of-week `{item}`: 5-field Cron accepts 0-7 (0 and 7 are Sunday, 1 is Monday), SUN-SAT, ranges and steps"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{CronSchedule, TriggerError};
+    use chrono::{DateTime, Datelike, TimeZone, Timelike, Utc, Weekday};
+
+    fn next(expression: &str, count: usize) -> Vec<DateTime<Utc>> {
+        let start = Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap();
+        CronSchedule::parse(expression)
+            .unwrap()
+            .compiled()
+            .after(&start)
+            .take(count)
+            .collect()
+    }
+
+    fn weekdays(expression: &str, count: usize) -> Vec<Weekday> {
+        next(expression, count)
+            .iter()
+            .map(Datelike::weekday)
+            .collect()
+    }
+
+    #[test]
+    fn crontab_weekdays_one_to_five_fire_monday_through_friday() {
+        let fires = next("0 9 * * 1-5", 6);
+        assert!(fires
+            .iter()
+            .all(|fire| fire.hour() == 9 && fire.minute() == 0));
+        assert_eq!(
+            fires.iter().map(Datelike::weekday).collect::<Vec<_>>(),
+            [
+                Weekday::Mon,
+                Weekday::Tue,
+                Weekday::Wed,
+                Weekday::Thu,
+                Weekday::Fri,
+                Weekday::Mon
+            ]
+        );
+    }
+
+    #[test]
+    fn crontab_sunday_accepts_zero_and_seven() {
+        assert_eq!(weekdays("0 0 * * 0", 2), [Weekday::Sun, Weekday::Sun]);
+        assert_eq!(weekdays("0 0 * * 7", 2), [Weekday::Sun, Weekday::Sun]);
+        assert_eq!(
+            weekdays("0 0 * * 5-7", 3),
+            [Weekday::Sun, Weekday::Fri, Weekday::Sat]
+        );
+        assert_eq!(
+            weekdays("0 0 * * SUN,1-5/2", 4),
+            [Weekday::Sun, Weekday::Mon, Weekday::Wed, Weekday::Fri]
+        );
+    }
+
+    #[test]
+    fn crontab_rejects_restricting_both_day_fields_and_invalid_weekdays() {
+        for expression in ["0 0 1,15 * 1", "0 0 1 * MON", "0 0 * * 8", "0 0 * * 5-1"] {
+            assert!(
+                matches!(
+                    CronSchedule::parse(expression),
+                    Err(TriggerError::CronSyntax(_))
+                ),
+                "{expression}"
+            );
+        }
+        assert_eq!(weekdays("0 0 */2 * 1", 1).len(), 1);
+    }
+}

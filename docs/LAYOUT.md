@@ -223,6 +223,7 @@ capabilities/task/src/
     control/               本机、远端、持久任务的状态、结果与取消
     cron/                  Cron 模板接纳、交接、取消与持久存储入口
   storage/                 Task 租约与 Cron 原子触发协议、可选 SeaORM SQL adapter
+  trigger/                 InstanceTrigger、CronSchedule 与 5 field crontab 换算
   capacity.rs              admission 容量上限
   codec.rs                 payload encode/decode
   context.rs               TaskContext、Map/ReduceContext 与 CancellationToken
@@ -235,7 +236,6 @@ capabilities/task/src/
   settings.rs              TaskSettings
   status.rs                TaskStatus
   task_plugin.rs           TaskPlugin lifecycle adapter
-  trigger.rs               InstanceTrigger 与 CronSchedule
   lib.rs                   curated direct-package API
 ```
 

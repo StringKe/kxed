@@ -17,7 +17,7 @@ fn full_connection_outbound_reports_busy() {
     let connections = ConnMap::new();
     let uid = Uid(Bytes::from_static(b"busy"));
     let (sender, _receiver) = mpsc::channel(1);
-    connections.bind(uid.clone(), connections.alloc(), sender);
+    connections.bind_with_limit(uid.clone(), connections.alloc(), sender, MAX_PAYLOAD);
     connections
         .send_all(&uid, ClientFrame::Bytes(Bytes::from_static(&[1])))
         .expect("first frame");

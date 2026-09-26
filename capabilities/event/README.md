@@ -1,11 +1,33 @@
 # kxed-event
 
-`kxed-event` 提供 typed、bounded、best-effort 的 server-side Event capability。应用用 `#[event]` 声明事件类型，用 `#[on(T)]` 声明订阅者，用 `EventPlugin` 组装能力。它可以直接注册到 `PluginManager`，`kxed` facade 的默认 assembly 也安装同一个 `EventPlugin`。
+`kxed-event` 提供 typed、bounded、best-effort 的 server-side Event capability。应用用 `#[event]` 声明事件类型，用 `#[on(T)]` 声明订阅者，用 `EventPlugin` 组装能力。它可以在提供 `FabricHandle` 后直接注册到 `PluginManager`（见下文独立组装），`kxed` facade 的默认 assembly 也安装同一个 `EventPlugin`。
 
 typed 指发布与订阅在编译期绑定同一个 Rust 类型；bounded 指每一级都有容量上限，满了就丢弃对应投递；best-effort 指只尝试接纳，不重试、不落盘，不保证所有订阅者收到通知。subscriber queue 满时只丢弃并计数，`emit` 的 `Ok` 不证明本机或远端送达。需要不丢的语义要自己在业务侧做持久化，Event 不是消息队列。
 
 ```toml
 kxed-event = "0.1"
+```
+
+## 独立组装
+
+`EventPlugin` 在 start 阶段从 `AppState` 读取 `FabricHandle`，composition root 必须先 `provide` 它，否则 boot 在 start 阶段失败。Fabric 由 composition root 创建，并在 `PluginManager::shutdown` 之后由它最终关闭：
+
+```rust
+use kxed_core::plugin::PluginManager;
+use kxed_event::{EventPlugin, EventService};
+use kxed_fabric::FabricHandle;
+
+async fn assemble(fabric: FabricHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let mut plugins = PluginManager::new();
+    plugins.provide(fabric.clone())?;
+    plugins.register(EventPlugin::default())?;
+    plugins.boot().await?;
+
+    let _service = plugins.app_state().require::<EventService>()?;
+    plugins.shutdown().await?;
+    fabric.shutdown().await;
+    Ok(())
+}
 ```
 
 ## 声明与订阅

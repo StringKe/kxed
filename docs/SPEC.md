@@ -387,7 +387,11 @@ retry 只能来自 `TaskOptions::retry`，其 `max_attempts`、backoff、attempt
 
 持久 Now 保存为可领取记录，At 和 After 保存绝对到期时间，到期后由合格执行者领取。过去或等于当前时刻的 At 等价于 Now，`After(Duration::ZERO)` 在 encode 和 TaskId 分配前拒绝，超过 horizon 或声明字节上限也拒绝。数据库排队总量受数据源配额约束。显式内存模式使用 scheduled/ready item 与 byte 配额，到期时转移原 `Bytes` 及 ownership，不重新编码。
 
-`CronSchedule::parse` 只接受 UTC 5、6 或 7 field expression：5 field 前置 seconds `0` 并追加 year `*`，6 field 追加 year `*`，7 field 原样规范化。TZ prefix、命名 timezone 和 local-time 解释均拒绝。`schedule_cron` 返回 opaque `CronScheduleId` 和 `CronHandle<T>`，每个 accepted occurrence 对应一个 root TaskId，遵循相同的 deadline、retry、幂等和结果合同。取消计划阻止后续 occurrence，不取消已经接纳的 Task。
+`CronSchedule::parse` 只接受 UTC 5、6 或 7 field expression：5 field 前置 seconds `0` 并追加 year `*`，6 field 追加 year `*`，7 field 原样规范化。TZ prefix、命名 timezone 和 local-time 解释均拒绝。
+
+5 field 按标准 crontab 解释 day-of-week：数字取 0-7，0 与 7 都是 Sunday，1 是 Monday，列表、区间和步长按这套编号展开后换算为引擎编号，`SUN`-`SAT` 名称不变。crontab 在 day-of-month 与 day-of-week 都受限时取 OR，引擎取 AND，所以两个字段都不以 `*` 或 `?` 开头的 5 field expression 以 `CronSyntax` 拒绝；需要 OR 时拆成两个计划。6 与 7 field 使用 `cron` crate 原生语义：day-of-week 取 1-7，1 是 Sunday，7 是 Saturday，名称 `SUN`-`SAT` 同样可用；day-of-month 与 day-of-week 同时受限时取 AND。`normalized()` 返回换算后的 7 field 形式。
+
+`schedule_cron` 返回 opaque `CronScheduleId` 和 `CronHandle<T>`，每个 accepted occurrence 对应一个 root TaskId，遵循相同的 deadline、retry、幂等和结果合同。取消计划阻止后续 occurrence，不取消已经接纳的 Task。
 
 持久 Cron 使用数据库时间扫描到期计划。接纳 Task、保存 occurrence 和推进游标在同一个事务中完成，多个扫描者竞争时只提交一个 occurrence。重启不需要重新注册计划，落后的游标按有界批次补跑；不会因进程停止而直接跳过积压。计划重建使用新的 incarnation，旧 handle、迟到取消和旧扫描结果不能影响新代次。取消和查询直接访问共享存储，不依赖原提交进程。
 

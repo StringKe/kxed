@@ -2,7 +2,7 @@ use crate::frame::{
     ClientFrame, FrameDeliveryError, FrameSendError, FrameSink, FrameValidator, FrameWire,
 };
 use crate::types::{ConnEntry, ConnList, CONNECTION_SHARDS};
-use kxed_fabric::{ConnId, Reject, Uid, MAX_PAYLOAD};
+use kxed_fabric::{ConnId, Reject, Uid};
 use parking_lot::Mutex;
 use std::collections::{hash_map::RandomState, HashMap};
 use std::hash::BuildHasher;
@@ -37,21 +37,14 @@ impl ConnMap {
         ConnId(self.next.fetch_add(1, Ordering::Relaxed))
     }
 
-    pub fn bind<S>(&self, uid: Uid, id: ConnId, sink: S)
-    where
-        S: FrameSink + 'static,
-    {
-        self.bind_with_limit(uid, id, sink, MAX_PAYLOAD);
-    }
-
-    pub fn bind_with_limit<S>(&self, uid: Uid, id: ConnId, sink: S, max_payload: usize)
+    pub(crate) fn bind_with_limit<S>(&self, uid: Uid, id: ConnId, sink: S, max_payload: usize)
     where
         S: FrameSink + 'static,
     {
         self.bind_entry(uid, id, Arc::new(sink), max_payload, None);
     }
 
-    pub fn bind_with_validation<S>(
+    pub(crate) fn bind_with_validation<S>(
         &self,
         uid: Uid,
         id: ConnId,
@@ -92,7 +85,7 @@ impl ConnMap {
         inner.insert(uid, Arc::from(connections));
     }
 
-    pub fn unbind(&self, uid: &Uid, id: ConnId) -> bool {
+    pub(crate) fn unbind(&self, uid: &Uid, id: ConnId) -> bool {
         let mut g = self.shard(uid).lock();
         let Some(current) = g.get(uid).cloned() else {
             return false;

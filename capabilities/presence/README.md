@@ -2,7 +2,7 @@
 
 `kxed-presence` 是可独立依赖的 connection presence runtime，提供 uid route、connection binding、canonical owner 收敛与 bounded outbound sink 合同。
 
-topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 assembly 在 uid route 与 `FrameSink` 之上实现。本 crate 的公开面是 `ConnMap`、`PresenceRuntime`、`PresencePlugin`、`PresenceService`、`PresenceHandler`、`ClientFrame`、`FrameSink` 与 `FrameValidator`。
+topic membership、`push` 与 `broadcast` 不属于本 crate：它们由上层 assembly 在 uid route 与 `FrameSink` 之上实现。本 crate 的公开面是 `ConnMap`、`PresenceRuntime`、`PresencePlugin`、`PresenceService`、`PresenceHandler`、`ClientFrame`、`FrameSink` 与 `FrameValidator`。`ConnMap` 对外只提供 `alloc`、投递与只读查询；绑定和解绑只经 `PresenceRuntime` 的 `bind_user` 系列与 `unbind_user` 完成，它们负责关闭检查、uid 长度上限、canonical route 发布与单登录抢占。
 
 ```toml
 [dependencies]
