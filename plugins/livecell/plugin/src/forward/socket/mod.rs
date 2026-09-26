@@ -5,13 +5,13 @@ mod sequence;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use sequence::RelaySequencer;
+pub(crate) use sequence::{RelaySequencer, SeqVerdict};
 
 use super::attach::PumpDeps;
 use super::wire::{LcHeader, LcOp, LcReply};
 use super::LivecellForward;
 use crate::mesh::{LivecellMesh, MeshInbound, OwnerId};
-use crate::metrics::{ForwardOp, ForwardOutcome};
+use crate::metrics::{ForwardOp, ForwardOutcome, PushDrop};
 use crate::socket::{frames_with, ChannelReceiver, ChannelRegistration, PROXY_THRESHOLD};
 use bytes::Bytes;
 use kxed_core::Reject;
@@ -62,19 +62,24 @@ impl LivecellForward {
         op: LcOp,
         reply: &Result<(LcReply, Bytes), super::ForwardFailure>,
     ) {
-        let outcome = match reply {
-            Ok((LcReply::Stream { .. }, _)) => return,
-            Ok((LcReply::Inline { .. }, _)) => ForwardOutcome::Ok,
-            Ok((LcReply::Missing, _)) => ForwardOutcome::Missing,
-            Ok((LcReply::Draining, _)) => ForwardOutcome::Draining,
-            Ok((LcReply::Busy, _)) => ForwardOutcome::Busy,
+        match reply {
+            Ok((reply, _)) => self.record_reply(op, reply),
             Err(failure) => {
-                tracing::debug!(target: "kxed::livecell", op = ?op, "livecell proxy ask failed");
-                failure.outcome()
+                tracing::debug!(target: "kxed::livecell", op = ?op, "livecell forward ask failed");
+                self.record_failure(op, failure);
             }
-        };
-        self.metrics
-            .record_forward(super::wire_op_label(op), outcome);
+        }
+    }
+
+    /// 接入侧对 owner 回程的计数；Stream 要等分块拉回才有结论，由调用方记账。
+    pub(crate) fn record_reply(&self, op: LcOp, reply: &LcReply) {
+        if matches!(reply, LcReply::Stream { .. }) {
+            return;
+        }
+        self.metrics.record_forward(
+            super::wire_op_label(op),
+            super::failure::reply_outcome(reply),
+        );
     }
 
     /// 代理 keepalive 与 Detach 的空载 tell：尽力而为，失败只代表 attachment
@@ -151,7 +156,15 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
         viewer,
         mut receiver,
         budget,
+        metrics,
     } = deps;
+    let send = |response: &ServerMessage| {
+        let sent = send_frames(&runtime, &mesh, epoch, target, channel, response);
+        if let Err(reason) = sent {
+            metrics.record_push_dropped(reason);
+        }
+        sent.is_ok()
+    };
     let mut skipped = false;
     loop {
         let push = match receiver.recv().await {
@@ -169,6 +182,7 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
         // 回推面自带配额：逐帧 tell 会与 Task/Resident 抢同一份 per-peer 信用，
         // 拿不到配额就整条丢弃并记账，下一次成功时先补一条 lagged。
         let Ok(_permit) = budget.clone().try_acquire_owned() else {
+            metrics.record_push_dropped(PushDrop::Budget);
             skipped = true;
             continue;
         };
@@ -184,17 +198,16 @@ pub(crate) async fn push_pump(deps: PumpDeps) {
                     },
                 )
                 .await;
-            if let Ok(response) = lagged {
-                send_frames(&runtime, &mesh, epoch, target, channel, &response);
-            }
-            skipped = false;
+            skipped = !lagged.is_ok_and(|response| send(&response));
         }
         if let Ok(response) = runtime.push_response(&session, &page, &viewer, &push).await {
-            send_frames(&runtime, &mesh, epoch, target, channel, &response);
+            skipped |= !send(&response);
         }
     }
 }
 
+/// 某一帧 tell 被拒即停发本条剩余帧：半条分块在接入节点无法重组，调用方
+/// 据此在下一条推送前补 lagged。
 fn send_frames(
     runtime: &LivecellRuntime,
     mesh: &Arc<dyn LivecellMesh>,
@@ -202,25 +215,21 @@ fn send_frames(
     target: OwnerId,
     channel: u64,
     response: &ServerMessage,
-) {
-    let Ok(body) = runtime.encode_response(response) else {
-        return;
+) -> Result<(), PushDrop> {
+    let body = runtime
+        .encode_response(response)
+        .map_err(|_| PushDrop::Encode)?;
+    let json = String::from_utf8(body).map_err(|_| PushDrop::Encode)?;
+    let frames = frames_with(PROXY_THRESHOLD, json, runtime.config().max_websocket_chunks)
+        .map_err(|_| PushDrop::Encode)?;
+    let header = LcHeader {
+        channel,
+        ..LcHeader::from_viewer(epoch, LcOp::Message, &Viewer::anonymous())
     };
-    let Ok(json) = String::from_utf8(body) else {
-        return;
-    };
-    let Ok(frames) = frames_with(PROXY_THRESHOLD, json, runtime.config().max_websocket_chunks)
-    else {
-        return;
-    };
+    let metadata = header.encode().map_err(|_| PushDrop::Encode)?;
     for frame in frames {
-        let header = LcHeader {
-            channel,
-            ..LcHeader::from_viewer(epoch, LcOp::Message, &Viewer::anonymous())
-        };
-        let Ok(metadata) = header.encode() else {
-            return;
-        };
-        let _ = mesh.tell(target, metadata, Bytes::from(frame));
+        mesh.tell(target, metadata.clone(), Bytes::from(frame))
+            .map_err(|_| PushDrop::Tell)?;
     }
+    Ok(())
 }

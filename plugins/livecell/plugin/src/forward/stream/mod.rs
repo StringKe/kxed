@@ -40,7 +40,10 @@ impl LivecellForward {
                 stream: *stream,
                 index,
             };
-            (index, this.ask_owner(node, op, viewer, Bytes::new()).await)
+            let result = this.ask_owner(node, op, viewer, Bytes::new()).await;
+            // 与 ask_socket 记下的 fetch 耗时成对：否则接入侧的平均时延没有分母。
+            this.record_socket_reply(op, &result);
+            (index, result)
         });
         let mut buffered =
             futures_util::stream::iter(requests).buffer_unordered(this.stream_window);

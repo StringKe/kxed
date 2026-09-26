@@ -12,7 +12,7 @@ pub(crate) use attach::LivecellAttachments;
 pub(crate) use budget::{Admission, AdmissionRejected};
 pub(crate) use failure::{ForwardFailure, InboundFailure};
 pub use inbound::{InboxFuture, LivecellInbound};
-pub(crate) use socket::RelaySequencer;
+pub(crate) use socket::{RelaySequencer, SeqVerdict};
 pub(crate) use stream::stage::StreamStage;
 pub(crate) use wire::{assets_from_descriptors, effect_from_value, effect_to_value};
 pub(crate) use wire::{
@@ -103,6 +103,7 @@ impl LivecellForward {
                 connection_ttl,
                 stage.clone(),
                 push_budget,
+                metrics.clone(),
             )),
             mesh,
             runtime,

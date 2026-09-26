@@ -28,6 +28,34 @@ impl Fields {
             .filter(|value| !value.is_empty() && value.len() <= limit)
             .ok_or(Failure(AccountError::InvalidCredentials))
     }
+
+    /// 可编辑字段的校验：缺失与超长是输入问题，就近报在该字段旁，不冒充凭据错误。
+    pub fn field<'a>(
+        &self,
+        value: &'a Option<String>,
+        name: &'static str,
+        limit: usize,
+    ) -> Result<&'a str, FieldIssue> {
+        match value.as_deref() {
+            None | Some("") => Err(FieldIssue::new(name, "This field is required")),
+            Some(value) if value.len() > limit => {
+                Err(FieldIssue::new(name, "This value is too long"))
+            }
+            Some(value) => Ok(value),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct FieldIssue {
+    pub field: &'static str,
+    pub message: &'static str,
+}
+
+impl FieldIssue {
+    pub fn new(field: &'static str, message: &'static str) -> Self {
+        Self { field, message }
+    }
 }
 
 pub(super) async fn csrf(session: &Session) -> Result<String, Failure> {

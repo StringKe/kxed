@@ -16,7 +16,7 @@ pub(crate) fn status_with_cookie(
     session: Option<&str>,
 ) -> axum::response::Response {
     let status = StatusCode::from_u16(http_status).unwrap_or(StatusCode::BAD_GATEWAY);
-    let mut response = json_bytes(status, body.to_vec());
+    let mut response = json_bytes(status, body);
     if let Some(session) = session {
         session_cookie::apply(&mut response, session);
     }
@@ -24,7 +24,7 @@ pub(crate) fn status_with_cookie(
 }
 
 pub(crate) fn remount_reply(status: StatusCode, body: bytes::Bytes) -> axum::response::Response {
-    json_bytes(status, body.to_vec())
+    json_bytes(status, body)
 }
 
 pub(crate) fn failure_response(
@@ -76,11 +76,11 @@ pub(crate) fn protocol_error_response(error: ProtocolError) -> axum::response::R
     )
 }
 
-pub(crate) fn json_bytes(status: StatusCode, bytes: Vec<u8>) -> axum::response::Response {
+pub(crate) fn json_bytes(status: StatusCode, bytes: impl Into<Body>) -> axum::response::Response {
     (
         status,
         [(CONTENT_TYPE, "application/json; charset=utf-8")],
-        Body::from(bytes),
+        Into::<Body>::into(bytes),
     )
         .into_response()
 }

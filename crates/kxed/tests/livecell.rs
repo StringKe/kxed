@@ -174,9 +174,7 @@ async fn get_query_post_and_websocket_share_the_livecell_runtime() {
     assert!(capability.body.contains("websocket"));
     let asset = http(running.http, "GET", "/_livecell/runtime.js?v=test", None).await;
     assert_eq!(asset.status, 200);
-    assert!(asset
-        .headers
-        .contains("cache-control: public, max-age=31536000, immutable"));
+    assert!(asset.headers.contains("cache-control: no-cache"));
     assert_eq!(asset.body, kxed::plugins::livecell::sdui::RUNTIME_JS);
     let css = http(
         running.http,

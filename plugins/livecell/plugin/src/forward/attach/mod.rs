@@ -8,6 +8,7 @@ use super::socket::push_pump;
 use super::stream::stage::{inline_or_stream, StreamStage};
 use super::wire::{LcHeader, LcReply};
 use crate::mesh::{LivecellMesh, OwnerId};
+use crate::metrics::LivecellMetrics;
 use bytes::Bytes;
 use kxed_livecell::{ClientMessage, ConnectOutcome, LivecellRuntime, RuntimeError, Viewer};
 use std::collections::HashMap;
@@ -41,6 +42,7 @@ pub(crate) struct LivecellAttachments {
     connection_ttl: Duration,
     stage: Arc<StreamStage>,
     push_budget: Arc<Semaphore>,
+    metrics: Arc<LivecellMetrics>,
     /// drain 之后不再接纳新的远端连接：接入节点收到 Draining 后让浏览器迁往存活节点。
     closed: AtomicBool,
     inner: Mutex<HashMap<AttachKey, AttachedConnection>>,
@@ -58,6 +60,7 @@ pub(crate) struct PumpDeps {
     pub(super) viewer: Viewer,
     pub(super) receiver: broadcast::Receiver<kxed_livecell::SessionPush>,
     pub(super) budget: Arc<Semaphore>,
+    pub(super) metrics: Arc<LivecellMetrics>,
 }
 
 impl LivecellAttachments {
@@ -68,6 +71,7 @@ impl LivecellAttachments {
         connection_ttl: Duration,
         stage: Arc<StreamStage>,
         push_budget: Arc<Semaphore>,
+        metrics: Arc<LivecellMetrics>,
     ) -> Self {
         Self {
             mesh,
@@ -76,6 +80,7 @@ impl LivecellAttachments {
             connection_ttl,
             stage,
             push_budget,
+            metrics,
             closed: AtomicBool::new(false),
             inner: Mutex::new(HashMap::new()),
         }
@@ -251,6 +256,7 @@ impl LivecellAttachments {
                 viewer: viewer.clone(),
                 receiver: connected.receiver,
                 budget: self.push_budget.clone(),
+                metrics: self.metrics.clone(),
             }),
         ))
         .abort_handle();

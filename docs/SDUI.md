@@ -414,7 +414,7 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 这里的组件只负责呈现。用户名、密码和可选 TOTP 的业务流程由应用或 Fly 提供。`LoginForm` 给出 username、password 与 remember 三个字段，autocomplete 分别是 `username` 与 `current-password`。密码走 `TextInput::password()`，因此默认敏感：值不进 `data-livecell-store` 快照，重挂后为空。
 
-原生 HTTP 表单可以使用 `AccountPage`、`AccountForm` 和 `AccountInput`。页面按 builder 调用顺序组合内容与表单，生成标题、标签、错误或成功反馈，支持 `lang`、`class` 和应用自有 `style`。`document(csrf)` 把宿主提供的 token 写入每个 POST 表单；组件不生成或验证 token，也不建立 session。密码输入不回显值，不进入 Livecell 字段模型。Fly host 使用这些通用组件，并显式附加自己的后台主题。
+原生 HTTP 表单可以使用 `AccountPage`、`AccountForm` 和 `AccountInput`。页面按 builder 调用顺序组合内容与表单，生成标题、标签、错误或成功反馈，支持 `lang`、`class` 和应用自有 `style`。`document(csrf)` 把宿主提供的 token 写入每个 POST 表单；组件不生成或验证 token，也不建立 session。密码输入不回显值，不进入 Livecell 字段模型。`AccountInput::error` 把校验错误渲染在该输入下方，并以 `aria-invalid` 与 `aria-describedby` 关联。Fly host 使用这些通用组件，并显式附加自己的后台主题。
 
 TOTP 分三个表单。
 

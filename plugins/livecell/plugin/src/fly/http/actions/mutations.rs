@@ -1,3 +1,5 @@
+use super::forms::FieldIssue;
+use super::pages::Feedback;
 use super::{forms, pages, redirect, session, Failure, FlyAccounts};
 use axum::response::Response;
 use kxed_livecell_fly::account::AccountError;
@@ -19,31 +21,23 @@ pub(in crate::fly::http) async fn account_action(
     }
     let viewer = super::super::authenticated(&accounts, &session).await?;
     let limit = accounts.installed()?.config.max_credential_bytes;
-    let result = match action {
-        "profile" => match fields.required(&fields.display_name, limit) {
+    let result: Result<(), Feedback> = match action {
+        "profile" => match fields.field(&fields.display_name, "display_name", limit) {
             Ok(name) => accounts
                 .service
                 .update_profile(&viewer, name)
                 .await
-                .map_err(Failure),
-            Err(error) => Err(error),
+                .map_err(Feedback::Account),
+            Err(issue) => Err(Feedback::Field(issue)),
         },
-        "password" => {
-            let current = fields.required(&fields.current_password, limit);
-            let password = fields.required(&fields.password, limit);
-            match (current, password) {
-                (Ok(current), Ok(password))
-                    if fields.password_confirmation.as_deref() == Some(password) =>
-                {
-                    accounts
-                        .service
-                        .change_password(&viewer, current, password)
-                        .await
-                        .map_err(Failure)
-                }
-                _ => Err(Failure(AccountError::InvalidCredentials)),
-            }
-        }
+        "password" => match password_fields(&fields, limit) {
+            Ok((current, password)) => accounts
+                .service
+                .change_password(&viewer, current, password)
+                .await
+                .map_err(Feedback::Account),
+            Err(issue) => Err(Feedback::Field(issue)),
+        },
         "tenant" => match fields.required(&fields.tenant, 256) {
             Ok(tenant) if !matches!(tenant, "." | "..") => {
                 match accounts.service.select_tenant(&viewer, tenant).await {
@@ -55,22 +49,22 @@ pub(in crate::fly::http) async fn account_action(
                             .await?;
                         return Ok(redirect(&accounts.home(Some(tenant))));
                     }
-                    Err(error) => Err(Failure(error)),
+                    Err(error) => Err(Feedback::Account(error)),
                 }
             }
-            Ok(_) => Err(Failure(AccountError::Denied)),
-            Err(error) => Err(error),
+            Ok(_) => Err(Feedback::Account(AccountError::Denied)),
+            Err(Failure(error)) => Err(Feedback::Account(error)),
         },
         "totp-start" | "totp-confirm" | "totp-disable" => {
             return super::totp::action(&accounts, &session, &viewer, &fields, action, limit).await;
         }
-        _ => Err(Failure(AccountError::Denied)),
+        _ => Err(Feedback::Account(AccountError::Denied)),
     };
-    if let Err(Failure(error)) = result {
+    if let Err(feedback) = result {
         return pages::profile_response(
             &accounts,
             &session,
-            Some(error),
+            Some(feedback),
             fields.display_name.as_deref(),
         )
         .await;
@@ -89,4 +83,16 @@ pub(in crate::fly::http) async fn account_action(
     }
     session.insert(session::NOTICE_KEY, "Profile saved").await?;
     Ok(redirect(&accounts.path("profile")))
+}
+
+fn password_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), FieldIssue> {
+    let current = fields.field(&fields.current_password, "current_password", limit)?;
+    let password = fields.field(&fields.password, "password", limit)?;
+    if fields.password_confirmation.as_deref() != Some(password) {
+        return Err(FieldIssue::new(
+            "password_confirmation",
+            "The passwords do not match",
+        ));
+    }
+    Ok((current, password))
 }

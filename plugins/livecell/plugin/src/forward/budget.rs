@@ -10,7 +10,7 @@ use tokio::sync::Semaphore;
 const SOURCE_BUCKETS: usize = 4096;
 /// 参与哈希的来源字符串上限：更长的输入不增加区分度，只增加每请求的哈希开销。
 const MAX_SOURCE_BYTES: usize = 256;
-/// 背压等待的轮询下限：低于它只会空转，高于它会让正常速率的帧感到卡顿。
+/// 背压等待单次睡眠的下限：按令牌亏空算出的时长低于它只会空转。
 const WAIT_GRANULARITY: Duration = Duration::from_millis(5);
 
 /// 接入节点的并发闸与按来源限流。信号量 try_acquire 失败直接 503 不排队；
@@ -95,27 +95,28 @@ impl AdmissionGate {
         budget: Duration,
     ) -> Result<Admission, AdmissionRejected> {
         let deadline = Instant::now() + budget;
+        // 先等令牌再取并发额度：被限速的连接不能在等待期间占住会话面的额度。
+        while let Err(deficit) = self.try_token(source) {
+            let now = Instant::now();
+            if now >= deadline {
+                return Err(AdmissionRejected::Rate);
+            }
+            tokio::time::sleep(deficit.max(WAIT_GRANULARITY).min(deadline - now)).await;
+        }
         let permit =
             tokio::time::timeout_at(deadline.into(), self.sessions.clone().acquire_owned())
                 .await
                 .map_err(|_| AdmissionRejected::Inflight)?
                 .map_err(|_| AdmissionRejected::Inflight)?;
-        loop {
-            match self.take_token(source) {
-                Some(()) => return Ok(Admission { _permit: permit }),
-                None => {
-                    let now = Instant::now();
-                    if now >= deadline {
-                        return Err(AdmissionRejected::Rate);
-                    }
-                    let wait = WAIT_GRANULARITY.min(deadline - now);
-                    tokio::time::sleep(wait).await;
-                }
-            }
-        }
+        Ok(Admission { _permit: permit })
     }
 
     fn take_token(&self, key: &str) -> Option<()> {
+        self.try_token(key).ok()
+    }
+
+    /// 取不到令牌时返回补足一枚令牌还需的时长，等待方据此一次睡够而不是轮询。
+    fn try_token(&self, key: &str) -> Result<(), Duration> {
         let index = bucket_index(key);
         let mut sources = self.sources.lock().expect("Livecell source buckets");
         let bucket = &mut sources[index];
@@ -125,10 +126,10 @@ impl AdmissionGate {
         bucket.last_refill = now;
         if bucket.tokens >= 1.0 {
             bucket.tokens -= 1.0;
-            Some(())
-        } else {
-            None
+            return Ok(());
         }
+        let deficit = (1.0 - bucket.tokens) / self.source_rps.max(f64::MIN_POSITIVE);
+        Err(Duration::try_from_secs_f64(deficit).unwrap_or(Duration::MAX))
     }
 }
 

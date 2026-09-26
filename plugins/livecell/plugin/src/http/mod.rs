@@ -102,7 +102,7 @@ async fn command(
     let peer = peer_addr(request.extensions());
     let limit = runtime.config().max_request_bytes;
     let body = match axum::body::to_bytes(request.into_body(), limit).await {
-        Ok(body) => body.to_vec(),
+        Ok(body) => Vec::from(body),
         Err(_) => return protocol_error_response(ProtocolError::MessageTooLarge { limit }),
     };
     let Some(forward) = forward else {
@@ -230,17 +230,18 @@ async fn deliver_owner(
         });
     }
     let viewer = guard_viewer(ctx.request_context(), probe.guard.as_deref());
-    match forward.ask_owner(node, op, &viewer, payload.into()).await {
+    let reply = forward.ask_owner(node, op, &viewer, payload.into()).await;
+    if let Ok((reply, _)) = &reply {
+        forward.record_reply(op, reply);
+    }
+    match reply {
         Ok((
             LcReply::Inline {
                 http_status,
                 session,
             },
             body,
-        )) => {
-            forward.record_ok(op);
-            status_with_cookie(http_status, body, session.as_deref())
-        }
+        )) => status_with_cookie(http_status, body, session.as_deref()),
         Ok((reply @ LcReply::Stream { .. }, _)) => {
             match forward.fetch_stream(node, &reply, &viewer).await {
                 Ok((http_status, session, body)) => {

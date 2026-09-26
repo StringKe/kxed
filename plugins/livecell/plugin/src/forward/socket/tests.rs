@@ -1,9 +1,16 @@
-use super::super::{ForwardFailure, LcOp, LcReply, LivecellForward};
-use crate::mesh::{LocalLivecellMesh, MeshAskError};
+use super::super::attach::PumpDeps;
+use super::super::{ForwardFailure, LcHeader, LcOp, LcReply, LivecellForward};
+use super::push_pump;
+use crate::mesh::{LivecellMesh, LocalLivecellMesh, MeshAskError, MeshInbound, OwnerId};
+use crate::metrics::LivecellMetrics;
 use bytes::Bytes;
-use kxed_livecell::{Layout, LivecellRuntime};
-use std::sync::Arc;
+use kxed_livecell::{
+    ComponentEvent, ComponentFuture, ConnectOutcome, Effect, EventContext, Html, Layout,
+    LiveComponent, LivecellRuntime, MountContext, RenderContext, Viewer,
+};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::sync::Semaphore;
 
 fn forward(max_channels: usize) -> LivecellForward {
     LivecellForward::new(
@@ -24,12 +31,157 @@ fn forward(max_channels: usize) -> LivecellForward {
     )
 }
 
-fn count(metrics: &str, op: &str, outcome: &str) -> Option<u64> {
-    let prefix = format!("kxed_livecell_forward_total{{op=\"{op}\",outcome=\"{outcome}\"}} ");
+fn sample(metrics: &str, series: &str) -> Option<u64> {
+    let prefix = format!("{series} ");
     metrics
         .lines()
         .find_map(|line| line.strip_prefix(&prefix))
         .and_then(|value| value.parse().ok())
+}
+
+fn count(metrics: &str, op: &str, outcome: &str) -> Option<u64> {
+    sample(
+        metrics,
+        &format!("kxed_livecell_forward_total{{op=\"{op}\",outcome=\"{outcome}\"}}"),
+    )
+}
+
+struct Room;
+
+impl LiveComponent for Room {
+    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        context.subscribe("room");
+        Box::pin(async { Ok(()) })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn render(&self, _context: RenderContext<'_>) -> Html {
+        Html::text("room")
+    }
+}
+
+/// owner 对一条非法 HTTP 转发消息给出 400 是业务结论：它只进 owner 侧 family，
+/// 且归为 ok；记成接入侧的 busy 会让失败率告警误报。
+#[tokio::test]
+async fn an_owner_side_client_error_is_an_owner_ok_not_an_ingress_busy() {
+    let forward = forward(4);
+    let header = LcHeader::from_viewer([0; 8], LcOp::Message, &Viewer::anonymous())
+        .encode()
+        .unwrap();
+    let payload = Bytes::from_static(br#"{"session":null,"body":{}}"#);
+    let inbound = Arc::new(forward.inbound());
+    let reply = inbound
+        .on_ask_parts(MeshInbound::new(Some(OwnerId::new(1)), header, payload))
+        .await
+        .expect("owner replies with an inline verdict");
+    let (reply, _) = reply.into_parts();
+    assert!(matches!(
+        LcReply::decode(&reply).unwrap(),
+        LcReply::Inline {
+            http_status: 400,
+            ..
+        }
+    ));
+
+    let metrics = forward.render_metrics();
+    let owner = |outcome: &str| {
+        sample(
+            &metrics,
+            &format!("kxed_livecell_forward_owner_total{{op=\"message\",outcome=\"{outcome}\"}}"),
+        )
+    };
+    assert_eq!(owner("ok"), Some(1), "{metrics}");
+    assert_eq!(owner("busy"), Some(0), "{metrics}");
+    assert_eq!(count(&metrics, "message", "ok"), Some(0), "{metrics}");
+    assert_eq!(count(&metrics, "message", "busy"), Some(0), "{metrics}");
+}
+
+/// 按 session tag 转发到 owner 的重挂只在 owner 上执行：结果不进 remount_total，
+/// 滚动发布期间的恢复成功率就无从量化。
+#[tokio::test]
+async fn a_forwarded_remount_is_counted_on_the_owner() {
+    let forward = forward(4);
+    let header = LcHeader::from_viewer([0; 8], LcOp::Message, &Viewer::anonymous())
+        .encode()
+        .unwrap();
+    let remount = serde_json::json!({
+        "version": 1, "kind": "remount", "event_id": "e1", "target": "/", "revision": 0,
+        "page": "1".repeat(32), "connection": "2".repeat(32), "csrf": "3".repeat(32),
+    });
+    let payload = serde_json::to_vec(&serde_json::json!({"session": null, "body": remount}));
+    let inbound = Arc::new(forward.inbound());
+    inbound
+        .on_ask_parts(MeshInbound::new(
+            Some(OwnerId::new(1)),
+            header,
+            Bytes::from(payload.unwrap()),
+        ))
+        .await
+        .expect("owner replies with an inline verdict");
+    let metrics = forward.render_metrics();
+    assert_eq!(
+        sample(&metrics, "kxed_livecell_remount_total{outcome=\"invalid\"}"),
+        Some(1),
+        "{metrics}"
+    );
+}
+
+/// 回推 tell 被拒时整条推送丢失，浏览器收不到新状态：必须留下按原因区分的计数。
+#[tokio::test]
+async fn a_push_the_mesh_rejects_is_counted_as_dropped() {
+    let runtime = Arc::new(LivecellRuntime::default());
+    runtime.page("/room", || Room).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/room", None, viewer.clone()).await.unwrap();
+    let connect = serde_json::json!({
+        "version": 1, "kind": "connect", "event_id": "connect", "target": "connect", "revision": 0,
+        "page": mounted.page, "connection": mounted.connection, "csrf": mounted.csrf,
+    });
+    let message = runtime
+        .decode_message(connect.to_string().as_bytes())
+        .unwrap();
+    let ConnectOutcome::Attached(connected) = runtime.connect(message, &viewer).await.unwrap()
+    else {
+        panic!("the live page attaches");
+    };
+    let metrics = Arc::new(LivecellMetrics::new());
+    let mesh: Arc<dyn LivecellMesh> = Arc::new(LocalLivecellMesh::new());
+    let pump = tokio::spawn(push_pump(PumpDeps {
+        runtime: runtime.clone(),
+        mesh,
+        epoch: [0; 8],
+        target: OwnerId::new(1),
+        channel: 1,
+        session: connected.session.clone(),
+        current_page: Arc::new(Mutex::new(connected.page.clone())),
+        viewer: viewer.clone(),
+        receiver: connected.receiver,
+        budget: Arc::new(Semaphore::new(4)),
+        metrics: metrics.clone(),
+    }));
+    let effect = Effect::Event {
+        name: "ping".to_string(),
+        payload: serde_json::json!({}),
+    };
+    runtime.push("room", effect).await.unwrap();
+    let series = "kxed_livecell_push_dropped_total{reason=\"tell\"}";
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while sample(&metrics.render(), series) != Some(1) {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "{}",
+            metrics.render()
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    pump.abort();
 }
 
 /// 通道表满时浏览器连接只能被关闭：没有计数，运维在 /metrics 上看不到任何拒绝。

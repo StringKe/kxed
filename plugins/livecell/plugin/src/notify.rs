@@ -152,24 +152,19 @@ impl LivecellFanout {
                         Bytes::from(payload),
                     )
                     .await;
+                forward.record_socket_reply(LcOp::Notify, &asked);
                 match asked {
                     Ok((
                         LcReply::Inline {
                             http_status: 200, ..
                         },
                         body,
-                    )) => {
-                        forward.record_ok(LcOp::Notify);
-                        notification_from_reply(&body)
-                            .ok_or(RuntimeError::Serialization("livecell notify reply".into()))
-                    }
+                    )) => notification_from_reply(&body)
+                        .ok_or(RuntimeError::Serialization("livecell notify reply".into())),
                     Ok((LcReply::Missing, body)) => Err(not_found_from_reply(&body)),
                     Ok((LcReply::Busy | LcReply::Draining, _)) => Err(RuntimeError::Addressing),
                     Ok(_) => Err(RuntimeError::Serialization("livecell notify reply".into())),
-                    Err(failure) => {
-                        forward.record_failure(LcOp::Notify, &failure);
-                        Err(RuntimeError::Addressing)
-                    }
+                    Err(_) => Err(RuntimeError::Addressing),
                 }
             }
         }
@@ -206,25 +201,20 @@ impl LivecellFanout {
                         Bytes::from(payload),
                     )
                     .await;
+                forward.record_socket_reply(LcOp::NotificationAction, &asked);
                 match asked {
                     Ok((
                         LcReply::Inline {
                             http_status: 200, ..
                         },
                         body,
-                    )) => {
-                        forward.record_ok(LcOp::NotificationAction);
-                        effect_from_reply(&body)
-                    }
+                    )) => effect_from_reply(&body),
                     Ok((LcReply::Missing, body)) => Err(not_found_from_reply(&body)),
                     Ok((LcReply::Busy | LcReply::Draining, _)) => Err(RuntimeError::Addressing),
                     Ok(_) => Err(RuntimeError::Serialization(
                         "livecell notification action reply".into(),
                     )),
-                    Err(failure) => {
-                        forward.record_failure(LcOp::NotificationAction, &failure);
-                        Err(RuntimeError::Addressing)
-                    }
+                    Err(_) => Err(RuntimeError::Addressing),
                 }
             }
         }

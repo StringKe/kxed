@@ -1,3 +1,4 @@
+use super::forms::FieldIssue;
 use super::{authenticated, forms, protected, Failure};
 use crate::fly::FlyAccounts;
 use axum::{
@@ -70,12 +71,33 @@ pub(super) async fn profile(
     profile_response(&accounts, &session, None, None).await
 }
 
+/// 账户页的失败反馈：服务端结论显示在页首，输入问题显示在对应字段旁。
+pub(super) enum Feedback {
+    Account(AccountError),
+    Field(FieldIssue),
+}
+
+impl From<AccountError> for Feedback {
+    fn from(error: AccountError) -> Self {
+        Self::Account(error)
+    }
+}
+
 pub(super) async fn profile_response(
     accounts: &FlyAccounts,
     session: &Session,
-    error: Option<AccountError>,
+    feedback: Option<Feedback>,
     display_name: Option<&str>,
 ) -> Result<Response, Failure> {
+    let (error, issue) = match feedback {
+        Some(Feedback::Account(error)) => (Some(error), None),
+        Some(Feedback::Field(issue)) => (None, Some(issue)),
+        None => (None, None),
+    };
+    let mark = |input: AccountInput, name: &str| match issue {
+        Some(issue) if issue.field == name => input.error(issue.message),
+        _ => input,
+    };
     let viewer = match authenticated(accounts, session).await {
         Ok(viewer) => viewer,
         Err(Failure(kxed_livecell_fly::account::AccountError::InvalidCredentials)) => {
@@ -97,25 +119,29 @@ pub(super) async fn profile_response(
             AccountForm::new(accounts.path("profile"), "Save profile")
                 .heading("Profile")
                 .primary()
-                .input(AccountInput::text(
+                .input(mark(
+                    AccountInput::text(
+                        "display_name",
+                        "Display name",
+                        display_name.unwrap_or(&profile.display_name),
+                    ),
                     "display_name",
-                    "Display name",
-                    display_name.unwrap_or(&profile.display_name),
                 )),
         )
         .form(
             AccountForm::new(accounts.path("password"), "Change password")
                 .heading("Password")
-                .input(AccountInput::password(
+                .input(mark(
+                    AccountInput::password("current_password", "Current password", false),
                     "current_password",
-                    "Current password",
-                    false,
                 ))
-                .input(AccountInput::password("password", "New password", true))
-                .input(AccountInput::password(
+                .input(mark(
+                    AccountInput::password("password", "New password", true),
+                    "password",
+                ))
+                .input(mark(
+                    AccountInput::password("password_confirmation", "Confirm new password", true),
                     "password_confirmation",
-                    "Confirm new password",
-                    true,
                 )),
         );
     if profile.totp_enabled {
@@ -172,7 +198,11 @@ pub(super) async fn profile_response(
                 .to_html(),
         );
     }
-    response(page, session, error).await
+    let mut reply = response(page, session, error).await?;
+    if issue.is_some() {
+        *reply.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
+    }
+    Ok(reply)
 }
 
 pub(super) async fn render(page: AccountPage, session: &Session) -> Result<Response, Failure> {

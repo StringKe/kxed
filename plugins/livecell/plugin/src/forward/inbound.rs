@@ -7,7 +7,7 @@ use super::wire::{
     LcHeader, LcMessage, LcOp, LcRender, LcReply, LcUploadAuth, LcUploadCommit, LcUploadCredentials,
 };
 use crate::mesh::{MeshHandlerError, MeshInbound, MeshReply, OwnerId};
-use crate::metrics::{ForwardOp, LivecellMetrics};
+use crate::metrics::{ForwardOp, LivecellMetrics, RemountOutcome};
 use bytes::Bytes;
 use kxed_core::plugin::PluginId;
 use kxed_livecell::{
@@ -85,10 +85,11 @@ impl LivecellInbound {
             }
         })
         .await;
-        self.metrics
-            .record_forward(owner_op(op), owner_outcome(&outcome));
-        self.metrics
-            .record_forward_micros(owner_op(op), started.elapsed().as_micros() as u64);
+        self.metrics.record_owner(
+            owner_op(op),
+            owner_outcome(&outcome),
+            started.elapsed().as_micros() as u64,
+        );
         // 失败也必须带 JSON body：接入节点把 owner 的 4xx 原样透传给浏览器，
         // 空 body 会让 runtime.js 拿到一个无法解析的错误响应。
         let (reply, body) = match outcome {
@@ -191,7 +192,11 @@ impl LivecellInbound {
             let remounted = self
                 .runtime
                 .remount(message, &viewer, request.session.as_deref())
-                .await?;
+                .await
+                .inspect_err(|error| {
+                    self.metrics.record_remount(RemountOutcome::of_error(error))
+                })?;
+            self.metrics.record_remount(RemountOutcome::Ok);
             let session = remounted.session_changed.then_some(remounted.session);
             let body = self
                 .runtime

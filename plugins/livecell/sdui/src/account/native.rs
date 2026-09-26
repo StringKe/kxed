@@ -1,7 +1,7 @@
 use crate::{
     AssetSource, Assets, Html, HtmlBody, HtmlButton, HtmlDiv, HtmlForm, HtmlH2, HtmlHead, HtmlHtml,
-    HtmlInput, HtmlLabel, HtmlLink, HtmlMeta, HtmlP, HtmlStyle, HtmlTitle, SimplePage, Style,
-    ToHtml,
+    HtmlInput, HtmlLabel, HtmlLink, HtmlMeta, HtmlP, HtmlSpan, HtmlStyle, HtmlTitle, SimplePage,
+    Style, ToHtml,
 };
 
 pub struct AccountInput {
@@ -11,6 +11,7 @@ pub struct AccountInput {
     autocomplete: &'static str,
     value: String,
     required: bool,
+    error: Option<String>,
 }
 
 impl AccountInput {
@@ -26,6 +27,7 @@ impl AccountInput {
             autocomplete: "off",
             value: value.into(),
             required: true,
+            error: None,
         }
     }
 
@@ -49,6 +51,12 @@ impl AccountInput {
         self
     }
 
+    /// 校验错误就近显示在输入框下方，并经 aria-describedby 关联给读屏。
+    pub fn error(mut self, message: impl Into<String>) -> Self {
+        self.error = Some(message.into());
+        self
+    }
+
     fn kind(mut self, value: &'static str) -> Self {
         self.kind = value;
         self
@@ -68,12 +76,28 @@ impl AccountInput {
         if self.kind != "password" {
             input = input.attr("value", self.value);
         }
-        HtmlLabel::new()
+        let mut error = None;
+        if let Some(message) = self.error {
+            let error_id = format!("{id}-error");
+            input = input
+                .attr("aria-invalid", "true")
+                .attr("aria-describedby", &error_id);
+            error = Some(
+                HtmlSpan::new()
+                    .attr("id", error_id)
+                    .class("kxed-account-field-error")
+                    .child(Html::text(&message)),
+            );
+        }
+        let mut label = HtmlLabel::new()
             .attr("for", id)
             .class("kxed-account-field")
             .child(Html::text(&self.label))
-            .child(input)
-            .to_html()
+            .child(input);
+        if let Some(error) = error {
+            label = label.child(error);
+        }
+        label.to_html()
     }
 }
 

@@ -30,7 +30,8 @@ pub(super) async fn action(
             let enrollment = match result {
                 Ok(enrollment) => enrollment,
                 Err(Failure(error)) => {
-                    return pages::profile_response(accounts, session, Some(error), None).await
+                    return pages::profile_response(accounts, session, Some(error.into()), None)
+                        .await
                 }
             };
             let page = AccountPage::new("Enable authenticator")
@@ -71,7 +72,7 @@ pub(super) async fn action(
                 _ => Err(Failure(AccountError::InvalidCredentials)),
             };
             if let Err(Failure(error)) = result {
-                return pages::profile_response(accounts, session, Some(error), None).await;
+                return pages::profile_response(accounts, session, Some(error.into()), None).await;
             }
             revoke(accounts, session, viewer).await?;
             Ok(redirect(&accounts.path("login")))

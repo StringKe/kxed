@@ -131,10 +131,13 @@ async fn forwarded_render(
         Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
     };
     let request_viewer = target.viewer;
-    match forward
+    let reply = forward
         .ask_owner(node, LcOp::Render, request_viewer, payload.into())
-        .await
-    {
+        .await;
+    if let Ok((reply, _)) = &reply {
+        forward.record_reply(LcOp::Render, reply);
+    }
+    match reply {
         Ok((
             LcReply::Inline {
                 http_status,
@@ -142,7 +145,6 @@ async fn forwarded_render(
             },
             body,
         )) => {
-            forward.record_ok(LcOp::Render);
             if http_status == 200 {
                 html_response(body, session.as_deref())
             } else {

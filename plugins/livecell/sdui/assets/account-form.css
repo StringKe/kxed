@@ -24,6 +24,15 @@
   background: var(--kxed-surface);
 }
 
+.kxed-account-field input[aria-invalid="true"] {
+  border-color: var(--kxed-danger);
+}
+
+.kxed-account-field-error {
+  color: var(--kxed-danger);
+  font-size: 0.875rem;
+}
+
 .kxed-account-field input:focus-visible {
   outline: 2px solid var(--kxed-primary);
   outline-offset: 3px;

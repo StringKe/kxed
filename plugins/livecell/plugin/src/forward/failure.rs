@@ -133,15 +133,21 @@ impl ForwardWireError {
     }
 }
 
-/// owner 侧计数的统一出口：Missing/Draining/Busy 是接入节点必须特殊处置的信号。
-pub(crate) fn owner_outcome(
-    outcome: &Result<(LcReply, Bytes), InboundFailure>,
-) -> super::ForwardOutcome {
+/// 接入侧与 owner 侧共用的归类：Inline 与 Stream 都表示转发已完成，owner 给出的
+/// 4xx/5xx 是业务结论而不是转发失败；Missing/Draining/Busy 是需要特殊处置的信号。
+pub(crate) fn reply_outcome(reply: &LcReply) -> ForwardOutcome {
+    match reply {
+        LcReply::Missing => ForwardOutcome::Missing,
+        LcReply::Draining => ForwardOutcome::Draining,
+        LcReply::Busy => ForwardOutcome::Busy,
+        LcReply::Inline { .. } | LcReply::Stream { .. } => ForwardOutcome::Ok,
+    }
+}
+
+/// owner 侧按实际回给接入节点的 LcReply 计数，失败先经同一张换算表。
+pub(crate) fn owner_outcome(outcome: &Result<(LcReply, Bytes), InboundFailure>) -> ForwardOutcome {
     match outcome {
-        Ok((LcReply::Missing, _)) => super::ForwardOutcome::Missing,
-        Ok((LcReply::Draining, _)) => super::ForwardOutcome::Draining,
-        Ok((LcReply::Busy, _)) => super::ForwardOutcome::Busy,
-        Ok(_) => super::ForwardOutcome::Ok,
-        Err(_) => super::ForwardOutcome::Busy,
+        Ok((reply, _)) => reply_outcome(reply),
+        Err(error) => reply_outcome(&LcReply::from(error)),
     }
 }

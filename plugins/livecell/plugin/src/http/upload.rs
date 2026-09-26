@@ -113,22 +113,22 @@ async fn forwarded_upload(
         Ok(payload) => payload,
         Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
     };
-    let ticket = match forward
+    let reply = forward
         .ask_owner(node, LcOp::UploadAuth, viewer, auth.into())
-        .await
-    {
+        .await;
+    if let Ok((reply, _)) = &reply {
+        forward.record_reply(LcOp::UploadAuth, reply);
+    }
+    let ticket = match reply {
         Ok((
             LcReply::Inline {
                 http_status: 200, ..
             },
             body,
-        )) => {
-            forward.record_ok(LcOp::UploadAuth);
-            match decode_ticket(&body) {
-                Some(ticket) => ticket,
-                None => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
-            }
-        }
+        )) => match decode_ticket(&body) {
+            Some(ticket) => ticket,
+            None => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
+        },
         Ok((LcReply::Missing, _)) => return runtime_error_response(RuntimeError::PageNotFound),
         // owner 的 4xx 是对这次上传的终局结论：洗成 503 会让浏览器无限重试
         // 一个永远不会成功的请求。
@@ -161,19 +161,19 @@ async fn commit(
         Ok(payload) => payload,
         Err(_) => return retry_after(StatusCode::SERVICE_UNAVAILABLE),
     };
-    match forward
+    let reply = forward
         .ask_owner(node, LcOp::UploadCommit, viewer, commit.into())
-        .await
-    {
+        .await;
+    if let Ok((reply, _)) = &reply {
+        forward.record_reply(LcOp::UploadCommit, reply);
+    }
+    match reply {
         Ok((
             LcReply::Inline {
                 http_status: 200, ..
             },
             _,
-        )) => {
-            forward.record_ok(LcOp::UploadCommit);
-            (StatusCode::OK, axum::Json(uploaded)).into_response()
-        }
+        )) => (StatusCode::OK, axum::Json(uploaded)).into_response(),
         // 票据已随 TTL 或 page 回收消失，而 handler 已写完字节：raced 语义，
         // 不诱导重试上传。
         Ok((LcReply::Missing, _)) => runtime_error_response(RuntimeError::UploadRaced),
@@ -256,7 +256,7 @@ async fn read_body(
             RuntimeError::InvalidUpload,
         )));
     }
-    Ok(bytes.to_vec())
+    Ok(Vec::from(bytes))
 }
 
 fn declared_length(headers: &axum::http::HeaderMap) -> Option<usize> {

@@ -4,7 +4,7 @@
 use super::{seq_key, target_label, RELAY_INGRESS};
 use crate::forward::{
     assets_from_descriptors, effect_from_value, LcRelay, LcRelayBody, LcRelayTarget, LcReply,
-    LivecellForward,
+    LivecellForward, SeqVerdict,
 };
 use crate::mesh::OwnerId;
 use futures_util::stream::FuturesUnordered;
@@ -22,6 +22,7 @@ pub(crate) fn spawn_relay_ingress(
     };
     let limit = forward.max_inflight();
     let stop = ctx.stop_token();
+    let order = Arc::new(tokio::sync::Mutex::new(()));
     ctx.spawn("livecell-relay-ingress", async move {
         let mut running = FuturesUnordered::new();
         loop {
@@ -32,25 +33,31 @@ pub(crate) fn spawn_relay_ingress(
                     let Some((source, body)) = received else {
                         return Ok(());
                     };
-                    running.push(deliver_relayed(forward.clone(), source, body));
+                    running.push(deliver_relayed(forward.clone(), order.clone(), source, body));
                 }
             }
         }
     })
 }
 
-async fn deliver_relayed(forward: Arc<LivecellForward>, source: OwnerId, body: LcRelayBody) {
+async fn deliver_relayed(
+    forward: Arc<LivecellForward>,
+    order: Arc<tokio::sync::Mutex<()>>,
+    source: OwnerId,
+    body: LcRelayBody,
+) {
     let metrics = forward.metrics();
     if let LcRelayBody::Retire { page, session } = &body {
         // touch_connection 只在 page 登记于该 session 时成功：token 可被旁人看到，
         // session cookie 不能，伪造的作废因此摘不掉别人的页面。
+        // 只有一个节点持有该 page，其余节点未命中是常态，记 skipped。
         let runtime = forward.runtime();
         if runtime.touch_connection(session, page).is_err() {
-            metrics.record_relay("all", "rejected");
+            metrics.record_relay("retire", "skipped");
             return;
         }
         let _ = runtime.drop_page(page).await;
-        metrics.record_relay("all", "delivered");
+        metrics.record_relay("retire", "delivered");
         return;
     }
     let relay = match reassemble_relay(&forward, source, body).await {
@@ -67,13 +74,21 @@ async fn deliver_relayed(forward: Arc<LivecellForward>, source: OwnerId, body: L
     };
     let runtime = forward.runtime().clone();
     let assets = assets_from_descriptors(&runtime, &relay.delivery.assets, &metrics);
-    // 序号缺口证明中间有整帧被丢弃：先补一条 lagged 事件，浏览器据此按既有的
-    // livecell:realtime-lagged 路径重取状态，而不是静默看到一份跳跃的 DOM。
-    if forward
+    // 拉取并发、序号判定与投递串行：大载荷拉取中的旧帧晚于新帧完成时放弃，
+    // 不能覆盖新 DOM；缺口证明中间有帧被丢弃，先补 lagged 让浏览器重取状态。
+    let _ordered = order.lock().await;
+    let window = forward.max_inflight() as u64;
+    match forward
         .sequencer()
-        .gap(source, &seq_key(&relay.target), relay.seq)
+        .admit(source, &seq_key(&relay.target), relay.seq, window)
     {
-        notify_lagged(&runtime, &relay.target).await;
+        SeqVerdict::Stale => {
+            metrics.record_relay(label, "skipped");
+            notify_lagged(&runtime, &relay.target).await;
+            return;
+        }
+        SeqVerdict::Gap => notify_lagged(&runtime, &relay.target).await,
+        SeqVerdict::Next => {}
     }
     let delivery = RELAY_INGRESS.scope((), async move {
         match relay.target {

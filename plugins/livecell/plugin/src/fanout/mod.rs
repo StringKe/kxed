@@ -61,39 +61,54 @@ pub(crate) fn relay_closure(
                 return;
             }
         };
+        let header = LcHeader::from_viewer(epoch, LcOp::Relay, &Viewer::anonymous());
+        let Ok(metadata) = header.encode() else {
+            metrics.record_relay(label, "rejected");
+            return;
+        };
+        // 内联载荷对每个 peer 字节相同，只序列化一次；暂存载荷每个 peer 各占一条
+        // 暂存条目，body 只能逐个生成。
+        let inline = if payload.len() <= LC_INLINE_BYTES {
+            match serde_json::to_vec(&LcRelayBody::Inline(relay)) {
+                Ok(bytes) => Some(Bytes::from(bytes)),
+                Err(_) => {
+                    metrics.record_relay(label, "rejected");
+                    return;
+                }
+            }
+        } else {
+            None
+        };
         let local = mesh.local_owner();
         for peer in mesh
             .live_owners()
             .into_iter()
             .filter(|owner| *owner != local)
         {
-            let body = if payload.len() <= LC_INLINE_BYTES {
-                LcRelayBody::Inline(relay.clone())
-            } else {
-                match stage.stage(payload.clone()) {
-                    Ok((stream, chunks, _)) => LcRelayBody::Stream { stream, chunks },
-                    Err(_) => {
+            let body_bytes = match &inline {
+                Some(bytes) => bytes.clone(),
+                None => match staged_body(&stage, &payload) {
+                    Some(bytes) => bytes,
+                    None => {
                         metrics.record_relay(label, "rejected");
                         continue;
                     }
-                }
+                },
             };
-            let Ok(body_bytes) = serde_json::to_vec(&body) else {
-                metrics.record_relay(label, "rejected");
-                continue;
-            };
-            let header = LcHeader::from_viewer(epoch, LcOp::Relay, &Viewer::anonymous());
-            let Ok(metadata) = header.encode() else {
-                metrics.record_relay(label, "rejected");
-                continue;
-            };
-            let sent = mesh.tell(peer, metadata, Bytes::from(body_bytes));
+            let sent = mesh.tell(peer, metadata.clone(), body_bytes);
             match sent {
                 Ok(()) => metrics.record_relay(label, "sent"),
                 Err(_) => metrics.record_relay(label, "rejected"),
             }
         }
     })
+}
+
+fn staged_body(stage: &StreamStage, payload: &Bytes) -> Option<Bytes> {
+    let (stream, chunks, _) = stage.stage(payload.clone()).ok()?;
+    serde_json::to_vec(&LcRelayBody::Stream { stream, chunks })
+        .ok()
+        .map(Bytes::from)
 }
 
 /// 会话 kind 的 tell 入口：承载 Relay；WS 代理的 keepalive/回推 tell 由
@@ -144,7 +159,7 @@ pub(crate) fn broadcast_retire(forward: &Arc<LivecellForward>, page: &str, sessi
         } else {
             "rejected"
         };
-        forward.metrics().record_relay("all", outcome);
+        forward.metrics().record_relay("retire", outcome);
     }
 }
 

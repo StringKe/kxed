@@ -1,4 +1,5 @@
 mod audit;
+mod failures;
 mod flows;
 mod guards;
 mod lifecycle;

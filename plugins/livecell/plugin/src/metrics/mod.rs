@@ -1,159 +1,27 @@
 //! Livecell 转发面指标：全部为进程内原子计数，渲染进 /metrics 的 Prometheus 文本。
 
+mod labels;
 mod runtime;
 
+pub(crate) use labels::{ForwardOp, ForwardOutcome, PushDrop, RemountOutcome};
 pub use runtime::runtime_metrics;
+
+use labels::{LOCATE_RESULTS, RELAY_OUTCOMES, RELAY_TARGETS};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ForwardOp {
-    Render,
-    Message,
-    Connect,
-    Detach,
-    UploadAuth,
-    UploadCommit,
-    Notify,
-    NotificationAction,
-    Relay,
-    Fetch,
-}
-
-impl ForwardOp {
-    pub(crate) const ALL: [ForwardOp; 10] = [
-        ForwardOp::Render,
-        ForwardOp::Message,
-        ForwardOp::Connect,
-        ForwardOp::Detach,
-        ForwardOp::UploadAuth,
-        ForwardOp::UploadCommit,
-        ForwardOp::Notify,
-        ForwardOp::NotificationAction,
-        ForwardOp::Relay,
-        ForwardOp::Fetch,
-    ];
-
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            ForwardOp::Render => "render",
-            ForwardOp::Message => "message",
-            ForwardOp::Connect => "connect",
-            ForwardOp::Detach => "detach",
-            ForwardOp::UploadAuth => "upload_auth",
-            ForwardOp::UploadCommit => "upload_commit",
-            ForwardOp::Notify => "notify",
-            ForwardOp::NotificationAction => "notification_action",
-            ForwardOp::Relay => "relay",
-            ForwardOp::Fetch => "fetch",
-        }
-    }
-
-    fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|op| *op == self)
-            .expect("known op")
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ForwardOutcome {
-    Ok,
-    Missing,
-    Draining,
-    Busy,
-    Timeout,
-    PeerDead,
-    Closed,
-    NoRoute,
-    TooLarge,
-    HeaderTooLarge,
-    Overloaded,
-    Interrupted,
-}
-
-impl ForwardOutcome {
-    pub(crate) const ALL: [ForwardOutcome; 12] = [
-        ForwardOutcome::Ok,
-        ForwardOutcome::Missing,
-        ForwardOutcome::Draining,
-        ForwardOutcome::Busy,
-        ForwardOutcome::Timeout,
-        ForwardOutcome::PeerDead,
-        ForwardOutcome::Closed,
-        ForwardOutcome::NoRoute,
-        ForwardOutcome::TooLarge,
-        ForwardOutcome::HeaderTooLarge,
-        ForwardOutcome::Overloaded,
-        ForwardOutcome::Interrupted,
-    ];
-
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            ForwardOutcome::Ok => "ok",
-            ForwardOutcome::Missing => "missing",
-            ForwardOutcome::Draining => "draining",
-            ForwardOutcome::Busy => "busy",
-            ForwardOutcome::Timeout => "timeout",
-            ForwardOutcome::PeerDead => "peer_dead",
-            ForwardOutcome::Closed => "closed",
-            ForwardOutcome::NoRoute => "no_route",
-            ForwardOutcome::TooLarge => "too_large",
-            ForwardOutcome::HeaderTooLarge => "header_too_large",
-            ForwardOutcome::Overloaded => "overloaded",
-            ForwardOutcome::Interrupted => "interrupted",
-        }
-    }
-
-    fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|outcome| *outcome == self)
-            .expect("known outcome")
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RemountOutcome {
-    Ok,
-    Invalid,
-    Capacity,
-    SessionForked,
-}
-
-impl RemountOutcome {
-    fn as_str(self) -> &'static str {
-        match self {
-            RemountOutcome::Ok => "ok",
-            RemountOutcome::Invalid => "invalid",
-            RemountOutcome::Capacity => "capacity",
-            RemountOutcome::SessionForked => "session_forked",
-        }
-    }
-
-    fn index(self) -> usize {
-        match self {
-            RemountOutcome::Ok => 0,
-            RemountOutcome::Invalid => 1,
-            RemountOutcome::Capacity => 2,
-            RemountOutcome::SessionForked => 3,
-        }
-    }
-}
-
-const LOCATE_RESULTS: [&str; 4] = ["local", "foreign", "gone", "unsettled"];
-
-const RELAY_TARGETS: [&str; 2] = ["topic", "all"];
-const RELAY_OUTCOMES: [&str; 3] = ["sent", "rejected", "delivered"];
+type OutcomeRow = [AtomicU64; ForwardOutcome::ALL.len()];
 
 pub(crate) struct LivecellMetrics {
     locate: [AtomicU64; 4],
-    forward: Vec<[AtomicU64; 12]>,
-    forward_micros: [AtomicU64; 10],
-    remount: [AtomicU64; 4],
+    forward: Vec<OutcomeRow>,
+    forward_micros: [AtomicU64; ForwardOp::ALL.len()],
+    owner: Vec<OutcomeRow>,
+    owner_micros: [AtomicU64; ForwardOp::ALL.len()],
+    remount: [AtomicU64; RemountOutcome::ALL.len()],
     relay: [[AtomicU64; RELAY_OUTCOMES.len()]; RELAY_TARGETS.len()],
+    push_dropped: [AtomicU64; PushDrop::ALL.len()],
     inflight_rejected: AtomicU64,
     rate_rejected: AtomicU64,
     asset_dropped: AtomicU64,
@@ -161,14 +29,20 @@ pub(crate) struct LivecellMetrics {
 
 impl LivecellMetrics {
     pub(crate) fn new() -> Self {
+        let rows = || {
+            (0..ForwardOp::ALL.len())
+                .map(|_| Default::default())
+                .collect()
+        };
         Self {
             locate: Default::default(),
-            forward: (0..ForwardOp::ALL.len())
-                .map(|_| Default::default())
-                .collect(),
+            forward: rows(),
             forward_micros: Default::default(),
+            owner: rows(),
+            owner_micros: Default::default(),
             remount: Default::default(),
             relay: Default::default(),
+            push_dropped: Default::default(),
             inflight_rejected: AtomicU64::new(0),
             rate_rejected: AtomicU64::new(0),
             asset_dropped: AtomicU64::new(0),
@@ -181,6 +55,7 @@ impl LivecellMetrics {
         }
     }
 
+    /// 接入节点视角：一次转发在这里恰好记一次，失败率告警只看这一侧。
     pub(crate) fn record_forward(&self, op: ForwardOp, outcome: ForwardOutcome) {
         self.forward[op.index()][outcome.index()].fetch_add(1, Ordering::Relaxed);
     }
@@ -189,12 +64,18 @@ impl LivecellMetrics {
         self.forward_micros[op.index()].fetch_add(micros, Ordering::Relaxed);
     }
 
+    /// owner 视角的同一次转发单列一个 family：与接入侧同名相加会稀释失败率。
+    pub(crate) fn record_owner(&self, op: ForwardOp, outcome: ForwardOutcome, micros: u64) {
+        self.owner[op.index()][outcome.index()].fetch_add(1, Ordering::Relaxed);
+        self.owner_micros[op.index()].fetch_add(micros, Ordering::Relaxed);
+    }
+
     pub(crate) fn record_remount(&self, outcome: RemountOutcome) {
         self.remount[outcome.index()].fetch_add(1, Ordering::Relaxed);
     }
 
     /// ClusterRelay 扇出观测：sent/rejected 是发送侧每个 peer 的 tell 结果，
-    /// delivered 是接收侧每次本地投递。
+    /// delivered 是接收侧每次本地投递，skipped 是接收侧按规则放弃的帧。
     pub(crate) fn record_relay(&self, target: &str, outcome: &str) {
         let Some(target_index) = RELAY_TARGETS.iter().position(|label| *label == target) else {
             return;
@@ -203,6 +84,10 @@ impl LivecellMetrics {
             return;
         };
         self.relay[target_index][outcome_index].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_push_dropped(&self, reason: PushDrop) {
+        self.push_dropped[reason.index()].fetch_add(1, Ordering::Relaxed);
     }
 
     pub(crate) fn record_inflight_rejected(&self) {
@@ -229,34 +114,20 @@ impl LivecellMetrics {
                 self.locate[index].load(Ordering::Relaxed)
             );
         }
-        let _ = writeln!(out, "# TYPE kxed_livecell_forward_total counter");
-        for (op_index, op) in ForwardOp::ALL.iter().enumerate() {
-            for outcome in ForwardOutcome::ALL {
-                let value = self.forward[op_index][outcome.index()].load(Ordering::Relaxed);
-                let _ = writeln!(
-                    out,
-                    "kxed_livecell_forward_total{{op=\"{}\",outcome=\"{}\"}} {value}",
-                    op.as_str(),
-                    outcome.as_str()
-                );
-            }
-        }
-        let _ = writeln!(out, "# TYPE kxed_livecell_forward_micros_total counter");
-        for (op_index, op) in ForwardOp::ALL.iter().enumerate() {
-            let _ = writeln!(
-                out,
-                "kxed_livecell_forward_micros_total{{op=\"{}\"}} {}",
-                op.as_str(),
-                self.forward_micros[op_index].load(Ordering::Relaxed)
-            );
-        }
+        render_outcomes(&mut out, "kxed_livecell_forward_total", &self.forward);
+        render_micros(
+            &mut out,
+            "kxed_livecell_forward_micros_total",
+            &self.forward_micros,
+        );
+        render_outcomes(&mut out, "kxed_livecell_forward_owner_total", &self.owner);
+        render_micros(
+            &mut out,
+            "kxed_livecell_forward_owner_micros_total",
+            &self.owner_micros,
+        );
         let _ = writeln!(out, "# TYPE kxed_livecell_remount_total counter");
-        for outcome in [
-            RemountOutcome::Ok,
-            RemountOutcome::Invalid,
-            RemountOutcome::Capacity,
-            RemountOutcome::SessionForked,
-        ] {
+        for outcome in RemountOutcome::ALL {
             let _ = writeln!(
                 out,
                 "kxed_livecell_remount_total{{outcome=\"{}\"}} {}",
@@ -274,35 +145,64 @@ impl LivecellMetrics {
                 );
             }
         }
-        let _ = writeln!(
-            out,
-            "# TYPE kxed_livecell_forward_inflight_rejected_total counter"
+        let _ = writeln!(out, "# TYPE kxed_livecell_push_dropped_total counter");
+        for reason in PushDrop::ALL {
+            let _ = writeln!(
+                out,
+                "kxed_livecell_push_dropped_total{{reason=\"{}\"}} {}",
+                reason.as_str(),
+                self.push_dropped[reason.index()].load(Ordering::Relaxed)
+            );
+        }
+        render_counter(
+            &mut out,
+            "kxed_livecell_forward_inflight_rejected_total",
+            &self.inflight_rejected,
         );
-        let _ = writeln!(
-            out,
-            "kxed_livecell_forward_inflight_rejected_total {}",
-            self.inflight_rejected.load(Ordering::Relaxed)
+        render_counter(
+            &mut out,
+            "kxed_livecell_forward_rate_rejected_total",
+            &self.rate_rejected,
         );
-        let _ = writeln!(
-            out,
-            "# TYPE kxed_livecell_forward_rate_rejected_total counter"
-        );
-        let _ = writeln!(
-            out,
-            "kxed_livecell_forward_rate_rejected_total {}",
-            self.rate_rejected.load(Ordering::Relaxed)
-        );
-        let _ = writeln!(
-            out,
-            "# TYPE kxed_livecell_relay_asset_dropped_total counter"
-        );
-        let _ = writeln!(
-            out,
-            "kxed_livecell_relay_asset_dropped_total {}",
-            self.asset_dropped.load(Ordering::Relaxed)
+        render_counter(
+            &mut out,
+            "kxed_livecell_relay_asset_dropped_total",
+            &self.asset_dropped,
         );
         out
     }
+}
+
+fn render_outcomes(out: &mut String, family: &str, rows: &[OutcomeRow]) {
+    let _ = writeln!(out, "# TYPE {family} counter");
+    for (op_index, op) in ForwardOp::ALL.iter().enumerate() {
+        for outcome in ForwardOutcome::ALL {
+            let _ = writeln!(
+                out,
+                "{family}{{op=\"{}\",outcome=\"{}\"}} {}",
+                op.as_str(),
+                outcome.as_str(),
+                rows[op_index][outcome.index()].load(Ordering::Relaxed)
+            );
+        }
+    }
+}
+
+fn render_micros(out: &mut String, family: &str, micros: &[AtomicU64]) {
+    let _ = writeln!(out, "# TYPE {family} counter");
+    for (op_index, op) in ForwardOp::ALL.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "{family}{{op=\"{}\"}} {}",
+            op.as_str(),
+            micros[op_index].load(Ordering::Relaxed)
+        );
+    }
+}
+
+fn render_counter(out: &mut String, family: &str, value: &AtomicU64) {
+    let _ = writeln!(out, "# TYPE {family} counter");
+    let _ = writeln!(out, "{family} {}", value.load(Ordering::Relaxed));
 }
 
 /// forward 未启动时的零值渲染：/metrics 的时间序列不能因为 N=1 就整组消失，

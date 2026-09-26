@@ -6,7 +6,7 @@ use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use kxed_core::AppCtx;
-use kxed_livecell::{LivecellRuntime, MountError, MountedPage, RuntimeError, Viewer};
+use kxed_livecell::{LivecellRuntime, MountError, MountedPage, Viewer};
 use std::sync::Arc;
 
 const COOKIE_NAME: &str = "kxed_livecell_session";
@@ -86,10 +86,13 @@ pub(super) async fn remount_command(
     let locality = cookie.map(|session| forward.locate(session));
     if let Some(Locality::Foreign(node)) = locality {
         if let Ok(payload) = super::http::raw_message_payload(body.clone(), cookie) {
-            match forward
+            let reply = forward
                 .ask_owner(node, LcOp::Message, request_viewer, payload.into())
-                .await
-            {
+                .await;
+            if let Ok((reply, _)) = &reply {
+                forward.record_reply(LcOp::Message, reply);
+            }
+            match reply {
                 Ok((
                     LcReply::Inline {
                         http_status,
@@ -97,7 +100,6 @@ pub(super) async fn remount_command(
                     },
                     reply_body,
                 )) => {
-                    forward.record_ok(LcOp::Message);
                     return super::http::status_with_cookie(
                         http_status,
                         reply_body,
@@ -116,14 +118,20 @@ pub(super) async fn remount_command(
                                 session.as_deref(),
                             );
                         }
-                        Err(_) => return super::http::retry_after(StatusCode::BAD_GATEWAY),
+                        Err(failure) => {
+                            forward.record_failure(LcOp::Message, &failure);
+                            return super::http::retry_after(StatusCode::BAD_GATEWAY);
+                        }
                     }
                 }
                 Ok(_) => {}
                 // 转发失败时 owner 上的 session 可能仍然活着，本地新建就是分叉。
-                Err(_) => forward
-                    .metrics()
-                    .record_remount(RemountOutcome::SessionForked),
+                Err(failure) => {
+                    forward.record_failure(LcOp::Message, &failure);
+                    forward
+                        .metrics()
+                        .record_remount(RemountOutcome::SessionForked);
+                }
             }
         }
     }
@@ -188,12 +196,7 @@ async fn local_remount(
             response
         }
         Err(error) => {
-            let outcome = match error {
-                RuntimeError::ResourceLimit { .. }
-                | RuntimeError::Navigation(MountError::Capacity) => RemountOutcome::Capacity,
-                _ => RemountOutcome::Invalid,
-            };
-            record(forward, outcome);
+            record(forward, RemountOutcome::of_error(&error));
             runtime_error_response(error)
         }
     }

@@ -52,22 +52,35 @@ pub(super) async fn layout(
     immutable(content, content_type)
 }
 
+/// URL 不带内容 hash，升级后内容会变：只能要求每次重新验证，不能按 immutable 缓存。
 pub(super) async fn runtime() -> axum::response::Response {
-    immutable(kxed_livecell::RUNTIME_JS, "text/javascript; charset=utf-8")
+    cached(
+        kxed_livecell::RUNTIME_JS,
+        "text/javascript; charset=utf-8",
+        "no-cache",
+    )
 }
 
 pub(super) async fn style() -> axum::response::Response {
-    immutable(STYLE_CSS, "text/css; charset=utf-8")
+    cached(STYLE_CSS, "text/css; charset=utf-8", "no-cache")
 }
 
 fn immutable(body: impl IntoResponse, content_type: &'static str) -> axum::response::Response {
+    cached(body, content_type, "public, max-age=31536000, immutable")
+}
+
+fn cached(
+    body: impl IntoResponse,
+    content_type: &'static str,
+    cache_control: &'static str,
+) -> axum::response::Response {
     let mut response = body.into_response();
     response
         .headers_mut()
         .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     response.headers_mut().insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=31536000, immutable"),
+        HeaderValue::from_static(cache_control),
     );
     response
 }
