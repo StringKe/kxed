@@ -34,7 +34,8 @@ impl SqlAuthStore {
         ]
     }
 
-    /// 撤销命中的未删除记录：保留期为 0 时直接删除，否则软删除并把清理时刻提前到保留期结束。
+    /// 撤销命中的未删除记录：保留期为 0 时直接删除，否则软删除并把清理时刻设为保留期结束。
+    /// 软删除行已不可认证，清理时刻不能沿用闲置到期或原到期，否则审计列早于保留期被删。
     pub(super) async fn retire(
         &self,
         connection: &impl ConnectionTrait,
@@ -62,11 +63,7 @@ impl SqlAuthStore {
                 .value("deleted_at", self.now())
                 .value("deleted_by_id", id)
                 .value("deleted_by_type", kind)
-                .value(
-                    "expires_at",
-                    Expr::case(Expr::col("expires_at").gt(keep), keep)
-                        .finally(Expr::col("expires_at")),
-                )
+                .value("expires_at", keep)
                 .cond_where(condition)
                 .to_owned();
             connection.execute(&query).await

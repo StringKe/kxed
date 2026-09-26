@@ -129,9 +129,9 @@ SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断�
 
 两张 SQL 表都带 [审计列](AUDIT.md)。签发写 `created_*` 与 `updated_*`，撤销写 `deleted_*` 并更新 `updated_*`；活动续期与 cookie 迁移不改审计列。没有登录用户时，签发的操作者是被签发的 principal 本身，即 guard 名与 subject；其余写入记录 `current_actor()`。
 
-撤销是软删除：记录写入 `deleted_*` 后立即不可用，`expires_at` 提前到 `revoked_retention_seconds` 之后，到期由后台清理物理删除。保留期内可以查询谁在何时撤销了哪条记录。`revoked_retention_seconds = 0` 时撤销直接删除记录。`MemoryAuthStore` 总是直接删除。
+撤销是软删除：记录写入 `deleted_*` 后立即不可用，`expires_at` 设为撤销时刻加 `revoked_retention_seconds`，与原有效期和闲置到期无关，到期由后台清理物理删除。保留期内可以查询谁在何时撤销了哪条记录。`revoked_retention_seconds = 0` 时撤销直接删除记录。`MemoryAuthStore` 总是直接删除。
 
-AuthPlugin 启动检查存储可用性。plugin 所有的后台任务按配置分批删除过期认证记录，失败将 readiness 设为 NotReady，恢复后设为 Ready。shutdown 和启动回滚取消该任务。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
+AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。失败将 readiness 设为 NotReady，恢复后设为 Ready。shutdown 和启动回滚取消该任务。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
 
 ## 配置
 
@@ -154,7 +154,7 @@ AuthPlugin 启动检查存储可用性。plugin 所有的后台任务按配置�
 | `max_sessions_per_subject` | 64 | 1..=1024，token 与 session 合计 |
 | `operation_timeout_seconds` | 5 | 1..=60，单次 AuthStore、账户 validator 或 cookie 有效性复查的调用期限 |
 | `cleanup_interval_seconds` | 300 | 1..=3600，后台清理间隔 |
-| `cleanup_batch_size` | 1000 | 1..=10000，每轮最多删除记录数 |
+| `cleanup_batch_size` | 1000 | 1..=10000，每批最多删除记录数；删满一批时立即清理下一批 |
 | `revoked_retention_seconds` | 604800 | 0..=31536000，SQL 中已撤销记录的保留期；0 表示撤销时直接删除 |
 
 签发 options 可以缩短有效期，闲置超时不得大于本次有效期。密码验证、JWT 和路径策略配置见 [Auth README](../plugins/auth/README.md)。cookie 属性、存储和 expiry 见 [Session README](../plugins/session/README.md)。

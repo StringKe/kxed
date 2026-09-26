@@ -45,12 +45,17 @@ impl Janitor {
     }
 
     /// 清理到期的 guard，返回全部 guard 最近一次清理是否都成功。
+    /// 删满一批说明还有积压，该 guard 立即再次到期；下一批经调用方的 stop 检查后执行。
     pub(crate) async fn run_due(&mut self) -> bool {
         let now = Instant::now();
         for guard in &mut self.guards {
             if guard.due <= now {
-                guard.failed = guard.sessions.prune(guard.batch).await.is_err();
-                guard.due = Instant::now() + guard.interval;
+                let result = guard.sessions.prune(guard.batch).await;
+                guard.failed = result.is_err();
+                guard.due = match result {
+                    Ok(deleted) if deleted >= guard.batch as u64 => Instant::now(),
+                    _ => Instant::now() + guard.interval,
+                };
             }
         }
         self.guards.iter().all(|guard| !guard.failed)

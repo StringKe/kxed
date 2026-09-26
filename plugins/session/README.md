@@ -45,6 +45,8 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 
 `SessionPlugin::new()` 的 Moka mode 还要求 `memory.max_capacity * session.max_record_bytes <= 268435456`。这个组合门禁限制可驻留的逻辑 payload 上界，避免两个单独合法值组合成失控的 process memory。Moka 根据每条 `Record.expiry_date` 清除过期项；它是单进程非持久 store。达到容量后淘汰最久未访问的 session，新建的 session 总会写入，已下发的 cookie 不会读不到自己的记录。`MokaStore` 由本 crate 提供，构造方式与 `tower-sessions-moka-store` 相同，但固定使用 LRU 淘汰，不使用 Moka 默认的 TinyLFU 准入。Redis 与 custom store 不读取 `memory.max_capacity`，但仍执行共同的 `session.max_record_bytes` 门禁。
 
+LRU 不区分匿名与已登录 session。任何会为无 cookie 请求新建 session 的路由（例如写入 CSRF token 的登录页）都让未认证客户端每请求占用一条记录；约 `memory.max_capacity` 次这样的请求就能把最近未访问的已登录 session 全部淘汰，这些用户随后按匿名处理，`kxed_session_evicted_total` 随之增长。Moka store 因此只适用于开发、测试和可接受这一风险的单进程部署。面向公网的生产部署使用 `SessionPlugin::redis()` 或其他按记录 expiry 保留、不按容量淘汰的共享 store，并在入口对新建 session 的路由限流。
+
 ## Metrics
 
 Plugin start 发布 `SessionMetrics`。`kxed_session_evicted_total` 统计 `SessionPlugin::new()` 的 Moka store 因容量淘汰的 session，不含到期与显式删除；Moka 在后续读写的维护步骤里结算淘汰，计数随之推进。`SessionPlugin::with_store()` 与 `SessionPlugin::redis()` 的淘汰由各自 backend 负责，这个计数保持 0；直接使用 `MokaStore` 时可读 `MokaStore::evicted()`。`kxed_session_record_reject_total{op}` 统计 record boundary adapter 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`，`op="load"` 是 backend 返回超限 record。`render_metrics()` 输出这两个 family，零值也输出；启用 kxed facade 的任一 session feature 时固定 renderer 把它写进 `/metrics`。

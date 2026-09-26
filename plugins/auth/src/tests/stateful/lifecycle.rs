@@ -15,6 +15,7 @@ struct MonitoredStore {
     inner: MemoryAuthStore,
     fail: AtomicBool,
     cleanups: AtomicUsize,
+    full_batches: AtomicUsize,
 }
 
 impl MonitoredStore {
@@ -23,6 +24,7 @@ impl MonitoredStore {
             inner: MemoryAuthStore::new(16).unwrap(),
             fail: AtomicBool::new(false),
             cleanups: AtomicUsize::new(0),
+            full_batches: AtomicUsize::new(0),
         }
     }
 }
@@ -86,6 +88,14 @@ impl AuthStore for MonitoredStore {
         Box::pin(async move {
             self.cleanups.fetch_add(1, Ordering::SeqCst);
             self.health().await?;
+            let backlog =
+                self.full_batches
+                    .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                        left.checked_sub(1)
+                    });
+            if backlog.is_ok() {
+                return Ok(limit as u64);
+            }
             self.inner.prune(now, limit).await
         })
     }
@@ -129,6 +139,29 @@ async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
     let count = store.cleanups.load(Ordering::SeqCst);
     tokio::time::sleep(Duration::from_millis(1_100)).await;
     assert_eq!(store.cleanups.load(Ordering::SeqCst), count);
+}
+
+/// 删满一批时立即清理下一批，积压不按每个间隔一批消化。
+#[tokio::test]
+async fn full_cleanup_batches_continue_without_waiting_for_the_interval() {
+    let store = Arc::new(MonitoredStore::new());
+    store.full_batches.store(8, Ordering::SeqCst);
+    let mut running = PluginHarness::new()
+        .config_override("auth.stateful.cleanup_interval_seconds", 1)
+        .config_override("auth.stateful.cleanup_batch_size", 1)
+        .plugin(AuthPlugin::new().with_store(store.clone()))
+        .boot()
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while store.cleanups.load(Ordering::SeqCst) < 9 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(store.full_batches.load(Ordering::SeqCst), 0);
+    running.shutdown().await.unwrap();
 }
 
 /// 追加 guard 的 `cleanup_interval_seconds` 独立生效，不随其他 guard 更短的间隔一起清理。

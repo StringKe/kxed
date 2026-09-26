@@ -14,6 +14,8 @@ pub struct MemoryAuthStore {
 struct Records {
     sessions: HashMap<String, StoredAuthSession>,
     subjects: HashMap<String, HashSet<String>>,
+    /// 最近一次满载全表清理的时刻：清理后剩余记录在该时刻及更早都有效，同一秒内再扫只会一无所获。
+    swept_at: Option<i64>,
 }
 
 impl Records {
@@ -115,9 +117,12 @@ impl AuthStore for MemoryAuthStore {
             if count >= limit || records.sessions.contains_key(&session.info.id) {
                 return Err(AuthError::Capacity);
             }
-            // 容量只计有效记录；表面已满时才全表清掉过期记录再判断一次。
+            // 容量只计有效记录；表面已满时才全表清掉过期记录再判断一次，每秒至多扫一次。
             if records.sessions.len() - superseded.len() >= self.capacity {
-                records.prune(now, usize::MAX);
+                if records.swept_at.is_none_or(|swept| swept < now) {
+                    records.prune(now, usize::MAX);
+                    records.swept_at = Some(now);
+                }
                 if records.sessions.len() - superseded.len() >= self.capacity {
                     return Err(AuthError::Capacity);
                 }

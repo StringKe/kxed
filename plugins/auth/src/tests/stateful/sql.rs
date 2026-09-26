@@ -196,8 +196,12 @@ async fn soft_deletion(database: &DatabaseConnection, namespace: &str) {
         ..StatefulAuthConfig::default()
     };
     let auth = super::sessions(store.clone(), config);
+    let short = LoginOptions {
+        lifetime_seconds: Some(10),
+        ..LoginOptions::default()
+    };
     let token = auth
-        .issue_token(AuthPrincipal::new("kept-user"), LoginOptions::default())
+        .issue_token(AuthPrincipal::new("kept-user"), short)
         .await
         .unwrap();
     let (id, now) = (token.session.id.as_str(), token.session.created_at);
@@ -230,7 +234,7 @@ async fn soft_deletion(database: &DatabaseConnection, namespace: &str) {
     assert_eq!(pair("created_by_type", "created_by_id"), created);
     assert_eq!(pair("updated_by_type", "updated_by_id"), deleted);
     assert_eq!(pair("deleted_by_type", "deleted_by_id"), deleted);
-    // 撤销后的记录只保留到保留期结束，不再随原到期时刻存活。
+    // 撤销后的记录保留到保留期结束，既不随原到期时刻提前清理，也不延续到原到期。
     assert_eq!(store.prune(now + 30, 10).await.unwrap(), 0);
     assert_eq!(store.prune(now + 120, 10).await.unwrap(), 1);
     assert!(database.query_one(&query).await.unwrap().is_none());
