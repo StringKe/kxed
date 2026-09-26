@@ -10,6 +10,7 @@ fn every_reject_maps_to_one_http_status() {
         (Reject::PeerDead, StatusCode::SERVICE_UNAVAILABLE),
         (Reject::NoRoute, StatusCode::NOT_FOUND),
         (Reject::TooLarge, StatusCode::PAYLOAD_TOO_LARGE),
+        (Reject::Encode, StatusCode::INTERNAL_SERVER_ERROR),
     ];
     for (reject, status) in cases {
         assert_eq!(AppErr::from(reject).status(), status, "{reject:?}");

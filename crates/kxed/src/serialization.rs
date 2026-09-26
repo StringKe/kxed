@@ -77,7 +77,7 @@ where
     let buffer = BoundedBuffer::with_prefix(prefix, kxed_fabric::MAX_PAYLOAD)?;
     postcard::serialize_with_flavor::<T, _, Vec<u8>>(value, buffer)
         .map(Bytes::from)
-        .map_err(encode_rejection)
+        .map_err(|error| encode_rejection(&error))
 }
 
 pub(crate) fn postcard_bytes_with_limit<T>(
@@ -87,7 +87,7 @@ pub(crate) fn postcard_bytes_with_limit<T>(
 where
     T: serde::Serialize + ?Sized,
 {
-    postcard_encode(value, limit).map_err(encode_rejection)
+    postcard_encode(value, limit).map_err(|error| encode_rejection(&error))
 }
 
 /// 保留 postcard 原始错误：调用方需要区分超出帧上限与类型本身无法编码。
@@ -102,12 +102,35 @@ where
         .map(Bytes::from)
 }
 
-fn encode_rejection(error: postcard::Error) -> Reject {
+/// Event 的编码入口：类型本身无法编码是调用方缺陷，运维只能从这条 warn 看到是哪个 Event。
+pub(crate) fn event_postcard_bytes<E: Event>(
+    event: &E,
+    limit: usize,
+) -> std::result::Result<Bytes, Reject> {
+    postcard_encode(event, limit).map_err(|error| {
+        let reject = encode_rejection(&error);
+        if reject == Reject::Encode {
+            tracing::warn!(
+                category = "codec",
+                status = "rejected",
+                protocol = "event",
+                event_identity = E::IDENTITY,
+                event_kind = E::KIND,
+                format = "postcard",
+                error = %error,
+                "event value cannot be encoded"
+            );
+        }
+        reject
+    })
+}
+
+fn encode_rejection(error: &postcard::Error) -> Reject {
     match error {
         postcard::Error::SerializeBufferFull => Reject::TooLarge,
-        _ => Reject::NoRoute,
+        _ => Reject::Encode,
     }
 }
 
-use crate::Reject;
+use crate::{Event, Reject};
 use bytes::Bytes;

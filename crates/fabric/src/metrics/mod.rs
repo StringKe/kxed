@@ -2,7 +2,14 @@ use crate::types::{Dest, Reject};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const DESTS: [&str; 4] = ["local", "node", "user", "topic"];
-const REASONS: [&str; 5] = ["busy", "closed", "peer_dead", "no_route", "too_large"];
+const REASONS: [&str; 6] = [
+    "busy",
+    "closed",
+    "peer_dead",
+    "no_route",
+    "too_large",
+    "encode",
+];
 
 pub struct Metrics {
     pub tell_ok: AtomicU64,
@@ -49,7 +56,7 @@ pub struct Metrics {
     pub task_failure: AtomicU64,
     tell_ok_by_dest: [AtomicU64; 4],
     tell_busy_by_dest: [AtomicU64; 4],
-    tell_reject_by_reason: [AtomicU64; 5],
+    tell_reject_by_reason: [AtomicU64; REASONS.len()],
 }
 
 impl Default for Metrics {
@@ -148,5 +155,6 @@ fn reject_index(reject: Reject) -> usize {
         Reject::PeerDead => 2,
         Reject::NoRoute => 3,
         Reject::TooLarge => 4,
+        Reject::Encode => 5,
     }
 }

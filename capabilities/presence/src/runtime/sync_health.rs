@@ -11,10 +11,11 @@ pub(super) enum SyncFailure {
     NoRoute,
     TooLarge,
     Interrupted,
+    Encode,
 }
 
 impl SyncFailure {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Busy,
         Self::Overloaded,
         Self::Timeout,
@@ -23,6 +24,7 @@ impl SyncFailure {
         Self::NoRoute,
         Self::TooLarge,
         Self::Interrupted,
+        Self::Encode,
     ];
 
     fn label(self) -> &'static str {
@@ -35,6 +37,7 @@ impl SyncFailure {
             Self::NoRoute => "no_route",
             Self::TooLarge => "too_large",
             Self::Interrupted => "interrupted",
+            Self::Encode => "encode",
         }
     }
 
@@ -45,6 +48,7 @@ impl SyncFailure {
             Reject::PeerDead => Self::PeerDead,
             Reject::NoRoute => Self::NoRoute,
             Reject::TooLarge => Self::TooLarge,
+            Reject::Encode => Self::Encode,
         }
     }
 
@@ -73,7 +77,7 @@ impl PresenceRuntime {
 
 #[derive(Default)]
 pub(super) struct SyncHealth {
-    failures: [AtomicU64; 8],
+    failures: [AtomicU64; SyncFailure::ALL.len()],
     completed: AtomicU64,
     resync_requests: AtomicU64,
     sequence_ahead: AtomicU64,

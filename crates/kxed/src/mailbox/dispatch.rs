@@ -108,6 +108,10 @@ pub fn dispatch_error_from_reject(reject: Reject) -> AppErr {
             StatusCode::PAYLOAD_TOO_LARGE,
             "dispatch payload is too large",
         ),
+        Reject::Encode => AppErr::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "dispatch payload cannot be encoded",
+        ),
     }
 }
 

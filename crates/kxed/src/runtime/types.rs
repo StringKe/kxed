@@ -288,6 +288,7 @@ pub(crate) struct ReceiverRejectMetrics {
     pub(crate) no_route: std::sync::atomic::AtomicU64,
     pub(crate) peer_dead: std::sync::atomic::AtomicU64,
     pub(crate) too_large: std::sync::atomic::AtomicU64,
+    pub(crate) encode: std::sync::atomic::AtomicU64,
 }
 
 impl ReceiverRejectMetrics {
@@ -298,6 +299,7 @@ impl ReceiverRejectMetrics {
             Reject::PeerDead => &self.peer_dead,
             Reject::NoRoute => &self.no_route,
             Reject::TooLarge => &self.too_large,
+            Reject::Encode => &self.encode,
         };
         counter.fetch_add(1, Ordering::Relaxed);
     }
@@ -310,6 +312,7 @@ impl ReceiverRejectMetrics {
             ("no_route", self.no_route.load(Ordering::Relaxed)),
             ("peer_dead", self.peer_dead.load(Ordering::Relaxed)),
             ("too_large", self.too_large.load(Ordering::Relaxed)),
+            ("encode", self.encode.load(Ordering::Relaxed)),
         ] {
             let _ = writeln!(output, "{name}{{reason=\"{reason}\"}} {value}");
         }

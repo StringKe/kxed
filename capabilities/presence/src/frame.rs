@@ -60,7 +60,8 @@ impl EventJsonError {
     pub fn reject(self) -> Reject {
         match self {
             Self::TooLarge => Reject::TooLarge,
-            Self::MissingCodec | Self::Decode | Self::Encode => Reject::NoRoute,
+            Self::Encode => Reject::Encode,
+            Self::MissingCodec | Self::Decode => Reject::NoRoute,
         }
     }
 }

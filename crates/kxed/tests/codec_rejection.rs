@@ -45,7 +45,7 @@ async fn read_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
 fn prefixed_encoding_keeps_codec_and_size_rejections_distinct() {
     assert_eq!(
         kxed::postcard_bytes_prefixed(&InvalidEvent { value: 1 }, b"tag"),
-        Err(Reject::NoRoute)
+        Err(Reject::Encode)
     );
     assert_eq!(
         kxed::postcard_bytes_prefixed(&1_u8, &vec![0; kxed::MAX_TCP_PAYLOAD]),
@@ -61,7 +61,7 @@ async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
         .on_udp(|_, context| async move {
             let rejected = context.reply(InvalidEvent { value: 5 });
             context.reply(ValidEvent {
-                value: if rejected == Err(Reject::NoRoute) {
+                value: if rejected == Err(Reject::Encode) {
                     9
                 } else {
                     0
@@ -97,8 +97,8 @@ async fn failed_event_encoding_does_not_deliver_or_remove_a_live_connection() {
         absent.is_err(),
         "an invalid Event reached the TCP connection"
     );
-    assert_eq!(pushed, Err(Reject::NoRoute));
-    assert_eq!(broadcast, Err(Reject::NoRoute));
+    assert_eq!(pushed, Err(Reject::Encode));
+    assert_eq!(broadcast, Err(Reject::Encode));
     assert_eq!(
         &packet[..length],
         &[9],

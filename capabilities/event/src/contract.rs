@@ -1,4 +1,4 @@
-use crate::{codec::postcard_bytes, registry::event_codec_registration, Bytes, Reject};
+use crate::{codec::event_postcard_bytes, registry::event_codec_registration, Bytes, Reject};
 use serde::Serialize;
 use std::sync::{Arc, OnceLock};
 
@@ -29,7 +29,8 @@ impl EventJsonError {
     pub fn reject(self) -> Reject {
         match self {
             Self::TooLarge => Reject::TooLarge,
-            Self::MissingCodec | Self::Decode | Self::Encode => Reject::NoRoute,
+            Self::Encode => Reject::Encode,
+            Self::MissingCodec | Self::Decode => Reject::NoRoute,
         }
     }
 }
@@ -45,7 +46,7 @@ impl EncodedEvent {
     pub fn encode<E: Event>(event: &E) -> Result<Self, Reject> {
         Ok(Self {
             codec: crate::__event_codec(E::IDENTITY),
-            body: postcard_bytes(event)?,
+            body: event_postcard_bytes(event)?,
             json: Arc::new(OnceLock::new()),
         })
     }

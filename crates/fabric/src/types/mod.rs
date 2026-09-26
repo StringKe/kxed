@@ -175,6 +175,8 @@ impl From<Reject> for AskErr {
             Reject::PeerDead => AskErr::PeerDead,
             Reject::NoRoute => AskErr::NoRoute,
             Reject::TooLarge => AskErr::TooLarge,
+            // Fabric 自身不产生 Encode；admit 误返回时与跨节点 wire 归一化同为 Closed。
+            Reject::Encode => AskErr::Closed,
         }
     }
 }
@@ -187,6 +189,7 @@ impl From<Reject> for AckErr {
             Reject::PeerDead => AckErr::PeerDead,
             Reject::NoRoute => AckErr::NoRoute,
             Reject::TooLarge => AckErr::TooLarge,
+            Reject::Encode => AckErr::Closed,
         }
     }
 }

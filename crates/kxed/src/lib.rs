@@ -191,9 +191,9 @@ pub use runtime::{
     MAX_TASK_SCHEDULED_CAPACITY_LIMIT, MAX_TASK_SCHEDULED_HORIZON_LIMIT,
     MAX_UDP_IDLE_TIMEOUT_LIMIT, MIN_TASK_CRON_RESUME_FENCE,
 };
+pub(crate) use serialization::{event_postcard_bytes, postcard_encode};
 #[doc(hidden)]
 pub use serialization::{postcard_bytes, postcard_bytes_prefixed};
-pub(crate) use serialization::{postcard_bytes_with_limit, postcard_encode};
 pub(crate) use topic::{TopicFanout, TopicSnapshot, TOPICS_PER_CONNECTION_CAPACITY};
 #[cfg(test)]
 pub(crate) use topic::{TOPIC_COPY_PROBE, TOPIC_COPY_PROBE_COPIES};

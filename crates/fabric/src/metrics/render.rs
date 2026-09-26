@@ -233,6 +233,7 @@ mod tests {
         assert!(text.contains("kxed_fabric_tell_ok_total{dest=\"local\"} 1"));
         assert!(text.contains("kxed_fabric_tell_busy_total{dest=\"node\"} 1"));
         assert!(text.contains("kxed_fabric_tell_reject_total{reason=\"busy\"} 1"));
+        assert!(text.contains("kxed_fabric_tell_reject_total{reason=\"encode\"} 0"));
         assert!(text.contains("kxed_fabric_inbound_drop_total 0"));
         assert!(text.contains("kxed_fabric_remote_ask_inflight 0"));
         assert!(text.contains("kxed_fabric_ask_cancel_sent_total 0"));

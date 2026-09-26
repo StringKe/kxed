@@ -4,6 +4,15 @@ fn malformed_client_frame_is_a_decode_error() {
 }
 
 #[test]
+fn event_json_encode_failure_is_a_local_encode_rejection() {
+    assert_eq!(crate::EventJsonError::Encode.reject(), Reject::Encode);
+    assert_eq!(
+        crate::FrameDeliveryError::EventJson(crate::EventJsonError::Encode).reject(),
+        Reject::Encode
+    );
+}
+
+#[test]
 fn full_connection_outbound_reports_busy() {
     let connections = ConnMap::new();
     let uid = Uid(Bytes::from_static(b"busy"));

@@ -85,6 +85,7 @@ impl From<Reject> for AppErr {
             Reject::Busy | Reject::Closed | Reject::PeerDead => StatusCode::SERVICE_UNAVAILABLE,
             Reject::NoRoute => StatusCode::NOT_FOUND,
             Reject::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            Reject::Encode => StatusCode::INTERNAL_SERVER_ERROR,
         };
         Self::new(status, format!("{value:?}"))
     }

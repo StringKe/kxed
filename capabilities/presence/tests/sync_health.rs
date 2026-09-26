@@ -91,6 +91,10 @@ async fn a_peer_rejecting_snapshot_sync_is_counted_by_reason_until_it_recovers()
         &presence,
         "kxed_presence_sync_failure_total{reason=\"timeout\"}",
     );
+    let encode = metric(
+        &presence,
+        "kxed_presence_sync_failure_total{reason=\"encode\"}",
+    );
 
     presence.shutdown().await.unwrap();
     fabric.shutdown().await;
@@ -99,4 +103,5 @@ async fn a_peer_rejecting_snapshot_sync_is_counted_by_reason_until_it_recovers()
     assert_eq!(completed_while_busy, 0);
     assert!(completed >= 1, "recovered sync was not counted");
     assert_eq!(timeouts, 0);
+    assert_eq!(encode, 0);
 }

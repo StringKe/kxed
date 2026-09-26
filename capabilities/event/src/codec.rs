@@ -1,4 +1,4 @@
-use crate::{Bytes, EventJsonError, Reject};
+use crate::{Bytes, Event, EventJsonError, Reject};
 use serde::Serialize;
 
 struct BoundedBuffer {
@@ -79,15 +79,45 @@ pub fn postcard_bytes<T>(value: &T) -> Result<Bytes, Reject>
 where
     T: Serialize + ?Sized,
 {
+    postcard_encode(value).map_err(|error| encode_rejection(&error))
+}
+
+/// Event 的编码入口：类型本身无法编码是调用方缺陷，运维只能从这条 warn 看到是哪个 Event。
+pub(crate) fn event_postcard_bytes<E: Event>(event: &E) -> Result<Bytes, Reject> {
+    postcard_encode(event).map_err(|error| {
+        let reject = encode_rejection(&error);
+        if reject == Reject::Encode {
+            tracing::warn!(
+                category = "codec",
+                status = "rejected",
+                protocol = "event",
+                event_identity = E::IDENTITY,
+                event_kind = E::KIND,
+                format = "postcard",
+                error = %error,
+                "event value cannot be encoded"
+            );
+        }
+        reject
+    })
+}
+
+fn postcard_encode<T>(value: &T) -> Result<Bytes, postcard::Error>
+where
+    T: Serialize + ?Sized,
+{
     postcard::serialize_with_flavor::<T, _, Vec<u8>>(
         value,
         BoundedBuffer::new(kxed_fabric::MAX_PAYLOAD),
     )
     .map(Bytes::from)
-    .map_err(|error| match error {
+}
+
+fn encode_rejection(error: &postcard::Error) -> Reject {
+    match error {
         postcard::Error::SerializeBufferFull => Reject::TooLarge,
-        _ => Reject::NoRoute,
-    })
+        _ => Reject::Encode,
+    }
 }
 
 pub fn postcard_from<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Option<T> {
@@ -109,6 +139,17 @@ pub fn event_json_result<E: Serialize>(kind: &str, event: &E) -> Result<Bytes, E
     match serde_json::to_writer(&mut output, &EventEnvelope { kind, body: event }) {
         Ok(()) => Ok(output.finish()),
         Err(_) if output.exceeded => Err(EventJsonError::TooLarge),
-        Err(_) => Err(EventJsonError::Encode),
+        Err(error) => {
+            tracing::warn!(
+                category = "codec",
+                status = "rejected",
+                protocol = "event",
+                event_kind = kind,
+                format = "json",
+                error = %error,
+                "event value cannot be encoded"
+            );
+            Err(EventJsonError::Encode)
+        }
     }
 }

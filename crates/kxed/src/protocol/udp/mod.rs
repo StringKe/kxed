@@ -22,7 +22,7 @@ impl UdpCtx {
     }
 
     pub fn reply<E: Event>(&self, event: E) -> std::result::Result<(), Reject> {
-        let body = postcard_bytes_with_limit(&event, MAX_UDP_PAYLOAD)?;
+        let body = event_postcard_bytes(&event, MAX_UDP_PAYLOAD)?;
         self.runtime()?.push_udp(self.src, body)
     }
 
@@ -38,7 +38,7 @@ impl UdpCtx {
         self.bind_addr(self.src, uid)
     }
 }
-use crate::{postcard_bytes_with_limit, Event, Reject, Runtime, Uid};
+use crate::{event_postcard_bytes, Event, Reject, Runtime, Uid};
 use bytes::Bytes;
 use std::net::SocketAddr;
 use std::sync::{Arc, Weak};

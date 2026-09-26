@@ -13,4 +13,7 @@ pub enum Reject {
     PeerDead,
     NoRoute,
     TooLarge,
+    /// 载荷在本机无法编码（非超限）。只在本机产生、不上 wire：这是调用方代码缺陷，
+    /// 对端无从处理，也不能伪装成 `NoRoute` 让客户端以为目标不存在。
+    Encode,
 }

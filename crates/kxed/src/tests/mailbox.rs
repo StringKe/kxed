@@ -112,9 +112,9 @@ async fn local_topic_busy_still_attempts_fabric_and_counts_partial() {
             .load(Ordering::Relaxed),
         1
     );
-    assert!(runtime
-        .render_metrics()
-        .contains("kxed_connection_push_reject_total{reason=\"no_route\"} 1"));
+    let metrics = runtime.render_metrics();
+    assert!(metrics.contains("kxed_connection_push_reject_total{reason=\"no_route\"} 1"));
+    assert!(metrics.contains("kxed_connection_push_reject_total{reason=\"encode\"} 0"));
     runtime.shutdown().await.expect("shutdown");
 }
 

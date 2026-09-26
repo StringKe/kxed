@@ -1,8 +1,8 @@
 use crate::protocol;
 use crate::{
-    __event_codec, event_json_from_parts, event_json_result, postcard_bytes, validate_binary_frame,
-    Bytes, ClientFrame, ConnectionWire, Dest, Event, EventJsonError, Reject, Runtime, TopicFanout,
-    TopicSnapshot, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
+    __event_codec, event_json_from_parts, event_json_result, event_postcard_bytes,
+    validate_binary_frame, Bytes, ClientFrame, ConnectionWire, Dest, Event, EventJsonError, Reject,
+    Runtime, TopicFanout, TopicSnapshot, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
 };
 use axum::extract::ws::Utf8Bytes;
 use kxed_presence::{EventJsonError as PresenceEventJsonError, FrameSendError, FrameSink};
@@ -10,20 +10,20 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 pub(crate) fn event_frame<E: Event>(event: &E) -> std::result::Result<ClientFrame, Reject> {
-    let body = postcard_bytes(event)?;
+    let body = event_postcard_bytes(event, kxed_fabric::MAX_PAYLOAD)?;
     Ok(ClientFrame::event(__event_codec(E::IDENTITY), body))
 }
 
 pub(crate) fn websocket_event_frame<E: Event>(
     event: &E,
 ) -> std::result::Result<ClientFrame, Reject> {
-    let body = postcard_bytes(event)?;
-    let websocket = event_json_result(E::KIND, event).map_err(EventJsonError::reject)?;
-    Ok(ClientFrame::event_with_websocket(
-        __event_codec(E::IDENTITY),
-        body,
-        websocket,
-    ))
+    let body = event_postcard_bytes(event, kxed_fabric::MAX_PAYLOAD)?;
+    let codec = __event_codec(E::IDENTITY);
+    // JSON 失败时退回与 `event_frame` 相同的帧，WebSocket sink 在投递时按 wire 校验决定是否跳过。
+    Ok(match event_json_result(E::KIND, event) {
+        Ok(websocket) => ClientFrame::event_with_websocket(codec, body, websocket),
+        Err(_) => ClientFrame::event(codec, body),
+    })
 }
 
 pub(crate) fn event_json_bytes(
@@ -120,7 +120,7 @@ pub(crate) fn broadcast_with_runtime<E: Event>(
     let connections = runtime.topics.snapshot(topic);
     // WebSocket JSON 超限只降级 WebSocket sink，binary 本机成员与跨节点 fan-out 照常投递。
     let frame = if connections.has_websocket() {
-        websocket_event_frame(event).or_else(|_| event_frame(event))?
+        websocket_event_frame(event)?
     } else {
         event_frame(event)?
     };

@@ -225,7 +225,7 @@ fn encode_reject(id: u128, ask: bool, reason: Reject) -> Bytes {
         Reject::Closed => 1,
         Reject::NoRoute => 2,
         Reject::TooLarge => 3,
-        Reject::PeerDead => panic!("PeerDead is local-only"),
+        Reject::PeerDead | Reject::Encode => panic!("{reason:?} is local-only"),
     };
     encode_parts(
         FLAG_REJECT,

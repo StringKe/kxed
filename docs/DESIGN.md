@@ -379,7 +379,7 @@ PresenceTable 对新 canonical route 同时执行 262144 条 route 和 64MiB uid
 
 `Dest::User` 已知 route 只投递 canonical owner。本地 owner 调用启动期一次性安装的 `OnceLock` local push hook；hook 只持 Presence Weak，不需要 shutdown 清除，热路径不取得 mutex，也不 clone callback Arc。远程 owner 写一条 session frame；不会同时写其他进程，也不运行额外探测。该路径返回 local hook 或单个远程 enqueue 的结果。
 
-route 为空表示可能处于 bind -> Presence Put 的传播窗口。路由器从当前 membership 的允许节点快照构造一次 convergence fallback，先尝试本机 hook，再向每个活远程进程各 enqueue 一次；候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描。本机 hook 返回 NoRoute 时从候选结果中移除，因为它只证明本机没有连接；剩余错误按 Busy、TooLarge、Closed、PeerDead、NoRoute 的固定优先级聚合。没有本机连接且没有 peer 路径时为 NoRoute；任一 peer enqueue 成功且没有更高优先级同步错误时为 Ok。接收端非 owner 的拒绝只增加 `kxed_connection_push_reject_total`，日志不含 uid 或 payload。
+route 为空表示可能处于 bind -> Presence Put 的传播窗口。路由器从当前 membership 的允许节点快照构造一次 convergence fallback，先尝试本机 hook，再向每个活远程进程各 enqueue 一次；候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描。本机 hook 返回 NoRoute 时从候选结果中移除，因为它只证明本机没有连接；剩余错误按 Busy、TooLarge、Encode、Closed、PeerDead、NoRoute 的固定优先级聚合。没有本机连接且没有 peer 路径时为 NoRoute；任一 peer enqueue 成功且没有更高优先级同步错误时为 Ok。接收端非 owner 的拒绝只增加 `kxed_connection_push_reject_total`，日志不含 uid 或 payload。
 
 内部 acked User 路径对已知 canonical owner 最多建立一个 `(peer, id)` ack slot；仅 convergence fallback 会对多个 candidate 分别建 slot。调用方 deadline 有界，Ack 只确认远端 exact route 的同步 adapter 接纳，不确认客户端读取或异步业务副作用完成。
 
@@ -536,7 +536,7 @@ subscriber item/byte 或 process byte admission 满时丢弃相应投递并增�
 
 Event 的发送顺序为 body 预算预检、service 准入检查、完整 frame 编码、本机 fanout、Fabric tell。完整 frame 编码包含 identity、version 与 payload 的总长度检查，发生在第一次本机 enqueue 前；body budget 的饱和减法不能证明空 payload 的信封一定可编码。这只提前已有的一次 frame 编码，不增加编码次数或 payload 副本。
 
-Event capability 与 facade 的 bounded postcard writer 都只把 `SerializeBufferFull` 映射为 `TooLarge`，其余编码错误映射为 `NoRoute`。普通 body、带前缀 body 和 UDP 的不同尺寸预算保持原样，错误分类不改变编码次数，也不把失败的半成品交给投递路径。
+Event capability 与 facade 的 bounded postcard writer 都只把 `SerializeBufferFull` 映射为 `TooLarge`，其余编码错误映射为本机专用的 `Encode`。不复用 `NoRoute`：那会让 HTTP handler 以 `?` 传出后变成 404，客户端以为目标不存在，运维也看不到原因；`Encode` 是调用方类型缺陷，HTTP 映射为 500，Event 路径另写一条带 identity 与 kind 的 warn。普通 body、带前缀 body 和 UDP 的不同尺寸预算保持原样，错误分类不改变编码次数，也不把失败的半成品交给投递路径。
 
 facade 的 Fabric accepting closure 读取 PluginReadiness，全图 Active 提交前 Event 因此拒绝接纳。直接组装 EventPlugin 时，`EventPlugin::start` 把 kxed-core 发放的 `PluginActivation` 绑定进 EventService；`is_accepting()` 在 plugin 自身 open、health failure 与 Fabric accepting 之外还要求该 activation 处于 Active，只有全部 plugin ready、health 复检通过且 manager 提交全图 Active 之后才为真。direct assembly 因此不依赖 facade 的启动屏障，同样在启动提交前拒绝 emit 与 accept：service startup 失败或 rollback 之前不会有已入队的 Event 被 subscriber 提前执行。未绑定 activation 的 standalone `EventService::new` 视为一直 active。
 
@@ -679,7 +679,7 @@ bytes metadata
 bytes payload
 ```
 
-frame type 包含 Tell、Ask、Reply、ReplyTooLarge、CancelAsk、AckBatch、Reject、Credit 和 Departing。Departing 无 payload，只在优雅退出关闭 session 之前发送一次，接收方据此标记对端已离开；abort 与 emergency stop 没有这一帧。Reject 只编码 Busy、Closed、NoRoute 和 TooLarge；PeerDead、Overloaded 和 Timeout 是 sender 本机状态，不上 wire。Node destination 是 16 bytes；User 和 Topic 是变长 key。Ask/Reply/CancelAsk 的 corr 是 correlation id；普通 Tell 的 corr 为 0，只有保留的 `KIND_CONNECTION_EVENT` 和 `KIND_BROADCAST_EVENT` 把它作为 128-bit Event codec tag。CancelAsk 禁止 destination、kind、id 和 payload；任何多余字段都是 protocol error。payload 不得超过 65536 bytes，destination key 独立受 u16 长度约束；wire length 不得超过固定 header、实际 destination key 和 65536-byte payload 之和。
+frame type 包含 Tell、Ask、Reply、ReplyTooLarge、CancelAsk、AckBatch、Reject、Credit 和 Departing。Departing 无 payload，只在优雅退出关闭 session 之前发送一次，接收方据此标记对端已离开；abort 与 emergency stop 没有这一帧。Reject 只编码 Busy、Closed、NoRoute 和 TooLarge；PeerDead、Encode、Overloaded 和 Timeout 是本机状态，不上 wire。接收侧 admission 若返回 PeerDead 或 Encode，reject frame 按 Closed 发送，表示 handler 未执行；Fabric 自身不产生 Encode，`AskErr`/`AckErr` 从 `Reject::Encode` 转换时同样得到 Closed，本机与跨节点结果一致。Node destination 是 16 bytes；User 和 Topic 是变长 key。Ask/Reply/CancelAsk 的 corr 是 correlation id；普通 Tell 的 corr 为 0，只有保留的 `KIND_CONNECTION_EVENT` 和 `KIND_BROADCAST_EVENT` 把它作为 128-bit Event codec tag。CancelAsk 禁止 destination、kind、id 和 payload；任何多余字段都是 protocol error。payload 不得超过 65536 bytes，destination key 独立受 u16 长度约束；wire length 不得超过固定 header、实际 destination key 和 65536-byte payload 之和。
 
 生产路径的 Tell、Ask 和 Reply 是 4 段的 wire frame：固定 header、destination、metadata 和原始 payload。header 与 Node destination 只分配固定小块；User/Topic key、metadata 和 payload 通过移动或 `Bytes` 的 O(1) clone 共享，不 flatten 成新 contiguous buffer；metadata 分段上限 2KiB，只允许附着在 Task 传输 kind 13 到 25 和 `KIND_PLUGIN_SESSION` 上。control frame 保持 contiguous。fan-out 只 clone 分段 frame；向不同 Node 发送同一 payload 时，每个目标只构造小 header/destination。count 与 byte budget 按完整 wire 长度保留。writer 使用固定最多 `32 × 4 = 128` 个栈上 `IoSlice`，跳过空 segment，并在跨 frame、跨 segment partial write 后精确推进；write zero 关闭 session，不分配临时 Vec 或整批 flatten。
 

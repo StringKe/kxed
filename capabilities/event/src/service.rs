@@ -1,6 +1,7 @@
+use crate::codec::event_postcard_bytes;
 use crate::fanout::EventFanout;
 use crate::wire::{decode_event_frame, encode_event_frame, event_payload_limit};
-use crate::{postcard_bytes, Bytes, Event, EventMetricsSnapshot, Reject};
+use crate::{Bytes, Event, EventMetricsSnapshot, Reject};
 use kxed_core::plugin::{PluginActivation, PluginError, PluginHealth, PluginResult};
 use kxed_fabric::{Dest, FabricHandle, TopicId, KIND_EVENT};
 use parking_lot::RwLock;
@@ -52,7 +53,7 @@ impl EventService {
 
     pub fn emit<E: Event>(&self, event: E) -> Result<(), Reject> {
         self.require_accepting()?;
-        let payload = postcard_bytes(&event)?;
+        let payload = event_postcard_bytes(&event)?;
         self.emit_encoded(E::IDENTITY, E::VERSION, payload)
     }
 

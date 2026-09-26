@@ -220,8 +220,9 @@ prelude 重导出 `Path`、`Query`、`Json`、`State` 及常用 method routing f
 | `Busy`、`Closed`、`PeerDead` | 503 Service Unavailable |
 | `NoRoute` | 404 Not Found |
 | `TooLarge` | 413 Payload Too Large |
+| `Encode` | 500 Internal Server Error |
 
-`#[dispatch]` 的远端等待错误也转换为 `AppErr`：Busy、Overloaded、Closed 和 PeerDead 为 503，NoRoute 为 404，TooLarge 为 413，Timeout 为 504，Interrupted 为 502，handler 基础设施错误与 handler panic 为 500。业务函数返回的 `E` 不经过 `AppErr`。
+`#[dispatch]` 的远端等待错误也转换为 `AppErr`：Busy、Overloaded、Closed 和 PeerDead 为 503，NoRoute 为 404，TooLarge 为 413，Encode 为 500，Timeout 为 504，Interrupted 为 502，handler 基础设施错误与 handler panic 为 500。业务函数返回的 `E` 不经过 `AppErr`。
 
 HTTP handler 或其 pipeline middleware panic 时返回 500，同一连接继续服务；handler 返回的流式响应体在响应头发出之后 panic 时，body 以错误结束并断开该连接。两者都增加 `kxed_handler_panic_total` 并写一条 `protocol="http"` 的 error 日志。
 
@@ -260,7 +261,7 @@ typed Event 在 WebSocket 上编码为 JSON text：
 {"kind":"TypeName","body":{}}
 ```
 
-最终 JSON text 必须不超过 65536 bytes，JSON escaping 和 envelope 字段都计入。当前 WebSocket 的 direct `send` 已知唯一 wire，只执行一次 bounded JSON serialization 和 UTF-8 validation，并把已验证的 `Utf8Bytes` 放入只供本机 writer 使用的 `LocalWebSocketText` frame；该路径不生成 postcard body。`push`、跨节点投递和 mixed topic fan-out 保留 portable `ClientFrame` 的 postcard body，共享的 JSON cache 最多计算一次；本机 topic 已持有原始 Event 时直接预填 cache，远程收到 postcard 后才 lazy decode。portable frame 还共享成功的 `Utf8Bytes` 或确定性 validation error，同一 frame 的 N 个 WebSocket sink 只执行一次 UTF-8 validation 和 `Utf8Bytes` conversion，writer 只做 O(1) clone。所有路径都在任何连接 queue 接纳前完成对应 wire 校验。bounded JSON writer 明确区分 codec 未注册、postcard decode 失败、JSON encode 失败和超过上限；只有最终 text 超限返回 `Reject::TooLarge`，不会被折叠为 `NoRoute`。codec 不可用、UTF-8 无效或内容无效的内部结果不会产生部分 enqueue，也不会删除仍有连接的 Presence owner。成功 JSON 使用共享 `Bytes`，`send_bytes` 保持 binary frame。框架不强制客户端使用 channel 协议。
+最终 JSON text 必须不超过 65536 bytes，JSON escaping 和 envelope 字段都计入。当前 WebSocket 的 direct `send` 已知唯一 wire，只执行一次 bounded JSON serialization 和 UTF-8 validation，并把已验证的 `Utf8Bytes` 放入只供本机 writer 使用的 `LocalWebSocketText` frame；该路径不生成 postcard body。`push`、跨节点投递和 mixed topic fan-out 保留 portable `ClientFrame` 的 postcard body，共享的 JSON cache 最多计算一次；本机 topic 已持有原始 Event 时直接预填 cache，远程收到 postcard 后才 lazy decode。portable frame 还共享成功的 `Utf8Bytes` 或确定性 validation error，同一 frame 的 N 个 WebSocket sink 只执行一次 UTF-8 validation 和 `Utf8Bytes` conversion，writer 只做 O(1) clone。所有路径都在任何连接 queue 接纳前完成对应 wire 校验。bounded JSON writer 明确区分 codec 未注册、postcard decode 失败、JSON encode 失败和超过上限；只有最终 text 超限返回 `Reject::TooLarge`，JSON encode 失败返回 `Reject::Encode`，都不会被折叠为 `NoRoute`。codec 不可用、UTF-8 无效或内容无效的内部结果不会产生部分 enqueue，也不会删除仍有连接的 Presence owner。成功 JSON 使用共享 `Bytes`，`send_bytes` 保持 binary frame。框架不强制客户端使用 channel 协议。
 
 ## 6. 业务 TCP 和业务 UDP
 
@@ -472,7 +473,7 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 `emit` 在本机 fanout 前完成实际跨进程 frame 编码与总长度检查。空 payload 也必须经过该检查，不能因 body budget 饱和减法得到 0，就让过长 identity 的信封绕过拒绝。实际 frame 超限返回 `TooLarge`，不产生本机 delivery；可编码的完整 65536-byte frame 保持可用。
 
-bounded postcard 编码区分容量耗尽和无法编码：只有输出超过 buffer 预算返回 `Reject::TooLarge`，业务 serializer 主动报错或 postcard 不支持该编码形状时返回 `Reject::NoRoute`。server Event、客户端 Event body、带前缀编码和 UDP typed reply 使用相同分类。编码失败在投递前返回，不写入 subscriber 或连接 queue，不移除有效连接归属。
+bounded postcard 编码区分容量耗尽和无法编码：只有输出超过 buffer 预算返回 `Reject::TooLarge`，业务 serializer 主动报错或 postcard 不支持该编码形状（例如 `#[serde(flatten)]`、长度未知的序列）时返回 `Reject::Encode`，并写一条带 `event_identity`、`event_kind` 与 `category=codec` 的 warn；WebSocket JSON 编码失败同样返回 `Reject::Encode` 并以 `event_kind` 写 warn。server Event、客户端 Event body、带前缀编码和 UDP typed reply 使用相同分类。编码失败在投递前返回，不写入 subscriber 或连接 queue，不移除有效连接归属。HTTP handler 里以 `?` 传出时为 500。
 
 Event 的内部 `Event::IDENTITY` 是 `module_path::TypeName`，服务端 emit、`#[on]`、跨节点 topic 和客户端 codec 选择都使用这个完整身份。同短名 Event 因而不会选错 handler 或 JSON codec。客户端 JSON envelope 的 `kind` 保持 `Event::KIND = "TypeName"`，不暴露 Rust module path；客户端若要只凭 `kind` 区分业务事件，应在应用协议中使用唯一类型短名。
 
@@ -499,7 +500,7 @@ sequence 是混合逻辑时钟：高 48 位取本次变更时刻的墙钟毫秒�
 
 任意进程调用 `AppCtx::push`、`ConnCtx::push` 或 `JobCtx::push` 时，已知 route 只向 canonical owner 投递一次，再由该 owner 写其全部匹配本机连接；本机 owner 直接调用 connection hook，远程 owner 写一条 session frame。已知 route 非空时不探测其他进程，发送结果就是这一条 owner 路径的同步接纳或 Reject。三种入口走同一 Presence 合同，不暴露 NodeId。
 
-连接 bind 已完成但 Presence Put 尚未到达另一进程时，该进程的 route 可能暂时为空。此时 push 做一次收敛期 fallback：尝试本机 connection hook，并向当前允许的每个活远程进程各非阻塞 enqueue 一帧，最多覆盖 32 个进程，不重试。已知 canonical owner 时绝不运行这条 fallback。本机 hook 的 `NoRoute` 只表示本机不是 owner；没有本机连接且没有活 peer 发送路径时返回 `NoRoute`。候选路径的同步错误按 Busy、TooLarge、Closed、PeerDead、NoRoute 的固定优先级聚合，任一候选失败即返回错误；此时帧可能已由另一候选送达 owner，调用方重试可能重复推送。远程 enqueue 成功仍只表示该 peer 的有界发送路径接纳，非 owner peer 的拒绝由 `kxed_connection_push_reject_total` 观察。
+连接 bind 已完成但 Presence Put 尚未到达另一进程时，该进程的 route 可能暂时为空。此时 push 做一次收敛期 fallback：尝试本机 connection hook，并向当前允许的每个活远程进程各非阻塞 enqueue 一帧，最多覆盖 32 个进程，不重试。已知 canonical owner 时绝不运行这条 fallback。本机 hook 的 `NoRoute` 只表示本机不是 owner；没有本机连接且没有活 peer 发送路径时返回 `NoRoute`。候选路径的同步错误按 Busy、TooLarge、Encode、Closed、PeerDead、NoRoute 的固定优先级聚合，任一候选失败即返回错误；此时帧可能已由另一候选送达 owner，调用方重试可能重复推送。远程 enqueue 成功仍只表示该 peer 的有界发送路径接纳，非 owner peer 的拒绝由 `kxed_connection_push_reject_total` 观察。
 
 Put 和 Evict 是增量传播。新 peer、新 generation 或明确发送失败触发权威快照，运行时另以 5 秒周期修复晚加入和丢帧；普通成功 mutation 不发送全量。接收端把每个 Put、Evict 和 Sync 的 claimed node、generation 与实际 Fabric Session peer identity 绑定，不能代报其它活节点。单 owner snapshot 最多声明 8192 条 route，对应 4096 个 WS/TCP connection slot 加 4096 个 UDP binding；接收端对超限 count 返回 `TooLarge`。发送端在 bind 时执行同一上限：本进程已持有 8192 条 canonical route 时，新 uid 的 bind 返回 `Busy` 且不改变本机状态，已持有 uid 的重绑不受影响，快照 count 因此不会越界。快照使用 generation、revision 和 Begin/Entry/End 边界；Entry 容量失败使本轮无效，End 只有在 exact route 完整应用后才获得 mailbox Ack，否则返回 `Busy`。不完整、过期或与更新 mutation 竞争的快照不能删除较新 route，旧 owner 的快照也不能覆盖更新的 canonical route。End 与 Empty 在 Ack 前只登记一次待清扫；该 owner 剩余 stale route 的实际删除由 Presence reconcile task 每 256 条一批推进，最长延迟一个 250ms tick，不在 Fabric session reader 内同步扫描全表。
 
@@ -597,6 +598,7 @@ kxed 不使用无界 queue 隐藏压力。Fabric 本机 mailbox 同时受 4096 �
 | `PeerDead` | 目标 session 不存在或投递期间失效 |
 | `NoRoute` | uid route 及其收敛期发送路径、资格进程或注册 kind 不存在 |
 | `TooLarge` | Fabric payload 超过 65536 bytes、destination key 超过 65535 bytes、TCP/框架受控 WebSocket payload 超过 65536 bytes、UDP payload 超过 65507 bytes，或 uid 超过 65408 bytes |
+| `Encode` | 载荷在本机无法编码（非超限），是调用方类型或 serializer 的缺陷；只在本机产生，不上 wire |
 
 同步 `dispatch`、`emit`、`push` 和 `broadcast` 是有界试探，不等待远端业务 handler。投递分为三层：
 
@@ -604,7 +606,7 @@ kxed 不使用无界 queue 隐藏压力。Fabric 本机 mailbox 同时受 4096 �
 2. 发送路径接纳：返回 Ok，但业务 handler 或客户端尚未确认执行或读取。
 3. 业务执行完成：只有 result dispatch 等等待结果的 API 提供。
 
-Fabric 内部还提供 opt-in mailbox ack，用于明确需要 mailbox acceptance 的 fan-out 和验证。Task handoff 使用 acknowledged admission，并校验目标 accepted identity，不把 tell enqueue 当成接纳成功。ack 只在 exact route 存在、receive-side item 与精确 byte admission 成功且 frame 进入有界 inbound queue 后发送，不等待普通 route consumer、Event subscriber、Task handler 或其它异步业务副作用。保留的 Presence control route 会在 admission 中完成身份、容量和 snapshot 状态接纳，queued handler 只消费已标记 frame；其它 route 的业务处理仍发生在 Ack 后。Busy、Closed、NoRoute 和 TooLarge 使用结构化 wire reject，分别还原为 `AckErr` 或 `AskErr`，不会伪装成成功 Ack 或 `AskErr::Handler`。超时或连接中断仍无法证明副作用没有发生。
+Fabric 内部还提供 opt-in mailbox ack，用于明确需要 mailbox acceptance 的 fan-out 和验证。Task handoff 使用 acknowledged admission，并校验目标 accepted identity，不把 tell enqueue 当成接纳成功。ack 只在 exact route 存在、receive-side item 与精确 byte admission 成功且 frame 进入有界 inbound queue 后发送，不等待普通 route consumer、Event subscriber、Task handler 或其它异步业务副作用。保留的 Presence control route 会在 admission 中完成身份、容量和 snapshot 状态接纳，queued handler 只消费已标记 frame；其它 route 的业务处理仍发生在 Ack 后。Busy、Closed、NoRoute 和 TooLarge 使用结构化 wire reject，分别还原为 `AckErr` 或 `AskErr`，不会伪装成成功 Ack 或 `AskErr::Handler`；接收侧 admission 返回本机专用的 `PeerDead` 或 `Encode` 时按 Closed 上报。超时或连接中断仍无法证明副作用没有发生。
 
 Fabric reader 只在完整读取 length-prefix 和 frame body，并通过 codec 校验后才接纳 Envelope。EOF 留下半截 length-prefix、半截 frame 或收到非法 frame 时拆除该 session，该 Envelope 不送达；进程内 queue 的丢失单位也是一条完整 Envelope。这是帧中断边界，不改变发送路径 Ok、mailbox ack 或 crash durability 的含义。count slot、credit 和 byte permit 必须在 enqueue 前一起保留，并由 queued entry 持有到 dequeue 或 drop；临时检查后立即释放不算有界接纳。每个 session 的发送 credit 始终在 0..=256，接收超额或溢出的 Credit control frame 会关闭 session。若信用暂时失同步使 256-entry inbound queue Full，reader 丢弃最旧的完整 Tell 或 Ask、归还它的 permit 和 credit、增加 `kxed_fabric_inbound_drop_total`，再接纳当前 frame，连接不断；被淘汰的 Ask 收到结构化 Busy，Tell 遵循 at-most-once。Ack 只证明生成 Ack 时 entry 已进入 mailbox，不取消这个明确的异常溢出丢失边界。8MiB byte budget 不足时不淘汰旧 entry，而是拒绝当前 frame。Remote Ask 从 queue 取出后仍必须在等待全局 handler permit、执行 handler 和 Reply queue admission 的完整区间持有 inbound lease、byte permit 和 credit；credit 随 Reply 或 Reject 留到 writer 取走该帧，因此守信用的对端排队的 Reply 不超过 256 条。成功、reject、panic、close 或 owner drop 都只能释放一次。
 

@@ -149,7 +149,7 @@ async fn websocket_text_is_validated_once_per_shared_frame() {
     UTF8_PROBE_VALIDATIONS.store(0, Ordering::Relaxed);
     assert_eq!(
         runtime.presence.deliver_local(&uid, invalid),
-        Err(Reject::NoRoute)
+        Err(Reject::Encode)
     );
     assert_eq!(UTF8_PROBE_VALIDATIONS.load(Ordering::Relaxed), 1);
     assert!(first_receiver.try_recv().is_err());

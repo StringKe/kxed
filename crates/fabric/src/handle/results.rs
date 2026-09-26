@@ -143,9 +143,10 @@ fn reject_priority(error: Reject) -> u8 {
     match error {
         Reject::Busy => 0,
         Reject::TooLarge => 1,
-        Reject::Closed => 2,
-        Reject::PeerDead => 3,
-        Reject::NoRoute => 4,
+        Reject::Encode => 2,
+        Reject::Closed => 3,
+        Reject::PeerDead => 4,
+        Reject::NoRoute => 5,
     }
 }
 

@@ -1,5 +1,5 @@
 use kxed_core::plugin::PluginManager;
-use kxed_event::{event, EncodedEvent, EventPlugin, Reject};
+use kxed_event::{event, EncodedEvent, EventJsonError, EventPlugin, Reject};
 use kxed_fabric::{CountingHandler, FabricHandle};
 
 fn reject_encoding<S: serde::Serializer>(_: &u8, _: S) -> Result<S::Ok, S::Error> {
@@ -17,14 +17,14 @@ struct InvalidEvent {
 #[test]
 fn encoded_event_distinguishes_codec_rejection_from_capacity() {
     let result = EncodedEvent::encode(&InvalidEvent { value: 1 });
-    assert!(
-        matches!(result, Err(Reject::NoRoute)),
-        "observed {result:?}"
-    );
+    assert!(matches!(result, Err(Reject::Encode)), "observed {result:?}");
     assert_eq!(
         kxed_event::postcard_bytes(&vec![0_u8; kxed_fabric::MAX_PAYLOAD + 1]),
         Err(Reject::TooLarge)
     );
+    let json = kxed_event::event_json_result("invalid", &InvalidEvent { value: 1 });
+    assert_eq!(json, Err(EventJsonError::Encode));
+    assert_eq!(EventJsonError::Encode.reject(), Reject::Encode);
 }
 
 #[tokio::test]
@@ -40,5 +40,5 @@ async fn server_event_reports_an_invalid_business_value_as_a_codec_rejection() {
     let cleanup = manager.shutdown().await;
     fabric.shutdown().await;
     cleanup.unwrap();
-    assert_eq!(result, Err(Reject::NoRoute));
+    assert_eq!(result, Err(Reject::Encode));
 }

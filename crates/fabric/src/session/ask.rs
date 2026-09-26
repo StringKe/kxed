@@ -199,10 +199,10 @@ pub(super) fn reject_inbound(
     if !ask && !envelope.want_ack {
         return Ok(());
     }
-    let reason = if reason == Reject::PeerDead {
-        Reject::Closed
-    } else {
-        reason
+    // 本机专用值没有 wire 编号；对端只需知道 handler 未执行，按 Closed 上报。
+    let reason = match reason {
+        Reject::PeerDead | Reject::Encode => Reject::Closed,
+        reason => reason,
     };
     reply
         .ok_or(())?
