@@ -81,6 +81,7 @@ fn run_full_backend(binary: &Path) -> Result<()> {
             http_port: 8080,
             tcp_port: 9443,
             udp_port: 9444,
+            management_host: "127.0.0.1".to_owned(),
             management_port: None,
             wait_for_cron: true,
         })?;

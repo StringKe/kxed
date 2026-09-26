@@ -15,6 +15,7 @@ pub struct Options {
     pub http_port: u16,
     pub tcp_port: u16,
     pub udp_port: u16,
+    pub management_host: String,
     pub management_port: Option<u16>,
     pub wait_for_cron: bool,
 }
@@ -59,6 +60,9 @@ impl Options {
                 "--http-port" => options.http_port = Some(port(key, inline, &mut arguments)?),
                 "--tcp-port" => options.tcp_port = Some(port(key, inline, &mut arguments)?),
                 "--udp-port" => options.udp_port = Some(port(key, inline, &mut arguments)?),
+                "--management-host" => {
+                    options.management_host = Some(value(key, inline, &mut arguments)?)
+                }
                 "--management-port" => {
                     options.management_port = Some(port(key, inline, &mut arguments)?)
                 }
@@ -71,6 +75,7 @@ impl Options {
         let host = options.host.unwrap_or_else(|| "127.0.0.1".to_owned());
         Ok(Some(Self {
             http_host: options.http_host.unwrap_or_else(|| host.clone()),
+            management_host: options.management_host.unwrap_or_else(|| host.clone()),
             host,
             public_only: options.public_only,
             public_metrics_denied: options.metrics_denied,
@@ -99,6 +104,7 @@ struct Parsed {
     http_port: Option<u16>,
     tcp_port: Option<u16>,
     udp_port: Option<u16>,
+    management_host: Option<String>,
     management_port: Option<u16>,
     min_mapper_pids: Option<usize>,
     wait_for_cron: bool,
@@ -176,7 +182,8 @@ fn print_help() {
             "cargo xtask protocol-smoke \\\n",
             "  --http-port <port> --tcp-port <port> --udp-port <port> \\\n",
             "  [--host <host>] [--http-host <host>] [--public-only] \\\n",
-            "  [--management-port <port>] [--public-metrics-denied] [--wait-for-cron] \\\n",
+            "  [--management-host <host>] [--management-port <port>] \\\n",
+            "  [--public-metrics-denied] [--wait-for-cron] \\\n",
             "  [--min-mapper-pids <count>]"
         )
     );
@@ -205,5 +212,54 @@ mod tests {
             "--min-mapper-pids=0".to_owned(),
         ]);
         assert!(invalid.is_err());
+    }
+
+    #[test]
+    fn management_requests_reach_a_separate_host_and_default_to_the_public_host() {
+        let management = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = management.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            let (mut stream, _) = management.accept().unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0_u8; 1024];
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                let read = stream.read(&mut chunk).unwrap();
+                assert_ne!(read, 0, "client closed before sending the request head");
+                request.extend_from_slice(&chunk[..read]);
+            }
+            assert!(request.starts_with(b"GET /readyz HTTP/1.1\r\n"));
+            stream
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\ncontent-length: 5\r\nconnection: close\r\n\r\nready",
+                )
+                .unwrap();
+        });
+        let options = Options::parse(vec![
+            "--host=192.0.2.1".to_owned(),
+            "--http-port=1".to_owned(),
+            "--tcp-port=2".to_owned(),
+            "--udp-port=3".to_owned(),
+            "--management-host=127.0.0.1".to_owned(),
+            format!("--management-port={port}"),
+        ])
+        .unwrap()
+        .unwrap();
+        let response = http::operations(&options, "/readyz").unwrap();
+        server.join().unwrap();
+        assert_eq!(
+            (response.status, response.body.as_slice()),
+            (200, &b"ready"[..])
+        );
+
+        let defaulted = Options::parse(vec![
+            "--host=198.51.100.7".to_owned(),
+            "--http-port=1".to_owned(),
+            "--tcp-port=2".to_owned(),
+            "--udp-port=3".to_owned(),
+        ])
+        .unwrap()
+        .unwrap();
+        assert_eq!(defaulted.management_host, "198.51.100.7");
     }
 }

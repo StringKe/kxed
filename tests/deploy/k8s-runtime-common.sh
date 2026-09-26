@@ -4,6 +4,8 @@ runtime_repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 runtime_context="${KXED_RUNTIME_CONTEXT:-}"
 runtime_protocol_options=()
 runtime_metrics_port=8080
+runtime_forward_pid=""
+runtime_forward_log=""
 
 runtime_require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -90,16 +92,55 @@ runtime_wait_fabric_topology() {
   return 1
 }
 
+runtime_stop_management_forward() {
+  if [[ -n "$runtime_forward_pid" ]]; then
+    kill "$runtime_forward_pid" 2>/dev/null || true
+    wait "$runtime_forward_pid" 2>/dev/null || true
+    runtime_forward_pid=""
+  fi
+  if [[ -n "$runtime_forward_log" ]]; then
+    rm -f "$runtime_forward_log"
+    runtime_forward_log=""
+  fi
+}
+
+# split 的 public Pod 把 /readyz 等运维路径从 8080 移到 9090，且 9090 不经任何 Service 暴露。
+runtime_forward_management() {
+  local attempt port
+  runtime_forward_log="$(mktemp)"
+  trap runtime_stop_management_forward EXIT
+  runtime_kube -n kxed port-forward --address 127.0.0.1 deployment/kxed-public :9090 \
+    >"$runtime_forward_log" 2>&1 &
+  runtime_forward_pid=$!
+  for ((attempt = 1; attempt <= 30; attempt += 1)); do
+    port="$(sed -n 's/^Forwarding from 127\.0\.0\.1:\([0-9][0-9]*\) -> 9090$/\1/p' "$runtime_forward_log")"
+    if [[ -n "$port" ]]; then
+      runtime_protocol_options+=(--management-host 127.0.0.1 --management-port "$port")
+      return 0
+    fi
+    kill -0 "$runtime_forward_pid" 2>/dev/null || break
+    sleep 1
+  done
+  echo "FAIL: kubectl port-forward to kxed-public:9090 did not start" >&2
+  cat "$runtime_forward_log" >&2
+  return 1
+}
+
 runtime_prepare() {
   runtime_require_environment
   runtime_wait_rollouts
   runtime_protocol_options=()
   runtime_metrics_port=8080
+  local split=false
   if runtime_kube -n kxed get deployment/kxed-background >/dev/null 2>&1; then
+    split=true
     runtime_protocol_options+=(--public-only --min-mapper-pids 2)
     runtime_metrics_port=9090
   fi
   runtime_wait_fabric_topology
+  if [[ "$split" == "true" ]]; then
+    runtime_forward_management
+  fi
 }
 
 runtime_kind_node_address() {

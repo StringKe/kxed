@@ -29,7 +29,7 @@ KXED_SCHEMA_CONTEXT=kind-kxed-schema tests/deploy/gateway-api-server-dry-run.sh
 kind delete cluster --name kxed-schema
 ```
 
-`gateway-api-runtime.sh` 针对显式指定的单节点 kind context，检查 kxed rollout、GatewayClass、三种 listener、三条 Route 和 Envoy 生成的 NodePort，然后通过 Envoy 数据面验证 HTTP、WebSocket、TCP、UDP。协议流程还会保持 WebSocket uid 在线，从 HTTP 提交 Task，并要求 Task 产生的 Event push 回该连接；split 因此会真实经过 `public -> background -> public`。完整运行验证用 Gateway API v1.6.1、Envoy Gateway v1.9.0 和实际 full-backend image 依次验证普通 app、split preset，以及先启动 app 再切换 Service 的两阶段 N=1 rollback。最终 selector 更新后，`wait-app-endpoints.sh` 要求 HTTP、TCP、UDP 三个 EndpointSlice 都只指向唯一 ready app Pod，旧 workload 才能以前台级联方式删除。按 [`deploy/k8s`](../../deploy/k8s/README.md) 在名为 `kxed-runtime` 的单节点 kind 集群安装 controller 并 load image 后运行：
+`gateway-api-runtime.sh` 针对显式指定的单节点 kind context，检查 kxed rollout、GatewayClass、三种 listener、三条 Route 和 Envoy 生成的 NodePort，然后通过 Envoy 数据面验证 HTTP、WebSocket、TCP、UDP。协议流程还会保持 WebSocket uid 在线，从 HTTP 提交 Task，并要求 Task 产生的 Event push 回该连接；split 因此会真实经过 `public -> background -> public`。split 的 public Pod 只在 `9090` 提供 `/healthz`、`/readyz`、`/metrics`，脚本用 `kubectl port-forward` 把它接到本机 loopback，经 `--management-host` 与 `--management-port` 检查 readiness 与 metrics，并要求数据面上这三个路径返回 404。完整运行验证用 Gateway API v1.6.1、Envoy Gateway v1.9.0 和实际 full-backend image 依次验证普通 app、split preset，以及先启动 app 再切换 Service 的两阶段 N=1 rollback。最终 selector 更新后，`wait-app-endpoints.sh` 要求 HTTP、TCP、UDP 三个 EndpointSlice 都只指向唯一 ready app Pod，旧 workload 才能以前台级联方式删除。按 [`deploy/k8s`](../../deploy/k8s/README.md) 在名为 `kxed-runtime` 的单节点 kind 集群安装 controller 并 load image 后运行：
 
 ```bash
 export KXED_RUNTIME_CONTEXT=kind-kxed-runtime

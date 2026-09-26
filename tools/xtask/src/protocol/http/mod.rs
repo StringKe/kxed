@@ -107,9 +107,16 @@ fn check_operations_isolation(options: &Options) -> Result<()> {
     Ok(())
 }
 
-fn operations(options: &Options, path: &str) -> Result<Response> {
+pub(crate) fn operations(options: &Options, path: &str) -> Result<Response> {
     match options.management_port {
-        Some(port) => request_to(&options.host, port, &options.http_host, "GET", path, None),
+        Some(port) => request_to(
+            &options.management_host,
+            port,
+            &options.http_host,
+            "GET",
+            path,
+            None,
+        ),
         None => request(options, "GET", path, None),
     }
 }
