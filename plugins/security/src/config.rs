@@ -1,8 +1,9 @@
-use axum::http::{HeaderValue, Uri};
+use axum::http::HeaderValue;
 use kxed_core::{ConfigError, ConfigSection};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use url::Url;
 
 pub const MAX_CORS_ORIGINS: usize = 128;
 pub const MAX_RATE_KEY_BUCKETS: u32 = 65_536;
@@ -178,31 +179,22 @@ fn validate_origin(origin: &str) -> Result<(), ConfigError> {
             "cors.allow_origins entries must not exceed 2048 bytes",
         ));
     }
-    let uri = origin
-        .parse::<Uri>()
+    let url = Url::parse(origin)
         .map_err(|_| section_error("cors.allow_origins contains an invalid origin"))?;
-    if serialized_origin(&uri).as_deref() != Some(origin) {
+    if !matches!(url.scheme(), "http" | "https") {
         return Err(section_error(
-            "cors.allow_origins entries must be serialized HTTP origins without path, query, fragment, user info, default port, or uppercase letters",
+            "cors.allow_origins entries must use the http or https scheme",
         ));
     }
+    // 浏览器按 WHATWG URL 序列化 Origin（IPv4 简写展开、IPv6 压缩、IDN 转 punycode、
+    // 百分号解码、小写、省略默认端口），allowlist 按字节比较，配置必须已是这个形式。
+    let serialized = url.origin().ascii_serialization();
+    if serialized != origin {
+        return Err(section_error(format!(
+            "cors.allow_origins entries must be serialized HTTP origins without path, query, fragment, user info, default port, or uppercase letters; write `{serialized}`"
+        )));
+    }
     validate_header("cors.allow_origins", origin)
-}
-
-// 浏览器发送的 Origin 是小写、省略默认端口、不带尾部 `/` 的 scheme://host[:port]，
-// allowlist 按字节比较，配置只有与这个形式逐字节相等才可能匹配。
-fn serialized_origin(uri: &Uri) -> Option<String> {
-    let scheme = uri
-        .scheme_str()
-        .filter(|scheme| matches!(*scheme, "http" | "https"))?;
-    let host = uri
-        .host()
-        .filter(|host| !host.is_empty() && !host.bytes().any(|byte| byte.is_ascii_uppercase()))?;
-    let default_port = if scheme == "http" { 80 } else { 443 };
-    Some(match uri.port_u16() {
-        Some(port) if port != default_port => format!("{scheme}://{host}:{port}"),
-        _ => format!("{scheme}://{host}"),
-    })
 }
 
 fn validate_hsts(value: &str) -> Result<(), ConfigError> {

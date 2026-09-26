@@ -83,6 +83,26 @@ fn origins_must_equal_the_browser_serialization() {
 }
 
 #[test]
+fn origin_errors_name_the_whatwg_serialization() {
+    for (origin, expected) in [
+        ("http://127.1", "`http://127.0.0.1`"),
+        ("http://0x7f.0.0.1:3000", "`http://127.0.0.1:3000`"),
+        ("http://[0:0:0:0:0:0:0:1]:8080", "`http://[::1]:8080`"),
+        ("http://[::FFFF:127.0.0.1]", "`http://[::ffff:7f00:1]`"),
+        ("https://ex%61mple.com", "`https://example.com`"),
+        ("https://bücher.example", "`https://xn--bcher-kva.example`"),
+        ("https://Client.Example:443", "`https://client.example`"),
+    ] {
+        let repository = repository(&[("security.cors.allow_origins", json!([origin]))]);
+        assert_rejected(repository, expected);
+    }
+    for origin in ["ftp://client.example", "file:///tmp", "not an origin"] {
+        let repository = repository(&[("security.cors.allow_origins", json!([origin]))]);
+        assert_rejected(repository, "cors.allow_origins");
+    }
+}
+
+#[test]
 fn contradictory_cors_and_header_policies_are_rejected() {
     for (path, value, expected) in [
         (

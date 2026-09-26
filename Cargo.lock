@@ -2451,6 +2451,7 @@ dependencies = [
  "tower",
  "tower-http",
  "tower_governor",
+ "url",
 ]
 
 [[package]]

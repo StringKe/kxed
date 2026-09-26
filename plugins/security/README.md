@@ -18,7 +18,7 @@ kxed-plugin-security = "0.1"
 | `security.request_timeout_ms` | `30000` | `1..=300000` |
 | `security.rate_limit.requests_per_second` | `100` | `1..=1000000` |
 | `security.rate_limit.burst` | `200` | `1..=1000000` |
-| `security.cors.allow_origins` | `[]` | 最多 128 个浏览器序列化形式的 HTTP origin（小写 `scheme://host[:port]`，省略默认端口，没有尾部 `/`、path、query 与 fragment），每个最多 2048 bytes |
+| `security.cors.allow_origins` | `[]` | 最多 128 个 WHATWG URL 序列化形式的 HTTP origin（小写 `scheme://host[:port]`，省略默认端口，没有尾部 `/`、path、query 与 fragment；IPv4 写完整点分十进制，IPv6 写压缩形式，IDN 写 punycode，host 不含百分号编码），每个最多 2048 bytes；不符合时启动失败并在错误中给出应写的形式 |
 | `security.cors.allow_credentials` | `false` | 不能与 wildcard origin 组合 |
 | `security.cors.enforce_websocket_origin` | `false` | 为 `true` 时要求 `allow_origins` 非空且非 wildcard |
 | `security.trusted_proxy.policy` | `disabled` | `disabled` 或 `forwarded_headers` |
