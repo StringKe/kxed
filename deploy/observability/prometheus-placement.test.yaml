@@ -92,8 +92,8 @@ tests:
               job: kxed
               severity: warning
             exp_annotations:
-              summary: 'kxed Resident call retry ratio exceeds 20 percent'
-              description: 'More than 20 percent of Resident calls needed at least one framework retry for ten minutes. A short burst is the normal placement convergence window after a member joined or left; a sustained ratio means the view is not converging and callers are paying the retry backoff on every call. Inspect gossip convergence, fabric.placement.quorum, residents.placement.lease_tick, and whether one process keeps losing its lease.'
+              summary: 'kxed Resident calls average more than 0.2 framework retries'
+              description: 'Resident calls averaged more than 0.2 framework retries per call for ten minutes. Every retry is counted, so one call that retried three times contributes three and the ratio can exceed 1. A short burst is the normal placement convergence window after a member joined or left; a sustained ratio means the view is not converging and callers are paying the retry backoff on every call. Inspect gossip convergence, fabric.placement.quorum, residents.placement.lease_tick, and whether one process keeps losing its lease.'
       # 一次成员变化只会短暂抬高比例，for: 10m 之内不成立。
       - eval_time: 5m
         alertname: KxedResidentCallRetryRatioHigh
@@ -111,12 +111,15 @@ tests:
         alertname: KxedResidentCallRetryRatioHigh
         exp_alerts: []
 
+  # skipped 按冷激活计数，数量再大也不稀释 release 应答里的背压占比。
   - interval: 1m
     input_series:
       - series: 'kxed_placement_claim_total{job="kxed",instance="background-1",outcome="backpressure"}'
         values: '0 20 40 60 80 100 120 140 160 180 200 220 240'
       - series: 'kxed_placement_claim_total{job="kxed",instance="background-1",outcome="released"}'
         values: '0 30 60 90 120 150 180 210 240 270 300 330 360'
+      - series: 'kxed_placement_claim_total{job="kxed",instance="background-1",outcome="skipped"}'
+        values: '0 1000 2000 3000 4000 5000 6000 7000 8000 9000 10000 11000 12000'
     alert_rule_test:
       - eval_time: 12m
         alertname: KxedPlacementClaimBackpressure
@@ -125,10 +128,10 @@ tests:
               job: kxed
               severity: warning
             exp_annotations:
-              summary: 'kxed placement takeover handshakes are being throttled'
-              description: 'More than 10 percent of takeover handshakes hit the residents.placement.claim_concurrency gate for ten minutes, so cold activations queue behind the gate and callers observe Unavailable for longer. A burst during a rebalance is expected. Inspect whether predecessors are answering release probes, then raise residents.placement.claim_concurrency only after confirming peer credit can absorb the extra fan-out.'
+              summary: 'kxed takeover release probes are answered with peer backpressure'
+              description: 'More than 10 percent of release probe replies were transport backpressure (Busy or Overloaded) for ten minutes, so the predecessor was too loaded to accept the probe, the handshake backs off, and callers observe Unavailable for longer. A burst during a rebalance is expected. Inspect the predecessors'' Busy ratio, inbound drops, and kxed_fabric_credit. Lowering residents.placement.claim_concurrency reduces the per-key fan-out; raising it adds load to peers that are already refusing probes.'
 
-  # 再平衡里的一小段限流：占比低于阈值，判据必须静默。
+  # 再平衡里的一小段背压：占比低于阈值，判据必须静默。
   - interval: 1m
     input_series:
       - series: 'kxed_placement_claim_total{job="kxed",instance="background-1",outcome="backpressure"}'

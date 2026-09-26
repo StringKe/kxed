@@ -288,7 +288,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_resident_notify_forwarded_total` | counter | |
 | `kxed_resident_notify_dropped_total` | counter | `reason` = relocated/unavailable/codec/unregistered/mailbox/forward_failed/bootstrapping/capacity，`capacity` 是 notify 派生任务预算已满 |
 | `kxed_resident_superseded_total`、`kxed_resident_redirect_total` | counter | |
-| `kxed_resident_call_retried_total` | counter | 框架在 `Unavailable`/`Busy` 上真正发生的重试次数 |
+| `kxed_resident_call_retried_total` | counter | 框架在 `Unavailable`/`Busy` 上真正发生的重试次数；一次调用重试多次就记多次，与 `kxed_resident_call_total` 之比是每次调用的平均重试次数，可以超过 1 |
 | `kxed_resident_call_from_event_total` | counter | 在 `ExecutionOrigin::EventHandler` 下发起的 `call`/`call_until`/`notify` 次数，见第 4 节 |
 | `kxed_resident_tick_total`、`kxed_resident_tick_error_total` | counter | tick 调用次数与其中失败（业务 `Err` 或 panic）次数 |
 | `kxed_resident_release_total` | counter | `outcome` = released/retained/absent/busy |
@@ -303,7 +303,9 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_placement_primed` | gauge | 1 表示本进程已经算出过第一份放置视图，0 表示仍在 bootstrapping |
 | `kxed_placement_unstable_identity` | gauge | `seeds` 非空但未显式配置 `fabric.node_id` 与 `fabric.generation` |
 | `kxed_placement_readiness` | gauge | 1 表示放置面按 readiness 计为可用；0 表示本进程 `resident_hosting=true` 且连续 degraded 超过 30 秒 |
-| `kxed_placement_claim_total` | counter | `outcome` = skipped/released/absent/retained/lease_wait/timeout/stale/backpressure |
+| `kxed_placement_claim_total` | counter | `outcome` = skipped/released/absent/retained/lease_wait/timeout/stale/backpressure，计数粒度见下文 |
+
+`kxed_placement_claim_total` 的各 `outcome` 计数粒度不同，不能把全部 outcome 相加当作分母。`skipped` 每次跳过握手的冷激活记一次；`released`、`absent`、`retained`、`backpressure` 每个 release 应答记一次，同一前任的每次重试都会再记；`lease_wait` 每个按等租约判为清除的前任记一次；`timeout` 与 `stale` 每轮握手记一次，`timeout` 也包括对端可能已执行而放弃的一轮。背压占比只在 `released|absent|retained|backpressure` 之内计算。`claim_concurrency` 是单个 key 的在途探测上限，本机排队等待这个上限没有单独的指标。
 
 owner 进程在以下情况写日志，字段带 `namespace`，handler 相关的另带 `source`：handler panic 与 activate panic 写 error；handler 超过 `call_timeout` 被取消、notify 的 handler 返回 `Err`、reply 超过 `MAX_ENCODED_REPLY_BYTES` 或编码失败、activate 超时或返回 `Err`、`deactivate` 超过 `deactivate_timeout` 被取消写 warn。call 的业务错误已交给调用方，不写日志；activate 被让出或关停打断属于正常交接，只计入 `interrupted`。
 

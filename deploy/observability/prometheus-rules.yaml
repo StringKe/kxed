@@ -208,7 +208,7 @@ groups:
           summary: kxed observed a backwards wall clock while issuing resident fences
           description: The wall clock moved backwards relative to the fence high-water mark this process had already issued. Fence monotonicity across a takeover assumes the cluster clock skew stays inside one takeover window, so a business store using WHERE fence <= $fence can now accept a stale write. Inspect NTP or chrony on this host and compare kxed_placement_fence_skew_max_seconds with the takeover window.
 
-      # 成员变化窗口里框架本来就会重试，所以判据是重试占全部调用的比例而不是重试出现与否。
+      # 成员变化窗口里框架本来就会重试，判据是每次调用的平均重试次数；分子按重试计数，比值可以超过 1。
       - alert: KxedResidentCallRetryRatioHigh
         expr: |
           sum by (job) (rate(kxed_resident_call_retried_total[5m]))
@@ -221,24 +221,24 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: kxed Resident call retry ratio exceeds 20 percent
-          description: More than 20 percent of Resident calls needed at least one framework retry for ten minutes. A short burst is the normal placement convergence window after a member joined or left; a sustained ratio means the view is not converging and callers are paying the retry backoff on every call. Inspect gossip convergence, fabric.placement.quorum, residents.placement.lease_tick, and whether one process keeps losing its lease.
+          summary: kxed Resident calls average more than 0.2 framework retries
+          description: Resident calls averaged more than 0.2 framework retries per call for ten minutes. Every retry is counted, so one call that retried three times contributes three and the ratio can exceed 1. A short burst is the normal placement convergence window after a member joined or left; a sustained ratio means the view is not converging and callers are paying the retry backoff on every call. Inspect gossip convergence, fabric.placement.quorum, residents.placement.lease_tick, and whether one process keeps losing its lease.
 
-      # 再平衡时接管握手被并发闸限流是预期的，持续高比例才说明 claim_concurrency 或对端应答有问题。
+      # 分母只取逐次 release 应答计数的结果；skipped、lease_wait、timeout、stale 的计数粒度不同，混入会稀释比值。
       - alert: KxedPlacementClaimBackpressure
         expr: |
           sum by (job) (rate(kxed_placement_claim_total{outcome="backpressure"}[5m]))
           /
           clamp_min(
-            sum by (job) (rate(kxed_placement_claim_total[5m])),
+            sum by (job) (rate(kxed_placement_claim_total{outcome=~"released|absent|retained|backpressure"}[5m])),
             0.000001
           ) > 0.1
         for: 10m
         labels:
           severity: warning
         annotations:
-          summary: kxed placement takeover handshakes are being throttled
-          description: More than 10 percent of takeover handshakes hit the residents.placement.claim_concurrency gate for ten minutes, so cold activations queue behind the gate and callers observe Unavailable for longer. A burst during a rebalance is expected. Inspect whether predecessors are answering release probes, then raise residents.placement.claim_concurrency only after confirming peer credit can absorb the extra fan-out.
+          summary: kxed takeover release probes are answered with peer backpressure
+          description: More than 10 percent of release probe replies were transport backpressure (Busy or Overloaded) for ten minutes, so the predecessor was too loaded to accept the probe, the handshake backs off, and callers observe Unavailable for longer. A burst during a rebalance is expected. Inspect the predecessors' Busy ratio, inbound drops, and kxed_fabric_credit. Lowering residents.placement.claim_concurrency reduces the per-key fan-out; raising it adds load to peers that are already refusing probes.
 
       # tick 是周期结算的唯一触发点，失败率而不是单次失败才说明结算面真的停了。
       - alert: KxedResidentTickFailing
