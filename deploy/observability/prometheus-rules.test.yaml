@@ -44,6 +44,14 @@ tests:
         values: '0 0 0 0 0 1 1'
       - series: 'kxed_task_panic_total{job="kxed",instance="healthy-1",stage="normal"}'
         values: '0+0x6'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="owner-1",source="notify",outcome="panic"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="owner-1",source="call",outcome="panic"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_resident_handle_total{job="kxed",instance="healthy-1",source="call",outcome="timeout"}'
+        values: '0 0 0 0 0 1 1'
+      - series: 'kxed_resident_activate_total{job="kxed",instance="owner-2",outcome="panic"}'
+        values: '0 0 0 0 0 1 1'
     alert_rule_test:
       - eval_time: 6m
         alertname: KxedRuntimePanic
@@ -54,28 +62,42 @@ tests:
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
           - exp_labels:
               instance: normal-1
               job: kxed
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
           - exp_labels:
               instance: map-1
               job: kxed
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
           - exp_labels:
               instance: reduce-1
               job: kxed
               severity: critical
             exp_annotations:
               summary: a kxed application handler panicked
-              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+          - exp_labels:
+              instance: owner-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+          - exp_labels:
+              instance: owner-2
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: a kxed application handler panicked
+              description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
 
   - interval: 1m
     input_series:

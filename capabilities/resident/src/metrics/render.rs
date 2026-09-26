@@ -2,12 +2,12 @@
 //! 任何写路径的并发语义（与 `kxed-task` 的 `metrics/render.rs` 同一形状）。
 
 use super::{
-    ActivateOutcome, ActivateRejectReason, CallOutcome, MailboxRejectReason, NotifyDropReason,
-    ReleaseOutcome, ResidentMetrics,
+    ActivateOutcome, ActivateRejectReason, CallOutcome, HandleOutcome, HandleSource,
+    MailboxRejectReason, NotifyDropReason, ReleaseOutcome, ResidentMetrics,
 };
 use crate::DeactivateReason;
 use std::fmt::Write as _;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const ACTIVATE_OUTCOMES: [&str; 5] = ["ok", "business", "panic", "timeout", "interrupted"];
 const ACTIVATE_REJECT_REASONS: [&str; 3] = ["capacity", "degraded", "stale"];
@@ -27,6 +27,8 @@ const CALL_OUTCOMES: [&str; 13] = [
     "not_registered",
     "interrupted",
 ];
+const HANDLE_SOURCES: [&str; 2] = ["call", "notify"];
+const HANDLE_OUTCOMES: [&str; 6] = ["ok", "business", "timeout", "panic", "too_large", "codec"];
 const MAILBOX_REJECT_REASONS: [&str; 2] = ["full", "closed"];
 const NOTIFY_DROP_REASONS: [&str; 8] = [
     "relocated",
@@ -87,6 +89,7 @@ impl ResidentMetrics {
             &CALL_OUTCOMES,
             &self.call,
         );
+        write_handle(&mut output, &self.handle);
         write_single_labeled(
             &mut output,
             "kxed_resident_mailbox_reject_total",
@@ -198,6 +201,24 @@ pub(super) fn call_index(outcome: CallOutcome) -> usize {
     }
 }
 
+pub(super) fn handle_source_index(source: HandleSource) -> usize {
+    match source {
+        HandleSource::Call => 0,
+        HandleSource::Notify => 1,
+    }
+}
+
+pub(super) fn handle_outcome_index(outcome: HandleOutcome) -> usize {
+    match outcome {
+        HandleOutcome::Ok => 0,
+        HandleOutcome::Business => 1,
+        HandleOutcome::Timeout => 2,
+        HandleOutcome::Panic => 3,
+        HandleOutcome::TooLarge => 4,
+        HandleOutcome::Codec => 5,
+    }
+}
+
 pub(super) fn notify_drop_index(reason: NotifyDropReason) -> usize {
     match reason {
         NotifyDropReason::Relocated => 0,
@@ -237,12 +258,26 @@ fn write_counter(output: &mut String, name: &str, value: u64) {
     let _ = writeln!(output, "{name} {value}");
 }
 
+fn write_handle(output: &mut String, slots: &[[AtomicU64; 6]; 2]) {
+    let name = "kxed_resident_handle_total";
+    let _ = writeln!(output, "# TYPE {name} counter");
+    for (source, row) in HANDLE_SOURCES.iter().zip(slots) {
+        for (outcome, slot) in HANDLE_OUTCOMES.iter().zip(row) {
+            let value = slot.load(Ordering::Relaxed);
+            let _ = writeln!(
+                output,
+                "{name}{{source=\"{source}\",outcome=\"{outcome}\"}} {value}"
+            );
+        }
+    }
+}
+
 fn write_single_labeled(
     output: &mut String,
     name: &str,
     label: &str,
     values: &[&str],
-    slots: &[std::sync::atomic::AtomicU64],
+    slots: &[AtomicU64],
 ) {
     let _ = writeln!(output, "# TYPE {name} counter");
     for (index, value_name) in values.iter().enumerate() {

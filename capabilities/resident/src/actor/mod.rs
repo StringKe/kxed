@@ -18,6 +18,7 @@ use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
 mod cleanup;
+mod handle;
 mod pending;
 mod run_loop;
 #[cfg(test)]
@@ -127,12 +128,7 @@ async fn run<R: Resident>(args: ActorArgs) {
             }
             Err(failure) => {
                 ownership.revoke();
-                metrics.record_activate(match &failure {
-                    ActivateFailure::Timeout => ActivateOutcome::Timeout,
-                    ActivateFailure::Panic => ActivateOutcome::Panic,
-                    ActivateFailure::Business(_) => ActivateOutcome::Business,
-                    ActivateFailure::Interrupted => ActivateOutcome::Interrupted,
-                });
+                report_activate_failure::<R>(&failure, &metrics);
                 receiver.close();
                 while let Ok(envelope) = receiver.try_recv() {
                     reply_activate_failure(downcast::<R>(envelope), &failure, &metrics);
@@ -182,7 +178,14 @@ async fn run<R: Resident>(args: ActorArgs) {
                 "resident deactivate panicked; entity state may not have been persisted"
             );
         }
-        Err(_elapsed) => metrics.record_deactivate_forced(),
+        Err(_elapsed) => {
+            metrics.record_deactivate_forced();
+            tracing::warn!(
+                namespace = R::NAMESPACE,
+                ?reason,
+                "resident deactivate exceeded deactivate_timeout and was cancelled; entity state may not have been persisted"
+            );
+        }
     }
     metrics.record_deactivate(reason);
     receiver.close();
@@ -219,31 +222,29 @@ async fn run_activate<R: Resident>(
     }
 }
 
-async fn run_call<R: Resident>(
-    resident: &mut R,
-    call: R::Call,
-    ctx: &ResidentCtx,
-    deadline: Duration,
-) -> Result<R::Reply, ResidentCallError<R::Error>> {
-    let outcome = match timeout(
-        deadline,
-        AssertUnwindSafe(async { R::handle(resident, call, ctx).await }).catch_unwind(),
-    )
-    .await
-    {
-        Err(_elapsed) => Err(ResidentCallError::Timeout),
-        Ok(Err(_panic)) => Err(ResidentCallError::Panic),
-        Ok(Ok(Err(business))) => Err(ResidentCallError::Business(business)),
-        Ok(Ok(Ok(reply))) => match postcard::experimental::serialized_size(&reply) {
-            Ok(size) if size <= R::MAX_ENCODED_REPLY_BYTES => Ok(reply),
-            Ok(_) => Err(ResidentCallError::TooLarge),
-            Err(_) => Err(ResidentCallError::Codec),
-        },
+/// 激活失败时排队的 Call 拿到分类后的错误，notify 与触发冷激活的远端调用方看不到原因；
+/// `Interrupted` 是归属或进程先走了，属于正常交接，只计数。
+fn report_activate_failure<R: Resident>(
+    failure: &ActivateFailure<R::Error>,
+    metrics: &ResidentMetrics,
+) {
+    let namespace = R::NAMESPACE;
+    let outcome = match failure {
+        ActivateFailure::Timeout => {
+            tracing::warn!(namespace, "resident activate exceeded activate_timeout");
+            ActivateOutcome::Timeout
+        }
+        ActivateFailure::Panic => {
+            tracing::error!(namespace, "resident activate panicked");
+            ActivateOutcome::Panic
+        }
+        ActivateFailure::Business(_) => {
+            tracing::warn!(namespace, "resident activate returned an error");
+            ActivateOutcome::Business
+        }
+        ActivateFailure::Interrupted => ActivateOutcome::Interrupted,
     };
-    if matches!(outcome, Err(ResidentCallError::Panic)) {
-        tracing::error!(namespace = R::NAMESPACE, "resident handler panicked");
-    }
-    outcome
+    metrics.record_activate(outcome);
 }
 
 fn downcast<R: Resident>(envelope: ResidentEnvelope) -> Envelope<R> {

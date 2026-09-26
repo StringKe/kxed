@@ -73,6 +73,24 @@ impl CallOutcome {
     }
 }
 
+/// `call_total` 记在调用方进程，notify 没有调用方；handler 的结局只有执行它的 owner
+/// 进程看得到，按来源分开计数。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HandleSource {
+    Call,
+    Notify,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum HandleOutcome {
+    Ok,
+    Business,
+    Timeout,
+    Panic,
+    TooLarge,
+    Codec,
+}
+
 /// 邮箱投递失败的两种真实原因：容量满，或者 actor 已经退出。
 #[derive(Clone, Copy)]
 pub(crate) enum MailboxRejectReason {
@@ -118,6 +136,7 @@ pub(crate) struct ResidentMetrics {
     deactivate_forced: AtomicU64,
     deactivate_panic: AtomicU64,
     call: [AtomicU64; 13],
+    handle: [[AtomicU64; 6]; 2],
     mailbox_reject: [AtomicU64; 2],
     mailbox_dropped: AtomicU64,
     notify_forwarded: AtomicU64,
@@ -157,6 +176,11 @@ impl ResidentMetrics {
 
     pub fn record_call(&self, outcome: CallOutcome) {
         self.call[render::call_index(outcome)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub fn record_handle(&self, source: HandleSource, outcome: HandleOutcome) {
+        self.handle[render::handle_source_index(source)][render::handle_outcome_index(outcome)]
+            .fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn record_mailbox_reject(&self, reason: MailboxRejectReason) {

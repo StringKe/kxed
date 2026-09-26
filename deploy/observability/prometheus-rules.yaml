@@ -110,12 +110,14 @@ groups:
           increase(kxed_event_panic_total[5m]) > 0
           or increase(kxed_handler_panic_total[5m]) > 0
           or increase(kxed_resident_deactivate_panic_total[5m]) > 0
+          or sum without (source, outcome) (increase(kxed_resident_handle_total{outcome="panic"}[5m])) > 0
+          or sum without (outcome) (increase(kxed_resident_activate_total{outcome="panic"}[5m])) > 0
           or sum without (stage) (increase(kxed_task_panic_total[5m])) > 0
         labels:
           severity: critical
         annotations:
           summary: a kxed application handler panicked
-          description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
+          description: A Task handler, mapper, reducer, Event handler, protocol handler, or Resident activate, handle, or deactivate callback panicked in the last five minutes. Inspect the task stage and structured logs, and verify retries and business state before replaying work.
 
       - alert: KxedLivecellForwardFailureHigh
         expr: |

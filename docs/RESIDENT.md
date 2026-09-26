@@ -281,7 +281,8 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_resident_deactivate_total` | counter | `reason` = idle/relocated/stopped/shutdown/superseded |
 | `kxed_resident_deactivate_forced_total` | counter | `deactivate` 超过 `deactivate_timeout` 被 abort 的次数 |
 | `kxed_resident_deactivate_panic_total` | counter | `deactivate` panic 的次数 |
-| `kxed_resident_call_total` | counter | `outcome` = ok/business/activate/unavailable/busy/timeout/too_large/codec/superseded/closed/panic/not_registered/interrupted |
+| `kxed_resident_call_total` | counter | `outcome` = ok/business/activate/unavailable/busy/timeout/too_large/codec/superseded/closed/panic/not_registered/interrupted，记在调用方进程 |
+| `kxed_resident_handle_total` | counter | `source` = call/notify，`outcome` = ok/business/timeout/panic/too_large/codec，记在执行 handler 的 owner 进程；notify 的业务错误、超时与 panic 只在这里可见 |
 | `kxed_resident_mailbox_reject_total` | counter | `reason` = full/closed |
 | `kxed_resident_mailbox_dropped_total` | counter | |
 | `kxed_resident_notify_forwarded_total` | counter | |
@@ -303,6 +304,8 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_placement_unstable_identity` | gauge | `seeds` 非空但未显式配置 `fabric.node_id` 与 `fabric.generation` |
 | `kxed_placement_readiness` | gauge | 1 表示放置面按 readiness 计为可用；0 表示本进程 `resident_hosting=true` 且连续 degraded 超过 30 秒 |
 | `kxed_placement_claim_total` | counter | `outcome` = skipped/released/absent/retained/lease_wait/timeout/stale/backpressure |
+
+owner 进程在以下情况写日志，字段带 `namespace`，handler 相关的另带 `source`：handler panic 与 activate panic 写 error；handler 超过 `call_timeout` 被取消、notify 的 handler 返回 `Err`、reply 超过 `MAX_ENCODED_REPLY_BYTES` 或编码失败、activate 超时或返回 `Err`、`deactivate` 超过 `deactivate_timeout` 被取消写 warn。call 的业务错误已交给调用方，不写日志；activate 被让出或关停打断属于正常交接，只计入 `interrupted`。
 
 `ResidentService::metrics_snapshot()` 与 `placement_metrics_snapshot()` 提供同一份计数的类型化视图，供测试与 host 做值断言。`kxed_placement_readiness` 例外：它由 facade runtime 渲染，因为放置面是否计入 readiness 是 host 的判定而不是 `kxed-resident` 的内部状态。
 

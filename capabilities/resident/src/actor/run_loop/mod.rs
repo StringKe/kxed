@@ -2,7 +2,8 @@
 //! 同一个 `biased` select 里竞争，`&mut R` 的独占性因此对 `tick` 与 `handle`
 //! 同时成立：任何时刻只有其中一个在跑。
 
-use super::{downcast, run_call, Envelope};
+use super::handle::{run_call, run_notify};
+use super::{downcast, Envelope};
 use crate::error::ResidentCallError;
 use crate::metrics::ResidentMetrics;
 use crate::ownership::ActivationGuard;
@@ -99,11 +100,11 @@ pub(super) async fn active_loop<R: Resident>(
                 return ownership_lost(shutdown);
             }
             Envelope::Notify { call } => {
-                let _ = run_call::<R>(resident, call, ctx, call_timeout).await;
+                run_notify::<R>(resident, call, ctx, call_timeout, metrics).await;
             }
             Envelope::Call(mut pending) => {
                 let call = pending.begin();
-                pending.finish(run_call::<R>(resident, call, ctx, call_timeout).await);
+                pending.finish(run_call::<R>(resident, call, ctx, call_timeout, metrics).await);
             }
         }
         // 空闲时基只被真实调用推进。tick 分支绝不碰它，否则带 tick 的实体永远

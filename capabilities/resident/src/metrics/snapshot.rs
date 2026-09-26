@@ -2,14 +2,18 @@
 //! 与 host 做值断言，不是另一份影子状态。
 
 use super::{
-    render, ActivateOutcome, ActivateRejectReason, CallOutcome, MailboxRejectReason,
-    NotifyDropReason, ReleaseOutcome, ResidentMetrics,
+    render, ActivateOutcome, ActivateRejectReason, CallOutcome, HandleOutcome, HandleSource,
+    MailboxRejectReason, NotifyDropReason, ReleaseOutcome, ResidentMetrics,
 };
 use crate::DeactivateReason;
 use std::sync::atomic::Ordering;
 
 impl ResidentMetrics {
     pub fn snapshot(&self, active: usize, instances_limit: usize) -> ResidentMetricsSnapshot {
+        let handle = |source, outcome| {
+            self.handle[render::handle_source_index(source)][render::handle_outcome_index(outcome)]
+                .load(Ordering::Relaxed)
+        };
         ResidentMetricsSnapshot {
             active,
             instances_limit,
@@ -62,6 +66,15 @@ impl ResidentMetrics {
                 .load(Ordering::Relaxed),
             call_not_registered: self.call[render::call_index(CallOutcome::NotRegistered)]
                 .load(Ordering::Relaxed),
+            handle_call_ok: handle(HandleSource::Call, HandleOutcome::Ok),
+            handle_call_business: handle(HandleSource::Call, HandleOutcome::Business),
+            handle_call_timeout: handle(HandleSource::Call, HandleOutcome::Timeout),
+            handle_call_panic: handle(HandleSource::Call, HandleOutcome::Panic),
+            handle_call_too_large: handle(HandleSource::Call, HandleOutcome::TooLarge),
+            handle_notify_ok: handle(HandleSource::Notify, HandleOutcome::Ok),
+            handle_notify_business: handle(HandleSource::Notify, HandleOutcome::Business),
+            handle_notify_timeout: handle(HandleSource::Notify, HandleOutcome::Timeout),
+            handle_notify_panic: handle(HandleSource::Notify, HandleOutcome::Panic),
             mailbox_reject_full: self.mailbox_reject
                 [render::mailbox_reject_index(MailboxRejectReason::Full)]
             .load(Ordering::Relaxed),
@@ -131,6 +144,15 @@ pub struct ResidentMetricsSnapshot {
     pub call_panic: u64,
     pub call_interrupted: u64,
     pub call_not_registered: u64,
+    pub handle_call_ok: u64,
+    pub handle_call_business: u64,
+    pub handle_call_timeout: u64,
+    pub handle_call_panic: u64,
+    pub handle_call_too_large: u64,
+    pub handle_notify_ok: u64,
+    pub handle_notify_business: u64,
+    pub handle_notify_timeout: u64,
+    pub handle_notify_panic: u64,
     pub mailbox_reject_full: u64,
     pub mailbox_dropped: u64,
     pub notify_forwarded: u64,
