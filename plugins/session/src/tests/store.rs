@@ -78,6 +78,7 @@ async fn installed_reader_observes_store_changes_expiry_and_record_limits() {
         .data
         .insert("oversized".to_string(), json!("x".repeat(512)));
     store.save(&current).await.unwrap();
-    assert!(reader.read(&id, "account").await.is_err());
+    assert_eq!(reader.read(&id, "account").await.unwrap(), None);
+    assert!(store.load(&current.id).await.unwrap().is_none());
     running.shutdown().await.unwrap();
 }

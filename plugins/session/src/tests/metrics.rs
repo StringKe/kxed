@@ -1,5 +1,6 @@
-use super::support::{counter, oversized_record, record, request};
-use crate::{MokaStore, SessionMetrics, SessionPlugin, SessionStoreHandle};
+use super::support::{body, counter, oversized_record, record, request};
+use crate::{MokaStore, SessionMetrics, SessionPlugin};
+use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::Router;
@@ -66,25 +67,33 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
 }
 
 #[tokio::test]
-async fn oversized_records_returned_by_the_backend_are_counted_as_load_rejects() {
+async fn oversized_backend_records_are_dropped_and_the_cookie_gets_a_fresh_session() {
     let store = MokaStore::new(Some(8));
     let mut running = PluginHarness::new()
         .config_override("session.max_record_bytes", 256)
         .plugin(SessionPlugin::with_store(store.clone()))
-        .boot()
+        .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
     let metrics = running.state::<SessionMetrics>().unwrap();
-    let reader = running.state::<SessionStoreHandle>().unwrap();
     let mut oversized = record(OffsetDateTime::now_utc() + time::Duration::minutes(1));
     oversized
         .data
         .insert("blob".to_string(), json!("x".repeat(512)));
     store.create(&mut oversized).await.unwrap();
-    assert!(reader
-        .read(&oversized.id.to_string(), "blob")
+    let stale = format!("id={}", oversized.id);
+    let response = running
+        .http()
+        .unwrap()
+        .oneshot(request(Some(&stale)))
         .await
-        .is_err());
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let set_cookie = response.headers()[SET_COOKIE].to_str().unwrap().to_owned();
+    let fresh = set_cookie.split(';').next().unwrap().to_owned();
+    assert!(fresh.starts_with("id=") && fresh != stale, "{set_cookie}");
+    assert_eq!(body(response.into_body()).await, "0");
+    assert!(store.load(&oversized.id).await.unwrap().is_none());
     assert_eq!(metrics.record_load_rejects(), 1);
     assert_eq!(metrics.record_write_rejects(), 0);
     assert_eq!(metrics.evicted(), 0);

@@ -56,11 +56,15 @@ where
     }
 
     async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
-        let record = self.inner.load(session_id).await?;
-        if let Some(record) = &record {
-            self.ensure_record_size(record, true)?;
+        let Some(record) = self.inner.load(session_id).await? else {
+            return Ok(None);
+        };
+        if self.ensure_record_size(&record, true).is_ok() {
+            return Ok(Some(record));
         }
-        Ok(record)
+        // 返回 Err 会让该 cookie 在 record 到期前每次读写都失败且无法重新登录；删除后按不存在处理，由 tower-sessions 换发新 id。
+        self.inner.delete(session_id).await?;
+        Ok(None)
     }
 
     async fn delete(&self, session_id: &Id) -> session_store::Result<()> {

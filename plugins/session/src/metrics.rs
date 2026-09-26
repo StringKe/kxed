@@ -42,7 +42,7 @@ impl SessionMetrics {
         self.rejects.write.load(Ordering::Relaxed)
     }
 
-    /// backend 返回超限 record、按 decode error 拒绝的次数。
+    /// backend 返回超限 record、被删除并按不存在处理的次数。
     pub fn record_load_rejects(&self) -> u64 {
         self.rejects.load.load(Ordering::Relaxed)
     }

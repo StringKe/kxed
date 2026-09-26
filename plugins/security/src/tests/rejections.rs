@@ -2,12 +2,14 @@ use super::support::{repository, secured, TestApp};
 use crate::{SecurityMetrics, SecurityReject};
 use axum::body::{Body, Bytes};
 use axum::extract::ws::WebSocketUpgrade;
+use axum::extract::ConnectInfo;
 use axum::http::header::{CONNECTION, CONTENT_LENGTH, ORIGIN, UPGRADE};
 use axum::http::{Method, Request, StatusCode};
 use axum::routing::{get, post};
 use axum::Router;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::net::SocketAddr;
 use std::time::Duration;
 use tower::ServiceExt;
 
@@ -125,16 +127,26 @@ async fn handler_timeouts_are_counted() {
 }
 
 #[tokio::test]
-async fn unusable_forwarded_headers_are_counted() {
+async fn unusable_forwarded_headers_are_counted_even_with_a_proxy_peer_address() {
     let overrides = [("security.trusted_proxy.policy", json!("forwarded_headers"))];
-    let counts = expect_status(
-        &overrides,
-        ok_routes(),
-        get_root(),
-        StatusCode::SERVICE_UNAVAILABLE,
-    )
-    .await;
-    assert_eq!(counts, only("forwarded_header"));
+    for forwarded_for in [None, Some("unknown"), Some("proxy.internal")] {
+        let mut request = get_root();
+        if let Some(value) = forwarded_for {
+            request
+                .headers_mut()
+                .insert("x-forwarded-for", value.parse().unwrap());
+        }
+        let peer = SocketAddr::from(([10, 0, 0, 1], 443));
+        request.extensions_mut().insert(ConnectInfo(peer));
+        let counts = expect_status(
+            &overrides,
+            ok_routes(),
+            request,
+            StatusCode::SERVICE_UNAVAILABLE,
+        )
+        .await;
+        assert_eq!(counts, only("forwarded_header"), "{forwarded_for:?}");
+    }
 }
 
 #[tokio::test]
