@@ -98,6 +98,10 @@ impl AuthGuards {
         self.declared.contains(guard)
     }
 
+    pub fn declared(&self) -> impl Iterator<Item = &GuardName> {
+        self.declared.iter()
+    }
+
     pub fn get(&self, guard: &str) -> Option<&Arc<AuthSessions>> {
         self.guards.get(guard)
     }

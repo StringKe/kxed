@@ -75,7 +75,8 @@ fi
 if command -v promtool >/dev/null 2>&1; then
   promtool check rules deploy/observability/prometheus-rules.yaml
   promtool test rules deploy/observability/prometheus-rules.test.yaml \
-    deploy/observability/prometheus-placement.test.yaml
+    deploy/observability/prometheus-placement.test.yaml \
+    deploy/observability/prometheus-session.test.yaml
 elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
   docker run --rm \
@@ -89,7 +90,8 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
     --workdir /workspace \
     "$prometheus_image" \
     test rules deploy/observability/prometheus-rules.test.yaml \
-    deploy/observability/prometheus-placement.test.yaml
+    deploy/observability/prometheus-placement.test.yaml \
+    deploy/observability/prometheus-session.test.yaml
 else
   echo "SKIP: promtool validation requires promtool or KXED_DEPLOY_DOCKER=1"
 fi

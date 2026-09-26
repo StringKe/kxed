@@ -36,7 +36,7 @@ handler 超过 `security.request_timeout_ms` 时被取消并返回 503。此时�
 
 `allow_origins` 为空时不安装 `CorsLayer`。非空时，只有同时带 `Origin` 与 `Access-Control-Request-Method` 的 OPTIONS 预检由 Security stage 直接应答，不进入路由，也不消耗 rate limit token；其他 OPTIONS 请求照常经过 rate limit 并进入应用路由。`CorsLayer` 只决定响应头，不拒绝请求；浏览器的 WebSocket 握手根本不走 CORS，所以 `allow_origins` 本身不构成 upgrade 的来源门禁。打开 `security.cors.enforce_websocket_origin` 后，带 `Connection: Upgrade` 与 `Upgrade: websocket` 且 `Origin` 不在 allowlist 的请求在 CORS 之前直接返回 403；没有 `Origin` 头的非浏览器客户端与普通 HTTP 请求不受影响。保持关闭时，跨源 WebSocket 防护依赖 session cookie 的 `SameSite=strict` 或业务自己在 ws handler 里校验 `Origin`。
 
-每次拒绝经 `metrics` facade 计入 `kxed_security_reject_total{reason}`：`body_limit` 是请求体超限的 413，`rate_limit` 是 429，`timeout` 是 handler 超时的 503，`forwarded_header` 是 `forwarded_headers` 策略下来源 header 超预算或无法解析的 503，`websocket_origin` 是跨源 WebSocket upgrade 的 403。拒绝只计数不逐条写日志，避免日志量随攻击流量放大。由 kxed facade 装配时计数出现在 `/metrics`，某个 reason 第一次拒绝后该 series 才出现。
+每次拒绝计入 `kxed_security_reject_total{reason}`：`body_limit` 是请求体超限的 413，`rate_limit` 是 429，`timeout` 是 handler 超时的 503，`forwarded_header` 是 `forwarded_headers` 策略下来源 header 超预算或无法解析的 503，`websocket_origin` 是跨源 WebSocket upgrade 的 403。拒绝只计数不逐条写日志，避免日志量随攻击流量放大。Plugin start 把 `SecurityMetrics` 发布到 `AppState`，`rejects(reason)` 读单个计数，`render_metrics()` 输出五个 reason 的 Prometheus text，零值也输出。启用 kxed facade 的 `security` feature 时固定 renderer 把它写进 `/metrics`；直接依赖本 package 的 host 自行把 `render_metrics()` 接到自己的 exporter。
 
 operations graph 不经过该 transform。TLS termination、CSRF、OIDC 和全局 edge abuse control 不属于这个 package。
 

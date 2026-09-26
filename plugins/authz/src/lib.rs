@@ -3,6 +3,7 @@
 mod config;
 mod engine;
 mod layer;
+mod metrics;
 mod plugin;
 mod service;
 
@@ -10,6 +11,7 @@ pub use config::{
     AuthorizationConfig, GroupingRule, ObjectMatch, PolicyAction, PolicyEffect, PolicyPrincipal,
     PolicyRule,
 };
+pub use metrics::{AuthorizationMetrics, AuthorizationOutcome};
 pub use plugin::{AuthorizationCapability, AuthorizationPlugin};
 pub use service::{AuthorizationError, AuthorizationService};
 

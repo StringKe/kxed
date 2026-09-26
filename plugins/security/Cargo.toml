@@ -11,7 +11,6 @@ readme = "README.md"
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
-metrics = "0.24"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time"] }

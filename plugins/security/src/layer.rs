@@ -1,7 +1,6 @@
 use crate::origin;
 use crate::preflight::PreflightLayer;
-use crate::reject::{self, Reject};
-use crate::SecurityConfig;
+use crate::{SecurityConfig, SecurityMetrics, SecurityReject};
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{
@@ -36,6 +35,7 @@ struct PreparedSecurity {
 pub(crate) fn build_transform<K>(
     config: &SecurityConfig,
     extractor: K,
+    metrics: SecurityMetrics,
 ) -> PluginResult<impl FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static>
 where
     K: KeyExtractor + Send + Sync + 'static,
@@ -50,20 +50,22 @@ where
     let governor = builder
         .finish()
         .ok_or_else(|| PluginError::message("security rate limiter configuration is invalid"))?;
-    let governor =
-        GovernorLayer::<_, _, Body>::new(governor).error_handler(reject::governor_response);
+    let governor_metrics = metrics.clone();
+    let governor = GovernorLayer::<_, _, Body>::new(governor)
+        .error_handler(move |error| governor_metrics.governor_response(error));
     let timeout = prepared.timeout;
     Ok(move |mut graphs: PublicHttpGraphs| {
         graphs = graphs.layer_all(RequestBodyLimitLayer::new(prepared.body_limit));
         graphs = graphs.layer_all(governor);
+        let deadline_metrics = metrics.clone();
         graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
-            deadline(timeout, request, next)
+            deadline(deadline_metrics.clone(), timeout, request, next)
         }));
         if let Some(cors) = prepared.cors {
             graphs = graphs.layer_all(cors);
         }
         if let Some(allowed) = prepared.websocket_origins {
-            graphs = origin::enforce(graphs, allowed);
+            graphs = origin::enforce(graphs, allowed, metrics);
         }
         for (name, value) in prepared.response_headers {
             graphs = graphs.layer_all(SetResponseHeaderLayer::overriding(name, value));
@@ -80,16 +82,21 @@ where
 // handler 超时时请求早已完整收到，副作用可能已提交；408 会让浏览器在复用连接上
 // 自动重发 POST，所以按服务端不可用返回 503。body limit 的 413 既可能来自 limit 层，
 // 也可能来自 handler 读 body 时的 extractor，两条路径都在这里经过。
-async fn deadline(timeout: Duration, request: Request, next: Next) -> Response {
+async fn deadline(
+    metrics: SecurityMetrics,
+    timeout: Duration,
+    request: Request,
+    next: Next,
+) -> Response {
     match tokio::time::timeout(timeout, next.run(request)).await {
         Ok(response) => {
             if response.status() == StatusCode::PAYLOAD_TOO_LARGE {
-                reject::record(Reject::BodyLimit);
+                metrics.record(SecurityReject::BodyLimit);
             }
             response
         }
         Err(_) => {
-            reject::record(Reject::Timeout);
+            metrics.record(SecurityReject::Timeout);
             StatusCode::SERVICE_UNAVAILABLE.into_response()
         }
     }

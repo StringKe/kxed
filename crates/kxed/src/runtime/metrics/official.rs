@@ -1,0 +1,69 @@
+use super::super::types::Runtime;
+
+impl Runtime {
+    /// 启用对应 facade feature 时 family 始终输出；plugin 未注册时用 idle 文本占位。
+    pub(super) fn render_official_plugin_metrics(&self, output: &mut String) {
+        if !output.is_empty() && !output.ends_with('\n') {
+            output.push('\n');
+        }
+        self.render_security_metrics(output);
+        self.render_session_metrics(output);
+        self.render_authz_metrics(output);
+    }
+
+    #[cfg(not(feature = "security"))]
+    fn render_security_metrics(&self, _output: &mut String) {}
+
+    #[cfg(feature = "security")]
+    fn render_security_metrics(&self, output: &mut String) {
+        use crate::plugins::security::SecurityMetrics;
+        output.push_str(
+            &self
+                .plugin_state
+                .get::<SecurityMetrics>()
+                .map_or_else(SecurityMetrics::idle_metrics, |metrics| {
+                    metrics.render_metrics()
+                }),
+        );
+    }
+
+    #[cfg(not(any(
+        feature = "session-memory",
+        feature = "session-redis",
+        feature = "auth-session"
+    )))]
+    fn render_session_metrics(&self, _output: &mut String) {}
+
+    #[cfg(any(
+        feature = "session-memory",
+        feature = "session-redis",
+        feature = "auth-session"
+    ))]
+    fn render_session_metrics(&self, output: &mut String) {
+        use crate::plugins::session::SessionMetrics;
+        output.push_str(
+            &self
+                .plugin_state
+                .get::<SessionMetrics>()
+                .map_or_else(SessionMetrics::idle_metrics, |metrics| {
+                    metrics.render_metrics()
+                }),
+        );
+    }
+
+    #[cfg(not(feature = "authz"))]
+    fn render_authz_metrics(&self, _output: &mut String) {}
+
+    #[cfg(feature = "authz")]
+    fn render_authz_metrics(&self, output: &mut String) {
+        use crate::plugins::authz::AuthorizationMetrics;
+        output.push_str(
+            &self
+                .plugin_state
+                .get::<AuthorizationMetrics>()
+                .map_or_else(AuthorizationMetrics::idle_metrics, |metrics| {
+                    metrics.render_metrics()
+                }),
+        );
+    }
+}

@@ -13,6 +13,7 @@ pub use config::{
     TrustedProxyPolicy,
 };
 pub use plugin::{SecurityCapability, SecurityPlugin};
+pub use reject::{SecurityMetrics, SecurityReject};
 
 #[cfg(test)]
 mod tests;

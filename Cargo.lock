@@ -2337,7 +2337,6 @@ dependencies = [
  "axum",
  "http-body-util",
  "kxed-core",
- "metrics",
  "serde",
  "serde_json",
  "tokio",

@@ -45,6 +45,10 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 
 `SessionPlugin::new()` 的 Moka mode 还要求 `memory.max_capacity * session.max_record_bytes <= 268435456`。这个组合门禁限制可驻留的逻辑 payload 上界，避免两个单独合法值组合成失控的 process memory。Moka 根据每条 `Record.expiry_date` 清除过期项；它是单进程非持久 store。达到容量后淘汰最久未访问的 session，新建的 session 总会写入，已下发的 cookie 不会读不到自己的记录。`MokaStore` 由本 crate 提供，构造方式与 `tower-sessions-moka-store` 相同，但固定使用 LRU 淘汰，不使用 Moka 默认的 TinyLFU 准入。Redis 与 custom store 不读取 `memory.max_capacity`，但仍执行共同的 `session.max_record_bytes` 门禁。
 
+## Metrics
+
+Plugin start 发布 `SessionMetrics`。`kxed_session_evicted_total` 统计 `SessionPlugin::new()` 的 Moka store 因容量淘汰的 session，不含到期与显式删除；Moka 在后续读写的维护步骤里结算淘汰，计数随之推进。`SessionPlugin::with_store()` 与 `SessionPlugin::redis()` 的淘汰由各自 backend 负责，这个计数保持 0；直接使用 `MokaStore` 时可读 `MokaStore::evicted()`。`kxed_session_record_reject_total{op}` 统计 record boundary adapter 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`，`op="load"` 是 backend 返回超限 record。`render_metrics()` 输出这两个 family，零值也输出；启用 kxed facade 的任一 session feature 时固定 renderer 把它写进 `/metrics`。
+
 ## N>1 下的降级判定
 
 Plugin start 发布 `SessionStoreScope`。`locality` 由构造入口决定：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_store()` 是 `CallerDefined`。只有 `ProcessLocal` 且框架注入的 `ProcessTopology` 为 clustered、且 `session.allow_process_local_in_cluster` 为 `false` 时 `is_degraded()` 才为 `true`，并发出一条 `tracing::warn`，说明请求落到别的进程会拿到空 session。改用集群可读 store，或把该开关置 `true` 承认每进程 session 是有意为之。

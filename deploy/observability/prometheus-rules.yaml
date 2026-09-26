@@ -273,3 +273,21 @@ groups:
         annotations:
           summary: kxed dropped cross-process events with a mismatched declaration version ({{ $labels.identity }})
           description: 'Inbound events for this identity carried a declaration version this process does not accept and were dropped fail-closed for twenty minutes past the rolling-upgrade window. Those emits never reached this process handlers. Confirm the rollout finished, then align the #[event] version across every process before replaying the affected business operations.'
+
+      # 满载时淘汰最久未访问的 session，偶发一次是容量边缘的正常现象，持续淘汰才说明容量不足。
+      - alert: KxedSessionEvictionSustained
+        expr: increase(kxed_session_evicted_total[10m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed memory session store keeps evicting live sessions
+          description: The in-process session store has evicted sessions for capacity in every ten-minute window for fifteen minutes, so users holding the least recently used cookies are signed out before their expiry. Raise session.memory.max_capacity within the session.max_record_bytes budget, shorten the session expiry, or move to a shared store such as Redis.
+
+      - alert: KxedSessionRecordRejected
+        expr: sum without (op) (increase(kxed_session_record_reject_total[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed rejected a session record over session.max_record_bytes
+          description: A session write exceeded session.max_record_bytes and the request failed with 500 without a cookie, or the store returned an oversized record that was rejected as a decode error. Inspect which handler stores large values in the session and move them to server-side storage keyed by the session.

@@ -72,6 +72,10 @@ impl AuthorizationService {
         self.paths.is_public(path)
     }
 
+    pub(crate) fn policy_guards(&self) -> impl Iterator<Item = &GuardName> {
+        self.guards.keys()
+    }
+
     pub(crate) async fn decide(
         &self,
         identity: &Identity,

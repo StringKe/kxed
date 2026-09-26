@@ -1,4 +1,4 @@
-use crate::layer::{build_transform, HttpTransform};
+use crate::layer::{build_transform, InstalledStore};
 use crate::{SessionConfig, SessionStoreLocality, SessionStoreScope};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginStart,
@@ -6,13 +6,8 @@ use kxed_core::plugin::{
 use kxed_core::ProcessTopology;
 use tower_sessions::SessionStore;
 
-type StoreInstaller = Box<
-    dyn FnOnce(
-            &SessionConfig,
-        )
-            -> kxed_core::plugin::PluginResult<(HttpTransform, crate::SessionStoreHandle)>
-        + Send,
->;
+type StoreInstaller =
+    Box<dyn FnOnce(&SessionConfig) -> kxed_core::plugin::PluginResult<InstalledStore> + Send>;
 
 enum StoreSource {
     Provided {
@@ -49,7 +44,8 @@ impl SessionPlugin {
                 .validate_memory_budget()
                 .map_err(|error| kxed_core::plugin::PluginError::message(error.to_string()))?;
             let store = crate::MokaStore::new(Some(config.memory.max_capacity));
-            build_transform(store, config)
+            let evicted = store.eviction_counter();
+            build_transform(store, config, evicted)
         });
         Self {
             source: StoreSource::Provided {
@@ -63,7 +59,8 @@ impl SessionPlugin {
     where
         Store: SessionStore,
     {
-        let install: StoreInstaller = Box::new(move |config| build_transform(store, config));
+        let install: StoreInstaller =
+            Box::new(move |config| build_transform(store, config, Default::default()));
         Self {
             source: StoreSource::Provided {
                 installer: Some(install),
@@ -101,7 +98,7 @@ impl Plugin for SessionPlugin {
             let config = ctx.config::<SessionConfig>()?;
             let topology = ctx.state::<ProcessTopology>()?;
             let locality = self.source.locality();
-            let (transform, store) = match &mut self.source {
+            let installed = match &mut self.source {
                 StoreSource::Provided { installer, .. } => installer.take().ok_or_else(|| {
                     kxed_core::plugin::PluginError::message(
                         "session store installer was already consumed",
@@ -110,13 +107,14 @@ impl Plugin for SessionPlugin {
                 #[cfg(feature = "redis")]
                 StoreSource::Redis => redis_transform(&ctx, config.as_ref())?,
             };
-            ctx.provide(store)?;
+            ctx.provide(installed.handle)?;
+            ctx.provide(installed.metrics)?;
             ctx.provide(SessionStoreScope::evaluate(
                 &topology,
                 locality,
                 config.as_ref(),
             ))?;
-            ctx.http_transform(HttpStage::Session, transform)
+            ctx.http_transform(HttpStage::Session, installed.transform)
         })
     }
 }
@@ -125,8 +123,8 @@ impl Plugin for SessionPlugin {
 fn redis_transform(
     ctx: &PluginStart,
     config: &SessionConfig,
-) -> kxed_core::plugin::PluginResult<(HttpTransform, crate::SessionStoreHandle)> {
+) -> kxed_core::plugin::PluginResult<InstalledStore> {
     let pool = ctx.state::<kxed_plugin_redis::RedisPool>()?;
     let store = tower_sessions_redis_store::RedisStore::new(pool.as_ref().clone());
-    build_transform(store, config)
+    build_transform(store, config, Default::default())
 }

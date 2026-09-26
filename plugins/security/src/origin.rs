@@ -1,4 +1,4 @@
-use crate::reject::{self, Reject};
+use crate::{SecurityMetrics, SecurityReject};
 use axum::extract::Request;
 use axum::http::header::{CONNECTION, ORIGIN, UPGRADE};
 use axum::http::{HeaderMap, StatusCode};
@@ -9,16 +9,26 @@ use std::sync::Arc;
 
 // WHY: CorsLayer 只决定响应头，浏览器的 WebSocket 握手根本不走 CORS，
 // 跨源 upgrade 必须在这里按 Origin 直接拒绝，否则 allowlist 挡不住 CSWSH。
-pub(crate) fn enforce(graphs: PublicHttpGraphs, allowed: Arc<Vec<String>>) -> PublicHttpGraphs {
+pub(crate) fn enforce(
+    graphs: PublicHttpGraphs,
+    allowed: Arc<Vec<String>>,
+    metrics: SecurityMetrics,
+) -> PublicHttpGraphs {
     graphs.layer_all(from_fn(move |request: Request, next: Next| {
         let allowed = allowed.clone();
-        async move { guard(&allowed, request, next).await }
+        let metrics = metrics.clone();
+        async move { guard(&allowed, &metrics, request, next).await }
     }))
 }
 
-async fn guard(allowed: &[String], request: Request, next: Next) -> Response {
+async fn guard(
+    allowed: &[String],
+    metrics: &SecurityMetrics,
+    request: Request,
+    next: Next,
+) -> Response {
     if is_websocket_upgrade(request.headers()) && !origin_is_allowed(request.headers(), allowed) {
-        reject::record(Reject::WebsocketOrigin);
+        metrics.record(SecurityReject::WebsocketOrigin);
         return StatusCode::FORBIDDEN.into_response();
     }
     next.run(request).await

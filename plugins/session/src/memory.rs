@@ -1,8 +1,11 @@
 use moka::future::Cache;
+use moka::notification::RemovalCause;
 use moka::policy::EvictionPolicy;
 use moka::Expiry;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use time::OffsetDateTime;
 use tower_sessions::session::{Id, Record};
@@ -16,20 +19,38 @@ type StoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 #[derive(Debug, Clone)]
 pub struct MokaStore {
     cache: Cache<Id, Record>,
+    evicted: Arc<AtomicU64>,
 }
 
 impl MokaStore {
     pub fn new(max_capacity: Option<u64>) -> Self {
+        let evicted = Arc::new(AtomicU64::new(0));
+        let counter = evicted.clone();
         let builder = Cache::builder()
             .eviction_policy(EvictionPolicy::lru())
-            .expire_after(RecordExpiry);
+            .expire_after(RecordExpiry)
+            .eviction_listener(move |_, _, cause| {
+                if cause == RemovalCause::Size {
+                    counter.fetch_add(1, Ordering::Relaxed);
+                }
+            });
         let builder = match max_capacity {
             Some(capacity) => builder.max_capacity(capacity),
             None => builder,
         };
         Self {
             cache: builder.build(),
+            evicted,
         }
+    }
+
+    /// 因容量淘汰的 session 数，不含到期和显式删除；moka 在后续读写的维护步骤里才结算淘汰。
+    pub fn evicted(&self) -> u64 {
+        self.evicted.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn eviction_counter(&self) -> Arc<AtomicU64> {
+        self.evicted.clone()
     }
 }
 

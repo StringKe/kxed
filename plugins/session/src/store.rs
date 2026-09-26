@@ -1,3 +1,4 @@
+use crate::SessionMetrics;
 use std::future::Future;
 use std::io::{self, Write};
 use std::pin::Pin;
@@ -12,14 +13,24 @@ type StoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub(crate) struct BoundedStore<Store> {
     inner: Arc<Store>,
     max_record_bytes: usize,
+    metrics: SessionMetrics,
 }
 
 impl<Store> BoundedStore<Store> {
-    pub(crate) fn new(inner: Store, max_record_bytes: usize) -> Self {
+    pub(crate) fn new(inner: Store, max_record_bytes: usize, metrics: SessionMetrics) -> Self {
         Self {
             inner: Arc::new(inner),
             max_record_bytes,
+            metrics,
         }
+    }
+
+    fn ensure_record_size(&self, record: &Record, loading: bool) -> session_store::Result<()> {
+        let result = ensure_record_size(record, self.max_record_bytes, loading);
+        if result.is_err() {
+            self.metrics.record_reject(loading);
+        }
+        result
     }
 }
 
@@ -28,6 +39,7 @@ impl<Store> Clone for BoundedStore<Store> {
         Self {
             inner: self.inner.clone(),
             max_record_bytes: self.max_record_bytes,
+            metrics: self.metrics.clone(),
         }
     }
 }
@@ -46,7 +58,7 @@ where
         Self: 'async_trait,
     {
         Box::pin(async move {
-            ensure_record_size(record, self.max_record_bytes, false)?;
+            self.ensure_record_size(record, false)?;
             self.inner.create(record).await
         })
     }
@@ -61,7 +73,7 @@ where
         Self: 'async_trait,
     {
         Box::pin(async move {
-            ensure_record_size(record, self.max_record_bytes, false)?;
+            self.ensure_record_size(record, false)?;
             self.inner.save(record).await
         })
     }
@@ -78,7 +90,7 @@ where
         Box::pin(async move {
             let record = self.inner.load(session_id).await?;
             if let Some(record) = &record {
-                ensure_record_size(record, self.max_record_bytes, true)?;
+                self.ensure_record_size(record, true)?;
             }
             Ok(record)
         })
@@ -217,7 +229,8 @@ mod tests {
 
     #[tokio::test]
     async fn plugin_accepts_a_non_clone_custom_store_and_bounds_its_records() {
-        let store = NonCloneStore(BoundedStore::new(MokaStore::new(Some(4)), 16_384));
+        let metrics = SessionMetrics::new(Default::default());
+        let store = NonCloneStore(BoundedStore::new(MokaStore::new(Some(4)), 16_384, metrics));
         let router = Router::new().route("/", get(counter));
         let mut running = PluginHarness::new()
             .plugin(SessionPlugin::with_store(store))
@@ -229,7 +242,8 @@ mod tests {
         assert_eq!(response.status(), axum::http::StatusCode::OK);
         running.shutdown().await.unwrap();
 
-        let store = NonCloneStore(BoundedStore::new(MokaStore::new(Some(4)), 16_384));
+        let metrics = SessionMetrics::new(Default::default());
+        let store = NonCloneStore(BoundedStore::new(MokaStore::new(Some(4)), 16_384, metrics));
         let router = Router::new().route("/", get(oversized));
         let mut running = PluginHarness::new()
             .config_override("session.max_record_bytes", 256)

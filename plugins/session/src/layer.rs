@@ -1,9 +1,11 @@
 use crate::store::BoundedStore;
-use crate::{CookieProtection, SessionConfig};
+use crate::{CookieProtection, SessionConfig, SessionMetrics};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
 use kxed_core::ExposeSecret;
+use std::sync::atomic::AtomicU64;
+use std::sync::Arc;
 use tower_sessions::cookie::Key;
 use tower_sessions::{SessionManagerLayer, SessionStore};
 use zeroize::Zeroizing;
@@ -11,14 +13,22 @@ use zeroize::Zeroizing;
 pub(crate) type HttpTransform =
     Box<dyn FnOnce(PublicHttpGraphs) -> PublicHttpGraphs + Send + 'static>;
 
+pub(crate) struct InstalledStore {
+    pub(crate) transform: HttpTransform,
+    pub(crate) handle: crate::SessionStoreHandle,
+    pub(crate) metrics: SessionMetrics,
+}
+
 pub(crate) fn build_transform<Store>(
     store: Store,
     config: &SessionConfig,
-) -> PluginResult<(HttpTransform, crate::SessionStoreHandle)>
+    evicted: Arc<AtomicU64>,
+) -> PluginResult<InstalledStore>
 where
     Store: SessionStore,
 {
-    let store = BoundedStore::new(store, config.max_record_bytes);
+    let metrics = SessionMetrics::new(evicted);
+    let store = BoundedStore::new(store, config.max_record_bytes, metrics.clone());
     let handle = crate::SessionStoreHandle::new(store.clone());
     let mut layer = SessionManagerLayer::new(store)
         .with_name(config.cookie.name.clone())
@@ -37,22 +47,22 @@ where
         layer = layer.with_domain(domain.clone());
     }
 
-    match &config.cookie.protection {
-        CookieProtection::Plaintext => {
-            let transform: HttpTransform = Box::new(move |graphs| graphs.layer_all(layer));
-            Ok((transform, handle))
-        }
+    let transform: HttpTransform = match &config.cookie.protection {
+        CookieProtection::Plaintext => Box::new(move |graphs| graphs.layer_all(layer)),
         CookieProtection::Signed { key_base64 } => {
             let layer = layer.with_signed(decode_key(key_base64)?);
-            let transform: HttpTransform = Box::new(move |graphs| graphs.layer_all(layer));
-            Ok((transform, handle))
+            Box::new(move |graphs| graphs.layer_all(layer))
         }
         CookieProtection::Private { key_base64 } => {
             let layer = layer.with_private(decode_key(key_base64)?);
-            let transform: HttpTransform = Box::new(move |graphs| graphs.layer_all(layer));
-            Ok((transform, handle))
+            Box::new(move |graphs| graphs.layer_all(layer))
         }
-    }
+    };
+    Ok(InstalledStore {
+        transform,
+        handle,
+        metrics,
+    })
 }
 
 fn decode_key(secret: &kxed_core::SecretString) -> PluginResult<Key> {

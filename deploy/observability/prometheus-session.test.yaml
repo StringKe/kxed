@@ -1,0 +1,52 @@
+rule_files:
+  - prometheus-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'kxed_session_evicted_total{job="kxed",instance="app-1"}'
+        values: '0+3x40'
+      - series: 'kxed_session_evicted_total{job="kxed",instance="app-2"}'
+        values: '0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: KxedSessionEvictionSustained
+        exp_alerts: []
+      - eval_time: 26m
+        alertname: KxedSessionEvictionSustained
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed memory session store keeps evicting live sessions
+              description: The in-process session store has evicted sessions for capacity in every ten-minute window for fifteen minutes, so users holding the least recently used cookies are signed out before their expiry. Raise session.memory.max_capacity within the session.max_record_bytes budget, shorten the session expiry, or move to a shared store such as Redis.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_session_record_reject_total{job="kxed",instance="app-1",op="write"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1'
+      - series: 'kxed_session_record_reject_total{job="kxed",instance="app-1",op="load"}'
+        values: '0 0 0 1 1 1 1 1 1 1 1 1 1'
+      - series: 'kxed_session_record_reject_total{job="kxed",instance="app-2",op="write"}'
+        values: '0+0x12'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: KxedSessionRecordRejected
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: KxedSessionRecordRejected
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed rejected a session record over session.max_record_bytes
+              description: A session write exceeded session.max_record_bytes and the request failed with 500 without a cookie, or the store returned an oversized record that was rejected as a decode error. Inspect which handler stores large values in the session and move them to server-side storage keyed by the session.
+      - eval_time: 12m
+        alertname: KxedSessionRecordRejected
+        exp_alerts: []

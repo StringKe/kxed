@@ -4,6 +4,7 @@ mod config;
 mod layer;
 #[cfg(feature = "memory-store")]
 mod memory;
+mod metrics;
 mod plugin;
 mod reader;
 mod store;
@@ -13,6 +14,7 @@ pub use config::{
     CookieProtection, SameSiteConfig, SessionConfig, SessionCookieConfig, SessionExpiry,
     SessionMemoryConfig,
 };
+pub use metrics::SessionMetrics;
 pub use plugin::{SessionCapability, SessionPlugin};
 pub use reader::SessionStoreHandle;
 pub use topology::{SessionStoreLocality, SessionStoreScope};

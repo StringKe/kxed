@@ -1,5 +1,5 @@
 use crate::layer::transform;
-use crate::{AuthorizationConfig, AuthorizationService};
+use crate::{AuthorizationConfig, AuthorizationMetrics, AuthorizationService};
 use kxed_core::access::GuardAccessRegistry;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginStart,
@@ -30,8 +30,10 @@ impl Plugin for AuthorizationPlugin {
         Box::pin(async move {
             let config = ctx.config::<AuthorizationConfig>()?;
             // 其他认证 plugin 提供 AuthCapability 时没有 AuthGuards，只能沿用 auth 配置的默认 guard。
+            let mut declared = Vec::new();
             let default = match ctx.state::<AuthGuards>() {
                 Ok(guards) => {
+                    declared.extend(guards.declared().cloned());
                     let named = config
                         .policies
                         .iter()
@@ -50,8 +52,10 @@ impl Plugin for AuthorizationPlugin {
             };
             let access = ctx.state::<GuardAccessRegistry>().ok();
             let service = AuthorizationService::build(config.as_ref(), &default, access)?;
+            declared.extend(service.policy_guards().cloned());
+            let metrics = ctx.provide(AuthorizationMetrics::new(default, declared))?;
             let service = ctx.provide(service)?;
-            ctx.http_transform(HttpStage::Authorization, transform(service))
+            ctx.http_transform(HttpStage::Authorization, transform(service, metrics))
         })
     }
 }

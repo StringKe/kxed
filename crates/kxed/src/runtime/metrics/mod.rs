@@ -4,6 +4,7 @@ use crate::plugin::LifecyclePhase;
 use std::fmt::Write as _;
 use std::sync::atomic::Ordering;
 
+mod official;
 pub(crate) mod recorder;
 
 impl Runtime {
@@ -35,6 +36,7 @@ impl Runtime {
                 .unwrap_or_else(crate::ResidentService::idle_metrics),
         );
         self.render_livecell_metrics(&mut output);
+        self.render_official_plugin_metrics(&mut output);
         crate::render_dispatch_metrics(&mut output);
         self.connection_push_rejects
             .render(&mut output, "kxed_connection_push_reject_total");
