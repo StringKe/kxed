@@ -12,7 +12,7 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 
 ## Config
 
-`database.url` 使用 `SecretString`，startup 和 health 错误只返回稳定类别，不输出连接串或 credentials。连接、关闭失败与探测降级各记一条 `warn` 日志，字段 `kind` 是错误类别（如 `database`、`io`、`tls`、`pool_timeout`），`code` 是数据库错误码或 IO 错误种类，IO 与 TLS 错误另带系统描述 `detail`。周期探测只在状态转换时写日志：降级写 `warn`，恢复写 `info`。
+`database.url` 使用 `SecretString`，startup 和 health 错误只返回稳定类别，不输出连接串或 credentials。连接、关闭失败与探测降级各记一条 `warn` 日志，字段 `kind` 是错误类别（如 `database`、`io`、`tls`、`pool_timeout`），`code` 是数据库错误码或 IO 错误种类，IO 与 TLS 错误另带系统描述 `detail`。周期探测在未达到降级阈值的每次失败写 `warn`，达到阈值降级时写 `warn`，降级期间的后续失败写 `debug`，恢复写 `info`；这些日志带同样的 `kind` 与 `code` 字段。
 
 | key | default | contract |
 |---|---:|---|
@@ -24,7 +24,7 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 | `database.acquire_timeout_ms` | `5000` | `1..=300000` |
 | `database.idle_timeout_secs` | `600` | `null` 或 `1..=31536000` |
 | `database.max_lifetime_secs` | `1800` | `null` 或 `1..=31536000` |
-| `database.statement_timeout_ms` | `null` | `null` 或 `1..=86400000`，由支持该选项的 backend 应用 |
+| `database.statement_timeout_ms` | `null` | `null` 或 `1..=86400000`；只接受 `postgres:`/`postgresql:` URL，作为 PostgreSQL 连接参数 `statement_timeout` 生效，其他 backend 设置时启动前失败 |
 | `database.health_check_interval_secs` | `30` | `1..=86400` |
 | `database.health_check_timeout_ms` | `2000` | `1..=300000` |
 | `database.health_failure_threshold` | `3` | `1..=100`，连续失败达到该次数才降级 readiness |
@@ -35,7 +35,7 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 
 ## State 与 lifecycle
 
-Plugin start 在 startup timeout 内建立 SeaORM pool，成功后发布 `DatabaseConnection`，state 冲突时在剩余 startup 预算内关闭新 pool。request acquire 不增加逐次 ping；managed periodic probe 先探测再等待地负责 readiness。单次探测失败不改变 readiness：连续失败达到 `database.health_failure_threshold` 才把本 plugin 的 readiness 转红，随后任意一次成功立即恢复 ready。降级只作用于 `/readyz`，不关闭进程 admission，也不把本进程移出 Resident 放置候选集，因此一次数据库抖动只摘 LB 流量、不触发实体冷迁移。
+Plugin start 在 startup timeout 内建立 SeaORM pool，成功后发布 `DatabaseConnection`，state 冲突时在剩余 startup 预算内关闭新 pool；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。request acquire 不增加逐次 ping；managed periodic probe 先探测再等待地负责 readiness。单次探测失败不改变 readiness：连续失败达到 `database.health_failure_threshold` 才把本 plugin 的 readiness 转红，随后任意一次成功立即恢复 ready。降级只作用于 `/readyz`，不关闭进程 admission，也不把本进程移出 Resident 放置候选集，因此一次数据库抖动只摘 LB 流量、不触发实体冷迁移。
 
 shutdown 在 framework 剩余 deadline 内调用 SeaORM close。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query、transaction、entity 和 migration API 继续由 SeaORM 提供。
 

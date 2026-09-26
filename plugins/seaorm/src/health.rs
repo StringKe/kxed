@@ -26,6 +26,10 @@ impl HealthGate {
         }
     }
 
+    pub(crate) fn degraded(&self) -> bool {
+        self.degraded
+    }
+
     pub(crate) fn record(&mut self, healthy: bool) -> Option<HealthVerdict> {
         if healthy {
             self.consecutive_failures = 0;
@@ -54,6 +58,13 @@ impl ProbeError {
         match self {
             Self::TimedOut => tracing::warn!(kind = "timeout", "{message}"),
             Self::Failed(error) => crate::cause::warn(message, error),
+        }
+    }
+
+    pub(crate) fn log_debug(&self, message: &'static str) {
+        match self {
+            Self::TimedOut => tracing::debug!(kind = "timeout", "{message}"),
+            Self::Failed(error) => crate::cause::debug(message, error),
         }
     }
 }

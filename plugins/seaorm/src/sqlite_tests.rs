@@ -1,8 +1,10 @@
 use super::*;
-use kxed_core::plugin::PluginManager;
+use crate::plugin::abandon_start;
+use kxed_core::plugin::{PluginError, PluginManager};
 use kxed_core::{ConfigLoader, ConfigRepository};
-use sea_orm::{ConnectionTrait, DbBackend, Statement};
+use sea_orm::{ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
 use std::fs;
+use std::time::Duration;
 
 async fn journal_mode(repository: ConfigRepository) -> String {
     let mut manager = PluginManager::new();
@@ -81,4 +83,42 @@ fn unknown_modes_and_non_sqlite_urls_fail_closed_without_echoing_the_url() {
         assert!(error.contains("config section database"), "{error}");
         assert!(!error.contains("secret"), "{error}");
     }
+}
+
+#[test]
+fn statement_timeout_on_a_non_postgres_url_fails_closed() {
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", "sqlite:secret.db?mode=rwc")
+        .unwrap()
+        .with_override("database.statement_timeout_ms", 5_000)
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = repository
+        .section::<DatabaseConfig>()
+        .err()
+        .expect("must fail closed")
+        .to_string();
+    assert!(error.contains("statement_timeout_ms"), "{error}");
+    assert!(!error.contains("secret"), "{error}");
+}
+
+/// 启动回滚时关闭超时，返回的错误仍以原始启动错误为首因。
+#[tokio::test]
+async fn rollback_close_failure_keeps_the_start_error_as_primary() {
+    let connection = Database::connect("sqlite::memory:").await.unwrap();
+    let transaction = connection.begin().await.unwrap();
+    let primary = PluginError::DuplicateState {
+        state: "DatabaseConnection",
+        first: "first",
+        second: "second",
+    };
+    let error = abandon_start(&connection, Duration::from_millis(50), primary).await;
+    drop(transaction);
+    let PluginError::Rollback { primary, errors } = error else {
+        panic!("close timeout must be reported as rollback: {error}");
+    };
+    assert!(matches!(*primary, PluginError::DuplicateState { .. }));
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].to_string().contains("database close timed out"));
 }

@@ -72,6 +72,12 @@ impl ConfigSection for DatabaseConfig {
                 "sqlite_journal_mode requires a sqlite database URL",
             ));
         }
+        // WHY: SeaORM 只有 PostgreSQL driver 读取 statement_timeout，其他 backend 接受后不生效
+        if self.statement_timeout_ms.is_some() && !is_postgres(self.url.expose_secret()) {
+            return Err(section_error(
+                "statement_timeout_ms requires a postgres database URL",
+            ));
+        }
         ConfigError::ensure_range(
             DatabaseConfig::NAMESPACE,
             "max_connections",
@@ -146,6 +152,10 @@ fn supported_scheme(value: &str) -> bool {
     (cfg!(feature = "postgres") && matches!(scheme, "postgres" | "postgresql"))
         || (cfg!(feature = "mysql") && scheme == "mysql")
         || (cfg!(feature = "sqlite") && scheme == "sqlite")
+}
+
+fn is_postgres(value: &str) -> bool {
+    matches!(value.split_once(':'), Some(("postgres" | "postgresql", _)))
 }
 
 impl DatabaseConfig {

@@ -3,8 +3,8 @@ use crate::health::{probe, HealthGate, HealthVerdict};
 use crate::DatabaseConfig;
 use kxed_core::audit::AuditConfig;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginReady, PluginResult,
-    PluginShutdown, PluginStart,
+    Plugin, PluginCapability, PluginDependencies, PluginError, PluginFuture, PluginReady,
+    PluginResult, PluginShutdown, PluginStart,
 };
 use sea_orm::{Database, DatabaseConnection};
 use std::sync::Arc;
@@ -50,12 +50,8 @@ impl Plugin for SeaOrmPlugin {
             let connection = match ctx.provide(connection.clone()) {
                 Ok(connection) => connection,
                 Err(error) => {
-                    close_connection(
-                        &connection,
-                        startup_timeout.saturating_sub(started.elapsed()),
-                    )
-                    .await?;
-                    return Err(error);
+                    let remaining = startup_timeout.saturating_sub(started.elapsed());
+                    return Err(abandon_start(&connection, remaining, error).await);
                 }
             };
             self.connection = Some(connection);
@@ -78,11 +74,12 @@ impl Plugin for SeaOrmPlugin {
             let mut gate = HealthGate::new(config.health_failure_threshold);
             ctx.spawn("database-health", async move {
                 loop {
-                    // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval；日志只在状态转换时写
+                    // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
                     let result = tokio::select! {
                         _ = stop.cancelled() => return Ok(()),
                         result = probe(&connection, probe_timeout) => result,
                     };
+                    let was_degraded = gate.degraded();
                     match (gate.record(result.is_ok()), result) {
                         (Some(HealthVerdict::Ready), _) => {
                             tracing::info!("database health check recovered");
@@ -92,6 +89,10 @@ impl Plugin for SeaOrmPlugin {
                             error.log("database health check failed; readiness degraded");
                             health.not_ready_soft("database health check failed");
                         }
+                        (None, Err(error)) if was_degraded => {
+                            error.log_debug("database health check still failing");
+                        }
+                        (None, Err(error)) => error.log("database health check failed"),
                         _ => {}
                     }
                     tokio::select! {
@@ -110,6 +111,20 @@ impl Plugin for SeaOrmPlugin {
             };
             close_connection(&connection, ctx.remaining()).await
         })
+    }
+}
+
+pub(crate) async fn abandon_start(
+    connection: &DatabaseConnection,
+    duration: std::time::Duration,
+    primary: PluginError,
+) -> PluginError {
+    match close_connection(connection, duration).await {
+        Ok(()) => primary,
+        Err(error) => PluginError::Rollback {
+            primary: Box::new(primary),
+            errors: vec![error],
+        },
     }
 }
 

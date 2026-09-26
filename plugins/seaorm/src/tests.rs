@@ -28,7 +28,7 @@ fn repository(url: &str) -> kxed_core::ConfigRepository {
 #[test]
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 fn config_maps_pool_limits_and_disables_acquire_ping() {
-    let repository = ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("database.url", CONFIGURED_URL)
         .unwrap()
         .with_override("database.max_connections", 37)
@@ -43,12 +43,13 @@ fn config_maps_pool_limits_and_disables_acquire_ping() {
         .unwrap()
         .with_override("database.max_lifetime_secs", 456)
         .unwrap()
-        .with_override("database.statement_timeout_ms", 3_456)
-        .unwrap()
         .with_override("database.sqlx_logging", true)
-        .unwrap()
-        .load()
         .unwrap();
+    #[cfg(feature = "postgres")]
+    let loader = loader
+        .with_override("database.statement_timeout_ms", 3_456)
+        .unwrap();
+    let repository = loader.load().unwrap();
     let config = repository.section::<DatabaseConfig>().unwrap();
     let options = config.connect_options();
     assert_eq!(options.get_max_connections(), Some(37));
@@ -69,6 +70,7 @@ fn config_maps_pool_limits_and_disables_acquire_ping() {
         options.get_max_lifetime(),
         Some(Some(Duration::from_secs(456)))
     );
+    #[cfg(feature = "postgres")]
     assert_eq!(
         options.get_statement_timeout(),
         Some(Duration::from_millis(3_456))

@@ -12,6 +12,16 @@ pub(crate) fn warn(message: &'static str, error: &DbErr) {
     );
 }
 
+pub(crate) fn debug(message: &'static str, error: &DbErr) {
+    let cause = Cause::of(error);
+    tracing::debug!(
+        kind = cause.kind,
+        code = cause.code.as_deref(),
+        detail = cause.detail.as_deref(),
+        "{message}"
+    );
+}
+
 struct Cause {
     kind: &'static str,
     code: Option<String>,
