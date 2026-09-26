@@ -1,5 +1,5 @@
 use super::access::Operator;
-use super::tasks_api::{result_error, submit_error};
+use super::tasks_api::{result_error, service as task_service, submit_error};
 use super::ClientMessage;
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use kxed::prelude::*;
@@ -176,11 +176,6 @@ pub(super) async fn compute_report(
             .map_err(|error| AppErr::message(error.to_string()))?,
     );
     Ok((headers, format!("{}\n", result.text)))
-}
-
-fn task_service(ctx: &AppCtx) -> std::result::Result<std::sync::Arc<TaskService>, AppErr> {
-    ctx.state::<TaskService>()
-        .ok_or_else(|| AppErr::message("TaskService unavailable"))
 }
 
 async fn emit_partitions(

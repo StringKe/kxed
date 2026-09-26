@@ -1,5 +1,5 @@
 use super::access::Operator;
-use super::tasks_api::submit_error;
+use super::tasks_api::{service, submit_error};
 use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
@@ -73,9 +73,7 @@ pub(super) async fn dispatch_report(
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> std::result::Result<&'static str, AppErr> {
-    let service = ctx
-        .state::<TaskService>()
-        .ok_or_else(|| AppErr::message("TaskService unavailable"))?;
+    let service = service(&ctx)?;
     let task = DeliverReport {
         uid: user,
         report: message.text,

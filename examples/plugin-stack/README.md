@@ -10,7 +10,7 @@
 - `RedisPlugin` 管理 Redis pool、reconnect、health probe 和 shutdown。
 - `SeaOrmPlugin` 管理 SQLite 或 PostgreSQL connection pool、health probe 和 shutdown。
 
-应用从 `kxed-plugin-auth`、`kxed-plugin-authz`、`kxed-plugin-cache`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-security` 和 `kxed-plugin-session` 导入类型。`kxed::plugins` 提供相同类型的便利 re-export，但不是组合这些 plugin 的前置条件。同一个 binary 通过 typed `app.resources` 配置选择资源 plugin，HTTP 业务 API 不分叉。
+应用从 `kxed-plugin-auth`、`kxed-plugin-authz`、`kxed-plugin-cache`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-security` 和 `kxed-plugin-session` 导入类型。`kxed::plugins` 提供相同类型的便利 re-export，但不是组合这些 plugin 的前置条件。同一个 binary 通过 typed `app.resources` 配置选择资源 plugin，HTTP 业务 API 不分叉。`app` section 拒绝未知键，拼错的键在启动时报错，不会静默回落到 `local`。
 
 该 example 是根 workspace member，依赖根 `Cargo.lock`，没有 nested workspace 或第二份 lockfile。
 

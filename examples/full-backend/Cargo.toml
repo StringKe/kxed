@@ -10,8 +10,6 @@ name = "kxed-full-backend"
 path = "src/main.rs"
 
 [dependencies]
-# TaskAffinity 由 capability crate kxed-task 拥有，直接依赖它是仓库允许的组合方式。
-kxed-task = { path = "../../capabilities/task" }
 kxed = { path = "../../crates/kxed", features = [
     "auth",
     "cache",

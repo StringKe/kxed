@@ -2080,7 +2080,6 @@ name = "kxed-example-full-backend"
 version = "0.1.0"
 dependencies = [
  "kxed",
- "kxed-task",
  "tracing",
 ]
 
@@ -2112,6 +2111,7 @@ version = "0.1.0"
 dependencies = [
  "kxed",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]

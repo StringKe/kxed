@@ -1,4 +1,4 @@
-use super::{title_field, Notes};
+use super::{title_field, Notes, MAX_TITLE_CHARS};
 use kxed::plugins::livecell::fly::{
     ActionScope, ActionTarget, ResourceAction, ResourceContract, ResourceError,
 };
@@ -37,6 +37,7 @@ fn suffix_field() -> TextInput {
     TextInput::make("suffix")
         .label("Suffix")
         .rule(Rule::required())
+        .rule(Rule::max_length(MAX_TITLE_CHARS))
         .trim()
         .live()
 }
@@ -53,9 +54,8 @@ impl Notes {
             ("rename", ActionTarget::Record(id)) => vec![*id],
             ("append_suffix", ActionTarget::Bulk(ids)) => ids.clone(),
             ("add_sample", ActionTarget::Page) => {
-                let id = notes.next_id;
-                notes.next_id += 1;
-                notes.rows.push(json!({"id": id, "title": format!("Sample note {id}"), "body": "Created by a page action"}));
+                let title = format!("Sample note {}", notes.next_id);
+                notes.insert(title, "Created by a page action".to_owned());
                 return Ok(());
             }
             _ => return Err(ResourceError::denied("This action is not allowed")),
@@ -66,16 +66,26 @@ impl Notes {
         {
             return Err(ResourceError::not_found("Note not found"));
         }
+        let title_of = |row: &Value| match action {
+            "rename" => cell_text(data.get("title")),
+            _ => format!(
+                "{} {}",
+                cell_text(row.get("title")),
+                cell_text(data.get("suffix"))
+            ),
+        };
+        let too_long = notes.rows.iter().any(|row| {
+            ids.contains(&Self::record_id(row)) && title_of(row).chars().count() > MAX_TITLE_CHARS
+        });
+        if too_long {
+            return Err(ResourceError::conflict(format!(
+                "Title is limited to {MAX_TITLE_CHARS} characters"
+            )));
+        }
         for row in &mut notes.rows {
             if ids.contains(&Self::record_id(row)) {
-                row["title"] = match action {
-                    "rename" => json!(cell_text(data.get("title"))),
-                    _ => json!(format!(
-                        "{} {}",
-                        cell_text(row.get("title")),
-                        cell_text(data.get("suffix"))
-                    )),
-                };
+                let title = title_of(&*row);
+                row["title"] = json!(title);
             }
         }
         Ok(())

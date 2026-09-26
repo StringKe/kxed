@@ -4,6 +4,8 @@ Livecell 在 `N>1` 下的行为证明：page 状态只在铸造它的进程内�
 
 页面组件与 [`examples/livecell-foundation`](../livecell-foundation/README.md) 用的是同一套 schema 类型。这里额外做三件事：`mount` 订阅 `cluster:broadcast` topic、`UploadHandler` 写 `KXED_EXAMPLE_SHARED_DIR` 指定的共享目录、注册一条只供门禁使用的 `/cluster-broadcast` HTTP 路由。
 
+共享目录的上传有三层上限：单个文件 5 MiB，每个 page 4 个文件，整个目录 256 个文件、256 MiB。page id 每次挂载都会新发，所以目录总量超出时按修改时间淘汰最早的文件。文件先写到以 `.` 开头的临时名再 rename，其他节点读不到半写的文件。
+
 ## 门禁
 
 ```bash

@@ -1,14 +1,13 @@
 mod admin;
+mod clock;
 mod notes;
 mod pages;
 mod upload;
 
-use kxed::plugins::livecell::elements::{HtmlDiv, ToHtml};
-use kxed::plugins::livecell::{Effect, LivecellPlugin};
+use kxed::plugins::livecell::LivecellPlugin;
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
 use pages::{detail, editors, events, panel, users, PageA, PageB, PagePrivate};
-use std::time::Duration;
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
@@ -28,30 +27,7 @@ async fn main() -> kxed::Result<()> {
         .page("/events", events::EventsPage::default)?
         .page("/panel", panel::PanelPage::default)?;
     admin::register(&plugin.runtime(), notes)?;
-    let runtime = plugin.runtime();
-    kxed::tokio::spawn(async move {
-        let mut tick = 0_u64;
-        loop {
-            kxed::tokio::time::sleep(Duration::from_secs(2)).await;
-            tick += 1;
-            let _ = runtime
-                .push(
-                    "public:clock",
-                    Effect::Morph {
-                        target: "clock".to_string(),
-                        html: HtmlDiv::new()
-                            .id("lc-clock")
-                            .data("livecell-id", "clock")
-                            .child(kxed::plugins::livecell::Html::text(&format!(
-                                "Realtime {tick}"
-                            )))
-                            .to_html()
-                            .into_string(),
-                    },
-                )
-                .await;
-        }
-    });
+    let clock = clock::ClockPlugin::new(plugin.runtime());
     let http_bind = std::env::var("KXED_EXAMPLE_HTTP_BIND")
         .unwrap_or_else(|_| "127.0.0.1:18080".to_string())
         .parse()?;
@@ -59,6 +35,7 @@ async fn main() -> kxed::Result<()> {
         .runtime_config(RuntimeConfig::ephemeral()?)
         .http_bind(http_bind)
         .plugin(plugin)
+        .plugin(clock)
         .run()
         .await
 }

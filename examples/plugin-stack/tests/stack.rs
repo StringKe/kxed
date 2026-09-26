@@ -104,6 +104,23 @@ fn external_resource_config_is_typed_and_fails_closed_without_secrets() {
     assert!(repository.section::<SessionConfig>().is_err());
 }
 
+#[test]
+fn misspelled_app_keys_fail_closed() {
+    let repository = ConfigLoader::new()
+        .root(env!("CARGO_MANIFEST_DIR"))
+        .environment("external")
+        .unwrap()
+        .read_dotenv(false)
+        .read_process_environment(false)
+        .with_override("app.resource", "external")
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(repository
+        .section::<kxed_example_plugin_stack::AppConfig>()
+        .is_err());
+}
+
 fn assert_ready<P: Plugin>(running: &Running) {
     let status = running
         .plugin_statuses()

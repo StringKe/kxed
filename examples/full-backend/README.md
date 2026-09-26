@@ -15,7 +15,7 @@
 - `ConfigRepository`、Auth（HS256 JWT）、Security、Session、Cache、SeaORM 和可选 Redis plugin
 - 应用指标追加到核心 `/metrics`
 
-这个普通示例主要依赖便利 facade crate `kxed`；tokio、axum、serde 和 metrics 均通过 facade 使用。放置亲和的 `TaskAffinity` 由 capability crate `kxed-task` 拥有，示例直接依赖它取用该类型；仓库不限制应用只能走 facade。
+这个普通示例只依赖便利 facade crate `kxed`；tokio、axum、serde、metrics 与 `TaskAffinity`、`IdempotencyKey`、`task_storage` 等 Task 类型均通过 facade 使用。仓库不限制应用只能走 facade，也可以直接依赖 capability crate。
 
 ## 配置
 
@@ -119,9 +119,9 @@ curl --fail -H "authorization: Bearer $operator" http://127.0.0.1:8080/rooms/alp
 
 `GameRoom` 声明 `tick = "1s"`：owner 进程每秒调用一次 `Resident::tick`，它与 `handle` 走同一条 actor loop，因此独占 `&mut self`、不与调用并发，也只在当前 owner 上触发。`pending` 非零时 tick 把回合号加一、把 `pending` 封进这一回合，并提交一个 `SettleRoom` Task。
 
-提交失败（接纳关闭、接纳超时、存储不可用或提交结果未知）时，封盘的回合留在房间里，下一次 tick 用同一回合号、同一金额和同一幂等键 `settle-room:{round}:{room}` 重交；已经提交成功的那次由幂等键复用，不会产生第二个结算。提交成功后该回合进入待回执集合。
+提交失败（接纳关闭、接纳超时、存储不可用或提交结果未知）时，封盘的回合留在房间里，下一次 tick 用同一回合号、同一金额和同一幂等键 `settle-room:{fence}:{round}:{room}` 重交；已经提交成功的那次由幂等键复用，不会产生第二个结算。`fence` 取 `ResidentCtx::fence()`：回合号每次激活从 1 重来，fence 让新激活的回合不会撞上前一次激活在结果保留期内的记录。提交成功后该回合进入待回执集合。
 
-`SettleRoom` 的 `TaskOptions` 带 `with_affinity(TaskAffinity::new(GameRoom::NAMESPACE, room_id))`：namespace 取该 Resident 的 `NAMESPACE`、key 取房间 id，框架用与 Resident 相同的 HRW 判据算出目标进程，于是结算 Task 与房间落在同一个进程，回写房间状态不跨进程。Task 回写用 `RoomCall::Settled { round, amount }`，房间按回合号精确去重：待回执集合里的回合入账一次并移出，迟到的旧回合照常入账，重放与未知回合被忽略，入账金额取房间自己记下的值。`SettleRoom` 配置 `RetryPolicy::fixed(5, 1s)`，`call` 在重试预算内仍失败时 Task 以 Failed 结束，该回合留在待回执集合里，`settled` 不包含它；真实业务应把回合持久化并由补偿流程重交。房间 id 最多 200 字节，保证幂等键不超过 256 字节。
+`SettleRoom` 的 `TaskOptions` 带 `with_affinity(TaskAffinity::new(GameRoom::NAMESPACE, room_id))`：namespace 取该 Resident 的 `NAMESPACE`、key 取房间 id，框架用与 Resident 相同的 HRW 判据算出目标进程，于是结算 Task 与房间落在同一个进程，回写房间状态不跨进程。Task 回写用 `RoomCall::Settled { fence, round, amount }`，房间按 `(fence, round)` 精确去重：待回执集合里的回合入账一次并移出，迟到的旧回合照常入账，重放、未知回合与其他激活的回执被忽略，入账金额取房间自己记下的值。`SettleRoom` 配置 `RetryPolicy::fixed(5, 1s)`，`call` 在重试预算内仍失败时 Task 以 Failed 结束，该回合留在待回执集合里。tick 对超过 30 次 tick 仍无回执的回合按同一幂等键重交，每次 tick 最多重交一个：结果保留期（`tasks.results.ttl`）内重交只拿回已失败的旧句柄，保留期过后才真正重跑，回执到达后该回合移出集合。房间归属迁移后这些内存记账随旧激活一起丢失；真实业务应把回合持久化，由新激活从存储读回。房间 id 最多 200 字节，保证幂等键不超过 256 字节。
 
 两类调用方都没有重试循环：HTTP handler 与结算 Task 都是直接 `call`。成员变化窗口里的 `Unavailable` 与 `Busy` 由 `residents.call_retry`（见 `config/residents.toml`）在同一个调用 deadline 内吸收；重试次数没用完也不会为了重试而超时。到达 handler 的 `Unavailable` 因此是「当前确实没有可用 owner」，按 503 交给调用方退避。
 

@@ -101,24 +101,23 @@ fn room_scores_settle_through_the_keyed_retrying_task() {
     run(|running| async move {
         let address = running.http_addr();
         let operator = token::operator();
-        for points in [7, 5] {
+        for (points, sealed) in [(7, "round=1 "), (5, "round=2 pending=0 settled=12\n")] {
             let body = format!(r#"{{"points":{points}}}"#);
             let accepted = post_json(address, "/rooms/alpha/score", &body, Some(&operator)).await;
             assert_eq!(accepted.status, 200, "{}", accepted.body);
-            kxed::tokio::time::sleep(Duration::from_millis(1500)).await;
-        }
-        let deadline = kxed::tokio::time::Instant::now() + Duration::from_secs(20);
-        loop {
-            let snapshot = get(address, "/rooms/alpha", Some(&operator)).await;
-            if snapshot.body == "round=2 pending=0 settled=12\n" {
-                break;
+            let deadline = kxed::tokio::time::Instant::now() + Duration::from_secs(20);
+            loop {
+                let snapshot = get(address, "/rooms/alpha", Some(&operator)).await;
+                if snapshot.body.starts_with(sealed) {
+                    break;
+                }
+                assert!(
+                    kxed::tokio::time::Instant::now() < deadline,
+                    "{}",
+                    snapshot.body
+                );
+                kxed::tokio::time::sleep(Duration::from_millis(100)).await;
             }
-            assert!(
-                kxed::tokio::time::Instant::now() < deadline,
-                "{}",
-                snapshot.body
-            );
-            kxed::tokio::time::sleep(Duration::from_millis(100)).await;
         }
         running.shutdown().await.unwrap();
     });

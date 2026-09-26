@@ -2,6 +2,7 @@
 //! 创建都得到同一个 id；取消也可以由非创建者发起。
 
 use crate::access::Operator;
+use crate::tasks_api::service;
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::{
@@ -89,11 +90,6 @@ pub(super) async fn cancel_schedule(
         CronCancelOutcome::AlreadyCancelled => "already_cancelled".to_owned(),
     };
     Ok(Json(CronCancelResponse { cancel }))
-}
-
-fn service(ctx: &AppCtx) -> Result<std::sync::Arc<TaskService>, AppErr> {
-    ctx.state::<TaskService>()
-        .ok_or_else(|| AppErr::message("TaskService unavailable"))
 }
 
 fn lookup_error(error: CronLookupError) -> AppErr {

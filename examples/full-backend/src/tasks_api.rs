@@ -1,11 +1,11 @@
 use crate::access::Operator;
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
+use kxed::task_storage::TaskStoreError;
 use kxed::{
-    CancelOutcome, ResultReadError, TaskId, TaskLookupError, TaskStatus, TaskStatusError,
-    TaskSubmitError,
+    CancelOutcome, ResultReadError, TaskControlError, TaskId, TaskLookupError, TaskStatus,
+    TaskStatusError, TaskSubmitError,
 };
-use kxed_task::TaskControlError;
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -152,7 +152,7 @@ async fn task_handle(ctx: &AppCtx, id: &str) -> Result<TaskHandle<SleepTask>, Ap
     service.lookup::<SleepTask>(id).await.map_err(lookup_error)
 }
 
-fn service(ctx: &AppCtx) -> Result<std::sync::Arc<TaskService>, AppErr> {
+pub(super) fn service(ctx: &AppCtx) -> Result<std::sync::Arc<TaskService>, AppErr> {
     ctx.state::<TaskService>()
         .ok_or_else(|| AppErr::message("TaskService unavailable"))
 }
@@ -235,8 +235,7 @@ pub(super) fn submit_error(error: TaskSubmitError) -> AppErr {
     AppErr::new(status, error.to_string())
 }
 
-pub(super) fn storage_error(error: kxed_task::storage::TaskStoreError) -> AppErr {
-    use kxed_task::storage::TaskStoreError;
+pub(super) fn storage_error(error: TaskStoreError) -> AppErr {
     let status = match error {
         TaskStoreError::Unavailable
         | TaskStoreError::CommitUnknown(_)

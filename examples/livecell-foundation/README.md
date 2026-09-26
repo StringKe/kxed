@@ -52,7 +52,7 @@ Count 按钮每次点击加一并弹一条 toast。切到 `/b` 之后 `/a` 的�
 
 ### 实时推送
 
-`src/main.rs` 里有一个每 2 秒执行一次的 `tokio` 任务，向 `public:clock` topic 推 `Effect::Morph`，目标是页面里 `data-livecell-id="clock"` 的区域。`PageA::mount` 订阅了这个 topic，因此 `/` 上的 `Waiting for realtime` 会变成 `Realtime 1`、`Realtime 2`。推送只替换那一个节点：页面顶部 Alpine 面板的开合状态、输入焦点与已输入内容都不受影响。
+`src/clock.rs` 的 `ClockPlugin` 在 `start` 里用 `ctx.spawn` 挂一个每 2 秒执行一次的 managed task，drain 时随 `stop_token()` 退出，推送失败记 warn。它向 `public:clock` topic 推 `Effect::Morph`，目标是页面里 `data-livecell-id="clock"` 的区域。`PageA::mount` 订阅了这个 topic，因此 `/` 上的 `Waiting for realtime` 会变成 `Realtime 1`、`Realtime 2`。推送只替换那一个节点：页面顶部 Alpine 面板的开合状态、输入焦点与已输入内容都不受影响。
 
 ### 上传
 

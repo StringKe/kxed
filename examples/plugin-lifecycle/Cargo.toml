@@ -10,4 +10,7 @@ name = "kxed-plugin-lifecycle"
 path = "src/main.rs"
 
 [dependencies]
+kxed = { path = "../../crates/kxed" }
+
+[dev-dependencies]
 kxed = { path = "../../crates/kxed", features = ["testing"] }

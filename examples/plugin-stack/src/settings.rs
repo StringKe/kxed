@@ -1,7 +1,7 @@
 use kxed::{ConfigError, ConfigSection};
 
 #[derive(kxed::serde::Deserialize)]
-#[serde(crate = "kxed::serde")]
+#[serde(crate = "kxed::serde", deny_unknown_fields)]
 pub struct AppConfig {
     pub name: String,
     pub resources: ResourceMode,

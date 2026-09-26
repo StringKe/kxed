@@ -1,4 +1,4 @@
-use super::Notes;
+use super::{Notes, MAX_NOTES, MAX_TITLE_CHARS};
 use kxed::plugins::livecell::fly::{ActionTarget, ResourceContract};
 use kxed::plugins::livecell::sdui::Viewer;
 use serde_json::{json, Value};
@@ -109,4 +109,24 @@ fn action_authorization_requires_an_existing_record() {
             .await
             .unwrap());
     });
+}
+
+#[test]
+fn anonymous_growth_is_bounded() {
+    let notes = Notes::seed();
+    for _ in 0..MAX_NOTES + 10 {
+        notes
+            .apply_action("add_sample", &ActionTarget::Page, &Value::Null)
+            .unwrap();
+    }
+    assert_eq!(notes.data().rows.len(), MAX_NOTES);
+    let newest = notes.data().rows.last().unwrap()["id"].as_u64().unwrap();
+    let suffix = json!({"suffix": "x".repeat(MAX_TITLE_CHARS)});
+    assert!(notes
+        .apply_action("append_suffix", &ActionTarget::Bulk(vec![newest]), &suffix)
+        .is_err());
+    assert_eq!(
+        notes.data().rows.last().unwrap()["title"],
+        json!(format!("Sample note {newest}"))
+    );
 }

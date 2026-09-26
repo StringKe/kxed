@@ -16,10 +16,37 @@ use kxed::plugins::livecell::sdui::{
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
+/// 匿名访客也能新建与追加，集合条数与单条长度都要有上限，满额时淘汰最早的便签。
+pub(super) const MAX_NOTES: usize = 200;
+pub(super) const MAX_TITLE_CHARS: usize = 120;
+const MAX_BODY_CHARS: usize = 2000;
+
 #[derive(Default)]
 struct NotesData {
     rows: Vec<Value>,
     next_id: u64,
+}
+
+impl NotesData {
+    fn insert(&mut self, title: String, body: String) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+        if self.rows.len() >= MAX_NOTES {
+            self.rows.remove(0);
+        }
+        self.rows
+            .push(json!({"id": id, "title": title, "body": body}));
+        id
+    }
+}
+
+fn checked(title: &str, body: &str) -> Result<(), ResourceError> {
+    if title.chars().count() > MAX_TITLE_CHARS || body.chars().count() > MAX_BODY_CHARS {
+        return Err(ResourceError::conflict(format!(
+            "Title is limited to {MAX_TITLE_CHARS} characters and body to {MAX_BODY_CHARS}"
+        )));
+    }
+    Ok(())
 }
 
 /// 进程内共享的便签集合。四个数据操作真的改这份集合，页面因此看得到结果。
@@ -50,12 +77,17 @@ fn title_field() -> TextInput {
         .label("Title")
         .rule(Rule::required())
         .rule(Rule::min_length(3))
+        .rule(Rule::max_length(MAX_TITLE_CHARS))
         .trim()
         .live()
 }
 
 fn body_field() -> Textarea {
-    Textarea::make("body").label("Body").rows(4u16).live()
+    Textarea::make("body")
+        .label("Body")
+        .rows(4u16)
+        .rule(Rule::max_length(MAX_BODY_CHARS))
+        .live()
 }
 
 impl ResourceContract for Notes {
@@ -97,7 +129,7 @@ impl ResourceContract for Notes {
     }
 
     fn validator() -> Validator {
-        Validator::new().field(&title_field())
+        Validator::new().field(&title_field()).field(&body_field())
     }
 
     fn dehydrator() -> Dehydrator {
@@ -148,13 +180,8 @@ impl ResourceContract for Notes {
         let title = cell_text(data.get("title"));
         let body = cell_text(data.get("body"));
         Box::pin(async move {
-            let mut notes = self.data();
-            let id = notes.next_id;
-            notes.next_id += 1;
-            notes
-                .rows
-                .push(json!({"id": id, "title": title, "body": body}));
-            Ok(id)
+            checked(&title, &body)?;
+            Ok(self.data().insert(title, body))
         })
     }
 
@@ -167,6 +194,7 @@ impl ResourceContract for Notes {
         let title = cell_text(data.get("title"));
         let body = cell_text(data.get("body"));
         Box::pin(async move {
+            checked(&title, &body)?;
             let mut notes = self.data();
             let Some(row) = notes
                 .rows

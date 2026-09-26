@@ -7,11 +7,11 @@ use super::access::Operator;
 use super::{ServerMessage, ServerMessageType};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
-use kxed_task::{IdempotencyKey, RetryPolicy, TaskAffinity};
-use ledger::RoomLedger;
+use kxed::{IdempotencyKey, RetryPolicy, TaskAffinity};
+use ledger::{RoomLedger, Settlement};
 use std::time::Duration;
 
-/// 幂等键带上房间 id 与回合号，须留在 `MAX_IDEMPOTENCY_KEY_BYTES` 之内。
+/// 幂等键带上 fence、回合号与房间 id，须留在 `MAX_IDEMPOTENCY_KEY_BYTES` 之内。
 const MAX_ROOM_BYTES: usize = 200;
 
 /// 一个房间的内存状态。`activate` 是唯一的重建入口：归属迁到别的进程时框架不搬运
@@ -25,8 +25,10 @@ pub(super) struct GameRoom {
 #[serde(crate = "kxed::serde")]
 pub(super) enum RoomCall {
     Score(u64),
-    /// 结算 Task 的回执；房间按回合号精确去重，迟到的旧回合照常入账，重放被忽略。
+    /// 结算 Task 的回执；房间按 `(fence, round)` 精确去重，迟到的旧回合照常入账，
+    /// 重放与其他激活的回执被忽略。
     Settled {
+        fence: u64,
         round: u64,
         amount: u64,
     },
@@ -56,14 +58,14 @@ pub(super) enum RoomReply {
     idle = "10m",
     tick = "1s",
     kind = 6110,
-    version = 1,
+    version = 2,
 )]
 impl Resident for GameRoom {
     fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, String>> {
         Box::pin(async move {
             Ok(GameRoom {
                 room: ctx.id().as_str().to_owned(),
-                ledger: RoomLedger::default(),
+                ledger: RoomLedger::new(ctx.fence()),
             })
         })
     }
@@ -76,7 +78,7 @@ impl Resident for GameRoom {
         Box::pin(async move {
             match call {
                 RoomCall::Score(points) => self.ledger.score(points),
-                RoomCall::Settled { round, .. } => self.ledger.settle(round),
+                RoomCall::Settled { fence, round, .. } => self.ledger.settle(fence, round),
                 RoomCall::Snapshot => {
                     let (round, pending, settled) = self.ledger.snapshot();
                     return Ok(RoomReply::Snapshot {
@@ -94,22 +96,35 @@ impl Resident for GameRoom {
     /// 也只在当前 owner 上触发，因此一个回合在整个集群里只会被封一次。
     fn tick<'a>(&'a mut self, ctx: &'a ResidentCtx) -> ResidentFuture<'a, Result<(), String>> {
         Box::pin(async move {
-            let Some(settlement) = self.ledger.seal() else {
-                return Ok(());
-            };
-            let service = ctx.state::<TaskService>().map_err(text)?;
-            SettleRoom {
-                room: self.room.clone(),
-                round: settlement.round,
-                amount: settlement.amount,
+            let overdue = self.ledger.advance();
+            if let Some(settlement) = self.ledger.seal() {
+                submit_settlement(ctx, &self.room, settlement).await?;
+                self.ledger.submitted(settlement.round);
             }
-            .submit(&service, settle_options(&self.room, settlement.round)?)
-            .await
-            .map_err(text)?;
-            self.ledger.submitted(settlement.round);
+            if let Some(settlement) = overdue {
+                submit_settlement(ctx, &self.room, settlement).await?;
+            }
             Ok(())
         })
     }
+}
+
+async fn submit_settlement(
+    ctx: &ResidentCtx,
+    room: &str,
+    settlement: Settlement,
+) -> Result<(), String> {
+    let service = ctx.state::<TaskService>().map_err(text)?;
+    SettleRoom {
+        room: room.to_owned(),
+        fence: settlement.fence,
+        round: settlement.round,
+        amount: settlement.amount,
+    }
+    .submit(&service, settle_options(room, settlement)?)
+    .await
+    .map_err(text)?;
+    Ok(())
 }
 
 #[task(
@@ -122,6 +137,7 @@ impl Resident for GameRoom {
 )]
 pub(super) struct SettleRoom {
     room: String,
+    fence: u64,
     round: u64,
     amount: u64,
 }
@@ -133,6 +149,7 @@ impl NormalTask for SettleRoom {
             // 调用方不写重试循环：成员变化窗口里的 Unavailable 与 Busy 由框架的
             // residents.call_retry 在同一个调用 deadline 内吸收，耗尽才抛出来。
             room.call(RoomCall::Settled {
+                fence: self.fence,
                 round: self.round,
                 amount: self.amount,
             })
@@ -153,10 +170,11 @@ impl NormalTask for SettleRoom {
 
 /// affinity 的 namespace 取 `GameRoom::NAMESPACE`、key 取房间 id，于是这个 Task 与
 /// 房间实体用同一份 HRW 判据落到同一个进程；放置面不可用时框架退化到本机执行。
-/// 提交结果未知时 tick 会原样重交同一回合，幂等键让已提交的那次直接复用。
-fn settle_options(room: &str, round: u64) -> Result<TaskOptions, String> {
+/// 幂等键带 fence，重交同一回合复用已提交的那次，新激活从 1 重来的回合号不撞旧记录。
+fn settle_options(room: &str, settlement: Settlement) -> Result<TaskOptions, String> {
     let affinity = TaskAffinity::new(GameRoom::NAMESPACE, room.to_owned()).map_err(text)?;
-    let key = IdempotencyKey::new(format!("settle-room:{round}:{room}")).map_err(text)?;
+    let Settlement { fence, round, .. } = settlement;
+    let key = IdempotencyKey::new(format!("settle-room:{fence}:{round}:{room}")).map_err(text)?;
     let retry = RetryPolicy::fixed(5, Duration::from_secs(1)).map_err(text)?;
     Ok(TaskOptions::new(256)
         .map_err(text)?
