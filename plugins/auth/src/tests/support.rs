@@ -110,7 +110,8 @@ pub(super) async fn boot(repository: ConfigRepository) -> (Router, PluginManager
     let sealed = pipeline.lock().unwrap().take().unwrap();
     let routes = Router::new()
         .route("/private", get(who))
-        .route("/private/login", get(who));
+        .route("/private/login", get(who))
+        .route("/private/expiry", get(expiry));
     let (router, websocket) = sealed
         .apply(PublicHttpGraphs::new(routes, None))
         .into_parts();
@@ -193,6 +194,16 @@ async fn context(mut request: Request, next: Next) -> Response {
     }
     request.extensions_mut().insert(context);
     next.run(request).await
+}
+
+async fn expiry(context: RequestContext) -> String {
+    context
+        .identity()
+        .and_then(|identity| identity.expires_at())
+        .map_or_else(String::new, |expires_at| {
+            let since = expires_at.duration_since(std::time::UNIX_EPOCH).unwrap();
+            since.as_secs().to_string()
+        })
 }
 
 async fn who(context: RequestContext) -> String {

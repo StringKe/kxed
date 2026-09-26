@@ -1,15 +1,18 @@
 #![cfg(feature = "livecell")]
 
 use futures_util::{SinkExt, StreamExt};
+use kxed::axum::extract::Request;
+use kxed::axum::middleware::Next;
+use kxed::plugin::{HttpStage, Plugin, PluginFuture, PluginStart};
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellLimits,
     LivecellPlugin, RenderContext, Viewer,
 };
-use kxed::{App, RuntimeConfig};
+use kxed::{App, Identity, RequestContext, RuntimeConfig};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 struct ExpiringPage(Arc<AtomicUsize>);
 
@@ -120,6 +123,79 @@ async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
         "an open socket proves the page is still reachable"
     );
     socket.close(None).await.unwrap();
+    running.shutdown().await.unwrap();
+}
+
+/// 每个请求签发一张自请求时刻起有效期固定的凭据，模拟 JWT 的 exp。
+struct ExpiringCredential(Duration);
+
+impl Plugin for ExpiringCredential {
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        let lifetime = self.0;
+        Box::pin(async move {
+            ctx.http_transform(HttpStage::Authentication, move |graphs| {
+                graphs.layer_all(kxed::axum::middleware::from_fn(
+                    move |request: Request, next: Next| async move {
+                        let context = request.extensions().get::<RequestContext>().cloned();
+                        let identity = Identity::new("alice", "bearer").unwrap();
+                        let expires_at = SystemTime::now() + lifetime;
+                        context
+                            .expect("framework request context")
+                            .set_identity(Arc::new(identity.with_expires_at(expires_at)))
+                            .unwrap();
+                        next.run(request).await
+                    },
+                ))
+            })
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_websocket_closes_once_its_self_contained_credential_expires() {
+    let drops = Arc::new(AtomicUsize::new(0));
+    let component_drops = drops.clone();
+    let plugin = LivecellPlugin::with_config(LivecellLimits {
+        connection_ttl: Duration::from_millis(150),
+        ..LivecellLimits::default()
+    })
+    .unwrap()
+    .page("/expiring", move || ExpiringPage(component_drops.clone()))
+    .unwrap();
+    let lifetime = Duration::from_secs(1);
+    let running = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .plugin(ExpiringCredential(lifetime))
+        .plugin(plugin)
+        .start()
+        .await
+        .unwrap();
+    let mounted = Mounted::parse(&get(running.http, "/expiring").await);
+    let upgraded = SystemTime::now();
+    let (mut socket, _) =
+        tokio_tungstenite::connect_async(format!("ws://{}/_livecell", running.http))
+            .await
+            .expect("WebSocket upgrade");
+    send(&mut socket, &frame(&mounted, "connect", "connect-1")).await;
+    let ack = socket
+        .next()
+        .await
+        .expect("connect ack")
+        .expect("ack frame");
+    assert!(ack.is_text(), "{ack:?}");
+    let closed = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            match socket.next().await {
+                None | Some(Err(_)) => return,
+                Some(Ok(message)) if message.is_close() => return,
+                Some(Ok(_)) => {}
+            }
+        }
+    })
+    .await;
+    assert!(closed.is_ok(), "the socket outlived its credential");
+    assert!(SystemTime::now() >= upgraded + lifetime);
     running.shutdown().await.unwrap();
 }
 

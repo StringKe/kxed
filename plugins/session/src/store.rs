@@ -142,6 +142,7 @@ impl Write for LimitWriter {
 #[cfg(all(test, feature = "memory-store"))]
 mod tests {
     use super::*;
+    use crate::MokaStore;
     use crate::SessionPlugin;
     use axum::body::Body;
     use axum::extract::Request;
@@ -150,7 +151,6 @@ mod tests {
     use kxed_core::testing::PluginHarness;
     use tower::ServiceExt;
     use tower_sessions::Session;
-    use tower_sessions_moka_store::MokaStore;
 
     #[derive(Debug)]
     struct NonCloneStore(BoundedStore<MokaStore>);

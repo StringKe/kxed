@@ -48,7 +48,7 @@ impl SessionPlugin {
             config
                 .validate_memory_budget()
                 .map_err(|error| kxed_core::plugin::PluginError::message(error.to_string()))?;
-            let store = tower_sessions_moka_store::MokaStore::new(Some(config.memory.max_capacity));
+            let store = crate::MokaStore::new(Some(config.memory.max_capacity));
             build_transform(store, config)
         });
         Self {

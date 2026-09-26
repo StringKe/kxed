@@ -41,6 +41,10 @@ pub(super) struct Reply {
 
 impl Fixture {
     pub async fn boot() -> Self {
+        Self::with_auth_capacity(256).await
+    }
+
+    pub async fn with_auth_capacity(capacity: usize) -> Self {
         let directory = Arc::new(Directory::default());
         let accounts =
             Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory.clone()).unwrap());
@@ -54,7 +58,7 @@ impl Fixture {
             .plugin(SessionPlugin::new())
             .plugin(
                 AuthPlugin::new()
-                    .with_store(Arc::new(MemoryAuthStore::new(256).unwrap()))
+                    .with_store(Arc::new(MemoryAuthStore::new(capacity).unwrap()))
                     .with_sessions()
                     .with_validator(accounts.clone()),
             )

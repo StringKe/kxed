@@ -147,6 +147,85 @@ async fn challenge_requires_the_second_factor_and_consumes_recovery_once() {
 }
 
 #[tokio::test]
+async fn challenge_failures_are_limited_per_account_across_new_challenges() {
+    let mut fixture = Fixture::boot().await;
+    fixture.directory.require_totp();
+    fixture.browser.login().await;
+    let mut page = fixture.browser.get("/account/challenge").await;
+    for _ in 0..super::service::CHALLENGE_FAILURES {
+        page = fixture
+            .browser
+            .post("/account/challenge", &page.csrf(), &[("code", "000000")])
+            .await;
+        assert_eq!(page.status, StatusCode::UNAUTHORIZED);
+    }
+    let limited = fixture
+        .browser
+        .post(
+            "/account/challenge",
+            &page.csrf(),
+            &[("code", "recovery-code")],
+        )
+        .await;
+    assert_eq!(limited.status, StatusCode::TOO_MANY_REQUESTS);
+    let mut second = Browser {
+        router: fixture.browser.router.clone(),
+        cookie: None,
+    };
+    second.login().await;
+    let page = second.get("/account/challenge").await;
+    let retried = second
+        .post(
+            "/account/challenge",
+            &page.csrf(),
+            &[("code", "recovery-code")],
+        )
+        .await;
+    assert_eq!(retried.status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(second.get("/who").await.html.contains("\"subject\":null"));
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_verified_challenge_survives_a_failed_login_write_without_spending_another_code() {
+    let mut fixture = Fixture::with_auth_capacity(1).await;
+    assert_eq!(fixture.browser.login().await.status, StatusCode::SEE_OTHER);
+    fixture.directory.require_totp();
+    let mut second = Browser {
+        router: fixture.browser.router.clone(),
+        cookie: None,
+    };
+    second.login().await;
+    let page = second.get("/account/challenge").await;
+    let full = second
+        .post(
+            "/account/challenge",
+            &page.csrf(),
+            &[("code", "recovery-code")],
+        )
+        .await;
+    assert_eq!(full.status, StatusCode::TOO_MANY_REQUESTS);
+    let profile = fixture.browser.get("/account/profile").await;
+    let logout = fixture
+        .browser
+        .post("/account/logout", &profile.csrf(), &[])
+        .await;
+    assert_eq!(logout.status, StatusCode::SEE_OTHER);
+    let page = second.get("/account/challenge").await;
+    assert_eq!(page.status, StatusCode::OK);
+    let retried = second
+        .post("/account/challenge", &page.csrf(), &[("code", "")])
+        .await;
+    assert_eq!(retried.status, StatusCode::SEE_OTHER);
+    assert!(second
+        .get("/who")
+        .await
+        .html
+        .contains("\"subject\":\"alice\""));
+    fixture.running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn profile_saves_and_password_change_revokes_other_sessions() {
     let mut fixture = Fixture::boot().await;
     fixture.browser.login().await;

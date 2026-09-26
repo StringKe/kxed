@@ -12,7 +12,7 @@
 | session | HttpOnly cookie | SessionStore 中的认证 ID、AuthStore 中的认证记录与 validator | 先撤销认证记录，再清空 cookie session |
 | JWT | `Authorization: Bearer ...` | 启动期编译的签名、issuer、audience、有效期与 claim 规则 | 无服务端撤销；依赖 JWT 到期或外部发行方策略 |
 
-JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描述成服务端撤销。业务登录态使用 token 或 session。
+JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描述成服务端撤销。业务登录态使用 token 或 session。JWT 身份没有认证记录，`Identity::expires_at()` 是 `exp` 加 `clock_skew_secs`，即 HTTP 校验不再接受这张 JWT 的时刻；没有 `exp` 的 JWT 身份不带到期时间。
 
 `AuthPlugin::with_store` 接受 `Arc<dyn AuthStore>`。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。`with_validator` 注入账户有效性检查。`AuthSessions` 由 plugin 发布到 `AppState`；独立 service 可以通过 `AuthSessions::new` 创建只使用 token 的实例。
 
@@ -54,7 +54,7 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 认证记录与 cookie 数据分开保存。并发请求即使在登出之后把旧 cookie 数据写回，也不能重建已经删除的认证记录。活动续期只更新现存且未过期的记录，不执行 upsert。退出结果成功返回之前必须完成存储撤销；存储故障返回错误。
 
-HTTP 每次认证刷新活动时间。Livecell WebSocket 在接入、命令、推送和保活时复查；只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。其他 WebSocket 或业务协议应在操作前调用 `validate_identity` 或 `record_activity`。cookie 本身的 SessionStore expiry 仍是独立上限。
+HTTP 每次认证刷新活动时间。Livecell WebSocket 在接入、命令、推送和保活时复查；只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。其他 WebSocket 或业务协议应在操作前调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份并关闭连接。cookie 本身的 SessionStore expiry 仍是独立上限。
 
 撤销保证下一次认证检查拒绝，不能撤回已经进入业务 service 的操作。密码或 TOTP 变更应在业务事务中同时更新安全戳，再撤销该 subject 的认证记录；即使撤销清理暂时失败，旧安全戳也必须使验证失败。应用需要同步各实例时钟，有效期比较使用 UTC Unix seconds。
 

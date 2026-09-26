@@ -12,9 +12,12 @@ struct State {
     totp: bool,
     enrollment: bool,
     recovery: bool,
+    challenge_failures: u32,
     tenant: bool,
     display_name: String,
 }
+
+pub(super) const CHALLENGE_FAILURES: u32 = 5;
 
 impl Default for Directory {
     fn default() -> Self {
@@ -25,6 +28,7 @@ impl Default for Directory {
                 totp: false,
                 enrollment: false,
                 recovery: true,
+                challenge_failures: 0,
                 tenant: true,
                 display_name: "Alice".to_string(),
             }),
@@ -86,13 +90,18 @@ impl AccountService for Directory {
     ) -> AccountFuture<'a, AccountPrincipal> {
         Box::pin(async move {
             let mut state = self.state.lock().unwrap();
+            if state.challenge_failures >= CHALLENGE_FAILURES {
+                return Err(AccountError::RateLimited);
+            }
             if challenge.principal != Self::principal(&state)
                 || code != "recovery-code"
                 || !state.recovery
             {
+                state.challenge_failures += 1;
                 return Err(AccountError::InvalidCredentials);
             }
             state.recovery = false;
+            state.challenge_failures = 0;
             Ok(Self::principal(&state))
         })
     }

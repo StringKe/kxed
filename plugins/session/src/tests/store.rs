@@ -5,23 +5,36 @@ use serde_json::json;
 use time::OffsetDateTime;
 use tower_sessions::SessionStore;
 
+/// 满载后新 session 必须留下：cookie 已经下发，丢掉的只能是最久未访问的旧 session。
 #[tokio::test]
-async fn memory_store_enforces_capacity_and_record_expiry() {
-    let store = MokaStore::new(Some(1));
-    let mut first = record(OffsetDateTime::now_utc() + time::Duration::minutes(1));
-    store.create(&mut first).await.unwrap();
-    let mut ids = vec![first.id];
-    for _ in 0..128 {
+async fn a_full_memory_store_keeps_the_newest_sessions_and_its_capacity() {
+    let store = MokaStore::new(Some(4));
+    let mut ids = Vec::new();
+    for _ in 0..64 {
         let mut next = record(OffsetDateTime::now_utc() + time::Duration::minutes(1));
         store.create(&mut next).await.unwrap();
         ids.push(next.id);
     }
-    let mut retained = 0;
-    for id in ids {
-        retained += usize::from(store.load(&id).await.unwrap().is_some());
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    for _ in 0..64 {
+        let unknown = record(OffsetDateTime::now_utc()).id;
+        assert!(store.load(&unknown).await.unwrap().is_none());
     }
-    assert!(retained <= 1, "retained {retained} sessions");
+    for id in &ids[60..] {
+        assert!(
+            store.load(id).await.unwrap().is_some(),
+            "newest session {id} was dropped"
+        );
+    }
+    let mut retained = 0;
+    for id in &ids {
+        retained += usize::from(store.load(id).await.unwrap().is_some());
+    }
+    assert_eq!(retained, 4);
+}
 
+#[tokio::test]
+async fn memory_store_expires_records_at_their_expiry_date() {
     let store = MokaStore::new(Some(1));
     let mut expiring = record(OffsetDateTime::now_utc() + time::Duration::milliseconds(10));
     store.create(&mut expiring).await.unwrap();

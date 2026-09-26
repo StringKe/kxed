@@ -9,6 +9,15 @@ pub(super) async fn activity(socket: &Ws) -> Result<(), AppErr> {
 }
 
 async fn check(socket: &Ws, activity: bool) -> Result<(), AppErr> {
+    if socket
+        .identity()
+        .is_some_and(|identity| identity.is_expired_at(std::time::SystemTime::now()))
+    {
+        return Err(AppErr::new(
+            axum::http::StatusCode::UNAUTHORIZED,
+            "Authentication expired",
+        ));
+    }
     #[cfg(feature = "auth")]
     {
         let identity = socket.identity();

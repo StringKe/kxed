@@ -21,12 +21,31 @@ struct Pending {
     subject: String,
     security_stamp: String,
     expires_at: i64,
+    #[serde(default)]
+    verified: bool,
+}
+
+impl Pending {
+    fn challenge(&self) -> AccountChallenge {
+        AccountChallenge {
+            principal: AccountPrincipal {
+                subject: self.subject.clone(),
+                security_stamp: self.security_stamp.clone(),
+            },
+        }
+    }
 }
 
 pub(super) async fn pending(
     accounts: &FlyAccounts,
     session: &Session,
 ) -> Result<AccountChallenge, Failure> {
+    load_pending(accounts, session)
+        .await
+        .map(|pending| pending.challenge())
+}
+
+async fn load_pending(accounts: &FlyAccounts, session: &Session) -> Result<Pending, Failure> {
     let pending = session
         .get::<Pending>(session::PENDING_KEY)
         .await?
@@ -44,12 +63,7 @@ pub(super) async fn pending(
         session.flush().await?;
         return Err(Failure(AccountError::InvalidCredentials));
     }
-    Ok(AccountChallenge {
-        principal: AccountPrincipal {
-            subject: pending.subject,
-            security_stamp: pending.security_stamp,
-        },
-    })
+    Ok(pending)
 }
 
 pub(super) async fn login(
@@ -102,6 +116,7 @@ pub(super) async fn login(
                         security_stamp: challenge.principal.security_stamp,
                         expires_at: time::OffsetDateTime::now_utc().unix_timestamp()
                             + accounts.installed()?.config.challenge_seconds as i64,
+                        verified: false,
                     },
                 )
                 .await?;
@@ -117,24 +132,45 @@ pub(super) async fn challenge(
     Form(fields): Form<forms::Fields>,
 ) -> Result<Response, Failure> {
     forms::verify(&session, &fields).await?;
-    let challenge = pending(&accounts, &session).await?;
-    let limit = accounts.installed()?.config.max_credential_bytes;
-    let result = match fields.required(&fields.code, limit) {
-        Ok(code) => accounts
-            .service
-            .challenge(&challenge, code)
-            .await
-            .map_err(Failure),
-        Err(error) => Err(error),
-    };
-    let principal = match result {
-        Ok(principal) if principal.subject == challenge.principal.subject => principal,
-        Ok(_) => return Err(Failure(AccountError::Denied)),
-        Err(Failure(error)) => {
-            return pages::challenge_response(&accounts, &session, Some(error)).await
+    let pending = load_pending(&accounts, &session).await?;
+    let challenge = pending.challenge();
+    let principal = if pending.verified {
+        challenge.principal
+    } else {
+        let limit = accounts.installed()?.config.max_credential_bytes;
+        let result = match fields.required(&fields.code, limit) {
+            Ok(code) => accounts
+                .service
+                .challenge(&challenge, code)
+                .await
+                .map_err(Failure),
+            Err(error) => Err(error),
+        };
+        match result {
+            Ok(principal) if principal.subject == challenge.principal.subject => principal,
+            Ok(_) => return Err(Failure(AccountError::Denied)),
+            Err(Failure(error)) => {
+                return pages::challenge_response(&accounts, &session, Some(error)).await
+            }
         }
     };
-    establish(&accounts, &session, principal).await?;
+    if let Err(failure) = establish(&accounts, &session, principal.clone()).await {
+        // 代码已被 service 消费；认证记录没写成时保留已通过的挑战，重试不再消耗新的代码。
+        let verified = Pending {
+            subject: principal.subject,
+            security_stamp: principal.security_stamp,
+            verified: true,
+            ..pending
+        };
+        let kept = match session.insert(session::PENDING_KEY, verified).await {
+            Ok(_) => session.save().await.map_err(|error| error.to_string()),
+            Err(error) => Err(error.to_string()),
+        };
+        if let Err(error) = kept {
+            tracing::warn!(target: "kxed::livecell", %error, "verified Fly challenge could not be kept after a failed login");
+        }
+        return Err(failure);
+    }
     Ok(redirect(&accounts.home(None)))
 }
 

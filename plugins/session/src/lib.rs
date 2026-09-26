@@ -2,6 +2,8 @@
 
 mod config;
 mod layer;
+#[cfg(feature = "memory-store")]
+mod memory;
 mod plugin;
 mod reader;
 mod store;
@@ -17,7 +19,7 @@ pub use topology::{SessionStoreLocality, SessionStoreScope};
 pub use tower_sessions::{Expiry, Session, SessionStore};
 
 #[cfg(feature = "memory-store")]
-pub use tower_sessions_moka_store::MokaStore;
+pub use memory::MokaStore;
 #[cfg(feature = "redis")]
 pub use tower_sessions_redis_store::RedisStore;
 

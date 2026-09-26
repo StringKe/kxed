@@ -65,7 +65,9 @@ impl AuthSessions {
 
     async fn check_identity(&self, identity: &Identity, touch: bool) -> Result<bool, AuthError> {
         let Some(id) = identity.auth_session() else {
-            return Ok(false);
+            return Ok(
+                identity.expires_at().is_some() && !identity.is_expired_at(SystemTime::now())
+            );
         };
         let Some(record) = self.valid_record(id, touch).await? else {
             return Ok(false);

@@ -2440,13 +2440,13 @@ dependencies = [
  "http-body-util",
  "kxed-core",
  "kxed-plugin-redis",
+ "moka",
  "serde",
  "serde_json",
  "time",
  "tokio",
  "tower",
  "tower-sessions",
- "tower-sessions-moka-store",
  "tower-sessions-redis-store",
  "tracing",
  "zeroize",
@@ -4887,18 +4887,6 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
-]
-
-[[package]]
-name = "tower-sessions-moka-store"
-version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6a5e622001aa59953f422ade78a0fa0d1f4d2566c9bf697bffe6aa89f1438f08"
-dependencies = [
- "async-trait",
- "moka",
- "time",
- "tower-sessions-core",
 ]
 
 [[package]]

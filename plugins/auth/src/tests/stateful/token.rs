@@ -61,6 +61,25 @@ async fn opaque_tokens_store_only_a_digest_and_support_scoped_revocation() {
 }
 
 #[tokio::test]
+async fn a_self_contained_identity_is_valid_only_until_it_expires() {
+    let auth = AuthSessions::new(
+        Arc::new(MemoryAuthStore::new(16).unwrap()),
+        StatefulAuthConfig::default(),
+    )
+    .unwrap();
+    let bearer = kxed_core::Identity::new("alice", "bearer").unwrap();
+    assert!(!auth.validate_identity(&bearer).await.unwrap());
+    let now = std::time::SystemTime::now();
+    let live = bearer
+        .clone()
+        .with_expires_at(now + std::time::Duration::from_secs(60));
+    assert!(auth.validate_identity(&live).await.unwrap());
+    assert!(auth.record_activity(&live).await.unwrap());
+    let expired = bearer.with_expires_at(now - std::time::Duration::from_secs(1));
+    assert!(!auth.validate_identity(&expired).await.unwrap());
+}
+
+#[tokio::test]
 async fn device_replacement_and_other_session_logout_preserve_the_selected_session() {
     let auth = AuthSessions::new(
         Arc::new(MemoryAuthStore::new(16).unwrap()),

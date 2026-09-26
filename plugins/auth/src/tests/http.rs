@@ -174,3 +174,23 @@ async fn expired_future_and_wrong_audience_tokens_fail_closed() {
     }
     manager.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_bearer_identity_expires_when_the_jwt_leaves_its_accepted_window() {
+    let (router, mut manager) = boot(repository(AuthPolicy::Required, &[], 8_192)).await;
+    let issued = jsonwebtoken::get_current_timestamp();
+    let token = token(Algorithm::HS256, KEY, Some("main"));
+    let response = router
+        .oneshot(request("/private/expiry", Some(&token)))
+        .await
+        .unwrap();
+    let (status, body) = response_body(response).await;
+    assert_eq!(status, StatusCode::OK);
+    let expires_at: u64 = body.parse().unwrap();
+    let accepted_until = issued + 600 + 30;
+    assert!(
+        (accepted_until..=accepted_until + 2).contains(&expires_at),
+        "{expires_at} vs {accepted_until}"
+    );
+    manager.shutdown().await.unwrap();
+}

@@ -12,6 +12,7 @@ pub trait AccountService: Send + Sync + 'static {
         -> AccountFuture<'a, AccountLogin>;
 
     /// 验证码和恢复码只允许消费一次，过期挑战和已变更的安全戳必须拒绝。
+    /// 失败次数按账户计数并限流，新挑战不重置计数。
     fn challenge<'a>(
         &'a self,
         challenge: &'a AccountChallenge,

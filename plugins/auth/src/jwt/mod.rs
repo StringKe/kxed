@@ -9,6 +9,7 @@ use kxed_core::{ExposeSecret, Identity};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 pub(crate) struct JwtVerifier {
@@ -90,7 +91,16 @@ impl JwtVerifier {
             return Err(());
         }
         let data = decode::<Value>(token, &key.key, &key.validation).map_err(|_| ())?;
-        self.identity.build_identity(data.claims).map(Arc::new)
+        // 与 HTTP 校验同一接受窗口：exp 加 clock skew 之后这张 JWT 不再被接受。
+        let expires_at =
+            data.claims.get("exp").and_then(Value::as_u64).map(|exp| {
+                UNIX_EPOCH + Duration::from_secs(exp.saturating_add(key.validation.leeway))
+            });
+        let identity = self.identity.build_identity(data.claims)?;
+        Ok(Arc::new(match expires_at {
+            Some(expires_at) => identity.with_expires_at(expires_at),
+            None => identity,
+        }))
     }
 
     fn select_key(&self, kid: Option<&str>) -> Option<&CompiledKey> {
