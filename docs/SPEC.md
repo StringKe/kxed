@@ -155,7 +155,7 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 | `session-memory` | `SessionPlugin::new()` | `session` | Tower Sessions memory store、expiry、cookie flags、signed/private protection |
 | `session-redis` | `SessionPlugin::redis()` | `session` | 依赖 `RedisCapability`，复用 Fred pool 作为 Tower Sessions Redis store |
 | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | `AuthPlugin` | `auth` | 服务端可撤销 token 与 session、可选 JWT、`RequestContext` identity、有界 Argon2；存储与撤销见 [认证合同](AUTH.md) |
-| `authz` | `AuthorizationPlugin` | `authorization` | 依赖 `AuthCapability`，Casbin cached domain RBAC、deny override、default deny 和 uppercase HTTP action 校验 |
+| `authz` | `AuthorizationPlugin` | `authorization` | 依赖 `AuthCapability`，按 guard 索引的 domain RBAC、deny override、default deny 和 uppercase HTTP action 校验 |
 | `cache` | `CachePlugin` | `cache` | Moka byte 与 entry 双维有界 local cache、TTL/TTI 与 shutdown cleanup |
 | `redis*` | `RedisPlugin` | `redis` | Fred URL parser、pool、startup/command/health timeout、bounded command buffer、reconnect 与可选 TLS/Sentinel/replica/unix socket |
 | `seaorm-postgres/mysql/sqlite` | `SeaOrmPlugin` | `database` | 有界 URL、SeaORM connection pool、startup/periodic health probe、timeout 和 close |
@@ -671,7 +671,7 @@ Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和
 
 Fabric TCP 和 gossip UDP 没有 mTLS，握手后的数据帧也没有加密与完整性保护。配置 `fabric.psk` 后握手取得连接绑定的双向 MAC 质询，每个被解析的 gossip kv 也带 keyed MAC，因此 PSK 提供的是端点准入而不是通道安全。两个端口无论是否配置 PSK 都必须只存在于可信私网，并由 Security Group、NetworkPolicy 或等价控制限制到同一应用执行面。把 7900/tcp 或 7901/udp 暴露到公网是部署 blocker。PSK 的具体安全属性、边界与轮换流程见 [`SECURITY.md`](../SECURITY.md) 与 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md)。
 
-官方 security、auth、authz 与 session plugin 提供 HTTP 请求级的 body/CORS/rate/header、token/session/JWT identity、Casbin policy 和 cookie session 集成。它们不代替 TLS termination、secret manager、业务 TCP/UDP 身份、应用输入校验或租户数据隔离。kxed 的有界 queue 和 frame limit 是资源边界，不代替业务认证授权。
+官方 security、auth、authz 与 session plugin 提供 HTTP 请求级的 body/CORS/rate/header、token/session/JWT identity、domain RBAC policy 和 cookie session 集成。它们不代替 TLS termination、secret manager、业务 TCP/UDP 身份、应用输入校验或租户数据隔离。kxed 的有界 queue 和 frame limit 是资源边界，不代替业务认证授权。
 
 仓库提供与 `examples/full-backend` 配套的可运行部署示例：
 

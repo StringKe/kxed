@@ -37,9 +37,7 @@ async fn authorize(
     match decision {
         Ok(true) => next.run(request).await,
         Ok(false) | Err(AuthorizationError::InvalidRequest) => Rejection::Forbidden.into_response(),
-        Err(AuthorizationError::EngineUnavailable | AuthorizationError::GrantsUnavailable) => {
-            Rejection::Unavailable.into_response()
-        }
+        Err(AuthorizationError::GrantsUnavailable) => Rejection::Unavailable.into_response(),
     }
 }
 

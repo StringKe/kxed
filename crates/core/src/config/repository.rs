@@ -216,9 +216,11 @@ fn deserialize_section<T>(values: &Config) -> Result<T, ConfigError>
 where
     T: ConfigSection,
 {
-    let value = values
-        .get::<Value>(T::NAMESPACE)
-        .map_err(section_error::<T>)?;
+    // config 合并时丢弃空数组与空表，默认值全是空集合的 section 未配置时没有这个 key。
+    let value = match values.get::<Value>(T::NAMESPACE) {
+        Err(config::ConfigError::NotFound(_)) => Value::Object(Map::new()),
+        value => value.map_err(section_error::<T>)?,
+    };
     let mut track = serde_path_to_error::Track::new();
     let parsed = tracked_deserialize::<T, _>(serde_path_to_error::Deserializer::new(
         Text(value),

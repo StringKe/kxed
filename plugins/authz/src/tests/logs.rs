@@ -1,8 +1,7 @@
-use super::support::{boot, repository, request, response, GUARD};
+use super::support::{boot, config, request, response, send, GUARD};
 use axum::http::{HeaderValue, Method, StatusCode};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use tower::ServiceExt;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};
@@ -54,14 +53,17 @@ impl Subscriber for Logs {
 /// 503 对外不带细节，运维必须能从日志看出是哪个 guard 的哪类故障。
 #[tokio::test]
 async fn unavailable_decisions_are_logged_with_guard_and_cause() {
+    // 只有一个 Dispatch 时 tracing-core 按注册线程的默认 subscriber 缓存 callsite interest，
+    // 并行测试先触发同一 callsite 会把它缓存成 never；多保留一个 Dispatch 让 interest 按全部 Dispatch 计算。
+    let _second = tracing::Dispatch::new(Logs::default());
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
-    let mut harness = boot(repository()).await;
+    let mut harness = boot(config()).await;
     let mut request = request(Method::GET, "/reports", Some(("3", None)));
     request
         .headers_mut()
         .insert(&GUARD, HeaderValue::from_static("admin"));
-    let result = harness.http.clone().oneshot(request).await.unwrap();
+    let result = send(harness.http(), request).await;
     assert_eq!(response(result).await.0, StatusCode::SERVICE_UNAVAILABLE);
 
     let events = logs.0.lock().unwrap().clone();
@@ -72,5 +74,5 @@ async fn unavailable_decisions_are_logged_with_guard_and_cause() {
     assert_eq!(event["level"], "WARN");
     assert_eq!(event["guard"], "admin");
     assert_eq!(event["error"], "authorization grants are unavailable");
-    harness.manager.shutdown().await.unwrap();
+    harness.shutdown().await.unwrap();
 }

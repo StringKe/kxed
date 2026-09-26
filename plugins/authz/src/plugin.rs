@@ -49,7 +49,7 @@ impl Plugin for AuthorizationPlugin {
                 Err(_) => ctx.config::<AuthConfig>()?.default_guard.clone(),
             };
             let access = ctx.state::<GuardAccessRegistry>().ok();
-            let service = AuthorizationService::build(config.as_ref(), &default, access).await?;
+            let service = AuthorizationService::build(config.as_ref(), &default, access)?;
             let service = ctx.provide(service)?;
             ctx.http_transform(HttpStage::Authorization, transform(service))
         })

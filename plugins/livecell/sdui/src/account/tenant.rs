@@ -73,7 +73,7 @@ impl TenantUrl {
     }
 }
 
-/// 一个租户切换器。路径级授权有租户隔离：casbin 的 domain 就是租户维度，
+/// 一个租户切换器。路径级授权有租户隔离：authz policy 的 domain 就是租户维度，
 /// 并且贯通到 `NavigationAuthorizer`，viewer 打不开别的租户的页面。
 /// 数据隔离没有，见 `TenantSwitcher::make` 上的说明。
 pub struct TenantSwitcher {

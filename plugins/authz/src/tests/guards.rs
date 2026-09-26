@@ -1,14 +1,12 @@
-use super::support::{boot, policy, repository, request, response, GUARD};
+use super::support::{boot, config, policy, request, response, send, GUARD};
 use crate::AuthorizationPlugin;
 use axum::http::{HeaderValue, Method, StatusCode};
-use kxed_core::plugin::PluginManager;
-use kxed_core::ConfigLoader;
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_plugin_auth::{AuthGuard, AuthPlugin};
 use serde_json::json;
-use tower::ServiceExt;
 
 async fn status(
-    harness: &super::support::Harness,
+    harness: &RunningPluginHarness,
     guard: &str,
     subject: &str,
     tenant: Option<&str>,
@@ -18,14 +16,12 @@ async fn status(
     request
         .headers_mut()
         .insert(&GUARD, HeaderValue::from_str(guard).unwrap());
-    response(harness.http.clone().oneshot(request).await.unwrap())
-        .await
-        .0
+    response(send(harness.http(), request).await).await.0
 }
 
 #[tokio::test]
 async fn each_guard_is_decided_by_its_own_policies_and_grants() {
-    let mut harness = boot(repository()).await;
+    let mut harness = boot(config()).await;
     let tenant = Some("tenant-a");
     // 同名 subject 在另一个 guard 下是另一个人，user guard 的策略与 grouping 不适用。
     assert_eq!(
@@ -46,45 +42,30 @@ async fn each_guard_is_decided_by_its_own_policies_and_grants() {
     );
 
     // 角色与权限来自 GuardAccess；`domain = "*"` 的策略也约束没有租户的身份。
-    assert_eq!(
-        status(&harness, "admin", "1", None, "/ops/deploy").await,
-        StatusCode::OK
-    );
-    assert_eq!(
-        status(&harness, "admin", "1", tenant, "/ops/deploy").await,
-        StatusCode::OK
-    );
-    assert_eq!(
-        status(&harness, "admin", "1", None, "/reports").await,
-        StatusCode::OK
-    );
-    assert_eq!(
-        status(&harness, "admin", "2", None, "/ops/deploy").await,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        status(&harness, "admin", "2", None, "/reports").await,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        status(&harness, "admin", "4", None, "/reports").await,
-        StatusCode::FORBIDDEN
-    );
-    assert_eq!(
-        status(&harness, "admin", "3", None, "/reports").await,
-        StatusCode::SERVICE_UNAVAILABLE
-    );
+    let cases = [
+        ("1", None, "/ops/deploy", StatusCode::OK),
+        ("1", tenant, "/ops/deploy", StatusCode::OK),
+        ("1", None, "/reports", StatusCode::OK),
+        ("2", None, "/ops/deploy", StatusCode::FORBIDDEN),
+        ("2", None, "/reports", StatusCode::FORBIDDEN),
+        ("4", None, "/reports", StatusCode::FORBIDDEN),
+        ("3", None, "/reports", StatusCode::SERVICE_UNAVAILABLE),
+    ];
+    for (subject, tenant, path, expected) in cases {
+        let actual = status(&harness, "admin", subject, tenant, path).await;
+        assert_eq!(actual, expected, "{subject} {path}");
+    }
     assert_eq!(
         status(&harness, "user", "alice", None, "/direct").await,
         StatusCode::FORBIDDEN
     );
-    harness.manager.shutdown().await.unwrap();
+    harness.shutdown().await.unwrap();
 }
 
 /// subject 恰好与角色同名时，GuardAccess 明确给出的该角色仍然生效。
 #[tokio::test]
 async fn a_granted_role_applies_even_when_the_subject_has_the_same_name() {
-    let mut harness = boot(repository()).await;
+    let mut harness = boot(config()).await;
     assert_eq!(
         status(&harness, "admin", "ops", None, "/ops/deploy").await,
         StatusCode::OK
@@ -93,7 +74,7 @@ async fn a_granted_role_applies_even_when_the_subject_has_the_same_name() {
         status(&harness, "admin", "ops", None, "/reports").await,
         StatusCode::FORBIDDEN
     );
-    harness.manager.shutdown().await.unwrap();
+    harness.shutdown().await.unwrap();
 }
 
 /// guard 只有 identity policy 时裁决与 grants 无关，GuardAccess 故障不能把它变成 503。
@@ -101,12 +82,7 @@ async fn a_granted_role_applies_even_when_the_subject_has_the_same_name() {
 async fn identity_only_guards_are_decided_without_fetching_grants() {
     let mut rule = policy("identity", "3", "*", "/reports", "exact", "GET", "allow");
     rule["guard"] = json!("admin");
-    let repository = ConfigLoader::testing()
-        .with_override("authorization.policies", json!([rule]))
-        .unwrap()
-        .load()
-        .unwrap();
-    let mut harness = boot(repository).await;
+    let mut harness = boot(json!({ "policies": [rule] })).await;
     assert_eq!(
         status(&harness, "admin", "3", None, "/reports").await,
         StatusCode::OK
@@ -115,7 +91,7 @@ async fn identity_only_guards_are_decided_without_fetching_grants() {
         status(&harness, "admin", "3", None, "/ops/deploy").await,
         StatusCode::FORBIDDEN
     );
-    harness.manager.shutdown().await.unwrap();
+    harness.shutdown().await.unwrap();
 }
 
 #[tokio::test]
@@ -128,16 +104,16 @@ async fn policies_naming_an_undeclared_guard_fail_startup() {
         "action": "GET",
         "effect": "allow"
     }]);
-    let repository = ConfigLoader::testing()
-        .with_override("authorization.policies", rule)
-        .unwrap()
-        .load()
-        .unwrap();
-    let mut manager = PluginManager::new();
-    manager.provide_framework_state(repository).unwrap();
     let admin = AuthGuard::new("admin").unwrap();
-    manager.register(AuthPlugin::new().guard(admin)).unwrap();
-    manager.register(AuthorizationPlugin::new()).unwrap();
-    let error = manager.boot().await.unwrap_err().to_string();
+    let result = PluginHarness::new()
+        .config_override("authorization.policies", rule)
+        .plugin(AuthPlugin::new().guard(admin))
+        .plugin(AuthorizationPlugin::new())
+        .boot()
+        .await;
+    let Err(error) = result else {
+        panic!("undeclared guard must fail startup");
+    };
+    let error = error.to_string();
     assert!(error.contains("undeclared guard ops"), "{error}");
 }

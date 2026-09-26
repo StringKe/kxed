@@ -30,6 +30,33 @@ fn text_and_integers_keep_the_section_readable() {
     assert_eq!(section.label, "10");
 }
 
+#[derive(Debug, Deserialize)]
+struct ListConfig {
+    #[serde(default)]
+    items: Vec<String>,
+}
+
+impl ConfigSection for ListConfig {
+    const NAMESPACE: &'static str = "list";
+
+    fn defaults() -> Value {
+        json!({ "items": [] })
+    }
+}
+
+#[test]
+fn a_section_of_empty_collections_loads_when_unconfigured() {
+    let repository = ConfigLoader::testing().load().unwrap();
+    assert!(repository.section::<ListConfig>().unwrap().items.is_empty());
+    let repository = ConfigLoader::testing()
+        .with_override("list.item", "typo")
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = repository.section::<ListConfig>().unwrap_err();
+    assert!(error.to_string().contains("item"), "{error}");
+}
+
 #[test]
 fn parsed_text_does_not_disable_unknown_field_rejection() {
     let repository = ConfigLoader::testing()

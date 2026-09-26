@@ -1,4 +1,3 @@
-cache_capacity = 4096
 public_paths = [
     "/",
     "/token",

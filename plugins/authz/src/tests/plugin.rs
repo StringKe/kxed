@@ -1,9 +1,10 @@
-use super::support::{boot, policy, repository, TestAuthentication};
+use super::support::{config, harness, policy, TestAuthentication};
 use crate::{AuthorizationError, AuthorizationPlugin, AuthorizationService};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginDependencies, PluginError, PluginFuture, PluginManager, PluginStart,
+    HttpStage, Plugin, PluginDependencies, PluginError, PluginFuture, PluginStart,
 };
-use kxed_core::{ConfigLoader, Identity};
+use kxed_core::testing::{PluginHarness, PluginHarnessError};
+use kxed_core::Identity;
 use serde_json::json;
 
 struct ConflictingAuthorization;
@@ -20,34 +21,30 @@ impl Plugin for ConflictingAuthorization {
 
 #[tokio::test]
 async fn authentication_capability_is_required() {
-    let mut manager = PluginManager::new();
-    manager.provide_framework_state(repository()).unwrap();
-    manager.register(AuthorizationPlugin::new()).unwrap();
+    let result = PluginHarness::new()
+        .config_override("authorization", config())
+        .plugin(AuthorizationPlugin::new())
+        .boot()
+        .await;
     assert!(matches!(
-        manager.boot().await,
-        Err(PluginError::MissingCapability { .. })
+        result,
+        Err(PluginHarnessError::Plugin(
+            PluginError::MissingCapability { .. }
+        ))
     ));
 }
 
 #[tokio::test]
 async fn lifecycle_provides_the_handler_service_after_authentication() {
-    let mut harness = boot(repository()).await;
-    assert!(harness
-        .manager
-        .app_state()
-        .require::<AuthorizationService>()
-        .is_ok());
-    harness.manager.shutdown().await.unwrap();
+    let mut running = harness(config()).boot().await.unwrap();
+    assert!(running.require_state::<AuthorizationService>().is_ok());
+    running.shutdown().await.unwrap();
 }
 
 #[tokio::test]
 async fn direct_service_rejects_non_http_actions_before_enforcement() {
-    let mut harness = boot(repository()).await;
-    let service = harness
-        .manager
-        .app_state()
-        .require::<AuthorizationService>()
-        .unwrap();
+    let mut running = harness(config()).boot().await.unwrap();
+    let service = running.require_state::<AuthorizationService>().unwrap();
     let identity = Identity::new(kxed_core::GuardName::new("user").unwrap(), "alice", "test")
         .unwrap()
         .with_tenant("tenant-a")
@@ -60,20 +57,20 @@ async fn direct_service_rejects_non_http_actions_before_enforcement() {
         service.authorize(&identity, "/direct", "*").await,
         Err(AuthorizationError::InvalidRequest)
     );
-    harness.manager.shutdown().await.unwrap();
+    running.shutdown().await.unwrap();
 }
 
 async fn boot_error(path: &str, rules: serde_json::Value) -> String {
-    let repository = ConfigLoader::testing()
-        .with_override(path, rules)
-        .unwrap()
-        .load()
-        .unwrap();
-    let mut manager = PluginManager::new();
-    manager.provide_framework_state(repository).unwrap();
-    manager.register(TestAuthentication).unwrap();
-    manager.register(AuthorizationPlugin::new()).unwrap();
-    manager.boot().await.unwrap_err().to_string()
+    let result = PluginHarness::new()
+        .config_override(path, rules)
+        .plugin(AuthorizationPlugin::new())
+        .plugin(TestAuthentication)
+        .boot()
+        .await;
+    let Err(error) = result else {
+        panic!("{path} must fail startup");
+    };
+    error.to_string()
 }
 
 /// 省略 guard 与显式写默认 guard 是同一个 guard，duplicate 与 conflict 要按解析后的 guard 判定。
@@ -111,11 +108,12 @@ async fn grouping_for_a_guard_without_policies_fails_startup() {
 
 #[tokio::test]
 async fn authorization_owns_the_singleton_pipeline_stage() {
-    let mut manager = PluginManager::new();
-    manager.provide_framework_state(repository()).unwrap();
-    manager.register(TestAuthentication).unwrap();
-    manager.register(AuthorizationPlugin::new()).unwrap();
-    manager.register(ConflictingAuthorization).unwrap();
-    let error = manager.boot().await.unwrap_err().to_string();
-    assert!(error.contains("HTTP stage Authorization"));
+    let result = harness(config())
+        .plugin(ConflictingAuthorization)
+        .boot()
+        .await;
+    let Err(error) = result else {
+        panic!("a second Authorization transform must fail startup");
+    };
+    assert!(error.to_string().contains("HTTP stage Authorization"));
 }

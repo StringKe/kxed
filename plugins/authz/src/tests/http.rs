@@ -1,176 +1,92 @@
-use super::support::{boot, repository, request, response};
+use super::support::{boot, config, request, response, send};
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{Method, StatusCode};
-use tower::ServiceExt;
+
+const ALICE: Option<(&str, Option<&str>)> = Some(("alice", Some("tenant-a")));
 
 #[tokio::test]
 async fn direct_grouping_domain_deny_and_handler_authorization_are_enforced() {
-    let mut harness = boot(repository()).await;
+    let mut harness = boot(config()).await;
+    let status = |method: Method, path: &'static str, identity| {
+        let http = harness.http();
+        async move { send(http, request(method, path, identity)).await.status() }
+    };
 
     for _ in 0..2 {
-        let result = harness
-            .http
-            .clone()
-            .oneshot(request(
-                Method::GET,
-                "/direct",
-                Some(("alice", Some("tenant-a"))),
-            ))
-            .await
-            .unwrap();
-        assert_eq!(result.status(), StatusCode::OK);
+        assert_eq!(status(Method::GET, "/direct", ALICE).await, StatusCode::OK);
     }
+    assert_eq!(
+        status(Method::GET, "/admin/users", ALICE).await,
+        StatusCode::OK
+    );
+    assert_eq!(status(Method::GET, "/admin", ALICE).await, StatusCode::OK);
 
-    let grouped = harness
-        .http
-        .clone()
-        .oneshot(request(
-            Method::GET,
-            "/admin/users",
-            Some(("alice", Some("tenant-a"))),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(grouped.status(), StatusCode::OK);
-
-    let root = harness
-        .http
-        .clone()
-        .oneshot(request(
-            Method::GET,
-            "/admin",
-            Some(("alice", Some("tenant-a"))),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(root.status(), StatusCode::OK);
-
-    let denied = harness
-        .http
-        .clone()
-        .oneshot(request(
-            Method::GET,
-            "/admin/blocked",
-            Some(("alice", Some("tenant-a"))),
-        ))
-        .await
-        .unwrap();
+    let denied = send(
+        harness.http(),
+        request(Method::GET, "/admin/blocked", ALICE),
+    )
+    .await;
     assert_eq!(
         response(denied).await,
         (StatusCode::FORBIDDEN, "forbidden".into())
     );
 
-    let isolated = harness
-        .http
-        .clone()
-        .oneshot(request(
-            Method::GET,
-            "/admin/users",
-            Some(("bob", Some("tenant-b"))),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(isolated.status(), StatusCode::FORBIDDEN);
+    let bob = Some(("bob", Some("tenant-b")));
+    assert_eq!(
+        status(Method::GET, "/admin/users", bob).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        status(Method::GET, "/unknown", ALICE).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        status(Method::POST, "/direct", ALICE).await,
+        StatusCode::FORBIDDEN
+    );
 
-    let default_deny = harness
-        .http
-        .clone()
-        .oneshot(request(
-            Method::GET,
-            "/unknown",
-            Some(("alice", Some("tenant-a"))),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(default_deny.status(), StatusCode::FORBIDDEN);
-
-    let wrong_action = harness
-        .http
-        .clone()
-        .oneshot(request(
-            Method::POST,
-            "/direct",
-            Some(("alice", Some("tenant-a"))),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(wrong_action.status(), StatusCode::FORBIDDEN);
-
-    let handler = harness
-        .http
-        .clone()
-        .oneshot(request(
-            Method::GET,
-            "/handler",
-            Some(("alice", Some("tenant-a"))),
-        ))
-        .await
-        .unwrap();
+    let handler = send(harness.http(), request(Method::GET, "/handler", ALICE)).await;
     assert_eq!(
         response(handler).await,
         (StatusCode::OK, "handler-allowed".into())
     );
-    harness.manager.shutdown().await.unwrap();
+    harness.shutdown().await.unwrap();
 }
 
 #[tokio::test]
 async fn public_longest_match_missing_identity_and_websocket_graph_are_enforced() {
-    let mut harness = boot(repository()).await;
+    let mut harness = boot(config()).await;
+    let status = |path: &'static str, identity| {
+        let http = harness.http();
+        async move {
+            send(http, request(Method::GET, path, identity))
+                .await
+                .status()
+        }
+    };
 
-    let public = harness
-        .http
-        .clone()
-        .oneshot(request(Method::GET, "/public/info", None))
-        .await
-        .unwrap();
-    assert_eq!(public.status(), StatusCode::OK);
+    assert_eq!(status("/public/info", None).await, StatusCode::OK);
 
-    let protected = harness
-        .http
-        .clone()
-        .oneshot(request(Method::GET, "/public/private", None))
-        .await
-        .unwrap();
+    let protected = send(
+        harness.http(),
+        request(Method::GET, "/public/private", None),
+    )
+    .await;
     assert_eq!(protected.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
         protected.headers().get(WWW_AUTHENTICATE).unwrap(),
         "Bearer realm=\"kxed\""
     );
 
-    let missing = harness
-        .http
-        .clone()
-        .oneshot(request(Method::GET, "/direct", None))
-        .await
-        .unwrap();
-    assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(status("/direct", None).await, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        status("/direct", Some(("alice", None))).await,
+        StatusCode::FORBIDDEN
+    );
 
-    let missing_domain = harness
-        .http
-        .clone()
-        .oneshot(request(Method::GET, "/direct", Some(("alice", None))))
-        .await
-        .unwrap();
-    assert_eq!(missing_domain.status(), StatusCode::FORBIDDEN);
-
-    let websocket = harness
-        .websocket
-        .clone()
-        .oneshot(request(
-            Method::GET,
-            "/socket",
-            Some(("alice", Some("tenant-a"))),
-        ))
-        .await
-        .unwrap();
+    let websocket = send(harness.websocket(), request(Method::GET, "/socket", ALICE)).await;
     assert_eq!(websocket.status(), StatusCode::OK);
-
-    let websocket_missing = harness
-        .websocket
-        .clone()
-        .oneshot(request(Method::GET, "/socket", None))
-        .await
-        .unwrap();
-    assert_eq!(websocket_missing.status(), StatusCode::UNAUTHORIZED);
-    harness.manager.shutdown().await.unwrap();
+    let missing = send(harness.websocket(), request(Method::GET, "/socket", None)).await;
+    assert_eq!(missing.status(), StatusCode::UNAUTHORIZED);
+    harness.shutdown().await.unwrap();
 }

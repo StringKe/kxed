@@ -13,7 +13,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 - `SecurityPlugin`：body limit、request timeout、CORS、security headers、trusted proxy policy 和有界 rate limit。
 - `SessionPlugin`：signed 或 private cookie，以及 memory 或 Redis store。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。
 - `AuthPlugin`：服务端可撤销 token 与 session、可选 JWT 验证、bounded Argon2 password service 和 `RequestContext` identity 注入。
-- `AuthorizationPlugin`：Casbin cached domain RBAC、deny override 和 default deny。
+- `AuthorizationPlugin`：按 guard 索引的 domain RBAC、deny override 和 default deny。
 - `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。
 
 Livecell 协议与 Fly 账户表单各自管理自己的 CSRF；通用 HTTP 路由仍需应用提供 CSRF 保护。这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、TLS termination、secret manager、tenant data isolation 或全局 edge abuse control。Security 的默认 `disabled` 代理策略不读取来源 header，整个进程共用一个 rate key；只有可信入口删除伪造值并写入来源地址后才可启用 `forwarded_headers`，相关 header 合计超过 2048 bytes 时返回 503。业务 TCP、UDP 的加密与对端身份也由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
@@ -77,7 +77,7 @@ Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric 
 
 Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，并启用官方 `aws_lc_rs` 与 `use_pem` backend。当前 active dependency graph 不包含 `rsa` package，因此先前 `RUSTSEC-2023-0071` 的 active RSA 路径已经移除。
 
-根 `Cargo.lock` 仍记录 `rkyv 0.7.46`。它来自 SeaORM、sqlx、Rhai 等依赖 manifest 中未启用的 optional dependency metadata；即使没有 active path，`cargo-audit 0.22.2` 仍按 lockfile package 报告 `RUSTSEC-2026-0235`。依赖门禁只对该 ID 使用受控 ignore，并先执行 reachability gate：
+根 `Cargo.lock` 仍记录 `rkyv 0.7.46`。它来自 SeaORM、sqlx 等依赖 manifest 中未启用的 optional dependency metadata；即使没有 active path，`cargo-audit 0.22.2` 仍按 lockfile package 报告 `RUSTSEC-2026-0235`。依赖门禁只对该 ID 使用受控 ignore，并先执行 reachability gate：
 
 ```bash
 test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)"
@@ -90,9 +90,7 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 - 安全版本替换受影响 package，或 package 从 `Cargo.lock` 消失：删除 ignore，让普通 audit 直接覆盖完整 lockfile。
 - advisory 的影响范围或 dependency graph 发生变化：重新证明 reachability，不能沿用旧结果。
 
-当前 active graph 还包含 `Casbin -> Rhai -> smartstring 1.0.1`。`cargo-audit` 将 `RUSTSEC-2026-0249` 报告为 `unmaintained` warning，不是 vulnerability；它不使用 vulnerability ignore。维护者必须跟踪 Casbin/Rhai 的受维护替代或升级，并在 dependency 变化时重新运行 audit。
-
-因此安全状态不能表述为 `no advisory`。交付条件是：除上述 lock-only、不可达的 `RUSTSEC-2026-0235` 外没有 vulnerability，reachability gate 通过，并明确保留 `smartstring` 的 unmaintained warning。
+因此安全状态不能表述为 `no advisory`。交付条件是：除上述 lock-only、不可达的 `RUSTSEC-2026-0235` 外没有 vulnerability，reachability gate 通过。
 
 ## 发布与响应
 

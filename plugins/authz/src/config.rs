@@ -13,7 +13,6 @@ const MAX_ACTION_BYTES: usize = 32;
 
 #[derive(Deserialize)]
 pub struct AuthorizationConfig {
-    pub cache_capacity: usize,
     #[serde(default)]
     pub policies: Vec<PolicyRule>,
     #[serde(default)]
@@ -80,7 +79,6 @@ impl ConfigSection for AuthorizationConfig {
 
     fn defaults() -> Value {
         json!({
-            "cache_capacity": 4_096,
             "policies": [],
             "grouping": [],
             "public_paths": [],
@@ -89,9 +87,6 @@ impl ConfigSection for AuthorizationConfig {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
-        if !(64..=65_536).contains(&self.cache_capacity) {
-            return Err(section_error("cache_capacity must be between 64 and 65536"));
-        }
         validate_policies(&self.policies)?;
         validate_grouping(&self.grouping)?;
         validate_path_rules(&self.public_paths, &self.protected_paths)
@@ -118,14 +113,6 @@ impl PolicyPrincipal {
             Self::Permission(permission) => permission,
         }
     }
-
-    pub(crate) fn kind(&self) -> &'static str {
-        match self {
-            Self::Identity(_) => "identity",
-            Self::Role(_) => "role",
-            Self::Permission(_) => "permission",
-        }
-    }
 }
 
 impl PolicyAction {
@@ -139,15 +126,6 @@ impl PolicyAction {
 
     pub fn as_str(&self) -> &str {
         &self.0
-    }
-}
-
-impl PolicyEffect {
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            Self::Allow => "allow",
-            Self::Deny => "deny",
-        }
     }
 }
 

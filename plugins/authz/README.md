@@ -1,6 +1,6 @@
 # kxed-plugin-authz
 
-`kxed-plugin-authz` 是基于 Casbin cached domain RBAC 的官方 authorization plugin，提供 default deny、deny override 与 HTTP authorization stage。
+`kxed-plugin-authz` 是官方 domain RBAC authorization plugin，提供 default deny、deny override 与 HTTP authorization stage。
 
 ```toml
 [dependencies]
@@ -17,7 +17,6 @@ kxed-plugin-authz = "0.1"
 
 | key | default | contract |
 |---|---:|---|
-| `cache_capacity` | `4096` | `64..=65536` decisions |
 | `policies` | `[]` | 最多 8192 条 identity、role 或 permission policy |
 | `grouping` | `[]` | 最多 8192 条 domain role membership |
 | `public_paths` | `[]` | literal 或 prefix path rule 的公开例外 |
@@ -29,12 +28,12 @@ path rule 与 policy object 按 percent-decode 后的请求路径匹配，与 ax
 
 ## 多用户体系
 
-policy 与 grouping 可写 `guard`，缺省为 `auth.default_guard`，与显式写默认 guard 等价，duplicate 与 conflict 按解析后的 guard 判定。每个有 policy 的 guard 编译成独立的 enforcer，一个 guard 的 subject、角色和 policy 不影响其他 guard。身份所属 guard 没有任何 policy 时拒绝；grouping 引用没有 policy 的 guard 会使启动失败。使用 `AuthPlugin` 时，policy 或 grouping 引用未声明的 guard 会使启动失败。
+policy 与 grouping 可写 `guard`，缺省为 `auth.default_guard`，与显式写默认 guard 等价，duplicate 与 conflict 按解析后的 guard 判定。每个有 policy 的 guard 编译成独立的策略索引，一个 guard 的 subject、角色和 policy 不影响其他 guard。身份所属 guard 没有任何 policy 时拒绝；grouping 引用没有 policy 的 guard 会使启动失败。使用 `AuthPlugin` 时，policy 或 grouping 引用未声明的 guard 会使启动失败。
 
 | principal | 匹配条件 |
 | --- | --- |
 | `{ kind = "identity", name }` | 身份 subject 等于 name |
-| `{ kind = "role", name }` | grouping 在该 domain 给出该角色，或该 guard 的 `GuardAccess` 返回该角色 |
+| `{ kind = "role", name }` | grouping 在该 domain 直接或经角色链给出该角色，或该 guard 的 `GuardAccess` 返回该角色；name 与身份 subject 相同时 grouping 给出的角色不匹配，`GuardAccess` 给出的角色仍匹配 |
 | `{ kind = "permission", name }` | 该 guard 的 `GuardAccess` 返回的权限覆盖 name，通配规则见 [认证合同](../../docs/AUTH.md#角色与权限) |
 
 permission 的 name 不能含 `*`。domain 取身份的 tenant。policy 的 `domain = "*"` 匹配任意 tenant，也匹配没有 tenant 的身份；没有 tenant 的身份只受这类 policy 约束。grouping 必须写具体 domain。
@@ -52,9 +51,11 @@ effect = "allow"
 
 ## HTTP graph 与 service
 
-Plugin 要求 `AuthCapability`，在 singleton `HttpStage::Authorization` 注册一次 transform，同时覆盖 HTTP 和 WebSocket upgrade graph。请求路径含编码的 `/`、`.` 或 `..` 段、中间空段、残缺转义或解码后不是 UTF-8 时无法唯一解释，返回 400。public path 直接继续；缺少 primary guard 的 identity 返回 401，policy 拒绝返回 403，engine 或 `GuardAccess` 故障返回 503，并以 warn 日志记录 guard 与故障类别。
+Plugin 要求 `AuthCapability`，在 singleton `HttpStage::Authorization` 注册一次 transform，同时覆盖 HTTP 和 WebSocket upgrade graph。请求路径含编码的 `/`、`.` 或 `..` 段、中间空段、残缺转义或解码后不是 UTF-8 时无法唯一解释，返回 400。public path 直接继续；缺少 primary guard 的 identity 返回 401，policy 拒绝返回 403，`GuardAccess` 故障返回 503，并以 warn 日志记录 guard 与故障类别。
 
-start 发布 `AuthorizationService`。handler 和第三方 plugin 可从 `RequestContext` 或 `AppState` 取得 service，并调用 `authorize(identity, object, action).await`；object 按 URL path 形式传入，与 HTTP layer 同样先解码再裁决，无法唯一解码时返回 `InvalidRequest`。action 必须是大写 HTTP method，policy 中的 `*` 不能作为请求 action。身份所属 guard 有 role 或 permission policy 并注册了 `GuardAccess` 时，每次裁决都调用它取角色与权限；只有 identity policy 的 guard 不调用。决策 cache 以完整请求（subject、tenant、object、action 与 grants）的 SHA-256 为 key，只复用同一请求的决定；cache 支持并发读写，热路径不叠加外层 framework lock，也不重建 policy engine。
+start 发布 `AuthorizationService`。handler 和第三方 plugin 可从 `RequestContext` 或 `AppState` 取得 service，并调用 `authorize(identity, object, action).await`；object 按 URL path 形式传入，与 HTTP layer 同样先解码再裁决，无法唯一解码时返回 `InvalidRequest`。action 必须是大写 HTTP method，policy 中的 `*` 不能作为请求 action。身份所属 guard 有 role 或 permission policy 并注册了 `GuardAccess` 时，每次裁决都调用它取角色与权限；只有 identity policy 的 guard 不调用。
+
+每个 guard 的 policy 在 startup 按 principal 与 object 建索引。一次裁决只查身份的 subject、grouping 角色、`GuardAccess` 角色与权限对应的条目，在请求路径本身、`/` 和每个 `/` 前的前缀上查找，不遍历其他 principal 的 policy，也不按请求缓存结果；因此请求路径是否出现过不影响耗时。读路径只读不可变索引，没有锁。
 
 policy 在 startup 编译后保持不可变。动态 policy storage、watcher、OIDC、租户数据隔离和业务对象加载不属于这个 package。
 

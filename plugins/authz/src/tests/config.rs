@@ -17,7 +17,6 @@ fn load(path: &str, value: serde_json::Value) -> Result<(), String> {
 
 #[test]
 fn malformed_duplicate_and_conflicting_configuration_fails_closed() {
-    assert!(load("authorization.cache_capacity", json!(0)).is_err());
     assert!(load(
         "authorization.policies",
         json!([policy(

@@ -1,8 +1,8 @@
-//! 为 kxed 请求图提供带缓存的 domain-aware RBAC 授权。
+//! 为 kxed 请求图提供按 guard 索引的 domain-aware RBAC 授权。
 
 mod config;
+mod engine;
 mod layer;
-mod model;
 mod plugin;
 mod service;
 

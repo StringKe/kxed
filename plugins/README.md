@@ -7,7 +7,7 @@
 | 包 | facade feature | 用途 |
 | --- | --- | --- |
 | [kxed-plugin-auth](auth/README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 可撤销 token 与 session、可选 JWT 和有界 Argon2 |
-| [kxed-plugin-authz](authz/README.md) | `authz` | Casbin domain RBAC、default deny 与 deny override |
+| [kxed-plugin-authz](authz/README.md) | `authz` | 按 guard 索引的 domain RBAC、default deny 与 deny override |
 | [kxed-plugin-cache](cache/README.md) | `cache` | Moka 有界本地 cache |
 | [kxed-plugin-redis](redis/README.md) | `redis` | Fred 连接池、超时、重连与健康检查 |
 | [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | SeaORM 连接池与生命周期 |

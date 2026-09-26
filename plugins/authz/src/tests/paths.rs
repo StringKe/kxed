@@ -1,18 +1,18 @@
-use super::support::{boot, repository, request, response, Harness};
+use super::support::{boot, config, request, response, send};
 use crate::{AuthorizationError, AuthorizationService};
 use axum::http::{Method, StatusCode};
+use kxed_core::testing::RunningPluginHarness;
 use kxed_core::{GuardName, Identity};
-use tower::ServiceExt;
 
 const ALICE: Option<(&str, Option<&str>)> = Some(("alice", Some("tenant-a")));
 
 async fn get(
-    harness: &Harness,
+    harness: &RunningPluginHarness,
     path: &str,
     identity: Option<(&str, Option<&str>)>,
 ) -> (StatusCode, String) {
     let request = request(Method::GET, path, identity);
-    response(harness.http.clone().oneshot(request).await.unwrap()).await
+    response(send(harness.http(), request).await).await
 }
 
 fn alice() -> Identity {
@@ -26,7 +26,7 @@ fn alice() -> Identity {
 /// 路由参数与静态文件都按解码后的路径取值，public/protected 与 deny 必须按同一形式裁决。
 #[tokio::test]
 async fn percent_encoded_paths_are_decided_like_the_handler_sees_them() {
-    let mut harness = boot(repository()).await;
+    let mut harness = boot(config()).await;
 
     assert_eq!(
         get(&harness, "/files/%70rivate/report.pdf", None).await.0,
@@ -53,18 +53,14 @@ async fn percent_encoded_paths_are_decided_like_the_handler_sees_them() {
         get(&harness, "/docs/%E6%96%87%E4%BB%B6", ALICE).await,
         (StatusCode::OK, "文件".into())
     );
-    harness.manager.shutdown().await.unwrap();
+    harness.shutdown().await.unwrap();
 }
 
 /// prefix 规则的边界落在多字节字符中间时，匹配只能给出拒绝，不能让请求 task panic。
 #[tokio::test]
 async fn non_ascii_objects_are_matched_without_panicking() {
-    let mut harness = boot(repository()).await;
-    let service = harness
-        .manager
-        .app_state()
-        .require::<AuthorizationService>()
-        .unwrap();
+    let mut harness = boot(config()).await;
+    let service = harness.require_state::<AuthorizationService>().unwrap();
     assert_eq!(
         service.authorize(&alice(), "/docsé", "GET").await,
         Ok(false)
@@ -81,13 +77,13 @@ async fn non_ascii_objects_are_matched_without_panicking() {
         get(&harness, "/docs%C3%A9", ALICE).await.0,
         StatusCode::FORBIDDEN
     );
-    harness.manager.shutdown().await.unwrap();
+    harness.shutdown().await.unwrap();
 }
 
 /// 解码会改变分段的路径无法和 handler 取得一致解释，在裁决前拒绝。
 #[tokio::test]
 async fn paths_that_change_segments_when_decoded_are_rejected() {
-    let mut harness = boot(repository()).await;
+    let mut harness = boot(config()).await;
     for (path, identity) in [
         ("/files/%2e%2e/private/report.pdf", None),
         ("/files//private/report.pdf", None),
@@ -105,17 +101,13 @@ async fn paths_that_change_segments_when_decoded_are_rejected() {
             "{path}"
         );
     }
-    harness.manager.shutdown().await.unwrap();
+    harness.shutdown().await.unwrap();
 }
 
 #[tokio::test]
 async fn service_decides_percent_encoded_objects_in_decoded_form() {
-    let mut harness = boot(repository()).await;
-    let service = harness
-        .manager
-        .app_state()
-        .require::<AuthorizationService>()
-        .unwrap();
+    let mut harness = boot(config()).await;
+    let service = harness.require_state::<AuthorizationService>().unwrap();
     let alice = alice();
 
     assert!(!service.is_public_path("/files/%70rivate/report.pdf"));
@@ -137,5 +129,5 @@ async fn service_decides_percent_encoded_objects_in_decoded_form() {
             .await,
         Err(AuthorizationError::InvalidRequest)
     );
-    harness.manager.shutdown().await.unwrap();
+    harness.shutdown().await.unwrap();
 }

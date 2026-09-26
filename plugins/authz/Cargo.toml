@@ -4,21 +4,20 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "Cached Casbin authorization plugin for kxed"
+description = "Guard-indexed domain RBAC authorization plugin for kxed"
 documentation = "https://docs.rs/kxed-plugin-authz"
 readme = "README.md"
 
 [dependencies]
 axum = "0.8"
-casbin = { version = "2.20", default-features = false, features = ["cached", "runtime-tokio"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-auth = { version = "0.1.0", path = "../auth" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
 tracing = "0.1"
 
 [dev-dependencies]
 http-body-util = "0.1"
+kxed-core = { version = "0.1.0", path = "../../crates/core", features = ["testing"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }

@@ -95,7 +95,7 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 这个 ignore 只覆盖 lockfile 中没有 active dependency path 的 `rkyv 0.7.46`。出现 active path 时必须立即删除 ignore 并修复，不能继续发布；package 从 lockfile 消失时也必须删除 ignore。原因、现状和解除条件见 [`SECURITY.md`](SECURITY.md)。
 
-`cargo audit` 还会对当前 active graph 中的 `Casbin -> Rhai -> smartstring 1.0.1` 报告 `RUSTSEC-2026-0249` unmaintained warning，这不是 vulnerability，不使用 ignore，因此安全状态不能表述为 `no advisory`。除上述两项外，任何 vulnerability 都是 `FAIL`。
+除上述 ignore 外，任何 vulnerability 都是 `FAIL`。
 
 ## 部署和性能验证
 

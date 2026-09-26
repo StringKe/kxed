@@ -79,7 +79,7 @@ capabilities/              默认 assembly 无条件注册的 capability Plugin
 
 plugins/                   optional facade feature 选入的官方 integration plugin
   auth/                    可撤销 token、session 身份、JWT、Argon2 与认证存储
-  authz/                   Casbin authorization
+  authz/                   domain RBAC authorization
   cache/                   Moka bounded cache
   redis/                   Fred Redis/Valkey client
   seaorm/                  SeaORM PostgreSQL、MySQL、SQLite 连接池与业务实体审计列
@@ -307,7 +307,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/security` | `security` | `kxed::plugins::security` | tower-http、tower-governor |
 | `plugins/session` | `session-memory`、`session-redis` | `kxed::plugins::session` | Tower Sessions |
 | `plugins/auth` | `auth` | `kxed::plugins::auth` | jsonwebtoken、Argon2 |
-| `plugins/authz` | `authz` | `kxed::plugins::authz` | Casbin |
+| `plugins/authz` | `authz` | `kxed::plugins::authz` | 自带按 guard 的 principal 与 object 索引 |
 | `plugins/cache` | `cache` | `kxed::plugins::cache` | Moka |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | `kxed::plugins::seaorm`、`kxed::audit` | SeaORM；`kxed-plugin-seaorm-macros` 提供 `#[audit]` |
