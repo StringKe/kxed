@@ -1,4 +1,4 @@
-//! orchestrator 用得到的四条端点。全部只看状态码与 JSON，不解析错误文本。
+//! orchestrator 用得到的五条端点。全部只看状态码与 JSON，不解析错误文本。
 
 use super::store;
 use super::{Counter, CounterCall, CounterReply};
@@ -7,6 +7,10 @@ use kxed::prelude::*;
 
 pub(super) async fn increment(Path(id): Path<String>) -> Result<Json<CounterReply>, AppErr> {
     dispatch(id, CounterCall::Increment).await
+}
+
+pub(super) async fn read(Path(id): Path<String>) -> Result<Json<CounterReply>, AppErr> {
+    dispatch(id, CounterCall::Read).await
 }
 
 #[derive(kxed::serde::Deserialize)]
@@ -35,6 +39,7 @@ async fn dispatch(id: String, call: CounterCall) -> Result<Json<CounterReply>, A
         .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))?;
     let counter = kxed::resident::<Counter>(id)
         .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
+    store::dispatch();
     match counter.call(call).await {
         Ok(reply) => Ok(Json(reply)),
         Err(ResidentCallError::Unavailable) | Err(ResidentCallError::Busy) => {
@@ -56,6 +61,7 @@ async fn dispatch(id: String, call: CounterCall) -> Result<Json<CounterReply>, A
 #[serde(crate = "kxed::serde")]
 pub(super) struct Probe {
     pid: u32,
+    dispatched: u64,
     entered: u64,
     rejected: u64,
 }
@@ -63,6 +69,7 @@ pub(super) struct Probe {
 pub(super) async fn probe() -> Json<Probe> {
     Json(Probe {
         pid: std::process::id(),
+        dispatched: store::dispatched(),
         entered: store::entered(),
         rejected: store::rejected(),
     })

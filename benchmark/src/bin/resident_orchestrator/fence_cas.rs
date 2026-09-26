@@ -1,6 +1,6 @@
-//! R7：SIGCONT 越权检测。owner 在一次长 handler 里被冻结，接管方写入若干次之
-//! 后再放它回来。旧 owner 迟到的写入必须被存储层的 fence CAS 拒绝，已排队但
-//! 还没执行的 envelope 必须直接落到 `Unavailable` 而不是再跑一遍 handler。
+//! R7：SIGCONT 越权检测。owner 在一次长 handler 里被冻结，接管方只激活、只读不写，
+//! 之后放它回来。旧 owner 迟到的写入必须被接管方 activate 时的 fencing 写挡在存储
+//! CAS 之外，已排队但还没执行的 envelope 不能再跑一遍 handler。
 
 use super::http::{self, Outcome};
 use super::ledger::Ledger;
@@ -37,19 +37,33 @@ pub(super) async fn late_write(
     let frozen = phases::node_by_pid(nodes, owner)?;
     let addr = nodes[frozen].http;
     let base = probe::snapshot(&nodes[frozen]).await?;
-    let marks = probe::baseline(&nodes[frozen], &probe::TEARDOWN_SERIES).await?;
+    let marks =
+        probe::baseline(&nodes[frozen], &[probe::LEASE_TEARDOWN, probe::SUPERSEDED]).await?;
 
     let slow =
         tokio::spawn(async move { http::block(addr, ROOM, BLOCK_CAP_MILLIS, BLOCK_READ).await });
-    wait_entered(&nodes[frozen], base.entered + 1, Duration::from_secs(15)).await?;
+    wait_probe(&nodes[frozen], "entered the blocking handler", |seen| {
+        seen.entered > base.entered
+    })
+    .await?;
     let queued = tokio::spawn(async move { http::increment(addr, ROOM).await });
-    // 让第二次调用先走完 route 并进 owner 的邮箱；本机回环上这段只需要几毫秒。
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    // 慢调用占着 actor，排队调用在放行前不可能执行；这里只确认它已交给 Resident 再冻结。
+    wait_probe(&nodes[frozen], "dispatched the queued call", |seen| {
+        seen.dispatched >= base.dispatched + 2
+    })
+    .await?;
 
     signal(owner, "-STOP").await?;
     let frozen_at = Instant::now();
     let successor = takeover(nodes, ledger, frozen, owner).await?;
     let takeover_ms = frozen_at.elapsed().as_millis();
+    let fenced = probe::stored(&nodes[phases::node_by_pid(nodes, successor.pid)?], ROOM).await?;
+    if fenced.fence < successor.fence {
+        return Err(format!(
+            "R7: the successor activated with fence {} but the store still holds fence {}; activate must raise it before the predecessor can write late",
+            successor.fence, fenced.fence
+        ));
+    }
 
     signal(owner, "-CONT").await?;
     probe::wait_at_least(
@@ -66,10 +80,10 @@ pub(super) async fn late_write(
     std::fs::write(release, b"go").map_err(|error| error.to_string())?;
     let slow = join(slow, "R7 slow call").await?;
     let queued = join(queued, "R7 queued call").await?;
-    // 迟到的 handler 收尾之后实体必须以 `Relocated` 停用，否则陈旧实例还留在表里。
+    // 迟到写入被 CAS 拒绝后业务调用 `supersede()`，实体必须以 `Superseded` 停用，否则陈旧实例还留在表里。
     probe::wait_at_least(
         &nodes[frozen],
-        probe::RELOCATED,
+        probe::SUPERSEDED,
         marks[1] + 1.0,
         Duration::from_secs(20),
     )
@@ -80,7 +94,16 @@ pub(super) async fn late_write(
         queued,
         refused,
     };
-    verdict(nodes, ledger, frozen, owner, seen, takeover_ms, successor).await
+    verdict(
+        nodes,
+        ledger,
+        frozen,
+        owner,
+        seen,
+        takeover_ms,
+        successor.pid,
+    )
+    .await
 }
 
 /// 本阶段全部外部观测：进入冻结前的进程探针，以及三次不该成功的调用结局。
@@ -91,33 +114,58 @@ struct Seen {
     refused: Outcome,
 }
 
+/// 接任者只经只读调用激活：存储里的 fence 只能由 activate 的 fencing 写抬高。
 async fn takeover(
     nodes: &[Node],
     ledger: &mut Ledger,
     frozen: usize,
     owner: u32,
-) -> Result<u32, String> {
+) -> Result<http::CounterReply, String> {
     let others: Vec<usize> = (0..nodes.len()).filter(|index| *index != frozen).collect();
     let deadline = Instant::now() + Duration::from_secs(25);
-    let mut successor = None;
+    let mut successor: Option<http::CounterReply> = None;
     for turn in 0..6 {
         let node = &nodes[others[turn % others.len()]];
-        let reply = phases::call_until_ok(node, ledger, "R7", deadline).await?;
+        let reply = read_until_ok(node, deadline).await?;
+        ledger.observe("R7", reply)?;
         if reply.pid == owner {
             return Err("R7: the frozen owner answered a call".into());
         }
         match successor {
-            None => successor = Some(reply.pid),
-            Some(pid) if pid != reply.pid => {
+            None => successor = Some(reply),
+            Some(first) if first.pid != reply.pid => {
                 return Err(format!(
-                    "R7: two executors after freeze: {pid} and {}",
-                    reply.pid
+                    "R7: two executors after freeze: {} and {}",
+                    first.pid, reply.pid
                 ))
             }
             Some(_) => {}
         }
     }
     successor.ok_or_else(|| "R7: no successor took over".into())
+}
+
+/// 只读调用不改存储，504/502 也不会让计数跳号，503 与连不上都按可重试处理。
+async fn read_until_ok(node: &Node, deadline: Instant) -> Result<http::CounterReply, String> {
+    loop {
+        match http::read(node.http, ROOM).await {
+            Outcome::Reply(reply) => return Ok(reply),
+            Outcome::Status(502..=504) | Outcome::Unreachable => {}
+            Outcome::Status(other) => {
+                return Err(format!(
+                    "R7: node {} answered a read with HTTP {other}",
+                    node.index
+                ))
+            }
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "R7: node {} did not answer a read before the deadline",
+                node.index
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
 }
 
 async fn verdict(
@@ -191,19 +239,20 @@ fn absorb(outcome: Outcome, owner: u32, ledger: &mut Ledger, what: &str) -> Resu
     }
 }
 
-async fn wait_entered(node: &Node, at_least: u64, timeout: Duration) -> Result<(), String> {
-    let deadline = Instant::now() + timeout;
+async fn wait_probe(
+    node: &Node,
+    what: &str,
+    reached: impl Fn(&http::Probe) -> bool,
+) -> Result<(), String> {
+    let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         if let Ok(snapshot) = probe::snapshot(node).await {
-            if snapshot.entered >= at_least {
+            if reached(&snapshot) {
                 return Ok(());
             }
         }
         if Instant::now() >= deadline {
-            return Err(format!(
-                "R7: node {} never entered the blocking handler",
-                node.index
-            ));
+            return Err(format!("R7: node {} never {what}", node.index));
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     }

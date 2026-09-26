@@ -84,7 +84,10 @@ async fn drive(
     let mut settled = 0u32;
     for turn in 0.. {
         let node = &nodes[others[turn % others.len()]];
-        match http::increment(node.http, ROOM).await {
+        let outcome = http::increment(node.http, ROOM).await;
+        match classify(outcome)
+            .map_err(|kind| format!("R9: node {} {kind} during the handover", node.index))?
+        {
             Outcome::Reply(reply) => {
                 ledger.record("R9", reply)?;
                 tally.ok += 1;
@@ -103,16 +106,13 @@ async fn drive(
                     None => {}
                 }
             }
-            Outcome::Status(503) | Outcome::Unreachable => tally.unavailable += 1,
+            Outcome::Status(503) => tally.unavailable += 1,
             Outcome::Status(504) | Outcome::Status(502) => {
                 ledger.unknown();
                 tally.unknown += 1;
             }
-            Outcome::Status(other) => {
-                return Err(format!(
-                    "R9: node {} answered HTTP {other} during the handover",
-                    node.index
-                ))
+            Outcome::Status(_) | Outcome::Unreachable => {
+                unreachable!("classify admits only replies, 503, 504 and 502")
             }
         }
         if settled >= SETTLED_CALLS {
@@ -125,4 +125,46 @@ async fn drive(
     }
     let successor = successor.ok_or("R9: nobody took over from the terminated owner")?;
     Ok((tally, successor))
+}
+
+/// 调用只发给没收到 SIGTERM 的进程，连不上、响应超时或畸形应答都不是交接允许的结局。
+fn classify(outcome: Outcome) -> Result<Outcome, String> {
+    match outcome {
+        Outcome::Reply(_) | Outcome::Status(502..=504) => Ok(outcome),
+        Outcome::Unreachable => Err("did not answer".into()),
+        Outcome::Status(other) => Err(format!("answered HTTP {other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::classify;
+    use crate::http::{CounterReply, Outcome};
+
+    #[test]
+    fn replies_and_the_documented_statuses_are_admitted() {
+        let reply = Outcome::Reply(CounterReply {
+            pid: 7,
+            value: 1,
+            fence: 1,
+        });
+        for outcome in [
+            reply,
+            Outcome::Status(503),
+            Outcome::Status(504),
+            Outcome::Status(502),
+        ] {
+            assert_eq!(classify(outcome), Ok(outcome));
+        }
+    }
+
+    #[test]
+    fn a_surviving_node_that_cannot_answer_fails_the_handover() {
+        assert!(classify(Outcome::Unreachable).is_err());
+    }
+
+    #[test]
+    fn any_other_status_fails_the_handover() {
+        assert!(classify(Outcome::Status(500)).is_err());
+    }
 }

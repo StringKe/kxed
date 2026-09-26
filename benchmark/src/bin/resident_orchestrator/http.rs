@@ -1,4 +1,4 @@
-//! 最小 HTTP/1.1 客户端：orchestrator 只需要 `POST /counter/{id}`、
+//! 最小 HTTP/1.1 客户端：orchestrator 只需要 `POST /counter/{id}`、`POST /read/{id}`、
 //! `POST /block/{id}`、`GET /stored/{id}`、`GET /probe`、`GET /readyz` 与
 //! `GET /metrics`，不引入完整 HTTP client 依赖。
 
@@ -24,10 +24,11 @@ pub(super) enum Outcome {
     Unreachable,
 }
 
-/// 进程侧探针：handler 真正开始执行的次数与 fence CAS 拒绝的次数。
+/// 进程侧探针：HTTP 端点交给 Resident 的调用数、handler 真正开始执行的次数与 fence CAS 拒绝的次数。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Probe {
     pub pid: u32,
+    pub dispatched: u64,
     pub entered: u64,
     pub rejected: u64,
 }
@@ -82,6 +83,11 @@ pub(super) async fn increment(addr: SocketAddr, id: &str) -> Outcome {
     outcome(request(addr, "POST", &format!("/counter/{id}")).await)
 }
 
+/// 只读调用：激活实体但不写存储，应答里的 `value` 是存储当前值。
+pub(super) async fn read(addr: SocketAddr, id: &str) -> Outcome {
+    outcome(request(addr, "POST", &format!("/read/{id}")).await)
+}
+
 /// 慢调用：读超时必须留在 `millis` 之外，否则 orchestrator 自己先放弃，
 /// 看不到 handler 迟到完成时的应答。
 pub(super) async fn block(addr: SocketAddr, id: &str, millis: u64, read: Duration) -> Outcome {
@@ -116,6 +122,7 @@ pub(super) async fn probe(addr: SocketAddr) -> Option<Probe> {
     let value = json(addr, "/probe").await?;
     Some(Probe {
         pid: u32::try_from(value.get("pid")?.as_u64()?).ok()?,
+        dispatched: value.get("dispatched")?.as_u64()?,
         entered: value.get("entered")?.as_u64()?,
         rejected: value.get("rejected")?.as_u64()?,
     })

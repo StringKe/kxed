@@ -13,6 +13,8 @@ use std::time::Duration;
 #[serde(crate = "kxed::serde")]
 enum CounterCall {
     Increment,
+    /// 只读当前值，不写存储：接任者只激活不写时 fence 仍要挡住前任的迟到写入。
+    Read,
     /// 阻塞到 orchestrator 放行或到达 `millis` 上限之后再写存储：用来把一次
     /// handler 拉长到跨越冻结与接管窗口。
     Block {
@@ -49,6 +51,10 @@ impl Resident for Counter {
     fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, CounterError>> {
         Box::pin(async move {
             let record = store::read(ctx.id().as_str()).map_err(CounterError)?;
+            // fencing 写：只读不写的新 owner 挡不住前任带旧 fence 的迟到写入（RESIDENT.md 第 3 节）。
+            if !store::commit(ctx.id().as_str(), ctx.fence(), record.value).map_err(CounterError)? {
+                return Err(stale(&ctx));
+            }
             Ok(Counter {
                 value: record.value,
             })
@@ -62,6 +68,13 @@ impl Resident for Counter {
     ) -> ResidentFuture<'a, Result<CounterReply, CounterError>> {
         Box::pin(async move {
             store::enter_handle();
+            if let CounterCall::Read = call {
+                return Ok(CounterReply {
+                    pid: std::process::id(),
+                    value: self.value,
+                    fence: ctx.fence(),
+                });
+            }
             if let CounterCall::Block { millis } = call {
                 // `block_in_place` 而不是 `sleep`：call_timeout 只能丢弃 pending
                 // 的 future，丢不掉同步阻塞。调用方那边必然先超时拿到 504，这次
@@ -70,8 +83,12 @@ impl Resident for Counter {
                     store::gate(ctx.id().as_str(), Duration::from_millis(millis));
                 });
             }
-            self.value += 1;
-            store::commit(ctx.id().as_str(), ctx.fence(), self.value).map_err(CounterError)?;
+            let next = self.value + 1;
+            if !store::commit(ctx.id().as_str(), ctx.fence(), next).map_err(CounterError)? {
+                ctx.supersede();
+                return Err(stale(ctx));
+            }
+            self.value = next;
             Ok(CounterReply {
                 pid: std::process::id(),
                 value: self.value,
@@ -79,6 +96,13 @@ impl Resident for Counter {
             })
         })
     }
+}
+
+fn stale(ctx: &ResidentCtx) -> CounterError {
+    CounterError(format!(
+        "fence {} is older than the stored fence",
+        ctx.fence()
+    ))
 }
 
 #[kxed::tokio::main]
@@ -93,6 +117,7 @@ async fn main() -> kxed::Result<()> {
         .routes(|router| {
             router.route("/counter/{id}", post(routes::increment));
             router.route("/block/{id}", post(routes::block));
+            router.route("/read/{id}", post(routes::read));
             router.route("/stored/{id}", get(routes::stored));
             router.route("/probe", get(routes::probe));
         })

@@ -46,6 +46,18 @@ impl Ledger {
         Ok(())
     }
 
+    /// 只读应答不推进计数：值只能落在已确认计数与结果未知的调用上界之间，fence 规则与写入相同。
+    pub fn observe(&mut self, phase: &str, reply: CounterReply) -> Result<(), String> {
+        let highest = self.last + self.unknown;
+        if reply.value < self.last || reply.value > highest {
+            return Err(format!(
+                "{phase}: pid {} read value {} but the ledger allows {}..={highest}",
+                reply.pid, reply.value, self.last
+            ));
+        }
+        self.record_fence(phase, reply)
+    }
+
     fn record_fence(&mut self, phase: &str, reply: CounterReply) -> Result<(), String> {
         if reply.fence < self.fence {
             return Err(format!(

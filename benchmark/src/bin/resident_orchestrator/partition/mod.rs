@@ -2,6 +2,8 @@
 //! 两者都切、只切 owner 的入站方向，以及只丢 owner 发出的 gossip。分区期间持续从三个进程调用同一
 //! key 由账本判定执行者唯一且接管后旧 owner 不再执行，同时轮询放置面，判定两侧不会同时成立 agreement。
 
+mod tally;
+
 use super::http::{self, Outcome};
 use super::ledger::Ledger;
 use super::phases::{self, ROOM};
@@ -10,13 +12,12 @@ use super::process::Node;
 use kxed_bench::launch::{Cut, Launcher, Plane};
 use std::cell::Cell;
 use std::time::{Duration, Instant};
+use tally::Tally;
 
 /// 覆盖静默排除、gossip 传播与被排除前任的租约等待（约 25s），留出容器调度余量。
 const WINDOW: Duration = Duration::from_secs(35);
 /// `PLACEMENT_PROBE_TTL`（3s）加一次视图刷新：此前少数派仍持有分区前收到的新鲜指纹。
 const AGREEMENT_SETTLE: Duration = Duration::from_secs(4);
-/// `PLACEMENT_PROBE_SILENCE`：经静默排除的接管不可能早于它。
-const PROBE_SILENCE: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Copy)]
 enum Direction {
@@ -123,14 +124,14 @@ async fn scenario(
             "{label}: isolated node {isolated} still held placement agreement when the window closed"
         ));
     }
-    let Some(takeover_ms) = tally.takeover_ms else {
+    let Some(takeover) = tally.takeover else {
         return Err(format!(
             "{label}: the majority never executed a call within {WINDOW:?}"
         ));
     };
-    if via_silence && takeover_ms < PROBE_SILENCE.as_millis() {
+    if let Some(sent_ms) = tally.early_takeover(via_silence) {
         return Err(format!(
-            "{label}: the majority took over after {takeover_ms}ms, before the isolated owner could be reported silent"
+            "{label}: the majority executed a call sent {sent_ms}ms after the cut, before the isolated owner could be reported silent"
         ));
     }
     if let Some(index) = majority.iter().find(|index| {
@@ -142,13 +143,14 @@ async fn scenario(
         ));
     }
     println!(
-        "{label} isolated={isolated} minority_degraded_ms={} overlap_ms={} silent_max={:?} excluded_max={:?} isolated_executed={} takeover_ms={} successor={:?} refused={} unknown={} calls={}",
+        "{label} isolated={isolated} minority_degraded_ms={} overlap_ms={} silent_max={:?} excluded_max={:?} isolated_executed={} takeover_ms={}..{} successor={:?} refused={} unknown={} calls={}",
         agreement.minority_degraded_ms.map_or(-1, |ms| ms as i64),
         agreement.overlap_ms,
         agreement.silent_max,
         agreement.excluded_max,
         tally.isolated_executed,
-        takeover_ms,
+        takeover.sent_ms,
+        takeover.received_ms,
         tally.successor,
         tally.refused,
         tally.unknown,
@@ -177,19 +179,9 @@ async fn wait_readmitted(nodes: &[Node], timeout: Duration) -> Result<(), String
     }
 }
 
-/// 按执行者 pid 计数：经多数派进程转发给被隔离 owner 执行的调用仍算被隔离一侧。
-#[derive(Default)]
-struct Tally {
-    isolated_executed: u32,
-    isolated_after_takeover: u32,
-    takeover_ms: Option<u128>,
-    successor: Option<u32>,
-    refused: u32,
-    unknown: u32,
-}
-
 /// 连不上与超时都可能已经执行，按结果未知记账；存储 CAS 拒绝（409）说明有进程在失去
-/// 归属后仍执行了调用，直接失败。
+/// 归属后仍执行了调用，直接失败。接管时刻取调用发出时刻：转发给被隔离 owner 的调用要等
+/// `call_timeout` 才回 504，应答到达时刻会把接管推迟数秒。
 async fn calls(
     nodes: &[Node],
     ledger: &mut Ledger,
@@ -202,20 +194,11 @@ async fn calls(
     let result = async {
         while cut_at.elapsed() < WINDOW {
             for node in nodes {
+                let sent = cut_at.elapsed();
                 match http::increment(node.http, ROOM).await {
                     Outcome::Reply(reply) => {
                         ledger.record("R10", reply)?;
-                        if reply.pid == owner {
-                            tally.isolated_executed += 1;
-                            if tally.takeover_ms.is_some() {
-                                tally.isolated_after_takeover += 1;
-                            }
-                        } else {
-                            tally.successor = Some(reply.pid);
-                            tally
-                                .takeover_ms
-                                .get_or_insert(cut_at.elapsed().as_millis());
-                        }
+                        tally.executed(reply.pid, owner, sent, cut_at.elapsed());
                     }
                     Outcome::Status(503) => tally.refused += 1,
                     Outcome::Status(504) | Outcome::Status(502) | Outcome::Unreachable => {

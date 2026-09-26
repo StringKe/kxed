@@ -16,6 +16,7 @@ pub(super) const CLAIM_ABSENT: &str = r#"kxed_placement_claim_total{outcome="abs
 pub(super) const CLAIM_LEASE_WAIT: &str = r#"kxed_placement_claim_total{outcome="lease_wait"}"#;
 pub(super) const CLAIM_SKIPPED: &str = r#"kxed_placement_claim_total{outcome="skipped"}"#;
 pub(super) const RELOCATED: &str = r#"kxed_resident_deactivate_total{reason="relocated"}"#;
+pub(super) const SUPERSEDED: &str = r#"kxed_resident_deactivate_total{reason="superseded"}"#;
 pub(super) const ACTIVE: &str = "kxed_resident_active";
 
 /// 接管握手的结局组合。`released` 与 `absent` 是前任给出的确定结论，
@@ -103,32 +104,61 @@ pub(super) async fn stored(node: &Node, id: &str) -> Result<http::Stored, String
         .ok_or_else(|| format!("node {} did not serve /stored/{id}", node.index))
 }
 
-/// 「同一时刻只有一个进程报告该 key 激活」的直接证据：harness 只激活过
-/// `ROOM` 一个实体，所以全集群 `kxed_resident_active` 的和恒等于 1 才算单
-/// owner。迁移窗口内可能短暂为 0 或 2，因此在 `timeout` 内等它稳定下来。
+/// harness 只激活过 `ROOM` 一个实体，全集群 `kxed_resident_active` 求和为 1 才算
+/// 单 owner。迁移窗口内可能短暂为 0 或 2，因此在 `timeout` 内等它收敛。
 pub(super) async fn wait_single_active(nodes: &[Node], timeout: Duration) -> Result<usize, String> {
     let deadline = Instant::now() + timeout;
     loop {
-        let mut total = 0f64;
-        let mut holder = None;
+        let mut samples = Vec::with_capacity(nodes.len());
         for node in nodes.iter().filter(|node| node.is_running()) {
-            if let Ok(active) = value(node, ACTIVE).await {
-                total += active;
-                if active >= 1.0 {
-                    holder = Some(node.index);
-                }
-            }
+            samples.push((node.index, value(node, ACTIVE).await.ok()));
         }
-        if total == 1.0 {
-            if let Some(index) = holder {
-                return Ok(index);
-            }
+        if let Some(index) = single_holder(&samples) {
+            return Ok(index);
         }
         if Instant::now() >= deadline {
             return Err(format!(
-                "cluster never settled on exactly one active resident (sum {total})"
+                "cluster never settled on exactly one active resident (last samples {samples:?})"
             ));
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// `(进程下标, kxed_resident_active)`，`None` 表示这次抓取失败。
+fn single_holder(samples: &[(usize, Option<f64>)]) -> Option<usize> {
+    let mut total = 0f64;
+    let mut holder = None;
+    for (index, active) in samples {
+        // 读不到的进程可能仍持有陈旧实例，按 0 计入会让双 active 蒙混过关。
+        let active = (*active)?;
+        total += active;
+        if active >= 1.0 {
+            holder = Some(*index);
+        }
+    }
+    (total == 1.0).then_some(holder).flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::single_holder;
+
+    #[test]
+    fn exactly_one_active_process_is_the_holder() {
+        let samples = [(0, Some(0.0)), (1, Some(1.0)), (2, Some(0.0))];
+        assert_eq!(single_holder(&samples), Some(1));
+    }
+
+    #[test]
+    fn two_active_processes_are_not_a_single_holder() {
+        let samples = [(0, Some(1.0)), (1, Some(1.0)), (2, Some(0.0))];
+        assert_eq!(single_holder(&samples), None);
+    }
+
+    #[test]
+    fn a_process_whose_metrics_could_not_be_read_blocks_convergence() {
+        let samples = [(0, Some(1.0)), (1, None), (2, Some(0.0))];
+        assert_eq!(single_holder(&samples), None);
     }
 }

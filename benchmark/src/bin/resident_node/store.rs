@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::OnceLock;
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
+static DISPATCHED: AtomicU64 = AtomicU64::new(0);
 static ENTERED: AtomicU64 = AtomicU64::new(0);
 static REJECTED: AtomicU64 = AtomicU64::new(0);
 
@@ -51,17 +52,15 @@ fn field(raw: Option<&str>, name: &str) -> Result<u64, String> {
 
 /// 只有 fence 不小于存储里已记录的 fence 才允许覆盖。同一个 owner 在同一次
 /// 激活里反复写入用的是同一个 fence，所以相等必须放行；严格小于才是「被接管
-/// 之后的迟到写入」，拒绝并计数。
-pub(super) fn commit(id: &str, fence: u64, value: u64) -> Result<(), String> {
+/// 之后的迟到写入」，拒绝、计数并返回 `Ok(false)`。
+pub(super) fn commit(id: &str, fence: u64, value: u64) -> Result<bool, String> {
     let current = read(id)?;
     if fence < current.fence {
         REJECTED.fetch_add(1, Ordering::Relaxed);
-        return Err(format!(
-            "stale fence {fence}; store already holds fence {}",
-            current.fence
-        ));
+        return Ok(false);
     }
-    std::fs::write(path(id), format!("{fence} {value}")).map_err(|error| error.to_string())
+    std::fs::write(path(id), format!("{fence} {value}")).map_err(|error| error.to_string())?;
+    Ok(true)
 }
 
 /// 慢调用的闸门：一直阻塞到 orchestrator 在存储目录里放下 `<id>.release`，
@@ -73,6 +72,15 @@ pub(super) fn gate(id: &str, cap: std::time::Duration) {
     while std::time::Instant::now() < deadline && !release.exists() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
+}
+
+/// 本进程 HTTP 端点交给 Resident 的调用数：R7 据此确认排队调用已经发出，再冻结 owner。
+pub(super) fn dispatch() {
+    DISPATCHED.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(super) fn dispatched() -> u64 {
+    DISPATCHED.load(Ordering::Relaxed)
 }
 
 /// handler 真正开始执行的唯一自增点。接管窗口过后旧 owner 不应再执行任何已
