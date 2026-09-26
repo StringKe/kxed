@@ -64,8 +64,6 @@ export function decodeWireResponse(value: unknown): WireResponse {
   return decoded
 }
 
-export const decodeServerResponse = decodeWireResponse
-
 export function wireResponseEventId(value: unknown): string | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) return undefined
   const descriptor = Object.getOwnPropertyDescriptor(value, 'event_id')

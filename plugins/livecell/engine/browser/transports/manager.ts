@@ -6,8 +6,8 @@ import { QueryTransport } from './query'
 import type { TransportFailure, TransportReceiver } from './types'
 import { WebSocketTransport, type WebSocketLifecycle } from './websocket'
 
-// 5xx/408/429 的有界抖动重试：转发失败（503 + Retry-After）在 N>1 下是常态，
-// 静默吞掉会把每一次失败都拖到 commandTimeout 才暴露。
+// 只对服务端在执行前拒绝的 429 与 503 + Retry-After 做有界抖动重试；
+// 其他 5xx 与 408 可能发生在 handler 写出副作用之后，重发会重复执行。
 const MAX_POST_RETRIES = 2
 const RETRY_DELAYS_MS = [250, 750]
 
@@ -102,7 +102,7 @@ export class TransportManager {
   }
 
   private async settlePostFailure(message: WireMessage, error: unknown, attempt: number): Promise<boolean> {
-    if (error instanceof LivecellHttpError && isRetryablePostFailure(error.status) && attempt < MAX_POST_RETRIES) {
+    if (error instanceof LivecellHttpError && rejectedBeforeExecution(error) && attempt < MAX_POST_RETRIES) {
       await delay(Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + this.jitter() / 2)))
       return false
     }
@@ -113,8 +113,8 @@ export class TransportManager {
   }
 }
 
-function isRetryablePostFailure(status: number): boolean {
-  return status >= 500 || status === 408 || status === 429
+function rejectedBeforeExecution(error: LivecellHttpError): boolean {
+  return error.status === 429 || (error.status === 503 && error.retryAfter)
 }
 
 function delay(ms: number) {

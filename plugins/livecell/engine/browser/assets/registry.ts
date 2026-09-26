@@ -1,6 +1,7 @@
 import type { WireAsset, WireAssetSource } from '../protocol'
 
 const SCRIPT_ORDER = { before_alpine: 1, alpine: 2, application: 3 } as const
+export const ASSET_LOAD_TIMEOUT_MS = 10_000
 
 export class KxedAssetRegistry {
   private readonly known = new Set<string>()
@@ -73,17 +74,21 @@ export class KxedAssetRegistry {
   }
 }
 
+// CDN 停滞时 load 与 error 都可能永不出现，截止时间让串行响应链按失败继续。
 function appendExternal(element: HTMLLinkElement | HTMLScriptElement, key: string) {
   return new Promise<void>((resolve, reject) => {
-    element.addEventListener('load', () => resolve(), { once: true })
-    element.addEventListener(
-      'error',
-      () => {
-        element.remove()
-        reject(new Error(`Livecell asset failed to load: ${key}`))
-      },
-      { once: true },
-    )
+    let settled = false
+    const settle = (loaded: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(deadline)
+      if (loaded) return resolve()
+      element.remove()
+      reject(new Error(`Livecell asset failed to load: ${key}`))
+    }
+    const deadline = setTimeout(() => settle(false), ASSET_LOAD_TIMEOUT_MS)
+    element.addEventListener('load', () => settle(true), { once: true })
+    element.addEventListener('error', () => settle(false), { once: true })
     document.head.appendChild(element)
   })
 }

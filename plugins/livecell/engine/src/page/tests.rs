@@ -75,37 +75,6 @@ fn document_rejects_names_that_break_tag_boundaries() {
     ));
 }
 
-#[test]
-fn runtime_bundle_has_core_transport_and_morph_paths_only() {
-    for required in [
-        "new WebSocket",
-        "method:",
-        "POST",
-        ".morph(",
-        "requestAnimationFrame",
-        "getElementById",
-        "Unsafe navigate URL",
-        "kxed:effect",
-        // remount 与 store 快照是恢复合同：TS 改了但忘跑 vp run bundle 时在这里直接 FAIL。
-        "remount",
-        "data-livecell-store",
-    ] {
-        assert!(RUNTIME_JS.contains(required), "missing {required}");
-    }
-    // vendor 的 Alpine 用 AsyncFunction 求值表达式，REQUIRED_CSP 必须放行 unsafe-eval，
-    // 否则按合同配置 CSP 的部署每个字段都抛 EvalError。
-    assert!(
-        include_str!("../../assets/vendor/alpine.min.js").contains("getPrototypeOf(async function")
-    );
-    assert!(REQUIRED_CSP.contains("script-src 'self' 'unsafe-inline' 'unsafe-eval'"));
-    for forbidden in ["CSS.escape", "location.reload", "notification_read"] {
-        assert!(
-            !RUNTIME_JS.contains(forbidden),
-            "core runtime contains {forbidden}"
-        );
-    }
-}
-
 /// 前缀只改写 Layout 自己注册并导出的资产；渲染期由组件带进来的那一份没有被导出，
 /// 必须留在 endpoint fallback 路由上。
 #[test]

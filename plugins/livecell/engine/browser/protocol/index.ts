@@ -2,7 +2,7 @@ export type { ActiveCommand, Command, DispatchRequest, KxedCall, KxedCallOptions
 export type { WireCommandError, WireDispatch, WireEffect, WireResponse } from './response'
 export type { CommandKind, WireAsset, WireAssetSource, WireCall, WireMessage, WireUpdate } from './wire'
 export { createWireMessage } from './envelope'
-export { decodeServerResponse, decodeWireResponse, wireResponseEventId } from './response'
+export { decodeWireResponse, wireResponseEventId } from './response'
 export {
   MAX_ASSETS,
   MAX_ASSET_KEY_BYTES,

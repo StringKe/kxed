@@ -1,7 +1,10 @@
 import type { WireMessage } from '../protocol'
 
 export class LivecellHttpError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly retryAfter = false,
+  ) {
     super('Livecell HTTP ' + status)
     this.name = 'LivecellHttpError'
   }
@@ -31,7 +34,7 @@ export class HttpChannel {
 
   private async request(init: RequestInit) {
     const response = await fetch(this.endpoint(), init)
-    if (!response.ok) throw new LivecellHttpError(response.status)
+    if (!response.ok) throw new LivecellHttpError(response.status, response.headers.has('retry-after'))
     try {
       return (await response.json()) as unknown
     } catch (error) {

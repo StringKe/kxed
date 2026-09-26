@@ -88,7 +88,7 @@ test('an exhausted 429 fails the command instead of hanging until the browser ti
   let attempts = 0
   globalThis.fetch = async () => {
     attempts += 1
-    return { ok: false, status: 429, json: async () => ({ error: 'rate limited' }) }
+    return { ok: false, status: 429, headers: new Headers(), json: async () => ({ error: 'rate limited' }) }
   }
   const manager = new TransportManager(
     () => '/_livecell',
@@ -107,6 +107,47 @@ test('an exhausted 429 fails the command instead of hanging until the browser ti
   assert.ok(failures[0].error instanceof LivecellHttpError)
   assert.equal(failures[0].error.status, 429)
 })
+
+// 5xx/408 可能发生在 handler 已写副作用之后；只有 Retry-After 的 503 表示服务端在执行前拒绝。
+for (const [status, headers, expected] of [
+  [500, {}, 1],
+  [502, {}, 1],
+  [504, {}, 1],
+  [408, {}, 1],
+  [503, {}, 1],
+  [503, { 'retry-after': '1' }, 3],
+]) {
+  test(`a POST answered with ${status}${headers['retry-after'] ? ' + Retry-After' : ''} is sent ${expected} time(s)`, async () => {
+    bootWindow([])
+    globalThis.WebSocket = class {
+      constructor() {
+        this.readyState = 0
+      }
+      addEventListener() {}
+      close() {}
+    }
+    const failures = []
+    let attempts = 0
+    globalThis.fetch = async () => {
+      attempts += 1
+      return { ok: false, status, headers: new Headers(headers), json: async () => ({ error: 'failed' }) }
+    }
+    const manager = new TransportManager(
+      () => '/_livecell',
+      () => {
+        throw new Error('unreachable')
+      },
+      (eventId, error) => failures.push({ eventId, error }),
+      { opened() {}, disconnected() {}, malformed() {}, exhausted() {} },
+      () => 0,
+    )
+
+    await manager.post({ version: 1, connection: 'c', page: 'page-a', csrf: 'x', revision: 0, event_id: 'e1', kind: 'event', target: 'save', payload: {}, updates: [], calls: [] })
+    assert.equal(attempts, expected)
+    assert.equal(failures.length, 1)
+    assert.equal(failures[0].error.status, status)
+  })
+}
 
 test('a 2xx POST whose body is not JSON fails the command at once instead of waiting for the timeout', async () => {
   bootWindow([])

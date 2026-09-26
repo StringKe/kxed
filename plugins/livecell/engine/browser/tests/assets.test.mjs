@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { test } from 'vite-plus/test'
-import { KxedAssetRegistry } from '../assets/registry.ts'
+import { test, vi } from 'vite-plus/test'
+import { ASSET_LOAD_TIMEOUT_MS, KxedAssetRegistry } from '../assets/registry.ts'
 
 class FakeAssetElement {
   constructor(tagName) {
@@ -27,7 +27,7 @@ class FakeAssetElement {
   }
 }
 
-function browser(initial = [], fail = false) {
+function browser(initial = [], outcome = 'load') {
   const appended = []
   globalThis.window = { Alpine: {}, location: { href: 'https://example.test/page' } }
   globalThis.document = {
@@ -38,7 +38,8 @@ function browser(initial = [], fail = false) {
       appendChild(element) {
         appended.push(element)
         if (!element.src && !element.href) return
-        const event = fail ? 'error' : 'load'
+        if (outcome === 'stall') return
+        const event = outcome === 'error' ? 'error' : 'load'
         queueMicrotask(() => element.listeners.get(event)?.())
       },
     },
@@ -93,12 +94,12 @@ test('inline module scripts install without waiting for a load event the platfor
 })
 
 test('asset registry rejects failed loads and late Alpine bootstrap scripts', async () => {
-  let appended = browser([], true)
+  let appended = browser([], 'error')
   const failed = new KxedAssetRegistry()
   await assert.rejects(() => failed.install([{ kind: 'style', key: 'style:remote:broken', source: { kind: 'remote', url: 'https://cdn.example.test/broken.css' } }], '/_livecell'), /failed to load/)
   assert.equal(appended[0].removed, true)
 
-  appended = browser([], true)
+  appended = browser([], 'error')
   const failedScript = new KxedAssetRegistry()
   await assert.rejects(() => failedScript.install([{ kind: 'script', key: 'script:remote:broken', source: { kind: 'remote', url: 'https://cdn.example.test/broken.js' }, defer: true, module: false, order: 'application' }], '/_livecell'), /failed to load/)
   assert.equal(appended[0].removed, true)
@@ -107,4 +108,31 @@ test('asset registry rejects failed loads and late Alpine bootstrap scripts', as
   const late = new KxedAssetRegistry()
   await assert.rejects(() => late.install([{ kind: 'script', key: 'script:inline:plugin', source: { kind: 'inline', content: 'window.plugin = true' }, defer: true, module: false, order: 'before_alpine' }], '/_livecell'), /after Alpine started/)
   assert.equal(appended.length, 0)
+})
+
+test('an external asset that never fires load or error fails at the deadline instead of stalling the response chain', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const appended = browser([], 'stall')
+    const registry = new KxedAssetRegistry()
+    const asset = { kind: 'script', key: 'script:remote:stalled', source: { kind: 'remote', url: 'https://cdn.example.test/stalled.js' }, defer: true, module: false, order: 'application' }
+    let settled = 'pending'
+    const install = registry.install([asset], '/_livecell').then(
+      () => (settled = 'installed'),
+      (error) => (settled = error),
+    )
+    await vi.advanceTimersByTimeAsync(ASSET_LOAD_TIMEOUT_MS - 1)
+    assert.equal(settled, 'pending')
+    await vi.advanceTimersByTimeAsync(1)
+    await install
+    assert.match(settled.message, /failed to load: script:remote:stalled/)
+    assert.equal(appended[0].removed, true)
+
+    const retry = assert.rejects(registry.install([asset], '/_livecell'), /failed to load/)
+    await vi.advanceTimersByTimeAsync(ASSET_LOAD_TIMEOUT_MS)
+    await retry
+    assert.equal(appended.length, 2, 'a timed-out key must stay unknown so the next response installs it again')
+  } finally {
+    vi.useRealTimers()
+  }
 })

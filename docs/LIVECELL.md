@@ -175,7 +175,7 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 
 核心 effect 集合是 `morph`、`redirect`、`navigate`、`validation` 和 `event`。其他 `kind` 在服务端表示为 `Effect::Custom`，浏览器先交给 `$kxed.effect(kind, handler)`；没有 handler 时派发 `kxed:effect`，核心不猜测第三方 UI。未知 version、request kind、target 或超限 payload 必须 fail closed。
 
-响应中的 `assets` 是结构化 Style/Script descriptor。浏览器必须在任何 morph 前按 Style、BeforeAlpine、Alpine、Application 顺序安装并按稳定 key 去重；动态页面不能补装错过启动时机的 Alpine 前置脚本。单个 WebSocket 文本帧仍受 kxed 的 64 KiB 上限，大响应由 Livecell transport 使用 24 KiB 原始数据的有界 hex chunk frame 重组为同一个 `ServerMessage`，不改变 effect 或 DOM 模型。
+响应中的 `assets` 是结构化 Style/Script descriptor。浏览器必须在任何 morph 前按 Style、BeforeAlpine、Alpine、Application 顺序安装并按稳定 key 去重；动态页面不能补装错过启动时机的 Alpine 前置脚本。外部 File 与 Remote 资产 10 s 内既无 load 也无 error 时按加载失败处理：移除该标签、拒绝这条响应，key 不记为已安装，后续响应可以重新安装。单个 WebSocket 文本帧仍受 kxed 的 64 KiB 上限，大响应由 Livecell transport 使用 24 KiB 原始数据的有界 hex chunk frame 重组为同一个 `ServerMessage`，不改变 effect 或 DOM 模型。
 
 默认 server 限额和 browser 硬上限是协议合同的一部分：
 
@@ -339,7 +339,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 - POST event 验证 CSRF；WebSocket handshake 绑定同一 session 和 CSRF proof，重连重新验证。
 - event payload、component id、page id、revision、URL、redirect 和 notification action 全部不可信。
 - upload field、文件名、content type、字节长度和存储 handler 返回值全部不可信；`accept` 只是浏览器提示，业务允许类型必须由 `UploadHandler` 重新校验。
-- client 不能用新 `event_id` 猜测性重试 action；POST response-loss recovery 只能重放相同 `event_id` 和原始 message，browser runtime 在 8 s command timeout 后最多重放一次，server deduplication 返回原 outcome 而不重复执行业务副作用。
+- client 不能用新 `event_id` 猜测性重试 action；POST response-loss recovery 只能重放相同 `event_id` 和原始 message，browser runtime 在 8 s command timeout 后最多重放一次，server deduplication 返回原 outcome 而不重复执行业务副作用。POST 收到 HTTP 错误状态时，只有 429 与带 `Retry-After` 的 503 表示服务端在执行前拒绝，runtime 对这两种做最多两次有界抖动重试；其他 5xx 与 408 可能发生在 handler 已写出副作用之后，直接让命令失败，不重发。
 - error response 不泄露 snapshot secret、CSRF、session id、Identity metadata 或业务 payload。
 - 多租户部署下，框架只在路径授权这一层做租户隔离，数据隔离由 service 在每条查询与每次写入里表达，见 [Fly 租户合同](FLY.md#租户与页面恢复)。
 - `Link` 组件的 href 只接受相对路径与 `http`/`https` scheme（与 `Effect::Redirect`/`Effect::Navigate` 复用同一校验）；`javascript:`、`data:`、`vbscript:` 等其他 scheme 被拒绝，渲染为 `href="#"` 并带 `aria-disabled="true"`，不再输出 `data-livecell-navigate`。属性转义单独防 breakout，不防已转义字符串本身是可执行 scheme，两者是互补的两道闸。
