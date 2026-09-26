@@ -364,7 +364,7 @@ handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。它
 | `bind(Uid)` / `unbind()` | 把连接登记到 uid，供 `push` 定位 |
 | `join(topic)` / `leave(topic)` | topic 成员关系，供 `broadcast` 扇出 |
 | `close()` | 请求关闭连接 |
-| `state::<T>()` / `identity()` / `identity_for(guard)` / `request_context()` | 读取本连接的 request 作用域 |
+| `state::<T>()` / `identity()` / `identity_for(guard)` / `request_context()` | 读取本连接的 request 作用域：request id、state 与身份取自 upgrade 请求，cancellation 在连接清理时才取消 |
 
 `ConnectionSink` 的实现由 host runtime 提供，Plugin 不需要也不应该实现它。只有自建 composition root 且自己跑 socket 时才需要实现一份，`tests/repo/fixtures/ws-plugin-consumer/src/sink.rs` 是完整参考。
 

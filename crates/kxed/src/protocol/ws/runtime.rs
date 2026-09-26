@@ -61,6 +61,7 @@ pub(crate) fn mount_ws_routes(
                             .max_frame_size(MAX_WEBSOCKET_PAYLOAD)
                             .on_upgrade(move |socket| async move {
                                 let (sink, stream) = socket.split();
+                                let request = connection_request_context(&request);
                                 let scope = request.clone();
                                 let (ctx, receiver) = new_admitted_connection(
                                     &runtime,
@@ -118,7 +119,7 @@ pub(crate) fn mount_ws_routes(
                                 };
                                 runtime.track_connection_task(
                                     task,
-                                    "websocket",
+                                    ConnectionProtocol::WebSocket,
                                     "connection",
                                     admission,
                                 );
@@ -129,6 +130,19 @@ pub(crate) fn mount_ws_routes(
         );
     }
     router
+}
+
+/// upgrade 请求的 context 随 101 响应写完就被取消；连接沿用它的 request id、state 与身份，
+/// 另起一个在连接清理时才取消的 cancellation。
+fn connection_request_context(upgrade: &RequestContext) -> RequestContext {
+    let connection =
+        RequestContext::cancellable(Arc::<str>::from(upgrade.request_id()), upgrade.app_state());
+    if let Some(identities) = upgrade.identities() {
+        connection
+            .set_identities(identities.clone())
+            .expect("a fresh request context has no identity yet");
+    }
+    connection
 }
 
 fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {

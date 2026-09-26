@@ -179,6 +179,9 @@ impl ConnInner {
         if self.cleaned.swap(true, Ordering::AcqRel) {
             return;
         }
+        if let Some(request) = &self.request {
+            request.cancel();
+        }
         if let Err(error) = self.unbind() {
             tracing::warn!(?error, "connection presence eviction was partial");
         }

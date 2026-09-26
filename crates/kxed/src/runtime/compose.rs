@@ -41,13 +41,24 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
     let (shutdown_tx, _) = watch::channel(false);
     // 埋点在 plugin init 和 handler 里随时发生，recorder 必须先于 runtime 可见就位。
     let upkeep = super::metrics::recorder::spawn_upkeep(shutdown_tx.subscribe());
+    let placement_readiness = Arc::new(super::placement::PlacementReadiness::new());
+    let placement_sampler = super::placement::spawn_placement_sampler(
+        placement_readiness.clone(),
+        parts.fabric.clone(),
+        shutdown_tx.subscribe(),
+    );
+    let tasks = upkeep
+        .into_iter()
+        .chain(std::iter::once(placement_sampler))
+        .map(RuntimeTask::Plain)
+        .collect();
     Arc::new(Runtime {
         plugin_state: settings.plugin_state,
         plugin_readiness: settings.plugin_readiness,
         plugin_lifecycle: settings.plugin_lifecycle,
         fabric: parts.fabric,
         dispatch_load: Arc::new(crate::mailbox::DispatchLoad::default()),
-        placement_readiness: super::placement::PlacementReadiness::new(),
+        placement_readiness,
         capabilities: parts.capabilities,
         presence: parts.presence,
         ready: Arc::new(AtomicBool::new(false)),
@@ -69,7 +80,7 @@ pub(crate) fn compose_runtime(parts: RuntimeComponents, settings: RuntimeSetting
         shutdown_tx,
         #[cfg(test)]
         shutdown_started: AtomicBool::new(false),
-        tasks: Mutex::new(upkeep.into_iter().map(RuntimeTask::Plain).collect()),
+        tasks: Mutex::new(tasks),
         task_errors: Mutex::new(Vec::new()),
         connections: Mutex::new(HashMap::new()),
         connection_count: std::sync::atomic::AtomicU64::new(0),

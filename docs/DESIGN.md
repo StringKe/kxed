@@ -778,7 +778,7 @@ Config Repository 优先级、typed namespace 和环境变量映射在 [`SPEC.md
 
 活节点数超过 32 不进入 readiness：它只让 `resident_hosts()` 返回 `OverLimit` degraded，HTTP/WebSocket/业务 TCP/UDP 与本机 Task 不依赖候选集跨进程一致，把它们一起摘掉会让第 33 个进程上线即打掉整个执行面。超限由 `kxed_fabric_over_capacity` 观测。
 
-放置面判定只影响 `is_ready`，不影响 `is_accepting`：把它接进 accepting 会形成「degraded -> 不 accepting -> 候选集更空 -> 更 degraded」的反馈环。30 秒窗口是为了让滚动更新、gossip 收敛和短暂分区制造的秒级抖动不翻转探针，只在「曾经收敛过」之后才生效：冷启动的进程在第一次 degraded 判定为假之前始终视为未收敛，不享受这 30 秒缓冲，避免流量被导向一个从未成立过 quorum、每次调用都必然 `Unavailable` 的新 Pod。不发布 `resident_hosting` 的进程候选集恒为空，degraded 对它没有含义，因此不受影响。判定结果同时以 `kxed_placement_readiness` 输出。
+放置面判定只影响 `is_ready`，不影响 `is_accepting`：把它接进 accepting 会形成「degraded -> 不 accepting -> 候选集更空 -> 更 degraded」的反馈环。30 秒窗口是为了让滚动更新、gossip 收敛和短暂分区制造的秒级抖动不翻转探针；degraded 取决于 probe TTL 等随时间变化的事实，没有可订阅的变化事件，所以由 runtime 后台任务每 500ms 采样，窗口不随探针抓取频率漂移。窗口只在「曾经收敛过」之后才生效：冷启动的进程在第一次 degraded 判定为假之前始终视为未收敛，不享受这 30 秒缓冲，避免流量被导向一个从未成立过 quorum、每次调用都必然 `Unavailable` 的新 Pod。不发布 `resident_hosting` 的进程候选集恒为空，degraded 对它没有含义，因此不受影响。判定结果同时以 `kxed_placement_readiness` 输出。
 
 N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离的 HTTP/WS/TCP/UDP handler panic 不拉低 readiness，后者增加 `kxed_handler_panic_total`；HTTP handler 与它所在 pipeline 的 panic 返回 500，响应头发出之后的流式响应体 panic 只能以错误结束 body 并断开该连接。plugin managed task、listener 与 runtime/Fabric owned task failure 会拉低。`/readyz` 和 `kxed_ready` 调用同一个实时 predicate。
 

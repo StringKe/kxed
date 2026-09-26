@@ -37,9 +37,10 @@ impl FabricTaskControlAdapter {
 impl TaskControlAdapter for FabricTaskControlAdapter {
     fn notify_admission(&self, wire: Bytes) {
         let local = self.fabric.local_id();
+        // 只有具备执行资格的成员会领取，提示落到网关等进程上等于丢掉这次唤醒。
         let peers: Vec<_> = self
             .fabric
-            .live_nodes()
+            .eligible_task_executors()
             .into_iter()
             .filter(|peer| *peer != local)
             .collect();

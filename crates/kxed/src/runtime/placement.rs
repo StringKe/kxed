@@ -1,10 +1,33 @@
 use crate::FabricHandle;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::sync::watch;
+use tokio::task::JoinHandle;
 
 /// 放置面 degraded 是集群事件：滚动更新、gossip 收敛和短暂分区都会制造秒级抖动。readiness 只在连续 degraded
 /// 超过这个窗口后才翻转，否则探针会在正常收敛期间反复摘挂流量。
 pub(crate) const PLACEMENT_DEGRADED_GRACE: Duration = Duration::from_secs(30);
+
+/// degraded 由 probe TTL 等随时间变化的事实决定，没有可订阅的变化事件；按固定周期采样，
+/// 窗口的起点与恢复不依赖 /readyz 或 /metrics 何时被抓取。
+pub(crate) const PLACEMENT_SAMPLE_INTERVAL: Duration = Duration::from_millis(500);
+
+pub(crate) fn spawn_placement_sampler(
+    readiness: Arc<PlacementReadiness>,
+    fabric: FabricHandle,
+    mut shutdown: watch::Receiver<bool>,
+) -> JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            readiness.is_ready(&fabric);
+            tokio::select! {
+                () = crate::wait_for_watch(&mut shutdown) => break,
+                () = tokio::time::sleep(PLACEMENT_SAMPLE_INTERVAL) => {}
+            }
+        }
+    })
+}
 
 pub(crate) struct PlacementReadiness {
     origin: Instant,
@@ -123,6 +146,32 @@ mod tests {
 
         runtime.fabric.set_resident_hosting(false);
         assert!(runtime.is_ready());
+        runtime.shutdown().await.expect("shutdown");
+    }
+
+    /// 两次探针之间的恢复没有被 /readyz 看到，也必须重新开始窗口，否则多段短抖动会被累计成一次长 degraded。
+    #[tokio::test]
+    async fn a_recovery_between_probes_restarts_the_grace_window() {
+        use crate::{InternalFabricConfig, NodeCapabilities};
+        use std::sync::atomic::Ordering as AtomicOrdering;
+
+        let mut config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+        config.capabilities = NodeCapabilities::PUBLIC_CONNECTIONS;
+        let runtime = super::super::boot_runtime(config, 1, Duration::from_secs(30), None)
+            .await
+            .expect("runtime");
+        runtime.ready.store(true, AtomicOrdering::SeqCst);
+        runtime
+            .placement_readiness
+            .set_grace(Duration::from_secs(1));
+        assert!(runtime.is_ready());
+
+        runtime.fabric.set_resident_hosting(true);
+        assert!(runtime.is_ready());
+        runtime.fabric.set_resident_hosting(false);
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        runtime.fabric.set_resident_hosting(true);
+        assert!(runtime.is_ready(), "新一段 degraded 从零计时");
         runtime.shutdown().await.expect("shutdown");
     }
 

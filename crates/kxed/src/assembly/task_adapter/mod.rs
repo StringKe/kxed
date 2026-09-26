@@ -100,13 +100,14 @@ impl FabricTaskAdapter {
         expires_at: tokio::time::Instant,
         target: NodeId,
     ) -> Result<Bytes, RemoteExecuteError> {
-        for _ in 0..MAX_ROUTE_ATTEMPTS {
+        for round in 1..=MAX_ROUTE_ATTEMPTS {
             let remaining = expires_at.saturating_duration_since(tokio::time::Instant::now());
             if remaining.is_zero() {
                 return Err(RemoteExecuteError::Indeterminate);
             }
             match self.ask_once(target, request.clone(), remaining).await {
                 Attempt::Done(result) => return result,
+                Attempt::NextCandidate if round == MAX_ROUTE_ATTEMPTS => break,
                 // PeerDead 与 NoRoute 立刻返回，紧挨着重发同一个目标只会连吃三次
                 // 同样的拒绝；退避从本次 attempt 的剩余预算里切，不写死常量。
                 Attempt::NextCandidate => {

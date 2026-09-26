@@ -187,7 +187,7 @@ degraded 原因有四种：`empty`（候选集为空）、`over_limit`（活节�
 
 fail-closed 口径用**当前**活节点数，并要求连续成立 30 秒：`quorum <= 当前活节点数 / 2` 持续 30 秒后 `resident_hosts()` 才返回 `quorum_undersized` degraded。这里不能用高水位，因为它不会自动衰减，一次滚动扩容的瞬时峰值会把放置面永久关死，只能靠人工复位。30 秒 grace 是为了让滚动扩容与冷启动正常经过 undersized 状态而不制造一次放置中断。
 
-发布 `resident_hosting` 的进程把放置面接入 readiness：连续 degraded 超过 30 秒后 `/readyz` 返回 503，`kxed_placement_readiness` 置 0。窗口取 30 秒是因为滚动更新、gossip 收敛和短暂分区都会制造秒级 degraded 抖动，更短的窗口会让探针在正常收敛期间反复摘挂流量。抖动窗口只在放置面曾经收敛过之后才生效：进程冷启动到第一次判定非 degraded 之前不给 grace，`/readyz` 直接返回 503，否则流量会被导向一个对 Resident 与 Cron 只会返回 `Unavailable` 的进程。不发布 `resident_hosting` 的进程候选集恒为空，degraded 对它没有含义，因此不受影响。该判定只影响 `is_ready`，不影响 `is_accepting`，避免「degraded -> 不 accepting -> 候选集更空 -> 更 degraded」的反馈环。
+发布 `resident_hosting` 的进程把放置面接入 readiness：连续 degraded 超过 30 秒后 `/readyz` 返回 503，`kxed_placement_readiness` 置 0。窗口取 30 秒是因为滚动更新、gossip 收敛和短暂分区都会制造秒级 degraded 抖动，更短的窗口会让探针在正常收敛期间反复摘挂流量。runtime 每 500ms 采样一次 degraded，窗口的起点与恢复由采样决定，不取决于 `/readyz` 或 `/metrics` 何时被抓取；两次探针之间持续超过一个采样周期的恢复会让窗口重新计时。抖动窗口只在放置面曾经收敛过之后才生效：进程冷启动到第一次判定非 degraded 之前不给 grace，`/readyz` 直接返回 503，否则流量会被导向一个对 Resident 与 Cron 只会返回 `Unavailable` 的进程。不发布 `resident_hosting` 的进程候选集恒为空，degraded 对它没有含义，因此不受影响。该判定只影响 `is_ready`，不影响 `is_accepting`，避免「degraded -> 不 accepting -> 候选集更空 -> 更 degraded」的反馈环。
 
 视图变化时 watch loop 做差分 sweep：每轮最多检查 256 个已激活实体，把不再归本机的标记 `Relocated`。一轮开始时一次性拍下全部 key 的快照，之后每次采样从游标继续走 256 条，因此跑完一整轮是 O(n) 而不是每次都从第 0 个分片重扫的 O(n²)；代价是这一轮期间额外持有最多 `residents.capacity.instances` 个 key 的快照，这也是 sweep 的内存上界。轮次用代际标记推进，跨 tick 连续轮转直到覆盖本轮视图下的全部激活实体，覆盖性不依赖表的迭代序；未跑完期间 tick 间隔缩短到 `min(lease_tick, 25ms)`。sweep 只负责主动回收，正确性由每次调用的 `route()` 保证：`route()` 判定某个 key 归属其他节点时，会主动让出本机残留的 slot。
 

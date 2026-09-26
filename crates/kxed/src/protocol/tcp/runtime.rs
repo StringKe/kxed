@@ -106,7 +106,7 @@ pub(crate) fn spawn_tcp_accept(
                     }
                 }
             };
-            runtime.track_connection_task(task, "tcp", "connection", admission);
+            runtime.track_connection_task(task, ConnectionProtocol::Tcp, "connection", admission);
         }
     })
 }

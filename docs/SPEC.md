@@ -236,6 +236,8 @@ request permit 在请求头解析完成后才获取，连接本身另有两道�
 
 WebSocket 默认从 HTTP listener upgrade。设置 `server.websocket.bind` 或 `App::ws_bind` 后，已注册的 WebSocket route 使用独立 HTTP listener。
 
+upgrade 请求的 `RequestContext` 在 101 response body drop 时取消。升级后的连接另建一个 `RequestContext`：request id、App state 与 `IdentitySet` 取自 upgrade 请求，cancellation 在连接清理时才取消，所以 `ConnCtx::request_context()` 与 `Ws::request_context()` 的 cancellation 表示连接结束。
+
 handler 签名是 `async fn(Ws, ConnCtx) -> Result<(), AppErr>`。`Ws` 提供：
 
 - `recv()`：读取下一条文本或二进制 frame，正常关闭返回 `None`。

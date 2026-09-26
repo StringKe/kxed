@@ -19,6 +19,15 @@ pub(crate) enum ConnectionProtocol {
     Tcp,
 }
 
+impl ConnectionProtocol {
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::WebSocket => "websocket",
+            Self::Tcp => "tcp",
+        }
+    }
+}
+
 pub(crate) struct ConnectionAdmission {
     _permit: tokio::sync::OwnedSemaphorePermit,
 }
@@ -109,7 +118,7 @@ pub(super) struct ConnectionAdmissionRejects {
 }
 
 impl ConnectionAdmissionRejects {
-    fn record(&self, protocol: ConnectionProtocol, reject: Reject) {
+    pub(super) fn record(&self, protocol: ConnectionProtocol, reject: Reject) {
         let counter = match (protocol, reject) {
             (ConnectionProtocol::WebSocket, Reject::Busy) => &self.websocket_busy,
             (ConnectionProtocol::WebSocket, _) => &self.websocket_closed,

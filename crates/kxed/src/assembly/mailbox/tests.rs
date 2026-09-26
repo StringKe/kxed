@@ -131,7 +131,10 @@ async fn unregistered_kind_with_metadata_keeps_original_reject_behavior() {
     assert_eq!(router.route_tell_parts(parts.clone()), Err(Reject::NoRoute));
 
     let ask_result = router.on_ask_parts(parts).await;
-    assert_eq!(ask_result, Err(AskHandlerError::TooLarge));
+    assert_eq!(
+        ask_result,
+        Err(AskHandlerError::from(Bytes::from_static(NO_ROUTE_REPLY)))
+    );
 }
 
 #[test]

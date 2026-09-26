@@ -243,7 +243,7 @@ pub(crate) struct Runtime {
     pub(crate) plugin_lifecycle: Option<PluginLifecycle>,
     pub(crate) fabric: FabricHandle,
     pub(crate) dispatch_load: Arc<crate::mailbox::DispatchLoad>,
-    pub(crate) placement_readiness: super::placement::PlacementReadiness,
+    pub(crate) placement_readiness: Arc<super::placement::PlacementReadiness>,
     pub(crate) capabilities: NodeCapabilities,
     pub(crate) presence: Arc<PresenceRuntime>,
     pub(crate) ready: Arc<AtomicBool>,

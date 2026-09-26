@@ -60,6 +60,47 @@ async fn shutdown_cancels_hung_connection_and_blocked_writer() {
     .expect("detached TCP writer kept the socket open after shutdown");
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn websocket_request_cancellation_lasts_until_the_connection_ends() {
+    let observed = std::sync::Arc::new(std::sync::Mutex::new(None::<RequestContext>));
+    let running = App::new()
+        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .ws("/socket", {
+            let observed = observed.clone();
+            move |socket: Ws, ctx: ConnCtx| {
+                let observed = observed.clone();
+                async move {
+                    let request = ctx.request_context().expect("request context").clone();
+                    // 给 101 响应体留出结束时间，upgrade 请求的 guard 此时已经释放。
+                    tokio::time::sleep(Duration::from_millis(100)).await;
+                    let cancelled = request.cancellation().expect("token").is_cancelled();
+                    *observed.lock().unwrap() = Some(request);
+                    socket
+                        .send_text_wait(format!("cancelled:{cancelled}"))
+                        .await?;
+                    Ok(())
+                }
+            }
+        })
+        .start()
+        .await
+        .expect("start WebSocket app");
+    let (mut socket, _) = tokio_tungstenite::connect_async(format!("ws://{}/socket", running.http))
+        .await
+        .expect("WebSocket connect");
+    let message = socket.next().await.expect("message").expect("frame");
+    assert_eq!(message.to_text().unwrap(), "cancelled:false");
+    let request = observed.lock().unwrap().take().expect("observed context");
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        request.cancellation().unwrap().cancelled(),
+    )
+    .await
+    .expect("connection end did not cancel its request context");
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn connection_handler_panic_is_isolated_and_cleans_presence() {
     let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
     let running = App::new()

@@ -1,8 +1,11 @@
-//! segmented（parts）mailbox 路由的落地位置：`ask_parts` / `tell_parts` 路由表与
-//! `MailboxHandler` 的四个 parts 方法在此实现，避免继续膨胀 `mailbox.rs`。
+//! segmented（parts）mailbox 路由：`ask_parts` / `tell_parts` 路由表与
+//! `MailboxHandler` 的四个 parts 方法。
 
-use super::{duplicate_route, AdmissionPhase, AdmissionStatus, MailboxRouter, Route};
+use super::{
+    duplicate_route, AdmissionPhase, AdmissionStatus, MailboxRouter, Route, NO_ROUTE_REPLY,
+};
 use crate::plugin::{PluginId, PluginResult};
+use bytes::Bytes;
 use kxed_fabric::{
     AskHandlerError, Envelope, EnvelopeParts, InboundMode, MailboxHandler, Reject, ReplyParts,
     KIND_TASK_EXECUTE,
@@ -19,8 +22,7 @@ pub(super) type AskPartsHandler =
     Arc<dyn Fn(EnvelopeParts) -> AskPartsFuture + Send + Sync + 'static>;
 
 impl MailboxRouter {
-    /// 还没有 plugin 往这两张表注册：接线是后续 slice（如 livecell）的工作，
-    /// 这里先落地路由基础设施本身。
+    /// 生产注册方只有 `livecell` feature 下的 mailbox build，关闭该 feature 时两个注册入口只剩测试使用。
     #[allow(dead_code)]
     pub(crate) fn register_tell_parts<F>(
         &mut self,
@@ -120,7 +122,14 @@ impl MailboxRouter {
         }
         match self.ask_parts.get(&parts.envelope().kind) {
             Some(route) => (route.handler)(parts),
-            None => Box::pin(async { Err(AskHandlerError::TooLarge) }),
+            None => {
+                tracing::warn!(
+                    target: "kxed::mailbox",
+                    kind = parts.envelope().kind,
+                    "mailbox ask_parts rejected: no route"
+                );
+                Box::pin(async { Err(AskHandlerError::from(Bytes::from_static(NO_ROUTE_REPLY))) })
+            }
         }
     }
 

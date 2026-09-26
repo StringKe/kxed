@@ -2,10 +2,11 @@
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
+const BIND_ATTEMPTS: usize = 3;
 const STARTUP: Duration = Duration::from_secs(30);
 const SHUTDOWN: Duration = Duration::from_secs(20);
 
@@ -30,10 +31,7 @@ impl Drop for SmokeProcess {
 #[test]
 fn the_binary_serves_its_route_and_probes_then_exits_zero_on_sigterm() {
     let workdir = tempfile::tempdir().expect("temporary working directory");
-    let http = reserve_port();
-    let mut process = spawn(workdir.path().to_path_buf(), http);
-
-    wait_until_ready(&mut process.child, http);
+    let (mut process, http) = start_ready(workdir.path());
     assert_eq!(
         get(http, "/healthz").expect("GET /healthz"),
         (200, b"ok".to_vec())
@@ -76,23 +74,41 @@ fn spawn(workdir: PathBuf, http: SocketAddr) -> SmokeProcess {
     SmokeProcess { child, log }
 }
 
-/// `App::run` 不向进程外报告实际端口，HTTP 只能预先选一个空闲端口交给子进程。
+/// `App::run` 不向进程外报告实际端口，只能预选空闲端口交给子进程；释放到子进程 bind 之间
+/// 并行测试可能占走它，这时换一个端口重启，其他启动失败照常报错。
+fn start_ready(workdir: &Path) -> (SmokeProcess, SocketAddr) {
+    for _ in 0..BIND_ATTEMPTS {
+        let http = reserve_port();
+        let mut process = spawn(workdir.to_path_buf(), http);
+        match wait_until_ready(&mut process.child, http) {
+            Ok(()) => return (process, http),
+            Err(_) if lost_port_race(&process.log) => continue,
+            Err(status) => panic!("kxed-smoke exited before readiness with {status}"),
+        }
+    }
+    panic!("kxed-smoke lost the HTTP port race {BIND_ATTEMPTS} times");
+}
+
 fn reserve_port() -> SocketAddr {
     TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
         .and_then(|listener| listener.local_addr())
         .expect("reserve an ephemeral HTTP port")
 }
 
-fn wait_until_ready(child: &mut Child, http: SocketAddr) {
+fn lost_port_race(log: &Path) -> bool {
+    std::fs::read_to_string(log).is_ok_and(|output| output.contains("Address already in use"))
+}
+
+fn wait_until_ready(child: &mut Child, http: SocketAddr) -> Result<(), ExitStatus> {
     let deadline = Instant::now() + STARTUP;
     loop {
         if let Some(status) = child.try_wait().expect("poll kxed-smoke") {
-            panic!("kxed-smoke exited before readiness with {status}");
+            return Err(status);
         }
         let probe = get(http, "/readyz");
         if matches!(&probe, Ok((200, _))) {
             assert_eq!(probe.expect("readiness probe").1, b"ready");
-            return;
+            return Ok(());
         }
         assert!(
             Instant::now() < deadline,

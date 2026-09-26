@@ -1,7 +1,6 @@
-#[cfg(test)]
-use super::admission::ConnectionProtocol;
-use super::admission::{ConnectionAdmission, CONNECTION_CAPACITY};
+use super::admission::{ConnectionAdmission, ConnectionProtocol, CONNECTION_CAPACITY};
 use super::types::{Runtime, TrackedChildTask};
+use crate::Reject;
 use futures_util::FutureExt;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
@@ -136,7 +135,7 @@ impl Runtime {
     pub(crate) fn track_connection_task<F>(
         self: &Arc<Self>,
         future: F,
-        protocol: &'static str,
+        kind: ConnectionProtocol,
         handler: &'static str,
         admission: ConnectionAdmission,
     ) -> bool
@@ -145,6 +144,8 @@ impl Runtime {
     {
         let mut tasks = self.child_tasks.lock();
         if !tasks.open || !self.is_operational() {
+            drop(tasks);
+            self.connection_task_rejected(kind, Reject::Closed);
             return false;
         }
         let mut reaped = 0;
@@ -153,9 +154,11 @@ impl Runtime {
             if tasks.tasks.len() >= CONNECTION_CAPACITY {
                 drop(tasks);
                 self.consume_completed_child_tasks(reaped);
+                self.connection_task_rejected(kind, Reject::Busy);
                 return false;
             }
         }
+        let protocol = kind.label();
         let id = self.next_child_task.fetch_add(1, Ordering::Relaxed);
         let runtime = Arc::downgrade(self);
         let task = tokio::spawn(async move {
@@ -176,6 +179,19 @@ impl Runtime {
         true
     }
 
+    /// admission 已放行、handler 却没能启动时 socket 被直接丢弃，只有计数与日志能把它和正常收口区分开。
+    fn connection_task_rejected(&self, kind: ConnectionProtocol, reject: Reject) {
+        self.connection_admission_rejects.record(kind, reject);
+        tracing::warn!(
+            category = "admission",
+            status = "rejected",
+            protocol = kind.label(),
+            lifecycle = "spawn",
+            reason = ?reject,
+            "admitted connection dropped before its handler started"
+        );
+    }
+
     #[cfg(test)]
     pub(crate) fn track_child_task<F>(
         self: &Arc<Self>,
@@ -194,6 +210,6 @@ impl Runtime {
         let Ok(admission) = self.try_admit_connection(kind) else {
             return false;
         };
-        self.track_connection_task(future, protocol, handler, admission)
+        self.track_connection_task(future, kind, handler, admission)
     }
 }
