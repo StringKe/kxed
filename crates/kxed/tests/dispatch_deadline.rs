@@ -28,29 +28,6 @@ async fn controlled_dispatch(id: u8, wait: bool) -> Result<(), AppErr> {
 }
 
 #[tokio::test]
-async fn an_expired_local_dispatch_does_not_start_its_business_future() {
-    let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
-        .start()
-        .await
-        .unwrap();
-    let effects = AtomicUsize::new(0);
-    let result = kxed::dispatch_local_until(
-        kxed::dispatch_route().unwrap(),
-        IDENTITY,
-        async {
-            effects.fetch_add(1, Ordering::Relaxed);
-            Ok::<_, AppErr>(())
-        },
-        tokio::time::Instant::now(),
-    )
-    .await;
-    running.shutdown().await.unwrap();
-    assert_eq!(effects.load(Ordering::Relaxed), 0);
-    assert_eq!(result.unwrap_err().status().as_u16(), 504);
-}
-
-#[tokio::test]
 async fn an_expired_dispatch_route_does_not_invoke_the_registered_local_handler() {
     let running = App::new()
         .runtime_config(RuntimeConfig::ephemeral().unwrap())

@@ -34,6 +34,11 @@ pub async fn within_request<F: Future>(context: RequestContext, future: F) -> F:
     ACTOR.scope(ActorScope::Request(context), future).await
 }
 
+/// 同步版本，给 handler 返回之后才被 poll 的响应体用：它离开了 `within_request` 的 future。
+pub fn poll_within_request<R>(context: &RequestContext, poll: impl FnOnce() -> R) -> R {
+    ACTOR.sync_scope(ActorScope::Request(context.clone()), poll)
+}
+
 /// 把当前作用域带进将要 spawn 的 future。
 pub fn with_current_actor<F: Future>(future: F) -> impl Future<Output = F::Output> {
     let scope = ACTOR

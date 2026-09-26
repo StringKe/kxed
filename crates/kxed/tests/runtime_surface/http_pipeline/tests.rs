@@ -39,6 +39,14 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
                     socket.close()?;
                     Ok(())
                 });
+                // 流式响应体在 handler 返回之后才被 poll。
+                router.get("/stream", || async {
+                    kxed::axum::body::Body::from_stream(futures_util::stream::once(async {
+                        let actor = kxed::audit::current_actor();
+                        let id = actor.id().unwrap_or("").to_owned();
+                        Ok::<_, std::io::Error>(format!("stream:{}:{id}", actor.actor_type()))
+                    }))
+                });
             }
         })
         .plugin(AuthPipeline(log.clone()))
@@ -70,6 +78,12 @@ async fn public_pipeline_orders_layers_and_operations_bypass_them() {
             "auth.out",
             "security.out"
         ]
+    );
+    let streamed = http_with_allow(running.http, "/stream", true).await;
+    assert!(
+        streamed.body.contains("stream:user:user-7"),
+        "{}",
+        streamed.body
     );
 
     log.lock().unwrap().clear();
@@ -171,6 +185,53 @@ async fn readiness_blocks_exactly_public_paths_and_recovers() {
         200
     );
     running.shutdown().await.unwrap();
+}
+
+/// 依赖探测降级只摘 LB 流量：`/readyz` 与 `kxed_ready` fail closed，admission 与放置成员身份不变。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_soft_unready_plugin_fails_readiness_but_keeps_admission_open() {
+    let health = Arc::new(Mutex::new(None));
+    let running = App::new()
+        .runtime_config(kxed::RuntimeConfig::ephemeral().unwrap())
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .routes(|router| {
+            router.get("/public", || async { "public" });
+        })
+        .plugin(HealthControl(health.clone()))
+        .start()
+        .await
+        .unwrap();
+    let fabric = running.state::<kxed_fabric::FabricHandle>().unwrap();
+    let control = health.lock().unwrap().clone().unwrap();
+    let kxed_ready = |metrics: &str| {
+        metrics
+            .lines()
+            .find(|line| line.starts_with("kxed_ready "))
+            .map(str::to_owned)
+    };
+
+    control.not_ready_soft("dependency probe failed");
+    let degraded_readyz = http_with_allow(running.http, "/readyz", false).await.status;
+    let degraded_metrics = http_with_allow(running.http, "/metrics", false).await.body;
+    let degraded_public = http_with_allow(running.http, "/public", false).await.status;
+    let degraded_accepting = fabric.is_accepting();
+    control.ready();
+    let recovered_readyz = http_with_allow(running.http, "/readyz", false).await.status;
+    let recovered_metrics = http_with_allow(running.http, "/metrics", false).await.body;
+    running.shutdown().await.unwrap();
+
+    assert_eq!(degraded_readyz, 503);
+    assert_eq!(
+        kxed_ready(&degraded_metrics).as_deref(),
+        Some("kxed_ready 0")
+    );
+    assert_eq!(degraded_public, 200);
+    assert!(degraded_accepting);
+    assert_eq!(recovered_readyz, 200);
+    assert_eq!(
+        kxed_ready(&recovered_metrics).as_deref(),
+        Some("kxed_ready 1")
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

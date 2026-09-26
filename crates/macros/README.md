@@ -27,11 +27,9 @@
 
 `#[task]` 与 `#[resident]` 的 `kind` 必须大于 `kxed_fabric::KIND_RESERVED`（31）。0..=31 是框架保留区间且已占满。
 
-经 facade 时 `kind` 可以省略，由 identity 派生。两个宏的 identity 取法不同，后果也不同：
+经 facade 或直接依赖 `kxed-task`、`kxed-resident` 时 `kind` 都可以省略，由 identity 派生；派生值碰撞时再显式指定。两个宏的 identity 取法不同，后果也不同：
 
 - `#[task]` 的 identity 是 `module_path!()` 与类型名拼接，kind 派生实现在 `capabilities/task/src/identity/kind.rs`。移动源码文件时应保留任务类型的 Rust module path。移动类型所属 module 会改变 identity，派生的 kind 也随之变化；显式 `kind = N` 只能固定 kind，不能保持持久记录和跨进程信封的 identity 兼容。
 - `#[resident]` 的 identity 只是 `NAMESPACE`，与类型所在 module 无关。搬家不影响归属。
-
-直接依赖 capability crate 而不经 facade 时，两者都必须自己选一个值并保证进程内唯一。
 
 API 文档：https://docs.rs/kxed-macros

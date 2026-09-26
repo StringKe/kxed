@@ -1,7 +1,7 @@
 use super::*;
 
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-enum StructuredDispatchError {
+pub(super) enum StructuredDispatchError {
     Business { code: u16, retryable: bool },
     Transport { status: u16, message: String },
 }
@@ -60,11 +60,11 @@ async fn blocked_dispatch() -> std::result::Result<(), StructuredDispatchError> 
     std::future::pending().await
 }
 
-async fn dispatch_runtime(node: u128, seed: Option<String>) -> Arc<Runtime> {
+pub(super) async fn dispatch_runtime(node: u128, seed: Option<String>) -> Arc<Runtime> {
     dispatch_runtime_with_capability(node, seed, true).await
 }
 
-async fn dispatch_runtime_with_capability(
+pub(super) async fn dispatch_runtime_with_capability(
     node: u128,
     seed: Option<String>,
     executor: bool,
@@ -83,7 +83,7 @@ async fn dispatch_runtime_with_capability(
         .expect("dispatch runtime")
 }
 
-async fn wait_for_dispatch_mesh(left: &Runtime, right: &Runtime) {
+pub(super) async fn wait_for_dispatch_mesh(left: &Runtime, right: &Runtime) {
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             if left.fabric.chitchat_live() == 2

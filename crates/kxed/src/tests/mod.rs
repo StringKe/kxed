@@ -6,6 +6,7 @@ mod config_residents;
 mod config_task_storage;
 mod connections;
 mod dispatch;
+mod dispatch_parity;
 mod events;
 mod fanout_budget;
 mod http_admission;

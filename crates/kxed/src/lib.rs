@@ -149,10 +149,10 @@ pub(crate) use jobs::check_kind_collision;
 #[cfg(test)]
 pub(crate) use mailbox::app_error_from_ask;
 pub use mailbox::{
-    dispatch_deadline, dispatch_error_from_reject, dispatch_local_until, dispatch_remote,
-    dispatch_remote_until, dispatch_remote_until_detailed, dispatch_request_bytes, dispatch_route,
-    DispatchCall, DispatchFut, DispatchReg, DispatchRemoteError, DispatchReply, DispatchRequest,
-    DispatchRoute,
+    dispatch_deadline, dispatch_error_from_reject, dispatch_remote, dispatch_remote_until,
+    dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request, dispatch_request_bytes,
+    dispatch_route, DispatchCall, DispatchFut, DispatchReg, DispatchRemoteError, DispatchReply,
+    DispatchRequest, DispatchRoute,
 };
 pub(crate) use mailbox::{render_dispatch_metrics, AppMailbox, HandlerSlot};
 pub(crate) use outbound::datagram::{
@@ -191,9 +191,9 @@ pub use runtime::{
     MAX_TASK_SCHEDULED_CAPACITY_LIMIT, MAX_TASK_SCHEDULED_HORIZON_LIMIT,
     MAX_UDP_IDLE_TIMEOUT_LIMIT, MIN_TASK_CRON_RESUME_FENCE,
 };
-pub(crate) use serialization::postcard_bytes_with_limit;
 #[doc(hidden)]
 pub use serialization::{postcard_bytes, postcard_bytes_prefixed};
+pub(crate) use serialization::{postcard_bytes_with_limit, postcard_encode};
 pub(crate) use topic::{TopicFanout, TopicSnapshot, TOPICS_PER_CONNECTION_CAPACITY};
 #[cfg(test)]
 pub(crate) use topic::{TOPIC_COPY_PROBE, TOPIC_COPY_PROBE_COPIES};

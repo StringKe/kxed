@@ -41,6 +41,10 @@ impl HttpRequestGuard {
     pub(crate) fn request_id(&self) -> &str {
         self.request.request_id()
     }
+
+    pub(crate) fn handler_panicked(&self, handler: &'static str) {
+        self.runtime.handler_panicked("http", handler);
+    }
 }
 
 impl Drop for HttpRequestGuard {
@@ -52,15 +56,12 @@ impl Drop for HttpRequestGuard {
 
 pub(crate) struct HttpRequestBody {
     inner: axum::body::Body,
-    _guard: HttpRequestGuard,
+    guard: HttpRequestGuard,
 }
 
 impl HttpRequestBody {
     pub(crate) fn new(inner: axum::body::Body, guard: HttpRequestGuard) -> Self {
-        Self {
-            inner,
-            _guard: guard,
-        }
+        Self { inner, guard }
     }
 }
 
@@ -74,7 +75,18 @@ impl axum::body::HttpBody for HttpRequestBody {
     ) -> std::task::Poll<Option<std::result::Result<http_body::Frame<Self::Data>, Self::Error>>>
     {
         let this = self.get_mut();
-        Pin::new(&mut this.inner).poll_frame(context)
+        let guard = &this.guard;
+        let inner = &mut this.inner;
+        let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            kxed_core::audit::poll_within_request(&guard.request, || {
+                Pin::new(inner).poll_frame(context)
+            })
+        }));
+        polled.unwrap_or_else(|_| {
+            // 响应头已经发出，只能以错误结束 body 让 hyper 断开连接。
+            guard.handler_panicked("response_body");
+            std::task::Poll::Ready(Some(Err(axum::Error::new("HTTP response body panicked"))))
+        })
     }
 
     fn is_end_stream(&self) -> bool {

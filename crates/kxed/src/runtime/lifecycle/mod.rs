@@ -67,6 +67,10 @@ impl Runtime {
 
     pub(crate) fn is_ready(&self) -> bool {
         self.is_accepting()
+            && self
+                .plugin_readiness
+                .as_ref()
+                .is_none_or(PluginReadiness::plugins_ready)
             && self.placement_is_ready()
             && self.task_errors.lock().is_empty()
             && self.tasks.lock().iter().all(|task| !task.is_finished())

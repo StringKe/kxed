@@ -222,11 +222,11 @@ subscriber bridge 的完整 future 在 Tokio task-local Event handler scope 中 
 
 ### 4.3 `#[dispatch]` 和 `#[local]`
 
-`#[dispatch]` 只接受没有 receiver 的 async free function，参数 pattern 必须是 identifier。参数 tuple、成功值和错误必须支持 postcard 所需 serde；返回类型是 `Result<T, E>`，错误需要从 `AppErr` 转换。唯一 attribute 参数是可选的 `kind = <u16>`。
+`#[dispatch]` 只接受没有 receiver 的 async free function，参数 pattern 必须是 identifier。参数 tuple、成功值和错误必须支持 postcard 所需 serde；返回类型是 `Result<T, E>`，错误需要从 `AppErr` 转换。attribute 参数是可选的 `kind = <u16>` 与 `version = <u32>`：`version` 从 1 起算，改动参数或返回形状时必须抬升，滚动升级期 identity 相同而 version 不同的帧被拒绝，不会按新形状错解。函数上的文档、弃用与 lint 属性保留在公开入口上。
 
 wire kind 与 `#[task]`、`#[resident]` 共用同一张 u16 表：省略 `kind` 时按 `module_path::name` 的 xxhash64 低 16 位派生，落进 `0..=31` 保留段时抬到 32 以上。三种声明的派生结果碰撞会在 `App::start()` fail closed，错误按声明种类给出对应补救文案；`#[dispatch]` 与 `#[task]` 一样可以显式指定非保留 kind，因为改函数名会连带改掉全部调用点。
 
-宏保留一个本机实现并提交 `DispatchReg`。调用时先比较资格节点 queue depth：目标是本机就直接 await 本机函数，目标是远程就通过 Fabric ask，解码 Reply 后恢复原返回类型。
+宏保留一个本机实现并提交 `DispatchReg`。调用时先比较资格节点 queue depth，再把参数与调用方操作者编码成同一份请求帧：目标是本机就在本进程按 registration 执行这份帧，目标是远程就通过 Fabric ask；两条路径都解码 Reply 后恢复原返回类型，编码、帧上限与操作者因此不随选路变化。
 
 `#[local]` 是显式语义标记，不改变函数 ABI 或执行位置。所有宏拒绝未知 attribute 参数，不静默忽略拼写错误。
 
@@ -522,7 +522,7 @@ eligible set 由启用 `tasks.execution.enabled` 且 execution gate 仍 acceptin
 
 本机 typed 调用在选路时计入 dispatch 在途负载，远端调用在接收侧 handler 创建时计入。每 100ms 发布的 `queue_depth` 包含 Task 深度和本机 dispatch 在途数。该负载用于估计放置，不代替 handler 准入额度，也不提供全局一致的调度视图。route selection 后建立统一 deadline；本机直接调用 registration，远端把剩余预算交给 Fabric Ask。
 
-本机 typed dispatch 与本机 DispatchRoute 共用 poll guard，每次执行业务 future 前检查绝对 deadline。已经到期时直接返回既有 timeout，不因为业务 future 立即就绪而执行它。外层 Tokio timeout 只负责 pending 期间的 timer 唤醒。该边界不抢占单次同步 poll，也不撤回此前已经提交的副作用。
+本机 DispatchRoute 用 poll guard 在每次执行业务 future 前检查绝对 deadline。已经到期时直接返回既有 timeout，不因为业务 future 立即就绪而执行它。外层 Tokio timeout 只负责 pending 期间的 timer 唤醒。该边界不抢占单次同步 poll，也不撤回此前已经提交的副作用。
 
 参数按0个、1个或tuple编码。远端handler成功执行后通过Fabric Reply的`ok=true`分支返回postcard `DispatchReply<T, E>`，其中`Ok(T)`与`BusinessErr(E)`是互斥tag；调用侧恢复原`Result<T, E>`。Fabric Reply的`ok=false`只表示解码失败、未注册、panic等基础设施错误，不能承载业务`E`。超大Reply使用专用ReplyTooLarge control结果，不构造非法frame。超时表示调用方停止等待，不证明函数未执行。result dispatch不创建TaskId，不进入Task retry、result TTL或graph settlement。
 
@@ -780,7 +780,7 @@ Config Repository 优先级、typed namespace 和环境变量映射在 [`SPEC.md
 
 放置面判定只影响 `is_ready`，不影响 `is_accepting`：把它接进 accepting 会形成「degraded -> 不 accepting -> 候选集更空 -> 更 degraded」的反馈环。30 秒窗口是为了让滚动更新、gossip 收敛和短暂分区制造的秒级抖动不翻转探针，只在「曾经收敛过」之后才生效：冷启动的进程在第一次 degraded 判定为假之前始终视为未收敛，不享受这 30 秒缓冲，避免流量被导向一个从未成立过 quorum、每次调用都必然 `Unavailable` 的新 Pod。不发布 `resident_hosting` 的进程候选集恒为空，degraded 对它没有含义，因此不受影响。判定结果同时以 `kxed_placement_readiness` 输出。
 
-N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离的 WS/TCP/UDP handler panic 不拉低 readiness，后者增加 `kxed_handler_panic_total`；plugin managed task、listener 与 runtime/Fabric owned task failure 会拉低。`/readyz` 和 `kxed_ready` 调用同一个实时 predicate。
+N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离的 HTTP/WS/TCP/UDP handler panic 不拉低 readiness，后者增加 `kxed_handler_panic_total`；HTTP handler 与它所在 pipeline 的 panic 返回 500，响应头发出之后的流式响应体 panic 只能以错误结束 body 并断开该连接。plugin managed task、listener 与 runtime/Fabric owned task failure 会拉低。`/readyz` 和 `kxed_ready` 调用同一个实时 predicate。
 
 ### 18.2 Metrics
 

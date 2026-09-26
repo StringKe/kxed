@@ -1,12 +1,11 @@
 use super::dispatch_load::DispatchReservation;
+use super::dispatch_wire::invoke_dispatch;
 use crate::{AppErr, AskErr, AskHandlerError, Bytes, Dest, Reject, Runtime};
 use axum::http::StatusCode;
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::future::{poll_fn, Future};
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
-use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, LazyLock};
 use std::task::Poll;
 use std::time::Duration;
@@ -14,13 +13,6 @@ use std::time::Duration;
 inventory::collect!(DispatchReg);
 
 const DEFAULT_DISPATCH_TIMEOUT: Duration = Duration::from_secs(5);
-
-#[doc(hidden)]
-#[derive(serde::Serialize, serde::Deserialize)]
-pub enum DispatchReply<T, E> {
-    Ok(T),
-    BusinessErr(E),
-}
 
 pub type DispatchFut =
     Pin<Box<dyn Future<Output = std::result::Result<Bytes, AskHandlerError>> + Send>>;
@@ -32,70 +24,6 @@ pub struct DispatchReg {
     pub name: &'static str,
     pub version: u32,
     pub call: DispatchCall,
-}
-
-/// 跨进程 dispatch 帧的信封。kind 只是 u16 路由号，滚动升级期两侧同一个 kind
-/// 可能对应不同的参数形状；identity 与 version 才能证明说的是同一个函数签名。
-#[doc(hidden)]
-#[derive(serde::Deserialize)]
-pub struct DispatchRequest {
-    pub identity: String,
-    pub version: u32,
-    pub payload: Bytes,
-}
-
-#[derive(serde::Serialize)]
-struct DispatchRequestRef<'a> {
-    identity: &'a str,
-    version: u32,
-    payload: &'a Bytes,
-}
-
-/// identity 与 version 不匹配的入站帧计数。固定低基数：一条无标签 counter，
-/// 带上 identity 或 kind 会让攻击者用伪造帧撑爆 metric 基数。
-static DISPATCH_SCHEMA_MISMATCH: AtomicU64 = AtomicU64::new(0);
-
-#[doc(hidden)]
-pub fn dispatch_request_bytes(
-    identity: &'static str,
-    version: u32,
-    payload: Bytes,
-) -> std::result::Result<Bytes, Reject> {
-    crate::postcard_bytes(&DispatchRequestRef {
-        identity,
-        version,
-        payload: &payload,
-    })
-}
-
-pub(crate) fn render_dispatch_metrics(output: &mut String) {
-    let _ = writeln!(output, "# TYPE kxed_dispatch_schema_mismatch_total counter");
-    let _ = writeln!(
-        output,
-        "kxed_dispatch_schema_mismatch_total {}",
-        DISPATCH_SCHEMA_MISMATCH.load(std::sync::atomic::Ordering::Relaxed)
-    );
-}
-
-/// 信封解不开、identity 或 version 对不上一律拒绝，绝不把字节交给 handler：
-/// 错解一份参数会让业务拿到一个从未被发送过的调用。
-pub(crate) fn invoke_dispatch(registration: &'static DispatchReg, frame: Bytes) -> DispatchFut {
-    let Some(request) = crate::postcard_from::<DispatchRequest>(&frame) else {
-        return schema_mismatch();
-    };
-    if request.identity != registration.name || request.version != registration.version {
-        return schema_mismatch();
-    }
-    (registration.call)(request.payload)
-}
-
-fn schema_mismatch() -> DispatchFut {
-    DISPATCH_SCHEMA_MISMATCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    Box::pin(async {
-        Err(AskHandlerError::from(Bytes::from_static(
-            b"dispatch schema mismatch",
-        )))
-    })
 }
 
 static DISPATCH_REGISTRY: LazyLock<HashMap<u16, &'static DispatchReg>> = LazyLock::new(|| {
@@ -244,23 +172,8 @@ async fn run_local_until<F: Future>(
         .unwrap_or(Err(DispatchRemoteError::Timeout))
 }
 
-#[doc(hidden)]
-pub async fn dispatch_local_until<F, T, E>(
-    route: DispatchRoute,
-    identity: &'static str,
-    future: F,
-    deadline: tokio::time::Instant,
-) -> std::result::Result<T, E>
-where
-    F: Future<Output = std::result::Result<T, E>>,
-    E: From<AppErr>,
-{
-    match run_local_until(&route.runtime, identity, future, deadline).await {
-        Ok(result) => result,
-        Err(error) => Err(E::from(error.into_app())),
-    }
-}
-
+/// `#[dispatch]` 的唯一执行入口。本机与远端走同一份帧：参数与应答都经 postcard 往返并受同一帧上限约束，
+/// 操作者随信封恢复，调用结果因此不随选路变化。
 #[doc(hidden)]
 pub async fn dispatch_remote_until(
     route: DispatchRoute,

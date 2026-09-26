@@ -1,5 +1,6 @@
 mod dispatch;
 mod dispatch_load;
+mod dispatch_wire;
 mod slot;
 
 #[cfg(test)]
@@ -9,14 +10,16 @@ pub(crate) use dispatch::dispatch_registration;
 #[cfg(not(test))]
 use dispatch::dispatch_registration;
 pub(crate) use dispatch::initialize_dispatch_registry;
-pub(crate) use dispatch::render_dispatch_metrics;
 pub use dispatch::{
-    dispatch_deadline, dispatch_error_from_reject, dispatch_local_until, dispatch_remote,
-    dispatch_remote_until, dispatch_remote_until_detailed, dispatch_request_bytes, dispatch_route,
-    DispatchCall, DispatchFut, DispatchReg, DispatchRemoteError, DispatchReply, DispatchRequest,
-    DispatchRoute,
+    dispatch_deadline, dispatch_error_from_reject, dispatch_remote, dispatch_remote_until,
+    dispatch_remote_until_detailed, dispatch_route, DispatchCall, DispatchFut, DispatchReg,
+    DispatchRemoteError, DispatchRoute,
 };
 pub(crate) use dispatch_load::DispatchLoad;
+pub(crate) use dispatch_wire::render_dispatch_metrics;
+pub use dispatch_wire::{
+    dispatch_reply_bytes, dispatch_request, dispatch_request_bytes, DispatchReply, DispatchRequest,
+};
 pub(crate) use slot::HandlerSlot;
 
 use crate::events::fanout_local;
@@ -155,7 +158,7 @@ impl MailboxHandler for AppMailbox {
         }
         if let Some(registration) = dispatch_registration(envelope.kind) {
             let active = self.dispatch_load.enter();
-            let future = dispatch::invoke_dispatch(registration, envelope.payload);
+            let future = dispatch_wire::invoke_dispatch(registration, envelope.payload);
             let runtime = self.runtime.clone();
             return Box::pin(async move {
                 let _active = active;

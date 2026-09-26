@@ -78,7 +78,9 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let kind_const = format_ident!("__KXED_DISPATCH_KIND_{upper}");
     let version_const = format_ident!("__KXED_DISPATCH_VERSION_{upper}");
     let identity_const = format_ident!("__KXED_DISPATCH_IDENTITY_{upper}");
+    let (public_attrs, local_attrs) = split_attrs(&input.attrs);
     let mut local_fn = input.clone();
+    local_fn.attrs = local_attrs;
     local_fn.vis = syn::Visibility::Inherited;
     local_fn.sig.ident = local_name.clone();
 
@@ -116,7 +118,6 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
         _ => quote! { (#(#arg_names),*) },
     };
-    let local_call = quote! { #local_name(#(#arg_names),*) };
     let remote_call = match typed.len() {
         0 => quote! { #local_name().await },
         1 => quote! { #local_name(decoded).await },
@@ -125,6 +126,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             #local_name(#(#arg_names),*).await
         }},
     };
+    // 本机执行也走同一份帧：参数与应答的编码、帧上限和操作者恢复都与远端相同。
     let expanded = quote! {
         const #kind_const: u16 = #kind;
         const #version_const: u32 = #version;
@@ -138,8 +140,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
                     Ok(value) => #kxed::DispatchReply::Ok(value),
                     Err(error) => #kxed::DispatchReply::BusinessErr(error),
                 };
-                #kxed::postcard_bytes(&reply)
-                    .map_err(|_| #kxed::AskHandlerError::TooLarge)
+                #kxed::dispatch_reply_bytes(#identity_const, &reply)
             })
         }
         #kxed::__inventory::submit! {
@@ -150,33 +151,47 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
                 call: #reg_fn,
             }
         }
+        #(#public_attrs)*
         #vis #sig {
             let route = match #kxed::dispatch_route() {
                 Ok(route) => route,
                 Err(error) => return Err(::std::convert::From::from(error)),
             };
             let deadline = #kxed::dispatch_deadline();
-            if route.is_local() {
-                #kxed::dispatch_local_until(route, #identity_const, #local_call, deadline).await
-            } else {
-                let payload = match #kxed::postcard_bytes(&#payload_expr)
-                    .and_then(|args| #kxed::dispatch_request_bytes(#identity_const, #version_const, args))
-                {
-                    Ok(payload) => payload,
-                    Err(reject) => return Err(::std::convert::From::from(#kxed::dispatch_error_from_reject(reject))),
-                };
-                match #kxed::dispatch_remote_until(route, #kind_const, payload, deadline).await {
-                    Ok(b) => match #kxed::postcard_from::<#kxed::DispatchReply<_, _>>(&b) {
-                        Some(#kxed::DispatchReply::Ok(value)) => Ok(value),
-                        Some(#kxed::DispatchReply::BusinessErr(error)) => Err(error),
-                        None => Err(::std::convert::From::from(#kxed::AppErr::message("dispatch decode"))),
-                    },
-                    Err(e) => Err(::std::convert::From::from(e)),
-                }
+            let payload = match #kxed::dispatch_request(#identity_const, #version_const, &#payload_expr) {
+                Ok(payload) => payload,
+                Err(error) => return Err(::std::convert::From::from(error)),
+            };
+            match #kxed::dispatch_remote_until(route, #kind_const, payload, deadline).await {
+                Ok(b) => match #kxed::postcard_from::<#kxed::DispatchReply<_, _>>(&b) {
+                    Some(#kxed::DispatchReply::Ok(value)) => Ok(value),
+                    Some(#kxed::DispatchReply::BusinessErr(error)) => Err(error),
+                    None => Err(::std::convert::From::from(#kxed::AppErr::message("dispatch decode"))),
+                },
+                Err(e) => Err(::std::convert::From::from(e)),
             }
         }
     };
     expanded.into()
+}
+
+const PUBLIC_ONLY_ATTRS: [&str; 3] = ["doc", "deprecated", "must_use"];
+const LINT_ATTRS: [&str; 4] = ["allow", "warn", "deny", "forbid"];
+
+/// 公开入口是用户可见的函数，文档、弃用与 lint 属性属于它；函数体移到私有函数后，
+/// 作用于函数体的属性（lint、其他属性宏）留在私有函数上。`cfg` 在宏展开之前已由 rustc 求值。
+fn split_attrs(attrs: &[syn::Attribute]) -> (Vec<syn::Attribute>, Vec<syn::Attribute>) {
+    let named =
+        |attr: &syn::Attribute, names: &[&str]| names.iter().any(|name| attr.path().is_ident(name));
+    let (public_only, local): (Vec<_>, Vec<_>) = attrs
+        .iter()
+        .cloned()
+        .partition(|attr| named(attr, &PUBLIC_ONLY_ATTRS));
+    let lints = local
+        .iter()
+        .filter(|attr| named(attr, &LINT_ATTRS))
+        .cloned();
+    (public_only.into_iter().chain(lints).collect(), local)
 }
 
 /// `#[dispatch]`、`#[task]` 与 `#[resident]` 共用同一张 u16 kind 表，派生 kind

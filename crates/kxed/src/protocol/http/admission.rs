@@ -1,8 +1,10 @@
-use crate::{AxumRouter, HttpRequestBody, HttpRequestGuard, Runtime};
+use crate::{AppErr, AxumRouter, HttpRequestBody, HttpRequestGuard, Runtime};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use futures_util::FutureExt;
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 
 pub(crate) fn track_http_requests(router: AxumRouter, runtime: Arc<Runtime>) -> AxumRouter {
@@ -31,7 +33,15 @@ pub(crate) fn track_http_requests(router: AxumRouter, runtime: Arc<Runtime>) -> 
                 }
                 let context = guard.request_context();
                 request.extensions_mut().insert(context.clone());
-                let response = kxed_core::audit::within_request(context, next.run(request)).await;
+                let handled = kxed_core::audit::within_request(context, next.run(request));
+                // hyper 不捕获 handler panic：不收口会中止整条连接，客户端只看到断连。
+                let response = AssertUnwindSafe(handled)
+                    .catch_unwind()
+                    .await
+                    .unwrap_or_else(|_| {
+                        guard.handler_panicked("request");
+                        AppErr::message("HTTP handler panicked").into_response()
+                    });
                 attach_request_guard(response, guard)
             }
         },

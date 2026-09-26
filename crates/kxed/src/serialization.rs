@@ -87,9 +87,19 @@ pub(crate) fn postcard_bytes_with_limit<T>(
 where
     T: serde::Serialize + ?Sized,
 {
+    postcard_encode(value, limit).map_err(encode_rejection)
+}
+
+/// 保留 postcard 原始错误：调用方需要区分超出帧上限与类型本身无法编码。
+pub(crate) fn postcard_encode<T>(
+    value: &T,
+    limit: usize,
+) -> std::result::Result<Bytes, postcard::Error>
+where
+    T: serde::Serialize + ?Sized,
+{
     postcard::serialize_with_flavor::<T, _, Vec<u8>>(value, BoundedBuffer::new(limit))
         .map(Bytes::from)
-        .map_err(encode_rejection)
 }
 
 fn encode_rejection(error: postcard::Error) -> Reject {

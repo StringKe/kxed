@@ -223,6 +223,8 @@ prelude 重导出 `Path`、`Query`、`Json`、`State` 及常用 method routing f
 
 `#[dispatch]` 的远端等待错误也转换为 `AppErr`：Busy、Overloaded、Closed 和 PeerDead 为 503，NoRoute 为 404，TooLarge 为 413，Timeout 为 504，Interrupted 为 502，handler 基础设施错误与 handler panic 为 500。业务函数返回的 `E` 不经过 `AppErr`。
 
+HTTP handler 或其 pipeline middleware panic 时返回 500，同一连接继续服务；handler 返回的流式响应体在响应头发出之后 panic 时，body 以错误结束并断开该连接。两者都增加 `kxed_handler_panic_total` 并写一条 `protocol="http"` 的 error 日志。
+
 每个 HTTP request 在进入 route graph 时获得内部短期 `ConnId`，response、错误或 future cancel 时由 request guard 释放。该活动期计入 `conn_count` 和 `kxed_connections`。`AppCtx` extractor 绑定 request 自己的 Runtime，不会在进程内下一次 App 启动后串到另一生命周期。
 
 业务 HTTP 和 WebSocket upgrade 共用独立于 WS/TCP connection slot 的 request semaphore。`server.http.max_in_flight` 默认 4096，范围 1..=`kxed::MAX_HTTP_IN_FLIGHT_LIMIT`，当前公开上限为 65536。最外层 pipeline 在进入 custom middleware 或 handler 前同步 `try_acquire`，满载或 admission 已关闭时固定返回 503，不创建等待 future、queue、per-request task 或 monitor。permit 移入 request guard，再随最终 response body 持有到完整 body、streaming body 或 upgrade response drop；handler 返回不等于 request 完成。`/healthz`、`/readyz` 和 `/metrics` 使用独立固定 64-slot operations semaphore，仍建立相同 request context 并持有 operations permit 到 body drop；业务满载不遮蔽运维面，运维面自身满载也固定返回 503。配置 `server.management.bind` 后这三个路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。shutdown 先关闭业务 semaphore，再停止 accept 并释放 listener，然后在统一 deadline 内等待已接纳 response 写完；deadline 到达时取消连接 owner，socket、handler、streaming body 与 permit 一起释放，shutdown 返回前这些 future 与 socket 一定已经不存在。operations semaphore 在连接 drain 结束后关闭，不因 readiness false 提前关闭。body drop 同步归还相应 permit。
@@ -444,9 +446,11 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 ### 7.8 Result dispatch
 
-`#[dispatch]` 标注一次请求响应 async function。参数和远端 `Result<T, E>` wire envelope 经过 postcard 编码，函数在具有 Task execution 资格的可用进程执行。选路比较 Task 和 dispatch 的负载，并立即预占目标，避免并发调用在 gossip 更新前集中选择同一进程；相同估计负载优先本机。本机调用不经过 TCP。远端业务 `Err(E)` 恢复原错误类型，不降级为字符串或 `AppErr`。route selection 后建立统一 deadline，本机直接调用与远端 Fabric Ask 消耗同一预算。
+`#[dispatch]` 标注一次请求响应 async function。参数和 `Result<T, E>` wire envelope 经过 postcard 编码，函数在具有 Task execution 资格的可用进程执行。选路比较 Task 和 dispatch 的负载，并立即预占目标，避免并发调用在 gossip 更新前集中选择同一进程；相同估计负载优先本机。本机调用不经过 TCP，但与远端使用同一份帧：参数信封与应答都必须能用 postcard 往返，编码后各自不超过 Fabric 单帧 payload 上限 64 KiB。因此同一次调用在 N=1 与 N>1 下得到相同结局：超出帧上限为 413；类型无法用 postcard 编码（如 `#[serde(flatten)]`、长度未知的序列）为 500 并写一条带 dispatch identity 的 warn 日志；无法解码（如依赖 `deserialize_any` 的 `serde_json::Value`）为 500。业务 `Err(E)` 恢复原错误类型，不降级为字符串或 `AppErr`。route selection 后建立统一 deadline，本机执行与远端 Fabric Ask 消耗同一预算。
 
-两条本机 dispatch 入口在每次 poll 业务 future 前检查统一 deadline，过期时不开始或恢复业务执行，返回既有 504 timeout 错误。该检查不能抢占已经进入的同步 poll。
+信封携带调用时的 `current_actor()`，执行侧在该操作者作用域内运行函数，本机执行与跨进程执行写出的审计操作者相同，见 [`AUDIT.md`](AUDIT.md)。信封的操作者是尾字段：滚动升级期旧进程发来的帧没有它，函数以 `system` 执行；新帧多出的尾字节被旧进程忽略。
+
+本机 dispatch 在每次 poll 业务 future 前检查统一 deadline，过期时不开始或恢复业务执行，返回既有 504 timeout 错误。该检查不能抢占已经进入的同步 poll。
 
 业务函数 panic 时，本机调用与远端执行得到同一结局：调用方收到 500 `AppErr`，调用方所在的 HTTP、WebSocket 或 TCP 连接不受影响；panic 所在的执行进程增加 `kxed_handler_panic_total`，并写一条带 dispatch identity 的 error 日志。
 
@@ -659,7 +663,7 @@ Task attempt 计数覆盖 Normal 和子任务的每次执行，包括重试前�
 
 Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和 `kxed_plugin_failure_total{plugin}`。Redis、SeaORM 等依赖探测失败会把对应 plugin health 置为 not ready，并使全局 readiness fail closed；恢复探测可以重新置 ready，但 shutdown 期间不会重新开放 admission。
 
-运行时日志记录 lifecycle、peer、kind、目标类别和错误，不记录 Fabric payload。Fabric Session 的 reader、writer 或 consumer panic、以及未关闭时意外返回，会先物理关闭该 Session、清除匹配 route、触发重连，并进入有界 Fabric task failure history，使 readiness fail closed。该日志只记录 peer、稳定 task 名和 task id，不渲染 panic message。框架生成的 WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只记录稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle` 字段，不渲染 `AppErr` message、panic message、payload、body 或 uid 原值。Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、numeric kind、TaskId 和声明 identity，不包含 panic message、Task payload、result 或 body。应用 handler 自己负责业务日志脱敏。
+运行时日志记录 lifecycle、peer、kind、目标类别和错误，不记录 Fabric payload。Fabric Session 的 reader、writer 或 consumer panic、以及未关闭时意外返回，会先物理关闭该 Session、清除匹配 route、触发重连，并进入有界 Fabric task failure history，使 readiness fail closed。该日志只记录 peer、稳定 task 名和 task id，不渲染 panic message。框架生成的 HTTP、WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只记录稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle` 字段，不渲染 `AppErr` message、panic message、payload、body 或 uid 原值。Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、numeric kind、TaskId 和声明 identity，不包含 panic message、Task payload、result 或 body。应用 handler 自己负责业务日志脱敏。
 
 [`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 提供 readiness、Task 存储错误、live-node decline、session mismatch、节点数超上限、放置探针静默、静默 session 回收、dial 失败、Busy ratio、inbound drop、Presence 收敛期扇出、panic、Livecell 转发失败、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比与跨进程 Event 版本不匹配共二十四条告警。公网 NGINX、Caddy、Gateway API 与 Ingress 示例不暴露 `/metrics`；EC2 从 localhost 抓取，Kubernetes 从集群内直接抓取每个 Pod。
 

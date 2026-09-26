@@ -213,6 +213,12 @@ impl PluginReadiness {
         self.admission.accepting.load(Ordering::Acquire)
     }
 
+    /// 每个 plugin 的动态 health 都为 ready。与 `is_ready` 分开：`not_ready_soft` 只让它转假，
+    /// admission 与 Fabric 放置候选集保持打开，进程的 `/readyz` 两者都要求。
+    pub fn plugins_ready(&self) -> bool {
+        self.plugins.read().iter().all(PluginHealth::is_ready)
+    }
+
     /// drain 窗口：本机不再接纳外部新工作，但仍是有效的放置与执行成员，
     /// 已接纳的 Resident 调用、Event 与本机 Task 必须跑完。
     pub fn is_draining(&self) -> bool {

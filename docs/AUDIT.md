@@ -58,12 +58,13 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 
 | 入口 | 操作者 |
 | --- | --- |
-| HTTP handler 与 HTTP pipeline 内的 middleware | 请求 primary guard 的身份，未登录时 `system` |
+| HTTP handler、HTTP pipeline 内的 middleware 与 handler 返回的流式响应体 | 请求 primary guard 的身份，未登录时 `system` |
 | WebSocket handler 整个连接期间 | 升级请求 primary guard 的身份，未登录时 `system` |
 | Livecell 组件回调、上传 handler 与跨节点转发的 owner 侧处理 | 页面 viewer 所属 guard 与 subject，匿名 viewer 时 `system`；不取 `/_livecell` 请求的 primary guard |
 | Event handler | `event`，事件不携带发布者 |
 | Resident 的 `activate`、`handle`、`tick`、`deactivate` | `resident`，调用方身份不进入实体 task |
 | Task handler、Map 与 MapReduce 的子任务、mapper、reducer | 提交者，即 `submit` 调用时的 `current_actor()`；持久模式写入 Task 记录，跨进程执行随帧携带，handler 内可用 `ctx.actor()` 读取 |
+| `#[dispatch]` 函数 | 调用方，即调用时的 `current_actor()`；本机执行与跨进程执行都随帧携带并在执行侧恢复 |
 | Cron occurrence 的 handler | `cron` |
 | Task 调度循环（领取、释放、Cron 推进） | `scheduler` |
 | 认证记录与内存 Task 的过期清理 | `janitor` |
