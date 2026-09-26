@@ -48,7 +48,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 cargo xtask gate
 ```
 
-它按下面的顺序执行全部 19 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
+它按下面的顺序执行全部 20 步，在首个失败处停止，逐步打印 `PASS`/`FAIL` 与耗时，并给出恢复命令。修好之后用 `cargo xtask gate --from <step>` 从失败那一步继续，不必从头重跑；`--only <step>` 只跑一步，`--list` 打印全部步骤名。
 
 `cargo xtask gate` 等价于依次执行：
 
@@ -56,6 +56,7 @@ cargo xtask gate
 cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
+test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc
@@ -87,7 +88,7 @@ nextest 用于失败诊断，不能替代完整门禁。比较覆盖时按测试
 
 不要为了加速删 `target/`。`cargo clean` 换来的是几十分钟全量重编，不是加速。
 
-依赖门禁固定为：
+依赖门禁是 gate 的 `advisory` 步骤，可用 `cargo xtask gate --only advisory` 单独运行。它需要 `cargo install cargo-audit --locked`，工具缺失时该步骤为 `FAIL`。步骤固定为：
 
 ```bash
 test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)"

@@ -5,11 +5,7 @@ mod spawn;
 mod ws;
 
 use anyhow::{bail, Result};
-use std::fs::File;
-use std::io::Read;
 use std::path::Path;
-
-const MAX_FAILURE_LOG_BYTES: usize = 1_048_576;
 
 pub fn run() -> Result<()> {
     if !cfg!(unix) {
@@ -42,10 +38,6 @@ pub fn run() -> Result<()> {
 }
 
 fn print_log(name: &str, path: &Path) {
-    if let Ok(file) = File::open(path) {
-        let mut buf = Vec::new();
-        let _ = std::io::Read::take(file, MAX_FAILURE_LOG_BYTES as u64).read_to_end(&mut buf);
-        eprintln!("=== {name} Log ===");
-        eprintln!("{}", String::from_utf8_lossy(&buf));
-    }
+    eprintln!("=== {name} Log ===");
+    eprintln!("{}", crate::support::failure_log_tail(path));
 }

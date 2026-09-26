@@ -8,7 +8,6 @@ use crate::support::{
 };
 use anyhow::{bail, ensure, Context, Result};
 use std::fs::File;
-use std::io::Read;
 use std::net::{TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -16,7 +15,6 @@ use std::time::Duration;
 
 const TCP_PORTS: &[u16] = &[8080, 9443, 7900];
 const UDP_PORTS: &[u16] = &[9444, 7901];
-const MAX_FAILURE_LOG_BYTES: usize = 1_048_576;
 
 pub fn run() -> Result<()> {
     if !cfg!(unix) {
@@ -128,33 +126,10 @@ fn launch(binary: &Path, log_path: &Path) -> Result<ChildGuard> {
 fn finish_process_result(process: &mut Child, log: &Path, result: Result<()>) -> Result<()> {
     if let Err(error) = result {
         force_cleanup(process);
-        let output = read_failure_log(log);
-        eprintln!("{output}");
+        eprintln!("{}", support::failure_log_tail(log));
         return Err(error);
     }
     Ok(())
-}
-
-fn read_failure_log(path: &Path) -> String {
-    let read = || -> std::io::Result<Vec<u8>> {
-        let file = File::open(path)?;
-        let mut bytes = Vec::with_capacity(MAX_FAILURE_LOG_BYTES.min(64 * 1_024));
-        file.take((MAX_FAILURE_LOG_BYTES + 1) as u64)
-            .read_to_end(&mut bytes)?;
-        Ok(bytes)
-    };
-    match read() {
-        Ok(mut bytes) => {
-            let truncated = bytes.len() > MAX_FAILURE_LOG_BYTES;
-            bytes.truncate(MAX_FAILURE_LOG_BYTES);
-            let mut output = String::from_utf8_lossy(&bytes).into_owned();
-            if truncated {
-                output.push_str("\nprocess log truncated at 1 MiB");
-            }
-            output
-        }
-        Err(error) => format!("could not read process log: {error}"),
-    }
 }
 
 fn assert_single_node_metrics() -> Result<()> {

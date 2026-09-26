@@ -176,3 +176,14 @@ async fn degraded_rejects_new_activation_but_preserves_existing_state() {
     manager.shutdown().await.unwrap();
     fabric.shutdown().await;
 }
+
+#[test]
+fn idle_metrics_report_primed_so_the_never_primed_alert_stays_quiet() {
+    let rendered = ResidentService::idle_metrics();
+    assert!(
+        rendered
+            .lines()
+            .any(|line| line == "kxed_placement_primed 1"),
+        "{rendered}"
+    );
+}

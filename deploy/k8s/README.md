@@ -62,7 +62,7 @@ kubectl -n kxed create secret generic kxed-resources \
   --from-file=access.toml="$KXED_RESOURCE_CONFIG_DIR/access.toml"
 ```
 
-仓库的本地运行验证可用 `cargo xtask k8s-runtime-prepare <context>` 准备 PostgreSQL、Redis 和随机 Secret。该命令只接受仓库的两个 kind 测试 context 或本机 `orbstack`，要求 `kxed` namespace 尚不存在，并拒绝覆盖已有资源。PostgreSQL 使用 PVC，应用 Pod 重建后 Task 数据保留；删除测试 namespace 会清理该 fixture。该命令不用于生产配置。
+仓库的本地运行验证可用 `cargo xtask k8s-runtime-prepare <context>` 准备 PostgreSQL、Redis 和随机 Secret。该命令只接受仓库的两个 kind 测试 context（`kind-kxed-runtime`、`kind-kxed-ingress-runtime`），与 `tests/deploy` 运行脚本的 context 要求一致，要求 `kxed` namespace 尚不存在，并拒绝覆盖已有资源。PostgreSQL 使用 PVC，应用 Pod 重建后 Task 数据保留；删除测试 namespace 会清理该 fixture。该命令不用于生产配置。
 
 不带公网入口，只创建 ClusterIP Service：
 
@@ -92,7 +92,7 @@ kubectl apply -k deploy/k8s/ingress/split
 
 从第一天就以 N=1 运行时，直接选择后文与入口匹配的最终 rollback overlay。它不是另一套 runtime，只是把同一个默认 `app` Deployment 固定为一个 replica 和空 seeds；扩到 N>1 时 apply 普通 `app` 或 `split` overlay。
 
-Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架据此生成 Fabric 和 gossip advertise 地址，并用 headless `kxed-mesh` 发现 seed。`publishNotReadyAddresses` 保持 `false`，readiness 只依赖本 Pod listener、gossip task 和 advertise 完成，不依赖成员汇合；同时启动的 Pod 会先各自 ready，再通过 DNS seed 汇合。Fabric TCP `7900` 和 gossip UDP `7901` 只由同 namespace、带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 访问，不经过 Gateway、Ingress 或公网 LoadBalancer。Fabric 没有 mTLS，握手后的数据帧也不加密；`split` 配置的 `fabric.psk` 只增加端点准入。跨 namespace 或跨信任域部署必须先提供等价的受控私网边界。
+Pod 用 downward API 的 `status.podIP` 注入 `KXED__FABRIC__POD_IP`，框架据此生成 Fabric 和 gossip advertise 地址，并用 headless `kxed-mesh` 发现 seed。`kxed-mesh` 设 `publishNotReadyAddresses: true`，DNS seed 同时返回未 ready 的 Pod。承载 Resident 放置的 Pod 在放置面第一次收敛前 `/readyz` 返回 503；如果 seed 只返回 ready Pod，空 namespace 首次部署或全部 Pod 同时重建时，各 Pod 都等对方 ready，gossip 永远无法汇合。发布未 ready 地址后，同时启动的 Pod 先经 DNS seed 汇合，放置面达到 quorum 后再各自 ready。该 Service 只承载 Fabric 与 gossip，不接业务流量，未 ready 的地址不会收到用户请求。Fabric TCP `7900` 和 gossip UDP `7901` 只由同 namespace、带 `app.kubernetes.io/name=kxed-full-backend` 标签的 Pod 访问，不经过 Gateway、Ingress 或公网 LoadBalancer。Fabric 没有 mTLS，握手后的数据帧也不加密；`split` 配置的 `fabric.psk` 只增加端点准入。跨 namespace 或跨信任域部署必须先提供等价的受控私网边界。
 
 公开 Gateway API 和 Ingress 只匹配 full-backend 的业务路径，任何 overlay 都不匹配 `/metrics`。`app` 与 `rollback` 的路由还发布 `/healthz`、`/readyz`；`split` 的 public Pod 只在 `9090` 提供这两个 endpoint，业务端口 `8080` 对它们返回 404，所以 `ingress/split` 与 `gateway-api/split` 用 patch 从共享路由中去掉这两条路径，`kustomize-contract` 按 `kxed-http` 后端 Pod 是否配置 `KXED__SERVER__MANAGEMENT__BIND` 要求发布或不发布它们。每个 Pod 都声明 `prometheus.io/scrape=true` 和路径 `/metrics`；Prometheus 使用 Pod discovery 直接抓取这些 Pod。`split` 必须同时抓 `public` 和 `background` Pod，不能只抓公开的 `kxed-http` Service。规则和标签合同见 [`deploy/observability`](../observability/README.md)。
 

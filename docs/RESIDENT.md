@@ -300,7 +300,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | `kxed_placement_left_at_evicted_total` | counter | 离开视图的前任记录被窗口挤掉的累计次数；被挤掉的前任不进握手目标集，这是一条 fail-open 路径 |
 | `kxed_placement_fence_skew_total` | counter | 本机墙钟落在一个已知 fence 的秒基数之后的累计次数 |
 | `kxed_placement_fence_skew_max_seconds` | gauge | 观察到的最大落后秒数；非零表示第 3.2 节的时钟前提正在被破坏 |
-| `kxed_placement_primed` | gauge | 1 表示本进程已经算出过第一份放置视图，0 表示仍在 bootstrapping |
+| `kxed_placement_primed` | gauge | 1 表示本进程已经算出过第一份放置视图，0 表示仍在 bootstrapping；没有放置面的进程（未声明 Resident 或未加入集群）恒为 1 |
 | `kxed_placement_unstable_identity` | gauge | `seeds` 非空但未显式配置 `fabric.node_id` 与 `fabric.generation` |
 | `kxed_placement_readiness` | gauge | 1 表示放置面按 readiness 计为可用；0 表示本进程 `resident_hosting=true` 且连续 degraded 超过 30 秒 |
 | `kxed_placement_claim_total` | counter | `outcome` = skipped/released/absent/retained/lease_wait/timeout/stale/backpressure，计数粒度见下文 |

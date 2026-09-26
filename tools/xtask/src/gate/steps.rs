@@ -69,6 +69,7 @@ pub fn all() -> Vec<Step> {
             DEFAULT_FEATURES,
         ),
         in_process("code-shape", || code_shape::run(Vec::new())),
+        in_process("advisory", super::advisory::run),
         spawn(
             "clippy",
             "cargo",

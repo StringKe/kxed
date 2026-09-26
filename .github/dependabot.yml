@@ -5,8 +5,20 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+  # docker ecosystem 同时更新 Dockerfile 与 Kubernetes manifest 中的 image。
   - package-ecosystem: docker
-    directory: /examples/full-backend
+    directories:
+      - /examples/full-backend
+      - /tests/deploy/resources
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+  - package-ecosystem: docker-compose
+    directories:
+      - /deploy/compose/caddy
+      - /deploy/compose/nginx
+      - /deploy/compose/split
+      - /deploy/compose/full-stack
     schedule:
       interval: weekly
     open-pull-requests-limit: 3

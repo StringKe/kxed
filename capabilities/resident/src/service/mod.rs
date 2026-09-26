@@ -119,11 +119,14 @@ impl ResidentService {
         output
     }
 
-    /// 进程内没有安装 `ResidentService` 时使用的全 0 指标文本。
+    /// 进程内没有安装 `ResidentService` 时使用的指标文本；没有放置就没有
+    /// bootstrap 阶段，`kxed_placement_primed` 与 `PlacementState::disabled()` 一样为 1。
     pub fn idle_metrics() -> String {
         let mut output =
             ResidentMetrics::default().render(0, ResidentSettings::default().capacity_instances);
-        output.push_str(&crate::placement::PlacementMetrics::default().render());
+        let placement = crate::placement::PlacementMetrics::default();
+        placement.set_primed(true);
+        output.push_str(&placement.render());
         output
     }
 

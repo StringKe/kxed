@@ -15,7 +15,8 @@ cargo xtask help
 | `compose-contract` | 校验 `deploy/compose` 的五种拓扑：`n1`、`nginx`、`caddy`、`split`、`full-stack` |
 | `compose-secrets <split\|full-stack>` | 为指定本地 Compose 拓扑准备配置与 secret |
 | `package` | 打包产品 crate，并在仓库外编译和运行 facade、直接 crate、Plugin 与 Fly 消费者 |
-| `protocol-smoke [options]` | 起真实进程跑 HTTP、业务 socket 与 WebSocket 三条链路的 round-trip |
+| `protocol-smoke [options]` | 作为 client 连接已运行的 full-backend 端点（`--http-port`、`--tcp-port`、`--udp-port` 必填），执行 HTTP、WebSocket、业务 TCP、业务 UDP、Task、MapReduce、Cron 与 Event 的 round-trip；不启动被测进程 |
+| `full-backend-token [--jwt-key-file <path>] [--user <subject>]` | 签发 full-backend 示例使用的 JWT；不传 `--user` 时签发 operator token，不传 `--jwt-key-file` 时使用本地示例密钥 |
 | `default-process-smoke` | 默认 assembly 的单进程启动到退出验证 |
 | `livecell-cluster-smoke` | livecell 多进程验证，覆盖跨节点转发与重挂 |
 | `task-cluster-smoke` | 共享数据库上的 Task 与 Cron 控制、执行者故障接管和计划延续 |

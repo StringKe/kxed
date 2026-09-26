@@ -1,3 +1,4 @@
+mod advisory;
 mod assets;
 mod steps;
 #[cfg(test)]

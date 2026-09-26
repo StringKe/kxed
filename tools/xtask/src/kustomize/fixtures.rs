@@ -6,10 +6,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 
 pub(crate) fn prepare(context: &str) -> Result<()> {
-    if !matches!(
-        context,
-        "kind-kxed-runtime" | "kind-kxed-ingress-runtime" | "orbstack"
-    ) {
+    if !matches!(context, "kind-kxed-runtime" | "kind-kxed-ingress-runtime") {
         bail!("runtime fixtures require an explicit repository test context");
     }
     let namespace = support::output(kube(context).args([

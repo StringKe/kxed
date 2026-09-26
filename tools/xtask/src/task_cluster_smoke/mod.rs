@@ -6,12 +6,8 @@ use crate::protocol::http::{self, Response};
 use crate::support;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::Value;
-use std::fs::File;
-use std::io::Read;
 use std::path::Path;
 use std::time::{Duration, Instant};
-
-const MAX_FAILURE_LOG_BYTES: usize = 1_048_576;
 
 pub fn run() -> Result<()> {
     if !cfg!(unix) {
@@ -148,10 +144,6 @@ pub(super) fn metric(port: u16, name: &str) -> Result<f64> {
 }
 
 fn print_log(name: &str, path: &Path) {
-    if let Ok(file) = File::open(path) {
-        let mut buf = Vec::new();
-        let _ = Read::take(file, MAX_FAILURE_LOG_BYTES as u64).read_to_end(&mut buf);
-        eprintln!("=== {name} Log ===");
-        eprintln!("{}", String::from_utf8_lossy(&buf));
-    }
+    eprintln!("=== {name} Log ===");
+    eprintln!("{}", support::failure_log_tail(path));
 }

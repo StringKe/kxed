@@ -30,6 +30,13 @@ require_command() {
   fi
 }
 
+require_match() {
+  if ! rg -q -- "$1" "$2"; then
+    echo "FAIL: $2 must contain a line matching: $1" >&2
+    exit 1
+  fi
+}
+
 require_command kubectl
 require_command cargo
 require_command rg
@@ -97,7 +104,15 @@ else
   echo "SKIP: promtool validation requires promtool or KXED_DEPLOY_DOCKER=1"
 fi
 
-rg -q 'package-ecosystem: docker' .github/dependabot.yml
+require_match '^  - package-ecosystem: docker$' .github/dependabot.yml
+require_match '^  - package-ecosystem: docker-compose$' .github/dependabot.yml
+# 按 digest 固定的镜像只有在 Dependabot 覆盖其目录时才会收到安全更新。
+while IFS= read -r manifest; do
+  if ! rg -q -F -x -- "      - /$(dirname "$manifest")" .github/dependabot.yml; then
+    echo "FAIL: $manifest pins an image by digest but its directory is not in .github/dependabot.yml" >&2
+    exit 1
+  fi
+done < <(rg -l '^\s*(image:|(?i:from)\s).*@sha256:' deploy tests/deploy examples -g '*.yaml' -g '*.yml' -g 'Dockerfile')
 # 用两遍纯字符串匹配代替 PCRE2 lookahead：rg 的默认正则引擎不支持
 # `(?!...)`，未编译 pcre2 支持的环境下 `rg --pcre2` 会直接报错，而
 # `if rg ...; then` 吞掉这个退出码，让检查静默变成误报 PASS。
@@ -107,14 +122,14 @@ while IFS= read -r line; do
     exit 1
   fi
 done < <(rg -n 'cargo (build|check|clippy|doc|test)' examples/full-backend/Dockerfile || true)
-echo "PASS: Dependabot covers Dockerfile bases and Cargo is locked"
+echo "PASS: Dependabot covers every digest-pinned image and Cargo is locked"
 
-rg -q '^KillSignal=SIGTERM$' deploy/ec2/kxed.service
-rg -q '^TimeoutStopSec=20s$' deploy/ec2/kxed.service
-rg -q '^LimitNOFILE=65536$' deploy/ec2/kxed.service
-rg -q '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256$' deploy/ec2/kxed.service
-rg -q '^NoNewPrivileges=true$' deploy/ec2/kxed.service
-rg -q '^ProtectSystem=strict$' deploy/ec2/kxed.service
+require_match '^KillSignal=SIGTERM$' deploy/ec2/kxed.service
+require_match '^TimeoutStopSec=20s$' deploy/ec2/kxed.service
+require_match '^LimitNOFILE=65536$' deploy/ec2/kxed.service
+require_match '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256$' deploy/ec2/kxed.service
+require_match '^NoNewPrivileges=true$' deploy/ec2/kxed.service
+require_match '^ProtectSystem=strict$' deploy/ec2/kxed.service
 if command -v systemd-analyze >/dev/null 2>&1 || [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   systemd_dir="$(mktemp -d "${TMPDIR:-/tmp}/kxed-systemd.XXXXXX")"
   systemd_unit="$systemd_dir/kxed.service"
@@ -142,15 +157,15 @@ else
 fi
 
 cargo xtask ec2-env-contract
-rg -q 'server 127\.0\.0\.1:19443;' deploy/ec2/nginx/nginx.conf
-rg -q 'server 127\.0\.0\.1:19444;' deploy/ec2/nginx/nginx.conf
-rg -q 'proxy_timeout 60s;' deploy/ec2/nginx/nginx.conf
-rg -q '^worker_rlimit_nofile 65536;$' deploy/ec2/nginx/nginx.conf
-rg -q '^    worker_connections 16384;$' deploy/ec2/nginx/nginx.conf
-rg -q 'location = /metrics' deploy/ec2/nginx/nginx.conf
-rg -q '@metrics path /metrics' deploy/ec2/caddy/Caddyfile
-rg -q 'respond @metrics 404' deploy/ec2/caddy/Caddyfile
-rg -q '^LimitNOFILE=65536$' deploy/ec2/caddy/kxed.conf
+require_match 'server 127\.0\.0\.1:19443;' deploy/ec2/nginx/nginx.conf
+require_match 'server 127\.0\.0\.1:19444;' deploy/ec2/nginx/nginx.conf
+require_match 'proxy_timeout 60s;' deploy/ec2/nginx/nginx.conf
+require_match '^worker_rlimit_nofile 65536;$' deploy/ec2/nginx/nginx.conf
+require_match '^    worker_connections 16384;$' deploy/ec2/nginx/nginx.conf
+require_match 'location = /metrics' deploy/ec2/nginx/nginx.conf
+require_match '@metrics path /metrics' deploy/ec2/caddy/Caddyfile
+require_match 'respond @metrics 404' deploy/ec2/caddy/Caddyfile
+require_match '^LimitNOFILE=65536$' deploy/ec2/caddy/kxed.conf
 if rg -n 'server 127\.0\.0\.1:944[34];' deploy/ec2/nginx/nginx.conf; then
   echo "FAIL: NGINX upstream ports must not conflict with public listen ports" >&2
   exit 1
@@ -159,12 +174,38 @@ if rg -n 'value: /metrics|path: /metrics' deploy/k8s/gateway-api deploy/k8s/ingr
   echo "FAIL: public Kubernetes routes must not expose /metrics" >&2
   exit 1
 fi
-rg -q '^USER 10001:10001$' examples/full-backend/Dockerfile
-rg -q '^ENTRYPOINT \["/usr/local/bin/kxed-full-backend"\]$' examples/full-backend/Dockerfile
-if rg -n '^FROM [^[:space:]@]+(:[^[:space:]@]+)?(?: AS .*)?$' examples/full-backend/Dockerfile; then
-  echo "FAIL: Docker base images must be pinned by digest" >&2
-  exit 1
-fi
+require_match '^USER 10001:10001$' examples/full-backend/Dockerfile
+require_match '^ENTRYPOINT \["/usr/local/bin/kxed-full-backend"\]$' examples/full-backend/Dockerfile
+# 跳过 `--platform=...` 等 flag 取 image 引用；引用前面已声明的 stage 名不需要 digest。
+stages=()
+while IFS= read -r line; do
+  read -r -a words <<<"$line"
+  image=""
+  for word in "${words[@]:1}"; do
+    if [[ "$word" != --* ]]; then
+      image="$word"
+      break
+    fi
+  done
+  if [[ "${#words[@]}" -ge 2 && "$(printf '%s' "${words[${#words[@]}-2]}" | tr '[:upper:]' '[:lower:]')" == "as" ]]; then
+    alias_name="${words[${#words[@]}-1]}"
+  else
+    alias_name=""
+  fi
+  known_stage=0
+  for stage in ${stages[@]+"${stages[@]}"}; do
+    if [[ "$stage" == "$image" ]]; then
+      known_stage=1
+    fi
+  done
+  if [[ "$known_stage" == 0 && "$image" != *@sha256:* ]]; then
+    echo "FAIL: Docker base images must be pinned by digest: $line" >&2
+    exit 1
+  fi
+  if [[ -n "$alias_name" ]]; then
+    stages+=("$alias_name")
+  fi
+done < <(rg -i '^\s*FROM\s' examples/full-backend/Dockerfile)
 if rg -n '^EXPOSE .*79(00|01)' examples/full-backend/Dockerfile; then
   echo "FAIL: the container image must not advertise private Fabric ports" >&2
   exit 1
@@ -210,8 +251,8 @@ if rg -n --glob '!static.sh' 'KXED__FABRIC__PSK[[:space:]]*[:=][[:space:]]*[^[:s
   echo "FAIL: the shared Fabric PSK must come from a mounted secret, not an asset literal" >&2
   exit 1
 fi
-rg -q '^\*$' deploy/compose/split/secrets/.gitignore
-rg -q '^\*$' deploy/compose/full-stack/secrets/.gitignore
+require_match '^\*$' deploy/compose/split/secrets/.gitignore
+require_match '^\*$' deploy/compose/full-stack/secrets/.gitignore
 echo "PASS: no deployment asset carries a literal Fabric PSK"
 
 if command -v kubeconform >/dev/null 2>&1; then

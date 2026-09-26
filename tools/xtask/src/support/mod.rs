@@ -3,6 +3,8 @@ pub mod process;
 
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
@@ -51,6 +53,34 @@ pub fn output(command: &mut Command) -> Result<Output> {
     Ok(output)
 }
 
+const MAX_FAILURE_LOG_BYTES: u64 = 1_048_576;
+
+/// 失败原因通常在日志末尾，所以超限时保留尾部并标明截断。
+pub fn failure_log_tail(path: &Path) -> String {
+    let read = || -> std::io::Result<(Vec<u8>, bool)> {
+        let mut file = File::open(path)?;
+        let length = file.metadata()?.len();
+        let truncated = length > MAX_FAILURE_LOG_BYTES;
+        if truncated {
+            file.seek(SeekFrom::Start(length - MAX_FAILURE_LOG_BYTES))?;
+        }
+        let mut bytes = Vec::new();
+        file.take(MAX_FAILURE_LOG_BYTES).read_to_end(&mut bytes)?;
+        Ok((bytes, truncated))
+    };
+    match read() {
+        Ok((bytes, truncated)) => {
+            let text = String::from_utf8_lossy(&bytes);
+            if truncated {
+                format!("process log truncated; showing the last 1 MiB\n{text}")
+            } else {
+                text.into_owned()
+            }
+        }
+        Err(error) => format!("could not read process log {}: {error}", path.display()),
+    }
+}
+
 pub fn cargo_metadata(root: &Path) -> Result<Value> {
     let output = output(Command::new("cargo").current_dir(root).args([
         "metadata",
@@ -75,9 +105,26 @@ pub fn target_directory(root: &Path) -> Result<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::metadata_target_directory;
+    use super::{failure_log_tail, metadata_target_directory};
     use serde_json::json;
     use std::path::Path;
+
+    #[test]
+    fn an_oversized_failure_log_keeps_the_tail_and_says_it_was_truncated() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        let mut content = "startup-line\n".to_string();
+        content.push_str(&"x".repeat(1_048_576));
+        content.push_str("\nfinal-failure-line\n");
+        std::fs::write(file.path(), content).unwrap();
+        let output = failure_log_tail(file.path());
+        assert!(
+            output.starts_with("process log truncated"),
+            "{}",
+            &output[..80]
+        );
+        assert!(output.ends_with("final-failure-line\n"));
+        assert!(!output.contains("startup-line"));
+    }
 
     #[test]
     fn target_directory_comes_from_cargo_metadata_and_is_required() {

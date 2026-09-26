@@ -147,8 +147,8 @@ fn validate_mesh(documents: &[Value]) -> Result<()> {
         "kxed-mesh must be headless",
     )?;
     contract(
-        boolean(mesh, &["spec", "publishNotReadyAddresses"]) == Some(false),
-        "kxed-mesh must not publish unready addresses",
+        boolean(mesh, &["spec", "publishNotReadyAddresses"]) == Some(true),
+        "kxed-mesh must publish unready addresses so cold-start gossip discovery does not wait for readiness",
     )?;
     let mut ports = BTreeMap::new();
     for port in sequence(mesh, &["spec", "ports"], "kxed-mesh ports")? {
@@ -163,4 +163,27 @@ fn validate_mesh(documents: &[Value]) -> Result<()> {
         ports == expected,
         "kxed-mesh must expose only private Fabric TCP and gossip UDP",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_documents, validate_mesh};
+    use crate::support::workspace_root;
+
+    #[test]
+    fn mesh_service_publishes_unready_pods_for_cold_start_discovery() {
+        let path = workspace_root().join("deploy/k8s/base/mesh-service.yaml");
+        let source = std::fs::read_to_string(&path).unwrap();
+        validate_mesh(&parse_documents(&source, "mesh-service.yaml").unwrap()).unwrap();
+
+        let gated = source.replace(
+            "publishNotReadyAddresses: true",
+            "publishNotReadyAddresses: false",
+        );
+        let error = validate_mesh(&parse_documents(&gated, "gated").unwrap()).unwrap_err();
+        assert!(
+            error.to_string().contains("publish unready addresses"),
+            "{error}"
+        );
+    }
 }
