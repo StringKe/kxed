@@ -1,4 +1,7 @@
-use crate::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore, RevokeScope};
+use crate::{
+    AuthError, AuthFuture, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions,
+    AuthStore, LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
+};
 use kxed_core::testing::PluginHarness;
 use kxed_plugin_session::tower_sessions::{
     session::{Id, Record},
@@ -122,6 +125,75 @@ async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion(
     }
 }
 
+/// 在换租户准备新记录时模拟管理员并发撤销旧记录。
+struct RevokeDuringSwitch {
+    store: Arc<MemoryAuthStore>,
+    armed: std::sync::Mutex<Option<(String, RevokeScope)>>,
+}
+
+impl AuthSessionValidator for RevokeDuringSwitch {
+    fn valid<'a>(&'a self, record: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async move {
+            let armed = self
+                .armed
+                .lock()
+                .unwrap()
+                .take_if(|(current, _)| *current != record.info.id);
+            if let Some((_, scope)) = armed {
+                self.store.revoke(&record.principal.subject, scope).await?;
+            }
+            Ok(true)
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_tenant_change_racing_a_revocation_does_not_issue_a_live_session() {
+    for revoke_all in [false, true] {
+        let cookies = MokaStore::new(Some(16));
+        let store = Arc::new(MemoryAuthStore::new(16).unwrap());
+        let validator = Arc::new(RevokeDuringSwitch {
+            store: store.clone(),
+            armed: std::sync::Mutex::new(None),
+        });
+        let mut running = PluginHarness::new()
+            .plugin(SessionPlugin::with_store(cookies.clone()))
+            .plugin(
+                AuthPlugin::new()
+                    .with_store(store)
+                    .with_sessions()
+                    .with_validator(validator.clone()),
+            )
+            .boot()
+            .await
+            .unwrap();
+        let auth = running.state::<AuthSessions>().unwrap();
+        let session = Session::new(None, Arc::new(cookies.clone()), None);
+        let info = auth
+            .login(
+                &session,
+                AuthPrincipal::new("alice"),
+                LoginOptions::default(),
+            )
+            .await
+            .unwrap();
+        let scope = if revoke_all {
+            RevokeScope::All
+        } else {
+            RevokeScope::Session(info.id.clone())
+        };
+        *validator.armed.lock().unwrap() = Some((info.id, scope));
+        assert_eq!(
+            auth.change_session_tenant(&session, Some("tenant-a".into()))
+                .await,
+            Err(AuthError::Unauthorized)
+        );
+        assert!(auth.sessions("alice").await.unwrap().is_empty());
+        assert!(auth.authenticate_session(&session).await.unwrap().is_none());
+        running.shutdown().await.unwrap();
+    }
+}
+
 #[derive(Clone, Debug)]
 struct SlowCookieStore {
     inner: MokaStore,
@@ -185,7 +257,7 @@ async fn long_connection_validation_bounds_cookie_store_reads() {
     )
     .await
     .expect("cookie validation must finish within its configured deadline");
-    assert_eq!(result, Err(crate::AuthError::Unavailable));
+    assert_eq!(result, Err(AuthError::Unavailable));
     cookies.stalled.store(false, Ordering::SeqCst);
     running.shutdown().await.unwrap();
 }

@@ -83,6 +83,56 @@ pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStor
         .unwrap()
         .is_none());
 
+    let token = auth
+        .issue_token(AuthPrincipal::new("swap-user"), LoginOptions::default())
+        .await
+        .unwrap();
+    let now = token.session.created_at;
+    let mut replacement = first
+        .load(&token.session.id, now, false)
+        .await
+        .unwrap()
+        .unwrap();
+    replacement.info.id = "a".repeat(32);
+    replacement.principal.tenant = Some("tenant-b".into());
+    replacement.info.tenant = replacement.principal.tenant.clone();
+    assert!(second
+        .replace(&token.session.id, replacement.clone(), now)
+        .await
+        .unwrap());
+    assert!(first
+        .load(&token.session.id, now, false)
+        .await
+        .unwrap()
+        .is_none());
+    let stored = first
+        .load(&replacement.info.id, now, false)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.info.tenant.as_deref(), Some("tenant-b"));
+    let mut late = replacement.clone();
+    late.info.id = "b".repeat(32);
+    assert!(!first
+        .replace(&token.session.id, late.clone(), now)
+        .await
+        .unwrap());
+    assert!(second
+        .load(&late.info.id, now, false)
+        .await
+        .unwrap()
+        .is_none());
+    late.principal.subject = "other-user".into();
+    late.info.subject = "other-user".into();
+    assert!(!first
+        .replace(&replacement.info.id, late, now)
+        .await
+        .unwrap());
+    assert_eq!(
+        second.revoke("swap-user", RevokeScope::All).await.unwrap(),
+        1
+    );
+
     let mut devices = Vec::new();
     for device in ["phone", "phone "] {
         devices.push(

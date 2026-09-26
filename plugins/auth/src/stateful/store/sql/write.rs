@@ -2,7 +2,9 @@ use super::{
     active, unavailable, AuthError, LoginPolicy, RevokeScope, SqlAuthStore, StoredAuthSession,
     ACCOUNTS, TABLE,
 };
-use sea_orm::sea_query::{Cond, Expr, ExprTrait, LockType, OnConflict, Order, Query};
+use sea_orm::sea_query::{
+    Cond, Expr, ExprTrait, InsertStatement, LockType, OnConflict, Order, Query,
+};
 use sea_orm::{
     ConnectionTrait, DatabaseTransaction, DbBackend, IsolationLevel, SqliteTransactionMode,
     TransactionOptions, TransactionTrait,
@@ -57,22 +59,19 @@ impl SqlAuthStore {
         limit: usize,
         now: i64,
     ) -> Result<(), AuthError> {
-        if !(1..=1_024).contains(&limit) || !session.active(now) {
+        if !(1..=1_024).contains(&limit) {
             return Err(AuthError::Invalid);
         }
-        let body = serde_json::to_string(&session).map_err(|_| AuthError::Invalid)?;
-        if body.len() > 32_768 {
-            return Err(AuthError::Invalid);
-        }
-        let transaction = self.lock_account(&session.principal.subject).await?;
+        let subject = session.principal.subject.clone();
         // MySQL 排序规则可能忽略尾部空格，摘要保持设备标签的逐字节匹配。
         let device = crate::stateful::token::digest(&session.info.device);
+        let row = self.row(session, now)?;
+        let transaction = self.lock_account(&subject).await?;
         let mut expired_or_replaced = Cond::any().add(active(now).not());
         match policy {
             LoginPolicy::Concurrent => (),
             LoginPolicy::ReplaceDevice => {
-                expired_or_replaced =
-                    expired_or_replaced.add(Expr::col("device").eq(device.clone()));
+                expired_or_replaced = expired_or_replaced.add(Expr::col("device").eq(device));
             }
             LoginPolicy::ReplaceAll => {
                 expired_or_replaced = expired_or_replaced.add(Expr::val(1).eq(1));
@@ -80,14 +79,14 @@ impl SqlAuthStore {
         }
         let query = Query::delete()
             .from_table(TABLE)
-            .cond_where(self.account(&session.principal.subject))
+            .cond_where(self.account(&subject))
             .cond_where(expired_or_replaced)
             .to_owned();
         transaction.execute(&query).await.map_err(unavailable)?;
         let query = Query::select()
             .from(TABLE)
             .expr_as(Expr::col("id").count(), "count")
-            .cond_where(self.account(&session.principal.subject))
+            .cond_where(self.account(&subject))
             .to_owned();
         let count: i64 = transaction
             .query_one(&query)
@@ -99,7 +98,48 @@ impl SqlAuthStore {
         if count >= limit as i64 {
             return Err(AuthError::Capacity);
         }
-        let query = Query::insert()
+        transaction.execute(&row).await.map_err(unavailable)?;
+        transaction.commit().await.map_err(unavailable)
+    }
+
+    pub(super) async fn swap(
+        &self,
+        current: &str,
+        session: StoredAuthSession,
+        now: i64,
+    ) -> Result<bool, AuthError> {
+        let subject = session.principal.subject.clone();
+        let row = self.row(session, now)?;
+        let transaction = self.lock_account(&subject).await?;
+        let query = Query::delete()
+            .from_table(TABLE)
+            .cond_where(self.account(&subject))
+            .and_where(Expr::col("id").eq(current))
+            .cond_where(active(now))
+            .to_owned();
+        if transaction
+            .execute(&query)
+            .await
+            .map_err(unavailable)?
+            .rows_affected()
+            != 1
+        {
+            return Ok(false);
+        }
+        transaction.execute(&row).await.map_err(unavailable)?;
+        transaction.commit().await.map_err(unavailable)?;
+        Ok(true)
+    }
+
+    fn row(&self, session: StoredAuthSession, now: i64) -> Result<InsertStatement, AuthError> {
+        if !session.active(now) {
+            return Err(AuthError::Invalid);
+        }
+        let body = serde_json::to_string(&session).map_err(|_| AuthError::Invalid)?;
+        if body.len() > 32_768 {
+            return Err(AuthError::Invalid);
+        }
+        Ok(Query::insert()
             .into_table(TABLE)
             .columns([
                 "namespace",
@@ -115,15 +155,13 @@ impl SqlAuthStore {
                 self.namespace.clone().into(),
                 session.info.id.into(),
                 crate::stateful::token::digest(&session.principal.subject).into(),
-                device.into(),
+                crate::stateful::token::digest(&session.info.device).into(),
                 session.info.expires_at.into(),
                 (session.info.idle_seconds as i64).into(),
                 session.info.last_seen_at.into(),
                 body.into(),
             ])
-            .to_owned();
-        transaction.execute(&query).await.map_err(unavailable)?;
-        transaction.commit().await.map_err(unavailable)
+            .to_owned())
     }
 
     pub(super) async fn remove(&self, subject: &str, scope: RevokeScope) -> Result<u64, AuthError> {

@@ -46,7 +46,7 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 | `RevokeScope::Except(id)` | 保留指定记录，撤销其他记录 |
 | `RevokeScope::All` | 全端下线，包括所有 token 和 session |
 | `logout(session)` | 撤销当前 cookie 关联的认证记录并 flush session |
-| `change_session_tenant(session, tenant)` | 用新租户重新验证 principal，撤销旧记录并轮换 cookie，保留原绝对到期时间 |
+| `change_session_tenant(session, tenant)` | 用新租户重新验证 principal，轮换 cookie，由 `AuthStore::replace` 把旧记录原子换成新记录，保留原绝对到期时间；旧记录已被并发撤销时不签发新记录，清空 cookie session 并返回 `Unauthorized` |
 | `validate_identity(identity)` | 为长连接重新验证身份，不延长闲置期限 |
 | `record_activity(identity)` | 重新验证并记录客户端活动 |
 
@@ -66,7 +66,7 @@ HTTP 每次认证刷新活动时间。Livecell WebSocket 在接入、命令、�
 
 `SqlAuthStore::migrate(&database)` 幂等创建 `kxed_auth_accounts` 与 `kxed_auth_sessions`。`SqlAuthStore::new(database, namespace)` 使用已迁移的连接，namespace 为 1..=64 bytes 的字母、数字、`.`、`_`、`-`。SQL 条件总是包含 namespace。数据库连接由调用方管理，AuthPlugin 不关闭共享连接。
 
-SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断和撤销在同一账户行锁下执行，防止跨实例超额签发或部分替换。后台清理先按摘要顺序锁住本批记录所属的账户行再删除，与登录保持相同的加锁顺序。MySQL 写事务使用 READ COMMITTED，不同 subject 的并发登录不会因间隙锁互相死锁；SQLite 写事务以 IMMEDIATE 开始。账户行保留作为串行化依据；账户永久删除且所有访问停止后，应用可以在自己的删除事务中清理相应锚点。存储自定义实现必须保持相同原子性。
+SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断、换租户替换和撤销在同一账户行锁下执行，防止跨实例超额签发或部分替换。后台清理先按摘要顺序锁住本批记录所属的账户行再删除，与登录保持相同的加锁顺序。MySQL 写事务使用 READ COMMITTED，不同 subject 的并发登录不会因间隙锁互相死锁；SQLite 写事务以 IMMEDIATE 开始。账户行保留作为串行化依据；账户永久删除且所有访问停止后，应用可以在自己的删除事务中清理相应锚点。存储自定义实现必须保持相同原子性。
 
 AuthPlugin 启动检查存储可用性。plugin 所有的后台任务按配置分批删除过期认证记录，失败将 readiness 设为 NotReady，恢复后设为 Ready。shutdown 和启动回滚取消该任务。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
 

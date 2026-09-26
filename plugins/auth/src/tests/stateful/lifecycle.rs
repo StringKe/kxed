@@ -46,6 +46,14 @@ impl AuthStore for MonitoredStore {
     ) -> AuthFuture<'_, ()> {
         self.inner.issue(record, policy, limit, now)
     }
+    fn replace<'a>(
+        &'a self,
+        current: &'a str,
+        record: StoredAuthSession,
+        now: i64,
+    ) -> AuthFuture<'a, bool> {
+        self.inner.replace(current, record, now)
+    }
     fn load<'a>(
         &'a self,
         id: &'a str,

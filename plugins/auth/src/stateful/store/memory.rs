@@ -66,6 +66,31 @@ impl AuthStore for MemoryAuthStore {
         })
     }
 
+    fn replace<'a>(
+        &'a self,
+        current: &'a str,
+        session: StoredAuthSession,
+        now: i64,
+    ) -> AuthFuture<'a, bool> {
+        Box::pin(async move {
+            if !session.active(now) {
+                return Err(AuthError::Invalid);
+            }
+            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
+            if !records.get(current).is_some_and(|record| {
+                record.active(now) && record.principal.subject == session.principal.subject
+            }) {
+                return Ok(false);
+            }
+            if records.contains_key(&session.info.id) {
+                return Err(AuthError::Capacity);
+            }
+            records.remove(current);
+            records.insert(session.info.id.clone(), session);
+            Ok(true)
+        })
+    }
+
     fn load<'a>(
         &'a self,
         id: &'a str,

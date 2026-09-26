@@ -19,6 +19,13 @@ pub trait AuthStore: Send + Sync + 'static {
         limit: usize,
         now: i64,
     ) -> AuthFuture<'_, ()>;
+    /// 与 issue、revoke 同一串行化下，`current` 仍属于同一 subject 且有效时删除它并写入 `session`，返回 true；否则不写入并返回 false。
+    fn replace<'a>(
+        &'a self,
+        current: &'a str,
+        session: StoredAuthSession,
+        now: i64,
+    ) -> AuthFuture<'a, bool>;
     fn load<'a>(
         &'a self,
         id: &'a str,

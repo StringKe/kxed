@@ -172,6 +172,14 @@ impl AuthStore for SqlAuthStore {
     ) -> AuthFuture<'_, ()> {
         Box::pin(self.insert(session, policy, limit, now))
     }
+    fn replace<'a>(
+        &'a self,
+        current: &'a str,
+        session: StoredAuthSession,
+        now: i64,
+    ) -> AuthFuture<'a, bool> {
+        Box::pin(self.swap(current, session, now))
+    }
     fn load<'a>(
         &'a self,
         id: &'a str,

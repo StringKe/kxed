@@ -32,6 +32,20 @@ impl AuthSessions {
             return Err(AuthError::Unauthorized);
         }
         self.logout(session).await?;
+        self.bind(session, &mut record).await?;
+        let info = record.info.clone();
+        if let Err(error) = self.persist(record, options.policy).await {
+            session.flush().await.map_err(|_| AuthError::Unavailable)?;
+            return Err(error);
+        }
+        Ok(info)
+    }
+
+    async fn bind(
+        &self,
+        session: &Session,
+        record: &mut StoredAuthSession,
+    ) -> Result<(), AuthError> {
         session
             .cycle_id()
             .await
@@ -45,12 +59,7 @@ impl AuthSessions {
         if record.cookie_id.is_none() {
             return Err(AuthError::Unavailable);
         }
-        let info = record.info.clone();
-        if let Err(error) = self.persist(record, options.policy).await {
-            session.flush().await.map_err(|_| AuthError::Unavailable)?;
-            return Err(error);
-        }
-        Ok(info)
+        Ok(())
     }
 
     pub async fn authenticate_session(
@@ -106,11 +115,9 @@ impl AuthSessions {
             .authenticate_session(session)
             .await?
             .ok_or(AuthError::Unauthorized)?;
+        let current = identity.auth_session().ok_or(AuthError::Unauthorized)?;
         let mut record = self
-            .valid_record(
-                identity.auth_session().ok_or(AuthError::Unauthorized)?,
-                false,
-            )
+            .valid_record(current, false)
             .await?
             .ok_or(AuthError::Unauthorized)?;
         record.principal.tenant = tenant;
@@ -127,7 +134,22 @@ impl AuthSessions {
             idle_seconds: Some(record.info.idle_seconds.min(lifetime)),
             ..LoginOptions::default()
         };
-        self.login(session, record.principal, options).await
+        let mut replacement = self.prepare(record.principal, AuthKind::Session, &options)?;
+        if !self.principal_valid(&replacement).await? {
+            return Err(AuthError::Unauthorized);
+        }
+        session.flush().await.map_err(|_| AuthError::Unavailable)?;
+        self.bind(session, &mut replacement).await?;
+        let info = replacement.info.clone();
+        // 旧记录与新记录在存储的同一账户串行化内互换，旧记录已被并发撤销时不签发新记录。
+        let result = self.store.replace(current, replacement, now()?).await;
+        if result != Ok(true) {
+            session.flush().await.map_err(|_| AuthError::Unavailable)?;
+        }
+        match result? {
+            true => Ok(info),
+            false => Err(AuthError::Unauthorized),
+        }
     }
 
     pub(super) async fn cookie_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
