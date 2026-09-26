@@ -1,15 +1,14 @@
 # kxed-smoke
 
-`kxed-smoke` 是进程级验证 crate，不是发布的 framework package。它提供两个真实 binary：
+`kxed-smoke` 是进程级验证 crate，不是发布的 framework package。它只有一个 binary：用 `kxed::App` 注册 `GET /hi`，经 `App::run` 启动完整 facade runtime，收到 SIGTERM 或 Ctrl-C 后关闭。
 
-- `kxed-smoke`：用 `kxed::App` 注册最小 HTTP 路由并启动完整 facade runtime，用于真实进程启动、路由与健康行为的 smoke 验证；
-- `kxed-http-cmp`：同一 endpoint 下对拍 `kxed` 与裸 axum 的本机 HTTP 吞吐，用于观察默认 assembly 的相对开销。
-
-两个 binary 只使用 facade 公开 API，直接依赖 `kxed` 与 `axum`。运行方式：
+`tests/process.rs` 把这个 binary 作为真实子进程启动：HTTP 绑定一个空闲端口，业务 TCP、UDP 与 Fabric 绑定 `127.0.0.1:0`。测试要求 `/readyz`、`/healthz`、`/hi` 返回 200 与预期 body，未注册路径返回 404，SIGTERM 后退出码为 0。它是 workspace 测试，由 `cargo xtask gate` 的 `test` 步骤运行。
 
 ```text
+cargo test --locked -p kxed-smoke
 cargo run --locked -p kxed-smoke
-cargo run --locked -p kxed-http-cmp
 ```
 
-`publish = false` 因为它只服务本仓库的进程验证与对照实验，不承载 stable framework 合同；产品 API 与合同由 `kxed-core`、`kxed` 与各 capability crate 定义。
+`cargo run` 按零配置默认绑定启动，绑定地址用 `KXED__SERVER__HTTP__BIND` 等 `KXED__*` 环境变量覆盖。零环境变量、默认端口的进程 smoke 由 `cargo xtask default-process-smoke` 负责。kxed 与原生 Axum 的 HTTP 吞吐对照属于 [`benchmark/`](../../benchmark/README.md) 的 `kxed-gates --http-control`，运行与判读见 [`BENCH.md`](../../docs/BENCH.md)。
+
+`publish = false` 因为它只服务本仓库的进程验证，不承载 stable framework 合同；产品 API 与合同由 `kxed-core`、`kxed` 与各 capability crate 定义。

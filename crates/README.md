@@ -23,7 +23,7 @@ Fabric 是 N=1 与 N>1 共同使用的底层 substrate，不是 N>1 专用模式
 | `kxed` | `kxed` | 应用 facade、App、Running、私有默认 assembly、协议 API、官方 Plugin re-export 与 prelude |
 | `fabric` | `kxed-fabric` | bounded mailbox、membership、session、codec、credit、ask/ack、shutdown substrate 与 HRW/Pinned 放置候选集、quorum 判定内核 |
 | `macros` | `kxed-macros` | `task`、`dispatch`、`event`、`on`、`local` 和 `resident` macros |
-| `smoke` | `kxed-smoke` | facade HTTP runtime smoke 与 axum 对照 binary |
+| `smoke` | `kxed-smoke` | facade HTTP runtime 的真实进程 smoke binary 与其进程测试 |
 
 目录名通常等于 package 名去掉 `kxed-`；facade 的目录和 package 都叫 `kxed`。
 

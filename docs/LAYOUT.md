@@ -69,7 +69,7 @@ crates/                    契约内核与 facade，均不实现 Plugin
   fabric/                  membership、session、mailbox、credit、ack、cancel、transport
   macros/                  task、event、on、local、resident 等 proc macro
   kxed/                    App、默认 assembly、HTTP/WS/TCP/UDP API、prelude
-  smoke/                   facade 与 axum 对照 binary
+  smoke/                   facade 真实进程 smoke binary 与进程测试
 
 capabilities/              默认 assembly 无条件注册的 capability Plugin
   task/                    统一 Task registry、trigger、queue、executor、graph、result、metrics

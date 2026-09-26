@@ -5,17 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 publish = false
 
-[[bin]]
-name = "kxed-smoke"
-path = "src/main.rs"
-
-[[bin]]
-name = "kxed-http-cmp"
-path = "src/http_cmp.rs"
-
 [dependencies]
-axum = { version = "0.8", features = ["ws"] }
 kxed = { path = "../kxed" }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time"] }
-serde = { version = "1", features = ["derive"] }
-bytes = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"
