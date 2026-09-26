@@ -4,6 +4,7 @@
 
 mod batch;
 mod entities;
+mod schema;
 mod writes;
 
 macro_rules! scenarios {
@@ -42,4 +43,6 @@ scenarios!(
     batch::restore_clears_the_deletion,
     batch::queries_split_visible_and_deleted_rows,
     batch::batch_writes_stamp_the_current_actor,
+    batch::batch_updates_reject_audit_column_assignments,
+    schema::add_columns_backfill_an_existing_table,
 );

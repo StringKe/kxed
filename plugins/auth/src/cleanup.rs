@@ -1,0 +1,58 @@
+use crate::{AuthConfig, AuthGuards, AuthSessions};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::time::Instant;
+
+/// 每个 guard 按自己的 `cleanup_interval_seconds` 清理；readiness 取各 guard 最近一次清理的结果。
+pub(crate) struct Janitor {
+    guards: Vec<Scheduled>,
+}
+
+struct Scheduled {
+    sessions: Arc<AuthSessions>,
+    interval: Duration,
+    batch: usize,
+    due: Instant,
+    failed: bool,
+}
+
+impl Janitor {
+    pub(crate) fn new(guards: &AuthGuards, config: &AuthConfig) -> Option<Self> {
+        let start = Instant::now();
+        let guards: Vec<_> = guards
+            .iter()
+            .map(|sessions| {
+                let stateful = config.stateful_for(sessions.guard().as_str());
+                let interval = Duration::from_secs(stateful.cleanup_interval_seconds);
+                Scheduled {
+                    sessions: sessions.clone(),
+                    interval,
+                    batch: stateful.cleanup_batch_size,
+                    due: start + interval,
+                    failed: false,
+                }
+            })
+            .collect();
+        (!guards.is_empty()).then_some(Self { guards })
+    }
+
+    pub(crate) fn next_due(&self) -> Instant {
+        self.guards
+            .iter()
+            .map(|guard| guard.due)
+            .min()
+            .unwrap_or_else(Instant::now)
+    }
+
+    /// 清理到期的 guard，返回全部 guard 最近一次清理是否都成功。
+    pub(crate) async fn run_due(&mut self) -> bool {
+        let now = Instant::now();
+        for guard in &mut self.guards {
+            if guard.due <= now {
+                guard.failed = guard.sessions.prune(guard.batch).await.is_err();
+                guard.due = Instant::now() + guard.interval;
+            }
+        }
+        self.guards.iter().all(|guard| !guard.failed)
+    }
+}

@@ -1,3 +1,4 @@
+use crate::cleanup::Janitor;
 use crate::layer::{transform, AuthRuntime};
 use crate::{
     AuthConfig, AuthGuard, AuthGuards, AuthSessionValidator, AuthSessions, AuthStore,
@@ -215,19 +216,10 @@ impl Plugin for AuthPlugin {
     fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
         Box::pin(async move {
             let guards = ctx.state::<AuthGuards>()?;
-            if guards.iter().next().is_none() {
-                return Ok(());
-            }
             let config = ctx.config::<AuthConfig>()?;
-            let interval = guards
-                .iter()
-                .map(|sessions| {
-                    config
-                        .stateful_for(sessions.guard().as_str())
-                        .cleanup_interval_seconds
-                })
-                .min()
-                .unwrap_or(config.stateful.cleanup_interval_seconds);
+            let Some(mut janitor) = Janitor::new(&guards, &config) else {
+                return Ok(());
+            };
             let health = ctx.health();
             let stop = ctx.stop_token();
             ctx.spawn(
@@ -236,19 +228,12 @@ impl Plugin for AuthPlugin {
                     loop {
                         tokio::select! {
                             _ = stop.cancelled() => return Ok(()),
-                            _ = tokio::time::sleep(std::time::Duration::from_secs(interval)) => {}
+                            _ = tokio::time::sleep_until(janitor.next_due()) => {}
                         }
-                        let mut failed = false;
-                        for sessions in guards.iter() {
-                            let batch = config
-                                .stateful_for(sessions.guard().as_str())
-                                .cleanup_batch_size;
-                            failed |= sessions.prune(batch).await.is_err();
-                        }
-                        if failed {
-                            health.not_ready_soft("authentication store cleanup failed");
-                        } else {
+                        if janitor.run_due().await {
                             health.ready();
+                        } else {
+                            health.not_ready_soft("authentication store cleanup failed");
                         }
                     }
                 }),

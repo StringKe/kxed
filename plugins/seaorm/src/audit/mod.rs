@@ -11,7 +11,7 @@ pub use batch::{
 };
 pub use kxed_core::audit::*;
 pub(crate) use registry::check_entities;
-pub use schema::columns;
+pub use schema::{add_columns, columns};
 pub use sea_orm::prelude::{DateTimeUtc, Uuid};
 pub use stamp::{before_delete, before_save, now};
 

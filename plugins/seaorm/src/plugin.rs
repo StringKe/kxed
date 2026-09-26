@@ -39,8 +39,14 @@ impl Plugin for SeaOrmPlugin {
             let startup_timeout = config.startup_timeout();
             let connection = timeout(startup_timeout, Database::connect(config.connect_options()))
                 .await
-                .map_err(|_| database_error("database startup timed out"))?
-                .map_err(|_| database_error("database connection failed"))?;
+                .map_err(|_| {
+                    tracing::warn!(kind = "timeout", "database startup timed out");
+                    database_error("database startup timed out")
+                })?
+                .map_err(|error| {
+                    crate::cause::warn("database connection failed", &error);
+                    database_error("database connection failed")
+                })?;
             let connection = match ctx.provide(connection.clone()) {
                 Ok(connection) => connection,
                 Err(error) => {
@@ -61,7 +67,10 @@ impl Plugin for SeaOrmPlugin {
         Box::pin(async move {
             let config = ctx.config::<DatabaseConfig>()?;
             let connection = ctx.state::<DatabaseConnection>()?;
-            probe(&connection, config.health_check_timeout()).await?;
+            if let Err(error) = probe(&connection, config.health_check_timeout()).await {
+                error.log("database health check failed before ready");
+                return Err(error.into());
+            }
             let health = ctx.health();
             let stop = ctx.stop_token();
             let interval = config.health_check_interval();
@@ -69,13 +78,18 @@ impl Plugin for SeaOrmPlugin {
             let mut gate = HealthGate::new(config.health_failure_threshold);
             ctx.spawn("database-health", async move {
                 loop {
-                    // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
-                    match gate.record(probe(&connection, probe_timeout).await.is_ok()) {
-                        Some(HealthVerdict::Ready) => health.ready(),
-                        Some(HealthVerdict::NotReady) => {
+                    // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval；日志只在状态转换时写
+                    let result = probe(&connection, probe_timeout).await;
+                    match (gate.record(result.is_ok()), result) {
+                        (Some(HealthVerdict::Ready), _) => {
+                            tracing::info!("database health check recovered");
+                            health.ready();
+                        }
+                        (Some(HealthVerdict::NotReady), Err(error)) => {
+                            error.log("database health check failed; readiness degraded");
                             health.not_ready_soft("database health check failed");
                         }
-                        None => {}
+                        _ => {}
                     }
                     tokio::select! {
                         _ = stop.cancelled() => return Ok(()),
@@ -102,8 +116,14 @@ async fn close_connection(
 ) -> PluginResult {
     timeout(duration, connection.close_by_ref())
         .await
-        .map_err(|_| database_error("database close timed out"))?
-        .map_err(|_| database_error("database close failed"))
+        .map_err(|_| {
+            tracing::warn!(kind = "timeout", "database close timed out");
+            database_error("database close timed out")
+        })?
+        .map_err(|error| {
+            crate::cause::warn("database close failed", &error);
+            database_error("database close failed")
+        })
 }
 
 pub(crate) fn database_error(message: &'static str) -> kxed_core::plugin::PluginError {

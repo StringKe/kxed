@@ -1,5 +1,5 @@
-use kxed_core::plugin::PluginResult;
-use sea_orm::DatabaseConnection;
+use kxed_core::plugin::PluginError;
+use sea_orm::{DatabaseConnection, DbErr};
 use std::time::Duration;
 use tokio::time::timeout;
 
@@ -44,9 +44,35 @@ impl HealthGate {
     }
 }
 
-pub(crate) async fn probe(connection: &DatabaseConnection, duration: Duration) -> PluginResult {
+pub(crate) enum ProbeError {
+    TimedOut,
+    Failed(DbErr),
+}
+
+impl ProbeError {
+    pub(crate) fn log(&self, message: &'static str) {
+        match self {
+            Self::TimedOut => tracing::warn!(kind = "timeout", "{message}"),
+            Self::Failed(error) => crate::cause::warn(message, error),
+        }
+    }
+}
+
+impl From<ProbeError> for PluginError {
+    fn from(error: ProbeError) -> Self {
+        crate::plugin::database_error(match error {
+            ProbeError::TimedOut => "database health check timed out",
+            ProbeError::Failed(_) => "database health check failed",
+        })
+    }
+}
+
+pub(crate) async fn probe(
+    connection: &DatabaseConnection,
+    duration: Duration,
+) -> Result<(), ProbeError> {
     timeout(duration, connection.ping())
         .await
-        .map_err(|_| crate::plugin::database_error("database health check timed out"))?
-        .map_err(|_| crate::plugin::database_error("database health check failed"))
+        .map_err(|_| ProbeError::TimedOut)?
+        .map_err(ProbeError::Failed)
 }

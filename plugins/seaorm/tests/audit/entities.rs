@@ -93,6 +93,23 @@ pub mod note {
     }
 }
 
+/// 先有数据、后接入审计的业务表，审计列由 `audit::add_columns` 补上。
+pub mod legacy {
+    use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[kxed_plugin_seaorm::audit]
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "kxed_audit_legacy")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub id: i64,
+        pub title: String,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+}
+
 const TABLES: [(&str, ActorIdKind); 3] = [
     ("kxed_audit_posts", ActorIdKind::BigInt),
     ("kxed_audit_tickets", ActorIdKind::Uuid),

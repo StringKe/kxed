@@ -1,5 +1,5 @@
 use crate::{
-    AuthAudit, AuthError, AuthFuture, AuthPlugin, AuthSessions, AuthStore, LoginPolicy,
+    AuthAudit, AuthError, AuthFuture, AuthGuard, AuthPlugin, AuthSessions, AuthStore, LoginPolicy,
     MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use kxed_core::testing::PluginHarness;
@@ -129,4 +129,40 @@ async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
     let count = store.cleanups.load(Ordering::SeqCst);
     tokio::time::sleep(Duration::from_millis(1_100)).await;
     assert_eq!(store.cleanups.load(Ordering::SeqCst), count);
+}
+
+/// 追加 guard 的 `cleanup_interval_seconds` 独立生效，不随其他 guard 更短的间隔一起清理。
+#[tokio::test]
+async fn each_guard_cleans_up_on_its_own_interval() {
+    let user = Arc::new(MonitoredStore::new());
+    let admin = Arc::new(MonitoredStore::new());
+    let auth = AuthPlugin::new()
+        .with_store(user.clone())
+        .guard(AuthGuard::new("admin").unwrap().with_store(admin.clone()));
+    let mut running = PluginHarness::new()
+        .config_override("auth.stateful.cleanup_interval_seconds", 1)
+        .config_override("auth.guards.admin.stateful.cleanup_interval_seconds", 3_600)
+        .plugin(auth)
+        .boot()
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while user.cleanups.load(Ordering::SeqCst) < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(admin.cleanups.load(Ordering::SeqCst), 0);
+
+    user.fail.store(true, Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while running.status::<AuthPlugin>().unwrap().ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(admin.cleanups.load(Ordering::SeqCst), 0);
+    running.shutdown().await.unwrap();
 }

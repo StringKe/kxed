@@ -1,11 +1,68 @@
 use super::{replaced, AuthStore};
 use crate::{AuthAudit, AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession};
-use std::{collections::HashMap, sync::Mutex};
+use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
 /// 进程内存储不保留审计列，撤销与替换直接删除记录。
 pub struct MemoryAuthStore {
-    sessions: Mutex<HashMap<String, StoredAuthSession>>,
+    records: Mutex<Records>,
     capacity: usize,
+}
+
+/// 按 subject 索引记录 ID：签发、列举与撤销只扫描该 subject 的记录，持锁时间不随全表规模增长。
+#[derive(Default)]
+struct Records {
+    sessions: HashMap<String, StoredAuthSession>,
+    subjects: HashMap<String, HashSet<String>>,
+}
+
+impl Records {
+    fn insert(&mut self, session: StoredAuthSession) {
+        self.subjects
+            .entry(session.principal.subject.clone())
+            .or_default()
+            .insert(session.info.id.clone());
+        self.sessions.insert(session.info.id.clone(), session);
+    }
+
+    fn remove(&mut self, id: &str) {
+        let Some(session) = self.sessions.remove(id) else {
+            return;
+        };
+        let subject = &session.principal.subject;
+        if let Some(ids) = self.subjects.get_mut(subject) {
+            ids.remove(id);
+            if ids.is_empty() {
+                self.subjects.remove(subject);
+            }
+        }
+    }
+
+    fn of_subject<'a>(&'a self, subject: &str) -> impl Iterator<Item = &'a StoredAuthSession> {
+        self.subjects
+            .get(subject)
+            .into_iter()
+            .flatten()
+            .filter_map(|id| self.sessions.get(id))
+    }
+
+    fn remove_all(&mut self, ids: &[String]) {
+        for id in ids {
+            self.remove(id);
+        }
+    }
+
+    fn prune(&mut self, now: i64, limit: usize) -> usize {
+        let expired = self
+            .sessions
+            .iter()
+            .filter(|(_, record)| !record.active(now))
+            .take(limit)
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>();
+        self.remove_all(&expired);
+        expired.len()
+    }
 }
 
 impl MemoryAuthStore {
@@ -14,7 +71,7 @@ impl MemoryAuthStore {
             return Err(AuthError::Invalid);
         }
         Ok(Self {
-            sessions: Mutex::new(HashMap::new()),
+            records: Mutex::new(Records::default()),
             capacity,
         })
     }
@@ -23,7 +80,7 @@ impl MemoryAuthStore {
 impl AuthStore for MemoryAuthStore {
     fn health(&self) -> AuthFuture<'_, ()> {
         Box::pin(async {
-            if self.sessions.is_poisoned() {
+            if self.records.is_poisoned() {
                 Err(AuthError::Unavailable)
             } else {
                 Ok(())
@@ -43,27 +100,30 @@ impl AuthStore for MemoryAuthStore {
             if !(1..=1_024).contains(&limit) || !session.active(now) {
                 return Err(AuthError::Invalid);
             }
-            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
-            records.retain(|_, record| record.active(now));
-            let count = records
-                .values()
-                .filter(|record| {
-                    record.principal.subject == session.principal.subject
-                        && !replaced(policy, record, &session)
-                })
-                .count();
-            let replaced_count = records
-                .values()
-                .filter(|record| replaced(policy, record, &session))
-                .count();
-            if count >= limit
-                || records.len() - replaced_count >= self.capacity
-                || records.contains_key(&session.info.id)
-            {
+            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            let (mut expired, mut superseded, mut count) = (Vec::new(), Vec::new(), 0);
+            for record in records.of_subject(&session.principal.subject) {
+                if !record.active(now) {
+                    expired.push(record.info.id.clone());
+                } else if replaced(policy, record, &session) {
+                    superseded.push(record.info.id.clone());
+                } else {
+                    count += 1;
+                }
+            }
+            records.remove_all(&expired);
+            if count >= limit || records.sessions.contains_key(&session.info.id) {
                 return Err(AuthError::Capacity);
             }
-            records.retain(|_, record| !replaced(policy, record, &session));
-            records.insert(session.info.id.clone(), session);
+            // 容量只计有效记录；表面已满时才全表清掉过期记录再判断一次。
+            if records.sessions.len() - superseded.len() >= self.capacity {
+                records.prune(now, usize::MAX);
+                if records.sessions.len() - superseded.len() >= self.capacity {
+                    return Err(AuthError::Capacity);
+                }
+            }
+            records.remove_all(&superseded);
+            records.insert(session);
             Ok(())
         })
     }
@@ -79,17 +139,17 @@ impl AuthStore for MemoryAuthStore {
             if !session.active(now) {
                 return Err(AuthError::Invalid);
             }
-            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
-            if !records.get(current).is_some_and(|record| {
+            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            if !records.sessions.get(current).is_some_and(|record| {
                 record.active(now) && record.principal.subject == session.principal.subject
             }) {
                 return Ok(false);
             }
-            if records.contains_key(&session.info.id) {
+            if records.sessions.contains_key(&session.info.id) {
                 return Err(AuthError::Capacity);
             }
             records.remove(current);
-            records.insert(session.info.id.clone(), session);
+            records.insert(session);
             Ok(true)
         })
     }
@@ -102,8 +162,9 @@ impl AuthStore for MemoryAuthStore {
         now: i64,
     ) -> AuthFuture<'a, bool> {
         Box::pin(async move {
-            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
+            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
             let Some(record) = records
+                .sessions
                 .get_mut(id)
                 .filter(|record| record.active(now) && record.cookie_id.as_deref() == Some(from))
             else {
@@ -121,8 +182,12 @@ impl AuthStore for MemoryAuthStore {
         touch: bool,
     ) -> AuthFuture<'a, Option<StoredAuthSession>> {
         Box::pin(async move {
-            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
-            let Some(record) = records.get_mut(id).filter(|record| record.active(now)) else {
+            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            let Some(record) = records
+                .sessions
+                .get_mut(id)
+                .filter(|record| record.active(now))
+            else {
                 return Ok(None);
             };
             if touch {
@@ -134,12 +199,10 @@ impl AuthStore for MemoryAuthStore {
 
     fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
         Box::pin(async move {
-            Ok(self
-                .sessions
-                .lock()
-                .map_err(|_| AuthError::Unavailable)?
-                .values()
-                .filter(|record| record.principal.subject == subject && record.active(now))
+            let records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            Ok(records
+                .of_subject(subject)
+                .filter(|record| record.active(now))
                 .cloned()
                 .collect())
         })
@@ -152,28 +215,21 @@ impl AuthStore for MemoryAuthStore {
         _audit: &'a AuthAudit,
     ) -> AuthFuture<'a, u64> {
         Box::pin(async move {
-            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
-            let before = records.len();
-            records.retain(|_, record| {
-                record.principal.subject != subject || !scope.matches(&record.info)
-            });
-            Ok((before - records.len()) as u64)
+            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            let revoked = records
+                .of_subject(subject)
+                .filter(|record| scope.matches(&record.info))
+                .map(|record| record.info.id.clone())
+                .collect::<Vec<_>>();
+            records.remove_all(&revoked);
+            Ok(revoked.len() as u64)
         })
     }
 
     fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
         Box::pin(async move {
-            let mut records = self.sessions.lock().map_err(|_| AuthError::Unavailable)?;
-            let ids = records
-                .iter()
-                .filter(|(_, record)| !record.active(now))
-                .take(limit.min(10_000))
-                .map(|(id, _)| id.clone())
-                .collect::<Vec<_>>();
-            for id in &ids {
-                records.remove(id);
-            }
-            Ok(ids.len() as u64)
+            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            Ok(records.prune(now, limit.min(10_000)) as u64)
         })
     }
 }

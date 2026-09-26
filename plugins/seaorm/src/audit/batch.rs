@@ -2,8 +2,8 @@ use super::stamp::Stamped;
 use super::Audited;
 use sea_orm::sea_query::{Expr, IntoCondition};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, DeleteResult, EntityTrait, InsertMany,
-    QueryFilter, Select, UpdateMany, UpdateResult, Value,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, DeleteResult, EntityTrait, IdenStatic,
+    InsertMany, QueryFilter, QueryTrait, Select, UpdateMany, UpdateResult, Value,
 };
 
 /// `insert_many` 不经过 `ActiveModelBehavior`，逐个按 insert 规则盖章后再交给 SeaORM。
@@ -22,9 +22,30 @@ where
 }
 
 /// 给调用方构造的 `update_many` 追加 updated_*；筛选条件由调用方决定。
+/// 语句已给任一审计列赋值时拒绝：SeaORM 无法从 `UpdateMany` 删除赋值，放行会改写创建者或删除状态。
 pub fn update_many_stamped<E: Audited>(update: UpdateMany<E>) -> Result<UpdateMany<E>, DbErr> {
+    let columns = E::COLUMNS;
+    let audited = columns
+        .created()
+        .into_iter()
+        .chain(columns.updated())
+        .chain(columns.deleted());
+    for column in audited {
+        let name = column.as_str();
+        if update
+            .as_query()
+            .get_values()
+            .iter()
+            .any(|(assigned, _)| assigned.inner() == name)
+        {
+            return Err(DbErr::Custom(format!(
+                "update_many_stamped on {} does not accept an assignment to audit column {name}",
+                E::default().table_name()
+            )));
+        }
+    }
     let stamp = Stamped::current::<E>()?;
-    Ok(assign(update, E::COLUMNS.updated(), stamp.values()))
+    Ok(assign(update, columns.updated(), stamp.values()))
 }
 
 /// 只命中未删除的行，同一语句写 updated_* 与 deleted_*，重复删除不改写第一次的删除者。

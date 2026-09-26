@@ -1,0 +1,56 @@
+use crate::entities::{actor, legacy};
+use kxed_plugin_seaorm::audit::{self, as_actor, ActorIdKind};
+use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Query, Table};
+use kxed_plugin_seaorm::sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ConnectionTrait, DatabaseConnection, EntityTrait,
+    IntoActiveModel,
+};
+
+const TABLE: &str = "kxed_audit_legacy";
+
+/// 已有数据的表补审计列：存量行得到同一个时刻与零值操作者，之后的写入照常盖章。
+pub async fn add_columns_backfill_an_existing_table(db: &DatabaseConnection) {
+    let drop = Table::drop().table(TABLE).if_exists().to_owned();
+    db.execute(&drop).await.unwrap();
+    let create = Table::create()
+        .table(TABLE)
+        .col(ColumnDef::new("id").big_integer().not_null().primary_key())
+        .col(ColumnDef::new("title").string_len(64).not_null())
+        .to_owned();
+    db.execute(&create).await.unwrap();
+    let insert = Query::insert()
+        .into_table(TABLE)
+        .columns(["id", "title"])
+        .values_panic([1_i64.into(), "legacy".into()])
+        .to_owned();
+    db.execute(&insert).await.unwrap();
+
+    audit::add_columns(db, TABLE, ActorIdKind::BigInt)
+        .await
+        .unwrap();
+
+    let row = legacy::Entity::find_by_id(1_i64)
+        .one(db)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.created_at, row.updated_at);
+    assert_eq!((row.created_by_id, row.created_by_type.as_str()), (0, ""));
+    assert_eq!((row.updated_by_id, row.updated_by_type.as_str()), (0, ""));
+    assert_eq!(
+        (
+            row.deleted_at,
+            row.deleted_by_id,
+            row.deleted_by_type.as_deref()
+        ),
+        (None, None, None)
+    );
+
+    let mut model = row.into_active_model();
+    model.title = Set("renamed".to_owned());
+    let updated = as_actor(actor("admin", "42"), model.update(db))
+        .await
+        .unwrap();
+    assert_eq!((updated.created_by_id, updated.updated_by_id), (0, 42));
+    db.execute(&drop).await.unwrap();
+}

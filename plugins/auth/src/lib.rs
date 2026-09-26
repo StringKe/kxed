@@ -1,5 +1,6 @@
 //! 服务端认证记录让登出与撤销在 HTTP 和长连接之间保持一致。
 
+mod cleanup;
 mod config;
 mod guards;
 mod jwt;

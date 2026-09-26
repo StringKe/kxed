@@ -2,8 +2,8 @@ use crate::entities::{actor, post, stored_post};
 use kxed_plugin_seaorm::audit::{self, as_actor};
 use kxed_plugin_seaorm::sea_orm::sea_query::Expr;
 use kxed_plugin_seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
-    QueryOrder, Select,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, DbErr, EntityTrait,
+    QueryFilter, QueryOrder, Select,
 };
 
 async fn seed(db: &DatabaseConnection, ids: &[i64]) {
@@ -127,4 +127,44 @@ pub async fn batch_writes_stamp_the_current_actor(db: &DatabaseConnection) {
     );
     assert!(row.updated_at >= row.created_at);
     assert_eq!(stored_post(db, 1).await.updated_by_id, 42);
+}
+
+/// 批量更新语句里调用方写的审计列会改写创建者或删除状态，与盖章重复的 updated_* 在 PostgreSQL 上直接报错。
+pub async fn batch_updates_reject_audit_column_assignments(db: &DatabaseConnection) {
+    seed(db, &[1]).await;
+    audit::soft_delete::<post::Entity>(db, post::Column::Id.eq(1_i64))
+        .await
+        .unwrap();
+    let before = stored_post(db, 1).await;
+    let forged = [
+        post::ActiveModel {
+            title: Set("forged".to_owned()),
+            created_by_id: Set(7),
+            ..Default::default()
+        },
+        post::ActiveModel {
+            title: Set("forged".to_owned()),
+            deleted_at: Set(None),
+            ..Default::default()
+        },
+        post::ActiveModel {
+            title: Set("forged".to_owned()),
+            updated_at: Set(audit::now()),
+            ..Default::default()
+        },
+    ];
+    let updates = forged
+        .into_iter()
+        .map(|model| post::Entity::update_many().set(model))
+        .chain([post::Entity::update_many().col_expr(post::Column::DeletedByType, Expr::val("x"))]);
+    for update in updates {
+        let written = as_actor(actor("admin", "43"), async {
+            audit::update_many_stamped(update.filter(post::Column::Id.eq(1_i64)))?
+                .exec(db)
+                .await
+        });
+        let result = written.await;
+        assert!(matches!(result, Err(DbErr::Custom(_))), "{result:?}");
+        assert_eq!(stored_post(db, 1).await, before);
+    }
 }
