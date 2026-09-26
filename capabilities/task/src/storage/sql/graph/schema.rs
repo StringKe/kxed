@@ -36,7 +36,7 @@ pub(in crate::storage::sql) async fn migrate(
         ){options}"
         ))
         .await
-        .map_err(|_| TaskStoreError::Unavailable)?;
+        .map_err(crate::storage::backend::unavailable)?;
     database
         .execute_unprepared(&format!(
             "CREATE TABLE IF NOT EXISTS kxed_task_graph_children (
@@ -55,6 +55,6 @@ pub(in crate::storage::sql) async fn migrate(
         ){options}"
         ))
         .await
-        .map_err(|_| TaskStoreError::Unavailable)?;
+        .map_err(crate::storage::backend::unavailable)?;
     Ok(())
 }

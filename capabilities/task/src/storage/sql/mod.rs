@@ -94,7 +94,7 @@ impl SqlTaskStore {
         self.database
             .query_one(&query)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .map(record::decode)
             .transpose()
     }
@@ -105,7 +105,7 @@ impl SqlTaskStore {
             .database
             .query_one(&clock)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .ok_or(TaskStoreError::Unavailable)?;
         if current
             .try_get::<i64>("", "clock")
@@ -118,13 +118,13 @@ impl SqlTaskStore {
             .select()
             .and_where(Expr::col("format_version").ne(FORMAT))
             .to_owned();
-        if self
+        if let Some(row) = self
             .database
             .query_one_raw(self.limited(&query, 1))
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
-            .is_some()
+            .map_err(crate::storage::backend::unavailable)?
         {
+            record::corrupt_row(&row);
             return Err(TaskStoreError::CorruptRecord);
         }
         self.check_cron_health().await?;
@@ -146,7 +146,7 @@ impl SqlTaskStore {
         self.database
             .query_one(&query)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .map(|row| record::snapshot(&row))
             .transpose()
     }

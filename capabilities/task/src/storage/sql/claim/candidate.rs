@@ -37,7 +37,7 @@ pub(in crate::storage::sql) async fn decode_all<C: ConnectionTrait>(
 pub(in crate::storage::sql) fn decode_rows(
     rows: Result<Vec<QueryResult>, DbErr>,
 ) -> Result<Vec<ClaimCandidate>, TaskStoreError> {
-    rows.map_err(|_| TaskStoreError::Unavailable)?
+    rows.map_err(crate::storage::backend::unavailable)?
         .into_iter()
         .map(candidate)
         .collect()

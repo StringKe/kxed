@@ -88,7 +88,7 @@ impl SqlTaskStore {
         transaction
             .execute(&tasks)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         let mut links = Query::insert()
             .into_table(CHILDREN)
             .columns([
@@ -120,7 +120,7 @@ impl SqlTaskStore {
         transaction
             .execute(&links)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         let advance = Query::update()
             .table(GRAPHS)
             .value("emitted", i64::from(emitted))
@@ -130,7 +130,7 @@ impl SqlTaskStore {
         transaction
             .execute(&advance)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         Ok(GraphAppendOutcome::Inserted)
     }
 
@@ -166,7 +166,7 @@ impl SqlTaskStore {
         let rows = transaction
             .query_all(&query)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         let mut existing = vec![false; batch.children.len()];
         let corrupt = |_| TaskStoreError::CorruptRecord;
         for row in rows {

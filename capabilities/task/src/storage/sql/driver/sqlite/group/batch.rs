@@ -193,7 +193,10 @@ async fn close<T>(
     match result {
         Ok(value) => match savepoint.commit().await {
             Ok(()) => (Ok(value), Ok(())),
-            Err(_) => (Err(TaskStoreError::Unavailable), Err(Poisoned)),
+            Err(error) => (
+                Err(crate::storage::backend::unavailable(error)),
+                Err(Poisoned),
+            ),
         },
         Err(error) => {
             let error = match error {

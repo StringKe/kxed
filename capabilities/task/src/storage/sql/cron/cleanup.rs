@@ -43,7 +43,7 @@ impl SqlTaskStore {
             .database
             .query_all_raw(self.limited(&query, limit as u64))
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .into_iter()
             .map(|row| {
                 row.try_get::<String>("", "id")
@@ -63,7 +63,7 @@ impl SqlTaskStore {
             .database
             .execute(&statement)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .rows_affected())
     }
 
@@ -83,7 +83,7 @@ impl SqlTaskStore {
             .database
             .query_all_raw(self.limited(&query, limit as u64))
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         if rows.is_empty() {
             return Ok(0);
         }
@@ -116,7 +116,7 @@ impl SqlTaskStore {
             .database
             .execute(&statement)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .rows_affected())
     }
 }

@@ -35,7 +35,7 @@ impl SqlTaskStore {
         self.database
             .query_one(&Query::select().expr_as(self.now(), "clock").to_owned())
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .ok_or(TaskStoreError::Unavailable)?
             .try_get("", "clock")
             .map_err(|_| TaskStoreError::UnsupportedBackend)
@@ -70,7 +70,7 @@ impl SqlTaskStore {
                 .database
                 .query_one_raw(self.limited(&query, 1))
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?
+                .map_err(crate::storage::backend::unavailable)?
                 .is_some()
             {
                 return Err(TaskStoreError::CorruptRecord);

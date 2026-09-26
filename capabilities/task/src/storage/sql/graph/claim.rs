@@ -81,7 +81,7 @@ impl SqlTaskStore {
         let rows = transaction
             .query_all(&query)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         let mut summaries = self.child_summaries(transaction, &roots).await?;
         let mut graphs = HashMap::with_capacity(rows.len());
         for row in rows {

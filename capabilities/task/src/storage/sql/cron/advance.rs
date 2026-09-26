@@ -25,7 +25,7 @@ impl SqlTaskStore {
                 transaction
                     .rollback()
                     .await
-                    .map_err(|_| TaskStoreError::Unavailable)?;
+                    .map_err(crate::storage::backend::unavailable)?;
                 other
             }
         }
@@ -66,7 +66,7 @@ impl SqlTaskStore {
         if transaction
             .execute(&statement)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .rows_affected()
             != 1
         {
@@ -76,7 +76,7 @@ impl SqlTaskStore {
         transaction
             .execute(&self.insert_task(&advance.task, incarnation))
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         let occurrence = Query::insert()
             .into_table(OCCURRENCES)
             .columns([
@@ -101,7 +101,7 @@ impl SqlTaskStore {
         transaction
             .execute(&occurrence)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         Ok(true)
     }
 

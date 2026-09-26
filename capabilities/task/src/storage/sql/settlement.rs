@@ -90,7 +90,7 @@ impl SqlTaskStore {
         Ok(connection
             .execute(statement)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .rows_affected()
             == 1)
     }
@@ -111,7 +111,7 @@ impl SqlTaskStore {
         let updated = transaction
             .execute(&statement)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .rows_affected()
             == 1;
         if updated {
@@ -123,7 +123,7 @@ impl SqlTaskStore {
             let row = transaction
                 .query_one(&query)
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?
+                .map_err(crate::storage::backend::unavailable)?
                 .ok_or(TaskStoreError::CorruptRecord)?;
             self.close_graph_children(
                 &transaction,
@@ -166,7 +166,7 @@ impl SqlTaskStore {
             .database
             .query_all_raw(self.limited(&query, limit as u64))
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .into_iter()
             .map(|row| {
                 row.try_get::<String>("", "id")
@@ -186,7 +186,7 @@ impl SqlTaskStore {
             .database
             .execute(&statement)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .rows_affected())
     }
 }

@@ -15,6 +15,9 @@ pub use graph::{
     StoredGraphChild, GRAPH_APPEND_BATCH, GRAPH_APPEND_BATCH_BYTES,
 };
 
+#[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
+mod backend;
+
 #[cfg(feature = "storage-sql")]
 mod sql;
 #[cfg(feature = "storage-sql")]

@@ -116,6 +116,22 @@ pub(super) fn declaration(task_type: &StoredTaskType) -> String {
 
 pub(super) fn decode(value: Value) -> Result<StoredTask, TaskStoreError> {
     let (record, input, result) = parts(value)?;
+    decode_parts(&record, input, result).inspect_err(|_| corrupt_record(&record.id))
+}
+
+/// 错误值不带 TaskId，损坏记录停掉 dispatcher 后只有这条日志能指出是哪条记录；元数据本身无法解析时 id 也无从得知。
+fn corrupt_record(task_id: &str) {
+    tracing::error!(
+        task_id,
+        "stored Task record is corrupt or uses an unsupported format"
+    );
+}
+
+fn decode_parts(
+    record: &Record,
+    input: Option<Bytes>,
+    result: Option<Bytes>,
+) -> Result<StoredTask, TaskStoreError> {
     let task_type = record.task_type()?;
     let status = status(record.state)?;
     let lease = record.lease()?;
@@ -147,6 +163,10 @@ pub(super) fn decode(value: Value) -> Result<StoredTask, TaskStoreError> {
 
 pub(super) fn snapshot(value: Value) -> Result<TaskSnapshot, TaskStoreError> {
     let (record, _, result) = parts(value)?;
+    snapshot_parts(&record, result).inspect_err(|_| corrupt_record(&record.id))
+}
+
+fn snapshot_parts(record: &Record, result: Option<Bytes>) -> Result<TaskSnapshot, TaskStoreError> {
     let status = status(record.state)?;
     if status.is_terminal() != result.is_some() {
         return Err(TaskStoreError::CorruptRecord);

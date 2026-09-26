@@ -62,7 +62,7 @@ impl SqlTaskStore {
         let updated = transaction
             .execute(&statement)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .rows_affected();
         // 候选在行锁或 SQLite 写锁下读取，锁持续到提交，UPDATE 只改变租约列，结果由已读记录直接构造。
         // 按 owner 与 generation 读回会把同 owner 领取者先提交的租约误认成自己的。
@@ -96,7 +96,7 @@ impl SqlTaskStore {
             for row in connection
                 .query_all(&query)
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?
+                .map_err(crate::storage::backend::unavailable)?
             {
                 let record = record::decode(row)?;
                 if record.lease.as_ref() == leases.get(&record.admission.id) {

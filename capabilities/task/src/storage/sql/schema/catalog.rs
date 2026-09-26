@@ -27,11 +27,11 @@ pub(super) async fn complete(
     let row = database
         .query_one(&query)
         .await
-        .map_err(|_| TaskStoreError::Unavailable)?
+        .map_err(crate::storage::backend::unavailable)?
         .ok_or(TaskStoreError::Unavailable)?;
     let count = |column| {
         row.try_get::<i64>("", column)
-            .map_err(|_| TaskStoreError::Unavailable)
+            .map_err(crate::storage::backend::unavailable)
     };
     Ok(count("narrow_count")? == 10 || count("wide_count")? == 10)
 }

@@ -65,7 +65,7 @@ impl SqlTaskStore {
             .database
             .begin_with_config(isolation, access)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         Ok(SqlTransaction {
             transaction: limit_waits(transaction, self.driver.as_ref()).await?,
             _writer: writer,
@@ -80,7 +80,7 @@ pub(super) async fn begin(
     let transaction = database
         .begin()
         .await
-        .map_err(|_| TaskStoreError::Unavailable)?;
+        .map_err(crate::storage::backend::unavailable)?;
     limit_waits(transaction, driver).await
 }
 
@@ -93,7 +93,7 @@ async fn limit_waits(
         transaction
             .execute_unprepared(statement)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
     }
     Ok(transaction)
 }

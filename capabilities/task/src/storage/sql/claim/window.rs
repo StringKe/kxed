@@ -52,7 +52,7 @@ impl SqlTaskStore {
         connection
             .query_all_raw(self.limited(&query, size as u64))
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .into_iter()
             .map(|row| {
                 Ok(WindowKey {

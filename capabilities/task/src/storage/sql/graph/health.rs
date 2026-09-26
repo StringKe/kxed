@@ -28,7 +28,7 @@ impl SqlTaskStore {
                 .database
                 .query_one_raw(self.limited(&query, 1))
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?
+                .map_err(crate::storage::backend::unavailable)?
                 .is_some()
             {
                 return Err(TaskStoreError::CorruptRecord);

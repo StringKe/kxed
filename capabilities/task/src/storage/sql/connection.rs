@@ -81,23 +81,23 @@ impl SqlTaskStore {
                         // 首次切换 WAL 的锁升级可能直接返回 BUSY，不经过 SQLite busy handler。
                         tokio::time::sleep(Duration::from_millis(20)).await;
                     }
-                    Err(_) => return Err(TaskStoreError::Unavailable),
+                    Err(error) => return Err(crate::storage::backend::unavailable(error)),
                 }
             }
         })
         .await
-        .map_err(|_| TaskStoreError::Unavailable)??;
+        .map_err(crate::storage::backend::unavailable)??;
         let store = Self::new(database, &config.namespace)?;
         let initialized = tokio::time::timeout_at(deadline, async {
             Self::migrate(&store.database).await?;
             store.check_health().await
         })
         .await
-        .unwrap_or(Err(TaskStoreError::Unavailable));
+        .unwrap_or_else(|elapsed| Err(crate::storage::backend::unavailable(elapsed)));
         if let Err(error) = initialized {
             tokio::time::timeout(config.connect_timeout, store.close())
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)??;
+                .map_err(crate::storage::backend::unavailable)??;
             return Err(error);
         }
         Ok(store)
@@ -107,6 +107,6 @@ impl SqlTaskStore {
         self.database
             .close_by_ref()
             .await
-            .map_err(|_| TaskStoreError::Unavailable)
+            .map_err(crate::storage::backend::unavailable)
     }
 }

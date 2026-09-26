@@ -37,7 +37,7 @@ Prometheus 必须为每个 scrape target 保留唯一 `instance`，并让同一�
 15. `KxedResidentCallRetryRatioHigh` 或 `KxedPlacementClaimBackpressure`：前者是 Resident 调用平均每次超过 0.2 次框架重试，分子按重试次数计，比值可以超过 1；后者是超过一成的 release 探测应答是对端传输层背压（`Busy` 或 `Overloaded`），分母只含 `released`、`absent`、`retained`、`backpressure` 这四个逐次应答计数的结果。成员变化后的短暂上升是常态。前者持续越阈说明视图不收敛，查 gossip 收敛、quorum 与租约续约；后者持续越阈说明前任过载，查对端的 Busy 比、inbound drop 与 `kxed_fabric_credit`。降低 `residents.placement.claim_concurrency` 可以减小每个 key 的扇出，提高它只会加重对端负载。
 16. `KxedResidentTickFailing`：超过 5% 的周期回调返回错误，tick 负责的周期结算没有发生。框架不重试 tick，下一个间隔照常再跑一次。查 handler 错误、它写的存储与它提交的 Task。
 17. `KxedEventVersionMismatch`：`identity` 标签指出哪个 Event 声明的版本在进程之间不一致，不匹配的跨进程投递被 fail-closed 丢弃。先确认滚动升级已经结束，再统一 `#[event]` 的 `version`，然后按业务幂等性重放受影响的操作。
-18. `KxedTaskStorageFailing`：最近 2m 内的 Task 存储错误持续满足告警条件 3m，单次已恢复的错误不会触发。检查数据库可用性、事务锁和连接超时，再按 `kxed_task_storage_errors_total` 的 `operation` 定位领取、续租、结果提交、取消或 Cron 操作。`operation="record"` 表示某条已领取的记录无法继续执行，它每个租期重试一次，按日志中的 `task_id` 检查该记录与本次发布是否改了声明或上限；Cron 计划被跳过时日志带 `schedule_id`。存储确认未知时先查原 TaskId，避免把连接故障当成任务未执行而重复提交。
+18. `KxedTaskStorageFailing`：最近 2m 内的 Task 存储错误持续满足告警条件 3m，单次已恢复的错误不会触发。驱动原文在 warn 日志 `Task storage backend call failed` 的 `error` 字段里，每进程每 30 秒一条，认证失败、库不存在或只读副本这类不会自愈的原因要从这里分辨。检查数据库可用性、事务锁和连接超时，再按 `kxed_task_storage_errors_total` 的 `operation` 定位领取、续租、结果提交、取消或 Cron 操作。`operation="record"` 表示某条已领取的记录无法继续执行，它每个租期重试一次，按日志中的 `task_id` 检查该记录与本次发布是否改了声明或上限；Cron 计划被跳过时日志带 `schedule_id`。存储确认未知时先查原 TaskId，避免把连接故障当成任务未执行而重复提交。
 
 `KxedPlacementDegraded` 会在计划内滚动更新期间短暂成立，`for: 2m` 已经覆盖正常收敛；发布窗口内可以 silence 它，但不能 silence `KxedPlacementUnavailable`。
 

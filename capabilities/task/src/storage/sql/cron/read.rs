@@ -24,7 +24,7 @@ impl SqlTaskStore {
         self.database
             .query_one(&query)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .map(record::decode)
             .transpose()
     }
@@ -56,7 +56,7 @@ impl SqlTaskStore {
             .database
             .query_all_raw(self.limited(&query, request.limit as u64))
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .into_iter()
             .map(record::decode)
             .collect::<Result<_, _>>()?;
@@ -102,7 +102,7 @@ impl SqlTaskStore {
         self.database
             .query_all_raw(self.limited(&query, request.limit as u64))
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .into_iter()
             .map(|row| {
                 let corrupt = |_| TaskStoreError::CorruptRecord;

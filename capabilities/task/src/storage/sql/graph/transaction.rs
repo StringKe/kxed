@@ -22,7 +22,7 @@ impl SqlTaskStore {
             transaction
                 .rollback()
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?;
+                .map_err(crate::storage::backend::unavailable)?;
             return Ok(None);
         }
         Ok(Some(transaction))
@@ -44,7 +44,7 @@ impl SqlTaskStore {
             transaction
                 .rollback()
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?;
+                .map_err(crate::storage::backend::unavailable)?;
             return Ok(None);
         }
         Ok(Some(transaction))
@@ -65,7 +65,7 @@ impl SqlTaskStore {
             transaction
                 .execute(&lock)
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?;
+                .map_err(crate::storage::backend::unavailable)?;
         } else {
             // 行锁不需要制造一份新行版本；图快照也不能为了互斥产生无效 UPDATE。
             let lock = Query::select()
@@ -77,7 +77,7 @@ impl SqlTaskStore {
             transaction
                 .query_one(&lock)
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?;
+                .map_err(crate::storage::backend::unavailable)?;
         }
         // 等待锁期间租约可能过期，必须在取得锁后重新检查数据库时钟与 fence。
         self.root_is_live(transaction, condition).await
@@ -96,7 +96,7 @@ impl SqlTaskStore {
         Ok(transaction
             .query_one(&query)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .is_some())
     }
 
@@ -117,7 +117,7 @@ impl SqlTaskStore {
             transaction
                 .execute(&lock)
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?;
+                .map_err(crate::storage::backend::unavailable)?;
         }
         let query = Query::select()
             .columns(["id", "incarnation"])
@@ -128,7 +128,7 @@ impl SqlTaskStore {
         transaction
             .query_all(&query)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .into_iter()
             .map(|row| {
                 let id: TaskId = row
@@ -156,7 +156,7 @@ impl SqlTaskStore {
             .query_all(&query)
             .await
             .map(|rows| rows.len())
-            .map_err(|_| TaskStoreError::Unavailable)
+            .map_err(crate::storage::backend::unavailable)
     }
 
     fn claim_roots(&self, roots: &[(TaskId, [u8; 16])]) -> Cond {
@@ -187,7 +187,7 @@ impl SqlTaskStore {
         connection
             .query_one(&query)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .map(record::decode)
             .transpose()
     }

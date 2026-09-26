@@ -1,0 +1,141 @@
+#![cfg(feature = "storage-sqlite")]
+
+use bytes::Bytes;
+use kxed_task::storage::{SqlTaskStore, StoredTaskType, TaskAdmission, TaskStore, TaskStoreError};
+use kxed_task::TaskId;
+use sea_orm::sea_query::{Expr, ExprTrait, Query};
+use sea_orm::{ConnectionTrait, Database};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use tracing::field::{Field, Visit};
+use tracing::span::{Attributes, Id, Record};
+use tracing::{Event, Level, Metadata, Subscriber};
+
+type Entry = (Level, BTreeMap<String, String>);
+
+#[derive(Clone, Default)]
+struct Logs(Arc<Mutex<Vec<Entry>>>);
+
+impl Logs {
+    fn take(&self) -> Vec<Entry> {
+        std::mem::take(&mut *self.0.lock().unwrap())
+    }
+}
+
+#[derive(Default)]
+struct Fields(BTreeMap<String, String>);
+
+impl Visit for Fields {
+    fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+        self.0.insert(field.name().into(), format!("{value:?}"));
+    }
+
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.0.insert(field.name().into(), value.into());
+    }
+}
+
+impl Subscriber for Logs {
+    fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+        *metadata.level() <= Level::WARN && metadata.target().starts_with("kxed_task::")
+    }
+
+    fn event(&self, event: &Event<'_>) {
+        let mut fields = Fields::default();
+        event.record(&mut fields);
+        self.0
+            .lock()
+            .unwrap()
+            .push((*event.metadata().level(), fields.0));
+    }
+
+    fn new_span(&self, _: &Attributes<'_>) -> Id {
+        Id::from_u64(1)
+    }
+
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+
+    fn enter(&self, _: &Id) {}
+
+    fn exit(&self, _: &Id) {}
+}
+
+fn admission() -> TaskAdmission {
+    TaskAdmission {
+        id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
+        task_type: StoredTaskType {
+            kind: 100,
+            identity: "storage_logs".into(),
+            version: 1,
+        },
+        input: Bytes::from_static(b"payload"),
+        due_unix_millis: 0,
+        scheduled: false,
+        idempotency: None,
+        fingerprint: *blake3::hash(b"payload").as_bytes(),
+    }
+}
+
+/// 错误值只剩 `CorruptRecord` 与 `Unavailable`，要修的是哪条记录、后端到底报了什么只能从日志得知。
+#[tokio::test]
+async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
+    let logs = Logs::default();
+    tracing::subscriber::set_global_default(logs.clone()).unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        directory.path().join("tasks.sqlite").display()
+    );
+    let database = Database::connect(url.as_str()).await.unwrap();
+    SqlTaskStore::migrate(&database).await.unwrap();
+    let store = SqlTaskStore::new(database.clone(), "logs").unwrap();
+    let id = store.admit(admission()).await.unwrap();
+    let corrupt = Query::update()
+        .table("kxed_task_records")
+        .value("format_version", 999_i64)
+        .and_where(Expr::col("namespace").eq("logs"))
+        .to_owned();
+    database.execute(&corrupt).await.unwrap();
+    assert!(matches!(
+        store.get(id).await,
+        Err(TaskStoreError::CorruptRecord)
+    ));
+    let expected = BTreeMap::from([
+        (
+            "message".to_owned(),
+            "stored Task record is corrupt or uses an unsupported format".to_owned(),
+        ),
+        ("task_id".to_owned(), id.to_string()),
+    ]);
+    assert_eq!(logs.take(), [(Level::ERROR, expected)]);
+
+    database
+        .execute_unprepared("DROP TABLE kxed_task_records")
+        .await
+        .unwrap();
+    assert!(matches!(
+        store.get(id).await,
+        Err(TaskStoreError::Unavailable)
+    ));
+    let [(level, fields)] = logs.take().try_into().unwrap();
+    assert_eq!(level, Level::WARN);
+    assert_eq!(
+        fields["message"],
+        "Task storage backend call failed; treated as transient Unavailable"
+    );
+    assert_eq!(fields["suppressed"], "0");
+    assert!(
+        fields["error"].contains("no such table: kxed_task_records"),
+        "{fields:?}"
+    );
+    assert!(matches!(
+        store.get(id).await,
+        Err(TaskStoreError::Unavailable)
+    ));
+    assert!(
+        logs.take().is_empty(),
+        "a second failure inside the interval is not logged at warn"
+    );
+}

@@ -40,8 +40,25 @@ pub(super) const SNAPSHOT_COLUMNS: [&str; 10] = [
 ];
 
 pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
+    decode_row(&row).inspect_err(|_| corrupt_row(&row))
+}
+
+pub(super) fn snapshot(row: &QueryResult) -> Result<TaskSnapshot, TaskStoreError> {
+    snapshot_row(row).inspect_err(|_| corrupt_row(row))
+}
+
+/// 损坏记录会让整批领取失败并停掉 dispatcher，错误值本身不带 TaskId，只有这条日志能指出要修复哪一行。
+pub(super) fn corrupt_row(row: &QueryResult) {
+    let task_id = row.try_get::<String>("", "id").unwrap_or_default();
+    tracing::error!(
+        task_id,
+        "stored Task record is corrupt or uses an unsupported format"
+    );
+}
+
+fn decode_row(row: &QueryResult) -> Result<StoredTask, TaskStoreError> {
     let corrupt = |_| TaskStoreError::CorruptRecord;
-    let snapshot = snapshot(&row)?;
+    let snapshot = snapshot_row(row)?;
     let idempotency = row
         .try_get::<Option<String>>("", "idempotency")
         .map_err(corrupt)?
@@ -57,7 +74,7 @@ pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
         _ => return Err(TaskStoreError::CorruptRecord),
     };
     let admission = TaskAdmission {
-        id: task_id(&row)?,
+        id: task_id(row)?,
         task_type: snapshot.task_type,
         input: row.try_get::<Vec<u8>>("", "input").map_err(corrupt)?.into(),
         due_unix_millis: row.try_get("", "due_unix_millis").map_err(corrupt)?,
@@ -76,7 +93,7 @@ pub(super) fn decode(row: QueryResult) -> Result<StoredTask, TaskStoreError> {
     })
 }
 
-pub(super) fn snapshot(row: &QueryResult) -> Result<TaskSnapshot, TaskStoreError> {
+fn snapshot_row(row: &QueryResult) -> Result<TaskSnapshot, TaskStoreError> {
     let corrupt = |_| TaskStoreError::CorruptRecord;
     if row.try_get::<i64>("", "format_version").map_err(corrupt)? != FORMAT {
         return Err(TaskStoreError::CorruptRecord);

@@ -30,7 +30,7 @@ impl SqlTaskStore {
             transaction
                 .execute(&query)
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?;
+                .map_err(crate::storage::backend::unavailable)?;
             Ok(true)
         }
         .await;
@@ -76,7 +76,7 @@ impl SqlTaskStore {
             transaction
                 .execute(&query)
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?;
+                .map_err(crate::storage::backend::unavailable)?;
             self.graph_task_phase(&transaction, root, 4).await?;
             Ok(true)
         }
@@ -113,7 +113,7 @@ impl SqlTaskStore {
             transaction
                 .execute(&query)
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?;
+                .map_err(crate::storage::backend::unavailable)?;
             self.graph_task_phase(&transaction, root, 5).await?;
             Ok(true)
         }
@@ -137,7 +137,7 @@ impl SqlTaskStore {
         transaction
             .execute(&query)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         Ok(())
     }
 }

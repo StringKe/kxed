@@ -59,7 +59,7 @@ impl SqlTaskStore {
         transaction
             .execute(&insert)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         let mut select = self
             .select_cron()
             .and_where(Expr::col("id").eq(schedule.id.to_string()))
@@ -70,7 +70,7 @@ impl SqlTaskStore {
         let row = transaction
             .query_one(&select)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?
+            .map_err(crate::storage::backend::unavailable)?
             .ok_or(TaskStoreError::CorruptRecord)?;
         let mut record = record::decode(row)?;
         if record.admission.task_type != schedule.task_type
@@ -94,7 +94,7 @@ impl SqlTaskStore {
             if transaction
                 .execute(&statement)
                 .await
-                .map_err(|_| TaskStoreError::Unavailable)?
+                .map_err(crate::storage::backend::unavailable)?
                 .rows_affected()
                 != 1
             {

@@ -94,6 +94,6 @@ pub(super) fn error(error: fred::error::Error) -> TaskStoreError {
     } else if details.contains("KXED_CORRUPT") || details.starts_with("WRONGTYPE") {
         TaskStoreError::CorruptRecord
     } else {
-        TaskStoreError::Unavailable
+        crate::storage::backend::unavailable(error)
     }
 }

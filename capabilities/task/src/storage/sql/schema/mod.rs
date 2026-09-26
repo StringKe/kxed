@@ -19,14 +19,14 @@ pub(super) async fn initialize(
         transaction
             .execute_unprepared(lock)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         if !catalog::complete(&transaction, driver).await? {
             migrate_all(&transaction, driver).await?;
         }
         transaction
             .commit()
             .await
-            .map_err(|_| TaskStoreError::Unavailable)
+            .map_err(crate::storage::backend::unavailable)
     } else {
         migrate_all(database, driver).await
     }
@@ -95,12 +95,12 @@ async fn migrate(
     database
         .execute_unprepared(&statement)
         .await
-        .map_err(|_| TaskStoreError::Unavailable)?;
+        .map_err(crate::storage::backend::unavailable)?;
     for statement in statements {
         database
             .execute_unprepared(&statement)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
     }
     Ok(())
 }

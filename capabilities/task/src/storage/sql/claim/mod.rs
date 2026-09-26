@@ -189,7 +189,7 @@ impl SqlTaskStore {
                 transaction
                     .commit()
                     .await
-                    .map_err(|_| TaskStoreError::Unavailable)?;
+                    .map_err(crate::storage::backend::unavailable)?;
                 Ok(claimed)
             }
             Err(error) => {

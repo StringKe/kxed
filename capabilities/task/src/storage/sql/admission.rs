@@ -39,7 +39,7 @@ impl SqlTaskStore {
         connection
             .execute(&expired)
             .await
-            .map_err(|_| TaskStoreError::Unavailable)?;
+            .map_err(crate::storage::backend::unavailable)?;
         if self.insert_new(connection, task).await? && counted {
             return Ok(task.id);
         }

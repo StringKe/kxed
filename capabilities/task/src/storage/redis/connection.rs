@@ -38,7 +38,7 @@ impl RedisTaskStore {
             Ok(())
         })
         .await
-        .unwrap_or(Err(TaskStoreError::Unavailable));
+        .unwrap_or_else(|elapsed| Err(crate::storage::backend::unavailable(elapsed)));
         if let Err(error) = initialized {
             let _ = store.close().await;
             return Err(error);
@@ -58,7 +58,7 @@ impl RedisTaskStore {
         }
         let mut result = tokio::time::timeout_at(deadline, self.inner.pool.quit())
             .await
-            .map_err(|_| TaskStoreError::Unavailable)
+            .map_err(crate::storage::backend::unavailable)
             .and_then(|result| result.map_err(scripts::error));
         for driver in drivers.iter_mut() {
             match tokio::time::timeout_at(deadline, &mut *driver).await {

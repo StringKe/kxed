@@ -811,7 +811,7 @@ Livecell 一行只在启用 `livecell` feature 时出现，其余 family 在所�
 
 ### 18.3 Logging
 
-runtime 使用 tracing 记录 plugin、phase、成员、session、listener、handler task、queue reject 和 shutdown。每个 lifecycle hook 都带稳定的 `plugin`、`phase` 和 `status` 字段；plugin 错误只记录类型和错误，不读取 typed state 内容。Fabric 每分钟计算 tell delta 的 Busy 比，严格超过 0.1 写 warn；ask table Overloaded、Task admission reject、ignored settlement 和 Cron owner migration 也写结构化 warn。Fabric 日志包含 peer、corr、kind、目标类别和错误，不包含 payload、uid 原值或业务返回 body。框架生成的 WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只包含稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle`，不调用 `AppErr::fmt`，也不记录 panic message、payload、body 或 uid 原值。Task handler、mapper或reducer panic的ERROR包含mode、numeric kind、TaskId和完整类型身份，增加对应mode的`kxed_task_terminal_total{mode,status="failed"}`，不记录payload、result或body。
+runtime 使用 tracing 记录 plugin、phase、成员、session、listener、handler task、queue reject 和 shutdown。每个 lifecycle hook 都带稳定的 `plugin`、`phase` 和 `status` 字段；plugin 错误只记录类型和错误，不读取 typed state 内容。Fabric 每分钟计算 tell delta 的 Busy 比，严格超过 0.1 写 warn；ask table Overloaded 也写结构化 warn。Task admission reject、ignored settlement 和 Cron owner migration 只计入 `kxed_task_reject_total`、`kxed_task_settlement_ignored_total` 与 `kxed_task_cron_migration_total`，不逐条写日志：背压下它们随流量放大。Task 存储后端错误写 warn 并带驱动原文，每 30 秒至多一条，其余降为 debug 并计入下一条的 `suppressed`；损坏记录写 error 并带 `task_id`。Fabric 日志包含 peer、corr、kind、目标类别和错误，不包含 payload、uid 原值或业务返回 body。框架生成的 WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只包含稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle`，不调用 `AppErr::fmt`，也不记录 panic message、payload、body 或 uid 原值。Task handler、mapper或reducer panic的ERROR包含mode、numeric kind、TaskId和完整类型身份，增加对应mode的`kxed_task_terminal_total{mode,status="failed"}`，不记录payload、result或body。
 
 ## 19. 退出设计
 
