@@ -9,7 +9,7 @@ use axum::{
     Router,
 };
 use kxed_core::access::{AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
-use kxed_core::{testing::PluginHarness, AppCtx, ConfigLoader, ExposeSecret, RequestContext};
+use kxed_core::{AppCtx, ConfigLoader, ExposeSecret, RequestContext};
 use std::{sync::Arc, time::Duration};
 use tower::ServiceExt;
 
@@ -141,6 +141,7 @@ async fn cookie_and_bearer_credentials_cannot_choose_different_identities() {
 #[cfg(feature = "session")]
 #[tokio::test]
 async fn session_authentication_requires_both_a_store_and_session_provider() {
+    use kxed_core::testing::PluginHarness;
     use kxed_plugin_session::SessionPlugin;
     let missing = PluginHarness::new()
         .plugin(AuthPlugin::new().with_sessions())
