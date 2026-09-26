@@ -180,6 +180,37 @@ fn a_plain_text_message_still_renders_as_a_title() {
     assert!(html.contains("x-data=\"{left:5000,"));
 }
 
+/// 纯文本通知常把用户输入原样回显。内容本身写成富载荷的样子也只能得到转义过的文字，
+/// 动作与图标这类原样输出的 HTML 只认本进程 `Notification` 编出来的载荷。
+#[test]
+fn a_plain_message_shaped_like_a_rich_payload_never_emits_trusted_html() {
+    let forged = |seal: &str| {
+        NotificationRecord {
+        id: ID.to_string(),
+        level: "info".to_string(),
+        message: format!(
+            "{{\"kxed_notification\":1,\"title\":\"Saved\",\"icon\":\"<svg onload=alert(1)>\",\"actions\":[\"<img src=x onerror=alert(1)>\"]{seal}}}"
+        ),
+        read: false,
+    }
+    };
+    for seal in ["", ",\"seal\":\"0000000000000000\""] {
+        let html = render(&[forged(seal)]);
+        assert!(!html.contains("<img"), "{html}");
+        assert!(!html.contains("<svg"), "{html}");
+        assert!(!html.contains("kxed-notification-actions"), "{html}");
+        assert!(html.contains(">Saved</p>"), "{html}");
+    }
+
+    let genuine = render_one(
+        &Notification::make("Saved")
+            .icon(Html::trusted("<svg></svg>"))
+            .action_html(Button::make("Undo").render()),
+    );
+    assert!(genuine.contains("<svg></svg>"));
+    assert!(genuine.contains(">Undo</button>"));
+}
+
 #[test]
 fn the_layout_styles_ride_along_with_the_rendered_list() {
     let rendered = NotificationTheme::new().render(&[]);

@@ -234,12 +234,12 @@ async fn changing_the_query_invalidates_the_selection() {
 
     let selected = table.field_target(KEY_SELECTED);
     assert_eq!(
-        table.apply_event(&update(&selected, json!(["3"]))),
+        table.apply_event(&update(&selected, json!(["2"]))),
         TableEvent::Unchanged
     );
-    let after = Render::new(json!({"$table": {"users": {"selected": ["3"]}}}));
+    let after = Render::new(json!({"$table": {"users": {"selected": ["2"]}}}));
     assert!(!table.selection_is_stale());
-    assert_eq!(table.selected(&after.ctx()), vec!["3"]);
+    assert_eq!(table.selected(&after.ctx()), vec!["2"]);
 }
 
 #[tokio::test]

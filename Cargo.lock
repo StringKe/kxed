@@ -2297,9 +2297,11 @@ dependencies = [
 name = "kxed-livecell-sdui"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "kxed-livecell",
  "percent-encoding",
  "pulldown-cmark",
+ "regex",
  "serde_json",
  "tokio",
 ]

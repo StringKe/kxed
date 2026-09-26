@@ -3,6 +3,7 @@ mod closure;
 pub mod dehydrate;
 pub mod field;
 pub mod field_api;
+pub(crate) mod nested;
 mod nodes;
 pub mod prepared;
 pub mod state_attrs;

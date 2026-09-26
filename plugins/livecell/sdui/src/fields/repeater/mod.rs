@@ -30,6 +30,7 @@ pub(super) enum RepeaterLayout {
     Simple,
 }
 
+#[derive(Clone)]
 pub struct Repeater {
     pub(super) field: Field,
     items: Vec<RepeaterItem>,
@@ -71,16 +72,17 @@ impl Repeater {
             min_items: None,
             max_items: None,
         }
+        .with_nested()
     }
 
     pub fn schema(mut self, schema: impl IntoSchema) -> Self {
         self.item_schema = schema.into_schema();
-        self
+        self.with_nested()
     }
 
     pub fn items(mut self, items: impl IntoIterator<Item = RepeaterItem>) -> Self {
         self.items.extend(items);
-        self
+        self.with_nested()
     }
 
     pub fn items_with(
@@ -88,6 +90,16 @@ impl Repeater {
         items: impl Fn(&ClosureCtx<'_>) -> Vec<RepeaterItem> + Send + Sync + 'static,
     ) -> Self {
         self.items_resolver = Closure::new(items);
+        self.with_nested()
+    }
+
+    /// 条目来源每变一次就重新登记快照，服务端据此按条目展开子字段的校验与提交面。
+    fn with_nested(mut self) -> Self {
+        let mut snapshot = self.clone();
+        snapshot.field.nested = None;
+        self.field.nested = Some(Arc::new(move |ctx: &ClosureCtx<'_>| {
+            snapshot.render_with_context(ctx);
+        }));
         self
     }
 
@@ -95,7 +107,7 @@ impl Repeater {
     /// 按位置把 `schema()` 的组件对到列上会让两者各自漂移而不报错。
     pub fn table(mut self, columns: impl IntoIterator<Item = RepeaterColumn>) -> Self {
         self.columns.extend(columns);
-        self
+        self.with_nested()
     }
 
     /// 换成一维数组：store 里存的是标量数组而不是对象数组。
@@ -104,7 +116,7 @@ impl Repeater {
         C: SchemaComponent,
     {
         self.simple = Some(Arc::new(move |name| SchemaNode::component(item(name))));
-        self
+        self.with_nested()
     }
 
     pub fn add_action(mut self, action: impl IntoClosure<String>) -> Self {

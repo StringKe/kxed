@@ -91,11 +91,8 @@ impl FileList {
     ) -> Html {
         let record = file.record();
         let scoped = ctx.for_record(&record);
-        let href = self.file_url.as_ref().map(|url| url.get(&scoped));
-        let preview = self
-            .preview_url
-            .as_ref()
-            .map(|url| url.get(&scoped))
+        let href = outbound(self.file_url.as_ref(), &scoped);
+        let preview = outbound(self.preview_url.as_ref(), &scoped)
             .or_else(|| href.clone().filter(|_| file.is_image()));
         let mut item = HtmlLi::new()
             .class(ElementKind::FILE_ITEM.default_classes())
@@ -223,6 +220,12 @@ impl FileList {
             .data("livecell-params", params)
             .child(Html::text(label))
     }
+}
+
+/// URL 闭包的结果进 href 与 src 之前过 `safe_href`，闭包原样透传 token 时也拼不出脚本地址。
+fn outbound(url: Option<&Closure<String>>, ctx: &ClosureCtx<'_>) -> Option<String> {
+    url.map(|url| url.get(ctx))
+        .filter(|url| crate::url::safe_href(url))
 }
 
 fn records(accepted: &[&UploadedDescriptor]) -> Vec<Value> {

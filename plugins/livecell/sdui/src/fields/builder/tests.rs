@@ -1,6 +1,6 @@
 use super::{Builder, BuilderBlock, BuilderType};
 use crate::schema::{AsField, ClosureCtx};
-use crate::{Html, RenderOperation, Schema, TextInput, Viewer};
+use crate::{Dehydrator, Html, RenderOperation, Schema, TextInput, Validator, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -230,4 +230,28 @@ fn a_preview_is_rendered_as_the_html_the_closure_returns() {
         "{html}"
     );
     assert!(!html.contains("<b>bold</b>"), "{html}");
+}
+
+/// 块子字段的规则与 disabled 在服务端逐块执行；预览只改变展示，store 里的块值照样受约束。
+#[test]
+fn block_fields_are_validated_and_dehydrated_on_the_server_even_as_previews() {
+    let content = || {
+        Builder::make("content")
+            .types([BuilderType::new("hero", "Hero")
+                .schema(
+                    Schema::new()
+                        .component(TextInput::make("headline").required())
+                        .component(TextInput::make("slug").disabled()),
+                )
+                .preview(|_: &ClosureCtx<'_>| Html::text("preview"))])
+            .block_previews()
+    };
+    let store = json!({"content": [{"id": "1", "kind": "hero", "headline": "", "slug": "forged"}]});
+    let errors = Validator::new().field(&content()).run(&store);
+    assert_eq!(errors.keys().collect::<Vec<_>>(), ["content.0.headline"]);
+    let submitted = Dehydrator::new().field(&content()).apply(&store);
+    assert_eq!(
+        submitted,
+        json!({"content": [{"id": "1", "kind": "hero", "headline": ""}]})
+    );
 }

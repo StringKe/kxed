@@ -9,9 +9,11 @@ documentation = "https://docs.rs/kxed-livecell-sdui"
 readme = "README.md"
 
 [dependencies]
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 kxed-livecell = { version = "0.1.0", path = "../engine" }
 percent-encoding = "2"
 pulldown-cmark = { version = "0.9", default-features = false }
+regex = { version = "1", default-features = false, features = ["std", "perf-dfa"] }
 serde_json = "1"
 
 [dev-dependencies]

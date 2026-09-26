@@ -63,8 +63,9 @@ impl TableUrl {
         format!("{}{}{}", self.prefix, SEARCH_PREFIX, column)
     }
 
-    /// 从 query string 重建查询：缺席的键沿用 defaults，筛选值按 defaults 的
-    /// JSON 形状回解，空串表示清除。列可见性的 defaults 应留空，列自己的默认态由列声明。
+    /// 从 query string 重建查询：缺席的键沿用 defaults，筛选值按 defaults 的 JSON 形状回解，
+    /// 空串表示清除。列可见性的 defaults 应留空，列自己的默认态由列声明。分页模式只由 defaults
+    /// 决定：游标表是为避开总数统计与深 offset，URL 页码不能把它切回页码模式，反之亦然。
     pub fn decode(&self, query: &str, defaults: &TableQuery) -> TableQuery {
         let pairs = parse_pairs(query);
         let mut result = defaults.clone();
@@ -87,10 +88,12 @@ impl TableUrl {
         }
         self.decode_column_searches(&pairs, defaults, &mut result);
         self.decode_filters(&pairs, defaults, &mut result);
-        if let Some(cursor) = pairs.get(&self.key(KEY_CURSOR)) {
-            result.set_cursor(Some(cursor.clone()));
-        } else if defaults.uses_cursor() && !pairs.contains_key(&self.key(KEY_PAGE)) {
-            result.set_cursor(defaults.cursor().map(str::to_string));
+        if defaults.uses_cursor() {
+            let cursor = pairs
+                .get(&self.key(KEY_CURSOR))
+                .cloned()
+                .or_else(|| defaults.cursor().map(str::to_string));
+            result.set_cursor(cursor);
         } else {
             result.set_page(self.decode_page(&pairs, defaults));
         }

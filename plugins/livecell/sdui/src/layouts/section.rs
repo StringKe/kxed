@@ -159,7 +159,13 @@ impl Section {
             Some(key) => key.get(ctx),
             None => self.heading.get(ctx),
         };
-        token(&raw, "section")
+        let key = token(&raw, "section");
+        // 纯数字段会被 store 当成数组下标：`$section` 被建成数组，所有分节的写入都落空。
+        if key.bytes().all(|byte| byte.is_ascii_digit()) {
+            format!("_{key}")
+        } else {
+            key
+        }
     }
 
     fn body(&self, ctx: &ClosureCtx<'_>) -> Html {

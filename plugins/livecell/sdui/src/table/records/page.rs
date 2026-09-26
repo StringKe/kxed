@@ -166,6 +166,7 @@ impl RecordPage {
 }
 
 /// 永久失败可能表示权限撤销，表格据此清除快照，临时失败则保留快照供重试。
+/// `message` 原样渲染给最终用户，内部错误由数据源自行记录，不能直接 `to_string` 进来。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordError {
     message: String,

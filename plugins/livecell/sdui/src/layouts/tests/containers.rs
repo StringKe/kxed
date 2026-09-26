@@ -1,7 +1,8 @@
 use super::render_ctx;
 use crate::layouts::{FusedGroup, Grid, Group, Section};
 use crate::schema::SchemaComponent;
-use crate::{Schema, TextInput, Viewer};
+use crate::store::{apply_field_operation, FieldApply};
+use crate::{ComponentEvent, ComponentOperation, Schema, TextInput, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -74,6 +75,48 @@ fn collapsible_section_survives_morph_by_keeping_open_state_in_the_field_store()
         .into_string();
     assert!(stored.contains("$set(&#39;$section.billing&#39;"));
     assert!(!stored.contains(" open "));
+}
+
+/// 折叠开关经 `$set` 写回 field store 再由下一次渲染读回。年份这类纯数字标题也要走通这一圈，
+/// 并且不能把同页其他分节的状态一起弄丢。
+#[test]
+fn numeric_section_keys_round_trip_their_open_state_through_the_field_store() {
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let render = |store: &serde_json::Value, heading: &str| {
+        let ctx = render_ctx(&errors, store, &viewer);
+        Section::make(heading)
+            .collapsible()
+            .render_schema(&ctx)
+            .into_string()
+    };
+    let mut store = json!({});
+    for heading in ["2024", "Billing"] {
+        let html = render(&store, heading);
+        let path = html
+            .split("$set(&#39;")
+            .nth(1)
+            .and_then(|rest| rest.split("&#39;").next())
+            .expect("section toggle path")
+            .to_string();
+        let event = ComponentEvent {
+            target: format!("field:{path}"),
+            payload: json!({"value": false}),
+            operation: ComponentOperation::Update {
+                value: json!(false),
+            },
+        };
+        assert_eq!(
+            apply_field_operation(&mut store, &event),
+            FieldApply::Written
+        );
+    }
+    for heading in ["2024", "Billing"] {
+        assert!(
+            !render(&store, heading).contains(" open "),
+            "{heading}: {store}"
+        );
+    }
 }
 
 #[test]

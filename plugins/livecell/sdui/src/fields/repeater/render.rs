@@ -17,6 +17,9 @@ impl Repeater {
             items.iter().map(|item| item.key.get(&ctx)).collect()
         };
         let prepared = prepared.with_state(keys.join(","));
+        if !self.field.visible.get(&prepared.ctx()) {
+            return Html::default();
+        }
         let control = {
             let ctx = prepared.ctx();
             let plan = self.plan(&ctx, items.len());

@@ -68,6 +68,44 @@ fn tampered_paths_are_rejected_before_any_url_is_built() {
     assert_eq!(html.matches("Rejected file reference").count(), 6);
 }
 
+/// URL 闭包把 token 原样透传是常见写法，因此脚本 scheme 既要在 token 判定里挡掉，
+/// 也要在写进 href 与 src 之前再过一次 scheme 白名单。
+#[test]
+fn script_schemes_never_reach_an_href_or_src() {
+    let passthrough = |name: &str| {
+        FileUpload::make(name)
+            .multiple()
+            .openable()
+            .downloadable()
+            .file_url(|ctx: &ClosureCtx| {
+                let token = ctx.get("token").and_then(Value::as_str).unwrap_or_default();
+                token.to_string()
+            })
+    };
+    let html = render(
+        json!({"docs": [
+            file("javascript:alert(1)", "a.txt", "text/plain", 10),
+            file("data:text/html,<b>x</b>", "b.txt", "text/plain", 10),
+            file("vbscript:msgbox", "c.txt", "text/plain", 10),
+        ]}),
+        passthrough("docs"),
+    );
+    assert_eq!(html.matches("Rejected file reference").count(), 3, "{html}");
+    assert!(!html.contains("href="), "{html}");
+
+    let html = render(
+        json!({"gallery": [file("g/a.png", "a.png", "image/png", 10)]}),
+        FileUpload::make("gallery")
+            .multiple()
+            .openable()
+            .file_url("javascript:alert(1)")
+            .preview_url("data:text/html,x"),
+    );
+    assert!(!html.contains("javascript:"), "{html}");
+    assert!(!html.contains("data:text/html"), "{html}");
+    assert!(html.contains("class=\"kxed-file-name\""), "{html}");
+}
+
 #[test]
 fn a_tampered_entry_never_reaches_the_wire_payload_of_its_neighbours() {
     let html = render(

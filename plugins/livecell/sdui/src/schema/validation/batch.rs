@@ -2,6 +2,7 @@
 //! 拿回与 `ClosureCtx::validation_error` 同形的错误表，渲染时不必再跑一遍规则。
 
 use crate::schema::field::AsField;
+use crate::schema::nested::expand;
 use crate::schema::{ClosureCtx, Field};
 use crate::{EventContext, RenderOperation, Viewer};
 use serde_json::Value;
@@ -72,15 +73,25 @@ impl Validator {
     fn collect(&self, ctx: &ClosureCtx<'_>) -> BTreeMap<String, Vec<String>> {
         let mut errors: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for field in &self.fields {
-            let messages = field.validate(ctx);
-            if messages.is_empty() {
+            collect_one(&mut errors, field, ctx);
+            if !field.visible.get(&field.prepare(ctx).ctx()) {
                 continue;
             }
-            errors
-                .entry(field.prepare(ctx).name)
-                .or_default()
-                .extend(messages);
+            for nested in expand(field, ctx) {
+                collect_one(&mut errors, &nested.field, &ctx.for_scope(&nested.scope));
+            }
         }
         errors
     }
+}
+
+fn collect_one(errors: &mut BTreeMap<String, Vec<String>>, field: &Field, ctx: &ClosureCtx<'_>) {
+    let messages = field.validate(ctx);
+    if messages.is_empty() {
+        return;
+    }
+    errors
+        .entry(field.prepare(ctx).name)
+        .or_default()
+        .extend(messages);
 }

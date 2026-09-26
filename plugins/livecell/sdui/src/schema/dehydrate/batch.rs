@@ -2,6 +2,7 @@
 //! 被排除的字段则整条路径消失。
 
 use crate::schema::field::AsField;
+use crate::schema::nested::expand;
 use crate::schema::{ClosureCtx, Field};
 use crate::{RenderOperation, Viewer};
 use serde_json::{Map, Value};
@@ -47,15 +48,45 @@ impl Dehydrator {
     pub fn apply_in(&self, store: &Value, ctx: &ClosureCtx<'_>) -> Value {
         let mut output = store.clone();
         for field in &self.fields {
-            let name = field.prepare(ctx).name;
-            let raw = get_path(store, &name).cloned();
-            match field.dehydrated(raw.as_ref(), ctx) {
-                Some(Value::Null) if raw.is_none() => {}
-                Some(value) => set_path(&mut output, &name, value),
-                None => remove_path(&mut output, &name),
+            if !apply_one(store, &mut output, field, ctx) {
+                continue;
+            }
+            let mut removed: Vec<String> = Vec::new();
+            for nested in expand(field, ctx) {
+                let under_removed = removed.iter().any(|prefix| {
+                    nested.name == *prefix || nested.name.starts_with(&format!("{prefix}."))
+                });
+                if under_removed {
+                    continue;
+                }
+                if !apply_one(
+                    store,
+                    &mut output,
+                    &nested.field,
+                    &ctx.for_scope(&nested.scope),
+                ) {
+                    removed.push(nested.name);
+                }
             }
         }
         output
+    }
+}
+
+/// 返回字段是否留在提交面上；被排除的容器连同子字段整条路径一起消失。
+fn apply_one(store: &Value, output: &mut Value, field: &Field, ctx: &ClosureCtx<'_>) -> bool {
+    let name = field.prepare(ctx).name;
+    let raw = get_path(store, &name).cloned();
+    match field.dehydrated(raw.as_ref(), ctx) {
+        Some(Value::Null) if raw.is_none() => true,
+        Some(value) => {
+            set_path(output, &name, value);
+            true
+        }
+        None => {
+            remove_path(output, &name);
+            false
+        }
     }
 }
 

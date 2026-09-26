@@ -147,6 +147,66 @@ fn alternation_groups_and_unsupported_syntax_are_decided_the_same_way_every_time
     assert!(!pattern::matches("a\\bc", "abc"));
 }
 
+/// 浏览器用 `v` flag 编译 `pattern`，语法不合法时整条约束被静默忽略；
+/// 服务端必须拒绝同一批写法，否则只有服务端在判定。
+#[test]
+fn patterns_the_browser_v_flag_rejects_are_rejected_on_the_server_too() {
+    for invalid in [
+        "[a-z-]+", "[-a]", "[a-]", "[a(]", "[a|b]", "[a{]", "[a/]", "[a&&b]", "[a--b]", "a]", "a}",
+        "\\-", "\\@", "^*",
+    ] {
+        assert!(!pattern::matches(invalid, "a"), "{invalid}");
+    }
+    assert!(pattern::matches("[a-z\\-]+", "a-b"));
+    assert!(pattern::matches("[\\(\\)\\|\\{\\}\\/\\&]+", "(|{/&"));
+    assert!(pattern::matches("\\(\\)\\.\\/", "()./"));
+}
+
+/// 服务端的 `.` 与 `\s` 与浏览器同义：`.` 不吃任何行终止符，`\s` 覆盖 BOM 而不含 NEL。
+#[test]
+fn dot_and_space_classes_follow_the_browser_definitions() {
+    for terminator in ["\n", "\r", "\u{2028}", "\u{2029}"] {
+        assert!(!pattern::matches(".", terminator), "{terminator:?}");
+    }
+    assert!(pattern::matches(".", "\u{85}"));
+    assert!(pattern::matches("\\s", "\u{FEFF}"));
+    assert!(!pattern::matches("\\s", "\u{85}"));
+    assert!(pattern::matches("\\w\\d", "_7"));
+    assert!(!pattern::matches("\\w", "é"));
+}
+
+/// 三条 fail-closed 上限：pattern 长度、被测文本长度与编译后自动机体积，
+/// 超限时哪怕语义上能匹配也判不通过。
+#[test]
+fn pattern_text_and_program_limits_fail_closed() {
+    let longest_pattern = "a".repeat(512);
+    assert!(pattern::matches(&longest_pattern, &"a".repeat(512)));
+    assert!(!pattern::matches(
+        &format!("{longest_pattern}a"),
+        &"a".repeat(513)
+    ));
+
+    assert!(pattern::matches("[a-z]+", &"a".repeat(4096)));
+    assert!(!pattern::matches("[a-z]+", &"a".repeat(4097)));
+
+    let bounded = "(?:(?:[a-z]{0,9}){0,9}){0,9}";
+    assert!(pattern::matches(bounded, "abc"));
+    let oversized = "(?:(?:(?:[a-z]{0,99}){0,99}){0,99}){0,99}";
+    assert!(!pattern::matches(oversized, "abc"));
+}
+
+/// 分组量词逐轮匹配到文本上限也不能耗尽线程栈：测试线程与 tokio worker 同为 2 MiB 栈。
+#[test]
+fn group_quantifiers_decide_the_longest_accepted_text_without_exhausting_the_stack() {
+    let longest = "a".repeat(4096);
+    assert!(pattern::matches("(?:[a-z])+", &longest));
+    assert!(pattern::matches("(?:a|b)*", &longest));
+    assert!(!pattern::matches(
+        "(?:[a-z])+",
+        &format!("{}1", "a".repeat(4095))
+    ));
+}
+
 #[test]
 fn rules_drive_the_control_attributes_they_declare() {
     let errors = BTreeMap::new();
@@ -171,6 +231,38 @@ fn rules_drive_the_control_attributes_they_declare() {
     assert!(html.contains("pattern=\"[a-z]+\""), "{html}");
     assert!(html.contains(" required"), "{html}");
     assert!(html.contains("aria-required=\"true\""), "{html}");
+}
+
+/// 条件显示的字段在不可见时不渲染：错误无处显示，切换前留下的旧值也不该被保存。
+#[test]
+fn hidden_fields_are_neither_validated_nor_submitted() {
+    let company = || {
+        crate::TextInput::make("company")
+            .required()
+            .visible(|ctx: &ClosureCtx<'_>| {
+                ctx.get("type").and_then(Value::as_str) == Some("business")
+            })
+    };
+    let personal = json!({"type": "personal", "company": ""});
+    assert!(Validator::new().field(&company()).run(&personal).is_empty());
+    let stale = json!({"type": "personal", "company": "Acme"});
+    let submitted = crate::schema::Dehydrator::new()
+        .field(&company())
+        .apply(&stale);
+    assert_eq!(submitted, json!({"type": "personal"}));
+
+    let business = json!({"type": "business", "company": ""});
+    assert_eq!(Validator::new().field(&company()).run(&business).len(), 1);
+    let filled = json!({"type": "business", "company": "Acme"});
+    let submitted = crate::schema::Dehydrator::new()
+        .field(&company())
+        .apply(&filled);
+    assert_eq!(submitted, filled);
+
+    let kept = crate::schema::Dehydrator::new()
+        .field(&company().saved(true))
+        .apply(&stale);
+    assert_eq!(kept, stale);
 }
 
 #[test]

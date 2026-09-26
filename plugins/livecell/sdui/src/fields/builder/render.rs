@@ -21,6 +21,9 @@ impl Builder {
         };
         let state = serde_json::to_string(&identities).expect("builder identities serialize");
         let prepared = prepared.with_state(state);
+        if !self.field.visible.get(&prepared.ctx()) {
+            return Html::default();
+        }
         let control = {
             let ctx = prepared.ctx();
             let plan = self.block_plan(&ctx, blocks.len());

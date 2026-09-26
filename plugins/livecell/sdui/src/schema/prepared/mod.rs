@@ -19,6 +19,7 @@ pub struct PreparedField<'a> {
 impl<'a> PreparedField<'a> {
     pub(super) fn new(mut field: Field, context: &ClosureCtx<'a>) -> Self {
         let name = context.qualify(&field.name.get(context));
+        super::nested::record(context, &name, &field);
         if field.error.is_none() {
             field.error = context
                 .validation_error(&name)

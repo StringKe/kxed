@@ -155,7 +155,10 @@ impl RecordSource for Users {
                 .repository
                 .page(query.offset(), query.per_page(), query.search(), query.sort())
                 .await
-                .map_err(|error| RecordError::new(error.to_string()))?;
+                .map_err(|error| {
+                    tracing::warn!(%error, "users page load failed");
+                    RecordError::new("用户列表暂时无法加载，请稍后重试。")
+                })?;
             let records = rows.into_iter().enumerate().map(|(index, row)| Record::keyed(row, "id", index));
             Ok(RecordPage::new(records).with_total(total))
         })
@@ -171,7 +174,7 @@ impl RecordSource for Users {
 
 游标只是查询边界，不是授权凭证，也不提供加密。内存和 SeaORM 游标包含查询条件及排序值，限制为 16 KiB，解析失败或查询不匹配时拒绝加载。数据源仍必须在每次加载时应用可信 scope。删除边界记录不会使下一页失效，但并发修改排序字段可能移动记录；游标不提供跨请求的数据快照保证。自定义 service 可以使用自己的 token 格式。
 
-`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。
+`RecordError` 的文案原样显示给最终用户，表格不记录日志；数据源自己记录内部错误，再返回不含 SQL、连接串或堆栈的固定文案。`load` 遇到可重试错误时保留上一页记录并额外渲染一行 `role="alert"` 的错误。`RecordError::permanent` 包含权限拒绝，表格会清空记录、总数、分组和选中集合，即使启用了 `keep_selection_on_reload`。后续成功加载可以恢复记录，但只有新的选择事件才能恢复选中集合。
 
 每张表以表名为前缀独占一组 URL 键：
 
@@ -180,8 +183,8 @@ impl RecordSource for Users {
 | `<表>_search` | 搜索词 |
 | `<表>_sort` | 排序列，空串表示不排序 |
 | `<表>_dir` | `asc` 或 `desc`，缺省 `asc` |
-| `<表>_page` | 1-based 页码，`TableQuery::offset()` 给出 0-based 偏移 |
-| `<表>_cursor` | 不透明游标；空串表示游标模式的第一页，优先于同表页码 |
+| `<表>_page` | 1-based 页码，`TableQuery::offset()` 给出 0-based 偏移；只在页码模式下读取 |
+| `<表>_cursor` | 不透明游标，空串表示第一页；只在游标模式下读取 |
 | `<表>_per_page` | 每页条数，夹在 `1..=MAX_PER_PAGE` |
 | `<表>_f_<名>` | 一维筛选，空串表示清除 |
 | `<表>_s_<列>` | 单列搜索词 |
@@ -189,7 +192,7 @@ impl RecordSource for Users {
 | `<表>_group_dir` | 分组方向，`asc` 或 `desc` |
 | `<表>_cols` | 可见列名，逗号分隔 |
 
-普通查询键等于 `with_defaults` 时不写进 URL；游标模式保留 `<表>_cursor=` 来标识第一页。筛选值按同名默认值的 JSON 形状回解：bool、数字、逗号分隔的数组与 JSON object；没有默认形状时按字符串收下，解不出目标形状时清掉这一维而不是塞进一个错类型。其他表的键与未知键原样保留，重复键取最后一个。
+分页模式只由 `with_defaults` 决定，URL 不能把游标表切回页码或反之，与 wire 事件一致。普通查询键等于 `with_defaults` 时不写进 URL；游标模式保留 `<表>_cursor=` 来标识第一页。筛选值按同名默认值的 JSON 形状回解：bool、数字、逗号分隔的数组与 JSON object；没有默认形状时按字符串收下，解不出目标形状时清掉这一维而不是塞进一个错类型。其他表的键与未知键原样保留，重复键取最后一个。
 
 表格控件写在 `field:$table.<表>.<键>` 命名空间下：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols` 与 `selected`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，`TableState::reorder` 把它解回 `TableReorder`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义，`TableState::edit` 把事件解回 `TableEdit { column, key, value }`。
 
@@ -282,7 +285,7 @@ TextInput::make("email")
 
 文案默认是简体中文并带 `:attribute` 占位。占位取 `validation_attribute`，缺省取 label，再缺省取字段名。整条覆盖用 `Rule::message(...)`，按规则 key 覆盖用 `Field::validation_message(key, ...)`，key 就是 `Rule::key()` 的返回值。
 
-`Rule::regex(pattern, description)` 实现的是 HTML `pattern` 属性语义的整串匹配，支持字面量、`.`、字符类与范围、`\d \D \w \W \s \S`、`(...)` 与 `(?:...)` 分组、选择 `|`，以及 `* + ? {n} {n,} {n,m}` 与懒惰后缀。lookahead、lookbehind、反向引用与 `\b` 不在支持范围内，遇到它们一律判不通过。三条 fail-closed 上限是 pattern 最长 512 字符、被判定文本最长 4096 字符、单次匹配最多 20 万步；解析失败或超预算同样判不通过。`alpha`、`alpha_num`、`alpha_dash` 与 HTML `pattern` 共用同一份匹配器，两侧结论一致。
+`Rule::regex(pattern, description)` 实现的是 HTML `pattern` 属性语义的整串匹配，支持字面量、`.`、字符类与范围、`\d \D \w \W \s \S`、`(...)` 与 `(?:...)` 分组、选择 `|`，以及 `* + ? {n} {n,} {n,m}` 与懒惰后缀。服务端先按浏览器 `v` flag 的语法解析，再翻译给 `regex` crate 以线性时间判定；`v` flag 拒绝的写法（字符类里未转义的 `( ) [ ] { } / - \ |`、双写保留标点、非语法字符的转义、给锚点加量词）服务端同样拒绝，因为浏览器遇到非法 pattern 会静默忽略整条约束。`.` 不匹配 `\n \r    `，`\s` 与 JavaScript 同义，`\d \w` 只含 ASCII。lookahead、lookbehind、反向引用与 `\b` 不在支持范围内，遇到它们一律判不通过。三条 fail-closed 上限是 pattern 最长 512 字符、被判定文本最长 4096 字符、编译后的自动机最大 256 KiB；解析失败或超限同样判不通过。`alpha`、`alpha_num`、`alpha_dash` 与 HTML `pattern` 共用同一份匹配器，两侧结论一致。
 
 批量入口是 `Validator`。handler 在写库之前把一组字段与当前 field store 交给它：
 
@@ -300,9 +303,12 @@ if !contact::validator().report(&self.form, context) {
 
 `required` 与星号是两件事：`required` 决定 HTML `required` 与判定，`mark_as_required` 只决定 label 星号。`mark_as_required` 未显式设置时跟随解析后的必填状态，全员必填的表单因此可以整体关掉星号。
 
-三条服务端边界必须记住：
+服务端边界必须记住：
 
 - disabled 字段不带 `data-livecell-restore`，并且 `Field::dehydrated` 默认返回 `None`。浏览器只按 `value != defaultValue` 判脏，devtools 去掉 `disabled` 属性再改值就能写进 field store，因此服务端一侧必须自己排除。需要保留提交时显式写 `.saved(true)`。
+- `visible` 求值为假的字段不参与 `Validator` 判定，`Field::dehydrated` 也默认返回 `None`：错误无处显示，切换条件之前留下的旧值不进提交面。`.saved(true)` 同样可以保留它。
+- `Repeater` 与 `Builder` 交给 `Validator` 或 `Dehydrator` 时，服务端按 store 里的条目做一次收集渲染，把子字段展开成 `lines.0.qty` 这类限定名，逐条执行 required、规则、disabled 与 visible。`block_previews` 下同样按表单展开，因为预览只改变展示。被排除的容器连同全部子字段一起离开提交面。
+- 表格的选中集合只取当前页记录里存在的 key，去重后最多 `MAX_PER_PAGE` 个；浏览器写进 `$table.<表>.selected` 的其他 key 被丢弃。
 - 表格的选中集合在查询变化时失效。`TableState::apply_event` 判定结果集变化后置位 `selection_stale`，`TableState::selected` 与 `wire::selected` 在此期间返回空集合，批量动作不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，关闭开关是 `TableState::keep_selection_on_reload`。用户下一次勾选带回完整数组即自愈，`from_query_string` 也会复位该标志。
 - modal 表单字段写在 `$modal:<action key>` 命名空间下。作用域是单个路径段（key 经转义），数字 key 因此不会被 store 当成数组下标而扩容；两个 modal 用同名字段不会共用一份状态，页面级同名字段也不受影响。handler 用 `modal_field(key, field)` 拼 store 路径，`Action::resolved_key(ctx)` 交出 key。
 
@@ -374,7 +380,7 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 }
 ```
 
-`Navigation` 只是声明：分组、条目、图标、徽标、排序、激活判定与可见性。`Navigation::resolve` 一次算出 `ResolvedNavigation`，按 parent 重新嵌套、按 sort 稳定排序、逐条裁决、标好激活分支并丢掉空分组。父条目被拒时整棵子树消失。`render` 只读这棵已经算好的树。不裁权时用同步的 `resolve_public`。
+`Navigation` 只是声明：分组、条目、图标、徽标、排序、激活判定与可见性。`Navigation::resolve` 一次算出 `ResolvedNavigation`，并发裁决全部条目，按 parent 重新嵌套、按 sort 稳定排序、标好激活分支并丢掉空分组。嵌套与声明先后无关，同级按声明顺序排列；parent 成环的条目留在顶层。父条目被拒时整棵子树消失。`render` 只读这棵已经算好的树。不裁权时用同步的 `resolve_public`。
 
 裁决入口是 `NavigationAccess`，`navigation_access(闭包)` 是适配器，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
 

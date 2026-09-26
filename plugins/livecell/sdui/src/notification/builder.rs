@@ -152,7 +152,8 @@ impl Notification {
         context.notify(self.level.clone(), self.message());
     }
 
-    /// 在事件之外投递，例如 Task 完成后推给某个会话。
+    /// 在事件之外投递，例如 Task 完成后推给某个会话。图标与动作只认本进程编码的载荷，
+    /// 会话归属另一个进程时通知仍然送达，但只显示标题与正文。
     pub fn push(
         &self,
         runtime: &LivecellRuntime,

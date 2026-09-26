@@ -1,10 +1,13 @@
 //! 表格控件的 wire 契约：行内编辑路径、行选择读取、拖拽重排，以及把当前查询写回浏览器地址。
 
 use super::column::{escape_segment, unescape_segment, EDIT_SEGMENT};
+use super::query::MAX_PER_PAGE;
+use super::records::Record;
 use super::state::{TableState, KEY_SELECTED, REORDER_SEGMENT, TABLE_FIELD_ROOT};
 use crate::schema::ClosureCtx;
 use crate::{ComponentEvent, ComponentOperation, EventContext};
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 /// 一次行内编辑：哪一列、哪一行、改成了什么。
 #[derive(Clone, Debug, PartialEq)]
@@ -129,14 +132,20 @@ impl TableState {
         self.field_target(KEY_SELECTED)
     }
 
-    /// 渲染期读回的选中集合。选中项是当前页 key 的数组，只活在 field store 里，
-    /// 既不进 URL 也不改变查询，`MAX_PER_PAGE` 因此就是一次能选中的上限。
+    /// 渲染期读回的选中集合：store 里的数组由浏览器写入，只保留当前页记录的 key，
+    /// 去重后最多 `MAX_PER_PAGE` 条，批量动作因此碰不到别页或别的租户的记录。
     /// 选中集合作废之后一律按空集合处理，store 里的旧 key 在下一次勾选时被整份覆盖。
     pub fn selected(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
         if self.selection_is_stale() {
             return Vec::new();
         }
+        let page: BTreeSet<&str> = self.records().iter().map(Record::key).collect();
+        let mut seen = BTreeSet::new();
         selected_keys(ctx, &self.selected_path())
+            .into_iter()
+            .filter(|key| page.contains(key.as_str()) && seen.insert(key.clone()))
+            .take(MAX_PER_PAGE as usize)
+            .collect()
     }
 
     /// 把当前查询写回浏览器地址。产品在事件被本表接下之后调用它，排序、页码、筛选与

@@ -9,12 +9,14 @@ mod tests;
 pub use block::{BuilderBlock, BuilderType};
 
 use crate::schema::{
-    field::Field, field_api::field_builders, validation::Rule, Closure, ClosureCtx, ElementKind,
-    IntoClosure,
+    field::Field, field_api::field_builders, nested::collecting, validation::Rule, Closure,
+    ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::Html;
 use serde_json::Value;
+use std::sync::Arc;
 
+#[derive(Clone)]
 pub struct Builder {
     pub(super) field: Field,
     blocks: Vec<BuilderBlock>,
@@ -48,11 +50,12 @@ impl Builder {
             previews: Closure::value(false),
             max_items: None,
         }
+        .with_nested()
     }
 
     pub fn blocks(mut self, blocks: impl IntoIterator<Item = BuilderBlock>) -> Self {
         self.blocks.extend(blocks);
-        self
+        self.with_nested()
     }
 
     pub fn blocks_with(
@@ -60,11 +63,21 @@ impl Builder {
         blocks: impl Fn(&ClosureCtx<'_>) -> Vec<BuilderBlock> + Send + Sync + 'static,
     ) -> Self {
         self.blocks_resolver = Closure::new(blocks);
-        self
+        self.with_nested()
     }
 
     pub fn types(mut self, types: impl IntoIterator<Item = BuilderType>) -> Self {
         self.types.extend(types);
+        self.with_nested()
+    }
+
+    /// 块来源每变一次就重新登记快照，服务端据此按块展开子字段的校验与提交面。
+    fn with_nested(mut self) -> Self {
+        let mut snapshot = self.clone();
+        snapshot.field.nested = None;
+        self.field.nested = Some(Arc::new(move |ctx: &ClosureCtx<'_>| {
+            snapshot.render_with_context(ctx);
+        }));
         self
     }
 
@@ -165,7 +178,7 @@ impl Builder {
             addable: self.max_items.is_none_or(|maximum| count < maximum),
             collapsible: self.collapsible.get(ctx),
             collapsed: self.collapsed.get(ctx),
-            previews: self.previews.get(ctx),
+            previews: !collecting(ctx) && self.previews.get(ctx),
         }
     }
 

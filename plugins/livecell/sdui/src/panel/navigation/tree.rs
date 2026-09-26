@@ -7,6 +7,7 @@ use super::group::NavigationGroup;
 use super::item::NavigationItem;
 use super::resolved::{ResolvedGroup, ResolvedItem, ResolvedNavigation};
 use crate::{ComponentFuture, Viewer};
+use futures_util::future::join_all;
 
 #[derive(Clone, Default)]
 pub struct Navigation {
@@ -64,6 +65,7 @@ impl Navigation {
 
     /// 按权限裁剪出可见树。`NavigationAccess::allows` 返回 future，而 render 是同步的，
     /// 因此这个方法只能在 mount 或 event 里 await，结果存进组件状态供 render 读取。
+    /// 各分组与同一层级的裁决并发发起，耗时取决于层级深度而不是条目总数。
     pub async fn resolve(
         &self,
         access: &dyn NavigationAccess,
@@ -71,10 +73,19 @@ impl Navigation {
         current_path: &str,
     ) -> ResolvedNavigation {
         let path = normalize_path(current_path).to_string();
+        let nested: Vec<Vec<NavigationItem>> = self
+            .groups
+            .iter()
+            .map(|group| sorted(nest(&group.items)))
+            .collect();
+        let decided = join_all(
+            nested
+                .iter()
+                .map(|items| authorized_items(items, access, viewer, &path)),
+        )
+        .await;
         let mut groups = Vec::new();
-        for (index, group) in self.groups.iter().enumerate() {
-            let nested = sorted(nest(&group.items));
-            let items = authorized_items(&nested, access, viewer, &path).await;
+        for ((index, group), items) in self.groups.iter().enumerate().zip(decided) {
             push_group(&mut groups, group, index, items);
         }
         self.finish(groups, path)
@@ -126,8 +137,7 @@ fn group_key(group: &NavigationGroup, index: usize) -> String {
     }
 }
 
-/// 逐条裁决。父条目被拒时整棵子树一起消失：只留下子项等于把一个进不去的分支
-/// 摊在菜单上，用户点开每一条都被拒。
+/// 同一层级的条目彼此独立，并发裁决后按声明顺序收回结果。
 fn authorized_items<'a>(
     items: &'a [NavigationItem],
     access: &'a dyn NavigationAccess,
@@ -135,16 +145,31 @@ fn authorized_items<'a>(
     path: &'a str,
 ) -> ComponentFuture<'a, Vec<ResolvedItem>> {
     Box::pin(async move {
-        let mut resolved = Vec::new();
-        for item in items {
-            if needs_check(item) && !access.allows(&item.url, viewer).await {
-                continue;
-            }
-            let children = authorized_items(&item.children, access, viewer, path).await;
-            resolved.push(resolved_item(item, children, path));
-        }
-        resolved
+        join_all(
+            items
+                .iter()
+                .map(|item| authorized_item(item, access, viewer, path)),
+        )
+        .await
+        .into_iter()
+        .flatten()
+        .collect()
     })
+}
+
+/// 父条目被拒时整棵子树一起消失：只留下子项等于把一个进不去的分支摊在菜单上，
+/// 用户点开每一条都被拒。子项因此等父项放行后才裁决。
+async fn authorized_item(
+    item: &NavigationItem,
+    access: &dyn NavigationAccess,
+    viewer: &Viewer,
+    path: &str,
+) -> Option<ResolvedItem> {
+    if needs_check(item) && !access.allows(&item.url, viewer).await {
+        return None;
+    }
+    let children = authorized_items(&item.children, access, viewer, path).await;
+    Some(resolved_item(item, children, path))
 }
 
 fn build_items(items: &[NavigationItem], path: &str) -> Vec<ResolvedItem> {
@@ -174,25 +199,63 @@ fn needs_check(item: &NavigationItem) -> bool {
     item.authorized && !item.url.is_empty()
 }
 
-/// 按 `parent` 重新嵌套。目标 key 不存在时条目留在顶层，
-/// 拼错一个 key 只该丢掉层级，不该让整条菜单从侧栏消失。
+/// 按 `parent` 重新嵌套，与声明顺序无关：先为每条算出父条目，再从根往下挂。
+/// 目标 key 不存在或父子成环时条目留在顶层，拼错一个 key 只该丢掉层级，
+/// 不该让整条菜单从侧栏消失。
 fn nest(items: &[NavigationItem]) -> Vec<NavigationItem> {
-    let mut roots: Vec<NavigationItem> = Vec::new();
-    let mut pending: Vec<NavigationItem> = Vec::new();
-    for item in items {
-        if item.parent.is_some() {
-            pending.push(item.clone());
-        } else {
-            roots.push(item.clone());
+    let parents = parent_indexes(items);
+    (0..items.len())
+        .filter(|index| parents[*index].is_none())
+        .map(|index| build(index, items, &parents))
+        .collect()
+}
+
+/// 每条声明挂在哪条声明的子树下。父 key 落在自己子树里或沿父链绕回自己都算成环。
+fn parent_indexes(items: &[NavigationItem]) -> Vec<Option<usize>> {
+    let declared: Vec<Option<usize>> = items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let key = item.parent.as_deref()?;
+            items
+                .iter()
+                .position(|owner| contains_key(owner, key))
+                .filter(|owner| *owner != index)
+        })
+        .collect();
+    (0..items.len())
+        .map(|start| {
+            let mut cursor = declared[start];
+            for _ in 0..items.len() {
+                match cursor {
+                    Some(index) if index == start => return None,
+                    Some(index) => cursor = declared[index],
+                    None => break,
+                }
+            }
+            declared[start]
+        })
+        .collect()
+}
+
+/// 子条目按声明顺序挂到父条目子树里 key 相符的节点下，同权重的兄弟因此保持声明顺序。
+fn build(index: usize, items: &[NavigationItem], parents: &[Option<usize>]) -> NavigationItem {
+    let mut node = items[index].clone();
+    for (child, parent) in parents.iter().enumerate() {
+        if *parent != Some(index) {
+            continue;
+        }
+        let key = items[child].parent.clone().unwrap_or_default();
+        let subtree = build(child, items, parents);
+        if let Err(orphan) = attach(std::slice::from_mut(&mut node), &key, subtree) {
+            node.children.push(*orphan);
         }
     }
-    for item in pending {
-        let parent = item.parent.clone().unwrap_or_default();
-        if let Err(orphan) = attach(&mut roots, &parent, item) {
-            roots.push(*orphan);
-        }
-    }
-    roots
+    node
+}
+
+fn contains_key(item: &NavigationItem, key: &str) -> bool {
+    item.key == key || item.children.iter().any(|child| contains_key(child, key))
 }
 
 /// 挂不上时把条目原样交还给调用方，因此 `Err` 载荷装箱：`NavigationItem` 很大，

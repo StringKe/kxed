@@ -21,7 +21,7 @@ pub const REQUIRED_MESSAGE: &str = ":attribute 不能为空。";
 /// 字母类规则的 HTML pattern，与服务端判定共用同一份语法，两侧结论因此一致。
 const ALPHA_PATTERN: &str = "[A-Za-z]+";
 const ALPHA_NUM_PATTERN: &str = "[A-Za-z0-9]+";
-const ALPHA_DASH_PATTERN: &str = "[A-Za-z0-9_-]+";
+const ALPHA_DASH_PATTERN: &str = "[A-Za-z0-9_\\-]+";
 
 /// 自定义规则的判定函数：能读 `ClosureCtx` 的全部 state，因此跨字段校验天然成立。
 pub type RuleCheck =

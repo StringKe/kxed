@@ -1,7 +1,19 @@
 //! pattern 语法子集的递归下降解析。支持字面量、`.`、字符类、转义类、分组、
 //! 选择与量词；遇到 lookaround、反向引用这类未支持语法返回 None，由调用方判不通过。
+//! 浏览器按 `v` flag 编译 `pattern`，不合法时整条约束被静默忽略，因此 `v` 模式拒绝的写法这里同样拒绝。
 
 use super::{ClassItem, Node};
+
+/// `u` 与 `v` 模式下反斜杠只能转义语法字符与 `/`；字符类内另可转义 `v` 模式的保留标点。
+fn escapable(character: char, in_class: bool) -> bool {
+    "^$\\.*+?()[]{}|/".contains(character) || (in_class && "&-!#%,:;<=>@`~".contains(character))
+}
+
+/// `v` 模式字符类里必须转义的字符，以及连写即成集合运算符的保留双字符标点。
+fn class_syntax(character: char, next: Option<char>) -> bool {
+    "()[]{}/-\\|".contains(character)
+        || (next == Some(character) && "&!#$%*+,.:;<=>?@^`~".contains(character))
+}
 
 pub(super) fn parse(pattern: &str) -> Option<Vec<Vec<Node>>> {
     let mut parser = Parser {
@@ -52,7 +64,12 @@ impl Parser {
                 break;
             }
             let atom = self.atom()?;
-            nodes.push(self.quantifier(atom)?);
+            // 锚点不可量化，后面紧跟的量词会作为无主量词被 atom 拒绝。
+            if matches!(character, '^' | '$') {
+                nodes.push(atom);
+            } else {
+                nodes.push(self.quantifier(atom)?);
+            }
         }
         Some(nodes)
     }
@@ -65,7 +82,7 @@ impl Parser {
             '\\' => self.escape(),
             // 整串匹配下锚点是零宽恒真，用一个只有空分支的组表示。
             '^' | '$' => Some(Node::Group(vec![Vec::new()])),
-            '*' | '+' | '?' | '{' => None,
+            '*' | '+' | '?' | '{' | '}' | ']' => None,
             character => Some(Node::Literal(character)),
         }
     }
@@ -91,21 +108,30 @@ impl Parser {
             }
             let item = if character == '\\' {
                 self.class_escape()?
-            } else if self.peek() == Some('-') && self.chars.get(self.pos + 1) != Some(&']') {
-                self.pos += 1;
-                let end = self.bump()?;
-                let end = if end == '\\' {
-                    self.class_literal()?
-                } else {
-                    end
-                };
-                (character <= end).then_some(ClassItem::Range(character, end))?
+            } else if class_syntax(character, self.peek()) {
+                return None;
             } else {
                 ClassItem::Single(character)
+            };
+            let item = match item {
+                ClassItem::Single(start) if self.eat('-') => {
+                    let end = self.class_character()?;
+                    (start <= end).then_some(ClassItem::Range(start, end))?
+                }
+                item => item,
             };
             items.push(item);
         }
         (!items.is_empty()).then_some(Node::Class { negated, items })
+    }
+
+    /// 范围的右端：转义字符或一个无需转义的类字符。
+    fn class_character(&mut self) -> Option<char> {
+        let character = self.bump()?;
+        if character == '\\' {
+            return self.class_literal();
+        }
+        (!class_syntax(character, self.peek())).then_some(character)
     }
 
     fn class_escape(&mut self) -> Option<ClassItem> {
@@ -128,8 +154,8 @@ impl Parser {
             't' => Some('\t'),
             'r' => Some('\r'),
             'x' => self.hex(2),
-            character if character.is_ascii_alphanumeric() => None,
-            character => Some(character),
+            character if escapable(character, true) => Some(character),
+            _ => None,
         }
     }
 
@@ -151,8 +177,8 @@ impl Parser {
             't' => Some(Node::Literal('\t')),
             'r' => Some(Node::Literal('\r')),
             'x' => self.hex(2).map(Node::Literal),
-            character if character.is_ascii_alphanumeric() => None,
-            character => Some(Node::Literal(character)),
+            character if escapable(character, false) => Some(Node::Literal(character)),
+            _ => None,
         }
     }
 

@@ -157,10 +157,10 @@ pub(super) fn safe_token(token: &str) -> bool {
     {
         return false;
     }
-    if token.starts_with('/') || token.starts_with('~') || token.contains("://") {
+    if token.starts_with('/') || token.starts_with('~') {
         return false;
     }
-    if drive_prefixed(token) || percent_escaped(token) {
+    if scheme_prefixed(token) || percent_escaped(token) {
         return false;
     }
     token
@@ -168,9 +168,12 @@ pub(super) fn safe_token(token: &str) -> bool {
         .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
 }
 
-fn drive_prefixed(token: &str) -> bool {
-    let bytes = token.as_bytes();
-    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+/// 首段带冒号就可能被当成 scheme 或盘符：`javascript:`、`data:`、`C:` 都从这里起手。
+fn scheme_prefixed(token: &str) -> bool {
+    token
+        .split('/')
+        .next()
+        .is_some_and(|first| first.contains(':'))
 }
 
 /// 百分号转义会在下游解码后还原成 `..` 或分隔符，因此在这里就整体拒绝。

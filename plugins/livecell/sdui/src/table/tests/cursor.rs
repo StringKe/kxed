@@ -105,8 +105,8 @@ fn cursor_urls_round_trip_and_data_changes_discard_the_old_boundary() {
     let url = TableUrl::new("records");
     let mut current = query();
     current.set_cursor(Some("opaque&+/?%\"cursor".into()));
-    let encoded = url.encode("other_page=4&panel=details", &current, &TableQuery::new());
-    assert_eq!(url.decode(&encoded, &TableQuery::new()), current);
+    let encoded = url.encode("other_page=4&panel=details", &current, &query());
+    assert_eq!(url.decode(&encoded, &query()), current);
     assert!(encoded.contains("other_page=4&panel=details"));
     assert!(!encoded.contains("records_page="));
     for change in [
@@ -128,11 +128,26 @@ fn cursor_urls_round_trip_and_data_changes_discard_the_old_boundary() {
     }
     current.set_visible_columns(None);
     assert!(current.cursor().is_some());
-    assert_eq!(
-        url.decode(&url.encode("", &query().with_page(3), &query()), &query())
-            .page(),
-        3
-    );
+}
+
+/// 分页模式只由表的 defaults 决定。游标表声明游标就是为了避开总数统计与深 offset，
+/// URL 里塞一个页码不能把它切回页码模式；页码表同样不接游标。
+#[test]
+fn the_url_cannot_switch_a_table_into_the_other_pagination_mode() {
+    let url = TableUrl::new("records");
+    let forced = url.decode("records_page=40000000", &query());
+    assert!(forced.uses_cursor());
+    assert_eq!(forced.cursor(), None);
+    assert_eq!(forced.offset(), 0);
+    let both = url.decode("records_page=9&records_cursor=abc", &query());
+    assert_eq!(both.cursor(), Some("abc"));
+
+    let paged = url.decode("records_cursor=abc&records_page=3", &TableQuery::new());
+    assert!(!paged.uses_cursor());
+    assert_eq!(paged.page(), 3);
+    assert!(!url
+        .decode("records_cursor=abc", &TableQuery::new())
+        .uses_cursor());
 }
 
 #[tokio::test]

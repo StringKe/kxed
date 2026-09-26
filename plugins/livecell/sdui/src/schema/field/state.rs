@@ -65,11 +65,15 @@ impl Field {
 
     /// 跑完本字段的全部规则，返回按声明顺序排列且已去重的错误文案。
     /// `required` 属性本身就是一条隐含规则，无需再显式声明 `Rule::required()`。
+    /// 不可见的字段不渲染，错误无处显示，因此不参与校验。
     pub fn validate(&self, context: &ClosureCtx<'_>) -> Vec<String> {
         let prepared = self.prepare(context);
         let value = prepared.ctx().get(&prepared.name).cloned();
         let prepared = prepared.with_state(cell_text(value.as_ref()));
         let ctx = prepared.ctx();
+        if !self.visible.get(&ctx) {
+            return Vec::new();
+        }
         let mut messages = Vec::new();
         if self.required.get(&ctx) && is_empty_value(value.as_ref()) {
             push_unique(
@@ -98,14 +102,15 @@ impl Field {
     }
 
     /// 字段在提交面上的最终取值。`None` 表示该字段整条路径都不该进提交面：
-    /// disabled 字段没有服务端边界时，攻击者去掉属性改值就能写进 store，因此默认排除。
+    /// disabled 字段没有服务端边界时，攻击者去掉属性改值就能写进 store，因此默认排除；
+    /// 不可见字段的值是切换条件之前留下的，同样默认排除。显式 `saved` 覆盖这两条。
     pub fn dehydrated(&self, value: Option<&Value>, context: &ClosureCtx<'_>) -> Option<Value> {
         let prepared = self.prepare(context);
         let prepared = prepared.with_state(cell_text(value));
         let ctx = prepared.ctx();
         let saved = match &self.dehydrate.saved {
             Some(saved) => saved.get(&ctx),
-            None => !self.disabled.get(&ctx),
+            None => self.visible.get(&ctx) && !self.disabled.get(&ctx),
         };
         saved.then(|| self.dehydrate.apply(value, &ctx))
     }

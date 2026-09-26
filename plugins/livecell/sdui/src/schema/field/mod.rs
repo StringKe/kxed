@@ -8,6 +8,7 @@ mod tests;
 pub use slots::{ColumnSpan, FieldSlots};
 
 use super::dehydrate::Dehydrate;
+use super::nested::NestedRender;
 use super::validation::Rule;
 use super::{Closure, ClosureCtx, ElementKind, IntoClosure, LiveBinding};
 use crate::{Assets, Html, HtmlAttributes};
@@ -83,6 +84,8 @@ pub struct Field {
     pub column_span: ColumnSpan,
     pub copyable: Closure<bool>,
     pub copy_label: Closure<String>,
+    /// 容器字段的子字段来源，批量 validator 与 dehydrator 据此逐条执行子字段声明。
+    pub(crate) nested: Option<NestedRender>,
 }
 
 impl Field {
@@ -134,6 +137,7 @@ impl Field {
             column_span: ColumnSpan::default(),
             copyable: Closure::value(false),
             copy_label: Closure::value("Copy".to_string()),
+            nested: None,
         }
     }
 

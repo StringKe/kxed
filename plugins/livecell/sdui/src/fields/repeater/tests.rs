@@ -1,7 +1,7 @@
 use super::{Repeater, RepeaterColumn, RepeaterItem};
 use crate::schema::{AsField, ClosureCtx};
 use crate::table::ColumnAlign;
-use crate::{RenderOperation, Schema, TextInput, Viewer};
+use crate::{Dehydrator, RenderOperation, Schema, TextInput, Validator, Viewer};
 use serde_json::json;
 use std::collections::BTreeMap;
 
@@ -231,4 +231,40 @@ fn simple_mode_keeps_scalar_items_out_of_the_block_shape() {
     assert!(html.contains("name=\"emails.0\""), "{html}");
     assert!(!html.contains("name=\"emails.0.\""), "{html}");
     assert!(html.contains("aria-label=\"Remove\""), "{html}");
+}
+
+/// 条目子字段的 required 与 disabled 同样在服务端逐条执行：绕过控件直接写 store 的值
+/// 既躲不过校验，也进不了提交面。
+#[test]
+fn item_fields_are_validated_and_dehydrated_on_the_server() {
+    let lines = || {
+        Repeater::make("lines").schema(
+            Schema::new()
+                .component(TextInput::make("qty").required())
+                .component(TextInput::make("unit_price").disabled()),
+        )
+    };
+    let store =
+        json!({"lines": [{"qty": "2", "unit_price": "0.01"}, {"qty": "", "unit_price": "9"}]});
+    let errors = Validator::new().field(&lines()).run(&store);
+    assert_eq!(errors.keys().collect::<Vec<_>>(), ["lines.1.qty"]);
+    let submitted = Dehydrator::new().field(&lines()).apply(&store);
+    assert_eq!(submitted, json!({"lines": [{"qty": "2"}, {"qty": ""}]}));
+    assert!(Validator::new()
+        .field(&lines().visible(false))
+        .run(&store)
+        .is_empty());
+
+    let table = Repeater::make("lines")
+        .table([RepeaterColumn::new("Qty").component(TextInput::make("qty").required())]);
+    let errors = Validator::new()
+        .field(&table)
+        .run(&json!({"lines": [{"qty": ""}]}));
+    assert_eq!(errors.keys().collect::<Vec<_>>(), ["lines.0.qty"]);
+
+    let emails = Repeater::make("emails").simple(|name: &str| TextInput::make(name).required());
+    let errors = Validator::new()
+        .field(&emails)
+        .run(&json!({"emails": ["a@b.c", ""]}));
+    assert_eq!(errors.keys().collect::<Vec<_>>(), ["emails.1"]);
 }

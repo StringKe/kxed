@@ -9,6 +9,8 @@ use crate::schema::Color;
 use crate::Viewer;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod navigation;
+
 /// 拒绝一段路径前缀的裁剪器。真实宿主接自己的 authz，这里只要证明 `resolve` 尊重结果。
 struct DenyPrefix(&'static str);
 
@@ -71,6 +73,41 @@ fn sidebar_state_lives_in_the_browser_and_can_be_switched_off() {
 
     let bare = PanelLayout::make().without_sidebar().render().into_string();
     assert!(!bare.contains("kxed-panel-sidebar"));
+}
+
+/// 窄屏打开的侧栏是一个模态区域：Escape 与遮罩点击关闭、Tab 困在侧栏里、背后内容 inert，
+/// 关闭键与 `close()` 把焦点还给触发按钮。
+#[test]
+fn a_collapsible_sidebar_behaves_as_a_keyboard_reachable_overlay() {
+    let html = PanelLayout::make()
+        .collapsed_sidebar()
+        .render()
+        .into_string();
+    let tag = |class: &str| -> String {
+        let start = html.find(class).expect(class);
+        let open = html[..start].rfind('<').expect("tag start");
+        let end = start + html[start..].find('>').expect("tag end");
+        html[open..end].to_string()
+    };
+    assert!(html.contains("x-on:keydown.escape=\"close()\""));
+    assert!(html.contains("x-on:keydown.tab=\"trap($event)\""));
+    let backdrop = tag("kxed-panel-backdrop");
+    assert!(backdrop.contains("x-on:click=\"close()\""), "{backdrop}");
+    assert!(backdrop.contains("aria-hidden=\"true\""), "{backdrop}");
+    assert!(
+        backdrop.contains("x-show=\"narrow &amp;&amp; sidebar\""),
+        "{backdrop}"
+    );
+    assert!(tag("kxed-panel-main").contains("x-bind:inert=\"narrow &amp;&amp; sidebar\""));
+    assert!(tag("kxed-panel-sidebar-close").contains("x-on:click=\"close()\""));
+    assert!(tag("kxed-panel-toggle").contains("x-ref=\"toggle\""));
+    assert!(html.contains("x-ref=\"sidebar\""));
+    assert!(html.contains("$refs.toggle?.focus()"));
+
+    let fixed = PanelLayout::make().fixed_sidebar().render().into_string();
+    assert!(!fixed.contains("x-on:keydown.tab"));
+    assert!(!fixed.contains("x-bind:inert"));
+    assert!(!fixed.contains("kxed-panel-backdrop"));
 }
 
 #[tokio::test]

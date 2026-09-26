@@ -3,11 +3,23 @@
 
 use super::duration::NotificationDuration;
 use serde_json::{Map, Value};
+use std::hash::{BuildHasher, RandomState};
+use std::sync::OnceLock;
 
 /// 载荷标记键与版本。产品直接调用 `EventContext::notify` 写的纯文本没有这个键，
 /// 解码时整串当标题渲染，两种来源可以在同一个会话里共存。
 const MARKER: &str = "kxed_notification";
 const VERSION: u64 = 1;
+
+/// 图标与动作按原样 HTML 输出，只有带本进程封印的载荷才保留它们：纯文本通道里的
+/// 用户输入可以伪造出标记键，却算不出随机密钥下的 SipHash 标签。
+const SEAL: &str = "seal";
+
+fn seal(icon: Option<&str>, actions: &[String]) -> String {
+    static KEY: OnceLock<RandomState> = OnceLock::new();
+    let tag = KEY.get_or_init(RandomState::new).hash_one((icon, actions));
+    format!("{tag:016x}")
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct NotificationPayload {
@@ -22,16 +34,24 @@ pub(super) struct NotificationPayload {
 }
 
 pub(super) fn encode(payload: &NotificationPayload) -> String {
+    let icon = payload.icon.as_deref().filter(|icon| !icon.is_empty());
+    let actions: Vec<String> = payload
+        .actions
+        .iter()
+        .filter(|action| !action.is_empty())
+        .cloned()
+        .collect();
     let mut object = Map::new();
     object.insert(MARKER.to_string(), Value::from(VERSION));
     object.insert("title".to_string(), Value::from(payload.title.clone()));
     object.insert("duration".to_string(), Value::from(payload.duration.wire()));
     object.insert("assertive".to_string(), Value::from(payload.assertive));
     insert_text(&mut object, "body", payload.body.as_deref());
-    insert_text(&mut object, "icon", payload.icon.as_deref());
+    insert_text(&mut object, "icon", icon);
     insert_text(&mut object, "color", payload.color.as_deref());
-    insert_list(&mut object, "actions", &payload.actions);
+    insert_list(&mut object, "actions", &actions);
     insert_list(&mut object, "classes", &payload.classes);
+    object.insert(SEAL.to_string(), Value::from(seal(icon, &actions)));
     Value::Object(object).to_string()
 }
 
@@ -42,17 +62,20 @@ pub(super) fn decode(message: &str) -> NotificationPayload {
             ..NotificationPayload::default()
         };
     };
+    let icon = text(&object, "icon");
+    let actions = strings(&object, "actions");
+    let sealed = text(&object, SEAL) == Some(seal(icon.as_deref(), &actions));
     NotificationPayload {
         title: text(&object, "title").unwrap_or_default(),
         body: text(&object, "body"),
-        icon: text(&object, "icon"),
+        icon: icon.filter(|_| sealed),
         color: text(&object, "color").filter(|value| is_class_token(value)),
         duration: duration(&object),
         assertive: object
             .get("assertive")
             .and_then(Value::as_bool)
             .unwrap_or_default(),
-        actions: strings(&object, "actions"),
+        actions: if sealed { actions } else { Vec::new() },
         classes: strings(&object, "classes")
             .into_iter()
             .filter(|value| is_class_token(value))

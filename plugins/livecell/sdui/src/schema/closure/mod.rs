@@ -1,6 +1,7 @@
 mod value;
 pub use value::{Closure, IntoClosure};
 
+use super::nested::Collector;
 use crate::{RenderOperation, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -17,6 +18,7 @@ pub struct ClosureCtx<'a> {
     viewer: Option<&'a Viewer>,
     operation: RenderOperation,
     restore: bool,
+    collector: Option<&'a Collector>,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -31,6 +33,7 @@ impl<'a> ClosureCtx<'a> {
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
+            collector: None,
         }
     }
 
@@ -45,6 +48,7 @@ impl<'a> ClosureCtx<'a> {
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
+            collector: None,
         }
     }
 
@@ -63,6 +67,7 @@ impl<'a> ClosureCtx<'a> {
             viewer: None,
             operation: RenderOperation::Direct,
             restore: false,
+            collector: None,
         }
     }
 
@@ -83,6 +88,7 @@ impl<'a> ClosureCtx<'a> {
             viewer: Some(viewer),
             operation,
             restore,
+            collector: None,
         }
     }
 
@@ -101,6 +107,7 @@ impl<'a> ClosureCtx<'a> {
             viewer: self.viewer,
             operation: self.operation,
             restore: self.restore,
+            collector: self.collector,
         }
     }
 
@@ -117,6 +124,7 @@ impl<'a> ClosureCtx<'a> {
             viewer: self.viewer,
             operation: self.operation,
             restore: self.restore,
+            collector: self.collector,
         }
     }
 
@@ -171,6 +179,7 @@ impl<'a> ClosureCtx<'a> {
             viewer: self.viewer,
             operation: self.operation,
             restore: self.restore,
+            collector: self.collector,
         }
     }
 
@@ -179,6 +188,16 @@ impl<'a> ClosureCtx<'a> {
         let mut context = self.for_scope(scope);
         context.schema_state = self.page_state;
         context
+    }
+
+    pub(crate) fn collecting_into<'b>(&'b self, collector: &'b Collector) -> ClosureCtx<'b> {
+        let mut context: ClosureCtx<'b> = *self;
+        context.collector = Some(collector);
+        context
+    }
+
+    pub(crate) const fn collector(&self) -> Option<&'a Collector> {
+        self.collector
     }
 
     pub(crate) fn qualify(&self, name: &str) -> String {
