@@ -54,7 +54,7 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 | `KIND_PLACEMENT_VIEW` | 30 | 放置视图指纹的定向推送，供 `agreement_of` 判定新鲜度；payload 为指纹、发送方时钟戳与回显接收方时钟戳各 8 字节 | `kxed-fabric` mesh tick -> 每个成员 | `tell`，`Dest::Node`；在应用 mailbox 前被拦截吸收，drain 期间也回答 |
 | `> 31` | 派生 | `#[dispatch]` 远端执行 | facade -> 按 Task/dispatch 负载与发送方预占选择的 executor | `ask`，`Dest::Node` |
 
-`Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`Dest::User` 优先投给 Presence route 指向的 canonical owner；route 为空表示可能处于 bind -> Presence Put 的传播窗口，此时构造一次 convergence fallback，先尝试本机 hook 再向每个活远程进程各 enqueue 一次，候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描；各候选的同步错误按固定优先级聚合，任一候选失败即返回该错误，即使帧已经送达 owner。只有既无本机连接也无 peer 路径时才是 `NoRoute`。成员离开或换代会触发一次 `presence.evict_node`（清空该节点名下全部 canonical route），在 Presence 全量对账完成之前，受影响 uid 的每条推送会从 1 帧放大成 N-1 帧，`kxed_fabric_user_convergence_fanout_total` 记录这类 fallback 触发次数。
+`Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`tell` 与 `tell_acked` 对 topic 同一口径：逐个 peer 尝试，任一 peer 接纳（acked 时为 ack 成功）即返回 `Ok`，其余失败只计 `kxed_topic_partial_busy_total`；没有 peer 成功时，已交给传输层的 peer 的结局优先于发送前拒绝返回。`Dest::User` 优先投给 Presence route 指向的 canonical owner；route 为空表示可能处于 bind -> Presence Put 的传播窗口，此时构造一次 convergence fallback，先尝试本机 hook 再向每个活远程进程各 enqueue 一次，候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描；各候选的同步错误按固定优先级聚合，任一候选失败即返回该错误，即使帧已经送达 owner。只有既无本机连接也无 peer 路径时才是 `NoRoute`。成员离开或换代会触发一次 `presence.evict_node`（清空该节点名下全部 canonical route），在 Presence 全量对账完成之前，受影响 uid 的每条推送会从 1 帧放大成 N-1 帧，`kxed_fabric_user_convergence_fanout_total` 记录这类 fallback 触发次数。
 
 HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP 固定在接入进程且不热迁移，UDP 不跨进程。facade mailbox 对没有注册 route 的 kind 一律返回 `NoRoute`，不存在隐式转发。
 
@@ -201,6 +201,7 @@ gossip：`cluster_id` 追加一段 PSK 派生后缀，非匹配包被 chitchat �
 
 - 握手后的数据帧没有加密也没有完整性保护。已在链路上的第三方可以读取、修改或丢弃任意帧。
 - 连接绑定挡住纯中继：中继方与被中继方看到的 TCP 四元组不同，MAC 因此验不过。它不挡住能逐字节保留四元组的透明 MITM（同一台机器上的内核转发、劫持的路由器）。
+- 同一机制要求节点间 TCP 路径没有地址转换：`cluster.advertise` 必须等于对端 socket 实际看到的地址，initiator 出站也不能经过 SNAT。Docker bridge 端口映射、经 NAT 网关出站等 DNAT/SNAT 路径下两端算出的 transcript 不同，全部握手失败并累加 `kxed_fabric_auth_reject_total`，表现与 PSK 不一致相同。不配 PSK 时这类路径能建 session，配 PSK 后不能。
 - gossip datagram 本身仍未认证。攻击者可以重放或丢弃报文，只是无法让伪造成员进入投影。
 - PSK 是对称的、全集群共享的静态密钥，没有前向保密，泄露等价于取得整个执行面的成员资格。
 

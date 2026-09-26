@@ -67,3 +67,60 @@ async fn topic_fanout_is_ok_while_any_peer_accepts_and_busy_only_when_none_do() 
     accepting.shutdown().await;
     starved.shutdown().await;
 }
+
+#[tokio::test]
+async fn acked_topic_fanout_is_ok_while_any_peer_acks_and_busy_only_when_none_do() {
+    let source = FabricHandle::local_only(CountingHandler::new()).await;
+    let accepting = FabricHandle::local_only(CountingHandler::new()).await;
+    let starved = FabricHandle::local_only(CountingHandler::new()).await;
+    connect_direct(&source, &accepting).await.unwrap();
+    connect_direct(&source, &starved).await.unwrap();
+    wait_credit(&source, accepting.local_id()).await;
+    wait_credit(&source, starved.local_id()).await;
+
+    let starved_session = current_session(&source, starved.local_id()).expect("starved session");
+    let accepting_session =
+        current_session(&source, accepting.local_id()).expect("accepting session");
+    let starved_permits = starve_fanout_credit(&starved_session);
+
+    let topic = TopicId(Bytes::from_static(b"room"));
+    let deadline = Duration::from_secs(5);
+    assert_eq!(
+        source
+            .tell_acked(
+                Dest::Topic(topic.clone()),
+                KIND_BROADCAST,
+                Bytes::from_static(b"partial"),
+                deadline,
+            )
+            .await,
+        Ok(()),
+        "已有 peer ack 时整体 Err 会让调用方重发并重复投递"
+    );
+    assert_eq!(
+        source.metrics().topic_partial_busy.load(Ordering::Relaxed),
+        1
+    );
+
+    let accepting_permits = starve_fanout_credit(&accepting_session);
+    assert_eq!(
+        source
+            .tell_acked(
+                Dest::Topic(topic),
+                KIND_BROADCAST,
+                Bytes::from_static(b"none"),
+                deadline,
+            )
+            .await,
+        Err(AckErr::Busy)
+    );
+    assert_eq!(
+        source.metrics().topic_partial_busy.load(Ordering::Relaxed),
+        2
+    );
+
+    drop((starved_permits, accepting_permits));
+    source.shutdown().await;
+    accepting.shutdown().await;
+    starved.shutdown().await;
+}

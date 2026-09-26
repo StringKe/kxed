@@ -173,3 +173,57 @@ async fn tagged_remote_events_keep_the_full_body_outside_the_codec_tag() {
     context.close().expect("close");
     runtime.shutdown().await.expect("shutdown");
 }
+
+#[tokio::test]
+async fn queued_remote_events_do_not_pin_the_fabric_read_buffer() {
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    let (context, mut receiver) = new_connection(&runtime);
+    let uid = Uid(Bytes::from_static(b"pinned-event"));
+    context.bind(uid.clone()).expect("bind");
+    context.join("pinned-event").expect("join");
+    let mailbox = AppMailbox {
+        presence: runtime.presence.clone(),
+        topics: runtime.topics.clone(),
+        events: runtime.events.clone(),
+        fabric: runtime.fabric.clone(),
+        capabilities: runtime.capabilities,
+        dispatch_load: runtime.dispatch_load.clone(),
+        connection_push_rejects: runtime.connection_push_rejects.clone(),
+        runtime: Arc::downgrade(&runtime),
+    };
+    let read_buffer = Bytes::from(vec![3_u8; 64 * 1024]);
+    let buffer = read_buffer.as_ptr_range();
+    let deliveries = [
+        (KIND_CONNECTION_EVENT, Dest::User(uid)),
+        (
+            KIND_BROADCAST_EVENT,
+            Dest::Topic(TopicId(Bytes::from_static(b"pinned-event"))),
+        ),
+    ];
+    for (id, (kind, dest)) in (1..).zip(deliveries) {
+        mailbox.on_tell(Envelope {
+            id,
+            corr: 5,
+            kind,
+            dest,
+            payload: read_buffer.slice(128..228),
+            want_ack: false,
+            source: None,
+            source_generation: None,
+            route_applied: false,
+        });
+        let ClientFrame::Event { body, .. } = receiver.try_recv().expect("queued event") else {
+            panic!("tagged tell must queue an event frame");
+        };
+        assert_eq!(body.as_ref(), &read_buffer[128..228]);
+        assert!(
+            !buffer.contains(&body.as_ptr()),
+            "kind {kind} queued a slice of the read buffer"
+        );
+    }
+    context.close().expect("close");
+    runtime.shutdown().await.expect("shutdown");
+}

@@ -110,6 +110,9 @@ impl FabricHandle {
         };
         if let Err(error) = send_result {
             self.inner.asks.complete(corr, Err(error.into()));
+            // 帧没交给传输层：并发 close 抢先写入的 Interrupted 不能覆盖 never-delivered 语义。
+            receiver.settled_unsent();
+            return Err(error.into());
         }
         receiver.await.unwrap_or(Err(AskErr::Closed))
     }
@@ -186,6 +189,12 @@ impl PendingAsk {
             finished: false,
             resolved: false,
         }
+    }
+
+    /// 槽位已由 `complete` 或 session 关闭移除，对端也从未收到 Ask，不需要 CancelAsk。
+    fn settled_unsent(mut self) {
+        self.resolved = true;
+        self.finished = true;
     }
 }
 

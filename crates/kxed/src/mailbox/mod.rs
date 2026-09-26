@@ -64,8 +64,11 @@ impl AppMailbox {
             return Err(Reject::NoRoute);
         };
         let topic = std::str::from_utf8(&topic.0).map_err(|_| Reject::NoRoute)?;
-        let frame = ClientFrame::event(envelope.corr.to_le_bytes(), envelope.payload);
-        fanout_local(&self.topics, topic, frame)
+        fanout_local(
+            &self.topics,
+            topic,
+            remote_event_frame(envelope.corr, &envelope.payload),
+        )
     }
 
     fn record_remote_topic_result(&self, kind: u16, result: std::result::Result<(), Reject>) {
@@ -84,6 +87,12 @@ impl AppMailbox {
             );
         }
     }
+}
+
+/// 远端 payload 是 Fabric 读缓冲的零拷贝切片，排队时钉住整块缓冲而出站预算只计 body 长度；
+/// 复制成独立分配后连接与进程预算计的就是实际保留的字节。
+fn remote_event_frame(tag: u128, payload: &[u8]) -> ClientFrame {
+    ClientFrame::event(tag.to_le_bytes(), Bytes::copy_from_slice(payload))
 }
 
 impl MailboxHandler for AppMailbox {
@@ -131,10 +140,9 @@ impl MailboxHandler for AppMailbox {
             }
             KIND_CONNECTION_EVENT => {
                 let accepted = match &envelope.dest {
-                    Dest::User(uid) => self.presence.deliver_local(
-                        uid,
-                        ClientFrame::event(envelope.corr.to_le_bytes(), envelope.payload),
-                    ),
+                    Dest::User(uid) => self
+                        .presence
+                        .deliver_local(uid, remote_event_frame(envelope.corr, &envelope.payload)),
                     _ => Err(Reject::NoRoute),
                 };
                 if let Err(reject) = accepted {

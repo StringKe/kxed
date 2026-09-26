@@ -86,7 +86,7 @@ ConfigLoader::with_default
 | `fabric.detector.gossip_interval_ms` | `KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL_MS` | `500`，范围 50..=5000 |
 | `fabric.detector.dead_node_grace_secs` | `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE_SECS` | `3600`，范围 60..=86400 |
 | `fabric.session.retire_deadline_ms` | `KXED__FABRIC__SESSION__RETIRE_DEADLINE_MS` | `3000`，范围 100..=60000；应当小于进程 shutdown deadline，框架不做这条交叉校验 |
-| `fabric.psk` | `KXED__FABRIC__PSK` | 空，至少 8 字符；配置时为 Fabric TCP 握手加连接绑定的双向 MAC 质询，并给每个被解析的 gossip kv 加 keyed MAC，见 [安全说明](../SECURITY.md) |
+| `fabric.psk` | `KXED__FABRIC__PSK` | 空，至少 8 字符；配置时为 Fabric TCP 握手加连接绑定的双向 MAC 质询，并给每个被解析的 gossip kv 加 keyed MAC；MAC 绑定 TCP 两端 socket 地址，节点间路径不得有 DNAT/SNAT，见 [安全说明](../SECURITY.md) |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 | `residents.capacity.instances` | `KXED__RESIDENTS__CAPACITY__INSTANCES` | `16384`，范围 1..=262144 |
 | `residents.capacity.mailbox` | `KXED__RESIDENTS__CAPACITY__MAILBOX` | `64`，范围 1..=4096 |
@@ -147,7 +147,7 @@ ConfigLoader::with_default
 
 这条 unknown-field fail-closed 不自动穿透 `#[serde(tag = "...")]` 内部标签枚举：serde 先把整个 map 缓冲成 `Content` 再按 variant 反序列化，未包装的 `ContentDeserializer` 不触发 `serde_ignored` 的回调，variant 内部拼错的字段会被静默忽略而不是拒绝。`ConfigSection` 的实现者要求这类 typed field 时必须自行处理：或对该枚举加 `#[serde(deny_unknown_fields)]`（要求它不与 defaults 深合并出的多余字段冲突），或用一个显式的 raw-fields struct 手写 `Deserialize` 并校验 `kind` 与随附字段的一致性。`plugins/session` 的 `SessionExpiry`/`CookieProtection` 采用这种写法，是本仓库覆盖这条边界的参照实现。
 
-零配置 listener 只绑定 loopback。N>1 使用 wildcard listen 时必须显式配置可达 advertise，或提供 `fabric.pod_ip` 保留端口并生成地址；advertise 不得是 unspecified 或 multicast。seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，不触发 DNS；运行时持续解析。`fabric.node_id` 与 `fabric.generation` 必须同时省略或设置，单边设置、空值和 generation 0 均失败。成员 gossip 固定使用 chitchat `ProtocolVersion::V0`，同一执行面不得混用不兼容协议。
+零配置 listener 只绑定 loopback。N>1 使用 wildcard listen 时必须显式配置可达 advertise，或提供 `fabric.pod_ip` 保留端口并生成地址；advertise 不得是 unspecified 或 multicast。配置 `fabric.psk` 时 `fabric.cluster.advertise` 还必须等于对端 socket 实际看到的地址，节点间不得经过端口映射或 NAT 网关。seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，不触发 DNS；运行时持续解析。`fabric.node_id` 与 `fabric.generation` 必须同时省略或设置，单边设置、空值和 generation 0 均失败。成员 gossip 固定使用 chitchat `ProtocolVersion::V0`，同一执行面不得混用不兼容协议。
 
 ## 官方插件
 

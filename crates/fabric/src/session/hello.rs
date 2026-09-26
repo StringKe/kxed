@@ -170,7 +170,9 @@ async fn verify_peer_mac(
     if auth_key.verify_mac(expected_input, &remote_mac) {
         Ok(())
     } else {
-        Err(permission_denied("Fabric PSK verification failed"))
+        Err(permission_denied(
+            "Fabric PSK verification failed: PSK mismatch, or NAT between nodes changed the TCP addresses bound into the MAC",
+        ))
     }
 }
 

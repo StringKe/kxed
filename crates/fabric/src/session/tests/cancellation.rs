@@ -70,9 +70,10 @@ fn cancel_tombstones_are_bounded_and_consumed_by_a_later_request() {
     let evicted = {
         let state = registry.state.lock();
         (1..=crate::types::ASK_SLOTS as u128)
-            .find(|corr| !state.tombstones.contains(corr))
+            .find(|corr| !state.tombstones.contains_key(corr))
             .expect("one tombstone was evicted")
     };
+    assert_eq!(evicted, 1, "the oldest tombstone is evicted first");
     assert!(matches!(
         registry.register(u128::MAX),
         RemoteAskRegistration::Cancelled
@@ -81,6 +82,24 @@ fn cancel_tombstones_are_bounded_and_consumed_by_a_later_request() {
         registry.register(evicted),
         RemoteAskRegistration::Active(_)
     ));
+}
+
+#[test]
+fn late_cancel_for_a_finished_ask_leaves_no_tombstone() {
+    let metrics = Arc::new(Metrics::default());
+    let registry = Arc::new(RemoteAskRegistry::new(metrics.clone()));
+    for corr in 1..=crate::types::ASK_SLOTS as u128 {
+        match registry.register(corr) {
+            RemoteAskRegistration::Active(guard) => drop(guard),
+            _ => panic!("remote Ask registration was rejected"),
+        }
+        assert!(!registry.cancel(corr));
+    }
+    assert!(registry.state.lock().tombstones.is_empty());
+    assert_eq!(
+        metrics.ask_cancel_tombstone_evicted.load(Ordering::Acquire),
+        0
+    );
 }
 
 struct CountAskHandler(AtomicU64);

@@ -33,10 +33,29 @@ pub(super) struct RemoteAskRegistry {
     metrics: Arc<Metrics>,
 }
 
+/// tombstone 记插入序号，满载时逐出最早的一条：迟到 cancel 留下的陈旧条目先走，
+/// 刚登记、仍在挡住队列中 Ask 的条目最后才会被挤掉。
 #[derive(Default)]
 pub(super) struct RemoteAskState {
     entries: HashMap<u128, Arc<RemoteAskEntry>>,
-    pub(super) tombstones: HashSet<u128>,
+    pub(super) tombstones: HashMap<u128, u64>,
+    next_tombstone: u64,
+    finished: HashSet<u128>,
+    finished_order: std::collections::VecDeque<u128>,
+}
+
+impl RemoteAskState {
+    /// 发起方 corr 不重用：已结束的 corr 再收到 cancel 只能是迟到的，不需要 tombstone。
+    fn record_finished(&mut self, corr: u128) {
+        if self.finished_order.len() >= crate::types::ASK_SLOTS {
+            if let Some(oldest) = self.finished_order.pop_front() {
+                self.finished.remove(&oldest);
+            }
+        }
+        if self.finished.insert(corr) {
+            self.finished_order.push_back(corr);
+        }
+    }
 }
 
 pub(super) enum RemoteAskRegistration {
@@ -55,7 +74,7 @@ impl RemoteAskRegistry {
 
     pub(super) fn register(self: &Arc<Self>, corr: u128) -> RemoteAskRegistration {
         let mut state = self.state.lock();
-        if state.tombstones.remove(&corr) {
+        if state.tombstones.remove(&corr).is_some() {
             return RemoteAskRegistration::Cancelled;
         }
         if state.entries.len() >= crate::types::ASK_SLOTS || state.entries.contains_key(&corr) {
@@ -79,28 +98,32 @@ impl RemoteAskRegistry {
             entry.cancel();
             true
         } else {
-            self.insert_tombstone(&mut state, corr);
+            if !state.finished.contains(&corr) {
+                self.insert_tombstone(&mut state, corr);
+            }
             false
         }
     }
 
     fn insert_tombstone(&self, state: &mut RemoteAskState, corr: u128) {
-        if state.tombstones.contains(&corr) {
+        if state.tombstones.contains_key(&corr) {
             return;
         }
         if state.tombstones.len() >= crate::types::ASK_SLOTS {
             let evicted = state
                 .tombstones
                 .iter()
-                .next()
-                .copied()
+                .min_by_key(|(_, order)| **order)
+                .map(|(corr, _)| *corr)
                 .expect("full tombstone registry is non-empty");
             state.tombstones.remove(&evicted);
             self.metrics
                 .ask_cancel_tombstone_evicted
                 .fetch_add(1, Ordering::Relaxed);
         }
-        state.tombstones.insert(corr);
+        let order = state.next_tombstone;
+        state.next_tombstone += 1;
+        state.tombstones.insert(corr, order);
     }
 
     fn remove(&self, corr: u128, entry: &Arc<RemoteAskEntry>) {
@@ -111,6 +134,7 @@ impl RemoteAskRegistry {
             .is_some_and(|current| Arc::ptr_eq(current, entry))
         {
             state.entries.remove(&corr);
+            state.record_finished(corr);
             self.metrics.remote_ask_finished();
         }
     }

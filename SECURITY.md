@@ -46,6 +46,7 @@ NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的
 
 - 握手后的数据帧明文且无完整性保护，已在链路上的第三方可以读取、修改或丢弃任意帧。
 - 连接绑定挡住纯中继，挡不住能逐字节保留 TCP 四元组的透明 MITM，例如同一台机器上的内核转发或被劫持的路由器。
+- 连接绑定要求节点间 TCP 路径没有 DNAT/SNAT，`fabric.cluster.advertise` 必须等于对端 socket 实际看到的地址。经过地址转换的路径在 PSK 下全部握手失败，`kxed_fabric_auth_reject_total` 增长，表现与密钥不一致相同；排查时先核对两端 socket 地址，再核对密钥。
 - gossip datagram 本身仍未认证，攻击者可以重放或丢弃报文，只是无法让伪造成员进入投影。
 - 密钥是静态对称密钥，没有前向保密。泄露等价于取得整个执行面的成员资格，必须按下面的流程轮换。
 

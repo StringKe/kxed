@@ -30,7 +30,7 @@ use bytes::Bytes;
 use flume::{bounded, Receiver, Sender, TrySendError};
 use futures_util::{stream::FuturesUnordered, FutureExt, StreamExt};
 use parking_lot::Mutex;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;

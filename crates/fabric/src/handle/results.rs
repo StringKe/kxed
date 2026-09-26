@@ -133,6 +133,14 @@ impl AckSummary {
         self.count == 0
     }
 
+    pub(super) fn succeeded(&self) -> bool {
+        self.succeeded
+    }
+
+    pub(super) fn failed(&self) -> bool {
+        self.failure.is_some()
+    }
+
     pub(super) fn finish(self) -> Result<(), AckErr> {
         self.failure
             .map_or_else(|| self.succeeded.then_some(()).ok_or(AckErr::NoRoute), Err)

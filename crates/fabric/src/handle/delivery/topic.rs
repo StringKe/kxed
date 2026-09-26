@@ -80,7 +80,9 @@ impl FabricHandle {
     ) -> Result<(), AckErr> {
         let peers = self.live_delivery_peers(envelope.kind);
         let id = envelope.id;
-        let mut receivers = VecDeque::with_capacity(peers.len());
+        let mut unsent = AckSummary::default();
+        let mut acked = AckSummary::default();
+        let mut receivers = Vec::with_capacity(peers.len());
         if !peers.is_empty() {
             let kind = envelope.kind;
             let targets = self.remote_sessions_for_kind(peers.as_slice(), kind);
@@ -92,65 +94,69 @@ impl FabricHandle {
                 let session = match target.session {
                     Ok(session) => session,
                     Err(error) => {
-                        let ack_error = AckErr::from(error);
-                        for (registered, _) in &receivers {
-                            self.inner.acks.remove(*registered, id, ack_error.clone());
-                        }
-                        return Err(ack_error);
+                        unsent.record(Err(error.into()));
+                        continue;
                     }
                 };
-                let permit = match session.reserve_app(
-                    kind,
-                    frame.as_ref().expect("topic frame is available").len(),
-                ) {
+                let len = frame.as_ref().expect("topic frame is available").len();
+                let permit = match session.reserve_app(kind, len) {
                     Ok(permit) => permit,
                     Err(error) => {
-                        let ack_error = AckErr::from(error);
-                        for (registered, _) in &receivers {
-                            self.inner.acks.remove(*registered, id, ack_error.clone());
-                        }
-                        return Err(ack_error);
+                        unsent.record(Err(error.into()));
+                        continue;
                     }
                 };
-                let receiver =
-                    match self
-                        .inner
-                        .acks
-                        .insert(peer, session.route_token(), id, deadline)
-                    {
-                        Ok(receiver) => receiver,
-                        Err(error) => {
-                            for (registered, _) in &receivers {
-                                self.inner.acks.remove(*registered, id, error.clone());
-                            }
-                            return Err(error);
-                        }
-                    };
-                receivers.push_back((peer, receiver));
+                let route = session.route_token();
+                let receiver = match self.inner.acks.insert(peer, route, id, deadline) {
+                    Ok(receiver) => receiver,
+                    Err(error) => {
+                        unsent.record(Err(error));
+                        continue;
+                    }
+                };
                 let outbound = if targets.peek().is_none() {
                     frame.take().expect("topic frame is available")
                 } else {
                     frame.as_ref().expect("topic frame is available").clone()
                 };
-                if let Err(error) = permit.enqueue(outbound) {
-                    let ack_error = AckErr::from(error);
-                    for (registered, _) in &receivers {
-                        self.inner.acks.remove(*registered, id, ack_error.clone());
+                match permit.enqueue(outbound) {
+                    Ok(()) => receivers.push(receiver),
+                    Err(error) => {
+                        self.inner.acks.remove(peer, id, error.into());
+                        unsent.record(Err(error.into()));
                     }
-                    return Err(ack_error);
                 }
             }
         }
-        while let Some((peer, receiver)) = receivers.pop_front() {
-            if let Err(error) = receiver.await.unwrap_or(Err(AckErr::Closed)) {
-                for (pending, _) in &receivers {
-                    self.inner.acks.remove(*pending, id, error.clone());
-                }
-                self.inner.acks.remove(peer, id, error.clone());
-                return Err(error);
-            }
+        for receiver in receivers {
+            acked.record(receiver.await.unwrap_or(Err(AckErr::Closed)));
         }
-        self.inner.metrics.record_tell_ok(&Dest::Topic(topic));
-        Ok(())
+        topic_acked_outcome(&self.inner.metrics, &Dest::Topic(topic), unsent, acked)
     }
+}
+
+/// 与 `tell_topic` 同一口径：任一 peer ack 成功即 Ok，其余失败只计 partial_busy，
+/// 整体 Err 会让调用方按 never-delivered 重发，对已接纳的 peer 重复投递。
+/// 没有 peer 成功时，帧已交出的结局优先于发送前拒绝，不把可能已执行的投递报成从未送达。
+fn topic_acked_outcome(
+    metrics: &Metrics,
+    dest: &Dest,
+    unsent: AckSummary,
+    acked: AckSummary,
+) -> Result<(), AckErr> {
+    if unsent.failed() || acked.failed() {
+        metrics.topic_partial_busy.fetch_add(1, Ordering::Relaxed);
+    }
+    if acked.succeeded() {
+        metrics.record_tell_ok(dest);
+        return Ok(());
+    }
+    if !acked.is_empty() {
+        return acked.finish();
+    }
+    if !unsent.is_empty() {
+        return unsent.finish();
+    }
+    metrics.record_tell_ok(dest);
+    Ok(())
 }
