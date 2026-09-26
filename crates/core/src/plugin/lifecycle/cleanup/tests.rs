@@ -70,8 +70,8 @@ fn three_plugins(log: &DrainLog, failing: &str) -> PluginManager {
     manager
 }
 
-/// transport 排在能力 plugin 之后被 drain，只有整轮 begin_drain 先于第一个 drain 完成，
-/// 实体 deactivate 才还有可写的连接可用。
+/// transport 的 drain 会关闭连接，只有整轮 begin_drain 先于第一个 drain 完成，
+/// 各 plugin 在 begin_drain 里给客户端发最后一帧时连接才还在。
 #[tokio::test]
 async fn every_begin_drain_completes_before_the_first_drain() {
     let log: DrainLog = Arc::new(Mutex::new(Vec::new()));

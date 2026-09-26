@@ -1,5 +1,7 @@
 mod blocking;
 mod finish;
+#[cfg(test)]
+mod tests;
 
 use blocking::BlockingTaskObservation;
 pub use blocking::PluginBlockingTask;
@@ -32,18 +34,21 @@ enum OwnedTaskKind {
 }
 
 struct OwnedTask {
+    name: String,
     task: Option<OwnedTaskKind>,
 }
 
 impl OwnedTask {
-    fn asynchronous(task: JoinHandle<()>) -> Self {
+    fn asynchronous(name: String, task: JoinHandle<()>) -> Self {
         Self {
+            name,
             task: Some(OwnedTaskKind::Async(task)),
         }
     }
 
-    fn blocking(task: BlockingTaskObservation) -> Self {
+    fn blocking(name: String, task: BlockingTaskObservation) -> Self {
         Self {
+            name,
             task: Some(OwnedTaskKind::Blocking(task)),
         }
     }
@@ -224,7 +229,7 @@ impl TaskGroup {
             };
             finish_task(weak_state, plugin, task_name, health, failure);
         });
-        state.tasks.insert(id, OwnedTask::asynchronous(task));
+        state.tasks.insert(id, OwnedTask::asynchronous(name, task));
         drop(state);
         let _ = registered.send(());
         Ok(())
@@ -272,6 +277,14 @@ fn finish_task(
 ) {
     let failure = failure.map(bounded_failure);
     if let Some(message) = &failure {
+        tracing::error!(
+            target: "kxed::plugin",
+            plugin,
+            task = %task,
+            status = "failed",
+            error = %message,
+            "plugin managed task"
+        );
         health.fail(format!("task {task}: {message}"));
     }
     let Some(state) = state.upgrade() else {

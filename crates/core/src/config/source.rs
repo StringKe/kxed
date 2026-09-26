@@ -26,8 +26,15 @@ impl Source for NamespacedSource {
 pub(crate) fn add_config_files(
     mut builder: ConfigBuilder<DefaultState>,
     directory: &Path,
+    selected: bool,
     environment: &str,
 ) -> Result<ConfigBuilder<DefaultState>, ConfigError> {
+    // 显式选择的目录拼错时静默跳过会让进程带着默认值（如本机 SQLite）起来，只有默认 `config` 允许缺席。
+    if selected && !directory.is_dir() {
+        return Err(ConfigError::MissingConfigDir {
+            path: directory.to_path_buf(),
+        });
+    }
     if !directory.exists() {
         return Ok(builder);
     }

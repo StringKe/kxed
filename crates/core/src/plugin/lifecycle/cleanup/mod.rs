@@ -65,8 +65,8 @@ impl PluginManager {
         }
     }
 
-    /// 停止接纳与收尾必须分成两轮：transport 排在能力 plugin 之后被 drain，
-    /// 单轮下它要么在实体 `deactivate` 发最后一帧前就关掉连接，要么提前停止接纳。
+    /// 停止接纳与收尾必须分成两轮：transport 的 drain 关闭连接且排在其他 plugin 的 drain 之前，
+    /// 单轮下其他 plugin 就没有「已停止接纳、连接仍可写」的窗口给客户端发最后一帧。
     async fn begin_drain_nodes(&mut self, deadline: Instant) -> Vec<PluginError> {
         let mut errors = Vec::new();
         let count = u32::try_from(self.started.len()).unwrap_or(u32::MAX).max(1);

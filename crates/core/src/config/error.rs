@@ -9,6 +9,8 @@ pub enum ConfigError {
     InvalidPath(String),
     #[error("config environment {0:?} is invalid")]
     InvalidEnvironment(String),
+    #[error("selected config directory {path} is not a directory")]
+    MissingConfigDir { path: PathBuf },
     #[error("cannot read config file {path}: {source}")]
     Read {
         path: PathBuf,

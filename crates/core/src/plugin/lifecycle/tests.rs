@@ -250,3 +250,47 @@ async fn a_drain_hook_that_exceeds_the_deadline_is_reported_as_a_lifecycle_timeo
         .expect("plugin status");
     assert!(!status.ready);
 }
+
+#[derive(Clone, Copy)]
+enum ReadyMark {
+    Soft,
+    Hard,
+    Fail,
+}
+
+struct MarksHealthInReady(ReadyMark);
+
+impl Plugin for MarksHealthInReady {
+    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
+        let mark = self.0;
+        Box::pin(async move {
+            let health = ctx.health();
+            match mark {
+                ReadyMark::Soft => health.not_ready_soft("probe flapped"),
+                ReadyMark::Hard => health.not_ready("probe flapped"),
+                ReadyMark::Fail => health.fail("dependency is gone"),
+            }
+            Ok(())
+        })
+    }
+}
+
+/// ready hook 返回 Ok 后框架自动 `ready()`：可恢复的 not ready 标记被清除，只有终局 `fail` 让 boot 回滚。
+#[tokio::test]
+async fn only_a_terminal_failure_inside_the_ready_hook_rolls_back_boot() {
+    for mark in [ReadyMark::Soft, ReadyMark::Hard] {
+        let mut manager = PluginManager::new();
+        manager.register(MarksHealthInReady(mark)).unwrap();
+        manager.boot().await.unwrap();
+        assert!(manager.readiness().is_ready());
+        manager.shutdown().await.unwrap();
+    }
+
+    let mut manager = PluginManager::new();
+    manager
+        .register(MarksHealthInReady(ReadyMark::Fail))
+        .unwrap();
+    let error = manager.boot().await.unwrap_err().to_string();
+    assert!(error.contains("dependency is gone"), "{error}");
+    assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Failed);
+}

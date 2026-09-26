@@ -2,7 +2,7 @@ use super::{OwnedTask, OwnedTaskKind, TaskGroup};
 use crate::plugin::tasks::{bounded_failure, PLUGIN_FAILURE_CAPACITY};
 use crate::plugin::PluginError;
 use futures_util::stream::FuturesUnordered;
-use futures_util::StreamExt;
+use futures_util::{FutureExt, StreamExt};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -41,15 +41,17 @@ impl TaskGroup {
         let mut blocking_cancellations = Vec::new();
         let mut async_pending = FuturesUnordered::new();
         let mut blocking_pending = FuturesUnordered::new();
-        for task in owner.tasks.values_mut() {
+        let mut running = HashMap::new();
+        for (&id, task) in owner.tasks.iter_mut() {
+            running.insert(id, task.name.clone());
             match task.task.as_mut().expect("managed task is present") {
                 OwnedTaskKind::Async(task) => {
                     async_aborts.push(task.abort_handle());
-                    async_pending.push(task);
+                    async_pending.push(task.map(move |result| (id, result)));
                 }
                 OwnedTaskKind::Blocking(task) => {
                     blocking_cancellations.push(task.cancel_handle());
-                    blocking_pending.push(task.join());
+                    blocking_pending.push(task.join().map(move |result| (id, result)));
                 }
             }
         }
@@ -62,13 +64,15 @@ impl TaskGroup {
             }
             tokio::select! {
                 biased;
-                result = async_pending.next(), if !async_pending.is_empty() => {
-                    if let Some(Err(error)) = result {
+                Some((id, result)) = async_pending.next(), if !async_pending.is_empty() => {
+                    running.remove(&id);
+                    if let Err(error) = result {
                         record_join_error(&mut owner_failures, error);
                     }
                 }
-                result = blocking_pending.next(), if !blocking_pending.is_empty() => {
-                    if let Some(Err(error)) = result {
+                Some((id, result)) = blocking_pending.next(), if !blocking_pending.is_empty() => {
+                    running.remove(&id);
+                    if let Err(error) = result {
                         record_failure(&mut owner_failures, error);
                     }
                 }
@@ -76,6 +80,16 @@ impl TaskGroup {
             }
         };
         if timed_out {
+            let mut unfinished = running.into_values().collect::<Vec<_>>();
+            unfinished.sort();
+            tracing::warn!(
+                target: "kxed::plugin",
+                plugin = self.plugin,
+                tasks = ?unfinished,
+                timeout = ?timeout,
+                status = "timeout",
+                "plugin managed tasks did not stop before the deadline and are aborted"
+            );
             for cancelled in blocking_cancellations {
                 cancelled.store(true, Ordering::Release);
             }
@@ -83,7 +97,7 @@ impl TaskGroup {
             for abort in async_aborts {
                 abort.abort();
             }
-            while let Some(result) = async_pending.next().await {
+            while let Some((_, result)) = async_pending.next().await {
                 if let Err(error) = result {
                     record_join_error(&mut owner_failures, error);
                 }

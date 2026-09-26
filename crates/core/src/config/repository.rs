@@ -64,17 +64,35 @@ impl ConfigRepository {
         }
     }
 
+    /// 与 typed section 走同一条文本解析通道，同一个 key 不会因为读法不同得到不同的值。
     pub fn get<T>(&self, path: &str) -> Result<T, ConfigError>
     where
         T: DeserializeOwned,
     {
-        self.inner
+        let value = self
+            .inner
             .values
-            .get(path)
+            .get::<Value>(path)
             .map_err(|error| ConfigError::Value {
                 path: path.to_string(),
                 message: super::error::sanitized(&error),
-            })
+            })?;
+        T::deserialize(Text(value)).map_err(|error| {
+            let origin = self
+                .inner
+                .values
+                .get::<config::Value>(path)
+                .ok()
+                .and_then(|value| value.origin().map(str::to_owned));
+            ConfigError::Value {
+                path: path.to_string(),
+                message: super::error::field_diagnostic(
+                    &error.to_string(),
+                    path,
+                    origin.as_deref(),
+                ),
+            }
+        })
     }
 
     /// 列出没有任何 `ConfigSection` 认领的 namespace。unknown-field fail-closed 只在 section

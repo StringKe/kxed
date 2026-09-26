@@ -91,10 +91,11 @@ impl ConfigLoader {
 
     pub fn load(self) -> Result<ConfigRepository, ConfigError> {
         let environment = resolve_environment(self.environment, self.process_environment)?;
-        let config_dir = resolve_config_dir(&self.root, self.config_dir, self.process_environment)?;
+        let (config_dir, selected) =
+            resolve_config_dir(&self.root, self.config_dir, self.process_environment)?;
         let mut builder = Config::builder().add_source(self.defaults);
         if self.files {
-            builder = add_config_files(builder, &config_dir, &environment)?;
+            builder = add_config_files(builder, &config_dir, selected, &environment)?;
         }
         if self.dotenv {
             builder = add_dotenv(builder, &self.root.join(".env"))?;
@@ -154,20 +155,21 @@ fn resolve_config_dir(
     root: &Path,
     configured: Option<PathBuf>,
     process_environment: bool,
-) -> Result<PathBuf, ConfigError> {
-    let directory = match configured {
-        Some(directory) => directory,
+) -> Result<(PathBuf, bool), ConfigError> {
+    let selected = match configured {
+        Some(directory) => Some(directory),
         None if process_environment => std::env::var_os("KXED_CONFIG_DIR")
             .map(|value| os_string("KXED_CONFIG_DIR", value))
             .transpose()?
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("config")),
-        None => PathBuf::from("config"),
+            .map(PathBuf::from),
+        None => None,
     };
+    let is_selected = selected.is_some();
+    let directory = selected.unwrap_or_else(|| PathBuf::from("config"));
     if directory.as_os_str().is_empty() {
         return Err(ConfigError::InvalidPath("KXED_CONFIG_DIR".into()));
     }
-    Ok(resolve_path(root, &directory))
+    Ok((resolve_path(root, &directory), is_selected))
 }
 
 fn resolve_environment(

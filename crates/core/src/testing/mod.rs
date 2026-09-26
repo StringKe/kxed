@@ -118,11 +118,14 @@ impl PluginHarness {
                 .apply(crate::plugin::PublicHttpGraphs::new(http, websocket))
                 .into_parts()
         });
-        let Some(graphs) = built else {
-            let conflict = crate::plugin::PluginError::message(
-                "public HTTP route graph construction panicked: duplicate route path or invalid layer",
-            );
-            return Err(fail_after_start(&mut manager, conflict).await);
+        let graphs = match built {
+            Ok(graphs) => graphs,
+            Err(panic) => {
+                let conflict = crate::plugin::PluginError::message(format!(
+                    "public HTTP route graph construction panicked: {panic}"
+                ));
+                return Err(fail_after_start(&mut manager, conflict).await);
+            }
         };
         if crate::claims_reserved_http_path(&graphs.0) {
             let claimed = crate::plugin::PluginError::message(

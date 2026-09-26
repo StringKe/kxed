@@ -78,3 +78,51 @@ fn a_dangling_symlink_fails_closed() {
 
     assert!(matches!(error, ConfigError::Read { .. }), "{error:?}");
 }
+
+#[test]
+fn a_selected_config_directory_must_exist_while_the_default_may_be_absent() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("confg"), "").unwrap();
+    for selected in ["missing", "confg"] {
+        let error = ConfigLoader::testing()
+            .root(root.path())
+            .read_files(true)
+            .config_dir(selected)
+            .load()
+            .unwrap_err();
+        assert!(
+            matches!(error, ConfigError::MissingConfigDir { .. }),
+            "{error:?}"
+        );
+    }
+
+    let loader = || ConfigLoader::testing().root(root.path());
+    assert!(loader().read_files(true).load().is_ok());
+    assert!(loader().config_dir("missing").load().is_ok());
+}
+
+#[test]
+fn a_missing_process_config_directory_fails_closed() {
+    const CHILD_ROOT: &str = "KXED_CORE_MISSING_CONFIG_DIR_CHILD_ROOT";
+    if let Some(root) = std::env::var_os(CHILD_ROOT) {
+        let error = ConfigLoader::new()
+            .root(root)
+            .read_dotenv(false)
+            .load()
+            .unwrap_err();
+        assert!(
+            matches!(error, ConfigError::MissingConfigDir { .. }),
+            "{error:?}"
+        );
+        return;
+    }
+    let root = tempfile::tempdir().unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("a_missing_process_config_directory_fails_closed")
+        .arg("--nocapture")
+        .env(CHILD_ROOT, root.path())
+        .env("KXED_CONFIG_DIR", "mounted-secrets")
+        .status()
+        .unwrap();
+    assert!(status.success());
+}

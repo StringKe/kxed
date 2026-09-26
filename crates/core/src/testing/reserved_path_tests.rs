@@ -38,6 +38,35 @@ async fn http_harness_rejects_a_transform_that_claims_a_reserved_path() {
     assert!(stopped.load(Ordering::SeqCst));
 }
 
+struct DuplicateOrders;
+
+impl Plugin for DuplicateOrders {
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
+                graphs.merge_main(Router::new().route("/orders", get(|| async { "plugin" })))
+            })
+        })
+    }
+}
+
+/// 路由冲突在 Transport 的 ready 阶段报出，错误本身必须说明是哪个 Plugin 的 transform、哪条路径。
+#[tokio::test]
+async fn http_harness_names_the_plugin_and_path_of_a_conflicting_transform() {
+    let error = PluginHarness::new()
+        .plugin(DuplicateOrders)
+        .boot_http(
+            Router::new().route("/orders", get(|| async { "host" })),
+            None,
+        )
+        .await
+        .err()
+        .expect("a duplicate route must fail HTTP harness assembly")
+        .to_string();
+    assert!(error.contains("DuplicateOrders http_transform"), "{error}");
+    assert!(error.contains("/orders"), "{error}");
+}
+
 #[tokio::test]
 async fn http_harness_accepts_paths_that_only_share_a_reserved_prefix() {
     let mut running = PluginHarness::new()

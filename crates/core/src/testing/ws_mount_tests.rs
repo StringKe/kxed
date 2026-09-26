@@ -97,6 +97,6 @@ async fn http_harness_rejects_a_websocket_path_that_an_http_route_already_serves
         .err()
         .expect("a colliding WebSocket path must fail HTTP harness assembly")
         .to_string();
-    assert!(error.contains("duplicate route path"), "{error}");
+    assert!(error.contains("/_page"), "{error}");
     assert!(stopped.load(Ordering::SeqCst));
 }

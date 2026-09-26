@@ -1,7 +1,9 @@
 use super::{
     finish_task, OwnedTask, PluginTasks, TaskGroup, MANAGED_TASK_CAPACITY, TASK_NAME_MAX_BYTES,
 };
+use crate::plugin::tasks::bounded_failure;
 use crate::plugin::{PluginError, PluginResult};
+use crate::transport::panic_message;
 use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
@@ -151,16 +153,16 @@ impl TaskGroup {
                 let _ = completion_tx.send(());
                 return;
             }
-            let output = match catch_unwind(AssertUnwindSafe(operation)) {
-                Ok(value) => Ok(value),
-                Err(_) => Err(PluginError::TaskFailed {
-                    plugin,
-                    task: task_name.clone(),
-                    message: "panicked".to_string(),
-                }),
-            };
-            let failure = output.as_ref().err().map(|_| "panicked".to_string());
-            finish_task(weak_state, plugin, task_name, health, failure);
+            let output = catch_unwind(AssertUnwindSafe(operation)).map_err(|payload| {
+                bounded_failure(format!("panicked: {}", panic_message(payload.as_ref())))
+            });
+            let failure = output.as_ref().err().cloned();
+            finish_task(weak_state, plugin, task_name.clone(), health, failure);
+            let output = output.map_err(|message| PluginError::TaskFailed {
+                plugin,
+                task: task_name,
+                message,
+            });
             let _ = result_tx.send(output);
             worker_finished.store(true, Ordering::Release);
             let _ = completion_tx.send(());
@@ -168,11 +170,14 @@ impl TaskGroup {
         pool.submit(job)?;
         state.tasks.insert(
             id,
-            OwnedTask::blocking(BlockingTaskObservation {
-                completion,
-                cancelled,
-                finished,
-            }),
+            OwnedTask::blocking(
+                name,
+                BlockingTaskObservation {
+                    completion,
+                    cancelled,
+                    finished,
+                },
+            ),
         );
         Ok(PluginBlockingTask {
             result,

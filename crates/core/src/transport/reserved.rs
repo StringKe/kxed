@@ -1,21 +1,30 @@
 use axum::routing::{any, MethodRouter};
 use axum::Router;
+use std::any::Any;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 
-/// axum 以 panic 报告路由重复与 layer 冲突。host 组装 Router 时用它把 panic 收成 `None`，
+/// axum 以 panic 报告路由重复与 layer 冲突。host 组装 Router 时用它把 panic 收成带原文的错误，
 /// 只静音当前线程的 panic 输出，其他线程照常输出。
-pub fn catch_route_conflict<T>(build: impl FnOnce() -> T) -> Option<T> {
+pub fn catch_route_conflict<T>(build: impl FnOnce() -> T) -> Result<T, String> {
     let quiet = QuietPanics::install();
-    let built = catch_unwind(AssertUnwindSafe(build)).ok();
+    let built = catch_unwind(AssertUnwindSafe(build));
     drop(quiet);
-    built
+    built.map_err(|payload| panic_message(payload.as_ref()))
+}
+
+pub(crate) fn panic_message(payload: &(dyn Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|message| (*message).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "non-string panic payload".into())
 }
 
 /// Router 不能按路径查询，只能与占住全部方法的保留路径 merge 看是否冲突；
 /// host 在 plugin transform 之后的最终 graph 上调用它，与 facade 的启动检查一致。
 pub fn claims_reserved_http_path(router: &Router) -> bool {
-    catch_route_conflict(|| drop(reserved_path_guard().merge(router.clone()))).is_none()
+    catch_route_conflict(|| drop(reserved_path_guard().merge(router.clone()))).is_err()
 }
 
 async fn reserved_probe() {}
@@ -93,13 +102,14 @@ mod tests {
     }
 
     #[test]
-    fn a_route_conflict_becomes_none() {
+    fn a_route_conflict_keeps_the_panic_message() {
         let duplicate = catch_route_conflict(|| {
             Router::<()>::new()
                 .route("/a", get(|| async {}))
                 .route("/a", get(|| async {}))
         });
-        assert!(duplicate.is_none());
-        assert!(catch_route_conflict(|| 7).is_some());
+        let message = duplicate.expect_err("a duplicate route must be caught");
+        assert!(message.contains("/a"), "{message}");
+        assert_eq!(catch_route_conflict(|| 7), Ok(7));
     }
 }

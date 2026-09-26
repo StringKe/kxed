@@ -109,7 +109,10 @@ fn task_failure(
         Ok(Ok(())) if completion_allowed || stopped => None,
         Ok(Ok(())) => Some("exited before plugin drain".to_string()),
         Ok(Err(error)) => Some(error.to_string()),
-        Err(_) => Some("panicked".to_string()),
+        Err(payload) => Some(format!(
+            "panicked: {}",
+            crate::transport::panic_message(payload.as_ref())
+        )),
     };
     failure.map(bounded_failure)
 }

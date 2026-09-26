@@ -247,10 +247,10 @@ fn merge_public_routes(
             "route conflict: /healthz, /readyz, and /metrics are reserved by kxed",
         ));
     }
-    let graph_panicked = || {
-        PluginError::message(
-            "public HTTP route graph construction panicked: duplicate route path or invalid layer",
-        )
+    let graph_panicked = |panic: String| {
+        PluginError::message(format!(
+            "public HTTP route graph construction panicked: {panic}"
+        ))
     };
     let (user_router, separate) = catch_route_conflict(|| {
         let mut user_router = router.inner;
@@ -263,7 +263,7 @@ fn merge_public_routes(
             .apply(PublicHttpGraphs::new(user_router, separate))
             .into_parts()
     })
-    .ok_or_else(graph_panicked)?;
+    .map_err(graph_panicked)?;
     // 保留路径必须在 transform 之后的最终 graph 上再验一次：management 分离时 health 是空
     // router，merge 不再冲突，Plugin 的 http_transform 就能在公网端口占用 /metrics。
     if claims_reserved_http_path(&user_router) {
@@ -272,7 +272,7 @@ fn merge_public_routes(
     if !public_enabled {
         return Ok((health, None));
     }
-    catch_route_conflict(|| (health.merge(user_router), separate)).ok_or_else(graph_panicked)
+    catch_route_conflict(|| (health.merge(user_router), separate)).map_err(graph_panicked)
 }
 
 const RESERVED_PATH_CLAIMED: &str =

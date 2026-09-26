@@ -118,6 +118,40 @@ fn lossy_conversions_fail_closed() {
     }
 }
 
+/// raw `get` 与 section 读同一个 key 时结论一致：同样拒绝有损转换，同样接受文本形式。
+#[test]
+fn raw_get_applies_the_same_conversions_as_a_section() {
+    let lossy = [
+        ("limits.port", json!(1.5)),
+        ("limits.port", json!("yes")),
+        ("limits.enabled", json!(0.1)),
+    ];
+    for (path, value) in lossy {
+        let repository = ConfigLoader::testing()
+            .with_override(path, &value)
+            .unwrap()
+            .load()
+            .unwrap();
+        let error = if path.ends_with("port") {
+            repository.get::<u16>(path).map(|_| ()).unwrap_err()
+        } else {
+            repository.get::<bool>(path).map(|_| ()).unwrap_err()
+        };
+        assert!(!error.to_string().contains(&value.to_string()), "{error}");
+    }
+
+    let repository = ConfigLoader::testing()
+        .with_override("limits.port", "0010")
+        .unwrap()
+        .with_override("limits.enabled", "Yes")
+        .unwrap()
+        .load()
+        .unwrap();
+    assert_eq!(repository.get::<u16>("limits.port").unwrap(), 10);
+    assert_eq!(repository.get::<String>("limits.port").unwrap(), "0010");
+    assert!(repository.get::<bool>("limits.enabled").unwrap());
+}
+
 /// 拼错第一段的配置不属于任何 schema，section 内部的 unknown-field fail-closed 看不见它。
 #[test]
 fn namespaces_without_a_schema_owner_are_reported() {

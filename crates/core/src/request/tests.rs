@@ -201,6 +201,73 @@ async fn duplicate_singleton_stage_fails_during_start() {
     assert!(error.contains("HTTP stage Security"), "{error}");
 }
 
+struct RoutesPlugin;
+
+impl Plugin for RoutesPlugin {
+    fn dependencies(&self, dependencies: &mut PluginDependencies) {
+        dependencies.require::<StagePlugin<5>>();
+    }
+
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            ctx.http_transform(HttpStage::ApplicationHooks, |graphs| {
+                graphs.merge_main(Router::new().route("/extra", get(|| async { "extra" })))
+            })
+        })
+    }
+}
+
+struct Sealer(Arc<Mutex<Option<SealedHttpPipeline>>>);
+
+impl Plugin for Sealer {
+    fn ready<'a>(&'a mut self, ctx: PluginReady) -> PluginFuture<'a> {
+        Box::pin(async move {
+            *self.0.lock().unwrap() = Some(ctx.seal_http_pipeline()?);
+            Ok(())
+        })
+    }
+}
+
+async fn hooks_seen_by_dependent_route(routes_registered_first: bool) -> Vec<&'static str> {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let sealed = Arc::new(Mutex::new(None));
+    let mut manager = PluginManager::new();
+    manager.register(Sealer(sealed.clone())).unwrap();
+    let hooks = stage::<5>(HttpStage::ApplicationHooks, "hook.in", "hook.out", &log);
+    if routes_registered_first {
+        manager.register(RoutesPlugin).unwrap();
+        manager.register(hooks).unwrap();
+    } else {
+        manager.register(hooks).unwrap();
+        manager.register(RoutesPlugin).unwrap();
+    }
+    manager.boot().await.unwrap();
+    let pipeline = sealed.lock().unwrap().take().unwrap();
+    let (router, _) = pipeline
+        .apply(PublicHttpGraphs::new(Router::new(), None))
+        .into_parts();
+    let request = Request::builder()
+        .uri("/extra")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let response = router.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    manager.shutdown().await.unwrap();
+    let seen = log.lock().unwrap().clone();
+    seen
+}
+
+#[tokio::test]
+async fn a_required_hook_layer_wraps_routes_merged_by_its_dependent_in_any_registration_order() {
+    for routes_registered_first in [true, false] {
+        assert_eq!(
+            hooks_seen_by_dependent_route(routes_registered_first).await,
+            ["hook.in", "hook.out"],
+            "routes_registered_first={routes_registered_first}"
+        );
+    }
+}
+
 struct RetainContext(Arc<Mutex<Option<PluginStart>>>);
 
 impl Plugin for RetainContext {

@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::fmt::{Display, Formatter};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 pub const MAX_IDENTITY_METADATA_ENTRIES: usize = 16;
 pub const MAX_IDENTITY_METADATA_KEY_BYTES: usize = 64;
@@ -18,6 +19,7 @@ pub struct Identity {
     scheme: Arc<str>,
     metadata: Arc<[MetadataEntry]>,
     auth_session: Option<Arc<str>>,
+    expires_at: Option<SystemTime>,
 }
 
 impl Identity {
@@ -35,6 +37,7 @@ impl Identity {
             scheme,
             metadata: Arc::from([]),
             auth_session: None,
+            expires_at: None,
         })
     }
 
@@ -92,6 +95,20 @@ impl Identity {
         self.auth_session.as_deref()
     }
 
+    /// 自包含凭据（如 JWT）没有服务端认证记录，长连接只能按凭据自身的到期时刻复查。
+    pub fn with_expires_at(mut self, expires_at: SystemTime) -> Self {
+        self.expires_at = Some(expires_at);
+        self
+    }
+
+    pub fn expires_at(&self) -> Option<SystemTime> {
+        self.expires_at
+    }
+
+    pub fn is_expired_at(&self, now: SystemTime) -> bool {
+        self.expires_at.is_some_and(|expires_at| now >= expires_at)
+    }
+
     pub fn scheme(&self) -> &str {
         &self.scheme
     }
@@ -119,6 +136,7 @@ impl std::fmt::Debug for Identity {
                 "auth_session",
                 &self.auth_session.as_ref().map(|_| "[REDACTED]"),
             )
+            .field("expires_at", &self.expires_at)
             .finish()
     }
 }

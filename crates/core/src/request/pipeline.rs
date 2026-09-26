@@ -4,6 +4,7 @@ use axum::routing::Route;
 use axum::Router;
 use parking_lot::Mutex;
 use std::convert::Infallible;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
 use tower::{Layer, Service};
 
@@ -145,7 +146,16 @@ impl SealedHttpPipeline {
     /// 按固定 stage 与 Plugin dependency rank 应用全部 transform。
     pub fn apply(self, mut graphs: PublicHttpGraphs) -> PublicHttpGraphs {
         for registration in self.registrations.into_iter().rev() {
-            graphs = (registration.transform)(graphs);
+            let transform = registration.transform;
+            graphs = match catch_unwind(AssertUnwindSafe(move || transform(graphs))) {
+                Ok(graphs) => graphs,
+                // host 只能在整张 graph 外层捕获 axum 的冲突 panic，owner 只有这里知道。
+                Err(payload) => std::panic::panic_any(format!(
+                    "{} http_transform: {}",
+                    registration.owner,
+                    crate::transport::panic_message(payload.as_ref())
+                )),
+            };
         }
         graphs
     }
