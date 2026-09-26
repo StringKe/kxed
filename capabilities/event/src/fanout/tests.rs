@@ -138,3 +138,21 @@ fn closed_subscriber_is_counted_and_pruned() {
     assert!(fanout.route("event::closed").is_none());
     assert_eq!(metrics.snapshot(0).drop_total, 1);
 }
+
+#[tokio::test]
+async fn remote_payload_is_queued_in_its_own_allocation() {
+    let (subscriber, receiver) = EventSubscriber::channel();
+    let (fanout, mut registrations, _) = fanout(vec![("event::remote", subscriber, receiver)]);
+    let (_, _, mut receiver) = registrations.pop().unwrap();
+    let read_buffer = Bytes::from(vec![5_u8; 64 * 1024]);
+    let frame = read_buffer.slice(100..110);
+    let buffer = read_buffer.as_ptr_range();
+
+    let route = fanout.route("event::remote").unwrap();
+    assert!(fanout.dispatch_remote("event::remote", route.subscribers, &frame));
+    let delivery = receiver.recv().await.unwrap();
+
+    assert_eq!(delivery.payload, frame);
+    assert!(!buffer.contains(&delivery.payload.as_ptr()));
+    assert_eq!(fanout.inflight_bytes(), 10);
+}

@@ -173,23 +173,36 @@ impl EventFanout {
         self.shard(identity).lock().get(identity).cloned()
     }
 
+    /// 返回是否至少一个 subscriber 接纳了这次投递。
     pub(crate) fn dispatch_snapshot(
         &self,
         identity: &str,
         subscribers: EventSubscribers,
         payload: Bytes,
-    ) {
+    ) -> bool {
         if subscribers.is_empty() {
-            return;
+            return false;
         }
         let Some(process) = reserve_bytes(&self.inner.process_bytes, payload.len()) else {
             self.inner.metrics.record_process_reject(subscribers.len());
-            return;
+            return false;
         };
-        let closed = self.send(&subscribers, payload, process);
+        let (accepted, closed) = self.send(&subscribers, payload, process);
         if closed {
             self.prune_closed(identity);
         }
+        accepted
+    }
+
+    /// 跨进程帧的 payload 是 Fabric 读缓冲的零拷贝切片，排队时钉住整块缓冲而预算只计 payload 长度；
+    /// 复制成独立分配后 subscriber 与进程预算计的就是实际保留的字节。
+    pub(crate) fn dispatch_remote(
+        &self,
+        identity: &str,
+        subscribers: EventSubscribers,
+        payload: &[u8],
+    ) -> bool {
+        self.dispatch_snapshot(identity, subscribers, Bytes::copy_from_slice(payload))
     }
 
     pub(crate) fn clear(&self) {
@@ -211,14 +224,14 @@ impl EventFanout {
         subscribers: &[EventSubscriber],
         payload: Bytes,
         process: Option<OwnedSemaphorePermit>,
-    ) -> bool {
+    ) -> (bool, bool) {
         if subscribers.len() == 1 {
             let process = process.map(|permit| EventByteLease::Exclusive { _permit: permit });
             return self.observe(subscribers[0].try_send(payload, process));
         }
         let process = process.map(Arc::new);
         let mut payload = Some(payload);
-        let mut closed = false;
+        let (mut accepted, mut closed) = (false, false);
         for (index, subscriber) in subscribers.iter().enumerate() {
             let delivery = if index + 1 == subscribers.len() {
                 payload
@@ -233,25 +246,28 @@ impl EventFanout {
             let lease = process.as_ref().map(|permit| EventByteLease::Shared {
                 _permit: permit.clone(),
             });
-            closed |= self.observe(subscriber.try_send(delivery, lease));
+            let (sent, gone) = self.observe(subscriber.try_send(delivery, lease));
+            accepted |= sent;
+            closed |= gone;
         }
-        closed
+        (accepted, closed)
     }
 
-    fn observe(&self, result: EventSendResult) -> bool {
+    /// 返回 (是否接纳, subscriber 是否已关闭)。
+    fn observe(&self, result: EventSendResult) -> (bool, bool) {
         match result {
-            EventSendResult::Sent => false,
+            EventSendResult::Sent => (true, false),
             EventSendResult::SubscriberItems => {
                 self.inner.metrics.record_subscriber_items();
-                false
+                (false, false)
             }
             EventSendResult::SubscriberBytes => {
                 self.inner.metrics.record_subscriber_bytes();
-                false
+                (false, false)
             }
             EventSendResult::Closed => {
                 self.inner.metrics.record_closed();
-                true
+                (false, true)
             }
         }
     }

@@ -69,15 +69,20 @@ impl EventService {
         self.require_accepting()?;
         // 空 payload 也可能被 identity 信封挤出 frame，完整编码必须先于任何本机投递。
         let frame = encode_event_frame(identity, version, &payload)?;
-        if let Some(route) = self.fanout.route(identity) {
+        let delivered_locally = self.fanout.route(identity).is_some_and(|route| {
             self.fanout
-                .dispatch_snapshot(identity, route.subscribers, payload.clone());
-        }
-        self.fabric.tell(
+                .dispatch_snapshot(identity, route.subscribers, payload.clone())
+        });
+        let remote = self.fabric.tell(
             Dest::Topic(TopicId(Bytes::from_static(identity.as_bytes()))),
             KIND_EVENT,
             frame,
-        )
+        );
+        // 本机已接纳时远端全部 Busy 按部分接纳返回 Ok：Err 会让调用方重发，本机 subscriber 重复执行。
+        match remote {
+            Err(Reject::Busy) if delivered_locally => Ok(()),
+            remote => remote,
+        }
     }
 
     /// 跨进程入口。identity 命中但 version 不匹配时静默丢弃并计数，不按旧版本
@@ -110,7 +115,7 @@ impl EventService {
             return Ok(());
         }
         self.fanout
-            .dispatch_snapshot(identity, route.subscribers, decoded.payload);
+            .dispatch_remote(identity, route.subscribers, &decoded.payload);
         Ok(())
     }
 
