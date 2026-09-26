@@ -1,6 +1,6 @@
-use super::service_support::{options, settled, Host, Probe};
+use super::service_support::{options, settled, until, Host, Probe};
 use super::support::DatabaseFixture;
-use kxed_task::{CancelOutcome, InstanceTrigger, TaskOutcome, TaskStatus};
+use kxed_task::{CancelOutcome, InstanceTrigger, TaskOutcome, TaskService, TaskStatus};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -77,4 +77,39 @@ async fn durable_cancel_metrics_count_replies_without_shutdown_cleanup() {
     assert!(metrics
         .lines()
         .any(|line| line == "kxed_task_result_read_total{outcome=\"ok\"} 2"));
+}
+
+fn terminal(service: &TaskService, status: &str) -> u64 {
+    let prefix = format!("kxed_task_terminal_total{{mode=\"normal\",status=\"{status}\"}} ");
+    let metrics = service.render_metrics();
+    let value = metrics.lines().find_map(|line| line.strip_prefix(&prefix));
+    value.unwrap().parse().unwrap()
+}
+
+/// 持久任务的本机结算只是候选结果：只有存储 finish 胜出才计终态，运行中被取消的执行不提交终态，也不计 `cancelled`。
+#[tokio::test]
+async fn durable_terminal_counts_only_settlements_the_store_accepted() {
+    let fixture = DatabaseFixture::new().await;
+    let host = Host::new(Arc::new(fixture.store.clone()), 3).await;
+    let probe = |wait| Probe { wait, failures: 0 };
+    let running = host
+        .service
+        .submit(probe(true), InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    until(|| host.state.attempts.lock().unwrap().len() == 1).await;
+    assert_eq!(running.cancel().await.unwrap(), CancelOutcome::Cancelled);
+    let completed = host
+        .service
+        .submit(probe(false), InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    assert_eq!(
+        settled(&completed).await.unwrap().as_ref(),
+        &TaskOutcome::Succeeded((3, 0))
+    );
+    until(|| terminal(&host.service, "succeeded") == 1).await;
+    host.service.shutdown().await.unwrap();
+    assert_eq!(terminal(&host.service, "succeeded"), 1);
+    assert_eq!(terminal(&host.service, "cancelled"), 0);
 }

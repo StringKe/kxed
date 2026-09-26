@@ -118,10 +118,15 @@ impl TaskMetrics {
         self.started[render::started_index(mode, origin)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn record_terminal(&self, mode: TaskMode, status: TaskStatus) {
+    /// 终态次数与时长必须同时更新，两者之比才是平均时长。持久任务只在存储 finish 胜出时调用，存储直接提交的取消只进 `kxed_task_cancel_total`。
+    pub fn record_settled(&self, mode: TaskMode, status: TaskStatus, elapsed: std::time::Duration) {
         if let Some(index) = render::terminal_index(mode, status) {
             self.terminal[index].fetch_add(1, Ordering::Relaxed);
         }
+        self.duration_nanos.fetch_add(
+            u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX),
+            Ordering::Relaxed,
+        );
     }
 
     pub fn record_reject(&self, error: &TaskSubmitError) {
@@ -168,14 +173,6 @@ impl TaskMetrics {
 
     pub fn record_read(&self, outcome: ResultReadOutcome) {
         self.read[render::read_index(outcome)].fetch_add(1, Ordering::Relaxed);
-    }
-
-    /// 一个 Task 从接纳到终态的墙钟时长累加，渲染成 `kxed_task_duration_seconds_total`，次数即 `kxed_task_terminal_total`。
-    pub fn record_duration(&self, elapsed: std::time::Duration) {
-        self.duration_nanos.fetch_add(
-            u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX),
-            Ordering::Relaxed,
-        );
     }
 
     pub fn record_seen_transfer(&self, outcome: SeenTransferOutcome) {

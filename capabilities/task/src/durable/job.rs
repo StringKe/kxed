@@ -147,7 +147,12 @@ async fn settle(owned: &OwnedEntry) -> Result<(), TaskStoreError> {
                 settings.result_ttl,
             );
             match tokio::time::timeout(settings.control_deadline, finish).await {
-                Ok(Ok(_)) => return Ok(()),
+                Ok(Ok(won)) => {
+                    if won {
+                        owned.shared.record_settled(&owned.entry, *status);
+                    }
+                    return Ok(());
+                }
                 error => storage_error(owned, StorageOperation::Finish, error)?,
             }
         } else {

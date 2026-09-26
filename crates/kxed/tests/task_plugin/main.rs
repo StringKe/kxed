@@ -253,8 +253,19 @@ async fn default_assembly_exposes_task_metrics_on_http() {
         handle.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(42)
     );
-    let (status, after) = http_get(running.http, "/metrics").await;
-    assert_eq!(status, 200);
+    // 持久任务在存储 finish 胜出后才计终态，结果可读与计数之间允许一个提交返回的间隔。
+    let after = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let (status, after) = http_get(running.http, "/metrics").await;
+            assert_eq!(status, 200);
+            if metric_line(&after, terminal) > terminal_before {
+                return after;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("terminal counter after the stored result");
     assert_eq!(metric_line(&after, started), started_before + 1);
     assert_eq!(metric_line(&after, terminal), terminal_before + 1);
     running.shutdown().await.unwrap();

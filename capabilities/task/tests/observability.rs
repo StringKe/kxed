@@ -5,8 +5,8 @@ mod panics;
 mod support;
 
 use kxed_task::{
-    InstanceTrigger, ResultReadError, TaskOptions, TaskOutcome, TaskService, TaskSettings,
-    TaskStatus,
+    CancelOutcome, InstanceTrigger, ResultReadError, TaskOptions, TaskOutcome, TaskService,
+    TaskSettings, TaskStatus,
 };
 use std::time::Duration;
 use support::{gate, options, settle, wait_for, EchoTask, GateTask};
@@ -149,5 +149,23 @@ async fn reserved_result_ownership_exceeds_published_bytes_while_work_is_in_flig
     let metrics = service.render_metrics();
     assert_eq!(counter(&metrics, "kxed_task_results_bytes "), 0.0);
     assert_eq!(counter(&metrics, "kxed_task_result_reserved_bytes "), 0.0);
+    service.shutdown().await.unwrap();
+}
+
+/// 显式内存模式以本机结果 ledger 为准：还没运行就被取消的任务同样计一次终态，时长与次数一起更新。
+#[tokio::test]
+async fn cancelling_a_scheduled_task_counts_one_cancelled_terminal() {
+    let service = TaskService::new(settings()).unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    let handle = service
+        .submit_after(EchoTask(vec![1]), Duration::from_secs(60), options(128))
+        .await
+        .unwrap();
+    assert_eq!(handle.cancel().await.unwrap(), CancelOutcome::Cancelled);
+    assert_eq!(handle.cancel().await.unwrap(), CancelOutcome::Cancelled);
+    let metrics = service.render_metrics();
+    let cancelled = "kxed_task_terminal_total{mode=\"normal\",status=\"cancelled\"} ";
+    assert_eq!(counter(&metrics, cancelled), 1.0);
+    assert!(counter(&metrics, "kxed_task_duration_seconds_total ") > 0.0);
     service.shutdown().await.unwrap();
 }

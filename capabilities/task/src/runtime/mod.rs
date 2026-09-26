@@ -295,6 +295,9 @@ impl RuntimeShared {
         if let Some(retention) = retention {
             self.idempotency
                 .mark_terminal(entry.id, retention.generation, retention.expires);
+            if entry.durable.is_none() {
+                self.record_settled(entry, TaskStatus::Cancelled);
+            }
         }
         self.remove_waiting(entry.id);
         self.notify.notify_one();
@@ -324,12 +327,18 @@ impl RuntimeShared {
         };
         self.idempotency
             .mark_terminal(entry.id, retention.generation, retention.expires);
-        self.metrics
-            .record_duration(Instant::now().saturating_duration_since(entry.admitted_at));
-        self.metrics.record_terminal(entry.mode, status);
+        // 持久任务的本机结算只是候选结果，存储 finish 胜出才计终态。
+        if entry.durable.is_none() {
+            self.record_settled(&entry, status);
+        }
         if entry.durable.as_ref().is_some_and(|lease| !lease.is_live()) {
             self.retire_stored(&entry);
         }
         true
+    }
+
+    pub fn record_settled(&self, entry: &Entry, status: TaskStatus) {
+        let elapsed = Instant::now().saturating_duration_since(entry.admitted_at);
+        self.metrics.record_settled(entry.mode, status, elapsed);
     }
 }

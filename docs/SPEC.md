@@ -653,7 +653,7 @@ TCP session 缺失产生的 `PeerDead` 和等待 Ack 时断线产生的 `Interru
 
 `metrics_renderer` 或 `metrics_text` 的输出追加到核心文本，不替换核心指标。facade 在 runtime 组装时安装进程级 Prometheus recorder，应用用 facade 重导出的 `metrics` 宏打的点无需配置就出现在 `/metrics`，位于核心文本之后、`metrics_renderer` 输出之前。应用在此之前自行安装了 global recorder 时 facade 不抢占，记一条 warn，这些埋点由应用自己的 exporter 渲染。
 
-Task attempt 计数覆盖 Normal 和子任务的每次执行，包括重试前的失败。Task panic 按 `stage="normal|map|reduce"` 统计协调者观测到的异常，子任务使用 `normal`；Mapper 和 Reducer 不计为 Normal attempt。远端 panic 在协调者收到结果后计数，存储接管后的新执行独立计数。`kxed_task_duration_seconds_total` 累加每个 Task 从接纳到终态的墙钟时间，与 `kxed_task_terminal_total` 同时更新，两者之比是平均时长。
+Task attempt 计数覆盖 Normal 和子任务的每次执行，包括重试前的失败。Task panic 按 `stage="normal|map|reduce"` 统计协调者观测到的异常，子任务使用 `normal`；Mapper 和 Reducer 不计为 Normal attempt。远端 panic 在协调者收到结果后计数，存储接管后的新执行独立计数。`kxed_task_duration_seconds_total` 累加每个 Task 从接纳到终态的墙钟时间，与 `kxed_task_terminal_total` 同时更新，两者之比是平均时长。`kxed_task_terminal_total` 在协调者提交终态时计一次：显式内存模式以本机结果 ledger 为准，包括尚未运行就被取消的任务；持久模式只在存储 finish 胜出时计数，租约丢失、停机与本机取消都不计，由存储直接提交的取消只计入 `kxed_task_cancel_total`。对全部实例求和即为集群的终态数，Normal 与图任务、内存与持久模式按同一口径可比。
 
 持久图使用 `kxed_task_graph_phase_seconds_total{phase}` 与 `kxed_task_graph_phase_observations_total{phase}` 记录各阶段累计墙钟时间与次数。固定标签 `prepare|map|children|reduce|settle` 分别表示恢复和容量检查、Mapper 与持久接纳及检查点、子任务终态等待、Map 汇总或 Reducer、根结果持久提交。计数在阶段退出时更新，包含失败和取消，也包含阶段内的容量等待与存储往返。并行图的阶段时间可以重叠，不能用其总和代替整批耗时或 CPU 时间。
 

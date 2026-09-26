@@ -41,10 +41,11 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
             match tokio::time::timeout(settings.control_deadline, finish).await {
                 Ok(Ok(won)) => {
                     if won {
-                        root.shared
-                            .metrics
-                            .record_terminal(root.envelope.mode, status);
-                        root.shared.metrics.record_duration(started.elapsed());
+                        root.shared.metrics.record_settled(
+                            root.envelope.mode,
+                            status,
+                            started.elapsed(),
+                        );
                     }
                     return Ok(());
                 }
