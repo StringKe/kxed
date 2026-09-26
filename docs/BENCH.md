@@ -342,17 +342,9 @@ KXED_N=10 KXED_BENCH_SSH_HOSTS=$KXED_BENCH_SSH_HOSTS,10.50.0.10 /data/kxed-ctl/k
 ./target/release/kxed-task-orchestrator
 ```
 
-Redis 与 Valkey 分别设置同一变量为 `redis://`、`valkey://` 专用端点并运行相同 binary。四种数据源均须输出 `DURABLE_TASKS PASS` 并返回 0，分别统计配置、全部 N 与测量轮次、资源和清理结果。
+Redis 与 Valkey 分别设置同一变量为 `redis://`、`valkey://` 专用端点并运行相同 binary，端点使用 AOF `always`、512 MiB `maxmemory` 与 `noeviction`。四种数据源均须输出 `DURABLE_TASKS PASS` 并返回 0，分别统计配置、全部 N 与测量轮次、资源和清理结果。
 
 `kxed-orchestrator` 默认从同目录解析 `kxed-node`，`kxed-resident-orchestrator` 默认从同目录解析 `kxed-resident-node`。需要指定已构建 binary 时分别设置 `KXED_NODE_BIN` 或 `KXED_RESIDENT_NODE_BIN` 为真实文件路径。`kxed-resident-orchestrator` 失败时保留临时目录并打印路径，其中 `node-*.log` 是进程侧 stderr，`store/` 是 Resident 的文件存储。任何非零退出码都必须报告失败原因，不得只复制通过的指标。
-
-GitHub Actions 的 `.github/workflows/bench.yml` 是手工 release benchmark 入口：
-
-```bash
-gh workflow run bench.yml -f nodes=10
-```
-
-workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R/E 门禁。独立的 `task-bench` job 使用固定 image digest 的 PostgreSQL 和 MySQL 执行 D1-D5，保存环境、两种后端的原始输出和清理结果。`task-redis-bench` 复用 Redis/Valkey 存储验证 workflow，在 AOF `always`、512 MiB、`noeviction` 下执行同一 D1-D5 矩阵。各 job 分别上传保留 30 天的 artifact。artifact 必须与 commit SHA、runner、Rust toolchain 和 workflow run 对应后，才能作为该 revision 的证据。
 
 ## 6. 验收记录
 
@@ -372,7 +364,7 @@ workflow 的 `bench` job 构建全部 release binary 并运行 B/F/C/O/R/E 门�
 - 内存与 CPU 的统计对象，明确是否包含控制进程、数据库及客户端；
 - runner contention、CPU governor、container/VM 限额等会影响比较的环境条件。
 
-发布结果直接展示配置、指标和判定，不创建原始日志、逐条输出副本或日志摘要文件，不以本机临时日志路径替代结果。CI 已有 artifact 用于追溯 runner 上的完整运行，无需复制进仓库。
+发布结果直接展示配置、指标和判定，不创建原始日志、逐条输出副本或日志摘要文件，不以本机临时日志路径替代结果。
 
 所有性能表以相同实现、后端、持久化策略、负载、窗口和每实例配置的 N=1 为基准，提供“相对 1 实例”列，计算为 N 实例指标 ÷ 1 实例指标。吞吐越高越好，耗时和资源成本越低越好。Event 发布吞吐与回调吞吐分别比较；不同代码版本的收益不当作实例扩容倍率。缺少匹配的单实例测量标为 `UNKNOWN`，没有单实例等价场景的故障恢复项标为 `SKIP`。
 

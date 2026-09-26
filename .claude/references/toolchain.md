@@ -20,7 +20,7 @@ std-agent-type: references
 | Browser 检查、测试与 bundle | `plugins/livecell/engine/README.md` |
 | Release 性能与多进程测量 | `benchmark/README.md`、`docs/BENCH.md` |
 | Compose、EC2、Kubernetes 与 image | `deploy/README.md`、`tests/deploy/README.md` |
-| CI 与安全检查 | `.github/workflows/`、`SECURITY.md` |
+| 依赖与安全检查 | `SECURITY.md` |
 
 所有 Cargo 命令使用 `--locked`。`cargo xtask` 的 alias 由 `.cargo/config.toml` 定义，Rust toolchain 由 `rust-toolchain.toml` 定义。all-features 构建使用 `target/all-features`，其他门禁复用默认 target。
 

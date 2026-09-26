@@ -1,6 +1,6 @@
 # Prometheus 监控
 
-[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共二十四条告警：readiness、Task 存储错误、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手限流比、Resident tick 失败比与 Event 版本不匹配。CI 使用固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
+[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共二十四条告警：readiness、Task 存储错误、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手限流比、Resident tick 失败比与 Event 版本不匹配。`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
 ```bash
 promtool check rules deploy/observability/prometheus-rules.yaml

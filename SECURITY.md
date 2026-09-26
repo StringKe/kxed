@@ -77,7 +77,7 @@ Resident 放置在这条私网信任边界内引入的攻击面与其他 Fabric 
 
 Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，并启用官方 `aws_lc_rs` 与 `use_pem` backend。当前 active dependency graph 不包含 `rsa` package，因此先前 `RUSTSEC-2023-0071` 的 active RSA 路径已经移除。
 
-根 `Cargo.lock` 仍记录 `rkyv 0.7.46`。它来自 SeaORM、sqlx、Rhai 等依赖 manifest 中未启用的 optional dependency metadata；即使没有 active path，`cargo-audit 0.22.2` 仍按 lockfile package 报告 `RUSTSEC-2026-0235`。CI 只对该 ID 使用受控 ignore，并先执行 reachability gate：
+根 `Cargo.lock` 仍记录 `rkyv 0.7.46`。它来自 SeaORM、sqlx、Rhai 等依赖 manifest 中未启用的 optional dependency metadata；即使没有 active path，`cargo-audit 0.22.2` 仍按 lockfile package 报告 `RUSTSEC-2026-0235`。依赖门禁只对该 ID 使用受控 ignore，并先执行 reachability gate：
 
 ```bash
 test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)"
@@ -96,4 +96,4 @@ cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 
 ## 发布与响应
 
-使用者应运行最新已修复 release，并在发布前执行 CI、部署 schema、协议 smoke、依赖门禁和适用的 release benchmark。安全修复公告必须写清受影响版本、攻击前提、修复版本、配置或部署缓解措施，以及是否需要 secret rotation 或数据复核。
+使用者应运行最新已修复 release，并在发布前执行 `cargo xtask gate`、部署 schema、协议 smoke、依赖门禁和适用的 release benchmark。安全修复公告必须写清受影响版本、攻击前提、修复版本、配置或部署缓解措施，以及是否需要 secret rotation 或数据复核。

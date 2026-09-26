@@ -1,7 +1,7 @@
 ---
 type: commands
 name: gates
-description: 按 CI 顺序运行 kxed 本地门禁并逐项报告状态
+description: 按 `cargo xtask gate` 顺序运行 kxed 本地门禁并逐项报告状态
 argument_hint: "[min|full|deps]"
 ---
 

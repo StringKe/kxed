@@ -128,7 +128,7 @@ kubectl -n kxed get udproute kxed-udp -o jsonpath='{.status.parents[*].condition
 
 每条 Route 都必须同时出现 `Accepted=True` 和 `ResolvedRefs=True`；只有 apply 成功而 condition 未通过不算部署成功。版本和安装顺序见 https://gateway-api.sigs.k8s.io/guides/getting-started/introduction/ 和 https://gateway.envoyproxy.io/latest/install/install-yaml/ 。
 
-单节点 kind 没有 LoadBalancer address，Gateway 顶层 `Programmed` 会保持 `AddressNotAssigned`；listener 仍可 Programmed，Envoy 的 NodePort 也可执行完整数据面验证。仓库 CI 和本机复现使用：
+单节点 kind 没有 LoadBalancer address，Gateway 顶层 `Programmed` 会保持 `AddressNotAssigned`；listener 仍可 Programmed，Envoy 的 NodePort 也可执行完整数据面验证。本机验证使用：
 
 ```bash
 KXED_RUNTIME_CONTEXT=kind-kxed-runtime \
@@ -149,9 +149,15 @@ Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UD
 
 Ingress 边界见 https://kubernetes.io/docs/concepts/services-networking/ingress/ 。云平台必须分别支持 TCP 和 UDP LoadBalancer Service；检查每个 Service 的 `status.loadBalancer.ingress`，不要假定两个协议共享一个公网地址。
 
-仓库 CI 使用 ingress-nginx controller `v1.15.1` 的官方 kind manifest，并校验下载文件的 SHA-256 后安装。HTTP 和 WebSocket 经 controller 的 NodePort，业务 TCP、UDP 经两个 `LoadBalancer` Service 自动分配的 NodePort；app、split 和 staged N=1 rollback 都执行同一套全协议验证。手工复现时先创建单节点 kind、加载 `kxed-full-backend:local`，再按 [ingress-nginx kind 部署文档](https://kubernetes.github.io/ingress-nginx/deploy/#kind)安装相同固定版本：
+本机验证使用 ingress-nginx controller `v1.15.1` 的官方 kind manifest，校验下载文件的 SHA-256 后安装。HTTP 和 WebSocket 经 controller 的 NodePort，业务 TCP、UDP 经两个 `LoadBalancer` Service 自动分配的 NodePort；app、split 和 staged N=1 rollback 都执行同一套全协议验证。先创建节点带 `ingress-ready=true` 标签的单节点 kind 集群 `kxed-ingress-runtime`、加载 `kxed-full-backend:local`，再按 [ingress-nginx kind 部署文档](https://kubernetes.github.io/ingress-nginx/deploy/#kind)安装相同固定版本：
 
 ```bash
+curl --fail --silent --show-error --location --output ingress-nginx-v1.15.1.yaml \
+  https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml
+echo '2a3ae008c8786431115502644e77ab398fdebfb721a5d1195ed3089cde3299df  ingress-nginx-v1.15.1.yaml' | shasum -a 256 --check
+kubectl --context kind-kxed-ingress-runtime apply -f ingress-nginx-v1.15.1.yaml
+kubectl --context kind-kxed-ingress-runtime -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=180s
+cargo run --locked --quiet -p xtask -- k8s-runtime-prepare kind-kxed-ingress-runtime
 kubectl --context kind-kxed-ingress-runtime apply -k deploy/k8s/ingress/app
 KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
   tests/deploy/ingress-runtime.sh

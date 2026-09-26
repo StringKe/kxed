@@ -122,7 +122,6 @@ tests/                     workspace 级公开行为与 example QA
 
 tools/xtask/               全 Rust 的 code-shape、package、consumer、smoke 驱动与 compose/EC2/Kustomize 契约校验
 docs/                      产品规格、设计、模型、benchmark 和布局合同
-.github/workflows/         framework、package、benchmark、example QA
 ```
 
 `experiments/` 不属于仓库。性能原型、可复现 workload、baseline 和 release threshold 全部归 `benchmark/`；证明完成后仍保留的实现进入语义 crate，不能以实验副本形成第二套 runtime。

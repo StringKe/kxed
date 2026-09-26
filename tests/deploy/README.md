@@ -1,6 +1,6 @@
 # 部署验证
 
-`static.sh` 不创建云资源。它用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、20s 退出窗口、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。它还校验运维端口只走私网、`fabric.psk` 只经 Secret 或配置目录引用（deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`），以及滚动策略与 `fabric.placement.quorum` 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - max(maxUnavailable) >= quorum`。它还通过 Rust xtask 的 `ec2-env-contract` 解析EC2 env preset，验证proxy fd上限、YAML、GitHub Action commit pin、Dependabot、Cargo `--locked`、systemd和Dockerfile。promtool、kubeconform、Caddy 与 `systemd-analyze` 在本机已安装时直接运行，否则在 `KXED_DEPLOY_DOCKER=1` 时走容器；yamllint 只在本机已安装时运行；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验。条件都不满足的项输出 SKIP。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。
+`static.sh` 不创建云资源。它用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、20s 退出窗口、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。它还校验运维端口只走私网、`fabric.psk` 只经 Secret 或配置目录引用（deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`），以及滚动策略与 `fabric.placement.quorum` 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - max(maxUnavailable) >= quorum`。它还通过 Rust xtask 的 `ec2-env-contract` 解析EC2 env preset，验证proxy fd上限、YAML、Dependabot、Cargo `--locked`、systemd和Dockerfile。promtool、kubeconform、Caddy 与 `systemd-analyze` 在本机已安装时直接运行，否则在 `KXED_DEPLOY_DOCKER=1` 时走容器；yamllint 只在本机已安装时运行；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验。条件都不满足的项输出 SKIP。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。
 
 YAML 解析、Kustomize 合同和全协议 client 均由 Rust `xtask` 提供。Shell 只编排 kubectl、Docker、proxy 等外部进程，不再调用仓库内 Python 或 Ruby 驱动。
 
@@ -14,22 +14,40 @@ tests/deploy/static.sh
 cargo xtask default-process-smoke
 ```
 
-CI 使用容器额外校验 stock Caddy、带 stream 的官方 NGINX，以及 Kubernetes schema；没有 systemd 的主机（如 macOS）同样经容器运行 `systemd-analyze verify`：
+设置 `KXED_DEPLOY_DOCKER=1` 时用容器额外校验 stock Caddy、带 stream 的官方 NGINX，以及 Kubernetes schema；没有 systemd 的主机（如 macOS）同样经容器运行 `systemd-analyze verify`：
 
 ```bash
 KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh
 ```
 
-`kubeconform` 显式跳过 `GatewayClass`、`Gateway`、`HTTPRoute`、`TCPRoute` 和 `UDPRoute`，严格验证 Deployment、Service、Ingress、NetworkPolicy 等内置资源，不把缺失的第三方 schema 当成 Gateway API 证据。CI 另外创建临时 kind 集群，安装固定的 Gateway API v1.6.1 Standard CRD，然后运行 `gateway-api-server-dry-run.sh`；错误的 Route apiVersion 或字段会由 Kubernetes API server 拒绝。真实部署还必须检查 controller 写入的 `Accepted`、`ResolvedRefs`、`Programmed` condition；schema 验证不能替代这些运行时证据。
-
-`gateway-api-runtime.sh` 针对显式指定的单节点 kind context，检查 kxed rollout、GatewayClass、三种 listener、三条 Route 和 Envoy 生成的 NodePort，然后通过 Envoy 数据面验证 HTTP、WebSocket、TCP、UDP。协议流程还会保持 WebSocket uid 在线，从 HTTP 提交 Task，并要求 Task 产生的 Event push 回该连接；split 因此会真实经过 `public -> background -> public`。`.github/workflows/gateway-runtime.yml` 用 Gateway API v1.6.1、Envoy Gateway v1.9.0 和实际 full-backend image 自动验证普通 app、split preset，以及先启动 app 再切换 Service 的两阶段 N=1 rollback。最终 selector 更新后，`wait-app-endpoints.sh` 要求 HTTP、TCP、UDP 三个 EndpointSlice 都只指向唯一 ready app Pod，旧 workload 才能以前台级联方式删除。手工复现时，按 [`deploy/k8s`](../../deploy/k8s/README.md) 完成 controller、image 和 overlay 安装后运行：
+`kubeconform` 显式跳过 `GatewayClass`、`Gateway`、`HTTPRoute`、`TCPRoute` 和 `UDPRoute`，严格验证 Deployment、Service、Ingress、NetworkPolicy 等内置资源，不把缺失的第三方 schema 当成 Gateway API 证据。Gateway API 资源另用临时 kind 集群做 server-side dry-run：安装固定的 Gateway API v1.6.1 Standard CRD 后运行 `gateway-api-server-dry-run.sh`，错误的 Route apiVersion 或字段会由 Kubernetes API server 拒绝。真实部署还必须检查 controller 写入的 `Accepted`、`ResolvedRefs`、`Programmed` condition；schema 验证不能替代这些运行时证据。
 
 ```bash
-KXED_RUNTIME_CONTEXT=kind-kxed-runtime \
-  tests/deploy/gateway-api-runtime.sh
+kind create cluster --name kxed-schema
+kubectl --context kind-kxed-schema apply -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.1/standard-install.yaml
+KXED_SCHEMA_CONTEXT=kind-kxed-schema tests/deploy/gateway-api-server-dry-run.sh
+kind delete cluster --name kxed-schema
 ```
 
-`ingress-runtime.sh` 使用同一套 Fabric、业务协议和私网 metrics 门禁。HTTP 与 WebSocket 经固定 ingress-nginx controller 的 NodePort，业务 TCP、UDP 经两个 `LoadBalancer` Service 的 NodePort。`.github/workflows/ingress-runtime.yml` 固定 controller `v1.15.1` 和官方 kind manifest SHA-256，并验证 app、split、staged N=1 rollback：
+`gateway-api-runtime.sh` 针对显式指定的单节点 kind context，检查 kxed rollout、GatewayClass、三种 listener、三条 Route 和 Envoy 生成的 NodePort，然后通过 Envoy 数据面验证 HTTP、WebSocket、TCP、UDP。协议流程还会保持 WebSocket uid 在线，从 HTTP 提交 Task，并要求 Task 产生的 Event push 回该连接；split 因此会真实经过 `public -> background -> public`。完整运行验证用 Gateway API v1.6.1、Envoy Gateway v1.9.0 和实际 full-backend image 依次验证普通 app、split preset，以及先启动 app 再切换 Service 的两阶段 N=1 rollback。最终 selector 更新后，`wait-app-endpoints.sh` 要求 HTTP、TCP、UDP 三个 EndpointSlice 都只指向唯一 ready app Pod，旧 workload 才能以前台级联方式删除。按 [`deploy/k8s`](../../deploy/k8s/README.md) 在名为 `kxed-runtime` 的单节点 kind 集群安装 controller 并 load image 后运行：
+
+```bash
+export KXED_RUNTIME_CONTEXT=kind-kxed-runtime
+cargo run --locked --quiet -p xtask -- k8s-runtime-prepare "$KXED_RUNTIME_CONTEXT"
+kubectl --context "$KXED_RUNTIME_CONTEXT" apply -k deploy/k8s/gateway-api/app
+tests/deploy/gateway-api-runtime.sh
+kubectl --context "$KXED_RUNTIME_CONTEXT" -n kxed delete deployment/kxed poddisruptionbudget/kxed --cascade=foreground --wait=true
+kubectl --context "$KXED_RUNTIME_CONTEXT" apply -k deploy/k8s/split
+tests/deploy/gateway-api-runtime.sh
+kubectl --context "$KXED_RUNTIME_CONTEXT" apply -k deploy/k8s/rollback/stage-app
+kubectl --context "$KXED_RUNTIME_CONTEXT" -n kxed rollout status deployment/kxed --timeout=180s
+kubectl --context "$KXED_RUNTIME_CONTEXT" apply -k deploy/k8s/rollback/gateway-api
+tests/deploy/wait-app-endpoints.sh
+kubectl --context "$KXED_RUNTIME_CONTEXT" -n kxed delete deployment/kxed-public deployment/kxed-background poddisruptionbudget/kxed-public poddisruptionbudget/kxed-background --ignore-not-found --cascade=foreground --wait=true
+tests/deploy/gateway-api-runtime.sh
+```
+
+`ingress-runtime.sh` 使用同一套 Fabric、业务协议和私网 metrics 门禁。HTTP 与 WebSocket 经固定 ingress-nginx controller 的 NodePort，业务 TCP、UDP 经两个 `LoadBalancer` Service 的 NodePort。controller 固定为 `v1.15.1` 的官方 kind manifest，安装方式见 [`deploy/k8s`](../../deploy/k8s/README.md)。app、split 与 staged N=1 rollback 的顺序与上面相同，overlay 换成 `deploy/k8s/ingress/app`、`deploy/k8s/ingress/split` 和 `deploy/k8s/rollback/ingress`，每一步用下面的命令验证：
 
 ```bash
 KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \

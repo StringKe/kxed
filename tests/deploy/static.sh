@@ -94,17 +94,6 @@ else
   echo "SKIP: promtool validation requires promtool or KXED_DEPLOY_DOCKER=1"
 fi
 
-while IFS= read -r use; do
-  if [[ "$use" =~ ^uses:[[:space:]]+(\./\.github/workflows/[a-zA-Z0-9_-]+\.ya?ml)$ ]] && [[ -f "${BASH_REMATCH[1]}" ]]; then
-    continue
-  fi
-  action_ref="${use##*@}"
-  if ! [[ "$action_ref" =~ ^[0-9a-f]{40}$ ]]; then
-    echo "FAIL: GitHub Action is not pinned to a full commit SHA: $use" >&2
-    exit 1
-  fi
-done < <(rg --no-filename --only-matching 'uses:\s+[^[:space:]]+' .github/workflows)
-rg -q 'package-ecosystem: github-actions' .github/dependabot.yml
 rg -q 'package-ecosystem: docker' .github/dependabot.yml
 # 用两遍纯字符串匹配代替 PCRE2 lookahead：rg 的默认正则引擎不支持
 # `(?!...)`，未编译 pcre2 支持的环境下 `rg --pcre2` 会直接报错，而
@@ -114,8 +103,8 @@ while IFS= read -r line; do
     echo "FAIL: reproducible Cargo command must use --locked: $line" >&2
     exit 1
   fi
-done < <(rg -n 'cargo (build|check|clippy|doc|test)' .github examples/full-backend/Dockerfile || true)
-echo "PASS: actions and Dockerfile bases are pinned, Dependabot covers both, and Cargo is locked"
+done < <(rg -n 'cargo (build|check|clippy|doc|test)' examples/full-backend/Dockerfile || true)
+echo "PASS: Dependabot covers Dockerfile bases and Cargo is locked"
 
 rg -q '^KillSignal=SIGTERM$' deploy/ec2/kxed.service
 rg -q '^TimeoutStopSec=20s$' deploy/ec2/kxed.service
