@@ -3,7 +3,9 @@ use crate::{
 };
 use kxed_core::ExposeSecret;
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
+use sea_orm::{
+    ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement,
+};
 use std::{
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -38,6 +40,7 @@ async fn contract(url: &str) {
     let two = Arc::new(SqlAuthStore::new(second.clone(), &namespace).unwrap());
     super::store::contract(one.clone(), two.clone()).await;
     concurrent_writers(one.clone(), two.clone()).await;
+    same_second_activity(&first, one.clone(), &namespace).await;
     let auth = AuthSessions::new(one, StatefulAuthConfig::default()).unwrap();
     let token = auth
         .issue_token(AuthPrincipal::new("restart-user"), LoginOptions::default())
@@ -131,6 +134,52 @@ async fn concurrent_writers(one: Arc<SqlAuthStore>, two: Arc<SqlAuthStore>) {
                 .len(),
             2
         );
+    }
+}
+
+async fn same_second_activity(
+    database: &DatabaseConnection,
+    store: Arc<SqlAuthStore>,
+    namespace: &str,
+) {
+    let auth = AuthSessions::new(store.clone(), StatefulAuthConfig::default()).unwrap();
+    let token = auth
+        .issue_token(AuthPrincipal::new("touch-user"), LoginOptions::default())
+        .await
+        .unwrap();
+    let (id, now) = (&token.session.id, token.session.created_at);
+    // PostgreSQL 每次 UPDATE 都写新元组并改变 xmin，值不变的改写也可见。
+    let version = move || async move {
+        if database.get_database_backend() != DbBackend::Postgres {
+            return None;
+        }
+        let statement = Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "SELECT xmin::text AS version FROM kxed_auth_sessions WHERE namespace = $1 AND id = $2",
+            [namespace.into(), id.as_str().into()],
+        );
+        let row = database.query_one_raw(statement).await.unwrap().unwrap();
+        Some(row.try_get::<String>("", "version").unwrap())
+    };
+    let touched = store.load(id, now + 1, true).await.unwrap().unwrap();
+    assert_eq!(touched.info.last_seen_at, now + 1);
+    let before = version().await;
+    let repeated = store.load(id, now + 1, true).await.unwrap().unwrap();
+    assert_eq!(repeated.info.last_seen_at, now + 1);
+    assert_eq!(version().await, before);
+    store.load(id, now + 2, true).await.unwrap().unwrap();
+    assert_eq!(
+        store
+            .load(id, now + 2, false)
+            .await
+            .unwrap()
+            .unwrap()
+            .info
+            .last_seen_at,
+        now + 2
+    );
+    if before.is_some() {
+        assert_ne!(version().await, before);
     }
 }
 

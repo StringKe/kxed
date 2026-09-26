@@ -54,7 +54,7 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 认证记录与 cookie 数据分开保存。并发请求即使在登出之后把旧 cookie 数据写回，也不能重建已经删除的认证记录。活动续期只更新现存且未过期的记录，不执行 upsert。退出结果成功返回之前必须完成存储撤销；存储故障返回错误。
 
-HTTP 每次认证刷新活动时间。Livecell WebSocket 在接入、命令、推送和保活时复查；只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。其他 WebSocket 或业务协议应在操作前调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份并关闭连接。cookie 本身的 SessionStore expiry 仍是独立上限。
+HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。其他 WebSocket 或业务协议应在操作前调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份并关闭连接。cookie 本身的 SessionStore expiry 仍是独立上限。
 
 撤销保证下一次认证检查拒绝，不能撤回已经进入业务 service 的操作。密码或 TOTP 变更应在业务事务中同时更新安全戳，再撤销该 subject 的认证记录；即使撤销清理暂时失败，旧安全戳也必须使验证失败。应用需要同步各实例时钟，有效期比较使用 UTC Unix seconds。
 

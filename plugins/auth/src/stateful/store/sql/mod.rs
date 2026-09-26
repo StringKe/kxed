@@ -72,26 +72,23 @@ impl SqlAuthStore {
         touch: bool,
     ) -> Result<Option<StoredAuthSession>, AuthError> {
         let condition = self.scope().add(Expr::col("id").eq(id)).add(active(now));
-        if touch {
+        let query = self.select().cond_where(condition.clone()).to_owned();
+        let Some(row) = self.database.query_one(&query).await.map_err(unavailable)? else {
+            return Ok(None);
+        };
+        let mut record = decode(row)?;
+        // 活动时间按秒记录，同一秒内的重复认证不再写库；更新条件只命中现存记录，并发撤销后不会复活。
+        if touch && record.info.last_seen_at < now {
             let query = Query::update()
                 .table(TABLE)
-                .value(
-                    "last_seen_at",
-                    Expr::case(Expr::col("last_seen_at").lt(now), now)
-                        .finally(Expr::col("last_seen_at")),
-                )
-                .cond_where(condition.clone())
+                .value("last_seen_at", now)
+                .cond_where(condition)
+                .and_where(Expr::col("last_seen_at").lt(now))
                 .to_owned();
-            // 部分 MySQL 连接返回 changed rows，不能把同秒活动的零更新解释为记录不存在。
             self.database.execute(&query).await.map_err(unavailable)?;
+            record.info.last_seen_at = now;
         }
-        let query = self.select().cond_where(condition).to_owned();
-        self.database
-            .query_one(&query)
-            .await
-            .map_err(unavailable)?
-            .map(decode)
-            .transpose()
+        Ok(Some(record))
     }
 
     async fn list_records(
