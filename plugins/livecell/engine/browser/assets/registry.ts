@@ -64,7 +64,7 @@ export class KxedAssetRegistry {
     if (asset.source.kind === 'inline') {
       element.setAttribute('data-inline', 'true')
       element.textContent = asset.source.content
-      if (asset.module) return appendExternal(element, asset.key)
+      // HTML 标准只对外部文件派发 load：inline module 执行完也没有事件，等它会永久卡住响应链。
       document.head.appendChild(element)
       return Promise.resolve()
     }

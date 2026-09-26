@@ -81,7 +81,7 @@ class FakeElement {
     }
   }
 
-  toggleAttribute() {}
+  setAttribute() {}
 
   dispatchEvent(event) {
     this.events.push(event)

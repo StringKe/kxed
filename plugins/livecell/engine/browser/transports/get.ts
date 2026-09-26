@@ -2,6 +2,8 @@ import type { KxedCapabilities, KxedLimits, RequestMode } from '../protocol'
 import { HttpChannel } from './http'
 
 const MODES = new Set<RequestMode>(['get', 'query', 'post', 'websocket'])
+// 与命令 deadline 同档：重挂先等这次 GET，被 SIGSTOP 的节点握手后永不应答时不能无限期挂住恢复路径。
+const CAPABILITIES_TIMEOUT_MS = 8000
 
 export class GetTransport {
   private cached: Promise<KxedCapabilities> | null = null
@@ -18,7 +20,14 @@ export class GetTransport {
   }
 
   private async load(): Promise<KxedCapabilities> {
-    const value = await this.channel.get()
+    const controller = new AbortController()
+    const deadline = window.setTimeout(() => controller.abort(), CAPABILITIES_TIMEOUT_MS)
+    let value: unknown
+    try {
+      value = await this.channel.get(controller.signal)
+    } finally {
+      window.clearTimeout(deadline)
+    }
     if (!value || typeof value !== 'object') throw new Error('Invalid Livecell capabilities')
     const capability = value as { protocol?: unknown; transport?: unknown; limits?: unknown }
     if (!Number.isSafeInteger(capability.protocol) || !Array.isArray(capability.transport) || !capability.transport.every((mode) => typeof mode === 'string' && MODES.has(mode as RequestMode))) throw new Error('Invalid Livecell capabilities')

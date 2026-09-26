@@ -1,6 +1,6 @@
 import type { KxedCapabilities, WireMessage } from '../protocol'
 import { GetTransport } from './get'
-import { HttpChannel, LivecellHttpError } from './http'
+import { HttpChannel, LivecellHttpError, LivecellResponseFormatError } from './http'
 import { PostTransport } from './post'
 import { QueryTransport } from './query'
 import type { TransportFailure, TransportReceiver } from './types'
@@ -69,6 +69,10 @@ export class TransportManager {
     return this.websocket.currentState()
   }
 
+  websocketDegraded() {
+    return this.websocket.isDegraded()
+  }
+
   websocketMarkReady() {
     return this.websocket.markReady()
   }
@@ -102,10 +106,9 @@ export class TransportManager {
       await delay(Math.round(RETRY_DELAYS_MS[attempt] * (0.75 + this.jitter() / 2)))
       return false
     }
-    // 走到这里说明重试已经用尽或状态码不可重试：任何 HTTP 失败都必须显式失败，
-    // 静默返回会让 429/503 一路挂到 8s commandTimeout 再进 'fatal'。非 HTTP 错误
-    // （abort/网络断开）保持既有语义，交给 commandTimeout 或重挂路径处理。
-    if (error instanceof LivecellHttpError) this.fail(message.event_id, error)
+    // 走到这里说明重试已经用尽或失败是确定性的：HTTP 状态错误与 2xx 非 JSON 都必须显式失败，
+    // 静默返回会一路挂到 8s commandTimeout 再进 'fatal'。abort 与网络断开交给 commandTimeout 或重挂路径。
+    if (error instanceof LivecellHttpError || error instanceof LivecellResponseFormatError) this.fail(message.event_id, error)
     return true
   }
 }

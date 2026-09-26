@@ -733,7 +733,7 @@ const BRAND: Color = Color::custom("acme-color-brand").with_var("var(--acme-bran
 
 ### 10.1 事件桥接是必答题
 
-browser runtime 只在 `document` 上监听六个原生事件：`click`、`submit`、`input`、`change`、`focusin`、`focusout`。
+browser runtime 的 model 与动作绑定只由 `document` 上委托的九个原生事件触发：`click`、`dblclick`、`submit`、`input`、`change`、`focusin`、`focusout`、`keydown`、`keyup`，与 `on(DomEvent, EventAction)` 支持的事件一一对应（`focusin`、`focusout` 对应 focus、blur）。`compositionstart`、`compositionend` 只用于输入法合成判定，不触发动作。
 
 自定义控件派发的自定义事件（例如富文本控件的 `trix-change`、自研 web component 的 `acme:change`）到不了 model handler。桥接办法是让绑定了 `data-livecell-model` 的那个 `input`、`select` 或 `textarea` 自己冒泡一个 `input` 事件，此刻值已经写进它的 `value`。
 

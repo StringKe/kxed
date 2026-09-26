@@ -3,7 +3,8 @@ export class BusyState {
 
   set(target: HTMLElement | null, busy: boolean) {
     if (!target) return
-    target.toggleAttribute('aria-busy', busy)
+    // aria-busy 是 true/false 枚举：空值按默认 false 处理，必须写字面 token。
+    target.setAttribute('aria-busy', busy ? 'true' : 'false')
     target.dataset.kxedBusy = busy ? 'true' : 'false'
     if (typeof HTMLButtonElement === 'undefined' || !(target instanceof HTMLButtonElement)) return
     if (busy) {

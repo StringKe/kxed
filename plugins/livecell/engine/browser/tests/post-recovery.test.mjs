@@ -21,7 +21,7 @@ test('timed out POST replays once before later revisions advance and then fails 
   const root = {
     isConnected: true,
     dataset: { livecellEndpoint: '/_livecell', livecellConnection: 'connection-a', livecellPage: 'page-a', livecellCsrf: 'csrf-a', livecellRevision: '0' },
-    toggleAttribute() {},
+    setAttribute() {},
   }
 
   class BrowserEvent {

@@ -1,6 +1,6 @@
 export { GetTransport } from './get'
 export { MessageAssembler } from './chunks'
-export { HttpChannel, LivecellHttpError } from './http'
+export { HttpChannel, LivecellHttpError, LivecellResponseFormatError } from './http'
 export { TransportManager } from './manager'
 export { PostTransport } from './post'
 export { QueryTransport } from './query'

@@ -10,9 +10,8 @@ test('busy state does not reuse loading directives and restores disabled buttons
       this.attributes = new Map()
     }
 
-    toggleAttribute(name, active) {
-      if (active) this.attributes.set(name, '')
-      else this.attributes.delete(name)
+    setAttribute(name, value) {
+      this.attributes.set(name, String(value))
     }
   }
   globalThis.HTMLButtonElement = FakeButton
@@ -26,10 +25,12 @@ test('busy state does not reuse loading directives and restores disabled buttons
   assert.equal(disabled.disabled, true)
   assert.equal(enabled.dataset.livecellLoading, 'slot-marker')
   assert.equal(enabled.dataset.kxedBusy, 'true')
+  assert.equal(enabled.attributes.get('aria-busy'), 'true')
 
   busy.set(enabled, false)
   busy.set(disabled, false)
   assert.equal(enabled.disabled, false)
   assert.equal(disabled.disabled, true)
   assert.equal(enabled.dataset.kxedBusy, 'false')
+  assert.equal(enabled.attributes.get('aria-busy'), 'false')
 })

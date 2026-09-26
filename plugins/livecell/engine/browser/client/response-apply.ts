@@ -84,6 +84,7 @@ export class ResponseApply {
       else this.rejectResponse(response, failure)
       return
     }
+    if (command) this.pump.received(command.eventId)
     let element = this.state.root()
     if (!element) return this.rejectResponse(response, new Error('Missing Livecell page root'))
     const previousPage = this.state.page

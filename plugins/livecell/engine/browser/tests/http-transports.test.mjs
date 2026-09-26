@@ -13,6 +13,7 @@ test('GET, QUERY and POST adapters own their HTTP behavior', async () => {
   const requests = []
   let firstQuerySignal
   let rejectFirstQuery
+  globalThis.window = { setTimeout, clearTimeout }
   globalThis.fetch = async (_url, init) => {
     requests.push(init)
     if (init.method === 'GET') return { ok: true, json: async () => ({ protocol: 1, transport: ['get', 'query', 'post', 'websocket'] }) }

@@ -64,11 +64,44 @@ export async function settleFrames() {
   await new Promise((resolve) => setTimeout(resolve, 40))
 }
 
+function listenerRegistry() {
+  const listeners = new Map()
+  return {
+    add: (name, handler) => listeners.set(name, [...(listeners.get(name) || []), handler]),
+    fire: (name, event = {}) => (listeners.get(name) || []).forEach((handler) => handler(event)),
+  }
+}
+
+// 接管 window 计时器：命令 deadline、WS 退避与 capabilities 截止时间都走 window.setTimeout，
+// flush 仍用全局 setTimeout 推进微任务与宏任务。
+export function manualTimers() {
+  const pending = new Map()
+  let sequence = 0
+  window.setTimeout = (callback, delay) => {
+    pending.set(++sequence, { callback, delay })
+    return sequence
+  }
+  window.clearTimeout = (id) => pending.delete(id)
+  return {
+    // 只触发调用时已登记的计时器：回调里新登记的留给下一次 fire，被回调清掉的不再触发。
+    fire(delay) {
+      const due = [...pending].filter(([, timer]) => delay === undefined || timer.delay === delay)
+      for (const [id, timer] of due) {
+        if (!pending.delete(id)) continue
+        timer.callback()
+      }
+    },
+  }
+}
+
 export function bootBrowser(root) {
   const events = []
   const morphs = []
   const scrolled = []
   const httpRequests = []
+  const assigned = []
+  const windowEvents = listenerRegistry()
+  const documentEvents = listenerRegistry()
   FakeWebSocket.instances.length = 0
 
   globalThis.CustomEvent = BrowserEvent
@@ -79,7 +112,7 @@ export function bootBrowser(root) {
   globalThis.HTMLTextAreaElement = class {}
   globalThis.document = {
     head: { querySelectorAll: () => [] },
-    addEventListener() {},
+    addEventListener: documentEvents.add,
     visibilityState: 'visible',
     activeElement: null,
     querySelector: (selector) => (selector === '[data-livecell-page]' ? root : null),
@@ -101,9 +134,9 @@ export function bootBrowser(root) {
         morphs.push({ target, html })
       },
     },
-    location: { href: 'http://example.test/a', origin: 'http://example.test', pathname: '/a', search: '' },
+    location: { href: 'http://example.test/a', origin: 'http://example.test', pathname: '/a', search: '', assign: (url) => assigned.push(url) },
     history: { pushState() {} },
-    addEventListener() {},
+    addEventListener: windowEvents.add,
     dispatchEvent(event) {
       events.push(event)
       return true
@@ -118,7 +151,7 @@ export function bootBrowser(root) {
   }
   globalThis.history = globalThis.window.history
   Object.defineProperty(globalThis, 'navigator', { value: { sendBeacon: () => true }, configurable: true })
-  return { events, morphs, scrolled, httpRequests }
+  return { events, morphs, scrolled, httpRequests, assigned, windowEvents, documentEvents }
 }
 
 export function makeRoot(store, controls) {
@@ -127,7 +160,7 @@ export function makeRoot(store, controls) {
     dataset: { livecellEndpoint: '/_livecell', livecellConnection: 'connection-a', livecellPage: 'page-a', livecellCsrf: 'csrf-a', livecellRevision: '3' },
     store,
     controls,
-    toggleAttribute() {},
+    setAttribute() {},
     querySelector(selector) {
       return selector === 'script[data-livecell-store]' && this.store !== null ? { textContent: this.store } : null
     },

@@ -82,10 +82,15 @@ export class CommandPump {
     if (active.transport === 'http') this.transports.cancelPost(id)
     this.failActive(id, error, false)
     this.commands.drain((queued) => this.rejectCommand(queued, error))
+    this.restartTransports()
+  }
+
+  // 'fatal' 后必须重启 transport：stop() 把 WS 置为 'stopped'，不补 start() 页面与连接一起永久冻结。
+  // WS 已判定不可用时重启只是再探一次，队列立即走 HTTP-only，不等注定失败的握手或下一轮退避耗尽。
+  private restartTransports() {
     this.transports.stop()
-    // http 命令超时同样要重启 transport：paused 只在 completeHandshake 里清除，
-    // 不重启会让 WS 永远无法重连，页面在两次 8s 超时后永久冻结。
     this.transports.start()
+    if (this.transports.websocketDegraded()) this.resumeDegraded()
   }
 
   failActive(id: string, error: unknown, continueQueue = true) {
@@ -97,6 +102,15 @@ export class CommandPump {
     window.dispatchEvent(new CustomEvent('livecell:error', { detail: error }))
     this.hooks.emit('message.failed', { eventId: id, target: entry.target, error })
     if (continueQueue) this.pump()
+  }
+
+  // deadline 覆盖传输往返与资产下载，之后等 morph 帧的时间不计入：隐藏标签页暂停 rAF 时
+  // 不能把服务端已执行的命令判为超时、重放或因断线改走 POST。
+  received(id: string) {
+    const entry = this.commands.pending(id)
+    if (!entry) return
+    window.clearTimeout(entry.timer)
+    entry.received = true
   }
 
   complete(id: string, response: WireResponse) {
@@ -121,7 +135,7 @@ export class CommandPump {
   transportDisconnected() {
     if (this.closed) return
     const active = this.commands.active()
-    if (active?.transport === 'websocket') {
+    if (active?.transport === 'websocket' && !active.received) {
       if (active.preferredTransport === 'websocket') {
         this.failActive(active.eventId, new Error('Livecell WebSocket disconnected'))
       } else {
@@ -163,10 +177,7 @@ export class CommandPump {
     this.paused = 'fatal'
     this.failActive(command.eventId, error, false)
     this.commands.drain((queued) => this.rejectCommand(queued, error))
-    this.transports.stop()
-    // 与 commandTimeout 对齐：stop() 把 WS 置为 'stopped'，不补 start() 就再也不会重连，
-    // 页面与连接一起永久死亡。
-    this.transports.start()
+    this.restartTransports()
   }
 
   // WS 在该部署里根本连不上（企业代理/CDN 屏蔽 Upgrade）时的 'fatal' 出口：

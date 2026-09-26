@@ -21,7 +21,9 @@ export class WebSocketTransport {
   private reconnectTimer: number | null = null
   private reconnectAttempt = 0
   private state: WebSocketTransportState = 'idle'
+  // degraded 是「本部署 WS 不可用」的结论，只有握手成功才撤销；probeArmed 让降级后的首次交互再探一次。
   private degraded = false
+  private probeArmed = false
   private triggersBound = false
 
   constructor(
@@ -58,10 +60,16 @@ export class WebSocketTransport {
     return this.state
   }
 
+  isDegraded() {
+    return this.degraded
+  }
+
   markReady() {
     if (this.state !== 'handshaking' || !this.socket || this.socket.readyState !== WebSocket.OPEN) return false
     this.state = 'ready'
     this.reconnectAttempt = 0
+    this.degraded = false
+    this.probeArmed = false
     return true
   }
 
@@ -120,6 +128,7 @@ export class WebSocketTransport {
     if (this.state === 'stopped' || this.reconnectTimer !== null) return
     if (this.reconnectAttempt >= WebSocketTransport.MAX_RECONNECT_ATTEMPTS) {
       this.degraded = true
+      this.probeArmed = true
       this.lifecycle.exhausted(this.reconnectAttempt)
       this.reconnectAttempt = Math.floor(WebSocketTransport.MAX_RECONNECT_ATTEMPTS / 2)
     }
@@ -142,7 +151,7 @@ export class WebSocketTransport {
       if (document.visibilityState === 'visible') this.resumeImmediate()
     })
     const interaction = () => {
-      if (this.degraded) this.resumeImmediate()
+      if (this.probeArmed) this.resumeImmediate()
     }
     document.addEventListener('pointerdown', interaction)
     document.addEventListener('keydown', interaction)
@@ -155,7 +164,7 @@ export class WebSocketTransport {
       this.reconnectTimer = null
     }
     this.reconnectAttempt = 0
-    this.degraded = false
+    this.probeArmed = false
     this.connect()
   }
 

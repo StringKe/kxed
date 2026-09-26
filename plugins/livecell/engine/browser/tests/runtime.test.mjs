@@ -22,13 +22,13 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
       livecellRevision: '3',
       livecellGuard: 'admin',
     },
-    toggleAttribute() {},
+    setAttribute() {},
     dispatchEvent(event) {
       if (event.type === 'livecell:error') errors.push(event.detail)
       return true
     },
   }
-  const notifications = { isConnected: true, dataset: {}, toggleAttribute() {} }
+  const notifications = { isConnected: true, dataset: {}, setAttribute() {} }
 
   class BrowserEvent {
     constructor(type, options = {}) {
@@ -79,7 +79,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
       return selector === '[data-livecell-model]' || selector === '[data-livecell-probe]' ? this : null
     }
 
-    toggleAttribute() {}
+    setAttribute() {}
   }
 
   globalThis.CustomEvent = BrowserEvent

@@ -26,6 +26,7 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   private readonly requests: KxedRequests
   private readonly themeState: KxedTheme
   private alpineReady = false
+  private dropped = false
   readonly theme: KxedThemeControl
   readonly api: KxedBrowser
 
@@ -78,7 +79,12 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
         window.location.assign(window.location.href)
       })
     })
-    window.addEventListener('beforeunload', () => this.drop())
+    // beforeunload 之后导航仍可能变成下载或被取消，文档留在原处；只有 pagehide 表示真正离开。
+    // 从 bfcache 恢复时服务端 page 已 drop，只能按当前 URL 整页重新加载。
+    window.addEventListener('pagehide', () => this.drop())
+    window.addEventListener('pageshow', (event) => {
+      if (this.dropped && (event as PageTransitionEvent).persisted) window.location.assign(window.location.href)
+    })
     window.$kxed = this.api
     this.initializeAlpine()
     this.state.read()
@@ -141,6 +147,8 @@ export class PageSession implements KxedClientHost, KxedInteractionHost {
   }
 
   private drop() {
+    if (this.dropped) return
+    this.dropped = true
     this.themeState.stop()
     this.pump.setClosed()
     this.remountController.stop()

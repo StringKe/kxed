@@ -51,6 +51,7 @@ test('the command pump leaves fatal for HTTP-only once the websocket backoff is 
     cancelPost() {},
     start() {},
     stop() {},
+    websocketDegraded: () => false,
   }
   const hooks = new KxedHooks()
   const state = { page: 'page-a', read: () => true }
@@ -105,6 +106,45 @@ test('an exhausted 429 fails the command instead of hanging until the browser ti
   assert.equal(failures[0].eventId, 'e1')
   assert.ok(failures[0].error instanceof LivecellHttpError)
   assert.equal(failures[0].error.status, 429)
+})
+
+test('a 2xx POST whose body is not JSON fails the command at once instead of waiting for the timeout', async () => {
+  bootWindow([])
+  globalThis.WebSocket = class {
+    constructor() {
+      this.readyState = 0
+    }
+    addEventListener() {}
+    close() {}
+  }
+  const failures = []
+  let attempts = 0
+  globalThis.fetch = async () => {
+    attempts += 1
+    return {
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+      json: async () => JSON.parse('<!doctype html><title>Sign in</title>'),
+    }
+  }
+  const manager = new TransportManager(
+    () => '/_livecell',
+    () => {
+      throw new Error('unreachable')
+    },
+    (eventId, error) => failures.push({ eventId, error }),
+    { opened() {}, disconnected() {}, malformed() {}, exhausted() {} },
+    () => 0,
+  )
+
+  await manager.post({ version: 1, connection: 'c', page: 'page-a', csrf: 'x', revision: 0, event_id: 'e1', kind: 'event', target: 'save', payload: {}, updates: [], calls: [] })
+  assert.equal(attempts, 1, 'a deterministic format error must not be replayed')
+  assert.equal(failures.length, 1)
+  assert.equal(failures[0].eventId, 'e1')
+  assert.equal(failures[0].error.name, 'LivecellResponseFormatError')
+  assert.equal(failures[0].error.status, 200)
+  assert.equal(failures[0].error.contentType, 'text/html; charset=utf-8')
 })
 
 test('completed commands distinguish validation failure from a successful action', async () => {

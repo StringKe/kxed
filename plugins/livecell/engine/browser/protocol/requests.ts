@@ -122,4 +122,5 @@ export interface ActiveCommand extends Command {
   replayCount: number
   transport: 'websocket' | 'http' | 'query'
   superseded?: boolean
+  received?: boolean
 }

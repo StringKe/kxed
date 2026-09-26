@@ -21,7 +21,7 @@ test('auto mutation POSTs the same event_id once when WebSocket is not ready', a
   const root = {
     isConnected: true,
     dataset: { livecellEndpoint: '/_livecell', livecellConnection: 'connection-a', livecellPage: 'page-a', livecellCsrf: 'csrf-a', livecellRevision: '0' },
-    toggleAttribute() {},
+    setAttribute() {},
   }
 
   class BrowserEvent {

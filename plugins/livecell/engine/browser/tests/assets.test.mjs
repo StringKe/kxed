@@ -34,8 +34,10 @@ function browser(initial = [], fail = false) {
     createElement: (name) => new FakeAssetElement(name),
     head: {
       querySelectorAll: () => initial,
+      // HTML 标准只对外部文件派发 load/error：inline 脚本（含 module）执行后没有任何事件。
       appendChild(element) {
         appended.push(element)
+        if (!element.src && !element.href) return
         const event = fail ? 'error' : 'load'
         queueMicrotask(() => element.listeners.get(event)?.())
       },
@@ -67,6 +69,27 @@ test('asset registry reuses initial head keys and installs styles before applica
   assert.equal(appended[1].getAttribute('data-kxed-asset-order'), 'application')
   assert.equal(appended[1].defer, true)
   assert.equal(appended[1].async, false)
+})
+
+test('inline module scripts install without waiting for a load event the platform never fires', async () => {
+  const appended = browser()
+  const registry = new KxedAssetRegistry()
+  const install = registry.install(
+    [
+      { kind: 'script', key: 'script:inline:module', source: { kind: 'inline', content: 'export {}' }, defer: false, module: true, order: 'application' },
+      { kind: 'script', key: 'script:file:after', source: { kind: 'file', url: 'assets/0123456789abcdef/js/after.js' }, defer: false, module: false, order: 'application' },
+    ],
+    '/_livecell',
+  )
+  const stalled = new Promise((resolve) => setTimeout(() => resolve('stalled'), 50))
+  assert.equal(await Promise.race([install.then(() => 'installed'), stalled]), 'installed')
+  assert.deepEqual(
+    appended.map((element) => [element.type, element.textContent || element.src]),
+    [
+      ['module', 'export {}'],
+      [undefined, 'https://example.test/_livecell/assets/0123456789abcdef/js/after.js'],
+    ],
+  )
 })
 
 test('asset registry rejects failed loads and late Alpine bootstrap scripts', async () => {

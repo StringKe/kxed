@@ -113,9 +113,8 @@ function fakeBrowser() {
       return null
     }
 
-    toggleAttribute(name, force) {
-      if (force) this.attributes.set(name, '')
-      else this.attributes.delete(name)
+    setAttribute(name, value) {
+      this.attributes.set(name, value)
     }
   }
 
