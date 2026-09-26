@@ -103,13 +103,12 @@ pub(super) async fn run(
     signals: Arc<super::signals::Signals>,
     stop: StopToken,
 ) -> Result<(), TaskStoreError> {
-    let mut pending: FuturesUnordered<TaskFuture<'static, Result<(), TaskStoreError>>> =
-        FuturesUnordered::new();
+    let mut pending: FuturesUnordered<TaskFuture<'static, ()>> = FuturesUnordered::new();
     loop {
         tokio::select! {
             biased;
             () = stop.cancelled() => return Ok(()),
-            completed = pending.next(), if !pending.is_empty() => { completed.expect("pending link exists")?; },
+            Some(()) = pending.next(), if !pending.is_empty() => {},
             request = receiver.recv() => {
                 let Some(request) = request else { return Ok(()); };
                 pending.push(Box::pin(watch::admit(request, store.clone(), shared.clone(), signals.clone())));

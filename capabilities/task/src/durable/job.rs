@@ -108,14 +108,20 @@ pub(super) fn run(
             entry: admitted.entry,
             lease,
         };
-        settle(&owned).await
+        settle(&owned, &signals).await
     })
 }
 
-async fn settle(owned: &OwnedEntry) -> Result<(), TaskStoreError> {
+async fn settle(
+    owned: &OwnedEntry,
+    signals: &super::signals::Signals,
+) -> Result<(), TaskStoreError> {
     let settings = &owned.shared.settings;
     let mut renewal = Instant::now() + settings.storage_lease_duration / 3;
     let mut result = None;
+    // 别处提交的取消经完成提示唤醒查询；提示丢失时由续租返回 Lost 兜底，执行期间不逐任务轮询存储。
+    let mut hinted = signals.subscribe(owned.entry.id);
+    let mut inspect = true;
     loop {
         if !owned.lease.is_live() || owned.shared.stopping.load(Ordering::Acquire) {
             break;
@@ -158,7 +164,7 @@ async fn settle(owned: &OwnedEntry) -> Result<(), TaskStoreError> {
                 }
                 error => storage_error(owned, StorageOperation::Finish, error)?,
             }
-        } else {
+        } else if std::mem::take(&mut inspect) {
             let snapshot = owned.lease.store.inspect(owned.entry.id);
             match tokio::time::timeout(settings.control_deadline, snapshot).await {
                 Ok(Ok(snapshot))
@@ -169,20 +175,24 @@ async fn settle(owned: &OwnedEntry) -> Result<(), TaskStoreError> {
                     break
                 }
                 Ok(Ok(_)) => {}
-                error => storage_error(owned, StorageOperation::Inspect, error)?,
+                error => {
+                    inspect = true;
+                    storage_error(owned, StorageOperation::Inspect, error)?;
+                }
             }
         }
         // 结果已在手时走到这里只可能是 finish 暂时失败，没有变更通知能唤醒重试。
-        let idle = if result.is_some() {
-            settings.storage_retry_backoff()
+        let wake = if result.is_some() || inspect {
+            renewal.min(Instant::now() + settings.storage_retry_backoff())
         } else {
-            settings.storage_poll_interval
+            renewal
         };
         tokio::select! {
             biased;
             () = owned.lease.revoked.cancelled() => break,
             () = &mut changed, if result.is_none() => {},
-            () = tokio::time::sleep_until(renewal.min(Instant::now() + idle)) => {},
+            () = hinted.changed(), if result.is_none() => inspect = true,
+            () = tokio::time::sleep_until(wake) => {},
         }
     }
     owned.lease.revoke();

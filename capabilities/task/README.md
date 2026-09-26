@@ -2,7 +2,7 @@
 
 `kxed-task` 是 kxed 唯一的 Task capability crate，也是 Task 语义的唯一 owner。它拥有 declaration registry、trigger、mode、queue、Cron owner、Map/MapReduce coordinator、result ledger、幂等预留和 drain，通过唯一的 `TaskPlugin` 接入 Plugin lifecycle。Cron、Map 和 MapReduce 都不是独立 Plugin。
 
-本 crate 不依赖 `kxed-fabric`。共享存储的进程通过原子操作和租约分担任务。亲和执行和显式内存模式的多进程放置经 `kxed-core` SPI（`src/adapter.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入。业务 API 不暴露 `NodeId`、`Dest`、`tell` 或 `ask`，同一份业务代码在 `N=1` 与 `N>1` 下写法相同。
+本 crate 不依赖 `kxed-fabric`。共享存储的进程通过原子操作和租约分担任务。亲和执行和显式内存模式的多进程放置经本 crate 定义的路由 SPI（`src/host/routing.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入。业务 API 不暴露 `NodeId`、`Dest`、`tell` 或 `ask`，同一份业务代码在 `N=1` 与 `N>1` 下写法相同。
 
 应用可以直接依赖本 crate 并注册 `TaskPlugin`，也可以用 `kxed` facade 的默认 assembly，两条路径使用同一个 `TaskPlugin` 合同。
 
@@ -61,7 +61,7 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 
 ## 容量与背压
 
-进程内队列按 `TaskSettings` 限制容量，等待容量超过 admission deadline 时提交失败。ready 与 scheduled 队列各有 item 数与字节数两个维度，scheduled 另有 `scheduled_horizon` 限制最远可排多久。`running_concurrency` 限本机并发，`remote_running_concurrency` 单独限远端派发。result ledger 由 `result_items`、`result_bytes` 与 `result_ttl` 三者共同回收。进程内幂等预留由 `idempotency_items` 与 `idempotency_key_bytes` 限制。持久模式按这些容量恢复本机执行记录，数据库排队总量由数据源配额约束。
+进程内队列按 `TaskSettings` 限制容量，等待容量超过 admission deadline 时提交失败。ready 与 scheduled 队列各有 item 数与字节数两个维度，scheduled 另有 `scheduled_horizon` 限制最远可排多久。`running_concurrency` 限本机并发，`remote_running_concurrency` 单独限本机接收的远端执行并发，`None` 时跟随 `running_concurrency`，不限制本机向外派发。result ledger 由 `result_items`、`result_bytes` 与 `result_ttl` 三者共同回收。进程内幂等预留由 `idempotency_items` 与 `idempotency_key_bytes` 限制。持久模式按这些容量恢复本机执行记录，数据库排队总量由数据源配额约束。
 
 Cron 侧另有六项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`、`cron_catch_up_limit`、`cron_transfer_limit` 与 `scheduling_enabled`。图任务侧六项以 `graph_` 前缀限制子任务数量、载荷与在途数。
 

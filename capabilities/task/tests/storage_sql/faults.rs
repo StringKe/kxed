@@ -29,6 +29,7 @@ struct FaultStore {
     drop_admission: AtomicBool,
     admitted: std::sync::Mutex<Option<TaskId>>,
     block_cancel: AtomicBool,
+    corrupt_cancel: AtomicBool,
     lose_cancel_reply: AtomicBool,
     cancel_calls: AtomicUsize,
     block_finish: AtomicBool,
@@ -65,6 +66,7 @@ impl FaultStore {
             drop_admission: AtomicBool::new(false),
             admitted: std::sync::Mutex::new(None),
             block_cancel: AtomicBool::new(false),
+            corrupt_cancel: AtomicBool::new(false),
             lose_cancel_reply: AtomicBool::new(false),
             cancel_calls: AtomicUsize::new(0),
             block_finish: AtomicBool::new(false),
@@ -215,6 +217,9 @@ impl TaskStore for FaultStore {
             self.cancel_calls.fetch_add(1, Ordering::AcqRel);
             if self.block_cancel.load(Ordering::Acquire) {
                 return Err(TaskStoreError::Unavailable);
+            }
+            if self.corrupt_cancel.load(Ordering::Acquire) {
+                return Err(TaskStoreError::CorruptRecord);
             }
             let status = self.inner.cancel(id, result, retention, actor).await?;
             if self.lose_cancel_reply.swap(false, Ordering::AcqRel) {

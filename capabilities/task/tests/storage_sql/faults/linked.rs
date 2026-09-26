@@ -1,7 +1,7 @@
 use super::{options, until, DatabaseFixture, FaultStore, Host, Probe};
 use crate::service_support::{settings, settled};
 use kxed_task::storage::TaskStoreError;
-use kxed_task::{CancellationToken, TaskOutcome, TaskSubmitError};
+use kxed_task::{CancellationToken, InstanceTrigger, TaskOutcome, TaskSubmitError};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -194,5 +194,47 @@ async fn a_transient_cancellation_failure_retries_before_the_next_idle_poll() {
         &TaskOutcome::Cancelled
     );
     assert!(store.cancel_calls.load(Ordering::Acquire) >= 2);
+    host.service.shutdown().await.unwrap();
+}
+
+/// 单条关联记录的非暂时错误只结束它的监听，本机继续接纳、领取和结算其他任务。
+#[tokio::test]
+async fn a_corrupt_linked_record_stops_only_its_own_watch() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.corrupt_cancel.store(true, Ordering::Release);
+    let host = Host::new(store.clone(), 1).await;
+    let probe = || Probe {
+        wait: false,
+        failures: 0,
+    };
+    let token = CancellationToken::new();
+    host.service
+        .submit_after(
+            probe(),
+            Duration::from_secs(60),
+            options().with_cancellation(token.clone()),
+        )
+        .await
+        .unwrap();
+    token.cancel();
+    until(|| store.cancel_calls.load(Ordering::Acquire) >= 1).await;
+    until(|| {
+        host.service
+            .render_metrics()
+            .contains("kxed_task_storage_errors_total{operation=\"record\"} 1\n")
+    })
+    .await;
+    let other = host
+        .service
+        .submit(probe(), InstanceTrigger::Now, options())
+        .await
+        .unwrap();
+    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&other))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)));
+    assert_eq!(store.cancel_calls.load(Ordering::Acquire), 1);
     host.service.shutdown().await.unwrap();
 }

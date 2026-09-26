@@ -41,6 +41,47 @@ async fn transient_renewal_failures_are_retried_without_abandoning_the_attempt()
     host.service.shutdown().await.unwrap();
 }
 
+/// 执行期间的存储读负载只来自续租：没有完成提示时不按 poll interval 逐任务查询记录。
+#[tokio::test]
+async fn a_running_task_does_not_inspect_its_record_between_renewals() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let host = Host::new(store.clone(), 1).await;
+    let task = host
+        .service
+        .submit(
+            Probe {
+                wait: true,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    until(|| host.state.attempts.lock().unwrap().len() == 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let inspections = || {
+        store
+            .inspections
+            .lock()
+            .unwrap()
+            .get(&task.id())
+            .copied()
+            .unwrap_or(0)
+    };
+    let before = inspections();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(inspections(), before);
+    host.state.gate.add_permits(1);
+    let outcome = tokio::time::timeout(Duration::from_secs(5), settled(&task))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
+    host.service.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
     let fixture = DatabaseFixture::new().await;

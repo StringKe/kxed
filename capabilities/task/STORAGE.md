@@ -52,7 +52,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 持久执行 frame 使用前缀 `0, 2`，后接含审计操作者字段的执行请求与租约。`0` 是禁止注册的业务 kind，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `1` 的帧，这种帧的执行请求没有操作者，按 `Actor::system()` 执行；只认识版本 `1` 的旧接收端拒绝版本 `2` 帧，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key、审计操作者和租约的最大编码长度。
 
-`storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。续租从请求发送前计时，响应耗时不会延长本地可执行窗口。持有租约的执行者在租期过去三分之一时续租；单次续租超过 `control_deadline`、返回 `Unavailable` 或确认丢失时不延长本地窗口，按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试，直到已确认的租期耗尽才停止执行。存储确认租约已失效或返回其他错误时立即停止。PostgreSQL/MySQL 领取事务持有 root 行锁期间，同一 root 的续租会等待这把锁，重试避免一次慢领取就撤销协调者。
+`storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。续租从请求发送前计时，响应耗时不会延长本地可执行窗口。持有租约的执行者在租期过去三分之一时续租；单次续租超过 `control_deadline`、返回 `Unavailable` 或确认丢失时不延长本地窗口，按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试，直到已确认的租期耗尽才停止执行。存储确认租约已失效或返回其他错误时立即停止。执行期间不按 `storage_poll_interval` 逐任务查询记录：开始执行时查询一次，之后只在收到该 TaskId 的完成提示时重新查询，其余时间的读写只有续租。本进程或经 Fabric 提示的取消因此立即停止执行；提示丢失、未注入 `TaskControlAdapter`，以及图 root 结束时在同一事务中关闭的子任务，由下一次续租返回租约失效发现，最迟约为租期的三分之一。这段窗口内 handler 可能继续运行，终态提交仍被 fencing 拒绝。PostgreSQL/MySQL 领取事务持有 root 行锁期间，同一 root 的续租会等待这把锁，重试避免一次慢领取就撤销协调者。
 
 持久领取分两个 lane，各自轮询并补充容量。lane 0 领取 Normal 声明，包含图子任务；lane 1 领取 Map/MapReduce 图根。接纳只唤醒其 Task mode 对应的 lane，本机与远端提示相同。空 lane 的候选读取要扫过另一 lane 的积压，因此不响应另一 lane 的接纳。到期时间晚于当前时间的接纳，包括 After、未来的 At 和 Cron 注册，不唤醒领取：此刻领取只会读到空集，并把下一次轮询推后一个完整间隔；到期后的任务由轮询领取。
 
@@ -102,7 +102,7 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 
 后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph、cancel 和 record。瞬时错误不会被当成业务终态。已领取的记录遇到非暂时错误时只停止这条记录：本机无法解释它（格式损坏、声明或上限与本版本不符），或存储对它的续租、检查点、图操作、结果提交返回损坏、冲突或非法记录。执行器不释放它的租约，租约到期后由任一进程重试，因此每个租期最多重试一次；`record` 计数加一，错误日志带 `task_id`，本机继续领取其他任务、推进 Cron 与清理。Cron 计划无法解释或推进时同样只跳过这一条，一个租期内不再尝试，日志带 `schedule_id`。领取、Cron 扫描或清理本身返回格式损坏时无法定位到单条记录，执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
 
-linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 future 或 TaskHandle 不会移除已登记的关联。首次接纳的 token 是 canonical linkage，重复幂等提交不会替换或合并 token。token 触发后，runtime 向共享存储提交取消；瞬时失败和确认丢失会重试，已经确认的终态不会被覆盖。接纳返回 `CommitUnknown` 后监听继续按 id 查询，记录出现即恢复关联；一个存储租期内记录始终不可见时按未提交处理，监听结束并释放结果槽位，此后才可见的记录不再随该 token 取消。
+linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 future 或 TaskHandle 不会移除已登记的关联。首次接纳的 token 是 canonical linkage，重复幂等提交不会替换或合并 token。token 触发后，runtime 向共享存储提交取消；瞬时失败和确认丢失会重试，已经确认的终态不会被覆盖。监听的查询或取消遇到非暂时错误（格式损坏、记录类型与提交时不符等）时只结束这一条监听并释放关联容量，`record` 计数加一，错误日志带 `task_id`，本机继续接纳和领取其他任务。接纳返回 `CommitUnknown` 后监听继续按 id 查询，记录出现即恢复关联；一个存储租期内记录始终不可见时按未提交处理，监听结束并释放结果槽位，此后才可见的记录不再随该 token 取消。
 
 每个提交进程最多持有 `result_items` 个关联，包含正在接纳的请求与未结束的监听。待接纳请求的编码信封还受 `ready_bytes` 限制。容量等待受 `admission_deadline` 限制，并响应预取消。请求确认完成、已取消、去重到其他 TaskId 或确定未接纳时释放关联容量；提交结果未知且尚未观察到记录时继续保留关联，防止迟到提交丢失取消。
 

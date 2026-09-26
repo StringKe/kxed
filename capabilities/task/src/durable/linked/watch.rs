@@ -19,7 +19,7 @@ pub(super) async fn admit(
     store: Arc<dyn TaskStore>,
     shared: Arc<RuntimeShared>,
     signals: Arc<Signals>,
-) -> Result<(), TaskStoreError> {
+) {
     let Request {
         admission,
         mode,
@@ -61,10 +61,16 @@ pub(super) async fn admit(
     }
     let _ = reply.send(outcome);
     if fresh || uncertain {
-        watch(watched, fresh, cancellation, store, shared, signals).await?;
+        // 非暂时错误只属于这条记录：结束它的监听并释放槽位，持久 runtime 继续运行。
+        let watching = watch(watched, fresh, cancellation, store, shared.clone(), signals);
+        if let Err(error) = watching.await {
+            shared
+                .metrics
+                .record_storage_error(StorageOperation::Record);
+            tracing::error!(task_id = %id, %error, "linked Task cancellation watch stopped");
+        }
     }
     drop(reservation._slot);
-    Ok(())
 }
 
 async fn watch(

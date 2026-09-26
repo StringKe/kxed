@@ -98,32 +98,42 @@ async fn execute(
 
 async fn watch(root: &GraphExecution) -> Result<(), TaskStoreError> {
     let settings = &root.shared.settings;
+    // 与 Normal 执行相同：取消经 root 的完成提示唤醒查询，提示丢失时由续租返回 Lost 兜底。
+    let mut hinted = root.signals.subscribe(root.lease.token.id);
+    let mut inspect = true;
     loop {
         let renewal = renew_if_due(root).await;
         if renewal == Renewal::Lost {
             break;
         }
-        let snapshot = root.lease.store.inspect(root.lease.token.id);
-        match tokio::time::timeout(settings.control_deadline, snapshot).await {
-            Ok(Ok(snapshot))
-                if snapshot
-                    .as_ref()
-                    .is_none_or(|snapshot| snapshot.lease != Some(root.lease.token)) =>
-            {
-                break;
+        if std::mem::take(&mut inspect) {
+            let snapshot = root.lease.store.inspect(root.lease.token.id);
+            match tokio::time::timeout(settings.control_deadline, snapshot).await {
+                Ok(Ok(snapshot))
+                    if snapshot
+                        .as_ref()
+                        .is_none_or(|snapshot| snapshot.lease != Some(root.lease.token)) =>
+                {
+                    break;
+                }
+                Ok(Ok(_)) => {}
+                error => {
+                    inspect = true;
+                    storage_error(root, StorageOperation::Inspect, error)?;
+                }
             }
-            Ok(Ok(_)) => {}
-            error => storage_error(root, StorageOperation::Inspect, error)?,
         }
-        // 续租未确认时租期仍在流逝，按短退避重试；其余是观察租约的 idle poll。
-        let idle = if renewal == Renewal::Unconfirmed {
-            settings.storage_retry_backoff()
+        // 续租未确认或查询暂时失败时按短退避重试；其余情况睡到下一次续租时刻。
+        let duration = settings.storage_lease_duration;
+        let wake = if renewal == Renewal::Unconfirmed || inspect {
+            Instant::now() + settings.storage_retry_backoff()
         } else {
-            settings.storage_poll_interval
+            root.lease.valid_until() - duration + duration / 3
         };
         tokio::select! {
             () = root.lease.revoked.cancelled() => break,
-            () = tokio::time::sleep(idle) => {},
+            () = hinted.changed() => inspect = true,
+            () = tokio::time::sleep_until(wake) => {},
         }
     }
     Ok(())
