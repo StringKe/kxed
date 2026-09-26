@@ -1,4 +1,5 @@
 mod handlers;
+pub mod notes;
 mod settings;
 
 use kxed::prelude::*;
@@ -33,17 +34,21 @@ pub fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
                     get(handlers::cache_get).put(handlers::cache_put),
                 )
                 .route("/database", get(handlers::database_health))
-                .route("/private", get(handlers::private_profile));
+                .route("/private", get(handlers::private_profile))
+                .route("/private/notes", post(notes::create_note))
+                .route("/private/notes/{id}", get(notes::show_note))
+                .route("/private/notes/{id}/touch", post(notes::touch_note));
         })
         .plugin(SecurityPlugin::new())
         .plugin(AuthPlugin::new())
         .plugin(AuthorizationPlugin::new())
         .plugin(CachePlugin::new());
-    Ok(match resources {
+    let app = match resources {
         ResourceMode::Local => app.plugin(SessionPlugin::new()).plugin(SeaOrmPlugin::new()),
         ResourceMode::External => app
             .plugin(RedisPlugin::new())
             .plugin(SessionPlugin::redis())
             .plugin(SeaOrmPlugin::new()),
-    })
+    };
+    Ok(app.plugin(notes::NotesPlugin))
 }

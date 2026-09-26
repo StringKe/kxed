@@ -4,6 +4,9 @@ mod support;
 
 use http_client::request;
 use kxed::prelude::*;
+use kxed::serde_json::Value;
+use kxed_plugin_seaorm::audit::DateTimeUtc;
+use std::net::SocketAddr;
 
 #[test]
 fn public_http_pipeline_exercises_the_complete_local_stack() {
@@ -80,5 +83,52 @@ async fn http_behavior() {
     assert_eq!(allowed.json()["subject"], "1001");
     assert_eq!(allowed.json()["tenant"], "example");
 
+    audited_notes_record_the_requesting_user(address, &bearer).await;
+
     running.shutdown().await.unwrap();
+}
+
+/// JWT 身份属于默认 guard `user`，subject `1001`；touch 的写入发生在 Task handler 里。
+async fn audited_notes_record_the_requesting_user(address: SocketAddr, bearer: &str) {
+    let demo_user = ("user".to_owned(), 1001);
+    let created = request(
+        address,
+        "POST",
+        "/private/notes",
+        r#"{"title":"release plan"}"#,
+        &[
+            ("Authorization", bearer),
+            ("Content-Type", "application/json"),
+        ],
+    )
+    .await;
+    assert_eq!(created.status, 201, "{}", created.body);
+    let created = created.json();
+    assert_eq!(stamp(&created, "created"), demo_user);
+    assert_eq!(stamp(&created, "updated"), demo_user);
+    assert_eq!(created["created_at"], created["updated_at"]);
+
+    let path = format!("/private/notes/{}", created["id"].as_i64().unwrap());
+    let stored = request(address, "GET", &path, "", &[("Authorization", bearer)]).await;
+    assert_eq!(stored.status, 200);
+    assert_eq!(stored.json(), created);
+
+    let touch = format!("{path}/touch");
+    let touched = request(address, "POST", &touch, "", &[("Authorization", bearer)]).await;
+    assert_eq!(touched.status, 200, "{}", touched.body);
+    let touched = touched.json();
+    assert_eq!(stamp(&touched, "updated"), demo_user);
+    assert!(timestamp(&touched["updated_at"]) > timestamp(&created["updated_at"]));
+    assert_eq!(stamp(&touched, "created"), demo_user);
+    assert_eq!(touched["created_at"], created["created_at"]);
+}
+
+fn stamp(note: &Value, prefix: &str) -> (String, i64) {
+    let actor_type = note[format!("{prefix}_by_type").as_str()].as_str().unwrap();
+    let actor_id = note[format!("{prefix}_by_id").as_str()].as_i64().unwrap();
+    (actor_type.to_owned(), actor_id)
+}
+
+fn timestamp(value: &Value) -> DateTimeUtc {
+    value.as_str().unwrap().parse().unwrap()
 }

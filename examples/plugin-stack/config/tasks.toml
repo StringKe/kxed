@@ -1,7 +1,7 @@
 concurrency = 32
 
 [execution]
-enabled = false
+enabled = true
 
 [scheduling]
 enabled = false

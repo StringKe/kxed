@@ -80,6 +80,29 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 
 没有 token 的 `/private` 返回 `401`，有效 Alice token 的 `GET /private` 通过 authentication 和 authorization。收到 SIGINT 或 SIGTERM 后，框架先 drain 和 shutdown plugin，再关闭 Fabric substrate。
 
+## 审计业务表
+
+`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段用 `audit::columns` 建表，建表失败即启动失败。
+
+| 路由 | 行为 |
+|---|---|
+| `POST /private/notes` | 在请求的操作者作用域内插入，created_* 与 updated_* 记为登录身份 |
+| `GET /private/notes/{id}` | 返回未软删除的记录，含 `created_by_type`、`created_by_id`、`updated_by_type`、`updated_by_id` |
+| `POST /private/notes/{id}/touch` | 提交 `TouchNote` Task 并等待终态后返回记录；Task handler 以提交者为操作者更新，updated_* 仍是发起请求的用户 |
+
+操作者类型取身份所属 guard，演示 JWT 属于默认 guard `user`、subject 为 `1001`。实体 id 类型 `i64` 与默认的 `audit.actor_id_type = "bigint"` 同族。`tasks.execution.enabled = true` 让本进程执行 touch Task。local 模式的 SQLite 内存库在唯一连接关闭时清空，`config/database.toml` 因此把 `idle_timeout_secs` 与 `max_lifetime_secs` 设为上限，让这条连接存活到进程退出。
+
+```bash
+curl --fail -X POST -H "authorization: Bearer ${TOKEN}" \
+  -H 'content-type: application/json' \
+  -d '{"title":"release plan"}' \
+  http://127.0.0.1:18080/private/notes
+curl --fail -H "authorization: Bearer ${TOKEN}" \
+  http://127.0.0.1:18080/private/notes/1
+curl --fail -X POST -H "authorization: Bearer ${TOKEN}" \
+  http://127.0.0.1:18080/private/notes/1/touch
+```
+
 ## 行为验证
 
 ```bash
@@ -87,4 +110,4 @@ cargo test --locked -p kxed-example-plugin-stack
 cargo clippy --locked -p kxed-example-plugin-stack --all-targets -- -D warnings
 ```
 
-测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。
+测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。

@@ -19,6 +19,14 @@ object_match = "prefix"
 action = "GET"
 effect = "allow"
 
+[[policies]]
+principal = { kind = "role", name = "admin" }
+domain = "example"
+object = "/private/notes"
+object_match = "prefix"
+action = "POST"
+effect = "allow"
+
 [[grouping]]
 subject = "1001"
 role = "admin"

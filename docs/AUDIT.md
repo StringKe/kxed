@@ -52,8 +52,6 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 | `event` | Event handler |
 | `resident` | Resident 回调 |
 
-认证记录表的审计写入规则见 [认证合同](AUTH.md#存储与生命周期)。
-
 `current_actor()` 返回当前异步调用链的操作者。`within_request(context, future)` 让 future 内读取该请求 primary guard 的身份；认证 middleware 晚于作用域建立写入身份，读取时仍能看到。`as_actor(actor, future)` 在 future 内改用指定操作者。`tokio::spawn` 出去的任务不继承作用域，需要先用 `with_current_actor(future)` 包装。
 
 框架入口建立的作用域：
@@ -65,7 +63,22 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 | Livecell 组件回调、上传 handler 与跨节点转发的 owner 侧处理 | 页面 viewer 所属 guard 与 subject，匿名 viewer 时 `system`；不取 `/_livecell` 请求的 primary guard |
 | Event handler | `event`，事件不携带发布者 |
 | Resident 的 `activate`、`handle`、`tick`、`deactivate` | `resident`，调用方身份不进入实体 task |
-| 认证记录过期清理 | `janitor` |
+| Task handler、Map 与 MapReduce 的子任务、mapper、reducer | 提交者，即 `submit` 调用时的 `current_actor()`；持久模式写入 Task 记录，跨进程执行随帧携带，handler 内可用 `ctx.actor()` 读取 |
+| Cron occurrence 的 handler | `cron` |
+| Task 调度循环（领取、释放、Cron 推进） | `scheduler` |
+| 认证记录与内存 Task 的过期清理 | `janitor` |
 | 业务 TCP、UDP handler | `system`，连接没有身份 |
 
-需要记录真实发起人的 Event 或 Resident 写入，把发起人放进事件或调用内容，由 handler 用 `as_actor` 声明。
+需要记录真实发起人的 Event 或 Resident 写入，把发起人放进事件或调用内容，由 handler 用 `as_actor` 声明。幂等 key 相同的重复提交复用首个 Task，操作者也是首个提交者。
+
+## 写入
+
+| 表 | 写入方 | 规则 |
+| --- | --- | --- |
+| 业务表 | SeaORM 实体上的 `#[audit]` | 宏注入 9 个字段；`ActiveModel` 的 insert、update 由 hook 按当前操作者写入，删除只经 `soft_delete` 或显式的 `force_delete`；批量写入用 `insert_many_stamped`、`update_many_stamped`。见 [SeaORM 插件](../plugins/seaorm/README.md#审计实体) |
+| Fly 资源 | `SeaOrmStore::audited` | 创建、修改、删除按页面 viewer 写入，删除改为软删除，读取只返回未删除的行。见 [Fly](FLY.md#审计与软删除) |
+| Task 与 Cron（SQL） | 存储层 | 提交写创建者，调度写 `scheduler`，结算复制创建者，取消写调用者；Cron 取消是软删除；启动时给缺列的旧表补列。见 [SQL 存储](../capabilities/task/STORAGE.md#审计列) |
+| Task 与 Cron（Redis、Valkey） | 存储层 | 同一组规则写入记录的 `cb` 与 `a` 字段。见 [Redis 存储](../capabilities/task/REDIS.md#审计字段) |
+| 认证记录 | `SqlAuthStore` | 撤销是软删除。见 [认证合同](AUTH.md#存储与生命周期) |
+
+所有写入在操作者无法转换为配置的 actor id 类型时报错，不写零值。过期回收与 `force_delete` 是物理删除，不写审计列。
