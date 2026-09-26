@@ -156,6 +156,14 @@ pub(super) async fn run(
                 next_claim[lane] = Instant::now() + shared.settings.storage_poll_interval;
             }
         }
+        let now = Instant::now();
+        // 只看未来的领取与 cron 时刻：已到期但没有空槽的 lane 不能让循环空转。
+        let wake = next_claim
+            .iter()
+            .copied()
+            .chain((!cron_running).then_some(next_cron))
+            .filter(|at| *at > now)
+            .fold(now + shared.settings.storage_poll_interval, Instant::min);
         tokio::select! {
             biased;
             () = stop.cancelled(), if !stopping => {},
@@ -183,6 +191,7 @@ pub(super) async fn run(
                                 if !matches!(error, TaskStoreError::Unavailable | TaskStoreError::CommitUnknown(_)) {
                                     return Err(error);
                                 }
+                                next_claim[lane] = next_claim[lane].min(Instant::now() + shared.settings.storage_retry_backoff());
                             },
                         }
                     },
@@ -222,6 +231,7 @@ pub(super) async fn run(
                             if !matches!(error, TaskStoreError::Unavailable | TaskStoreError::CronCommitUnknown(_)) {
                                 return Err(error);
                             }
+                            next_cron = Instant::now() + shared.settings.storage_retry_backoff();
                         }
                     },
                     Some(Completed::Released) | None => {},
@@ -229,7 +239,7 @@ pub(super) async fn run(
             },
             () = signals.admitted[0].notified() => next_claim[0] = Instant::now(),
             () = signals.admitted[1].notified() => next_claim[1] = Instant::now(),
-            () = tokio::time::sleep(shared.settings.storage_poll_interval) => {},
+            () = tokio::time::sleep_until(wake) => {},
         }
     }
 }

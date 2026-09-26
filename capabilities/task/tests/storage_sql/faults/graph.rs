@@ -128,3 +128,76 @@ async fn unknown_child_and_mapper_checkpoint_replies_are_retried_without_repeati
     assert_eq!(host.children.finished.load(Ordering::Acquire), 3);
     host.service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll() {
+    use super::super::graph_service::support::{Fold, Host};
+    use super::super::service_support::{settings, settled};
+    use super::super::support::DatabaseFixture;
+    use kxed_task::{InstanceTrigger, TaskOptions, TaskOutcome};
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store
+        .lose_map_checkpoint_reply
+        .store(true, Ordering::Release);
+    let mut settings = settings();
+    settings.storage_poll_interval = Duration::from_secs(5);
+    settings.storage_lease_duration = Duration::from_secs(30);
+    let host = Host::new(store.clone(), 1, settings).await;
+    let task = host
+        .service
+        .submit(
+            Fold::new(3),
+            InstanceTrigger::Now,
+            TaskOptions::new(512).unwrap(),
+        )
+        .await
+        .unwrap();
+    let outcome = tokio::time::timeout(Duration::from_secs(2), settled(&task))
+        .await
+        .expect("图检查点确认丢失后必须短退避重试，不能等待 5 秒 idle poll")
+        .unwrap();
+    assert!(
+        matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)),
+        "{outcome:?}"
+    );
+    assert!(!store.lose_map_checkpoint_reply.load(Ordering::Acquire));
+    host.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_unconfirmed_root_renewal_retries_before_the_next_idle_poll() {
+    use super::super::graph_service::support::{Fold, Host, Pause};
+    use super::super::service_support::{settings, until};
+    use super::super::support::DatabaseFixture;
+    use kxed_task::{InstanceTrigger, TaskOptions};
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let mut settings = settings();
+    settings.storage_poll_interval = Duration::from_secs(5);
+    settings.storage_lease_duration = Duration::from_secs(15);
+    let host = Host::new(store.clone(), 1, settings).await;
+    let mut task = Fold::new(3);
+    task.pause = Pause::Map;
+    host.service
+        .submit(task, InstanceTrigger::Now, TaskOptions::new(512).unwrap())
+        .await
+        .unwrap();
+    until(|| host.stages.paused.load(Ordering::Acquire) == 1).await;
+    store.fail_renewals.store(2, Ordering::Release);
+    tokio::time::timeout(Duration::from_secs(8), async {
+        while store.fail_renewals.load(Ordering::Acquire) == 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while store.fail_renewals.load(Ordering::Acquire) > 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("图根续租未确认后必须短退避重试，不能等待 5 秒 idle poll");
+    host.service.shutdown().await.unwrap();
+}

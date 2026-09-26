@@ -131,6 +131,59 @@ async fn a_lane_waits_for_its_timed_out_claim_before_claiming_again() {
 }
 
 #[tokio::test]
+async fn a_transient_claim_failure_retries_before_the_next_idle_poll() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let mut config = settings();
+    config.running_concurrency = 1;
+    config.graph_per_root_in_flight = 1;
+    config.storage_lease_duration = Duration::from_secs(30);
+    config.storage_poll_interval = Duration::from_secs(5);
+    let host = Host::with_settings(store.clone(), 7, config).await;
+    let blocked = host
+        .service
+        .submit(
+            Probe {
+                wait: true,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    until(|| host.state.attempts.lock().unwrap().len() == 1).await;
+    store.fail_claims.store(1, Ordering::Release);
+    let queued = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    host.state.gate.add_permits(1);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        assert_eq!(
+            settled(&blocked).await.unwrap().as_ref(),
+            &TaskOutcome::Succeeded((7, 0))
+        );
+        assert_eq!(
+            settled(&queued).await.unwrap().as_ref(),
+            &TaskOutcome::Succeeded((7, 0))
+        );
+    })
+    .await
+    .expect("暂时性领取失败后必须短退避重试，不能等待 5 秒 idle poll");
+    assert_eq!(store.fail_claims.load(Ordering::Acquire), 0);
+    host.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn pending_result_waiters_do_not_steal_admission_wakes_or_read_unrelated_completions() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());

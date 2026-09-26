@@ -1,6 +1,6 @@
 use super::FaultStore;
 use crate::cron_service::{future_once, wait_occurrences};
-use crate::service_support::{options, settled, Host, Probe};
+use crate::service_support::{options, settings, settled, Host, Probe};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::{CronStore, TaskStoreError};
 use kxed_task::{CronOccurrenceCursor, CronScheduleError, TaskOutcome};
@@ -63,6 +63,39 @@ async fn unknown_registration_reply_is_queryable_and_repeated_registration_is_id
             .unwrap()
             .len(),
         1
+    );
+    host.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_transient_cron_scan_failure_retries_before_the_next_idle_poll() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(30);
+    config.storage_poll_interval = Duration::from_secs(3);
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    let schedule = host
+        .service
+        .schedule_cron(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            future_once(&fixture).await,
+            options(),
+        )
+        .await
+        .unwrap();
+    // 启动时的扫描已过，到期在 2 秒内；下一轮 3 秒处的扫描失败后要在 6 秒那轮之前补上。
+    store.fail_cron_scans.store(1, Ordering::Release);
+    let registered = tokio::time::Instant::now();
+    wait_occurrences(&schedule, 1).await;
+    assert_eq!(store.fail_cron_scans.load(Ordering::Acquire), 0);
+    assert!(
+        registered.elapsed() < Duration::from_millis(4_500),
+        "暂时性 cron 扫描失败后必须短退避重试，实际 {:?}",
+        registered.elapsed()
     );
     host.service.shutdown().await.unwrap();
 }

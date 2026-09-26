@@ -46,6 +46,8 @@ struct FaultStore {
     slow_claim_millis: AtomicU64,
     slow_release_millis: AtomicU64,
     fail_renewals: AtomicUsize,
+    fail_claims: AtomicUsize,
+    fail_cron_scans: AtomicUsize,
     claims_in_flight: AtomicUsize,
     max_claims_in_flight: AtomicUsize,
     inspections: std::sync::Mutex<std::collections::HashMap<TaskId, usize>>,
@@ -80,6 +82,8 @@ impl FaultStore {
             slow_claim_millis: AtomicU64::new(0),
             slow_release_millis: AtomicU64::new(0),
             fail_renewals: AtomicUsize::new(0),
+            fail_claims: AtomicUsize::new(0),
+            fail_cron_scans: AtomicUsize::new(0),
             claims_in_flight: AtomicUsize::new(0),
             max_claims_in_flight: AtomicUsize::new(0),
             inspections: std::sync::Mutex::new(std::collections::HashMap::new()),
@@ -134,6 +138,15 @@ impl TaskStore for FaultStore {
                 !self.panic_claim.load(Ordering::Acquire),
                 "injected claim panic"
             );
+            if self
+                .fail_claims
+                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
+                    left.checked_sub(1)
+                })
+                .is_ok()
+            {
+                return Err(TaskStoreError::Unavailable);
+            }
             let in_flight = self.claims_in_flight.fetch_add(1, Ordering::AcqRel) + 1;
             self.max_claims_in_flight
                 .fetch_max(in_flight, Ordering::AcqRel);
@@ -251,7 +264,15 @@ impl CronStore for FaultStore {
         self.inner.get_cron(id)
     }
     fn scan_cron(&self, request: CronScan) -> TaskFuture<'_, Result<CronDue, TaskStoreError>> {
-        self.inner.scan_cron(request)
+        let failing =
+            self.fail_cron_scans
+                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
+                    left.checked_sub(1)
+                });
+        match failing {
+            Ok(_) => Box::pin(async { Err(TaskStoreError::Unavailable) }),
+            Err(_) => self.inner.scan_cron(request),
+        }
     }
     fn advance_cron(&self, advance: CronAdvance) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {

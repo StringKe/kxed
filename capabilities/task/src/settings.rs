@@ -96,6 +96,11 @@ impl Default for TaskSettings {
 }
 
 impl TaskSettings {
+    /// 暂时性存储失败后的重试间隔。idle poll 可以配得很长，一次超时不能让领取或结算停摆整轮 poll。
+    pub(crate) fn storage_retry_backoff(&self) -> Duration {
+        self.storage_poll_interval.min(self.control_deadline)
+    }
+
     pub fn validate(&self) -> Result<(), TaskSettingsError> {
         for (field, value) in [
             ("ready_items", self.ready_items),

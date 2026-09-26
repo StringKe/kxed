@@ -159,3 +159,40 @@ async fn transient_cancellation_failure_and_lost_reply_are_retried() {
     assert!(errors >= 3);
     host.service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_transient_cancellation_failure_retries_before_the_next_idle_poll() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.block_cancel.store(true, Ordering::Release);
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(30);
+    config.storage_poll_interval = Duration::from_secs(5);
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    let token = CancellationToken::new();
+    let handle = host
+        .service
+        .submit_after(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            Duration::from_secs(60),
+            options().with_cancellation(token.clone()),
+        )
+        .await
+        .unwrap();
+    token.cancel();
+    until(|| store.cancel_calls.load(Ordering::Acquire) >= 1).await;
+    store.block_cancel.store(false, Ordering::Release);
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), settled(&handle))
+            .await
+            .expect("取消写入暂时失败后必须短退避重试，不能等待 5 秒 idle poll")
+            .unwrap()
+            .as_ref(),
+        &TaskOutcome::Cancelled
+    );
+    assert!(store.cancel_calls.load(Ordering::Acquire) >= 2);
+    host.service.shutdown().await.unwrap();
+}

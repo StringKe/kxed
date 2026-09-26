@@ -124,7 +124,7 @@ async fn settle(owned: &OwnedEntry) -> Result<(), TaskStoreError> {
             renewal = Instant::now()
                 + match owned.lease.renew(settings.storage_lease_duration).await {
                     Renewal::Extended => settings.storage_lease_duration / 3,
-                    Renewal::Unconfirmed => settings.storage_poll_interval,
+                    Renewal::Unconfirmed => settings.storage_retry_backoff(),
                     Renewal::Lost => break,
                 };
         }
@@ -172,11 +172,17 @@ async fn settle(owned: &OwnedEntry) -> Result<(), TaskStoreError> {
                 error => storage_error(owned, StorageOperation::Inspect, error)?,
             }
         }
+        // 结果已在手时走到这里只可能是 finish 暂时失败，没有变更通知能唤醒重试。
+        let idle = if result.is_some() {
+            settings.storage_retry_backoff()
+        } else {
+            settings.storage_poll_interval
+        };
         tokio::select! {
             biased;
             () = owned.lease.revoked.cancelled() => break,
             () = &mut changed, if result.is_none() => {},
-            () = tokio::time::sleep_until(renewal.min(Instant::now() + settings.storage_poll_interval)) => {},
+            () = tokio::time::sleep_until(renewal.min(Instant::now() + idle)) => {},
         }
     }
     owned.lease.revoke();

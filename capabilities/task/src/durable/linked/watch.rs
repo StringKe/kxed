@@ -91,6 +91,7 @@ async fn watch(
     let unconfirmed_until = tokio::time::Instant::now() + shared.settings.storage_lease_duration;
     loop {
         let timeout = shared.settings.control_deadline;
+        let mut failed = false;
         if token.is_cancelled() && confirmed {
             let result = tokio::time::timeout(
                 timeout,
@@ -113,7 +114,10 @@ async fn watch(
                     signals.settled(id);
                     return Ok(());
                 }
-                Err(error) => retry(&shared, StorageOperation::Cancel, error)?,
+                Err(error) => {
+                    retry(&shared, StorageOperation::Cancel, error)?;
+                    failed = true;
+                }
             }
         } else {
             let result = tokio::time::timeout(timeout, store.inspect(id))
@@ -136,12 +140,21 @@ async fn watch(
                     return Ok(())
                 }
                 Ok(None) => {}
-                Err(error) => retry(&shared, StorageOperation::Inspect, error)?,
+                Err(error) => {
+                    retry(&shared, StorageOperation::Inspect, error)?;
+                    failed = true;
+                }
             }
         }
+        // 已取消的 token 不会再唤醒循环，暂时失败只能靠短退避重试；其余情况是等待终态的 idle poll。
+        let idle = if failed {
+            shared.settings.storage_retry_backoff()
+        } else {
+            shared.settings.storage_poll_interval
+        };
         tokio::select! {
             () = token.cancelled(), if !token.is_cancelled() => {},
-            () = tokio::time::sleep(shared.settings.storage_poll_interval) => {},
+            () = tokio::time::sleep(idle) => {},
         }
     }
 }

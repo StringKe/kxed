@@ -1,4 +1,4 @@
-use super::super::service_support::{options, settled, until, Host, Probe};
+use super::super::service_support::{options, settings, settled, until, Host, Probe};
 use super::super::support::DatabaseFixture;
 use super::FaultStore;
 use kxed_task::storage::TaskStoreError;
@@ -87,5 +87,40 @@ async fn result_and_drain_wait_for_database_confirmation_while_renewing_the_leas
         .await
         .unwrap();
     assert_eq!(host.state.finished.load(Ordering::Acquire), 1);
+    host.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_timed_out_finish_retries_before_the_next_idle_poll() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.block_finish.store(true, Ordering::Release);
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(30);
+    config.storage_poll_interval = Duration::from_secs(5);
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    let task = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    until(|| store.finish_calls.load(Ordering::Acquire) > 0).await;
+    store.block_finish.store(false, Ordering::Release);
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), settled(&task))
+            .await
+            .expect("finish 超时后必须短退避重试，不能等待 5 秒 idle poll")
+            .unwrap()
+            .as_ref(),
+        &TaskOutcome::Succeeded((1, 0))
+    );
+    assert!(store.finish_calls.load(Ordering::Acquire) >= 2);
     host.service.shutdown().await.unwrap();
 }

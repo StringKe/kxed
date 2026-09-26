@@ -127,7 +127,7 @@ impl GraphExecution {
                     }
                 }
             }
-            tokio::time::sleep(self.shared.settings.storage_poll_interval).await;
+            tokio::time::sleep(self.shared.settings.storage_retry_backoff()).await;
         }
     }
 }

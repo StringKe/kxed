@@ -31,7 +31,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
     if let Some((status, outcome)) = execute(&root).await? {
         let _phase = root.shared.metrics.graph_phase(GraphPhase::Settle);
         let (status, wire) = encode(&root, status, outcome);
-        while renew_if_due(&root).await {
+        while renew_if_due(&root).await != Renewal::Lost {
             let finish = root.lease.store.finish(
                 root.lease.token,
                 status,
@@ -53,7 +53,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<(), TaskStoreError>
             }
             tokio::select! {
                 () = root.lease.revoked.cancelled() => break,
-                () = tokio::time::sleep(settings.storage_poll_interval) => {},
+                () = tokio::time::sleep(settings.storage_retry_backoff()) => {},
             }
         }
     }
@@ -98,7 +98,11 @@ async fn execute(
 
 async fn watch(root: &GraphExecution) -> Result<(), TaskStoreError> {
     let settings = &root.shared.settings;
-    while renew_if_due(root).await {
+    loop {
+        let renewal = renew_if_due(root).await;
+        if renewal == Renewal::Lost {
+            break;
+        }
         let snapshot = root.lease.store.inspect(root.lease.token.id);
         match tokio::time::timeout(settings.control_deadline, snapshot).await {
             Ok(Ok(snapshot))
@@ -111,23 +115,30 @@ async fn watch(root: &GraphExecution) -> Result<(), TaskStoreError> {
             Ok(Ok(_)) => {}
             error => storage_error(root, StorageOperation::Inspect, error)?,
         }
+        // 续租未确认时租期仍在流逝，按短退避重试；其余是观察租约的 idle poll。
+        let idle = if renewal == Renewal::Unconfirmed {
+            settings.storage_retry_backoff()
+        } else {
+            settings.storage_poll_interval
+        };
         tokio::select! {
             () = root.lease.revoked.cancelled() => break,
-            () = tokio::time::sleep(settings.storage_poll_interval) => {},
+            () = tokio::time::sleep(idle) => {},
         }
     }
     Ok(())
 }
 
-async fn renew_if_due(root: &GraphExecution) -> bool {
+/// 租约失效或停机时返回 `Lost`，未到续租时刻返回 `Extended`。
+async fn renew_if_due(root: &GraphExecution) -> Renewal {
     if !root.lease.is_live() || root.shared.stopping.load(Ordering::Acquire) {
-        return false;
+        return Renewal::Lost;
     }
     let duration = root.shared.settings.storage_lease_duration;
     if Instant::now() >= root.lease.valid_until() - duration + duration / 3 {
-        root.lease.renew(duration).await != Renewal::Lost
+        root.lease.renew(duration).await
     } else {
-        true
+        Renewal::Extended
     }
 }
 
