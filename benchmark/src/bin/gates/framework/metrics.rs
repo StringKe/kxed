@@ -65,6 +65,7 @@ fn parse(body: &str) -> Result<Metrics, String> {
             "cron",
             "graph",
             "cancel",
+            "record",
         ]
         .into_iter()
         .map(|operation| {

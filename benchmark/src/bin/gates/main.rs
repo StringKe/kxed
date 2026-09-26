@@ -74,11 +74,9 @@ async fn run_gates(capacity: bool) -> Vec<String> {
         "B4 observed={} accepted={} latency={:.1}us",
         b4.observed, b4.accepted, b4.latency_us
     );
-    if !b4.observed || b4.accepted != kxed_fabric::INITIAL_CREDIT as u64 {
-        failures.push(format!(
-            "B4 did not exhaust exactly {} credits",
-            kxed_fabric::INITIAL_CREDIT
-        ));
+    let app_credit = kxed_fabric::INITIAL_CREDIT - kxed_fabric::PROBE_CREDIT_RESERVE;
+    if !b4.observed || b4.accepted != u64::from(app_credit) {
+        failures.push(format!("B4 did not exhaust exactly {app_credit} credits"));
     }
     if !b4.latency_us.is_finite() || b4.latency_us > B4_BUSY_LIMIT_US {
         failures.push(format!("B4 Busy took {:.1}us", b4.latency_us));

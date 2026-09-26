@@ -1,6 +1,7 @@
 use bytes::Bytes;
 use kxed_fabric::{
     tcp_pair, AskErr, CountingHandler, Dest, EchoHandler, FabricHandle, Reject, INITIAL_CREDIT,
+    PROBE_CREDIT_RESERVE,
 };
 use std::io::Read;
 use std::path::Path;
@@ -204,8 +205,8 @@ pub async fn b4b_ok() -> bool {
             Ok(Ok(_)) | Ok(Err(AskErr::Handler(_)))
         ))
     ) && asks_entered
-        && accepted_ab == INITIAL_CREDIT - 1
-        && accepted_ba == INITIAL_CREDIT - 1;
+        && accepted_ab == INITIAL_CREDIT - PROBE_CREDIT_RESERVE - 1
+        && accepted_ba == INITIAL_CREDIT - PROBE_CREDIT_RESERVE - 1;
     a.shutdown().await;
     b.shutdown().await;
     ok
