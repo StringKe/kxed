@@ -45,16 +45,22 @@ async fn histogram_samples_are_drained_without_a_metrics_scrape() {
         buffered >= SAMPLES * 4,
         "samples were not buffered: {buffered} bytes"
     );
-    tokio::time::sleep(Duration::from_secs(7)).await;
-    // drain 掉的样本块经 epoch 延迟回收，本线程继续 pin 才会推进 epoch 并真正释放。
+    // upkeep 每 5s 一次，首次 drain 耗时随样本数与负载增长；drain 掉的块经 epoch 延迟回收，本线程持续 pin 才会推进 epoch 并释放。
     let pin = metrics::histogram!("kxed_test_upkeep_pin_seconds");
-    for _ in 0..40_000 {
-        pin.record(1.0);
-    }
-    let retained = LIVE.load(Ordering::Relaxed).saturating_sub(before);
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    let retained = loop {
+        for _ in 0..1024 {
+            pin.record(1.0);
+        }
+        let retained = LIVE.load(Ordering::Relaxed).saturating_sub(before);
+        if retained < buffered / 4 || std::time::Instant::now() >= deadline {
+            break retained;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
     assert!(
         retained < buffered / 4,
-        "histogram samples stayed buffered without a scrape: {retained} of {buffered} bytes"
+        "histogram samples stayed buffered without a scrape for 60s: {retained} of {buffered} bytes"
     );
     running.shutdown().await.expect("shutdown");
 }
