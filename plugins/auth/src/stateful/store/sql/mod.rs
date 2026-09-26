@@ -1,5 +1,5 @@
 use super::AuthStore;
-use crate::{AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession};
+use crate::{AuthError, AuthFuture, AuthSessionInfo, LoginPolicy, RevokeScope, StoredAuthSession};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, QueryResult,
@@ -82,6 +82,7 @@ impl SqlAuthStore {
             let query = Query::update()
                 .table(TABLE)
                 .value("last_seen_at", now)
+                .value("expires_at", inactive_at(&record.info, now))
                 .cond_where(condition)
                 .and_where(Expr::col("last_seen_at").lt(now))
                 .to_owned();
@@ -118,6 +119,18 @@ fn active(now: i64) -> Cond {
                 .gt(now),
         ),
     )
+}
+
+/// `expires_at` 列保存绝对到期与闲置到期中较早者，清理沿 `(namespace, expires_at)` 索引范围扫描；绝对到期以 body 为准。
+fn inactive_at(info: &AuthSessionInfo, last_seen_at: i64) -> i64 {
+    if info.idle_seconds == 0 {
+        info.expires_at
+    } else {
+        Ord::min(
+            info.expires_at,
+            last_seen_at.saturating_add(info.idle_seconds as i64),
+        )
+    }
 }
 
 fn decode(row: QueryResult) -> Result<StoredAuthSession, AuthError> {

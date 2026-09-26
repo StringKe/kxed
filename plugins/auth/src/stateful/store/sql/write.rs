@@ -1,6 +1,6 @@
 use super::{
-    active, unavailable, AuthError, LoginPolicy, RevokeScope, SqlAuthStore, StoredAuthSession,
-    ACCOUNTS, TABLE,
+    active, inactive_at, unavailable, AuthError, LoginPolicy, RevokeScope, SqlAuthStore,
+    StoredAuthSession, ACCOUNTS, TABLE,
 };
 use sea_orm::sea_query::{
     Cond, Expr, ExprTrait, InsertStatement, LockType, OnConflict, Order, Query,
@@ -139,6 +139,7 @@ impl SqlAuthStore {
         if body.len() > 32_768 {
             return Err(AuthError::Invalid);
         }
+        let inactive_at = inactive_at(&session.info, session.info.last_seen_at);
         Ok(Query::insert()
             .into_table(TABLE)
             .columns([
@@ -156,7 +157,7 @@ impl SqlAuthStore {
                 session.info.id.into(),
                 crate::stateful::token::digest(&session.principal.subject).into(),
                 crate::stateful::token::digest(&session.info.device).into(),
-                session.info.expires_at.into(),
+                inactive_at.into(),
                 (session.info.idle_seconds as i64).into(),
                 session.info.last_seen_at.into(),
                 body.into(),
@@ -198,7 +199,7 @@ impl SqlAuthStore {
             .from(TABLE)
             .columns(["id", "account"])
             .cond_where(self.scope())
-            .cond_where(active(now).not())
+            .and_where(Expr::col("expires_at").lte(now))
             .order_by("expires_at", Order::Asc)
             .limit(limit.min(10_000) as u64)
             .to_owned();
