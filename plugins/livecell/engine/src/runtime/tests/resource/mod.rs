@@ -113,7 +113,6 @@ fn response_limits_replace_unsendable_batches_with_a_terminal_error() {
     let runtime = LivecellRuntime::try_new(LivecellLimits {
         max_response_bytes: 8 * 1024,
         max_html_bytes: 128,
-        max_store_bytes: 128,
         max_returns_per_response: 1,
         max_effects_per_response: 1,
         max_assets_per_response: 1,
@@ -169,7 +168,6 @@ fn response_limits_replace_unsendable_batches_with_a_terminal_error() {
 async fn oversized_event_consumes_one_revision_and_replays_the_sendable_error() {
     let runtime = LivecellRuntime::try_new(LivecellLimits {
         max_html_bytes: 256,
-        max_store_bytes: 256,
         ..LivecellLimits::default()
     })
     .unwrap();

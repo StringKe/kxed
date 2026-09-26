@@ -849,11 +849,22 @@ hook 名：`message.enqueued`、`message.sent`、`message.retrying`、`message.f
 
 每个 hook 同时以 `kxed:<name>` CustomEvent 在 `window` 上广播，因此不注册插件也能用 `window.addEventListener('kxed:morph.updated', ...)` 监听。
 
-另外三个 window 事件不走 hook：`livecell:error`（任何扩展点抛异常都在这里落地）、`livecell:validation`（校验错误）、`livecell:offline`（WebSocket 退避耗尽）。
+下列 window 事件不走 hook，这是除 `kxed:<name>` 之外的完整集合：
+
+| 事件 | 触发时机 | `detail` |
+|---|---|---|
+| `livecell:error` | 命令失败、payload 无法序列化、morph 或资产失败、任何扩展点抛异常 | `Error` |
+| `livecell:validation` | 服务端返回 `validation` effect | 字段路径到错误文案数组的映射 |
+| `livecell:connected` | WebSocket 握手完成 | 无 |
+| `livecell:disconnected` | WebSocket 意外断开，随后进入重连退避 | 无 |
+| `livecell:offline` | WebSocket 退避耗尽，降级为 HTTP-only | `{attempts}` |
+| `livecell:restore-truncated` | 重挂抓取的表单态超出预算 | `{paths, store}` |
+| `livecell:remounted` | 重挂成功并换上新 page | `{restored, truncated, store}` |
+| `kxed:effect` | 自定义 effect 没有注册处理器 | effect 对象 |
 
 `directive(name, events, handler)` 里 `name` 必须匹配 `^[a-z][a-z0-9-]*$`。runtime 按 `[data-livecell-<name>]` 向上找元素，把该属性的值当表达式字符串交给 handler。
 
-服务端要触发自定义 effect 用 `Effect::custom(kind, payload)`。`morph`、`redirect`、`navigate`、`validation`、`event`、`remount` 是保留 kind，传进去会返回 `ProtocolError::ReservedEffectKind`。没有注册处理器的 effect 落到 `kxed:effect` window 事件上。
+服务端要触发自定义 effect 用 `Effect::custom(kind, payload)`。`morph`、`redirect`、`navigate`、`validation`、`event`、`remount` 是保留 kind，传进去会返回 `ProtocolError::ReservedEffectKind`。没有注册处理器的 effect 落到上表的 `kxed:effect` window 事件上。
 
 ### 10.4 Alpine magics
 

@@ -81,6 +81,9 @@ export class RemountController {
     // waiter 必须先于任何 await 建好：settle 走 hooks 同步触发，晚一步注册就永远等不到结果。
     const settled = new Promise<boolean>((resolve) => this.waiters.push(resolve))
     this.host.pump.pauseForRemount()
+    // transports.stop() 中止的在途命令不会再有结算，留在 active 会把 remount 命令挡在队列后面直到超时。
+    const inflight = this.host.pump.activeEventId()
+    if (inflight) this.host.pump.failActive(inflight, new Error('Livecell page is remounting'), false)
     this.host.abortUploads()
     // 中止 WS 等待：旧 socket 挂在旧 page token 上，留着只会触发旧 token 重连与断连噪音。
     this.host.transports.stop()

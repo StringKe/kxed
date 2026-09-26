@@ -216,7 +216,7 @@ pub trait LiveComponent: Send + 'static {
         Box::pin(async { Ok(()) })
     }
 
-    /// `<title>` 的内容。返回 `None` 时首屏回落到请求路径，既有页面因此不受影响。
+    /// `<title>` 的内容。返回 `None` 时首屏回落到请求路径。
     /// 同步取值：mount 之后才被读一次，异步取数请在 `mount` 里做完再存进组件。
     fn title(&self) -> Option<String> {
         None

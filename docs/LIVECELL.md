@@ -248,6 +248,7 @@ expiry/shutdown -> drop -> leave all topics -> release state
 | `max_pages_per_session` | 32 |
 | `max_topics_per_page` | 64 |
 | `max_dedup_events` | 128 |
+| `max_processed_bytes` | 1 MiB |
 | `max_retired_events` | 4096 |
 | `max_replay_bytes` | 64 MiB |
 | `max_field_store_bytes` | 1 MiB |
@@ -256,7 +257,7 @@ expiry/shutdown -> drop -> leave all topics -> release state
 | `resume_ttl` | 300 s |
 | `sweep_interval` | 30 s |
 
-自定义配置只能通过 `LivecellRuntime::try_new` 或 `LivecellPlugin::with_config` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；`LivecellPlugin::build` 再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livecell 自动计量，component 自身仍必须采用有界集合。重放用的三个回放环按条数和序列化字节同时限额：每个 page 的已处理 outcome 队列不超过 `max_dedup_events` 条与 `max_response_bytes` 字节，全局 retired 队列与 remount 回放队列各自不超过 `max_retired_events` 条与 `max_replay_bytes` 字节；超出时淘汰最旧条目，最新一条总保留。retired 队列只收退役 page 的结果：Navigate、Drop 与事件内导航写入自身结果，page 被摘除时把它的已处理 outcome 队列迁入，普通事件不直接写入这只全局队列。resume lease 按 page 记录最近有效请求时间和活动连接数，page 在仍有连接或距最近活动不足 `resume_ttl` 时视为存活；同一 session 的在线 page 不能延长其他 page 的生命周期。adapter 以 `livecell-page-sweep` managed task 按 `sweep_interval` 周期调用 `sweep_expired`，runtime 在 mount 前全量清理过期 page，connect 与 command handle 前只复核命令指向的 page（重放退役 page 时连同其后继 page），topic push 前只复核该 topic 的订阅 page；断线不能永久保留 component 或 topic membership。
+自定义配置只能通过 `LivecellRuntime::try_new` 或 `LivecellPlugin::with_config` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；`LivecellPlugin::build` 再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livecell 自动计量，component 自身仍必须采用有界集合。重放用的三个回放环按条数和序列化字节同时限额：每个 page 的已处理 outcome 队列不超过 `max_dedup_events` 条与 `max_processed_bytes` 字节，全局 retired 队列与 remount 回放队列各自不超过 `max_retired_events` 条与 `max_replay_bytes` 字节；超出时淘汰最旧条目，最新一条总保留。已处理 outcome 队列只服务浏览器对最近命令的重放，进程为它常驻的内存上界约为 `max_pages ×（max_processed_bytes + 一条 request 加 response）`，默认约 4096 × 1 MiB 再加每 page 最新一条。store 快照预算与待提交上传票据上限不在 `LivecellLimits` 里，唯一入口是 `LivecellRuntime::host_limits`，未调用时分别为 256 KiB 与 256。retired 队列只收退役 page 的结果：Navigate、Drop 与事件内导航写入自身结果，page 被摘除时把它的已处理 outcome 队列迁入，普通事件不直接写入这只全局队列。resume lease 按 page 记录最近有效请求时间和活动连接数，page 在仍有连接或距最近活动不足 `resume_ttl` 时视为存活；同一 session 的在线 page 不能延长其他 page 的生命周期。adapter 以 `livecell-page-sweep` managed task 按 `sweep_interval` 周期调用 `sweep_expired`，runtime 在 mount 前全量清理过期 page，connect 与 command handle 前只复核命令指向的 page（重放退役 page 时连同其后继 page），topic push 前只复核该 topic 的订阅 page；断线不能永久保留 component 或 topic membership。
 
 ## 8. 多进程与部署
 

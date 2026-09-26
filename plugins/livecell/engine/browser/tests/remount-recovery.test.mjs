@@ -59,6 +59,33 @@ test('request() settles true through the real command pump instead of hanging', 
   assert.equal(await Promise.race([settled, timeout]), true)
 })
 
+test('a remount requested outside a response fails the in-flight WebSocket command and sends the remount at once', async () => {
+  const root = makeRoot('{"name":"alice"}', [])
+  const { httpRequests } = bootBrowser(root)
+  const session = new PageSession(new KxedHooks())
+  session.start()
+
+  const socket = FakeWebSocket.instances[0]
+  socket.readyState = FakeWebSocket.OPEN
+  socket.emit('open')
+  socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: socket.sent[0].event_id, revision: 3, assets: [], effects: [] }) })
+  await flush()
+
+  const pending = window.$kxed.send('save')
+  const rejected = assert.rejects(pending, /remounting/)
+  await flush()
+  assert.equal(socket.sent.at(-1).kind, 'event')
+
+  const settled = session.remount()
+  await flush()
+  const remountPost = httpRequests.find((entry) => entry.request.kind === 'remount')
+  assert.ok(remountPost, 'the remount POST must not wait behind the aborted command')
+  await rejected
+  remountPost.resolve(remountResponse(remountPost.request))
+  await settleFrames()
+  assert.equal(await settled, true)
+})
+
 test('a remount command rejected before it is sent returns false and frees the controller', async () => {
   const events = []
   const scheduled = []
@@ -88,6 +115,7 @@ test('a remount command rejected before it is sent returns false and frees the c
     hooks: new KxedHooks(),
     state: { root: () => null, page: 'page-a', read: () => true },
     pump: {
+      activeEventId: () => '',
       pauseForRemount() {},
       resumeFromRemount() {},
       enqueue: async () => {

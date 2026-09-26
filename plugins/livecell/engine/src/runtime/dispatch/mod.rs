@@ -149,7 +149,7 @@ pub(super) fn remember_processed(
         ProcessedOutcome::from_message(message, response),
         bytes,
         limits.max_dedup_events,
-        limits.max_response_bytes,
+        limits.max_processed_bytes,
     );
 }
 

@@ -6,7 +6,6 @@ async fn mount_limits_html_assets_and_recoverable_pages_without_leaking_componen
     let runtime = LivecellRuntime::try_new(LivecellLimits {
         max_pages_per_session: 1,
         max_html_bytes: 256,
-        max_store_bytes: 256,
         max_assets_per_response: 1,
         ..LivecellLimits::default()
     })
@@ -58,7 +57,6 @@ async fn oversized_event_navigation_keeps_the_old_page_and_does_not_commit_a_new
     let runtime = LivecellRuntime::try_new(LivecellLimits {
         max_response_bytes: 8 * 1024,
         max_html_bytes: 4 * 1024,
-        max_store_bytes: 4 * 1024,
         ..LivecellLimits::default()
     })
     .unwrap();
@@ -115,6 +113,35 @@ async fn oversized_event_navigation_keeps_the_old_page_and_does_not_commit_a_new
         .handle(message(&mounted, "shrink", 1, "after-navigation"), &viewer)
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn stats_report_live_pages_and_count_global_capacity_rejections() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        max_pages: 1,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime
+        .page("/a", || SizedPage {
+            body: "small".to_string(),
+            dropped: Arc::new(AtomicUsize::new(0)),
+        })
+        .unwrap();
+    assert_eq!(runtime.stats(), LivecellStats::default());
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/a", None, viewer.clone()).await.unwrap();
+    assert_eq!(
+        runtime.mount("/a", None, viewer).await.err(),
+        Some(MountError::Capacity)
+    );
+    let stats = runtime.stats();
+    assert_eq!((stats.pages, stats.sessions), (1, 1));
+    assert_eq!(stats.capacity_rejected, 1);
+
+    runtime.drop_page(&mounted.page).await.unwrap();
+    assert_eq!(runtime.stats().pages, 0);
+    assert_eq!(runtime.stats().capacity_rejected, 1);
 }
 
 #[tokio::test]

@@ -77,8 +77,10 @@ export class WebSocketTransport {
     const handshake = this.state === 'handshaking' && message.kind === 'connect'
     // remount 只走 HTTP：需要 Set-Cookie 覆盖旧 session，WS 帧拿不到 Set-Cookie。
     if (message.kind === 'query' || message.kind === 'remount' || (!handshake && !this.ready())) return false
+    // 序列化异常属于调用方数据错误，不能被下面的 catch 当成 socket 故障关掉连接。
+    const frame = JSON.stringify(message)
     try {
-      this.socket!.send(JSON.stringify(message))
+      this.socket!.send(frame)
       return true
     } catch {
       this.socket?.close()

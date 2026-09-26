@@ -279,7 +279,7 @@ fn downgrade_unprewarmed_source(source: &mut AssetSource, prewarmed: &HashSet<St
 }
 
 /// asset URL 与 chunk 标识都带这个摘要，取值必须逐位稳定：`FnvHasher` 直接消费字节，
-/// 不像 `Hash for [u8]` 那样掺入长度前缀，因此与既有 FNV-1a 64 取值一致。
+/// 不像 `Hash for [u8]` 那样掺入长度前缀，结果就是标准 FNV-1a 64，与平台和编译器版本无关。
 pub fn content_hash(content: &str) -> u64 {
     let mut hasher = fnv::FnvHasher::default();
     std::hash::Hasher::write(&mut hasher, content.as_bytes());

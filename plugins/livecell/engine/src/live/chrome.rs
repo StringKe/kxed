@@ -19,8 +19,7 @@ impl PageChrome {
         }
     }
 
-    /// 组件没给标题时回落到调用方的兜底文案（首屏用请求路径），
-    /// 这样既有页面不改一行也保持原来的 `<title>`。
+    /// 组件没给标题时回落到调用方的兜底文案（首屏用请求路径），不实现 `title` 的页面也有可用的 `<title>`。
     pub fn title_or<'a>(&'a self, fallback: &'a str) -> &'a str {
         self.title.as_deref().unwrap_or(fallback)
     }

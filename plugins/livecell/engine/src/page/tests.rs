@@ -155,8 +155,7 @@ fn local_override_changes_the_url_the_layout_renders() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 地基一：组件声明了标题就用它，没声明时回落到调用方给的请求路径。
-/// 既有页面一行不改，`<title>` 仍是原来的那一份。
+/// 组件声明了标题就用它，没声明时回落到调用方给的请求路径。
 #[test]
 fn document_title_follows_the_component_chrome_and_falls_back_to_the_path() {
     let layout = Layout::new();

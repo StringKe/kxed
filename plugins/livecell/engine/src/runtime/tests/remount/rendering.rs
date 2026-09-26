@@ -35,7 +35,7 @@ async fn recovery_off_keeps_the_store_snapshot_out_of_the_output() {
     let response = runtime.handle(event, &viewer).await.unwrap();
     assert!(!morph_html(&response).contains("data-livecell-store"));
 
-    // 死 page 的两条入口保持既有语义：connect 404、remount kind 不被服务。
+    // recovery 关闭时死 page 的两条入口：connect 404、remount kind 不被服务。
     runtime.drop_page(&mounted.page).await.unwrap();
     let error = runtime
         .remount(
@@ -90,11 +90,8 @@ async fn recovery_on_renders_the_store_snapshot_only_after_a_client_write() {
 
 #[tokio::test]
 async fn oversized_store_snapshot_is_omitted_and_marked_truncated() {
-    let runtime = LivecellRuntime::try_new(crate::LivecellLimits {
-        max_store_bytes: 64,
-        ..crate::LivecellLimits::default()
-    })
-    .unwrap();
+    let runtime = LivecellRuntime::default();
+    runtime.host_limits(64, 256).unwrap();
     runtime.recovery(true);
     runtime
         .page("/form", || FormPage {
@@ -219,7 +216,7 @@ async fn paths_marked_sensitive_during_render_stay_out_of_the_store_snapshot() {
 }
 
 #[tokio::test]
-async fn host_limits_replace_the_construction_time_store_budget() {
+async fn host_limits_replace_the_default_store_budget() {
     let runtime = LivecellRuntime::default();
     runtime.recovery(true);
     runtime
@@ -237,7 +234,9 @@ async fn host_limits_replace_the_construction_time_store_budget() {
     assert!(morph_html(&baseline).contains(STORE_SCRIPT));
 
     // 同一份 field_store 在注入更小的 max_store_bytes 之后必须改挂截断标记。
-    runtime.host_limits(64, 256);
+    assert!(runtime.host_limits(0, 256).is_err());
+    assert!(runtime.host_limits(64, 0).is_err());
+    runtime.host_limits(64, 256).unwrap();
     let bounded = runtime
         .handle(write(&mounted, 1, "name", &bulk), &viewer)
         .await

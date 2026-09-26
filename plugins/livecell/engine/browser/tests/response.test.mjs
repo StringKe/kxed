@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { isServerResponse } from '../client/response.ts'
 import { decodeWireResponse, MAX_ASSETS, MAX_DISPATCHES, MAX_DISPATCH_PARAMS, MAX_EFFECTS, MAX_HTML_BYTES, MAX_JSON_ARRAY_ITEMS, MAX_JSON_DEPTH, MAX_JSON_NODES, MAX_JSON_OBJECT_PROPERTIES, MAX_JSON_STRING_BYTES, MAX_RESPONSE_BYTES, MAX_RETURN_VALUES, wireResponseEventId } from '../protocol/index.ts'
 
 function response(overrides = {}) {
@@ -40,7 +39,6 @@ test('response decoder validates and normalizes the complete server envelope', (
   assert.deepEqual(decoded.dispatches, [{ name: 'saved', params: [7, { source: 'server' }], self: true }])
   assert.equal(decoded.effects.at(-1).payload, pluginPayload)
   assert.equal(decoded.assets.length, 2)
-  assert.equal(isServerResponse(response()), true)
   assert.deepEqual(decodeWireResponse(response()), { version: 1, page: 'page-a', revision: 4, returns: [], dispatches: [], assets: [], effects: [] })
 })
 
@@ -75,7 +73,6 @@ test('response decoder rejects invalid envelope fields and layered protocol shap
     response({ assets: [{ kind: 'script', key: 'script:test', source: { kind: 'inline', content: '' }, defer: true, module: false, order: 'late' }] }),
   ]
   for (const value of invalid) assert.throws(() => decodeWireResponse(value), /Invalid Livecell response/)
-  assert.equal(isServerResponse(invalid[1]), false)
 })
 
 test('response decoder rejects prototype pollution keys and non-ordinary JSON structures', () => {

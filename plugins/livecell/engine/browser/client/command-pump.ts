@@ -49,6 +49,13 @@ export class CommandPump {
         continue
       }
       const outgoing = this.envelope(command)
+      // 序列化失败是调用方的数据错误：交给 transport 会被当成断线处理，关掉健康的 WS 并拖到超时进 'fatal'。
+      const invalid = serializationError(outgoing)
+      if (invalid) {
+        this.rejectCommand(command, invalid)
+        window.dispatchEvent(new CustomEvent('livecell:error', { detail: invalid }))
+        continue
+      }
       const timer = window.setTimeout(() => this.commandTimeout(outgoing.event_id), COMMAND_TIMEOUT_MS)
       const socketReady = this.transports.websocketReady()
       if (command.preferredTransport === 'websocket' && !socketReady) {
@@ -215,5 +222,14 @@ export class CommandPump {
     if ('timer' in command && typeof command.timer === 'number') window.clearTimeout(command.timer)
     this.busy.set(command.loading, false)
     ;(command.waiters || []).forEach((waiter) => waiter.reject(error))
+  }
+}
+
+function serializationError(message: WireMessage): Error | null {
+  try {
+    JSON.stringify(message)
+    return null
+  } catch (cause) {
+    return new Error(`Livecell command payload is not JSON serializable: ${cause instanceof Error ? cause.message : String(cause)}`)
   }
 }

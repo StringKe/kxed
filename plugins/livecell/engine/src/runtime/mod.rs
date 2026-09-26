@@ -4,7 +4,7 @@ use crate::{
     RenderOperation, ServerMessage, Viewer,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::Mutex as AsyncMutex;
 
@@ -31,6 +31,7 @@ mod replay;
 mod retired;
 mod routes;
 mod session;
+mod stats;
 mod topics;
 mod upload;
 pub use authorize::{
@@ -46,6 +47,7 @@ pub use remount::Remounted;
 use routes::RouteRegistry;
 use session::SessionState;
 pub use session::{ConnectOutcome, ConnectedPage, SessionPush};
+pub use stats::LivecellStats;
 pub use upload::UploadCredentials;
 
 type ComponentFactory = Arc<dyn Fn() -> Box<dyn LiveComponent> + Send + Sync>;
@@ -70,7 +72,7 @@ struct RuntimeInner {
     /// 宿主注入的目标路径裁决；未注入时 navigate 与 remount 的目标不再复核，
     /// 与不装 authz 的单机部署行为一致。
     navigation_authorizer: Mutex<Option<Arc<dyn authorize::NavigationAuthorizer>>>,
-    /// build 期预热集合；None 表示未预热，渲染期 file 资产不做 Inline 降级，行为与今天一致。
+    /// build 期预热集合；None 表示未预热，渲染期 file 资产不做 Inline 降级。
     prewarmed_assets: Mutex<Option<Arc<HashSet<String>>>>,
     routes: Mutex<RouteRegistry>,
     pages: Mutex<HashMap<String, Arc<AsyncMutex<PageState>>>>,
@@ -86,6 +88,7 @@ struct RuntimeInner {
     /// 重挂产物的回放环：浏览器超时后会以同一 event_id 重放同一条 POST，
     /// 不回放就每次净多建一个 page 并占住 max_pages_per_session。
     remounts: Mutex<replay::ReplayRing<remount::RemountEcho>>,
+    capacity_rejected: AtomicU64,
 }
 
 impl RuntimeInner {

@@ -51,7 +51,7 @@ impl LivecellRuntime {
     pub(super) fn from_validated_config(config: super::LivecellLimits) -> Self {
         Self {
             inner: Arc::new(RuntimeInner {
-                host_limits: Mutex::new(super::page_render::HostLimits::from_config(&config)),
+                host_limits: Mutex::new(super::page_render::HostLimits::default()),
                 config,
                 accepting: AtomicBool::new(true),
                 recovery: AtomicBool::new(false),
@@ -70,6 +70,7 @@ impl LivecellRuntime {
                 assets: Mutex::new(crate::Assets::default()),
                 retired: Mutex::new(Default::default()),
                 remounts: Mutex::new(Default::default()),
+                capacity_rejected: Default::default(),
             }),
         }
     }
@@ -102,17 +103,27 @@ impl LivecellRuntime {
         self.inner.recovery.store(enabled, Ordering::Release);
     }
 
-    /// 注入宿主配置里的运行期限额。`livecell.recovery.max_store_bytes` 与
-    /// `livecell.forward.max_pending_uploads` 只有 start 期才解析得出，不经这里
-    /// 注入就永远停在构造期默认值上。
-    pub fn host_limits(&self, max_store_bytes: usize, max_pending_uploads: usize) {
+    /// store 快照预算与挂起上传票据上限的唯一入口，未调用时为 256 KiB 与 256。宿主从
+    /// `livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 注入。
+    pub fn host_limits(
+        &self,
+        max_store_bytes: usize,
+        max_pending_uploads: usize,
+    ) -> Result<(), String> {
+        if max_store_bytes == 0 || max_pending_uploads == 0 {
+            return Err(
+                "Livecell max_store_bytes and max_pending_uploads must be greater than zero"
+                    .to_string(),
+            );
+        }
         let mut limits = self.inner.host_limits.lock().expect("Livecell host limits");
         limits.max_store_bytes = max_store_bytes;
         limits.max_pending_uploads = max_pending_uploads;
+        Ok(())
     }
 
     /// 注入宿主归址策略：page 与 session token 的字节从此由宿主决定（集群模式下
-    /// 内嵌 Pinned tag）。未注入时使用 LocalAddressing，token 与今天逐字节相同。
+    /// 内嵌 Pinned tag）。未注入时使用 LocalAddressing，token 不内嵌节点 tag。
     pub fn addressing(&self, addressing: Arc<dyn PageAddressing>) {
         *self.inner.addressing.lock().expect("Livecell addressing") = addressing;
     }
@@ -128,7 +139,7 @@ impl LivecellRuntime {
     }
 
     /// 注入目标路径裁决：navigate 与 remount 的目标路径不经 HTTP router，宿主用它
-    /// 按同一套规则复核。未注入时两条路径维持既有行为。
+    /// 按同一套规则复核。未注入时两条路径不复核目标。
     pub fn navigation_authorizer(&self, authorizer: Arc<dyn super::NavigationAuthorizer>) {
         *self
             .inner

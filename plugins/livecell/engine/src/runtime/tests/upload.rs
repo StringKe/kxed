@@ -179,11 +179,8 @@ async fn upload_authorize_and_commit_round_trip_through_the_pending_ticket_table
 
 #[tokio::test]
 async fn upload_authorize_refuses_new_tickets_when_the_pending_table_is_full() {
-    let runtime = LivecellRuntime::try_new(LivecellLimits {
-        max_pending_uploads: 1,
-        ..LivecellLimits::default()
-    })
-    .unwrap();
+    let runtime = LivecellRuntime::default();
+    runtime.host_limits(256 * 1024, 1).unwrap();
     runtime
         .page("/upload", || Counter {
             value: 0,
@@ -281,7 +278,7 @@ async fn upload_via_handler_requires_a_handler_and_respects_the_byte_limit() {
 }
 
 #[tokio::test]
-async fn host_limits_replace_the_construction_time_pending_upload_ceiling() {
+async fn host_limits_replace_the_default_pending_upload_ceiling() {
     let runtime = LivecellRuntime::default();
     runtime
         .page("/upload", || Counter {
@@ -294,7 +291,7 @@ async fn host_limits_replace_the_construction_time_pending_upload_ceiling() {
         .mount("/upload", None, viewer.clone())
         .await
         .unwrap();
-    // 宿主注入前用的是构造期默认 256，两张票都发得出。
+    // 宿主注入前生效的是 engine 默认 256，两张票都发得出。
     runtime
         .upload_authorize(&credentials(&mounted), &viewer, 3)
         .await
@@ -303,7 +300,7 @@ async fn host_limits_replace_the_construction_time_pending_upload_ceiling() {
         .upload_authorize(&credentials(&mounted), &viewer, 3)
         .await
         .unwrap();
-    runtime.host_limits(256 * 1024, 1);
+    runtime.host_limits(256 * 1024, 1).unwrap();
     assert_eq!(
         runtime
             .upload_authorize(&credentials(&mounted), &viewer, 3)

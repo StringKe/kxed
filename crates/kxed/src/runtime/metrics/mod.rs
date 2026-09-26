@@ -147,6 +147,12 @@ impl Runtime {
                 output.push_str(&crate::plugins::livecell::idle_metrics());
             }
         }
+        let runtime = self
+            .plugin_state
+            .get::<crate::plugins::livecell::LivecellRuntime>();
+        output.push_str(&crate::plugins::livecell::runtime_metrics(
+            runtime.as_deref(),
+        ));
     }
 
     fn render_plugin_metrics(&self, output: &mut String) {

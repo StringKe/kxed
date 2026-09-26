@@ -233,7 +233,7 @@ fn segment_priority(segment: &RouteSegment) -> u8 {
 impl LivecellRuntime {
     /// build 期对每条已注册路由调用一次 factory（只构造组件，不跑 mount，无业务副作用），把 styles/scripts 写进注册表并记录预热集合，各节点的注册表从此与 mount 顺序无关。
     /// 预热集合同时是 Inline 降级的判定基准。
-    /// 只在集群转发开启时调用；未调用时引擎行为与今天逐字节一致。
+    /// 只在集群转发开启时调用；未调用时渲染期 file 资产不做 Inline 降级。
     pub fn prewarm_assets(&self) {
         let mut prewarmed = Assets::default();
         {

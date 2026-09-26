@@ -116,7 +116,7 @@ test('remount budget stops further remounts after repeated failures within the w
   const controller = new RemountController({
     hooks,
     state: { root: () => null, page: 'page-a', read: () => true },
-    pump: { pauseForRemount() {}, resumeFromRemount() {}, enqueue: async () => (enqueued += 1) },
+    pump: { activeEventId: () => '', pauseForRemount() {}, resumeFromRemount() {}, enqueue: async () => (enqueued += 1) },
     interactions: { flushPendingTimers: () => [] },
     transports: { capabilities: async () => ({ protocol: 1, transport: [], limits: { operations: 8, request_bytes: 4096, store_bytes: 1024 } }), start() {}, stop() {} },
     abortUploads() {},

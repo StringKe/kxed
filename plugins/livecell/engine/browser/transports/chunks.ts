@@ -63,8 +63,13 @@ export class MessageAssembler {
     const bytes = new Uint8Array(characters / 2)
     let offset = 0
     for (const part of parts) {
-      for (let index = 0; index < part.length; index += 2) bytes[offset++] = Number.parseInt(part.slice(index, index + 2), 16)
+      for (let index = 0; index < part.length; index += 2) bytes[offset++] = (nibble(part.charCodeAt(index)) << 4) | nibble(part.charCodeAt(index + 1))
     }
     return bytes
   }
+}
+
+// isChunk 已限定为小写 hex，按字符码直接换算，避免每字节一次 slice 与 parseInt。
+function nibble(code: number) {
+  return code <= 57 ? code - 48 : code - 87
 }

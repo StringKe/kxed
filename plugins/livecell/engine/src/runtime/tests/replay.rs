@@ -24,7 +24,7 @@ fn limits() -> LivecellLimits {
     LivecellLimits {
         max_response_bytes: 64 * 1024,
         max_html_bytes: 60 * 1024,
-        max_store_bytes: 16 * 1024,
+        max_processed_bytes: 40 * 1024,
         max_replay_bytes: 100 * 1024,
         ..LivecellLimits::default()
     }
@@ -68,7 +68,7 @@ async fn run_events(runtime: &LivecellRuntime, rounds: u64) -> (MountedPage, Ser
 }
 
 #[tokio::test]
-async fn the_per_page_dedup_ring_holds_at_most_one_response_budget_of_bytes() {
+async fn the_per_page_dedup_ring_stays_within_its_own_byte_budget_below_the_response_limit() {
     let runtime = LivecellRuntime::try_new(limits()).unwrap();
     let (mounted, last) = run_events(&runtime, 16).await;
     let state = runtime
@@ -85,7 +85,7 @@ async fn the_per_page_dedup_ring_holds_at_most_one_response_budget_of_bytes() {
         .iter()
         .map(|processed| serde_json::to_vec(&processed.outcome).unwrap().len())
         .sum();
-    assert!(kept <= 64 * 1024, "processed ring keeps {kept} bytes");
+    assert!(kept <= 40 * 1024, "processed ring keeps {kept} bytes");
     drop(state);
 
     let replay = runtime

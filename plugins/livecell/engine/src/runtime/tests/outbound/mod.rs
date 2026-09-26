@@ -16,6 +16,10 @@ fn try_new_rejects_every_zero_runtime_budget() {
             ..base
         },
         LivecellLimits {
+            max_processed_bytes: 0,
+            ..base
+        },
+        LivecellLimits {
             max_retired_events: 0,
             ..base
         },

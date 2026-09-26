@@ -1,15 +1,4 @@
-import { decodeWireResponse, type WireDispatch, type WireEffect, type WireResponse } from '../protocol'
-
-export { decodeWireResponse }
-
-export function isServerResponse(response: unknown): response is WireResponse {
-  try {
-    decodeWireResponse(response)
-    return true
-  } catch {
-    return false
-  }
-}
+import type { WireDispatch, WireEffect } from '../protocol'
 
 export function dispatchServerEvents(dispatches: WireDispatch[], element: HTMLElement) {
   for (const dispatch of dispatches) {

@@ -47,7 +47,6 @@ impl<T> ReplayRing<T> {
         self.entries.drain(..)
     }
 
-    #[cfg(test)]
     pub(super) fn bytes(&self) -> usize {
         self.bytes
     }

@@ -17,8 +17,7 @@ pub enum AddressError {
     Unavailable,
 }
 
-/// 未注入宿主归址时的默认实现：产出与既有 opaque_token() 逐字节相同的 32 hex
-/// 随机 token，保证未注入 addressing 时 token 形状与今天完全一致。
+/// 未注入宿主归址时的默认实现：产出 opaque_token() 形状的 32 hex 随机 token，不内嵌节点 tag。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LocalAddressing;
 

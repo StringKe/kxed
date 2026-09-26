@@ -1,22 +1,21 @@
 //! page root 的渲染与宿主运行期限额：store 快照的体积上限由宿主配置决定，
-//! 构造期的 LivecellLimits 拿不到它。
+//! 不在构造期的 LivecellLimits 里。
 
 use crate::{Html, HtmlDiv, LiveComponent, RenderContext, RenderOperation, ToHtml, Viewer};
 use std::collections::BTreeSet;
 
-/// 宿主在 start 期注入的限额覆盖。默认值来自构造期的 LivecellLimits，
-/// 宿主未注入时行为与注入前逐字节相同。
+/// 只由 `LivecellRuntime::host_limits` 设置的两个限额，不进 LivecellLimits：同一项有两个来源时宿主注入会静默覆盖构造值。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct HostLimits {
     pub(super) max_store_bytes: usize,
     pub(super) max_pending_uploads: usize,
 }
 
-impl HostLimits {
-    pub(super) fn from_config(config: &super::LivecellLimits) -> Self {
+impl Default for HostLimits {
+    fn default() -> Self {
         Self {
-            max_store_bytes: config.max_store_bytes,
-            max_pending_uploads: config.max_pending_uploads,
+            max_store_bytes: 256 * 1024,
+            max_pending_uploads: 256,
         }
     }
 }

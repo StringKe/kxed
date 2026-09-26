@@ -1,5 +1,8 @@
 //! Livecell 转发面指标：全部为进程内原子计数，渲染进 /metrics 的 Prometheus 文本。
 
+mod runtime;
+
+pub use runtime::runtime_metrics;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;

@@ -76,7 +76,7 @@ pub struct ConnectedPage {
 }
 
 /// WS 握手的结果。Remount 携带一条已通过预算校验的合成响应，宿主把它作为
-/// WS 帧发给浏览器后正常关闭；Attached 保持既有握手语义。
+/// WS 帧发给浏览器后正常关闭；Attached 是普通握手成功，连接进入推送循环。
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum ConnectOutcome {
@@ -139,7 +139,7 @@ impl LivecellRuntime {
             None => None,
         };
         let Some(page_state) = page_state else {
-            // recovery 关闭时保持既有的 PageNotFound 语义，N=1 的响应逐字节不变；
+            // recovery 关闭时死 page 返回 PageNotFound，不产生 Remount 帧；
             // 开启时死 page 转成一条可回显的 Remount 帧，浏览器带表单态原地重挂。
             if self.inner.recovery_enabled() {
                 let signal = connect_remount_signal(&message);

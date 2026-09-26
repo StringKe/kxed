@@ -46,9 +46,9 @@ pub use protocol::{
 pub use render::{RenderContext, RenderOperation};
 pub use runtime::{
     ClusterRelay, ConnectOutcome, ConnectedPage, EffectDelivery, LivecellLimits, LivecellRuntime,
-    MountError, MountedPage, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision,
-    NavigationDecisionFuture, RelayFrame, RelayTarget, Remounted, RuntimeError, SessionPush,
-    UploadCredentials,
+    LivecellStats, MountError, MountedPage, NavigationAuthorizeRequest, NavigationAuthorizer,
+    NavigationDecision, NavigationDecisionFuture, RelayFrame, RelayTarget, Remounted, RuntimeError,
+    SessionPush, UploadCredentials,
 };
 pub use store::{
     FIELD_ADD, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT,

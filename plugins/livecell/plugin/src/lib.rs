@@ -10,13 +10,14 @@ pub use kxed_livecell::{
     AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource, Assets, ClientKind,
     ClientMessage, CommandError, ComponentCall, ComponentEvent, ComponentFuture,
     ComponentOperation, ComponentUpdate, Dispatch, Document, DocumentError, Effect, EventContext,
-    HeadTag, Html, Layout, LiveComponent, LivecellLimits, LocalAddressing, MountContext,
-    MountError, MountReason, MountedPage, Notification, NotificationRenderer, PageAddressing,
-    PageChrome, QueryContext, RenderContext, RenderOperation, RuntimeError, Script, ScriptOrder,
-    ServerMessage, Slot, Style, TopicAuthorizer, UploadCredentials, UploadHandler, UploadRequest,
-    UploadedFile, Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant, ALPINE_VERSION,
-    ASSET_VERSION, FIELD_ADD, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
-    FIELD_SELECT, PROTOCOL_VERSION, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+    HeadTag, Html, Layout, LiveComponent, LivecellLimits, LivecellRuntime, LivecellStats,
+    LocalAddressing, MountContext, MountError, MountReason, MountedPage, Notification,
+    NotificationRenderer, PageAddressing, PageChrome, QueryContext, RenderContext, RenderOperation,
+    RuntimeError, Script, ScriptOrder, ServerMessage, Slot, Style, TopicAuthorizer,
+    UploadCredentials, UploadHandler, UploadRequest, UploadedFile, Viewer, ViewerProfile,
+    ViewerProfileSource, ViewerTenant, ALPINE_VERSION, ASSET_VERSION, FIELD_ADD, FIELD_LOAD_MORE,
+    FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, PROTOCOL_VERSION, STYLE_CSS,
+    THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
 
 /// schema 层：`sdui` feature 打开后可用。它整体 re-export runtime 层，
@@ -33,7 +34,6 @@ use kxed_core::plugin::{
     PluginShutdown, PluginStart,
 };
 use kxed_core::WsRoutes;
-use kxed_livecell::LivecellRuntime;
 use std::sync::Arc;
 
 mod assembly;
@@ -63,7 +63,7 @@ pub use config::{
     AssetSettings, ForwardSettings, LivecellSection, RecoverySettings, SwitchMode, TrustedProxyMode,
 };
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
-pub use metrics::idle_metrics;
+pub use metrics::{idle_metrics, runtime_metrics};
 pub use notify::LivecellFanout;
 
 pub(crate) use assembly::{as_viewer, guard_viewer, page_guard};
@@ -222,12 +222,12 @@ impl Plugin for LivecellPlugin {
             let forward_on = section.forward().enabled.resolve(clustered);
             runtime.recovery(recovery);
             let forward_section = section.forward();
-            // 两个限额只有这里拿得到：不注入 engine 就永远停在构造期默认值上，
+            // 两个限额只有这里拿得到：不注入 engine 就永远停在 engine 默认值上，
             // 配置项与它的范围校验都会变成空承诺。
             runtime.host_limits(
                 section.recovery().max_store_bytes,
                 forward_section.max_pending_uploads,
-            );
+            )?;
             let forward = if forward_on {
                 let forwarder = LivecellForward::new(
                     mesh.clone(),
