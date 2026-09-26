@@ -181,16 +181,28 @@ fn validate_origin(origin: &str) -> Result<(), ConfigError> {
     let uri = origin
         .parse::<Uri>()
         .map_err(|_| section_error("cors.allow_origins contains an invalid origin"))?;
-    let valid_scheme = matches!(uri.scheme_str(), Some("http" | "https"));
-    let valid_authority = uri
-        .authority()
-        .is_some_and(|authority| !authority.as_str().contains('@'));
-    if !valid_scheme || !valid_authority || uri.path() != "/" || uri.query().is_some() {
+    if serialized_origin(&uri).as_deref() != Some(origin) {
         return Err(section_error(
-            "cors.allow_origins entries must be HTTP origins without path, query, or user info",
+            "cors.allow_origins entries must be serialized HTTP origins without path, query, fragment, user info, default port, or uppercase letters",
         ));
     }
     validate_header("cors.allow_origins", origin)
+}
+
+// 浏览器发送的 Origin 是小写、省略默认端口、不带尾部 `/` 的 scheme://host[:port]，
+// allowlist 按字节比较，配置只有与这个形式逐字节相等才可能匹配。
+fn serialized_origin(uri: &Uri) -> Option<String> {
+    let scheme = uri
+        .scheme_str()
+        .filter(|scheme| matches!(*scheme, "http" | "https"))?;
+    let host = uri
+        .host()
+        .filter(|host| !host.is_empty() && !host.bytes().any(|byte| byte.is_ascii_uppercase()))?;
+    let default_port = if scheme == "http" { 80 } else { 443 };
+    Some(match uri.port_u16() {
+        Some(port) if port != default_port => format!("{scheme}://{host}:{port}"),
+        _ => format!("{scheme}://{host}"),
+    })
 }
 
 fn validate_hsts(value: &str) -> Result<(), ConfigError> {

@@ -1,10 +1,15 @@
 use crate::origin;
+use crate::preflight::PreflightLayer;
+use crate::reject::{self, Reject};
 use crate::SecurityConfig;
 use axum::body::Body;
+use axum::extract::Request;
 use axum::http::header::{
     ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE,
 };
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
+use axum::middleware::{from_fn, Next};
+use axum::response::{IntoResponse, Response};
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,14 +22,13 @@ use tower_http::sensitive_headers::{
     SetSensitiveRequestHeadersLayer, SetSensitiveResponseHeadersLayer,
 };
 use tower_http::set_header::SetResponseHeaderLayer;
-use tower_http::timeout::TimeoutLayer;
 
 struct PreparedSecurity {
     body_limit: usize,
     timeout: Duration,
     rate_period: Duration,
     rate_burst: u32,
-    cors: CorsLayer,
+    cors: Option<PreflightLayer>,
     websocket_origins: Option<Arc<Vec<String>>>,
     response_headers: Vec<(HeaderName, HeaderValue)>,
 }
@@ -46,15 +50,18 @@ where
     let governor = builder
         .finish()
         .ok_or_else(|| PluginError::message("security rate limiter configuration is invalid"))?;
-    let governor = GovernorLayer::<_, _, Body>::new(governor);
+    let governor =
+        GovernorLayer::<_, _, Body>::new(governor).error_handler(reject::governor_response);
+    let timeout = prepared.timeout;
     Ok(move |mut graphs: PublicHttpGraphs| {
         graphs = graphs.layer_all(RequestBodyLimitLayer::new(prepared.body_limit));
         graphs = graphs.layer_all(governor);
-        graphs = graphs.layer_all(TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
-            prepared.timeout,
-        ));
-        graphs = graphs.layer_all(prepared.cors);
+        graphs = graphs.layer_all(from_fn(move |request: Request, next: Next| {
+            deadline(timeout, request, next)
+        }));
+        if let Some(cors) = prepared.cors {
+            graphs = graphs.layer_all(cors);
+        }
         if let Some(allowed) = prepared.websocket_origins {
             graphs = origin::enforce(graphs, allowed);
         }
@@ -68,6 +75,24 @@ where
             PROXY_AUTHORIZATION,
         ]))
     })
+}
+
+// handler 超时时请求早已完整收到，副作用可能已提交；408 会让浏览器在复用连接上
+// 自动重发 POST，所以按服务端不可用返回 503。body limit 的 413 既可能来自 limit 层，
+// 也可能来自 handler 读 body 时的 extractor，两条路径都在这里经过。
+async fn deadline(timeout: Duration, request: Request, next: Next) -> Response {
+    match tokio::time::timeout(timeout, next.run(request)).await {
+        Ok(response) => {
+            if response.status() == StatusCode::PAYLOAD_TOO_LARGE {
+                reject::record(Reject::BodyLimit);
+            }
+            response
+        }
+        Err(_) => {
+            reject::record(Reject::Timeout);
+            StatusCode::SERVICE_UNAVAILABLE.into_response()
+        }
+    }
 }
 
 fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
@@ -96,7 +121,10 @@ fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
     })
 }
 
-fn build_cors(config: &SecurityConfig) -> PluginResult<CorsLayer> {
+fn build_cors(config: &SecurityConfig) -> PluginResult<Option<PreflightLayer>> {
+    if config.cors.allow_origins.is_empty() {
+        return Ok(None);
+    }
     let origins = config
         .cors
         .allow_origins
@@ -115,13 +143,12 @@ fn build_cors(config: &SecurityConfig) -> PluginResult<CorsLayer> {
         ])
         .allow_headers([ACCEPT, AUTHORIZATION, CONTENT_TYPE])
         .allow_credentials(config.cors.allow_credentials);
-    if config.cors.allow_origins.as_slice() == ["*"] {
-        Ok(cors.allow_origin(Any))
-    } else if origins.is_empty() {
-        Ok(cors)
+    let cors = if config.cors.allow_origins.as_slice() == ["*"] {
+        cors.allow_origin(Any)
     } else {
-        Ok(cors.allow_origin(AllowOrigin::list(origins)))
-    }
+        cors.allow_origin(AllowOrigin::list(origins))
+    };
+    Ok(Some(PreflightLayer::new(cors)))
 }
 
 fn header(name: &'static str, value: &str) -> PluginResult<(HeaderName, HeaderValue)> {

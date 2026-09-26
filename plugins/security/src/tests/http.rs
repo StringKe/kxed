@@ -96,7 +96,7 @@ async fn body_limit_and_timeout_return_framework_responses() {
         .oneshot(Request::new(Body::empty()))
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::REQUEST_TIMEOUT);
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(response.headers().contains_key(HSTS));
     timeout_app.manager.shutdown().await.unwrap();
 }

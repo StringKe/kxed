@@ -1,3 +1,4 @@
+use crate::reject::{self, Reject};
 use axum::extract::Request;
 use axum::http::header::{CONNECTION, ORIGIN, UPGRADE};
 use axum::http::{HeaderMap, StatusCode};
@@ -17,6 +18,7 @@ pub(crate) fn enforce(graphs: PublicHttpGraphs, allowed: Arc<Vec<String>>) -> Pu
 
 async fn guard(allowed: &[String], request: Request, next: Next) -> Response {
     if is_websocket_upgrade(request.headers()) && !origin_is_allowed(request.headers(), allowed) {
+        reject::record(Reject::WebsocketOrigin);
         return StatusCode::FORBIDDEN.into_response();
     }
     next.run(request).await

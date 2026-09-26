@@ -49,6 +49,74 @@ fn malformed_origins_and_headers_are_rejected() {
 }
 
 #[test]
+fn origins_must_equal_the_browser_serialization() {
+    for origin in [
+        "https://client.example/",
+        "https://client.example#fragment",
+        "https://client.example:443",
+        "http://client.example:80",
+        "https://client.example:",
+        "https://Client.Example",
+        "HTTPS://client.example",
+        "https://user@client.example",
+    ] {
+        let repository = repository(&[("security.cors.allow_origins", json!([origin]))]);
+        assert_rejected(repository, "serialized");
+    }
+    let accepted = repository(&[(
+        "security.cors.allow_origins",
+        json!([
+            "https://client.example:8443",
+            "http://127.0.0.1:3000",
+            "http://[::1]:8080"
+        ]),
+    )]);
+    assert_eq!(
+        accepted
+            .section::<SecurityConfig>()
+            .unwrap()
+            .cors
+            .allow_origins
+            .len(),
+        3
+    );
+}
+
+#[test]
+fn contradictory_cors_and_header_policies_are_rejected() {
+    for (path, value, expected) in [
+        (
+            "security.cors.allow_origins",
+            json!(["*", "https://client.example"]),
+            "explicit origins",
+        ),
+        (
+            "security.cors.allow_origins",
+            json!(["https://client.example", "https://client.example"]),
+            "duplicate",
+        ),
+        (
+            "security.headers.hsts",
+            json!("includeSubDomains"),
+            "max-age",
+        ),
+        ("security.headers.hsts", json!("max-age=0"), "max-age"),
+        (
+            "security.headers.x_content_type_options",
+            json!("sniff"),
+            "nosniff",
+        ),
+        (
+            "security.headers.referrer_policy",
+            json!("always"),
+            "referrer_policy",
+        ),
+    ] {
+        assert_rejected(repository(&[(path, value)]), expected);
+    }
+}
+
+#[test]
 fn unbounded_or_zero_limits_are_rejected() {
     for (path, value) in [
         ("security.body_limit_bytes", json!(0)),
