@@ -107,7 +107,27 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 游标是未经加密的查询边界，包含排序值和查询条件，不是权限凭证。服务每次重新应用 scope，拒绝无效或超过 16 KiB 的 token。搜索、筛选和排序变化后必须从第一页开始。删除边界记录仍可继续；并发修改排序值不提供跨页快照保证。
 
-Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不执行 `ActiveModelBehavior` 的 save/delete hook；业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL；转换为 `ResourceError` 时约束冲突映射为 `Conflict`，未找到记录映射为 `NotFound`，其他数据库错误写入日志并返回通用失败文案。
+Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `audited` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL；转换为 `ResourceError` 时约束冲突映射为 `Conflict`，未找到记录映射为 `NotFound`，其他数据库错误写入日志并返回通用失败文案。
+
+### 审计与软删除
+
+审计实体声明 9 个固定列名：`created_at`、`created_by_id`、`created_by_type`、`updated_at`、`updated_by_id`、`updated_by_type`、`deleted_at`、`deleted_by_id`、`deleted_by_type`，按 `Column` 的 SQL 名匹配。时间列使用 `DateTimeUtc`，`*_by_type` 使用 `String`，三个 `*_by_id` 使用同一种类型：`i64`、`Uuid` 或 `String`，与应用的 `audit.actor_id_type` 一致。`deleted_*` 三列必须可空。
+
+`SeaOrmStore::audited(Arc<dyn RecordAudit>)` 启用审计。缺列、列类型不符合上述要求，或审计列出现在可写 `ColumnRule` 中时返回错误。实体声明了 `deleted_at` 却没有调用 `audited` 时，读取与写入全部返回 `Failed`：服务不会把软删除行当作可见数据，也不会写出缺少操作者的记录。
+
+`RecordAudit::stamp(viewer)` 把可信 viewer 换算为 `AuditStamp`，即操作者类型和按 actor id 类型转换后的 id。Fly 不认识认证实现，由宿主提供实现。kxed 宿主 `kxed-plugin-livecell` 在 `fly` feature 下由 `LivecellPlugin::start` 把 `FlyRecordAudit` 放入 AppState，应用在 `LivecellPlugin` 之后启动的 plugin 中取出 `Arc<FlyRecordAudit>` 传给 `audited`。`FlyRecordAudit` 的规则如下：
+
+- viewer 同时带 guard 与 subject 时，操作者是 `Actor::new(guard, subject)`。
+- 匿名 viewer 使用当前调用链的 `current_actor()`：HTTP 与 WebSocket 入口内是入口建立的操作者，作用域外是 `system`。
+- viewer 有 subject 却没有 guard，或 subject 不能按 `audit.actor_id_type` 无损转换时，返回 `Failed`，不回落为 `system`。
+
+写入规则：`create` 以同一时刻写 `created_*` 与 `updated_*`，`deleted_*` 置空。`update`、`update_pivot`、`HasMany::associate` 与 `dissociate` 只写 `updated_*`，`created_*` 保持原值。删除是软删除：`delete`、`HasMany::delete`、`ManyToMany::detach` 与 `ManyToMany::delete` 对审计实体以同一操作者和时刻写 `updated_*` 与 `deleted_*`，条件带 `deleted_at IS NULL`；已软删除的记录再次删除、修改或读取都返回 `NotFound`。审计值覆盖客户端提交的同名字段与 `DataScope::bind` 的固定值。时刻取 `Utc::now` 并截到微秒，写入值与数据库读回值一致。`stamp` 返回错误时本次写入失败，事务回滚，数据不落库。
+
+读取统一经过同一个 scope 入口：`list`、`records`、`find`、总数、游标分页，以及关联操作对父记录、子记录、目标记录和中间表的查询，都在 `DataScope` 上追加带表名的 `deleted_at IS NULL`。它与归属条件和 `restrict` 条件同时生效，join 查询不产生列名歧义。
+
+关联的审计分别启用。`HasMany::audited` 审计子实体，`ManyToMany::audited` 审计目标实体；中间表在调用 `many_to_many` 之前用 `HasMany::audited` 启用；父实体是否审计由构造关联的 `SeaOrmStore` 决定。父记录软删除后，它的关联操作返回 `NotFound`，子记录和外键保持原值。中间表行软删除后重新 `attach` 同一对记录时，在同一事务中恢复原行：保留 `created_*`，写 `updated_*`，清空 `deleted_*`，提交的可写 pivot 字段按新值写入，返回原记录键。恢复后的行不符合当前 scope 时整个事务回滚。恢复复用原行，因此两组外键上的唯一约束不会被软删除行阻塞。
+
+Fly 不提供回收站，也不提供恢复或物理清理接口。需要这类操作时，由应用 service 直接访问数据库。
 
 ### 一对多关联
 
@@ -125,7 +145,7 @@ Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这
 
 `attach` 接收目标 ID 和 pivot 字段，返回中间表记录键。重复提交相同的已提供可写字段返回同一键，字段不同返回 `Conflict`；不覆盖既有 pivot 数据。`find` 返回目标模型和 pivot 模型。`create` 在同一事务中新建目标和关联，返回目标记录键。`update` 同时更新目标与 pivot，`update_pivot` 只修改 pivot；外键始终来自服务端确定的两端记录，不能通过表单转移关联。任一部分失败时整个事务回滚。
 
-`detach` 只删除关联，保留目标记录。`delete` 删除当前关联和目标记录，其他关联的影响由数据库外键规则决定；存在限制删除的外键时整体回滚。service 必须分别授权父记录、目标记录与关联动作，删除共享目标时还须检查全局删除权限，不能把当前父记录的编辑权限当作目标的删除权限。
+`detach` 只删除关联，保留目标记录。`delete` 删除当前关联和目标记录。未审计的实体物理删除，其他关联的影响由数据库外键规则决定，存在限制删除的外键时整体回滚；审计实体软删除，不触发外键动作，引用它的其他关联行保持原值。service 必须分别授权父记录、目标记录与关联动作，删除共享目标时还须检查全局删除权限，不能把当前父记录的编辑权限当作目标的删除权限。
 
 `list` 与 `records` 使用 SQL join，将中间表投影放进结果的 `pivot` 对象，并保留两端数据服务各自的记录键。`pivot_field` 可以更换此字段及查询前缀，不能与目标记录键字段同名。`TableQuery` 的全局搜索覆盖两组允许搜索的列；单列搜索、筛选、排序和分组用 `pivot.rank` 这样的前缀选择中间表列，其他名称选择目标列。所有列仍受各自 `ColumnRule` 限制。分页和总数使用父归属、中间表 scope 与目标 scope 的同一组 SQL 条件。
 

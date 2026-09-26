@@ -44,7 +44,7 @@ mod errors;
 #[cfg(feature = "fly")]
 mod fly;
 #[cfg(feature = "fly")]
-pub use fly::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts};
+pub use fly::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit};
 pub(crate) mod fanout;
 mod forward;
 mod hardening;
@@ -209,6 +209,11 @@ impl Plugin for LivecellPlugin {
                 &self.endpoint,
                 &runtime.config(),
             )?;
+            #[cfg(feature = "fly")]
+            ctx.provide(FlyRecordAudit::new(
+                ctx.config::<kxed_core::audit::AuditConfig>()?
+                    .actor_id_kind(),
+            ))?;
             route_authz::install(&runtime, &ctx.app_state());
             let mesh = installed_mesh(&ctx.app_state());
             let section = ctx.config::<LivecellSection>()?;

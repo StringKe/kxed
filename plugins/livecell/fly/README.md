@@ -15,7 +15,7 @@ kxed-livecell-fly = "0.1"
 
 账户流程通过 `account::AccountService` 连接应用的账户存储，支持用户名和密码、可选 TOTP、资料、密码修改与租户选择。kxed host 使用 `FlyAccountPlugin` 和 SessionPlugin 接入 HTTP、会话与身份；直接使用 Fly 的其他 host 可以实现自己的接线。
 
-可选 SeaORM 服务支持标准 CRUD、一对多和多对多关联。独立 crate 选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`；facade 选择 `livecell-fly-seaorm` 和对应的 `seaorm-*`。连接由应用提供，也可以全程使用自定义 service。
+可选 SeaORM 服务支持标准 CRUD、一对多和多对多关联，以及审计列与软删除。独立 crate 选择 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite`；facade 选择 `livecell-fly-seaorm` 和对应的 `seaorm-*`。连接由应用提供，也可以全程使用自定义 service。
 
 ## 文档与示例
 

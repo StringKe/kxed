@@ -1,4 +1,5 @@
 mod actions;
+mod audit;
 mod model;
 mod pagination;
 mod relation_pages;
@@ -117,6 +118,7 @@ async fn main() {
     relations::verify(&db, &store, id.0).await;
     tag_links::verify(&db, &store, id.0).await;
     actions::verify(&store, &alpha).await;
+    audit::verify(&db).await;
     db.close().await.unwrap();
-    println!("PASS: packaged Fly SeaORM CRUD and relations enforced tenant and owner scopes");
+    println!("PASS: packaged Fly SeaORM CRUD and relations enforced scopes and audit columns");
 }

@@ -1,14 +1,16 @@
+mod audit;
 mod cases;
 mod cursor;
 mod many_to_many;
 mod models;
 mod relation_models;
 mod relations;
+mod time;
 
 use super::{record_key, ColumnRule, DataScope, RecordKey, SeaOrmStore};
 use crate::ResourceError;
 use kxed_livecell_sdui::Viewer;
-use models::{entry, note};
+use models::{entry, event, note};
 use sea_orm::{sea_query::Table, ConnectionTrait, Database, DatabaseConnection, Schema};
 use serde_json::json;
 use std::sync::{
@@ -60,6 +62,9 @@ async fn schema(db: &DatabaseConnection) {
     db.execute(&schema.create_table_from_entity(entry::Entity))
         .await
         .unwrap();
+    db.execute(&schema.create_table_from_entity(event::Entity))
+        .await
+        .unwrap();
     db.execute(&schema.create_table_from_entity(relation_models::item::Entity))
         .await
         .unwrap();
@@ -70,9 +75,11 @@ async fn schema(db: &DatabaseConnection) {
         .await
         .unwrap();
     many_to_many::schema(db).await;
+    audit::create_tables(db).await;
 }
 
 async fn cleanup(db: &DatabaseConnection) {
+    audit::drop_tables(db).await;
     many_to_many::cleanup(db).await;
     db.execute(
         &Table::drop()
@@ -101,6 +108,9 @@ async fn cleanup(db: &DatabaseConnection) {
     db.execute(&Table::drop().table(entry::Entity).if_exists().to_owned())
         .await
         .unwrap();
+    db.execute(&Table::drop().table(event::Entity).if_exists().to_owned())
+        .await
+        .unwrap();
     db.execute(&Table::drop().table(note::Entity).if_exists().to_owned())
         .await
         .unwrap();
@@ -118,6 +128,7 @@ async fn backend(url: &str) {
         cases::create_scope_rollback(&working).await;
         cursor::pagination(&working).await;
         cursor::composite_keys(&working).await;
+        time::non_audited_columns(&working).await;
         relations::crud_and_association(&working).await;
         relations::composite_owner(&working).await;
         relations::revoke_and_race(&working).await;
@@ -128,6 +139,13 @@ async fn backend(url: &str) {
         many_to_many::scope_and_concurrency(&working).await;
         many_to_many::target_lock(&working).await;
         many_to_many::cursor_pagination(&working).await;
+        audit::stamps_and_soft_delete(&working).await;
+        audit::visibility_and_scope(&working).await;
+        audit::fail_closed(&working).await;
+        audit::has_many_association(&working).await;
+        audit::many_to_many_restore(&working).await;
+        audit::time_cursor(&working).await;
+        audit::pivot_time_cursor(&working).await;
     })
     .await;
     cleanup(&db).await;

@@ -1,10 +1,10 @@
-use super::ManyToMany;
-use crate::seaorm::{record_key, EntityKey, RecordKey, StoreResult};
+use super::{Context, ManyToMany};
+use crate::seaorm::{crud::key_condition, record_key, EntityKey, RecordKey, StoreResult};
 use crate::ResourceError;
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
     sea_query::LockType, ActiveModelTrait, ActiveValue, EntityTrait, IntoActiveModel, Iterable,
-    ModelTrait, TryIntoModel,
+    ModelTrait, QueryFilter, QuerySelect, TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -48,14 +48,54 @@ where
                 }
             }
             record_key::<J>(&existing)
+        } else if let Some(restored) = self.restore(viewer, &context, pivot).await? {
+            restored
         } else {
             self.links
                 .related
-                .insert_scoped(&context.db, &context.pivot_scope, pivot)
+                .insert_scoped(&context.db, viewer, &context.pivot_scope, pivot)
                 .await?
         };
         context.db.commit().await?;
         Ok(id)
+    }
+
+    /// 重新 attach 复用软删除的中间行，保留 `created_*`，避免与唯一索引或复合主键冲突。
+    async fn restore(
+        &self,
+        viewer: &Viewer,
+        context: &Context<R, J>,
+        pivot: &Value,
+    ) -> StoreResult<Option<RecordKey<EntityKey<J>>>> {
+        let pivots = &self.links.related;
+        let Some(deleted) = pivots.deleted()? else {
+            return Ok(None);
+        };
+        let Some(row) = J::find()
+            .filter(context.pair.clone())
+            .filter(deleted.clone())
+            .lock_exclusive()
+            .one(&context.db)
+            .await?
+        else {
+            return Ok(None);
+        };
+        let key = record_key::<J>(&row);
+        let mut model = pivots.input(pivot, &context.pivot_scope, true)?;
+        pivots.stamp_restored(viewer, &mut model)?;
+        J::update_many()
+            .set(model)
+            .filter(key_condition::<J>(key.0.clone()))
+            .filter(deleted)
+            .exec(&context.db)
+            .await?;
+        // 恢复后的行必须落在当前 scope 内，否则整个事务回滚。
+        J::find_by_id(key.0.clone())
+            .filter(context.pivot_scope.condition.clone())
+            .one(&context.db)
+            .await?
+            .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
+        Ok(Some(key))
     }
 
     pub async fn create(
@@ -68,13 +108,13 @@ where
         let mut context = self.context(viewer, owner, LockType::Update).await?;
         let id = self
             .related
-            .insert_scoped(&context.db, &context.related_scope, data)
+            .insert_scoped(&context.db, viewer, &context.related_scope, data)
             .await?;
         let target = self.target(&context, id.0.clone()).await?;
         self.bind_target(&mut context, &target);
         self.links
             .related
-            .insert_scoped(&context.db, &context.pivot_scope, pivot)
+            .insert_scoped(&context.db, viewer, &context.pivot_scope, pivot)
             .await?;
         context.db.commit().await?;
         Ok(id)
@@ -96,12 +136,13 @@ where
             .await?
             .ok_or_else(|| ResourceError::not_found("Relation not found"))?;
         self.related
-            .update_scoped(&context.db, &context.related_scope, id, data)
+            .update_scoped(&context.db, viewer, &context.related_scope, id, data)
             .await?;
         self.links
             .related
             .update_scoped(
                 &context.db,
+                viewer,
                 &context.pivot_scope,
                 record_key::<J>(&link).0,
                 pivot,
@@ -129,6 +170,7 @@ where
             .related
             .update_scoped(
                 &context.db,
+                viewer,
                 &context.pivot_scope,
                 record_key::<J>(&link).0,
                 pivot,
@@ -155,12 +197,13 @@ where
             .related
             .delete_scoped(
                 &context.db,
+                viewer,
                 context.pivot_scope.condition,
                 record_key::<J>(&link).0,
             )
             .await?;
         self.related
-            .delete_scoped(&context.db, context.related_scope.condition, id)
+            .delete_scoped(&context.db, viewer, context.related_scope.condition, id)
             .await?;
         context.db.commit().await?;
         Ok(())

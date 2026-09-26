@@ -19,7 +19,7 @@ where
     EntityKey<E>: Serialize,
 {
     pub async fn list(&self, viewer: &Viewer, query: &TableQuery) -> StoreResult<RecordPage> {
-        let scope = (self.scope)(viewer.clone()).await?;
+        let scope = self.resolve(viewer).await?;
         self.list_scoped(&self.db, scope.condition, query).await
     }
 
@@ -123,7 +123,7 @@ where
         };
         let mut condition = Condition::any();
         for value in values {
-            let value = typed_value::<E>(rule.column, value.clone())?;
+            let value = self.typed_value(rule.column, value.clone())?;
             condition = condition.add(rule.column.eq(value));
         }
         Ok(condition)
@@ -141,20 +141,56 @@ where
     }
 }
 
-pub(super) fn typed_value<E: EntityTrait>(
-    column: E::Column,
-    value: Value,
-) -> StoreResult<sea_orm::Value>
+impl<E: EntityTrait> SeaOrmStore<E>
 where
     E::Model: DeserializeOwned + Serialize + IntoActiveModel<E::ActiveModel>,
     E::ActiveModel: TryIntoModel<E::Model>,
 {
-    let data = Value::Object(Map::from_iter([(column.json_key().to_string(), value)]));
-    let model = E::ActiveModel::from_json(data)?;
-    match model.get(column) {
-        ActiveValue::Set(value) | ActiveValue::Unchanged(value) => Ok(value),
-        ActiveValue::NotSet => Err(ResourceError::failed("Invalid filter value").into()),
+    pub(super) fn typed_value(
+        &self,
+        column: E::Column,
+        value: Value,
+    ) -> StoreResult<sea_orm::Value> {
+        let data = Map::from_iter([(column.json_key().to_string(), value)]);
+        match self.active_model(data)?.get(column) {
+            ActiveValue::Set(value) | ActiveValue::Unchanged(value) => Ok(value),
+            ActiveValue::NotSet => Err(ResourceError::failed("Invalid filter value").into()),
+        }
     }
+
+    /// SeaORM `from_json` 用 `sea_value_to_json_value` 补齐缺省字段，非空时间列会得到 serde 无法解析的 SQL 字面量；
+    /// 缺省字段先按 `json_value` 填入默认值，转换后恢复为 NotSet。
+    pub(super) fn active_model(&self, mut data: Map<String, Value>) -> StoreResult<E::ActiveModel> {
+        let defaults = <E::ActiveModel as ActiveModelTrait>::default_values();
+        let missing: Vec<E::Column> = E::Column::iter()
+            .filter(|column| !data.contains_key(column.json_key()))
+            .collect();
+        for column in &missing {
+            if let ActiveValue::Set(value) = defaults.get(*column) {
+                data.insert(column.json_key().to_string(), json_value(&value));
+            }
+        }
+        let mut model = E::ActiveModel::from_json(Value::Object(data))?;
+        for column in missing {
+            model.not_set(column);
+        }
+        Ok(model)
+    }
+}
+
+/// 时间值按 chrono 的 serde 格式输出，与 `from_json` 反序列化 Model 的格式一致，游标边界与缺省值才能原样往返。
+pub(super) fn json_value(value: &sea_orm::Value) -> Value {
+    use sea_orm::Value as SeaValue;
+    let time = match value {
+        SeaValue::ChronoDate(Some(time)) => serde_json::to_value(time),
+        SeaValue::ChronoTime(Some(time)) => serde_json::to_value(time),
+        SeaValue::ChronoDateTime(Some(time)) => serde_json::to_value(time),
+        SeaValue::ChronoDateTimeUtc(Some(time)) => serde_json::to_value(time),
+        SeaValue::ChronoDateTimeLocal(Some(time)) => serde_json::to_value(time),
+        SeaValue::ChronoDateTimeWithTimeZone(Some(time)) => serde_json::to_value(time),
+        other => return sea_value_to_json_value(other),
+    };
+    time.expect("chrono values serialize to JSON strings")
 }
 
 fn pattern(search: &str) -> LikeExpr {
@@ -179,9 +215,9 @@ pub(super) fn record_groups<E: EntityTrait>(
     let mut groups = Vec::new();
     let mut start = 0;
     while start < models.len() {
-        let value = sea_value_to_json_value(&models[start].get(column));
+        let value = json_value(&models[start].get(column));
         let mut end = start + 1;
-        while end < models.len() && sea_value_to_json_value(&models[end].get(column)) == value {
+        while end < models.len() && json_value(&models[end].get(column)) == value {
             end += 1;
         }
         groups.push(

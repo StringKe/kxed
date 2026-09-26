@@ -1,14 +1,14 @@
 use super::ManyToMany;
 use crate::seaorm::{
     cursor::{CursorColumn, CursorPlan, CursorRows},
-    query::typed_value,
+    query::json_value,
     EntityKey, StoreResult,
 };
 use crate::ResourceError;
 use kxed_livecell_sdui::{SortDirection, TableQuery};
 use sea_orm::{
-    sea_query::sea_value_to_json_value, ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel,
-    Iterable, ModelTrait, PrimaryKeyToColumn, QueryTrait, Select, TryIntoModel,
+    ColumnTrait, ConnectionTrait, EntityTrait, IntoActiveModel, Iterable, ModelTrait,
+    PrimaryKeyToColumn, QueryTrait, Select, TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::json;
@@ -94,10 +94,10 @@ where
                     .map(|(column, value)| {
                         match column {
                             RelationColumn::Related(column) => {
-                                typed_value::<R>(*column, value.clone())
+                                self.related.typed_value(*column, value.clone())
                             }
                             RelationColumn::Pivot(column) => {
-                                typed_value::<J>(*column, value.clone())
+                                self.links.related.typed_value(*column, value.clone())
                             }
                         }
                         .map_err(|_| ResourceError::denied("Invalid cursor value").into())
@@ -115,7 +115,7 @@ where
                         RelationColumn::Related(column) => related.get(*column),
                         RelationColumn::Pivot(column) => pivot.get(*column),
                     };
-                    sea_value_to_json_value(&value)
+                    json_value(&value)
                 })
                 .collect()
         })

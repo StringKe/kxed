@@ -6,13 +6,13 @@ mod selection;
 use super::{
     foreign_keys, record_key, ColumnRule, DataScope, EntityKey, HasMany, SeaOrmStore, StoreResult,
 };
-use crate::ResourceError;
+use crate::{RecordAudit, ResourceError};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
     sea_query::LockType, ColumnTrait, Condition, DatabaseTransaction, EntityTrait, ModelTrait,
     QueryFilter, QuerySelect, TransactionTrait,
 };
-use std::future::Future;
+use std::{future::Future, sync::Arc};
 
 #[derive(Clone)]
 pub struct ManyToMany<O: EntityTrait, R: EntityTrait, J: EntityTrait> {
@@ -67,15 +67,20 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
         self
     }
 
+    pub fn audited(mut self, audit: Arc<dyn RecordAudit>) -> Result<Self, ResourceError> {
+        self.related = self.related.audited(audit)?;
+        Ok(self)
+    }
+
     async fn context(
         &self,
         viewer: &Viewer,
         owner: EntityKey<O>,
         lock: LockType,
     ) -> StoreResult<Context<R, J>> {
-        let owner_scope = (self.links.owner.scope)(viewer.clone()).await?;
-        let related_scope = (self.related.scope)(viewer.clone()).await?;
-        let mut pivot_scope = (self.links.related.scope)(viewer.clone()).await?;
+        let owner_scope = self.links.owner.resolve(viewer).await?;
+        let related_scope = self.related.resolve(viewer).await?;
+        let mut pivot_scope = self.links.related.resolve(viewer).await?;
         let db = self.links.owner.db.begin().await?;
         let owner = O::find_by_id(owner)
             .filter(owner_scope.condition)
@@ -126,14 +131,14 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
                 ResourceError::conflict("Multiple pivot records match this relation").into(),
             );
         }
-        if found.is_empty()
-            && J::find()
-                .filter(context.pair.clone())
-                .one(&context.db)
-                .await?
-                .is_some()
-        {
-            return Err(ResourceError::not_found("Relation not found").into());
+        if found.is_empty() {
+            let mut pair = context.pair.clone();
+            if let Some(visible) = self.links.related.visibility()? {
+                pair = pair.add(visible);
+            }
+            if J::find().filter(pair).one(&context.db).await?.is_some() {
+                return Err(ResourceError::not_found("Relation not found").into());
+            }
         }
         Ok(found.pop())
     }
@@ -172,6 +177,7 @@ impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J> {
             .related
             .delete_scoped(
                 &context.db,
+                viewer,
                 context.pivot_scope.condition,
                 record_key::<J>(&link).0,
             )

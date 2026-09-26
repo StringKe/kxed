@@ -1,3 +1,4 @@
+mod audit;
 mod columns;
 mod crud;
 mod cursor;
@@ -20,6 +21,7 @@ pub use scope::DataScope;
 pub use sea_orm;
 
 use crate::{ResourceError, ResourceFuture};
+use audit::Audit;
 use kxed_livecell_sdui::{record_loader, RecordSource, TableQuery, Viewer};
 use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PrimaryKeyToColumn, PrimaryKeyTrait};
 use serde::Serialize;
@@ -37,6 +39,7 @@ pub struct SeaOrmStore<E: EntityTrait> {
     scope: ScopeResolver<E>,
     project: Projection<E>,
     key_field: String,
+    audit: Audit<E>,
 }
 
 impl<E: EntityTrait> SeaOrmStore<E> {
@@ -71,6 +74,7 @@ impl<E: EntityTrait> SeaOrmStore<E> {
             scope: Arc::new(move |viewer| Box::pin(scope(viewer))),
             project: Arc::new(project),
             key_field: "id".to_string(),
+            audit: Audit::detect(),
         })
     }
 

@@ -31,7 +31,7 @@ impl<O: EntityTrait, R: EntityTrait> HasMany<O, R> {
     ) -> StoreResult<()> {
         let context = self.context(viewer, owner).await?;
         self.related
-            .delete_scoped(&context.db, context.attached_scope().condition, id)
+            .delete_scoped(&context.db, viewer, context.attached_scope().condition, id)
             .await?;
         context.db.commit().await?;
         Ok(())
@@ -53,7 +53,7 @@ where
         let context = self.context(viewer, owner).await?;
         let id = self
             .related
-            .insert_scoped(&context.db, &context.attached_scope(), data)
+            .insert_scoped(&context.db, viewer, &context.attached_scope(), data)
             .await?;
         context.db.commit().await?;
         Ok(id)
@@ -68,7 +68,7 @@ where
     ) -> StoreResult<()> {
         let context = self.context(viewer, owner).await?;
         self.related
-            .update_scoped(&context.db, &context.attached_scope(), id, data)
+            .update_scoped(&context.db, viewer, &context.attached_scope(), id, data)
             .await?;
         context.db.commit().await?;
         Ok(())

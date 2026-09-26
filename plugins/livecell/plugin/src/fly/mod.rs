@@ -1,9 +1,11 @@
+mod audit;
 mod config;
 mod http;
 mod session;
 #[cfg(test)]
 mod tests;
 
+pub use audit::FlyRecordAudit;
 pub use config::FlyAccountConfig;
 pub use session::FlyAccounts;
 

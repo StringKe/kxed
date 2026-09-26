@@ -20,7 +20,7 @@ kxed-livecell-sdui = { version = "0.1.0", path = "../sdui" }
 percent-encoding = "2"
 serde_json = "1"
 serde = { version = "1", features = ["derive"], optional = true }
-sea-orm = { version = "2.0.2", default-features = false, features = ["macros", "runtime-tokio-rustls", "with-json"], optional = true }
+sea-orm = { version = "2.0.2", default-features = false, features = ["macros", "runtime-tokio-rustls", "with-json", "with-chrono", "with-uuid"], optional = true }
 tracing = { version = "0.1", optional = true }
 
 [dev-dependencies]

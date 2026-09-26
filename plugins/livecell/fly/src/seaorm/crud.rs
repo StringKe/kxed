@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 impl<E: EntityTrait> SeaOrmStore<E> {
     pub async fn find(&self, viewer: &Viewer, id: EntityKey<E>) -> StoreResult<E::Model> {
-        let scope = (self.scope)(viewer.clone()).await?;
+        let scope = self.resolve(viewer).await?;
         self.find_scoped(&self.db, scope.condition, id).await
     }
 
@@ -29,22 +29,40 @@ impl<E: EntityTrait> SeaOrmStore<E> {
     }
 
     pub async fn delete(&self, viewer: &Viewer, id: EntityKey<E>) -> StoreResult<()> {
-        let scope = (self.scope)(viewer.clone()).await?;
-        self.delete_scoped(&self.db, scope.condition, id).await
+        let scope = self.resolve(viewer).await?;
+        self.delete_scoped(&self.db, viewer, scope.condition, id)
+            .await
     }
 
     pub(super) async fn delete_scoped<C: ConnectionTrait>(
         &self,
         db: &C,
+        viewer: &Viewer,
         condition: Condition,
         id: EntityKey<E>,
     ) -> StoreResult<()> {
-        let result = E::delete_many()
-            .filter(condition)
-            .filter(key_condition::<E>(id))
-            .exec(db)
-            .await?;
-        if result.rows_affected == 0 {
+        let key = key_condition::<E>(id);
+        let deletion = self.deletion(viewer)?;
+        let affected = match deletion {
+            Some(model) => {
+                E::update_many()
+                    .set(model)
+                    .filter(condition)
+                    .filter(key)
+                    .exec(db)
+                    .await?
+                    .rows_affected
+            }
+            None => {
+                E::delete_many()
+                    .filter(condition)
+                    .filter(key)
+                    .exec(db)
+                    .await?
+                    .rows_affected
+            }
+        };
+        if affected == 0 {
             return Err(ResourceError::not_found("Record not found").into());
         }
         Ok(())
@@ -62,9 +80,11 @@ where
         viewer: &Viewer,
         data: &Value,
     ) -> StoreResult<RecordKey<EntityKey<E>>> {
-        let scope = (self.scope)(viewer.clone()).await?;
+        let scope = self.resolve(viewer).await?;
         let transaction = self.db.begin().await?;
-        let id = self.insert_scoped(&transaction, &scope, data).await?;
+        let id = self
+            .insert_scoped(&transaction, viewer, &scope, data)
+            .await?;
         transaction.commit().await?;
         Ok(id)
     }
@@ -72,6 +92,7 @@ where
     pub(super) async fn insert_scoped<C: ConnectionTrait>(
         &self,
         db: &C,
+        viewer: &Viewer,
         scope: &DataScope<E>,
         data: &Value,
     ) -> StoreResult<RecordKey<EntityKey<E>>> {
@@ -79,6 +100,7 @@ where
         for (column, value) in &scope.fixed {
             model.set(*column, value.clone());
         }
+        self.stamp_created(viewer, &mut model)?;
         let result = E::insert(model).exec(db).await?;
         let found = E::find_by_id(result.last_insert_id.clone())
             .filter(scope.condition.clone())
@@ -93,18 +115,20 @@ where
     }
 
     pub async fn update(&self, viewer: &Viewer, id: EntityKey<E>, data: &Value) -> StoreResult<()> {
-        let scope = (self.scope)(viewer.clone()).await?;
-        self.update_scoped(&self.db, &scope, id, data).await
+        let scope = self.resolve(viewer).await?;
+        self.update_scoped(&self.db, viewer, &scope, id, data).await
     }
 
     pub(super) async fn update_scoped<C: ConnectionTrait>(
         &self,
         db: &C,
+        viewer: &Viewer,
         scope: &DataScope<E>,
         id: EntityKey<E>,
         data: &Value,
     ) -> StoreResult<()> {
-        let model = self.input(data, scope, false)?;
+        let mut model = self.input(data, scope, false)?;
+        self.stamp_updated(viewer, &mut model)?;
         let condition = scope.condition.clone().add(key_condition::<E>(id));
         let result = E::update_many()
             .set(model)
@@ -139,7 +163,7 @@ where
                 }
             }
         }
-        Ok(E::ActiveModel::from_json(Value::Object(writable))?)
+        self.active_model(writable)
     }
 }
 

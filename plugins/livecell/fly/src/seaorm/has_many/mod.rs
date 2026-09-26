@@ -2,12 +2,12 @@ mod association;
 mod crud;
 
 use super::{foreign_keys, ColumnRule, DataScope, EntityKey, SeaOrmStore, StoreResult};
-use crate::ResourceError;
+use crate::{RecordAudit, ResourceError};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::{
     DatabaseTransaction, EntityTrait, ModelTrait, QueryFilter, QuerySelect, TransactionTrait, Value,
 };
-use std::future::Future;
+use std::{future::Future, sync::Arc};
 
 #[derive(Clone)]
 pub struct HasMany<O: EntityTrait, R: EntityTrait> {
@@ -45,9 +45,14 @@ impl<O: EntityTrait, R: EntityTrait> HasMany<O, R> {
         self
     }
 
+    pub fn audited(mut self, audit: Arc<dyn RecordAudit>) -> Result<Self, ResourceError> {
+        self.related = self.related.audited(audit)?;
+        Ok(self)
+    }
+
     async fn context(&self, viewer: &Viewer, owner_id: EntityKey<O>) -> StoreResult<Context<R>> {
-        let owner_scope = (self.owner.scope)(viewer.clone()).await?;
-        let related_scope = (self.related.scope)(viewer.clone()).await?;
+        let owner_scope = self.owner.resolve(viewer).await?;
+        let related_scope = self.related.resolve(viewer).await?;
         let db = self.owner.db.begin().await?;
         // 共享锁阻止父记录归属变化，同时允许不同子记录并行操作。
         let owner = O::find_by_id(owner_id)

@@ -42,7 +42,8 @@ where
         for (column, _) in &columns {
             available = available.add(column.is_null());
         }
-        write::<R>(&context, id.clone(), available, columns).await?;
+        self.write(&context, viewer, id.clone(), available, columns)
+            .await?;
         self.related
             .find_scoped(&context.db, context.attached_scope().condition, id)
             .await?;
@@ -62,8 +63,9 @@ where
             .into_iter()
             .map(|(column, value)| (column, value.as_null()))
             .collect();
-        write::<R>(
+        self.write(
             &context,
+            viewer,
             id.clone(),
             context.attached_scope().condition,
             columns,
@@ -73,6 +75,31 @@ where
             .find_scoped(&context.db, context.scope.condition.clone(), id)
             .await?;
         context.db.commit().await?;
+        Ok(())
+    }
+
+    async fn write(
+        &self,
+        context: &Context<R>,
+        viewer: &Viewer,
+        id: EntityKey<R>,
+        condition: Condition,
+        columns: Vec<(R::Column, Value)>,
+    ) -> StoreResult<()> {
+        let mut model = <R::ActiveModel as ActiveModelTrait>::default();
+        for (column, value) in columns {
+            model.set(column, value);
+        }
+        self.related.stamp_updated(viewer, &mut model)?;
+        let result = R::update_many()
+            .set(model)
+            .filter(condition)
+            .filter(key_condition::<R>(id))
+            .exec(&context.db)
+            .await?;
+        if result.rows_affected == 0 {
+            return Err(ResourceError::not_found("Related record not found").into());
+        }
         Ok(())
     }
 }
@@ -109,26 +136,4 @@ impl<R: EntityTrait> Context<R> {
         }
         Ok(columns)
     }
-}
-
-async fn write<R: EntityTrait>(
-    context: &Context<R>,
-    id: EntityKey<R>,
-    condition: Condition,
-    columns: Vec<(R::Column, Value)>,
-) -> StoreResult<()> {
-    let mut model = <R::ActiveModel as ActiveModelTrait>::default();
-    for (column, value) in columns {
-        model.set(column, value);
-    }
-    let result = R::update_many()
-        .set(model)
-        .filter(condition)
-        .filter(key_condition::<R>(id))
-        .exec(&context.db)
-        .await?;
-    if result.rows_affected == 0 {
-        return Err(ResourceError::not_found("Related record not found").into());
-    }
-    Ok(())
 }
