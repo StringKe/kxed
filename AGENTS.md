@@ -131,7 +131,7 @@ Redis/Valkey 适配器变化还要分别运行两个专用后端。设置 `KXED_
 
 ## 依赖 advisory
 
-`RUSTSEC-2026-0235` 的 ignore 只在 all-features、all-target 的依赖图中 `rkyv@0.7.46` 没有 active path 时成立。进入 active path 必须整改；移出 Cargo.lock 时删除 ignore。`smartstring 1.0.1` 的 `RUSTSEC-2026-0249` 是 unmaintained warning，只跟踪不 ignore。其他漏洞一律 FAIL。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
+`RUSTSEC-2026-0235` 的 ignore 只在 all-features、all-target 的依赖图中 `rkyv@0.7.46` 没有 active path 时成立。进入 active path 必须整改；移出 Cargo.lock 时删除 ignore。其他 advisory 一律 FAIL。命令与依据见 `SECURITY.md` 和 `CONTRIBUTING.md`。
 
 ## 证据
 
