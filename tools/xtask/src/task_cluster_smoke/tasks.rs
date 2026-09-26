@@ -1,5 +1,6 @@
-use super::spawn::{self, ClusterNodes, PORT_HTTP_A, PORT_HTTP_B};
+use super::spawn::{ClusterNodes, PORT_HTTP_A, PORT_HTTP_B};
 use super::{body_text, delete, get, json_string, json_u64, metric, post};
+use crate::support;
 use anyhow::{bail, ensure, Result};
 use std::time::{Duration, Instant};
 
@@ -140,7 +141,7 @@ fn assert_executor_failure_is_recovered(nodes: &mut ClusterNodes) -> Result<u16>
     } else {
         (&mut nodes.process_b, PORT_HTTP_A)
     };
-    spawn::send_sigkill(process)?;
+    support::process::send_sigkill(process)?;
     process.wait()?;
     let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {

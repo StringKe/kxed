@@ -3,6 +3,7 @@
 //! 第二条 remount 信号，且快照里的字段值原样回到新页面上。
 
 use super::assert::MountedPage;
+use super::reply::{has_remount_effect, server_message};
 use crate::protocol::http;
 use anyhow::{bail, ensure, Context, Result};
 use std::time::{Duration, Instant};
@@ -21,13 +22,10 @@ pub fn assert_remount_signal_after_kill(port: u16, page: &MountedPage) -> Result
         let resp = post_livecell(port, &body)?;
         if resp.status == 200 {
             let body_str = std::str::from_utf8(&resp.body)?;
+            let message = server_message(body_str, event_id)?;
             ensure!(
-                body_str.contains("\"kind\":\"remount\""),
+                has_remount_effect(&message),
                 "expected remount signal, got {body_str}"
-            );
-            ensure!(
-                json_field(body_str, "event_id").as_deref() == Some(event_id),
-                "remount signal omitted the triggering event_id: {body_str}"
             );
             return Ok(());
         }
@@ -47,28 +45,27 @@ pub fn assert_remount_restores_form_state(port: u16, page: &MountedPage) -> Resu
     let resp = post_livecell(port, &remount_body(page, "r2"))?;
     ensure!(resp.status == 200, "remount returned {}", resp.status);
     let body_str = std::str::from_utf8(&resp.body)?;
+    let message = server_message(body_str, "r2")?;
     ensure!(
-        !body_str.contains("\"kind\":\"remount\""),
+        !has_remount_effect(&message),
         "remount POST answered with another remount signal: {body_str}"
-    );
-    ensure!(
-        json_field(body_str, "event_id").as_deref() == Some("r2"),
-        "remount response omitted the event_id: {body_str}"
     );
     ensure!(
         body_str.contains(RESTORED_NOTE),
         "remount response did not restore the captured form state: {body_str}"
     );
-    let new_token = json_field(body_str, "page").context("remount response omitted the page")?;
+    let new_token = message["page"]
+        .as_str()
+        .context("remount response omitted the page")?;
     ensure!(
         new_token.len() == 48,
         "remounted page token must be 48 hex characters, got {new_token}"
     );
     ensure!(
-        new_token != page.token,
+        new_token != page.token.as_str(),
         "remount reused the dead page token"
     );
-    Ok(new_token)
+    Ok(new_token.to_owned())
 }
 
 /// 同一个 `(page, event_id)` 再发一次必须回放同一份产物：浏览器在命令超时后重发
@@ -85,7 +82,10 @@ pub fn assert_remount_replay_is_idempotent(
         resp.status
     );
     let body_str = std::str::from_utf8(&resp.body)?;
-    let token = json_field(body_str, "page").context("replayed remount omitted the page")?;
+    let message = server_message(body_str, "r2")?;
+    let token = message["page"]
+        .as_str()
+        .context("replayed remount omitted the page")?;
     ensure!(
         token == first_token,
         "replaying the same remount minted a second page: {token} != {first_token}"
@@ -102,14 +102,6 @@ fn post_livecell(port: u16, body: &str) -> Result<http::Response> {
         "/_livecell",
         Some(body.as_bytes()),
     )
-}
-
-/// 顶层 `ServerMessage` 字段是普通 JSON 字符串，morph HTML 里的转义引号不会
-/// 干扰这个前缀匹配，因为 HTML 被整体编码成一个字符串值。
-fn json_field(body: &str, name: &str) -> Option<String> {
-    let marker = format!("\"{name}\":\"");
-    let after = body.split_once(&marker)?.1;
-    Some(after.split_once('"')?.0.to_string())
 }
 
 fn event_body(page: &MountedPage, event_id: &str) -> String {

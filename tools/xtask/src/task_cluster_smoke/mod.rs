@@ -3,6 +3,7 @@ mod spawn;
 mod tasks;
 
 use crate::protocol::http::{self, Response};
+use crate::support;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::Value;
 use std::fs::File;
@@ -51,7 +52,7 @@ fn assertions(nodes: &mut spawn::ClusterNodes) -> Result<()> {
     } else {
         &mut nodes.process_b
     };
-    spawn::stop_cleanly(process, Duration::from_secs(20))
+    support::process::stop_cleanly(process, Duration::from_secs(20))
 }
 
 fn wait_for_cluster() -> Result<()> {

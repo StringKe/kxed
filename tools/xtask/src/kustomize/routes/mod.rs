@@ -124,7 +124,12 @@ fn validate_http_route(documents: &[Value]) -> Result<()> {
                 && integer(backend, &["port"]) == Some(8080),
             "every HTTPRoute/kxed-http rule must target Service/kxed-http:8080",
         )?;
-        for route_match in sequence_or_empty(rule, "matches", "HTTPRoute/kxed-http matches")? {
+        let matches = sequence_or_empty(rule, "matches", "HTTPRoute/kxed-http matches")?;
+        contract(
+            !matches.is_empty(),
+            "every HTTPRoute/kxed-http rule must list matches; a rule without matches serves every path",
+        )?;
+        for route_match in matches {
             let path_type = text(route_match, &["path", "type"])
                 .ok_or_else(|| anyhow::anyhow!("HTTPRoute path type must be a string"))?;
             let value = text(route_match, &["path", "value"])

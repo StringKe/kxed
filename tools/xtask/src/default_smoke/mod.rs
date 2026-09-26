@@ -1,15 +1,17 @@
 mod rooms;
 
 use crate::protocol::{self, http, Options};
-use crate::support;
+use crate::support::{
+    self,
+    process::{self, ensure_running, force_cleanup, stop_cleanly},
+};
 use anyhow::{bail, ensure, Context, Result};
-use serde_json::Value;
 use std::fs::File;
 use std::io::Read;
 use std::net::{TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const TCP_PORTS: &[u16] = &[8080, 9443, 7900];
 const UDP_PORTS: &[u16] = &[9444, 7901];
@@ -39,30 +41,11 @@ fn build_examples() -> Result<PathBuf> {
         "-p",
         "kxed-example-hello",
     ]))?;
-    let output = support::output(Command::new("cargo").current_dir(&root).args([
-        "metadata",
-        "--locked",
-        "--no-deps",
-        "--format-version",
-        "1",
-    ]))?;
-    let metadata: Value = serde_json::from_slice(&output.stdout)?;
-    let target = metadata["target_directory"]
-        .as_str()
-        .context("cargo metadata omitted target_directory")?;
-    Ok(Path::new(target).join("debug"))
+    Ok(support::target_directory(&root)?.join("debug"))
 }
 
 fn require_ports_available() -> Result<()> {
-    for port in TCP_PORTS {
-        TcpListener::bind(("127.0.0.1", *port))
-            .with_context(|| format!("default TCP port 127.0.0.1:{port} is unavailable"))?;
-    }
-    for port in UDP_PORTS {
-        UdpSocket::bind(("127.0.0.1", *port))
-            .with_context(|| format!("default UDP port 127.0.0.1:{port} is unavailable"))?;
-    }
-    Ok(())
+    process::require_ports_available(TCP_PORTS, UDP_PORTS)
 }
 
 fn run_full_backend(binary: &Path) -> Result<()> {
@@ -168,59 +151,6 @@ fn read_failure_log(path: &Path) -> String {
         }
         Err(error) => format!("could not read process log: {error}"),
     }
-}
-
-fn ensure_running(process: &mut Child, name: &str) -> Result<()> {
-    if let Some(status) = process.try_wait()? {
-        bail!("{name} exited early with {status}");
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn send_sigterm(process: &Child) -> Result<()> {
-    let result = unsafe { libc::kill(process.id() as libc::pid_t, libc::SIGTERM) };
-    if result != 0 {
-        return Err(std::io::Error::last_os_error()).context("could not send SIGTERM");
-    }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-fn send_sigterm(_process: &Child) -> Result<()> {
-    bail!("SIGTERM is unavailable")
-}
-
-fn stop_cleanly(process: &mut Child, timeout: Duration) -> Result<()> {
-    ensure_running(process, "process")?;
-    send_sigterm(process)?;
-    let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
-        if let Some(status) = process.try_wait()? {
-            ensure!(status.success(), "SIGTERM returned {status}");
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    process.kill()?;
-    process.wait()?;
-    bail!("process did not exit within {}s", timeout.as_secs())
-}
-
-fn force_cleanup(process: &mut Child) {
-    if process.try_wait().ok().flatten().is_some() {
-        return;
-    }
-    let _ = send_sigterm(process);
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while Instant::now() < deadline {
-        if process.try_wait().ok().flatten().is_some() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let _ = process.kill();
-    let _ = process.wait();
 }
 
 fn assert_single_node_metrics() -> Result<()> {

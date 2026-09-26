@@ -80,6 +80,40 @@ fn rejects_management_peers_wider_than_scraper_namespaces() {
     assert!(error.contains("kxed.io/metrics-scraper=true"), "{error}");
 }
 
+/// Kubernetes 把不写 ports 的 ingress rule 当作放行全部端口。
+#[test]
+fn rejects_a_rule_without_ports() {
+    for extra in [
+        json!({}),
+        json!({"from": [{"namespaceSelector": {}}]}),
+        json!({"from": [{"namespaceSelector": {}}], "ports": []}),
+    ] {
+        let error = rejection(vec![fabric_rule(), public_rule(), management_rule(), extra]);
+        assert!(error.contains("every port"), "{error}");
+    }
+}
+
+#[test]
+fn rejects_port_ranges_that_cover_fabric_or_management_ports() {
+    for (start, end) in [(7000, 8000), (7901, 7901), (9000, 9100)] {
+        let range = json!({"ports": [{"port": start, "endPort": end, "protocol": "TCP"}]});
+        let error = rejection(vec![fabric_rule(), public_rule(), management_rule(), range]);
+        assert!(
+            error.contains("Fabric ports must not share")
+                || error.contains("management port 9090 must have its own"),
+            "{start}-{end}: {error}"
+        );
+    }
+    let harmless = json!({"ports": [{"port": 10000, "endPort": 10100, "protocol": "TCP"}]});
+    validate(&policy(vec![
+        fabric_rule(),
+        public_rule(),
+        management_rule(),
+        harmless,
+    ]))
+    .unwrap();
+}
+
 #[test]
 fn rejects_fabric_ports_in_an_unrestricted_rule_and_a_missing_management_rule() {
     let mut leaked = public_rule();

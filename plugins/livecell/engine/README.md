@@ -30,7 +30,7 @@ vp check
 vp exec tsc --noEmit
 vp test
 vp run bundle
-git diff --exit-code -- assets/
+test -z "$(git status --porcelain --untracked-files=all -- assets/)"
 ```
 
 唯一入口为 `browser/index.ts`，一次 `vp pack` 生成 `assets/runtime.js` 和 source map，供 Rust 内嵌。`package.json` 保持 private，不发布 npm SDK 或类型声明。第三方通过页面里的 `window.$kxed` 接入，不加载第二份 runtime。

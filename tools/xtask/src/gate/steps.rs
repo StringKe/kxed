@@ -155,13 +155,7 @@ pub fn all() -> Vec<Step> {
             ENGINE,
             DEFAULT_FEATURES,
         ),
-        spawn(
-            "browser-assets-clean",
-            "git",
-            &["diff", "--exit-code", "assets/"],
-            ENGINE,
-            DEFAULT_FEATURES,
-        ),
+        in_process("browser-assets-clean", super::assets::browser_assets_clean),
         spawn(
             "compose",
             "deploy/compose/validate.sh",

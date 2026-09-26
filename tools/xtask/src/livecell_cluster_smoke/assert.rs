@@ -1,7 +1,9 @@
 use super::remount;
-use super::spawn::{self, ClusterNodes, PORT_HTTP_A, PORT_HTTP_B};
+use super::reply::{self, EventReply};
+use super::spawn::{ClusterNodes, PORT_HTTP_A, PORT_HTTP_B};
 use super::ws;
 use crate::protocol::http;
+use crate::support::process;
 use anyhow::{bail, ensure, Context, Result};
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -22,7 +24,7 @@ pub fn run_assertions(nodes: &mut ClusterNodes, shared_dir: &Path) -> Result<()>
     assert_forward_metrics(PORT_HTTP_B)?;
     assert_cluster_push_fanout(&page_b)?;
 
-    spawn::send_sigkill(&nodes.process_a)?;
+    process::send_sigkill(&nodes.process_a)?;
     let _ = nodes.process_a.wait();
 
     remount::assert_remount_signal_after_kill(PORT_HTTP_B, &page_a)?;
@@ -32,7 +34,7 @@ pub fn run_assertions(nodes: &mut ClusterNodes, shared_dir: &Path) -> Result<()>
 
     // 关停预算是进程级 shutdown_timeout（12s），begin_drain 只从中切一段而不追加
     // 窗口；断言窗口必须大于它，否则慢机器上会把合同内的关停判成失败。
-    spawn::stop_cleanly(&mut nodes.process_b, Duration::from_secs(20))?;
+    process::stop_cleanly(&mut nodes.process_b, Duration::from_secs(20))?;
     Ok(())
 }
 
@@ -110,15 +112,13 @@ fn assert_forwarded_event(port: u16, page: &MountedPage) -> Result<()> {
         )?;
         if resp.status == 200 {
             let body_str = std::str::from_utf8(&resp.body)?;
-            if body_str.contains("\"kind\":\"remount\"") {
-                std::thread::sleep(Duration::from_millis(100));
-                continue;
+            match reply::event_reply(body_str, "e1", 0)? {
+                EventReply::Applied => return Ok(()),
+                EventReply::Remount => {
+                    std::thread::sleep(Duration::from_millis(100));
+                    continue;
+                }
             }
-            ensure!(
-                body_str.contains("noop") || body_str.contains("morph") || body_str.contains("ok"),
-                "unexpected event response: {body_str}"
-            );
-            return Ok(());
         }
         ensure!(
             resp.status == 503,

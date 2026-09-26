@@ -19,9 +19,18 @@ pub(super) fn validate(documents: &[Value]) -> Result<()> {
     let (mut fabric, mut management) = (false, false);
     for rule in ingress {
         let ports = rule_ports(rule)?;
+        contract(
+            !ports.is_empty(),
+            "every NetworkPolicy/kxed-ingress rule must list ports; a rule without ports opens every port",
+        )?;
+        let covers = |port: i64| {
+            ports
+                .iter()
+                .any(|(start, end)| (*start..=*end).contains(&port))
+        };
         let peers =
             helpers::sequence_or_empty(rule, "from", "NetworkPolicy/kxed-ingress rule peers")?;
-        if ports == FABRIC_PORTS {
+        if ports == FABRIC_PORTS.map(|port| (port, port)) {
             contract(
                 peers.len() == 1,
                 "Fabric ingress must have one restricted peer selector",
@@ -34,9 +43,9 @@ pub(super) fn validate(documents: &[Value]) -> Result<()> {
                 "Fabric ingress must only accept same-namespace kxed application Pods",
             )?;
             fabric = true;
-        } else if ports.contains(&MANAGEMENT_PORT) {
+        } else if covers(MANAGEMENT_PORT) {
             contract(
-                ports == [MANAGEMENT_PORT],
+                ports == [(MANAGEMENT_PORT, MANAGEMENT_PORT)],
                 "management port 9090 must have its own ingress rule",
             )?;
             contract(
@@ -46,7 +55,7 @@ pub(super) fn validate(documents: &[Value]) -> Result<()> {
             management = true;
         } else {
             contract(
-                !ports.iter().any(|port| FABRIC_PORTS.contains(port)),
+                !FABRIC_PORTS.into_iter().any(covers),
                 "Fabric ports must not share an ingress rule with other ports",
             )?;
         }
@@ -61,14 +70,20 @@ pub(super) fn validate(documents: &[Value]) -> Result<()> {
     )
 }
 
-fn rule_ports(rule: &Value) -> Result<Vec<i64>> {
+fn rule_ports(rule: &Value) -> Result<Vec<(i64, i64)>> {
     let mut ports =
         helpers::sequence_or_empty(rule, "ports", "NetworkPolicy/kxed-ingress rule ports")?
             .iter()
             .map(|port| {
-                integer(port, &["port"]).ok_or_else(|| {
+                let start = integer(port, &["port"]).ok_or_else(|| {
                     anyhow::anyhow!("NetworkPolicy/kxed-ingress port must be an integer")
-                })
+                })?;
+                match helpers::at(port, &["endPort"]) {
+                    None => Ok((start, start)),
+                    Some(end) => end.as_i64().map(|end| (start, end)).ok_or_else(|| {
+                        anyhow::anyhow!("NetworkPolicy/kxed-ingress endPort must be an integer")
+                    }),
+                }
             })
             .collect::<Result<Vec<_>>>()?;
     ports.sort();

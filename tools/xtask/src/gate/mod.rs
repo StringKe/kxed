@@ -1,3 +1,4 @@
+mod assets;
 mod steps;
 #[cfg(test)]
 mod tests;

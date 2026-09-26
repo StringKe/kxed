@@ -1,5 +1,4 @@
 use super::manifest::PACKAGES;
-use super::workspace_metadata;
 use crate::support;
 use anyhow::{bail, Context, Result};
 use flate2::read::GzDecoder;
@@ -42,8 +41,8 @@ pub(super) fn check_external_consumers(root: &Path) -> Result<()> {
 
 fn unpack_all(root: &Path, destination: &Path) -> Result<BTreeMap<String, PathBuf>> {
     std::fs::create_dir_all(destination)?;
-    let metadata = workspace_metadata(root)?;
-    let package_dir = target_directory(&metadata)?.join("package");
+    let metadata = support::cargo_metadata(root)?;
+    let package_dir = support::metadata_target_directory(&metadata)?.join("package");
     let mut unpacked = BTreeMap::new();
     for package in PACKAGES {
         // 每个 crate 独立读取 cargo metadata 里的实际 version，而不是假设与 xtask 自身编译时
@@ -86,13 +85,6 @@ fn package_version<'a>(metadata: &'a Value, name: &str) -> Result<&'a str> {
         .with_context(|| format!("cargo metadata omitted {name}"))?["version"]
         .as_str()
         .with_context(|| format!("{name} is missing a version in cargo metadata"))
-}
-
-fn target_directory(metadata: &Value) -> Result<PathBuf> {
-    let directory = metadata["target_directory"]
-        .as_str()
-        .context("cargo metadata omitted target_directory")?;
-    Ok(PathBuf::from(directory))
 }
 
 fn consumer_command(arguments: &[&str], consumer: &Path, target: &Path) -> Result<()> {

@@ -5,7 +5,6 @@ use crate::support;
 use anyhow::{bail, Context, Result};
 use consumers::check_external_consumers;
 use manifest::{by_name, PACKAGES};
-use serde_json::Value;
 use std::path::Path;
 use std::process::Command;
 
@@ -22,7 +21,7 @@ pub fn run() -> Result<()> {
 }
 
 fn check_package_metadata(root: &Path) -> Result<()> {
-    let metadata = workspace_metadata(root)?;
+    let metadata = support::cargo_metadata(root)?;
     let packages = metadata["packages"]
         .as_array()
         .context("cargo metadata omitted packages")?;
@@ -74,15 +73,4 @@ fn package_all(root: &Path) -> Result<()> {
         support::run(&mut command)?;
     }
     Ok(())
-}
-
-fn workspace_metadata(root: &Path) -> Result<Value> {
-    let output = support::output(Command::new("cargo").current_dir(root).args([
-        "metadata",
-        "--locked",
-        "--no-deps",
-        "--format-version",
-        "1",
-    ]))?;
-    serde_json::from_slice(&output.stdout).context("invalid cargo metadata")
 }

@@ -1,4 +1,4 @@
-use super::validate_ingress;
+use super::{validate_http_route, validate_ingress};
 use serde_json::{json, Value as JsonValue};
 use serde_yaml_ng::Value;
 
@@ -69,6 +69,55 @@ fn rejects_a_second_host_rule() {
     ));
     let error = validate_ingress(&documents).unwrap_err();
     assert!(error.to_string().contains("one hostless rule"));
+}
+
+fn http_route(extra_rules: Vec<JsonValue>) -> Vec<Value> {
+    let backend = json!([{"name": "kxed-http", "port": 8080}]);
+    let mut rules: Vec<JsonValue> = [
+        ("Exact", "/"),
+        ("Exact", "/audit"),
+        ("Exact", "/compute"),
+        ("Exact", "/healthz"),
+        ("Exact", "/plugins"),
+        ("Exact", "/readyz"),
+        ("Exact", "/ws"),
+        ("PathPrefix", "/broadcast"),
+        ("PathPrefix", "/jobs"),
+        ("PathPrefix", "/push"),
+    ]
+    .into_iter()
+    .map(|(path_type, value)| {
+        json!({
+            "matches": [{"path": {"type": path_type, "value": value}}],
+            "backendRefs": backend
+        })
+    })
+    .collect();
+    rules.extend(extra_rules);
+    vec![document(json!({
+        "apiVersion": "gateway.networking.k8s.io/v1",
+        "kind": "HTTPRoute",
+        "metadata": {"name": "kxed-http"},
+        "spec": {"rules": rules}
+    }))]
+}
+
+#[test]
+fn accepts_the_complete_public_http_route_surface() {
+    validate_http_route(&http_route(Vec::new())).unwrap();
+}
+
+/// Gateway API 把没有 matches 的 rule 当作 PathPrefix "/"，会把 /metrics 等全部路径暴露出去。
+#[test]
+fn rejects_an_http_route_rule_that_matches_every_path() {
+    let backend = json!([{"name": "kxed-http", "port": 8080}]);
+    for rule in [
+        json!({"backendRefs": backend}),
+        json!({"matches": [], "backendRefs": backend}),
+    ] {
+        let error = validate_http_route(&http_route(vec![rule])).unwrap_err();
+        assert!(error.to_string().contains("matches"), "{error:#}");
+    }
 }
 
 #[test]

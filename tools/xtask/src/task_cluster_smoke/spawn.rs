@@ -1,11 +1,8 @@
-use crate::support;
-use anyhow::{bail, ensure, Context, Result};
-use serde_json::Value;
+use crate::support::{self, process};
+use anyhow::{ensure, Context, Result};
 use std::fs::File;
-use std::net::{TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
 
 pub const PORT_HTTP_A: u16 = 18281;
 pub const PORT_HTTP_B: u16 = 18282;
@@ -33,37 +30,23 @@ pub fn build_example() -> Result<PathBuf> {
         "-p",
         "kxed-example-full-backend",
     ]))?;
-    let output = support::output(Command::new("cargo").current_dir(&root).args([
-        "metadata",
-        "--locked",
-        "--no-deps",
-        "--format-version",
-        "1",
-    ]))?;
-    let metadata: Value = serde_json::from_slice(&output.stdout)?;
-    let target = metadata["target_directory"]
-        .as_str()
-        .context("cargo metadata omitted target_directory")?;
-    Ok(Path::new(target).join("debug").join("kxed-full-backend"))
+    Ok(support::target_directory(&root)?
+        .join("debug")
+        .join("kxed-full-backend"))
 }
 
 pub fn require_ports_available() -> Result<()> {
-    for port in [
-        PORT_HTTP_A,
-        PORT_HTTP_B,
-        PORT_TCP_A,
-        PORT_TCP_B,
-        PORT_CLUSTER_A,
-        PORT_CLUSTER_B,
-    ] {
-        TcpListener::bind(("127.0.0.1", port))
-            .with_context(|| format!("TCP port 127.0.0.1:{port} is unavailable"))?;
-    }
-    for port in [PORT_UDP_A, PORT_UDP_B, PORT_GOSSIP_A, PORT_GOSSIP_B] {
-        UdpSocket::bind(("127.0.0.1", port))
-            .with_context(|| format!("UDP port 127.0.0.1:{port} is unavailable"))?;
-    }
-    Ok(())
+    process::require_ports_available(
+        &[
+            PORT_HTTP_A,
+            PORT_HTTP_B,
+            PORT_TCP_A,
+            PORT_TCP_B,
+            PORT_CLUSTER_A,
+            PORT_CLUSTER_B,
+        ],
+        &[PORT_UDP_A, PORT_UDP_B, PORT_GOSSIP_A, PORT_GOSSIP_B],
+    )
 }
 
 // 共享临时库让 Task 恢复证据独立于 Fabric 的 quorum 与进程工作目录。
@@ -178,67 +161,7 @@ fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<
         .with_context(|| format!("could not launch cluster node {}", binary.display()))
 }
 
-#[cfg(unix)]
-pub fn send_sigkill(process: &Child) -> Result<()> {
-    let result = unsafe { libc::kill(process.id() as libc::pid_t, libc::SIGKILL) };
-    if result != 0 {
-        return Err(std::io::Error::last_os_error()).context("could not send SIGKILL");
-    }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-pub fn send_sigkill(_process: &Child) -> Result<()> {
-    bail!("SIGKILL is unavailable")
-}
-
-#[cfg(unix)]
-pub fn send_sigterm(process: &Child) -> Result<()> {
-    let result = unsafe { libc::kill(process.id() as libc::pid_t, libc::SIGTERM) };
-    if result != 0 {
-        return Err(std::io::Error::last_os_error()).context("could not send SIGTERM");
-    }
-    Ok(())
-}
-
-#[cfg(not(unix))]
-pub fn send_sigterm(_process: &Child) -> Result<()> {
-    bail!("SIGTERM is unavailable")
-}
-
-pub fn stop_cleanly(process: &mut Child, timeout: Duration) -> Result<()> {
-    ensure!(
-        process.try_wait()?.is_none(),
-        "node exited before the shutdown assertion"
-    );
-    send_sigterm(process)?;
-    let deadline = Instant::now() + timeout;
-    while Instant::now() < deadline {
-        if let Some(status) = process.try_wait()? {
-            ensure!(status.success(), "SIGTERM returned {status}");
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    process.kill()?;
-    process.wait()?;
-    bail!("node did not exit cleanly within {}s", timeout.as_secs())
-}
-
 pub fn force_cleanup(nodes: &mut ClusterNodes) {
-    for process in [&mut nodes.process_a, &mut nodes.process_b] {
-        if process.try_wait().ok().flatten().is_some() {
-            continue;
-        }
-        let _ = send_sigterm(process);
-        let deadline = Instant::now() + Duration::from_secs(2);
-        while Instant::now() < deadline {
-            if process.try_wait().ok().flatten().is_some() {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let _ = process.kill();
-        let _ = process.wait();
-    }
+    process::force_cleanup(&mut nodes.process_a);
+    process::force_cleanup(&mut nodes.process_b);
 }
