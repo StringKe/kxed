@@ -141,7 +141,7 @@ async fn forward_without_public_connections_fails_the_boot_closed() {
 async fn a_clustered_process_without_an_installed_mesh_fails_the_boot_closed() {
     let timeline = timeline();
     let boot = PluginHarness::new()
-        .topology(ProcessTopology { clustered: true })
+        .topology(ProcessTopology::cluster())
         .plugin(Neighbour(timeline.clone()))
         .plugin(plugin())
         .boot()
@@ -166,7 +166,7 @@ async fn a_clustered_process_without_an_installed_mesh_fails_the_boot_closed() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_clustered_process_with_an_installed_mesh_still_boots() {
     let mut running = PluginHarness::new()
-        .topology(ProcessTopology { clustered: true })
+        .topology(ProcessTopology::cluster())
         .state(ScriptedMesh::clustered().installed())
         .plugin(plugin())
         .boot()
@@ -182,7 +182,7 @@ async fn a_clustered_process_with_an_installed_mesh_still_boots() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_single_process_without_an_installed_mesh_still_boots() {
     let mut running = PluginHarness::new()
-        .topology(ProcessTopology { clustered: false })
+        .topology(ProcessTopology::single_process())
         .plugin(plugin())
         .boot()
         .await

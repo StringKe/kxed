@@ -6,6 +6,7 @@ mod mailbox;
 mod state;
 mod task_adapter;
 mod task_control;
+mod topology;
 mod transport;
 mod view;
 
@@ -23,6 +24,7 @@ pub(crate) use mailbox::MailboxPlugin;
 pub(crate) use state::RuntimeViewState;
 pub(crate) use task_adapter::FabricTaskAdapter;
 pub(crate) use task_control::FabricTaskControlAdapter;
+pub(crate) use topology::process_topology;
 pub use transport::MAX_TCP_FRAME_LEN;
 pub(crate) use transport::{TransportPlugin, TransportState};
 pub(crate) use view::RuntimeViewPlugin;

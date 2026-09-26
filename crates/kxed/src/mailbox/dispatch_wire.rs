@@ -1,7 +1,7 @@
 use super::dispatch::{dispatch_error_from_reject, DispatchFut, DispatchReg};
 use crate::{AppErr, AskHandlerError, Bytes, Reject};
 use kxed_core::audit::{as_actor, current_actor, Actor};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -22,7 +22,7 @@ pub struct DispatchRequest {
     pub payload: Bytes,
     /// 调用方的审计操作者。尾字段：旧进程的帧缺这一段时按 `None` 解出并以 `system` 执行，
     /// 新帧多出的尾字节被旧进程的解码忽略。
-    #[serde(deserialize_with = "deserialize_actor")]
+    #[serde(with = "kxed_core::audit::actor_wire")]
     pub actor: Option<Actor>,
 }
 
@@ -31,29 +31,8 @@ struct DispatchRequestRef<'a> {
     identity: &'a str,
     version: u32,
     payload: &'a Bytes,
-    #[serde(serialize_with = "serialize_actor")]
-    actor: &'a Actor,
-}
-
-/// 与 Task 远端帧的操作者同一编码：`Option<(type, Option<id>)>`。
-fn serialize_actor<S: Serializer>(actor: &&Actor, serializer: S) -> Result<S::Ok, S::Error> {
-    Some((actor.actor_type(), actor.id())).serialize(serializer)
-}
-
-/// 帧来自其他进程，按本地 `Actor` 的构造规则重新校验，不信任对端的 type 与 id。
-fn deserialize_actor<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<Actor>, D::Error> {
-    let Some((actor_type, id)) = Option::<(String, Option<String>)>::deserialize(deserializer)?
-    else {
-        return Ok(None);
-    };
-    match id {
-        Some(id) => Actor::new(actor_type, id),
-        None => Actor::anonymous(actor_type),
-    }
-    .map(Some)
-    .map_err(<D::Error as serde::de::Error>::custom)
+    #[serde(with = "kxed_core::audit::actor_wire")]
+    actor: Option<Actor>,
 }
 
 /// identity 与 version 不匹配的入站帧计数。固定低基数：一条无标签 counter，
@@ -71,7 +50,7 @@ pub fn dispatch_request_bytes(
         identity,
         version,
         payload: &payload,
-        actor: &current_actor(),
+        actor: Some(current_actor()),
     })
 }
 

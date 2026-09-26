@@ -1,6 +1,8 @@
 //! 审计字段的操作者、作用域与建表定义。业务表与框架内部表共用同一组列和同一种 actor id 类型。
 
 mod actor;
+#[doc(hidden)]
+pub mod actor_wire;
 mod scope;
 mod sql;
 

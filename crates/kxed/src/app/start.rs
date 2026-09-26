@@ -61,9 +61,7 @@ impl App {
             .clone();
         owner
             .plugins_mut()
-            .provide_framework_state(kxed_core::ProcessTopology {
-                clustered: fabric.is_clustered(),
-            })?;
+            .provide_framework_state(crate::assembly::process_topology(&fabric))?;
         // livecell plugin 在 build 期就按 mesh 判定 forward 与 fail-closed 守卫，
         // 注入必须早于任何 plugin 注册，否则 N>1 会静默走单进程路径。
         #[cfg(feature = "livecell")]

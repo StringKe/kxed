@@ -74,7 +74,7 @@ pub struct RemoteExecuteRequest {
     pub affinity: Option<TaskAffinity>,
     /// 提交者随帧传输，远端 handler 以它为审计操作者；授权 identity 与 request scope 不传输。
     /// 与 `affinity` 同为可补零尾字段，旧 coordinator 的帧解为 `None`，接收端按 `system` 执行。
-    #[serde(with = "super::actor_wire")]
+    #[serde(with = "kxed_core::audit::actor_wire")]
     pub actor: Option<kxed_core::audit::Actor>,
 }
 

@@ -222,7 +222,7 @@ async fn an_entry_whose_expiration_has_not_elapsed_is_still_readable() {
     assert!(Arc::ptr_eq(&value, &loaded));
 }
 
-async fn boot_scope(clustered: bool, acknowledged: bool) -> CacheScope {
+async fn boot_scope(topology: ProcessTopology, acknowledged: bool) -> CacheScope {
     let mut manager = PluginManager::new();
     manager
         .provide_framework_state(
@@ -233,31 +233,39 @@ async fn boot_scope(clustered: bool, acknowledged: bool) -> CacheScope {
                 .unwrap(),
         )
         .unwrap();
-    manager
-        .provide_framework_state(ProcessTopology { clustered })
-        .unwrap();
+    manager.provide_framework_state(topology).unwrap();
     manager.register(CachePlugin::new()).unwrap();
     manager.boot().await.unwrap();
-    let scope = *manager.app_state().require::<CacheScope>().unwrap();
+    let scope = manager.app_state().require::<CacheScope>().unwrap();
     manager.shutdown().await.unwrap();
-    scope
+    scope.as_ref().clone()
 }
 
 #[tokio::test]
 async fn a_process_local_cache_reports_degraded_only_in_an_unacknowledged_cluster() {
-    let single = boot_scope(false, false).await;
-    assert!(!single.clustered);
+    let single = boot_scope(ProcessTopology::single_process(), false).await;
+    assert!(!single.clustered());
     assert!(!single.is_degraded());
 
-    let clustered = boot_scope(true, false).await;
-    assert!(clustered.clustered);
-    assert!(!clustered.acknowledged);
+    let clustered = boot_scope(ProcessTopology::cluster(), false).await;
+    assert!(clustered.clustered());
+    assert!(!clustered.acknowledged());
     assert!(clustered.is_degraded());
 
-    let acknowledged = boot_scope(true, true).await;
-    assert!(acknowledged.clustered);
-    assert!(acknowledged.acknowledged);
+    let acknowledged = boot_scope(ProcessTopology::cluster(), true).await;
+    assert!(acknowledged.clustered());
+    assert!(acknowledged.acknowledged());
     assert!(!acknowledged.is_degraded());
+}
+
+#[tokio::test]
+async fn a_member_joining_after_start_turns_the_scope_degraded() {
+    let topology = ProcessTopology::single_process();
+    let scope = boot_scope(topology.clone(), false).await;
+    assert!(!scope.is_degraded());
+    topology.mark_clustered();
+    assert!(scope.clustered());
+    assert!(scope.is_degraded());
 }
 
 #[test]

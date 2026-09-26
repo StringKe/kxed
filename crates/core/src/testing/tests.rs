@@ -294,7 +294,6 @@ async fn http_harness_cleans_up_when_a_plugin_preseals_the_pipeline() {
     assert!(stopped.load(Ordering::Acquire));
 }
 
-#[derive(Debug, PartialEq, Eq)]
 struct ObservedTopology(ProcessTopology);
 
 struct TopologyProbe;
@@ -302,7 +301,7 @@ struct TopologyProbe;
 impl Plugin for TopologyProbe {
     fn build(&mut self, ctx: &mut PluginBuild) -> crate::plugin::PluginResult {
         let topology = ctx.state::<ProcessTopology>()?;
-        ctx.provide(ObservedTopology(*topology))?;
+        ctx.provide(ObservedTopology(topology.as_ref().clone()))?;
         Ok(())
     }
 }
@@ -314,21 +313,23 @@ async fn harness_injects_the_process_topology_a_plugin_needs_to_diagnose_n_great
         .boot()
         .await
         .unwrap();
-    assert_eq!(
-        *single.require_state::<ObservedTopology>().unwrap(),
-        ObservedTopology(ProcessTopology { clustered: false })
-    );
+    assert!(!single
+        .require_state::<ObservedTopology>()
+        .unwrap()
+        .0
+        .is_clustered());
     single.shutdown().await.unwrap();
 
     let mut clustered = PluginHarness::new()
-        .topology(ProcessTopology { clustered: true })
+        .topology(ProcessTopology::cluster())
         .plugin(TopologyProbe)
         .boot()
         .await
         .unwrap();
-    assert_eq!(
-        *clustered.require_state::<ObservedTopology>().unwrap(),
-        ObservedTopology(ProcessTopology { clustered: true })
-    );
+    assert!(clustered
+        .require_state::<ObservedTopology>()
+        .unwrap()
+        .0
+        .is_clustered());
     clustered.shutdown().await.unwrap();
 }

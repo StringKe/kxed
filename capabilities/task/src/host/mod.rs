@@ -1,4 +1,3 @@
-mod actor_wire;
 mod control;
 mod cron;
 mod routing;

@@ -24,7 +24,7 @@ pub(crate) fn installed_mesh(state: &AppState) -> Arc<dyn LivecellMesh> {
 pub(crate) fn guard_mesh_topology(state: &AppState, mesh: &dyn LivecellMesh) -> PluginResult {
     let clustered = state
         .get::<ProcessTopology>()
-        .is_some_and(|topology| topology.clustered);
+        .is_some_and(|topology| topology.is_clustered());
     if clustered && !mesh.cluster_configured() {
         return Err(
             "Livecell runs in a clustered process without an installed mesh: the host must provide InstalledLivecellMesh before registering LivecellPlugin"

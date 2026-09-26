@@ -111,6 +111,29 @@ fn a_version_one_stored_frame_decodes_without_an_actor() {
 }
 
 #[test]
+fn the_actor_tail_keeps_its_wire_bytes() {
+    let mut request = request();
+    request.payload = Bytes::new();
+    let cases: [(Option<Actor>, &[u8]); 3] = [
+        (
+            Some(Actor::new("user", "7").unwrap()),
+            &[1, 4, b'u', b's', b'e', b'r', 1, 1, b'7'],
+        ),
+        (
+            Some(Actor::anonymous("user").unwrap()),
+            &[1, 4, b'u', b's', b'e', b'r', 0],
+        ),
+        (None, &[0]),
+    ];
+    for (actor, tail) in cases {
+        request.actor = actor.clone();
+        let wire = encode(&request, None).unwrap();
+        assert!(wire.ends_with(tail), "{actor:?}");
+        assert_eq!(decode(&wire).unwrap().0.actor, actor);
+    }
+}
+
+#[test]
 fn an_unfenced_frame_rejects_a_truncated_or_invalid_actor() {
     let mut request = request();
     request.payload = Bytes::new();

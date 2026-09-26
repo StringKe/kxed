@@ -595,7 +595,7 @@ builder 面：
 | `config_override(path, value)` | 按点分路径覆盖单个键 |
 | `state(value)` | 注入 host 侧 typed state，模拟框架或其他 plugin 提供的值 |
 | `plugin(p)` / `register_all(registry)` | 注册被测 plugin 与它的依赖 |
-| `topology(ProcessTopology { clustered })` | 让读 topology 的 plugin 在测试里也能区分 N=1 与 N>1 |
+| `topology(ProcessTopology::cluster())` | 让读 topology 的 plugin 在测试里也能区分 N=1 与 N>1；保留一份 `ProcessTopology::single_process()` 的 clone 再调用 `mark_clustered()`，可以模拟运行期才加入的远端成员 |
 | `shutdown_timeout(duration)` | 收紧退出预算，用来断言超时行为 |
 | `boot()` | 只跑 lifecycle |
 | `boot_http(router, websocket)` | 额外应用 HTTP pipeline，返回可 `oneshot` 的 `Router` |

@@ -104,6 +104,35 @@ async fn observe() -> Vec<String> {
     ]
 }
 
+#[tokio::test]
+async fn the_dispatch_envelope_keeps_its_wire_bytes() {
+    let actor = Actor::new("user", "7").expect("actor");
+    let frame = as_actor(actor, async {
+        crate::dispatch_request_bytes("id", 3, Bytes::from_static(b"p")).expect("envelope")
+    })
+    .await;
+    assert_eq!(
+        frame.as_ref(),
+        [2, b'i', b'd', 3, 1, b'p', 1, 4, b'u', b's', b'e', b'r', 1, 1, b'7']
+    );
+    let decoded = crate::postcard_from::<crate::DispatchRequest>(&frame).expect("decode");
+    assert_eq!(
+        (
+            decoded.identity.as_str(),
+            decoded.version,
+            decoded.payload.as_ref()
+        ),
+        ("id", 3, b"p".as_slice())
+    );
+    let actor = decoded.actor.expect("actor");
+    assert_eq!((actor.actor_type(), actor.id()), ("user", Some("7")));
+    let system = crate::dispatch_request_bytes("id", 3, Bytes::new()).expect("envelope");
+    assert!(system.ends_with(&[1, 6, b's', b'y', b's', b't', b'e', b'm', 0]));
+    let decoded = crate::postcard_from::<crate::DispatchRequest>(&system).expect("decode");
+    let actor = decoded.actor.expect("actor");
+    assert_eq!((actor.actor_type(), actor.id()), ("system", None));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn local_and_remote_dispatch_share_actor_frame_limit_and_codec_outcomes() {
     let _app_guard = APP_SLOT.clone().lock_owned().await;

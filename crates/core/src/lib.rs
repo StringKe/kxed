@@ -13,10 +13,12 @@ pub mod plugin;
 mod request;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+mod topology;
 mod transport;
 mod wire;
 
-pub use capability::{ProcessCapabilities, ProcessTopology};
+pub use capability::ProcessCapabilities;
+pub use topology::ProcessTopology;
 
 pub use config::{
     ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ExposeSecret, Secret, SecretString,

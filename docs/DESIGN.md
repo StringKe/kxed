@@ -160,9 +160,9 @@ Security、Auth 和 Authorization transform 同时覆盖 HTTP 与 WebSocket upgr
 
 ### 3.6 进程内状态的降级信号
 
-`App::start()` 在 Fabric boot 之后、默认 assembly install 之前，向 plugin state 注入 framework-owned `ProcessTopology { clustered }`，值取 `FabricHandle::is_clustered()`。官方 plugin 据此判断自己的进程内 store 在当前部署下是不是降级语义，判据是可读状态而不是只写一条日志。
+`App::start()` 在 Fabric boot 之后、默认 assembly install 之前，向 plugin state 注入 framework-owned `ProcessTopology`。它是只升不降的 latch：启动时取 `FabricHandle::in_cluster()`，之后 facade 跟随 membership epoch，一旦在成员投影里观察到远端成员就翻为 clustered，对端离开也不回落。只看 `fabric.seeds` 不够：seeds 为空的进程可以被别的进程当 seed 加入，负载均衡把同一客户端打到两边时，进程内 session 会变成空会话，进程内 cache 的失效到不了对端，启动快照却仍报告 N=1。官方 plugin 据此判断自己的进程内 store 在当前部署下是不是降级语义，判据是可读状态而不是只写一条日志。
 
-`CachePlugin` provide `CacheScope { clustered, acknowledged }`，`SessionPlugin` provide `SessionStoreScope { locality, clustered, acknowledged }`。`locality` 由构造入口决定而不是靠类型名字符串猜：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_store()` 是 `CallerDefined` 且框架不做判定。`is_degraded()` 在「clustered 且确定是进程内 store 且未被 `cache.allow_process_local_in_cluster` / `session.allow_process_local_in_cluster` 显式承认」时为真，start 时按同一判据写一条 warn。
+`CachePlugin` provide `CacheScope`，`SessionPlugin` provide `SessionStoreScope`，两者持有同一份 `ProcessTopology`，`clustered()` 与 `is_degraded()` 每次读取都反映 latch 的当前值。`locality` 由构造入口决定而不是靠类型名字符串猜：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_store()` 是 `CallerDefined` 且框架不做判定。`is_degraded()` 在「clustered 且确定是进程内 store 且未被 `cache.allow_process_local_in_cluster` / `session.allow_process_local_in_cluster` 显式承认」时为真；按同一判据写一条 warn，启动时已 clustered 就在 start 时写，否则在 latch 翻转时写一次。
 
 两条出路的后果不同：换成全集群可读的 store 之后语义在任意进程上一致；打开开关只表示显式承认这是有意为之，行为不变，cache 的命中率仍按进程数摊薄、一个进程上的失效到不了其他进程，session 仍在请求落到另一个进程时返回空会话、并在进程重启时丢光该进程持有的会话。开关只关掉 warn 与 `is_degraded()`，不提供补偿。
 
