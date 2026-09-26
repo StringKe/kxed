@@ -4,10 +4,9 @@ use super::options;
 use super::support::{result, single_slot, Fold, Host, Pause};
 use kxed_task::storage::TaskStore;
 use kxed_task::{CronSchedule, CronScheduleError, InstanceTrigger, TaskOutcome, TaskSubmitError};
-use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn bounded(bytes: usize) -> kxed_task::TaskSettings {
     let mut settings = single_slot();
@@ -144,13 +143,19 @@ async fn a_graph_beyond_the_local_memory_budget_is_released_without_stopping_the
     let fixture = DatabaseFixture::new().await;
     let id = paused_graph(&fixture, 4096).await;
     let opener = fixture.store.inspect(id).await.unwrap().unwrap().lease;
-    let small = Host::new(Arc::new(fixture.reconnect().await), 2, bounded(256 * 1024)).await;
-    let mut claims = BTreeSet::new();
+    let settings = bounded(256 * 1024);
+    let lease_duration = settings.storage_lease_duration;
+    let small = Host::new(Arc::new(fixture.reconnect().await), 2, settings).await;
+    let mut claims: Vec<(u64, Instant)> = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), async {
         while claims.len() < 2 {
             if let Some(lease) = fixture.store.inspect(id).await.unwrap().unwrap().lease {
-                if opener.is_none_or(|opener| opener.owner != lease.owner) {
-                    claims.insert(lease.generation);
+                if opener.is_none_or(|opener| opener.owner != lease.owner)
+                    && claims
+                        .last()
+                        .is_none_or(|(generation, _)| *generation != lease.generation)
+                {
+                    claims.push((lease.generation, Instant::now()));
                 }
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -158,6 +163,8 @@ async fn a_graph_beyond_the_local_memory_budget_is_released_without_stopping_the
     })
     .await
     .expect("a root the process cannot hold must be released for another claim");
+    // 放回前至少持有一个租约期；减半只扣除首次领取的观察延迟，轮询间隔级的放回远小于它。
+    assert!(claims[1].1 - claims[0].1 >= lease_duration / 2);
     let probe = small
         .service
         .submit(

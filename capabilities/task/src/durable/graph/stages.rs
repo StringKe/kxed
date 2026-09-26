@@ -33,10 +33,28 @@ impl GraphExecution {
         self.definition
             .set(graph.definition.clone())
             .map_err(|_| TaskStoreError::CorruptRecord)?;
-        if !self.reserve_memory(&graph)? {
-            // 放回后 dispatcher 会立即重领，隔一个轮询间隔再放，本机容纳不下的图才不会与领取形成忙循环。
-            tokio::time::sleep(self.shared.settings.storage_poll_interval).await;
-            return Err(TaskStoreError::Unavailable);
+        match self.reserve_memory(&graph)? {
+            Reservation::Held => {}
+            Reservation::Busy => {
+                // 放回后 dispatcher 会立即重领，隔一个轮询间隔再放，本机容纳不下的图才不会与领取形成忙循环。
+                tokio::time::sleep(self.shared.settings.storage_poll_interval).await;
+                return Err(TaskStoreError::Unavailable);
+            }
+            Reservation::Exceeds(bytes) => {
+                // 本机配置永远容纳不下，持有一个租约期再放回，给预算更大的进程接手，不与本机领取反复开写事务。
+                self.memory
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .take();
+                tracing::warn!(
+                    task_id = %self.lease.token.id,
+                    required_bytes = bytes,
+                    graph_total_bytes = self.shared.settings.graph_total_bytes,
+                    "durable graph root needs more coordinator memory than graph_total_bytes allows; released after one lease duration"
+                );
+                tokio::time::sleep(self.shared.settings.storage_lease_duration).await;
+                return Err(TaskStoreError::Unavailable);
+            }
         }
         drop(prepare);
         self.shared
@@ -248,8 +266,8 @@ impl GraphExecution {
         Ok(definition)
     }
 
-    /// 容量在建图时冻结，可能大于领取时按本机配置的预留；补不上时返回 false，由调用方放回 root 交给有余量的执行者。
-    fn reserve_memory(&self, graph: &StoredGraph) -> Result<bool, TaskStoreError> {
+    /// 容量在建图时冻结，可能大于领取时按本机配置的预留；补不上时由调用方放回 root 交给有余量的执行者。
+    fn reserve_memory(&self, graph: &StoredGraph) -> Result<Reservation, TaskStoreError> {
         let bytes = super::capacity::reservation(
             self.target.max_input_bytes,
             self.target.max_result_bytes,
@@ -262,15 +280,24 @@ impl GraphExecution {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         let memory = memory.as_mut().ok_or(TaskStoreError::CorruptRecord)?;
+        if !self.shared.graph_bytes_pool.accepts(bytes) {
+            return Ok(Reservation::Exceeds(bytes));
+        }
         if let Some(extra) = bytes.checked_sub(memory.bytes()).filter(|extra| *extra > 0) {
             let Some(extra) = self.shared.graph_bytes_pool.try_acquire(extra) else {
-                return Ok(false);
+                return Ok(Reservation::Busy);
             };
             memory.merge(extra);
         }
         if !memory.shrink_bytes_to(bytes) {
             return Err(TaskStoreError::InvalidRecord);
         }
-        Ok(true)
+        Ok(Reservation::Held)
     }
+}
+
+enum Reservation {
+    Held,
+    Busy,
+    Exceeds(usize),
 }

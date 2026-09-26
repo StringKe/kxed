@@ -211,7 +211,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 mapper 成功且已 seal 后，MapReduce 把修改后的 Task 值编码为检查点。编码上限使用该 Task 的 `MAX_ENCODED_INPUT_BYTES`，超限以 `TaskFailure::MapperStateTooLarge { limit }` 结束。未 seal 返回 `MapNotSealed`。恢复到 `Waiting` 或 `Reducing` 时不再调用 map，reducer 从该检查点和按 ordinal 排列的完整子结果重新开始。读取子结果不删除持久记录。mapper、reducer 的外部副作用可能重复，不能把唯一终态提交理解为业务只执行一次。
 
-图协调器和 Normal child 分开领取。协调器数量不超过 `result_items`，领取前按 Task 输入与结果声明、子任务声明、最大 key 集合和单条子结果读取预算预留 `graph_total_bytes`。预算不足时保留任务在数据库队列中，不先领取再等待内存。声明不能装入配置容量时，实例和 Cron 准入返回 `TooLarge`。领取时的预留按本机 `per_root_children` 计算；旧图冻结的 `max_children` 更大时，接管进程在打开图后按冻结容量从 `graph_total_bytes` 补足预留。补不上时隔一个存储轮询间隔放回 root，由有余量的进程接手，本机执行器继续运行。
+图协调器和 Normal child 分开领取。协调器数量不超过 `result_items`，领取前按 Task 输入与结果声明、子任务声明、最大 key 集合和单条子结果读取预算预留 `graph_total_bytes`。预算不足时保留任务在数据库队列中，不先领取再等待内存。声明不能装入配置容量时，实例和 Cron 准入返回 `TooLarge`。领取时的预留按本机 `per_root_children` 计算；旧图冻结的 `max_children` 更大时，接管进程在打开图后按冻结容量从 `graph_total_bytes` 补足预留。池暂时占满时隔一个存储轮询间隔放回 root，由有余量的进程接手，本机执行器继续运行。冻结容量所需预留超过本机 `graph_total_bytes` 时，本机任何时候都容纳不下：进程写一条带 `task_id`、所需字节与 `graph_total_bytes` 的 warn，释放领取时的预留，持有 root 一个 `storage_lease_duration` 后再放回，避免与本机领取反复开写事务。集群所有进程都下调了容量时 root 会一直如此轮转，直到设置了 deadline 的任务按 `DeadlineExceeded` 结束，或调高某个进程的 `graph_total_bytes`。
 
 Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同一个 `graph_total_bytes` 池申请额外页面预算，覆盖输入信封、结果和记录开销；可用预算不足时缩小页面，池已满时使用基础预算逐条读取。消费完页面或结束执行时释放预取预算，不等待额外内存而阻塞其他 root。页面进入本机缓冲后，每次交付仍检查本地租约有效性；最终结果提交继续由存储端 fencing 决定。
 
