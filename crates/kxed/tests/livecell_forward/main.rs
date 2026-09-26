@@ -6,6 +6,7 @@ mod streams;
 mod support;
 mod uploads;
 
+use kxed::audit::{current_actor, Actor};
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
     MountContext, RenderContext,
@@ -17,8 +18,12 @@ use support::{
 
 struct ForwardPage;
 
+/// owner 节点没有 HTTP 请求作用域，mount 看到的操作者只能来自转发头里的 viewer。
+static MOUNT_ACTORS: std::sync::Mutex<Vec<Actor>> = std::sync::Mutex::new(Vec::new());
+
 impl LiveComponent for ForwardPage {
     fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        MOUNT_ACTORS.lock().unwrap().push(current_actor());
         Box::pin(async { Ok(()) })
     }
 
@@ -234,7 +239,7 @@ async fn owner_side_inbound_serves_render_over_the_mesh() {
         .find(|node| **node != peer.local_id())
         .expect("app node is visible from the peer");
 
-    let header = r#"{"version":2,"epoch":[0,0,0,0,0,0,0,0],"op":"Render","channel":0,"subject":null,"tenant":null,"auth_session":null}"#;
+    let header = r#"{"version":3,"epoch":[0,0,0,0,0,0,0,0],"op":"Render","channel":0,"guard":"admin","subject":"1","tenant":null,"auth_session":null}"#;
     let payload = r#"{"path":"/forward","query":null,"session":null}"#;
     let reply = ask_until_ready(
         &peer,
@@ -251,6 +256,9 @@ async fn owner_side_inbound_serves_render_over_the_mesh() {
     assert!(metadata.contains("\"http_status\":200"), "{metadata}");
     assert!(body.contains("forward-marker"), "{body}");
     assert!(body.contains("data-livecell-page"), "{body}");
+    assert!(body.contains("data-livecell-guard=\"admin\""), "{body}");
+    let admin = Actor::new("admin", "1").unwrap();
+    assert!(MOUNT_ACTORS.lock().unwrap().contains(&admin));
     running.shutdown().await.unwrap();
 }
 

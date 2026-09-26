@@ -60,6 +60,7 @@ fn mounted_with(assets: Assets) -> MountedPage {
         connection: "connection".to_string(),
         csrf: "csrf".to_string(),
         session: "session".to_string(),
+        guard: None,
         revision: 1,
         html: Html::trusted("<div>body</div>"),
         topics: Vec::new(),

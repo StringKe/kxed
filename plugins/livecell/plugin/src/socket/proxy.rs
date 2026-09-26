@@ -49,7 +49,7 @@ pub(super) async fn run(
     let handshake = match resolve(&forward, owner, &viewer, reply, echo.clone()).await {
         Outcome::Body(body) => body,
         Outcome::Remount(body) => {
-            let _ = send_body(&socket, runtime.as_ref(), &body).await;
+            let _ = send_body(&socket, &viewer, runtime.as_ref(), &body).await;
             return Ok(());
         }
         Outcome::Close => return Ok(()),
@@ -59,7 +59,7 @@ pub(super) async fn run(
         tracked.page = next.0;
         tracked.revision = next.1;
     }
-    if send_body(&socket, runtime.as_ref(), &handshake)
+    if send_body(&socket, &viewer, runtime.as_ref(), &handshake)
         .await
         .is_err()
     {
@@ -172,7 +172,7 @@ async fn proxy_session(deps: ProxyDeps) {
                     else {
                         break;
                     };
-                    if super::access::activity(&socket).await.is_err() {
+                    if super::access::activity(&socket, &viewer).await.is_err() {
                         break;
                     }
                     let reply = forward
@@ -205,12 +205,12 @@ async fn proxy_session(deps: ProxyDeps) {
                 let Some(message) = message else {
                     break;
                 };
-                if super::access::authorize(&socket).await.is_err() {
+                if super::access::authorize(&socket, &viewer).await.is_err() {
                     break;
                 }
                 if pushes.take_lagged() {
                     let lagged = lagged_push_body(&tracked.page, tracked.revision);
-                    if send_body(&socket, runtime.as_ref(), &lagged).await.is_err() {
+                    if send_body(&socket, &viewer, runtime.as_ref(), &lagged).await.is_err() {
                         break;
                     }
                 }
@@ -230,13 +230,13 @@ async fn proxy_session(deps: ProxyDeps) {
                     if forward.recovery_enabled() {
                         let body =
                             gone_response_body(&tracked.page, tracked.revision, Some(&tracked.event_id));
-                        let _ = send_body(&socket, runtime.as_ref(), &body).await;
+                        let _ = send_body(&socket, &viewer, runtime.as_ref(), &body).await;
                     }
                     break;
                 }
             }
             _ = keepalive.tick() => {
-                if super::access::authorize(&socket).await.is_err() {
+                if super::access::authorize(&socket, &viewer).await.is_err() {
                     break;
                 }
                 let _ = forward.tell_socket(owner, LcOp::Message, registration.channel(), Bytes::new());
@@ -264,10 +264,10 @@ async fn deliver_reply(
                 tracked.page = next.0;
                 tracked.revision = next.1;
             }
-            send_body(socket, runtime, &body).await.is_ok()
+            send_body(socket, viewer, runtime, &body).await.is_ok()
         }
         Outcome::Remount(body) => {
-            let _ = send_body(socket, runtime, &body).await;
+            let _ = send_body(socket, viewer, runtime, &body).await;
             false
         }
         Outcome::Close => false,
@@ -276,10 +276,11 @@ async fn deliver_reply(
 
 pub(super) async fn send_body(
     socket: &Ws,
+    viewer: &Viewer,
     runtime: &LivecellRuntime,
     body: &[u8],
 ) -> Result<(), AppErr> {
-    super::access::authorize(socket).await?;
+    super::access::authorize(socket, viewer).await?;
     let Ok(json) = String::from_utf8(body.to_vec()) else {
         return Err(AppErr::message("Livecell proxy frame is not UTF-8"));
     };

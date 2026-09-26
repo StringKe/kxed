@@ -240,6 +240,7 @@ async fn invalid_patch_output_is_terminal_replayable_and_keeps_the_region_morph(
         version: PROTOCOL_VERSION,
         connection: mounted.connection.clone(),
         page: mounted.page.clone(),
+        guard: None,
         csrf: mounted.csrf.clone(),
         revision: 0,
         event_id: "invalid-1".to_string(),

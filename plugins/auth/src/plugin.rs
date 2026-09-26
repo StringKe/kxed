@@ -190,7 +190,8 @@ impl Plugin for AuthPlugin {
             );
             ctx.provide(access)?;
             let default = config.default_guard.clone();
-            let guards = ctx.provide(AuthGuards::new(default, names, guards))?;
+            let guards =
+                ctx.provide(AuthGuards::new(default, names, guards, &config.guard_paths))?;
             let runtime = AuthRuntime::compile(config.as_ref(), guards, actor_id)?;
             let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?))?;
             if let Err(error) = ctx.http_transform(HttpStage::Authentication, transform(runtime)) {

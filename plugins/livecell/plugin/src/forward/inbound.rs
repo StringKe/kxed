@@ -63,24 +63,28 @@ impl LivecellInbound {
         let source: Option<OwnerId> = inbound.source();
         let op = header.op;
         let started = Instant::now();
-        let outcome: Result<(LcReply, Bytes), InboundFailure> = match op {
-            LcOp::Render => self.render(&header, &payload).await,
-            // channel 非 0 的 Message 是接入节点代理的 WS 帧；channel 0 是
-            // HTTP POST/QUERY 转发的 LcMessage 信封。
-            LcOp::Message if header.channel != 0 => {
-                self.attach.message(&header, source, &payload).await
+        let viewer = header.viewer();
+        let outcome: Result<(LcReply, Bytes), InboundFailure> = crate::as_viewer(&viewer, async {
+            match op {
+                LcOp::Render => self.render(&header, &payload).await,
+                // channel 非 0 的 Message 是接入节点代理的 WS 帧；channel 0 是
+                // HTTP POST/QUERY 转发的 LcMessage 信封。
+                LcOp::Message if header.channel != 0 => {
+                    self.attach.message(&header, source, &payload).await
+                }
+                LcOp::Connect => self.attach.connect(&header, source, &payload).await,
+                LcOp::Detach => Ok(self.attach.detach_from_header(&header, source)),
+                LcOp::Message => self.message(&header, &payload).await,
+                LcOp::UploadAuth => self.upload_auth(&header, &payload).await,
+                LcOp::UploadCommit => self.upload_commit(&header, &payload).await,
+                LcOp::Notify | LcOp::NotificationAction => {
+                    crate::notify::session_reply(&self.runtime, op, &payload).await
+                }
+                LcOp::Relay => Err(InboundFailure::Wire),
+                LcOp::Fetch { stream, index } => self.fetch(stream, index).await,
             }
-            LcOp::Connect => self.attach.connect(&header, source, &payload).await,
-            LcOp::Detach => Ok(self.attach.detach_from_header(&header, source)),
-            LcOp::Message => self.message(&header, &payload).await,
-            LcOp::UploadAuth => self.upload_auth(&header, &payload).await,
-            LcOp::UploadCommit => self.upload_commit(&header, &payload).await,
-            LcOp::Notify | LcOp::NotificationAction => {
-                crate::notify::session_reply(&self.runtime, op, &payload).await
-            }
-            LcOp::Relay => Err(InboundFailure::Wire),
-            LcOp::Fetch { stream, index } => self.fetch(stream, index).await,
-        };
+        })
+        .await;
         self.metrics
             .record_forward(owner_op(op), owner_outcome(&outcome));
         self.metrics

@@ -106,6 +106,7 @@ test('auto mutation POSTs the same event_id once when WebSocket is not ready', a
   assert.equal(requests.length, 1)
   assert.equal(requests[0].method, 'POST')
   assert.equal(requests[0].request.target, 'save')
+  assert.equal('guard' in requests[0].request, false)
   const eventId = requests[0].request.event_id
   assert.equal(typeof eventId, 'string')
   assert.ok(eventId)

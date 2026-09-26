@@ -151,6 +151,7 @@ fn command(mounted: &MountedPage, method: &str, event_id: &str, revision: u64) -
         version: PROTOCOL_VERSION,
         connection: mounted.connection.clone(),
         page: mounted.page.clone(),
+        guard: None,
         csrf: mounted.csrf.clone(),
         revision,
         event_id: event_id.to_string(),

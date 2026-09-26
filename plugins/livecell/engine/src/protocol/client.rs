@@ -1,5 +1,6 @@
 use super::limits::{
-    DEFAULT_MAX_OPERATIONS, MAX_CLIENT_MESSAGE_BYTES, MAX_REMOUNT_TARGET_BYTES, PROTOCOL_VERSION,
+    DEFAULT_MAX_OPERATIONS, MAX_CLIENT_MESSAGE_BYTES, MAX_GUARD_BYTES, MAX_REMOUNT_TARGET_BYTES,
+    PROTOCOL_VERSION,
 };
 use super::ProtocolError;
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,9 @@ pub struct ClientMessage {
     pub version: u16,
     pub connection: String,
     pub page: String,
+    /// 页面所属 guard，回显首屏的 `data-livecell-guard`；宿主据此选取同一 guard 的身份。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<String>,
     pub csrf: String,
     pub revision: u64,
     pub event_id: String,
@@ -91,6 +95,14 @@ impl ClientMessage {
             }
             if value.len() > 256 {
                 return Err(ProtocolError::FieldTooLong(field));
+            }
+        }
+        if let Some(guard) = &self.guard {
+            if guard.is_empty() {
+                return Err(ProtocolError::EmptyField("guard"));
+            }
+            if guard.len() > MAX_GUARD_BYTES {
+                return Err(ProtocolError::FieldTooLong("guard"));
             }
         }
         if self.target.is_empty() {

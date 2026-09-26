@@ -7,6 +7,7 @@ mod component;
 mod connection;
 mod drop;
 mod error;
+mod guard;
 mod lease;
 mod mount;
 mod navigation;

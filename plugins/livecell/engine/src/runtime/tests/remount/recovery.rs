@@ -13,6 +13,7 @@ async fn remount_rebuilds_the_page_with_restored_form_state() {
         version: crate::PROTOCOL_VERSION,
         connection: dead.connection.clone(),
         page: dead.page.clone(),
+        guard: None,
         csrf: dead.csrf.clone(),
         revision: 0,
         event_id: "e1".to_string(),

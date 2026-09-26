@@ -6,6 +6,7 @@ fn mounted() -> MountedPage {
         connection: "c\"".to_string(),
         csrf: "csrf".to_string(),
         session: "session".to_string(),
+        guard: Some("admin".to_string()),
         revision: 3,
         html: Html::trusted("<div>body</div>"),
         topics: Vec::new(),
@@ -29,6 +30,7 @@ fn document_transforms_html_head_and_named_slots() {
     assert!(html.contains("name=\"plugin\""));
     assert!(!html.contains("livecell-notifications"));
     assert!(html.contains("data-livecell-page=\"p&lt;\""));
+    assert!(html.contains("data-livecell-guard=\"admin\""));
     assert!(!html.contains("cdn.jsdelivr.net"));
     assert!(html.contains("/_livecell/assets/"));
     assert!(html.contains("/runtime.js"));

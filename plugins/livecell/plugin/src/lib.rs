@@ -56,6 +56,8 @@ mod placement;
 mod route_authz;
 mod session_cookie;
 mod socket;
+#[cfg(all(test, feature = "fly"))]
+mod tests;
 
 pub use config::{
     AssetSettings, ForwardSettings, LivecellSection, RecoverySettings, SwitchMode, TrustedProxyMode,
@@ -64,7 +66,7 @@ pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use metrics::idle_metrics;
 pub use notify::LivecellFanout;
 
-pub(crate) use assembly::viewer;
+pub(crate) use assembly::{as_viewer, guard_viewer, page_guard};
 use assembly::{
     guard_mesh_topology, installed_mesh, spawn_attach_reaper, validate_cross_limits,
     validate_endpoint,
@@ -152,6 +154,8 @@ impl Plugin for LivecellPlugin {
         // 裁决入口必须在 Livecell start 之前进入 AppState。
         #[cfg(feature = "authz")]
         dependencies.after::<kxed_plugin_authz::AuthorizationPlugin>();
+        #[cfg(feature = "auth")]
+        dependencies.after::<kxed_plugin_auth::AuthPlugin>();
         let _ = dependencies;
     }
 

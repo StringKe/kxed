@@ -1,0 +1,164 @@
+use super::service::Directory;
+use super::support::Browser;
+use crate::{FlyAccountPlugin, FlyAccounts};
+use axum::{extract::Extension, http::StatusCode, routing::get, Json, Router};
+use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness};
+use kxed_core::RequestContext;
+use kxed_livecell::Viewer;
+use kxed_plugin_auth::{
+    AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore,
+};
+use kxed_plugin_session::{Session, SessionPlugin};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+fn admin_accounts(directory: Arc<Directory>) -> Arc<FlyAccounts> {
+    Arc::new(
+        FlyAccounts::new("/account", "/t/{tenant}/work", directory)
+            .unwrap()
+            .with_guard("admin")
+            .unwrap(),
+    )
+}
+
+fn store() -> Arc<MemoryAuthStore> {
+    Arc::new(MemoryAuthStore::new(16).unwrap())
+}
+
+async fn boot(
+    accounts: Arc<FlyAccounts>,
+    admin: AuthGuard,
+    user: AuthPlugin,
+) -> Result<RunningPluginHarness, PluginHarnessError> {
+    PluginHarness::new()
+        .config_override("audit.actor_id_type", "varchar")
+        .plugin(SessionPlugin::new())
+        .plugin(user.guard(admin))
+        .plugin(FlyAccountPlugin::new(accounts))
+        .boot_http(
+            Router::new()
+                .route("/who", get(who))
+                .route("/login-user", get(login_user)),
+            None,
+        )
+        .await
+}
+
+async fn who(Extension(context): Extension<RequestContext>) -> Json<Value> {
+    let identities = context.identities().map_or_else(Vec::new, |set| {
+        set.iter()
+            .map(|identity| json!({"guard": identity.guard().as_str(), "subject": identity.subject(), "session": identity.auth_session()}))
+            .collect()
+    });
+    Json(Value::Array(identities))
+}
+
+async fn login_user(context: RequestContext, session: Session) -> &'static str {
+    let sessions = context
+        .state::<AuthGuards>()
+        .unwrap()
+        .get("user")
+        .unwrap()
+        .clone();
+    sessions
+        .login(&session, AuthPrincipal::new("bob"), LoginOptions::default())
+        .await
+        .unwrap();
+    "ok"
+}
+
+async fn signed_in(browser: &mut Browser) -> Vec<(String, String)> {
+    let identities: Vec<Value> = serde_json::from_str(&browser.get("/who").await.html).unwrap();
+    identities
+        .iter()
+        .map(|identity| {
+            (
+                identity["guard"].as_str().unwrap().to_string(),
+                identity["subject"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn accounts_on_a_named_guard_pass_a_challenge_without_signing_out_other_guards() {
+    let directory = Arc::new(Directory::default());
+    directory.require_totp();
+    let accounts = admin_accounts(directory);
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(store())
+        .with_sessions()
+        .with_validator(accounts.clone());
+    let mut running = boot(
+        accounts.clone(),
+        admin,
+        AuthPlugin::new().with_store(store()).with_sessions(),
+    )
+    .await
+    .unwrap();
+    let mut browser = Browser {
+        router: running.http().unwrap(),
+        cookie: None,
+    };
+    browser.get("/login-user").await;
+    let bob = ("user".to_string(), "bob".to_string());
+    // 进入挑战前轮换 cookie ID，另一个 guard 的登录必须随新 ID 迁移。
+    assert_eq!(
+        browser.login().await.location.as_deref(),
+        Some("/account/challenge")
+    );
+    assert_eq!(signed_in(&mut browser).await, std::slice::from_ref(&bob));
+    let page = browser.get("/account/challenge").await;
+    let verified = browser
+        .post(
+            "/account/challenge",
+            &page.csrf(),
+            &[("code", "recovery-code")],
+        )
+        .await;
+    assert_eq!(verified.status, StatusCode::SEE_OTHER);
+    let mut identities = signed_in(&mut browser).await;
+    identities.sort();
+    assert_eq!(
+        identities,
+        [("admin".to_string(), "alice".to_string()), bob]
+    );
+
+    let who: Vec<Value> = serde_json::from_str(&browser.get("/who").await.html).unwrap();
+    let alice = who
+        .iter()
+        .find(|identity| identity["guard"] == "admin")
+        .unwrap();
+    let viewer = Viewer::authenticated("alice")
+        .with_guard("admin")
+        .with_auth_session(alice["session"].as_str().unwrap());
+    assert!(accounts.valid(&viewer).await.unwrap());
+    assert!(!accounts
+        .valid(&viewer.clone().with_guard("user"))
+        .await
+        .unwrap());
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn accounts_fail_to_start_when_their_guard_has_no_account_validator() {
+    let directory = Arc::new(Directory::default());
+    let accounts = admin_accounts(directory);
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(store())
+        .with_sessions();
+    let user = AuthPlugin::new()
+        .with_store(store())
+        .with_sessions()
+        .with_validator(accounts.clone());
+    let error = match boot(accounts, admin, user).await {
+        Ok(mut running) => {
+            running.shutdown().await.unwrap();
+            panic!("accounts must not fall back to the default guard");
+        }
+        Err(error) => error.to_string(),
+    };
+    assert!(error.contains("guard `admin`"), "{error}");
+}

@@ -183,6 +183,8 @@ pub struct MountedPage {
     pub connection: String,
     pub csrf: String,
     pub session: String,
+    /// mount 时 viewer 的 guard，首屏写入 `data-livecell-guard` 供浏览器回显。
+    pub guard: Option<String>,
     pub revision: u64,
     pub html: Html,
     pub topics: Vec<String>,

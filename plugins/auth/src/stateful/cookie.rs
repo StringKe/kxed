@@ -98,19 +98,47 @@ impl AuthSessions {
             return Err(AuthError::Unavailable);
         };
         if let Some(previous) = previous.filter(|previous| previous != current) {
-            self.rebind_peers(session, &previous, current).await?;
+            self.rebind_peers(session, &previous, current, false)
+                .await?;
         }
         Ok(())
     }
 
+    /// 不签发新记录时轮换 cookie ID（例如进入二次验证前）；各 guard 已有的登录改绑到新 ID。
+    pub async fn cycle_session(&self, session: &Session) -> Result<(), AuthError> {
+        self.binding()?;
+        let previous = session.id().map(|id| id.to_string());
+        session
+            .cycle_id()
+            .await
+            .map_err(|_| AuthError::Unavailable)?;
+        session.save().await.map_err(|_| AuthError::Unavailable)?;
+        let current = session.id().map(|id| id.to_string());
+        match (previous, current) {
+            (Some(previous), Some(current)) if previous != current => {
+                self.rebind_peers(session, &previous, &current, true).await
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// 改绑失败的 guard 从 session 中移除，按未登录处理，不让它继续引用旧 cookie ID。
-    async fn rebind_peers(&self, session: &Session, from: &str, to: &str) -> Result<(), AuthError> {
+    async fn rebind_peers(
+        &self,
+        session: &Session,
+        from: &str,
+        to: &str,
+        include_self: bool,
+    ) -> Result<(), AuthError> {
         let binding = self.binding()?;
         let Some(peers) = binding.peers.get() else {
             return Ok(());
         };
         let mut dropped = false;
-        for peer in peers.iter().filter(|peer| peer.key != binding.key) {
+        for peer in peers
+            .iter()
+            .filter(|peer| include_self || peer.key != binding.key)
+        {
             let Some(id) = session
                 .get::<String>(&peer.key)
                 .await

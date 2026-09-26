@@ -107,7 +107,10 @@ impl LivecellRuntime {
                     .mount_navigation(&navigation.url, page_viewer.clone(), &session, &old_page)
                     .await
                 {
-                    Ok(mounted) => {
+                    Ok(None) => effects.push(Effect::Redirect {
+                        url: navigation.url.clone(),
+                    }),
+                    Ok(Some(mounted)) => {
                         let payload = NavigationPayload {
                             returns: returns.clone(),
                             dispatches: output.dispatches.clone(),

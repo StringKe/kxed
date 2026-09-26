@@ -54,7 +54,9 @@ async fn load_pending(accounts: &FlyAccounts, session: &Session) -> Result<Pendi
         session.flush().await?;
         return Err(Failure(AccountError::InvalidCredentials));
     }
-    let viewer = kxed_livecell::Viewer::authenticated(pending.subject.clone());
+    let guard = accounts.installed()?.auth.guard().clone();
+    let viewer =
+        kxed_livecell::Viewer::authenticated(pending.subject.clone()).with_guard(guard.as_str());
     if !accounts
         .service
         .session_valid(&viewer, &pending.security_stamp)
@@ -108,7 +110,7 @@ pub(super) async fn login(
             let auth = &accounts.installed()?.auth;
             validate_principal(&challenge.principal, auth.guard())?;
             auth.logout(&session).await?;
-            session.cycle_id().await?;
+            auth.cycle_session(&session).await?;
             session
                 .insert(
                     session::PENDING_KEY,

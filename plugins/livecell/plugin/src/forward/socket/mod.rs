@@ -6,7 +6,7 @@ mod sequence;
 pub(crate) use sequence::RelaySequencer;
 
 use super::attach::PumpDeps;
-use super::wire::{LcHeader, LcOp, LC_VERSION};
+use super::wire::{LcHeader, LcOp};
 use super::LivecellForward;
 use crate::mesh::{LivecellMesh, MeshInbound, OwnerId};
 use crate::socket::{frames_with, PROXY_THRESHOLD};
@@ -55,14 +55,10 @@ impl LivecellForward {
     }
 
     fn socket_header(&self, op: LcOp, channel: u64, viewer: Option<&Viewer>) -> LcHeader {
+        let viewer = viewer.cloned().unwrap_or_else(Viewer::anonymous);
         LcHeader {
-            version: LC_VERSION,
-            epoch: self.epoch,
-            op,
             channel,
-            subject: viewer.and_then(|viewer| viewer.subject().map(str::to_string)),
-            tenant: viewer.and_then(|viewer| viewer.tenant().map(str::to_string)),
-            auth_session: viewer.and_then(|viewer| viewer.auth_session().map(str::to_string)),
+            ..LcHeader::from_viewer(self.epoch, op, &viewer)
         }
     }
 
@@ -182,13 +178,8 @@ fn send_frames(
     };
     for frame in frames {
         let header = LcHeader {
-            version: LC_VERSION,
-            epoch,
-            op: LcOp::Message,
             channel,
-            subject: None,
-            tenant: None,
-            auth_session: None,
+            ..LcHeader::from_viewer(epoch, LcOp::Message, &Viewer::anonymous())
         };
         let Ok(metadata) = header.encode() else {
             return;

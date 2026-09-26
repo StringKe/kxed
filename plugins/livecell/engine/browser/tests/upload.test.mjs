@@ -12,6 +12,7 @@ test('upload sends page credentials, bytes and reports progress', async () => {
       livecellConnection: 'connection-a',
       livecellCsrf: 'csrf-a',
       livecellRevision: '3',
+      livecellGuard: 'admin',
     },
   }
   globalThis.document = { querySelector: () => root }
@@ -54,6 +55,7 @@ test('upload sends page credentials, bytes and reports progress', async () => {
   assert.equal(request.url, '/_livecell/upload')
   assert.equal(request.headers['X-Kxed-Page'], 'page-a')
   assert.equal(request.headers['X-Kxed-Revision'], '3')
+  assert.equal(request.headers['X-Kxed-Guard'], 'admin')
   assert.equal(request.headers['X-Kxed-Upload-Name'], encodeURIComponent(file.name))
   assert.equal(request.body, file)
   assert.deepEqual(progress, [50])

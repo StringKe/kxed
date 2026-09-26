@@ -178,6 +178,7 @@ impl LivecellRuntime {
             connection,
             csrf,
             session,
+            guard: viewer.guard().map(str::to_string),
             revision: 0,
             html,
             topics,

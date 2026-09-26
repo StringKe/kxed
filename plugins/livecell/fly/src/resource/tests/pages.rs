@@ -41,6 +41,7 @@ pub(crate) fn message(
         version: PROTOCOL_VERSION,
         connection: page.connection.clone(),
         page: page.page.clone(),
+        guard: None,
         csrf: page.csrf.clone(),
         revision,
         event_id: event_id.to_string(),

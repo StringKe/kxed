@@ -121,6 +121,7 @@ async fn navigation_resolves_the_actual_dynamic_url() {
         version: PROTOCOL_VERSION,
         connection: mounted.connection.clone(),
         page: mounted.page.clone(),
+        guard: None,
         csrf: mounted.csrf.clone(),
         revision: mounted.revision,
         event_id: "dynamic-navigation".to_string(),

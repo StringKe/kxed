@@ -3,14 +3,14 @@ use super::forward::{
     gone_response_body, unavailable_response_body, LcMessage, LcOp, LcReply, LivecellForward,
 };
 use super::placement::Locality;
-use super::{runtime_error_response, session_cookie, viewer};
+use super::{as_viewer, guard_viewer, runtime_error_response, session_cookie};
 use crate::mesh::{OwnerId, MAX_MESH_PAYLOAD};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::Router;
-use kxed_core::{AppCtx, Identity};
+use kxed_core::AppCtx;
 use kxed_livecell::{ClientKind, Layout, LivecellRuntime, ProtocolError, RuntimeError};
 use serde_json::value::RawValue;
 use std::sync::Arc;
@@ -119,10 +119,10 @@ async fn command(
     if require_query && probe.kind != ClientKind::Query {
         return decode_error_response(runtime.as_ref(), &body);
     }
-    let identity = ctx.identity();
+    let viewer = guard_viewer(ctx.request_context(), probe.guard.as_deref());
     let caller = Caller {
         headers: &headers,
-        subject: identity.as_deref().map(Identity::subject),
+        subject: viewer.subject(),
         peer,
     };
     let _admission = match admit(&forward, caller).await {
@@ -130,7 +130,8 @@ async fn command(
         Err(rejected) => return rejection_response(&rejected),
     };
     if probe.kind == ClientKind::Remount {
-        return session_cookie::remount_command(runtime, forward, ctx, body, &headers).await;
+        return session_cookie::remount_command(runtime, forward, ctx, body, &headers, &viewer)
+            .await;
     }
     message_command(runtime, forward, recovery, ctx, probe, body).await
 }
@@ -145,13 +146,13 @@ async fn handle_local(
         Ok(message) => message,
         Err(error) => return protocol_error_response(error),
     };
-    let identity = ctx.identity();
+    let viewer = guard_viewer(ctx.request_context(), message.guard.as_deref());
     let dead_page = (
         message.page.clone(),
         message.revision,
         message.event_id.clone(),
     );
-    match runtime.handle(message, &viewer(identity.as_deref())).await {
+    match as_viewer(&viewer, runtime.handle(message, &viewer)).await {
         Ok(response) => match runtime.encode_response(&response) {
             Ok(bytes) => json_bytes(StatusCode::OK, bytes),
             Err(error) => runtime_error_response(error),
@@ -228,8 +229,7 @@ async fn deliver_owner(
             limit: MAX_MESH_PAYLOAD,
         });
     }
-    let identity = ctx.identity();
-    let viewer = viewer(identity.as_deref());
+    let viewer = guard_viewer(ctx.request_context(), probe.guard.as_deref());
     match forward.ask_owner(node, op, &viewer, payload.into()).await {
         Ok((
             LcReply::Inline {
@@ -281,6 +281,8 @@ fn local_remount_probe(body: &[u8]) -> bool {
 #[derive(serde::Deserialize)]
 pub(super) struct MessageProbe {
     pub page: String,
+    #[serde(default)]
+    pub guard: Option<String>,
     pub kind: ClientKind,
     pub revision: u64,
     /// 合成的 Remount 信号必须回显它：浏览器靠 event_id 让在途命令失败，

@@ -1,7 +1,9 @@
 use super::{
+    as_viewer,
     forward::{gone_response_body, LivecellForward},
+    guard_viewer,
     placement::Locality,
-    runtime_app_error, viewer,
+    runtime_app_error,
 };
 use kxed_core::{AppErr, Ws, WsFrame};
 use kxed_livecell::{
@@ -42,32 +44,37 @@ pub(super) async fn websocket(
     runtime: Arc<LivecellRuntime>,
     forward_slot: Arc<ForwardSlot>,
 ) -> Result<(), AppErr> {
-    let viewer = viewer(socket.identity().as_deref());
     let Some(frame) = socket.recv().await? else {
         return Ok(());
     };
-    access::authorize(&socket).await?;
-    let Some(forward) = forward_slot.get() else {
-        let message = decode_frame(runtime.as_ref(), frame)?;
-        return local_websocket(socket, runtime, viewer, message).await;
-    };
     let raw = frame_bytes(frame);
     let message = decode_frame_bytes(runtime.as_ref(), &raw)?;
-    match forward.locate(&message.page) {
-        Locality::Foreign(owner) => {
-            proxy::run(socket, runtime, forward, owner, viewer, message, raw).await
+    // 连接的 viewer 由首帧回显的页面 guard 决定，之后各帧都按这个 viewer 比对页面。
+    let viewer = guard_viewer(socket.request_context(), message.guard.as_deref());
+    access::authorize(&socket, &viewer).await?;
+    let scope = viewer.clone();
+    as_viewer(&scope, async move {
+        let Some(forward) = forward_slot.get() else {
+            return local_websocket(socket, runtime, viewer, message).await;
+        };
+        match forward.locate(&message.page) {
+            Locality::Foreign(owner) => {
+                proxy::run(socket, runtime, forward, owner, viewer, message, raw).await
+            }
+            // recovery 开启时本机未命中的死 page 转成一条可回显的 Remount 帧：
+            // 发完即正常关闭，浏览器带表单态原地重挂。
+            Locality::Gone if forward.recovery_enabled() => {
+                let body =
+                    gone_response_body(&message.page, message.revision, Some(&message.event_id));
+                proxy::send_body(&socket, &viewer, runtime.as_ref(), &body).await?;
+                Ok(())
+            }
+            // 放置视图尚未验证到可以宣告缺席：直接关闭，浏览器按退避重连。
+            Locality::Unsettled => Ok(()),
+            _ => local_websocket(socket, runtime, viewer, message).await,
         }
-        // recovery 开启时本机未命中的死 page 转成一条可回显的 Remount 帧：
-        // 发完即正常关闭，浏览器带表单态原地重挂。
-        Locality::Gone if forward.recovery_enabled() => {
-            let body = gone_response_body(&message.page, message.revision, Some(&message.event_id));
-            proxy::send_body(&socket, runtime.as_ref(), &body).await?;
-            Ok(())
-        }
-        // 放置视图尚未验证到可以宣告缺席：直接关闭，浏览器按退避重连。
-        Locality::Unsettled => Ok(()),
-        _ => local_websocket(socket, runtime, viewer, message).await,
-    }
+    })
+    .await
 }
 
 /// 本地路径：与 forward 引入前完全一致，包括 PageNotFound 的 404 关闭语义。
@@ -85,7 +92,7 @@ async fn local_websocket(
         .map_err(runtime_app_error)?
     {
         ConnectOutcome::Remount(signal) => {
-            send(&socket, runtime.as_ref(), &signal).await?;
+            send(&socket, &viewer, runtime.as_ref(), &signal).await?;
             return Ok(());
         }
         ConnectOutcome::Attached(connected) => connected,
@@ -121,7 +128,7 @@ async fn connected_loop(
     let mut page = connected.page;
     let session = connected.session;
     let mut receiver = connected.receiver;
-    send(&socket, runtime.as_ref(), &connected.response).await?;
+    send(&socket, &viewer, runtime.as_ref(), &connected.response).await?;
     // 本地连接的可达性由 socket 自身证明：不周期刷新 connection_seen，engine 会
     // 按「远端连接失联」的规则把一条完全健康的空闲连接连同 page 一起回收。
     // 下限只防止极小 ttl 把刷新变成热循环，必须始终短于它保护的 connection_ttl。
@@ -131,7 +138,7 @@ async fn connected_loop(
     loop {
         tokio::select! {
             _ = keepalive.tick() => {
-                access::authorize(&socket).await?;
+                access::authorize(&socket, &viewer).await?;
                 runtime
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
@@ -140,7 +147,7 @@ async fn connected_loop(
                 let Some(frame) = frame? else {
                     return Ok(());
                 };
-                access::activity(&socket).await?;
+                access::activity(&socket, &viewer).await?;
                 runtime
                     .touch_connection(&session, &page)
                     .map_err(runtime_app_error)?;
@@ -155,11 +162,11 @@ async fn connected_loop(
                     lease.page.clone_from(&response.page);
                 }
                 page = response.page.clone();
-                send(&socket, runtime.as_ref(), &response).await?;
+                send(&socket, &viewer, runtime.as_ref(), &response).await?;
             }
             push = receiver.recv() => match push {
                 Ok(push) if push.applies_to(&page) => {
-                    access::authorize(&socket).await?;
+                    access::authorize(&socket, &viewer).await?;
                     runtime
                         .touch_connection(&session, &page)
                         .map_err(runtime_app_error)?;
@@ -167,7 +174,7 @@ async fn connected_loop(
                         .push_response(&session, &page, &viewer, &push)
                         .await
                         .map_err(runtime_app_error)?;
-                    send(&socket, runtime.as_ref(), &response).await?;
+                    send(&socket, &viewer, runtime.as_ref(), &response).await?;
                 }
                 Ok(_) => {}
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
@@ -178,7 +185,7 @@ async fn connected_loop(
                         })
                         .await
                         .map_err(runtime_app_error)?;
-                    send(&socket, runtime.as_ref(), &response).await?;
+                    send(&socket, &viewer, runtime.as_ref(), &response).await?;
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return Ok(()),
             }
@@ -188,10 +195,11 @@ async fn connected_loop(
 
 async fn send(
     socket: &Ws,
+    viewer: &Viewer,
     runtime: &LivecellRuntime,
     response: &ServerMessage,
 ) -> Result<(), AppErr> {
-    access::authorize(socket).await?;
+    access::authorize(socket, viewer).await?;
     let json = String::from_utf8(
         runtime
             .encode_response(response)

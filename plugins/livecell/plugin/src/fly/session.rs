@@ -1,4 +1,5 @@
 use super::FlyAccountConfig;
+use kxed_core::GuardName;
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::{
     account::{AccountError, AccountService},
@@ -23,6 +24,7 @@ pub(super) struct Installed {
 pub struct FlyAccounts {
     pub(super) base: Arc<str>,
     home: Arc<str>,
+    guard: Option<GuardName>,
     pub(super) service: Arc<dyn AccountService>,
     installed: Arc<RwLock<Option<Arc<Installed>>>>,
 }
@@ -44,9 +46,20 @@ impl FlyAccounts {
         Ok(Self {
             base: Arc::from(base.trim_end_matches('/')),
             home: Arc::from(home),
+            guard: None,
             service,
             installed: Arc::new(RwLock::new(None)),
         })
+    }
+
+    /// 账户属于哪套用户体系；省略时为 `auth.default_guard`。
+    pub fn with_guard(mut self, guard: &str) -> Result<Self, String> {
+        self.guard = Some(GuardName::new(guard).map_err(|error| error.to_string())?);
+        Ok(self)
+    }
+
+    pub(super) fn guard(&self) -> Option<&GuardName> {
+        self.guard.as_ref()
     }
 
     pub(super) fn install(
@@ -107,20 +120,18 @@ impl FlyAccounts {
             .await
             .map_err(auth_error)?
             .as_ref()
-            .map(|identity| crate::viewer(Some(identity))))
+            .map(|identity| crate::assembly::viewer(Some(identity))))
     }
 
     pub async fn valid(&self, viewer: &Viewer) -> Result<bool, AccountError> {
         let Some(session) = viewer.auth_session() else {
             return Ok(false);
         };
-        let Some(record) = self
-            .installed()?
-            .auth
-            .session(session)
-            .await
-            .map_err(auth_error)?
-        else {
+        let auth = &self.installed()?.auth;
+        if viewer.guard() != Some(auth.guard().as_str()) {
+            return Ok(false);
+        }
+        let Some(record) = auth.session(session).await.map_err(auth_error)? else {
             return Ok(false);
         };
         // Viewer 表达不了 token 的 abilities 上限，Panel 只认浏览器 session 记录。
@@ -136,7 +147,7 @@ impl AuthSessionValidator for FlyAccounts {
             let Some(stamp) = &session.principal.security_stamp else {
                 return Ok(false);
             };
-            let viewer = crate::viewer(Some(&session.identity()?));
+            let viewer = crate::assembly::viewer(Some(&session.identity()?));
             self.service
                 .session_valid(&viewer, stamp)
                 .await

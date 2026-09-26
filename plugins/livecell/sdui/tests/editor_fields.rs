@@ -44,6 +44,7 @@ fn patch(
         version: PROTOCOL_VERSION,
         connection: page.connection.clone(),
         page: page.page.clone(),
+        guard: None,
         csrf: page.csrf.clone(),
         revision: page.revision,
         event_id: event_id.to_string(),

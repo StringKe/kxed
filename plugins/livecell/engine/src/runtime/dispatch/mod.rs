@@ -76,8 +76,9 @@ impl LivecellRuntime {
             let old_page = message.page.clone();
             let viewer = state.viewer.clone();
             let session = state.session.clone();
+            let revision = state.revision;
             drop(state);
-            let response = self
+            let Some(response) = self
                 .navigate(
                     old_page,
                     message.event_id.clone(),
@@ -85,7 +86,15 @@ impl LivecellRuntime {
                     viewer.clone(),
                     session,
                 )
-                .await?;
+                .await?
+            else {
+                return self.reload_response(
+                    &message.page,
+                    &message.event_id,
+                    revision,
+                    &message.target,
+                );
+            };
             self.remember_retired(message, viewer, response.clone());
             return Ok(response);
         }

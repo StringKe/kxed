@@ -1,7 +1,10 @@
 use std::sync::{Arc, OnceLock};
 
+/// 页面的访问者。`guard` 是页面所属的用户体系，未登录时同样保留：
+/// page 按整个 Viewer 比对，同一浏览器里其他 guard 的身份不能操作本页。
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Viewer {
+    guard: Option<Arc<str>>,
     subject: Option<Arc<str>>,
     tenant: Option<Arc<str>>,
     auth_session: Option<Arc<str>>,
@@ -36,10 +39,20 @@ impl Viewer {
 
     pub fn authenticated(subject: impl Into<Arc<str>>) -> Self {
         Self {
+            guard: None,
             subject: Some(subject.into()),
             tenant: None,
             auth_session: None,
         }
+    }
+
+    pub fn with_guard(mut self, guard: impl Into<Arc<str>>) -> Self {
+        self.guard = Some(guard.into());
+        self
+    }
+
+    pub fn guard(&self) -> Option<&str> {
+        self.guard.as_deref()
     }
 
     pub fn with_tenant(mut self, tenant: impl Into<Arc<str>>) -> Self {
@@ -82,6 +95,7 @@ impl std::fmt::Debug for Viewer {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Viewer")
+            .field("guard", &self.guard)
             .field("subject", &self.subject)
             .field("tenant", &self.tenant)
             .field(
@@ -169,6 +183,15 @@ mod tests {
         assert_ne!(original, rotated);
         assert_eq!(rotated.auth_session(), Some("secret-two"));
         assert!(!format!("{rotated:?}").contains("secret-two"));
+    }
+
+    #[test]
+    fn guard_distinguishes_viewers_even_when_anonymous() {
+        let user = Viewer::authenticated("7").with_guard("user");
+        assert_ne!(user, Viewer::authenticated("7").with_guard("admin"));
+        assert_eq!(user.guard(), Some("user"));
+        assert_ne!(Viewer::anonymous().with_guard("admin"), Viewer::anonymous());
+        assert!(!Viewer::anonymous().with_guard("admin").is_authenticated());
     }
 
     struct Directory;

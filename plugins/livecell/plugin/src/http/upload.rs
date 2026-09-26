@@ -4,7 +4,7 @@ use super::super::forward::{
     LcOp, LcReply, LcUploadAuth, LcUploadCommit, LcUploadCredentials, LivecellForward,
 };
 use super::super::placement::Locality;
-use super::super::{runtime_error_response, viewer};
+use super::super::{as_viewer, guard_viewer, runtime_error_response};
 use super::{
     admit, failure_response, peer_addr, rejection_response, retry_after, status_with_cookie, Caller,
 };
@@ -13,7 +13,7 @@ use axum::extract::Request;
 use axum::http::header::CONTENT_LENGTH;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use kxed_core::{AppCtx, Identity};
+use kxed_core::AppCtx;
 use kxed_livecell::{LivecellRuntime, RuntimeError, UploadCredentials, UploadedFile, Viewer};
 use std::sync::Arc;
 
@@ -29,15 +29,17 @@ pub(super) async fn upload(
         Ok(credentials) => credentials,
         Err(()) => return runtime_error_response(RuntimeError::InvalidUpload),
     };
-    let identity = ctx.identity();
-    let request_viewer = viewer(identity.as_deref());
+    let guard = headers
+        .get("x-kxed-guard")
+        .and_then(|value| value.to_str().ok());
+    let request_viewer = guard_viewer(ctx.request_context(), guard);
     // 闸门必须在读 body 之前：上传是唯一带 max_upload_bytes 缓冲的写入端点，
     // 放它绕过准入就等于给每个未认证请求预留 32MiB。
     let _admission = match forward.as_ref() {
         Some(forward) => {
             let caller = Caller {
                 headers: &headers,
-                subject: identity.as_deref().map(Identity::subject),
+                subject: request_viewer.subject(),
                 peer,
             };
             match admit(forward, caller).await {
@@ -60,24 +62,27 @@ pub(super) async fn upload(
         }
         None => return (StatusCode::LENGTH_REQUIRED).into_response(),
     };
-    let Some(forward) = forward else {
-        return local_upload(runtime, credentials, declared, request, &request_viewer).await;
-    };
-    match forward.locate(&credentials.page) {
-        Locality::Local => {
-            local_upload(runtime, credentials, declared, request, &request_viewer).await
+    as_viewer(&request_viewer, async {
+        let Some(forward) = forward else {
+            return local_upload(runtime, credentials, declared, request, &request_viewer).await;
+        };
+        match forward.locate(&credentials.page) {
+            Locality::Local => {
+                local_upload(runtime, credentials, declared, request, &request_viewer).await
+            }
+            Locality::Gone => gone_signal(StatusCode::OK),
+            Locality::Unsettled => retry_after(StatusCode::SERVICE_UNAVAILABLE),
+            Locality::Foreign(node) => {
+                let target = Forwarded {
+                    node,
+                    credentials,
+                    declared,
+                };
+                forwarded_upload(runtime, &forward, target, request, &request_viewer).await
+            }
         }
-        Locality::Gone => gone_signal(StatusCode::OK),
-        Locality::Unsettled => retry_after(StatusCode::SERVICE_UNAVAILABLE),
-        Locality::Foreign(node) => {
-            let target = Forwarded {
-                node,
-                credentials,
-                declared,
-            };
-            forwarded_upload(runtime, &forward, target, request, &request_viewer).await
-        }
-    }
+    })
+    .await
 }
 
 struct Forwarded {

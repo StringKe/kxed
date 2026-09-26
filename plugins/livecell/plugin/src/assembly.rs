@@ -4,8 +4,9 @@
 use super::config::LivecellSection;
 use super::forward::LivecellAttachments;
 use super::mesh::{InstalledLivecellMesh, LivecellMesh};
+use kxed_core::audit::{as_actor, Actor};
 use kxed_core::plugin::{AppState, PluginResult, PluginStart};
-use kxed_core::{Identity, ProcessTopology};
+use kxed_core::{Identity, ProcessTopology, RequestContext};
 use kxed_livecell::Viewer;
 use std::sync::Arc;
 
@@ -93,7 +94,8 @@ pub(super) fn validate_endpoint(endpoint: &str) -> PluginResult {
 pub(crate) fn viewer(identity: Option<&Identity>) -> Viewer {
     match identity {
         Some(identity) => {
-            let mut viewer = Viewer::authenticated(identity.subject());
+            let mut viewer =
+                Viewer::authenticated(identity.subject()).with_guard(identity.guard().as_str());
             if let Some(session) = identity.auth_session() {
                 viewer = viewer.with_auth_session(session);
             }
@@ -104,4 +106,45 @@ pub(crate) fn viewer(identity: Option<&Identity>) -> Viewer {
         }
         None => Viewer::anonymous(),
     }
+}
+
+/// 页面按 guard 取 viewer：给定 guard 时只看该 guard 的身份，未登录也记下 guard；
+/// 没有 guard 时取请求的 primary 身份。
+pub(crate) fn guard_viewer(request: Option<&RequestContext>, guard: Option<&str>) -> Viewer {
+    match guard {
+        Some(guard) => {
+            let identity = request.and_then(|request| request.identity_for(guard));
+            match identity {
+                Some(identity) => viewer(Some(&identity)),
+                None => Viewer::anonymous().with_guard(guard),
+            }
+        }
+        None => viewer(request.and_then(RequestContext::identity).as_deref()),
+    }
+}
+
+/// 首屏路径所属的 guard：由 AuthPlugin 的 `auth.guard_paths` 决定；
+/// 没有 AuthPlugin 时为空，viewer 取请求 primary 身份。
+pub(crate) fn page_guard(state: &AppState, path: &str) -> Option<String> {
+    #[cfg(feature = "auth")]
+    if let Some(guards) = state.get::<kxed_plugin_auth::AuthGuards>() {
+        return Some(guards.guard_for_path(path).to_string());
+    }
+    let _ = (state, path);
+    None
+}
+
+/// 组件回调以页面 viewer 作为审计操作者：跨节点转发与服务端推送没有 HTTP 请求作用域，
+/// 本地 WebSocket 的升级请求 primary guard 也不一定是页面的 guard。
+pub(crate) fn as_viewer<F: std::future::Future>(
+    viewer: &Viewer,
+    future: F,
+) -> impl std::future::Future<Output = F::Output> {
+    let actor = match (viewer.guard(), viewer.subject()) {
+        (Some(guard), Some(subject)) => {
+            Actor::new(guard, subject).unwrap_or_else(|_| Actor::system())
+        }
+        _ => Actor::system(),
+    };
+    as_actor(actor, future)
 }

@@ -61,6 +61,14 @@ fn routes() -> Router {
                 "ok"
             }),
         )
+        .route(
+            "/cycle/admin",
+            get(|context: RequestContext, session: Session| async move {
+                let sessions = guards(&context).get("admin").unwrap().clone();
+                sessions.cycle_session(&session).await.unwrap();
+                "ok"
+            }),
+        )
         .route("/who", get(who))
         .route("/admin/who", get(who))
         .route(
@@ -185,6 +193,93 @@ async fn two_guards_share_one_cookie_and_the_path_selects_the_primary_identity()
         send(&router, "/who", both, Some(raw)).await.body,
         "user:alice|user,admin"
     );
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn cycling_the_cookie_id_keeps_every_guard_signed_in_on_the_new_id_only() {
+    let mut running = super::harness()
+        .plugin(SessionPlugin::new())
+        .plugin(plugin())
+        .boot_http(routes(), None)
+        .await
+        .unwrap();
+    let router = running.http().unwrap();
+    let anonymous = send(&router, "/cycle/admin", None, None).await;
+    assert_eq!(anonymous.status, StatusCode::OK);
+    assert_eq!(
+        send(&router, "/who", anonymous.cookie.as_deref(), None)
+            .await
+            .body,
+        "|"
+    );
+
+    let user = send(&router, "/login/user", None, None)
+        .await
+        .cookie
+        .unwrap();
+    let cycled = send(&router, "/cycle/admin", Some(&user), None)
+        .await
+        .cookie
+        .unwrap();
+    assert_ne!(cycled, user);
+    assert_eq!(
+        send(&router, "/who", Some(&cycled), None).await.body,
+        "user:alice|user"
+    );
+    assert_eq!(send(&router, "/who", Some(&user), None).await.body, "|");
+
+    let both = send(&router, "/login/admin", Some(&cycled), None)
+        .await
+        .cookie
+        .unwrap();
+    let rotated = send(&router, "/cycle/admin", Some(&both), None)
+        .await
+        .cookie
+        .unwrap();
+    assert_ne!(rotated, both);
+    assert_eq!(
+        send(&router, "/who", Some(&rotated), None).await.body,
+        "user:alice|admin,user"
+    );
+    assert_eq!(
+        send(&router, "/admin/only", Some(&rotated), None)
+            .await
+            .body,
+        "root"
+    );
+    assert_eq!(send(&router, "/who", Some(&both), None).await.body, "|");
+    let stale = send(&router, "/admin/only", Some(&both), None).await;
+    assert_eq!(stale.status, StatusCode::UNAUTHORIZED);
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_longest_guard_path_prefix_selects_the_primary_guard() {
+    let mut running = super::harness()
+        .config_override(
+            "auth.guard_paths",
+            json!([{"prefix": "/admin", "guard": "admin"}, {"prefix": "/admin/public", "guard": "user"}]),
+        )
+        .plugin(SessionPlugin::new())
+        .plugin(plugin())
+        .boot()
+        .await
+        .unwrap();
+    let guards = running.state::<AuthGuards>().unwrap();
+    for (path, guard) in [
+        ("/admin", "admin"),
+        ("/admin/", "admin"),
+        ("/admin/users/7", "admin"),
+        ("/admin/public", "user"),
+        ("/admin/public/login", "user"),
+        ("/admin/publicity", "admin"),
+        ("/administrator", "user"),
+        ("/", "user"),
+        ("", "user"),
+    ] {
+        assert_eq!(guards.guard_for_path(path).as_str(), guard, "{path}");
+    }
     running.shutdown().await.unwrap();
 }
 

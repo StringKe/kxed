@@ -35,6 +35,7 @@ export class UploadTransport {
       const connection = root.dataset.livecellConnection || ''
       const csrf = root.dataset.livecellCsrf || ''
       const revision = root.dataset.livecellRevision || '0'
+      const guard = root.dataset.livecellGuard || ''
       if (!endpoint || !page || !connection || !csrf) return reject(new Error('Missing Livecell upload credentials'))
       const request = new XMLHttpRequest()
       const abort = () => request.abort()
@@ -47,6 +48,7 @@ export class UploadTransport {
       request.setRequestHeader('X-Kxed-Connection', connection)
       request.setRequestHeader('X-Kxed-Csrf', csrf)
       request.setRequestHeader('X-Kxed-Revision', revision)
+      if (guard) request.setRequestHeader('X-Kxed-Guard', guard)
       request.setRequestHeader('X-Kxed-Upload-Field', encodeURIComponent(field))
       request.setRequestHeader('X-Kxed-Upload-Name', encodeURIComponent(file.name))
       request.setRequestHeader('X-Kxed-Upload-Type', encodeURIComponent(file.type))

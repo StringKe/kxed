@@ -93,7 +93,8 @@ impl LivecellAttachments {
             return Ok((LcReply::Busy, Bytes::new()));
         }
         let message = decode(self.runtime.as_ref(), payload)?;
-        match self.runtime.connect(message, &header.viewer()).await {
+        let viewer = header.viewer();
+        match self.runtime.connect(message, &viewer).await {
             Ok(ConnectOutcome::Remount(signal)) => {
                 let body = self
                     .runtime
@@ -106,13 +107,7 @@ impl LivecellAttachments {
                     .runtime
                     .encode_response(&connected.response)
                     .map_err(InboundFailure::Runtime)?;
-                if !self.attach(
-                    source,
-                    header.epoch,
-                    header.channel,
-                    header.viewer(),
-                    connected,
-                ) {
+                if !self.attach(source, header.epoch, header.channel, viewer, connected) {
                     return Ok((LcReply::Busy, Bytes::new()));
                 }
                 self.reply(body)
@@ -231,18 +226,21 @@ impl LivecellAttachments {
         let current_page = Arc::new(Mutex::new(connected.page.clone()));
         // 回推帧写接入节点的 epoch 而不是 owner 自己的：接入节点重启后通道号从 1
         // 重新分配，不带来源 epoch 就会把旧会话的整份渲染投给新连上的浏览器。
-        let pump = tokio::spawn(push_pump(PumpDeps {
-            runtime: self.runtime.clone(),
-            mesh: self.mesh.clone(),
-            epoch,
-            target: source,
-            channel,
-            session: connected.session.clone(),
-            current_page: current_page.clone(),
-            viewer: viewer.clone(),
-            receiver: connected.receiver,
-            budget: self.push_budget.clone(),
-        }))
+        let pump = tokio::spawn(crate::as_viewer(
+            &viewer,
+            push_pump(PumpDeps {
+                runtime: self.runtime.clone(),
+                mesh: self.mesh.clone(),
+                epoch,
+                target: source,
+                channel,
+                session: connected.session.clone(),
+                current_page: current_page.clone(),
+                viewer: viewer.clone(),
+                receiver: connected.receiver,
+                budget: self.push_budget.clone(),
+            }),
+        ))
         .abort_handle();
         let mut guard = self.inner.lock().expect("Livecell attachments");
         if guard.len() >= self.max_attachments {

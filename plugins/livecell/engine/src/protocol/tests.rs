@@ -10,6 +10,32 @@ fn rejects_unknown_fields() {
 }
 
 #[test]
+fn guard_is_optional_bounded_and_omitted_when_absent() {
+    let message = |guard: &str| {
+        r#"{"version":1,"connection":"c","page":"p",GUARD"csrf":"x","revision":0,"event_id":"e","kind":"connect","target":"connect"}"#.replace("GUARD", guard)
+    };
+    let absent = ClientMessage::decode(message("").as_bytes()).unwrap();
+    assert_eq!(absent.guard, None);
+    assert!(!serde_json::to_string(&absent).unwrap().contains("guard"));
+    let admin = ClientMessage::decode(message(r#""guard":"admin","#).as_bytes()).unwrap();
+    assert_eq!(admin.guard.as_deref(), Some("admin"));
+    assert!(serde_json::to_string(&admin)
+        .unwrap()
+        .contains(r#""guard":"admin""#));
+    let longest = "g".repeat(limits::MAX_GUARD_BYTES);
+    assert!(ClientMessage::decode(message(&format!(r#""guard":"{longest}","#)).as_bytes()).is_ok());
+
+    assert!(matches!(
+        ClientMessage::decode(message(r#""guard":"","#).as_bytes()),
+        Err(ProtocolError::EmptyField("guard"))
+    ));
+    assert!(matches!(
+        ClientMessage::decode(message(&format!(r#""guard":"{longest}g","#)).as_bytes()),
+        Err(ProtocolError::FieldTooLong("guard"))
+    ));
+}
+
+#[test]
 fn rejects_unknown_protocol_version() {
     let input = br#"{"version":2,"connection":"c","page":"p","csrf":"x","revision":0,"event_id":"e","kind":"event","target":"save"}"#;
     assert!(matches!(

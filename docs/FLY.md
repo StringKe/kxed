@@ -22,7 +22,7 @@ Panel 在挂载、事件和只读查询前重新调用 `PanelAccess::allows`。�
 
 `kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。`FlyAccounts::new(base, home, service)` 返回账户句柄，`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段。将句柄放入 `Arc`，同时交给 `FlyAccountPlugin::new` 与 `Panel::new` 的 access 参数。独立使用 Fly 的 host 可以自行实现相同契约。
 
-宿主注册 `SessionPlugin`、`AuthPlugin::new().with_store(store).with_sessions().with_validator(accounts.clone())` 和 `FlyAccountPlugin::new(accounts.clone())`。`FlyAccounts` 同时实现 `AuthSessionValidator` 与 `PanelAccess`。AuthPlugin 拥有 Authentication stage，FlyAccountPlugin 只注册账户路由。cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使用 SessionPlugin 配置。多实例的 AuthStore、SessionStore 和账户数据源由应用选择为共享存储，不按进程数量自动切换。认证机制见 [Auth](AUTH.md)。
+宿主注册 `SessionPlugin`、`AuthPlugin::new().with_store(store).with_sessions().with_validator(accounts.clone())` 和 `FlyAccountPlugin::new(accounts.clone())`。`FlyAccounts` 同时实现 `AuthSessionValidator` 与 `PanelAccess`。账户默认属于 `auth.default_guard`；`FlyAccounts::with_guard(guard)` 把账户放进另一个 guard，此时把 validator 与 `with_sessions()` 配在 `AuthGuard::new(guard)` 上，并用 `auth.guard_paths` 把账户路由与 Panel 路径映射到该 guard。该 guard 没有启用 cookie 登录或缺少 validator 时启动失败。Panel 只接受该 guard 的页面 viewer，同一浏览器里其他 guard 的登录不受账户登录、挑战与登出影响。AuthPlugin 拥有 Authentication stage，FlyAccountPlugin 只注册账户路由。cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使用 SessionPlugin 配置。多实例的 AuthStore、SessionStore 和账户数据源由应用选择为共享存储，不按进程数量自动切换。认证机制见 [Auth](AUTH.md)。
 
 以下路径均相对于 `base`，POST 使用原生表单和随机 CSRF token。密码、验证码、TOTP 密钥与恢复码不进入 Livecell 字段恢复快照。
 
@@ -140,7 +140,7 @@ PostgreSQL 与 MySQL 的 `attach` 和 `create` 对父记录使用写锁，使同
 
 ### 租户权限与数据条件
 
-路径级授权中，casbin 的 domain 来自 `Identity::tenant()`，`RouteAuthorizer` 将 `Viewer` 的 subject 与 tenant 按 authz 默认 guard 交给同一个 enforcer。Fly 的 `access` 进一步判断资源和记录权限。`ViewerProfile.roles` 只用于展示，不能替代当前权限查询。
+路径级授权中，casbin 的 domain 来自 `Identity::tenant()`，`RouteAuthorizer` 将 `Viewer` 的 subject 与 tenant 按 viewer 所属 guard 交给同一个 enforcer，viewer 没有 guard 时按 authz 默认 guard。Fly 的 `access` 进一步判断资源和记录权限。`ViewerProfile.roles` 只用于展示，不能替代当前权限查询。
 
 数据条件由 service 表达。`records(viewer)` 的查询和总数必须使用可信 viewer 的租户条件，不能从 `TableQuery`、表单或 action metadata 推断身份。`find`、`update`、`delete` 需要同时约束主键和租户；`create` 从可信上下文写入租户列。权限检查完成后，写入语句仍须保留这些条件，防止记录归属发生并发变化。
 

@@ -1,5 +1,5 @@
 use super::delivery::EffectDelivery;
-use super::{navigation_target, LivecellRuntime, MountReason, MountedPage};
+use super::{navigation_target, LivecellRuntime, MountReason, MountedPage, NavigationDecision};
 use crate::{
     Assets, CommandError, Dispatch, Effect, RuntimeError, ServerMessage, Viewer, PROTOCOL_VERSION,
 };
@@ -15,6 +15,7 @@ pub(super) struct NavigationPayload {
 }
 
 impl LivecellRuntime {
+    /// `None` 表示宿主要求整页加载，旧 page 保持原状，由调用方回一条 Redirect。
     pub(super) async fn navigate(
         &self,
         old_page: String,
@@ -22,10 +23,13 @@ impl LivecellRuntime {
         url: String,
         viewer: Viewer,
         session: String,
-    ) -> Result<ServerMessage, RuntimeError> {
-        let mounted = self
+    ) -> Result<Option<ServerMessage>, RuntimeError> {
+        let Some(mounted) = self
             .mount_navigation(&url, viewer, &session, &old_page)
-            .await?;
+            .await?
+        else {
+            return Ok(None);
+        };
         let payload = NavigationPayload::default();
         let notification_effect = self.inner.finalize_navigation_notifications(
             &mounted.session,
@@ -53,19 +57,27 @@ impl LivecellRuntime {
             &payload,
             &notification_effect,
         );
-        self.complete_navigation(old_page, response, 0).await
+        self.complete_navigation(old_page, response, 0)
+            .await
+            .map(Some)
     }
 
+    /// `None` 表示宿主裁决为整页加载，没有 mount 任何页面。
     pub(super) async fn mount_navigation(
         &self,
         url: &str,
         viewer: Viewer,
         session: &str,
         old_page: &str,
-    ) -> Result<MountedPage, RuntimeError> {
+    ) -> Result<Option<MountedPage>, RuntimeError> {
         let (path, query) = navigation_target(url)?;
-        self.authorize_navigation(path, query, &viewer, MountReason::Navigate)
-            .await?;
+        if self
+            .authorize_navigation(path, query, &viewer, MountReason::Navigate)
+            .await?
+            == NavigationDecision::Reload
+        {
+            return Ok(None);
+        }
         self.mount_internal(
             path,
             query,
@@ -75,7 +87,34 @@ impl LivecellRuntime {
             MountReason::Navigate,
         )
         .await
+        .map(Some)
         .map_err(RuntimeError::Navigation)
+    }
+
+    pub(super) fn reload_response(
+        &self,
+        page: &str,
+        event_id: &str,
+        revision: u64,
+        url: &str,
+    ) -> Result<ServerMessage, RuntimeError> {
+        let response = ServerMessage {
+            version: PROTOCOL_VERSION,
+            page: page.to_string(),
+            connection: None,
+            csrf: None,
+            event_id: Some(event_id.to_string()),
+            revision,
+            returns: Vec::new(),
+            dispatches: Vec::new(),
+            error: None,
+            assets: Vec::new(),
+            effects: vec![Effect::Redirect {
+                url: url.to_string(),
+            }],
+        };
+        self.inner.check_response(&response)?;
+        Ok(response)
     }
 
     pub(super) async fn complete_navigation(

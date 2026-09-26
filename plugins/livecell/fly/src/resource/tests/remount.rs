@@ -33,6 +33,7 @@ fn remount_message(
         version: PROTOCOL_VERSION,
         connection: dead.connection.clone(),
         page: dead.page.clone(),
+        guard: None,
         csrf: dead.csrf.clone(),
         revision: dead.revision,
         event_id: "remount-1".to_string(),

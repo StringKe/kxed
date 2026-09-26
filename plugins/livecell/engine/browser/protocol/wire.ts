@@ -19,6 +19,7 @@ export interface WireMessage {
   version: number
   connection: string
   page: string
+  guard?: string
   csrf: string
   revision: number
   event_id: string

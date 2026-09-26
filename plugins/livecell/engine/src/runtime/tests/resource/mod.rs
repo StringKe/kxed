@@ -201,6 +201,7 @@ fn message(mounted: &MountedPage, method: &str, revision: u64, event_id: &str) -
         version: PROTOCOL_VERSION,
         connection: mounted.connection.clone(),
         page: mounted.page.clone(),
+        guard: None,
         csrf: mounted.csrf.clone(),
         revision,
         event_id: event_id.to_string(),

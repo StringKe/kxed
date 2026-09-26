@@ -113,13 +113,13 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 页面首屏使用业务 URL 的 GET route，不把所有页面伪装成 `/_livecell`。WebSocket 是默认 mutation transport，未连接时同一个 logical message 可以走 POST fallback。GET 不执行 component handler。QUERY 使用独立 `QueryContext` 和不可变 component receiver，协议拒绝 `updates`，响应不自动 morph，也不增加 revision。
 
-首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livecell` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router，engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决，语义与 `AuthorizationPlugin` 的 path rule 对齐：public path 放行，无 subject 拒绝，策略拒绝也拒绝，均返回 `MountError::Forbidden`（HTTP 403 / WS 拒绝挂载）。未编译 `authz` feature 或未装载 `AuthorizationPlugin` 的进程没有可用的裁决入口，这两条路径保持放行，与首屏在同等情况下的行为一致，不构成额外收紧或放松。
+首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livecell` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router，engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决，语义与 `AuthorizationPlugin` 的 path rule 对齐：public path 放行，无 subject 拒绝，策略拒绝也拒绝，均返回 `MountError::Forbidden`（HTTP 403 / WS 拒绝挂载）；authz 按 viewer 所属 guard 的策略裁决。装载 `AuthPlugin` 时先比对 guard：目标路径按 `auth.guard_paths` 属于另一个 guard 时裁决为 `NavigationDecision::Reload`，navigate 返回只含 `redirect` effect 的响应，旧 page 与 revision 不变，浏览器整页加载目标 URL，由首屏按目标路径重新取身份；event 中的 `navigate` 同样改为 `redirect` effect；remount 没有整页加载的出口，按拒绝处理。既未装载 `AuthPlugin` 也未装载 `AuthorizationPlugin` 的进程没有裁决入口，这两条路径保持放行，与首屏在同等情况下的行为一致。
 
 业务页面 GET 通过 `HttpOnly`、`SameSite=Lax` 的 Livecell session cookie 复用同一 browser session，cookie token 仍与 request identity 绑定。多个 tab 因此能拥有不同 page id 和 connection，同时共享 session notification mailbox；DOM 不暴露该 session token。
 
 QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 和 effect pipeline，但各 adapter 保留自己的 method、连接和副作用约束，不形成第二套 DOM 模型。browser API 中，`$kxed.request.get()` 发现 capability，`query(...)` 强制只读 QUERY，`post(...)` 强制 HTTP mutation，`websocket(...)` 强制已连接的 WebSocket mutation，连接未 ready 时该命令立即以 `Livecell WebSocket is unavailable` 拒绝；`call/update/batch` 的默认 `auto` 策略优先使用 WebSocket，连接不可用时以同一个 event id 和同一份 wire message 走 POST。
 
-文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph。`UploadHandler` 是应用注入的异步存储边界，底座不读取任意磁盘路径，也不决定本地磁盘、对象存储或临时文件策略。上传前后都重新校验 page、connection、CSRF、revision 和 viewer，页面已关闭或 revision 已变化时 fail closed。
+文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph。`UploadHandler` 是应用注入的异步存储边界，底座不读取任意磁盘路径，也不决定本地磁盘、对象存储或临时文件策略。上传前后都重新校验 page、connection、CSRF、revision 和 viewer，页面已关闭或 revision 已变化时 fail closed；请求头 `X-Kxed-Guard` 回显页面 guard，作用与消息的 `guard` 字段相同。
 
 ## 5. Wire protocol
 
@@ -192,6 +192,8 @@ server response 必须包含 `version/page/revision/assets/effects`；`connectio
 
 browser decoder 还限制 JSON depth 32、总 node 65,536、单 object 256 properties、单 array 4,096 items、通用 string 1 MiB、单 dispatch 128 params、wire field 256 UTF-8 bytes、effect kind 64 bytes、URL 16 KiB 和 asset key 1 KiB。server `LivecellLimits` 暴露对应的 request、response、HTML、数量和 chunk 限额；custom config 不能超过 64 KiB request、128 operations、browser 的 16 MiB response、8 MiB HTML、128 returns、128 assets、256 effects、256 dispatches 和 512 chunks 硬上限，response limit 不能低于 8 KiB，HTML 同时不能超过 server response limit。kxed adapter 还要求 response limit 不超过 `max_websocket_chunks × 24 KiB`，所以默认 512 chunks 对应 12 MiB WebSocket response capacity。超限 command 返回可发送的 terminal `resource_limit` outcome；navigation 额外预留 4 KiB 给失败结果，不能生成一个客户端无法接收的错误响应。
 
+可选字段 `guard` 回显首屏 page root 的 `data-livecell-guard`，长度 1 到 32 字节，浏览器没有该属性时省略。宿主按它从请求已认证的多套身份中选取同一 guard 的身份构成 viewer，该 guard 没有登录时 viewer 是该 guard 的匿名者；省略时取请求的 primary 身份。字段只能在已认证身份之间选择，不能声明身份。WebSocket 连接的 viewer 由首帧的 `guard` 决定，之后各帧都按这个 viewer 比对页面。
+
 `connection` 和 CSRF 是 opaque、不可预测并与 session/identity 绑定的值：两者各由 16 字节 `getrandom` 随机数编码为 32 个 hex 字符。`page` 在 `N=1` 且未开启 `livecell.forward.enabled` 时同样是 32 hex 的纯随机值；开启转发后前置 16 hex 的 pinned tag，见 8.1 节。`revision` 只在同一个 page 内单调递增；navigate 挂载新 page 后可以从 0 重新开始，浏览器不得跨 page 比较 revision。过期 request 返回 conflict。`event_id` 在有界窗口内去重，重复提交不能重复执行业务 action。page 级 revision 要求客户端同一时间只发送一个命令；尚未发送的同 target `live` event 可以替换，已经发送的 event 不能假装被浏览器取消。
 
 ## 6. Render 和 morph
@@ -206,7 +208,7 @@ HTML text、attribute、URL 和 JSON script context 分别 escape，不能共用
 
 `MountContext::deny_access()` 拒绝组件挂载，runtime 清理组件并返回 `MountError::Forbidden`。`LiveComponent::authorize_query` 在调用只读 query 或重放查询缓存前异步检查权限，返回 `false` 时不会构造业务 query future。这些钩子用于组合层的入口授权，具体记录和写入条件仍由业务 handler 或 service 检查。
 
-`Viewer::auth_session()` 是宿主提供的登录 session 绑定，不来自客户端字段或 metadata。身份相等判定包含该绑定，登录轮换后的请求不能继续使用旧页面。adapter 转发头的版本为 2，包含此绑定；集群必须使用一致版本，未知版本直接拒绝。Fly 的共享 session 复核见 [账户合同](FLY.md#账户与会话)。
+`Viewer::auth_session()` 是宿主提供的登录 session 绑定，不来自客户端字段或 metadata。身份相等判定包含该绑定，登录轮换后的请求不能继续使用旧页面。`Viewer::guard()` 是页面所属的用户体系：首屏按 `auth.guard_paths` 确定，未登录时同样保留，写入 page root 的 `data-livecell-guard`；同一浏览器里其他 guard 的身份不能操作该页。adapter 转发头的版本为 3，包含 guard 与此绑定；集群必须使用一致版本，未知版本直接拒绝。Fly 的共享 session 复核见 [账户合同](FLY.md#账户与会话)。
 
 每个可 morph 的 region 使用稳定、安全的 token，同时输出 `id="lc-{token}"` 和 `data-livecell-id="{token}"`。browser runtime 使用 `getElementById` 定位，并在同一 animation frame 内按 target 合并 morph。Alpine Morph 的 key 优先级是 `data-livecell-key`、`data-livecell-id`、`id`：同一 page 和同一 region 的稳定 key 保留未被替换的 Alpine state、焦点、selection 和 dirty input；站内导航产生新的 page id，page root key 改变并替换旧 subtree，因此旧页面的 Alpine local state 不会留到新页面。
 
@@ -328,7 +330,7 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 ## 9. 安全合同
 
 - WebSocket upgrade 和每个 HTTP request 都经过 kxed Security、Session、Authentication 和 Authorization pipeline。
-- WebSocket identity 在 upgrade 时固定并存入 connection context，不能从 client frame 声明或替换。
+- WebSocket identity 在 upgrade 时固定并存入 connection context，不能从 client frame 声明或替换；首帧的 `guard` 只在 upgrade 已认证的身份之间选择。
 - private topic subscription 由 server policy 使用 connection identity 判定；topic 字符串本身不是授权证明。
 - POST event 验证 CSRF；WebSocket handshake 绑定同一 session 和 CSRF proof，重连重新验证。
 - event payload、component id、page id、revision、URL、redirect 和 notification action 全部不可信。

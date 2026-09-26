@@ -1,66 +1,102 @@
-//! navigate 与 remount 的目标路径授权：这两条路径由客户端指定路径，不再经过
-//! HTTP router，AuthorizationPlugin 的 path rule 只覆盖 `/_livecell` 本身。
-//! engine 把目标路径交回宿主，这里按与 authz layer 完全相同的语义重新裁决。
+//! navigate 与 remount 的目标路径裁决：这两条路径由客户端指定路径，不再经过
+//! HTTP router，AuthPlugin 的 guard 路径与 AuthorizationPlugin 的 path rule 只覆盖
+//! `/_livecell` 本身。engine 把目标路径交回宿主，这里按 HTTP 首屏相同的语义重新裁决。
 
 use kxed_core::plugin::AppState;
-use kxed_livecell::LivecellRuntime;
+use kxed_livecell::{
+    LivecellRuntime, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision,
+    NavigationDecisionFuture, Viewer,
+};
+use std::sync::Arc;
 
-#[cfg(feature = "authz")]
 pub(super) fn install(runtime: &LivecellRuntime, state: &AppState) {
-    use kxed_plugin_authz::AuthorizationService;
-    let Some(service) = state.get::<AuthorizationService>() else {
-        return;
+    let authorizer = RouteAuthorizer {
+        #[cfg(feature = "auth")]
+        guards: state.get::<kxed_plugin_auth::AuthGuards>(),
+        #[cfg(feature = "authz")]
+        service: state.get::<kxed_plugin_authz::AuthorizationService>(),
     };
-    runtime.navigation_authorizer(std::sync::Arc::new(RouteAuthorizer { service }));
+    let _ = state;
+    if authorizer.is_active() {
+        runtime.navigation_authorizer(Arc::new(authorizer));
+    }
 }
 
-/// 未编译 authz feature 的 binary 没有可用的裁决入口，保持 engine 的放行分支。
-#[cfg(not(feature = "authz"))]
-pub(super) fn install(_runtime: &LivecellRuntime, _state: &AppState) {}
-
-#[cfg(feature = "authz")]
 struct RouteAuthorizer {
-    service: std::sync::Arc<kxed_plugin_authz::AuthorizationService>,
+    #[cfg(feature = "auth")]
+    guards: Option<Arc<kxed_plugin_auth::AuthGuards>>,
+    #[cfg(feature = "authz")]
+    service: Option<Arc<kxed_plugin_authz::AuthorizationService>>,
 }
 
-#[cfg(feature = "authz")]
-impl kxed_livecell::NavigationAuthorizer for RouteAuthorizer {
+impl NavigationAuthorizer for RouteAuthorizer {
     fn authorize<'a>(
         &'a self,
-        request: kxed_livecell::NavigationAuthorizeRequest<'a>,
-    ) -> kxed_livecell::NavigationDecisionFuture<'a> {
+        request: NavigationAuthorizeRequest<'a>,
+    ) -> NavigationDecisionFuture<'a> {
         Box::pin(self.decide(request.path, request.viewer))
     }
 }
 
-#[cfg(feature = "authz")]
 impl RouteAuthorizer {
-    /// 与 authz layer 逐条对齐：public path 放行、无 subject 拒绝、engine 报错拒绝。
-    /// 目标路径是一次页面装载，动作按 GET 求值。
-    async fn decide(
-        &self,
-        path: &str,
-        viewer: &kxed_livecell::Viewer,
-    ) -> kxed_livecell::NavigationDecision {
-        use kxed_livecell::NavigationDecision;
-        if self.service.is_public_path(path) {
-            return NavigationDecision::Allow;
+    fn is_active(&self) -> bool {
+        #[cfg(feature = "auth")]
+        if self.guards.is_some() {
+            return true;
         }
-        let Some(subject) = viewer.subject() else {
-            return NavigationDecision::Deny;
-        };
-        let guard = self.service.default_guard().clone();
-        let Some(identity) = identity_of(guard, subject, viewer.tenant()) else {
-            return NavigationDecision::Deny;
-        };
-        match self.service.authorize(&identity, path, "GET").await {
-            Ok(true) => NavigationDecision::Allow,
-            _ => NavigationDecision::Deny,
+        #[cfg(feature = "authz")]
+        if self.service.is_some() {
+            return true;
         }
+        false
+    }
+
+    /// 目标路径属于另一个 guard 时整页加载，让首屏按目标路径取身份；
+    /// 同一 guard 内再与 authz layer 逐条对齐：public path 放行、无 subject 拒绝、engine 报错拒绝。
+    async fn decide(&self, path: &str, viewer: &Viewer) -> NavigationDecision {
+        #[cfg(feature = "auth")]
+        if let Some(guards) = &self.guards {
+            if viewer.guard() != Some(guards.guard_for_path(path).as_str()) {
+                return NavigationDecision::Reload;
+            }
+        }
+        #[cfg(feature = "authz")]
+        if let Some(service) = &self.service {
+            return authorize(service, path, viewer).await;
+        }
+        let _ = (path, viewer);
+        NavigationDecision::Allow
     }
 }
 
-/// Viewer 只带 subject 与 tenant，按 authz 的默认 guard 裁决；scheme 不参与裁决，用固定标记补齐。
+/// 目标路径是一次页面装载，动作按 GET 求值；viewer 没有 guard 时按 authz 的默认 guard 裁决。
+#[cfg(feature = "authz")]
+async fn authorize(
+    service: &kxed_plugin_authz::AuthorizationService,
+    path: &str,
+    viewer: &Viewer,
+) -> NavigationDecision {
+    if service.is_public_path(path) {
+        return NavigationDecision::Allow;
+    }
+    let Some(subject) = viewer.subject() else {
+        return NavigationDecision::Deny;
+    };
+    let guard = match viewer.guard() {
+        Some(guard) => kxed_core::GuardName::new(guard).ok(),
+        None => Some(service.default_guard().clone()),
+    };
+    let Some(identity) = guard.and_then(|guard| identity_of(guard, subject, viewer.tenant()))
+    else {
+        return NavigationDecision::Deny;
+    };
+    match service.authorize(&identity, path, "GET").await {
+        Ok(true) => NavigationDecision::Allow,
+        _ => NavigationDecision::Deny,
+    }
+}
+
+/// scheme 不参与裁决，用固定标记补齐。
 #[cfg(feature = "authz")]
 fn identity_of(
     guard: kxed_core::GuardName,

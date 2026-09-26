@@ -20,6 +20,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
       livecellPage: 'page-a',
       livecellCsrf: 'csrf-a',
       livecellRevision: '3',
+      livecellGuard: 'admin',
     },
     toggleAttribute() {},
     dispatchEvent(event) {
@@ -179,6 +180,7 @@ test('runtime keeps page scope, extensions, plugins and returns coherent', async
   const socket = FakeWebSocket.instances[0]
   socket.emit('open')
   const connect = socket.sent[0]
+  assert.equal(connect.guard, 'admin')
   socket.emit('message', { data: JSON.stringify({ version: 1, page: 'page-a', event_id: connect.event_id, revision: 3, assets: [], effects: [] }) })
   await new Promise((resolve) => setTimeout(resolve, 0))
 

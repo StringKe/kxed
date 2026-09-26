@@ -84,6 +84,7 @@ impl Fixture {
         let reply = self.browser.get("/who").await;
         let value: serde_json::Value = serde_json::from_str(&reply.html).unwrap();
         let mut viewer = Viewer::authenticated(value["subject"].as_str().unwrap())
+            .with_guard(value["guard"].as_str().unwrap())
             .with_auth_session(value["session"].as_str().unwrap());
         if let Some(tenant) = value["tenant"].as_str() {
             viewer = viewer.with_tenant(tenant);
@@ -186,7 +187,7 @@ fn encode(value: &str) -> String {
 async fn who(Extension(context): Extension<RequestContext>) -> Json<serde_json::Value> {
     Json(match context.identity() {
         Some(identity) => {
-            json!({"subject": identity.subject(), "tenant": identity.tenant(), "session": identity.auth_session()})
+            json!({"guard": identity.guard().as_str(), "subject": identity.subject(), "tenant": identity.tenant(), "session": identity.auth_session()})
         }
         None => json!({"subject": null}),
     })

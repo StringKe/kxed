@@ -71,6 +71,7 @@ pub(super) fn remount_message(
         version: crate::PROTOCOL_VERSION,
         connection: "stale-connection".to_string(),
         page: dead_page.to_string(),
+        guard: None,
         csrf: "stale-csrf".to_string(),
         revision,
         event_id: event_id.to_string(),

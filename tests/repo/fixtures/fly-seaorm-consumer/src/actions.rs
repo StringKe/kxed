@@ -31,6 +31,7 @@ pub async fn verify(store: &SeaOrmStore<model::Entity>, viewer: &Viewer) {
         version: PROTOCOL_VERSION,
         connection: mounted.connection,
         page: mounted.page,
+        guard: None,
         csrf: mounted.csrf,
         revision: mounted.revision,
         event_id: "forged-action".into(),

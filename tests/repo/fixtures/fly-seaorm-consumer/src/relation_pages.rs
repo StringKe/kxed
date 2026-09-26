@@ -158,6 +158,7 @@ pub async fn verify(
                 version: PROTOCOL_VERSION,
                 connection: edit.connection.clone(),
                 page: edit.page.clone(),
+                guard: None,
                 csrf: edit.csrf.clone(),
                 revision: edit.revision,
                 event_id: "save-related".into(),

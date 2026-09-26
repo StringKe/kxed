@@ -10,7 +10,7 @@ pub use session::FlyAccounts;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginDependencies, PluginFuture, PluginShutdown, PluginStart,
 };
-use kxed_plugin_auth::{AuthCapability, AuthSessions};
+use kxed_plugin_auth::{AuthCapability, AuthGuards};
 use kxed_plugin_session::SessionCapability;
 use std::sync::Arc;
 
@@ -33,10 +33,18 @@ impl Plugin for FlyAccountPlugin {
     fn start<'a>(&'a mut self, context: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
             let config = context.config::<FlyAccountConfig>()?;
-            let sessions = context.state::<AuthSessions>()?;
-            if !sessions.supports_sessions() || !sessions.has_validator() {
-                return Err("Fly accounts require AuthPlugin session authentication and an account validator".into());
-            }
+            let guards = context.state::<AuthGuards>()?;
+            let guard = self
+                .accounts
+                .guard()
+                .unwrap_or_else(|| guards.default_guard());
+            let sessions = guards
+                .get(guard.as_str())
+                .cloned()
+                .filter(|sessions| sessions.supports_sessions() && sessions.has_validator());
+            let Some(sessions) = sessions else {
+                return Err(format!("Fly accounts require AuthPlugin session authentication and an account validator on guard `{guard}`").into());
+            };
             self.accounts.install(sessions, config.clone())?;
             if let Err(error) = context.provide(self.accounts.as_ref().clone()) {
                 self.accounts

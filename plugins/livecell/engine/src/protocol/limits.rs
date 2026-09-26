@@ -1,4 +1,6 @@
 pub const PROTOCOL_VERSION: u16 = 1;
+/// 与宿主 guard 名上限一致。
+pub const MAX_GUARD_BYTES: usize = 32;
 pub const MAX_CLIENT_MESSAGE_BYTES: usize = 64 * 1024;
 pub const MAX_BROWSER_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_BROWSER_RESPONSE_CHUNKS: usize = 512;

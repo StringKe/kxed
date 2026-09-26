@@ -3,6 +3,7 @@ export class LivecellPageState {
   endpoint = ''
   connection = ''
   page = ''
+  guard = ''
   csrf = ''
   revision = 0
 
@@ -17,6 +18,7 @@ export class LivecellPageState {
     this.endpoint = element.dataset.livecellEndpoint || ''
     this.connection = element.dataset.livecellConnection || ''
     this.page = element.dataset.livecellPage || ''
+    this.guard = element.dataset.livecellGuard || ''
     this.csrf = element.dataset.livecellCsrf || ''
     this.revision = Number(element.dataset.livecellRevision || 0)
     return Boolean(this.endpoint && this.connection && this.page && this.csrf)

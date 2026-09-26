@@ -44,6 +44,9 @@ impl<'a> NavigationAuthorizeRequest<'a> {
 pub enum NavigationDecision {
     Allow,
     Deny,
+    /// 目标页不能沿用当前 viewer（例如属于另一个 guard）：navigate 改为整页加载，
+    /// 由 HTTP 首屏按目标路径重新确定 viewer；remount 没有整页加载的出口，按拒绝处理。
+    Reload,
 }
 
 impl super::LivecellRuntime {
@@ -55,7 +58,7 @@ impl super::LivecellRuntime {
         query: Option<&str>,
         viewer: &Viewer,
         reason: MountReason,
-    ) -> Result<(), super::RuntimeError> {
+    ) -> Result<NavigationDecision, super::RuntimeError> {
         let authorizer = self
             .inner
             .navigation_authorizer
@@ -63,12 +66,15 @@ impl super::LivecellRuntime {
             .expect("Livecell navigation authorizer")
             .clone();
         let Some(authorizer) = authorizer else {
-            return Ok(());
+            return Ok(NavigationDecision::Allow);
         };
         let request = NavigationAuthorizeRequest::new(path, query, viewer, reason);
         match authorizer.authorize(request).await {
-            NavigationDecision::Allow => Ok(()),
             NavigationDecision::Deny => Err(super::RuntimeError::Forbidden),
+            NavigationDecision::Reload if reason != MountReason::Navigate => {
+                Err(super::RuntimeError::Forbidden)
+            }
+            decision => Ok(decision),
         }
     }
 }

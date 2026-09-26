@@ -65,6 +65,7 @@ async fn main() {
                 version: PROTOCOL_VERSION,
                 connection: mounted.connection.clone(),
                 page: mounted.page.clone(),
+                guard: None,
                 csrf: mounted.csrf.clone(),
                 revision: mounted.revision,
                 event_id: "save".to_string(),

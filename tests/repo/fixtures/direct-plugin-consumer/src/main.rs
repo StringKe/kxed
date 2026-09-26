@@ -108,6 +108,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 version: PROTOCOL_VERSION,
                 connection: mounted.connection.clone(),
                 page: mounted.page.clone(),
+                guard: None,
                 csrf: mounted.csrf.clone(),
                 revision: mounted.revision,
                 event_id: "direct-visit".to_string(),

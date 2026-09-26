@@ -48,7 +48,7 @@ let plugin = AuthPlugin::new()
 
 同一 guard 同时由 cookie 与 bearer 认证时返回 400。
 
-`RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，未匹配时使用 `auth.default_guard`。`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
+`RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`；`AuthGuards::guard_for_path(path)` 给出同一结果，供不经过 HTTP router 的路径（如 Livecell 站内导航）使用。`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
 
 ## 角色与权限
 
@@ -79,7 +79,7 @@ handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `
 
 `issue_token(principal, options)` 返回 `IssuedToken`，含认证记录摘要和原文 `SecretString`。token 使用随机 128-bit 记录 ID 与 256-bit secret，数据库只保存完整 token 的 SHA-256 摘要。原文不能从存储恢复，不进入 Debug、日志或 URL。
 
-`login(session, principal, options)` 验证 principal，撤销本 guard 在该 cookie 上的旧认证记录并轮换 cookie ID。同一 cookie 上已登录的其他 guard 随新 ID 迁移，迁移失败的 guard 被登出。cookie 数据先持久化，认证记录确认写入后才开放身份。写入失败时移除本 guard 的 key；存储故障不能降级成匿名签发或 JWT。
+`login(session, principal, options)` 验证 principal，撤销本 guard 在该 cookie 上的旧认证记录并轮换 cookie ID。同一 cookie 上已登录的其他 guard 随新 ID 迁移，迁移失败的 guard 被登出。cookie 数据先持久化，认证记录确认写入后才开放身份。写入失败时移除本 guard 的 key；存储故障不能降级成匿名签发或 JWT。不签发记录也要轮换 cookie ID 时（例如进入二次验证前）调用 `cycle_session(session)`，各 guard 已有的登录按同一规则迁移；直接调用 `Session::cycle_id` 会让其他 guard 的登录失效。
 
 `LoginOptions` 提供 device、abilities、有效期、闲置超时与登录策略。device 最多 128 bytes，abilities 最多 64 条，每条最多 128 bytes，拒绝重复或空值。默认 abilities 为空，`allows(identity, ability)` 只有显式能力或 `*` 才返回 true。abilities 是 token 的授权上限，不能替代业务行级、租户和操作权限。
 

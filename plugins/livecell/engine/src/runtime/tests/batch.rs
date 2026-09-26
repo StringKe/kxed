@@ -55,6 +55,7 @@ async fn failed_batch_consumes_revision_and_replays_terminal_outcome() {
         version: PROTOCOL_VERSION,
         connection: mounted.connection,
         page: mounted.page,
+        guard: None,
         csrf: mounted.csrf,
         revision: 0,
         event_id: "partial-1".to_string(),

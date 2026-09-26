@@ -62,6 +62,7 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 | --- | --- |
 | HTTP handler 与 HTTP pipeline 内的 middleware | 请求 primary guard 的身份，未登录时 `system` |
 | WebSocket handler 整个连接期间 | 升级请求 primary guard 的身份，未登录时 `system` |
+| Livecell 组件回调、上传 handler 与跨节点转发的 owner 侧处理 | 页面 viewer 所属 guard 与 subject，匿名 viewer 时 `system`；不取 `/_livecell` 请求的 primary guard |
 | Event handler | `event`，事件不携带发布者 |
 | Resident 的 `activate`、`handle`、`tick`、`deactivate` | `resident`，调用方身份不进入实体 task |
 | 认证记录过期清理 | `janitor` |

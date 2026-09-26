@@ -130,12 +130,15 @@ impl Layout {
     }
 
     pub fn document(&self, title: impl Into<String>, mounted: &MountedPage) -> Document {
-        let main = Slot::new("main", "main", mounted.html.clone())
+        let mut main = Slot::new("main", "main", mounted.html.clone())
             .attribute("data-livecell-page", &mounted.page)
             .attribute("data-livecell-connection", &mounted.connection)
             .attribute("data-livecell-csrf", &mounted.csrf)
             .attribute("data-livecell-revision", mounted.revision.to_string())
             .attribute("data-livecell-endpoint", &self.endpoint);
+        if let Some(guard) = &mounted.guard {
+            main = main.attribute("data-livecell-guard", guard);
+        }
         let notifications = Slot::new("notifications", "div", Html::default())
             .attribute("id", "lc-livecell-notifications")
             .attribute("data-livecell-id", "livecell-notifications")

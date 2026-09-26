@@ -183,7 +183,7 @@ async fn foreign_websocket_is_proxied_to_the_owner_and_pushes_return() {
     });
     let send_push = |epoch: Value| {
         let header = json!({
-            "version": 2, "epoch": epoch,
+            "version": 3, "epoch": epoch,
             "op": "Message", "channel": channel, "subject": null, "tenant": null, "auth_session": null,
         });
         peer.tell_segmented(

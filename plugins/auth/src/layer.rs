@@ -8,7 +8,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
-use kxed_core::{GuardName, Identity, IdentitySet, RequestContext};
+use kxed_core::{Identity, IdentitySet, RequestContext};
 use std::sync::Arc;
 
 pub(crate) struct AuthRuntime {
@@ -20,14 +20,12 @@ pub(crate) struct AuthRuntime {
 
 struct PathPolicy {
     default: AuthPolicy,
-    rules: Arc<[PathRule<AuthPolicy>]>,
-    default_guard: GuardName,
-    guards: Arc<[PathRule<GuardName>]>,
+    rules: Arc<[PathRule]>,
 }
 
-struct PathRule<T> {
+struct PathRule {
     prefix: Arc<str>,
-    value: T,
+    value: AuthPolicy,
 }
 
 impl AuthRuntime {
@@ -75,37 +73,19 @@ impl PathPolicy {
             })
             .collect::<Vec<_>>();
         rules.sort_by_key(|rule| std::cmp::Reverse(rule.prefix.len()));
-        let mut guards = config
-            .guard_paths
-            .iter()
-            .map(|rule| PathRule {
-                prefix: Arc::from(rule.prefix.as_str()),
-                value: rule.guard.clone(),
-            })
-            .collect::<Vec<_>>();
-        guards.sort_by_key(|rule| std::cmp::Reverse(rule.prefix.len()));
         Self {
             default: config.default_policy,
             rules: rules.into(),
-            default_guard: config.default_guard.clone(),
-            guards: guards.into(),
         }
     }
 
     fn requires_identity(&self, path: &str) -> bool {
-        longest(&self.rules, path).unwrap_or(&self.default) == &AuthPolicy::Required
+        self.rules
+            .iter()
+            .find(|rule| path_matches(path, &rule.prefix))
+            .map_or(self.default, |rule| rule.value)
+            == AuthPolicy::Required
     }
-
-    fn primary_guard(&self, path: &str) -> &GuardName {
-        longest(&self.guards, path).unwrap_or(&self.default_guard)
-    }
-}
-
-fn longest<'a, T>(rules: &'a [PathRule<T>], path: &str) -> Option<&'a T> {
-    rules
-        .iter()
-        .find(|rule| path_matches(path, &rule.prefix))
-        .map(|rule| &rule.value)
 }
 
 pub(crate) fn transform(
@@ -154,7 +134,7 @@ async fn resolve(
     context: &RequestContext,
     path: &str,
 ) -> Result<(), Rejection> {
-    let mut identities = IdentitySet::new(Some(runtime.policy.primary_guard(path).clone()));
+    let mut identities = IdentitySet::new(Some(runtime.guards.guard_for_path(path).clone()));
     #[cfg(feature = "session")]
     for sessions in runtime
         .guards
@@ -205,7 +185,7 @@ fn bearer_token(request: &Request, max_bytes: usize) -> Result<Option<&str>, Rej
     Ok(Some(token))
 }
 
-fn path_matches(path: &str, prefix: &str) -> bool {
+pub(crate) fn path_matches(path: &str, prefix: &str) -> bool {
     prefix == "/"
         || path == prefix
         || path
