@@ -665,7 +665,7 @@ Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和
 
 运行时日志记录 lifecycle、peer、kind、目标类别和错误，不记录 Fabric payload。Fabric Session 的 reader、writer 或 consumer panic、以及未关闭时意外返回，会先物理关闭该 Session、清除匹配 route、触发重连，并进入有界 Fabric task failure history，使 readiness fail closed。该日志只记录 peer、稳定 task 名和 task id，不渲染 panic message。框架生成的 HTTP、WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只记录稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle` 字段，不渲染 `AppErr` message、panic message、payload、body 或 uid 原值。Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、numeric kind、TaskId 和声明 identity，不包含 panic message、Task payload、result 或 body。应用 handler 自己负责业务日志脱敏。
 
-[`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 提供 readiness、Task 存储错误、live-node decline、session mismatch、节点数超上限、放置探针静默、静默 session 回收、dial 失败、Busy ratio、inbound drop、Presence 收敛期扇出、panic、Livecell 转发失败、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比与跨进程 Event 版本不匹配共二十四条告警。公网 NGINX、Caddy、Gateway API 与 Ingress 示例不暴露 `/metrics`；EC2 从 localhost 抓取，Kubernetes 从集群内直接抓取每个 Pod。
+[`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 提供 readiness、Task 存储错误、live-node decline、session mismatch、节点数超上限、放置探针静默、静默 session 回收、dial 失败、Busy ratio、inbound drop、Presence 收敛期扇出、panic、Livecell 转发失败、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比与跨进程 Event 版本不匹配共二十五条告警。公网 NGINX、Caddy、Gateway API 与 Ingress 示例不暴露 `/metrics`；EC2 从 localhost 抓取，Kubernetes 从集群内直接抓取每个 Pod。
 
 ## 15. 安全和部署示例
 

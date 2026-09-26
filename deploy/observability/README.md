@@ -1,6 +1,6 @@
 # Prometheus 监控
 
-[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共二十四条告警：readiness、Task 存储错误、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比与 Event 版本不匹配。`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
+[`prometheus-rules.yaml`](prometheus-rules.yaml) 是标准 Prometheus rule file，共二十五条告警：readiness、Task 存储错误、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比与 Event 版本不匹配。`tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证；安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
 ```bash
 promtool check rules deploy/observability/prometheus-rules.yaml
@@ -29,7 +29,7 @@ Prometheus 必须为每个 scrape target 保留唯一 `instance`，并让同一�
 7. `KxedRuntimePanic`：覆盖 Task handler、Mapper、Reducer、Event、协议 handler、result dispatch 以及 Resident 的 activate、handle 与 deactivate；dispatch 与 Resident handle 的 panic 计在执行它的进程上。Task 的 `kxed_task_panic_total` 按 `normal|map|reduce` 标注 stage，告警合并同一 target 的 stage。按无 payload 的结构化日志定位 kind、TaskId 和声明 identity，确认重试、幂等键和业务状态后再重放。
 8. `KxedLivecellForwardFailureHigh`：检查 owner 节点存活、mesh session 与 `livecell.forward` 的并发闸和限流预算。
 9. `KxedFabricForeignSettle`：非本 session 登记的 Reply、Reject 或 AckBatch 被丢弃，按协议违规或伪造结算处理，定位发出方。
-10. `KxedFabricGossipAuthReject`：配置了 `fabric.psk` 却有成员发出未认证 kv。先排除 PSK 轮换窗口，再排查 gossip 端口上的未授权进程。
+10. `KxedFabricGossipAuthReject` 或 `KxedFabricAuthReject`：最近 5 分钟有 gossip Syn 或 kv 未通过 `fabric.psk` 认证，或 Fabric cluster 端口的 TCP 握手 MAC 质询失败；计数停止增长 5 分钟后告警熄灭。先排除 PSK 轮换窗口，再排查 gossip 端口或 cluster 端口上的未授权进程，以及放行它们的 NetworkPolicy 与 Security Group 规则。
 11. `KxedPlacementQuorumUndersized`：`fabric.placement.quorum` 不是活节点数的多数派，对称分区可产生双 owner。按实际副本数把 quorum 提到 `N/2 + 1`。
 12. `KxedPlacementUnavailable` 或 `KxedPlacementDegraded`：本进程的 Resident 调用全部返回 `Unavailable`，显式内存模式的 HRW Cron 停止创建 occurrence。持久 Cron 由数据库事务协调，不依赖该放置视图。按 `reason` 标签分流：`quorum` 查 gossip 收敛、PSK 一致与副本数，`empty` 查是否还有成员同时具备 resident hosting 与 `tasks.execution`，`over_limit` 查是否超过 32 节点上限。
 13. `KxedPlacementNeverPrimed`：本进程自启动以来一次租约都没刷新成功，Resident 调用全部 `Unavailable`，notify 全部按 `reason="bootstrapping"` 丢弃。Fabric 视图可能看起来是健康的，`KxedPlacementUnavailable` 不会替它成立。查放置 watch task、PSK 一致、gossip 可达，以及本进程是否同时具备 resident hosting 与 `tasks.execution`。
@@ -43,6 +43,6 @@ Prometheus 必须为每个 scrape target 保留唯一 `instance`，并让同一�
 
 计划内滚动更新期间还会短暂成立 `KxedResidentCallRetryRatioHigh`、`KxedPlacementClaimBackpressure` 与 `KxedEventVersionMismatch`：三条的判据都是比例或持续时间，正常收敛与正常升级窗口不满足。超过一个发布窗口仍然成立就是故障，不要靠延长 silence 掩盖。`KxedPlacementNeverPrimed` 与 `KxedPlacementFenceSkew` 任何时候都不 silence。
 
-PSK 轮换窗口内成立的是 `KxedFabricGossipAuthReject`、`KxedLiveNodesDeclined`、`KxedMeshSessionMismatch` 与 `KxedPlacementDegraded{reason="quorum"}`：持不同密钥的两组进程互相不可见，两个半区都达不到多数派。互相不可见的进程不会互相 dial，`KxedFabricDialFailed` 不因密钥不一致成立。`KxedFabricGossipAuthReject` 在收到对方 gossip Syn 的一侧成立：它的计数包含集群名相同、PSK 派生后缀不同或一侧没有后缀的 Syn。轮换按整批替换执行，见 [`SECURITY.md`](../../SECURITY.md)。
+PSK 轮换窗口内成立的是 `KxedFabricGossipAuthReject`、`KxedLiveNodesDeclined`、`KxedMeshSessionMismatch` 与 `KxedPlacementDegraded{reason="quorum"}`：持不同密钥的两组进程互相不可见，两个半区都达不到多数派。互相不可见的进程不会互相 dial，`KxedFabricDialFailed` 不因密钥不一致成立。`KxedFabricGossipAuthReject` 在收到对方 gossip Syn 的一侧成立：它的计数包含集群名相同、PSK 派生后缀不同或一侧没有后缀的 Syn；整批替换完成、计数停止增长后它在 5 分钟内熄灭。轮换按整批替换执行，见 [`SECURITY.md`](../../SECURITY.md)。
 
 `KxedPlacementQuorumUndersized` 的判据是 `kxed_fabric_peak_live_nodes`，即本进程见过的活节点数高水位，不是当前 tick 的活节点数。因此密钥不一致或网络分区导致的节点数下降不会让它熄灭，少数派一侧同样报警。高水位只增不减，计划内缩容后需要重启进程或由应用调用 `FabricHandle::reset_peak_live_nodes` 才会跟随新规模；在此之前这条告警会持续成立，缩容流程必须包含这一步。

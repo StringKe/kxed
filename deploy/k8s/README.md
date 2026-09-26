@@ -145,7 +145,7 @@ KXED_RUNTIME_CONTEXT=kind-kxed-runtime \
 
 ## Ingress：HTTP 和 WebSocket，L4 用 Service
 
-Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UDP。这里的 Ingress 用显式 path allowlist 把 HTTP 和 WebSocket 送到 `kxed-http`，而 `kxed-tcp` 和 `kxed-udp` 分别是 `type: LoadBalancer` Service。集群必须预先提供名为 `nginx` 的受维护 IngressClass；如果平台的类名不同，按平台设置 `spec.ingressClassName`。本目录只提供标准 Ingress 资源，不捆绑 controller。
+Kubernetes Ingress API 已冻结，只描述 HTTP/HTTPS，不表达任意 TCP/UDP。这里的 Ingress 用显式 path allowlist 把 HTTP 和 WebSocket 送到 `kxed-http`，而 `kxed-tcp` 和 `kxed-udp` 分别是 `type: LoadBalancer` Service。集群必须预先提供名为 `nginx` 的受维护 IngressClass；如果平台的类名不同，按平台设置 `spec.ingressClassName`。本目录只提供标准 Ingress 资源，不捆绑 controller。服务端不发送 WebSocket Ping，Ingress 因此用 ingress-nginx 的 `proxy-read-timeout` 与 `proxy-send-timeout` annotation 把代理读写超时设为 3600 秒，与 EC2 和 Compose 的 NGINX 一致；controller 默认的 60 秒会断开空闲 WebSocket。换用其他 controller 时按它的注解设置同等超时。
 
 Ingress 边界见 https://kubernetes.io/docs/concepts/services-networking/ingress/ 。云平台必须分别支持 TCP 和 UDP LoadBalancer Service；检查每个 Service 的 `status.loadBalancer.ingress`，不要假定两个协议共享一个公网地址。
 
@@ -183,7 +183,9 @@ N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，
 
 `startupProbe` 和 `livenessProbe` 使用 `/healthz`，`readinessProbe` 使用 `/readyz`。发布 `resident_hosting` 的进程在放置面连续 degraded 超过 30 秒后 `/readyz` 返回 503，因此长期 quorum 不成立的 Pod 会被摘出 Service。Pod 进入 terminating 时 endpoint 先被移出 Service，应用收到 SIGTERM 后关闭 admission、在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session。Pod 有 20s 退出窗口，比内部最坏 deadline 多 5 秒余量；PodDisruptionBudget 要求每种 workload 至少保留一个副本。容器以固定非 root UID/GID 运行，root filesystem 只读，关闭 privilege escalation、删除全部 Linux capabilities，并且不挂载 ServiceAccount token。
 
-滚动策略受一条静态不变量约束，由 `cargo xtask kustomize-contract` 强制：同一 overlay 内 `2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - max(maxUnavailable) >= quorum`。`app` 是单 Deployment、quorum 2，用 `maxUnavailable: 0` 与 `maxSurge: 1`。`split` 是 2+2 副本、quorum 3，两个 Deployment 都必须用 `maxUnavailable: 1` 与 `maxSurge: 0`：留 `maxSurge: 1` 会让活节点冲到 6，两组不相交的 3 人组可以同时满足 quorum 并各自激活同一个 Resident。代价是滚动期间 public 可服务副本从 2 降到 1；要同时拿回滚动期可用性与故障容忍需要 3+3 副本加 quorum 5。
+各 Deployment 的 `limits.memory: 512Mi` 是示例起点，不由框架容量上限推导。[`docs/BENCH.md`](../../docs/BENCH.md) 中 Task graph、Task ready、进程 outbound、Event subscriber、Presence route 等内存上限各自独立成立，多项同时接近上限时合计会超过 512Mi；示例把 `tasks.concurrency` 设为 `256`，并发 handler 自身的内存也随之增长。按角色实际启用的 capability 与 `tasks.concurrency`，用压测得到的进程峰值 RSS 加余量设置 limit。超过 limit 的 Pod 会被 OOMKill，它持有的 Task 在租约到期后由其他合格实例接管。
+
+滚动策略受一条静态不变量约束，由 `cargo xtask kustomize-contract` 强制：同一 overlay 内 `2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - max(maxUnavailable) >= quorum`。`app` 是单 Deployment、quorum 2，用 `maxUnavailable: 0` 与 `maxSurge: 1`。`split` 是 2+2 副本、quorum 3。发布流程用一次 apply 同时更新两个 Deployment 的 image，两个 controller 并发滚动，因此 split 还必须满足并发形式 `sum(replicas) - sum(maxUnavailable) >= quorum`。`public` 用 `maxUnavailable: 0` 与 `maxSurge: 1`，`background` 用 `maxUnavailable: 1` 与 `maxSurge: 0`：并发滚动时非 Terminating 节点在 3 到 5 之间，峰值 5 小于两个 quorum，最低 3 不低于 quorum，public 可服务副本始终不少于 2。两侧都用 `maxSurge: 1` 会让活节点冲到 6，两组不相交的 3 人组可以同时满足 quorum 并各自激活同一个 Resident；两侧都用 `maxUnavailable: 1` 会让活节点跌到 2，放置面在滚动期间 degraded。
 
 该不变量不计入已收到 SIGTERM 但仍在 gossip 里的 Terminating Pod，因为 Deployment controller 只保证非 Terminating 的 Pod 数不超过 `replicas + maxSurge`。这一段尾项由运行期的 `kxed_fabric_placement_quorum_undersized` 与 `KxedPlacementQuorumUndersized` 告警兜底。
 
@@ -205,7 +207,7 @@ rollback_overlay=deploy/k8s/rollback/gateway-api
 
 把变量改为表中唯一一个匹配目录。把所选 rollback overlay 保持为声明式来源；重新 apply 普通 overlay 会恢复它的副本数和 mesh seed。生产环境先按本页 image 流程，把会使用的 rollback overlay 固定到当前 release digest。
 
-当前是 `app` 时直接 apply 最终 overlay。RollingUpdate 会保留旧 ready Pod，直到唯一的新 `app` Pod ready：
+当前是 `app` 时直接 apply 最终 overlay。rollback overlay 用 `maxSurge: 0` 与 `maxUnavailable: 1`，避免 quorum 为 1 的新 Pod 与 quorum 为 2 的旧 Pod 同时存活后各自激活同一个 Resident；代价是 Deployment controller 先终止全部旧 Pod，再创建唯一的新 `app` Pod。从旧 Pod 移出 endpoint 到新 Pod ready 之间，`kxed-http`、`kxed-tcp`、`kxed-udp` 没有 endpoint，HTTP 请求失败，已建立的 WebSocket、TCP、UDP 连接断开，需要拉取 image 时窗口更长。因此在停服窗口内执行，或先从外部负载均衡器和 DNS 摘除流量：
 
 ```bash
 kubectl apply -k "$rollback_overlay"

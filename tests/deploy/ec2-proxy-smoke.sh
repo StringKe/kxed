@@ -61,8 +61,9 @@ wait_for_proxy() {
 }
 
 wait_for_application() {
+  local readiness_port="${1:-8080}"
   for ((attempt = 1; attempt <= 40; attempt += 1)); do
-    if docker exec "$app_container" curl --fail --silent http://127.0.0.1:8080/readyz >/dev/null 2>&1; then
+    if docker exec "$app_container" curl --fail --silent "http://127.0.0.1:$readiness_port/readyz" >/dev/null 2>&1; then
       return
     fi
     if [[ "$(docker container inspect --format '{{.State.Running}}' "$app_container")" != "true" ]]; then
@@ -163,8 +164,79 @@ run_caddy() {
   echo "PASS: stock Caddy carried HTTP and WebSocket while direct TCP and UDP stayed available"
 }
 
+start_split_public() {
+  local preset="$1"
+  app_container="kxed-ec2-split-app-$$"
+  docker run --detach \
+    --name "$app_container" \
+    --env-file "deploy/ec2/$preset" \
+    --env KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900 \
+    --env KXED__FABRIC__GOSSIP__BIND=127.0.0.1:7901 \
+    --env KXED__FABRIC__CLUSTER__ADVERTISE=127.0.0.1:7900 \
+    --env KXED__FABRIC__GOSSIP__ADVERTISE=127.0.0.1:7901 \
+    --env KXED__FABRIC__SEEDS= \
+    --env KXED__FABRIC__PLACEMENT__QUORUM=1 \
+    --read-only \
+    --volume /var/lib/kxed \
+    --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
+    --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
+    --cap-drop ALL \
+    --security-opt no-new-privileges \
+    --publish 127.0.0.1::80/tcp \
+    "$image" >/dev/null
+  wait_for_application 9090
+}
+
+# 拆分 public preset 的 8080 不提供 /readyz；target group 经 80 探测时必须读到 9090 的 readiness，业务流量也不能被代理判为不健康。
+assert_split_public_proxy() {
+  local host="$1"
+  local port
+  port="$(published_port 80 tcp)"
+  for ((attempt = 1; attempt <= 40; attempt += 1)); do
+    if curl --fail --silent --header "Host: $host" "http://127.0.0.1:$port/readyz" >/dev/null 2>&1 &&
+      curl --fail --silent --header "Host: $host" "http://127.0.0.1:$port/" >/dev/null 2>&1; then
+      stop_topology
+      return
+    fi
+    sleep 0.5
+  done
+  docker logs "$proxy_container" >&2
+  echo "FAIL: split public proxy did not serve readiness and business HTTP on port 80" >&2
+  exit 1
+}
+
+run_split_public_nginx() {
+  start_split_public kxed-public-nginx.env
+  proxy_container="kxed-ec2-split-nginx-$$"
+  docker run --detach \
+    --name "$proxy_container" \
+    --network "container:$app_container" \
+    --volume "$repo_root/deploy/ec2/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+    nginx:1.29.1-alpine >/dev/null
+  wait_for_proxy
+  assert_split_public_proxy 127.0.0.1
+  echo "PASS: NGINX exposed split public readiness from the management port"
+}
+
+run_split_public_caddy() {
+  start_split_public kxed-public-caddy.env
+  proxy_container="kxed-ec2-split-caddy-$$"
+  docker run --detach \
+    --name "$proxy_container" \
+    --network "container:$app_container" \
+    --env-file deploy/ec2/caddy/caddy-public.env \
+    --volume "$repo_root/deploy/ec2/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+    caddy:2.10.2-alpine >/dev/null
+  wait_for_proxy
+  assert_split_public_proxy localhost
+  echo "PASS: stock Caddy kept split public healthy and exposed readiness from the management port"
+}
+
 require_command docker
 require_command cargo
+require_command curl
 
 run_nginx
 run_caddy
+run_split_public_nginx
+run_split_public_caddy

@@ -10,8 +10,8 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      # 两个 Deployment 同时滚动时活节点最多仍是 4，quorum 3 因此始终是严格多数；
-      # maxSurge 1 会让活节点冲到 6，两组不相交的 3 人组可以同时满足 quorum。
+      # 同一次 apply 让两个 Deployment 并发滚动：public 先扩后缩、background 先缩后扩，
+      # 活节点在 3 到 5 之间，quorum 3 既不失守也始终是严格多数；两侧都缩会跌到 2。
       maxUnavailable: 1
       maxSurge: 0
   selector:

@@ -143,13 +143,21 @@ groups:
           description: An inbound Reply, Reject, or AckBatch referenced a correlation id that was not registered on the session it arrived on. Treat this as a protocol violation or a forged settlement attempt and inspect the peer that sent it.
 
       - alert: KxedFabricGossipAuthReject
-        expr: kxed_fabric_gossip_auth_reject_total > 0
+        expr: increase(kxed_fabric_gossip_auth_reject_total[5m]) > 0
         for: 1m
         labels:
           severity: critical
         annotations:
           summary: kxed Fabric rejected unauthenticated gossip
-          description: This process received gossip for the same cluster name with a different fabric.psk (or with fabric.psk missing on one side), or gossip values without a valid MAC. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
+          description: This process received gossip for the same cluster name with a different fabric.psk (or with fabric.psk missing on one side), or gossip values without a valid MAC in the last five minutes. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
+
+      - alert: KxedFabricAuthReject
+        expr: increase(kxed_fabric_auth_reject_total[5m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: kxed Fabric rejected an unauthenticated cluster connection
+          description: A Fabric TCP handshake on the cluster port failed the fabric.psk MAC challenge in the last five minutes, on either the accepting or the dialling side. Inspect for a PSK mismatch during rollout, or for an unauthorised process that can reach the Fabric cluster port through NetworkPolicy or Security Group rules.
 
       - alert: KxedPlacementQuorumUndersized
         expr: kxed_fabric_placement_quorum_undersized == 1

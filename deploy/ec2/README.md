@@ -70,7 +70,7 @@ printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
 
 同一执行面的全部实例必须写入同一个 PSK。unit 的文件检查只保证 Task 配置存在，不验证 `fabric.toml`；缺失 Fabric PSK 时 mesh 仍可能以未认证模式启动。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
 
-三个拆分角色 preset（`kxed-public-nginx.env`、`kxed-public-caddy.env`、`kxed-background.env`）还设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，本机 Prometheus agent 与 target group health check 都改用这个只在 loopback 的运维端口。两个 `public` preset 的业务端口 `8080` 对 `/healthz`、`/readyz`、`/metrics` 返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 也绑在 loopback 并同样提供这三个路径。
+三个拆分角色 preset（`kxed-public-nginx.env`、`kxed-public-caddy.env`、`kxed-background.env`）还设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，本机 Prometheus agent 改抓这个只在 loopback 的运维端口。两个 `public` preset 的业务端口 `8080` 对 `/healthz`、`/readyz`、`/metrics` 返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 也绑在 loopback 并同样提供这三个路径。load balancer 到不了 loopback，因此公网代理在 `80` 端口转发 `/readyz`：NGINX 先问 `8080`，得到 404 时改问 `9090`；Caddy 按 `KXED_READY_PORT` 选择端口，split public 安装 `caddy-public.env` 把它设为 `9090`，Caddy 自己的 active health check 也用这个端口。所有 preset 的 target group 因此都用代理的 `/readyz`。
 
 N=1 文件把 Fabric 和 gossip 留在 loopback，seeds 为空，可以直接作为普通 backend 使用。N>1 文件中的 `10.0.1.10` 必须改为当前实例的私网地址，`kxed-seed.internal` 必须解析到至少一个存活 seed 的私网地址。`KXED__FABRIC__CLUSTER__ADVERTISE` 和 `KXED__FABRIC__GOSSIP__ADVERTISE` 只能发布其他实例可达的私网地址，不能发布 `0.0.0.0`、`127.0.0.1` 或公网反向代理地址。
 
@@ -127,6 +127,8 @@ NGINX stream 官方文档：
 
 Stock Caddy 的 `reverse_proxy` 原生支持 WebSocket，但不提供通用 TCP/UDP L4 proxy。本目录不依赖第三方 Caddy module。Caddy route 对公开 `/metrics` 返回 404，监控仍直接抓 loopback 应用端口。`KXED_SITE_ADDRESS` 默认是可本地验证的 `http://localhost`；生产设为真实 DNS 名，例如 `api.example.com`，Caddy 会自动申请和续期 HTTPS 证书。安装 Caddyfile、环境文件和 systemd drop-in 后执行：
 
+N=1 与 app preset 安装 `caddy.env`；split public（`kxed-public-caddy.env`）改装 `caddy-public.env`，否则 Caddy 对 `8080/readyz` 的 active health check 得到 404，把唯一的 upstream 判为不健康，所有请求都返回 503。
+
 ```bash
 sudo install -o root -g caddy -m 0640 deploy/ec2/caddy/caddy.env /etc/caddy/kxed.env
 sudo install -o root -g root -m 0644 deploy/ec2/caddy/Caddyfile /etc/caddy/Caddyfile
@@ -140,7 +142,7 @@ sudo systemctl reload-or-restart caddy
 
 Caddy systemd drop-in 同样固定 `LimitNOFILE=65536`，安装后用 `systemctl show caddy -p LimitNOFILE` 确认生效。
 
-使用 `kxed-n1-caddy.env` 或 `kxed-caddy.env` 时，HTTP 只在 loopback 交给 Caddy，业务 TCP `9443/tcp` 和 UDP `9444/udp` 由应用直接监听实例网卡。多实例时把这两个端口放进 AWS Network Load Balancer 的 TCP、UDP target group。UDP target group 的健康检查必须使用 TCP、HTTP 或 HTTPS，可使用业务 TCP `9443`；HTTP `/readyz` 仅在允许 NLB 到 `8080` 时使用。
+使用 `kxed-n1-caddy.env` 或 `kxed-caddy.env` 时，HTTP 只在 loopback 交给 Caddy，业务 TCP `9443/tcp` 和 UDP `9444/udp` 由应用直接监听实例网卡。多实例时把这两个端口放进 AWS Network Load Balancer 的 TCP、UDP target group。UDP target group 的健康检查必须使用 TCP、HTTP 或 HTTPS。`8080` 只绑 loopback，NLB 访问不到；需要 readiness 摘流时用 Caddy 站点端口上的 `/readyz`，只检查端口存活时用业务 TCP `9443`。
 
 Caddy WebSocket 行为见 https://caddyserver.com/docs/caddyfile/directives/reverse_proxy 。AWS NLB 的 TCP/UDP target group 见 https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-target-groups.html 。
 
@@ -170,7 +172,11 @@ test "$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0
 sudo ss -lntup | grep -E ':(80|7900|7901|9443|9444|19443|19444)[[:space:]]'
 ```
 
-NGINX 形状应看到 public `80/9443/9444` 和 loopback upstream `8080/19443/19444`；Caddy 形状应看到 public `80/9443/9444` 和 loopback `8080`。三个拆分角色 preset 另有 loopback `9090`，上面三条 loopback `curl` 需要相应改用 `http://127.0.0.1:9090`。`7900/7901` 可以监听实例网卡，但必须由 Security Group 自引用规则证明只在同一应用执行面可达。target group 的 health check 使用公开 `/readyz` 或受控 health port，不能用 `/healthz` 代替 readiness。
+NGINX 形状应看到 public `80/9443/9444` 和 loopback upstream `8080/19443/19444`；Caddy 形状应看到 public `80/9443/9444` 和 loopback `8080`。三个拆分角色 preset 另有 loopback `9090`，上面三条 loopback `curl` 需要相应改用 `http://127.0.0.1:9090`。`7900/7901` 可以监听实例网卡，但必须由 Security Group 自引用规则证明只在同一应用执行面可达。target group 的 health check 使用代理端口上的 `/readyz`，不能用 `/healthz` 代替 readiness；split public 同样适用，代理会把它转到 `9090`：
+
+```bash
+curl --fail http://127.0.0.1/readyz
+```
 
 ## 发布和退出
 
@@ -203,7 +209,7 @@ curl --fail http://127.0.0.1:8080/metrics | grep '^kxed_fabric_sessions 0$'
 
 配置和入口静态校验由 `tests/deploy/static.sh` 执行。Prometheus 抓取、告警规则和处置合同见 [`deploy/observability`](../observability/README.md)。
 
-构建 full-backend image 后，可以真实并行启动应用与 NGINX、stock Caddy，验证 HTTP、WebSocket、TCP、UDP request/reply 与 UDP Presence push、Task push、result dispatch、公开 metrics 拒绝、端口所有权和 SIGTERM：
+构建 full-backend image 后，可以真实并行启动应用与 NGINX、stock Caddy，验证 HTTP、WebSocket、TCP、UDP request/reply 与 UDP Presence push、Task push、result dispatch、公开 metrics 拒绝、端口所有权、split public 经代理的 `/readyz` 和 SIGTERM：
 
 ```bash
 docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .

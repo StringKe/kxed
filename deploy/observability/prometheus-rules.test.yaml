@@ -238,7 +238,9 @@ tests:
       - series: 'kxed_placement_readiness{job="kxed",instance="public-1"}'
         values: '1 1 0 0 0 0 0'
       - series: 'kxed_fabric_gossip_auth_reject_total{job="kxed",instance="public-1"}'
-        values: '0 0 2 2 2 2 2'
+        values: '0 0 2 2 2 2 2 2 2 2 2 2'
+      - series: 'kxed_fabric_auth_reject_total{job="kxed",instance="public-1"}'
+        values: '0 0 0 3 3 3 3 3 3 3 3 3'
     alert_rule_test:
       - eval_time: 6m
         alertname: KxedPlacementUnavailable
@@ -250,7 +252,7 @@ tests:
             exp_annotations:
               summary: kxed placement surface is unavailable
               description: This process hosts residents and its placement view has been degraded past the readiness window, so every Resident call returns Unavailable. Inspect fabric.psk agreement, placement quorum, tasks.execution, and gossip convergence.
-      - eval_time: 6m
+      - eval_time: 4m
         alertname: KxedFabricGossipAuthReject
         exp_alerts:
           - exp_labels:
@@ -259,7 +261,24 @@ tests:
               severity: critical
             exp_annotations:
               summary: kxed Fabric rejected unauthenticated gossip
-              description: This process received gossip for the same cluster name with a different fabric.psk (or with fabric.psk missing on one side), or gossip values without a valid MAC. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
+              description: This process received gossip for the same cluster name with a different fabric.psk (or with fabric.psk missing on one side), or gossip values without a valid MAC in the last five minutes. Those members are excluded from membership. Inspect for a PSK mismatch or a missing PSK file during rollout, or for an unauthorised process on the gossip port.
+      # 计数停止增长即轮换窗口结束，告警必须熄灭，后续新的拒绝才能再次触发。
+      - eval_time: 11m
+        alertname: KxedFabricGossipAuthReject
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: KxedFabricAuthReject
+        exp_alerts:
+          - exp_labels:
+              instance: public-1
+              job: kxed
+              severity: critical
+            exp_annotations:
+              summary: kxed Fabric rejected an unauthenticated cluster connection
+              description: A Fabric TCP handshake on the cluster port failed the fabric.psk MAC challenge in the last five minutes, on either the accepting or the dialling side. Inspect for a PSK mismatch during rollout, or for an unauthorised process that can reach the Fabric cluster port through NetworkPolicy or Security Group rules.
+      - eval_time: 11m
+        alertname: KxedFabricAuthReject
+        exp_alerts: []
 
   - interval: 1m
     input_series:
