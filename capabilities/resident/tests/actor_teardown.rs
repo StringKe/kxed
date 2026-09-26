@@ -177,6 +177,84 @@ async fn drain_aborts_and_joins_actors_when_budget_is_exhausted() {
     assert!(ownership.is_lost());
 }
 
+static HUNG_STARTED: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+enum Step {
+    Hang,
+    Quick,
+}
+
+/// 第一次激活里的 `Hang` 永不返回，把后面的调用压在邮箱里，直到 actor 被 abort。
+struct Hung;
+
+impl Resident for Hung {
+    type Call = Step;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAMESPACE: &'static str = "kxed.resident.tests.teardown-hung";
+    const KIND: u16 = 41_603;
+    const VERSION: u32 = 1;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
+        Box::pin(async { Ok(Hung) })
+    }
+
+    fn handle<'a>(
+        &'a mut self,
+        step: Step,
+        _ctx: &'a ResidentCtx,
+    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+        Box::pin(async move {
+            if step == Step::Hang {
+                HUNG_STARTED.fetch_add(1, Ordering::SeqCst);
+                std::future::pending::<()>().await;
+            }
+            Ok(Unit)
+        })
+    }
+}
+
+/// abort 不是 handler panic：执行中的调用可能已经执行，回 `Interrupted`；排在它后面、
+/// handler 从没见过的调用原样交回，框架按 `Unavailable` 重试到新的激活上。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn abort_answers_the_running_call_interrupted_and_retries_the_queued_one() {
+    let service = Arc::new(ResidentService::new(
+        teardown_settings(),
+        kxed_core::plugin::AppState::default(),
+    ));
+    let id = ResidentId::new("room-hung").unwrap();
+    let running = tokio::spawn({
+        let resident = service.of::<Hung>(id.clone());
+        async move { resident.call(Step::Hang).await }
+    });
+    wait_until(
+        || HUNG_STARTED.load(Ordering::SeqCst) == 1,
+        "Hang 没有进入 handler",
+    )
+    .await;
+    let queued = tokio::spawn({
+        let resident = service.of::<Hung>(id);
+        async move { resident.call(Step::Quick).await }
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    service.abort_actors();
+    assert!(service.join_actors(Duration::from_secs(5)).await);
+
+    assert_eq!(
+        running.await.unwrap(),
+        Err(kxed_resident::ResidentCallError::Interrupted)
+    );
+    assert_eq!(queued.await.unwrap(), Ok(Unit));
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.call_panic, 0);
+    assert!(snapshot.call_retried_total >= 1);
+}
+
 static WEDGED_DROPPED: AtomicUsize = AtomicUsize::new(0);
 
 struct Wedged;

@@ -2,11 +2,12 @@
 //! 继续消费已排队的调用；以及租约的兜底——冻结的进程收不到任何让出信号，已经排
 //! 进 inbox 的调用不能凭陈旧内存状态执行。
 
-use super::Envelope;
+use super::{CallReply, Envelope, PendingCall};
 use crate::contract::{Resident, ResidentCtx, ResidentFuture};
 use crate::error::ResidentCallError;
 use crate::service::RouteTarget;
 use crate::{ResidentId, ResidentService, ResidentSettings};
+use futures_util::FutureExt;
 use kxed_core::plugin::AppState;
 use kxed_fabric::NodeId;
 use serde::{Deserialize, Serialize};
@@ -115,6 +116,70 @@ async fn a_relocate_signal_wins_over_a_mailbox_that_still_has_queued_work() {
     assert_eq!(snapshot.mailbox_dropped, QUEUED);
 }
 
+static BUSY_ENTERED: Notify = Notify::const_new();
+static BUSY_GATE: Notify = Notify::const_new();
+
+struct Busy;
+
+impl Resident for Busy {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAMESPACE: &'static str = "kxed.resident.tests.actor-busy";
+    const KIND: u16 = 40_804;
+    const VERSION: u32 = 1;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
+        Box::pin(async { Ok(Busy) })
+    }
+
+    fn handle<'a>(
+        &'a mut self,
+        _call: Unit,
+        _ctx: &'a ResidentCtx,
+    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+        Box::pin(async {
+            BUSY_ENTERED.notify_one();
+            BUSY_GATE.notified().await;
+            Ok(Unit)
+        })
+    }
+}
+
+/// drain 撤销归属时 actor 正在执行 handle，回到 loop 顶部先看到的是归属失效；
+/// 停用原因仍必须是 `Shutdown`，业务靠它区分进程退出与迁移。
+#[tokio::test]
+async fn a_busy_actor_deactivates_with_shutdown_when_the_service_drains() {
+    let local = NodeId(1);
+    let (service, placement) =
+        ResidentService::for_clustered_test(settings(), AppState::default(), local);
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let busy = tokio::spawn({
+        let service = service.clone();
+        let id = ResidentId::new("room-busy").unwrap();
+        async move { service.of::<Busy>(id).call(Unit).await }
+    });
+    BUSY_ENTERED.notified().await;
+
+    service.drain();
+    BUSY_GATE.notify_one();
+    busy.await
+        .expect("busy call task")
+        .expect("the in-flight call still gets its reply");
+
+    assert!(
+        service.wait_drained(Duration::from_secs(2)).await,
+        "drain 之后实体没有停用"
+    );
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.deactivate_shutdown, 1);
+    assert_eq!(snapshot.deactivate_relocated, 0);
+}
+
 static PLAIN_HANDLED: AtomicUsize = AtomicUsize::new(0);
 
 struct Plain;
@@ -167,14 +232,16 @@ async fn queued_call_after_lease_lapse_is_rejected_not_executed() {
     let (reply, answered) = oneshot::channel();
     handle
         .inbox
-        .send(Box::new(Envelope::<Plain>::Call { call: Unit, reply }))
+        .send(Box::new(Envelope::<Plain>::Call(PendingCall::new(
+            Unit, reply,
+        ))))
         .await
         .expect("邮箱仍然接收投递");
 
-    assert_eq!(
+    assert!(matches!(
         answered.await.expect("actor 必须给出结论"),
-        Err(ResidentCallError::Unavailable)
-    );
+        CallReply::Returned(ResidentCallError::Unavailable, Unit)
+    ));
     assert_eq!(
         PLAIN_HANDLED.load(Ordering::SeqCst),
         1,
@@ -189,4 +256,55 @@ async fn queued_call_after_lease_lapse_is_rejected_not_executed() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert_eq!(service.metrics_snapshot().deactivate_relocated, 1);
+}
+
+static RETRIED_ACTIVATIONS: AtomicUsize = AtomicUsize::new(0);
+static RETRIED_HANDLED: AtomicUsize = AtomicUsize::new(0);
+
+struct Retried;
+
+impl Resident for Retried {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAMESPACE: &'static str = "kxed.resident.tests.actor-retried";
+    const KIND: u16 = 40_805;
+    const VERSION: u32 = 1;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    fn activate(_ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
+        RETRIED_ACTIVATIONS.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(Retried) })
+    }
+
+    fn handle<'a>(
+        &'a mut self,
+        _call: Unit,
+        _ctx: &'a ResidentCtx,
+    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+        RETRIED_HANDLED.fetch_add(1, Ordering::SeqCst);
+        Box::pin(async { Ok(Unit) })
+    }
+}
+
+/// 排在 Stop 后面的调用从未进过 handler，停用排空把它交回，`ResidentRef::call`
+/// 重试到重新激活的实例，而不是把它当成终局 `Unavailable`。
+#[tokio::test]
+async fn a_call_queued_behind_a_stop_is_retried_on_a_fresh_activation() {
+    let local = NodeId(1);
+    let (service, placement) =
+        ResidentService::for_clustered_test(settings(), AppState::default(), local);
+    let service = Arc::new(service);
+    placement.publish_single(local, local);
+    let resident = service.of::<Retried>(ResidentId::new("room-retried").unwrap());
+    assert_eq!(resident.call(Unit).await, Ok(Unit));
+
+    // current_thread 运行时里 actor 要等本 task 让出才运行，Stop 与随后的 Call 因此按序排进同一个邮箱。
+    assert!(resident.stop().now_or_never().is_none());
+    assert_eq!(resident.call(Unit).await, Ok(Unit));
+    assert_eq!(RETRIED_ACTIVATIONS.load(Ordering::SeqCst), 2);
+    assert_eq!(RETRIED_HANDLED.load(Ordering::SeqCst), 2);
+    assert_eq!(service.metrics_snapshot().deactivate_stopped, 1);
 }

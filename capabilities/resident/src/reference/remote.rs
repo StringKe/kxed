@@ -54,10 +54,10 @@ pub(super) async fn notify<R: Resident>(
     fabric: &FabricHandle,
     node: NodeId,
     id: &ResidentId,
-    call: R::Call,
+    call: &R::Call,
     deadline: Duration,
 ) -> Result<(), ResidentCallError<R::Error>> {
-    let payload = encode_frame::<R>(id, &call, 0)?;
+    let payload = encode_frame::<R>(id, call, 0)?;
     fabric
         .tell_acked(Dest::Node(node), KIND_RESIDENT_NOTIFY, payload, deadline)
         .await

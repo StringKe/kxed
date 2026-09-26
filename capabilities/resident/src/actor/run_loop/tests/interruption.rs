@@ -103,3 +103,69 @@ async fn relocation_cancels_a_pending_tick_before_deactivation() {
     assert!(observed.deactivated.load(Ordering::Acquire));
     assert_eq!(service.metrics_snapshot().deactivate_relocated, 1);
 }
+
+#[derive(Default)]
+struct DetachedState {
+    ctx: Mutex<Option<ResidentCtx>>,
+    activations: AtomicUsize,
+}
+
+/// `activate` 把 ctx 交给 actor 之外的持有者，模拟业务 spawn 的后台任务。
+struct Detached;
+
+impl Resident for Detached {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAMESPACE: &'static str = "kxed.resident.tests.detached-ctx";
+    const KIND: u16 = 40_817;
+    const VERSION: u32 = 1;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::ZERO;
+
+    fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, Unit>> {
+        Box::pin(async move {
+            let state = ctx.state::<DetachedState>().unwrap();
+            state.activations.fetch_add(1, Ordering::SeqCst);
+            *state.ctx.lock().unwrap() = Some(ctx);
+            Ok(Detached)
+        })
+    }
+
+    fn handle<'a>(
+        &'a mut self,
+        _call: Unit,
+        _ctx: &'a ResidentCtx,
+    ) -> ResidentFuture<'a, Result<Unit, Unit>> {
+        Box::pin(async { Ok(Unit) })
+    }
+}
+
+#[tokio::test]
+async fn supersede_or_stop_from_outside_the_actor_ends_an_idle_activation() {
+    let state = AppState::with_framework_state(DetachedState::default()).unwrap();
+    let observed = state.get::<DetachedState>().unwrap();
+    let service = Arc::new(ResidentService::new(settings(), state));
+    let resident = service.of::<Detached>(ResidentId::new("detached").unwrap());
+    assert_eq!(resident.call(Unit).await, Ok(Unit));
+
+    let detached = || observed.ctx.lock().unwrap().take().unwrap();
+    detached().supersede();
+    wait_until(
+        || service.metrics_snapshot().deactivate_superseded == 1,
+        "actor 外的 supersede 没有结束本次激活",
+    )
+    .await;
+    assert_eq!(resident.call(Unit).await, Ok(Unit));
+    assert_eq!(observed.activations.load(Ordering::SeqCst), 2);
+
+    detached().stop();
+    wait_until(
+        || service.metrics_snapshot().deactivate_stopped == 1,
+        "actor 外的 stop 没有结束本次激活",
+    )
+    .await;
+    assert_eq!(resident.call(Unit).await, Ok(Unit));
+    assert_eq!(observed.activations.load(Ordering::SeqCst), 3);
+}

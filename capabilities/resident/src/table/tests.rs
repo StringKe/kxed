@@ -31,7 +31,7 @@ fn install(table: &ResidentTable, index: u16) -> Installed {
             move || {
                 ResidentSlot::new(
                     inbox,
-                    Arc::new(Notify::new()),
+                    Arc::new(ShutdownSignal::default()),
                     Arc::new(Notify::new()),
                     Arc::new(OwnershipGuard::new()),
                     u64::from(index),
@@ -231,7 +231,7 @@ fn a_rejecting_guard_neither_installs_a_slot_nor_moves_the_counter() {
     let make = move || {
         ResidentSlot::new(
             inbox,
-            Arc::new(Notify::new()),
+            Arc::new(ShutdownSignal::default()),
             Arc::new(Notify::new()),
             Arc::new(OwnershipGuard::new()),
             1,
@@ -264,7 +264,7 @@ fn reinstall(table: &Arc<ResidentTable>, key: &ResidentKey, digest: &[u8; 16]) -
             move || {
                 ResidentSlot::new(
                     inbox,
-                    Arc::new(Notify::new()),
+                    Arc::new(ShutdownSignal::default()),
                     Arc::new(Notify::new()),
                     Arc::new(OwnershipGuard::new()),
                     7,

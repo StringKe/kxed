@@ -11,6 +11,7 @@ use crate::ownership::{ActivationGuard, OwnershipGuard};
 use crate::placement::{claim, Locate};
 use crate::table::{
     ClaimAdmission, ClaimStamp, ResidentHandle, ResidentKey, ResidentSlot, ResidentTable,
+    ShutdownSignal,
 };
 use crate::{Resident, ResidentId};
 use kxed_fabric::NodeId;
@@ -105,7 +106,7 @@ impl ResidentService {
         };
         let fence = self.fence.next();
         let (inbox, receiver) = mpsc::channel(self.settings.capacity_mailbox);
-        let shutdown = Arc::new(Notify::new());
+        let shutdown = Arc::new(ShutdownSignal::default());
         let relocate = Arc::new(Notify::new());
         let ownership = Arc::new(OwnershipGuard::new());
         let abort = Arc::new(OnceLock::new());

@@ -167,9 +167,11 @@ impl Plugin for ResidentPlugin {
             // 组里，drain 立刻返回等于把全部 `deactivate` 交给进程退出去丢弃。
             // 自愿收尾的等待又不能吃光整个窗口：`drain` 与 `shutdown` 共用一个 deadline，等满之后 `remaining()` 归零，abort 就没有 join 的余地，强制取消退化成「发了信号但没人证明 future 真的析构过」。
             let reserve = ctx.slice(ABORT_JOIN_FRACTION, ABORT_JOIN_FLOOR);
+            // 执行中的 handle 不与 shutdown 竞争，最长跑满 call_timeout 才轮到 deactivate。
             let budget = self
                 .settings
-                .deactivate_timeout
+                .call_timeout
+                .saturating_add(self.settings.deactivate_timeout)
                 .saturating_add(ctx.slice(DRAIN_GRACE_FRACTION, DRAIN_GRACE_FLOOR))
                 .min(ctx.remaining().saturating_sub(reserve));
             if !service.wait_drained(budget).await {

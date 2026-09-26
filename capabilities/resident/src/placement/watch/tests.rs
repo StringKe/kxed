@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::ownership::OwnershipGuard;
-use crate::table::{ResidentKey, ResidentSlot};
+use crate::table::{ResidentKey, ResidentSlot, ShutdownSignal};
 use crate::ResidentId;
 use kxed_fabric::{AskHandlerError, Envelope, MailboxHandler, NodeId};
 use std::pin::Pin;
@@ -34,7 +34,7 @@ fn install(table: &ResidentTable, index: u16) -> Arc<Notify> {
             move || {
                 ResidentSlot::new(
                     inbox,
-                    Arc::new(Notify::new()),
+                    Arc::new(ShutdownSignal::default()),
                     handed,
                     Arc::new(OwnershipGuard::new()),
                     u64::from(index),

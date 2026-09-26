@@ -4,8 +4,9 @@
 use crate::ownership::OwnershipGuard;
 use crate::ResidentId;
 use std::any::Any;
-use std::sync::atomic::AtomicU64;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
+use tokio::sync::futures::Notified;
 use tokio::sync::{mpsc, Notify, OwnedSemaphorePermit};
 use tokio::task::AbortHandle;
 
@@ -21,12 +22,36 @@ pub(crate) struct ResidentKey {
 /// 共同决定（都由同一个 `R::KIND` 钉住），downcast 失败即框架不变量被打破。
 pub(crate) type ResidentEnvelope = Box<dyn Any + Send>;
 
+/// drain 的关停请求。忙碌的 actor 回到 loop 顶部时先看到的是归属失效，
+/// 只有先于撤销写入的标记能让它把这次停用归为 `Shutdown` 而不是 `Relocated`。
+#[derive(Default)]
+pub(crate) struct ShutdownSignal {
+    requested: AtomicBool,
+    notify: Notify,
+}
+
+impl ShutdownSignal {
+    pub(crate) fn request(&self, ownership: &OwnershipGuard) {
+        self.requested.store(true, Ordering::Release);
+        ownership.revoke();
+        self.notify.notify_one();
+    }
+
+    pub(crate) fn requested(&self) -> bool {
+        self.requested.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn notified(&self) -> Notified<'_> {
+        self.notify.notified()
+    }
+}
+
 /// 一个已激活实体在本机的全部资源：邮箱、关停信号、归属凭证、fence 与容量凭
 /// 证，随 `Drop` 归还。`key_digest` 与放置 HRW 共用同一次哈希，`verified_epoch`
 /// 是 `admit()` 的记忆化标记，`relocate` 是差分 pass 触发 `Relocated` 的信号。sweep 的轮转进度不在这里：它是整张表一份的迭代计划（见 `table.rs`）。
 pub(crate) struct ResidentSlot {
     pub inbox: mpsc::Sender<ResidentEnvelope>,
-    pub shutdown: Arc<Notify>,
+    pub shutdown: Arc<ShutdownSignal>,
     pub relocate: Arc<Notify>,
     pub ownership: Arc<OwnershipGuard>,
     pub fence: u64,
@@ -44,7 +69,7 @@ impl ResidentSlot {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         inbox: mpsc::Sender<ResidentEnvelope>,
-        shutdown: Arc<Notify>,
+        shutdown: Arc<ShutdownSignal>,
         relocate: Arc<Notify>,
         ownership: Arc<OwnershipGuard>,
         fence: u64,

@@ -1,5 +1,5 @@
 //! fence token 的发放规则。fence 是业务对外部存储做
-//! `UPDATE ... WHERE fence < $new` 的唯一防脑裂依据，跨节点单调性本身就是
+//! `UPDATE ... WHERE fence <= $fence` 的唯一防脑裂依据，跨节点单调性本身就是
 //! 合同，所以发放逻辑独立成 module 而不是散在 `route()` 里。
 
 use std::sync::atomic::{AtomicU64, Ordering};

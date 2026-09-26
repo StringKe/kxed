@@ -11,6 +11,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Notify;
 
 /// Resident handler 返回的装箱 future，形状与 `kxed-task` 的 `TaskFuture` 一致。
 pub type ResidentFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -95,6 +96,15 @@ pub trait Resident: Sized + Send + 'static {
     }
 }
 
+/// 一次激活的停用请求，`activate` 与 active loop 的两个 ctx 共享同一份。ctx 可以被
+/// 移进业务的后台任务，请求因此可能在 actor 空闲等待时到达，`wake` 负责把它叫醒。
+#[derive(Default)]
+pub(crate) struct ExitRequest {
+    stop: AtomicBool,
+    superseded: AtomicBool,
+    wake: Notify,
+}
+
 /// 传给 `Resident::activate` / `Resident::handle` 的运行期上下文；全部公开
 /// 方法的返回类型闭包在 `&ResidentId` / `&'static str` / `u64` / `bool` 之
 /// 内，不暴露 `NodeId`、`Dest`、`FabricHandle`、generation 或 owner。
@@ -102,21 +112,18 @@ pub struct ResidentCtx {
     id: ResidentId,
     namespace: &'static str,
     fence: u64,
-    stop: Arc<AtomicBool>,
-    superseded: Arc<AtomicBool>,
+    exit: Arc<ExitRequest>,
     ownership: OwnershipToken,
     state: AppState,
     metrics: Arc<ResidentMetrics>,
 }
 
 impl ResidentCtx {
-    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         id: ResidentId,
         namespace: &'static str,
         fence: u64,
-        stop: Arc<AtomicBool>,
-        superseded: Arc<AtomicBool>,
+        exit: Arc<ExitRequest>,
         ownership: OwnershipToken,
         state: AppState,
         metrics: Arc<ResidentMetrics>,
@@ -125,8 +132,7 @@ impl ResidentCtx {
             id,
             namespace,
             fence,
-            stop,
-            superseded,
+            exit,
             ownership,
             state,
             metrics,
@@ -143,7 +149,7 @@ impl ResidentCtx {
         self.namespace
     }
 
-    /// 结构化抢占 token，供外部存储做 `UPDATE ... WHERE fence < $new` 的 CAS 乐观锁防脑裂：高 32 位为本次激活时刻的 unix 秒，低 32 位为同一秒内的自增序列。
+    /// 结构化抢占 token，供外部存储做 `UPDATE ... SET fence = $fence ... WHERE fence <= $fence` 的 CAS 乐观锁防脑裂（同一次激活内 fence 不变，相等必须放行）：高 32 位为本次激活时刻的 unix 秒，低 32 位为同一秒内的自增序列。
     /// 跨节点接管与进程内重新激活都严格递增：接管方经 `KIND_RESIDENT_RELEASE` 应答吸收前任高水位，未经握手的放行路径靠 takeover window 抬高秒基数。
     /// 因此单调性以「集群时钟偏斜小于一个 takeover window」为前提。
     pub fn fence(&self) -> u64 {
@@ -159,15 +165,17 @@ impl ResidentCtx {
 
     /// 主动请求停用；当前 handle 结束后进入 Yielding，下一次调用重新 activate。
     pub fn stop(&self) {
-        self.stop.store(true, Ordering::Release);
+        self.exit.stop.store(true, Ordering::Release);
+        self.exit.wake.notify_one();
     }
 
     /// 业务发现自己的 CAS 被抢占时调用；本次激活会以 `Superseded` 停用，
     /// 排队等待中的调用会得到 `ResidentCallError::Superseded`。
     pub fn supersede(&self) {
-        if !self.superseded.swap(true, Ordering::AcqRel) {
+        if !self.exit.superseded.swap(true, Ordering::AcqRel) {
             self.metrics.record_superseded();
         }
+        self.exit.wake.notify_one();
     }
 
     /// 与 [`crate::ResidentService`] 内部持有的同一张 `AppState` 表；
@@ -180,13 +188,17 @@ impl ResidentCtx {
 
     /// 是否已经请求停用。
     pub fn stopping(&self) -> bool {
-        self.stop.load(Ordering::Acquire)
+        self.exit.stop.load(Ordering::Acquire)
     }
 
     /// 供 `actor.rs` 的运行循环在每次 `handle` 返回后检查是否需要转入
     /// `Superseded` 停用；不对业务公开，业务只应通过 `supersede()` 触发。
     pub(crate) fn superseded(&self) -> bool {
-        self.superseded.load(Ordering::Acquire)
+        self.exit.superseded.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn exit_requested(&self) -> &Notify {
+        &self.exit.wake
     }
 }
 
@@ -195,36 +207,38 @@ mod tests {
     use super::*;
     use crate::ownership::OwnershipGuard;
 
-    #[test]
-    fn stop_and_supersede_flags_are_observable_through_the_shared_atomics() {
-        let id = ResidentId::new("room-1").expect("valid id");
-        let stop = Arc::new(AtomicBool::new(false));
-        let superseded = Arc::new(AtomicBool::new(false));
-        let metrics = Arc::new(ResidentMetrics::default());
-        let ctx = ResidentCtx::new(
-            id.clone(),
+    fn ctx(exit: &Arc<ExitRequest>, metrics: &Arc<ResidentMetrics>) -> ResidentCtx {
+        ResidentCtx::new(
+            ResidentId::new("room-1").expect("valid id"),
             "chat.room",
             7,
-            stop.clone(),
-            superseded.clone(),
+            exit.clone(),
             OwnershipGuard::new().token(),
             AppState::default(),
             metrics.clone(),
-        );
-        assert_eq!(ctx.id(), &id);
-        assert_eq!(ctx.namespace(), "chat.room");
-        assert_eq!(ctx.fence(), 7);
-        assert!(!ctx.stopping());
-        ctx.stop();
-        assert!(ctx.stopping());
-        assert!(stop.load(Ordering::Acquire));
-        assert!(!ctx.superseded());
+        )
+    }
+
+    #[tokio::test]
+    async fn stop_and_supersede_reach_the_other_ctx_of_the_same_activation() {
+        let exit = Arc::new(ExitRequest::default());
+        let metrics = Arc::new(ResidentMetrics::default());
+        let detached = ctx(&exit, &metrics);
+        let active = ctx(&exit, &metrics);
+        assert_eq!(active.id().as_str(), "room-1");
+        assert_eq!(active.namespace(), "chat.room");
+        assert_eq!(active.fence(), 7);
+        assert!(!active.stopping());
+        detached.stop();
+        assert!(active.stopping());
+        active.exit_requested().notified().await;
+        assert!(!active.superseded());
         assert_eq!(metrics.snapshot(0, 0).superseded_total, 0);
-        ctx.supersede();
-        assert!(ctx.superseded());
-        assert!(superseded.load(Ordering::Acquire));
+        detached.supersede();
+        assert!(active.superseded());
+        active.exit_requested().notified().await;
         assert_eq!(metrics.snapshot(0, 0).superseded_total, 1);
-        ctx.supersede();
+        detached.supersede();
         assert_eq!(metrics.snapshot(0, 0).superseded_total, 1);
     }
 
@@ -234,8 +248,7 @@ mod tests {
             ResidentId::new("room-1").expect("valid id"),
             "chat.room",
             1,
-            Arc::new(AtomicBool::new(false)),
-            Arc::new(AtomicBool::new(false)),
+            Arc::new(ExitRequest::default()),
             OwnershipGuard::new().token(),
             AppState::default(),
             Arc::new(ResidentMetrics::default()),

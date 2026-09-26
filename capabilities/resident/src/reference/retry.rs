@@ -8,12 +8,60 @@ use crate::settings::ResidentCallRetry;
 use crate::table::{ResidentEnvelope, ResidentTable};
 use crate::{Resident, ResidentId};
 use std::time::Duration;
+use tokio::time::Instant;
 
 /// 一次尝试的失败形态。`Retry` 必须把 `R::Call` 原样交回：`R::Call` 不要求
 /// `Clone`，交不回来的路径也就没有第二次尝试可言。
 pub(super) enum AttemptError<R: Resident> {
     Retry(ResidentCallError<R::Error>, R::Call),
     Final(ResidentCallError<R::Error>),
+}
+
+type CallError<R> = ResidentCallError<<R as Resident>::Error>;
+
+impl<R: Resident> AttemptError<R> {
+    pub(super) fn retryable(self) -> Result<(CallError<R>, R::Call), CallError<R>> {
+        match self {
+            Self::Retry(error, call) => Ok((error, call)),
+            Self::Final(error) => Err(error),
+        }
+    }
+}
+
+/// 一次 `call` 或 `notify` 的退避进度，次数与 deadline 任一耗尽就不再重试。
+pub(super) struct Schedule {
+    settings: ResidentCallRetry,
+    entropy: u64,
+    deadline: Instant,
+    attempt: u32,
+}
+
+impl Schedule {
+    pub(super) fn new<R: Resident>(
+        settings: ResidentCallRetry,
+        id: &ResidentId,
+        deadline: Instant,
+    ) -> Self {
+        Self {
+            settings,
+            entropy: entropy::<R>(id),
+            deadline,
+            attempt: 1,
+        }
+    }
+
+    /// 下一次退避会越过 deadline 时同样放弃：绝不为了重试而让调用超时。
+    pub(super) fn next(&mut self) -> Option<Duration> {
+        if self.attempt >= self.settings.attempts {
+            return None;
+        }
+        let backoff = backoff(&self.settings, self.attempt, self.entropy);
+        if Instant::now() + backoff >= self.deadline {
+            return None;
+        }
+        self.attempt += 1;
+        Some(backoff)
+    }
 }
 
 /// 可自动重试的全部结局：`Unavailable`（放置面还没收敛或没有可用 owner）与
@@ -44,14 +92,15 @@ pub(super) fn recover_local<R: Resident>(
     rejected: ResidentEnvelope,
 ) -> AttemptError<R> {
     match rejected.downcast::<Envelope<R>>().map(|envelope| *envelope) {
-        Ok(Envelope::Call { call, .. }) => AttemptError::Retry(error, call),
+        Ok(Envelope::Call(pending)) => AttemptError::Retry(error, pending.into_call()),
+        Ok(Envelope::Notify { call }) => AttemptError::Retry(error, call),
         _ => AttemptError::Final(error),
     }
 }
 
 /// 抖动的熵源是这个 key 自己的放置 digest：`rand` 不在依赖里，而同一个实体的
 /// 重试节奏本来就该稳定可复现——随机化只会让「这个房间为什么慢」无从解释。
-pub(super) fn entropy<R: Resident>(id: &ResidentId) -> u64 {
+fn entropy<R: Resident>(id: &ResidentId) -> u64 {
     let digest = ResidentTable::digest_of(R::NAMESPACE, id.as_str());
     u64::from_le_bytes([
         digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
@@ -60,7 +109,7 @@ pub(super) fn entropy<R: Resident>(id: &ResidentId) -> u64 {
 
 /// 指数退避加半程抖动：真正等待落在基数的 50% 到 100% 之间，被同一次视图变化
 /// 唤醒的一批调用因此不会在同一毫秒再次一起撞上放置面。
-pub(super) fn backoff(retry: &ResidentCallRetry, attempt: u32, entropy: u64) -> Duration {
+fn backoff(retry: &ResidentCallRetry, attempt: u32, entropy: u64) -> Duration {
     let shift = attempt.saturating_sub(1).min(16);
     let base = retry
         .initial_backoff

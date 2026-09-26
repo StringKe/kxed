@@ -3,7 +3,7 @@
 //! vtable。三者都复用与本地 `ResidentRef` 调用同一个准入判定，不另开一条。
 
 use super::{ResidentService, RouteError, RouteTarget};
-use crate::actor::Envelope;
+use crate::actor::{CallReply, Envelope, PendingCall};
 use crate::error::{ResidentCallError, ResidentError};
 use crate::metrics::{MailboxRejectReason, NotifyDropReason, ReleaseOutcome};
 use crate::placement::Locate;
@@ -168,17 +168,21 @@ pub(crate) async fn accept_call<R: Resident>(
         Err(_) => return ResidentCallReply::NotOwner,
     };
     let (reply_tx, reply_rx) = oneshot::channel();
-    let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Call {
-        call,
-        reply: reply_tx,
-    });
-    if handle.inbox.try_send(envelope).is_err() {
-        return ResidentCallReply::Busy;
+    let envelope: ResidentEnvelope =
+        Box::new(Envelope::<R>::Call(PendingCall::new(call, reply_tx)));
+    if let Err(error) = handle.inbox.try_send(envelope) {
+        // 邮箱关闭说明这次激活正在停用，与本地路径的 `Unavailable` 同义：让调用方重新选路。
+        return match record_mailbox_reject(service, error) {
+            MailboxRejectReason::Full => ResidentCallReply::Busy,
+            MailboxRejectReason::Closed => ResidentCallReply::NotOwner,
+        };
     }
     match reply_rx.await {
-        Err(_actor_gone) => ResidentCallReply::Panic,
-        Ok(Ok(reply)) => encode_business_reply::<R>(&reply, reply_limit),
-        Ok(Err(error)) => map_call_error::<R>(error),
+        Err(_reply_dropped) => map_call_error::<R>(ResidentCallError::Interrupted),
+        Ok(CallReply::Done(Ok(reply))) => encode_business_reply::<R>(&reply, reply_limit),
+        Ok(CallReply::Done(Err(error)) | CallReply::Returned(error, _)) => {
+            map_call_error::<R>(error)
+        }
     }
 }
 
@@ -222,8 +226,9 @@ fn map_call_error<R: Resident>(error: ResidentCallError<R::Error>) -> ResidentCa
         // 超时有专属变体：`Busy` 的合同是「没执行过，可安全重试」，而超时的
         // handler 可能已经把副作用做了一半，两者不能合并。
         ResidentCallError::Timeout => ResidentCallReply::Timeout,
-        // owner 侧本地投递不经过传输层，永远不会产生这个变体。
-        ResidentCallError::Interrupted => ResidentCallReply::Busy,
+        // actor 在 handler 执行中被 abort：可能已执行，不能折成可重试的 `Busy`。
+        // wire 上与超时共用「可能已执行、不重试」的 `Timeout`。
+        ResidentCallError::Interrupted => ResidentCallReply::Timeout,
         ResidentCallError::Unavailable | ResidentCallError::Closed => ResidentCallReply::NotOwner,
         ResidentCallError::NotRegistered => ResidentCallReply::NotRegistered,
     }
@@ -258,19 +263,23 @@ pub(crate) fn accept_notify<R: Resident>(
     let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify { call });
     match handle.inbox.try_send(envelope) {
         Ok(()) => NotifyOutcome::Queued,
-        Err(TrySendError::Full(_)) => {
-            service
-                .metrics()
-                .record_mailbox_reject(MailboxRejectReason::Full);
-            NotifyOutcome::Dropped(NotifyDropReason::Mailbox)
-        }
-        Err(TrySendError::Closed(_)) => {
-            service
-                .metrics()
-                .record_mailbox_reject(MailboxRejectReason::Closed);
+        Err(error) => {
+            record_mailbox_reject(service, error);
             NotifyOutcome::Dropped(NotifyDropReason::Mailbox)
         }
     }
+}
+
+fn record_mailbox_reject<T>(
+    service: &ResidentService,
+    error: TrySendError<T>,
+) -> MailboxRejectReason {
+    let reason = match error {
+        TrySendError::Full(_) => MailboxRejectReason::Full,
+        TrySendError::Closed(_) => MailboxRejectReason::Closed,
+    };
+    service.metrics().record_mailbox_reject(reason);
+    reason
 }
 
 /// owner 侧处理一次 `KIND_RESIDENT_RELEASE`（设计 §5.3）：

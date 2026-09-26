@@ -2,15 +2,15 @@
 //! 占性来自「每实体一个 task、一个 inbox」这个结构本身——同一时刻只有这一
 //! 个 `tokio::spawn` 的任务持有 `&mut R`，不依赖任何锁。
 
+use crate::contract::ExitRequest;
 use crate::error::ResidentCallError;
 use crate::metrics::{ActivateOutcome, ResidentMetrics};
 use crate::ownership::{ActivationGuard, OwnershipGuard};
-use crate::table::{ResidentEnvelope, ResidentKey, ResidentTable};
+use crate::table::{ResidentEnvelope, ResidentKey, ResidentTable, ShutdownSignal};
 use crate::{DeactivateReason, Resident, ResidentCtx, ResidentId};
 use futures_util::FutureExt;
 use kxed_core::plugin::AppState;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, Notify};
@@ -18,23 +18,26 @@ use tokio::task::AbortHandle;
 use tokio::time::timeout;
 
 mod cleanup;
+mod pending;
 mod run_loop;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use pending::PendingCall;
+
 /// actor 邮箱里按 `R` 类型化的消息；投递方与消费方由同一个 `R::KIND` 钉在
 /// 同一个 slot 上，因此 downcast 回这个类型总是成功。
 pub(crate) enum Envelope<R: Resident> {
-    Call {
-        call: R::Call,
-        reply: oneshot::Sender<Result<R::Reply, ResidentCallError<R::Error>>>,
-    },
-    Notify {
-        call: R::Call,
-    },
-    Stop {
-        reply: oneshot::Sender<bool>,
-    },
+    Call(PendingCall<R>),
+    Notify { call: R::Call },
+    Stop { reply: oneshot::Sender<bool> },
+}
+
+/// 一次 Call 的结局。`Returned` 表示 handler 从未见过这次调用，`R::Call` 原样交回，
+/// 调用方可以按新视图换 owner 重试；`Done` 之后不论成败都不再重试。
+pub(crate) enum CallReply<R: Resident> {
+    Done(Result<R::Reply, ResidentCallError<R::Error>>),
+    Returned(ResidentCallError<R::Error>, R::Call),
 }
 
 /// 冷激活所需资源随 actor 移动；表内提交完成后才 spawn，取消清理因此不会重入分片写锁。
@@ -42,7 +45,7 @@ pub(crate) struct ActorArgs {
     pub id: ResidentId,
     pub fence: u64,
     pub receiver: mpsc::Receiver<ResidentEnvelope>,
-    pub shutdown: Arc<Notify>,
+    pub shutdown: Arc<ShutdownSignal>,
     pub relocate: Arc<Notify>,
     /// 与 slot 共享的归属凭证；actor 在任何一条退出路径上都先撤销它，业务的
     /// 自驱 IO 因此总是先于 `deactivate` 停下。
@@ -105,14 +108,12 @@ async fn run<R: Resident>(args: ActorArgs) {
         ..
     } = args;
 
-    let stop_flag = Arc::new(AtomicBool::new(false));
-    let superseded_flag = Arc::new(AtomicBool::new(false));
+    let exit = Arc::new(ExitRequest::default());
     let activate_ctx = ResidentCtx::new(
         id.clone(),
         R::NAMESPACE,
         fence,
-        stop_flag.clone(),
-        superseded_flag.clone(),
+        exit.clone(),
         ownership.token(),
         state.clone(),
         metrics.clone(),
@@ -144,8 +145,7 @@ async fn run<R: Resident>(args: ActorArgs) {
         id,
         R::NAMESPACE,
         fence,
-        stop_flag,
-        superseded_flag,
+        exit,
         ownership.token(),
         state,
         metrics.clone(),
@@ -197,7 +197,7 @@ async fn run<R: Resident>(args: ActorArgs) {
 async fn run_activate<R: Resident>(
     ctx: ResidentCtx,
     deadline: Duration,
-    shutdown: &Notify,
+    shutdown: &ShutdownSignal,
     relocate: &Notify,
 ) -> Result<R, ActivateFailure<R::Error>> {
     // 用户回调在返回 future 之前也可能 panic，构造与执行必须在同一边界内。
@@ -258,18 +258,15 @@ fn reply_activate_failure<R: Resident>(
     metrics: &ResidentMetrics,
 ) {
     match envelope {
-        Envelope::Call { reply, .. } => {
-            let error = match failure {
-                ActivateFailure::Timeout => ResidentCallError::Timeout,
-                ActivateFailure::Panic => ResidentCallError::Panic,
-                ActivateFailure::Business(business) => {
-                    ResidentCallError::Activate(business.clone())
-                }
-                // 中断的激活从未进过 handler，换一个 owner 重试仍然可能成功。
-                ActivateFailure::Interrupted => ResidentCallError::Unavailable,
-            };
-            let _ = reply.send(Err(error));
-        }
+        Envelope::Call(pending) => match failure {
+            ActivateFailure::Timeout => pending.finish(Err(ResidentCallError::Timeout)),
+            ActivateFailure::Panic => pending.finish(Err(ResidentCallError::Panic)),
+            ActivateFailure::Business(business) => {
+                pending.finish(Err(ResidentCallError::Activate(business.clone())))
+            }
+            // 中断的激活从未进过 handler，换一个 owner 重试仍然可能成功。
+            ActivateFailure::Interrupted => pending.hand_back(ResidentCallError::Unavailable),
+        },
         Envelope::Notify { .. } => metrics.record_mailbox_dropped(),
         Envelope::Stop { reply } => {
             let _ = reply.send(false);
@@ -278,22 +275,18 @@ fn reply_activate_failure<R: Resident>(
 }
 
 /// 正常停用后排队但从未开始执行的调用的结局：`Superseded` 让 Call 拿到与
-/// 触发停用同样的 `Superseded`；其余原因下 Call 拿到 `Unavailable`（换一个
-/// owner 重试可能成功）；Notify 没有回执渠道，只计一次 mailbox drop。
+/// 触发停用同样的 `Superseded`；其余原因下 Call 原样交回，调用方按新视图重试；
+/// Notify 没有回执渠道，只计一次 mailbox drop。
 fn drain_after_deactivate<R: Resident>(
     envelope: Envelope<R>,
     reason: DeactivateReason,
     metrics: &ResidentMetrics,
 ) {
     match envelope {
-        Envelope::Call { reply, .. } => {
-            let error = if reason == DeactivateReason::Superseded {
-                ResidentCallError::Superseded
-            } else {
-                ResidentCallError::Unavailable
-            };
-            let _ = reply.send(Err(error));
+        Envelope::Call(pending) if reason == DeactivateReason::Superseded => {
+            pending.finish(Err(ResidentCallError::Superseded))
         }
+        Envelope::Call(pending) => pending.hand_back(ResidentCallError::Unavailable),
         Envelope::Notify { .. } => metrics.record_mailbox_dropped(),
         Envelope::Stop { reply } => {
             let _ = reply.send(true);

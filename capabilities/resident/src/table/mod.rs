@@ -35,7 +35,8 @@ mod tests;
 use claims::ClaimSet;
 pub(crate) use claims::{ClaimAdmission, ClaimStamp};
 pub(crate) use slot::{
-    ActiveEntry, ResidentEnvelope, ResidentHandle, ResidentKey, ResidentSlot, SweepBatch,
+    ActiveEntry, ResidentEnvelope, ResidentHandle, ResidentKey, ResidentSlot, ShutdownSignal,
+    SweepBatch,
 };
 
 /// `SweepPlan::round` 的「还没有计划」哨兵；`sweep_round` 永不取这个值，因此
@@ -342,8 +343,7 @@ impl ResidentTable {
     pub fn notify_shutdown_all(&self) {
         for shard in &self.shards {
             for slot in shard.read().values() {
-                slot.ownership.revoke();
-                slot.shutdown.notify_one();
+                slot.shutdown.request(&slot.ownership);
             }
         }
     }

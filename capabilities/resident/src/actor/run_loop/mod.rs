@@ -6,7 +6,7 @@ use super::{downcast, run_call, Envelope};
 use crate::error::ResidentCallError;
 use crate::metrics::ResidentMetrics;
 use crate::ownership::ActivationGuard;
-use crate::table::ResidentEnvelope;
+use crate::table::{ResidentEnvelope, ShutdownSignal};
 use crate::{DeactivateReason, Resident, ResidentCtx};
 use futures_util::future::OptionFuture;
 use futures_util::FutureExt;
@@ -18,11 +18,12 @@ use tokio::time::{Instant, Interval, MissedTickBehavior};
 #[cfg(test)]
 mod tests;
 
-/// 一次 select 的结论。`Envelope` 之外的四种都直接决定本次激活的结局，只有
-/// `Tick` 会回到 loop 顶部继续等下一个事件。
+/// 一次 select 的结论。`Shutdown`、`Relocate`、`Idle` 直接决定本次激活的结局；
+/// `Tick` 与 `Exit` 回到 loop 顶部，`Exit` 的结局由顶部复核停用请求决定。
 enum Event {
     Shutdown,
     Relocate,
+    Exit,
     Idle,
     Tick,
     Envelope(ResidentEnvelope),
@@ -33,7 +34,7 @@ pub(super) async fn active_loop<R: Resident>(
     resident: &mut R,
     ctx: &ResidentCtx,
     receiver: &mut mpsc::Receiver<ResidentEnvelope>,
-    shutdown: &Notify,
+    shutdown: &ShutdownSignal,
     relocate: &Notify,
     guard: &ActivationGuard,
     metrics: &ResidentMetrics,
@@ -52,14 +53,23 @@ pub(super) async fn active_loop<R: Resident>(
         // 上一次回调可能跑了很久，也可能整个进程刚从冻结里醒来：进入下一轮等待
         // 之前先复核，让出信号还没送达不代表归属还在。
         if !guard.holds() {
-            return DeactivateReason::Relocated;
+            return ownership_lost(shutdown);
         }
-        let event = next_event(receiver, shutdown, relocate, ticker.as_mut(), idle_at).await;
+        let event = next_event(
+            receiver,
+            shutdown,
+            relocate,
+            ctx.exit_requested(),
+            ticker.as_mut(),
+            idle_at,
+        )
+        .await;
         let envelope = match event {
             Event::Shutdown => return DeactivateReason::Shutdown,
             Event::Relocate => return DeactivateReason::Relocated,
+            Event::Exit => continue,
             Event::Idle => return DeactivateReason::Idle,
-            Event::Tick if !guard.holds() => return DeactivateReason::Relocated,
+            Event::Tick if !guard.holds() => return ownership_lost(shutdown),
             Event::Tick => {
                 // tick 可能一直等待外部事件，停用不能依赖业务 future 自行返回。
                 tokio::select! {
@@ -82,18 +92,18 @@ pub(super) async fn active_loop<R: Resident>(
             }
             Envelope::Notify { .. } if !guard.holds() => {
                 metrics.record_mailbox_dropped();
-                return DeactivateReason::Relocated;
+                return ownership_lost(shutdown);
             }
-            Envelope::Call { reply, .. } if !guard.holds() => {
-                let _ = reply.send(Err(ResidentCallError::Unavailable));
-                return DeactivateReason::Relocated;
+            Envelope::Call(pending) if !guard.holds() => {
+                pending.hand_back(ResidentCallError::Unavailable);
+                return ownership_lost(shutdown);
             }
             Envelope::Notify { call } => {
                 let _ = run_call::<R>(resident, call, ctx, call_timeout).await;
             }
-            Envelope::Call { call, reply } => {
-                let result = run_call::<R>(resident, call, ctx, call_timeout).await;
-                let _ = reply.send(result);
+            Envelope::Call(mut pending) => {
+                let call = pending.begin();
+                pending.finish(run_call::<R>(resident, call, ctx, call_timeout).await);
             }
         }
         // 空闲时基只被真实调用推进。tick 分支绝不碰它，否则带 tick 的实体永远
@@ -102,13 +112,14 @@ pub(super) async fn active_loop<R: Resident>(
     }
 }
 
-/// `biased` 让让出信号优先于邮箱与 tick：被判定迁移的实例继续处理已排队的
-/// 调用或继续跑 tick，会把「标记 Relocated 即让出」的时限拉长到新 owner 已
-/// 经激活之后。没有 tick / 没有空闲超时的实体对应分支恒不匹配，永久禁用。
+/// `biased` 让让出信号与停用请求优先于邮箱与 tick：被判定迁移或已被抢占的实例
+/// 继续处理已排队的调用，会把「标记即让出」的时限拉长到新 owner 已经激活之后。
+/// 没有 tick / 没有空闲超时的实体对应分支恒不匹配，永久禁用。
 async fn next_event(
     receiver: &mut mpsc::Receiver<ResidentEnvelope>,
-    shutdown: &Notify,
+    shutdown: &ShutdownSignal,
     relocate: &Notify,
+    exit: &Notify,
     ticker: Option<&mut Interval>,
     idle_at: Option<Instant>,
 ) -> Event {
@@ -118,12 +129,22 @@ async fn next_event(
         biased;
         _ = shutdown.notified() => Event::Shutdown,
         _ = relocate.notified() => Event::Relocate,
+        _ = exit.notified() => Event::Exit,
         received = receiver.recv() => match received {
             Some(envelope) => Event::Envelope(envelope),
             None => Event::Idle,
         },
         Some(()) = idle => Event::Idle,
         Some(_) = tick => Event::Tick,
+    }
+}
+
+/// drain 先置关停标记再撤销归属；没有标记的失效来自迁移、释放或租约过期。
+fn ownership_lost(shutdown: &ShutdownSignal) -> DeactivateReason {
+    if shutdown.requested() {
+        DeactivateReason::Shutdown
+    } else {
+        DeactivateReason::Relocated
     }
 }
 

@@ -1,6 +1,7 @@
 //! `accept_call` / `accept_release` 的白盒合同（设计 §5.3、§6.1）：直接构造
 //! 不同放置视图状态并调用泛型入口，不依赖真实网络或真实 gossip 收敛。
 
+mod mailbox;
 mod release;
 
 use super::*;

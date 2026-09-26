@@ -6,7 +6,7 @@ mod retry;
 #[cfg(test)]
 mod tests;
 
-use crate::actor::Envelope;
+use crate::actor::{CallReply, Envelope, PendingCall};
 use crate::error::{ResidentCallError, ResidentError};
 use crate::metrics::{CallOutcome, MailboxRejectReason};
 use crate::placement::Locate;
@@ -67,32 +67,25 @@ impl<R: Resident> ResidentRef<R> {
         result
     }
 
-    /// 单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 mailbox；远端时 `Ok` 只表示 owner 进程的传输层已收下。
-    /// 视图切换窗口内接收方若已不是 owner，会转发恰好一跳，再不命中则丢弃并计入 `kxed_resident_notify_dropped_total`。
-    /// 不参与 `kxed_resident_call_total`。
-    pub async fn notify(&self, call: R::Call) -> Result<(), ResidentCallError<R::Error>> {
+    /// 单向 at-most-once 投递：本机 owner 时 `Ok` 表示已进 mailbox；远端时 `Ok` 只表示 owner 进程的传输层已收下，接收方已不是 owner 时转发恰好一跳，再不命中则丢弃并计入 `kxed_resident_notify_dropped_total`。
+    /// 与 `call` 共用 `residents.call_retry` 预算，只重试确定没投递出去的 `Unavailable` 与 `Busy`，冷 key 的接管握手因此能在同一次 notify 里完成。
+    /// 不参与 `kxed_resident_call_total` 与 `kxed_resident_call_retried_total`。
+    pub async fn notify(&self, mut call: R::Call) -> Result<(), ResidentCallError<R::Error>> {
         self.record_origin();
         check_call_size::<R>(&call)?;
         let deadline = Instant::now() + self.service.settings().call_timeout;
-        match resolve_route::<R>(&self.service, &self.id, deadline).await? {
-            RouteTarget::Local(handle) => {
-                let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Notify { call });
-                send_envelope::<R>(&handle, envelope, &self.service)
-            }
-            RouteTarget::Foreign(node) => {
-                let fabric = self
-                    .service
-                    .fabric()
-                    .ok_or(ResidentCallError::Unavailable)?;
-                remote::notify::<R>(
-                    fabric,
-                    node,
-                    &self.id,
-                    call,
-                    self.service.settings().call_timeout,
-                )
-                .await
-            }
+        let mut schedule =
+            retry::Schedule::new::<R>(self.service.settings().call_retry, &self.id, deadline);
+        loop {
+            let (error, returned) = match self.notify_attempt(call, deadline).await {
+                Ok(()) => return Ok(()),
+                Err(error) => error.retryable()?,
+            };
+            let Some(backoff) = schedule.next() else {
+                return Err(error);
+            };
+            call = returned;
+            tokio::time::sleep(backoff).await;
         }
     }
 
@@ -105,7 +98,11 @@ impl<R: Resident> ResidentRef<R> {
         };
         let (reply_tx, reply_rx) = oneshot::channel();
         let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Stop { reply: reply_tx });
-        send_envelope::<R>(&handle, envelope, &self.service)?;
+        if let Err(AttemptError::Final(error) | AttemptError::Retry(error, _)) =
+            self.enqueue(&handle, envelope)
+        {
+            return Err(error);
+        }
         Ok(reply_rx.await.unwrap_or(false))
     }
 
@@ -141,31 +138,50 @@ impl<R: Resident> ResidentRef<R> {
         deadline: Duration,
     ) -> Result<R::Reply, ResidentCallError<R::Error>> {
         let call_deadline = Instant::now() + deadline;
-        let settings = self.service.settings().call_retry;
-        let entropy = retry::entropy::<R>(&self.id);
-        let mut attempt = 1;
+        let mut schedule =
+            retry::Schedule::new::<R>(self.service.settings().call_retry, &self.id, call_deadline);
         loop {
-            let error = match self.call_attempt(call, call_deadline).await {
+            let (error, returned) = match self.call_attempt(call, call_deadline).await {
                 Ok(reply) => return Ok(reply),
-                Err(AttemptError::Final(error)) => return Err(error),
-                Err(AttemptError::Retry(error, returned)) => {
-                    call = returned;
-                    error
-                }
+                Err(error) => error.retryable()?,
             };
-            if attempt >= settings.attempts {
+            let Some(backoff) = schedule.next() else {
                 return Err(error);
-            }
-            let backoff = retry::backoff(&settings, attempt, entropy);
-            if Instant::now() + backoff >= call_deadline {
-                return Err(error);
-            }
+            };
+            call = returned;
             self.service.metrics().record_call_retried();
             // 退避本身就是一次让出：watch loop 因此有机会在下一次尝试之前把新
             // 视图算完并发布，否则重试只是同一份陈旧快照上的重复失败。
             tokio::time::sleep(backoff).await;
-            attempt += 1;
         }
+    }
+
+    /// notify 没有重定向：远端接收方自己按视图转发一跳，发送侧只重试没送出去的结局。
+    async fn notify_attempt(
+        &self,
+        call: R::Call,
+        deadline: Instant,
+    ) -> Result<(), AttemptError<R>> {
+        let target = match resolve_route::<R>(&self.service, &self.id, deadline).await {
+            Ok(target) => target,
+            Err(error) => return Err(retry::classify(error, call)),
+        };
+        let node = match target {
+            RouteTarget::Local(handle) => {
+                return self.enqueue(&handle, Box::new(Envelope::<R>::Notify { call }))
+            }
+            RouteTarget::Foreign(node) => node,
+        };
+        let Some(fabric) = self.service.fabric() else {
+            return Err(AttemptError::Retry(ResidentCallError::Unavailable, call));
+        };
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(AttemptError::Final(ResidentCallError::Timeout));
+        }
+        remote::notify::<R>(fabric, node, &self.id, &call, remaining)
+            .await
+            .map_err(|error| retry::classify(error, call))
     }
 
     /// 重定向循环：`route()` 的「判定」与「选目标」共享同一次视图快照
@@ -226,35 +242,37 @@ impl<R: Resident> ResidentRef<R> {
         deadline: Duration,
     ) -> Result<R::Reply, AttemptError<R>> {
         let (reply_tx, reply_rx) = oneshot::channel();
-        let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Call {
-            call,
-            reply: reply_tx,
-        });
-        match handle.inbox.try_send(envelope) {
-            Ok(()) => {}
-            Err(TrySendError::Full(rejected)) => {
-                self.service
-                    .metrics()
-                    .record_mailbox_reject(MailboxRejectReason::Full);
-                return Err(retry::recover_local::<R>(ResidentCallError::Busy, rejected));
-            }
-            Err(TrySendError::Closed(rejected)) => {
-                self.service
-                    .metrics()
-                    .record_mailbox_reject(MailboxRejectReason::Closed);
-                return Err(retry::recover_local::<R>(
-                    ResidentCallError::Unavailable,
-                    rejected,
-                ));
-            }
-        }
-        // 调用已经进了 owner 的邮箱：无论结局如何都不能再重试，`R::Call` 也已
-        // 经交出去了。
+        let envelope: ResidentEnvelope =
+            Box::new(Envelope::<R>::Call(PendingCall::new(call, reply_tx)));
+        self.enqueue(&handle, envelope)?;
+        // 调用已经进了 owner 的邮箱：只有 actor 交回的调用证明 handler 没见过它，
+        // 其余结局都可能已经执行，不能再重试。
         match tokio::time::timeout(deadline, reply_rx).await {
             Err(_elapsed) => Err(AttemptError::Final(ResidentCallError::Timeout)),
-            Ok(Err(_actor_gone)) => Err(AttemptError::Final(ResidentCallError::Panic)),
-            Ok(Ok(result)) => result.map_err(AttemptError::Final),
+            Ok(Err(_reply_dropped)) => Err(AttemptError::Final(ResidentCallError::Interrupted)),
+            Ok(Ok(CallReply::Done(result))) => result.map_err(AttemptError::Final),
+            Ok(Ok(CallReply::Returned(error, call))) => Err(AttemptError::Retry(error, call)),
         }
+    }
+
+    fn enqueue(
+        &self,
+        handle: &ResidentHandle,
+        envelope: ResidentEnvelope,
+    ) -> Result<(), AttemptError<R>> {
+        let (error, reason, rejected) = match handle.inbox.try_send(envelope) {
+            Ok(()) => return Ok(()),
+            Err(TrySendError::Full(rejected)) => {
+                (ResidentCallError::Busy, MailboxRejectReason::Full, rejected)
+            }
+            Err(TrySendError::Closed(rejected)) => (
+                ResidentCallError::Unavailable,
+                MailboxRejectReason::Closed,
+                rejected,
+            ),
+        };
+        self.service.metrics().record_mailbox_reject(reason);
+        Err(retry::recover_local::<R>(error, rejected))
     }
 }
 
@@ -273,29 +291,6 @@ fn check_call_size<R: Resident>(call: &R::Call) -> Result<(), ResidentCallError<
         Ok(size) if size <= R::MAX_ENCODED_CALL_BYTES => Ok(()),
         Ok(_) => Err(ResidentCallError::TooLarge),
         Err(_) => Err(ResidentCallError::Codec),
-    }
-}
-
-/// `notify` 与 `stop` 的投递：两者都没有可交回的调用值，失败即终局。
-fn send_envelope<R: Resident>(
-    handle: &ResidentHandle,
-    envelope: ResidentEnvelope,
-    service: &ResidentService,
-) -> Result<(), ResidentCallError<R::Error>> {
-    match handle.inbox.try_send(envelope) {
-        Ok(()) => Ok(()),
-        Err(TrySendError::Full(_)) => {
-            service
-                .metrics()
-                .record_mailbox_reject(MailboxRejectReason::Full);
-            Err(ResidentCallError::Busy)
-        }
-        Err(TrySendError::Closed(_)) => {
-            service
-                .metrics()
-                .record_mailbox_reject(MailboxRejectReason::Closed);
-            Err(ResidentCallError::Unavailable)
-        }
     }
 }
 
