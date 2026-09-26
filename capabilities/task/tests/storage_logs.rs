@@ -159,3 +159,29 @@ async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
     ]);
     assert_eq!(logs.take(), [(Level::ERROR, expected)]);
 }
+
+/// 密码里未编码的 `#` 让连接串无法按 URL 解析；驱动的解析错误原样带出整条连接串，不能进入日志。
+#[cfg(feature = "storage-postgres")]
+#[tokio::test]
+async fn an_unparsable_connection_url_is_rejected_without_logging_credentials() {
+    use kxed_task::storage::SqlTaskStoreConfig;
+
+    let logs = Logs::default();
+    let _scope = tracing::subscriber::set_default(logs.clone());
+    let config = SqlTaskStoreConfig {
+        url: "postgres://app:p#ss/sentinel-password@db:5432/app"
+            .to_owned()
+            .into(),
+        ..Default::default()
+    };
+    let error = SqlTaskStore::connect(&config).await.err();
+    let logged = logs.take();
+    assert!(
+        logged.iter().all(|(_, fields)| fields
+            .values()
+            .all(|value| !value.contains("sentinel-password"))),
+        "{logged:?}"
+    );
+    assert_eq!(error, Some(TaskStoreError::InvalidRecord));
+    assert_eq!(config.validate(), Err(TaskStoreError::InvalidRecord));
+}

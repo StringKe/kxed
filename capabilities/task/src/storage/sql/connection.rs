@@ -51,11 +51,15 @@ impl SqlTaskStoreConfig {
             return Err(TaskStoreError::InvalidRecord);
         }
         match url.split_once(':').map(|(scheme, _)| scheme) {
-            Some("sqlite") if cfg!(feature = "storage-sqlite") => Ok(()),
-            Some("postgres" | "postgresql") if cfg!(feature = "storage-postgres") => Ok(()),
-            Some("mysql") if cfg!(feature = "storage-mysql") => Ok(()),
-            _ => Err(TaskStoreError::UnsupportedBackend),
+            Some("sqlite") if cfg!(feature = "storage-sqlite") => {}
+            Some("postgres" | "postgresql") if cfg!(feature = "storage-postgres") => {}
+            Some("mysql") if cfg!(feature = "storage-mysql") => {}
+            _ => return Err(TaskStoreError::UnsupportedBackend),
         }
+        // 驱动在连接时做同样的解析，失败的错误文本带整条连接串（含密码），必须在这里先拒绝。
+        url::Url::parse(url)
+            .map(drop)
+            .map_err(|_| TaskStoreError::InvalidRecord)
     }
 }
 

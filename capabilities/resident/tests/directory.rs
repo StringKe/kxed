@@ -97,6 +97,12 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
 
     let mut placement = service.subscribe_placement();
     let before = placement.epoch();
+    let stable = tokio::time::timeout(Duration::from_millis(500), placement.changed()).await;
+    assert!(
+        stable.is_err(),
+        "视图稳定期间的 lease_tick 重算不得唤醒订阅者"
+    );
+    assert_eq!(placement.epoch(), before);
     fabric.set_resident_hosting(false);
     tokio::time::timeout(Duration::from_secs(5), async {
         while placement.epoch() <= before {

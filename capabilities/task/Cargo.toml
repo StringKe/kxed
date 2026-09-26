@@ -9,7 +9,7 @@ documentation = "https://docs.rs/kxed-task"
 readme = "README.md"
 
 [features]
-storage-sql = ["dep:sea-orm", "dep:humantime-serde"]
+storage-sql = ["dep:sea-orm", "dep:humantime-serde", "dep:url"]
 storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite"]
 storage-postgres = ["storage-sql", "sea-orm/sqlx-postgres"]
 storage-mysql = ["storage-sql", "sea-orm/sqlx-mysql"]
@@ -36,6 +36,7 @@ thiserror = "2"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 tracing = "0.1"
+url = { version = "2", optional = true }
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]

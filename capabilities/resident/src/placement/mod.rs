@@ -103,7 +103,7 @@ pub(crate) struct PlacementState {
     /// first-poll-checks-generation 语义保证「创建 `notified()` 到真正
     /// `.await` 之间」这段窗口不会漏掉一次并发的 `notify_waiters()`。
     primed_notify: tokio::sync::Notify,
-    /// 每次 `publish` 发布的视图 epoch。业务要在「获得归属」时重建实体，需要
+    /// `publish` 发布的视图 epoch，只在 epoch 变化时推进。业务要在「获得归属」时重建实体，需要
     /// 一个「归属可能变了」的唤醒点；框架不保存实体清单，只能给出这个信号。
     epoch_tx: tokio::sync::watch::Sender<u64>,
 }
@@ -297,7 +297,12 @@ impl PlacementState {
         self.metrics.set_degraded(next.degraded());
         self.metrics.set_left_at_evicted(next.left_at_evicted());
         *self.view.write() = Arc::new(next);
-        self.epoch_tx.send_replace(epoch);
+        // watch loop 每个 lease_tick 都会重算并发布；epoch 不变就不唤醒订阅者，业务扫描只跟随真实的视图变化。
+        self.epoch_tx.send_if_modified(|current| {
+            let changed = *current != epoch;
+            *current = epoch;
+            changed
+        });
     }
 
     pub(crate) fn subscribe_epoch(&self) -> tokio::sync::watch::Receiver<u64> {
