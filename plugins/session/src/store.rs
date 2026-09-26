@@ -1,13 +1,9 @@
 use crate::SessionMetrics;
-use std::future::Future;
 use std::io::{self, Write};
-use std::pin::Pin;
 use std::sync::Arc;
 use tower_sessions::session::{Id, Record};
 use tower_sessions::session_store::{self, Error};
 use tower_sessions::SessionStore;
-
-type StoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 #[derive(Debug)]
 pub(crate) struct BoundedStore<Store> {
@@ -44,68 +40,31 @@ impl<Store> Clone for BoundedStore<Store> {
     }
 }
 
+#[async_trait::async_trait]
 impl<Store> SessionStore for BoundedStore<Store>
 where
     Store: SessionStore,
 {
-    fn create<'life0, 'life1, 'async_trait>(
-        &'life0 self,
-        record: &'life1 mut Record,
-    ) -> StoreFuture<'async_trait, session_store::Result<()>>
-    where
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-        Self: 'async_trait,
-    {
-        Box::pin(async move {
-            self.ensure_record_size(record, false)?;
-            self.inner.create(record).await
-        })
+    async fn create(&self, record: &mut Record) -> session_store::Result<()> {
+        self.ensure_record_size(record, false)?;
+        self.inner.create(record).await
     }
 
-    fn save<'life0, 'life1, 'async_trait>(
-        &'life0 self,
-        record: &'life1 Record,
-    ) -> StoreFuture<'async_trait, session_store::Result<()>>
-    where
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-        Self: 'async_trait,
-    {
-        Box::pin(async move {
-            self.ensure_record_size(record, false)?;
-            self.inner.save(record).await
-        })
+    async fn save(&self, record: &Record) -> session_store::Result<()> {
+        self.ensure_record_size(record, false)?;
+        self.inner.save(record).await
     }
 
-    fn load<'life0, 'life1, 'async_trait>(
-        &'life0 self,
-        session_id: &'life1 Id,
-    ) -> StoreFuture<'async_trait, session_store::Result<Option<Record>>>
-    where
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-        Self: 'async_trait,
-    {
-        Box::pin(async move {
-            let record = self.inner.load(session_id).await?;
-            if let Some(record) = &record {
-                self.ensure_record_size(record, true)?;
-            }
-            Ok(record)
-        })
+    async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
+        let record = self.inner.load(session_id).await?;
+        if let Some(record) = &record {
+            self.ensure_record_size(record, true)?;
+        }
+        Ok(record)
     }
 
-    fn delete<'life0, 'life1, 'async_trait>(
-        &'life0 self,
-        session_id: &'life1 Id,
-    ) -> StoreFuture<'async_trait, session_store::Result<()>>
-    where
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-        Self: 'async_trait,
-    {
-        Box::pin(async move { self.inner.delete(session_id).await })
+    async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
+        self.inner.delete(session_id).await
     }
 }
 
@@ -167,53 +126,22 @@ mod tests {
     #[derive(Debug)]
     struct NonCloneStore(BoundedStore<MokaStore>);
 
+    #[async_trait::async_trait]
     impl SessionStore for NonCloneStore {
-        fn create<'life0, 'life1, 'async_trait>(
-            &'life0 self,
-            record: &'life1 mut Record,
-        ) -> StoreFuture<'async_trait, session_store::Result<()>>
-        where
-            'life0: 'async_trait,
-            'life1: 'async_trait,
-            Self: 'async_trait,
-        {
-            Box::pin(async move { self.0.create(record).await })
+        async fn create(&self, record: &mut Record) -> session_store::Result<()> {
+            self.0.create(record).await
         }
 
-        fn save<'life0, 'life1, 'async_trait>(
-            &'life0 self,
-            record: &'life1 Record,
-        ) -> StoreFuture<'async_trait, session_store::Result<()>>
-        where
-            'life0: 'async_trait,
-            'life1: 'async_trait,
-            Self: 'async_trait,
-        {
-            Box::pin(async move { self.0.save(record).await })
+        async fn save(&self, record: &Record) -> session_store::Result<()> {
+            self.0.save(record).await
         }
 
-        fn load<'life0, 'life1, 'async_trait>(
-            &'life0 self,
-            session_id: &'life1 Id,
-        ) -> StoreFuture<'async_trait, session_store::Result<Option<Record>>>
-        where
-            'life0: 'async_trait,
-            'life1: 'async_trait,
-            Self: 'async_trait,
-        {
-            Box::pin(async move { self.0.load(session_id).await })
+        async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
+            self.0.load(session_id).await
         }
 
-        fn delete<'life0, 'life1, 'async_trait>(
-            &'life0 self,
-            session_id: &'life1 Id,
-        ) -> StoreFuture<'async_trait, session_store::Result<()>>
-        where
-            'life0: 'async_trait,
-            'life1: 'async_trait,
-            Self: 'async_trait,
-        {
-            Box::pin(async move { self.0.delete(session_id).await })
+        async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
+            self.0.delete(session_id).await
         }
     }
 

@@ -3,8 +3,8 @@ local function cron_key(id)
 end
 
 local function cron_reply(record)
-    local key = cron_key(record.id)
-    return {cjson.encode(record), redis.call('HGET', key, 'i'), redis.call('HGET', key, 'a')}
+    local fields = redis.call('HMGET', cron_key(record.id), 'i', 'a')
+    return {cjson.encode(record), fields[1], fields[2]}
 end
 
 local function cron_queue(record)

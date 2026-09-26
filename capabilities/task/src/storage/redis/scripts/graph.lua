@@ -5,7 +5,8 @@ local key = graph_key(id)
 local graph = load(key)
 
 local function reply()
-    return {cjson.encode(graph), redis.call('HGET', key, 'cancel'), redis.call('HGET', key, 'mapper')}
+    local fields = redis.call('HMGET', key, 'cancel', 'mapper')
+    return {cjson.encode(graph), fields[1], fields[2]}
 end
 
 if op == 'open' then

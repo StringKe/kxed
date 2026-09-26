@@ -19,6 +19,7 @@ storage-mysql = ["storage-sql", "sea-orm/sqlx-mysql"]
 argon2 = { version = "0.6.0", features = ["zeroize"] }
 axum = "0.8"
 base64 = "0.22"
+const-hex = "1"
 getrandom = "0.3"
 jsonwebtoken = { version = "11.0.0", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 kxed-core = { version = "0.1.0", path = "../../crates/core" }

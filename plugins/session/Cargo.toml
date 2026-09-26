@@ -14,6 +14,7 @@ memory-store = ["dep:moka"]
 redis = ["dep:kxed-plugin-redis", "dep:tower-sessions-redis-store"]
 
 [dependencies]
+async-trait = "0.1"
 base64 = "0.22"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 kxed-plugin-redis = { version = "0.1.0", path = "../redis", optional = true }

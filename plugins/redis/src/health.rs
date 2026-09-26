@@ -82,7 +82,10 @@ impl HealthWatch {
                 ));
             }
             // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval
-            let outcome = probe(&self.pool, self.probe_timeout).await;
+            let outcome = tokio::select! {
+                _ = self.stop.cancelled() => return Ok(()),
+                outcome = probe(&self.pool, self.probe_timeout) => outcome,
+            };
             self.apply(outcome);
             tokio::select! {
                 _ = self.stop.cancelled() => return Ok(()),

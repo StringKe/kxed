@@ -2221,6 +2221,7 @@ dependencies = [
  "async-trait",
  "axum",
  "base64",
+ "const-hex",
  "getrandom 0.3.4",
  "http-body-util",
  "jsonwebtoken",
@@ -2350,6 +2351,7 @@ dependencies = [
 name = "kxed-plugin-session"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "base64",
  "http-body-util",

@@ -77,7 +77,7 @@ impl AuthSessions {
 pub(super) fn random_id() -> Result<String, AuthError> {
     let mut bytes = [0_u8; 16];
     getrandom::fill(&mut bytes).map_err(|_| AuthError::Unavailable)?;
-    Ok(hex(&bytes))
+    Ok(const_hex::encode(bytes))
 }
 
 pub(super) fn valid_id(id: &str) -> bool {
@@ -88,9 +88,5 @@ pub(super) fn valid_id(id: &str) -> bool {
 }
 
 pub(crate) fn digest(value: &str) -> String {
-    hex(&Sha256::digest(value.as_bytes()))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    const_hex::encode(Sha256::digest(value.as_bytes()))
 }

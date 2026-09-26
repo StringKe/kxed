@@ -79,7 +79,10 @@ impl Plugin for SeaOrmPlugin {
             ctx.spawn("database-health", async move {
                 loop {
                     // WHY: 先探测再等待，恢复不必先耗掉一个完整 health_check_interval；日志只在状态转换时写
-                    let result = probe(&connection, probe_timeout).await;
+                    let result = tokio::select! {
+                        _ = stop.cancelled() => return Ok(()),
+                        result = probe(&connection, probe_timeout) => result,
+                    };
                     match (gate.record(result.is_ok()), result) {
                         (Some(HealthVerdict::Ready), _) => {
                             tracing::info!("database health check recovered");

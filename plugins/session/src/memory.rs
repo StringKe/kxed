@@ -2,8 +2,6 @@ use moka::future::Cache;
 use moka::notification::RemovalCause;
 use moka::policy::EvictionPolicy;
 use moka::Expiry;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -11,8 +9,6 @@ use time::OffsetDateTime;
 use tower_sessions::session::{Id, Record};
 use tower_sessions::session_store;
 use tower_sessions::SessionStore;
-
-type StoreFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// 进程内 session store，记录按自身 expiry 过期。容量满时淘汰最久未访问的 session：
 /// moka 默认的 TinyLFU 会拒收访问频率为零的新记录，已下发的 cookie 随后读不到 session。
@@ -54,65 +50,28 @@ impl MokaStore {
     }
 }
 
+#[async_trait::async_trait]
 impl SessionStore for MokaStore {
-    fn create<'life0, 'life1, 'async_trait>(
-        &'life0 self,
-        record: &'life1 mut Record,
-    ) -> StoreFuture<'async_trait, session_store::Result<()>>
-    where
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-        Self: 'async_trait,
-    {
-        Box::pin(async move {
-            while self.cache.contains_key(&record.id) {
-                record.id = Id::default();
-            }
-            self.cache.insert(record.id, record.clone()).await;
-            Ok(())
-        })
+    async fn create(&self, record: &mut Record) -> session_store::Result<()> {
+        while self.cache.contains_key(&record.id) {
+            record.id = Id::default();
+        }
+        self.cache.insert(record.id, record.clone()).await;
+        Ok(())
     }
 
-    fn save<'life0, 'life1, 'async_trait>(
-        &'life0 self,
-        record: &'life1 Record,
-    ) -> StoreFuture<'async_trait, session_store::Result<()>>
-    where
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-        Self: 'async_trait,
-    {
-        Box::pin(async move {
-            self.cache.insert(record.id, record.clone()).await;
-            Ok(())
-        })
+    async fn save(&self, record: &Record) -> session_store::Result<()> {
+        self.cache.insert(record.id, record.clone()).await;
+        Ok(())
     }
 
-    fn load<'life0, 'life1, 'async_trait>(
-        &'life0 self,
-        session_id: &'life1 Id,
-    ) -> StoreFuture<'async_trait, session_store::Result<Option<Record>>>
-    where
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-        Self: 'async_trait,
-    {
-        Box::pin(async move { Ok(self.cache.get(session_id).await) })
+    async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
+        Ok(self.cache.get(session_id).await)
     }
 
-    fn delete<'life0, 'life1, 'async_trait>(
-        &'life0 self,
-        session_id: &'life1 Id,
-    ) -> StoreFuture<'async_trait, session_store::Result<()>>
-    where
-        'life0: 'async_trait,
-        'life1: 'async_trait,
-        Self: 'async_trait,
-    {
-        Box::pin(async move {
-            self.cache.invalidate(session_id).await;
-            Ok(())
-        })
+    async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
+        self.cache.invalidate(session_id).await;
+        Ok(())
     }
 }
 
