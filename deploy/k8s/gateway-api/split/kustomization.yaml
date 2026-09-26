@@ -3,3 +3,19 @@ kind: Kustomization
 resources:
   - ../../split
   - ../resources
+patches:
+  # public Pod 只在不经 Service 暴露的 9090 提供 /healthz、/readyz，8080 对它们返回 404。
+  - target:
+      kind: HTTPRoute
+      name: kxed-http
+    patch: |-
+      - op: test
+        path: /spec/rules/0/matches/3/path/value
+        value: /readyz
+      - op: remove
+        path: /spec/rules/0/matches/3
+      - op: test
+        path: /spec/rules/0/matches/1/path/value
+        value: /healthz
+      - op: remove
+        path: /spec/rules/0/matches/1

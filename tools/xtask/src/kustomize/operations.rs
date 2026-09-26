@@ -1,4 +1,4 @@
-use super::helpers::{contract, text};
+use super::helpers::{contract, display_name, first, resources, sequence, text};
 use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
@@ -114,6 +114,31 @@ fn validate_psk(env: &HashMap<&str, &Value>, name: &str) -> Result<()> {
             && text(entry, &[secret[0], secret[1], "key"]).is_some_and(|value| !value.is_empty()),
         format!("Deployment/{name} must read {PSK_KEY} from a named Secret key"),
     )
+}
+
+/// 声明 `http` 容器端口的 Deployment 位于 `kxed-http` 之后；它若配了运维端口，
+/// `/healthz` 与 `/readyz` 在 8080 返回 404，公网路由不能再发布这两条路径。
+pub(crate) fn public_http_separates_operations(documents: &[Value]) -> Result<bool> {
+    for deployment in resources(documents, "Deployment") {
+        let name = display_name(deployment);
+        let container = first(
+            deployment,
+            &["spec", "template", "spec", "containers"],
+            &format!("Deployment/{name} containers"),
+        )?;
+        let env = sequence(container, &["env"], &format!("Deployment/{name} env"))?;
+        let ports = sequence(container, &["ports"], &format!("Deployment/{name} ports"))?;
+        let serves_http = ports
+            .iter()
+            .any(|port| text(port, &["name"]) == Some("http"));
+        let separated = env
+            .iter()
+            .any(|entry| text(entry, &["name"]) == Some(MANAGEMENT_KEY));
+        if serves_http && separated {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) fn require_cluster_authentication(

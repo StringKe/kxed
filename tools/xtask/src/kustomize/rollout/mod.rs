@@ -3,8 +3,8 @@ use anyhow::Result;
 use serde_yaml_ng::Value;
 
 /// 滚动更新期间放置面必须保持一致，靠两条只依赖 manifest 数字的不变量成立：
-/// quorum 严格大于滚动峰值节点数的一半，且单个 Deployment 滚动不会把活节点压到
-/// quorum 以下。推导与边界（terminating Pod 仍在 gossip 里）见 `deploy/k8s/README.md`。
+/// quorum 严格大于滚动峰值节点数的一半，且一次 apply 并发滚动全部 Deployment 时活节点
+/// 不低于 quorum。推导与边界（terminating Pod 仍在 gossip 里）见 `deploy/k8s/README.md`。
 pub(crate) fn validate(deployments: &[&Value], overlay: &str) -> Result<()> {
     let mut plans = Vec::new();
     for deployment in deployments {
@@ -28,13 +28,13 @@ pub(crate) fn validate(deployments: &[&Value], overlay: &str) -> Result<()> {
     )?;
     if quorum > 1 {
         let steady: i64 = plans.iter().map(|plan| plan.replicas).sum();
-        let worst = plans.iter().map(|plan| plan.unavailable).max().unwrap_or(0);
+        let unavailable: i64 = plans.iter().map(|plan| plan.unavailable).sum();
         contract(
-            steady - worst >= quorum,
+            steady - unavailable >= quorum,
             format!(
-                "{overlay} drops to {} live nodes while one workload rolls, below the placement \
-                 quorum of {quorum}",
-                steady - worst
+                "{overlay} drops to {} live nodes while every workload rolls at once, below the \
+                 placement quorum of {quorum}",
+                steady - unavailable
             ),
         )?;
     }

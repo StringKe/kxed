@@ -23,19 +23,30 @@ fn surging_both_split_workloads_can_form_two_disjoint_quorums() {
     assert!(error.contains("allows 6 live nodes"), "{error}");
 
     let bounded = [
-        deployment("kxed-public", 2, 0, 1, 3),
+        deployment("kxed-public", 2, 1, 0, 3),
         deployment("kxed-background", 2, 0, 1, 3),
     ];
-    check(&bounded).expect("a shrink-only rollout keeps the quorum a strict majority");
+    check(&bounded).expect("one surge and one shrink keep the quorum a strict majority");
 }
 
 #[test]
 fn one_workload_rolling_must_not_drop_the_cluster_below_quorum() {
     let thin = [
         deployment("kxed-public", 2, 0, 2, 3),
-        deployment("kxed-background", 2, 0, 1, 3),
+        deployment("kxed-background", 2, 1, 0, 3),
     ];
     let error = check(&thin).expect_err("losing two of four nodes breaks a quorum of three");
+    assert!(error.contains("drops to 2 live nodes"), "{error}");
+}
+
+#[test]
+fn concurrent_rollouts_must_not_drop_the_cluster_below_quorum() {
+    let both_shrink = [
+        deployment("kxed-public", 2, 0, 1, 3),
+        deployment("kxed-background", 2, 0, 1, 3),
+    ];
+    let error = check(&both_shrink)
+        .expect_err("one apply rolls both workloads and loses two of four nodes");
     assert!(error.contains("drops to 2 live nodes"), "{error}");
 }
 

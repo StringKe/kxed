@@ -6,17 +6,20 @@ use anyhow::Result;
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
 
+const OPERATIONS_PATHS: [&str; 2] = ["/healthz", "/readyz"];
+
 pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
+    let separated = super::operations::public_http_separates_operations(documents)?;
     if overlay.contains("gateway-api") {
-        validate_gateway_api(documents)
+        validate_gateway_api(documents, separated)
     } else if overlay.contains("ingress") {
-        validate_ingress(documents)
+        validate_ingress(documents, separated)
     } else {
         Ok(())
     }
 }
 
-fn validate_gateway_api(documents: &[Value]) -> Result<()> {
+fn validate_gateway_api(documents: &[Value], separated: bool) -> Result<()> {
     let gateway_class = one(documents, "GatewayClass", "kxed-envoy")?;
     contract(
         super::helpers::at(gateway_class, &["metadata", "namespace"]).is_none_or(Value::is_null),
@@ -40,7 +43,7 @@ fn validate_gateway_api(documents: &[Value]) -> Result<()> {
     ] {
         validate_route(documents, kind, name, section, backend, port)?;
     }
-    validate_http_route(documents)
+    validate_http_route(documents, separated)
 }
 
 fn gateway_listeners(gateway: &Value) -> Result<HashMap<&str, (&str, i64)>> {
@@ -108,7 +111,7 @@ fn validate_route(
     )
 }
 
-fn validate_http_route(documents: &[Value]) -> Result<()> {
+fn validate_http_route(documents: &[Value], separated: bool) -> Result<()> {
     let route = one(documents, "HTTPRoute", "kxed-http")?;
     let rules = sequence(route, &["spec", "rules"], "HTTPRoute/kxed-http rules")?;
     let mut paths = Vec::new();
@@ -137,14 +140,24 @@ fn validate_http_route(documents: &[Value]) -> Result<()> {
             paths.push((path_type, value));
         }
     }
+    validate_paths(paths, separated, "HTTPRoute/kxed-http")
+}
+
+fn validate_paths(mut paths: Vec<(&str, &str)>, separated: bool, route: &str) -> Result<()> {
     paths.sort();
+    if separated {
+        contract(
+            !paths.iter().any(|(_, value)| OPERATIONS_PATHS.contains(value)),
+            format!("{route} must not publish /healthz or /readyz; the public workload serves them only on its operations port"),
+        )?;
+    }
     contract(
-        paths == expected_http_paths(),
-        "HTTPRoute/kxed-http must expose exactly the public HTTP and WebSocket paths",
+        paths == expected_http_paths(separated),
+        format!("{route} must expose exactly the public HTTP and WebSocket paths"),
     )
 }
 
-fn validate_ingress(documents: &[Value]) -> Result<()> {
+fn validate_ingress(documents: &[Value], separated: bool) -> Result<()> {
     let ingress = one(documents, "Ingress", "kxed-http")?;
     contract(
         text(ingress, &["apiVersion"]) == Some("networking.k8s.io/v1"),
@@ -187,11 +200,7 @@ fn validate_ingress(documents: &[Value]) -> Result<()> {
             .ok_or_else(|| anyhow::anyhow!("Ingress path must be a string"))?;
         paths.push((path_type, value));
     }
-    paths.sort();
-    contract(
-        paths == expected_http_paths(),
-        "Ingress/kxed-http must expose exactly the public HTTP and WebSocket paths",
-    )?;
+    validate_paths(paths, separated, "Ingress/kxed-http")?;
     for name in ["kxed-tcp", "kxed-udp"] {
         contract(
             text(one(documents, "Service", name)?, &["spec", "type"]) == Some("LoadBalancer"),
@@ -201,19 +210,20 @@ fn validate_ingress(documents: &[Value]) -> Result<()> {
     Ok(())
 }
 
-fn expected_http_paths() -> Vec<(&'static str, &'static str)> {
+fn expected_http_paths(separated: bool) -> Vec<(&'static str, &'static str)> {
     let mut paths = vec![
         ("Exact", "/"),
         ("Exact", "/audit"),
         ("Exact", "/compute"),
-        ("Exact", "/healthz"),
         ("Exact", "/plugins"),
-        ("Exact", "/readyz"),
         ("Exact", "/ws"),
         ("PathPrefix", "/broadcast"),
         ("PathPrefix", "/jobs"),
         ("PathPrefix", "/push"),
     ];
+    if !separated {
+        paths.extend(OPERATIONS_PATHS.map(|path| ("Exact", path)));
+    }
     paths.sort();
     paths
 }

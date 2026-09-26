@@ -19,3 +19,18 @@ patches:
       - op: add
         path: /spec/type
         value: LoadBalancer
+  # public Pod 只在不经 Service 暴露的 9090 提供 /healthz、/readyz，8080 对它们返回 404。
+  - target:
+      kind: Ingress
+      name: kxed-http
+    patch: |-
+      - op: test
+        path: /spec/rules/0/http/paths/3/path
+        value: /readyz
+      - op: remove
+        path: /spec/rules/0/http/paths/3
+      - op: test
+        path: /spec/rules/0/http/paths/1/path
+        value: /healthz
+      - op: remove
+        path: /spec/rules/0/http/paths/1
