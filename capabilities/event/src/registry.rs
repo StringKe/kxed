@@ -7,7 +7,6 @@ use std::sync::LazyLock;
 
 pub const MAX_EVENT_REGISTRATIONS: usize = 1024;
 
-pub type EventJson = fn(&[u8]) -> Option<Bytes>;
 pub type EventJsonResult = fn(&[u8]) -> Result<Bytes, EventJsonError>;
 
 #[doc(hidden)]

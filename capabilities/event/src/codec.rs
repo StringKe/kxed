@@ -124,10 +124,6 @@ pub fn postcard_from<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Option<T> 
     postcard::from_bytes(bytes).ok()
 }
 
-pub fn event_json<E: Serialize>(kind: &str, event: &E) -> Option<Bytes> {
-    event_json_result(kind, event).ok()
-}
-
 pub fn event_json_result<E: Serialize>(kind: &str, event: &E) -> Result<Bytes, EventJsonError> {
     #[derive(Serialize)]
     struct EventEnvelope<'a, T> {

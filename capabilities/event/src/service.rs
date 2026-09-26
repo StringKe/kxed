@@ -196,13 +196,6 @@ pub(crate) fn emit<E: Event>(event: E) -> Result<(), Reject> {
     service.emit(event)
 }
 
-#[doc(hidden)]
-pub fn emit_event(identity: &'static str, version: u32, payload: Bytes) -> Result<(), Reject> {
-    validate_payload(identity, &payload)?;
-    let service = active_service()?;
-    service.emit_encoded(identity, version, payload)
-}
-
 fn active_service() -> Result<Arc<EventService>, Reject> {
     ACTIVE_EVENT.read().upgrade().ok_or(Reject::Closed)
 }

@@ -10,7 +10,7 @@ use std::str::FromStr;
 
 /// gossip 值必须是裸定长小写十六进制，同一状态在线上只有一种文本表示。
 /// `const_hex` 本身接受大小写混合并剥掉 `0x` 前缀，所以大小写和长度都要前置卡死。
-fn decode_lower_hex<const N: usize>(value: &str) -> Option<[u8; N]> {
+pub(super) fn decode_lower_hex<const N: usize>(value: &str) -> Option<[u8; N]> {
     let bare_lower = value.len() == N * 2 && !value.bytes().any(|byte| byte.is_ascii_uppercase());
     bare_lower
         .then(|| const_hex::decode_to_array::<_, N>(value).ok())

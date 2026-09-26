@@ -18,7 +18,7 @@ pub enum SecurityReject {
 }
 
 impl SecurityReject {
-    pub const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::BodyLimit,
         Self::RateLimit,
         Self::Timeout,

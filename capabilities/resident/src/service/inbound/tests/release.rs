@@ -154,7 +154,7 @@ async fn accept_release_never_reports_absent_while_a_slot_activated_under_an_old
         kind: Fast::KIND,
         id: id.clone(),
     };
-    let digest = ResidentTable::digest_of(Fast::NAMESPACE, id.as_str());
+    let digest = id.digest::<Fast>();
     let slot_left = service.table().get(&key, &digest).is_some();
     assert!(
         reply.outcome != ResidentReleaseOutcome::Absent || !slot_left,

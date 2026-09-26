@@ -5,8 +5,7 @@ use serde::{Deserialize, Serialize};
 /// 跨进程 Event 帧的判别式。5 字节 varint 常量前缀让接收侧把没有信封的裸
 /// payload 一眼判成坏帧而不是错解；反方向只能靠这段前缀在旧 schema 上大概率
 /// 解不出来，早于本格式的 binary 里没有判别逻辑可言。
-#[doc(hidden)]
-pub const EVENT_FRAME_MAGIC: u32 = 0xE765_7674;
+const EVENT_FRAME_MAGIC: u32 = 0xE765_7674;
 
 /// 信封头的最大字节数（不含 identity 本体）：magic 的 u32 varint 5 字节、
 /// identity 长度前缀在 `identity.len() <= u16::MAX` 时至多 3 字节、
@@ -15,9 +14,11 @@ pub const EVENT_FRAME_MAGIC: u32 = 0xE765_7674;
 pub const EVENT_FRAME_OVERHEAD: usize = 13;
 
 #[doc(hidden)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum EventWireError {
+    #[error("event frame exceeds the payload limit")]
     TooLarge,
+    #[error("event frame could not be decoded")]
     Codec,
 }
 

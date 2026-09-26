@@ -155,12 +155,7 @@ impl PresenceRuntime {
             if let Some(current) = self.fabric.presence().get(&uid) {
                 self.observe_sequence(current.seq);
             }
-            let put = Put {
-                uid: uid.clone(),
-                node: self.fabric.local_id().0,
-                generation: self.fabric.local_generation(),
-                seq: self.next_sequence(),
-            };
+            let put = self.local_put(uid.clone());
             let payload = postcard::to_allocvec(&put).map_err(|_| Reject::TooLarge)?;
             let route_uid = uid.clone();
             let preempted = self.preempt_local(&route_uid, Some(id));
@@ -204,24 +199,7 @@ impl PresenceRuntime {
         if !self.conns.unbind(uid, id) {
             return Ok(());
         }
-        let Some(entry) = self
-            .fabric
-            .presence()
-            .get_owner(uid, self.fabric.local_id())
-        else {
-            return Ok(());
-        };
-        let evict = Evict {
-            uid: uid.clone(),
-            node: entry.node.0,
-            generation: self.fabric.local_generation(),
-            seq: self.next_sequence(),
-        };
-        let payload = postcard::to_allocvec(&evict).map_err(|_| Reject::TooLarge)?;
-        self.apply_evict_value(evict)?;
-        self.change_revision.fetch_add(1, Ordering::Release);
-        self.publish_presence(&mutation, KIND_PRESENCE_EVICT, Bytes::from(payload));
-        Ok(())
+        self.evict_local_owner(&mutation, uid)
     }
 
     pub fn push_bytes(&self, uid: &Uid, bytes: Bytes) -> Result<(), Reject> {
@@ -260,12 +238,16 @@ impl PresenceRuntime {
         if self.closed.load(Ordering::Acquire) || !self.conns.empty_for(uid) {
             return;
         }
+        let _ = self.evict_local_owner(&mutation, uid);
+    }
+
+    fn evict_local_owner(&self, mutation: &MutexGuard<'_, ()>, uid: &Uid) -> Result<(), Reject> {
         let Some(entry) = self
             .fabric
             .presence()
             .get_owner(uid, self.fabric.local_id())
         else {
-            return;
+            return Ok(());
         };
         let evict = Evict {
             uid: uid.clone(),
@@ -273,14 +255,20 @@ impl PresenceRuntime {
             generation: self.fabric.local_generation(),
             seq: self.next_sequence(),
         };
-        let Ok(payload) = postcard::to_allocvec(&evict) else {
-            return;
-        };
-        if self.apply_evict_value(evict).is_err() {
-            return;
-        }
+        let payload = postcard::to_allocvec(&evict).map_err(|_| Reject::TooLarge)?;
+        self.apply_evict_value(evict)?;
         self.change_revision.fetch_add(1, Ordering::Release);
-        self.publish_presence(&mutation, KIND_PRESENCE_EVICT, Bytes::from(payload));
+        self.publish_presence(mutation, KIND_PRESENCE_EVICT, Bytes::from(payload));
+        Ok(())
+    }
+
+    pub(super) fn local_put(&self, uid: Uid) -> Put {
+        Put {
+            uid,
+            node: self.fabric.local_id().0,
+            generation: self.fabric.local_generation(),
+            seq: self.next_sequence(),
+        }
     }
 
     /// 接收端按节点丢弃不大于已见 revision 的 seq，所以发布与 seq 分配必须在同一次 mutation 锁内：

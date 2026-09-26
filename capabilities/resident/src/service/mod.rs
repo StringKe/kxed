@@ -225,7 +225,7 @@ impl ResidentService {
             kind: R::KIND,
             id: id.clone(),
         };
-        let digest = ResidentTable::digest_of(R::NAMESPACE, id.as_str());
+        let digest = id.digest::<R>();
         self.table.get(&key, &digest)
     }
 

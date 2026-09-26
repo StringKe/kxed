@@ -5,7 +5,7 @@
 use crate::actor::Envelope;
 use crate::error::ResidentCallError;
 use crate::settings::ResidentCallRetry;
-use crate::table::{ResidentEnvelope, ResidentTable};
+use crate::table::ResidentEnvelope;
 use crate::{Resident, ResidentId};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -101,7 +101,7 @@ pub(super) fn recover_local<R: Resident>(
 /// 抖动的熵源是这个 key 自己的放置 digest：`rand` 不在依赖里，而同一个实体的
 /// 重试节奏本来就该稳定可复现——随机化只会让「这个房间为什么慢」无从解释。
 fn entropy<R: Resident>(id: &ResidentId) -> u64 {
-    let digest = ResidentTable::digest_of(R::NAMESPACE, id.as_str());
+    let digest = id.digest::<R>();
     u64::from_le_bytes([
         digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7],
     ])

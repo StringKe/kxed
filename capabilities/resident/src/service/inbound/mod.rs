@@ -7,7 +7,7 @@ use crate::actor::{CallReply, Envelope, PendingCall};
 use crate::error::{ResidentCallError, ResidentError};
 use crate::metrics::{MailboxRejectReason, NotifyDropReason, ReleaseOutcome};
 use crate::placement::Locate;
-use crate::table::{ResidentEnvelope, ResidentKey, ResidentTable};
+use crate::table::{ResidentEnvelope, ResidentKey};
 use crate::wire::{
     self, ResidentCallFrame, ResidentCallReply, ResidentReleaseFrame, ResidentReleaseOutcome,
     ResidentReleaseReply, MAX_PAYLOAD,
@@ -293,7 +293,7 @@ pub(crate) async fn accept_release<R: Resident>(
         kind: R::KIND,
         id: id.clone(),
     };
-    let digest = ResidentTable::digest_of(R::NAMESPACE, id.as_str());
+    let digest = id.digest::<R>();
     let table = service.table();
     let now = tokio::time::Instant::now();
     let handle = match table.get(&key, &digest) {

@@ -1,7 +1,7 @@
-use crate::support::{add_serde_derives, task_path};
+use crate::support::{add_serde_derives, parse_integer, set_once, task_path};
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{parse_macro_input, ItemStruct, LitInt, LitStr, Type};
+use syn::{parse_macro_input, ItemStruct, LitStr, Type};
 
 #[derive(Clone, Copy)]
 enum Mode {
@@ -52,31 +52,32 @@ fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("mode") {
             set_once(
+                "task",
                 &mut arguments.mode,
                 parse_mode(meta.value()?.parse()?)?,
                 &meta,
             )
         } else if meta.path.is_ident("output") {
             let value = meta.value()?.parse()?;
-            set_once(&mut arguments.output, value, &meta)
+            set_once("task", &mut arguments.output, value, &meta)
         } else if meta.path.is_ident("error") {
             let value = meta.value()?.parse()?;
-            set_once(&mut arguments.error, value, &meta)
+            set_once("task", &mut arguments.error, value, &meta)
         } else if meta.path.is_ident("child") {
             let value = meta.value()?.parse()?;
-            set_once(&mut arguments.child, value, &meta)
+            set_once("task", &mut arguments.child, value, &meta)
         } else if meta.path.is_ident("max_input") {
-            let value = parse_integer::<usize>(&meta)?;
-            set_once(&mut arguments.max_input, value, &meta)
+            let value = parse_integer::<usize>("task", &meta)?;
+            set_once("task", &mut arguments.max_input, value, &meta)
         } else if meta.path.is_ident("max_result") {
-            let value = parse_integer::<usize>(&meta)?;
-            set_once(&mut arguments.max_result, value, &meta)
+            let value = parse_integer::<usize>("task", &meta)?;
+            set_once("task", &mut arguments.max_result, value, &meta)
         } else if meta.path.is_ident("kind") {
-            let value = parse_integer::<u16>(&meta)?;
-            set_once(&mut arguments.kind, value, &meta)
+            let value = parse_integer::<u16>("task", &meta)?;
+            set_once("task", &mut arguments.kind, value, &meta)
         } else if meta.path.is_ident("version") {
-            let value = parse_integer::<u32>(&meta)?;
-            set_once(&mut arguments.version, value, &meta)
+            let value = parse_integer::<u32>("task", &meta)?;
+            set_once("task", &mut arguments.version, value, &meta)
         } else {
             Err(meta.error("unsupported #[task] argument"))
         }
@@ -94,29 +95,6 @@ fn parse_mode(value: LitStr) -> syn::Result<Mode> {
             value,
             "task mode must be normal, map, or map_reduce",
         )),
-    }
-}
-
-fn parse_integer<T>(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<T>
-where
-    T: std::str::FromStr,
-    T::Err: std::fmt::Display,
-{
-    let value: LitInt = meta.value()?.parse()?;
-    value
-        .base10_parse()
-        .map_err(|_| syn::Error::new_spanned(value, "invalid #[task] integer"))
-}
-
-fn set_once<T>(
-    slot: &mut Option<T>,
-    value: T,
-    meta: &syn::meta::ParseNestedMeta<'_>,
-) -> syn::Result<()> {
-    if slot.replace(value).is_some() {
-        Err(meta.error("duplicate #[task] argument"))
-    } else {
-        Ok(())
     }
 }
 

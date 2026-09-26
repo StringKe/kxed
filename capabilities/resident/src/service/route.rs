@@ -10,8 +10,7 @@ use crate::metrics::ActivateRejectReason;
 use crate::ownership::{ActivationGuard, OwnershipGuard};
 use crate::placement::{claim, Locate};
 use crate::table::{
-    ClaimAdmission, ClaimStamp, ResidentHandle, ResidentKey, ResidentSlot, ResidentTable,
-    ShutdownSignal,
+    ClaimAdmission, ClaimStamp, ResidentHandle, ResidentKey, ResidentSlot, ShutdownSignal,
 };
 use crate::{Resident, ResidentId};
 use kxed_fabric::NodeId;
@@ -52,7 +51,7 @@ impl ResidentService {
             kind: R::KIND,
             id: id.clone(),
         };
-        let digest = ResidentTable::digest_of(R::NAMESPACE, id.as_str());
+        let digest = id.digest::<R>();
         let now = tokio::time::Instant::now();
         if let Some(handle) = self.table.get(&key, &digest) {
             return match self

@@ -106,6 +106,33 @@ fn itself_path(package: &'static str) -> (proc_macro2::TokenStream, String) {
     }
 }
 
+pub(crate) fn parse_integer<T>(
+    attribute: &str,
+    meta: &syn::meta::ParseNestedMeta<'_>,
+) -> syn::Result<T>
+where
+    T: std::str::FromStr,
+    T::Err: std::fmt::Display,
+{
+    let value: syn::LitInt = meta.value()?.parse()?;
+    value
+        .base10_parse()
+        .map_err(|_| syn::Error::new_spanned(value, format!("invalid #[{attribute}] integer")))
+}
+
+pub(crate) fn set_once<T>(
+    attribute: &str,
+    slot: &mut Option<T>,
+    value: T,
+    meta: &syn::meta::ParseNestedMeta<'_>,
+) -> syn::Result<()> {
+    if slot.replace(value).is_some() {
+        Err(meta.error(format!("duplicate #[{attribute}] argument")))
+    } else {
+        Ok(())
+    }
+}
+
 pub(crate) fn reject_arguments(attr: TokenStream, attribute: &str) -> Option<TokenStream> {
     if attr.is_empty() {
         return None;

@@ -1,6 +1,19 @@
 use super::{ActorIdKind, AuditError};
 use crate::Identity;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
+
+/// 内部操作者在每次 event、resident 与调度调用时构造，共享一份静态 `Arc<str>` 免去逐次分配。
+macro_rules! internal_actors {
+    ($($name:ident),* $(,)?) => {$(
+        pub fn $name() -> Self {
+            static ACTOR_TYPE: LazyLock<Arc<str>> = LazyLock::new(|| Arc::from(stringify!($name)));
+            Self {
+                actor_type: Arc::clone(&ACTOR_TYPE),
+                id: None,
+            }
+        }
+    )*};
+}
 
 pub const MAX_ACTOR_TYPE_BYTES: usize = 32;
 pub const MAX_ACTOR_ID_BYTES: usize = 256;
@@ -77,36 +90,7 @@ impl Actor {
         }
     }
 
-    pub fn system() -> Self {
-        Self::internal("system")
-    }
-
-    pub fn cron() -> Self {
-        Self::internal("cron")
-    }
-
-    pub fn scheduler() -> Self {
-        Self::internal("scheduler")
-    }
-
-    pub fn janitor() -> Self {
-        Self::internal("janitor")
-    }
-
-    pub fn event() -> Self {
-        Self::internal("event")
-    }
-
-    pub fn resident() -> Self {
-        Self::internal("resident")
-    }
-
-    fn internal(name: &'static str) -> Self {
-        Self {
-            actor_type: Arc::from(name),
-            id: None,
-        }
-    }
+    internal_actors!(system, cron, scheduler, janitor, event, resident);
 
     pub fn actor_type(&self) -> &str {
         &self.actor_type

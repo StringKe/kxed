@@ -31,11 +31,10 @@ pub use kxed_core::{
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]
 pub use kxed_event::{
-    __event_codec, EventCodecReg, EventJson, EventJsonResult, EventOn, EventOnOutcome, OnCall,
-    OnFut,
+    __event_codec, EventCodecReg, EventJsonResult, EventOn, EventOnOutcome, OnCall, OnFut,
 };
 #[doc(hidden)]
-pub use kxed_event::{emit_event, event_json, event_json_result, postcard_from};
+pub use kxed_event::{event_json_result, postcard_from};
 pub use kxed_event::{
     EncodedEvent, Event, EventCapability, EventJsonError, EventMetricsSnapshot, EventPlugin,
     EventService, Events,

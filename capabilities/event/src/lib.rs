@@ -24,18 +24,16 @@ pub use registry::Events;
 pub use service::EventService;
 
 #[doc(hidden)]
-pub use codec::{event_json, event_json_result, postcard_bytes, postcard_from};
+pub use codec::{event_json_result, postcard_bytes, postcard_from};
 #[doc(hidden)]
 pub use registry::{
-    __event_codec, event_json_from_parts, EventCodecReg, EventJson, EventJsonResult, EventOn,
-    EventOnOutcome, OnCall, OnFut,
+    __event_codec, event_json_from_parts, EventCodecReg, EventJsonResult, EventOn, EventOnOutcome,
+    OnCall, OnFut,
 };
-#[doc(hidden)]
-pub use service::emit_event;
 #[doc(hidden)]
 pub use wire::{
     decode_event_frame, encode_event_frame, event_payload_limit, EventFrame, EventWireError,
-    EVENT_FRAME_MAGIC, EVENT_FRAME_OVERHEAD,
+    EVENT_FRAME_OVERHEAD,
 };
 
 #[doc(hidden)]

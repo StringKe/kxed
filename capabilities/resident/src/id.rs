@@ -24,6 +24,11 @@ impl ResidentId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// 放置 key digest 的唯一派生点：namespace 取自 `R`，路由、查找、重试退避与归属查询因此不会各自拼出不同的 key。
+    pub(crate) fn digest<R: crate::Resident>(&self) -> [u8; 16] {
+        crate::table::ResidentTable::digest_of(R::NAMESPACE, self.as_str())
+    }
 }
 
 impl Display for ResidentId {

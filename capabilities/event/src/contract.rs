@@ -17,11 +17,15 @@ pub trait Event: Serialize + Send + Sync + 'static {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum EventJsonError {
+    #[error("event codec is not registered")]
     MissingCodec,
+    #[error("event payload could not be decoded")]
     Decode,
+    #[error("event could not be encoded as JSON")]
     Encode,
+    #[error("event JSON exceeds the payload limit")]
     TooLarge,
 }
 
@@ -49,29 +53,6 @@ impl EncodedEvent {
             body: event_postcard_bytes(event)?,
             json: Arc::new(OnceLock::new()),
         })
-    }
-
-    pub fn from_parts(codec: [u8; 16], body: Bytes) -> Result<Self, Reject> {
-        if body.len() > kxed_fabric::MAX_PAYLOAD {
-            return Err(Reject::TooLarge);
-        }
-        Ok(Self {
-            codec,
-            body,
-            json: Arc::new(OnceLock::new()),
-        })
-    }
-
-    pub fn codec(&self) -> [u8; 16] {
-        self.codec
-    }
-
-    pub fn body(&self) -> &Bytes {
-        &self.body
-    }
-
-    pub fn into_body(self) -> Bytes {
-        self.body
     }
 
     pub fn websocket_json(&self) -> Result<Bytes, EventJsonError> {

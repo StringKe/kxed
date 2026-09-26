@@ -4,10 +4,10 @@
 
 mod duration;
 
-use crate::support::resident_path;
+use crate::support::{parse_integer, resident_path, set_once};
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{parse_macro_input, ImplItem, ItemImpl, LitInt, LitStr, Type};
+use syn::{parse_macro_input, ImplItem, ItemImpl, LitStr, Type};
 
 #[derive(Default)]
 struct Arguments {
@@ -127,54 +127,81 @@ fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
     let mut arguments = Arguments::default();
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("namespace") {
-            set_once(&mut arguments.namespace, meta.value()?.parse()?, &meta)
+            set_once(
+                "resident",
+                &mut arguments.namespace,
+                meta.value()?.parse()?,
+                &meta,
+            )
         } else if meta.path.is_ident("call") {
-            set_once(&mut arguments.call, meta.value()?.parse()?, &meta)
+            set_once(
+                "resident",
+                &mut arguments.call,
+                meta.value()?.parse()?,
+                &meta,
+            )
         } else if meta.path.is_ident("reply") {
-            set_once(&mut arguments.reply, meta.value()?.parse()?, &meta)
+            set_once(
+                "resident",
+                &mut arguments.reply,
+                meta.value()?.parse()?,
+                &meta,
+            )
         } else if meta.path.is_ident("error") {
-            set_once(&mut arguments.error, meta.value()?.parse()?, &meta)
+            set_once(
+                "resident",
+                &mut arguments.error,
+                meta.value()?.parse()?,
+                &meta,
+            )
         } else if meta.path.is_ident("max_call") {
-            set_once(&mut arguments.max_call, parse_integer(&meta)?, &meta)
+            set_once(
+                "resident",
+                &mut arguments.max_call,
+                parse_integer("resident", &meta)?,
+                &meta,
+            )
         } else if meta.path.is_ident("max_reply") {
-            set_once(&mut arguments.max_reply, parse_integer(&meta)?, &meta)
+            set_once(
+                "resident",
+                &mut arguments.max_reply,
+                parse_integer("resident", &meta)?,
+                &meta,
+            )
         } else if meta.path.is_ident("idle") {
-            set_once(&mut arguments.idle, meta.value()?.parse()?, &meta)
+            set_once(
+                "resident",
+                &mut arguments.idle,
+                meta.value()?.parse()?,
+                &meta,
+            )
         } else if meta.path.is_ident("tick") {
-            set_once(&mut arguments.tick, meta.value()?.parse()?, &meta)
+            set_once(
+                "resident",
+                &mut arguments.tick,
+                meta.value()?.parse()?,
+                &meta,
+            )
         } else if meta.path.is_ident("version") {
-            set_once(&mut arguments.version, parse_integer(&meta)?, &meta)
+            set_once(
+                "resident",
+                &mut arguments.version,
+                parse_integer("resident", &meta)?,
+                &meta,
+            )
         } else if meta.path.is_ident("kind") {
-            set_once(&mut arguments.kind, parse_integer(&meta)?, &meta)
+            set_once(
+                "resident",
+                &mut arguments.kind,
+                parse_integer("resident", &meta)?,
+                &meta,
+            )
         } else {
             Err(meta.error("unsupported #[resident] argument"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
     Ok(arguments)
-}
-
-fn parse_integer<T>(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<T>
-where
-    T: std::str::FromStr,
-    T::Err: std::fmt::Display,
-{
-    let value: LitInt = meta.value()?.parse()?;
-    value
-        .base10_parse()
-        .map_err(|_| syn::Error::new_spanned(value, "invalid #[resident] integer"))
-}
-
-fn set_once<T>(
-    slot: &mut Option<T>,
-    value: T,
-    meta: &syn::meta::ParseNestedMeta<'_>,
-) -> syn::Result<()> {
-    if slot.replace(value).is_some() {
-        Err(meta.error("duplicate #[resident] argument"))
-    } else {
-        Ok(())
-    }
 }
 
 fn missing(names: &str) -> TokenStream {

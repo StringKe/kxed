@@ -74,12 +74,7 @@ impl PresenceRuntime {
             {
                 continue;
             }
-            let put = Put {
-                uid,
-                node: self.fabric.local_id().0,
-                generation: self.fabric.local_generation(),
-                seq: self.next_sequence(),
-            };
+            let put = self.local_put(uid);
             let Ok(payload) = postcard::to_allocvec(&put) else {
                 continue;
             };

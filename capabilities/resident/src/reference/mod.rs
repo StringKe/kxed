@@ -11,7 +11,7 @@ use crate::error::{ResidentCallError, ResidentError};
 use crate::metrics::{CallOutcome, MailboxRejectReason};
 use crate::placement::Locate;
 use crate::service::{active_service, ResidentService, RouteError, RouteTarget};
-use crate::table::{ResidentEnvelope, ResidentHandle, ResidentTable};
+use crate::table::{ResidentEnvelope, ResidentHandle};
 use crate::{Resident, ResidentId};
 use kxed_core::{execution_origin, ExecutionOrigin};
 use retry::AttemptError;
@@ -110,7 +110,7 @@ impl<R: Resident> ResidentRef<R> {
     /// 因此不会触发冷激活；视图不可用时返回 `Unavailable` 而不是 `false`，
     /// 「不知道」与「确定不是我」对账号类业务是完全不同的结论。
     pub fn owned_locally(&self) -> Result<bool, ResidentError> {
-        let digest = ResidentTable::digest_of(R::NAMESPACE, self.id.as_str());
+        let digest = self.id.digest::<R>();
         let now = Instant::now();
         match self.service.placement().locate_new(&digest, now) {
             Locate::Local(_) => Ok(true),

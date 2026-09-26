@@ -2,6 +2,7 @@
 //! `ChitchatEnvelope`，报文级 MAC 无法从外部加，所以认证下沉到 kv：每个被
 //! Fabric 解析的 kv 都带一个绑定 cluster、node_id、generation 与 key 名的 MAC。
 
+use super::gossip_values::decode_lower_hex;
 use crate::auth::{AuthKey, MAC_LEN};
 use chitchat::{ChitchatId, NodeState};
 use std::net::SocketAddr;
@@ -33,7 +34,7 @@ impl<'a> GossipAuth<'a> {
             return Some(raw);
         };
         let (value, mac) = raw.rsplit_once(SEPARATOR)?;
-        let mac = decode_mac(mac)?;
+        let mac = decode_lower_hex::<MAC_LEN>(mac)?;
         key.verify_mac(&mac_input(self.cluster_id, id, kv_key, value), &mac)
             .then_some(value)
     }
@@ -54,10 +55,7 @@ pub(super) fn seal(
             let mut sealed = String::with_capacity(value.len() + 1 + MAC_LEN * 2);
             sealed.push_str(value);
             sealed.push(SEPARATOR);
-            for byte in mac {
-                use std::fmt::Write;
-                let _ = write!(sealed, "{byte:02x}");
-            }
+            sealed.push_str(const_hex::Buffer::<MAC_LEN>::new().format(&mac));
             sealed
         }
     }
@@ -78,17 +76,6 @@ fn mac_input(cluster_id: &str, id: &ChitchatId, kv_key: &str, value: &str) -> Ve
         input.extend_from_slice(field.as_bytes());
     }
     input
-}
-
-fn decode_mac(value: &str) -> Option<[u8; MAC_LEN]> {
-    if value.len() != MAC_LEN * 2 {
-        return None;
-    }
-    let mut mac = [0u8; MAC_LEN];
-    for (index, slot) in mac.iter_mut().enumerate() {
-        *slot = u8::from_str_radix(value.get(index * 2..index * 2 + 2)?, 16).ok()?;
-    }
-    Some(mac)
 }
 
 /// 未认证的 gossip 报文可以凭空发布 logical node：不配 PSK 时这条门永远开着，

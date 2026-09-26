@@ -5,8 +5,8 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use url::Url;
 
-pub const MAX_CORS_ORIGINS: usize = 128;
-pub const MAX_RATE_KEY_BUCKETS: u32 = 65_536;
+const MAX_CORS_ORIGINS: usize = 128;
+const MAX_RATE_KEY_BUCKETS: u32 = 65_536;
 const MAX_ORIGIN_BYTES: usize = 2_048;
 const MAX_HEADER_BYTES: usize = 8_192;
 
