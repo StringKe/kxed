@@ -1,13 +1,17 @@
 use super::http;
+use kxed::access::{AccessError, AccessFuture, Grants, GuardAccess};
 use kxed::plugin::LifecyclePhase;
 use kxed::plugins::auth::jsonwebtoken::{
     encode, get_current_timestamp, Algorithm, EncodingKey, Header,
 };
-use kxed::plugins::auth::{AuthConfig, AuthPolicy};
+use kxed::plugins::auth::{
+    AuthConfig, AuthGuard, AuthGuards, AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessions,
+    LoginOptions, MemoryAuthStore,
+};
 use kxed::plugins::security::SecurityConfig;
 use kxed::plugins::session::{Session, SessionConfig};
 use kxed::serde::Serialize;
-use kxed::{ConfigLoader, ConfigRepository, RequestContext, Router, Running};
+use kxed::{ConfigLoader, ConfigRepository, ExposeSecret, Identity, RequestContext, Running};
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -15,8 +19,40 @@ pub(super) const JWT_KEY_BASE64: &str =
     "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==";
 const JWT_KEY: &[u8] = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
+pub(super) const ADMIN_PATH: &str = "/admin/report";
+pub(super) const USER_PATH: &str = "/user/report";
+pub(super) const ADMIN_PERMISSION: &str = "report:view";
+pub(super) const USER_PERMISSION: &str = "profile:view";
+/// 两个 guard 都只给这个 subject 发权限；同一 subject 在两个 guard 里是不同用户。
+const PERMITTED_SUBJECT: &str = "1001";
+const DENIED_SUBJECT: &str = "2002";
+
 pub(super) struct PluginMeasurement {
     ready_plugins: usize,
+}
+
+/// 两个 guard 的权限名不同：来源被调用到另一个 guard 的身份上时，持有者拿不到路径要求的权限，200 断言失败。
+struct SubjectAccess(&'static str);
+
+impl GuardAccess for SubjectAccess {
+    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
+        Box::pin(async move {
+            let permission = (identity.subject() == PERMITTED_SUBJECT).then_some(self.0);
+            Grants::new([] as [&str; 0], permission).map_err(|_| AccessError::Unavailable)
+        })
+    }
+}
+
+/// 默认 guard 用内存 `AuthStore` 签发有状态 token，admin guard 只接受 JWT。
+pub(super) fn build_auth_plugin() -> Result<AuthPlugin, String> {
+    let store = MemoryAuthStore::new(16).map_err(|error| error.to_string())?;
+    let admin = AuthGuard::new("admin")
+        .map_err(|error| error.to_string())?
+        .with_access(Arc::new(SubjectAccess(ADMIN_PERMISSION)));
+    Ok(AuthPlugin::new()
+        .with_store(Arc::new(store))
+        .with_access(Arc::new(SubjectAccess(USER_PERMISSION)))
+        .guard(admin))
 }
 
 #[derive(Serialize)]
@@ -28,10 +64,12 @@ struct Claims<'a> {
     exp: u64,
 }
 
-pub(super) fn configure_routes(router: &mut Router) {
+pub(super) fn configure_routes(router: &mut kxed::Router) {
     router
         .get("/session", session_counter)
-        .get("/private", identity);
+        .get("/private", identity)
+        .get(ADMIN_PATH, identity)
+        .get(USER_PATH, identity);
 }
 
 pub(super) fn verify_config(repository: &ConfigRepository) -> Result<(), String> {
@@ -77,7 +115,12 @@ pub(super) async fn run(
     {
         return Err("a framework plugin was not ready".into());
     }
-    for plugin in ["SecurityPlugin", "SessionPlugin", "AuthPlugin"] {
+    for plugin in [
+        "SecurityPlugin",
+        "SessionPlugin",
+        "AuthPlugin",
+        "AuthorizationPlugin",
+    ] {
         if !statuses
             .iter()
             .any(|status| status.plugin.ends_with(plugin))
@@ -87,6 +130,14 @@ pub(super) async fn run(
     }
     verify_security_and_session(http_addr).await?;
     verify_auth(http_addr).await?;
+    let guards = running
+        .state::<AuthGuards>()
+        .ok_or_else(|| "AuthGuards missing from framework assembly".to_string())?;
+    let users = guards
+        .get(guards.default_guard().as_str())
+        .ok_or_else(|| "default guard published no AuthSessions".to_string())?;
+    verify_admin_guard(http_addr, users).await?;
+    verify_default_guard(http_addr, users).await?;
     Ok(PluginMeasurement {
         ready_plugins: statuses.len(),
     })
@@ -130,34 +181,89 @@ async fn verify_auth(http_addr: SocketAddr) -> Result<(), String> {
     if missing.status != 401 || missing.header("www-authenticate").is_none() {
         return Err("authentication did not fail closed without credentials".into());
     }
-    let token = token()?;
-    let authorization = format!("Bearer {token}");
-    let authenticated = http::request(
-        http_addr,
-        "/private",
-        &[("Authorization", authorization.as_str())],
-    )
-    .await?;
-    if authenticated.status != 200 || authenticated.body != "1001" {
+    let authenticated = get_as(http_addr, "/private", &jwt_bearer(PERMITTED_SUBJECT)?).await?;
+    if authenticated.status != 200 || authenticated.body != PERMITTED_SUBJECT {
         return Err("authentication did not publish the framework identity".into());
     }
     Ok(())
 }
 
-fn token() -> Result<String, String> {
+/// 默认 guard 的同一 subject 不是该路径 primary guard 的身份，认证层按缺身份返回 401。
+async fn verify_admin_guard(http_addr: SocketAddr, users: &AuthSessions) -> Result<(), String> {
+    let allowed = get_as(http_addr, ADMIN_PATH, &jwt_bearer(PERMITTED_SUBJECT)?).await?;
+    if allowed.status != 200 || allowed.body != PERMITTED_SUBJECT {
+        return Err("authorization did not allow a permitted admin identity".into());
+    }
+    let denied = get_as(http_addr, ADMIN_PATH, &jwt_bearer(DENIED_SUBJECT)?).await?;
+    if denied.status != 403 {
+        return Err("authorization did not reject a permission-less admin identity".into());
+    }
+    let crossed = get_as(
+        http_addr,
+        ADMIN_PATH,
+        &user_bearer(users, PERMITTED_SUBJECT).await?,
+    )
+    .await?;
+    if crossed.status != 401 {
+        return Err("a default-guard identity was accepted on an admin-guard path".into());
+    }
+    Ok(())
+}
+
+/// 该路径对认证层匿名可达，无凭据时的 401 只能来自 AuthorizationPlugin 的缺身份分支。
+async fn verify_default_guard(http_addr: SocketAddr, users: &AuthSessions) -> Result<(), String> {
+    let anonymous = http::request(http_addr, USER_PATH, &[]).await?;
+    if anonymous.status != 401 {
+        return Err("authorization admitted a request without an identity".into());
+    }
+    let allowed = get_as(
+        http_addr,
+        USER_PATH,
+        &user_bearer(users, PERMITTED_SUBJECT).await?,
+    )
+    .await?;
+    if allowed.status != 200 || allowed.body != PERMITTED_SUBJECT {
+        return Err("default guard GuardAccess did not grant its permission".into());
+    }
+    let denied = get_as(
+        http_addr,
+        USER_PATH,
+        &user_bearer(users, DENIED_SUBJECT).await?,
+    )
+    .await?;
+    if denied.status != 403 {
+        return Err("authorization did not reject a permission-less user identity".into());
+    }
+    Ok(())
+}
+
+async fn get_as(addr: SocketAddr, path: &str, bearer: &str) -> Result<http::Response, String> {
+    http::request(addr, path, &[("Authorization", bearer)]).await
+}
+
+async fn user_bearer(users: &AuthSessions, subject: &str) -> Result<String, String> {
+    let issued = users
+        .issue_token(AuthPrincipal::new(subject), LoginOptions::default())
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(format!("Bearer {}", issued.token.expose_secret()))
+}
+
+fn jwt_bearer(sub: &str) -> Result<String, String> {
     let mut header = Header::new(Algorithm::HS256);
     header.kid = Some("bench".into());
-    encode(
+    let token = encode(
         &header,
         &Claims {
-            sub: "1001",
+            sub,
             iss: "https://issuer.example",
             aud: "kxed-bench",
             exp: get_current_timestamp() + 300,
         },
         &EncodingKey::from_secret(JWT_KEY),
     )
-    .map_err(|error| error.to_string())
+    .map_err(|error| error.to_string())?;
+    Ok(format!("Bearer {token}"))
 }
 
 async fn session_counter(session: Session) -> Result<String, kxed::axum::http::StatusCode> {
@@ -182,7 +288,7 @@ async fn identity(context: RequestContext) -> String {
 
 pub(super) fn print(measurement: &PluginMeasurement) {
     println!(
-        "F0 lifecycle=ready config=typed-cache security=active session=persistent auth=verified plugins={}",
+        "F0 lifecycle=ready config=typed-cache security=active session=persistent auth=verified authz=verified guard_access=default,admin plugins={}",
         measurement.ready_plugins
     );
 }

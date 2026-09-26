@@ -3,11 +3,20 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 
-const REQUEST: &[u8] =
+pub const CAPACITY_REQUEST: &[u8] =
     b"GET /capacity HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n";
 const MAX_HEADER_LINE_BYTES: usize = 8_192;
 
 pub async fn run(addr: SocketAddr, duration: Duration) -> Result<u64, String> {
+    run_request(addr, duration, CAPACITY_REQUEST).await
+}
+
+/// 与 `run` 共用同一响应校验，仅请求字节可变，供需要额外请求头（如 Authorization）的调用方复用。
+pub async fn run_request(
+    addr: SocketAddr,
+    duration: Duration,
+    request: &[u8],
+) -> Result<u64, String> {
     let stream = TcpStream::connect(addr)
         .await
         .map_err(|error| format!("HTTP connect: {error}"))?;
@@ -16,18 +25,25 @@ pub async fn run(addr: SocketAddr, duration: Duration) -> Result<u64, String> {
     let started = Instant::now();
     let mut count = 0u64;
     while started.elapsed() < duration {
-        tokio::time::timeout(Duration::from_secs(1), round_trip(&mut stream, &mut line))
-            .await
-            .map_err(|_| "HTTP response exceeded 1s".to_owned())??;
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            round_trip(&mut stream, &mut line, request),
+        )
+        .await
+        .map_err(|_| "HTTP response exceeded 1s".to_owned())??;
         count += 1;
     }
     Ok(count)
 }
 
-async fn round_trip(stream: &mut BufReader<TcpStream>, line: &mut String) -> Result<(), String> {
+async fn round_trip(
+    stream: &mut BufReader<TcpStream>,
+    line: &mut String,
+    request: &[u8],
+) -> Result<(), String> {
     stream
         .get_mut()
-        .write_all(REQUEST)
+        .write_all(request)
         .await
         .map_err(|error| format!("HTTP write: {error}"))?;
     stream

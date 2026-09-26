@@ -62,7 +62,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 | Security request | body 最多 1GiB；可信转发 header 合计最多 2048 bytes；rate key bucket 最多 65536 | `plugins/security/src/config.rs`、`plugins/security/src/rate.rs` |
 | Session | record 最多 1MiB；memory store 最多 1000000 条；两者组合逻辑 payload 最多 256MiB | `plugins/session/src/config.rs` |
 | Auth password | 最多 32 并发；组合 memory 最多 524288KiB；组合 work 最多 4194304KiB-passes | `plugins/auth/src/config.rs` |
-| Authorization | decision cache 最多 65536；policy 和 grouping 各最多 8192 条 | `plugins/authz/src/config.rs` |
+| Authorization | 每个带 policy 的 guard 一个 enforcer，enforcer 数不超过 policy 条数；每个 enforcer 的 decision cache 最多 65536；policy 和 grouping 各最多 8192 条 | `plugins/authz/src/config.rs`、`plugins/authz/src/model.rs` |
 | Local cache | weighted bytes `1..=1GiB`；entry `1..=1048576`；最小 weight 同时执行两种上限 | `plugins/cache/src/config.rs` |
 | Redis | URL 最多 8192 bytes；pool 最多 256；总 command buffer 最多 1048576 | `plugins/redis/src/config.rs` |
 | SeaORM | URL 最多 8192 bytes；pool 最多 256 connections | `plugins/seaorm/src/config.rs` |
@@ -114,13 +114,13 @@ B1 与 B3 的生产者在主线程上运行，消费者在 runtime worker 线程
 
 ### 3.2 Framework 门禁
 
-`kxed-gates` 先以显式内存 `TaskService` 运行 F1，再启动 facade 默认 assembly，`tasks.concurrency` 为 16，装载 SecurityPlugin、SessionPlugin 与 AuthPlugin。两种模式复用同一个 Normal handler、提交、结果读取和 checksum 校验，分别计算完成吞吐。内存服务在测量后关闭，不与持久负载并行。
+`kxed-gates` 先以显式内存 `TaskService` 运行 F1，再启动 facade 默认 assembly，`tasks.concurrency` 为 16，装载 SecurityPlugin、SessionPlugin、AuthPlugin 与 AuthorizationPlugin。两种模式复用同一个 Normal handler、提交、结果读取和 checksum 校验，分别计算完成吞吐。内存服务在测量后关闭，不与持久负载并行。
 
 持久路径每轮使用独立临时目录内的 SQLite 文件，WAL 与 `synchronous=FULL`，从持久化结果计算 Normal 与 `MapReduceTask` 完成吞吐。两条路径的测量窗口上限各为 120s，结束后关闭服务并清理本轮数据。默认 assembly 的公开 `/metrics` 用于复核持久路径的本机执行、取消和存储错误。
 
 | ID | 固定负载 | PASS 条件 |
 |---|---|---|
-| F0 | 真实 `App` 验证 typed config cache、未知嵌套字段拒绝、release 合同 config 值、完整 Plugin lifecycle、Security response header、memory Session cookie 属性与 bounded record 重载、JWT identity 与无凭证 fail closed | lifecycle 为 `Ready`，SecurityPlugin、SessionPlugin、AuthPlugin 全部 ready 且 failure count 为 0；HTTP 与 identity 断言全部通过 |
+| F0 | 真实 `App` 验证 typed config cache、未知嵌套字段拒绝、release 合同 config 值、完整 Plugin lifecycle、Security response header、memory Session cookie 属性与 bounded record 重载、JWT identity 与无凭证 fail closed；默认 guard 用内存 `AuthStore` 签发有状态 token，admin guard 只接受 JWT 并经 `auth.guard_paths` 成为 `/admin` 与 `/private` 的 primary guard，两个 guard 各自的 `GuardAccess` 只向同一 subject 授予不同名的权限 | lifecycle 为 `Ready`，SecurityPlugin、SessionPlugin、AuthPlugin、AuthorizationPlugin 全部 ready 且 failure count 为 0；HTTP、identity 与 authz 断言全部通过：`/admin/report` 上 admin 身份获得 `report:view` 时 200、缺权限 403，默认 guard 同一 subject 的 token 不是该路径 primary guard 的身份，得到 401；`/user/report` 对认证层匿名可达，无凭据时由 AuthorizationPlugin 返回 401，默认 guard 身份获得 `profile:view` 时 200、缺权限 403 |
 | F1 | 显式内存 TaskService；8192 个 `Normal + Now` Task，16 worker，最多 32 个提交与结果等待在途 | 每个结果均为 `Succeeded`，完成总数和 sequence checksum 正确；吞吐 ≥ 20,000 Task/s |
 | F1d | 默认 SQLite WAL/FULL 持久化；与 F1 使用相同 handler、任务数和并发配置 | 每个持久结果均为 `Succeeded`，完成总数和 sequence checksum 正确；吞吐 ≥ 1,000 Task/s |
 | F2 | admission 512 个 `Normal + After(60s)` Task 并逐个 cancel，重复 cancel 已 cancel 的 handle，再运行一个 `After(10ms)` Task | admission 与 cancel 各 ≥ 1,000 Task/s；重复 cancel 稳定返回 `Cancelled`；被 cancel 的 Task 未执行；due latency ≤ 250,000us |
@@ -144,6 +144,8 @@ tell 700ms -> 100ms -> ask 400ms -> 100ms -> CPU 700ms -> 100ms -> HTTP 700ms
 HTTP 阶段启动完整 `kxed::App`，通过同一条 keep-alive TCP connection 串行请求 `/capacity`；每次 request 必须在 1s 内得到 `200` 和 `ok` body。
 
 `cargo run --locked --release -p kxed-bench --bin kxed-gates -- --http-control` 提供同条件的原生 Axum 对照。每档分别运行完整 App 和只含同一路由的 Axum，每进程使用同一个 current-thread runtime 承载服务端与客户端，分别开 1 或 16 条 keep-alive 连接。每条连接同一时刻只有一个请求，预热 100ms、测量 1s、重复 3 次并交替服务端顺序。输出实际请求数、QPS、每个 PID、CPU 秒和峰值 RSS。CPU/RSS 包含本机压测客户端；该对照用于判断框架附加开销和并发连接影响，不作为独立压测机驱动的服务端饱和 QPS。
+
+同一 sweep 额外运行 `kxed-authz` 模式：在 `kxed` 模式的基础配置与路由上装载 AuthPlugin 与 AuthorizationPlugin，只用默认 guard（不声明额外 guard、不使用 `GuardAccess`），每个请求携带 JWT，认证后由一条 identity 策略放行 `/capacity`。它只与同一次 sweep 中相同 N、连接数和重复轮次的 `kxed` 行对照，差值是认证、授权中间件与 Authorization 请求头的附加开销。该模式是 `INFO`，不参与 C 门禁通过判定，不与 `axum` 做倍率比较；源码只针对当前版本的 auth 与 authz API，不用于跨 revision 对照。
 
 | 档位 | tell | CPU | HTTP | ask |
 |---|---|---|---|---|

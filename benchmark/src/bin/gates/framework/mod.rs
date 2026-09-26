@@ -30,7 +30,8 @@ pub(super) async fn run() -> Result<Measurement, String> {
         .routes(plugins::configure_routes)
         .plugin(kxed::plugins::security::SecurityPlugin::new())
         .plugin(kxed::plugins::session::SessionPlugin::new())
-        .plugin(kxed::plugins::auth::AuthPlugin::new())
+        .plugin(plugins::build_auth_plugin()?)
+        .plugin(kxed::plugins::authz::AuthorizationPlugin::new())
         .start()
         .await
         .map_err(|error| error.to_string())?;
@@ -80,8 +81,11 @@ fn runtime_config(storage_url: &str) -> Result<RuntimeConfig, String> {
         .and_then(|loader| loader.with_override("tasks.results.items", 16_384))
         .and_then(|loader| loader.with_override("tasks.storage.url", storage_url))
         .and_then(|loader| loader.with_override("auth.default_policy", "required"))
-        .and_then(|loader| loader.with_override("auth.anonymous_paths", ["/session"]))
+        .and_then(|loader| {
+            loader.with_override("auth.anonymous_paths", ["/session", plugins::USER_PATH])
+        })
         .and_then(|loader| loader.with_override("auth.jwt.enabled", true))
+        .and_then(|loader| loader.with_override("auth.jwt.guard", "admin"))
         .and_then(|loader| loader.with_override("auth.jwt.issuers", ["https://issuer.example"]))
         .and_then(|loader| loader.with_override("auth.jwt.audiences", ["kxed-bench"]))
         .and_then(|loader| {
@@ -95,6 +99,40 @@ fn runtime_config(storage_url: &str) -> Result<RuntimeConfig, String> {
                         "value": plugins::JWT_KEY_BASE64
                     }
                 })],
+            )
+        })
+        .and_then(|loader| {
+            loader.with_override(
+                "auth.guard_paths",
+                [
+                    kxed::serde_json::json!({ "prefix": "/admin", "guard": "admin" }),
+                    kxed::serde_json::json!({ "prefix": "/private", "guard": "admin" }),
+                ],
+            )
+        })
+        .and_then(|loader| {
+            loader.with_override("authorization.public_paths", ["/session", "/private"])
+        })
+        .and_then(|loader| {
+            loader.with_override(
+                "authorization.policies",
+                [
+                    kxed::serde_json::json!({
+                        "guard": "admin",
+                        "principal": { "kind": "permission", "name": plugins::ADMIN_PERMISSION },
+                        "domain": "*",
+                        "object": plugins::ADMIN_PATH,
+                        "action": "GET",
+                        "effect": "allow"
+                    }),
+                    kxed::serde_json::json!({
+                        "principal": { "kind": "permission", "name": plugins::USER_PERMISSION },
+                        "domain": "*",
+                        "object": plugins::USER_PATH,
+                        "action": "GET",
+                        "effect": "allow"
+                    }),
+                ],
             )
         })
         .and_then(ConfigLoader::load)
