@@ -1,4 +1,4 @@
-use super::super::service_support::{settings, Probe, ProbeState};
+use super::super::service_support::{options, settings, until, Probe, ProbeState};
 use super::super::support::{retry_checkpoint, retrying, DatabaseFixture};
 use super::FaultStore;
 use kxed_core::plugin::PluginManager;
@@ -44,4 +44,49 @@ async fn plugin_shutdown_releases_a_retry_that_outlasts_the_drain_window() {
     let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
     assert!(!record.status.is_terminal());
     assert!(record.lease.is_none());
+}
+
+#[tokio::test]
+async fn plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_budget() {
+    let fixture = DatabaseFixture::new().await;
+    let mut settings = settings();
+    settings.control_deadline = Duration::from_secs(3);
+    settings.storage_lease_duration = Duration::from_secs(30);
+    let mut manager = PluginManager::new();
+    manager.provide(ProbeState::new(1)).unwrap();
+    manager.set_shutdown_timeout(Duration::from_secs(2));
+    manager
+        .register(
+            TaskPlugin::new(settings).with_storage(std::sync::Arc::new(fixture.store.clone())),
+        )
+        .unwrap();
+    manager.build().unwrap();
+    manager.start().await.unwrap();
+    let service = manager.app_state().require::<TaskService>().unwrap();
+    service.register_normal::<Probe>().unwrap();
+    manager.ready().await.unwrap();
+    let state = manager.app_state().require::<ProbeState>().unwrap();
+    let task = service
+        .submit(
+            Probe {
+                wait: true,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    until(|| !state.attempts.lock().unwrap().is_empty()).await;
+    let release = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        release.gate.add_permits(1);
+    });
+    manager
+        .shutdown()
+        .await
+        .expect("the running Task finishes inside the drain window");
+    let record = fixture.store.inspect(task.id()).await.unwrap().unwrap();
+    assert_eq!(record.status, kxed_task::TaskStatus::Succeeded);
 }

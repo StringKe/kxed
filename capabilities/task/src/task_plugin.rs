@@ -220,9 +220,11 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
     ) -> kxed_core::plugin::PluginFuture<'a> {
         Box::pin(async move {
             if let Some(service) = &self.service {
-                // drain 超时后仍要留出一次 release 往返，让重试等待中的持久任务立即交接。
+                // drain 超时后仍要留出一次 release 往返，让重试等待中的持久任务立即交接；
+                // 预留最多占剩余预算的一半，否则 drain 窗口为 0，结算后 dispatcher 自己的空领取也会被判超时。
                 let release = self.store.as_ref().map_or(std::time::Duration::ZERO, |_| {
-                    self.settings.control_deadline + self.settings.storage_poll_interval
+                    (self.settings.control_deadline + self.settings.storage_poll_interval)
+                        .min(ctx.remaining() / 2)
                 });
                 let drain = service
                     .drain_for(ctx.remaining().saturating_sub(release))
@@ -230,7 +232,8 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 let shutdown = service.shutdown_for(ctx.remaining()).await;
                 return match (drain, shutdown) {
                     (Ok(()), Ok(())) => Ok(()),
-                    (Err(error), Ok(())) | (Ok(()), Err(error)) => Err(error.to_string().into()),
+                    (Err(error), Ok(())) => Err(format!("Task drain failed: {error}").into()),
+                    (Ok(()), Err(error)) => Err(format!("Task cleanup failed: {error}").into()),
                     (Err(drain), Err(shutdown)) => Err(format!(
                         "Task drain failed: {drain}; cleanup failed: {shutdown}"
                     )
