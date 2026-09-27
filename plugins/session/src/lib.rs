@@ -1,5 +1,7 @@
 //! 为 kxed 提供 Tower Sessions lifecycle 与 HTTP pipeline 集成。
 
+mod backend;
+mod class;
 mod config;
 mod layer;
 #[cfg(feature = "memory-store")]
@@ -7,23 +9,28 @@ mod memory;
 mod metrics;
 mod plugin;
 mod reader;
+#[cfg(feature = "redis")]
+mod redis;
 mod store;
 mod topology;
 
+pub use backend::{LoadedRecord, SessionBackend, SessionClass, StoredRecord};
+pub use class::{clear_authenticated, is_authenticated, mark_authenticated, AUTHENTICATED_KEY};
 pub use config::{
-    CookieProtection, SameSiteConfig, SessionConfig, SessionCookieConfig, SessionExpiry,
-    SessionMemoryConfig,
+    CookieProtection, SameSiteConfig, SessionAnonymousConfig, SessionConfig, SessionCookieConfig,
+    SessionExpiry, SessionMemoryConfig,
 };
 pub use metrics::SessionMetrics;
 pub use plugin::{SessionCapability, SessionPlugin};
 pub use reader::SessionStoreHandle;
+pub use store::SessionRecords;
 pub use topology::{SessionStoreLocality, SessionStoreScope};
 pub use tower_sessions::{Expiry, Session, SessionStore};
 
 #[cfg(feature = "memory-store")]
 pub use memory::MokaStore;
 #[cfg(feature = "redis")]
-pub use tower_sessions_redis_store::RedisStore;
+pub use redis::RedisStore;
 
 pub use tower_sessions;
 

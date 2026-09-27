@@ -1,14 +1,22 @@
-use super::support::record;
-use crate::{MokaStore, SessionPlugin, SessionStoreHandle};
+use super::support::{counter, oversized_record, record, request};
+use crate::{
+    LoadedRecord, MokaStore, SessionBackend, SessionPlugin, SessionRecords, SessionStoreHandle,
+    StoredRecord,
+};
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::Router;
 use kxed_core::testing::PluginHarness;
 use serde_json::json;
 use time::OffsetDateTime;
-use tower_sessions::SessionStore;
+use tower::ServiceExt;
+use tower_sessions::session::Id;
+use tower_sessions::{session_store, SessionStore};
 
 /// 满载后新 session 必须留下：cookie 已经下发，丢掉的只能是最久未访问的旧 session。
 #[tokio::test]
 async fn a_full_memory_store_keeps_the_newest_sessions_and_its_capacity() {
-    let store = MokaStore::new(Some(4));
+    let store = SessionRecords::new(MokaStore::new(4, 4));
     let mut ids = Vec::new();
     for _ in 0..64 {
         let mut next = record(OffsetDateTime::now_utc() + time::Duration::minutes(1));
@@ -35,7 +43,7 @@ async fn a_full_memory_store_keeps_the_newest_sessions_and_its_capacity() {
 
 #[tokio::test]
 async fn memory_store_expires_records_at_their_expiry_date() {
-    let store = MokaStore::new(Some(1));
+    let store = SessionRecords::new(MokaStore::new(1, 1));
     let mut expiring = record(OffsetDateTime::now_utc() + time::Duration::milliseconds(10));
     store.create(&mut expiring).await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
@@ -44,14 +52,15 @@ async fn memory_store_expires_records_at_their_expiry_date() {
 
 #[tokio::test]
 async fn installed_reader_observes_store_changes_expiry_and_record_limits() {
-    let store = MokaStore::new(Some(8));
+    let backend = MokaStore::new(8, 8);
     let mut running = PluginHarness::new()
         .config_override("session.max_record_bytes", 256)
-        .plugin(SessionPlugin::with_store(store.clone()))
+        .plugin(SessionPlugin::with_backend(backend.clone()))
         .boot()
         .await
         .unwrap();
     let reader = running.state::<SessionStoreHandle>().unwrap();
+    let store = SessionRecords::new(backend.clone());
     let mut current = record(OffsetDateTime::now_utc() + time::Duration::minutes(1));
     current
         .data
@@ -81,4 +90,55 @@ async fn installed_reader_observes_store_changes_expiry_and_record_limits() {
     assert_eq!(reader.read(&id, "account").await.unwrap(), None);
     assert!(store.load(&current.id).await.unwrap().is_none());
     running.shutdown().await.unwrap();
+}
+
+#[derive(Debug)]
+struct NonCloneBackend(MokaStore);
+
+#[async_trait::async_trait]
+impl SessionBackend for NonCloneBackend {
+    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+        self.0.create(id, record).await
+    }
+
+    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+        self.0.save(id, record).await
+    }
+
+    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.0.load(id, max_bytes).await
+    }
+
+    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+        self.0.delete(id).await
+    }
+}
+
+#[tokio::test]
+async fn plugin_accepts_a_non_clone_custom_backend_and_bounds_its_records() {
+    for (limit, route, status) in [
+        (16_384, get(counter), StatusCode::OK),
+        (
+            256,
+            get(oversized_record),
+            StatusCode::INTERNAL_SERVER_ERROR,
+        ),
+    ] {
+        let mut running = PluginHarness::new()
+            .config_override("session.max_record_bytes", limit)
+            .plugin(SessionPlugin::with_backend(NonCloneBackend(
+                MokaStore::new(4, 4),
+            )))
+            .boot_http(Router::new().route("/", route), None)
+            .await
+            .unwrap();
+        let response = running
+            .http()
+            .unwrap()
+            .oneshot(request(None))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        running.shutdown().await.unwrap();
+    }
 }

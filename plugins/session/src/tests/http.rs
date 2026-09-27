@@ -91,6 +91,20 @@ async fn combined_memory_payload_budget_is_rejected_at_startup() {
     assert!(error.contains("256 MiB payload budget"), "{error}");
 }
 
+/// 匿名池同样驻留在进程内存里，它的容量计入同一个 payload 预算。
+#[tokio::test]
+async fn the_anonymous_pool_counts_toward_the_memory_budget() {
+    let error = PluginHarness::new()
+        .config_override("session.memory.anonymous_max_capacity", 4_097)
+        .plugin(SessionPlugin::new())
+        .boot()
+        .await
+        .err()
+        .expect("anonymous capacity beyond the payload budget must fail")
+        .to_string();
+    assert!(error.contains("256 MiB payload budget"), "{error}");
+}
+
 #[tokio::test]
 async fn session_stage_is_a_singleton() {
     let error = PluginHarness::new()

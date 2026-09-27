@@ -39,8 +39,8 @@ Prometheus 必须为每个 scrape target 保留唯一 `instance`，并让同一�
 16. `KxedResidentTickFailing`：超过 5% 的周期回调返回错误，tick 负责的周期结算没有发生。框架不重试 tick，下一个间隔照常再跑一次。查 handler 错误、它写的存储与它提交的 Task。
 17. `KxedEventVersionMismatch`：`identity` 标签指出哪个 Event 声明的版本在进程之间不一致，不匹配的跨进程投递被 fail-closed 丢弃。先确认滚动升级已经结束，再统一 `#[event]` 的 `version`，然后按业务幂等性重放受影响的操作。
 18. `KxedTaskStorageFailing`：最近 2m 内的 Task 存储错误持续满足告警条件 3m，单次已恢复的错误不会触发。驱动原文在 warn 日志 `Task storage backend call failed` 的 `error` 字段里，每进程每 30 秒一条，认证失败、库不存在或只读副本这类不会自愈的原因要从这里分辨。检查数据库可用性、事务锁和连接超时，再按 `kxed_task_storage_errors_total` 的 `operation` 定位领取、续租、结果提交、取消或 Cron 操作。`operation="record"` 表示某条已领取的记录无法继续执行，它每个租期重试一次，按日志中的 `task_id` 检查该记录与本次发布是否改了声明或上限；Cron 计划被跳过时日志带 `schedule_id`。存储确认未知时先查原 TaskId，避免把连接故障当成任务未执行而重复提交。
-19. `KxedSessionEvictionSustained`：`SessionPlugin::new()` 的进程内 store 连续 15 分钟都有容量淘汰，最久未访问的用户在到期前掉线。在 `session.max_record_bytes` 预算内提高 `session.memory.max_capacity`、缩短 session expiry，或改用 Redis 这类共享 store。单次淘汰不告警。
-20. `KxedSessionRecordRejected`：`kxed_session_record_reject_total{op="write"}` 增长表示 handler 写入的 session record 超过 `session.max_record_bytes`，请求以 500 结束且不下发 cookie；`op="load"` 表示 store 返回了超限 record，adapter 已删除它，该用户按新 session 继续，原 session 数据连同登录态一并丢失，常见于调小上限或新旧进程上限不同的滚动升级，需判断是否回滚上限。把大对象移到以 session 为 key 的服务端存储。
+19. `KxedSessionEvictionSustained`：`SessionPlugin::new()` 的进程内 store 的已登录池连续 15 分钟都有容量淘汰，最久未访问的已登录用户在到期前掉线。匿名 session 在独立池里淘汰，计入 `kxed_session_anonymous_evicted_total`，不触发这条告警。在 `session.max_record_bytes` 预算内提高 `session.memory.max_capacity`、缩短 session expiry，或改用 Redis 这类共享 store。单次淘汰不告警。
+20. `KxedSessionRecordRejected`：`kxed_session_record_reject_total{op="write"}` 增长表示 handler 写入的 session record 超过 `session.max_record_bytes`，请求以 500 结束且不下发 cookie；`op="load"` 表示 backend 按原始字节报告了超限 record，adapter 未解码就删除了它，该用户按新 session 继续，原 session 数据连同登录态一并丢失，常见于调小上限或新旧进程上限不同的滚动升级，需判断是否回滚上限。把大对象移到以 session 为 key 的服务端存储。
 
 `KxedPlacementDegraded` 会在计划内滚动更新期间短暂成立，`for: 2m` 已经覆盖正常收敛；发布窗口内可以 silence 它，但不能 silence `KxedPlacementUnavailable`。
 

@@ -3,7 +3,7 @@ use kxed_plugin_auth::{
     sea_orm::{ConnectOptions, Database},
     AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, RevokeScope, SqlAuthStore,
 };
-use kxed_plugin_session::{MokaStore, Session, SessionPlugin};
+use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionRecords};
 use std::sync::Arc;
 
 pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
@@ -12,9 +12,9 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let database = Database::connect(options).await?;
     SqlAuthStore::migrate(&database, ActorIdKind::BigInt).await?;
     let store = Arc::new(SqlAuthStore::new(database.clone(), "consumer")?);
-    let cookies = MokaStore::new(Some(16));
+    let cookies = MokaStore::new(16, 16);
     let mut running = PluginHarness::new()
-        .plugin(SessionPlugin::with_store(cookies.clone()))
+        .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(AuthPlugin::new().with_store(store).with_sessions())
         .boot()
         .await?;
@@ -23,7 +23,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
         .issue_token(AuthPrincipal::new("1001"), LoginOptions::default())
         .await?;
     let identity = auth.authenticate_token(token.token.expose_secret()).await?;
-    let session = Session::new(None, Arc::new(cookies), None);
+    let session = Session::new(None, Arc::new(SessionRecords::new(cookies)), None);
     auth.login(&session, AuthPrincipal::new("1001"), LoginOptions::default())
         .await?;
     assert_eq!(

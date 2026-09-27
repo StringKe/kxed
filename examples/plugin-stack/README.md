@@ -29,7 +29,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
 
 ### Local resources
 
-`app.resources = "local"` 是默认配置。应用注册 `SessionPlugin::new()` 和 `SeaOrmPlugin::new()`，使用 `session.memory.max_capacity` 有界的 memory session 与 SQLite memory database，不需要外部服务。
+`app.resources = "local"` 是默认配置。应用注册 `SessionPlugin::new()` 和 `SeaOrmPlugin::new()`，使用 `session.memory.max_capacity` 与 `session.memory.anonymous_max_capacity` 分池有界的 memory session 与 SQLite memory database，不需要外部服务。
 
 ### External resources
 

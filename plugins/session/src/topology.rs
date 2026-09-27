@@ -8,7 +8,7 @@ pub enum SessionStoreLocality {
     ProcessLocal,
     /// `SessionPlugin::redis()` 的 RedisStore 全集群可读。
     Shared,
-    /// `SessionPlugin::with_store()` 的作用域由调用方决定，框架不做判定。
+    /// `SessionPlugin::with_backend()` 的作用域由调用方决定，框架不做判定。
     CallerDefined,
 }
 
@@ -68,7 +68,7 @@ fn warn_degraded() {
          process-local (`SessionPlugin::new()` keeps records in an in-process MokaStore); \
          a client whose next request lands on another process is handed an empty session, \
          and a restart drops every session the process held. Either switch to a \
-         cluster-wide store (`SessionPlugin::redis()`, or `SessionPlugin::with_store` with \
+         cluster-wide store (`SessionPlugin::redis()`, or `SessionPlugin::with_backend` with \
          a shared backend), or set `session.allow_process_local_in_cluster = true` to \
          record that per-process sessions are intended."
     );

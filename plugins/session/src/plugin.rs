@@ -1,10 +1,10 @@
 use crate::layer::{build_transform, InstalledStore};
+use crate::SessionBackend;
 use crate::{SessionConfig, SessionStoreLocality, SessionStoreScope};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginCapability, PluginDependencies, PluginFuture, PluginStart,
 };
 use kxed_core::ProcessTopology;
-use tower_sessions::SessionStore;
 
 type StoreInstaller =
     Box<dyn FnOnce(&SessionConfig) -> kxed_core::plugin::PluginResult<InstalledStore> + Send>;
@@ -43,8 +43,11 @@ impl SessionPlugin {
             config
                 .validate_memory_budget()
                 .map_err(|error| kxed_core::plugin::PluginError::message(error.to_string()))?;
-            let store = crate::MokaStore::new(Some(config.memory.max_capacity));
-            let evicted = store.eviction_counter();
+            let store = crate::MokaStore::new(
+                config.memory.max_capacity,
+                config.memory.anonymous_max_capacity,
+            );
+            let evicted = store.eviction_counters();
             build_transform(store, config, evicted)
         });
         Self {
@@ -55,12 +58,9 @@ impl SessionPlugin {
         }
     }
 
-    pub fn with_store<Store>(store: Store) -> Self
-    where
-        Store: SessionStore,
-    {
+    pub fn with_backend(backend: impl SessionBackend) -> Self {
         let install: StoreInstaller =
-            Box::new(move |config| build_transform(store, config, Default::default()));
+            Box::new(move |config| build_transform(backend, config, Default::default()));
         Self {
             source: StoreSource::Provided {
                 installer: Some(install),
@@ -125,6 +125,6 @@ fn redis_transform(
     config: &SessionConfig,
 ) -> kxed_core::plugin::PluginResult<InstalledStore> {
     let pool = ctx.state::<kxed_plugin_redis::RedisPool>()?;
-    let store = tower_sessions_redis_store::RedisStore::new(pool.as_ref().clone());
+    let store = crate::RedisStore::new(pool.as_ref().clone());
     build_transform(store, config, Default::default())
 }

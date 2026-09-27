@@ -246,7 +246,7 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 |---|---|
 | `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` 表示对端已关闭，之后 handler 在下一个挂起点被取消，只能做同步收尾；进程关停时 handler 直接被停止，不保证先看到 `None`；Ping 与 Pong 已被框架吞掉；断电或断网而没有发 FIN 的客户端按表后的连接存活上限断开，之后 `recv` 结束 |
 | `WsFrame::json::<T>() -> Result<T, AppErr>` | 文本帧与二进制帧都按 JSON 解，失败是 400 |
-| `send_text(impl Into<String>) -> Result<(), Reject>` | 非阻塞试探，队列满返回 `Reject::Busy` |
+| `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | 非阻塞试探，队列满返回 `Reject::Busy`；`String`、`&str` 与 Axum 的 `Utf8Bytes` 都可直接传入，不再重复 UTF-8 校验 |
 | `send_bytes(Bytes) -> Result<(), Reject>` | 同上，二进制帧 |
 | `send_text_wait(..).await -> Result<(), Reject>` | 唯一的等待型发送，等待窗口 1 秒并受连接终止收口 |
 | `bind(Uid)` / `unbind()` | 把连接登记进 Presence，`push(uid, event)` 才找得到它 |

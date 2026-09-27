@@ -5,6 +5,8 @@ mod lifecycle;
 #[cfg(feature = "session")]
 mod login;
 mod plugin;
+#[cfg(feature = "session")]
+mod pools;
 mod reads;
 #[cfg(feature = "session")]
 mod session;

@@ -2,7 +2,11 @@ always_save = false
 max_record_bytes = 16384
 
 [memory]
-max_capacity = 16384
+max_capacity = 12288
+anonymous_max_capacity = 4096
+
+[anonymous]
+ttl_seconds = 1800
 
 [cookie]
 name = "kxed_full_backend"

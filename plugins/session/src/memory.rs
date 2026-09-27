@@ -1,3 +1,5 @@
+use crate::metrics::EvictionCounters;
+use crate::{LoadedRecord, SessionBackend, SessionClass, StoredRecord};
 use moka::future::Cache;
 use moka::notification::RemovalCause;
 use moka::policy::EvictionPolicy;
@@ -6,96 +8,135 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use time::OffsetDateTime;
-use tower_sessions::session::{Id, Record};
+use tower_sessions::session::Id;
 use tower_sessions::session_store;
-use tower_sessions::SessionStore;
 
-/// 进程内 session store，记录按自身 expiry 过期。容量满时淘汰最久未访问的 session：
-/// moka 默认的 TinyLFU 会拒收访问频率为零的新记录，已下发的 cookie 随后读不到 session。
+/// 进程内 session backend，已登录与匿名记录各占一个按 record expiry 过期的 LRU 池。
+/// 匿名池满只淘汰匿名记录；moka 默认的 TinyLFU 会拒收访问频率为零的新记录，已下发的 cookie 随后读不到 session。
 #[derive(Debug, Clone)]
 pub struct MokaStore {
-    cache: Cache<Id, Record>,
-    evicted: Arc<AtomicU64>,
+    authenticated: Cache<Id, Entry>,
+    anonymous: Cache<Id, Entry>,
+    counters: EvictionCounters,
+}
+
+#[derive(Clone, Debug)]
+struct Entry {
+    bytes: Arc<[u8]>,
+    expiry: OffsetDateTime,
 }
 
 impl MokaStore {
-    pub fn new(max_capacity: Option<u64>) -> Self {
-        let evicted = Arc::new(AtomicU64::new(0));
-        let counter = evicted.clone();
-        let builder = Cache::builder()
-            .eviction_policy(EvictionPolicy::lru())
-            .expire_after(RecordExpiry)
-            .eviction_listener(move |_, _, cause| {
-                if cause == RemovalCause::Size {
-                    counter.fetch_add(1, Ordering::Relaxed);
-                }
-            });
-        let builder = match max_capacity {
-            Some(capacity) => builder.max_capacity(capacity),
-            None => builder,
-        };
+    pub fn new(authenticated_capacity: u64, anonymous_capacity: u64) -> Self {
+        let counters = EvictionCounters::default();
         Self {
-            cache: builder.build(),
-            evicted,
+            authenticated: pool(authenticated_capacity, counters.authenticated.clone()),
+            anonymous: pool(anonymous_capacity, counters.anonymous.clone()),
+            counters,
         }
     }
 
-    /// 因容量淘汰的 session 数，不含到期和显式删除；moka 在后续读写的维护步骤里才结算淘汰。
+    /// 已登录池因容量淘汰的 session 数，不含到期和显式删除；moka 在后续读写的维护步骤里才结算淘汰。
     pub fn evicted(&self) -> u64 {
-        self.evicted.load(Ordering::Relaxed)
+        self.counters.authenticated.load(Ordering::Relaxed)
     }
 
-    pub(crate) fn eviction_counter(&self) -> Arc<AtomicU64> {
-        self.evicted.clone()
+    /// 匿名池因容量淘汰的 session 数。
+    pub fn anonymous_evicted(&self) -> u64 {
+        self.counters.anonymous.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn eviction_counters(&self) -> EvictionCounters {
+        self.counters.clone()
+    }
+
+    fn pools(&self, class: SessionClass) -> (&Cache<Id, Entry>, &Cache<Id, Entry>) {
+        match class {
+            SessionClass::Authenticated => (&self.authenticated, &self.anonymous),
+            SessionClass::Anonymous => (&self.anonymous, &self.authenticated),
+        }
+    }
+}
+
+fn pool(capacity: u64, evicted: Arc<AtomicU64>) -> Cache<Id, Entry> {
+    Cache::builder()
+        .eviction_policy(EvictionPolicy::lru())
+        .expire_after(EntryExpiry)
+        .eviction_listener(move |_, _, cause| {
+            if cause == RemovalCause::Size {
+                evicted.fetch_add(1, Ordering::Relaxed);
+            }
+        })
+        .max_capacity(capacity)
+        .build()
+}
+
+fn entry(record: &StoredRecord) -> Entry {
+    Entry {
+        bytes: Arc::from(record.bytes.as_slice()),
+        expiry: record.expiry,
     }
 }
 
 #[async_trait::async_trait]
-impl SessionStore for MokaStore {
-    async fn create(&self, record: &mut Record) -> session_store::Result<()> {
-        while self.cache.contains_key(&record.id) {
-            record.id = Id::default();
+impl SessionBackend for MokaStore {
+    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+        if self.authenticated.contains_key(id) || self.anonymous.contains_key(id) {
+            return Ok(false);
         }
-        self.cache.insert(record.id, record.clone()).await;
+        let (target, _) = self.pools(record.class);
+        target.insert(*id, entry(record)).await;
+        Ok(true)
+    }
+
+    /// 登录或登出后同一 id 换池，旧池里的副本必须移除，否则 load 可能读到换池前的内容。
+    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+        let (target, other) = self.pools(record.class);
+        target.insert(*id, entry(record)).await;
+        other.invalidate(id).await;
         Ok(())
     }
 
-    async fn save(&self, record: &Record) -> session_store::Result<()> {
-        self.cache.insert(record.id, record.clone()).await;
-        Ok(())
+    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        let found = match self.authenticated.get(id).await {
+            Some(found) => Some(found),
+            None => self.anonymous.get(id).await,
+        };
+        Ok(match found {
+            None => LoadedRecord::Missing,
+            Some(found) if found.bytes.len() > max_bytes => LoadedRecord::Oversized,
+            Some(found) => LoadedRecord::Encoded(found.bytes.to_vec()),
+        })
     }
 
-    async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
-        Ok(self.cache.get(session_id).await)
-    }
-
-    async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
-        self.cache.invalidate(session_id).await;
+    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+        self.authenticated.invalidate(id).await;
+        self.anonymous.invalidate(id).await;
         Ok(())
     }
 }
 
-struct RecordExpiry;
+struct EntryExpiry;
 
-impl RecordExpiry {
-    fn remaining(record: &Record) -> Duration {
-        let remaining = record.expiry_date - OffsetDateTime::now_utc();
+impl EntryExpiry {
+    fn remaining(entry: &Entry) -> Duration {
+        let remaining = entry.expiry - OffsetDateTime::now_utc();
         remaining.try_into().unwrap_or_default()
     }
 }
 
-impl Expiry<Id, Record> for RecordExpiry {
-    fn expire_after_create(&self, _: &Id, record: &Record, _: Instant) -> Option<Duration> {
-        Some(Self::remaining(record))
+impl Expiry<Id, Entry> for EntryExpiry {
+    fn expire_after_create(&self, _: &Id, entry: &Entry, _: Instant) -> Option<Duration> {
+        Some(Self::remaining(entry))
     }
 
     fn expire_after_update(
         &self,
         _: &Id,
-        record: &Record,
+        entry: &Entry,
         _: Instant,
         _: Option<Duration>,
     ) -> Option<Duration> {
-        Some(Self::remaining(record))
+        Some(Self::remaining(entry))
     }
 }

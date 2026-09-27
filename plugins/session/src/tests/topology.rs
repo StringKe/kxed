@@ -56,7 +56,7 @@ async fn a_member_joining_after_start_turns_a_process_local_store_degraded() {
 #[tokio::test]
 async fn a_caller_supplied_store_is_never_reported_as_degraded() {
     let scope = boot_scope(
-        SessionPlugin::with_store(MokaStore::new(Some(16))),
+        SessionPlugin::with_backend(MokaStore::new(16, 16)),
         ProcessTopology::cluster(),
         false,
     )

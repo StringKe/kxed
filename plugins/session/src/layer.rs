@@ -1,13 +1,11 @@
-use crate::store::BoundedStore;
-use crate::{CookieProtection, SessionConfig, SessionMetrics};
+use crate::metrics::EvictionCounters;
+use crate::{CookieProtection, SessionBackend, SessionConfig, SessionMetrics, SessionRecords};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use kxed_core::plugin::{PluginError, PluginResult, PublicHttpGraphs};
 use kxed_core::ExposeSecret;
-use std::sync::atomic::AtomicU64;
-use std::sync::Arc;
 use tower_sessions::cookie::Key;
-use tower_sessions::{SessionManagerLayer, SessionStore};
+use tower_sessions::SessionManagerLayer;
 use zeroize::Zeroizing;
 
 pub(crate) type HttpTransform =
@@ -19,16 +17,13 @@ pub(crate) struct InstalledStore {
     pub(crate) metrics: SessionMetrics,
 }
 
-pub(crate) fn build_transform<Store>(
-    store: Store,
+pub(crate) fn build_transform(
+    backend: impl SessionBackend,
     config: &SessionConfig,
-    evicted: Arc<AtomicU64>,
-) -> PluginResult<InstalledStore>
-where
-    Store: SessionStore,
-{
+    evicted: EvictionCounters,
+) -> PluginResult<InstalledStore> {
     let metrics = SessionMetrics::new(evicted);
-    let store = BoundedStore::new(store, config.max_record_bytes, metrics.clone());
+    let store = SessionRecords::configured(backend, config.record_limits(), metrics.clone());
     let handle = crate::SessionStoreHandle::new(store.clone());
     let mut layer = SessionManagerLayer::new(store)
         .with_name(config.cookie.name.clone())

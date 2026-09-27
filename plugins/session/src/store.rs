@@ -1,194 +1,158 @@
-use crate::SessionMetrics;
+use crate::config::{DEFAULT_ANONYMOUS_TTL_SECS, DEFAULT_MAX_RECORD_BYTES};
+use crate::{LoadedRecord, SessionBackend, SessionClass, SessionMetrics, StoredRecord};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::HashMap;
 use std::io::{self, Write};
 use std::sync::Arc;
+use time::{Duration, OffsetDateTime};
 use tower_sessions::session::{Id, Record};
 use tower_sessions::session_store::{self, Error};
 use tower_sessions::SessionStore;
 
-#[derive(Debug)]
-pub(crate) struct BoundedStore<Store> {
-    inner: Arc<Store>,
-    max_record_bytes: usize,
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RecordLimits {
+    pub(crate) max_record_bytes: usize,
+    pub(crate) anonymous_ttl: Duration,
+}
+
+impl Default for RecordLimits {
+    fn default() -> Self {
+        Self {
+            max_record_bytes: DEFAULT_MAX_RECORD_BYTES,
+            anonymous_ttl: Duration::seconds(DEFAULT_ANONYMOUS_TTL_SECS as i64),
+        }
+    }
+}
+
+/// 把字节级 `SessionBackend` 适配成 Tower Sessions 的 `SessionStore`：编码时检查大小并按登录标记分池，
+/// 读取时先由 backend 按原始字节长度拒绝超限记录，再解码。
+#[derive(Clone, Debug)]
+pub struct SessionRecords {
+    backend: Arc<dyn SessionBackend>,
+    limits: RecordLimits,
     metrics: SessionMetrics,
 }
 
-impl<Store> BoundedStore<Store> {
-    pub(crate) fn new(inner: Store, max_record_bytes: usize, metrics: SessionMetrics) -> Self {
+impl SessionRecords {
+    /// 使用 `session.max_record_bytes` 与 `session.anonymous.ttl_seconds` 的默认值；plugin 按配置另行构造。
+    pub fn new(backend: impl SessionBackend) -> Self {
+        Self::configured(backend, RecordLimits::default(), SessionMetrics::default())
+    }
+
+    pub(crate) fn configured(
+        backend: impl SessionBackend,
+        limits: RecordLimits,
+        metrics: SessionMetrics,
+    ) -> Self {
         Self {
-            inner: Arc::new(inner),
-            max_record_bytes,
+            backend: Arc::new(backend),
+            limits,
             metrics,
         }
     }
 
-    fn ensure_record_size(&self, record: &Record, loading: bool) -> session_store::Result<()> {
-        let result = ensure_record_size(record, self.max_record_bytes, loading);
-        if result.is_err() {
-            self.metrics.record_reject(loading);
+    fn encode(&self, record: &Record) -> session_store::Result<StoredRecord> {
+        let class = SessionClass::of(record);
+        let expiry = match class {
+            SessionClass::Authenticated => record.expiry_date,
+            SessionClass::Anonymous => record
+                .expiry_date
+                .min(OffsetDateTime::now_utc().saturating_add(self.limits.anonymous_ttl)),
+        };
+        let view = RecordView {
+            id: &record.id,
+            data: &record.data,
+            expiry_date: expiry,
+        };
+        let mut writer = LimitWriter::new(self.limits.max_record_bytes);
+        if serde_json::to_writer(&mut writer, &view).is_err() {
+            self.metrics.record_reject(false);
+            return Err(Error::Encode(format!(
+                "session record exceeds the configured {} byte boundary",
+                self.limits.max_record_bytes
+            )));
         }
-        result
-    }
-}
-
-impl<Store> Clone for BoundedStore<Store> {
-    fn clone(&self) -> Self {
-        Self {
-            inner: self.inner.clone(),
-            max_record_bytes: self.max_record_bytes,
-            metrics: self.metrics.clone(),
-        }
+        Ok(StoredRecord {
+            bytes: writer.buffer,
+            expiry,
+            class,
+        })
     }
 }
 
 #[async_trait::async_trait]
-impl<Store> SessionStore for BoundedStore<Store>
-where
-    Store: SessionStore,
-{
+impl SessionStore for SessionRecords {
     async fn create(&self, record: &mut Record) -> session_store::Result<()> {
-        self.ensure_record_size(record, false)?;
-        self.inner.create(record).await
+        loop {
+            let stored = self.encode(record)?;
+            if self.backend.create(&record.id, &stored).await? {
+                return Ok(());
+            }
+            record.id = Id::default();
+        }
     }
 
     async fn save(&self, record: &Record) -> session_store::Result<()> {
-        self.ensure_record_size(record, false)?;
-        self.inner.save(record).await
+        let stored = self.encode(record)?;
+        self.backend.save(&record.id, &stored).await
     }
 
     async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
-        let Some(record) = self.inner.load(session_id).await? else {
-            return Ok(None);
+        let max_bytes = self.limits.max_record_bytes;
+        let bytes = match self.backend.load(session_id, max_bytes).await? {
+            LoadedRecord::Missing => return Ok(None),
+            LoadedRecord::Encoded(bytes) if bytes.len() <= max_bytes => bytes,
+            LoadedRecord::Oversized | LoadedRecord::Encoded(_) => {
+                self.metrics.record_reject(true);
+                // 返回 Err 会让该 cookie 在 record 到期前每次读写都失败且无法重新登录；删除后按不存在处理，由 tower-sessions 换发新 id。
+                self.backend.delete(session_id).await?;
+                return Ok(None);
+            }
         };
-        if self.ensure_record_size(&record, true).is_ok() {
-            return Ok(Some(record));
-        }
-        // 返回 Err 会让该 cookie 在 record 到期前每次读写都失败且无法重新登录；删除后按不存在处理，由 tower-sessions 换发新 id。
-        self.inner.delete(session_id).await?;
-        Ok(None)
+        let mut record: Record =
+            serde_json::from_slice(&bytes).map_err(|error| Error::Decode(error.to_string()))?;
+        record.id = *session_id;
+        Ok(Some(record))
     }
 
     async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
-        self.inner.delete(session_id).await
+        self.backend.delete(session_id).await
     }
 }
 
-fn ensure_record_size(
-    record: &Record,
-    max_bytes: usize,
-    decoding: bool,
-) -> session_store::Result<()> {
-    let mut writer = LimitWriter::new(max_bytes);
-    if serde_json::to_writer(&mut writer, record).is_ok() {
-        return Ok(());
-    }
-    let message = format!("session record exceeds the configured {max_bytes} byte boundary");
-    if decoding {
-        Err(Error::Decode(message))
-    } else {
-        Err(Error::Encode(message))
-    }
+/// 字段名与类型和 `Record` 一致，存储字节可以直接解码回 `Record`；匿名记录的到期时间在这里收紧。
+#[derive(Serialize)]
+struct RecordView<'a> {
+    id: &'a Id,
+    data: &'a HashMap<String, Value>,
+    expiry_date: OffsetDateTime,
 }
 
 struct LimitWriter {
-    written: usize,
+    buffer: Vec<u8>,
     limit: usize,
 }
 
 impl LimitWriter {
     fn new(limit: usize) -> Self {
-        Self { written: 0, limit }
+        Self {
+            buffer: Vec::new(),
+            limit,
+        }
     }
 }
 
 impl Write for LimitWriter {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
-        if buffer.len() > self.limit.saturating_sub(self.written) {
+        if buffer.len() > self.limit.saturating_sub(self.buffer.len()) {
             return Err(io::Error::other("session record boundary exceeded"));
         }
-        self.written += buffer.len();
+        self.buffer.extend_from_slice(buffer);
         Ok(buffer.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
-    }
-}
-
-#[cfg(all(test, feature = "memory-store"))]
-mod tests {
-    use super::*;
-    use crate::MokaStore;
-    use crate::SessionPlugin;
-    use axum::body::Body;
-    use axum::extract::Request;
-    use axum::routing::get;
-    use axum::Router;
-    use kxed_core::testing::PluginHarness;
-    use tower::ServiceExt;
-    use tower_sessions::Session;
-
-    #[derive(Debug)]
-    struct NonCloneStore(BoundedStore<MokaStore>);
-
-    #[async_trait::async_trait]
-    impl SessionStore for NonCloneStore {
-        async fn create(&self, record: &mut Record) -> session_store::Result<()> {
-            self.0.create(record).await
-        }
-
-        async fn save(&self, record: &Record) -> session_store::Result<()> {
-            self.0.save(record).await
-        }
-
-        async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
-            self.0.load(session_id).await
-        }
-
-        async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
-            self.0.delete(session_id).await
-        }
-    }
-
-    async fn counter(session: Session) -> String {
-        let count = session.get::<u8>("count").await.unwrap().unwrap_or(0);
-        session.insert("count", count + 1).await.unwrap();
-        count.to_string()
-    }
-
-    async fn oversized(session: Session) {
-        session.insert("blob", "x".repeat(512)).await.unwrap();
-    }
-
-    #[tokio::test]
-    async fn plugin_accepts_a_non_clone_custom_store_and_bounds_its_records() {
-        let metrics = SessionMetrics::new(Default::default());
-        let store = NonCloneStore(BoundedStore::new(MokaStore::new(Some(4)), 16_384, metrics));
-        let router = Router::new().route("/", get(counter));
-        let mut running = PluginHarness::new()
-            .plugin(SessionPlugin::with_store(store))
-            .boot_http(router, None)
-            .await
-            .unwrap();
-        let request = Request::builder().uri("/").body(Body::empty()).unwrap();
-        let response = running.http().unwrap().oneshot(request).await.unwrap();
-        assert_eq!(response.status(), axum::http::StatusCode::OK);
-        running.shutdown().await.unwrap();
-
-        let metrics = SessionMetrics::new(Default::default());
-        let store = NonCloneStore(BoundedStore::new(MokaStore::new(Some(4)), 16_384, metrics));
-        let router = Router::new().route("/", get(oversized));
-        let mut running = PluginHarness::new()
-            .config_override("session.max_record_bytes", 256)
-            .plugin(SessionPlugin::with_store(store))
-            .boot_http(router, None)
-            .await
-            .unwrap();
-        let request = Request::builder().uri("/").body(Body::empty()).unwrap();
-        let response = running.http().unwrap().oneshot(request).await.unwrap();
-        assert_eq!(
-            response.status(),
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR
-        );
-        running.shutdown().await.unwrap();
     }
 }

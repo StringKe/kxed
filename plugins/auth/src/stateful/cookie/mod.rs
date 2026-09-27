@@ -3,8 +3,10 @@ use super::{
     LoginOptions, RevokeScope, StoredAuthSession, UnavailableCause,
 };
 use kxed_core::Identity;
-use kxed_plugin_session::{Session, SessionStoreHandle};
+use kxed_plugin_session::{mark_authenticated, Session, SessionStoreHandle};
 use std::sync::{Arc, OnceLock};
+
+mod rebind;
 
 /// 各 guard 在同一个 cookie session 里各用一个 key。登录轮换 cookie ID 防会话固定，
 /// 同一 session 里其他 guard 的记录随之改绑到新 ID，否则它们的 cookie 复查会失败。
@@ -119,6 +121,10 @@ impl AuthSessions {
             .insert(&binding.key, &record.info.id)
             .await
             .map_err(cookie_store_failed)?;
+        // 登录后的 record 进入 SessionStore 的已登录池，匿名流量的容量淘汰和存活上限不再作用于它。
+        mark_authenticated(session)
+            .await
+            .map_err(cookie_store_failed)?;
         session.save().await.map_err(cookie_store_failed)?;
         record.cookie_id = session.id().map(|id| id.to_string());
         let Some(current) = record.cookie_id.as_deref() else {
@@ -127,59 +133,6 @@ impl AuthSessions {
         if let Some(previous) = previous.filter(|previous| previous != current) {
             self.rebind_peers(session, &previous, current, false)
                 .await?;
-        }
-        Ok(())
-    }
-
-    /// 不签发新记录时轮换 cookie ID（例如进入二次验证前）；各 guard 已有的登录改绑到新 ID。
-    pub async fn cycle_session(&self, session: &Session) -> Result<(), AuthError> {
-        self.binding()?;
-        let previous = session.id().map(|id| id.to_string());
-        session.cycle_id().await.map_err(cookie_store_failed)?;
-        session.save().await.map_err(cookie_store_failed)?;
-        let current = session.id().map(|id| id.to_string());
-        match (previous, current) {
-            (Some(previous), Some(current)) if previous != current => {
-                self.rebind_peers(session, &previous, &current, true).await
-            }
-            _ => Ok(()),
-        }
-    }
-
-    /// 改绑失败的 guard 从 session 中移除，按未登录处理，不让它继续引用旧 cookie ID。
-    async fn rebind_peers(
-        &self,
-        session: &Session,
-        from: &str,
-        to: &str,
-        include_self: bool,
-    ) -> Result<(), AuthError> {
-        let binding = self.binding()?;
-        let Some(peers) = binding.peers.get() else {
-            return Ok(());
-        };
-        let mut dropped = false;
-        for peer in peers
-            .iter()
-            .filter(|peer| include_self || peer.key != binding.key)
-        {
-            let Some(id) = session
-                .get::<String>(&peer.key)
-                .await
-                .map_err(cookie_store_failed)?
-            else {
-                continue;
-            };
-            if peer.store.rebind(&id, from, to, now()?).await != Ok(true) {
-                session
-                    .remove_value(&peer.key)
-                    .await
-                    .map_err(cookie_store_failed)?;
-                dropped = true;
-            }
-        }
-        if dropped {
-            session.save().await.map_err(cookie_store_failed)?;
         }
         Ok(())
     }

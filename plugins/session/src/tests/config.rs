@@ -18,6 +18,70 @@ fn zero_memory_capacity_is_rejected() {
 }
 
 #[test]
+fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
+    let defaults = ConfigLoader::testing().load().unwrap();
+    let config = defaults.section::<SessionConfig>().unwrap();
+    assert_eq!(config.anonymous.ttl_seconds, 3_600);
+    assert_eq!(config.memory.max_capacity, 12_288);
+    assert_eq!(config.memory.anonymous_max_capacity, 4_096);
+
+    let layered = ConfigLoader::testing()
+        .with_default("session.anonymous.ttl_seconds", 600)
+        .unwrap()
+        .with_override("session.anonymous.ttl_seconds", 60)
+        .unwrap()
+        .with_default("session.memory.anonymous_max_capacity", 128)
+        .unwrap()
+        .load()
+        .unwrap();
+    let config = layered.section::<SessionConfig>().unwrap();
+    assert_eq!(config.anonymous.ttl_seconds, 60);
+    assert_eq!(config.memory.anonymous_max_capacity, 128);
+
+    for (path, value) in [
+        ("session.anonymous.ttl_seconds", 0_u64),
+        ("session.anonymous.ttl_seconds", 31_536_001),
+        ("session.memory.anonymous_max_capacity", 0),
+        ("session.memory.anonymous_max_capacity", 1_000_001),
+    ] {
+        let repository = ConfigLoader::testing()
+            .with_override(path, value)
+            .unwrap()
+            .load()
+            .unwrap();
+        assert!(
+            repository.section::<SessionConfig>().is_err(),
+            "{path}={value}"
+        );
+    }
+
+    let secret = "confidential-anonymous-setting";
+    for path in [
+        "session.anonymous.ttl_seconds",
+        "session.memory.anonymous_max_capacity",
+    ] {
+        let repository = ConfigLoader::testing()
+            .with_override(path, secret)
+            .unwrap()
+            .load()
+            .unwrap();
+        let message = repository
+            .section::<SessionConfig>()
+            .err()
+            .expect("a non-numeric anonymous setting must fail")
+            .to_string();
+        assert!(!message.contains(secret), "{message}");
+    }
+
+    let typo = ConfigLoader::testing()
+        .with_override("session.anonymous.ttl_second", 60)
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(typo.section::<SessionConfig>().is_err());
+}
+
+#[test]
 fn oversized_cookie_fields_and_noncanonical_domain_are_rejected() {
     for (path, value) in [
         ("session.cookie.name", "n".repeat(129)),

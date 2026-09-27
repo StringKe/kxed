@@ -1,6 +1,6 @@
 # kxed-plugin-session
 
-`kxed-plugin-session` 把 Tower Sessions 接入 framework lifecycle 与 `HttpStage::Session`。应用可以直接依赖这个 package、选择内置 store 或传入任意 `SessionStore`，不要求经过 `kxed` facade。直接使用 `kxed-core` 的 `PluginManager` 时，boot 前要调用 `provide_framework_state(ProcessTopology::single_process())`（集群进程改为 `ProcessTopology::cluster()`）；缺少这份 state 时 plugin start 失败，不按 N=1 猜测。facade 自动注入。
+`kxed-plugin-session` 把 Tower Sessions 接入 framework lifecycle 与 `HttpStage::Session`。应用可以直接依赖这个 package、选择内置 backend 或传入自定义 `SessionBackend`，不要求经过 `kxed` facade。直接使用 `kxed-core` 的 `PluginManager` 时，boot 前要调用 `provide_framework_state(ProcessTopology::single_process())`（集群进程改为 `ProcessTopology::cluster()`）；缺少这份 state 时 plugin start 失败，不按 N=1 猜测。facade 自动注入。
 
 ```toml
 [dependencies]
@@ -8,7 +8,9 @@ kxed-core = "0.1"
 kxed-plugin-session = { version = "0.1", features = ["memory-store"] }
 ```
 
-`memory-store` 是默认 feature，`SessionPlugin::new()` 使用带自动 record expiry 的 Moka store。`SessionPlugin::with_store(store)` 接受任何 `SessionStore`，不额外要求 `Clone`；plugin 在 startup 把 store 放入共享 adapter，route graph clone 只增加 `Arc` 引用计数。使用 Redis 时启用 `redis` feature，注册 `kxed-plugin-redis::RedisPlugin` 后使用 `SessionPlugin::redis()`，session store 会复用已建立的官方 Redis pool。
+`memory-store` 是默认 feature，`SessionPlugin::new()` 使用带自动 record expiry 的 `MokaStore`。`SessionPlugin::with_backend(backend)` 接受任何 `SessionBackend`，不额外要求 `Clone`；plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。使用 Redis 时启用 `redis` feature，注册 `kxed-plugin-redis::RedisPlugin` 后使用 `SessionPlugin::redis()`，`RedisStore` 复用已建立的官方 Redis pool。
+
+`SessionBackend` 是字节级接口：`create` 只在 id 不存在时写入并返回是否成功，`save` 覆盖，`load(id, max_bytes)` 返回 `Missing`、`Oversized` 或原始字节 `Encoded`，`delete` 删除。写入参数 `StoredRecord` 带编码后的字节、到期时间与 `SessionClass`。record 的 JSON 编码、解码和大小门禁都在 `SessionRecords` 里完成，backend 不接触 `Record`。`SessionRecords` 实现 Tower Sessions 的 `SessionStore`，`SessionRecords::new(backend)` 使用默认上限，可直接交给 `Session::new` 在 handler 之外读写同一个 backend。
 
 `kxed::plugins::session` 只是同一 package 的便利 re-export。
 
@@ -29,7 +31,9 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | `session.expiry.seconds` | `86400` | inactivity expiry 为 `1..=31536000` |
 | `session.expiry.unix_timestamp` | `null` | 只在 `kind=at_unix_timestamp` 时接受，必须位于未来一年内 |
 | `session.max_record_bytes` | `16384` | 每条 serialized `Record` 为 `256..=1048576` bytes |
-| `session.memory.max_capacity` | `16384` | Moka memory store 的 record 数为 `1..=1000000` |
+| `session.memory.max_capacity` | `12288` | Moka memory store 已登录池的 record 数为 `1..=1000000` |
+| `session.memory.anonymous_max_capacity` | `4096` | Moka memory store 匿名池的 record 数为 `1..=1000000` |
+| `session.anonymous.ttl_seconds` | `3600` | 匿名 record 在任何 backend 中的存活上限为 `1..=31536000` 秒 |
 | `session.always_save` | `false` | 未修改 record 是否也写回并刷新 cookie |
 | `session.allow_process_local_in_cluster` | `false` | `true` 时不再对 N>1 的进程内 store 发降级告警 |
 
@@ -41,19 +45,25 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 
 ## Record 与 memory 边界
 
-所有内置或 custom store 都包在 record boundary adapter 中。create、save 与 load 会用无中间 serialized buffer 的 counting writer 检查 `session.max_record_bytes`；超限 write 返回 store encode error，Tower Sessions 将请求转换为 `500` 且不发送 session cookie。backend 返回的超限 record 不交给调用方：adapter 从 backend 删除它并按 session 不存在处理，Tower Sessions 随后为该请求换发新 session id；删除失败时返回 store error。这样收紧 `session.max_record_bytes` 或滚动升级期间上限不一致时，受影响用户丢失旧 session 数据但可以重新登录，不会在 record 到期前持续失败。
+所有内置或 custom backend 都经过 `SessionRecords`。create 与 save 把 record 编码成 JSON，写入缓冲超过 `session.max_record_bytes` 时立即停止，返回 store encode error，Tower Sessions 将请求转换为 `500` 且不发送 session cookie；写入 backend 的字节就是被计量的字节。load 把上限交给 backend，backend 只按原始字节长度判断超限，超限时返回 `Oversized` 而不返回内容；`Encoded` 结果超过上限同样按超限处理，超限记录从不进入解码。adapter 从 backend 删除超限记录并按 session 不存在处理，Tower Sessions 随后为该请求换发新 session id；删除失败时返回 store error。这样收紧 `session.max_record_bytes` 或滚动升级期间上限不一致时，受影响用户丢失旧 session 数据但可以重新登录，不会在 record 到期前持续失败。`RedisStore` 用 `GETRANGE key 0 max_bytes` 读取，最多取回上限加一字节，超大值不会整条进入进程内存。
 
-`SessionPlugin::new()` 的 Moka mode 还要求 `memory.max_capacity * session.max_record_bytes <= 268435456`。这个组合门禁限制可驻留的逻辑 payload 上界，避免两个单独合法值组合成失控的 process memory。Moka 根据每条 `Record.expiry_date` 清除过期项；它是单进程非持久 store。达到容量后淘汰最久未访问的 session，新建的 session 总会写入，已下发的 cookie 不会读不到自己的记录。`MokaStore` 由本 crate 提供，构造方式与 `tower-sessions-moka-store` 相同，但固定使用 LRU 淘汰，不使用 Moka 默认的 TinyLFU 准入。Redis 与 custom store 不读取 `memory.max_capacity`，但仍执行共同的 `session.max_record_bytes` 门禁。
+`RedisStore` 的 key 是 `kxed:session:<id>`，值是 record 的 JSON，按 record 到期时间 `EXAT` 过期；`save` 只覆盖仍存在的 key，logout 删除后晚到的保存不会恢复 session。`tower-sessions-redis-store` 写入的无前缀 MessagePack 值不再读取，升级后原有 Redis session 全部失效，用户重新登录。
 
-LRU 不区分匿名与已登录 session。任何会为无 cookie 请求新建 session 的路由（例如写入 CSRF token 的登录页）都让未认证客户端每请求占用一条记录；约 `memory.max_capacity` 次这样的请求就能把最近未访问的已登录 session 全部淘汰，这些用户随后按匿名处理，`kxed_session_evicted_total` 随之增长。Moka store 因此只适用于开发、测试和可接受这一风险的单进程部署。面向公网的生产部署使用 `SessionPlugin::redis()` 或其他按记录 expiry 保留、不按容量淘汰的共享 store，并在入口对新建 session 的路由限流。
+## 已登录与匿名 record
+
+`SessionClass` 把 record 分成 `Authenticated` 与 `Anonymous`：session 数据里 `kxed.session.authenticated` 为 `true` 的是已登录记录，其余都是匿名记录。认证方在确认登录后调用 `mark_authenticated(&session)`，该 session 上不再有任何登录时调用 `clear_authenticated(&session)`；`is_authenticated(&session)` 读取当前标记。`kxed-plugin-auth` 在 cookie 登录、换租户和改绑时维护这个标记，最后一个 guard 退出时整个 session 被 flush。`kxed.session.` 前缀保留给框架，应用数据不得使用。
+
+匿名 record 在任何 backend 中最多存活 `session.anonymous.ttl_seconds`，取它与 `session.expiry` 算出的到期时间中较早的一个；到期后该 cookie 按新 session 处理。已登录 record 只受 `session.expiry` 约束。
+
+`SessionPlugin::new()` 的 `MokaStore` 为两类 record 各建一个 LRU 池，容量分别是 `memory.max_capacity` 与 `memory.anonymous_max_capacity`。匿名池满时只淘汰最久未访问的匿名 record，未认证客户端批量新建 session 不会挤掉已登录用户；record 登录或登出后在同一 id 下换池。两个池都在满载时写入新记录，已下发的 cookie 不会读不到自己的记录；Moka 根据每条 record 的到期时间清除过期项，不使用 Moka 默认的 TinyLFU 准入。`MokaStore` 是单进程非持久 backend，还要求 `(memory.max_capacity + memory.anonymous_max_capacity) * session.max_record_bytes <= 268435456`，限制可驻留的逻辑 payload 上界。Redis 与 custom backend 不读取 `memory.*`，但执行同样的大小门禁与匿名存活上限。匿名池被刷满时，正在登录页填写表单的访客可能丢失 CSRF token 并需要重新提交；面向公网的部署仍应在入口对新建 session 的路由限流。
 
 ## Metrics
 
-Plugin start 发布 `SessionMetrics`。`kxed_session_evicted_total` 统计 `SessionPlugin::new()` 的 Moka store 因容量淘汰的 session，不含到期与显式删除；Moka 在后续读写的维护步骤里结算淘汰，计数随之推进。`SessionPlugin::with_store()` 与 `SessionPlugin::redis()` 的淘汰由各自 backend 负责，这个计数保持 0；直接使用 `MokaStore` 时可读 `MokaStore::evicted()`。`kxed_session_record_reject_total{op}` 统计 record boundary adapter 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`，`op="load"` 是 backend 返回超限 record 并被删除。`render_metrics()` 输出这两个 family，零值也输出；启用 kxed facade 的任一 session feature 时固定 renderer 把它写进 `/metrics`。
+Plugin start 发布 `SessionMetrics`。`kxed_session_evicted_total` 统计 `SessionPlugin::new()` 的 `MokaStore` 已登录池因容量淘汰的 session，`kxed_session_anonymous_evicted_total` 统计匿名池的淘汰，都不含到期与显式删除；Moka 在后续读写的维护步骤里结算淘汰，计数随之推进。`SessionPlugin::with_backend()` 与 `SessionPlugin::redis()` 的淘汰由各自 backend 负责，这两个计数保持 0；直接使用 `MokaStore` 时可读 `MokaStore::evicted()` 与 `MokaStore::anonymous_evicted()`。`kxed_session_record_reject_total{op}` 统计 `SessionRecords` 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`，`op="load"` 是 backend 按原始字节报告超限 record 并被删除。`render_metrics()` 输出这三个 family，零值也输出；启用 kxed facade 的任一 session feature 时固定 renderer 把它写进 `/metrics`。
 
 ## N>1 下的降级判定
 
-Plugin start 发布 `SessionStoreScope`。`locality` 由构造入口决定：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_store()` 是 `CallerDefined`。只有 `ProcessLocal` 且框架注入的 `ProcessTopology` 为 clustered、且 `session.allow_process_local_in_cluster` 为 `false` 时 `is_degraded()` 才为 `true`，并发出一条 `tracing::warn`，说明请求落到别的进程会拿到空 session。改用集群可读 store，或把该开关置 `true` 承认每进程 session 是有意为之。
+Plugin start 发布 `SessionStoreScope`。`locality` 由构造入口决定：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_backend()` 是 `CallerDefined`。只有 `ProcessLocal` 且框架注入的 `ProcessTopology` 为 clustered、且 `session.allow_process_local_in_cluster` 为 `false` 时 `is_degraded()` 才为 `true`，并发出一条 `tracing::warn`，说明请求落到别的进程会拿到空 session。改用集群可读 store，或把该开关置 `true` 承认每进程 session 是有意为之。
 
 ## Ownership 与 lifecycle
 

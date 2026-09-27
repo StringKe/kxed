@@ -1,3 +1,7 @@
+#[cfg(feature = "memory-store")]
+mod anonymous;
+#[cfg(feature = "memory-store")]
+mod bounded;
 mod config;
 #[cfg(feature = "memory-store")]
 mod cookie;

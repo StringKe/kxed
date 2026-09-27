@@ -1,5 +1,5 @@
 use super::support::{body, counter, oversized_record, record, request};
-use crate::{MokaStore, SessionMetrics, SessionPlugin};
+use crate::{MokaStore, SessionMetrics, SessionPlugin, SessionRecords};
 use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
 use axum::routing::get;
@@ -21,7 +21,7 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
         .route("/oversized", get(oversized_record))
         .route("/peek", get(peek));
     let mut running = PluginHarness::new()
-        .config_override("session.memory.max_capacity", 4)
+        .config_override("session.memory.anonymous_max_capacity", 4)
         .config_override("session.max_record_bytes", 256)
         .plugin(SessionPlugin::new())
         .boot_http(router, None)
@@ -41,13 +41,14 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
     // moka 在后续读写的维护步骤里才结算淘汰；只读请求推动维护，不再新建 session。
     let peek = format!("id={}", record(OffsetDateTime::now_utc()).id);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while metrics.evicted() < 60 && std::time::Instant::now() < deadline {
+    while metrics.anonymous_evicted() < 60 && std::time::Instant::now() < deadline {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         let mut read = request(Some(&peek));
         *read.uri_mut() = "/peek".parse().unwrap();
         router.clone().oneshot(read).await.unwrap();
     }
-    assert_eq!(metrics.evicted(), 60);
+    assert_eq!(metrics.anonymous_evicted(), 60);
+    assert_eq!(metrics.evicted(), 0);
 
     let oversized = axum::extract::Request::builder()
         .uri("/oversized")
@@ -58,7 +59,11 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
     assert_eq!(metrics.record_write_rejects(), 1);
     assert_eq!(metrics.record_load_rejects(), 0);
     let text = metrics.render_metrics();
-    assert!(text.contains("kxed_session_evicted_total 60\n"), "{text}");
+    assert!(
+        text.contains("kxed_session_anonymous_evicted_total 60\n"),
+        "{text}"
+    );
+    assert!(text.contains("kxed_session_evicted_total 0\n"), "{text}");
     assert!(
         text.contains("kxed_session_record_reject_total{op=\"write\"} 1\n"),
         "{text}"
@@ -68,10 +73,11 @@ async fn capacity_evictions_and_oversized_writes_are_counted() {
 
 #[tokio::test]
 async fn oversized_backend_records_are_dropped_and_the_cookie_gets_a_fresh_session() {
-    let store = MokaStore::new(Some(8));
+    let backend = MokaStore::new(8, 8);
+    let store = SessionRecords::new(backend.clone());
     let mut running = PluginHarness::new()
         .config_override("session.max_record_bytes", 256)
-        .plugin(SessionPlugin::with_store(store.clone()))
+        .plugin(SessionPlugin::with_backend(backend))
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();

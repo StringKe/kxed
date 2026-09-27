@@ -3,7 +3,7 @@ use crate::{
     AuthSessionValidator, AuthSessions, AuthStore, LoginOptions, LoginPolicy, MemoryAuthStore,
     RevokeScope, StoredAuthSession,
 };
-use kxed_plugin_session::{MokaStore, Session, SessionPlugin};
+use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionRecords};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -78,7 +78,7 @@ async fn a_failed_record_write_removes_only_this_guard_from_the_cookie_session()
         (AuthError::Capacity, false),
         (AuthError::Unavailable, true),
     ] {
-        let cookies = MokaStore::new(Some(16));
+        let cookies = MokaStore::new(16, 16);
         let store = Arc::new(RejectingStore {
             inner: MemoryAuthStore::new(16).unwrap(),
             reject: Mutex::new(None),
@@ -88,7 +88,7 @@ async fn a_failed_record_write_removes_only_this_guard_from_the_cookie_session()
             .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
             .with_sessions();
         let mut running = super::harness()
-            .plugin(SessionPlugin::with_store(cookies.clone()))
+            .plugin(SessionPlugin::with_backend(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
                     .with_store(store.clone())
@@ -105,7 +105,7 @@ async fn a_failed_record_write_removes_only_this_guard_from_the_cookie_session()
             .get("admin")
             .unwrap()
             .clone();
-        let session = Session::new(None, Arc::new(cookies.clone()), None);
+        let session = Session::new(None, Arc::new(SessionRecords::new(cookies.clone())), None);
         if admin_logged_in {
             admin
                 .login(
@@ -145,13 +145,13 @@ async fn a_failed_record_write_removes_only_this_guard_from_the_cookie_session()
 #[tokio::test]
 async fn login_drops_anonymous_data_whether_or_not_another_guard_is_signed_in() {
     for admin_logged_in in [false, true] {
-        let cookies = MokaStore::new(Some(16));
+        let cookies = MokaStore::new(16, 16);
         let admin = AuthGuard::new("admin")
             .unwrap()
             .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
             .with_sessions();
         let mut running = super::harness()
-            .plugin(SessionPlugin::with_store(cookies.clone()))
+            .plugin(SessionPlugin::with_backend(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
                     .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
@@ -168,7 +168,7 @@ async fn login_drops_anonymous_data_whether_or_not_another_guard_is_signed_in() 
             .get("admin")
             .unwrap()
             .clone();
-        let session = Session::new(None, Arc::new(cookies.clone()), None);
+        let session = Session::new(None, Arc::new(SessionRecords::new(cookies.clone())), None);
         if admin_logged_in {
             admin
                 .login(
@@ -190,7 +190,11 @@ async fn login_drops_anonymous_data_whether_or_not_another_guard_is_signed_in() 
         .await
         .unwrap();
 
-        let reopened = Session::new(session.id(), Arc::new(cookies.clone()), None);
+        let reopened = Session::new(
+            session.id(),
+            Arc::new(SessionRecords::new(cookies.clone())),
+            None,
+        );
         for current in [&session, &reopened] {
             let cart = current.get::<String>("cart").await.unwrap();
             assert_eq!(cart, None, "admin_logged_in={admin_logged_in}");
@@ -218,10 +222,10 @@ impl AuthSessionValidator for CountingValidator {
 /// 验证器可能是一次数据库查询：登录只校验一次新记录，换租户只校验一次当前记录与一次替换记录。
 #[tokio::test]
 async fn login_and_tenant_switch_consult_the_validator_once_per_record() {
-    let cookies = MokaStore::new(Some(16));
+    let cookies = MokaStore::new(16, 16);
     let validator = Arc::new(CountingValidator::default());
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_store(cookies.clone()))
+        .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
@@ -232,7 +236,7 @@ async fn login_and_tenant_switch_consult_the_validator_once_per_record() {
         .await
         .unwrap();
     let auth = running.state::<AuthSessions>().unwrap();
-    let session = Session::new(None, Arc::new(cookies.clone()), None);
+    let session = Session::new(None, Arc::new(SessionRecords::new(cookies.clone())), None);
 
     auth.login(
         &session,

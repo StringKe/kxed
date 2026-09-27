@@ -2,25 +2,25 @@ use crate::{
     AuthError, AuthFuture, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions,
     AuthStore, LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_plugin_session::tower_sessions::{
-    session::{Id, Record},
-    session_store,
+use kxed_plugin_session::tower_sessions::{session::Id, session_store};
+use kxed_plugin_session::{
+    LoadedRecord, MokaStore, Session, SessionBackend, SessionPlugin, SessionRecords, SessionStore,
+    StoredRecord,
 };
-use kxed_plugin_session::{MokaStore, Session, SessionPlugin, SessionStore};
 use std::sync::{atomic::Ordering, Arc};
 
 #[tokio::test]
 async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authentication() {
-    let cookies = MokaStore::new(Some(16));
+    let cookies = MokaStore::new(16, 16);
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_store(cookies.clone()))
+        .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(AuthPlugin::new().with_store(store).with_sessions())
         .boot()
         .await
         .unwrap();
     let auth = running.state::<AuthSessions>().unwrap();
-    let cookie_store = Arc::new(cookies.clone());
+    let cookie_store = Arc::new(SessionRecords::new(cookies.clone()));
     let session = Session::new(None, cookie_store.clone(), None);
     session.insert("csrf", "old-csrf").await.unwrap();
     session.save().await.unwrap();
@@ -44,7 +44,7 @@ async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authenticati
     auth.logout(&session).await.unwrap();
     stale.insert("draft", "late response").await.unwrap();
     stale.save().await.unwrap();
-    assert!(cookies.load(&id).await.unwrap().is_some());
+    assert!(cookie_store.load(&id).await.unwrap().is_some());
     assert!(auth.authenticate_session(&stale).await.unwrap().is_none());
     assert!(!auth.validate_identity(&identity).await.unwrap());
     let reopened = Session::new(Some(id), cookie_store, None);
@@ -58,14 +58,14 @@ async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authenticati
 
 #[tokio::test]
 async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion() {
-    let cookies = MokaStore::new(Some(16));
+    let cookies = MokaStore::new(16, 16);
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
     let version = Arc::new(super::AccountVersion::default());
     let mut applications = Vec::new();
     for _ in 0..2 {
         applications.push(
             super::harness()
-                .plugin(SessionPlugin::with_store(cookies.clone()))
+                .plugin(SessionPlugin::with_backend(cookies.clone()))
                 .plugin(
                     AuthPlugin::new()
                         .with_store(store.clone())
@@ -79,7 +79,7 @@ async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion(
     }
     let one = applications[0].state::<AuthSessions>().unwrap();
     let two = applications[1].state::<AuthSessions>().unwrap();
-    let session = Session::new(None, Arc::new(cookies.clone()), None);
+    let session = Session::new(None, Arc::new(SessionRecords::new(cookies.clone())), None);
     let principal = AuthPrincipal::new("alice").with_security_stamp("0");
     one.login(&session, principal.clone(), LoginOptions::default())
         .await
@@ -91,7 +91,7 @@ async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion(
     let identity = two.authenticate_session(&session).await.unwrap().unwrap();
     assert_eq!(two.revoke("alice", RevokeScope::All).await.unwrap(), 2);
     assert!(!one.validate_identity(&identity).await.unwrap());
-    assert!(cookies
+    assert!(SessionRecords::new(cookies.clone())
         .load(&session.id().unwrap())
         .await
         .unwrap()
@@ -152,14 +152,14 @@ impl AuthSessionValidator for RevokeDuringSwitch {
 #[tokio::test]
 async fn a_tenant_change_racing_a_revocation_does_not_issue_a_live_session() {
     for revoke_all in [false, true] {
-        let cookies = MokaStore::new(Some(16));
+        let cookies = MokaStore::new(16, 16);
         let store = Arc::new(MemoryAuthStore::new(16).unwrap());
         let validator = Arc::new(RevokeDuringSwitch {
             store: store.clone(),
             armed: std::sync::Mutex::new(None),
         });
         let mut running = super::harness()
-            .plugin(SessionPlugin::with_store(cookies.clone()))
+            .plugin(SessionPlugin::with_backend(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
                     .with_store(store)
@@ -170,7 +170,7 @@ async fn a_tenant_change_racing_a_revocation_does_not_issue_a_live_session() {
             .await
             .unwrap();
         let auth = running.state::<AuthSessions>().unwrap();
-        let session = Session::new(None, Arc::new(cookies.clone()), None);
+        let session = Session::new(None, Arc::new(SessionRecords::new(cookies.clone())), None);
         let info = auth
             .login(
                 &session,
@@ -206,7 +206,7 @@ struct SlowCookieStore {
 impl SlowCookieStore {
     fn new() -> Self {
         Self {
-            inner: MokaStore::new(Some(16)),
+            inner: MokaStore::new(16, 16),
             stalled: Arc::default(),
             loads: Arc::default(),
         }
@@ -214,21 +214,21 @@ impl SlowCookieStore {
 }
 
 #[async_trait::async_trait]
-impl SessionStore for SlowCookieStore {
-    async fn create(&self, record: &mut Record) -> session_store::Result<()> {
-        self.inner.create(record).await
+impl SessionBackend for SlowCookieStore {
+    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(id, record).await
     }
 
-    async fn save(&self, record: &Record) -> session_store::Result<()> {
-        self.inner.save(record).await
+    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+        self.inner.save(id, record).await
     }
 
-    async fn load(&self, id: &Id) -> session_store::Result<Option<Record>> {
+    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
         self.loads.fetch_add(1, Ordering::SeqCst);
         if self.stalled.load(Ordering::SeqCst) {
             std::future::pending().await
         } else {
-            self.inner.load(id).await
+            self.inner.load(id, max_bytes).await
         }
     }
 
@@ -241,7 +241,7 @@ impl SessionStore for SlowCookieStore {
 async fn http_cookie_authentication_reads_the_cookie_store_once() {
     let cookies = SlowCookieStore::new();
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_store(cookies.clone()))
+        .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
@@ -251,7 +251,7 @@ async fn http_cookie_authentication_reads_the_cookie_store_once() {
         .await
         .unwrap();
     let auth = running.state::<AuthSessions>().unwrap();
-    let session = Session::new(None, Arc::new(cookies.clone()), None);
+    let session = Session::new(None, Arc::new(SessionRecords::new(cookies.clone())), None);
     auth.login(
         &session,
         AuthPrincipal::new("alice"),
@@ -259,7 +259,11 @@ async fn http_cookie_authentication_reads_the_cookie_store_once() {
     )
     .await
     .unwrap();
-    let request = Session::new(session.id(), Arc::new(cookies.clone()), None);
+    let request = Session::new(
+        session.id(),
+        Arc::new(SessionRecords::new(cookies.clone())),
+        None,
+    );
     cookies.loads.store(0, Ordering::SeqCst);
     let identity = auth.authenticate_session(&request).await.unwrap().unwrap();
     assert_eq!(cookies.loads.load(Ordering::SeqCst), 1);
@@ -274,7 +278,7 @@ async fn long_connection_validation_bounds_cookie_store_reads() {
     let cookies = SlowCookieStore::new();
     let mut running = super::harness()
         .config_override("auth.stateful.operation_timeout_seconds", 1)
-        .plugin(SessionPlugin::with_store(cookies.clone()))
+        .plugin(SessionPlugin::with_backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
@@ -284,7 +288,7 @@ async fn long_connection_validation_bounds_cookie_store_reads() {
         .await
         .unwrap();
     let auth = running.state::<AuthSessions>().unwrap();
-    let session = Session::new(None, Arc::new(cookies.clone()), None);
+    let session = Session::new(None, Arc::new(SessionRecords::new(cookies.clone())), None);
     auth.login(
         &session,
         AuthPrincipal::new("alice"),
