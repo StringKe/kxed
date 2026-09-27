@@ -61,6 +61,14 @@ impl AuthConfig {
         key.guard.as_ref().unwrap_or_else(|| self.jwt_guard())
     }
 
+    /// 启用的 JWT 中有 key 没有显式写 guard 时，其身份落入的默认 guard。
+    pub(crate) fn implicit_jwt_guard(&self) -> Option<&GuardName> {
+        let implicit = self.jwt.enabled
+            && self.jwt.guard.is_none()
+            && self.jwt.keys.iter().any(|key| key.guard.is_none());
+        implicit.then_some(&self.default_guard)
+    }
+
     pub(crate) fn jwt_guards(&self) -> impl Iterator<Item = &GuardName> {
         std::iter::once(self.jwt_guard())
             .chain(self.jwt.keys.iter().map(|key| self.jwt_key_guard(key)))

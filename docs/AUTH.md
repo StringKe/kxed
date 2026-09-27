@@ -44,7 +44,7 @@ let plugin = AuthPlugin::new()
 | --- | --- |
 | cookie session | 同一个 cookie session 可以同时保存多个 guard 的登录，每个 guard 使用独立 key `kxed.auth.<guard>` |
 | token | 前缀 `kxt2_<guard>_` 选择 guard 的存储；改写前缀不能把 token 换到另一个 guard |
-| JWT | 属于验签 key 的 `guard`，其次 `auth.jwt.guard`，都未设置时属于默认 guard；不同 issuer 的 key 必须属于不同 guard |
+| JWT | 属于验签 key 的 `guard`，其次 `auth.jwt.guard`，都未设置时属于默认 guard；不同 issuer 的 key 必须属于不同 guard；默认 guard 有 AuthStore 时不能靠缺省落入，见下文 |
 
 同一 guard 同时由 cookie 与 bearer 认证时返回 400。
 
@@ -53,7 +53,7 @@ let plugin = AuthPlugin::new()
 身份按 issuer -> guard -> `Identity` 归属：
 
 1. issuer 是签发凭据的一方。token 与 session 的 issuer 是本应用某个 guard 的 AuthStore；JWT 的 issuer 是验签 key 所属的外部发行方。
-2. 每个 issuer 只属于一个 guard。token 由前缀、session 由 cookie key 定位 guard；不同 issuer 的 JWT key 共用一个 guard 时启动失败，同一 issuer 的轮换 key 可以共用。
+2. 每个 issuer 只属于一个 guard。token 由前缀、session 由 cookie key 定位 guard；不同 issuer 的 JWT key 共用一个 guard 时启动失败，同一 issuer 的轮换 key 可以共用。AuthStore 本身也是 issuer：`auth.jwt.enabled = true` 且有 key 既没写 `guard` 也没有 `auth.jwt.guard` 时，这些 key 落入默认 guard；默认 guard 同时有 AuthStore 时启动失败，否则外部发行方的 `sub` 与本地认证记录的同名 subject 会成为同一身份。确实要共用时显式写 `auth.jwt.guard` 或 `auth.jwt.keys[].guard` 为该 guard，一般应为 JWT 另设不带 AuthStore 的 guard。
 3. `Identity` 的唯一性由 `(guard, subject)` 决定。subject 只在所属 guard 内有意义，不同 guard 的同名 subject 是不同的人。
 
 凡是按身份区分的 key 都必须包含 guard，不能只用 subject：
@@ -152,7 +152,7 @@ SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断�
 
 AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。失败将 readiness 设为 NotReady，以 warn 记录错误，并从 1 秒起按指数退避重试（上限为该 guard 的间隔），重试成功即恢复 Ready，不等满一个间隔。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
 
-`AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`，每次以 warn 写一条 `authentication unavailable` 日志，字段 `cause` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
+`AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`。每次调用都把进程内计数 `kxed_auth_unavailable_total{cause}` 加 1（`UnavailableCause::count()` 读取），并以 warn 写 `authentication unavailable` 日志，字段 `cause` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。存储故障期间每个请求都会失败，日志因此按线程与 cause 限流：同一线程同一 cause 每 10 秒至多一条，字段 `suppressed` 是该线程该 cause 上一条日志之后省略的次数，被省略调用的 `detail` 不再写出；不同 cause 互不限流，新出现的故障类别立即可见。日志量上界是线程数乘 cause 数每 10 秒，逐次数量看计数。自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
 
 | `cause` | 含义 |
 | --- | --- |
@@ -180,7 +180,7 @@ AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cle
 | `default_guard` | `user` | `with_store`、`with_sessions`、`with_validator` 声明的 guard 名 |
 | `guard_paths` | `[]` | `{ prefix, guard }` 列表，最多 64 条，最长前缀选择 primary guard |
 | `guards.<guard>.stateful` | 无 | 该 guard 的认证配置，整体覆盖 `auth.stateful`；最多 16 个 guard |
-| `jwt.guard` | 无 | JWT 身份所属 guard，未设置时为 `default_guard`；`jwt.keys[].guard` 按 key 覆盖 |
+| `jwt.guard` | 无 | JWT 身份所属 guard，未设置时为 `default_guard`；`jwt.keys[].guard` 按 key 覆盖；默认 guard 带 AuthStore 时必须显式设置，见[身份合同](#身份合同) |
 
 以下字段位于 `auth.stateful`，环境变量使用 `KXED__AUTH__STATEFUL__字段名大写`。
 

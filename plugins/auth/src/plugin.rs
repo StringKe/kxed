@@ -98,6 +98,15 @@ impl AuthPlugin {
                 );
             }
         }
+        // 外部 issuer 的 sub 与本地认证记录的 subject 同名即同一身份，只有显式写出 guard 才算有意共用。
+        if let Some(name) = config.implicit_jwt_guard() {
+            if declared
+                .get(name)
+                .is_some_and(|guard| guard.store.is_some())
+            {
+                return Err(format!("JWT identities default to guard {name}, which also owns an AuthStore; set auth.jwt.guard or auth.jwt.keys[].guard explicitly").into());
+            }
+        }
         Ok(declared)
     }
 }

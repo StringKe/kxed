@@ -26,7 +26,7 @@ public 与 protected path 合计最多 128 条。principal、domain、object、a
 
 path rule 一律按段边界前缀匹配，覆盖自身与全部下级路径：`public_paths = ["/api/health"]` 同时公开 `/api/health/debug`。path rule 没有精确匹配形式，只针对单个路径的授权用 `object_match = "exact"` 的 policy 表达。
 
-path rule 与 policy object 按 percent-decode 后的请求路径匹配，与 axum 路由参数和静态文件服务看到的路径一致；配置写解码后的形式，含 `%XX` 转义、空段、`.` 或 `..` 段的路径在启动前拒绝。
+path rule 与 policy object 按 percent-decode 后的请求路径匹配，与 axum 路由参数和静态文件服务看到的路径一致；配置写解码后的形式，含 `%XX` 转义、空段、`.` 或 `..` 段的路径在启动前拒绝。规则文本不能含 `?` 或 `#`；请求路径中 `%3F`、`%23` 解码出的 `?`、`#` 只是段内字符，由父前缀规则裁决，例如 `/docs` prefix 覆盖 `/docs/a%3Fb`，但不覆盖同级的 `/docs%3Fx`。
 
 ## 多用户体系
 
@@ -57,7 +57,7 @@ effect = "allow"
 
 Plugin 要求 `AuthCapability`，在 singleton `HttpStage::Authorization` 注册一次 transform，同时覆盖 HTTP 和 WebSocket upgrade graph。请求路径含编码的 `/`、`.` 或 `..` 段、中间空段、残缺转义或解码后不是 UTF-8 时无法唯一解释，返回 400。public path 直接继续；缺少 primary guard 的 identity 返回 401，policy 拒绝返回 403，`GuardAccess` 故障或在 `GuardAccessRegistry` 登记的期限内未返回时返回 503（AuthPlugin 登记该 guard 的 `auth.stateful.operation_timeout_seconds`，`auth.guards.<guard>.stateful` 覆盖时取覆盖值）；warn 日志记录 guard、故障类别与上一条日志之后省略的次数 `suppressed`，每个 guard 每 10 秒至多一条，逐请求次数看 `unavailable` 计数。handler 调用 `authorize` 取 grants 使用同一期限，超时得到 `GrantsUnavailable`。
 
-start 发布 `AuthorizationService`。handler 和第三方 plugin 可从 `RequestContext` 或 `AppState` 取得 service，并调用 `authorize(identity, object, action).await`；object 按 URL path 形式传入，与 HTTP layer 同样先解码再裁决，无法唯一解码时返回 `InvalidRequest`。action 必须是大写 HTTP method，policy 中的 `*` 不能作为请求 action。axum 用 GET handler 响应没有单独注册的 HEAD，所以 `HEAD` 请求同时匹配 action 为 `GET` 和 `HEAD` 的 policy：deny GET 也拒绝 HEAD，allow GET 也放行 HEAD；action 为 `HEAD` 的 policy 不影响 GET。身份所属 guard 有 role 或 permission policy 并注册了 `GuardAccess` 时，每次裁决都调用它取角色与权限；只有 identity policy 的 guard 不调用。
+start 发布 `AuthorizationService`。handler 和第三方 plugin 可从 `RequestContext` 或 `AppState` 取得 service，并调用 `authorize(identity, object, action).await`；object 按 URL path 形式传入，与 HTTP layer 同样先解码再裁决，含字面 `?` 或 `#`（即带了 query 或 fragment）或无法唯一解码时返回 `InvalidRequest`。action 必须是大写 HTTP method，policy 中的 `*` 不能作为请求 action。axum 用 GET handler 响应没有单独注册的 HEAD，所以 `HEAD` 请求同时匹配 action 为 `GET` 和 `HEAD` 的 policy：deny GET 也拒绝 HEAD，allow GET 也放行 HEAD；action 为 `HEAD` 的 policy 不影响 GET。身份所属 guard 有 role 或 permission policy 并注册了 `GuardAccess` 时，每次裁决都调用它取角色与权限；只有 identity policy 的 guard 不调用。
 
 每个 guard 的 policy 在 startup 按 principal 与 object 建索引。一次裁决只查身份的 subject、grouping 角色、`GuardAccess` 角色与权限对应的条目，在请求路径本身、`/` 和每个 `/` 前的前缀上查找，不遍历其他 principal 的 policy，也不按请求缓存结果；因此请求路径是否出现过不影响耗时。读路径只读不可变索引，没有锁。
 

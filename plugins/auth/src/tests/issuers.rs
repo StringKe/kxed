@@ -1,11 +1,13 @@
 use super::support::*;
-use crate::{AuthConfig, AuthGuard, AuthPlugin, AuthPolicy};
+use crate::{AuthConfig, AuthGuard, AuthPlugin, AuthPolicy, MemoryAuthStore};
 use axum::http::StatusCode;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use jsonwebtoken::Algorithm;
+use kxed_core::plugin::PluginManager;
 use kxed_core::ConfigLoader;
 use serde_json::{json, Value};
+use std::sync::Arc;
 use tower::ServiceExt;
 
 const INTERNAL: &str = "https://idp.internal";
@@ -86,6 +88,35 @@ fn issuers_sharing_a_guard_are_rejected() {
         key("partner", Some(PARTNER), Some("partner"), PARTNER_KEY)
     ]);
     assert!(section(rotation).is_ok());
+}
+
+/// JWT 默认落到带 AuthStore 的 guard 时，外部 `sub` 与本地记录共用身份空间，必须显式写出 guard 才启动。
+#[tokio::test]
+async fn jwt_defaulting_onto_a_store_backed_guard_fails_closed_until_the_guard_is_explicit() {
+    let store = || Arc::new(MemoryAuthStore::new(16).unwrap());
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(repository(AuthPolicy::Required, &[], 8_192))
+        .unwrap();
+    manager
+        .register(AuthPlugin::new().with_store(store()))
+        .unwrap();
+    let message = manager.boot().await.unwrap_err().to_string();
+    assert!(message.contains("auth.jwt.guard"), "{message}");
+
+    let explicit = loader(AuthPolicy::Required, &[], 8_192)
+        .with_override("auth.jwt.guard", "user")
+        .unwrap();
+    let separate = loader(AuthPolicy::Required, &[], 8_192)
+        .with_override("auth.jwt.guard", "partner")
+        .unwrap();
+    for config in [explicit, separate] {
+        let plugin = AuthPlugin::new()
+            .with_store(store())
+            .guard(AuthGuard::new("partner").unwrap());
+        let (_, mut manager) = boot_with(config.load().unwrap(), plugin).await;
+        manager.shutdown().await.unwrap();
+    }
 }
 
 /// 合作方 key 只能签发自己 issuer 的 token，其身份落在合作方 guard，同名 sub 不会得到内部 guard 的身份。

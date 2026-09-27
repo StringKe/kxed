@@ -58,7 +58,7 @@ impl AuthorizationService {
         &self.default
     }
 
-    /// `object` 是 URL path 形式，按解码后的路径裁决，无法唯一解码时返回 `InvalidRequest`。
+    /// `object` 是 URL path 形式，字面 `?`、`#` 是 query 或 fragment 分隔符，与无法唯一解码一样返回 `InvalidRequest`。
     /// 身份的 guard 没有任何策略时拒绝；没有租户的身份只受 `domain = "*"` 的策略约束。
     pub async fn authorize(
         &self,
@@ -66,6 +66,9 @@ impl AuthorizationService {
         object: &str,
         action: &str,
     ) -> Result<bool, AuthorizationError> {
+        if object.contains(['?', '#']) {
+            return Err(AuthorizationError::InvalidRequest);
+        }
         let object = canonical_path(object).ok_or(AuthorizationError::InvalidRequest)?;
         self.decide(identity, &object, action).await
     }

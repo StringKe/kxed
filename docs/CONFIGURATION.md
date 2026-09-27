@@ -138,7 +138,7 @@ ConfigLoader::with_default
 
 `livecell.assets` 的三个键在 plugin build 期解析一次，优先级是 local path > binary。资产 hash 按覆盖之后实际生效的内容重算，因此换了本地文件页面里的 URL 就变，`immutable` 缓存头仍然安全。读盘只发生一次，改了本地文件要重启进程；本地覆盖目录内容必须全集群一致，否则各节点算出的 hash 不同。只有已注册资产的 logical path 参与磁盘拼接，浏览器请求路径从头到尾不参与。
 
-`livecell.forward.source_rps` 的限流表是定长 4096 桶的哈希表，来源字符串按哈希落桶：桶数与来源基数无关，因此没有清扫路径，远端可控的字符串也推不高内存。落桶哈希使用每进程随机密钥，攻击者无法离线构造与指定来源同桶的字符串来定向耗尽其配额。HTTP 面的限流 key 依次取 `forwarded_headers` 时 `X-Forwarded-For` 的首段、已认证 viewer 的 subject、连接对端 IP，三者都没有时共用一个桶；请求自带的 page 或 session token 不参与分桶，因此 L7 代理之后保持 `disabled` 时匿名请求共享代理 IP 的一个桶。准入覆盖 `/_livecell` 的全部命令，不只是转发。WebSocket 代理按本机通道号取 key，使用 `max_inflight` 一半（至少 1）的独立并发额度，超速时是背压等待而不是断连；`POST /_livecell/upload` 在读取 body 之前先过同一个闸门。
+`livecell.forward.max_inflight`、`source_rps` 与 `trusted_proxy` 组成的准入闸覆盖范围、限流 key 的取值顺序与令牌桶结构见 [LIVECELL.md](LIVECELL.md#82-跨节点透明代理与集群扇出)。
 
 ## 校验与错误
 

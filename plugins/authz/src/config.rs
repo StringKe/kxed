@@ -279,10 +279,10 @@ fn validate_action(action: &PolicyAction) -> Result<(), ConfigError> {
     Ok(())
 }
 
+/// `object` 是解码后的路径，`?`、`#` 来自 `%3F`、`%23`，只是段内字符，由父前缀规则裁决。
 pub(crate) fn valid_request(object: &str, action: &str) -> bool {
     object.len() <= MAX_OBJECT_BYTES
         && object.starts_with('/')
-        && !object.contains(['?', '#'])
         && !object.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
         && valid_method(action)
 }

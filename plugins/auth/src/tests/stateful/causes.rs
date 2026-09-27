@@ -1,6 +1,6 @@
 use crate::{
     AuthError, AuthFuture, AuthPrincipal, AuthSessionValidator, LoginOptions, MemoryAuthStore,
-    StoredAuthSession,
+    StoredAuthSession, UnavailableCause,
 };
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -111,6 +111,38 @@ async fn a_validator_timeout_answers_unavailable_and_logs_its_cause() {
         capture.causes(),
         [("validator_timeout".to_string(), Some("user".to_string()))]
     );
+}
+
+/// 故障期间日志量不随请求量增长，但每次仍计数；同一窗口内另一类别照常写出，不被遮蔽。
+#[test]
+fn repeated_unavailable_errors_are_counted_but_logged_once_per_cause() {
+    let capture = capture();
+    let before = UnavailableCause::Entropy.count();
+    for _ in 0..100 {
+        assert_eq!(
+            AuthError::unavailable_by(UnavailableCause::Entropy, "getrandom"),
+            AuthError::Unavailable
+        );
+    }
+    assert_eq!(
+        AuthError::unavailable(UnavailableCause::Clock),
+        AuthError::Unavailable
+    );
+    assert_eq!(UnavailableCause::Entropy.count() - before, 100);
+    assert_eq!(
+        capture.causes(),
+        [
+            ("entropy".to_string(), Some("getrandom".to_string())),
+            ("clock".to_string(), None)
+        ]
+    );
+    let metrics = crate::AuthMetrics::new(kxed_core::GuardName::new("user").unwrap(), []);
+    let rendered = metrics.render_metrics();
+    let line = format!(
+        "kxed_auth_unavailable_total{{cause=\"entropy\"}} {}\n",
+        UnavailableCause::Entropy.count()
+    );
+    assert!(rendered.contains(&line), "{rendered}");
 }
 
 /// 签发时已校验主体，存储交回的记录组不成身份只能是记录损坏。

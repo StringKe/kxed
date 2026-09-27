@@ -1,9 +1,11 @@
+use crate::UnavailableCause;
 use kxed_core::GuardName;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 const FAMILY: &str = "kxed_auth_decisions_total";
+const UNAVAILABLE_FAMILY: &str = "kxed_auth_unavailable_total";
 
 /// HTTP authentication stage 对一次请求给出的结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,9 +77,9 @@ impl AuthMetrics {
         })
     }
 
-    /// Prometheus text；每个 guard 的每个 outcome 都输出，零值也不省略。
+    /// Prometheus text；每个 guard 的每个 outcome 与每个 unavailable cause 都输出，零值也不省略。
     pub fn render_metrics(&self) -> String {
-        let mut output = Self::idle_metrics();
+        let mut output = format!("# TYPE {FAMILY} counter\n");
         for (guard, counters) in &self.guards {
             for outcome in AuthOutcome::ALL {
                 let value = counters[outcome.index()].load(Ordering::Relaxed);
@@ -88,11 +90,19 @@ impl AuthMetrics {
                 );
             }
         }
+        let _ = writeln!(output, "# TYPE {UNAVAILABLE_FAMILY} counter");
+        for cause in UnavailableCause::ALL {
+            let _ = writeln!(
+                output,
+                "{UNAVAILABLE_FAMILY}{{cause=\"{cause}\"}} {}",
+                cause.count()
+            );
+        }
         output
     }
 
     /// 未注册 plugin 时只输出 family 声明，没有可枚举的 guard。
     pub fn idle_metrics() -> String {
-        format!("# TYPE {FAMILY} counter\n")
+        format!("# TYPE {FAMILY} counter\n# TYPE {UNAVAILABLE_FAMILY} counter\n")
     }
 }

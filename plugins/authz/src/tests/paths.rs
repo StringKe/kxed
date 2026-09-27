@@ -104,6 +104,45 @@ async fn paths_that_change_segments_when_decoded_are_rejected() {
     harness.shutdown().await.unwrap();
 }
 
+/// `%3F` 与 `%23` 解码出的 `?`、`#` 是段内字符：父前缀的 allow 与 deny 都照常覆盖，
+/// 同级的 `/docs?x` 不在 `/docs` 前缀下；URL 字面 `?`、`#` 仍不能进 object。
+#[tokio::test]
+async fn decoded_query_and_fragment_characters_follow_parent_prefix_rules() {
+    let mut harness = boot(config()).await;
+    assert_eq!(
+        get(&harness, "/docs/a%3Fb%23c", ALICE).await,
+        (StatusCode::OK, "a?b#c".into())
+    );
+    assert_eq!(
+        get(&harness, "/docs/secret/a%3Fb", ALICE).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    let service = harness.require_state::<AuthorizationService>().unwrap();
+    assert_eq!(
+        service.authorize(&alice(), "/docs/a%3Fb", "GET").await,
+        Ok(true)
+    );
+    assert_eq!(
+        service.authorize(&alice(), "/docs%3Fx", "GET").await,
+        Ok(false)
+    );
+    assert_eq!(
+        service
+            .authorize(&alice(), "/docs/secret/a%23b", "GET")
+            .await,
+        Ok(false)
+    );
+    for raw in ["/docs/a?b", "/docs/a#b"] {
+        assert_eq!(
+            service.authorize(&alice(), raw, "GET").await,
+            Err(AuthorizationError::InvalidRequest),
+            "{raw}"
+        );
+    }
+    harness.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn service_decides_percent_encoded_objects_in_decoded_form() {
     let mut harness = boot(config()).await;
