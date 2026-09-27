@@ -1,9 +1,9 @@
 use crate::codec::event_postcard_bytes;
 use crate::fanout::EventFanout;
-use crate::wire::{decode_event_frame, encode_event_frame, event_payload_limit};
+use crate::wire::{decode_event_frame, encode_event_frame, event_frame_len, event_payload_limit};
 use crate::{Bytes, Event, EventMetricsSnapshot, Reject};
 use kxed_core::plugin::{PluginActivation, PluginError, PluginHealth, PluginResult};
-use kxed_fabric::{Dest, FabricHandle, TopicId, KIND_EVENT};
+use kxed_fabric::{FabricHandle, TopicId, KIND_EVENT};
 use parking_lot::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, OnceLock, Weak};
@@ -68,16 +68,18 @@ impl EventService {
     ) -> Result<(), Reject> {
         validate_payload(identity, &payload)?;
         self.require_accepting()?;
-        // 空 payload 也可能被 identity 信封挤出 frame，完整编码必须先于任何本机投递。
-        let frame = encode_event_frame(identity, version, &payload)?;
+        // 空 payload 也可能被 identity 信封挤出 frame，帧长判定必须先于任何本机投递。
+        let frame_len =
+            event_frame_len(identity.len(), version, payload.len()).ok_or(Reject::TooLarge)?;
         let delivered_locally = self.fanout.route(identity).is_some_and(|route| {
             self.fanout
                 .dispatch_snapshot(identity, route.subscribers, payload.clone())
         });
-        let remote = self.fabric.tell(
-            Dest::Topic(TopicId(Bytes::from_static(identity.as_bytes()))),
+        let remote = self.fabric.tell_topic_with(
+            TopicId(Bytes::from_static(identity.as_bytes())),
             KIND_EVENT,
-            frame,
+            frame_len,
+            || encode_event_frame(identity, version, &payload),
         );
         // 本机已接纳时远端全部 Busy 按部分接纳返回 Ok：Err 会让调用方重发，本机 subscriber 重复执行。
         match remote {

@@ -1,4 +1,10 @@
 use super::*;
+use crate::registry::OnFut;
+use crate::EventOnOutcome;
+use std::sync::atomic::Ordering::SeqCst;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
+use std::time::Instant;
+use tokio::sync::watch;
 
 type TestSubscriber = (&'static str, EventSubscriber, mpsc::Receiver<EventDelivery>);
 type TestFanout = (EventFanout, Vec<TestSubscriber>, Arc<EventMetrics>);
@@ -155,4 +161,66 @@ async fn remote_payload_is_queued_in_its_own_allocation() {
     assert_eq!(delivery.payload, frame);
     assert!(!buffer.contains(&delivery.payload.as_ptr()));
     assert_eq!(fanout.inflight_bytes(), 10);
+}
+
+static QUEUED_CALLS: AtomicUsize = AtomicUsize::new(0);
+static HANG_STARTED: AtomicBool = AtomicBool::new(false);
+
+fn count_queued(_payload: Bytes) -> OnFut {
+    QUEUED_CALLS.fetch_add(1, SeqCst);
+    Box::pin(async { EventOnOutcome::Handled })
+}
+
+fn hang(_payload: Bytes) -> OnFut {
+    HANG_STARTED.store(true, SeqCst);
+    Box::pin(std::future::pending())
+}
+
+static QUEUED: EventOn = EventOn {
+    identity: "event::abandon::queued",
+    version: TEST_VERSION,
+    call: count_queued,
+};
+
+static HANG: EventOn = EventOn {
+    identity: "event::abandon::hang",
+    version: TEST_VERSION,
+    call: hang,
+};
+
+#[tokio::test]
+async fn elapsed_abandon_starts_no_queued_handler_and_counts_the_queue() {
+    let metrics = Arc::new(EventMetrics::default());
+    let (fanout, mut runners) = EventFanout::from_handlers([&QUEUED], metrics.clone());
+    for _ in 0..3 {
+        dispatch(&fanout, QUEUED.identity, Bytes::from_static(b"x"));
+    }
+    drop(fanout);
+    let (_abandon, deadline) = watch::channel(Some(Instant::now()));
+
+    let result = runners.pop().unwrap().run(deadline).await;
+
+    assert!(result.is_err());
+    assert_eq!(QUEUED_CALLS.load(SeqCst), 0);
+    assert_eq!(metrics.snapshot(0).drop_total, 3);
+}
+
+#[tokio::test]
+async fn in_flight_abandon_counts_the_queued_events_it_drops() {
+    let metrics = Arc::new(EventMetrics::default());
+    let (fanout, mut runners) = EventFanout::from_handlers([&HANG], metrics.clone());
+    for _ in 0..3 {
+        dispatch(&fanout, HANG.identity, Bytes::from_static(b"x"));
+    }
+    let (abandon, deadline) = watch::channel(None);
+    let runner = tokio::spawn(runners.pop().unwrap().run(deadline));
+    while !HANG_STARTED.load(SeqCst) {
+        tokio::task::yield_now().await;
+    }
+
+    abandon.send_replace(Some(Instant::now()));
+
+    assert!(runner.await.unwrap().is_err());
+    assert_eq!(metrics.snapshot(0).drop_total, 2);
+    assert_eq!(fanout.inflight_bytes(), 0);
 }

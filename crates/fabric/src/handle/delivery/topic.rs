@@ -25,14 +25,63 @@ impl FabricHandle {
         self.tell_topic(topic, envelope)
     }
 
-    /// 部分 peer Busy 只记 metric 并返回 Ok：整体 Err 会让调用方按失败重发，
-    /// 对已经接纳的本机与其余 peer 造成重复投递。全部失败才是 Busy。
+    /// 与 `tell(Dest::Topic)` 结果和 metrics 相同，但只在有投递对端或需要走拒绝路径时才调用 `build`：
+    /// 单进程的 topic 扇出本来就不发帧，调用方不必为它构造 `payload_len` 字节的整帧。
+    #[doc(hidden)]
+    pub fn tell_topic_with(
+        &self,
+        topic: TopicId,
+        kind: u16,
+        payload_len: usize,
+        build: impl FnOnce() -> Result<Bytes, Reject>,
+    ) -> Result<(), Reject> {
+        let admitted = payload_len <= MAX_PAYLOAD
+            && topic.0.len() <= crate::codec::MAX_DEST_LEN
+            && !self.inner.closed.load(Ordering::Acquire);
+        let peers = admitted.then(|| self.live_delivery_peers(kind));
+        if peers.as_ref().is_some_and(|peers| peers.is_empty()) {
+            return self.record_tell_result(&Dest::Topic(topic), Ok(()));
+        }
+        let payload = match build() {
+            Ok(payload) => payload,
+            Err(error) => return self.record_tell_result(&Dest::Topic(topic), Err(error)),
+        };
+        let envelope = Envelope {
+            id: self.next_id(),
+            corr: 0,
+            kind,
+            dest: Dest::Topic(topic.clone()),
+            payload,
+            want_ack: false,
+            source: None,
+            source_generation: None,
+            route_applied: false,
+        };
+        self.admit_tell(&envelope)?;
+        match peers {
+            Some(peers) => self.tell_topic_to(topic, envelope, peers),
+            None => self.tell_topic(topic, envelope),
+        }
+        .map(drop)
+    }
+
     pub(in crate::handle) fn tell_topic(
         &self,
         topic: TopicId,
         envelope: Envelope,
     ) -> Result<Vec<NodeId>, Reject> {
         let peers = self.live_delivery_peers(envelope.kind);
+        self.tell_topic_to(topic, envelope, peers)
+    }
+
+    /// 部分 peer Busy 只记 metric 并返回 Ok：整体 Err 会让调用方按失败重发，
+    /// 对已经接纳的本机与其余 peer 造成重复投递。全部失败才是 Busy。
+    fn tell_topic_to(
+        &self,
+        topic: TopicId,
+        envelope: Envelope,
+        peers: NodeTargets,
+    ) -> Result<Vec<NodeId>, Reject> {
         let mut failed = Vec::new();
         let mut delivered = 0usize;
         if !peers.is_empty() {

@@ -44,21 +44,40 @@ pub fn event_payload_limit(identity_len: usize) -> usize {
     MAX_PAYLOAD.saturating_sub(EVENT_FRAME_OVERHEAD.saturating_add(identity_len))
 }
 
+/// 按 postcard varint 规则算出的整帧字节数，超过 `MAX_PAYLOAD` 时为 `None`；
+/// emit 靠它在不构造帧的前提下判定 `TooLarge`。
+pub(crate) fn event_frame_len(
+    identity_len: usize,
+    version: u32,
+    payload_len: usize,
+) -> Option<usize> {
+    [
+        varint_len(u64::from(EVENT_FRAME_MAGIC)),
+        varint_len(identity_len as u64),
+        identity_len,
+        varint_len(u64::from(version)),
+        payload_len,
+    ]
+    .into_iter()
+    .try_fold(0_usize, usize::checked_add)
+    .filter(|total| *total <= MAX_PAYLOAD)
+}
+
+fn varint_len(value: u64) -> usize {
+    (u64::BITS - value.leading_zeros()).div_ceil(7).max(1) as usize
+}
+
 /// payload 以 tail 形式附在头后面，不再套一层长度前缀：帧尾即 payload 尾，
 /// 解码方直接切片，省掉一次拷贝。
 #[doc(hidden)]
 pub fn encode_event_frame(identity: &str, version: u32, payload: &Bytes) -> Result<Bytes, Reject> {
+    let total = event_frame_len(identity.len(), version, payload.len()).ok_or(Reject::TooLarge)?;
     let head = EventFrameHead {
         magic: EVENT_FRAME_MAGIC,
         identity,
         version,
     };
     let head = postcard::to_allocvec(&head).map_err(|_| Reject::TooLarge)?;
-    let total = head
-        .len()
-        .checked_add(payload.len())
-        .filter(|total| *total <= MAX_PAYLOAD)
-        .ok_or(Reject::TooLarge)?;
     let mut frame = Vec::with_capacity(total);
     frame.extend_from_slice(&head);
     frame.extend_from_slice(payload);
@@ -81,4 +100,25 @@ pub fn decode_event_frame(frame: &Bytes) -> Result<EventFrame<'_>, EventWireErro
         version: head.version,
         payload: frame.slice(offset..),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arithmetic_frame_length_matches_the_encoded_frame_at_varint_boundaries() {
+        for identity_len in [1, 127, 128, 16_383, 16_384, 40_000] {
+            let identity = "i".repeat(identity_len);
+            for version in [0, 127, 128, 16_384, 1 << 21, 1 << 28, u32::MAX] {
+                let fits = MAX_PAYLOAD - event_frame_len(identity_len, version, 0).unwrap();
+                for payload_len in [0, fits, fits + 1] {
+                    let payload = Bytes::from(vec![0_u8; payload_len]);
+                    let encoded = encode_event_frame(&identity, version, &payload).ok();
+                    let computed = event_frame_len(identity_len, version, payload_len);
+                    assert_eq!(computed, encoded.map(|frame| frame.len()));
+                }
+            }
+        }
+    }
 }

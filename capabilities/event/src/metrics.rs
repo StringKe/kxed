@@ -74,6 +74,10 @@ impl EventMetrics {
         self.record_drop();
     }
 
+    pub(crate) fn record_abandoned(&self, deliveries: u64) {
+        self.drop_total.fetch_add(deliveries, Ordering::Relaxed);
+    }
+
     pub(crate) fn record_decode_reject(&self) {
         self.decode_reject_total.fetch_add(1, Ordering::Relaxed);
     }

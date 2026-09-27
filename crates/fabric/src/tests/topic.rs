@@ -57,6 +57,46 @@ async fn topic_tell_keeps_dest_on_peer() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn topic_tell_with_builds_the_frame_only_when_a_peer_can_receive_it() {
+    use crate::types::KIND_EVENT;
+    use std::sync::atomic::Ordering::Relaxed;
+    let topic = || crate::TopicId(Bytes::from_static(b"Ping"));
+    let alone = crate::FabricHandle::local_only(CountingHandler::new()).await;
+    let before = alone.metrics().tell_ok.load(Relaxed);
+    let result = alone.tell_topic_with(topic(), KIND_EVENT, 1, || {
+        panic!("a process without peers must not build the topic frame")
+    });
+    assert_eq!(result, Ok(()));
+    assert_eq!(alone.metrics().tell_ok.load(Relaxed), before + 1);
+    alone.shutdown().await;
+
+    let capture = Arc::new(CaptureDest {
+        got: std::sync::Mutex::new(Vec::new()),
+    });
+    let (sender, receiver) = tcp_pair(CountingHandler::new(), capture.clone())
+        .await
+        .unwrap();
+    let mut built = 0;
+    sender
+        .tell_topic_with(topic(), KIND_EVENT, 1, || {
+            built += 1;
+            Ok(Bytes::from_static(b"x"))
+        })
+        .unwrap();
+    assert_eq!(built, 1);
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while capture.got.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("topic frame delivery");
+    assert_eq!(capture.got.lock().unwrap()[0].payload.as_ref(), b"x");
+    sender.shutdown().await;
+    receiver.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tagged_event_preserves_full_payload_over_tcp() {
     let capture = Arc::new(CaptureDest {
         got: std::sync::Mutex::new(Vec::new()),

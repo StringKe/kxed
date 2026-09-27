@@ -1,13 +1,13 @@
-use crate::handler::invoke_event_on;
+mod runner;
+
 use crate::metrics::EventMetrics;
 use crate::{Bytes, EventOn};
-use kxed_core::plugin::{PluginError, PluginResult};
 use parking_lot::Mutex;
+pub(crate) use runner::SubscriberRunner;
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 use std::sync::Arc;
-use std::time::Instant;
-use tokio::sync::{mpsc, watch, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{mpsc, OwnedSemaphorePermit, Semaphore};
 
 const EVENT_FANOUT_SHARDS: usize = 64;
 const EVENT_QUEUE_CAPACITY: usize = 256;
@@ -100,43 +100,6 @@ struct EventFanoutRegistry {
     hash: std::collections::hash_map::RandomState,
     process_bytes: Arc<Semaphore>,
     metrics: Arc<EventMetrics>,
-}
-
-pub(crate) struct SubscriberRunner {
-    handler: &'static EventOn,
-    receiver: mpsc::Receiver<EventDelivery>,
-    metrics: Arc<EventMetrics>,
-}
-
-impl SubscriberRunner {
-    /// handler 没有取消信号：drain 给出的放弃时刻一到就 drop 在途调用，否则 managed task 的收尾会等满全局期限，Presence 的最终快照拿不到预算。
-    pub(crate) async fn run(
-        mut self,
-        mut abandon: watch::Receiver<Option<Instant>>,
-    ) -> PluginResult {
-        while let Some(delivery) = self.receiver.recv().await {
-            let (payload, process, subscriber) = delivery.into_parts();
-            tokio::select! {
-                biased;
-                () = invoke_event_on(self.handler, payload, &self.metrics) => {}
-                () = abandoned(&mut abandon) => {
-                    return Err(PluginError::message(format!(
-                        "event handler drain slice elapsed; cancelled an in-flight {} handler",
-                        self.handler.identity
-                    )));
-                }
-            }
-            drop((process, subscriber));
-        }
-        Ok(())
-    }
-}
-
-async fn abandoned(abandon: &mut watch::Receiver<Option<Instant>>) {
-    match abandon.wait_for(Option::is_some).await.map(|at| *at) {
-        Ok(Some(at)) => tokio::time::sleep_until(at.into()).await,
-        _ => std::future::pending().await,
-    }
 }
 
 impl EventFanout {
