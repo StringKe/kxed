@@ -120,6 +120,23 @@ where
         .map_err(|_| syn::Error::new_spanned(value, format!("invalid #[{attribute}] integer")))
 }
 
+pub(crate) fn parse_version(
+    attribute: &str,
+    meta: &syn::meta::ParseNestedMeta<'_>,
+) -> syn::Result<u32> {
+    let literal: syn::LitInt = meta.value()?.parse()?;
+    let version = literal.base10_parse::<u32>().map_err(|_| {
+        syn::Error::new_spanned(&literal, format!("invalid #[{attribute}] integer"))
+    })?;
+    if version == 0 {
+        return Err(syn::Error::new_spanned(
+            &literal,
+            format!("#[{attribute}] version must start at 1"),
+        ));
+    }
+    Ok(version)
+}
+
 pub(crate) fn set_once<T>(
     attribute: &str,
     slot: &mut Option<T>,

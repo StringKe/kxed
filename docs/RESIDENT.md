@@ -43,7 +43,7 @@ impl Resident for Room {
 | `idle` | 否 | humantime 字符串；`"0s"` 表示常驻直到迁移或 drain。省略时该声明的 `IDLE_TIMEOUT` 取哨兵值 `IDLE_TIMEOUT_UNSET`，运行期改用进程级 `residents.idle_timeout` |
 | `tick` | 否 | humantime 字符串，例如 `tick = "5s"`；省略即 `TICK_INTERVAL = Duration::ZERO`，不安排周期回调 |
 | `namespace` | 否 | 默认为类型名 `stringify!(Type)` |
-| `version` | 否 | 默认 `1`；owner 侧版本不匹配时调用方收到 `NotRegistered` |
+| `version` | 否 | 默认 `1`，从 1 起算，`0` 编译期报错；owner 侧版本不匹配时调用方收到 `NotRegistered` |
 | `kind` | 否 | 默认由 `NAMESPACE` 派生 |
 
 `NAMESPACE` 是实体类别的唯一身份：它参与放置 key digest，也是默认 `KIND` 的唯一派生来源（`kxed_core::kind_of(NAMESPACE, KIND_RESERVED)`）。因此把类型移到另一个 module 不会改变 wire kind，改 `NAMESPACE` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`KIND` 重复、`NAMESPACE` 重复、`KIND <= kxed_fabric::KIND_RESERVED`、非法 namespace（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写。两个不同 namespace 的派生 `KIND` 碰撞时显式指定其中一个 `kind`。

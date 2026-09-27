@@ -1,7 +1,111 @@
+use super::admission::{HTTP_OPERATIONS_CAPACITY, HTTP_PROBE_RESERVED_SLOTS};
 use super::types::Runtime;
-use std::time::Instant;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+#[derive(Clone, Copy)]
+pub(crate) enum HttpListener {
+    /// 只承载业务路由的端口：management 已分离的公网端口，或独立 WebSocket 端口。
+    Business,
+    /// 同时承载业务路由与 `/healthz`、`/readyz` 的公网端口。
+    BusinessWithProbes,
+    /// 独立 management 端口，请求容量是 operations semaphore。
+    Operations,
+}
+
+/// 每个请求头（含 keep-alive 连接等待下一个请求的空闲期）必须在这段时间内读完。
+pub(crate) const HTTP_HEADER_READ_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// 单个 HTTP listener 的连接边界。request permit 在请求头解析完才取，慢速发送请求头或
+/// 空闲 keep-alive 的连接此前已经占住 fd、task 与读缓冲，只能按连接计数与读头时限约束。
+#[derive(Clone)]
+pub(crate) struct HttpConnectionLimit {
+    slots: Arc<Semaphore>,
+    probe_slots: Option<Arc<Semaphore>>,
+    busy: Arc<AtomicU64>,
+    header_read_timeout: Duration,
+}
+
+/// `probe_only` 的连接来自探针预留名额，只能服务 `/healthz`、`/readyz` 且不保持 keep-alive。
+pub(crate) struct HttpConnectionPermit {
+    _permit: OwnedSemaphorePermit,
+    probe_only: bool,
+}
+
+impl HttpConnectionPermit {
+    pub(crate) fn probe_only(&self) -> bool {
+        self.probe_only
+    }
+}
+
+impl HttpConnectionLimit {
+    pub(crate) fn new(
+        capacity: usize,
+        busy: Arc<AtomicU64>,
+        header_read_timeout: Duration,
+    ) -> Self {
+        Self {
+            slots: Arc::new(Semaphore::new(capacity)),
+            probe_slots: None,
+            busy,
+            header_read_timeout,
+        }
+    }
+
+    /// 探针与业务共用 listener 时，业务连接占满普通名额后探针仍要能进来，否则满载会被当成进程失活。
+    pub(crate) fn with_probe_reserve(mut self, capacity: usize) -> Self {
+        self.probe_slots = Some(Arc::new(Semaphore::new(capacity)));
+        self
+    }
+
+    pub(crate) fn try_admit(&self) -> Option<HttpConnectionPermit> {
+        if let Ok(permit) = self.slots.clone().try_acquire_owned() {
+            return Some(HttpConnectionPermit {
+                _permit: permit,
+                probe_only: false,
+            });
+        }
+        let reserved = self
+            .probe_slots
+            .as_ref()
+            .and_then(|slots| slots.clone().try_acquire_owned().ok());
+        match reserved {
+            Some(permit) => Some(HttpConnectionPermit {
+                _permit: permit,
+                probe_only: true,
+            }),
+            None => {
+                self.busy.fetch_add(1, Ordering::Relaxed);
+                None
+            }
+        }
+    }
+
+    pub(crate) fn header_read_timeout(&self) -> Duration {
+        self.header_read_timeout
+    }
+}
 
 impl Runtime {
+    /// HTTP/1 每条连接同一时刻只有一个请求，连接上限取请求容量的 2 倍，余量留给 keep-alive 空闲连接。
+    pub(crate) fn http_connection_limit(&self, listener: HttpListener) -> HttpConnectionLimit {
+        let requests = match listener {
+            HttpListener::Business | HttpListener::BusinessWithProbes => self.http_max_in_flight,
+            HttpListener::Operations => HTTP_OPERATIONS_CAPACITY,
+        };
+        let limit = HttpConnectionLimit::new(
+            requests.saturating_mul(2),
+            self.connection_admission_rejects.http_busy.clone(),
+            HTTP_HEADER_READ_TIMEOUT,
+        );
+        match listener {
+            HttpListener::BusinessWithProbes => limit.with_probe_reserve(HTTP_PROBE_RESERVED_SLOTS),
+            HttpListener::Business | HttpListener::Operations => limit,
+        }
+    }
+
     /// 停机时 HTTP 连接的收口：permit、socket、handler 与 streaming body 都挂在连接 future 上，accept 循环退出后必须单独等它们释放。
     /// 返回 true 表示 deadline 内没有自然收敛，已经改用取消收口。
     /// `on_cancel` 在取消之后、最终等待之前执行，调用方用它同时 abort 其余任务，不让它们排在这段等待后面。

@@ -110,6 +110,9 @@ pub enum ResidentRegistrationError {
     /// `NAMESPACE` 为空、含空白字符、非 ASCII 或超长。
     #[error("resident kind {kind} has invalid namespace {namespace}")]
     InvalidNamespace { kind: u16, namespace: &'static str },
+    /// `VERSION` 为零；与 Task、dispatch、Event 一致，版本从 1 起算。
+    #[error("resident {namespace} declares version 0; version must start at 1")]
+    InvalidVersion { namespace: &'static str },
     /// `MAX_ENCODED_CALL_BYTES` 为零或超过 wire payload 上限。
     #[error("resident {namespace} declares max_call={declared} bytes; maximum is {limit}")]
     CallBytes {

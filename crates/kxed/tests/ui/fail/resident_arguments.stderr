@@ -49,3 +49,9 @@ error: #[resident] requires a non-generic impl block
    |
 30 | impl<T> Resident for Wrapper<T> {}
    |     ^^^
+
+error: #[resident] version must start at 1
+  --> tests/ui/fail/resident_arguments.rs:32:92
+   |
+32 | #[resident(call = (), reply = (), error = String, max_call = 64, max_reply = 64, version = 0)]
+   |                                                                                            ^

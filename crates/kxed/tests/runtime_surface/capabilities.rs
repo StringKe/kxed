@@ -142,3 +142,37 @@ async fn reserved_routes_return_startup_errors_and_release_the_runtime() {
         .expect("valid app starts after route errors");
     running.shutdown().await.expect("valid app shutdown");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn axum_router_merges_with_routes_in_either_order() {
+    let runtime = kxed::RuntimeConfig::ephemeral().expect("runtime config");
+    let running = App::new()
+        .runtime_config(runtime)
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .tcp_bind("127.0.0.1:0".parse().unwrap())
+        .udp_bind("127.0.0.1:0".parse().unwrap())
+        .routes(|router| {
+            router.get("/before", || async { "before" });
+        })
+        .axum_router(kxed::AxumRouter::new().route("/native", get(|| async { "native" })))
+        .routes(|router| {
+            router.get("/after", || async { "after" });
+        })
+        .start()
+        .await
+        .expect("merged routes start");
+
+    assert_eq!(
+        http_get(running.http, "/before").await,
+        (200, "before".to_owned())
+    );
+    assert_eq!(
+        http_get(running.http, "/native").await,
+        (200, "native".to_owned())
+    );
+    assert_eq!(
+        http_get(running.http, "/after").await,
+        (200, "after".to_owned())
+    );
+    running.shutdown().await.expect("merged routes shutdown");
+}

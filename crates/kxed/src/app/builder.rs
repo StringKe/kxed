@@ -61,7 +61,7 @@ impl App {
     }
 
     pub fn axum_router(mut self, router: AxumRouter) -> Self {
-        self.router.inner = router;
+        self.router.merge_axum(router);
         self
     }
 

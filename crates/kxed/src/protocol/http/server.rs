@@ -1,12 +1,13 @@
-use crate::{wait_for_watch, AxumRouter, HttpConnectionLimit};
+use crate::{wait_for_watch, AxumRouter, HttpConnectionLimit, HttpConnectionPermit};
 use axum::extract::ConnectInfo;
+use axum::response::IntoResponse;
 use axum::Extension;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{watch, OwnedSemaphorePermit};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tower_layer::Layer;
@@ -39,6 +40,7 @@ async fn accept_loop(
     cancel: CancellationToken,
     limit: HttpConnectionLimit,
 ) -> std::io::Result<()> {
+    let probe_router = probe_only(router.clone());
     loop {
         let accepted = tokio::select! {
             biased;
@@ -53,10 +55,15 @@ async fn accept_loop(
                     continue;
                 };
                 crate::protocol::accept::enable_keepalive(&stream, "http");
+                let router = if permit.probe_only() {
+                    probe_router.clone()
+                } else {
+                    router.clone()
+                };
                 connections.spawn(serve_connection(
                     stream,
                     peer,
-                    router.clone(),
+                    router,
                     shutdown.clone(),
                     cancel.clone(),
                     permit,
@@ -75,6 +82,18 @@ async fn accept_loop(
     Ok(())
 }
 
+/// 探针预留名额上的连接不能被业务请求借用来绕过连接上限，`/metrics` 的慢读 body 也不能占住它。
+fn probe_only(router: AxumRouter) -> AxumRouter {
+    router.layer(axum::middleware::from_fn(
+        |request: axum::extract::Request, next: axum::middleware::Next| async move {
+            if matches!(request.uri().path(), "/healthz" | "/readyz") {
+                return next.run(request).await;
+            }
+            axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response()
+        },
+    ))
+}
+
 async fn shutdown_signalled(mut shutdown: watch::Receiver<bool>) {
     wait_for_watch(&mut shutdown).await;
 }
@@ -85,9 +104,10 @@ async fn serve_connection(
     router: AxumRouter,
     shutdown: watch::Receiver<bool>,
     cancel: CancellationToken,
-    _permit: OwnedSemaphorePermit,
+    permit: HttpConnectionPermit,
     header_read_timeout: Duration,
 ) {
+    let keep_alive = !permit.probe_only();
     // 每连接注入 ConnectInfo，handler 才能拿到真实对端地址；否则限流 key 只能退回客户端可伪造的 header。
     let service = TowerToHyperService::new(Extension(ConnectInfo(peer)).layer(router));
     // with_upgrades 保留 WebSocket 的 HTTP/1 upgrade：升级成交后这个 future 立刻返回，
@@ -96,6 +116,7 @@ async fn serve_connection(
     let connection = hyper::server::conn::http1::Builder::new()
         .timer(TokioTimer::new())
         .header_read_timeout(header_read_timeout)
+        .keep_alive(keep_alive)
         .serve_connection(TokioIo::new(stream), service)
         .with_upgrades();
     tokio::pin!(connection);

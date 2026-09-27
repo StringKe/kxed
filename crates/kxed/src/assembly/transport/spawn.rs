@@ -78,17 +78,15 @@ impl TransportPlugin {
             self.public_enabled,
         )?;
         let public_router = track_http_requests(http_router, runtime.clone());
-        let public_router = if separate_mgmt && self.public_enabled {
-            isolate_operations_paths(public_router)
+        let (public_router, public_kind) = if separate_mgmt && self.public_enabled {
+            (
+                isolate_operations_paths(public_router),
+                HttpListener::Business,
+            )
         } else {
-            public_router
+            (public_router, HttpListener::BusinessWithProbes)
         };
-        self.spawn_http(
-            runtime.clone(),
-            http_listener,
-            public_router,
-            HttpListener::Business,
-        );
+        self.spawn_http(runtime.clone(), http_listener, public_router, public_kind);
         if let Some((mgmt_listener, _)) = management_listener {
             let router = track_http_requests(health, runtime.clone());
             self.spawn_http(

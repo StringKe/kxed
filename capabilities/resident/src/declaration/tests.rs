@@ -82,6 +82,18 @@ fn rejects_invalid_namespace() {
 }
 
 #[test]
+fn rejects_zero_version() {
+    let zero = decl(1_000, "tests.zero-version");
+    zero.version = 0;
+    assert_eq!(
+        validate([&*zero]),
+        Err(ResidentRegistrationError::InvalidVersion {
+            namespace: "tests.zero-version",
+        })
+    );
+}
+
+#[test]
 fn rejects_call_and_reply_bytes_out_of_bounds() {
     let zero_call = decl(1_000, "tests.zero-call");
     zero_call.max_call_bytes = 0;

@@ -125,6 +125,11 @@ fn validate_one(decl: &ResidentDecl) -> Result<(), ResidentRegistrationError> {
             namespace: decl.namespace,
         });
     }
+    if decl.version == 0 {
+        return Err(ResidentRegistrationError::InvalidVersion {
+            namespace: decl.namespace,
+        });
+    }
     if decl.max_call_bytes == 0 || decl.max_call_bytes > MAX_DECLARED_BYTES {
         return Err(ResidentRegistrationError::CallBytes {
             namespace: decl.namespace,

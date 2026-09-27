@@ -22,18 +22,33 @@ struct Served {
 }
 
 async fn serve_with(capacity: usize, header_read_timeout: Duration) -> Served {
+    serve_limited(capacity, None, header_read_timeout).await
+}
+
+async fn serve_limited(
+    capacity: usize,
+    probe_reserve: Option<usize>,
+    header_read_timeout: Duration,
+) -> Served {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let busy = Arc::new(AtomicU64::new(0));
     let (shutdown, receiver) = watch::channel(false);
-    let router = AxumRouter::new().route("/", get(|| async { "ok" }));
+    let router = AxumRouter::new()
+        .route("/", get(|| async { "ok" }))
+        .route("/healthz", get(|| async { "ok" }));
+    let limit = HttpConnectionLimit::new(capacity, busy.clone(), header_read_timeout);
+    let limit = match probe_reserve {
+        Some(reserve) => limit.with_probe_reserve(reserve),
+        None => limit,
+    };
     http_serve(
         listener,
         router,
         receiver,
         TaskTracker::new(),
         CancellationToken::new(),
-        HttpConnectionLimit::new(capacity, busy.clone(), header_read_timeout),
+        limit,
     );
     Served {
         addr,
@@ -90,6 +105,31 @@ async fn idle_slow_header_and_keep_alive_connections_close_after_the_header_read
         .await
         .expect("an idle keep-alive connection stayed open past the header read timeout");
     assert!(started.elapsed() >= SHORT_HEADER_READ);
+}
+
+/// 不带 `Connection: close`：只有服务端在一次响应后主动关闭，`read_to_end` 才会返回。
+async fn one_request_until_close(addr: SocketAddr, path: &str) -> Vec<u8> {
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    let request = format!("GET {path} HTTP/1.1\r\nHost: kxed\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut response = Vec::new();
+    tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response))
+        .await
+        .expect("a probe-reserve connection was kept alive")
+        .unwrap();
+    response
+}
+
+#[tokio::test]
+async fn a_full_listener_serves_only_probes_from_the_probe_reserve() {
+    let served = serve_limited(1, Some(2), HTTP_HEADER_READ_TIMEOUT).await;
+    let _business = TcpStream::connect(served.addr).await.unwrap();
+
+    let probe = one_request_until_close(served.addr, "/healthz").await;
+    assert!(probe.starts_with(b"HTTP/1.1 200"), "{probe:?}");
+    let business = one_request_until_close(served.addr, "/").await;
+    assert!(business.starts_with(b"HTTP/1.1 503"), "{business:?}");
+    assert_eq!(served.busy.load(Ordering::Relaxed), 0);
 }
 
 #[tokio::test]

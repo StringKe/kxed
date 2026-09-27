@@ -29,4 +29,7 @@ impl Clone for Room {}
 #[resident(call = (), reply = (), error = String, max_call = 64, max_reply = 64)]
 impl<T> Resident for Wrapper<T> {}
 
+#[resident(call = (), reply = (), error = String, max_call = 64, max_reply = 64, version = 0)]
+impl Resident for Room {}
+
 fn main() {}

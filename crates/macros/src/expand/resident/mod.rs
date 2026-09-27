@@ -4,7 +4,7 @@
 
 mod duration;
 
-use crate::support::{parse_integer, resident_path, set_once};
+use crate::support::{parse_integer, parse_version, resident_path, set_once};
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::{parse_macro_input, ImplItem, ItemImpl, LitStr, Type};
@@ -186,7 +186,7 @@ fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
             set_once(
                 "resident",
                 &mut arguments.version,
-                parse_integer("resident", &meta)?,
+                parse_version("resident", &meta)?,
                 &meta,
             )
         } else if meta.path.is_ident("kind") {

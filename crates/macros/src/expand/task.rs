@@ -1,7 +1,7 @@
-use crate::support::{add_serde_derives, parse_integer, set_once, task_path};
+use crate::support::{add_serde_derives, parse_integer, parse_version, set_once, task_path};
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{parse_macro_input, ItemStruct, LitInt, LitStr, Type};
+use syn::{parse_macro_input, ItemStruct, LitStr, Type};
 
 #[derive(Clone, Copy)]
 enum Mode {
@@ -76,7 +76,7 @@ fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
             let value = parse_integer::<u16>("task", &meta)?;
             set_once("task", &mut arguments.kind, value, &meta)
         } else if meta.path.is_ident("version") {
-            let value = parse_version(&meta)?;
+            let value = parse_version("task", &meta)?;
             set_once("task", &mut arguments.version, value, &meta)
         } else {
             Err(meta.error("unsupported #[task] argument"))
@@ -84,20 +84,6 @@ fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
     });
     syn::parse::Parser::parse(parser, attr)?;
     Ok(arguments)
-}
-
-fn parse_version(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<u32> {
-    let literal: LitInt = meta.value()?.parse()?;
-    let version = literal
-        .base10_parse::<u32>()
-        .map_err(|_| syn::Error::new_spanned(&literal, "invalid #[task] integer"))?;
-    if version == 0 {
-        return Err(syn::Error::new_spanned(
-            &literal,
-            "#[task] version must start at 1",
-        ));
-    }
-    Ok(version)
 }
 
 fn parse_mode(value: LitStr) -> syn::Result<Mode> {

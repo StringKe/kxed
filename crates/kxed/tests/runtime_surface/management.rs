@@ -83,6 +83,29 @@ async fn http_request(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn probes_on_the_business_port_survive_a_full_connection_limit() {
+    let running = App::new()
+        .runtime_config(test_runtime_config_with_http_limit(1))
+        .routes(|router| {
+            router.get("/api/hello", || async { "world" });
+        })
+        .start()
+        .await
+        .expect("start");
+    let http = running.http_addr();
+    // max_in_flight = 1 时业务端口的普通连接名额是 2，两条空闲连接即占满。
+    let first = tokio::net::TcpStream::connect(http).await.expect("connect");
+    let second = tokio::net::TcpStream::connect(http).await.expect("connect");
+
+    assert_eq!(http_get(http, "/healthz").await, (200, "ok".to_owned()));
+    assert_eq!(http_get(http, "/readyz").await, (200, "ready".to_owned()));
+    assert_eq!(http_get(http, "/api/hello").await.0, 503);
+
+    drop((first, second));
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn management_requests_carry_the_same_request_tracking_as_public_operations() {
     let running = App::new()
         .runtime_config(test_runtime_config(true, true, true))

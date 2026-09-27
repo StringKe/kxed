@@ -1,4 +1,4 @@
-use crate::{Identity, RequestContext};
+use crate::{GuardName, Identity, RequestContext};
 use axum::extract::FromRequestParts;
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{request::Parts, StatusCode};
@@ -8,6 +8,7 @@ use std::ops::Deref;
 use std::sync::Arc;
 
 /// 在类型上声明一套用户体系，供 `Authenticated<G>` 按 guard 取身份。
+/// `NAME` 必须满足 `GuardName` 规则，否则提取器返回 500。
 pub trait Guard: Send + Sync + 'static {
     const NAME: &'static str;
 }
@@ -65,6 +66,15 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
             )
                 .into_response());
         };
+        // 不合 GuardName 规则的名字永远不会有身份，返回 401 会把配置错误伪装成未登录。
+        if let Err(error) = GuardName::new(G::NAME) {
+            tracing::error!(guard = G::NAME, %error, "Guard::NAME is not a valid guard name");
+            return Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "invalid guard declaration",
+            )
+                .into_response());
+        }
         match context.identity_for(G::NAME) {
             Some(identity) => Ok(Self {
                 identity,
@@ -84,7 +94,6 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
 mod tests {
     use super::*;
     use crate::plugin::AppState;
-    use crate::GuardName;
 
     struct Admin;
 
@@ -92,13 +101,31 @@ mod tests {
         const NAME: &'static str = "admin";
     }
 
+    struct UppercaseAdmin;
+
+    impl Guard for UppercaseAdmin {
+        const NAME: &'static str = "Admin";
+    }
+
+    struct ReservedSystem;
+
+    impl Guard for ReservedSystem {
+        const NAME: &'static str = "system";
+    }
+
     async fn extract(context: Option<RequestContext>) -> Result<String, (StatusCode, bool)> {
+        extract_as::<Admin>(context).await
+    }
+
+    async fn extract_as<G: Guard>(
+        context: Option<RequestContext>,
+    ) -> Result<String, (StatusCode, bool)> {
         let mut request = axum::http::Request::new(());
         if let Some(context) = context {
             request.extensions_mut().insert(context);
         }
         let (mut parts, ()) = request.into_parts();
-        match Authenticated::<Admin>::from_request_parts(&mut parts, &()).await {
+        match Authenticated::<G>::from_request_parts(&mut parts, &()).await {
             Ok(admin) => Ok(admin.subject().to_owned()),
             Err(response) => Err((
                 response.status(),
@@ -125,6 +152,23 @@ mod tests {
         assert_eq!(
             extract(None).await,
             Err((StatusCode::SERVICE_UNAVAILABLE, false))
+        );
+    }
+
+    #[tokio::test]
+    async fn invalid_guard_name_is_a_server_error_not_unauthorized() {
+        let context = RequestContext::new("request", AppState::default());
+        let admin = Identity::new(GuardName::new("admin").unwrap(), "1", "test").unwrap();
+        context.set_identity(Arc::new(admin)).unwrap();
+        assert_eq!(
+            extract_as::<UppercaseAdmin>(Some(context)).await,
+            Err((StatusCode::INTERNAL_SERVER_ERROR, false))
+        );
+
+        let context = RequestContext::new("request", AppState::default());
+        assert_eq!(
+            extract_as::<ReservedSystem>(Some(context)).await,
+            Err((StatusCode::INTERNAL_SERVER_ERROR, false))
         );
     }
 }

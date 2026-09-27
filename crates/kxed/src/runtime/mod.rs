@@ -14,14 +14,9 @@ mod public_config;
 mod types;
 mod udp;
 
-pub(crate) use admission::{
-    ConnectionAdmission, ConnectionProtocol, HttpConnectionLimit, HttpListener,
-    HttpRequestAdmission,
-};
+pub(crate) use admission::{ConnectionAdmission, ConnectionProtocol, HttpRequestAdmission};
 #[cfg(test)]
-pub(crate) use admission::{
-    CONNECTION_CAPACITY, HTTP_HEADER_READ_TIMEOUT, HTTP_OPERATIONS_CAPACITY,
-};
+pub(crate) use admission::{CONNECTION_CAPACITY, HTTP_OPERATIONS_CAPACITY};
 #[cfg(test)]
 pub(crate) use boot::boot_runtime;
 pub(crate) use compose::{compose_runtime, RuntimeComponents, RuntimeSettings};
@@ -33,6 +28,9 @@ pub use config::{
     MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT, MAX_TASK_SCHEDULED_CAPACITY_LIMIT,
     MAX_TASK_SCHEDULED_HORIZON_LIMIT, MAX_UDP_IDLE_TIMEOUT_LIMIT, MIN_TASK_CRON_RESUME_FENCE,
 };
+#[cfg(test)]
+pub(crate) use http_connections::HTTP_HEADER_READ_TIMEOUT;
+pub(crate) use http_connections::{HttpConnectionLimit, HttpConnectionPermit, HttpListener};
 pub(crate) use kernel::{FabricKernel, FabricState, RuntimeOwner};
 pub(crate) use lifecycle::{active_runtime_weak, install_active_runtime};
 pub use public_config::RuntimeConfig;
