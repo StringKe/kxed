@@ -1,6 +1,7 @@
 use crate::support::facade_path;
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
+use syn::ext::IdentExt;
 use syn::{parse_macro_input, FnArg, ItemFn, LitInt, Pat, PatType};
 
 /// 版本从 1 起算，与 `#[event]` 同一条规则：改动参数或返回形状的人必须显式写
@@ -72,9 +73,10 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         Some(kind) => quote! { #kind },
         None => quote! { #kxed::__task_kind_of(#identity) },
     };
-    let local_name = format_ident!("__kxed_local_{name}");
-    let reg_fn = format_ident!("__kxed_dispatch_{name}");
-    let upper = name.to_string().to_uppercase();
+    let bare = name.unraw();
+    let local_name = format_ident!("__kxed_local_{bare}");
+    let reg_fn = format_ident!("__kxed_dispatch_{bare}");
+    let upper = bare.to_string().to_uppercase();
     let kind_const = format_ident!("__KXED_DISPATCH_KIND_{upper}");
     let version_const = format_ident!("__KXED_DISPATCH_VERSION_{upper}");
     let identity_const = format_ident!("__KXED_DISPATCH_IDENTITY_{upper}");

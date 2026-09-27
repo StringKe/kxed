@@ -179,6 +179,41 @@ async fn remote_deadline_cancels_and_drops_the_running_handler() {
     receiver.shutdown().await;
 }
 
+/// reserve 之后入队失败时帧从未交给传输层：结局是 never-delivered，且不向对端补发 CancelAsk。
+#[tokio::test]
+async fn an_ask_rejected_at_enqueue_is_never_delivered_and_sends_no_cancel() {
+    let handler = BlockingHandler::new();
+    let (sender, receiver) = tcp_pair(CountingHandler::new(), handler.clone())
+        .await
+        .unwrap();
+    let peer = receiver.local_id();
+    let session = sender
+        .inner
+        .sessions
+        .lock()
+        .get(&peer)
+        .cloned()
+        .expect("peer session");
+    // current_thread runtime 下 ask 首次 poll 不让出，writer 来不及把 session 关闭，reserve 通过而 enqueue 失败。
+    session.close_outbound();
+    assert!(!session.is_closed());
+
+    let result = sender
+        .ask(Dest::Node(peer), 40, Bytes::new(), Duration::from_secs(5))
+        .await;
+
+    assert_eq!(result, Err(AskErr::Closed));
+    assert!(result.unwrap_err().is_never_delivered());
+    assert_eq!(
+        sender.inner.metrics.ask_cancel_sent.load(Ordering::Acquire),
+        0
+    );
+    assert_eq!(sender.inner.metrics.ask_inflight.load(Ordering::Acquire), 0);
+    assert_eq!(handler.started.load(Ordering::Acquire), 0);
+    sender.shutdown().await;
+    receiver.shutdown().await;
+}
+
 /// 取消是尽力而为：cancel queue 满只能记 metric，关闭整条 session 会把
 /// 全部在途 ask/ack 结算成 Interrupted，代价远大于丢一条 cancel 帧。
 #[tokio::test]

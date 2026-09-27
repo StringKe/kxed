@@ -1,6 +1,7 @@
 use crate::support::{add_serde_derives, event_path};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
+use syn::ext::IdentExt;
 use syn::{parse_macro_input, FnArg, ItemFn, ItemStruct, LitInt};
 
 /// 版本从 1 起算，改动 wire 形状的人必须显式写 `version = N` 抬升，
@@ -115,7 +116,7 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
         .into();
     }
     let fname = &input.sig.ident;
-    let reg_fn = syn::Ident::new(&format!("__kxed_on_{fname}"), fname.span());
+    let reg_fn = format_ident!("__kxed_on_{}", fname.unraw(), span = fname.span());
     let expanded = quote! {
         #input
         fn #reg_fn(bytes: #event::Bytes) -> #event::OnFut {

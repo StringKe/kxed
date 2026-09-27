@@ -197,8 +197,7 @@ impl PluginManager {
             }
             self.nodes[position].health.set_ready(true);
             if !self.nodes[position].health.is_ready() {
-                let source =
-                    PluginError::message(self.nodes[position].health.failures().join("; "));
+                let source = unready_reason(&self.nodes[position].health);
                 let primary = PluginError::lifecycle(name, PluginPhase::Ready, source);
                 return Err(self.rollback(primary).await);
             }
@@ -220,8 +219,7 @@ impl PluginManager {
         for position in self.order.clone() {
             if !self.nodes[position].health.is_ready() {
                 let name = self.nodes[position].registration.id.name();
-                let source =
-                    PluginError::message(self.nodes[position].health.failures().join("; "));
+                let source = unready_reason(&self.nodes[position].health);
                 let primary = PluginError::lifecycle(name, PluginPhase::Ready, source);
                 return Err(self.rollback(primary).await);
             }
@@ -252,7 +250,7 @@ impl PluginManager {
             Some(position) => PluginError::lifecycle(
                 self.nodes[position].registration.id.name(),
                 PluginPhase::Ready,
-                PluginError::message(self.nodes[position].health.failures().join("; ")),
+                unready_reason(&self.nodes[position].health),
             ),
             None => PluginError::message(
                 "admission activation was rejected by a concurrent plugin health change",
@@ -279,6 +277,19 @@ impl PluginManager {
     pub fn disarm_drop_spawn(&mut self) {
         self.drop_guard = false;
     }
+}
+
+// not_ready 与 not_ready_soft 只写 transient，不进 failures；只取 failures 会让回滚原因为空。
+fn unready_reason(health: &PluginHealth) -> PluginError {
+    let failures = health.failures();
+    if !failures.is_empty() {
+        return PluginError::message(failures.join("; "));
+    }
+    PluginError::message(
+        health
+            .transient_reason()
+            .unwrap_or_else(|| "plugin reported not ready".to_string()),
+    )
 }
 
 #[cfg(test)]

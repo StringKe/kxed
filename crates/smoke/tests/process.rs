@@ -74,6 +74,34 @@ fn spawn(workdir: PathBuf, http: SocketAddr) -> SmokeProcess {
     SmokeProcess { child, log }
 }
 
+#[test]
+fn a_foreign_listener_on_the_chosen_port_is_not_taken_as_readiness() {
+    let workdir = tempfile::tempdir().expect("temporary working directory");
+    let foreign = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind foreign listener");
+    let http = foreign.local_addr().expect("foreign listener address");
+    std::thread::spawn(move || {
+        for mut stream in foreign.incoming().flatten() {
+            let mut request = [0_u8; 1024];
+            let _ = stream.read(&mut request);
+            let _ = stream.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nready",
+            );
+        }
+    });
+    let mut process = spawn(workdir.path().to_path_buf(), http);
+
+    let startup = wait_until_ready(&mut process.child, http);
+
+    assert!(!matches!(startup, Startup::Ready), "{startup:?}");
+}
+
+#[derive(Debug)]
+enum Startup {
+    Ready,
+    Exited(ExitStatus),
+    Foreign,
+}
+
 /// `App::run` 不向进程外报告实际端口，只能预选空闲端口交给子进程；释放到子进程 bind 之间
 /// 并行测试可能占走它，这时换一个端口重启，其他启动失败照常报错。
 fn start_ready(workdir: &Path) -> (SmokeProcess, SocketAddr) {
@@ -81,9 +109,10 @@ fn start_ready(workdir: &Path) -> (SmokeProcess, SocketAddr) {
         let http = reserve_port();
         let mut process = spawn(workdir.to_path_buf(), http);
         match wait_until_ready(&mut process.child, http) {
-            Ok(()) => return (process, http),
-            Err(_) if lost_port_race(&process.log) => continue,
-            Err(status) => panic!("kxed-smoke exited before readiness with {status}"),
+            Startup::Ready => return (process, http),
+            Startup::Foreign => continue,
+            Startup::Exited(_) if lost_port_race(&process.log) => continue,
+            Startup::Exited(status) => panic!("kxed-smoke exited before readiness with {status}"),
         }
     }
     panic!("kxed-smoke lost the HTTP port race {BIND_ATTEMPTS} times");
@@ -99,16 +128,21 @@ fn lost_port_race(log: &Path) -> bool {
     std::fs::read_to_string(log).is_ok_and(|output| output.contains("Address already in use"))
 }
 
-fn wait_until_ready(child: &mut Child, http: SocketAddr) -> Result<(), ExitStatus> {
+/// 端口可能已被别的进程占走而子进程还没因 bind 失败退出，所以 ready 必须由子进程自己的 pid 确认。
+fn wait_until_ready(child: &mut Child, http: SocketAddr) -> Startup {
     let deadline = Instant::now() + STARTUP;
     loop {
         if let Some(status) = child.try_wait().expect("poll kxed-smoke") {
-            return Err(status);
+            return Startup::Exited(status);
         }
         let probe = get(http, "/readyz");
         if matches!(&probe, Ok((200, _))) {
+            let own_pid = child.id().to_string().into_bytes();
+            if !matches!(get(http, "/pid"), Ok((200, pid)) if pid == own_pid) {
+                return Startup::Foreign;
+            }
             assert_eq!(probe.expect("readiness probe").1, b"ready");
-            return Ok(());
+            return Startup::Ready;
         }
         assert!(
             Instant::now() < deadline,

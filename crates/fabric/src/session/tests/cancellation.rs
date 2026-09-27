@@ -102,6 +102,24 @@ fn late_cancel_for_a_finished_ask_leaves_no_tombstone() {
     );
 }
 
+#[test]
+fn late_cancel_for_an_ask_rejected_at_capacity_leaves_no_tombstone() {
+    let metrics = Arc::new(Metrics::default());
+    let registry = Arc::new(RemoteAskRegistry::new(metrics.clone()));
+    let _guards = (1..=crate::types::ASK_SLOTS as u128)
+        .map(|corr| match registry.register(corr) {
+            RemoteAskRegistration::Active(guard) => guard,
+            _ => panic!("remote Ask registration was rejected"),
+        })
+        .collect::<Vec<_>>();
+    assert!(matches!(
+        registry.register(u128::MAX),
+        RemoteAskRegistration::Rejected
+    ));
+    assert!(!registry.cancel(u128::MAX));
+    assert!(registry.state.lock().tombstones.is_empty());
+}
+
 struct CountAskHandler(AtomicU64);
 
 impl MailboxHandler for CountAskHandler {

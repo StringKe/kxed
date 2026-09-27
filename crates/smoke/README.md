@@ -1,8 +1,8 @@
 # kxed-smoke
 
-`kxed-smoke` 是进程级验证 crate，不是发布的 framework package。它只有一个 binary：用 `kxed::App` 注册 `GET /hi`，经 `App::run` 启动完整 facade runtime，收到 SIGTERM 或 Ctrl-C 后关闭。
+`kxed-smoke` 是进程级验证 crate，不是发布的 framework package。它只有一个 binary：用 `kxed::App` 注册 `GET /hi` 与返回自身进程号的 `GET /pid`，经 `App::run` 启动完整 facade runtime，收到 SIGTERM 或 Ctrl-C 后关闭。
 
-`tests/process.rs` 把这个 binary 作为真实子进程启动：HTTP 绑定一个空闲端口，业务 TCP、UDP 与 Fabric 绑定 `127.0.0.1:0`。测试要求 `/readyz`、`/healthz`、`/hi` 返回 200 与预期 body，未注册路径返回 404，SIGTERM 后退出码为 0。它是 workspace 测试，由 `cargo xtask gate` 的 `test` 步骤运行。
+`tests/process.rs` 把这个 binary 作为真实子进程启动：HTTP 绑定一个空闲端口，业务 TCP、UDP 与 Fabric 绑定 `127.0.0.1:0`。`/readyz` 返回 200 之后还要 `/pid` 等于子进程 pid 才算就绪，端口被其他进程占走时换端口重启。测试要求 `/readyz`、`/healthz`、`/hi` 返回 200 与预期 body，未注册路径返回 404，SIGTERM 后退出码为 0。它是 workspace 测试，由 `cargo xtask gate` 的 `test` 步骤运行。
 
 ```text
 cargo test --locked -p kxed-smoke

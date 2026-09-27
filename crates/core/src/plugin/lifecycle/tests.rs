@@ -294,3 +294,30 @@ async fn only_a_terminal_failure_inside_the_ready_hook_rolls_back_boot() {
     assert!(error.contains("dependency is gone"), "{error}");
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Failed);
 }
+
+struct WarmsInService;
+
+impl Plugin for WarmsInService {
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            let health = ctx.health();
+            let stop = ctx.stop_token();
+            ctx.spawn("warm-cache", async move {
+                health.not_ready_soft("warming cache");
+                stop.cancelled().await;
+                Ok(())
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_service_marking_not_ready_on_first_poll_reports_its_reason_in_the_rollback() {
+    let mut manager = PluginManager::new();
+    manager.register(WarmsInService).unwrap();
+
+    let error = manager.boot().await.unwrap_err().to_string();
+
+    assert!(error.contains("warming cache"), "{error}");
+    assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Failed);
+}

@@ -2032,6 +2032,7 @@ dependencies = [
  "config",
  "dotenvy",
  "futures-util",
+ "http-body",
  "parking_lot",
  "percent-encoding",
  "secrecy",

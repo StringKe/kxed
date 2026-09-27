@@ -1,4 +1,5 @@
 mod error;
+mod request_scope;
 mod running;
 mod ws_mount;
 
@@ -6,16 +7,10 @@ pub use error::PluginHarnessError;
 pub use running::RunningPluginHarness;
 
 use crate::plugin::{Plugin, PluginManager, PluginRegistry, PluginResult};
-use crate::{
-    ConfigError, ConfigLoader, ConfigSection, ProcessTopology, RequestContext, WsRoute, WsRoutes,
-};
-use axum::extract::{Request, State};
-use axum::middleware::Next;
-use axum::response::Response;
+use crate::{ConfigError, ConfigLoader, ConfigSection, ProcessTopology, WsRoute, WsRoutes};
 use axum::Router;
+use request_scope::install_request_context;
 use serde::Serialize;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
 use std::time::Duration;
 
 type InitialState = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
@@ -179,57 +174,14 @@ async fn fail_after_start(
     error.into()
 }
 
-#[derive(Clone)]
-struct HarnessRequestState {
-    app: crate::plugin::AppState,
-    next_request_id: Arc<AtomicU64>,
-}
-
-impl HarnessRequestState {
-    fn new(app: crate::plugin::AppState) -> Self {
-        Self {
-            app,
-            next_request_id: Arc::new(AtomicU64::new(1)),
-        }
-    }
-}
-
-pub(super) fn install_request_context(
-    app: crate::plugin::AppState,
-    http: Router,
-    websocket: Option<Router>,
-) -> (Router, Option<Router>) {
-    let state = HarnessRequestState::new(app);
-    let layer = axum::middleware::from_fn_with_state(state, request_context);
-    (
-        http.layer(layer.clone()),
-        websocket.map(|router| router.layer(layer)),
-    )
-}
-
-async fn request_context(
-    State(state): State<HarnessRequestState>,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    let context = match request.extensions().get::<RequestContext>() {
-        Some(context) => context.clone(),
-        None => {
-            let id = state.next_request_id.fetch_add(1, Ordering::Relaxed);
-            let context = RequestContext::new(format!("plugin-harness-{id}"), state.app);
-            request.extensions_mut().insert(context.clone());
-            context
-        }
-    };
-    crate::audit::within_request(context, next.run(request)).await
-}
-
 impl Default for PluginHarness {
     fn default() -> Self {
         Self::new()
     }
 }
 
+#[cfg(test)]
+mod request_scope_tests;
 #[cfg(test)]
 mod reserved_path_tests;
 #[cfg(test)]

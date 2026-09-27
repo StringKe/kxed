@@ -34,11 +34,12 @@ pub(super) struct RemoteAskRegistry {
 }
 
 /// tombstone 记插入序号，满载时逐出最早的一条：迟到 cancel 留下的陈旧条目先走，
-/// 刚登记、仍在挡住队列中 Ask 的条目最后才会被挤掉。
+/// 刚登记、仍在挡住队列中 Ask 的条目最后才会被挤掉。有序索引让逐出不在 reader 持锁路径上线性扫描。
 #[derive(Default)]
 pub(super) struct RemoteAskState {
     entries: HashMap<u128, Arc<RemoteAskEntry>>,
     pub(super) tombstones: HashMap<u128, u64>,
+    tombstone_order: std::collections::BTreeMap<u64, u128>,
     next_tombstone: u64,
     finished: HashSet<u128>,
     finished_order: std::collections::VecDeque<u128>,
@@ -74,10 +75,16 @@ impl RemoteAskRegistry {
 
     pub(super) fn register(self: &Arc<Self>, corr: u128) -> RemoteAskRegistration {
         let mut state = self.state.lock();
-        if state.tombstones.remove(&corr).is_some() {
+        if let Some(order) = state.tombstones.remove(&corr) {
+            state.tombstone_order.remove(&order);
             return RemoteAskRegistration::Cancelled;
         }
-        if state.entries.len() >= crate::types::ASK_SLOTS || state.entries.contains_key(&corr) {
+        if state.entries.contains_key(&corr) {
+            return RemoteAskRegistration::Rejected;
+        }
+        if state.entries.len() >= crate::types::ASK_SLOTS {
+            // 被拒的 Ask 已以 Busy 结束，发起方超时后迟到的 cancel 不应再留下 tombstone。
+            state.record_finished(corr);
             return RemoteAskRegistration::Rejected;
         }
         let entry = Arc::new(RemoteAskEntry::new());
@@ -110,11 +117,9 @@ impl RemoteAskRegistry {
             return;
         }
         if state.tombstones.len() >= crate::types::ASK_SLOTS {
-            let evicted = state
-                .tombstones
-                .iter()
-                .min_by_key(|(_, order)| **order)
-                .map(|(corr, _)| *corr)
+            let (_, evicted) = state
+                .tombstone_order
+                .pop_first()
                 .expect("full tombstone registry is non-empty");
             state.tombstones.remove(&evicted);
             self.metrics
@@ -124,6 +129,7 @@ impl RemoteAskRegistry {
         let order = state.next_tombstone;
         state.next_tombstone += 1;
         state.tombstones.insert(corr, order);
+        state.tombstone_order.insert(order, corr);
     }
 
     fn remove(&self, corr: u128, entry: &Arc<RemoteAskEntry>) {
