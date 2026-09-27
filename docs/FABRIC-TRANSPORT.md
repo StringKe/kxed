@@ -69,10 +69,10 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 | 对端必须具备 `PUBLIC_CONNECTIONS` | 6、7、9、10、29 |
 | 对端必须 `accepting` 且开启 `EXTERNAL_ROOT` gate | 13、20、21、25 |
 | 对端必须开启 `INTERNAL_WORK` gate，不看 `accepting` | 14、15、16、28 |
-| 忽略 `accepting` 与 gate，始终接受 | 13 到 25 中未列于上两行的 kind、29，以及 Presence 控制帧 3、4、8 |
+| 忽略 `accepting` 与 gate，始终接受 | 13 到 25 中未列于上两行的 kind、29、放置探针 30（`KIND_PLACEMENT_VIEW`），以及 Presence 控制帧 3、4、8 |
 | 只要求对端 `accepting` | 其余全部 kind，包括 26、27 与 `> 31` |
 
-`KIND_RESIDENT_RELEASE` 挂在 `INTERNAL_WORK` 上，是为了让 drain 中的进程仍能回答接管方的 release 询问；`KIND_RESIDENT_CALL` 与 `KIND_RESIDENT_NOTIFY` 只看 `accepting`；`accepting` 在 plugin drain 全部结束时才关闭，已激活实体因此能服务到 Resident drain，新的冷激活由 Resident 自己的 `begin_drain` 拒绝。facade mailbox 的 route admission 在 Mailbox drain 时关闭，但对 26/27/28 放行，Mailbox drain 等待的在途入站也不含这三个 kind，它们由 Resident drain 排空。`KIND_PRESENCE_PUT`、`KIND_PRESENCE_EVICT` 与 `KIND_PRESENCE_SYNC` 是集群状态同步而不是新工作，因此同时被 `kind_policy` 与 facade mailbox 的 `HandlerSlot` 豁免：admission 已关闭或 Mailbox 已 drain 的进程仍然接受并同步应用它们，多个进程同时退出时对端的最终 Empty snapshot 才能取得 Ack。
+`KIND_RESIDENT_RELEASE` 挂在 `INTERNAL_WORK` 上，是为了让 drain 中的进程仍能回答接管方的 release 询问；`KIND_RESIDENT_CALL` 与 `KIND_RESIDENT_NOTIFY` 只看 `accepting`；`accepting` 在 plugin drain 全部结束时才关闭，已激活实体因此能服务到 Resident drain，新的冷激活由 Resident 自己的 `begin_drain` 拒绝。facade mailbox 的 route admission 在 Mailbox drain 时关闭，但对 26/27/28 放行，Mailbox drain 等待的在途入站也不含这三个 kind，它们由 Resident drain 排空。`KIND_PRESENCE_PUT`、`KIND_PRESENCE_EVICT` 与 `KIND_PRESENCE_SYNC` 是集群状态同步而不是新工作，因此同时被 `kind_policy` 与 facade mailbox 的 `HandlerSlot` 豁免：admission 已关闭或 Mailbox 已 drain 的进程仍然接受并同步应用它们，多个进程同时退出时对端的最终 Empty snapshot 才能取得 Ack。`KIND_PLACEMENT_VIEW` 同样在 drain 中照常回答，否则对端收不到本机视图指纹，会把本机移出 agreement 并让集群进入 degraded。
 
 ### 已保留、未启用
 

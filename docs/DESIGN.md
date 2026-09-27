@@ -604,7 +604,7 @@ Fabric 的本机投递路径创建与 N>1 相同的 local mailbox、ask table、
 
 - Tell `try_send`，Full -> Busy，Disconnected -> Closed。
 - Ask 先占 corr slot，再入本机 queue；handler 受全进程共享的 1024 permit 限制。
-- local worker 用 `FuturesUnordered` 并发等待 Ask 准入额度，Tell 在 Ask 等待时仍可继续。拿到额度后才创建独立 Tokio task 执行业务 future，使同一 mailbox 的计算可以利用多个 runtime 线程。TaskTracker 拥有这些执行任务，取消 token 在关闭时使它们停止，关闭流程等待 consumer 和执行任务都结束。handler panic 转为 `AskErr::Handler("handler panic")`，不会杀死 local worker。
+- local worker 用 `FuturesUnordered` 并发等待 Ask 准入额度，Tell 在 Ask 等待时仍可继续。拿到额度后才创建独立 Tokio task 执行业务 future，使同一 mailbox 的计算可以利用多个 runtime 线程。TaskTracker 拥有这些执行任务，取消 token 在关闭时使它们停止，关闭流程等待 consumer 和执行任务都结束。handler panic 转为 `AskErr::Handler("handler panic")`，不会杀死 local worker。Tell 的 route 在本机 worker 与远端 session consumer 中经同一个 panic 边界执行：panic 只丢弃该帧并增加 `kxed_fabric_inbound_drop_total`，本机 worker 与远端 session 都继续服务后续消息。
 - 本机 payload 保持 `Bytes`，不经过节点 frame codec 和 socket。Task input 在 admission 时已经完成唯一一次 encode，本机路径不保留 typed payload，也不宣称零 serialization。
 
 这条路径保证 N=1 不是网络化 cluster 的特例模式，而是同一 runtime 的最短执行路径。

@@ -1,4 +1,5 @@
 use super::*;
+use crate::executor::route_tell_contained;
 
 pub(super) fn execute_remote_tell(
     session: &Session,
@@ -15,23 +16,9 @@ pub(super) fn execute_remote_tell(
         cancel,
     } = inbound;
     debug_assert!(!is_ask);
-    let kind = envelope.kind;
     debug_assert!(reply.is_none());
     debug_assert!(cancel.is_none());
-    let routed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        handler.route_tell_parts(envelope)
-    }));
-    match routed {
-        Ok(Ok(())) => {}
-        Ok(Err(reason)) => {
-            session.metrics.inbound_drop.fetch_add(1, Ordering::Relaxed);
-            tracing::warn!(peer = %session.peer, kind, ?reason, "fabric Tell route rejected");
-        }
-        Err(_) => {
-            tracing::error!(peer = %session.peer, kind, "fabric remote tell route panicked");
-            session.close();
-        }
-    }
+    route_tell_contained(handler, envelope, &session.metrics, Some(session.peer));
     drop((bytes, lease, credit, reply));
 }
 

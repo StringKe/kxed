@@ -24,7 +24,7 @@ Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bound
 | `placement` | HRW 放置、视图指纹、quorum 判定与 Pinned tag |
 | `auth` | `fabric.psk` 的握手质询与 gossip MAC |
 | `budget` / `task_gate` / `task_load` | 背压预算与 Task 准入闸门 |
-| `inbound` | 入站分发与队列 |
+| `inbound` | 入站 lease 与 idle 收敛：mailbox 与 Resident 两类在途计数，关闭后拒绝新进入 |
 | `parts` | `EnvelopeParts` 与 `ReplyParts` 的分段帧形状 |
 | `config` | `FabricConfig` 与 typed 配置解析 |
 | `metrics` | 计数与快照 |

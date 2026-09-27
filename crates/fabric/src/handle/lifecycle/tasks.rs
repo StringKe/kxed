@@ -1,3 +1,4 @@
+use crate::executor::route_tell_contained;
 use crate::handle::*;
 
 pub(in crate::handle) fn register_task<F>(
@@ -189,10 +190,12 @@ pub(in crate::handle) async fn local_worker(
                     let LocalMsg::Tell(parts, _lease) = message.release() else {
                         unreachable!("local mailbox message kind changed")
                     };
-                    if let Err(reject) = handle.inner.handler.route_tell_parts(parts) {
-                        handle.inner.metrics.inbound_drop.fetch_add(1, Ordering::Relaxed);
-                        tracing::warn!(?reject, "local mailbox route rejected accepted Tell");
-                    }
+                    route_tell_contained(
+                        handle.inner.handler.as_ref(),
+                        parts,
+                        &handle.inner.metrics,
+                        None,
+                    );
                 }
                 Err(_) => input_open = false,
             },

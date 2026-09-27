@@ -14,4 +14,5 @@ mod identity_gossip;
 mod local_lifecycle;
 mod presence_backpressure;
 mod tell_credit;
+mod tell_panic;
 mod topic;
