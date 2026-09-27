@@ -5,6 +5,7 @@ use support::*;
 mod accept_backoff;
 mod ask_cancel;
 mod boot_validation;
+mod cron_placement;
 mod departure;
 mod execution;
 mod inbound_overflow;

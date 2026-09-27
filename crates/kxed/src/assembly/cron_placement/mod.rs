@@ -59,12 +59,12 @@ impl FabricCronPlacement {
 }
 
 impl CronPlacement for FabricCronPlacement {
-    /// 与 Resident 放置共用同一条 fail-closed 规则：视图一致性 quorum 不成立时
+    /// 与 Resident 放置共用同一条 fail-closed 规则（越限、quorum 持续偏小、视图不一致）：
     /// 本机既不触发也不推进，否则被隔离的进程会与多数派各自触发同一 occurrence。
     fn ownership(&self, schedule: &[u8; 16]) -> CronOwnership {
         let digest = placement::key_digest("kxed.cron", &hex(schedule));
-        self.fabric.with_placement_schedulers(|nodes, agreement| {
-            if !agreement.holds() {
+        self.fabric.with_placement_schedulers(|nodes, verdict| {
+            if !verdict.holds() {
                 return CronOwnership::Unavailable;
             }
             match placement::hrw_winner(digest, nodes) {
@@ -88,8 +88,8 @@ impl CronPlacement for FabricCronPlacement {
         let local = self.fabric.local_id();
         let target = self
             .fabric
-            .with_placement_schedulers(|nodes, agreement| {
-                placement::hrw_winner(digest, nodes).filter(|_| agreement.holds())
+            .with_placement_schedulers(|nodes, verdict| {
+                placement::hrw_winner(digest, nodes).filter(|_| verdict.holds())
             })
             .filter(|owner| *owner != local);
         let fabric = self.fabric.clone();
@@ -162,13 +162,13 @@ impl CronPlacement for FabricCronPlacement {
     ) -> CronAnnounceFuture {
         let digest = placement::key_digest("kxed.cron", &hex(schedule));
         let local = self.fabric.local_id();
-        let target = self.fabric.with_placement_schedulers(|nodes, agreement| {
+        let target = self.fabric.with_placement_schedulers(|nodes, verdict| {
             let successors = nodes
                 .iter()
                 .copied()
                 .filter(|node| *node != local)
                 .collect::<Vec<_>>();
-            placement::hrw_winner(digest, &successors).filter(|_| agreement.holds())
+            placement::hrw_winner(digest, &successors).filter(|_| verdict.holds())
         });
         let fabric = self.fabric.clone();
         Box::pin(async move {

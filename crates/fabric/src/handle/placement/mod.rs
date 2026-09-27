@@ -38,6 +38,28 @@ impl PlacementAgreement {
     }
 }
 
+/// 显式内存 Cron 的放置判定，与 [`ResidentHosts`] 共用同一条 fail-closed 规则。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SchedulerPlacement {
+    degraded: Option<DegradedReason>,
+    agreement: PlacementAgreement,
+}
+
+impl SchedulerPlacement {
+    /// false 表示本机不得发放任何 Cron 归属，原因见 [`Self::degraded_reason`]。
+    pub fn holds(&self) -> bool {
+        self.degraded.is_none()
+    }
+
+    pub fn degraded_reason(&self) -> Option<DegradedReason> {
+        self.degraded
+    }
+
+    pub fn agreement(&self) -> PlacementAgreement {
+        self.agreement
+    }
+}
+
 /// 定长 32 项的放置候选快照，含本机，按 NodeId 升序。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResidentHosts {
@@ -136,12 +158,12 @@ impl FabricHandle {
         self.agreement_of(&members, &self.placement_excluded(&members))
     }
 
-    /// 显式内存 Cron 的 HRW 候选集：scheduling 资格成员去掉静默排除的 scheduler。候选集与 agreement 出自同一份
+    /// 显式内存 Cron 的 HRW 候选集：scheduling 资格成员去掉静默排除的 scheduler。候选集与判定出自同一份
     /// membership 快照，否则两者之间的一次视图变化会让 owner 判定用上另一份视图的 agreement。
     #[doc(hidden)]
     pub fn with_placement_schedulers<R>(
         &self,
-        select: impl FnOnce(&[NodeId], PlacementAgreement) -> R,
+        select: impl FnOnce(&[NodeId], SchedulerPlacement) -> R,
     ) -> R {
         let members = self.inner.members.load();
         let excluded = self.placement_excluded(&members);
@@ -150,8 +172,35 @@ impl FabricHandle {
             &members,
             NodeCapabilities::TASK_SCHEDULING,
             &excluded.scheduling,
-            |nodes| select(nodes, agreement),
+            |nodes| {
+                let degraded = self.placement_degraded(nodes.len(), agreement);
+                select(
+                    nodes,
+                    SchedulerPlacement {
+                        degraded,
+                        agreement,
+                    },
+                )
+            },
         )
+    }
+
+    fn placement_degraded(
+        &self,
+        candidates: usize,
+        agreement: PlacementAgreement,
+    ) -> Option<DegradedReason> {
+        if !self.within_node_limit() {
+            Some(DegradedReason::OverLimit)
+        } else if self.quorum_undersized_beyond_grace() {
+            Some(DegradedReason::QuorumUndersized)
+        } else if candidates == 0 {
+            Some(DegradedReason::Empty)
+        } else if !agreement.holds() {
+            Some(DegradedReason::Quorum)
+        } else {
+            None
+        }
     }
 
     fn agreement_of(
@@ -212,17 +261,7 @@ impl FabricHandle {
         let mut excluded = [NodeId(0); MAX_NODES];
         let excluded_len = excluded_nodes.len().min(MAX_NODES);
         excluded[..excluded_len].copy_from_slice(&excluded_nodes[..excluded_len]);
-        let degraded = if !self.within_node_limit() {
-            Some(DegradedReason::OverLimit)
-        } else if self.quorum_undersized_beyond_grace() {
-            Some(DegradedReason::QuorumUndersized)
-        } else if len == 0 {
-            Some(DegradedReason::Empty)
-        } else if !agreement.holds() {
-            Some(DegradedReason::Quorum)
-        } else {
-            None
-        };
+        let degraded = self.placement_degraded(len, agreement);
         ResidentHosts {
             entries,
             len,
