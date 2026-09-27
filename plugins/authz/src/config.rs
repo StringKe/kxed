@@ -260,7 +260,7 @@ fn validate_path(value: &str, limit: usize) -> Result<(), ConfigError> {
     }
     if !is_decoded_path(value) {
         return Err(section_error(
-            "authorization paths must be written in decoded form without %XX escapes or empty, `.` or `..` segments",
+            "authorization paths must be written in decoded form without %XX escapes or empty, `.` or `..` segments; a decoded path that still contains %XX needs a rule on its parent prefix",
         ));
     }
     Ok(())

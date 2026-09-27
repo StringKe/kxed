@@ -21,8 +21,9 @@ pub fn canonical_path(raw: &str) -> Option<Cow<'_, str>> {
     Some(decoded)
 }
 
-/// 路径规则与 `canonical_path` 的结果逐字节比较：含有效 `%XX` 转义、空段或点段的规则永远不会命中，
-/// 配置校验据此拒绝。不构成转义的字面 `%` 可以出现在解码后的路径里，因此允许。
+/// 规则文本里的 `%XX` 无法区分是未解码的转义还是解码后的字面值，一律拒绝，空段与点段同样拒绝。
+/// 因此解码后仍含 `%XX` 的请求路径（原始 `/%2541` 解码为 `/%41`）不能单独写规则，只能由父前缀覆盖。
+/// 不构成转义的字面 `%` 没有歧义，允许。
 pub fn is_decoded_path(path: &str) -> bool {
     let escaped = path.as_bytes().windows(3).any(|window| {
         window[0] == b'%' && window[1].is_ascii_hexdigit() && window[2].is_ascii_hexdigit()

@@ -48,7 +48,7 @@ let plugin = AuthPlugin::new()
 
 同一 guard 同时由 cookie 与 bearer 认证时返回 400。
 
-`RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`；`AuthGuards::guard_for_path(path)` 接收原始请求路径，先做同样的 `canonical_path` 解码再给出同一结果，无法唯一解码时返回 `None`，供不经过 HTTP router 的路径（如 Livecell 站内导航，此时拒绝导航）使用。`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式，`kxed_core::is_decoded_path` 不成立的规则启动失败；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400。
+`RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`；`AuthGuards::guard_for_path(path)` 接收原始请求路径，先做同样的 `canonical_path` 解码再给出同一结果，无法唯一解码时返回 `None`，供不经过 HTTP router 的路径（如 Livecell 站内导航，此时拒绝导航）使用。`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式，`kxed_core::is_decoded_path` 不成立的规则启动失败。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400。
 
 ## 角色与权限
 

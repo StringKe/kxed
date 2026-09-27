@@ -152,7 +152,7 @@ fn validate_guard_paths(rules: &[GuardPathConfig]) -> Result<(), ConfigError> {
     for rule in rules {
         if !valid_path(&rule.prefix) || !seen.insert(rule.prefix.as_str()) {
             return Err(section_error(
-                "auth.guard_paths prefixes must be unique decoded absolute paths without query, fragment, %XX escapes, or empty, `.` or `..` segments",
+                "auth.guard_paths prefixes must be unique decoded absolute paths without query, fragment, %XX escapes, or empty, `.` or `..` segments; a decoded path that still contains `?`, `#` or %XX needs a rule on its parent prefix",
             ));
         }
     }
@@ -205,7 +205,7 @@ fn validate_paths(anonymous: &[String], required: &[String]) -> Result<(), Confi
     for path in anonymous.iter().chain(required) {
         if !valid_path(path) {
             return Err(section_error(
-                "authentication paths must be decoded absolute paths without query, fragment, %XX escapes, or empty, `.` or `..` segments",
+                "authentication paths must be decoded absolute paths without query, fragment, %XX escapes, or empty, `.` or `..` segments; a decoded path that still contains `?`, `#` or %XX needs a rule on its parent prefix",
             ));
         }
         if !seen.insert(path) {

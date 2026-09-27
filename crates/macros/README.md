@@ -34,11 +34,12 @@
 
 ## kind 的分配
 
-`#[task]` 与 `#[resident]` 的 `kind` 必须大于 `kxed_fabric::KIND_RESERVED`（31）。0..=31 是框架保留区间且已占满。
+`#[task]`、`#[dispatch]` 与 `#[resident]` 共用同一张 u16 kind 表，`kind` 必须大于 `kxed_fabric::KIND_RESERVED`（31）。0..=31 是框架保留区间且已占满。写入保留区间或与另一个声明碰撞的 kind 能编译通过，但进程启动时校验失败。
 
-经 facade 或直接依赖 `kxed-task`、`kxed-resident` 时 `kind` 都可以省略，由 identity 派生；派生值碰撞时再显式指定。两个宏的 identity 取法不同，后果也不同：
+经 facade 或直接依赖 `kxed-task`、`kxed-resident` 时 `kind` 都可以省略，由 identity 派生；派生值碰撞时再显式指定。三个宏的 identity 取法不同，后果也不同：
 
 - `#[task]` 的 identity 是 `module_path!()` 与类型名拼接，kind 派生实现在 `capabilities/task/src/identity/kind.rs`。移动源码文件时应保留任务类型的 Rust module path。移动类型所属 module 会改变 identity，派生的 kind 也随之变化；显式 `kind = N` 只能固定 kind，不能保持持久记录和跨进程信封的 identity 兼容。
+- `#[dispatch]` 的 identity 是 `module_path!()` 与函数名拼接，派生规则与 `#[task]` 相同。搬 module 或改函数名会同时改变 identity 与派生 kind，请求帧携带 identity，接收侧不匹配就拒绝，滚动升级期新旧进程互相调用失败；显式 `kind = N` 同样不能保持 identity 兼容，需要兼容时保留 module path 与函数名。
 - `#[resident]` 的 identity 只是 `NAMESPACE`，与类型所在 module 无关。搬家不影响归属。
 
 API 文档：https://docs.rs/kxed-macros
