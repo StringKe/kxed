@@ -238,6 +238,7 @@ impl PresenceRuntime {
                         }
                         continue;
                     }
+                    Err(AckErr::NoRoute) => return Err(Some(SyncFailure::Incomplete)),
                     Err(error) => return Err(Some(SyncFailure::from_ack(error))),
                 }
             }

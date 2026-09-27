@@ -34,7 +34,7 @@ async fn incomplete_or_stale_snapshots_never_delete_newer_routes() {
             revision: incomplete,
             count: 1,
         }),
-        Err(Reject::Busy)
+        Err(Reject::NoRoute)
     );
     assert!(fabric.presence().get_owner(&existing, node).is_some());
 

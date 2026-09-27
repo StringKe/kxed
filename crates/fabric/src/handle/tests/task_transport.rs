@@ -106,6 +106,43 @@ async fn segmented_task_transport_has_local_and_remote_parity() {
 }
 
 #[tokio::test]
+async fn segmented_tell_pre_send_rejects_are_counted_like_tell() {
+    let handle = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;
+    assert_eq!(
+        handle.tell_segmented(
+            Dest::Node(NodeId(99)),
+            KIND_TASK_EXECUTE,
+            Bytes::from(vec![0; crate::types::MAX_METADATA + 1]),
+            Bytes::from_static(b"body"),
+        ),
+        Err(Reject::TooLarge)
+    );
+    assert_eq!(
+        handle.tell_segmented(
+            Dest::Topic(TopicId(Bytes::from_static(b"room"))),
+            KIND_TASK_EXECUTE,
+            Bytes::new(),
+            Bytes::from_static(b"body"),
+        ),
+        Err(Reject::NoRoute)
+    );
+    handle.shutdown().await;
+    assert_eq!(
+        handle.tell_segmented(
+            Dest::Local,
+            KIND_TASK_EXECUTE,
+            Bytes::from_static(b"meta"),
+            Bytes::from_static(b"body"),
+        ),
+        Err(Reject::Closed)
+    );
+    let metrics = handle.render_metrics();
+    assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"too_large\"} 1"));
+    assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"no_route\"} 1"));
+    assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"closed\"} 1"));
+}
+
+#[tokio::test]
 async fn peer_task_gates_change_without_replacing_the_session() {
     let sender = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;
     let receiver = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;

@@ -12,10 +12,11 @@ pub(super) enum SyncFailure {
     TooLarge,
     Interrupted,
     Encode,
+    Incomplete,
 }
 
 impl SyncFailure {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Busy,
         Self::Overloaded,
         Self::Timeout,
@@ -25,6 +26,7 @@ impl SyncFailure {
         Self::TooLarge,
         Self::Interrupted,
         Self::Encode,
+        Self::Incomplete,
     ];
 
     fn label(self) -> &'static str {
@@ -38,6 +40,7 @@ impl SyncFailure {
             Self::TooLarge => "too_large",
             Self::Interrupted => "interrupted",
             Self::Encode => "encode",
+            Self::Incomplete => "incomplete",
         }
     }
 

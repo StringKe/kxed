@@ -33,6 +33,10 @@ impl NetworkMailbox {
         *self.drop_entry.lock() = Some(uid);
     }
 
+    pub(super) fn sync_entry_dropped(&self) -> bool {
+        self.drop_entry.lock().is_none()
+    }
+
     pub(super) fn sync_begins(&self) -> u64 {
         self.sync_begins.load(Ordering::Acquire)
     }

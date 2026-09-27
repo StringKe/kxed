@@ -138,12 +138,12 @@ impl PresenceRuntime {
                     });
                 let mut versions = self.owner_versions.lock();
                 let version = current_version(&mut versions, node, generation);
-                // 缺的是 owner -> 本机方向，只能由 owner 在 End 收到 Busy 后重发；
-                // 本机反向重发自己的快照补不了这些 route，只给已过载的一方加负载。
+                // 缺的是 owner -> 本机方向，只能由 owner 下一轮重发；本机反向重发补不了。
+                // 回 NoRoute 而不是 Busy：同一 revision 的 End 重发必然再失败，不能被当成拥塞做帧级重试。
                 if !complete || !version.admits_snapshot(revision) {
                     drop(versions);
                     self.sync_health.resync_requested();
-                    return Err(Reject::Busy);
+                    return Err(Reject::NoRoute);
                 }
                 version.complete_snapshot(revision);
                 drop(versions);

@@ -259,7 +259,7 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
     c_fabric.shutdown().await;
 }
 
-/// 接收端因快照缺 Entry 对 End 回 Busy 时，发送端不能把这个对端记成已同步：
+/// 接收端因快照缺 Entry 拒收 End 时，发送端不能把这个对端记成已同步：
 /// 下一个 tick 必须重发整份快照，而不是等 5 秒周期全量。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_end_rejected_as_incomplete_is_resent_before_the_periodic_sync() {

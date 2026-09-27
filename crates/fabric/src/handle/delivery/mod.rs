@@ -69,19 +69,22 @@ impl FabricHandle {
             source_generation: None,
             route_applied: false,
         };
-        let parts = EnvelopeParts::segmented(envelope, metadata)?;
+        let dest = envelope.dest.clone();
+        let parts = match EnvelopeParts::segmented(envelope, metadata) {
+            Ok(parts) => parts,
+            Err(error) => return self.record_tell_result(&dest, Err(error)),
+        };
         if self.inner.closed.load(Ordering::Acquire) {
-            return Err(Reject::Closed);
+            return self.record_tell_result(&dest, Err(Reject::Closed));
         }
-        match parts.dest.clone() {
+        match &dest {
             Dest::Local => self.local_tell_parts(parts),
-            Dest::Node(node) if node == self.inner.local_id => self.local_tell_parts(parts),
+            Dest::Node(node) if *node == self.inner.local_id => self.local_tell_parts(parts),
             Dest::Node(peer) => {
-                let dest = parts.dest.clone();
-                let result = self.remote_enqueue_parts(peer, parts);
+                let result = self.remote_enqueue_parts(*peer, parts);
                 self.record_tell_result(&dest, result)
             }
-            Dest::User(_) | Dest::Topic(_) => Err(Reject::NoRoute),
+            Dest::User(_) | Dest::Topic(_) => self.record_tell_result(&dest, Err(Reject::NoRoute)),
         }
     }
 
