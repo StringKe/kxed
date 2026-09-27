@@ -105,6 +105,21 @@ fn external_resource_config_is_typed_and_fails_closed_without_secrets() {
 }
 
 #[test]
+fn custom_environments_require_injected_secrets() {
+    let repository = support::repository("staging", false);
+    assert!(repository
+        .section::<kxed_plugin_auth::AuthConfig>()
+        .is_err());
+    assert!(repository.section::<SessionConfig>().is_err());
+
+    let injected = support::injected_secrets_repository("staging");
+    let auth = injected.section::<kxed_plugin_auth::AuthConfig>().unwrap();
+    assert_eq!(auth.jwt.keys.len(), 1);
+    assert_eq!(auth.jwt.keys[0].kid.as_deref(), Some("injected"));
+    injected.section::<SessionConfig>().unwrap();
+}
+
+#[test]
 fn misspelled_app_keys_fail_closed() {
     let repository = ConfigLoader::new()
         .root(env!("CARGO_MANIFEST_DIR"))

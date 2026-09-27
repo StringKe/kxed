@@ -25,7 +25,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
   cargo run --locked -p kxed-example-plugin-stack
 ```
 
-配置中的 JWT 和 session key 仅用于本机示例。实际部署通过 secret-mounted TOML 或 process environment 提供独立高熵 key，不把 secret 写入 image。
+基础配置里的 JWT HMAC key 与 session cookie key 为空，缺少 key 时 `AuthConfig` 与 `SessionConfig` 校验失败，应用拒绝启动。仓库内的演示 key 只放在 `config/environments/local` 与 `config/environments/test`；external 和任何自定义 `KXED_ENV`（例如 `production`、`staging`）都必须通过 secret-mounted TOML 或 process environment 提供独立高熵 key，不把 secret 写入 image。
 
 ### Local resources
 
@@ -38,8 +38,6 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
 - `app.toml` 设置 `resources = "external"`。
 - `database.toml` 定义 PostgreSQL pool、timeout 和 health boundary，空 URL 强制启动失败。
 - `redis.toml` 定义 Redis pool、command queue、reconnect 和 health boundary，空 URL 强制启动失败。
-- `session.toml` 清空示例 key，强制部署提供独立 signed-cookie key。
-- `auth.toml` 清空示例 HMAC key，强制部署提供独立 JWT key。
 
 external 模式注册 `RedisPlugin::new()`、`SessionPlugin::redis()` 和 `SeaOrmPlugin::new()`。database、Redis、session cookie 和 JWT key 是启动必需配置。前三个值可直接使用 environment 注入：
 
@@ -51,7 +49,7 @@ KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="${SESSION_KEY_BASE64:?SESSION_KEY
   cargo run --locked -p kxed-example-plugin-stack
 ```
 
-JWT keys 是结构化列表。调用方应使用 secret 管理设施挂载完整的 `config/environments/external/auth.toml`，替换空 key；不要在命令行暴露 key。`DATABASE_URL`、`REDIS_URL` 和 `SESSION_KEY_BASE64` 同样必须来自 secret 管理设施，session key 解码后至少 64 bytes。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer 和缺少 secret 时 fail closed。
+JWT keys 是结构化列表。调用方应使用 secret 管理设施把含 `[[jwt.keys]]` 的 `auth.toml` 挂载到 `config/environments/{KXED_ENV}/auth.toml`，替换基础配置的空 key；不要在命令行暴露 key。`DATABASE_URL`、`REDIS_URL` 和 `SESSION_KEY_BASE64` 同样必须来自 secret 管理设施，session key 解码后至少 64 bytes。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer，以及 external 与自定义环境缺少 secret 时 fail closed。
 
 ## 运行
 

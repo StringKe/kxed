@@ -1,6 +1,7 @@
 use kxed::axum::http::{header::AUTHORIZATION, HeaderMap, StatusCode};
 use kxed::plugins::livecell::{Effect, LivecellRuntime};
 use kxed::prelude::*;
+use subtle::ConstantTimeEq;
 
 pub const TOKEN_ENV: &str = "KXED_EXAMPLE_BROADCAST_TOKEN";
 
@@ -12,7 +13,7 @@ pub fn install(router: &mut Router, realtime: LivecellRuntime, token: &str) {
         let realtime = realtime.clone();
         let authorized = headers
             .get(AUTHORIZATION)
-            .is_some_and(|value| value.as_bytes() == expected.as_bytes());
+            .is_some_and(|value| bool::from(value.as_bytes().ct_eq(expected.as_bytes())));
         async move {
             if !authorized {
                 return (StatusCode::UNAUTHORIZED, "unauthorized\n".to_string());

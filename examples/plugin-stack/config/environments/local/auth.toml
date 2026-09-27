@@ -1,0 +1,6 @@
+[jwt]
+
+[[jwt.keys]]
+kid = "demo"
+algorithm = "HS256"
+material = { format = "hmac_base64", value = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==" }

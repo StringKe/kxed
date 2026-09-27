@@ -96,7 +96,8 @@ fn demo_token_issuer_stays_closed_outside_local_and_test() {
         .unwrap()
         .block_on(async {
             let config =
-                RuntimeConfig::from_repository(support::repository("staging", true)).unwrap();
+                RuntimeConfig::from_repository(support::injected_secrets_repository("staging"))
+                    .unwrap();
             let running = kxed_example_plugin_stack::build_app(config)
                 .unwrap()
                 .start()

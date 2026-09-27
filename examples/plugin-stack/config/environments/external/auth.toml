@@ -1,6 +1,0 @@
-[jwt]
-
-[[jwt.keys]]
-kid = "external"
-algorithm = "HS256"
-material = { format = "hmac_base64", value = "" }

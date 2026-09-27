@@ -38,6 +38,6 @@ claim = "role"
 required = true
 
 [[jwt.keys]]
-kid = "demo"
+kid = "primary"
 algorithm = "HS256"
-material = { format = "hmac_base64", value = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5YWJjZGVmMDEyMzQ1Njc4OWFiY2RlZg==" }
+material = { format = "hmac_base64", value = "" }
