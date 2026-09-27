@@ -231,7 +231,6 @@ async fn tcp(mut socket: Tcp, _ctx: ConnCtx) -> std::result::Result<(), AppErr> 
         return Ok(());
     };
     socket.bind(claimed_uid(b"tcp:", &login)).map_err(reject)?;
-    socket.join("lobby").map_err(reject)?;
 
     while let Some(frame) = socket.recv().await? {
         socket.send_bytes(frame).map_err(reject)?;

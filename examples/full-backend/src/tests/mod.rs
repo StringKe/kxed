@@ -2,8 +2,9 @@ mod client;
 mod token;
 
 use super::{access, build_app, resources};
-use client::{get, post_json, upgrade};
+use client::{get, post_json, read_frame, upgrade, write_frame};
 use kxed::prelude::*;
+use kxed::tokio::net::TcpStream;
 use kxed::Running;
 use std::future::Future;
 use std::time::Duration;
@@ -181,6 +182,30 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
         }
         let unbound = post_json(address, "/push/1002", &text_body("hello"), Some(&operator)).await;
         assert_eq!(unbound.status, 404, "{}", unbound.body);
+        running.shutdown().await.unwrap();
+    });
+}
+
+#[test]
+fn anonymous_tcp_clients_do_not_receive_lobby_broadcasts() {
+    run(|running| async move {
+        let mut tcp = TcpStream::connect(running.tcp_addr().unwrap())
+            .await
+            .unwrap();
+        write_frame(&mut tcp, b"mallory").await;
+        write_frame(&mut tcp, b"ready").await;
+        assert_eq!(read_frame(&mut tcp).await, b"ready");
+        let operator = token::operator();
+        let broadcast = post_json(
+            running.http_addr(),
+            "/broadcast/lobby",
+            &text_body("operator only"),
+            Some(&operator),
+        )
+        .await;
+        assert_eq!(broadcast.status, 200, "{}", broadcast.body);
+        write_frame(&mut tcp, b"after").await;
+        assert_eq!(read_frame(&mut tcp).await, b"after");
         running.shutdown().await.unwrap();
     });
 }

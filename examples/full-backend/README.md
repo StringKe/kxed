@@ -91,7 +91,7 @@ Cron schedule 通过 `TaskService::schedule_cron` 持久接纳；重启后从已
 
 HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。
 
-业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是登录名，连接 bind 到 uid `tcp:<登录名>`，后续帧原样 echo。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是登录名；handler 把来源地址绑定到 uid `udp:<登录名>` 后原样 reply，因此 `/push/udp%3A<登录名>` 也能写回该活动 UDP mapping。
+业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是登录名，连接 bind 到 uid `tcp:<登录名>` 但不加入任何 topic，后续帧原样 echo。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是登录名；handler 把来源地址绑定到 uid `udp:<登录名>` 后原样 reply，因此 `/push/udp%3A<登录名>` 也能写回该活动 UDP mapping。
 
 ## 安全边界
 
@@ -103,7 +103,7 @@ HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和
 | `/ws` | 握手 401 | bind 到自己的 `sub` | bind 到自己的 `sub` |
 | `/push/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |
 
-WebSocket 的 uid 只来自 JWT subject，客户端无法在帧里声称别人的 uid。推送、广播和重型 Task 入口只接受 operator token，普通用户拿到自己的 token 也不能向其他 uid 推送或提交 Task 图。业务 TCP、UDP 协议没有凭据字段，它们声称的 uid 落在 `tcp:`、`udp:` 前缀下，不会与 JWT 证明的数字 uid 重叠；真实业务要在这两种协议里自行认证。签名密钥是对称密钥，持有者能签发任意身份，只能由签发 token 的服务与本应用持有。示例不做按身份限流，公网部署仍需在入口或业务层限制 operator 调用频率。
+WebSocket 的 uid 只来自 JWT subject，客户端无法在帧里声称别人的 uid。推送、广播和重型 Task 入口只接受 operator token，普通用户拿到自己的 token 也不能向其他 uid 推送或提交 Task 图。业务 TCP、UDP 协议没有凭据字段，它们声称的 uid 落在 `tcp:`、`udp:` 前缀下，不会与 JWT 证明的数字 uid 重叠；未认证连接也不加入 `lobby`，收不到只面向 JWT 用户的 topic 广播。真实业务要在这两种协议里自行认证。签名密钥是对称密钥，持有者能签发任意身份，只能由签发 token 的服务与本应用持有。示例不做按身份限流，公网部署仍需在入口或业务层限制 operator 调用频率。
 
 ## 游戏房间：Resident tick 与放置亲和
 
