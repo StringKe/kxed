@@ -40,6 +40,9 @@ pub struct JwtConfig {
 pub struct JwtKeyConfig {
     #[serde(default)]
     pub kid: Option<String>,
+    /// 这把 key 只能签发的 issuer；`jwt.issuers` 多于一个时必填，否则任一 issuer 的 key 都能冒充其他 issuer。
+    #[serde(default)]
+    pub issuer: Option<String>,
     pub algorithm: JwtAlgorithm,
     pub material: JwtKeyMaterial,
 }
@@ -177,6 +180,19 @@ impl JwtConfig {
                 if kid.is_empty() || kid.len() > MAX_KID_BYTES || !kids.insert(kid.as_str()) {
                     return Err(section_error("JWT key kid is invalid or duplicated"));
                 }
+            }
+            match &key.issuer {
+                Some(issuer) if !self.issuers.contains(issuer) => {
+                    return Err(section_error(
+                        "JWT key issuer must be listed in jwt.issuers",
+                    ));
+                }
+                None if self.issuers.len() > 1 => {
+                    return Err(section_error(
+                        "each JWT key requires issuer when multiple issuers exist",
+                    ));
+                }
+                _ => {}
             }
             key.validate()?;
         }

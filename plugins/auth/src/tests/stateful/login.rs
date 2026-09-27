@@ -141,6 +141,67 @@ async fn a_failed_record_write_removes_only_this_guard_from_the_cookie_session()
     }
 }
 
+/// 登录后匿名数据一律不保留，只带各 guard 的认证 key；其他 guard 已登录与否不改变结果。
+#[tokio::test]
+async fn login_drops_anonymous_data_whether_or_not_another_guard_is_signed_in() {
+    for admin_logged_in in [false, true] {
+        let cookies = MokaStore::new(Some(16));
+        let admin = AuthGuard::new("admin")
+            .unwrap()
+            .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+            .with_sessions();
+        let mut running = super::harness()
+            .plugin(SessionPlugin::with_store(cookies.clone()))
+            .plugin(
+                AuthPlugin::new()
+                    .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                    .with_sessions()
+                    .guard(admin),
+            )
+            .boot()
+            .await
+            .unwrap();
+        let user = running.state::<AuthSessions>().unwrap();
+        let admin = running
+            .state::<AuthGuards>()
+            .unwrap()
+            .get("admin")
+            .unwrap()
+            .clone();
+        let session = Session::new(None, Arc::new(cookies.clone()), None);
+        if admin_logged_in {
+            admin
+                .login(
+                    &session,
+                    AuthPrincipal::new("root"),
+                    LoginOptions::default(),
+                )
+                .await
+                .unwrap();
+        }
+        session.insert("cart", "anonymous").await.unwrap();
+        session.save().await.unwrap();
+
+        user.login(
+            &session,
+            AuthPrincipal::new("alice"),
+            LoginOptions::default(),
+        )
+        .await
+        .unwrap();
+
+        let reopened = Session::new(session.id(), Arc::new(cookies.clone()), None);
+        for current in [&session, &reopened] {
+            let cart = current.get::<String>("cart").await.unwrap();
+            assert_eq!(cart, None, "admin_logged_in={admin_logged_in}");
+            assert!(user.authenticate_session(current).await.unwrap().is_some());
+            let admin_identity = admin.authenticate_session(current).await.unwrap();
+            assert_eq!(admin_identity.is_some(), admin_logged_in);
+        }
+        running.shutdown().await.unwrap();
+    }
+}
+
 #[derive(Default)]
 struct CountingValidator {
     calls: AtomicUsize,

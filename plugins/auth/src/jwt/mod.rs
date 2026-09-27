@@ -206,7 +206,10 @@ fn compile_key(source: &JwtKeyConfig, config: &JwtConfig) -> PluginResult<Compil
     validation.reject_tokens_expiring_in_less_than = config.reject_expiring_in_less_than_secs;
     validation.validate_exp = true;
     validation.validate_nbf = config.validate_not_before;
-    validation.set_issuer(&config.issuers);
+    match &source.issuer {
+        Some(issuer) => validation.set_issuer(&[issuer]),
+        None => validation.set_issuer(&config.issuers),
+    }
     validation.set_audience(&config.audiences);
     let mut required = vec!["sub", "iss", "aud"];
     if config.require_expiration {

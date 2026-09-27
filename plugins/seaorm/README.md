@@ -34,7 +34,7 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 
 SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一条连接关闭时销毁，而池按 `idle_timeout_secs` 与 `max_lifetime_secs` 回收连接时不考虑 `min_connections`。使用内存库时 plugin 在池外另持一条连接，库和数据保留到 plugin shutdown，池的回收设置照常生效。内存库只存在于本进程，不适合多进程共享数据。
 
-每个进程对同一数据库最多占用 `database.max_connections + 1` 个连接，多出的 1 个是健康探测池，按需建立。Task 存储指向同一数据库时再加 `tasks.storage.max_connections`（默认 4）。N 个进程的总需求是 `N × (database.max_connections + 1 + tasks.storage.max_connections)`，N 按滚动升级峰值计（副本数加 `maxSurge`），这个总数加上运维与迁移连接必须低于数据库服务端上限（PostgreSQL `max_connections` 默认 100）。例如 5 个进程使用默认值共需 125 个连接，超过 PostgreSQL 默认上限，需下调 `database.max_connections` 或提高服务端上限。
+每个进程对同一数据库最多占用 `database.max_connections + 1` 个连接，多出的 1 个是健康探测池。PostgreSQL 与 MySQL 的探测池按需建立；SQLite 下 SeaORM 建池时要查询 `sqlite_version()`，探测池在 ready 阶段就建连一次，这条连接空闲满 `database.idle_timeout_secs` 后才释放。`sqlite::memory:` 每次解析都得到一个新的内存库，探测池连的不是业务库，业务池占满时的复查只能证明 SQLite driver 可用。Task 存储指向同一数据库时再加 `tasks.storage.max_connections`（默认 4）。N 个进程的总需求是 `N × (database.max_connections + 1 + tasks.storage.max_connections)`，N 按滚动升级峰值计（副本数加 `maxSurge`），这个总数加上运维与迁移连接必须低于数据库服务端上限（PostgreSQL `max_connections` 默认 100）。例如 5 个进程使用默认值共需 125 个连接，超过 PostgreSQL 默认上限，需下调 `database.max_connections` 或提高服务端上限。
 
 多个进程共用一个 SQLite 文件时设置 `wal`：默认的 rollback journal 下，一个停在读事务里的进程（例如被冻结）会让其他进程的写入持续 BUSY，直到超过 SQLx 的 busy timeout 报错。`wal` 不适合网络文件系统，SQLite 要求 WAL 的所有进程在同一主机上。
 

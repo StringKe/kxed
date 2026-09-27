@@ -79,7 +79,7 @@ handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `
 
 `issue_token(principal, options)` 返回 `IssuedToken`，含认证记录摘要和原文 `SecretString`。token 使用随机 128-bit 记录 ID 与 256-bit secret，数据库只保存完整 token 的 SHA-256 摘要。原文不能从存储恢复，不进入 Debug、日志或 URL。
 
-`login(session, principal, options)` 验证 principal，撤销本 guard 在该 cookie 上的旧认证记录并轮换 cookie ID。同一 cookie 上已登录的其他 guard 随新 ID 迁移，迁移失败的 guard 被登出。cookie 数据先持久化，认证记录确认写入后才开放身份。写入失败时移除本 guard 的 key，同一 cookie 上没有其他 guard 登录时清空整个 cookie session；存储故障不能降级成匿名签发或 JWT。不签发记录也要轮换 cookie ID 时（例如进入二次验证前）调用 `cycle_session(session)`，各 guard 已有的登录按同一规则迁移；直接调用 `Session::cycle_id` 会让其他 guard 的登录失效。
+`login(session, principal, options)` 验证 principal，撤销本 guard 在该 cookie 上的旧认证记录并轮换 cookie ID。登录后的 cookie session 只保留各 guard 的认证 key，匿名阶段写入的应用数据（CSRF token、购物车、跳转地址等）一律丢弃，与其他 guard 是否已登录无关；需要跨越登录的数据由调用方在 `login` 前读出、成功后写回。同一 cookie 上已登录的其他 guard 随新 ID 迁移，迁移失败的 guard 被登出。cookie 数据先持久化，认证记录确认写入后才开放身份。写入失败时移除本 guard 的 key，同一 cookie 上没有其他 guard 登录时清空整个 cookie session；存储故障不能降级成匿名签发或 JWT。不签发记录也要轮换 cookie ID 时（例如进入二次验证前）调用 `cycle_session(session)`，各 guard 已有的登录按同一规则迁移；直接调用 `Session::cycle_id` 会让其他 guard 的登录失效。
 
 `LoginOptions` 提供 device、abilities、有效期、闲置超时与登录策略。device 最多 128 bytes，abilities 最多 64 条，每条最多 128 bytes，拒绝重复或空值。默认 abilities 为空，`allows(identity, ability)` 只有显式能力或 `*` 才返回 true。abilities 只由 `allows` 读取：`AuthorizationPlugin` 的裁决、`GuardAccess` 返回的 grants 与 `AppCtx::require_role`、`require_permission` 都按账户裁决，token 身份与 session 身份在这些检查中等价。要把 token 限制在 abilities 内，接受 token 的 handler 在执行操作前调用 `allows`，或按 `identity.scheme()`（`token` 或 `session`）拒绝不该由 token 访问的路由。abilities 不能替代业务行级、租户和操作权限。
 

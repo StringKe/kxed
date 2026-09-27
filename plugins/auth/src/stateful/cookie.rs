@@ -67,7 +67,8 @@ impl AuthSessions {
         if !self.principal_valid(&record).await? {
             return Err(AuthError::Unauthorized);
         }
-        self.logout(session).await?;
+        self.revoke_cookie_record(session).await?;
+        self.reset(session).await?;
         self.bind(session, &mut record).await?;
         let info = record.info.clone();
         if let Err(error) = self.persist(record, options.policy).await {
@@ -75,6 +76,33 @@ impl AuthSessions {
             return Err(error);
         }
         Ok(info)
+    }
+
+    /// 登录后的 session 只带各 guard 的认证 key：匿名阶段的 CSRF token 等数据不跨越登录，
+    /// 结果也不取决于其他 guard 是否已登录。
+    async fn reset(&self, session: &Session) -> Result<(), AuthError> {
+        let binding = self.binding()?;
+        let mut kept = Vec::new();
+        for peer in binding.peers.get().iter().flat_map(|peers| peers.iter()) {
+            if peer.key == binding.key {
+                continue;
+            }
+            if let Some(value) = session
+                .get_value(&peer.key)
+                .await
+                .map_err(|_| AuthError::Unavailable)?
+            {
+                kept.push((peer.key.clone(), value));
+            }
+        }
+        session.clear().await;
+        for (key, value) in kept {
+            session
+                .insert_value(&key, value)
+                .await
+                .map_err(|_| AuthError::Unavailable)?;
+        }
+        Ok(())
     }
 
     async fn bind(
@@ -195,6 +223,12 @@ impl AuthSessions {
 
     /// 只退出本 guard；其他 guard 仍登录时保留 cookie session，最后一个 guard 退出时清空整个 session。
     pub async fn logout(&self, session: &Session) -> Result<(), AuthError> {
+        self.revoke_cookie_record(session).await?;
+        // 先撤销身份，再删除 cookie 数据；并发请求晚到的 session save 不能恢复登录态。
+        self.clear(session).await
+    }
+
+    async fn revoke_cookie_record(&self, session: &Session) -> Result<(), AuthError> {
         let binding = self.binding()?;
         if let Some(id) = session
             .get::<String>(&binding.key)
@@ -210,8 +244,7 @@ impl AuthSessions {
                 }
             }
         }
-        // 先撤销身份，再删除 cookie 数据；并发请求晚到的 session save 不能恢复登录态。
-        self.clear(session).await
+        Ok(())
     }
 
     async fn clear(&self, session: &Session) -> Result<(), AuthError> {

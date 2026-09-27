@@ -84,7 +84,9 @@ JWT 默认关闭。开启时必须同时配置至少一个 issuer、audience 与
 | `auth.jwt.require_type` | `false` | 为 `true` 时要求 header `typ=JWT` |
 | `auth.jwt.tenant_claim` | `null` | 可选 identity tenant claim |
 | `auth.jwt.metadata_claims` | `[]` | 最多 16 个唯一 name 与 claim mapping |
-| `auth.jwt.keys` | `[]` | 最多 32 把 key；多 key 时每把都要唯一 `kid` |
+| `auth.jwt.keys` | `[]` | 最多 32 把 key；多 key 时每把都要唯一 `kid`；`issuers` 多于一个时每把都要设置 `issuer` |
+
+每把 key 的 `issuer` 必须出现在 `auth.jwt.issuers` 中，该 key 只接受 `iss` 等于它的 token，其他 issuer 的持有方不能用自己的 key 冒充该 issuer 的 subject。只有一个 issuer 时 `issuer` 可省略。
 
 HMAC key 使用标准 Base64，encoded material 最多 8192 bytes，HS256、HS384、HS512 的 decoded key 分别至少为 32、48、64 bytes。RSA、EC 与 EdDSA key 使用最多 65536 bytes 的 PEM。algorithm 与 material format 必须匹配。所有已配置 key 即使 JWT 当前关闭，也会在 plugin startup 解析；错误只返回稳定类别，不输出 secret。
 

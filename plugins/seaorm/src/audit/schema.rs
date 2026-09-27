@@ -189,45 +189,50 @@ mod tests {
         }
     }
 
-    /// SQLite 的 `now` 不可注入，只能循环插入直到默认值落在整秒毫秒 .000 上，再按读回值做等值与 keyset 查询。
+    /// 默认值表达式里的 `'now'` 换成固定时刻，整秒、毫秒对齐与普通毫秒三种默认值都按绑定编码等值命中，keyset 不判为更大。
     #[tokio::test]
     async fn sqlite_whole_second_default_matches_the_bound_timestamp_encoding() {
         let db = Database::connect("sqlite::memory:").await.unwrap();
-        let mut create = Table::create();
-        create
-            .table("defaults")
-            .col(ColumnDef::new("id").big_integer().not_null().primary_key());
-        for column in columns(DbBackend::Sqlite, ActorIdKind::BigInt) {
-            create.col(column);
-        }
-        db.execute(&create).await.unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        for id in 1_i64.. {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "no whole-second default observed"
-            );
+        let expression = now_expr(SqlDialect::Sqlite);
+        for (index, (instant, micros)) in [
+            ("2023-11-14 22:13:20", 1_700_000_000_000_000_i64),
+            ("2023-11-14 22:13:20.120", 1_700_000_000_120_000),
+            ("2023-11-14 22:13:20.123", 1_700_000_000_123_000),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let fixed = expression.replace("'now'", &format!("'{instant}'"));
+            assert_ne!(fixed, expression, "SQLite now expression must read 'now'");
+            let table = format!("defaults_{index}");
+            let create = Table::create()
+                .table(table.clone())
+                .col(ColumnDef::new("id").big_integer().not_null().primary_key())
+                .col(
+                    ColumnDef::new("created_at")
+                        .custom(timestamp_type(SqlDialect::Sqlite).to_owned())
+                        .not_null()
+                        .default(Expr::cust(fixed)),
+                )
+                .to_owned();
+            db.execute(&create).await.unwrap();
             let insert = Query::insert()
-                .into_table("defaults")
+                .into_table(table.clone())
                 .columns(["id"])
-                .values_panic([id.into()])
+                .values_panic([1_i64.into()])
                 .to_owned();
             db.execute(&insert).await.unwrap();
             let read = Query::select()
                 .column("created_at")
-                .from("defaults")
-                .and_where(Expr::col("id").eq(Value::from(id)))
+                .from(table.clone())
                 .to_owned();
             let row = db.query_one(&read).await.unwrap().unwrap();
             let at: DateTimeUtc = row.try_get("", "created_at").unwrap();
-            if at.timestamp_subsec_millis() != 0 {
-                continue;
-            }
+            assert_eq!(at, DateTimeUtc::from_timestamp_micros(micros).unwrap());
             let matching = |condition: Expr| {
                 Query::select()
                     .column("id")
-                    .from("defaults")
-                    .and_where(Expr::col("id").eq(Value::from(id)))
+                    .from(table.clone())
                     .and_where(condition)
                     .to_owned()
             };
@@ -235,7 +240,6 @@ mod tests {
             assert_eq!(db.query_all(&equal).await.unwrap().len(), 1, "{at}");
             let after = matching(Expr::col("created_at").gt(Value::from(at)));
             assert!(db.query_all(&after).await.unwrap().is_empty(), "{at}");
-            break;
         }
     }
 }
