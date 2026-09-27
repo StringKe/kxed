@@ -120,6 +120,24 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 注册或事务提交确认丢失返回 `CronCommitUnknown(CronScheduleId)`。认领旧记录时，读时钟和编码等可失败的准备都在替换旧代次之前完成。替换经 `replace_cron` 以读到的代次和游标为条件，在一次提交里把旧代次换成新模板与新 incarnation，中间没有已取消状态：读到旧游标之后若有其他进程按旧代次推进了游标，替换不生效，认领重读记录后再按新游标认领，因此新代次的起点不依赖旧 occurrence 是否仍在保留期内，同一 scheduled instant 不会在新代次再触发一次。多个进程并发认领时只有一方替换生效，其余方重读到的是胜方已完整写入的新代次：写法相同则返回该代次，胜方沿用的旧游标和积压保持不变；另一进程以不同写法先完成替换时返回确定的 `IdempotencyConflict`。替换确认丢失返回 `CronCommitUnknown`，重试相同注册返回已提交的代次。调用方按计划 id 查询或重试相同注册；后台按数据库游标继续，不能因为没收到确认就重新创建已接纳的 Task。`CronScheduleError`、`CronLookupError`、`CronControlError` 和 `CronReadError` 的 `Storage` 分支保留存储错误。
 
+### 计划记录状态机
+
+同一 `CronScheduleId` 在存储中只有一条记录，状态由 incarnation、模板字节、`state` 与游标 `next_due` 决定：Active（`state = 0`，有游标）、Exhausted（`state = 2`，表达式耗尽）、Cancelled（`state = 1`）。待认领指记录保存的是 format 2 字节，而同 id 的当前调用会写 format 3 或 format 4。所有写操作都以读到的 incarnation 为条件，条件不符时不写入并返回 `false` 或 `None`。
+
+| 起始状态 | 操作 | 条件 | 结果 |
+| --- | --- | --- | --- |
+| 不存在 | `register_cron` | 无 | Active，新 incarnation，游标为 `first_due` |
+| Active 或 Exhausted | `register_cron`、`schedule_cron` | 模板相同，或触发集合、载荷与选项相同 | 不变，返回现有代次 |
+| Active 或 Exhausted | `register_cron`、`schedule_cron` | 语义不同 | `IdempotencyConflict`，不变 |
+| Active(inc, c) | `advance_cron(inc, c)` | `c` 不晚于数据库时钟 | 同一次提交写 occurrence 与 Task，游标推进到下一触发点，耗尽时变为 Exhausted |
+| Active 或 Exhausted(inc) | `cancel_cron(inc)` | 无 | Cancelled(inc)，返回 `true` |
+| 待认领 Active 或 Exhausted(inc, c) | `replace_cron(inc, c)` | incarnation 与游标都未变 | 新 incarnation 与新模板，不经过 Cancelled；7 field 沿用 `c`，5 field 从认领时刻之后起算 |
+| Cancelled(inc) | `register_cron` | 无 | Active，新 incarnation，模板换成重建内容，游标为 `first_due` |
+
+`schedule_cron` 先读记录再决定写法。读到待认领记录时以读到的 `(inc, c)` 调用 `replace_cron`；返回 `None` 时重读，重读只可能看到三种后继：旧代次被推进，按新游标再认领；并发认领方的新代次，写法相同返回该代次，不同则冲突；已取消，按重建从现在起算。由此得到两条不变量：同一 scheduled instant 在所有代次中至多推进一次，因为新代次的起点不早于旧代次最后一次提交的游标；7 field 认领在没有取消介入时保留旧游标，停机积压不丢失。
+
+`CronHandle::cancel` 以句柄绑定的 incarnation 调用 `cancel_cron`。命中未取消的该代次返回 `Cancelled`。落空时，绑定待认领旧代次的句柄重读记录：记录未取消且已是其他代次（被认领换代，或取消后以同 id 重建）返回 `Superseded`，表示计划仍在触发；其余情况返回 `AlreadyCancelled`。绑定当前格式代次的句柄落空时总是返回 `AlreadyCancelled`。
+
 取消与触发争夺同一计划行。取消提交后，后续事务不能再创建该代次的 occurrence；已经提交的 Task 保持自己的执行、取消和结果生命周期。drain 停止新的 Cron 扫描并等待已开始的存储操作；shutdown 保留计划供其他进程或后续启动继续调度。
 
 计划取消或表达式耗尽后，计划记录按 `result_ttl` 保留。`occurrences` 按 UTC scheduled instant 分页，单页最多 32 条，只列出对应代次中仍处于任务保留期内的记录。TaskId 被底层调用方复用时，关联中的 Task incarnation 防止把新任务列为旧 occurrence。
@@ -267,7 +285,7 @@ Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --featur
 
 远端执行测试覆盖终态租约重放、同一 owner 下的旧 attempt、缺少共享存储、取消不合作 handler、协调端退出后的恢复，以及远端执行进程 SIGSTOP 后的过期租约保护。满额 wire 测试同时填满声明 identity、上下文、幂等 key、亲和 key、审计操作者与租约，验证完整请求仍符合 frame 上限；版本 `1` 帧解码为没有操作者的请求。
 
-Cron 测试覆盖独立连接并发注册与触发、事务中途失败回滚、取消重建后的旧代次拒绝、提交确认丢失、分页与有界清理、重启补跑和 Plugin 启动屏障。独立进程测试验证 Cron executor 的 SIGKILL 恢复、调度进程 SIGSTOP 期间由其他进程触发，以及多个进程竞争计划并分担生成的任务。
+Cron 测试覆盖独立连接并发注册与触发、事务中途失败回滚、取消重建后的旧代次拒绝、提交确认丢失、分页与有界清理、重启补跑和 Plugin 启动屏障。独立进程测试验证 Cron executor 的 SIGKILL 恢复、调度进程 SIGSTOP 期间由其他进程触发，以及多个进程竞争计划并分担生成的任务。旧记录认领由交错模型测试覆盖：两个 TaskService 或一个 TaskService 与一个按扫描结果推进游标的调度方，在同一旧记录上执行认领、取消、重建与推进，测试在每次存储调用前暂停并穷举两方全部可达交错，要求每次结果都能按上文状态机线性化，且无重复 occurrence、无丢失积压、取消结局正确。SQL 与 Redis/Valkey 运行同一模型。
 
 审计列测试覆盖各写入路径写下的 `created_*`、`updated_*`、`deleted_*` 与读回的操作者，BigInt、UUID、VARCHAR 三种 id 类型，旧表补列后存量行读回 `Actor::system()`，类型不符时返回 `SchemaMismatch` 且不执行 DDL，以及无法转换的 subject 返回 `InvalidRecord`。补列时 ALTER 失败的三种处理（无迁移锁且列已存在、无迁移锁且列仍缺失、持有迁移锁）由 `--lib` 单元测试在临时 SQLite 文件上验证，迁移锁分支用只替换迁移锁的 SQLite 驱动构造。改动表结构的用例在独立的 SQLite 文件、PostgreSQL schema 或 MySQL database 中运行，测试账户需要 `CREATE SCHEMA` 或 `CREATE DATABASE` 权限。
 

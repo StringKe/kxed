@@ -1,0 +1,11 @@
+use super::support::Fixture;
+use std::sync::Arc;
+
+/// Redis/Valkey 的认领、取消落空判定与取消后重建，在两个进程的全部可达交错下同样按 STORAGE.md 的状态机线性化。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn every_interleaving_of_legacy_claims_matches_the_schedule_state_machine() {
+    let fixture = Fixture::new().await;
+    crate::cron_model::check_legacy_claims(Arc::new(fixture.store.clone())).await;
+    fixture.close().await;
+}

@@ -276,6 +276,13 @@ async fn uninterpretable_schedules_filling_a_scan_page_do_not_starve_healthy_one
     host.service.shutdown().await.unwrap();
 }
 
+/// 两个进程在同一旧记录上认领、取消、重建与推进，全部可达交错都按 STORAGE.md 的状态机线性化。
+#[tokio::test]
+async fn every_interleaving_of_legacy_claims_matches_the_schedule_state_machine() {
+    let fixture = DatabaseFixture::new().await;
+    crate::cron_model::check_legacy_claims(Arc::new(fixture.store.clone())).await;
+}
+
 /// 升级前落库的记录也可能来自 7 field 调用：该调用认领记录并保留引擎星期语义，此后同 id 的 5 field 调用得到冲突。
 #[tokio::test]
 async fn a_seven_field_call_claims_its_pre_conversion_record() {
