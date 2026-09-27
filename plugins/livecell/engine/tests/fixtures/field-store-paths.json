@@ -104,6 +104,8 @@
     { "name": "index_one_past_max", "path": "a.4096.b", "store": {} },
     { "name": "growth_budget_exhausted_across_segments", "path": "a.4000.b.4000.c", "store": {} },
     { "name": "too_many_segments", "path": "s0.s1.s2.s3.s4.s5.s6.s7.s8.s9.s10.s11.s12.s13.s14.s15.s16.s17.s18.s19.s20.s21.s22.s23.s24.s25.s26.s27.s28.s29.s30.s31.s32", "store": {} },
-    { "name": "terminal_index_beyond_max_on_existing_array", "path": "tags.4096", "store": { "tags": ["kxed"] } }
+    { "name": "terminal_index_beyond_max_on_existing_array", "path": "tags.4096", "store": { "tags": ["kxed"] } },
+    { "name": "ref_segment_only_the_server_writes", "path": "meta.$ref", "store": { "meta": { "a": 1 } } },
+    { "name": "ref_single_segment", "path": "$ref", "store": {} }
   ]
 }

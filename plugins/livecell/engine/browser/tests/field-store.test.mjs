@@ -104,6 +104,8 @@ test('$get and $set refuse every path the server field store would reject', () =
   assert.equal(store.set('__proto__.polluted', 'x'), false)
   assert.equal(store.set('rows.0.constructor', 'x'), false)
   assert.equal(store.set('a..b', 'x'), false)
+  assert.equal(store.set('items.0.$ref', 'x'), false)
+  assert.equal(store.set('$ref', 'x'), false)
   assert.equal(store.set('', 'x'), false)
   assert.deepEqual(store.flushStaged(), [])
   assert.equal({}.polluted, undefined)

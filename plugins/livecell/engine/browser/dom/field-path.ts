@@ -2,15 +2,16 @@ import { MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH, MAX_FIELD_PATH_SEGMENTS } from 
 
 export const FIELD_PREFIX = 'field:'
 export const FORBIDDEN_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
+export const ITEM_REF = '$ref'
 
 export function parseFieldIndex(segment: string): number | undefined {
   return /^\d+$/.test(segment) && Number.isSafeInteger(Number(segment)) ? Number(segment) : undefined
 }
 
-// 与 schema/store.rs 的 path_within_limits 同一判定：超限路径整条丢弃且不改写 store，
+// 与 store/mod.rs 的 path_within_limits 同一判定：超限或含 `$ref` 段的路径整条丢弃且不改写 store，
 // 否则浏览器会持续重放一条服务端必然拒绝的更新。判定必须在任何扩容之前完成。
 export function fieldPathWithinLimits(segments: string[]): boolean {
-  if (segments.length > MAX_FIELD_PATH_SEGMENTS) return false
+  if (segments.length > MAX_FIELD_PATH_SEGMENTS || segments.includes(ITEM_REF)) return false
   let growth = 0
   for (const segment of segments) {
     const offset = parseFieldIndex(segment)

@@ -1,5 +1,5 @@
 import type { WireUpdate } from '../protocol'
-import { FIELD_PREFIX, FORBIDDEN_SEGMENTS, fieldPathWithinLimits, parseFieldIndex } from '../dom/field-path'
+import { FIELD_PREFIX, FORBIDDEN_SEGMENTS, ITEM_REF, fieldPathWithinLimits, parseFieldIndex } from '../dom/field-path'
 import { restoreGroupValue, type BindableElement } from '../dom/field-value'
 import { DEFAULT_RESTORE_OPERATIONS, MAX_RESTORE_REQUEST_BYTES } from '../protocol/limits'
 
@@ -159,14 +159,28 @@ function flattenStore(store: Record<string, unknown> | unknown[], dirtyPaths: st
 }
 
 function walkStore(value: unknown, prefix: string, dirtyPaths: string[], entries: { path: string; value: unknown; dirty: boolean }[]): void {
-  if (isRecord(value)) {
-    const keys = Object.keys(value)
-    if (keys.length === 0) return emitEntry(entries, prefix, value, dirtyPaths)
-    for (const key of keys) if (!FORBIDDEN_SEGMENTS.has(key)) walkStore(value[key], prefix ? prefix + '.' + key : key, dirtyPaths, entries)
+  if (!prefix && isRecord(value)) {
+    for (const key of Object.keys(value)) if (rootKey(key)) walkStore(value[key], key, dirtyPaths, entries)
     return
   }
-  // 数组整值写回：截断以整个集合为单位，要么完整回放，要么保留服务端组件 state，不会在数组中间留下空条目。
+  // 只有每个键都能原样经 setPath 重建时才逐键展开，否则整值写回：带点、`$ref`、数字键或超限的子路径
+  // 会被服务端整次拒绝，或被 descend 建成数组而丢值。数组同样整值写回，截断以整个集合为单位。
+  if (isRecord(value) && Object.keys(value).length > 0 && Object.keys(value).every((key) => splitKey(prefix, key))) {
+    for (const key of Object.keys(value)) walkStore(value[key], prefix + '.' + key, dirtyPaths, entries)
+    return
+  }
   emitEntry(entries, prefix, value, dirtyPaths)
+}
+
+// 根层键作为单段路径写入，服务端单段分支不按下标解释，只拒绝 `$ref`；数字根键的子路径会把根建成数组，只能整值写回。
+function rootKey(key: string): boolean {
+  return key !== '' && !key.includes('.') && key !== ITEM_REF && !FORBIDDEN_SEGMENTS.has(key)
+}
+
+function splitKey(prefix: string, key: string): boolean {
+  if (!rootKey(key) || parseFieldIndex(key) !== undefined) return false
+  const segments = [...prefix.split('.'), key]
+  return parseFieldIndex(segments[0]) === undefined && fieldPathWithinLimits(segments)
 }
 
 function emitEntry(entries: { path: string; value: unknown; dirty: boolean }[], path: string, value: unknown, dirtyPaths: string[]): void {

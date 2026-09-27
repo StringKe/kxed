@@ -309,7 +309,7 @@ forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST �
 
 - 当代理节点确认 owner 节点已离线并走完 `gone_grace` 时，返回 `StatusCode::OK` 且携带 `{"kind":"remount","reason":"gone"}` 的 remount 信号；owner 可达但拒绝服务时 `reason` 为 `unavailable`；
 - 信号体回显触发命令的 `event_id`。HTTP 转发、WebSocket 代理与本机死 page 三条合成路径都回显，没有触发命令的推送帧不带该字段。浏览器靠它让在途命令失败并复位命令队列；缺了它 remount 命令发不出去；
-- 浏览器 runtime 拦截 remount 信号后，抓取当前 DOM 表单脏值并与服务端此前同步的 `data-livecell-store` 快照合并，发起全新的 `remount` 请求。合并结果展开成 `field:` 更新时，对象逐键展开，数组一律整值写回，超出条数或字节预算时整个集合一起丢弃、由新组件 state 生效，不会在数组中间留下空条目；指向快照里没有的数组的脏值下标路径单独发送，由服务端按新 page 首屏渲染的集合登记建立数组。回放数组里的引用按 7.1 绑定到新取回的组件 state，绑不上的集合整份丢弃，`Remounted::restored` 只计实际写入的更新；
+- 浏览器 runtime 拦截 remount 信号后，抓取当前 DOM 表单脏值并与服务端此前同步的 `data-livecell-store` 快照合并，发起全新的 `remount` 请求。合并结果展开成 `field:` 更新时，对象只在每个键都是普通路径段（非空、不含 `.`、不是 `$ref` 或数字键）且子路径不超出段数上限时逐键展开，否则与数组一样整值写回；根层无法寻址的键（含 `.`、空串或 `$ref`）不回放。超出条数或字节预算时整个集合一起丢弃、由新组件 state 生效，不会在数组中间留下空条目；指向快照里没有的数组的脏值下标路径单独发送，由服务端按新 page 首屏渲染的集合登记建立数组。回放数组里的引用按 7.1 绑定到新取回的组件 state，绑不上的集合整份丢弃，`Remounted::restored` 只计实际写入的更新；
 - 新节点重新 `mount` 组件，重挂后恢复表单输入值与页面布局。重挂在 `resume_ttl` 内按 `(旧 page token, event_id)` 幂等回放，重复提交返回同一结果而不新建 page。本机旧 page 仍存活时，只有同一 viewer 且携带同一 session cookie 的重挂才摘除它并复用它的容量名额，缺 cookie 的请求只新建自己的 page；
 - `livecell.forward` 关闭而 `livecell.recovery` 开启时，`ClientKind::Remount` 的 POST 直接走本地重挂并返回 morph，不会再回一条 remount 信号。
 

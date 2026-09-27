@@ -208,6 +208,33 @@ test('capture replays arrays of arrays, mixed arrays and empty-object items whol
   assert.deepEqual(rebuilt, snapshot)
 })
 
+test('capture replays records whose keys are not plain path segments whole', () => {
+  const snapshot = {
+    prices: { 10000: 5 },
+    labels: { 'v1.2': 'x' },
+    ids: { 3: 'c' },
+    form: { name: 'n', meta: { 'a.b': 1 } },
+    7: { a: 1 },
+    'x.y': 'dropped',
+    $ref: 'dropped',
+  }
+  const capture = captureFormState(new FakeRoot(snapshot, []), [], restoreLimits())
+  assert.deepEqual(capture.updates, [
+    { path: 'field:7', value: { a: 1 } },
+    { path: 'field:form.meta', value: { 'a.b': 1 } },
+    { path: 'field:form.name', value: 'n' },
+    { path: 'field:ids', value: { 3: 'c' } },
+    { path: 'field:labels', value: { 'v1.2': 'x' } },
+    { path: 'field:prices', value: { 10000: 5 } },
+  ])
+  const deep = Array.from({ length: 33 }, (_, index) => 'k' + index)
+  const nested = deep.reduceRight((value, key) => ({ [key]: value }), 'leaf')
+  const bounded = captureFormState(new FakeRoot(nested, []), [], restoreLimits())
+  assert.equal(bounded.updates.length, 1)
+  assert.equal(bounded.updates[0].path, 'field:' + deep.slice(0, 32).join('.'))
+  assert.deepEqual(bounded.updates[0].value, { k32: 'leaf' })
+})
+
 test('capture truncates by operations and request bytes with dirty paths first', () => {
   const dirty = new FakeInput({ dataset: { livecellRestore: 'field:query' }, value: 'keep-me', defaultValue: '' })
   const root = new FakeRoot({ alpha: 'a', beta: 'b', gamma: 'c' }, [dirty])

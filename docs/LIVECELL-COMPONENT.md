@@ -881,7 +881,7 @@ hook 名：`message.enqueued`、`message.sent`、`message.retrying`、`message.f
 
 `$get` 与 `$set` 的表达式字符串必须由服务端 Rust 生成且不拼接用户输入。拼接等于把 XSS 送进 Alpine 求值器。要把不可控文本放进 Alpine 表达式时先规整成只含字母、数字、`-` 与 `_` 的标识符。
 
-空段、`__proto__`、`constructor`、`prototype` 与超出结构上限的路径一律被拒绝：`get` 返回 `undefined`，`set` 返回 `false` 且不写任何一侧。
+空段、`__proto__`、`constructor`、`prototype`、`$ref` 段与超出结构上限的路径一律被拒绝：`get` 返回 `undefined`，`set` 返回 `false` 且不写任何一侧。
 
 ## 11. 数据与生命周期
 
