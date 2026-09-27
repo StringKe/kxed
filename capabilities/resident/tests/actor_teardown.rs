@@ -234,7 +234,18 @@ async fn abort_answers_the_running_call_interrupted_and_retries_the_queued_one()
         let resident = service.of::<Hung>(id);
         async move { resident.call(Step::Quick).await }
     });
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    wait_until(
+        || service.metrics_snapshot().mailbox_depth == 1,
+        Duration::from_secs(5),
+        "Quick 没有排进 mailbox",
+    )
+    .await;
+    assert!(
+        service
+            .render_metrics()
+            .contains("\nkxed_resident_mailbox_depth 1\n"),
+        "gauge 与快照必须读同一个 mailbox 深度"
+    );
 
     service.abort_actors();
     assert!(service.join_actors(Duration::from_secs(5)).await);

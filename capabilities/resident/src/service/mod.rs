@@ -117,9 +117,11 @@ impl ResidentService {
     /// 有 Resident 声明时全部指标行仍以 0 值存在。`kxed_placement_*` 与
     /// `kxed_resident_*` 共享这一个 host 拼接点。
     pub fn render_metrics(&self) -> String {
-        let mut output = self
-            .metrics
-            .render(self.table.active(), self.settings.capacity_instances);
+        let mut output = self.metrics.render(
+            self.table.active(),
+            self.settings.capacity_instances,
+            self.table.mailbox_depth(),
+        );
         self.placement.metrics().set_fence_skew(self.fence.skew());
         output.push_str(&self.placement.metrics().render());
         output
@@ -129,7 +131,7 @@ impl ResidentService {
     /// bootstrap 阶段，`kxed_placement_primed` 与 `PlacementState::disabled()` 一样为 1。
     pub fn idle_metrics() -> String {
         let mut output =
-            ResidentMetrics::default().render(0, ResidentSettings::default().capacity_instances);
+            ResidentMetrics::default().render(0, ResidentSettings::default().capacity_instances, 0);
         let placement = crate::placement::PlacementMetrics::default();
         placement.set_primed(true);
         output.push_str(&placement.render());
@@ -138,8 +140,11 @@ impl ResidentService {
 
     /// 供测试做值断言的类型化指标快照。
     pub fn metrics_snapshot(&self) -> ResidentMetricsSnapshot {
-        self.metrics
-            .snapshot(self.table.active(), self.settings.capacity_instances)
+        self.metrics.snapshot(
+            self.table.active(),
+            self.settings.capacity_instances,
+            self.table.mailbox_depth(),
+        )
     }
 
     /// 供测试做值断言的放置指标快照（`kxed_placement_*`）。

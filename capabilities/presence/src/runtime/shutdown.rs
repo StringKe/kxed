@@ -100,8 +100,8 @@ impl PresenceRuntime {
             .fabric
             .live_node_generations()
             .into_iter()
-            // 已宣告离开的对端不会再消费快照，membership 只是还没判死它。
-            .filter(|(peer, _)| *peer != local && !self.fabric.peer_departed(*peer))
+            // 已宣告离开或已发来本代最终 Empty 的对端不会再消费快照，membership 只是还没判死它。
+            .filter(|(peer, generation)| *peer != local && !self.peer_finished(*peer, *generation))
             .map(|(peer, generation)| {
                 self.send_final_empty_to_peer(peer, generation, payload.clone(), deadline)
             })
@@ -149,9 +149,9 @@ impl PresenceRuntime {
                 Ok(()) => return Ok(()),
                 // Empty 的 generation/revision 允许重复接纳；session 中断不证明远端旧路由已清理。
                 Err(AckErr::Busy | AckErr::Overloaded | AckErr::PeerDead | AckErr::Interrupted) => {
-                    // 宣告过 Departing 的对端已自行清理；被 membership 移出或换代的对端从空表重建，
+                    // 宣告过 Departing 或发来过本代 Empty 的对端已自行清理；被 membership 移出或换代的对端从空表重建，
                     // 移出视图时 departed 记录也一并收走，只看它会一直重试到 deadline。
-                    if self.fabric.peer_departed(peer)
+                    if self.peer_finished(peer, generation)
                         || self.fabric.live_node_generation(peer) != Some(generation)
                     {
                         return Ok(());
@@ -165,6 +165,10 @@ impl PresenceRuntime {
                 }
             }
         }
+    }
+
+    fn peer_finished(&self, peer: NodeId, generation: u64) -> bool {
+        self.fabric.peer_departed(peer) || self.peer_drained(peer, generation)
     }
 
     pub async fn shutdown(&self) -> Result<(), PresenceShutdownError> {

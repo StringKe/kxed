@@ -93,6 +93,10 @@ impl ResidentSlot {
         }
     }
 
+    fn queued(&self) -> usize {
+        self.inbox.max_capacity() - self.inbox.capacity()
+    }
+
     pub(super) fn handle(&self) -> ResidentHandle {
         ResidentHandle {
             inbox: self.inbox.clone(),
@@ -100,6 +104,22 @@ impl ResidentSlot {
             relocate: self.relocate.clone(),
             ownership: self.ownership.clone(),
         }
+    }
+}
+
+impl super::ResidentTable {
+    /// 全部在册 mailbox 里已投递、actor 还没取走的消息数；读时按 slot 求和，热路径不维护计数。
+    pub fn mailbox_depth(&self) -> usize {
+        self.shards
+            .iter()
+            .map(|shard| {
+                shard
+                    .read()
+                    .values()
+                    .map(ResidentSlot::queued)
+                    .sum::<usize>()
+            })
+            .sum()
     }
 }
 

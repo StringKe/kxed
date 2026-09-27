@@ -168,12 +168,14 @@ pub(super) async fn boot_network_presence_without_reconcile(
 }
 
 /// 新 session 的 outbound credit 从 0 开始，对端授予初始 credit 之前 tell 同步返回 Busy；
-/// 断言首帧结果或不靠 reconcile 补发的测试要等两个方向都拿到 credit。
+/// 断言首帧结果或不靠 reconcile 补发的测试要等两个方向都拿到 credit，并看到对端 accepting，
+/// 否则无 route 的 `Dest::User` 回退扇出会被同步前的 accepting=false 判成 Busy。
 pub(super) async fn wait_pair_ready(a: &FabricHandle, b: &FabricHandle) {
     let ready = |from: &FabricHandle, to: &FabricHandle| {
         from.session_count() == 1
             && from.live_nodes().contains(&to.local_id())
             && from.outbound_credit(to.local_id()) > 0
+            && from.peer_accepting(to.local_id())
     };
     tokio::time::timeout(Duration::from_secs(10), async {
         while !ready(a, b) || !ready(b, a) {

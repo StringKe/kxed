@@ -16,6 +16,18 @@ impl PresenceRuntime {
         );
     }
 
+    /// Empty 只由 drain 发出，而 drain 先关闭本代 runtime 且不可逆：发过 Empty 的这一代不再服务任何路由，
+    /// 本机的最终 Empty 不必再送达它，也就不依赖它关 session 前的 Departing 能否被本机读到。
+    fn record_peer_drained(&self, node: NodeId, generation: u64) {
+        let mut drained = self.drained_peers.lock();
+        drained.retain(|peer, recorded| self.live_generation(*peer) == Some(*recorded));
+        drained.insert(node, generation);
+    }
+
+    pub(super) fn peer_drained(&self, node: NodeId, generation: u64) -> bool {
+        self.drained_peers.lock().get(&node) == Some(&generation)
+    }
+
     pub(crate) fn apply_sync_frame(&self, frame: SyncFrame) -> Result<(), Reject> {
         let mut preempted = Preempted::default();
         let applied = self.apply_sync_locked(frame, &mut preempted);
@@ -158,6 +170,7 @@ impl PresenceRuntime {
                 if self.live_generation(node) != Some(generation) {
                     return Ok(());
                 }
+                self.record_peer_drained(node, generation);
                 self.pending_syncs.lock().remove(&node);
                 let mut versions = self.owner_versions.lock();
                 let version = current_version(&mut versions, node, generation);

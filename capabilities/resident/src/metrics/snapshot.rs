@@ -9,7 +9,12 @@ use crate::DeactivateReason;
 use std::sync::atomic::Ordering;
 
 impl ResidentMetrics {
-    pub fn snapshot(&self, active: usize, instances_limit: usize) -> ResidentMetricsSnapshot {
+    pub fn snapshot(
+        &self,
+        active: usize,
+        instances_limit: usize,
+        mailbox_depth: usize,
+    ) -> ResidentMetricsSnapshot {
         let handle = |source, outcome| {
             self.handle[render::handle_source_index(source)][render::handle_outcome_index(outcome)]
                 .load(Ordering::Relaxed)
@@ -17,6 +22,7 @@ impl ResidentMetrics {
         ResidentMetricsSnapshot {
             active,
             instances_limit,
+            mailbox_depth,
             activate_ok: self.activate[render::activate_index(ActivateOutcome::Ok)]
                 .load(Ordering::Relaxed),
             activate_business: self.activate[render::activate_index(ActivateOutcome::Business)]
@@ -127,6 +133,7 @@ impl ResidentMetrics {
 pub struct ResidentMetricsSnapshot {
     pub active: usize,
     pub instances_limit: usize,
+    pub mailbox_depth: usize,
     pub activate_ok: u64,
     pub activate_business: u64,
     pub activate_panic: u64,

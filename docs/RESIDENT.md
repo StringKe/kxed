@@ -276,6 +276,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 | 指标 | 类型 | 标签 |
 |---|---|---|
 | `kxed_resident_active`、`kxed_resident_instances_limit` | gauge | |
+| `kxed_resident_mailbox_depth` | gauge | 本机全部在册实体 mailbox 中已投递、actor 尚未取走的消息数之和，抓取时按 slot 求和；`ResidentMetricsSnapshot::mailbox_depth` 读同一个值 |
 | `kxed_resident_activate_total` | counter | `outcome` = ok/business/panic/timeout/interrupted，`interrupted` 是 `activate` 未返回就收到让出或关停 |
 | `kxed_resident_activate_reject_total` | counter | `reason` = capacity/degraded/stale/draining/lease_expired，`draining` 是 `begin_drain` 之后拒绝的冷激活，`lease_expired` 是本机租约失效时拒绝的冷激活；等待接管握手的冷激活不计入，见 `kxed_placement_claim_total` |
 | `kxed_resident_deactivate_total` | counter | `reason` = idle/relocated/stopped/shutdown/superseded |

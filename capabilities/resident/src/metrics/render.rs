@@ -44,9 +44,10 @@ const NOTIFY_DROP_REASONS: [&str; 8] = [
 const RELEASE_OUTCOMES: [&str; 4] = ["released", "retained", "absent", "busy"];
 
 impl ResidentMetrics {
-    pub fn render(&self, active: usize, instances_limit: usize) -> String {
+    pub fn render(&self, active: usize, instances_limit: usize, mailbox_depth: usize) -> String {
         let mut output = String::new();
         write_gauge(&mut output, "kxed_resident_active", active);
+        write_gauge(&mut output, "kxed_resident_mailbox_depth", mailbox_depth);
         write_gauge(
             &mut output,
             "kxed_resident_instances_limit",
