@@ -3,9 +3,9 @@
 //! 字段清单由服务端渲染给出，客户端给不出：未渲染的组件 state 不会经复制进入 store 与快照。
 
 use super::budget::{self, FieldLimit, Meter};
-use super::collection::{array_at, index_param, locate, next_item_key};
+use super::collection::{array_at, by_id, identify, index_param, locate, next_item_key};
 use super::merge::{merged_array, CollectionBase};
-use super::{get_path, item_key, path_within_limits, FieldApply};
+use super::{get_path, item_keys, path_within_limits, FieldApply};
 use crate::MAX_FIELD_INDEX;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -21,6 +21,9 @@ pub(super) fn apply(
     if segments.len() > 1 && !path_within_limits(&segments) {
         return Err(FieldLimit::Path);
     }
+    if params.get(2).is_some_and(by_id) {
+        identify(store, name, base, meter)?;
+    }
     let Some(items) = get_path(store, name).and_then(Value::as_array) else {
         return Ok(FieldApply::Dropped);
     };
@@ -33,7 +36,9 @@ pub(super) fn apply(
     let Some((at, source)) = at.and_then(|at| Some((at, merged.get(at)?))) else {
         return Ok(FieldApply::Dropped);
     };
-    let key = item_key(source).unwrap_or_else(|| at.to_string());
+    let Some(key) = item_keys(&merged).into_iter().nth(at) else {
+        return Ok(FieldApply::Dropped);
+    };
     let Some(fields) = base.copied_fields(name, &key) else {
         return Ok(FieldApply::Dropped);
     };

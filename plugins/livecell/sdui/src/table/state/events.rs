@@ -7,7 +7,7 @@ use crate::table::url::{
     decode_filter_value, element_shape, FILTER_PREFIX, KEY_COLUMNS, KEY_CURSOR, KEY_DIRECTION,
     KEY_GROUP, KEY_GROUP_DIRECTION, KEY_PAGE, KEY_PER_PAGE, KEY_SEARCH, KEY_SORT, SEARCH_PREFIX,
 };
-use crate::{ComponentEvent, ComponentOperation};
+use crate::{ComponentEvent, ComponentOperation, EventContext};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -58,6 +58,22 @@ impl TableState {
         let outcome = self.apply_event(event);
         if outcome == TableEvent::Reload {
             self.load().await;
+        }
+        outcome
+    }
+
+    /// 组件 `event` 的入口：在 `handle_event` 之外把全选意图在应用时解析出的 key 经 `EventContext::write_field`
+    /// 写回选中路径。store 与快照里因此只有 key，重挂与跨节点重挂后新的 `TableState` 读回同一选中集合。
+    pub async fn handle(
+        &mut self,
+        event: &ComponentEvent,
+        context: &mut EventContext<'_>,
+    ) -> TableEvent {
+        let outcome = self.handle_event(event).await;
+        if outcome.is_applied() && event.target == self.selected_target() {
+            if let Some(keys) = self.selected_page() {
+                context.write_field(self.selected_path(), Value::from(keys.to_vec()));
+            }
         }
         outcome
     }

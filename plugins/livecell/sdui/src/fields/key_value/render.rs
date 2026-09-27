@@ -17,10 +17,7 @@ impl KeyValue {
                 .map(|entry| (entry.key.get(&ctx), entry.value.get(&ctx)))
                 .collect::<Vec<_>>();
             let rendered = if declared {
-                let items = resolved
-                    .iter()
-                    .map(|(key, value)| json!({"key": key, "value": value}));
-                Some(RenderedCollection::Declared(items.collect()))
+                Some(RenderedCollection::Declared(declared_items(&resolved)))
             } else {
                 matches!(ctx.get(&prepared.name), Some(Value::Array(_)))
                     .then_some(RenderedCollection::View)
@@ -35,22 +32,28 @@ impl KeyValue {
         let control = {
             let ctx = prepared.ctx();
             let plan = self.row_plan(&ctx, resolved.len());
-            let stored = stored_entries(&ctx, &prepared.name);
+            // 声明值渲染的行在 runtime 物化成同样的 `{key, value}`，身份按同一规则从这组值算出。
+            let declared;
+            let items = match ctx.get(&prepared.name) {
+                Some(Value::Array(stored)) => stored.as_slice(),
+                _ => {
+                    declared = declared_items(&resolved);
+                    declared.as_slice()
+                }
+            };
+            let identities = crate::store::item_identities(items);
+            let keys = crate::store::item_keys(items);
             let mut control = HtmlDiv::new().class(ElementKind::KEY_VALUE.default_classes());
             if let Some((key, value)) = self.headings(&ctx) {
                 control = control.child(headings(&key, &value));
             }
-            for (index, (key, value)) in resolved.iter().enumerate() {
-                // 声明值渲染的行在 runtime 物化成同样的 `{key, value}`，身份按同一规则取自这对值。
-                let item = stored
-                    .get(index)
-                    .cloned()
-                    .unwrap_or_else(|| json!({"key": key, "value": value}));
+            let rows = resolved.iter().zip(identities).zip(keys).enumerate();
+            for (index, (((key, value), identity), morph)) in rows {
                 let row = Row {
                     entry: (key.as_str(), value.as_str()),
                     index,
-                    morph: identity_of(stored, index),
-                    identity: crate::store::item_identity(&item),
+                    morph,
+                    identity,
                 };
                 control = control.child(self.row(&prepared, &ctx, &row, &plan));
             }
@@ -205,19 +208,11 @@ fn delete_button(action: &str, name: &str, row: &Row<'_>) -> Html {
         .to_html()
 }
 
-fn stored_entries<'a>(ctx: &ClosureCtx<'a>, name: &str) -> &'a [Value] {
-    match ctx.get(name) {
-        Some(Value::Array(items)) => items.as_slice(),
-        _ => &[],
-    }
-}
-
-fn identity_of(stored: &[Value], index: usize) -> String {
-    stored
-        .get(index)
-        .and_then(|item| item.get("id"))
-        .and_then(Value::as_str)
-        .map_or_else(|| index.to_string(), str::to_string)
+fn declared_items(resolved: &[(String, String)]) -> Vec<Value> {
+    resolved
+        .iter()
+        .map(|(key, value)| json!({"key": key, "value": value}))
+        .collect()
 }
 
 fn encode(params: &Value) -> String {

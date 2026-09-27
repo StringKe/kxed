@@ -43,6 +43,7 @@ pub struct EventContext<'a> {
     navigation: Option<DeferredNavigation>,
     render_page: bool,
     fields: Option<(Arc<Value>, Arc<RenderedCollections>)>,
+    field_writes: Vec<(String, Value)>,
 }
 
 static NO_FIELD_STORE: Value = Value::Null;
@@ -106,6 +107,7 @@ impl<'a> EventContext<'a> {
             navigation: None,
             render_page: true,
             fields: None,
+            field_writes: Vec::new(),
         }
     }
 
@@ -130,6 +132,16 @@ impl<'a> EventContext<'a> {
 
     pub(crate) fn set_fields(&mut self, fields: Option<(Arc<Value>, Arc<RenderedCollections>)>) {
         self.fields = fields;
+    }
+
+    /// 把组件在应用时求出的值写回 field store 的 `path`（不带 `field:` 前缀），例如意图解析成的具体取值。
+    /// 本条事件成功返回后按 `field:` 更新的规则落地并计入 store 预算，同一消息里的后续操作与快照都看到它。
+    pub fn write_field(&mut self, path: impl Into<String>, value: Value) {
+        self.field_writes.push((path.into(), value));
+    }
+
+    pub(crate) fn take_field_writes(&mut self) -> Vec<(String, Value)> {
+        std::mem::take(&mut self.field_writes)
     }
 
     pub fn effect(&mut self, effect: Effect) {

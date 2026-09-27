@@ -2,10 +2,10 @@
 //! 对象逐层合并、数组与标量整值覆盖：store 只记客户端写过的路径，顶层覆盖会让
 //! `profile.name` 的一次编辑抹掉 `profile` 下的其余字段。
 
-use super::budget::{index, FieldLimit, Meter};
+use super::budget::{self, index, FieldLimit, Meter};
 use super::reference::{self, ITEM_REF};
 use super::rendered::{shape, RenderedCollection, RenderedCollections, COPIES_SUFFIX};
-use super::{get_path, path_within_limits, write_path};
+use super::{get_path, get_path_mut, path_within_limits, write_path};
 use serde_json::{Map, Value};
 use std::cell::OnceCell;
 
@@ -231,9 +231,9 @@ pub(super) fn indices_exist(store: &Value, segments: &[&str]) -> bool {
     true
 }
 
-/// store 缺目标数组时按渲染登记先建立：按视图渲染的写成引用，按声明值渲染的拷入声明值。
-/// 组件 state 有数组却没有视图登记时返回 false：建数组要么泄漏未渲染的条目，
-/// 要么用只含一条的新数组盖掉其余条目，写入整条丢弃。
+/// store 缺目标数组，或已有数组里的引用绑不上当前组件 state（合并视图已让位给组件 state）时，
+/// 按渲染登记重新建立：按视图渲染的写成引用，按声明值渲染的拷入声明值，操作因此落在页面展示的坐标上。
+/// 组件 state 有数组却没有视图登记时返回 false：建数组要么泄漏未渲染的条目，要么盖掉其余条目。
 pub(super) fn materialize(
     store: &mut Value,
     path: &str,
@@ -254,20 +254,50 @@ pub(super) fn materialize(
             continue;
         }
         let prefix = segments[..end].join(".");
-        if get_path(store, &prefix).is_some() {
+        let state = base_at(base.state(), store, &segments[..end]).and_then(Value::as_array);
+        let stale = match get_path(store, &prefix) {
+            Some(Value::Array(items)) => {
+                reference::bind(state.map_or(&[][..], Vec::as_slice), items).is_none()
+            }
+            Some(_) => false,
+            None => {
+                if !indices_exist(store, &segments[..end]) {
+                    return Ok(true);
+                }
+                false
+            }
+        };
+        if get_path(store, &prefix).is_some() && !stale {
             continue;
         }
-        if !indices_exist(store, &segments[..end]) {
-            return Ok(true);
-        }
-        let state = base_at(base.state(), store, &segments[..end]).and_then(Value::as_array);
         let items = match (base.collection(&prefix), state) {
             (Some(RenderedCollection::View), Some(state)) => reference::references(state),
             (Some(RenderedCollection::Declared(items)), None) => items.clone(),
             (_, Some(_)) => return Ok(false),
+            (_, None) if stale => {
+                if !discard(store, &prefix, meter)? {
+                    return Ok(false);
+                }
+                continue;
+            }
             (_, None) => continue,
         };
         write_path(store, &prefix, Value::Array(items), meter)?;
     }
+    Ok(true)
+}
+
+/// 删掉对象键上绑不上的数组：合并视图在那里本就没有数组，删后一致。数组里的元素不能删，
+/// 删了会让后面的下标移位，返回 false。
+fn discard(store: &mut Value, prefix: &str, meter: &mut Meter<'_>) -> Result<bool, FieldLimit> {
+    let (parent, key) = match prefix.rsplit_once('.') {
+        Some((parent, key)) => (get_path_mut(store, parent), key),
+        None => (Some(store), prefix),
+    };
+    let Some(Value::Object(fields)) = parent else {
+        return Ok(false);
+    };
+    meter.charge(|| budget::remove_key_delta(fields, key))?;
+    fields.remove(key);
     Ok(true)
 }

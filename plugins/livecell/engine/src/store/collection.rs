@@ -2,6 +2,7 @@
 //! `field:` 路径同构，嵌套 Repeater、TagsInput 的名字带作用域前缀，按 `.` 分段定位。
 
 use super::budget::{self, index, FieldLimit, Meter};
+use super::identity;
 use super::merge::{base_at, indices_exist, merged_array, CollectionBase};
 use super::reference::detach;
 use super::{
@@ -49,6 +50,16 @@ pub(super) fn apply_collection(
     if segments.len() > 1 && !path_within_limits(&segments) {
         return Err(FieldLimit::Path);
     }
+    let expect = match target {
+        FIELD_REMOVE => params.get(2),
+        FIELD_REORDER => params.get(3),
+        _ => None,
+    };
+    let merged = if target == FIELD_ADD || expect.is_some_and(by_id) {
+        identify(store, name, base, meter)?
+    } else {
+        None
+    };
     // 新条目没有组件 state 可绑，客户端参数里的引用标记不成立。
     let param = params.get(1).cloned().and_then(detach);
     let Some(items) = get_path(store, name).and_then(Value::as_array) else {
@@ -65,11 +76,6 @@ pub(super) fn apply_collection(
         return Ok(FieldApply::Consumed);
     };
     let index = index_param(params.get(1)).unwrap_or_default();
-    let expect = match target {
-        FIELD_REMOVE => params.get(2),
-        FIELD_REORDER => params.get(3),
-        _ => None,
-    };
     let index = match expect {
         None => index,
         Some(expect) => match locate(store, name, index, expect, base) {
@@ -80,10 +86,7 @@ pub(super) fn apply_collection(
     match target {
         FIELD_ADD | FIELD_APPEND => {
             // 引用组件 state 的条目在 store 里只有引用标记，新条目的 id 要避开它们解析后的 id。
-            let resolved = match target {
-                FIELD_ADD => merged_array(base.state(), store, name).unwrap_or_default(),
-                _ => Vec::new(),
-            };
+            let resolved = merged.unwrap_or_default();
             let Some(fresh) = additions(target, &resolved, param) else {
                 return Ok(FieldApply::Dropped);
             };
@@ -222,21 +225,48 @@ fn new_item(items: &[Value], item: Option<Value>) -> Option<Value> {
 }
 
 pub(super) fn next_item_key(items: &[Value]) -> Option<String> {
-    let mut max = 0_u64;
-    for item in items {
-        let Some(key) = item.get("id") else {
-            continue;
-        };
-        let n = match key {
-            Value::Number(number) => number.as_u64().unwrap_or(0),
-            Value::String(text) => text.parse().unwrap_or(0),
-            _ => 0,
-        };
-        if n > max {
-            max = n;
+    identity::max_id(items)
+        .checked_add(1)
+        .map(|key| key.to_string())
+}
+
+/// 按 `{"id": …}` 身份定位的调用。`{"token": …}` 这类控件自带的身份不需要补 id。
+pub(super) fn by_id(expect: &Value) -> bool {
+    expect
+        .as_object()
+        .is_some_and(|keys| keys.contains_key("id"))
+}
+
+/// `add` 与按 id 定位的调用应用前给合并视图里没有 `id` 的对象条目补上 `item_identities` 算出的 id：
+/// 按钮渲染时带的就是它，先补齐再定位、取新 id，同一次渲染上的后续按钮才对得上。补的 id 写成 store 覆写，
+/// 返回补齐之后的合并视图数组。
+pub(super) fn identify(
+    store: &mut Value,
+    name: &str,
+    base: &CollectionBase<'_>,
+    meter: &mut Meter<'_>,
+) -> Result<Option<Vec<Value>>, FieldLimit> {
+    let Some(mut merged) = merged_array(base.state(), store, name) else {
+        return Ok(None);
+    };
+    let Some(items) = get_path(store, name).and_then(Value::as_array) else {
+        return Ok(Some(merged));
+    };
+    if items.len() != merged.len() || !merged.iter().any(identity::lacks_id) {
+        return Ok(Some(merged));
+    }
+    let ids = identity::ids(&merged);
+    let mut identified = items.clone();
+    for ((slot, item), id) in identified.iter_mut().zip(&mut merged).zip(ids) {
+        if let (Some(id), Value::Object(slot), Value::Object(item)) = (id, slot, item) {
+            if matches!(item.get("id"), None | Some(Value::Null)) {
+                slot.insert("id".to_string(), id.clone());
+                item.insert("id".to_string(), id);
+            }
         }
     }
-    max.checked_add(1).map(|key| key.to_string())
+    write_path(store, name, Value::Array(identified), meter)?;
+    Ok(Some(merged))
 }
 
 fn reorder_item(items: &mut [Value], index: usize, direction: i64) {

@@ -1,6 +1,7 @@
 //! store 数组里引用组件 state 条目的 `$ref` 标记。形态、绑定与计账规则见 docs/LIVECELL.md 7.1。
 
 use super::budget::json_len;
+use super::identity::is_key;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::hash::BuildHasher;
@@ -12,44 +13,13 @@ const FINGERPRINT: &str = "fp";
 /// 绑定条目的序列化长度，只存在于服务端 store，快照里去掉。
 const BYTES: &str = "bytes";
 
-/// 条目身份：`id` 优先，其次 `key`，只认字符串与整数。Repeater 与 Builder 的 morph key 用同一规则。
-pub fn item_key(item: &Value) -> Option<String> {
-    identity(item).map(|id| match id {
-        Value::String(text) => text.clone(),
-        other => other.to_string(),
-    })
-}
-
-/// 集合按钮随 `$field.remove`、`$field.reorder` 与 `$field.duplicate` 发出的条目身份：对象按 `item_key`
-/// 的规则写成 `{"id": …}` 或 `{"key": …}`，字符串、数字与布尔就是它自己；其余没有身份，只能按位置。
-pub fn item_identity(item: &Value) -> Option<Value> {
-    match item {
-        Value::Object(fields) => {
-            let id = identity(item)?;
-            let name = if fields.get("id") == Some(id) {
-                "id"
-            } else {
-                KEY
-            };
-            Some(Value::Object(Map::from_iter([(
-                name.to_string(),
-                id.clone(),
-            )])))
-        }
-        Value::String(_) | Value::Number(_) | Value::Bool(_) => Some(item.clone()),
-        _ => None,
-    }
-}
-
+/// 引用绑定组件 state 条目用的键：`id` 优先，其次 `key`。组件 state 只由服务端改写，页面上改的 `key`
+/// 只落在 store 覆写里，绑定不随它变化。
 fn identity(item: &Value) -> Option<&Value> {
     let fields = item.as_object()?;
-    ["id", KEY].into_iter().find_map(|name| {
-        fields.get(name).filter(|id| match id {
-            Value::String(_) => true,
-            Value::Number(number) => number.is_i64() || number.is_u64(),
-            _ => false,
-        })
-    })
+    ["id", KEY]
+        .into_iter()
+        .find_map(|name| fields.get(name).filter(|id| is_key(id)))
 }
 
 /// 进程内随机密钥的 SipHash：指纹不可逆，页面没有渲染的字段不能从它反推。

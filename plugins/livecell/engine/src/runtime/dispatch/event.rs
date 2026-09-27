@@ -87,8 +87,15 @@ impl LivecellRuntime {
             let outcome = state.component.event(event, &mut context).await;
             // 组件返回后立即交还引用，下一次写入的 make_mut 才不必整份复制 store。
             context.set_fields(None);
+            let writes = context.take_field_writes();
             match outcome {
-                Ok(()) => {}
+                Ok(()) => {
+                    let limit = self.inner.config.max_field_store_bytes;
+                    if let Err(limit) = write_fields(&mut state, writes, limit) {
+                        error = Some(field_limit_error(limit, operation_index));
+                        break;
+                    }
+                }
                 Err(_) if apply == crate::store::FieldApply::Written => {
                     let _ = context.take_return_value();
                 }
@@ -289,6 +296,32 @@ impl LivecellRuntime {
         remember_processed(&mut state, message, response.clone(), &self.inner.config);
         Ok(response)
     }
+}
+
+/// `EventContext::write_field` 的写入按 `field:` 更新落地；绑不上的写入整条丢弃，与客户端写入同一规则。
+fn write_fields(
+    page: &mut PageState,
+    writes: Vec<(String, serde_json::Value)>,
+    limit: usize,
+) -> Result<(), crate::store::FieldLimit> {
+    for (path, value) in writes {
+        let event = ComponentEvent {
+            target: format!("field:{path}"),
+            payload: serde_json::json!({"value": value}),
+            operation: ComponentOperation::Update { value },
+        };
+        let component = page.component.as_ref();
+        let load = || component.schema_state();
+        let base = crate::store::CollectionBase::lazy(&load).with_collections(&page.collections);
+        crate::store::apply_field_operation_within(
+            std::sync::Arc::make_mut(&mut page.field_store),
+            &mut page.store_bytes,
+            limit,
+            &event,
+            &base,
+        )?;
+    }
+    Ok(())
 }
 
 fn field_limit_error(limit: crate::store::FieldLimit, operation_index: usize) -> CommandError {

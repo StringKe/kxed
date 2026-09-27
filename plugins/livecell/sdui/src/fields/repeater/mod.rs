@@ -290,6 +290,7 @@ impl Repeater {
             clone_payload: cloneable
                 && !collecting(ctx)
                 && self.add_name(ctx).starts_with("$field."),
+            identities: Vec::new(),
         }
     }
 }
@@ -306,6 +307,8 @@ pub(super) struct ItemPlan {
     pub collapsed: bool,
     /// 复制交给 `$field.duplicate` 时，条目渲染要顺带记下页面可见的字段路径登记给 runtime。
     pub clone_payload: bool,
+    /// 每个条目随集合按钮发出的身份，按渲染下标排列。
+    pub identities: Vec<Option<Value>>,
 }
 
 fn item_count(value: Option<&Value>) -> usize {

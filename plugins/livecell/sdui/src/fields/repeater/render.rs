@@ -30,7 +30,8 @@ impl Repeater {
         }
         let control = {
             let ctx = prepared.ctx();
-            let plan = self.plan(&ctx, items.len());
+            let mut plan = self.plan(&ctx, items.len());
+            plan.identities = self.identities(&ctx, &prepared.name, &keys);
             let layout = self.layout();
             let body = match layout {
                 RepeaterLayout::Table => self.table_body(&prepared, &ctx, &items, &keys, &plan),
@@ -109,6 +110,19 @@ impl Repeater {
         control.to_html()
     }
 
+    /// 已在合并视图里的条目按 `store::item_identities` 取身份；声明值渲染的条目在 runtime 物化成
+    /// `{"id": key}`，身份就是 key。一维数组的条目是标量，没有身份，按钮只带位置。
+    fn identities(&self, ctx: &ClosureCtx<'_>, name: &str, keys: &[String]) -> Vec<Option<Value>> {
+        let stored = stored_items(ctx, name);
+        if matches!(ctx.get(name), Some(Value::Array(_))) {
+            return crate::store::item_identities(stored);
+        }
+        let declared = self.layout() != RepeaterLayout::Simple;
+        keys.iter()
+            .map(|key| declared.then(|| json!({"id": key})))
+            .collect()
+    }
+
     /// 可复制的条目把渲染过的字段登记给 runtime，`$field.duplicate` 只复制这些字段。
     pub(super) fn item_actions<'a>(
         &self,
@@ -122,12 +136,7 @@ impl Repeater {
         if plan.clone_payload {
             register_copies(ctx, &prepared.name, key, rendered.fields());
         }
-        // 声明值渲染的条目在 runtime 物化成 `{"id": key}`，身份因此就是 key；一维数组的声明条目是 null，没有身份。
-        let identity = match stored_items(ctx, &prepared.name).get(index) {
-            Some(item) => crate::store::item_identity(item),
-            None if self.layout() != RepeaterLayout::Simple => Some(json!({"id": key})),
-            None => None,
-        };
+        let identity = plan.identities.get(index).cloned().flatten();
         ItemActions {
             reorder: self.reorder_name(ctx),
             delete: self.delete_name(ctx),

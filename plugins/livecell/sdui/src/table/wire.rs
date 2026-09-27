@@ -149,7 +149,7 @@ impl TableState {
         self.current_selection(crate::store::get_path(field_store, &self.selected_path()))
     }
 
-    /// store 里的数组由浏览器写入，全选意图在应用时已解析成 key 时以它为准。只保留当前页记录的 key，
+    /// store 里的数组由浏览器勾选或 `handle` 写回全选解析出的 key，本进程里的全选结果优先。只保留当前页记录的 key，
     /// 去重后最多 `MAX_PER_PAGE` 条，批量动作因此碰不到别页或别的租户的记录。选中集合作废之后
     /// 一律按空集合处理，store 里的旧 key 在下一次勾选时被整份覆盖。
     fn current_selection(&self, stored: Option<&Value>) -> Vec<String> {

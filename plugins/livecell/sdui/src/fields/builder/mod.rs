@@ -184,6 +184,7 @@ impl Builder {
             clone_payload: cloneable
                 && !collecting(ctx)
                 && self.add_name(ctx).starts_with("$field."),
+            identities: Vec::new(),
         }
     }
 
@@ -210,6 +211,8 @@ pub(super) struct BlockPlan {
     pub previews: bool,
     /// 复制交给 `$field.duplicate` 时，块体渲染要顺带记下页面可见的字段路径登记给 runtime。
     pub clone_payload: bool,
+    /// 每块随集合按钮发出的身份，按渲染下标排列。
+    pub identities: Vec<Option<serde_json::Value>>,
 }
 
 fn resolve(action: &Option<Closure<String>>, default: &str, ctx: &ClosureCtx<'_>) -> String {

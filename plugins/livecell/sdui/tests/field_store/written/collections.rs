@@ -116,11 +116,29 @@ pub(super) fn rows() -> Vec<Row> {
                 render: |context| context.render(KeyValue::make("headers")),
             },
             actions: |html| {
-                let rows = ["key-value:headers:0\"", "key-value:headers:1\""];
+                let rows = ["value=\"ka\"", "value=\"kb\""];
                 each(html, &rows, "Remove entry")
             },
             present: &["value=\"kc\""],
             absent: &["value=\"ka\"", "value=\"kb\""],
+        },
+        Row {
+            name: "KeyValue removes the row whose key was just edited on the same render",
+            page: Page {
+                state: json!({"headers": [
+                    {"key": "ka", "value": "va"},
+                    {"key": "kb", "value": "vb"},
+                ]}),
+                render: |context| context.render(KeyValue::make("headers")),
+            },
+            actions: |html| {
+                vec![
+                    Act::Type("field:headers.0.key", json!("kz")),
+                    Act::Click(clicked_in(html, "value=\"ka\"", "Remove entry")),
+                ]
+            },
+            present: &["value=\"kb\""],
+            absent: &["value=\"kz\"", "value=\"ka\"", "value=\"va\""],
         },
         Row {
             name: "TagsInput removes two chips clicked on one render",

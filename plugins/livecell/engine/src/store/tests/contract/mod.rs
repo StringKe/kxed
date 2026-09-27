@@ -1,6 +1,6 @@
 //! 读后写合同的不变量表：每个 `$field.*` 操作作用在 store 上之后的合并视图，必须等于同一操作
 //! 直接作用在操作前合并视图上的结果。覆盖顶层与条目作用域、已有值、缺失下标、解析不了的下标、
-//! 带 `$ref` 的 store、首屏与重挂，以及同一次渲染上先后发出的两个操作。
+//! 带 `$ref` 的 store、引用已绑不上的 store、首屏与重挂，以及同一次渲染上先后发出的两个操作。
 
 mod model;
 
@@ -9,8 +9,9 @@ use crate::store::rendered::{RenderedCollection, RenderedCollections};
 use model::{lookup, model};
 use std::collections::BTreeMap;
 
-/// 首屏的组件 state；重挂取回的 state 把条目顺序反过来，引用只能按身份绑定。
-fn component(remount: bool) -> Value {
+/// 首屏的组件 state；重挂取回的 state 把条目顺序反过来，引用只能按身份绑定。`stale` 是 store 物化之后
+/// 事件重新取数、条目 a 已被删掉的 state：store 里的引用数组绑不上，合并视图让位给它。
+fn component(remount: bool, stale: bool) -> Value {
     let mut state = json!({
         "step": 2,
         "at": "2026-02-11T09:30",
@@ -24,6 +25,10 @@ fn component(remount: bool) -> Value {
         let items = state["items"].as_array_mut().expect("items");
         items.reverse();
         items[1]["links"].as_array_mut().expect("links").reverse();
+    }
+    if stale {
+        let items = state["items"].as_array_mut().expect("items");
+        items.retain(|item| item["id"] != "a");
     }
     state
 }
@@ -67,6 +72,8 @@ enum Case {
     MissingIndex,
     Unparsable,
     Referenced,
+    /// 带引用的 store 物化之后组件 state 变了，store 数组已绑不上。
+    Stale,
 }
 
 /// 客户端在首屏上改过的 store：数组里只有引用与覆写。
@@ -131,8 +138,11 @@ fn intents(paths: &Paths<'_>, view: &Value) -> Vec<ComponentEvent> {
             vec![json!(paths.at), json!("2026-03-05"), json!("09:30")],
         ),
     ];
-    for (at, item) in shown.into_iter().flatten().enumerate().take(2) {
-        let identity = json!({"id": item["id"]});
+    let identities = shown
+        .map(|items| item_identities(items))
+        .unwrap_or_default();
+    for (at, identity) in identities.into_iter().enumerate().take(2) {
+        let identity = identity.expect("rendered items carry an id");
         let collection = json!(paths.collection);
         events.push(call(
             FIELD_REMOVE,
@@ -210,18 +220,19 @@ fn scope_paths(item_scoped: bool, case: Case) -> (Paths<'static>, Value) {
 
 #[test]
 fn every_field_operation_acts_on_the_merged_view_in_every_scope_and_phase() {
-    let first = || component(false);
+    let first = || component(false, false);
     let initial_view = merge_schema(first(), &json!({}));
     let initial = rendered(&initial_view);
     let referenced = edited(&CollectionBase::lazy(&first).with_collections(&initial));
     for remount in [false, true] {
-        let load = move || component(remount);
         for case in [
             Case::Existing,
             Case::MissingIndex,
             Case::Unparsable,
             Case::Referenced,
+            Case::Stale,
         ] {
+            let load = move || component(remount, case == Case::Stale);
             for item_scoped in [false, true] {
                 let (paths, index) = scope_paths(item_scoped, case);
                 let index = match case {
@@ -232,7 +243,7 @@ fn every_field_operation_acts_on_the_merged_view_in_every_scope_and_phase() {
                 let loaded = merge_schema(load(), &json!({}));
                 let collections = rendered(&loaded);
                 let before = match (case, remount) {
-                    (Case::Referenced, false) => referenced.clone(),
+                    (Case::Referenced, false) | (Case::Stale, _) => referenced.clone(),
                     (Case::Referenced, true) => replay(
                         &referenced,
                         &CollectionBase::lazy(&load).with_collections(&collections),

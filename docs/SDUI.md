@@ -135,7 +135,7 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 fn event<'a>(&'a mut self, event: ComponentEvent, context: &'a mut EventContext<'_>) -> ComponentFuture<'a> {
     Box::pin(async move {
-        if self.table.handle_event(&event).await == TableEvent::Reload {
+        if self.table.handle(&event, context).await == TableEvent::Reload {
             self.table.sync_url(context);
         }
         Ok(())
@@ -162,7 +162,7 @@ let table = table.declare(capabilities);
 
 `TableState::load` 交给数据源的查询带着 `TableQuery::capabilities()`，其中包含声明与 `with_defaults` 里的服务端维度。自定义 `RecordSource` 可以据此再做一次白名单检查。`capabilities()` 为 `None` 表示查询完全由服务端代码构造，没有经过 URL 或 wire。
 
-`TableState::apply_event` 按表名精确匹配后返回三态：`Ignored` 表示目标不属于本表，调用方必须原样放行给其他组件；`Unchanged` 表示已应用但查询没变；`Reload` 表示查询变了。`handle_event` 在 `Reload` 时顺带取数，`sync_url` 走 `EventContext::navigate`：新地址上重新 mount 一次，旧 page 随即释放，因此浏览器回退、粘贴链接与换进程重挂都落回同一页。一页放多张表时，`users` 的翻页不会落到 `users_archive` 上。
+`TableState::apply_event` 按表名精确匹配后返回三态：`Ignored` 表示目标不属于本表，调用方必须原样放行给其他组件；`Unchanged` 表示已应用但查询没变；`Reload` 表示查询变了。`handle_event` 在 `Reload` 时顺带取数；组件的 `event` 用 `handle`，它在 `handle_event` 之外把应用时解析出的整页选择写回 field store。`sync_url` 走 `EventContext::navigate`：新地址上重新 mount 一次，旧 page 随即释放，因此浏览器回退、粘贴链接与换进程重挂都落回同一页。一页放多张表时，`users` 的翻页不会落到 `users_archive` 上。
 
 数据源只有「按查询取一页记录」一个语义，没有查询构造器、关系或迁移概念，SQL、HTTP、缓存与内存集合都能实现它：
 
@@ -215,9 +215,9 @@ impl RecordSource for Users {
 
 表格控件写在 `field:$table.<表>.<键>` 命名空间下（纯数字表名在 field path 中写成 `_<表>`，例如 `$table._2024`，否则 store 会把 `$table` 建成数组并冲掉同页其他表的状态；URL 键前缀仍用原表名）：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols` 与 `selected`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，参数 `[from, to, key]`，`TableState::reorder` 按 key 在应用时的这一页找被拖的行、落点按渲染时的位移平移，解回 `TableReorder`；key 已不在这一页或落点越界时返回 `None`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义。`Table::edit(ctx, event)` 把事件解回 `TableEdit { column, key, value }` 并在服务端复核：列必须是本表声明的可编辑列（`TableColumn::accepts_edit`，默认拒绝）且 `visible` 按表级上下文求值为真（列显隐开关是用户偏好，不参与复核），行必须在当前页，该行的 `disabled` 求值为假，下拉值必须在选项内，开关与勾选框只收布尔值；任一不满足返回 `None`。前端的 disabled 与选项只是展示，handler 只写回 `Table::edit` 放行的编辑，service 仍按可信 `Viewer` 表达租户与行级条件。
 
-`selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。整页选择按钮写入 `{"$page": true}`，`TableState` 在应用时把它解析成那一刻这一页的 key，再勾选或取消任一行时改回浏览器写入的数组；重挂后未解析的整页选择按空集合读出。`bulk_actions` 的求值根是合成记录 `{"selected": [...], "count": n}`，它是渲染时的集合，只用于决定按钮是否出现；handler 执行批量动作时用 `TableState::selection(context.field_store())` 取应用时的选中集合，不用按钮参数里的 key。`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
+`selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。整页选择按钮发出意图 `{"$page": true}`，`TableState::handle` 在应用时把它解析成那一刻这一页的 key，并经 `EventContext::write_field` 把 key 数组写回 `$table.<表>.selected`，store 与快照里不留意图，重挂与跨节点重挂后新的 `TableState` 读回同一选中集合；再勾选或取消任一行时改回浏览器写入的数组。`bulk_actions` 的求值根是合成记录 `{"selected": [...], "count": n}`，它是渲染时的集合，只用于决定按钮是否出现；handler 执行批量动作时用 `TableState::selection(context.field_store())` 取应用时的选中集合，不用按钮参数里的 key。`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
 
-查询一变，选中集合当场失效：`selection_stale` 置位后 `TableState::selected` 返回空集合，批量动作因此不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，需要保留时写 `TableState::keep_selection_on_reload`。组件写不了 runtime 持有的 field store，清空只在服务端表达；用户下一次勾选带回完整数组即自愈。
+查询一变，选中集合当场失效：`selection_stale` 置位后 `TableState::selected` 返回空集合，批量动作因此不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，需要保留时写 `TableState::keep_selection_on_reload`。失效只由 `selection_stale` 在服务端表达，store 里的数组不改写；用户下一次勾选带回完整数组即自愈。
 
 筛选器是 `TableFilter` 实现。内置四种：`SelectFilter`（单选或多选）、`TernaryFilter`（是/否/全部）、`DateRangeFilter`（一维展开成 `<键>_from` 与 `<键>_to` 两个键）与 `CustomFilter`（任意 `Schema`）。它们渲染进折叠的筛选面板，已生效的维度另外渲染一条指示带与清除链接。同一个筛选值经 URL 与经 wire 回传解出同一种 JSON 形状，回解规则以 `TableState::defaults` 里该维的默认值为准。
 

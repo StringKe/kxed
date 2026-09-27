@@ -101,17 +101,18 @@ impl RepeaterColumn {
     }
 }
 
-/// 从 store 的对象数组重建条目：`id` 或 `key`（字符串或整数）作为 morph 键，缺席时退回下标。
+/// 从 store 的对象数组重建条目：morph 键取 `store::item_keys`，与按钮身份和复制登记同一个值。
 pub(super) fn owned_items(
     schema: &SchemaSource,
     ctx: &ClosureCtx<'_>,
     name: &str,
 ) -> Vec<RepeaterItem> {
-    stored_items(ctx, name)
+    let items = stored_items(ctx, name);
+    items
         .iter()
-        .enumerate()
-        .map(|(index, item)| RepeaterItem {
-            key: Closure::value(item_key(item, index)),
+        .zip(crate::store::item_keys(items))
+        .map(|(item, key)| RepeaterItem {
+            key: Closure::value(key),
             label: item
                 .get("label")
                 .and_then(Value::as_str)
@@ -133,9 +134,4 @@ pub(super) fn stored_items<'a>(ctx: &ClosureCtx<'a>, name: &str) -> &'a [Value] 
         Some(Value::Array(items)) => items.as_slice(),
         _ => &[],
     }
-}
-
-/// 与 runtime 引用条目的身份同一规则，morph key 因此就是 store 快照里引用用的那个值。
-fn item_key(item: &Value, index: usize) -> String {
-    crate::store::item_key(item).unwrap_or_else(|| index.to_string())
 }

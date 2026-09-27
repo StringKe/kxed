@@ -46,7 +46,7 @@ fn reordering_targets_the_owning_array_and_stops_at_the_edges() {
     );
     assert!(
         html.contains(
-            "data-livecell-params=\"[&quot;headers&quot;,0,1,{&quot;key&quot;:&quot;accept&quot;}]\""
+            "data-livecell-params=\"[&quot;headers&quot;,0,1,{&quot;id&quot;:&quot;1&quot;}]\""
         ),
         "{html}"
     );

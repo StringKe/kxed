@@ -1,6 +1,6 @@
 //! Builder 的渲染：块外壳、折叠体、只读预览与 block picker。
 
-use super::block::{owned_blocks, stored_blocks};
+use super::block::owned_blocks;
 use super::target::{encode, BlockTarget};
 use super::{BlockPlan, Builder, BuilderBlock, BuilderType};
 use crate::schema::{
@@ -34,7 +34,15 @@ impl Builder {
         }
         let control = {
             let ctx = prepared.ctx();
-            let plan = self.block_plan(&ctx, blocks.len());
+            let mut plan = self.block_plan(&ctx, blocks.len());
+            // 声明值渲染的块在 runtime 物化成 `{"id": key, "kind": kind}`，身份因此就是 key。
+            plan.identities = match ctx.get(&prepared.name) {
+                Some(serde_json::Value::Array(stored)) => crate::store::item_identities(stored),
+                _ => identities
+                    .iter()
+                    .map(|(key, _)| Some(json!({"id": key})))
+                    .collect(),
+            };
             let rendered = blocks
                 .iter()
                 .zip(&identities)
@@ -180,17 +188,12 @@ impl Builder {
             fields.push("kind".to_string());
             register_copies(ctx, &prepared.name, &identity.0, fields);
         }
-        // 声明值渲染的块在 runtime 物化成 `{"id": key, "kind": kind}`，身份因此就是 key。
-        let located = stored_blocks(ctx, &prepared.name).get(index).map_or_else(
-            || Some(json!({"id": identity.0})),
-            crate::store::item_identity,
-        );
         let target = BlockTarget {
             name: &prepared.name,
             index,
             key: &identity.0,
             kind: &identity.1,
-            identity: located,
+            identity: plan.identities.get(index).cloned().flatten(),
         };
         let reorder = self.reorder_name(ctx);
         let mut actions = HtmlDiv::new().class(ElementKind::BUILDER_ACTIONS.default_classes());

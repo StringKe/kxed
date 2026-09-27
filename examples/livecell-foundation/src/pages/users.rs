@@ -158,7 +158,7 @@ impl LiveComponent for UsersPage {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
-            match self.table.handle_event(&event).await {
+            match self.table.handle(&event, context).await {
                 // 查询变了就把它写回地址：浏览器回退、粘贴链接与换进程重挂都能重建这一页。
                 TableEvent::Reload => {
                     self.table.sync_url(context);

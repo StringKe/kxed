@@ -107,6 +107,14 @@ pub(super) fn remove_delta(items: &[Value], index: usize) -> isize {
     }
 }
 
+/// 从对象里删掉一个键，与 `slot_delta` 新增一个键互逆。
+pub(super) fn remove_key_delta(map: &serde_json::Map<String, Value>, key: &str) -> isize {
+    match map.get(key) {
+        Some(old) => -signed(entry_len(key, charged_len(old)) + comma(map.len() - 1)),
+        None => 0,
+    }
+}
+
 fn slot_delta(map: &serde_json::Map<String, Value>, key: &str, value_len: usize) -> isize {
     match map.get(key) {
         Some(old) => signed(value_len) - signed(charged_len(old)),

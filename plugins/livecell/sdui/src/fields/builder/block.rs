@@ -99,8 +99,8 @@ pub(super) fn owned_blocks(
     };
     items
         .iter()
-        .enumerate()
-        .map(|(index, item)| {
+        .zip(crate::store::item_keys(items))
+        .map(|(item, key)| {
             let kind = item
                 .get("kind")
                 .and_then(Value::as_str)
@@ -108,7 +108,7 @@ pub(super) fn owned_blocks(
                 .to_string();
             let declared = types.iter().find(|block| block.name.get(ctx) == kind);
             BuilderBlock {
-                key: Closure::value(block_key(item, index)),
+                key: Closure::value(key),
                 kind: Closure::value(kind),
                 label: None,
                 icon: None,
@@ -118,16 +118,4 @@ pub(super) fn owned_blocks(
             }
         })
         .collect()
-}
-
-pub(super) fn stored_blocks<'a>(ctx: &ClosureCtx<'a>, name: &str) -> &'a [Value] {
-    match ctx.get(name) {
-        Some(Value::Array(items)) => items.as_slice(),
-        _ => &[],
-    }
-}
-
-/// 与 runtime 引用条目的身份同一规则，morph key 因此就是 store 快照里引用用的那个值。
-fn block_key(item: &Value, index: usize) -> String {
-    crate::store::item_key(item).unwrap_or_else(|| index.to_string())
 }

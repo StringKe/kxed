@@ -171,7 +171,8 @@ impl TagsInput {
     }
 }
 
-/// 删除带上 tag 本身作为身份：同一次渲染上先删了前面的 tag，这个下标已经指向别的 tag。
+/// 删除带上 tag 本身作为身份：tag 集合里值就是条目，页面没有逐个改 tag 的控件；同一次渲染上
+/// 先删了前面的 tag，这个下标已经指向别的 tag。
 fn chip(name: &str, index: usize, value: &str) -> Html {
     let params =
         serde_json::to_string(&[Value::from(name), Value::from(index), Value::from(value)])

@@ -307,7 +307,7 @@ impl<R: ResourceContract> LiveComponent for ListPage<R> {
             let result = if self.actions.apply(&event) {
                 Ok(())
             } else {
-                match self.table.handle_event(&event).await {
+                match self.table.handle(&event, context).await {
                     // 查询变了就写回地址，浏览器回退与换进程重挂都能重建这一页。
                     TableEvent::Reload => {
                         self.table.sync_url(context);

@@ -45,6 +45,7 @@ fn users_table(state: &TableState) -> Table {
         .column(TextColumn::make("name").sortable())
         .column(TextColumn::make("team.name").label("Team"))
         .searchable()
+        .selectable()
 }
 
 impl LiveComponent for UsersPage {
@@ -64,7 +65,7 @@ impl LiveComponent for UsersPage {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
-            if self.table.handle_event(&event).await == TableEvent::Reload {
+            if self.table.handle(&event, context).await == TableEvent::Reload {
                 self.table.sync_url(context);
             }
             Ok(())
@@ -271,4 +272,40 @@ async fn undeclared_query_keys_from_the_url_and_the_wire_are_dropped() {
         .effects
         .iter()
         .any(|effect| matches!(effect, Effect::Navigate { .. })));
+}
+
+/// 修复前全选只把意图 `{"$page": true}` 留在 store 与快照里，新 incarnation 的 `TableState`
+/// 读不出 key，重挂后一行都没有选中。
+#[tokio::test]
+async fn a_page_selection_survives_a_remount_on_a_fresh_incarnation() {
+    let owner = runtime();
+    let viewer = Viewer::anonymous();
+    let mounted = owner.mount("/users", None, viewer.clone()).await.unwrap();
+    let target = "field:$table.users.selected";
+    let mut select = navigate(&mounted, mounted.revision, "a1", target);
+    select.kind = ClientKind::Event;
+    select.payload = json!({"value": {"$page": true}});
+    select.updates = vec![ComponentUpdate {
+        path: target.to_string(),
+        value: json!({"$page": true}),
+    }];
+    let selected = owner.handle(select, &viewer).await.unwrap();
+    assert_eq!(selected.error, None);
+    let html = morph_html(&selected);
+    let marker = "data-livecell-store data-livecell-key=\"lc-store\">";
+    let start = html.find(marker).expect("store snapshot") + marker.len();
+    let end = start + html[start..].find("</script>").expect("snapshot end");
+    let store: Value = serde_json::from_str(&html[start..end]).expect("snapshot is JSON");
+    assert_eq!(store["$table"]["users"]["selected"], json!(["1", "2", "3"]));
+
+    let mut remount = navigate(&mounted, 9, "r1", "/users");
+    remount.kind = ClientKind::Remount;
+    remount.updates = vec![ComponentUpdate {
+        path: "field:$table".to_string(),
+        value: store["$table"].clone(),
+    }];
+    let remounted = runtime().remount(remount, &viewer, None).await.unwrap();
+    let html = morph_html(&remounted.response);
+    assert_eq!(html.matches(" checked").count(), 3, "{html}");
+    assert!(html.contains("aria-pressed=\"true\""), "{html}");
 }

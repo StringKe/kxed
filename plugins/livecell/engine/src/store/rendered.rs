@@ -16,7 +16,7 @@ pub enum RenderedCollection {
     /// 计数字段展示的当前值（向导的当前步、月历的当前月序号）与它依据的合并视图取值 `read`。
     /// `$field.next` 与 `$field.prev` 在 `read` 未变时从 `shown` 起算。
     Cursor { shown: i64, read: Option<Value> },
-    /// 集合里每个可复制条目（按 `item_key`，没有身份时按渲染下标）在页面上渲染过的相对字段路径，
+    /// 集合里每个可复制条目（键取 `item_keys`）在页面上渲染过的相对字段路径，
     /// 登记在 `{集合路径}:copy` 下；`$field.duplicate` 只复制这些路径，`""` 表示整条。
     Copies(BTreeMap<String, Vec<String>>),
 }

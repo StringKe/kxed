@@ -135,7 +135,7 @@ pub(super) fn model(
         }
         (FIELD_DUPLICATE, Some(mut items), Some(at)) => {
             let source = items.get(at).cloned();
-            let key = source.as_ref().and_then(item_key);
+            let key = item_keys(&items).into_iter().nth(at);
             let fields = copies.zip(key).and_then(|(copies, key)| copies.get(&key));
             let (Some(source), Some(fields)) = (source, fields) else {
                 return view.clone();
