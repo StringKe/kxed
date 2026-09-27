@@ -112,7 +112,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 `schedule_cron` 持久保存具体 Task 实例、UTC 表达式和执行选项，返回 `CronHandle<T>`。`lookup_schedule::<T>(id).await` 在内存模式和持久模式下都是异步入口；持久模式直接读取数据库，重启后无需先在本机重新注册同一计划。句柄的 `cancel` 和 `occurrences` 可由任意连接相同存储的进程调用。
 
-`CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 day-of-week 需要换算的 5 field 表达式保存原文，每次读取时按 crontab 解释，其余保存 7 field 形式。同内容重复注册返回已有代次，不重置游标。取消后重建使用相同 id 和新的随机 incarnation，已取消记录的模板由重建内容替换；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
+`CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 day-of-week 需要换算的 5 field 表达式保存原文（format 3），每次读取时按 crontab 解释，其余保存 7 field 形式；其中与这类 5 field 表达式共享 id 的 7 field 模板带 format 4 标记，其余为 format 2。换算之前的版本只写 format 2，读取时 format 2 与 format 4 都按引擎语义触发，注册路径据格式区分待认领的旧记录。同内容重复注册返回已有代次，不重置游标。取消后重建使用相同 id 和新的随机 incarnation，已取消记录的模板由重建内容替换；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
 
 数据库时钟决定首次触发和到期扫描。具备 `scheduling_enabled` 的进程在 Plugin 图激活后自动扫描已注册声明的计划。每轮最多扫描 `cron_scan_limit` 条计划，每条最多补跑 `cron_catch_up_limit` 个到期 occurrence；尚未补跑的部分保留在游标中。进程全部停止后再启动，也从最后一次已提交的游标继续。每个 occurrence 的相对执行时限在本次持久接纳时冻结，不从错过的 scheduled instant 扣除超时。
 

@@ -8,6 +8,7 @@ mod claim_locking;
 mod connection;
 mod cron_service;
 mod cron_store;
+mod cron_upgrade;
 mod faults;
 mod graph_service;
 mod graph_store;

@@ -30,12 +30,10 @@ impl TaskService {
         {
             return Err(CronScheduleError::TooLarge);
         }
-        let legacy = schedule
-            .legacy()
-            .map(|legacy| Template::new(T::MODE, legacy, payload.clone(), &options).encode())
-            .transpose()
-            .map_err(|_| CronScheduleError::TooLarge)?;
         let template = Template::new(T::MODE, schedule.persisted(), payload, &options);
+        let legacy = template
+            .legacy_encoding()
+            .map_err(|_| CronScheduleError::TooLarge)?;
         let id = template
             .id(T::IDENTITY, T::VERSION)
             .map_err(CronScheduleError::Storage)?;
@@ -81,7 +79,7 @@ impl TaskService {
                     TaskStoreError::IdempotencyConflict,
                 ));
             }
-            // 同一调用在星期换算前落库的记录按旧语义触发：取消它并以新模板在同一 id 上重建。
+            // 星期换算前落库的 format 2 记录由升级后首个同 id 调用认领：取消旧代次并以带格式标记的新模板重建。
             let cancel = durable.store.cancel_cron(
                 id,
                 record.incarnation,

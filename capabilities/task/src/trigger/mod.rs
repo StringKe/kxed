@@ -117,12 +117,21 @@ impl CronSchedule {
     }
 
     /// 字面展开按引擎语义解释时的计划，即星期换算之前同一表达式落库的形式。
-    pub(crate) fn legacy(&self) -> Option<Self> {
-        let identity = self.persisted_identity();
-        if identity == *self.normalized {
-            return None;
-        }
-        Self::parse(identity.into_owned()).ok()
+    pub(crate) fn literal_expansion(&self) -> Result<Self, TriggerError> {
+        Self::parse(self.persisted_identity().into_owned())
+    }
+
+    /// 本计划是否是某个 5 field 表达式的字面展开，且该表达式按 crontab 换算后语义不同，二者共享持久 id。
+    pub(crate) fn shadows_crontab(&self) -> bool {
+        let Some(crontab) = self
+            .source
+            .strip_prefix("0 ")
+            .and_then(|rest| rest.strip_suffix(" *"))
+        else {
+            return false;
+        };
+        crontab.split_whitespace().count() == 5
+            && Self::parse(crontab).is_ok_and(|parsed| parsed.normalized != self.source)
     }
 
     pub(crate) fn compiled(&self) -> Schedule {

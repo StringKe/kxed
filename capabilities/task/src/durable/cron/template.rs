@@ -47,13 +47,37 @@ impl Template {
             .map_err(|_| TaskStoreError::InvalidRecord)
     }
 
+    /// 星期换算之前的版本对 5 field 与其 7 field 字面展开写入相同的 format 2 字节，升级后据此识别待认领的旧记录。
+    pub fn legacy_encoding(&self) -> Result<Option<Bytes>, TaskStoreError> {
+        if self.format == ENGINE_FORMAT {
+            return Ok(None);
+        }
+        let Ok(schedule) = self.schedule.literal_expansion() else {
+            return Ok(None);
+        };
+        let legacy = Self {
+            format: ENGINE_FORMAT,
+            mode: self.mode,
+            schedule,
+            payload: self.payload.clone(),
+            retry: self.retry,
+            key: self.key.clone(),
+            affinity: self.affinity.clone(),
+            result_limit: self.result_limit,
+            timeout: self.timeout,
+        };
+        legacy.encode().map(Some)
+    }
+
     pub fn decode(input: &[u8]) -> Result<Self, TaskStoreError> {
         if input.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::CorruptRecord);
         }
         let template: Self =
             postcard::from_bytes(input).map_err(|_| TaskStoreError::CorruptRecord)?;
-        if template.format != format_of(&template.schedule) {
+        let expected = format_of(&template.schedule);
+        let unclaimed = template.format == ENGINE_FORMAT && expected == ENGINE_CLAIMED_FORMAT;
+        if template.format != expected && !unclaimed {
             return Err(TaskStoreError::CorruptRecord);
         }
         template
@@ -161,11 +185,18 @@ impl Template {
     }
 }
 
-/// format 3 保存需按 crontab 换算星期的 5 field 原文，旧版本读到时按损坏拒绝，不会用旧语义触发。
+const ENGINE_FORMAT: u8 = 2;
+const CRONTAB_FORMAT: u8 = 3;
+const ENGINE_CLAIMED_FORMAT: u8 = 4;
+
+/// format 3 保存需按 crontab 换算星期的 5 field 原文；format 4 标记当前版本以 7 field 注册、与 5 field 字面展开同 id 的计划。
+/// 两者在旧版本读到时按损坏拒绝，不会用旧语义触发；format 4 与 format 2 的触发语义相同。
 fn format_of(schedule: &CronSchedule) -> u8 {
-    if schedule.as_str() == schedule.normalized() {
-        2
+    if schedule.as_str() != schedule.normalized() {
+        CRONTAB_FORMAT
+    } else if schedule.shadows_crontab() {
+        ENGINE_CLAIMED_FORMAT
     } else {
-        3
+        ENGINE_FORMAT
     }
 }
