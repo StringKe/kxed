@@ -68,14 +68,17 @@ pub(crate) enum RuntimeTask {
     Plain(JoinHandle<()>),
     Http(JoinHandle<std::io::Result<()>>),
     UdpWriter(JoinHandle<()>),
+    /// 停机时要等已接纳的 datagram handler，与 HTTP 连接共用 Transport 切片。
+    UdpReceive(JoinHandle<()>),
 }
 
 impl RuntimeTask {
     pub(crate) fn is_finished(&self) -> bool {
         match self {
-            Self::Plain(task) => task.is_finished(),
+            Self::Plain(task) | Self::UdpWriter(task) | Self::UdpReceive(task) => {
+                task.is_finished()
+            }
             Self::Http(task) => task.is_finished(),
-            Self::UdpWriter(task) => task.is_finished(),
         }
     }
 
@@ -83,11 +86,16 @@ impl RuntimeTask {
         matches!(self, Self::UdpWriter(_))
     }
 
+    pub(super) fn is_udp_receive(&self) -> bool {
+        matches!(self, Self::UdpReceive(_))
+    }
+
     pub(super) fn abort_handle(&self) -> tokio::task::AbortHandle {
         match self {
-            Self::Plain(task) => task.abort_handle(),
+            Self::Plain(task) | Self::UdpWriter(task) | Self::UdpReceive(task) => {
+                task.abort_handle()
+            }
             Self::Http(task) => task.abort_handle(),
-            Self::UdpWriter(task) => task.abort_handle(),
         }
     }
 
@@ -112,6 +120,11 @@ impl RuntimeTask {
                 Ok(()) => None,
                 Err(error) if error.is_cancelled() => None,
                 Err(error) => Some(format!("UDP writer task: {error}")),
+            },
+            Self::UdpReceive(task) => match task.await {
+                Ok(()) => None,
+                Err(error) if error.is_cancelled() => None,
+                Err(error) => Some(format!("UDP receive task: {error}")),
             },
         }
     }
@@ -160,6 +173,7 @@ impl Drop for TrackedChildTask {
 pub(super) struct ShutdownTaskSet<'a> {
     runtime: &'a Runtime,
     runtime_tasks: Vec<RuntimeTask>,
+    udp_receivers: Vec<RuntimeTask>,
     udp_writers: Vec<RuntimeTask>,
     child_tasks: Vec<TrackedChildTask>,
 }
@@ -167,18 +181,22 @@ pub(super) struct ShutdownTaskSet<'a> {
 impl<'a> ShutdownTaskSet<'a> {
     pub(super) fn collect(runtime: &'a Runtime) -> Self {
         let tasks = std::mem::take(&mut *runtime.tasks.lock());
-        let (udp_writers, runtime_tasks) = tasks.into_iter().partition(RuntimeTask::is_udp_writer);
+        let (udp_writers, tasks): (Vec<_>, Vec<_>) =
+            tasks.into_iter().partition(RuntimeTask::is_udp_writer);
+        let (udp_receivers, runtime_tasks) =
+            tasks.into_iter().partition(RuntimeTask::is_udp_receive);
         let child_tasks = runtime.close_child_tasks().into_values().collect();
         Self {
             runtime,
             runtime_tasks,
+            udp_receivers,
             udp_writers,
             child_tasks,
         }
     }
 
     pub(super) fn abort_pending(&self) {
-        for task in &self.runtime_tasks {
+        for task in self.runtime_tasks.iter().chain(&self.udp_receivers) {
             task.abort();
         }
         for task in &self.udp_writers {
@@ -191,6 +209,10 @@ impl<'a> ShutdownTaskSet<'a> {
 
     pub(super) fn take_runtime_tasks(&mut self) -> Vec<RuntimeTask> {
         std::mem::take(&mut self.runtime_tasks)
+    }
+
+    pub(super) fn take_udp_receivers(&mut self) -> Vec<RuntimeTask> {
+        std::mem::take(&mut self.udp_receivers)
     }
 
     pub(super) fn take_udp_writers(&mut self) -> Vec<RuntimeTask> {

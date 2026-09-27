@@ -190,7 +190,7 @@ impl TransportPlugin {
         runtime
             .tasks
             .lock()
-            .push(RuntimeTask::Plain(spawn_udp_receive(
+            .push(RuntimeTask::UdpReceive(spawn_udp_receive(
                 socket,
                 self.udp.take(),
                 runtime.clone(),

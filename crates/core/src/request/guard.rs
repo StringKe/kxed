@@ -128,7 +128,7 @@ impl serde::Serialize for GuardName {
 impl<'de> serde::Deserialize<'de> for GuardName {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let name = String::deserialize(deserializer)?;
-        Self::new(name).map_err(serde::de::Error::custom)
+        Self::new(name).map_err(crate::config::config_schema_error)
     }
 }
 

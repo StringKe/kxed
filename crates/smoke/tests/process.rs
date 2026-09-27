@@ -75,24 +75,18 @@ fn spawn(workdir: PathBuf, http: SocketAddr) -> SmokeProcess {
 }
 
 #[test]
-fn a_foreign_listener_on_the_chosen_port_is_not_taken_as_readiness() {
+fn an_occupied_http_port_fails_startup_with_the_bind_error() {
     let workdir = tempfile::tempdir().expect("temporary working directory");
-    let foreign = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind foreign listener");
-    let http = foreign.local_addr().expect("foreign listener address");
-    std::thread::spawn(move || {
-        for mut stream in foreign.incoming().flatten() {
-            let mut request = [0_u8; 1024];
-            let _ = stream.read(&mut request);
-            let _ = stream.write_all(
-                b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nready",
-            );
-        }
-    });
+    let occupied = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("occupy a port");
+    let http = occupied.local_addr().expect("occupied port address");
     let mut process = spawn(workdir.path().to_path_buf(), http);
 
-    let startup = wait_until_ready(&mut process.child, http);
+    let status = wait_for_exit(&mut process.child);
+    drop(occupied);
 
-    assert!(!matches!(startup, Startup::Ready), "{startup:?}");
+    assert!(!status.success(), "kxed-smoke exited with {status}");
+    let output = std::fs::read_to_string(&process.log).expect("read process log");
+    assert!(output.contains("Address already in use"), "{output}");
 }
 
 #[derive(Debug)]
@@ -160,7 +154,7 @@ fn wait_for_exit(child: &mut Child) -> ExitStatus {
         }
         assert!(
             Instant::now() < deadline,
-            "kxed-smoke did not exit within {SHUTDOWN:?} after SIGTERM"
+            "kxed-smoke did not exit within {SHUTDOWN:?}"
         );
         std::thread::sleep(Duration::from_millis(50));
     }

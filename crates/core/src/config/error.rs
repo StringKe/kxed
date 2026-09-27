@@ -100,8 +100,18 @@ pub(crate) fn sanitized(error: &config::ConfigError) -> String {
     }
 }
 
+const SCHEMA_REASON: &str = "kxed schema: ";
+
+/// 标记不回显输入值的拒绝原因，配置诊断据此原样保留；未标记的 custom 消息可能带输入值，一律脱敏。
+pub fn config_schema_error<E: serde::de::Error>(reason: impl std::fmt::Display) -> E {
+    E::custom(format_args!("{SCHEMA_REASON}{reason}"))
+}
+
 /// serde 的类型错误原文带着输入值，只保留 `expected` 之后由 schema 给出的部分；缺字段与未知字段只含字段名。
 pub(crate) fn field_diagnostic(message: &str, key: &str, origin: Option<&str>) -> String {
+    if let Some(reason) = message.strip_prefix(SCHEMA_REASON) {
+        return located(format!("invalid value: {reason}"), Some(key), origin);
+    }
     let (head, expected) = message
         .rsplit_once(", expected ")
         .unwrap_or((message, "valid configuration"));
@@ -117,7 +127,10 @@ pub(crate) fn field_diagnostic(message: &str, key: &str, origin: Option<&str>) -
 }
 
 fn diagnostic(kind: &str, expected: &str, key: Option<&str>, origin: Option<&str>) -> String {
-    let mut message = format!("{kind}; expected {expected}");
+    located(format!("{kind}; expected {expected}"), key, origin)
+}
+
+fn located(mut message: String, key: Option<&str>, origin: Option<&str>) -> String {
     if let Some(key) = key {
         message.push_str(&format!(" for key `{key}`"));
     }

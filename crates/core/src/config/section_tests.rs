@@ -227,3 +227,60 @@ fn a_dotted_namespace_claims_only_its_own_subtree() {
         ["plugins.cache", "plugins.mial"]
     );
 }
+
+#[derive(Debug, Deserialize)]
+struct GuardChoice {
+    guard: crate::GuardName,
+}
+
+impl ConfigSection for GuardChoice {
+    const NAMESPACE: &'static str = "choice";
+}
+
+#[derive(Debug)]
+struct EchoingSection;
+
+impl<'de> Deserialize<'de> for EchoingSection {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let values = std::collections::BTreeMap::<String, String>::deserialize(deserializer)?;
+        Err(serde::de::Error::custom(format!("rejected {values:?}")))
+    }
+}
+
+impl ConfigSection for EchoingSection {
+    const NAMESPACE: &'static str = "echoing";
+}
+
+#[test]
+fn framework_schema_reasons_survive_redaction_while_other_custom_messages_do_not() {
+    let accepted = ConfigLoader::testing()
+        .with_override("choice.guard", "user")
+        .unwrap()
+        .load()
+        .unwrap();
+    assert_eq!(accepted.section::<GuardChoice>().unwrap().guard, "user");
+
+    let reserved = ConfigLoader::testing()
+        .with_override("choice.guard", "system")
+        .unwrap()
+        .load()
+        .unwrap()
+        .section::<GuardChoice>()
+        .unwrap_err()
+        .to_string();
+    assert!(
+        reserved.contains("reserved for framework actors"),
+        "{reserved}"
+    );
+    assert!(reserved.contains("key `choice.guard`"), "{reserved}");
+
+    let echoed = ConfigLoader::testing()
+        .with_override("echoing.token", "hunter2")
+        .unwrap()
+        .load()
+        .unwrap()
+        .section::<EchoingSection>()
+        .unwrap_err()
+        .to_string();
+    assert!(!echoed.contains("hunter2"), "{echoed}");
+}

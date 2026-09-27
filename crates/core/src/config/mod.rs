@@ -5,7 +5,7 @@ mod secret;
 mod source;
 mod text;
 
-pub use error::ConfigError;
+pub use error::{config_schema_error, ConfigError};
 pub use loader::ConfigLoader;
 pub use repository::{ConfigRepository, ConfigSection};
 pub use secret::{ExposeSecret, Secret, SecretString};

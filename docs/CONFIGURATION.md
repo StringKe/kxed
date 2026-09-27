@@ -144,7 +144,9 @@ ConfigLoader::with_default
 
 显式内存执行的 Cron 单轮 scan、catch-up 和 transfer 的上限 32 是代码常量，内部按 `1..=32` 校验，不提供配置项。
 
-旧的扁平环境变量和节点职责枚举是被拒绝的 legacy 入口。当前读取的 `KXED__*` 非 UTF-8 值与非法 environment/path 立即阻止 Repository 构造；RuntimeConfig 和已注册 Plugin 实际读取的 typed section 中，unknown field、validation error 和 required empty secret 阻止启动，不静默回退。没有 schema owner 读取的 namespace 保留为 raw config，供应用或其他 Plugin 显式取得。
+配置只读取 `KXED__*` 前缀的变量。进程环境和 `.env` 里的无前缀变量（如 `ROLE`、`POD_IP`、`NODE_ID`、`HTTP_BIND`）不参与配置，也不阻止启动。节点职责枚举 `KXED__FABRIC__ROLE` 是被拒绝的 legacy 入口，进程环境与 `.env` 中出现都会报错并给出替代配置。当前读取的 `KXED__*` 非 UTF-8 值与非法 environment/path 立即阻止 Repository 构造；RuntimeConfig 和已注册 Plugin 实际读取的 typed section 中，unknown field、validation error 和 required empty secret 阻止启动，不静默回退。没有 schema owner 读取的 namespace 保留为 raw config，供应用或其他 Plugin 显式取得。
+
+typed section 的字段错误默认脱敏：serde 原文可能回显输入值，诊断只保留字段 key、来源和 schema 给出的 `expected` 部分。自定义 `Deserialize` 用 `config_schema_error(reason)` 构造的拒绝原因不含输入值，会原样进入诊断，例如保留 guard 名 `system` 报 `guard name "system" is reserved for framework actors`；用 `serde::de::Error::custom` 构造的消息仍被脱敏为 `invalid value`。
 
 这条 unknown-field fail-closed 不自动穿透 `#[serde(tag = "...")]` 内部标签枚举：serde 先把整个 map 缓冲成 `Content` 再按 variant 反序列化，未包装的 `ContentDeserializer` 不触发 `serde_ignored` 的回调，variant 内部拼错的字段会被静默忽略而不是拒绝。`ConfigSection` 的实现者要求这类 typed field 时必须自行处理：或对该枚举加 `#[serde(deny_unknown_fields)]`（要求它不与 defaults 深合并出的多余字段冲突），或用一个显式的 raw-fields struct 手写 `Deserialize` 并校验 `kind` 与随附字段的一致性。`plugins/session` 的 `SessionExpiry`/`CookieProtection` 采用这种写法，是本仓库覆盖这条边界的参照实现。
 

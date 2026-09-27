@@ -89,7 +89,7 @@ impl<'de> Deserialize<'de> for SessionExpiry {
     {
         let fields = ExpiryFields::deserialize(deserializer)?;
         if fields.unix_timestamp.is_some() && fields.kind != ExpiryKind::AtUnixTimestamp {
-            return Err(D::Error::custom(
+            return Err(kxed_core::config_schema_error(
                 "session.expiry.unix_timestamp requires expiry.kind = at_unix_timestamp",
             ));
         }

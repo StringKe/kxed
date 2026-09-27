@@ -1,22 +1,20 @@
+mod drain;
 mod drop;
 
 use super::http_connections::HttpConnectionDrain;
 use super::types::{
-    Runtime, RuntimeTask, ShutdownTaskSet, TrackedChildTask, ACTIVE_RUNTIME, ACTIVE_RUNTIME_CACHE,
+    Runtime, ShutdownTaskSet, TrackedChildTask, ACTIVE_RUNTIME, ACTIVE_RUNTIME_CACHE,
     ACTIVE_RUNTIME_GENERATION,
 };
 use crate::plugin::PluginReadiness;
 #[cfg(test)]
 use crate::AppErr;
 use crate::Reject;
-use futures_util::stream::FuturesUnordered;
-use futures_util::StreamExt;
+use drain::{drain_child_tasks, drain_runtime_tasks, drain_udp_receivers};
 use std::collections::HashMap;
-use std::future::Future;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
-use tokio::task::JoinHandle;
 
 /// 在途请求交回 permit 是事件驱动的，但 Semaphore 没有「回到满额」的通知；
 /// 轮询间隔取得足够小，停机路径上多花的墙钟可以忽略。
@@ -129,13 +127,19 @@ impl Runtime {
         }
     }
 
-    /// `http_window` 只约束已建 HTTP 连接的 graceful 等待，其余步骤共用全局 `deadline`。
+    /// `http_window` 约束已建 HTTP 连接与已接纳 UDP handler 的 graceful 等待，其余步骤共用全局 `deadline`。
     pub(crate) async fn stop_tasks(&self, http_window: Instant, deadline: Instant) {
         let mut tasks = ShutdownTaskSet::collect(self);
         let runtime_tasks = tasks.take_runtime_tasks();
         let mut expired = drain_runtime_tasks(self, runtime_tasks, &tasks, Some(deadline)).await;
         if expired {
             self.task_failed("runtime task drain exceeded the shutdown deadline".into());
+        }
+        let udp_receivers = tasks.take_udp_receivers();
+        if drain_udp_receivers(self, udp_receivers, http_window.min(deadline)).await {
+            self.task_failed(
+                "UDP handler drain slice elapsed; cancelled in-flight datagram handlers".into(),
+            );
         }
 
         // accept 循环已经退出，关 tracker 不会再有新连接落进来；先给已接纳的响应写完的机会，HTTP 窗口到了再取消，停机返回前 socket 与 permit 一定已经归还。
@@ -213,117 +217,5 @@ pub(super) fn clear_active_runtime(runtime: &Arc<Runtime>) {
     {
         *active = Weak::new();
         ACTIVE_RUNTIME_GENERATION.fetch_add(1, Ordering::Release);
-    }
-}
-
-async fn drain_runtime_tasks(
-    runtime: &Runtime,
-    tasks: Vec<RuntimeTask>,
-    owner: &ShutdownTaskSet<'_>,
-    deadline: Option<Instant>,
-) -> bool {
-    let aborts = tasks
-        .iter()
-        .map(RuntimeTask::abort_handle)
-        .collect::<Vec<_>>();
-    let mut pending = tasks
-        .into_iter()
-        .map(RuntimeTask::join)
-        .collect::<FuturesUnordered<_>>();
-    let Some(deadline) = deadline else {
-        record_runtime_results(runtime, &mut pending).await;
-        return false;
-    };
-    let timeout = tokio::time::sleep_until(deadline.into());
-    tokio::pin!(timeout);
-    loop {
-        tokio::select! {
-            biased;
-            _ = &mut timeout => {
-                for task in &aborts {
-                    task.abort();
-                }
-                owner.abort_pending();
-                record_runtime_results(runtime, &mut pending).await;
-                return true;
-            }
-            result = pending.next() => match result {
-                Some(error) => record_runtime_result(runtime, error),
-                None => return false,
-            }
-        }
-    }
-}
-
-async fn record_runtime_results(
-    runtime: &Runtime,
-    pending: &mut FuturesUnordered<impl Future<Output = Option<String>>>,
-) {
-    while let Some(error) = pending.next().await {
-        record_runtime_result(runtime, error);
-    }
-}
-
-fn record_runtime_result(runtime: &Runtime, error: Option<String>) {
-    if let Some(error) = error {
-        runtime.task_failed(error);
-    }
-}
-
-async fn drain_child_tasks(
-    runtime: &Runtime,
-    tasks: Vec<TrackedChildTask>,
-    owner: &ShutdownTaskSet<'_>,
-    deadline: Option<Instant>,
-) -> bool {
-    let aborts = tasks
-        .iter()
-        .filter_map(|task| task.task.as_ref().map(JoinHandle::abort_handle))
-        .collect::<Vec<_>>();
-    let mut pending = tasks
-        .into_iter()
-        .map(TrackedChildTask::join)
-        .collect::<FuturesUnordered<_>>();
-    let Some(deadline) = deadline else {
-        record_child_results(runtime, &mut pending).await;
-        return false;
-    };
-    let timeout = tokio::time::sleep_until(deadline.into());
-    tokio::pin!(timeout);
-    loop {
-        tokio::select! {
-            biased;
-            _ = &mut timeout => {
-                for task in &aborts {
-                    task.abort();
-                }
-                owner.abort_pending();
-                record_child_results(runtime, &mut pending).await;
-                return true;
-            }
-            result = pending.next() => match result {
-                Some(result) => record_child_result(runtime, result),
-                None => return false,
-            }
-        }
-    }
-}
-
-async fn record_child_results(
-    runtime: &Runtime,
-    pending: &mut FuturesUnordered<
-        impl Future<Output = std::result::Result<(), tokio::task::JoinError>>,
-    >,
-) {
-    while let Some(result) = pending.next().await {
-        record_child_result(runtime, result);
-    }
-}
-
-fn record_child_result(runtime: &Runtime, result: std::result::Result<(), tokio::task::JoinError>) {
-    match result {
-        Ok(()) => {}
-        Err(error) if error.is_cancelled() => {}
-        Err(error) => runtime.task_failed(format!("child task: {error}")),
     }
 }

@@ -251,6 +251,7 @@ fn validate_process_environment() -> Result<(), ConfigError> {
     Ok(())
 }
 
+// 无前缀的通用名（`ROLE`、`POD_IP`）常被 compose 插值、sidecar 或基础镜像占用，框架从不读取，只检查自身命名空间。
 fn reject_legacy(name: &str) -> Result<(), ConfigError> {
     if let Some((name, replacement)) = LEGACY_ENVIRONMENT
         .iter()
@@ -267,27 +268,7 @@ fn os_string(name: &str, value: OsString) -> Result<String, ConfigError> {
         .map_err(|_| ConfigError::NonUnicodeEnvironment(name.to_string()))
 }
 
-const LEGACY_ENVIRONMENT: &[(&str, &str)] = &[
-    ("HTTP_BIND", "KXED__SERVER__HTTP__BIND"),
-    ("WS_BIND", "KXED__SERVER__WEBSOCKET__BIND"),
-    ("TCP_BIND", "KXED__SERVER__TCP__BIND"),
-    ("UDP_BIND", "KXED__SERVER__UDP__BIND"),
-    ("JOB_CONCURRENCY", "KXED__TASKS__CONCURRENCY"),
-    ("CLUSTER_BIND", "KXED__FABRIC__CLUSTER__BIND"),
-    ("CLUSTER_ADVERTISE", "KXED__FABRIC__CLUSTER__ADVERTISE"),
-    ("GOSSIP_BIND", "KXED__FABRIC__GOSSIP__BIND"),
-    ("GOSSIP_ADVERTISE", "KXED__FABRIC__GOSSIP__ADVERTISE"),
-    ("CLUSTER_SEEDS", "KXED__FABRIC__SEEDS"),
-    ("CLUSTER_ID", "KXED__FABRIC__CLUSTER_ID"),
-    ("POD_IP", "KXED__FABRIC__POD_IP"),
-    ("NODE_ID", "KXED__FABRIC__NODE_ID"),
-    ("GENERATION", "KXED__FABRIC__GENERATION"),
-    (
-        "ROLE",
-        "KXED__SERVER__PUBLIC__ENABLED plus tasks.execution.enabled and tasks.scheduling.enabled",
-    ),
-    (
-        "KXED__FABRIC__ROLE",
-        "KXED__SERVER__PUBLIC__ENABLED plus tasks.execution.enabled and tasks.scheduling.enabled",
-    ),
-];
+const LEGACY_ENVIRONMENT: &[(&str, &str)] = &[(
+    "KXED__FABRIC__ROLE",
+    "KXED__SERVER__PUBLIC__ENABLED plus tasks.execution.enabled and tasks.scheduling.enabled",
+)];

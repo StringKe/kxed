@@ -137,7 +137,11 @@ impl Runtime {
         {
             return HttpConnectionDrain::Settled;
         }
+        // 超时判定与计数之间最后几条连接可能已自然结束，没有取消任何连接就不算切片到期。
         let cancelled = self.http_connections.len();
+        if cancelled == 0 {
+            return HttpConnectionDrain::Settled;
+        }
         self.cancel_http_connections();
         // 取消只是让连接 future 在下一个 await 点返回，不等于此刻 socket 与 permit 已经归还。
         if tokio::time::timeout_at(deadline.into(), self.http_connections.wait())

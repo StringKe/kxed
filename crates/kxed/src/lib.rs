@@ -24,9 +24,9 @@ pub use kxed_core::audit;
 #[cfg(feature = "testing")]
 pub use kxed_core::testing;
 pub use kxed_core::{
-    Authenticated, ConfigError, ConfigLoader, ConfigRepository, ConfigSection, ExposeSecret, Guard,
-    GuardName, GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError,
-    RequestContext, Secret, SecretString,
+    config_schema_error, Authenticated, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,
+    ExposeSecret, Guard, GuardName, GuardNameError, Identity, IdentityError, IdentitySet,
+    IdentitySetError, RequestContext, Secret, SecretString,
 };
 pub(crate) use kxed_event::event_json_from_parts;
 #[doc(hidden)]

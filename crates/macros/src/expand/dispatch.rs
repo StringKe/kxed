@@ -82,7 +82,10 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let identity_const = format_ident!("__KXED_DISPATCH_IDENTITY_{upper}");
     let (public_attrs, local_attrs) = split_attrs(&input.attrs);
     let mut local_fn = input.clone();
-    local_fn.attrs = local_attrs;
+    local_fn.attrs = local_attrs
+        .into_iter()
+        .map(|attr| name_instrument_span(attr, &bare.to_string()))
+        .collect();
     local_fn.vis = syn::Visibility::Inherited;
     local_fn.sig.ident = local_name.clone();
     let mut public_sig = sig.clone();
@@ -203,6 +206,49 @@ fn split_attrs(attrs: &[syn::Attribute]) -> (Vec<syn::Attribute>, Vec<syn::Attri
         .filter(|attr| named(attr, &LINT_ATTRS))
         .cloned();
     (public_only.into_iter().chain(lints).collect(), local)
+}
+
+/// `#[instrument]` 缺省以函数名作 span 名，函数体移到私有函数后要补回业务函数名；显式 `name` 保持不变。
+fn name_instrument_span(attr: syn::Attribute, bare: &str) -> syn::Attribute {
+    let is_instrument = attr
+        .path()
+        .segments
+        .last()
+        .is_some_and(|segment| segment.ident == "instrument");
+    if !is_instrument {
+        return attr;
+    }
+    let path = attr.path().clone();
+    let named = match &attr.meta {
+        syn::Meta::Path(_) => Some(quote! { #[#path(name = #bare)] }),
+        syn::Meta::List(list) if list.tokens.is_empty() => Some(quote! { #[#path(name = #bare)] }),
+        syn::Meta::List(list) if !names_span(&list.tokens) => {
+            let tokens = &list.tokens;
+            Some(quote! { #[#path(name = #bare, #tokens)] })
+        }
+        _ => None,
+    };
+    let Some(named) = named else {
+        return attr;
+    };
+    syn::parse::Parser::parse2(syn::Attribute::parse_outer, named)
+        .ok()
+        .and_then(|mut attrs| attrs.pop())
+        .unwrap_or(attr)
+}
+
+fn names_span(tokens: &proc_macro2::TokenStream) -> bool {
+    let mut previous_is_name = false;
+    for token in tokens.clone() {
+        match &token {
+            proc_macro2::TokenTree::Punct(punct) if previous_is_name && punct.as_char() == '=' => {
+                return true
+            }
+            proc_macro2::TokenTree::Ident(ident) => previous_is_name = ident == "name",
+            _ => previous_is_name = false,
+        }
+    }
+    false
 }
 
 /// `#[dispatch]`、`#[task]` 与 `#[resident]` 共用同一张 u16 kind 表，派生 kind

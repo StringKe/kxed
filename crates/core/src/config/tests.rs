@@ -257,28 +257,6 @@ fn secret_values_are_redacted_by_formatters() {
 }
 
 #[test]
-fn legacy_environment_is_rejected_with_a_replacement() {
-    const CHILD: &str = "KXED_CORE_LEGACY_ENV_CHILD";
-    if std::env::var_os(CHILD).is_some() {
-        let error = ConfigLoader::new()
-            .read_files(false)
-            .read_dotenv(false)
-            .load()
-            .unwrap_err();
-        assert!(error.to_string().contains("KXED__SERVER__HTTP__BIND"));
-        return;
-    }
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .arg("legacy_environment_is_rejected_with_a_replacement")
-        .arg("--nocapture")
-        .env(CHILD, "1")
-        .env("HTTP_BIND", "127.0.0.1:0")
-        .status()
-        .unwrap();
-    assert!(status.success());
-}
-
-#[test]
 fn process_environment_and_explicit_overrides_are_highest_precedence() {
     const CHILD_ROOT: &str = "KXED_CORE_PRECEDENCE_CHILD_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {

@@ -42,4 +42,6 @@
 - `#[dispatch]` 的 identity 是 `module_path!()` 与函数名拼接，派生规则与 `#[task]` 相同。搬 module 或改函数名会同时改变 identity 与派生 kind，请求帧携带 identity，接收侧不匹配就拒绝，滚动升级期新旧进程互相调用失败；显式 `kind = N` 同样不能保持 identity 兼容，需要兼容时保留 module path 与函数名。
 - `#[resident]` 的 identity 只是 `NAMESPACE`，与类型所在 module 无关。搬家不影响归属。
 
+`#[dispatch]` 生成的公开入口只保留 `doc`、`deprecated`、`must_use` 与 lint 属性，其余属性作用于执行函数体。`#[tracing::instrument]` 未写 `name` 时，span 名补为原函数名，本机与远端执行一致。
+
 API 文档：https://docs.rs/kxed-macros
