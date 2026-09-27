@@ -109,6 +109,18 @@ fn the_doctest_step_runs_inside_the_all_features_block() {
     assert_eq!(index("doc"), index("doctest") + 1);
 }
 
+/// 真实 workspace 里 resident 的 README 带 Rust 示例，选择逻辑漏掉它就等于 doctest 步骤空跑。
+#[test]
+fn the_doctest_step_selects_the_resident_readme_example() {
+    let root = crate::support::workspace_root();
+    let metadata = crate::support::cargo_metadata(&root).unwrap();
+    let selected = super::doctest::documented_packages(&metadata).unwrap();
+    assert!(
+        selected.iter().any(|name| name == "kxed-resident"),
+        "{selected:?}"
+    );
+}
+
 /// Task 多进程 smoke 用 default features 构建 example，必须留在 default features
 /// 连续段内；插进 all-features 步骤之间会让两套 fingerprint 互相失效缓存。
 #[test]

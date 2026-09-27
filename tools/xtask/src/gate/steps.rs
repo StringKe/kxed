@@ -102,13 +102,7 @@ pub fn all() -> Vec<Step> {
             None,
             ALL_FEATURES,
         ),
-        spawn(
-            "doctest",
-            "cargo",
-            &["test", "--locked", "--workspace", "--all-features", "--doc"],
-            None,
-            ALL_FEATURES,
-        ),
+        in_process("doctest", super::doctest::run),
         spawn(
             "doc",
             "cargo",

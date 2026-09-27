@@ -1,5 +1,6 @@
 mod advisory;
 mod assets;
+mod doctest;
 mod steps;
 #[cfg(test)]
 mod tests;
