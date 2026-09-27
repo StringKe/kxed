@@ -10,7 +10,7 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用一次 `PanelAccess::allows_paths`，第一条路径是当前页，其余是导航条目，结果按路径顺序返回；只读查询调用 `allows`。`allows_paths` 的默认实现经 `authorize_bounded` 调用各路径的 `allows`，同时在途最多 `AUTHORIZE_CONCURRENCY`（8）个；实现可覆盖它，只校验一次会话再用同一个 helper 逐路径裁决，`FlyAccounts` 就这样避免每个导航条目重复读取同一会话记录。导航条目的 Resource 列表可见性裁决同样最多 8 个在途，字段输入触发的每个事件都不会一次发出与导航条目数相同的查询。被拒的首次挂载返回 Forbidden，并且不构造内层业务组件。已挂载组件失去权限后会被清理；后续事件不再交给业务 handler，只读查询也不构造业务 query future。`allows` 返回 `Err` 表示权限暂时无法确认：本次事件或查询以错误结束且不交给内层组件，内层组件保留，下一次操作重新授权。Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action` 独立检查。
 
-导航只显示本次授权允许的入口，Resource 列表入口还要求 `ResourceAccess.list`。导航隐藏不是授权。取数和导航裁剪在异步生命周期中完成，`render` 只消费已准备的数据。页面 factory 必须只构造组件和克隆句柄，不执行 SQL 或一次性副作用。
+导航只显示本次授权允许的入口，Resource 列表入口还要求 `ResourceAccess.list`。列表可见性调用的 `access` 返回 `Denied`、`NotFound` 或 `Conflict` 时只隐藏该入口；返回 `Failed` 按权限暂时无法确认处理，本次挂载或事件以错误结束。导航隐藏不是授权。取数和导航裁剪在异步生命周期中完成，`render` 只消费已准备的数据。页面 factory 必须只构造组件和克隆句柄，不执行 SQL 或一次性副作用。
 
 `tenant_parameter("tenant")` 要求每条页面路径都包含该参数，并在挂载与操作时将其与可信 `Viewer::tenant()` 比较。Resource 路由自动保留 Panel 前缀及绑定参数。切换租户必须先通过账户 service 变更可信身份，不能只改地址。service 的 SQL 和写入条件仍须约束数据归属。
 
@@ -81,7 +81,7 @@ fn actions() -> Vec<ResourceAction> {
 
 `authorize_action(viewer, action, id)` 默认返回 `false`，每次生成动作可见性及执行前重新检查。返回 `false` 隐藏或拒绝该动作，返回错误使本次检查失败。Page 传入 `None`，Record 和 Bulk 传入具体 ID。列表动作只接受当前页已有的规范化记录 ID；详情和编辑动作只能操作路由绑定的记录。批量最多 100 条，拒绝空集合、重复、页外 ID 和已失效的选择，全部记录授权通过后才执行 service。客户端可见性、`metadata` 和 modal 字段不授予权限。
 
-`run_action(viewer, action, target, data)` 接收 `ActionTarget::Page`、`Record(Id)` 或 `Bulk(Vec<Id>)`，以及对应 modal 的校验和脱水结果。表单、其他行的 modal 和表格状态不进入此提交面。校验与业务失败保留弹窗和输入；业务错误显示在弹窗内。成功后列表重新取数并清空选择，详情重新加载，新建和编辑导航回当前页面并重新装载表单。执行成功会放弃当前新建或编辑页的未保存输入。
+`run_action(viewer, action, target, data)` 接收 `ActionTarget::Page`、`Record(Id)` 或 `Bulk(Vec<Id>)`，以及对应 modal 的校验和脱水结果。表单、其他行的 modal 和表格状态不进入此提交面。校验与业务失败保留弹窗和输入；业务错误显示在弹窗内。成功后列表重新取数并清空选择，详情重新加载（重载返回 `Failed` 时只通知并保留当前记录，其他错误清空记录），新建和编辑导航回当前页面并重新装载表单。执行成功会放弃当前新建或编辑页的未保存输入。
 
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
 

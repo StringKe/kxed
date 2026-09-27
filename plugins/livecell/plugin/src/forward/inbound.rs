@@ -11,7 +11,7 @@ use crate::metrics::{ForwardOp, LivecellMetrics, RemountOutcome};
 use bytes::Bytes;
 use kxed_core::plugin::PluginId;
 use kxed_livecell::{
-    ClientKind, Layout, LivecellRuntime, MountError, RuntimeError, UploadCredentials,
+    ClientKind, Layout, LivecellRuntime, MountError, MountedPage, RuntimeError, UploadCredentials,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -154,16 +154,28 @@ impl LivecellInbound {
         };
         let session_changed = (request.session.as_deref() != Some(mounted.session.as_str()))
             .then_some(mounted.session.clone());
-        let page = mounted.page.clone();
+        let rendered = self.document(&request.path, &mounted, session_changed);
+        // 接入节点拿不到 page token，失败分支不回收就只能等过期，期间占着 max_pages。
+        if rendered.is_err() {
+            let _ = self.runtime.drop_page(&mounted.page).await;
+        }
+        rendered
+    }
+
+    fn document(
+        &self,
+        path: &str,
+        mounted: &MountedPage,
+        session_changed: Option<String>,
+    ) -> Result<(LcReply, Bytes), InboundFailure> {
         let document = self
             .layout
-            .document(mounted.chrome.title_or(&request.path), &mounted)
+            .document(mounted.chrome.title_or(path), mounted)
             .to_html()
             .map_err(|_| InboundFailure::Document)?;
-        if let Err(error) = self.runtime.check_document_html(&document) {
-            let _ = self.runtime.drop_page(&page).await;
-            return Err(InboundFailure::Runtime(error));
-        }
+        self.runtime
+            .check_document_html(&document)
+            .map_err(InboundFailure::Runtime)?;
         inline_or_stream(200, session_changed, Bytes::from(document), &self.stage)
             .map_err(InboundFailure::from)
     }

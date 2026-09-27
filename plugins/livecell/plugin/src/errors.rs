@@ -4,12 +4,22 @@ use axum::extract::Json;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use kxed_core::{AppErr, Reject};
-use kxed_livecell::{MountError, RuntimeError};
+use kxed_livecell::{DocumentError, MountError, RuntimeError};
 
 pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Response {
     let status = runtime_status(&error);
     let message = public_runtime_message(&error);
     (status, Json(serde_json::json!({ "error": message }))).into_response()
+}
+
+/// 与 owner 侧 `InboundFailure::Document` 同一段文案，本地与转发首屏失败对浏览器同形。
+pub(super) fn document_error_response(error: &DocumentError) -> axum::response::Response {
+    let message = redact("livecell document render failed", error);
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        Json(serde_json::json!({ "error": message })),
+    )
+        .into_response()
 }
 
 pub(super) fn mount_error_response(error: MountError) -> axum::response::Response {

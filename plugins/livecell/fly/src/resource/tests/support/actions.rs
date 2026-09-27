@@ -24,6 +24,11 @@ pub(super) fn definitions() -> Vec<ResourceAction> {
 }
 
 impl Notes {
+    /// 下一次改名动作成功后，接下来的 `count` 次 `access` 以可重试错误失败，模拟写后重载时连接瞬断。
+    pub fn fail_access_after_action(&self, count: u32) {
+        self.data().access_failures_after_action = count;
+    }
+
     pub(super) fn apply_action(
         &self,
         viewer: &Viewer,
@@ -60,6 +65,7 @@ impl Notes {
                 row["title"] = json!(title);
             }
         }
+        notes.access_failures += std::mem::take(&mut notes.access_failures_after_action);
         Ok(())
     }
 }

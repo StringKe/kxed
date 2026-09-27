@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tower::ServiceExt;
 
-const PEER: OwnerId = OwnerId::new(9);
+pub(crate) const PEER: OwnerId = OwnerId::new(9);
 const LOCAL: OwnerId = OwnerId::new(7);
 const EPOCH: [u8; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
 
@@ -40,7 +40,7 @@ async fn mount(runtime: &LivecellRuntime) -> MountedPage {
         .expect("mount the probe page")
 }
 
-async fn ask(
+pub(crate) async fn ask(
     inbound: &Arc<LivecellInbound>,
     source: OwnerId,
     op: &str,

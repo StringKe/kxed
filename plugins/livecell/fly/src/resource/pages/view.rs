@@ -98,39 +98,24 @@ impl<R: ResourceContract> ViewPage<R> {
         self.page.document_title()
     }
 
-    async fn load(&mut self, viewer: &Viewer, id: R::Id) {
-        self.access =
-            match authorize(&self.resource, viewer, Some(&id), ResourceOperation::View).await {
-                Ok(access) => access,
-                Err(error) => {
-                    self.error = Some(error);
-                    return;
-                }
-            };
-        let found = self.resource.find(viewer, &id).await;
-        match found {
-            Ok(record) => {
-                self.record = R::record_value(&record);
-                self.id = Some(id);
-            }
-            Err(error) => self.error = Some(error),
-        }
-        if self.error.is_none() {
-            if let Err(error) = self
-                .actions
-                .refresh(
-                    &self.resource,
-                    viewer,
-                    self.id.iter().map(ToString::to_string),
-                    false,
-                )
-                .await
-            {
-                self.record = Value::Null;
-                self.actions.clear();
-                self.error = Some(error);
-            }
-        }
+    /// 全部取数成功才替换状态，失败时当前记录、权限与动作保持原样，由调用方按错误种类处理。
+    async fn load(&mut self, viewer: &Viewer, id: R::Id) -> Result<(), ResourceError> {
+        let access = authorize(&self.resource, viewer, Some(&id), ResourceOperation::View).await?;
+        let record = self.resource.find(viewer, &id).await?;
+        self.actions
+            .refresh(&self.resource, viewer, [id.to_string()], false)
+            .await?;
+        self.access = access;
+        self.record = R::record_value(&record);
+        self.id = Some(id);
+        Ok(())
+    }
+
+    fn fail(&mut self, error: ResourceError) {
+        self.access = ResourceAccess::none();
+        self.record = Value::Null;
+        self.actions.clear();
+        self.error = Some(error);
     }
 
     async fn delete(&mut self, context: &mut EventContext<'_>) {
@@ -192,9 +177,12 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         let raw = self.routes.id_of(context).map(str::to_string);
         Box::pin(async move {
-            match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
+            let loaded = match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
                 Some(id) => self.load(context.viewer(), id).await,
-                None => self.error = Some(ResourceError::not_found("Record id is missing")),
+                None => Err(ResourceError::not_found("Record id is missing")),
+            };
+            if let Err(error) = loaded {
+                self.fail(error);
             }
             Ok(())
         })
@@ -237,10 +225,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                     return Ok(());
                 }
                 Err(error) => {
-                    self.access = ResourceAccess::none();
-                    self.record = Value::Null;
-                    self.actions.clear();
-                    self.error = Some(error);
+                    self.fail(error);
                     return Ok(());
                 }
             }
@@ -255,10 +240,16 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
                 .dispatch(&self.resource, &event, context, true)
                 .await
             {
-                if success {
-                    if let Some(id) = self.id.clone() {
-                        self.load(context.viewer(), id).await;
+                let reload = match self.id.clone() {
+                    Some(id) if success => self.load(context.viewer(), id).await,
+                    _ => Ok(()),
+                };
+                match reload {
+                    Ok(()) => {}
+                    Err(error) if error.is_retryable() => {
+                        context.notify(error.level(), error.message())
                     }
+                    Err(error) => self.fail(error),
                 }
                 return Ok(());
             }

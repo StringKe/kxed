@@ -32,6 +32,7 @@ pub struct NotesData {
     pub action_authorization_failure: bool,
     pub load_failures: u32,
     pub access_failures: u32,
+    pub access_failures_after_action: u32,
     pub access_load: load::InFlight,
     pub action_load: load::InFlight,
 }

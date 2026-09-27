@@ -196,19 +196,21 @@ async fn local_render(
 ) -> Response {
     match session_cookie::mount(runtime.as_ref(), path, query, viewer.clone(), headers).await {
         // 组件没声明 title 时沿用请求路径：既有页面的 <title> 因此不变。
-        Ok(mounted) => match layout
-            .document(mounted.chrome.title_or(path), &mounted)
-            .to_html()
-        {
-            Ok(html) => match runtime.check_document_html(&html) {
-                Ok(()) => session_cookie::page_response(html, &mounted.session),
-                Err(error) => {
-                    let _ = runtime.drop_page(&mounted.page).await;
-                    super::super::runtime_error_response(error)
-                }
-            },
-            Err(error) => (StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).into_response(),
-        },
+        Ok(mounted) => {
+            // 浏览器拿不到 page token，失败分支不回收就只能等过期，期间占着 max_pages。
+            let failure = match layout
+                .document(mounted.chrome.title_or(path), &mounted)
+                .to_html()
+            {
+                Ok(html) => match runtime.check_document_html(&html) {
+                    Ok(()) => return session_cookie::page_response(html, &mounted.session),
+                    Err(error) => super::super::runtime_error_response(error),
+                },
+                Err(error) => crate::errors::document_error_response(&error),
+            };
+            let _ = runtime.drop_page(&mounted.page).await;
+            failure
+        }
         Err(error) => super::super::mount_error_response(error),
     }
 }

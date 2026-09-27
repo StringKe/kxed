@@ -98,6 +98,52 @@ async fn recovered_modal_input_can_be_submitted_without_replaying_a_mutation() {
     }
 }
 
+/// 动作成功后的重载遇到可重试失败只通知，详情页不固定成错误态，下一个事件照常执行。
+#[tokio::test]
+async fn a_retryable_reload_failure_after_a_view_action_keeps_the_page_usable() {
+    let notes = Notes::seed();
+    notes.allow_action("rename", Some(1), true);
+    let viewer = Viewer::anonymous();
+    let runtime = runtime_for(&notes);
+    let mounted = runtime
+        .mount("/notes/1", None, viewer.clone())
+        .await
+        .unwrap();
+    let field = format!(
+        "field:{}",
+        modal_field(
+            &ResourceAction::new("rename", ActionScope::Record).key(Some("1")),
+            "title"
+        )
+    );
+    let rename = |event: &str, revision: u64, title: &str| {
+        message(
+            &mounted,
+            event,
+            revision,
+            vec![update(&field, json!(title))],
+            vec![call("$resource.action.rename", vec![json!("1")])],
+        )
+    };
+    notes.fail_access_after_action(1);
+    let renamed = runtime
+        .handle(rename("renamed", mounted.revision, "Renamed"), &viewer)
+        .await
+        .unwrap();
+    assert_eq!(notes.titles(), ["Renamed", "Second note"]);
+    let effects = serde_json::to_string(&renamed.effects).unwrap();
+    assert!(effects.contains("Permissions unavailable"), "{effects}");
+    let again = runtime
+        .handle(rename("again", renamed.revision, "Again"), &viewer)
+        .await
+        .unwrap();
+    assert_eq!(again.error, None);
+    assert_eq!(notes.titles(), ["Again", "Second note"]);
+    assert!(serde_json::to_string(&again.effects)
+        .unwrap()
+        .contains("Again"));
+}
+
 /// 权限查询暂时失败只拒绝那一次事件，页面不固定成拒绝态，恢复后同一页面照常写入。
 #[tokio::test]
 async fn a_retryable_access_failure_skips_one_event_and_keeps_the_page_usable() {
