@@ -42,7 +42,9 @@ async fn dispatch(id: String, call: CounterCall) -> Result<Json<CounterReply>, A
     store::dispatch();
     match counter.call(call).await {
         Ok(reply) => Ok(Json(reply)),
-        Err(ResidentCallError::Unavailable) | Err(ResidentCallError::Busy) => {
+        Err(ResidentCallError::Unavailable)
+        | Err(ResidentCallError::Busy)
+        | Err(ResidentCallError::Superseded) => {
             Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable"))
         }
         Err(ResidentCallError::Timeout) => Err(AppErr::new(StatusCode::GATEWAY_TIMEOUT, "timeout")),
