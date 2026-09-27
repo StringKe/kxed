@@ -200,6 +200,17 @@ async fn a_tenant_change_racing_a_revocation_does_not_issue_a_live_session() {
 struct SlowCookieStore {
     inner: MokaStore,
     stalled: Arc<std::sync::atomic::AtomicBool>,
+    loads: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl SlowCookieStore {
+    fn new() -> Self {
+        Self {
+            inner: MokaStore::new(Some(16)),
+            stalled: Arc::default(),
+            loads: Arc::default(),
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -213,6 +224,7 @@ impl SessionStore for SlowCookieStore {
     }
 
     async fn load(&self, id: &Id) -> session_store::Result<Option<Record>> {
+        self.loads.fetch_add(1, Ordering::SeqCst);
         if self.stalled.load(Ordering::SeqCst) {
             std::future::pending().await
         } else {
@@ -226,11 +238,40 @@ impl SessionStore for SlowCookieStore {
 }
 
 #[tokio::test]
+async fn http_cookie_authentication_reads_the_cookie_store_once() {
+    let cookies = SlowCookieStore::new();
+    let mut running = super::harness()
+        .plugin(SessionPlugin::with_store(cookies.clone()))
+        .plugin(
+            AuthPlugin::new()
+                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_sessions(),
+        )
+        .boot()
+        .await
+        .unwrap();
+    let auth = running.state::<AuthSessions>().unwrap();
+    let session = Session::new(None, Arc::new(cookies.clone()), None);
+    auth.login(
+        &session,
+        AuthPrincipal::new("alice"),
+        LoginOptions::default(),
+    )
+    .await
+    .unwrap();
+    let request = Session::new(session.id(), Arc::new(cookies.clone()), None);
+    cookies.loads.store(0, Ordering::SeqCst);
+    let identity = auth.authenticate_session(&request).await.unwrap().unwrap();
+    assert_eq!(cookies.loads.load(Ordering::SeqCst), 1);
+    cookies.loads.store(0, Ordering::SeqCst);
+    assert!(auth.validate_identity(&identity).await.unwrap());
+    assert_eq!(cookies.loads.load(Ordering::SeqCst), 1);
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn long_connection_validation_bounds_cookie_store_reads() {
-    let cookies = SlowCookieStore {
-        inner: MokaStore::new(Some(16)),
-        stalled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
-    };
+    let cookies = SlowCookieStore::new();
     let mut running = super::harness()
         .config_override("auth.stateful.operation_timeout_seconds", 1)
         .plugin(SessionPlugin::with_store(cookies.clone()))

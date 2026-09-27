@@ -206,7 +206,15 @@ impl AuthSessions {
         else {
             return Ok(None);
         };
-        let Some(record) = self.valid_record(&id, true).await? else {
+        let Some(record) = self.load_record(&id).await? else {
+            return Ok(None);
+        };
+        // 记录 ID 刚从本 session 读出，再核对 session ID 就证明了绑定，不必像长连接复查那样回读
+        // SessionStore；logout 先撤销记录，reread 会看到撤销。
+        if !self.owned_and_valid(&record).await? {
+            return Ok(None);
+        }
+        let Some(record) = self.reread(record, true).await? else {
             return Ok(None);
         };
         if record.info.kind != AuthKind::Session

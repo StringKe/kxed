@@ -180,14 +180,17 @@ impl AuthSessions {
         id: &str,
         touch: bool,
     ) -> Result<Option<StoredAuthSession>, AuthError> {
-        if !token::valid_id(id) {
-            return Ok(None);
-        }
-        let at = now()?;
-        let Some(record) = self.store.load(id, at, false).await? else {
+        let Some(record) = self.load_record(id).await? else {
             return Ok(None);
         };
         self.validate_record(record, touch).await
+    }
+
+    async fn load_record(&self, id: &str) -> Result<Option<StoredAuthSession>, AuthError> {
+        if !token::valid_id(id) {
+            return Ok(None);
+        }
+        self.store.load(id, now()?, false).await
     }
 
     async fn validate_record(
@@ -195,14 +198,7 @@ impl AuthSessions {
         record: StoredAuthSession,
         touch: bool,
     ) -> Result<Option<StoredAuthSession>, AuthError> {
-        // 两个 guard 误用同一存储 namespace 时，拒绝把另一套用户体系的记录当成本 guard 的身份。
-        if record.info.guard != self.guard {
-            return Err(AuthError::unavailable_by(
-                UnavailableCause::ForeignGuard,
-                &self.guard,
-            ));
-        }
-        if !self.principal_valid(&record).await? {
+        if !self.owned_and_valid(&record).await? {
             return Ok(None);
         }
         if record.info.kind == AuthKind::Session {
@@ -213,6 +209,25 @@ impl AuthSessions {
             #[cfg(not(feature = "session"))]
             return Ok(None);
         }
+        self.reread(record, touch).await
+    }
+
+    async fn owned_and_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
+        // 两个 guard 误用同一存储 namespace 时，拒绝把另一套用户体系的记录当成本 guard 的身份。
+        if record.info.guard != self.guard {
+            return Err(AuthError::unavailable_by(
+                UnavailableCause::ForeignGuard,
+                &self.guard,
+            ));
+        }
+        self.principal_valid(record).await
+    }
+
+    async fn reread(
+        &self,
+        record: StoredAuthSession,
+        touch: bool,
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
         // 没有验证器也不是 cookie 记录时首次读取之后没有 await，重读得不到新结论；本秒已续期的记录也无需再写。
         if self.validator.is_none()
             && record.info.kind != AuthKind::Session
