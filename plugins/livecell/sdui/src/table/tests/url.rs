@@ -95,6 +95,17 @@ fn unparsable_filter_values_clear_instead_of_changing_shape() {
 }
 
 #[test]
+fn unrecognised_boolean_filter_values_clear_instead_of_becoming_false() {
+    let url = declared_url();
+    for raw in ["maybe", "ture"] {
+        let query = url.decode(&format!("users_f_archived={raw}"), &defaults());
+        assert_eq!(query.filter("archived"), None, "{raw}");
+    }
+    let query = url.decode("users_f_archived=off", &defaults());
+    assert_eq!(query.filter("archived"), Some(&json!(false)));
+}
+
+#[test]
 fn an_empty_value_clears_a_default_filter_and_survives_the_round_trip() {
     let url = declared_url();
     let mut query = defaults();

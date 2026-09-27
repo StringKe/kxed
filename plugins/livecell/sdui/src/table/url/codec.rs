@@ -22,7 +22,7 @@ pub(crate) fn decode_filter_value(raw: &str, shape: Option<&Value>) -> Option<Va
         return None;
     }
     match shape {
-        Some(Value::Bool(_)) => Some(Value::Bool(text_state(raw) == Some(true))),
+        Some(Value::Bool(_)) => text_state(raw).map(Value::Bool),
         Some(Value::Number(_)) => decode_number(raw),
         Some(Value::Array(items)) => Some(decode_array(raw, items.first())),
         Some(Value::Object(_)) => serde_json::from_str::<Value>(raw)

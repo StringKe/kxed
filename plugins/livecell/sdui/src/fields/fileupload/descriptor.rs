@@ -91,6 +91,28 @@ pub(super) fn entries(
     items.iter().map(|item| entry(item, policy)).collect()
 }
 
+/// 提交面判定，与渲染共用 `entry`，但不截断：渲染只看单文件字段的第一条，
+/// store 里多出的条目与非对象取值照样会被提交，因此在这里一并拒绝。
+pub(super) fn violation(
+    value: &Value,
+    multiple: bool,
+    policy: &FilePolicy,
+) -> Option<&'static str> {
+    let items: Vec<&Value> = match value {
+        Value::Array(items) => items.iter().collect(),
+        item => vec![item],
+    };
+    if !multiple && items.len() > 1 {
+        return Some(INVALID);
+    }
+    items
+        .into_iter()
+        .find_map(|item| match entry(item, policy) {
+            FileEntry::Rejected { reason, .. } => Some(reason),
+            FileEntry::Accepted(_) => None,
+        })
+}
+
 fn entry(item: &Value, policy: &FilePolicy) -> FileEntry {
     let Some(object) = item.as_object() else {
         return rejected(String::new(), INVALID);

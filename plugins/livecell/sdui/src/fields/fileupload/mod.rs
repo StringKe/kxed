@@ -17,12 +17,16 @@ use list::{FileLabels, FileList};
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
+    validation::{is_empty_value, Rule},
     Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
 };
 use crate::{Html, HtmlDiv, HtmlInput, ToHtml};
 
+/// 准入规则的 key，`validation_messages` 可按它覆盖被拒文案。
+const RULE_KEY: &str = "file_upload";
+
 /// 描述符的准入条件。`verify` 是应用自己的 token 签名校验，只能收紧判定。
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Limits {
     token_prefix: Option<Closure<String>>,
     min_size: Option<Closure<u64>>,
@@ -132,6 +136,27 @@ impl FileUpload {
             limits: Limits::default(),
             view: View::new(),
         }
+        .sync_rule()
+    }
+
+    /// 渲染层只把被拒描述符画成说明，store 原值仍会进 Validator 与 dehydrated，
+    /// 所以准入条件同时登记成一条字段规则；准入条件或 multiple 变化后都要重登。
+    fn sync_rule(mut self) -> Self {
+        let limits = self.limits.clone();
+        let multiple = self.multiple.clone();
+        self.field.rules.retain(|rule| rule.key() != RULE_KEY);
+        self.field
+            .rules
+            .push(Rule::custom_with_key(RULE_KEY, move |value, ctx| {
+                let Some(value) = value.filter(|_| !is_empty_value(value)) else {
+                    return Ok(());
+                };
+                match descriptor::violation(value, multiple.get(ctx), &limits.resolve(ctx)) {
+                    Some(reason) => Err(reason.to_string()),
+                    None => Ok(()),
+                }
+            }));
+        self
     }
 
     pub fn render(&self) -> Html {

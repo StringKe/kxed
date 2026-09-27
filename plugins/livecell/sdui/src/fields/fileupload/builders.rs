@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 impl FileUpload {
     /// 浏览器侧的 accept 提示。它是选择器过滤，不是安全边界，
-    /// 服务端的类型判定由 `image()` 与 UploadHandler 负责。
+    /// 真实类型只能由 UploadHandler 或 `verify_token` 按实际字节判定。
     pub fn accept(mut self, accept: impl IntoClosure<String>) -> Self {
         self.accept = Some(accept.into_closure());
         self
@@ -19,7 +19,7 @@ impl FileUpload {
 
     pub fn multiple_if(mut self, multiple: impl IntoClosure<bool>) -> Self {
         self.multiple = multiple.into_closure();
-        self
+        self.sync_rule()
     }
 
     /// 新上传的文件追加到已有列表末尾，而不是整体替换。只对 `multiple` 成立。
@@ -32,26 +32,28 @@ impl FileUpload {
         self
     }
 
-    /// 单文件体积上限，单位 KB。超限的描述符不进列表，只渲染一条被拒说明。
+    /// 单文件体积上限，单位 KB。超限的描述符渲染成被拒说明，字段校验同时报错。
+    /// 判定依据是描述符里客户端可写的 `size`，真实字节上限由 UploadHandler 执行。
     pub fn max_size(mut self, kilobytes: impl IntoClosure<u64>) -> Self {
         self.limits.max_size = Some(kilobytes.into_closure());
-        self
+        self.sync_rule()
     }
 
     /// 单文件体积下限，单位 KB。
     pub fn min_size(mut self, kilobytes: impl IntoClosure<u64>) -> Self {
         self.limits.min_size = Some(kilobytes.into_closure());
-        self
+        self.sync_rule()
     }
 
-    /// 只接受图片：accept 补 image/*，非 image/* 的描述符一律拒绝。
+    /// 只接受图片：accept 补 image/*，非 image/* 的描述符渲染成被拒说明，字段校验同时报错。
+    /// `content_type` 同样是客户端可写的，真实类型要在 UploadHandler 或 `verify_token` 里按字节判定。
     pub fn image(self) -> Self {
         self.image_if(true)
     }
 
     pub fn image_if(mut self, images: impl IntoClosure<bool>) -> Self {
         self.limits.images_only = Some(images.into_closure());
-        self
+        self.sync_rule()
     }
 
     /// 头像形态：单张图片、紧凑排布，预览渲染成方形缩略图。
@@ -123,13 +125,13 @@ impl FileUpload {
     /// 签发 token 必须带的前缀。它是最便宜的一道形状校验，防止别处的 token 被贴进来。
     pub fn token_prefix(mut self, prefix: impl IntoClosure<String>) -> Self {
         self.limits.token_prefix = Some(prefix.into_closure());
-        self
+        self.sync_rule()
     }
 
     /// 应用自己的 token 校验，例如验签。它只能收紧判定：结构检查始终先跑且不可关闭。
     pub fn verify_token(mut self, verify: impl Fn(&str) -> bool + Send + Sync + 'static) -> Self {
         self.limits.verify = Some(Arc::new(verify));
-        self
+        self.sync_rule()
     }
 
     pub fn delete_label(mut self, label: impl IntoClosure<String>) -> Self {

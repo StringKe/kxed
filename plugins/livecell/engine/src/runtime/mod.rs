@@ -84,10 +84,10 @@ struct RuntimeInner {
     topic_authorizer: Mutex<crate::TopicAuthorizer>,
     upload_handler: Mutex<Option<crate::UploadHandler>>,
     assets: Mutex<crate::Assets>,
-    retired: Mutex<replay::ReplayRing<retired::RetiredEvent>>,
+    retired: Mutex<replay::ReplayRing<replay::PageEvent, retired::RetiredEvent>>,
     /// 重挂产物的回放环：浏览器超时后会以同一 event_id 重放同一条 POST，
     /// 不回放就每次净多建一个 page 并占住 max_pages_per_session。
-    remounts: Mutex<replay::ReplayRing<remount::RemountEcho>>,
+    remounts: Mutex<replay::ReplayRing<replay::PageEvent, remount::RemountEcho>>,
     capacity_rejected: AtomicU64,
 }
 
@@ -110,7 +110,8 @@ struct PageState {
     store_bytes: usize,
     /// 跨渲染累积的敏感字段路径：只用本次渲染收集到的标记，未渲染分支的明文会回到快照里。
     sensitive: BTreeSet<String>,
-    processed: replay::ReplayRing<ProcessedOutcome>,
+    /// 键是 event_id。
+    processed: replay::ReplayRing<String, ProcessedOutcome>,
     /// 已在持锁状态下摘除：排在锁后面的请求据此判定 page 已死，而不是在已 drop 的组件上继续执行。
     retired: bool,
 }
@@ -125,7 +126,6 @@ impl PageState {
 }
 
 struct ProcessedOutcome {
-    event_id: String,
     revision: u64,
     kind: ClientKind,
     target: String,

@@ -10,8 +10,6 @@ use tokio::sync::OwnedMutexGuard;
 /// 一次重挂产物的回放条目。键是客户端传来的旧 page token 与 event_id：
 /// 与发起重挂所需的凭据同级，重放因此不引入新的可达面。
 pub(super) struct RemountEcho {
-    page: String,
-    event_id: String,
     viewer: Viewer,
     message: ClientMessage,
     session: String,
@@ -124,9 +122,7 @@ impl LivecellRuntime {
     ) -> Option<Result<Remounted, RuntimeError>> {
         let mut echoes = self.inner.remounts.lock().expect("Livecell remount echoes");
         echoes.expire_while(|echo| echo.completed_at.elapsed() >= self.inner.config.resume_ttl);
-        let echo = echoes
-            .iter()
-            .find(|echo| echo.page == message.page && echo.event_id == message.event_id)?;
+        let echo = echoes.get(&(message.page.clone(), message.event_id.clone()))?;
         if &echo.viewer != viewer {
             return Some(Err(RuntimeError::Unauthorized));
         }
@@ -166,9 +162,8 @@ impl LivecellRuntime {
         let bytes = crate::store::json_len(message) + crate::store::json_len(&remounted.response);
         let mut echoes = self.inner.remounts.lock().expect("Livecell remount echoes");
         echoes.push(
+            (message.page.clone(), message.event_id.clone()),
             RemountEcho {
-                page: message.page.clone(),
-                event_id: message.event_id.clone(),
                 viewer: viewer.clone(),
                 message: message.clone(),
                 session: remounted.session.clone(),

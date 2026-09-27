@@ -53,6 +53,10 @@ fn event(mounted: &MountedPage, round: u64) -> ClientMessage {
 
 async fn run_events(runtime: &LivecellRuntime, rounds: u64) -> (MountedPage, ServerMessage) {
     runtime.page("/wide", || Wide).unwrap();
+    drive_page(runtime, rounds).await
+}
+
+async fn drive_page(runtime: &LivecellRuntime, rounds: u64) -> (MountedPage, ServerMessage) {
     let viewer = Viewer::anonymous();
     let mounted = runtime.mount("/wide", None, viewer.clone()).await.unwrap();
     let mut last = None;
@@ -115,4 +119,49 @@ async fn the_retired_ring_stays_within_its_byte_budget() {
         .await
         .unwrap();
     assert_eq!(replay, last);
+}
+
+#[tokio::test]
+async fn retiring_busy_pages_keeps_an_earlier_navigation_replayable() {
+    let runtime = LivecellRuntime::try_new(LivecellLimits {
+        max_retired_events: 8,
+        ..LivecellLimits::default()
+    })
+    .unwrap();
+    runtime.page("/wide", || Wide).unwrap();
+    let viewer = Viewer::anonymous();
+    let origin = runtime.mount("/wide", None, viewer.clone()).await.unwrap();
+    let navigate = ClientMessage {
+        event_id: "navigate".to_string(),
+        kind: ClientKind::Navigate,
+        target: "/wide".to_string(),
+        calls: Vec::new(),
+        ..event(&origin, origin.revision)
+    };
+    let navigated = runtime.handle(navigate.clone(), &viewer).await.unwrap();
+
+    for _ in 0..3 {
+        let (busy, _) = drive_page(&runtime, 6).await;
+        runtime.drop_page(&busy.page).await.unwrap();
+    }
+    assert_eq!(runtime.handle(navigate, &viewer).await.unwrap(), navigated);
+}
+
+#[test]
+fn the_replay_index_follows_eviction_and_overwrites() {
+    let mut ring = crate::runtime::replay::ReplayRing::<String, u32>::default();
+    for value in 0..4 {
+        ring.push(format!("e{value}"), value, 1, 3, usize::MAX);
+    }
+    assert_eq!(ring.get("e0"), None);
+    assert_eq!(ring.get("e3"), Some(&3));
+    ring.push("e2".to_string(), 20, 1, 3, usize::MAX);
+    assert_eq!(ring.get("e2"), Some(&20));
+    ring.push("e5".to_string(), 5, 1, 3, usize::MAX);
+    assert_eq!(ring.get("e2"), Some(&20));
+    ring.expire_while(|value| *value != 20);
+    assert_eq!(ring.get("e3"), None);
+    assert_eq!(ring.get("e2"), Some(&20));
+    assert_eq!(ring.take_latest(), Some(("e5".to_string(), 1, 5)));
+    assert_eq!(ring.get("e2"), None);
 }

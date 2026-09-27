@@ -53,11 +53,7 @@ impl LivecellRuntime {
         {
             return Err(RuntimeError::Forbidden);
         }
-        if let Some(processed) = state
-            .processed
-            .iter()
-            .find(|processed| processed.event_id == message.event_id)
-        {
+        if let Some(processed) = state.processed.get(message.event_id.as_str()) {
             if processed.matches(&message) {
                 self.inner.touch_page(&state.session, &message.page)?;
                 return Ok(processed.outcome.clone());
@@ -146,6 +142,7 @@ pub(super) fn remember_processed(
 ) {
     let bytes = crate::store::json_len(&message) + crate::store::json_len(&response);
     state.processed.push(
+        message.event_id.clone(),
         ProcessedOutcome::from_message(message, response),
         bytes,
         limits.max_dedup_events,
@@ -156,7 +153,6 @@ pub(super) fn remember_processed(
 impl ProcessedOutcome {
     pub(in crate::runtime) fn from_message(message: ClientMessage, outcome: ServerMessage) -> Self {
         Self {
-            event_id: message.event_id,
             revision: message.revision,
             kind: message.kind,
             target: message.target,

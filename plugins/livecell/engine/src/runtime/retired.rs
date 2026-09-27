@@ -2,10 +2,9 @@ use super::{LivecellRuntime, PageState, ProcessedOutcome, RuntimeError};
 use crate::{ClientMessage, ServerMessage, Viewer};
 use std::time::Instant;
 
-/// 已退役 page 的命令结果。普通事件只在 page 退役时从 page 自己的去重环迁入，
-/// 全进程共享的这只环因此不会被其他用户的日常事件流量挤掉。
+/// 已退役 page 的命令结果。普通事件只在 page 退役时迁入最新一条，
+/// 全进程共享的这只环因此不会被其他用户的日常事件与导航流量挤掉。
 pub(super) struct RetiredEvent {
-    page: String,
     connection: String,
     csrf: String,
     viewer: Viewer,
@@ -21,9 +20,7 @@ impl LivecellRuntime {
     ) -> Option<Result<ServerMessage, RuntimeError>> {
         let mut retired = self.inner.retired.lock().expect("Livecell retired events");
         retired.expire_while(|event| event.completed_at.elapsed() >= self.inner.config.resume_ttl);
-        let event = retired.iter().find(|event| {
-            event.page == message.page && event.processed.event_id == message.event_id
-        })?;
+        let event = retired.get(&(message.page.clone(), message.event_id.clone()))?;
         if event.viewer != *viewer
             || event.connection != message.connection
             || event.csrf != message.csrf
@@ -44,39 +41,40 @@ impl LivecellRuntime {
         response: ServerMessage,
     ) {
         let bytes = crate::store::json_len(&message) + crate::store::json_len(&response);
+        let key = (message.page.clone(), message.event_id.clone());
         let event = RetiredEvent {
-            page: message.page.clone(),
             connection: message.connection.clone(),
             csrf: message.csrf.clone(),
             viewer,
             processed: ProcessedOutcome::from_message(message, response),
             completed_at: Instant::now(),
         };
-        self.push_retired(event, bytes);
+        self.push_retired(key, event, bytes);
     }
 
-    /// page 摘除时把它去重环里已完成的事件迁入 retired，超时重放仍能拿回原结果。
+    /// page 摘除时只迁入去重环里最新完成的一条：浏览器同一时刻只有一条命令在途，
+    /// 更早的结果都已送达，迁入它们只会挤掉其他 page 的 Navigate 与 Drop 回放。
     pub(super) fn retire_processed(&self, page: &str, state: &mut PageState) {
-        let completed_at = Instant::now();
-        for (bytes, processed) in state.processed.drain() {
-            let event = RetiredEvent {
-                page: page.to_string(),
-                connection: state.connection.clone(),
-                csrf: state.csrf.clone(),
-                viewer: state.viewer.clone(),
-                processed,
-                completed_at,
-            };
-            self.push_retired(event, bytes);
-        }
+        let Some((event_id, bytes, processed)) = state.processed.take_latest() else {
+            return;
+        };
+        let event = RetiredEvent {
+            connection: state.connection.clone(),
+            csrf: state.csrf.clone(),
+            viewer: state.viewer.clone(),
+            processed,
+            completed_at: Instant::now(),
+        };
+        self.push_retired((page.to_string(), event_id), event, bytes);
     }
 
-    fn push_retired(&self, event: RetiredEvent, bytes: usize) {
+    fn push_retired(&self, key: super::replay::PageEvent, event: RetiredEvent, bytes: usize) {
         self.inner
             .retired
             .lock()
             .expect("Livecell retired events")
             .push(
+                key,
                 event,
                 bytes,
                 self.inner.config.max_retired_events,
