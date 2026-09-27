@@ -164,16 +164,16 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         }
         #(#public_attrs)*
         #vis #public_sig {
-            let route = match #kxed::dispatch_route() {
+            let __kxed_route = match #kxed::dispatch_route() {
                 Ok(route) => route,
                 Err(error) => return Err(::std::convert::From::from(error)),
             };
-            let deadline = #kxed::dispatch_deadline();
-            let payload = match #kxed::dispatch_request(#identity_const, #version_const, &#payload_expr) {
+            let __kxed_deadline = #kxed::dispatch_deadline();
+            let __kxed_payload = match #kxed::dispatch_request(#identity_const, #version_const, &#payload_expr) {
                 Ok(payload) => payload,
                 Err(error) => return Err(::std::convert::From::from(error)),
             };
-            match #kxed::dispatch_remote_until(route, #kind_const, payload, deadline).await {
+            match #kxed::dispatch_remote_until(__kxed_route, #kind_const, __kxed_payload, __kxed_deadline).await {
                 Ok(b) => match #kxed::postcard_from::<#kxed::DispatchReply<_, _>>(&b) {
                     Some(#kxed::DispatchReply::Ok(value)) => Ok(value),
                     Some(#kxed::DispatchReply::BusinessErr(error)) => Err(error),

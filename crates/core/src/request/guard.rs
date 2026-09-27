@@ -22,12 +22,7 @@ pub struct GuardName(Arc<str>);
 impl GuardName {
     pub fn new(name: impl Into<Arc<str>>) -> Result<Self, GuardNameError> {
         let name = name.into();
-        if !is_type_name(&name) {
-            return Err(GuardNameError::Invalid);
-        }
-        if let Some(reserved) = RESERVED_ACTOR_TYPES.iter().find(|r| **r == &*name) {
-            return Err(GuardNameError::Reserved(reserved));
-        }
+        validate_guard_name(&name)?;
         Ok(Self(name))
     }
 
@@ -37,6 +32,20 @@ impl GuardName {
 
     pub(crate) fn as_arc(&self) -> &Arc<str> {
         &self.0
+    }
+}
+
+/// 提取器在每个请求上检查 `Guard::NAME`，只借用不分配。
+pub(crate) fn validate_guard_name(name: &str) -> Result<(), GuardNameError> {
+    if !is_type_name(name) {
+        return Err(GuardNameError::Invalid);
+    }
+    match RESERVED_ACTOR_TYPES
+        .iter()
+        .find(|reserved| **reserved == name)
+    {
+        Some(reserved) => Err(GuardNameError::Reserved(reserved)),
+        None => Ok(()),
     }
 }
 

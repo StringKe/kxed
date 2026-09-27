@@ -127,9 +127,10 @@ async fn a_full_listener_serves_only_probes_from_the_probe_reserve() {
 
     let probe = one_request_until_close(served.addr, "/healthz").await;
     assert!(probe.starts_with(b"HTTP/1.1 200"), "{probe:?}");
+    assert_eq!(served.busy.load(Ordering::Relaxed), 0);
     let business = one_request_until_close(served.addr, "/").await;
     assert!(business.starts_with(b"HTTP/1.1 503"), "{business:?}");
-    assert_eq!(served.busy.load(Ordering::Relaxed), 0);
+    assert_eq!(served.busy.load(Ordering::Relaxed), 1);
 }
 
 #[tokio::test]

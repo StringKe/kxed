@@ -8,6 +8,12 @@ async fn add_one(x: u32) -> std::result::Result<u32, AppErr> {
     Ok(x + 1)
 }
 
+/// 参数名与公开入口内部的局部绑定同名时，编码的必须仍是业务参数。
+#[dispatch]
+async fn move_unit(route: u32, deadline: u64, payload: u8) -> std::result::Result<u64, AppErr> {
+    Ok(u64::from(route) * 100 + deadline * 10 + u64::from(payload))
+}
+
 #[dispatch]
 async fn explode(fuse: u32) -> std::result::Result<u32, AppErr> {
     if fuse > 0 {
@@ -59,6 +65,7 @@ async fn dispatch_local_ask() {
         .expect("start");
     let v = add_one(3).await.expect("dispatch");
     assert_eq!(v, 4);
+    assert_eq!(move_unit(1, 2, 3).await.expect("dispatch"), 123);
     running.shutdown().await.expect("shutdown");
 }
 

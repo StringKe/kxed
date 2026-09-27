@@ -1,4 +1,4 @@
-use crate::{GuardName, Identity, RequestContext};
+use crate::{Identity, RequestContext};
 use axum::extract::FromRequestParts;
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{request::Parts, StatusCode};
@@ -67,7 +67,7 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
                 .into_response());
         };
         // 不合 GuardName 规则的名字永远不会有身份，返回 401 会把配置错误伪装成未登录。
-        if let Err(error) = GuardName::new(G::NAME) {
+        if let Err(error) = crate::request::validate_guard_name(G::NAME) {
             tracing::error!(guard = G::NAME, %error, "Guard::NAME is not a valid guard name");
             return Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -94,6 +94,7 @@ impl<G: Guard, S: Send + Sync> FromRequestParts<S> for Authenticated<G> {
 mod tests {
     use super::*;
     use crate::plugin::AppState;
+    use crate::GuardName;
 
     struct Admin;
 

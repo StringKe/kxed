@@ -5,6 +5,8 @@ use axum::Extension;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
@@ -40,7 +42,7 @@ async fn accept_loop(
     cancel: CancellationToken,
     limit: HttpConnectionLimit,
 ) -> std::io::Result<()> {
-    let probe_router = probe_only(router.clone());
+    let probe_router = probe_only(router.clone(), limit.busy_counter());
     loop {
         let accepted = tokio::select! {
             biased;
@@ -83,13 +85,17 @@ async fn accept_loop(
 }
 
 /// 探针预留名额上的连接不能被业务请求借用来绕过连接上限，`/metrics` 的慢读 body 也不能占住它。
-fn probe_only(router: AxumRouter) -> AxumRouter {
+fn probe_only(router: AxumRouter, busy: Arc<AtomicU64>) -> AxumRouter {
     router.layer(axum::middleware::from_fn(
-        |request: axum::extract::Request, next: axum::middleware::Next| async move {
-            if matches!(request.uri().path(), "/healthz" | "/readyz") {
-                return next.run(request).await;
+        move |request: axum::extract::Request, next: axum::middleware::Next| {
+            let busy = busy.clone();
+            async move {
+                if matches!(request.uri().path(), "/healthz" | "/readyz") {
+                    return next.run(request).await;
+                }
+                busy.fetch_add(1, Ordering::Relaxed);
+                axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response()
             }
-            axum::http::StatusCode::SERVICE_UNAVAILABLE.into_response()
         },
     ))
 }

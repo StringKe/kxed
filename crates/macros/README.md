@@ -19,9 +19,18 @@
 
 ## version 是 fail-closed 的
 
-`#[event]` 与 `#[dispatch]` 都接受 `version = N`，从 1 起算、缺省为 1。
+`#[task]`、`#[event]`、`#[dispatch]` 与 `#[resident]` 都接受 `version = N`，从 1 起算、缺省为 1，写 0 在编译期报错。
 
-改动字段、参数或返回形状时必须显式抬升。跨进程 wire 按 identity 加 version 判定，对不上直接拒绝而不是按旧版本尽力解析。缺省值不会随定义变化自动抬升，`#[event]` 的注册入口也不接受 0。这两条合起来保证滚动升级期新旧定义不会互相错解。
+改动 Task 输入或结果、Event 字段、dispatch 参数或返回、Resident Call 或 Reply 形状时必须显式抬升。缺省值不会随定义变化自动抬升。各宏的 version 与 identity 一起判定，对不上直接拒绝而不是按旧版本尽力解析：
+
+| Macro | 判定位置 | 不匹配的结果 |
+|---|---|---|
+| `#[task]` | Task 记录与 lookup 的 schema version | `TaskLookupError::SchemaMismatch` |
+| `#[event]` | 跨进程 Event 信封 | 接收侧丢弃并计入 `kxed_event_version_mismatch_total{identity}` |
+| `#[dispatch]` | dispatch 请求帧 | 调用方收到错误，不执行 handler |
+| `#[resident]` | owner 侧 Resident 调用帧 | `ResidentCallError::NotRegistered` |
+
+这些规则合起来保证滚动升级期新旧定义不会互相错解。完整合同见 `docs/SPEC.md` 与 `docs/RESIDENT.md`。
 
 ## kind 的分配
 

@@ -83,6 +83,11 @@ impl HttpConnectionLimit {
         }
     }
 
+    /// 探针预留连接上被拒的业务请求与满载关闭的连接是同一种拒绝，计入同一个 busy 计数。
+    pub(crate) fn busy_counter(&self) -> Arc<AtomicU64> {
+        self.busy.clone()
+    }
+
     pub(crate) fn header_read_timeout(&self) -> Duration {
         self.header_read_timeout
     }
