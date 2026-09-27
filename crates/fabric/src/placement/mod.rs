@@ -114,14 +114,5 @@ pub fn pinned_tag(node: NodeId, generation: u64) -> [u8; 8] {
     out
 }
 
-/// 在当前存活集合里按 tag 精确匹配 incarnation。只有该 incarnation 本身消失
-/// （节点离开集群或原地重启换代）才会失配，其余成员加入或离开都不影响结果——
-/// 这正是 Pinned 相对 HRW 「加入零重排」的来源：它从不重新打分，只做精确查找。
-pub fn pinned_resolve(tag: [u8; 8], live: &[(NodeId, u64)]) -> Option<NodeId> {
-    live.iter()
-        .find(|&&(node, generation)| pinned_tag(node, generation) == tag)
-        .map(|&(node, _)| node)
-}
-
 #[cfg(test)]
 mod tests;

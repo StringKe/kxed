@@ -100,30 +100,6 @@ fn pinned_tag_differs_across_incarnations() {
     assert_ne!(pinned_tag(node(1), 5), pinned_tag(node(2), 5));
 }
 
-#[test]
-fn pinned_resolve_finds_exact_incarnation() {
-    let tag = pinned_tag(node(7), 3);
-    let live = [(node(7), 3), (node(8), 1)];
-    assert_eq!(pinned_resolve(tag, &live), Some(node(7)));
-}
-
-#[test]
-fn pinned_resolve_is_unaffected_by_unrelated_membership_changes() {
-    let tag = pinned_tag(node(7), 3);
-    let small = [(node(7), 3)];
-    let mut large: Vec<(NodeId, u64)> = (0..20).map(|i| (node(i), i as u64)).collect();
-    large.push((node(7), 3));
-    assert_eq!(pinned_resolve(tag, &small), Some(node(7)));
-    assert_eq!(pinned_resolve(tag, &large), Some(node(7)));
-}
-
-#[test]
-fn pinned_resolve_returns_none_when_incarnation_left() {
-    let tag = pinned_tag(node(7), 3);
-    let live = [(node(7), 4), (node(8), 1)];
-    assert_eq!(pinned_resolve(tag, &live), None);
-}
-
 fn facts(id: u128, generation: u64, accepting: bool) -> MemberFacts {
     MemberFacts {
         node: node(id),

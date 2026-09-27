@@ -43,7 +43,7 @@ pub(crate) fn encode_wire(frame: Frame) -> WireFrame {
                 0,
                 corr,
                 DEST_NODE,
-                Bytes::new(),
+                WireDest::Shared(Bytes::new()),
                 metadata,
                 payload,
             )
@@ -52,13 +52,19 @@ pub(crate) fn encode_wire(frame: Frame) -> WireFrame {
     }
 }
 
+/// 节点地址定长 16 字节，写进 header 同一块分配；User/Topic 变长且已是共享 `Bytes`，作为独立段零拷贝发送。
+enum WireDest {
+    Inline([u8; 16]),
+    Shared(Bytes),
+}
+
 fn encode_envelope_wire(parts: EnvelopeParts, flags: u8) -> WireFrame {
     let (envelope, metadata) = parts.into_parts();
     let (destination_type, destination) = match envelope.dest {
-        Dest::Local => (DEST_NODE, Bytes::from_static(&[0; 16])),
-        Dest::Node(node) => (DEST_NODE, Bytes::copy_from_slice(&node.to_le_bytes())),
-        Dest::User(uid) => (DEST_USER, uid.0),
-        Dest::Topic(topic) => (DEST_TOPIC, topic.0),
+        Dest::Local => (DEST_NODE, WireDest::Inline([0; 16])),
+        Dest::Node(node) => (DEST_NODE, WireDest::Inline(node.to_le_bytes())),
+        Dest::User(uid) => (DEST_USER, WireDest::Shared(uid.0)),
+        Dest::Topic(topic) => (DEST_TOPIC, WireDest::Shared(topic.0)),
     };
     encode_parts_wire(
         flags,
@@ -79,50 +85,31 @@ fn encode_parts_wire(
     id: u128,
     corr: u128,
     destination_type: u16,
-    destination: Bytes,
+    destination: WireDest,
     metadata: Bytes,
     payload: Bytes,
 ) -> WireFrame {
-    let header = begin_segmented_header(
+    let node;
+    let (inline, shared): (&[u8], Bytes) = match destination {
+        WireDest::Inline(bytes) => {
+            node = bytes;
+            (&node, Bytes::new())
+        }
+        WireDest::Shared(bytes) => (&[], bytes),
+    };
+    let mut header = begin_frame_with_capacity(
+        4 + FIXED_HEADER_REST + inline.len(),
         flags,
         kind,
         id,
         corr,
         destination_type,
-        destination.len(),
+        inline.len() + shared.len(),
         metadata.len(),
         payload.len(),
     );
-    WireFrame::segmented(header, destination, metadata, payload)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn begin_segmented_header(
-    flags: u8,
-    kind: u16,
-    id: u128,
-    corr: u128,
-    destination_type: u16,
-    destination_len: usize,
-    metadata_len: usize,
-    payload_len: usize,
-) -> Bytes {
-    assert!(destination_len <= MAX_DEST_LEN);
-    assert!(metadata_len <= MAX_METADATA);
-    assert!(payload_len <= MAX_PAYLOAD);
-    let rest = FIXED_HEADER_REST + destination_len + metadata_len + payload_len;
-    assert!(rest <= MAX_FRAME_REST);
-    let mut header = BytesMut::with_capacity(4 + FIXED_HEADER_REST);
-    header.put_u32_le(rest as u32);
-    header.put_u8(flags);
-    header.put_u8(0);
-    header.put_u16_le(kind);
-    header.put_u128_le(id);
-    header.put_u128_le(corr);
-    header.put_u16_le(destination_type);
-    header.put_u16_le(destination_len as u16);
-    header.put_u16_le(metadata_len as u16);
-    header.freeze()
+    header.extend_from_slice(inline);
+    WireFrame::segmented(header.freeze(), shared, metadata, payload)
 }
 
 pub(crate) fn encode_ack_batch(ids: &[u128]) -> Bytes {
@@ -261,12 +248,38 @@ fn begin_frame(
     metadata_len: usize,
     payload_len: usize,
 ) -> BytesMut {
+    let capacity = 4 + FIXED_HEADER_REST + destination_len + metadata_len + payload_len;
+    begin_frame_with_capacity(
+        capacity,
+        flags,
+        kind,
+        id,
+        corr,
+        destination_type,
+        destination_len,
+        metadata_len,
+        payload_len,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn begin_frame_with_capacity(
+    capacity: usize,
+    flags: u8,
+    kind: u16,
+    id: u128,
+    corr: u128,
+    destination_type: u16,
+    destination_len: usize,
+    metadata_len: usize,
+    payload_len: usize,
+) -> BytesMut {
     assert!(destination_len <= MAX_DEST_LEN);
     assert!(metadata_len <= MAX_METADATA);
     assert!(payload_len <= MAX_PAYLOAD);
     let rest = FIXED_HEADER_REST + destination_len + metadata_len + payload_len;
     assert!(rest <= MAX_FRAME_REST);
-    let mut buffer = BytesMut::with_capacity(4 + rest);
+    let mut buffer = BytesMut::with_capacity(capacity);
     buffer.put_u32_le(rest as u32);
     buffer.put_u8(flags);
     buffer.put_u8(0);

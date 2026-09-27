@@ -217,12 +217,7 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
             .bind_user(uid.clone(), a_presence.conns.alloc(), sender)
             .expect("bind while one peer is paused");
         receivers.push(receiver);
-        if a_fabric
-            .metrics()
-            .topic_partial_busy
-            .load(Ordering::Relaxed)
-            > 0
-        {
+        if a_fabric.metrics().topic_partial_busy_total() > 0 {
             break uid;
         }
         assert!(
@@ -283,12 +278,7 @@ async fn an_end_rejected_as_incomplete_is_resent_before_the_periodic_sync() {
             .bind_user(uid.clone(), a_presence.conns.alloc(), sender)
             .expect("bind while the peer is paused");
         receivers.push(receiver);
-        if a_fabric
-            .metrics()
-            .topic_partial_busy
-            .load(Ordering::Relaxed)
-            > 0
-        {
+        if a_fabric.metrics().topic_partial_busy_total() > 0 {
             break uid;
         }
         assert!(receivers.len() <= kxed_fabric::INITIAL_CREDIT as usize);

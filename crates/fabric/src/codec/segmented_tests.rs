@@ -14,6 +14,14 @@ fn envelope(kind: u16, dest: Dest, payload: Bytes) -> Envelope {
     }
 }
 
+fn wire_bytes(wire: &WireFrame) -> Bytes {
+    let mut bytes = BytesMut::with_capacity(wire.len());
+    for index in 0..WIRE_SEGMENTS {
+        bytes.extend_from_slice(wire.segment(index));
+    }
+    bytes.freeze()
+}
+
 #[test]
 fn segmented_constructor_fails_closed_before_encoding() {
     let payload = Bytes::from_static(b"body");
@@ -71,11 +79,13 @@ fn task_tell_keeps_metadata_and_body_as_distinct_wire_segments() {
     .unwrap();
     let wire = encode_wire(Frame::Tell(parts.clone()));
     assert!(!wire.is_ask());
+    assert!(wire.segment(1).is_empty());
     assert_eq!(wire.segment(2).as_ptr(), metadata.as_ptr());
     assert_eq!(wire.segment(3).as_ptr(), payload.as_ptr());
     assert_eq!(wire.len(), encoded_envelope_parts_len(&parts));
 
     let encoded = encode(&Frame::Tell(parts));
+    assert_eq!(wire_bytes(&wire), encoded);
     let Frame::Tell(decoded) = decode_rest(encoded.slice(4..)).unwrap() else {
         panic!("expected Tell");
     };
@@ -96,9 +106,11 @@ fn segmented_ask_and_reply_roundtrip() {
     let wire = encode_wire(Frame::Ask(request.clone()));
     assert!(wire.is_ask());
     assert!(WireFrame::contiguous(encode(&Frame::Ask(request.clone()))).is_ask());
+    assert!(wire.segment(1).is_empty());
     assert_eq!(wire.segment(2).as_ptr(), request.metadata().as_ptr());
     assert_eq!(wire.segment(3).as_ptr(), request.payload.as_ptr());
     let encoded = encode(&Frame::Ask(request));
+    assert_eq!(wire_bytes(&wire), encoded);
     let Frame::Ask(decoded) = decode_rest(encoded.slice(4..)).unwrap() else {
         panic!("expected Ask");
     };

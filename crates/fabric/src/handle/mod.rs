@@ -9,17 +9,17 @@ use crate::inbound::{InboundLease, InboundTracker};
 use crate::membership::{LivePeer, LivePeerSnapshot, Membership};
 use crate::metrics::Metrics;
 use crate::session::{
-    exchange_hello, CloseReason, PeerHello, PresenceTable, Session, SessionCloseHook,
-    SessionDepartureHook, SessionFailureHook,
+    exchange_hello, CloseReason, PeerHello, PresenceTable, Session, SessionDepartureHook,
+    SessionFailureHook,
 };
 use crate::types::{
-    is_presence_control_kind, is_task_transport_kind, AckErr, AskErr, AskHandlerError, Dest,
-    Envelope, EnvelopeParts, InboundMode, MailboxHandler, NodeCapabilities, NodeId, Reject,
-    ReplyParts, TopicId, Uid, ASK_SLOTS, FABRIC_TASK_SLOTS, HANDLER_PANIC_PAYLOAD, HANDSHAKE_SLOTS,
-    KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH,
-    KIND_CRON_SEEN, KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE, KIND_JOB_STEAL,
-    KIND_PLACEMENT_VIEW, KIND_PLUGIN_SESSION, KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY,
-    KIND_RESIDENT_RELEASE, KIND_TASK_CHILD_ADMIT, KIND_TASK_CRON_ADMIT,
+    allows_tell_tag, is_presence_control_kind, is_task_transport_kind, AckErr, AskErr,
+    AskHandlerError, Dest, Envelope, EnvelopeParts, InboundMode, MailboxHandler, NodeCapabilities,
+    NodeId, Reject, ReplyParts, TopicId, Uid, ASK_SLOTS, FABRIC_TASK_SLOTS, HANDLER_PANIC_PAYLOAD,
+    HANDSHAKE_SLOTS, KIND_BROADCAST, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT,
+    KIND_CONNECTION_PUSH, KIND_CRON_SEEN, KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE,
+    KIND_JOB_STEAL, KIND_PLACEMENT_VIEW, KIND_PLUGIN_SESSION, KIND_RESIDENT_CALL,
+    KIND_RESIDENT_NOTIFY, KIND_RESIDENT_RELEASE, KIND_TASK_CHILD_ADMIT, KIND_TASK_CRON_ADMIT,
     KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_ROOT_ADMIT, KIND_TASK_SETTLE,
     KIND_TASK_TIMER_HANDOFF, LOCAL_MAILBOX_BYTES, MAX_NODES, MAX_PAYLOAD, TASK_FAILURE_MESSAGES,
     TASK_FAILURE_MESSAGE_BYTES,
@@ -161,7 +161,6 @@ struct Inner {
     departed_peers: Mutex<HashMap<NodeId, u64>>,
     members: ArcSwap<MembershipProjection>,
     routing_update: Mutex<()>,
-    remote_task_route: TaskRouteCache,
     next_session_route: AtomicU64,
     presence: PresenceTable,
     /// 经 mesh TCP session 证实过的对端放置视图指纹与本机观察时刻。
@@ -238,6 +237,7 @@ fn session_accepting(inner: &Arc<Inner>) -> Arc<dyn Fn(u16) -> bool + Send + Syn
 }
 
 mod delivery;
+#[cfg(any(test, feature = "testing"))]
 mod direct;
 mod kind_policy;
 mod lifecycle;
@@ -245,9 +245,9 @@ mod membership_projection;
 mod mesh;
 mod placement;
 mod results;
-mod routing;
 mod status;
 
+#[cfg(any(test, feature = "testing"))]
 pub use direct::{tcp_pair, CountingHandler, EchoHandler};
 pub use placement::probe::PLACEMENT_PROBE_TTL;
 pub use placement::{DegradedReason, PlacementAgreement, ResidentHosts, SchedulerPlacement};
@@ -269,7 +269,6 @@ use placement::probe::{PlacementProbeHandler, PlacementProbes};
 use results::{
     emergency_stop_inner, AckSummary, NodeTargets, RejectSummary, SessionTarget, SessionTargets,
 };
-use routing::{best_remote_task, session_close_hook, TaskRouteCache};
 
 #[cfg(test)]
 use direct::{install_direct_session, wait_credit};

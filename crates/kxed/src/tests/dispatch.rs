@@ -128,7 +128,15 @@ async fn structured_dispatch_error_keeps_its_type_locally_and_across_tcp() {
     )
     .await;
     wait_for_dispatch_mesh(&caller, &remote).await;
-    assert_eq!(caller.fabric.least_busy(), remote.fabric.local_id());
+    assert_eq!(
+        caller
+            .fabric
+            .eligible_task_loads()
+            .into_iter()
+            .map(|(node, _)| node)
+            .collect::<Vec<_>>(),
+        vec![remote.fabric.local_id()]
+    );
     *ACTIVE_RUNTIME.write() = Arc::downgrade(&caller);
 
     assert_eq!(structured_dispatch(vec![1, 2, 3], false).await, Ok(3));

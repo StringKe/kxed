@@ -118,7 +118,7 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
             }
             continue;
         }
-        drain_priority(&session, &mut batch, &app_rx, &reply_rx, &ack_rx);
+        drain_priority(&mut batch, &app_rx, &reply_rx, &ack_rx);
         if outbound_drained(&session, &batch, &app_rx, &reply_rx, &ack_rx, &cancel_rx) {
             return;
         }
@@ -183,7 +183,6 @@ fn outbound_drained(
 }
 
 fn drain_priority(
-    session: &Session,
     batch: &mut WriteBatch,
     app_rx: &Receiver<Budgeted<WireFrame>>,
     reply_rx: &Receiver<QueuedReply>,
@@ -217,10 +216,7 @@ fn drain_priority(
     }
     while !batch.is_full() {
         match app_rx.try_recv() {
-            Ok(frame) => {
-                session.app_q_len.fetch_sub(1, Ordering::Relaxed);
-                batch.push_app(frame.release());
-            }
+            Ok(frame) => batch.push_app(frame.release()),
             Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
         }
     }

@@ -111,8 +111,6 @@ fn writer_harness(max: usize) -> WriterHarness {
         peer_task_gates: AtomicU8::new(TaskAdmissionGates::OPEN.bits()),
         closed: AtomicBool::new(false),
         route_token: OnceLock::new(),
-        close_hook: OnceLock::new(),
-        app_q_len: AtomicU64::new(0),
         close_notify: Notify::new(),
         asks: Arc::new(AskTable::new(metrics.clone())),
         acks: Arc::new(AckTable::new(metrics.clone())),

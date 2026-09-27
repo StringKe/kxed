@@ -13,6 +13,7 @@ mod ask_errors;
 mod identity_gossip;
 mod local_lifecycle;
 mod presence_backpressure;
+mod psk_auth;
 mod tell_credit;
 mod tell_panic;
 mod topic;

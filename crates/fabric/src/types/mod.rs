@@ -334,6 +334,11 @@ pub const fn allows_metadata_kind(kind: u16) -> bool {
     is_task_transport_kind(kind) || kind == KIND_PLUGIN_SESSION
 }
 
+/// Tell 的 corr 只作为 Event 编码 tag 上线；发送端与解码端共用同一判定，否则对端按 BadControl 关闭 session。
+pub(crate) const fn allows_tell_tag(kind: u16) -> bool {
+    matches!(kind, KIND_BROADCAST_EVENT | KIND_CONNECTION_EVENT)
+}
+
 pub type NodeCapabilities = kxed_core::ProcessCapabilities;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

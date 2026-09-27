@@ -19,3 +19,6 @@ serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 tokio = { version = "1", features = ["rt", "sync", "time"] }
 tracing = "0.1"
+
+[dev-dependencies]
+kxed-fabric = { version = "0.1.0", path = "../../crates/fabric", features = ["testing"] }

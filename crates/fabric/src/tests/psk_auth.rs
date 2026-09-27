@@ -1,7 +1,7 @@
+use crate::auth::{AuthKey, HandshakeRole};
+use crate::session::{exchange_hello, PeerHello};
+use crate::{NodeCapabilities, NodeId, TaskAdmissionGates};
 use kxed_core::SecretString;
-use kxed_fabric::auth::{AuthKey, HandshakeRole};
-use kxed_fabric::session::{exchange_hello, PeerHello};
-use kxed_fabric::{NodeCapabilities, NodeId, TaskAdmissionGates};
 use std::io::ErrorKind;
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};

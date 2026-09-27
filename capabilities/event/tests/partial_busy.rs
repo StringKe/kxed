@@ -76,7 +76,7 @@ async fn emit_reports_busy_only_when_nothing_accepted_the_event() {
 
     remote.pause_all_peers(true);
     let mut emitted = 0;
-    while fabric.metrics().topic_partial_busy.load(Ordering::Relaxed) == 0 {
+    while fabric.metrics().topic_partial_busy_total() == 0 {
         assert_eq!(service.emit(Heard(emitted)), Ok(()));
         emitted += 1;
         assert!(

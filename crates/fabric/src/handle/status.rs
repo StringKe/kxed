@@ -182,12 +182,14 @@ impl FabricHandle {
         self.inner.metrics.live_nodes.load(Ordering::Relaxed)
     }
 
+    #[cfg(any(test, feature = "testing"))]
     pub fn pause_peer(&self, peer: NodeId, pause: bool) {
         if let Some(session) = self.inner.sessions.lock().get(&peer) {
             session.pause_app(pause);
         }
     }
 
+    #[cfg(any(test, feature = "testing"))]
     pub fn pause_all_peers(&self, pause: bool) {
         for session in self.inner.sessions.lock().values() {
             session.pause_app(pause);

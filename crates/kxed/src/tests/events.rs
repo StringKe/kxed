@@ -108,12 +108,12 @@ async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
         payload: "\"\\".repeat(20_000),
     };
     let postcard = postcard::to_allocvec(&event).expect("postcard");
-    let tell_before = runtime.fabric.metrics().tell_ok.load(Ordering::Relaxed);
+    let tell_before = runtime.fabric.metrics().tell_ok_total();
     assert_eq!(
         broadcast_with_runtime(&runtime, "mixed-wire-topic", &event),
         Err(Reject::TooLarge)
     );
-    assert!(runtime.fabric.metrics().tell_ok.load(Ordering::Relaxed) > tell_before);
+    assert!(runtime.fabric.metrics().tell_ok_total() > tell_before);
     let ClientFrame::Event { body, .. } = binary_receiver
         .try_recv()
         .expect("binary topic member frame")

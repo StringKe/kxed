@@ -107,10 +107,7 @@ impl FabricHandle {
             }
         }
         if !failed.is_empty() {
-            self.inner
-                .metrics
-                .topic_partial_busy
-                .fetch_add(1, Ordering::Relaxed);
+            self.inner.metrics.record_topic_partial_busy();
         }
         let result = if !failed.is_empty() && delivered == 0 {
             Err(Reject::Busy)
@@ -194,7 +191,7 @@ fn topic_acked_outcome(
     acked: AckSummary,
 ) -> Result<(), AckErr> {
     if unsent.failed() || acked.failed() {
-        metrics.topic_partial_busy.fetch_add(1, Ordering::Relaxed);
+        metrics.record_topic_partial_busy();
     }
     let outcome = if acked.succeeded() {
         Ok(())

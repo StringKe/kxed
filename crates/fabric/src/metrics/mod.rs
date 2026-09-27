@@ -13,53 +13,53 @@ const REASONS: [&str; 6] = [
 ];
 
 pub struct Metrics {
-    pub tell_ok: AtomicU64,
-    pub tell_busy: AtomicU64,
-    pub tell_reject: AtomicU64,
-    pub ask_ok: AtomicU64,
-    pub ask_timeout: AtomicU64,
-    pub ask_inflight: AtomicU64,
-    pub remote_ask_inflight: AtomicU64,
-    pub ask_cancel_sent: AtomicU64,
-    pub ask_cancel_received: AtomicU64,
-    pub ask_cancel_unknown: AtomicU64,
-    pub ask_cancel_queue_reject: AtomicU64,
-    pub ask_cancel_tombstone_evicted: AtomicU64,
-    pub ack_inflight: AtomicU64,
+    pub(crate) tell_ok: AtomicU64,
+    pub(crate) tell_busy: AtomicU64,
+    pub(crate) tell_reject: AtomicU64,
+    pub(crate) ask_ok: AtomicU64,
+    pub(crate) ask_timeout: AtomicU64,
+    pub(crate) ask_inflight: AtomicU64,
+    pub(crate) remote_ask_inflight: AtomicU64,
+    pub(crate) ask_cancel_sent: AtomicU64,
+    pub(crate) ask_cancel_received: AtomicU64,
+    pub(crate) ask_cancel_unknown: AtomicU64,
+    pub(crate) ask_cancel_queue_reject: AtomicU64,
+    pub(crate) ask_cancel_tombstone_evicted: AtomicU64,
+    pub(crate) ack_inflight: AtomicU64,
     /// ask 表满而被拒绝的 ask 数：inflight gauge 停在上限时只有它能说明拒绝了多少。
-    pub ask_table_full: AtomicU64,
-    pub ack_table_full: AtomicU64,
-    pub inbound_drop: AtomicU64,
-    pub sessions: AtomicU64,
-    pub live_nodes: AtomicU64,
-    pub connections: AtomicU64,
-    pub topic_partial_busy: AtomicU64,
-    pub handshake_reject: AtomicU64,
-    pub auth_reject: AtomicU64,
-    pub gossip_auth_reject: AtomicU64,
-    pub foreign_settle: AtomicU64,
-    pub placement_quorum_undersized: AtomicU64,
+    pub(crate) ask_table_full: AtomicU64,
+    pub(crate) ack_table_full: AtomicU64,
+    pub(crate) inbound_drop: AtomicU64,
+    pub(crate) sessions: AtomicU64,
+    pub(crate) live_nodes: AtomicU64,
+    pub(crate) connections: AtomicU64,
+    pub(crate) topic_partial_busy: AtomicU64,
+    pub(crate) handshake_reject: AtomicU64,
+    pub(crate) auth_reject: AtomicU64,
+    pub(crate) gossip_auth_reject: AtomicU64,
+    pub(crate) foreign_settle: AtomicU64,
+    pub(crate) placement_quorum_undersized: AtomicU64,
     /// membership 里 `PLACEMENT_PROBE_TTL` 内没有探针到达的对端数。
-    pub placement_silent_peers: AtomicU64,
+    pub(crate) placement_silent_peers: AtomicU64,
     /// 被 quorum 报告为静默而退出放置候选集的成员数（可能含本机）。
-    pub placement_excluded_peers: AtomicU64,
+    pub(crate) placement_excluded_peers: AtomicU64,
     /// 本进程见过的活节点数高水位。分区后当前值会缩小，undersized 判据必须用它，
     /// 否则少数派一侧的告警恰好在最危险的时刻归零。
-    pub peak_live_nodes: AtomicU64,
+    pub(crate) peak_live_nodes: AtomicU64,
     /// 活节点数越过 `MAX_NODES`：放置面 fail-closed，但连接面仍然接客。
-    pub over_capacity: AtomicU64,
+    pub(crate) over_capacity: AtomicU64,
     /// mesh 主动 dial 失败次数：黑洞或不可达的 peer 只有这个计数器可见。
-    pub dial_failed: AtomicU64,
+    pub(crate) dial_failed: AtomicU64,
     /// 入站握手 I/O 失败或 2 秒超时的次数，PSK 拒绝另计 `auth_reject`。
-    pub accept_handshake_failed: AtomicU64,
+    pub(crate) accept_handshake_failed: AtomicU64,
     /// cluster listener accept 失败次数（EMFILE 等），每次失败后退避 1 秒。
-    pub accept_error: AtomicU64,
+    pub(crate) accept_error: AtomicU64,
     /// 长时间收不到放置探针而被主动拆掉的 session 数：静默黑洞的唯一信号。
-    pub silent_session_reaped: AtomicU64,
+    pub(crate) silent_session_reaped: AtomicU64,
     /// `Dest::User` 没有 canonical route 时退化成向全部活成员扇出的次数。
-    pub user_convergence_fanout: AtomicU64,
-    pub task_reject: AtomicU64,
-    pub task_failure: AtomicU64,
+    pub(crate) user_convergence_fanout: AtomicU64,
+    pub(crate) task_reject: AtomicU64,
+    pub(crate) task_failure: AtomicU64,
     tell_ok_by_dest: [AtomicU64; 4],
     tell_busy_by_dest: [AtomicU64; 4],
     tell_reject_by_reason: [AtomicU64; REASONS.len()],
@@ -114,18 +114,31 @@ impl Default for Metrics {
 }
 
 impl Metrics {
-    pub fn record_tell_ok(&self, dest: &Dest) {
+    pub fn tell_ok_total(&self) -> u64 {
+        self.tell_ok.load(Ordering::Relaxed)
+    }
+
+    pub fn topic_partial_busy_total(&self) -> u64 {
+        self.topic_partial_busy.load(Ordering::Relaxed)
+    }
+
+    /// facade 的本地加远端 topic 组合投递在 Fabric 之外判定部分失败，计数口径与 `tell_topic` 一致。
+    pub fn record_topic_partial_busy(&self) {
+        self.topic_partial_busy.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_tell_ok(&self, dest: &Dest) {
         self.tell_ok.fetch_add(1, Ordering::Relaxed);
         self.tell_ok_by_dest[dest_index(dest)].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn record_tell_busy(&self, dest: &Dest) {
+    pub(crate) fn record_tell_busy(&self, dest: &Dest) {
         self.tell_busy.fetch_add(1, Ordering::Relaxed);
         self.tell_busy_by_dest[dest_index(dest)].fetch_add(1, Ordering::Relaxed);
         self.record_reject(Reject::Busy);
     }
 
-    pub fn record_reject(&self, reject: Reject) {
+    pub(crate) fn record_reject(&self, reject: Reject) {
         self.tell_reject.fetch_add(1, Ordering::Relaxed);
         self.tell_reject_by_reason[reject_index(reject)].fetch_add(1, Ordering::Relaxed);
     }
@@ -134,11 +147,11 @@ impl Metrics {
         self.session_closed_by_reason[reason as usize].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn set_ask_inflight(&self, value: usize) {
+    pub(crate) fn set_ask_inflight(&self, value: usize) {
         self.ask_inflight.store(value as u64, Ordering::Relaxed);
     }
 
-    pub fn set_ack_inflight(&self, value: usize) {
+    pub(crate) fn set_ack_inflight(&self, value: usize) {
         self.ack_inflight.store(value as u64, Ordering::Relaxed);
     }
 

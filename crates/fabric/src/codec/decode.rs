@@ -145,11 +145,7 @@ pub fn decode_rest(mut rest: Bytes) -> Result<Frame, CodecErr> {
             if id == 0 || (dest_ty == DEST_NODE && dest_len != 16) {
                 return Err(CodecErr::BadControl);
             }
-            let tagged_event = matches!(
-                kind,
-                crate::types::KIND_BROADCAST_EVENT | crate::types::KIND_CONNECTION_EVENT
-            );
-            if ty == FLAG_TELL && corr != 0 && !tagged_event {
+            if ty == FLAG_TELL && corr != 0 && !crate::types::allows_tell_tag(kind) {
                 return Err(CodecErr::BadControl);
             }
             if ty == FLAG_ASK && corr == 0 {

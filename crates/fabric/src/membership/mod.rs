@@ -50,11 +50,7 @@ impl Membership {
         let cluster_id = match auth.as_ref() {
             Some(key) => {
                 let mac = key.compute_mac(cfg.cluster_id.as_bytes());
-                let mut suffix = String::with_capacity(PSK_SUFFIX_HEX);
-                for b in &mac[..PSK_SUFFIX_HEX / 2] {
-                    use std::fmt::Write;
-                    let _ = write!(suffix, "{b:02x}");
-                }
+                let suffix = const_hex::encode(&mac[..PSK_SUFFIX_HEX / 2]);
                 format!("{}:{suffix}", cfg.cluster_id)
             }
             None => cfg.cluster_id.clone(),

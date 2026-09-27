@@ -36,7 +36,6 @@ const BULK_CREDIT_FLOOR: u32 = 32;
 const HELLO_MAGIC: [u8; 4] = *b"KXED";
 const HELLO_VERSION: u8 = 5;
 const HELLO_LEN: usize = 33;
-pub(crate) type SessionCloseHook = Arc<dyn Fn(NodeId, u64, u64) + Send + Sync>;
 pub(crate) type SessionFailureHook = Arc<dyn Fn(String) + Send + Sync>;
 pub(crate) type SessionDepartureHook = Arc<dyn Fn(NodeId, u64) + Send + Sync>;
 
@@ -107,8 +106,6 @@ pub struct Session {
     peer_task_gates: AtomicU8,
     closed: AtomicBool,
     route_token: OnceLock<u64>,
-    close_hook: OnceLock<SessionCloseHook>,
-    pub app_q_len: AtomicU64,
     close_notify: Notify,
     asks: Arc<AskTable>,
     acks: Arc<AckTable>,

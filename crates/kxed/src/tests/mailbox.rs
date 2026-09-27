@@ -45,23 +45,15 @@ async fn local_topic_busy_still_attempts_fabric_and_counts_partial() {
             .expect("fill");
     }
 
-    let tell_before = runtime.fabric.metrics().tell_ok.load(Ordering::Relaxed);
-    let partial_before = runtime
-        .fabric
-        .metrics()
-        .topic_partial_busy
-        .load(Ordering::Relaxed);
+    let tell_before = runtime.fabric.metrics().tell_ok_total();
+    let partial_before = runtime.fabric.metrics().topic_partial_busy_total();
     assert_eq!(
         broadcast_with_runtime(&runtime, "busy", &BroadcastProbe),
         Err(Reject::Busy)
     );
-    assert!(runtime.fabric.metrics().tell_ok.load(Ordering::Relaxed) > tell_before);
+    assert!(runtime.fabric.metrics().tell_ok_total() > tell_before);
     assert_eq!(
-        runtime
-            .fabric
-            .metrics()
-            .topic_partial_busy
-            .load(Ordering::Relaxed),
+        runtime.fabric.metrics().topic_partial_busy_total(),
         partial_before + 1
     );
 
@@ -87,11 +79,7 @@ async fn local_topic_busy_still_attempts_fabric_and_counts_partial() {
         route_applied: false,
     });
     assert_eq!(
-        runtime
-            .fabric
-            .metrics()
-            .topic_partial_busy
-            .load(Ordering::Relaxed),
+        runtime.fabric.metrics().topic_partial_busy_total(),
         partial_before + 2
     );
     mailbox.on_tell(Envelope {

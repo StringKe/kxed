@@ -150,7 +150,7 @@ pub(super) fn next_gossip_peer(peers: &MembershipProjection, cursor: usize) -> O
 
 pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool {
     let route_token = inner.next_session_route.fetch_add(1, Ordering::Relaxed);
-    session.set_route_tracking(route_token, session_close_hook(inner));
+    session.set_route_token(route_token);
     session.set_departure_hook(session_departure_hook(inner));
     let _routing_update = inner.routing_update.lock();
     let members = inner.members.load();
@@ -188,11 +188,6 @@ pub(super) fn install_session(inner: &Arc<Inner>, session: Arc<Session>) -> bool
     if accepted {
         // 重新连上就说明对端还在，上一次的离开记录不再适用。
         inner.departed_peers.lock().remove(&session.peer);
-        let members = inner.members.load();
-        let sessions = inner.sessions.lock();
-        inner
-            .remote_task_route
-            .store(best_remote_task(&members.peers, &sessions));
     }
     drop(_routing_update);
     if !accepted {

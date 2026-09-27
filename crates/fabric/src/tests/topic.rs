@@ -128,3 +128,41 @@ async fn tagged_event_preserves_full_payload_over_tcp() {
     sender.shutdown().await;
     receiver.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tag_on_a_non_event_kind_is_rejected_before_the_peer_session() {
+    let capture = Arc::new(CaptureDest {
+        got: std::sync::Mutex::new(Vec::new()),
+    });
+    let (sender, receiver) = tcp_pair(CountingHandler::new(), capture.clone())
+        .await
+        .unwrap();
+    let peer = Dest::Node(receiver.local_id());
+    assert_eq!(
+        sender.tell_tagged(
+            peer.clone(),
+            crate::types::KIND_EVENT,
+            [3; 16],
+            Bytes::from_static(b"tagged"),
+        ),
+        Err(Reject::NoRoute)
+    );
+    sender
+        .tell(peer, crate::types::KIND_EVENT, Bytes::from_static(b"after"))
+        .expect("session stays open");
+    tokio::time::timeout(Duration::from_secs(2), async {
+        while capture.got.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("delivery after the rejected tag");
+    {
+        let envelopes = capture.got.lock().unwrap();
+        assert_eq!(envelopes.len(), 1);
+        assert_eq!(envelopes[0].payload.as_ref(), b"after");
+    }
+    assert_eq!(sender.session_count(), 1);
+    sender.shutdown().await;
+    receiver.shutdown().await;
+}

@@ -88,6 +88,7 @@ impl FabricHandle {
         }
     }
 
+    /// 非 Event kind 带非零 tag 时在发送前以 `NoRoute` 拒绝：放行后对端解码失败会关闭整条 session。
     #[doc(hidden)]
     pub fn tell_tagged(
         &self,
@@ -96,6 +97,9 @@ impl FabricHandle {
         tag: [u8; 16],
         payload: Bytes,
     ) -> Result<(), Reject> {
+        if tag != [0; 16] && !allows_tell_tag(kind) {
+            return self.record_tell_result(&dest, Err(Reject::NoRoute));
+        }
         let envelope = Envelope {
             id: self.next_id(),
             corr: u128::from_le_bytes(tag),
@@ -110,7 +114,8 @@ impl FabricHandle {
         self.tell_env(envelope)
     }
 
-    pub fn tell_env(&self, envelope: Envelope) -> Result<(), Reject> {
+    /// 只接收本 handle 用 `next_id` 生成的 envelope：id 唯一才能保证 ack 槽不被覆盖、对端不因 id 0 断开。
+    fn tell_env(&self, envelope: Envelope) -> Result<(), Reject> {
         self.admit_tell(&envelope)?;
         match &envelope.dest {
             Dest::Local => self.local_tell(envelope),
@@ -149,7 +154,7 @@ impl FabricHandle {
         self.tell_env_acked(envelope, deadline).await
     }
 
-    pub async fn tell_env_acked(
+    async fn tell_env_acked(
         &self,
         mut envelope: Envelope,
         deadline: Duration,
@@ -316,22 +321,5 @@ impl FabricHandle {
     #[doc(hidden)]
     pub fn with_eligible_task_schedulers<R>(&self, select: impl FnOnce(&[NodeId]) -> R) -> R {
         self.with_eligible(NodeCapabilities::TASK_SCHEDULING, select)
-    }
-
-    pub fn least_busy(&self) -> NodeId {
-        let local = self
-            .local_task_eligible()
-            .then(|| (self.queue_depth(), self.inner.local_id));
-        local
-            .into_iter()
-            .chain(
-                self.inner
-                    .remote_task_route
-                    .load()
-                    .map(|route| (route.depth, route.node)),
-            )
-            .min()
-            .map(|(_, node)| node)
-            .unwrap_or(self.inner.local_id)
     }
 }

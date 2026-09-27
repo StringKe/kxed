@@ -6,7 +6,6 @@ use crate::{
 };
 use axum::extract::ws::Utf8Bytes;
 use kxed_presence::{EventJsonError as PresenceEventJsonError, FrameSendError, FrameSink};
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 pub(crate) fn event_frame<E: Event>(event: &E) -> std::result::Result<ClientFrame, Reject> {
@@ -58,7 +57,7 @@ pub(crate) fn validated_websocket_text(
 fn record_event_utf8_validation(_frame: &ClientFrame) {
     #[cfg(test)]
     if matches!(_frame, ClientFrame::Event { codec, .. } if *codec == UTF8_PROBE_CODEC) {
-        UTF8_PROBE_VALIDATIONS.fetch_add(1, Ordering::Relaxed);
+        UTF8_PROBE_VALIDATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -134,11 +133,7 @@ pub(crate) fn broadcast_with_runtime<E: Event>(
             .fabric
             .tell_tagged(Dest::Topic(destination), KIND_BROADCAST_EVENT, codec, body);
     if remote.is_ok() && matches!(local, Err(Reject::Busy)) {
-        runtime
-            .fabric
-            .metrics()
-            .topic_partial_busy
-            .fetch_add(1, Ordering::Relaxed);
+        runtime.fabric.metrics().record_topic_partial_busy();
     }
     remote.and(local)
 }

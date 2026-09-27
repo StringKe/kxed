@@ -1,18 +1,11 @@
 use super::*;
 
 impl Session {
-    pub(crate) fn set_route_tracking(&self, token: u64, hook: SessionCloseHook) {
+    pub(crate) fn set_route_token(&self, token: u64) {
         assert!(
             self.route_token.set(token).is_ok(),
             "session route token set twice"
         );
-        assert!(
-            self.close_hook.set(hook).is_ok(),
-            "session close hook set twice"
-        );
-        if self.is_closed() {
-            (self.close_hook.get().expect("session close hook"))(self.peer, self.generation, token);
-        }
     }
 
     /// 结算归属键。session 还没被 install 时为 None：此时没有任何 ask/ack

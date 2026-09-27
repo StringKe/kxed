@@ -6,7 +6,7 @@ use std::fmt::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 impl Metrics {
-    pub fn render(&self, credits: &[(NodeId, u32)]) -> String {
+    pub(crate) fn render(&self, credits: &[(NodeId, u32)]) -> String {
         let mut out = String::with_capacity(2048);
         out.push_str("# TYPE kxed_fabric_tell_ok_total counter\n");
         for (idx, label) in DESTS.iter().enumerate() {

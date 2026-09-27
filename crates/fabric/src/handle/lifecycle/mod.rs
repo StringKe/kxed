@@ -76,7 +76,6 @@ where
         departed_peers: Mutex::new(HashMap::new()),
         members: ArcSwap::from_pointee(MembershipProjection::empty()),
         routing_update: Mutex::new(()),
-        remote_task_route: TaskRouteCache::new(),
         next_session_route: AtomicU64::new(1),
         presence: PresenceTable::new(),
         placement_probes,

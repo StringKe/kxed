@@ -67,7 +67,7 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
             }
         }
         let previous = handle.inner.members.swap(next.clone());
-        let (retired, remote_task_route) = {
+        let retired = {
             let mut sessions = handle.inner.sessions.lock();
             let stale: Vec<_> = sessions
                 .iter()
@@ -98,10 +98,8 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
                 .metrics
                 .sessions
                 .store(sessions.len() as u64, Ordering::Relaxed);
-            let route = best_remote_task(&next.peers, &sessions);
-            (retired, route)
+            retired
         };
-        handle.inner.remote_task_route.store(remote_task_route);
         (previous, retired)
     };
     if membership_routing_changed(&previous.peers, &next.peers) {

@@ -17,6 +17,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 - control、Reply 和应用流量分队列调度。writer 在追加完整帧后达到 32 帧或 64KiB 时执行 vectored write。未满的纯 Tell 批次让出调度后补充就绪帧，只有帧数增加才继续合批，没有新增就写出，次数受帧数上限约束；不使用合批定时器。Ask、Reply 和 control 直接写出。读取缓冲从 8KiB 按需增长，不随写入门槛预分配。Ask 保留 application FIFO 和信用限制，Reply 保留独立队列的优先级。`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。Event、广播和持久 Task 存储变更提示都保留 32 条点对点信用，扇出不能耗尽整个 session 的信用。
 - `Departing` 是无 payload 的控制帧，优雅退出时在关闭 session 之前写出一次，接收方据此标记对端已离开。membership 没有 leave，判死要等 phi 走完；没有这一帧时对端在这段窗口里分不出 TCP 断线与对端主动退出，会把只对活对端有意义的清理帧重试到自己的期限用完。crash、`abort` 与 emergency stop 不发这一帧，那些路径仍然只能靠 membership 判死。它是 wire 变更：不认识这个 frame type 的旧进程会把它判成 protocol error 并拆掉 session，因此与 PSK 握手 transcript 同一口径，集群整批替换，不支持混版本滚动。
 - 单帧 payload 上限 64KiB，metadata 分段上限 2KiB；metadata 只允许附着在 Task 传输 kind 13 到 25 和 `KIND_PLUGIN_SESSION`（29）上，其他 kind 携带 metadata 会被拒绝。
+- Tell 与 Ask 的 id 由发送方 handle 单调分配，不接受调用方给定的 envelope。Tell 的 corr 只作为 `KIND_BROADCAST_EVENT` 与 `KIND_CONNECTION_EVENT` 的 Event 编码 tag；`tell_tagged` 对其他 kind 的非零 tag 在发送前返回 `NoRoute`，因为对端解码时会把它当作协议错误并关闭 session。
 - 成员面使用 chitchat 的 UDP transport，成员真相与 TCP session 状态分离。
 - `AckBatch` 是显式 opt-in QoS（`tell_acked`），不改变默认 tell 的信用语义。
 
@@ -87,7 +88,7 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 Livecell page 状态保存在渲染它的进程内存中。`N>1` 或显式开启 `livecell.forward.enabled` 时，page token 前 16 hex 编码 `pinned_tag(NodeId, generation)`。接入节点按该 tag 用 `KIND_PLUGIN_SESSION` 向 owner 转发 HTTP 消息、双向中继 WebSocket 帧、申请上传票据和发送页面 `notify`。`push` 与 `broadcast` 使用 Relay 向活跃成员扇出，浏览器不需要 sticky session。
 
-owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Remount`，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [Livecell 多进程合同](LIVECELL.md#8-多进程与部署)。Pinned 内核（`crates/fabric/src/placement/mod.rs` 的 `pinned_tag` / `pinned_resolve`）按 `(NodeId, generation)` 精确匹配，成员加入不改变已有 page 的 owner，也不受 `fabric.placement.quorum` 约束。放置面 degraded 期间 page 继续可用，页面内的 Resident 调用仍受 quorum 约束并可能返回 `Unavailable`。
+owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Remount`，浏览器带着 store 快照与 DOM 脏值在新节点重挂，见 [Livecell 多进程合同](LIVECELL.md#8-多进程与部署)。tag 由 `crates/fabric/src/placement/mod.rs` 的 `pinned_tag` 计算；host adapter（`plugins/livecell/plugin/src/placement.rs`）用 `live_node_generations` 全部活成员生成 tag -> owner 表，按 `(NodeId, generation)` 精确匹配，不看 `resident_hosting` 或 Task 资格。成员加入不改变已有 page 的 owner，也不受 `fabric.placement.quorum` 约束。放置面 degraded 期间 page 继续可用，页面内的 Resident 调用仍受 quorum 约束并可能返回 `Unavailable`。
 
 ## 成员面与放置视图
 

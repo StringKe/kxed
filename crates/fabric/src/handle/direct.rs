@@ -65,7 +65,7 @@ pub async fn tcp_pair(
 
 pub(super) fn install_direct_session(inner: &Arc<Inner>, session: Arc<Session>) {
     let route_token = inner.next_session_route.fetch_add(1, Ordering::Relaxed);
-    session.set_route_tracking(route_token, session_close_hook(inner));
+    session.set_route_token(route_token);
     session.set_departure_hook(session_departure_hook(inner));
     let previous = inner.sessions.lock().insert(session.peer, session);
     if let Some(previous) = previous {

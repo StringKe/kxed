@@ -89,28 +89,6 @@ async fn hrw_winner_over_resident_hosts_is_deterministic_and_within_candidates()
 }
 
 #[tokio::test]
-async fn pinned_resolve_over_resident_hosts_finds_local_incarnation() {
-    let handle = placement_capable_handle().await;
-    handle.set_resident_hosting(true);
-    let hosts = handle.resident_hosts();
-    let tag = placement::pinned_tag(handle.local_id(), handle.local_generation());
-    assert_eq!(
-        placement::pinned_resolve(tag, hosts.as_slice()),
-        Some(handle.local_id())
-    );
-}
-
-#[tokio::test]
-async fn pinned_resolve_loses_incarnation_once_local_stops_hosting() {
-    let handle = placement_capable_handle().await;
-    handle.set_resident_hosting(true);
-    let tag = placement::pinned_tag(handle.local_id(), handle.local_generation());
-    handle.set_resident_hosting(false);
-    let hosts = handle.resident_hosts();
-    assert_eq!(placement::pinned_resolve(tag, hosts.as_slice()), None);
-}
-
-#[tokio::test]
 async fn is_clustered_is_false_for_a_seedless_single_process() {
     let handle = placement_capable_handle().await;
     assert!(!handle.is_clustered());
@@ -152,37 +130,6 @@ async fn explicit_identity_is_reported_only_when_both_halves_are_configured() {
     assert!(pinned.has_explicit_identity());
     assert_eq!(pinned.local_id(), NodeId(0x42));
     assert_eq!(pinned.local_generation(), 7);
-}
-
-#[tokio::test]
-async fn pinned_resolve_round_trips_every_incarnation_in_a_multi_member_view() {
-    let handle = placement_capable_handle().await;
-    handle.set_resident_hosting(true);
-    update_test_members(
-        &handle,
-        &[eligible_peer(300), eligible_peer(400), eligible_peer(500)],
-    );
-    let hosts = handle.resident_hosts();
-    assert!(hosts.len() >= 4);
-    for &(node, generation) in hosts.as_slice() {
-        let tag = placement::pinned_tag(node, generation);
-        assert_eq!(placement::pinned_resolve(tag, hosts.as_slice()), Some(node));
-    }
-}
-
-#[tokio::test]
-async fn pinned_resolve_fails_closed_for_a_tag_from_a_missing_incarnation() {
-    let handle = placement_capable_handle().await;
-    handle.set_resident_hosting(true);
-    update_test_members(&handle, &[eligible_peer(300)]);
-    let hosts = handle.resident_hosts();
-    // tag 冲突或伪造 token 的后果合同：解析不到就 None，上层只得到 PageNotFound -> 重挂。
-    let stranger = placement::pinned_tag(NodeId(999), 7);
-    assert_ne!(
-        stranger,
-        placement::pinned_tag(handle.local_id(), handle.local_generation())
-    );
-    assert_eq!(placement::pinned_resolve(stranger, hosts.as_slice()), None);
 }
 
 #[tokio::test]

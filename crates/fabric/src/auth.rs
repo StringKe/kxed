@@ -94,16 +94,8 @@ impl AuthKey {
 
     pub fn verify_mac(&self, data: &[u8], expected: &[u8; MAC_LEN]) -> bool {
         let actual = self.compute_mac(data);
-        constant_time_eq(&actual, expected)
+        constant_time_eq::constant_time_eq_n(&actual, expected)
     }
-}
-
-fn constant_time_eq(a: &[u8; MAC_LEN], b: &[u8; MAC_LEN]) -> bool {
-    let mut diff = 0u8;
-    for i in 0..MAC_LEN {
-        diff |= a[i] ^ b[i];
-    }
-    diff == 0
 }
 
 /// 抗重放依赖 nonce 不可预测，所以只用系统 CSPRNG；熵源不可用时直接 panic，

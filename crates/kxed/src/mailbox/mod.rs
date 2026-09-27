@@ -32,7 +32,6 @@ use crate::{
 };
 use futures_util::FutureExt;
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 
 pub(crate) struct AppMailbox {
@@ -73,10 +72,7 @@ impl AppMailbox {
 
     fn record_remote_topic_result(&self, kind: u16, result: std::result::Result<(), Reject>) {
         if let Err(reject) = result {
-            self.fabric
-                .metrics()
-                .topic_partial_busy
-                .fetch_add(1, Ordering::Relaxed);
+            self.fabric.metrics().record_topic_partial_busy();
             tracing::warn!(
                 target: "kxed::topic",
                 kind,

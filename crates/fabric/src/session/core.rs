@@ -40,8 +40,6 @@ impl Session {
             peer_task_gates: AtomicU8::new(peer.task_gates.bits()),
             closed: AtomicBool::new(false),
             route_token: OnceLock::new(),
-            close_hook: OnceLock::new(),
-            app_q_len: AtomicU64::new(0),
             close_notify: Notify::new(),
             asks,
             acks,
@@ -155,7 +153,6 @@ impl Session {
         });
         match result {
             Ok(()) => {
-                self.app_q_len.fetch_add(1, Ordering::Relaxed);
                 self.credit_return.wake().notify_one();
                 Ok(())
             }
@@ -260,9 +257,6 @@ impl Session {
         if !self.closed.swap(true, Ordering::AcqRel) {
             self.metrics.record_session_closed(reason);
             tracing::debug!(peer = %self.peer, reason = reason.label(), "fabric session closed");
-            if let Some(hook) = self.close_hook.get() {
-                hook(self.peer, self.generation, self.route_token());
-            }
             self.close_outbound();
             self.reply_slots.close();
             self.session_ask_handlers.close();
