@@ -193,7 +193,7 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 
 Fabric TCP 与 chitchat UDP 支持可选预共享密钥 `fabric.psk`（`KXED__FABRIC__PSK`，至少 8 字符）。密钥经 `blake3::derive_key` 派生成 32 字节 MAC key，只用于认证，不用于加密。
 
-TCP 握手：双方各发一个 49 字节包（33 字节 Hello，magic 换成 `KXEA`，加 16 字节 CSPRNG nonce），再交换 16 字节 MAC。MAC 的输入是 `角色 domain 前缀 || 本条 TCP 连接的 (initiator, responder) socket 地址 || 按角色排序的两个 Hello || 按角色排序的两个 nonce`；两端对同一条连接算出同一份 transcript，但 initiator 与 responder 用不同的 domain 前缀，所以一侧的 MAC 不能当作另一侧的应答。responder 先验证对端 MAC 再发送自己的，不持 PSK 的探测方因此拿不到任何可搬运的 MAC。dial 与 accept 两侧的鉴权失败都断开连接、累加 `kxed_fabric_auth_reject_total` 并写 warn。v4-mapped IPv6 地址在参与 MAC 前归一为 IPv4，双栈监听不会误判。
+TCP 握手：双方各发一个 49 字节包（33 字节 Hello，magic 换成 `KXEA`，加 16 字节 CSPRNG nonce），再交换 16 字节 MAC。MAC 的输入是 `角色 domain 前缀 || 本条 TCP 连接的 (initiator, responder) socket 地址 || 按角色排序的两个 Hello || 按角色排序的两个 nonce`；两端对同一条连接算出同一份 transcript，但 initiator 与 responder 用不同的 domain 前缀，所以一侧的 MAC 不能当作另一侧的应答。responder 先验证对端 MAC 再发送自己的，不持 PSK 的探测方因此拿不到任何可搬运的 MAC。dial 与 accept 两侧的鉴权失败都断开连接、累加 `kxed_fabric_auth_reject_total` 并写 warn。v4-mapped IPv6 地址在参与 MAC 前归一为 IPv4，IPv6 的 scope_id 与 flowinfo 参与 MAC 前置 0，双栈监听与两端网卡索引不同的 link-local 地址都不会误判。
 
 gossip：`cluster_id` 追加一段 PSK 派生后缀，非匹配包被 chitchat 在第一包按 BadCluster 丢弃；此外每个被 Fabric 解析的 gossip kv 都带一个绑定 `cluster_id`、`node_id`、generation、gossip 地址与 key 名的 keyed MAC，验不过就按该 kv 缺失处理。因为 `fabric_addr` 缺失直接丢弃整条 peer，配 PSK 后未认证成员既进不了 membership 投影，也不计入 `observed_nodes`，无法凭空把集群顶到 32 节点上限、逼放置面 degraded。
 

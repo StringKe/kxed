@@ -124,7 +124,7 @@ impl FabricHandle {
                     match self
                         .inner
                         .acks
-                        .insert(peer, session.route_token(), id, deadline)
+                        .register(peer, session.route_token(), id, deadline)
                     {
                         Ok(receiver) => receiver,
                         Err(error) => {
@@ -159,7 +159,7 @@ impl FabricHandle {
             let _ = self.record_tell_result(&Dest::User(uid), enqueue_results.finish());
         }
         for (_, receiver) in receivers {
-            final_results.record(receiver.await.unwrap_or(Err(AckErr::Closed)));
+            final_results.record(receiver.await);
         }
         final_results.finish()
     }

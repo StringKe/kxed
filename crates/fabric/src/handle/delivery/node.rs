@@ -224,7 +224,7 @@ impl FabricHandle {
         let receiver = self
             .inner
             .acks
-            .insert(peer, session.route_token(), id, deadline)?;
+            .register(peer, session.route_token(), id, deadline)?;
         let parts = EnvelopeParts::plain(envelope).expect("validated acknowledged Tell");
         let sent = permit.enqueue(encode_wire(Frame::Tell(parts)));
         let sent = self.record_tell_result(&dest, sent);
@@ -233,6 +233,6 @@ impl FabricHandle {
             self.inner.acks.remove(peer, id, ack_error.clone());
             return Err(ack_error);
         }
-        receiver.await.unwrap_or(Err(AckErr::Closed))
+        receiver.await
     }
 }

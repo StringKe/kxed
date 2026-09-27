@@ -69,15 +69,28 @@ impl PresenceRuntime {
 
     fn note_displaced(&self, uid: &Uid) {
         let mut displaced = self.displaced.lock();
+        if self.admits_displaced(&displaced, uid) {
+            // 来帧的 uid 是读缓冲切片，复制一份避免集合钉住整块缓冲。
+            displaced.insert(Uid(Bytes::copy_from_slice(&uid.0)));
+        }
+    }
+
+    fn keep_displaced(&self, uid: Uid) {
+        let mut displaced = self.displaced.lock();
+        if self.admits_displaced(&displaced, &uid) {
+            displaced.insert(uid);
+        }
+    }
+
+    fn admits_displaced(&self, displaced: &HashSet<Uid>, uid: &Uid) -> bool {
         if displaced.contains(uid) {
-            return;
+            return false;
         }
         if displaced.len() >= PRESENCE_OWNER_ROUTE_CAPACITY as usize {
             self.displaced_overflow.store(true, Ordering::Release);
-            return;
+            return false;
         }
-        // 来帧的 uid 是读缓冲切片，复制一份避免集合钉住整块缓冲。
-        displaced.insert(Uid(Bytes::copy_from_slice(&uid.0)));
+        true
     }
 
     /// 抢占者离开或死亡后 canonical route 被删除，本机被抢占的旧连接还在却收不到远端推送；
@@ -93,7 +106,7 @@ impl PresenceRuntime {
         let checked = candidates.len();
         for uid in candidates {
             if !self.reclaim_route(&uid) && self.conns.has_live(&uid) {
-                self.note_displaced(&uid);
+                self.keep_displaced(uid);
             }
         }
         checked

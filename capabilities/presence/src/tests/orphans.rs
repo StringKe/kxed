@@ -79,7 +79,20 @@ async fn orphan_reclaim_only_rechecks_uids_displaced_from_a_live_local_connectio
     })
     .await
     .expect("displaced uid never became an orphan candidate");
+    let candidate = || {
+        a_presence
+            .displaced
+            .lock()
+            .get(&contested)
+            .map(|uid| uid.0.as_ptr())
+    };
+    let noted = candidate();
     assert_eq!(a_presence.reclaim_orphaned_routes(), 1);
+    assert_eq!(
+        candidate(),
+        noted,
+        "复查未收回时原样放回候选，不重新复制 uid"
+    );
     assert_eq!(
         a_presence.reclaim_orphaned_routes(),
         1,

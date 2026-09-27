@@ -3,7 +3,10 @@ use super::Settle;
 use crate::metrics::Metrics;
 use crate::types::{AckErr, NodeId, ACK_SLOTS};
 use parking_lot::Mutex;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
 
@@ -18,6 +21,35 @@ struct AckSlot {
 impl HasDeadline for AckSlot {
     fn deadline(&self) -> Instant {
         self.deadline
+    }
+}
+
+/// 调用方 future 被取消时立即归还槽位。对端不回 AckBatch 时若等到 deadline 才释放，
+/// 累积的槽位会让全进程的 tell_acked 都 Overloaded。
+pub struct PendingAck {
+    table: Arc<AckTable>,
+    peer: NodeId,
+    route: u64,
+    id: u128,
+    receiver: oneshot::Receiver<Result<(), AckErr>>,
+    resolved: bool,
+}
+
+impl Future for PendingAck {
+    type Output = Result<(), AckErr>;
+
+    fn poll(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Self::Output> {
+        let output = std::task::ready!(Pin::new(&mut self.receiver).poll(context));
+        self.resolved = true;
+        Poll::Ready(output.unwrap_or(Err(AckErr::Closed)))
+    }
+}
+
+impl Drop for PendingAck {
+    fn drop(&mut self) {
+        if !self.resolved {
+            self.table.cancel(self.peer, self.route, self.id);
+        }
     }
 }
 
@@ -56,6 +88,32 @@ impl AckTable {
         );
         self.metrics.set_ack_inflight(g.len());
         Ok(rx)
+    }
+
+    pub fn register(
+        self: &Arc<Self>,
+        peer: NodeId,
+        route: u64,
+        id: u128,
+        deadline: Duration,
+    ) -> Result<PendingAck, AckErr> {
+        let receiver = self.insert(peer, route, id, deadline)?;
+        Ok(PendingAck {
+            table: self.clone(),
+            peer,
+            route,
+            id,
+            receiver,
+            resolved: false,
+        })
+    }
+
+    fn cancel(&self, peer: NodeId, route: u64, id: u128) {
+        let mut g = self.inner.lock();
+        if g.get(&(peer, id)).is_some_and(|slot| slot.route == route) {
+            g.remove(&(peer, id));
+        }
+        self.metrics.set_ack_inflight(g.len());
     }
 
     pub fn complete_batch(&self, peer: NodeId, route: u64, ids: impl IntoIterator<Item = u128>) {

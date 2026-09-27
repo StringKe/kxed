@@ -107,7 +107,7 @@ impl FabricHandle {
                     }
                 };
                 let route = session.route_token();
-                let receiver = match self.inner.acks.insert(peer, route, id, deadline) {
+                let receiver = match self.inner.acks.register(peer, route, id, deadline) {
                     Ok(receiver) => receiver,
                     Err(error) => {
                         unsent.record(Err(error));
@@ -129,7 +129,7 @@ impl FabricHandle {
             }
         }
         for receiver in receivers {
-            acked.record(receiver.await.unwrap_or(Err(AckErr::Closed)));
+            acked.record(receiver.await);
         }
         topic_acked_outcome(&self.inner.metrics, &Dest::Topic(topic), unsent, acked)
     }

@@ -66,6 +66,33 @@ async fn acked_tell_completes_when_remote_mailbox_accepts() {
     b.shutdown().await;
 }
 
+#[tokio::test]
+async fn cancelled_acked_tell_releases_its_ack_slot_before_the_deadline() {
+    use std::future::Future;
+    use std::sync::atomic::Ordering;
+    use std::task::{Context, Waker};
+    let (a, b) = tcp_pair(CountingHandler::new(), CountingHandler::new())
+        .await
+        .unwrap();
+    let peer = b.local_id();
+    let inflight = || a.metrics().ack_inflight.load(Ordering::Relaxed);
+    {
+        // current_thread runtime 下 poll 与 drop 之间不让出，AckBatch 没有机会先结算槽位。
+        let mut pending = std::pin::pin!(a.tell_acked(
+            Dest::Node(peer),
+            40,
+            Bytes::from_static(b"cancel"),
+            Duration::from_secs(60)
+        ));
+        let mut context = Context::from_waker(Waker::noop());
+        assert!(pending.as_mut().poll(&mut context).is_pending());
+        assert_eq!(inflight(), 1);
+    }
+    assert_eq!(inflight(), 0);
+    a.shutdown().await;
+    b.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn ack_batch_queue_completes_many_pending_tells() {
     let (a, b) = tcp_pair(CountingHandler::new(), CountingHandler::new())
