@@ -7,10 +7,9 @@ use super::ledger::Ledger;
 use super::phases::{self, ROOM};
 use super::probe;
 use super::process::{signal, Node};
-use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// 慢调用的硬上限：正常路径由 orchestrator 写放行文件结束，走到上限说明放行
+/// 慢调用的硬上限：正常路径由 orchestrator 经 `/release` 放行结束，走到上限说明放行
 /// 没生效，此时让进程自己解开而不是把整条门禁挂死。
 const BLOCK_CAP_MILLIS: u64 = 60_000;
 
@@ -19,11 +18,7 @@ const BLOCK_CAP_MILLIS: u64 = 60_000;
 /// 完、迟到写入有没有被拒，证据来自 `/probe` 与 `/stored`，不是这次 HTTP 结果。
 const BLOCK_READ: Duration = Duration::from_secs(90);
 
-pub(super) async fn late_write(
-    nodes: &[Node],
-    ledger: &mut Ledger,
-    store: &Path,
-) -> Result<u32, String> {
+pub(super) async fn late_write(nodes: &[Node], ledger: &mut Ledger) -> Result<u32, String> {
     // 归属在上一阶段的成员变动之后可能已经换人，owner 必须现问一次而不是沿用
     // 上一阶段的结论，否则慢调用会被转发走，冻结的就不是真正的执行者。
     let owner = phases::call_until_ok(
@@ -76,8 +71,11 @@ pub(super) async fn late_write(
     // 放行之前 owner 还卡在 teardown 里：租约不会续，`route()` 只能给
     // `Unavailable`，这是「恢复后的旧 owner 不再自认 owner」的确定性窗口。
     let refused = http::increment(addr, ROOM).await;
-    let release = store.join(format!("{ROOM}.release"));
-    std::fs::write(release, b"go").map_err(|error| error.to_string())?;
+    if !http::release(addr, ROOM).await {
+        return Err(format!(
+            "R7: node {frozen} did not accept POST /release/{ROOM}"
+        ));
+    }
     let slow = join(slow, "R7 slow call").await?;
     let queued = join(queued, "R7 queued call").await?;
     // 迟到写入被 CAS 拒绝后业务调用 `supersede()`，实体必须以 `Superseded` 停用，否则陈旧实例还留在表里。

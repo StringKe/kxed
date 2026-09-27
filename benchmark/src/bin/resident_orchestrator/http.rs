@@ -1,5 +1,5 @@
 //! 最小 HTTP/1.1 客户端：orchestrator 只需要 `POST /counter/{id}`、`POST /read/{id}`、
-//! `POST /block/{id}`、`GET /stored/{id}`、`GET /probe`、`GET /readyz` 与
+//! `POST /block/{id}`、`POST /release/{id}`、`GET /stored/{id}`、`GET /probe`、`GET /readyz` 与
 //! `GET /metrics`，不引入完整 HTTP client 依赖。
 
 use std::net::SocketAddr;
@@ -97,6 +97,13 @@ pub(super) async fn read(addr: SocketAddr, id: &str) -> Outcome {
 /// 看不到 handler 迟到完成时的应答。
 pub(super) async fn block(addr: SocketAddr, id: &str, millis: u64, read: Duration) -> Outcome {
     outcome(request_within(addr, "POST", &format!("/block/{id}?millis={millis}"), read).await)
+}
+
+pub(super) async fn release(addr: SocketAddr, id: &str) -> bool {
+    matches!(
+        request(addr, "POST", &format!("/release/{id}")).await,
+        Ok((204, _))
+    )
 }
 
 fn outcome(result: Result<(u16, String), Failure>) -> Outcome {

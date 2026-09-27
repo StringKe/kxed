@@ -114,8 +114,7 @@ async fn run(launcher: &Launcher, temp: &process::TempWorkspace) -> Result<(), S
     quorum::contraction(&nodes, &mut ledger).await?;
     wait_converged(&nodes, NODES, Duration::from_secs(30)).await?;
     partition::scenarios(launcher, &nodes, &mut ledger).await?;
-    let store = temp.path().join("store");
-    let successor = fence_cas::late_write(&nodes, &mut ledger, &store).await?;
+    let successor = fence_cas::late_write(&nodes, &mut ledger).await?;
     let (killed, _) = phases::crash(&mut nodes, &mut ledger, successor).await?;
     let reclaimed = restart::same_identity(&settings, &mut nodes, &mut ledger, killed).await?;
     handover::graceful(&mut nodes, &mut ledger, reclaimed).await?;

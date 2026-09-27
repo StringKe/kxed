@@ -2,11 +2,14 @@
 //! compare-and-set。被接管过的旧 owner 带着更小的 fence 迟到写入时被拒绝，
 //! 存储值因此不会回退——这是 `RESIDENT.md` 第 7 节里的「最后一道防线」。
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Condvar, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 static ROOT: OnceLock<PathBuf> = OnceLock::new();
+static RELEASE: (Mutex<BTreeSet<String>>, Condvar) = (Mutex::new(BTreeSet::new()), Condvar::new());
 static DISPATCHED: AtomicU64 = AtomicU64::new(0);
 static ENTERED: AtomicU64 = AtomicU64::new(0);
 static REJECTED: AtomicU64 = AtomicU64::new(0);
@@ -85,15 +88,31 @@ fn compare_and_set(
     Ok(Some(value))
 }
 
-/// 慢调用的闸门：一直阻塞到 orchestrator 在存储目录里放下 `<id>.release`，
-/// 或者到达硬上限。由 orchestrator 决定 handler 什么时候完成，冻结、接管与
-/// 迟到写入三件事的先后因此是确定的，不靠猜时长。
-pub(super) fn gate(id: &str, cap: std::time::Duration) {
-    let release = path(&format!("{id}.release"));
-    let deadline = std::time::Instant::now() + cap;
-    while std::time::Instant::now() < deadline && !release.exists() {
-        std::thread::sleep(std::time::Duration::from_millis(10));
+/// 慢调用的闸门：一直阻塞到 orchestrator 经 `POST /release/{id}` 放行，或者到达
+/// 硬上限。放行走进程内信号而不是共享目录里的文件，NFS 的负向 lookup 缓存会让
+/// 新文件迟到数十秒；冻结、接管与迟到写入的先后因此由 orchestrator 确定。
+pub(super) fn gate(id: &str, cap: Duration) {
+    let (released, opened) = &RELEASE;
+    let deadline = Instant::now() + cap;
+    let mut released = released.lock().unwrap_or_else(PoisonError::into_inner);
+    while !released.contains(id) {
+        let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+            return;
+        };
+        released = opened
+            .wait_timeout(released, left)
+            .unwrap_or_else(PoisonError::into_inner)
+            .0;
     }
+}
+
+pub(super) fn release(id: String) {
+    let (released, opened) = &RELEASE;
+    released
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(id);
+    opened.notify_all();
 }
 
 /// 本进程 HTTP 端点交给 Resident 的调用数：R7 据此确认排队调用已经发出，再冻结 owner。
@@ -135,5 +154,20 @@ mod tests {
         assert_eq!(fence_and_read(id, 2).expect("stale activation"), None);
         let stored = read(id).expect("read");
         assert_eq!((stored.fence, stored.value), (3, 6));
+    }
+
+    #[test]
+    fn gate_waits_for_its_own_release_or_the_cap() {
+        let started = Instant::now();
+        gate("never-released", Duration::from_millis(50));
+        assert!(started.elapsed() >= Duration::from_millis(50));
+        let waiter = std::thread::spawn(|| {
+            let started = Instant::now();
+            gate("released", Duration::from_secs(30));
+            started.elapsed()
+        });
+        std::thread::sleep(Duration::from_millis(20));
+        release("released".to_string());
+        assert!(waiter.join().expect("gate thread") < Duration::from_secs(5));
     }
 }

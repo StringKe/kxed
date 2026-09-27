@@ -1,4 +1,4 @@
-//! orchestrator 用得到的五条端点。全部只看状态码与 JSON，不解析错误文本。
+//! orchestrator 用得到的六条端点。全部只看状态码与 JSON，不解析错误文本。
 
 use super::store;
 use super::{Counter, CounterCall, CounterReply};
@@ -30,6 +30,12 @@ pub(super) async fn block(
         millis: query.millis,
     };
     dispatch(id, call).await
+}
+
+/// 不经过 Resident：放行时旧 owner 还卡在 teardown 里，actor 不可达。
+pub(super) async fn release(Path(id): Path<String>) -> StatusCode {
+    store::release(id);
+    StatusCode::NO_CONTENT
 }
 
 /// 把每种调用结局映射成稳定的 HTTP 状态：orchestrator 只看状态码与 JSON，

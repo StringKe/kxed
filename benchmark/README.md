@@ -374,7 +374,7 @@ mesh Tell/Ask 缺少相同窗口和 handler 的 N=1 对照，倍率为 `UNKNOWN`
 
 Resident 使用 3 台测试机、quorum 2、`lease_tick=100ms`、`lease_ttl=500ms`、`claim_grace=200ms`，实体存储是 NFS 共享目录中带 fence 的文件。各节点的 Task 存储使用本进程内存。
 
-正式运行 3 次，全部在 R7 以 `node 1 never reported kxed_resident_deactivate_total{reason="superseded"} >= 1` 失败，退出码 1。R7 的放行文件在默认 NFS 挂载下约 25s 后才对冻结节点可见，超过 20s 等待，见 [验收记录](../docs/verification/2026-09-27-aws.md#resident-r7-失败)。下表 R0-R6 取第 1 次正式运行，R7 之后的行来自测试机以 `lookupcache=positive` 挂载共享目录的诊断运行，该运行 `RESIDENT PASS`，不替代门禁结果。
+正式运行 3 次，全部在 R7 以 `node 1 never reported kxed_resident_deactivate_total{reason="superseded"} >= 1` 失败，退出码 1。该 revision 的 R7 用共享目录里的文件放行长 handler，文件在默认 NFS 挂载下约 25s 后才对冻结节点可见，超过 20s 等待，见 [验收记录](../docs/verification/2026-09-27-aws.md#resident-r7-失败)。当前 harness 改为向恢复后的旧 owner 发 `POST /release/{id}` 放行，不依赖共享目录可见性；这一机制在 AWS 上的 R7 结果为 `UNKNOWN`，重新运行 Resident 编排后按新结果更新本节。下表 R0-R6 取第 1 次正式运行，R7 之后的行来自测试机以 `lookupcache=positive` 挂载共享目录的诊断运行，该运行 `RESIDENT PASS`，不替代门禁结果。
 
 | Resident 行为 | 实测 | 相对 1 实例 | 结果 |
 | --- | ---: | ---: | ---: |

@@ -114,6 +114,7 @@ async fn main() -> kxed::Result<()> {
         .routes(|router| {
             router.route("/counter/{id}", post(routes::increment));
             router.route("/block/{id}", post(routes::block));
+            router.route("/release/{id}", post(routes::release));
             router.route("/read/{id}", post(routes::read));
             router.route("/stored/{id}", get(routes::stored));
             router.route("/probe", get(routes::probe));
