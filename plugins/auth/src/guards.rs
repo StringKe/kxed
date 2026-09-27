@@ -1,6 +1,6 @@
 use crate::{AuthSessionValidator, AuthSessions, AuthStore, GuardPathConfig};
 use kxed_core::access::GuardAccess;
-use kxed_core::{GuardName, GuardNameError};
+use kxed_core::{GuardName, GuardNameError, PathPrefixTable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -58,7 +58,7 @@ pub struct AuthGuards {
     default: GuardName,
     declared: BTreeSet<GuardName>,
     guards: BTreeMap<GuardName, Arc<AuthSessions>>,
-    paths: Vec<(Arc<str>, GuardName)>,
+    paths: PathPrefixTable<GuardName>,
 }
 
 impl AuthGuards {
@@ -68,16 +68,15 @@ impl AuthGuards {
         guards: BTreeMap<GuardName, Arc<AuthSessions>>,
         paths: &[GuardPathConfig],
     ) -> Self {
-        let mut paths = paths
-            .iter()
-            .map(|rule| (Arc::<str>::from(rule.prefix.as_str()), rule.guard.clone()))
-            .collect::<Vec<_>>();
-        paths.sort_by_key(|(prefix, _)| std::cmp::Reverse(prefix.len()));
         Self {
             default,
             declared,
             guards,
-            paths,
+            paths: PathPrefixTable::new(
+                paths
+                    .iter()
+                    .map(|rule| (rule.prefix.as_str(), rule.guard.clone())),
+            ),
         }
     }
 
@@ -87,10 +86,7 @@ impl AuthGuards {
 
     /// 路径的 primary guard：`auth.guard_paths` 最长前缀优先，未匹配时为默认 guard。
     pub fn guard_for_path(&self, path: &str) -> &GuardName {
-        self.paths
-            .iter()
-            .find(|(prefix, _)| crate::layer::path_matches(path, prefix))
-            .map_or(&self.default, |(_, guard)| guard)
+        self.paths.lookup(path).unwrap_or(&self.default)
     }
 
     /// 包括没有认证记录、只接受 JWT 的 guard。

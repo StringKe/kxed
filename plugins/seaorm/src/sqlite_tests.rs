@@ -138,6 +138,47 @@ async fn a_saturated_pool_keeps_readiness_while_the_database_answers() {
     manager.shutdown().await.unwrap();
 }
 
+/// reaper 每秒按 idle 与 lifetime 关闭池里唯一的连接，内存库的表与数据仍要留到 plugin 关闭。
+#[tokio::test]
+async fn a_memory_database_survives_pool_connection_recycling() {
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", "sqlite::memory:")
+        .unwrap()
+        .with_override("database.max_connections", 1)
+        .unwrap()
+        .with_override("database.idle_timeout_secs", 1)
+        .unwrap()
+        .with_override("database.max_lifetime_secs", 1)
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(repository).unwrap();
+    manager.register(SeaOrmPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let connection = manager.app_state().require::<DatabaseConnection>().unwrap();
+    connection
+        .execute_unprepared("CREATE TABLE notes (body TEXT NOT NULL)")
+        .await
+        .unwrap();
+    connection
+        .execute_unprepared("INSERT INTO notes (body) VALUES ('kept')")
+        .await
+        .unwrap();
+
+    tokio::time::sleep(Duration::from_millis(3_500)).await;
+    let row = connection
+        .query_one_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT body FROM notes",
+        ))
+        .await
+        .expect("the notes table must survive connection recycling")
+        .expect("the inserted row must survive connection recycling");
+    assert_eq!(row.try_get::<String>("", "body").unwrap(), "kept");
+    manager.shutdown().await.unwrap();
+}
+
 /// 业务池占满只把探测转给复查池，复查池本身失败时仍按数据库故障上报。
 #[tokio::test]
 async fn a_failed_recheck_is_reported_while_the_pool_is_saturated() {

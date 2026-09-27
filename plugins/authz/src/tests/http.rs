@@ -1,6 +1,7 @@
-use super::support::{boot, config, request, response, send};
+use super::support::{boot, config, policy, request, response, send};
 use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::{Method, StatusCode};
+use serde_json::json;
 
 const ALICE: Option<(&str, Option<&str>)> = Some(("alice", Some("tenant-a")));
 
@@ -50,6 +51,42 @@ async fn direct_grouping_domain_deny_and_handler_authorization_are_enforced() {
         response(handler).await,
         (StatusCode::OK, "handler-allowed".into())
     );
+    harness.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn head_requests_are_bound_by_get_policies() {
+    let mut rules = config();
+    rules["policies"] = json!([
+        policy("identity", "alice", "tenant-a", "/docs", "prefix", "*", "allow"),
+        policy(
+            "identity",
+            "alice",
+            "tenant-a",
+            "/docs/export",
+            "exact",
+            "GET",
+            "deny"
+        ),
+        policy("identity", "alice", "tenant-a", "/direct", "exact", "GET", "allow")
+    ]);
+    let mut harness = boot(rules).await;
+    let status = |method: Method, path: &'static str| {
+        let http = harness.http();
+        async move { send(http, request(method, path, ALICE)).await.status() }
+    };
+
+    assert_eq!(
+        status(Method::GET, "/docs/export").await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        status(Method::HEAD, "/docs/export").await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(status(Method::HEAD, "/docs/other").await, StatusCode::OK);
+    assert_eq!(status(Method::HEAD, "/direct").await, StatusCode::OK);
+    assert_eq!(status(Method::POST, "/direct").await, StatusCode::FORBIDDEN);
     harness.shutdown().await.unwrap();
 }
 

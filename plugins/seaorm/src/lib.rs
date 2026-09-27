@@ -4,6 +4,7 @@ pub mod audit;
 mod cause;
 mod config;
 mod health;
+mod memory;
 mod plugin;
 
 pub use config::{DatabaseConfig, SqliteJournalMode};

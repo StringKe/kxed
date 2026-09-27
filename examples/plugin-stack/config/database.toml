@@ -2,11 +2,9 @@ url = "sqlite::memory:"
 max_connections = 1
 min_connections = 1
 startup_timeout_ms = 5000
-connect_timeout_ms = 2000
 acquire_timeout_ms = 2000
-# SQLite 内存库在唯一连接关闭时清空，本地模式不回收这条连接，notes 表才能存活到进程退出。
-idle_timeout_secs = 31536000
-max_lifetime_secs = 31536000
+idle_timeout_secs = 600
+max_lifetime_secs = 1800
 health_check_interval_secs = 30
 health_check_timeout_ms = 1000
 sqlx_logging = false

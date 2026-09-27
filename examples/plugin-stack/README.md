@@ -89,7 +89,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 | `GET /private/notes/{id}` | 返回未软删除的记录，含 `created_by_type`、`created_by_id`、`updated_by_type`、`updated_by_id` |
 | `POST /private/notes/{id}/touch` | 提交 `TouchNote` Task 并等待终态后返回记录；Task handler 以提交者为操作者更新，updated_* 仍是发起请求的用户 |
 
-操作者类型取身份所属 guard，演示 JWT 属于默认 guard `user`、subject 为 `1001`。实体 id 类型 `i64` 与默认的 `audit.actor_id_type = "bigint"` 同族。`tasks.execution.enabled = true` 让本进程执行 touch Task。local 模式的 SQLite 内存库在唯一连接关闭时清空，`config/database.toml` 因此把 `idle_timeout_secs` 与 `max_lifetime_secs` 设为上限，让这条连接存活到进程退出。
+操作者类型取身份所属 guard，演示 JWT 属于默认 guard `user`、subject 为 `1001`。实体 id 类型 `i64` 与默认的 `audit.actor_id_type = "bigint"` 同族。`tasks.execution.enabled = true` 让本进程执行 touch Task。local 模式使用 SQLite 内存库，`SeaOrmPlugin` 让它存活到 plugin 关闭，notes 表不受连接回收影响。
 
 ```bash
 curl --fail -X POST -H "authorization: Bearer ${TOKEN}" \

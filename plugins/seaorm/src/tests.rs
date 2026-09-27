@@ -35,8 +35,6 @@ fn config_maps_pool_limits_and_disables_acquire_ping() {
         .unwrap()
         .with_override("database.min_connections", 4)
         .unwrap()
-        .with_override("database.connect_timeout_ms", 1_234)
-        .unwrap()
         .with_override("database.acquire_timeout_ms", 2_345)
         .unwrap()
         .with_override("database.idle_timeout_secs", 345)
@@ -54,10 +52,7 @@ fn config_maps_pool_limits_and_disables_acquire_ping() {
     let options = config.connect_options();
     assert_eq!(options.get_max_connections(), Some(37));
     assert_eq!(options.get_min_connections(), Some(4));
-    assert_eq!(
-        options.get_connect_timeout(),
-        Some(Duration::from_millis(1_234))
-    );
+    assert_eq!(options.get_connect_timeout(), None);
     assert_eq!(
         options.get_acquire_timeout(),
         Some(Duration::from_millis(2_345))
@@ -96,6 +91,27 @@ fn invalid_pool_bounds_are_rejected() {
         .err()
         .expect("invalid pool bounds must fail");
     assert!(error.to_string().contains("min_connections"));
+}
+
+/// SeaORM 把 connect_timeout 写进 SQLx 的 acquire_timeout 后又被 acquire_timeout 覆盖，这个 key 不能被静默接受。
+#[test]
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn connect_timeout_and_unknown_keys_are_rejected_without_echoing_secrets() {
+    for key in ["database.connect_timeout_ms", "database.acquire_timout_ms"] {
+        let repository = ConfigLoader::testing()
+            .with_override("database.url", CONFIGURED_URL)
+            .unwrap()
+            .with_override(key, 1_000)
+            .unwrap()
+            .load()
+            .unwrap();
+        let message = repository
+            .section::<DatabaseConfig>()
+            .err()
+            .expect("unknown database keys must fail closed")
+            .to_string();
+        assert!(!message.contains("secret"), "{message}");
+    }
 }
 
 #[test]
@@ -208,7 +224,7 @@ async fn startup_failure_never_exposes_database_credentials() {
         .unwrap()
         .with_override("database.startup_timeout_ms", 250)
         .unwrap()
-        .with_override("database.connect_timeout_ms", 100)
+        .with_override("database.acquire_timeout_ms", 100)
         .unwrap()
         .load()
         .unwrap();

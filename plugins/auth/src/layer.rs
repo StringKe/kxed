@@ -8,7 +8,9 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::{PluginResult, PublicHttpGraphs};
-use kxed_core::{canonical_path, GuardName, Identity, IdentitySet, RequestContext};
+use kxed_core::{
+    canonical_path, GuardName, Identity, IdentitySet, PathPrefixTable, RequestContext,
+};
 use std::sync::Arc;
 
 pub(crate) struct AuthRuntime {
@@ -21,12 +23,7 @@ pub(crate) struct AuthRuntime {
 
 struct PathPolicy {
     default: AuthPolicy,
-    rules: Arc<[PathRule]>,
-}
-
-struct PathRule {
-    prefix: Arc<str>,
-    value: AuthPolicy,
+    rules: PathPrefixTable<AuthPolicy>,
 }
 
 impl AuthRuntime {
@@ -60,34 +57,22 @@ impl AuthRuntime {
 
 impl PathPolicy {
     fn compile(config: &AuthConfig) -> Self {
-        let mut rules = config
+        let anonymous = config
             .anonymous_paths
             .iter()
-            .map(|prefix| (prefix, AuthPolicy::Anonymous))
-            .chain(
-                config
-                    .required_paths
-                    .iter()
-                    .map(|prefix| (prefix, AuthPolicy::Required)),
-            )
-            .map(|(prefix, value)| PathRule {
-                prefix: Arc::from(prefix.as_str()),
-                value,
-            })
-            .collect::<Vec<_>>();
-        rules.sort_by_key(|rule| std::cmp::Reverse(rule.prefix.len()));
+            .map(|prefix| (prefix.as_str(), AuthPolicy::Anonymous));
+        let required = config
+            .required_paths
+            .iter()
+            .map(|prefix| (prefix.as_str(), AuthPolicy::Required));
         Self {
             default: config.default_policy,
-            rules: rules.into(),
+            rules: PathPrefixTable::new(anonymous.chain(required)),
         }
     }
 
     fn requires_identity(&self, path: &str) -> bool {
-        self.rules
-            .iter()
-            .find(|rule| path_matches(path, &rule.prefix))
-            .map_or(self.default, |rule| rule.value)
-            == AuthPolicy::Required
+        self.rules.lookup(path).copied().unwrap_or(self.default) == AuthPolicy::Required
     }
 }
 
@@ -198,14 +183,6 @@ fn bearer_token(request: &Request, max_bytes: usize) -> Result<Option<&str>, Rej
         return Err(Rejection::Unauthorized);
     }
     Ok(Some(token))
-}
-
-pub(crate) fn path_matches(path: &str, prefix: &str) -> bool {
-    prefix == "/"
-        || path == prefix
-        || path
-            .strip_prefix(prefix)
-            .is_some_and(|suffix| suffix.starts_with('/'))
 }
 
 enum Rejection {

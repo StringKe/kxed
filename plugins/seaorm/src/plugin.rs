@@ -1,11 +1,13 @@
 use crate::audit::check_entities;
 use crate::health::{probe, HealthGate, HealthVerdict};
+use crate::memory::{self, is_sqlite_memory, Keepalive};
 use crate::DatabaseConfig;
 use kxed_core::audit::AuditConfig;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDependencies, PluginError, PluginFuture, PluginReady,
     PluginResult, PluginShutdown, PluginStart,
 };
+use kxed_core::ExposeSecret;
 use sea_orm::{Database, DatabaseConnection};
 use std::sync::Arc;
 use std::time::Instant;
@@ -19,6 +21,7 @@ impl PluginCapability for DatabaseCapability {}
 pub struct SeaOrmPlugin {
     connection: Option<Arc<DatabaseConnection>>,
     probe: Option<DatabaseConnection>,
+    keepalive: Option<Keepalive>,
 }
 
 impl SeaOrmPlugin {
@@ -48,9 +51,20 @@ impl Plugin for SeaOrmPlugin {
                     crate::cause::warn("database connection failed", &error);
                     database_error("database connection failed")
                 })?;
+            if is_sqlite_memory(config.url.expose_secret()) {
+                let remaining = startup_timeout.saturating_sub(started.elapsed());
+                match memory::hold(&connection, remaining).await {
+                    Ok(keepalive) => self.keepalive = Some(keepalive),
+                    Err(error) => {
+                        let remaining = startup_timeout.saturating_sub(started.elapsed());
+                        return Err(abandon_start(&connection, remaining, error).await);
+                    }
+                }
+            }
             let connection = match ctx.provide(connection.clone()) {
                 Ok(connection) => connection,
                 Err(error) => {
+                    self.keepalive = None;
                     let remaining = startup_timeout.saturating_sub(started.elapsed());
                     return Err(abandon_start(&connection, remaining, error).await);
                 }
@@ -121,9 +135,9 @@ impl Plugin for SeaOrmPlugin {
             let Some(connection) = self.connection.take() else {
                 return probe;
             };
-            close_connection(&connection, ctx.remaining())
-                .await
-                .and(probe)
+            let closed = close_connection(&connection, ctx.remaining()).await;
+            self.keepalive = None;
+            closed.and(probe)
         })
     }
 }

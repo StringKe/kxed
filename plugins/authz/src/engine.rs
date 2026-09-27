@@ -214,7 +214,10 @@ impl Rule {
     fn apply_all(rules: &[Rule], request: &Request<'_>, verdict: &mut Verdict) {
         for rule in rules {
             let domain = &*rule.domain == "*" || &*rule.domain == request.domain;
-            let action = &*rule.action == "*" || &*rule.action == request.action;
+            // axum 用 GET handler 响应未单独注册的 HEAD，HEAD 必须同时受 GET 规则约束。
+            let action = &*rule.action == "*"
+                || &*rule.action == request.action
+                || (request.action == "HEAD" && &*rule.action == "GET");
             if domain && action {
                 match rule.effect {
                     PolicyEffect::Allow => verdict.allow = true,

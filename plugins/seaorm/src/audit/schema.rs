@@ -51,7 +51,10 @@ pub async fn add_columns(
                 .add_column(column)
                 .to_owned();
             if let Err(error) = transaction.execute(&alter).await {
-                transaction.rollback().await?;
+                // 写满、IO 错误或 BUSY 时 SQLite 已自行回滚，显式 ROLLBACK 的失败不能盖过首因。
+                if let Err(rollback) = transaction.rollback().await {
+                    crate::cause::warn("audit column migration rollback failed", &rollback);
+                }
                 return Err(error);
             }
         }

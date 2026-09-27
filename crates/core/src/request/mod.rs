@@ -13,7 +13,7 @@ pub use identity::{
     MAX_IDENTITY_METADATA_VALUE_BYTES,
 };
 pub use identity_set::{IdentitySet, IdentitySetError, MAX_REQUEST_GUARDS};
-pub use path::canonical_path;
+pub use path::{canonical_path, PathPrefixTable};
 pub use pipeline::{HttpPipelineRegistry, HttpStage, PublicHttpGraphs, SealedHttpPipeline};
 
 #[cfg(test)]

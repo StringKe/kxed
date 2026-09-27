@@ -20,8 +20,7 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 | `database.max_connections` | `20` | `1..=256` |
 | `database.min_connections` | `1` | `0..=max_connections` |
 | `database.startup_timeout_ms` | `10000` | `1..=300000`，覆盖 connect 和失败回滚预算 |
-| `database.connect_timeout_ms` | `5000` | `1..=300000` |
-| `database.acquire_timeout_ms` | `5000` | `1..=300000` |
+| `database.acquire_timeout_ms` | `5000` | `1..=300000`；SQLx 没有独立的建连超时，池内新建连接也受这个期限约束 |
 | `database.idle_timeout_secs` | `600` | `null` 或 `1..=31536000` |
 | `database.max_lifetime_secs` | `1800` | `null` 或 `1..=31536000` |
 | `database.statement_timeout_ms` | `null` | `null` 或 `1..=86400000`；只接受 `postgres:`/`postgresql:` URL，作为 PostgreSQL 连接参数 `statement_timeout` 生效，其他 backend 设置时启动前失败 |
@@ -30,6 +29,10 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 | `database.health_failure_threshold` | `3` | `1..=100`，连续失败达到该次数才降级 readiness |
 | `database.sqlx_logging` | `false` | 交给 SeaORM/SQLx 的 statement logging 开关 |
 | `database.sqlite_journal_mode` | `null` | `null` 或 `delete`、`truncate`、`persist`、`memory`、`wal`、`off`；只接受 `sqlite:` URL，`null` 沿用 SQLite 默认与文件已有的模式 |
+
+`database` 下表外的 key 在启动前拒绝，写错的 key 不会被静默忽略。
+
+SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一条连接关闭时销毁，而池按 `idle_timeout_secs` 与 `max_lifetime_secs` 回收连接时不考虑 `min_connections`。使用内存库时 plugin 在池外另持一条连接，库和数据保留到 plugin shutdown，池的回收设置照常生效。内存库只存在于本进程，不适合多进程共享数据。
 
 每个进程对同一数据库最多占用 `database.max_connections + 1` 个连接，多出的 1 个是健康探测池，按需建立。Task 存储指向同一数据库时再加 `tasks.storage.max_connections`（默认 4）。N 个进程的总需求是 `N × (database.max_connections + 1 + tasks.storage.max_connections)`，N 按滚动升级峰值计（副本数加 `maxSurge`），这个总数加上运维与迁移连接必须低于数据库服务端上限（PostgreSQL `max_connections` 默认 100）。例如 5 个进程使用默认值共需 125 个连接，超过 PostgreSQL 默认上限，需下调 `database.max_connections` 或提高服务端上限。
 

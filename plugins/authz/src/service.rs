@@ -4,7 +4,7 @@ use crate::unavailable_log::UnavailableLog;
 use crate::AuthorizationConfig;
 use kxed_core::access::{Grants, GuardAccessRegistry};
 use kxed_core::plugin::PluginResult;
-use kxed_core::{canonical_path, GuardName, Identity};
+use kxed_core::{canonical_path, GuardName, Identity, PathPrefixTable};
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::{Display, Formatter};
@@ -16,16 +16,8 @@ pub struct AuthorizationService {
     guards: BTreeMap<GuardName, GuardPolicies>,
     unavailable_log: UnavailableLog,
     access: Option<Arc<GuardAccessRegistry>>,
-    paths: PathPolicy,
-}
-
-struct PathPolicy {
-    rules: Box<[PathRule]>,
-}
-
-struct PathRule {
-    prefix: Box<str>,
-    public: bool,
+    /// 值为 true 表示 public；未命中任何规则的路径不是 public。
+    paths: PathPrefixTable<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +38,18 @@ impl AuthorizationService {
             unavailable_log: UnavailableLog::new(guards.keys()),
             guards,
             access,
-            paths: PathPolicy::compile(config),
+            paths: PathPrefixTable::new(
+                config
+                    .public_paths
+                    .iter()
+                    .map(|path| (path.as_str(), true))
+                    .chain(
+                        config
+                            .protected_paths
+                            .iter()
+                            .map(|path| (path.as_str(), false)),
+                    ),
+            ),
         })
     }
 
@@ -69,11 +72,11 @@ impl AuthorizationService {
 
     /// 无法唯一解码的路径不是 public。
     pub fn is_public_path(&self, path: &str) -> bool {
-        canonical_path(path).is_some_and(|path| self.paths.is_public(&path))
+        canonical_path(path).is_some_and(|path| self.is_public_canonical(&path))
     }
 
     pub(crate) fn is_public_canonical(&self, path: &str) -> bool {
-        self.paths.is_public(path)
+        self.paths.lookup(path).copied().unwrap_or(false)
     }
 
     pub(crate) fn policy_guards(&self) -> impl Iterator<Item = &GuardName> {
@@ -118,42 +121,6 @@ impl AuthorizationService {
         }
         error
     }
-}
-
-impl PathPolicy {
-    fn compile(config: &AuthorizationConfig) -> Self {
-        let mut rules = config
-            .public_paths
-            .iter()
-            .map(|path| PathRule {
-                prefix: path.as_str().into(),
-                public: true,
-            })
-            .chain(config.protected_paths.iter().map(|path| PathRule {
-                prefix: path.as_str().into(),
-                public: false,
-            }))
-            .collect::<Vec<_>>();
-        rules.sort_by_key(|rule| std::cmp::Reverse(rule.prefix.len()));
-        Self {
-            rules: rules.into_boxed_slice(),
-        }
-    }
-
-    fn is_public(&self, path: &str) -> bool {
-        self.rules
-            .iter()
-            .find(|rule| path_matches(path, &rule.prefix))
-            .is_some_and(|rule| rule.public)
-    }
-}
-
-fn path_matches(path: &str, prefix: &str) -> bool {
-    prefix == "/"
-        || path == prefix
-        || path
-            .strip_prefix(prefix)
-            .is_some_and(|suffix| suffix.starts_with('/'))
 }
 
 impl Display for AuthorizationError {

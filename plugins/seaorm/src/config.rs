@@ -12,13 +12,15 @@ const MAX_RETENTION_SECS: u64 = 31_536_000;
 const MAX_STATEMENT_TIMEOUT_MS: u64 = 86_400_000;
 const MAX_URL_BYTES: usize = 8_192;
 
+/// 未知 key 启动前拒绝：写错或已不支持的 key（如 `connect_timeout_ms`）不会静默失效。
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DatabaseConfig {
     pub url: SecretString,
     pub max_connections: u32,
     pub min_connections: u32,
     pub startup_timeout_ms: u64,
-    pub connect_timeout_ms: u64,
+    /// SQLx 的 acquire 期限同时约束建连，没有独立的建连超时。
     pub acquire_timeout_ms: u64,
     pub idle_timeout_secs: Option<u64>,
     pub max_lifetime_secs: Option<u64>,
@@ -52,7 +54,6 @@ impl ConfigSection for DatabaseConfig {
             "max_connections": 20,
             "min_connections": 1,
             "startup_timeout_ms": 10_000,
-            "connect_timeout_ms": 5_000,
             "acquire_timeout_ms": 5_000,
             "idle_timeout_secs": 600,
             "max_lifetime_secs": 1_800,
@@ -92,7 +93,6 @@ impl ConfigSection for DatabaseConfig {
         }
         for (name, value) in [
             ("startup_timeout_ms", self.startup_timeout_ms),
-            ("connect_timeout_ms", self.connect_timeout_ms),
             ("acquire_timeout_ms", self.acquire_timeout_ms),
             ("health_check_timeout_ms", self.health_check_timeout_ms),
         ] {
@@ -176,7 +176,6 @@ impl DatabaseConfig {
         options
             .max_connections(self.max_connections)
             .min_connections(self.min_connections)
-            .connect_timeout(Duration::from_millis(self.connect_timeout_ms))
             .acquire_timeout(Duration::from_millis(self.acquire_timeout_ms))
             .sqlx_logging(self.sqlx_logging)
             .test_before_acquire(false);
