@@ -112,9 +112,10 @@ impl TagsInput {
             crate::schema::nested::register_rendered(&ctx, &prepared.name, collection);
         }
         let list_id = format!("{}-suggestions", prepared.name);
+        let target = ctx.item_path(&prepared.name);
         let chips = tags
             .iter()
-            .map(|(index, value)| chip(&prepared.name, *index, value));
+            .map(|(index, value)| chip(&prepared.name, &target, *index, value));
         let mut input = HtmlInput::new()
             .with_attributes(prepared.control_attributes())
             .id(&prepared.name)
@@ -173,9 +174,9 @@ impl TagsInput {
 
 /// 删除带上 tag 本身作为身份：tag 集合里值就是条目，页面没有逐个改 tag 的控件；同一次渲染上
 /// 先删了前面的 tag，这个下标已经指向别的 tag。
-fn chip(name: &str, index: usize, value: &str) -> Html {
+fn chip(name: &str, target: &str, index: usize, value: &str) -> Html {
     let params =
-        serde_json::to_string(&[Value::from(name), Value::from(index), Value::from(value)])
+        serde_json::to_string(&[Value::from(target), Value::from(index), Value::from(value)])
             .expect("tag remove params serialize");
     HtmlSpan::new()
         .class(ElementKind::TAG.default_classes())

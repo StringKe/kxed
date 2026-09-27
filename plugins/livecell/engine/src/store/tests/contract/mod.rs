@@ -1,6 +1,6 @@
 //! 读后写合同的不变量表：每个 `$field.*` 操作作用在 store 上之后的合并视图，必须等于同一操作
 //! 直接作用在操作前合并视图上的结果。覆盖顶层与条目作用域、已有值、缺失下标、解析不了的下标、
-//! 带 `$ref` 的 store、引用已绑不上的 store、首屏与重挂，以及同一次渲染上先后发出的两个操作。
+//! 带 `$ref` 的 store、引用已绑不上的 store、首屏与重挂，以及同一次渲染上先后发出的两个操作（含按身份寻址与整组选项的 `field:` 更新）。
 
 mod model;
 
@@ -62,6 +62,11 @@ fn rendered(view: &Value) -> RenderedCollections {
     collections.insert("items:copy".into(), copies(&["a", "b"], &item_fields));
     for path in ["items.0.links:copy", "items.1.links:copy"] {
         collections.insert(path.into(), copies(&["l1", "l2", "l3"], &["url"]));
+    }
+    // 标量集合同时按整组选项渲染，选项只覆盖视图里的一部分取值。
+    for path in ["labels", "items.0.labels", "items.1.labels"] {
+        let options = RenderedCollection::Options(vec![json!("x"), json!("new")]);
+        collections.insert(format!("{path}:options"), options);
     }
     collections
 }
@@ -126,6 +131,7 @@ fn intents(paths: &Paths<'_>, view: &Value) -> Vec<ComponentEvent> {
     let mut events = vec![
         call(FIELD_TOGGLE, vec![json!(paths.labels), json!("x")]),
         call(FIELD_TOGGLE, vec![json!(paths.labels), json!("new")]),
+        call(FIELD_TOGGLE, vec![json!(paths.labels), json!("y")]),
         call(FIELD_NEXT, vec![json!(paths.counter)]),
         call(FIELD_PREV, vec![json!(paths.counter)]),
         call(FIELD_SELECT, vec![json!(paths.edit), json!("typed")]),
@@ -138,11 +144,19 @@ fn intents(paths: &Paths<'_>, view: &Value) -> Vec<ComponentEvent> {
             vec![json!(paths.at), json!("2026-03-05"), json!("09:30")],
         ),
     ];
+    // 整组选项控件只勾了 `new`：选项内的 `x` 去掉，选项外的取值保留。
+    if lookup(view, &paths.labels.split('.').collect::<Vec<_>>()).is_some() {
+        events.push(update(&format!("field:{}", paths.labels), json!(["new"])));
+    }
     let identities = shown
         .map(|items| item_identities(items))
         .unwrap_or_default();
     for (at, identity) in identities.into_iter().enumerate().take(2) {
         let identity = identity.expect("rendered items carry an id");
+        let id = identity["id"].as_str().expect("string id");
+        // 条目内控件按身份寻址：同一次渲染上先删了前面的条目，输入仍落在这一条上。
+        let note = format!("field:{}.@{id}.note", paths.collection);
+        events.push(update(&note, json!("typed")));
         let collection = json!(paths.collection);
         events.push(call(
             FIELD_REMOVE,

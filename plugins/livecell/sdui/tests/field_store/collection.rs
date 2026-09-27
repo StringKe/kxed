@@ -37,7 +37,7 @@ async fn collection_select_and_wizard_persist_across_render_event_render() {
         })
         .unwrap();
     assert!(html.contains("name=\"members.0.email\""));
-    assert!(html.contains("data-livecell-model=\"field:members.0.email\""));
+    assert!(html.contains("data-livecell-model=\"field:members.@1.email\""));
 
     let mut headers = call(&mounted, "headers-1", FIELD_ADD, vec![json!("headers")]);
     headers.revision = added.revision;
@@ -53,7 +53,7 @@ async fn collection_select_and_wizard_persist_across_render_event_render() {
             _ => None,
         })
         .unwrap();
-    assert!(html.contains("data-livecell-model=\"field:headers.0.key\""));
+    assert!(html.contains("data-livecell-model=\"field:headers.@1.key\""));
 
     let mut content = call(
         &mounted,
@@ -75,7 +75,7 @@ async fn collection_select_and_wizard_persist_across_render_event_render() {
         })
         .unwrap();
     assert!(html.contains("data-builder-type=\"hero\""));
-    assert!(html.contains("data-livecell-model=\"field:content.0.headline\""));
+    assert!(html.contains("data-livecell-model=\"field:content.@1.headline\""));
 
     let mut select = call(
         &mounted,

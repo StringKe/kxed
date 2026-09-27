@@ -63,8 +63,9 @@ pub(super) fn model(
     event: &ComponentEvent,
     collections: &RenderedCollections,
 ) -> Value {
-    let ComponentOperation::Call { params, .. } = &event.operation else {
-        unreachable!("the table only issues calls")
+    let params = match &event.operation {
+        ComponentOperation::Call { params, .. } => params,
+        ComponentOperation::Update { value } => return written(view, event, value, collections),
     };
     let name = params[0].as_str().expect("field name");
     let path = match event.target.as_str() {
@@ -150,6 +151,10 @@ pub(super) fn model(
         (FIELD_PREV, _, _) => json!((count - 1).max(0)),
         _ => json!(count + 1),
     };
+    put(view, parent, last, value)
+}
+
+fn put(view: &Value, parent: &[&str], last: &str, value: Value) -> Value {
     let mut next = view.clone();
     let holder = parent
         .iter()
@@ -157,6 +162,64 @@ pub(super) fn model(
             Value::Array(items) => &mut items[segment.parse::<usize>().expect("index")],
             other => &mut other[*segment],
         });
-    holder[*last] = value;
+    holder[last] = value;
     next
+}
+
+/// `field:` 更新：`@id` 段指视图里身份为 id 的唯一条目，找不到时不生效；按整组选项渲染的字段只替换选项内的取值。
+fn written(
+    view: &Value,
+    event: &ComponentEvent,
+    value: &Value,
+    collections: &RenderedCollections,
+) -> Value {
+    let named = event.target.strip_prefix("field:").expect("field path");
+    let mut segments: Vec<String> = Vec::new();
+    for segment in named.split('.') {
+        let Some(id) = segment.strip_prefix('@') else {
+            segments.push(segment.to_string());
+            continue;
+        };
+        let parent: Vec<&str> = segments.iter().map(String::as_str).collect();
+        let items = lookup(view, &parent).and_then(Value::as_array);
+        let text = |item: &Value| match item.get("id") {
+            Some(Value::String(text)) => Some(text.clone()),
+            Some(Value::Number(number)) => Some(number.to_string()),
+            _ => None,
+        };
+        let found: Vec<usize> = items
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter(|(_, item)| text(item).as_deref() == Some(id))
+            .map(|(at, _)| at)
+            .collect();
+        let [at] = found.as_slice() else {
+            return view.clone();
+        };
+        segments.push(at.to_string());
+    }
+    let path = segments.join(".");
+    let segments: Vec<&str> = path.split('.').collect();
+    let (last, parent) = segments.split_last().expect("path segments");
+    let value = match (collections.get(&format!("{path}:options")), value) {
+        (Some(RenderedCollection::Options(domain)), Value::Array(checked)) => {
+            let current = lookup(view, &segments)
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let mut next: Vec<Value> = current
+                .into_iter()
+                .filter(|item| !domain.contains(item) || checked.contains(item))
+                .collect();
+            for value in checked {
+                if !next.contains(value) {
+                    next.push(value.clone());
+                }
+            }
+            Value::Array(next)
+        }
+        _ => value.clone(),
+    };
+    put(view, parent, last, value)
 }

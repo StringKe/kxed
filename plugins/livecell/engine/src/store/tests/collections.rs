@@ -137,21 +137,27 @@ fn client_references_are_rebound_once_per_item_and_charged_their_resolved_size()
 
     let mut store = json!({});
     let mut used = EMPTY_STORE_BYTES;
-    let forged = update("field:members", json!([key("a"), key("a"), key("a")]));
+    let mut forged = update("field:members", json!([key("a"), key("a"), key("a")]));
     assert_eq!(
-        apply_field_operation_within(&mut store, &mut used, 1 << 20, &forged, &base),
+        apply_field_operation_within(&mut store, &mut used, 1 << 20, &mut forged, &base),
         Ok(FieldApply::Dropped)
     );
     assert_eq!((store.clone(), used), (json!({}), EMPTY_STORE_BYTES));
 
     let reference = update("field:members", json!([{"$ref": {"key": "a", "bytes": 1}}]));
     assert_eq!(
-        apply_field_operation_within(&mut store, &mut used, 1024, &reference, &base),
+        apply_field_operation_within(&mut store, &mut used, 1024, &mut reference.clone(), &base),
         Err(FieldLimit::Bytes(1024))
     );
     assert_eq!(store, json!({}));
     assert_eq!(
-        apply_field_operation_within(&mut store, &mut used, 1 << 20, &reference, &base),
+        apply_field_operation_within(
+            &mut store,
+            &mut used,
+            1 << 20,
+            &mut reference.clone(),
+            &base
+        ),
         Ok(FieldApply::Written)
     );
     assert!(
@@ -164,7 +170,7 @@ fn client_references_are_rebound_once_per_item_and_charged_their_resolved_size()
         json!([load()["members"][0]])
     );
 
-    for step in [
+    for mut step in [
         call(
             FIELD_ADD,
             vec![json!("members"), json!({"$ref": {"key": "b"}})],
@@ -172,7 +178,7 @@ fn client_references_are_rebound_once_per_item_and_charged_their_resolved_size()
         update("field:members.1.$ref.bytes", json!(0)),
         call(FIELD_REMOVE, vec![json!("members"), json!(0)]),
     ] {
-        let _ = apply_field_operation_within(&mut store, &mut used, 1 << 20, &step, &base);
+        let _ = apply_field_operation_within(&mut store, &mut used, 1 << 20, &mut step, &base);
         assert_eq!(
             used,
             charged_len(&store),

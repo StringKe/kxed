@@ -234,6 +234,9 @@ impl ToggleButtons {
             let content = self.content(&value, &label, hidden_labels, &ctx);
             options.push(item.child(input).child(content).to_html());
         }
+        if multiple {
+            prepared.register_options(self.options.iter().map(|option| option.value.get(&ctx)));
+        }
         let mut group = HtmlDiv::new().class(ElementKind::TOGGLE_BUTTONS.default_classes());
         if self.grouped.get(&ctx) {
             group = group.class(ElementKind::TOGGLE_BUTTONS_GROUPED.default_classes());

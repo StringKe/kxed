@@ -1,6 +1,7 @@
 //! 字段值存储：wire 侧 `$field.*` 操作名、store 写入判定与敏感路径登记。
 //! runtime 只认识路径与 JSON 值，字段与布局类型属于上层 schema crate。
 
+mod address;
 mod budget;
 mod collection;
 mod cursor;
@@ -8,6 +9,8 @@ mod date;
 mod duplicate;
 mod identity;
 mod merge;
+mod options;
+mod path;
 mod reference;
 pub mod rendered;
 pub mod sensitive;
@@ -15,19 +18,18 @@ pub mod sensitive;
 mod tests;
 mod view;
 
-use crate::{
-    ComponentEvent, ComponentOperation, MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH,
-    MAX_FIELD_PATH_SEGMENTS,
-};
+use crate::{ComponentEvent, ComponentOperation};
+pub use address::item_path;
 use budget::{index, Meter};
 pub(crate) use budget::{json_len, FieldLimit, EMPTY_STORE_BYTES};
 use collection::apply_collection;
-pub use identity::{item_identities, item_keys};
+pub use identity::{item_identities, item_keys, ITEM_SEGMENT};
 pub use merge::merge_schema;
 pub(crate) use merge::CollectionBase;
+pub use path::get_path;
+use path::{get_path_mut, path_within_limits, write_path};
 pub(crate) use reference::snapshot;
-use reference::ITEM_REF;
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 use std::borrow::Cow;
 pub use view::FieldView;
 
@@ -66,19 +68,34 @@ pub(crate) fn apply_field_operation_with(
     event: &ComponentEvent,
     base: &CollectionBase<'_>,
 ) -> FieldApply {
-    apply(store, event, base, &mut Meter::unbounded()).unwrap_or(FieldApply::Rejected)
+    let mut event = event.clone();
+    addressed_apply(store, &mut event, base, &mut Meter::unbounded())
+        .unwrap_or(FieldApply::Rejected)
 }
 
 /// page store 的计账写入：`used` 是当前 store 的账面长度（`budget::charged_len`），写入后仍不超过 `limit`
 /// 才落地；数组元素数另受 `MAX_FIELD_INDEX` 约束。操作被拒时只保留已物化的数组，它不改变渲染视图。
+/// 名字里的身份段在这里换成应用时的位置，`event` 随之改写，交给组件的是按位置的名字。
 pub(crate) fn apply_field_operation_within(
     store: &mut Value,
     used: &mut usize,
     limit: usize,
-    event: &ComponentEvent,
+    event: &mut ComponentEvent,
     base: &CollectionBase<'_>,
 ) -> Result<FieldApply, FieldLimit> {
-    apply(store, event, base, &mut Meter::bounded(used, limit))
+    addressed_apply(store, event, base, &mut Meter::bounded(used, limit))
+}
+
+fn addressed_apply(
+    store: &mut Value,
+    event: &mut ComponentEvent,
+    base: &CollectionBase<'_>,
+    meter: &mut Meter<'_>,
+) -> Result<FieldApply, FieldLimit> {
+    if !address::resolve_event(store, event, base, meter)? {
+        return Ok(FieldApply::Dropped);
+    }
+    apply(store, event, base, meter)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -141,7 +158,9 @@ fn apply(
     }
     match &event.operation {
         ComponentOperation::Update { value } => {
-            let Some(value) = rebind(store, &path, value.clone(), base) else {
+            let value =
+                options::replace(store, &path, value, base).unwrap_or_else(|| value.clone());
+            let Some(value) = rebind(store, &path, value, base) else {
                 return Ok(FieldApply::Dropped);
             };
             write_path(store, &path, value, meter)?;
@@ -203,125 +222,4 @@ fn rebind(store: &Value, path: &str, value: Value, base: &CollectionBase<'_>) ->
         .flatten();
     let allows = |path: &str| base.allows_references(path);
     reference::Rebind { allows: &allows }.value(value, state, path)
-}
-
-fn object_mut(store: &mut Value) -> &mut Map<String, Value> {
-    if !store.is_object() {
-        *store = json!({});
-    }
-    store.as_object_mut().expect("field store object")
-}
-
-pub fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {
-    let mut current = store;
-    for segment in path.split('.') {
-        current = match current {
-            Value::Object(object) => object.get(segment)?,
-            Value::Array(items) => items.get(index(segment)?)?,
-            _ => return None,
-        };
-    }
-    Some(current)
-}
-
-fn get_path_mut<'a>(store: &'a mut Value, path: &str) -> Option<&'a mut Value> {
-    let mut current = store;
-    for segment in path.split('.') {
-        current = match current {
-            Value::Object(object) => object.get_mut(segment)?,
-            Value::Array(items) => items.get_mut(index(segment)?)?,
-            _ => return None,
-        };
-    }
-    Some(current)
-}
-
-/// 写入前先按结构上限与字节预算判定，判定通过才动 store：被拒时 store 未被改写。
-fn write_path(
-    store: &mut Value,
-    path: &str,
-    value: Value,
-    meter: &mut Meter<'_>,
-) -> Result<(), FieldLimit> {
-    if !path.contains('.') {
-        if path == ITEM_REF {
-            return Err(FieldLimit::Path);
-        }
-        meter.charge(|| budget::set_key_delta(store, path, &value))?;
-        object_mut(store).insert(path.to_string(), value);
-        return Ok(());
-    }
-    let segments: Vec<&str> = path.split('.').collect();
-    if !path_within_limits(&segments) {
-        return Err(FieldLimit::Path);
-    }
-    meter.charge(|| budget::set_path_delta(store, &segments, &value))?;
-    let mut current = store;
-    for (position, segment) in segments.iter().enumerate() {
-        let last = position + 1 == segments.len();
-        if last {
-            match current {
-                Value::Object(object) => {
-                    object.insert((*segment).to_string(), value);
-                }
-                Value::Array(items) => {
-                    if let Some(slot) = index(segment).and_then(|offset| items.get_mut(offset)) {
-                        *slot = value;
-                    }
-                }
-                _ => {}
-            }
-            return Ok(());
-        }
-        let next_is_index = index(segments[position + 1]).is_some();
-        current = descend(current, segment, next_is_index);
-    }
-    Ok(())
-}
-
-/// 判定只看路径本身，一次分配都不做：段数、单个下标与全路径可新建元素总数同时成立才放行。
-/// 元素总数按下标上界估算而不查现有长度，宁可多拒也不在遍历途中半路失败留下改了一半的 store。
-/// `$ref` 段会改写引用标记与它的计账长度，只有服务端能写。
-fn path_within_limits(segments: &[&str]) -> bool {
-    if segments.len() > MAX_FIELD_PATH_SEGMENTS || segments.contains(&ITEM_REF) {
-        return false;
-    }
-    let mut growth = 0_usize;
-    for segment in segments {
-        let Some(offset) = index(segment) else {
-            continue;
-        };
-        if offset > MAX_FIELD_INDEX {
-            return false;
-        }
-        growth = growth.saturating_add(offset + 1);
-        if growth > MAX_FIELD_PATH_GROWTH {
-            return false;
-        }
-    }
-    true
-}
-
-fn descend<'a>(current: &'a mut Value, segment: &str, next_is_index: bool) -> &'a mut Value {
-    if let Some(offset) = index(segment) {
-        if !current.is_array() {
-            *current = json!([]);
-        }
-        let items = current.as_array_mut().expect("path array");
-        while items.len() <= offset {
-            items.push(if next_is_index { json!([]) } else { json!({}) });
-        }
-        return &mut items[offset];
-    }
-    if !current.is_object() {
-        *current = json!({});
-    }
-    let object = current.as_object_mut().expect("path object");
-    object.entry(segment.to_string()).or_insert_with(|| {
-        if next_is_index {
-            json!([])
-        } else {
-            json!({})
-        }
-    })
 }

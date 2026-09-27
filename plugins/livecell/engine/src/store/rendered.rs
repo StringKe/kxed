@@ -19,10 +19,14 @@ pub enum RenderedCollection {
     /// 集合里每个可复制条目（键取 `item_keys`）在页面上渲染过的相对字段路径，
     /// 登记在 `{集合路径}:copy` 下；`$field.duplicate` 只复制这些路径，`""` 表示整条。
     Copies(BTreeMap<String, Vec<String>>),
+    /// 整组选项控件这次渲染出的全部选项取值，登记在 `{字段路径}:options` 下；该字段的整值写入只替换这些取值。
+    Options(Vec<Value>),
 }
 
 /// `Copies` 登记所在的路径后缀。
 pub(crate) const COPIES_SUFFIX: &str = ":copy";
+/// `Options` 登记所在的路径后缀。
+pub(crate) const OPTIONS_SUFFIX: &str = ":options";
 
 pub type RenderedCollections = BTreeMap<String, RenderedCollection>;
 
@@ -70,6 +74,22 @@ pub fn copyable(path: &str, key: &str, fields: Vec<String>) {
             }
         }
     });
+}
+
+/// 字段 `path` 按整组选项渲染，`values` 是页面上渲染出的全部选项取值。
+pub fn options(path: &str, values: Vec<Value>) {
+    register(
+        &format!("{path}{OPTIONS_SUFFIX}"),
+        RenderedCollection::Options(values),
+    );
+}
+
+/// 本次渲染里已按声明值登记在 `path` 的集合。
+pub(super) fn declared(path: &str) -> Option<Vec<Value>> {
+    RENDERED.with(|cell| match cell.borrow().as_ref()?.get(path)? {
+        RenderedCollection::Declared(items) => Some(items.clone()),
+        _ => None,
+    })
 }
 
 pub fn register(path: &str, collection: RenderedCollection) {

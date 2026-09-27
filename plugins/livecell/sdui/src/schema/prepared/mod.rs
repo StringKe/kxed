@@ -48,6 +48,20 @@ impl<'a> PreparedField<'a> {
         &self.field
     }
 
+    /// 控件写回 `name` 用的 `field:` 目标，名字经 `ClosureCtx::item_path` 换成条目身份。
+    pub fn wire_target(&self, name: &str) -> String {
+        format!("field:{}", self.base.item_path(name))
+    }
+
+    /// 整组选项控件登记本次渲染出的全部选项取值：写回时只替换这些取值，合并视图里其余取值保留。
+    pub(crate) fn register_options(&self, values: impl IntoIterator<Item = String>) {
+        let ctx = self.ctx();
+        if self.field.visible.get(&ctx) {
+            let values = values.into_iter().map(serde_json::Value::from).collect();
+            super::nested::register_options(&ctx, &self.name, values);
+        }
+    }
+
     /// 字段是否按 inline 排版，选项类控件据此决定横排还是竖排。
     pub fn is_inline(&self) -> bool {
         self.field.inline.get(&self.ctx())

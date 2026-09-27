@@ -196,7 +196,7 @@ impl LivecellRuntime {
         state.ensure_live()?;
         let mut restored = 0;
         for update in &message.updates {
-            let event = ComponentEvent {
+            let mut event = ComponentEvent {
                 target: update.path.clone(),
                 payload: json!({"value": update.value}),
                 operation: ComponentOperation::Update {
@@ -214,7 +214,7 @@ impl LivecellRuntime {
                 std::sync::Arc::make_mut(&mut page.field_store),
                 &mut page.store_bytes,
                 self.inner.config.max_field_store_bytes,
-                &event,
+                &mut event,
                 &base,
             ) {
                 Ok(crate::store::FieldApply::Written) => restored += 1,

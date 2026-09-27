@@ -99,6 +99,7 @@ impl View {
     fn list(&self, ctx: &ClosureCtx<'_>, name: &str, listed: bool) -> FileList {
         FileList {
             name: name.to_string(),
+            target: ctx.item_path(name),
             listed,
             layout: self.layout,
             avatar: self.avatar,
@@ -177,7 +178,7 @@ impl FileUpload {
         if array && self.field.visible.get(&ctx) {
             register_rendered(context, &prepared.name, RenderedCollection::View);
         }
-        let target = format!("field:{}", prepared.name);
+        let target = prepared.wire_target(&prepared.name);
         let list = self.view.list(&ctx, &prepared.name, multiple && array);
         let control = HtmlDiv::new()
             .class(ElementKind::FILE_UPLOAD.default_classes())

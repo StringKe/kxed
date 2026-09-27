@@ -159,7 +159,52 @@ pub(super) fn rows() -> Vec<Row> {
             present: &["value=\"rust,go\""],
             absent: &[],
         },
+        Row {
+            name: "CheckboxList write keeps a stored value that is not among its options",
+            page: Page {
+                state: json!({"roles": ["admin", "legacy"]}),
+                render: |context| {
+                    Html::fragment([
+                        context.render(CheckboxList::make("roles").options([
+                            CheckboxOption::new("admin", "Admin"),
+                            CheckboxOption::new("editor", "Editor"),
+                        ])),
+                        context.render(observer("roles")),
+                    ])
+                },
+            },
+            actions: |_| vec![Act::Type("field:roles", json!(["admin", "editor"]))],
+            present: &["value=\"admin,legacy,editor\""],
+            absent: &[],
+        },
+        Row {
+            name: "Native multiple Select write keeps a stored value that is not among its options",
+            page: Page {
+                state: json!({"langs": ["rust", "cobol"]}),
+                render: |context| {
+                    Html::fragment([
+                        context.render(
+                            Select::make("langs")
+                                .options([
+                                    SelectOption::new("rust", "Rust"),
+                                    SelectOption::new("go", "Go"),
+                                ])
+                                .multiple(),
+                        ),
+                        context.render(observer("langs")),
+                    ])
+                },
+            },
+            actions: |_| vec![Act::Type("field:langs", json!(["go"]))],
+            present: &["value=\"cobol,go\""],
+            absent: &[],
+        },
     ]
+}
+
+/// 可搜索多选的 hidden input 按逗号列出合并视图里的全部取值，用来观察整组选项写入之后的整值。
+fn observer(name: &'static str) -> Select {
+    Select::make(name).multiple().searchable()
 }
 
 /// 三步向导，`blocked` 那一步带一个必填字段；store 里的目标步越过它时向导停在那一步。

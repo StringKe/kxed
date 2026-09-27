@@ -134,20 +134,22 @@ pub(super) fn toggle(
     let current = get_path(store, name)
         .or_else(|| base_at(base.state(), store, &segments))
         .cloned();
+    // 按合并视图的取值比较，写回 store 里的原始形态：整组选项写入留下的指纹引用不能被当成另一个值。
     let mut items = match current {
         None | Some(Value::Null) => Vec::new(),
-        Some(Value::Array(items)) => items,
-        Some(item) if scalar_text(&item).is_some() => vec![item],
+        Some(Value::Array(_)) => super::options::current(store, name, base),
+        Some(item) if scalar_text(&item).is_some() => vec![(item.clone(), item)],
         Some(_) => return Ok(FieldApply::Dropped),
     };
     let before = items.len();
-    items.retain(|item| !matches(value, item));
+    items.retain(|(item, _)| !matches(value, item));
     if items.len() == before {
         if before > MAX_FIELD_INDEX {
             return Err(FieldLimit::Items);
         }
-        items.push(value.clone());
+        items.push((value.clone(), value.clone()));
     }
+    let items = items.into_iter().map(|(_, raw)| raw).collect();
     write_path(store, name, Value::Array(items), meter)?;
     Ok(FieldApply::Consumed)
 }
@@ -179,7 +181,7 @@ fn matches(expect: &Value, item: &Value) -> bool {
     }
 }
 
-fn scalar_text(value: &Value) -> Option<String> {
+pub(super) fn scalar_text(value: &Value) -> Option<String> {
     match value {
         Value::String(text) => Some(text.clone()),
         Value::Number(number) => Some(number.to_string()),

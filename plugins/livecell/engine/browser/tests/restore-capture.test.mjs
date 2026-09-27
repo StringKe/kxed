@@ -189,6 +189,25 @@ test('dirty item paths into arrays the snapshot lacks stay single paths for the 
   ])
 })
 
+test('identity-addressed dirty paths follow the whole array they address instead of rewriting it', () => {
+  const items = [{ $ref: { key: 'a' } }, { $ref: { key: 'b' }, note: 'old' }]
+  const dirty = new FakeInput({ dataset: { livecellRestore: 'field:items.@b.note' }, value: 'typed', defaultValue: '' })
+  const capture = captureFormState(new FakeRoot({ items }, [dirty]), [{ path: 'field:items.@a.note', value: 'pending' }], restoreLimits())
+  assert.deepEqual(capture.updates, [
+    { path: 'field:items', value: items },
+    { path: 'field:items.@a.note', value: 'pending' },
+    { path: 'field:items.@b.note', value: 'typed' },
+  ])
+})
+
+test('setPath leaves identity segments to the server and snapshot keys starting with @ stay inside their parent', () => {
+  const store = { items: [{ id: 3 }] }
+  assert.equal(setPath(store, 'items.@3.note', 'x'), store)
+  assert.deepEqual(store, { items: [{ id: 3 }] })
+  const capture = captureFormState(new FakeRoot({ form: { '@type': 'card', name: 'n' } }, []), [], restoreLimits())
+  assert.deepEqual(capture.updates, [{ path: 'field:form', value: { '@type': 'card', name: 'n' } }])
+})
+
 test('capture replays arrays of arrays, mixed arrays and empty-object items whole', () => {
   const snapshot = {
     rows: [['a', 'b'], ['c']],

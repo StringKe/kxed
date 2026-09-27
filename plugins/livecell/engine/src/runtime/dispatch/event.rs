@@ -47,7 +47,7 @@ impl LivecellRuntime {
         let operation_count = operations.len();
         let mut returns = Vec::new();
         let mut error = None;
-        for (operation_index, event) in operations.into_iter().enumerate() {
+        for (operation_index, mut event) in operations.into_iter().enumerate() {
             let is_call = matches!(&event.operation, ComponentOperation::Call { .. });
             let target = event.target.clone();
             let apply = {
@@ -60,7 +60,7 @@ impl LivecellRuntime {
                     std::sync::Arc::make_mut(&mut page.field_store),
                     &mut page.store_bytes,
                     self.inner.config.max_field_store_bytes,
-                    &event,
+                    &mut event,
                     &base,
                 )
             };
@@ -305,7 +305,7 @@ fn write_fields(
     limit: usize,
 ) -> Result<(), crate::store::FieldLimit> {
     for (path, value) in writes {
-        let event = ComponentEvent {
+        let mut event = ComponentEvent {
             target: format!("field:{path}"),
             payload: serde_json::json!({"value": value}),
             operation: ComponentOperation::Update { value },
@@ -317,7 +317,7 @@ fn write_fields(
             std::sync::Arc::make_mut(&mut page.field_store),
             &mut page.store_bytes,
             limit,
-            &event,
+            &mut event,
             &base,
         )?;
     }

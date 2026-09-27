@@ -36,6 +36,8 @@ pub(super) struct FileLabels {
 /// 一次渲染里解析好的列表配置。URL 闭包以描述符为求值根，因此列表不需要认识存储布局。
 pub(super) struct FileList {
     pub(super) name: String,
+    /// `ClosureCtx::item_path` 换算后的字段名，只进 `$field.*` 参数。
+    pub(super) target: String,
     /// 字段值是多文件数组，条目位置就是数组下标；否则删除即清空字段。
     pub(super) listed: bool,
     pub(super) layout: FilePanelLayout,
@@ -143,12 +145,12 @@ impl FileList {
         let identity = serde_json::json!({"token": file.token()});
         if self.reorderable && self.listed {
             if index > 0 {
-                let params = serde_json::json!([self.name, index, -1, identity]);
+                let params = serde_json::json!([self.target, index, -1, identity]);
                 let up = self.wire(&self.labels.move_up, crate::FIELD_REORDER, params);
                 children.push(up.to_html());
             }
             if index + 1 < count {
-                let params = serde_json::json!([self.name, index, 1, identity]);
+                let params = serde_json::json!([self.target, index, 1, identity]);
                 let down = self.wire(&self.labels.move_down, crate::FIELD_REORDER, params);
                 children.push(down.to_html());
             }
@@ -185,10 +187,10 @@ impl FileList {
             return self.wire(
                 label,
                 crate::FIELD_SELECT,
-                serde_json::json!([self.name, null]),
+                serde_json::json!([self.target, null]),
             );
         }
-        let mut params = vec![Value::from(self.name.as_str()), Value::from(index)];
+        let mut params = vec![Value::from(self.target.as_str()), Value::from(index)];
         params.extend(identity);
         self.wire(label, crate::FIELD_REMOVE, Value::Array(params))
     }

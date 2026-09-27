@@ -4,7 +4,9 @@
 
 use super::budget::{self, index, FieldLimit, Meter};
 use super::reference::{self, ITEM_REF};
-use super::rendered::{shape, RenderedCollection, RenderedCollections, COPIES_SUFFIX};
+use super::rendered::{
+    shape, RenderedCollection, RenderedCollections, COPIES_SUFFIX, OPTIONS_SUFFIX,
+};
 use super::{get_path, get_path_mut, path_within_limits, write_path};
 use serde_json::{Map, Value};
 use std::cell::OnceCell;
@@ -61,13 +63,33 @@ impl<'a> CollectionBase<'a> {
         }
     }
 
-    /// 客户端写入的引用只能落在页面按合并视图渲染过的集合上，嵌套集合按路径形状比对。
+    /// 字段 `path` 这次渲染出的全部选项取值；没有按整组选项渲染时为 None。
+    pub(super) fn options(&self, path: &str) -> Option<&[Value]> {
+        match self.collection(&format!("{path}{OPTIONS_SUFFIX}"))? {
+            RenderedCollection::Options(values) => Some(values),
+            _ => None,
+        }
+    }
+
+    pub(super) fn declared(&self, path: &str) -> Option<&[Value]> {
+        match self.collection(path)? {
+            RenderedCollection::Declared(items) => Some(items),
+            _ => None,
+        }
+    }
+
+    /// 客户端写入的引用只能落在页面按合并视图渲染过的集合或整组选项字段上，嵌套集合按路径形状比对。
     pub(super) fn allows_references(&self, path: &str) -> bool {
         let wanted = shape(path);
+        let options = format!("{wanted}{OPTIONS_SUFFIX}");
         self.collections.is_some_and(|collections| {
-            collections.iter().any(|(registered, collection)| {
-                *collection == RenderedCollection::View && shape(registered) == wanted
-            })
+            collections
+                .iter()
+                .any(|(registered, collection)| match collection {
+                    RenderedCollection::View => shape(registered) == wanted,
+                    RenderedCollection::Options(_) => shape(registered) == options,
+                    _ => false,
+                })
         })
     }
 }
@@ -103,9 +125,11 @@ fn overlay_items(base: &[Value], items: &[Value]) -> Option<Vec<Value>> {
         .iter()
         .zip(bound)
         .map(|(item, target)| match (target, item) {
-            (Some(target), Value::Object(fields)) => {
+            (Some(target), Value::Object(fields)) if target.is_object() => {
                 Some(overlay_fields(Some(target.clone()), fields))
             }
+            // 指纹引用的标量或数组条目没有可叠的字段，引用即取值。
+            (Some(target), _) => Some(target.clone()),
             (_, item) => overlay(None, item),
         })
         .collect()

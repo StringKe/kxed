@@ -16,6 +16,7 @@ impl Wizard {
         let mut list = HtmlDiv::new()
             .class(ElementKind::WIZARD_LIST.default_classes())
             .role("tablist");
+        let target = ctx.item_path(name);
         for (index, step) in self.steps.iter().enumerate() {
             let selected = index == progress.active;
             let mut button = HtmlButton::new()
@@ -37,11 +38,10 @@ impl Wizard {
                 );
             }
             button = button.child(self.step_text(ctx, index));
-            list = list.child(
-                button
-                    .data("livecell-click", crate::FIELD_SELECT)
-                    .data("livecell-params", params(&[name.into(), index.into()])),
-            );
+            list = list.child(button.data("livecell-click", crate::FIELD_SELECT).data(
+                "livecell-params",
+                params(&[target.as_str().into(), index.into()]),
+            ));
         }
         list.to_html()
     }
@@ -112,7 +112,7 @@ impl Wizard {
         progress: &Progress,
     ) -> Html {
         let mut actions = HtmlDiv::new().class(ElementKind::WIZARD_ACTIONS.default_classes());
-        let step = params(&[name.into()]);
+        let step = params(&[ctx.item_path(name).into()]);
         if progress.active > 0 {
             actions = actions.child(
                 step_button(

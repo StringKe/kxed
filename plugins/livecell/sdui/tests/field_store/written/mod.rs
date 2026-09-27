@@ -41,6 +41,8 @@ enum Act {
     Click((String, Vec<Value>)),
     /// 在字段里输入，经 `field:` 更新写回。
     Type(&'static str, Value),
+    /// 在首屏渲染出的控件里输入，按控件的 `data-livecell-model` 写回。
+    Input(String, Value),
 }
 
 struct Row {
@@ -83,6 +85,21 @@ fn clicked(html: &str, anchor: &str) -> (String, Vec<Value>) {
     };
     let params = serde_json::from_str(&attribute("data-livecell-params")).expect("params json");
     (attribute("data-livecell-click"), params)
+}
+
+/// 锚点所在控件标签上的 `data-livecell-model`，即浏览器输入后写回的目标。
+fn model_of(html: &str, anchor: &str) -> String {
+    let at = html
+        .find(anchor)
+        .unwrap_or_else(|| panic!("{anchor} missing\n{html}"));
+    let open = html[..at].rfind('<').expect("tag start");
+    let tag = &html[open..at + html[at..].find('>').expect("tag end")];
+    let key = "data-livecell-model=\"";
+    let from = tag
+        .find(key)
+        .unwrap_or_else(|| panic!("model missing in {tag}"))
+        + key.len();
+    tag[from..from + tag[from..].find('"').expect("attribute end")].to_string()
 }
 
 /// 锚点之后第一个 `aria-label` 为 `label` 的按钮，用来点某一条目里的某个动作。
@@ -131,6 +148,7 @@ async fn read_then_write_fields_build_on_the_merged_value() {
                     message
                 }
                 Act::Type(path, value) => patch(&mounted, revision, &id, path, value),
+                Act::Input(path, value) => patch(&mounted, revision, &id, &path, value),
             };
             let sent = runtime.handle(message, &viewer).await.unwrap();
             assert_eq!(sent.error, None, "{name} {step}");

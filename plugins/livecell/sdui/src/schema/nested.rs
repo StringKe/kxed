@@ -78,6 +78,17 @@ pub(crate) fn register_rendered(
     }
 }
 
+/// 字段 `name` 按整组选项渲染，`values` 是渲染出的全部选项取值。收集渲染不登记，理由同上。
+pub(crate) fn register_options(
+    context: &ClosureCtx<'_>,
+    name: &str,
+    values: Vec<serde_json::Value>,
+) {
+    if !collecting(context) {
+        crate::store::rendered::options(name, values);
+    }
+}
+
 /// 条目 `key` 可以经 `$field.duplicate` 复制，只复制 `fields` 这些相对路径。收集渲染不登记，理由同上。
 pub(crate) fn register_copies(
     context: &ClosureCtx<'_>,

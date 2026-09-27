@@ -110,6 +110,24 @@ test('$get never hands out snapshot values that still reference component state'
   assert.deepEqual(store.get('tags'), ['rust', 'alpine'])
 })
 
+test('$get addresses snapshot items by their own id and never by position', () => {
+  installGlobals()
+  const typed = new FakeInput({ livecellModel: 'field:members.@7.email' }, { value: 'typed@x' })
+  const root = new FakeRoot([typed], {
+    members: [{ id: 'a', email: 'a@x' }, { id: 7, email: 'b@x', phones: [{ id: 'p', number: '1' }] }, { $ref: { key: 'c' } }, { id: 'd' }, { id: 'd' }],
+    profile: { '@7': 'object key' },
+  })
+  const store = new KxedFieldStore(new KxedHooks(), () => root)
+
+  assert.equal(store.get('members.@7.email'), 'typed@x')
+  assert.equal(store.get('members.@a.email'), 'a@x')
+  assert.equal(store.get('members.@7.phones.@p.number'), '1')
+  assert.equal(store.get('members.@c'), undefined)
+  assert.equal(store.get('members.@d'), undefined)
+  assert.equal(store.get('members.@missing.email'), undefined)
+  assert.equal(store.get('profile.@7'), undefined)
+})
+
 test('$get and $set refuse every path the server field store would reject', () => {
   installGlobals()
   const root = new FakeRoot([], { name: 'ok' })

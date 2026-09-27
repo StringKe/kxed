@@ -1,3 +1,4 @@
+mod address;
 mod collections;
 mod contract;
 
@@ -244,12 +245,12 @@ fn bounded_steps() -> Vec<ComponentEvent> {
 fn the_bounded_store_account_tracks_the_exact_serialized_length() {
     let mut store = json!({});
     let mut used = EMPTY_STORE_BYTES;
-    for step in bounded_steps() {
+    for mut step in bounded_steps() {
         apply_field_operation_within(
             &mut store,
             &mut used,
             usize::MAX,
-            &step,
+            &mut step,
             &CollectionBase::empty(),
         )
         .expect("unbounded budget accepts every in-limit write");
@@ -272,13 +273,13 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
             &mut store,
             &mut used,
             limit,
-            &update("field:name", json!("123456789")),
+            &mut update("field:name", json!("123456789")),
             &CollectionBase::empty()
         ),
         Ok(FieldApply::Written)
     );
     let before = store.clone();
-    for step in [
+    for mut step in [
         update("field:name", json!("1234567890")),
         update("field:other", json!(1)),
         call(FIELD_ADD, vec![json!("rows")]),
@@ -288,7 +289,7 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
                 &mut store,
                 &mut used,
                 limit,
-                &step,
+                &mut step,
                 &CollectionBase::empty()
             ),
             Err(FieldLimit::Bytes(limit))

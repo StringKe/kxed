@@ -61,6 +61,46 @@ pub(super) fn max_id(items: &[Value]) -> u64 {
         .unwrap_or(0)
 }
 
+/// 身份寻址段的前缀：`items.@3.note` 指身份为 `3` 的条目，与它此刻的位置无关。
+pub const ITEM_SEGMENT: char = '@';
+
+/// 第 `offset` 个条目的身份寻址段。身份在数组里不唯一、为空或含 `.` 时为 None，该条目只能按位置寻址。
+pub(super) fn item_segment(items: &[Value], offset: usize) -> Option<String> {
+    let texts: Vec<Option<String>> = ids(items)
+        .iter()
+        .map(|id| id.as_ref().and_then(text))
+        .collect();
+    let own = texts.get(offset)?.as_ref()?;
+    let unique = texts
+        .iter()
+        .filter(|other| other.as_ref() == Some(own))
+        .count()
+        == 1;
+    (unique && !own.is_empty() && !own.contains('.')).then(|| format!("{ITEM_SEGMENT}{own}"))
+}
+
+/// 身份文本为 `id` 的唯一条目的位置；不存在或不唯一时为 None。
+pub(super) fn position(items: &[Value], id: &str) -> Option<usize> {
+    let texts: Vec<Option<String>> = ids(items)
+        .iter()
+        .map(|id| id.as_ref().and_then(text))
+        .collect();
+    let mut found = texts
+        .iter()
+        .enumerate()
+        .filter(|(_, text)| text.as_deref() == Some(id));
+    let (at, _) = found.next()?;
+    found.next().is_none().then_some(at)
+}
+
+fn text(id: &Value) -> Option<String> {
+    match id {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        _ => None,
+    }
+}
+
 pub(super) fn is_key(id: &Value) -> bool {
     match id {
         Value::String(_) => true,

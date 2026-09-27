@@ -205,6 +205,9 @@ impl Select {
             );
             return prepared.wrap(panel, FieldChrome::Group, None);
         }
+        if multiple {
+            prepared.register_options(options.iter().map(|option| option.value.get(&ctx)));
+        }
         let control = native::render(
             &ctx,
             native::NativeState {

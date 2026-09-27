@@ -161,7 +161,7 @@ fn cloneable_items_render_their_fields_once_and_clone_nested_rendered_fields() {
     assert!(plain_calls > 0, "{plain}");
     assert_eq!(calls, plain_calls, "cloneable added a render pass");
     assert!(
-        html.contains("[&quot;members.0.phones&quot;,0,{&quot;id&quot;:&quot;p&quot;}]"),
+        html.contains("[&quot;members.@1.phones&quot;,0,{&quot;id&quot;:&quot;p&quot;}]"),
         "{html}"
     );
     assert!(!html.contains("0000"), "{html}");
@@ -222,7 +222,7 @@ fn table_mode_swaps_the_dom_and_keeps_item_scoped_field_names() {
     assert!(html.contains("style=\"text-align:end\""), "{html}");
     assert!(html.contains("class=\"kxed-required\""), "{html}");
     assert!(
-        html.contains("data-livecell-model=\"field:rows.0.email\""),
+        html.contains("data-livecell-model=\"field:rows.@1.email\""),
         "{html}"
     );
     assert!(html.contains("name=\"rows.0.role\""), "{html}");

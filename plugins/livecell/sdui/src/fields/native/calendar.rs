@@ -59,6 +59,8 @@ impl CalendarOptions {
 /// 一次渲染里解析好的月历状态，避免把十来个参数串在函数签名上。
 struct Calendar {
     name: String,
+    /// `ClosureCtx::item_path` 换算后的字段名，只进 `$field.*` 参数。
+    target: String,
     month: CivilMonth,
     selected: Option<CivilDate>,
     min: Option<CivilDate>,
@@ -148,6 +150,7 @@ impl Calendar {
         let weekdays = labels(options.weekday_labels.get(ctx), &WEEKDAYS);
         Self {
             name: prepared.name.clone(),
+            target: ctx.item_path(&prepared.name),
             month,
             selected,
             min: bound(&temporal.min, ctx),
@@ -199,7 +202,7 @@ impl Calendar {
         } else {
             crate::FIELD_NEXT
         };
-        let params = serde_json::to_string(&[format!("{}:month", self.name)])
+        let params = serde_json::to_string(&[format!("{}:month", self.target)])
             .expect("calendar params serialize");
         HtmlButton::new()
             .r#type("button")
@@ -258,8 +261,8 @@ impl Calendar {
             || self.disabled.iter().any(|entry| entry == &iso);
         // 日期时间字段选日只发日期：时刻由服务端取应用那一刻的值，展示的时刻只在当前值没有时刻时兜底。
         let (action, params) = match &self.time {
-            Some(time) => (crate::FIELD_DATE, json!([self.name, iso, time])),
-            None => (crate::FIELD_SELECT, json!([self.name, iso])),
+            Some(time) => (crate::FIELD_DATE, json!([self.target, iso, time])),
+            None => (crate::FIELD_SELECT, json!([self.target, iso])),
         };
         let mut button = HtmlButton::new()
             .r#type("button")

@@ -149,6 +149,7 @@ impl CheckboxList {
             }
             options.push(item.to_html());
         }
+        prepared.register_options(self.options.iter().map(|option| option.value.get(&ctx)));
         let mut group = HtmlDiv::new()
             .id(format!("{}-options", prepared.name))
             .class(ElementKind::CHECKBOX_LIST.default_classes());

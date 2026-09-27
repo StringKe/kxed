@@ -105,6 +105,7 @@ impl Repeater {
                 &prepared.name,
                 &self.add_text(ctx),
                 layout,
+                ctx,
             ));
         }
         control.to_html()
@@ -141,7 +142,7 @@ impl Repeater {
             reorder: self.reorder_name(ctx),
             delete: self.delete_name(ctx),
             add: self.add_name(ctx),
-            name: &prepared.name,
+            name: ctx.item_path(&prepared.name),
             index,
             key,
             identity,

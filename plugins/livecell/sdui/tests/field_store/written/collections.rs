@@ -1,7 +1,7 @@
 //! 集合条目与日期时间：按钮发相对操作和条目身份，同一次渲染上的第二次点击仍落在它渲染时的那一条上，
 //! 复制与选日取应用那一刻的权威值。
 
-use super::{clicked, clicked_in, Act, Page, Row};
+use super::{clicked, clicked_in, model_of, Act, Page, Row};
 use kxed_livecell_sdui::*;
 use serde_json::json;
 
@@ -57,6 +57,55 @@ pub(super) fn rows() -> Vec<Row> {
             },
             present: &["value=\"a@x\"", "value=\"b@x\"", "value=\"c@x\""],
             absent: &[],
+        },
+        Row {
+            name: "Repeater input after removing the item before it stays on its own item",
+            page: Page {
+                state: members(),
+                render: |context| {
+                    context.render(
+                        Repeater::make("members")
+                            .schema(Schema::new().component(TextInput::make("email").live())),
+                    )
+                },
+            },
+            actions: |html| {
+                vec![
+                    Act::Click(clicked_in(html, "repeater:members:1\"", "Remove")),
+                    Act::Input(model_of(html, "value=\"b@x\""), json!("typed@x")),
+                ]
+            },
+            present: &["value=\"typed@x\"", "value=\"c@x\""],
+            absent: &["value=\"a@x\"", "value=\"b@x\""],
+        },
+        Row {
+            name: "Nested Repeater add after removing the outer item before it lands on its own outer item",
+            page: Page {
+                state: json!({"members": [
+                    {"id": "1", "email": "a@x", "phones": [{"id": "p1", "number": "111"}]},
+                    {"id": "2", "email": "b@x", "phones": [{"id": "p2", "number": "222"}]},
+                ]}),
+                render: |context| {
+                    let phones = Repeater::make("phones")
+                        .schema(Schema::new().component(TextInput::make("number")));
+                    context.render(Repeater::make("members").schema(
+                        Schema::new().component(TextInput::make("email")).component(phones),
+                    ))
+                },
+            },
+            actions: |html| {
+                let second = &html[html.find("value=\"222\"").expect("second member phone")..];
+                vec![
+                    Act::Click(clicked_in(html, "repeater:members:1\"", "Remove")),
+                    Act::Click(clicked(second, "data-livecell-click=\"$field.add\"")),
+                ]
+            },
+            present: &[
+                "value=\"b@x\"",
+                "repeater:members.0.phones:p2\"",
+                "repeater:members.0.phones:",
+            ],
+            absent: &["value=\"a@x\"", "repeater:members.1"],
         },
         Row {
             name: "Repeater clone after an edit copies the edited value",

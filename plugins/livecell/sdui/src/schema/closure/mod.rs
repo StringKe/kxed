@@ -175,6 +175,15 @@ impl<'a> ClosureCtx<'a> {
         lookup(root, path)
     }
 
+    /// `field:` 目标与 `$field.*` 参数里的字段名：条目作用域的下标换成条目身份，渲染到应用之间条目被删或
+    /// 移位时仍落在同一条目上。以页面合并视图为根，行记录换根后同样成立；规则见 `store::item_path`。
+    pub fn item_path(&self, name: &str) -> String {
+        match self.page_state {
+            Some(view) => crate::store::item_path(view, name),
+            None => name.to_string(),
+        }
+    }
+
     pub(crate) const fn for_scope<'b>(&'b self, scope: &'b str) -> ClosureCtx<'b> {
         ClosureCtx {
             name: scope,

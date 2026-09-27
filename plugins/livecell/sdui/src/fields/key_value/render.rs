@@ -43,6 +43,12 @@ impl KeyValue {
             };
             let identities = crate::store::item_identities(items);
             let keys = crate::store::item_keys(items);
+            let add = self.add_name(&ctx);
+            let add_params = if add.starts_with("$field.") {
+                json!([ctx.item_path(&prepared.name)])
+            } else {
+                json!([prepared.name.as_str()])
+            };
             let mut control = HtmlDiv::new().class(ElementKind::KEY_VALUE.default_classes());
             if let Some((key, value)) = self.headings(&ctx) {
                 control = control.child(headings(&key, &value));
@@ -62,8 +68,8 @@ impl KeyValue {
                     HtmlButton::new()
                         .class(ElementKind::KEY_VALUE_ADD.default_classes())
                         .r#type("button")
-                        .data("livecell-click", self.add_name(&ctx))
-                        .data("livecell-params", encode(&json!([prepared.name.as_str()])))
+                        .data("livecell-click", add)
+                        .data("livecell-params", encode(&add_params))
                         .child(Html::text(&self.add_text(&ctx))),
                 )
                 .to_html()
@@ -125,17 +131,18 @@ impl KeyValue {
                     .value(value)
                     .placeholder(&plan.value_placeholder),
             );
+        let target = ctx.item_path(name);
         if plan.reorderable {
             let reorder = self.reorder_name(ctx);
             if index > 0 {
-                element = element.child(step(&reorder, "Move up", name, row, -1));
+                element = element.child(step(&reorder, "Move up", &target, row, -1));
             }
             if index + 1 < plan.count {
-                element = element.child(step(&reorder, "Move down", name, row, 1));
+                element = element.child(step(&reorder, "Move down", &target, row, 1));
             }
         }
         element
-            .child(delete_button(&self.delete_name(ctx), name, row))
+            .child(delete_button(&self.delete_name(ctx), &target, row))
             .to_html()
     }
 }

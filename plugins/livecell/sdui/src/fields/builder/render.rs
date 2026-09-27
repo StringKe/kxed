@@ -189,7 +189,7 @@ impl Builder {
             register_copies(ctx, &prepared.name, &identity.0, fields);
         }
         let target = BlockTarget {
-            name: &prepared.name,
+            name: ctx.item_path(&prepared.name),
             index,
             key: &identity.0,
             kind: &identity.1,
@@ -215,11 +215,12 @@ impl Builder {
             return None;
         }
         let add = self.add_name(ctx);
+        let target = ctx.item_path(&prepared.name);
         let mut types = HtmlDiv::new().class(ElementKind::BUILDER_TYPES.default_classes());
         for block_type in self.block_types() {
             let kind = block_type.name.get(ctx);
             let params = if add.starts_with("$field.") {
-                json!([prepared.name.as_str(), kind])
+                json!([target, kind])
             } else {
                 json!([kind])
             };

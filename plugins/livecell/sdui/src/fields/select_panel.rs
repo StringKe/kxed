@@ -116,7 +116,7 @@ fn search_input(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>)
         .search_target
         .as_ref()
         .map(|target| target.get(ctx))
-        .unwrap_or_else(|| format!("field:{}:search", state.name));
+        .unwrap_or_else(|| format!("field:{}:search", ctx.item_path(state.name)));
     search = search
         .data("livecell-model", target)
         .data("livecell-events", "input")
@@ -138,13 +138,18 @@ fn load_more_button(
         .as_ref()
         .map(|action| action.get(ctx))
         .unwrap_or_else(|| crate::FIELD_LOAD_MORE.to_string());
+    let name = if action.starts_with("$field.") {
+        ctx.item_path(name)
+    } else {
+        name.to_string()
+    };
     HtmlButton::new()
         .class(ElementKind::SELECT_MORE.default_classes())
         .r#type("button")
         .data("livecell-click", action)
         .data(
             "livecell-params",
-            serde_json::to_string(&[name, search_value])
+            serde_json::to_string(&[name.as_str(), search_value])
                 .expect("select load more params serialize"),
         )
         .child(Html::text(&field.load_more_label.get(ctx)))
@@ -154,10 +159,11 @@ fn load_more_button(
 /// 本地过滤时分组整体跟着组内选项一起显隐，否则会留下没有条目的空标题。
 fn render_options(ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>) -> Vec<Html> {
     let filter = state.searchable && !state.remote_search;
+    let target = ctx.item_path(state.name);
     let options: Vec<PanelOption> = state
         .configured_options
         .iter()
-        .map(|option| panel_option(option, ctx, state, filter))
+        .map(|option| panel_option(option, ctx, state, &target, filter))
         .collect();
     let mut children = Vec::new();
     let mut index = 0;
@@ -201,6 +207,7 @@ fn panel_option(
     option: &SelectOption,
     ctx: &ClosureCtx<'_>,
     state: &ComboboxState<'_>,
+    target: &str,
     filter: bool,
 ) -> PanelOption {
     let value = option.value.get(ctx);
@@ -218,8 +225,8 @@ fn panel_option(
     } else {
         crate::FIELD_SELECT
     };
-    let params = serde_json::to_string(&[state.name, value.as_str()])
-        .expect("select option params serialize");
+    let params =
+        serde_json::to_string(&[target, value.as_str()]).expect("select option params serialize");
     let mut button = HtmlButton::new()
         .class(ElementKind::SELECT_OPTION.default_classes())
         .r#type("button")

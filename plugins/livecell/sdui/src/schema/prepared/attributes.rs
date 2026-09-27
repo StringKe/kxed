@@ -45,14 +45,17 @@ impl PreparedField<'_> {
     }
 
     /// `control_attributes` 的变体，把 live 绑定指向另一个 store key，
-    /// 供 repeater 这类一个字段渲染多个子控件的组件使用。
+    /// 供 repeater 这类一个字段渲染多个子控件的组件使用。`field:` 目标同样按条目身份寻址。
     pub fn control_attributes_for(&self, target: impl Into<String>) -> HtmlAttributes {
         let attributes = self.control_attributes();
-        if self.field.live.is_some() {
-            attributes.data("livecell-model", target)
-        } else {
-            attributes
+        if self.field.live.is_none() {
+            return attributes;
         }
+        let target: String = target.into();
+        if let Some(name) = target.strip_prefix("field:") {
+            return attributes.data("livecell-model", self.wire_target(name));
+        }
+        attributes.data("livecell-model", target)
     }
 
     /// 规则声明的约束属性。`inputmode` 是 typed setter，不能走 `attr`。
@@ -96,9 +99,10 @@ impl PreparedField<'_> {
         ctx: &ClosureCtx<'_>,
         disabled: bool,
     ) -> HtmlAttributes {
+        let target = self.wire_target(&self.name);
         if let Some(live) = &self.field.live {
             attributes = attributes
-                .data("livecell-model", format!("field:{}", self.name))
+                .data("livecell-model", target.clone())
                 .data("livecell-events", live.events());
             attributes = if let Some(milliseconds) = live.throttle_ms() {
                 attributes.data("livecell-throttle", milliseconds.to_string())
@@ -116,7 +120,7 @@ impl PreparedField<'_> {
         // disabled 控件在 devtools 里可以被改回可编辑，带 restore 标记等于把它变成写入面；
         // 服务端一侧由 `Field::dehydrated` 同时把它挡在提交面之外。
         if ctx.restore_enabled() && !disabled {
-            attributes = attributes.data("livecell-restore", format!("field:{}", self.name));
+            attributes = attributes.data("livecell-restore", target);
         }
         attributes
     }

@@ -62,8 +62,8 @@ async fn nested_collection_calls_edit_the_scoped_array_in_place() {
         assert!(previous.error.is_none());
     }
     let html = morph_html(&previous);
-    assert!(html.contains("data-livecell-model=\"field:members.0.phones.0.number\""));
-    assert!(html.contains("data-livecell-model=\"field:members.0.phones.1.number\""));
+    assert!(html.contains("data-livecell-model=\"field:members.@1.phones.@1.number\""));
+    assert!(html.contains("data-livecell-model=\"field:members.@1.phones.@2.number\""));
 
     let numbered = runtime
         .handle(

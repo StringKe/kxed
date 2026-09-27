@@ -83,6 +83,21 @@ pub(super) fn references(base: &[Value]) -> Vec<Value> {
         .collect()
 }
 
+/// 与 `references` 相同，但标量也写成指纹引用：整组选项控件没有把它们渲染成取值，不能按值拷入 store 与快照。
+pub(super) fn opaque(base: &[Value]) -> Vec<Value> {
+    references(base)
+        .into_iter()
+        .zip(base)
+        .map(|(reference, item)| {
+            if marker(&reference).is_some() {
+                reference
+            } else {
+                json!({ ITEM_REF: { FINGERPRINT: fingerprint(item), BYTES: json_len(item) } })
+            }
+        })
+        .collect()
+}
+
 /// 一个 store 数组里每个元素绑定的组件 state 条目，元素不是引用时为 None。任一引用找不到条目，
 /// 或同一条目被引用第二次，整份数组都不成立。
 pub(super) fn bind<'a>(base: &'a [Value], items: &[Value]) -> Option<Vec<Option<&'a Value>>> {
@@ -145,13 +160,13 @@ impl<'a> Index<'a> {
         self.base.get(offset)
     }
 
-    /// 只有写成指纹引用的条目参与指纹匹配，与 `references` 的分流一致。
+    /// 只有可能写成指纹引用的条目参与指纹匹配：key 引用绑定的条目不参与，与 `references` 和 `opaque` 的分流一致。
     fn prints(&mut self) -> &mut BTreeMap<String, Vec<usize>> {
         let (base, keyed) = (self.base, &self.keyed);
         self.prints.get_or_insert_with(|| {
             let mut prints: BTreeMap<String, Vec<usize>> = BTreeMap::new();
             for (offset, item) in base.iter().enumerate().rev() {
-                if !keyed[offset] && (item.is_object() || item.is_array()) {
+                if !keyed[offset] {
                     prints.entry(fingerprint(item)).or_default().push(offset);
                 }
             }

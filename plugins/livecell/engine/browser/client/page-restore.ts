@@ -1,5 +1,5 @@
 import type { WireUpdate } from '../protocol'
-import { FIELD_PREFIX, FORBIDDEN_SEGMENTS, ITEM_REF, fieldPathWithinLimits, parseFieldIndex } from '../dom/field-path'
+import { FIELD_PREFIX, FORBIDDEN_SEGMENTS, ITEM_REF, ITEM_SEGMENT, fieldPathWithinLimits, isItemSegment, parseFieldIndex } from '../dom/field-path'
 import { restoreGroupValue, type BindableElement } from '../dom/field-value'
 import { DEFAULT_RESTORE_OPERATIONS, MAX_RESTORE_REQUEST_BYTES } from '../protocol/limits'
 
@@ -35,10 +35,10 @@ export function restoreLimits(operations?: number, requestBytes?: number): Resto
 
 // set_path 的 TS 复刻：数字段视为数组下标，中间层按下一段是否为下标补 [] 或 {}，
 // 终端命中数组时不扩容。与 schema/store.rs 共用 tests/fixtures/field-store-paths.json 向量。
-// 与 Rust 的唯一偏离：浏览器侧拒绝原型污染段，防止对普通对象的赋值触发原型 setter。
+// 与 Rust 的偏离：浏览器侧拒绝原型污染段，防止对普通对象的赋值触发原型 setter；条目身份段只有服务端能解析，不在这里写。
 export function setPath(store: Record<string, unknown> | unknown[], path: string, value: unknown): Record<string, unknown> | unknown[] {
   const segments = path.split('.')
-  if (segments.some((segment) => FORBIDDEN_SEGMENTS.has(segment))) return store
+  if (segments.some((segment, position) => FORBIDDEN_SEGMENTS.has(segment) || isItemSegment(segment, position))) return store
   if (!fieldPathWithinLimits(segments)) return store
   return applySegment(store, segments, value) as Record<string, unknown> | unknown[]
 }
@@ -125,10 +125,14 @@ export function captureFormState(root: HTMLElement | null, pending: { path: stri
   return flattenStore(store, dirtyPaths, loose, limits, serverTruncated(root))
 }
 
-// 路径途经的每个数组下标都指向快照里已有的条目时，才能把值写进快照里的整份数组。
+// 路径途经的每个数组下标都指向快照里已有的条目时，才能把值写进快照里的整份数组。按身份寻址的路径单独发送，
+// 排在它所在的整份数组之后，由服务端在回放时按身份找条目。
 function reachesStoredItems(store: unknown, path: string): boolean {
   let current = store
-  for (const segment of path.split('.')) {
+  const segments = path.split('.')
+  for (let position = 0; position < segments.length; position += 1) {
+    const segment = segments[position]
+    if (isItemSegment(segment, position)) return false
     const offset = parseFieldIndex(segment)
     if (offset === undefined) current = isRecord(current) ? current[segment] : undefined
     else if (Array.isArray(current) && offset < current.length) current = current[offset]
@@ -177,8 +181,9 @@ function rootKey(key: string): boolean {
   return key !== '' && !key.includes('.') && key !== ITEM_REF && !FORBIDDEN_SEGMENTS.has(key)
 }
 
+// 以 `@` 开头的子键在服务端会被当成条目身份段，只能随父对象整值写回。
 function splitKey(prefix: string, key: string): boolean {
-  if (!rootKey(key) || parseFieldIndex(key) !== undefined) return false
+  if (!rootKey(key) || parseFieldIndex(key) !== undefined || key.startsWith(ITEM_SEGMENT)) return false
   const segments = [...prefix.split('.'), key]
   return parseFieldIndex(segments[0]) === undefined && fieldPathWithinLimits(segments)
 }
