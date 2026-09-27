@@ -151,9 +151,8 @@ async fn a_pending_http_handler_is_released_when_the_shutdown_deadline_expires()
         .contains("kxed_http_requests_in_flight 1\n"));
 
     runtime.begin_shutdown();
-    runtime
-        .stop_tasks(Instant::now() + Duration::from_millis(300))
-        .await;
+    let deadline = Instant::now() + Duration::from_millis(300);
+    runtime.stop_tasks(deadline, deadline).await;
 
     assert_eq!(PENDING_HANDLER_DROPS.load(Ordering::Acquire), 1);
     assert!(runtime
@@ -195,9 +194,8 @@ async fn a_stalled_streaming_body_is_released_when_the_shutdown_deadline_expires
         .contains("kxed_http_requests_in_flight 1\n"));
 
     runtime.begin_shutdown();
-    runtime
-        .stop_tasks(Instant::now() + Duration::from_millis(300))
-        .await;
+    let deadline = Instant::now() + Duration::from_millis(300);
+    runtime.stop_tasks(deadline, deadline).await;
 
     assert_eq!(PENDING_BODY_DROPS.load(Ordering::Acquire), 1);
     assert!(runtime
@@ -228,9 +226,8 @@ async fn finished_responses_do_not_hold_the_shutdown_drain() {
 
     runtime.begin_shutdown();
     let started = Instant::now();
-    runtime
-        .stop_tasks(Instant::now() + Duration::from_secs(10))
-        .await;
+    let deadline = Instant::now() + Duration::from_secs(10);
+    runtime.stop_tasks(deadline, deadline).await;
 
     assert!(
         started.elapsed() < Duration::from_secs(5),

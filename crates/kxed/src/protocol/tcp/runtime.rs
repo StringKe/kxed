@@ -2,8 +2,8 @@ use super::codec;
 use crate::protocol::connection::{log_connection_drain_timeout, new_admitted_connection};
 use crate::{
     wait_for_watch, AppErr, BytePermits, ClientFrameReceiver, ConnInner, ConnectionOwnerGuard,
-    ConnectionProtocol, ConnectionWire, QueuedClientFrame, Runtime, Tcp, TcpFn, TcpFramer,
-    MAX_TCP_PAYLOAD,
+    ConnectionProtocol, ConnectionWire, QueuedClientFrame, RequestContext, Runtime, Tcp, TcpFn,
+    TcpFramer, MAX_TCP_PAYLOAD,
 };
 use axum::http::StatusCode;
 use bytes::BytesMut;
@@ -49,8 +49,18 @@ pub(crate) fn spawn_tcp_accept(
             };
             crate::protocol::accept::enable_keepalive(&stream, "tcp");
             let (read, write) = stream.into_split();
-            let (ctx, receiver) =
-                new_admitted_connection(&runtime, ConnectionWire::Binary, &admission, None);
+            // 业务 TCP 没有 HTTP 认证层，context 只携带 plugin state，identity 恒为 None。
+            let request = RequestContext::cancellable(
+                Arc::<str>::from(format!("tcp-{:016x}", runtime.presence.conns.alloc().0)),
+                runtime.plugin_state.clone(),
+            );
+            let scope = request.clone();
+            let (ctx, receiver) = new_admitted_connection(
+                &runtime,
+                ConnectionWire::Binary,
+                &admission,
+                Some(request),
+            );
             let connection_shutdown = runtime.shutdown_tx.subscribe();
             let mut task_shutdown = connection_shutdown.clone();
             let framer = framer.clone();
@@ -79,7 +89,7 @@ pub(crate) fn spawn_tcp_accept(
                     biased;
                     _ = wait_for_watch(&mut connection_close) => false,
                     _ = wait_for_watch(&mut task_shutdown) => false,
-                    result = handler(socket, ctx.clone()) => {
+                    result = kxed_core::audit::within_request(scope, handler(socket, ctx.clone())) => {
                         if let Err(error) = result {
                             tracing::error!(
                                 category = "app_error",

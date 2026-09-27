@@ -93,6 +93,15 @@ impl HttpConnectionLimit {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HttpConnectionDrain {
+    Settled,
+    /// HTTP 窗口内未收敛，连接已取消，全局 deadline 未受影响。
+    Cancelled,
+    /// 取消后的收敛也越过了全局 deadline，其余任务已被 abort。
+    Expired,
+}
+
 impl Runtime {
     /// HTTP/1 每条连接同一时刻只有一个请求，连接上限取请求容量的 2 倍，余量留给 keep-alive 空闲连接。
     pub(crate) fn http_connection_limit(&self, listener: HttpListener) -> HttpConnectionLimit {
@@ -112,26 +121,33 @@ impl Runtime {
     }
 
     /// 停机时 HTTP 连接的收口：permit、socket、handler 与 streaming body 都挂在连接 future 上，accept 循环退出后必须单独等它们释放。
-    /// 返回 true 表示 deadline 内没有自然收敛，已经改用取消收口。
-    /// `on_cancel` 在取消之后、最终等待之前执行，调用方用它同时 abort 其余任务，不让它们排在这段等待后面。
+    /// graceful 只等到 `window`：SSE 与 long-poll 可以无限期不结束，等到全局 `deadline` 会让后续实体 deactivate 拿不到预算。
+    /// 取消后的收敛仍超过 `deadline` 时才调用 `on_cancel`，由调用方 abort 其余任务。
     pub(crate) async fn drain_http_connections(
         &self,
+        window: Instant,
         deadline: Instant,
         on_cancel: impl FnOnce(),
-    ) -> bool {
+    ) -> HttpConnectionDrain {
         self.http_connections.close();
+        let window = window.min(deadline);
+        if tokio::time::timeout_at(window.into(), self.http_connections.wait())
+            .await
+            .is_ok()
+        {
+            return HttpConnectionDrain::Settled;
+        }
+        self.cancel_http_connections();
+        // 取消只是让连接 future 在下一个 await 点返回，不等于此刻 socket 与 permit 已经归还。
         if tokio::time::timeout_at(deadline.into(), self.http_connections.wait())
             .await
             .is_ok()
         {
-            return false;
+            return HttpConnectionDrain::Cancelled;
         }
-        self.cancel_http_connections();
         on_cancel();
-        // 取消之后仍然要等 tracker 空：取消只是让连接 future 在下一个 await 点返回，
-        // 不等于此刻 socket 与 permit 已经归还。
         self.http_connections.wait().await;
-        true
+        HttpConnectionDrain::Expired
     }
 
     /// 取消等价于在同一个 await 点 drop 连接 future：socket 关闭，handler 与 body 一起释放。

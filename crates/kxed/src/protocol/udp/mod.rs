@@ -37,6 +37,21 @@ impl UdpCtx {
     pub fn bind(&self, uid: Uid) -> std::result::Result<(), Reject> {
         self.bind_addr(self.src, uid)
     }
+
+    pub fn state<T>(&self) -> Option<Arc<T>>
+    where
+        T: Send + Sync + 'static,
+    {
+        self.runtime.upgrade()?.plugin_state.get::<T>()
+    }
+
+    pub fn push<E: Event>(&self, uid: Uid, event: E) -> std::result::Result<(), Reject> {
+        crate::push_with_runtime(&self.runtime()?, &uid, &event)
+    }
+
+    pub fn broadcast<E: Event>(&self, topic: &str, event: E) -> std::result::Result<(), Reject> {
+        crate::broadcast_with_runtime(&self.runtime()?, topic, &event)
+    }
 }
 use crate::{event_postcard_bytes, Event, Reject, Runtime, Uid};
 use bytes::Bytes;

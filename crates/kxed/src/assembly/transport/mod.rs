@@ -20,10 +20,10 @@ use supervisor::{supervise, transport_tasks_healthy};
 /// 且都不计入 outbound 字节预算；上界让「连接数 x 每连接内存」有确定的上限。
 pub const MAX_TCP_FRAME_LEN: usize = 4 * MAX_TCP_PAYLOAD;
 
-/// drain 关连接前先等在途 HTTP 请求交回 permit；从总窗口里切一小段，
-/// 卡住的 handler 吃不掉后面实体 deactivate 的预算。
-const HTTP_SETTLE_FRACTION: f32 = 0.1;
-const HTTP_SETTLE_FLOOR: std::time::Duration = std::time::Duration::from_millis(100);
+/// 在途 HTTP 请求与已建 HTTP 连接的 graceful 等待共用总窗口切出的一小段，
+/// 卡住的 handler 或不结束的 SSE 吃不掉后面实体 deactivate 的预算。
+const HTTP_DRAIN_FRACTION: f32 = 0.1;
+const HTTP_DRAIN_FLOOR: std::time::Duration = std::time::Duration::from_millis(100);
 
 pub(crate) struct TransportState {
     pub(crate) http: SocketAddr,
@@ -157,12 +157,12 @@ impl Plugin for TransportPlugin {
     fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
             let runtime = Self::runtime(&ctx)?;
-            runtime
-                .settle_http_requests(ctx.slice(HTTP_SETTLE_FRACTION, HTTP_SETTLE_FLOOR))
-                .await;
+            let http_window =
+                std::time::Instant::now() + ctx.slice(HTTP_DRAIN_FRACTION, HTTP_DRAIN_FLOOR);
+            runtime.settle_http_requests(http_window).await;
             runtime.begin_shutdown();
             runtime.close_connections();
-            runtime.stop_tasks(ctx.deadline()).await;
+            runtime.stop_tasks(http_window, ctx.deadline()).await;
             Ok(())
         })
     }

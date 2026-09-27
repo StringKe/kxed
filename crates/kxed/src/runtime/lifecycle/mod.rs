@@ -1,5 +1,6 @@
 mod drop;
 
+use super::http_connections::HttpConnectionDrain;
 use super::types::{
     Runtime, RuntimeTask, ShutdownTaskSet, TrackedChildTask, ACTIVE_RUNTIME, ACTIVE_RUNTIME_CACHE,
     ACTIVE_RUNTIME_GENERATION,
@@ -48,9 +49,8 @@ impl Runtime {
     }
 
     /// 停止接纳之后等在途 HTTP 请求把 permit 交回来，让随后的实体 deactivate
-    /// 不必和还在写响应的 handler 抢同一条连接。预算耗尽就直接返回，不阻塞停机。
-    pub(crate) async fn settle_http_requests(&self, budget: Duration) {
-        let deadline = Instant::now() + budget;
+    /// 不必和还在写响应的 handler 抢同一条连接。到期就直接返回，不阻塞停机。
+    pub(crate) async fn settle_http_requests(&self, deadline: Instant) {
         while self.http_request_slots.available_permits() < self.http_max_in_flight {
             if Instant::now() >= deadline {
                 return;
@@ -116,8 +116,8 @@ impl Runtime {
             self.task_failed(format!("Fabric task: {error}"));
         }
 
-        self.stop_tasks(Instant::now() + Duration::from_secs(12))
-            .await;
+        let deadline = Instant::now() + Duration::from_secs(12);
+        self.stop_tasks(deadline, deadline).await;
 
         clear_active_runtime(self);
 
@@ -129,7 +129,8 @@ impl Runtime {
         }
     }
 
-    pub(crate) async fn stop_tasks(&self, deadline: Instant) {
+    /// `http_window` 只约束已建 HTTP 连接的 graceful 等待，其余步骤共用全局 `deadline`。
+    pub(crate) async fn stop_tasks(&self, http_window: Instant, deadline: Instant) {
         let mut tasks = ShutdownTaskSet::collect(self);
         let runtime_tasks = tasks.take_runtime_tasks();
         let mut expired = drain_runtime_tasks(self, runtime_tasks, &tasks, Some(deadline)).await;
@@ -137,15 +138,15 @@ impl Runtime {
             self.task_failed("runtime task drain exceeded the shutdown deadline".into());
         }
 
-        // accept 循环已经退出，关 tracker 不会再有新连接落进来；先给已接纳的响应写完的机会，deadline 到了再取消，停机返回前 socket 与 permit 一定已经归还。
-        // deadline 用完时后面几段拿不到预算：与取消同一时刻 abort 未 drain 的任务，否则它们的无 deadline join 会把停机无界挂住。
-        let http_expired = self
-            .drain_http_connections(deadline, || tasks.abort_pending())
+        // accept 循环已经退出，关 tracker 不会再有新连接落进来；先给已接纳的响应写完的机会，HTTP 窗口到了再取消，停机返回前 socket 与 permit 一定已经归还。
+        // 全局 deadline 用完时后面几段拿不到预算：与取消同一时刻 abort 未 drain 的任务，否则它们的无 deadline join 会把停机无界挂住。
+        let http = self
+            .drain_http_connections(http_window, deadline, || tasks.abort_pending())
             .await;
-        if http_expired {
+        if http != HttpConnectionDrain::Settled {
             self.task_failed("HTTP connection drain exceeded the shutdown deadline".into());
         }
-        expired |= http_expired;
+        expired |= http == HttpConnectionDrain::Expired;
 
         self.clear_udp_bindings();
         let udp_writers = tasks.take_udp_writers();

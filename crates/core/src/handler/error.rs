@@ -75,7 +75,9 @@ impl From<&str> for AppErr {
 
 impl From<std::io::Error> for AppErr {
     fn from(value: std::io::Error) -> Self {
-        Self::message(value.to_string())
+        // io 错误文本可能含路径、地址与 os errno，只写日志，不进入响应体。
+        tracing::error!(error = %value, kind = ?value.kind(), "handler io error");
+        Self::message("internal error")
     }
 }
 

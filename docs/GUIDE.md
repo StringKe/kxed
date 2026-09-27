@@ -103,6 +103,9 @@ HTTP 面就是普通 axum：`Router::route` 接受 axum 的 `MethodRouter`，han
 | `AppErr::message(m)` | 500 |
 | `AppErr::new(status, m)` | 由 `status` 指定 |
 | `AppErr::from(reject)` | `Reject::Busy`/`Closed`/`PeerDead` 为 503，`NoRoute` 为 404，`TooLarge` 为 413，`Encode` 为 500 |
+| `AppErr::from(io_error)` | 500，响应体固定为 `internal error`，原文只写 `error` 级日志 |
+
+`AppErr::message` 与 `AppErr::new` 的 `m` 原样作为响应体发给客户端，调用方负责不放入路径、地址和内部错误文本。
 
 `AppErr` 实现 `From<Reject>`，所以 handler 里对返回 `Result<_, Reject>` 的框架调用可以直接写 `?`。
 
@@ -254,7 +257,7 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 
 `ConnectionSink` 由 `kxed-core` 拥有，`Ws::sink()` 是它唯一的来源。只依赖 `kxed-core` 的 plugin 通过 `WsRoutes::ws(path, handler)` 注册 WebSocket，那一侧的 handler 签名是 `Fn(Ws)`，没有 `ConnCtx`，写入面就从 `Ws::sink()` 取；两侧的差别见 [`PLUGIN.md`](PLUGIN.md) 第 6 节。
 
-`ConnCtx` 提供 `send`、`send_text`、`send_bytes`、`push`、`broadcast`、`bind`、`join`、`leave`、`close`、`state` 和 `identity`。`push` 与 `broadcast` 会跨进程定位目标连接，`send*` 只写当前这条连接。
+`ConnCtx` 提供 `send`、`send_text`、`send_bytes`、`push`、`broadcast`、`bind`、`join`、`leave`、`close`、`state` 和 `identity`。`push` 与 `broadcast` 会跨进程定位目标连接，`send*` 只写当前这条连接。WebSocket 与业务 TCP 的 `state` 都能取到 plugin 提供的 state；`identity` 来自 HTTP upgrade 上的认证，业务 TCP 没有认证层，恒为 `None`。UDP handler 用 `UdpCtx`，它提供 `reply`、`reply_bytes`、`bind`、`state`、`push` 和 `broadcast`，合同见 [`SPEC.md`](SPEC.md) 第 6.2 节。
 
 新建 `src/ws.rs`：
 

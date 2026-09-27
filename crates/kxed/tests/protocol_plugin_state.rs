@@ -1,0 +1,115 @@
+//! 业务 TCP 与 UDP handler 必须和 HTTP、WebSocket 一样拿到 plugin 提供的 state，
+//! UDP 还要能 push 给别的协议上绑定的 uid。
+
+use kxed::plugin::{Plugin, PluginFuture, PluginStart};
+use kxed::prelude::*;
+use std::time::Duration;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+const TCP_PEER: &[u8] = b"state-tcp-peer";
+
+struct Greeting(&'static str);
+
+struct GreetingPlugin;
+
+impl Plugin for GreetingPlugin {
+    fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
+        Box::pin(async move {
+            ctx.provide(Greeting("hello-from-plugin"))?;
+            Ok(())
+        })
+    }
+}
+
+#[event]
+#[derive(Debug, PartialEq, Eq)]
+struct Relayed {
+    greeting: String,
+}
+
+async fn tcp(mut socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
+    let greeting = ctx
+        .state::<Greeting>()
+        .map_or("missing", |greeting| greeting.0);
+    let scoped = ctx.request_context().is_some() && ctx.identity().is_none();
+    socket.bind(Uid(Bytes::from_static(TCP_PEER)))?;
+    socket.send_bytes(Bytes::from(format!("{greeting}:{scoped}")))?;
+    while socket.recv().await?.is_some() {}
+    Ok(())
+}
+
+async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
+    let greeting = ctx
+        .state::<Greeting>()
+        .map_or("missing", |greeting| greeting.0);
+    if packet.bytes == Bytes::from_static(b"relay") {
+        ctx.push(
+            Uid(Bytes::from_static(TCP_PEER)),
+            Relayed {
+                greeting: greeting.to_owned(),
+            },
+        )?;
+    }
+    ctx.reply_bytes(packet.src, Bytes::from(greeting))?;
+    Ok(())
+}
+
+async fn read_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
+    let mut length = [0_u8; 4];
+    tokio::time::timeout(Duration::from_secs(2), stream.read_exact(&mut length))
+        .await
+        .expect("TCP frame timeout")
+        .expect("TCP frame length");
+    let mut body = vec![0_u8; u32::from_le_bytes(length) as usize];
+    stream.read_exact(&mut body).await.expect("TCP frame body");
+    body
+}
+
+async fn read_datagram(socket: &tokio::net::UdpSocket) -> Vec<u8> {
+    let mut buffer = [0_u8; 256];
+    let (length, _) = tokio::time::timeout(Duration::from_secs(2), socket.recv_from(&mut buffer))
+        .await
+        .expect("UDP timeout")
+        .expect("UDP receive");
+    buffer[..length].to_vec()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn tcp_and_udp_handlers_read_plugin_state() {
+    let running = App::new()
+        .runtime_config(kxed::RuntimeConfig::ephemeral().expect("runtime config"))
+        .http_bind("127.0.0.1:0".parse().unwrap())
+        .tcp_bind("127.0.0.1:0".parse().unwrap())
+        .udp_bind("127.0.0.1:0".parse().unwrap())
+        .plugin(GreetingPlugin)
+        .on_tcp(tcp)
+        .on_udp(udp)
+        .start()
+        .await
+        .expect("start");
+
+    let mut tcp_client = tokio::net::TcpStream::connect(running.tcp.unwrap())
+        .await
+        .expect("TCP connect");
+    assert_eq!(read_frame(&mut tcp_client).await, b"hello-from-plugin:true");
+
+    let udp_client = tokio::net::UdpSocket::bind("127.0.0.1:0")
+        .await
+        .expect("UDP bind");
+    udp_client
+        .send_to(b"relay", running.udp.unwrap())
+        .await
+        .expect("UDP send");
+    assert_eq!(read_datagram(&udp_client).await, b"hello-from-plugin");
+    let relayed = read_frame(&mut tcp_client).await;
+    assert_eq!(
+        postcard::from_bytes::<Relayed>(&relayed).expect("decode relayed event"),
+        Relayed {
+            greeting: "hello-from-plugin".to_owned()
+        }
+    );
+
+    tcp_client.shutdown().await.expect("TCP shutdown");
+    drop(tcp_client);
+    running.shutdown().await.expect("shutdown");
+}

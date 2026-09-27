@@ -211,7 +211,7 @@ N>1 的外部入口由 NGINX、Caddy、AWS Load Balancer、Kubernetes Service、
 
 HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`。中间件通过 axum/tower 方式组合。
 
-prelude 重导出 `Path`、`Query`、`Json`、`State` 及常用 method routing function。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket/TCP/UDP handler 使用 `ConnCtx`。没有 request 或连接的 Task handler 使用 `JobCtx::current()` 做同样的 `push`/`broadcast`；`JobCtx` 不是 Task handler 上下文，`TaskContext` 才提供 TaskId、mode、attempt 和 cancellation。
+prelude 重导出 `Path`、`Query`、`Json`、`State` 及常用 method routing function。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket/TCP handler 使用 `ConnCtx`，UDP handler 使用 `UdpCtx`（见 6.2）。没有 request 或连接的 Task handler 使用 `JobCtx::current()` 做同样的 `push`/`broadcast`；`JobCtx` 不是 Task handler 上下文，`TaskContext` 才提供 TaskId、mode、attempt 和 cancellation。
 
 `AppErr` 实现 `IntoResponse`。`AppErr::from(Reject)` 的 HTTP 映射为：
 
@@ -228,7 +228,7 @@ HTTP handler 或其 pipeline middleware panic 时返回 500，同一连接继续
 
 每个 HTTP request 在进入 route graph 时获得内部短期 `ConnId`，response、错误或 future cancel 时由 request guard 释放。该活动期计入 `conn_count` 和 `kxed_connections`。`AppCtx` extractor 绑定 request 自己的 Runtime，不会在进程内下一次 App 启动后串到另一生命周期。
 
-业务 HTTP 和 WebSocket upgrade 共用独立于 WS/TCP connection slot 的 request semaphore。`server.http.max_in_flight` 默认 4096，范围 1..=`kxed::MAX_HTTP_IN_FLIGHT_LIMIT`，当前公开上限为 65536。最外层 pipeline 在进入 custom middleware 或 handler 前同步 `try_acquire`，满载或 admission 已关闭时固定返回 503，不创建等待 future、queue、per-request task 或 monitor。request id 在取得 permit 之后才随 request context 分配，所以取得 permit 前的拒绝（request semaphore、operations semaphore、scrape semaphore 满载，以及下文探针预留连接上的非探针路径）返回的 503 不带 `x-request-id`，这些请求也没有可关联的请求日志；取得 permit 后因 readiness false 返回的 503 带 `x-request-id`。permit 移入 request guard，再随最终 response body 持有到完整 body、streaming body 或 upgrade response drop；handler 返回不等于 request 完成。`/healthz`、`/readyz` 和 `/metrics` 使用独立固定 64-slot operations semaphore，仍建立相同 request context 并持有 operations permit 到 body drop；业务满载不遮蔽运维面，运维面自身满载也固定返回 503。`/metrics` 另外持有独立 48-slot scrape semaphore 的 permit，两个 permit 都用 `try_acquire` 原子获取，因此并发 scrape 至多占 48 个 operations slot，其余 16 个始终留给 `/healthz` 与 `/readyz`；scrape 满载时在取得 operations permit 前返回 503。配置 `server.management.bind` 后这三个路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。shutdown 先关闭业务 semaphore，再停止 accept 并释放 listener，然后在统一 deadline 内等待已接纳 response 写完；deadline 到达时取消连接 owner，socket、handler、streaming body 与 permit 一起释放，shutdown 返回前这些 future 与 socket 一定已经不存在。operations semaphore 在连接 drain 结束后关闭，不因 readiness false 提前关闭。body drop 同步归还相应 permit。
+业务 HTTP 和 WebSocket upgrade 共用独立于 WS/TCP connection slot 的 request semaphore。`server.http.max_in_flight` 默认 4096，范围 1..=`kxed::MAX_HTTP_IN_FLIGHT_LIMIT`，当前公开上限为 65536。最外层 pipeline 在进入 custom middleware 或 handler 前同步 `try_acquire`，满载或 admission 已关闭时固定返回 503，不创建等待 future、queue、per-request task 或 monitor。request id 在取得 permit 之后才随 request context 分配，所以取得 permit 前的拒绝（request semaphore、operations semaphore、scrape semaphore 满载，以及下文探针预留连接上的非探针路径）返回的 503 不带 `x-request-id`，这些请求也没有可关联的请求日志；取得 permit 后因 readiness false 返回的 503 带 `x-request-id`。permit 移入 request guard，再随最终 response body 持有到完整 body、streaming body 或 upgrade response drop；handler 返回不等于 request 完成。`/healthz`、`/readyz` 和 `/metrics` 使用独立固定 64-slot operations semaphore，仍建立相同 request context 并持有 operations permit 到 body drop；业务满载不遮蔽运维面，运维面自身满载也固定返回 503。`/metrics` 另外持有独立 48-slot scrape semaphore 的 permit，两个 permit 都用 `try_acquire` 原子获取，因此并发 scrape 至多占 48 个 operations slot，其余 16 个始终留给 `/healthz` 与 `/readyz`；scrape 满载时在取得 operations permit 前返回 503。配置 `server.management.bind` 后这三个路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。shutdown 先关闭业务 semaphore，再停止 accept 并释放 listener，然后在第 13 节第 3 步的 HTTP drain 切片内等待已接纳 response 写完；切片到期时取消连接 owner，socket、handler、streaming body 与 permit 一起释放，shutdown 返回前这些 future 与 socket 一定已经不存在。operations semaphore 在连接 drain 结束后关闭，不因 readiness false 提前关闭。body drop 同步归还相应 permit。
 
 request permit 在请求头解析完成后才获取，连接本身另有两道边界。每个 HTTP listener（业务端口、独立 WebSocket 端口、运维端口）各自限制并发连接数，上限是该 listener 请求容量的 2 倍：业务端口与独立 WebSocket 端口为 `2 × server.http.max_in_flight`，运维端口为 128。满载时新连接 accept 后立即关闭，计入 `kxed_connection_admission_reject_total{protocol="http",reason="busy"}`，客户端或负载均衡器马上看到失败，不在 backlog 里等到超时。业务端口同时提供 `/healthz`、`/readyz` 时（未配置 `server.management.bind`，或 `server.public.enabled = false`），普通名额之外另有 16 条探针预留连接：普通名额满载后接纳的连接只服务这两个路径，其他路径返回 503 并同样计入 `kxed_connection_admission_reject_total{protocol="http",reason="busy"}`，且一次响应后关闭连接，业务连接占满时探针仍能得到回答。预留连接同样受 30s 读头时限约束，持续的慢速请求头攻击仍可能占满它；需要探针完全不受业务连接影响时，把探针指向运维端口。每个请求头必须在 30s 内读完，keep-alive 连接等待下一个请求的空闲期同样计入，超时即关闭连接。WebSocket upgrade 成交后 HTTP 连接名额立即释放，升级后的连接改由 WS connection slot 计数。
 
@@ -269,7 +269,7 @@ typed Event 在 WebSocket 上编码为 JSON text：
 
 ### 6.1 业务 TCP
 
-业务 TCP 与内部 Fabric TCP 是两套独立协议和端口。handler 签名是 `async fn(Tcp, ConnCtx) -> Result<(), AppErr>`，每条连接使用独立 handler task 和 outbound queue。
+业务 TCP 与内部 Fabric TCP 是两套独立协议和端口。handler 签名是 `async fn(Tcp, ConnCtx) -> Result<(), AppErr>`，每条连接使用独立 handler task 和 outbound queue。连接的 `ConnCtx` 带一个 request id 为 `tcp-<hex>` 的 `RequestContext`，`state::<T>()` 读取 plugin 提供的 App state；业务 TCP 没有认证层，`identity()` 恒为 `None`。
 
 默认 frame：
 
@@ -290,6 +290,8 @@ payload 上限为 65536 bytes，空 frame 有效。超长入站 frame 关闭该�
 - `reply(event)`：向当前来源发送 postcard payload。
 - `reply_bytes(src, bytes)`：向指定来源发送原始数据报。
 - `bind(uid)`、`bind_addr(src, uid)`：把活动来源地址纳入 Presence。
+- `state::<T>()`：读取 plugin 提供的 App state，Runtime 已释放时返回 `None`。
+- `push(uid, event)`、`broadcast(topic, event)`：与 `ConnCtx` 相同的跨协议投递。
 
 UDP outbound writer queue 容量为 256。Runtime 的 datagram sender 使用 `ArcSwapOption` 发布；direct reply 与 Presence push 每次只取得 O(1) `Arc` snapshot，不取得全局 sender mutex。shutdown 在 binding cleanup 前原子 swap 为 `None`，之后的新 snapshot 同步返回 `Reject::Closed`；swap 前已取得的 snapshot 仍服从相同 queue 和 byte admission。direct reply path 有 1MiB byte budget，每个 Presence 地址绑定也各有独立 1MiB byte budget，并共同计入 Runtime 64MiB process outbound budget；byte permit 从 queue 跨 dequeue 持有到 `send_to` 完成或 datagram drop。Presence push 直接进入同一个 datagram queue，不创建每地址中间 channel 或 writer task。框架发送 payload 上限为 65507 bytes，即 IPv4 UDP 的可移植 payload 上限。65507 bytes 可接纳，65508 bytes 同步返回 `Reject::TooLarge`。UDP 不保证交付、顺序或不重复；需要确认和重试的业务在 payload 层定义协议与幂等键。
 
@@ -632,7 +634,7 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 
 1. admission 立即关闭，`/readyz` 变为 503，peer eligibility 同步失效；Fabric receive-side 在 Ack 或 Ask handler 前结构化拒绝新工作。
 2. 全部 plugin 按逆拓扑各跑一遍 `begin_drain`，只停止接纳新工作，不等待也不释放资源。`ResidentPlugin` 在这一步拒绝新的冷激活与接管，保留 `resident_hosting`，已激活实体继续接受调用；`resident_hosting` 到 Resident 自己的 `drain` 才撤销。这一轮全部返回之后才执行第一个 `drain`。
-3. terminal Transport 先用总窗口的 10%（至少 100 ms，不超过剩余时间）等在途 HTTP 请求结束，再停止 HTTP/WS/TCP/UDP accept，以 per-connection termination signal 关闭 WS/TCP handler admission，并等待已接纳 outbound、物理 close/shutdown 和一次性 Presence/topic cleanup。每条 WS/TCP 的普通 drain 最多 1 秒，Runtime shutdown 则取该 deadline 与全局绝对 deadline 中的更早者；期间连接仍占 registry、指标和 slot。UDP 先等待已接纳 handler，使其仍能 reply，再关闭 outbound sender 并排空 writer；全部步骤共用同一个绝对 deadline，超时由 owned task abort 收口。
+3. terminal Transport 从总窗口切出一段 HTTP drain 切片（总窗口的 10%，至少 100 ms，不超过剩余时间），先在切片内等在途 HTTP 请求结束，再停止 HTTP/WS/TCP/UDP accept；已建 HTTP 连接的 graceful 等待同样止于这段切片，到期即取消连接并记为退出错误，SSE、long-poll 等不结束的响应因此不能占用后续 Task 与 Resident drain 的预算。随后以 per-connection termination signal 关闭 WS/TCP handler admission，并等待已接纳 outbound、物理 close/shutdown 和一次性 Presence/topic cleanup。每条 WS/TCP 的普通 drain 最多 1 秒，Runtime shutdown 则取该 deadline 与全局绝对 deadline 中的更早者；期间连接仍占 registry、指标和 slot。UDP 先等待已接纳 handler，使其仍能 reply，再关闭 outbound sender 并排空 writer；全部步骤共用同一个绝对 deadline，超时由 owned task abort 收口。
 4. facade assembly 的 Task completion barrier 关闭 external root admission 和 Cron occurrence admission，不再接纳新的 Normal、Map 或 MapReduce root。持久 dispatcher 停止领取与扫描，等待已开始的存储操作。已经接纳的图可以在退出窗口内完成自己的 child、retry 和 settlement，不能借此创建新 root。显式内存 Cron 在 Mailbox 和 Fabric 仍 operational 时尝试交接 Seen window，持久 Cron 保留数据库游标。
 5. Task 在同一个绝对 lifecycle deadline 内等待本机已接纳执行、coordinator 和 settlement。完成或期限到达后关闭 internal gate，取消并 join 本机 owned task，所有路径以 RAII 归还 item 与 byte permit。持久任务不因停机写成取消，未完成记录、未到期 timer 和图状态保留供恢复；显式内存模式将未完成图结算为取消，跳过未开始的 reduce 并丢弃晚到 result。
 6. Mailbox 的 Task completion barrier 先等待工作完成，期限到达后取消并 join 剩余 handler；清理完成后才停止业务路由并在剩余窗口内等待已接纳的 tell 和 ask。Resident 的调用、通知与 release 不在停止之列，也不计入这段等待：已激活实体继续服务远端调用，直到 Resident drain 撤销归属并排空在途调用。drain 超时保留为退出错误，不能跳过清理。custom plugin 的 managed service 在 Task 清理之后才进入 drain。async service/work 在进入 dependency drain 前完成或 abort 后 join；blocking work 到期后取消排队项并停止观察已运行 closure。

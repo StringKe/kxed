@@ -142,8 +142,8 @@ async fn a_response_accepted_before_shutdown_is_completed() {
     shutdown.await.expect("shutdown task").expect("shutdown");
 }
 
-/// 默认 assembly 的 begin_drain 单体上限约是 12s 窗口的 25% 再按 7 个 plugin 均分，
-/// 比它长的在途请求仍在总窗口内，停机不能因此报错。
+/// 默认 assembly 的 begin_drain 单体上限约是 12s 窗口的 25% 再按 7 个 plugin 均分（约 430ms），
+/// 比它长、但短于 Transport HTTP drain 切片（1.2s）的在途请求，停机不能因此报错。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_response_longer_than_the_begin_drain_share_does_not_fail_shutdown() {
     let running = App::new()
@@ -152,7 +152,7 @@ async fn a_response_longer_than_the_begin_drain_share_does_not_fail_shutdown() {
         .routes(|router| {
             router.get("/slower", || async {
                 SLOWER_HANDLER_ENTERED.fetch_add(1, Ordering::Release);
-                tokio::time::sleep(Duration::from_secs(1)).await;
+                tokio::time::sleep(Duration::from_millis(700)).await;
                 "done"
             });
         })
