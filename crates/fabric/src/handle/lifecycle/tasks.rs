@@ -166,12 +166,18 @@ pub(in crate::handle) fn advertised_with_actual_port(
     }
 }
 
+/// 一次唤醒最多连续处理的本机消息数：摊薄 select 与唤醒开销，同时让 ask 结算与关闭信号每批至少被检查一次。
+const LOCAL_DRAIN_BATCH: usize = 64;
+
 pub(in crate::handle) async fn local_worker(
     handle: FabricHandle,
     receiver: Receiver<Budgeted<LocalMsg>>,
 ) {
     let mut ask_futures = FuturesUnordered::new();
     let mut input_open = true;
+    // 关闭信号只登记一次：每轮新建 Notified 会反复加锁登记与注销，且处理消息期间的 notify_waiters 会丢失。
+    let mut closed = std::pin::pin!(handle.inner.close_notify.notified());
+    closed.as_mut().enable();
     loop {
         if !input_open {
             while ask_futures.next().await.is_some() {}
@@ -179,29 +185,41 @@ pub(in crate::handle) async fn local_worker(
         }
         tokio::select! {
             message = receiver.recv_async() => match message {
-                Ok(message) if matches!(message.item(), LocalMsg::Ask(_, _)) => {
-                    ask_futures.push(execute_local_ask(
-                        handle.inner.clone(),
-                        message,
-                    ));
-                }
                 Ok(message) => {
-                    let LocalMsg::Tell(parts, _lease) = message.release() else {
-                        unreachable!("local mailbox message kind changed")
-                    };
-                    route_tell_contained(
-                        handle.inner.handler.as_ref(),
-                        parts,
-                        &handle.inner.metrics,
-                        None,
-                    );
+                    let batch = std::iter::once(message)
+                        .chain(receiver.try_iter().take(LOCAL_DRAIN_BATCH - 1));
+                    for message in batch {
+                        if let Some(ask) = route_local_tell(&handle, message) {
+                            ask_futures.push(execute_local_ask(handle.inner.clone(), ask));
+                        }
+                    }
                 }
                 Err(_) => input_open = false,
             },
             _ = ask_futures.next(), if !ask_futures.is_empty() => {}
-            _ = handle.inner.close_notify.notified() => return,
+            () = &mut closed => return,
         }
     }
+}
+
+/// 就地执行 Tell；Ask 原样交回，由调用方放进 ask future 集合。
+fn route_local_tell(
+    handle: &FabricHandle,
+    message: Budgeted<LocalMsg>,
+) -> Option<Budgeted<LocalMsg>> {
+    if matches!(message.item(), LocalMsg::Ask(_, _)) {
+        return Some(message);
+    }
+    let LocalMsg::Tell(parts, _lease) = message.release() else {
+        unreachable!("local mailbox message kind changed")
+    };
+    route_tell_contained(
+        handle.inner.handler.as_ref(),
+        parts,
+        &handle.inner.metrics,
+        None,
+    );
+    None
 }
 
 async fn execute_local_ask(inner: Arc<Inner>, message: Budgeted<LocalMsg>) {

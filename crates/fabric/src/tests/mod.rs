@@ -12,6 +12,7 @@ mod ask_credit;
 mod ask_errors;
 mod identity_gossip;
 mod local_lifecycle;
+mod local_mailbox;
 mod presence_backpressure;
 mod psk_auth;
 mod tell_credit;
