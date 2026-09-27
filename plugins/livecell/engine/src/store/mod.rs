@@ -2,6 +2,9 @@
 //! runtime 只认识路径与 JSON 值，字段与布局类型属于上层 schema crate。
 
 mod budget;
+mod collection;
+pub mod declared;
+mod merge;
 pub mod sensitive;
 #[cfg(test)]
 mod tests;
@@ -12,6 +15,8 @@ use crate::{
 };
 use budget::{index, Meter};
 pub(crate) use budget::{json_len, FieldLimit, EMPTY_STORE_BYTES};
+use collection::apply_collection;
+pub use merge::{merge_schema, merged_array, CollectionSource};
 use serde_json::{json, Map, Value};
 
 pub const FIELD_ADD: &str = "$field.add";
@@ -32,39 +37,42 @@ pub enum FieldApply {
     Rejected,
 }
 
-pub fn merge_schema(component_state: Value, field_store: &Value) -> Value {
-    match (component_state, field_store) {
-        (Value::Object(mut left), Value::Object(right)) => {
-            for (key, value) in right {
-                left.insert(key.clone(), value.clone());
-            }
-            Value::Object(left)
-        }
-        (left, Value::Null) => left,
-        (_, store) => store.clone(),
-    }
+pub fn apply_field_operation(store: &mut Value, event: &ComponentEvent) -> FieldApply {
+    apply_field_operation_with(store, event, &no_collection_source)
 }
 
-pub fn apply_field_operation(store: &mut Value, event: &ComponentEvent) -> FieldApply {
-    apply(store, event, &mut Meter::unbounded()).unwrap_or(FieldApply::Rejected)
+pub(crate) fn no_collection_source(_: &Value, _: &str) -> Option<Vec<Value>> {
+    None
+}
+
+/// 与 `apply_field_operation` 相同，但下标写入与集合操作之前先从 `source` 物化 store 里缺的数组。
+pub fn apply_field_operation_with(
+    store: &mut Value,
+    event: &ComponentEvent,
+    source: CollectionSource<'_>,
+) -> FieldApply {
+    apply(store, event, source, &mut Meter::unbounded()).unwrap_or(FieldApply::Rejected)
 }
 
 /// page store 的计账写入：`used` 是当前 store 的序列化字节数，写入后仍不超过 `limit`
-/// 才落地；数组元素数另受 `MAX_FIELD_INDEX` 约束。被拒时 store 与 `used` 都不变。
+/// 才落地；数组元素数另受 `MAX_FIELD_INDEX` 约束。操作被拒时只保留已物化的数组，它不改变渲染视图。
 pub(crate) fn apply_field_operation_within(
     store: &mut Value,
     used: &mut usize,
     limit: usize,
     event: &ComponentEvent,
+    source: CollectionSource<'_>,
 ) -> Result<FieldApply, FieldLimit> {
-    apply(store, event, &mut Meter::bounded(used, limit))
+    apply(store, event, source, &mut Meter::bounded(used, limit))
 }
 
 fn apply(
     store: &mut Value,
     event: &ComponentEvent,
+    source: CollectionSource<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
+    merge::materialize(store, event, source, meter)?;
     match &event.operation {
         ComponentOperation::Update { value } => {
             let Some(path) = field_path(&event.target) else {
@@ -128,94 +136,6 @@ fn object_mut(store: &mut Value) -> &mut Map<String, Value> {
         *store = json!({});
     }
     store.as_object_mut().expect("field store object")
-}
-
-/// 集合字段名与 `field:` 路径同构：嵌套 Repeater、TagsInput 的名字带作用域前缀，按 `.` 分段定位。
-fn apply_collection(
-    store: &mut Value,
-    target: &str,
-    name: &str,
-    params: &[Value],
-    meter: &mut Meter<'_>,
-) -> Result<FieldApply, FieldLimit> {
-    let Some(items) = get_path(store, name).and_then(Value::as_array) else {
-        // 目标还不是数组时整条走一次路径写入，落点、错型替换、路径上限与字节增量都与 `write_path` 同源。
-        let fresh = match target {
-            FIELD_ADD => vec![new_item(&[], params.get(1).cloned())],
-            _ => Vec::new(),
-        };
-        write_path(store, name, Value::Array(fresh), meter)?;
-        return Ok(FieldApply::Consumed);
-    };
-    match target {
-        FIELD_ADD => {
-            if items.len() > MAX_FIELD_INDEX {
-                return Err(FieldLimit::Items);
-            }
-            let item = new_item(items, params.get(1).cloned());
-            meter.charge(|| budget::push_delta(items, &item))?;
-            array_at(store, name).push(item);
-        }
-        FIELD_REMOVE => {
-            let index = index_param(params.get(1));
-            meter.charge(|| budget::remove_delta(items, index))?;
-            let items = array_at(store, name);
-            if index < items.len() {
-                items.remove(index);
-            }
-        }
-        _ => reorder_item(
-            array_at(store, name),
-            index_param(params.get(1)),
-            params.get(2).and_then(Value::as_i64).unwrap_or(0),
-        ),
-    }
-    Ok(FieldApply::Consumed)
-}
-
-fn array_at<'a>(store: &'a mut Value, path: &str) -> &'a mut Vec<Value> {
-    get_path_mut(store, path)
-        .and_then(Value::as_array_mut)
-        .expect("collection target was resolved as an array before the write")
-}
-
-fn new_item(items: &[Value], item: Option<Value>) -> Value {
-    let key = next_item_key(items);
-    match item {
-        Some(Value::String(kind)) => json!({"id": key, "kind": kind}),
-        Some(Value::Object(mut object)) => {
-            object.entry("id").or_insert_with(|| json!(key));
-            Value::Object(object)
-        }
-        Some(value) => value,
-        None => json!({"id": key}),
-    }
-}
-
-fn next_item_key(items: &[Value]) -> String {
-    let mut max = 0_u64;
-    for item in items {
-        let Some(key) = item.get("id") else {
-            continue;
-        };
-        let n = match key {
-            Value::Number(number) => number.as_u64().unwrap_or(0),
-            Value::String(text) => text.parse().unwrap_or(0),
-            _ => 0,
-        };
-        if n > max {
-            max = n;
-        }
-    }
-    (max + 1).to_string()
-}
-
-fn reorder_item(items: &mut [Value], index: usize, direction: i64) {
-    let next = index as i64 + direction;
-    if next < 0 || next >= items.len() as i64 || index >= items.len() {
-        return;
-    }
-    items.swap(index, next as usize);
 }
 
 fn step(

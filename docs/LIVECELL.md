@@ -40,7 +40,7 @@ engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> 
 | Fly | Panel、Resource、CRUD、关联、动作执行、账户契约与后台主题 | [Fly](FLY.md) |
 | Host adapter | HTTP/WebSocket 路由、配置、身份、Pinned 转发和 lifecycle | [adapter README](../plugins/livecell/plugin/README.md) |
 
-Runtime 不认识字段或布局类型。`LiveComponent::schema_state()` 返回 `serde_json::Value`；SDUI 通过 `SchemaRender` 和 `ClosureCtx` 求值组件。Fly 使用基础组件，不复制它们。组件树不执行 SQL，异步取数和写入由 mount 或 event handler 调用 service，只读数据请求也可以使用 `query`。
+Runtime 不认识字段或布局类型。`LiveComponent::schema_state()` 返回 `serde_json::Value`；SDUI 通过 `SchemaRender` 和 `ClosureCtx` 求值组件。渲染看到的是 field store 叠在 `schema_state()` 上的合并视图：对象逐层合并，数组与标量整值覆盖，`profile.name` 的一次写入不会抹掉 `profile` 下的其余字段。field store 只记客户端写过的路径，因此 Event 里的下标写入与 `$field.add`、`$field.remove`、`$field.reorder` 在 store 缺目标数组时，先把合并视图里的整份数组（没有时取渲染期登记的集合声明值）物化进 store 再改；路径途中的数组下标越界时不补齐元素，过期的 remove、reorder 不写 store，add 只新建末段数组。Remount 回放的是浏览器快照本身，不做物化。Fly 使用基础组件，不复制它们。组件树不执行 SQL，异步取数和写入由 mount 或 event handler 调用 service，只读数据请求也可以使用 `query`。
 
 kxed host 拥有 listener、request pipeline、身份、连接准入、Presence 和 managed task。adapter 只依赖公开 host 合同和 `LivecellMesh` SPI，不直接依赖 Fabric。
 
@@ -292,7 +292,7 @@ forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST �
 
 ### 8.3 状态恢复
 
-`livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 在 plugin start 期经 `LivecellRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数。这一层只约束序列化后的快照大小，客户端经 Event 或 Remount 提交的字段路径（如 `a.100000000.b`）在写入 store 之前另受路径级上限约束：路径段数 `<= 32`、单个数组下标 `<= 4095`、按下标估算的全路径可新建元素总量 `<= 4096`；判定只看路径本身、不查现有长度、不分配任何内存，三项同时成立才允许写入，否则整条操作拒绝。`$field.*` 调用的首参是同一种字段路径，`$field.add`、`$field.remove`、`$field.reorder` 按 `.` 分段定位目标数组（例如嵌套 Repeater 发出的 `members.0.phones`），受同样的路径上限约束。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。每个 page 的 field store 另有序列化字节上限 `max_field_store_bytes`，`$field.add` 目标数组最多 4096 项；会越过任一上限的写入在落地前整条拒绝，store 保持原样，响应带 `resource_limit` command error。
+`livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 在 plugin start 期经 `LivecellRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数。这一层只约束序列化后的快照大小，客户端经 Event 或 Remount 提交的字段路径（如 `a.100000000.b`）在写入 store 之前另受路径级上限约束：路径段数 `<= 32`、单个数组下标 `<= 4095`、按下标估算的全路径可新建元素总量 `<= 4096`；判定只看路径本身、不查现有长度、不分配任何内存，三项同时成立才允许写入，否则整条操作拒绝。`$field.*` 调用的首参是同一种字段路径，`$field.add`、`$field.remove`、`$field.reorder` 按 `.` 分段定位目标数组（例如嵌套 Repeater 发出的 `members.0.phones`），受同样的路径上限约束。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。每个 page 的 field store 另有序列化字节上限 `max_field_store_bytes`，`$field.add` 目标数组最多 4096 项；会越过任一上限的写入在落地前整条拒绝，除写入前已物化、不改变渲染视图的数组外 store 保持原样，响应带 `resource_limit` command error。
 
 当 owner 节点崩溃、优雅下线（drain）或实例被置换时，旧 page 状态随之消失。开启 `livecell.recovery`（默认 `auto`）后，系统由 `Effect::Remount` 驱动 store 快照重挂：
 

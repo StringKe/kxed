@@ -1,9 +1,9 @@
 //! 表单页的服务端状态。`initial` 是装载时的取值，`edits` 是本进程收到的字段更新，
-//! `rendered` 是最近一次渲染看到的合并态。
+//! `rendered` 是最近一次渲染看到的合并态加上此后收到的更新。
 
-//! 三份都要，是因为换进程重挂时浏览器把捕获的表单态回放进 field store，runtime 只把它并进
-//! 渲染状态而不补发字段事件，`edits` 在新进程里是空的。提交时以 `rendered` 打底再叠 `edits`，
-//! 重挂之前的输入不会丢，同一批次里刚到的输入也不会被旧值盖掉。
+//! 换进程重挂时浏览器把捕获的表单态回放进 field store，runtime 只把它并进渲染状态而不补发字段事件，
+//! 因此提交面以渲染快照打底。只叠快照之后的更新：更早的更新已在快照里，而数组下标在增删、重排后
+//! 会指向别的条目，整份旧数组叠上去会盖掉快照里新增或重排过的条目。
 
 use crate::actions::{Button, Link};
 use crate::schema::{Dehydrator, ElementKind, Schema, Validator};
@@ -11,7 +11,7 @@ use crate::{
     ComponentEvent, ComponentOperation, EventContext, Html, HtmlDiv, RenderContext,
     RenderOperation, SchemaRender, ToHtml,
 };
-use kxed_livecell::store::{apply_field_operation, FieldApply};
+use kxed_livecell::store::{apply_field_operation_with, merged_array, FieldApply};
 use serde_json::{Map, Value};
 use std::sync::Mutex;
 
@@ -19,7 +19,21 @@ pub struct FormState {
     scope: Option<String>,
     initial: Value,
     edits: Value,
-    rendered: Mutex<Value>,
+    rendered: Mutex<Rendered>,
+}
+
+struct Rendered {
+    snapshot: Value,
+    pending: Value,
+}
+
+impl Rendered {
+    fn of(snapshot: Value) -> Self {
+        Self {
+            snapshot,
+            pending: object(),
+        }
+    }
 }
 
 impl FormState {
@@ -28,7 +42,7 @@ impl FormState {
             scope: None,
             initial: object(),
             edits: object(),
-            rendered: Mutex::new(object()),
+            rendered: Mutex::new(Rendered::of(object())),
         }
     }
 
@@ -44,27 +58,42 @@ impl FormState {
     pub fn fill(&mut self, state: Value) {
         self.initial = state;
         self.edits = object();
-        *self.snapshot() = self.initial.clone();
+        *self.snapshot() = Rendered::of(self.initial.clone());
     }
 
     /// 收一条字段更新。只接普通字段路径：`$table`、`$modal` 这类框架命名空间归各自组件管，
     /// 混进表单提交面会把表格状态一起写进数据库。
     pub fn apply(&mut self, event: &ComponentEvent) -> bool {
-        if let Some(scope) = &self.scope {
-            let Some(path) = event.target.strip_prefix(&format!("field:{scope}.")) else {
-                return false;
-            };
-            let local = ComponentEvent {
-                target: format!("field:{path}"),
-                ..event.clone()
-            };
-            return is_form_update(&local)
-                && apply_field_operation(&mut self.edits, &local) == FieldApply::Written;
-        }
+        let local;
+        let event = match &self.scope {
+            Some(scope) => {
+                let Some(path) = event.target.strip_prefix(&format!("field:{scope}.")) else {
+                    return false;
+                };
+                local = ComponentEvent {
+                    target: format!("field:{path}"),
+                    ..event.clone()
+                };
+                &local
+            }
+            None => event,
+        };
         if !is_form_update(event) {
             return false;
         }
-        apply_field_operation(&mut self.edits, event) == FieldApply::Written
+        // 下标写入先拷入底层的整份数组，否则只含一条的新数组会整块盖掉同一数组里的其余条目。
+        let initial = &self.initial;
+        let base = |edits: &Value, path: &str| merged_array(initial, edits, path).cloned();
+        let written =
+            apply_field_operation_with(&mut self.edits, event, &base) == FieldApply::Written;
+        if written {
+            let Rendered { snapshot, pending } =
+                self.rendered.get_mut().expect("resource form snapshot");
+            let snapshot = &*snapshot;
+            let base = |store: &Value, path: &str| merged_array(snapshot, store, path).cloned();
+            apply_field_operation_with(pending, event, &base);
+        }
+        written
     }
 
     /// 组件 state：初始值叠上本批次编辑。runtime 再把 field store 并到它上面。
@@ -74,14 +103,15 @@ impl FormState {
 
     /// 提交面的原始取值，未经 `Dehydrate` 管线。
     pub fn current(&self) -> Value {
-        merge(self.snapshot().clone(), &self.edits)
+        let rendered = self.snapshot();
+        merge(rendered.snapshot.clone(), &rendered.pending)
     }
 
     /// 记住本次渲染看到的合并态。页面在 `render` 里调用一次，重挂后的第一次渲染
     /// 因此把浏览器回放的表单态收进服务端。
     pub fn capture(&self, context: &RenderContext<'_>) {
         if let Some(state) = context.schema_state() {
-            *self.snapshot() = match &self.scope {
+            let snapshot = match &self.scope {
                 Some(scope) => state.get(scope).cloned().unwrap_or_else(object),
                 None => Value::Object(
                     state
@@ -93,6 +123,7 @@ impl FormState {
                         .collect(),
                 ),
             };
+            *self.snapshot() = Rendered::of(snapshot);
         }
     }
 
@@ -128,7 +159,7 @@ impl FormState {
         Some(dehydrator.apply_as(&state, context.viewer(), RenderOperation::Event))
     }
 
-    fn snapshot(&self) -> std::sync::MutexGuard<'_, Value> {
+    fn snapshot(&self) -> std::sync::MutexGuard<'_, Rendered> {
         self.rendered.lock().expect("resource form snapshot")
     }
 }

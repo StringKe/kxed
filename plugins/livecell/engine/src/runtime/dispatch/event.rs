@@ -50,13 +50,24 @@ impl LivecellRuntime {
         for (operation_index, event) in operations.into_iter().enumerate() {
             let is_call = matches!(&event.operation, ComponentOperation::Call { .. });
             let target = event.target.clone();
-            let page = &mut *state;
-            let apply = crate::store::apply_field_operation_within(
-                &mut page.field_store,
-                &mut page.store_bytes,
-                self.inner.config.max_field_store_bytes,
-                &event,
-            );
+            let apply = {
+                let page = &mut *state;
+                let component = page.component.as_ref();
+                let declared = &page.declared;
+                let source = |store: &serde_json::Value, path: &str| {
+                    let schema = component.schema_state();
+                    crate::store::merged_array(&schema, store, path)
+                        .cloned()
+                        .or_else(|| declared.get(path).cloned())
+                };
+                crate::store::apply_field_operation_within(
+                    &mut page.field_store,
+                    &mut page.store_bytes,
+                    self.inner.config.max_field_store_bytes,
+                    &event,
+                    &source,
+                )
+            };
             // 超限写入在落地前就被拒；不能把它交给组件，否则同一条消息里的
             // 后续 operation 会基于一个客户端以为已写入的 store 继续跑。
             let apply = match apply {
@@ -218,6 +229,7 @@ impl LivecellRuntime {
         }
         if force_full_render || output.render_page {
             let mut known_sensitive = std::mem::take(&mut state.sensitive);
+            let mut declared = Default::default();
             let rendered = render_page(
                 state.component.as_ref(),
                 RenderContext::with_validation(
@@ -232,9 +244,11 @@ impl LivecellRuntime {
                     restore: self.inner.recovery_enabled(),
                     max_store_bytes: self.inner.max_store_bytes(),
                     known_sensitive: &mut known_sensitive,
+                    declared: &mut declared,
                 },
             );
             state.sensitive = known_sensitive;
+            state.declared = declared;
             assets.extend(rendered.assets());
             effects.insert(
                 0,

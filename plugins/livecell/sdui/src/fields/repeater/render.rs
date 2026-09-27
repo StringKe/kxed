@@ -7,6 +7,7 @@ use crate::schema::{
     field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind, SchemaComponent,
 };
 use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
+use serde_json::{json, Value};
 
 impl Repeater {
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
@@ -34,15 +35,40 @@ impl Repeater {
         prepared.wrap(control, FieldChrome::Group, None)
     }
 
+    /// store 里已有的数组优先，声明的 items 只是 default。按 key 对上的条目沿用声明里的 schema 与标题，
+    /// 声明值被物化进 store 之后这些条目因此不变形。
     fn resolve_items(&self, ctx: &ClosureCtx<'_>, name: &str) -> Vec<RepeaterItem> {
         let declared = self.declared_items(ctx);
-        if !declared.is_empty() {
+        let simple = self.layout() == RepeaterLayout::Simple;
+        if !matches!(ctx.get(name), Some(Value::Array(_))) {
+            if !declared.is_empty() {
+                let items = declared.iter().map(|item| {
+                    if simple {
+                        Value::Null
+                    } else {
+                        json!({"id": item.key.get(ctx)})
+                    }
+                });
+                crate::store::declared::declare(name, items.collect());
+            }
             return declared;
         }
-        match self.layout() {
-            RepeaterLayout::Simple => simple_items(ctx, name),
-            _ => owned_items(self.item_schema(), ctx, name),
-        }
+        let owned = if simple {
+            simple_items(ctx, name)
+        } else {
+            owned_items(self.item_schema(), ctx, name)
+        };
+        owned
+            .into_iter()
+            .map(|item| {
+                let key = item.key.get(ctx);
+                declared
+                    .iter()
+                    .find(|candidate| candidate.key.get(ctx) == key)
+                    .cloned()
+                    .unwrap_or(item)
+            })
+            .collect()
     }
 
     /// 外壳与新增按钮三种形态共用：`max_items` 到顶时新增按钮整个不渲染。

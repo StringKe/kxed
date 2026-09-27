@@ -90,6 +90,30 @@ fn form_state_merges_nested_objects_without_dropping_siblings() {
 }
 
 #[test]
+fn indexed_edits_keep_the_other_items_of_the_rendered_array() {
+    let mut form = FormState::new();
+    form.fill(json!({"members": [{"id": "a", "email": "x"}, {"id": "b", "email": "y"}]}));
+    assert!(form.apply(&update_event("field:members.0.email", json!("z"))));
+    let edited = json!({"members": [{"id": "a", "email": "z"}, {"id": "b", "email": "y"}]});
+    assert_eq!(form.current(), edited);
+    assert_eq!(form.state(), edited);
+
+    // runtime 消费的 `$field.add` 不经过组件，新条目只出现在下一次渲染的合并态里。
+    let errors = BTreeMap::new();
+    let viewer = Viewer::anonymous();
+    let rendered =
+        json!({"members": [{"id": "a", "email": "z"}, {"id": "b", "email": "y"}, {"id": "1"}]});
+    let base = RenderContext::with_validation("page", 1, &errors);
+    form.capture(&base.with_schema(&rendered, &viewer, RenderOperation::Event));
+    assert!(form.apply(&update_event("field:members.2.email", json!("w"))));
+    assert_eq!(
+        form.current()["members"][2],
+        json!({"id": "1", "email": "w"})
+    );
+    assert_eq!(form.current()["members"][0]["email"], json!("z"));
+}
+
+#[test]
 fn dashboard_sorts_widgets_and_writes_column_variables() {
     let dashboard = Dashboard::new("Overview")
         .columns(2)

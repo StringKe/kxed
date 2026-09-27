@@ -1,0 +1,143 @@
+use super::*;
+use crate::{ComponentCall, ComponentFuture, ComponentUpdate};
+use serde_json::{json, Value};
+
+/// 预填记录的编辑页：组件 state 带嵌套对象与对象数组，`labels` 只有声明值。
+struct RecordForm;
+
+impl LiveComponent for RecordForm {
+    fn event<'a>(
+        &'a mut self,
+        _event: ComponentEvent,
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn schema_state(&self) -> Value {
+        json!({
+            "profile": {"name": "Ada", "team": "core"},
+            "members": [{"id": "a", "email": "x"}, {"id": "b", "email": "y"}],
+        })
+    }
+
+    fn render(&self, context: RenderContext<'_>) -> Html {
+        let state = context.schema_state().cloned().unwrap_or(Value::Null);
+        let labels = match state.get("labels") {
+            Some(Value::Array(items)) => items.clone(),
+            _ => {
+                let declared = vec![json!("a"), json!("b")];
+                crate::store::declared::declare("labels", declared.clone());
+                declared
+            }
+        };
+        let members = state["members"].as_array().cloned().unwrap_or_default();
+        let text = |items: &[Value], key: Option<&str>| {
+            items
+                .iter()
+                .map(|item| key.map_or(item, |key| &item[key]))
+                .filter_map(Value::as_str)
+                .collect::<Vec<_>>()
+                .join("+")
+        };
+        Html::text(&format!(
+            "name={} team={} ids={} emails={} labels={}",
+            state["profile"]["name"].as_str().unwrap_or(""),
+            state["profile"]["team"].as_str().unwrap_or(""),
+            text(&members, Some("id")),
+            text(&members, Some("email")),
+            text(&labels, None),
+        ))
+    }
+}
+
+fn batch(mounted: &MountedPage, round: u64) -> ClientMessage {
+    ClientMessage {
+        version: PROTOCOL_VERSION,
+        connection: mounted.connection.clone(),
+        page: mounted.page.clone(),
+        guard: None,
+        csrf: mounted.csrf.clone(),
+        revision: round,
+        event_id: format!("collections-{round}"),
+        kind: ClientKind::Event,
+        target: "batch".to_string(),
+        payload: json!({}),
+        updates: Vec::new(),
+        calls: Vec::new(),
+    }
+}
+
+fn update(path: &str, value: Value) -> Vec<ComponentUpdate> {
+    vec![ComponentUpdate {
+        path: path.to_string(),
+        value,
+    }]
+}
+
+fn call(method: &str, params: Vec<Value>) -> Vec<ComponentCall> {
+    vec![ComponentCall {
+        method: method.to_string(),
+        params,
+        metadata: json!({}),
+    }]
+}
+
+async fn rendered(runtime: &LivecellRuntime, viewer: &Viewer, message: ClientMessage) -> String {
+    let response = runtime.handle(message, viewer).await.unwrap();
+    assert_eq!(response.error, None);
+    response
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Morph { html, .. } => Some(html.clone()),
+            _ => None,
+        })
+        .expect("field writes re-render the page")
+}
+
+#[tokio::test]
+async fn field_writes_keep_the_prefilled_record_around_the_edited_path() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/edit", || RecordForm).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/edit", None, viewer.clone()).await.unwrap();
+
+    let mut rename = batch(&mounted, 0);
+    rename.updates = update("field:profile.name", json!("Grace"));
+    let html = rendered(&runtime, &viewer, rename).await;
+    assert!(html.contains("name=Grace team=core"), "{html}");
+
+    let mut edit = batch(&mounted, 1);
+    edit.updates = update("field:members.0.email", json!("z"));
+    let html = rendered(&runtime, &viewer, edit).await;
+    assert!(html.contains("ids=a+b emails=z+y"), "{html}");
+
+    let mut add = batch(&mounted, 2);
+    add.calls = call(crate::FIELD_ADD, vec![json!("members")]);
+    let html = rendered(&runtime, &viewer, add).await;
+    assert!(html.contains("ids=a+b+1 emails=z+y"), "{html}");
+}
+
+#[tokio::test]
+async fn collection_calls_act_on_the_declared_items_the_page_rendered() {
+    let runtime = LivecellRuntime::default();
+    runtime.page("/edit", || RecordForm).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/edit", None, viewer.clone()).await.unwrap();
+    let first = mounted.html.as_str();
+    assert!(first.contains("labels=a+b"), "{first}");
+
+    let mut remove = batch(&mounted, 0);
+    remove.calls = call(crate::FIELD_REMOVE, vec![json!("labels"), json!(0)]);
+    let html = rendered(&runtime, &viewer, remove).await;
+    assert!(html.contains("labels=b"), "{html}");
+
+    let mut stale = batch(&mounted, 1);
+    stale.calls = call(
+        crate::FIELD_REMOVE,
+        vec![json!("members.5.phones"), json!(0)],
+    );
+    let html = rendered(&runtime, &viewer, stale).await;
+    assert!(html.contains("ids=a+b "), "{html}");
+}

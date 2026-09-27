@@ -204,11 +204,13 @@ impl LivecellRuntime {
                 },
             };
             let page = &mut *state;
+            // 回放的是浏览器快照本身，不从新组件 state 物化：快照里删掉的条目不能被新取回的记录补回来。
             match crate::store::apply_field_operation_within(
                 &mut page.field_store,
                 &mut page.store_bytes,
                 self.inner.config.max_field_store_bytes,
                 &event,
+                &crate::store::no_collection_source,
             ) {
                 Ok(crate::store::FieldApply::Written) => {}
                 Err(crate::store::FieldLimit::Bytes(limit)) => {
@@ -221,6 +223,7 @@ impl LivecellRuntime {
             }
         }
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
+        let mut declared = Default::default();
         let rendered = super::render_page(
             state.component.as_ref(),
             crate::RenderContext::new(&mounted.page, 0),
@@ -231,9 +234,11 @@ impl LivecellRuntime {
                 restore: true,
                 max_store_bytes: self.inner.max_store_bytes(),
                 known_sensitive: &mut known_sensitive,
+                declared: &mut declared,
             },
         );
         state.sensitive = known_sensitive;
+        state.declared = declared;
         let mut assets = mounted.assets.clone();
         assets.extend(rendered.assets());
         self.inner

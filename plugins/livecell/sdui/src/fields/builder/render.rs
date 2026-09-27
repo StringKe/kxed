@@ -47,12 +47,29 @@ impl Builder {
         prepared.wrap(control, FieldChrome::Group, None)
     }
 
+    /// store 里已有的数组优先，声明的 blocks 只是 default。按 key 对上的块沿用声明里的标题、图标与 schema。
     fn resolve_blocks(&self, ctx: &ClosureCtx<'_>, name: &str) -> Vec<BuilderBlock> {
         let declared = self.declared_blocks(ctx);
-        if declared.is_empty() {
-            return owned_blocks(self.block_types(), ctx, name);
+        if !matches!(ctx.get(name), Some(serde_json::Value::Array(_))) {
+            if !declared.is_empty() {
+                let items = declared.iter().map(|block| {
+                    serde_json::json!({"id": block.key.get(ctx), "kind": block.kind.get(ctx)})
+                });
+                crate::store::declared::declare(name, items.collect());
+            }
+            return declared;
         }
-        declared
+        owned_blocks(self.block_types(), ctx, name)
+            .into_iter()
+            .map(|block| {
+                let key = block.key.get(ctx);
+                declared
+                    .iter()
+                    .find(|candidate| candidate.key.get(ctx) == key)
+                    .cloned()
+                    .unwrap_or(block)
+            })
+            .collect()
     }
 
     fn block_html(

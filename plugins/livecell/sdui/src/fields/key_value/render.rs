@@ -10,11 +10,18 @@ impl KeyValue {
         let prepared = self.field.prepare(context);
         let resolved = {
             let ctx = prepared.ctx();
-            let entries = self.resolve_entries(&ctx, &prepared.name);
-            entries
+            let (entries, declared) = self.resolve_entries(&ctx, &prepared.name);
+            let resolved = entries
                 .iter()
                 .map(|entry| (entry.key.get(&ctx), entry.value.get(&ctx)))
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            if declared {
+                let items = resolved
+                    .iter()
+                    .map(|(key, value)| json!({"key": key, "value": value}));
+                crate::store::declared::declare(&prepared.name, items.collect());
+            }
+            resolved
         };
         let state = serde_json::to_string(&resolved).expect("key value state serializes");
         let prepared = prepared.with_state(state);
@@ -45,12 +52,14 @@ impl KeyValue {
         prepared.wrap(control, FieldChrome::Group, None)
     }
 
-    fn resolve_entries(&self, ctx: &ClosureCtx<'_>, name: &str) -> Vec<KeyValueEntry> {
-        let declared = self.declared_entries(ctx);
-        if !declared.is_empty() {
-            return declared;
-        }
-        stored_entries(ctx, name)
+    /// store 里已有的数组优先，声明的 entries 只是 default；第二项表示本次用的是声明值。
+    fn resolve_entries(&self, ctx: &ClosureCtx<'_>, name: &str) -> (Vec<KeyValueEntry>, bool) {
+        let Some(Value::Array(stored)) = ctx.get(name) else {
+            let declared = self.declared_entries(ctx);
+            let used = !declared.is_empty();
+            return (declared, used);
+        };
+        let entries = stored
             .iter()
             .map(|item| {
                 KeyValueEntry::new(
@@ -60,7 +69,8 @@ impl KeyValue {
                         .unwrap_or_default(),
                 )
             })
-            .collect()
+            .collect();
+        (entries, false)
     }
 
     fn row(

@@ -318,6 +318,8 @@ if !contact::validator().report(&self.form, context) {
 
 提交面由 `Dehydrate` 与 `Dehydrator` 表达。声明式管线先跑 `trim`、`strip_characters`、`transform`，作者闭包 `dehydrate_state_using` 后跑且能从 `ctx.state()` 读到管线结果。`Dehydrator` 逐字段改写而不是重建 store，因此 table state 这类非字段条目原样保留；被排除的字段整条路径消失，数组下标越界时直接放弃而不替 store 扩容。
 
+集合字段与标量字段用同一条取值规则：field store 与组件 state 的合并视图里已有该路径的数组时以它为准，`TagsInput::tags`/`values`、`KeyValue::entries`、`Repeater::items` 与 `Builder::blocks` 的声明值只是 default。页面按声明值渲染时，字段把这组条目登记给 runtime，第一次 `$field.*` 或下标写入之前 runtime 把它物化进 store，删除第一个声明项因此只删掉这一项。`Repeater` 与 `Builder` 从 store 重建条目时按 key 对回声明项，沿用其 schema 与标题。`FormState::current` 以最近一次渲染的合并态打底，只叠这次渲染之后收到的更新，下标写入先拷入快照里的整份数组。
+
 `format_state_using` 与 `after_state_hydrated` 是水合钩子。取值路径固定为 raw -> `after_state_hydrated` -> state，再 state -> `format_state` -> 渲染文本，无论值来自 field store 还是 `value(...)` 声明的 default 都生效。`bind_bool` 同样跑状态钩子，但 checkbox 没有展示文本，`format_state` 在这条路径上没有落点。
 
 `required` 与星号是两件事：`required` 决定 HTML `required` 与判定，`mark_as_required` 只决定 label 星号。`mark_as_required` 未显式设置时跟随解析后的必填状态，全员必填的表单因此可以整体关掉星号。

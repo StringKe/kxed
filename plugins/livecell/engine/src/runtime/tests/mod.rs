@@ -3,6 +3,7 @@ use super::*;
 mod address;
 mod authorize;
 mod batch;
+mod collections;
 mod component;
 mod connection;
 mod drop;

@@ -1,5 +1,9 @@
+mod collections;
+
 use super::*;
 use crate::ComponentEvent;
+
+const NO_SOURCE: CollectionSource<'static> = &no_collection_source;
 
 fn update(path: &str, value: Value) -> ComponentEvent {
     ComponentEvent {
@@ -220,9 +224,10 @@ fn bounded_steps() -> Vec<ComponentEvent> {
         call(FIELD_PREV, vec![json!("wizard")]),
         call(FIELD_LOAD_MORE, vec![json!("list")]),
     ];
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../tests/fixtures/field-store-paths.json"))
-            .expect("shared path fixture is valid JSON");
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/field-store-paths.json"
+    ))
+    .expect("shared path fixture is valid JSON");
     for case in fixture["cases"].as_array().expect("fixture cases") {
         for step in case["steps"].as_array().expect("fixture steps") {
             let path = step["path"].as_str().expect("step path");
@@ -237,7 +242,7 @@ fn the_bounded_store_account_tracks_the_exact_serialized_length() {
     let mut store = json!({});
     let mut used = EMPTY_STORE_BYTES;
     for step in bounded_steps() {
-        apply_field_operation_within(&mut store, &mut used, usize::MAX, &step)
+        apply_field_operation_within(&mut store, &mut used, usize::MAX, &step, NO_SOURCE)
             .expect("unbounded budget accepts every in-limit write");
         assert_eq!(
             used,
@@ -258,7 +263,8 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
             &mut store,
             &mut used,
             limit,
-            &update("field:name", json!("123456789"))
+            &update("field:name", json!("123456789")),
+            NO_SOURCE
         ),
         Ok(FieldApply::Written)
     );
@@ -269,7 +275,7 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
         call(FIELD_ADD, vec![json!("rows")]),
     ] {
         assert_eq!(
-            apply_field_operation_within(&mut store, &mut used, limit, &step),
+            apply_field_operation_within(&mut store, &mut used, limit, &step, NO_SOURCE),
             Err(FieldLimit::Bytes(limit))
         );
         assert_eq!(store, before);
@@ -280,9 +286,10 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
 /// 超限向量与浏览器 setPath 共用同一份 fixture：任一侧改写 store 即偏离合同。
 #[test]
 fn rejected_path_vectors_match_the_browser_contract() {
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../tests/fixtures/field-store-paths.json"))
-            .expect("shared path fixture is valid JSON");
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/field-store-paths.json"
+    ))
+    .expect("shared path fixture is valid JSON");
     for case in fixture["rejected"].as_array().expect("rejected vectors") {
         let path = case["path"].as_str().expect("rejected path");
         let mut store = case["store"].clone();
@@ -300,9 +307,10 @@ fn rejected_path_vectors_match_the_browser_contract() {
 /// tests/fixtures/field-store-paths.json 向量，任一侧偏离即 FAIL。
 #[test]
 fn applied_path_vectors_match_the_browser_set_path_contract() {
-    let fixture: Value =
-        serde_json::from_str(include_str!("../../tests/fixtures/field-store-paths.json"))
-            .expect("shared path fixture is valid JSON");
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/field-store-paths.json"
+    ))
+    .expect("shared path fixture is valid JSON");
     for case in fixture["cases"].as_array().expect("fixture cases") {
         let mut store = Value::Object(Default::default());
         for step in case["steps"].as_array().expect("fixture steps") {

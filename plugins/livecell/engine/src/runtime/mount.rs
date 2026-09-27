@@ -81,6 +81,7 @@ impl LivecellRuntime {
             return Err(MountError::PrivateTopicUnauthorized);
         }
         let mut sensitive = BTreeSet::new();
+        let mut declared = Default::default();
         let html = render_page(
             component.as_ref(),
             RenderContext::new(&page, 0),
@@ -91,6 +92,7 @@ impl LivecellRuntime {
                 restore: self.inner.recovery_enabled(),
                 max_store_bytes: self.inner.max_store_bytes(),
                 known_sensitive: &mut sensitive,
+                declared: &mut declared,
             },
         );
         let chrome = crate::PageChrome::capture(component.as_ref());
@@ -130,6 +132,7 @@ impl LivecellRuntime {
             field_store: serde_json::Value::Object(Default::default()),
             store_bytes: crate::store::EMPTY_STORE_BYTES,
             sensitive,
+            declared,
             processed: Default::default(),
             retired: false,
         });

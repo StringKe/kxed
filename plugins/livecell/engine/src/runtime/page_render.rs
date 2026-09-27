@@ -1,6 +1,7 @@
 //! page root 的渲染与宿主运行期限额：store 快照的体积上限由宿主配置决定，
 //! 不在构造期的 LivecellLimits 里。
 
+use crate::store::declared::DeclaredCollections;
 use crate::{Html, HtmlDiv, LiveComponent, RenderContext, RenderOperation, ToHtml, Viewer};
 use std::collections::BTreeSet;
 
@@ -26,6 +27,8 @@ pub(super) struct Snapshot<'a> {
     pub(super) restore: bool,
     pub(super) max_store_bytes: usize,
     pub(super) known_sensitive: &'a mut BTreeSet<String>,
+    /// 只保留本次渲染的登记：没渲染出来的集合没有可点的按钮。
+    pub(super) declared: &'a mut DeclaredCollections,
 }
 
 pub(super) fn render_page(
@@ -40,17 +43,21 @@ pub(super) fn render_page(
         restore,
         max_store_bytes,
         known_sensitive,
+        declared,
     } = snapshot;
     let page = context.component_id();
     let schema_state = crate::store::merge_schema(component.schema_state(), field_store);
-    let (body, sensitive) = crate::store::sensitive::collect(|| {
-        component.render(
-            context
-                .with_schema(&schema_state, viewer, operation)
-                .with_restore(restore),
-        )
+    let ((body, sensitive), collections) = crate::store::declared::collect(|| {
+        crate::store::sensitive::collect(|| {
+            component.render(
+                context
+                    .with_schema(&schema_state, viewer, operation)
+                    .with_restore(restore),
+            )
+        })
     });
     known_sensitive.extend(sensitive);
+    *declared = collections;
     let mut root = HtmlDiv::new()
         .id(format!("lc-{page}"))
         .data("livecell-id", page)

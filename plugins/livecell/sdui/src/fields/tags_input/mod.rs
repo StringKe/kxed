@@ -84,16 +84,22 @@ impl TagsInput {
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
         let prepared = self.field.prepare(context);
         let ctx = prepared.ctx();
-        let mut values = self.values.get(&ctx);
-        if values.is_empty() {
-            if let Some(Value::Array(items)) = ctx.get(&prepared.name) {
-                values = items
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect();
+        // store 里已有的数组优先，声明值只是 default；登记后 chip 的删除按钮才作用在这组声明值上。
+        let values = match ctx.get(&prepared.name) {
+            Some(Value::Array(items)) => items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_string)
+                .collect(),
+            _ => {
+                let values = self.values.get(&ctx);
+                if !values.is_empty() {
+                    let items = values.iter().map(|value| Value::from(value.as_str()));
+                    crate::store::declared::declare(&prepared.name, items.collect());
+                }
+                values
             }
-        }
+        };
         let separator = self.separator.get(&ctx);
         let prepared = prepared.with_state(values.join(&separator));
         let ctx = prepared.ctx();
