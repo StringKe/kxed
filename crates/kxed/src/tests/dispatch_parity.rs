@@ -62,10 +62,65 @@ async fn json_argument(
     Ok(value.is_object())
 }
 
+/// 远端在执行进程 poll 时解码参数，本机也必须在 panic 收口范围内解码。
+#[derive(Debug, serde::Serialize)]
+struct PanicOnDecode(u8);
+
+impl<'de> serde::Deserialize<'de> for PanicOnDecode {
+    fn deserialize<D: serde::Deserializer<'de>>(_: D) -> std::result::Result<Self, D::Error> {
+        panic!("dispatch argument decode panic")
+    }
+}
+
+/// 远端在执行进程编码应答，本机也必须在 panic 收口范围内编码。
+#[derive(Debug)]
+struct PanicOnEncode;
+
+impl serde::Serialize for PanicOnEncode {
+    fn serialize<S: serde::Serializer>(&self, _: S) -> std::result::Result<S::Ok, S::Error> {
+        panic!("dispatch reply encode panic")
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PanicOnEncode {
+    fn deserialize<D: serde::Deserializer<'de>>(decoder: D) -> std::result::Result<Self, D::Error> {
+        <u8 as serde::Deserialize>::deserialize(decoder).map(|_| Self)
+    }
+}
+
+#[dispatch]
+async fn panicking_handler() -> std::result::Result<u8, StructuredDispatchError> {
+    panic!("dispatch handler panic")
+}
+
+#[dispatch]
+async fn panicking_argument(
+    value: PanicOnDecode,
+) -> std::result::Result<u8, StructuredDispatchError> {
+    Ok(value.0)
+}
+
+#[dispatch]
+async fn panicking_reply() -> std::result::Result<PanicOnEncode, StructuredDispatchError> {
+    Ok(PanicOnEncode)
+}
+
 /// 长度前缀 3 字节加正文恰好等于帧上限：参数本身可编码，放进信封后才超限。
 fn argument_filling_frame() -> Vec<u8> {
     vec![0; kxed_fabric::MAX_PAYLOAD - 3]
 }
+
+/// 信封恰好等于帧上限的 `sized_argument` 参数长度。信封依次是 identity、version 1、参数字节与操作者；
+/// 参数字节与其中的 `Vec<u8>` 都在 16 KiB 以上，两层长度前缀各占 3 字节。
+fn envelope_filling_len(actor_wire: usize) -> usize {
+    let identity = concat!(module_path!(), "::sized_argument").len();
+    let identity_wire = identity + if identity < 128 { 1 } else { 2 };
+    kxed_fabric::MAX_PAYLOAD - identity_wire - 1 - 3 - 3 - actor_wire
+}
+
+/// `Some(("system", None))` 与 `Some(("admin", Some("42")))` 的 postcard 长度。
+const SYSTEM_WIRE: usize = 9;
+const ADMIN_WIRE: usize = 11;
 
 fn transport(status: StatusCode, message: &str) -> String {
     format!(
@@ -82,6 +137,10 @@ fn expected() -> Vec<String> {
         StatusCode::PAYLOAD_TOO_LARGE,
         "dispatch payload is too large",
     );
+    let panicked = transport(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "dispatch handler panicked",
+    );
     vec![
         format!(
             "{:?}",
@@ -90,7 +149,7 @@ fn expected() -> Vec<String> {
         format!("{:?}", Ok::<_, ()>(("system".to_owned(), None::<String>))),
         too_large.clone(),
         too_large.clone(),
-        too_large,
+        too_large.clone(),
         transport(
             StatusCode::INTERNAL_SERVER_ERROR,
             "dispatch argument encode",
@@ -99,14 +158,25 @@ fn expected() -> Vec<String> {
         transport(StatusCode::INTERNAL_SERVER_ERROR, "dispatch decode"),
         transport(StatusCode::INTERNAL_SERVER_ERROR, "decode"),
         format!("{:?}", Ok::<_, ()>(1usize)),
+        format!("{:?}", Ok::<_, ()>(envelope_filling_len(SYSTEM_WIRE))),
+        too_large.clone(),
+        format!("{:?}", Ok::<_, ()>(envelope_filling_len(ADMIN_WIRE))),
+        too_large,
+        panicked.clone(),
+        panicked.clone(),
+        panicked,
+        format!("{:?}", Ok::<_, ()>(4096usize)),
+        format!("{:?}", (Ok::<_, ()>(300usize), Ok::<_, ()>(1usize))),
     ]
 }
 
 async fn observe() -> Vec<String> {
     let admin = Actor::new("admin", "42").expect("actor");
     let over_frame = kxed_fabric::MAX_PAYLOAD + 1;
+    let system_fill = envelope_filling_len(SYSTEM_WIRE);
+    let admin_fill = envelope_filling_len(ADMIN_WIRE);
     vec![
-        format!("{:?}", as_actor(admin, caller_actor()).await),
+        format!("{:?}", as_actor(admin.clone(), caller_actor()).await),
         format!("{:?}", caller_actor().await),
         format!("{:?}", sized_argument(vec![0; over_frame]).await),
         format!("{:?}", sized_argument(argument_filling_frame()).await),
@@ -119,6 +189,24 @@ async fn observe() -> Vec<String> {
         format!("{:?}", json_reply().await),
         format!("{:?}", json_argument(serde_json::json!({ "a": 1 })).await),
         format!("{:?}", sized_argument(vec![7]).await),
+        format!("{:?}", sized_argument(vec![0; system_fill]).await),
+        format!("{:?}", sized_argument(vec![0; system_fill + 1]).await),
+        format!(
+            "{:?}",
+            as_actor(admin.clone(), sized_argument(vec![0; admin_fill])).await
+        ),
+        format!(
+            "{:?}",
+            as_actor(admin, sized_argument(vec![0; admin_fill + 1])).await
+        ),
+        format!("{:?}", panicking_handler().await),
+        format!("{:?}", panicking_argument(PanicOnDecode(1)).await),
+        format!("{:?}", panicking_reply().await.map(|_| ())),
+        format!("{:?}", sized_reply(4096).await.map(|reply| reply.len())),
+        format!(
+            "{:?}",
+            tokio::join!(sized_argument(vec![1; 300]), sized_argument(vec![2]))
+        ),
     ]
 }
 

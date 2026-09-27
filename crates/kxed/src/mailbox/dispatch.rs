@@ -150,30 +150,38 @@ pub fn dispatch_deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + DEFAULT_DISPATCH_TIMEOUT
 }
 
-pub(super) async fn run_local_until<F: Future>(
-    runtime: &Runtime,
+/// 业务 future 由调用方就地 pin，这里只持有引用，不在每层 async 状态机里各存一份。
+pub(super) fn run_local_until<'a, F>(
+    runtime: &'a Runtime,
     identity: &'static str,
-    future: F,
+    mut future: Pin<&'a mut F>,
     deadline: tokio::time::Instant,
-) -> std::result::Result<F::Output, DispatchRemoteError> {
-    let mut future = std::pin::pin!(future);
-    let guarded = poll_fn(|context| {
-        // timeout 会先 poll 业务；显式准入避免已过期但就绪的调用继续副作用。
+) -> impl Future<Output = std::result::Result<F::Output, DispatchRemoteError>> + 'a
+where
+    F: Future + 'a,
+{
+    let mut expiry: Option<Pin<Box<tokio::time::Sleep>>> = None;
+    poll_fn(move |context| {
+        // 每次 poll 先看期限：已过期但就绪的调用不能继续副作用。
         if tokio::time::Instant::now() >= deadline {
             return Poll::Ready(Err(DispatchRemoteError::Timeout));
         }
         // 远端执行进程把 panic 收成 500；本机调用同样收口，不能打穿调用方的连接任务。
         match std::panic::catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(context))) {
-            Ok(poll) => poll.map(Ok),
+            Ok(Poll::Ready(output)) => return Poll::Ready(Ok(output)),
+            Ok(Poll::Pending) => {}
             Err(_) => {
                 runtime.handler_panicked("dispatch", identity);
-                Poll::Ready(Err(DispatchRemoteError::HandlerPanic))
+                return Poll::Ready(Err(DispatchRemoteError::HandlerPanic));
             }
         }
-    });
-    tokio::time::timeout_at(deadline, guarded)
-        .await
-        .unwrap_or(Err(DispatchRemoteError::Timeout))
+        // 首次挂起才登记计时器，首个 poll 就完成的调用不触碰 timer driver。
+        let expiry = expiry.get_or_insert_with(|| Box::pin(tokio::time::sleep_until(deadline)));
+        expiry
+            .as_mut()
+            .poll(context)
+            .map(|()| Err(DispatchRemoteError::Timeout))
+    })
 }
 
 /// 按已编码帧执行的入口：选中本机时同样解开信封并恢复操作者。
@@ -200,14 +208,10 @@ pub async fn dispatch_remote_until_detailed(
     if route.is_local() {
         let identity =
             dispatch_registration(kind).map_or("unregistered", |registration| registration.name);
-        return run_local_until(
-            &route.runtime,
-            identity,
-            dispatch_local(kind, payload),
-            deadline,
-        )
-        .await?
-        .map_err(DispatchRemoteError::App);
+        let execution = std::pin::pin!(dispatch_local(kind, payload));
+        return run_local_until(&route.runtime, identity, execution, deadline)
+            .await?
+            .map_err(DispatchRemoteError::App);
     }
     let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
     if remaining.is_zero() {

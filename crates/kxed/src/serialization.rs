@@ -11,6 +11,11 @@ impl BoundedBuffer {
         }
     }
 
+    fn reusing(mut bytes: Vec<u8>, limit: usize) -> Self {
+        bytes.clear();
+        Self { bytes, limit }
+    }
+
     fn with_prefix(prefix: &[u8], limit: usize) -> std::result::Result<Self, Reject> {
         if prefix.len() > limit {
             return Err(Reject::TooLarge);
@@ -100,6 +105,18 @@ where
 {
     postcard::serialize_with_flavor::<T, _, Vec<u8>>(value, BoundedBuffer::new(limit))
         .map(Bytes::from)
+}
+
+/// 编码进调用方交来的缓冲区，沿用它的容量；上限与错误和 `postcard_encode` 相同。
+pub(crate) fn postcard_encode_reusing<T>(
+    value: &T,
+    buffer: Vec<u8>,
+    limit: usize,
+) -> std::result::Result<Vec<u8>, postcard::Error>
+where
+    T: serde::Serialize + ?Sized,
+{
+    postcard::serialize_with_flavor::<T, _, Vec<u8>>(value, BoundedBuffer::reusing(buffer, limit))
 }
 
 /// Event 的编码入口：类型本身无法编码是调用方缺陷，运维只能从这条 warn 看到是哪个 Event。

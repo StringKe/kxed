@@ -26,8 +26,9 @@ pub fn current_actor() -> Actor {
         .unwrap_or_else(|_| Actor::system())
 }
 
-pub async fn as_actor<F: Future>(actor: Actor, future: F) -> F::Output {
-    ACTOR.scope(ActorScope::Fixed(actor), future).await
+/// 直接返回作用域 future，不再包一层 async 状态机：外层会把 `future` 在参数与等待点各存一份。
+pub fn as_actor<F: Future>(actor: Actor, future: F) -> impl Future<Output = F::Output> {
+    ACTOR.scope(ActorScope::Fixed(actor), future)
 }
 
 pub async fn within_request<F: Future>(context: RequestContext, future: F) -> F::Output {

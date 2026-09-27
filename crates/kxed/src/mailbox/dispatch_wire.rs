@@ -61,49 +61,30 @@ pub fn dispatch_request<A: Serialize + ?Sized>(
     version: u32,
     args: &A,
 ) -> std::result::Result<Bytes, AppErr> {
-    let payload = encode_argument(identity, args)?;
+    let payload = crate::postcard_encode(args, kxed_fabric::MAX_PAYLOAD)
+        .map_err(|error| argument_error(identity, &error))?;
     dispatch_request_bytes(identity, version, payload).map_err(dispatch_error_from_reject)
 }
 
-/// 本机选路的调用方编码：参数照常编码，信封只计算长度，超限结局与 `dispatch_request` 相同。
-/// 返回的操作者与信封里会携带的是同一个，执行侧据此建立同样的作用域。
-pub(super) fn local_request_payload<A: Serialize + ?Sized>(
+/// 本机选路的参数编码，结局与 `dispatch_request` 的参数编码相同，只是写进复用的缓冲区。
+pub(super) fn encode_argument_into<A: Serialize + ?Sized>(
     identity: &'static str,
-    version: u32,
     args: &A,
-) -> std::result::Result<(Bytes, Actor), AppErr> {
-    let payload = encode_argument(identity, args)?;
-    let actor = current_actor();
-    let empty = DispatchRequestRef {
-        identity,
-        version,
-        payload: &Bytes::new(),
-        actor: Some(actor.clone()),
-    };
-    let empty_len = postcard::serialize_with_flavor(&empty, postcard::ser_flavors::Size::default())
-        .map_err(|_| dispatch_error_from_reject(Reject::Encode))?;
-    // 空 payload 的长度前缀占 1 字节，换成真实前缀与正文即完整信封长度。
-    let envelope_len = empty_len - 1 + varint_len(payload.len()) + payload.len();
-    if envelope_len > kxed_fabric::MAX_PAYLOAD {
-        return Err(dispatch_error_from_reject(Reject::TooLarge));
+    buffer: Vec<u8>,
+) -> std::result::Result<Vec<u8>, AppErr> {
+    crate::serialization::postcard_encode_reusing(args, buffer, kxed_fabric::MAX_PAYLOAD)
+        .map_err(|error| argument_error(identity, &error))
+}
+
+fn argument_error(identity: &'static str, error: &postcard::Error) -> AppErr {
+    if exceeds_frame(identity, "argument", error) {
+        dispatch_error_from_reject(Reject::TooLarge)
+    } else {
+        AppErr::message("dispatch argument encode")
     }
-    Ok((payload, actor))
 }
 
-fn encode_argument<A: Serialize + ?Sized>(
-    identity: &'static str,
-    args: &A,
-) -> std::result::Result<Bytes, AppErr> {
-    crate::postcard_encode(args, kxed_fabric::MAX_PAYLOAD).map_err(|error| {
-        if exceeds_frame(identity, "argument", &error) {
-            dispatch_error_from_reject(Reject::TooLarge)
-        } else {
-            AppErr::message("dispatch argument encode")
-        }
-    })
-}
-
-fn varint_len(mut value: usize) -> usize {
+pub(super) fn varint_len(mut value: usize) -> usize {
     let mut len = 1;
     while value >= 0x80 {
         value >>= 7;
@@ -118,13 +99,26 @@ pub fn dispatch_reply_bytes<T: Serialize, E: Serialize>(
     identity: &'static str,
     reply: &DispatchReply<T, E>,
 ) -> std::result::Result<Bytes, AskHandlerError> {
-    crate::postcard_encode(reply, kxed_fabric::MAX_PAYLOAD).map_err(|error| {
-        if exceeds_frame(identity, "reply", &error) {
-            AskHandlerError::TooLarge
-        } else {
-            AskHandlerError::from(Bytes::from_static(b"dispatch reply encode"))
-        }
-    })
+    crate::postcard_encode(reply, kxed_fabric::MAX_PAYLOAD)
+        .map_err(|error| reply_error(identity, &error))
+}
+
+/// 本机选路的应答编码，结局与 `dispatch_reply_bytes` 相同，只是写进复用的缓冲区。
+pub(super) fn encode_reply_into<T: Serialize, E: Serialize>(
+    identity: &'static str,
+    reply: &DispatchReply<T, E>,
+    buffer: Vec<u8>,
+) -> std::result::Result<Vec<u8>, AskHandlerError> {
+    crate::serialization::postcard_encode_reusing(reply, buffer, kxed_fabric::MAX_PAYLOAD)
+        .map_err(|error| reply_error(identity, &error))
+}
+
+fn reply_error(identity: &'static str, error: &postcard::Error) -> AskHandlerError {
+    if exceeds_frame(identity, "reply", error) {
+        AskHandlerError::TooLarge
+    } else {
+        AskHandlerError::from(Bytes::from_static(b"dispatch reply encode"))
+    }
 }
 
 /// 超出帧上限是调用方可预期的容量结果；其余编码失败说明类型不支持 postcard，记一条 warn。

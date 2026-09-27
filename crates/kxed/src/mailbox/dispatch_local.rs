@@ -1,13 +1,24 @@
-use super::dispatch::{local_handler_error, run_local_until, DispatchRoute};
-use super::dispatch_wire::{dispatch_reply_bytes, local_request_payload, DispatchReply};
-use crate::{AppErr, AskHandlerError, Bytes};
-use kxed_core::audit::as_actor;
+use super::dispatch::{
+    dispatch_error_from_reject, local_handler_error, run_local_until, DispatchRoute,
+};
+use super::dispatch_wire::{encode_argument_into, encode_reply_into, varint_len, DispatchReply};
+use crate::{AppErr, AskHandlerError, Bytes, Reject};
+use kxed_core::audit::{as_actor, current_actor, Actor};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
+use std::cell::Cell;
 use std::future::Future;
+use std::pin::pin;
+
+thread_local! {
+    static SPARE_BUFFER: Cell<Option<Vec<u8>>> = const { Cell::new(None) };
+}
+
+/// 超过它的缓冲区用完即释放，每个线程只常驻轻量调用需要的一块。
+const RETAINED_CAPACITY: usize = 16 * 1024;
 
 /// `#[dispatch]` 选中本机时的执行入口。参数与应答仍经 postcard 往返，信封只判定长度：
-/// 帧上限、编码失败、解码失败与操作者作用域都和远端执行相同，省掉的是信封编解码与操作者 wire。
+/// 帧上限、编码失败、解码失败、panic 收口与操作者作用域都和远端执行相同，省掉的是信封编解码与操作者 wire。
 /// 参数在返回 future 之前同步编码，future 不借用 `args`，调用方 future 的 `Send` 不受参数类型影响。
 #[doc(hidden)]
 pub fn dispatch_local_until<A, T, E, F, Fut>(
@@ -25,29 +36,118 @@ where
     F: FnOnce(A) -> Fut,
     Fut: Future<Output = std::result::Result<T, E>>,
 {
-    let prepared = local_request_payload(identity, version, args);
+    let prepared = local_request_payload(identity, version, args).map_err(E::from);
     async move {
-        let (payload, actor) = prepared.map_err(E::from)?;
-        let execution = as_actor(actor, async move {
-            let decoded = crate::postcard_from::<A>(&payload)
+        let (payload, actor) = prepared?;
+        let execution = pin!(as_actor(actor, async move {
+            let decoded = decode_recycled::<A>(payload)
                 .ok_or_else(|| AskHandlerError::from(Bytes::from_static(b"decode")))?;
             let reply = match call(decoded).await {
                 Ok(value) => DispatchReply::Ok(value),
                 Err(error) => DispatchReply::BusinessErr(error),
             };
-            dispatch_reply_bytes(identity, &reply)
-        });
+            encode_reply_into(identity, &reply, take_buffer())
+        }));
         let outcome = run_local_until(&route.runtime, identity, execution, deadline).await;
         drop(route);
-        let reply = match outcome {
-            Ok(Ok(reply)) => reply,
-            Ok(Err(error)) => return Err(E::from(local_handler_error(error))),
-            Err(error) => return Err(E::from(error.into_app())),
-        };
-        match crate::postcard_from::<DispatchReply<T, E>>(&reply) {
-            Some(DispatchReply::Ok(value)) => Ok(value),
-            Some(DispatchReply::BusinessErr(error)) => Err(error),
-            None => Err(E::from(AppErr::message("dispatch decode"))),
+        match outcome {
+            Ok(Ok(reply)) => match decode_recycled::<DispatchReply<T, E>>(reply) {
+                Some(DispatchReply::Ok(value)) => Ok(value),
+                Some(DispatchReply::BusinessErr(error)) => Err(error),
+                None => Err(E::from(AppErr::message("dispatch decode"))),
+            },
+            Ok(Err(error)) => Err(E::from(local_handler_error(error))),
+            Err(error) => Err(E::from(error.into_app())),
+        }
+    }
+}
+
+/// 调用方编码：参数照常编码，信封只算长度，超限结局与 `dispatch_request` 相同。
+/// 返回的操作者就是信封会携带的那个，执行侧据此建立同样的作用域。
+fn local_request_payload<A: Serialize + ?Sized>(
+    identity: &'static str,
+    version: u32,
+    args: &A,
+) -> std::result::Result<(Vec<u8>, Actor), AppErr> {
+    let payload = encode_argument_into(identity, args, take_buffer())?;
+    let actor = current_actor();
+    if envelope_len(identity, version, payload.len(), &actor) > kxed_fabric::MAX_PAYLOAD {
+        recycle(payload);
+        return Err(dispatch_error_from_reject(Reject::TooLarge));
+    }
+    Ok((payload, actor))
+}
+
+/// 与 `dispatch_request_bytes` 编出的信封等长：str 与 bytes 是 varint 长度加正文，u32 是 varint，
+/// 操作者按 `actor_wire` 编为 `Some((type, Option<id>))`。
+fn envelope_len(identity: &str, version: u32, payload_len: usize, actor: &Actor) -> usize {
+    let prefixed = |len: usize| varint_len(len) + len;
+    let id = actor.id().map_or(1, |id| 1 + prefixed(id.len()));
+    prefixed(identity.len())
+        + varint_len(version as usize)
+        + prefixed(payload_len)
+        + 1
+        + prefixed(actor.actor_type().len())
+        + id
+}
+
+fn decode_recycled<T: DeserializeOwned>(buffer: Vec<u8>) -> Option<T> {
+    let decoded = crate::postcard_from::<T>(&buffer);
+    recycle(buffer);
+    decoded
+}
+
+/// 取走而不是借用：同一线程上嵌套或交错的调用拿不到这块时各自分配，不会共用一块缓冲区。
+fn take_buffer() -> Vec<u8> {
+    SPARE_BUFFER
+        .try_with(Cell::take)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| Vec::with_capacity(256))
+}
+
+fn recycle(buffer: Vec<u8>) {
+    if buffer.capacity() <= RETAINED_CAPACITY {
+        // 线程退出期间 thread local 已销毁，缓冲区随闭包释放即可。
+        let _ = SPARE_BUFFER.try_with(|spare| spare.set(Some(buffer)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::envelope_len;
+    use kxed_core::audit::{as_actor, Actor};
+
+    /// 本机路径不构造信封，帧上限判定全靠这个长度与真实信封逐字节一致。
+    #[tokio::test]
+    async fn the_computed_envelope_length_matches_the_encoded_envelope() {
+        let actors = [
+            Actor::system(),
+            Actor::new("admin", "42").expect("actor"),
+            Actor::new("user", "7".repeat(200)).expect("actor"),
+            Actor::anonymous("guest").expect("actor"),
+        ];
+        let identities = [0, 2, 127, 128, 300]
+            .map(|len| -> &'static str { Box::leak("m".repeat(len).into_boxed_str()) });
+        let lengths = [0, 1, 127, 128, 16_383, 16_384, 60_000];
+        for actor in actors {
+            for identity in identities {
+                for version in [0, 1, 127, 128, u32::MAX] {
+                    for len in lengths {
+                        let payload = crate::Bytes::from(vec![0; len]);
+                        let frame = as_actor(actor.clone(), async {
+                            crate::dispatch_request_bytes(identity, version, payload)
+                                .expect("envelope under the frame limit")
+                        })
+                        .await;
+                        assert_eq!(
+                            envelope_len(identity, version, len, &actor),
+                            frame.len(),
+                            "{identity:?} v{version} len {len} {actor:?}"
+                        );
+                    }
+                }
+            }
         }
     }
 }
