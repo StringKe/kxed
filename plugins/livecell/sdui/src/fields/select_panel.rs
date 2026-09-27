@@ -195,11 +195,7 @@ fn panel_option(
         .role("option")
         .aria("selected", selected.to_string())
         .data("livecell-click", crate::FIELD_SELECT)
-        .data(
-            "livecell-params",
-            serde_json::to_string(&[state.name, value.as_str()])
-                .expect("select option params serialize"),
-        )
+        .data("livecell-params", select_params(state, &value, selected))
         .data("livecell-key", format!("option:{}:{value}", state.name))
         .child(text.render());
     if filter {
@@ -213,6 +209,25 @@ fn panel_option(
         label,
         html: button.to_html(),
     }
+}
+
+/// 多选点一项是切换：整组新值按本次渲染的合并视图算好，`$field.select` 只写不读，只带这一项会盖掉其余已选值。
+fn select_params(state: &ComboboxState<'_>, value: &str, selected: bool) -> String {
+    let params = if state.multiple {
+        let mut values: Vec<&str> = state
+            .selected_values
+            .iter()
+            .map(String::as_str)
+            .filter(|item| *item != value)
+            .collect();
+        if !selected {
+            values.push(value);
+        }
+        serde_json::json!([state.name, values])
+    } else {
+        serde_json::json!([state.name, value])
+    };
+    serde_json::to_string(&params).expect("select option params serialize")
 }
 
 /// 本地过滤的 Alpine 表达式。搜索词为空时全部显示，否则任一标签命中即显示，

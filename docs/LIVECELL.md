@@ -119,7 +119,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 和 effect pipeline，但各 adapter 保留自己的 method、连接和副作用约束，不形成第二套 DOM 模型。browser API 中，`$kxed.request.get()` 发现 capability，`query(...)` 强制只读 QUERY，`post(...)` 强制 HTTP mutation，`websocket(...)` 强制已连接的 WebSocket mutation，连接未 ready 时该命令立即以 `Livecell WebSocket is unavailable` 拒绝；`call/update/batch` 的默认 `auto` 策略优先使用 WebSocket，连接不可用时以同一个 event id 和同一份 wire message 走 POST。
 
-文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph。`FileUpload` 的描述符结构检查与 `image()`、`max_size`、`min_size`、`token_prefix`、`verify_token` 同时登记为字段规则（key `file_upload`），被拒描述符除了渲染成被拒说明，也让 `Validator` 报带 `:attribute` 的字段错误（例如「头像 超过允许的文件大小。」），handler 据此阻止它进入提交面；`size` 与 `content_type` 是客户端写回的值，真实类型与体积边界必须由 `UploadHandler` 或 `verify_token` 按实际字节判定。`UploadHandler` 是应用注入的异步存储边界，底座不读取任意磁盘路径，也不决定本地磁盘、对象存储或临时文件策略。上传前后都重新校验 page、connection、CSRF、revision 和 viewer，页面已关闭或 revision 已变化时 fail closed；请求头 `X-Kxed-Guard` 回显页面 guard，作用与消息的 `guard` 字段相同。
+文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph；`append_files()` 的字段另带 `data-livecell-upload-mode="append"`，结果改经 `$field.append` 由服务端接在已有列表之后（见 7.2）。`FileUpload` 的描述符结构检查与 `image()`、`max_size`、`min_size`、`token_prefix`、`verify_token` 同时登记为字段规则（key `file_upload`），被拒描述符除了渲染成被拒说明，也让 `Validator` 报带 `:attribute` 的字段错误（例如「头像 超过允许的文件大小。」），handler 据此阻止它进入提交面；`size` 与 `content_type` 是客户端写回的值，真实类型与体积边界必须由 `UploadHandler` 或 `verify_token` 按实际字节判定。`UploadHandler` 是应用注入的异步存储边界，底座不读取任意磁盘路径，也不决定本地磁盘、对象存储或临时文件策略。上传前后都重新校验 page、connection、CSRF、revision 和 viewer，页面已关闭或 revision 已变化时 fail closed；请求头 `X-Kxed-Guard` 回显页面 guard，作用与消息的 `guard` 字段相同。
 
 ## 5. Wire protocol
 
@@ -261,14 +261,24 @@ expiry/shutdown -> drop -> leave all topics -> release state
 
 ### 7.1 field store 与集合引用
 
-field store 只记客户端写过的路径。下标写入与全部 `$field.*` 调用（`add`、`remove`、`reorder`、`select`、`next`、`prev`、`loadMore`，后者的写入路径是 `{name}:page`）在 store 缺目标数组时先建立这份数组再改，建立只依据最近一次渲染的集合登记：集合字段渲染时调用 `store::rendered::show(path)`（按合并视图里的数组渲染）或 `store::rendered::declare(path, items)`（按声明值渲染），SDUI 的 Repeater、Builder、TagsInput 与 KeyValue 在字段可见时自动登记，自定义组件渲染集合时自行登记。设计要保证四条性质：
+field store 只记客户端写过的路径。下标写入与全部 `$field.*` 调用（`add`、`append`、`remove`、`reorder`、`select`、`next`、`prev`、`loadMore`，后者的写入路径是 `{name}:page`）在 store 缺目标数组时先建立这份数组再改，建立只依据最近一次渲染的集合登记：集合字段渲染时调用 `store::rendered::show(path)`（按合并视图里的数组渲染）或 `store::rendered::declare(path, items)`（按声明值渲染），SDUI 的 Repeater、Builder、TagsInput、KeyValue 与 FileUpload 在字段可见时自动登记，自定义组件渲染集合时自行登记。设计要保证四条性质：
 
 1. store 与快照不带页面没有为该 viewer 渲染的组件数据。按视图登记的集合里，组件 state 的条目只写成引用：有唯一身份（`id` 优先，其次 `key`，字符串或整数，即 Repeater 与 Builder 的 morph key，`store::item_key` 给出同一规则）的对象写 `{"$ref": {"key": 身份}}`；没有唯一身份的对象与数组写 `{"$ref": {"fp": 指纹}}`，指纹是进程内随机密钥的 SipHash，不可逆；标量就是集合字段渲染出的值，按值拷入。按声明值登记的集合拷入声明值。组件 state 里有数组却没有视图登记时，写入整条丢弃（`FieldApply::Dropped`），不建引用也不以只含一条的新数组盖掉其余条目。
 2. 引用绑定身份，不绑定位置。合并视图与重挂回放都按 key 或指纹在同一层的组件 state 数组里找条目，再叠上 store 里的覆写；任一引用找不到条目，或同一条目被引用两次，整份 store 数组让位给组件 state，不会错位也不会出现 `null` 条目。保存后重挂、排序变化或并发删改因此只会让过期的集合整份回到新取回的记录。指纹只在同一进程内可匹配：没有身份的条目跨进程重挂时整份丢弃，需要跨进程保留编辑的集合条目应带 `id` 或 `key`。
-3. 客户端写入的引用在落地前重新绑定：只接受落在按视图登记的集合（嵌套集合按下标换成 `*` 的路径形状比对）且绑得上、每个条目至多一次的引用，否则该数组整份丢弃；写入整条丢弃时 store 不变。引用按它绑定条目的序列化长度计入 `max_field_store_bytes`，该长度只存在于服务端 store（`$ref.bytes`），快照里去掉；路径段 `$ref` 只有服务端能写。数组元素之外位置上的 `$ref` 键与 `$field.add` 新条目里的引用一律去掉。
+3. 客户端写入的引用在落地前重新绑定：只接受落在按视图登记的集合（嵌套集合按下标换成 `*` 的路径形状比对）且绑得上、每个条目至多一次的引用，否则该数组整份丢弃；写入整条丢弃时 store 不变。引用按它绑定条目的序列化长度计入 `max_field_store_bytes`，该长度只存在于服务端 store（`$ref.bytes`），快照里去掉；路径段 `$ref` 只有服务端能写。数组元素之外位置上的 `$ref` 键与 `$field.add` 新条目里的引用一律去掉，`$field.append` 的参数数组里有引用时整条丢弃。
 4. 表单提交页面展示的取值。`FieldView::merge(state, scope)` 先按 `merge_schema` 把 store 叠在组件 state 上，再为按声明值展示、视图里仍没有数组的集合补上声明值；`FormState::current(context.fields())` 与 `submit` 取的就是它，用户没动过的声明值集合同样进入提交面。
 
-路径途中的数组下标越界时不补齐元素，过期的 remove、reorder 不写 store，add 只新建末段数组；`select`、`next`、`prev`、`loadMore` 的名字里任一下标指向不存在的条目时整条丢弃（`FieldApply::Dropped`），Repeater 条目内控件发出的 `items.1.date` 这类名字因此不会补出空条目。
+路径途中的数组下标越界时不补齐元素，过期的 remove、reorder 不写 store，add 与 append 只新建末段数组；`select`、`next`、`prev`、`loadMore` 的名字里任一下标指向不存在的条目时整条丢弃（`FieldApply::Dropped`），Repeater 条目内控件发出的 `items.1.date` 这类名字因此不会补出空条目。
+
+### 7.2 字段值读写合同
+
+字段的权威值只有一份：page 持有进程里的合并视图 `merge_schema(schema_state(), field_store)`。field store 只记客户端写过的路径，集合里来自组件 state 的条目在 store 里只是引用，组件 state 不出服务端。凡是要读已有值才能算出新值的写入，都必须在拿得到合并视图的一侧完成。三侧分工如下：
+
+1. 服务端 store 操作在 runtime 应用时对合并视图求值。`add` 的新 `id` 取合并视图数组里数字 `id` 的最大值加一；`append` 把参数数组原样接在合并视图数组之后；`remove` 与 `reorder` 的下标指合并视图数组里的位置。store 缺目标数组时先按 7.1 的渲染登记建立引用数组再改。下标参数只接受非负整数或纯数字串，解析不了的下标、不是整数的 `reorder` 方向、不是数组的 `append` 参数都在建立数组之前整条丢弃（`FieldApply::Dropped`），不按 0 处理。`next` 与 `prev` 从 store 里的整数起算，store 没有时从第二个参数（页面渲染出的当前值）起算，两者都没有时从 0 起算；`loadMore` 的页计数 `{name}:page` 只存在于 store，从 0 起算；`select` 与 `field:` 更新只写不读。
+2. 浏览器的 `$get` 依次读已渲染控件、`$set` 暂存与 store 快照。快照只在开启恢复且客户端写过值后才渲染，N=1 默认没有快照；快照里仍含 `$ref` 的值读出 `undefined`。所以 `$get` 只用于界面联动，不能当作计算新值的底：浏览器看不到组件 state 里的已有值，自己拼出的整组值写回去会盖掉它们。要在已有值上追加时发 `$field.append`，`request.upload` 的 `append` 选项（FileUpload 渲染为 `data-livecell-upload-mode="append"`）就这样把上传结果交给服务端追加。重挂时快照按根键整值回放，引用由服务端重新绑定（见 8.3）。
+3. SDUI 字段渲染时从合并视图取值，按钮参数只有两类。一类是位置，例如集合下标与条目路径，由服务端操作在合并视图上解析；下标必须是条目在合并视图数组里的位置，渲染时跳过的条目也占位，例如 TagsInput 只画字符串条目，chip 的下标仍按整个数组计数。另一类是在本次渲染的合并视图上算好的整组新值，经 `$field.select` 整体写回，例如 FileUpload 的删除与重排、多选 Select 面板的切换和日历翻月；每条命令之后页面按新合并视图重新渲染，这类参数随之更新。Wizard 的 Next 与 Back 把渲染出的目标步作为第二个参数，store 还没有步进记录时从它起算。
+
+`store/tests/contract.rs` 对全部操作 × 顶层与条目作用域 × 已有值、缺失下标、解析不了的下标与带引用的 store × 首屏与重挂，断言操作后的合并视图等于同一操作直接作用在操作前合并视图上的结果；SDUI 侧由 `sdui/tests/field_store/written.rs` 点页面渲染出的按钮验证。
 
 ## 8. 多进程与部署
 
@@ -303,7 +313,7 @@ forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST �
 
 ### 8.3 状态恢复
 
-`livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 在 plugin start 期经 `LivecellRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数。这一层只约束序列化后的快照大小，客户端经 Event 或 Remount 提交的字段路径（如 `a.100000000.b`）在写入 store 之前另受路径级上限约束：路径段数 `<= 32`、单个数组下标 `<= 4095`、按下标估算的全路径可新建元素总量 `<= 4096`；判定只看路径本身、不查现有长度、不分配任何内存，三项同时成立才允许写入，否则整条操作拒绝。`$field.*` 调用的首参是同一种字段路径，`$field.add`、`$field.remove`、`$field.reorder` 按 `.` 分段定位目标数组（例如嵌套 Repeater 发出的 `members.0.phones`），受同样的路径上限约束。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。每个 page 的 field store 另有字节上限 `max_field_store_bytes`，按序列化长度加上每条引用绑定条目的长度计账（见 7.1），`$field.add` 目标数组最多 4096 项；会越过任一上限的写入在落地前整条拒绝，除写入前已物化、不改变渲染视图的数组外 store 保持原样，响应带 `resource_limit` command error。
+`livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 在 plugin start 期经 `LivecellRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数。这一层只约束序列化后的快照大小，客户端经 Event 或 Remount 提交的字段路径（如 `a.100000000.b`）在写入 store 之前另受路径级上限约束：路径段数 `<= 32`、单个数组下标 `<= 4095`、按下标估算的全路径可新建元素总量 `<= 4096`；判定只看路径本身、不查现有长度、不分配任何内存，三项同时成立才允许写入，否则整条操作拒绝。`$field.*` 调用的首参是同一种字段路径，`$field.add`、`$field.append`、`$field.remove`、`$field.reorder` 按 `.` 分段定位目标数组（例如嵌套 Repeater 发出的 `members.0.phones`），受同样的路径上限约束。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。每个 page 的 field store 另有字节上限 `max_field_store_bytes`，按序列化长度加上每条引用绑定条目的长度计账（见 7.1），`$field.add` 与 `$field.append` 的目标数组最多 4096 项；会越过任一上限的写入在落地前整条拒绝，除写入前已物化、不改变渲染视图的数组外 store 保持原样，响应带 `resource_limit` command error。
 
 当 owner 节点崩溃、优雅下线（drain）或实例被置换时，旧 page 状态随之消失。开启 `livecell.recovery`（默认 `auto`）后，系统由 `Effect::Remount` 驱动 store 快照重挂：
 

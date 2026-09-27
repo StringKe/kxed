@@ -51,7 +51,8 @@ pub use runtime::{
     SessionPush, UploadCredentials,
 };
 pub use store::{
-    FIELD_ADD, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT,
+    FIELD_ADD, FIELD_APPEND, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
+    FIELD_SELECT,
 };
 pub use upload::{UploadFuture, UploadHandler, UploadRequest, UploadedFile};
 

@@ -112,6 +112,7 @@ impl Wizard {
         progress: &Progress,
     ) -> Html {
         let mut actions = HtmlDiv::new().class(ElementKind::WIZARD_ACTIONS.default_classes());
+        let step = params(&[name.into(), progress.requested.into()]);
         if progress.active > 0 {
             actions = actions.child(
                 step_button(
@@ -120,13 +121,13 @@ impl Wizard {
                     Color::Gray,
                 )
                 .data("livecell-click", crate::FIELD_PREV)
-                .data("livecell-params", params(&[name.into()])),
+                .data("livecell-params", &step),
             );
         }
         if progress.active < progress.last {
             let mut next = step_button(&self.next_label.get(ctx), Variant::Filled, Color::Primary)
                 .data("livecell-click", crate::FIELD_NEXT)
-                .data("livecell-params", params(&[name.into()]));
+                .data("livecell-params", &step);
             if !progress.messages.is_empty() {
                 next = next.aria("describedby", errors_id(dom));
             }

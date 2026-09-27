@@ -6,7 +6,7 @@ export const uploadPlugin: KxedPlugin = {
     return kxed.directive('upload', ['change'], (element) => {
       if (!(element instanceof HTMLInputElement) || element.type !== 'file' || !element.files?.length) return
       const field = element.dataset.livecellUpload || ''
-      void kxed.request.upload(field, element.files, { multiple: element.multiple }).catch(() => {})
+      void kxed.request.upload(field, element.files, { multiple: element.multiple, append: element.dataset.livecellUploadMode === 'append' }).catch(() => {})
     })
   },
 }

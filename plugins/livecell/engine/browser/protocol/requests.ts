@@ -50,6 +50,8 @@ export interface KxedMutationOptions {
 
 export interface KxedUploadOptions {
   multiple?: boolean
+  // 结果经 `$field.append` 接到字段已有列表之后，而不是整体替换；目标必须是 `field:` 路径。
+  append?: boolean
   signal?: AbortSignal
 }
 

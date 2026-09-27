@@ -86,6 +86,53 @@ test('upload rejects server errors without converting them into state updates', 
   await assert.rejects(pending, /too large/)
 })
 
+test('append-mode uploads ask the server to append instead of writing a browser-built list', async () => {
+  globalThis.CustomEvent = class {
+    constructor(type, options = {}) {
+      this.type = type
+      this.detail = options.detail
+    }
+  }
+  globalThis.window = { dispatchEvent: () => true }
+  globalThis.document = {
+    querySelector: () => ({ dataset: { livecellEndpoint: '/_livecell', livecellPage: 'p', livecellConnection: 'c', livecellCsrf: 'x', livecellRevision: '0' } }),
+  }
+  let request
+  globalThis.XMLHttpRequest = class {
+    constructor() {
+      request = this
+      this.listeners = {}
+      this.upload = { addEventListener() {} }
+    }
+    open() {}
+    setRequestHeader() {}
+    addEventListener(name, handler) {
+      this.listeners[name] = handler
+    }
+    send() {}
+  }
+  const dispatched = []
+  const requests = new KxedRequests(
+    {
+      capabilities: async () => ({ protocol: 1, transport: ['post'] }),
+      dispatch: async (request) => (dispatched.push(request), { value: null, returns: [null], revision: 1 }),
+    },
+    new KxedHooks(),
+  )
+  const descriptor = { token: 'stored/b', name: 'b.txt', content_type: 'text/plain', size: 1 }
+  const pending = requests.upload('field:docs', [{ name: 'b.txt', type: 'text/plain', size: 1 }], { multiple: true, append: true })
+  request.status = 200
+  request.responseText = JSON.stringify(descriptor)
+  request.listeners.load()
+  await pending
+
+  assert.equal(dispatched.length, 1)
+  assert.deepEqual(dispatched[0].updates, [])
+  assert.deepEqual(dispatched[0].calls, [{ method: '$field.append', params: ['docs', [descriptor]], metadata: {} }])
+  await assert.rejects(requests.upload('docs', [{ name: 'c.txt', type: 'text/plain', size: 1 }], { append: true }), /field: target/)
+  assert.equal(dispatched.length, 1)
+})
+
 function runAlpine(state, expression, detail) {
   const names = Object.keys(state)
   const fn = new Function('state', '$event', `${names.map((name) => `let ${name} = state.${name}`).join(';')}; ${expression}; ${names.map((name) => `state.${name} = ${name}`).join(';')}`)

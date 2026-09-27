@@ -26,6 +26,8 @@ pub struct Wizard {
 
 /// 一次渲染里已经定下来的步进状态，供 `render` 子 module 的各段共用。
 pub(super) struct Progress {
+    /// store 或声明 default 给出的目标步。Next 与 Back 带上它，store 还没有步进记录时 runtime 从这里起算。
+    pub requested: usize,
     pub active: usize,
     pub last: usize,
     /// 拦下这次前进的文案。它非空就等于用户按过 Next 而当前步没通过，空集合时不渲染提示，
@@ -129,6 +131,7 @@ impl Wizard {
             break;
         }
         Progress {
+            requested,
             active,
             last,
             messages,

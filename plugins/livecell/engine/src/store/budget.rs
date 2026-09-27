@@ -92,8 +92,12 @@ pub(super) fn set_key_delta(store: &Value, key: &str, value: &Value) -> isize {
     }
 }
 
-pub(super) fn push_delta(items: &[Value], item: &Value) -> isize {
-    signed(charged_len(item) + comma(items.len()))
+pub(super) fn append_delta(items: &[Value], fresh: &[Value]) -> isize {
+    fresh
+        .iter()
+        .enumerate()
+        .map(|(offset, item)| signed(charged_len(item) + comma(items.len() + offset)))
+        .fold(0, isize::saturating_add)
 }
 
 pub(super) fn remove_delta(items: &[Value], index: usize) -> isize {

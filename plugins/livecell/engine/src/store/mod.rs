@@ -28,6 +28,7 @@ use std::borrow::Cow;
 pub use view::FieldView;
 
 pub const FIELD_ADD: &str = "$field.add";
+pub const FIELD_APPEND: &str = "$field.append";
 pub const FIELD_REMOVE: &str = "$field.remove";
 pub const FIELD_REORDER: &str = "$field.reorder";
 pub const FIELD_SELECT: &str = "$field.select";
@@ -43,8 +44,8 @@ pub enum FieldApply {
     /// 路径超出结构上限或数组已满，store 未被改写：必须在任何扩容之前判定，否则
     /// `field:a.100000000.b` 这样的短路径会在校验前就把进程撑爆。
     Rejected,
-    /// 写入依赖的组件条目已不匹配，或目标是页面没有按视图渲染的组件 state 数组：
-    /// store 未被改写，页面继续显示组件 state。
+    /// 写入依赖的组件条目已不匹配、目标是页面没有按视图渲染的组件 state 数组，或调用参数不成立
+    /// （例如解析不了的下标）：store 未被改写，页面继续显示原值。
     Dropped,
 }
 
@@ -95,7 +96,9 @@ fn write_target(event: &ComponentEvent) -> Option<(Cow<'_, str>, Write)> {
         .and_then(Value::as_str)
         .filter(|name| !name.is_empty())?;
     match event.target.as_str() {
-        FIELD_ADD | FIELD_REMOVE | FIELD_REORDER => Some((Cow::Borrowed(name), Write::Collection)),
+        FIELD_ADD | FIELD_APPEND | FIELD_REMOVE | FIELD_REORDER => {
+            Some((Cow::Borrowed(name), Write::Collection))
+        }
         FIELD_SELECT | FIELD_NEXT | FIELD_PREV => Some((Cow::Borrowed(name), Write::Scoped)),
         FIELD_LOAD_MORE => Some((Cow::Owned(format!("{name}:page")), Write::Scoped)),
         _ => None,
@@ -111,6 +114,11 @@ fn apply(
     let Some((path, write)) = write_target(event) else {
         return Ok(FieldApply::Ignored);
     };
+    if let ComponentOperation::Call { params, .. } = &event.operation {
+        if !collection::params_valid(&event.target, params) {
+            return Ok(FieldApply::Dropped);
+        }
+    }
     if !merge::materialize(store, &path, write == Write::Collection, base, meter)? {
         return Ok(FieldApply::Dropped);
     }
@@ -146,7 +154,7 @@ fn apply_call(
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
     match target {
-        FIELD_ADD | FIELD_REMOVE | FIELD_REORDER => {
+        FIELD_ADD | FIELD_APPEND | FIELD_REMOVE | FIELD_REORDER => {
             return apply_collection(store, target, path, params, base, meter)
         }
         FIELD_SELECT => {
@@ -156,8 +164,8 @@ fn apply_call(
             };
             write_path(store, path, value, meter)?
         }
-        FIELD_NEXT => step(store, path, 1, meter)?,
-        FIELD_PREV => step(store, path, -1, meter)?,
+        FIELD_NEXT => step(store, path, 1, params.get(1), meter)?,
+        FIELD_PREV => step(store, path, -1, params.get(1), meter)?,
         FIELD_LOAD_MORE => {
             let page = get_path(store, path).and_then(Value::as_u64).unwrap_or(0);
             write_path(store, path, json!(page.saturating_add(1)), meter)?;
@@ -186,14 +194,6 @@ fn rebind(store: &Value, path: &str, value: Value, base: &CollectionBase<'_>) ->
     reference::Rebind { allows: &allows }.value(value, state, path)
 }
 
-fn index_param(value: Option<&Value>) -> usize {
-    match value {
-        Some(Value::Number(number)) => number.as_u64().unwrap_or(0) as usize,
-        Some(Value::String(text)) => text.parse().unwrap_or(0),
-        _ => 0,
-    }
-}
-
 fn object_mut(store: &mut Value) -> &mut Map<String, Value> {
     if !store.is_object() {
         *store = json!({});
@@ -201,13 +201,19 @@ fn object_mut(store: &mut Value) -> &mut Map<String, Value> {
     store.as_object_mut().expect("field store object")
 }
 
+/// store 没有步进记录时从页面渲染出的当前步起算：组件 state 与声明的 default 只有渲染方知道，
+/// 从 0 起算会让停在第 2 步的向导按 Next 退回第 1 步。
 fn step(
     store: &mut Value,
     name: &str,
     delta: i64,
+    rendered: Option<&Value>,
     meter: &mut Meter<'_>,
 ) -> Result<(), FieldLimit> {
-    let current = get_path(store, name).and_then(Value::as_i64).unwrap_or(0);
+    let current = get_path(store, name)
+        .and_then(Value::as_i64)
+        .or_else(|| rendered.and_then(Value::as_i64))
+        .unwrap_or(0);
     write_path(
         store,
         name,

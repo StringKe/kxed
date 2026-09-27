@@ -86,12 +86,13 @@ impl TagsInput {
         let prepared = self.field.prepare(context);
         let ctx = prepared.ctx();
         // store 里已有的数组优先，声明值只是 default；登记后 chip 的删除按钮才作用在这组声明值上。
-        let (values, rendered) = match ctx.get(&prepared.name) {
+        // chip 带的是条目在整个数组里的下标：跳过的非字符串条目仍占位，`$field.remove` 按同一数组计数。
+        let (tags, rendered): (Vec<(usize, String)>, _) = match ctx.get(&prepared.name) {
             Some(Value::Array(items)) => (
                 items
                     .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
+                    .enumerate()
+                    .filter_map(|(index, item)| Some((index, item.as_str()?.to_string())))
                     .collect(),
                 Some(RenderedCollection::View),
             ),
@@ -100,9 +101,10 @@ impl TagsInput {
                 let items = values.iter().map(|value| Value::from(value.as_str()));
                 let rendered =
                     (!values.is_empty()).then(|| RenderedCollection::Declared(items.collect()));
-                (values, rendered)
+                (values.into_iter().enumerate().collect(), rendered)
             }
         };
+        let values: Vec<&str> = tags.iter().map(|(_, value)| value.as_str()).collect();
         let separator = self.separator.get(&ctx);
         let prepared = prepared.with_state(values.join(&separator));
         let ctx = prepared.ctx();
@@ -110,10 +112,9 @@ impl TagsInput {
             crate::schema::nested::register_rendered(&ctx, &prepared.name, collection);
         }
         let list_id = format!("{}-suggestions", prepared.name);
-        let chips = values
+        let chips = tags
             .iter()
-            .enumerate()
-            .map(|(index, value)| chip(&prepared.name, index, value));
+            .map(|(index, value)| chip(&prepared.name, *index, value));
         let mut input = HtmlInput::new()
             .with_attributes(prepared.control_attributes())
             .id(&prepared.name)

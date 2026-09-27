@@ -2,13 +2,13 @@ import type { KxedHooks } from '../extensions'
 import type { KxedFieldState } from '../extensions'
 import type { AlpineRuntime } from '../globals'
 import type { WireUpdate } from '../protocol'
-import { FIELD_PREFIX, fieldPathSegments, readFieldPath } from './field-path'
+import { FIELD_PREFIX, fieldPathSegments, holdsReference, readFieldPath } from './field-path'
 import { fieldValue, type BindableElement } from './field-value'
 import { writeFieldValue } from './field-write'
 
-// 浏览器侧的 field store 镜像，供 $get/$set 做零往返联动。
-// 读序是「已渲染控件 -> $set 暂存 -> 服务端 store 快照」：控件是用户键入的真源，
-// 暂存覆盖服务端还不知道的写入，快照兜底没有对应控件的路径。
+// 浏览器侧的 field store 镜像，供 $get/$set 做零往返联动，不能当作计算新值的底（见 docs/LIVECELL.md 7.2）。
+// 读序是「已渲染控件 -> $set 暂存 -> 服务端 store 快照」，快照只含客户端写过的路径，
+// 其中仍是 `$ref` 引用的值浏览器不知道全貌，读出 undefined。
 export class KxedFieldStore implements KxedFieldState {
   private signal: { revision: number } = { revision: 0 }
   private index: Map<string, BindableElement[]> | null = null
@@ -47,7 +47,8 @@ export class KxedFieldStore implements KxedFieldState {
       if (value !== undefined) return value
     }
     if (this.staged.has(path)) return this.staged.get(path)
-    return readFieldPath(this.readSnapshot(), segments)
+    const stored = readFieldPath(this.readSnapshot(), segments)
+    return holdsReference(stored) ? undefined : stored
   }
 
   set(path: string, value: unknown): boolean {

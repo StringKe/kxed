@@ -17,9 +17,11 @@ use list::{FileLabels, FileList};
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
+    nested::register_rendered,
     validation::{is_empty_value, Rule},
     Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
 };
+use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlDiv, HtmlInput, ToHtml};
 
 /// 准入规则的 key，`validation_messages` 可按它覆盖被拒文案。
@@ -168,17 +170,18 @@ impl FileUpload {
         let ctx = prepared.ctx();
         let multiple = self.multiple.get(&ctx);
         let policy = self.limits.resolve(&ctx);
-        let entries = descriptor::entries(ctx.get(&prepared.name), multiple, &policy);
-        let append = (multiple && self.append.get(&ctx)).then(|| prepared.name.clone());
-        let target = match &append {
-            Some(path) => format!("field:{path}:incoming"),
-            None => format!("field:{}", prepared.name),
-        };
+        let current = ctx.get(&prepared.name);
+        let entries = descriptor::entries(current, multiple, &policy);
+        // 列表按合并视图渲染：登记后 `$field.append` 才能从组件 state 里的已有文件起算。
+        if matches!(current, Some(serde_json::Value::Array(_))) && self.field.visible.get(&ctx) {
+            register_rendered(context, &prepared.name, RenderedCollection::View);
+        }
+        let target = format!("field:{}", prepared.name);
         let list = self.view.list(&ctx, &prepared.name, multiple);
         let control = HtmlDiv::new()
             .class(ElementKind::FILE_UPLOAD.default_classes())
             .child(self.input(&prepared, &ctx, &policy, multiple, &target))
-            .child(status::progress(&target, append.as_deref()))
+            .child(status::progress(&target))
             .child(list.render(&ctx, &entries));
         prepared
             .wrap(control.to_html(), FieldChrome::Group, None)
@@ -212,6 +215,9 @@ impl FileUpload {
         }
         if multiple {
             input = input.multiple();
+            if self.append.get(ctx) {
+                input = input.data("livecell-upload-mode", "append");
+            }
         }
         input.to_html()
     }

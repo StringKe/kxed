@@ -32,6 +32,13 @@ export function fieldPathSegments(path: string): string[] | undefined {
   return fieldPathWithinLimits(segments) ? segments : undefined
 }
 
+// 快照里组件 state 的条目只是 `$ref` 引用，完整取值只在服务端合并视图里，含引用的值不是字段的当前值。
+export function holdsReference(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(holdsReference)
+  if (!value || typeof value !== 'object') return false
+  return Object.prototype.hasOwnProperty.call(value, ITEM_REF) || Object.values(value).some(holdsReference)
+}
+
 // 只读遍历，不创建任何中间层：$get 命中缺失路径时返回 undefined，
 // 让调用方落回 DOM 控件或字段自身的 default，而不是把空对象写进镜像。
 export function readFieldPath(store: unknown, segments: string[]): unknown {

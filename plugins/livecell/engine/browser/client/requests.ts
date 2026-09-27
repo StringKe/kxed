@@ -1,6 +1,9 @@
 import type { DispatchRequest, KxedCall, KxedCallOptions, KxedCapabilities, KxedMutationOptions, KxedMutationRequest, KxedQueryRequest, KxedRequestBrowser, KxedResult, KxedUploadOptions, MutationPolicy, WireCall, WireUpdate } from '../protocol'
 import type { KxedHooks } from '../extensions'
+import { FIELD_PREFIX } from '../dom/field-path'
 import { LivecellUploadGoneError, UploadTransport } from '../transports/upload'
+
+const FIELD_APPEND = '$field.append'
 
 export interface KxedRequestHost {
   capabilities(): Promise<KxedCapabilities>
@@ -54,14 +57,15 @@ export class KxedRequests implements KxedRequestBrowser {
 
   private async uploadOnce(field: string, files: FileList | readonly File[], options: KxedUploadOptions, allowRetry: boolean) {
     if (!field) throw new Error('Livecell upload field is required')
+    if (options.append && !field.startsWith(FIELD_PREFIX)) throw new Error('Livecell append upload requires a field: target')
     const selected = Array.from(files)
     if (selected.length === 0) throw new Error('Livecell upload requires at least one file')
     this.hooks.emit('upload.started', { field, files: selected })
     try {
       const uploaded = []
       for (const file of selected) uploaded.push(await this.uploads.upload(field, file, options.signal, (detail) => this.hooks.emit('upload.progress', detail)))
-      const value = options.multiple ? uploaded : uploaded[0]
-      const result = await this.update(field, value)
+      // 追加在服务端的合并视图上完成：浏览器没有组件 state 里的已有文件，自己拼出的数组会盖掉它们。
+      const result = options.append ? await this.call(FIELD_APPEND, [field.slice(FIELD_PREFIX.length), uploaded]) : await this.update(field, options.multiple ? uploaded : uploaded[0])
       this.hooks.emit('upload.completed', { field, files: uploaded, result })
       return result
     } catch (error) {

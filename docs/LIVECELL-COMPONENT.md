@@ -877,7 +877,7 @@ hook 名：`message.enqueued`、`message.sent`、`message.retrying`、`message.f
 
 `$get` 与 `$set` 的 path 是裸字段路径，不带 `field:` 前缀。`$set('minutes', '30')` 对应服务端 store 里的 `minutes`。
 
-读序是「已渲染控件 -> `$set` 暂存 -> 服务端 store 快照」。快照只有客户端写过的值，数组里来自组件 state 的对象条目只是 `{"$ref": {"key": 身份}}` 或 `{"$ref": {"fp": 指纹}}` 引用（见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)），读组件 state 的值要渲染成控件。`$get` 建立了 Alpine 响应式依赖，因此 `x-show="$get('kind') === 'a'"` 会随值变化重算。
+读序是「已渲染控件 -> `$set` 暂存 -> 服务端 store 快照」。快照只有客户端写过的值，数组里来自组件 state 的对象条目只是 `{"$ref": {"key": 身份}}` 或 `{"$ref": {"fp": 指纹}}` 引用（见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)），`$get` 读到仍含引用的值时返回 `undefined`，读组件 state 的值要渲染成控件。`$get` 只用于界面联动，不能拿它的结果拼出新值再写回，读后写的规则见 [LIVECELL 7.2](LIVECELL.md#72-字段值读写合同)。`$get` 建立了 Alpine 响应式依赖，因此 `x-show="$get('kind') === 'a'"` 会随值变化重算。
 
 `$get` 与 `$set` 的表达式字符串必须由服务端 Rust 生成且不拼接用户输入。拼接等于把 XSS 送进 Alpine 求值器。要把不可控文本放进 Alpine 表达式时先规整成只含字母、数字、`-` 与 `_` 的标识符。
 

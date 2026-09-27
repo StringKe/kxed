@@ -92,6 +92,24 @@ test('$get reads rendered controls first and falls back to the server store snap
   assert.equal(store.get('meta.locale'), 'en')
 })
 
+test('$get never hands out snapshot values that still reference component state', () => {
+  installGlobals()
+  const root = new FakeRoot([], {
+    members: [{ $ref: { key: 'a' }, email: 'z' }, { $ref: { fp: '00ff' } }],
+    tags: ['rust', 'alpine'],
+    profile: { links: [{ $ref: { key: 'l1' } }], name: 'Ada' },
+  })
+  const store = new KxedFieldStore(new KxedHooks(), () => root)
+
+  assert.equal(store.get('members'), undefined)
+  assert.equal(store.get('members.0'), undefined)
+  assert.equal(store.get('members.1'), undefined)
+  assert.equal(store.get('members.0.email'), 'z')
+  assert.equal(store.get('profile'), undefined)
+  assert.equal(store.get('profile.name'), 'Ada')
+  assert.deepEqual(store.get('tags'), ['rust', 'alpine'])
+})
+
 test('$get and $set refuse every path the server field store would reject', () => {
   installGlobals()
   const root = new FakeRoot([], { name: 'ok' })

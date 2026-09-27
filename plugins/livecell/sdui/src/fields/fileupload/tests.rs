@@ -220,17 +220,17 @@ fn a_single_file_field_clears_itself_instead_of_writing_an_array() {
 }
 
 #[test]
-fn append_mode_stages_uploads_before_merging_them_into_the_field() {
+fn append_mode_hands_the_merge_to_the_server_instead_of_reading_get() {
     let appended = render(
         json!({}),
         FileUpload::make("docs").multiple().append_files(),
     );
     let replaced = render(json!({}), FileUpload::make("docs").multiple());
-    assert!(appended.contains("data-livecell-upload=\"field:docs:incoming\""));
-    assert!(appended.contains("window.$kxed.request.batch"));
-    assert!(appended.contains("$event.detail.files"));
+    assert!(appended.contains("data-livecell-upload=\"field:docs\""));
+    assert!(appended.contains("data-livecell-upload-mode=\"append\""));
+    assert!(!appended.contains("$get("));
     assert!(replaced.contains("data-livecell-upload=\"field:docs\""));
-    assert!(!replaced.contains("window.$kxed"));
+    assert!(!replaced.contains("data-livecell-upload-mode"));
 }
 
 #[test]
