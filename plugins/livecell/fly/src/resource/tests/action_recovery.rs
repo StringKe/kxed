@@ -1,6 +1,7 @@
 use super::pages::{call, message, runtime_for, update};
 use super::support::Notes;
 use crate::{ActionScope, ResourceAction, ACTION_DELETE, ACTION_SAVE};
+use kxed_livecell_sdui::table::TableQuery;
 use kxed_livecell_sdui::{modal_field, ClientKind, Effect, Viewer};
 use serde_json::json;
 
@@ -257,4 +258,47 @@ async fn a_retryable_access_failure_skips_one_event_and_keeps_the_page_usable() 
         assert_eq!(retried.error, None, "{path}");
         assert_eq!(notes.titles(), expected, "{path}");
     }
+}
+
+#[tokio::test]
+async fn an_invalid_cursor_is_a_table_error_the_page_can_recover_from() {
+    let notes = Notes::seed();
+    let runtime = kxed_livecell_sdui::LivecellRuntime::default();
+    runtime
+        .page("/notes", move || {
+            crate::ListPage::new(notes.clone()).defaults(TableQuery::default().cursor_pagination())
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/notes", Some("notes_cursor=forged"), viewer.clone())
+        .await
+        .unwrap();
+    assert!(mounted
+        .html
+        .as_str()
+        .contains("Invalid cursor for this query"));
+    let reset = runtime
+        .handle(
+            message(
+                &mounted,
+                "reset-cursor",
+                mounted.revision,
+                vec![update("field:$table.notes.cursor", json!(""))],
+                Vec::new(),
+            ),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    assert_eq!(reset.error, None);
+    let html: String = reset
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Morph { html, .. } => Some(html.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(html.contains("First note"), "{html}");
 }

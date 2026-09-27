@@ -6,7 +6,6 @@ use super::{
 };
 use crate::mesh::OwnerId;
 use axum::extract::OriginalUri;
-use axum::http::header::CONTENT_TYPE;
 use axum::http::{Extensions, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -149,7 +148,7 @@ async fn forwarded_render(
             body,
         )) => {
             if http_status == 200 {
-                html_response(body, session.as_deref())
+                session_cookie::page_response(body, session.as_deref())
             } else {
                 // owner 侧 mount 失败（路径不存在等）保持 owner 给出的 HTTP 状态。
                 status_with_cookie(http_status, body, session.as_deref())
@@ -160,7 +159,7 @@ async fn forwarded_render(
                 Ok((http_status, session, body)) => {
                     forward.record_ok(LcOp::Render);
                     if http_status == 200 {
-                        html_response(body, session.as_deref())
+                        session_cookie::page_response(body, session.as_deref())
                     } else {
                         status_with_cookie(http_status, body, session.as_deref())
                     }
@@ -203,7 +202,7 @@ async fn local_render(
                 .to_html()
             {
                 Ok(html) => match runtime.check_document_html(&html) {
-                    Ok(()) => return session_cookie::page_response(html, &mounted.session),
+                    Ok(()) => return session_cookie::page_response(html, Some(&mounted.session)),
                     Err(error) => super::super::runtime_error_response(error),
                 },
                 Err(error) => crate::errors::document_error_response(&error),
@@ -213,17 +212,4 @@ async fn local_render(
         }
         Err(error) => super::super::mount_error_response(error),
     }
-}
-
-fn html_response(body: bytes::Bytes, session: Option<&str>) -> Response {
-    let mut response = (
-        StatusCode::OK,
-        [(CONTENT_TYPE, "text/html; charset=utf-8")],
-        body,
-    )
-        .into_response();
-    if let Some(session) = session {
-        session_cookie::apply(&mut response, session);
-    }
-    response
 }

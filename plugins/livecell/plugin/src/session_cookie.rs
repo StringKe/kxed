@@ -2,7 +2,7 @@ use super::forward::{LcOp, LcReply, LivecellForward, RemountOutcome};
 use super::http::{json_bytes, protocol_error_response};
 use super::placement::Locality;
 use super::{as_viewer, guard_viewer, runtime_error_response};
-use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
@@ -40,9 +40,16 @@ pub(super) async fn mount(
     .await
 }
 
-pub(super) fn page_response(html: String, session: &str) -> Response {
-    let mut response = ([(CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response();
-    apply(&mut response, session);
+/// 首屏 HTML 含登录身份下的业务数据，登出后浏览器历史导航不能从缓存重放它。
+pub(super) fn page_response(html: impl IntoResponse, session: Option<&str>) -> Response {
+    let headers = [
+        (CONTENT_TYPE, "text/html; charset=utf-8"),
+        (CACHE_CONTROL, "no-store"),
+    ];
+    let mut response = (headers, html).into_response();
+    if let Some(session) = session {
+        apply(&mut response, session);
+    }
     response
 }
 
