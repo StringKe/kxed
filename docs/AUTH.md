@@ -12,7 +12,7 @@
 | session | HttpOnly cookie | SessionStore 中的认证 ID、AuthStore 中的认证记录与 validator | 先撤销认证记录，再清空 cookie session |
 | JWT | `Authorization: Bearer ...` | 启动期编译的签名、issuer、audience、有效期与 claim 规则 | 无服务端撤销；依赖 JWT 到期或外部发行方策略 |
 
-JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描述成服务端撤销。业务登录态使用 token 或 session。JWT 身份没有认证记录，`Identity::expires_at()` 是 `exp` 加 `clock_skew_secs`，即 HTTP 校验不再接受这张 JWT 的时刻；浮点 `exp` 与整数同样按四舍五入后的秒数计算，无法表示为系统时间的 `exp` 使该 JWT 被拒绝；没有 `exp` 的 JWT 身份不带到期时间。
+JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描述成服务端撤销。业务登录态使用 token 或 session。JWT 身份没有认证记录，`Identity::expires_at()` 是 `exp` 加 `clock_skew_secs` 再减 `reject_expiring_in_less_than_secs`，即 HTTP 校验不再接受这张 JWT 的时刻；浮点 `exp` 与整数同样按四舍五入后的秒数计算，无法表示为系统时间的 `exp` 使该 JWT 被拒绝；没有 `exp` 的 JWT 身份不带到期时间。
 
 `AuthPlugin::with_store` 接受 `Arc<dyn AuthStore>`。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。`with_validator` 注入账户有效性检查。这三个方法声明默认 guard。默认 guard 的 `AuthSessions` 由 plugin 发布到 `AppState`。独立 service 可以通过 `AuthSessions::new(guard, store, config, actor_id)` 创建只使用 token 的实例。
 

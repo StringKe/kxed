@@ -188,4 +188,54 @@ mod tests {
             assert!(db.query_all(&after).await.unwrap().is_empty(), "{at}");
         }
     }
+
+    /// SQLite 的 `now` 不可注入，只能循环插入直到默认值落在整秒毫秒 .000 上，再按读回值做等值与 keyset 查询。
+    #[tokio::test]
+    async fn sqlite_whole_second_default_matches_the_bound_timestamp_encoding() {
+        let db = Database::connect("sqlite::memory:").await.unwrap();
+        let mut create = Table::create();
+        create
+            .table("defaults")
+            .col(ColumnDef::new("id").big_integer().not_null().primary_key());
+        for column in columns(DbBackend::Sqlite, ActorIdKind::BigInt) {
+            create.col(column);
+        }
+        db.execute(&create).await.unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        for id in 1_i64.. {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no whole-second default observed"
+            );
+            let insert = Query::insert()
+                .into_table("defaults")
+                .columns(["id"])
+                .values_panic([id.into()])
+                .to_owned();
+            db.execute(&insert).await.unwrap();
+            let read = Query::select()
+                .column("created_at")
+                .from("defaults")
+                .and_where(Expr::col("id").eq(Value::from(id)))
+                .to_owned();
+            let row = db.query_one(&read).await.unwrap().unwrap();
+            let at: DateTimeUtc = row.try_get("", "created_at").unwrap();
+            if at.timestamp_subsec_millis() != 0 {
+                continue;
+            }
+            let matching = |condition: Expr| {
+                Query::select()
+                    .column("id")
+                    .from("defaults")
+                    .and_where(Expr::col("id").eq(Value::from(id)))
+                    .and_where(condition)
+                    .to_owned()
+            };
+            let equal = matching(Expr::col("created_at").eq(Value::from(at)));
+            assert_eq!(db.query_all(&equal).await.unwrap().len(), 1, "{at}");
+            let after = matching(Expr::col("created_at").gt(Value::from(at)));
+            assert!(db.query_all(&after).await.unwrap().is_empty(), "{at}");
+            break;
+        }
+    }
 }

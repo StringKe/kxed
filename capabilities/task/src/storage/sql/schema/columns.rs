@@ -53,11 +53,9 @@ async fn migrated_at(
     driver: &dyn Driver,
 ) -> Result<String, TaskStoreError> {
     let dialect = driver.dialect();
-    let format = match dialect.audit {
-        SqlDialect::Postgres => return Ok("CURRENT_TIMESTAMP".to_owned()),
-        SqlDialect::MySql => "%Y-%m-%d %H:%M:%S%.6f",
-        SqlDialect::Sqlite => "%Y-%m-%dT%H:%M:%S%.3f+00:00",
-    };
+    if dialect.audit == SqlDialect::Postgres {
+        return Ok("CURRENT_TIMESTAMP".to_owned());
+    }
     let clock = Query::select()
         .expr_as(Expr::cust(dialect.clock), "clock")
         .to_owned();
@@ -70,5 +68,12 @@ async fn migrated_at(
         .map_err(|_| TaskStoreError::UnsupportedBackend)?;
     let time = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(millis)
         .ok_or(TaskStoreError::UnsupportedBackend)?;
-    Ok(format!("'{}'", time.format(format)))
+    // SQLite 字面量与 SQLx 绑定 `DateTime<Utc>` 的 `AutoSi` 编码一致，整秒不带 `.000`。
+    Ok(match dialect.audit {
+        SqlDialect::Sqlite => format!(
+            "'{}'",
+            time.to_rfc3339_opts(chrono::SecondsFormat::AutoSi, false)
+        ),
+        _ => format!("'{}'", time.format("%Y-%m-%d %H:%M:%S%.6f")),
+    })
 }

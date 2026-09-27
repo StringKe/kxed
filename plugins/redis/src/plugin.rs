@@ -103,7 +103,7 @@ impl Plugin for RedisPlugin {
         Box::pin(async move {
             let tasks = self.connections.take();
             match self.pool.take() {
-                Some(pool) => close_pool(&pool, tasks, ctx.remaining()).await,
+                Some(pool) => close_pool(pool.quit(), tasks, ctx.remaining()).await,
                 None => abort_and_join(tasks)
                     .await
                     .errors
@@ -118,8 +118,9 @@ impl Plugin for RedisPlugin {
 #[cfg(test)]
 mod tests {
     use super::RedisPlugin;
-    use crate::connections::{await_connected, ConnectionTasks};
+    use crate::connections::{await_connected, close_pool, ConnectionTasks};
     use fred::types::ConnectHandle;
+    use kxed_core::plugin::PluginError;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
     use std::time::Duration;
@@ -199,6 +200,28 @@ mod tests {
             "{message}"
         );
         assert!(message.contains("refused"), "{message}");
+        assert!(aborted.load(Ordering::Acquire), "the live task is aborted");
+    }
+
+    #[tokio::test]
+    async fn a_quit_timeout_still_reports_a_panicked_connection_task() {
+        let aborted = Arc::new(AtomicBool::new(false));
+        let panicked: ConnectHandle = tokio::spawn(async { panic!("router task crashed") });
+        while !panicked.is_finished() {
+            tokio::task::yield_now().await;
+        }
+        let unanswered = std::future::pending::<Result<(), fred::error::Error>>();
+        let tasks = vec![pending_task(&aborted).await, panicked];
+        let error = close_pool(unanswered, tasks, Duration::from_millis(20))
+            .await
+            .unwrap_err();
+        let (primary, errors) = match error {
+            PluginError::Rollback { primary, errors } => (primary, errors),
+            other => panic!("expected the quit timeout with the task panic attached, got {other}"),
+        };
+        assert_eq!(primary.to_string(), "redis shutdown timed out");
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].to_string().contains("panicked"), "{}", errors[0]);
         assert!(aborted.load(Ordering::Acquire), "the live task is aborted");
     }
 }

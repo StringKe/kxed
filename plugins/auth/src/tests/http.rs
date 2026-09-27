@@ -233,6 +233,56 @@ async fn a_bearer_identity_expires_when_the_jwt_leaves_its_accepted_window() {
     manager.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn bearer_identity_expiry_subtracts_the_reject_expiring_window() {
+    let repository = loader(AuthPolicy::Required, &[], 8_192)
+        .with_override("auth.jwt.reject_expiring_in_less_than_secs", 120)
+        .unwrap()
+        .load()
+        .unwrap();
+    let (router, mut manager) = boot(repository).await;
+    let issued = jsonwebtoken::get_current_timestamp();
+    let token = token(Algorithm::HS256, KEY, Some("main"));
+    let response = router
+        .oneshot(request("/private/expiry", Some(&token)))
+        .await
+        .unwrap();
+    let (status, body) = response_body(response).await;
+    assert_eq!(status, StatusCode::OK);
+    let expires_at: u64 = body.parse().unwrap();
+    let accepted_until = issued + 600 + 30 - 120;
+    assert!(
+        (accepted_until..=accepted_until + 2).contains(&expires_at),
+        "{expires_at} vs {accepted_until}"
+    );
+    manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn non_bearer_authorization_is_left_to_the_path_policy() {
+    let (router, mut manager) =
+        boot(repository(AuthPolicy::Required, &["/private/login"], 8_192)).await;
+    for value in ["Basic dXNlcjpwYXNz", "Negotiate"] {
+        let mut public = request("/private/login", None);
+        add_bearer(&mut public, value);
+        let response = router.clone().oneshot(public).await.unwrap();
+        assert_eq!(
+            response_body(response).await,
+            (StatusCode::OK, "anonymous".to_owned()),
+            "{value}"
+        );
+        let mut private = request("/private", None);
+        add_bearer(&mut private, value);
+        let response = router.clone().oneshot(private).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED, "{value}");
+    }
+    let mut malformed = request("/private/login", None);
+    add_bearer(&mut malformed, "Bearer");
+    let response = router.oneshot(malformed).await.unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    manager.shutdown().await.unwrap();
+}
+
 /// jsonwebtoken 接受浮点 exp，身份必须带上同一到期时刻；无法表示为 SystemTime 的 exp 被拒绝而不是 panic。
 #[tokio::test]
 async fn float_and_unrepresentable_exp_keep_the_identity_expiry_contract() {

@@ -173,10 +173,18 @@ fn bearer_token(request: &Request, max_bytes: usize) -> Result<Option<&str>, Rej
     if values.next().is_some() {
         return Err(Rejection::Conflict);
     }
+    // 反向代理的 Basic 等其他 scheme 不是本层凭据，按无凭据交给路径策略。
+    let scheme = value
+        .as_bytes()
+        .split(|byte| *byte == b' ')
+        .next()
+        .unwrap_or_default();
+    if !scheme.eq_ignore_ascii_case(b"Bearer") {
+        return Ok(None);
+    }
     let value = value.to_str().map_err(|_| Rejection::Unauthorized)?;
-    let (scheme, token) = value.split_once(' ').ok_or(Rejection::Unauthorized)?;
-    if !scheme.eq_ignore_ascii_case("Bearer")
-        || token.is_empty()
+    let (_, token) = value.split_once(' ').ok_or(Rejection::Unauthorized)?;
+    if token.is_empty()
         || token.len() > max_bytes
         || token.bytes().any(|byte| byte.is_ascii_whitespace())
     {

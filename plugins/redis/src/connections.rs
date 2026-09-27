@@ -1,7 +1,5 @@
 use crate::config::{fred_error, redis_error};
-use fred::clients::Pool;
 use fred::error::Error;
-use fred::prelude::ClientLike;
 use fred::types::ConnectHandle;
 use kxed_core::plugin::{PluginError, PluginResult};
 use std::future::Future;
@@ -89,21 +87,29 @@ pub(crate) async fn abort_and_join(tasks: Vec<ConnectHandle>) -> Reclaimed {
     reclaimed
 }
 
+/// `quit` 由调用方传入 `Pool::quit()`；quit 失败时首因是 quit 错误，abort 后回收到的 task panic 作附带错误。
 pub(crate) async fn close_pool(
-    pool: &Pool,
+    quit: impl Future<Output = Result<(), Error>>,
     tasks: Vec<ConnectHandle>,
     duration: Duration,
 ) -> PluginResult {
     let started = Instant::now();
     let remaining = || duration.saturating_sub(started.elapsed());
-    let quit = match timeout(remaining(), pool.quit()).await {
+    let quit = match timeout(remaining(), quit).await {
         Ok(Ok(())) => None,
         Ok(Err(error)) => Some(fred_error("redis shutdown failed", &error)),
         Err(_) => Some(redis_error("redis shutdown timed out")),
     };
-    if let Some(error) = quit {
-        abort_and_join(tasks).await;
-        return Err(error);
+    if let Some(primary) = quit {
+        let Reclaimed { errors, .. } = abort_and_join(tasks).await;
+        return Err(if errors.is_empty() {
+            primary
+        } else {
+            PluginError::Rollback {
+                primary: Box::new(primary),
+                errors,
+            }
+        });
     }
     let mut outcome = Ok(());
     for mut task in tasks {

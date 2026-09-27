@@ -20,12 +20,13 @@ pub const AUDIT_COLUMNS: [&str; 9] = [
     "deleted_by_type",
 ];
 
-/// 当前 UTC 时刻的 SQL 表达式。SQLite 没有微秒时钟，精确到毫秒。
+/// 当前 UTC 时刻的 SQL 表达式。SQLite 没有微秒时钟，精确到毫秒；时刻列是按字典序比较的 TEXT，
+/// 整秒去掉 `.000` 才与 SQLx 绑定 `DateTime<Utc>` 的 `AutoSi` 编码逐字一致。
 pub fn now_expr(dialect: SqlDialect) -> &'static str {
     match dialect {
         SqlDialect::Postgres => "CURRENT_TIMESTAMP",
         SqlDialect::MySql => "UTC_TIMESTAMP(6)",
-        SqlDialect::Sqlite => "strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now')",
+        SqlDialect::Sqlite => "replace(strftime('%Y-%m-%dT%H:%M:%f+00:00', 'now'), '.000+', '+')",
     }
 }
 

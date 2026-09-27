@@ -100,11 +100,14 @@ impl JwtVerifier {
             return Err(());
         }
         let data = decode::<Value>(token, &key.key, &key.validation).map_err(|_| ())?;
-        // 与 HTTP 校验同一接受窗口：exp 加 clock skew 之后这张 JWT 不再被接受。
+        // 与 HTTP 校验同一接受窗口：jsonwebtoken 在 exp + leeway - reject 之后拒绝这张 JWT。
         let expires_at = match data.claims.get("exp") {
             Some(exp) => {
                 let exp = numeric_date(exp).ok_or(())?;
-                let accepted = Duration::from_secs(exp.saturating_add(key.validation.leeway));
+                let accepted = exp
+                    .saturating_add(key.validation.leeway)
+                    .saturating_sub(key.validation.reject_tokens_expiring_in_less_than);
+                let accepted = Duration::from_secs(accepted);
                 Some(UNIX_EPOCH.checked_add(accepted).ok_or(())?)
             }
             None => None,

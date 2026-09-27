@@ -16,7 +16,7 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 | `deleted_by_id` | 统一 actor id 类型，可空 | 软删除者主键 |
 | `deleted_by_type` | `VARCHAR(32)`，可空 | 软删除者类型 |
 
-时刻列在 PostgreSQL 是 `TIMESTAMPTZ(6)`，MySQL 是 UTC 写入的 `DATETIME(6)`，SQLite 是 RFC 3339 文本；SQLite 由数据库时钟生成的值精确到毫秒。`kxed_core::audit::audit_column_definitions(dialect, kind)` 生成三种方言的建表定义。
+时刻列在 PostgreSQL 是 `TIMESTAMPTZ(6)`，MySQL 是 UTC 写入的 `DATETIME(6)`，SQLite 是 RFC 3339 文本；SQLite 由数据库时钟生成的值精确到毫秒，文本编码与 SQLx 绑定 `DateTime<Utc>` 一致（整秒不带小数部分），读回值可直接用于等值与 keyset 条件。`kxed_core::audit::audit_column_definitions(dialect, kind)` 生成三种方言的建表定义。
 
 ## actor id 类型
 
