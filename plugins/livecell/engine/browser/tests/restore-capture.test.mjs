@@ -166,6 +166,25 @@ test('capture replays scalar arrays whole and object arrays per index', () => {
   assert.deepEqual(rebuilt, { region: ['eu', 'us'], items: [{ name: 'a' }] })
 })
 
+test('capture replays arrays of arrays, mixed arrays and empty-object items whole', () => {
+  const snapshot = {
+    rows: [['a', 'b'], ['c']],
+    mixed: [{ id: 1, a: 1 }, 's'],
+    holes: [{ a: 1 }, {}],
+  }
+  const dirty = new FakeInput({ dataset: { livecellRestore: 'field:rows.1' }, value: 'typed', defaultValue: '' })
+  const capture = captureFormState(new FakeRoot(snapshot, [dirty]), [], restoreLimits(1, 4096))
+  assert.deepEqual(capture.updates, [{ path: 'field:rows', value: [['a', 'b'], 'typed'] }], 'whole-value entry holding a dirty path keeps priority')
+
+  const full = captureFormState(new FakeRoot(snapshot, []), [], restoreLimits())
+  assert.deepEqual(
+    full.updates.map((update) => update.path),
+    ['field:holes', 'field:mixed', 'field:rows'],
+  )
+  const rebuilt = full.updates.reduce((store, update) => setPath(store, update.path.slice('field:'.length), update.value), {})
+  assert.deepEqual(rebuilt, snapshot)
+})
+
 test('capture truncates by operations and request bytes with dirty paths first', () => {
   const dirty = new FakeInput({ dataset: { livecellRestore: 'field:query' }, value: 'keep-me', defaultValue: '' })
   const root = new FakeRoot({ alpha: 'a', beta: 'b', gamma: 'c' }, [dirty])

@@ -140,6 +140,9 @@ impl Radio {
                 .name(&prepared.name)
                 .class(ElementKind::RADIO.default_classes())
                 .value(&value);
+            if self.boolean {
+                input = input.data("livecell-value", "boolean");
+            }
             if selected == value {
                 input = input.checked();
             }

@@ -161,6 +161,26 @@ async fn table_edit_accepts_only_declared_enabled_columns_on_the_current_page() 
     );
 }
 
+#[tokio::test]
+async fn table_edit_rejects_an_editable_column_hidden_from_this_viewer() {
+    let state = users(2).await;
+    let context = Render::empty();
+    let table = Table::make(&state)
+        .column(ToggleColumn::make("approved").visible(false))
+        .column(ToggleColumn::make("active"));
+    let html = table.render_schema(&context.ctx()).into_string();
+    assert!(!html.contains("$edit.approved"), "{html}");
+
+    let edit = |column: &str| {
+        table.edit(
+            &context.ctx(),
+            &update(&state.edit_target(column, "1"), json!(true)),
+        )
+    };
+    assert!(edit("approved").is_none(), "不可见列不接受伪造编辑");
+    assert!(edit("active").is_some());
+}
+
 #[test]
 fn record_values_become_one_line_of_escaped_text() {
     assert_eq!(cell_text(None), "");

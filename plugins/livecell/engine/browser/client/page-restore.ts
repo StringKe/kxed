@@ -149,18 +149,24 @@ function walkStore(value: unknown, prefix: string, dirtyPaths: string[], entries
     return
   }
   if (Array.isArray(value)) {
-    // 服务端 set_path 的终端下标不扩容，标量数组逐下标回放会在空 store 上全部丢失，只能整值写回。
-    if (value.length === 0 || !value.some((item) => typeof item === 'object' && item !== null)) return emitEntry(entries, prefix, value, dirtyPaths)
+    // 服务端 set_path 的终端下标不扩容，只有每个元素都能展开成至少一条 key 写入时逐下标回放才不丢项，
+    // 数组的数组、混有标量或空对象的数组都整值写回。
+    if (value.length === 0 || !value.every(expandsToKeys)) return emitEntry(entries, prefix, value, dirtyPaths)
     for (let index = 0; index < value.length; index += 1) walkStore(value[index], prefix + '.' + index, dirtyPaths, entries)
     return
   }
   emitEntry(entries, prefix, value, dirtyPaths)
 }
 
+function expandsToKeys(item: unknown): boolean {
+  return isRecord(item) && Object.keys(item).some((key) => !FORBIDDEN_SEGMENTS.has(key))
+}
+
 function emitEntry(entries: { path: string; value: unknown; dirty: boolean }[], path: string, value: unknown, dirtyPaths: string[]): void {
   // undefined 无法进 wire JSON（radio 组无选中项等），丢弃等价于保留服务端值。
   if (!path || value === undefined) return
-  entries.push({ path, value, dirty: dirtyPaths.some((dirty) => path === dirty || path.startsWith(dirty + '.')) })
+  // 整值写回的数组可能包住更深的脏路径，它同样要按脏值优先排序。
+  entries.push({ path, value, dirty: dirtyPaths.some((dirty) => path === dirty || path.startsWith(dirty + '.') || dirty.startsWith(path + '.')) })
 }
 
 function comparePaths(left: string, right: string): number {

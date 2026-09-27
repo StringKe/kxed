@@ -34,7 +34,7 @@ function writeControl(element: BindableElement, value: unknown): boolean {
       return true
     }
     if (element.type === 'radio') {
-      element.checked = asText(value) === element.value
+      element.checked = (shape === 'boolean' ? asBooleanOption(value) : asText(value)) === element.value
       return true
     }
   }
@@ -63,9 +63,28 @@ function asText(value: unknown): string {
   }
 }
 
-// checkbox 的真值判定与服务端 bind_flag 一致，避免同一份 store 值在两侧解出不同勾选态。
-function asFlag(value: unknown): boolean {
+// 真值判定与服务端 sdui value::boolean_state 同一套集合，避免同一份 store 值在两侧解出不同勾选态。
+function booleanState(value: unknown): boolean | undefined {
   if (typeof value === 'boolean') return value
-  if (typeof value === 'number') return value === 1
-  return value === 'true' || value === '1' || value === 'on'
+  if (typeof value === 'number') return Number.isNaN(value) ? undefined : value !== 0
+  if (typeof value !== 'string') return undefined
+  const text = value.trim().toLowerCase()
+  if (text === 'true' || text === 'on' || text === 'yes') return true
+  if (text === 'false' || text === 'off' || text === 'no') return false
+  if (!DECIMAL.test(text)) return undefined
+  const number = Number(text)
+  return Number.isFinite(number) ? number !== 0 : undefined
+}
+
+// 只认十进制文本，Rust f64 解析不接受 0x/0b 前缀，两端才不会各判一套。
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/
+
+function asFlag(value: unknown): boolean {
+  return booleanState(value) === true
+}
+
+// 布尔单选的选项值固定是 "1"/"0"，服务端 boolean_value 同样先归一再比较。
+function asBooleanOption(value: unknown): string {
+  const state = booleanState(value)
+  return state === undefined ? asText(value) : state ? '1' : '0'
 }

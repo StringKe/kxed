@@ -210,6 +210,8 @@ impl ToggleButtons {
                 .value(&value);
             if multiple {
                 input = input.data("livecell-value", "array");
+            } else if self.boolean {
+                input = input.data("livecell-value", "boolean");
             }
             if selected.iter().any(|item| item == &value) {
                 input = input.checked();

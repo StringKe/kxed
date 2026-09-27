@@ -145,6 +145,40 @@ test('$set writes bound controls in the shared value shapes', () => {
   assert.deepEqual(store.get('countries'), ['ae', 'gb'])
 })
 
+test('$set judges checkbox and boolean radio state with the server truthy set', () => {
+  installGlobals()
+  const flag = new FakeInput({ livecellModel: 'field:flag' }, { type: 'checkbox' })
+  const yes = new FakeInput({ livecellModel: 'field:answer', livecellValue: 'boolean' }, { type: 'radio', value: '1' })
+  const no = new FakeInput({ livecellModel: 'field:answer', livecellValue: 'boolean' }, { type: 'radio', value: '0' })
+  const store = new KxedFieldStore(new KxedHooks(), () => new FakeRoot([flag, yes, no], {}))
+  const cases = [
+    ['yes', true],
+    [2, true],
+    ['1.0', true],
+    [' ON ', true],
+    ['2', true],
+    [true, true],
+    ['no', false],
+    [0, false],
+    ['0.0', false],
+    [false, false],
+    ['0x1', false],
+  ]
+
+  for (const [value, expected] of cases) {
+    flag.checked = !expected
+    assert.equal(store.set('flag', value), true)
+    assert.equal(flag.checked, expected, `checkbox ${JSON.stringify(value)}`)
+    store.set('answer', value)
+    if (value === '0x1') {
+      assert.equal(yes.checked || no.checked, false, 'unrecognised text selects neither option')
+      continue
+    }
+    assert.equal(yes.checked, expected, `radio ${JSON.stringify(value)}`)
+    assert.equal(no.checked, !expected, `radio ${JSON.stringify(value)}`)
+  }
+})
+
 test('staged writes flush once, yield to later user input and cover paths without controls', () => {
   installGlobals()
   const slug = new FakeInput({ livecellRestore: 'field:slug' })
