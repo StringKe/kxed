@@ -91,7 +91,7 @@ SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解
 - 取得 root 后，在新语句中读取全部已锁图的记录与领取统计。读已提交隔离下，这些语句能看到上一个 root 持有者已提交的租约。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
 - 每张图按到期时间、TaskId 顺序逐个扣减 `max_in_flight`，并检查相对最早未完成 ordinal 的 `reorder_window`。
 
-领取统计只包含最早未完成 ordinal 与在途数，读取量与图的 child 总数无关。租约只发给 `最早未完成 ordinal + reorder_window` 之前的 child，而最早未完成 ordinal 只增不减，所以持有租约的 child 都落在它之后的一个 `reorder_window` 内。领取按 ordinal 范围分段读取 child 链接与任务状态：从已知的结束前缀开始，每段 128 个（`reorder_window` 更大时按窗口），找到第一个未完成 child 后再读到它之后一个窗口为止。每个 `SqlTaskStore` 在进程内记住每张图已确认全部结束的前缀长度。child 终态不可逆，这个值总是真实前缀的下界，各进程分别记录，不需要同步，也不写入数据库；进程重启或记录超过 4096 张图被清空时，下一次领取从 ordinal 0 读起。已结束的 child 因此只在越过它的那次领取中读一次。root 锁下的核对只检查读到的范围：范围内缺失、越界或格式不符的 child，以及读到链接末尾时末尾与 `emitted` 不一致，都返回 `CorruptRecord`。整图完整性由进度、reduce 与结算的整图统计核对。
+领取统计只包含最早未完成 ordinal 与在途数，读取量与图的 child 总数无关。租约只发给 `最早未完成 ordinal + reorder_window` 之前的 child，而最早未完成 ordinal 只增不减，所以持有租约的 child 都落在它之后的一个 `reorder_window` 内。领取按 ordinal 范围分段读取：从已知的结束前缀开始，每段 128 个（`reorder_window` 更大时按窗口），找到第一个未完成 child 后再读到它之后一个窗口为止。每个 `SqlTaskStore` 在进程内记住每张图已确认全部结束的前缀长度。child 终态不可逆，这个值总是真实前缀的下界，各进程分别记录，不需要同步，也不写入数据库；进程重启或记录超过 4096 张图被清空时，下一次领取从 ordinal 0 读起。已结束的 child 因此只在越过它的那次领取中读一次。root 锁下的核对只检查读到的范围：范围内缺失、越界或格式不符的 child，以及读到链接末尾时末尾与 `emitted` 不一致，都返回 `CorruptRecord`。整图完整性由进度、reduce 与结算的整图统计核对。每段的读法与下面的整图统计相同：PostgreSQL 读回 child 链接与任务状态两条单表结果，MySQL 与 SQLite 用一条带 ordinal 范围的聚合语句，每张图每段只返回一行，用条数与首尾 ordinal 核对范围内没有缺失。逐行读回的解码与执行 child 的 handler 争用同一进程的 CPU，单核实例上会直接降低 MapReduce 吞吐。
 
 图归属、图配额和图子任务分页都由只带常量键的单表语句读取，不使用从 child 到任务记录的关联子查询。所有索引都以 namespace 开头。新 namespace 或近空表的 ANALYZE 会让 PostgreSQL 把 namespace 条件估计为 1 行，这时关联子查询或连接可能为每个 child 选择只带 namespace 条件的唯一索引，逐行扫描整个 namespace。单表语句在同样的统计下至多扫描一次 namespace，不随候选或 child 数放大。
 

@@ -78,7 +78,6 @@ impl SqlTaskStore {
             .await
     }
 
-    /// 每项是一张图的 `[from, until)` ordinal 范围，沿 child 主键按范围读取。
     pub(super) async fn links_in_ranges<C: ConnectionTrait>(
         &self,
         connection: &C,
@@ -87,6 +86,11 @@ impl SqlTaskStore {
         if ranges.is_empty() {
             return Ok(Vec::new());
         }
+        self.read_links(connection, self.child_ranges(ranges)).await
+    }
+
+    /// 每项是一张图的 `[from, until)` ordinal 范围，条件沿 child 主键展开。
+    pub(super) fn child_ranges(&self, ranges: &[(GraphKey, u32, u32)]) -> Cond {
         let roots = ranges.iter().map(|(root, _, _)| *root).collect::<Vec<_>>();
         let spans = ranges
             .iter()
@@ -102,8 +106,7 @@ impl SqlTaskStore {
                         .add(Expr::col((CHILDREN, "ordinal")).lt(i64::from(*until))),
                 )
             });
-        self.read_links(connection, self.graph_keys(CHILDREN, &roots).add(spans))
-            .await
+        self.graph_keys(CHILDREN, &roots).add(spans)
     }
 
     async fn read_links<C: ConnectionTrait>(

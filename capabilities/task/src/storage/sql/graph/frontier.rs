@@ -1,5 +1,5 @@
 use super::links::{ChildLink, GraphKey, TaskKey};
-use super::summaries::ChildTask;
+use super::summaries::{ChildSummary, ChildTask};
 use super::{SqlTaskStore, TaskStoreError};
 use crate::storage::sql::FORMAT;
 use sea_orm::ConnectionTrait;
@@ -110,8 +110,29 @@ impl Scan {
                 _ => frontier.invalid = true,
             }
         }
-        frontier.end = expected;
-        frontier.exhausted = expected < until || until <= self.next;
+        self.close(expected, until);
+    }
+
+    /// 聚合结果只有条数与首尾 ordinal；三者对不上 `[next, next + total)` 即有缺失或越界。
+    fn absorb(&mut self, summary: Option<&ChildSummary>, until: u32) {
+        let mut expected = self.next;
+        if let Some(summary) = summary {
+            let total = i64::try_from(summary.total).unwrap_or(i64::MAX);
+            let first = i64::from(self.next);
+            let frontier = &mut self.frontier;
+            frontier.invalid |= summary.invalid
+                || summary.first_ordinal != Some(first)
+                || summary.last_ordinal != Some(first + total - 1);
+            frontier.first_pending = frontier.first_pending.or(summary.first_pending);
+            frontier.active += summary.active;
+            expected = u32::try_from(first + total).unwrap_or(u32::MAX);
+        }
+        self.close(expected, until);
+    }
+
+    fn close(&mut self, expected: u32, until: u32) {
+        self.frontier.end = expected;
+        self.frontier.exhausted = expected < until || until <= self.next;
         self.next = until;
     }
 
@@ -155,19 +176,22 @@ impl SqlTaskStore {
                 .iter()
                 .map(|(root, scan)| (*root, scan.next, scan.until()))
                 .collect::<Vec<_>>();
-            let links = self.links_in_ranges(connection, &ranges).await?;
-            let tasks = self.child_tasks(connection, &links).await?;
-            let mut pages = HashMap::<GraphKey, Vec<&ChildLink>>::new();
-            for link in &links {
-                pages.entry(link.root).or_default().push(link);
-            }
+            let page = self.frontier_page(connection, &ranges).await?;
             for (root, _, until) in ranges {
                 let Some(mut scan) = scans.remove(&root) else {
                     continue;
                 };
-                let mut page = pages.remove(&root).unwrap_or_default();
-                page.sort_by_key(|link| link.ordinal);
-                scan.read(&page, &tasks, until);
+                match &page {
+                    Page::Aggregated(summaries) => scan.absorb(summaries.get(&root), until),
+                    Page::Rows(links, tasks) => {
+                        let mut rows = links
+                            .iter()
+                            .filter(|link| link.root == root)
+                            .collect::<Vec<_>>();
+                        rows.sort_by_key(|link| link.ordinal);
+                        scan.read(&rows, tasks, until);
+                    }
+                }
                 if !scan.finished() {
                     scans.insert(root, scan);
                     continue;
@@ -180,4 +204,27 @@ impl SqlTaskStore {
         }
         Ok(frontiers)
     }
+
+    /// 能在一条语句里连接聚合的后端逐段返回每张图一行，不把链接与任务逐行传回进程；
+    /// PostgreSQL 的连接计划依赖 namespace 统计，仍分两条单表读取后在进程内配对。
+    async fn frontier_page<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        ranges: &[(GraphKey, u32, u32)],
+    ) -> Result<Page, TaskStoreError> {
+        if self.driver.aggregates_child_stats() {
+            let summaries = self
+                .aggregate_children(connection, self.child_ranges(ranges))
+                .await?;
+            return Ok(Page::Aggregated(summaries));
+        }
+        let links = self.links_in_ranges(connection, ranges).await?;
+        let tasks = self.child_tasks(connection, &links).await?;
+        Ok(Page::Rows(links, tasks))
+    }
+}
+
+enum Page {
+    Aggregated(HashMap<GraphKey, ChildSummary>),
+    Rows(Vec<ChildLink>, HashMap<TaskKey, ChildTask>),
 }

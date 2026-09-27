@@ -2,7 +2,7 @@ use super::claim::graph_key;
 use super::links::{ChildLink, GraphKey, TaskKey};
 use super::{SqlTaskStore, TaskStoreError, CHILDREN};
 use crate::storage::sql::{FORMAT, TABLE};
-use sea_orm::sea_query::{Expr, Query};
+use sea_orm::sea_query::{Cond, Expr, Query};
 use sea_orm::{ConnectionTrait, QueryResult};
 use std::cmp;
 use std::collections::HashMap;
@@ -19,8 +19,9 @@ pub(super) struct ChildSummary {
     pub terminal: u32,
     pub active: u32,
     pub first_pending: Option<u32>,
-    last_ordinal: Option<i64>,
-    invalid: bool,
+    pub first_ordinal: Option<i64>,
+    pub last_ordinal: Option<i64>,
+    pub invalid: bool,
 }
 
 impl ChildSummary {
@@ -53,6 +54,16 @@ impl SqlTaskStore {
             let tasks = self.child_tasks(connection, &links).await?;
             return Ok(summarize(&links, &tasks));
         }
+        self.aggregate_children(connection, self.graph_keys(CHILDREN, roots))
+            .await
+    }
+
+    /// 一条语句按 root 汇总满足 `children` 条件的 child；只用于 `aggregates_child_stats` 的后端。
+    pub(super) async fn aggregate_children<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+        children: Cond,
+    ) -> Result<HashMap<GraphKey, ChildSummary>, TaskStoreError> {
         let dialect = self.driver.dialect();
         let child = |column: &str| format!("{CHILDREN}.{column}");
         let task = |column: &str| format!("{TABLE}.{column}");
@@ -72,6 +83,7 @@ impl SqlTaskStore {
             .column((CHILDREN, "root_id"))
             .column((CHILDREN, "root_incarnation"))
             .expr_as(integer("COUNT(*)".to_owned()), "total")
+            .expr_as(integer(format!("MIN({ordinal})")), "first_ordinal")
             .expr_as(integer(format!("MAX({ordinal})")), "last_ordinal")
             .expr_as(
                 integer(format!("SUM(CASE WHEN {invalid} THEN 1 ELSE 0 END)")),
@@ -111,7 +123,7 @@ impl SqlTaskStore {
                     child("task_incarnation"),
                 )),
             )
-            .cond_where(self.graph_keys(CHILDREN, roots))
+            .cond_where(children)
             .group_by_col((CHILDREN, "root_id"))
             .group_by_col((CHILDREN, "root_incarnation"))
             .to_owned();
@@ -142,6 +154,7 @@ fn aggregated(row: &QueryResult) -> Result<ChildSummary, TaskStoreError> {
         terminal: count("terminal")?,
         active: count("active")?,
         first_pending,
+        first_ordinal: row.try_get("", "first_ordinal").map_err(corrupt)?,
         last_ordinal: row.try_get("", "last_ordinal").map_err(corrupt)?,
         invalid: count("invalid")? > 0,
     })
@@ -157,6 +170,11 @@ fn summarize(
     for link in links {
         let summary = summaries.entry(link.root).or_default();
         summary.total += 1;
+        summary.first_ordinal = Some(
+            summary
+                .first_ordinal
+                .map_or(link.ordinal, |first| cmp::min(first, link.ordinal)),
+        );
         summary.last_ordinal = cmp::max(summary.last_ordinal, Some(link.ordinal));
         let task = tasks.get(&link.task).filter(|task| task.format == FORMAT);
         let (Some(task), Ok(ordinal)) = (task, u32::try_from(link.ordinal)) else {
