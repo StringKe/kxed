@@ -1,6 +1,6 @@
 use crate::{AuthConfig, AuthPlugin};
 use kxed_core::plugin::PluginManager;
-use kxed_core::ConfigLoader;
+use kxed_core::{is_path_rule, ConfigLoader, MAX_PATH_RULE_BYTES};
 use serde_json::json;
 
 #[test]
@@ -117,6 +117,44 @@ fn path_rules_must_be_written_in_decoded_form() {
         assert!(error.contains("decoded"), "{path}: {error}");
     }
     assert!(load("auth.required_paths", json!(["/files/my docs", "/100%"])).is_ok());
+}
+
+/// auth 与 authz 按同一条 `is_path_rule` 校验路径规则，同一规则不能只被其中一个 plugin 接受。
+#[test]
+fn every_auth_path_rule_follows_the_shared_core_rule() {
+    let load = |key: &str, value: serde_json::Value| {
+        ConfigLoader::testing()
+            .with_override(key, value)
+            .unwrap()
+            .load()
+            .unwrap()
+            .section::<AuthConfig>()
+            .is_ok()
+    };
+    let longest = format!("/{}", "x".repeat(MAX_PATH_RULE_BYTES - 1));
+    let oversized = format!("{longest}x");
+    let accepted = ["/", "/api", longest.as_str()];
+    let rejected = [
+        "",
+        "api",
+        "/api/",
+        "/a?b",
+        "/a#b",
+        "/a\tb",
+        "/a\u{7f}",
+        "/%61",
+        oversized.as_str(),
+    ];
+    for (paths, valid) in [(&accepted[..], true), (&rejected[..], false)] {
+        for path in paths {
+            assert_eq!(is_path_rule(path), valid, "{path}");
+            for key in ["auth.required_paths", "auth.anonymous_paths"] {
+                assert_eq!(load(key, json!([path])), valid, "{key} {path}");
+            }
+            let rule = json!([{"prefix": path, "guard": "user"}]);
+            assert_eq!(load("auth.guard_paths", rule), valid, "{path}");
+        }
+    }
 }
 
 #[tokio::test]

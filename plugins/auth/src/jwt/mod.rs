@@ -138,7 +138,7 @@ impl IdentityMapping {
         self.actor_id.parse(&subject).map_err(|_| ())?;
         let mut identity = Identity::new(guard.clone(), subject, "bearer").map_err(|_| ())?;
         if let Some(claim) = &self.tenant {
-            if let Some(tenant) = take_string(&mut claims, claim, true)? {
+            if let Some(tenant) = take_string(&mut claims, claim, false)? {
                 identity = identity.with_tenant(tenant).map_err(|_| ())?;
             }
         }

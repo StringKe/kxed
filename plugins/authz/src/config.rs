@@ -1,5 +1,5 @@
 use axum::http::Method;
-use kxed_core::{is_decoded_path, ConfigError, ConfigSection, GuardName};
+use kxed_core::{is_path_rule, ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -218,7 +218,7 @@ fn validate_path_rules(public: &[String], protected: &[String]) -> Result<(), Co
     }
     let mut seen = HashSet::new();
     for path in public.iter().chain(protected) {
-        validate_path(path, MAX_OBJECT_BYTES)?;
+        validate_path(path)?;
         if !seen.insert(path.as_str()) {
             return Err(section_error("path rules contain a duplicate or conflict"));
         }
@@ -239,28 +239,17 @@ fn validate_name(value: &str) -> Result<(), ConfigError> {
 }
 
 fn validate_object(value: &str) -> Result<(), ConfigError> {
-    validate_path(value, MAX_OBJECT_BYTES)?;
+    validate_path(value)?;
     if value.contains('*') {
         return Err(section_error("policy objects must not contain wildcards"));
     }
     Ok(())
 }
 
-fn validate_path(value: &str, limit: usize) -> Result<(), ConfigError> {
-    if value.is_empty()
-        || value.len() > limit
-        || !value.starts_with('/')
-        || (value != "/" && value.ends_with('/'))
-        || value.contains(['?', '#'])
-        || value.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
-    {
+fn validate_path(value: &str) -> Result<(), ConfigError> {
+    if !is_path_rule(value) {
         return Err(section_error(
-            "authorization paths must be bounded absolute paths without query or fragment",
-        ));
-    }
-    if !is_decoded_path(value) {
-        return Err(section_error(
-            "authorization paths must be written in decoded form without %XX escapes or empty, `.` or `..` segments; a decoded path that still contains %XX needs a rule on its parent prefix",
+            "authorization paths must be path rules accepted by kxed_core::is_path_rule, written in decoded form: absolute paths of at most 512 bytes without trailing `/`, `?`, `#`, control characters, %XX escapes, or empty, `.` or `..` segments; a decoded path that still contains `?`, `#` or %XX needs a rule on its parent prefix",
         ));
     }
     Ok(())

@@ -1,3 +1,4 @@
+mod claims;
 mod config;
 mod http;
 mod issuers;

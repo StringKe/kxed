@@ -193,8 +193,12 @@ impl Objects {
     }
 
     /// prefix 条目覆盖自身与以 `/` 分隔的下级路径，候选只有 `/`、请求路径本身和它在每个 `/` 前的前缀。
+    /// 规则不以 `/` 结尾，`/x/` 按 `/x` 裁决，否则只写 exact deny 的路径可被尾斜杠绕过。
     fn apply(&self, request: &Request<'_>, verdict: &mut Verdict) {
-        let path = request.object;
+        let path = match request.object.strip_suffix('/') {
+            Some(trimmed) if !trimmed.is_empty() => trimmed,
+            _ => request.object,
+        };
         if let Some(targets) = self.0.get(path) {
             Rule::apply_all(&targets.exact, request, verdict);
             Rule::apply_all(&targets.prefix, request, verdict);

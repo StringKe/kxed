@@ -42,7 +42,7 @@ async fn authentication(
 
 middleware 接受可撤销 bearer token、已登录 cookie session 和显式开启的 JWT。JWT 使用固定 issuer、audience、algorithm 与 verification key 校验，再将 claims 编译为 `Identity`。JWT 保持无状态，`logout` 不撤销 JWT。HTTP 与 WebSocket upgrade 使用同一 path policy。最长匹配规则获胜，`/api` 只匹配 `/api` 与 `/api/...`，不匹配 `/apix`。
 
-`default_policy` 默认为 `anonymous`，安装 plugin 本身不会隐式保护路由。需要保护的应用应设为 `required`，再用 `anonymous_paths` 列出登录等公开入口；也可以用 `required_paths` 保护部分路由。required 路由缺少 primary guard 的身份时返回 `401`；任何路由上 `Bearer` 凭据无效都返回 `401`。`Basic` 等其他 scheme 的 `Authorization` 不是本层凭据，按无凭据交给路径策略，反向代理转发的 Basic 认证头不会让公开路由失败。路径规则按 percent-decode 后的路径匹配，配置须写解码后的形式，含 `%XX` 转义、空段、`.` 或 `..` 段的规则在启动前拒绝；无法唯一解码的请求路径返回 `400`。重复 bearer header、同一 guard 的 cookie 与 bearer 并存、已有 identity 与新凭据冲突时返回 `400`。认证存储、validator 或请求上下文不可用时返回 `503`；响应不带原因，原因类别见 [AUTH.md](../../docs/AUTH.md#存储与生命周期)。
+`default_policy` 默认为 `anonymous`，安装 plugin 本身不会隐式保护路由。需要保护的应用应设为 `required`，再用 `anonymous_paths` 列出登录等公开入口；也可以用 `required_paths` 保护部分路由。required 路由缺少 primary guard 的身份时返回 `401`；任何路由上 `Bearer` 凭据无效都返回 `401`。`Basic` 等其他 scheme 的 `Authorization` 不是本层凭据，按无凭据交给路径策略，反向代理转发的 Basic 认证头不会让公开路由失败。路径规则按 percent-decode 后的路径匹配，配置须写解码后的形式，不满足 `kxed_core::is_path_rule` 的规则在启动前拒绝，完整规则见 [AUTH.md](../../docs/AUTH.md#身份合同)；无法唯一解码的请求路径返回 `400`。重复 bearer header、同一 guard 的 cookie 与 bearer 并存、已有 identity 与新凭据冲突时返回 `400`。认证存储、validator 或请求上下文不可用时返回 `503`；响应不带原因，原因类别见 [AUTH.md](../../docs/AUTH.md#存储与生命周期)。
 
 start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为 `kxed_auth_decisions_total{guard,outcome}`。guard 是请求路径的 primary guard；路径无法解码或缺少请求上下文时记在默认 guard 下。`authenticated` 是带 primary guard 身份放行，`anonymous` 是无身份放行，`unauthorized` 是 401，`conflict` 是凭据冲突的 400，`bad_request` 是路径无法唯一解码的 400，`unavailable` 是 503。所有声明的 guard 每个 outcome 都从 0 输出，失败原因（验签、过期、撤销）不进标签。`count(guard, outcome)` 读单个计数。`render_metrics()` 同时输出进程内 `kxed_auth_unavailable_total{cause}`，每个 `UnavailableCause` 都从 0 输出，语义与日志限流见 [AUTH.md](../../docs/AUTH.md)。启用 kxed facade 的 `auth` feature 时固定 renderer 把 `render_metrics()` 写进 `/metrics`。
 
@@ -56,7 +56,7 @@ start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为
 | `auth.guard_paths` | `[]` | `{ prefix, guard }`，最长前缀选择 primary guard |
 | `auth.guards.<guard>.stateful` | 无 | 该 guard 的认证配置，整体覆盖 `auth.stateful` |
 | `auth.default_policy` | `anonymous` | `anonymous` 或 `required` |
-| `auth.anonymous_paths` | `[]` | 与 required path 合计最多 64 条，每条最多 256 bytes |
+| `auth.anonymous_paths` | `[]` | 与 required path 合计最多 64 条，每条最多 512 bytes |
 | `auth.required_paths` | `[]` | 绝对 path prefix，不含 query、fragment 或结尾 `/` |
 | `auth.max_bearer_bytes` | `8192` | `128..=16384` |
 | `auth.stateful.*` | 见认证合同 | 有效期、闲置超时、会话容量、存储期限与清理预算 |
@@ -82,7 +82,7 @@ JWT 默认关闭。开启时必须同时配置至少一个 issuer、audience 与
 | `auth.jwt.validate_not_before` | `true` | 校验已有 `nbf` claim |
 | `auth.jwt.require_not_before` | `false` | 为 `true` 时同时要求开启校验 |
 | `auth.jwt.require_type` | `false` | 为 `true` 时要求 header `typ=JWT` |
-| `auth.jwt.tenant_claim` | `null` | 可选 identity tenant claim |
+| `auth.jwt.tenant_claim` | `null` | identity tenant 取自的 claim；JWT 缺少该 claim 时身份没有 tenant，claim 不是非空字符串时拒绝，见 [AUTH.md](../../docs/AUTH.md#身份方式) |
 | `auth.jwt.metadata_claims` | `[]` | 最多 16 个唯一 name 与 claim mapping |
 | `auth.jwt.keys` | `[]` | 最多 32 把 key；多 key 时每把都要唯一 `kid`；`issuers` 多于一个时每把都要设置 `issuer`；可选 `guard` 覆盖 `auth.jwt.guard` |
 

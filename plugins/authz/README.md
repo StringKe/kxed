@@ -24,9 +24,9 @@ kxed-plugin-authz = "0.1"
 
 public 与 protected path 合计最多 128 条。principal、domain、object、action 和 path 都有固定 byte 上限；同一 policy key 的 duplicate 或 allow/deny conflict、非法 method 和 wildcard object 在 startup 前拒绝。不同 key 的重叠 policy 可以共存，运行时由 deny effect 覆盖 allow。
 
-path rule 一律按段边界前缀匹配，覆盖自身与全部下级路径：`public_paths = ["/api/health"]` 同时公开 `/api/health/debug`。path rule 没有精确匹配形式，只针对单个路径的授权用 `object_match = "exact"` 的 policy 表达。
+path rule 一律按段边界前缀匹配，覆盖自身与全部下级路径：`public_paths = ["/api/health"]` 同时公开 `/api/health/debug`。path rule 没有精确匹配形式，只针对单个路径的授权用 `object_match = "exact"` 的 policy 表达。exact policy `/x` 同时覆盖尾斜杠形式 `/x/`，不覆盖 `/x/y`。
 
-path rule 与 policy object 按 percent-decode 后的请求路径匹配，与 axum 路由参数和静态文件服务看到的路径一致；配置写解码后的形式，含 `%XX` 转义、空段、`.` 或 `..` 段的路径在启动前拒绝。规则文本不能含 `?` 或 `#`；请求路径中 `%3F`、`%23` 解码出的 `?`、`#` 只是段内字符，由父前缀规则裁决，例如 `/docs` prefix 覆盖 `/docs/a%3Fb`，但不覆盖同级的 `/docs%3Fx`。
+path rule 与 policy object 按 percent-decode 后的请求路径匹配，与 axum 路由参数和静态文件服务看到的路径一致；配置写解码后的形式，合法性由 `kxed_core::is_path_rule` 判定，完整规则见 [认证合同](../../docs/AUTH.md#身份合同)。请求路径中 `%3F`、`%23` 解码出的 `?`、`#` 只是段内字符，由父前缀规则裁决，例如 `/docs` prefix 覆盖 `/docs/a%3Fb`，但不覆盖同级的 `/docs%3Fx`。
 
 ## 多用户体系
 

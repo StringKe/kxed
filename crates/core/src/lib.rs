@@ -30,10 +30,11 @@ pub use handler::{AppCtx, AppErr, Authenticated, Guard};
 #[doc(hidden)]
 pub use kind::kind_of;
 pub use request::{
-    canonical_path, is_decoded_path, GuardName, GuardNameError, Identity, IdentityError,
-    IdentitySet, IdentitySetError, PathPrefixTable, RequestContext, MAX_GUARD_NAME_BYTES,
+    canonical_path, is_path_rule, GuardName, GuardNameError, Identity, IdentityError, IdentitySet,
+    IdentitySetError, PathPrefixTable, RequestContext, MAX_GUARD_NAME_BYTES,
     MAX_IDENTITY_METADATA_ENTRIES, MAX_IDENTITY_METADATA_KEY_BYTES,
-    MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_REQUEST_GUARDS, RESERVED_ACTOR_TYPES,
+    MAX_IDENTITY_METADATA_VALUE_BYTES, MAX_PATH_RULE_BYTES, MAX_REQUEST_GUARDS,
+    RESERVED_ACTOR_TYPES,
 };
 pub use transport::{
     catch_route_conflict, claims_reserved_http_path, is_reserved_http_path, ConnectionSink, Ws,

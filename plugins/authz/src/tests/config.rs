@@ -1,6 +1,6 @@
 use super::support::policy;
 use crate::AuthorizationConfig;
-use kxed_core::{ConfigLoader, ConfigSection};
+use kxed_core::{is_path_rule, ConfigLoader, ConfigSection, MAX_PATH_RULE_BYTES};
 use serde_json::json;
 
 fn load(path: &str, value: serde_json::Value) -> Result<(), String> {
@@ -114,6 +114,42 @@ fn path_rules_and_policy_objects_must_be_written_in_decoded_form() {
         json!(["/files/my docs", "/100%"])
     )
     .is_ok());
+}
+
+/// auth 与 authz 按同一条 `is_path_rule` 校验路径规则，同一规则不能只被其中一个 plugin 接受。
+#[test]
+fn every_authorization_path_rule_follows_the_shared_core_rule() {
+    let longest = format!("/{}", "x".repeat(MAX_PATH_RULE_BYTES - 1));
+    let oversized = format!("{longest}x");
+    let accepted = ["/", "/api", longest.as_str()];
+    let rejected = [
+        "",
+        "api",
+        "/api/",
+        "/a?b",
+        "/a#b",
+        "/a\tb",
+        "/a\u{7f}",
+        "/%61",
+        oversized.as_str(),
+    ];
+    for (paths, valid) in [(&accepted[..], true), (&rejected[..], false)] {
+        for path in paths {
+            assert_eq!(is_path_rule(path), valid, "{path}");
+            for key in [
+                "authorization.public_paths",
+                "authorization.protected_paths",
+            ] {
+                assert_eq!(load(key, json!([path])).is_ok(), valid, "{key} {path}");
+            }
+            let rule = policy("identity", "alice", "t", path, "exact", "GET", "deny");
+            assert_eq!(
+                load("authorization.policies", json!([rule])).is_ok(),
+                valid,
+                "{path}"
+            );
+        }
+    }
 }
 
 #[test]

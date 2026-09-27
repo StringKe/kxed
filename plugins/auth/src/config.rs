@@ -1,11 +1,10 @@
 use crate::{JwtConfig, JwtKeyConfig, StatefulAuthConfig};
-use kxed_core::{is_decoded_path, ConfigError, ConfigSection, GuardName};
+use kxed_core::{is_path_rule, ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 
 const MAX_PATH_RULES: usize = 64;
-const MAX_PATH_BYTES: usize = 256;
 const MAX_ARGON2_CONCURRENCY: usize = 32;
 const MAX_ARGON2_MEMORY_KIB: u32 = 262_144;
 const MAX_ARGON2_TOTAL_MEMORY_KIB: u64 = 524_288;
@@ -189,9 +188,9 @@ fn validate_guard_paths(rules: &[GuardPathConfig]) -> Result<(), ConfigError> {
     }
     let mut seen = HashSet::new();
     for rule in rules {
-        if !valid_path(&rule.prefix) || !seen.insert(rule.prefix.as_str()) {
+        if !is_path_rule(&rule.prefix) || !seen.insert(rule.prefix.as_str()) {
             return Err(section_error(
-                "auth.guard_paths prefixes must be unique decoded absolute paths without query, fragment, %XX escapes, or empty, `.` or `..` segments; a decoded path that still contains `?`, `#` or %XX needs a rule on its parent prefix",
+                "auth.guard_paths prefixes must be unique path rules accepted by kxed_core::is_path_rule: decoded absolute paths of at most 512 bytes without trailing `/`, `?`, `#`, control characters, %XX escapes, or empty, `.` or `..` segments; a decoded path that still contains `?`, `#` or %XX needs a rule on its parent prefix",
             ));
         }
     }
@@ -242,9 +241,9 @@ fn validate_paths(anonymous: &[String], required: &[String]) -> Result<(), Confi
     }
     let mut seen = HashSet::new();
     for path in anonymous.iter().chain(required) {
-        if !valid_path(path) {
+        if !is_path_rule(path) {
             return Err(section_error(
-                "authentication paths must be decoded absolute paths without query, fragment, %XX escapes, or empty, `.` or `..` segments; a decoded path that still contains `?`, `#` or %XX needs a rule on its parent prefix",
+                "authentication paths must be path rules accepted by kxed_core::is_path_rule: decoded absolute paths of at most 512 bytes without trailing `/`, `?`, `#`, control characters, %XX escapes, or empty, `.` or `..` segments; a decoded path that still contains `?`, `#` or %XX needs a rule on its parent prefix",
             ));
         }
         if !seen.insert(path) {
@@ -254,16 +253,6 @@ fn validate_paths(anonymous: &[String], required: &[String]) -> Result<(), Confi
         }
     }
     Ok(())
-}
-
-fn valid_path(path: &str) -> bool {
-    !path.is_empty()
-        && path.len() <= MAX_PATH_BYTES
-        && path.starts_with('/')
-        && (path == "/" || !path.ends_with('/'))
-        && !path.contains(['?', '#'])
-        && !path.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
-        && is_decoded_path(path)
 }
 
 pub(crate) fn section_error(message: impl Into<String>) -> ConfigError {

@@ -21,19 +21,24 @@ pub fn canonical_path(raw: &str) -> Option<Cow<'_, str>> {
     Some(decoded)
 }
 
-/// 规则文本里的 `%XX` 无法区分是未解码的转义还是解码后的字面值，一律拒绝，空段与点段同样拒绝。
-/// 因此解码后仍含 `%XX` 的请求路径（原始 `/%2541` 解码为 `/%41`）不能单独写规则，只能由父前缀覆盖。
-/// 不构成转义的字面 `%` 没有歧义，允许。
-pub fn is_decoded_path(path: &str) -> bool {
+pub const MAX_PATH_RULE_BYTES: usize = 512;
+
+/// auth 与 authz 全部路径规则的唯一合法性标准，完整规则见 `docs/AUTH.md` 身份合同。
+/// `?`、`#`、`%XX` 在规则文本里分不清是 URL 语法还是解码后的字面值，一律拒绝，解码后仍含它们的请求路径只能由父前缀覆盖。
+/// 尾斜杠形式由不带尾斜杠的规则覆盖，所以规则本身不以 `/` 结尾。
+pub fn is_path_rule(path: &str) -> bool {
     let escaped = path.as_bytes().windows(3).any(|window| {
         window[0] == b'%' && window[1].is_ascii_hexdigit() && window[2].is_ascii_hexdigit()
     });
-    path == "/"
-        || (path.starts_with('/')
-            && !escaped
-            && path[1..]
-                .split('/')
-                .all(|segment| !matches!(segment, "" | "." | "..")))
+    path.len() <= MAX_PATH_RULE_BYTES
+        && !path.contains(['?', '#'])
+        && !path.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
+        && (path == "/"
+            || (path.starts_with('/')
+                && !escaped
+                && path[1..]
+                    .split('/')
+                    .all(|segment| !matches!(segment, "" | "." | ".."))))
 }
 
 /// `prefix` 覆盖自身与段边界下的子路径，`/` 覆盖全部路径；`/docs` 不覆盖 `/docsx`。
@@ -86,10 +91,11 @@ fn slashes(path: &str) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_decoded_path, PathPrefixTable};
+    use super::{is_path_rule, PathPrefixTable, MAX_PATH_RULE_BYTES};
 
     #[test]
-    fn only_paths_equal_to_their_decoded_form_are_valid_rules() {
+    fn only_bounded_paths_equal_to_their_decoded_form_are_valid_rules() {
+        let longest = format!("/{}", "x".repeat(MAX_PATH_RULE_BYTES - 1));
         for path in [
             "/",
             "/api",
@@ -98,10 +104,17 @@ mod tests {
             "/a%2",
             "/%zz/b",
             "/café",
+            longest.as_str(),
         ] {
-            assert!(is_decoded_path(path), "{path}");
+            assert!(is_path_rule(path), "{path}");
         }
+        let oversized = format!("{longest}x");
         for path in [
+            oversized.as_str(),
+            "/a?b",
+            "/a#b",
+            "/a\tb",
+            "/a\u{7f}",
             "",
             "api",
             "/files/my%20docs",
@@ -114,7 +127,7 @@ mod tests {
             "/a/..",
             "/a/./b",
         ] {
-            assert!(!is_decoded_path(path), "{path}");
+            assert!(!is_path_rule(path), "{path}");
         }
     }
 
