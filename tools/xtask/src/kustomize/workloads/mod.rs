@@ -66,7 +66,7 @@ fn validate_deployment(deployment: &Value, rollback: bool, clustered: bool) -> R
     hardening::validate_container_security(container, name)?;
     hardening::validate_image(container, name)?;
     validate_environment(&env, component, name, rollback)?;
-    validate_config_layer(container, &env, name)?;
+    validate_config_layer(container, pod, &env, name)?;
     if rollback {
         contract(
             integer(deployment, &["spec", "replicas"]) == Some(1),
@@ -81,16 +81,35 @@ fn validate_deployment(deployment: &Value, rollback: bool, clustered: bool) -> R
     Ok(())
 }
 
-/// secret 只叠加在 image 的 `/etc/kxed` 基础层上；改 `KXED_CONFIG_DIR` 会整体丢弃基础层。
+/// secret 只叠加在 image 的 `/etc/kxed` 基础层上；改 `KXED_CONFIG_DIR` 或挂载覆盖其上级目录都会整体丢弃基础层。
 const SECRET_DIR: &str = "/etc/kxed/environments/production";
+const SECRET_NAME: &str = "kxed-resources";
 
-fn validate_config_layer(container: &Value, env: &HashMap<&str, &Value>, name: &str) -> Result<()> {
-    let mounted = super::helpers::sequence_or_empty(container, "volumeMounts", name)?
+fn validate_config_layer(
+    container: &Value,
+    pod: &Value,
+    env: &HashMap<&str, &Value>,
+    name: &str,
+) -> Result<()> {
+    let mounts = super::helpers::sequence_or_empty(container, "volumeMounts", name)?;
+    let shadows_base = mounts.iter().any(|mount| {
+        text(mount, &["mountPath"]).is_some_and(|path| {
+            let path = path.trim_end_matches('/');
+            SECRET_DIR.starts_with(&format!("{path}/"))
+        })
+    });
+    let secret_volumes = mounts
         .iter()
-        .any(|mount| text(mount, &["mountPath"]) == Some(SECRET_DIR));
+        .filter(|mount| text(mount, &["mountPath"]) == Some(SECRET_DIR))
+        .map(|mount| text(mount, &["name"]))
+        .collect::<Vec<_>>();
+    let volumes = super::helpers::sequence_or_empty(pod, "volumes", name)?;
+    let from_secret = matches!(secret_volumes.as_slice(), [Some(volume)] if volumes.iter().any(|entry| {
+        text(entry, &["name"]) == Some(volume) && text(entry, &["secret", "secretName"]) == Some(SECRET_NAME)
+    }));
     contract(
-        !env.contains_key("KXED_CONFIG_DIR") && mounted,
-        format!("Deployment/{name} must keep the image config base layer and mount its secrets at {SECRET_DIR}"),
+        !env.contains_key("KXED_CONFIG_DIR") && !shadows_base && from_secret,
+        format!("Deployment/{name} must keep the image config base layer and mount Secret {SECRET_NAME} at {SECRET_DIR}"),
     )
 }
 

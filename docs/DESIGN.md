@@ -892,7 +892,7 @@ HTTP 固定 pipeline 由 Security、Session、Auth 和 Authz Plugin 提供 body 
 - Fabric/gossip bind 到私网，advertise 为实例私网 IP，seed 指向任一已有 gossip 地址。
 - public listener 和 mesh listener 使用不同 Security Group rule。
 - 安装前核对 release SHA-256；unit 固定 `LimitNOFILE=65536`、SIGTERM 和20秒stop timeout。
-- 五个 distributed preset 设 `KXED_CONFIG_DIR=/etc/kxed/config`，PSK 由运维放在该目录的 TOML 中，env 文件不承载密钥；三个拆分角色 preset 另设 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，运维端口只在 loopback 上。
+- 五个 distributed preset 设 `KXED_CONFIG_DIR=/etc/kxed/config`，该目录顶层是与 image 相同的基础配置，PSK、Task 存储与签名密钥由运维放在 `environments/production/` overlay 的 TOML 中按字段叠加，env 文件不承载密钥；三个拆分角色 preset 另设 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，运维端口只在 loopback 上。
 
 EC2 的 PSK 采用是 fail-open 的：`kxed.service` 是全部 preset 共用的一份 unit，如果加 `ExecStartPre` 强制检查 `fabric.toml` 存在，seeds 为空、根本不需要 PSK 的两个 N=1 preset 也会起不来。因此资产只声明密钥来源并禁止内联明文。部分进程缺失时，持 PSK 的 seed 把缺失进程的 Syn 计入 `kxed_fabric_gossip_auth_reject_total` 并触发对应告警；全部进程都缺失时 mesh 整体以无认证方式运行，这个指标不增长，只能由投放流程确认文件存在。
 

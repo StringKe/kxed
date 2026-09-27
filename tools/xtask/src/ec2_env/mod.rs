@@ -150,7 +150,7 @@ fn validate(env: &Environment, preset: &Preset) -> Result<()> {
 }
 
 /// PSK 是全 mesh 共享密钥，写进 `EnvironmentFile` 会同时落进仓库和 `/proc/<pid>/environ`；
-/// N>1 preset 因此只声明挂载目录，由运维在 `/etc/kxed/config/fabric.toml` 里提供取值。
+/// N>1 preset 因此只声明挂载目录，由运维在 `/etc/kxed/config/environments/production/fabric.toml` 里提供取值。
 /// 拆分角色的 preset 另外把 ops endpoint 移到只监听 loopback 的运维端口。
 fn validate_operations(env: &Environment, preset: &Preset) -> Result<()> {
     absent(env, "KXED__FABRIC__PSK")?;

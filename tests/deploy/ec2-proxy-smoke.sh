@@ -11,7 +11,9 @@ app_container=""
 proxy_container=""
 key_dir="$(mktemp -d)"
 jwt_key_file="$key_dir/access_jwt_key"
-access_config="$key_dir/access.toml"
+config_dir="$key_dir/config"
+production_dir="$config_dir/environments/production"
+access_config="$production_dir/access.toml"
 
 require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -122,9 +124,7 @@ run_nginx() {
     --env-file deploy/ec2/kxed-n1-nginx.env \
     --read-only \
     --volume /var/lib/kxed \
-    --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
-    --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
-    --volume "$access_config:/etc/kxed/config/access.toml:ro" \
+    --volume "$config_dir:/etc/kxed/config:ro" \
     --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
     --cap-drop ALL \
     --security-opt no-new-privileges \
@@ -152,9 +152,7 @@ run_caddy() {
     --env-file deploy/ec2/kxed-n1-caddy.env \
     --read-only \
     --volume /var/lib/kxed \
-    --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
-    --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
-    --volume "$access_config:/etc/kxed/config/access.toml:ro" \
+    --volume "$config_dir:/etc/kxed/config:ro" \
     --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
     --cap-drop ALL \
     --security-opt no-new-privileges \
@@ -189,9 +187,7 @@ start_split_public() {
     --env KXED__FABRIC__PLACEMENT__QUORUM=1 \
     --read-only \
     --volume /var/lib/kxed \
-    --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
-    --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
-    --volume "$access_config:/etc/kxed/config/access.toml:ro" \
+    --volume "$config_dir:/etc/kxed/config:ro" \
     --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
     --cap-drop ALL \
     --security-opt no-new-privileges \
@@ -249,10 +245,13 @@ require_command docker
 require_command cargo
 require_command curl
 
-# EC2 从配置目录读取签名密钥；测试容器挂载本轮随机生成的 access.toml，smoke 用同一把密钥签发 token。
+# 与生产 EC2 同布局：基础层原样保留，Task 存储与签名密钥只经 production overlay 叠加，不整体替换基础层文件。
+cp -R examples/full-backend/config "$config_dir"
+mkdir -p "$production_dir"
+cp deploy/ec2/tasks-local.toml "$production_dir/tasks.toml"
 head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
 printf 'jwt_key_base64 = "%s"\n' "$(cat "$jwt_key_file")" >"$access_config"
-chmod 0644 "$access_config"
+chmod -R a+rX "$config_dir"
 # 示例配置只在 local overlay 带 cookie 密钥；production 容器经环境收到本轮随机密钥，值不出现在 argv。
 KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
 export KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64

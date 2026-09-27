@@ -45,17 +45,26 @@ sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system
 | public | `true` | `false` | `false` |
 | background | `false` | `true` | `true` |
 
-每台实例都运行同一个 binary。全部 preset 设置 `KXED_CONFIG_DIR=/etc/kxed/config`。启动前必须在该目录提供 `tasks.toml`，unit 按 env 文件里的 `KXED_CONFIG_DIR` 检查 `${KXED_CONFIG_DIR}/tasks.toml` 可读，目录拼错时 unit 与应用都拒绝启动，不会回落到本机 SQLite；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
-
-这个目录还必须提供 full-backend 的业务配置，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `access.toml` 的 JWT 签名密钥；启用 external resources 时同时提供 Redis 与 Session store 配置。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 只在本机测试容器挂载 `examples/full-backend/config`，再用 `tasks-local.toml` 覆盖 Task 存储，挂载本次随机生成的 `access.toml`，并经环境注入本次随机生成的 session cookie 密钥；示例配置只在 `local` overlay 带 cookie 演示密钥，production 不加载它。
-
-`access.toml` 的 `jwt_key_base64` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/access.toml` 可读，应用在密钥缺失或为空时拒绝启动。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
+每台实例都运行同一个 binary。全部 preset 设置 `KXED_CONFIG_DIR=/etc/kxed/config`。该目录分两层，与 image 的 `/etc/kxed` 布局相同：顶层是 `examples/full-backend/config` 的基础配置（server、session cookie 名、Task 并发、database 连接池、Fabric cluster id 等），`environments/production/` 是部署方的 production overlay，只写存储地址与密钥，按字段叠加在同名基础文件之上。基础文件不能被部署方的文件整体替换，否则基础层字段会退回框架默认值。安装基础层：
 
 ```bash
 sudo install -d -o root -g kxed -m 0750 /etc/kxed/config
+sudo cp -R examples/full-backend/config/. /etc/kxed/config/
+sudo chown -R root:kxed /etc/kxed/config
+sudo chmod -R u=rwX,g=rX,o= /etc/kxed/config
+sudo install -d -o root -g kxed -m 0750 /etc/kxed/config/environments/production
+```
+
+`environments/local/` 带演示密钥，只在 `KXED_ENV=local` 时加载，production 不读取它。启动前必须在 overlay 提供 `tasks.toml`，unit 按 env 文件里的 `KXED_CONFIG_DIR` 与 `KXED_ENV` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/tasks.toml` 可读，目录拼错时 unit 与应用都拒绝启动，不会回落到本机 SQLite；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
+
+overlay 还必须提供 full-backend 的生产取值，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `access.toml` 的 JWT 签名密钥；启用 external resources 时同时提供 Redis 与 Session store 配置。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 在本机测试容器使用同一布局：复制 `examples/full-backend/config` 作为基础层，把 `tasks-local.toml` 与本次随机生成的 `access.toml` 放进 production overlay，并经环境注入本次随机生成的 session cookie 密钥。
+
+`access.toml` 的 `jwt_key_base64` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/access.toml` 可读，应用在密钥缺失或为空时拒绝启动。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
+
+```bash
 key="$(openssl rand -base64 48)"
 printf 'jwt_key_base64 = "%s"\n' "$key" \
-  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/access.toml
+  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/access.toml
 ```
 
 `session.toml` 的 cookie 保护密钥解码后至少 64 字节，production 缺少或为空时同样拒绝启动。unit 不检查这个文件，缺失时由应用启动失败报告。同一 target group 后的全部实例必须写入同一把密钥，否则请求换到另一台实例时 cookie 验签失败：
@@ -63,24 +72,24 @@ printf 'jwt_key_base64 = "%s"\n' "$key" \
 ```bash
 cookie_key="$(openssl rand 64 | base64 | tr -d '\n')"
 printf '[cookie.protection]\nmode = "signed"\nkey_base64 = "%s"\n' "$cookie_key" \
-  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/session.toml
+  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/session.toml
 ```
 
 仅使用本机持久数据时安装 SQLite 配置：
 
 ```bash
-sudo install -o root -g kxed -m 0640 deploy/ec2/tasks-local.toml /etc/kxed/config/tasks.toml
+sudo install -o root -g kxed -m 0640 deploy/ec2/tasks-local.toml /etc/kxed/config/environments/production/tasks.toml
 ```
 
-跨实例执行时，部署方必须向全部实例提供同一共享数据库 URL 和 namespace；数据库不能是每台机器各自的 SQLite 文件。`tasks.toml` 的 `[storage]` 必须设置实际 `url`，建议显式设置 `namespace = "kxed-production"`。URL 由 secret manager 提供，文件以 `root:kxed`、`0640` 安装，不能提交凭据。连接池与超时字段见 [Task 存储合同](../../capabilities/task/STORAGE.md)。
+跨实例执行时，部署方必须向全部实例提供同一共享数据库 URL 和 namespace；数据库不能是每台机器各自的 SQLite 文件。overlay `tasks.toml` 的 `[storage]` 必须设置实际 `url`，建议显式设置 `namespace = "kxed-production"`。URL 由 secret manager 提供，文件以 `root:kxed`、`0640` 安装，不能提交凭据。连接池与超时字段见 [Task 存储合同](../../capabilities/task/STORAGE.md)。
 
 full-backend image 和 binary 已启用 SQLite、PostgreSQL 与 MySQL Task 驱动。自行组合 facade 的应用按数据源选择 `task-sqlite`、`task-postgres` 或 `task-mysql` feature。扩缩容和滚动替换必须保留数据源与 namespace，不能用本机示例覆盖共享存储。
 
-distributed preset 的 Fabric 预共享密钥也由运维放进该目录，env 文件本身不承载密钥：
+distributed preset 的 Fabric 预共享密钥也由运维放进 production overlay，env 文件本身不承载密钥：
 
 ```bash
 printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
-  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/fabric.toml
+  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/fabric.toml
 ```
 
 同一执行面的全部实例必须写入同一个 PSK。unit 的文件检查只保证 Task 与 access 配置存在，不验证 `fabric.toml`；缺失 Fabric PSK 时 mesh 仍可能以未认证模式启动。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。

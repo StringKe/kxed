@@ -190,6 +190,23 @@ runtime_check_private_metrics() {
   runtime_assert_private_metrics "$private_metrics" "${#runtime_protocol_options[@]}"
 }
 
+# cookie 名只在 image 基础层 session.toml 里；Secret overlay 覆盖或替换了基础层时回落到框架默认名。
+runtime_check_config_layer() {
+  local deployment headers
+  deployment=kxed
+  if [[ "${#runtime_protocol_options[@]}" -ne 0 ]]; then
+    deployment=kxed-public
+  fi
+  headers="$(runtime_kube -n kxed exec "deployment/$deployment" -- \
+    curl --fail --silent --output /dev/null --dump-header - "http://127.0.0.1:8080/plugins")"
+  if ! grep -qi '^set-cookie: kxed_full_backend=' <<<"$headers"; then
+    echo "FAIL: Deployment/$deployment did not load the image config base layer session cookie name" >&2
+    printf '%s\n' "$headers" | grep -i '^set-cookie:' | sed 's/=.*/=<redacted>/' >&2 || true
+    return 1
+  fi
+  echo "PASS: Deployment/$deployment runs with the image config base layer under the Secret overlay"
+}
+
 runtime_require_metric_line() {
   if ! grep -q -- "$1" <<<"$2"; then
     echo "FAIL: private Pod metrics lack a line matching: $1" >&2

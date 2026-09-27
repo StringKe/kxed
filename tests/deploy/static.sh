@@ -142,6 +142,8 @@ require_match '^KillSignal=SIGTERM$' deploy/ec2/kxed.service
 require_match '^TimeoutStopSec=20s$' deploy/ec2/kxed.service
 require_match '^LimitNOFILE=65536$' deploy/ec2/kxed.service
 require_match '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256$' deploy/ec2/kxed.service
+require_match '^ExecStartPre=/usr/bin/test -r \$\{KXED_CONFIG_DIR\}/environments/\$\{KXED_ENV\}/tasks\.toml$' deploy/ec2/kxed.service
+require_match '^ExecStartPre=/usr/bin/test -r \$\{KXED_CONFIG_DIR\}/environments/\$\{KXED_ENV\}/access\.toml$' deploy/ec2/kxed.service
 require_match '^NoNewPrivileges=true$' deploy/ec2/kxed.service
 require_match '^ProtectSystem=strict$' deploy/ec2/kxed.service
 if command -v systemd-analyze >/dev/null 2>&1 || [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then

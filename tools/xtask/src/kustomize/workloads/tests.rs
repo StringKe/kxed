@@ -33,25 +33,68 @@ fn background_operations_listener_stays_on_loopback() {
 /// 换配置目录会丢掉 image 基础层，同一 image 在各拓扑下的 cookie、容量与超时就不再一致。
 #[test]
 fn secrets_overlay_the_image_config_instead_of_replacing_it() {
-    let container = |path: &str| {
-        serde_yaml_ng::to_value(serde_json::json!({
-            "volumeMounts": [{"name": "resources", "mountPath": path, "readOnly": true}]
-        }))
-        .unwrap()
-    };
-    let overlay = container("/etc/kxed/environments/production");
-    validate_config_layer(&overlay, &HashMap::new(), "kxed-test").unwrap();
+    let secret_pod = pod(&[("resources", Some("kxed-resources"))]);
+    let overlay = container(&[("resources", "/etc/kxed/environments/production")]);
+    validate_config_layer(&overlay, &secret_pod, &HashMap::new(), "kxed-test").unwrap();
     let replaced = value("/run/kxed-config");
     let env = HashMap::from([("KXED_CONFIG_DIR", &replaced)]);
-    for (container, env) in [
-        (&overlay, &env),
-        (&container("/run/kxed-config"), &HashMap::new()),
+    let error = config_layer_error(&overlay, &secret_pod, &env);
+    assert!(error.contains("image config base layer"), "{error}");
+    let elsewhere = container(&[("resources", "/run/kxed-config")]);
+    let error = config_layer_error(&elsewhere, &secret_pod, &HashMap::new());
+    assert!(error.contains("image config base layer"), "{error}");
+}
+
+/// 同一路径若挂的不是 `kxed-resources`，或上级目录被整卷覆盖，基础层或生产取值都会丢失。
+#[test]
+fn production_overlay_comes_from_the_resources_secret_without_shadowing_the_base() {
+    let overlay = container(&[("resources", "/etc/kxed/environments/production")]);
+    for other in [
+        pod(&[("resources", Some("other-secret"))]),
+        pod(&[("resources", None)]),
+        pod(&[]),
     ] {
-        let error = validate_config_layer(container, env, "kxed-test")
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("image config base layer"), "{error}");
+        let error = config_layer_error(&overlay, &other, &HashMap::new());
+        assert!(error.contains("Secret kxed-resources"), "{error}");
     }
+    let secret_pod = pod(&[("resources", Some("kxed-resources")), ("base", None)]);
+    for shadow in ["/etc/kxed", "/etc/kxed/", "/etc/kxed/environments"] {
+        let shadowed = container(&[
+            ("resources", "/etc/kxed/environments/production"),
+            ("base", shadow),
+        ]);
+        let error = config_layer_error(&shadowed, &secret_pod, &HashMap::new());
+        assert!(
+            error.contains("image config base layer"),
+            "{shadow}: {error}"
+        );
+    }
+}
+
+fn container(mounts: &[(&str, &str)]) -> Value {
+    let mounts: Vec<_> = mounts
+        .iter()
+        .map(|(name, path)| serde_json::json!({"name": name, "mountPath": path, "readOnly": true}))
+        .collect();
+    serde_yaml_ng::to_value(serde_json::json!({ "volumeMounts": mounts })).unwrap()
+}
+
+/// `None` 表示非 Secret 卷，例如整目录 ConfigMap。
+fn pod(volumes: &[(&str, Option<&str>)]) -> Value {
+    let volumes: Vec<_> = volumes
+        .iter()
+        .map(|(name, secret)| match secret {
+            Some(secret) => serde_json::json!({"name": name, "secret": {"secretName": secret}}),
+            None => serde_json::json!({"name": name, "configMap": {"name": "kxed-config"}}),
+        })
+        .collect();
+    serde_yaml_ng::to_value(serde_json::json!({ "volumes": volumes })).unwrap()
+}
+
+fn config_layer_error(container: &Value, pod: &Value, env: &HashMap<&str, &Value>) -> String {
+    validate_config_layer(container, pod, env, "kxed-test")
+        .unwrap_err()
+        .to_string()
 }
 
 #[test]

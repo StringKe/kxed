@@ -70,5 +70,6 @@ if ! runtime_run_protocol_smoke "$node_address" "$http_port" "$tcp_port" "$udp_p
   exit 1
 fi
 runtime_check_private_metrics
+runtime_check_config_layer
 
 echo "PASS: ingress-nginx carried HTTP and WebSocket, and L4 Services carried TCP and UDP"

@@ -77,8 +77,9 @@ fi
 compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s -- \
   "$resource_mode" "$redis_status" <<'SCRIPT'
     cookie=/tmp/kxed-plugin-cookie
-    first="$(curl --fail --silent --cookie-jar "$cookie" http://127.0.0.1:8080/plugins)"
-    second="$(curl --fail --silent --cookie "$cookie" http://127.0.0.1:8080/plugins)"
+    # 代理拓扑的限流只按转发头取 key，绕过代理的直连请求要自带来源地址。
+    first="$(curl --fail --silent --header 'X-Forwarded-For: 127.0.0.1' --cookie-jar "$cookie" http://127.0.0.1:8080/plugins)"
+    second="$(curl --fail --silent --header 'X-Forwarded-For: 127.0.0.1' --cookie "$cookie" http://127.0.0.1:8080/plugins)"
     # cookie 名来自 image 基础层 session.toml，缺这一层时回落到框架默认名。
     grep -Fq "kxed_full_backend" "$cookie"
     printf "%s\n" "$first" | grep -Fq "\"visits\":1"
