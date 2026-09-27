@@ -8,7 +8,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// owner 侧大响应暂存表。预算耗尽时拒绝新建 stream，绝不淘汰已被拉取过
-/// 块的条目；条目在全部块取走或 TTL 到期后释放。
+/// 块的条目；条目在全部读者取走全部块或 TTL 到期后释放。请求回复与 relay
+/// 扇出各占一份 `budget_bytes`：尽力而为的扇出积压不能让首屏与命令回复失败。
 pub(crate) struct StreamStage {
     inner: Mutex<StageInner>,
     budget_bytes: usize,
@@ -18,16 +19,52 @@ pub(crate) struct StreamStage {
     rejected_total: AtomicU64,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pool {
+    Reply,
+    Relay,
+}
+
 struct StageInner {
     next_stream: u64,
-    total_bytes: usize,
+    reply_bytes: usize,
+    relay_bytes: usize,
     entries: HashMap<u64, StagedReply>,
 }
 
 pub(crate) struct StagedReply {
     chunks: Vec<Bytes>,
     created_at: Instant,
-    fetched_chunks: u32,
+    pool: Pool,
+    pending_fetches: usize,
+}
+
+impl StageInner {
+    fn pool_bytes(&mut self, pool: Pool) -> &mut usize {
+        match pool {
+            Pool::Reply => &mut self.reply_bytes,
+            Pool::Relay => &mut self.relay_bytes,
+        }
+    }
+
+    fn release(&mut self, stream: u64) {
+        if let Some(entry) = self.entries.remove(&stream) {
+            let used = self.pool_bytes(entry.pool);
+            *used = used.saturating_sub(entry.total_len());
+        }
+    }
+
+    fn expire(&mut self, now: Instant, ttl: Duration) {
+        let expired: Vec<u64> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| now.duration_since(entry.created_at) >= ttl)
+            .map(|(stream, _)| *stream)
+            .collect();
+        for stream in expired {
+            self.release(stream);
+        }
+    }
 }
 
 impl StreamStage {
@@ -35,7 +72,8 @@ impl StreamStage {
         Self {
             inner: Mutex::new(StageInner {
                 next_stream: 0,
-                total_bytes: 0,
+                reply_bytes: 0,
+                relay_bytes: 0,
                 entries: HashMap::new(),
             }),
             budget_bytes,
@@ -47,68 +85,79 @@ impl StreamStage {
     }
 
     pub(crate) fn stage(&self, reply: Bytes) -> Result<(u64, u32, u32), StageRejected> {
-        let chunks = chunk_reply(reply);
+        self.stage_in(Pool::Reply, reply, 1)
+    }
+
+    /// 一条扇出载荷对所有 peer 共用同一份字节与同一个 stream：预算只计一次，
+    /// 条目在 `readers` 个 peer 都取完全部块后释放。
+    pub(crate) fn stage_relay(
+        &self,
+        payload: Bytes,
+        readers: usize,
+    ) -> Result<(u64, u32, u32), StageRejected> {
+        self.stage_in(Pool::Relay, payload, readers.max(1))
+    }
+
+    /// tell 未送达的 peer 永远不会来拉取，提前退出读者名单以免条目占满 TTL。
+    pub(crate) fn forfeit(&self, stream: u64) {
+        let mut guard = self.inner.lock().expect("Livecell stream stage");
+        let Some(entry) = guard.entries.get_mut(&stream) else {
+            return;
+        };
+        entry.pending_fetches = entry.pending_fetches.saturating_sub(entry.chunks.len());
+        if entry.pending_fetches == 0 {
+            guard.release(stream);
+        }
+        self.active
+            .store(guard.entries.len() as u64, Ordering::Relaxed);
+    }
+
+    fn stage_in(
+        &self,
+        pool: Pool,
+        payload: Bytes,
+        readers: usize,
+    ) -> Result<(u64, u32, u32), StageRejected> {
+        let chunks = chunk_reply(payload);
         let total: usize = chunks.iter().map(Bytes::len).sum();
         let mut guard = self.inner.lock().expect("Livecell stream stage");
-        let StageInner {
-            next_stream,
-            total_bytes,
-            entries,
-        } = &mut *guard;
-        let now = Instant::now();
-        entries.retain(|_, entry| {
-            let alive = now.duration_since(entry.created_at) < self.ttl;
-            if !alive {
-                *total_bytes = total_bytes.saturating_sub(entry.total_len());
-            }
-            alive
-        });
-        if *total_bytes + total > self.budget_bytes {
+        guard.expire(Instant::now(), self.ttl);
+        if *guard.pool_bytes(pool) + total > self.budget_bytes {
             drop(guard);
             self.rejected_total.fetch_add(1, Ordering::Relaxed);
             return Err(StageRejected::BudgetExhausted);
         }
-        *next_stream = next_stream.wrapping_add(1);
-        let stream = *next_stream;
+        guard.next_stream = guard.next_stream.wrapping_add(1);
+        let stream = guard.next_stream;
         let count = chunks.len() as u32;
-        let bytes = total as u32;
-        *total_bytes += total;
-        entries.insert(
+        *guard.pool_bytes(pool) += total;
+        let pending_fetches = chunks.len().saturating_mul(readers);
+        guard.entries.insert(
             stream,
             StagedReply {
                 chunks,
-                created_at: now,
-                fetched_chunks: 0,
+                created_at: Instant::now(),
+                pool,
+                pending_fetches,
             },
         );
-        self.active.store(entries.len() as u64, Ordering::Relaxed);
+        self.active
+            .store(guard.entries.len() as u64, Ordering::Relaxed);
         self.bytes_total.fetch_add(total as u64, Ordering::Relaxed);
-        Ok((stream, count, bytes))
+        Ok((stream, count, total as u32))
     }
 
     pub(crate) fn fetch(&self, stream: u64, index: u32) -> Option<Bytes> {
         let mut guard = self.inner.lock().expect("Livecell stream stage");
-        let StageInner {
-            total_bytes,
-            entries,
-            ..
-        } = &mut *guard;
-        let now = Instant::now();
-        entries.retain(|_, entry| {
-            let alive = now.duration_since(entry.created_at) < self.ttl;
-            if !alive {
-                *total_bytes = total_bytes.saturating_sub(entry.total_len());
-            }
-            alive
-        });
-        let entry = entries.get_mut(&stream)?;
+        guard.expire(Instant::now(), self.ttl);
+        let entry = guard.entries.get_mut(&stream)?;
         let chunk = entry.chunks.get(index as usize)?.clone();
-        entry.fetched_chunks = entry.fetched_chunks.saturating_add(1);
-        if entry.fetched_chunks as usize >= entry.chunks.len() {
-            let entry = entries.remove(&stream).expect("entry just fetched");
-            *total_bytes = total_bytes.saturating_sub(entry.total_len());
+        entry.pending_fetches = entry.pending_fetches.saturating_sub(1);
+        if entry.pending_fetches == 0 {
+            guard.release(stream);
         }
-        self.active.store(entries.len() as u64, Ordering::Relaxed);
+        self.active
+            .store(guard.entries.len() as u64, Ordering::Relaxed);
         Some(chunk)
     }
 
@@ -196,61 +245,4 @@ pub(crate) fn inline_or_stream(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::forward::wire::LC_INLINE_BYTES;
-
-    #[test]
-    fn small_replies_stay_inline_and_large_replies_stage() {
-        let stage = StreamStage::new(1024 * 1024, Duration::from_secs(10));
-        let (reply, body) =
-            inline_or_stream(200, None, Bytes::from_static(b"tiny"), &stage).unwrap();
-        assert!(matches!(
-            reply,
-            LcReply::Inline {
-                http_status: 200,
-                session: None
-            }
-        ));
-        assert_eq!(body.len(), 4);
-
-        let large = vec![b'y'; LC_INLINE_BYTES + 1];
-        let (reply, body) = inline_or_stream(200, None, Bytes::from(large), &stage).unwrap();
-        let LcReply::Stream { chunks, bytes, .. } = reply else {
-            panic!("large reply must stage");
-        };
-        assert_eq!(chunks, 2);
-        assert_eq!(bytes as usize, LC_INLINE_BYTES + 1);
-        assert!(body.is_empty());
-    }
-
-    #[test]
-    fn budget_exhaustion_rejects_new_streams_without_evicting_active_ones() {
-        let stage = StreamStage::new(4 * 1024, Duration::from_secs(10));
-        let (stream, _, _) = stage.stage(payload(3 * 1024)).expect("first stream stages");
-        assert_eq!(
-            stage.stage(payload(3 * 1024)).unwrap_err(),
-            StageRejected::BudgetExhausted
-        );
-        assert!(
-            stage.fetch(stream, 0).is_some(),
-            "budget 压力绝不淘汰已在拉取的条目"
-        );
-    }
-
-    #[test]
-    fn staged_entries_release_after_the_last_chunk_is_fetched() {
-        let stage = StreamStage::new(1024 * 1024, Duration::from_secs(10));
-        let (stream, chunks, _) = stage.stage(payload(LC_INLINE_BYTES + 1)).unwrap();
-        assert_eq!(chunks, 2);
-        assert!(stage.fetch(stream, 0).is_some());
-        assert_eq!(stage.staged_entries(), 1);
-        assert!(stage.fetch(stream, 1).is_some());
-        assert_eq!(stage.staged_entries(), 0);
-        assert!(stage.fetch(stream, 0).is_none());
-    }
-
-    fn payload(len: usize) -> Bytes {
-        Bytes::from(vec![b'x'; len])
-    }
-}
+mod tests;

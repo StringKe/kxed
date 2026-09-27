@@ -128,11 +128,13 @@ impl LivecellChannels {
     /// owner 推送泵回推的帧先在这里重组成完整消息再投递。通道已注销或排队满时
     /// 丢弃整条消息并置 lagged 标志，语义与本地 broadcast lagging 一致。
     pub(crate) fn deliver(&self, channel: u64, frame: String) {
+        // 整帧 JSON 探测放在锁外：这把锁串行全部通道的登记、注销与投递。
+        let probe = chunk_probe(&frame);
         let mut guard = self.inner.lock().expect("Livecell channels");
         let Some(slot) = guard.map.get_mut(&channel) else {
             return;
         };
-        let Some(message) = slot.accept(frame) else {
+        let Some(message) = slot.accept(frame, probe) else {
             return;
         };
         if slot.sender.try_send(message).is_err() {
@@ -142,8 +144,8 @@ impl LivecellChannels {
 }
 
 impl ChannelSlot {
-    fn accept(&mut self, frame: String) -> Option<MessageFrames> {
-        let Some(probe) = chunk_probe(&frame) else {
+    fn accept(&mut self, frame: String, probe: Option<ChunkProbe>) -> Option<MessageFrames> {
+        let Some(probe) = probe else {
             return Some(vec![frame]);
         };
         // total 直接决定一次 `vec![None; total]` 的分配量：owner 侧分帧受

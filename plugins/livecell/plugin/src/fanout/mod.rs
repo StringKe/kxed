@@ -3,6 +3,8 @@
 
 mod guard;
 mod ingress;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use guard::spawn_cluster_guard;
 pub(crate) use ingress::spawn_relay_ingress;
@@ -25,8 +27,8 @@ tokio::task_local! {
 }
 
 /// 注入 engine 的 ClusterRelay：本地投递完成后把 RelayFrame 序列化并向每个 live
-/// peer tell。小载荷内联直发，超过 LC_INLINE_BYTES 的载荷按 peer 暂存进本机
-/// StreamStage，由接收侧用 Fetch ask 拉回（与 reply 溢出共用同一条拉取路径）。
+/// peer tell。小载荷内联直发，超过 LC_INLINE_BYTES 的载荷在本机 StreamStage 的
+/// relay 预算里暂存一份，全部 peer 共用同一个 stream 用 Fetch ask 拉回。
 pub(crate) fn relay_closure(
     mesh: Arc<dyn LivecellMesh>,
     stage: Arc<StreamStage>,
@@ -38,77 +40,88 @@ pub(crate) fn relay_closure(
         if RELAY_INGRESS.try_with(|_| ()).is_ok() {
             return;
         }
-        let target = wire_target(&frame.target);
-        let label = target_label(&target);
-        let Ok(effect) = super::forward::effect_to_value(&frame.delivery.effect) else {
-            metrics.record_relay(label, "rejected");
-            return;
-        };
-        let relay = LcRelay {
-            // 同一条扇出发给每个 peer 的 seq 相同：接收侧各自比对缺口，
-            // 丢帧因此可被发现并补一条 livecell:realtime-lagged。
-            seq: sequencer.next(&seq_key(&target)),
-            target,
-            delivery: LcRelayDelivery {
-                effect,
-                assets: frame.delivery.assets.descriptors(),
-            },
-        };
-        let payload = match relay.encode() {
-            Ok(payload) => Bytes::from(payload),
-            Err(_) => {
-                metrics.record_relay(label, "rejected");
-                return;
-            }
-        };
-        let header = LcHeader::from_viewer(epoch, LcOp::Relay, &Viewer::anonymous());
-        let Ok(metadata) = header.encode() else {
-            metrics.record_relay(label, "rejected");
-            return;
-        };
-        // 内联载荷对每个 peer 字节相同，只序列化一次；暂存载荷每个 peer 各占一条
-        // 暂存条目，body 只能逐个生成。
-        let inline = if payload.len() <= LC_INLINE_BYTES {
-            match serde_json::to_vec(&LcRelayBody::Inline(relay)) {
-                Ok(bytes) => Some(Bytes::from(bytes)),
-                Err(_) => {
-                    metrics.record_relay(label, "rejected");
-                    return;
-                }
-            }
-        } else {
-            None
-        };
-        let local = mesh.local_owner();
-        for peer in mesh
-            .live_owners()
-            .into_iter()
-            .filter(|owner| *owner != local)
-        {
-            let body_bytes = match &inline {
-                Some(bytes) => bytes.clone(),
-                None => match staged_body(&stage, &payload) {
-                    Some(bytes) => bytes,
-                    None => {
-                        metrics.record_relay(label, "rejected");
-                        continue;
-                    }
-                },
-            };
-            let sent = mesh.tell(peer, metadata.clone(), body_bytes);
-            match sent {
-                Ok(()) => metrics.record_relay(label, "sent"),
-                Err(_) => metrics.record_relay(label, "rejected"),
-            }
-        }
+        fan_out(&*mesh, &stage, &metrics, epoch, &sequencer, frame);
     })
 }
 
-fn staged_body(stage: &StreamStage, payload: &Bytes) -> Option<Bytes> {
-    let (stream, chunks, _) = stage.stage(payload.clone()).ok()?;
-    serde_json::to_vec(&LcRelayBody::Stream { stream, chunks })
-        .ok()
-        .map(Bytes::from)
+fn fan_out(
+    mesh: &dyn LivecellMesh,
+    stage: &StreamStage,
+    metrics: &LivecellMetrics,
+    epoch: [u8; 8],
+    sequencer: &RelaySequencer,
+    frame: RelayFrame,
+) {
+    let target = wire_target(&frame.target);
+    let label = target_label(&target);
+    let Ok(effect) = super::forward::effect_to_value(&frame.delivery.effect) else {
+        metrics.record_relay(label, "rejected");
+        return;
+    };
+    let relay = LcRelay {
+        // 同一条扇出发给每个 peer 的 seq 相同：接收侧各自比对缺口，
+        // 丢帧因此可被发现并补一条 livecell:realtime-lagged。
+        seq: sequencer.next(&seq_key(&target)),
+        target,
+        delivery: LcRelayDelivery {
+            effect,
+            assets: frame.delivery.assets.descriptors(),
+        },
+    };
+    let payload = match relay.encode() {
+        Ok(payload) => Bytes::from(payload),
+        Err(_) => {
+            metrics.record_relay(label, "rejected");
+            return;
+        }
+    };
+    let header = LcHeader::from_viewer(epoch, LcOp::Relay, &Viewer::anonymous());
+    let Ok(metadata) = header.encode() else {
+        metrics.record_relay(label, "rejected");
+        return;
+    };
+    let local = mesh.local_owner();
+    let peers: Vec<_> = mesh
+        .live_owners()
+        .into_iter()
+        .filter(|owner| *owner != local)
+        .collect();
+    if peers.is_empty() {
+        return;
+    }
+    let (body, staged) = if payload.len() <= LC_INLINE_BYTES {
+        (serde_json::to_vec(&LcRelayBody::Inline(relay)).ok(), None)
+    } else {
+        match stage.stage_relay(payload, peers.len()) {
+            Ok((stream, chunks, _)) => (
+                serde_json::to_vec(&LcRelayBody::Stream { stream, chunks }).ok(),
+                Some(stream),
+            ),
+            Err(_) => (None, None),
+        }
+    };
+    let Some(body) = body.map(Bytes::from) else {
+        if let Some(stream) = staged {
+            for _ in &peers {
+                stage.forfeit(stream);
+            }
+        }
+        for _ in &peers {
+            metrics.record_relay(label, "rejected");
+        }
+        return;
+    };
+    for peer in peers {
+        match mesh.tell(peer, metadata.clone(), body.clone()) {
+            Ok(()) => metrics.record_relay(label, "sent"),
+            Err(_) => {
+                if let Some(stream) = staged {
+                    stage.forfeit(stream);
+                }
+                metrics.record_relay(label, "rejected");
+            }
+        }
+    }
 }
 
 /// 会话 kind 的 tell 入口：承载 Relay；WS 代理的 keepalive/回推 tell 由

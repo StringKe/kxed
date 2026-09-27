@@ -124,7 +124,7 @@ ConfigLoader::with_default
 | `livecell.forward.timeout` | `KXED__LIVECELL__FORWARD__TIMEOUT` | `5s`，范围 `100ms`..=`30s` 且小于前端 8s 超时 |
 | `livecell.forward.gone_grace` | `KXED__LIVECELL__FORWARD__GONE_GRACE` | `3s`，范围 `500ms`..=`60s` |
 | `livecell.forward.stream_window` | `KXED__LIVECELL__FORWARD__STREAM_WINDOW` | `8`，范围 1..=32 |
-| `livecell.forward.stream_budget_bytes` | `KXED__LIVECELL__FORWARD__STREAM_BUDGET_BYTES` | `64MiB`，范围 `1MiB`..=`512MiB` |
+| `livecell.forward.stream_budget_bytes` | `KXED__LIVECELL__FORWARD__STREAM_BUDGET_BYTES` | `64MiB`，范围 `1MiB`..=`512MiB`；请求回复与 relay 扇出的暂存各用一份，暂存内存上限是该值的 2 倍 |
 | `livecell.forward.max_inflight` | `KXED__LIVECELL__FORWARD__MAX_INFLIGHT` | `256`，范围 1..=1024 |
 | `livecell.forward.source_rps` | `KXED__LIVECELL__FORWARD__SOURCE_RPS` | `32`，范围 1..=4096 |
 | `livecell.forward.max_channels` | `KXED__LIVECELL__FORWARD__MAX_CHANNELS` | `4096`，范围 1..=65536 |
