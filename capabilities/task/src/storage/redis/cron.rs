@@ -119,19 +119,26 @@ impl CronStore for RedisTaskStore {
         })
     }
 
-    fn cancel_cron_at(
+    fn replace_cron(
         &self,
-        id: CronScheduleId,
+        schedule: CronAdmission,
         incarnation: [u8; 16],
         next_due_unix_millis: Option<i64>,
-        duration: Duration,
-        actor: Actor,
-    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+    ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
         Box::pin(async move {
+            schedule.validate()?;
             let cursor = next_due_unix_millis
                 .map(|due| due.to_string())
                 .unwrap_or_default();
-            self.cron_flag("cancel", id, json!({"id": id.to_string(), "incarnation": const_hex::encode(incarnation), "cursor": cursor, "retention": retention(duration)?, "by": self.by(&actor)?}), &[]).await
+            let request = json!({"id": schedule.id.to_string(), "incarnation": const_hex::encode(incarnation), "cursor": cursor, "record": cron_record::CronRecord::new(&schedule), "by": self.by(&schedule.actor)?});
+            let value = self
+                .cron_call("replace", schedule.id, request, &[schedule.input])
+                .await?;
+            if value.is_null() {
+                Ok(None)
+            } else {
+                cron_record::decode(value).map(Some)
+            }
         })
     }
 

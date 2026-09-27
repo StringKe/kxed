@@ -101,6 +101,8 @@ pub(crate) struct RuntimeShared {
     pub activation: OnceLock<kxed_core::plugin::PluginActivation>,
     pub external_open: AtomicBool,
     pub draining: AtomicBool,
+    /// drain 或停机开始时取消：lane 不再等已放弃的后台领取，它也不计入 inflight。
+    pub drain_started: tokio_util::sync::CancellationToken,
     /// `shutdown_for` 发起的正常停止；退出 guard 靠它区分「被要求停」与
     /// 「自己死了」，只有后者需要就地把未结算的 Task 落成 `Lost`。
     pub shutdown_requested: AtomicBool,
@@ -180,6 +182,7 @@ impl RuntimeShared {
             activation: OnceLock::new(),
             external_open: AtomicBool::new(true),
             draining: AtomicBool::new(false),
+            drain_started: tokio_util::sync::CancellationToken::new(),
             shutdown_requested: AtomicBool::new(false),
             stopping: AtomicBool::new(false),
             lease_stop: tokio_util::sync::CancellationToken::new(),

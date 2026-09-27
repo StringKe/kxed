@@ -149,16 +149,14 @@ pub trait CronStore: Send + Sync + 'static {
         retention: Duration,
         actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
-    /// 游标仍等于读到的 `next_due_unix_millis` 时才取消，与 advance 的游标比较互斥：
-    /// 返回 true 时读到的游标就是旧代次的最终游标，被推进过则返回 false 且不写入。
-    fn cancel_cron_at(
+    /// `incarnation` 代次未取消且游标仍等于读到的 `next_due_unix_millis` 时，原子地换成 `schedule` 的新代次，与 advance 的游标比较互斥。
+    /// 没有已取消的中间态，并发认领方重读即看到新代次；被推进、取消或已被替换时返回 None 且不写入。
+    fn replace_cron(
         &self,
-        id: CronScheduleId,
+        schedule: CronAdmission,
         incarnation: [u8; 16],
         next_due_unix_millis: Option<i64>,
-        retention: Duration,
-        actor: Actor,
-    ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
+    ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>>;
     fn cron_occurrences(
         &self,
         query: CronOccurrenceQuery,

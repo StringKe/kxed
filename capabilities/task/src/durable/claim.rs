@@ -1,5 +1,5 @@
 use super::job;
-use crate::runtime::{InflightGuard, RuntimeShared};
+use crate::runtime::RuntimeShared;
 use crate::storage::{StoredTask, TaskClaim, TaskStore, TaskStoreError};
 use futures_util::future::join_all;
 use std::sync::Arc;
@@ -10,22 +10,27 @@ type Claimed = Result<Vec<StoredTask>, TaskStoreError>;
 
 /// 领取发出后可能在调用方放弃之后才生效：SQLite group commit 与 Redis 脚本照常执行，SQL 的 COMMIT 可能已送达。
 /// 领取在独立 task 中完成；调用方超时或被丢弃而收不到结果时由该 task 释放租约，否则这些 Task 要等整段租期。
-/// 超时后仍等该 task 结束，lane 不堆积领取；该 task 最多等一个租期，连接黑洞时之后提交的租约也已临近到期。
+/// 超时后 lane 仍等该 task 结束以免堆积领取，drain 开始后不再等；该 task 最多等一个租期，停机时随 `lease_stop` 放弃。
 pub(super) async fn claim(
     shared: &Arc<RuntimeShared>,
     store: &Arc<dyn TaskStore>,
     request: TaskClaim,
 ) -> Claimed {
-    let (reply, mut outcome) = oneshot::channel::<Claimed>();
-    let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
+    let (mut reply, mut outcome) = oneshot::channel::<Claimed>();
     let owner = shared.clone();
     let store = store.clone();
     let task = tokio::spawn(async move {
-        let _inflight = inflight;
         let bound = request.lease_for;
-        let claimed = tokio::time::timeout(bound, store.claim(request))
-            .await
-            .unwrap_or(Err(TaskStoreError::Unavailable));
+        let claim = tokio::time::timeout(bound, store.claim(request));
+        // 只有调用方已放弃时才随停机丢弃领取；仍在等结果的领取完成后照常交给 dispatcher 释放。
+        let stopped = async {
+            reply.closed().await;
+            owner.lease_stop.cancelled().await;
+        };
+        let claimed = tokio::select! {
+            claimed = claim => claimed.unwrap_or(Err(TaskStoreError::Unavailable)),
+            () = stopped => return,
+        };
         let Err(Ok(records)) = reply.send(claimed) else {
             return;
         };
@@ -39,20 +44,27 @@ pub(super) async fn claim(
     });
     match tokio::time::timeout(shared.settings.control_deadline, &mut outcome).await {
         Ok(Ok(claimed)) => claimed,
-        Ok(Err(_)) => abandoned(task).await,
+        Ok(Err(_)) => abandoned(shared, task).await,
         Err(_) => {
             outcome.close();
             match outcome.try_recv() {
                 Ok(claimed) => claimed,
-                Err(_) => abandoned(task).await,
+                Err(_) => abandoned(shared, task).await,
             }
         }
     }
 }
 
-async fn abandoned(task: JoinHandle<()>) -> Claimed {
-    match task.await {
-        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
-        _ => Err(TaskStoreError::Unavailable),
+async fn abandoned(shared: &RuntimeShared, task: JoinHandle<()>) -> Claimed {
+    tokio::select! {
+        joined = task => {
+            if let Err(error) = joined {
+                if error.is_panic() {
+                    std::panic::resume_unwind(error.into_panic());
+                }
+            }
+        }
+        () = shared.drain_started.cancelled() => {}
     }
+    Err(TaskStoreError::Unavailable)
 }

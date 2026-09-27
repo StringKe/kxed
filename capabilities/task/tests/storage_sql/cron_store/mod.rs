@@ -209,29 +209,55 @@ async fn old_cancel_and_cursor_cannot_change_a_rebuilt_schedule() {
     );
 }
 
-/// 以游标为条件的取消在 advance 推进游标之后落空，记录保持活动；按当前游标才能取消。
+/// 以游标为条件的替换在 advance 推进游标之后落空，记录保持原代次；按当前游标替换直接开启新代次，不经过已取消状态。
 #[tokio::test]
-async fn a_cursor_conditioned_cancel_misses_after_an_advance() {
+async fn a_cursor_conditioned_replace_misses_after_an_advance() {
     let fixture = DatabaseFixture::new().await;
     let record = fixture.store.register_cron(schedule(0)).await.unwrap();
     let (id, incarnation) = (record.admission.id, record.incarnation);
-    let retention = Duration::from_secs(60);
     assert!(fixture
         .store
         .advance_cron(advance(&record, Some(1_000)))
         .await
         .unwrap());
+    let mut replacement = schedule_with_id(&record.admission);
+    replacement.input = Bytes::from_static(b"replacement template");
+    replacement.fingerprint = *blake3::hash(b"replacement template").as_bytes();
+    replacement.first_due_unix_millis = 1_000;
     let stale = fixture
         .store
-        .cancel_cron_at(id, incarnation, Some(0), retention, Actor::system());
-    assert!(!stale.await.unwrap());
-    assert!(!fixture.store.get_cron(id).await.unwrap().unwrap().cancelled);
-    let current =
-        fixture
-            .store
-            .cancel_cron_at(id, incarnation, Some(1_000), retention, Actor::system());
-    assert!(current.await.unwrap());
-    assert!(fixture.store.get_cron(id).await.unwrap().unwrap().cancelled);
+        .replace_cron(replacement.clone(), incarnation, Some(0));
+    assert!(stale.await.unwrap().is_none());
+    let kept = fixture.store.get_cron(id).await.unwrap().unwrap();
+    assert_eq!(kept.incarnation, incarnation);
+    assert_eq!(kept.admission.input, record.admission.input);
+    let current = fixture
+        .store
+        .replace_cron(replacement.clone(), incarnation, Some(1_000))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_ne!(current.incarnation, incarnation);
+    assert!(!current.cancelled);
+    assert_eq!(current.next_due_unix_millis, Some(1_000));
+    let stored = fixture
+        .reconnect()
+        .await
+        .get_cron(id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.incarnation, current.incarnation);
+    assert_eq!(stored.admission.input, replacement.input);
+    let again = fixture
+        .store
+        .replace_cron(replacement, incarnation, Some(1_000));
+    assert!(again.await.unwrap().is_none());
+    assert!(!fixture
+        .store
+        .advance_cron(advance(&kept, Some(2_000)))
+        .await
+        .unwrap());
 }
 
 /// 已取消记录的重建开启新代次，可以换成新模板；活动记录的模板仍不可替换。

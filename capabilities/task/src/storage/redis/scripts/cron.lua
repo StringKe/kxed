@@ -85,9 +85,18 @@ end
 local record = load(cron_key(request.id))
 if not record or record.incarnation ~= request.incarnation then return false end
 
+if op == 'replace' then
+    local replacement = request.record
+    if record.state == 1 or record.next_due ~= request.cursor or record.type_hash ~= replacement.type_hash then return false end
+    local audit = updated(cron_key(record.id), request.by)
+    redis.call('HSET', cron_key(record.id), 'm', cjson.encode(replacement), 'i', ARGV[3], 'a', cjson.encode(audit))
+    redis.call('ZREM', base .. ':expires', 'cron:' .. record.id)
+    cron_queue(replacement)
+    return cron_reply(replacement)
+end
+
 if op == 'cancel' then
     if record.state == 1 then return false end
-    if request.cursor ~= nil and record.next_due ~= request.cursor then return false end
     local audit = updated(cron_key(record.id), request.by)
     audit.da, audit.db = now_micros, request.by
     record.state, record.next_due, record.expires = 1, '', add(now_text, request.retention)

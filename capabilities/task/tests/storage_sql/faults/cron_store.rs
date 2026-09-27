@@ -21,9 +21,6 @@ impl CronStore for FaultStore {
         schedule: CronAdmission,
     ) -> TaskFuture<'_, Result<StoredCronSchedule, TaskStoreError>> {
         Box::pin(async move {
-            if self.fail_cron_registration.swap(false, Ordering::AcqRel) {
-                return Err(TaskStoreError::Unavailable);
-            }
             let record = self.inner.register_cron(schedule).await?;
             if self
                 .lose_cron_registration_reply
@@ -70,16 +67,14 @@ impl CronStore for FaultStore {
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         self.inner.cancel_cron(id, incarnation, retention, actor)
     }
-    fn cancel_cron_at(
+    fn replace_cron(
         &self,
-        id: CronScheduleId,
+        schedule: CronAdmission,
         incarnation: [u8; 16],
         next_due_unix_millis: Option<i64>,
-        retention: Duration,
-        actor: Actor,
-    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+    ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
         Box::pin(async move {
-            let rival = self.advance_before_cron_cancel.lock().unwrap().take();
+            let rival = self.advance_before_cron_replace.lock().unwrap().take();
             if let Some(rival) = rival {
                 let task = rival.task.id;
                 assert!(self.inner.advance_cron(rival).await?);
@@ -90,21 +85,29 @@ impl CronStore for FaultStore {
                     .await?;
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
-            let cancelled = self
+            let rival = self.replace_before_cron_replace.lock().unwrap().take();
+            if let Some(rival) = rival {
+                let replaced = self
+                    .inner
+                    .replace_cron(rival, incarnation, next_due_unix_millis)
+                    .await?;
+                assert!(replaced.is_some());
+            }
+            let id = schedule.id;
+            let replaced = self
                 .inner
-                .cancel_cron_at(id, incarnation, next_due_unix_millis, retention, actor)
+                .replace_cron(schedule, incarnation, next_due_unix_millis)
                 .await?;
             if self
-                .fail_clock_after_cron_cancel
+                .fail_clock_after_cron_replace
                 .swap(false, Ordering::AcqRel)
             {
                 self.fail_cron_clock.store(true, Ordering::Release);
             }
-            let rival = self.register_after_cron_cancel.lock().unwrap().take();
-            if let Some(rival) = rival {
-                self.inner.register_cron(rival).await?;
+            if replaced.is_some() && self.lose_cron_replace_reply.swap(false, Ordering::AcqRel) {
+                return Err(TaskStoreError::CronCommitUnknown(id));
             }
-            Ok(cancelled)
+            Ok(replaced)
         })
     }
     fn cron_occurrences(

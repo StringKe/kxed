@@ -115,35 +115,27 @@ impl TaskService {
                 first_due_unix_millis: first,
                 actor: kxed_core::audit::current_actor(),
             };
-            // 星期换算前落库的 format 2 记录由升级后首个同 id 调用认领：取消旧代次并以带格式标记的新模板重建。
-            // 取消以读到的游标为条件，竞争的 advance 已触发它时取消落空并重读，新代次不会重复触发同一 scheduled instant。
-            // 可失败的准备都在取消之前完成；取消后的重建失败时计划可能停在已取消状态，报告待确认让调用方重试。
-            if let Some((incarnation, cursor)) = claimed {
-                let cancel = durable.store.cancel_cron_at(
-                    id,
-                    incarnation,
-                    cursor,
-                    self.inner.settings.result_ttl,
-                    kxed_core::audit::current_actor(),
-                );
-                let cancelled = tokio::time::timeout_at(deadline, cancel)
-                    .await
-                    .map_err(|_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id)))?
-                    .map_err(CronScheduleError::Storage)?;
-                if !cancelled {
-                    continue;
-                }
-            }
-            let record = tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
-                .await
-                .map_err(|_| TaskStoreError::CronCommitUnknown(id))
-                .and_then(|registered| match registered {
-                    Err(TaskStoreError::Unavailable) if claimed.is_some() => {
-                        Err(TaskStoreError::CronCommitUnknown(id))
+            // 星期换算前落库的 format 2 记录由升级后首个同 id 调用认领：以读到的代次和游标为条件原子换成带格式标记的新模板。
+            // 竞争的 advance 或另一认领方先写入时替换落空并重读，重读看到的是对方已完整写入的新代次，不会按现在重新起算。
+            let record = match claimed {
+                Some((incarnation, cursor)) => {
+                    let replace = durable.store.replace_cron(admission, incarnation, cursor);
+                    let replaced = tokio::time::timeout_at(deadline, replace)
+                        .await
+                        .map_err(|_| TaskStoreError::CronCommitUnknown(id))
+                        .and_then(|replaced| replaced)
+                        .map_err(CronScheduleError::Storage)?;
+                    match replaced {
+                        Some(record) => record,
+                        None => continue,
                     }
-                    registered => registered,
-                })
-                .map_err(CronScheduleError::Storage)?;
+                }
+                None => tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
+                    .await
+                    .map_err(|_| TaskStoreError::CronCommitUnknown(id))
+                    .and_then(|registered| registered)
+                    .map_err(CronScheduleError::Storage)?,
+            };
             durable.signals.admitted_due(T::MODE, first);
             return Ok(self.stored_cron_handle(record));
         }

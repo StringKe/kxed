@@ -103,6 +103,7 @@ impl TaskService {
         .await;
         self.close_external();
         self.inner.runtime.draining.store(true, Ordering::Release);
+        self.inner.runtime.drain_started.cancel();
         self.inner.runtime.notify.notify_one();
         loop {
             let idle = self.inner.runtime.idle.notified();
@@ -140,6 +141,7 @@ impl TaskService {
             .shutdown_requested
             .store(true, Ordering::Release);
         self.inner.runtime.stopping.store(true, Ordering::Release);
+        self.inner.runtime.drain_started.cancel();
         self.inner.runtime.lease_stop.cancel();
         self.inner.runtime.remote_tasks.abort_and_close();
         self.inner.runtime.notify.notify_one();

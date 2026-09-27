@@ -122,4 +122,70 @@ impl SqlTaskStore {
         }
         Ok(record)
     }
+
+    pub(super) async fn replace_cron_record(
+        &self,
+        schedule: CronAdmission,
+        previous: [u8; 16],
+        cursor: Option<i64>,
+    ) -> Result<Option<StoredCronSchedule>, TaskStoreError> {
+        schedule.validate()?;
+        let by = self.audit.stamp(&schedule.actor)?;
+        let incarnation = *uuid::Uuid::new_v4().as_bytes();
+        let statement = Query::update()
+            .table(SCHEDULES)
+            .value("incarnation", const_hex::encode(incarnation))
+            .value("input", schedule.input.to_vec())
+            .value("fingerprint", const_hex::encode(schedule.fingerprint))
+            .value("first_due", schedule.first_due_unix_millis)
+            .value("next_due", schedule.first_due_unix_millis)
+            .value("state", 0_i64)
+            .value("expires", 0_i64)
+            .values(self.audit.updated(UpdatedBy::Actor(&by)))
+            .cond_where(self.cron_by_id(schedule.id))
+            .and_where(Expr::col("incarnation").eq(const_hex::encode(previous)))
+            .and_where(Expr::col("format_version").eq(FORMAT))
+            .and_where(Expr::col("kind").eq(i64::from(schedule.task_type.kind)))
+            .and_where(Expr::col("identity").eq(schedule.task_type.identity.clone()))
+            .and_where(Expr::col("version").eq(i64::from(schedule.task_type.version)))
+            .and_where(Expr::col("state").is_in([0_i64, 2_i64]))
+            .and_where(match cursor {
+                Some(due) => Expr::col("next_due").eq(due),
+                None => Expr::col("next_due").is_null(),
+            })
+            .to_owned();
+        let transaction = self.begin_transaction().await?;
+        let replaced = match transaction.execute(&statement).await {
+            Ok(result) => result.rows_affected() == 1,
+            Err(error) => {
+                let _ = transaction.rollback().await;
+                return Err(crate::storage::backend::unavailable(error));
+            }
+        };
+        if !replaced {
+            let _ = transaction.rollback().await;
+            return Ok(None);
+        }
+        let select = self
+            .select_cron()
+            .and_where(Expr::col("id").eq(schedule.id.to_string()))
+            .to_owned();
+        let record = match transaction.query_one(&select).await {
+            Ok(Some(row)) => record::decode(row, self.audit),
+            Ok(None) => Err(TaskStoreError::CorruptRecord),
+            Err(error) => Err(crate::storage::backend::unavailable(error)),
+        };
+        let record = match record {
+            Ok(record) => record,
+            Err(error) => {
+                let _ = transaction.rollback().await;
+                return Err(error);
+            }
+        };
+        transaction
+            .commit()
+            .await
+            .map_err(|_| TaskStoreError::CronCommitUnknown(schedule.id))?;
+        Ok(Some(record))
+    }
 }

@@ -36,11 +36,11 @@ struct FaultStore {
     block_finish: AtomicBool,
     finish_calls: AtomicUsize,
     lose_cron_registration_reply: AtomicBool,
-    fail_cron_registration: AtomicBool,
+    lose_cron_replace_reply: AtomicBool,
     fail_cron_clock: AtomicBool,
-    fail_clock_after_cron_cancel: AtomicBool,
-    register_after_cron_cancel: std::sync::Mutex<Option<CronAdmission>>,
-    advance_before_cron_cancel: std::sync::Mutex<Option<CronAdvance>>,
+    fail_clock_after_cron_replace: AtomicBool,
+    replace_before_cron_replace: std::sync::Mutex<Option<CronAdmission>>,
+    advance_before_cron_replace: std::sync::Mutex<Option<CronAdvance>>,
     lose_cron_advance_reply: AtomicBool,
     lose_child_reply: AtomicBool,
     hold_child_reply_millis: AtomicU64,
@@ -78,11 +78,11 @@ impl FaultStore {
             block_finish: AtomicBool::new(false),
             finish_calls: AtomicUsize::new(0),
             lose_cron_registration_reply: AtomicBool::new(false),
-            fail_cron_registration: AtomicBool::new(false),
+            lose_cron_replace_reply: AtomicBool::new(false),
             fail_cron_clock: AtomicBool::new(false),
-            fail_clock_after_cron_cancel: AtomicBool::new(false),
-            register_after_cron_cancel: std::sync::Mutex::new(None),
-            advance_before_cron_cancel: std::sync::Mutex::new(None),
+            fail_clock_after_cron_replace: AtomicBool::new(false),
+            replace_before_cron_replace: std::sync::Mutex::new(None),
+            advance_before_cron_replace: std::sync::Mutex::new(None),
             lose_cron_advance_reply: AtomicBool::new(false),
             lose_child_reply: AtomicBool::new(false),
             hold_child_reply_millis: AtomicU64::new(0),
@@ -104,6 +104,15 @@ impl FaultStore {
             graph_appends: std::sync::Mutex::new(Vec::new()),
             graph_pending_reads: AtomicUsize::new(0),
         })
+    }
+}
+
+/// 被丢弃的领取 future 也要退出计数，测试据此观察后台领取是否仍存活。
+struct ClaimInFlight<'a>(&'a AtomicUsize);
+
+impl Drop for ClaimInFlight<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
@@ -163,10 +172,11 @@ impl TaskStore for FaultStore {
             let in_flight = self.claims_in_flight.fetch_add(1, Ordering::AcqRel) + 1;
             self.max_claims_in_flight
                 .fetch_max(in_flight, Ordering::AcqRel);
+            let counted = ClaimInFlight(&self.claims_in_flight);
             let slow = self.slow_claim_millis.load(Ordering::Acquire);
             tokio::time::sleep(Duration::from_millis(slow)).await;
             let records = self.inner.claim(request).await;
-            self.claims_in_flight.fetch_sub(1, Ordering::AcqRel);
+            drop(counted);
             let records = records?;
             if !records.is_empty() {
                 let delay = self.delay_claim_reply_millis.swap(0, Ordering::AcqRel);

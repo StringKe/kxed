@@ -164,6 +164,30 @@ async fn a_claim_that_never_returns_stops_its_lane_for_at_most_one_lease() {
         .unwrap();
 }
 
+/// 停机窗口短于租期时，挂起的领取不能让 drain 超时，后台领取也不能活过停机。
+#[tokio::test]
+async fn a_hung_claim_does_not_outlast_a_drain_window_shorter_than_the_lease() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_secs(30);
+    let window = config.control_deadline * 5;
+    store.slow_claim_millis.store(3_600_000, Ordering::Release);
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    until(|| store.claims_in_flight.load(Ordering::Acquire) > 0).await;
+    host.service
+        .drain_for(window)
+        .await
+        .expect("挂起的领取不能占住短于租期的 drain 窗口");
+    host.service.shutdown_for(window).await.unwrap();
+    tokio::time::timeout(
+        window,
+        until(|| store.claims_in_flight.load(Ordering::Acquire) == 0),
+    )
+    .await
+    .expect("停机后后台领取不能继续等到租期结束");
+}
+
 #[tokio::test]
 async fn a_transient_claim_failure_retries_before_the_next_idle_poll() {
     let fixture = DatabaseFixture::new().await;

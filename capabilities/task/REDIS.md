@@ -57,7 +57,7 @@ task 与 cron hash 的写入规则：
 - checkpoint 与 finish 写 `ub = m.cb`，即这条 task 自己的提交者。
 - cancel 写 `ub = 调用者`。
 - renew 与 prune 不写审计字段，prune 解除子任务关联时也不改 `a`。
-- cron register 新建时 `cb`、`ub` 为注册者；advance 写 `ub = cron`；`cancel_cron` 与 `cancel_cron_at` 是软删除，写 `ua`、`ub`、`da`、`db`。
+- cron register 新建时 `cb`、`ub` 为注册者；advance 写 `ub = cron`；`replace_cron` 保留 `ca`、`cb`，写 `ua`、`ub` 为认领者；`cancel_cron` 是软删除，写 `ua`、`ub`、`da`、`db`。
 - 重新注册已取消的计划按恢复处理：保留 `ca`、`cb`，写 `ua`、`ub` 为新注册者，删除 `da`、`db`。
 
 graph 操作按下表更新 root task hash 与 graph hash 的 `a`。除 cancel 写调用者外，两个 hash 的 `ub` 都是 root 的 `m.cb`。
