@@ -86,12 +86,15 @@ pub fn all() -> Vec<Step> {
             None,
             ALL_FEATURES,
         ),
+        // `cargo test` 逐个串行运行四百多个测试 binary；nextest 跨 binary 并行。doctest 由下一步覆盖。
         spawn(
             "test",
             "cargo",
             &[
-                "test",
+                "nextest",
+                "run",
                 "--locked",
+                "--no-fail-fast",
                 "--workspace",
                 "--all-targets",
                 "--all-features",
