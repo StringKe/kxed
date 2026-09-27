@@ -97,10 +97,12 @@ impl EventService {
         }
         self.require_accepting()?;
         let Ok(decoded) = decode_event_frame(&frame) else {
-            return self.reject_frame(identity, "frame");
+            self.reject_frame(identity, "frame");
+            return Ok(());
         };
         if decoded.identity != identity {
-            return self.reject_frame(identity, "identity");
+            self.reject_frame(identity, "identity");
+            return Ok(());
         }
         let Some(route) = self.fanout.route(identity) else {
             return Ok(());
@@ -122,9 +124,9 @@ impl EventService {
         Ok(())
     }
 
-    /// 帧本身无法解析或与 topic 不同名时回 `NoRoute`：这不是版本取舍而是坏帧，
-    /// 本机 mailbox 需要知道这条路由没有落地。
-    fn reject_frame(&self, identity: &str, reason: &'static str) -> Result<(), Reject> {
+    /// 坏帧只由 Event 计数与告警：回 Err 会让 Fabric 再 warn 一次并计入表示容量淘汰的
+    /// `kxed_fabric_inbound_drop_total`，而 tell 的发送方收不到这个结果。
+    fn reject_frame(&self, identity: &str, reason: &'static str) {
         self.fanout.metrics().record_wire_reject();
         tracing::warn!(
             category = "decode",
@@ -135,7 +137,6 @@ impl EventService {
             reason,
             "event frame was not decodable as a versioned envelope"
         );
-        Err(Reject::NoRoute)
     }
 
     pub fn metrics(&self) -> EventMetricsSnapshot {

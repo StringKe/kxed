@@ -46,7 +46,8 @@ impl SubscriberRunner {
         while self.receiver.try_recv().is_ok() {
             dropped += 1;
         }
-        self.metrics.record_abandoned(dropped);
+        self.metrics
+            .record_abandoned(self.handler.identity, dropped);
         PluginError::message(format!(
             "event handler drain slice elapsed; {action} {} handler and dropped {dropped} queued events",
             self.handler.identity

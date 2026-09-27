@@ -74,7 +74,13 @@ async fn all_protocol_surfaces_and_shutdown() {
         SlowEvent { sequence }.emit().expect("emit slow event");
     }
     let (_, metrics) = http_get(running.http, "/metrics").await;
-    let dropped = metric_value(&metrics, "kxed_event_drop_total");
+    let dropped = metric_value(
+        &metrics,
+        &format!(
+            "kxed_event_drop_total{{identity=\"{}\"}}",
+            SlowEvent::IDENTITY
+        ),
+    );
     assert!(
         dropped > 0,
         "event mailbox never reported overflow: {metrics}"

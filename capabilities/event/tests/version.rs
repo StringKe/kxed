@@ -124,16 +124,11 @@ async fn remote_frames_fail_closed_on_version_while_local_emit_stays_bare() {
     assert_eq!(service.metrics().version_mismatch_total, 1);
     assert_eq!(service.metrics().wire_reject_total, 0);
 
-    assert_eq!(
-        service.accept(Probe::IDENTITY, body.clone()),
-        Err(Reject::NoRoute)
-    );
+    service.accept(Probe::IDENTITY, body.clone()).unwrap();
     assert_eq!(service.metrics().wire_reject_total, 1);
-    assert_eq!(
-        service.accept(Probe::IDENTITY, elsewhere),
-        Err(Reject::NoRoute)
-    );
+    service.accept(Probe::IDENTITY, elsewhere).unwrap();
     assert_eq!(service.metrics().wire_reject_total, 2);
+    assert_eq!(HANDLED.load(Ordering::Relaxed), 1);
 
     Probe { value: 9 }.emit().unwrap();
     wait_handled(2).await;

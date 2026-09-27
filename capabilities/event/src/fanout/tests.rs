@@ -12,7 +12,9 @@ type TestFanout = (EventFanout, Vec<TestSubscriber>, Arc<EventMetrics>);
 const TEST_VERSION: u32 = 3;
 
 fn fanout(registrations: Vec<TestSubscriber>) -> TestFanout {
-    let metrics = Arc::new(EventMetrics::default());
+    let metrics = Arc::new(EventMetrics::with_identities(
+        registrations.iter().map(|(identity, _, _)| *identity),
+    ));
     let mut subscribers = HashMap::new();
     for (identity, subscriber, _) in &registrations {
         subscribers
@@ -116,6 +118,9 @@ fn process_budget_is_shared_and_hard_bounded() {
         let (subscriber, receiver) = EventSubscriber::channel();
         registrations.push((identity as &'static str, subscriber, receiver));
     }
+    let (second, second_receiver) = EventSubscriber::channel();
+    let shared = registrations[0].0;
+    registrations.push((shared, second, second_receiver));
     let (fanout, _registrations, metrics) = fanout(registrations);
     let payload = Bytes::from(vec![1_u8; kxed_fabric::MAX_PAYLOAD]);
     for index in 0..64 {
@@ -129,8 +134,12 @@ fn process_budget_is_shared_and_hard_bounded() {
     dispatch(&fanout, "event::budget::0", payload);
 
     let snapshot = metrics.snapshot(fanout.inflight_bytes());
-    assert_eq!(snapshot.process_byte_reject_total, 1);
-    assert_eq!(snapshot.drop_total, 1);
+    assert_eq!(snapshot.process_byte_reject_total, 2);
+    assert_eq!(snapshot.drop_total, 2);
+    let rendered = metrics.render(fanout.inflight_bytes());
+    assert!(rendered.contains("kxed_event_admission_reject_total{scope=\"process_bytes\"} 2"));
+    assert!(rendered.contains("kxed_event_drop_total{identity=\"event::budget::0\"} 2"));
+    assert!(rendered.contains("kxed_event_drop_total{identity=\"event::budget::1\"} 0"));
 }
 
 #[test]

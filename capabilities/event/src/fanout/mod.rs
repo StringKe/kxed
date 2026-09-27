@@ -168,10 +168,12 @@ impl EventFanout {
             return false;
         }
         let Some(process) = reserve_bytes(&self.inner.process_bytes, payload.len()) else {
-            self.inner.metrics.record_process_reject(subscribers.len());
+            self.inner
+                .metrics
+                .record_process_reject(identity, subscribers.len());
             return false;
         };
-        let (accepted, closed) = self.send(&subscribers, payload, process);
+        let (accepted, closed) = self.send(identity, &subscribers, payload, process);
         if closed {
             self.prune_closed(identity);
         }
@@ -205,13 +207,14 @@ impl EventFanout {
 
     fn send(
         &self,
+        identity: &str,
         subscribers: &[EventSubscriber],
         payload: Bytes,
         process: Option<OwnedSemaphorePermit>,
     ) -> (bool, bool) {
         if subscribers.len() == 1 {
             let process = process.map(|permit| EventByteLease::Exclusive { _permit: permit });
-            return self.observe(subscribers[0].try_send(payload, process));
+            return self.observe(identity, subscribers[0].try_send(payload, process));
         }
         let process = process.map(Arc::new);
         let mut payload = Some(payload);
@@ -230,7 +233,7 @@ impl EventFanout {
             let lease = process.as_ref().map(|permit| EventByteLease::Shared {
                 _permit: permit.clone(),
             });
-            let (sent, gone) = self.observe(subscriber.try_send(delivery, lease));
+            let (sent, gone) = self.observe(identity, subscriber.try_send(delivery, lease));
             accepted |= sent;
             closed |= gone;
         }
@@ -238,19 +241,19 @@ impl EventFanout {
     }
 
     /// 返回 (是否接纳, subscriber 是否已关闭)。
-    fn observe(&self, result: EventSendResult) -> (bool, bool) {
+    fn observe(&self, identity: &str, result: EventSendResult) -> (bool, bool) {
         match result {
             EventSendResult::Sent => (true, false),
             EventSendResult::SubscriberItems => {
-                self.inner.metrics.record_subscriber_items();
+                self.inner.metrics.record_subscriber_items(identity);
                 (false, false)
             }
             EventSendResult::SubscriberBytes => {
-                self.inner.metrics.record_subscriber_bytes();
+                self.inner.metrics.record_subscriber_bytes(identity);
                 (false, false)
             }
             EventSendResult::Closed => {
-                self.inner.metrics.record_closed();
+                self.inner.metrics.record_closed(identity);
                 (false, true)
             }
         }
