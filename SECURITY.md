@@ -81,7 +81,7 @@ Auth Plugin 使用 `jsonwebtoken 11.0.0`，关闭 default features，并启用�
 根 `Cargo.lock` 仍记录 `rkyv 0.7.46`。它来自 SeaORM、sqlx 等依赖 manifest 中未启用的 optional dependency metadata；即使没有 active path，`cargo-audit 0.22.2` 仍按 lockfile package 报告 `RUSTSEC-2026-0235`。依赖门禁只对该 ID 使用受控 ignore，并先执行 reachability gate：
 
 ```bash
-tree="$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree"
+tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree"
 cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 ```
 

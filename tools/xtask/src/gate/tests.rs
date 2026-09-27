@@ -60,6 +60,15 @@ fn the_advisory_step_fails_when_cargo_tree_cannot_prove_the_package_lock_only() 
 }
 
 #[test]
+fn the_advisory_reachability_probe_refuses_to_rewrite_a_stale_lockfile() {
+    let tree = super::advisory::tree_command();
+    let args: Vec<_> = tree.get_args().collect();
+    assert_eq!(tree.get_program(), "cargo");
+    assert_eq!(args.first().copied(), Some(std::ffi::OsStr::new("tree")));
+    assert!(args.contains(&std::ffi::OsStr::new("--locked")), "{args:?}");
+}
+
+#[test]
 fn only_runs_exactly_one_step() {
     assert_eq!(names(&["--only", "code-shape"]), vec!["code-shape"]);
 }

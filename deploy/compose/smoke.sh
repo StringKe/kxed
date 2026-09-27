@@ -40,7 +40,8 @@ else
   jwt_key_file="$key_dir/access_jwt_key"
   head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
   KXED_ACCESS_JWT_KEY_BASE64="$(cat "$jwt_key_file")"
-  export KXED_ACCESS_JWT_KEY_BASE64
+  KXED_SESSION_KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
+  export KXED_ACCESS_JWT_KEY_BASE64 KXED_SESSION_KEY_BASE64
 fi
 
 up_args=(up --detach --wait)

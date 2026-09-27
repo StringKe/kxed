@@ -708,7 +708,7 @@ Fabric TCP 和 gossip UDP 没有 mTLS，握手后的数据帧也没有加密与�
 - Livecell 的 `examples/livecell-foundation`、`examples/livecell-custom-field` 与 `examples/livecell-cluster` 能在根 workspace 构建；`plugins/livecell/engine` 的 browser bundle 由 `vp check`、`vp test`、`vp run bundle` 重跑后与仓库内 `assets/` 逐字节一致；`cargo xtask livecell-cluster-smoke` 用两个真实 OS 进程证明 Pinned 归址转发、owner SIGKILL 后带 `event_id` 的 remount 信号、带 store 快照的真实重挂与同 `event_id` 重放幂等。
 - release Fabric gates 和 N>=10 真实 OS 进程编排达到 [`BENCH.md`](BENCH.md) 的门槛。
 - deployment examples 具备独立静态 QA，覆盖 Compose topology、EC2 proxy、Kustomize render、入口隔离、两阶段 rollback 和 image 引用；该 QA 只证明示例自洽，不计作 framework 行为或生产环境验收。
-- 根 `Cargo.lock` 使用 `cargo audit --ignore RUSTSEC-2026-0235` 后不得存在其他 vulnerability；同时 `cargo tree --workspace --all-features --target all -i rkyv@0.7.46` 必须证明被 ignore 的 package 没有 active path。出现 active path 时 ignore 立即失效并阻止交付；package 从 lockfile 消失时删除 ignore。完整依据见 [`SECURITY.md`](../SECURITY.md)。
+- 根 `Cargo.lock` 使用 `cargo audit --ignore RUSTSEC-2026-0235` 后不得存在其他 vulnerability；同时 `cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46` 必须证明被 ignore 的 package 没有 active path。出现 active path 时 ignore 立即失效并阻止交付；package 从 lockfile 消失时删除 ignore。完整依据见 [`SECURITY.md`](../SECURITY.md)。
 - [`DESIGN.md`](DESIGN.md)、[`MODEL.md`](MODEL.md)、[`BENCH.md`](BENCH.md) 和 [`LAYOUT.md`](LAYOUT.md) 与本规格、当前代码和运行命令一致。
 
 顶层 `benchmark/` 直接链接当前产品实现，属于根 workspace 并共享根 `Cargo.lock`。仓库不保留已被替代的 transport prototype 或第二份依赖图。

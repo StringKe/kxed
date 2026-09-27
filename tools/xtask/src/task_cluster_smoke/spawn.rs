@@ -61,6 +61,7 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
     let log_a = log_dir.join("node_a.log");
     let log_b = log_dir.join("node_b.log");
     let (signer, key) = Signer::random()?;
+    let session_key = random_session_key()?;
     let _ = OPERATOR_TOKEN.set(signer.operator()?);
 
     let process_a = launch_node(
@@ -69,6 +70,10 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
         &[
             ("KXED_ENV", "testing"),
             ("KXED__ACCESS__JWT_KEY_BASE64", &key),
+            (
+                "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64",
+                &session_key,
+            ),
             (
                 "KXED__SERVER__HTTP__BIND",
                 &format!("127.0.0.1:{PORT_HTTP_A}"),
@@ -101,6 +106,10 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
             ("KXED_ENV", "testing"),
             ("KXED__ACCESS__JWT_KEY_BASE64", &key),
             (
+                "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64",
+                &session_key,
+            ),
+            (
                 "KXED__SERVER__HTTP__BIND",
                 &format!("127.0.0.1:{PORT_HTTP_B}"),
             ),
@@ -131,6 +140,14 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
         log_a,
         log_b,
     })
+}
+
+/// full-backend 只在 local overlay 带演示 cookie 密钥，testing 环境必须像部署一样注入。
+fn random_session_key() -> Result<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
+    let mut key = vec![0; 64];
+    getrandom::fill(&mut key).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;
+    Ok(STANDARD.encode(key))
 }
 
 fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<ChildGuard> {

@@ -180,30 +180,40 @@ runtime_run_protocol_smoke() {
 }
 
 runtime_check_private_metrics() {
-  local metrics_deployment private_metrics metric
+  local metrics_deployment private_metrics
   metrics_deployment=kxed
   if [[ "${#runtime_protocol_options[@]}" -ne 0 ]]; then
     metrics_deployment=kxed-public
   fi
   private_metrics="$(runtime_kube -n kxed exec "deployment/$metrics_deployment" -- \
     curl --fail --silent "http://127.0.0.1:$runtime_metrics_port/metrics")"
-  for metric in \
-    kxed_ready \
-    kxed_connections \
-    kxed_fabric_sessions \
-    kxed_fabric_live_nodes \
-    kxed_task_scheduled_items \
-    kxed_task_started_total; do
-    if ! grep -q "^${metric}" <<<"$private_metrics"; then
-      echo "FAIL: private Pod metrics lack $metric" >&2
-      return 1
-    fi
+  runtime_assert_private_metrics "$private_metrics" "${#runtime_protocol_options[@]}"
+}
+
+runtime_require_metric_line() {
+  if ! grep -q -- "$1" <<<"$2"; then
+    echo "FAIL: private Pod metrics lack a line matching: $1" >&2
+    return 1
+  fi
+}
+
+# 第二个参数非 0 表示 split overlay：public Pod 不应运行 Task 或接受 Cron occurrence。
+runtime_assert_private_metrics() {
+  local metrics="$1" split="$2" pattern
+  for pattern in \
+    '^kxed_ready' \
+    '^kxed_connections' \
+    '^kxed_fabric_sessions' \
+    '^kxed_fabric_live_nodes' \
+    '^kxed_task_scheduled_items' \
+    '^kxed_task_started_total' \
+    '^kxed_task_ready_items' \
+    '^kxed_task_cron_occurrence_total'; do
+    runtime_require_metric_line "$pattern" "$metrics" || return 1
   done
-  grep -q '^kxed_task_ready_items' <<<"$private_metrics"
-  grep -q '^kxed_task_cron_occurrence_total' <<<"$private_metrics"
-  if [[ "${#runtime_protocol_options[@]}" -ne 0 ]]; then
-    grep -q '^kxed_task_running 0$' <<<"$private_metrics"
-    grep -q '^kxed_task_cron_occurrence_total{outcome="accepted"} 0$' <<<"$private_metrics"
+  if [[ "$split" -ne 0 ]]; then
+    runtime_require_metric_line '^kxed_task_running 0$' "$metrics" || return 1
+    runtime_require_metric_line '^kxed_task_cron_occurrence_total{outcome="accepted"} 0$' "$metrics" || return 1
   fi
 }
 

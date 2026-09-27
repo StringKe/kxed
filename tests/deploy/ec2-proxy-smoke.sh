@@ -123,6 +123,7 @@ run_nginx() {
     --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
     --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
     --volume "$access_config:/etc/kxed/config/access.toml:ro" \
+    --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
@@ -152,6 +153,7 @@ run_caddy() {
     --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
     --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
     --volume "$access_config:/etc/kxed/config/access.toml:ro" \
+    --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
@@ -188,6 +190,7 @@ start_split_public() {
     --volume "$repo_root/examples/full-backend/config:/etc/kxed/config:ro" \
     --volume "$repo_root/deploy/ec2/tasks-local.toml:/etc/kxed/config/tasks.toml:ro" \
     --volume "$access_config:/etc/kxed/config/access.toml:ro" \
+    --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
     --cap-drop ALL \
     --security-opt no-new-privileges \
     --publish 127.0.0.1::80/tcp \
@@ -248,6 +251,9 @@ require_command curl
 head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
 printf 'jwt_key_base64 = "%s"\n' "$(cat "$jwt_key_file")" >"$access_config"
 chmod 0644 "$access_config"
+# 示例配置只在 local overlay 带 cookie 密钥；production 容器经环境收到本轮随机密钥，值不出现在 argv。
+KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
+export KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64
 
 run_nginx
 run_caddy

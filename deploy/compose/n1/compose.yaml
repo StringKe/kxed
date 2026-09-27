@@ -38,6 +38,7 @@ services:
       KXED__FABRIC__SEEDS: ""
       # 为空时进程拒绝启动；密钥由运行者从 secret manager 注入。
       KXED__ACCESS__JWT_KEY_BASE64: ${KXED_ACCESS_JWT_KEY_BASE64:-}
+      KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64: ${KXED_SESSION_KEY_BASE64:-}
     ports:
       - "127.0.0.1:${KXED_HTTP_PORT:-8080}:8080/tcp"
       - "127.0.0.1:${KXED_TCP_PORT:-9443}:9443/tcp"

@@ -1,6 +1,6 @@
 use super::remount;
 use super::reply::{self, EventReply};
-use super::spawn::{ClusterNodes, PORT_HTTP_A, PORT_HTTP_B};
+use super::spawn::{ClusterNodes, BROADCAST_TOKEN, PORT_HTTP_A, PORT_HTTP_B};
 use super::ws;
 use crate::protocol::http;
 use crate::support::process;
@@ -216,12 +216,15 @@ fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<()> {
         "node B rejected WebSocket connect: {ack}"
     );
 
-    let resp = http::request_to(
+    assert_broadcast_trigger_is_guarded()?;
+    let authorization = format!("Bearer {BROADCAST_TOKEN}");
+    let resp = http::request_with_headers_to(
         "127.0.0.1",
         PORT_HTTP_A,
         "127.0.0.1",
-        "GET",
+        "POST",
         "/cluster-broadcast",
+        &[("authorization", authorization.as_str())],
         None,
     )?;
     ensure!(
@@ -240,6 +243,52 @@ fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<()> {
     ensure!(
         pushed.contains("cluster-fanout-smoke"),
         "node B WebSocket frame did not carry the push marker: {pushed}"
+    );
+    Ok(())
+}
+
+/// 扇出触发会让全集群 relay，匿名请求与跨站 GET 都不能触发它。
+fn assert_broadcast_trigger_is_guarded() -> Result<()> {
+    let anonymous = http::request_to(
+        "127.0.0.1",
+        PORT_HTTP_A,
+        "127.0.0.1",
+        "POST",
+        "/cluster-broadcast",
+        None,
+    )?;
+    ensure!(
+        anonymous.status == 401,
+        "anonymous cluster-broadcast returned {}",
+        anonymous.status
+    );
+    let wrong = [("authorization", "Bearer wrong-token")];
+    let forged = http::request_with_headers_to(
+        "127.0.0.1",
+        PORT_HTTP_A,
+        "127.0.0.1",
+        "POST",
+        "/cluster-broadcast",
+        &wrong,
+        None,
+    )?;
+    ensure!(
+        forged.status == 401,
+        "cluster-broadcast with a wrong token returned {}",
+        forged.status
+    );
+    let cross_site = http::request_to(
+        "127.0.0.1",
+        PORT_HTTP_A,
+        "127.0.0.1",
+        "GET",
+        "/cluster-broadcast",
+        None,
+    )?;
+    ensure!(
+        cross_site.status == 405,
+        "GET cluster-broadcast returned {}",
+        cross_site.status
     );
     Ok(())
 }

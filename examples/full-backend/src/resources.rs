@@ -173,6 +173,18 @@ mod tests {
         assert!(external.section::<SessionConfig>().is_err());
     }
 
+    #[test]
+    fn production_configuration_requires_an_injected_cookie_key() {
+        let production = repository("production").load().unwrap();
+        assert!(production.section::<SessionConfig>().is_err());
+        let injected = repository("production")
+            .with_override("session.cookie.protection.key_base64", "c2Vzc2lvbi1rZXktaW5qZWN0ZWQtYnktdGhlLWRlcGxveW1lbnQtc2VjcmV0LW1hbmFnZXItNjQtYnl0ZXM=")
+            .unwrap()
+            .load()
+            .unwrap();
+        assert!(injected.section::<SessionConfig>().is_ok());
+    }
+
     fn repository(environment: &str) -> ConfigLoader {
         config_loader()
             .environment(environment)

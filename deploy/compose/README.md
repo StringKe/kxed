@@ -28,12 +28,13 @@ docker compose -f deploy/compose/n1/compose.yaml down
 
 将 `n1` 替换为 `nginx`、`caddy` 或 `split` 即可运行相应拓扑。`split` 与 `full-stack` 先运行各自的 `prepare-secrets.sh`；`deploy/compose/smoke.sh` 与 `validate.sh` 会自动执行这一步。
 
-image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64`，否则拒绝启动。它是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。`n1`、`nginx`、`caddy` 从 host 环境变量 `KXED_ACCESS_JWT_KEY_BASE64` 注入；`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/access_jwt_key` 与 `secrets/access.toml`，后者作为 Compose secret 挂到 `/run/kxed-config/access.toml`。签发调用这些路由的 token：
+image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动。前者是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；后者是 session cookie 的签名密钥，解码后至少 64 字节，image 内的配置不带可用值。`n1`、`nginx`、`caddy` 分别从 host 环境变量 `KXED_ACCESS_JWT_KEY_BASE64` 与 `KXED_SESSION_KEY_BASE64` 注入；`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/access_jwt_key`、`secrets/access.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/run/kxed-config`。`cargo xtask compose-contract` 拒绝缺少这两项注入的应用服务。签发调用受保护路由的 token：
 
 ```bash
 key_file="$(mktemp)"
 head -c 48 /dev/urandom | base64 >"$key_file"
 export KXED_ACCESS_JWT_KEY_BASE64="$(cat "$key_file")"
+export KXED_SESSION_KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
 docker compose -f deploy/compose/n1/compose.yaml up --build --wait
 curl --fail -H "authorization: Bearer $(cargo xtask full-backend-token --jwt-key-file "$key_file")" \
   -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/broadcast/lobby

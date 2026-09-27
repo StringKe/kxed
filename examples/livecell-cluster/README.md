@@ -2,7 +2,7 @@
 
 Livecell 在 `N>1` 下的行为证明：page 状态只在铸造它的进程内存里，浏览器却可以把后续请求打到任意一个进程。这个 example 是 `cargo xtask livecell-cluster-smoke` 的被测应用，同一份代码在 `N=1` 与 `N>1` 下不变，只有配置不同。
 
-页面组件与 [`examples/livecell-foundation`](../livecell-foundation/README.md) 用的是同一套 schema 类型。这里额外做三件事：`mount` 订阅 `cluster:broadcast` topic、`UploadHandler` 写 `KXED_EXAMPLE_SHARED_DIR` 指定的共享目录、注册一条只供门禁使用的 `/cluster-broadcast` HTTP 路由。
+页面组件与 [`examples/livecell-foundation`](../livecell-foundation/README.md) 用的是同一套 schema 类型。这里额外做三件事：`mount` 订阅 `cluster:broadcast` topic、`UploadHandler` 写 `KXED_EXAMPLE_SHARED_DIR` 指定的共享目录、在设置了 `KXED_EXAMPLE_BROADCAST_TOKEN` 时注册一条只供门禁使用的 `POST /cluster-broadcast` HTTP 路由。该路由每次调用都触发全集群 relay 扇出，所以默认不注册，注册后只接受 `Authorization: Bearer <token>`，其他请求返回 `401`，GET 返回 `405`；push 失败时响应体只有固定文案，错误原文写入日志。部署模板不要设置这个变量。
 
 共享目录的上传有三层上限：单个文件 5 MiB，每个 page 4 个文件，整个目录 256 个文件、256 MiB。page id 每次挂载都会新发，所以目录总量超出时按修改时间淘汰最早的文件。文件先写到以 `.` 开头的临时名再 rename，其他节点读不到半写的文件。
 
@@ -17,7 +17,7 @@ cargo xtask livecell-cluster-smoke
 1. **Pinned 归址转发**。Node A 铸造的 page token 是 48 个十六进制字符，前 16 位是 Node A 的 pinned tag。带这个 token 向 Node B 发一次 `kind:"event"` 的 `POST /_livecell`，Node B 判定自己不是 owner，经 Fabric 向 Node A 发起 `ask_owner`，把 Node A 执行出的 morph 结果回给浏览器。
 2. **共享存储上传**。同样带 Node A 的 token 向 Node B 发 `POST /_livecell/upload`。Node B 先向 Node A 申请票据，再在本机调 `UploadHandler` 把字节写进共享目录，最后向 Node A 发起 commit 挂载。文件字节不过 mesh，断言检查共享目录里真的出现了 `<page token>-avatar.png` 且内容一致。
 3. **转发指标**。Node B 的 `/metrics` 上 `kxed_livecell_forward_total{op="message",outcome="ok"}`、`op="upload_auth"` 与 `op="upload_commit"` 三条都不小于 1。
-4. **push 跨进程扇出**。在 Node B 上建立一条真实 WebSocket 连接并 connect 到 Node B 自己的 page，然后请求 Node A 的 `GET /cluster-broadcast`。Node A 上的 `runtime.push("cluster:broadcast", ...)` 必须经 Fabric relay 到 Node B，并投递到那条连接上。
+4. **push 跨进程扇出**。在 Node B 上建立一条真实 WebSocket 连接并 connect 到 Node B 自己的 page，先确认 Node A 的 `/cluster-broadcast` 对匿名 POST、错误 token 返回 `401`，对 GET 返回 `405`，再带门禁注入的 token 请求 `POST /cluster-broadcast`。Node A 上的 `runtime.push("cluster:broadcast", ...)` 必须经 Fabric relay 到 Node B，并投递到那条连接上。
 5. **owner SIGKILL 之后的重挂**。给 Node A 发 SIGKILL，不给它任何清理机会。此后带旧 token 向 Node B 发普通 event，Node B 走完 `gone_grace` 后返回 `200` 且体为 `{"kind":"remount",...}`，并回显触发它的 `event_id`；浏览器据此让在途命令失败。接着带同一个旧 token 与表单快照发 `kind:"remount"`，必须拿回真正的 morph、一个新的 48 hex token，以及快照里 `field:note` 的原值。同一个 `(page, event_id)` 再发一次返回同一个 token，不新铸 page。
 6. **新 mount 归属存活节点**。SIGKILL 之后重新 `GET /`，新 token 仍是 48 hex，且前 16 位与 Node B 的 tag 相同。
 7. **优雅退出**。Node B 收到 SIGTERM 后在进程级 shutdown 预算内以成功状态退出，端口全部释放。
@@ -143,7 +143,8 @@ curl --fail --silent -X POST http://127.0.0.1:18182/_livecell \
 
 ## 关键代码
 
-- `src/main.rs` 的 `main`：`ConfigLoader::new().load()` 加 `RuntimeConfig::from_repository` 让所有配置走 `KXED__...` 环境变量；`std::env::var("KXED_EXAMPLE_SHARED_DIR")` 缺失即返回错误，对应 `docs/LIVECELL.md` 第 8.4 节第 1 条部署硬约束；`App::routes` 注册 `/cluster-broadcast`，它调用 `LivecellRuntime::push` 并把失败翻成 `500`，让门禁拿到真正的失败原因而不是对端读超时。
+- `src/main.rs` 的 `main`：`ConfigLoader::new().load()` 加 `RuntimeConfig::from_repository` 让所有配置走 `KXED__...` 环境变量；`std::env::var("KXED_EXAMPLE_SHARED_DIR")` 缺失即返回错误，对应 `docs/LIVECELL.md` 第 8.4 节第 1 条部署硬约束；`KXED_EXAMPLE_BROADCAST_TOKEN` 非空时才经 `App::routes` 挂上 `src/broadcast.rs` 的路由。
+- `src/broadcast.rs` 的 `install`：`POST /cluster-broadcast` 先比对 Bearer token，再调用 `LivecellRuntime::push`，失败翻成 `500` 与固定文案，让门禁拿到非 200 而不是对端读超时，错误原文只写 `tracing` 日志。
 - `src/upload.rs` 的 `UploadHandler`：文件名为 `<page>-<name>`，写入共享目录，返回 `shared:<filename>` 作为 token。三段式上传里这一段只在接入节点执行，字节不过 mesh。落盘经 `spawn_blocking` 放到阻塞线程池，NFS/EFS 上的慢写不占 async worker。page 与 name 只接受 1..=128 字节的 `[A-Za-z0-9._-]` 且不以 `.` 开头，客户端给的名字因此不能写出共享目录；单个文件最多 5 MiB，每个 page 最多 4 个文件，同名上传覆盖旧文件。handler 不校验文件类型，客户端声明的 content type 原样返回；业务要接受的类型必须按文件内容重新判定，见 [`docs/LIVECELL.md`](../../docs/LIVECELL.md) 第 9 节。共享目录没有自动回收，部署需要按 page 生命周期或保留期清理。
 - `src/page.rs` 的 `ClusterPage::mount`：`context.subscribe("cluster:broadcast")` 是跨进程扇出的接收端，对应第 8.2 节第 4 条。
 - `src/page.rs` 的 `ClusterPage::event`：`noop` 分支是门禁用来触发一次纯转发往返的最小事件；`field:note` 把值存进组件，重挂断言就是拿它证明表单态跨进程恢复了。

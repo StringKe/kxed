@@ -10,7 +10,7 @@ path = "/"
 same_site = "lax"
 secure = false
 http_only = true
-protection = { mode = "signed", key_base64 = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwZmVkY2JhOTg3NjU0MzIxMA==" }
+protection = { mode = "signed", key_base64 = "" }
 
 [expiry]
 kind = "on_inactivity"

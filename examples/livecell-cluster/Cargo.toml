@@ -8,3 +8,4 @@ publish = false
 [dependencies]
 kxed = { path = "../../crates/kxed", features = ["livecell-sdui"] }
 serde_json = "1"
+tracing = "0.1"

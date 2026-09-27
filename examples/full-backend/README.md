@@ -19,9 +19,9 @@
 
 ## 配置
 
-`ConfigLoader` 统一加载 `config/*.toml`、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}` 和 `KXED__...` process environment。示例以自身目录作为配置根，所以可从 workspace 任意目录启动。未设置 `KXED_ENV` 时使用 `local` 环境：signed cookie、容量受限的 memory session、SQLite memory database，以及 `config/environments/local/access.toml` 里的演示 JWT 签名密钥，不需要外部服务。
+`ConfigLoader` 统一加载 `config/*.toml`、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}` 和 `KXED__...` process environment。示例以自身目录作为配置根，所以可从 workspace 任意目录启动。未设置 `KXED_ENV` 时使用 `local` 环境：signed cookie、容量受限的 memory session、SQLite memory database，以及 `config/environments/local/` 下 `session.toml` 的演示 cookie key 与 `access.toml` 的演示 JWT 签名密钥，不需要外部服务。
 
-`access.jwt_key_base64` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。只有 `local` 环境带演示值；其他环境缺少或为空时进程拒绝启动。它由 `KXED__ACCESS__JWT_KEY_BASE64` 注入，或由配置目录里的 `access.toml` 提供。
+`access.jwt_key_base64` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，标准 base64，解码后至少 64 字节。两者只有 `local` 环境带演示值，基础配置留空；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__ACCESS__JWT_KEY_BASE64`、`KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 注入，或由配置目录里的 `access.toml`、`session.toml` 提供。
 
 `KXED_ENV=external` 切换到 Redis session 和外部 database。external overlay 将 database URL、Redis URL 和 signed-cookie key 留空，缺少 secret 时启动失败。调用方必须注入以下配置：
 
@@ -34,7 +34,7 @@ KXED__ACCESS__JWT_KEY_BASE64="${ACCESS_JWT_KEY_BASE64:?ACCESS_JWT_KEY_BASE64 is 
   cargo run --locked -p kxed-example-full-backend
 ```
 
-这些值由 secret 管理设施提供。local 配置中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，不加载它们。
+这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，不加载 local overlay，因此两把密钥都必须由部署注入。
 
 ## 运行
 
@@ -169,8 +169,10 @@ build context 必须是仓库根目录，以便 Cargo workspace path dependency 
 ```bash
 docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .
 export KXED__ACCESS__JWT_KEY_BASE64="$(head -c 48 /dev/urandom | base64)"
+export KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
 docker run --rm \
   --env KXED__ACCESS__JWT_KEY_BASE64 \
+  --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
   --mount type=volume,source=kxed-example-tasks,target=/var/lib/kxed \
   -p 8080:8080 \
   -p 9443:9443 \
@@ -178,7 +180,7 @@ docker run --rm \
   kxed-full-backend:local
 ```
 
-image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `access.jwt_key_base64` 时拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍使用回环默认值，因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
+image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `access.jwt_key_base64` 或 `session.cookie.protection.key_base64` 时拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍使用回环默认值，因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
 
 `kxed-full-backend:local` 只用于本机验证。推送到 registry 后，生产 Kubernetes workload 必须引用 registry 返回的 `@sha256:` digest；具体命令和验证见 Kubernetes 部署文档。
 

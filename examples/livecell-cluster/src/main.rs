@@ -1,8 +1,8 @@
+mod broadcast;
 mod page;
 mod upload;
 
-use kxed::axum::http::StatusCode;
-use kxed::plugins::livecell::{Effect, LivecellPlugin};
+use kxed::plugins::livecell::LivecellPlugin;
 use kxed::prelude::*;
 use kxed::RuntimeConfig;
 use page::ClusterPage;
@@ -16,6 +16,9 @@ async fn main() -> kxed::Result<()> {
     // 且会静默成功，不能给一个不安全的默认值。
     let shared_dir = std::env::var("KXED_EXAMPLE_SHARED_DIR")
         .map_err(|_| "set KXED_EXAMPLE_SHARED_DIR to a cluster-shared directory")?;
+    let broadcast_token = std::env::var(broadcast::TOKEN_ENV)
+        .ok()
+        .filter(|token| !token.is_empty());
 
     let plugin = LivecellPlugin::new()
         .upload_handler(upload::handler(shared_dir.into()))
@@ -25,31 +28,9 @@ async fn main() -> kxed::Result<()> {
     App::new()
         .runtime_config(runtime_config)
         .routes(|router| {
-            router.route(
-                "/cluster-broadcast",
-                get(move || {
-                    let realtime = realtime.clone();
-                    async move {
-                        // 只供 cluster smoke 使用：证明 push 从非 owner 进程也能真实
-                        // 扇出到另一个进程持有该 topic 订阅的连接。
-                        let effect = Effect::Event {
-                            name: "cluster:broadcast".to_string(),
-                            payload: serde_json::json!({"marker": "cluster-fanout-smoke"}),
-                        };
-                        // push 失败必须变成非 200，否则门禁只会在对端 socket 上读超时，
-                        // 拿不到真正的失败原因。
-                        match realtime.push("cluster:broadcast", effect).await {
-                            Ok(local) => {
-                                (StatusCode::OK, format!("pushed to {local} local pages\n"))
-                            }
-                            Err(error) => (
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                format!("push failed: {error}\n"),
-                            ),
-                        }
-                    }
-                }),
-            );
+            if let Some(token) = &broadcast_token {
+                broadcast::install(router, realtime, token);
+            }
         })
         .plugin(plugin)
         .run()

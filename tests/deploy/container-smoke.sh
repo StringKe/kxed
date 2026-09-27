@@ -39,14 +39,16 @@ published_port() {
 require_command docker
 require_command cargo
 
-# image 默认 KXED_ENV=production，不注入签名密钥时进程拒绝启动；值经环境传给 docker，不出现在 argv。
+# image 默认 KXED_ENV=production，不注入 JWT 与 cookie 密钥时进程拒绝启动；值经环境传给 docker，不出现在 argv。
 head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
 KXED__ACCESS__JWT_KEY_BASE64="$(cat "$jwt_key_file")"
-export KXED__ACCESS__JWT_KEY_BASE64
+KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
+export KXED__ACCESS__JWT_KEY_BASE64 KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64
 
 docker run --detach \
   --name "$container" \
   --env KXED__ACCESS__JWT_KEY_BASE64 \
+  --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
   --read-only \
   --volume /var/lib/kxed \
   --cap-drop ALL \

@@ -18,7 +18,8 @@ fn hardened(image: &str) -> Value {
             "KXED__TASKS__EXECUTION__ENABLED": "true",
             "KXED__TASKS__STORAGE__URL": "sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc",
             "KXED__TASKS__SCHEDULING__ENABLED": "true",
-            "KXED__ACCESS__JWT_KEY_BASE64": ""
+            "KXED__ACCESS__JWT_KEY_BASE64": "",
+            "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64": ""
         }
     })
 }
@@ -45,6 +46,36 @@ fn rejects_an_application_without_the_access_signing_key() {
     let error = validate_model("split", &model, "application:test").unwrap_err();
     assert!(
         error.to_string().contains("access.jwt_key_base64"),
+        "{error}"
+    );
+}
+
+#[test]
+fn rejects_an_application_without_an_injected_cookie_key() {
+    let mut app = hardened("application:test");
+    app["environment"]
+        .as_object_mut()
+        .unwrap()
+        .remove("KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64");
+    let model = json!({"services": {"app": app}});
+    let error = validate_model("n1", &model, "application:test").unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("session.cookie.protection.key_base64"),
+        "{error}"
+    );
+
+    let mut model = split_model();
+    model["services"]["background"]["secrets"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|secret| secret["source"] != "session_config");
+    let error = validate_model("split", &model, "application:test").unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("session.cookie.protection.key_base64"),
         "{error}"
     );
 }
@@ -146,6 +177,7 @@ fn split_member(public: bool) -> Value {
     let environment = service["environment"].as_object_mut().expect("object");
     environment.remove("KXED__TASKS__STORAGE__URL");
     environment.remove("KXED__ACCESS__JWT_KEY_BASE64");
+    environment.remove("KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64");
     environment.insert(
         "KXED__SERVER__PUBLIC__ENABLED".into(),
         json!(public.to_string()),
@@ -174,7 +206,8 @@ fn split_member(public: bool) -> Value {
     service["secrets"] = json!([
         {"source": "fabric_config", "target": "/run/kxed-config/fabric.toml"},
         {"source": "tasks_config", "target": "/run/kxed-config/tasks.toml"},
-        {"source": "access_config", "target": "/run/kxed-config/access.toml"}
+        {"source": "access_config", "target": "/run/kxed-config/access.toml"},
+        {"source": "session_config", "target": "/run/kxed-config/session.toml"}
     ]);
     service["depends_on"] = json!({"postgres": {"condition": "service_healthy"}});
     service["healthcheck"] = json!({

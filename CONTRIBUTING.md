@@ -56,7 +56,7 @@ cargo xtask gate
 cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
-tree="$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
+tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc
@@ -91,7 +91,7 @@ nextest 用于失败诊断，不能替代完整门禁。比较覆盖时按测试
 依赖门禁是 gate 的 `advisory` 步骤，可用 `cargo xtask gate --only advisory` 单独运行。它需要 `cargo install cargo-audit --locked`，工具缺失时该步骤为 `FAIL`。步骤固定为：
 
 ```bash
-tree="$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree"
+tree="$(cargo tree --locked --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree"
 cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 ```
 

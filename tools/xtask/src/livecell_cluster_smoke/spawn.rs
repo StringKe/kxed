@@ -17,6 +17,7 @@ pub const PORT_TCP_A: u16 = 18185;
 pub const PORT_TCP_B: u16 = 18186;
 pub const PORT_UDP_A: u16 = 18187;
 pub const PORT_UDP_B: u16 = 18188;
+pub const BROADCAST_TOKEN: &str = "cluster-smoke-broadcast-token";
 
 pub struct ClusterNodes {
     pub process_a: ChildGuard,
@@ -142,6 +143,7 @@ fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, &str)]) -> Result<
         .current_dir(log_path.parent().context("process log has no directory")?)
         .env_clear()
         .env("KXED__TASKS__STORAGE__URL", "sqlite::memory:")
+        .env("KXED_EXAMPLE_BROADCAST_TOKEN", BROADCAST_TOKEN)
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr));
     for (key, val) in envs {

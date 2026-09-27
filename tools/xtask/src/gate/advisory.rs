@@ -8,16 +8,8 @@ const LOCK_ONLY_ADVISORY: &str = "RUSTSEC-2026-0235";
 /// ignore 只在 lock-only package 没有 active path 时成立，所以 reachability 必须先于 audit。
 pub fn run() -> Result<()> {
     let root = support::workspace_root();
-    let mut tree = Command::new("cargo");
-    tree.current_dir(&root).args([
-        "tree",
-        "--workspace",
-        "--all-features",
-        "--target",
-        "all",
-        "-i",
-        LOCK_ONLY_PACKAGE,
-    ]);
+    let mut tree = tree_command();
+    tree.current_dir(&root);
     println!("+ {}", support::command_display(&tree));
     let output = tree
         .output()
@@ -34,6 +26,22 @@ pub fn run() -> Result<()> {
         "--ignore",
         LOCK_ONLY_ADVISORY,
     ]))
+}
+
+/// `--only advisory` 会跳过前面的 `--locked` 步骤；这里不锁定时 cargo tree 会改写过期的 Cargo.lock，随后审计的就是未经审阅的锁。
+pub(super) fn tree_command() -> Command {
+    let mut tree = Command::new("cargo");
+    tree.args([
+        "tree",
+        "--locked",
+        "--workspace",
+        "--all-features",
+        "--target",
+        "all",
+        "-i",
+        LOCK_ONLY_PACKAGE,
+    ]);
+    tree
 }
 
 /// 只有 cargo tree 成功且 stdout 为空才证明 lock-only；spec 不再匹配说明 package 已离开 lockfile，ignore 必须删除而不是继续生效。
