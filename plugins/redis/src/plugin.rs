@@ -1,5 +1,6 @@
 use crate::connections::{
-    abort_and_join, abort_on_shutdown, await_connected, close_pool, ConnectionTasks, Reclaimed,
+    abort_and_join, abort_on_shutdown, await_connected, close_pool, with_attached, ConnectionTasks,
+    Reclaimed,
 };
 use crate::health::{probe, HealthGate, HealthWatch};
 use crate::RedisConfig;
@@ -39,14 +40,7 @@ impl RedisPlugin {
             Some(failure) if !connected => failure,
             _ => primary,
         };
-        if errors.is_empty() {
-            primary
-        } else {
-            PluginError::Rollback {
-                primary: Box::new(primary),
-                errors,
-            }
-        }
+        with_attached(primary, errors)
     }
 }
 
@@ -151,6 +145,21 @@ mod tests {
         task
     }
 
+    async fn panicked_task() -> ConnectHandle {
+        let task: ConnectHandle = tokio::spawn(async { panic!("router task crashed") });
+        while !task.is_finished() {
+            tokio::task::yield_now().await;
+        }
+        task
+    }
+
+    fn primary_and_attached(error: PluginError) -> (Box<PluginError>, Vec<PluginError>) {
+        match error {
+            PluginError::Rollback { primary, errors } => (primary, errors),
+            other => panic!("expected every task outcome to be kept, got only {other}"),
+        }
+    }
+
     #[tokio::test]
     async fn emergency_drop_aborts_every_client_connection_task() {
         let first = Arc::new(AtomicBool::new(false));
@@ -212,19 +221,12 @@ mod tests {
     #[tokio::test]
     async fn a_quit_timeout_still_reports_a_panicked_connection_task() {
         let aborted = Arc::new(AtomicBool::new(false));
-        let panicked: ConnectHandle = tokio::spawn(async { panic!("router task crashed") });
-        while !panicked.is_finished() {
-            tokio::task::yield_now().await;
-        }
         let unanswered = std::future::pending::<Result<(), fred::error::Error>>();
-        let tasks = vec![pending_task(&aborted).await, panicked];
+        let tasks = vec![pending_task(&aborted).await, panicked_task().await];
         let error = close_pool(unanswered, tasks, Duration::from_millis(20))
             .await
             .unwrap_err();
-        let (primary, errors) = match error {
-            PluginError::Rollback { primary, errors } => (primary, errors),
-            other => panic!("expected the quit timeout with the task panic attached, got {other}"),
-        };
+        let (primary, errors) = primary_and_attached(error);
         assert_eq!(primary.to_string(), "redis shutdown timed out");
         assert_eq!(errors.len(), 1);
         assert!(errors[0].to_string().contains("panicked"), "{}", errors[0]);
@@ -234,22 +236,29 @@ mod tests {
     #[tokio::test]
     async fn an_abort_shutdown_reports_every_panicked_connection_task() {
         let aborted = Arc::new(AtomicBool::new(false));
-        let mut tasks = vec![pending_task(&aborted).await];
-        for _ in 0..2 {
-            let panicked: ConnectHandle = tokio::spawn(async { panic!("router task crashed") });
-            while !panicked.is_finished() {
-                tokio::task::yield_now().await;
-            }
-            tasks.push(panicked);
-        }
+        let tasks = vec![
+            pending_task(&aborted).await,
+            panicked_task().await,
+            panicked_task().await,
+        ];
         let error = abort_on_shutdown(tasks).await.unwrap_err();
-        let (primary, errors) = match error {
-            PluginError::Rollback { primary, errors } => (primary, errors),
-            other => panic!("expected both task panics, got only {other}"),
-        };
+        let (primary, errors) = primary_and_attached(error);
         assert!(primary.to_string().contains("panicked"), "{primary}");
         assert_eq!(errors.len(), 1);
         assert!(errors[0].to_string().contains("panicked"), "{}", errors[0]);
         assert!(aborted.load(Ordering::Acquire), "the live task is aborted");
+    }
+
+    #[tokio::test]
+    async fn a_successful_quit_reports_every_panicked_connection_task() {
+        let quit = std::future::ready(Ok::<(), fred::error::Error>(()));
+        let tasks = vec![panicked_task().await, panicked_task().await];
+        let error = close_pool(quit, tasks, Duration::from_secs(1))
+            .await
+            .unwrap_err();
+        let (primary, errors) = primary_and_attached(error);
+        assert!(primary.to_string().contains("panicked"), "{primary}");
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].to_string().contains("panicked"), "{}", errors[0]);
     }
 }

@@ -87,21 +87,28 @@ pub(crate) async fn abort_and_join(tasks: Vec<ConnectHandle>) -> Reclaimed {
     reclaimed
 }
 
-/// 跳过 QUIT 的停机路径：首个 panic 作首因，其余 panic 附带在 `Rollback` 里，不丢弃。
-pub(crate) async fn abort_on_shutdown(tasks: Vec<ConnectHandle>) -> PluginResult {
-    let mut errors = abort_and_join(tasks).await.errors.into_iter();
-    let Some(primary) = errors.next() else {
-        return Ok(());
-    };
-    let errors: Vec<PluginError> = errors.collect();
-    Err(if errors.is_empty() {
+pub(crate) fn with_attached(primary: PluginError, errors: Vec<PluginError>) -> PluginError {
+    if errors.is_empty() {
         primary
     } else {
         PluginError::Rollback {
             primary: Box::new(primary),
             errors,
         }
-    })
+    }
+}
+
+/// 首条错误作首因，其余附带在 `Rollback` 里，不丢弃任何一个 task 的结局。
+fn first_as_primary(errors: Vec<PluginError>) -> PluginResult {
+    let mut errors = errors.into_iter();
+    match errors.next() {
+        None => Ok(()),
+        Some(primary) => Err(with_attached(primary, errors.collect())),
+    }
+}
+
+pub(crate) async fn abort_on_shutdown(tasks: Vec<ConnectHandle>) -> PluginResult {
+    first_as_primary(abort_and_join(tasks).await.errors)
 }
 
 /// `quit` 由调用方传入 `Pool::quit()`；quit 失败时首因是 quit 错误，abort 后回收到的 task panic 作附带错误。
@@ -119,31 +126,22 @@ pub(crate) async fn close_pool(
     };
     if let Some(primary) = quit {
         let Reclaimed { errors, .. } = abort_and_join(tasks).await;
-        return Err(if errors.is_empty() {
-            primary
-        } else {
-            PluginError::Rollback {
-                primary: Box::new(primary),
-                errors,
-            }
-        });
+        return Err(with_attached(primary, errors));
     }
-    let mut outcome = Ok(());
+    let mut errors = Vec::new();
     for mut task in tasks {
         match timeout(remaining(), &mut task).await {
             Ok(Ok(Ok(()))) => {}
             Ok(Ok(Err(error))) => {
-                outcome = outcome.and(Err(fred_error("redis connection task failed", &error)));
+                errors.push(fred_error("redis connection task failed", &error));
             }
-            Ok(Err(_)) => {
-                outcome = outcome.and(Err(redis_error("redis connection task panicked")));
-            }
+            Ok(Err(_)) => errors.push(redis_error("redis connection task panicked")),
             Err(_) => {
                 task.abort();
                 let _ = task.await;
-                outcome = outcome.and(Err(redis_error("redis shutdown timed out")));
+                errors.push(redis_error("redis shutdown timed out"));
             }
         }
     }
-    outcome
+    first_as_primary(errors)
 }
