@@ -667,7 +667,7 @@ chat_heartbeats_total 2
 | `version` | 否 | 默认 `1`；owner 侧版本对不上时调用方收到 `NotRegistered` |
 | `kind` | 否 | 默认由 `namespace` 派生，冲突时显式指定 |
 
-`activate` 是唯一的重建入口。框架不跨进程搬运内存：归属迁到别的进程时，旧 owner 以 `Relocated` 停用，新 owner 重跑一次 `activate`，业务在那里从自己的存储读回状态。`deactivate` 决定是否落盘，`ctx.fence()` 是一个单调递增的 64 位 token，供存储层做 `UPDATE ... SET fence = $fence ... WHERE fence <= $fence` 的乐观锁防脑裂；同一次激活内 fence 不变，相等必须放行，存储里的 fence 更大才说明已被接管。真实存储上 `activate` 读回状态后要先做一次只写 fence 的条件更新，否则前任的迟到写入仍会成功，并在新 owner 下一次保存时被覆盖。
+`activate` 是唯一的重建入口。框架不跨进程搬运内存：归属迁到别的进程时，旧 owner 以 `Relocated` 停用，新 owner 重跑一次 `activate`，业务在那里从自己的存储读回状态。`deactivate` 决定是否落盘，`ctx.fence()` 是一个单调递增的 64 位 token，供存储层做 `UPDATE ... SET fence = $fence ... WHERE fence <= $fence` 的乐观锁防脑裂；同一次激活内 fence 不变，相等必须放行，存储里的 fence 更大才说明已被接管。真实存储上 `activate` 要先做一次只写 fence 的条件更新再读回状态（例如带 `RETURNING` 的单条 `UPDATE`），否则前任的迟到写入仍会成功，或落在读与抬 fence 之间，都会在新 owner 下一次保存时被覆盖。
 
 `tick` 与 `handle` 走同一条 actor loop，天然独占 `&mut self`，不会与调用并发，也只在当前 owner 上触发。第一次 tick 要等满一个间隔，进程被卡住后不补跑积压的 tick，tick 也不重置空闲计时。
 

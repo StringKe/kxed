@@ -38,13 +38,25 @@ fn from_resumes_at_the_named_step_and_keeps_the_tail() {
 #[test]
 fn the_advisory_step_is_gated_and_rejects_an_active_lock_only_path() {
     assert_eq!(names(&["--only", "advisory"]), vec!["advisory"]);
-    assert!(super::advisory::require_unreachable("").is_ok());
+    let unreachable =
+        super::advisory::require_unreachable(true, "", "warning: nothing to print.\n");
+    assert!(unreachable.is_ok());
     let active = "rkyv v0.7.46\n`-- sqlx-postgres v0.8.6\n";
-    let error = super::advisory::require_unreachable(active).unwrap_err();
+    let error = super::advisory::require_unreachable(true, active, "").unwrap_err();
     assert!(
         error.to_string().contains("active dependency path"),
         "{error}"
     );
+}
+
+#[test]
+fn the_advisory_step_fails_when_cargo_tree_cannot_prove_the_package_lock_only() {
+    let gone = "error: package ID specification `rkyv@0.7.46` did not match any packages\n";
+    let error = super::advisory::require_unreachable(false, "", gone).unwrap_err();
+    assert!(error.to_string().contains("must be removed"), "{error}");
+    let broken = "error: failed to download `rkyv v0.7.46`\n";
+    let error = super::advisory::require_unreachable(false, "", broken).unwrap_err();
+    assert!(error.to_string().contains("could not prove"), "{error}");
 }
 
 #[test]

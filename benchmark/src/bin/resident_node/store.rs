@@ -54,6 +54,20 @@ fn field(raw: Option<&str>, name: &str) -> Result<u64, String> {
 /// 激活里反复写入用的是同一个 fence，所以相等必须放行；严格小于才是「被接管
 /// 之后的迟到写入」，拒绝、计数并返回 `Ok(false)`。
 pub(super) fn commit(id: &str, fence: u64, value: u64) -> Result<bool, String> {
+    Ok(compare_and_set(id, fence, |_| value)?.is_some())
+}
+
+/// `activate` 的 fencing 写：比较 fence、只抬 fence、返回存储值在同一把锁内完成。
+/// 读若早于抬 fence，前任在两者之间提交的写入会被新 owner 用旧值覆盖。
+pub(super) fn fence_and_read(id: &str, fence: u64) -> Result<Option<u64>, String> {
+    compare_and_set(id, fence, |current| current)
+}
+
+fn compare_and_set(
+    id: &str,
+    fence: u64,
+    next: impl FnOnce(u64) -> u64,
+) -> Result<Option<u64>, String> {
     let text = |error: std::io::Error| error.to_string();
     // 多个进程共享同一目录，读、比较、写必须在同一把文件锁内完成，否则迟到写入能让 fence 回退。
     let lock = std::fs::File::create(path(&format!("{id}.lock"))).map_err(text)?;
@@ -61,13 +75,14 @@ pub(super) fn commit(id: &str, fence: u64, value: u64) -> Result<bool, String> {
     let current = read(id)?;
     if fence < current.fence {
         REJECTED.fetch_add(1, Ordering::Relaxed);
-        return Ok(false);
+        return Ok(None);
     }
+    let value = next(current.value);
     // 先写临时文件再 rename，不加锁的 `read` 只会看到完整的旧值或新值。
     let staging = path(&format!("{id}.{}.staging", std::process::id()));
     std::fs::write(&staging, format!("{fence} {value}")).map_err(text)?;
     std::fs::rename(&staging, path(id)).map_err(text)?;
-    Ok(true)
+    Ok(Some(value))
 }
 
 /// 慢调用的闸门：一直阻塞到 orchestrator 在存储目录里放下 `<id>.release`，
@@ -102,4 +117,23 @@ pub(super) fn entered() -> u64 {
 
 pub(super) fn rejected() -> u64 {
     REJECTED.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn activation_fence_returns_the_predecessor_write_and_rejects_later_ones() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        install(dir.path().to_path_buf()).expect("install store");
+        let id = "fenced";
+        assert!(commit(id, 1, 5).expect("seed"));
+        assert!(commit(id, 1, 6).expect("predecessor write before takeover"));
+        assert_eq!(fence_and_read(id, 3).expect("fence"), Some(6));
+        assert!(!commit(id, 1, 7).expect("late predecessor write"));
+        assert_eq!(fence_and_read(id, 2).expect("stale activation"), None);
+        let stored = read(id).expect("read");
+        assert_eq!((stored.fence, stored.value), (3, 6));
+    }
 }

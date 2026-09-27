@@ -50,14 +50,11 @@ struct Counter {
 impl Resident for Counter {
     fn activate(ctx: ResidentCtx) -> ResidentFuture<'static, Result<Self, CounterError>> {
         Box::pin(async move {
-            let record = store::read(ctx.id().as_str()).map_err(CounterError)?;
-            // fencing 写：只读不写的新 owner 挡不住前任带旧 fence 的迟到写入（RESIDENT.md 第 3 节）。
-            if !store::commit(ctx.id().as_str(), ctx.fence(), record.value).map_err(CounterError)? {
-                return Err(stale(&ctx));
+            // fencing 写在读之前：只读不写的新 owner 挡不住前任带旧 fence 的迟到写入（RESIDENT.md 第 3 节）。
+            match store::fence_and_read(ctx.id().as_str(), ctx.fence()).map_err(CounterError)? {
+                Some(value) => Ok(Counter { value }),
+                None => Err(stale(&ctx)),
             }
-            Ok(Counter {
-                value: record.value,
-            })
         })
     }
 

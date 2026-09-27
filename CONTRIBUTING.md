@@ -56,7 +56,7 @@ cargo xtask gate
 cargo fmt --all -- --check
 cargo test --locked -p xtask
 cargo xtask code-shape
-test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
+tree="$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree" && cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-targets --all-features
 CARGO_TARGET_DIR=target/all-features cargo test --locked --workspace --all-features --doc
@@ -91,11 +91,11 @@ nextest 用于失败诊断，不能替代完整门禁。比较覆盖时按测试
 依赖门禁是 gate 的 `advisory` 步骤，可用 `cargo xtask gate --only advisory` 单独运行。它需要 `cargo install cargo-audit --locked`，工具缺失时该步骤为 `FAIL`。步骤固定为：
 
 ```bash
-test -z "$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)"
+tree="$(cargo tree --workspace --all-features --target all -i rkyv@0.7.46)" && test -z "$tree"
 cargo audit --file Cargo.lock --ignore RUSTSEC-2026-0235
 ```
 
-这个 ignore 只覆盖 lockfile 中没有 active dependency path 的 `rkyv 0.7.46`。出现 active path 时必须立即删除 ignore 并修复，不能继续发布；package 从 lockfile 消失时也必须删除 ignore。原因、现状和解除条件见 [`SECURITY.md`](SECURITY.md)。
+这个 ignore 只覆盖 lockfile 中没有 active dependency path 的 `rkyv 0.7.46`。出现 active path 时必须立即删除 ignore 并修复，不能继续发布；package 从 lockfile 消失时也必须删除 ignore。`cargo tree` 只有退出 0 且 stdout 为空才算不可达：spec 不再匹配任何 package 时步骤 `FAIL` 并要求删除 ignore，其他 `cargo tree` 错误同样 `FAIL`。原因、现状和解除条件见 [`SECURITY.md`](SECURITY.md)。
 
 除上述 ignore 外，任何 vulnerability 都是 `FAIL`。
 

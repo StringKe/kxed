@@ -196,7 +196,7 @@ O1-O6 跑 plain 握手。PSK 下的 32 节点上限行为与全新节点 late jo
 
 执行顺序是 R0-R3、R6、R10、R7、R4、R8、R9、R5。全局账本另外断言 fence 单调：同一 key 的每次接管必须给出严格大于前一次的 fence，否则是 FAIL。R0-R10 设置 `KXED__FABRIC__PSK` 运行，并显式给定 `fabric.node_id` 与 `fabric.generation`，因此它同时是 PSK 下 mesh 形成、owner 冻结恢复、SIGKILL 接管与同身份重启的唯一多进程证据。
 
-R3 覆盖恢复进程复用陈旧内存实例这条双 owner 路径；「凭视图没变跳过接管握手」的路径在本 harness 的 1s window 下结构上不可达，由 `capabilities/resident` 的单元测试覆盖。R7 覆盖另一类：旧 owner 恢复后迟到的写入。它是 [`RESIDENT.md`](RESIDENT.md) 第 7 节「存储层的 compare-and-set 加 fence() 是防止旧实例晚到写入的最后一道防线」的唯一多进程证据：node 的 `activate` 读回状态后先带本次 fence 做一次条件写，存储按 `fence >= 已记录 fence` 做 CAS，CAS 被拒时调用 `ctx.supersede()`。接任者只激活不写，旧 owner 的迟到写入仍被拒绝并计数，证明防线不依赖接任者先做业务写入。
+R3 覆盖恢复进程复用陈旧内存实例这条双 owner 路径；「凭视图没变跳过接管握手」的路径在本 harness 的 1s window 下结构上不可达，由 `capabilities/resident` 的单元测试覆盖。R7 覆盖另一类：旧 owner 恢复后迟到的写入。它是 [`RESIDENT.md`](RESIDENT.md) 第 7 节「存储层的 compare-and-set 加 fence() 是防止旧实例晚到写入的最后一道防线」的唯一多进程证据：node 的 `activate` 在同一把存储锁内先带本次 fence 做只抬 fence 的条件写、再返回存储值，存储按 `fence >= 已记录 fence` 做 CAS，CAS 被拒时调用 `ctx.supersede()`。接任者只激活不写，旧 owner 的迟到写入仍被拒绝并计数，证明防线不依赖接任者先做业务写入。
 
 本 harness 的 takeover window 是 1s（`lease_ttl 500ms + claim_grace 200ms`，取 1s 下限），短于 `PLACEMENT_PROBE_TTL`，因此集群进程的冷激活不会走零 RTT 捷径；离开保持期是 4.6s（不握手下界 4.1s 加 `lease_ttl`），联系不上的前任从确认离开起等满它才放行。R8 的 `claim_total{outcome="skipped"} = 0` 是这条配置不变式的回归保护，不是门控本身的证据。
 
