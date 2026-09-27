@@ -42,7 +42,7 @@ impl Resident for Room {
 | `max_call`、`max_reply` | 是 | 编码后字节上限，1..=`kxed_fabric::MAX_PAYLOAD - WIRE_HEADER_RESERVE`；`WIRE_HEADER_RESERVE` 固定 512 字节，为 wire 帧头（kind、version、`ResidentId`、reply limit）预留，否则顶格 payload 会使整帧超过 `MAX_PAYLOAD` |
 | `idle` | 否 | humantime 字符串；`"0s"` 表示常驻直到迁移或 drain。省略时该声明的 `IDLE_TIMEOUT` 取哨兵值 `IDLE_TIMEOUT_UNSET`，运行期改用进程级 `residents.idle_timeout` |
 | `tick` | 否 | humantime 字符串，例如 `tick = "5s"`；省略即 `TICK_INTERVAL = Duration::ZERO`，不安排周期回调 |
-| `namespace` | 否 | 默认为类型名 `stringify!(Type)` |
+| `namespace` | 否 | 默认取类型路径最后一段的名字（`game::Room` 与 `Room` 都得到 `"Room"`，raw identifier 去掉 `r#`）；类型带泛型实参、不是普通路径或名字含非 ASCII 字符时编译期报错，必须显式写 `namespace` |
 | `version` | 否 | 默认 `1`，从 1 起算，`0` 编译期报错；owner 侧版本不匹配时调用方收到 `NotRegistered` |
 | `kind` | 否 | 默认由 `NAMESPACE` 派生 |
 

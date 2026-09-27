@@ -96,8 +96,8 @@ impl HttpConnectionLimit {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HttpConnectionDrain {
     Settled,
-    /// HTTP 窗口内未收敛，连接已取消，全局 deadline 未受影响。
-    Cancelled,
+    /// HTTP 窗口内未收敛，取消时仍在的连接数；全局 deadline 未受影响。
+    Cancelled(usize),
     /// 取消后的收敛也越过了全局 deadline，其余任务已被 abort。
     Expired,
 }
@@ -137,13 +137,14 @@ impl Runtime {
         {
             return HttpConnectionDrain::Settled;
         }
+        let cancelled = self.http_connections.len();
         self.cancel_http_connections();
         // 取消只是让连接 future 在下一个 await 点返回，不等于此刻 socket 与 permit 已经归还。
         if tokio::time::timeout_at(deadline.into(), self.http_connections.wait())
             .await
             .is_ok()
         {
-            return HttpConnectionDrain::Cancelled;
+            return HttpConnectionDrain::Cancelled(cancelled);
         }
         on_cancel();
         self.http_connections.wait().await;

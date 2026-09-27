@@ -1,5 +1,5 @@
-//! typed section 的取值通道：环境变量一律是文本，数值与布尔字段从文本严格解析；文件与 override 给出的类型不匹配
-//! fail-closed，不做取整、非零即真或 `yes` -> 1 这类有损转换。整数与布尔可以写进字符串字段，它们的文本表示无损。
+//! typed section 的取值通道：合并后的值不再区分来源，任何来源的字符串都按同一规则严格解析成数值与布尔；
+//! 非字符串的类型错配 fail-closed，不做取整、非零即真或 `yes` -> 1 这类有损转换。整数与布尔可以写进字符串字段。
 
 use serde::de::value::{MapDeserializer, SeqDeserializer, StringDeserializer};
 use serde::de::{

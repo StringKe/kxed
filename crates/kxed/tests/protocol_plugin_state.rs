@@ -1,12 +1,16 @@
 //! 业务 TCP 与 UDP handler 必须和 HTTP、WebSocket 一样拿到 plugin 提供的 state，
-//! UDP 还要能 push 给别的协议上绑定的 uid。
+//! UDP 还要能 push 给别的协议上绑定的 uid，并向别的协议上加入的 topic 广播。
 
 use kxed::plugin::{Plugin, PluginFuture, PluginStart};
 use kxed::prelude::*;
+use std::sync::OnceLock;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 const TCP_PEER: &[u8] = b"state-tcp-peer";
+const TOPIC: &str = "state-room";
+
+static UDP_CTX: OnceLock<UdpCtx> = OnceLock::new();
 
 struct Greeting(&'static str);
 
@@ -33,6 +37,7 @@ async fn tcp(mut socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
         .map_or("missing", |greeting| greeting.0);
     let scoped = ctx.request_context().is_some() && ctx.identity().is_none();
     socket.bind(Uid(Bytes::from_static(TCP_PEER)))?;
+    socket.join(TOPIC)?;
     socket.send_bytes(Bytes::from(format!("{greeting}:{scoped}")))?;
     while socket.recv().await?.is_some() {}
     Ok(())
@@ -42,13 +47,14 @@ async fn udp(packet: Datagram, ctx: UdpCtx) -> Result<(), AppErr> {
     let greeting = ctx
         .state::<Greeting>()
         .map_or("missing", |greeting| greeting.0);
+    let _ = UDP_CTX.set(ctx.clone());
+    let relayed = Relayed {
+        greeting: greeting.to_owned(),
+    };
     if packet.bytes == Bytes::from_static(b"relay") {
-        ctx.push(
-            Uid(Bytes::from_static(TCP_PEER)),
-            Relayed {
-                greeting: greeting.to_owned(),
-            },
-        )?;
+        ctx.push(Uid(Bytes::from_static(TCP_PEER)), relayed)?;
+    } else if packet.bytes == Bytes::from_static(b"broadcast") {
+        ctx.broadcast(TOPIC, relayed)?;
     }
     ctx.reply_bytes(packet.src, Bytes::from(greeting))?;
     Ok(())
@@ -101,15 +107,29 @@ async fn tcp_and_udp_handlers_read_plugin_state() {
         .await
         .expect("UDP send");
     assert_eq!(read_datagram(&udp_client).await, b"hello-from-plugin");
+    let expected = Relayed {
+        greeting: "hello-from-plugin".to_owned(),
+    };
     let relayed = read_frame(&mut tcp_client).await;
     assert_eq!(
         postcard::from_bytes::<Relayed>(&relayed).expect("decode relayed event"),
-        Relayed {
-            greeting: "hello-from-plugin".to_owned()
-        }
+        expected
+    );
+
+    udp_client
+        .send_to(b"broadcast", running.udp.unwrap())
+        .await
+        .expect("UDP send");
+    assert_eq!(read_datagram(&udp_client).await, b"hello-from-plugin");
+    let broadcast = read_frame(&mut tcp_client).await;
+    assert_eq!(
+        postcard::from_bytes::<Relayed>(&broadcast).expect("decode broadcast event"),
+        expected
     );
 
     tcp_client.shutdown().await.expect("TCP shutdown");
     drop(tcp_client);
     running.shutdown().await.expect("shutdown");
+    let stale = UDP_CTX.get().expect("the UDP handler ran").clone();
+    assert_eq!(stale.broadcast(TOPIC, expected), Err(Reject::Closed));
 }

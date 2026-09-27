@@ -7,6 +7,7 @@ mod duration;
 use crate::support::{parse_integer, parse_version, resident_path, set_once};
 use proc_macro::TokenStream;
 use quote::quote;
+use syn::ext::IdentExt;
 use syn::{parse_macro_input, ImplItem, ItemImpl, LitStr, Type};
 
 #[derive(Default)]
@@ -67,6 +68,13 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         (Some(call), Some(reply)) => (call, reply),
         _ => return missing("max_call and max_reply"),
     };
+    let namespace = match arguments.namespace.clone() {
+        Some(literal) => literal,
+        None => match default_namespace(&self_ty) {
+            Ok(literal) => literal,
+            Err(error) => return error.to_compile_error().into(),
+        },
+    };
     render(
         input,
         &resident.tokens,
@@ -80,7 +88,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             idle,
             tick,
             version: arguments.version.unwrap_or(1),
-            namespace: arguments.namespace.clone(),
+            namespace,
             kind: arguments.kind,
         },
     )
@@ -97,8 +105,33 @@ struct RenderArgs<'a> {
     idle: proc_macro2::TokenStream,
     tick: proc_macro2::TokenStream,
     version: u32,
-    namespace: Option<LitStr>,
+    namespace: LitStr,
     kind: Option<u16>,
+}
+
+/// 默认 namespace 只取类型名最后一段：module 路径或写法变化不能改变实体身份，
+/// 泛型实参、非 ASCII 名称无法得到稳定合法的 namespace，只能显式声明。
+fn default_namespace(self_ty: &Type) -> syn::Result<LitStr> {
+    let segment = match self_ty {
+        Type::Path(path) if path.qself.is_none() => path.path.segments.last(),
+        _ => None,
+    };
+    match segment {
+        Some(segment) if segment.arguments.is_none() => {
+            let name = segment.ident.unraw().to_string();
+            if name.is_ascii() {
+                return Ok(LitStr::new(&name, segment.ident.span()));
+            }
+            Err(syn::Error::new_spanned(
+                &segment.ident,
+                "#[resident] default namespace requires an ASCII type name; write `namespace = \"...\"`",
+            ))
+        }
+        _ => Err(syn::Error::new_spanned(
+            self_ty,
+            "#[resident] default namespace requires a plain type name without generic arguments; write `namespace = \"...\"`",
+        )),
+    }
 }
 
 fn validate_impl(input: &ItemImpl) -> syn::Result<()> {
@@ -231,9 +264,6 @@ fn render(
         namespace,
         kind,
     } = args;
-    let namespace = namespace
-        .map(|literal| quote!(#literal))
-        .unwrap_or_else(|| quote!(stringify!(#self_ty)));
     // KIND 只从 NAMESPACE 派生：namespace 才是实体类别的身份，把类型移到别的
     // module 不能悄悄改变 wire kind，否则滚动升级期间新旧进程互相 NotRegistered。
     let kind_expr = kind

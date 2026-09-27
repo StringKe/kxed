@@ -143,10 +143,16 @@ impl Runtime {
         let http = self
             .drain_http_connections(http_window, deadline, || tasks.abort_pending())
             .await;
-        if http != HttpConnectionDrain::Settled {
-            self.task_failed("HTTP connection drain exceeded the shutdown deadline".into());
+        match http {
+            HttpConnectionDrain::Settled => {}
+            HttpConnectionDrain::Cancelled(connections) => self.task_failed(format!(
+                "HTTP connection drain slice elapsed; cancelled {connections} open connection(s)"
+            )),
+            HttpConnectionDrain::Expired => {
+                self.task_failed("HTTP connection drain exceeded the shutdown deadline".into());
+                expired = true;
+            }
         }
-        expired |= http == HttpConnectionDrain::Expired;
 
         self.clear_udp_bindings();
         let udp_writers = tasks.take_udp_writers();

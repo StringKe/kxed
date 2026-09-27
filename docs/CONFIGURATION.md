@@ -24,7 +24,7 @@ ConfigLoader::with_default
 
 ## 配置键
 
-环境变量使用 `KXED__<NAMESPACE>__<PATH>`。取值一律按文本读入，由 typed section 解析：整数字段接受整数文本，浮点字段接受有限小数文本，布尔字段接受不区分大小写的 `true`/`false`、`1`/`0`、`on`/`off`、`yes`/`no`，字符串字段原样保留，`fabric.node_id` 的前导零、`1.10` 这类文本不会先被改写成数字。文本解析是唯一的类型转换：TOML 文件与 builder override 给出的类型不匹配（小数写进整数字段、数字写进布尔字段）一律 fail-closed，不取整也不按非零判真；整数与布尔可以写进字符串字段。`ConfigRepository::get::<T>()` 按路径读取任意 key 时使用同一套规则，同一个 key 经 section 与经 `get` 读出的结论一致。自定义 `Deserialize` 若用 `deserialize_any` 或 untagged 枚举，会看到字符串而不是数字或布尔，需要自行接受文本形式。
+环境变量使用 `KXED__<NAMESPACE>__<PATH>`。取值一律按文本读入，由 typed section 解析：整数字段接受整数文本，浮点字段接受有限小数文本，布尔字段接受不区分大小写的 `true`/`false`、`1`/`0`、`on`/`off`、`yes`/`no`，字符串字段原样保留，`fabric.node_id` 的前导零、`1.10` 这类文本不会先被改写成数字。文本解析是唯一的类型转换，合并后的值不区分来源：TOML 文件与 builder override 里的字符串也按同一规则解析，`secure = "no"` 得到 `false`，`"10"` 写进整数字段得到 `10`，不合规则的文本 fail-closed。非字符串的类型错配（小数写进整数字段、数字写进布尔字段）一律 fail-closed，不取整也不按非零判真；整数与布尔可以写进字符串字段。`ConfigRepository::get::<T>()` 按路径读取任意 key 时使用同一套规则，同一个 key 经 section 与经 `get` 读出的结论一致。自定义 `Deserialize` 若用 `deserialize_any` 或 untagged 枚举，会看到字符串而不是数字或布尔，需要自行接受文本形式。
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|

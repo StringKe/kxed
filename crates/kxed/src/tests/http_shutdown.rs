@@ -133,7 +133,7 @@ async fn wait_for_metrics_line(runtime: &Arc<Runtime>, line: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_pending_http_handler_is_released_when_the_shutdown_deadline_expires() {
+async fn a_pending_http_handler_is_released_when_the_http_drain_slice_elapses() {
     let runtime = http_shutdown_runtime().await;
     let router = AxumRouter::new().route(
         "/pending",
@@ -151,8 +151,10 @@ async fn a_pending_http_handler_is_released_when_the_shutdown_deadline_expires()
         .contains("kxed_http_requests_in_flight 1\n"));
 
     runtime.begin_shutdown();
-    let deadline = Instant::now() + Duration::from_millis(300);
-    runtime.stop_tasks(deadline, deadline).await;
+    let window = Instant::now() + Duration::from_millis(300);
+    runtime
+        .stop_tasks(window, Instant::now() + Duration::from_secs(10))
+        .await;
 
     assert_eq!(PENDING_HANDLER_DROPS.load(Ordering::Acquire), 1);
     assert!(runtime
@@ -160,19 +162,25 @@ async fn a_pending_http_handler_is_released_when_the_shutdown_deadline_expires()
         .contains("kxed_http_requests_in_flight 0\n"));
     assert!(
         probe_socket_is_released(&mut client).await,
-        "the client socket must be closed once the shutdown deadline expires"
+        "the client socket must be closed once the HTTP drain slice elapses"
     );
-    let error = runtime
+    let message = runtime
         .shutdown()
         .await
-        .expect_err("an expired HTTP connection drain is reported");
-    assert!(error
-        .to_string()
-        .contains("HTTP connection drain exceeded the shutdown deadline"));
+        .expect_err("a cancelled HTTP connection drain is reported")
+        .to_string();
+    assert!(
+        message.contains("HTTP connection drain slice elapsed; cancelled 1 open connection(s)"),
+        "{message}"
+    );
+    assert!(
+        !message.contains("exceeded the shutdown deadline"),
+        "{message}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_stalled_streaming_body_is_released_when_the_shutdown_deadline_expires() {
+async fn a_stalled_streaming_body_is_released_when_the_http_drain_slice_elapses() {
     let runtime = http_shutdown_runtime().await;
     let router = AxumRouter::new().route(
         "/stream",
@@ -194,8 +202,10 @@ async fn a_stalled_streaming_body_is_released_when_the_shutdown_deadline_expires
         .contains("kxed_http_requests_in_flight 1\n"));
 
     runtime.begin_shutdown();
-    let deadline = Instant::now() + Duration::from_millis(300);
-    runtime.stop_tasks(deadline, deadline).await;
+    let window = Instant::now() + Duration::from_millis(300);
+    runtime
+        .stop_tasks(window, Instant::now() + Duration::from_secs(10))
+        .await;
 
     assert_eq!(PENDING_BODY_DROPS.load(Ordering::Acquire), 1);
     assert!(runtime
@@ -203,15 +213,21 @@ async fn a_stalled_streaming_body_is_released_when_the_shutdown_deadline_expires
         .contains("kxed_http_requests_in_flight 0\n"));
     assert!(
         probe_socket_is_released(&mut client).await,
-        "a stalled streaming body must not keep the socket open past the deadline"
+        "a stalled streaming body must not keep the socket open past the HTTP drain slice"
     );
-    let error = runtime
+    let message = runtime
         .shutdown()
         .await
-        .expect_err("an expired HTTP connection drain is reported");
-    assert!(error
-        .to_string()
-        .contains("HTTP connection drain exceeded the shutdown deadline"));
+        .expect_err("a cancelled HTTP connection drain is reported")
+        .to_string();
+    assert!(
+        message.contains("HTTP connection drain slice elapsed; cancelled 1 open connection(s)"),
+        "{message}"
+    );
+    assert!(
+        !message.contains("exceeded the shutdown deadline"),
+        "{message}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

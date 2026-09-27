@@ -120,7 +120,11 @@ async fn an_endless_http_response_does_not_starve_resident_deactivate() {
     let error = shutdown.expect_err("the cut-off response is reported");
     let message = error.to_string();
     assert!(
-        message.contains("HTTP connection drain exceeded"),
+        message.contains("HTTP connection drain slice elapsed; cancelled 1 open connection(s)"),
+        "{message}"
+    );
+    assert!(
+        !message.contains("exceeded the shutdown deadline"),
         "{message}"
     );
     assert!(!message.contains("resident drain"), "{message}");
