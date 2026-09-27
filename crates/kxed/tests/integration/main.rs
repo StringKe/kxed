@@ -1,0 +1,67 @@
+mod app_slot;
+mod codec_rejection;
+mod config_repository;
+mod dispatch_deadline;
+mod dispatch_instrument;
+mod dispatch_local;
+mod dispatch_wire;
+mod drain_semantics;
+mod event_identity;
+mod event_lifecycle_boundary;
+mod event_payload_boundary;
+#[cfg(all(feature = "livecell-fly", feature = "session-memory"))]
+mod fly_accounts;
+mod http_handler_panic;
+mod http_shutdown_graceful;
+#[cfg(unix)]
+mod listener_backoff;
+#[cfg(feature = "livecell-sdui")]
+mod livecell;
+#[cfg(feature = "livecell")]
+mod livecell_expiry;
+#[cfg(feature = "livecell")]
+mod livecell_fanout;
+#[cfg(feature = "livecell")]
+mod livecell_forward;
+#[cfg(feature = "livecell")]
+mod livecell_forward_ws;
+#[cfg(all(
+    feature = "livecell",
+    feature = "auth-session",
+    feature = "session-memory"
+))]
+mod livecell_guards;
+#[cfg(feature = "livecell")]
+mod livecell_large_response;
+#[cfg(feature = "livecell")]
+mod livecell_routes;
+#[cfg(feature = "livecell")]
+mod livecell_sessions;
+#[cfg(feature = "livecell")]
+mod livecell_upload;
+mod log_redaction;
+mod macro_ui;
+mod map_reduce_panic;
+mod metrics_upkeep;
+mod official_plugins;
+mod operations_isolation;
+#[cfg(all(feature = "authz", feature = "security", feature = "session-memory"))]
+mod plugin_metrics;
+mod plugin_registry;
+mod presence_plugin;
+#[cfg(all(feature = "cache", feature = "session-memory"))]
+mod process_topology;
+mod protocol_plugin_state;
+mod runtime_surface;
+// livecell 与 livecell_fanout::support 共用同一份裸 HTTP/WS harness，
+// 声明一次避免重复编译。
+#[allow(dead_code)]
+#[path = "support/livecell.rs"]
+mod support;
+mod task_health_boundary;
+mod task_plugin;
+mod task_shutdown;
+mod task_storage_distribution;
+#[cfg(feature = "testing")]
+mod testing_harness;
+mod transport_begin_drain;

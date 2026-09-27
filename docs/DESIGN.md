@@ -860,7 +860,7 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
 | shutdown | cache pending task、Livecell 页面 `drop_component` 等其余 hook | 全局剩余 | drop hook future |
 | Fabric | final shutdown | 独立 3 秒 deadline | abort owned task |
 
-`crates/kxed/tests/shutdown_budget_matrix.rs` 让流式 HTTP 响应、UDP handler、TCP handler、Task 与 `#[on]` handler 逐个挂住并同时挂住，验证 Resident 仍以 `Shutdown` 停用、停机在窗口内返回且没有步骤越过全局 deadline。
+`crates/kxed/tests/residents/shutdown_budget_matrix.rs` 让流式 HTTP 响应、UDP handler、TCP handler、Task 与 `#[on]` handler 逐个挂住并同时挂住，验证 Resident 仍以 `Shutdown` 停用、停机在窗口内返回且没有步骤越过全局 deadline。
 
 Fabric task registry 使用重复 drain，处理 accept/mesh 在观察 shutdown 前注册 child 的竞态。session shutdown abort 并 await reader、consumer、writer 及其 monitor；运行期任一 child 异常退出先关闭 Session 并进入 Fabric health，ask/ack slot 明确完成为 Closed 或 PeerDead。
 

@@ -282,7 +282,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 4. 不经 field store 的组件动作同样按应用时的状态求值。表格表头的整页选择发 `{"$page": true}`，`TableState::handle` 在应用时把它解析成那一刻这一页的 key，并经 `EventContext::write_field` 把 key 数组写回选中路径，store 与快照里只留 key；清空发空数组。`EventContext::write_field(path, value)` 是组件把应用时求出的值写回 field store 的通用入口，本条事件成功返回后按 `field:` 更新落地并计入 store 预算。行重排发 `[from, to, key]`，`TableState::reorder` 按 key 找被拖的行，落点按渲染时的位移平移。Fly 批量动作的按钮不带 key，执行对象是 `TableState::selection(context.field_store())` 给出的应用时选中集合。
 5. 以下控件由浏览器从当前 DOM 收集整组值，经 `field:` 整值写回或随表单提交：CheckboxList、ToggleButtons 多选、原生多选 Select、表格筛选的多选 select、表格行选择框、表格列显隐勾选框（这六类渲染为 `data-livecell-value="array"`），以及 TagsInput 的文本框。它们保留整值写入，不改成 `toggle`。整组值的值域是页面此刻渲染出的全部选项、当前页全部行或全部可切换列，每一项的勾选状态都从合并视图渲染，所以收集到的集合就是用户直接表达的绝对值，不是从渲染快照推出的新值；TagsInput 文本框的内容是用户写下的整段文本。非 live 字段随表单提交与 8.3 的重挂脏值回放都只能读控件上的绝对值，`toggle` 意图在这两处没有可回放的取值。收集到的集合只对渲染出的选项是绝对值，所以 CheckboxList、ToggleButtons 多选与原生多选 Select 在字段可见时用 `store::rendered::options(path, values)` 登记渲染出的全部选项取值（登记在 `{path}:options`）。这类字段收到不含引用的数组写入时，runtime 按应用时的合并视图重算整值：选项内的取值只留下写入里有的，选项外的取值按原顺序保留，写入里有而视图里没有的取值接在末尾，比较按标量文本。保留的取值来自组件 state 时写成指纹引用，不按值拷进 store 与快照。live 更新、表单提交与重挂回放都走这一条：回放按新 page 首屏的选项登记重算，快照里带引用的数组整值回放、按 7.1 重新绑定。没有登记时（字段不可见或自定义控件）整值写入原样落地。表格筛选多选、行选择与列显隐不登记：它们由 `TableState` 直接按写入值改查询、按当前页 key 与已知列过滤，选项外的取值本就不属于表格状态。
 
-`store/tests/contract/` 对全部操作 × 顶层与条目作用域 × 已有值、缺失下标、解析不了的下标、带引用的 store 与物化后组件 state 已变、引用绑不上的 store × 首屏与重挂，断言操作后的合并视图等于同一操作直接作用在操作前合并视图上的结果；另对同一次渲染上先后发出的两个意图（`toggle`、`next`、`prev`、`select`、`date`、带身份的 `remove`、`reorder` 与 `duplicate`、按身份段寻址的 `field:` 更新、整组选项写入），断言结果等于把两个操作依次作用在合并视图上。SDUI 侧由 `sdui/tests/field_store/written/` 在首屏 HTML 上依次点页面渲染出的按钮验证。
+`store/tests/contract/` 对全部操作 × 顶层与条目作用域 × 已有值、缺失下标、解析不了的下标、带引用的 store 与物化后组件 state 已变、引用绑不上的 store × 首屏与重挂，断言操作后的合并视图等于同一操作直接作用在操作前合并视图上的结果；另对同一次渲染上先后发出的两个意图（`toggle`、`next`、`prev`、`select`、`date`、带身份的 `remove`、`reorder` 与 `duplicate`、按身份段寻址的 `field:` 更新、整组选项写入），断言结果等于把两个操作依次作用在合并视图上。SDUI 侧由 `sdui/tests/integration/field_store/written/` 在首屏 HTML 上依次点页面渲染出的按钮验证。
 
 ## 8. 多进程与部署
 
@@ -410,7 +410,7 @@ kxed adapter 通过两个不绑定 Livecell 产品语义的通用能力接入 en
 13. 编辑器字段的 vendor 资产只在页面用到对应字段时出现在 `<head>`，Prism 的 core 排在 language component 之前。
 14. 配置了 `livecell.assets.local_dir` 后，页面引用的 hash 按磁盘那一份内容重算，旧 URL 不再出现在新页面里。
 
-多进程场景由 `crates/kxed/tests/livecell_forward`、`livecell_fanout` 与 `cargo xtask livecell-cluster-smoke` 证明。cluster smoke 启动两个真实 OS 进程，等 `kxed_fabric_live_nodes` 收敛后依次断言：非 owner 节点上的事件转发、三段式上传落共享目录、转发指标非零、owner 被 SIGKILL 后 gone 信号携带 `event_id`、带 store 快照与 DOM 脏值的 `ClientKind::Remount` POST 拿回真 morph 并恢复表单值、同 `event_id` 重放返回同一结果、以及新 mount 的 token 仍是 48 hex 且指向存活节点。
+多进程场景由 `crates/kxed/tests/integration/livecell_forward`、`livecell_fanout` 与 `cargo xtask livecell-cluster-smoke` 证明。cluster smoke 启动两个真实 OS 进程，等 `kxed_fabric_live_nodes` 收敛后依次断言：非 owner 节点上的事件转发、三段式上传落共享目录、转发指标非零、owner 被 SIGKILL 后 gone 信号携带 `event_id`、带 store 快照与 DOM 脏值的 `ClientKind::Remount` POST 拿回真 morph 并恢复表单值、同 `event_id` 重放返回同一结果、以及新 mount 的 token 仍是 48 hex 且指向存活节点。
 
 cluster smoke 包含跨进程 push 到目标节点本地 WebSocket 的断言。落在非 owner 节点上的 WebSocket 双向代理由同进程 scripted peer 测试覆盖，其真实双进程故障行为保持 `UNKNOWN`。解除条件是增加非 owner WebSocket 连接的跨进程命令、push 与断线验证。
 

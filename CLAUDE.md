@@ -40,7 +40,7 @@ cargo xtask code-shape
 
 - @.claude/rules/code-shape.md -- 单文件 350 行、连续注释块 3 行的形状门禁，以及注释语言与拆分方式  (applyTo: `**/*.rs, **/*.ts, **/*.js, **/*.sh, **/*.toml, **/*.yaml, **/*.yml, **/*.json, **/Dockerfile, **/Makefile, **/Caddyfile`)
 - @.claude/rules/dependency-direction.md -- crates 与 plugins 之间允许的 Cargo 依赖方向  (applyTo: `crates/**, capabilities/**, plugins/**, **/Cargo.toml`)
-- @.claude/rules/livecell-boundary.md -- kxed-livecell 的依赖边界、同步 render 与取数时机、Resource 与租户边界、多进程与资产边界、样式禁令和 browser runtime 产物合同  (applyTo: `plugins/livecell/**, examples/livecell-foundation/**, examples/livecell-cluster/**, crates/kxed/tests/livecell*.rs`)
+- @.claude/rules/livecell-boundary.md -- kxed-livecell 的依赖边界、同步 render 与取数时机、Resource 与租户边界、多进程与资产边界、样式禁令和 browser runtime 产物合同  (applyTo: `plugins/livecell/**, examples/livecell-foundation/**, examples/livecell-cluster/**, crates/kxed/tests/integration/livecell*`)
 - @.claude/rules/testing-contract.md -- 测试必须证明的合同、禁止的断言方式和新增能力的覆盖要求
 - @.claude/rules/verification-gates.md -- kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 - @.claude/rules/commit-and-pr.md -- commit 粒度与中文 Conventional Commits 格式

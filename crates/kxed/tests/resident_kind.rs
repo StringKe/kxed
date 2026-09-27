@@ -1,6 +1,6 @@
 //! `#[kxed::resident]` 默认 `KIND` 只由 `NAMESPACE` 决定，与类型所在 module 无关，不同 namespace 得到不同 kind。
 //! 省略 `idle` 的声明把 `IDLE_TIMEOUT` 交给进程级 `residents.idle_timeout`。
-//! 这里只比较常量，不 boot App。
+//! 这里只比较常量，不 boot App；同 kind 的两份声明会让同一 binary 里的 App 启动失败，所以单独成 binary。
 
 use kxed::prelude::*;
 

@@ -7,7 +7,7 @@ applyTo:
   - "plugins/livecell/**"
   - "examples/livecell-foundation/**"
   - "examples/livecell-cluster/**"
-  - "crates/kxed/tests/livecell*.rs"
+  - "crates/kxed/tests/integration/livecell*"
 ---
 
 `kxed-livecell`、`kxed-livecell-sdui`、`kxed-livecell-fly` 与 `kxed-plugin-livecell` 组成 Server-Driven UI (SDUI) framework。四者是独立 crate，都不依赖 facade 或 Fabric。UI 结构、内容和行为由服务端 Rust 定义，浏览器只做 morph 与事件回传。

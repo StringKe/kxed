@@ -1,0 +1,10 @@
+//! 声明了 `#[resident]` 的集成测试。inventory 让声明对同一 binary 的每个 App 可见，
+//! 有声明时 Resident hosting 要求 Task 执行，关掉执行的用例因此必须放在另一个 binary。
+
+mod facade_compile;
+mod resident_drain_window;
+mod resident_plugin;
+mod resident_shutdown_result;
+mod shutdown_budget_matrix;
+mod task_actor_remote;
+mod task_affinity_placement;
