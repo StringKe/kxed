@@ -97,7 +97,23 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 | `1ce46acf`，test-01 本机放置 | 221,685、213,720 |
 | `4ce8a5ab`，10 台分机矩阵 | 220,007 |
 
-吞吐为 `ef4629c9` 的 1.11 至 1.15 倍，仍只有 `8c025604^` 的约 0.47 至 0.49 倍，每次调用 CPU 约 4.3 至 4.4us，同轮 Tokio 对照约 2.0us。`4ce8a5ab` 的结果见 [2026-09-27 `4ce8a5ab` 记录](../docs/verification/2026-09-27-aws-4ce8a5a.md#b585本机-dispatch-轻量调用)。剩余成本在编解码、`run_local_until` 的期限与 panic 收口、操作者作用域之间如何分配没有测量，为 UNKNOWN。
+吞吐为 `ef4629c9` 的 1.11 至 1.15 倍，仍只有 `8c025604^` 的约 0.47 至 0.49 倍，每次调用 CPU 约 4.3 至 4.4us，同轮 Tokio 对照约 2.0us。`4ce8a5ab` 的结果见 [2026-09-27 `4ce8a5ab` 记录](../docs/verification/2026-09-27-aws-4ce8a5a.md#b585本机-dispatch-轻量调用)。
+
+`8c025604^` 的本机路径已经经过 `run_local_until` 的期限计时器与 `catch_unwind`，450k 基线包含这部分成本，回退来自之后新增的工作：
+
+- 参数与应答各一次 postcard 编码。每次编码分配一个 `Vec`，转成 `Bytes` 时长度与容量不等，还要再分配一个共享头。
+- 按信封长度判定帧上限时，对空信封做一次 `Size` 序列化，并克隆一次操作者。
+- 执行体外包 `as_actor`，`as_actor` 与 `run_local_until` 都是按值接收 future 的 async fn。每层状态机既在参数区保存 future，又在等待点保存一份，任务的 future 因此变大。
+
+本机路径按以下方式去掉这些成本：
+
+- 参数与应答写进线程内复用的缓冲区，解码后放回，稳态下编解码不分配。
+- 信封长度按 postcard 规则直接计算，单元测试逐字节对照真实信封。
+- `as_actor` 直接返回 task-local 作用域 future。`run_local_until` 只持有调用方就地 pin 的引用，首次挂起时才创建计时器，首个 poll 就完成的调用不访问 timer driver。
+
+参数与应答的 postcard 往返本身保留，不能省掉。postcard 往返可能改变值，例如 `#[serde(skip)]` 字段、自定义 serde 实现和 `deserialize_any`，也可能在编码或解码阶段失败，例如 `serde(flatten)` 与 `serde_json::Value`。只做类型检查或尺寸计算，本机就会得到远端不会得到的值或结局。`dispatch_parity` 在本机与远端对照以下结局：帧上限两侧的边界值（system 与已登录操作者各一组）、参数解码 panic、handler panic、应答编码 panic，以及交错创建的调用。
+
+这些改动后的吞吐与每次调用 CPU 尚未测量，为 UNKNOWN。三项成本各占多少同样为 UNKNOWN。
 
 本机有负载时仍走完整选路。每 App 2 或 4 线程时 N=2 没有下降，单核上任何额外工作都会直接降低吞吐。
 
@@ -229,9 +245,14 @@ test-01 上本机放置、每个版本 3 次 `kxed-gates --single-process`，每
 | `0bcf2b0d` | 173 | 2.309M | 1,757 | 5,584 | 414.2 |
 
 - F2 接纳在 `dc39ec3a` 下降 6.2%。该提交让 Task 与 Cron 按提交者身份执行，Task 存储增加审计列，每次接纳多写这些列。
+- 在 SQLite 上，`dc39ec3a` 让每次接纳的 INSERT 多出 6 列：两个 `strftime` 生成的约 30 字节 TEXT 时间戳、两个 actor id，以及两个 actor type 字符串，每行增加约 90 字节。领取和完成的 UPDATE 各多写 `updated_at`、`updated_by_id` 和 `updated_by_type`。每次读取记录时，还要多解码 `created_by_*` 并还原 `Actor`。接纳没有增加语句，但每次接纳会重复计算两次 actor stamp。主键是随机 UUID 文本，行变大后每页容纳的行数变少，页分裂更多，WAL 的写入量也随之增大。这是 F2 接纳和 F1d 第一段下降的候选机制，各项的实际占比为 UNKNOWN。
 - F1d 的下降分三段：`dc39ec3a` 约 2.3%，`dc39ec3a` 之后到 `dbc1ffc7` 之间约 2.2%，`1d3c0249` 约 2.4%。中间一段的提交没有定位，为 UNKNOWN。
+- 静态审阅中间一段后，只有 `8135b059`（settle 改为事件驱动）在 F1d 的每个 Task 上增加了固定工作。每次执行都要向 `Signals` 登记一个 reader，包括一次加锁、一次 HashMap 插入和一个 `watch` channel 分配，释放时再加锁移除。执行开始时对刚领取的记录做的一次 `inspect` 在该提交之前就存在。`731c750c` 与 `9aa03634` 只改变失败重试与 linked watch 的唤醒方式，F1d 的成功路径不经过这些分支。这段下降来自哪一个提交仍需二分，为 UNKNOWN。
 - F3 在 `1d3c0249` 下降 14%。该提交恢复 lease 索引，并让领取按 ordinal 分段读取图。`4ce8a5ab` 把 SQLite 的分段读取改为一条带 ordinal 范围的聚合语句后，10 台 `--single-process` 的 F3 均值从 410.1 升到 499.4 child/s，见 [2026-09-27 `4ce8a5ab` 记录](../docs/verification/2026-09-27-aws-4ce8a5a.md#sqlite-f3)。该次没有在 test-01 上做同机 A/B，相对 `272b04a` 的差异是否消除为 UNKNOWN。
 - B1 到 `dbc1ffc7` 为止都在 2.37M 以上，`6833a6ea` 及之后的 4 个版本为 2.30M 至 2.35M。下降约 2% 至 4%，发生在 `dbc1ffc7` 之后、`6833a6ea` 及之前的 80 个提交里，具体提交为 UNKNOWN。`6833a6ea` 之后各版本的差异在 3 次测量的范围内。
+- 这 80 个提交里，B1 热路径（`tell(Dest::Local)` 的接纳、flume 入队、local worker 出队与 route）只有 `64cbf37e` 一处代码变化：local worker 的每次 route 改经 `route_tell_contained`，多一层 `catch_unwind`。无 panic 时它只多一次参数搬运，不含原子操作、锁、分配或时间调用。同一区间的 metrics 新字段、ask/ack 表、seed 刷新与 session 关闭原因都不在 B1 路径上，依赖锁文件没有变化。
+- B1 对不相关代码的变化也敏感：`6833a6ea` 到 `ef4629c9` 只改了 livecell，B1 仍从 2.347M 变为 2.296M；去掉 `1d3c0249` 这个 Task 提交后，`0bcf2b0d` 从 2.309M 变为 2.345M。约 2% 的差异可以只来自 binary 布局，B1 的回退有多少来自 `64cbf37e` 为 UNKNOWN。
+- local worker 每处理一条消息都要经过一次 `tokio::select!`，并新建一个 `close_notify` 的 `Notified`；被轮询到时它要对 Notify 的状态字做 CAS，并加锁登记、注销 waiter。现在 worker 被唤醒一次后用 `try_iter` 连续处理最多 64 条，`Notified` 在循环外只登记一次。Tell 仍由同一个 consumer 按 FIFO 执行，byte budget 与 inbound lease 仍在每条消息 route 时释放，队列容量与 Busy 语义不变。该改动对 B1 的效果需要 release 实测，当前为 UNKNOWN。
 
 二分共 6 个测量点，序号为 `272b04a..0bcf2b0d` 中的位置。受步数限制，F1d 中间段与 B1 的范围没有继续缩小。
 
@@ -333,6 +354,13 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 - `1d3c0249` 在 MySQL 上引入的领取存储错误与 N=1 回退没有复现，MapReduce N=1 为 `0bcf2b0d` 的约 3.1 倍，prepare、map、reduce 阶段回到 PostgreSQL 同一 N 的水平。
 - `0bcf2b0d` 的 App 在 MapReduce N=1 只用 23% CPU，slow log 显示结算与状态写入在等待行锁；`4ce8a5ab` 的 App CPU 升到 81% 以上。本次没有开启 slow log，聚合语句如何缩短这些行锁等待没有直接测量，为 UNKNOWN。
 - MapReduce N=4 与 N=10 仍只有领取修复前较早 binary 的 0.46 至 0.48 与 0.64 至 0.76 倍，N=4 只有 N=1 的 1.53 至 1.64 倍；N=10 的 map 阶段为 158.62ms，是 PostgreSQL 同 N 的 3.0 倍，稳态 App CPU 在 N=4 只有 174.7%。B586 的 N≥4 部分仍未修复，锁与语句的分项为 UNKNOWN。
+
+对 `4ce8a5ab` 的 MySQL 领取、结算与图进度 SQL 逐条核对，本地 MySQL 8.4 上的 EXPLAIN 没有发现错误计划：候选加锁走主键范围，root 加锁走主键常量，统计聚合走 child 主键范围加任务主键等值，窗口分段分别走 `kxed_task_due` 与 `kxed_task_lease`。领取事务是 READ COMMITTED，不取间隙锁。与 PostgreSQL 的差别集中在两处：
+
+- root 行锁的持有时间。MySQL 不整窗加锁，窗口不放大，每页只推进几十个候选键；root 锁一直持有到最后一页提交，同图的其他领取者整轮 SKIP LOCKED 跳过，3 次短退避后等下一次轮询。慢日志中 0.2 至 0.49s 的行锁等待也落在 root 与 child 的单行写入上。
+- 每个事务的额外往返。MySQL 的 `SET TRANSACTION` 在 `BEGIN` 前单独发送，每个事务还单独执行一次 `SET SESSION` 等待上限，连接池每次取出连接都 ping。
+
+据此改为：MySQL 领取在已有 child 经 root 锁放行、未领满且还有后续页时先提交，余额在新事务里领取；`connect` 创建的 MySQL 连接池在建立连接时设置一次会话上限，事务开始不再执行 `SET SESSION`，只对空闲 1s 以上的连接 ping。改动后的 N=4 与 N=10 吞吐、root 锁等待与 App CPU 都没有测量，为 UNKNOWN，需要按 B586 的矩阵在 AWS 重测，同时采集 slow log 与 `performance_schema.data_lock_waits`。
 
 ## PostgreSQL 的双峰吞吐与 root 锁
 

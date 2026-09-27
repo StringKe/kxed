@@ -1,11 +1,14 @@
 use super::TaskStoreError;
 use kxed_core::audit::{now_expr, Actor, ActorIdKind, ActorIdValue, SqlDialect, Stamp};
-use sea_orm::sea_query::{Expr, ExprTrait};
+use sea_orm::sea_query::{Expr, ExprTrait, InsertStatement, Query, SelectStatement, UnionType};
 use sea_orm::QueryResult;
 use std::sync::Arc;
 
+const CLOCK: &str = "kxed_clock";
+const AT: &str = "at";
+
 /// INSERT 同时写入的 created_* 与 updated_* 列，顺序与 `Audit::created` 的值一致。
-pub(super) const CREATED: [&str; 6] = [
+const CREATED: [&str; 6] = [
     "created_at",
     "created_by_id",
     "created_by_type",
@@ -54,10 +57,56 @@ impl Audit {
         }
     }
 
-    pub fn created(self, by: &Stamp) -> [Expr; 6] {
-        let id = self.id(&by.id);
-        let kind = Expr::val(by.actor_type.to_string());
-        [self.now(), id.clone(), kind.clone(), self.now(), id, kind]
+    /// `*_by_id` 与 `*_by_type` 的写入值。
+    pub fn by(self, stamp: &Stamp) -> [Expr; 2] {
+        [self.id(&stamp.id), Expr::val(stamp.actor_type.to_string())]
+    }
+
+    /// 多行 INSERT，`columns` 之后接 `CREATED`；每行的 created_* 与 updated_* 共用同一个时刻与写入者。
+    /// SQLite 的时刻是逐次求值的字符串格式化，改写成 INSERT ... SELECT 后每行只求值一次；
+    /// PostgreSQL 与 MySQL 的时刻函数是语句内常量，保留 VALUES，不为每行多出一个查询块。
+    pub fn insert(
+        self,
+        table: &'static str,
+        columns: &[&'static str],
+        rows: impl IntoIterator<Item = (Vec<Expr>, [Expr; 2])>,
+    ) -> Result<InsertStatement, TaskStoreError> {
+        let mut statement = Query::insert()
+            .into_table(table)
+            .columns(columns.iter().copied().chain(CREATED))
+            .to_owned();
+        if !matches!(self.dialect, SqlDialect::Sqlite) {
+            for (values, [id, kind]) in rows {
+                let at = self.now();
+                let audit = [at.clone(), id.clone(), kind.clone(), at, id, kind];
+                statement
+                    .values(values.into_iter().chain(audit))
+                    .map_err(|_| TaskStoreError::InvalidRecord)?;
+            }
+            return Ok(statement);
+        }
+        let at = Expr::col((CLOCK, AT));
+        let mut source: Option<SelectStatement> = None;
+        for (values, [id, kind]) in rows {
+            let audit = [at.clone(), id.clone(), kind.clone(), at.clone(), id, kind];
+            let clock = Query::select().expr_as(self.now(), AT).to_owned();
+            // 后接 ON CONFLICT 时末尾的 FROM 必须带 WHERE，否则 SQLite 把 ON 解析成连接条件。
+            let arm = Query::select()
+                .exprs(values.into_iter().chain(audit))
+                .from_subquery(clock, CLOCK)
+                .and_where(Expr::cust("TRUE"))
+                .to_owned();
+            match source.as_mut() {
+                Some(source) => {
+                    source.union(UnionType::All, arm);
+                }
+                None => source = Some(arm),
+            }
+        }
+        statement
+            .select_from(source.ok_or(TaskStoreError::InvalidRecord)?)
+            .map_err(|_| TaskStoreError::InvalidRecord)?;
+        Ok(statement)
     }
 
     pub fn updated(self, by: UpdatedBy<'_>) -> [(&'static str, Expr); 3] {

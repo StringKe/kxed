@@ -1,7 +1,7 @@
-use super::audit::CREATED;
 use super::{
     record, SqlTaskStore, TaskAdmission, TaskId, TaskStatus, TaskStoreError, FORMAT, TABLE,
 };
+use kxed_core::audit::Stamp;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, OnConflict, Query};
 use sea_orm::{ConnectionTrait, DbErr};
 
@@ -9,10 +9,10 @@ impl SqlTaskStore {
     pub(super) async fn admit_record(&self, task: TaskAdmission) -> Result<TaskId, TaskStoreError> {
         task.validate()?;
         // MySQL 路径插入前会先清理过期记录，操作者必须在任何写入前校验。
-        self.audit.stamp(&task.actor)?;
+        let by = self.audit.stamp(&task.actor)?;
         match self.driver.group() {
-            Some(group) => self.grouped_admit(group, task).await,
-            None => self.admit_on(&self.database, &task).await,
+            Some(group) => self.grouped_admit(group, task, by).await,
+            None => self.admit_on(&self.database, &task, &by).await,
         }
     }
 
@@ -20,10 +20,11 @@ impl SqlTaskStore {
         &self,
         connection: &C,
         task: &TaskAdmission,
+        by: &Stamp,
     ) -> Result<TaskId, TaskStoreError> {
         let counted = !self.driver.ignored_insert_counts();
         // 先直接插入；只有与已有 id 或幂等键冲突时，才清理过期记录并比对，常见路径少一条语句。
-        if counted && self.insert_new(connection, task).await? {
+        if counted && self.insert_new(connection, task, by).await? {
             return Ok(task.id);
         }
         let mut identity = Cond::any().add(Expr::col("id").eq(task.id.to_string()));
@@ -43,7 +44,7 @@ impl SqlTaskStore {
             .execute(&expired)
             .await
             .map_err(crate::storage::backend::unavailable)?;
-        if self.insert_new(connection, task).await? && counted {
+        if self.insert_new(connection, task, by).await? && counted {
             return Ok(task.id);
         }
         let query = self.select().cond_where(identity).to_owned();
@@ -77,9 +78,10 @@ impl SqlTaskStore {
         &self,
         connection: &C,
         task: &TaskAdmission,
+        by: &Stamp,
     ) -> Result<bool, TaskStoreError> {
         let statement = self
-            .insert_task(task, *uuid::Uuid::new_v4().as_bytes())?
+            .insert_task(task, *uuid::Uuid::new_v4().as_bytes(), by)?
             .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
             .to_owned();
         let outcome = connection.execute(&statement).await.map_err(|error| {
@@ -96,28 +98,23 @@ impl SqlTaskStore {
         &self,
         task: &TaskAdmission,
         incarnation: [u8; 16],
+        by: &Stamp,
     ) -> Result<InsertStatement, TaskStoreError> {
-        self.insert_tasks([(task, incarnation)])
+        self.insert_tasks([(task, incarnation, by)])
     }
 
-    /// created_* 与 updated_* 都取 `TaskAdmission.actor`，存储层不读取当前作用域。
+    /// `by` 是调用方由 `TaskAdmission.actor` 转换的写入者，created_* 与 updated_* 都取它，存储层不读取当前作用域。
     pub(super) fn insert_tasks<'a>(
         &self,
-        tasks: impl IntoIterator<Item = (&'a TaskAdmission, [u8; 16])>,
+        tasks: impl IntoIterator<Item = (&'a TaskAdmission, [u8; 16], &'a Stamp)>,
     ) -> Result<InsertStatement, TaskStoreError> {
-        let mut statement = Query::insert()
-            .into_table(TABLE)
-            .columns(record::COLUMNS.into_iter().chain(CREATED))
-            .to_owned();
-        for (task, incarnation) in tasks {
-            let created = self.audit.created(&self.audit.stamp(&task.actor)?);
-            statement.values_panic(
-                self.task_values(task, incarnation)
-                    .into_iter()
-                    .chain(created),
-            );
-        }
-        Ok(statement)
+        let rows = tasks.into_iter().map(|(task, incarnation, by)| {
+            (
+                Vec::from(self.task_values(task, incarnation)),
+                self.audit.by(by),
+            )
+        });
+        self.audit.insert(TABLE, &record::COLUMNS, rows)
     }
 
     /// 立即任务的 due 取本机与数据库时钟的较小者：领取按数据库时钟判断到期，数据库落后时接纳后的唤醒领取仍能读到它，

@@ -1,4 +1,3 @@
-use super::super::audit::CREATED;
 use super::{
     record, transaction, GraphDefinition, SqlTaskStore, StoredGraph, TaskLease, TaskStoreError,
     GRAPHS,
@@ -30,14 +29,10 @@ impl SqlTaskStore {
         definition: GraphDefinition,
     ) -> Result<Option<StoredGraph>, TaskStoreError> {
         let creator = [
-            self.audit.now(),
-            self.root_column(root, "created_by_id"),
-            self.root_column(root, "created_by_type"),
-            self.audit.now(),
             self.root_column(root, "created_by_id"),
             self.root_column(root, "created_by_type"),
         ];
-        let definition_values: [Expr; record::COLUMNS.len()] = [
+        let definition_values: Vec<Expr> = vec![
             self.namespace.clone().into(),
             root.id.to_string().into(),
             const_hex::encode(root.incarnation).into(),
@@ -63,10 +58,9 @@ impl SqlTaskStore {
             0_i64.into(),
             Option::<Vec<u8>>::None.into(),
         ];
-        let insert = Query::insert()
-            .into_table(GRAPHS)
-            .columns(record::COLUMNS.into_iter().chain(CREATED))
-            .values_panic(definition_values.into_iter().chain(creator))
+        let insert = self
+            .audit
+            .insert(GRAPHS, &record::COLUMNS, [(definition_values, creator)])?
             .on_conflict(OnConflict::new().do_nothing_on(["root_id"]).to_owned())
             .to_owned();
         transaction

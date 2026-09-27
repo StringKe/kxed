@@ -1,8 +1,8 @@
 use super::{admin, audit_row, by, held, probe, user, RECORDS};
 use crate::support::{admission, declaration, DatabaseFixture};
 use kxed_task::storage::{
-    GraphAppendOutcome, GraphChildAdmission, GraphDefinition, GraphMapCheckpoint, GraphStore,
-    TaskClaim, TaskLease, TaskStore,
+    GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildEntry, GraphDefinition,
+    GraphMapCheckpoint, GraphStore, TaskClaim, TaskLease, TaskStore,
 };
 use kxed_task::{ChildKey, TaskMode, TaskStatus};
 use std::time::Duration;
@@ -146,6 +146,49 @@ async fn graph_phases_record_the_root_submitter_and_children_keep_their_own() {
     let root_row = audit_row(database, RECORDS, "id", key).await;
     assert_eq!(root_row.updated_by, by(42, "user"));
     assert_eq!(root_row.created_by, by(42, "user"));
+}
+
+#[tokio::test]
+async fn batch_append_stamps_each_child_with_its_own_submitter_and_one_instant() {
+    let fixture = DatabaseFixture::new().await;
+    let database = &fixture.database;
+    let root = root(&fixture, TaskMode::Map).await;
+    let opened = audit_row(database, GRAPHS, "root_id", root.id.to_string()).await;
+    assert_eq!(opened.created_at, opened.updated_at);
+    let children = ["a", "b", "c"]
+        .into_iter()
+        .zip(["43", "44", "45"])
+        .enumerate()
+        .map(|(ordinal, (key, subject))| {
+            let mut entry = child(root, key);
+            entry.task.actor = user(subject);
+            GraphChildEntry {
+                ordinal: ordinal as u32,
+                key: entry.key,
+                task: entry.task,
+            }
+        })
+        .collect::<Vec<_>>();
+    let batch = GraphChildBatch {
+        root,
+        children: children.clone(),
+    };
+    assert_eq!(
+        fixture.store.append_graph_children(batch).await.unwrap(),
+        GraphAppendOutcome::Inserted
+    );
+    for (entry, subject) in children.iter().zip([43, 44, 45]) {
+        let id = entry.task.id.to_string();
+        for (table, key) in [(RECORDS, "id"), (CHILDREN, "task_id")] {
+            let written = audit_row(database, table, key, id.clone()).await;
+            assert_eq!(written.created_by, by(subject, "user"), "{table}");
+            assert_eq!(written.updated_by, by(subject, "user"), "{table}");
+            assert_eq!(written.created_at, written.updated_at, "{table}");
+            assert_eq!(written.deleted_at, None, "{table}");
+        }
+        let stored = fixture.store.get(entry.task.id).await.unwrap().unwrap();
+        assert_eq!(stored.admission.actor, entry.task.actor);
+    }
 }
 
 #[tokio::test]

@@ -7,7 +7,7 @@ use sea_orm::{DatabaseTransaction, DbBackend, IsolationLevel, Statement};
 use std::sync::Arc;
 use tokio::sync::OwnedMutexGuard;
 
-mod mysql;
+pub(in crate::storage::sql) mod mysql;
 mod pgsql;
 pub(in crate::storage::sql) mod sqlite;
 
@@ -57,7 +57,7 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
         None
     }
 
-    /// 事务开始时执行的会话设置。
+    /// 事务开始时执行的会话设置；`SqlTaskStore::connect` 已在建立连接时设置过的，事务开始时跳过。
     fn session_limits(&self) -> Option<&'static str> {
         None
     }

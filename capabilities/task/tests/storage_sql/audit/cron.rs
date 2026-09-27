@@ -29,6 +29,7 @@ async fn cancelling_a_schedule_soft_deletes_it_and_registering_again_restores_it
     let created = audit_row(&fixture.database, SCHEDULES, "id", key.clone()).await;
     assert_eq!(created.created_by, by(5, "user"));
     assert_eq!(created.updated_by, by(5, "user"));
+    assert_eq!(created.created_at, created.updated_at);
     assert_eq!(created.deleted_at, None);
 
     assert!(fixture
@@ -101,8 +102,11 @@ async fn advancing_records_cron_on_the_schedule_and_as_the_occurrence_creator() 
     .await;
     assert_eq!(occurrence.created_by, by(0, "cron"));
     assert_eq!(occurrence.updated_by, by(0, "cron"));
+    assert_eq!(occurrence.created_at, occurrence.updated_at);
     let occurrence_task = audit_row(&fixture.database, RECORDS, "id", task.id.to_string()).await;
     assert_eq!(occurrence_task.created_by, by(0, "cron"));
+    assert_eq!(occurrence_task.updated_by, by(0, "cron"));
+    assert_eq!(occurrence_task.created_at, occurrence_task.updated_at);
     let stored = fixture.store.get(task.id).await.unwrap().unwrap();
     assert_eq!(stored.admission.actor, Actor::cron());
     let stored = fixture

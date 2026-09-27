@@ -37,6 +37,22 @@ pub(in crate::storage::sql) struct ClaimCandidate {
     pub generation: i64,
 }
 
+struct Admitted {
+    candidates: Vec<ClaimCandidate>,
+    skipped: Vec<GraphKey>,
+    contended: bool,
+    /// 本批有 child 经 root 锁放行，root 锁持有到事务提交。
+    rooted: bool,
+}
+
+#[derive(Default)]
+struct Pass {
+    leased: Vec<StoredTask>,
+    contended: bool,
+    /// 未领满且还有后续页时提前结束，把 root 锁交还给其他领取者，余额由新事务继续领取。
+    yielded: bool,
+}
+
 impl SqlTaskStore {
     pub(super) async fn claim_records(
         &self,
@@ -71,7 +87,7 @@ impl SqlTaskStore {
     ) -> Result<Vec<StoredTask>, TaskStoreError> {
         self.claim_pages(transaction, claim)
             .await
-            .map(|(leased, _)| leased)
+            .map(|pass| pass.leased)
     }
 
     /// 按窗口逐页领取；窗口内的候选被图配额或其他领取者挡住时继续读下一页，直到领满或候选读完。
@@ -79,11 +95,12 @@ impl SqlTaskStore {
         &self,
         transaction: &DatabaseTransaction,
         claim: &PreparedClaim,
-    ) -> Result<(Vec<StoredTask>, bool), TaskStoreError> {
+    ) -> Result<Pass, TaskStoreError> {
         let mut size = claim.limit * WINDOW;
         let eligible = self.claimable().add(claim.declarations.clone());
-        let mut leased = Vec::new();
-        let mut contended = false;
+        let mut pass = Pass::default();
+        let leased = &mut pass.leased;
+        let mut rooted = false;
         let mut after: Option<WindowKey> = None;
         let mut blocked = BlockedChildren::default();
         loop {
@@ -111,14 +128,21 @@ impl SqlTaskStore {
                     .candidates(self, transaction, eligible.clone(), &keys, remaining)
                     .await?;
                 let picked = candidates.iter().map(task_key).collect::<HashSet<_>>();
-                let (admitted, skipped, busy) = self
+                let admitted = self
                     .admit_candidates(transaction, candidates, &placements, &mut blocked)
                     .await?;
-                contended |= busy;
-                let rejected = admitted.len() < picked.len();
+                pass.contended |= admitted.contended;
+                rooted |= admitted.rooted;
+                let rejected = admitted.candidates.len() < picked.len();
+                let skipped = admitted.skipped;
                 leased.extend(
-                    self.lease_candidates(transaction, admitted, claim.owner, claim.duration)
-                        .await?,
+                    self.lease_candidates(
+                        transaction,
+                        admitted.candidates,
+                        claim.owner,
+                        claim.duration,
+                    )
+                    .await?,
                 );
                 if !rejected {
                     break;
@@ -134,12 +158,17 @@ impl SqlTaskStore {
             if window.len() < size || leased.len() >= claim.limit {
                 break;
             }
+            // 不整窗加锁时每页只推进几十行，root 锁若一直持有到最后一页，同图的其他领取者整轮都被跳过。
+            if rooted && !self.driver.locks_whole_window() {
+                pass.yielded = true;
+                break;
+            }
             after = Some(last);
             if self.driver.locks_whole_window() {
                 size = size.max((size * 2).min(GROWN_WINDOW));
             }
         }
-        Ok((leased, contended))
+        Ok(pass)
     }
 
     async fn claim_skipping_locked(
@@ -148,29 +177,34 @@ impl SqlTaskStore {
     ) -> Result<Vec<StoredTask>, TaskStoreError> {
         let limit = claim.limit;
         let mut claimed = Vec::new();
-        for attempt in 0..=CONTENDED_RETRIES {
-            if attempt > 0 {
-                tokio::time::sleep(CONTENDED_BACKOFF * (1 << (attempt - 1))).await;
-            }
+        let mut attempt = 0;
+        loop {
             claim.limit = limit - claimed.len();
-            let (batch, contended) = match self.claim_once(&claim).await {
-                Ok(outcome) => outcome,
+            let pass = match self.claim_once(&claim).await {
+                Ok(pass) => pass,
                 // 已提交的租约必须交给调用方执行，不能因为后续重领失败而丢到过期。
                 Err(_) if !claimed.is_empty() => break,
                 Err(error) => return Err(error),
             };
-            claimed.extend(batch);
-            if !contended || claimed.len() >= limit {
+            // 让出的事务每次至少提交一条租约，续领次数不超过 `limit`。
+            let progressed = !pass.leased.is_empty();
+            claimed.extend(pass.leased);
+            if claimed.len() >= limit {
                 break;
             }
+            if pass.yielded && progressed {
+                continue;
+            }
+            if !pass.contended || attempt == CONTENDED_RETRIES {
+                break;
+            }
+            attempt += 1;
+            tokio::time::sleep(CONTENDED_BACKOFF * (1 << (attempt - 1))).await;
         }
         Ok(claimed)
     }
 
-    async fn claim_once(
-        &self,
-        claim: &PreparedClaim,
-    ) -> Result<(Vec<StoredTask>, bool), TaskStoreError> {
+    async fn claim_once(&self, claim: &PreparedClaim) -> Result<Pass, TaskStoreError> {
         let transaction = self.begin_with(self.driver.claim_isolation()).await?;
         let result = self.claim_pages(&transaction, claim).await;
         match result {
@@ -194,7 +228,7 @@ impl SqlTaskStore {
         candidates: Vec<ClaimCandidate>,
         placements: &Placements,
         blocked: &mut BlockedChildren,
-    ) -> Result<(Vec<ClaimCandidate>, Vec<GraphKey>, bool), TaskStoreError> {
+    ) -> Result<Admitted, TaskStoreError> {
         let mut admitted = Vec::with_capacity(candidates.len());
         let mut graphs = BTreeMap::new();
         for candidate in candidates {
@@ -207,15 +241,26 @@ impl SqlTaskStore {
             }
         }
         if graphs.is_empty() {
-            return Ok((admitted, Vec::new(), false));
+            return Ok(Admitted {
+                candidates: admitted,
+                skipped: Vec::new(),
+                contended: false,
+                rooted: false,
+            });
         }
         let (children, skipped, contended) = self.admit_graph_children(transaction, graphs).await?;
         // 没拿到锁的 root 在本次领取的后续页整图排除，否则每页都会再挑到它的 child 并被跳过；重领在新事务里重新尝试。
         for root in &skipped {
             blocked.update(*root, Some(0));
         }
+        let rooted = !children.is_empty();
         admitted.extend(children);
-        Ok((admitted, skipped, contended))
+        Ok(Admitted {
+            candidates: admitted,
+            skipped,
+            contended,
+            rooted,
+        })
     }
 }
 

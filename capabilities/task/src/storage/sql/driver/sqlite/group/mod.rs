@@ -3,6 +3,7 @@ use crate::storage::sql::settlement::Finish;
 use crate::storage::sql::SqlTaskStore;
 use crate::storage::{StoredTask, TaskAdmission, TaskCheckpoint, TaskLease, TaskStoreError};
 use crate::TaskId;
+use kxed_core::audit::Stamp;
 use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::{oneshot, OwnedMutexGuard};
 
@@ -27,7 +28,7 @@ struct State {
 }
 
 enum Write {
-    Admit(TaskAdmission, Reply<TaskId>),
+    Admit(TaskAdmission, Stamp, Reply<TaskId>),
     Checkpoint(TaskLease, TaskCheckpoint, Reply<bool>),
     Finish(Box<Finish>, Reply<bool>),
     Claim(PreparedClaim, Reply<Vec<StoredTask>>),
@@ -45,10 +46,11 @@ impl SqlTaskStore {
         &self,
         group: &Arc<GroupCommit>,
         task: TaskAdmission,
+        by: Stamp,
     ) -> Result<TaskId, TaskStoreError> {
         let id = task.id;
         let (reply, outcome) = oneshot::channel();
-        self.enqueue(group, Write::Admit(task, reply));
+        self.enqueue(group, Write::Admit(task, by, reply));
         outcome
             .await
             .unwrap_or(Err(TaskStoreError::CommitUnknown(id)))

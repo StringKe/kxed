@@ -1,4 +1,4 @@
-use super::super::audit::{UpdatedBy, CREATED};
+use super::super::audit::UpdatedBy;
 use super::{CronAdvance, SqlTaskStore, TaskStoreError, FORMAT, OCCURRENCES, SCHEDULES};
 use crate::storage::cron::retention_millis;
 use crate::CronScheduleId;
@@ -106,10 +106,10 @@ impl SqlTaskStore {
         }
         let incarnation = *uuid::Uuid::new_v4().as_bytes();
         transaction
-            .execute(&self.insert_task(&advance.task, incarnation)?)
+            .execute(&self.insert_task(&advance.task, incarnation, task)?)
             .await
             .map_err(crate::storage::backend::unavailable)?;
-        let values: [Expr; OCCURRENCE_COLUMNS.len()] = [
+        let values: Vec<Expr> = vec![
             self.namespace.clone().into(),
             advance.id.to_string().into(),
             const_hex::encode(advance.incarnation).into(),
@@ -118,11 +118,11 @@ impl SqlTaskStore {
             advance.task.id.to_string().into(),
             const_hex::encode(incarnation).into(),
         ];
-        let occurrence = Query::insert()
-            .into_table(OCCURRENCES)
-            .columns(OCCURRENCE_COLUMNS.into_iter().chain(CREATED))
-            .values_panic(values.into_iter().chain(self.audit.created(task)))
-            .to_owned();
+        let occurrence = self.audit.insert(
+            OCCURRENCES,
+            &OCCURRENCE_COLUMNS,
+            [(values, self.audit.by(task))],
+        )?;
         transaction
             .execute(&occurrence)
             .await

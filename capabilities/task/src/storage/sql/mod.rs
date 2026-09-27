@@ -37,6 +37,8 @@ pub struct SqlTaskStore {
     driver: Arc<dyn driver::Driver>,
     audit: audit::Audit,
     settled_prefixes: graph::frontier::SettledPrefixes,
+    /// 连接池由 `connect` 创建并在建立连接时设置了会话上限；应用传入的连接池仍逐事务设置。
+    sessions_limited: bool,
 }
 
 impl SqlTaskStore {
@@ -63,6 +65,7 @@ impl SqlTaskStore {
             driver,
             audit,
             settled_prefixes: Default::default(),
+            sessions_limited: false,
         })
     }
 

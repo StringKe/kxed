@@ -55,6 +55,23 @@ impl SqlTaskStore {
         .await
     }
 
+    /// 没有行锁的 SQLite 用 WAL 读事务取快照，不进进程内写闸、不写行也不 fsync，
+    /// 高频轮询不会排在写入之前占住写闸与唯一连接。
+    pub(super) async fn begin_read(&self) -> Result<SqlTransaction, TaskStoreError> {
+        if self.driver.row_locks() {
+            return self.begin_snapshot().await;
+        }
+        let transaction = self
+            .database
+            .begin()
+            .await
+            .map_err(crate::storage::backend::unavailable)?;
+        Ok(SqlTransaction {
+            transaction,
+            _writer: None,
+        })
+    }
+
     async fn begin_config(
         &self,
         isolation: Option<IsolationLevel>,
@@ -66,8 +83,12 @@ impl SqlTaskStore {
             .begin_with_config(isolation, access)
             .await
             .map_err(crate::storage::backend::unavailable)?;
+        let limits = self
+            .driver
+            .session_limits()
+            .filter(|_| !self.sessions_limited);
         Ok(SqlTransaction {
-            transaction: limit_waits(transaction, self.driver.as_ref()).await?,
+            transaction: limit_waits(transaction, limits).await?,
             _writer: writer,
         })
     }
@@ -81,15 +102,15 @@ pub(super) async fn begin(
         .begin()
         .await
         .map_err(crate::storage::backend::unavailable)?;
-    limit_waits(transaction, driver).await
+    limit_waits(transaction, driver.session_limits()).await
 }
 
 async fn limit_waits(
     transaction: DatabaseTransaction,
-    driver: &dyn Driver,
+    limits: Option<&'static str>,
 ) -> Result<DatabaseTransaction, TaskStoreError> {
     // 租约无法释放被暂停进程持有的行锁，必须由数据库终止空闲事务。
-    if let Some(statement) = driver.session_limits() {
+    if let Some(statement) = limits {
         transaction
             .execute_unprepared(statement)
             .await

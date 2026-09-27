@@ -5,7 +5,27 @@ use crate::storage::TaskStoreError;
 use crate::TaskFuture;
 use kxed_core::audit::SqlDialect;
 use sea_orm::sea_query::{Cond, LockBehavior, LockType, SelectStatement};
-use sea_orm::{DatabaseTransaction, DbBackend, IsolationLevel, Statement};
+use sea_orm::{ConnectOptions, DatabaseTransaction, DbBackend, IsolationLevel, Statement};
+use std::time::Duration;
+
+const SESSION_LIMITS: &str = "SET SESSION wait_timeout = 5, SESSION innodb_lock_wait_timeout = 5";
+
+/// 自建连接池在每条连接建立时设置一次会话上限，事务开始不再为它多一次往返；
+/// `wait_timeout` 会断开空闲连接，所以只对空闲过的连接在取出前探活，不再每次取出都 ping。
+pub(in crate::storage::sql) fn connect_options(options: &mut ConnectOptions) {
+    options.test_before_acquire_if_idle_for(Duration::from_secs(1));
+    #[cfg(feature = "storage-mysql")]
+    options.map_sqlx_mysql_pool_opts(|pool| {
+        pool.after_connect(|connection, _| {
+            Box::pin(async move {
+                sea_orm::sqlx::raw_sql(SESSION_LIMITS)
+                    .execute(connection)
+                    .await
+                    .map(drop)
+            })
+        })
+    });
+}
 
 const DIALECT: Dialect = Dialect {
     clock: "(SELECT CAST(UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3)) * 1000 AS SIGNED))",
@@ -30,7 +50,7 @@ impl Driver for MySql {
 
     /// 租约无法释放被暂停进程持有的行锁，必须由数据库终止空闲事务。
     fn session_limits(&self) -> Option<&'static str> {
-        Some("SET SESSION wait_timeout = 5, SESSION innodb_lock_wait_timeout = 5")
+        Some(SESSION_LIMITS)
     }
 
     fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {

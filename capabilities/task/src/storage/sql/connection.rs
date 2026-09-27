@@ -71,8 +71,12 @@ impl SqlTaskStore {
             .acquire_timeout(config.connect_timeout)
             .sqlx_logging(false);
         let sqlite = config.url.expose_secret().starts_with("sqlite:");
+        let mysql = config.url.expose_secret().starts_with("mysql:");
         if sqlite {
             super::driver::sqlite::connect_options(&mut options);
+        }
+        if mysql {
+            super::driver::mysql::connect_options(&mut options);
         }
         let database = tokio::time::timeout_at(deadline, async {
             loop {
@@ -88,7 +92,8 @@ impl SqlTaskStore {
         })
         .await
         .map_err(crate::storage::backend::unavailable)??;
-        let store = Self::new(database, &config.namespace, config.actor_id)?;
+        let mut store = Self::new(database, &config.namespace, config.actor_id)?;
+        store.sessions_limited = mysql;
         let initialized = tokio::time::timeout_at(deadline, async {
             Self::migrate(&store.database, config.actor_id).await?;
             store.check_health().await

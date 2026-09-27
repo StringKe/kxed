@@ -84,6 +84,57 @@ async fn concurrent_startup_initializes_one_schema_and_reconnects_to_accepted_wo
     reopened.close().await.unwrap();
 }
 
+/// 自建连接池只在建立连接时设置锁等待上限，事务不再逐次设置；上限失效时这里会等满 MySQL 默认的 50 秒。
+#[tokio::test]
+async fn mysql_connections_from_connect_keep_the_lock_wait_limit_without_per_transaction_setup() {
+    let Ok(url) = std::env::var("KXED_TEST_TASK_DATABASE_URL") else {
+        return;
+    };
+    if !url.starts_with("mysql:") {
+        return;
+    }
+    let _slot = super::support::DATABASE_SLOTS.acquire().await.unwrap();
+    let store = SqlTaskStore::connect(&SqlTaskStoreConfig {
+        url: url.clone().into(),
+        namespace: uuid::Uuid::new_v4().to_string(),
+        max_connections: 1,
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let task = admission();
+    let id = store.admit(task).await.unwrap();
+    let holder = sea_orm::Database::connect(url).await.unwrap();
+    let transaction = holder
+        .begin_with_config(Some(IsolationLevel::ReadCommitted), None)
+        .await
+        .unwrap();
+    transaction
+        .execute_unprepared(&format!(
+            "SELECT id FROM kxed_task_records WHERE id = '{id}' FOR UPDATE"
+        ))
+        .await
+        .unwrap();
+    for _ in 0..2 {
+        let cancelled = tokio::time::timeout(
+            Duration::from_secs(15),
+            store.cancel(
+                id,
+                "cancelled".into(),
+                Duration::from_secs(60),
+                kxed_core::audit::Actor::system(),
+            ),
+        )
+        .await
+        .expect("lock wait outlived the session limit");
+        assert_eq!(cancelled, Err(TaskStoreError::Unavailable));
+    }
+    transaction.rollback().await.unwrap();
+    store.health().await.unwrap();
+    store.close().await.unwrap();
+    holder.close().await.unwrap();
+}
+
 #[tokio::test]
 async fn invalid_connection_configuration_and_connection_errors_are_redacted() {
     for config in [

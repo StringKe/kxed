@@ -1,4 +1,4 @@
-use super::super::audit::{UpdatedBy, CREATED};
+use super::super::audit::UpdatedBy;
 use super::{
     transaction, GraphAppendOutcome, GraphChildBatch, GraphPhase, SqlTaskStore, TaskStoreError,
     CHILDREN, GRAPHS,
@@ -92,36 +92,42 @@ impl SqlTaskStore {
             .iter()
             .map(|_| *uuid::Uuid::new_v4().as_bytes())
             .collect();
+        let stamps = fresh
+            .iter()
+            .map(|child| self.audit.stamp(&child.task.actor))
+            .collect::<Result<Vec<_>, _>>()?;
         let tasks = self.insert_tasks(
             fresh
                 .iter()
                 .zip(&incarnations)
-                .map(|(child, incarnation)| (&child.task, *incarnation)),
+                .zip(&stamps)
+                .map(|((child, incarnation), by)| (&child.task, *incarnation, by)),
         )?;
         transaction
             .execute(&tasks)
             .await
             .map_err(crate::storage::backend::unavailable)?;
-        let mut links = Query::insert()
-            .into_table(CHILDREN)
-            .columns(LINK_COLUMNS.into_iter().chain(CREATED))
-            .to_owned();
         let digests = &digests[digests.len() - fresh.len()..];
-        for ((child, incarnation), digest) in fresh.iter().zip(&incarnations).zip(digests) {
-            let link: [Expr; LINK_COLUMNS.len()] = [
-                self.namespace.clone().into(),
-                batch.root.id.to_string().into(),
-                const_hex::encode(batch.root.incarnation).into(),
-                super::super::FORMAT.into(),
-                i64::from(child.ordinal).into(),
-                child.key.as_str().as_bytes().to_vec().into(),
-                child.task.id.to_string().into(),
-                const_hex::encode(incarnation).into(),
-                digest.clone().into(),
-            ];
-            let created = self.audit.created(&self.audit.stamp(&child.task.actor)?);
-            links.values_panic(link.into_iter().chain(created));
-        }
+        let rows = fresh
+            .iter()
+            .zip(&incarnations)
+            .zip(digests)
+            .zip(&stamps)
+            .map(|(((child, incarnation), digest), by)| {
+                let link: Vec<Expr> = vec![
+                    self.namespace.clone().into(),
+                    batch.root.id.to_string().into(),
+                    const_hex::encode(batch.root.incarnation).into(),
+                    super::super::FORMAT.into(),
+                    i64::from(child.ordinal).into(),
+                    child.key.as_str().as_bytes().to_vec().into(),
+                    child.task.id.to_string().into(),
+                    const_hex::encode(incarnation).into(),
+                    digest.clone().into(),
+                ];
+                (link, self.audit.by(by))
+            });
+        let links = self.audit.insert(CHILDREN, &LINK_COLUMNS, rows)?;
         transaction
             .execute(&links)
             .await

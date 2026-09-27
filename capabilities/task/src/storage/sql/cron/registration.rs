@@ -1,4 +1,4 @@
-use super::super::audit::{UpdatedBy, CREATED};
+use super::super::audit::UpdatedBy;
 use super::{
     record, CronAdmission, SqlTaskStore, StoredCronSchedule, TaskStoreError, FORMAT, SCHEDULES,
 };
@@ -39,7 +39,7 @@ impl SqlTaskStore {
         by: &Stamp,
     ) -> Result<StoredCronSchedule, TaskStoreError> {
         let incarnation = *uuid::Uuid::new_v4().as_bytes();
-        let values: [Expr; record::COLUMNS.len()] = [
+        let values: Vec<Expr> = vec![
             self.namespace.clone().into(),
             schedule.id.to_string().into(),
             const_hex::encode(incarnation).into(),
@@ -54,10 +54,9 @@ impl SqlTaskStore {
             0_i64.into(),
             0_i64.into(),
         ];
-        let insert = Query::insert()
-            .into_table(SCHEDULES)
-            .columns(record::COLUMNS.into_iter().chain(CREATED))
-            .values_panic(values.into_iter().chain(self.audit.created(by)))
+        let insert = self
+            .audit
+            .insert(SCHEDULES, &record::COLUMNS, [(values, self.audit.by(by))])?
             .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
             .to_owned();
         // SQLite 先写后读，避免两个 deferred transaction 同时升级读锁。

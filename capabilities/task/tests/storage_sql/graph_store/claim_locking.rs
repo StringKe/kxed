@@ -105,6 +105,38 @@ async fn children_of_a_root_locked_elsewhere_do_not_delay_later_ready_tasks() {
     blocker.rollback().await.unwrap();
 }
 
+/// 首页放行 child 后 MySQL 先提交以交还 root 锁；同一次领取仍要越过配额已满的 child 领满余额。
+#[tokio::test]
+async fn one_claim_fills_its_limit_after_committing_children_of_a_root_it_locked() {
+    let fixture = DatabaseFixture::new().await;
+    let root = root(&fixture, definition(TaskMode::Map)).await;
+    let mut children = Vec::new();
+    for ordinal in 0..16 {
+        let request = child(root, ordinal, &ordinal.to_string());
+        children.push(request.task.id);
+        fixture.store.append_graph_child(request).await.unwrap();
+    }
+    let mut ready = Vec::new();
+    for _ in 0..2 {
+        let mut task = admission();
+        task.task_type = definition(TaskMode::Map).child_type;
+        task.due_unix_millis = 1;
+        ready.push(task.id);
+        fixture.store.admit(task).await.unwrap();
+    }
+    let mut request = child_claim(2);
+    request.limit = 4;
+    let claimed = fixture.store.claim(request).await.unwrap();
+    let ids = claimed
+        .iter()
+        .map(|record| record.admission.id)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(ids.len(), 4);
+    assert!(ready.iter().all(|id| ids.contains(id)), "{ids:?}");
+    assert_eq!(ids.iter().filter(|id| children.contains(id)).count(), 2);
+    assert!(claimed.iter().all(|record| record.lease.is_some()));
+}
+
 #[tokio::test]
 async fn graph_reads_do_not_wait_for_a_root_locked_elsewhere() {
     let fixture = DatabaseFixture::new().await;
@@ -141,6 +173,44 @@ async fn graph_reads_do_not_wait_for_a_root_locked_elsewhere() {
     let progress = progress.unwrap().unwrap();
     assert_eq!(progress.graph.emitted, 2);
     assert_eq!(progress.terminal_children, 0);
+    assert_eq!(children.unwrap().unwrap().len(), 2);
+    blocker.rollback().await.unwrap();
+}
+
+/// 协调者按存储轮询间隔读进度；SQLite 上进度与结果页若要写锁，会与所有写入排队并在单连接下拖过控制期限。
+#[tokio::test]
+async fn sqlite_graph_reads_do_not_wait_for_a_writer_elsewhere() {
+    let fixture = DatabaseFixture::new().await;
+    if fixture.database.get_database_backend() != DbBackend::Sqlite {
+        eprintln!("SKIP: row-lock databases are covered by the root lock case");
+        return;
+    }
+    let root = root(&fixture, definition(TaskMode::Map)).await;
+    for ordinal in 0..2 {
+        fixture
+            .store
+            .append_graph_child(child(root, ordinal, &ordinal.to_string()))
+            .await
+            .unwrap();
+    }
+    let blocker = fixture.database.begin().await.unwrap();
+    let write = Query::update()
+        .table("kxed_task_records")
+        .value("lease_until", Expr::col("lease_until"))
+        .and_where(Expr::col("namespace").eq(fixture.namespace.clone()))
+        .and_where(Expr::col("id").eq(root.id.to_string()))
+        .to_owned();
+    assert_eq!(blocker.execute(&write).await.unwrap().rows_affected(), 1);
+    let reader = fixture.reconnect().await;
+    let (progress, children) = tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::join!(
+            reader.graph_progress(root),
+            reader.graph_children(children(root))
+        )
+    })
+    .await
+    .expect("graph read waited for a SQLite writer");
+    assert_eq!(progress.unwrap().unwrap().graph.emitted, 2);
     assert_eq!(children.unwrap().unwrap().len(), 2);
     blocker.rollback().await.unwrap();
 }

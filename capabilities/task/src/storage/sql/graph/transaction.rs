@@ -33,10 +33,7 @@ impl SqlTaskStore {
         &self,
         root: TaskLease,
     ) -> Result<Option<SqlTransaction>, TaskStoreError> {
-        if !self.driver.row_locks() {
-            return self.graph_transaction(root).await;
-        }
-        let transaction = self.begin_snapshot().await?;
+        let transaction = self.begin_read().await?;
         if !self
             .root_is_live(&transaction, self.live_lease(root)?)
             .await?

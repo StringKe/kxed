@@ -70,8 +70,8 @@ impl SqlTaskStore {
         write: Write,
     ) -> (Applied, Result<(), Poisoned>) {
         match write {
-            Write::Admit(task, reply) => {
-                let (result, closed) = direct(self.admit_on(transaction, &task).await);
+            Write::Admit(task, by, reply) => {
+                let (result, closed) = direct(self.admit_on(transaction, &task, &by).await);
                 (
                     Applied::Admit(Pending {
                         result,
@@ -211,7 +211,7 @@ async fn close<T>(
 
 fn rejected(write: Write, error: TaskStoreError) -> Applied {
     match write {
-        Write::Admit(_, reply) => Applied::Admit(Pending {
+        Write::Admit(_, _, reply) => Applied::Admit(Pending {
             result: Err(error),
             unknown: error,
             reply,
