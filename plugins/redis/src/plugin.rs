@@ -2,10 +2,11 @@ use crate::connections::{
     abort_and_join, abort_on_shutdown, await_connected, close_pool, with_attached, ConnectionTasks,
     Reclaimed,
 };
-use crate::health::{probe, HealthGate, HealthWatch};
+use crate::health::{probe, HealthWatch};
 use crate::RedisConfig;
 use fred::clients::Pool;
 use fred::prelude::ClientLike;
+use kxed_core::plugin::HealthGate;
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDependencies, PluginError, PluginFuture, PluginReady,
     PluginShutdown, PluginStart,

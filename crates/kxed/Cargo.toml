@@ -38,6 +38,8 @@ session-redis = ["redis", "dep:kxed-plugin-session", "kxed-plugin-session/redis"
 seaorm-postgres = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/postgres", "task-postgres"]
 seaorm-mysql = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/mysql", "task-mysql"]
 seaorm-sqlite = ["dep:kxed-plugin-seaorm", "kxed-plugin-seaorm/sqlite"]
+seaorm-rust_decimal = ["kxed-plugin-seaorm?/with-rust_decimal"]
+seaorm-time = ["kxed-plugin-seaorm?/with-time"]
 
 [dependencies]
 arc-swap = "1"

@@ -310,7 +310,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/authz` | `authz` | `kxed::plugins::authz` | 自带按 guard 的 principal 与 object 索引 |
 | `plugins/cache` | `cache` | `kxed::plugins::cache` | Moka |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
-| `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` | `kxed::plugins::seaorm`、`kxed::audit` | SeaORM；`kxed-plugin-seaorm-macros` 提供 `#[audit]` |
+| `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time` | `kxed::plugins::seaorm`、`kxed::audit` | SeaORM；`kxed-plugin-seaorm-macros` 提供 `#[audit]` |
 | `plugins/livecell/plugin` | `livecell` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、`mesh` 跨进程 SPI 与重挂 |
 | `plugins/livecell/engine` | `livecell` | `kxed::plugins::livecell` | SDUI 组件 runtime（`kxed-livecell`）：component lifecycle、HTML 构建、wire protocol、字段值存储、资产三层解析、browser runtime |
 | `plugins/livecell/sdui` | `livecell-sdui` | `kxed::plugins::livecell::sdui` | 基础组件：字段、编辑器、校验与提交面、布局、动作、表格、详情、仪表盘、通知、面板、导航、账户表单与主题 |

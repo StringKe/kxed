@@ -1,5 +1,4 @@
 use super::*;
-use crate::health::{HealthGate, HealthVerdict};
 use kxed_core::plugin::{PluginManager, PluginPhase};
 use kxed_core::ConfigLoader;
 
@@ -181,23 +180,6 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_the_
         .to_string();
     assert!(message.contains("health_failure_threshold"), "{message}");
     assert!(!message.contains("super-secret"), "{message}");
-}
-
-#[test]
-fn health_degrades_only_after_consecutive_failures_and_recovers_on_one_success() {
-    let mut gate = HealthGate::new(3);
-    assert_eq!(gate.record(false), None);
-    assert_eq!(gate.record(false), None);
-    assert_eq!(gate.record(false), Some(HealthVerdict::NotReady));
-    assert_eq!(gate.record(false), None);
-    assert_eq!(gate.record(true), Some(HealthVerdict::Ready));
-
-    assert_eq!(gate.record(false), None);
-    assert_eq!(gate.record(false), None);
-    assert_eq!(gate.record(true), None);
-    assert_eq!(gate.record(false), None);
-    assert_eq!(gate.record(false), None);
-    assert_eq!(gate.record(false), Some(HealthVerdict::NotReady));
 }
 
 #[cfg(feature = "replicas")]

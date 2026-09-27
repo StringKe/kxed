@@ -13,6 +13,8 @@ default = ["postgres"]
 postgres = ["sea-orm/sqlx-postgres"]
 mysql = ["sea-orm/sqlx-mysql"]
 sqlite = ["sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35"]
+with-rust_decimal = ["sea-orm/with-rust_decimal"]
+with-time = ["sea-orm/with-time"]
 
 [dependencies]
 inventory = "0.3"
@@ -23,8 +25,6 @@ sea-orm = { version = "2.0.2", default-features = false, features = [
     "runtime-tokio-rustls",
     "with-chrono",
     "with-json",
-    "with-rust_decimal",
-    "with-time",
     "with-uuid",
 ] }
 serde = { version = "1", features = ["derive"] }

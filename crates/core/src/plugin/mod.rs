@@ -17,7 +17,9 @@ pub use capability::{PluginCapability, PluginCapabilityId};
 pub use context::{PluginBuild, PluginDrain, PluginReady, PluginShutdown, PluginStart};
 pub use error::{PluginError, PluginPhase};
 pub use graph::{CleanupBarrier, PluginRegistry};
-pub use health::{PluginActivation, PluginHealth, PluginReadiness, PluginStatus};
+pub use health::{
+    HealthGate, HealthVerdict, PluginActivation, PluginHealth, PluginReadiness, PluginStatus,
+};
 pub use lifecycle::PluginManager;
 pub use state::AppState;
 pub use status::{LifecyclePhase, PluginLifecycle};

@@ -1,11 +1,11 @@
 use crate::audit::check_entities;
-use crate::health::{probe, HealthGate, HealthVerdict};
+use crate::health::probe;
 use crate::memory::{self, is_sqlite_memory, Keepalive};
 use crate::DatabaseConfig;
 use kxed_core::audit::AuditConfig;
 use kxed_core::plugin::{
-    Plugin, PluginCapability, PluginDependencies, PluginError, PluginFuture, PluginReady,
-    PluginResult, PluginShutdown, PluginStart,
+    HealthGate, HealthVerdict, Plugin, PluginCapability, PluginDependencies, PluginError,
+    PluginFuture, PluginReady, PluginResult, PluginShutdown, PluginStart,
 };
 use kxed_core::ExposeSecret;
 use sea_orm::{Database, DatabaseConnection};

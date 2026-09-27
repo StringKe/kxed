@@ -156,3 +156,22 @@ fn has_failed_only_tracks_terminal_failures() {
     assert!(health.has_failed());
     assert_eq!(readiness.statuses().remove(0).failure_count, 2);
 }
+
+#[test]
+fn health_gate_degrades_only_after_consecutive_failures_and_recovers_on_one_success() {
+    let mut gate = HealthGate::new(3);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), Some(HealthVerdict::NotReady));
+    assert!(gate.degraded());
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(true), Some(HealthVerdict::Ready));
+    assert!(!gate.degraded());
+
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(true), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), None);
+    assert_eq!(gate.record(false), Some(HealthVerdict::NotReady));
+}

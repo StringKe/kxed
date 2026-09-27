@@ -5,6 +5,9 @@ use tokio::sync::watch;
 
 use super::tasks::bounded_failure;
 
+mod gate;
+pub use gate::{HealthGate, HealthVerdict};
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ActivationState {
     Staged,
