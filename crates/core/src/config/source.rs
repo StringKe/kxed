@@ -39,21 +39,34 @@ pub(crate) fn add_config_files(
         return Ok(builder);
     }
     let environment_dir = directory.join("environments").join(environment);
-    for path in toml_files(directory)? {
-        let relative = path
-            .strip_prefix(directory)
-            .expect("path is below config root");
-        if !relative.starts_with("environments") {
-            builder = add_file(builder, &path, relative)?;
+    builder = add_layer(builder, directory, |relative| {
+        !relative.starts_with("environments")
+    })?;
+    if environment_dir.is_dir() {
+        builder = add_layer(builder, &environment_dir, |_| true)?;
+    }
+    Ok(builder)
+}
+
+/// 同层内 namespace 段数少的文件先合并，`x/<子>.toml` 因而覆盖 `x.toml` 里的同名子表。
+fn add_layer(
+    mut builder: ConfigBuilder<DefaultState>,
+    root: &Path,
+    include: impl Fn(&Path) -> bool,
+) -> Result<ConfigBuilder<DefaultState>, ConfigError> {
+    let mut files = Vec::new();
+    for path in toml_files(root)? {
+        let relative = path.strip_prefix(root).expect("path is below layer root");
+        if include(relative) {
+            files.push((namespace(relative)?, path));
         }
     }
-    if environment_dir.is_dir() {
-        for path in toml_files(&environment_dir)? {
-            let relative = path
-                .strip_prefix(&environment_dir)
-                .expect("path is below environment root");
-            builder = add_file(builder, &path, relative)?;
-        }
+    files.sort_by(|(left, left_path), (right, right_path)| {
+        let depth = |namespace: &str| namespace.split('.').count();
+        (depth(left), left_path).cmp(&(depth(right), right_path))
+    });
+    for (namespace, path) in files {
+        builder = add_file(builder, &path, namespace)?;
     }
     Ok(builder)
 }
@@ -61,7 +74,7 @@ pub(crate) fn add_config_files(
 fn add_file(
     builder: ConfigBuilder<DefaultState>,
     path: &Path,
-    relative: &Path,
+    namespace: String,
 ) -> Result<ConfigBuilder<DefaultState>, ConfigError> {
     let source = Config::builder()
         .add_source(File::from(path).format(FileFormat::Toml).required(true))
@@ -70,10 +83,7 @@ fn add_file(
             path: path.to_path_buf(),
             message: super::error::sanitized(&error),
         })?;
-    Ok(builder.add_source(NamespacedSource {
-        namespace: namespace(relative)?,
-        source,
-    }))
+    Ok(builder.add_source(NamespacedSource { namespace, source }))
 }
 
 fn toml_files(directory: &Path) -> Result<Vec<PathBuf>, ConfigError> {

@@ -29,6 +29,31 @@ fn projected_volume_layout_reads_each_key_once_through_its_symlink() {
 }
 
 #[test]
+fn a_nested_namespace_file_overrides_the_same_table_in_its_parent_file() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("config");
+    fs::create_dir_all(config.join("plugins")).unwrap();
+    fs::write(
+        config.join("plugins.toml"),
+        "[mail]\nport = 1\nhost = \"parent\"\n",
+    )
+    .unwrap();
+    fs::write(config.join("plugins/mail.toml"), "port = 2\n").unwrap();
+
+    let repository = ConfigLoader::testing()
+        .root(root.path())
+        .read_files(true)
+        .load()
+        .unwrap();
+
+    assert_eq!(repository.get::<u16>("plugins.mail.port").unwrap(), 2);
+    assert_eq!(
+        repository.get::<String>("plugins.mail.host").unwrap(),
+        "parent"
+    );
+}
+
+#[test]
 fn hidden_entries_are_not_configuration() {
     let root = tempfile::tempdir().unwrap();
     let config = root.path().join("config");
