@@ -36,20 +36,3 @@ async fn default_app_runs_registered_tasks() {
     );
     running.shutdown().await.expect("app shutdown");
 }
-
-#[tokio::test]
-async fn n1_fabric_adapter_returns_local_route() {
-    let running = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().expect("runtime config"))
-        .start()
-        .await
-        .expect("app start");
-    let adapter = running
-        .state::<crate::assembly::FabricTaskAdapter>()
-        .expect("FabricTaskAdapter");
-    assert_eq!(
-        kxed_task::TaskRouteAdapter::route(adapter.as_ref(), None),
-        kxed_task::TaskRoute::Local
-    );
-    running.shutdown().await.expect("app shutdown");
-}

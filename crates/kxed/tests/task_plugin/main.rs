@@ -133,6 +133,33 @@ async fn default_assembly_installs_the_native_task_plugin() {
 }
 
 #[tokio::test]
+async fn single_process_affine_tasks_route_to_the_local_executor() {
+    let (running, service) = start_service().await;
+    let (local, remote) = (
+        r#"kxed_task_route_total{scope="local"}"#,
+        r#"kxed_task_route_total{scope="remote"}"#,
+    );
+    let before = http_get(running.http, "/metrics").await.1;
+    let affinity = kxed::TaskAffinity::new("rooms", "alpha").unwrap();
+    let handle = FacadeTask(1)
+        .submit(&service, options().with_affinity(affinity))
+        .await
+        .unwrap();
+    assert_eq!(
+        handle.result().await.unwrap().as_ref(),
+        &TaskOutcome::Succeeded(2)
+    );
+    let after = http_get(running.http, "/metrics").await.1;
+    assert_eq!(
+        metric_line(&after, local),
+        metric_line(&before, local) + 1,
+        "{after}"
+    );
+    assert_eq!(metric_line(&after, remote), 0, "{after}");
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn default_assembly_runs_map_and_map_reduce() {
     let (running, service) = start_service().await;
     let mapped = FacadeMap(7).submit(&service, options()).await.unwrap();

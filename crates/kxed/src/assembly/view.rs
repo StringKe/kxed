@@ -103,7 +103,6 @@ impl Plugin for RuntimeViewPlugin {
             ctx.provide(RuntimeViewState {
                 runtime: runtime.clone(),
             })?;
-            ctx.provide(super::FabricTaskAdapter::new(kernel.fabric.clone()))?;
             if let Some(service) = task_service {
                 let stop = ctx.stop_token();
                 ctx.spawn(
