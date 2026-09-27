@@ -49,7 +49,7 @@ KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="${SESSION_KEY_BASE64:?SESSION_KEY
   cargo run --locked -p kxed-example-plugin-stack
 ```
 
-JWT keys 是结构化列表。调用方应使用 secret 管理设施把含 `[[jwt.keys]]` 的 `auth.toml` 挂载到 `config/environments/{KXED_ENV}/auth.toml`，替换基础配置的空 key；不要在命令行暴露 key。`DATABASE_URL`、`REDIS_URL` 和 `SESSION_KEY_BASE64` 同样必须来自 secret 管理设施，session key 解码后至少 64 bytes。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer，以及 external 与自定义环境缺少 secret 时 fail closed。
+JWT keys 是结构化列表。调用方应使用 secret 管理设施把含 `[[jwt.keys]]` 的 `auth.toml` 挂载到 `config/environments/{KXED_ENV}/auth.toml`，替换基础配置的空 key；不要在命令行暴露 key。配置根在源码树内，`.gitignore` 因此忽略 local 与 test 之外各环境目录下的 `auth.toml` 和 `session.toml`，挂载进来的 secret 不会被 `git add` 带入仓库。`DATABASE_URL`、`REDIS_URL` 和 `SESSION_KEY_BASE64` 同样必须来自 secret 管理设施，session key 解码后至少 64 bytes。external 集成测试需要调用者提供真实 PostgreSQL 与 Redis，因此仓库测试只验证 external typed selection、关闭 demo issuer，以及 external 与自定义环境缺少 secret 时 fail closed。
 
 ## 运行
 

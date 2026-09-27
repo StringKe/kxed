@@ -42,16 +42,14 @@ impl ResourceAccess {
     }
 }
 
-/// 一页记录与动作的裁决最多同时在途的数量。裁决通常要查数据库，
-/// 不设上限时一次翻页会占满连接池，拖慢同进程其他请求。
-pub(crate) const AUTHORIZE_CONCURRENCY: usize = 8;
+/// 一页记录、动作与 Panel 导航的裁决最多同时在途的数量。裁决通常要查数据库，
+/// 不设上限时一次翻页或一次输入事件会占满连接池，拖慢同进程其他请求。
+pub const AUTHORIZE_CONCURRENCY: usize = 8;
 
-/// 按输入顺序返回结果，任一失败即整体失败。
-pub(crate) async fn authorize_bounded<T, F>(
-    checks: impl IntoIterator<Item = F>,
-) -> Result<Vec<T>, ResourceError>
+/// 按输入顺序返回结果，任一失败即整体失败；`PanelAccess::allows_paths` 的实现也应经它裁决。
+pub async fn authorize_bounded<T, E, F>(checks: impl IntoIterator<Item = F>) -> Result<Vec<T>, E>
 where
-    F: Future<Output = Result<T, ResourceError>>,
+    F: Future<Output = Result<T, E>>,
 {
     // 先落成 Vec：直接把闭包 Map 交给 stream 会让外层 future 的 Send 推导卡在高阶生命周期上。
     let checks: Vec<F> = checks.into_iter().collect();

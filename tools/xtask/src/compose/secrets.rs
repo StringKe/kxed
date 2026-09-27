@@ -30,7 +30,12 @@ pub(crate) fn prepare(directory: &Path, topology: &str) -> Result<()> {
         &format!("[storage]\nurl = \"{url}\"\n"),
     )?;
     let session = token(directory, "session_key", 64)?;
-    config(directory, "database.toml", &format!("url = \"{url}\"\n"))?;
+    // 这些文件叠加在 image 基础层之上，基础层的连接池是按单连接 SQLite 设的。
+    config(
+        directory,
+        "database.toml",
+        &format!("url = \"{url}\"\nmax_connections = 20\nmin_connections = 2\n"),
+    )?;
     config(directory, "session.toml", &format!("[cookie]\nsecure = false\n[cookie.protection]\nmode = \"private\"\nkey_base64 = \"{session}\"\n"))?;
     let access = jwt_key(directory)?;
     config(
@@ -131,10 +136,12 @@ mod tests {
             password,
             fs::read_to_string(directory.path().join("postgres_password")).unwrap()
         );
+        let (url, pool) = database.split_once('\n').unwrap();
         assert_eq!(
-            format!("[storage]\n{database}"),
+            format!("[storage]\n{url}\n"),
             fs::read_to_string(directory.path().join("tasks.toml")).unwrap()
         );
+        assert_eq!(pool, "max_connections = 20\nmin_connections = 2\n");
         assert_eq!(
             fs::metadata(directory.path()).unwrap().permissions().mode() & 0o777,
             0o700

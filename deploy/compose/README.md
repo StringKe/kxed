@@ -28,7 +28,7 @@ docker compose -f deploy/compose/n1/compose.yaml down
 
 将 `n1` 替换为 `nginx`、`caddy` 或 `split` 即可运行相应拓扑。`split` 与 `full-stack` 先运行各自的 `prepare-secrets.sh`；`deploy/compose/smoke.sh` 与 `validate.sh` 会自动执行这一步。
 
-image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动。前者是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；后者是 session cookie 的签名密钥，解码后至少 64 字节，image 内的配置不带可用值。`n1`、`nginx`、`caddy` 分别从 host 环境变量 `KXED_ACCESS_JWT_KEY_BASE64` 与 `KXED_SESSION_KEY_BASE64` 注入；`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/access_jwt_key`、`secrets/access.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/run/kxed-config`。`cargo xtask compose-contract` 拒绝缺少这两项注入的应用服务。签发调用受保护路由的 token：
+image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动。前者是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；后者是 session cookie 的签名密钥，解码后至少 64 字节，image 内的配置不带可用值。`n1`、`nginx`、`caddy` 分别从 host 环境变量 `KXED_ACCESS_JWT_KEY_BASE64` 与 `KXED_SESSION_KEY_BASE64` 注入；`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/access_jwt_key`、`secrets/access.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/etc/kxed/environments/production`。`KXED_ENV=production` 下这个目录是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖其中写出的 key，未写的 key（如 cookie 名、`server.http.max_in_flight`、`tasks.admission_timeout`）保持与 `n1` 相同；应用服务不能设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载。`cargo xtask compose-contract` 拒绝缺少这两项注入的应用服务。签发调用受保护路由的 token：
 
 ```bash
 key_file="$(mktemp)"
@@ -66,7 +66,7 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 
 普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。两个应用进程都设置 `KXED__FABRIC__PLACEMENT__QUORUM: "2"`，任一进程失联时 Resident 放置视图 degraded。持久 Task 与 Cron 的领取、触发和接管由共享数据库中的事务与租约保证，不依赖 Fabric 选主。
 
-`split` 另外演示两个生产安全特性。`prepare-secrets.sh` 生成一个 32 字节随机 PSK 并渲染成 `secrets/fabric.toml`，两个服务通过 Compose secret 挂到 `/run/kxed-config/fabric.toml` 并用 `KXED_CONFIG_DIR` 读取；仓库里不出现明文，`secrets/` 目录整体被 Git 忽略。两个服务同时设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，把 `/healthz`、`/readyz`、`/metrics` 移到运维端口，healthcheck 打这个端口，host 侧只把 `9090` 发布到 `127.0.0.1`。因此公网端口 `8080` 对这三个路径返回 404。启动前先生成密钥：
+`split` 另外演示两个生产安全特性。`prepare-secrets.sh` 生成一个 32 字节随机 PSK 并渲染成 `secrets/fabric.toml`，两个服务通过 Compose secret 挂到 `/etc/kxed/environments/production/fabric.toml`，叠加在 image 的 Fabric 基础配置上；仓库里不出现明文，`secrets/` 目录整体被 Git 忽略。两个服务同时设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，把 `/healthz`、`/readyz`、`/metrics` 移到运维端口，healthcheck 打这个端口，host 侧只把 `9090` 发布到 `127.0.0.1`。因此公网端口 `8080` 对这三个路径返回 404。启动前先生成密钥：
 
 ```bash
 deploy/compose/split/prepare-secrets.sh
@@ -93,7 +93,7 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 
 ## Full stack
 
-`full-stack` 通过 Docker Compose secrets 向 Redis Plugin、Redis Session、Cache 和 SeaORM PostgreSQL 提供配置。`resources.mode=external` 让同一个 full-backend binary 把默认的 memory Session 与业务 SQLite 切换为 Redis Session 与 PostgreSQL；其他 topology 使用 `local`。Task 独立读取 `tasks.toml`，不受 `resources.mode` 控制。`/plugins` 的路径、JSON shape、Session、Cache 和 database ping 语义不随 topology 改变，只有 `mode` 与 Redis 状态反映真实资源。应用仍只读取统一 Config Repository：`KXED_CONFIG_DIR=/run/kxed-config` 指向分别挂载的 typed TOML 文件，没有伪造的 `KXED_*_FILE` 配置入口。
+`full-stack` 通过 Docker Compose secrets 向 Redis Plugin、Redis Session、Cache 和 SeaORM PostgreSQL 提供配置。`resources.mode=external` 让同一个 full-backend binary 把默认的 memory Session 与业务 SQLite 切换为 Redis Session 与 PostgreSQL；其他 topology 使用 `local`。Task 独立读取 `tasks.toml`，不受 `resources.mode` 控制。`/plugins` 的路径、JSON shape、Session、Cache 和 database ping 语义不随 topology 改变，只有 `mode` 与 Redis 状态反映真实资源。应用仍只读取统一 Config Repository：分别挂载的 typed TOML 文件位于 image 配置目录的 `environments/production` overlay，没有伪造的 `KXED_*_FILE` 配置入口。image 基础层的 `database.toml` 按单连接 SQLite 设置连接池，生成的 `database.toml` 因此同时写出 PostgreSQL 的 `max_connections` 与 `min_connections`。
 
 `prepare-secrets.sh` 调用 `cargo xtask compose-secrets`。生成器保留已有凭据，拒绝覆盖无效凭据；`secrets/` 权限为 `0700` 且被 Git 忽略。挂载文件权限为 `0644`，使容器固定 UID 能读取，同时宿主机其他用户不能遍历父目录。`split` 和 `full-stack` 都生成业务数据库、Task 存储、Session cookie 密钥和 JWT 签名密钥配置，应用等待 PostgreSQL 健康后启动。`split` 保留进程内 Session store，`full-stack` 使用 Redis Session store：
 

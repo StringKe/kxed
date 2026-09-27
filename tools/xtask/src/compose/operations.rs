@@ -3,7 +3,7 @@ use anyhow::Result;
 use serde_json::{Map, Value};
 
 pub(super) const MANAGEMENT_BIND: &str = "0.0.0.0:9090";
-pub(super) const FABRIC_SECRET: &str = "/run/kxed-config/fabric.toml";
+pub(super) const FABRIC_SECRET: &str = "/etc/kxed/environments/production/fabric.toml";
 
 const MANAGEMENT_KEY: &str = "KXED__SERVER__MANAGEMENT__BIND";
 const PSK_KEY: &str = "KXED__FABRIC__PSK";

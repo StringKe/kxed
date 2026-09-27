@@ -1,3 +1,5 @@
+mod concurrency;
+
 use super::{Panel, PanelAccess, PanelFuture};
 use crate::resource::tests::{call, message, support::Notes, update};
 use crate::{ResourceAccess, ACTION_SAVE};

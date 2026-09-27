@@ -190,7 +190,6 @@ fn split_member(public: bool) -> Value {
         "KXED__TASKS__SCHEDULING__ENABLED".into(),
         json!((!public).to_string()),
     );
-    environment.insert("KXED_CONFIG_DIR".into(), json!("/run/kxed-config"));
     environment.insert(
         "KXED__SERVER__MANAGEMENT__BIND".into(),
         json!("0.0.0.0:9090"),
@@ -204,10 +203,10 @@ fn split_member(public: bool) -> Value {
         json!("false"),
     );
     service["secrets"] = json!([
-        {"source": "fabric_config", "target": "/run/kxed-config/fabric.toml"},
-        {"source": "tasks_config", "target": "/run/kxed-config/tasks.toml"},
-        {"source": "access_config", "target": "/run/kxed-config/access.toml"},
-        {"source": "session_config", "target": "/run/kxed-config/session.toml"}
+        {"source": "fabric_config", "target": "/etc/kxed/environments/production/fabric.toml"},
+        {"source": "tasks_config", "target": "/etc/kxed/environments/production/tasks.toml"},
+        {"source": "access_config", "target": "/etc/kxed/environments/production/access.toml"},
+        {"source": "session_config", "target": "/etc/kxed/environments/production/session.toml"}
     ]);
     service["depends_on"] = json!({"postgres": {"condition": "service_healthy"}});
     service["healthcheck"] = json!({
@@ -233,6 +232,18 @@ fn split_model() -> Value {
 #[test]
 fn accepts_an_authenticated_split_mesh_with_an_isolated_operations_port() {
     validate_model("split", &split_model(), "application:test").unwrap();
+}
+
+/// 换配置目录会丢掉 image 基础层，同一 image 在各拓扑下的 cookie、容量与超时就不再一致。
+#[test]
+fn rejects_a_secret_directory_that_replaces_the_image_config() {
+    let mut model = split_model();
+    model["services"]["public"]["environment"]["KXED_CONFIG_DIR"] = json!("/run/kxed-config");
+    let error = validate_model("split", &model, "application:test").unwrap_err();
+    assert!(
+        error.to_string().contains("image config base layer"),
+        "{error}"
+    );
 }
 
 #[test]

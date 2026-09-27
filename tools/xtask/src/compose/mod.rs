@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 use std::process::Command;
 
 const TOPOLOGIES: &[&str] = &["n1", "nginx", "caddy", "split", "full-stack"];
+/// secret 只叠加在 image 的 `/etc/kxed` 基础层上；改 `KXED_CONFIG_DIR` 会整体丢弃基础层。
+const SECRET_DIR: &str = "/etc/kxed/environments/production";
 
 pub fn run() -> Result<()> {
     let root = support::workspace_root();
@@ -153,11 +155,9 @@ fn validate_application(
         topology,
         name,
     )?;
-    let config_dir = env.get("KXED_CONFIG_DIR").and_then(Value::as_str);
-    let expected_dir = matches!(topology, "full-stack" | "split").then_some("/run/kxed-config");
     contract(
-        config_dir == expected_dir,
-        format!("{topology}/{name} has the wrong config directory"),
+        !env.contains_key("KXED_CONFIG_DIR"),
+        format!("{topology}/{name} must keep the image config base layer; mount secrets under {SECRET_DIR}"),
     )?;
     validate_trusted_proxy(topology, name, env)?;
     operations::validate(topology, name, service, env, topology == "split")?;
@@ -207,7 +207,7 @@ fn validate_access_key(
             "session.cookie.protection.key_base64",
         ),
     ] {
-        let target = format!("/run/kxed-config/{file}");
+        let target = format!("{SECRET_DIR}/{file}");
         let mounted = service
             .get("secrets")
             .and_then(Value::as_array)

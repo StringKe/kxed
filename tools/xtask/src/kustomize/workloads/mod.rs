@@ -66,6 +66,7 @@ fn validate_deployment(deployment: &Value, rollback: bool, clustered: bool) -> R
     hardening::validate_container_security(container, name)?;
     hardening::validate_image(container, name)?;
     validate_environment(&env, component, name, rollback)?;
+    validate_config_layer(container, &env, name)?;
     if rollback {
         contract(
             integer(deployment, &["spec", "replicas"]) == Some(1),
@@ -78,6 +79,19 @@ fn validate_deployment(deployment: &Value, rollback: bool, clustered: bool) -> R
     operations::validate(container, template, &env, &port_names, name)?;
     validate_public_bindings(&env, &port_names, component, name)?;
     Ok(())
+}
+
+/// secret 只叠加在 image 的 `/etc/kxed` 基础层上；改 `KXED_CONFIG_DIR` 会整体丢弃基础层。
+const SECRET_DIR: &str = "/etc/kxed/environments/production";
+
+fn validate_config_layer(container: &Value, env: &HashMap<&str, &Value>, name: &str) -> Result<()> {
+    let mounted = super::helpers::sequence_or_empty(container, "volumeMounts", name)?
+        .iter()
+        .any(|mount| text(mount, &["mountPath"]) == Some(SECRET_DIR));
+    contract(
+        !env.contains_key("KXED_CONFIG_DIR") && mounted,
+        format!("Deployment/{name} must keep the image config base layer and mount its secrets at {SECRET_DIR}"),
+    )
 }
 
 fn validate_environment(

@@ -1,8 +1,8 @@
 use super::support::Fixture;
-use kxed_livecell_fly::PanelAccess;
+use kxed_livecell_fly::{PanelAccess, AUTHORIZE_CONCURRENCY};
 
 #[tokio::test]
-async fn batched_panel_decisions_validate_the_session_once() {
+async fn batched_panel_decisions_validate_the_session_once_with_bounded_concurrency() {
     let mut fixture = Fixture::boot().await;
     fixture.browser.login().await;
     let viewer = fixture.viewer().await;
@@ -17,6 +17,7 @@ async fn batched_panel_decisions_validate_the_session_once() {
         .unwrap();
     assert_eq!(grants, vec![true; paths.len()]);
     assert_eq!(fixture.directory.session_checks() - before, 1);
+    assert_eq!(fixture.directory.allows_peak(), AUTHORIZE_CONCURRENCY);
     let profile = fixture.browser.get("/account/profile").await;
     fixture
         .browser

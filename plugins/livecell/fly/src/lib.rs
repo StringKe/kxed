@@ -14,7 +14,8 @@ pub const ADMIN_STYLE: sdui::Style = sdui::style!(file: "assets/admin.css");
 pub use panel::{Panel, PanelAccess, PanelFuture};
 pub use relation::RelationPages;
 pub use resource::{
-    ActionScope, ActionTarget, AfterCreate, CreatePage, EditPage, ListPage, RecordTarget,
-    ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceErrorKind,
-    ResourceFuture, ResourceOperation, ResourceRoutes, ViewPage, ACTION_DELETE, ACTION_SAVE,
+    authorize_bounded, ActionScope, ActionTarget, AfterCreate, CreatePage, EditPage, ListPage,
+    RecordTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
+    ResourceErrorKind, ResourceFuture, ResourceOperation, ResourceRoutes, ViewPage, ACTION_DELETE,
+    ACTION_SAVE, AUTHORIZE_CONCURRENCY,
 };

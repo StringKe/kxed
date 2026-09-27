@@ -51,18 +51,17 @@ services:
       KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER: "true"
       KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER: "true"
       KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
-      KXED_CONFIG_DIR: /run/kxed-config
     secrets:
       - source: fabric_config
-        target: /run/kxed-config/fabric.toml
+        target: /etc/kxed/environments/production/fabric.toml
       - source: tasks_config
-        target: /run/kxed-config/tasks.toml
+        target: /etc/kxed/environments/production/tasks.toml
       - source: database_config
-        target: /run/kxed-config/database.toml
+        target: /etc/kxed/environments/production/database.toml
       - source: session_config
-        target: /run/kxed-config/session.toml
+        target: /etc/kxed/environments/production/session.toml
       - source: access_config
-        target: /run/kxed-config/access.toml
+        target: /etc/kxed/environments/production/access.toml
     depends_on:
       postgres:
         condition: service_healthy
@@ -133,18 +132,17 @@ services:
       KXED__CACHE__ALLOW_PROCESS_LOCAL_IN_CLUSTER: "true"
       KXED__SESSION__ALLOW_PROCESS_LOCAL_IN_CLUSTER: "true"
       KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
-      KXED_CONFIG_DIR: /run/kxed-config
     secrets:
       - source: fabric_config
-        target: /run/kxed-config/fabric.toml
+        target: /etc/kxed/environments/production/fabric.toml
       - source: tasks_config
-        target: /run/kxed-config/tasks.toml
+        target: /etc/kxed/environments/production/tasks.toml
       - source: database_config
-        target: /run/kxed-config/database.toml
+        target: /etc/kxed/environments/production/database.toml
       - source: session_config
-        target: /run/kxed-config/session.toml
+        target: /etc/kxed/environments/production/session.toml
       - source: access_config
-        target: /run/kxed-config/access.toml
+        target: /etc/kxed/environments/production/access.toml
     depends_on:
       postgres:
         condition: service_healthy

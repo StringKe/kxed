@@ -6,6 +6,8 @@ use std::sync::Mutex;
 pub(super) struct Directory {
     state: Mutex<State>,
     session_checks: AtomicUsize,
+    allows_in_flight: AtomicUsize,
+    allows_peak: AtomicUsize,
 }
 
 struct State {
@@ -35,6 +37,8 @@ impl Default for Directory {
                 display_name: "Alice".to_string(),
             }),
             session_checks: AtomicUsize::new(0),
+            allows_in_flight: AtomicUsize::new(0),
+            allows_peak: AtomicUsize::new(0),
         }
     }
 }
@@ -51,6 +55,9 @@ impl Directory {
     }
     pub fn session_checks(&self) -> usize {
         self.session_checks.load(Ordering::SeqCst)
+    }
+    pub fn allows_peak(&self) -> usize {
+        self.allows_peak.load(Ordering::SeqCst)
     }
 
     fn principal(state: &State) -> AccountPrincipal {
@@ -123,7 +130,13 @@ impl AccountService for Directory {
     }
 
     fn allows<'a>(&'a self, _: &'a str, viewer: &'a Viewer, _: &'a str) -> AccountFuture<'a, bool> {
-        Box::pin(async move { Ok(Self::known(viewer).is_ok()) })
+        Box::pin(async move {
+            let now = self.allows_in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+            self.allows_peak.fetch_max(now, Ordering::SeqCst);
+            tokio::task::yield_now().await;
+            self.allows_in_flight.fetch_sub(1, Ordering::SeqCst);
+            Ok(Self::known(viewer).is_ok())
+        })
     }
 
     fn profile<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountProfile> {

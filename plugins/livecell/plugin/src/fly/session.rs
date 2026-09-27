@@ -1,10 +1,9 @@
 use super::FlyAccountConfig;
-use futures_util::future::try_join_all;
 use kxed_core::GuardName;
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::{
     account::{AccountError, AccountService},
-    PanelAccess, PanelFuture,
+    authorize_bounded, PanelAccess, PanelFuture,
 };
 use kxed_plugin_auth::{
     AuthError, AuthFuture, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession,
@@ -202,7 +201,7 @@ impl PanelAccess for FlyAccounts {
             {
                 return Ok(vec![false; paths.len()]);
             }
-            try_join_all(
+            authorize_bounded(
                 paths
                     .iter()
                     .map(|path| self.service.allows(panel, viewer, path)),

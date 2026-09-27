@@ -68,7 +68,7 @@ fi
 
 if [[ "$topology" == "full-stack" ]]; then
   compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s <<'SCRIPT'
-    for file in /run/kxed-config/database.toml /run/kxed-config/tasks.toml /run/kxed-config/redis.toml /run/kxed-config/session.toml /run/kxed-config/resources.toml /run/kxed-config/access.toml; do
+    for file in /etc/kxed/environments/production/database.toml /etc/kxed/environments/production/tasks.toml /etc/kxed/environments/production/redis.toml /etc/kxed/environments/production/session.toml /etc/kxed/environments/production/resources.toml /etc/kxed/environments/production/access.toml; do
       test -r "$file"
     done
 SCRIPT
@@ -79,6 +79,8 @@ compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s -- \
     cookie=/tmp/kxed-plugin-cookie
     first="$(curl --fail --silent --cookie-jar "$cookie" http://127.0.0.1:8080/plugins)"
     second="$(curl --fail --silent --cookie "$cookie" http://127.0.0.1:8080/plugins)"
+    # cookie 名来自 image 基础层 session.toml，缺这一层时回落到框架默认名。
+    grep -Fq "kxed_full_backend" "$cookie"
     printf "%s\n" "$first" | grep -Fq "\"visits\":1"
     printf "%s\n" "$second" | grep -Fq "\"visits\":2"
     printf "%s\n" "$second" | grep -Fq "\"mode\":\"$1\""

@@ -33,20 +33,19 @@ services:
       KXED__FABRIC__CLUSTER__BIND: 127.0.0.1:7900
       KXED__FABRIC__GOSSIP__BIND: 127.0.0.1:7901
       KXED__FABRIC__SEEDS: ""
-      KXED_CONFIG_DIR: /run/kxed-config
     secrets:
       - source: resources_config
-        target: /run/kxed-config/resources.toml
+        target: /etc/kxed/environments/production/resources.toml
       - source: database_config
-        target: /run/kxed-config/database.toml
+        target: /etc/kxed/environments/production/database.toml
       - source: tasks_config
-        target: /run/kxed-config/tasks.toml
+        target: /etc/kxed/environments/production/tasks.toml
       - source: redis_config
-        target: /run/kxed-config/redis.toml
+        target: /etc/kxed/environments/production/redis.toml
       - source: session_config
-        target: /run/kxed-config/session.toml
+        target: /etc/kxed/environments/production/session.toml
       - source: access_config
-        target: /run/kxed-config/access.toml
+        target: /etc/kxed/environments/production/access.toml
     networks:
       - frontend
       - data

@@ -26,7 +26,7 @@ if docker image inspect "$image" >/dev/null 2>&1; then
   docker compose --project-name "$project" -f "$full_stack_file" \
     run --rm --no-deps --entrypoint /bin/sh app -ec '
       test "$(id -u)" = 10001
-      for file in /run/kxed-config/database.toml /run/kxed-config/tasks.toml /run/kxed-config/redis.toml /run/kxed-config/session.toml /run/kxed-config/resources.toml /run/kxed-config/access.toml; do
+      for file in /etc/kxed/environments/production/database.toml /etc/kxed/environments/production/tasks.toml /etc/kxed/environments/production/redis.toml /etc/kxed/environments/production/session.toml /etc/kxed/environments/production/resources.toml /etc/kxed/environments/production/access.toml; do
         test -r "$file"
       done
     '

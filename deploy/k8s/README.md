@@ -50,7 +50,7 @@ kubectl -n kxed create secret generic kxed-task-storage \
 
 Secret 引用不是 optional，缺失时 Pod 不能启动；数据库无法连接或初始化时应用启动失败。不要把每个 Pod 的临时目录或独立 SQLite 文件作为共享数据源。full-backend 已启用 PostgreSQL，MySQL 需要应用启用 `task-mysql` feature；框架不按 Pod 数量选择驱动或数据源。
 
-应用还把 `kxed-resources` Secret 挂到 `/run/kxed-config`。其 `resources.toml` 选择 `mode = "external"`，`database.toml`、`redis.toml` 与 `session.toml` 分别提供业务数据库、共享 Redis 和全集群一致的 Session cookie 密钥，`access.toml` 的 `jwt_key_base64` 提供全集群一致的 HS256 JWT 签名密钥。Ingress 与 Route 照常发布 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等路径，应用对它们要求 JWT，匿名请求得到 401，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；缺少签名密钥时 Pod 拒绝启动。配置结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL、cookie 密钥和签名密钥由部署方提供：
+应用还把 `kxed-resources` Secret 挂到 `/etc/kxed/environments/production`。`KXED_ENV=production` 下它是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖写出的 key，其余取值与 compose `n1` 相同；Deployment 不设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载，`cargo xtask kustomize-contract` 拒绝这种写法。基础层的 `database.toml` 按单连接 SQLite 设置连接池，Secret 里的 `database.toml` 必须同时写出连接池字段，external 示例已经包含。其 `resources.toml` 选择 `mode = "external"`，`database.toml`、`redis.toml` 与 `session.toml` 分别提供业务数据库、共享 Redis 和全集群一致的 Session cookie 密钥，`access.toml` 的 `jwt_key_base64` 提供全集群一致的 HS256 JWT 签名密钥。Ingress 与 Route 照常发布 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等路径，应用对它们要求 JWT，匿名请求得到 401，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；缺少签名密钥时 Pod 拒绝启动。配置结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL、cookie 密钥和签名密钥由部署方提供：
 
 ```bash
 : "${KXED_RESOURCE_CONFIG_DIR:?set the protected directory containing external resource TOML files}"

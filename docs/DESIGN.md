@@ -880,7 +880,7 @@ HTTP 固定 pipeline 由 Security、Session、Auth 和 Authz Plugin 提供 body 
 
 全部 topology 使用同一个 full-backend image，Fabric 端口不发布到 host，进程 stop grace 为20秒。`app`、`public` 和 `background` 只是配置 preset，不是 public Rust type。
 
-`split` 额外演示两个生产安全特性。`prepare-secrets.sh` 生成一个 32 字节随机 PSK 并渲染成 `secrets/fabric.toml`，两个服务通过 compose secret 挂到 `/run/kxed-config/fabric.toml` 并设 `KXED_CONFIG_DIR`，因此仓库里不出现任何 PSK 明文，`secrets/` 目录整体被 gitignore。两个服务同时设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，healthcheck 打运维端口，host 侧只把 9090 发布到 `127.0.0.1`。
+`split` 额外演示两个生产安全特性。`prepare-secrets.sh` 生成一个 32 字节随机 PSK 并渲染成 `secrets/fabric.toml`，两个服务通过 compose secret 挂到 image 配置目录的 production overlay `/etc/kxed/environments/production/fabric.toml`，因此仓库里不出现任何 PSK 明文，`secrets/` 目录整体被 gitignore。两个服务同时设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`，healthcheck 打运维端口，host 侧只把 9090 发布到 `127.0.0.1`。
 
 ### 21.2 EC2
 

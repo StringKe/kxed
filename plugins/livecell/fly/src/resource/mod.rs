@@ -8,7 +8,7 @@ mod routes;
 #[cfg(test)]
 pub(crate) mod tests;
 
-pub use access::{ResourceAccess, ResourceOperation};
+pub use access::{authorize_bounded, ResourceAccess, ResourceOperation, AUTHORIZE_CONCURRENCY};
 pub use actions::{ActionScope, ActionTarget, ResourceAction};
 pub use contract::{ResourceContract, ResourceFuture};
 pub use error::{ResourceError, ResourceErrorKind};

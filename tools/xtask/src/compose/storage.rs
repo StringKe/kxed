@@ -1,4 +1,4 @@
-use super::{contract, text};
+use super::{contract, text, SECRET_DIR};
 use anyhow::Result;
 use serde_json::{Map, Value};
 
@@ -12,7 +12,7 @@ pub(super) fn application(
         contract(
             !env.contains_key("KXED__TASKS__STORAGE__URL")
                 && service.get("secrets").and_then(Value::as_array).is_some_and(|secrets| {
-                    secrets.iter().any(|secret| text(secret, "source") == Some("tasks_config") && text(secret, "target") == Some("/run/kxed-config/tasks.toml"))
+                    secrets.iter().any(|secret| text(secret, "source") == Some("tasks_config") && text(secret, "target") == Some(format!("{SECRET_DIR}/tasks.toml").as_str()))
                 }),
             format!("{topology}/{name} must mount the shared Task storage config without an environment override"),
         )?;

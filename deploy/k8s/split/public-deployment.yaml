@@ -51,8 +51,6 @@ spec:
           env:
             - name: KXED_ENV
               value: production
-            - name: KXED_CONFIG_DIR
-              value: /run/kxed-config
             - name: KXED__TASKS__STORAGE__URL
               valueFrom:
                 secretKeyRef:
@@ -163,7 +161,7 @@ spec:
               memory: 512Mi
           volumeMounts:
             - name: resources
-              mountPath: /run/kxed-config
+              mountPath: /etc/kxed/environments/production
               readOnly: true
       volumes:
         - name: resources

@@ -1,6 +1,5 @@
 use super::{Shared, Visibility};
-use crate::ResourceRoutes;
-use futures_util::future::try_join_all;
+use crate::{authorize_bounded, ResourceRoutes};
 use kxed_livecell_sdui::{MountContext, Navigation, NavigationItem, ResolvedNavigation, Viewer};
 
 pub(super) struct BoundNavigation {
@@ -46,7 +45,7 @@ pub(super) async fn authorize(
     if !grants[0] {
         return Ok(None);
     }
-    let shown = try_join_all(
+    let shown = authorize_bounded(
         entries
             .iter()
             .zip(&grants[1..])
