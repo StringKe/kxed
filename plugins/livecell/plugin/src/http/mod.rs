@@ -106,6 +106,9 @@ async fn command(
         Err(_) => return protocol_error_response(ProtocolError::MessageTooLarge { limit }),
     };
     let Some(forward) = forward else {
+        if require_query && !query_probe(&body) {
+            return decode_error_response(runtime.as_ref(), &body);
+        }
         // forward 关闭时归址不存在，但 recovery 仍会把死 page 翻成 Remount 信号：
         // Remount POST 必须走真正的重挂，否则浏览器只会收到又一条同样的信号。
         if recovery && !require_query && local_remount_probe(&body) {
@@ -277,6 +280,10 @@ async fn deliver_owner(
 fn local_remount_probe(body: &[u8]) -> bool {
     serde_json::from_slice::<MessageProbe>(body)
         .is_ok_and(|probe| probe.kind == ClientKind::Remount)
+}
+
+fn query_probe(body: &[u8]) -> bool {
+    serde_json::from_slice::<MessageProbe>(body).is_ok_and(|probe| probe.kind == ClientKind::Query)
 }
 
 #[derive(serde::Deserialize)]

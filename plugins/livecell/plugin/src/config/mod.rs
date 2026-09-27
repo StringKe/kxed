@@ -100,6 +100,19 @@ impl Default for ForwardSettings {
     }
 }
 
+/// `kxed_livecell_session` cookie 的属性：默认 Secure，与 `session.cookie.secure` 的默认一致；
+/// 只在明文 HTTP 开发环境关闭。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+pub struct SessionCookieSettings {
+    pub secure: bool,
+}
+
+impl Default for SessionCookieSettings {
+    fn default() -> Self {
+        Self { secure: true }
+    }
+}
+
 #[derive(Debug, Default, serde::Deserialize)]
 pub struct LivecellSection {
     #[serde(default)]
@@ -108,9 +121,15 @@ pub struct LivecellSection {
     forward: ForwardSettings,
     #[serde(default)]
     assets: AssetSettings,
+    #[serde(default)]
+    session_cookie: SessionCookieSettings,
 }
 
 impl LivecellSection {
+    pub fn session_cookie(&self) -> SessionCookieSettings {
+        self.session_cookie
+    }
+
     pub fn recovery(&self) -> RecoverySettings {
         self.recovery
     }
@@ -179,6 +198,9 @@ impl ConfigSection for LivecellSection {
                 "local_dir": "",
                 "publish_dir": "",
                 "base_url": ""
+            },
+            "session_cookie": {
+                "secure": true
             }
         })
     }

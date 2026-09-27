@@ -52,8 +52,7 @@ async fn load_pending(accounts: &FlyAccounts, session: &Session) -> Result<Pendi
         .await?
         .ok_or(Failure(AccountError::InvalidCredentials))?;
     if pending.expires_at <= time::OffsetDateTime::now_utc().unix_timestamp() {
-        session.flush().await?;
-        return Err(Failure(AccountError::InvalidCredentials));
+        return discard_pending(session).await;
     }
     let guard = accounts.installed()?.auth.guard().clone();
     let viewer =
@@ -63,10 +62,16 @@ async fn load_pending(accounts: &FlyAccounts, session: &Session) -> Result<Pendi
         .session_valid(&viewer, &pending.security_stamp)
         .await?
     {
-        session.flush().await?;
-        return Err(Failure(AccountError::InvalidCredentials));
+        return discard_pending(session).await;
     }
     Ok(pending)
+}
+
+/// cookie session 可能同时承载其他 guard 的登录，失效挑战只删自己的键，不 flush。
+async fn discard_pending(session: &Session) -> Result<Pending, Failure> {
+    session.remove_value(session::PENDING_KEY).await?;
+    session.save().await?;
+    Err(Failure(AccountError::InvalidCredentials))
 }
 
 pub(super) async fn login(

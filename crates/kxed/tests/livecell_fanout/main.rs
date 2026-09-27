@@ -3,6 +3,7 @@
 
 #![cfg(feature = "livecell")]
 
+mod failures;
 mod relay;
 mod support;
 

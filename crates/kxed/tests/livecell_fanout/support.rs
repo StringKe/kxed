@@ -221,7 +221,8 @@ pub(crate) async fn next_push(socket: &mut Ws) -> Value {
     }
 }
 
-/// 脚本化 peer：记录收到的 tell op 与载荷片段，Notify/Action ask 回罐头 Notification。
+/// 脚本化 peer：记录收到的 tell op 与载荷片段，Notify/Action ask 回罐头 Notification，
+/// 载荷含 `overflow` 时回 owner 侧 ResourceLimit 的失败回复。
 pub(crate) struct ScriptedPeer {
     pub(crate) tells: Mutex<Vec<String>>,
     pub(crate) asks: Mutex<Vec<String>>,
@@ -318,14 +319,22 @@ impl kxed_fabric::MailboxHandler for ScriptedPeer {
         if let Some(op) = known {
             self.asks.lock().unwrap().push(op.to_string());
         }
-        let body: &'static [u8] = if known.is_some() {
-            br#"{"id":"canned-notification","level":"success","message":"from-owner","read":false}"#
-        } else {
-            b"{}"
+        let overflow =
+            String::from_utf8_lossy(parts.envelope().payload.as_ref()).contains("overflow");
+        let (reply, body): (&'static [u8], &'static [u8]) = match known {
+            Some(_) if overflow => (
+                br#"{"Inline":{"http_status":413,"session":null}}"#,
+                br#"{"error":"livecell html bytes exceeds the limit of 8192","failure":{"kind":"resource_limit","resource":"html bytes","limit":8192}}"#,
+            ),
+            Some(_) => (
+                br#"{"Inline":{"http_status":200,"session":null}}"#,
+                br#"{"id":"canned-notification","level":"success","message":"from-owner","read":false}"#,
+            ),
+            None => (br#"{"Inline":{"http_status":200,"session":null}}"#, b"{}"),
         };
         Box::pin(async move {
             kxed_fabric::ReplyParts::segmented(
-                bytes::Bytes::from_static(br#"{"Inline":{"http_status":200,"session":null}}"#),
+                bytes::Bytes::from_static(reply),
                 bytes::Bytes::from_static(body),
             )
         })

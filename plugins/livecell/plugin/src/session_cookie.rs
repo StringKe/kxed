@@ -5,6 +5,7 @@ use super::{as_viewer, guard_viewer, runtime_error_response};
 use axum::http::header::{CONTENT_TYPE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use axum::Router;
 use kxed_core::AppCtx;
 use kxed_livecell::{LivecellRuntime, MountError, MountedPage, Viewer};
 use std::sync::Arc;
@@ -52,12 +53,34 @@ pub(super) fn requested_session(headers: &HeaderMap) -> Option<&str> {
         .and_then(session_token)
 }
 
+#[derive(Clone)]
+struct IssuedSession(String);
+
+/// 响应只记下要下发的 session；cookie 属性由 `finalize` 按配置统一写出。
 pub(super) fn apply(response: &mut Response, session: &str) {
-    let cookie = format!("{COOKIE_NAME}={session}; Path=/; HttpOnly; SameSite=Lax");
-    response.headers_mut().insert(
-        SET_COOKIE,
-        HeaderValue::from_str(&cookie).expect("opaque Livecell session token is a valid cookie"),
-    );
+    response
+        .extensions_mut()
+        .insert(IssuedSession(session.to_string()));
+}
+
+pub(super) fn finalize(router: Router, secure: bool) -> Router {
+    router.layer(axum::middleware::map_response(
+        move |mut response: Response| async move {
+            if let Some(IssuedSession(session)) =
+                response.extensions_mut().remove::<IssuedSession>()
+            {
+                let secure = if secure { "; Secure" } else { "" };
+                let cookie =
+                    format!("{COOKIE_NAME}={session}; Path=/; HttpOnly; SameSite=Lax{secure}");
+                response.headers_mut().insert(
+                    SET_COOKIE,
+                    HeaderValue::from_str(&cookie)
+                        .expect("opaque Livecell session token is a valid cookie"),
+                );
+            }
+            response
+        },
+    ))
 }
 
 fn session_token(header: &str) -> Option<&str> {

@@ -182,6 +182,37 @@ async fn a_completed_challenge_does_not_survive_logout_while_another_guard_keeps
 }
 
 #[tokio::test]
+async fn a_stale_challenge_is_dropped_without_signing_out_other_guards() {
+    let directory = Arc::new(Directory::default());
+    directory.require_totp();
+    let accounts = admin_accounts(directory.clone());
+    let admin = AuthGuard::new("admin")
+        .unwrap()
+        .with_store(store())
+        .with_sessions()
+        .with_validator(accounts.clone());
+    let user = AuthPlugin::new().with_store(store()).with_sessions();
+    let mut running = boot(accounts, admin, user).await.unwrap();
+    let mut browser = Browser {
+        router: running.http().unwrap(),
+        cookie: None,
+    };
+    browser.get("/login-user").await;
+    assert_eq!(
+        browser.login().await.location.as_deref(),
+        Some("/account/challenge")
+    );
+    directory.revoke();
+    assert_eq!(
+        browser.get("/account/challenge").await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let bob = ("user".to_string(), "bob".to_string());
+    assert_eq!(signed_in(&mut browser).await, [bob]);
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn accounts_fail_to_start_when_their_guard_has_no_account_validator() {
     let directory = Arc::new(Directory::default());
     let accounts = admin_accounts(directory);

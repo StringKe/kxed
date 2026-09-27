@@ -143,6 +143,29 @@ fn recovery_keys_are_rejected_when_they_are_misspelled() {
 }
 
 #[test]
+fn session_cookie_is_secure_unless_a_higher_source_turns_it_off() {
+    assert!(section(&[], &[]).expect("section").session_cookie().secure);
+    let overridden = section(
+        &[("livecell.session_cookie.secure", json!(false))],
+        &[("livecell.session_cookie.secure", json!(true))],
+    )
+    .expect("section");
+    assert!(overridden.session_cookie().secure);
+    let plain = section(&[("livecell.session_cookie.secure", json!(false))], &[]).expect("section");
+    assert!(!plain.session_cookie().secure);
+}
+
+#[test]
+fn session_cookie_keys_are_rejected_when_they_are_misspelled() {
+    let error = section(&[], &[("livecell.session_cookie.secured", json!(false))])
+        .expect_err("unknown field must fail closed");
+    assert!(
+        matches!(&error, ConfigError::Section { namespace, .. } if *namespace == "livecell"),
+        "{error:?}"
+    );
+}
+
+#[test]
 fn defaults_declare_every_asset_key() {
     let defaults = LivecellSection::defaults();
     let assets = defaults.get("assets").expect("assets defaults");

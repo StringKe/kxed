@@ -60,7 +60,8 @@ mod socket;
 mod tests;
 
 pub use config::{
-    AssetSettings, ForwardSettings, LivecellSection, RecoverySettings, SwitchMode, TrustedProxyMode,
+    AssetSettings, ForwardSettings, LivecellSection, RecoverySettings, SessionCookieSettings,
+    SwitchMode, TrustedProxyMode,
 };
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
 pub use metrics::{idle_metrics, runtime_metrics};
@@ -276,6 +277,7 @@ impl Plugin for LivecellPlugin {
             };
             let endpoint = self.endpoint.clone();
             let layout = self.layout.clone();
+            let secure_cookie = section.session_cookie().secure;
             let sweep_runtime = runtime.clone();
             let sweep_interval = runtime.sweep_interval();
             let stop = ctx.stop_token();
@@ -289,7 +291,8 @@ impl Plugin for LivecellPlugin {
                 }
             })?;
             ctx.http_transform(HttpStage::ApplicationHooks, move |graphs| {
-                graphs.merge_main(http::router(&endpoint, runtime, layout, forward, recovery))
+                let router = http::router(&endpoint, runtime, layout, forward, recovery);
+                graphs.merge_main(session_cookie::finalize(router, secure_cookie))
             })
         })
     }

@@ -192,6 +192,19 @@ impl Browser {
         target: &str,
         url: Option<&str>,
     ) -> (StatusCode, Value) {
+        self.command_with("POST", page, guard, kind, target, url)
+            .await
+    }
+
+    pub async fn command_with(
+        &mut self,
+        method: &str,
+        page: &Page,
+        guard: Option<&str>,
+        kind: &str,
+        target: &str,
+        url: Option<&str>,
+    ) -> (StatusCode, Value) {
         let mut message = json!({
             "version": 1, "connection": page.connection, "page": page.page, "csrf": page.csrf,
             "revision": 0, "event_id": format!("{kind}-{target}-{guard:?}"), "kind": kind, "target": target,
@@ -202,7 +215,10 @@ impl Browser {
         if let Some(guard) = guard {
             message["guard"] = json!(guard);
         }
-        let request = Request::post("/_livecell").header(header::CONTENT_TYPE, "application/json");
+        let request = Request::builder()
+            .method(method)
+            .uri("/_livecell")
+            .header(header::CONTENT_TYPE, "application/json");
         let (status, body) = self.send(request, Body::from(message.to_string())).await;
         (
             status,
