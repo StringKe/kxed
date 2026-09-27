@@ -2,10 +2,11 @@ use super::*;
 use crate::{ComponentCall, ComponentFuture, ComponentUpdate};
 use serde_json::{json, Value};
 
-/// 预填记录的编辑页：组件 state 带嵌套对象与对象数组，`labels` 只有声明值，`cost` 不渲染。
+/// 预填记录的编辑页：组件 state 带嵌套对象与对象数组，`labels` 只有声明值，`cost` 与 `audit` 不渲染。
 struct RecordForm;
 
 const UNRENDERED: &str = "unrendered-cost";
+const HIDDEN_ID: &str = "hidden-audit-id";
 
 impl LiveComponent for RecordForm {
     fn event<'a>(
@@ -23,19 +24,24 @@ impl LiveComponent for RecordForm {
                 {"id": "a", "email": "x", "cost": UNRENDERED},
                 {"id": "b", "email": "y", "cost": UNRENDERED},
             ],
+            "audit": [{"id": HIDDEN_ID, "note": UNRENDERED}],
         })
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
         let state = context.schema_state().cloned().unwrap_or(Value::Null);
         let labels = match state.get("labels") {
-            Some(Value::Array(items)) => items.clone(),
+            Some(Value::Array(items)) => {
+                crate::store::rendered::show("labels");
+                items.clone()
+            }
             _ => {
                 let declared = vec![json!("a"), json!("b")];
-                crate::store::declared::declare("labels", declared.clone());
+                crate::store::rendered::declare("labels", declared.clone());
                 declared
             }
         };
+        crate::store::rendered::show("members");
         let members = state["members"].as_array().cloned().unwrap_or_default();
         let text = |items: &[Value], key: Option<&str>| {
             items
@@ -173,6 +179,14 @@ async fn the_store_snapshot_never_carries_component_values_the_page_did_not_rend
     let html = rendered(&runtime, &viewer, add).await;
     assert!(html.contains("ids=a+b+1 emails=z+y"), "{html}");
     assert!(!html.contains(UNRENDERED), "{html}");
+    assert!(!html.contains("\"bytes\""), "{html}");
+
+    // 页面没有渲染的数组既不建引用，也不在快照里留下条目身份或数量。
+    let mut probe = batch(&mounted, 3);
+    probe.updates = update("field:audit.0.note", json!(1));
+    let html = rendered(&runtime, &viewer, probe).await;
+    assert!(!html.contains(HIDDEN_ID), "{html}");
+    assert!(!html.contains("\"audit\""), "{html}");
 }
 
 #[tokio::test]

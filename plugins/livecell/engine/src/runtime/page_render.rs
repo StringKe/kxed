@@ -1,7 +1,7 @@
 //! page root 的渲染与宿主运行期限额：store 快照的体积上限由宿主配置决定，
 //! 不在构造期的 LivecellLimits 里。
 
-use crate::store::declared::DeclaredCollections;
+use crate::store::rendered::RenderedCollections;
 use crate::{Html, HtmlDiv, LiveComponent, RenderContext, RenderOperation, ToHtml, Viewer};
 use std::collections::BTreeSet;
 
@@ -27,8 +27,8 @@ pub(super) struct Snapshot<'a> {
     pub(super) restore: bool,
     pub(super) max_store_bytes: usize,
     pub(super) known_sensitive: &'a mut BTreeSet<String>,
-    /// 只保留本次渲染的登记：没渲染出来的集合没有可点的按钮。
-    pub(super) declared: &'a mut DeclaredCollections,
+    /// 只保留本次渲染的登记：没渲染出来的集合没有可点的按钮，也不能被引用。
+    pub(super) collections: &'a mut RenderedCollections,
 }
 
 pub(super) fn render_page(
@@ -43,11 +43,11 @@ pub(super) fn render_page(
         restore,
         max_store_bytes,
         known_sensitive,
-        declared,
+        collections,
     } = snapshot;
     let page = context.component_id();
     let schema_state = crate::store::merge_schema(component.schema_state(), field_store);
-    let ((body, sensitive), collections) = crate::store::declared::collect(|| {
+    let ((body, sensitive), rendered) = crate::store::rendered::collect(|| {
         crate::store::sensitive::collect(|| {
             component.render(
                 context
@@ -57,18 +57,19 @@ pub(super) fn render_page(
         })
     });
     known_sensitive.extend(sensitive);
-    *declared = collections;
+    *collections = rendered;
     let mut root = HtmlDiv::new()
         .id(format!("lc-{page}"))
         .data("livecell-id", page)
         .child(body);
     if restore && field_store.as_object().is_some_and(|map| !map.is_empty()) {
-        // 快照是客户端写进 field_store 的值的回显，数组里组件 state 的条目只有引用下标，
-        // 不是组件状态导出；挂在 page root 尾部供浏览器在重挂时整块抓取。敏感字段在渲染期登记，
-        // 序列化前整条剔除。
+        // 快照是客户端写进 field_store 的值的回显，组件 state 的条目只以身份或指纹引用出现，
+        // 挂在 page root 尾部供浏览器重挂时整块抓取。敏感字段在渲染期登记，序列化前整条剔除。
         let paths: Vec<String> = known_sensitive.iter().cloned().collect();
         let redacted = crate::store::sensitive::redact(field_store, &paths);
         let store = redacted.as_ref().unwrap_or(field_store);
+        let unpinned = crate::store::snapshot(store);
+        let store = unpinned.as_ref().unwrap_or(store);
         root = match crate::markup::json_script(store, max_store_bytes) {
             Some(script) => root.child(script),
             None => root.data("livecell-store-truncated", "1"),

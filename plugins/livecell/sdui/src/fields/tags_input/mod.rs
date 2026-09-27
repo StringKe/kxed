@@ -7,6 +7,7 @@ use crate::schema::{
     validation::Rule,
     Closure, ClosureCtx, ElementKind, IntoClosure,
 };
+use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlButton, HtmlDatalist, HtmlDiv, HtmlInput, HtmlOption, HtmlSpan, ToHtml};
 use serde_json::Value;
 
@@ -85,24 +86,29 @@ impl TagsInput {
         let prepared = self.field.prepare(context);
         let ctx = prepared.ctx();
         // store 里已有的数组优先，声明值只是 default；登记后 chip 的删除按钮才作用在这组声明值上。
-        let values = match ctx.get(&prepared.name) {
-            Some(Value::Array(items)) => items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect(),
+        let (values, rendered) = match ctx.get(&prepared.name) {
+            Some(Value::Array(items)) => (
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect(),
+                Some(RenderedCollection::View),
+            ),
             _ => {
                 let values = self.values.get(&ctx);
-                if !values.is_empty() {
-                    let items = values.iter().map(|value| Value::from(value.as_str()));
-                    crate::store::declared::declare(&prepared.name, items.collect());
-                }
-                values
+                let items = values.iter().map(|value| Value::from(value.as_str()));
+                let rendered =
+                    (!values.is_empty()).then(|| RenderedCollection::Declared(items.collect()));
+                (values, rendered)
             }
         };
         let separator = self.separator.get(&ctx);
         let prepared = prepared.with_state(values.join(&separator));
         let ctx = prepared.ctx();
+        if let Some(collection) = rendered.filter(|_| self.field.visible.get(&ctx)) {
+            crate::store::rendered::register(&prepared.name, collection);
+        }
         let list_id = format!("{}-suggestions", prepared.name);
         let chips = values
             .iter()

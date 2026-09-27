@@ -194,7 +194,7 @@ impl ToggleButtons {
         let prepared = self.field.prepare(context);
         let ctx = prepared.ctx();
         let multiple = self.multiple.get(&ctx);
-        let selected = self.selected_values(&ctx, multiple);
+        let selected = self.selected_values(&ctx, &prepared.name, multiple);
         let prepared = prepared.with_state(selected.join(","));
         let ctx = prepared.ctx();
         let hidden_labels = self.hidden_button_labels.get(&ctx);
@@ -241,16 +241,17 @@ impl ToggleButtons {
         prepared.wrap(group.children(options).to_html(), FieldChrome::Group, None)
     }
 
-    /// 已选值。布尔模式下 store 里的 true/false 字面量要归一成 "1"/"0"，
-    /// 否则与选项值比不上，被 Toggle 写过的字段就选不中。
-    fn selected_values(&self, ctx: &ClosureCtx<'_>, multiple: bool) -> Vec<String> {
-        let selected = if multiple {
-            self.values.get(ctx)
-        } else {
-            self.value
+    /// 已选值。合并视图里已有取值时以它为准，`value`/`values` 只作 default，与 `Field::bind` 一致。
+    /// 布尔模式下 true/false 字面量归一成 "1"/"0"，否则被 Toggle 写过的字段选不中。
+    fn selected_values(&self, ctx: &ClosureCtx<'_>, name: &str, multiple: bool) -> Vec<String> {
+        let selected = match super::choice::stored_selection(ctx, name) {
+            Some(stored) => stored,
+            None if multiple => self.values.get(ctx),
+            None => self
+                .value
                 .as_ref()
                 .map(|value| vec![value.get(ctx)])
-                .unwrap_or_default()
+                .unwrap_or_default(),
         };
         if !self.boolean {
             return selected;

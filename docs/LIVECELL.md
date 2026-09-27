@@ -40,7 +40,7 @@ engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> 
 | Fly | Panel、Resource、CRUD、关联、动作执行、账户契约与后台主题 | [Fly](FLY.md) |
 | Host adapter | HTTP/WebSocket 路由、配置、身份、Pinned 转发和 lifecycle | [adapter README](../plugins/livecell/plugin/README.md) |
 
-Runtime 不认识字段或布局类型。`LiveComponent::schema_state()` 返回 `serde_json::Value`；SDUI 通过 `SchemaRender` 和 `ClosureCtx` 求值组件。渲染看到的是 field store 叠在 `schema_state()` 上的合并视图：对象逐层合并，数组与标量整值覆盖，`profile.name` 的一次写入不会抹掉 `profile` 下的其余字段。field store 只记客户端写过的路径，因此下标写入与 `$field.add`、`$field.remove`、`$field.reorder` 在 store 缺目标数组时先在 store 里建立这份数组再改：组件 state 里的条目只写成 `{"$ref": 下标}`，合并时解析为组件 state 同一层数组的对应条目再叠上客户端写入；没有组件 state 时拷入渲染期登记的集合声明值。store 与它的快照因此不带页面没有渲染的组件 state 取值。路径途中的数组下标越界时不补齐元素，过期的 remove、reorder 不写 store，add 只新建末段数组。Remount 回放快照里的整份数组时直接覆盖，只有穿过 store 里还没有的数组的下标路径才按新组件 state 建立引用。组件在 event 中经 `EventContext::field_store()` 读到本次操作落地后的 store，与 `schema_state()` 经 `merge_schema` 合并即是下一次渲染的视图。Fly 使用基础组件，不复制它们。组件树不执行 SQL，异步取数和写入由 mount 或 event handler 调用 service，只读数据请求也可以使用 `query`。
+Runtime 不认识字段或布局类型。`LiveComponent::schema_state()` 返回 `serde_json::Value`；SDUI 通过 `SchemaRender` 和 `ClosureCtx` 求值组件。渲染看到的是 field store 叠在 `schema_state()` 上的合并视图：对象逐层合并，数组与标量整值覆盖，`profile.name` 的一次写入不会抹掉 `profile` 下的其余字段。集合在 store 里的形态、引用与提交面见 [7.1 field store 与集合引用](#71-field-store-与集合引用)。组件在 event 中经 `EventContext::field_store()` 读到本次操作落地后的 store，经 `EventContext::fields()` 取得页面此刻展示的取值。Fly 使用基础组件，不复制它们。组件树不执行 SQL，异步取数和写入由 mount 或 event handler 调用 service，只读数据请求也可以使用 `query`。
 
 kxed host 拥有 listener、request pipeline、身份、连接准入、Presence 和 managed task。adapter 只依赖公开 host 合同和 `LivecellMesh` SPI，不直接依赖 Fabric。
 
@@ -259,6 +259,17 @@ expiry/shutdown -> drop -> leave all topics -> release state
 
 自定义配置只能通过 `LivecellRuntime::try_new` 或 `LivecellPlugin::with_config` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；`LivecellPlugin::build` 再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livecell 自动计量，component 自身仍必须采用有界集合。重放用的三个回放环按条数和序列化字节同时限额：每个 page 的已处理 outcome 队列不超过 `max_dedup_events` 条与 `max_processed_bytes` 字节，全局 retired 队列与 remount 回放队列各自不超过 `max_retired_events` 条与 `max_replay_bytes` 字节；超出时淘汰最旧条目，最新一条总保留。已处理 outcome 队列只服务浏览器对最近命令的重放，进程为它常驻的内存上界约为 `max_pages ×（max_processed_bytes + 一条 request 加 response）`，默认约 4096 × 1 MiB 再加每 page 最新一条。store 快照预算与待提交上传票据上限不在 `LivecellLimits` 里，唯一入口是 `LivecellRuntime::host_limits`，未调用时分别为 256 KiB 与 256。retired 队列只收退役 page 的结果：Navigate、Drop 与事件内导航写入自身结果，page 被摘除时只把它已处理 outcome 队列里最新的一条迁入（浏览器每个 page 同一时刻只有一条命令在途，更早的结果都已送达），普通事件不直接写入这只全局队列，每次退役至多占用两条名额。全局两只回放环按 page token 加 event_id 建索引，page 内队列按 event_id 建索引，每条命令查回放不随队列长度线性扫描。resume lease 按 page 记录最近有效请求时间和活动连接数，page 在仍有连接或距最近活动不足 `resume_ttl` 时视为存活；同一 session 的在线 page 不能延长其他 page 的生命周期。adapter 以 `livecell-page-sweep` managed task 按 `sweep_interval` 周期调用 `sweep_expired`，runtime 在 mount 前全量清理过期 page，connect 与 command handle 前只复核命令指向的 page（重放退役 page 时连同其后继 page），topic push 前只复核该 topic 的订阅 page；断线不能永久保留 component 或 topic membership。
 
+### 7.1 field store 与集合引用
+
+field store 只记客户端写过的路径。下标写入与 `$field.add`、`$field.remove`、`$field.reorder` 在 store 缺目标数组时先建立这份数组再改，建立只依据最近一次渲染的集合登记：集合字段渲染时调用 `store::rendered::show(path)`（按合并视图里的数组渲染）或 `store::rendered::declare(path, items)`（按声明值渲染），SDUI 的 Repeater、Builder、TagsInput 与 KeyValue 在字段可见时自动登记，自定义组件渲染集合时自行登记。设计要保证四条性质：
+
+1. store 与快照不带页面没有为该 viewer 渲染的组件数据。按视图登记的集合里，组件 state 的条目只写成引用：有唯一身份（`id` 优先，其次 `key`，字符串或整数，即 Repeater 与 Builder 的 morph key，`store::item_key` 给出同一规则）的对象写 `{"$ref": {"key": 身份}}`；没有唯一身份的对象与数组写 `{"$ref": {"fp": 指纹}}`，指纹是进程内随机密钥的 SipHash，不可逆；标量就是集合字段渲染出的值，按值拷入。按声明值登记的集合拷入声明值。组件 state 里有数组却没有视图登记时，写入整条丢弃（`FieldApply::Dropped`），不建引用也不以只含一条的新数组盖掉其余条目。
+2. 引用绑定身份，不绑定位置。合并视图与重挂回放都按 key 或指纹在同一层的组件 state 数组里找条目，再叠上 store 里的覆写；任一引用找不到条目，或同一条目被引用两次，整份 store 数组让位给组件 state，不会错位也不会出现 `null` 条目。保存后重挂、排序变化或并发删改因此只会让过期的集合整份回到新取回的记录。指纹只在同一进程内可匹配：没有身份的条目跨进程重挂时整份丢弃，需要跨进程保留编辑的集合条目应带 `id` 或 `key`。
+3. 客户端写入的引用在落地前重新绑定：只接受落在按视图登记的集合（嵌套集合按下标换成 `*` 的路径形状比对）且绑得上、每个条目至多一次的引用，否则该数组整份丢弃；写入整条丢弃时 store 不变。引用按它绑定条目的序列化长度计入 `max_field_store_bytes`，该长度只存在于服务端 store（`$ref.bytes`），快照里去掉；路径段 `$ref` 只有服务端能写。数组元素之外位置上的 `$ref` 键与 `$field.add` 新条目里的引用一律去掉。
+4. 表单提交页面展示的取值。`FieldView::merge(state, scope)` 先按 `merge_schema` 把 store 叠在组件 state 上，再为按声明值展示、视图里仍没有数组的集合补上声明值；`FormState::current(context.fields())` 与 `submit` 取的就是它，用户没动过的声明值集合同样进入提交面。
+
+路径途中的数组下标越界时不补齐元素，过期的 remove、reorder 不写 store，add 只新建末段数组。
+
 ## 8. 多进程与部署
 
 ### 8.1 状态位置与 Pinned 归址
@@ -292,13 +303,13 @@ forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST �
 
 ### 8.3 状态恢复
 
-`livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 在 plugin start 期经 `LivecellRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数。这一层只约束序列化后的快照大小，客户端经 Event 或 Remount 提交的字段路径（如 `a.100000000.b`）在写入 store 之前另受路径级上限约束：路径段数 `<= 32`、单个数组下标 `<= 4095`、按下标估算的全路径可新建元素总量 `<= 4096`；判定只看路径本身、不查现有长度、不分配任何内存，三项同时成立才允许写入，否则整条操作拒绝。`$field.*` 调用的首参是同一种字段路径，`$field.add`、`$field.remove`、`$field.reorder` 按 `.` 分段定位目标数组（例如嵌套 Repeater 发出的 `members.0.phones`），受同样的路径上限约束。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。每个 page 的 field store 另有序列化字节上限 `max_field_store_bytes`，`$field.add` 目标数组最多 4096 项；会越过任一上限的写入在落地前整条拒绝，除写入前已物化、不改变渲染视图的数组外 store 保持原样，响应带 `resource_limit` command error。
+`livecell.recovery.max_store_bytes` 与 `livecell.forward.max_pending_uploads` 在 plugin start 期经 `LivecellRuntime::host_limits` 注入 engine，分别约束 store 快照体积与待提交上传票据数。这一层只约束序列化后的快照大小，客户端经 Event 或 Remount 提交的字段路径（如 `a.100000000.b`）在写入 store 之前另受路径级上限约束：路径段数 `<= 32`、单个数组下标 `<= 4095`、按下标估算的全路径可新建元素总量 `<= 4096`；判定只看路径本身、不查现有长度、不分配任何内存，三项同时成立才允许写入，否则整条操作拒绝。`$field.*` 调用的首参是同一种字段路径，`$field.add`、`$field.remove`、`$field.reorder` 按 `.` 分段定位目标数组（例如嵌套 Repeater 发出的 `members.0.phones`），受同样的路径上限约束。这道检查排在实际 `Vec`/`Map` 扩容之前，防止一个深下标路径在检查体积上限前就把单条 store 撑到数 GB。每个 page 的 field store 另有字节上限 `max_field_store_bytes`，按序列化长度加上每条引用绑定条目的长度计账（见 7.1），`$field.add` 目标数组最多 4096 项；会越过任一上限的写入在落地前整条拒绝，除写入前已物化、不改变渲染视图的数组外 store 保持原样，响应带 `resource_limit` command error。
 
 当 owner 节点崩溃、优雅下线（drain）或实例被置换时，旧 page 状态随之消失。开启 `livecell.recovery`（默认 `auto`）后，系统由 `Effect::Remount` 驱动 store 快照重挂：
 
 - 当代理节点确认 owner 节点已离线并走完 `gone_grace` 时，返回 `StatusCode::OK` 且携带 `{"kind":"remount","reason":"gone"}` 的 remount 信号；owner 可达但拒绝服务时 `reason` 为 `unavailable`；
 - 信号体回显触发命令的 `event_id`。HTTP 转发、WebSocket 代理与本机死 page 三条合成路径都回显，没有触发命令的推送帧不带该字段。浏览器靠它让在途命令失败并复位命令队列；缺了它 remount 命令发不出去；
-- 浏览器 runtime 拦截 remount 信号后，抓取当前 DOM 表单脏值并与服务端此前同步的 `data-livecell-store` 快照合并，发起全新的 `remount` 请求。合并结果展开成 `field:` 更新时，对象逐键展开，数组一律整值写回，超出条数或字节预算时整个集合一起丢弃、由新组件 state 生效，不会在数组中间留下空条目；指向快照里没有的数组的脏值下标路径单独发送，由服务端按新组件 state 解析；
+- 浏览器 runtime 拦截 remount 信号后，抓取当前 DOM 表单脏值并与服务端此前同步的 `data-livecell-store` 快照合并，发起全新的 `remount` 请求。合并结果展开成 `field:` 更新时，对象逐键展开，数组一律整值写回，超出条数或字节预算时整个集合一起丢弃、由新组件 state 生效，不会在数组中间留下空条目；指向快照里没有的数组的脏值下标路径单独发送，由服务端按新 page 首屏渲染的集合登记建立数组。回放数组里的引用按 7.1 绑定到新取回的组件 state，绑不上的集合整份丢弃，`Remounted::restored` 只计实际写入的更新；
 - 新节点重新 `mount` 组件，重挂后恢复表单输入值与页面布局。重挂在 `resume_ttl` 内按 `(旧 page token, event_id)` 幂等回放，重复提交返回同一结果而不新建 page。本机旧 page 仍存活时，只有同一 viewer 且携带同一 session cookie 的重挂才摘除它并复用它的容量名额，缺 cookie 的请求只新建自己的 page；
 - `livecell.forward` 关闭而 `livecell.recovery` 开启时，`ClientKind::Remount` 的 POST 直接走本地重挂并返回 morph，不会再回一条 remount 信号。
 

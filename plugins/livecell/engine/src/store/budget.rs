@@ -1,4 +1,4 @@
-//! field store 的字节账：写入前按落点算出紧凑 JSON 序列化长度的精确增量，
+//! field store 的字节账：写入前按落点算出账面长度（`charged_len`）的精确增量，
 //! 超出预算时整条操作拒绝且 store 不被改写。每个增量函数与 `mod.rs` 的写入语义逐步对应，
 //! 只读取被替换的旧值与新值，不随 store 总体积线性增长。
 
@@ -32,7 +32,7 @@ impl<'a> Meter<'a> {
         Self { account: None }
     }
 
-    /// 未计账时不求增量；计账时 `used` 恒等于当前 store 的序列化长度。
+    /// 未计账时不求增量；计账时 `used` 恒等于当前 store 的账面长度。
     pub(super) fn charge(&mut self, delta: impl FnOnce() -> isize) -> Result<(), FieldLimit> {
         let Some((used, limit)) = self.account.as_mut() else {
             return Ok(());
@@ -56,7 +56,7 @@ pub(super) fn index(segment: &str) -> Option<usize> {
 
 /// 多段路径写入的增量：沿现有结构走到第一个需要新建或替换的位置。
 pub(super) fn set_path_delta(store: &Value, segments: &[&str], value: &Value) -> isize {
-    let value_len = json_len(value);
+    let value_len = charged_len(value);
     let mut current = store;
     for (position, segment) in segments.iter().enumerate() {
         let rest = &segments[position + 1..];
@@ -64,7 +64,7 @@ pub(super) fn set_path_delta(store: &Value, segments: &[&str], value: &Value) ->
             return match current {
                 Value::Object(map) => slot_delta(map, segment, value_len),
                 Value::Array(items) => match index(segment).and_then(|offset| items.get(offset)) {
-                    Some(old) => signed(value_len) - signed(json_len(old)),
+                    Some(old) => signed(value_len) - signed(charged_len(old)),
                     None => 0,
                 },
                 _ => 0,
@@ -85,27 +85,27 @@ pub(super) fn set_path_delta(store: &Value, segments: &[&str], value: &Value) ->
 
 /// 单段路径直接写进根对象，根不是对象时整体换成新对象。
 pub(super) fn set_key_delta(store: &Value, key: &str, value: &Value) -> isize {
-    let value_len = json_len(value);
+    let value_len = charged_len(value);
     match store {
         Value::Object(map) => slot_delta(map, key, value_len),
-        other => signed(2 + entry_len(key, value_len)) - signed(json_len(other)),
+        other => signed(2 + entry_len(key, value_len)) - signed(charged_len(other)),
     }
 }
 
 pub(super) fn push_delta(items: &[Value], item: &Value) -> isize {
-    signed(json_len(item) + comma(items.len()))
+    signed(charged_len(item) + comma(items.len()))
 }
 
 pub(super) fn remove_delta(items: &[Value], index: usize) -> isize {
     match items.get(index) {
-        Some(item) => -signed(json_len(item) + comma(items.len() - 1)),
+        Some(item) => -signed(charged_len(item) + comma(items.len() - 1)),
         None => 0,
     }
 }
 
 fn slot_delta(map: &serde_json::Map<String, Value>, key: &str, value_len: usize) -> isize {
     match map.get(key) {
-        Some(old) => signed(value_len) - signed(json_len(old)),
+        Some(old) => signed(value_len) - signed(charged_len(old)),
         None => signed(entry_len(key, value_len) + comma(map.len())),
     }
 }
@@ -118,10 +118,10 @@ fn diverge_delta(current: &Value, segment: &str, child_len: usize) -> isize {
             signed(added * 2 + child_len + offset) - signed(items.len().saturating_sub(1))
         }
         (Some(offset), other) => {
-            signed(fresh_array_len(offset, child_len)) - signed(json_len(other))
+            signed(fresh_array_len(offset, child_len)) - signed(charged_len(other))
         }
         (None, Value::Object(map)) => signed(entry_len(segment, child_len) + comma(map.len())),
-        (None, other) => signed(2 + entry_len(segment, child_len)) - signed(json_len(other)),
+        (None, other) => signed(2 + entry_len(segment, child_len)) - signed(charged_len(other)),
     }
 }
 
@@ -153,6 +153,11 @@ fn comma(existing: usize) -> usize {
 
 fn signed(value: usize) -> isize {
     isize::try_from(value).unwrap_or(isize::MAX)
+}
+
+/// 账面长度：序列化长度加上每条引用绑定条目的长度，引用因此按展开后的体积占用预算。
+pub(crate) fn charged_len(value: &Value) -> usize {
+    json_len(value).saturating_add(super::reference::pinned(value))
 }
 
 pub(crate) fn json_len<T: Serialize + ?Sized>(value: &T) -> usize {

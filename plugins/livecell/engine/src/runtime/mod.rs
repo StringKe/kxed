@@ -111,8 +111,9 @@ struct PageState {
     store_bytes: usize,
     /// 跨渲染累积的敏感字段路径：只用本次渲染收集到的标记，未渲染分支的明文会回到快照里。
     sensitive: BTreeSet<String>,
-    /// 最近一次渲染里按声明值展示的集合，第一次写入该集合前据此物化进 `field_store`。
-    declared: crate::store::declared::DeclaredCollections,
+    /// 最近一次渲染登记的集合：写入前据此在 `field_store` 里建立数组，组件经
+    /// `EventContext::fields` 据此得到页面展示的取值。
+    collections: std::sync::Arc<crate::store::rendered::RenderedCollections>,
     /// 键是 event_id。
     processed: replay::ReplayRing<String, ProcessedOutcome>,
     /// 已在持锁状态下摘除：排在锁后面的请求据此判定 page 已死，而不是在已 drop 的组件上继续执行。

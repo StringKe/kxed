@@ -101,7 +101,7 @@ impl RepeaterColumn {
     }
 }
 
-/// 从 store 的对象数组重建条目：`id` 或 `key` 作为 morph 键，缺席时退回下标。
+/// 从 store 的对象数组重建条目：`id` 或 `key`（字符串或整数）作为 morph 键，缺席时退回下标。
 pub(super) fn owned_items(
     schema: &SchemaSource,
     ctx: &ClosureCtx<'_>,
@@ -135,9 +135,7 @@ pub(super) fn stored_items<'a>(ctx: &ClosureCtx<'a>, name: &str) -> &'a [Value] 
     }
 }
 
+/// 与 runtime 引用条目的身份同一规则，morph key 因此就是 store 快照里引用用的那个值。
 fn item_key(item: &Value, index: usize) -> String {
-    item.get("id")
-        .and_then(Value::as_str)
-        .or_else(|| item.get("key").and_then(Value::as_str))
-        .map_or_else(|| index.to_string(), str::to_string)
+    crate::store::item_key(item).unwrap_or_else(|| index.to_string())
 }

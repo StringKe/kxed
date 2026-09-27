@@ -3,6 +3,7 @@
 
 use super::budget::{self, FieldLimit, Meter};
 use super::merge::{indices_exist, merged_array, CollectionBase};
+use super::reference::detach;
 use super::{
     get_path, get_path_mut, index_param, path_within_limits, write_path, FieldApply, FIELD_ADD,
     FIELD_REMOVE,
@@ -22,10 +23,12 @@ pub(super) fn apply_collection(
     if segments.len() > 1 && !path_within_limits(&segments) {
         return Err(FieldLimit::Path);
     }
+    // 新条目没有组件 state 可绑，客户端参数里的引用标记不成立。
+    let param = params.get(1).cloned().and_then(detach);
     let Some(items) = get_path(store, name).and_then(Value::as_array) else {
         // 目标数组不存在时 remove 与 reorder 没有作用对象；add 只新建末段数组，不在途中的已有数组里补元素。
         if target == FIELD_ADD && indices_exist(store, &segments) {
-            let fresh = vec![new_item(&[], params.get(1).cloned())];
+            let fresh = vec![new_item(&[], param)];
             write_path(store, name, Value::Array(fresh), meter)?;
         }
         return Ok(FieldApply::Consumed);
@@ -35,9 +38,9 @@ pub(super) fn apply_collection(
             if items.len() > MAX_FIELD_INDEX {
                 return Err(FieldLimit::Items);
             }
-            // 引用组件 state 的条目在 store 里只有下标，新条目的 id 要避开它们解析后的 id。
+            // 引用组件 state 的条目在 store 里只有引用标记，新条目的 id 要避开它们解析后的 id。
             let resolved = merged_array(base.state(), store, name).unwrap_or_default();
-            let item = new_item(&resolved, params.get(1).cloned());
+            let item = new_item(&resolved, param);
             meter.charge(|| budget::push_delta(items, &item))?;
             array_at(store, name).push(item);
         }

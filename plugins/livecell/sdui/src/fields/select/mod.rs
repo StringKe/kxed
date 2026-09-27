@@ -219,10 +219,13 @@ impl Select {
         prepared.wrap(control, FieldChrome::Input, None)
     }
 
-    /// 已选值。多选先读 `values`，单选先读 `value`，两者都没声明时回落到 FieldStore，
-    /// 因此字符串与数组两种存法都能选中。
+    /// 已选值。与 `Field::bind` 同一合同：合并视图里已有取值时以它为准，字符串与数组两种存法
+    /// 都能选中；没有取值时多选读 `values`、单选读 `value` 作 default。
     fn selected_values(&self, prepared: &PreparedField<'_>, multiple: bool) -> Vec<String> {
         let ctx = prepared.ctx();
+        if let Some(stored) = super::choice::stored_selection(&ctx, &prepared.name) {
+            return stored;
+        }
         if multiple {
             let mut values: Vec<_> = self.values.iter().map(|value| value.get(&ctx)).collect();
             if values.is_empty() {
@@ -232,18 +235,10 @@ impl Select {
             }
             return values;
         }
-        if let Some(value) = &self.value {
-            return vec![value.get(&ctx)];
-        }
-        match ctx.get(&prepared.name) {
-            Some(serde_json::Value::String(value)) => vec![value.clone()],
-            Some(serde_json::Value::Array(values)) => values
-                .iter()
-                .filter_map(serde_json::Value::as_str)
-                .map(str::to_string)
-                .collect(),
-            _ => Vec::new(),
-        }
+        self.value
+            .as_ref()
+            .map(|value| vec![value.get(&ctx)])
+            .unwrap_or_default()
     }
 
     fn search_text(&self, name: &str, ctx: &ClosureCtx<'_>) -> String {

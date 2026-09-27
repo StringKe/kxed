@@ -156,7 +156,7 @@ impl LiveComponent for HeadersForm {
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
             if !self.form.apply(&event) && event.target == "save" {
-                *self.saved.lock().unwrap() = Some(self.form.current(context.field_store()));
+                *self.saved.lock().unwrap() = Some(self.form.current(context.fields()));
             }
             Ok(())
         })
@@ -174,8 +174,12 @@ impl LiveComponent for HeadersForm {
     }
 }
 
-#[tokio::test]
-async fn a_save_batched_with_an_indexed_edit_submits_every_declared_entry() {
+async fn headers_page() -> (
+    LivecellRuntime,
+    Viewer,
+    MountedPage,
+    Arc<Mutex<Option<Value>>>,
+) {
     let saved = Arc::new(Mutex::new(None));
     let runtime = LivecellRuntime::default();
     let recorder = saved.clone();
@@ -190,6 +194,32 @@ async fn a_save_batched_with_an_indexed_edit_submits_every_declared_entry() {
         .mount("/headers", None, viewer.clone())
         .await
         .unwrap();
+    (runtime, viewer, mounted, saved)
+}
+
+#[tokio::test]
+async fn saving_untouched_declared_entries_submits_what_the_page_shows() {
+    let (runtime, viewer, mounted, saved) = headers_page().await;
+    let response = runtime
+        .handle(
+            call(&mounted, mounted.revision, "save", Vec::new()),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.error, None);
+    assert_eq!(
+        saved.lock().unwrap().clone().expect("save ran"),
+        json!({"headers": [
+            {"key": "accept", "value": "application/json"},
+            {"key": "x-trace", "value": "on"},
+        ]})
+    );
+}
+
+#[tokio::test]
+async fn a_save_batched_with_an_indexed_edit_submits_every_declared_entry() {
+    let (runtime, viewer, mounted, saved) = headers_page().await;
     // 浏览器在点击时把未发出的防抖输入和保存放进同一条消息，中间没有重新渲染。
     let mut message = call(&mounted, mounted.revision, "save", Vec::new());
     message.updates = vec![ComponentUpdate {

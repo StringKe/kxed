@@ -10,6 +10,8 @@ use crate::{
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+mod stored;
+
 fn render(state: Value, component: impl SchemaComponent) -> String {
     let errors = BTreeMap::new();
     let viewer = Viewer::anonymous();

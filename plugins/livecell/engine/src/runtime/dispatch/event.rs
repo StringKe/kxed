@@ -54,7 +54,8 @@ impl LivecellRuntime {
                 let page = &mut *state;
                 let component = page.component.as_ref();
                 let load = || component.schema_state();
-                let base = crate::store::CollectionBase::lazy(&load).with_declared(&page.declared);
+                let base =
+                    crate::store::CollectionBase::lazy(&load).with_collections(&page.collections);
                 crate::store::apply_field_operation_within(
                     std::sync::Arc::make_mut(&mut page.field_store),
                     &mut page.store_bytes,
@@ -72,16 +73,20 @@ impl LivecellRuntime {
                     break;
                 }
             };
-            if apply == crate::store::FieldApply::Consumed {
+            // Dropped 的写入依赖的组件条目已不匹配，store 未变，交给组件等于让它处理一条没有落地的更新。
+            if matches!(
+                apply,
+                crate::store::FieldApply::Consumed | crate::store::FieldApply::Dropped
+            ) {
                 if is_call {
                     returns.push(serde_json::Value::Null);
                 }
                 continue;
             }
-            context.set_field_store(Some(state.field_store.clone()));
+            context.set_fields(Some((state.field_store.clone(), state.collections.clone())));
             let outcome = state.component.event(event, &mut context).await;
             // 组件返回后立即交还引用，下一次写入的 make_mut 才不必整份复制 store。
-            context.set_field_store(None);
+            context.set_fields(None);
             match outcome {
                 Ok(()) => {}
                 Err(_) if apply == crate::store::FieldApply::Written => {
@@ -228,7 +233,7 @@ impl LivecellRuntime {
         }
         if force_full_render || output.render_page {
             let mut known_sensitive = std::mem::take(&mut state.sensitive);
-            let mut declared = Default::default();
+            let mut collections = Default::default();
             let rendered = render_page(
                 state.component.as_ref(),
                 RenderContext::with_validation(
@@ -243,11 +248,11 @@ impl LivecellRuntime {
                     restore: self.inner.recovery_enabled(),
                     max_store_bytes: self.inner.max_store_bytes(),
                     known_sensitive: &mut known_sensitive,
-                    declared: &mut declared,
+                    collections: &mut collections,
                 },
             );
             state.sensitive = known_sensitive;
-            state.declared = declared;
+            state.collections = std::sync::Arc::new(collections);
             assets.extend(rendered.assets());
             effects.insert(
                 0,

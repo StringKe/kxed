@@ -1,6 +1,6 @@
 //! 表单页的服务端状态。`initial` 是装载时的取值，也是组件 state；客户端写入只存在 runtime 的
-//! field store 里。提交面按渲染的同一条 `merge_schema` 规则把 store 叠在 `initial` 上，
-//! runtime 消费的 `$field.*`、声明值物化与重挂回放因此都不会在提交时丢失。
+//! field store 里。提交面取 `FieldView::merge`：store 按渲染的同一规则叠在 `initial` 上，
+//! 再补上按声明值展示的集合，因此提交的就是页面展示的取值。
 
 use crate::actions::{Button, Link};
 use crate::schema::{Dehydrator, ElementKind, Schema, Validator};
@@ -8,7 +8,7 @@ use crate::{
     ComponentEvent, ComponentOperation, EventContext, Html, HtmlDiv, RenderContext,
     RenderOperation, SchemaRender, ToHtml,
 };
-use kxed_livecell::store::merge_schema;
+use kxed_livecell::store::FieldView;
 use serde_json::{Map, Value};
 
 pub struct FormState {
@@ -64,23 +64,20 @@ impl FormState {
         self.initial.clone()
     }
 
-    /// 提交面的原始取值，未经 `Dehydrate` 管线。`field_store` 取自 `EventContext::field_store`。
-    pub fn current(&self, field_store: &Value) -> Value {
-        match &self.scope {
-            Some(scope) => merge_schema(
-                self.initial.clone(),
-                field_store.get(scope).unwrap_or(&Value::Null),
-            ),
-            None => Value::Object(
-                merge_schema(self.initial.clone(), field_store)
-                    .as_object()
-                    .into_iter()
-                    .flatten()
-                    .filter(|(name, _)| !name.starts_with('$'))
-                    .map(|(name, value)| (name.clone(), value.clone()))
-                    .collect(),
-            ),
+    /// 提交面的原始取值，未经 `Dehydrate` 管线，与页面展示的一致。`fields` 取自 `EventContext::fields`。
+    pub fn current(&self, fields: FieldView<'_>) -> Value {
+        let view = fields.merge(self.initial.clone(), self.scope.as_deref());
+        if self.scope.is_some() {
+            return view;
         }
+        Value::Object(
+            view.as_object()
+                .into_iter()
+                .flatten()
+                .filter(|(name, _)| !name.starts_with('$'))
+                .map(|(name, value)| (name.clone(), value.clone()))
+                .collect(),
+        )
     }
 
     /// 本进程收到过字段更新。
@@ -95,7 +92,7 @@ impl FormState {
         dehydrator: &Dehydrator,
         context: &mut EventContext<'_>,
     ) -> Option<Value> {
-        let state = self.current(context.field_store());
+        let state = self.current(context.fields());
         let errors = validator.run_as(&state, context.viewer(), RenderOperation::Event);
         let valid = errors.is_empty();
         for (field, messages) in errors {

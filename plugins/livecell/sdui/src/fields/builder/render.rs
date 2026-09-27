@@ -5,13 +5,14 @@ use super::{BlockPlan, Builder, BuilderBlock, BuilderType};
 use crate::schema::{
     field::FieldChrome, prepared::PreparedField, Closure, ClosureCtx, ElementKind,
 };
+use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 use serde_json::{json, Map, Value};
 
 impl Builder {
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
         let prepared = self.field.prepare(context);
-        let blocks = self.resolve_blocks(&prepared.ctx(), &prepared.name);
+        let (blocks, rendered) = self.resolve_blocks(&prepared.ctx(), &prepared.name);
         let identities: Vec<(String, String)> = {
             let ctx = prepared.ctx();
             blocks
@@ -23,6 +24,9 @@ impl Builder {
         let prepared = prepared.with_state(state);
         if !self.field.visible.get(&prepared.ctx()) {
             return Html::default();
+        }
+        if let Some(collection) = rendered {
+            crate::store::rendered::register(&prepared.name, collection);
         }
         let control = {
             let ctx = prepared.ctx();
@@ -47,19 +51,23 @@ impl Builder {
         prepared.wrap(control, FieldChrome::Group, None)
     }
 
-    /// store 里已有的数组优先，声明的 blocks 只是 default。按 key 对上的块沿用声明里的标题、图标与 schema。
-    fn resolve_blocks(&self, ctx: &ClosureCtx<'_>, name: &str) -> Vec<BuilderBlock> {
+    /// store 里已有的数组优先，声明的 blocks 只是 default；第二项是要登记给 runtime 的渲染方式。
+    /// 按 key 对上的块沿用声明里的标题、图标与 schema。
+    fn resolve_blocks(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        name: &str,
+    ) -> (Vec<BuilderBlock>, Option<RenderedCollection>) {
         let declared = self.declared_blocks(ctx);
         if !matches!(ctx.get(name), Some(serde_json::Value::Array(_))) {
-            if !declared.is_empty() {
-                let items = declared.iter().map(|block| {
-                    serde_json::json!({"id": block.key.get(ctx), "kind": block.kind.get(ctx)})
-                });
-                crate::store::declared::declare(name, items.collect());
-            }
-            return declared;
+            let items = declared.iter().map(
+                |block| serde_json::json!({"id": block.key.get(ctx), "kind": block.kind.get(ctx)}),
+            );
+            let rendered =
+                (!declared.is_empty()).then(|| RenderedCollection::Declared(items.collect()));
+            return (declared, rendered);
         }
-        owned_blocks(self.block_types(), ctx, name)
+        let blocks = owned_blocks(self.block_types(), ctx, name)
             .into_iter()
             .map(|block| {
                 let key = block.key.get(ctx);
@@ -69,7 +77,8 @@ impl Builder {
                     .cloned()
                     .unwrap_or(block)
             })
-            .collect()
+            .collect();
+        (blocks, Some(RenderedCollection::View))
     }
 
     fn block_html(

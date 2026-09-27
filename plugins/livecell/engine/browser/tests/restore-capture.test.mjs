@@ -156,16 +156,16 @@ test('capture reads radio groups, checkbox arrays and combobox hidden values', (
 })
 
 test('capture replays scalar and object arrays whole', () => {
-  const root = new FakeRoot({ region: ['eu', 'us'], items: [{ $ref: 0, name: 'a' }, { $ref: 1 }] }, [])
+  const root = new FakeRoot({ region: ['eu', 'us'], items: [{ $ref: { key: 'a' }, name: 'a' }, { $ref: { fp: '00ff' } }] }, [])
   const capture = captureFormState(root, [], restoreLimits())
   assert.deepEqual(capture.updates, [
-    { path: 'field:items', value: [{ $ref: 0, name: 'a' }, { $ref: 1 }] },
+    { path: 'field:items', value: [{ $ref: { key: 'a' }, name: 'a' }, { $ref: { fp: '00ff' } }] },
     { path: 'field:region', value: ['eu', 'us'] },
   ])
 })
 
 test('a truncated collection is dropped whole instead of leaving holes between its items', () => {
-  const rows = Array.from({ length: 30 }, (_, index) => ({ $ref: index, a: index, b: index, c: index, d: index }))
+  const rows = Array.from({ length: 30 }, (_, index) => ({ $ref: { key: index }, a: index, b: index, c: index, d: index }))
   const dirty = new FakeInput({ dataset: { livecellRestore: 'field:rows.3.a' }, value: 'typed', defaultValue: '' })
   const capture = captureFormState(new FakeRoot({ rows, title: 't' }, [dirty]), [], restoreLimits())
   assert.deepEqual(capture.truncated, [])

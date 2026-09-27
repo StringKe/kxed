@@ -1,3 +1,5 @@
+use crate::store::rendered::RenderedCollections;
+use crate::store::FieldView;
 use crate::{Assets, Dispatch, Effect, Html, RenderContext, Script, Style};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -40,7 +42,7 @@ pub struct EventContext<'a> {
     return_value: Option<Value>,
     navigation: Option<DeferredNavigation>,
     render_page: bool,
-    field_store: Option<Arc<Value>>,
+    fields: Option<(Arc<Value>, Arc<RenderedCollections>)>,
 }
 
 static NO_FIELD_STORE: Value = Value::Null;
@@ -103,7 +105,7 @@ impl<'a> EventContext<'a> {
             return_value: None,
             navigation: None,
             render_page: true,
-            field_store: None,
+            fields: None,
         }
     }
 
@@ -114,11 +116,20 @@ impl<'a> EventContext<'a> {
     /// 本次操作落地后的 field store，与组件 `schema_state` 经 `merge_schema` 合并即是
     /// runtime 下一次渲染看到的视图。组件据此取值才能看到 runtime 消费掉的 `$field.*` 调用。
     pub fn field_store(&self) -> &Value {
-        self.field_store.as_deref().unwrap_or(&NO_FIELD_STORE)
+        self.fields().field_store()
     }
 
-    pub(crate) fn set_field_store(&mut self, store: Option<Arc<Value>>) {
-        self.field_store = store;
+    /// 页面此刻展示的字段取值来源：`field_store` 加最近一次渲染登记的集合。
+    /// 表单提交面经 `FieldView::merge` 取值，按声明值展示、用户没动过的集合也在其中。
+    pub fn fields(&self) -> FieldView<'_> {
+        match &self.fields {
+            Some((store, collections)) => FieldView::new(store, collections),
+            None => FieldView::from_store(&NO_FIELD_STORE),
+        }
+    }
+
+    pub(crate) fn set_fields(&mut self, fields: Option<(Arc<Value>, Arc<RenderedCollections>)>) {
+        self.fields = fields;
     }
 
     pub fn effect(&mut self, effect: Effect) {

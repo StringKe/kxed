@@ -3,11 +3,13 @@
 
 mod budget;
 mod collection;
-pub mod declared;
 mod merge;
+mod reference;
+pub mod rendered;
 pub mod sensitive;
 #[cfg(test)]
 mod tests;
+mod view;
 
 use crate::{
     ComponentEvent, ComponentOperation, MAX_FIELD_INDEX, MAX_FIELD_PATH_GROWTH,
@@ -18,7 +20,11 @@ pub(crate) use budget::{json_len, FieldLimit, EMPTY_STORE_BYTES};
 use collection::apply_collection;
 pub use merge::merge_schema;
 pub(crate) use merge::CollectionBase;
+pub use reference::item_key;
+pub(crate) use reference::snapshot;
+use reference::ITEM_REF;
 use serde_json::{json, Map, Value};
+pub use view::FieldView;
 
 pub const FIELD_ADD: &str = "$field.add";
 pub const FIELD_REMOVE: &str = "$field.remove";
@@ -36,6 +42,9 @@ pub enum FieldApply {
     /// 路径超出结构上限或数组已满，store 未被改写：必须在任何扩容之前判定，否则
     /// `field:a.100000000.b` 这样的短路径会在校验前就把进程撑爆。
     Rejected,
+    /// 写入依赖的组件条目已不匹配，或目标是页面没有按视图渲染的组件 state 数组：
+    /// store 未被改写，页面继续显示组件 state。
+    Dropped,
 }
 
 pub fn apply_field_operation(store: &mut Value, event: &ComponentEvent) -> FieldApply {
@@ -51,7 +60,7 @@ pub(crate) fn apply_field_operation_with(
     apply(store, event, base, &mut Meter::unbounded()).unwrap_or(FieldApply::Rejected)
 }
 
-/// page store 的计账写入：`used` 是当前 store 的序列化字节数，写入后仍不超过 `limit`
+/// page store 的计账写入：`used` 是当前 store 的账面长度（`budget::charged_len`），写入后仍不超过 `limit`
 /// 才落地；数组元素数另受 `MAX_FIELD_INDEX` 约束。操作被拒时只保留已物化的数组，它不改变渲染视图。
 pub(crate) fn apply_field_operation_within(
     store: &mut Value,
@@ -69,13 +78,18 @@ fn apply(
     base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
-    merge::materialize(store, event, base, meter)?;
+    if !merge::materialize(store, event, base, meter)? {
+        return Ok(FieldApply::Dropped);
+    }
     match &event.operation {
         ComponentOperation::Update { value } => {
             let Some(path) = field_path(&event.target) else {
                 return Ok(FieldApply::Ignored);
             };
-            write_path(store, path, value.clone(), meter)?;
+            let Some(value) = rebind(store, path, value.clone(), base) else {
+                return Ok(FieldApply::Dropped);
+            };
+            write_path(store, path, value, meter)?;
             Ok(FieldApply::Written)
         }
         ComponentOperation::Call { params, .. } => {
@@ -99,12 +113,13 @@ fn apply_call(
         FIELD_ADD | FIELD_REMOVE | FIELD_REORDER => {
             return apply_collection(store, target, name, params, base, meter)
         }
-        FIELD_SELECT => write_path(
-            store,
-            name,
-            params.get(1).cloned().unwrap_or(Value::Null),
-            meter,
-        )?,
+        FIELD_SELECT => {
+            let value = params.get(1).cloned().unwrap_or(Value::Null);
+            let Some(value) = rebind(store, name, value, base) else {
+                return Ok(FieldApply::Dropped);
+            };
+            write_path(store, name, value, meter)?
+        }
         FIELD_NEXT => step(store, name, 1, meter)?,
         FIELD_PREV => step(store, name, -1, meter)?,
         FIELD_LOAD_MORE => {
@@ -121,6 +136,21 @@ fn apply_call(
 
 fn field_path(target: &str) -> Option<&str> {
     target.strip_prefix("field:")
+}
+
+/// 客户端值里的引用按写入位置重新绑定。整元素写入会换掉数组里的一项，旁边的引用
+/// 是否重复只有整份数组能判定，因此那里的引用一律不成立。
+fn rebind(store: &Value, path: &str, value: Value, base: &CollectionBase<'_>) -> Option<Value> {
+    if !reference::contains_marker(&value) {
+        return Some(value);
+    }
+    let segments: Vec<&str> = path.split('.').collect();
+    let element = segments.last().and_then(|last| index(last)).is_some();
+    let state = (!element)
+        .then(|| merge::base_at(base.state(), store, &segments))
+        .flatten();
+    let allows = |path: &str| base.allows_references(path);
+    reference::Rebind { allows: &allows }.value(value, state, path)
 }
 
 fn index_param(value: Option<&Value>) -> usize {
@@ -185,6 +215,9 @@ fn write_path(
     meter: &mut Meter<'_>,
 ) -> Result<(), FieldLimit> {
     if !path.contains('.') {
+        if path == ITEM_REF {
+            return Err(FieldLimit::Path);
+        }
         meter.charge(|| budget::set_key_delta(store, path, &value))?;
         object_mut(store).insert(path.to_string(), value);
         return Ok(());
@@ -219,8 +252,9 @@ fn write_path(
 
 /// 判定只看路径本身，一次分配都不做：段数、单个下标与全路径可新建元素总数同时成立才放行。
 /// 元素总数按下标上界估算而不查现有长度，宁可多拒也不在遍历途中半路失败留下改了一半的 store。
+/// `$ref` 段会改写引用标记与它的计账长度，只有服务端能写。
 fn path_within_limits(segments: &[&str]) -> bool {
-    if segments.len() > MAX_FIELD_PATH_SEGMENTS {
+    if segments.len() > MAX_FIELD_PATH_SEGMENTS || segments.contains(&ITEM_REF) {
         return false;
     }
     let mut growth = 0_usize;

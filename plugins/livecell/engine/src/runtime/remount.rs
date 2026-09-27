@@ -91,17 +91,16 @@ impl LivecellRuntime {
             Err(error) => return Err(RuntimeError::Navigation(error)),
         };
         let session_changed = session != Some(mounted.session.as_str());
-        let response = match self
+        let (response, restored) = match self
             .build_remount_response(&message, &mounted, viewer, replacing)
             .await
         {
-            Ok(response) => response,
+            Ok(built) => built,
             Err(error) => {
                 let _ = self.drop_page(&mounted.page).await;
                 return Err(error);
             }
         };
-        let restored = message.updates.len();
         let remounted = Remounted {
             session: mounted.session,
             session_changed,
@@ -184,7 +183,7 @@ impl LivecellRuntime {
         mounted: &MountedPage,
         viewer: &Viewer,
         replacing: Option<OwnedMutexGuard<PageState>>,
-    ) -> Result<ServerMessage, RuntimeError> {
+    ) -> Result<(ServerMessage, usize), RuntimeError> {
         let state = self
             .inner
             .pages
@@ -195,6 +194,7 @@ impl LivecellRuntime {
             .ok_or(RuntimeError::PageNotFound)?;
         let mut state = state.lock().await;
         state.ensure_live()?;
+        let mut restored = 0;
         for update in &message.updates {
             let event = ComponentEvent {
                 target: update.path.clone(),
@@ -204,18 +204,23 @@ impl LivecellRuntime {
                 },
             };
             let page = &mut *state;
-            // 快照里的数组整份回放，删掉的条目不会被新取回的记录补回来；只有 store 里还没有的数组
-            // 才按新组件 state 建立下标引用，DOM 脏值的下标路径因此不会在数组里补出空条目。
+            // 快照里的数组整份回放，引用按身份或指纹绑到新取回的组件条目；绑不上的数组整份丢弃，
+            // 页面显示新组件 state，不按位置错配。DOM 脏值的下标路径按首屏渲染登记建立数组。
             let component = page.component.as_ref();
             let load = || component.schema_state();
+            let base =
+                crate::store::CollectionBase::lazy(&load).with_collections(&page.collections);
             match crate::store::apply_field_operation_within(
                 std::sync::Arc::make_mut(&mut page.field_store),
                 &mut page.store_bytes,
                 self.inner.config.max_field_store_bytes,
                 &event,
-                &crate::store::CollectionBase::lazy(&load),
+                &base,
             ) {
-                Ok(crate::store::FieldApply::Written) => {}
+                Ok(crate::store::FieldApply::Written) => restored += 1,
+                Ok(crate::store::FieldApply::Dropped) => {
+                    tracing::warn!(path = %update.path, "remount snapshot no longer matches the component state");
+                }
                 Err(crate::store::FieldLimit::Bytes(limit)) => {
                     return Err(RuntimeError::ResourceLimit {
                         resource: "field store bytes",
@@ -226,7 +231,7 @@ impl LivecellRuntime {
             }
         }
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
-        let mut declared = Default::default();
+        let mut collections = Default::default();
         let rendered = super::render_page(
             state.component.as_ref(),
             crate::RenderContext::new(&mounted.page, 0),
@@ -237,11 +242,11 @@ impl LivecellRuntime {
                 restore: true,
                 max_store_bytes: self.inner.max_store_bytes(),
                 known_sensitive: &mut known_sensitive,
-                declared: &mut declared,
+                collections: &mut collections,
             },
         );
         state.sensitive = known_sensitive;
-        state.declared = declared;
+        state.collections = std::sync::Arc::new(collections);
         let mut assets = mounted.assets.clone();
         assets.extend(rendered.assets());
         self.inner
@@ -277,7 +282,7 @@ impl LivecellRuntime {
             }],
         };
         self.inner.check_response(&response)?;
-        Ok(response)
+        Ok((response, restored))
     }
 }
 

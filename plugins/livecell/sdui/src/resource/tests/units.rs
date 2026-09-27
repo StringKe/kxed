@@ -2,6 +2,8 @@
 
 use crate::resource::{Dashboard, FormState};
 use crate::schema::ClosureCtx;
+use crate::store::rendered::{RenderedCollection, RenderedCollections};
+use crate::store::FieldView;
 use crate::widget::{Stat, StatWidget};
 use crate::{ComponentEvent, ComponentOperation};
 use serde_json::{json, Value};
@@ -30,13 +32,16 @@ fn form_state_submits_the_field_store_over_the_loaded_record() {
     let mut form = FormState::new();
     form.fill(json!({"title": "initial", "body": "kept"}));
     assert_eq!(form.state(), json!({"title": "initial", "body": "kept"}));
-    assert_eq!(form.current(&Value::Null), form.state());
+    assert_eq!(
+        form.current(FieldView::from_store(&Value::Null)),
+        form.state()
+    );
     assert!(!form.is_dirty());
 
     // 重挂回放与本批次写入都只在 runtime 的 field store 里，提交面据此取值。
     let store = json!({"title": "restored"});
     assert_eq!(
-        form.current(&store),
+        form.current(FieldView::from_store(&store)),
         json!({"title": "restored", "body": "kept"})
     );
     assert!(form.apply(&update_event("field:title", json!("typed"))));
@@ -52,7 +57,9 @@ fn form_state_ignores_framework_namespaces_and_calls() {
     assert!(!form.apply(&update_event("save", json!("x"))));
     assert!(!form.is_dirty());
     assert_eq!(
-        form.current(&json!({"$table": {"notes": {"page": 2}}})),
+        form.current(FieldView::from_store(
+            &json!({"$table": {"notes": {"page": 2}}})
+        )),
         json!({})
     );
 }
@@ -61,9 +68,10 @@ fn form_state_ignores_framework_namespaces_and_calls() {
 fn scoped_form_submits_only_its_own_fields() {
     let store = json!({"title": "page", "$modal:rename": {"title": "restored"}, "$modal:other": {"title": "private"}, "$table": {"notes": {"page": 2}}});
     let page = FormState::new();
-    assert_eq!(page.current(&store), json!({"title": "page"}));
+    let fields = FieldView::from_store(&store);
+    assert_eq!(page.current(fields), json!({"title": "page"}));
     let mut modal = FormState::scoped("$modal:rename");
-    assert_eq!(modal.current(&store), json!({"title": "restored"}));
+    assert_eq!(modal.current(fields), json!({"title": "restored"}));
     assert!(!modal.apply(&update_event("field:title", json!("page edit"))));
     assert!(!modal.apply(&update_event(
         "field:$modal:other.title",
@@ -78,7 +86,9 @@ fn form_state_merges_nested_objects_without_dropping_siblings() {
     let mut form = FormState::new();
     form.fill(json!({"profile": {"name": "Ada", "team": "core"}}));
     assert_eq!(
-        form.current(&json!({"profile": {"name": "Grace"}})),
+        form.current(FieldView::from_store(
+            &json!({"profile": {"name": "Grace"}})
+        )),
         json!({"profile": {"name": "Grace", "team": "core"}})
     );
 }
@@ -87,10 +97,44 @@ fn form_state_merges_nested_objects_without_dropping_siblings() {
 fn referenced_items_in_the_store_resolve_against_the_loaded_record() {
     let mut form = FormState::new();
     form.fill(json!({"members": [{"id": "a", "email": "x"}, {"id": "b", "email": "y"}]}));
-    let store = json!({"members": [{"$ref": 1, "email": "z"}, {"id": "1"}]});
+    let store = json!({"members": [{"$ref": {"key": "b"}, "email": "z"}, {"id": "1"}]});
     assert_eq!(
-        form.current(&store),
+        form.current(FieldView::from_store(&store)),
         json!({"members": [{"id": "b", "email": "z"}, {"id": "1"}]})
+    );
+}
+
+/// 页面按声明值展示、用户没有动过的集合同样是提交面的一部分。
+#[test]
+fn untouched_declared_collections_are_submitted_as_shown() {
+    let mut form = FormState::new();
+    form.fill(json!({"title": "t", "settings": {}}));
+    let collections: RenderedCollections = [
+        (
+            "tags".to_string(),
+            RenderedCollection::Declared(vec![json!("a"), json!("b")]),
+        ),
+        (
+            "settings.headers".to_string(),
+            RenderedCollection::Declared(vec![json!({"key": "k", "value": "v"})]),
+        ),
+        (
+            "$modal:edit.labels".to_string(),
+            RenderedCollection::Declared(vec![json!("m")]),
+        ),
+        ("members".to_string(), RenderedCollection::View),
+    ]
+    .into();
+    let store = json!({"tags": ["typed"]});
+    assert_eq!(
+        form.current(FieldView::new(&store, &collections)),
+        json!({"title": "t", "tags": ["typed"], "settings": {"headers": [{"key": "k", "value": "v"}]}})
+    );
+    let mut modal = FormState::scoped("$modal:edit");
+    modal.fill(json!({"name": "n"}));
+    assert_eq!(
+        modal.current(FieldView::new(&store, &collections)),
+        json!({"name": "n", "labels": ["m"]})
     );
 }
 

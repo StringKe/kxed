@@ -6,13 +6,14 @@ use super::{ItemPlan, Repeater, RepeaterItem, RepeaterLayout};
 use crate::schema::{
     field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind, SchemaComponent,
 };
+use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
 use serde_json::{json, Value};
 
 impl Repeater {
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
         let prepared = self.field.prepare(context);
-        let items = self.resolve_items(&prepared.ctx(), &prepared.name);
+        let (items, rendered) = self.resolve_items(&prepared.ctx(), &prepared.name);
         let keys: Vec<String> = {
             let ctx = prepared.ctx();
             items.iter().map(|item| item.key.get(&ctx)).collect()
@@ -20,6 +21,9 @@ impl Repeater {
         let prepared = prepared.with_state(keys.join(","));
         if !self.field.visible.get(&prepared.ctx()) {
             return Html::default();
+        }
+        if let Some(collection) = rendered {
+            crate::store::rendered::register(&prepared.name, collection);
         }
         let control = {
             let ctx = prepared.ctx();
@@ -35,30 +39,33 @@ impl Repeater {
         prepared.wrap(control, FieldChrome::Group, None)
     }
 
-    /// store 里已有的数组优先，声明的 items 只是 default。按 key 对上的条目沿用声明里的 schema 与标题，
-    /// 声明值被物化进 store 之后这些条目因此不变形。
-    fn resolve_items(&self, ctx: &ClosureCtx<'_>, name: &str) -> Vec<RepeaterItem> {
+    /// store 里已有的数组优先，声明的 items 只是 default；第二项是要登记给 runtime 的渲染方式。
+    /// 按 key 对上的条目沿用声明里的 schema 与标题，声明值被物化进 store 之后这些条目因此不变形。
+    fn resolve_items(
+        &self,
+        ctx: &ClosureCtx<'_>,
+        name: &str,
+    ) -> (Vec<RepeaterItem>, Option<RenderedCollection>) {
         let declared = self.declared_items(ctx);
         let simple = self.layout() == RepeaterLayout::Simple;
         if !matches!(ctx.get(name), Some(Value::Array(_))) {
-            if !declared.is_empty() {
-                let items = declared.iter().map(|item| {
-                    if simple {
-                        Value::Null
-                    } else {
-                        json!({"id": item.key.get(ctx)})
-                    }
-                });
-                crate::store::declared::declare(name, items.collect());
-            }
-            return declared;
+            let items = declared.iter().map(|item| {
+                if simple {
+                    Value::Null
+                } else {
+                    json!({"id": item.key.get(ctx)})
+                }
+            });
+            let rendered =
+                (!declared.is_empty()).then(|| RenderedCollection::Declared(items.collect()));
+            return (declared, rendered);
         }
         let owned = if simple {
             simple_items(ctx, name)
         } else {
             owned_items(self.item_schema(), ctx, name)
         };
-        owned
+        let items = owned
             .into_iter()
             .map(|item| {
                 let key = item.key.get(ctx);
@@ -68,7 +75,8 @@ impl Repeater {
                     .cloned()
                     .unwrap_or(item)
             })
-            .collect()
+            .collect();
+        (items, Some(RenderedCollection::View))
     }
 
     /// 外壳与新增按钮三种形态共用：`max_items` 到顶时新增按钮整个不渲染。

@@ -2,29 +2,36 @@
 
 use super::{KeyValue, KeyValueEntry, RowPlan};
 use crate::schema::{field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind};
+use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlSpan, ToHtml};
 use serde_json::{json, Value};
 
 impl KeyValue {
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
         let prepared = self.field.prepare(context);
-        let resolved = {
+        let (resolved, rendered) = {
             let ctx = prepared.ctx();
             let (entries, declared) = self.resolve_entries(&ctx, &prepared.name);
             let resolved = entries
                 .iter()
                 .map(|entry| (entry.key.get(&ctx), entry.value.get(&ctx)))
                 .collect::<Vec<_>>();
-            if declared {
+            let rendered = if declared {
                 let items = resolved
                     .iter()
                     .map(|(key, value)| json!({"key": key, "value": value}));
-                crate::store::declared::declare(&prepared.name, items.collect());
-            }
-            resolved
+                Some(RenderedCollection::Declared(items.collect()))
+            } else {
+                matches!(ctx.get(&prepared.name), Some(Value::Array(_)))
+                    .then_some(RenderedCollection::View)
+            };
+            (resolved, rendered)
         };
         let state = serde_json::to_string(&resolved).expect("key value state serializes");
         let prepared = prepared.with_state(state);
+        if let Some(collection) = rendered.filter(|_| self.field.visible.get(&prepared.ctx())) {
+            crate::store::rendered::register(&prepared.name, collection);
+        }
         let control = {
             let ctx = prepared.ctx();
             let plan = self.row_plan(&ctx, resolved.len());
