@@ -63,11 +63,20 @@ impl CronStore for RedisTaskStore {
             declarations.dedup();
             let turn = self.inner.turn.fetch_add(1, Ordering::Relaxed) % declarations.len();
             declarations.rotate_left(turn);
+            let excluded: serde_json::Map<String, serde_json::Value> = request
+                .excluded
+                .iter()
+                .map(|(id, incarnation)| {
+                    let incarnation = serde_json::Value::String(const_hex::encode(incarnation));
+                    (id.to_string(), incarnation)
+                })
+                .collect();
+            let excluded_count = excluded.len();
             let value = self
                 .eval(
                     &scripts::CRON,
                     "scan",
-                    json!({"declarations": declarations, "limit": request.limit}),
+                    json!({"declarations": declarations, "limit": request.limit, "excluded": excluded, "excluded_count": excluded_count}),
                     &[],
                 )
                 .await?;

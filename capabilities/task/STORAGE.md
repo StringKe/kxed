@@ -100,7 +100,7 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 
 `kxed_task_graph_phase_seconds_total{phase}` 和 `kxed_task_graph_phase_observations_total{phase}` 记录持久图各阶段已结束执行的累计墙钟时间与次数。固定阶段为 `prepare`、`map`、`children`、`reduce` 和 `settle`，依次覆盖恢复和容量检查、Mapper 与接纳及检查点、等待子任务终态、Map 汇总或 Reducer、根结果持久提交。阶段包含自身的容量等待与存储往返，失败或取消也计入已开始阶段；不同图可以重叠，累计时间不能当作进程 CPU 时间或整批耗时。
 
-后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph、cancel 和 record。瞬时错误不会被当成业务终态。已领取的记录遇到非暂时错误时只停止这条记录：本机无法解释它（格式损坏、声明或上限与本版本不符），或存储对它的续租、检查点、图操作、结果提交返回损坏、冲突或非法记录。执行器不释放它的租约，租约到期后由任一进程重试，因此每个租期最多重试一次；`record` 计数加一，错误日志带 `task_id`，本机继续领取其他任务、推进 Cron 与清理。Cron 计划无法解释或推进时同样只跳过这一条，一个租期内不再尝试，日志带 `schedule_id`。领取、Cron 扫描或清理本身返回格式损坏时无法定位到单条记录，执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
+后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph、cancel 和 record。瞬时错误不会被当成业务终态。已领取的记录遇到非暂时错误时只停止这条记录：本机无法解释它（格式损坏、声明或上限与本版本不符），或存储对它的续租、检查点、图操作、结果提交返回损坏、冲突或非法记录。执行器不释放它的租约，租约到期后由任一进程重试，因此每个租期最多重试一次；`record` 计数加一，错误日志带 `task_id`，本机继续领取其他任务、推进 Cron 与清理。Cron 计划无法解释或推进时同样只跳过这一条，一个租期内不再尝试，日志带 `schedule_id`。跳过的计划游标不推进，本机扫描时按 `(id, incarnation)` 把它们排除在外，不占用 `cron_scan_limit`；每个进程最多同时排除 `MAX_CRON_SCAN_EXCLUDED`（1024）条，超出的计划每轮重试并记日志。领取、Cron 扫描或清理本身返回格式损坏时无法定位到单条记录，执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
 
 linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 future 或 TaskHandle 不会移除已登记的关联。首次接纳的 token 是 canonical linkage，重复幂等提交不会替换或合并 token。token 触发后，runtime 向共享存储提交取消；瞬时失败和确认丢失会重试，已经确认的终态不会被覆盖。监听的查询或取消遇到非暂时错误（格式损坏、记录类型与提交时不符等）时只结束这一条监听并释放关联容量，`record` 计数加一，错误日志带 `task_id`，本机继续接纳和领取其他任务。记录确认存在后，监听不按 `storage_poll_interval` 查询：只在收到该 TaskId 的完成提示或 token 触发时查询或提交取消，提示丢失时每个存储租期兜底查询一次，终态由此发现后监听结束。接纳返回 `CommitUnknown` 后监听继续按 `storage_poll_interval` 以 id 查询，记录出现即恢复关联；一个存储租期内记录始终不可见时按未提交处理，监听结束并释放结果槽位，此后才可见的记录不再随该 token 取消。
 
@@ -114,7 +114,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 `CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 crontab 换算后触发集合与字面展开不同的 5 field 表达式保存原文（format 3），每次读取时按 crontab 解释，其余保存 7 field 字面展开；其中与这类 5 field 表达式共享 id 的 7 field 模板带 format 4 标记，其余为 format 2。换算之前的版本只写 format 2，读取时 format 2 与 format 4 都按引擎语义触发、互相接受，注册路径据格式区分待认领的旧记录。同内容重复注册返回已有代次，不重置游标；已有记录的模板字节不同，但触发集合、载荷与选项相同时同样返回已有代次，因此按字面判定换算的版本对 `*/2`、`1-7` 这类等价星期写法写下的 format 3 原文或 format 4 标记可继续使用。取消后重建使用相同 id 和新的随机 incarnation，已取消记录的模板由重建内容替换；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
 
-数据库时钟决定首次触发和到期扫描。具备 `scheduling_enabled` 的进程在 Plugin 图激活后自动扫描已注册声明的计划。每轮最多扫描 `cron_scan_limit` 条计划，每条最多补跑 `cron_catch_up_limit` 个到期 occurrence；尚未补跑的部分保留在游标中。进程全部停止后再启动，也从最后一次已提交的游标继续。每个 occurrence 的相对执行时限在本次持久接纳时冻结，不从错过的 scheduled instant 扣除超时。
+数据库时钟决定首次触发和到期扫描。具备 `scheduling_enabled` 的进程在 Plugin 图激活后自动扫描已注册声明的计划。每轮最多扫描 `cron_scan_limit` 条计划，每条最多补跑 `cron_catch_up_limit` 个到期 occurrence；尚未补跑的部分保留在游标中。进程全部停止后再启动，也从最后一次已提交的游标继续；唯一例外是 5 field 调用认领 format 2 旧记录时改用 crontab 语义重新起算，见 SPEC 7.5。每个 occurrence 的相对执行时限在本次持久接纳时冻结，不从错过的 scheduled instant 扣除超时。
 
 `advance_cron` 原子检查计划代次与预期游标，推进游标、写 occurrence 关联并接纳 Task。SQL 使用事务并在失败时回滚；Redis/Valkey 使用 Lua，在第一次写入前检查代次、游标和冲突。多个调度进程竞争同一游标只有一个成功。调度事务不依赖 HRW、节点选主或长期计划租约；生成的 Task 按普通持久任务的租约协议执行。唯一 occurrence 不等于 handler 副作用只执行一次。
 

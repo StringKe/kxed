@@ -224,6 +224,60 @@ async fn equivalent_five_and_seven_field_weekdays_share_one_record() {
     host.service.shutdown().await.unwrap();
 }
 
+/// 7 field 调用认领触发集合相同的旧记录时沿用停机前的游标，积压的 occurrence 不被跳过。
+#[tokio::test]
+async fn a_seven_field_claim_keeps_the_backlog_cursor() {
+    let fixture = DatabaseFixture::new().await;
+    let host = host(&fixture).await;
+    let expression = "0 0 9 * * 1-5 *";
+    let backlog = fixture.store.clock_unix_millis().await.unwrap() - 3 * 3_600_000;
+    let legacy = replant(&fixture, &host, expression, Some(backlog), |input| {
+        assert_eq!(input[0], 4);
+        input[0] = 2;
+    })
+    .await;
+    let claimed = schedule(&host, expression).await.unwrap();
+    let after = stored(&fixture, claimed.id()).await;
+    assert_ne!(after.incarnation, legacy.incarnation);
+    assert_eq!(after.next_due_unix_millis, Some(backlog));
+    assert_eq!(
+        claimed.cancel().await.unwrap(),
+        CronCancelOutcome::Cancelled
+    );
+    host.service.shutdown().await.unwrap();
+}
+
+/// 无法解释的计划游标停在过去，数量超过一页扫描时，其后的健康计划仍须照常触发。
+#[tokio::test]
+async fn uninterpretable_schedules_filling_a_scan_page_do_not_starve_healthy_ones() {
+    let fixture = DatabaseFixture::new().await;
+    let host = host(&fixture).await;
+    let mut scanning = settings();
+    scanning.cron_scan_limit = 4;
+    let now = fixture.store.clock_unix_millis().await.unwrap();
+    for hour in 0..=scanning.cron_scan_limit {
+        let expression = format!("0 0 {hour} * * * *");
+        replant(&fixture, &host, &expression, Some(now - 60_000), |input| {
+            input[0] = 99;
+        })
+        .await;
+    }
+    let healthy = schedule(&host, "* * * * * * *").await.unwrap();
+    let running = Host::with_settings(Arc::new(fixture.store.clone()), 2, scanning).await;
+    let handle = running
+        .service
+        .lookup_schedule::<Probe>(healthy.id())
+        .await
+        .unwrap();
+    wait_occurrences(&handle, 1).await;
+    assert_eq!(
+        healthy.cancel().await.unwrap(),
+        CronCancelOutcome::Cancelled
+    );
+    running.service.shutdown().await.unwrap();
+    host.service.shutdown().await.unwrap();
+}
+
 /// 升级前落库的记录也可能来自 7 field 调用：该调用认领记录并保留引擎星期语义，此后同 id 的 5 field 调用得到冲突。
 #[tokio::test]
 async fn a_seven_field_call_claims_its_pre_conversion_record() {

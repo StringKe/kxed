@@ -1,7 +1,9 @@
 use crate::metrics::{CronOccurrenceOutcome, StorageOperation};
 use crate::registry::Registry;
 use crate::runtime::RuntimeShared;
-use crate::storage::{CronAdvance, CronScan, StoredCronSchedule, TaskStore, TaskStoreError};
+use crate::storage::{
+    CronAdvance, CronScan, StoredCronSchedule, TaskStore, TaskStoreError, MAX_CRON_SCAN_EXCLUDED,
+};
 use crate::CronScheduleId;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -34,20 +36,22 @@ pub(super) async fn tick(
         return Ok(());
     }
     let timeout = shared.settings.control_deadline;
+    let now = Instant::now();
+    let excluded = {
+        let mut held = skipped.held();
+        held.retain(|_, until| *until > now);
+        held.keys().copied().collect()
+    };
     let request = CronScan {
         declarations,
         limit: shared.settings.cron_scan_limit,
+        excluded,
     };
     let due = tokio::time::timeout(timeout, store.scan_cron(request))
         .await
         .map_err(|_| TaskStoreError::Unavailable)??;
-    let now = Instant::now();
-    skipped.held().retain(|_, until| *until > now);
     for schedule in due.schedules {
         let key = (schedule.admission.id, schedule.incarnation);
-        if skipped.held().contains_key(&key) {
-            continue;
-        }
         match occurrences(
             &store,
             &shared,
@@ -63,9 +67,11 @@ pub(super) async fn tick(
             }
             // 滚动升级改了模板上限或声明时只有这一条计划无法解释，其余计划与本机执行器照常运行。
             Err(error) => {
-                skipped
-                    .held()
-                    .insert(key, now + shared.settings.storage_lease_duration);
+                let mut held = skipped.held();
+                if held.len() < MAX_CRON_SCAN_EXCLUDED {
+                    held.insert(key, now + shared.settings.storage_lease_duration);
+                }
+                drop(held);
                 shared.metrics.record_storage_error(StorageOperation::Cron);
                 tracing::error!(schedule_id = %key.0, %error, "Cron schedule skipped");
             }

@@ -65,7 +65,7 @@ impl TaskService {
             .await
             .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
             .map_err(CronScheduleError::Storage)?;
-        let mut claimed = None;
+        let (mut claimed, mut resume) = (None, None);
         if let Some(record) = existing.filter(|record| !record.cancelled) {
             if record.admission.task_type == task_type
                 && record.admission.fingerprint == fingerprint
@@ -90,17 +90,24 @@ impl TaskService {
                 ));
             }
             claimed = Some(record.incarnation);
+            // 触发集合不变的认领沿用旧游标，停机期间的积压照常补跑；改为 crontab 语义的认领从现在重新起算。
+            resume = record
+                .next_due_unix_millis
+                .filter(|_| template.fires_like_legacy());
         }
         let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_millis())
             .await
             .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
             .map_err(CronScheduleError::Storage)?;
-        let first = template
-            .next_after(now)
-            .map_err(CronScheduleError::Storage)?
-            .ok_or(CronScheduleError::InvalidSchedule(
-                TriggerError::CronNoFuture,
-            ))?;
+        let first = match resume {
+            Some(due) => due,
+            None => template
+                .next_after(now)
+                .map_err(CronScheduleError::Storage)?
+                .ok_or(CronScheduleError::InvalidSchedule(
+                    TriggerError::CronNoFuture,
+                ))?,
+        };
         template
             .instance_input(id, T::IDENTITY, first, now)
             .map_err(|_| CronScheduleError::TooLarge)?;

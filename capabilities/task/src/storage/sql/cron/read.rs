@@ -44,7 +44,7 @@ impl SqlTaskStore {
                     .add(Expr::col("version").eq(i64::from(declaration.version))),
             );
         }
-        let query = self
+        let mut query = self
             .select_cron()
             .cond_where(declarations)
             .and_where(Expr::col("state").eq(0_i64))
@@ -52,6 +52,13 @@ impl SqlTaskStore {
             .order_by("next_due", Order::Asc)
             .order_by("id", Order::Asc)
             .to_owned();
+        for (id, incarnation) in request.excluded {
+            query.cond_where(
+                Cond::any()
+                    .add(Expr::col("id").ne(id.to_string()))
+                    .add(Expr::col("incarnation").ne(const_hex::encode(incarnation))),
+            );
+        }
         let schedules = self
             .database
             .query_all_raw(self.limited(&query, request.limit as u64))

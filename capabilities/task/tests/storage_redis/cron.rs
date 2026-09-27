@@ -38,6 +38,7 @@ async fn cron_advance_creates_one_occurrence_and_one_task_atomically() {
         .scan_cron(CronScan {
             declarations: vec![declaration()],
             limit: 1,
+            excluded: Vec::new(),
         })
         .await
         .unwrap();
@@ -72,13 +73,46 @@ async fn cron_advance_creates_one_occurrence_and_one_task_atomically() {
     assert!(other
         .scan_cron(CronScan {
             declarations: vec![declaration()],
-            limit: 1
+            limit: 1,
+            excluded: Vec::new(),
         })
         .await
         .unwrap()
         .schedules
         .is_empty());
     other.close().await.unwrap();
+    fixture.close().await;
+}
+
+/// 被排除的代次不占扫描页，同 id 的其他代次不受影响。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn cron_scan_skips_excluded_generations_without_shrinking_the_page() {
+    let fixture = Fixture::new().await;
+    let mut registered = Vec::new();
+    for due in 0..3 {
+        let input = CronAdmission {
+            first_due_unix_millis: due,
+            ..schedule()
+        };
+        registered.push(fixture.store.register_cron(input).await.unwrap());
+    }
+    let scan = |excluded: Vec<_>| {
+        fixture.store.scan_cron(CronScan {
+            declarations: vec![declaration()],
+            limit: 1,
+            excluded,
+        })
+    };
+    let key = |record: &StoredCronSchedule| (record.admission.id, record.incarnation);
+    let page = scan(vec![key(&registered[0]), key(&registered[1])])
+        .await
+        .unwrap();
+    assert_eq!(page.schedules.len(), 1);
+    assert_eq!(page.schedules[0].admission.id, registered[2].admission.id);
+    let stale = (registered[0].admission.id, [0; 16]);
+    let page = scan(vec![stale]).await.unwrap();
+    assert_eq!(page.schedules[0].admission.id, registered[0].admission.id);
     fixture.close().await;
 }
 

@@ -28,6 +28,7 @@ async fn database_clock_due_filter_and_declaration_filter_bound_the_scan() {
         .scan_cron(CronScan {
             declarations: vec![declaration()],
             limit: 1,
+            excluded: Vec::new(),
         })
         .await
         .unwrap();

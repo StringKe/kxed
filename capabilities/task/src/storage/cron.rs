@@ -1,5 +1,6 @@
 use super::{
     StoredTaskType, TaskAdmission, TaskStoreError, MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH,
+    MAX_STORE_DECLARATIONS,
 };
 use crate::{CronOccurrenceId, CronScheduleId, TaskFuture, TaskId, MAX_CRON_OCCURRENCE_PAGE};
 use bytes::Bytes;
@@ -36,17 +37,22 @@ pub struct StoredCronSchedule {
     pub cancelled: bool,
 }
 
+pub const MAX_CRON_SCAN_EXCLUDED: usize = 1024;
+
 #[derive(Clone)]
 pub struct CronScan {
     pub declarations: Vec<StoredTaskType>,
     pub limit: usize,
+    /// 本机暂时跳过的 (id, incarnation)；它们的游标不推进，不排除就会一直占满扫描页。
+    pub excluded: Vec<(CronScheduleId, [u8; 16])>,
 }
 
 impl CronScan {
     pub fn validate(&self) -> Result<(), TaskStoreError> {
         if !(1..=MAX_STORE_CLAIM_BATCH).contains(&self.limit)
             || self.declarations.is_empty()
-            || self.declarations.len() > 4096
+            || self.declarations.len() > MAX_STORE_DECLARATIONS
+            || self.excluded.len() > MAX_CRON_SCAN_EXCLUDED
             || self
                 .declarations
                 .iter()

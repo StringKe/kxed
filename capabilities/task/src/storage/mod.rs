@@ -6,7 +6,7 @@ use std::time::Duration;
 mod cron;
 pub use cron::{
     CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
-    StoredCronOccurrence, StoredCronSchedule,
+    StoredCronOccurrence, StoredCronSchedule, MAX_CRON_SCAN_EXCLUDED,
 };
 
 mod graph;
@@ -31,6 +31,7 @@ pub use redis::{RedisTaskStore, RedisTaskStoreConfig};
 
 pub const MAX_STORED_TASK_BYTES: usize = 131_072;
 pub const MAX_STORE_CLAIM_BATCH: usize = 64;
+pub const MAX_STORE_DECLARATIONS: usize = 4096;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredTaskType {
@@ -124,7 +125,7 @@ impl TaskClaim {
     pub fn validate(&self) -> Result<(), TaskStoreError> {
         if !(1..=MAX_STORE_CLAIM_BATCH).contains(&self.limit)
             || self.declarations.is_empty()
-            || self.declarations.len() > 4096
+            || self.declarations.len() > MAX_STORE_DECLARATIONS
             || self
                 .declarations
                 .iter()

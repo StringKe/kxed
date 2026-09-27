@@ -91,7 +91,7 @@ async fn main() -> kxed::Result<()> {
 | `run` | 启动并等待 SIGINT 或 SIGTERM，然后完整退出 |
 | `start` | 启动并返回 `Running`，供测试、嵌入和显式退出使用 |
 
-宏通过 inventory 注册类型和 handler。`#[task]` 与 `#[event]` 的 inventory 声明集在 App 启动时由默认 assembly 无条件校验，不需要 builder 调用；不生成文件，也不创建第二套 runtime。Task、result dispatch 和 Event 的内部身份都包含 `module_path`，同一 binary 中不同 module 的同名声明不会误注册或交叉投递。`kxed-task` 缓存并校验完整 `Tasks` declaration set；直接 package consumer 与 facade 获得相同的 reserved kind、duplicate identity、Task mode、Trigger、Cron 数量、id 长度和 5/6/7-field expression拒绝。facade 只增加跨 capability wire kind collision 和 builder 声明一致性校验。未注册类型、重复日程和 128-bit Event codec collision都在启动时返回明确错误，不 panic，并列出完整身份。
+宏通过 inventory 注册类型和 handler。`#[task]` 与 `#[event]` 的 inventory 声明集在 App 启动时由默认 assembly 无条件校验，不需要 builder 调用；不生成文件，也不创建第二套 runtime。Task、result dispatch 和 Event 的内部身份都包含 `module_path`，同一 binary 中不同 module 的同名声明不会误注册或交叉投递。`kxed-task` 缓存并校验完整 `Tasks` declaration set；直接 package consumer 与 facade 获得相同的 reserved kind、duplicate identity、声明总数（`MAX_STORE_DECLARATIONS`，4096，超出返回 `TooManyDeclarations`）、Task mode、Trigger、Cron 数量、id 长度和 5/6/7-field expression拒绝。facade 只增加跨 capability wire kind collision 和 builder 声明一致性校验。未注册类型、重复日程和 128-bit Event codec collision都在启动时返回明确错误，不 panic，并列出完整身份。
 
 `RuntimeConfig` 由 facade 持有且字段不公开。`RuntimeConfig::load()` 使用统一配置入口；`RuntimeConfig::from_repository(repository)` 使用应用已经组装的 Repository；`RuntimeConfig::ephemeral()` 为测试和嵌入分配 loopback 临时端口。`kxed` facade 与 `kxed::prelude` 不公开 FabricConfig、NodeId、generation、成员地址、路由操作或节点职责类型，默认 assembly 只从第 11 节 typed config 派生执行能力，facade 不提供任何读取 Fabric 状态的 typed accessor。直接依赖 `kxed-core` 或 `kxed-fabric` 的 low-level assembly 可以使用公开的 `ProcessCapabilities`、`NodeCapabilities` 和 `FabricConfig`；这些类型不进入 `kxed::prelude` 或 facade 根命名空间。任何显式把 `kxed-fabric` 列入自己 Cargo.toml 的 crate（包括 custom Plugin）都能从通用 `AppState` 经 `TypeId` 取回同一份 `FabricHandle`。这条路径与 direct assembly 同级，不受 N=1/N>1 一致性承诺保护。
 
@@ -395,7 +395,7 @@ retry 只能来自 `TaskOptions::retry`，其 `max_attempts`、backoff、attempt
 
 持久 Cron 使用数据库时间扫描到期计划。接纳 Task、保存 occurrence 和推进游标在同一个事务中完成，多个扫描者竞争时只提交一个 occurrence。重启不需要重新注册计划，落后的游标按有界批次补跑；不会因进程停止而直接跳过积压。计划重建使用新的 incarnation，旧 handle、迟到取消和旧扫描结果不能影响新代次。取消和查询直接访问共享存储，不依赖原提交进程。
 
-持久 `CronScheduleId` 按 5 field 的字面展开（前置 `0`、追加 `*`，不换算 day-of-week）派生，数字 day-of-week 换算不改变已落库计划的 id。5 field 与其字面 7 field 展开因此共享 id。两者按各字段展开后的取值集合比较，而不是按字面：`*/2` 与 `1,3,5,7` 这类写法不同但触发时刻相同的两种调用是同一计划，写入相同模板；语义不同时后注册者得到 `IdempotencyConflict`，先注册者保持生效；两种调用各自写入可区分的模板格式。换算之前的版本对两种调用写入相同模板，升级后同 id 的首个 5 field 或 7 field 调用认领这条旧记录：取消旧代次并在同一 id 上按自身语义重建，不留下第二条计划，此后另一种调用得到 `IdempotencyConflict`。未被认领的旧记录继续按引擎编号触发。
+持久 `CronScheduleId` 按 5 field 的字面展开（前置 `0`、追加 `*`，不换算 day-of-week）派生，数字 day-of-week 换算不改变已落库计划的 id。5 field 与其字面 7 field 展开因此共享 id。两者按各字段展开后的取值集合比较，而不是按字面：`*/2` 与 `1,3,5,7` 这类写法不同但触发时刻相同的两种调用是同一计划，写入相同模板；语义不同时后注册者得到 `IdempotencyConflict`，先注册者保持生效；两种调用各自写入可区分的模板格式。换算之前的版本对两种调用写入相同模板，升级后同 id 的首个 5 field 或 7 field 调用认领这条旧记录：取消旧代次并在同一 id 上按自身语义重建，不留下第二条计划，此后另一种调用得到 `IdempotencyConflict`。7 field 调用与旧记录触发集合相同，新代次沿用旧记录的游标，停机期间积压的 occurrence 照常补跑；5 field 调用改为 crontab 语义，新代次从认领时刻之后的首个触发点起算，按旧语义积压的 occurrence 不再补跑。未被认领的旧记录继续按引擎编号触发。
 
 以下 Cron HRW、Seen window、模板宣告和取消传播规则只适用于未安装 TaskStore 的显式内存模式。
 

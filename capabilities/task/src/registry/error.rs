@@ -27,4 +27,9 @@ pub enum TaskRegistrationError {
     InvalidInputLimit { kind: u16 },
     #[error("Task kind {kind} has an invalid result limit")]
     InvalidResultLimit { kind: u16 },
+    #[error(
+        "Task kind {kind} exceeds the limit of {} registered declarations",
+        crate::storage::MAX_STORE_DECLARATIONS
+    )]
+    TooManyDeclarations { kind: u16 },
 }

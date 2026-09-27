@@ -17,6 +17,8 @@ mod error;
 mod graph;
 mod scope;
 mod stored;
+#[cfg(test)]
+mod tests;
 pub use error::TaskRegistrationError;
 use graph::{MapReduceRunner, MapRunner};
 pub(crate) use scope::{ChildSpec, GraphScope};
@@ -175,6 +177,10 @@ impl Registry {
                 identity: T::IDENTITY,
                 version: T::VERSION,
             });
+        }
+        // 领取与 Cron 扫描一次携带全部声明，超出存储请求上限的注册必须在启动前拒绝。
+        if entries.len() >= crate::storage::MAX_STORE_DECLARATIONS {
+            return Err(TaskRegistrationError::TooManyDeclarations { kind: T::KIND });
         }
         entries.insert(
             T::KIND,

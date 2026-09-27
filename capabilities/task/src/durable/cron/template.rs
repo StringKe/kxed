@@ -69,6 +69,11 @@ impl Template {
         legacy.encode().map(Some)
     }
 
+    /// format 4 与其认领的 format 2 旧记录触发集合相同，旧游标对新模板仍然有效。
+    pub fn fires_like_legacy(&self) -> bool {
+        self.format == ENGINE_CLAIMED_FORMAT
+    }
+
     pub fn decode(input: &[u8]) -> Result<Self, TaskStoreError> {
         if input.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::CorruptRecord);

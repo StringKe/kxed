@@ -47,11 +47,15 @@ end
 if op == 'scan' then
     local records = {}
     for _, declaration in ipairs(request.declarations) do
-        local ids = redis.call('ZRANGEBYSCORE', base .. ':cron-ready:' .. declaration, '-inf', now, 'LIMIT', 0, request.limit - #records)
+        -- 本机跳过的计划游标不推进，多取同样条数才能让其后的计划进入扫描页。
+        local ids = redis.call('ZRANGEBYSCORE', base .. ':cron-ready:' .. declaration, '-inf', now, 'LIMIT', 0, request.limit - #records + request.excluded_count)
         for _, id in ipairs(ids) do
             local record = load(cron_key(id))
             if not record or record.type_hash ~= declaration or record.state ~= 0 then fail('CORRUPT') end
-            table.insert(records, cron_reply(record))
+            if request.excluded[id] ~= record.incarnation then
+                table.insert(records, cron_reply(record))
+                if #records >= request.limit then break end
+            end
         end
         if #records >= request.limit then break end
     end
