@@ -131,7 +131,7 @@ SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断�
 
 撤销是软删除：记录写入 `deleted_*` 后立即不可用，`expires_at` 设为撤销时刻加 `revoked_retention_seconds`，与原有效期和闲置到期无关，到期由后台清理物理删除。保留期内可以查询谁在何时撤销了哪条记录。`revoked_retention_seconds = 0` 时撤销直接删除记录。`MemoryAuthStore` 总是直接删除。
 
-AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。失败将 readiness 设为 NotReady，并从 1 秒起按指数退避重试（上限为该 guard 的间隔），重试成功即恢复 Ready，不等满一个间隔。shutdown 和启动回滚取消该任务。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
+AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。失败将 readiness 设为 NotReady，并从 1 秒起按指数退避重试（上限为该 guard 的间隔），重试成功即恢复 Ready，不等满一个间隔。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
 
 ## 配置
 

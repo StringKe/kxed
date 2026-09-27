@@ -816,9 +816,9 @@ host plugin 必须排在所有注册 transform 的 plugin 之后，用 `require:
 行为：
 
 - 全部配置进 `ConfigSection` 并 fail-closed，不在运行期重载；
-- 所有后台工作走 managed task，响应 `stop_token()`；
+- 所有后台工作走 managed task，响应 `stop_token()`；外部调用进行中也要同时等待 stop，drain 排在 Resident 之前，卡住的调用会占用实体停用的预算；
 - `start` 获取的资源在 `drain`/`shutdown` 释放，并有 `Drop` 兜底；
-- 退出预算从 `remaining()` 与 `slice(fraction, floor)` 派生，不写死常量；
+- 退出预算从 `remaining()` 与 `slice(fraction, floor)` 派生，不写死常量；等待外部系统（关闭连接池、发送 quit）只取自己的 `slice`，不等满 `remaining()`，剩余期限由其后的 plugin 共用；
 - 依赖探测抖动用 `not_ready_soft`，不用 `not_ready` 或 `fail`。
 
 不能做：

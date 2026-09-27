@@ -57,6 +57,22 @@ impl RedisTaskStore {
         if drivers.is_empty() {
             return Ok(());
         }
+        // WHY: 重连中的 router 错过 QUIT 的 close 广播且不读命令队列，等它只会耗尽期限，直接 abort
+        if !self
+            .inner
+            .pool
+            .clients()
+            .iter()
+            .all(|client| client.is_connected())
+        {
+            for driver in drivers.iter() {
+                driver.abort();
+            }
+            for driver in drivers.drain(..) {
+                let _ = driver.await;
+            }
+            return Ok(());
+        }
         let mut result = tokio::time::timeout_at(deadline, self.inner.pool.quit())
             .await
             .map_err(crate::storage::backend::unavailable)

@@ -235,10 +235,17 @@ impl Plugin for AuthPlugin {
                 as_actor(Actor::janitor(), async move {
                     loop {
                         tokio::select! {
+                            biased;
                             _ = stop.cancelled() => return Ok(()),
                             _ = tokio::time::sleep_until(janitor.next_due()) => {}
                         }
-                        if janitor.run_due().await {
+                        // WHY: drain 在 Resident 之前逐 plugin 等 managed task，卡住的存储调用不能吃掉实体 deactivate 的预算；中断的清理由下次启动重做
+                        let healthy = tokio::select! {
+                            biased;
+                            _ = stop.cancelled() => return Ok(()),
+                            healthy = janitor.run_due() => healthy,
+                        };
+                        if healthy {
                             health.ready();
                         } else {
                             health.not_ready_soft("authentication store cleanup failed");

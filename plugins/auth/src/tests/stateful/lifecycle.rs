@@ -14,6 +14,7 @@ use std::{
 struct MonitoredStore {
     inner: MemoryAuthStore,
     fail: AtomicBool,
+    stall: AtomicBool,
     cleanups: AtomicUsize,
     full_batches: AtomicUsize,
 }
@@ -23,6 +24,7 @@ impl MonitoredStore {
         Self {
             inner: MemoryAuthStore::new(16).unwrap(),
             fail: AtomicBool::new(false),
+            stall: AtomicBool::new(false),
             cleanups: AtomicUsize::new(0),
             full_batches: AtomicUsize::new(0),
         }
@@ -87,6 +89,9 @@ impl AuthStore for MonitoredStore {
     fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
         Box::pin(async move {
             self.cleanups.fetch_add(1, Ordering::SeqCst);
+            if self.stall.load(Ordering::SeqCst) {
+                std::future::pending::<()>().await;
+            }
             self.health().await?;
             let backlog =
                 self.full_batches
@@ -139,6 +144,36 @@ async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
     let count = store.cleanups.load(Ordering::SeqCst);
     tokio::time::sleep(Duration::from_millis(1_100)).await;
     assert_eq!(store.cleanups.load(Ordering::SeqCst), count);
+}
+
+/// 卡住的存储清理在 stop 时立即放弃：drain 逐 plugin 等 managed task，等满期限会让其后的 Resident deactivate 拿不到预算。
+#[tokio::test]
+async fn a_stalled_cleanup_stops_with_the_plugin() {
+    let store = Arc::new(MonitoredStore::new());
+    store.stall.store(true, Ordering::SeqCst);
+    let mut running = PluginHarness::new()
+        .config_override("auth.stateful.cleanup_interval_seconds", 1)
+        .config_override("auth.stateful.operation_timeout_seconds", 60)
+        .plugin(AuthPlugin::new().with_store(store.clone()))
+        .boot()
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while store.cleanups.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    let started = std::time::Instant::now();
+    let result = running.shutdown().await;
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "the stalled cleanup held drain for {elapsed:?}; {result:?}"
+    );
+    result.unwrap();
 }
 
 /// 清理失败后按短退避重试，存储恢复后 readiness 在远小于间隔的时间内回到 Ready。

@@ -175,6 +175,34 @@ async fn shutdown_closes_the_published_sqlite_pool() {
     assert!(connection.ping().await.is_err());
 }
 
+/// 借出未还的连接让连接池关闭一直等下去；shutdown 只等自己的切片，不耗尽其后 plugin 的预算。
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn a_leaked_connection_does_not_hold_shutdown_until_the_deadline() {
+    use sea_orm::TransactionTrait;
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(repository("sqlite::memory:"))
+        .unwrap();
+    manager.register(SeaOrmPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let connection = manager.app_state().require::<DatabaseConnection>().unwrap();
+    let leaked = connection.begin().await.unwrap();
+
+    let started = std::time::Instant::now();
+    let error = manager.shutdown().await.unwrap_err();
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(4),
+        "database close waited {elapsed:?} for a connection that is never returned"
+    );
+    assert!(
+        error.to_string().contains("database close timed out"),
+        "{error}"
+    );
+    drop(leaked);
+}
+
 #[cfg(feature = "sqlite")]
 #[tokio::test]
 async fn probe_failure_degrades_readiness_without_closing_admission() {

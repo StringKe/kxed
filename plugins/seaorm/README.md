@@ -42,7 +42,7 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 
 Plugin start 在 startup timeout 内建立 SeaORM pool，成功后发布 `DatabaseConnection`，state 冲突时在剩余 startup 预算内关闭新 pool；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。request acquire 不增加逐次 ping；managed periodic probe 先探测再等待地负责 readiness。探测先在业务池上 ping；在 `database.health_check_timeout_ms` 内拿不到池连接时，改用 ready 阶段建立的独立单连接探测池复查，由复查结果决定这次探测成败，所以业务把池占满不会让 readiness 转红，数据库本身无响应仍会。单次探测失败不改变 readiness：连续失败达到 `database.health_failure_threshold` 才把本 plugin 的 readiness 转红，随后任意一次成功立即恢复 ready。降级只作用于 `/readyz`，不关闭进程 admission，也不把本进程移出 Resident 放置候选集，因此一次数据库抖动只摘 LB 流量、不触发实体冷迁移。
 
-shutdown 在 framework 剩余 deadline 内调用 SeaORM close。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query、transaction、entity 和 migration API 继续由 SeaORM 提供。
+shutdown 调用 SeaORM close，只等待 lifecycle 总窗口的 10%（至少 250 ms，不超过剩余 deadline）。连接池关闭要等全部借出的连接归还，泄漏的连接会让它一直等下去，到期后记 `database close timed out`，其后 plugin 的 shutdown 共用剩下的期限。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query、transaction、entity 和 migration API 继续由 SeaORM 提供。
 
 ## 审计实体
 

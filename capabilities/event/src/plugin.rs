@@ -9,6 +9,12 @@ use kxed_core::plugin::{
 };
 use kxed_fabric::FabricHandle;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::sync::watch;
+
+/// 在途 handler 只拿总窗口的一小段收尾，其后 Presence 的最终快照与各 plugin 的 shutdown 共用剩余期限。
+const HANDLER_DRAIN_FRACTION: f32 = 0.1;
+const HANDLER_DRAIN_FLOOR: Duration = Duration::from_millis(100);
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EventCapability;
@@ -18,6 +24,7 @@ impl PluginCapability for EventCapability {}
 pub struct EventPlugin {
     declarations: Events,
     service: Option<Arc<EventService>>,
+    abandon: watch::Sender<Option<Instant>>,
 }
 
 impl EventPlugin {
@@ -25,6 +32,7 @@ impl EventPlugin {
         Self {
             declarations,
             service: None,
+            abandon: watch::Sender::new(None),
         }
     }
 
@@ -78,7 +86,10 @@ impl Plugin for EventPlugin {
             let service = ctx.provide(service)?;
             self.service = Some(service.clone());
             for (index, runner) in runners.into_iter().enumerate() {
-                ctx.spawn(format!("subscriber:{index}"), runner.run())?;
+                ctx.spawn(
+                    format!("subscriber:{index}"),
+                    runner.run(self.abandon.subscribe()),
+                )?;
             }
             install_active(&service)
         })
@@ -91,8 +102,10 @@ impl Plugin for EventPlugin {
         })
     }
 
-    fn drain<'a>(&'a mut self, _ctx: PluginDrain) -> PluginFuture<'a> {
+    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
         Box::pin(async move {
+            let grace = ctx.slice(HANDLER_DRAIN_FRACTION, HANDLER_DRAIN_FLOOR);
+            self.abandon.send_replace(Some(Instant::now() + grace));
             if let Some(service) = &self.service {
                 service.deactivate();
                 clear_active(service);

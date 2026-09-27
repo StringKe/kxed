@@ -4,6 +4,12 @@ use crate::{
 };
 use std::sync::Arc;
 
+/// 自建存储的关闭只拿总窗口的一小段：期限共享给其后所有 plugin 的 shutdown。
+#[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
+const STORE_CLOSE_FRACTION: f32 = 0.1;
+#[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
+const STORE_CLOSE_FLOOR: std::time::Duration = std::time::Duration::from_millis(250);
+
 pub struct TaskPlugin {
     settings: TaskSettings,
     adapter: Arc<dyn TaskRouteAdapter>,
@@ -261,7 +267,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
             if let Some(store) = self.owned_redis.take() {
                 self.store = None;
                 let close = store
-                    .close_for(ctx.remaining())
+                    .close_for(ctx.slice(STORE_CLOSE_FRACTION, STORE_CLOSE_FLOOR))
                     .await
                     .map_err(|error| error.to_string());
                 return match (result, close) {
@@ -273,7 +279,8 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
             #[cfg(feature = "storage-sql")]
             if let Some(store) = self.owned_store.take() {
                 self.store = None;
-                let close = tokio::time::timeout(ctx.remaining(), store.close())
+                let budget = ctx.slice(STORE_CLOSE_FRACTION, STORE_CLOSE_FLOOR);
+                let close = tokio::time::timeout(budget, store.close())
                     .await
                     .map_err(|_| "Task storage close timed out".to_owned())
                     .and_then(|result| result.map_err(|error| error.to_string()));

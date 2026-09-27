@@ -55,6 +55,14 @@ impl FakeRedis {
         self.behaviour.open.load(Ordering::SeqCst)
     }
 
+    /// 断开已建连接但保留 listener：重连能建立 TCP，握手却等不到回复。
+    pub fn stall_reconnects(&self) {
+        self.go_silent();
+        for task in self.tasks.lock().unwrap().drain(1..) {
+            task.abort();
+        }
+    }
+
     /// 关闭 listener 与全部已建连接，之后的重连都会被拒绝。
     pub fn kill(&self) {
         for task in self.tasks.lock().unwrap().drain(..) {

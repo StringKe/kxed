@@ -1,7 +1,8 @@
 use crate::logs::Logs;
 use crate::server::FakeRedis;
-use crate::{eventually, manager, redis_status};
+use crate::{eventually, manager, redis_status, POOL_SIZE};
 use kxed_core::plugin::{PluginError, PluginPhase};
+use std::time::{Duration, Instant};
 use tracing::Level;
 
 #[tokio::test]
@@ -73,6 +74,41 @@ async fn health_degrades_after_the_threshold_and_recovers_on_one_success() {
     );
 
     manager.shutdown().await.unwrap();
+    eventually("shutdown to close every connection", || {
+        server.open_connections() == 0
+    })
+    .await;
+}
+
+/// 重连握手中的 client 收不到 QUIT，shutdown 不能等满剩余期限，否则其后 plugin 的 shutdown 拿不到预算。
+#[tokio::test]
+async fn shutdown_during_a_stalled_reconnect_does_not_wait_out_the_deadline() {
+    let server = FakeRedis::start().await;
+    let mut manager = manager(
+        server.url(),
+        &[
+            ("redis.connection_timeout_ms", 60_000),
+            ("redis.command_timeout_ms", 60_000),
+            ("redis.reconnect_min_delay_ms", 1),
+            ("redis.reconnect_max_delay_ms", 1),
+        ],
+    );
+    manager.boot().await.unwrap();
+    let accepted = server.accepted_connections();
+    server.stall_reconnects();
+    eventually("every client to stall in a reconnect handshake", || {
+        server.accepted_connections() >= accepted + POOL_SIZE as usize
+    })
+    .await;
+
+    let started = Instant::now();
+    let result = manager.shutdown().await;
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed < Duration::from_secs(3),
+        "redis shutdown waited {elapsed:?} for a QUIT that cannot be delivered; {result:?}"
+    );
+    result.unwrap();
     eventually("shutdown to close every connection", || {
         server.open_connections() == 0
     })

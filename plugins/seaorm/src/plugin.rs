@@ -10,8 +10,13 @@ use kxed_core::plugin::{
 use kxed_core::ExposeSecret;
 use sea_orm::{Database, DatabaseConnection};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::time::{sleep, timeout};
+
+/// 连接池关闭要等全部借出连接归还，泄漏的连接会让它等满剩余期限；只给总窗口的一小段，
+/// 期限共享给其后所有 plugin 的 shutdown。
+const CLOSE_FRACTION: f32 = 0.1;
+const CLOSE_FLOOR: Duration = Duration::from_millis(250);
 
 pub struct DatabaseCapability;
 
@@ -128,14 +133,16 @@ impl Plugin for SeaOrmPlugin {
 
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
+            let deadline = Instant::now() + ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR);
+            let left = || deadline.saturating_duration_since(Instant::now());
             let probe = match self.probe.take() {
-                Some(probe) => close_connection(&probe, ctx.remaining()).await,
+                Some(probe) => close_connection(&probe, left()).await,
                 None => Ok(()),
             };
             let Some(connection) = self.connection.take() else {
                 return probe;
             };
-            let closed = close_connection(&connection, ctx.remaining()).await;
+            let closed = close_connection(&connection, left()).await;
             self.keepalive = None;
             closed.and(probe)
         })

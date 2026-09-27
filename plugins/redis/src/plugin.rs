@@ -8,6 +8,11 @@ use kxed_core::plugin::{
     PluginShutdown, PluginStart,
 };
 use std::sync::Arc;
+use std::time::Duration;
+
+/// QUIT 与 router join 只拿总窗口的一小段：期限共享给其后所有 plugin 的 shutdown。
+const CLOSE_FRACTION: f32 = 0.1;
+const CLOSE_FLOOR: Duration = Duration::from_millis(250);
 
 pub struct RedisCapability;
 
@@ -102,9 +107,13 @@ impl Plugin for RedisPlugin {
     fn shutdown<'a>(&'a mut self, ctx: PluginShutdown) -> PluginFuture<'a> {
         Box::pin(async move {
             let tasks = self.connections.take();
+            let limit = ctx.slice(CLOSE_FRACTION, CLOSE_FLOOR);
             match self.pool.take() {
-                Some(pool) => close_pool(pool.quit(), tasks, ctx.remaining()).await,
-                None => abort_and_join(tasks)
+                // WHY: 重连中的 router 错过 QUIT 的 close 广播且不读命令队列，等它只会耗尽期限，直接 abort
+                Some(pool) if pool.clients().iter().all(|client| client.is_connected()) => {
+                    close_pool(pool.quit(), tasks, limit).await
+                }
+                _ => abort_and_join(tasks)
                     .await
                     .errors
                     .into_iter()

@@ -532,7 +532,7 @@ eligible set 由启用 `tasks.execution.enabled` 且 execution gate 仍 acceptin
 
 跨进程那一份字节套 identity 加 version 信封：`EventFrameHead { magic, identity, version }` 用 postcard 编码，payload 以 tail 形式附在头后不再套长度前缀，接收方按头长切片零拷贝取回，校验通过、确定有本机 subscriber 后才复制一次：切片共享整块 Fabric 读缓冲（8KiB 起，随大帧增长），排队期间按 payload 长度计费会低估实际保留的内存。5 字节 varint magic 常量前缀让接收侧把没有信封的裸 payload 一眼判成坏帧而不是错解。接收侧 identity 命中订阅后逐字比较 version，不匹配则静默丢弃并让 `kxed_event_version_mismatch_total{identity}` 加一，同时写一条只含稳定分类与 identity 的 warn。丢弃而不回错是有意取舍：Event 是 fire-and-forget，发送方没有应答通道能承接拒绝，把错误回传给本机 mailbox 只会污染日志而救不回那一帧。帧解不开或 identity 与 topic 不同名是坏帧而不是版本取舍，返回 `NoRoute` 并计入 `kxed_event_wire_reject_total`。本机 fanout 不经信封：`emit` 把原始 payload 直接交给本进程 subscriber，同一个 binary 内版本恒等。信封占同一个帧预算，因此单 Event 有效 payload 上限收窄为 `MAX_PAYLOAD - 13 - identity.len()`，超限在本机 fanout 之前就返回 `TooLarge`。
 
-subscriber item/byte 或 process byte admission 满时丢弃相应投递并增加 event drop；固定 `scope=process_bytes|subscriber_bytes|subscriber_items` counter 区分原因，`kxed_event_inflight_bytes` 读取 process permit 用量。Closed subscriber 被移除。consumer 在原 task 内把 payload 直接移入 bridge，并显式把两级 permit 保留到 handler 完成，不创建 per-event task 或 payload copy。`DecodeRejected` 不调用 handler，增加无 label 的 `kxed_event_decode_reject_total` 并写包含稳定分类和静态 identity、但不含 payload 的 warn。每次 bridge 调用有 unwind boundary，panic 增加 `kxed_event_panic_total`；decode reject 或 panic 后 consumer 都继续处理下一条 Event。handler future 在 task-local scope 中直接 poll，因此 `TaskService::submit` 和宏生成 submit method 都不能从 `#[on]` 接纳 Task。handler task 由 Runtime 持有并在 shutdown join。Event 不做 replay、retry 或持久化。
+subscriber item/byte 或 process byte admission 满时丢弃相应投递并增加 event drop；固定 `scope=process_bytes|subscriber_bytes|subscriber_items` counter 区分原因，`kxed_event_inflight_bytes` 读取 process permit 用量。Closed subscriber 被移除。consumer 在原 task 内把 payload 直接移入 bridge，并显式把两级 permit 保留到 handler 完成，不创建 per-event task 或 payload copy。`DecodeRejected` 不调用 handler，增加无 label 的 `kxed_event_decode_reject_total` 并写包含稳定分类和静态 identity、但不含 payload 的 warn。每次 bridge 调用有 unwind boundary，panic 增加 `kxed_event_panic_total`；decode reject 或 panic 后 consumer 都继续处理下一条 Event。handler future 在 task-local scope 中直接 poll，因此 `TaskService::submit` 和宏生成 submit method 都不能从 `#[on]` 接纳 Task。handler task 由 Runtime 持有并在 shutdown join。handler 没有取消信号：EventPlugin drain 从总窗口切出 10%（至少 100 ms）的收尾时间，到期时 drop 在途与排队的 handler 并记 `event handler drain slice elapsed`，挂住的 `#[on]` 不会让 Presence 最终快照与后续 shutdown 失去预算。Event 不做 replay、retry 或持久化。
 
 Event 的发送顺序为 body 预算预检、service 准入检查、完整 frame 编码、本机 fanout、Fabric tell。完整 frame 编码包含 identity、version 与 payload 的总长度检查，发生在第一次本机 enqueue 前；body budget 的饱和减法不能证明空 payload 的信封一定可编码。这只提前已有的一次 frame 编码，不增加编码次数或 payload 副本。
 
@@ -833,6 +833,34 @@ signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Pl
 6. Mailbox 的 Drain completion barrier 等待 Task，期限到达后取消并 join 剩余 handler，再关闭本机 route admission，在剩余预算内等待已接纳 tell 和 ask。Resident kind 26/27/28 不随之关闭，这段等待也不计它们的在途调用：已激活实体服务到 Resident 自己的 drain，接管方的 release 询问在交接期间照常得到回答，在途调用由 Resident drain 排空。Task 清理先于 custom plugin 的 managed service 停止。随后逐节点逆拓扑执行 `close scope -> drain -> finish tasks`；async task 完成或 abort 后 join，blocking task 到期后取消排队项并停止观察运行中 closure。`HandlerSlot` 继续接受 `KIND_PRESENCE_PUT/EVICT/SYNC`，使并行退出的进程能够确认最终 Presence 快照。
 7. Event、Presence 和 custom service 按相同 ownership 收口。全部 plugin node drained 后才逆拓扑 shutdown，清空 per-App state，并把 plugin lifecycle 置为 stopped 或 failed。
 8. Runtime 停止 operational state 后，FabricKernel 最后关闭 mailbox handler、session、ask/ack、membership、chitchat 和全部 owned task；清理 active runtime，汇总 plugin 与 Fabric error 返回。
+
+停机路径上的每个等待点都有上界。约束分三类：「HTTP 切片」是 Transport 从总窗口切出的 10%（至少 100 ms）；「自有切片」是该步骤按 `ctx.slice` 取的一段或为后续步骤预留的一段；「全局剩余」只受 12 秒绝对 deadline 约束，这类等待要么只运行收到停机信号即退出的框架代码，要么排在 Resident drain 之后。到期动作里的 join 都发生在 abort 或取消之后，future 在下一次 poll 析构；同步阻塞线程的代码不在此保证内，按上文 blocking operation 的规则处理。
+
+| 顺序 | 等待点 | 约束 | 到期动作 |
+| --- | --- | --- | --- |
+| begin_drain | 每个 plugin 的 `begin_drain` hook | 自有切片：剩余时间的 25% 按 plugin 数均分 | drop hook future，记 lifecycle timeout |
+| Transport | 在途 HTTP 请求交回 permit | HTTP 切片 | 进入连接收口 |
+| Transport | accept 循环、HTTP server、expiry 等 runtime task join | 全局剩余，收到停机信号即退出 | abort 全部未 drain 的 task 后 join |
+| Transport | 已接纳 UDP handler | HTTP 切片 | abort receive task，记 `UDP handler drain slice elapsed` |
+| Transport | 已建 HTTP 连接（SSE、long-poll） | HTTP 切片；取消后的收敛用全局剩余 | 取消连接，记 `HTTP connection drain slice elapsed`；收敛越过 deadline 记 `exceeded the shutdown deadline` 并 abort 其余 task |
+| Transport | UDP writer | 全局剩余，只做 socket 写 | abort 后 join |
+| Transport | TCP、WebSocket 连接 task | handler 随停机信号 drop；writer 1 秒 per-connection deadline；join 用全局剩余 | abort 后 join |
+| Mailbox | Task barrier `drain_for` | 自有切片：剩余减去 `max(总窗口 25%, 1s)` 的预留 | 进入 `shutdown_for` |
+| Mailbox | Task `shutdown_for`（handoff、durable 领取、scheduler、janitor） | 自有切片：剩余减去半份预留；abort 后的 join 最长 `control_deadline` | abort scheduler 与 handler 后 join |
+| Mailbox | 本机 route 的在途 tell/ask | 全局剩余；`#[dispatch]` ask 受调用方 ask deadline 约束 | 记 `mailbox inbound drain timed out` |
+| custom plugin | `drain` hook 与 managed task | 全局剩余；官方 plugin 的 managed task 在等待间隙响应 stop，auth 清理同时放弃进行中的存储调用，Livecell 过期清扫跑完当前一轮 `drop_component` | drop hook future；abort task 后 join，记 `tasks exceeded` |
+| Task | `TaskPlugin::drain` 再次 `drain_for` 与 `shutdown_for` | 全局剩余，barrier 已排空时立即返回 | 同 Mailbox 行 |
+| Resident | 在册实体 `deactivate` | `min(call_timeout + deactivate_timeout + 10%≥250ms, 剩余 − 10%≥250ms)` | abort actor 后在预留内 join，返回 cleanup error |
+| Event | 在途 `#[on]` handler | 自有切片：10%，至少 100 ms | drop handler，记 `event handler drain slice elapsed` |
+| Presence | drain 与 shutdown 的 Evict 与最终 Empty | `min(剩余, 1s)` | 返回错误，保持 drained 未完成 |
+| shutdown | Resident abort 后 join | `max(剩余, 250ms)` | 返回 cleanup error |
+| shutdown | Task `shutdown_for`；自建存储关闭 | `shutdown_for` 用全局剩余；存储关闭用自有切片 10%（至少 250 ms），Redis 存储任一 client 重连中时直接 abort | abort driver 后 join |
+| shutdown | Redis quit 与 router join | 自有切片 10%（至少 250 ms）；任一 client 重连中时不发 quit 直接 abort | abort 后 join |
+| shutdown | SeaORM 连接池 close | 自有切片 10%（至少 250 ms） | 记 `database close timed out` |
+| shutdown | cache pending task、Livecell 页面 `drop_component` 等其余 hook | 全局剩余 | drop hook future |
+| Fabric | final shutdown | 独立 3 秒 deadline | abort owned task |
+
+`crates/kxed/tests/shutdown_budget_matrix.rs` 让流式 HTTP 响应、UDP handler、TCP handler、Task 与 `#[on]` handler 逐个挂住并同时挂住，验证 Resident 仍以 `Shutdown` 停用、停机在窗口内返回且没有步骤越过全局 deadline。
 
 Fabric task registry 使用重复 drain，处理 accept/mesh 在观察 shutdown 前注册 child 的竞态。session shutdown abort 并 await reader、consumer、writer 及其 monitor；运行期任一 child 异常退出先关闭 Session 并进入 Fabric health，ask/ack slot 明确完成为 Closed 或 PeerDead。
 
