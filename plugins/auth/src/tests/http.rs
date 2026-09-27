@@ -232,3 +232,42 @@ async fn a_bearer_identity_expires_when_the_jwt_leaves_its_accepted_window() {
     );
     manager.shutdown().await.unwrap();
 }
+
+/// jsonwebtoken 接受浮点 exp，身份必须带上同一到期时刻；无法表示为 SystemTime 的 exp 被拒绝而不是 panic。
+#[tokio::test]
+async fn float_and_unrepresentable_exp_keep_the_identity_expiry_contract() {
+    let (router, mut manager) = boot(repository(AuthPolicy::Required, &[], 8_192)).await;
+    let issued = jsonwebtoken::get_current_timestamp();
+    let signed = |exp: serde_json::Value| {
+        let mut header = jsonwebtoken::Header::new(Algorithm::HS256);
+        header.kid = Some("main".to_owned());
+        let claims = serde_json::json!({
+            "sub": "alice", "tenant": "tenant-a", "role": "admin",
+            "iss": "https://issuer.example", "aud": "kxed-api", "exp": exp,
+        });
+        jsonwebtoken::encode(
+            &header,
+            &claims,
+            &jsonwebtoken::EncodingKey::from_secret(KEY),
+        )
+        .unwrap()
+    };
+
+    let float = signed(serde_json::json!(issued as f64 + 600.4));
+    let response = router
+        .clone()
+        .oneshot(request("/private/expiry", Some(&float)))
+        .await
+        .unwrap();
+    let (status, body) = response_body(response).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body.parse::<u64>().unwrap(), issued + 600 + 30);
+
+    let huge = signed(serde_json::json!(9_300_000_000_000_000_000_u64));
+    let response = router
+        .oneshot(request("/private/expiry", Some(&huge)))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    manager.shutdown().await.unwrap();
+}

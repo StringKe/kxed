@@ -101,10 +101,14 @@ impl JwtVerifier {
         }
         let data = decode::<Value>(token, &key.key, &key.validation).map_err(|_| ())?;
         // 与 HTTP 校验同一接受窗口：exp 加 clock skew 之后这张 JWT 不再被接受。
-        let expires_at =
-            data.claims.get("exp").and_then(Value::as_u64).map(|exp| {
-                UNIX_EPOCH + Duration::from_secs(exp.saturating_add(key.validation.leeway))
-            });
+        let expires_at = match data.claims.get("exp") {
+            Some(exp) => {
+                let exp = numeric_date(exp).ok_or(())?;
+                let accepted = Duration::from_secs(exp.saturating_add(key.validation.leeway));
+                Some(UNIX_EPOCH.checked_add(accepted).ok_or(())?)
+            }
+            None => None,
+        };
         let identity = self.identity.build_identity(data.claims)?;
         Ok(Arc::new(match expires_at {
             Some(expires_at) => identity.with_expires_at(expires_at),
@@ -146,6 +150,14 @@ impl IdentityMapping {
         }
         identity.with_metadata(metadata).map_err(|_| ())
     }
+}
+
+/// 与 jsonwebtoken 的 NumericDate 解析一致：浮点 exp 同样被它接受，这里必须得到同一个到期时刻。
+fn numeric_date(value: &Value) -> Option<u64> {
+    value.as_u64().or_else(|| {
+        let value = value.as_f64()?;
+        (value.is_finite() && value >= 0.0 && value < u64::MAX as f64).then(|| value.round() as u64)
+    })
 }
 
 fn take_string(

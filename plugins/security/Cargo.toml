@@ -9,7 +9,7 @@ documentation = "https://docs.rs/kxed-plugin-security"
 readme = "README.md"
 
 [dependencies]
-axum = { version = "0.8", features = ["ws"] }
+axum = "0.8"
 http-body-util = "0.1"
 kxed-core = { version = "0.1.0", path = "../../crates/core" }
 serde = { version = "1", features = ["derive"] }
@@ -26,6 +26,7 @@ tower-http = { version = "0.6.6", features = [
 url = "2"
 
 [dev-dependencies]
+axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 tokio-tungstenite = "0.29"
 tower = { version = "0.5", features = ["util"] }

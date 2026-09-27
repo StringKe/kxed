@@ -194,6 +194,31 @@ async fn a_failed_recheck_is_reported_while_the_pool_is_saturated() {
     assert!(matches!(result, Err(ProbeError::Failed(_))));
 }
 
+/// acquire 期限早于探测期限时，池占满以 `ConnectionAcquire(Timeout)` 返回，同样转给复查池。
+#[tokio::test]
+async fn an_acquire_timeout_on_a_saturated_pool_is_rechecked_not_failed() {
+    let mut options = ConnectOptions::new("sqlite::memory:");
+    options
+        .max_connections(1)
+        .acquire_timeout(Duration::from_millis(100));
+    let connection = Database::connect(options).await.unwrap();
+    let transaction = connection.begin().await.unwrap();
+    let fallback = Database::connect("sqlite::memory:").await.unwrap();
+
+    let started = std::time::Instant::now();
+    let result = probe(&connection, &fallback, Duration::from_secs(5)).await;
+    let elapsed = started.elapsed();
+    drop(transaction);
+    assert!(
+        result.is_ok(),
+        "a saturated pool must not count as a database failure"
+    );
+    assert!(
+        elapsed < Duration::from_secs(2),
+        "acquire timeout must end the first ping: {elapsed:?}"
+    );
+}
+
 /// 启动回滚时关闭超时，返回的错误仍以原始启动错误为首因。
 #[tokio::test]
 async fn rollback_close_failure_keeps_the_start_error_as_primary() {

@@ -141,6 +141,35 @@ async fn store_failure_prevents_startup_and_cleanup_is_owned_until_shutdown() {
     assert_eq!(store.cleanups.load(Ordering::SeqCst), count);
 }
 
+/// 清理失败后按短退避重试，存储恢复后 readiness 在远小于间隔的时间内回到 Ready。
+#[tokio::test]
+async fn failed_cleanup_retries_before_the_next_interval() {
+    let store = Arc::new(MonitoredStore::new());
+    let mut running = PluginHarness::new()
+        .config_override("auth.stateful.cleanup_interval_seconds", 5)
+        .plugin(AuthPlugin::new().with_store(store.clone()))
+        .boot()
+        .await
+        .unwrap();
+    store.fail.store(true, Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_secs(7), async {
+        while running.status::<AuthPlugin>().unwrap().ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    store.fail.store(false, Ordering::SeqCst);
+    tokio::time::timeout(Duration::from_millis(2_500), async {
+        while !running.status::<AuthPlugin>().unwrap().ready {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("恢复不应等满 5 秒间隔");
+    running.shutdown().await.unwrap();
+}
+
 /// 删满一批时立即清理下一批，积压不按每个间隔一批消化。
 #[tokio::test]
 async fn full_cleanup_batches_continue_without_waiting_for_the_interval() {
