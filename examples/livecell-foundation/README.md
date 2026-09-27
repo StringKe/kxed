@@ -56,7 +56,7 @@ Count 按钮每次点击加一并弹一条 toast。切到 `/b` 之后 `/a` 的�
 
 ### 上传
 
-Avatar 字段的 `UploadHandler`（`src/upload.rs`）按文件头判定类型，只接受 PNG、JPEG、GIF 与 WebP，单个文件最多 5 MiB。客户端声明的 content type 与 `accept="image/*"` 都不参与判定，响应里的 content type 取自文件头。字节存进进程内存，token 是 `memory:<page>/<field>`：同一 page 字段再次上传会替换旧文件，全部上传合计超过 64 MiB 时淘汰最早的条目，匿名页面反复上传不会让内存无界增长。上传成功后页面出现 `Uploaded <文件名>`，非图片文件被 handler 拒绝。
+Avatar 字段的 `UploadHandler`（`src/upload.rs`）按文件头判定类型，只接受 PNG、JPEG、GIF 与 WebP，单个文件最多 5 MiB。客户端声明的 content type 与 `accept="image/*"` 都不参与判定，响应里的 content type 取自文件头。字节存进进程内存，token 是 `memory:<page>/<field>`：同一 page 字段再次上传会替换旧文件，全部上传合计超过 64 MiB 或 4096 条时淘汰最早的条目，匿名页面反复上传不会让内存无界增长。上传成功后页面出现 `Uploaded <文件名>`，非图片文件被 handler 拒绝。
 
 ### `/users` 表格
 
@@ -117,6 +117,6 @@ cargo clippy --locked -p kxed-example-livecell-foundation --all-targets -- -D wa
 cargo xtask code-shape
 ```
 
-单元测试直接调用服务端函数：上传按文件头判定、单文件与总字节上限；便签 Resource 的 create、update、delete 与 find，`rename`、`append_suffix`、`add_sample` 三个动作的目标与授权；用户表的行归档、批量归档与汇总。浏览器交互仍按上文手工步骤确认。
+单元测试直接调用服务端函数：上传按文件头判定、单文件、总字节与条目数上限；便签 Resource 的 create、update、delete 与 find，`rename`、`append_suffix`、`add_sample` 三个动作的目标与授权；用户表的行归档、批量归档与汇总。浏览器交互仍按上文手工步骤确认。
 
 多进程行为不在这个 example 的范围内，由 [`examples/livecell-cluster`](../livecell-cluster/README.md) 与 `cargo xtask livecell-cluster-smoke` 证明。SDUI 扩展点由 [`examples/livecell-custom-field`](../livecell-custom-field/README.md) 证明。

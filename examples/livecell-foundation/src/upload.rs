@@ -1,17 +1,24 @@
 use kxed::plugins::livecell::{UploadHandler, UploadRequest, UploadedFile};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
 pub(crate) const MAX_UPLOAD_BYTES: usize = 5 * 1024 * 1024;
 pub(crate) const MAX_STORED_BYTES: usize = 64 * 1024 * 1024;
+pub(crate) const MAX_STORED_ENTRIES: usize = 4096;
 
-/// 进程内演示存储：每个 page 字段只留最后一次上传，超出总预算时淘汰最早的条目，
-/// 匿名页面反复上传也不会让常驻内存无界增长。
+/// 进程内演示存储：每个 page 字段只留最后一次上传，超出字节或条目预算时淘汰最早的条目。
+/// 条目数单独设限，因为 3 字节的 JPEG 头几乎不占字节预算，key 与表项开销却照样累积。
 #[derive(Default)]
 pub(crate) struct UploadStore {
-    files: HashMap<String, Vec<u8>>,
-    order: VecDeque<String>,
+    files: HashMap<String, Stored>,
+    order: BTreeMap<u64, String>,
+    next: u64,
     bytes: usize,
+}
+
+struct Stored {
+    sequence: u64,
+    bytes: Vec<u8>,
 }
 
 impl UploadStore {
@@ -24,16 +31,27 @@ impl UploadStore {
             image_type(&request.bytes).ok_or("not a PNG, JPEG, GIF or WebP image")?;
         let token = format!("memory:{}/{}", request.page, request.field);
         self.remove(&token);
-        while self.bytes + request.bytes.len() > MAX_STORED_BYTES {
-            let Some(oldest) = self.order.pop_front() else {
+        while self.files.len() >= MAX_STORED_ENTRIES
+            || self.bytes + request.bytes.len() > MAX_STORED_BYTES
+        {
+            let Some((_, oldest)) = self.order.pop_first() else {
                 break;
             };
-            self.bytes -= self.files.remove(&oldest).map_or(0, |bytes| bytes.len());
+            self.bytes -= self
+                .files
+                .remove(&oldest)
+                .map_or(0, |stored| stored.bytes.len());
         }
         let size = request.bytes.len();
+        let sequence = self.next;
+        self.next += 1;
         self.bytes += size;
-        self.order.push_back(token.clone());
-        self.files.insert(token.clone(), request.bytes);
+        self.order.insert(sequence, token.clone());
+        let stored = Stored {
+            sequence,
+            bytes: request.bytes,
+        };
+        self.files.insert(token.clone(), stored);
         Ok(UploadedFile {
             token,
             name: request.name,
@@ -43,15 +61,25 @@ impl UploadStore {
     }
 
     fn remove(&mut self, token: &str) {
-        if let Some(bytes) = self.files.remove(token) {
-            self.bytes -= bytes.len();
-            self.order.retain(|entry| entry != token);
+        if let Some(stored) = self.files.remove(token) {
+            self.bytes -= stored.bytes.len();
+            self.order.remove(&stored.sequence);
         }
     }
 
     #[cfg(test)]
     pub(crate) fn stored_bytes(&self) -> usize {
         self.bytes
+    }
+
+    #[cfg(test)]
+    pub(crate) fn contains(&self, token: &str) -> bool {
+        self.files.contains_key(token)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn entries(&self) -> usize {
+        self.files.len()
     }
 }
 
@@ -128,6 +156,31 @@ mod tests {
                 .unwrap();
             assert!(store.stored_bytes() <= MAX_STORED_BYTES);
         }
+    }
+
+    #[test]
+    fn tiny_uploads_from_fresh_pages_stay_within_the_entry_budget() {
+        let mut store = UploadStore::default();
+        let jpeg = || vec![0xff, 0xd8, 0xff];
+        for index in 0..MAX_STORED_ENTRIES + 8 {
+            let page = format!("page-{index}");
+            store
+                .accept(request(&page, "a.jpg", "image/jpeg", jpeg()))
+                .unwrap();
+            assert!(store.entries() <= MAX_STORED_ENTRIES);
+        }
+        assert!(!store.contains("memory:page-7/avatar"));
+        assert!(store.contains("memory:page-8/avatar"));
+        store
+            .accept(request("page-8", "b.jpg", "image/jpeg", jpeg()))
+            .unwrap();
+        store
+            .accept(request("fresh", "c.jpg", "image/jpeg", jpeg()))
+            .unwrap();
+        assert!(store.contains("memory:page-8/avatar"));
+        assert!(!store.contains("memory:page-9/avatar"));
+        assert_eq!(store.entries(), MAX_STORED_ENTRIES);
+        assert_eq!(store.stored_bytes(), 3 * MAX_STORED_ENTRIES);
     }
 
     #[test]

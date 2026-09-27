@@ -52,15 +52,23 @@ sudo install -o root -g root -m 0644 deploy/ec2/kxed.service /etc/systemd/system
 `access.toml` 的 `jwt_key_base64` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/access.toml` 可读，应用在密钥缺失或为空时拒绝启动。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
 
 ```bash
+sudo install -d -o root -g kxed -m 0750 /etc/kxed/config
 key="$(openssl rand -base64 48)"
 printf 'jwt_key_base64 = "%s"\n' "$key" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/access.toml
 ```
 
+`session.toml` 的 cookie 保护密钥解码后至少 64 字节，production 缺少或为空时同样拒绝启动。unit 不检查这个文件，缺失时由应用启动失败报告。同一 target group 后的全部实例必须写入同一把密钥，否则请求换到另一台实例时 cookie 验签失败：
+
+```bash
+cookie_key="$(openssl rand 64 | base64 | tr -d '\n')"
+printf '[cookie.protection]\nmode = "signed"\nkey_base64 = "%s"\n' "$cookie_key" \
+  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/session.toml
+```
+
 仅使用本机持久数据时安装 SQLite 配置：
 
 ```bash
-sudo install -d -o root -g kxed -m 0750 /etc/kxed/config
 sudo install -o root -g kxed -m 0640 deploy/ec2/tasks-local.toml /etc/kxed/config/tasks.toml
 ```
 
@@ -71,7 +79,6 @@ full-backend image 和 binary 已启用 SQLite、PostgreSQL 与 MySQL Task 驱�
 distributed preset 的 Fabric 预共享密钥也由运维放进该目录，env 文件本身不承载密钥：
 
 ```bash
-sudo install -d -o root -g kxed -m 0750 /etc/kxed/config
 printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/fabric.toml
 ```
