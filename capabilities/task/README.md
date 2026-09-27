@@ -63,7 +63,7 @@ async fn sum(service: &TaskService) -> Result<u64, Box<dyn std::error::Error>> {
 
 进程内队列按 `TaskSettings` 限制容量，等待容量超过 admission deadline 时提交失败。ready 与 scheduled 队列各有 item 数与字节数两个维度，scheduled 另有 `scheduled_horizon` 限制最远可排多久。`running_concurrency` 限本机并发，`remote_running_concurrency` 单独限本机接收的远端执行并发，`None` 时跟随 `running_concurrency`，不限制本机向外派发。result ledger 由 `result_items`、`result_bytes` 与 `result_ttl` 三者共同回收。进程内幂等预留由 `idempotency_items` 与 `idempotency_key_bytes` 限制。持久模式按这些容量恢复本机执行记录，数据库排队总量由数据源配额约束。
 
-Cron 侧另有六项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`、`cron_catch_up_limit`、`cron_transfer_limit` 与 `scheduling_enabled`。图任务侧六项以 `graph_` 前缀限制子任务数量、载荷与在途数。
+Cron 侧另有七项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`、`cron_catch_up_limit`、`cron_transfer_limit`、`cron_resume_fence` 与 `scheduling_enabled`。图任务侧九项以 `graph_` 前缀限制子任务数量、载荷、结果、单 root 在途与总字节以及重排窗口：`graph_child_items`、`graph_child_payload_bytes`、`graph_child_result_items`、`graph_child_result_bytes`、`graph_per_root_children`、`graph_per_root_in_flight`、`graph_per_root_bytes`、`graph_total_bytes` 与 `graph_reorder_window`。
 
 ## 多进程下的 Cron
 
