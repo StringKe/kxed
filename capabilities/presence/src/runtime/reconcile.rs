@@ -150,7 +150,7 @@ impl PresenceRuntime {
         };
         let mut active = peers.to_vec();
         let mut scratch = Vec::with_capacity(peers.len());
-        self.retain_sync_peers(&mut active, &mut scratch, &begin, false)
+        self.retain_sync_peers(&mut active, &mut scratch, &begin, FrameAck::Begin)
             .await;
         for (uid, seq) in entries {
             if active.is_empty() {
@@ -165,7 +165,7 @@ impl PresenceRuntime {
             }) else {
                 return Vec::new();
             };
-            self.retain_sync_peers(&mut active, &mut scratch, &payload, false)
+            self.retain_sync_peers(&mut active, &mut scratch, &payload, FrameAck::None)
                 .await;
         }
         let Some(end) = encode_sync_frame(&SyncFrame::End {
@@ -176,7 +176,7 @@ impl PresenceRuntime {
         }) else {
             return Vec::new();
         };
-        self.retain_sync_peers(&mut active, &mut scratch, &end, true)
+        self.retain_sync_peers(&mut active, &mut scratch, &end, FrameAck::End)
             .await;
         active
     }
@@ -186,13 +186,13 @@ impl PresenceRuntime {
         peers: &mut Vec<(NodeId, u64)>,
         scratch: &mut Vec<(NodeId, u64)>,
         payload: &Bytes,
-        ack_end: bool,
+        ack: FrameAck,
     ) {
         scratch.clear();
         let mut sends = FuturesUnordered::new();
         for (peer, generation) in peers.drain(..) {
             sends.push(async move {
-                let sent = self.send_sync_payload(peer, payload, ack_end).await;
+                let sent = self.send_sync_payload(peer, payload, ack).await;
                 (peer, generation, sent)
             });
         }
@@ -211,14 +211,14 @@ impl PresenceRuntime {
         &self,
         peer: NodeId,
         payload: &Bytes,
-        ack_end: bool,
+        ack: FrameAck,
     ) -> Result<(), Option<SyncFailure>> {
         let started = Instant::now();
         loop {
             if self.closed.load(Ordering::Acquire) {
                 return Err(None);
             }
-            if ack_end {
+            if ack != FrameAck::None {
                 let result = tokio::select! {
                     result = self.fabric.tell_acked(
                         Dest::Node(peer),
@@ -238,7 +238,9 @@ impl PresenceRuntime {
                         }
                         continue;
                     }
-                    Err(AckErr::NoRoute) => return Err(Some(SyncFailure::Incomplete)),
+                    Err(AckErr::NoRoute) if ack == FrameAck::End => {
+                        return Err(Some(SyncFailure::Incomplete))
+                    }
                     Err(error) => return Err(Some(SyncFailure::from_ack(error))),
                 }
             }
@@ -267,6 +269,15 @@ impl PresenceRuntime {
             _ = self.close_notify.notified() => false,
         }
     }
+}
+
+/// 身份、时钟领先与解码失败在 Begin 的 ack 上就以 `NoRoute` 暴露，
+/// 同一轮的 End 通过同样的校验，它的 `NoRoute` 只剩快照不完整或已过期。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FrameAck {
+    None,
+    Begin,
+    End,
 }
 
 fn encode_sync_frame(frame: &SyncFrame) -> Option<Bytes> {

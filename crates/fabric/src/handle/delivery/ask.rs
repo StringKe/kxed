@@ -30,7 +30,10 @@ impl FabricHandle {
         if self.inner.closed.load(Ordering::Acquire) {
             return Err(AskErr::Closed);
         }
-        if local && !kind_is_accepted(self.is_accepting(), self.task_admission_gates(), kind) {
+        if local
+            && (!capabilities_allow_kind(self.inner.capabilities, kind)
+                || !kind_is_accepted(self.is_accepting(), self.task_admission_gates(), kind))
+        {
             return Err(AskErr::Busy);
         }
         let corr = self.next_id();

@@ -241,3 +241,43 @@ async fn a_process_without_task_execution_drops_an_injected_execute_frame() {
     sender.shutdown().await;
     receiver.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_process_without_task_execution_rejects_local_execute_ask_like_tell() {
+    let handle =
+        local_with_capabilities(NodeCapabilities::TASK_SCHEDULING, SegmentedHandler::new()).await;
+    for dest in [Dest::Local, Dest::Node(handle.local_id())] {
+        assert_eq!(
+            handle.tell_segmented(
+                dest.clone(),
+                KIND_TASK_EXECUTE,
+                Bytes::new(),
+                Bytes::from_static(b"body")
+            ),
+            Err(Reject::Busy)
+        );
+        assert_eq!(
+            handle
+                .ask_segmented(
+                    dest,
+                    KIND_TASK_EXECUTE,
+                    Bytes::new(),
+                    Bytes::from_static(b"body"),
+                    Duration::from_secs(1)
+                )
+                .await,
+            Err(AskErr::Busy)
+        );
+    }
+    assert!(handle
+        .ask_segmented(
+            Dest::Local,
+            KIND_TASK_ROOT_ADMIT,
+            Bytes::new(),
+            Bytes::new(),
+            Duration::from_secs(1)
+        )
+        .await
+        .is_ok());
+    handle.shutdown().await;
+}
