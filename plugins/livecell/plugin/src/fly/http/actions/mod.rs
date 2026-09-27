@@ -142,19 +142,19 @@ pub(super) async fn challenge(
         challenge.principal
     } else {
         let limit = accounts.installed()?.config.max_credential_bytes;
-        let result = match fields.required(&fields.code, limit) {
+        let result = match fields.field(&fields.code, "challenge", "code", limit) {
             Ok(code) => accounts
                 .service
                 .challenge(&challenge, code)
                 .await
-                .map_err(Failure),
-            Err(error) => Err(error),
+                .map_err(pages::Feedback::Account),
+            Err(issue) => Err(pages::Feedback::Field(issue)),
         };
         match result {
             Ok(principal) if principal.subject == challenge.principal.subject => principal,
             Ok(_) => return Err(Failure(AccountError::Denied)),
-            Err(Failure(error)) => {
-                return pages::challenge_response(&accounts, &session, false, Some(error)).await
+            Err(feedback) => {
+                return pages::challenge_response(&accounts, &session, false, Some(feedback)).await
             }
         }
     };

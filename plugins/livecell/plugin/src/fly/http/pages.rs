@@ -53,20 +53,32 @@ pub(super) async fn challenge_response(
     accounts: &FlyAccounts,
     session: &Session,
     verified: bool,
-    error: Option<AccountError>,
+    feedback: Option<Feedback>,
 ) -> Result<Response, Failure> {
+    let (error, issue) = match feedback {
+        Some(Feedback::Account(error)) => (Some(error), None),
+        Some(Feedback::Field(issue)) => (None, Some(issue)),
+        None => (None, None),
+    };
     let form = if verified {
         AccountForm::new(accounts.path("challenge"), "Continue signing in").primary()
     } else {
+        let input = AccountInput::text("code", "Authentication or recovery code", "")
+            .autocomplete("one-time-code");
+        let input = match issue {
+            Some(issue) => input.error(issue.message),
+            None => input,
+        };
         AccountForm::new(accounts.path("challenge"), "Verify")
             .primary()
-            .input(
-                AccountInput::text("code", "Authentication or recovery code", "")
-                    .autocomplete("one-time-code"),
-            )
+            .input(input)
     };
     let page = AccountPage::new("Verify your identity").form(form);
-    response(page, session, error).await
+    let mut reply = response(page, session, error).await?;
+    if issue.is_some() {
+        *reply.status_mut() = axum::http::StatusCode::UNPROCESSABLE_ENTITY;
+    }
+    Ok(reply)
 }
 
 pub(super) async fn profile(

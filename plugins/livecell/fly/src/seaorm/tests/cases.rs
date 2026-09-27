@@ -247,7 +247,7 @@ pub(super) async fn scope_revocation(db: &DatabaseConnection) {
     );
 }
 
-pub(super) async fn create_scope_rollback(db: &DatabaseConnection) {
+pub(super) async fn write_scope_rollback(db: &DatabaseConnection) {
     let store = SeaOrmStore::<note::Entity>::new(
         db.clone(),
         [
@@ -274,4 +274,30 @@ pub(super) async fn create_scope_rollback(db: &DatabaseConnection) {
         .await
         .unwrap()
         .is_none());
+    let restricted = viewer("restricted");
+    let key = store
+        .create(&restricted, &json!({"displayName":"Inside", "score":20}))
+        .await
+        .unwrap();
+    let moved = store
+        .update(
+            &restricted,
+            key.0,
+            &json!({"displayName":"Moved", "score":0}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(ResourceError::from(moved).kind(), ResourceErrorKind::Denied);
+    let stored = note::Entity::find_by_id(key.0)
+        .one(db)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!((stored.display_name.as_str(), stored.score), ("Inside", 20));
+    store
+        .update(&restricted, key.0, &json!({"score":30}))
+        .await
+        .unwrap();
+    assert_eq!(store.find(&restricted, key.0).await.unwrap().score, 30);
+    store.delete(&restricted, key.0).await.unwrap();
 }

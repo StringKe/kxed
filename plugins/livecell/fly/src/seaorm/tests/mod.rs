@@ -125,7 +125,7 @@ async fn backend(url: &str) {
         cases::crud_and_query(&working).await;
         cases::composite_keys(&working).await;
         cases::scope_revocation(&working).await;
-        cases::create_scope_rollback(&working).await;
+        cases::write_scope_rollback(&working).await;
         cursor::pagination(&working).await;
         cursor::composite_keys(&working).await;
         time::non_audited_columns(&working).await;

@@ -133,3 +133,29 @@ async fn a_missing_totp_confirmation_code_is_reported_on_its_field() {
     assert!(code.contains("aria-invalid=\"true\""), "{code}");
     fixture.running.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_missing_challenge_code_is_reported_on_its_field() {
+    let mut fixture = Fixture::boot().await;
+    fixture.directory.require_totp();
+    fixture.browser.login().await;
+    let page = fixture.browser.get("/account/challenge").await;
+    let rejected = fixture
+        .browser
+        .post("/account/challenge", &page.csrf(), &[("code", "")])
+        .await;
+    assert_eq!(rejected.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        !rejected.html.contains("Invalid credentials"),
+        "{}",
+        rejected.html
+    );
+    let code = rejected
+        .html
+        .split("<label")
+        .find(|label| label.contains("name=\"code\""))
+        .expect("code field");
+    assert!(code.contains("aria-invalid=\"true\""), "{code}");
+    assert!(code.contains("This field is required"), "{code}");
+    fixture.running.shutdown().await.unwrap();
+}

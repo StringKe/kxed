@@ -136,7 +136,11 @@ where
 
     pub async fn update(&self, viewer: &Viewer, id: EntityKey<E>, data: &Value) -> StoreResult<()> {
         let scope = self.resolve(viewer).await?;
-        self.update_scoped(&self.db, viewer, &scope, id, data).await
+        let transaction = self.db.begin().await?;
+        self.update_scoped(&transaction, viewer, &scope, id, data)
+            .await?;
+        transaction.commit().await?;
+        Ok(())
     }
 
     pub(super) async fn update_scoped<C: ConnectionTrait>(
@@ -155,10 +159,14 @@ where
             .filter(condition.clone())
             .exec(db)
             .await?;
-        if result.rows_affected == 0 && E::find().filter(condition).one(db).await?.is_none() {
+        // WHERE 只按旧值匹配 scope；写后回读，确认新值没有把记录移出当前 viewer 的范围。
+        if E::find().filter(condition).one(db).await?.is_some() {
+            return Ok(());
+        }
+        if result.rows_affected == 0 {
             return Err(ResourceError::not_found("Record not found").into());
         }
-        Ok(())
+        Err(ResourceError::denied("The updated record is outside the allowed scope").into())
     }
 
     pub(super) fn input(

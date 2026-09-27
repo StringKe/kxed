@@ -38,7 +38,7 @@ Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用�
 | `/totp-disable` | POST | 验证密码和代码后关闭 TOTP，撤销全部 token 与 session |
 | `/logout` | POST | 先撤销当前认证记录，再删除 cookie session，返回登录页 |
 
-登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。第二因素已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密与 TOTP 表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。无法回到表单的失败页按错误种类给出恢复入口：会话失效、CSRF 丢失与挑战过期链接到登录页，其余错误链接到账户页。
+登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。第二因素已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与第二因素挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。无法回到表单的失败页按错误种类给出恢复入口：会话失效、CSRF 丢失与挑战过期链接到登录页，其余错误链接到账户页。
 
 HTTP 每次通过 AuthSessions 读取认证记录并调用 `session_valid`。Panel 每次授权也复查当前认证记录，且只接受 cookie 登录建立的 session 记录：`Viewer` 不携带 token 的 abilities 上限，同一账户签发的 `kxt2_` token 与 JWT 访问 Panel 一律被拒，token 只用于应用自己检查 abilities 的 API。WebSocket 在接入、命令、推送和保活时重新检查；认证记录或 cookie 删除、到期、凭据撤销后停止执行与输出。旧请求迟到的 session 写回不能恢复已撤销的认证记录。已经交给业务 service 的操作不能被这次检查撤回；写入仍需由 service 检查当前账户、成员资格及业务条件。
 
@@ -101,7 +101,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 `SeaOrmStore<Entity>::new(connection, columns, scope_resolver, projection)` 返回数据服务。`ColumnRule` 显式选择可新建、修改、搜索、筛选、排序与分组的列。`writable` 允许新建和修改，`create_only` 与 `update_only` 只允许对应操作；主键禁止修改。未允许的写入字段会被丢弃，非法查询列会被拒绝。键名遵循 SeaORM 的 `Column::json_key()`，支持模型的 serde 重命名。表单、校验与显示列仍由 Resource 显式声明。
 
-异步 `scope_resolver(Viewer)` 在每次操作与每次列表取数时执行。`DataScope::tenant(column, trusted_value)` 将归属条件加入查询、总数、更新和删除，并强制新建记录使用该归属值。`bind` 增加其他固定归属列，`restrict` 增加业务条件；不需要隔离的共享数据显式使用 `DataScope::global()`。scope resolver 必须验证当前成员关系，不能从表单取租户值。新建在事务中执行，插入结果不符合 scope 时回滚。
+异步 `scope_resolver(Viewer)` 在每次操作与每次列表取数时执行。`DataScope::tenant(column, trusted_value)` 将归属条件加入查询、总数、更新和删除，并强制新建记录使用该归属值。`bind` 增加其他固定归属列，`restrict` 增加业务条件；不需要隔离的共享数据显式使用 `DataScope::global()`。scope resolver 必须验证当前成员关系，不能从表单取租户值。新建与更新都在事务中执行，写后按 scope 回读，插入结果或更新后的新值不符合 scope 时返回 `Denied` 并回滚，更新不能把记录移出当前 viewer 的范围。
 
 `list` 和 `records` 提供 `TableQuery` 的分页、全局及单列字面搜索、等值及多选筛选、排序与分组。结果追加完整主键排序以稳定分页，每页最多取 `TableQuery` 的 100 条上限。`projection` 只返回允许进入页面的字段，不自动序列化完整模型。记录键默认写入投影的 `id`，可用 `key_field` 配置。`RecordKey<T>` 支持数值、字符串与 tuple 复合主键，`record_key::<Entity>(&model)` 从模型取得同一类型的键。
 
