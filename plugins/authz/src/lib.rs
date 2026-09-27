@@ -6,6 +6,7 @@ mod layer;
 mod metrics;
 mod plugin;
 mod service;
+mod unavailable_log;
 
 pub use config::{
     AuthorizationConfig, GroupingRule, ObjectMatch, PolicyAction, PolicyEffect, PolicyPrincipal,

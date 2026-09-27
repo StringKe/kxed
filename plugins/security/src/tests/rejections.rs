@@ -108,6 +108,46 @@ async fn body_limit_rejections_are_counted() {
 }
 
 #[tokio::test]
+async fn body_limit_hit_while_reading_an_unsized_body_is_counted() {
+    let routes = Router::new().route("/", post(|_: Bytes| async { "accepted" }));
+    let unsized_body = Request::builder()
+        .method(Method::POST)
+        .uri("/")
+        .body(Body::from("12345"))
+        .unwrap();
+    let counts = expect_status(
+        &[("security.body_limit_bytes", json!(4))],
+        routes,
+        unsized_body,
+        StatusCode::PAYLOAD_TOO_LARGE,
+    )
+    .await;
+    assert_eq!(counts, only("body_limit"));
+}
+
+#[tokio::test]
+async fn handler_payload_too_large_is_not_a_security_rejection() {
+    let routes = Router::new().route(
+        "/",
+        post(|_: Bytes| async { (StatusCode::PAYLOAD_TOO_LARGE, "task payload too large") }),
+    );
+    let within_limit = Request::builder()
+        .method(Method::POST)
+        .uri("/")
+        .header(CONTENT_LENGTH, "3")
+        .body(Body::from("123"))
+        .unwrap();
+    let counts = expect_status(
+        &[("security.body_limit_bytes", json!(4))],
+        routes,
+        within_limit,
+        StatusCode::PAYLOAD_TOO_LARGE,
+    )
+    .await;
+    assert_eq!(counts, BTreeMap::new());
+}
+
+#[tokio::test]
 async fn handler_timeouts_are_counted() {
     let routes = Router::new().route(
         "/",

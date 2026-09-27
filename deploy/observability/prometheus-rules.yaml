@@ -290,4 +290,4 @@ groups:
           severity: warning
         annotations:
           summary: kxed rejected a session record over session.max_record_bytes
-          description: A session write exceeded session.max_record_bytes and the request failed with 500 without a cookie, or the store returned an oversized record that was rejected as a decode error. Inspect which handler stores large values in the session and move them to server-side storage keyed by the session.
+          description: A session write exceeded session.max_record_bytes and the request failed with 500 without a cookie, or the store returned an oversized record (op=load) that kxed deleted, so that user continues with a new empty session and loses the stored session data including the sign-in. Load rejections usually follow a lowered session.max_record_bytes or a rolling upgrade with mixed limits; decide whether to restore the previous limit. Inspect which handler stores large values in the session and move them to server-side storage keyed by the session.

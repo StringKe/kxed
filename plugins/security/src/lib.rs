@@ -1,5 +1,6 @@
 //! 为 kxed public request graph 集成 Tower HTTP security policy。
 
+mod body_limit;
 mod config;
 mod layer;
 mod origin;

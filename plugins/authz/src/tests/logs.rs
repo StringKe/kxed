@@ -59,20 +59,27 @@ async fn unavailable_decisions_are_logged_with_guard_and_cause() {
     let logs = Logs::default();
     let _subscriber = tracing::subscriber::set_default(logs.clone());
     let mut harness = boot(config()).await;
-    let mut request = request(Method::GET, "/reports", Some(("3", None)));
-    request
-        .headers_mut()
-        .insert(&GUARD, HeaderValue::from_static("admin"));
-    let result = send(harness.http(), request).await;
-    assert_eq!(response(result).await.0, StatusCode::SERVICE_UNAVAILABLE);
+    for _ in 0..3 {
+        let mut request = request(Method::GET, "/reports", Some(("3", None)));
+        request
+            .headers_mut()
+            .insert(&GUARD, HeaderValue::from_static("admin"));
+        let result = send(harness.http(), request).await;
+        assert_eq!(response(result).await.0, StatusCode::SERVICE_UNAVAILABLE);
+    }
 
     let events = logs.0.lock().unwrap().clone();
-    let event = events
+    let unavailable = events
         .iter()
-        .find(|fields| fields["message"] == "authorization unavailable")
-        .unwrap_or_else(|| panic!("no unavailable decision was logged: {events:?}"));
+        .filter(|fields| fields["message"] == "authorization unavailable")
+        .collect::<Vec<_>>();
+    // 故障期间日志不随请求量放大：同一 guard 在窗口内只写一条。
+    let [event] = unavailable.as_slice() else {
+        panic!("expected exactly one unavailable log for three failures: {events:?}");
+    };
     assert_eq!(event["level"], "WARN");
     assert_eq!(event["guard"], "admin");
     assert_eq!(event["error"], "authorization grants are unavailable");
+    assert_eq!(event["suppressed"], "0");
     harness.shutdown().await.unwrap();
 }

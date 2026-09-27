@@ -51,7 +51,7 @@ effect = "allow"
 
 ## HTTP graph 与 service
 
-Plugin 要求 `AuthCapability`，在 singleton `HttpStage::Authorization` 注册一次 transform，同时覆盖 HTTP 和 WebSocket upgrade graph。请求路径含编码的 `/`、`.` 或 `..` 段、中间空段、残缺转义或解码后不是 UTF-8 时无法唯一解释，返回 400。public path 直接继续；缺少 primary guard 的 identity 返回 401，policy 拒绝返回 403，`GuardAccess` 故障或在该 guard 的 `auth.stateful.operation_timeout_seconds`（`auth.guards.<guard>.stateful` 覆盖时取覆盖值）内未返回时返回 503，并以 warn 日志记录 guard 与故障类别。handler 调用 `authorize` 取 grants 使用同一期限，超时得到 `GrantsUnavailable`。
+Plugin 要求 `AuthCapability`，在 singleton `HttpStage::Authorization` 注册一次 transform，同时覆盖 HTTP 和 WebSocket upgrade graph。请求路径含编码的 `/`、`.` 或 `..` 段、中间空段、残缺转义或解码后不是 UTF-8 时无法唯一解释，返回 400。public path 直接继续；缺少 primary guard 的 identity 返回 401，policy 拒绝返回 403，`GuardAccess` 故障或在该 guard 的 `auth.stateful.operation_timeout_seconds`（`auth.guards.<guard>.stateful` 覆盖时取覆盖值）内未返回时返回 503；warn 日志记录 guard、故障类别与上一条日志之后省略的次数 `suppressed`，每个 guard 每 10 秒至多一条，逐请求次数看 `unavailable` 计数。handler 调用 `authorize` 取 grants 使用同一期限，超时得到 `GrantsUnavailable`。
 
 start 发布 `AuthorizationService`。handler 和第三方 plugin 可从 `RequestContext` 或 `AppState` 取得 service，并调用 `authorize(identity, object, action).await`；object 按 URL path 形式传入，与 HTTP layer 同样先解码再裁决，无法唯一解码时返回 `InvalidRequest`。action 必须是大写 HTTP method，policy 中的 `*` 不能作为请求 action。身份所属 guard 有 role 或 permission policy 并注册了 `GuardAccess` 时，每次裁决都调用它取角色与权限；只有 identity policy 的 guard 不调用。
 

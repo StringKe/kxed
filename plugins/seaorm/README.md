@@ -12,7 +12,7 @@ kxed-plugin-seaorm = { version = "0.1", default-features = false, features = ["p
 
 ## Config
 
-`database.url` 使用 `SecretString`，startup 和 health 错误只返回稳定类别，不输出连接串或 credentials。连接、关闭失败与探测降级各记一条 `warn` 日志，字段 `kind` 是错误类别（如 `database`、`io`、`tls`、`pool_timeout`），`code` 是数据库错误码或 IO 错误种类，IO 与 TLS 错误另带系统描述 `detail`。周期探测在未达到降级阈值的每次失败写 `warn`，达到阈值降级时写 `warn`，降级期间的后续失败写 `debug`，恢复写 `info`；这些日志带同样的 `kind` 与 `code` 字段。
+`database.url` 使用 `SecretString`，startup 和 health 错误只返回稳定类别，不输出连接串或 credentials。连接、关闭失败与探测降级各记一条 `warn` 日志，字段 `kind` 是错误类别（如 `database`、`io`、`tls`、`pool_timeout`），`code` 是数据库错误码或 IO 错误种类，IO 与 TLS 错误另带系统描述 `detail`。数据库拒绝连接（例如端口未监听）时 SQLx 在 acquire 期限内退避重试，期满记为 `pool_timeout`，不带 `code` 与 `detail`；`io` 只来自拒绝连接以外的 IO 错误。探测日志里的 `timeout` 与 `pool_timeout` 都表示独立探测池在 `database.health_check_timeout_ms` 内没有从数据库得到应答（拒绝连接、网络不可达或数据库过慢），业务池占满本身不产生探测失败日志。周期探测在未达到降级阈值的每次失败写 `warn`，达到阈值降级时写 `warn`，降级期间的后续失败写 `debug`，恢复写 `info`；这些日志带同样的 `kind` 与 `code` 字段。
 
 | key | default | contract |
 |---|---:|---|

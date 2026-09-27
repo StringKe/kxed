@@ -1,8 +1,9 @@
 use super::*;
+use crate::health::{probe, ProbeError};
 use crate::plugin::abandon_start;
 use kxed_core::plugin::{PluginError, PluginManager};
 use kxed_core::{ConfigLoader, ConfigRepository};
-use sea_orm::{ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DbBackend, Statement, TransactionTrait};
 use std::fs;
 use std::time::Duration;
 
@@ -135,6 +136,21 @@ async fn a_saturated_pool_keeps_readiness_while_the_database_answers() {
     }
     drop(transaction);
     manager.shutdown().await.unwrap();
+}
+
+/// 业务池占满只把探测转给复查池，复查池本身失败时仍按数据库故障上报。
+#[tokio::test]
+async fn a_failed_recheck_is_reported_while_the_pool_is_saturated() {
+    let mut options = ConnectOptions::new("sqlite::memory:");
+    options.max_connections(1);
+    let connection = Database::connect(options).await.unwrap();
+    let transaction = connection.begin().await.unwrap();
+    let fallback = Database::connect("sqlite::memory:").await.unwrap();
+    fallback.clone().close().await.unwrap();
+
+    let result = probe(&connection, &fallback, Duration::from_millis(200)).await;
+    drop(transaction);
+    assert!(matches!(result, Err(ProbeError::Failed(_))));
 }
 
 /// 启动回滚时关闭超时，返回的错误仍以原始启动错误为首因。

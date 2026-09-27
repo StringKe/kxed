@@ -1,3 +1,4 @@
+use crate::body_limit::{self, BodyLimitProbe};
 use crate::origin;
 use crate::preflight::PreflightLayer;
 use crate::{SecurityConfig, SecurityMetrics, SecurityReject};
@@ -55,6 +56,7 @@ where
         .error_handler(move |error| governor_metrics.governor_response(error));
     let timeout = prepared.timeout;
     Ok(move |mut graphs: PublicHttpGraphs| {
+        graphs = graphs.layer_all(from_fn(body_limit::observe));
         graphs = graphs.layer_all(RequestBodyLimitLayer::new(prepared.body_limit));
         graphs = graphs.layer_all(governor);
         let deadline_metrics = metrics.clone();
@@ -85,12 +87,13 @@ where
 async fn deadline(
     metrics: SecurityMetrics,
     timeout: Duration,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
+    let probe = BodyLimitProbe::attach(&mut request);
     match tokio::time::timeout(timeout, next.run(request)).await {
         Ok(response) => {
-            if response.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            if response.status() == StatusCode::PAYLOAD_TOO_LARGE && probe.rejected() {
                 metrics.record(SecurityReject::BodyLimit);
             }
             response

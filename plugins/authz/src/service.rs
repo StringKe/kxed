@@ -1,5 +1,6 @@
 use crate::config::valid_request;
 use crate::engine::{compile, GuardPolicies, Request};
+use crate::unavailable_log::UnavailableLog;
 use crate::AuthorizationConfig;
 use kxed_core::access::{Grants, GuardAccessRegistry};
 use kxed_core::plugin::PluginResult;
@@ -15,6 +16,7 @@ use std::time::Duration;
 pub struct AuthorizationService {
     default: GuardName,
     guards: BTreeMap<GuardName, GuardPolicies>,
+    unavailable_log: UnavailableLog,
     access: Option<Arc<GuardAccessRegistry>>,
     auth: Arc<AuthConfig>,
     paths: PathPolicy,
@@ -42,9 +44,11 @@ impl AuthorizationService {
         access: Option<Arc<GuardAccessRegistry>>,
         auth: Arc<AuthConfig>,
     ) -> PluginResult<Self> {
+        let guards = compile(config, default)?;
         Ok(Self {
             default: default.clone(),
-            guards: compile(config, default)?,
+            unavailable_log: UnavailableLog::new(guards.keys()),
+            guards,
             access,
             auth,
             paths: PathPolicy::compile(config),
@@ -104,7 +108,9 @@ impl AuthorizationService {
                     .await
                     .ok()
                     .and_then(Result::ok)
-                    .ok_or_else(|| unavailable(identity, AuthorizationError::GrantsUnavailable))?
+                    .ok_or_else(|| {
+                        self.unavailable(identity, AuthorizationError::GrantsUnavailable)
+                    })?
             }
             _ => Grants::default(),
         };
@@ -116,12 +122,14 @@ impl AuthorizationService {
             grants: &grants,
         }))
     }
-}
 
-/// 503 对外不带原因，guard 与故障类别只进日志。
-fn unavailable(identity: &Identity, error: AuthorizationError) -> AuthorizationError {
-    tracing::warn!(guard = %identity.guard(), error = %error, "authorization unavailable");
-    error
+    /// 503 对外不带原因，guard 与故障类别只进日志。
+    fn unavailable(&self, identity: &Identity, error: AuthorizationError) -> AuthorizationError {
+        if let Some(suppressed) = self.unavailable_log.admit(identity.guard().as_str()) {
+            tracing::warn!(guard = %identity.guard(), error = %error, suppressed, "authorization unavailable");
+        }
+        error
+    }
 }
 
 impl PathPolicy {
