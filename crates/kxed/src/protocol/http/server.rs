@@ -56,7 +56,7 @@ async fn accept_loop(
                     drop(stream);
                     continue;
                 };
-                crate::protocol::accept::enable_keepalive(&stream, "http");
+                crate::protocol::accept::enable_liveness_bounds(&stream, "http");
                 let router = if permit.probe_only() {
                     probe_router.clone()
                 } else {

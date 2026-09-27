@@ -1,4 +1,5 @@
 use super::codec;
+use crate::protocol::accept::write_before_deadline;
 use crate::protocol::connection::{log_connection_drain_timeout, new_admitted_connection};
 use crate::{
     wait_for_watch, AppErr, BytePermits, ClientFrameReceiver, ConnInner, ConnectionOwnerGuard,
@@ -7,8 +8,9 @@ use crate::{
 };
 use axum::http::StatusCode;
 use bytes::BytesMut;
+use std::future::Future;
 use std::sync::Arc;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncWrite, AsyncWriteExt};
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
@@ -47,7 +49,7 @@ pub(crate) fn spawn_tcp_accept(
                     continue;
                 }
             };
-            crate::protocol::accept::enable_keepalive(&stream, "tcp");
+            crate::protocol::accept::enable_liveness_bounds(&stream, "tcp");
             let (read, write) = stream.into_split();
             // 业务 TCP 没有 HTTP 认证层，context 只携带 plugin state，identity 恒为 None。
             let request = RequestContext::cancellable(
@@ -140,12 +142,23 @@ async fn tcp_writer(
         max_frame_len,
     )
     .await?;
-    write.shutdown().await?;
+    bounded_write(write.shutdown()).await?;
     Ok(())
 }
 
-async fn default_tcp_writer(
-    mut write: tokio::net::tcp::OwnedWriteHalf,
+async fn bounded_write<T>(write: impl Future<Output = std::io::Result<T>>) -> std::io::Result<T> {
+    write_before_deadline(write, "tcp")
+        .await
+        .unwrap_or_else(|| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "TCP peer did not accept output before the write deadline",
+            ))
+        })
+}
+
+async fn default_tcp_writer<W: AsyncWrite + Unpin>(
+    mut write: W,
     mut receiver: ClientFrameReceiver,
     mut termination: watch::Receiver<bool>,
 ) -> std::result::Result<(), AppErr> {
@@ -162,10 +175,10 @@ async fn default_tcp_writer(
             };
             queue_default_frame(frame, &mut frames, &mut permits)?;
         }
-        codec::write_outbound_batch(&mut write, &mut frames).await?;
+        bounded_write(codec::write_outbound_batch(&mut write, &mut frames)).await?;
         permits.clear();
     }
-    write.shutdown().await?;
+    bounded_write(write.shutdown()).await?;
     Ok(())
 }
 
@@ -220,8 +233,11 @@ async fn custom_tcp_writer(
                 ),
             ));
         }
-        write.write_all(&framed).await?;
-        write.flush().await?;
+        bounded_write(async {
+            write.write_all(&framed).await?;
+            write.flush().await
+        })
+        .await?;
     }
     Ok(())
 }
@@ -237,5 +253,37 @@ fn log_tcp_writer_result(result: std::result::Result<(), AppErr>) {
             lifecycle = "stopped",
             "protocol writer stopped"
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::accept::PEER_UNRESPONSIVE_TIMEOUT;
+    use crate::{ClientFrameSender, ConnectionTermination};
+    use kxed_presence::ClientFrame;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_peer_that_stops_reading_fails_the_writer_at_the_deadline() {
+        let termination = ConnectionTermination::new();
+        let (sender, receiver) = ClientFrameSender::channel(
+            Arc::new(tokio::sync::Semaphore::new(1 << 20)),
+            termination.clone(),
+        );
+        let payload = bytes::Bytes::from(vec![7_u8; 16 * 1024]);
+        let wire_bytes = payload.len() + 4;
+        sender
+            .try_send_admitted(ClientFrame::Bytes(payload), wire_bytes)
+            .unwrap();
+        let (write, _unread_peer) = tokio::io::duplex(64);
+        let started = tokio::time::Instant::now();
+        let finished = tokio::time::timeout(
+            PEER_UNRESPONSIVE_TIMEOUT * 3,
+            default_tcp_writer(write, receiver, termination.subscribe()),
+        )
+        .await
+        .expect("a stalled write must not hold the connection slot forever");
+        assert!(finished.is_err());
+        assert!(started.elapsed() >= PEER_UNRESPONSIVE_TIMEOUT);
     }
 }

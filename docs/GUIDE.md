@@ -244,7 +244,7 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 
 | `Ws` 方法 | 说明 |
 |---|---|
-| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` 表示对端已关闭，之后 handler 在下一个挂起点被取消，只能做同步收尾；进程关停时 handler 直接被停止，不保证先看到 `None`；Ping 与 Pong 已被框架吞掉；断电或断网而没有发 FIN 的客户端由 TCP keepalive 在约 60 秒内断开，之后 `recv` 结束 |
+| `recv().await -> Result<Option<WsFrame>, AppErr>` | `None` 表示对端已关闭，之后 handler 在下一个挂起点被取消，只能做同步收尾；进程关停时 handler 直接被停止，不保证先看到 `None`；Ping 与 Pong 已被框架吞掉；断电或断网而没有发 FIN 的客户端按表后的连接存活上限断开，之后 `recv` 结束 |
 | `WsFrame::json::<T>() -> Result<T, AppErr>` | 文本帧与二进制帧都按 JSON 解，失败是 400 |
 | `send_text(impl Into<String>) -> Result<(), Reject>` | 非阻塞试探，队列满返回 `Reject::Busy` |
 | `send_bytes(Bytes) -> Result<(), Reject>` | 同上，二进制帧 |
@@ -254,6 +254,12 @@ Fn(Ws, ConnCtx) -> Future<Output = Result<(), AppErr>> + Send + 'static
 | `close()` | 请求关闭连接 |
 | `WsExt::send::<E: Event>(event)` | 把一个 typed Event 只发给这条连接 |
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |
+
+连接存活上限对 WebSocket 与业务 TCP 相同：
+
+- 对端静默消失且没有待确认出站数据：所有平台由 TCP keepalive 在约 60 秒内断开。
+- 框架写 socket 时 60 秒内写不进去（对端消失或不再读取）：所有平台都关闭连接，仍在线但长期不读的客户端同样会被断开。
+- 数据已写进内核发送缓冲区但对端不再确认：Linux 与 Android 由 `TCP_USER_TIMEOUT` 在 60 秒内断开；其他平台（包括 macOS）要等下一次写触发上一条，或等内核重传超时放弃，通常是数分钟级。
 
 `ConnectionSink` 由 `kxed-core` 拥有，`Ws::sink()` 是它唯一的来源。只依赖 `kxed-core` 的 plugin 通过 `WsRoutes::ws(path, handler)` 注册 WebSocket，那一侧的 handler 签名是 `Fn(Ws)`，没有 `ConnCtx`，写入面就从 `Ws::sink()` 取；两侧的差别见 [`PLUGIN.md`](PLUGIN.md) 第 6 节。
 

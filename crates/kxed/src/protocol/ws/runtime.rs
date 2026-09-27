@@ -1,16 +1,17 @@
 use super::MAX_WEBSOCKET_PAYLOAD;
+use crate::protocol::accept::write_before_deadline;
 use crate::protocol::connection::{log_connection_drain_timeout, new_admitted_connection};
 use crate::{
     event_json_category, event_websocket_text, validate_binary_frame, wait_for_watch, AppErr,
     AxumRouter, ClientFrameReceiver, ConnInner, ConnectionFrame, ConnectionOwnerGuard,
     ConnectionProtocol, ConnectionWire, Reject, RequestContext, Runtime, Ws, WsHandler, WsRoute,
 };
-use axum::extract::ws::{Message, WebSocket};
+use axum::extract::ws::Message;
 use axum::extract::WebSocketUpgrade;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get as axum_get;
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{Sink, SinkExt, StreamExt};
 use kxed_core::ConnectionSink;
 use kxed_presence::ClientFrame;
 use std::sync::Arc;
@@ -160,8 +161,8 @@ fn websocket_admission_rejection(reject: Reject) -> Response {
     (StatusCode::SERVICE_UNAVAILABLE, message).into_response()
 }
 
-async fn ws_writer(
-    mut sink: futures_util::stream::SplitSink<WebSocket, Message>,
+async fn ws_writer<S: Sink<Message> + Unpin>(
+    mut sink: S,
     mut receiver: ClientFrameReceiver,
     mut termination: watch::Receiver<bool>,
 ) {
@@ -197,11 +198,14 @@ async fn ws_writer(
             }
             ConnectionFrame::LocalWebSocketText(text) => Message::Text(text),
         };
-        if sink.send(message).await.is_err() {
+        if !matches!(
+            write_before_deadline(sink.send(message), "websocket").await,
+            Some(Ok(()))
+        ) {
             return;
         }
     }
-    let _ = sink.send(Message::Close(None)).await;
+    let _ = write_before_deadline(sink.send(Message::Close(None)), "websocket").await;
 }
 
 fn log_ws_writer_reject(reject: Reject) {
@@ -213,4 +217,59 @@ fn log_ws_writer_reject(reject: Reject) {
         lifecycle = "encode",
         "protocol writer rejected a frame"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::protocol::accept::PEER_UNRESPONSIVE_TIMEOUT;
+    use crate::{ClientFrameSender, ConnectionTermination};
+    use axum::extract::ws::Utf8Bytes;
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+
+    struct StalledPeer;
+
+    impl Sink<Message> for StalledPeer {
+        type Error = std::convert::Infallible;
+
+        fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Pending
+        }
+
+        fn start_send(self: Pin<&mut Self>, _: Message) -> Result<(), Self::Error> {
+            Ok(())
+        }
+
+        fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Pending
+        }
+
+        fn poll_close(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            Poll::Pending
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_peer_that_stops_reading_releases_the_writer_at_the_deadline() {
+        let termination = ConnectionTermination::new();
+        let (sender, receiver) = ClientFrameSender::channel(
+            Arc::new(tokio::sync::Semaphore::new(1 << 20)),
+            termination.clone(),
+        );
+        sender
+            .try_send_local_websocket_text(Utf8Bytes::from_static("pending"))
+            .unwrap();
+        let started = tokio::time::Instant::now();
+        let finished = tokio::time::timeout(
+            PEER_UNRESPONSIVE_TIMEOUT * 3,
+            ws_writer(StalledPeer, receiver, termination.subscribe()),
+        )
+        .await;
+        assert!(
+            finished.is_ok(),
+            "a stalled send must not hold the connection slot forever"
+        );
+        assert!(started.elapsed() >= PEER_UNRESPONSIVE_TIMEOUT);
+    }
 }

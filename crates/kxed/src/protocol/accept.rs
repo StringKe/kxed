@@ -1,5 +1,6 @@
 use crate::wait_for_watch;
 use socket2::{SockRef, TcpKeepalive};
+use std::future::Future;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::watch;
@@ -11,8 +12,21 @@ const KEEPALIVE: TcpKeepalive = TcpKeepalive::new()
     .with_interval(Duration::from_secs(10))
     .with_retries(3);
 
-pub(crate) fn enable_keepalive(stream: &TcpStream, protocol: &'static str) {
-    if let Err(error) = SockRef::from(stream).set_tcp_keepalive(&KEEPALIVE) {
+/// keepalive 只在发送队列为空时探测；有未确认出站数据时要靠这个上限，与 keepalive 总时长一致。
+pub(crate) const PEER_UNRESPONSIVE_TIMEOUT: Duration = Duration::from_secs(60);
+
+pub(crate) fn enable_liveness_bounds(stream: &TcpStream, protocol: &'static str) {
+    let socket = SockRef::from(stream);
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    if let Err(error) = socket.set_tcp_user_timeout(Some(PEER_UNRESPONSIVE_TIMEOUT)) {
+        tracing::warn!(
+            category = "io",
+            protocol,
+            error = %error,
+            "TCP_USER_TIMEOUT could not be set; unacknowledged output is bounded only by the writer deadline"
+        );
+    }
+    if let Err(error) = socket.set_tcp_keepalive(&KEEPALIVE) {
         tracing::warn!(
             category = "io",
             protocol,
@@ -20,6 +34,28 @@ pub(crate) fn enable_keepalive(stream: &TcpStream, protocol: &'static str) {
             "TCP keepalive could not be enabled; a silently vanished client keeps its connection slot"
         );
     }
+}
+
+/// 对端停止读取或静默消失时，没有 TCP_USER_TIMEOUT 的平台上单次写会一直挂起并占住连接槽。
+/// 返回 None 表示写在上限内没有完成，调用方应当关闭连接。
+pub(crate) async fn write_before_deadline<F: Future>(
+    write: F,
+    protocol: &'static str,
+) -> Option<F::Output> {
+    let result = tokio::time::timeout(PEER_UNRESPONSIVE_TIMEOUT, write)
+        .await
+        .ok();
+    if result.is_none() {
+        tracing::warn!(
+            category = "io",
+            status = "timeout",
+            handler = "writer",
+            protocol,
+            lifecycle = "write",
+            "peer did not accept output before the write deadline; closing the connection"
+        );
+    }
+    result
 }
 
 /// listener 拿到非连接类错误（典型是 EMFILE、ENOBUFS）时退避重试：立刻重试会把 CPU 打满，
@@ -78,7 +114,7 @@ mod tests {
         let client = TcpStream::connect(listener.local_addr().unwrap());
         let (client, accepted) = tokio::join!(client, listener.accept());
         let (stream, _) = accepted.unwrap();
-        enable_keepalive(&stream, "test");
+        enable_liveness_bounds(&stream, "test");
         let socket = SockRef::from(&stream);
         let probes = (
             socket.keepalive().unwrap(),
@@ -86,10 +122,14 @@ mod tests {
             socket.tcp_keepalive_interval().unwrap(),
             socket.tcp_keepalive_retries().unwrap(),
         );
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        let user_timeout = socket.tcp_user_timeout().unwrap();
         drop(client);
         assert_eq!(
             probes,
             (true, Duration::from_secs(30), Duration::from_secs(10), 3)
         );
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        assert_eq!(user_timeout, Some(Duration::from_secs(60)));
     }
 }
