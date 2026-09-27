@@ -76,8 +76,8 @@ impl Template {
         let template: Self =
             postcard::from_bytes(input).map_err(|_| TaskStoreError::CorruptRecord)?;
         let expected = format_of(&template.schedule);
-        let unclaimed = template.format == ENGINE_FORMAT && expected == ENGINE_CLAIMED_FORMAT;
-        if template.format != expected && !unclaimed {
+        let engine = |format: u8| format == ENGINE_FORMAT || format == ENGINE_CLAIMED_FORMAT;
+        if template.format != expected && !(engine(template.format) && engine(expected)) {
             return Err(TaskStoreError::CorruptRecord);
         }
         template
@@ -85,6 +85,18 @@ impl Template {
             .validate_cron_wire()
             .map_err(|_| TaskStoreError::CorruptRecord)?;
         Ok(template)
+    }
+
+    /// 触发集合、载荷与选项都相同即为同一计划；按字符串判定换算的版本曾对等价星期写法写下 format 3 原文或 format 4 标记。
+    pub fn same_plan(&self, stored: &Self) -> bool {
+        self.mode == stored.mode
+            && self.payload == stored.payload
+            && self.retry == stored.retry
+            && self.key == stored.key
+            && self.affinity == stored.affinity
+            && self.result_limit == stored.result_limit
+            && self.timeout == stored.timeout
+            && self.schedule.same_occurrences(&stored.schedule)
     }
 
     pub fn options(&self) -> Result<TaskOptions, TaskStoreError> {
@@ -190,7 +202,7 @@ const CRONTAB_FORMAT: u8 = 3;
 const ENGINE_CLAIMED_FORMAT: u8 = 4;
 
 /// format 3 保存需按 crontab 换算星期的 5 field 原文；format 4 标记当前版本以 7 field 注册、与 5 field 字面展开同 id 的计划。
-/// 两者在旧版本读到时按损坏拒绝，不会用旧语义触发；format 4 与 format 2 的触发语义相同。
+/// 两者在旧版本读到时按损坏拒绝，不会用旧语义触发；format 4 与 format 2 的触发语义相同，读取时互相接受。
 fn format_of(schedule: &CronSchedule) -> u8 {
     if schedule.as_str() != schedule.normalized() {
         CRONTAB_FORMAT

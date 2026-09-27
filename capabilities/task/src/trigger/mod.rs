@@ -113,7 +113,7 @@ impl CronSchedule {
     }
 
     // 只比较各字段展开后的取值集合，`*/2` 与 `1,3,5,7` 这类写法不同但触发时刻相同的计划视为同一计划。
-    fn same_occurrences(&self, other: &Self) -> bool {
+    pub(crate) fn same_occurrences(&self, other: &Self) -> bool {
         self.compiled().timeunitspec_eq(&other.compiled())
     }
 

@@ -73,9 +73,18 @@ impl TaskService {
             {
                 return Ok(self.stored_cron_handle(record));
             }
-            if record.admission.task_type != task_type
-                || legacy.as_ref() != Some(&record.admission.input)
-            {
+            if record.admission.task_type != task_type {
+                return Err(CronScheduleError::Storage(
+                    TaskStoreError::IdempotencyConflict,
+                ));
+            }
+            // 未认领的 format 2 旧记录要先认领，否则之后同 id 的另一种写法会把它改成不同语义。
+            if legacy.as_ref() != Some(&record.admission.input) {
+                if Template::decode(&record.admission.input)
+                    .is_ok_and(|stored| template.same_plan(&stored))
+                {
+                    return Ok(self.stored_cron_handle(record));
+                }
                 return Err(CronScheduleError::Storage(
                     TaskStoreError::IdempotencyConflict,
                 ));
@@ -104,7 +113,7 @@ impl TaskService {
             actor: kxed_core::audit::current_actor(),
         };
         // 星期换算前落库的 format 2 记录由升级后首个同 id 调用认领：取消旧代次并以带格式标记的新模板重建。
-        // 可失败的准备都在取消之前完成；取消已提交后注册失败，计划处于已取消状态，只能报告待确认让调用方重试。
+        // 可失败的准备都在取消之前完成；取消已提交后存储不可用，计划可能停在已取消状态，报告待确认让调用方重试。
         if let Some(incarnation) = claimed {
             let cancel = durable.store.cancel_cron(
                 id,
@@ -121,7 +130,9 @@ impl TaskService {
             .await
             .map_err(|_| TaskStoreError::CronCommitUnknown(id))
             .and_then(|registered| match registered {
-                Err(_) if claimed.is_some() => Err(TaskStoreError::CronCommitUnknown(id)),
+                Err(TaskStoreError::Unavailable) if claimed.is_some() => {
+                    Err(TaskStoreError::CronCommitUnknown(id))
+                }
                 registered => registered,
             })
             .map_err(CronScheduleError::Storage)?;

@@ -39,6 +39,7 @@ struct FaultStore {
     fail_cron_registration: AtomicBool,
     fail_cron_clock: AtomicBool,
     fail_clock_after_cron_cancel: AtomicBool,
+    register_after_cron_cancel: std::sync::Mutex<Option<CronAdmission>>,
     lose_cron_advance_reply: AtomicBool,
     lose_child_reply: AtomicBool,
     hold_child_reply_millis: AtomicU64,
@@ -79,6 +80,7 @@ impl FaultStore {
             fail_cron_registration: AtomicBool::new(false),
             fail_cron_clock: AtomicBool::new(false),
             fail_clock_after_cron_cancel: AtomicBool::new(false),
+            register_after_cron_cancel: std::sync::Mutex::new(None),
             lose_cron_advance_reply: AtomicBool::new(false),
             lose_child_reply: AtomicBool::new(false),
             hold_child_reply_millis: AtomicU64::new(0),
@@ -319,6 +321,10 @@ impl CronStore for FaultStore {
                 .swap(false, Ordering::AcqRel)
             {
                 self.fail_cron_clock.store(true, Ordering::Release);
+            }
+            let rival = self.register_after_cron_cancel.lock().unwrap().take();
+            if let Some(rival) = rival {
+                self.inner.register_cron(rival).await?;
             }
             Ok(cancelled)
         })

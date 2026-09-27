@@ -1,3 +1,4 @@
+use super::cron_service::wait_occurrences;
 use super::service_support::{options, settings, Host, Probe};
 use super::support::DatabaseFixture;
 use chrono::{Datelike, Timelike};
@@ -36,29 +37,98 @@ fn conflicts(result: &Result<CronHandle<Probe>, CronScheduleError>) -> bool {
     )
 }
 
-/// 在同一 id 上换入星期换算前版本写下的 format 2 模板：内容为 7 field 字面展开，与当前版本的 format 标记只差首字节。
-pub(crate) async fn plant_pre_conversion(
+/// 取消当前版本注册的模板，在同一 id 上换入按 `edit` 改写的旧版本字节；模板首字节是 format 标记。
+async fn replant(
     fixture: &DatabaseFixture,
     host: &Host,
-    expanded: &str,
+    expression: &str,
+    first_due: Option<i64>,
+    edit: impl FnOnce(&mut Vec<u8>),
 ) -> StoredCronSchedule {
-    let current = schedule(host, expanded).await.unwrap();
+    let current = schedule(host, expression).await.unwrap();
     let record = stored(fixture, current.id()).await;
     assert_eq!(
         current.cancel().await.unwrap(),
         CronCancelOutcome::Cancelled
     );
     let mut input = record.admission.input.to_vec();
-    assert_eq!(input[0], 4);
-    input[0] = 2;
+    edit(&mut input);
     let admission = CronAdmission {
         fingerprint: blake3::derive_key("kxed.task.cron.template.v1", &input),
         input: input.into(),
-        first_due_unix_millis: record.next_due_unix_millis.unwrap(),
+        first_due_unix_millis: first_due.unwrap_or(record.next_due_unix_millis.unwrap()),
         actor: Actor::system(),
         ..record.admission
     };
     fixture.store.register_cron(admission).await.unwrap()
+}
+
+/// 星期换算前版本写下的 format 2 模板：内容为 7 field 字面展开，与当前版本的 format 标记只差首字节。
+pub(crate) async fn plant_pre_conversion(
+    fixture: &DatabaseFixture,
+    host: &Host,
+    expanded: &str,
+) -> StoredCronSchedule {
+    replant(fixture, host, expanded, None, |input| {
+        assert_eq!(input[0], 4);
+        input[0] = 2;
+    })
+    .await
+}
+
+/// 按字符串判定换算的版本对触发集合相同的星期写法写下 format 3 的 5 field 原文或 format 4 标记，这类记录照常触发，两种写法重复注册都复用原代次。
+#[tokio::test]
+async fn string_compared_format_three_and_four_records_keep_firing_and_accept_both_spellings() {
+    let fixture = DatabaseFixture::new().await;
+    let host = host(&fixture).await;
+    let running = Host::with_settings(Arc::new(fixture.store.clone()), 2, settings()).await;
+    for (hour, weekdays, format) in [
+        (9, "*/2", 3),
+        (10, "*/2", 4),
+        (11, "1-7", 3),
+        (12, "1-7", 4),
+    ] {
+        let crontab = format!("0 {hour} * * {weekdays}");
+        let expanded = format!("0 0 {hour} * * {weekdays} *");
+        let written = if format == 3 { &crontab } else { &expanded };
+        let now = fixture.store.clock_unix_millis().await.unwrap();
+        let planted = replant(&fixture, &host, &expanded, Some(now), |input| {
+            assert_eq!(input[0], 2);
+            input[0] = format;
+            let prefixed = |text: &str| [&[text.len() as u8][..], text.as_bytes()].concat();
+            let (from, to) = (prefixed(&expanded), prefixed(written));
+            let at = input
+                .windows(from.len())
+                .position(|window| window == from)
+                .unwrap();
+            *input = [&input[..at], &to[..], &input[at + from.len()..]].concat();
+        })
+        .await;
+        let handle = running
+            .service
+            .lookup_schedule::<Probe>(planted.admission.id)
+            .await
+            .unwrap();
+        wait_occurrences(&handle, 1).await;
+        for spelling in [&crontab, &expanded] {
+            let repeated = schedule(&host, spelling).await.unwrap();
+            assert_eq!(
+                repeated.id(),
+                planted.admission.id,
+                "{written} <- {spelling}"
+            );
+            let after = stored(&fixture, planted.admission.id).await;
+            assert!(!after.cancelled, "{written} <- {spelling}");
+            assert_eq!(
+                after.incarnation, planted.incarnation,
+                "{written} <- {spelling}"
+            );
+            assert_eq!(after.admission.input, planted.admission.input);
+        }
+        assert_eq!(handle.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
+    }
+    running.service.shutdown().await.unwrap();
+    host.service.shutdown().await.unwrap();
 }
 
 /// 升级前落库的 5 field 计划在同一 id 上被同一调用迁移为 crontab 星期语义，不留下按旧语义触发的第二条计划。

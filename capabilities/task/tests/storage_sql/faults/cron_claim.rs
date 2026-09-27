@@ -3,7 +3,8 @@ use crate::cron_upgrade::plant_pre_conversion;
 use crate::service_support::{options, settings, Host, Probe};
 use crate::support::DatabaseFixture;
 use chrono::Datelike;
-use kxed_task::storage::{CronStore, TaskStoreError};
+use kxed_core::audit::Actor;
+use kxed_task::storage::{CronAdmission, CronStore, TaskStoreError};
 use kxed_task::{CronHandle, CronSchedule, CronScheduleError};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -46,6 +47,42 @@ async fn a_claim_whose_rebuild_fails_reports_commit_unknown_and_a_retry_restores
     let next =
         chrono::DateTime::from_timestamp_millis(record.next_due_unix_millis.unwrap()).unwrap();
     assert!(next.weekday().number_from_monday() <= 5);
+    host.service.shutdown().await.unwrap();
+}
+
+/// 两个进程以不同写法并发认领同一旧记录，另一方在本方取消之后抢先重建，本方得到确定的冲突而不是待确认。
+#[tokio::test]
+async fn a_claim_losing_the_rebuild_to_a_rival_spelling_reports_the_conflict() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let host = host(store.clone()).await;
+    let legacy = plant_pre_conversion(&fixture, &host, "0 0 9 * * 1-5 *").await;
+    let mut input = legacy.admission.input.to_vec();
+    input[0] = 4;
+    let rival = CronAdmission {
+        fingerprint: blake3::derive_key("kxed.task.cron.template.v1", &input),
+        input: input.into(),
+        first_due_unix_millis: legacy.next_due_unix_millis.unwrap(),
+        actor: Actor::system(),
+        ..legacy.admission.clone()
+    };
+    *store.register_after_cron_cancel.lock().unwrap() = Some(rival.clone());
+    let error = schedule(&host, "0 9 * * 1-5").await.unwrap_err();
+    assert!(
+        matches!(
+            error,
+            CronScheduleError::Storage(TaskStoreError::IdempotencyConflict)
+        ),
+        "{error:?}"
+    );
+    let record = fixture
+        .store
+        .get_cron(legacy.admission.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!record.cancelled);
+    assert_eq!(record.admission.input, rival.input);
     host.service.shutdown().await.unwrap();
 }
 
