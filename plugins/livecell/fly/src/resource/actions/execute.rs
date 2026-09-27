@@ -1,4 +1,5 @@
 use super::{ActionScope, ActionState, ActionTarget, ResourceAction};
+use crate::resource::access::authorize_bounded;
 use crate::{ResourceContract, ResourceError};
 use kxed_livecell_sdui::table::MAX_PER_PAGE;
 use kxed_livecell_sdui::{ComponentEvent, ComponentOperation, EventContext};
@@ -51,13 +52,14 @@ impl ActionState {
             ActionTarget::Record(id) => vec![Some(id)],
             ActionTarget::Bulk(ids) => ids.iter().map(Some).collect(),
         };
-        for id in ids {
-            if !resource
-                .authorize_action(context.viewer(), &action.name, id)
-                .await?
-            {
-                return Err(denied());
-            }
+        let viewer = context.viewer();
+        let granted = authorize_bounded(
+            ids.into_iter()
+                .map(|id| resource.authorize_action(viewer, &action.name, id)),
+        )
+        .await?;
+        if granted.contains(&false) {
+            return Err(denied());
         }
         let Some(form) = self.forms.get(&key) else {
             return Err(denied());

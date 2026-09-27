@@ -189,6 +189,9 @@ impl ResourceContract for Notes {
             self.check_viewer(viewer)?;
             self.track(|data| &mut data.access_load).await;
             let mut data = self.data();
+            if id.is_none() {
+                data.action_load.open_window();
+            }
             if data.access_failures > 0 {
                 data.access_failures -= 1;
                 return Err(ResourceError::failed("Permissions unavailable"));

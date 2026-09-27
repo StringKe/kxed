@@ -7,6 +7,20 @@ use serde_json::json;
 pub struct InFlight {
     current: usize,
     peak: usize,
+    window: usize,
+    window_at_run: Option<usize>,
+}
+
+/// 每个 event 以列表级 `access` 开头，窗口从那里起算，到 `run_action` 截止，
+/// 只覆盖动作执行前的授权，不混入 event 前后按整页重算的动作裁决。
+impl InFlight {
+    pub(super) fn open_window(&mut self) {
+        self.window = self.current;
+    }
+
+    pub(super) fn close_window(&mut self) {
+        self.window_at_run = Some(self.window);
+    }
 }
 
 impl Notes {
@@ -32,6 +46,10 @@ impl Notes {
         self.data().action_load.peak
     }
 
+    pub fn action_peak_before_run(&self) -> Option<usize> {
+        self.data().action_load.window_at_run
+    }
+
     /// 让出一次调度，使同批发起的裁决在这里重叠，峰值才能反映真实并发度。
     pub(super) async fn track(&self, load: fn(&mut NotesData) -> &mut InFlight) {
         {
@@ -39,6 +57,7 @@ impl Notes {
             let load = load(&mut data);
             load.current += 1;
             load.peak = load.peak.max(load.current);
+            load.window = load.window.max(load.current);
         }
         tokio::task::yield_now().await;
         load(&mut self.data()).current -= 1;

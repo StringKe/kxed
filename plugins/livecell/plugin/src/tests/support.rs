@@ -22,7 +22,13 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
 
-pub(super) const PAGES: [&str; 4] = ["/desk", "/desk/other", "/admin", "/admin/other"];
+pub(super) const PAGES: [&str; 5] = [
+    "/desk",
+    "/desk/other",
+    "/admin",
+    "/admin/other",
+    "/{area}/overview",
+];
 
 /// 组件与上传 handler 各自记下运行时的审计操作者，被拒的请求不会留下记录。
 pub(super) type Seen = Arc<Mutex<Vec<Actor>>>;

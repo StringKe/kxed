@@ -4,7 +4,7 @@ use crate::resource::access::AUTHORIZE_CONCURRENCY;
 use crate::{
     EditPage, ListPage, ResourceAccess, ResourceOperation, ViewPage, ACTION_DELETE, ACTION_SAVE,
 };
-use kxed_livecell_sdui::{Effect, LivecellRuntime, ServerMessage, Viewer};
+use kxed_livecell_sdui::{modal_field, Effect, LivecellRuntime, ServerMessage, Viewer};
 use serde_json::json;
 
 fn rendered(response: &ServerMessage) -> String {
@@ -235,6 +235,34 @@ async fn a_full_page_keeps_row_and_action_authorization_within_the_concurrency_b
     assert!(page.html.as_str().contains("/notes/25/edit"));
     assert_eq!(notes.access_peak(), AUTHORIZE_CONCURRENCY);
     assert_eq!(notes.action_peak(), AUTHORIZE_CONCURRENCY);
+}
+
+#[tokio::test]
+async fn bulk_action_authorizes_selected_records_within_the_concurrency_bound() {
+    let notes = Notes::with_rows(12);
+    (1..=12).for_each(|id| notes.allow_action("rename_selected", Some(id), true));
+    let runtime = runtime_for(&notes);
+    let page = runtime
+        .mount("/notes", None, Viewer::anonymous())
+        .await
+        .unwrap();
+    let keys: Vec<String> = (1..=12).map(|id| id.to_string()).collect();
+    let title = modal_field("$resource.action.rename_selected", "title");
+    let updates = vec![
+        update("field:$table.notes.selected", json!(keys)),
+        update(&format!("field:{title}"), json!("Renamed")),
+    ];
+    let calls = vec![call("$resource.action.rename_selected", vec![json!(keys)])];
+    let reply = runtime
+        .handle(
+            message(&page, "bulk", page.revision, updates, calls),
+            &Viewer::anonymous(),
+        )
+        .await
+        .unwrap();
+    assert!(reply.error.is_none());
+    assert_eq!(notes.titles(), vec!["Renamed"; 12]);
+    assert_eq!(notes.action_peak_before_run(), Some(AUTHORIZE_CONCURRENCY));
 }
 
 #[tokio::test]

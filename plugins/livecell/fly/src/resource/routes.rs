@@ -79,8 +79,14 @@ impl ResourceRoutes {
         format!("{}/{CREATE_SEGMENT}", self.base)
     }
 
+    /// 与静态段 `create` 同名的 id 原样输出会命中新建页；转义首字母后只匹配 `{id}`，
+    /// runtime 按 percent 解码取回原值。
     pub fn view(&self, id: &str) -> String {
-        format!("{}/{}", self.base, encode(id))
+        let segment = match id {
+            CREATE_SEGMENT => format!("%{:02X}{}", id.as_bytes()[0], &id[1..]),
+            _ => encode(id),
+        };
+        format!("{}/{segment}", self.base)
     }
 
     pub fn edit(&self, id: &str) -> String {

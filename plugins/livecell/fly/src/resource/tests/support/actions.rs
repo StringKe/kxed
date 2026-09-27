@@ -33,6 +33,7 @@ impl Notes {
     ) -> Result<(), ResourceError> {
         self.check_viewer(viewer)?;
         let mut notes = self.data();
+        notes.action_load.close_window();
         if notes.action_failure {
             return Err(ResourceError::conflict("Cannot change these notes"));
         }

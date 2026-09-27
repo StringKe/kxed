@@ -1,6 +1,9 @@
 use super::support::Notes;
 use crate::{CreatePage, EditPage, ListPage, ResourceRoutes, ViewPage};
-use kxed_livecell_sdui::Dashboard;
+use kxed_livecell_sdui::{
+    ComponentEvent, ComponentFuture, Dashboard, EventContext, Html, LiveComponent, LivecellRuntime,
+    MountContext, RenderContext, Viewer,
+};
 
 #[test]
 fn routes_derive_the_four_addresses() {
@@ -20,6 +23,61 @@ fn record_ids_are_escaped_into_one_path_segment() {
     let routes = ResourceRoutes::new("/notes");
     assert_eq!(routes.view("a/b"), "/notes/a%2Fb");
     assert_eq!(routes.edit("a b"), "/notes/a%20b/edit");
+}
+
+struct RouteProbe {
+    page: &'static str,
+    id: Option<String>,
+}
+
+impl LiveComponent for RouteProbe {
+    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        self.id = ResourceRoutes::new("/users")
+            .id_of(context)
+            .map(str::to_string);
+        Box::pin(async { Ok(()) })
+    }
+
+    fn event<'a>(
+        &'a mut self,
+        _: ComponentEvent,
+        _: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn render(&self, _: RenderContext<'_>) -> Html {
+        Html::text(&format!(
+            "{}:{}",
+            self.page,
+            self.id.as_deref().unwrap_or("-")
+        ))
+    }
+}
+
+#[tokio::test]
+async fn a_record_named_like_the_create_segment_opens_its_view_page() {
+    let routes = ResourceRoutes::new("/users");
+    let runtime = LivecellRuntime::default();
+    for (pattern, page) in [
+        (routes.create_pattern(), "create"),
+        (routes.view_pattern(), "view"),
+    ] {
+        runtime
+            .page(pattern, move || RouteProbe { page, id: None })
+            .unwrap();
+    }
+    let view = routes.view("create");
+    assert_ne!(view, routes.create());
+    let mounted = runtime
+        .mount(&view, None, Viewer::anonymous())
+        .await
+        .unwrap();
+    assert!(
+        mounted.html.as_str().contains("view:create"),
+        "{}",
+        mounted.html.as_str()
+    );
 }
 
 #[test]

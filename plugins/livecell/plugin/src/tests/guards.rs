@@ -120,27 +120,38 @@ async fn navigation_into_another_guard_reloads_the_whole_page() {
     fixture.running.shutdown().await.unwrap();
 }
 
-/// 导航目标按 HTTP layer 相同的解码结果选 guard：`/%61dmin` 属于 admin，不能沿用 user viewer。
+/// AuthPlugin 按解码后的 `/admin/overview` 选 admin guard，页面与导航必须得出同一个 guard。
 #[tokio::test]
-async fn navigation_selects_the_guard_of_the_decoded_target_path() {
+async fn percent_encoded_paths_bind_the_guard_of_their_decoded_path() {
     let mut fixture = Fixture::boot(PluginHarness::new()).await;
     fixture.browser.login("user", "7").await;
+    fixture.browser.login("admin", "1").await;
+    let encoded = fixture.browser.open("/%61dmin/overview").await;
+    assert_eq!(encoded.guard, "admin");
+    let (status, body) = fixture
+        .browser
+        .command(&encoded, Some("admin"), "event", "go", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(fixture.actors(), [actor("admin", "1")]);
+
     let desk = fixture.browser.open("/desk").await;
     let (status, body) = fixture
         .browser
-        .command(&desk, Some("user"), "navigate", "/%61dmin/other", None)
+        .command(&desk, Some("user"), "navigate", "/%61dmin/overview", None)
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["page"], json!(desk.page));
     assert_eq!(
         body["effects"],
-        json!([{"kind": "redirect", "url": "/%61dmin/other"}])
+        json!([{"kind": "redirect", "url": "/%61dmin/overview"}])
     );
+    // 编码的 `/` 没有唯一解码，AuthPlugin 对这类首屏回 400，导航同样拒绝。
     let (status, body) = fixture
         .browser
-        .command(&desk, Some("user"), "navigate", "/desk/%2e%2e/admin", None)
+        .command(&desk, Some("user"), "navigate", "/x%2Fy/overview", None)
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    assert!(fixture.actors().is_empty());
     fixture.running.shutdown().await.unwrap();
 }
 
