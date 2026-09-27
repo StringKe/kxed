@@ -45,7 +45,7 @@ async fn store_len(runtime: &LivecellRuntime, page: &str) -> usize {
         .unwrap()
         .clone();
     let state = state.lock().await;
-    serde_json::to_vec(&state.field_store).unwrap().len()
+    serde_json::to_vec(&*state.field_store).unwrap().len()
 }
 
 #[tokio::test]

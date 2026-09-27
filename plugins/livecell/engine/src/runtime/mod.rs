@@ -105,7 +105,8 @@ struct PageState {
     session: String,
     topics: Vec<String>,
     component: Box<dyn LiveComponent>,
-    field_store: serde_json::Value,
+    /// 组件处理事件时经 `EventContext::field_store` 共享同一份 store。
+    field_store: std::sync::Arc<serde_json::Value>,
     /// `field_store` 当前的序列化字节数，写入前据此判定 `max_field_store_bytes`。
     store_bytes: usize,
     /// 跨渲染累积的敏感字段路径：只用本次渲染收集到的标记，未渲染分支的明文会回到快照里。

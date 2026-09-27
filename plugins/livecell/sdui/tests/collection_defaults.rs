@@ -1,5 +1,6 @@
 use kxed_livecell_sdui::*;
 use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
 
 /// 三种集合字段都只有声明值，field store 里还没有它们的数组。
 struct DefaultsPage;
@@ -139,4 +140,70 @@ async fn field_calls_act_on_the_declared_items_the_page_showed() {
         "{html}"
     );
     assert!(html.contains("name=\"members.0.email\""), "{html}");
+}
+
+/// 只有声明值的 KeyValue 表单：保存时记下 `FormState` 的提交面。
+struct HeadersForm {
+    form: FormState,
+    saved: Arc<Mutex<Option<Value>>>,
+}
+
+impl LiveComponent for HeadersForm {
+    fn event<'a>(
+        &'a mut self,
+        event: ComponentEvent,
+        context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async move {
+            if !self.form.apply(&event) && event.target == "save" {
+                *self.saved.lock().unwrap() = Some(self.form.current(context.field_store()));
+            }
+            Ok(())
+        })
+    }
+
+    fn render(&self, context: RenderContext<'_>) -> Html {
+        context.render(Schema::new().component(KeyValue::make("headers").entries([
+            KeyValueEntry::new("accept", "application/json"),
+            KeyValueEntry::new("x-trace", "on"),
+        ])))
+    }
+
+    fn schema_state(&self) -> Value {
+        self.form.state()
+    }
+}
+
+#[tokio::test]
+async fn a_save_batched_with_an_indexed_edit_submits_every_declared_entry() {
+    let saved = Arc::new(Mutex::new(None));
+    let runtime = LivecellRuntime::default();
+    let recorder = saved.clone();
+    runtime
+        .page("/headers", move || HeadersForm {
+            form: FormState::new(),
+            saved: recorder.clone(),
+        })
+        .unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime
+        .mount("/headers", None, viewer.clone())
+        .await
+        .unwrap();
+    // 浏览器在点击时把未发出的防抖输入和保存放进同一条消息，中间没有重新渲染。
+    let mut message = call(&mounted, mounted.revision, "save", Vec::new());
+    message.updates = vec![ComponentUpdate {
+        path: "field:headers.0.value".to_string(),
+        value: json!("text/html"),
+    }];
+    let response = runtime.handle(message, &viewer).await.unwrap();
+    assert_eq!(response.error, None);
+    let submitted = saved.lock().unwrap().clone().expect("save ran");
+    assert_eq!(
+        submitted,
+        json!({"headers": [
+            {"key": "accept", "value": "text/html"},
+            {"key": "x-trace", "value": "on"},
+        ]})
+    );
 }

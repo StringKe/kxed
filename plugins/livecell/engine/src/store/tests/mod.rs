@@ -3,8 +3,6 @@ mod collections;
 use super::*;
 use crate::ComponentEvent;
 
-const NO_SOURCE: CollectionSource<'static> = &no_collection_source;
-
 fn update(path: &str, value: Value) -> ComponentEvent {
     ComponentEvent {
         target: path.to_string(),
@@ -242,8 +240,14 @@ fn the_bounded_store_account_tracks_the_exact_serialized_length() {
     let mut store = json!({});
     let mut used = EMPTY_STORE_BYTES;
     for step in bounded_steps() {
-        apply_field_operation_within(&mut store, &mut used, usize::MAX, &step, NO_SOURCE)
-            .expect("unbounded budget accepts every in-limit write");
+        apply_field_operation_within(
+            &mut store,
+            &mut used,
+            usize::MAX,
+            &step,
+            &CollectionBase::empty(),
+        )
+        .expect("unbounded budget accepts every in-limit write");
         assert_eq!(
             used,
             serde_json::to_vec(&store).unwrap().len(),
@@ -264,7 +268,7 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
             &mut used,
             limit,
             &update("field:name", json!("123456789")),
-            NO_SOURCE
+            &CollectionBase::empty()
         ),
         Ok(FieldApply::Written)
     );
@@ -275,7 +279,13 @@ fn a_write_over_the_budget_leaves_the_store_and_account_untouched() {
         call(FIELD_ADD, vec![json!("rows")]),
     ] {
         assert_eq!(
-            apply_field_operation_within(&mut store, &mut used, limit, &step, NO_SOURCE),
+            apply_field_operation_within(
+                &mut store,
+                &mut used,
+                limit,
+                &step,
+                &CollectionBase::empty()
+            ),
             Err(FieldLimit::Bytes(limit))
         );
         assert_eq!(store, before);

@@ -129,7 +129,7 @@ impl LivecellRuntime {
             session: String::new(),
             topics: topics.clone(),
             component,
-            field_store: serde_json::Value::Object(Default::default()),
+            field_store: std::sync::Arc::new(serde_json::Value::Object(Default::default())),
             store_bytes: crate::store::EMPTY_STORE_BYTES,
             sensitive,
             declared,

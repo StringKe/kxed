@@ -53,19 +53,14 @@ impl LivecellRuntime {
             let apply = {
                 let page = &mut *state;
                 let component = page.component.as_ref();
-                let declared = &page.declared;
-                let source = |store: &serde_json::Value, path: &str| {
-                    let schema = component.schema_state();
-                    crate::store::merged_array(&schema, store, path)
-                        .cloned()
-                        .or_else(|| declared.get(path).cloned())
-                };
+                let load = || component.schema_state();
+                let base = crate::store::CollectionBase::lazy(&load).with_declared(&page.declared);
                 crate::store::apply_field_operation_within(
-                    &mut page.field_store,
+                    std::sync::Arc::make_mut(&mut page.field_store),
                     &mut page.store_bytes,
                     self.inner.config.max_field_store_bytes,
                     &event,
-                    &source,
+                    &base,
                 )
             };
             // 超限写入在落地前就被拒；不能把它交给组件，否则同一条消息里的
@@ -83,7 +78,11 @@ impl LivecellRuntime {
                 }
                 continue;
             }
-            match state.component.event(event, &mut context).await {
+            context.set_field_store(Some(state.field_store.clone()));
+            let outcome = state.component.event(event, &mut context).await;
+            // 组件返回后立即交还引用，下一次写入的 make_mut 才不必整份复制 store。
+            context.set_field_store(None);
+            match outcome {
                 Ok(()) => {}
                 Err(_) if apply == crate::store::FieldApply::Written => {
                     let _ = context.take_return_value();

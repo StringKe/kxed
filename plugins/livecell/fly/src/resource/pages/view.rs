@@ -271,9 +271,6 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
-        if self.error.is_none() {
-            self.actions.capture(&context);
-        }
         let body = match &self.error {
             Some(error) => page_message(error.message()),
             None => context.render(R::infolist(&self.record)),

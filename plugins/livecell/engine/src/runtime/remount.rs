@@ -204,13 +204,16 @@ impl LivecellRuntime {
                 },
             };
             let page = &mut *state;
-            // 回放的是浏览器快照本身，不从新组件 state 物化：快照里删掉的条目不能被新取回的记录补回来。
+            // 快照里的数组整份回放，删掉的条目不会被新取回的记录补回来；只有 store 里还没有的数组
+            // 才按新组件 state 建立下标引用，DOM 脏值的下标路径因此不会在数组里补出空条目。
+            let component = page.component.as_ref();
+            let load = || component.schema_state();
             match crate::store::apply_field_operation_within(
-                &mut page.field_store,
+                std::sync::Arc::make_mut(&mut page.field_store),
                 &mut page.store_bytes,
                 self.inner.config.max_field_store_bytes,
                 &event,
-                &crate::store::no_collection_source,
+                &crate::store::CollectionBase::lazy(&load),
             ) {
                 Ok(crate::store::FieldApply::Written) => {}
                 Err(crate::store::FieldLimit::Bytes(limit)) => {

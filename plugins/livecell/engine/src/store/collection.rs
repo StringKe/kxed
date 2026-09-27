@@ -2,7 +2,7 @@
 //! 嵌套 Repeater、TagsInput 的名字带作用域前缀，按 `.` 分段定位。
 
 use super::budget::{self, FieldLimit, Meter};
-use super::merge::indices_exist;
+use super::merge::{indices_exist, merged_array, CollectionBase};
 use super::{
     get_path, get_path_mut, index_param, path_within_limits, write_path, FieldApply, FIELD_ADD,
     FIELD_REMOVE,
@@ -15,6 +15,7 @@ pub(super) fn apply_collection(
     target: &str,
     name: &str,
     params: &[Value],
+    base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
     let segments: Vec<&str> = name.split('.').collect();
@@ -34,7 +35,9 @@ pub(super) fn apply_collection(
             if items.len() > MAX_FIELD_INDEX {
                 return Err(FieldLimit::Items);
             }
-            let item = new_item(items, params.get(1).cloned());
+            // 引用组件 state 的条目在 store 里只有下标，新条目的 id 要避开它们解析后的 id。
+            let resolved = merged_array(base.state(), store, name).unwrap_or_default();
+            let item = new_item(&resolved, params.get(1).cloned());
             meter.charge(|| budget::push_delta(items, &item))?;
             array_at(store, name).push(item);
         }

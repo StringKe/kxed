@@ -155,15 +155,38 @@ test('capture reads radio groups, checkbox arrays and combobox hidden values', (
   assert.equal(values['field:tier'], undefined)
 })
 
-test('capture replays scalar arrays whole and object arrays per index', () => {
-  const root = new FakeRoot({ region: ['eu', 'us'], items: [{ name: 'a' }] }, [])
+test('capture replays scalar and object arrays whole', () => {
+  const root = new FakeRoot({ region: ['eu', 'us'], items: [{ $ref: 0, name: 'a' }, { $ref: 1 }] }, [])
   const capture = captureFormState(root, [], restoreLimits())
   assert.deepEqual(capture.updates, [
-    { path: 'field:items.0.name', value: 'a' },
+    { path: 'field:items', value: [{ $ref: 0, name: 'a' }, { $ref: 1 }] },
     { path: 'field:region', value: ['eu', 'us'] },
   ])
-  const rebuilt = capture.updates.reduce((store, update) => setPath(store, update.path.slice('field:'.length), update.value), {})
-  assert.deepEqual(rebuilt, { region: ['eu', 'us'], items: [{ name: 'a' }] })
+})
+
+test('a truncated collection is dropped whole instead of leaving holes between its items', () => {
+  const rows = Array.from({ length: 30 }, (_, index) => ({ $ref: index, a: index, b: index, c: index, d: index }))
+  const dirty = new FakeInput({ dataset: { livecellRestore: 'field:rows.3.a' }, value: 'typed', defaultValue: '' })
+  const capture = captureFormState(new FakeRoot({ rows, title: 't' }, [dirty]), [], restoreLimits())
+  assert.deepEqual(capture.truncated, [])
+  assert.equal(capture.updates[0].path, 'field:rows')
+  assert.equal(capture.updates[0].value.length, 30)
+  assert.equal(capture.updates[0].value[3].a, 'typed')
+  assert.deepEqual(capture.updates[0].value[9], rows[9])
+
+  const tight = captureFormState(new FakeRoot({ rows, title: 't' }, []), [], restoreLimits(128, 256))
+  assert.deepEqual(tight.updates, [{ path: 'field:title', value: 't' }])
+  assert.deepEqual(tight.truncated, ['field:rows'])
+})
+
+test('dirty item paths into arrays the snapshot lacks stay single paths for the server to resolve', () => {
+  const dirty = new FakeInput({ dataset: { livecellRestore: 'field:members.3.name' }, value: 'Grace', defaultValue: '' })
+  const capture = captureFormState(new FakeRoot({ title: 't' }, [dirty]), [{ path: 'field:tags.1', value: 'b' }], restoreLimits())
+  assert.deepEqual(capture.updates, [
+    { path: 'field:members.3.name', value: 'Grace' },
+    { path: 'field:tags.1', value: 'b' },
+    { path: 'field:title', value: 't' },
+  ])
 })
 
 test('capture replays arrays of arrays, mixed arrays and empty-object items whole', () => {

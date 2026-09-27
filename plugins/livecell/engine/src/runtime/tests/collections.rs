@@ -2,8 +2,10 @@ use super::*;
 use crate::{ComponentCall, ComponentFuture, ComponentUpdate};
 use serde_json::{json, Value};
 
-/// 预填记录的编辑页：组件 state 带嵌套对象与对象数组，`labels` 只有声明值。
+/// 预填记录的编辑页：组件 state 带嵌套对象与对象数组，`labels` 只有声明值，`cost` 不渲染。
 struct RecordForm;
+
+const UNRENDERED: &str = "unrendered-cost";
 
 impl LiveComponent for RecordForm {
     fn event<'a>(
@@ -17,7 +19,10 @@ impl LiveComponent for RecordForm {
     fn schema_state(&self) -> Value {
         json!({
             "profile": {"name": "Ada", "team": "core"},
-            "members": [{"id": "a", "email": "x"}, {"id": "b", "email": "y"}],
+            "members": [
+                {"id": "a", "email": "x", "cost": UNRENDERED},
+                {"id": "b", "email": "y", "cost": UNRENDERED},
+            ],
         })
     }
 
@@ -140,4 +145,53 @@ async fn collection_calls_act_on_the_declared_items_the_page_rendered() {
     );
     let html = rendered(&runtime, &viewer, stale).await;
     assert!(html.contains("ids=a+b "), "{html}");
+}
+
+#[tokio::test]
+async fn the_store_snapshot_never_carries_component_values_the_page_did_not_render() {
+    let runtime = LivecellRuntime::default();
+    runtime.recovery(true);
+    runtime.page("/edit", || RecordForm).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/edit", None, viewer.clone()).await.unwrap();
+
+    let mut edit = batch(&mounted, 0);
+    edit.updates = update("field:members.0.email", json!("z"));
+    let html = rendered(&runtime, &viewer, edit).await;
+    assert!(html.contains("ids=a+b emails=z+y"), "{html}");
+    assert!(html.contains("data-livecell-store"), "{html}");
+    assert!(!html.contains(UNRENDERED), "{html}");
+
+    // 任意键的下标写入同样只建立引用，不把整条组件 state 拷进快照。
+    let mut forged = batch(&mounted, 1);
+    forged.updates = update("field:members.1.probe", json!(1));
+    let html = rendered(&runtime, &viewer, forged).await;
+    assert!(!html.contains(UNRENDERED), "{html}");
+
+    let mut add = batch(&mounted, 2);
+    add.calls = call(crate::FIELD_ADD, vec![json!("members")]);
+    let html = rendered(&runtime, &viewer, add).await;
+    assert!(html.contains("ids=a+b+1 emails=z+y"), "{html}");
+    assert!(!html.contains(UNRENDERED), "{html}");
+}
+
+#[tokio::test]
+async fn remount_index_paths_into_arrays_missing_from_the_snapshot_keep_the_other_items() {
+    let runtime = LivecellRuntime::default();
+    runtime.recovery(true);
+    runtime.page("/edit", || RecordForm).unwrap();
+    let viewer = Viewer::anonymous();
+    let mounted = runtime.mount("/edit", None, viewer.clone()).await.unwrap();
+    let remount = ClientMessage {
+        kind: ClientKind::Remount,
+        target: "/edit".to_string(),
+        updates: update("field:members.1.email", json!("w")),
+        ..batch(&mounted, 0)
+    };
+    let remounted = runtime.remount(remount, &viewer, None).await.unwrap();
+    let html = match remounted.response.effects.first() {
+        Some(Effect::Morph { html, .. }) => html.clone(),
+        other => panic!("remount renders the page: {other:?}"),
+    };
+    assert!(html.contains("ids=a+b emails=x+w"), "{html}");
 }

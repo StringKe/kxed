@@ -3,9 +3,8 @@
 use crate::resource::{Dashboard, FormState};
 use crate::schema::ClosureCtx;
 use crate::widget::{Stat, StatWidget};
-use crate::{ComponentEvent, ComponentOperation, RenderContext, RenderOperation, Viewer};
+use crate::{ComponentEvent, ComponentOperation};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 
 fn update_event(target: &str, value: Value) -> ComponentEvent {
     ComponentEvent {
@@ -27,22 +26,20 @@ fn call_event(target: &str) -> ComponentEvent {
 }
 
 #[test]
-fn form_state_prefers_edits_over_the_render_snapshot() {
+fn form_state_submits_the_field_store_over_the_loaded_record() {
     let mut form = FormState::new();
-    form.fill(json!({"title": "initial"}));
-    assert_eq!(form.state(), json!({"title": "initial"}));
+    form.fill(json!({"title": "initial", "body": "kept"}));
+    assert_eq!(form.state(), json!({"title": "initial", "body": "kept"}));
+    assert_eq!(form.current(&Value::Null), form.state());
     assert!(!form.is_dirty());
 
-    // 重挂后浏览器把捕获的表单态回放进 field store，服务端只在渲染时看到它。
-    let errors = BTreeMap::new();
-    let viewer = Viewer::anonymous();
-    let restored = json!({"title": "restored", "body": "kept"});
-    let base = RenderContext::with_validation("page", 0, &errors);
-    form.capture(&base.with_schema(&restored, &viewer, RenderOperation::Mount));
-    assert_eq!(form.current(), restored);
-
+    // 重挂回放与本批次写入都只在 runtime 的 field store 里，提交面据此取值。
+    let store = json!({"title": "restored"});
+    assert_eq!(
+        form.current(&store),
+        json!({"title": "restored", "body": "kept"})
+    );
     assert!(form.apply(&update_event("field:title", json!("typed"))));
-    assert_eq!(form.current(), json!({"title": "typed", "body": "kept"}));
     assert!(form.is_dirty());
 }
 
@@ -53,64 +50,48 @@ fn form_state_ignores_framework_namespaces_and_calls() {
     assert!(!form.apply(&update_event("field:$table.notes.page", json!(2))));
     assert!(!form.apply(&call_event("save")));
     assert!(!form.apply(&update_event("save", json!("x"))));
-    assert_eq!(form.current(), json!({}));
+    assert!(!form.is_dirty());
+    assert_eq!(
+        form.current(&json!({"$table": {"notes": {"page": 2}}})),
+        json!({})
+    );
 }
 
 #[test]
-fn scoped_form_restores_only_its_own_fields_and_accepts_same_batch_edits() {
-    let state = json!({"title": "page", "$modal:rename": {"title": "restored"}, "$modal:other": {"title": "private"}, "$table": {"notes": {"page": 2}}});
-    let errors = BTreeMap::new();
-    let viewer = Viewer::anonymous();
-    let context = RenderContext::with_validation("page", 1, &errors);
-    let context = context.with_schema(&state, &viewer, RenderOperation::Event);
+fn scoped_form_submits_only_its_own_fields() {
+    let store = json!({"title": "page", "$modal:rename": {"title": "restored"}, "$modal:other": {"title": "private"}, "$table": {"notes": {"page": 2}}});
     let page = FormState::new();
-    page.capture(&context);
-    assert_eq!(page.current(), json!({"title": "page"}));
+    assert_eq!(page.current(&store), json!({"title": "page"}));
     let mut modal = FormState::scoped("$modal:rename");
-    modal.capture(&context);
-    assert_eq!(modal.current(), json!({"title": "restored"}));
+    assert_eq!(modal.current(&store), json!({"title": "restored"}));
     assert!(!modal.apply(&update_event("field:title", json!("page edit"))));
     assert!(!modal.apply(&update_event(
         "field:$modal:other.title",
         json!("other edit")
     )));
+    assert!(!modal.apply(&update_event("field:$modal:renamed.title", json!("x"))));
     assert!(modal.apply(&update_event("field:$modal:rename.title", json!("changed"))));
-    assert_eq!(modal.current(), json!({"title": "changed"}));
 }
 
 #[test]
 fn form_state_merges_nested_objects_without_dropping_siblings() {
     let mut form = FormState::new();
     form.fill(json!({"profile": {"name": "Ada", "team": "core"}}));
-    assert!(form.apply(&update_event("field:profile.name", json!("Grace"))));
     assert_eq!(
-        form.current(),
+        form.current(&json!({"profile": {"name": "Grace"}})),
         json!({"profile": {"name": "Grace", "team": "core"}})
     );
 }
 
 #[test]
-fn indexed_edits_keep_the_other_items_of_the_rendered_array() {
+fn referenced_items_in_the_store_resolve_against_the_loaded_record() {
     let mut form = FormState::new();
     form.fill(json!({"members": [{"id": "a", "email": "x"}, {"id": "b", "email": "y"}]}));
-    assert!(form.apply(&update_event("field:members.0.email", json!("z"))));
-    let edited = json!({"members": [{"id": "a", "email": "z"}, {"id": "b", "email": "y"}]});
-    assert_eq!(form.current(), edited);
-    assert_eq!(form.state(), edited);
-
-    // runtime 消费的 `$field.add` 不经过组件，新条目只出现在下一次渲染的合并态里。
-    let errors = BTreeMap::new();
-    let viewer = Viewer::anonymous();
-    let rendered =
-        json!({"members": [{"id": "a", "email": "z"}, {"id": "b", "email": "y"}, {"id": "1"}]});
-    let base = RenderContext::with_validation("page", 1, &errors);
-    form.capture(&base.with_schema(&rendered, &viewer, RenderOperation::Event));
-    assert!(form.apply(&update_event("field:members.2.email", json!("w"))));
+    let store = json!({"members": [{"$ref": 1, "email": "z"}, {"id": "1"}]});
     assert_eq!(
-        form.current()["members"][2],
-        json!({"id": "1", "email": "w"})
+        form.current(&store),
+        json!({"members": [{"id": "b", "email": "z"}, {"id": "1"}]})
     );
-    assert_eq!(form.current()["members"][0]["email"], json!("z"));
 }
 
 #[test]

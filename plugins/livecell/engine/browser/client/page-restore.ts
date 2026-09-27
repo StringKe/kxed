@@ -94,11 +94,17 @@ function serverTruncated(root: HTMLElement | null): boolean {
 export function captureFormState(root: HTMLElement | null, pending: { path: string; value: unknown }[], limits: RestoreLimits): RestoreCapture {
   let store: Record<string, unknown> | unknown[] = readStoreSnapshot(root)
   const dirtyPaths: string[] = []
+  // 快照里没有的数组不在浏览器侧补齐：服务端按新组件 state 建立它，补出的空条目会盖掉其余条目。
+  const loose = new Map<string, unknown>()
+  const record = (path: string, value: unknown) => {
+    if (reachesStoredItems(store, path)) store = setPath(store, path, value)
+    else loose.set(path, value)
+    dirtyPaths.push(path)
+  }
   for (const item of pending) {
     const path = typeof item?.path === 'string' && item.path.startsWith(FIELD_PREFIX) ? item.path.slice(FIELD_PREFIX.length) : ''
     if (!path) continue
-    store = setPath(store, path, item.value)
-    dirtyPaths.push(path)
+    record(path, item.value)
   }
   if (root && isRecord(store)) {
     const groups = new Map<string, BindableElement[]>()
@@ -113,17 +119,28 @@ export function captureFormState(root: HTMLElement | null, pending: { path: stri
     for (const [marker, elements] of groups) {
       const read = restoreGroupValue(elements)
       if (!read?.dirty) continue
-      const path = marker.slice(FIELD_PREFIX.length)
-      store = setPath(store, path, read.value)
-      dirtyPaths.push(path)
+      record(marker.slice(FIELD_PREFIX.length), read.value)
     }
   }
-  return flattenStore(store, dirtyPaths, limits, serverTruncated(root))
+  return flattenStore(store, dirtyPaths, loose, limits, serverTruncated(root))
 }
 
-function flattenStore(store: Record<string, unknown> | unknown[], dirtyPaths: string[], limits: RestoreLimits, storeTruncated: boolean): RestoreCapture {
+// 路径途经的每个数组下标都指向快照里已有的条目时，才能把值写进快照里的整份数组。
+function reachesStoredItems(store: unknown, path: string): boolean {
+  let current = store
+  for (const segment of path.split('.')) {
+    const offset = parseFieldIndex(segment)
+    if (offset === undefined) current = isRecord(current) ? current[segment] : undefined
+    else if (Array.isArray(current) && offset < current.length) current = current[offset]
+    else return false
+  }
+  return true
+}
+
+function flattenStore(store: Record<string, unknown> | unknown[], dirtyPaths: string[], loose: Map<string, unknown>, limits: RestoreLimits, storeTruncated: boolean): RestoreCapture {
   const entries: { path: string; value: unknown; dirty: boolean }[] = []
   walkStore(store, '', dirtyPaths, entries)
+  for (const [path, value] of loose) if (value !== undefined) entries.push({ path, value, dirty: true })
   entries.sort((left, right) => Number(right.dirty) - Number(left.dirty) || comparePaths(left.path, right.path))
   const updates: WireUpdate[] = []
   const truncated: string[] = []
@@ -148,18 +165,8 @@ function walkStore(value: unknown, prefix: string, dirtyPaths: string[], entries
     for (const key of keys) if (!FORBIDDEN_SEGMENTS.has(key)) walkStore(value[key], prefix ? prefix + '.' + key : key, dirtyPaths, entries)
     return
   }
-  if (Array.isArray(value)) {
-    // 服务端 set_path 的终端下标不扩容，只有每个元素都能展开成至少一条 key 写入时逐下标回放才不丢项，
-    // 数组的数组、混有标量或空对象的数组都整值写回。
-    if (value.length === 0 || !value.every(expandsToKeys)) return emitEntry(entries, prefix, value, dirtyPaths)
-    for (let index = 0; index < value.length; index += 1) walkStore(value[index], prefix + '.' + index, dirtyPaths, entries)
-    return
-  }
+  // 数组整值写回：截断以整个集合为单位，要么完整回放，要么保留服务端组件 state，不会在数组中间留下空条目。
   emitEntry(entries, prefix, value, dirtyPaths)
-}
-
-function expandsToKeys(item: unknown): boolean {
-  return isRecord(item) && Object.keys(item).some((key) => !FORBIDDEN_SEGMENTS.has(key))
 }
 
 function emitEntry(entries: { path: string; value: unknown; dirty: boolean }[], path: string, value: unknown, dirtyPaths: string[]): void {

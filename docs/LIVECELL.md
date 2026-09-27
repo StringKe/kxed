@@ -40,7 +40,7 @@ engine crate 不依赖 facade `kxed`、`kxed-core` 或 Fabric，避免 `kxed -> 
 | Fly | Panel、Resource、CRUD、关联、动作执行、账户契约与后台主题 | [Fly](FLY.md) |
 | Host adapter | HTTP/WebSocket 路由、配置、身份、Pinned 转发和 lifecycle | [adapter README](../plugins/livecell/plugin/README.md) |
 
-Runtime 不认识字段或布局类型。`LiveComponent::schema_state()` 返回 `serde_json::Value`；SDUI 通过 `SchemaRender` 和 `ClosureCtx` 求值组件。渲染看到的是 field store 叠在 `schema_state()` 上的合并视图：对象逐层合并，数组与标量整值覆盖，`profile.name` 的一次写入不会抹掉 `profile` 下的其余字段。field store 只记客户端写过的路径，因此 Event 里的下标写入与 `$field.add`、`$field.remove`、`$field.reorder` 在 store 缺目标数组时，先把合并视图里的整份数组（没有时取渲染期登记的集合声明值）物化进 store 再改；路径途中的数组下标越界时不补齐元素，过期的 remove、reorder 不写 store，add 只新建末段数组。Remount 回放的是浏览器快照本身，不做物化。Fly 使用基础组件，不复制它们。组件树不执行 SQL，异步取数和写入由 mount 或 event handler 调用 service，只读数据请求也可以使用 `query`。
+Runtime 不认识字段或布局类型。`LiveComponent::schema_state()` 返回 `serde_json::Value`；SDUI 通过 `SchemaRender` 和 `ClosureCtx` 求值组件。渲染看到的是 field store 叠在 `schema_state()` 上的合并视图：对象逐层合并，数组与标量整值覆盖，`profile.name` 的一次写入不会抹掉 `profile` 下的其余字段。field store 只记客户端写过的路径，因此下标写入与 `$field.add`、`$field.remove`、`$field.reorder` 在 store 缺目标数组时先在 store 里建立这份数组再改：组件 state 里的条目只写成 `{"$ref": 下标}`，合并时解析为组件 state 同一层数组的对应条目再叠上客户端写入；没有组件 state 时拷入渲染期登记的集合声明值。store 与它的快照因此不带页面没有渲染的组件 state 取值。路径途中的数组下标越界时不补齐元素，过期的 remove、reorder 不写 store，add 只新建末段数组。Remount 回放快照里的整份数组时直接覆盖，只有穿过 store 里还没有的数组的下标路径才按新组件 state 建立引用。组件在 event 中经 `EventContext::field_store()` 读到本次操作落地后的 store，与 `schema_state()` 经 `merge_schema` 合并即是下一次渲染的视图。Fly 使用基础组件，不复制它们。组件树不执行 SQL，异步取数和写入由 mount 或 event handler 调用 service，只读数据请求也可以使用 `query`。
 
 kxed host 拥有 listener、request pipeline、身份、连接准入、Presence 和 managed task。adapter 只依赖公开 host 合同和 `LivecellMesh` SPI，不直接依赖 Fabric。
 
@@ -298,7 +298,7 @@ forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST �
 
 - 当代理节点确认 owner 节点已离线并走完 `gone_grace` 时，返回 `StatusCode::OK` 且携带 `{"kind":"remount","reason":"gone"}` 的 remount 信号；owner 可达但拒绝服务时 `reason` 为 `unavailable`；
 - 信号体回显触发命令的 `event_id`。HTTP 转发、WebSocket 代理与本机死 page 三条合成路径都回显，没有触发命令的推送帧不带该字段。浏览器靠它让在途命令失败并复位命令队列；缺了它 remount 命令发不出去；
-- 浏览器 runtime 拦截 remount 信号后，抓取当前 DOM 表单脏值并与服务端此前同步的 `data-livecell-store` 快照合并，发起全新的 `remount` 请求。合并结果展开成 `field:` 更新时，只有元素全是非空对象的数组才按下标展开，其余数组整值写回，因为服务端 store 的末段数组下标不扩容；
+- 浏览器 runtime 拦截 remount 信号后，抓取当前 DOM 表单脏值并与服务端此前同步的 `data-livecell-store` 快照合并，发起全新的 `remount` 请求。合并结果展开成 `field:` 更新时，对象逐键展开，数组一律整值写回，超出条数或字节预算时整个集合一起丢弃、由新组件 state 生效，不会在数组中间留下空条目；指向快照里没有的数组的脏值下标路径单独发送，由服务端按新组件 state 解析；
 - 新节点重新 `mount` 组件，重挂后恢复表单输入值与页面布局。重挂在 `resume_ttl` 内按 `(旧 page token, event_id)` 幂等回放，重复提交返回同一结果而不新建 page。本机旧 page 仍存活时，只有同一 viewer 且携带同一 session cookie 的重挂才摘除它并复用它的容量名额，缺 cookie 的请求只新建自己的 page；
 - `livecell.forward` 关闭而 `livecell.recovery` 开启时，`ClientKind::Remount` 的 POST 直接走本地重挂并返回 morph，不会再回一条 remount 信号。
 

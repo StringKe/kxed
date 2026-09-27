@@ -63,8 +63,8 @@ pub(super) fn render_page(
         .data("livecell-id", page)
         .child(body);
     if restore && field_store.as_object().is_some_and(|map| !map.is_empty()) {
-        // 快照是客户端自己写进 field_store 的值的回显，不是组件状态导出；
-        // 挂在 page root 尾部供浏览器在重挂时整块抓取。敏感字段在渲染期登记，
+        // 快照是客户端写进 field_store 的值的回显，数组里组件 state 的条目只有引用下标，
+        // 不是组件状态导出；挂在 page root 尾部供浏览器在重挂时整块抓取。敏感字段在渲染期登记，
         // 序列化前整条剔除。
         let paths: Vec<String> = known_sensitive.iter().cloned().collect();
         let redacted = crate::store::sensitive::redact(field_store, &paths);

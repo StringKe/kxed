@@ -16,7 +16,8 @@ use crate::{
 use budget::{index, Meter};
 pub(crate) use budget::{json_len, FieldLimit, EMPTY_STORE_BYTES};
 use collection::apply_collection;
-pub use merge::{merge_schema, merged_array, CollectionSource};
+pub use merge::merge_schema;
+pub(crate) use merge::CollectionBase;
 use serde_json::{json, Map, Value};
 
 pub const FIELD_ADD: &str = "$field.add";
@@ -38,20 +39,16 @@ pub enum FieldApply {
 }
 
 pub fn apply_field_operation(store: &mut Value, event: &ComponentEvent) -> FieldApply {
-    apply_field_operation_with(store, event, &no_collection_source)
+    apply_field_operation_with(store, event, &CollectionBase::empty())
 }
 
-pub(crate) fn no_collection_source(_: &Value, _: &str) -> Option<Vec<Value>> {
-    None
-}
-
-/// 与 `apply_field_operation` 相同，但下标写入与集合操作之前先从 `source` 物化 store 里缺的数组。
-pub fn apply_field_operation_with(
+/// 与 `apply_field_operation` 相同，但下标写入与集合操作之前先按 `base` 建立 store 里缺的数组。
+pub(crate) fn apply_field_operation_with(
     store: &mut Value,
     event: &ComponentEvent,
-    source: CollectionSource<'_>,
+    base: &CollectionBase<'_>,
 ) -> FieldApply {
-    apply(store, event, source, &mut Meter::unbounded()).unwrap_or(FieldApply::Rejected)
+    apply(store, event, base, &mut Meter::unbounded()).unwrap_or(FieldApply::Rejected)
 }
 
 /// page store 的计账写入：`used` 是当前 store 的序列化字节数，写入后仍不超过 `limit`
@@ -61,18 +58,18 @@ pub(crate) fn apply_field_operation_within(
     used: &mut usize,
     limit: usize,
     event: &ComponentEvent,
-    source: CollectionSource<'_>,
+    base: &CollectionBase<'_>,
 ) -> Result<FieldApply, FieldLimit> {
-    apply(store, event, source, &mut Meter::bounded(used, limit))
+    apply(store, event, base, &mut Meter::bounded(used, limit))
 }
 
 fn apply(
     store: &mut Value,
     event: &ComponentEvent,
-    source: CollectionSource<'_>,
+    base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
-    merge::materialize(store, event, source, meter)?;
+    merge::materialize(store, event, base, meter)?;
     match &event.operation {
         ComponentOperation::Update { value } => {
             let Some(path) = field_path(&event.target) else {
@@ -81,7 +78,9 @@ fn apply(
             write_path(store, path, value.clone(), meter)?;
             Ok(FieldApply::Written)
         }
-        ComponentOperation::Call { params, .. } => apply_call(store, &event.target, params, meter),
+        ComponentOperation::Call { params, .. } => {
+            apply_call(store, &event.target, params, base, meter)
+        }
     }
 }
 
@@ -89,6 +88,7 @@ fn apply_call(
     store: &mut Value,
     target: &str,
     params: &[Value],
+    base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
     let name = params.first().and_then(Value::as_str).unwrap_or("");
@@ -97,7 +97,7 @@ fn apply_call(
     }
     match target {
         FIELD_ADD | FIELD_REMOVE | FIELD_REORDER => {
-            return apply_collection(store, target, name, params, meter)
+            return apply_collection(store, target, name, params, base, meter)
         }
         FIELD_SELECT => write_path(
             store,

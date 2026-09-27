@@ -1,7 +1,7 @@
 use super::{ActionScope, ResourceAction};
 use crate::resource::access::authorize_bounded;
 use crate::{ResourceContract, ResourceError};
-use kxed_livecell_sdui::{modal_scope, ComponentEvent, FormState, RenderContext, Viewer};
+use kxed_livecell_sdui::{modal_scope, ComponentEvent, FormState, Viewer};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) struct ActionState {
@@ -92,12 +92,6 @@ impl ActionState {
 
     pub fn apply(&mut self, event: &ComponentEvent) -> bool {
         self.forms.values_mut().any(|form| form.apply(event))
-    }
-
-    pub fn capture(&self, context: &RenderContext<'_>) {
-        for form in self.forms.values() {
-            form.capture(context);
-        }
     }
 
     pub fn clear(&mut self) {

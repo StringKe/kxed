@@ -3,6 +3,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 mod chrome;
 mod mount;
@@ -39,7 +40,10 @@ pub struct EventContext<'a> {
     return_value: Option<Value>,
     navigation: Option<DeferredNavigation>,
     render_page: bool,
+    field_store: Option<Arc<Value>>,
 }
+
+static NO_FIELD_STORE: Value = Value::Null;
 
 pub(crate) struct DeferredNavigation {
     pub url: String,
@@ -99,11 +103,22 @@ impl<'a> EventContext<'a> {
             return_value: None,
             navigation: None,
             render_page: true,
+            field_store: None,
         }
     }
 
     pub fn viewer(&self) -> &Viewer {
         self.viewer
+    }
+
+    /// 本次操作落地后的 field store，与组件 `schema_state` 经 `merge_schema` 合并即是
+    /// runtime 下一次渲染看到的视图。组件据此取值才能看到 runtime 消费掉的 `$field.*` 调用。
+    pub fn field_store(&self) -> &Value {
+        self.field_store.as_deref().unwrap_or(&NO_FIELD_STORE)
+    }
+
+    pub(crate) fn set_field_store(&mut self, store: Option<Arc<Value>>) {
+        self.field_store = store;
     }
 
     pub fn effect(&mut self, effect: Effect) {

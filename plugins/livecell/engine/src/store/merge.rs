@@ -1,56 +1,144 @@
-//! field store 与组件 schema state 的合并视图，以及集合写入前把视图里的数组物化进 store。
+//! field store 与组件 schema state 的合并视图，以及集合写入前在 store 里建立数组。
 //! 对象逐层合并、数组与标量整值覆盖：store 只记客户端写过的路径，顶层覆盖会让
 //! `profile.name` 的一次编辑抹掉 `profile` 下的其余字段。
 
 use super::budget::{index, FieldLimit, Meter};
+use super::declared::DeclaredCollections;
 use super::{get_path, path_within_limits, write_path, FIELD_ADD, FIELD_REMOVE, FIELD_REORDER};
 use crate::{ComponentEvent, ComponentOperation};
-use serde_json::Value;
+use serde_json::{json, Map, Value};
+use std::cell::OnceCell;
 
-/// store 缺某条数组路径时给出它在合并视图里的取值，入参是当前 store 与路径。
-pub type CollectionSource<'a> = &'a dyn Fn(&Value, &str) -> Option<Vec<Value>>;
+/// store 数组元素引用组件 state 同一层数组的第几项。store 与它的快照只带下标，
+/// 不带组件 state 里的取值：页面没有渲染的键不能经快照下发到浏览器。
+pub(crate) const ITEM_REF: &str = "$ref";
+
+/// 集合写入的来源：组件 state 按需读取一次，声明值取自最近一次渲染的登记。
+pub(crate) struct CollectionBase<'a> {
+    load: Option<&'a dyn Fn() -> Value>,
+    state: OnceCell<Value>,
+    declared: Option<&'a DeclaredCollections>,
+}
+
+impl<'a> CollectionBase<'a> {
+    pub(crate) fn empty() -> Self {
+        Self {
+            load: None,
+            state: OnceCell::new(),
+            declared: None,
+        }
+    }
+
+    pub(crate) fn lazy(load: &'a dyn Fn() -> Value) -> Self {
+        Self {
+            load: Some(load),
+            ..Self::empty()
+        }
+    }
+
+    pub(crate) fn with_declared(mut self, declared: &'a DeclaredCollections) -> Self {
+        self.declared = Some(declared);
+        self
+    }
+
+    pub(super) fn state(&self) -> &Value {
+        self.state
+            .get_or_init(|| self.load.map_or(Value::Null, |load| load()))
+    }
+}
 
 pub fn merge_schema(component_state: Value, field_store: &Value) -> Value {
     match field_store {
         Value::Null => component_state,
-        store => overlay(component_state, store),
+        store => overlay(Some(component_state), store),
     }
 }
 
-fn overlay(base: Value, store: &Value) -> Value {
-    let (Value::Object(mut left), Value::Object(right)) = (base, store) else {
-        return store.clone();
+fn overlay(base: Option<Value>, store: &Value) -> Value {
+    match store {
+        Value::Object(fields) => overlay_fields(base, fields),
+        Value::Array(items) => {
+            let base = match base {
+                Some(Value::Array(items)) => items,
+                _ => Vec::new(),
+            };
+            Value::Array(items.iter().map(|item| resolve_item(&base, item)).collect())
+        }
+        scalar => scalar.clone(),
+    }
+}
+
+fn overlay_fields(base: Option<Value>, fields: &Map<String, Value>) -> Value {
+    let mut left = match base {
+        Some(Value::Object(left)) => left,
+        _ => Map::new(),
     };
-    for (key, value) in right {
+    for (key, value) in fields {
         match left.get_mut(key) {
             Some(slot) => {
-                let merged = overlay(slot.take(), value);
+                let merged = overlay(Some(slot.take()), value);
                 *slot = merged;
             }
             None => {
-                left.insert(key.clone(), value.clone());
+                left.insert(key.clone(), overlay(None, value));
             }
         }
     }
     Value::Object(left)
 }
 
-/// 不构造合并结果，直接按 `merge_schema` 的覆盖规则取某条路径上的数组。
-pub fn merged_array<'a>(base: &'a Value, store: &'a Value, path: &str) -> Option<&'a Vec<Value>> {
+fn reference(item: &Value) -> Option<usize> {
+    let offset = item.as_object()?.get(ITEM_REF)?.as_u64()?;
+    usize::try_from(offset).ok()
+}
+
+fn resolve_item(base: &[Value], item: &Value) -> Value {
+    let Some(offset) = reference(item) else {
+        return overlay(None, item);
+    };
+    let base = base.get(offset).cloned();
+    let fields = item.as_object().expect("referenced items are objects");
+    if fields.len() == 1 {
+        return base.unwrap_or(Value::Null);
+    }
+    let mut fields = fields.clone();
+    fields.remove(ITEM_REF);
+    overlay_fields(base, &fields)
+}
+
+/// 按 `merge_schema` 的规则取合并视图里某条路径上的数组，只解析这一条路径。
+pub(crate) fn merged_array(base: &Value, store: &Value, path: &str) -> Option<Vec<Value>> {
     let mut base = Some(base);
     let mut store = Some(store);
+    let mut element = None;
     for segment in path.split('.') {
-        if let Some(top) = store {
-            if !(top.is_object() && base.is_some_and(Value::is_object)) {
-                base = None;
+        element = None;
+        match store {
+            None => base = base.and_then(|value| child(value, segment)),
+            Some(Value::Object(fields)) => {
+                base = base
+                    .filter(|value| value.is_object())
+                    .and_then(|value| child(value, segment));
+                store = fields.get(segment);
             }
+            Some(Value::Array(items)) => {
+                let item = items.get(index(segment)?)?;
+                let siblings = base.and_then(Value::as_array);
+                element = Some(siblings.map_or(&[][..], Vec::as_slice));
+                base = reference(item).and_then(|offset| siblings?.get(offset));
+                store = Some(item);
+            }
+            Some(_) => return None,
         }
-        base = base.and_then(|value| child(value, segment));
-        store = store.and_then(|value| child(value, segment));
     }
-    match store {
-        Some(value) => value.as_array(),
-        None => base.and_then(Value::as_array),
+    let merged = match (store, element) {
+        (Some(item), Some(siblings)) => resolve_item(siblings, item),
+        (Some(store), None) => overlay(base.cloned(), store),
+        (None, _) => base?.clone(),
+    };
+    match merged {
+        Value::Array(items) => Some(items),
+        _ => None,
     }
 }
 
@@ -80,12 +168,12 @@ pub(super) fn indices_exist(store: &Value, segments: &[&str]) -> bool {
     true
 }
 
-/// 下标写入与集合操作只改 store 里的数组，store 还没有这份数组时先把合并视图里的整份拷进来，
-/// 否则一次写入会用只含一条的新数组整块盖掉组件 state 或声明值里的其余条目。
+/// 下标写入与集合操作只改 store 里的数组。store 还没有这份数组时先建立它：组件 state 里的条目
+/// 以 `ITEM_REF` 下标引用，只有声明值按原值拷入，否则一次写入会用只含一条的新数组盖掉其余条目。
 pub(super) fn materialize(
     store: &mut Value,
     event: &ComponentEvent,
-    source: CollectionSource<'_>,
+    base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<(), FieldLimit> {
     let (path, collection) = match &event.operation {
@@ -122,9 +210,16 @@ pub(super) fn materialize(
         if !indices_exist(store, &segments[..end]) {
             return Ok(());
         }
-        if let Some(items) = source(store, &prefix) {
-            write_path(store, &prefix, Value::Array(items), meter)?;
-        }
+        let items = match merged_array(base.state(), store, &prefix) {
+            Some(items) => (0..items.len())
+                .map(|offset| json!({ ITEM_REF: offset }))
+                .collect(),
+            None => match base.declared.and_then(|declared| declared.get(&prefix)) {
+                Some(items) => items.clone(),
+                None => continue,
+            },
+        };
+        write_path(store, &prefix, Value::Array(items), meter)?;
     }
     Ok(())
 }
