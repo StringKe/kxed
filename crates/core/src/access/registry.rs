@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 pub type AccessFuture<'a> = Pin<Box<dyn Future<Output = Result<Grants, AccessError>> + Send + 'a>>;
 
@@ -17,10 +18,15 @@ pub enum AccessError {
     Unavailable,
 }
 
-/// 各 guard 的 `GuardAccess`，由认证 plugin 发布到 `AppState`。
+/// 各 guard 的 `GuardAccess` 与单次调用期限，由认证 plugin 发布到 `AppState`。
 #[derive(Default)]
 pub struct GuardAccessRegistry {
-    sources: BTreeMap<GuardName, Arc<dyn GuardAccess>>,
+    sources: BTreeMap<GuardName, RegisteredAccess>,
+}
+
+struct RegisteredAccess {
+    source: Arc<dyn GuardAccess>,
+    timeout: Duration,
 }
 
 impl GuardAccessRegistry {
@@ -29,11 +35,16 @@ impl GuardAccessRegistry {
     }
 
     /// 同一 guard 只能注册一次，返回 false 表示已存在。
-    pub fn register(&mut self, guard: GuardName, source: Arc<dyn GuardAccess>) -> bool {
+    pub fn register(
+        &mut self,
+        guard: GuardName,
+        source: Arc<dyn GuardAccess>,
+        timeout: Duration,
+    ) -> bool {
         match self.sources.entry(guard) {
             std::collections::btree_map::Entry::Occupied(_) => false,
             std::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(source);
+                entry.insert(RegisteredAccess { source, timeout });
                 true
             }
         }
@@ -44,11 +55,14 @@ impl GuardAccessRegistry {
     }
 
     /// 身份所属 guard 没有注册来源时没有任何角色与权限。
+    /// 超过注册期限按 `Unavailable` 处理，所有授权入口因此共用同一个上限。
     pub async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        match self.sources.get(identity.guard().as_str()) {
-            Some(source) => source.grants(identity).await,
-            None => Ok(Grants::default()),
-        }
+        let Some(access) = self.sources.get(identity.guard().as_str()) else {
+            return Ok(Grants::default());
+        };
+        tokio::time::timeout(access.timeout, access.source.grants(identity))
+            .await
+            .unwrap_or(Err(AccessError::Unavailable))
     }
 }
 

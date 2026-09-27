@@ -107,3 +107,9 @@ error: #[task] requires a non-generic struct declaration
    |
 46 | struct Generic<T>(T);
    |               ^^^
+
+error: #[task] version must start at 1
+  --> tests/ui/fail/task_arguments.rs:48:97
+   |
+48 | #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, version = 0)]
+   |                                                                                                 ^

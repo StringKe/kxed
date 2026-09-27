@@ -11,9 +11,10 @@ use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess, GuardAcc
 use kxed_core::plugin::{HttpStage, Plugin, PluginDependencies, PluginFuture, PluginStart};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, Identity, RequestContext};
-use kxed_plugin_auth::AuthCapability;
+use kxed_plugin_auth::{AuthCapability, AuthConfig};
 use serde_json::json;
 use std::sync::Arc;
+use std::time::Duration;
 
 const SUBJECT: HeaderName = HeaderName::from_static("x-test-subject");
 const TENANT: HeaderName = HeaderName::from_static("x-test-tenant");
@@ -28,8 +29,16 @@ impl Plugin for TestAuthentication {
 
     fn start<'a>(&'a mut self, ctx: PluginStart) -> PluginFuture<'a> {
         Box::pin(async move {
+            let limit = ctx
+                .config::<AuthConfig>()?
+                .stateful_for("admin")
+                .operation_timeout_seconds;
             let mut access = GuardAccessRegistry::new();
-            access.register(GuardName::new("admin").unwrap(), Arc::new(AdminAccess));
+            access.register(
+                GuardName::new("admin").unwrap(),
+                Arc::new(AdminAccess),
+                Duration::from_secs(limit),
+            );
             ctx.provide(access)?;
             ctx.http_transform(HttpStage::Authentication, |graphs| {
                 graphs.layer_all(axum::middleware::from_fn(authenticate))

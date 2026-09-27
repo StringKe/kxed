@@ -135,7 +135,12 @@ impl Plugin for AuthPlugin {
             let mut built = BTreeMap::new();
             for (name, guard) in declared {
                 if let Some(source) = &guard.access {
-                    access.register(name.clone(), source.clone());
+                    let timeout = config.stateful_for(name.as_str()).operation_timeout_seconds;
+                    access.register(
+                        name.clone(),
+                        source.clone(),
+                        std::time::Duration::from_secs(timeout),
+                    );
                 }
                 if guard.validator.is_some() && guard.store.is_none() {
                     return Err(format!(

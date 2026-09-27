@@ -1,6 +1,7 @@
 use super::*;
 use crate::plugin::AppState;
 use crate::{AppCtx, GuardName, Identity, RequestContext};
+use std::time::Duration;
 
 struct Admins;
 
@@ -10,11 +11,22 @@ impl GuardAccess for Admins {
             match identity.subject() {
                 "1" => Ok(Grants::new(["admin"], ["user.*", "report.view"]).unwrap()),
                 "2" => Err(AccessError::Unavailable),
+                "hang" => std::future::pending().await,
                 _ => Ok(Grants::default()),
             }
         })
     }
 }
+
+fn admin_registry() -> GuardAccessRegistry {
+    let mut registry = GuardAccessRegistry::new();
+    let admin = || GuardName::new("admin").unwrap();
+    assert!(registry.register(admin(), Arc::new(Admins), TIMEOUT));
+    assert!(!registry.register(admin(), Arc::new(Admins), TIMEOUT));
+    registry
+}
+
+const TIMEOUT: Duration = Duration::from_secs(5);
 
 fn identity(guard: &str, subject: &str) -> Arc<Identity> {
     let guard = GuardName::new(guard).unwrap();
@@ -60,10 +72,7 @@ fn grant_names_are_bounded_and_wildcards_are_trailing_only() {
 #[tokio::test]
 async fn request_checks_use_the_source_of_the_identity_guard() {
     let state = AppState::default();
-    let mut registry = GuardAccessRegistry::new();
-    assert!(registry.register(GuardName::new("admin").unwrap(), Arc::new(Admins)));
-    assert!(!registry.register(GuardName::new("admin").unwrap(), Arc::new(Admins)));
-    state.insert("test", registry).unwrap();
+    state.insert("test", admin_registry()).unwrap();
     let status = |result: Result<(), AppErr>| result.err().map(|error| error.status());
 
     let context = RequestContext::new("request", state.clone());
@@ -87,4 +96,28 @@ async fn request_checks_use_the_source_of_the_identity_guard() {
     assert_eq!(ctx.grants().await.unwrap(), Grants::default());
     let other = ctx.require_role("admin").await;
     assert_eq!(status(other), Some(StatusCode::FORBIDDEN));
+}
+
+#[tokio::test(start_paused = true)]
+async fn hanging_source_returns_unavailable_after_registered_timeout() {
+    let state = AppState::default();
+    state.insert("test", admin_registry()).unwrap();
+    let context = RequestContext::new("request", state);
+    context.set_identity(identity("admin", "hang")).unwrap();
+    let ctx = AppCtx::with_request(context);
+
+    let started = tokio::time::Instant::now();
+    let checked = tokio::time::timeout(TIMEOUT * 2, ctx.require_permission("user.delete"))
+        .await
+        .expect("AppCtx must not wait on a hanging GuardAccess");
+    assert_eq!(
+        checked.unwrap_err().status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert!(started.elapsed() >= TIMEOUT);
+    let role = tokio::time::timeout(TIMEOUT * 2, ctx.require_role("admin")).await;
+    assert_eq!(
+        role.unwrap().unwrap_err().status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
 }

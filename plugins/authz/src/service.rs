@@ -5,12 +5,10 @@ use crate::AuthorizationConfig;
 use kxed_core::access::{Grants, GuardAccessRegistry};
 use kxed_core::plugin::PluginResult;
 use kxed_core::{canonical_path, GuardName, Identity};
-use kxed_plugin_auth::AuthConfig;
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fmt::{Display, Formatter};
 use std::sync::Arc;
-use std::time::Duration;
 
 /// 每个 guard 一份策略索引：不同用户体系的 subject、角色与策略互不相通。
 pub struct AuthorizationService {
@@ -18,7 +16,6 @@ pub struct AuthorizationService {
     guards: BTreeMap<GuardName, GuardPolicies>,
     unavailable_log: UnavailableLog,
     access: Option<Arc<GuardAccessRegistry>>,
-    auth: Arc<AuthConfig>,
     paths: PathPolicy,
 }
 
@@ -42,7 +39,6 @@ impl AuthorizationService {
         config: &AuthorizationConfig,
         default: &GuardName,
         access: Option<Arc<GuardAccessRegistry>>,
-        auth: Arc<AuthConfig>,
     ) -> PluginResult<Self> {
         let guards = compile(config, default)?;
         Ok(Self {
@@ -50,7 +46,6 @@ impl AuthorizationService {
             unavailable_log: UnavailableLog::new(guards.keys()),
             guards,
             access,
-            auth,
             paths: PathPolicy::compile(config),
         })
     }
@@ -101,16 +96,9 @@ impl AuthorizationService {
             Some(access)
                 if policies.needs_grants() && access.contains(identity.guard().as_str()) =>
             {
-                let guard = identity.guard().as_str();
-                let limit = self.auth.stateful_for(guard).operation_timeout_seconds;
-                // 挂起的来源按故障处理，否则请求停在授权阶段，既不返回 503 也不计数。
-                tokio::time::timeout(Duration::from_secs(limit), access.grants(identity))
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .ok_or_else(|| {
-                        self.unavailable(identity, AuthorizationError::GrantsUnavailable)
-                    })?
+                access.grants(identity).await.map_err(|_| {
+                    self.unavailable(identity, AuthorizationError::GrantsUnavailable)
+                })?
             }
             _ => Grants::default(),
         };

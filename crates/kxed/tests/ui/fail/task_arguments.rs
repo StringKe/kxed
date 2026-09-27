@@ -45,4 +45,7 @@ struct InvalidInteger;
 #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
 struct Generic<T>(T);
 
+#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, version = 0)]
+struct ZeroVersion;
+
 fn main() {}

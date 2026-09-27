@@ -52,7 +52,7 @@ impl Plugin for AuthorizationPlugin {
                 Err(_) => auth.default_guard.clone(),
             };
             let access = ctx.state::<GuardAccessRegistry>().ok();
-            let service = AuthorizationService::build(config.as_ref(), &default, access, auth)?;
+            let service = AuthorizationService::build(config.as_ref(), &default, access)?;
             declared.extend(service.policy_guards().cloned());
             let metrics = ctx.provide(AuthorizationMetrics::new(default, declared))?;
             let service = ctx.provide(service)?;

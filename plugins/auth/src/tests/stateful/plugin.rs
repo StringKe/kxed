@@ -8,7 +8,7 @@ use axum::{
     routing::get,
     Router,
 };
-use kxed_core::access::{AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
+use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::{AppCtx, ConfigLoader, ExposeSecret, RequestContext};
 use std::{sync::Arc, time::Duration};
 use tower::ServiceExt;
@@ -232,30 +232,69 @@ struct Reports;
 
 impl GuardAccess for Reports {
     fn grants<'a>(&'a self, identity: &'a kxed_core::Identity) -> AccessFuture<'a> {
-        let permissions = if identity.subject() == "alice" {
-            vec!["report.*"]
-        } else {
-            Vec::new()
+        let permissions = match identity.subject() {
+            "alice" => vec!["report.*"],
+            "hang" => return Box::pin(std::future::pending::<Result<Grants, AccessError>>()),
+            _ => Vec::new(),
         };
         Box::pin(async move { Ok(Grants::new(Vec::<&str>::new(), permissions).unwrap()) })
     }
 }
 
-#[tokio::test]
-async fn guard_access_supplies_grants_to_handler_permission_checks() {
-    let routes = Router::new().route(
+fn report_route() -> Router {
+    Router::new().route(
         "/report",
         get(
             |ctx: AppCtx| async move { ctx.require_permission("report.view").await.map(|()| "ok") },
         ),
-    );
+    )
+}
+
+#[tokio::test]
+async fn hanging_guard_access_fails_handler_checks_within_operation_timeout() {
+    let mut running = super::harness()
+        .config_override("auth.stateful.operation_timeout_seconds", 1)
+        .plugin(
+            AuthPlugin::new()
+                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
+                .with_access(Arc::new(Reports)),
+        )
+        .boot_http(report_route(), None)
+        .await
+        .unwrap();
+    let auth = running.state::<AuthSessions>().unwrap();
+    let issued = auth
+        .issue_token(AuthPrincipal::new("hang"), LoginOptions::default())
+        .await
+        .unwrap();
+    let request = Request::builder()
+        .uri("/report")
+        .header(
+            "Authorization",
+            format!("Bearer {}", issued.token.expose_secret()),
+        )
+        .body(Body::empty())
+        .unwrap();
+    let response = tokio::time::timeout(
+        Duration::from_secs(3),
+        running.http().unwrap().oneshot(request),
+    )
+    .await
+    .expect("handler permission check must not wait on a hanging GuardAccess")
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn guard_access_supplies_grants_to_handler_permission_checks() {
     let mut running = super::harness()
         .plugin(
             AuthPlugin::new()
                 .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()))
                 .with_access(Arc::new(Reports)),
         )
-        .boot_http(routes, None)
+        .boot_http(report_route(), None)
         .await
         .unwrap();
     assert!(running

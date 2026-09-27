@@ -52,7 +52,7 @@ let plugin = AuthPlugin::new()
 
 ## 角色与权限
 
-应用为 guard 实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access` 为默认 guard 注册来源，`AuthGuard::with_access` 为其他 guard 注册。AuthPlugin 把各 guard 的来源发布为 `GuardAccessRegistry`。没有注册来源的 guard 没有任何角色与权限。
+应用为 guard 实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access` 为默认 guard 注册来源，`AuthGuard::with_access` 为其他 guard 注册。AuthPlugin 把各 guard 的来源发布为 `GuardAccessRegistry`，每个来源登记该 guard 的 `operation_timeout_seconds` 作为单次调用期限；自行发布注册表的认证实现在 `register` 时给出期限。没有注册来源的 guard 没有任何角色与权限。
 
 ```rust
 struct AdminAccess(AdminService);
@@ -67,7 +67,7 @@ impl GuardAccess for AdminAccess {
 }
 ```
 
-handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403，没有身份时返回 401，来源返回错误时返回 503。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
+handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403，没有身份时返回 401，来源返回错误或超过登记期限未返回时返回 503。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
 
 角色精确匹配。权限 `*` 覆盖全部权限；以 `.*` 结尾的权限覆盖该前缀下的所有权限，`report.*` 覆盖 `report.view` 与 `report.view.all`，不覆盖 `report`。其他位置不能写 `*`。每个名字 1..=128 bytes，不含空白与控制字符，角色与权限各最多 1024 个。
 
@@ -152,7 +152,7 @@ AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cle
 | `session_lifetime_seconds` | 86400 | 1..=31536000，session 默认及单次签发最大有效期 |
 | `session_idle_seconds` | 1800 | 0..=session 有效期，0 关闭闲置限制；token 默认无闲置限制 |
 | `max_sessions_per_subject` | 64 | 1..=1024，token 与 session 合计 |
-| `operation_timeout_seconds` | 5 | 1..=60，单次 AuthStore、账户 validator、cookie 有效性复查或 `AuthorizationPlugin` 调用 `GuardAccess` 的期限 |
+| `operation_timeout_seconds` | 5 | 1..=60，单次 AuthStore、账户 validator、cookie 有效性复查或 `GuardAccess` 调用的期限，`AppCtx` 与 `AuthorizationPlugin` 共用 |
 | `cleanup_interval_seconds` | 300 | 1..=3600，后台清理间隔 |
 | `cleanup_batch_size` | 1000 | 1..=10000，每批最多删除记录数；删满一批时立即清理下一批 |
 | `revoked_retention_seconds` | 604800 | 0..=31536000，SQL 中已撤销记录的保留期；0 表示撤销时直接删除 |
