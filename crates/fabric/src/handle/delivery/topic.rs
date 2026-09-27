@@ -1,15 +1,15 @@
 use crate::handle::*;
 
 impl FabricHandle {
-    /// 与 `tell(Dest::Topic)` 同一次扇出，另返回没有入队的 peer 数。部分失败时 `tell` 仍是 Ok，
-    /// 靠反熵修复的调用方据此立即安排修复，而不是等下一次周期全量。
+    /// 与 `tell(Dest::Topic)` 同一次扇出，另返回没有入队的 peer。部分失败时 `tell` 仍是 Ok，
+    /// 靠反熵修复的调用方据此只向这些 peer 立即修复，而不是等周期全量或波及全部 peer。
     #[doc(hidden)]
     pub fn tell_topic_missed(
         &self,
         topic: TopicId,
         kind: u16,
         payload: Bytes,
-    ) -> Result<usize, Reject> {
+    ) -> Result<Vec<NodeId>, Reject> {
         let envelope = Envelope {
             id: self.next_id(),
             corr: 0,
@@ -31,9 +31,9 @@ impl FabricHandle {
         &self,
         topic: TopicId,
         envelope: Envelope,
-    ) -> Result<usize, Reject> {
+    ) -> Result<Vec<NodeId>, Reject> {
         let peers = self.live_delivery_peers(envelope.kind);
-        let mut failed = 0usize;
+        let mut failed = Vec::new();
         let mut delivered = 0usize;
         if !peers.is_empty() {
             let kind = envelope.kind;
@@ -51,19 +51,19 @@ impl FabricHandle {
                     .session
                     .and_then(|session| session.enqueue_wire(kind, outbound));
                 if result.is_err() {
-                    failed += 1;
+                    failed.push(target.peer);
                 } else {
                     delivered += 1;
                 }
             }
         }
-        if failed > 0 {
+        if !failed.is_empty() {
             self.inner
                 .metrics
                 .topic_partial_busy
                 .fetch_add(1, Ordering::Relaxed);
         }
-        let result = if failed > 0 && delivered == 0 {
+        let result = if !failed.is_empty() && delivered == 0 {
             Err(Reject::Busy)
         } else {
             Ok(())

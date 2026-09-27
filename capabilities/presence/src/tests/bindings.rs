@@ -35,6 +35,36 @@ async fn repeated_bind_replaces_sender_and_unbinds_cleanly() {
     assert_eq!(presence.conns.uid_count(), 0);
     assert!(fabric.presence().owners(&uid).is_empty());
 }
+/// 推给本机无 route 的 uid 必须直接 NoRoute，不能排在 bind/unbind 持有的 mutation 锁后面。
+#[tokio::test]
+async fn push_to_an_offline_uid_does_not_wait_for_a_concurrent_bind() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::managed(fabric.clone()).unwrap();
+    let offline = Uid(Bytes::from_static(b"offline"));
+    let (done_tx, done_rx) = std::sync::mpsc::channel();
+    let pusher = presence.clone();
+    *presence.after_local_bind.lock() = Some(Box::new(move || {
+        std::thread::spawn(move || {
+            let frame = ClientFrame::Bytes(Bytes::from_static(b"notice"));
+            let _ = done_tx.send(pusher.deliver_local(&offline, frame));
+        });
+        let outcome = done_rx.recv_timeout(Duration::from_secs(1));
+        assert_eq!(
+            outcome,
+            Ok(Err(Reject::NoRoute)),
+            "push to an offline uid waited for the bind's mutation lock"
+        );
+    }));
+    let (sender, _receiver) = mpsc::channel(1);
+    presence
+        .bind_user(
+            Uid(Bytes::from_static(b"online")),
+            presence.conns.alloc(),
+            sender,
+        )
+        .expect("bind while the push runs");
+}
+
 #[tokio::test]
 async fn newer_local_bind_replaces_remote_route_without_restoring_it_on_unbind() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;

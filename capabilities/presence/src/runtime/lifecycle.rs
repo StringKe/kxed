@@ -5,6 +5,7 @@ pub struct PresenceRuntime {
     pub conns: ConnMap,
     pub(super) seq: AtomicU64,
     pub(super) recovery_revision: AtomicU64,
+    pub(super) recovery_peers: Mutex<HashSet<NodeId>>,
     pub(super) mutation: Mutex<()>,
     pub(super) apply: Mutex<()>,
     pub(super) owner_versions: Mutex<HashMap<NodeId, OwnerVersion>>,
@@ -56,6 +57,7 @@ impl PresenceRuntime {
             conns: ConnMap::new(),
             seq: AtomicU64::new(0),
             recovery_revision: AtomicU64::new(0),
+            recovery_peers: Mutex::new(HashSet::new()),
             mutation: Mutex::new(()),
             apply: Mutex::new(()),
             owner_versions: Mutex::new(HashMap::new()),
@@ -234,7 +236,12 @@ impl PresenceRuntime {
         Ok(())
     }
 
+    /// 推给离线 uid 的 NoRoute 是常态，先无锁排除，避免群发时与 bind/unbind 串行争用 mutation 锁。
     fn evict_local_if_current(&self, uid: &Uid) {
+        let local = self.fabric.local_id();
+        if self.fabric.presence().get_owner(uid, local).is_none() || !self.conns.empty_for(uid) {
+            return;
+        }
         let mutation = self.mutation.lock();
         if self.closed.load(Ordering::Acquire) || !self.conns.empty_for(uid) {
             return;
@@ -273,21 +280,27 @@ impl PresenceRuntime {
 
     /// 接收端按节点丢弃不大于已见 revision 的 seq，所以发布与 seq 分配必须在同一次 mutation 锁内：
     /// 锁外发布时先分配的 seq 可能晚入出站队列，被对端静默丢弃到下一轮全量快照。
-    /// 只有部分对端没入队时 topic tell 仍是 Ok，这里按漏投数请求下一个 tick 的权威快照。
+    /// 只有部分对端没入队时 topic tell 仍是 Ok，这里只为漏投的对端请求下一个 tick 的权威快照。
     pub(super) fn publish_presence(
         &self,
         _mutation: &MutexGuard<'_, ()>,
         kind: u16,
         payload: Bytes,
     ) {
-        let missed = self.fabric.tell_topic_missed(
+        match self.fabric.tell_topic_missed(
             TopicId(Bytes::from_static(PRESENCE_TOPIC)),
             kind,
             payload,
-        );
-        if missed != Ok(0) {
-            self.request_recovery();
-            tracing::warn!(kind, ?missed, "presence mutation requires reconciliation");
+        ) {
+            Ok(missed) if missed.is_empty() => {}
+            Ok(missed) => {
+                tracing::warn!(kind, ?missed, "presence mutation requires reconciliation");
+                self.request_peer_recovery(missed);
+            }
+            Err(reject) => {
+                tracing::warn!(kind, ?reject, "presence mutation requires reconciliation");
+                self.request_recovery();
+            }
         }
     }
 }

@@ -28,6 +28,12 @@ impl PresenceRuntime {
         self.sync_health.resync_requested();
     }
 
+    /// 只有漏投的对端缺这次 mutation，其余对端继续靠增量与周期全量，不必陪着重收整份快照。
+    pub(super) fn request_peer_recovery(&self, peers: Vec<NodeId>) {
+        self.recovery_peers.lock().extend(peers);
+        self.sync_health.resync_requested();
+    }
+
     /// 本进程持有的 canonical route 条数就是它快照声明的 count，超过接收端上限会让整份快照被拒；
     /// 新 uid 在这里被挡住，已由本进程持有的 uid 重绑不受影响。
     pub(super) fn owner_routes_full(&self, uid: &Uid) -> bool {

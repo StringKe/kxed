@@ -1,11 +1,13 @@
 use super::*;
 use parking_lot::RwLock;
+use std::collections::HashMap;
 
 pub(super) struct NetworkMailbox {
     presence: RwLock<Weak<PresenceRuntime>>,
     drop_evict: AtomicBool,
     drop_entry: parking_lot::Mutex<Option<Uid>>,
     sync_begins: AtomicU64,
+    sync_begins_from: parking_lot::Mutex<HashMap<u128, u64>>,
 }
 
 impl NetworkMailbox {
@@ -15,6 +17,7 @@ impl NetworkMailbox {
             drop_evict: AtomicBool::new(false),
             drop_entry: parking_lot::Mutex::new(None),
             sync_begins: AtomicU64::new(0),
+            sync_begins_from: parking_lot::Mutex::new(HashMap::new()),
         })
     }
 
@@ -34,6 +37,14 @@ impl NetworkMailbox {
         self.sync_begins.load(Ordering::Acquire)
     }
 
+    pub(super) fn sync_begins_from(&self, owner: NodeId) -> u64 {
+        self.sync_begins_from
+            .lock()
+            .get(&owner.0)
+            .copied()
+            .unwrap_or(0)
+    }
+
     fn apply_presence(
         &self,
         presence: &PresenceRuntime,
@@ -45,8 +56,9 @@ impl NetworkMailbox {
             KIND_PRESENCE_EVICT => presence.apply_evict(envelope),
             _ => {
                 match postcard::from_bytes::<SyncFrame>(&envelope.payload) {
-                    Ok(SyncFrame::Begin { .. }) => {
+                    Ok(SyncFrame::Begin { node, .. }) => {
                         self.sync_begins.fetch_add(1, Ordering::Relaxed);
+                        *self.sync_begins_from.lock().entry(node).or_default() += 1;
                     }
                     Ok(SyncFrame::Entry { uid, .. }) => {
                         let mut target = self.drop_entry.lock();

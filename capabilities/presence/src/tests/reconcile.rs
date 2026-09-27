@@ -176,9 +176,9 @@ async fn acked_user_delivery_reports_exact_route_while_plain_tell_keeps_fallback
 }
 
 /// 广播只漏投部分对端时 topic tell 仍返回 Ok；漏投的对端必须在下一个 reconcile tick 拿到
-/// 权威快照，而不是等 5 秒周期全量。
+/// 权威快照，而不是等 5 秒周期全量；已收到增量的对端不陪着重收快照。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_put_missed_by_one_of_two_peers_is_repaired_before_the_periodic_sync() {
+async fn a_put_missed_by_one_of_two_peers_is_repaired_only_for_that_peer() {
     let (a_fabric, a_presence, _) =
         boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
     let seeded = || {
@@ -187,7 +187,7 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_before_the_periodic_sync()
         config.placement_quorum = 2;
         config
     };
-    let (b_fabric, b_presence, _) = boot_network_presence(seeded()).await;
+    let (b_fabric, b_presence, b_mailbox) = boot_network_presence(seeded()).await;
     let (c_fabric, c_presence, _) = boot_network_presence(seeded()).await;
     tokio::time::timeout(Duration::from_secs(10), async {
         while [&a_fabric, &b_fabric, &c_fabric]
@@ -202,6 +202,7 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_before_the_periodic_sync()
     let owner = a_fabric.local_id();
     // 等初始权威快照在无并发 mutation 时完成，之后 5 秒内只有 recovery 会再向 C 发快照。
     tokio::time::sleep(Duration::from_millis(750)).await;
+    let b_begins = b_mailbox.sync_begins_from(owner);
 
     c_fabric.pause_peer(owner, true);
     let mut receivers = Vec::new();
@@ -240,6 +241,11 @@ async fn a_put_missed_by_one_of_two_peers_is_repaired_before_the_periodic_sync()
     })
     .await
     .expect("the peer that missed the Put waited for the periodic full sync");
+    assert_eq!(
+        b_mailbox.sync_begins_from(owner),
+        b_begins,
+        "a peer that accepted every Put was sent a recovery snapshot"
+    );
 
     a_presence.shutdown().await.unwrap();
     b_presence.shutdown().await.unwrap();

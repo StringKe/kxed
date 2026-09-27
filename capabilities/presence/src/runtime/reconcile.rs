@@ -86,6 +86,9 @@ impl PresenceRuntime {
             live.get(node)
                 .is_some_and(|generation| *generation == state.generation)
         });
+        for peer in std::mem::take(&mut *self.recovery_peers.lock()) {
+            synced.remove(&peer);
+        }
 
         let recovery_revision = self.recovery_revision.load(Ordering::Acquire);
         let due: Vec<_> = live
@@ -108,11 +111,12 @@ impl PresenceRuntime {
         let completed = self
             .while_maintaining(self.send_snapshot(&due, revision, entries.as_slice()))
             .await;
-        // 并发的成功 mutation 由增量帧送达，接收端不会因此作废快照；只有漏投的 mutation 需要再发一轮。
+        // 并发的成功 mutation 由增量帧送达，接收端不会因此作废快照；漏投的对端才需要再发一轮。
         let authoritative = self.recovery_revision.load(Ordering::Acquire) == recovery_revision;
+        let recovering = self.recovery_peers.lock().clone();
         for (peer, generation) in completed {
             self.sync_health.completed(peer);
-            if authoritative {
+            if authoritative && !recovering.contains(&peer) {
                 synced.insert(
                     peer,
                     SyncedPeer {
