@@ -5,8 +5,8 @@ use std::time::Duration;
 
 mod cron;
 pub use cron::{
-    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
-    StoredCronOccurrence, StoredCronSchedule, MAX_CRON_SCAN_EXCLUDED,
+    retention_millis, CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan,
+    CronStore, StoredCronOccurrence, StoredCronSchedule, MAX_CRON_SCAN_EXCLUDED,
 };
 
 mod graph;
@@ -18,6 +18,8 @@ pub use graph::{
 
 #[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
 mod backend;
+#[cfg(any(feature = "storage-sql", feature = "storage-redis"))]
+mod connection_rules;
 
 #[cfg(feature = "storage-sql")]
 mod sql;
@@ -139,7 +141,8 @@ impl TaskClaim {
     }
 }
 
-pub(crate) fn lease_millis(duration: Duration) -> Result<i64, TaskStoreError> {
+/// `claim` 与 `renew` 的租期规则：1ms..=24h，按毫秒取整；自定义 `TaskStore` 用它保持与内置后端一致。
+pub fn lease_millis(duration: Duration) -> Result<i64, TaskStoreError> {
     let millis = i64::try_from(duration.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
     if !(1..=86_400_000).contains(&millis) {
         return Err(TaskStoreError::InvalidRecord);
@@ -165,6 +168,11 @@ pub enum TaskStoreError {
     IdempotencyConflict,
     #[error("task storage schema does not match the configured audit columns")]
     SchemaMismatch,
+    /// 内容指出违规的连接配置字段与要求，不含配置值，避免连接串里的凭据进入错误文本。
+    #[error("task storage configuration is invalid: {0}")]
+    InvalidConfig(&'static str),
+    #[error("task storage backend is misconfigured: {0}")]
+    BackendMisconfigured(&'static str),
 }
 
 /// 实现方必须在存储端原子比较租约，失效 owner 不得延长租约或提交结果。

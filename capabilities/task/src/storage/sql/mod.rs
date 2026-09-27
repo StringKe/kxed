@@ -46,8 +46,10 @@ impl SqlTaskStore {
         actor_id: ActorIdKind,
     ) -> Result<Self, TaskStoreError> {
         let namespace = namespace.into();
-        if !connection::valid_namespace(&namespace) {
-            return Err(TaskStoreError::InvalidRecord);
+        if !super::connection_rules::valid_namespace(&namespace) {
+            return Err(TaskStoreError::InvalidConfig(
+                super::connection_rules::NAMESPACE_RULE,
+            ));
         }
         let driver = driver::of(backend(&database)?)?;
         let audit = audit::Audit {

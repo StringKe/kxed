@@ -7,7 +7,7 @@ use std::str::FromStr;
 pub struct CronScheduleId([u8; 16]);
 
 impl CronScheduleId {
-    pub(crate) const fn from_bytes(bytes: [u8; 16]) -> Self {
+    pub const fn from_bytes(bytes: [u8; 16]) -> Self {
         Self(bytes)
     }
 
@@ -50,7 +50,8 @@ pub struct CronOccurrenceId {
 }
 
 impl CronOccurrenceId {
-    pub(crate) const fn new(schedule_id: CronScheduleId, scheduled_unix_millis: i64) -> Self {
+    /// 存储层记录的 occurrence 以 schedule 与到期时刻定位，`sequence` 固定为 0。
+    pub const fn new(schedule_id: CronScheduleId, scheduled_unix_millis: i64) -> Self {
         Self {
             schedule_id,
             scheduled_unix_millis,

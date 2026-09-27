@@ -106,7 +106,9 @@ impl RedisTaskStore {
             .lines()
             .any(|line| line == "maxmemory_policy:noeviction")
         {
-            return Err(TaskStoreError::InvalidRecord);
+            return Err(TaskStoreError::BackendMisconfigured(
+                "maxmemory-policy must be noeviction",
+            ));
         }
         if !server
             .lines()

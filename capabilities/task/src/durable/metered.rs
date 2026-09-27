@@ -1,0 +1,90 @@
+use crate::metrics::{StorageOperation, TaskMetrics};
+use crate::storage::{
+    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore,
+    GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
+    GraphMapCheckpoint, GraphProgress, GraphStore, StoredCronOccurrence, StoredCronSchedule,
+    StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
+    TaskLeaseSnapshot, TaskSnapshot, TaskStore, TaskStoreError,
+};
+use crate::{CronScheduleId, TaskFuture, TaskId, TaskStatus};
+use bytes::Bytes;
+use kxed_core::audit::Actor;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// 按 operation 统计后台存储调用的成功次数与累计耗时，所有执行路径共用同一个入口，不在各调用点重复计时。
+/// 接纳写入与启动健康检查不经过后台执行面，直接转发。
+pub(super) struct MeteredStore {
+    inner: Arc<dyn TaskStore>,
+    metrics: Arc<TaskMetrics>,
+}
+
+impl MeteredStore {
+    pub(super) fn new(inner: Arc<dyn TaskStore>, metrics: Arc<TaskMetrics>) -> Self {
+        Self { inner, metrics }
+    }
+
+    fn time<'a, T: Send + 'a>(
+        &'a self,
+        operation: StorageOperation,
+        call: TaskFuture<'a, Result<T, TaskStoreError>>,
+    ) -> TaskFuture<'a, Result<T, TaskStoreError>> {
+        Box::pin(async move {
+            let timer = self.metrics.time_storage(operation);
+            let result = call.await;
+            if result.is_ok() {
+                timer.succeeded();
+            }
+            result
+        })
+    }
+}
+
+macro_rules! metered {
+    ($operation:ident, $method:ident($($arg:ident: $ty:ty),*) -> $output:ty) => {
+        fn $method(&self, $($arg: $ty),*) -> TaskFuture<'_, Result<$output, TaskStoreError>> {
+            self.time(StorageOperation::$operation, self.inner.$method($($arg),*))
+        }
+    };
+}
+
+impl TaskStore for MeteredStore {
+    fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
+        self.inner.admit(task)
+    }
+    fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        self.inner.health()
+    }
+    metered!(Inspect, get(id: TaskId) -> Option<StoredTask>);
+    metered!(Inspect, inspect(id: TaskId) -> Option<TaskSnapshot>);
+    metered!(Inspect, observe_lease(lease: TaskLease) -> Option<TaskLeaseSnapshot>);
+    metered!(Claim, claim(request: TaskClaim) -> Vec<StoredTask>);
+    metered!(Renew, renew(lease: TaskLease, duration: Duration) -> bool);
+    metered!(Checkpoint, checkpoint(lease: TaskLease, checkpoint: TaskCheckpoint) -> bool);
+    metered!(Finish, finish(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration) -> bool);
+    metered!(Cancel, cancel(id: TaskId, result: Bytes, retention: Duration, actor: Actor) -> Option<TaskStatus>);
+    metered!(Release, release(lease: TaskLease) -> bool);
+    metered!(Prune, prune(limit: usize) -> u64);
+}
+
+impl CronStore for MeteredStore {
+    metered!(Cron, clock_unix_millis() -> i64);
+    metered!(Cron, register_cron(schedule: CronAdmission) -> StoredCronSchedule);
+    metered!(Cron, get_cron(id: CronScheduleId) -> Option<StoredCronSchedule>);
+    metered!(Cron, scan_cron(request: CronScan) -> CronDue);
+    metered!(Cron, advance_cron(advance: CronAdvance) -> bool);
+    metered!(Cron, cancel_cron(id: CronScheduleId, incarnation: [u8; 16], retention: Duration, actor: Actor) -> bool);
+    metered!(Cron, replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_millis: Option<i64>) -> Option<StoredCronSchedule>);
+    metered!(Cron, cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>);
+}
+
+impl GraphStore for MeteredStore {
+    metered!(Graph, open_graph(root: TaskLease, definition: GraphDefinition) -> Option<StoredGraph>);
+    metered!(Graph, append_graph_child(child: GraphChildAdmission) -> GraphAppendOutcome);
+    metered!(Graph, append_graph_children(batch: GraphChildBatch) -> GraphAppendOutcome);
+    metered!(Graph, seal_graph(root: TaskLease, emitted: u32) -> bool);
+    metered!(Graph, checkpoint_graph_map(checkpoint: GraphMapCheckpoint) -> bool);
+    metered!(Graph, begin_graph_reduce(root: TaskLease) -> bool);
+    metered!(Graph, graph_progress(root: TaskLease) -> Option<GraphProgress>);
+    metered!(Graph, graph_children(query: GraphChildrenQuery) -> Option<Vec<StoredGraphChild>>);
+}

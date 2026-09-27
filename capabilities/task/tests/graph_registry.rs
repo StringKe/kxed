@@ -1,6 +1,8 @@
 mod support;
 
-use kxed_task::{TaskRegistrationError, TaskService, TaskSettings, TaskSettingsError, TaskSpec};
+use kxed_task::{
+    TaskRegistrationError, TaskService, TaskSettingRule, TaskSettings, TaskSettingsError, TaskSpec,
+};
 use std::time::Duration;
 use support::graph::{GraphChild, MapPlan, ReducePlan};
 
@@ -33,18 +35,14 @@ fn graph_settings_and_result_ttl_relationships_fail_closed() {
     );
     let mut limits = TaskSettings::default();
     limits.result_ttl = Duration::from_secs(24 * 60 * 60 + 1);
-    assert_eq!(
-        limits.validate(),
-        Err(TaskSettingsError {
-            field: "result_ttl"
-        })
-    );
+    assert_eq!(limits.validate().unwrap_err().field, "result_ttl");
     let mut limits = TaskSettings::default();
     limits.graph_reorder_window = limits.graph_per_root_in_flight - 1;
     assert_eq!(
         limits.validate(),
         Err(TaskSettingsError {
-            field: "graph_capacity_relationship"
+            field: "graph_reorder_window",
+            rule: TaskSettingRule::NotBelow("graph_per_root_in_flight"),
         })
     );
     let mut limits = TaskSettings::default();
@@ -52,7 +50,17 @@ fn graph_settings_and_result_ttl_relationships_fail_closed() {
     assert_eq!(
         limits.validate(),
         Err(TaskSettingsError {
-            field: "graph_capacity_relationship"
+            field: "graph_per_root_children",
+            rule: TaskSettingRule::NotAbove("graph_child_items"),
+        })
+    );
+    let mut limits = TaskSettings::default();
+    limits.running_concurrency = limits.graph_per_root_in_flight - 1;
+    assert_eq!(
+        limits.validate(),
+        Err(TaskSettingsError {
+            field: "graph_per_root_in_flight",
+            rule: TaskSettingRule::NotAbove("running_concurrency"),
         })
     );
 }

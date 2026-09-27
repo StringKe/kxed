@@ -1,9 +1,9 @@
 use super::{App, Running};
 use crate::plugin::PluginManager;
 use crate::{
-    validate_task_concurrency, validate_udp_idle_timeout, wait_for_shutdown_signal,
-    ConfigRepository, FabricKernel, PluginRoutes, Result, RuntimeConfig, RuntimeConfigParts,
-    RuntimeOwner, APP_SLOT,
+    validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout,
+    wait_for_shutdown_signal, ConfigRepository, FabricKernel, PluginRoutes, Result, RuntimeConfig,
+    RuntimeConfigParts, RuntimeOwner, APP_SLOT,
 };
 
 impl App {
@@ -41,6 +41,7 @@ impl App {
         let capabilities = config.capabilities;
         if let Some(concurrency) = self.task_concurrency {
             task.running_concurrency = validate_task_concurrency(concurrency)?;
+            validate_task_settings(&task)?;
         }
         let udp_idle_timeout =
             validate_udp_idle_timeout(self.udp_idle_timeout.unwrap_or(server.udp_idle_timeout))?;

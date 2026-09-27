@@ -62,7 +62,7 @@ ConfigLoader::with_default
 | `tasks.map.total_bytes` | `KXED__TASKS__MAP__TOTAL_BYTES` | `256MiB`，范围 1..=`u32::MAX` |
 | `tasks.map.reorder_window` | `KXED__TASKS__MAP__REORDER_WINDOW` | `64`，范围 `map.per_root_in_flight`..=`map.per_root_children` |
 | `tasks.admission_timeout` | `KXED__TASKS__ADMISSION_TIMEOUT` | `1s`，大于 0 且不超过 `kxed::MAX_TASK_ADMISSION_TIMEOUT_LIMIT`（60s） |
-| `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | `1s`，大于 0 且能转换为当前平台可表示的 `Instant` deadline；约束无参的 `TaskService::drain`/`shutdown`、跨进程 status/result/cancel 的单次 ask 期限，以及退出时远端 tracker join 的下限；不截断 lifecycle 给的退出窗口 |
+| `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | `1s`，大于 0、能转换为当前平台可表示的 `Instant` deadline 且不超过 `tasks.storage.lease_duration` 的三分之一；约束无参的 `TaskService::drain`/`shutdown`、跨进程 status/result/cancel 的单次 ask 期限，以及退出时远端 tracker join 的下限；不截断 lifecycle 给的退出窗口 |
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，大于 0 且不超过 `kxed::MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`（24h） |
 | `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | `sqlite://kxed-tasks.sqlite?mode=rwc`，最多 8192 字节；SQL 对应驱动或 `task-redis` 支持 `redis://`、`valkey://`，TLS 追加 `task-redis-rustls`；见 [存储运行要求](../capabilities/task/REDIS.md) |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-` |
@@ -143,6 +143,8 @@ ConfigLoader::with_default
 ## 校验与错误
 
 显式内存执行的 Cron 单轮 scan、catch-up 和 transfer 的上限 32 是代码常量，内部按 `1..=32` 校验，不提供配置项。
+
+`tasks.*` 的范围与字段间关系（包括持久存储要求的 `control_timeout` 不超过 `storage.lease_duration` 的三分之一）在 `RuntimeConfig` 读取时一次校验，错误指名公开配置键，例如 `map.per_root_in_flight must not exceed concurrency`。`App::task_concurrency` 覆盖 `tasks.concurrency` 后，`App::start()` 在注册任何 plugin 前按同一规则重新校验。
 
 配置只读取 `KXED__*` 前缀的变量。进程环境和 `.env` 里的无前缀变量（如 `ROLE`、`POD_IP`、`NODE_ID`、`HTTP_BIND`）不参与配置，也不阻止启动。节点职责枚举 `KXED__FABRIC__ROLE` 是被拒绝的 legacy 入口，进程环境与 `.env` 中出现都会报错并给出替代配置。当前读取的 `KXED__*` 非 UTF-8 值与非法 environment/path 立即阻止 Repository 构造；RuntimeConfig 和已注册 Plugin 实际读取的 typed section 中，unknown field、validation error 和 required empty secret 阻止启动，不静默回退。没有 schema owner 读取的 namespace 保留为 raw config，供应用或其他 Plugin 显式取得。
 

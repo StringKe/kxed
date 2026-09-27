@@ -110,9 +110,10 @@ impl TaskService {
         store: Option<Arc<dyn crate::storage::TaskStore>>,
         activation: Option<kxed_core::plugin::PluginActivation>,
     ) -> Result<Self, TaskServiceError> {
-        settings.validate()?;
         if store.is_some() {
-            settings.validate_storage()?;
+            settings.validate_durable()?;
+        } else {
+            settings.validate()?;
         }
         let handle = tokio::runtime::Handle::try_current()
             .map_err(|_| TaskServiceError::RuntimeUnavailable)?;

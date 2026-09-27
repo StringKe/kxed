@@ -31,8 +31,7 @@ impl TaskService {
         state: kxed_core::plugin::AppState,
         store: Arc<dyn TaskStore>,
     ) -> Result<Self, TaskServiceError> {
-        settings.validate()?;
-        settings.validate_storage()?;
+        settings.validate_durable()?;
         check_health(&settings, &store).await?;
         Self::with_host(
             settings,

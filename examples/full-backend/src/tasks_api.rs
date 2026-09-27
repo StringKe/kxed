@@ -244,7 +244,9 @@ pub(super) fn storage_error(error: TaskStoreError) -> AppErr {
         TaskStoreError::UnsupportedBackend
         | TaskStoreError::InvalidRecord
         | TaskStoreError::CorruptRecord
-        | TaskStoreError::SchemaMismatch => StatusCode::INTERNAL_SERVER_ERROR,
+        | TaskStoreError::SchemaMismatch
+        | TaskStoreError::InvalidConfig(_)
+        | TaskStoreError::BackendMisconfigured(_) => StatusCode::INTERNAL_SERVER_ERROR,
     };
     AppErr::new(status, error.to_string())
 }

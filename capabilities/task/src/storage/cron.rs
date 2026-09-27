@@ -121,7 +121,8 @@ impl CronOccurrenceQuery {
     }
 }
 
-pub(super) fn retention_millis(duration: Duration) -> Result<i64, TaskStoreError> {
+/// `finish`、`cancel`、`cancel_cron` 与 Cron advance 的保留期规则：至少 1ms，按毫秒取整。
+pub fn retention_millis(duration: Duration) -> Result<i64, TaskStoreError> {
     let millis = i64::try_from(duration.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
     if millis <= 0 {
         return Err(TaskStoreError::InvalidRecord);

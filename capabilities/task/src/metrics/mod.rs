@@ -9,7 +9,7 @@ mod storage;
 pub(crate) use cron::{CronCancelResult, CronControlMetrics, CronFenceOutcome};
 pub(crate) use graph::{GraphPhase, GraphPhaseTimer};
 pub(crate) use panics::PanicStage;
-pub(crate) use storage::StorageOperation;
+pub(crate) use storage::{StorageOperation, StorageTimer};
 
 #[derive(Default)]
 pub(crate) struct TaskMetrics {
@@ -112,6 +112,10 @@ impl TaskMetrics {
 
     pub fn record_storage_error(&self, operation: StorageOperation) {
         self.storage.record(operation);
+    }
+
+    pub fn time_storage(&self, operation: StorageOperation) -> StorageTimer<'_> {
+        self.storage.time(operation)
     }
 
     pub fn record_started(&self, mode: TaskMode, origin: &TaskOrigin) {

@@ -3,7 +3,9 @@ use crate::{ConfigError, ConfigSection};
 use kxed_task::TaskSettings;
 use std::time::Duration;
 
+mod public_keys;
 mod storage;
+pub(crate) use public_keys::validate_task_settings;
 use storage::StorageSection;
 pub(crate) use storage::TaskStorageBackend;
 
@@ -134,12 +136,9 @@ impl TasksSection {
         settings.storage_lease_duration = self.storage.lease_duration;
         settings.storage_poll_interval = self.storage.poll_interval;
         settings.storage_startup_deadline = self.storage.startup_timeout;
-        // 先报公开配置键：consumer 写的是 `tasks.*`，先撞上内部字段名的错误
-        // 会把「超出承诺上限」说成一个他们没写过的字段。
+        // 公开上限比运行期自洽约束更严，先报它才能给出 kxed 承诺的那个数字。
         self.validate_public_limits()?;
-        settings
-            .validate()
-            .map_err(|error| config_error(Self::NAMESPACE, error.to_string()))?;
+        validate_task_settings(&settings)?;
         Ok(settings)
     }
 

@@ -61,10 +61,13 @@ impl StorageSection {
             TaskStorageBackend::Redis(config) => config.validate(),
         };
         validation.map_err(|error| {
-            super::config_error(
-                "tasks",
-                format!("storage configuration is invalid: {error}"),
-            )
+            let message = match error {
+                kxed_task::storage::TaskStoreError::InvalidConfig(rule) => {
+                    format!("storage.{rule}")
+                }
+                error => format!("storage configuration is invalid: {error}"),
+            };
+            super::config_error("tasks", message)
         })
     }
 }
@@ -134,5 +137,22 @@ mod tests {
             .to_string();
         assert!(!error.contains("sentinel-password"));
         assert!(!error.contains("user:"));
+    }
+
+    #[test]
+    fn invalid_storage_fields_are_named_by_public_key() {
+        let repository = ConfigLoader::testing()
+            .with_override("tasks.storage.max_connections", 0)
+            .unwrap()
+            .load()
+            .unwrap();
+        let error = RuntimeConfig::from_repository(repository)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(
+            error.contains("storage.max_connections must be in 1..=256"),
+            "{error}"
+        );
     }
 }

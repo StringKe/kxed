@@ -1,7 +1,7 @@
 use super::audit::UpdatedBy;
 use super::schema::RETAINED;
 use super::{record, SqlTaskStore, TaskId, TaskLease, TaskStatus, TaskStoreError, FORMAT, TABLE};
-use crate::storage::{MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
+use crate::storage::{retention_millis, MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, UpdateStatement};
@@ -23,9 +23,8 @@ impl SqlTaskStore {
         retention: Duration,
         by: UpdatedBy<'_>,
     ) -> Result<UpdateStatement, TaskStoreError> {
-        let retention =
-            i64::try_from(retention.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
-        if !status.is_terminal() || retention <= 0 || result.len() > MAX_STORED_TASK_BYTES {
+        let retention = retention_millis(retention)?;
+        if !status.is_terminal() || result.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::InvalidRecord);
         }
         Ok(Query::update()

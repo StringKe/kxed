@@ -113,6 +113,18 @@ impl TaskPlugin {
             false
         }
     }
+
+    fn durable(&self) -> bool {
+        #[cfg(feature = "storage-sql")]
+        if self.sql.is_some() {
+            return true;
+        }
+        #[cfg(feature = "storage-redis")]
+        if self.redis.is_some() {
+            return true;
+        }
+        self.store.is_some()
+    }
 }
 
 impl kxed_core::plugin::Plugin for TaskPlugin {
@@ -120,26 +132,18 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         &mut self,
         _ctx: &mut kxed_core::plugin::PluginBuild,
     ) -> kxed_core::plugin::PluginResult {
-        self.settings
-            .validate()
-            .map_err(|error| error.to_string())?;
-        if self.store.is_some() {
-            self.settings
-                .validate_storage()
-                .map_err(|error| error.to_string())?;
+        if self.durable() {
+            self.settings.validate_durable()
+        } else {
+            self.settings.validate()
         }
+        .map_err(|error| error.to_string())?;
         #[cfg(feature = "storage-sql")]
         if let Some(config) = &self.sql {
-            self.settings
-                .validate_storage()
-                .map_err(|error| error.to_string())?;
             config.validate().map_err(|error| error.to_string())?;
         }
         #[cfg(feature = "storage-redis")]
         if let Some(config) = &self.redis {
-            self.settings
-                .validate_storage()
-                .map_err(|error| error.to_string())?;
             config.validate().map_err(|error| error.to_string())?;
         }
         crate::validate_registry().map_err(|error| error.to_string())?;

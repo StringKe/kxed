@@ -70,7 +70,7 @@ pub use options::{
 pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOutcome};
 pub use registry::TaskRegistrationError;
 pub use service::{TaskService, TaskServiceError};
-pub use settings::{TaskSettings, TaskSettingsError};
+pub use settings::{TaskSettingRule, TaskSettings, TaskSettingsError};
 pub use status::TaskStatus;
 pub use task_plugin::TaskPlugin;
 pub use trigger::{AfterTrigger, AtTrigger, CronSchedule, InstanceTrigger};

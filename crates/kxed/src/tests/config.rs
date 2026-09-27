@@ -73,7 +73,12 @@ fn a_task_control_timeout_outside_the_clock_range_is_a_configuration_error() {
     let error = RuntimeConfig::from_repository(repository)
         .err()
         .expect("an unrepresentable control deadline must not reach Task shutdown");
-    assert!(error.to_string().contains("control_deadline"), "{error}");
+    assert!(
+        error
+            .to_string()
+            .contains("control_timeout must be non-zero and representable"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -102,6 +107,20 @@ async fn builder_overrides_reject_invalid_runtime_limits() {
             .expect("invalid task concurrency");
         assert!(error.to_string().contains("concurrency must be in"));
     }
+
+    let error = App::new()
+        .runtime_config(RuntimeConfig::ephemeral().unwrap())
+        .task_concurrency(8)
+        .start()
+        .await
+        .err()
+        .expect("concurrency below map.per_root_in_flight");
+    assert!(
+        error
+            .to_string()
+            .contains("map.per_root_in_flight must not exceed concurrency"),
+        "{error}"
+    );
 
     for timeout in [
         Duration::ZERO,

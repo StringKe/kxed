@@ -1,3 +1,4 @@
+use super::super::connection_rules;
 use super::{SqlTaskStore, TaskStoreError};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::{ExposeSecret, SecretString};
@@ -38,18 +39,13 @@ fn bigint() -> ActorIdKind {
 impl SqlTaskStoreConfig {
     pub fn validate(&self) -> Result<(), TaskStoreError> {
         let url = self.url.expose_secret();
-        if url.is_empty()
-            || url.len() > 8192
-            || url.trim() != url
-            || url.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
-            || !valid_namespace(&self.namespace)
-            || !(1..=256).contains(&self.max_connections)
-            || [self.startup_timeout, self.connect_timeout]
-                .iter()
-                .any(|duration| duration.is_zero() || *duration > Duration::from_secs(300))
-        {
-            return Err(TaskStoreError::InvalidRecord);
-        }
+        connection_rules::validate(
+            url,
+            &self.namespace,
+            self.max_connections,
+            self.startup_timeout,
+            self.connect_timeout,
+        )?;
         match url.split_once(':').map(|(scheme, _)| scheme) {
             Some("sqlite") if cfg!(feature = "storage-sqlite") => {}
             Some("postgres" | "postgresql") if cfg!(feature = "storage-postgres") => {}
@@ -59,16 +55,8 @@ impl SqlTaskStoreConfig {
         // 驱动在连接时做同样的解析，失败的错误文本带整条连接串（含密码），必须在这里先拒绝。
         url::Url::parse(url)
             .map(drop)
-            .map_err(|_| TaskStoreError::InvalidRecord)
+            .map_err(|_| TaskStoreError::InvalidConfig(connection_rules::URL_SYNTAX_RULE))
     }
-}
-
-pub(super) fn valid_namespace(namespace: &str) -> bool {
-    !namespace.is_empty()
-        && namespace.len() <= 128
-        && namespace
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
 }
 
 impl SqlTaskStore {

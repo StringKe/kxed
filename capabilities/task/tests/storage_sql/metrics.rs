@@ -79,6 +79,62 @@ async fn durable_cancel_metrics_count_replies_without_shutdown_cleanup() {
         .any(|line| line == "kxed_task_result_read_total{outcome=\"ok\"} 2"));
 }
 
+fn sample(service: &TaskService, prefix: &str) -> f64 {
+    let metrics = service.render_metrics();
+    let value = metrics.lines().find_map(|line| line.strip_prefix(prefix));
+    value.unwrap().trim().parse().unwrap()
+}
+
+/// 数据库变慢要在出错之前可见：每次成功的后台存储调用都按 operation 计数并累加耗时。
+#[tokio::test]
+async fn durable_storage_calls_expose_successes_and_cumulative_time() {
+    let fixture = DatabaseFixture::new().await;
+    let host = Host::new(Arc::new(fixture.store.clone()), 5).await;
+    let completed = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        settled(&completed).await.unwrap().as_ref(),
+        &TaskOutcome::Succeeded((5, 0))
+    );
+    host.service.shutdown().await.unwrap();
+    let service = &host.service;
+    assert!(
+        sample(
+            service,
+            "kxed_task_storage_operations_total{operation=\"claim\"} "
+        ) >= 1.0
+    );
+    assert_eq!(
+        sample(
+            service,
+            "kxed_task_storage_operations_total{operation=\"finish\"} "
+        ),
+        1.0
+    );
+    assert!(
+        sample(
+            service,
+            "kxed_task_storage_operation_seconds_total{operation=\"finish\"} "
+        ) > 0.0
+    );
+    assert!(
+        sample(
+            service,
+            "kxed_task_storage_operation_seconds_total{operation=\"claim\"} "
+        ) > 0.0
+    );
+}
+
 fn terminal(service: &TaskService, status: &str) -> u64 {
     let prefix = format!("kxed_task_terminal_total{{mode=\"normal\",status=\"{status}\"}} ");
     let metrics = service.render_metrics();

@@ -1,4 +1,4 @@
-use super::super::TaskStoreError;
+use super::super::{connection_rules, TaskStoreError};
 use fred::prelude::{Builder, Config, ReconnectPolicy};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::{ExposeSecret, SecretString};
@@ -37,24 +37,13 @@ impl Default for RedisTaskStoreConfig {
 
 impl RedisTaskStoreConfig {
     pub fn validate(&self) -> Result<(), TaskStoreError> {
-        let url = self.url.expose_secret();
-        if url.is_empty()
-            || url.len() > 8192
-            || url.trim() != url
-            || url.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
-            || self.namespace.is_empty()
-            || self.namespace.len() > 128
-            || !self
-                .namespace
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-            || !(1..=256).contains(&self.max_connections)
-            || [self.startup_timeout, self.connect_timeout]
-                .iter()
-                .any(|duration| duration.is_zero() || *duration > Duration::from_secs(300))
-        {
-            return Err(TaskStoreError::InvalidRecord);
-        }
+        connection_rules::validate(
+            self.url.expose_secret(),
+            &self.namespace,
+            self.max_connections,
+            self.startup_timeout,
+            self.connect_timeout,
+        )?;
         self.client_config().map(drop)
     }
 
@@ -76,17 +65,20 @@ impl RedisTaskStoreConfig {
             })
             .set_policy(ReconnectPolicy::new_exponential(0, 100, 1000, 2))
             .build_pool(self.max_connections as usize)
-            .map_err(|_| TaskStoreError::InvalidRecord)
+            .map_err(|_| {
+                TaskStoreError::InvalidConfig("url and max_connections cannot build a Redis pool")
+            })
     }
 
     fn client_config(&self) -> Result<Config, TaskStoreError> {
+        let invalid_url = TaskStoreError::InvalidConfig(connection_rules::URL_SYNTAX_RULE);
         let url = self.url.expose_secret();
-        let (scheme, rest) = url.split_once("://").ok_or(TaskStoreError::InvalidRecord)?;
+        let (scheme, rest) = url.split_once("://").ok_or(invalid_url)?;
         let scheme = match scheme {
             "redis" | "valkey" => "redis",
             "rediss" | "valkeys" if cfg!(feature = "storage-redis-rustls") => "rediss",
             _ => return Err(TaskStoreError::UnsupportedBackend),
         };
-        Config::from_url(&format!("{scheme}://{rest}")).map_err(|_| TaskStoreError::InvalidRecord)
+        Config::from_url(&format!("{scheme}://{rest}")).map_err(|_| invalid_url)
     }
 }

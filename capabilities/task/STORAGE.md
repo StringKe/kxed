@@ -2,6 +2,8 @@
 
 `kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL 和 MySQL；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
+自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不提供跨实现的一致性测试套件，`SqlTaskStore` 与 `RedisTaskStore` 的测试是协议行为的参照。
+
 facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行。`submit`、`submit_at`、`submit_after`、`lookup` 和 `TaskHandle` 使用相同 API。具备 execution 资格的进程按本机并发容量自动领取 Normal 任务；具备 scheduling 资格的进程扫描 Cron 和领取图根。共享相同数据库与 namespace 的新进程自动参与执行。
 
 `TaskService::new` 和未安装存储的独立 `TaskPlugin` 提供显式内存执行。持久模式支持三种 Task mode 的 Now、At、After、Cron、查询和取消，Normal handler 与图内 Normal child 使用同一重试执行路径。一次性任务支持 linked `CancellationToken`；Cron 计划不绑定进程内 token，通过 `CronHandle::cancel` 取消计划。
@@ -18,7 +20,7 @@ facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行�
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查；注入存储在 start 时的健康检查同样使用这个预算（`TaskSettings::storage_startup_deadline`） |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s，用于连接与池获取 |
 
-facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分别追加 PostgreSQL 和 MySQL 驱动；`seaorm-postgres`、`seaorm-mysql` 同时启用对应的 Task 驱动。Redis 和 Valkey 使用 facade feature `task-redis`，独立 `kxed-task` 使用 `storage-redis`；TLS 追加 `task-redis-rustls` 或 `storage-redis-rustls`。独立 SQL assembly 使用 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`。无效配置、未编译驱动、连接失败或 schema 不兼容会阻止启动，不回退到内存队列，错误不回显 URL。
+facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分别追加 PostgreSQL 和 MySQL 驱动；`seaorm-postgres`、`seaorm-mysql` 同时启用对应的 Task 驱动。Redis 和 Valkey 使用 facade feature `task-redis`，独立 `kxed-task` 使用 `storage-redis`；TLS 追加 `task-redis-rustls` 或 `storage-redis-rustls`。独立 SQL assembly 使用 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`。无效配置、未编译驱动、连接失败或 schema 不兼容会阻止启动，不回退到内存队列，错误不回显 URL。连接配置字段越界返回 `TaskStoreError::InvalidConfig`，内容指名字段与要求（facade 在 `tasks` namespace 下报为 `storage.max_connections must be in 1..=256` 这类公开键）；服务端运行要求不满足返回 `BackendMisconfigured`。
 
 `App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task_storage`。默认存储连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`RuntimeConfig::ephemeral()` 显式使用 `sqlite::memory:`，经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据。
 
@@ -101,6 +103,8 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 `kxed_task_graph_phase_seconds_total{phase}` 和 `kxed_task_graph_phase_observations_total{phase}` 记录持久图各阶段已结束执行的累计墙钟时间与次数。固定阶段为 `prepare`、`map`、`children`、`reduce` 和 `settle`，依次覆盖恢复和容量检查、Mapper 与接纳及检查点、等待子任务终态、Map 汇总或 Reducer、根结果持久提交。阶段包含自身的容量等待与存储往返，失败或取消也计入已开始阶段；不同图可以重叠，累计时间不能当作进程 CPU 时间或整批耗时。
 
 后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph、cancel 和 record。瞬时错误不会被当成业务终态。已领取的记录遇到非暂时错误时只停止这条记录：本机无法解释它（格式损坏、声明或上限与本版本不符），或存储对它的续租、检查点、图操作、结果提交返回损坏、冲突或非法记录。执行器不释放它的租约，租约到期后由任一进程重试，因此每个租期最多重试一次；`record` 计数加一，错误日志带 `task_id`，本机继续领取其他任务、推进 Cron 与清理。Cron 计划无法解释或推进时同样只跳过这一条，一个租期内不再尝试，日志带 `schedule_id`。跳过的计划游标不推进，本机扫描时按 `(id, incarnation)` 把它们排除在外，不占用 `cron_scan_limit`；每个进程最多同时排除 `MAX_CRON_SCAN_EXCLUDED`（1024）条，超出的计划每轮重试并记日志。领取、Cron 扫描或清理本身返回格式损坏时无法定位到单条记录，执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
+
+持久执行面的每次存储调用还按同一组 operation 标签（不含 `record`）进入 `kxed_task_storage_operations_total`（成功返回的次数）与 `kxed_task_storage_operation_seconds_total`（全部调用的累计墙钟时间，包括失败和被调用方超时丢弃的调用）。两者之比是平均单次耗时，数据库变慢时它先于错误计数上升。`get`、`inspect` 与 `observe_lease` 归入 `inspect`，Cron 与图的全部调用分别归入 `cron` 与 `graph`；接纳写入与启动健康检查不计入，接纳失败见 `kxed_task_reject_total`。
 
 linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 future 或 TaskHandle 不会移除已登记的关联。首次接纳的 token 是 canonical linkage，重复幂等提交不会替换或合并 token。token 触发后，runtime 向共享存储提交取消；瞬时失败和确认丢失会重试，已经确认的终态不会被覆盖。监听的查询或取消遇到非暂时错误（格式损坏、记录类型与提交时不符等）时只结束这一条监听并释放关联容量，`record` 计数加一，错误日志带 `task_id`，本机继续接纳和领取其他任务。记录确认存在后，监听不按 `storage_poll_interval` 查询：只在收到该 TaskId 的完成提示或 token 触发时查询或提交取消，提示丢失时每个存储租期兜底查询一次，终态由此发现后监听结束。接纳返回 `CommitUnknown` 后监听继续按 `storage_poll_interval` 以 id 查询，记录出现即恢复关联；一个存储租期内记录始终不可见时按未提交处理，监听结束并释放结果槽位，此后才可见的记录不再随该 token 取消。
 

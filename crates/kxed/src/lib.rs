@@ -174,11 +174,11 @@ pub use protocol::{
 pub use residents::{resident, ResidentCtxExt};
 pub(crate) use runtime::{
     active_runtime_weak, compose_runtime, install_active_runtime, validate_task_concurrency,
-    validate_udp_idle_timeout, ConnectionAdmission, ConnectionProtocol, FabricKernel, FabricState,
-    HttpConnectionLimit, HttpConnectionPermit, HttpListener, HttpRequestAdmission,
-    ReceiverRejectMetrics, Runtime, RuntimeComponents, RuntimeOwner, RuntimeSettings, RuntimeTask,
-    TcpFn, UdpFn, WsHandler, WsRoute, APP_SLOT, UDP_BINDING_SHARDS, UDP_EXPIRY_BATCH,
-    UDP_HANDLER_CAPACITY,
+    validate_task_settings, validate_udp_idle_timeout, ConnectionAdmission, ConnectionProtocol,
+    FabricKernel, FabricState, HttpConnectionLimit, HttpConnectionPermit, HttpListener,
+    HttpRequestAdmission, ReceiverRejectMetrics, Runtime, RuntimeComponents, RuntimeOwner,
+    RuntimeSettings, RuntimeTask, TcpFn, UdpFn, WsHandler, WsRoute, APP_SLOT, UDP_BINDING_SHARDS,
+    UDP_EXPIRY_BATCH, UDP_HANDLER_CAPACITY,
 };
 #[cfg(test)]
 pub(crate) use runtime::{

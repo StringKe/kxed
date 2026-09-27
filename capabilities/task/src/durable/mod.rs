@@ -14,6 +14,7 @@ pub(crate) mod graph;
 mod job;
 mod lease;
 pub(crate) mod linked;
+mod metered;
 pub(crate) mod remote;
 mod signals;
 pub(crate) use lease::{ExecutionLease, Renewal};
@@ -33,6 +34,8 @@ impl DurableRuntime {
         registry: Arc<Registry>,
         control: Arc<dyn crate::TaskControlAdapter>,
     ) -> Self {
+        let store: Arc<dyn TaskStore> =
+            Arc::new(metered::MeteredStore::new(store, shared.metrics.clone()));
         let stop = CancellationToken::new();
         let (signals, notifications) = signals::Signals::new();
         let signals = Arc::new(signals);

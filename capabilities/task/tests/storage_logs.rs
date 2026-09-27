@@ -182,6 +182,7 @@ async fn an_unparsable_connection_url_is_rejected_without_logging_credentials() 
             .all(|value| !value.contains("sentinel-password"))),
         "{logged:?}"
     );
-    assert_eq!(error, Some(TaskStoreError::InvalidRecord));
-    assert_eq!(config.validate(), Err(TaskStoreError::InvalidRecord));
+    let rejected = TaskStoreError::InvalidConfig("url is not a parseable connection URL");
+    assert_eq!(error, Some(rejected));
+    assert_eq!(config.validate(), Err(rejected));
 }

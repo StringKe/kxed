@@ -25,7 +25,9 @@ fn configuration_rejects_unsupported_schemes_and_redacts_credentials() {
                 ..Default::default()
             }
             .validate(),
-            Err(TaskStoreError::InvalidRecord)
+            Err(TaskStoreError::InvalidConfig(
+                "namespace must be 1..=128 ASCII letters, digits or ._-"
+            ))
         );
     }
     assert_eq!(
@@ -34,7 +36,9 @@ fn configuration_rejects_unsupported_schemes_and_redacts_credentials() {
             ..Default::default()
         }
         .validate(),
-        Err(TaskStoreError::InvalidRecord)
+        Err(TaskStoreError::InvalidConfig(
+            "connect_timeout must be greater than 0 and at most 300s"
+        ))
     );
     assert!(RedisTaskStoreConfig {
         url: "valkey://127.0.0.1:6379/0".to_owned().into(),
