@@ -10,7 +10,7 @@ use super::choice::choice_style;
 use crate::schema::{
     field::{Field, FieldChrome},
     field_api::field_builders,
-    Closure, ClosureCtx, ElementKind, IntoClosure, PreparedField,
+    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::Html;
 
@@ -179,11 +179,11 @@ impl Select {
     }
 
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(context);
-        let multiple = self.multiple.get(&prepared.ctx());
-        let selected_values = self.selected_values(&prepared, multiple);
-        let prepared = prepared.with_state(selected_values.join(","));
+        let (prepared, selected_values) = self
+            .field
+            .bind_values(context, |ctx| self.declared_values(ctx));
         let ctx = prepared.ctx();
+        let multiple = self.multiple.get(&ctx);
         let searchable = self.searchable.get(&ctx);
         let options = self.resolved_options(&ctx);
         if searchable || self.loading.get(&ctx) || self.has_more.get(&ctx) {
@@ -219,26 +219,18 @@ impl Select {
         prepared.wrap(control, FieldChrome::Input, None)
     }
 
-    /// 已选值。与 `Field::bind` 同一合同：合并视图里已有取值时以它为准，字符串与数组两种存法
-    /// 都能选中；没有取值时多选读 `values`、单选读 `value` 作 default。
-    fn selected_values(&self, prepared: &PreparedField<'_>, multiple: bool) -> Vec<String> {
-        let ctx = prepared.ctx();
-        if let Some(stored) = super::choice::stored_selection(&ctx, &prepared.name) {
-            return stored;
+    /// 合并视图没有取值时的 default：多选读 `values`，缺省时退回 `value`；单选读 `value`。
+    fn declared_values(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
+        let single = || -> Vec<String> { self.value.iter().map(|value| value.get(ctx)).collect() };
+        if !self.multiple.get(ctx) {
+            return single();
         }
-        if multiple {
-            let mut values: Vec<_> = self.values.iter().map(|value| value.get(&ctx)).collect();
-            if values.is_empty() {
-                if let Some(value) = &self.value {
-                    values.push(value.get(&ctx));
-                }
-            }
-            return values;
+        let values: Vec<_> = self.values.iter().map(|value| value.get(ctx)).collect();
+        if values.is_empty() {
+            single()
+        } else {
+            values
         }
-        self.value
-            .as_ref()
-            .map(|value| vec![value.get(&ctx)])
-            .unwrap_or_default()
     }
 
     fn search_text(&self, name: &str, ctx: &ClosureCtx<'_>) -> String {

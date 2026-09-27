@@ -4,7 +4,10 @@ use super::actions::{add_button, toggle_button, ItemActions};
 use super::item::{owned_items, simple_items, stored_items};
 use super::{ItemPlan, Repeater, RepeaterItem, RepeaterLayout};
 use crate::schema::{
-    field::FieldChrome, prepared::PreparedField, ClosureCtx, ElementKind, SchemaComponent,
+    field::FieldChrome,
+    nested::{register_rendered, RenderedPaths},
+    prepared::PreparedField,
+    ClosureCtx, ElementKind, SchemaComponent,
 };
 use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlDiv, HtmlSpan, ToHtml};
@@ -23,11 +26,14 @@ impl Repeater {
             return Html::default();
         }
         if let Some(collection) = rendered {
-            crate::store::rendered::register(&prepared.name, collection);
+            register_rendered(context, &prepared.name, collection);
         }
         let control = {
             let ctx = prepared.ctx();
-            let plan = self.plan(&ctx, items.len());
+            let mut plan = self.plan(&ctx, items.len());
+            if plan.cloneable && self.add_name(&ctx).starts_with("$field.") {
+                plan.clones = RenderedPaths::of(&self.field, context);
+            }
             let layout = self.layout();
             let body = match layout {
                 RepeaterLayout::Table => self.table_body(&prepared, &ctx, &items, &keys, &plan),

@@ -63,6 +63,21 @@ impl Field {
         (prepared.with_state(hydrated), flag)
     }
 
+    /// 多值字段版本的 `bind`：合并视图里已有取值（字符串、数字、布尔或它们的数组，空数组表示清空）
+    /// 时以它为准，没有取值才求 `declared` 作 default。选项类字段都经这里取已选值，state 以逗号拼接。
+    pub fn bind_values<'a>(
+        &self,
+        context: &ClosureCtx<'a>,
+        declared: impl FnOnce(&ClosureCtx<'_>) -> Vec<String>,
+    ) -> (PreparedField<'a>, Vec<String>) {
+        let prepared = self.prepare(context);
+        let values = match stored_values(&prepared) {
+            Some(values) => values,
+            None => declared(&prepared.ctx()),
+        };
+        (prepared.with_state(values.join(",")), values)
+    }
+
     /// 跑完本字段的全部规则，返回按声明顺序排列且已去重的错误文案。
     /// `required` 属性本身就是一条隐含规则，无需再显式声明 `Rule::required()`。
     /// 不可见的字段不渲染，错误无处显示，因此不参与校验。
@@ -140,6 +155,19 @@ fn bind_text(prepared: &PreparedField<'_>, authored: String) -> String {
         Some(Value::Number(number)) => number.to_string(),
         Some(Value::Bool(flag)) => flag.to_string(),
         _ => authored,
+    }
+}
+
+fn stored_values(prepared: &PreparedField<'_>) -> Option<Vec<String>> {
+    let text = |value: &Value| match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        Value::Bool(flag) => Some(flag.to_string()),
+        _ => None,
+    };
+    match prepared.ctx().get(&prepared.name)? {
+        Value::Array(values) => Some(values.iter().filter_map(text).collect()),
+        value => text(value).map(|value| vec![value]),
     }
 }
 

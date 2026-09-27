@@ -191,12 +191,13 @@ impl ToggleButtons {
     }
 
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(context);
-        let ctx = prepared.ctx();
-        let multiple = self.multiple.get(&ctx);
-        let selected = self.selected_values(&ctx, &prepared.name, multiple);
+        let (prepared, selected) = self
+            .field
+            .bind_values(context, |ctx| self.declared_values(ctx));
+        let selected = self.normalized(selected);
         let prepared = prepared.with_state(selected.join(","));
         let ctx = prepared.ctx();
+        let multiple = self.multiple.get(&ctx);
         let hidden_labels = self.hidden_button_labels.get(&ctx);
         let mut options = Vec::with_capacity(self.options.len());
         for (index, option) in self.options.iter().enumerate() {
@@ -241,18 +242,19 @@ impl ToggleButtons {
         prepared.wrap(group.children(options).to_html(), FieldChrome::Group, None)
     }
 
-    /// 已选值。合并视图里已有取值时以它为准，`value`/`values` 只作 default，与 `Field::bind` 一致。
+    /// 合并视图没有取值时的 default：多选读 `values`，单选读 `value`。
+    fn declared_values(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
+        if self.multiple.get(ctx) {
+            return self.values.get(ctx);
+        }
+        self.value
+            .as_ref()
+            .map(|value| vec![value.get(ctx)])
+            .unwrap_or_default()
+    }
+
     /// 布尔模式下 true/false 字面量归一成 "1"/"0"，否则被 Toggle 写过的字段选不中。
-    fn selected_values(&self, ctx: &ClosureCtx<'_>, name: &str, multiple: bool) -> Vec<String> {
-        let selected = match super::choice::stored_selection(ctx, name) {
-            Some(stored) => stored,
-            None if multiple => self.values.get(ctx),
-            None => self
-                .value
-                .as_ref()
-                .map(|value| vec![value.get(ctx)])
-                .unwrap_or_default(),
-        };
+    fn normalized(&self, selected: Vec<String>) -> Vec<String> {
         if !self.boolean {
             return selected;
         }

@@ -110,10 +110,9 @@ impl CheckboxList {
     }
 
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
-        let prepared = self.field.prepare(context);
-        let ctx = prepared.ctx();
-        let values: Vec<String> = self.values.iter().map(|value| value.get(&ctx)).collect();
-        let prepared = prepared.with_state(values.join(","));
+        let (prepared, values) = self.field.bind_values(context, |ctx| {
+            self.values.iter().map(|value| value.get(ctx)).collect()
+        });
         let ctx = prepared.ctx();
         let searchable = self.searchable.get(&ctx);
         let mut options = Vec::with_capacity(self.options.len());

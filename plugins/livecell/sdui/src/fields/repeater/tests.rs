@@ -98,6 +98,35 @@ fn cloning_reuses_the_add_action_without_carrying_the_old_identity() {
 }
 
 #[test]
+fn cloning_carries_only_the_fields_the_page_rendered() {
+    let html = with_state(
+        json!({"members": [{
+            "id": "7",
+            "email": "a@b.c",
+            "note": "hidden-note",
+            "password_hash": "secret-hash"
+        }]}),
+        |ctx: &ClosureCtx<'_>| {
+            Repeater::make("members")
+                .cloneable()
+                .schema(
+                    Schema::new()
+                        .component(TextInput::make("email"))
+                        .component(TextInput::make("note").visible(false)),
+                )
+                .render_with_context(ctx)
+                .into_string()
+        },
+    );
+    assert!(
+        html.contains("[&quot;members&quot;,{&quot;email&quot;:&quot;a@b.c&quot;}]"),
+        "{html}"
+    );
+    assert!(!html.contains("secret-hash"), "{html}");
+    assert!(!html.contains("hidden-note"), "{html}");
+}
+
+#[test]
 fn item_label_falls_back_to_content_and_stays_per_item() {
     let html = with_state(
         json!({"members": [{"id": "1", "email": "a@b.c"}, {"id": "2", "email": "d@e.f"}]}),

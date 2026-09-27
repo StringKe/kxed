@@ -9,8 +9,11 @@ mod tests;
 pub use block::{BuilderBlock, BuilderType};
 
 use crate::schema::{
-    field::Field, field_api::field_builders, nested::collecting, validation::Rule, Closure,
-    ClosureCtx, ElementKind, IntoClosure,
+    field::Field,
+    field_api::field_builders,
+    nested::{collecting, RenderedPaths},
+    validation::Rule,
+    Closure, ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::Html;
 use serde_json::Value;
@@ -179,6 +182,7 @@ impl Builder {
             collapsible: self.collapsible.get(ctx),
             collapsed: self.collapsed.get(ctx),
             previews: !collecting(ctx) && self.previews.get(ctx),
+            clones: RenderedPaths::default(),
         }
     }
 
@@ -203,6 +207,7 @@ pub(super) struct BlockPlan {
     pub collapsible: bool,
     pub collapsed: bool,
     pub previews: bool,
+    pub clones: RenderedPaths,
 }
 
 fn resolve(action: &Option<Closure<String>>, default: &str, ctx: &ClosureCtx<'_>) -> String {

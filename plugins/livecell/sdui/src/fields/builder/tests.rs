@@ -101,6 +101,25 @@ fn cloning_keeps_the_block_kind_and_drops_the_old_identity() {
 }
 
 #[test]
+fn cloning_a_block_carries_only_its_declared_fields() {
+    let html = with_state(
+        json!({"content": [{"id": "9", "kind": "hero", "headline": "Ship it", "owner_id": "secret-owner"}]}),
+        |ctx: &ClosureCtx<'_>| {
+            Builder::make("content")
+                .types([hero()])
+                .cloneable()
+                .render_with_context(ctx)
+                .into_string()
+        },
+    );
+    assert!(
+        html.contains("&quot;headline&quot;:&quot;Ship it&quot;"),
+        "{html}"
+    );
+    assert!(!html.contains("secret-owner"), "{html}");
+}
+
+#[test]
 fn block_ceiling_hides_the_picker_and_still_fails_on_the_server() {
     let html = with_state(
         json!({"content": [{"id": "1", "kind": "hero"}]}),

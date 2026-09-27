@@ -11,8 +11,9 @@ mod tests;
 pub use item::{RepeaterColumn, RepeaterItem};
 
 use crate::schema::{
-    field::Field, field_api::field_builders, validation::Rule, Closure, ClosureCtx, ElementKind,
-    IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode, SchemaSource,
+    field::Field, field_api::field_builders, nested::RenderedPaths, validation::Rule, Closure,
+    ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
+    SchemaSource,
 };
 use crate::Html;
 use serde_json::Value;
@@ -285,6 +286,7 @@ impl Repeater {
             addable: self.max_items.is_none_or(|maximum| count < maximum),
             collapsible: self.collapsible.get(ctx),
             collapsed: self.collapsed.get(ctx),
+            clones: RenderedPaths::default(),
         }
     }
 }
@@ -299,6 +301,7 @@ pub(super) struct ItemPlan {
     pub addable: bool,
     pub collapsible: bool,
     pub collapsed: bool,
+    pub clones: RenderedPaths,
 }
 
 fn item_count(value: Option<&Value>) -> usize {

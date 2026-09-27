@@ -30,7 +30,7 @@ impl KeyValue {
         let state = serde_json::to_string(&resolved).expect("key value state serializes");
         let prepared = prepared.with_state(state);
         if let Some(collection) = rendered.filter(|_| self.field.visible.get(&prepared.ctx())) {
-            crate::store::rendered::register(&prepared.name, collection);
+            crate::schema::nested::register_rendered(context, &prepared.name, collection);
         }
         let control = {
             let ctx = prepared.ctx();

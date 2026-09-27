@@ -320,7 +320,9 @@ if !contact::validator().report(&self.form, context) {
 
 集合字段与标量字段用同一条取值规则：field store 与组件 state 的合并视图里已有该路径的数组时以它为准，`TagsInput::tags`/`values`、`KeyValue::entries`、`Repeater::items` 与 `Builder::blocks` 的声明值只是 default。可见的集合字段在渲染时把渲染方式登记给 runtime（按视图或按声明值，见 [LIVECELL 7.1](LIVECELL.md#71-field-store-与集合引用)），第一次 `$field.*` 或下标写入之前 runtime 据此在 store 里建立数组，删除第一个声明项因此只删掉这一项。`Repeater` 与 `Builder` 的条目 key 取 `id`，其次 `key`（字符串或整数），缺席时退回下标，与 runtime 引用条目的身份同一规则；从 store 重建条目时按 key 对回声明项，沿用其 schema 与标题。`FormState::current(context.fields())` 与 `submit` 取 `FieldView::merge`：runtime 的 field store 按渲染的同一规则叠在装载值上，再补上按声明值展示的集合，因此同一条消息里 runtime 消费的 `$field.*`、声明值物化、重挂回放以及用户没动过的声明值集合都进入提交面。
 
-`Select` 与 `ToggleButtons` 的已选值遵守 `Field::bind` 的同一合同：合并视图里该字段已有取值（字符串、数字、布尔或它们的数组，空数组表示清空）时以它为准，`value`/`values` 只是 default。
+选项类字段 `Select`、`ToggleButtons` 与 `CheckboxList` 的已选值经 `Field::bind_values` 取得，遵守 `Field::bind` 的同一合同：合并视图里该字段已有取值（字符串、数字、布尔或它们的数组，空数组表示清空）时以它为准，`value`/`values` 只是 default。标量字段走 `bind`，`Checkbox` 与 `Toggle` 走 `bind_bool`；自定义字段读取声明值时同样只经这三个入口。
+
+`Repeater` 与 `Builder` 的复制按钮经 `$field.add` 新增条目时，payload 只含该条目里页面可见渲染过的子字段（`Builder` 另带 `kind`），装载记录里未渲染的键不写进 HTML，也不复制进新条目。
 
 `format_state_using` 与 `after_state_hydrated` 是水合钩子。取值路径固定为 raw -> `after_state_hydrated` -> state，再 state -> `format_state` -> 渲染文本，无论值来自 field store 还是 `value(...)` 声明的 default 都生效。`bind_bool` 同样跑状态钩子，但 checkbox 没有展示文本，`format_state` 在这条路径上没有落点。
 

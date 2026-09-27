@@ -107,7 +107,7 @@ impl TagsInput {
         let prepared = prepared.with_state(values.join(&separator));
         let ctx = prepared.ctx();
         if let Some(collection) = rendered.filter(|_| self.field.visible.get(&ctx)) {
-            crate::store::rendered::register(&prepared.name, collection);
+            crate::schema::nested::register_rendered(&ctx, &prepared.name, collection);
         }
         let list_id = format!("{}-suggestions", prepared.name);
         let chips = values

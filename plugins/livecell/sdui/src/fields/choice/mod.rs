@@ -149,21 +149,6 @@ impl<'a> OptionText<'a> {
 pub(super) const TRUE_VALUE: &str = "1";
 pub(super) const FALSE_VALUE: &str = "0";
 
-/// 合并视图里该字段的已选值，没有取值时为 None，声明的 `value`/`values` 此时才作 default。
-/// 字符串、数字、布尔与它们的数组都认，空数组表示用户清空了选择。
-pub(super) fn stored_selection(ctx: &ClosureCtx<'_>, name: &str) -> Option<Vec<String>> {
-    let text = |value: &serde_json::Value| match value {
-        serde_json::Value::String(text) => Some(text.clone()),
-        serde_json::Value::Number(number) => Some(number.to_string()),
-        serde_json::Value::Bool(flag) => Some(flag.to_string()),
-        _ => None,
-    };
-    match ctx.get(name)? {
-        serde_json::Value::Array(values) => Some(values.iter().filter_map(text).collect()),
-        value => text(value).map(|value| vec![value]),
-    }
-}
-
 /// 把 store 里的布尔量归一成 "1"/"0"。文本字段路径读到的是 `true`/`false` 字面量，
 /// 不归一就会与选项值比不上，布尔单选因此选不中。
 pub(super) fn boolean_value(state: &str) -> String {

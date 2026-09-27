@@ -3,7 +3,10 @@
 use super::block::{owned_blocks, stored_blocks};
 use super::{BlockPlan, Builder, BuilderBlock, BuilderType};
 use crate::schema::{
-    field::FieldChrome, prepared::PreparedField, Closure, ClosureCtx, ElementKind,
+    field::FieldChrome,
+    nested::{register_rendered, RenderedPaths},
+    prepared::PreparedField,
+    Closure, ClosureCtx, ElementKind,
 };
 use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
@@ -26,11 +29,14 @@ impl Builder {
             return Html::default();
         }
         if let Some(collection) = rendered {
-            crate::store::rendered::register(&prepared.name, collection);
+            register_rendered(context, &prepared.name, collection);
         }
         let control = {
             let ctx = prepared.ctx();
-            let plan = self.block_plan(&ctx, blocks.len());
+            let mut plan = self.block_plan(&ctx, blocks.len());
+            if plan.cloneable && self.add_name(&ctx).starts_with("$field.") {
+                plan.clones = RenderedPaths::of(&self.field, context);
+            }
             let rendered = blocks
                 .iter()
                 .zip(&identities)
@@ -169,7 +175,9 @@ impl Builder {
         index: usize,
         plan: &BlockPlan,
     ) -> HtmlDiv {
-        let stored = stored_blocks(ctx, &prepared.name).get(index).cloned();
+        let stored = plan
+            .clones
+            .project(index, stored_blocks(ctx, &prepared.name).get(index));
         let target = BlockTarget {
             name: &prepared.name,
             index,

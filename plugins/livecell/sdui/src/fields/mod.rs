@@ -18,6 +18,8 @@ mod richtext;
 mod select;
 mod select_panel;
 mod slider;
+#[cfg(test)]
+mod stored_tests;
 mod tags_input;
 #[cfg(test)]
 mod tests;
