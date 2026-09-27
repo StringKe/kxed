@@ -90,6 +90,12 @@ fn validate_config_layer(
     env: &HashMap<&str, &Value>,
     name: &str,
 ) -> Result<()> {
+    contract(
+        super::helpers::at(container, &["envFrom"]).is_none(),
+        format!(
+            "Deployment/{name} must declare every environment variable in env instead of envFrom"
+        ),
+    )?;
     let mounts = super::helpers::sequence_or_empty(container, "volumeMounts", name)?;
     let shadows_base = mounts
         .iter()

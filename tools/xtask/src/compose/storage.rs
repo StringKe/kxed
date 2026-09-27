@@ -28,6 +28,7 @@ fn mount_targets(service: &Value) -> impl Iterator<Item = &str> {
         .map(|entry| entry.split(':').next().unwrap_or(entry));
     entries("volumes")
         .chain(entries("secrets"))
+        .chain(entries("configs"))
         .filter_map(|entry| text(entry, "target"))
         .chain(tmpfs)
 }
@@ -87,7 +88,7 @@ mod tests {
     use super::super::{tests::hardened, validate_model};
     use serde_json::json;
 
-    /// 基础层目录、其上级目录或单个基础文件被卷、secret 或 tmpfs 覆盖时，cookie 名与容量会退回框架默认值。
+    /// 基础层目录、其上级目录或单个基础文件被卷、secret、config 或 tmpfs 覆盖时，cookie 名与容量会退回框架默认值。
     #[test]
     fn rejects_mounts_that_shadow_the_image_config_base_layer() {
         let model = json!({"services": {"app": hardened("application:test")}});
@@ -100,6 +101,10 @@ mod tests {
             (
                 "secrets",
                 json!({"source": "session_config", "target": "/etc/kxed/session.toml"}),
+            ),
+            (
+                "configs",
+                json!({"source": "session_cfg", "target": "/etc/kxed/session.toml"}),
             ),
             ("tmpfs", json!("/etc/kxed:size=1m")),
         ];

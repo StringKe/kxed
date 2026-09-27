@@ -77,6 +77,21 @@ fn production_overlay_comes_from_the_resources_secret_without_shadowing_the_base
     }
 }
 
+/// `envFrom` 引用的 ConfigMap 可带 `KXED_CONFIG_DIR`，静态合同看不到其中的键。
+#[test]
+fn environment_from_config_maps_or_secrets_is_rejected() {
+    let secret_pod = pod(&[("resources", Some("kxed-resources"))]);
+    for source in ["configMapRef", "secretRef"] {
+        let overlay = serde_yaml_ng::to_value(serde_json::json!({
+            "volumeMounts": [{"name": "resources", "mountPath": "/etc/kxed/environments/production", "readOnly": true}],
+            "envFrom": [{ (source): {"name": "extra"} }],
+        }))
+        .unwrap();
+        let error = config_layer_error(&overlay, &secret_pod, &HashMap::new());
+        assert!(error.contains("instead of envFrom"), "{source}: {error}");
+    }
+}
+
 fn container(mounts: &[(&str, &str)]) -> Value {
     let mounts: Vec<_> = mounts
         .iter()
