@@ -26,6 +26,10 @@ pub(crate) async fn authorize(
     next: Next,
 ) -> Response {
     let Some(context) = request.extensions().get::<RequestContext>() else {
+        tracing::warn!(
+            cause = "request_context_missing",
+            "authorization unavailable"
+        );
         metrics.record(None, Outcome::Unavailable);
         return Rejection::Unavailable.into_response();
     };

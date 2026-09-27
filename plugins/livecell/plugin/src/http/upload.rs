@@ -39,7 +39,7 @@ pub(super) async fn upload(
         Some(forward) => {
             let caller = Caller {
                 headers: &headers,
-                subject: request_viewer.subject(),
+                viewer: &request_viewer,
                 peer,
             };
             match admit(forward, caller).await {

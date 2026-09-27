@@ -2,28 +2,33 @@ use crate::{
     AuthError, AuthFuture, AuthPrincipal, AuthSessionValidator, LoginOptions, MemoryAuthStore,
     StoredAuthSession,
 };
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tracing::dispatcher::DefaultGuard;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
-use tracing::{Event, Level, Metadata, Subscriber};
+use tracing::{Dispatch, Event, Metadata, Subscriber};
+
+type Fields = BTreeMap<String, String>;
 
 #[derive(Clone, Default)]
-struct Warnings(Arc<Mutex<Vec<String>>>);
+struct Logs(Arc<Mutex<Vec<Fields>>>);
 
-struct Message(String);
+struct Visitor(Fields);
 
-impl Visit for Message {
+impl Visit for Visitor {
     fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        if field.name() == "message" {
-            self.0 = format!("{value:?}");
-        }
+        self.0.insert(field.name().into(), format!("{value:?}"));
+    }
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.0.insert(field.name().into(), value.into());
     }
 }
 
-impl Subscriber for Warnings {
+impl Subscriber for Logs {
     fn enabled(&self, metadata: &Metadata<'_>) -> bool {
-        *metadata.level() <= Level::WARN
+        metadata.target().starts_with("kxed_plugin_auth")
     }
     fn new_span(&self, _: &Attributes<'_>) -> Id {
         Id::from_u64(1)
@@ -31,12 +36,50 @@ impl Subscriber for Warnings {
     fn record(&self, _: &Id, _: &Record<'_>) {}
     fn record_follows_from(&self, _: &Id, _: &Id) {}
     fn event(&self, event: &Event<'_>) {
-        let mut message = Message(String::new());
-        event.record(&mut message);
-        self.0.lock().unwrap().push(message.0);
+        let mut visitor = Visitor(Fields::new());
+        visitor
+            .0
+            .insert("level".into(), event.metadata().level().to_string());
+        event.record(&mut visitor);
+        self.0.lock().unwrap().push(visitor.0);
     }
     fn enter(&self, _: &Id) {}
     fn exit(&self, _: &Id) {}
+}
+
+struct Capture {
+    logs: Logs,
+    _default: DefaultGuard,
+    _second: Dispatch,
+}
+
+// 只有一个 Dispatch 时 tracing-core 按注册线程缓存 callsite interest，并行测试先触发同一 callsite 会缓存成 never；
+// 多保留一个 Dispatch 让 interest 按全部 Dispatch 计算。
+fn capture() -> Capture {
+    let second = Dispatch::new(Logs::default());
+    let logs = Logs::default();
+    Capture {
+        _default: tracing::subscriber::set_default(logs.clone()),
+        logs,
+        _second: second,
+    }
+}
+
+impl Capture {
+    /// 每条 `authentication unavailable` 日志的 (cause, detail)。
+    fn causes(&self) -> Vec<(String, Option<String>)> {
+        let events = self.logs.0.lock().unwrap();
+        events
+            .iter()
+            .filter(|fields| {
+                fields.get("message").map(String::as_str) == Some("authentication unavailable")
+            })
+            .map(|fields| {
+                assert_eq!(fields["level"], "WARN", "{fields:?}");
+                (fields["cause"].clone(), fields.get("detail").cloned())
+            })
+            .collect()
+    }
 }
 
 struct HangingValidator;
@@ -47,11 +90,10 @@ impl AuthSessionValidator for HangingValidator {
     }
 }
 
-/// 503 对外不带原因，因此折叠成 Unavailable 的那一刻必须留下可定位的日志。
+/// 503 对外不带原因，因此折叠成 Unavailable 的那一刻必须按闭集类别留下日志。
 #[tokio::test]
 async fn a_validator_timeout_answers_unavailable_and_logs_its_cause() {
-    let warnings = Warnings::default();
-    let _guard = tracing::subscriber::set_default(warnings.clone());
+    let capture = capture();
     let config = crate::StatefulAuthConfig {
         operation_timeout_seconds: 1,
         ..crate::StatefulAuthConfig::default()
@@ -65,11 +107,22 @@ async fn a_validator_timeout_answers_unavailable_and_logs_its_cause() {
     .await
     .unwrap();
     assert_eq!(result.err(), Some(AuthError::Unavailable));
-    let warnings = warnings.0.lock().unwrap();
+    assert_eq!(
+        capture.causes(),
+        [("validator_timeout".to_string(), Some("user".to_string()))]
+    );
+}
+
+/// 签发时已校验主体，存储交回的记录组不成身份只能是记录损坏。
+#[test]
+fn a_stored_record_that_cannot_form_an_identity_logs_store_corrupt() {
+    let capture = capture();
+    let mut record = super::store::record('a', "alice", 1_000, 60);
+    record.principal.subject = String::new();
+    assert_eq!(record.identity().err(), Some(AuthError::Unavailable));
+    let causes = capture.causes();
     assert!(
-        warnings
-            .iter()
-            .any(|warning| warning.contains("validator timed out")),
-        "{warnings:?}"
+        matches!(causes.as_slice(), [(cause, Some(_))] if cause == "store_corrupt"),
+        "{causes:?}"
     );
 }

@@ -7,6 +7,7 @@ use kxed_livecell_fly::{
 };
 use kxed_plugin_auth::{
     AuthError, AuthFuture, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession,
+    UnavailableCause,
 };
 use kxed_plugin_session::Session;
 use std::sync::{Arc, RwLock};
@@ -151,7 +152,9 @@ impl AuthSessionValidator for FlyAccounts {
             self.service
                 .session_valid(&viewer, stamp)
                 .await
-                .map_err(|_| AuthError::Unavailable)
+                .map_err(|error| {
+                    AuthError::unavailable_by(UnavailableCause::ValidatorFailed, error)
+                })
         })
     }
 }

@@ -4,6 +4,7 @@ use super::super::forward::{Admission, AdmissionRejected, LivecellForward};
 use super::retry_after;
 use axum::extract::ConnectInfo;
 use axum::http::{Extensions, HeaderMap, StatusCode};
+use kxed_livecell::Viewer;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -11,22 +12,23 @@ use std::sync::Arc;
 /// 它们完全由客户端决定，轮换一个 header 就能换到另一个桶。
 pub(crate) struct Caller<'a> {
     pub headers: &'a HeaderMap,
-    pub subject: Option<&'a str>,
+    pub viewer: &'a Viewer,
     pub peer: Option<SocketAddr>,
 }
 
 /// 限流 key 的来源顺序：运维显式声明 forwarded 可信时才读 X-Forwarded-For，
-/// 其次是已认证身份的 subject，最后是连接对端地址。三者都没有时退回单一桶。
+/// 其次是已认证身份的 guard 与 subject，最后是连接对端地址。三者都没有时退回单一桶。
 pub(crate) async fn admit(
     forward: &Arc<LivecellForward>,
     caller: Caller<'_>,
 ) -> Result<Admission, AdmissionRejected> {
-    let source = admission_source(forward, &caller);
+    let source = admission_source(forward.trusts_forwarded(), &caller);
     forward.admit(source.as_deref()).await
 }
 
-fn admission_source(forward: &Arc<LivecellForward>, caller: &Caller<'_>) -> Option<String> {
-    if forward.trusts_forwarded() {
+/// 同名 subject 在不同 guard 下是不同身份，key 带 guard；地址与身份分属不同前缀，subject 不能冒用某个 IP 的桶。
+fn admission_source(trusts_forwarded: bool, caller: &Caller<'_>) -> Option<String> {
+    if trusts_forwarded {
         if let Some(client) = caller
             .headers
             .get("x-forwarded-for")
@@ -35,13 +37,14 @@ fn admission_source(forward: &Arc<LivecellForward>, caller: &Caller<'_>) -> Opti
             .map(str::trim)
             .filter(|value| !value.is_empty())
         {
-            return Some(client.to_string());
+            return Some(format!("ip:{client}"));
         }
     }
-    if let Some(subject) = caller.subject.filter(|value| !value.is_empty()) {
-        return Some(subject.to_string());
+    if let Some(subject) = caller.viewer.subject().filter(|value| !value.is_empty()) {
+        let guard = caller.viewer.guard().unwrap_or_default();
+        return Some(format!("identity:{guard}:{subject}"));
     }
-    caller.peer.map(|peer| peer.ip().to_string())
+    caller.peer.map(|peer| format!("ip:{}", peer.ip()))
 }
 
 /// 对端地址由 HTTP 监听面的 ConnectInfo 注入；没有它（非 TCP 承载）时回落到
@@ -56,5 +59,42 @@ pub(crate) fn rejection_response(rejected: &AdmissionRejected) -> axum::response
     match rejected {
         AdmissionRejected::Inflight => retry_after(StatusCode::SERVICE_UNAVAILABLE),
         AdmissionRejected::Rate => retry_after(StatusCode::TOO_MANY_REQUESTS),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source(viewer: &Viewer, peer: Option<&str>) -> Option<String> {
+        let headers = HeaderMap::new();
+        let caller = Caller {
+            headers: &headers,
+            viewer,
+            peer: peer.map(|peer| peer.parse().unwrap()),
+        };
+        admission_source(false, &caller)
+    }
+
+    /// guard 名只含小写字母、数字与下划线，`identity:<guard>:` 前缀让 guard 与 subject 的切分唯一。
+    #[test]
+    fn identity_buckets_are_scoped_by_guard() {
+        let admin = Viewer::authenticated("alice").with_guard("admin");
+        let user = Viewer::authenticated("alice").with_guard("user");
+        assert_ne!(source(&admin, None), source(&user, None));
+        assert_eq!(
+            source(&admin, Some("10.0.0.1:80")),
+            source(&admin, Some("10.0.0.2:80"))
+        );
+    }
+
+    #[test]
+    fn a_subject_cannot_share_the_bucket_of_an_address() {
+        let viewer = Viewer::authenticated("10.0.0.1").with_guard("user");
+        let anonymous = Viewer::anonymous().with_guard("user");
+        assert_ne!(
+            source(&viewer, None),
+            source(&anonymous, Some("10.0.0.1:80"))
+        );
     }
 }

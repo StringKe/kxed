@@ -91,7 +91,7 @@ async fn render_page(
         Locality::Foreign(node) => {
             let caller = Caller {
                 headers,
-                subject: viewer.subject(),
+                viewer,
                 peer: ingress.peer,
             };
             let _admission = match admit(&forward, caller).await {

@@ -125,7 +125,7 @@ async fn command(
     let viewer = guard_viewer(ctx.request_context(), probe.guard.as_deref());
     let caller = Caller {
         headers: &headers,
-        subject: viewer.subject(),
+        viewer: &viewer,
         peer,
     };
     let _admission = match admit(&forward, caller).await {

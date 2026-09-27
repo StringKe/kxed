@@ -1,4 +1,7 @@
-use super::{now, AuthError, AuthKind, AuthPrincipal, AuthSessions, IssuedToken, LoginOptions};
+use super::{
+    now, AuthError, AuthKind, AuthPrincipal, AuthSessions, IssuedToken, LoginOptions,
+    UnavailableCause,
+};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use kxed_core::Identity;
 use sha2::{Digest, Sha256};
@@ -26,7 +29,8 @@ impl AuthSessions {
             return Err(AuthError::Unauthorized);
         }
         let mut secret = [0_u8; 32];
-        getrandom::fill(&mut secret).map_err(|_| AuthError::Unavailable)?;
+        getrandom::fill(&mut secret)
+            .map_err(|error| AuthError::unavailable_by(UnavailableCause::Entropy, error))?;
         let token = format!(
             "{PREFIX}{}_{}.{}",
             self.guard,
@@ -79,7 +83,8 @@ impl AuthSessions {
 
 pub(super) fn random_id() -> Result<String, AuthError> {
     let mut bytes = [0_u8; 16];
-    getrandom::fill(&mut bytes).map_err(|_| AuthError::Unavailable)?;
+    getrandom::fill(&mut bytes)
+        .map_err(|error| AuthError::unavailable_by(UnavailableCause::Entropy, error))?;
     Ok(const_hex::encode(bytes))
 }
 

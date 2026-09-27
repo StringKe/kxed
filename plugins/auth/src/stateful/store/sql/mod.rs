@@ -1,6 +1,7 @@
 use super::AuthStore;
 use crate::{
     AuthAudit, AuthError, AuthFuture, AuthSessionInfo, LoginPolicy, RevokeScope, StoredAuthSession,
+    UnavailableCause,
 };
 use kxed_core::audit::{ActorIdKind, SqlDialect};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Query, SelectStatement};
@@ -172,14 +173,12 @@ fn decode(row: QueryResult) -> Result<StoredAuthSession, AuthError> {
 }
 
 fn unavailable(error: sea_orm::DbErr) -> AuthError {
-    tracing::warn!(%error, "auth SQL store query failed");
-    AuthError::Unavailable
+    AuthError::unavailable_by(UnavailableCause::StoreQuery, error)
 }
 
 // 记录体里有 token 摘要与主体信息，只记录损坏的类别，不输出内容。
 fn corrupt(reason: &'static str) -> AuthError {
-    tracing::warn!(reason, "auth SQL store holds a corrupt session record");
-    AuthError::Unavailable
+    AuthError::unavailable_by(UnavailableCause::StoreCorrupt, reason)
 }
 
 impl AuthStore for SqlAuthStore {

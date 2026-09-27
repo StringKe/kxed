@@ -309,7 +309,7 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
 
 Pinned 放置按精确 `(NodeId, generation)` 查找，不受 `fabric.placement.quorum` 约束（见 [`RESIDENT.md`](RESIDENT.md) 第 5 节）。因此放置面 degraded 期间 page 继续可用，而同一页面内发起的 Resident 调用返回 `Unavailable`。
 
-forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST 与 QUERY 命令（在归址判定之前，本机 page 的命令同样计入）、首屏渲染转发、WebSocket 中继和 `POST /_livecell/upload`。HTTP 面的并发闸 `try_acquire` 失败直接 503 不排队。WebSocket 中继使用独立的并发额度，取 `max_inflight` 的一半且至少 1；握手即时判定，逐帧转发时等待并发额度与令牌，等满 `livecell.forward.timeout` 仍拿不到才断开。按来源限流使用定长 4096 桶的令牌桶，速率为 `source_rps`，突发为它的 2 倍。HTTP 面的限流 key 依次取：`livecell.forward.trusted_proxy = forwarded_headers` 时 `X-Forwarded-For` 的首段、已认证 viewer 的 subject、连接对端 IP；三者都没有时共用一个桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后且保持 `disabled` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
+forward 开启时，接入节点的准入闸覆盖 `/_livecell` 的全部 POST 与 QUERY 命令（在归址判定之前，本机 page 的命令同样计入）、首屏渲染转发、WebSocket 中继和 `POST /_livecell/upload`。HTTP 面的并发闸 `try_acquire` 失败直接 503 不排队。WebSocket 中继使用独立的并发额度，取 `max_inflight` 的一半且至少 1；握手即时判定，逐帧转发时等待并发额度与令牌，等满 `livecell.forward.timeout` 仍拿不到才断开。按来源限流使用定长 4096 桶的令牌桶，速率为 `source_rps`，突发为它的 2 倍。HTTP 面的限流 key 依次取：`livecell.forward.trusted_proxy = forwarded_headers` 时 `X-Forwarded-For` 的首段、已认证 viewer 的 guard 加 subject、连接对端 IP；三者都没有时共用一个桶。身份 key 按 [`AUTH.md`](AUTH.md) 的身份合同带 guard，不同 guard 下的同名 subject 不共用桶；地址与身份使用不同前缀，subject 取值与某个 IP 相同时也不落进该 IP 的桶。请求自带的 page 或 session token 由客户端决定，不参与分桶。部署在 L7 代理之后且保持 `disabled` 时，匿名请求共享代理 IP 的同一个桶。WebSocket 中继按本机通道号分桶。
 
 ### 8.3 状态恢复
 

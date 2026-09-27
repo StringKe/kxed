@@ -1,6 +1,6 @@
 use super::{
     now, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, AuthStore,
-    LoginOptions, RevokeScope, StoredAuthSession,
+    LoginOptions, RevokeScope, StoredAuthSession, UnavailableCause,
 };
 use kxed_core::Identity;
 use kxed_plugin_session::{Session, SessionStoreHandle};
@@ -53,7 +53,9 @@ impl AuthSessions {
     }
 
     fn binding(&self) -> Result<&CookieBinding, AuthError> {
-        self.cookie.as_ref().ok_or(AuthError::Unavailable)
+        self.cookie
+            .as_ref()
+            .ok_or_else(|| AuthError::unavailable_by(UnavailableCause::CookieUnbound, &self.guard))
     }
 
     pub async fn login(
@@ -120,7 +122,7 @@ impl AuthSessions {
         session.save().await.map_err(cookie_store_failed)?;
         record.cookie_id = session.id().map(|id| id.to_string());
         let Some(current) = record.cookie_id.as_deref() else {
-            return Err(AuthError::Unavailable);
+            return Err(cookie_store_failed("saved session has no id"));
         };
         if let Some(previous) = previous.filter(|previous| previous != current) {
             self.rebind_peers(session, &previous, current, false)
@@ -313,7 +315,10 @@ impl AuthSessions {
     pub(super) async fn cookie_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
         let binding = self.binding()?;
         let Some(cookie) = &record.cookie_id else {
-            return Err(AuthError::Unavailable);
+            return Err(AuthError::unavailable_by(
+                UnavailableCause::StoreCorrupt,
+                "session record has no cookie id",
+            ));
         };
         let value = tokio::time::timeout(
             std::time::Duration::from_secs(self.config.operation_timeout_seconds),
@@ -327,6 +332,5 @@ impl AuthSessions {
 }
 
 fn cookie_store_failed(error: impl std::fmt::Display) -> AuthError {
-    tracing::warn!(%error, "auth cookie session store is unavailable");
-    AuthError::Unavailable
+    AuthError::unavailable_by(UnavailableCause::CookieStore, error)
 }

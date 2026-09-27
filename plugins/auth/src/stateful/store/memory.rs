@@ -1,5 +1,7 @@
 use super::{replaced, AuthStore};
-use crate::{AuthAudit, AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession};
+use crate::{
+    AuthAudit, AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause,
+};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
@@ -67,6 +69,10 @@ impl Records {
     }
 }
 
+fn poisoned<T>(_: T) -> AuthError {
+    AuthError::unavailable(UnavailableCause::StorePoisoned)
+}
+
 impl MemoryAuthStore {
     pub fn new(capacity: usize) -> Result<Self, AuthError> {
         if capacity == 0 {
@@ -83,7 +89,7 @@ impl AuthStore for MemoryAuthStore {
     fn health(&self) -> AuthFuture<'_, ()> {
         Box::pin(async {
             if self.records.is_poisoned() {
-                Err(AuthError::Unavailable)
+                Err(poisoned(()))
             } else {
                 Ok(())
             }
@@ -102,7 +108,7 @@ impl AuthStore for MemoryAuthStore {
             if !(1..=1_024).contains(&limit) || !session.active(now) {
                 return Err(AuthError::Invalid);
             }
-            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            let mut records = self.records.lock().map_err(poisoned)?;
             let (mut expired, mut superseded, mut count) = (Vec::new(), Vec::new(), 0);
             for record in records.of_subject(&session.principal.subject) {
                 if !record.active(now) {
@@ -144,7 +150,7 @@ impl AuthStore for MemoryAuthStore {
             if !session.active(now) {
                 return Err(AuthError::Invalid);
             }
-            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            let mut records = self.records.lock().map_err(poisoned)?;
             if !records.sessions.get(current).is_some_and(|record| {
                 record.active(now) && record.principal.subject == session.principal.subject
             }) {
@@ -167,7 +173,7 @@ impl AuthStore for MemoryAuthStore {
         now: i64,
     ) -> AuthFuture<'a, bool> {
         Box::pin(async move {
-            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            let mut records = self.records.lock().map_err(poisoned)?;
             let Some(record) = records
                 .sessions
                 .get_mut(id)
@@ -187,7 +193,7 @@ impl AuthStore for MemoryAuthStore {
         touch: bool,
     ) -> AuthFuture<'a, Option<StoredAuthSession>> {
         Box::pin(async move {
-            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            let mut records = self.records.lock().map_err(poisoned)?;
             let Some(record) = records
                 .sessions
                 .get_mut(id)
@@ -204,7 +210,7 @@ impl AuthStore for MemoryAuthStore {
 
     fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
         Box::pin(async move {
-            let records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            let records = self.records.lock().map_err(poisoned)?;
             Ok(records
                 .of_subject(subject)
                 .filter(|record| record.active(now))
@@ -220,7 +226,7 @@ impl AuthStore for MemoryAuthStore {
         _audit: &'a AuthAudit,
     ) -> AuthFuture<'a, u64> {
         Box::pin(async move {
-            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            let mut records = self.records.lock().map_err(poisoned)?;
             let revoked = records
                 .of_subject(subject)
                 .filter(|record| scope.matches(&record.info))
@@ -233,7 +239,7 @@ impl AuthStore for MemoryAuthStore {
 
     fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
         Box::pin(async move {
-            let mut records = self.records.lock().map_err(|_| AuthError::Unavailable)?;
+            let mut records = self.records.lock().map_err(poisoned)?;
             Ok(records.prune(now, limit.min(10_000)) as u64)
         })
     }

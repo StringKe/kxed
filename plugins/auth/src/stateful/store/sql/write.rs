@@ -2,7 +2,7 @@ use super::{
     active, inactive_at, live, unavailable, AuthError, LoginPolicy, RevokeScope, SqlAuthStore,
     StoredAuthSession, SUBJECTS, TABLE,
 };
-use crate::AuthAudit;
+use crate::{AuthAudit, UnavailableCause};
 use sea_orm::sea_query::{
     Cond, Expr, ExprTrait, InsertStatement, LockType, OnConflict, Order, Query,
 };
@@ -104,7 +104,9 @@ impl SqlAuthStore {
             .query_one(&query)
             .await
             .map_err(unavailable)?
-            .ok_or(AuthError::Unavailable)?
+            .ok_or_else(|| {
+                AuthError::unavailable_by(UnavailableCause::StoreQuery, "count returned no row")
+            })?
             .try_get("", "count")
             .map_err(unavailable)?;
         if count >= limit as i64 {

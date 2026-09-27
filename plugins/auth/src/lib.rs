@@ -21,7 +21,7 @@ pub use stateful::SqlAuthStore;
 pub use stateful::{
     AuthAudit, AuthError, AuthFuture, AuthKind, AuthPrincipal, AuthSessionInfo,
     AuthSessionValidator, AuthSessions, AuthStore, IssuedToken, LoginOptions, LoginPolicy,
-    MemoryAuthStore, RevokeScope, StatefulAuthConfig, StoredAuthSession,
+    MemoryAuthStore, RevokeScope, StatefulAuthConfig, StoredAuthSession, UnavailableCause,
 };
 
 pub use argon2;

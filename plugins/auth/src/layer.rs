@@ -1,6 +1,8 @@
 use crate::jwt::JwtVerifier;
 use crate::stateful::token_guard;
-use crate::{AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, AuthPolicy};
+use crate::{
+    AuthConfig, AuthError, AuthGuards, AuthMetrics, AuthOutcome, AuthPolicy, UnavailableCause,
+};
 use axum::extract::{Request, State};
 use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
@@ -90,7 +92,10 @@ async fn authenticate(
     let metrics = &runtime.metrics;
     let context = match request.extensions().get::<RequestContext>() {
         Some(context) => context,
-        None => return Rejection::Unavailable.record(metrics, None),
+        None => {
+            let error = AuthError::unavailable(UnavailableCause::RequestContextMissing);
+            return Rejection::from(error).record(metrics, None);
+        }
     };
     let Some(path) = canonical_path(request.uri().path()) else {
         return Rejection::BadRequest.record(metrics, None);
@@ -141,7 +146,9 @@ async fn resolve(
         .iter()
         .filter(|sessions| sessions.supports_sessions())
     {
-        let session = credentials.session.ok_or(Rejection::Unavailable)?;
+        let session = credentials
+            .session
+            .ok_or_else(|| AuthError::unavailable(UnavailableCause::SessionLayerMissing))?;
         if let Some(identity) = sessions.authenticate_session(session).await? {
             identities
                 .insert(Arc::new(identity))

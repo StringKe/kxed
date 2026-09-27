@@ -1,5 +1,7 @@
 use super::AuthStore;
-use crate::{AuthAudit, AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession};
+use crate::{
+    AuthAudit, AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause,
+};
 use std::{sync::Arc, time::Duration};
 
 pub(crate) struct TimedAuthStore {
@@ -12,8 +14,10 @@ impl TimedAuthStore {
         tokio::time::timeout(self.timeout, future)
             .await
             .map_err(|_| {
-                tracing::warn!(timeout = ?self.timeout, "auth store call timed out");
-                AuthError::Unavailable
+                AuthError::unavailable_by(
+                    UnavailableCause::StoreTimeout,
+                    format_args!("{:?}", self.timeout),
+                )
             })?
     }
 }

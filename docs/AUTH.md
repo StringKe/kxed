@@ -48,6 +48,25 @@ let plugin = AuthPlugin::new()
 
 同一 guard 同时由 cookie 与 bearer 认证时返回 400。
 
+### 身份合同
+
+身份按 issuer -> guard -> `Identity` 归属：
+
+1. issuer 是签发凭据的一方。token 与 session 的 issuer 是本应用某个 guard 的 AuthStore；JWT 的 issuer 是验签 key 所属的外部发行方。
+2. 每个 issuer 只属于一个 guard。token 由前缀、session 由 cookie key 定位 guard；不同 issuer 的 JWT key 共用一个 guard 时启动失败，同一 issuer 的轮换 key 可以共用。
+3. `Identity` 的唯一性由 `(guard, subject)` 决定。subject 只在所属 guard 内有意义，不同 guard 的同名 subject 是不同的人。
+
+凡是按身份区分的 key 都必须包含 guard，不能只用 subject：
+
+| 用途 | key |
+| --- | --- |
+| 认证记录存储 | 每个 guard 各自的 AuthStore，SQL 下各用不同 namespace |
+| cookie session 绑定 | `kxed.auth.<guard>` |
+| Livecell 转发准入令牌桶 | `identity:<guard>:<subject>`，见 [LIVECELL.md](LIVECELL.md#82-跨节点透明代理与集群扇出) |
+| 应用自建的限流、配额、缓存与审计关联 | 至少 `(guard, subject)`，有租户时再加 tenant |
+
+只按 subject 分桶时，一个 guard 的用户可以耗尽另一个 guard 同名用户的配额，或读到对方的缓存结果。
+
 `RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`；`AuthGuards::guard_for_path(path)` 接收原始请求路径，先做同样的 `canonical_path` 解码再给出同一结果，无法唯一解码时返回 `None`，供不经过 HTTP router 的路径（如 Livecell 站内导航，此时拒绝导航）使用。`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式，`kxed_core::is_decoded_path` 不成立的规则启动失败。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400。
 
 ## 角色与权限
@@ -131,7 +150,26 @@ SQL 的账户行按 subject 摘要索引。签发、设备替换、容量判断�
 
 撤销是软删除：记录写入 `deleted_*` 后立即不可用，`expires_at` 设为撤销时刻加 `revoked_retention_seconds`，与原有效期和闲置到期无关，到期由后台清理物理删除。保留期内可以查询谁在何时撤销了哪条记录。`revoked_retention_seconds = 0` 时撤销直接删除记录。`MemoryAuthStore` 总是直接删除。
 
-AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。失败将 readiness 设为 NotReady，并从 1 秒起按指数退避重试（上限为该 guard 的间隔），重试成功即恢复 Ready，不等满一个间隔。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
+AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cleanup_interval_seconds` 分批删除过期认证记录；一批删满 `cleanup_batch_size` 时立即继续下一批，直到不足一批才等待下一个间隔。失败将 readiness 设为 NotReady，以 warn 记录错误，并从 1 秒起按指数退避重试（上限为该 guard 的间隔），重试成功即恢复 Ready，不等满一个间隔。shutdown 和启动回滚取消该任务；drain 开始时正在进行的存储调用立即放弃，未删完的记录留给下一次清理，挂住的存储不会占用其后 Resident 停用的预算。清理不影响到期即时拒绝。数据库连接、validator 与存储错误对外统一为稳定类别，不回显原始连接字符串。
+
+`AuthError::Unavailable` 对外只表现为 `503` 与 `Unavailable`。产生它的唯一入口是 `AuthError::unavailable(cause)` 与 `AuthError::unavailable_by(cause, detail)`，每次以 warn 写一条 `authentication unavailable` 日志，字段 `cause` 取闭集 `UnavailableCause`，`detail` 只放错误文本或 guard 名，不放记录内容与凭据。自行实现 `AuthStore` 或 `AuthSessionValidator` 时也经这两个构造函数返回 `Unavailable`。
+
+| `cause` | 含义 |
+| --- | --- |
+| `store_query` | 存储查询失败 |
+| `store_timeout` | 存储调用超过 `operation_timeout_seconds` |
+| `store_poisoned` | `MemoryAuthStore` 的锁已中毒 |
+| `store_corrupt` | 存储交回的记录无法解析、与所在行不一致或组不成身份 |
+| `foreign_guard` | 存储交回了另一个 guard 的记录 |
+| `validator_timeout` | validator 超过 `operation_timeout_seconds` |
+| `validator_missing` | 记录带安全戳但 guard 没有 validator |
+| `validator_failed` | validator 的后端返回错误 |
+| `cookie_store` | cookie session 存储读写失败 |
+| `cookie_unbound` | 未启用 cookie 登录的 guard 被要求做 cookie 操作 |
+| `session_layer_missing` | 启用了 cookie 登录但请求上没有 session layer |
+| `request_context_missing` | 请求上没有 `RequestContext` |
+| `clock` | 系统时间早于 Unix 纪元或超出范围 |
+| `entropy` | 系统随机源不可用 |
 
 ## 配置
 

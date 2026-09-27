@@ -4,6 +4,7 @@ mod cookie;
 mod model;
 pub mod store;
 mod token;
+mod unavailable;
 
 pub use config::StatefulAuthConfig;
 #[cfg(feature = "session")]
@@ -13,6 +14,7 @@ pub use model::*;
 pub use store::SqlAuthStore;
 pub use store::{AuthStore, MemoryAuthStore};
 pub(crate) use token::token_guard;
+pub use unavailable::UnavailableCause;
 
 use kxed_core::audit::{current_actor, Actor, ActorIdKind};
 use kxed_core::{GuardName, Identity};
@@ -195,8 +197,10 @@ impl AuthSessions {
     ) -> Result<Option<StoredAuthSession>, AuthError> {
         // 两个 guard 误用同一存储 namespace 时，拒绝把另一套用户体系的记录当成本 guard 的身份。
         if record.info.guard != self.guard {
-            tracing::warn!(guard = %self.guard, "auth store returned a record of another guard");
-            return Err(AuthError::Unavailable);
+            return Err(AuthError::unavailable_by(
+                UnavailableCause::ForeignGuard,
+                &self.guard,
+            ));
         }
         if !self.principal_valid(&record).await? {
             return Ok(None);
@@ -228,13 +232,12 @@ impl AuthSessions {
             )
             .await
             .map_err(|_| {
-                tracing::warn!(guard = %self.guard, "auth principal validator timed out");
-                AuthError::Unavailable
+                AuthError::unavailable_by(UnavailableCause::ValidatorTimeout, &self.guard)
             })?,
-            None if record.principal.security_stamp.is_some() => {
-                tracing::warn!(guard = %self.guard, "auth record carries a security stamp but no validator is installed");
-                Err(AuthError::Unavailable)
-            }
+            None if record.principal.security_stamp.is_some() => Err(AuthError::unavailable_by(
+                UnavailableCause::ValidatorMissing,
+                &self.guard,
+            )),
             None => Ok(true),
         }
     }
@@ -312,5 +315,5 @@ fn now() -> Result<i64, AuthError> {
         .duration_since(UNIX_EPOCH)
         .ok()
         .and_then(|time| i64::try_from(time.as_secs()).ok())
-        .ok_or(AuthError::Unavailable)
+        .ok_or_else(|| AuthError::unavailable(UnavailableCause::Clock))
 }

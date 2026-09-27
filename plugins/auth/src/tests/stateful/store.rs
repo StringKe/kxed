@@ -253,7 +253,7 @@ async fn memory_store_expiry_revocation_and_admission_contract() {
     contract(store.clone(), store).await;
 }
 
-fn record(id: char, subject: &str, now: i64, lifetime: i64) -> StoredAuthSession {
+pub(super) fn record(id: char, subject: &str, now: i64, lifetime: i64) -> StoredAuthSession {
     StoredAuthSession {
         info: AuthSessionInfo {
             id: id.to_string().repeat(32),

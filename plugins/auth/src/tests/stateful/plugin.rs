@@ -1,7 +1,4 @@
-use crate::{
-    AuthConfig, AuthError, AuthFuture, AuthPlugin, AuthPrincipal, AuthSessionValidator,
-    AuthSessions, LoginOptions, MemoryAuthStore, StoredAuthSession,
-};
+use crate::{AuthConfig, AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -198,34 +195,6 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
         .unwrap()
         .to_string();
     assert!(!error.contains(secret));
-}
-
-struct SlowValidator;
-
-impl AuthSessionValidator for SlowValidator {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async {
-            tokio::time::sleep(Duration::from_secs(60)).await;
-            Ok(true)
-        })
-    }
-}
-
-#[tokio::test]
-async fn account_validator_timeouts_fail_closed() {
-    let config = crate::StatefulAuthConfig {
-        operation_timeout_seconds: 1,
-        ..crate::StatefulAuthConfig::default()
-    };
-    let auth = super::sessions(Arc::new(MemoryAuthStore::new(16).unwrap()), config)
-        .with_validator(Arc::new(SlowValidator));
-    let result = tokio::time::timeout(
-        Duration::from_secs(3),
-        auth.issue_token(AuthPrincipal::new("alice"), LoginOptions::default()),
-    )
-    .await
-    .unwrap();
-    assert_eq!(result.err(), Some(AuthError::Unavailable));
 }
 
 struct Reports;

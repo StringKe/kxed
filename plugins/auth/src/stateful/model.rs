@@ -1,5 +1,6 @@
+use super::UnavailableCause;
 use kxed_core::audit::{ActorIdKind, Stamp};
-use kxed_core::{GuardName, Identity, SecretString};
+use kxed_core::{GuardName, Identity, IdentityError, SecretString};
 use serde::{Deserialize, Serialize};
 use std::{fmt, future::Future, pin::Pin};
 
@@ -153,21 +154,22 @@ impl StoredAuthSession {
                     > now)
     }
 
+    /// 签发时已校验过主体，存储里的记录无法组成身份只能是记录损坏。
     pub fn identity(&self) -> Result<Identity, AuthError> {
+        let corrupt =
+            |error: IdentityError| AuthError::unavailable_by(UnavailableCause::StoreCorrupt, error);
         let mut identity = Identity::new(
             self.info.guard.clone(),
             self.principal.subject.as_str(),
             self.info.kind.scheme(),
         )
-        .map_err(|_| AuthError::Unavailable)?;
+        .map_err(corrupt)?;
         if let Some(tenant) = &self.principal.tenant {
-            identity = identity
-                .with_tenant(tenant.as_str())
-                .map_err(|_| AuthError::Unavailable)?;
+            identity = identity.with_tenant(tenant.as_str()).map_err(corrupt)?;
         }
         identity
             .with_auth_session(self.info.id.as_str())
-            .map_err(|_| AuthError::Unavailable)
+            .map_err(corrupt)
     }
 }
 
