@@ -756,7 +756,7 @@ Session Hello 固化对端实际 capability mask。Task execute、result-dispatc
 - `fabric.node_id` 和 `fabric.generation` 必须同时省略或同时显式设置；稳定 NodeId 的 generation 必须为每次重启严格递增的正数，单边设置、空字符串或 0 启动失败。
 - `fabric.placement.quorum` 默认 `1`；seeds 非空时必须 `>= 2`，seeds 为空时必须为 `1`，否则启动失败。N 进程部署取 `N/2 + 1`。声明 `fabric.placement.expected_nodes` 时另要求 `quorum * 2 > expected_nodes`。
 - `fabric.detector.phi_threshold`（默认 `8.0`，`(0, 64]`）、`fabric.detector.gossip_interval_ms`（默认 `500`，`50..=5000`）与 `fabric.detector.dead_node_grace_secs`（默认 `3600`，`60..=86400`）配置失效检测与 gossip 节奏；采样窗口初值取 gossip 间隔、上界取它的 10 倍，不单独开旋钮。
-- `fabric.session.retire_deadline_ms`（默认 `3000`，`100..=60000`）是被替换 session 的强制回收上界，必须小于进程 shutdown deadline。
+- `fabric.session.retire_deadline_ms`（默认 `3000`，`100..=60000`）是被替换 session 运行期 drain 的强制回收上界；shutdown 直接 abort 退休 session 的清理 task 并按 Fabric shutdown deadline 回收，不受它约束。
 
 以上四项与 quorum 一律 fail-closed：越界或解析失败拒绝启动，错误只报字段路径不回显输入；直接构造 `FabricConfig` 的 low-level assembly 由 `boot` 用同一段判据复核。
 

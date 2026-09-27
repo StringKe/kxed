@@ -184,7 +184,7 @@ impl FabricHandle {
     }
 }
 
-/// 与 `tell_topic` 同一口径：任一 peer ack 成功即 Ok，其余失败只计 partial_busy，
+/// 与 `tell_topic` 同一口径：任一 peer ack 成功即 Ok，其余失败只计 partial_busy，全部失败按 Busy 计数；
 /// 整体 Err 会让调用方按 never-delivered 重发，对已接纳的 peer 重复投递。
 /// 没有 peer 成功时，帧已交出的结局优先于发送前拒绝，不把可能已执行的投递报成从未送达。
 fn topic_acked_outcome(
@@ -196,16 +196,18 @@ fn topic_acked_outcome(
     if unsent.failed() || acked.failed() {
         metrics.topic_partial_busy.fetch_add(1, Ordering::Relaxed);
     }
-    if acked.succeeded() {
-        metrics.record_tell_ok(dest);
-        return Ok(());
+    let outcome = if acked.succeeded() {
+        Ok(())
+    } else if !acked.is_empty() {
+        acked.finish()
+    } else if !unsent.is_empty() {
+        unsent.finish()
+    } else {
+        Ok(())
+    };
+    match outcome {
+        Ok(()) => metrics.record_tell_ok(dest),
+        Err(_) => metrics.record_tell_busy(dest),
     }
-    if !acked.is_empty() {
-        return acked.finish();
-    }
-    if !unsent.is_empty() {
-        return unsent.finish();
-    }
-    metrics.record_tell_ok(dest);
-    Ok(())
+    outcome
 }

@@ -118,6 +118,12 @@ async fn acked_topic_fanout_is_ok_while_any_peer_acks_and_busy_only_when_none_do
         source.metrics().topic_partial_busy.load(Ordering::Relaxed),
         2
     );
+    let metrics = source.render_metrics();
+    assert!(
+        metrics.contains("kxed_fabric_tell_busy_total{dest=\"topic\"} 1"),
+        "全部失败必须与 tell 一样计入 Busy"
+    );
+    assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"busy\"} 1"));
 
     drop((starved_permits, accepting_permits));
     source.shutdown().await;

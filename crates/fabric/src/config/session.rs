@@ -1,6 +1,5 @@
-//! 退休 session 的清理上界。这个值必须小于进程 shutdown deadline，否则关停
-//! 会被一条已经无人等待的 session 拖到超时；把它硬编码成 3 秒，deadline 调小
-//! 时它超出，测试 harness 想把关停压到几百毫秒时它压不下去。
+//! 被替换 session 在运行期 drain 的上界，到期强制回收，漏唤醒不会变成永久泄漏。
+//! 关停不受它约束：shutdown 直接 abort 退休 session 的清理 task，按 Fabric deadline 回收。
 
 use super::ConfigError;
 use std::time::Duration;

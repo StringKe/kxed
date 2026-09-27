@@ -155,12 +155,16 @@ impl FabricHandle {
         deadline: Duration,
     ) -> Result<(), AckErr> {
         if self.envelope_too_large(&envelope) {
+            self.inner.metrics.record_reject(Reject::TooLarge);
             return Err(AckErr::TooLarge);
         }
+        // 零 deadline 没有对应的 Reject 原因；它和 Busy 一样是发送前立刻拒绝、从未入队。
         if deadline.is_zero() {
+            self.inner.metrics.record_tell_busy(&envelope.dest);
             return Err(AckErr::Timeout);
         }
         if self.inner.closed.load(Ordering::Acquire) {
+            self.inner.metrics.record_reject(Reject::Closed);
             return Err(AckErr::Closed);
         }
         envelope.want_ack = true;

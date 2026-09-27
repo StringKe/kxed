@@ -143,6 +143,42 @@ async fn segmented_tell_pre_send_rejects_are_counted_like_tell() {
 }
 
 #[tokio::test]
+async fn acked_tell_pre_send_rejects_are_counted_like_tell() {
+    let handle = FabricHandle::local_only(CountingHandler::new()).await;
+    let deadline = Duration::from_secs(1);
+    let oversized = Bytes::from(vec![0; crate::types::MAX_PAYLOAD + 1]);
+    assert_eq!(
+        handle
+            .tell_acked(Dest::Local, 40, oversized, deadline)
+            .await,
+        Err(AckErr::TooLarge)
+    );
+    assert_eq!(
+        handle
+            .tell_acked(
+                Dest::Node(NodeId(99)),
+                40,
+                Bytes::from_static(b"body"),
+                Duration::ZERO
+            )
+            .await,
+        Err(AckErr::Timeout)
+    );
+    handle.shutdown().await;
+    assert_eq!(
+        handle
+            .tell_acked(Dest::Local, 40, Bytes::from_static(b"body"), deadline)
+            .await,
+        Err(AckErr::Closed)
+    );
+    let metrics = handle.render_metrics();
+    assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"too_large\"} 1"));
+    assert!(metrics.contains("kxed_fabric_tell_busy_total{dest=\"node\"} 1"));
+    assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"busy\"} 1"));
+    assert!(metrics.contains("kxed_fabric_tell_reject_total{reason=\"closed\"} 1"));
+}
+
+#[tokio::test]
 async fn peer_task_gates_change_without_replacing_the_session() {
     let sender = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;
     let receiver = local_with_capabilities(NodeCapabilities::ALL, SegmentedHandler::new()).await;

@@ -13,7 +13,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 - 本机路径使用有界 mailbox 和 oneshot，不进入 codec、socket 或 serde。
 - 节点间数据面使用 TCP length-prefix，一对活节点一条多路 session；握手帧只携带 magic、version、capability mask、`NodeId`、generation 与 Task admission gates，配置 `fabric.psk` 时另加一个 nonce 与一轮 MAC 交换。
 - `tell` 由条数信用控制；无信用立即返回 `Busy`，不等待业务 handler。
-- `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。deadline 由共享 10ms deadline wheel 驱动判定超时，是「不早于」而不是「不晚于」：落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算。`ask` 与 `tell_acked` 的零 deadline 立即 `Timeout`，超过约 30 年的 deadline（含 `Duration::MAX`）截到 30 年，表示不设超时。
+- `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。deadline 由共享 10ms deadline wheel 驱动判定超时，是「不早于」而不是「不晚于」：落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算。`ask` 与 `tell_acked` 的零 deadline 立即 `Timeout`，`tell_acked` 把它与发送前的 `TooLarge`、`Closed` 一样按 `tell` 口径计数（零 deadline 计入 `kxed_fabric_tell_busy_total`），超过约 30 年的 deadline（含 `Duration::MAX`）截到 30 年，表示不设超时。
 - control、Reply 和应用流量分队列调度。writer 在追加完整帧后达到 32 帧或 64KiB 时执行 vectored write。未满的纯 Tell 批次让出调度后补充就绪帧，只有帧数增加才继续合批，没有新增就写出，次数受帧数上限约束；不使用合批定时器。Ask、Reply 和 control 直接写出。读取缓冲从 8KiB 按需增长，不随写入门槛预分配。Ask 保留 application FIFO 和信用限制，Reply 保留独立队列的优先级。`CancelAsk` 以独立 control queue 抢占并立即 flush。Credit 自己在累计 32 条或 1ms 时发送。Event、广播和持久 Task 存储变更提示都保留 32 条点对点信用，扇出不能耗尽整个 session 的信用。
 - `Departing` 是无 payload 的控制帧，优雅退出时在关闭 session 之前写出一次，接收方据此标记对端已离开。membership 没有 leave，判死要等 phi 走完；没有这一帧时对端在这段窗口里分不出 TCP 断线与对端主动退出，会把只对活对端有意义的清理帧重试到自己的期限用完。crash、`abort` 与 emergency stop 不发这一帧，那些路径仍然只能靠 membership 判死。它是 wire 变更：不认识这个 frame type 的旧进程会把它判成 protocol error 并拆掉 session，因此与 PSK 握手 transcript 同一口径，集群整批替换，不支持混版本滚动。
 - 单帧 payload 上限 64KiB，metadata 分段上限 2KiB；metadata 只允许附着在 Task 传输 kind 13 到 25 和 `KIND_PLUGIN_SESSION`（29）上，其他 kind 携带 metadata 会被拒绝。
@@ -54,7 +54,7 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 | `KIND_PLACEMENT_VIEW` | 30 | 放置视图指纹的定向推送，供 `agreement_of` 判定新鲜度；payload 为指纹、发送方时钟戳与回显接收方时钟戳各 8 字节 | `kxed-fabric` mesh tick -> 每个成员 | `tell`，`Dest::Node`；在应用 mailbox 前被拦截吸收，drain 期间也回答 |
 | `> 31` | 派生 | `#[dispatch]` 远端执行 | facade -> 按 Task/dispatch 负载与发送方预占选择的 executor | `ask`，`Dest::Node` |
 
-`Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`tell` 与 `tell_acked` 对 topic 同一口径：逐个 peer 尝试，任一 peer 接纳（acked 时为 ack 成功）即返回 `Ok`，其余失败只计 `kxed_topic_partial_busy_total`；没有 peer 成功时，已交给传输层的 peer 的结局优先于发送前拒绝返回。多目标 `tell_acked`（topic 与 user fallback）聚合失败时，`Timeout` 与 `Interrupted` 这类 `may_have_executed()` 结局优先于背压和未送达结局，另一目标的 `Busy` 或 `Closed` 不会把可能已执行的投递报成可安全重发。`Dest::User` 优先投给 Presence route 指向的 canonical owner；route 为空表示可能处于 bind -> Presence Put 的传播窗口，此时构造一次 convergence fallback，先尝试本机 hook 再向每个活远程进程各 enqueue 一次，候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描；`tell` 的各候选同步错误按固定优先级聚合，任一候选失败即返回该错误，即使帧已经送达 owner。`tell_acked` 的 fallback 中非 owner 在 admission 回 `NoRoute`，只有 owner 能 ack 成功，因此任一候选 ack 成功即返回 `Ok`，全部失败时才按上面的优先级返回错误。只有既无本机连接也无 peer 路径时才是 `NoRoute`。成员离开或换代会触发一次 `presence.evict_node`（清空该节点名下全部 canonical route），在 Presence 全量对账完成之前，受影响 uid 的每条推送会从 1 帧放大成 N-1 帧，`kxed_fabric_user_convergence_fanout_total` 记录这类 fallback 触发次数。
+`Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`tell` 与 `tell_acked` 对 topic 同一口径：逐个 peer 尝试，任一 peer 接纳（acked 时为 ack 成功）即返回 `Ok`，其余失败只计 `kxed_topic_partial_busy_total`，全部失败另计 `kxed_fabric_tell_busy_total{dest="topic"}`；没有 peer 成功时，已交给传输层的 peer 的结局优先于发送前拒绝返回。多目标 `tell_acked`（topic 与 user fallback）聚合失败时，`Timeout` 与 `Interrupted` 这类 `may_have_executed()` 结局优先于背压和未送达结局，另一目标的 `Busy` 或 `Closed` 不会把可能已执行的投递报成可安全重发。`Dest::User` 优先投给 Presence route 指向的 canonical owner；route 为空表示可能处于 bind -> Presence Put 的传播窗口，此时构造一次 convergence fallback，先尝试本机 hook 再向每个活远程进程各 enqueue 一次，候选数受 32 节点上限约束，没有 timer、重试或第二轮扫描；`tell` 的各候选同步错误按固定优先级聚合，任一候选失败即返回该错误，即使帧已经送达 owner。`tell_acked` 的 fallback 中非 owner 在 admission 回 `NoRoute`，只有 owner 能 ack 成功，因此任一候选 ack 成功即返回 `Ok`，全部失败时才按上面的优先级返回错误。只有既无本机连接也无 peer 路径时才是 `NoRoute`。成员离开或换代会触发一次 `presence.evict_node`（清空该节点名下全部 canonical route），在 Presence 全量对账完成之前，受影响 uid 的每条推送会从 1 帧放大成 N-1 帧，`kxed_fabric_user_convergence_fanout_total` 记录这类 fallback 触发次数。
 
 HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP 固定在接入进程且不热迁移，UDP 不跨进程。facade mailbox 对没有注册 route 的 kind 一律返回 `NoRoute`，不存在隐式转发。
 
@@ -123,7 +123,7 @@ owner 不可达且 locality 判定为 Gone 时，接入节点返回 `Effect::Rem
 
 采样窗口没有独立旋钮：单独开一个只会让部署方配出一组互相矛盾的参数，而它对判死的影响只有相对 gossip 间隔才有意义。
 
-`fabric.session.retire_deadline_ms` 必须小于进程 shutdown deadline，否则关停会被一条已经无人等待的 session 拖到超时；把它硬编码成 3 秒时，deadline 调小它就超出，测试 harness 想把关停压到几百毫秒也压不下去。
+`fabric.session.retire_deadline_ms` 只约束运行期：session 被同 peer 的新 session 替换后，旧 session 在这个窗口内发完已排队的帧，到期强制回收，漏唤醒因此不会变成永久泄漏。它不参与关停，也不需要小于进程 shutdown deadline：shutdown 直接 abort 全部退休 session 的清理 task，再在 Fabric 自己的 shutdown deadline 内回收这些 session。
 
 四个值一律 fail-closed：越界或解析失败拒绝启动，错误只报字段路径，不回显输入。直接构造 `FabricConfig` 的 low-level assembly 没经过解析器，`boot` 用同一段判据复核，判据与文案只有这一份。
 
