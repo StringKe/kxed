@@ -51,7 +51,7 @@ async fn adjacent_producer_polls_share_one_write_without_a_timer() {
     assert_eq!(writes.lock().bytes, b"ab");
     assert_eq!(writes.lock().calls.len(), 1);
     assert_eq!(tokio::time::Instant::now(), now);
-    session.close();
+    session.close(CloseReason::Shutdown);
     task.await;
 }
 
@@ -229,6 +229,49 @@ async fn ask_cancel_control_precedes_credit_and_application_frames() {
         assert_eq!(state.calls[1], vec![credit.to_vec()]);
     }
     stop_writer(session, task).await;
+}
+
+struct BrokenWriter;
+
+impl AsyncWrite for BrokenWriter {
+    fn poll_write(
+        self: Pin<&mut Self>,
+        _cx: &mut Context<'_>,
+        _input: &[u8],
+    ) -> Poll<std::io::Result<usize>> {
+        Poll::Ready(Err(std::io::ErrorKind::BrokenPipe.into()))
+    }
+
+    fn poll_flush(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+        Poll::Ready(Ok(()))
+    }
+}
+
+#[tokio::test]
+async fn a_write_failure_closes_the_session_with_a_counted_reason() {
+    let harness = writer_harness(usize::MAX);
+    let session = harness.session.clone();
+    session
+        .enqueue_app(40, Bytes::from_static(b"lost"))
+        .unwrap();
+    writer(
+        harness.session,
+        BrokenWriter,
+        harness.app_rx,
+        harness.reply_rx,
+        harness.ack_rx,
+        harness.cancel_rx,
+    )
+    .await;
+    assert!(session.is_closed());
+    session.close(CloseReason::Shutdown);
+    let metrics = session.metrics.render(&[]);
+    assert!(metrics.contains("kxed_fabric_session_closed_total{reason=\"write_error\"} 1"));
+    assert!(metrics.contains("kxed_fabric_session_closed_total{reason=\"shutdown\"} 0"));
 }
 
 #[test]

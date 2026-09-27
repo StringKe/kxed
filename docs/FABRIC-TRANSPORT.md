@@ -163,6 +163,8 @@ wire item 保留固定 header、destination 与原始 `Bytes` payload 三段所�
 
 在途 ask 与 ack 的归属键是 `(NodeId, session route token)` 而不是单独的 `NodeId`。因此 `Interrupted` 的粒度是 session：只有登记在被关闭那条 session 上的条目被结算，同一 peer 上另一条健康 session 的在途请求不受影响，重复 session 被拒绝时也不会误杀先建立的那条。不是本 session 登记的 Reply、Reject 或 AckBatch 一律丢弃并累加 `kxed_fabric_foreign_settle_total`；该 series 的 rate 大于 0 表示协议违规或有人在伪造结算。
 
+每条 session 只按第一次关闭的原因累加一次 `kxed_fabric_session_closed_total{reason}`：`write_error` 是 socket 写失败，`read_error` 是读到 EOF 或读失败，`protocol` 是对端发来非法帧、非法信用或超出应答额度，`silent` 是放置探针静默被拆除，`internal` 是本机 session task 失败、handler panic 或内部队列已关闭，`retired` 是成员离开或换代、被新 session 替换或安装时被拒，`shutdown` 是本机退出。写失败会 abort reader，原因只在这个计数与 writer 的 debug 日志里留下。入站握手的 I/O 失败或 2 秒超时计入 `kxed_fabric_accept_handshake_failed_total`，PSK 不匹配另计 `kxed_fabric_auth_reject_total`。
+
 ## 为什么没有直接采用 RPC 或 actor 框架
 
 候选必须同时满足以下约束：

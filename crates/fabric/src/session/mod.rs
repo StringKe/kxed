@@ -178,6 +178,7 @@ impl Drop for SessionShutdownGuard<'_> {
 }
 
 mod ask;
+mod close;
 mod core;
 mod credit;
 mod dispatch;
@@ -190,6 +191,7 @@ mod shutdown;
 mod task;
 mod write;
 
+pub(crate) use close::CloseReason;
 pub use hello::exchange_hello;
 pub use presence::{PresenceEntry, PresenceTable};
 

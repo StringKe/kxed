@@ -26,8 +26,8 @@ async fn boot_with_counted_lookup(
     .unwrap()
 }
 
-/// 集群形成后 seed 联络交给 chitchat 自己的轮次；这条循环继续跑就是每个进程
-/// 按 gossip 节奏对 seed 解析出的全部地址做 DNS 查询并发 Syn，负载随 N^2 增长。
+/// 集群形成后 hostname seed 降到 60 秒一轮；继续按 gossip 节奏跑就是每个进程
+/// 对 seed 解析出的全部地址做 DNS 查询并发 Syn，负载随 N^2 增长。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn seed_refresh_stops_once_membership_has_a_peer() {
     let first = FabricHandle::boot(

@@ -67,7 +67,16 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
                     tracing::warn!(%remote_addr, error = %err, "Fabric inbound handshake rejected");
                     return;
                 }
-                _ => return,
+                Ok(Err(error)) => {
+                    handshake_failed(&child_handle.inner);
+                    tracing::debug!(%remote_addr, error = %error, "Fabric inbound handshake failed");
+                    return;
+                }
+                Err(_) => {
+                    handshake_failed(&child_handle.inner);
+                    tracing::debug!(%remote_addr, "Fabric inbound handshake timed out");
+                    return;
+                }
             };
             if !peer_is_current_and_allowed(&child_handle.inner, remote) {
                 tracing::warn!(peer = %remote.node, %remote_addr, "rejected unknown or stale Fabric peer");
@@ -89,6 +98,13 @@ pub(in crate::handle) async fn accept_loop(handle: FabricHandle, listener: TcpLi
         };
         let _ = register_task(&handle.inner, TaskKind::Work, "inbound-handshake", task);
     }
+}
+
+fn handshake_failed(inner: &Inner) {
+    inner
+        .metrics
+        .accept_handshake_failed
+        .fetch_add(1, Ordering::Relaxed);
 }
 
 /// 这些错误只属于那一条对端连接，listener 本身完好，立即取下一条。

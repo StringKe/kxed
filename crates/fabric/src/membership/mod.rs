@@ -66,7 +66,13 @@ impl Membership {
             cluster_id: cluster_id.clone(),
             gossip_interval: cfg.detector.gossip_interval,
             listen_addr: gossip_listen,
-            seed_nodes: cfg.seeds.clone(),
+            // hostname seed 由 seed_refresh_loop 解析，避免 chitchat 在 boot 中同步查 DNS。
+            seed_nodes: cfg
+                .seeds
+                .iter()
+                .filter(|seed| seed.parse::<SocketAddr>().is_ok())
+                .cloned()
+                .collect(),
             failure_detector_config: fd,
             marked_for_deletion_grace_period: Duration::from_secs(15 * 60),
             catchup_callback: None,

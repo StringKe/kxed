@@ -43,7 +43,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
             Ok(rest) => rest,
             Err(error) => {
                 tracing::debug!(peer = %session.peer, error = %error, "fabric session read ended");
-                session.close();
+                session.close(CloseReason::ReadError);
                 return;
             }
         };
@@ -51,7 +51,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
             Ok(Frame::Credit(count)) => {
                 if !session.add_credit(count) {
                     tracing::error!(peer = %session.peer, count, "invalid Fabric credit grant");
-                    session.close();
+                    session.close(CloseReason::Protocol);
                     return;
                 }
             }
@@ -135,7 +135,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                                 ?reason,
                                 "fabric reply admission failed"
                             );
-                            session.close();
+                            session.close(CloseReason::Protocol);
                             return;
                         }
                     }
@@ -161,7 +161,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                             )
                             .is_err()
                             {
-                                session.close();
+                                session.close(CloseReason::Internal);
                                 return;
                             }
                             continue;
@@ -181,7 +181,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     )
                     .is_err()
                     {
-                        session.close();
+                        session.close(CloseReason::Internal);
                         return;
                     }
                     continue;
@@ -197,7 +197,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     )
                     .is_err()
                     {
-                        session.close();
+                        session.close(CloseReason::Internal);
                         return;
                     }
                     continue;
@@ -216,7 +216,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     )
                     .is_err()
                     {
-                        session.close();
+                        session.close(CloseReason::Internal);
                         return;
                     }
                     continue;
@@ -225,7 +225,7 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     if reject_inbound(&session, &envelope, is_ask, reason, reply.take(), credit)
                         .is_err()
                     {
-                        session.close();
+                        session.close(CloseReason::Internal);
                         return;
                     }
                     continue;
@@ -251,21 +251,21 @@ pub(super) async fn reader<R: tokio::io::AsyncRead + Unpin>(
                     if enqueue_inbound(session.as_ref(), &in_tx, &overflow_rx, &backlog, queued)
                         .is_err()
                     {
-                        session.close();
+                        session.close(CloseReason::Internal);
                         return;
                     }
                 }
                 if let Some(id) = ack_id {
                     drop(reply);
                     if session.queue_ack(id).await.is_err() {
-                        session.close();
+                        session.close(CloseReason::Internal);
                         return;
                     }
                 }
             }
             Err(error) => {
                 tracing::error!(peer = %session.peer, error = ?error, "invalid fabric frame");
-                session.close();
+                session.close(CloseReason::Protocol);
                 return;
             }
         }

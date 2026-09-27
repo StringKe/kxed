@@ -5,6 +5,7 @@ use crate::types::{AckErr, NodeId, ACK_SLOTS};
 use parking_lot::Mutex;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
@@ -75,6 +76,7 @@ impl AckTable {
     ) -> Result<oneshot::Receiver<Result<(), AckErr>>, AckErr> {
         let mut g = self.inner.lock();
         if g.len() >= ACK_SLOTS {
+            self.metrics.ack_table_full.fetch_add(1, Ordering::Relaxed);
             return Err(AckErr::Overloaded);
         }
         let (tx, rx) = oneshot::channel();

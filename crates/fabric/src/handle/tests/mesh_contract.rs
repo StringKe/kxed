@@ -30,7 +30,7 @@ async fn tcp_eof_replaces_only_the_session_while_membership_stays_live() {
     let old_larger = current_session(&larger, smaller.local_id()).unwrap();
     let initial_dials = smaller.inner.dial_attempts.load(Ordering::Relaxed);
 
-    old_larger.close();
+    old_larger.close(CloseReason::Shutdown);
     tokio::time::timeout(Duration::from_secs(2), async {
         while !old_smaller.is_closed() {
             tokio::task::yield_now().await;

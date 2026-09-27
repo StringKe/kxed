@@ -1,3 +1,4 @@
+use crate::session::CloseReason;
 use crate::types::{Dest, Reject};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -25,6 +26,9 @@ pub struct Metrics {
     pub ask_cancel_queue_reject: AtomicU64,
     pub ask_cancel_tombstone_evicted: AtomicU64,
     pub ack_inflight: AtomicU64,
+    /// ask 表满而被拒绝的 ask 数：inflight gauge 停在上限时只有它能说明拒绝了多少。
+    pub ask_table_full: AtomicU64,
+    pub ack_table_full: AtomicU64,
     pub inbound_drop: AtomicU64,
     pub sessions: AtomicU64,
     pub live_nodes: AtomicU64,
@@ -46,6 +50,8 @@ pub struct Metrics {
     pub over_capacity: AtomicU64,
     /// mesh 主动 dial 失败次数：黑洞或不可达的 peer 只有这个计数器可见。
     pub dial_failed: AtomicU64,
+    /// 入站握手 I/O 失败或 2 秒超时的次数，PSK 拒绝另计 `auth_reject`。
+    pub accept_handshake_failed: AtomicU64,
     /// cluster listener accept 失败次数（EMFILE 等），每次失败后退避 1 秒。
     pub accept_error: AtomicU64,
     /// 长时间收不到放置探针而被主动拆掉的 session 数：静默黑洞的唯一信号。
@@ -57,6 +63,7 @@ pub struct Metrics {
     tell_ok_by_dest: [AtomicU64; 4],
     tell_busy_by_dest: [AtomicU64; 4],
     tell_reject_by_reason: [AtomicU64; REASONS.len()],
+    session_closed_by_reason: [AtomicU64; CloseReason::ALL.len()],
 }
 
 impl Default for Metrics {
@@ -75,6 +82,8 @@ impl Default for Metrics {
             ask_cancel_queue_reject: AtomicU64::new(0),
             ask_cancel_tombstone_evicted: AtomicU64::new(0),
             ack_inflight: AtomicU64::new(0),
+            ask_table_full: AtomicU64::new(0),
+            ack_table_full: AtomicU64::new(0),
             inbound_drop: AtomicU64::new(0),
             sessions: AtomicU64::new(0),
             live_nodes: AtomicU64::new(1),
@@ -90,6 +99,7 @@ impl Default for Metrics {
             peak_live_nodes: AtomicU64::new(1),
             over_capacity: AtomicU64::new(0),
             dial_failed: AtomicU64::new(0),
+            accept_handshake_failed: AtomicU64::new(0),
             accept_error: AtomicU64::new(0),
             silent_session_reaped: AtomicU64::new(0),
             user_convergence_fanout: AtomicU64::new(0),
@@ -98,6 +108,7 @@ impl Default for Metrics {
             tell_ok_by_dest: std::array::from_fn(|_| AtomicU64::new(0)),
             tell_busy_by_dest: std::array::from_fn(|_| AtomicU64::new(0)),
             tell_reject_by_reason: std::array::from_fn(|_| AtomicU64::new(0)),
+            session_closed_by_reason: std::array::from_fn(|_| AtomicU64::new(0)),
         }
     }
 }
@@ -117,6 +128,10 @@ impl Metrics {
     pub fn record_reject(&self, reject: Reject) {
         self.tell_reject.fetch_add(1, Ordering::Relaxed);
         self.tell_reject_by_reason[reject_index(reject)].fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn record_session_closed(&self, reason: CloseReason) {
+        self.session_closed_by_reason[reason as usize].fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn set_ask_inflight(&self, value: usize) {

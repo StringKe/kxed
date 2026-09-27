@@ -3,7 +3,7 @@ use super::*;
 impl Session {
     pub fn abort(&self) {
         self.aborted.store(true, Ordering::Release);
-        self.close_queues();
+        self.close_queues(CloseReason::Shutdown);
         drop(std::mem::take(&mut *self.tasks.lock()));
     }
 
@@ -70,7 +70,7 @@ impl Session {
     }
 
     async fn shutdown_until(&self, deadline: Option<Instant>) -> bool {
-        self.close();
+        self.close(CloseReason::Shutdown);
         let mut guard = SessionShutdownGuard {
             session: self,
             armed: true,

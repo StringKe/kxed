@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::oneshot;
+use tokio_util::sync::CancellationToken;
 
 pub use ack::AckTable;
 
@@ -40,6 +41,16 @@ struct Slot {
     tx: oneshot::Sender<Result<ReplyParts, AskErr>>,
     deadline: Instant,
     owner: AskOwner,
+    /// 本机 handler 开始执行时才创建；调用方超时或放弃时取消它，与远端 CancelAsk 对称。
+    local_handler: Option<CancellationToken>,
+}
+
+impl Slot {
+    fn abandon(&self) {
+        if let Some(token) = &self.local_handler {
+            token.cancel();
+        }
+    }
 }
 
 impl HasDeadline for Slot {
@@ -69,6 +80,7 @@ impl AskTable {
     ) -> Result<oneshot::Receiver<Result<ReplyParts, AskErr>>, AskErr> {
         let mut g = self.inner.lock();
         if g.len() >= ASK_SLOTS {
+            self.metrics.ask_table_full.fetch_add(1, Ordering::Relaxed);
             return Err(AskErr::Overloaded);
         }
         let (tx, rx) = oneshot::channel();
@@ -78,10 +90,24 @@ impl AskTable {
                 tx,
                 deadline: deadline_after(deadline),
                 owner,
+                local_handler: None,
             },
         );
         self.metrics.set_ask_inflight(g.len());
         Ok(rx)
+    }
+
+    /// 返回 `None` 表示调用方已经超时或放弃，本机 handler 不必再执行。
+    pub(crate) fn local_handler_cancellation(&self, corr: u128) -> Option<CancellationToken> {
+        let mut guard = self.inner.lock();
+        let slot = guard
+            .get_mut(&corr)
+            .filter(|slot| slot.owner == AskOwner::Local)?;
+        Some(
+            slot.local_handler
+                .get_or_insert_with(CancellationToken::new)
+                .clone(),
+        )
     }
 
     /// 由发起方自己结算（入队失败、本机 handler 完成、shutdown），不校验来源。
@@ -130,9 +156,15 @@ impl AskTable {
     }
 
     pub fn cancel(&self, corr: u128) {
-        let mut guard = self.inner.lock();
-        guard.remove(&corr);
-        self.metrics.set_ask_inflight(guard.len());
+        let slot = {
+            let mut guard = self.inner.lock();
+            let slot = guard.remove(&corr);
+            self.metrics.set_ask_inflight(guard.len());
+            slot
+        };
+        if let Some(slot) = slot {
+            slot.abandon();
+        }
     }
 
     pub fn sweep(&self) {
@@ -145,6 +177,7 @@ impl AskTable {
         };
         for slot in expired {
             self.metrics.ask_timeout.fetch_add(1, Ordering::Relaxed);
+            slot.abandon();
             let _ = slot.tx.send(Err(AskErr::Timeout));
         }
     }

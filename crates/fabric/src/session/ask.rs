@@ -143,7 +143,7 @@ fn spawn_remote_ask(
                 }
             };
             if reply.enqueue(&session, frame, credit).is_err() {
-                session.close();
+                session.close(CloseReason::Internal);
             }
             drop((permits, bytes, lease, cancel));
         },
@@ -152,7 +152,7 @@ fn spawn_remote_ask(
                 "Fabric Ask execution from {} panicked",
                 failure_session.peer
             ));
-            failure_session.close();
+            failure_session.close(CloseReason::Internal);
         },
     );
 }

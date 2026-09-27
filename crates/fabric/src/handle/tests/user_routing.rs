@@ -71,6 +71,49 @@ async fn known_user_route_sends_only_to_the_canonical_owner() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ack_table_overload_is_counted_as_busy_tell() {
+    let source = FabricHandle::local_only(CountingHandler::new()).await;
+    let remote = FabricHandle::local_only(CountingHandler::new()).await;
+    connect_direct(&source, &remote).await.unwrap();
+    let uid = Uid(Bytes::from_static(b"ack-overload"));
+    source
+        .presence()
+        .put(uid.clone(), remote.local_id(), 1)
+        .unwrap();
+    let occupied: Vec<_> = (0..crate::types::ACK_SLOTS as u128)
+        .map(|id| {
+            source
+                .inner
+                .acks
+                .insert(NodeId(u128::MAX), 0, id, Duration::from_secs(60))
+                .unwrap()
+        })
+        .collect();
+
+    for dest in [Dest::Node(remote.local_id()), Dest::User(uid)] {
+        assert_eq!(
+            source
+                .tell_acked(
+                    dest,
+                    crate::types::KIND_CONNECTION_PUSH,
+                    Bytes::new(),
+                    Duration::from_secs(1),
+                )
+                .await,
+            Err(AckErr::Overloaded)
+        );
+    }
+    let metrics = source.render_metrics();
+    assert!(metrics.contains("kxed_fabric_ack_table_full_total 2"));
+    assert!(metrics.contains("kxed_fabric_tell_busy_total{dest=\"node\"} 1"));
+    assert!(metrics.contains("kxed_fabric_tell_busy_total{dest=\"user\"} 1"));
+
+    drop(occupied);
+    source.shutdown().await;
+    remote.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn known_dead_owner_does_not_probe_a_live_non_owner() {
     let remote_handler = CountingHandler::new();
     let source = FabricHandle::local_only(CountingHandler::new()).await;

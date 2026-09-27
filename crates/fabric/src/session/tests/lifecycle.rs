@@ -11,7 +11,7 @@ async fn writer_exits_when_close_races_the_idle_park() {
         let closer = session.clone();
         let racer = tokio::spawn(async move {
             closer.release_credit(1);
-            closer.close();
+            closer.close(CloseReason::Shutdown);
         });
         racer.await.expect("close task");
         tokio::time::timeout(Duration::from_secs(1), task)

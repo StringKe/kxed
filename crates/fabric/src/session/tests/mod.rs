@@ -175,7 +175,7 @@ async fn wait_until(mut condition: impl FnMut() -> bool) {
 }
 
 async fn stop_writer(session: Arc<Session>, task: JoinHandle<()>) {
-    session.close();
+    session.close(CloseReason::Shutdown);
     task.await.unwrap();
 }
 

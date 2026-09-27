@@ -255,9 +255,11 @@ impl Session {
         self.credit_return.take_due()
     }
 
-    pub(super) fn close_queues(&self) {
+    pub(super) fn close_queues(&self, reason: CloseReason) {
         self.set_peer_accepting(false);
         if !self.closed.swap(true, Ordering::AcqRel) {
+            self.metrics.record_session_closed(reason);
+            tracing::debug!(peer = %self.peer, reason = reason.label(), "fabric session closed");
             if let Some(hook) = self.close_hook.get() {
                 hook(self.peer, self.generation, self.route_token());
             }
@@ -281,8 +283,8 @@ impl Session {
         }
     }
 
-    pub fn close(&self) {
-        self.close_queues();
+    pub(crate) fn close(&self, reason: CloseReason) {
+        self.close_queues(reason);
         for task in self.tasks.lock().values() {
             if task.abort_on_close {
                 task.abort.abort();

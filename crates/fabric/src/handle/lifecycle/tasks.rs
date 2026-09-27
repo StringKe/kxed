@@ -94,7 +94,7 @@ fn truncate_task_failure(mut message: String) -> String {
 }
 
 pub(in crate::handle) fn retire_session(inner: &Arc<Inner>, session: Arc<Session>) {
-    session.close();
+    session.close(CloseReason::Retired);
     {
         let mut retired = inner.retired_sessions.lock();
         if inner.closed.load(Ordering::Acquire) {
@@ -219,17 +219,25 @@ async fn execute_local_ask(inner: Arc<Inner>, message: Budgeted<LocalMsg>) {
     let LocalMsg::Ask(parts, lease) = message else {
         unreachable!("local mailbox message kind changed")
     };
+    let Some(abandoned) = inner.asks.local_handler_cancellation(parts.corr) else {
+        return;
+    };
     let handler = inner.handler.clone();
     let asks = inner.asks.clone();
     let failure_inner = inner.clone();
     inner.local_ask_tasks.spawn(
         async move {
+            let _resources = (permit, lease, bytes);
             let corr = parts.corr;
             let kind = parts.kind;
-            let handler_result =
-                std::panic::AssertUnwindSafe(async move { handler.on_ask_parts(parts).await })
-                    .catch_unwind()
-                    .await;
+            let handler_result = tokio::select! {
+                biased;
+                () = abandoned.cancelled() => return,
+                result = std::panic::AssertUnwindSafe(async move {
+                    handler.on_ask_parts(parts).await
+                })
+                .catch_unwind() => result,
+            };
             let result = match handler_result {
                 Ok(Ok(parts)) => Ok(parts),
                 Ok(Err(AskHandlerError::Handler(payload))) if payload.len() <= MAX_PAYLOAD => {
@@ -244,7 +252,6 @@ async fn execute_local_ask(inner: Arc<Inner>, message: Budgeted<LocalMsg>) {
                 }
             };
             asks.complete(corr, result);
-            drop((permit, lease, bytes));
         },
         move || {
             record_task_failure(&failure_inner, "Fabric local Ask execution panicked".into());

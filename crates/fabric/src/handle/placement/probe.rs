@@ -144,7 +144,7 @@ impl FabricHandle {
                 peer = %node,
                 "no placement probe from the peer; closing the silent Fabric session"
             );
-            session.close();
+            session.close(CloseReason::Silent);
         }
     }
 

@@ -48,6 +48,10 @@ where
         self.slots.get(key)
     }
 
+    pub(super) fn get_mut(&mut self, key: &K) -> Option<&mut V> {
+        self.slots.get_mut(key)
+    }
+
     pub(super) fn remove(&mut self, key: &K) -> Option<V> {
         let value = self.slots.remove(key);
         self.compact_if_needed();

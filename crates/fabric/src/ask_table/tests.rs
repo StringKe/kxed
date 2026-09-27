@@ -142,7 +142,7 @@ async fn ack_deadline_completes_without_a_per_ack_timer() {
 #[test]
 fn cancelled_ask_releases_capacity_immediately() {
     let metrics = Arc::new(Metrics::default());
-    let table = AskTable::new(metrics);
+    let table = AskTable::new(metrics.clone());
     let mut receivers = Vec::new();
     for corr in 0..ASK_SLOTS as u128 {
         receivers.push(
@@ -155,6 +155,9 @@ fn cancelled_ask_releases_capacity_immediately() {
         table.insert(u128::MAX, AskOwner::Local, Duration::from_secs(60)),
         Err(AskErr::Overloaded)
     ));
+    assert!(metrics
+        .render(&[])
+        .contains("kxed_fabric_ask_table_full_total 1"));
     table.cancel(0);
     table
         .insert(u128::MAX, AskOwner::Local, Duration::from_secs(60))
@@ -165,7 +168,7 @@ fn cancelled_ask_releases_capacity_immediately() {
 #[test]
 fn ack_slots_are_bounded() {
     let metrics = Arc::new(Metrics::default());
-    let table = AckTable::new(metrics);
+    let table = AckTable::new(metrics.clone());
     let mut receivers = Vec::new();
     for id in 0..ACK_SLOTS as u128 {
         receivers.push(
@@ -178,5 +181,8 @@ fn ack_slots_are_bounded() {
         table.insert(NodeId(1), 1, u128::MAX, Duration::from_secs(60)),
         Err(AckErr::Overloaded)
     ));
+    assert!(metrics
+        .render(&[])
+        .contains("kxed_fabric_ack_table_full_total 1"));
     drop(receivers);
 }

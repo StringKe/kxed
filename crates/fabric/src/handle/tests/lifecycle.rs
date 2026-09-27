@@ -191,7 +191,7 @@ async fn rendered_session_gauge_excludes_closed_sessions_still_in_membership_map
         .get(&right.local_id())
         .unwrap()
         .clone();
-    session.close();
+    session.close(CloseReason::Shutdown);
     assert!(left.inner.sessions.lock().contains_key(&right.local_id()));
     assert!(left.render_metrics().contains("kxed_fabric_sessions 0\n"));
     left.shutdown().await;

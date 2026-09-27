@@ -96,21 +96,15 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
         let mut control_wake = std::pin::pin!(session.control_notify.notified());
         let mut close_wake = std::pin::pin!(session.close_notify.notified());
         if drain_cancels(&mut batch, &cancel_rx) {
-            if write_batch_all(&mut writer, &batch).await.is_err() {
-                session.close();
-                return;
+            if let Err(error) = write_batch_all(&mut writer, &batch).await {
+                return write_failed(&session, &error);
             }
             batch.clear();
             continue;
         }
         if let Some(count) = session.take_due_credit() {
-            if writer
-                .write_all(&encode(&Frame::Credit(count)))
-                .await
-                .is_err()
-            {
-                session.close();
-                return;
+            if let Err(error) = writer.write_all(&encode(&Frame::Credit(count))).await {
+                return write_failed(&session, &error);
             }
             continue;
         }
@@ -119,9 +113,8 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
         if session.take_pending_departure() {
             let written = writer.write_all(&encode(&Frame::Departing)).await;
             session.finish_departure();
-            if written.is_err() {
-                session.close();
-                return;
+            if let Err(error) = written {
+                return write_failed(&session, &error);
             }
             continue;
         }
@@ -136,9 +129,8 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
                 tokio::task::yield_now().await;
                 continue;
             }
-            if write_batch_all(&mut writer, &batch).await.is_err() {
-                session.close();
-                return;
+            if let Err(error) = write_batch_all(&mut writer, &batch).await {
+                return write_failed(&session, &error);
             }
             batch.clear();
             continue;
@@ -161,6 +153,12 @@ pub(super) async fn writer<W: AsyncWrite + Unpin>(
             }
         }
     }
+}
+
+/// close 会 abort reader，写失败的原因只能在这里留下。
+fn write_failed(session: &Session, error: &std::io::Error) {
+    tracing::debug!(peer = %session.peer, error = %error, "fabric session write failed");
+    session.close(CloseReason::WriteError);
 }
 
 fn outbound_drained(

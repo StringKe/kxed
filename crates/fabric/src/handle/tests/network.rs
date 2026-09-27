@@ -38,6 +38,34 @@ async fn inbound_desync_drop_is_counted() {
     b.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_failed_inbound_handshake_is_counted() {
+    let handle = FabricHandle::boot(
+        FabricConfig::with_ephemeral_ports().unwrap(),
+        CountingHandler::new(),
+    )
+    .await
+    .unwrap();
+    let stream = TcpStream::connect(handle.cluster_advertise().unwrap())
+        .await
+        .unwrap();
+    drop(stream);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !handle
+            .render_metrics()
+            .contains("kxed_fabric_accept_handshake_failed_total 1")
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("an inbound handshake cut off by the peer was not counted");
+    assert!(handle
+        .render_metrics()
+        .contains("kxed_fabric_auth_reject_total 0"));
+    handle.shutdown().await;
+}
+
 #[tokio::test]
 async fn shutdown_awaits_tcp_and_membership_sockets() {
     let handle = FabricHandle::boot(

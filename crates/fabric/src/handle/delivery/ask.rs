@@ -72,20 +72,12 @@ impl FabricHandle {
             },
             _ => AskOwner::Local,
         };
-        let receiver = match self.inner.asks.insert(corr, owner, deadline) {
-            Ok(receiver) => PendingAsk::new(
-                self.inner.asks.clone(),
-                corr,
-                receiver,
-                remote_session.clone(),
-            ),
-            Err(error) => {
-                if matches!(error, AskErr::Overloaded) {
-                    tracing::warn!(kind, "fabric ask table is overloaded");
-                }
-                return Err(error);
-            }
-        };
+        let receiver = PendingAsk::new(
+            self.inner.asks.clone(),
+            corr,
+            self.inner.asks.insert(corr, owner, deadline)?,
+            remote_session.clone(),
+        );
         let send_result = if let Some(permit) = remote_permit {
             permit.enqueue(encode_wire(Frame::Ask(parts)))
         } else {

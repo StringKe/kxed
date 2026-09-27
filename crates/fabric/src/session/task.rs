@@ -33,7 +33,7 @@ impl Session {
                 };
                 if let Some(failure) = failure {
                     tracing::error!(%peer, task_id = id, task = name, "fabric session task failed");
-                    session.close();
+                    session.close(CloseReason::Internal);
                     (session.failure_hook)(failure);
                 }
                 session.tasks.lock().remove(&id);

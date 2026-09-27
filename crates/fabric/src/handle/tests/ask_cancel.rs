@@ -179,6 +179,40 @@ async fn remote_deadline_cancels_and_drops_the_running_handler() {
     receiver.shutdown().await;
 }
 
+#[tokio::test]
+async fn local_deadline_and_caller_drop_cancel_the_running_handler() {
+    let handler = BlockingHandler::new();
+    let handle = FabricHandle::local_only(handler.clone()).await;
+    let asker = handle.clone();
+    let timed_out = tokio::spawn(async move {
+        asker
+            .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(1))
+            .await
+    });
+    wait_for(&handler.started, 1).await;
+    assert_eq!(timed_out.await.unwrap(), Err(AskErr::Timeout));
+    wait_for(handler.dropped.as_ref(), 1).await;
+
+    let asker = handle.clone();
+    let abandoned = tokio::spawn(async move {
+        asker
+            .ask(Dest::Local, 40, Bytes::new(), Duration::from_secs(30))
+            .await
+    });
+    wait_for(&handler.started, 2).await;
+    abandoned.abort();
+    let _ = abandoned.await;
+    wait_for(handler.dropped.as_ref(), 2).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while handle.inner.ask_handlers.available_permits() != ASK_SLOTS {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("local ask handler permits were not returned");
+    handle.shutdown().await;
+}
+
 /// reserve 之后入队失败时帧从未交给传输层：结局是 never-delivered，且不向对端补发 CancelAsk。
 #[tokio::test]
 async fn an_ask_rejected_at_enqueue_is_never_delivered_and_sends_no_cancel() {

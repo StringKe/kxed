@@ -163,7 +163,7 @@ where
                     tokio::time::sleep(Duration::from_millis(5 * attempts)).await;
                     continue;
                 }
-                Err(error) => return Err(ConfigError::Invalid(error.to_string())),
+                Err(error) => return Err(membership_spawn_error(error)),
             }
         }
     };
@@ -223,4 +223,12 @@ where
         )?;
     }
     Ok(handle)
+}
+
+/// 配置已在 `validate_for_boot` 通过，走到这里的只有 gossip socket 的运行期 I/O 失败。
+fn membership_spawn_error(error: anyhow::Error) -> ConfigError {
+    let kind = error
+        .downcast_ref::<std::io::Error>()
+        .map_or(std::io::ErrorKind::Other, std::io::Error::kind);
+    ConfigError::Io(std::io::Error::new(kind, format!("{error:#}")))
 }

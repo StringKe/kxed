@@ -1,6 +1,6 @@
 //! Prometheus 文本渲染：固定低基数序列，只有 credit 带 peer 标签。
 
-use super::{Metrics, DESTS, REASONS};
+use super::{CloseReason, Metrics, DESTS, REASONS};
 use crate::types::NodeId;
 use std::fmt::Write;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,6 +30,15 @@ impl Metrics {
                 out,
                 "kxed_fabric_tell_reject_total{{reason=\"{label}\"}} {}",
                 self.tell_reject_by_reason[idx].load(Ordering::Relaxed)
+            );
+        }
+        out.push_str("# TYPE kxed_fabric_session_closed_total counter\n");
+        for reason in CloseReason::ALL {
+            let _ = writeln!(
+                out,
+                "kxed_fabric_session_closed_total{{reason=\"{}\"}} {}",
+                reason.label(),
+                self.session_closed_by_reason[reason as usize].load(Ordering::Relaxed)
             );
         }
         render_scalar(
@@ -91,6 +100,18 @@ impl Metrics {
             "kxed_fabric_ack_inflight",
             "gauge",
             &self.ack_inflight,
+        );
+        render_scalar(
+            &mut out,
+            "kxed_fabric_ask_table_full_total",
+            "counter",
+            &self.ask_table_full,
+        );
+        render_scalar(
+            &mut out,
+            "kxed_fabric_ack_table_full_total",
+            "counter",
+            &self.ack_table_full,
         );
         render_scalar(
             &mut out,
@@ -171,6 +192,12 @@ impl Metrics {
             "kxed_fabric_dial_failed_total",
             "counter",
             &self.dial_failed,
+        );
+        render_scalar(
+            &mut out,
+            "kxed_fabric_accept_handshake_failed_total",
+            "counter",
+            &self.accept_handshake_failed,
         );
         render_scalar(
             &mut out,

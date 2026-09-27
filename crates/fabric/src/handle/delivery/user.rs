@@ -128,6 +128,7 @@ impl FabricHandle {
                     {
                         Ok(receiver) => receiver,
                         Err(error) => {
+                            enqueue_results.record(Err(Reject::Busy));
                             final_results.record(Err(error));
                             continue;
                         }

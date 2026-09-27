@@ -282,7 +282,7 @@ async fn task_load_routes_require_a_current_connected_session() {
         .lock()
         .get(&receiver.local_id())
         .unwrap()
-        .close();
+        .close(CloseReason::Shutdown);
     assert_eq!(
         sender.eligible_task_load_snapshot().as_slice(),
         &[(sender.local_id(), 7)]

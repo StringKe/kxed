@@ -135,10 +135,10 @@ async fn wait_fabric_inbound(inner: &Inner, deadline: Option<Instant>) -> bool {
 
 fn close_fabric_sessions(inner: &Inner) {
     for session in inner.sessions.lock().values() {
-        session.close();
+        session.close(CloseReason::Shutdown);
     }
     for session in inner.retired_sessions.lock().iter() {
-        session.close();
+        session.close(CloseReason::Shutdown);
     }
 }
 

@@ -221,10 +221,17 @@ impl FabricHandle {
                 return Err(error.into());
             }
         };
-        let receiver = self
+        let receiver = match self
             .inner
             .acks
-            .register(peer, session.route_token(), id, deadline)?;
+            .register(peer, session.route_token(), id, deadline)
+        {
+            Ok(receiver) => receiver,
+            Err(error) => {
+                self.inner.metrics.record_tell_busy(&dest);
+                return Err(error);
+            }
+        };
         let parts = EnvelopeParts::plain(envelope).expect("validated acknowledged Tell");
         let sent = permit.enqueue(encode_wire(Frame::Tell(parts)));
         let sent = self.record_tell_result(&dest, sent);
