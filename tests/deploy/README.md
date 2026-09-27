@@ -1,6 +1,6 @@
 # 部署验证
 
-`static.sh` 不创建云资源。它用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、20s 退出窗口、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。它还校验运维端口只走私网、`fabric.psk` 只经 Secret 或配置目录引用（deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`），以及滚动策略与 `fabric.placement.quorum` 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`。公开路由按 `kxed-http` 后端 Pod 是否配置独立运维端口区分：配置了的 split overlay 不得发布 `/healthz`、`/readyz`，其余 overlay 必须发布。它还通过 Rust xtask 的 `ec2-env-contract` 解析EC2 env preset，验证proxy fd上限、YAML、Dependabot、Cargo `--locked`、systemd和Dockerfile。promtool、kubeconform、Caddy 与 `systemd-analyze` 在本机已安装时直接运行，否则在 `KXED_DEPLOY_DOCKER=1` 时走容器；yamllint 只在本机已安装时运行；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验。条件都不满足的项输出 SKIP。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。
+`static.sh` 不创建云资源。它用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、20s 退出窗口、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。它还校验运维端口只走私网、`fabric.psk` 只经 Secret 或配置目录引用（deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`），以及滚动策略与 `fabric.placement.quorum` 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`。公开路由按 `kxed-http` 后端 Pod 是否配置独立运维端口区分：配置了的 split overlay 不得发布 `/healthz`、`/readyz`，其余 overlay 必须发布。它还通过 Rust xtask 的 `ec2-env-contract` 解析EC2 env preset，验证proxy fd上限、YAML、Dependabot、Cargo `--locked`、systemd和Dockerfile。promtool、kubeconform、Caddy 与 `systemd-analyze` 在本机已安装时直接运行，否则在 `KXED_DEPLOY_DOCKER=1` 时走容器；yamllint 只在本机已安装时运行；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验。条件都不满足的项输出 SKIP。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。Compose 契约只由 `deploy/compose/validate.sh` 校验，`static.sh` 不调用它，两者按门禁顺序各跑一次。
 
 YAML 解析、Kustomize 合同和全协议 client 均由 Rust `xtask` 提供。Shell 只编排 kubectl、Docker、proxy 等外部进程，不再调用仓库内 Python 或 Ruby 驱动。
 
@@ -18,7 +18,7 @@ tests/deploy/static.sh
 cargo xtask default-process-smoke
 ```
 
-设置 `KXED_DEPLOY_DOCKER=1` 时用容器额外校验 stock Caddy、带 stream 的官方 NGINX，以及 Kubernetes schema；没有 systemd 的主机（如 macOS）同样经容器运行 `systemd-analyze verify`：
+设置 `KXED_DEPLOY_DOCKER=1` 时用容器额外校验 stock Caddy、带 stream 的官方 NGINX，以及 Kubernetes schema；没有 systemd 的主机（如 macOS）同样经容器运行 `systemd-analyze verify`。Dependabot 不扫描 shell 脚本，所以 `tests/deploy/*.sh` 里的 `*_image` 必须按 digest 固定，与 compose 同仓库的镜像还必须和 compose 的引用逐字一致，compose 升级后 `static.sh` 会要求同步脚本：
 
 ```bash
 KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh

@@ -65,8 +65,8 @@ tests:
               job: kxed
               severity: critical
             exp_annotations:
-              summary: 'kxed observed a backwards wall clock while issuing resident fences'
-              description: 'The wall clock moved backwards relative to the fence high-water mark this process had already issued. Fence monotonicity across a takeover assumes the cluster clock skew stays inside one takeover window, so a business store using WHERE fence <= $fence can now accept a stale write. Inspect NTP or chrony on this host and compare kxed_placement_fence_skew_max_seconds with the takeover window.'
+              summary: 'kxed saw a resident fence ahead of the local wall clock'
+              description: 'This process saw a resident fence whose second base is ahead of its local wall clock: either a fence it issued after its own wall clock moved backwards, or a fence a predecessor reported in a release reply, so the skewed clock can be on this host or on any predecessor host. Fence monotonicity across a takeover assumes the cluster clock skew stays inside one takeover window, so a business store using WHERE fence <= $fence can reject the new owner or accept a late write from the previous owner. A predecessor fence more than 24 hours ahead is rejected and the takeover handshake is abandoned on every attempt while that predecessor stays reachable, so its keys keep returning Unavailable and kxed_placement_claim_total{outcome="timeout"} grows. Inspect NTP or chrony on every cluster host and compare kxed_placement_fence_skew_max_seconds with the takeover window.'
 
   # 常态零回拨：计数器一直不动，判据必须保持静默。
   - interval: 1m

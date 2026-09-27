@@ -5,6 +5,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 
 image="${KXED_IMAGE:-kxed-full-backend:local}"
+caddy_image="caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d"
+nginx_image="nginx:1.29.1-alpine@sha256:42a516af16b852e33b7682d5ef8acbd5d13fe08fecadc7ed98605ba5e3b26ab8"
 app_container=""
 proxy_container=""
 key_dir="$(mktemp -d)"
@@ -135,7 +137,7 @@ run_nginx() {
     --name "$proxy_container" \
     --network "container:$app_container" \
     --volume "$repo_root/deploy/ec2/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
-    nginx:1.29.1-alpine >/dev/null
+    "$nginx_image" >/dev/null
   wait_for_proxy
   run_protocol_smoke 127.0.0.1
   stop_topology
@@ -166,7 +168,7 @@ run_caddy() {
     --network "container:$app_container" \
     --env-file deploy/ec2/caddy/caddy.env \
     --volume "$repo_root/deploy/ec2/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
-    caddy:2.10.2-alpine >/dev/null
+    "$caddy_image" >/dev/null
   wait_for_proxy
   run_protocol_smoke localhost
   stop_topology
@@ -223,7 +225,7 @@ run_split_public_nginx() {
     --name "$proxy_container" \
     --network "container:$app_container" \
     --volume "$repo_root/deploy/ec2/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
-    nginx:1.29.1-alpine >/dev/null
+    "$nginx_image" >/dev/null
   wait_for_proxy
   assert_split_public_proxy 127.0.0.1
   echo "PASS: NGINX exposed split public readiness from the management port"
@@ -237,7 +239,7 @@ run_split_public_caddy() {
     --network "container:$app_container" \
     --env-file deploy/ec2/caddy/caddy-public.env \
     --volume "$repo_root/deploy/ec2/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
-    caddy:2.10.2-alpine >/dev/null
+    "$caddy_image" >/dev/null
   wait_for_proxy
   assert_split_public_proxy localhost
   echo "PASS: stock Caddy kept split public healthy and exposed readiness from the management port"

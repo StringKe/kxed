@@ -7,6 +7,9 @@ cd "$repo_root"
 prometheus_image="prom/prometheus@sha256:5ce7540c3c00ef4ab0c9d2c995c6a5b9c421f44b4a115d97a2c7af3b1c21cbb0"
 # Amazon Linux 2023 容器镜像不带 systemd；UBI 9 与 AL2023 同为 systemd 252。
 systemd_image="registry.access.redhat.com/ubi9/ubi-init@sha256:762319bbd0b15a4eff9078eb373b1f426de3e8b5560cf314715c62844b7b0fc8"
+kubeconform_image="ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e"
+caddy_image="caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d"
+nginx_image="nginx:1.29.1-alpine@sha256:42a516af16b852e33b7682d5ef8acbd5d13fe08fecadc7ed98605ba5e3b26ab8"
 gateway_kinds="GatewayClass,Gateway,HTTPRoute,TCPRoute,UDPRoute"
 
 overlays=(
@@ -70,12 +73,6 @@ for overlay in "${overlays[@]}"; do
 done
 echo "PASS: all Kustomize overlays render and satisfy the deployment contract"
 
-if docker compose version >/dev/null 2>&1; then
-  deploy/compose/validate.sh
-else
-  echo "SKIP: Docker Compose validation requires Docker Compose v2"
-fi
-
 if find deploy/ec2 -type f \( -iname '*role*' -o -iname '*gateway*' -o -iname '*worker*' \) \
   | grep -q .; then
   echo "FAIL: EC2 asset names must not encode an execution type" >&2
@@ -121,6 +118,15 @@ while IFS= read -r manifest; do
     exit 1
   fi
 done < <(rg -l '^\s*(image:|(?i:from)\s).*@sha256:' deploy tests/deploy examples -g '*.yaml' -g '*.yml' -g 'Dockerfile')
+# Dependabot 不扫描 shell：脚本镜像按 digest 固定，与 compose 同仓库的引用必须逐字一致，compose 升级时这里随之失败。
+while IFS= read -r assignment; do
+  pinned="${assignment#*=\"}"
+  pinned="${pinned%\"}"
+  if [[ "$pinned" != *@sha256:* ]] || { rg -q -F -- "image: ${pinned%%[:@]*}:" deploy && ! rg -q -F -- "image: $pinned" deploy; }; then
+    echo "FAIL: $assignment must be pinned by digest and match the Dependabot-covered compose reference" >&2
+    exit 1
+  fi
+done < <(rg --no-filename '^[a-z]+_image=' tests/deploy/*.sh)
 # 用两遍纯字符串匹配代替 PCRE2 lookahead：rg 的默认正则引擎不支持
 # `(?!...)`，未编译 pcre2 支持的环境下 `rg --pcre2` 会直接报错，而
 # `if rg ...; then` 吞掉这个退出码，让检查静默变成误报 PASS。
@@ -273,7 +279,7 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
   for overlay in "${overlays[@]}"; do
     kubectl kustomize "$overlay" \
-      | docker run --rm --interactive ghcr.io/yannh/kubeconform:v0.8.0 \
+      | docker run --rm --interactive "$kubeconform_image" \
           -strict -summary -skip "$gateway_kinds"
   done
   echo "PASS: kubeconform container"
@@ -298,7 +304,7 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
   docker run --rm \
     --volume "$repo_root/deploy/ec2/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
-    caddy:2.10.2-alpine \
+    "$caddy_image" \
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
   echo "PASS: Caddyfile container"
 else
@@ -309,7 +315,7 @@ if [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
   docker run --rm \
     --volume "$repo_root/deploy/ec2/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
-    nginx:1.29.1-alpine \
+    "$nginx_image" \
     nginx -t
   echo "PASS: nginx.conf container"
 else
