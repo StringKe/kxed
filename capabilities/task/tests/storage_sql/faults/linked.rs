@@ -79,6 +79,51 @@ async fn an_unknown_admission_that_never_committed_releases_its_watch_after_a_le
     host.service.shutdown().await.unwrap();
 }
 
+/// 已确认的关联监听不按 poll interval 逐条查询记录，token 触发仍立即提交取消。
+#[tokio::test]
+async fn a_confirmed_linked_watch_does_not_poll_its_record() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let host = Host::new(store.clone(), 1).await;
+    let token = CancellationToken::new();
+    let handle = host
+        .service
+        .submit_after(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            Duration::from_secs(60),
+            options().with_cancellation(token.clone()),
+        )
+        .await
+        .unwrap();
+    let inspections = || {
+        store
+            .inspections
+            .lock()
+            .unwrap()
+            .get(&handle.id())
+            .copied()
+            .unwrap_or(0)
+    };
+    until(|| inspections() >= 1).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let before = inspections();
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert_eq!(inspections(), before);
+    token.cancel();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(1), settled(&handle))
+            .await
+            .unwrap()
+            .unwrap()
+            .as_ref(),
+        &TaskOutcome::Cancelled
+    );
+    host.service.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn abandoning_the_submission_future_does_not_abandon_the_link() {
     let fixture = DatabaseFixture::new().await;

@@ -30,7 +30,7 @@ impl Template {
         options: &TaskOptions,
     ) -> Self {
         Self {
-            format: 2,
+            format: format_of(&schedule),
             mode,
             schedule,
             payload,
@@ -53,7 +53,7 @@ impl Template {
         }
         let template: Self =
             postcard::from_bytes(input).map_err(|_| TaskStoreError::CorruptRecord)?;
-        if template.format != 2 {
+        if template.format != format_of(&template.schedule) {
             return Err(TaskStoreError::CorruptRecord);
         }
         template
@@ -85,7 +85,7 @@ impl Template {
         Ok(derive_schedule_id_parts(
             identity,
             version,
-            self.schedule.normalized(),
+            &self.schedule.persisted_identity(),
             &self.payload,
             &self.options()?,
         ))
@@ -158,5 +158,14 @@ impl Template {
             &options,
         );
         envelope.encode()
+    }
+}
+
+/// format 3 保存需按 crontab 换算星期的 5 field 原文，旧版本读到时按损坏拒绝，不会用旧语义触发。
+fn format_of(schedule: &CronSchedule) -> u8 {
+    if schedule.as_str() == schedule.normalized() {
+        2
+    } else {
+        3
     }
 }

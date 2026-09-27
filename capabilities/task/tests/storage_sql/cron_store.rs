@@ -208,3 +208,51 @@ async fn old_cancel_and_cursor_cannot_change_a_rebuilt_schedule() {
         1
     );
 }
+
+/// 已取消记录的重建开启新代次，可以换成新模板；活动记录的模板仍不可替换。
+#[tokio::test]
+async fn rebuilding_a_cancelled_schedule_replaces_its_template() {
+    let fixture = DatabaseFixture::new().await;
+    let input = schedule(0);
+    let old = fixture.store.register_cron(input.clone()).await.unwrap();
+    assert!(fixture
+        .store
+        .cancel_cron(
+            input.id,
+            old.incarnation,
+            Duration::from_secs(60),
+            Actor::system()
+        )
+        .await
+        .unwrap());
+    let mut replaced = input;
+    replaced.input = Bytes::from_static(b"replacement template");
+    replaced.fingerprint = *blake3::hash(b"replacement template").as_bytes();
+    let rebuilt = fixture.store.register_cron(replaced.clone()).await.unwrap();
+    assert_ne!(rebuilt.incarnation, old.incarnation);
+    assert!(!rebuilt.cancelled);
+    let stored = fixture
+        .reconnect()
+        .await
+        .get_cron(replaced.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored.incarnation, rebuilt.incarnation);
+    assert_eq!(stored.admission.input, replaced.input);
+    assert_eq!(stored.admission.fingerprint, replaced.fingerprint);
+    assert!(matches!(
+        fixture
+            .store
+            .register_cron(schedule_with_id(&replaced))
+            .await,
+        Err(TaskStoreError::IdempotencyConflict)
+    ));
+}
+
+fn schedule_with_id(existing: &CronAdmission) -> CronAdmission {
+    CronAdmission {
+        id: existing.id,
+        ..schedule(0)
+    }
+}

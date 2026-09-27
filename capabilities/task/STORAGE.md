@@ -102,7 +102,7 @@ ready、running、result 指标描述本机容量。started、terminal 和耗时
 
 后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph、cancel 和 record。瞬时错误不会被当成业务终态。已领取的记录遇到非暂时错误时只停止这条记录：本机无法解释它（格式损坏、声明或上限与本版本不符），或存储对它的续租、检查点、图操作、结果提交返回损坏、冲突或非法记录。执行器不释放它的租约，租约到期后由任一进程重试，因此每个租期最多重试一次；`record` 计数加一，错误日志带 `task_id`，本机继续领取其他任务、推进 Cron 与清理。Cron 计划无法解释或推进时同样只跳过这一条，一个租期内不再尝试，日志带 `schedule_id`。领取、Cron 扫描或清理本身返回格式损坏时无法定位到单条记录，执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
 
-linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 future 或 TaskHandle 不会移除已登记的关联。首次接纳的 token 是 canonical linkage，重复幂等提交不会替换或合并 token。token 触发后，runtime 向共享存储提交取消；瞬时失败和确认丢失会重试，已经确认的终态不会被覆盖。监听的查询或取消遇到非暂时错误（格式损坏、记录类型与提交时不符等）时只结束这一条监听并释放关联容量，`record` 计数加一，错误日志带 `task_id`，本机继续接纳和领取其他任务。接纳返回 `CommitUnknown` 后监听继续按 id 查询，记录出现即恢复关联；一个存储租期内记录始终不可见时按未提交处理，监听结束并释放结果槽位，此后才可见的记录不再随该 token 取消。
+linked token 的接纳与后续监听由持久 runtime 持有，丢弃提交 future 或 TaskHandle 不会移除已登记的关联。首次接纳的 token 是 canonical linkage，重复幂等提交不会替换或合并 token。token 触发后，runtime 向共享存储提交取消；瞬时失败和确认丢失会重试，已经确认的终态不会被覆盖。监听的查询或取消遇到非暂时错误（格式损坏、记录类型与提交时不符等）时只结束这一条监听并释放关联容量，`record` 计数加一，错误日志带 `task_id`，本机继续接纳和领取其他任务。记录确认存在后，监听不按 `storage_poll_interval` 查询：只在收到该 TaskId 的完成提示或 token 触发时查询或提交取消，提示丢失时每个存储租期兜底查询一次，终态由此发现后监听结束。接纳返回 `CommitUnknown` 后监听继续按 `storage_poll_interval` 以 id 查询，记录出现即恢复关联；一个存储租期内记录始终不可见时按未提交处理，监听结束并释放结果槽位，此后才可见的记录不再随该 token 取消。
 
 每个提交进程最多持有 `result_items` 个关联，包含正在接纳的请求与未结束的监听。待接纳请求的编码信封还受 `ready_bytes` 限制。容量等待受 `admission_deadline` 限制，并响应预取消。请求确认完成、已取消、去重到其他 TaskId 或确定未接纳时释放关联容量；提交结果未知且尚未观察到记录时继续保留关联，防止迟到提交丢失取消。
 
@@ -112,7 +112,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 `schedule_cron` 持久保存具体 Task 实例、UTC 表达式和执行选项，返回 `CronHandle<T>`。`lookup_schedule::<T>(id).await` 在内存模式和持久模式下都是异步入口；持久模式直接读取数据库，重启后无需先在本机重新注册同一计划。句柄的 `cancel` 和 `occurrences` 可由任意连接相同存储的进程调用。
 
-`CronScheduleId` 按声明、版本、规范化表达式、输入和选项派生。同内容重复注册返回已有代次，不重置游标。取消后重建使用相同 id 和新的随机 incarnation；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
+`CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 day-of-week 需要换算的 5 field 表达式保存原文，每次读取时按 crontab 解释，其余保存 7 field 形式。同内容重复注册返回已有代次，不重置游标。取消后重建使用相同 id 和新的随机 incarnation，已取消记录的模板由重建内容替换；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
 
 数据库时钟决定首次触发和到期扫描。具备 `scheduling_enabled` 的进程在 Plugin 图激活后自动扫描已注册声明的计划。每轮最多扫描 `cron_scan_limit` 条计划，每条最多补跑 `cron_catch_up_limit` 个到期 occurrence；尚未补跑的部分保留在游标中。进程全部停止后再启动，也从最后一次已提交的游标继续。每个 occurrence 的相对执行时限在本次持久接纳时冻结，不从错过的 scheduled instant 扣除超时。
 

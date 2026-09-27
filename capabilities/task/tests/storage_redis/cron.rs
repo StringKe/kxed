@@ -153,6 +153,40 @@ async fn cron_cancel_reregister_fences_old_generation_and_retains_history() {
     fixture.close().await;
 }
 
+/// 已取消记录的重建开启新代次，可以换成新模板；活动记录的模板仍不可替换。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn cron_rebuild_after_cancel_replaces_the_template() {
+    let fixture = Fixture::new().await;
+    let input = schedule();
+    let first = fixture.store.register_cron(input.clone()).await.unwrap();
+    assert!(fixture
+        .store
+        .cancel_cron(
+            input.id,
+            first.incarnation,
+            Duration::from_secs(60),
+            Actor::system()
+        )
+        .await
+        .unwrap());
+    let mut replaced = input.clone();
+    replaced.input = "replacement-input".into();
+    replaced.fingerprint = [4; 32];
+    let rebuilt = fixture.store.register_cron(replaced.clone()).await.unwrap();
+    assert_ne!(rebuilt.incarnation, first.incarnation);
+    let stored = fixture.store.get_cron(input.id).await.unwrap().unwrap();
+    assert!(!stored.cancelled);
+    assert_eq!(stored.incarnation, rebuilt.incarnation);
+    assert_eq!(stored.admission.input, replaced.input);
+    assert_eq!(stored.admission.fingerprint, replaced.fingerprint);
+    assert!(matches!(
+        fixture.store.register_cron(input).await,
+        Err(TaskStoreError::IdempotencyConflict)
+    ));
+    fixture.close().await;
+}
+
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
 async fn cron_cursor_skips_expired_occurrences_without_scanning_unbounded_lua() {

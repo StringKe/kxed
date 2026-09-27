@@ -395,6 +395,8 @@ retry 只能来自 `TaskOptions::retry`，其 `max_attempts`、backoff、attempt
 
 持久 Cron 使用数据库时间扫描到期计划。接纳 Task、保存 occurrence 和推进游标在同一个事务中完成，多个扫描者竞争时只提交一个 occurrence。重启不需要重新注册计划，落后的游标按有界批次补跑；不会因进程停止而直接跳过积压。计划重建使用新的 incarnation，旧 handle、迟到取消和旧扫描结果不能影响新代次。取消和查询直接访问共享存储，不依赖原提交进程。
 
+持久 `CronScheduleId` 按 5 field 的字面展开（前置 `0`、追加 `*`，不换算 day-of-week）派生，数字 day-of-week 换算不改变已落库计划的 id。同一个 5 field 调用命中按引擎编号保存的旧模板时，取消旧代次并在同一 id 上以 crontab 语义重建，不留下第二条计划；5 field 与其字面 7 field 展开因此共享 id，语义不同时后注册者得到 `IdempotencyConflict`。
+
 以下 Cron HRW、Seen window、模板宣告和取消传播规则只适用于未安装 TaskStore 的显式内存模式。
 
 每条Cron schedule在具有scheduling资格的进程集合上用HRW独立选择owner，没有全局leader。N=1 owner是本进程。N>1 时 owner 判定只在放置视图一致性 quorum 成立时有效：与本机视图指纹一致的成员数低于 `fabric.placement.quorum` 的进程既不创建 occurrence 也不发起 handoff，主循环以 250ms 退避等待而不是热自旋。成员或generation变化时，旧owner停止创建occurrence，并以acknowledged handoff传递容量8的Seen window；pending snapshot使用单调revision，旧target的late Ack不能删除更新snapshot。单轮scan、catch-up和transfer各最多32项，同时accepted occurrence最多1024项。owner存活时capacity满让cursor停在最后一个accepted或Seen occurrence；进程停机期间没有持久catch-up或replay。crash、时钟变化和owner收敛仍可能丢失或重复：接管发生时若接任者cursor落后于已触发位置，最多重复`tasks.cron.catch_up_limit`（默认32、上限32）个occurrence，超出部分由catch-up直接跳过；默认occurrence idempotency key由schedule identity与occurrence id组成，但ledger是进程内内存态，跨进程接管时不去重，需要跨进程幂等的副作用必须由业务用同一个occurrence id做durable条件写。

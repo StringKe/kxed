@@ -78,9 +78,11 @@ impl SqlTaskStore {
             .map_err(crate::storage::backend::unavailable)?
             .ok_or(TaskStoreError::CorruptRecord)?;
         let mut record = record::decode(row, self.audit)?;
+        // 已取消的记录只为旧代次保留历史，重建开启新代次，可以换成新的模板。
         if record.admission.task_type != schedule.task_type
-            || record.admission.fingerprint != schedule.fingerprint
-            || record.admission.input != schedule.input
+            || (!record.cancelled
+                && (record.admission.fingerprint != schedule.fingerprint
+                    || record.admission.input != schedule.input))
         {
             return Err(TaskStoreError::IdempotencyConflict);
         }
@@ -88,6 +90,8 @@ impl SqlTaskStore {
             let statement = Query::update()
                 .table(SCHEDULES)
                 .value("incarnation", const_hex::encode(incarnation))
+                .value("input", schedule.input.to_vec())
+                .value("fingerprint", const_hex::encode(schedule.fingerprint))
                 .value("first_due", schedule.first_due_unix_millis)
                 .value("next_due", schedule.first_due_unix_millis)
                 .value("state", 0_i64)

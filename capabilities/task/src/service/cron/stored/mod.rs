@@ -30,9 +30,12 @@ impl TaskService {
         {
             return Err(CronScheduleError::TooLarge);
         }
-        let normalized = CronSchedule::parse(schedule.normalized())
-            .map_err(CronScheduleError::InvalidSchedule)?;
-        let template = Template::new(T::MODE, normalized, payload, &options);
+        let legacy = schedule
+            .legacy()
+            .map(|legacy| Template::new(T::MODE, legacy, payload.clone(), &options).encode())
+            .transpose()
+            .map_err(|_| CronScheduleError::TooLarge)?;
+        let template = Template::new(T::MODE, schedule.persisted(), payload, &options);
         let id = template
             .id(T::IDENTITY, T::VERSION)
             .map_err(CronScheduleError::Storage)?;
@@ -65,15 +68,30 @@ impl TaskService {
             .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
             .map_err(CronScheduleError::Storage)?;
         if let Some(record) = existing.filter(|record| !record.cancelled) {
+            if record.admission.task_type == task_type
+                && record.admission.fingerprint == fingerprint
+                && record.admission.input == input
+            {
+                return Ok(self.stored_cron_handle(record));
+            }
             if record.admission.task_type != task_type
-                || record.admission.fingerprint != fingerprint
-                || record.admission.input != input
+                || legacy.as_ref() != Some(&record.admission.input)
             {
                 return Err(CronScheduleError::Storage(
                     TaskStoreError::IdempotencyConflict,
                 ));
             }
-            return Ok(self.stored_cron_handle(record));
+            // 同一调用在星期换算前落库的记录按旧语义触发：取消它并以新模板在同一 id 上重建。
+            let cancel = durable.store.cancel_cron(
+                id,
+                record.incarnation,
+                self.inner.settings.result_ttl,
+                kxed_core::audit::current_actor(),
+            );
+            tokio::time::timeout_at(deadline, cancel)
+                .await
+                .map_err(|_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id)))?
+                .map_err(CronScheduleError::Storage)?;
         }
         let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_millis())
             .await

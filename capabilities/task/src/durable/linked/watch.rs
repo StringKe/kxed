@@ -95,6 +95,7 @@ async fn watch(
         .map_err(|_| TaskStoreError::InvalidRecord)?;
     // 确认未知的写入若一个租期内仍不可见，就当作从未提交：继续等只会永久占住结果槽位。
     let unconfirmed_until = tokio::time::Instant::now() + shared.settings.storage_lease_duration;
+    let mut hinted = signals.subscribe(id);
     loop {
         let timeout = shared.settings.control_deadline;
         let mut failed = false;
@@ -152,14 +153,17 @@ async fn watch(
                 }
             }
         }
-        // 已取消的 token 不会再唤醒循环，暂时失败只能靠短退避重试；其余情况是等待终态的 idle poll。
+        // 已确认的记录靠完成提示发现终态，提示丢失时按租期兜底；确认未知的记录要在一个租期内判定，保留短轮询。
         let idle = if failed {
             shared.settings.storage_retry_backoff()
+        } else if confirmed {
+            shared.settings.storage_lease_duration
         } else {
             shared.settings.storage_poll_interval
         };
         tokio::select! {
             () = token.cancelled(), if !token.is_cancelled() => {},
+            () = hinted.changed() => {},
             () = tokio::time::sleep(idle) => {},
         }
     }

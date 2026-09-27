@@ -21,9 +21,13 @@ if op == 'register' then
     local old = load(cron_key(record.id))
     local audit = created(request.by, request.by)
     if old then
-        if old.type_hash ~= record.type_hash or old.fingerprint ~= record.fingerprint
-            or redis.call('HGET', cron_key(old.id), 'i') ~= ARGV[3] then fail('CONFLICT') end
-        if old.state ~= 1 then return cron_reply(old) end
+        if old.type_hash ~= record.type_hash then fail('CONFLICT') end
+        -- 已取消的记录只为旧代次保留历史，重建开启新代次，可以换成新的模板。
+        if old.state ~= 1 then
+            if old.fingerprint ~= record.fingerprint
+                or redis.call('HGET', cron_key(old.id), 'i') ~= ARGV[3] then fail('CONFLICT') end
+            return cron_reply(old)
+        end
         local restored = updated(cron_key(old.id), request.by)
         restored.da, restored.db = nil, nil
         audit = cjson.encode(restored)

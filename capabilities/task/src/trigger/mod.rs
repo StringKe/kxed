@@ -1,5 +1,6 @@
 use crate::TriggerError;
 use cron::Schedule;
+use std::borrow::Cow;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -92,6 +93,36 @@ impl CronSchedule {
 
     pub fn normalized(&self) -> &str {
         &self.normalized
+    }
+
+    /// 持久计划 id 按星期换算前的字面展开派生，升级前落库的同一计划仍命中原 id。
+    pub(crate) fn persisted_identity(&self) -> Cow<'_, str> {
+        match self.source.split_whitespace().count() {
+            5 => Cow::Owned(format!("0 {} *", self.source)),
+            6 => Cow::Owned(format!("{} *", self.source)),
+            _ => Cow::Borrowed(&self.source),
+        }
+    }
+
+    /// 持久模板保存的形式：语义与字面展开一致时存 7 field，否则保留 5 field 原文，读取时按 crontab 换算。
+    pub(crate) fn persisted(&self) -> Self {
+        if self.persisted_identity() == *self.normalized {
+            Self {
+                source: self.normalized.clone(),
+                normalized: self.normalized.clone(),
+            }
+        } else {
+            self.clone()
+        }
+    }
+
+    /// 字面展开按引擎语义解释时的计划，即星期换算之前同一表达式落库的形式。
+    pub(crate) fn legacy(&self) -> Option<Self> {
+        let identity = self.persisted_identity();
+        if identity == *self.normalized {
+            return None;
+        }
+        Self::parse(identity.into_owned()).ok()
     }
 
     pub(crate) fn compiled(&self) -> Schedule {
