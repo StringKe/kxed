@@ -10,21 +10,19 @@ pub enum LifecyclePhase {
     Starting,
     Ready,
     Draining,
-    Drained,
     Stopping,
     Stopped,
     Failed,
 }
 
 impl LifecyclePhase {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 9] = [
         Self::Registering,
         Self::Building,
         Self::Built,
         Self::Starting,
         Self::Ready,
         Self::Draining,
-        Self::Drained,
         Self::Stopping,
         Self::Stopped,
         Self::Failed,
@@ -38,7 +36,6 @@ impl LifecyclePhase {
             Self::Starting => "starting",
             Self::Ready => "ready",
             Self::Draining => "draining",
-            Self::Drained => "drained",
             Self::Stopping => "stopping",
             Self::Stopped => "stopped",
             Self::Failed => "failed",

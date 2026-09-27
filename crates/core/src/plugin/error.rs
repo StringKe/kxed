@@ -98,6 +98,9 @@ pub enum PluginError {
     Shutdown {
         errors: Vec<PluginError>,
     },
+    Registration {
+        errors: Vec<PluginError>,
+    },
     TaskFailed {
         plugin: &'static str,
         task: String,
@@ -220,6 +223,13 @@ impl Display for PluginError {
             ),
             Self::Shutdown { errors } => {
                 write!(formatter, "plugin shutdown failed: {}", join_errors(errors))
+            }
+            Self::Registration { errors } => {
+                write!(
+                    formatter,
+                    "plugin registration failed: {}",
+                    join_errors(errors)
+                )
             }
             Self::TaskFailed {
                 plugin,

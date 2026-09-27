@@ -164,21 +164,22 @@ impl TaskGroup {
         self.spawn_kind(name, future, TaskKind::Service)
     }
 
-    fn spawn_kind<F>(&self, name: impl Into<String>, future: F, kind: TaskKind) -> PluginResult
-    where
-        F: Future<Output = PluginResult> + Send + 'static,
-    {
+    /// spawn 与 spawn_blocking 在取锁前共用的检查。
+    fn runtime_for(&self, name: &str) -> PluginResult<tokio::runtime::Handle> {
         let handle = tokio::runtime::Handle::try_current().map_err(|error| {
             PluginError::message(format!("managed task requires a Tokio runtime: {error}"))
         })?;
-        let name = name.into();
         if name.len() > TASK_NAME_MAX_BYTES {
             return Err(PluginError::message(format!(
                 "plugin {} managed task name exceeds {TASK_NAME_MAX_BYTES} bytes",
                 self.plugin
             )));
         }
-        let mut state = self.state.lock();
+        Ok(handle)
+    }
+
+    /// 准入必须与登记在同一把锁内完成，否则 request_stop 之后仍可能插入晚到的 task。
+    fn admit(&self, state: &mut TaskState, kind: TaskKind) -> PluginResult {
         state.tasks.retain(|_, task| !task.is_finished());
         if state.closed {
             return Err(PluginError::message(format!(
@@ -200,6 +201,17 @@ impl TaskGroup {
                 self.plugin
             )));
         }
+        Ok(())
+    }
+
+    fn spawn_kind<F>(&self, name: impl Into<String>, future: F, kind: TaskKind) -> PluginResult
+    where
+        F: Future<Output = PluginResult> + Send + 'static,
+    {
+        let name = name.into();
+        let handle = self.runtime_for(&name)?;
+        let mut state = self.state.lock();
+        self.admit(&mut state, kind)?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let activation = self.activation.clone();
         let stop = self.token();

@@ -418,7 +418,7 @@ impl Plugin for MailPlugin {
 
 优先用 capability 表达依赖。它让使用者可以替换具体实现，而 `require::<P>()` 把调用方钉死在一个类型上。官方 `SessionPlugin::redis()` 就是用 `require_capability::<RedisCapability>()` 表达它需要一个 Redis 连接池。
 
-重复注册同一 plugin 类型的错误是 `PluginError::DuplicatePlugin { plugin }`，文本为 `duplicate plugin {plugin}`。它的报出时机取决于入口：`PluginManager::register` 与 `PluginRegistry::try_register` 立即返回，`PluginRegistry::register`、`App::plugin` 与 `PluginHarness::plugin` 把错误留到 `build` 阶段再返回。
+重复注册同一 plugin 类型的错误是 `PluginError::DuplicatePlugin { plugin }`，文本为 `duplicate plugin {plugin}`。它的报出时机取决于入口：`PluginManager::register` 与 `PluginRegistry::try_register` 立即返回，`PluginRegistry::register`、`App::plugin` 与 `PluginHarness::plugin` 把错误留到 `build` 阶段再返回。留到 `build` 的错误只有一条时原样返回，多条时汇总成 `PluginError::Registration { errors }`，文本为 `plugin registration failed: ` 加各条错误以 `; ` 连接。
 
 依赖成环返回 `PluginError::DependencyCycle { plugins }`，文本是 `plugin dependency cycle: A -> B -> A`。
 

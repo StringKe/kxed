@@ -1,6 +1,4 @@
-use super::{
-    finish_task, OwnedTask, PluginTasks, TaskGroup, MANAGED_TASK_CAPACITY, TASK_NAME_MAX_BYTES,
-};
+use super::{finish_task, OwnedTask, PluginTasks, TaskGroup, TaskKind, MANAGED_TASK_CAPACITY};
 use crate::plugin::tasks::bounded_failure;
 use crate::plugin::{PluginError, PluginResult};
 use crate::transport::panic_message;
@@ -98,38 +96,12 @@ impl TaskGroup {
         F: FnOnce() -> T + Send + 'static,
         T: Send + 'static,
     {
-        tokio::runtime::Handle::try_current().map_err(|error| {
-            PluginError::message(format!("managed task requires a Tokio runtime: {error}"))
-        })?;
-        if name.len() > TASK_NAME_MAX_BYTES {
-            return Err(PluginError::message(format!(
-                "plugin {} managed task name exceeds {TASK_NAME_MAX_BYTES} bytes",
-                self.plugin
-            )));
-        }
+        self.runtime_for(&name)?;
         // closed 检查与 submit 必须在同一把锁内，但线程池首次创建会 spawn 至多 32 个 OS 线程，
         // 放进临界区会让同一 plugin 的其他 spawn 与 job 回调的 finish_task 一起阻塞在 tokio worker 上。
         let pool = blocking_pool()?;
         let mut state = self.state.lock();
-        state.tasks.retain(|_, task| !task.is_finished());
-        if state.closed {
-            return Err(PluginError::message(format!(
-                "plugin {} is no longer accepting managed tasks",
-                self.plugin
-            )));
-        }
-        if !self.activation.is_active() || self.health.has_failed() {
-            return Err(PluginError::message(format!(
-                "plugin {} work requires active admission",
-                self.plugin
-            )));
-        }
-        if state.tasks.len() >= MANAGED_TASK_CAPACITY {
-            return Err(PluginError::message(format!(
-                "plugin {} reached its {MANAGED_TASK_CAPACITY} managed task limit",
-                self.plugin
-            )));
-        }
+        self.admit(&mut state, TaskKind::Work)?;
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let plugin = self.plugin;
         let task_name = name.clone();

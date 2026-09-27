@@ -102,7 +102,11 @@ impl PluginManager {
             drop(self.app_guard.take());
             self.state = ManagerState::Stopped;
             self.lifecycle.set(LifecyclePhase::Failed);
-            return Err(errors.remove(0));
+            return Err(if errors.len() == 1 {
+                errors.remove(0)
+            } else {
+                PluginError::Registration { errors }
+            });
         }
         self.order = match resolve_graph(&registrations) {
             Ok(order) => order,

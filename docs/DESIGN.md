@@ -126,7 +126,7 @@ Fabric 不在默认集合内。`FabricKernel` 在任何 plugin hook 之前 boot�
 
 ### 3.4 HTTP request pipeline
 
-`kxed-core` 的 `HttpPipelineRegistry` 让 plugin 在 start/ready 阶段提交一次性 Router transform。stage 顺序固定为：
+`kxed-core` 内部的 HTTP pipeline registry 让 plugin 经 `PluginStart`/`PluginReady` 的 `http_transform` 在 start/ready 阶段提交一次性 Router transform。stage 顺序固定为：
 
 ```text
 Security -> Session -> Authentication -> Authorization -> ApplicationHooks

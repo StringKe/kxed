@@ -81,7 +81,7 @@ struct RegistryState {
 }
 
 #[derive(Clone, Default)]
-pub struct HttpPipelineRegistry {
+pub(crate) struct HttpPipelineRegistry {
     state: Arc<Mutex<RegistryState>>,
 }
 

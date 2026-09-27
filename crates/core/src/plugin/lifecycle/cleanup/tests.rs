@@ -177,3 +177,35 @@ async fn a_failed_begin_drain_still_runs_every_remaining_hook() {
     assert!(error.contains("beta stopped accepting"), "{error}");
     assert_eq!(*log.lock().unwrap(), EXPECTED);
 }
+
+struct BudgetObserver(Arc<Mutex<Vec<Duration>>>);
+
+impl Plugin for BudgetObserver {
+    fn begin_drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            self.0.lock().unwrap().push(ctx.remaining());
+            Ok(())
+        })
+    }
+
+    fn drain<'a>(&'a mut self, ctx: PluginDrain) -> PluginFuture<'a> {
+        Box::pin(async move {
+            self.0.lock().unwrap().push(ctx.remaining());
+            Ok(())
+        })
+    }
+}
+
+/// begin_drain 在单体上限处被截断，context 报告的剩余时间必须是这个上限而不是总 deadline。
+#[tokio::test]
+async fn begin_drain_context_reports_its_own_bounded_budget() {
+    let observed = Arc::new(Mutex::new(Vec::new()));
+    let mut manager = PluginManager::new();
+    manager.set_shutdown_timeout(Duration::from_secs(8));
+    manager.register(BudgetObserver(observed.clone())).unwrap();
+    manager.boot().await.unwrap();
+    manager.shutdown().await.unwrap();
+    let observed = observed.lock().unwrap();
+    assert!(observed[0] <= Duration::from_secs(2), "{observed:?}");
+    assert!(observed[1] > Duration::from_secs(2), "{observed:?}");
+}

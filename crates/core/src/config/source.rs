@@ -81,7 +81,7 @@ fn add_file(
         .build()
         .map_err(|error| ConfigError::ConfigFile {
             path: path.to_path_buf(),
-            message: super::error::sanitized(&error),
+            message: super::error::file_diagnostic(path, &error),
         })?;
     Ok(builder.add_source(NamespacedSource { namespace, source }))
 }

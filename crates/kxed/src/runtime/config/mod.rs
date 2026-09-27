@@ -23,14 +23,7 @@ pub const MAX_UDP_IDLE_TIMEOUT_LIMIT: Duration = Duration::from_secs(60 * 60);
 pub(crate) const DEFAULT_HTTP_MAX_IN_FLIGHT: usize = 4_096;
 
 pub(crate) async fn wait_for_watch(shutdown: &mut watch::Receiver<bool>) {
-    if *shutdown.borrow() {
-        return;
-    }
-    while shutdown.changed().await.is_ok() {
-        if *shutdown.borrow() {
-            return;
-        }
-    }
+    let _ = shutdown.wait_for(|stopped| *stopped).await;
 }
 
 pub(crate) async fn wait_for_shutdown_signal() -> std::io::Result<()> {

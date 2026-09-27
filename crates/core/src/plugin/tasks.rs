@@ -21,23 +21,16 @@ impl PluginStopToken {
     }
 
     pub async fn cancelled(&self) {
-        let mut receiver = self.receiver.clone();
-        if *receiver.borrow() {
-            return;
-        }
-        while receiver.changed().await.is_ok() {
-            if *receiver.borrow() {
-                return;
-            }
-        }
+        let _ = self.receiver.clone().wait_for(|stopped| *stopped).await;
     }
 }
 
 /// 让没有 PluginManager 的单测能驱动 service future 的取消路径。
 /// 生产路径的 token 一律由 TaskGroup 发放，这个句柄不参与 lifecycle。
-#[doc(hidden)]
+#[cfg(any(test, feature = "testing"))]
 pub struct PluginStopSignal(watch::Sender<bool>);
 
+#[cfg(any(test, feature = "testing"))]
 impl PluginStopSignal {
     pub fn new() -> (Self, PluginStopToken) {
         let (sender, receiver) = watch::channel(false);

@@ -105,6 +105,29 @@ fn a_dangling_symlink_fails_closed() {
 }
 
 #[test]
+fn a_toml_syntax_error_reports_its_line_without_echoing_the_file() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("config");
+    fs::create_dir_all(&config).unwrap();
+    fs::write(
+        config.join("server.toml"),
+        "port = 4800\ntoken = \"hunter2\" trailing\n",
+    )
+    .unwrap();
+
+    let error = ConfigLoader::testing()
+        .root(root.path())
+        .read_files(true)
+        .load()
+        .unwrap_err();
+
+    let message = error.to_string();
+    assert!(matches!(error, ConfigError::ConfigFile { .. }), "{error:?}");
+    assert!(message.contains("at line 2, column "), "{message}");
+    assert!(!message.contains("hunter2"), "{message}");
+}
+
+#[test]
 fn a_selected_config_directory_must_exist_while_the_default_may_be_absent() {
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join("confg"), "").unwrap();

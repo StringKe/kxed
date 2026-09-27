@@ -84,3 +84,27 @@ fn ordered_after_edges_beat_registration_order() {
 
     assert_eq!(resolve_graph(&plugins).unwrap(), vec![1, 0]);
 }
+
+/// 延迟到 build 的 registration error 要全部报告，否则修一个才能看到下一个。
+#[test]
+fn build_reports_every_deferred_registration_error() {
+    let mut registry = PluginRegistry::new();
+    registry.register(LatePlugin).register(LatePlugin);
+    registry.register(DatabasePlugin).register(DatabasePlugin);
+    let mut manager = crate::plugin::PluginManager::new();
+    manager.register_all(registry).unwrap();
+    let error = manager.build().unwrap_err();
+    let PluginError::Registration { errors } = &error else {
+        panic!("expected every registration error, got {error}");
+    };
+    assert_eq!(errors.len(), 2, "{error}");
+    let message = error.to_string();
+    assert!(
+        message.contains(PluginId::of::<LatePlugin>().name()),
+        "{message}"
+    );
+    assert!(
+        message.contains(PluginId::of::<DatabasePlugin>().name()),
+        "{message}"
+    );
+}

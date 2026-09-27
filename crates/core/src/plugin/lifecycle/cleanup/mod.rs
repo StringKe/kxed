@@ -24,7 +24,6 @@ impl PluginManager {
             self.drain_nodes(deadline).await
         };
         self.state = ManagerState::Drained;
-        self.lifecycle.set(LifecyclePhase::Drained);
         self.lifecycle.set(LifecyclePhase::Stopping);
         let _ = self.readiness.set_accepting(false);
         errors.extend(self.shutdown_nodes(deadline).await);
@@ -46,7 +45,6 @@ impl PluginManager {
         let deadline = cleanup_deadline(self.shutdown_timeout);
         let mut errors = self.drain_nodes(deadline).await;
         self.state = ManagerState::Drained;
-        self.lifecycle.set(LifecyclePhase::Drained);
         self.lifecycle.set(LifecyclePhase::Stopping);
         let _ = self.readiness.set_accepting(false);
         errors.extend(self.shutdown_nodes(deadline).await);
@@ -77,14 +75,15 @@ impl PluginManager {
         for position in self.started.iter().rev().copied() {
             let node = &mut self.nodes[position];
             let name = node.registration.id.name();
+            // 单体预算按本轮 plugin 数均分并被总 deadline 夹住，卡死的 plugin 吃不掉 drain 的窗口；
+            // hook 看到的 deadline 就是它被截断的时刻，按 `remaining()` 规划的工作不会越过上限。
+            let bound = deadline.min(Instant::now() + share);
             let context = PluginDrain::new(
                 self.app_state.clone(),
                 node.tasks.token(),
-                deadline,
+                bound,
                 self.shutdown_timeout,
             );
-            // 单体预算按本轮 plugin 数均分并被总 deadline 夹住，卡死的 plugin 吃不掉 drain 的窗口。
-            let bound = deadline.min(Instant::now() + share);
             let result = bounded_hook(bound, name, PluginPhase::BeginDrain, || {
                 node.registration.plugin.begin_drain(context)
             })

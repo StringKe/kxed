@@ -14,7 +14,8 @@ pub use identity::{
 };
 pub use identity_set::{IdentitySet, IdentitySetError, MAX_REQUEST_GUARDS};
 pub use path::{canonical_path, is_path_rule, PathPrefixTable, MAX_PATH_RULE_BYTES};
-pub use pipeline::{HttpPipelineRegistry, HttpStage, PublicHttpGraphs, SealedHttpPipeline};
+pub(crate) use pipeline::HttpPipelineRegistry;
+pub use pipeline::{HttpStage, PublicHttpGraphs, SealedHttpPipeline};
 
 #[cfg(test)]
 mod tests;

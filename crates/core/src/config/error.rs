@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -98,6 +98,29 @@ pub(crate) fn sanitized(error: &config::ConfigError) -> String {
         Error::Foreign(_) => "configuration provider failed".into(),
         _ => "configuration provider failed".into(),
     }
+}
+
+/// toml 的原文诊断会回显出错行，其中可能有 secret；只附加由 span 换算出的行列。
+pub(crate) fn file_diagnostic(path: &Path, error: &config::ConfigError) -> String {
+    let message = sanitized(error);
+    match parse_position(path, error) {
+        Some((line, column)) => format!("{message} at line {line}, column {column}"),
+        None => message,
+    }
+}
+
+fn parse_position(path: &Path, error: &config::ConfigError) -> Option<(usize, usize)> {
+    let config::ConfigError::FileParse { cause, .. } = error else {
+        return None;
+    };
+    let start = cause.downcast_ref::<toml::de::Error>()?.span()?.start;
+    let text = std::fs::read_to_string(path).ok()?;
+    let before = text.get(..start)?;
+    let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
+    Some((
+        before.matches('\n').count() + 1,
+        before[line_start..].chars().count() + 1,
+    ))
 }
 
 const SCHEMA_REASON: &str = "kxed schema: ";

@@ -28,31 +28,22 @@ impl PluginActivation {
     }
 
     pub async fn activated(&self) -> bool {
-        let mut receiver = self.receiver.clone();
-        loop {
-            match *receiver.borrow() {
-                ActivationState::Active => return true,
-                ActivationState::Closed => return false,
-                ActivationState::Staged | ActivationState::Services => {}
-            }
-            if receiver.changed().await.is_err() {
-                return false;
-            }
-        }
+        self.settled(|state| state == ActivationState::Active).await
     }
 
     pub(crate) async fn services_activated(&self) -> bool {
+        self.settled(|state| matches!(state, ActivationState::Services | ActivationState::Active))
+            .await
+    }
+
+    /// Closed 与 sender 丢弃都按未激活处理。
+    async fn settled(&self, activated: impl Fn(ActivationState) -> bool) -> bool {
         let mut receiver = self.receiver.clone();
-        loop {
-            match *receiver.borrow() {
-                ActivationState::Services | ActivationState::Active => return true,
-                ActivationState::Closed => return false,
-                ActivationState::Staged => {}
-            }
-            if receiver.changed().await.is_err() {
-                return false;
-            }
-        }
+        let settled = receiver
+            .wait_for(|state| activated(*state) || *state == ActivationState::Closed)
+            .await
+            .map(|state| activated(*state));
+        settled.unwrap_or(false)
     }
 }
 

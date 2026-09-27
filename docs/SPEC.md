@@ -121,7 +121,7 @@ Plugin hook 固定为：
 
 退出是六阶段：`build -> start -> ready -> begin_drain -> drain -> shutdown`。`begin_drain` 与 `drain` 是两轮独立的逆拓扑遍历：全部 plugin 的 `begin_drain` 都返回之后，才执行第一个 `drain`。`begin_drain` 的语义是「停止接纳，但已接纳的工作继续」：它只关闭本 plugin 的入口，不等待、不释放资源，收尾留给 `drain`。单轮 drain 做不到这件事：逆拓扑下每个 plugin 的「停止接纳」和「收尾」绑在一起，一个 plugin 还在服务已接纳工作时，它依赖的下游可能已经关掉了入口。
 
-两轮共享同一个 shutdown deadline。`begin_drain` 只占其中一段：本轮总预算是剩余时间的 25%，按本轮 plugin 数均分成单体上限，并被总 deadline 夹住，因此一个卡死的 `begin_drain` 吃不掉 `drain` 的窗口。`begin_drain` 失败不跳过其余 hook，错误进入该 plugin 的 health 并汇总到退出错误。
+两轮共享同一个 shutdown deadline。`begin_drain` 只占其中一段：本轮总预算是剩余时间的 25%，按本轮 plugin 数均分成单体上限，并被总 deadline 夹住，因此一个卡死的 `begin_drain` 吃不掉 `drain` 的窗口。`begin_drain` 收到的 `PluginDrain::deadline()` 与 `remaining()` 就是这个单体上限，`drain` 收到的才是总 deadline。`begin_drain` 失败不跳过其余 hook，错误进入该 plugin 的 health 并汇总到退出错误。
 
 自定义退出窗口在 shutdown 与 rollback 中使用同一时间范围处理：通常转换为平台可表示的绝对 deadline，溢出时沿用 Tokio duration timer 的远期 deadline，不因时间加法 panic 跳过清理。`total_budget()` 保留传入窗口，`remaining()` 以实际 deadline 为准。`slice(fraction, floor)` 的浮点计算即使遇到极大总预算也不得 panic；比例先限定在 0..=1，转换溢出时使用整数总预算作上界，最终仍受 `remaining()` 限制。正常窗口保持原有计算精度。
 

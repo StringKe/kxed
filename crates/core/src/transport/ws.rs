@@ -133,14 +133,7 @@ impl WsFrame {
     }
 }
 
-/// watch 已经是 true 时立即返回，避免只等 `changed()` 而错过 select 之前发出的关停。
+/// `wait_for` 先检查当前值，select 之前已经发出的关停不会被错过；返回的 Ref 持有读锁，立即丢弃。
 async fn wait_for_watch(shutdown: &mut watch::Receiver<bool>) {
-    if *shutdown.borrow() {
-        return;
-    }
-    while shutdown.changed().await.is_ok() {
-        if *shutdown.borrow() {
-            return;
-        }
-    }
+    let _ = shutdown.wait_for(|stopped| *stopped).await;
 }

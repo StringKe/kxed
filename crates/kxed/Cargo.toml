@@ -80,7 +80,8 @@ tower-layer = "0.3"
 tracing = "0.1"
 
 [dev-dependencies]
-kxed-event = { version = "0.1.0", path = "../../capabilities/event", features = ["testing"] }
+kxed-core = { version = "0.1.0", path = "../core", features = ["testing"] }
+kxed-event ={ version = "0.1.0", path = "../../capabilities/event", features = ["testing"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "test-util"] }
 tokio-tungstenite = "0.29"
