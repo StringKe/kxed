@@ -42,6 +42,8 @@ composition root 负责 Fabric 的创建和最终关闭；`PresencePlugin` 负�
 
 TCP session 缺失或等待 Ack 时断线，不能视为远端路由已经清理。最终 Empty 在原 deadline 内以相同 generation/revision 重试 `PeerDead` 和 `Interrupted`；期限内没有取得 Ack 就返回错误。连接恢复后，调用方仍可再次执行 drain 或 shutdown 完成同步。对端在关闭 session 之前发过 `Departing` 的情况除外：它已经清空了自己名下的路由，最终 Empty 既不发给它，也不为它重试或报错。
 
+单登录默认关闭，同一 uid 可以同时有多条连接。`PresenceRuntime::set_single_connection(true)` 打开后，同一 uid 的新 bind 在 canonical Put 提交后关闭其余连接：本机旧连接由这次 bind 摘下，其他进程上的旧连接在该进程接纳这次 Put 或 snapshot Entry 时摘下，被摘下的 sink 收到 `FrameSink::close`。关闭旧连接的是旧连接所在的进程，判断依据是该进程自己的开关，所以这是集群级设置：每个进程都要在接受连接之前打开，只在部分进程打开时，旧连接落在未打开进程上的 uid 不会被抢占。使用 kxed facade 的应用在自定义 Plugin 的 `start` 里通过 `ctx.state::<PresenceService>()` 取得 runtime 后调用。
+
 一个进程最多持有 8192 条 canonical route，与单 owner 快照的 count 上限相同。达到上限后，新 uid 的 `bind_user` 返回 `Reject::Busy` 且不改变本机状态；已由本进程持有的 uid 仍可增加连接或重绑。
 
 `PresenceRuntime::render_metrics()` 输出快照同步的失败次数（按 reason）、完成次数、当前同步失败的对端数、全量对账请求次数与 sequence 领先本机墙钟超过 24 小时而被拒的远端帧数，facade 把它并入 `/metrics`，独立组装的 host 需要自己暴露。某个对端的同步转入失败时记一条 warn，恢复时记一条 info，持续失败期间不重复告警。

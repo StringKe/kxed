@@ -22,9 +22,9 @@ impl Preempted {
 }
 
 impl PresenceRuntime {
-    /// 单登录闸门：开启后同一 uid 在全集群至多保留一条连接，后到的 bind 抢占先到的。
-    /// 默认关闭，因为多端同时在线是既有合法形态；开启后旧连接不再是「留着但收不到帧」，
-    /// 而是被所在进程主动 close。
+    /// 单登录闸门：后到的 bind 抢占先到的，旧连接由它所在的进程按本进程开关 close，
+    /// 所以只有全部进程都开启时，同一 uid 在全集群才至多保留一条连接。
+    /// 默认关闭，因为多端同时在线是既有合法形态。
     pub fn set_single_connection(&self, enabled: bool) {
         self.single_connection.store(enabled, Ordering::Release);
     }
