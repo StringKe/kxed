@@ -92,21 +92,6 @@ pub(super) fn set_key_delta(store: &Value, key: &str, value: &Value) -> isize {
     }
 }
 
-/// 数组操作先确保根下 `name` 是数组：返回这一步的增量与操作前的元素。
-pub(super) fn array_prep<'a>(store: &'a Value, name: &str) -> (isize, &'a [Value]) {
-    match store {
-        Value::Object(map) => match map.get(name) {
-            Some(Value::Array(items)) => (0, items),
-            Some(other) => (2 - signed(json_len(other)), &[]),
-            None => (signed(entry_len(name, 2) + comma(map.len())), &[]),
-        },
-        other => (
-            signed(2 + entry_len(name, 2)) - signed(json_len(other)),
-            &[],
-        ),
-    }
-}
-
 pub(super) fn push_delta(items: &[Value], item: &Value) -> isize {
     signed(json_len(item) + comma(items.len()))
 }

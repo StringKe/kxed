@@ -88,29 +88,8 @@ fn apply_call(
         return Ok(FieldApply::Ignored);
     }
     match target {
-        FIELD_ADD => {
-            let (prepare, items) = budget::array_prep(store, name);
-            if items.len() > MAX_FIELD_INDEX {
-                return Err(FieldLimit::Items);
-            }
-            let item = new_item(items, params.get(1).cloned());
-            meter.charge(|| prepare + budget::push_delta(items, &item))?;
-            array_mut(store, name).push(item);
-        }
-        FIELD_REMOVE => {
-            let index = index_param(params.get(1));
-            let (prepare, items) = budget::array_prep(store, name);
-            meter.charge(|| prepare + budget::remove_delta(items, index))?;
-            remove_item(store, name, index);
-        }
-        FIELD_REORDER => {
-            meter.charge(|| budget::array_prep(store, name).0)?;
-            reorder_item(
-                store,
-                name,
-                index_param(params.get(1)),
-                params.get(2).and_then(Value::as_i64).unwrap_or(0),
-            );
+        FIELD_ADD | FIELD_REMOVE | FIELD_REORDER => {
+            return apply_collection(store, target, name, params, meter)
         }
         FIELD_SELECT => write_path(
             store,
@@ -151,15 +130,53 @@ fn object_mut(store: &mut Value) -> &mut Map<String, Value> {
     store.as_object_mut().expect("field store object")
 }
 
-fn array_mut<'a>(store: &'a mut Value, name: &str) -> &'a mut Vec<Value> {
-    let object = object_mut(store);
-    if !object.get(name).is_some_and(Value::is_array) {
-        object.insert(name.to_string(), json!([]));
+/// 集合字段名与 `field:` 路径同构：嵌套 Repeater、TagsInput 的名字带作用域前缀，按 `.` 分段定位。
+fn apply_collection(
+    store: &mut Value,
+    target: &str,
+    name: &str,
+    params: &[Value],
+    meter: &mut Meter<'_>,
+) -> Result<FieldApply, FieldLimit> {
+    let Some(items) = get_path(store, name).and_then(Value::as_array) else {
+        // 目标还不是数组时整条走一次路径写入，落点、错型替换、路径上限与字节增量都与 `write_path` 同源。
+        let fresh = match target {
+            FIELD_ADD => vec![new_item(&[], params.get(1).cloned())],
+            _ => Vec::new(),
+        };
+        write_path(store, name, Value::Array(fresh), meter)?;
+        return Ok(FieldApply::Consumed);
+    };
+    match target {
+        FIELD_ADD => {
+            if items.len() > MAX_FIELD_INDEX {
+                return Err(FieldLimit::Items);
+            }
+            let item = new_item(items, params.get(1).cloned());
+            meter.charge(|| budget::push_delta(items, &item))?;
+            array_at(store, name).push(item);
+        }
+        FIELD_REMOVE => {
+            let index = index_param(params.get(1));
+            meter.charge(|| budget::remove_delta(items, index))?;
+            let items = array_at(store, name);
+            if index < items.len() {
+                items.remove(index);
+            }
+        }
+        _ => reorder_item(
+            array_at(store, name),
+            index_param(params.get(1)),
+            params.get(2).and_then(Value::as_i64).unwrap_or(0),
+        ),
     }
-    object
-        .get_mut(name)
+    Ok(FieldApply::Consumed)
+}
+
+fn array_at<'a>(store: &'a mut Value, path: &str) -> &'a mut Vec<Value> {
+    get_path_mut(store, path)
         .and_then(Value::as_array_mut)
-        .expect("field store array")
+        .expect("collection target was resolved as an array before the write")
 }
 
 fn new_item(items: &[Value], item: Option<Value>) -> Value {
@@ -193,15 +210,7 @@ fn next_item_key(items: &[Value]) -> String {
     (max + 1).to_string()
 }
 
-fn remove_item(store: &mut Value, name: &str, index: usize) {
-    let items = array_mut(store, name);
-    if index < items.len() {
-        items.remove(index);
-    }
-}
-
-fn reorder_item(store: &mut Value, name: &str, index: usize, direction: i64) {
-    let items = array_mut(store, name);
+fn reorder_item(items: &mut [Value], index: usize, direction: i64) {
     let next = index as i64 + direction;
     if next < 0 || next >= items.len() as i64 || index >= items.len() {
         return;
@@ -230,6 +239,18 @@ pub fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {
         current = match current {
             Value::Object(object) => object.get(segment)?,
             Value::Array(items) => items.get(index(segment)?)?,
+            _ => return None,
+        };
+    }
+    Some(current)
+}
+
+fn get_path_mut<'a>(store: &'a mut Value, path: &str) -> Option<&'a mut Value> {
+    let mut current = store;
+    for segment in path.split('.') {
+        current = match current {
+            Value::Object(object) => object.get_mut(segment)?,
+            Value::Array(items) => items.get_mut(index(segment)?)?,
             _ => return None,
         };
     }

@@ -63,6 +63,38 @@ fn collection_calls_own_array_state_without_page_handlers() {
 }
 
 #[test]
+fn collection_calls_resolve_dotted_names_as_store_paths() {
+    let mut store = json!({"members": [{"id": "1", "tags": ["rust", "alpine"]}]});
+    for step in [
+        call(FIELD_ADD, vec![json!("members.0.phones")]),
+        call(FIELD_ADD, vec![json!("members.0.phones")]),
+        call(
+            FIELD_REORDER,
+            vec![json!("members.0.phones"), json!(1), json!(-1)],
+        ),
+        call(FIELD_REMOVE, vec![json!("members.0.tags"), json!(0)]),
+        call(FIELD_ADD, vec![json!("profile.links"), Value::Null]),
+    ] {
+        assert_eq!(
+            apply_field_operation(&mut store, &step),
+            FieldApply::Consumed
+        );
+    }
+    assert_eq!(
+        store,
+        json!({
+            "members": [{"id": "1", "tags": ["alpine"], "phones": [{"id": "2"}, {"id": "1"}]}],
+            "profile": {"links": [null]},
+        })
+    );
+    assert_eq!(
+        apply_field_operation(&mut store, &call(FIELD_ADD, vec![json!("a.100000000.b")])),
+        FieldApply::Rejected
+    );
+    assert!(store.get("a").is_none());
+}
+
+#[test]
 fn wizard_and_select_calls_persist_in_the_store() {
     let mut store = json!({});
     assert_eq!(
@@ -173,6 +205,16 @@ fn bounded_steps() -> Vec<ComponentEvent> {
         call(FIELD_REMOVE, vec![json!("rows"), json!(1)]),
         call(FIELD_REMOVE, vec![json!("fresh"), json!(0)]),
         call(FIELD_REORDER, vec![json!("other"), json!(0), json!(1)]),
+        call(FIELD_ADD, vec![json!("nest.0.rows"), json!("kind")]),
+        call(FIELD_ADD, vec![json!("nest.0.rows")]),
+        call(
+            FIELD_REORDER,
+            vec![json!("nest.0.rows"), json!(0), json!(1)],
+        ),
+        call(FIELD_REMOVE, vec![json!("nest.0.rows"), json!(0)]),
+        call(FIELD_ADD, vec![json!("grid.0"), json!(1)]),
+        call(FIELD_ADD, vec![json!("solo.7")]),
+        call(FIELD_REMOVE, vec![json!("status.value"), json!(0)]),
         call(FIELD_SELECT, vec![json!("status.value"), json!("open")]),
         call(FIELD_NEXT, vec![json!("wizard")]),
         call(FIELD_PREV, vec![json!("wizard")]),

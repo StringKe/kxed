@@ -7,17 +7,23 @@ fn file(token: &str, content_type: &str, size: u64) -> Value {
 
 #[test]
 fn descriptors_rejected_by_the_upload_policy_fail_validation() {
-    let avatar = FileUpload::make("avatar").image().max_size(512);
+    let avatar = FileUpload::make("avatar")
+        .label("头像")
+        .image()
+        .max_size(512);
     let validator = Validator::new().field(&avatar);
 
     let pdf = json!({"avatar": file("uploads/a.pdf", "application/pdf", 5 * 1024 * 1024)});
-    assert_eq!(validator.run(&pdf)["avatar"], ["Unsupported file type"]);
+    assert_eq!(validator.run(&pdf)["avatar"], ["头像 的文件类型不受支持。"]);
     let large = json!({"avatar": file("uploads/a.png", "image/png", 600 * 1024)});
-    assert_eq!(validator.run(&large)["avatar"], ["File is too large"]);
+    assert_eq!(
+        validator.run(&large)["avatar"],
+        ["头像 超过允许的文件大小。"]
+    );
     let tampered = json!({"avatar": file("../../etc/passwd", "image/png", 1)});
     assert_eq!(
         validator.run(&tampered)["avatar"],
-        ["Rejected file reference"]
+        ["头像 的文件引用无效。"]
     );
     let smuggled = json!({"avatar": [file("uploads/a.png", "image/png", 1), file("uploads/b.pdf", "application/pdf", 1)]});
     assert!(validator.run(&smuggled).contains_key("avatar"));
@@ -29,6 +35,7 @@ fn descriptors_rejected_by_the_upload_policy_fail_validation() {
 #[test]
 fn multiple_uploads_reject_any_single_bad_descriptor() {
     let docs = FileUpload::make("docs")
+        .validation_attribute("附件")
         .multiple()
         .min_size(1)
         .token_prefix("uploads/");
@@ -37,7 +44,10 @@ fn multiple_uploads_reject_any_single_bad_descriptor() {
     let ok = json!({"docs": [file("uploads/a.pdf", "application/pdf", 2048), file("uploads/b.pdf", "application/pdf", 4096)]});
     assert!(validator.is_valid(&ok));
     let small = json!({"docs": [file("uploads/a.pdf", "application/pdf", 2048), file("uploads/b.pdf", "application/pdf", 10)]});
-    assert_eq!(validator.run(&small)["docs"], ["File is too small"]);
+    assert_eq!(
+        validator.run(&small)["docs"],
+        ["附件 小于允许的最小文件大小。"]
+    );
     let foreign = json!({"docs": [file("other/a.pdf", "application/pdf", 2048)]});
-    assert_eq!(validator.run(&foreign)["docs"], ["Rejected file reference"]);
+    assert_eq!(validator.run(&foreign)["docs"], ["附件 的文件引用无效。"]);
 }

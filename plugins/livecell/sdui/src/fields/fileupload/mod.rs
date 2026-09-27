@@ -152,7 +152,7 @@ impl FileUpload {
                     return Ok(());
                 };
                 match descriptor::violation(value, multiple.get(ctx), &limits.resolve(ctx)) {
-                    Some(reason) => Err(reason.to_string()),
+                    Some(reason) => Err(descriptor::rule_message(reason).to_string()),
                     None => Ok(()),
                 }
             }));

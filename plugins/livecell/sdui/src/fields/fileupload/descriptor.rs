@@ -10,6 +10,16 @@ pub(super) const TOO_LARGE: &str = "File is too large";
 pub(super) const TOO_SMALL: &str = "File is too small";
 pub(super) const UNSUPPORTED: &str = "Unsupported file type";
 
+/// 规则拒绝进字段错误，与同 crate 其它规则一样带 `:attribute`；列表里的被拒说明仍用上面的短文案。
+pub(super) fn rule_message(reason: &str) -> &'static str {
+    match reason {
+        TOO_LARGE => ":attribute 超过允许的文件大小。",
+        TOO_SMALL => ":attribute 小于允许的最小文件大小。",
+        UNSUPPORTED => ":attribute 的文件类型不受支持。",
+        _ => ":attribute 的文件引用无效。",
+    }
+}
+
 /// 应用注入的 token 校验，例如验签。抽成别名是为了让持有它的结构保持可读的类型形状。
 pub(super) type TokenCheck = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 
