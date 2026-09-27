@@ -11,7 +11,7 @@ mod tests;
 pub use item::{RepeaterColumn, RepeaterItem};
 
 use crate::schema::{
-    field::Field, field_api::field_builders, nested::RenderedPaths, validation::Rule, Closure,
+    field::Field, field_api::field_builders, nested::collecting, validation::Rule, Closure,
     ClosureCtx, ElementKind, IntoClosure, IntoSchema, Schema, SchemaComponent, SchemaNode,
     SchemaSource,
 };
@@ -277,16 +277,19 @@ impl Repeater {
 
     pub(super) fn plan(&self, ctx: &ClosureCtx<'_>, count: usize) -> ItemPlan {
         let simple = self.layout() == RepeaterLayout::Simple;
+        // 一维数组的 clone 会把标量当 block kind 推进 store，因此只在对象数组下开放。
+        let cloneable = !simple && self.cloneable.get(ctx);
         ItemPlan {
             count,
             reorderable: self.reorderable.get(ctx),
             deletable: count > self.min_items.unwrap_or(0),
-            // 一维数组的 clone 会把标量当 block kind 推进 store，因此只在对象数组下开放。
-            cloneable: !simple && self.cloneable.get(ctx),
+            cloneable,
             addable: self.max_items.is_none_or(|maximum| count < maximum),
             collapsible: self.collapsible.get(ctx),
             collapsed: self.collapsed.get(ctx),
-            clones: RenderedPaths::default(),
+            clone_payload: cloneable
+                && !collecting(ctx)
+                && self.add_name(ctx).starts_with("$field."),
         }
     }
 }
@@ -301,7 +304,8 @@ pub(super) struct ItemPlan {
     pub addable: bool,
     pub collapsible: bool,
     pub collapsed: bool,
-    pub clones: RenderedPaths,
+    /// 复制按钮带条目值时，条目渲染要顺带记下页面可见的字段路径。
+    pub clone_payload: bool,
 }
 
 fn item_count(value: Option<&Value>) -> usize {

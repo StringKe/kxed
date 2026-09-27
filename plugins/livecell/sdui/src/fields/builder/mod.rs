@@ -9,11 +9,8 @@ mod tests;
 pub use block::{BuilderBlock, BuilderType};
 
 use crate::schema::{
-    field::Field,
-    field_api::field_builders,
-    nested::{collecting, RenderedPaths},
-    validation::Rule,
-    Closure, ClosureCtx, ElementKind, IntoClosure,
+    field::Field, field_api::field_builders, nested::collecting, validation::Rule, Closure,
+    ClosureCtx, ElementKind, IntoClosure,
 };
 use crate::Html;
 use serde_json::Value;
@@ -175,14 +172,17 @@ impl Builder {
     }
 
     pub(super) fn block_plan(&self, ctx: &ClosureCtx<'_>, count: usize) -> BlockPlan {
+        let cloneable = self.cloneable.get(ctx);
         BlockPlan {
             count,
-            cloneable: self.cloneable.get(ctx),
+            cloneable,
             addable: self.max_items.is_none_or(|maximum| count < maximum),
             collapsible: self.collapsible.get(ctx),
             collapsed: self.collapsed.get(ctx),
             previews: !collecting(ctx) && self.previews.get(ctx),
-            clones: RenderedPaths::default(),
+            clone_payload: cloneable
+                && !collecting(ctx)
+                && self.add_name(ctx).starts_with("$field."),
         }
     }
 
@@ -207,7 +207,8 @@ pub(super) struct BlockPlan {
     pub collapsible: bool,
     pub collapsed: bool,
     pub previews: bool,
-    pub clones: RenderedPaths,
+    /// 复制按钮带块值时，块体渲染要顺带记下页面可见的字段路径。
+    pub clone_payload: bool,
 }
 
 fn resolve(action: &Option<Closure<String>>, default: &str, ctx: &ClosureCtx<'_>) -> String {

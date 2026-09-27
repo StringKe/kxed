@@ -24,6 +24,7 @@ pub use reference::item_key;
 pub(crate) use reference::snapshot;
 use reference::ITEM_REF;
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 pub use view::FieldView;
 
 pub const FIELD_ADD: &str = "$field.add";
@@ -72,28 +73,66 @@ pub(crate) fn apply_field_operation_within(
     apply(store, event, base, &mut Meter::bounded(used, limit))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Write {
+    /// `field:` 路径：沿用浏览器 setPath 合同，下标越界时补齐。
+    Value,
+    Collection,
+    /// 条目内控件的写入：名字里的下标都来自渲染过的条目，不允许补出新条目。
+    Scoped,
+}
+
+/// 每种字段操作实际写入的 store 路径，集合物化与下标判定都以它为准。
+fn write_target(event: &ComponentEvent) -> Option<(Cow<'_, str>, Write)> {
+    let params = match &event.operation {
+        ComponentOperation::Update { .. } => {
+            return field_path(&event.target).map(|path| (Cow::Borrowed(path), Write::Value))
+        }
+        ComponentOperation::Call { params, .. } => params,
+    };
+    let name = params
+        .first()
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())?;
+    match event.target.as_str() {
+        FIELD_ADD | FIELD_REMOVE | FIELD_REORDER => Some((Cow::Borrowed(name), Write::Collection)),
+        FIELD_SELECT | FIELD_NEXT | FIELD_PREV => Some((Cow::Borrowed(name), Write::Scoped)),
+        FIELD_LOAD_MORE => Some((Cow::Owned(format!("{name}:page")), Write::Scoped)),
+        _ => None,
+    }
+}
+
 fn apply(
     store: &mut Value,
     event: &ComponentEvent,
     base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
-    if !merge::materialize(store, event, base, meter)? {
+    let Some((path, write)) = write_target(event) else {
+        return Ok(FieldApply::Ignored);
+    };
+    if !merge::materialize(store, &path, write == Write::Collection, base, meter)? {
         return Ok(FieldApply::Dropped);
+    }
+    if write == Write::Scoped {
+        let segments: Vec<&str> = path.split('.').collect();
+        if segments.len() > 1 && !path_within_limits(&segments) {
+            return Err(FieldLimit::Path);
+        }
+        if !merge::indices_exist(store, &segments) {
+            return Ok(FieldApply::Dropped);
+        }
     }
     match &event.operation {
         ComponentOperation::Update { value } => {
-            let Some(path) = field_path(&event.target) else {
-                return Ok(FieldApply::Ignored);
-            };
-            let Some(value) = rebind(store, path, value.clone(), base) else {
+            let Some(value) = rebind(store, &path, value.clone(), base) else {
                 return Ok(FieldApply::Dropped);
             };
-            write_path(store, path, value, meter)?;
+            write_path(store, &path, value, meter)?;
             Ok(FieldApply::Written)
         }
         ComponentOperation::Call { params, .. } => {
-            apply_call(store, &event.target, params, base, meter)
+            apply_call(store, &event.target, &path, params, base, meter)
         }
     }
 }
@@ -101,33 +140,27 @@ fn apply(
 fn apply_call(
     store: &mut Value,
     target: &str,
+    path: &str,
     params: &[Value],
     base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<FieldApply, FieldLimit> {
-    let name = params.first().and_then(Value::as_str).unwrap_or("");
-    if name.is_empty() {
-        return Ok(FieldApply::Ignored);
-    }
     match target {
         FIELD_ADD | FIELD_REMOVE | FIELD_REORDER => {
-            return apply_collection(store, target, name, params, base, meter)
+            return apply_collection(store, target, path, params, base, meter)
         }
         FIELD_SELECT => {
             let value = params.get(1).cloned().unwrap_or(Value::Null);
-            let Some(value) = rebind(store, name, value, base) else {
+            let Some(value) = rebind(store, path, value, base) else {
                 return Ok(FieldApply::Dropped);
             };
-            write_path(store, name, value, meter)?
+            write_path(store, path, value, meter)?
         }
-        FIELD_NEXT => step(store, name, 1, meter)?,
-        FIELD_PREV => step(store, name, -1, meter)?,
+        FIELD_NEXT => step(store, path, 1, meter)?,
+        FIELD_PREV => step(store, path, -1, meter)?,
         FIELD_LOAD_MORE => {
-            let page_key = format!("{name}:page");
-            let page = get_path(store, &page_key)
-                .and_then(Value::as_u64)
-                .unwrap_or(0);
-            write_path(store, &page_key, json!(page.saturating_add(1)), meter)?;
+            let page = get_path(store, path).and_then(Value::as_u64).unwrap_or(0);
+            write_path(store, path, json!(page.saturating_add(1)), meter)?;
         }
         _ => return Ok(FieldApply::Ignored),
     }

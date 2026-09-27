@@ -33,10 +33,7 @@ impl Builder {
         }
         let control = {
             let ctx = prepared.ctx();
-            let mut plan = self.block_plan(&ctx, blocks.len());
-            if plan.cloneable && self.add_name(&ctx).starts_with("$field.") {
-                plan.clones = RenderedPaths::of(&self.field, context);
-            }
+            let plan = self.block_plan(&ctx, blocks.len());
             let rendered = blocks
                 .iter()
                 .zip(&identities)
@@ -107,13 +104,14 @@ impl Builder {
             let open = if plan.collapsed { "false" } else { "true" };
             shell = shell.attr("x-data", format!("{{open:{open}}}"));
         }
+        let (body, rendered) =
+            RenderedPaths::record(&block_ctx, &scope, plan.clone_payload, |block_ctx| {
+                self.block_body(block, kind, block_ctx, plan)
+            });
         let header = self
             .block_header(block, kind, &block_ctx, plan)
-            .child(self.block_actions(prepared, ctx, identity, index, plan));
-        shell
-            .child(header)
-            .child(self.block_body(block, kind, &block_ctx, plan))
-            .to_html()
+            .child(self.block_actions(prepared, ctx, identity, index, plan, &rendered));
+        shell.child(header).child(body).to_html()
     }
 
     fn block_header(
@@ -174,10 +172,9 @@ impl Builder {
         identity: &(String, String),
         index: usize,
         plan: &BlockPlan,
+        rendered: &RenderedPaths,
     ) -> HtmlDiv {
-        let stored = plan
-            .clones
-            .project(index, stored_blocks(ctx, &prepared.name).get(index));
+        let stored = rendered.project(stored_blocks(ctx, &prepared.name).get(index));
         let target = BlockTarget {
             name: &prepared.name,
             index,

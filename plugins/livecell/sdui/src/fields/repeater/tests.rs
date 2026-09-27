@@ -126,6 +126,49 @@ fn cloning_carries_only_the_fields_the_page_rendered() {
     assert!(!html.contains("hidden-note"), "{html}");
 }
 
+/// 复制按钮的 payload 取自正常渲染本身：打开 cloneable 不能让条目子字段多渲染一遍。
+#[test]
+fn cloneable_items_render_their_fields_once_and_clone_nested_rendered_fields() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    let state = json!({"members": [
+        {"id": "1", "email": "a@b.c", "phones": [{"id": "p", "number": "555", "pin": "0000"}]},
+        {"id": "2", "email": "d@e.f", "phones": []},
+    ]});
+    let render = |cloneable: bool| {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&calls);
+        let number = TextInput::make("number").label(move |_: &ClosureCtx<'_>| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            "Number".to_string()
+        });
+        let mut phones = Repeater::make("phones").schema(Schema::new().component(number));
+        let mut members = Repeater::make("members");
+        if cloneable {
+            phones = phones.cloneable();
+            members = members.cloneable();
+        }
+        let members = members.schema(
+            Schema::new()
+                .component(TextInput::make("email"))
+                .component(phones),
+        );
+        let html = with_state(state.clone(), |ctx: &ClosureCtx<'_>| {
+            members.render_with_context(ctx).into_string()
+        });
+        (html, calls.load(Ordering::SeqCst))
+    };
+    let (plain, plain_calls) = render(false);
+    let (html, calls) = render(true);
+    assert!(plain_calls > 0, "{plain}");
+    assert_eq!(calls, plain_calls, "cloneable added a render pass");
+    assert!(
+        html.contains("[&quot;members&quot;,{&quot;email&quot;:&quot;a@b.c&quot;,&quot;phones&quot;:[{&quot;number&quot;:&quot;555&quot;}]}]"),
+        "{html}"
+    );
+    assert!(!html.contains("0000"), "{html}");
+}
+
 #[test]
 fn item_label_falls_back_to_content_and_stays_per_item() {
     let html = with_state(

@@ -2,7 +2,7 @@
 //! 折叠在这里没有落点，`<tr>` 藏起来会让表头与数据列数对不上，因此 table 模式忽略折叠声明。
 
 use super::{ItemPlan, Repeater, RepeaterItem};
-use crate::schema::{prepared::PreparedField, ClosureCtx, ElementKind};
+use crate::schema::{nested::RenderedPaths, prepared::PreparedField, ClosureCtx, ElementKind};
 use crate::{Html, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr, ToHtml};
 
 impl Repeater {
@@ -78,19 +78,25 @@ impl Repeater {
         if let Some(label) = self.item_label_for(item, &item_ctx) {
             row = row.data("repeater-label", label);
         }
-        for column in self.columns() {
-            row = row.child(
-                HtmlTd::new()
-                    .class(ElementKind::REPEATER_TABLE_CELL.default_classes())
-                    .child(column.schema.get(&item_ctx).render(&item_ctx)),
-            );
-        }
-        row.child(
-            HtmlTd::new().child(
-                self.item_actions(prepared, ctx, index, key)
-                    .render(plan, ElementKind::REPEATER_ACTIONS),
-            ),
-        )
-        .to_html()
+        let (cells, rendered) =
+            RenderedPaths::record(&item_ctx, &scope, plan.clone_payload, |item_ctx| {
+                self.columns()
+                    .iter()
+                    .map(|column| {
+                        HtmlTd::new()
+                            .class(ElementKind::REPEATER_TABLE_CELL.default_classes())
+                            .child(column.schema.get(item_ctx).render(item_ctx))
+                            .to_html()
+                    })
+                    .collect::<Vec<_>>()
+            });
+        row.children(cells)
+            .child(
+                HtmlTd::new().child(
+                    self.item_actions(prepared, ctx, index, key, &rendered)
+                        .render(plan, ElementKind::REPEATER_ACTIONS),
+                ),
+            )
+            .to_html()
     }
 }

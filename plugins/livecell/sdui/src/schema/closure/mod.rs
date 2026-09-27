@@ -1,7 +1,7 @@
 mod value;
 pub use value::{Closure, IntoClosure};
 
-use super::nested::Collector;
+use super::nested::{Collector, PathSink};
 use crate::{RenderOperation, Viewer};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -19,6 +19,7 @@ pub struct ClosureCtx<'a> {
     operation: RenderOperation,
     restore: bool,
     collector: Option<&'a Collector>,
+    paths: Option<&'a PathSink>,
 }
 
 impl<'a> ClosureCtx<'a> {
@@ -34,6 +35,7 @@ impl<'a> ClosureCtx<'a> {
             operation: RenderOperation::Direct,
             restore: false,
             collector: None,
+            paths: None,
         }
     }
 
@@ -49,6 +51,7 @@ impl<'a> ClosureCtx<'a> {
             operation: RenderOperation::Direct,
             restore: false,
             collector: None,
+            paths: None,
         }
     }
 
@@ -68,6 +71,7 @@ impl<'a> ClosureCtx<'a> {
             operation: RenderOperation::Direct,
             restore: false,
             collector: None,
+            paths: None,
         }
     }
 
@@ -89,6 +93,7 @@ impl<'a> ClosureCtx<'a> {
             operation,
             restore,
             collector: None,
+            paths: None,
         }
     }
 
@@ -108,6 +113,7 @@ impl<'a> ClosureCtx<'a> {
             operation: self.operation,
             restore: self.restore,
             collector: self.collector,
+            paths: self.paths,
         }
     }
 
@@ -125,6 +131,7 @@ impl<'a> ClosureCtx<'a> {
             operation: self.operation,
             restore: self.restore,
             collector: self.collector,
+            paths: self.paths,
         }
     }
 
@@ -180,6 +187,7 @@ impl<'a> ClosureCtx<'a> {
             operation: self.operation,
             restore: self.restore,
             collector: self.collector,
+            paths: self.paths,
         }
     }
 
@@ -190,14 +198,26 @@ impl<'a> ClosureCtx<'a> {
         context
     }
 
+    /// 收集渲染的 HTML 会被丢弃，其中的字段不能算作页面渲染过的路径。
     pub(crate) fn collecting_into<'b>(&'b self, collector: &'b Collector) -> ClosureCtx<'b> {
         let mut context: ClosureCtx<'b> = *self;
         context.collector = Some(collector);
+        context.paths = None;
         context
     }
 
     pub(crate) const fn collector(&self) -> Option<&'a Collector> {
         self.collector
+    }
+
+    pub(crate) fn recording_into<'b>(&'b self, paths: &'b PathSink) -> ClosureCtx<'b> {
+        let mut context: ClosureCtx<'b> = *self;
+        context.paths = Some(paths);
+        context
+    }
+
+    pub(crate) const fn paths(&self) -> Option<&'a PathSink> {
+        self.paths
     }
 
     pub(crate) fn qualify(&self, name: &str) -> String {

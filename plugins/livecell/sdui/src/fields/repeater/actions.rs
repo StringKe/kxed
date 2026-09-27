@@ -37,7 +37,7 @@ impl ItemActions<'_> {
             actions = actions.child(self.step(1, "Move down"));
         }
         if plan.cloneable {
-            actions = actions.child(self.clone_button(plan));
+            actions = actions.child(self.clone_button());
         }
         if plan.deletable {
             actions = actions.child(self.remove());
@@ -62,10 +62,9 @@ impl ItemActions<'_> {
 
     /// 复制走的是新增动作：runtime 的 `$field.add` 收到对象会补一个新 `id`，
     /// 因此必须先剥掉原 `id`，否则两条记录共用一个 morph 键。payload 只含本条渲染过的字段。
-    fn clone_button(&self, plan: &ItemPlan) -> HtmlButton {
+    fn clone_button(&self) -> HtmlButton {
         let params = if self.add.starts_with("$field.") {
-            let rendered = plan.clones.project(self.index, self.payload.as_ref());
-            json!([self.name, without_identity(rendered.as_ref())])
+            json!([self.name, without_identity(self.payload.as_ref())])
         } else {
             json!([self.index, self.key])
         };

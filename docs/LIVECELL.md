@@ -261,14 +261,14 @@ expiry/shutdown -> drop -> leave all topics -> release state
 
 ### 7.1 field store 与集合引用
 
-field store 只记客户端写过的路径。下标写入与 `$field.add`、`$field.remove`、`$field.reorder` 在 store 缺目标数组时先建立这份数组再改，建立只依据最近一次渲染的集合登记：集合字段渲染时调用 `store::rendered::show(path)`（按合并视图里的数组渲染）或 `store::rendered::declare(path, items)`（按声明值渲染），SDUI 的 Repeater、Builder、TagsInput 与 KeyValue 在字段可见时自动登记，自定义组件渲染集合时自行登记。设计要保证四条性质：
+field store 只记客户端写过的路径。下标写入与全部 `$field.*` 调用（`add`、`remove`、`reorder`、`select`、`next`、`prev`、`loadMore`，后者的写入路径是 `{name}:page`）在 store 缺目标数组时先建立这份数组再改，建立只依据最近一次渲染的集合登记：集合字段渲染时调用 `store::rendered::show(path)`（按合并视图里的数组渲染）或 `store::rendered::declare(path, items)`（按声明值渲染），SDUI 的 Repeater、Builder、TagsInput 与 KeyValue 在字段可见时自动登记，自定义组件渲染集合时自行登记。设计要保证四条性质：
 
 1. store 与快照不带页面没有为该 viewer 渲染的组件数据。按视图登记的集合里，组件 state 的条目只写成引用：有唯一身份（`id` 优先，其次 `key`，字符串或整数，即 Repeater 与 Builder 的 morph key，`store::item_key` 给出同一规则）的对象写 `{"$ref": {"key": 身份}}`；没有唯一身份的对象与数组写 `{"$ref": {"fp": 指纹}}`，指纹是进程内随机密钥的 SipHash，不可逆；标量就是集合字段渲染出的值，按值拷入。按声明值登记的集合拷入声明值。组件 state 里有数组却没有视图登记时，写入整条丢弃（`FieldApply::Dropped`），不建引用也不以只含一条的新数组盖掉其余条目。
 2. 引用绑定身份，不绑定位置。合并视图与重挂回放都按 key 或指纹在同一层的组件 state 数组里找条目，再叠上 store 里的覆写；任一引用找不到条目，或同一条目被引用两次，整份 store 数组让位给组件 state，不会错位也不会出现 `null` 条目。保存后重挂、排序变化或并发删改因此只会让过期的集合整份回到新取回的记录。指纹只在同一进程内可匹配：没有身份的条目跨进程重挂时整份丢弃，需要跨进程保留编辑的集合条目应带 `id` 或 `key`。
 3. 客户端写入的引用在落地前重新绑定：只接受落在按视图登记的集合（嵌套集合按下标换成 `*` 的路径形状比对）且绑得上、每个条目至多一次的引用，否则该数组整份丢弃；写入整条丢弃时 store 不变。引用按它绑定条目的序列化长度计入 `max_field_store_bytes`，该长度只存在于服务端 store（`$ref.bytes`），快照里去掉；路径段 `$ref` 只有服务端能写。数组元素之外位置上的 `$ref` 键与 `$field.add` 新条目里的引用一律去掉。
 4. 表单提交页面展示的取值。`FieldView::merge(state, scope)` 先按 `merge_schema` 把 store 叠在组件 state 上，再为按声明值展示、视图里仍没有数组的集合补上声明值；`FormState::current(context.fields())` 与 `submit` 取的就是它，用户没动过的声明值集合同样进入提交面。
 
-路径途中的数组下标越界时不补齐元素，过期的 remove、reorder 不写 store，add 只新建末段数组。
+路径途中的数组下标越界时不补齐元素，过期的 remove、reorder 不写 store，add 只新建末段数组；`select`、`next`、`prev`、`loadMore` 的名字里任一下标指向不存在的条目时整条丢弃（`FieldApply::Dropped`），Repeater 条目内控件发出的 `items.1.date` 这类名字因此不会补出空条目。
 
 ## 8. 多进程与部署
 

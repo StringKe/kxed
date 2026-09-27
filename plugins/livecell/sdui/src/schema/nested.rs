@@ -19,7 +19,21 @@ pub(crate) struct NestedField {
     pub field: Field,
 }
 
+/// 正常渲染时按条目记下页面可见渲染过的字段名。
+pub(crate) type PathSink = Mutex<Vec<String>>;
+
 pub(crate) fn record(context: &ClosureCtx<'_>, name: &str, field: &Field) {
+    if let Some(paths) = context.paths() {
+        if field
+            .visible
+            .get(&context.for_field(name, field.state.as_deref()))
+        {
+            paths
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(name.to_string());
+        }
+    }
     if let Some(collector) = context.collector() {
         collector
             .lock()
@@ -65,38 +79,55 @@ pub(crate) fn register_rendered(
     }
 }
 
-/// 容器每个条目里页面可见渲染过的子字段路径，按条目下标分组。复制按钮的 payload 只取这些路径，
-/// 装载记录里未渲染的键因此不会经 HTML 属性出现在页面上，也不会被复制进新条目。
+/// 一个条目在本次正常渲染里页面可见的子字段路径。复制按钮的 payload 只取这些路径，装载记录里
+/// 未渲染的键（包括预览块里没有出现的表单字段）因此不会经 HTML 属性出现在页面上。
 #[derive(Default)]
-pub(crate) struct RenderedPaths(PathTree);
+pub(crate) struct RenderedPaths(Option<PathTree>);
 
 #[derive(Default)]
 struct PathTree(BTreeMap<String, PathTree>);
 
 impl RenderedPaths {
-    /// 收集渲染里再次收集会无限递归，且那次 HTML 会被丢弃，因此直接返回空集。
-    pub(crate) fn of(field: &Field, context: &ClosureCtx<'_>) -> Self {
-        if collecting(context) {
-            return Self::default();
+    /// 渲染条目 `scope`，`enabled` 时顺带记下其中的字段路径；外层条目同样需要这些路径，因此转交给外层。
+    pub(crate) fn record<T>(
+        context: &ClosureCtx<'_>,
+        scope: &str,
+        enabled: bool,
+        render: impl FnOnce(&ClosureCtx<'_>) -> T,
+    ) -> (T, Self) {
+        if !enabled {
+            return (render(context), Self::default());
         }
-        let prefix = format!("{}.", field.prepare(context).name);
-        let mut tree = PathTree::default();
-        for nested in expand(field, context) {
-            let Some(relative) = nested.name.strip_prefix(&prefix) else {
-                continue;
+        let sink = PathSink::default();
+        let output = render(&context.recording_into(&sink));
+        let names = sink.into_inner().unwrap_or_else(PoisonError::into_inner);
+        let mut tree = None;
+        for name in &names {
+            let relative = match name.strip_prefix(scope) {
+                Some("") => "",
+                Some(rest) => match rest.strip_prefix('.') {
+                    Some(relative) => relative,
+                    None => continue,
+                },
+                None => continue,
             };
-            let scope = context.for_scope(&nested.scope);
-            let prepared = nested.field.prepare(&scope);
-            if nested.field.visible.get(&prepared.ctx()) {
-                tree.insert(relative.split('.'));
+            let root = tree.get_or_insert_with(PathTree::default);
+            if !relative.is_empty() {
+                root.insert(relative.split('.'));
             }
         }
-        Self(tree)
+        if let Some(outer) = context.paths() {
+            outer
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend(names);
+        }
+        (output, Self(tree))
     }
 
-    /// 第 `index` 个条目只保留渲染过的路径；该条目没有任何渲染字段时为 None。
-    pub(crate) fn project(&self, index: usize, item: Option<&Value>) -> Option<Value> {
-        self.0 .0.get(&index.to_string())?.prune(item?)
+    /// 条目只保留渲染过的路径；条目没有任何渲染字段时为 None。
+    pub(crate) fn project(&self, item: Option<&Value>) -> Option<Value> {
+        self.0.as_ref()?.prune(item?)
     }
 }
 

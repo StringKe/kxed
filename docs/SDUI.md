@@ -322,7 +322,7 @@ if !contact::validator().report(&self.form, context) {
 
 选项类字段 `Select`、`ToggleButtons` 与 `CheckboxList` 的已选值经 `Field::bind_values` 取得，遵守 `Field::bind` 的同一合同：合并视图里该字段已有取值（字符串、数字、布尔或它们的数组，空数组表示清空）时以它为准，`value`/`values` 只是 default。标量字段走 `bind`，`Checkbox` 与 `Toggle` 走 `bind_bool`；自定义字段读取声明值时同样只经这三个入口。
 
-`Repeater` 与 `Builder` 的复制按钮经 `$field.add` 新增条目时，payload 只含该条目里页面可见渲染过的子字段（`Builder` 另带 `kind`），装载记录里未渲染的键不写进 HTML，也不复制进新条目。
+`Repeater` 与 `Builder` 的复制按钮经 `$field.add` 新增条目时，payload 只含该条目里页面可见渲染过的子字段（`Builder` 另带 `kind`），装载记录里未渲染的键不写进 HTML，也不复制进新条目。路径在条目的正常渲染中顺带记录，不另做一遍渲染；以预览形态展示的块没有渲染表单字段，复制出的新块只带 `kind`。
 
 `format_state_using` 与 `after_state_hydrated` 是水合钩子。取值路径固定为 raw -> `after_state_hydrated` -> state，再 state -> `format_state` -> 渲染文本，无论值来自 field store 还是 `value(...)` 声明的 default 都生效。`bind_bool` 同样跑状态钩子，但 checkbox 没有展示文本，`format_state` 在这条路径上没有落点。
 

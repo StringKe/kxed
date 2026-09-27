@@ -225,6 +225,64 @@ fn collection_calls_start_from_the_referenced_array() {
 }
 
 #[test]
+fn every_field_call_scoped_to_an_item_keeps_the_rendered_collection() {
+    let load = || {
+        json!({"items": [
+            {"id": "a", "date": "2026-01-01", "note": "A"},
+            {"id": "b", "date": "2026-02-02", "note": "B"},
+            {"id": "c", "note": "C"},
+        ]})
+    };
+    let collections: RenderedCollections = [("items".to_string(), RenderedCollection::View)].into();
+    let base = CollectionBase::lazy(&load).with_collections(&collections);
+    let item = |extra: Value| {
+        let mut item = json!({"id": "b", "date": "2026-02-02", "note": "B"});
+        item.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        item
+    };
+    let table = [
+        (FIELD_ADD, vec![], item(json!({"date": [{"id": "1"}]}))),
+        (FIELD_REMOVE, vec![json!(0)], item(json!({}))),
+        (FIELD_REORDER, vec![json!(0), json!(1)], item(json!({}))),
+        (
+            FIELD_SELECT,
+            vec![json!("2026-10")],
+            item(json!({"date": "2026-10"})),
+        ),
+        (FIELD_NEXT, vec![], item(json!({"date": 1}))),
+        (FIELD_PREV, vec![], item(json!({"date": 0}))),
+        (FIELD_LOAD_MORE, vec![], item(json!({"date:page": 1}))),
+    ];
+    for (target, rest, expected) in table {
+        let event = |name: &str| {
+            let mut params = vec![json!(name)];
+            params.extend(rest.clone());
+            call(target, params)
+        };
+        let mut store = json!({});
+        let applied = apply_field_operation_with(&mut store, &event("items.1.date"), &base);
+        assert_eq!(applied, FieldApply::Consumed, "{target}");
+        let view = merge_schema(load(), &store);
+        assert_eq!(
+            view["items"],
+            json!([load()["items"][0], expected, load()["items"][2]]),
+            "{target} rewrote the collection"
+        );
+
+        // 过期按钮指向已不存在的条目：不补出空条目。
+        let mut store = json!({});
+        apply_field_operation_with(&mut store, &event("items.5.date"), &base);
+        assert_eq!(
+            merge_schema(load(), &store),
+            load(),
+            "{target} padded a stale item"
+        );
+    }
+}
+
+#[test]
 fn stale_collection_calls_do_not_pad_a_shorter_parent_array() {
     let mut store =
         json!({"members": [{"id": "1", "phones": ["p"]}, {"id": "2", "phones": ["q"]}]});

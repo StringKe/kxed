@@ -30,10 +30,7 @@ impl Repeater {
         }
         let control = {
             let ctx = prepared.ctx();
-            let mut plan = self.plan(&ctx, items.len());
-            if plan.cloneable && self.add_name(&ctx).starts_with("$field.") {
-                plan.clones = RenderedPaths::of(&self.field, context);
-            }
+            let plan = self.plan(&ctx, items.len());
             let layout = self.layout();
             let body = match layout {
                 RepeaterLayout::Table => self.table_body(&prepared, &ctx, &items, &keys, &plan),
@@ -118,6 +115,7 @@ impl Repeater {
         ctx: &ClosureCtx<'_>,
         index: usize,
         key: &'a str,
+        rendered: &RenderedPaths,
     ) -> ItemActions<'a> {
         ItemActions {
             reorder: self.reorder_name(ctx),
@@ -126,7 +124,7 @@ impl Repeater {
             name: &prepared.name,
             index,
             key,
-            payload: stored_items(ctx, &prepared.name).get(index).cloned(),
+            payload: rendered.project(stored_items(ctx, &prepared.name).get(index)),
         }
     }
 
@@ -145,11 +143,14 @@ impl Repeater {
             .map(|(index, (item, key))| {
                 let scope = format!("{}.{}", prepared.name, index);
                 let item_ctx = ctx.for_scope(&scope);
+                let (content, rendered) =
+                    RenderedPaths::record(&item_ctx, &scope, plan.clone_payload, |item_ctx| {
+                        item.schema.get(item_ctx).render(item_ctx)
+                    });
                 let header = self.item_header(item, &item_ctx, plan).child(
-                    self.item_actions(prepared, ctx, index, key)
+                    self.item_actions(prepared, ctx, index, key, &rendered)
                         .render(plan, ElementKind::REPEATER_ACTIONS),
                 );
-                let content = item.schema.get(&item_ctx).render(&item_ctx);
                 item_shell(ElementKind::REPEATER_ITEM, prepared, key, plan)
                     .child(header)
                     .child(collapsible_body(content, plan))
@@ -200,7 +201,7 @@ impl Repeater {
                 item_shell(ElementKind::REPEATER_SIMPLE_ITEM, prepared, key, plan)
                     .child(build(&item_name).render_schema(&item_ctx))
                     .child(
-                        self.item_actions(prepared, ctx, index, key)
+                        self.item_actions(prepared, ctx, index, key, &RenderedPaths::default())
                             .render(plan, ElementKind::REPEATER_ACTIONS),
                     )
                     .to_html()

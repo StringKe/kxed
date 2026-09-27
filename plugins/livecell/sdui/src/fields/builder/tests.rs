@@ -120,6 +120,43 @@ fn cloning_a_block_carries_only_its_declared_fields() {
 }
 
 #[test]
+fn cloning_a_previewed_block_leaves_out_the_form_the_page_did_not_render() {
+    let noted = BuilderType::new("hero", "Hero")
+        .schema(
+            Schema::new()
+                .component(TextInput::make("headline"))
+                .component(TextInput::make("internal_note")),
+        )
+        .preview(|ctx: &ClosureCtx<'_>| {
+            Html::text(
+                ctx.get("headline")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default(),
+            )
+        });
+    let html = with_state(
+        json!({"content": [{"id": "9", "kind": "hero", "headline": "Ship it", "internal_note": "hidden-note"}]}),
+        |ctx: &ClosureCtx<'_>| {
+            Builder::make("content")
+                .types([noted.clone()])
+                .block_previews()
+                .cloneable()
+                .render_with_context(ctx)
+                .into_string()
+        },
+    );
+    assert!(
+        html.contains("class=\"kxed-builder-preview\">Ship it<"),
+        "{html}"
+    );
+    assert!(
+        html.contains("[&quot;content&quot;,{&quot;kind&quot;:&quot;hero&quot;}]"),
+        "{html}"
+    );
+    assert!(!html.contains("hidden-note"), "{html}");
+}
+
+#[test]
 fn block_ceiling_hides_the_picker_and_still_fails_on_the_server() {
     let html = with_state(
         json!({"content": [{"id": "1", "kind": "hero"}]}),

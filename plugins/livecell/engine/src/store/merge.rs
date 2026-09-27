@@ -5,8 +5,7 @@
 use super::budget::{index, FieldLimit, Meter};
 use super::reference::{self, ITEM_REF};
 use super::rendered::{shape, RenderedCollection, RenderedCollections};
-use super::{get_path, path_within_limits, write_path, FIELD_ADD, FIELD_REMOVE, FIELD_REORDER};
-use crate::{ComponentEvent, ComponentOperation};
+use super::{get_path, path_within_limits, write_path};
 use serde_json::{Map, Value};
 use std::cell::OnceCell;
 
@@ -222,25 +221,11 @@ pub(super) fn indices_exist(store: &Value, segments: &[&str]) -> bool {
 /// 要么用只含一条的新数组盖掉其余条目，写入整条丢弃。
 pub(super) fn materialize(
     store: &mut Value,
-    event: &ComponentEvent,
+    path: &str,
+    collection: bool,
     base: &CollectionBase<'_>,
     meter: &mut Meter<'_>,
 ) -> Result<bool, FieldLimit> {
-    let (path, collection) = match &event.operation {
-        ComponentOperation::Update { .. } => match event.target.strip_prefix("field:") {
-            Some(path) => (path, false),
-            None => return Ok(true),
-        },
-        ComponentOperation::Call { params, .. } => match event.target.as_str() {
-            FIELD_ADD | FIELD_REMOVE | FIELD_REORDER => {
-                match params.first().and_then(Value::as_str) {
-                    Some(name) if !name.is_empty() => (name, true),
-                    _ => return Ok(true),
-                }
-            }
-            _ => return Ok(true),
-        },
-    };
     let segments: Vec<&str> = path.split('.').collect();
     if !path_within_limits(&segments) {
         return Ok(true);
