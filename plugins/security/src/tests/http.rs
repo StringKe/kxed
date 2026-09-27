@@ -61,6 +61,28 @@ async fn response_policy_overrides_handlers_and_marks_secrets() {
 }
 
 #[tokio::test]
+async fn route_referrer_policy_takes_precedence_over_the_global_default() {
+    let repository = repository(&[(
+        "security.headers.referrer_policy",
+        json!("strict-origin-when-cross-origin"),
+    )]);
+    let strict = || async { ([(REFERRER, "no-referrer")], "account") };
+    let mut app = secured(
+        repository,
+        Router::new()
+            .route("/account", get(strict))
+            .route("/", get(|| async { "ok" })),
+        None,
+    )
+    .await;
+    let account = app.http.clone().oneshot(request("/account")).await.unwrap();
+    assert_eq!(account.headers()[REFERRER], "no-referrer");
+    let plain = app.http.oneshot(request("/")).await.unwrap();
+    assert_eq!(plain.headers()[REFERRER], "strict-origin-when-cross-origin");
+    app.manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn body_limit_and_timeout_return_framework_responses() {
     let mut body_app = secured(
         repository(&[("security.body_limit_bytes", json!(4))]),

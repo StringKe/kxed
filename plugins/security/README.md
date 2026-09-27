@@ -24,7 +24,7 @@ kxed-plugin-security = "0.1"
 | `security.trusted_proxy.policy` | `disabled` | `disabled` 或 `forwarded_headers` |
 | `security.trusted_proxy.rate_key_buckets` | `4096` | `1..=65536` |
 
-HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.headers`。每个配置值最多 8192 bytes，必须是合法 HTTP header；HSTS 必须包含正数 `max-age`，`X-Content-Type-Options` 固定为 `nosniff`。
+HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.headers`。每个配置值最多 8192 bytes，必须是合法 HTTP header；HSTS 必须包含正数 `max-age`，`X-Content-Type-Options` 固定为 `nosniff`。HSTS、CSP 与 `X-Content-Type-Options` 覆盖 handler 写入的同名 header；`Referrer-Policy` 只在响应没有该 header 时写入，路由可以为单个响应设置更严格的策略，例如 Fly 账户页的 `no-referrer`。
 
 `forwarded_headers` 只适用于部署入口已经删除客户端伪造 header 并写入可信来源地址的环境。相关 header 合计最多解析 2048 bytes；`X-Forwarded-For`、`X-Real-IP` 与 `Forwarded` 都缺失或都解析不出 IP 时返回 503，不回落到连接对端地址，避免入口配置失效后全部请求共用代理 IP 一个 key。来源 hash 到固定 bucket 数，限制 rate limiter key 基数。`disabled` 不读取来源 header，使用单个 process key；直接暴露应用 listener 时保持该模式，其速率是整个 public graph 的合并上限。
 

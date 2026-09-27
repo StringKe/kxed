@@ -5,7 +5,7 @@ use crate::{SecurityConfig, SecurityMetrics, SecurityReject};
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{
-    ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE, PROXY_AUTHORIZATION, SET_COOKIE,
+    ACCEPT, AUTHORIZATION, CONTENT_TYPE, COOKIE, PROXY_AUTHORIZATION, REFERRER_POLICY, SET_COOKIE,
 };
 use axum::http::{HeaderName, HeaderValue, Method, StatusCode};
 use axum::middleware::{from_fn, Next};
@@ -31,6 +31,7 @@ struct PreparedSecurity {
     cors: Option<PreflightLayer>,
     websocket_origins: Option<Arc<Vec<String>>>,
     response_headers: Vec<(HeaderName, HeaderValue)>,
+    referrer_policy: HeaderValue,
 }
 
 pub(crate) fn build_transform<K>(
@@ -72,6 +73,11 @@ where
         for (name, value) in prepared.response_headers {
             graphs = graphs.layer_all(SetResponseHeaderLayer::overriding(name, value));
         }
+        // 账户页等响应需要比全局更严的 referrer 策略，路由自带的值优先。
+        graphs = graphs.layer_all(SetResponseHeaderLayer::if_not_present(
+            REFERRER_POLICY,
+            prepared.referrer_policy,
+        ));
         graphs = graphs.layer_all(SetSensitiveResponseHeadersLayer::new([SET_COOKIE]));
         graphs.layer_all(SetSensitiveRequestHeadersLayer::new([
             AUTHORIZATION,
@@ -112,8 +118,9 @@ fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
         header("strict-transport-security", &headers.hsts)?,
         header("content-security-policy", &headers.content_security_policy)?,
         header("x-content-type-options", &headers.x_content_type_options)?,
-        header("referrer-policy", &headers.referrer_policy)?,
     ];
+    let referrer_policy =
+        HeaderValue::from_str(&headers.referrer_policy).map_err(|_| invalid_config())?;
     let rate = u64::from(config.rate_limit.requests_per_second);
     let rate_period = Duration::from_nanos(1_000_000_000_u64.div_ceil(rate));
     let websocket_origins = config
@@ -128,6 +135,7 @@ fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity> {
         cors,
         websocket_origins,
         response_headers,
+        referrer_policy,
     })
 }
 
