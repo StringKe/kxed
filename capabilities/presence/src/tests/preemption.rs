@@ -6,13 +6,7 @@ async fn newer_bind_preempts_a_canonical_owner_whose_clock_runs_ahead() {
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("Fabric pair did not converge");
+    wait_pair_ready(&a_fabric, &b_fabric).await;
 
     let uid = Uid(Bytes::from_static(b"preempted-owner"));
     let stale = a_presence.conns.alloc();
@@ -92,13 +86,7 @@ async fn a_preempted_connection_is_reachable_again_after_the_preemptor_leaves() 
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("Fabric pair did not converge");
+    wait_pair_ready(&a_fabric, &b_fabric).await;
     let owner_on = |fabric: &FabricHandle, uid: &Uid, node: NodeId| {
         fabric.presence().get_owner(uid, node).is_some()
     };
@@ -204,13 +192,7 @@ async fn single_connection_gate_closes_the_older_connection_on_another_process()
     let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
     a_presence.set_single_connection(true);
     b_presence.set_single_connection(true);
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("Fabric pair did not converge");
+    wait_pair_ready(&a_fabric, &b_fabric).await;
 
     let uid = Uid(Bytes::from_static(b"single-login-cluster"));
     let old = a_presence.conns.alloc();

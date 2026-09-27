@@ -112,13 +112,7 @@ async fn acked_user_delivery_reports_exact_route_while_plain_tell_keeps_fallback
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
-    tokio::time::timeout(Duration::from_secs(3), async {
-        while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("Fabric pair did not converge");
+    wait_pair_ready(&a_fabric, &b_fabric).await;
 
     let uid = Uid(Bytes::from_static(b"acked-user-route"));
     let frame = ClientFrame::Bytes(Bytes::from_static(b"payload"));
@@ -275,13 +269,7 @@ async fn an_end_rejected_as_incomplete_is_resent_before_the_periodic_sync() {
     c_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     c_config.placement_quorum = 2;
     let (c_fabric, c_presence, c_mailbox) = boot_network_presence(c_config).await;
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while a_fabric.session_count() != 1 || c_fabric.session_count() != 1 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("Fabric pair did not converge");
+    wait_pair_ready(&a_fabric, &c_fabric).await;
     let owner = a_fabric.local_id();
     // 等初始权威快照完成，之后 5 秒内只有 recovery 会再向 C 发快照。
     tokio::time::sleep(Duration::from_millis(750)).await;

@@ -1,0 +1,46 @@
+use crate::error::ResidentCallError;
+use crate::wire::{self, ResidentCallReply, WireError};
+use crate::Resident;
+use bytes::Bytes;
+
+pub(super) fn encode_business_reply<R: Resident>(
+    reply: &R::Reply,
+    reply_limit: u32,
+) -> ResidentCallReply {
+    let limit = (reply_limit as usize).min(R::MAX_ENCODED_REPLY_BYTES);
+    wire::encode_bounded(reply, limit).map_or_else(wire_error_reply, ResidentCallReply::Ok)
+}
+
+pub(super) fn map_call_error<R: Resident>(error: ResidentCallError<R::Error>) -> ResidentCallReply {
+    match error {
+        ResidentCallError::Business(business) => encode_error_bytes::<R>(&business)
+            .map_or_else(wire_error_reply, ResidentCallReply::Business),
+        ResidentCallError::Activate(business) => encode_error_bytes::<R>(&business)
+            .map_or_else(wire_error_reply, ResidentCallReply::ActivateFailed),
+        ResidentCallError::Busy => ResidentCallReply::Busy,
+        ResidentCallError::Superseded => ResidentCallReply::Superseded,
+        ResidentCallError::TooLarge => ResidentCallReply::TooLarge,
+        ResidentCallError::Codec => ResidentCallReply::Codec,
+        ResidentCallError::Panic => ResidentCallReply::Panic,
+        // 超时有专属变体：`Busy` 的合同是「没执行过，可安全重试」，而超时的
+        // handler 可能已经把副作用做了一半，两者不能合并。
+        ResidentCallError::Timeout => ResidentCallReply::Timeout,
+        // actor 在 handler 执行中被 abort：可能已执行，不能折成可重试的 `Busy`。
+        // wire 上与超时共用「可能已执行、不重试」的 `Timeout`。
+        ResidentCallError::Interrupted => ResidentCallReply::Timeout,
+        ResidentCallError::Unavailable | ResidentCallError::Closed => ResidentCallReply::NotOwner,
+        ResidentCallError::NotRegistered => ResidentCallReply::NotRegistered,
+    }
+}
+
+fn encode_error_bytes<R: Resident>(error: &R::Error) -> Result<Bytes, WireError> {
+    wire::encode_bounded(error, R::MAX_ENCODED_REPLY_BYTES)
+}
+
+/// 与本机 `run_call` 同一分类：超过上限是 `TooLarge`，序列化失败是 `Codec`。
+fn wire_error_reply(error: WireError) -> ResidentCallReply {
+    match error {
+        WireError::TooLarge => ResidentCallReply::TooLarge,
+        WireError::Codec => ResidentCallReply::Codec,
+    }
+}

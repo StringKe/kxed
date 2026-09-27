@@ -2,6 +2,7 @@ use crate::error::ResidentCallError;
 use crate::metrics::{HandleOutcome, HandleSource, ResidentMetrics};
 use crate::{Resident, ResidentCtx};
 use futures_util::FutureExt;
+use serde::Serialize;
 use std::panic::AssertUnwindSafe;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -16,12 +17,11 @@ pub(super) async fn run_call<R: Resident>(
     let result = match invoke(resident, call, ctx, deadline).await {
         Err(HandleOutcome::Timeout) => Err(ResidentCallError::Timeout),
         Err(_panic) => Err(ResidentCallError::Panic),
-        Ok(Err(business)) => Err(ResidentCallError::Business(business)),
-        Ok(Ok(reply)) => match postcard::experimental::serialized_size(&reply) {
-            Ok(size) if size <= R::MAX_ENCODED_REPLY_BYTES => Ok(reply),
-            Ok(_) => Err(ResidentCallError::TooLarge),
-            Err(_) => Err(ResidentCallError::Codec),
+        Ok(Err(business)) => match reply_encoding::<R, _>(&business) {
+            Ok(()) => Err(ResidentCallError::Business(business)),
+            Err(failure) => Err(failure),
         },
+        Ok(Ok(reply)) => reply_encoding::<R, _>(&reply).map(|()| reply),
     };
     let outcome = match &result {
         Ok(_) => HandleOutcome::Ok,
@@ -33,6 +33,18 @@ pub(super) async fn run_call<R: Resident>(
     };
     report::<R>(metrics, HandleSource::Call, outcome);
     result
+}
+
+/// reply 与业务错误都要跨进程交给调用方，共用 `MAX_ENCODED_REPLY_BYTES`；本机也检查，
+/// 否则同一个结局在 N=1 是 `Business`，owner 在别的进程时变成 `TooLarge` 或 `Codec`。
+pub(super) fn reply_encoding<R: Resident, T: Serialize>(
+    value: &T,
+) -> Result<(), ResidentCallError<R::Error>> {
+    match postcard::experimental::serialized_size(value) {
+        Ok(size) if size <= R::MAX_ENCODED_REPLY_BYTES => Ok(()),
+        Ok(_) => Err(ResidentCallError::TooLarge),
+        Err(_) => Err(ResidentCallError::Codec),
+    }
 }
 
 /// notify 没有回执，reply 直接丢弃，不做编码上限检查。
@@ -93,10 +105,14 @@ fn report<R: Resident>(metrics: &ResidentMetrics, source: HandleSource, outcome:
         HandleOutcome::TooLarge => tracing::warn!(
             namespace,
             source,
-            "resident reply exceeds MAX_ENCODED_REPLY_BYTES"
+            "resident reply or business error exceeds MAX_ENCODED_REPLY_BYTES"
         ),
         HandleOutcome::Codec => {
-            tracing::warn!(namespace, source, "resident reply failed to encode")
+            tracing::warn!(
+                namespace,
+                source,
+                "resident reply or business error failed to encode"
+            )
         }
     }
 }

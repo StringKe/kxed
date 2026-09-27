@@ -191,6 +191,71 @@ async fn convergence_fallback_aggregates_busy_before_peer_dead() {
     blocked.shutdown().await;
 }
 
+struct NotOwner;
+
+impl MailboxHandler for NotOwner {
+    fn admit(&self, _mode: InboundMode, _env: &Envelope) -> Result<(), Reject> {
+        Err(Reject::NoRoute)
+    }
+
+    fn on_tell(&self, _envelope: Envelope) {}
+
+    fn on_ask(
+        &self,
+        envelope: Envelope,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>> {
+        Box::pin(async move { Ok(envelope.payload) })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn convergence_acked_owner_success_wins_over_non_owner_no_route() {
+    let owner_handler = CountingHandler::new();
+    let source = FabricHandle::local_only(CountingHandler::new()).await;
+    let owner = FabricHandle::local_only(owner_handler.clone()).await;
+    let stranger = FabricHandle::local_only(Arc::new(NotOwner)).await;
+    connect_direct(&source, &owner).await.unwrap();
+    connect_direct(&source, &stranger).await.unwrap();
+    update_test_members(
+        &source,
+        &[
+            live_peer(
+                owner.local_id().0,
+                owner.local_generation(),
+                NodeCapabilities::ALL,
+            ),
+            live_peer(
+                stranger.local_id().0,
+                stranger.local_generation(),
+                NodeCapabilities::ALL,
+            ),
+        ],
+    );
+    source
+        .set_local_push(|_, _, _, _| Err(Reject::NoRoute))
+        .unwrap();
+
+    let uid = Uid(Bytes::from_static(b"mixed-convergence"));
+    assert_eq!(
+        source
+            .tell_acked(
+                Dest::User(uid),
+                crate::types::KIND_CONNECTION_PUSH,
+                Bytes::from_static(b"once"),
+                Duration::from_secs(1),
+            )
+            .await,
+        Ok(()),
+        "owner 已 ack，非 owner 的 NoRoute 不能让调用方按未送达重发"
+    );
+    wait_for_tells(&owner_handler, 1).await;
+    assert_eq!(source.metrics().ack_inflight.load(Ordering::Relaxed), 0);
+
+    source.shutdown().await;
+    owner.shutdown().await;
+    stranger.shutdown().await;
+}
+
 /// 没有 canonical route 时扇出从 1 帧变 N-1 帧，只有计数器能让这个放大窗口
 /// 在运行期可见，否则按 1 帧/推送做的容量规划会低估。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -96,7 +96,6 @@ impl PresenceRuntime {
                     || state.seen >= state.expected
                 {
                     pending.remove(&node);
-                    self.request_peer_recovery(vec![node]);
                     return Err(Reject::Busy);
                 }
                 if evicted {
@@ -110,7 +109,6 @@ impl PresenceRuntime {
                     .sync_owner_entry(uid, node, seq, revision)
                 {
                     pending.remove(&node);
-                    self.request_peer_recovery(vec![node]);
                     return Err(reject);
                 }
                 state.seen += 1;
@@ -140,9 +138,11 @@ impl PresenceRuntime {
                     });
                 let mut versions = self.owner_versions.lock();
                 let version = current_version(&mut versions, node, generation);
+                // 缺的是 owner -> 本机方向，只能由 owner 在 End 收到 Busy 后重发；
+                // 本机反向重发自己的快照补不了这些 route，只给已过载的一方加负载。
                 if !complete || !version.admits_snapshot(revision) {
                     drop(versions);
-                    self.request_peer_recovery(vec![node]);
+                    self.sync_health.resync_requested();
                     return Err(Reject::Busy);
                 }
                 version.complete_snapshot(revision);

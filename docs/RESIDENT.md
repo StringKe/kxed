@@ -128,7 +128,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 | `Superseded` | 处理期间本次激活被停用或抢占，本调用未执行完成 | 是 |
 | `Timeout` | 截止时间内没有答复；owner 可能已执行 | 按幂等性 |
 | `Interrupted` | 请求已交给传输层，答复到达前 session 或进程关闭；或本机 owner 的 actor 在 handler 执行中被 drain 预算耗尽后 abort；owner 可能已执行 | 按幂等性 |
-| `TooLarge` / `Codec` | 编码越界或编解码失败 | 否 |
+| `TooLarge` / `Codec` | 编码越界或编解码失败；reply、`handle` 与 `activate` 的业务错误都受 `MAX_ENCODED_REPLY_BYTES` 约束，owner 在本机与在别的进程时返回同一结局 | 否 |
 | `NotRegistered` | owner 进程未声明该类型或 `VERSION` 不匹配 | 否 |
 | `Closed` | 运行时正在关闭 | 否 |
 | `Panic` | owner 侧 handler panic | 由业务决定 |
@@ -307,7 +307,7 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 
 `kxed_placement_claim_total` 的各 `outcome` 计数粒度不同，不能把全部 outcome 相加当作分母。`skipped` 每次跳过握手的冷激活记一次；`released`、`absent`、`retained`、`backpressure` 每个 release 应答记一次，同一前任的每次重试都会再记；`lease_wait` 每个按等租约判为清除的前任记一次；`timeout` 与 `stale` 每轮握手记一次，`timeout` 也包括对端可能已执行而放弃的一轮。背压占比只在 `released|absent|retained|backpressure` 之内计算。`claim_concurrency` 是单个 key 的在途探测上限，本机排队等待这个上限没有单独的指标。
 
-owner 进程在以下情况写日志，字段带 `namespace`，handler 相关的另带 `source`：handler panic 与 activate panic 写 error；handler 超过 `call_timeout` 被取消、notify 的 handler 返回 `Err`、reply 超过 `MAX_ENCODED_REPLY_BYTES` 或编码失败、activate 超时或返回 `Err`、`deactivate` 超过 `deactivate_timeout` 被取消写 warn。call 的业务错误已交给调用方，不写日志；activate 被让出或关停打断属于正常交接，只计入 `interrupted`。
+owner 进程在以下情况写日志，字段带 `namespace`，handler 相关的另带 `source`：handler panic 与 activate panic 写 error；handler 超过 `call_timeout` 被取消、notify 的 handler 返回 `Err`、reply 或业务错误超过 `MAX_ENCODED_REPLY_BYTES` 或编码失败、activate 超时或返回 `Err`、`deactivate` 超过 `deactivate_timeout` 被取消写 warn。call 的业务错误已交给调用方，不写日志；activate 被让出或关停打断属于正常交接，只计入 `interrupted`。
 
 `ResidentService::metrics_snapshot()` 与 `placement_metrics_snapshot()` 提供同一份计数的类型化视图，供测试与 host 做值断言。`kxed_placement_readiness` 例外：它由 facade runtime 渲染，因为放置面是否计入 readiness 是 host 的判定而不是 `kxed-resident` 的内部状态。
 

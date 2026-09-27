@@ -1,4 +1,4 @@
-use super::deadline::{DeadlineMap, HasDeadline};
+use super::deadline::{deadline_after, DeadlineMap, HasDeadline};
 use super::Settle;
 use crate::metrics::Metrics;
 use crate::types::{AckErr, NodeId, ACK_SLOTS};
@@ -82,7 +82,7 @@ impl AckTable {
             (peer, id),
             AckSlot {
                 tx,
-                deadline: Instant::now() + deadline,
+                deadline: deadline_after(deadline),
                 route,
             },
         );

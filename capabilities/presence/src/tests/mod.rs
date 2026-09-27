@@ -11,7 +11,7 @@ mod sink_close;
 mod snapshots;
 mod support;
 
-use support::{boot_network_presence, boot_network_presence_without_reconcile};
+use support::{boot_network_presence, boot_network_presence_without_reconcile, wait_pair_ready};
 
 use super::*;
 use crate::types::{Evict, Put, SyncFrame, PRESENCE_TOPIC};

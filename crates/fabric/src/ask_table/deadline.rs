@@ -1,7 +1,14 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 use std::hash::Hash;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// 约 30 年：调用方用 `Duration::MAX` 表达不设超时时截到这里，`Instant` 加法溢出会 panic。
+const MAX_DEADLINE: Duration = Duration::from_secs(30 * 365 * 24 * 60 * 60);
+
+pub(super) fn deadline_after(timeout: Duration) -> Instant {
+    Instant::now() + timeout.min(MAX_DEADLINE)
+}
 
 pub(super) trait HasDeadline {
     fn deadline(&self) -> Instant;

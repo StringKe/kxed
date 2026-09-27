@@ -90,13 +90,7 @@ async fn a_remote_preemption_closes_the_old_sink_outside_presence_locks() {
     let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
     a_presence.set_single_connection(true);
     b_presence.set_single_connection(true);
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("Fabric pair did not converge");
+    wait_pair_ready(&a_fabric, &b_fabric).await;
 
     let uid = Uid(Bytes::from_static(b"single-login-remote-probe"));
     let (old, outcome) = probe_sink(&a_presence);

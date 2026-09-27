@@ -100,7 +100,10 @@ pub enum WireError {
 /// `Resident::MAX_ENCODED_*_BYTES`）直接失败，不会先分配再截断。
 #[doc(hidden)]
 pub fn encode_bounded<T: Serialize + ?Sized>(value: &T, limit: usize) -> Result<Bytes, WireError> {
-    postcard::serialize_with_flavor(value, CappedBytes::new(limit)).map_err(|_| WireError::TooLarge)
+    postcard::serialize_with_flavor(value, CappedBytes::new(limit)).map_err(|error| match error {
+        postcard::Error::SerializeBufferFull => WireError::TooLarge,
+        _ => WireError::Codec,
+    })
 }
 
 /// 有界解码：原始字节先过 [`MAX_PAYLOAD`] 门槛（防御性重复校验，fabric 传

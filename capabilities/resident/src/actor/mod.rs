@@ -88,6 +88,8 @@ enum ActivateFailure<E> {
     Timeout,
     Panic,
     Business(E),
+    /// 业务错误超过 `MAX_ENCODED_REPLY_BYTES` 或无法编码，远端调用方收不到它，本机按同一结局返回。
+    Unencodable(ResidentCallError<E>),
     /// `activate` 还没返回就收到让出或关停信号。业务回调必须支持被取消，否则
     /// 一个永不返回的 `activate` 能把整个进程的退出拖满 `activate_timeout`。
     Interrupted,
@@ -219,7 +221,10 @@ async fn run_activate<R: Resident>(
     match outcome {
         Err(_elapsed) => Err(ActivateFailure::Timeout),
         Ok(Err(_panic)) => Err(ActivateFailure::Panic),
-        Ok(Ok(Err(business))) => Err(ActivateFailure::Business(business)),
+        Ok(Ok(Err(business))) => Err(match handle::reply_encoding::<R, _>(&business) {
+            Ok(()) => ActivateFailure::Business(business),
+            Err(error) => ActivateFailure::Unencodable(error),
+        }),
         Ok(Ok(Ok(resident))) => Ok(resident),
     }
 }
@@ -242,6 +247,11 @@ fn report_activate_failure<R: Resident>(
         }
         ActivateFailure::Business(_) => {
             tracing::warn!(namespace, "resident activate returned an error");
+            ActivateOutcome::Business
+        }
+        ActivateFailure::Unencodable(error) => {
+            let too_large = matches!(error, ResidentCallError::TooLarge);
+            tracing::warn!(namespace, too_large, "resident activate returned an error that cannot be encoded within MAX_ENCODED_REPLY_BYTES");
             ActivateOutcome::Business
         }
         ActivateFailure::Interrupted => ActivateOutcome::Interrupted,
@@ -267,6 +277,7 @@ fn reply_activate_failure<R: Resident>(
             ActivateFailure::Business(business) => {
                 pending.finish(Err(ResidentCallError::Activate(business.clone())))
             }
+            ActivateFailure::Unencodable(error) => pending.finish(Err(error.clone())),
             // 中断的激活从未进过 handler，换一个 owner 重试仍然可能成功。
             ActivateFailure::Interrupted => pending.hand_back(ResidentCallError::Unavailable),
         },

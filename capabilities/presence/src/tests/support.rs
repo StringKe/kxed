@@ -163,6 +163,23 @@ pub(super) async fn boot_network_presence_without_reconcile(
     boot_with(config, PresenceRuntime::managed).await
 }
 
+/// 新 session 的 outbound credit 从 0 开始，对端授予初始 credit 之前 tell 同步返回 Busy；
+/// 断言首帧结果或不靠 reconcile 补发的测试要等两个方向都拿到 credit。
+pub(super) async fn wait_pair_ready(a: &FabricHandle, b: &FabricHandle) {
+    let ready = |from: &FabricHandle, to: &FabricHandle| {
+        from.session_count() == 1
+            && from.live_nodes().contains(&to.local_id())
+            && from.outbound_credit(to.local_id()) > 0
+    };
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while !ready(a, b) || !ready(b, a) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Fabric pair did not converge");
+}
+
 async fn boot_with(
     config: FabricConfig,
     runtime: fn(FabricHandle) -> Result<Arc<PresenceRuntime>, PresenceStartError>,

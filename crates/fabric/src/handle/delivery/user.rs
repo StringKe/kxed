@@ -161,6 +161,11 @@ impl FabricHandle {
         for (_, receiver) in receivers {
             final_results.record(receiver.await);
         }
+        // 收敛扇出里非 owner 按 admission 回 NoRoute，只有 owner 会 ack 成功；
+        // 此时报 Err 会让调用方按 never-delivered 重发，owner 收到两次。
+        if routes.convergence && final_results.succeeded() {
+            return Ok(());
+        }
         final_results.finish()
     }
 }

@@ -3,7 +3,7 @@ mod deadline;
 
 use crate::metrics::Metrics;
 use crate::types::{AskErr, NodeId, ReplyParts, ASK_SLOTS};
-use deadline::{DeadlineMap, HasDeadline};
+use deadline::{deadline_after, DeadlineMap, HasDeadline};
 use parking_lot::Mutex;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -76,7 +76,7 @@ impl AskTable {
             corr,
             Slot {
                 tx,
-                deadline: Instant::now() + deadline,
+                deadline: deadline_after(deadline),
                 owner,
             },
         );

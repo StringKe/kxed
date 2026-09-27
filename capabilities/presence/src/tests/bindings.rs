@@ -191,13 +191,7 @@ async fn concurrent_binds_on_one_node_all_reach_the_peer_without_a_snapshot() {
     b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     b_config.placement_quorum = 2;
     let (b_fabric, b_presence, _) = boot_network_presence_without_reconcile(b_config).await;
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while a_fabric.session_count() != 1 || b_fabric.session_count() != 1 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("Fabric pair did not converge");
+    wait_pair_ready(&a_fabric, &b_fabric).await;
 
     let owner = a_fabric.local_id();
     let mut receivers = Vec::new();

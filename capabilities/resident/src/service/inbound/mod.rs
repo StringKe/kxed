@@ -20,8 +20,11 @@ use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::oneshot;
 
 mod notify;
+mod reply;
 #[cfg(test)]
 mod tests;
+
+use reply::{encode_business_reply, map_call_error};
 
 pub use notify::dispatch_notify;
 pub use notify::NotifyOutcome;
@@ -201,42 +204,6 @@ async fn route_after_priming<R: Resident>(
     let deadline = tokio::time::Instant::now() + service.settings().placement_release_timeout;
     service.placement().wait_primed(deadline).await;
     service.route::<R>(id)
-}
-
-fn encode_business_reply<R: Resident>(reply: &R::Reply, reply_limit: u32) -> ResidentCallReply {
-    let limit = (reply_limit as usize).min(R::MAX_ENCODED_REPLY_BYTES);
-    match wire::encode_bounded(reply, limit) {
-        Ok(bytes) => ResidentCallReply::Ok(bytes),
-        Err(_) => ResidentCallReply::TooLarge,
-    }
-}
-
-fn map_call_error<R: Resident>(error: ResidentCallError<R::Error>) -> ResidentCallReply {
-    match error {
-        ResidentCallError::Business(business) => encode_error_bytes::<R>(&business)
-            .map(ResidentCallReply::Business)
-            .unwrap_or(ResidentCallReply::Codec),
-        ResidentCallError::Activate(business) => encode_error_bytes::<R>(&business)
-            .map(ResidentCallReply::ActivateFailed)
-            .unwrap_or(ResidentCallReply::Codec),
-        ResidentCallError::Busy => ResidentCallReply::Busy,
-        ResidentCallError::Superseded => ResidentCallReply::Superseded,
-        ResidentCallError::TooLarge => ResidentCallReply::TooLarge,
-        ResidentCallError::Codec => ResidentCallReply::Codec,
-        ResidentCallError::Panic => ResidentCallReply::Panic,
-        // 超时有专属变体：`Busy` 的合同是「没执行过，可安全重试」，而超时的
-        // handler 可能已经把副作用做了一半，两者不能合并。
-        ResidentCallError::Timeout => ResidentCallReply::Timeout,
-        // actor 在 handler 执行中被 abort：可能已执行，不能折成可重试的 `Busy`。
-        // wire 上与超时共用「可能已执行、不重试」的 `Timeout`。
-        ResidentCallError::Interrupted => ResidentCallReply::Timeout,
-        ResidentCallError::Unavailable | ResidentCallError::Closed => ResidentCallReply::NotOwner,
-        ResidentCallError::NotRegistered => ResidentCallReply::NotRegistered,
-    }
-}
-
-fn encode_error_bytes<R: Resident>(error: &R::Error) -> Option<Bytes> {
-    wire::encode_bounded(error, R::MAX_ENCODED_REPLY_BYTES).ok()
 }
 
 /// owner 侧处理一次 `KIND_RESIDENT_NOTIFY`：全程没有 `.await`，与 fabric
