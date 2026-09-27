@@ -130,6 +130,40 @@ async fn a_lane_waits_for_its_timed_out_claim_before_claiming_again() {
     host.service.shutdown().await.unwrap();
 }
 
+/// 连接黑洞让领取永不返回时，lane 最多停一个租期，之后照常领取，停机 drain 也能完成。
+#[tokio::test]
+async fn a_claim_that_never_returns_stops_its_lane_for_at_most_one_lease() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let config = settings();
+    let lease = config.storage_lease_duration;
+    store.slow_claim_millis.store(3_600_000, Ordering::Release);
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    until(|| store.claims_in_flight.load(Ordering::Acquire) > 0).await;
+    store.slow_claim_millis.store(0, Ordering::Release);
+    let task = host
+        .service
+        .submit(
+            Probe {
+                wait: false,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    let outcome = tokio::time::timeout(lease * 3, settled(&task))
+        .await
+        .expect("挂起的领取最多阻塞 lane 一个租期")
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
+    tokio::time::timeout(lease * 3, host.service.shutdown())
+        .await
+        .expect("挂起的领取不能让 drain 永远等待")
+        .unwrap();
+}
+
 #[tokio::test]
 async fn a_transient_claim_failure_retries_before_the_next_idle_poll() {
     let fixture = DatabaseFixture::new().await;

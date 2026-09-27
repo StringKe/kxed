@@ -11,7 +11,6 @@ use bytes::Bytes;
 use std::marker::PhantomData;
 use std::sync::Arc;
 
-mod claim;
 mod control;
 
 impl TaskService {
@@ -62,96 +61,101 @@ impl TaskService {
                 self.inner.runtime.idle.clone(),
             )
         };
-        let existing = tokio::time::timeout_at(deadline, durable.store.get_cron(id))
-            .await
-            .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
-            .map_err(CronScheduleError::Storage)?;
-        let (mut claimed, mut resume) = (None, None);
-        if let Some(record) = existing.filter(|record| !record.cancelled) {
-            if record.admission.task_type == task_type
-                && record.admission.fingerprint == fingerprint
-                && record.admission.input == input
-            {
-                return Ok(self.stored_cron_handle(record));
-            }
-            if record.admission.task_type != task_type {
-                return Err(CronScheduleError::Storage(
-                    TaskStoreError::IdempotencyConflict,
-                ));
-            }
-            // 未认领的 format 2 旧记录要先认领，否则之后同 id 的另一种写法会把它改成不同语义。
-            if legacy.as_ref() != Some(&record.admission.input) {
-                if Template::decode(&record.admission.input)
-                    .is_ok_and(|stored| template.same_plan(&stored))
+        loop {
+            let existing = tokio::time::timeout_at(deadline, durable.store.get_cron(id))
+                .await
+                .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
+                .map_err(CronScheduleError::Storage)?;
+            let (mut claimed, mut resume) = (None, None);
+            if let Some(record) = existing.filter(|record| !record.cancelled) {
+                if record.admission.task_type == task_type
+                    && record.admission.fingerprint == fingerprint
+                    && record.admission.input == input
                 {
                     return Ok(self.stored_cron_handle(record));
                 }
-                return Err(CronScheduleError::Storage(
-                    TaskStoreError::IdempotencyConflict,
-                ));
-            }
-            claimed = Some(record.incarnation);
-            // 触发集合不变的认领沿用旧游标，停机期间的积压照常补跑；改为 crontab 语义的认领从现在重新起算。
-            resume = record
-                .next_due_unix_millis
-                .filter(|_| template.fires_like_legacy());
-        }
-        let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_millis())
-            .await
-            .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
-            .map_err(CronScheduleError::Storage)?;
-        let mut first = match resume {
-            Some(due) => due,
-            None => Self::first_after(&template, now)?,
-        };
-        template
-            .instance_input(id, T::IDENTITY, first, now)
-            .map_err(|_| CronScheduleError::TooLarge)?;
-        let mut admission = CronAdmission {
-            id,
-            task_type,
-            input,
-            fingerprint,
-            first_due_unix_millis: first,
-            actor: kxed_core::audit::current_actor(),
-        };
-        // 星期换算前落库的 format 2 记录由升级后首个同 id 调用认领：取消旧代次并以带格式标记的新模板重建。
-        // 可失败的准备都在取消之前完成；取消后只读旧代次的最终游标或 occurrence 与重建，
-        // 这些步骤失败时计划可能停在已取消状态，报告待确认让调用方重试。
-        if let Some(incarnation) = claimed {
-            let cancel = durable.store.cancel_cron(
-                id,
-                incarnation,
-                self.inner.settings.result_ttl,
-                kxed_core::audit::current_actor(),
-            );
-            tokio::time::timeout_at(deadline, cancel)
-                .await
-                .map_err(|_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id)))?
-                .map_err(CronScheduleError::Storage)?;
-            let cancelled = claim::Claimed {
-                id,
-                incarnation,
-                now,
-                planned: first,
-            };
-            first = self
-                .claimed_first(durable, deadline, &template, cancelled)
-                .await?;
-            admission.first_due_unix_millis = first;
-        }
-        let record = tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
-            .await
-            .map_err(|_| TaskStoreError::CronCommitUnknown(id))
-            .and_then(|registered| match registered {
-                Err(TaskStoreError::Unavailable) if claimed.is_some() => {
-                    Err(TaskStoreError::CronCommitUnknown(id))
+                if record.admission.task_type != task_type {
+                    return Err(CronScheduleError::Storage(
+                        TaskStoreError::IdempotencyConflict,
+                    ));
                 }
-                registered => registered,
-            })
-            .map_err(CronScheduleError::Storage)?;
-        durable.signals.admitted_due(T::MODE, first);
-        Ok(self.stored_cron_handle(record))
+                // 未认领的 format 2 旧记录要先认领，否则之后同 id 的另一种写法会把它改成不同语义。
+                if legacy.as_ref() != Some(&record.admission.input) {
+                    if Template::decode(&record.admission.input)
+                        .is_ok_and(|stored| template.same_plan(&stored))
+                    {
+                        return Ok(self.stored_cron_handle(record));
+                    }
+                    return Err(CronScheduleError::Storage(
+                        TaskStoreError::IdempotencyConflict,
+                    ));
+                }
+                claimed = Some((record.incarnation, record.next_due_unix_millis));
+                // 触发集合不变的认领沿用旧游标，停机期间的积压照常补跑；改为 crontab 语义的认领从现在重新起算。
+                resume = record
+                    .next_due_unix_millis
+                    .filter(|_| template.fires_like_legacy());
+            }
+            let now = tokio::time::timeout_at(deadline, durable.store.clock_unix_millis())
+                .await
+                .map_err(|_| CronScheduleError::Storage(TaskStoreError::Unavailable))?
+                .map_err(CronScheduleError::Storage)?;
+            let first = match resume {
+                Some(due) => due,
+                None => Self::first_after(&template, now)?,
+            };
+            template
+                .instance_input(id, T::IDENTITY, first, now)
+                .map_err(|_| CronScheduleError::TooLarge)?;
+            let admission = CronAdmission {
+                id,
+                task_type: task_type.clone(),
+                input: input.clone(),
+                fingerprint,
+                first_due_unix_millis: first,
+                actor: kxed_core::audit::current_actor(),
+            };
+            // 星期换算前落库的 format 2 记录由升级后首个同 id 调用认领：取消旧代次并以带格式标记的新模板重建。
+            // 取消以读到的游标为条件，竞争的 advance 已触发它时取消落空并重读，新代次不会重复触发同一 scheduled instant。
+            // 可失败的准备都在取消之前完成；取消后的重建失败时计划可能停在已取消状态，报告待确认让调用方重试。
+            if let Some((incarnation, cursor)) = claimed {
+                let cancel = durable.store.cancel_cron_at(
+                    id,
+                    incarnation,
+                    cursor,
+                    self.inner.settings.result_ttl,
+                    kxed_core::audit::current_actor(),
+                );
+                let cancelled = tokio::time::timeout_at(deadline, cancel)
+                    .await
+                    .map_err(|_| CronScheduleError::Storage(TaskStoreError::CronCommitUnknown(id)))?
+                    .map_err(CronScheduleError::Storage)?;
+                if !cancelled {
+                    continue;
+                }
+            }
+            let record = tokio::time::timeout_at(deadline, durable.store.register_cron(admission))
+                .await
+                .map_err(|_| TaskStoreError::CronCommitUnknown(id))
+                .and_then(|registered| match registered {
+                    Err(TaskStoreError::Unavailable) if claimed.is_some() => {
+                        Err(TaskStoreError::CronCommitUnknown(id))
+                    }
+                    registered => registered,
+                })
+                .map_err(CronScheduleError::Storage)?;
+            durable.signals.admitted_due(T::MODE, first);
+            return Ok(self.stored_cron_handle(record));
+        }
+    }
+
+    fn first_after(template: &Template, after: i64) -> Result<i64, CronScheduleError> {
+        template
+            .next_after(after)
+            .map_err(CronScheduleError::Storage)?
+            .ok_or(CronScheduleError::InvalidSchedule(
+                crate::TriggerError::CronNoFuture,
+            ))
     }
 
     pub(in crate::service) async fn lookup_stored_cron<T: TaskSpec>(

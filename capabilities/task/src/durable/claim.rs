@@ -10,7 +10,7 @@ type Claimed = Result<Vec<StoredTask>, TaskStoreError>;
 
 /// 领取发出后可能在调用方放弃之后才生效：SQLite group commit 与 Redis 脚本照常执行，SQL 的 COMMIT 可能已送达。
 /// 领取在独立 task 中完成；调用方超时或被丢弃而收不到结果时由该 task 释放租约，否则这些 Task 要等整段租期。
-/// 超时后仍等该 task 结束才返回，lane 在此之前不发起新领取，慢存储上的领取不会堆积。
+/// 超时后仍等该 task 结束，lane 不堆积领取；该 task 最多等一个租期，连接黑洞时之后提交的租约也已临近到期。
 pub(super) async fn claim(
     shared: &Arc<RuntimeShared>,
     store: &Arc<dyn TaskStore>,
@@ -22,7 +22,11 @@ pub(super) async fn claim(
     let store = store.clone();
     let task = tokio::spawn(async move {
         let _inflight = inflight;
-        let Err(Ok(records)) = reply.send(store.claim(request).await) else {
+        let bound = request.lease_for;
+        let claimed = tokio::time::timeout(bound, store.claim(request))
+            .await
+            .unwrap_or(Err(TaskStoreError::Unavailable));
+        let Err(Ok(records)) = reply.send(claimed) else {
             return;
         };
         join_all(

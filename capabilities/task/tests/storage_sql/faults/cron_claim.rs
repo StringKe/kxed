@@ -89,7 +89,8 @@ async fn a_claim_losing_the_rebuild_to_a_rival_spelling_reports_the_conflict() {
     host.service.shutdown().await.unwrap();
 }
 
-/// 认领读到旧游标之后、取消之前另一进程已按旧代次触发该游标，新代次从下一个触发点起算，同一 scheduled instant 只触发一次。
+/// 认领读到旧游标之后、取消之前另一进程已按旧代次触发该游标，且这个 occurrence 的 Task 已过保留期；
+/// 新代次仍从下一个触发点起算，同一 scheduled instant 只触发一次。
 #[tokio::test]
 async fn a_claim_racing_an_advance_of_the_legacy_cursor_does_not_refire_it() {
     let fixture = DatabaseFixture::new().await;
@@ -125,8 +126,7 @@ async fn a_claim_racing_an_advance_of_the_legacy_cursor_does_not_refire_it() {
         })
         .await
         .unwrap();
-    assert_eq!(old.len(), 1);
-    assert_eq!(old[0].id.scheduled_unix_millis(), backlog);
+    assert!(old.is_empty(), "竞争触发的 occurrence 已过保留期");
     let record = fixture.store.get_cron(claimed.id()).await.unwrap().unwrap();
     assert_ne!(record.incarnation, legacy.incarnation);
     assert!(record.next_due_unix_millis.unwrap() > backlog);

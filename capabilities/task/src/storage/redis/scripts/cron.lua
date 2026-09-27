@@ -87,6 +87,7 @@ if not record or record.incarnation ~= request.incarnation then return false end
 
 if op == 'cancel' then
     if record.state == 1 then return false end
+    if request.cursor ~= nil and record.next_due ~= request.cursor then return false end
     local audit = updated(cron_key(record.id), request.by)
     audit.da, audit.db = now_micros, request.by
     record.state, record.next_due, record.expires = 1, '', add(now_text, request.retention)

@@ -149,6 +149,16 @@ pub trait CronStore: Send + Sync + 'static {
         retention: Duration,
         actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
+    /// 游标仍等于读到的 `next_due_unix_millis` 时才取消，与 advance 的游标比较互斥：
+    /// 返回 true 时读到的游标就是旧代次的最终游标，被推进过则返回 false 且不写入。
+    fn cancel_cron_at(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+        next_due_unix_millis: Option<i64>,
+        retention: Duration,
+        actor: Actor,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
     fn cron_occurrences(
         &self,
         query: CronOccurrenceQuery,

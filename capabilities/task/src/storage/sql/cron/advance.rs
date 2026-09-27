@@ -120,12 +120,13 @@ impl SqlTaskStore {
         &self,
         id: CronScheduleId,
         incarnation: [u8; 16],
+        cursor: Option<Option<i64>>,
         retention: Duration,
         actor: Actor,
     ) -> Result<bool, TaskStoreError> {
         let retention = retention_millis(retention)?;
         let by = self.audit.stamp(&actor)?;
-        let statement = Query::update()
+        let mut statement = Query::update()
             .table(SCHEDULES)
             .value("state", 1_i64)
             .value("next_due", Option::<i64>::None)
@@ -137,6 +138,12 @@ impl SqlTaskStore {
             .and_where(Expr::col("format_version").eq(FORMAT))
             .and_where(Expr::col("state").is_in([0_i64, 2_i64]))
             .to_owned();
+        if let Some(cursor) = cursor {
+            statement.and_where(match cursor {
+                Some(due) => Expr::col("next_due").eq(due),
+                None => Expr::col("next_due").is_null(),
+            });
+        }
         let _writer = self.writer().await;
         let cancelled = self
             .database

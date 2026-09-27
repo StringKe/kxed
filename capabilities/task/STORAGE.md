@@ -56,7 +56,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 持久领取分两个 lane，各自轮询并补充容量。lane 0 领取 Normal 声明，包含图子任务；lane 1 领取 Map/MapReduce 图根。接纳只唤醒其 Task mode 对应的 lane，本机与远端提示相同。空 lane 的候选读取要扫过另一 lane 的积压，因此不响应另一 lane 的接纳。到期时间晚于当前时间的接纳，包括 After、未来的 At 和 Cron 注册，不唤醒领取：此刻领取只会读到空集，并把下一次轮询推后一个完整间隔；到期后的任务由轮询领取。
 
-执行记录完成提交后，所属 lane 立即继续领取以补充本机容量。批次领取到部分任务后，仍有空闲执行槽时立即继续领取；直到执行容量填满或存储返回空批次。单次领取超过 `control_deadline` 时计为 `Unavailable` 存储错误，已发出的领取仍在后台完成。存储返回了领取结果时释放其中的租约；提交结果未知时无法得知领到哪些记录，租约按租期到期。所属 lane 等后台领取结束后才发起下一次领取，存储变慢时每个 lane 最多一个领取在途。领取、终态提交、cron 扫描与推进、图协调写入或关联取消读写超时、返回 `Unavailable` 或 `CommitUnknown` 时，按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试，不等待整轮 idle poll。facade 通过现有 Fabric 连接发送存储变更提示。只有接纳标记的批次轮转提示一个额外实例，避免所有成员同时争抢同一批记录；包含完成 TaskId 的批次发给其他活实例，唤醒可能位于任意节点的结果等待者。已到期的任务、图子任务和 Cron occurrence 在接纳确认后产生提示。通知只提示重新查询，不携带结果、租约或执行命令。
+执行记录完成提交后，所属 lane 立即继续领取以补充本机容量。批次领取到部分任务后，仍有空闲执行槽时立即继续领取；直到执行容量填满或存储返回空批次。单次领取超过 `control_deadline` 时计为 `Unavailable` 存储错误，已发出的领取仍在后台完成。存储返回了领取结果时释放其中的租约；提交结果未知时无法得知领到哪些记录，租约按租期到期。所属 lane 等后台领取结束后才发起下一次领取，存储变慢时每个 lane 最多一个领取在途。后台领取最多等待一个 `storage_lease_duration`：连接被静默丢弃而永不返回时，超过租期即放弃并按 `Unavailable` 结束，lane 恢复领取，停机 drain 也不被它阻塞；此后才提交的租约已临近到期，按租期回收。领取、终态提交、cron 扫描与推进、图协调写入或关联取消读写超时、返回 `Unavailable` 或 `CommitUnknown` 时，按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试，不等待整轮 idle poll。facade 通过现有 Fabric 连接发送存储变更提示。只有接纳标记的批次轮转提示一个额外实例，避免所有成员同时争抢同一批记录；包含完成 TaskId 的批次发给其他活实例，唤醒可能位于任意节点的结果等待者。已到期的任务、图子任务和 Cron occurrence 在接纳确认后产生提示。通知只提示重新查询，不携带结果、租约或执行命令。
 
 领取通知只有 dispatcher 消费，完成通知唤醒对应 TaskId 的结果等待者和父图，同一任务的多个等待者都能观察变更。重复提示合并为一次重新查询，最后一个等待者退出时回收本机订阅。发送队列最多缓冲 64 条提示，每批最多 64 条。同批接纳提示合并为一个接纳标记和一个 lane 位图，位图追加在通知帧末尾；没有位图的旧版本帧唤醒两个 lane。远端提示不再次转发。提示拥塞、断线、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
 
@@ -118,7 +118,7 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 `advance_cron` 原子检查计划代次与预期游标，推进游标、写 occurrence 关联并接纳 Task。SQL 使用事务并在失败时回滚；Redis/Valkey 使用 Lua，在第一次写入前检查代次、游标和冲突。多个调度进程竞争同一游标只有一个成功。调度事务不依赖 HRW、节点选主或长期计划租约；生成的 Task 按普通持久任务的租约协议执行。唯一 occurrence 不等于 handler 副作用只执行一次。
 
-注册或事务提交确认丢失返回 `CronCommitUnknown(CronScheduleId)`。认领旧记录时，读时钟和编码等可失败的准备都在取消旧代次之前完成。取消提交后读取旧代次在认领期间新增的 occurrence：读到旧游标之后若有其他进程按旧代次推进了游标，新代次从这些 occurrence 之后的首个触发点起算，同一 scheduled instant 不会在新代次再触发一次。这次读取或重建时存储不可用同样返回 `CronCommitUnknown`，此时计划可能处于已取消状态，重试相同注册会重建；另一进程以不同写法先完成重建时返回确定的 `IdempotencyConflict`。调用方按计划 id 查询或重试相同注册；后台按数据库游标继续，不能因为没收到确认就重新创建已接纳的 Task。`CronScheduleError`、`CronLookupError`、`CronControlError` 和 `CronReadError` 的 `Storage` 分支保留存储错误。
+注册或事务提交确认丢失返回 `CronCommitUnknown(CronScheduleId)`。认领旧记录时，读时钟和编码等可失败的准备都在取消旧代次之前完成。取消经 `cancel_cron_at` 以读到的游标为条件：读到旧游标之后若有其他进程按旧代次推进了游标，取消不生效，认领重读记录后再按新游标认领，因此新代次的起点不依赖旧 occurrence 是否仍在保留期内，同一 scheduled instant 不会在新代次再触发一次。重建时存储不可用同样返回 `CronCommitUnknown`，此时计划可能处于已取消状态，重试相同注册会重建；另一进程以不同写法先完成重建时返回确定的 `IdempotencyConflict`。调用方按计划 id 查询或重试相同注册；后台按数据库游标继续，不能因为没收到确认就重新创建已接纳的 Task。`CronScheduleError`、`CronLookupError`、`CronControlError` 和 `CronReadError` 的 `Storage` 分支保留存储错误。
 
 取消与触发争夺同一计划行。取消提交后，后续事务不能再创建该代次的 occurrence；已经提交的 Task 保持自己的执行、取消和结果生命周期。drain 停止新的 Cron 扫描并等待已开始的存储操作；shutdown 保留计划供其他进程或后续启动继续调度。
 
@@ -177,7 +177,7 @@ Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业�
 | `register_cron` 新建计划 | 注册者 | 注册者 | NULL |
 | `register_cron` 恢复已取消的计划 | 保留原值 | 注册者 | 置 NULL |
 | `advance_cron` 推进计划 | 不变 | `Actor::cron()` | 不变 |
-| `cancel_cron` | 不变 | 调用者 | 调用者与当前时间 |
+| `cancel_cron`、`cancel_cron_at` | 不变 | 调用者 | 调用者与当前时间 |
 | `prune` 与过期回收 | 物理删除 | 物理删除 | 物理删除 |
 
 Task 记录不软删除，取消只改写更新者。Cron 计划的取消是软删除，计划是否已取消仍由 `state` 判定，读取不按 `deleted_at` 过滤。恢复后读回的 `CronAdmission.actor` 仍是最初的注册者。

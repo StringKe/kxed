@@ -3,11 +3,10 @@ use super::support::DatabaseFixture;
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    CronAdmission, CronAdvance, CronDue, CronOccurrenceQuery, CronScan, CronStore, SqlTaskStore,
-    StoredCronOccurrence, StoredCronSchedule, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim,
+    CronAdmission, CronAdvance, SqlTaskStore, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim,
     TaskLease, TaskSnapshot, TaskStore, TaskStoreError,
 };
-use kxed_task::{CronScheduleId, InstanceTrigger, TaskFuture, TaskId, TaskOutcome, TaskStatus};
+use kxed_task::{InstanceTrigger, TaskFuture, TaskId, TaskOutcome, TaskStatus};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +14,7 @@ use std::time::Duration;
 mod confirmation;
 mod cron;
 mod cron_claim;
+mod cron_store;
 mod dispatcher;
 mod graph;
 mod isolation;
@@ -251,94 +251,5 @@ impl TaskStore for FaultStore {
     }
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
         self.inner.health()
-    }
-}
-
-impl CronStore for FaultStore {
-    fn clock_unix_millis(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
-        if self.fail_cron_clock.swap(false, Ordering::AcqRel) {
-            return Box::pin(async { Err(TaskStoreError::Unavailable) });
-        }
-        self.inner.clock_unix_millis()
-    }
-    fn register_cron(
-        &self,
-        schedule: CronAdmission,
-    ) -> TaskFuture<'_, Result<StoredCronSchedule, TaskStoreError>> {
-        Box::pin(async move {
-            if self.fail_cron_registration.swap(false, Ordering::AcqRel) {
-                return Err(TaskStoreError::Unavailable);
-            }
-            let record = self.inner.register_cron(schedule).await?;
-            if self
-                .lose_cron_registration_reply
-                .swap(false, Ordering::AcqRel)
-            {
-                return Err(TaskStoreError::CronCommitUnknown(record.admission.id));
-            }
-            Ok(record)
-        })
-    }
-    fn get_cron(
-        &self,
-        id: CronScheduleId,
-    ) -> TaskFuture<'_, Result<Option<StoredCronSchedule>, TaskStoreError>> {
-        self.inner.get_cron(id)
-    }
-    fn scan_cron(&self, request: CronScan) -> TaskFuture<'_, Result<CronDue, TaskStoreError>> {
-        let failing =
-            self.fail_cron_scans
-                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
-                    left.checked_sub(1)
-                });
-        match failing {
-            Ok(_) => Box::pin(async { Err(TaskStoreError::Unavailable) }),
-            Err(_) => self.inner.scan_cron(request),
-        }
-    }
-    fn advance_cron(&self, advance: CronAdvance) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(async move {
-            let id = advance.id;
-            let accepted = self.inner.advance_cron(advance).await?;
-            if accepted && self.lose_cron_advance_reply.swap(false, Ordering::AcqRel) {
-                return Err(TaskStoreError::CronCommitUnknown(id));
-            }
-            Ok(accepted)
-        })
-    }
-    fn cancel_cron(
-        &self,
-        id: CronScheduleId,
-        incarnation: [u8; 16],
-        retention: Duration,
-        actor: Actor,
-    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(async move {
-            let rival = self.advance_before_cron_cancel.lock().unwrap().take();
-            if let Some(rival) = rival {
-                assert!(self.inner.advance_cron(rival).await?);
-            }
-            let cancelled = self
-                .inner
-                .cancel_cron(id, incarnation, retention, actor)
-                .await?;
-            if self
-                .fail_clock_after_cron_cancel
-                .swap(false, Ordering::AcqRel)
-            {
-                self.fail_cron_clock.store(true, Ordering::Release);
-            }
-            let rival = self.register_after_cron_cancel.lock().unwrap().take();
-            if let Some(rival) = rival {
-                self.inner.register_cron(rival).await?;
-            }
-            Ok(cancelled)
-        })
-    }
-    fn cron_occurrences(
-        &self,
-        query: CronOccurrenceQuery,
-    ) -> TaskFuture<'_, Result<Vec<StoredCronOccurrence>, TaskStoreError>> {
-        self.inner.cron_occurrences(query)
     }
 }

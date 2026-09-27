@@ -209,6 +209,31 @@ async fn old_cancel_and_cursor_cannot_change_a_rebuilt_schedule() {
     );
 }
 
+/// 以游标为条件的取消在 advance 推进游标之后落空，记录保持活动；按当前游标才能取消。
+#[tokio::test]
+async fn a_cursor_conditioned_cancel_misses_after_an_advance() {
+    let fixture = DatabaseFixture::new().await;
+    let record = fixture.store.register_cron(schedule(0)).await.unwrap();
+    let (id, incarnation) = (record.admission.id, record.incarnation);
+    let retention = Duration::from_secs(60);
+    assert!(fixture
+        .store
+        .advance_cron(advance(&record, Some(1_000)))
+        .await
+        .unwrap());
+    let stale = fixture
+        .store
+        .cancel_cron_at(id, incarnation, Some(0), retention, Actor::system());
+    assert!(!stale.await.unwrap());
+    assert!(!fixture.store.get_cron(id).await.unwrap().unwrap().cancelled);
+    let current =
+        fixture
+            .store
+            .cancel_cron_at(id, incarnation, Some(1_000), retention, Actor::system());
+    assert!(current.await.unwrap());
+    assert!(fixture.store.get_cron(id).await.unwrap().unwrap().cancelled);
+}
+
 /// 已取消记录的重建开启新代次，可以换成新模板；活动记录的模板仍不可替换。
 #[tokio::test]
 async fn rebuilding_a_cancelled_schedule_replaces_its_template() {

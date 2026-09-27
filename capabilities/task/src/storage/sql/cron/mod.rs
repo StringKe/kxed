@@ -116,7 +116,19 @@ impl CronStore for SqlTaskStore {
         retention: Duration,
         actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(self.cancel_cron_record(id, incarnation, retention, actor))
+        Box::pin(self.cancel_cron_record(id, incarnation, None, retention, actor))
+    }
+
+    fn cancel_cron_at(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+        next_due_unix_millis: Option<i64>,
+        retention: Duration,
+        actor: Actor,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        let cursor = Some(next_due_unix_millis);
+        Box::pin(self.cancel_cron_record(id, incarnation, cursor, retention, actor))
     }
 
     fn cron_occurrences(

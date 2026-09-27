@@ -119,6 +119,22 @@ impl CronStore for RedisTaskStore {
         })
     }
 
+    fn cancel_cron_at(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+        next_due_unix_millis: Option<i64>,
+        duration: Duration,
+        actor: Actor,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(async move {
+            let cursor = next_due_unix_millis
+                .map(|due| due.to_string())
+                .unwrap_or_default();
+            self.cron_flag("cancel", id, json!({"id": id.to_string(), "incarnation": const_hex::encode(incarnation), "cursor": cursor, "retention": retention(duration)?, "by": self.by(&actor)?}), &[]).await
+        })
+    }
+
     fn cron_occurrences(
         &self,
         query: CronOccurrenceQuery,
