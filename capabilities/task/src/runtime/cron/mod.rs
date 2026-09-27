@@ -74,8 +74,8 @@ pub(crate) struct CronRecord {
     incarnation: AtomicU64,
     /// 调度器停摆恢复后置位：向对端重新确认之前既不触发也不推进 cursor。
     suspect: AtomicBool,
-    /// 有人对这一代做过取消决定。本机 admission 永久失败与 fence dropped 也会
-    /// 停掉 record，但那是单机结论，不能向对端回报「这一代已取消」。
+    /// 有人对这一代做过取消决定。本机 admission 永久失败也会停掉 record，
+    /// 但那是单机结论，不能向对端回报「这一代已取消」。
     revoked: AtomicBool,
     cancelled: AtomicBool,
     cancel_notify: Notify,
@@ -218,22 +218,6 @@ impl CronRuntime {
             state.schedules.remove(&expected.id);
         }
         Some(outcome)
-    }
-
-    /// fence 判定「集群里没人认识这条 schedule」时的单机停用：状态迁移与取消
-    /// 相同，但不是取消决定，既不写 tombstone 也不向对端回报 `Cancelled`。
-    pub fn kill(&self, expected: &Arc<CronRecord>) {
-        let mut state = self.lock();
-        let Some(record) = state.schedules.get(&expected.id) else {
-            return;
-        };
-        if !Arc::ptr_eq(record, expected) {
-            return;
-        }
-        record.cancel();
-        if record.removable() {
-            state.schedules.remove(&expected.id);
-        }
     }
 
     pub fn next_due(&self) -> Option<Instant> {

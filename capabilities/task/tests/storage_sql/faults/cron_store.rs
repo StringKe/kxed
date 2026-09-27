@@ -38,6 +38,9 @@ impl CronStore for FaultStore {
         self.inner.get_cron(id)
     }
     fn scan_cron(&self, request: CronScan) -> TaskFuture<'_, Result<CronDue, TaskStoreError>> {
+        if self.corrupt_cron_scan.load(Ordering::Acquire) {
+            return Box::pin(async { Err(TaskStoreError::CorruptRecord) });
+        }
         let failing =
             self.fail_cron_scans
                 .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {

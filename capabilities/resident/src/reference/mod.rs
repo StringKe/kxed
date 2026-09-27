@@ -89,9 +89,9 @@ impl<R: Resident> ResidentRef<R> {
         }
     }
 
-    /// 请求 owner 停用该实体；实体当前不存在（未激活）直接返回 `Ok(false)`，
-    /// 不会为了停用而冷激活一个新实例。只作用于本机——不重定向到远端
-    /// owner，业务要停用一个当前不在本机的实体需要自行在该 owner 进程上调用。
+    /// 请求 owner 停用该实体；实体当前不存在（未激活）直接返回 `Ok(false)`，不会为了停用而冷激活一个新实例。
+    /// 只作用于本机——不重定向到远端 owner，业务要停用一个当前不在本机的实体需要自行在该 owner 进程上调用。
+    /// 停用请求排在已入队的调用之后，等待回复最多 `residents.call_timeout`；超时返回 `Timeout`，请求仍留在邮箱里按序生效。
     pub async fn stop(&self) -> Result<bool, ResidentCallError<R::Error>> {
         let Some(handle) = self.service.find::<R>(&self.id) else {
             return Ok(false);
@@ -103,7 +103,10 @@ impl<R: Resident> ResidentRef<R> {
         {
             return Err(error);
         }
-        Ok(reply_rx.await.unwrap_or(false))
+        match tokio::time::timeout(self.service.settings().call_timeout, reply_rx).await {
+            Ok(stopped) => Ok(stopped.unwrap_or(false)),
+            Err(_elapsed) => Err(ResidentCallError::Timeout),
+        }
     }
 
     /// 这个 key 现在是否归本机。纯查询，不走接管门控、不 reserve、不装 slot，
@@ -137,7 +140,7 @@ impl<R: Resident> ResidentRef<R> {
         mut call: R::Call,
         deadline: Duration,
     ) -> Result<R::Reply, ResidentCallError<R::Error>> {
-        let call_deadline = Instant::now() + deadline;
+        let call_deadline = deadline_after(deadline);
         let mut schedule =
             retry::Schedule::new::<R>(self.service.settings().call_retry, &self.id, call_deadline);
         loop {
@@ -197,6 +200,10 @@ impl<R: Resident> ResidentRef<R> {
         }
         let mut redirects_left = self.service.settings().placement_max_redirects;
         loop {
+            // 已过期的调用不再选路：`route` 会冷激活实体并占用 slot，而这次调用注定返回 `Timeout`。
+            if Instant::now() >= call_deadline {
+                return Err(AttemptError::Final(ResidentCallError::Timeout));
+            }
             // `resolve_route` 可能因为等待 `primed` 而消耗掉 deadline 里的一
             // 部分时间，因此 `remaining` 必须在它返回之后重新计算。
             let target = match resolve_route::<R>(&self.service, &self.id, call_deadline).await {
@@ -284,6 +291,14 @@ impl<R: Resident> Clone for ResidentRef<R> {
             _marker: PhantomData,
         }
     }
+}
+
+/// `call_until` 的截止时间由业务传入，`Duration::MAX` 常被当作「不设截止」；
+/// `Instant + Duration` 溢出会在调用方 task 里 panic。夹到 30 年，剩余时长
+/// 再传给 Fabric `ask` 做一次加法也不会溢出。
+fn deadline_after(budget: Duration) -> Instant {
+    const FAR_FUTURE: Duration = Duration::from_secs(30 * 365 * 24 * 60 * 60);
+    Instant::now() + budget.min(FAR_FUTURE)
 }
 
 fn check_call_size<R: Resident>(call: &R::Call) -> Result<(), ResidentCallError<R::Error>> {

@@ -189,9 +189,20 @@ impl ExecutionLease {
                 Poll::Ready(None)
             }
         });
+        // 挂起的业务 future 不会被 poll：续租未确认时本地租期一到就要撤销，不能等续租循环的下一次退避醒来。
+        let expiry = async {
+            loop {
+                tokio::time::sleep_until(self.valid_until()).await;
+                if !self.is_live() {
+                    self.revoke();
+                    return;
+                }
+            }
+        };
         tokio::select! {
             biased;
             () = self.revoked.cancelled() => None,
+            () = expiry => None,
             value = guarded => value,
         }
     }

@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 enum Completed {
     Claimed {
         graph: bool,
+        limit: usize,
         memory: Vec<crate::capacity::ByteLease>,
         result: Result<Vec<StoredTask>, TaskStoreError>,
         started: Instant,
@@ -99,13 +100,15 @@ pub(super) async fn run(
             pruning = true;
         }
         for lane in 0..2 {
-            let available = (capacity[lane] - active[lane]).min(if lane == 0 {
-                shared.available_execution()
-            } else if shared.settings.scheduling_enabled {
-                MAX_STORE_CLAIM_BATCH
-            } else {
-                0
-            });
+            let available = capacity[lane]
+                .saturating_sub(active[lane])
+                .min(if lane == 0 {
+                    shared.available_execution()
+                } else if shared.settings.scheduling_enabled {
+                    MAX_STORE_CLAIM_BATCH
+                } else {
+                    0
+                });
             if !claiming[lane] && available > 0 && Instant::now() >= next_claim[lane] {
                 let graph = lane == 1;
                 let (declarations, reserved_bytes) = if graph {
@@ -131,10 +134,11 @@ pub(super) async fn run(
                     && available > 0
                 {
                     let inflight = InflightGuard::new(shared.inflight.clone(), shared.idle.clone());
+                    let limit = available.min(MAX_STORE_CLAIM_BATCH);
                     let request = TaskClaim {
                         owner,
                         declarations,
-                        limit: available.min(MAX_STORE_CLAIM_BATCH),
+                        limit,
                         lease_for: shared.settings.storage_lease_duration,
                     };
                     let store = store.clone();
@@ -144,6 +148,7 @@ pub(super) async fn run(
                         let result = claim::claim(&shared, &store, request).await;
                         Completed::Claimed {
                             graph,
+                            limit,
                             memory,
                             result,
                             started,
@@ -169,12 +174,19 @@ pub(super) async fn run(
             () = stop.cancelled(), if !stopping => {},
             completed = pending.next(), if !pending.is_empty() => {
                 match completed {
-                    Some(Completed::Claimed { graph, mut memory, result, started, _inflight }) => {
+                    Some(Completed::Claimed { graph, limit, mut memory, result, started, _inflight }) => {
                         let lane = usize::from(graph);
                         claiming[lane] = false;
                         match result {
                             Ok(records) if stopping => pending.push(release_claimed(shared.clone(), store.clone(), records)),
-                            Ok(records) => {
+                            Ok(mut records) => {
+                                // 第三方 store 多给的行没有执行槽与图内存额度，立即释放租约交还其他进程。
+                                if records.len() > limit {
+                                    let excess = records.split_off(limit);
+                                    shared.metrics.record_storage_error(StorageOperation::Claim);
+                                    tracing::error!(limit, returned = limit + excess.len(), "Task store claim returned more records than the requested limit; the excess leases are released");
+                                    pending.push(release_claimed(shared.clone(), store.clone(), excess));
+                                }
                                 // 图配额和跨进程竞争允许部分领取，空闲执行槽仍需立即补满。
                                 if !records.is_empty() {
                                     next_claim[lane] = Instant::now();
@@ -228,10 +240,13 @@ pub(super) async fn run(
                         next_cron = Instant::now() + shared.settings.storage_poll_interval;
                         if let Err(error) = result {
                             shared.metrics.record_storage_error(StorageOperation::Cron);
-                            if !matches!(error, TaskStoreError::Unavailable | TaskStoreError::CronCommitUnknown(_)) {
-                                return Err(error);
-                            }
-                            next_cron = Instant::now() + shared.settings.storage_retry_backoff();
+                            next_cron = Instant::now() + if matches!(error, TaskStoreError::Unavailable | TaskStoreError::CronCommitUnknown(_)) {
+                                shared.settings.storage_retry_backoff()
+                            } else {
+                                // 扫描损坏定位不到单条计划：本机 Cron 按租期退避后重扫，普通领取与清理不受影响。
+                                tracing::error!(%error, "Cron scan failed on a non-transient storage error; Cron occurrences on this process pause for one storage lease");
+                                shared.settings.storage_lease_duration
+                            };
                         }
                     },
                     Some(Completed::Released) | None => {},

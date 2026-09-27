@@ -82,6 +82,40 @@ async fn a_running_task_does_not_inspect_its_record_between_renewals() {
     host.service.shutdown().await.unwrap();
 }
 
+/// 续租始终未确认时，挂起的 handler 在本地租期到点即被撤销，不拖到下一次续租退避之后与接管者重叠。
+#[tokio::test]
+async fn a_pending_handler_is_revoked_when_its_unconfirmed_lease_expires() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store.fail_renewals.store(usize::MAX, Ordering::Release);
+    let mut config = settings();
+    config.storage_lease_duration = Duration::from_millis(1000);
+    config.storage_poll_interval = Duration::from_millis(300);
+    config.control_deadline = Duration::from_millis(300);
+    let host = Host::with_settings(store.clone(), 1, config).await;
+    host.service
+        .submit(
+            Probe {
+                wait: true,
+                failures: 0,
+            },
+            InstanceTrigger::Now,
+            options(),
+        )
+        .await
+        .unwrap();
+    until(|| host.state.attempts.lock().unwrap().len() == 1).await;
+    let started = std::time::Instant::now();
+    until(|| host.state.dropped.load(Ordering::Acquire) >= 1).await;
+    let held = started.elapsed();
+    // 领取早于 attempt 开始，本地租期最迟在此后 1000ms 到期；续租退避节奏会拖到约 1230ms。
+    assert!(
+        held < Duration::from_millis(1100),
+        "handler outlived its lease: {held:?}"
+    );
+    host.service.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn an_unconfirmed_renewal_retries_before_the_next_idle_poll() {
     let fixture = DatabaseFixture::new().await;

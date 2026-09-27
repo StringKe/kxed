@@ -141,7 +141,11 @@ impl TaskService {
                 return Ok(());
             }
             if let Some(cancelled) = cancelled.filter(|found| *found >= incarnation) {
-                record.adopt_incarnation(cancelled + 1);
+                // 对端报告的取消代次已到 u64 上限时没有可跳到的新代次，按发布失败收口。
+                let Some(next) = cancelled.checked_add(1) else {
+                    break;
+                };
+                record.adopt_incarnation(next);
                 continue;
             }
             if present.is_none() && !self.inner.settings.scheduling_enabled {

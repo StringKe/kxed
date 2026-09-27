@@ -174,13 +174,18 @@ fn ticker_for(interval: Duration) -> Option<Interval> {
     if interval.is_zero() {
         return None;
     }
-    let mut ticker = tokio::time::interval_at(Instant::now() + interval, interval);
+    // 直接实现 trait 的 consumer 可以写出 `Instant` 装不下的间隔，它等价于永不触发。
+    let start = Instant::now().checked_add(interval)?;
+    let mut ticker = tokio::time::interval_at(start, interval);
     ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
     Some(ticker)
 }
 
 /// 空闲判定用循环外维护的绝对截止点，不是每轮重开的相对超时：只有真正收到
-/// envelope 才前移，其余事件都不能延长一个实体的寿命。
+/// envelope 才前移，其余事件都不能延长一个实体的寿命。`Instant` 装不下的时长等价于常驻。
 fn idle_deadline(idle_timeout: Duration) -> Option<Instant> {
-    (!idle_timeout.is_zero()).then(|| Instant::now() + idle_timeout)
+    if idle_timeout.is_zero() {
+        return None;
+    }
+    Instant::now().checked_add(idle_timeout)
 }

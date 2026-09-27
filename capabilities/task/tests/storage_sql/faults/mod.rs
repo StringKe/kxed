@@ -56,6 +56,8 @@ struct FaultStore {
     fail_renewals: AtomicUsize,
     fail_claims: AtomicUsize,
     fail_cron_scans: AtomicUsize,
+    corrupt_cron_scan: AtomicBool,
+    claim_overshoot: AtomicUsize,
     claims_in_flight: AtomicUsize,
     max_claims_in_flight: AtomicUsize,
     inspections: std::sync::Mutex<std::collections::HashMap<TaskId, usize>>,
@@ -98,6 +100,8 @@ impl FaultStore {
             fail_renewals: AtomicUsize::new(0),
             fail_claims: AtomicUsize::new(0),
             fail_cron_scans: AtomicUsize::new(0),
+            corrupt_cron_scan: AtomicBool::new(false),
+            claim_overshoot: AtomicUsize::new(0),
             claims_in_flight: AtomicUsize::new(0),
             max_claims_in_flight: AtomicUsize::new(0),
             inspections: std::sync::Mutex::new(std::collections::HashMap::new()),
@@ -152,7 +156,8 @@ impl TaskStore for FaultStore {
         &self,
         mut request: TaskClaim,
     ) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
-        request.limit = request.limit.min(self.claim_limit.load(Ordering::Acquire));
+        request.limit = request.limit.min(self.claim_limit.load(Ordering::Acquire))
+            + self.claim_overshoot.load(Ordering::Acquire);
         Box::pin(async move {
             if self.corrupt_claim.load(Ordering::Acquire) {
                 return Err(TaskStoreError::CorruptRecord);

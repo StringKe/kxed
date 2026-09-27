@@ -182,10 +182,10 @@ async fn a_stalled_owner_adopts_the_generation_the_cluster_moved_to() {
     holder.as_ref().shutdown().await.unwrap();
 }
 
-/// 每个还活着的对端都说「我没有这条 schedule」：本机手上这份已经没有集群依据，
-/// 就地停掉，但不写 tombstone——没人确认过它被取消。
+/// 每个还活着的对端都说「我没有这条 schedule」：没有任何对端持有取消结论，
+/// 本机这份仍是唯一依据，确认后继续触发并重宣告，而不是让它在全集群消失。
 #[tokio::test(start_paused = true)]
-async fn a_stalled_owner_drops_a_schedule_no_peer_knows() {
+async fn a_stalled_owner_keeps_a_schedule_no_peer_knows() {
     let peer = Arc::new(service_with(
         settings(),
         FixedPlacement::new(CronOwnership::Unavailable),
@@ -202,20 +202,19 @@ async fn a_stalled_owner_drops_a_schedule_no_peer_knows() {
     placement.attach(peer.clone());
 
     stall(10).await;
-    assert_eq!(fence_total(&stalled.render_metrics(), "dropped"), 1);
-    let frozen = accepted_total(&stalled.render_metrics());
+    assert_eq!(fence_total(&stalled.render_metrics(), "confirmed"), 1);
+    let resumed = accepted_total(&stalled.render_metrics());
     tokio::time::advance(Duration::from_secs(2)).await;
     settle().await;
-    assert_eq!(
-        accepted_total(&stalled.render_metrics()),
-        frozen,
-        "被 drop 的 schedule 不得继续触发"
+    assert!(
+        accepted_total(&stalled.render_metrics()) > resumed,
+        "确认后的 schedule 必须继续触发"
     );
     assert!(
         peer.accept_cron_admit(placement.last_announced())
             .await
             .is_ok(),
-        "drop 不是取消决定，不得在对端留下挡住重宣告的 tombstone"
+        "对端没有 tombstone，重宣告必须被接受"
     );
 
     stalled.shutdown().await.unwrap();

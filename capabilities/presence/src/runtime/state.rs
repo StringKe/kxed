@@ -4,7 +4,7 @@ impl PresenceRuntime {
     /// LWW sequence 是混合逻辑时钟：高位跟随本次变更的墙钟毫秒，低位在同毫秒内递增，
     /// 并吸收已观测到的远端 sequence，因此不依赖进程启动时刻，也不依赖跨主机时钟同步。
     pub(crate) fn next_sequence(&self) -> u64 {
-        let wall = wall_sequence();
+        let wall = self.wall_sequence();
         let mut current = self.seq.load(Ordering::Relaxed);
         loop {
             let next = current.saturating_add(1).max(wall);
@@ -21,6 +21,45 @@ impl PresenceRuntime {
     /// 观测到的每一个远端 sequence 都抬高本地时钟，让「已知旧 owner 的新 bind」必然胜出。
     pub(crate) fn observe_sequence(&self, seq: u64) {
         self.seq.fetch_max(seq, Ordering::AcqRel);
+    }
+
+    /// 时钟只吸收不回退，接纳任意远端值会让一帧 u64::MAX 把全集群时钟钉在上限，
+    /// 此后每次 Put/Evict 都分到同一个 sequence 并被 revision 闸门丢弃。
+    pub(super) fn sequence_admissible(&self, sequence: u64) -> bool {
+        sequence <= self.wall_sequence().saturating_add(sequence_lead())
+    }
+
+    /// 墙钟被拨快超过领先上限又被拨回后，本机 sequence 高出任何时钟正常的对端能接纳的值，
+    /// 这些值从未被对端接纳，于是把时钟和本机 route 重新编号到当前墙钟，再请求全量快照。
+    /// 对端对本机的 revision 闸门只记录过被接纳的值，重新编号后的帧照常胜出 LWW。
+    pub(super) fn rebase_runaway_clock(&self) -> bool {
+        if self.sequence_admissible(self.seq.load(Ordering::Acquire)) {
+            return false;
+        }
+        let _mutation = self.mutation.lock();
+        let _apply = self.apply.lock();
+        let wall = self.wall_sequence();
+        if self.sequence_admissible(self.seq.load(Ordering::Acquire)) {
+            return false;
+        }
+        self.seq.store(wall, Ordering::Release);
+        let local = self.fabric.local_id();
+        self.owner_versions.lock().remove(&local);
+        let presence = self.fabric.presence();
+        for (uid, seq) in presence.owner_entries(local) {
+            if seq <= wall || !presence.evict(&uid, local, seq) {
+                continue;
+            }
+            if let Err(reject) = presence.put(uid, local, self.next_sequence()) {
+                tracing::error!(
+                    ?reject,
+                    "presence route lost while renumbering a runaway clock"
+                );
+            }
+        }
+        self.sync_health.clock_rebased();
+        self.request_recovery();
+        true
     }
 
     pub(super) fn request_recovery(&self) {
@@ -127,18 +166,19 @@ pub(super) fn sync_frame_sequence(frame: &SyncFrame) -> u64 {
     }
 }
 
-/// 时钟只吸收不回退，接纳任意远端值会让一帧 u64::MAX 把全集群时钟钉在上限，
-/// 此后每次 Put/Evict 都分到同一个 sequence 并被 revision 闸门丢弃。
-pub(super) fn sequence_admissible(sequence: u64) -> bool {
-    let lead = (MAX_SEQUENCE_LEAD.as_millis() as u64) << 16;
-    sequence <= wall_sequence().saturating_add(lead)
+fn sequence_lead() -> u64 {
+    (MAX_SEQUENCE_LEAD.as_millis() as u64) << 16
 }
 
-fn wall_sequence() -> u64 {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64;
-    millis << 16
+impl PresenceRuntime {
+    fn wall_sequence(&self) -> u64 {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let millis = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis() as u64;
+        #[cfg(test)]
+        let millis = millis.saturating_add(self.wall_offset_millis.load(Ordering::Acquire));
+        millis << 16
+    }
 }

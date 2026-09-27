@@ -181,7 +181,15 @@ pub(crate) async fn accept_call<R: Resident>(
             MailboxRejectReason::Closed => ResidentCallReply::NotOwner,
         };
     }
-    match reply_rx.await {
+    // 帧里没有调用方截止时间；排队积压时调用方早已超时，owner 不能无限占着这次入站 ask。
+    let settings = service.settings();
+    let bound = settings
+        .activate_timeout
+        .saturating_add(settings.call_timeout);
+    let Ok(replied) = tokio::time::timeout(bound, reply_rx).await else {
+        return ResidentCallReply::Timeout;
+    };
+    match replied {
         Err(_reply_dropped) => map_call_error::<R>(ResidentCallError::Interrupted),
         Ok(CallReply::Done(Ok(reply))) => encode_business_reply::<R>(&reply, reply_limit),
         Ok(CallReply::Done(Err(error)) | CallReply::Returned(error, _)) => {

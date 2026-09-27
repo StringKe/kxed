@@ -78,7 +78,8 @@ impl CronRecord {
         }
         advance_cursor(&mut state, pending.scheduled);
         state.admitting = false;
-        state.revision += 1;
+        // revision 会并进对端交接来的值，饱和而非溢出：溢出会在调度器主循环里 panic。
+        state.revision = state.revision.saturating_add(1);
         state.seen.push_back(pending.occurrence_id);
         if state.seen.len() > SEEN_LIMIT {
             state.seen.pop_front();

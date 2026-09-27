@@ -31,7 +31,11 @@ impl CronRuntime {
             None => match &active {
                 // 本机重复注册同一份内容：复用当前代次，不制造新代次。
                 Some(active) => return CronInsert::Present(active.clone()),
-                None => dead.map_or(0, |high| high + 1),
+                // 取消代次来自对端 wire，已到 u64 上限时不存在更高代次，只能按已取消收口。
+                None => match dead.map_or(Some(0), |high| high.checked_add(1)) {
+                    Some(next) => next,
+                    None => return CronInsert::Cancelled(u64::MAX),
+                },
             },
         };
         if let Some(active) = &active {
@@ -192,7 +196,7 @@ impl CronRuntime {
 
 /// 一条 id 上「已经被取消」的最高代次：被撤销但还没回收的 record 与 tombstone
 /// 取大者。命中即抬 LRU，还在被集群引用的 tombstone 不该被淘汰。本机 admission
-/// 永久失败与 fence dropped 不算：单机结论不能放大成全集群取消。
+/// 永久失败不算：单机结论不能放大成全集群取消。
 fn dead_high_water(
     state: &mut CronRuntimeState,
     id: CronScheduleId,

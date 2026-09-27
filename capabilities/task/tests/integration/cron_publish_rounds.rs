@@ -111,6 +111,42 @@ async fn publishing_skips_past_a_generation_the_cluster_cancelled() {
     holder.as_ref().shutdown().await.unwrap();
 }
 
+/// 对端的取消代次已到 u64 上限时没有可跳到的新代次：发布必须在一轮内放弃，不能溢出。
+#[tokio::test(start_paused = true)]
+async fn publishing_gives_up_when_the_cluster_cancelled_the_last_generation() {
+    #[derive(serde::Serialize)]
+    struct CancelFrame {
+        schedule_id: kxed_task::CronScheduleId,
+        incarnation: u64,
+    }
+    let holder = peer();
+    let id = holder
+        .schedule_cron(EchoTask(vec![1]), hourly(), options(128))
+        .await
+        .unwrap()
+        .id();
+    let frame = postcard::to_allocvec(&CancelFrame {
+        schedule_id: id,
+        incarnation: u64::MAX,
+    })
+    .unwrap();
+    holder.accept_cron_cancel(frame.into()).await.unwrap();
+
+    let placement = PeerPlacement::new(holder.clone(), CronOwnership::Foreign);
+    let creator = service_with(settings(), placement.clone());
+    creator.register_normal::<EchoTask>().unwrap();
+    let error = creator
+        .schedule_cron(EchoTask(vec![1]), hourly(), options(128))
+        .await
+        .expect_err("最后一个代次已被取消时不能发布");
+    assert_eq!(error, CronScheduleError::AdmissionTimeout);
+    assert_eq!(placement.announce_count(), 1);
+    assert!(creator.lookup_schedule::<EchoTask>(id).await.is_err());
+
+    creator.shutdown().await.unwrap();
+    holder.as_ref().shutdown().await.unwrap();
+}
+
 /// 每一轮都撞上一条更高代次的取消记录时，进位必须在有限轮数内放弃。没有上限
 /// 的话 `schedule_cron` 会在一个持续变化的集群面前无限重发，永不返回。
 #[tokio::test(start_paused = true)]

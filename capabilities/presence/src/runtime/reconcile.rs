@@ -1,3 +1,4 @@
+use super::sync_backoff::SyncBackoff;
 use super::*;
 use std::future::Future;
 
@@ -76,24 +77,35 @@ impl PresenceRuntime {
         }
     }
 
-    async fn reconcile_once(&self, synced: &mut HashMap<NodeId, SyncedPeer>) {
+    async fn reconcile_once(
+        &self,
+        synced: &mut HashMap<NodeId, SyncedPeer>,
+        backoff: &mut SyncBackoff,
+    ) {
         let _lifecycle = self.lifecycle.lock().await;
         if self.closed.load(Ordering::Acquire) {
             return;
+        }
+        // 对端拒收的原因已消除，退避不能再把恢复推迟到全量周期。
+        if self.rebase_runaway_clock() {
+            *backoff = SyncBackoff::default();
         }
         let live = self.maintain().await;
         synced.retain(|node, state| {
             live.get(node)
                 .is_some_and(|generation| *generation == state.generation)
         });
+        backoff.retain_live(&live);
         for peer in std::mem::take(&mut *self.recovery_peers.lock()) {
             synced.remove(&peer);
         }
 
         let recovery_revision = self.recovery_revision.load(Ordering::Acquire);
+        let now = Instant::now();
         let due: Vec<_> = live
             .iter()
             .filter(|(node, _)| **node != self.fabric.local_id())
+            .filter(|(node, generation)| !backoff.waiting(**node, **generation, now))
             .filter(|(node, generation)| {
                 synced.get(node).is_none_or(|state| {
                     state.generation != **generation
@@ -114,7 +126,16 @@ impl PresenceRuntime {
         // 并发的成功 mutation 由增量帧送达，接收端不会因此作废快照；漏投的对端才需要再发一轮。
         let authoritative = self.recovery_revision.load(Ordering::Acquire) == recovery_revision;
         let recovering = self.recovery_peers.lock().clone();
+        if !self.closed.load(Ordering::Acquire) {
+            let now = Instant::now();
+            for (peer, generation) in &due {
+                if !completed.iter().any(|(done, _)| done == peer) {
+                    backoff.failed(*peer, *generation, now);
+                }
+            }
+        }
         for (peer, generation) in completed {
+            backoff.succeeded(peer);
             self.sync_health.completed(peer);
             if authoritative && !recovering.contains(&peer) {
                 synced.insert(
@@ -215,6 +236,9 @@ impl PresenceRuntime {
     ) -> Result<(), Option<SyncFailure>> {
         let started = Instant::now();
         loop {
+            // `notify_waiters` 不留许可：先登记等待再检查 `closed`，否则两步之间的关闭要等满 ack 期限。
+            let mut closing = std::pin::pin!(self.close_notify.notified());
+            closing.as_mut().enable();
             if self.closed.load(Ordering::Acquire) {
                 return Err(None);
             }
@@ -226,7 +250,7 @@ impl PresenceRuntime {
                         payload.clone(),
                         END_ACK_DEADLINE,
                     ) => result,
-                    _ = self.close_notify.notified() => return Err(None),
+                    _ = closing => return Err(None),
                 };
                 match result {
                     Ok(()) => return Ok(()),
@@ -264,9 +288,14 @@ impl PresenceRuntime {
     }
 
     async fn retry_delay(&self) -> bool {
+        let mut closing = std::pin::pin!(self.close_notify.notified());
+        closing.as_mut().enable();
+        if self.closed.load(Ordering::Acquire) {
+            return false;
+        }
         tokio::select! {
             _ = tokio::time::sleep(Duration::from_millis(2)) => true,
-            _ = self.close_notify.notified() => false,
+            _ = closing => false,
         }
     }
 }
@@ -294,9 +323,18 @@ pub(super) async fn reconcile_loop(runtime: Weak<PresenceRuntime>, close_notify:
     let mut ticker = tokio::time::interval(RECONCILE_INTERVAL);
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut synced = HashMap::new();
+    let mut backoff = SyncBackoff::default();
     loop {
+        let mut closing = std::pin::pin!(close_notify.notified());
+        closing.as_mut().enable();
+        if runtime
+            .upgrade()
+            .is_none_or(|runtime| runtime.closed.load(Ordering::Acquire))
+        {
+            return;
+        }
         tokio::select! {
-            _ = close_notify.notified() => return,
+            _ = closing => return,
             _ = ticker.tick() => {}
         }
         let Some(runtime) = runtime.upgrade() else {
@@ -305,6 +343,6 @@ pub(super) async fn reconcile_loop(runtime: Weak<PresenceRuntime>, close_notify:
         if runtime.closed.load(Ordering::Acquire) {
             return;
         }
-        runtime.reconcile_once(&mut synced).await;
+        runtime.reconcile_once(&mut synced, &mut backoff).await;
     }
 }

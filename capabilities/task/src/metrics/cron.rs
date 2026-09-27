@@ -7,7 +7,7 @@ const CANCELS: [&str; 4] = [
     "retry_settled",
     "retry_unavailable",
 ];
-const FENCES: [&str; 5] = ["confirmed", "cancelled", "adopted", "dropped", "unresolved"];
+const FENCES: [&str; 4] = ["confirmed", "cancelled", "adopted", "unresolved"];
 const TOMBSTONES: [&str; 2] = ["pending", "passive"];
 
 /// 一次跨进程取消的结局。`settled` 表示这一轮里每个成员都确认了这个代次不会
@@ -22,20 +22,19 @@ pub(crate) enum CronCancelResult {
 }
 
 /// 一次 resume fence 重新确认的结局，与 `FENCES` 顺序一一对应。`Unresolved`
-/// 表示这一轮没问出结论（有成员失联或应答解不开），record 保持 suspect 等下一拍。
+/// 表示这一轮没问出结论（有成员失联、拒绝或应答解不开），record 保持 suspect 等下一拍。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CronFenceOutcome {
     Confirmed,
     Cancelled,
     Adopted,
-    Dropped,
     Unresolved,
 }
 
 #[derive(Default)]
 pub(crate) struct CronControlMetrics {
     cancel: [AtomicU64; 4],
-    fence: [AtomicU64; 5],
+    fence: [AtomicU64; 4],
     tombstone: [AtomicU64; 2],
 }
 
@@ -55,8 +54,7 @@ impl CronControlMetrics {
             CronFenceOutcome::Confirmed => 0,
             CronFenceOutcome::Cancelled => 1,
             CronFenceOutcome::Adopted => 2,
-            CronFenceOutcome::Dropped => 3,
-            CronFenceOutcome::Unresolved => 4,
+            CronFenceOutcome::Unresolved => 3,
         };
         self.fence[index].fetch_add(1, Ordering::Relaxed);
     }

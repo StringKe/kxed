@@ -3,6 +3,7 @@ use crate::cron::protocol::CronInsert;
 use crate::TaskSpec as _;
 
 mod duplicate;
+mod fence;
 mod handoff;
 
 fn fresh_record(inserted: CronInsert) -> Arc<CronRecord> {
@@ -260,6 +261,22 @@ async fn new_record(
         payload_lease,
         incarnation: None,
     }
+}
+
+/// 对端取消把这条 id 推到 u64 上限后，本机重建没有更高代次可用，只能按已取消收口。
+#[tokio::test]
+async fn insert_after_a_maximal_cancelled_incarnation_reports_cancelled() {
+    let registry = crate::registry::Registry::default();
+    registry.register_normal::<InsertProbe>().unwrap();
+    let runner = registry.runner::<InsertProbe>().unwrap();
+    let runtime = CronRuntime::new(2, 4, 4_096);
+    let metrics = crate::metrics::TaskMetrics::default();
+    runtime.apply_cancel(CronScheduleId::from_bytes([5; 16]), u64::MAX, &metrics);
+
+    let inserted = runtime.insert(new_record(&runtime, &runner).await);
+
+    assert!(matches!(inserted, CronInsert::Cancelled(u64::MAX)));
+    assert_eq!(runtime.active_schedules(), 0);
 }
 
 /// 本机 `schedule_cron` 与入站 `accept_cron_admit` 会真正并行穿过 lookup 去重，

@@ -16,6 +16,24 @@ impl MailboxHandler for OversizedReply {
     }
 }
 
+/// `Duration::MAX` 是业务表达「不设截止」的自然写法，不能在调用方 task 里 panic。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn call_until_accepts_an_unbounded_deadline() {
+    let service =
+        Arc::new(ResidentService::new(ResidentSettings::default(), AppState::default()).unwrap());
+    let counter = service.of::<Counter>(ResidentId::new("room-unbounded").unwrap());
+    assert_eq!(
+        counter.call_until(Call::Increment, Duration::MAX).await,
+        Ok(Reply::Count(1))
+    );
+    assert_eq!(
+        counter
+            .call_until(Call::Increment, Duration::from_secs(u64::MAX))
+            .await,
+        Ok(Reply::Count(1))
+    );
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_executed_call_with_an_oversized_reply_is_never_retried() {
     let calls = Arc::new(AtomicUsize::new(0));

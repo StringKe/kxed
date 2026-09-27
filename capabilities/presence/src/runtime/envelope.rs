@@ -1,4 +1,4 @@
-use super::state::{sequence_admissible, sync_frame_sequence};
+use super::state::sync_frame_sequence;
 use super::*;
 
 /// Presence 控制帧的校验与分派：先确认 envelope 的 source 与 generation 与 payload 自称一致，
@@ -56,7 +56,7 @@ impl PresenceRuntime {
         if env.source != Some(NodeId(claimed)) || env.source_generation != Some(generation) {
             return Err(Reject::NoRoute);
         }
-        if !sequence_admissible(sequence) {
+        if !self.sequence_admissible(sequence) {
             self.sync_health.sequence_ahead_rejected(NodeId(claimed));
             return Err(Reject::NoRoute);
         }

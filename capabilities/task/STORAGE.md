@@ -46,7 +46,7 @@ TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取
 
 公开句柄只返回数据库确认的状态和结果。接纳确认丢失返回 `TaskSubmitError::Storage(CommitUnknown(id))`，调用方可按 id 查询；有幂等键时也可重提同一个请求。存储调用失败进入各控制 API 的 `Storage` 错误，不把未知状态表示为 `NotFound`、成功或业务失败。结果确认前，drain 继续等待持久化执行者。关闭服务会停止本次执行，未提交终态的记录保留给后续进程恢复，不因停机写成业务取消。停机时本机持有的租约（包括重试等待中的任务和等待 child 的 root）都会 release，其他进程不必等租约到期；drain 超时后 TaskPlugin 仍为这次 release 预留 `control_deadline` 加一个 `storage_poll_interval`，预留最多占剩余关闭预算的一半，drain 始终保有另一半窗口。
 
-重试检查点保存下一次 attempt 和绝对到期时间。相对总执行时限在首次接纳时冻结，恢复不重新计算。进程在提交检查点前失效时，同一次 attempt 可能再次执行；外部副作用仍须幂等。SIGSTOP 恢复后的本地业务 future 每次 poll 前校验租约，但框架不能抢占已进入的同步 poll，也不能撤销已经发出的外部请求。
+重试检查点保存下一次 attempt 和绝对到期时间。相对总执行时限在首次接纳时冻结，恢复不重新计算。进程在提交检查点前失效时，同一次 attempt 可能再次执行；外部副作用仍须幂等。SIGSTOP 恢复后的本地业务 future 每次 poll 前校验租约；续租未确认时，挂起的业务 future 在本地租期到点即被撤销，不等下一次续租重试，但框架不能抢占已进入的同步 poll，也不能撤销已经发出的外部请求。
 
 普通持久任务由取得存储租约的执行进程直接运行，新增执行实例通过同一数据库自动领取工作，不再按 Fabric 负载重复转发。声明 `TaskAffinity` 时保留亲和放置；跨进程请求同时携带完整租约。接收端必须连接同一任务存储，在首次 poll 业务 future 前核对租约、声明、输入与 attempt，执行期间继续观察租约和检查点。接收端不续租，也不提交终态；协调端失联后原租期仍会到期。
 
@@ -87,6 +87,7 @@ SQL 领取在一个事务内完成选取、图配额核对和租约写入。候�
 SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解析归属，每轮只统计候选所属的图，避免保留期内的已结束图放大领取成本。这项统计只在加锁前过滤候选，真正的配额核对在 root 锁下进行：
 
 - 同批图子任务按父图分组，PostgreSQL/MySQL 用 `FOR UPDATE SKIP LOCKED` 一次锁住这些 root。root 被其他事务持有时，本事务跳过整张图：同页其余候选继续取行领取，后续页用上述 `NOT IN` 子查询排除整张图，排在其后的任务不会因为反复挑到这张图的 child 而延迟或漏领。仍在推进的图被跳过且未领满时，本次调用以 2ms 起的指数退避最多重领 3 次，之后等下一次轮询或提示。重领出错时仍返回已提交的租约。
+- root 锁持有到领取事务提交。MySQL 每页只推进几十个候选键，本页已有 child 经 root 锁放行、还没领满且还有后续页时，先提交这批租约交还 root 锁，再在新事务里领取剩余额度；每个这样的事务至少提交一条租约，所以一次调用的事务数不超过领取上限。PostgreSQL 与 SQLite 整窗加锁、窗口逐页放大，仍在一个事务内翻页。
 - SQLite 在领取事务持有的写锁下读取 root。
 - 取得 root 后，在新语句中读取全部已锁图的记录与领取统计。读已提交隔离下，这些语句能看到上一个 root 持有者已提交的租约。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
 - 每张图按到期时间、TaskId 顺序逐个扣减 `max_in_flight`，并检查相对最早未完成 ordinal 的 `reorder_window`。
@@ -100,13 +101,13 @@ SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解
 - PostgreSQL 用两条单表语句读取 child 链接与任务状态，在进程内配对。
 - MySQL 与 SQLite 用一条语句完成：child 表按 `(namespace, id)` 主键左连接任务记录，再按 root 分组聚合。这两种数据库对全主键等值连接总是走主键，不受 namespace 统计影响；每次统计只返回每张图一行，不需要把整图 child 读回进程。
 
-PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环。打开图、接纳 child、封口、检查点与进入 reduce 仍通过阻塞的 root 锁遵循 root -> child 锁序，锁等待后重新核对租约与 fence。`graph_progress` 与 `graph_children` 只读，在 REPEATABLE READ 只读事务里用同一快照核对租约与 fence 后读取，不取 root 锁：协调者轮询进度时既不排在领取事务之后，也不让领取者跳过整张图。SQLite 仍在写锁下读取。
+PostgreSQL/MySQL 的领取路径只用 SKIP LOCKED 加锁，UPDATE 只作用于本事务已锁的行，因此不会等待其他事务，也不会形成锁等待环。打开图、接纳 child、封口、检查点与进入 reduce 仍通过阻塞的 root 锁遵循 root -> child 锁序，锁等待后重新核对租约与 fence。`graph_progress` 与 `graph_children` 只读，在 REPEATABLE READ 只读事务里用同一快照核对租约与 fence 后读取，不取 root 锁：协调者轮询进度时既不排在领取事务之后，也不让领取者跳过整张图。SQLite 在 WAL 读事务里用同一快照读取，不进进程内写闸、不写行也不同步落盘，高频进度轮询不会与写入争用写锁和连接。
 
 ready、running、result 指标描述本机容量。started、terminal 和耗时指标描述本次领取后的本机执行。`kxed_task_cancel_total` 记录取消请求得到的 `Cancelled` 或 `TooLate` 答复，重复调用也计数；停机清理和租约撤销不计入取消请求。`kxed_task_result_read_total` 记录结果读取的成功和错误分类。数据库积压量和已确认完成量应从持久记录统计，不能直接用这些本机指标代替。
 
 `kxed_task_graph_phase_seconds_total{phase}` 和 `kxed_task_graph_phase_observations_total{phase}` 记录持久图各阶段已结束执行的累计墙钟时间与次数。固定阶段为 `prepare`、`map`、`children`、`reduce` 和 `settle`，依次覆盖恢复和容量检查、Mapper 与接纳及检查点、等待子任务终态、Map 汇总或 Reducer、根结果持久提交。阶段包含自身的容量等待与存储往返，失败或取消也计入已开始阶段；不同图可以重叠，累计时间不能当作进程 CPU 时间或整批耗时。
 
-后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph、cancel 和 record。瞬时错误不会被当成业务终态。已领取的记录遇到非暂时错误时只停止这条记录：本机无法解释它（格式损坏、声明或上限与本版本不符），或存储对它的续租、检查点、图操作、结果提交返回损坏、冲突或非法记录。执行器不释放它的租约，租约到期后由任一进程重试，因此每个租期最多重试一次；`record` 计数加一，错误日志带 `task_id`，本机继续领取其他任务、推进 Cron 与清理。Cron 计划无法解释或推进时同样只跳过这一条，一个租期内不再尝试，日志带 `schedule_id`。跳过的计划游标不推进，本机扫描时按 `(id, incarnation)` 把它们排除在外，不占用 `cron_scan_limit`；每个进程最多同时排除 `MAX_CRON_SCAN_EXCLUDED`（1024）条，超出的计划每轮重试并记日志。领取、Cron 扫描或清理本身返回格式损坏时无法定位到单条记录，执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
+后台存储失败按固定 operation 标签进入 `kxed_task_storage_errors_total`，包含 claim、renew、checkpoint、finish、inspect、release、prune、cron、graph、cancel 和 record。瞬时错误不会被当成业务终态。已领取的记录遇到非暂时错误时只停止这条记录：本机无法解释它（格式损坏、声明或上限与本版本不符），或存储对它的续租、检查点、图操作、结果提交返回损坏、冲突或非法记录。执行器不释放它的租约，租约到期后由任一进程重试，因此每个租期最多重试一次；`record` 计数加一，错误日志带 `task_id`，本机继续领取其他任务、推进 Cron 与清理。Cron 计划无法解释或推进时同样只跳过这一条，一个租期内不再尝试，日志带 `schedule_id`。跳过的计划游标不推进，本机扫描时按 `(id, incarnation)` 把它们排除在外，不占用 `cron_scan_limit`；每个进程最多同时排除 `MAX_CRON_SCAN_EXCLUDED`（1024）条，超出的计划每轮重试并记日志。Cron 扫描本身返回非暂时错误时无法定位到单条计划：`cron` 计数加一并写 error 日志，本机 Cron 暂停一个存储租期后重扫，期间不推进任何计划，普通领取、图领取与清理照常运行。领取返回的记录多于请求的 `limit` 时，多出的记录立即释放租约，`claim` 计数加一并写 error 日志，执行槽计数不超过容量。领取或清理本身返回格式损坏时无法定位到单条记录，执行器退出并通过 Plugin supervisor 报告失败。指标不包含 TaskId、输入、结果或连接串。
 
 持久执行面的每次存储调用还按同一组 operation 标签（不含 `record`）进入 `kxed_task_storage_operations_total`（成功返回的次数）与 `kxed_task_storage_operation_seconds_total`（全部调用的累计墙钟时间，包括失败和被调用方超时丢弃的调用）。两者之比是平均单次耗时，数据库变慢时它先于错误计数上升。`get`、`inspect` 与 `observe_lease` 归入 `inspect`，Cron 与图的全部调用分别归入 `cron` 与 `graph`；接纳写入与启动健康检查不计入，接纳失败见 `kxed_task_reject_total`。
 
@@ -186,7 +187,7 @@ SQLite 同一时刻只有一个写者，同一进程的接纳、执行检查点�
 
 namespace 长度为 1 到 128 字节，只允许 ASCII 字母、数字、`.`、`_`、`-`，比较区分大小写。namespace 隔离记录、TaskId 和幂等键，不替代业务权限或数据库账户权限。独立测试、应用和环境使用不同 namespace。SQLite 文件由调用方选择；跨主机共享使用支持该访问方式的数据源，不把 SQLite WAL 文件放在网络文件系统上。
 
-Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业务 handler。PostgreSQL 在事务内设置 5s 的 `statement_timeout` 和 `idle_in_transaction_session_timeout`。MySQL 在连接 session 上设置 5s 的 `wait_timeout` 与 `innodb_lock_wait_timeout`，这些值在事务结束后仍保留，因此注入的 MySQL 连接池必须专用于 Task。框架不修改数据库全局参数。超时或连接断开返回存储错误，提交阶段失联仍按确认未知处理。
+Task、Cron 和 Graph 的 SQL 事务只包含框架存储操作，不运行业务 handler。PostgreSQL 在事务内设置 5s 的 `statement_timeout` 和 `idle_in_transaction_session_timeout`。MySQL 在连接 session 上设置 5s 的 `wait_timeout` 与 `innodb_lock_wait_timeout`，这些值在事务结束后仍保留，因此注入的 MySQL 连接池必须专用于 Task。`connect` 创建的 MySQL 连接池在每条连接建立时设置一次，事务开始不再多一次往返；`wait_timeout` 会断开空闲超过 5s 的连接，所以连接池只对空闲 1s 以上的连接在取出前 ping。注入的连接池仍在每个事务开始时设置。框架不修改数据库全局参数。超时或连接断开返回存储错误，提交阶段失联仍按确认未知处理。
 
 租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
 

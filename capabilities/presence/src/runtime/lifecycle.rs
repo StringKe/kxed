@@ -23,6 +23,8 @@ pub struct PresenceRuntime {
     pub(super) displaced_overflow: AtomicBool,
     #[cfg(test)]
     pub(crate) after_local_bind: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    #[cfg(test)]
+    pub(crate) wall_offset_millis: AtomicU64,
 }
 
 impl PresenceRuntime {
@@ -76,6 +78,8 @@ impl PresenceRuntime {
             displaced_overflow: AtomicBool::new(false),
             #[cfg(test)]
             after_local_bind: Mutex::new(None),
+            #[cfg(test)]
+            wall_offset_millis: AtomicU64::new(0),
         });
         target
             .set(Arc::downgrade(&this))

@@ -13,6 +13,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+mod deadline;
 mod delivery;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

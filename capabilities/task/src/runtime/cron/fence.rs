@@ -97,7 +97,7 @@ impl CronRecord {
 }
 
 /// 逐条向 eligible 成员发只读 probe，确认这一代还在不在。probe 不落地任何
-/// 状态：确认失败时本机只停掉自己那一份，绝不代替别人做出取消决定。
+/// 状态：只有对端给出的取消结论能停掉本机 record，本机不自行推断取消。
 pub(in crate::runtime) fn revalidate_suspects(
     shared: Arc<RuntimeShared>,
 ) -> TaskFuture<'static, ()> {
@@ -166,22 +166,17 @@ fn settle_probe(
         record.clear_suspect();
         return CronFenceOutcome::Cancelled;
     }
-    match CronAdmitReply::max_present(decoded) {
-        Some(present) if present > incarnation => {
-            record.adopt_incarnation(present);
-            record.clear_suspect();
-            CronFenceOutcome::Adopted
-        }
-        Some(_) => {
-            record.clear_suspect();
-            CronFenceOutcome::Confirmed
-        }
-        // 每个对端都成功回了「我没有这条 schedule」：本机手上这份已经没有集群
-        // 依据，就地停掉，但不写 tombstone——没人确认过它被取消。
-        None => {
-            shared.cron.kill(record);
-            record.clear_suspect();
-            CronFenceOutcome::Dropped
-        }
+    // 拒绝方在声明校验处就返回了，没查过自己的 tombstone，与送不到等价。
+    if decoded.contains(&CronAdmitReply::Rejected) {
+        return CronFenceOutcome::Unresolved;
     }
+    if let Some(present) = CronAdmitReply::max_present(decoded).filter(|it| *it > incarnation) {
+        record.adopt_incarnation(present);
+        record.clear_suspect();
+        return CronFenceOutcome::Adopted;
+    }
+    // 剩下的对端都查过 tombstone 且没有这一代的取消。全是 `Unknown` 时停掉会让对端
+    // 冻结期间重启后的 schedule 在全集群消失；确认后由重宣告补回，逐出后复活属于 L2。
+    record.clear_suspect();
+    CronFenceOutcome::Confirmed
 }

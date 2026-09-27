@@ -100,6 +100,35 @@ async fn a_zero_tick_interval_never_calls_tick() {
     assert_eq!(service.active(), 1);
 }
 
+struct Unbounded;
+impl Unbounded {
+    fn on_handle() {}
+    async fn on_tick() -> Result<(), Unit> {
+        Ok(())
+    }
+}
+trivial_resident!(
+    Unbounded,
+    40_818,
+    "kxed.resident.tests.tick-unbounded",
+    Duration::from_secs(u64::MAX),
+    Duration::from_secs(u64::MAX)
+);
+
+/// 超出 `Instant` 表示范围的 idle 与 tick 间隔等价于常驻、永不 tick，不能让 actor panic。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn unrepresentable_idle_and_tick_intervals_mean_never() {
+    let service = service();
+    let room = service.of::<Unbounded>(ResidentId::new("room-1").unwrap());
+    assert_eq!(room.call(Unit).await, Ok(Unit));
+    assert_eq!(room.call(Unit).await, Ok(Unit));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(service.active(), 1);
+    let snapshot = service.metrics_snapshot();
+    assert_eq!(snapshot.activate_ok, 1);
+    assert_eq!(snapshot.tick_total, 0);
+}
+
 struct Ticking;
 impl Ticking {
     fn on_handle() {}

@@ -84,6 +84,7 @@ pub(super) struct SyncHealth {
     completed: AtomicU64,
     resync_requests: AtomicU64,
     sequence_ahead: AtomicU64,
+    clock_rebases: AtomicU64,
     failing: Mutex<HashMap<NodeId, u64>>,
 }
 
@@ -113,6 +114,11 @@ impl SyncHealth {
         if self.sequence_ahead.fetch_add(1, Ordering::Relaxed) == 0 {
             tracing::warn!(peer = %peer, "presence frame sequence runs too far ahead of the local wall clock; frames from this clock are refused");
         }
+    }
+
+    pub(super) fn clock_rebased(&self) {
+        self.clock_rebases.fetch_add(1, Ordering::Relaxed);
+        tracing::warn!("presence sequence ran beyond the admitted lead of the local wall clock; local routes are renumbered and a full snapshot is sent");
     }
 
     pub(super) fn retain_live(&self, live: &HashMap<NodeId, u64>) {
@@ -157,6 +163,12 @@ impl SyncHealth {
             output,
             "kxed_presence_sequence_ahead_reject_total {}",
             self.sequence_ahead.load(Ordering::Relaxed)
+        );
+        let _ = writeln!(output, "# TYPE kxed_presence_clock_rebase_total counter");
+        let _ = writeln!(
+            output,
+            "kxed_presence_clock_rebase_total {}",
+            self.clock_rebases.load(Ordering::Relaxed)
         );
     }
 }

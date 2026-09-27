@@ -125,16 +125,14 @@ async fn an_incomplete_snapshot_is_reported_once_and_not_retried_as_busy() {
     assert_eq!(incomplete, 1);
 }
 
-/// 时钟超前被拒不会随下一轮重发自愈，owner 不能把它报成可等待的不完整快照。
+/// 墙钟仍领先时被拒不会随下一轮重发自愈，owner 不能把它报成可等待的不完整快照。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_snapshot_refused_for_clock_lead_is_not_reported_as_incomplete() {
     let (a_fabric, a_presence, _) =
         boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
-    let now_millis = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as u64;
-    a_presence.observe_sequence((now_millis + 48 * 60 * 60 * 1_000) << 16);
+    a_presence
+        .wall_offset_millis
+        .store(48 * 60 * 60 * 1_000, Ordering::Release);
     let mut config = FabricConfig::with_ephemeral_ports().unwrap();
     config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
     config.placement_quorum = 2;

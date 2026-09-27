@@ -128,6 +128,33 @@ fn an_applied_revision_is_folded_into_the_outgoing_revision() {
     );
 }
 
+/// 对端交接来的 revision 已到 u64 上限时，本机下一次 commit 不能溢出。
+#[test]
+fn a_commit_after_a_maximal_handoff_revision_saturates() {
+    let scheduled = SystemTime::now();
+    let record = Arc::new(idle_record(scheduled, Instant::now(), &[]));
+    assert_eq!(
+        record.apply_seen_handoff(0, u64::MAX, millis_of(scheduled), &[]),
+        SeenHandoffReply::Applied
+    );
+    let registry = crate::registry::Registry::default();
+    registry.register_normal::<InsertProbe>().unwrap();
+    let occurrence_id = CronOccurrenceId::new(record.id, millis_of(scheduled));
+    let pending = CronPending {
+        record: record.clone(),
+        occurrence_id,
+        scheduled,
+        payload: Bytes::new(),
+        runner: registry.runner::<InsertProbe>().unwrap(),
+        options: crate::TaskOptions::new(64).unwrap(),
+    };
+    record.state.lock().unwrap().admitting = true;
+
+    let task_id = crate::cron::identity::occurrence_task_id(occurrence_id);
+    assert!(record.commit(&pending, task_id));
+    assert_eq!(record.handoff_snapshot().unwrap().revision, u64::MAX);
+}
+
 /// 两个不同前任先后交接给同一个接任者：第二次交接携带的 revision 是「自己的
 /// commit 次数与已应用 revision 的上确界」，不能被判成 Stale 整体丢弃。
 #[test]

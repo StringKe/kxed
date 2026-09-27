@@ -7,6 +7,7 @@ mod reconcile;
 mod shutdown;
 mod state;
 mod sync;
+mod sync_backoff;
 mod sync_health;
 
 pub use lifecycle::PresenceRuntime;
