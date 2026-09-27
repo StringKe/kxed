@@ -3,6 +3,7 @@ use super::support::DatabaseFixture;
 use kxed_task::{
     CancelOutcome, InstanceTrigger, RetryPolicy, TaskFailure, TaskOptions, TaskOutcome,
 };
+use settle::settle_while_progressing;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,6 +12,7 @@ use support::{result, single_slot, Batch, Fold, Host, Pause, Summary};
 pub(super) mod batch;
 mod capacity;
 mod linked;
+mod settle;
 pub(super) mod support;
 mod triggers;
 mod wake;
@@ -34,7 +36,8 @@ async fn concurrent_graphs_make_progress_with_one_database_connection() {
     let mut settings = super::service_support::settings();
     settings.running_concurrency = 4;
     settings.graph_per_root_in_flight = 4;
-    settings.storage_lease_duration = Duration::from_secs(6);
+    let lease = Duration::from_secs(6);
+    settings.storage_lease_duration = lease;
     settings.storage_poll_interval = Duration::from_millis(1);
     settings.control_deadline = Duration::from_secs(1);
     let host = Host::new(Arc::new(store.clone()), 1, settings).await;
@@ -47,8 +50,22 @@ async fn concurrent_graphs_make_progress_with_one_database_connection() {
                 .unwrap(),
         );
     }
-    for handle in &handles {
-        let outcome = result(handle).await;
+    // child 按随机 TaskId 跨图交错领取，每张图约在整批结束时才完成，总耗时取决于单连接吞吐而非合同。
+    // 合同是不死锁：每次存储调用受 control_deadline 约束且结尾断言存储错误为 0，停滞窗口取一个租期。
+    let (stages, children) = (host.stages.clone(), host.children.clone());
+    let outcomes = settle_while_progressing(&handles, lease, || {
+        [
+            &stages.maps,
+            &stages.emitted,
+            &stages.reducers,
+            &children.finished,
+        ]
+        .iter()
+        .map(|counter| counter.load(Ordering::Acquire))
+        .sum()
+    })
+    .await;
+    for outcome in outcomes {
         let TaskOutcome::Succeeded(summary) = outcome.as_ref() else {
             panic!("{outcome:?}");
         };

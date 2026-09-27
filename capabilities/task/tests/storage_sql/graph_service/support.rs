@@ -12,6 +12,7 @@ use std::sync::Arc;
 #[derive(Default)]
 pub struct Stages {
     pub maps: AtomicUsize,
+    pub emitted: AtomicUsize,
     pub reducers: AtomicUsize,
     pub paused: AtomicUsize,
 }
@@ -83,6 +84,7 @@ impl MapReduceTask for Fold {
                     )
                     .await
                     .map_err(|error| error.to_string())?;
+                stages.emitted.fetch_add(1, Ordering::AcqRel);
                 if child == 0 && host == 1 && matches!(self.pause, Pause::Map) {
                     stages.paused.fetch_add(1, Ordering::AcqRel);
                     std::future::pending::<()>().await;
