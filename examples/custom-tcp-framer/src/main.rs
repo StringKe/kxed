@@ -8,16 +8,8 @@ impl TcpFramer for NewlineFramer {
         MAX_TCP_PAYLOAD + 1
     }
 
-    fn decode(&self, source: &mut BytesMut) -> std::result::Result<Option<Bytes>, AppErr> {
-        let Some(newline) = source.iter().position(|byte| *byte == b'\n') else {
-            return Ok(None);
-        };
-        if newline > MAX_TCP_PAYLOAD {
-            return Err(AppErr::from(Reject::TooLarge));
-        }
-        let mut frame = source.split_to(newline + 1);
-        frame.truncate(newline);
-        Ok(Some(frame.freeze()))
+    fn decoder(&self) -> Box<dyn TcpDecoder> {
+        Box::new(NewlineDecoder::default())
     }
 
     fn encode(
@@ -36,6 +28,32 @@ impl TcpFramer for NewlineFramer {
         destination.extend_from_slice(payload);
         destination.extend_from_slice(b"\n");
         Ok(())
+    }
+}
+
+/// `scanned` 是已确认不含换行的前缀长度，partial read 之后只扫描新到的字节。
+#[derive(Debug, Default)]
+struct NewlineDecoder {
+    scanned: usize,
+}
+
+impl TcpDecoder for NewlineDecoder {
+    fn decode(&mut self, source: &mut BytesMut) -> std::result::Result<Option<Bytes>, AppErr> {
+        let Some(offset) = source[self.scanned..]
+            .iter()
+            .position(|byte| *byte == b'\n')
+        else {
+            self.scanned = source.len();
+            return Ok(None);
+        };
+        let newline = self.scanned + offset;
+        self.scanned = 0;
+        if newline > MAX_TCP_PAYLOAD {
+            return Err(AppErr::from(Reject::TooLarge));
+        }
+        let mut frame = source.split_to(newline + 1);
+        frame.truncate(newline);
+        Ok(Some(frame.freeze()))
     }
 }
 
@@ -65,14 +83,31 @@ mod tests {
     #[test]
     fn newline_framer_handles_partial_and_multiple_frames() {
         let framer = NewlineFramer;
+        let mut decoder = framer.decoder();
         let mut input = BytesMut::from(&b"one\ntwo"[..]);
-        assert_eq!(framer.decode(&mut input).unwrap().unwrap(), "one");
-        assert!(framer.decode(&mut input).unwrap().is_none());
+        assert_eq!(decoder.decode(&mut input).unwrap().unwrap(), "one");
+        assert!(decoder.decode(&mut input).unwrap().is_none());
         input.extend_from_slice(b"\n");
-        assert_eq!(framer.decode(&mut input).unwrap().unwrap(), "two");
+        assert_eq!(decoder.decode(&mut input).unwrap().unwrap(), "two");
 
         let mut output = BytesMut::new();
         framer.encode(b"three", &mut output).unwrap();
         assert_eq!(&output[..], b"three\n");
+    }
+
+    #[test]
+    fn newline_decoder_resumes_after_the_scanned_prefix() {
+        let mut decoder = NewlineDecoder::default();
+        let mut input = BytesMut::new();
+        for byte in b"abc" {
+            input.extend_from_slice(&[*byte]);
+            assert!(decoder.decode(&mut input).unwrap().is_none());
+            assert_eq!(decoder.scanned, input.len());
+        }
+        input.extend_from_slice(b"\nd\n");
+        assert_eq!(decoder.decode(&mut input).unwrap().unwrap(), "abc");
+        assert_eq!(decoder.scanned, 0);
+        assert_eq!(decoder.decode(&mut input).unwrap().unwrap(), "d");
+        assert!(input.is_empty());
     }
 }

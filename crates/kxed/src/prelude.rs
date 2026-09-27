@@ -6,8 +6,8 @@ pub use crate::{
     NormalTask, PluginRoutes, ReduceContext, Reject, RequestContext, Resident, ResidentCallError,
     ResidentCtx, ResidentCtxExt, ResidentFuture, ResidentId, ResidentRef, Router, Running,
     RuntimeConfig, Secret, SecretString, TaskAffinity, TaskContext, TaskFuture, TaskHandle,
-    TaskOptions, TaskOutcome, TaskService, Tcp, TcpFramer, UdpCtx, Uid, Ws, WsExt, WsFrame,
-    MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
+    TaskOptions, TaskOutcome, TaskService, Tcp, TcpDecoder, TcpFramer, UdpCtx, Uid, Ws, WsExt,
+    WsFrame, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
 };
 pub use axum::extract::{Json, Path, Query, State};
 pub use axum::routing::{delete, get, head, options, patch, post, put, trace};

@@ -137,8 +137,8 @@ pub(crate) use connection::{
 pub use context::{AppCtx, AppCtxExt};
 pub(crate) use context::{HttpRequestBody, HttpRequestGuard};
 pub(crate) use events::{
-    broadcast_with_runtime, event_frame, event_json_category, event_json_reject,
-    event_websocket_text, push_with_runtime, validated_websocket_text,
+    bounded_websocket_text, broadcast_with_runtime, event_frame, event_json_category,
+    event_json_reject, event_websocket_text, push_with_runtime, validated_websocket_text,
 };
 #[cfg(test)]
 pub(crate) use events::{
@@ -148,10 +148,10 @@ pub(crate) use jobs::check_kind_collision;
 #[cfg(test)]
 pub(crate) use mailbox::app_error_from_ask;
 pub use mailbox::{
-    dispatch_deadline, dispatch_error_from_reject, dispatch_remote, dispatch_remote_until,
-    dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request, dispatch_request_bytes,
-    dispatch_route, DispatchCall, DispatchFut, DispatchReg, DispatchRemoteError, DispatchReply,
-    DispatchRequest, DispatchRoute,
+    dispatch_deadline, dispatch_error_from_reject, dispatch_local_until, dispatch_remote,
+    dispatch_remote_until, dispatch_remote_until_detailed, dispatch_reply_bytes, dispatch_request,
+    dispatch_request_bytes, dispatch_route, DispatchCall, DispatchFut, DispatchReg,
+    DispatchRemoteError, DispatchReply, DispatchRequest, DispatchRoute,
 };
 pub(crate) use mailbox::{render_dispatch_metrics, AppMailbox, HandlerSlot};
 pub(crate) use outbound::datagram::{
@@ -168,8 +168,8 @@ pub(crate) use protocol::{
 #[cfg(test)]
 pub(crate) use protocol::{new_connection, new_ws_connection};
 pub use protocol::{
-    Datagram, LengthPrefixTcpFramer, PluginRoutes, Router, Tcp, TcpFramer, UdpCtx, Ws, WsExt,
-    WsFrame, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
+    Datagram, LengthPrefixTcpFramer, PluginRoutes, Router, Tcp, TcpDecoder, TcpFramer, UdpCtx, Ws,
+    WsExt, WsFrame, MAX_TCP_PAYLOAD, MAX_UDP_PAYLOAD,
 };
 pub use residents::{resident, ResidentCtxExt};
 pub(crate) use runtime::{

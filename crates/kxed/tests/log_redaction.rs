@@ -74,12 +74,8 @@ impl Visit for FieldVisitor<'_> {
 #[derive(Clone, Copy)]
 struct SentinelFramer;
 
-impl TcpFramer for SentinelFramer {
-    fn max_frame_len(&self) -> usize {
-        64
-    }
-
-    fn decode(&self, source: &mut BytesMut) -> Result<Option<Bytes>, AppErr> {
+impl TcpDecoder for SentinelFramer {
+    fn decode(&mut self, source: &mut BytesMut) -> Result<Option<Bytes>, AppErr> {
         if source.is_empty() {
             Ok(None)
         } else {
@@ -88,6 +84,16 @@ impl TcpFramer for SentinelFramer {
                 APP_SENTINEL,
             ))
         }
+    }
+}
+
+impl TcpFramer for SentinelFramer {
+    fn max_frame_len(&self) -> usize {
+        64
+    }
+
+    fn decoder(&self) -> Box<dyn TcpDecoder> {
+        Box::new(*self)
     }
 
     fn encode(&self, _payload: &[u8], _destination: &mut BytesMut) -> Result<(), AppErr> {

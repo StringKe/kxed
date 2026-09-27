@@ -1,5 +1,6 @@
 mod dispatch;
 mod dispatch_load;
+mod dispatch_local;
 mod dispatch_wire;
 mod slot;
 
@@ -16,6 +17,7 @@ pub use dispatch::{
     DispatchRemoteError, DispatchRoute,
 };
 pub(crate) use dispatch_load::DispatchLoad;
+pub use dispatch_local::dispatch_local_until;
 pub(crate) use dispatch_wire::render_dispatch_metrics;
 pub use dispatch_wire::{
     dispatch_reply_bytes, dispatch_request, dispatch_request_bytes, DispatchReply, DispatchRequest,

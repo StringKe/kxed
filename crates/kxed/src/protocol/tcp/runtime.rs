@@ -66,6 +66,7 @@ pub(crate) fn spawn_tcp_accept(
             let connection_shutdown = runtime.shutdown_tx.subscribe();
             let mut task_shutdown = connection_shutdown.clone();
             let framer = framer.clone();
+            let decoder = framer.decoder();
             let task = async move {
                 let _owner = ConnectionOwnerGuard(ctx.inner.clone());
                 let mut connection_close = ctx.inner.termination.subscribe();
@@ -74,7 +75,7 @@ pub(crate) fn spawn_tcp_accept(
                     write,
                     receiver,
                     writer_close,
-                    framer.clone(),
+                    framer,
                     default_framer,
                     max_frame_len,
                 );
@@ -82,7 +83,7 @@ pub(crate) fn spawn_tcp_accept(
                 let socket = Tcp {
                     read,
                     buffer: BytesMut::new(),
-                    framer,
+                    decoder,
                     max_frame_len,
                     ctx: ctx.clone(),
                     shutdown: connection_shutdown,

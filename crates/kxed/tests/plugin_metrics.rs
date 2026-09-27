@@ -78,6 +78,7 @@ async fn registered_plugins_render_decisions_evictions_and_rejects_from_zero() {
             "kxed_authz_decisions_total{guard=\"user\",outcome=\"unauthorized\"} 0",
             "kxed_authz_decisions_total{guard=\"user\",outcome=\"unavailable\"} 0",
             "kxed_session_evicted_total 0",
+            "kxed_session_anonymous_evicted_total 0",
             "kxed_session_record_reject_total{op=\"write\"} 0",
             "kxed_session_record_reject_total{op=\"load\"} 0",
             "kxed_security_reject_total{reason=\"rate_limit\"} 0",
@@ -100,6 +101,7 @@ async fn registered_plugins_render_decisions_evictions_and_rejects_from_zero() {
         "kxed_auth_decisions_total",
         "kxed_authz_decisions_total",
         "kxed_session_evicted_total",
+        "kxed_session_anonymous_evicted_total",
         "kxed_session_record_reject_total",
         "kxed_security_reject_total",
     ] {
@@ -123,6 +125,7 @@ async fn families_are_declared_when_the_plugins_are_not_registered() {
             "# TYPE kxed_auth_decisions_total counter",
             "# TYPE kxed_authz_decisions_total counter",
             "kxed_session_evicted_total 0",
+            "kxed_session_anonymous_evicted_total 0",
             "kxed_session_record_reject_total{op=\"write\"} 0",
             "kxed_security_reject_total{reason=\"body_limit\"} 0",
         ],

@@ -88,12 +88,15 @@ impl Ws {
         self.sink.send_bytes(bytes)
     }
 
-    pub fn send_text(&self, text: impl Into<String>) -> std::result::Result<(), Reject> {
+    pub fn send_text(&self, text: impl Into<Utf8Bytes>) -> std::result::Result<(), Reject> {
         self.sink.send_text(text.into())
     }
 
     /// 唯一的等待型发送：等待窗口与连接 termination 由 `ConnectionSink` 实现收口。
-    pub async fn send_text_wait(&self, text: impl Into<String>) -> std::result::Result<(), Reject> {
+    pub async fn send_text_wait(
+        &self,
+        text: impl Into<Utf8Bytes>,
+    ) -> std::result::Result<(), Reject> {
         self.sink.send_text_wait(text.into()).await
     }
 

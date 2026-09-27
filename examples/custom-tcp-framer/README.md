@@ -7,4 +7,4 @@ cargo run --locked -p kxed-example-custom-tcp-framer
 printf 'hello\n' | nc 127.0.0.1 9443
 ```
 
-`TcpFramer::decode` 支持 partial read 和一次 read 中的多个 frame；`max_frame_len` 限制不完整 wire frame 的内存。解码后的 payload 与默认 framer 一样最大为 `MAX_TCP_PAYLOAD`，即 65536 bytes。`encode` 必须追加恰好一个完整 wire frame，并拒绝协议自身无法表示的 payload。
+`TcpFramer::decoder` 为每条连接创建一个 `TcpDecoder`。示例的 `NewlineDecoder` 记住已扫描过的前缀，partial read 之后只扫描新到的字节，同时支持一次 read 中的多个 frame；`max_frame_len` 限制不完整 wire frame 的内存。解码后的 payload 与默认 framer 一样最大为 `MAX_TCP_PAYLOAD`，即 65536 bytes。`encode` 必须追加恰好一个完整 wire frame，并拒绝协议自身无法表示的 payload。

@@ -250,7 +250,7 @@ async fn waiting_websocket_send_is_bounded_by_the_connection_window() {
 
     let started = std::time::Instant::now();
     assert_eq!(
-        ws.inner.send_text_wait("blocked".to_string()).await,
+        ws.inner.send_text_wait("blocked".into()).await,
         Err(Reject::Busy)
     );
     let elapsed = started.elapsed();
@@ -261,9 +261,27 @@ async fn waiting_websocket_send_is_bounded_by_the_connection_window() {
 
     ws.close().expect("close WebSocket");
     assert_eq!(
-        ws.inner.send_text_wait("terminated".to_string()).await,
+        ws.inner.send_text_wait("terminated".into()).await,
         Err(Reject::Closed)
     );
     while receiver.try_recv_websocket_text().is_ok() {}
+    runtime.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test]
+async fn websocket_text_reaches_the_writer_as_the_same_allocation_and_keeps_the_frame_limit() {
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    let (ws, mut receiver) = new_ws_connection(&runtime);
+    let limit = crate::protocol::MAX_WEBSOCKET_PAYLOAD;
+    let text = axum::extract::ws::Utf8Bytes::from("t".repeat(limit));
+    let sent = text.as_str().as_ptr();
+    ws.send_text(text).expect("frame at the limit is accepted");
+    let received = receiver.try_recv_websocket_text().expect("queued text");
+    assert_eq!((received.len(), received.as_str().as_ptr()), (limit, sent));
+    assert_eq!(ws.send_text("t".repeat(limit + 1)), Err(Reject::TooLarge));
+    assert!(receiver.try_recv_websocket_text().is_err());
     runtime.shutdown().await.expect("shutdown");
 }

@@ -62,7 +62,7 @@ pub enum DispatchRemoteError {
 }
 
 impl DispatchRemoteError {
-    fn into_app(self) -> AppErr {
+    pub(super) fn into_app(self) -> AppErr {
         match self {
             Self::App(error) => error,
             Self::HandlerPanic => AppErr::message("dispatch handler panicked"),
@@ -150,7 +150,7 @@ pub fn dispatch_deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + DEFAULT_DISPATCH_TIMEOUT
 }
 
-async fn run_local_until<F: Future>(
+pub(super) async fn run_local_until<F: Future>(
     runtime: &Runtime,
     identity: &'static str,
     future: F,
@@ -176,8 +176,8 @@ async fn run_local_until<F: Future>(
         .unwrap_or(Err(DispatchRemoteError::Timeout))
 }
 
-/// `#[dispatch]` 的唯一执行入口。本机与远端走同一份帧：参数与应答都经 postcard 往返并受同一帧上限约束，
-/// 操作者随信封恢复，调用结果因此不随选路变化。
+/// 按已编码帧执行的入口：选中本机时同样解开信封并恢复操作者。
+/// `#[dispatch]` 的本机选路走 `dispatch_local_until`，不构造这份信封。
 #[doc(hidden)]
 pub async fn dispatch_remote_until(
     route: DispatchRoute,
@@ -234,8 +234,13 @@ async fn dispatch_local(kind: u16, payload: Bytes) -> std::result::Result<Bytes,
     };
     invoke_dispatch(registration, payload)
         .await
-        .map_err(|error| match error {
-            AskHandlerError::Handler(bytes) => AppErr::message(String::from_utf8_lossy(&bytes)),
-            AskHandlerError::TooLarge => dispatch_error_from_reject(Reject::TooLarge),
-        })
+        .map_err(local_handler_error)
+}
+
+/// 与远端 `AskErr::Handler` 经 `app_error_from_ask` 得到的错误相同。
+pub(super) fn local_handler_error(error: AskHandlerError) -> AppErr {
+    match error {
+        AskHandlerError::Handler(bytes) => AppErr::message(String::from_utf8_lossy(&bytes)),
+        AskHandlerError::TooLarge => dispatch_error_from_reject(Reject::TooLarge),
+    }
 }

@@ -366,6 +366,8 @@ handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。它
 | `close()` | 请求关闭连接 |
 | `state::<T>()` / `identity()` / `identity_for(guard)` / `request_context()` | 读取本连接的 request 作用域：request id、state 与身份取自 upgrade 请求，cancellation 在连接清理时才取消 |
 
+`Ws::send_text` 与 `send_text_wait` 接受 `impl Into<Utf8Bytes>`（Axum 的 `axum::extract::ws::Utf8Bytes`），`ConnectionSink::send_text` 与 `send_text_wait` 直接接收 `Utf8Bytes`：文本的 UTF-8 性质由类型保证，实现只判帧长与队列，不再校验一次。
+
 `ConnectionSink` 的实现由 host runtime 提供，Plugin 不需要也不应该实现它。只有自建 composition root 且自己跑 socket 时才需要实现一份，`tests/repo/fixtures/ws-plugin-consumer/src/sink.rs` 是完整参考。
 
 同路径上的普通 HTTP GET 用 `ws_with_get` 提供降级响应：

@@ -19,10 +19,8 @@ impl HttpRequestGuard {
     pub(crate) fn new(runtime: Arc<Runtime>, admission: HttpRequestAdmission) -> Self {
         let id = runtime.presence.conns.alloc();
         runtime.connections_added(1);
-        let request = RequestContext::cancellable(
-            Arc::<str>::from(format!("http-{:016x}", id.0)),
-            runtime.plugin_state.clone(),
-        );
+        let request =
+            RequestContext::cancellable(http_request_id(id.0), runtime.plugin_state.clone());
         Self {
             runtime,
             request,
@@ -45,6 +43,18 @@ impl HttpRequestGuard {
     pub(crate) fn handler_panicked(&self, handler: &'static str) {
         self.runtime.handler_panicked("http", handler);
     }
+
+    /// 在本请求的操作者作用域内同步执行，供逐次 poll 的 future 与响应体使用。
+    pub(crate) fn within_request<R>(&self, run: impl FnOnce() -> R) -> R {
+        kxed_core::audit::poll_within_request(&self.request, run)
+    }
+}
+
+/// 与 `format!("http-{:016x}")` 同形，直接在栈上拼出再一次性分配 `Arc<str>`。
+fn http_request_id(id: u64) -> Arc<str> {
+    let mut text = *b"http-0000000000000000";
+    const_hex::encode_to_slice(id.to_be_bytes(), &mut text[5..]).expect("16 hex digits fit a u64");
+    Arc::from(std::str::from_utf8(&text).expect("hex request IDs are ASCII"))
 }
 
 impl Drop for HttpRequestGuard {
@@ -78,9 +88,7 @@ impl axum::body::HttpBody for HttpRequestBody {
         let guard = &this.guard;
         let inner = &mut this.inner;
         let polled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            kxed_core::audit::poll_within_request(&guard.request, || {
-                Pin::new(inner).poll_frame(context)
-            })
+            guard.within_request(|| Pin::new(inner).poll_frame(context))
         }));
         polled.unwrap_or_else(|_| {
             // 响应头已经发出，只能以错误结束 body 让 hyper 断开连接。
@@ -126,5 +134,15 @@ fn operational_runtime(ctx: &AppCtx) -> std::result::Result<Arc<Runtime>, Reject
         Ok(view.runtime.clone())
     } else {
         Err(Reject::Closed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn http_request_ids_keep_the_zero_padded_lowercase_hex_shape() {
+        for id in [0, 1, 0xabc, u64::MAX] {
+            assert_eq!(&*super::http_request_id(id), format!("http-{id:016x}"));
+        }
     }
 }

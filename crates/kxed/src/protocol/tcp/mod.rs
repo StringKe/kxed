@@ -5,30 +5,42 @@ pub(crate) use runtime::spawn_tcp_accept;
 
 pub const MAX_TCP_PAYLOAD: usize = kxed_fabric::MAX_PAYLOAD;
 
-/// 业务 TCP 连接使用的 streaming codec。
-/// `decode` 每次最多消耗一个 frame；`Ok(None)` 表示需要更多 bytes，且受 `max_frame_len` 限制。
+/// 业务 TCP 连接使用的 streaming codec，所有连接共享一个实例。
+/// 解码状态属于连接：`decoder` 在每条连接建立时调用一次。
 /// `encode` 追加一个 frame，解码后的 payload 仍限制为 64KiB。
 pub trait TcpFramer: Send + Sync + 'static {
     fn max_frame_len(&self) -> usize;
 
-    fn decode(&self, source: &mut BytesMut) -> std::result::Result<Option<Bytes>, AppErr>;
+    fn decoder(&self) -> Box<dyn TcpDecoder>;
 
     fn encode(&self, payload: &[u8], destination: &mut BytesMut)
         -> std::result::Result<(), AppErr>;
+}
+
+/// 单条连接的解码器。`decode` 每次最多消耗一个 frame；`Ok(None)` 表示需要更多 bytes，
+/// 此后 `source` 只在尾部追加，解码器可记住已扫描的前缀，不必每次从头重扫。
+pub trait TcpDecoder: Send + 'static {
+    fn decode(&mut self, source: &mut BytesMut) -> std::result::Result<Option<Bytes>, AppErr>;
 }
 
 /// 默认的 `u32le payload_length | payload` 业务 TCP framing。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LengthPrefixTcpFramer;
 
+impl TcpDecoder for LengthPrefixTcpFramer {
+    fn decode(&mut self, source: &mut BytesMut) -> std::result::Result<Option<Bytes>, AppErr> {
+        codec::decode_frame(source)
+            .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))
+    }
+}
+
 impl TcpFramer for LengthPrefixTcpFramer {
     fn max_frame_len(&self) -> usize {
         MAX_TCP_PAYLOAD + 4
     }
 
-    fn decode(&self, source: &mut BytesMut) -> std::result::Result<Option<Bytes>, AppErr> {
-        codec::decode_frame(source)
-            .map_err(|error| AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))
+    fn decoder(&self) -> Box<dyn TcpDecoder> {
+        Box::new(*self)
     }
 
     fn encode(
@@ -44,7 +56,7 @@ impl TcpFramer for LengthPrefixTcpFramer {
 pub struct Tcp {
     pub(crate) read: tokio::net::tcp::OwnedReadHalf,
     pub(crate) buffer: BytesMut,
-    pub(crate) framer: Arc<dyn TcpFramer>,
+    pub(crate) decoder: Box<dyn TcpDecoder>,
     pub(crate) max_frame_len: usize,
     pub(crate) ctx: ConnCtx,
     pub(crate) shutdown: watch::Receiver<bool>,
@@ -57,7 +69,7 @@ impl Tcp {
             return Ok(None);
         }
         loop {
-            match self.framer.decode(&mut self.buffer) {
+            match self.decoder.decode(&mut self.buffer) {
                 Ok(Some(bytes)) if bytes.len() <= MAX_TCP_PAYLOAD => return Ok(Some(bytes)),
                 Ok(Some(_)) => {
                     self.ctx.inner.terminate();
@@ -152,6 +164,5 @@ impl Tcp {
 use crate::{wait_for_watch, AppErr, ConnCtx, Event, Reject, Uid};
 use axum::http::StatusCode;
 use bytes::{Bytes, BytesMut};
-use std::sync::Arc;
 use tokio::io::AsyncReadExt;
 use tokio::sync::watch;

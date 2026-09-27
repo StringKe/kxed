@@ -1,4 +1,5 @@
 use crate::{Identity, Reject, RequestContext, Uid};
+use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use std::sync::Arc;
@@ -11,10 +12,11 @@ pub trait ConnectionSink: Send + Sync + 'static {
 
     fn send_bytes(&self, bytes: Bytes) -> Result<(), Reject>;
 
-    fn send_text(&self, text: String) -> Result<(), Reject>;
+    /// 文本以已校验的 `Utf8Bytes` 传入，实现直接入队，不再做一次 UTF-8 校验。
+    fn send_text(&self, text: Utf8Bytes) -> Result<(), Reject>;
 
     /// 唯一的等待型发送。实现必须同时受有界超时与连接 termination 收口，不允许无限等待。
-    fn send_text_wait(&self, text: String) -> BoxFuture<'_, Result<(), Reject>>;
+    fn send_text_wait(&self, text: Utf8Bytes) -> BoxFuture<'_, Result<(), Reject>>;
 
     fn bind(&self, uid: Uid) -> Result<(), Reject>;
 

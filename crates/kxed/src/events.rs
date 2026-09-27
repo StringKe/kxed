@@ -53,6 +53,14 @@ pub(crate) fn validated_websocket_text(
     Utf8Bytes::try_from(json).map_err(|_| PresenceEventJsonError::Encode)
 }
 
+/// 已是 `Utf8Bytes` 的文本只剩帧长上限要判。
+pub(crate) fn bounded_websocket_text(text: Utf8Bytes) -> std::result::Result<Utf8Bytes, Reject> {
+    if text.len() > protocol::MAX_WEBSOCKET_PAYLOAD {
+        return Err(Reject::TooLarge);
+    }
+    Ok(text)
+}
+
 #[inline]
 fn record_event_utf8_validation(_frame: &ClientFrame) {
     #[cfg(test)]

@@ -1,5 +1,6 @@
 use super::ConnInner;
 use crate::{ClientFrame, Reject, RequestContext, Uid};
+use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use futures_util::future::BoxFuture;
 use kxed_core::ConnectionSink;
@@ -15,11 +16,11 @@ impl ConnectionSink for ConnInner {
         ConnInner::send_frame(self, ClientFrame::Bytes(bytes))
     }
 
-    fn send_text(&self, text: String) -> std::result::Result<(), Reject> {
+    fn send_text(&self, text: Utf8Bytes) -> std::result::Result<(), Reject> {
         ConnInner::send_text(self, text)
     }
 
-    fn send_text_wait(&self, text: String) -> BoxFuture<'_, std::result::Result<(), Reject>> {
+    fn send_text_wait(&self, text: Utf8Bytes) -> BoxFuture<'_, std::result::Result<(), Reject>> {
         Box::pin(ConnInner::send_text_wait(self, text))
     }
 

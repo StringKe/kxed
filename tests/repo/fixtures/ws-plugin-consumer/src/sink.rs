@@ -57,11 +57,11 @@ impl ConnectionSink for FixtureSink {
         self.enqueue(Message::Binary(bytes))
     }
 
-    fn send_text(&self, text: String) -> Result<(), Reject> {
-        self.enqueue(Message::Text(Utf8Bytes::from(text)))
+    fn send_text(&self, text: Utf8Bytes) -> Result<(), Reject> {
+        self.enqueue(Message::Text(text))
     }
 
-    fn send_text_wait(&self, text: String) -> BoxFuture<'_, Result<(), Reject>> {
+    fn send_text_wait(&self, text: Utf8Bytes) -> BoxFuture<'_, Result<(), Reject>> {
         Box::pin(async move { self.send_text(text) })
     }
 

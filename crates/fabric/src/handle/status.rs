@@ -196,6 +196,24 @@ impl FabricHandle {
         }
     }
 
+    /// membership 与当前 session 都已看到对端 accepting；只看 session 数的测试会撞上同步前的 Busy 窗口。
+    #[doc(hidden)]
+    pub fn peer_accepting(&self, peer: NodeId) -> bool {
+        let member = self
+            .inner
+            .members
+            .load()
+            .get(&peer)
+            .is_some_and(|member| member.accepting);
+        member
+            && self
+                .inner
+                .sessions
+                .lock()
+                .get(&peer)
+                .is_some_and(|session| !session.is_closed() && session.peer_accepting())
+    }
+
     pub fn outbound_credit(&self, peer: NodeId) -> u32 {
         self.inner
             .sessions

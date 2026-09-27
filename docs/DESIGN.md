@@ -37,7 +37,7 @@ Livecell runtime、SDUI 与 Fly 是三层独立 crate。`kxed-plugin-livecell` �
 facade 是便利面，公开：
 
 - `App`、`Running`、`Router`、`AxumRouter`。
-- `AppCtx`、`ConnCtx`、`Ws`、`WsFrame`、`Tcp`、`TcpFramer`、`LengthPrefixTcpFramer`、`Datagram`、`UdpCtx`、`JobCtx`。
+- `AppCtx`、`ConnCtx`、`Ws`、`WsFrame`、`Tcp`、`TcpFramer`、`TcpDecoder`、`LengthPrefixTcpFramer`、`Datagram`、`UdpCtx`、`JobCtx`。
 - `TaskContext`、`TaskMode`、`InstanceTrigger`、`CronSchedule`、`TaskId`、`TaskHandle`、`TaskStatus`、`TaskOutcome`、`TaskAffinity`、`MapReport`、`Event` 及宏生成所需 registration 类型。
 - `Resident`、`ResidentRef`、`ResidentCtx`、`ResidentId`、`ResidentCallError`、`DeactivateReason` 及 `#[resident]` 声明所需类型。
 - `AppErr`、`TaskFailure`、`ResultReadError`、`Reject`、`Uid`、opaque `RuntimeConfig`。
@@ -134,7 +134,7 @@ Security -> Session -> Authentication -> Authorization -> ApplicationHooks
 
 前四个 stage 是 singleton，第二个 provider 直接形成启动错误。`ApplicationHooks` 允许多个 plugin，但同一 plugin 只能注册一次。registration 保存 graph rank，seal 时按 stage 与 rank 排序，逆序应用 transform，随后构建主 HTTP Router 和可选独立 WebSocket Router。逆序让前面的 stage 和被依赖的 plugin 成为外层；axum 的 layer 只包裹已存在的路由，因此 ApplicationHooks 之间的 middleware 覆盖只由依赖边保证，没有依赖边时不作保证。Transport ready 后 registry 永久 sealed；request 热路径只经过生成的 Axum/Tower graph，不查 plugin registry，不取得 pipeline mutex。
 
-框架最外层 request guard 分配短期 request id，创建 `RequestContext`，并在 response、error 或 cancellation 时释放连接计数。`RequestContext` 内部是一个 `Arc`，共享 started time、可选 deadline、CancellationToken、AppState 与 `OnceLock<IdentitySet>`。`IdentitySet` 按 guard 保存本次请求的身份并记录 primary guard，同一请求可以同时带多套用户体系的身份。Identity guard、subject、tenant、scheme 和 metadata 有固定数量与字节限制；clone 复用 Arc allocation。`AppCtx` 与官方 HTTP plugin 从 request extension 取得同一个 context，不使用当前进程的 global runtime slot。
+框架最外层 request guard 分配短期 request id，创建 `RequestContext`，并在 response、error 或 cancellation 时释放连接计数。这一层是手写的 tower `Layer` 与 `Service`，不用 `axum::middleware::from_fn`：准入、guard 与 context 在 `call` 内同步完成，下游 `call` 与每次 poll 都在请求操作者作用域和 panic 边界内执行，handler future 取消时也在该作用域内析构；每个请求只为下游 future 装箱一次，不再克隆并装箱下游 service。request id 在栈上拼成 `http-` 加 16 位小写十六进制后一次性分配。`RequestContext` 内部是一个 `Arc`，共享 started time、可选 deadline、CancellationToken、AppState 与 `OnceLock<IdentitySet>`。`IdentitySet` 按 guard 保存本次请求的身份并记录 primary guard，同一请求可以同时带多套用户体系的身份。Identity guard、subject、tenant、scheme 和 metadata 有固定数量与字节限制；clone 复用 Arc allocation。`AppCtx` 与官方 HTTP plugin 从 request extension 取得同一个 context，不使用当前进程的 global runtime slot。
 
 官方 plugin 都实现 `kxed-core` contract，并同时通过独立 `kxed-plugin-*` package 和 facade feature 公开；两种路径都显式使用 `App::plugin(...)`：
 
@@ -162,7 +162,7 @@ Security、Auth 和 Authorization transform 同时覆盖 HTTP 与 WebSocket upgr
 
 `App::start()` 在 Fabric boot 之后、默认 assembly install 之前，向 plugin state 注入 framework-owned `ProcessTopology`。它是只升不降的 latch：启动时取 `FabricHandle::in_cluster()`，之后 facade 跟随 membership epoch，一旦在成员投影里观察到远端成员就翻为 clustered，对端离开也不回落。只看 `fabric.seeds` 不够：seeds 为空的进程可以被别的进程当 seed 加入，负载均衡把同一客户端打到两边时，进程内 session 会变成空会话，进程内 cache 的失效到不了对端，启动快照却仍报告 N=1。官方 plugin 据此判断自己的进程内 store 在当前部署下是不是降级语义，判据是可读状态而不是只写一条日志。
 
-`CachePlugin` provide `CacheScope`，`SessionPlugin` provide `SessionStoreScope`，两者持有同一份 `ProcessTopology`，`clustered()` 与 `is_degraded()` 每次读取都反映 latch 的当前值。`locality` 由构造入口决定而不是靠类型名字符串猜：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_store()` 是 `CallerDefined` 且框架不做判定。`is_degraded()` 在「clustered 且确定是进程内 store 且未被 `cache.allow_process_local_in_cluster` / `session.allow_process_local_in_cluster` 显式承认」时为真；按同一判据写一条 warn，启动时已 clustered 就在 start 时写，否则在 latch 翻转时写一次。
+`CachePlugin` provide `CacheScope`，`SessionPlugin` provide `SessionStoreScope`，两者持有同一份 `ProcessTopology`，`clustered()` 与 `is_degraded()` 每次读取都反映 latch 的当前值。`locality` 由构造入口决定而不是靠类型名字符串猜：`SessionPlugin::new()` 是 `ProcessLocal`，`SessionPlugin::redis()` 是 `Shared`，`SessionPlugin::with_backend()` 是 `CallerDefined` 且框架不做判定。`is_degraded()` 在「clustered 且确定是进程内 store 且未被 `cache.allow_process_local_in_cluster` / `session.allow_process_local_in_cluster` 显式承认」时为真；按同一判据写一条 warn，启动时已 clustered 就在 start 时写，否则在 latch 翻转时写一次。
 
 两条出路的后果不同：换成全集群可读的 store 之后语义在任意进程上一致；打开开关只表示显式承认这是有意为之，行为不变，cache 的命中率仍按进程数摊薄、一个进程上的失效到不了其他进程，session 仍在请求落到另一个进程时返回空会话、并在进程重启时丢光该进程持有的会话。开关只关掉 warn 与 `is_degraded()`，不提供补偿。
 
@@ -226,7 +226,7 @@ subscriber bridge 的完整 future 在 Tokio task-local Event handler scope 中 
 
 wire kind 与 `#[task]`、`#[resident]` 共用同一张 u16 表：省略 `kind` 时按 `module_path::name` 的 xxhash64 低 16 位派生，落进 `0..=31` 保留段时抬到 32 以上。三种声明的派生结果碰撞会在 `App::start()` fail closed，错误按声明种类给出对应补救文案；`#[dispatch]` 与 `#[task]` 一样可以显式指定非保留 kind，因为改函数名会连带改掉全部调用点。
 
-宏保留一个本机实现并提交 `DispatchReg`。调用时先比较资格节点 queue depth，再把参数与调用方操作者编码成同一份请求帧：目标是本机就在本进程按 registration 执行这份帧，目标是远程就通过 Fabric ask；两条路径都解码 Reply 后恢复原返回类型，编码、帧上限与操作者因此不随选路变化。
+宏保留一个本机实现并提交 `DispatchReg`。调用时先比较资格节点 queue depth，再把参数编码成 postcard payload。目标是远程时，payload 与调用方操作者装进请求信封，通过 Fabric ask 发送；目标是本机时不构造信封，只按信封的完整长度判定帧上限，在调用方操作者的作用域内解码 payload 并直接调用本机实现，应答同样编码成 Reply 再解码。两条路径的参数与应答都经 postcard 往返，编码、帧上限、解码失败与操作者因此不随选路变化；本机省掉的是信封编解码、操作者 wire 校验、registry 查表和按帧执行的两次装箱。
 
 `#[local]` 是显式语义标记，不改变函数 ABI 或执行位置。所有宏拒绝未知 attribute 参数，不静默忽略拼写错误。
 
@@ -316,7 +316,7 @@ payload_length bytes
 
 read buffer 可以跨多次 socket read 拼 frame，也可以保留一次 read 中的剩余 frame。长度大于 65536 返回 InvalidData；EOF 结束连接。默认 writer 把 4-byte header 和原始 `Bytes` 保持为两个 segment，不复制 payload；一个固定 batch 最多 32 帧和 64 个栈上 `IoSlice`，write zero 终止连接，partial write 按跨 header、payload 和 frame 的 offset 精确推进。空 payload 仍发送完整 4-byte header。
 
-`App::tcp_framer` 接受任意 `TcpFramer`。运行时先校验 `max_frame_len() > 0`，以该值限制不完整 wire buffer；每轮先调用 `decode`，`Ok(None)` 才继续读取，`Ok(Some)` 返回一帧。codec error、decoded payload 超限、wire buffer 达到上限、socket read error 或 EOF 半帧先请求 termination，再向 handler 返回错误；owner select 随即 drop handler，业务不能捕获错误后继续使用该连接。自定义 writer 对每条 outbound payload 调用 `encode`，复用单个连续 `BytesMut`，并把结果完整写入 socket；它不经过默认 length-prefix segmented fast path。自定义 codec 不能突破 65536 bytes decoded payload 上限。`examples/custom-tcp-framer` 提供 newline-delimited 实现和 partial/multiple-frame 回归。
+`App::tcp_framer` 接受任意 `TcpFramer`。运行时先校验 `max_frame_len() > 0`，以该值限制不完整 wire buffer。framer 由全部连接共享，解码状态属于连接：accept 时调用一次 `decoder()`，得到的 `TcpDecoder` 由这条连接的 `Tcp` 独占，因此 newline 这类定界协议能记住已扫描前缀，partial read 不会让每次 decode 从缓冲区开头重扫。每轮先调用 `decode`，`Ok(None)` 才继续读取，`Ok(Some)` 返回一帧。codec error、decoded payload 超限、wire buffer 达到上限、socket read error 或 EOF 半帧先请求 termination，再向 handler 返回错误；owner select 随即 drop handler，业务不能捕获错误后继续使用该连接。自定义 writer 对每条 outbound payload 调用 `encode`，复用单个连续 `BytesMut`，并把结果完整写入 socket；它不经过默认 length-prefix segmented fast path。自定义 codec 不能突破 65536 bytes decoded payload 上限。`examples/custom-tcp-framer` 提供 newline-delimited 实现和 partial/multiple-frame 回归。
 
 outbound 的 count permit 随 queue entry 持有到 dequeue；connection byte permit 按该 entry 保留的全部 payload representation 计费，并随 frame 跨 dequeue 移入 writer。portable Event 的 process lease 由共享 frame state 在首次 admission 时非阻塞取得，覆盖唯一 postcard body 与已缓存 JSON；N 路 Presence/topic fan-out 只 clone `Bytes`、cache 和 lease，不取得 N 份 process permit。lease 与 connection permit 都持有到对应 socket write 成功或 frame drop；瞬时 process Busy 不缓存为 frame 的确定性失败，permit 释放后重试可重新 admission。默认 batch 只移动原始 `Bytes` 和 permit，不复制 payload；整个最多 32 帧的 batch 在 vectored write 完成前仍计入 1MiB connection 与 64MiB process budget。termination 不进入 queue；writer 观察信号后关闭 receiver admission，在 1 秒 deadline 内写已接纳 frame 并 shutdown write half，timeout drop write half。
 
@@ -520,7 +520,7 @@ drain 成功或期限到达后关闭 internal gate，取消并等待本机 owned
 
 eligible set 由启用 `tasks.execution.enabled` 且 execution gate 仍 accepting 的进程构成，远端还必须具有当前 generation 的可用 Session。Runtime 拥有 dispatch 在途计数和固定容量的发送方预占表。选路和预占在同一个短锁内完成：本机比较 Task 采样深度加实时 dispatch 在途数，远端比较发布深度与该发送方未完成调用数的较大值，避免把已进入 gossip 的同一调用重复相加。相同估计负载优先本机，其余按 NodeId 排序。本机可用且估计负载为 0 时，本机的排序键已是最小值，直接选本机，不构造远端负载快照，也不锁预占表；只有本机可用时同样不锁预占表。预占随调用完成、错误、超时或 future drop 释放。
 
-本机 typed 调用在选路时计入 dispatch 在途负载，远端调用在接收侧 handler 创建时计入。每 100ms 发布的 `queue_depth` 包含 Task 深度和本机 dispatch 在途数。该负载用于估计放置，不代替 handler 准入额度，也不提供全局一致的调度视图。route selection 后建立统一 deadline；本机直接调用 registration，远端把剩余预算交给 Fabric Ask。
+本机 typed 调用在选路时计入 dispatch 在途负载，远端调用在接收侧 handler 创建时计入。每 100ms 发布的 `queue_depth` 包含 Task 深度和本机 dispatch 在途数。该负载用于估计放置，不代替 handler 准入额度，也不提供全局一致的调度视图。route selection 后建立统一 deadline；本机直接调用本机实现，远端把剩余预算交给 Fabric Ask。
 
 本机 DispatchRoute 用 poll guard 在每次执行业务 future 前检查绝对 deadline。已经到期时直接返回既有 timeout，不因为业务 future 立即就绪而执行它。外层 Tokio timeout 只负责 pending 期间的 timer 唤醒。该边界不抢占单次同步 poll，也不撤回此前已经提交的副作用。
 
@@ -795,11 +795,11 @@ N=1 不等待其他节点出现。业务 handler 的返回错误或已被隔离�
 | Task | `kxed_task_ready_items`、`kxed_task_ready_bytes`、`kxed_task_scheduled_items`、`kxed_task_scheduled_bytes`、`kxed_task_running`、`kxed_task_roots`、`kxed_task_children`、`kxed_task_results_items`、`kxed_task_results_bytes`、`kxed_task_result_reserved_bytes`、`kxed_task_cron_schedules`、`kxed_task_cron_occurrences`、`kxed_task_started_total{mode,trigger}`、`kxed_task_terminal_total{mode,status}`、`kxed_task_reject_total{scope,reason}`、`kxed_task_attempt_total{outcome}`、`kxed_task_settlement_ignored_total{reason}`、`kxed_task_route_total{scope}`、`kxed_task_cancel_total{outcome}`、`kxed_task_result_read_total{outcome}`、`kxed_task_cron_occurrence_total{outcome}`、`kxed_task_cron_migration_total`、`kxed_task_cron_cancel_total{outcome}`、`kxed_task_cron_fence_total{outcome}`、`kxed_task_cron_tombstone_evicted_total{state}`、`kxed_task_remote_execute_total{outcome}`、`kxed_task_duration_seconds_total` |
 | Connection | `kxed_presence_uids`、`kxed_presence_uid_bytes`、`kxed_presence_admission_reject_total`、`kxed_presence_sync_failure_total{reason}`、`kxed_presence_sync_complete_total`、`kxed_presence_sync_failing_peers`、`kxed_presence_resync_request_total`、`kxed_presence_sequence_ahead_reject_total`、`kxed_connection_push_reject_total{reason}`、`kxed_connection_admission_reject_total{protocol,reason}`、`kxed_topic_memberships`、`kxed_topic_key_bytes`、`kxed_topic_admission_reject_total{scope}`、`kxed_topic_partial_busy_total`、`kxed_topic_wire_drop_total`、`kxed_connection_wire_drop_total` |
 | Event/UDP | `kxed_event_drop_total{identity}`、`kxed_event_inflight_bytes`、`kxed_event_admission_reject_total{scope}`、`kxed_event_decode_reject_total`、`kxed_event_panic_total`、`kxed_event_wire_reject_total`、`kxed_event_version_mismatch_total{identity}`、`kxed_udp_drop_total` |
-| Resident | `kxed_resident_active`、`kxed_resident_instances_limit`、`kxed_resident_activate_total{outcome}`、`kxed_resident_activate_reject_total{reason}`、`kxed_resident_deactivate_total{reason}`、`kxed_resident_deactivate_forced_total`、`kxed_resident_deactivate_panic_total`、`kxed_resident_call_total{outcome}`、`kxed_resident_handle_total{source,outcome}`、`kxed_resident_call_retried_total`、`kxed_resident_call_from_event_total`、`kxed_resident_mailbox_reject_total{reason}`、`kxed_resident_mailbox_dropped_total`、`kxed_resident_notify_forwarded_total`、`kxed_resident_notify_dropped_total{reason}`、`kxed_resident_superseded_total`、`kxed_resident_redirect_total`、`kxed_resident_release_total{outcome}`、`kxed_resident_tick_total`、`kxed_resident_tick_error_total` |
+| Resident | `kxed_resident_active`、`kxed_resident_instances_limit`、`kxed_resident_mailbox_depth`、`kxed_resident_activate_total{outcome}`、`kxed_resident_activate_reject_total{reason}`、`kxed_resident_deactivate_total{reason}`、`kxed_resident_deactivate_forced_total`、`kxed_resident_deactivate_panic_total`、`kxed_resident_call_total{outcome}`、`kxed_resident_handle_total{source,outcome}`、`kxed_resident_call_retried_total`、`kxed_resident_call_from_event_total`、`kxed_resident_mailbox_reject_total{reason}`、`kxed_resident_mailbox_dropped_total`、`kxed_resident_notify_forwarded_total`、`kxed_resident_notify_dropped_total{reason}`、`kxed_resident_superseded_total`、`kxed_resident_redirect_total`、`kxed_resident_release_total{outcome}`、`kxed_resident_tick_total`、`kxed_resident_tick_error_total` |
 | Placement | `kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded`、`kxed_placement_degraded_reason{reason}`、`kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required`、`kxed_placement_lease_expired_total`、`kxed_placement_lease_teardown_total`、`kxed_placement_left_at_evicted_total`、`kxed_placement_fence_skew_total`、`kxed_placement_fence_skew_max_seconds`、`kxed_placement_primed`、`kxed_placement_unstable_identity`、`kxed_placement_readiness`、`kxed_placement_claim_total{outcome}` |
 | Livecell | `kxed_livecell_locate_total{result}`、`kxed_livecell_forward_total{op,outcome}`、`kxed_livecell_forward_micros_total{op}`、`kxed_livecell_forward_owner_total{op,outcome}`、`kxed_livecell_forward_owner_micros_total{op}`、`kxed_livecell_forward_inflight_rejected_total`、`kxed_livecell_forward_rate_rejected_total`、`kxed_livecell_relay_total{target,outcome}`、`kxed_livecell_relay_asset_dropped_total`、`kxed_livecell_push_dropped_total{reason}`、`kxed_livecell_remount_total{outcome}`、`kxed_livecell_pages`、`kxed_livecell_sessions`、`kxed_livecell_replay_bytes{ring}`、`kxed_livecell_mount_capacity_rejected_total`、`kxed_livecell_stream_active`、`kxed_livecell_stream_bytes_total`、`kxed_livecell_stream_rejected_total` |
 | Security | `kxed_security_reject_total{reason}` |
-| Session | `kxed_session_evicted_total`、`kxed_session_record_reject_total{op}` |
+| Session | `kxed_session_evicted_total`、`kxed_session_anonymous_evicted_total`、`kxed_session_record_reject_total{op}` |
 | Auth | `kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{cause}` |
 | Authz | `kxed_authz_decisions_total{guard,outcome}` |
 
@@ -870,7 +870,7 @@ Presence 的显式窗口通过私有 `cleanup_deadline` 转成绝对时刻，溢
 
 最终 Empty 的 FuturesUnordered 在单个目标失败后继续驱动其他发送，错误在全部目标尝试结束后统一返回。每个目标仍使用调用方的同一绝对 deadline，Busy 不会延长预算；错误集合只为失败目标分配，不创建额外后台任务。这个等待保证快照发送不会被无关对端的拒绝取消，不把 Ack 提升为路由清扫已经完成的证明。
 
-session 关闭只结算在途 Ack，不清理仍存活 member 的 canonical route。最终 Empty 把 `PeerDead` 和 `Interrupted` 纳入原期限内的重试；相同 generation/revision 的 Empty 可重复接纳，因此 Ack 丢失后的再次发送不会执行新的业务副作用。未取得 Ack 时返回错误并保持 drained 未完成，后续 drain/shutdown 可以重新同步。发送过 Departing 之后关闭的 session 是例外：那个对端已经清空了自己名下的全部路由，它既不在扇出目标里，也不触发重试或错误。
+session 关闭只结算在途 Ack，不清理仍存活 member 的 canonical route。最终 Empty 把 `PeerDead` 和 `Interrupted` 纳入原期限内的重试；相同 generation/revision 的 Empty 可重复接纳，因此 Ack 丢失后的再次发送不会执行新的业务副作用。未取得 Ack 时返回错误并保持 drained 未完成，后续 drain/shutdown 可以重新同步。发送过 Departing 之后关闭的 session 是例外：那个对端已经清空了自己名下的全部路由，它既不在扇出目标里，也不触发重试或错误。已接纳某对端当前 generation 最终 Empty 的节点同样把它排除：Empty 只在该代 runtime 不可逆关闭后发出，这条记录按 `(node, generation)` 保存，membership 移出或换代时作废。单核整批退出时，后退出者可能在读到先退出者的 Departing 之前因自己写失败关掉 session，Empty 记录让它不再把 1 秒窗口耗在已退出的对端上。
 
 `Running` 在 Tokio runtime 内被 Drop 时同步关闭 admission 并 spawn 同一 async shutdown，App guard 由 manager 持有至结束。cleanup future 被 cancel 或 runtime teardown 时，manager 只执行一次逆拓扑 emergency stop，不递归 spawn。Tokio runtime 外 Drop 先逆序 drop plugin node、abort async task、标记排队 blocking task 取消并清空 state，再由 FabricKernel emergency stop；已经运行的 blocking closure 仍自行完成。该路径不能 await hook 或返回聚合错误。生产入口和测试必须使用 `App::run()` 或显式 `Running::shutdown()`，隐式 Drop 只是 fail-closed safety net。
 

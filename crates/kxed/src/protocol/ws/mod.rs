@@ -4,6 +4,7 @@ pub(crate) use runtime::mount_ws_routes;
 pub(crate) const MAX_WEBSOCKET_PAYLOAD: usize = 64 * 1024;
 
 use crate::{event_json_result, Event, EventJsonError, Reject};
+use axum::extract::ws::Utf8Bytes;
 use kxed_core::ConnectionSink;
 
 /// `Ws` 与 `WsFrame` 由 kxed-core 拥有：只依赖 kernel 的 plugin 也能写出完整的
@@ -24,8 +25,8 @@ impl WsExt for Ws {
             return Err(Reject::Closed);
         }
         let json = event_json_result(E::KIND, &event).map_err(EventJsonError::reject)?;
-        // 独占的 Bytes 转 Vec 不复制；帧长上限仍由 sink 的 send_text 判定。
-        let text = String::from_utf8(Vec::from(json)).map_err(|_| Reject::Encode)?;
+        // 这里是唯一一次 UTF-8 校验；帧长上限仍由 sink 的 send_text 判定。
+        let text = Utf8Bytes::try_from(json).map_err(|_| Reject::Encode)?;
         sink.send_text(text)
     }
 }

@@ -1,5 +1,7 @@
 #![cfg(feature = "livecell")]
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
@@ -149,6 +151,7 @@ async fn chunked_message(
         let frame = socket.next().await.unwrap().unwrap();
         let chunk: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
         assert_eq!(chunk["$kxed"], "chunk");
+        assert_eq!(chunk["encoding"], "base64");
         let total = chunk["total"].as_u64().unwrap() as usize;
         if parts.is_empty() {
             parts.resize(total, None);
@@ -158,9 +161,7 @@ async fn chunked_message(
         if parts.iter().all(Option::is_some) {
             let mut bytes = Vec::new();
             for part in parts {
-                for pair in part.unwrap().as_bytes().as_chunks::<2>().0 {
-                    bytes.push(u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap());
-                }
+                bytes.extend(STANDARD.decode(part.unwrap()).unwrap());
             }
             return serde_json::from_slice(&bytes).unwrap();
         }

@@ -207,7 +207,25 @@ impl TcpFramer for BigEndianTcpFramer {
         MAX_TCP_PAYLOAD + 4
     }
 
-    fn decode(&self, source: &mut BytesMut) -> Result<Option<Bytes>, AppErr> {
+    fn decoder(&self) -> Box<dyn TcpDecoder> {
+        Box::new(*self)
+    }
+
+    fn encode(&self, payload: &[u8], destination: &mut BytesMut) -> Result<(), AppErr> {
+        if payload == [0xee] {
+            return Err(AppErr::new(
+                kxed::axum::http::StatusCode::BAD_REQUEST,
+                "intentional custom encoder rejection",
+            ));
+        }
+        destination.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+        destination.extend_from_slice(payload);
+        Ok(())
+    }
+}
+
+impl TcpDecoder for BigEndianTcpFramer {
+    fn decode(&mut self, source: &mut BytesMut) -> Result<Option<Bytes>, AppErr> {
         if source.len() < 4 {
             return Ok(None);
         }
@@ -223,18 +241,6 @@ impl TcpFramer for BigEndianTcpFramer {
         }
         let _ = source.split_to(4);
         Ok(Some(source.split_to(payload_len).freeze()))
-    }
-
-    fn encode(&self, payload: &[u8], destination: &mut BytesMut) -> Result<(), AppErr> {
-        if payload == [0xee] {
-            return Err(AppErr::new(
-                kxed::axum::http::StatusCode::BAD_REQUEST,
-                "intentional custom encoder rejection",
-            ));
-        }
-        destination.extend_from_slice(&(payload.len() as u32).to_be_bytes());
-        destination.extend_from_slice(payload);
-        Ok(())
     }
 }
 

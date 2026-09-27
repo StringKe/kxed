@@ -1,9 +1,10 @@
 use crate::{
-    event_frame, event_json_reject, event_json_result, event_websocket_text, frame_send_reject,
-    validated_websocket_text, wait_for_watch, ClientFrameSender, Event, EventJsonError, Reject,
-    RequestContext, Runtime, TopicFanout, Uid, TOPICS_PER_CONNECTION_CAPACITY,
+    bounded_websocket_text, event_frame, event_json_reject, event_json_result,
+    event_websocket_text, frame_send_reject, validated_websocket_text, wait_for_watch,
+    ClientFrameSender, Event, EventJsonError, Reject, RequestContext, Runtime, TopicFanout, Uid,
+    TOPICS_PER_CONNECTION_CAPACITY,
 };
-use bytes::Bytes;
+use axum::extract::ws::Utf8Bytes;
 use kxed_fabric::ConnId;
 use kxed_presence::{ClientFrame, PresenceRuntime};
 use parking_lot::Mutex;
@@ -68,28 +69,28 @@ impl ConnInner {
         }
     }
 
-    fn send_text(&self, text: String) -> std::result::Result<(), Reject> {
+    fn send_text(&self, text: Utf8Bytes) -> std::result::Result<(), Reject> {
         if self.termination.is_requested() {
             return Err(Reject::Closed);
         }
         if !matches!(self.wire, ConnectionWire::WebSocket) {
             return Err(Reject::NoRoute);
         }
-        let text = validated_websocket_text(Bytes::from(text), || {}).map_err(event_json_reject)?;
+        let text = bounded_websocket_text(text)?;
         self.out
             .try_send_local_websocket_text(text)
             .map_err(frame_send_reject)
     }
 
     /// 唯一的等待型发送路径，等待被 SEND_WAIT_LIMIT 与连接 termination 双重收口。
-    pub(crate) async fn send_text_wait(&self, text: String) -> std::result::Result<(), Reject> {
+    pub(crate) async fn send_text_wait(&self, text: Utf8Bytes) -> std::result::Result<(), Reject> {
         if self.termination.is_requested() {
             return Err(Reject::Closed);
         }
         if !matches!(self.wire, ConnectionWire::WebSocket) {
             return Err(Reject::NoRoute);
         }
-        let text = validated_websocket_text(Bytes::from(text), || {}).map_err(event_json_reject)?;
+        let text = bounded_websocket_text(text)?;
         let mut terminated = self.termination.subscribe();
         tokio::select! {
             biased;

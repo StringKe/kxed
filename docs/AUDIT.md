@@ -64,7 +64,7 @@ kxed 的业务表与框架内部表使用同一组审计列，记录每行由谁
 | Event handler | `event`，事件不携带发布者 |
 | Resident 的 `activate`、`handle`、`tick`、`deactivate` | `resident`，调用方身份不进入实体 task |
 | Task handler、Map 与 MapReduce 的子任务、mapper、reducer | 提交者，即 `submit` 调用时的 `current_actor()`；持久模式写入 Task 记录，跨进程执行随帧携带，handler 内可用 `ctx.actor()` 读取 |
-| `#[dispatch]` 函数 | 调用方，即调用时的 `current_actor()`；本机执行与跨进程执行都随帧携带并在执行侧恢复 |
+| `#[dispatch]` 函数 | 调用方，即调用时的 `current_actor()`；跨进程执行随信封携带并在执行侧恢复，本机执行在同一操作者的作用域内运行 |
 | Cron occurrence 的 handler | `cron` |
 | Task 调度循环（领取、释放、Cron 推进） | `scheduler` |
 | 认证记录与内存 Task 的过期清理 | `janitor` |

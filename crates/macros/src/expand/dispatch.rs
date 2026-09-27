@@ -140,7 +140,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             #local_name(#(#arg_names),*).await
         }},
     };
-    // 本机执行也走同一份帧：参数与应答的编码、帧上限和操作者恢复都与远端相同。
+    // 本机执行不构造信封，但参数与应答仍经 postcard 往返，帧上限和操作者作用域与远端相同。
     let expanded = quote! {
         const #kind_const: u16 = #kind;
         const #version_const: u32 = #version;
@@ -172,6 +172,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
                 Err(error) => return Err(::std::convert::From::from(error)),
             };
             let __kxed_deadline = #kxed::dispatch_deadline();
+            if __kxed_route.is_local() {
+                #[allow(unused_variables)]
+                let __kxed_call = move |decoded: #arg_ty| async move { #remote_call };
+                return #kxed::dispatch_local_until(__kxed_route, #identity_const, #version_const, &#payload_expr, __kxed_deadline, __kxed_call).await;
+            }
             let __kxed_payload = match #kxed::dispatch_request(#identity_const, #version_const, &#payload_expr) {
                 Ok(payload) => payload,
                 Err(error) => return Err(::std::convert::From::from(error)),

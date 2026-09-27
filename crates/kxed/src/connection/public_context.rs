@@ -56,7 +56,7 @@ impl ConnCtx {
         self.inner.send_frame(ClientFrame::Bytes(bytes))
     }
 
-    pub fn send_text(&self, text: impl Into<String>) -> Result<(), Reject> {
+    pub fn send_text(&self, text: impl Into<axum::extract::ws::Utf8Bytes>) -> Result<(), Reject> {
         self.inner.send_text(text.into())
     }
 

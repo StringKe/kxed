@@ -61,14 +61,55 @@ pub fn dispatch_request<A: Serialize + ?Sized>(
     version: u32,
     args: &A,
 ) -> std::result::Result<Bytes, AppErr> {
-    let payload = crate::postcard_encode(args, kxed_fabric::MAX_PAYLOAD).map_err(|error| {
+    let payload = encode_argument(identity, args)?;
+    dispatch_request_bytes(identity, version, payload).map_err(dispatch_error_from_reject)
+}
+
+/// 本机选路的调用方编码：参数照常编码，信封只计算长度，超限结局与 `dispatch_request` 相同。
+/// 返回的操作者与信封里会携带的是同一个，执行侧据此建立同样的作用域。
+pub(super) fn local_request_payload<A: Serialize + ?Sized>(
+    identity: &'static str,
+    version: u32,
+    args: &A,
+) -> std::result::Result<(Bytes, Actor), AppErr> {
+    let payload = encode_argument(identity, args)?;
+    let actor = current_actor();
+    let empty = DispatchRequestRef {
+        identity,
+        version,
+        payload: &Bytes::new(),
+        actor: Some(actor.clone()),
+    };
+    let empty_len = postcard::serialize_with_flavor(&empty, postcard::ser_flavors::Size::default())
+        .map_err(|_| dispatch_error_from_reject(Reject::Encode))?;
+    // 空 payload 的长度前缀占 1 字节，换成真实前缀与正文即完整信封长度。
+    let envelope_len = empty_len - 1 + varint_len(payload.len()) + payload.len();
+    if envelope_len > kxed_fabric::MAX_PAYLOAD {
+        return Err(dispatch_error_from_reject(Reject::TooLarge));
+    }
+    Ok((payload, actor))
+}
+
+fn encode_argument<A: Serialize + ?Sized>(
+    identity: &'static str,
+    args: &A,
+) -> std::result::Result<Bytes, AppErr> {
+    crate::postcard_encode(args, kxed_fabric::MAX_PAYLOAD).map_err(|error| {
         if exceeds_frame(identity, "argument", &error) {
             dispatch_error_from_reject(Reject::TooLarge)
         } else {
             AppErr::message("dispatch argument encode")
         }
-    })?;
-    dispatch_request_bytes(identity, version, payload).map_err(dispatch_error_from_reject)
+    })
+}
+
+fn varint_len(mut value: usize) -> usize {
+    let mut len = 1;
+    while value >= 0x80 {
+        value >>= 7;
+        len += 1;
+    }
+    len
 }
 
 /// 执行侧的应答编码。只有超出帧上限才是 `TooLarge`，其余编码失败是 handler 错误（调用方 500）。

@@ -139,18 +139,24 @@ async fn tcp(mut socket: Tcp, ctx: ConnCtx) -> Result<(), AppErr> {
 
 struct NewlineFramer;
 
-impl TcpFramer for NewlineFramer {
-    fn max_frame_len(&self) -> usize {
-        MAX_TCP_PAYLOAD + 1
-    }
-
-    fn decode(&self, source: &mut BytesMut) -> Result<Option<Bytes>, AppErr> {
+impl TcpDecoder for NewlineFramer {
+    fn decode(&mut self, source: &mut BytesMut) -> Result<Option<Bytes>, AppErr> {
         let Some(end) = source.iter().position(|byte| *byte == b'\n') else {
             return Ok(None);
         };
         let mut frame = source.split_to(end + 1);
         frame.truncate(end);
         Ok(Some(frame.freeze()))
+    }
+}
+
+impl TcpFramer for NewlineFramer {
+    fn max_frame_len(&self) -> usize {
+        MAX_TCP_PAYLOAD + 1
+    }
+
+    fn decoder(&self) -> Box<dyn TcpDecoder> {
+        Box::new(NewlineFramer)
     }
 
     fn encode(&self, payload: &[u8], destination: &mut BytesMut) -> Result<(), AppErr> {

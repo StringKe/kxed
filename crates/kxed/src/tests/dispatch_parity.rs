@@ -55,6 +55,18 @@ async fn json_reply() -> std::result::Result<serde_json::Value, StructuredDispat
     Ok(serde_json::json!({ "a": 1 }))
 }
 
+#[dispatch]
+async fn json_argument(
+    value: serde_json::Value,
+) -> std::result::Result<bool, StructuredDispatchError> {
+    Ok(value.is_object())
+}
+
+/// 长度前缀 3 字节加正文恰好等于帧上限：参数本身可编码，放进信封后才超限。
+fn argument_filling_frame() -> Vec<u8> {
+    vec![0; kxed_fabric::MAX_PAYLOAD - 3]
+}
+
 fn transport(status: StatusCode, message: &str) -> String {
     format!(
         "{:?}",
@@ -77,6 +89,7 @@ fn expected() -> Vec<String> {
         ),
         format!("{:?}", Ok::<_, ()>(("system".to_owned(), None::<String>))),
         too_large.clone(),
+        too_large.clone(),
         too_large,
         transport(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -84,6 +97,8 @@ fn expected() -> Vec<String> {
         ),
         transport(StatusCode::INTERNAL_SERVER_ERROR, "dispatch reply encode"),
         transport(StatusCode::INTERNAL_SERVER_ERROR, "dispatch decode"),
+        transport(StatusCode::INTERNAL_SERVER_ERROR, "decode"),
+        format!("{:?}", Ok::<_, ()>(1usize)),
     ]
 }
 
@@ -94,6 +109,7 @@ async fn observe() -> Vec<String> {
         format!("{:?}", as_actor(admin, caller_actor()).await),
         format!("{:?}", caller_actor().await),
         format!("{:?}", sized_argument(vec![0; over_frame]).await),
+        format!("{:?}", sized_argument(argument_filling_frame()).await),
         format!(
             "{:?}",
             sized_reply(over_frame).await.map(|reply| reply.len())
@@ -101,6 +117,8 @@ async fn observe() -> Vec<String> {
         format!("{:?}", flattened_argument(flattened()).await),
         format!("{:?}", flattened_reply().await),
         format!("{:?}", json_reply().await),
+        format!("{:?}", json_argument(serde_json::json!({ "a": 1 })).await),
+        format!("{:?}", sized_argument(vec![7]).await),
     ]
 }
 
