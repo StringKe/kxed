@@ -90,7 +90,7 @@ impl AuthSessions {
             if let Some(value) = session
                 .get_value(&peer.key)
                 .await
-                .map_err(|_| AuthError::Unavailable)?
+                .map_err(cookie_store_failed)?
             {
                 kept.push((peer.key.clone(), value));
             }
@@ -100,7 +100,7 @@ impl AuthSessions {
             session
                 .insert_value(&key, value)
                 .await
-                .map_err(|_| AuthError::Unavailable)?;
+                .map_err(cookie_store_failed)?;
         }
         Ok(())
     }
@@ -112,15 +112,12 @@ impl AuthSessions {
     ) -> Result<(), AuthError> {
         let binding = self.binding()?;
         let previous = session.id().map(|id| id.to_string());
-        session
-            .cycle_id()
-            .await
-            .map_err(|_| AuthError::Unavailable)?;
+        session.cycle_id().await.map_err(cookie_store_failed)?;
         session
             .insert(&binding.key, &record.info.id)
             .await
-            .map_err(|_| AuthError::Unavailable)?;
-        session.save().await.map_err(|_| AuthError::Unavailable)?;
+            .map_err(cookie_store_failed)?;
+        session.save().await.map_err(cookie_store_failed)?;
         record.cookie_id = session.id().map(|id| id.to_string());
         let Some(current) = record.cookie_id.as_deref() else {
             return Err(AuthError::Unavailable);
@@ -136,11 +133,8 @@ impl AuthSessions {
     pub async fn cycle_session(&self, session: &Session) -> Result<(), AuthError> {
         self.binding()?;
         let previous = session.id().map(|id| id.to_string());
-        session
-            .cycle_id()
-            .await
-            .map_err(|_| AuthError::Unavailable)?;
-        session.save().await.map_err(|_| AuthError::Unavailable)?;
+        session.cycle_id().await.map_err(cookie_store_failed)?;
+        session.save().await.map_err(cookie_store_failed)?;
         let current = session.id().map(|id| id.to_string());
         match (previous, current) {
             (Some(previous), Some(current)) if previous != current => {
@@ -170,7 +164,7 @@ impl AuthSessions {
             let Some(id) = session
                 .get::<String>(&peer.key)
                 .await
-                .map_err(|_| AuthError::Unavailable)?
+                .map_err(cookie_store_failed)?
             else {
                 continue;
             };
@@ -178,12 +172,12 @@ impl AuthSessions {
                 session
                     .remove_value(&peer.key)
                     .await
-                    .map_err(|_| AuthError::Unavailable)?;
+                    .map_err(cookie_store_failed)?;
                 dropped = true;
             }
         }
         if dropped {
-            session.save().await.map_err(|_| AuthError::Unavailable)?;
+            session.save().await.map_err(cookie_store_failed)?;
         }
         Ok(())
     }
@@ -206,7 +200,7 @@ impl AuthSessions {
         let Some(id) = session
             .get::<String>(&binding.key)
             .await
-            .map_err(|_| AuthError::Unavailable)?
+            .map_err(cookie_store_failed)?
         else {
             return Ok(None);
         };
@@ -233,7 +227,7 @@ impl AuthSessions {
         if let Some(id) = session
             .get::<String>(&binding.key)
             .await
-            .map_err(|_| AuthError::Unavailable)?
+            .map_err(cookie_store_failed)?
         {
             if let Some(record) = self.store.load(&id, now()?, false).await? {
                 if record.info.kind == AuthKind::Session
@@ -252,13 +246,13 @@ impl AuthSessions {
         session
             .remove_value(&binding.key)
             .await
-            .map_err(|_| AuthError::Unavailable)?;
+            .map_err(cookie_store_failed)?;
         let mut others = false;
         for peer in binding.peers.get().iter().flat_map(|peers| peers.iter()) {
             others |= session
                 .get_value(&peer.key)
                 .await
-                .map_err(|_| AuthError::Unavailable)?
+                .map_err(cookie_store_failed)?
                 .is_some();
         }
         if others {
@@ -266,7 +260,7 @@ impl AuthSessions {
         } else {
             session.flush().await
         }
-        .map_err(|_| AuthError::Unavailable)
+        .map_err(cookie_store_failed)
     }
 
     pub async fn change_session_tenant(
@@ -301,7 +295,7 @@ impl AuthSessions {
         session
             .remove_value(&binding.key)
             .await
-            .map_err(|_| AuthError::Unavailable)?;
+            .map_err(cookie_store_failed)?;
         self.bind(session, &mut replacement).await?;
         let info = replacement.info.clone();
         // 旧记录与新记录在存储的同一账户串行化内互换，旧记录已被并发撤销时不签发新记录。
@@ -326,8 +320,13 @@ impl AuthSessions {
             binding.store.read(cookie, &binding.key),
         )
         .await
-        .map_err(|_| AuthError::Unavailable)?
-        .map_err(|_| AuthError::Unavailable)?;
+        .map_err(cookie_store_failed)?
+        .map_err(cookie_store_failed)?;
         Ok(value.as_ref().and_then(|value| value.as_str()) == Some(record.info.id.as_str()))
     }
+}
+
+fn cookie_store_failed(error: impl std::fmt::Display) -> AuthError {
+    tracing::warn!(%error, "auth cookie session store is unavailable");
+    AuthError::Unavailable
 }

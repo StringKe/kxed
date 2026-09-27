@@ -2240,6 +2240,7 @@ dependencies = [
  "subtle",
  "tokio",
  "tower",
+ "tracing",
  "zeroize",
 ]
 

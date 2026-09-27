@@ -1,5 +1,6 @@
 mod config;
 
+use crate::AuthConfig;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 pub use config::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
@@ -22,13 +23,13 @@ pub(crate) struct JwtVerifier {
 
 struct CompiledKey {
     kid: Option<Arc<str>>,
+    guard: GuardName,
     algorithm: Algorithm,
     key: DecodingKey,
     validation: Validation,
 }
 
 struct IdentityMapping {
-    guard: GuardName,
     actor_id: ActorIdKind,
     tenant: Option<Arc<str>>,
     metadata: Arc<[MetadataMapping]>,
@@ -41,16 +42,13 @@ struct MetadataMapping {
 }
 
 impl JwtVerifier {
-    pub(crate) fn compile(
-        config: &JwtConfig,
-        guard: GuardName,
-        actor_id: ActorIdKind,
-    ) -> PluginResult<Option<Self>> {
+    pub(crate) fn compile(auth: &AuthConfig, actor_id: ActorIdKind) -> PluginResult<Option<Self>> {
+        let config = &auth.jwt;
         let mut keys = Vec::with_capacity(config.keys.len());
         let mut keyed = HashMap::with_capacity(config.keys.len());
         for source in &config.keys {
             let index = keys.len();
-            let key = compile_key(source, config)?;
+            let key = compile_key(source, config, auth.jwt_key_guard(source).clone())?;
             if let Some(kid) = &key.kid {
                 keyed.insert(kid.clone(), index);
             }
@@ -74,7 +72,6 @@ impl JwtVerifier {
             keyed,
             require_type: config.require_type,
             identity: IdentityMapping {
-                guard,
                 actor_id,
                 tenant: config.tenant_claim.as_deref().map(Arc::from),
                 metadata,
@@ -112,7 +109,7 @@ impl JwtVerifier {
             }
             None => None,
         };
-        let identity = self.identity.build_identity(data.claims)?;
+        let identity = self.identity.build_identity(&key.guard, data.claims)?;
         Ok(Arc::new(match expires_at {
             Some(expires_at) => identity.with_expires_at(expires_at),
             None => identity,
@@ -132,14 +129,14 @@ impl JwtVerifier {
 }
 
 impl IdentityMapping {
-    fn build_identity(&self, claims: Value) -> Result<Identity, ()> {
+    fn build_identity(&self, guard: &GuardName, claims: Value) -> Result<Identity, ()> {
         let mut claims = match claims {
             Value::Object(claims) => claims,
             _ => return Err(()),
         };
         let subject = take_string(&mut claims, "sub", true)?.ok_or(())?;
         self.actor_id.parse(&subject).map_err(|_| ())?;
-        let mut identity = Identity::new(self.guard.clone(), subject, "bearer").map_err(|_| ())?;
+        let mut identity = Identity::new(guard.clone(), subject, "bearer").map_err(|_| ())?;
         if let Some(claim) = &self.tenant {
             if let Some(tenant) = take_string(&mut claims, claim, true)? {
                 identity = identity.with_tenant(tenant).map_err(|_| ())?;
@@ -176,7 +173,11 @@ fn take_string(
     }
 }
 
-fn compile_key(source: &JwtKeyConfig, config: &JwtConfig) -> PluginResult<CompiledKey> {
+fn compile_key(
+    source: &JwtKeyConfig,
+    config: &JwtConfig,
+    guard: GuardName,
+) -> PluginResult<CompiledKey> {
     let algorithm = source.algorithm.into_jsonwebtoken();
     let key = match (&source.material, source.algorithm.family()) {
         (JwtKeyMaterial::HmacBase64 { value }, AlgorithmFamily::Hmac) => {
@@ -221,6 +222,7 @@ fn compile_key(source: &JwtKeyConfig, config: &JwtConfig) -> PluginResult<Compil
     validation.set_required_spec_claims(&required);
     Ok(CompiledKey {
         kid: source.kid.as_deref().map(Arc::from),
+        guard,
         algorithm,
         key,
         validation,

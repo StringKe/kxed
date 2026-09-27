@@ -1,4 +1,4 @@
-use crate::{JwtConfig, StatefulAuthConfig};
+use crate::{JwtConfig, JwtKeyConfig, StatefulAuthConfig};
 use kxed_core::{is_decoded_path, ConfigError, ConfigSection, GuardName};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -54,6 +54,36 @@ impl AuthConfig {
 
     pub fn jwt_guard(&self) -> &GuardName {
         self.jwt.guard.as_ref().unwrap_or(&self.default_guard)
+    }
+
+    /// 该 key 签发的 JWT 身份所属 guard：`key.guard`，其次 `jwt.guard`，最后默认 guard。
+    pub fn jwt_key_guard<'a>(&'a self, key: &'a JwtKeyConfig) -> &'a GuardName {
+        key.guard.as_ref().unwrap_or_else(|| self.jwt_guard())
+    }
+
+    pub(crate) fn jwt_guards(&self) -> impl Iterator<Item = &GuardName> {
+        std::iter::once(self.jwt_guard())
+            .chain(self.jwt.keys.iter().map(|key| self.jwt_key_guard(key)))
+    }
+
+    // Identity 只有 guard 与 subject，issuer 不进入身份；同一 guard 下两个 issuer 的同名 sub 会得到相同授权。
+    fn validate_jwt_issuer_guards(&self) -> Result<(), ConfigError> {
+        let mut owners = BTreeMap::new();
+        for key in &self.jwt.keys {
+            let Some(issuer) =
+                key.issuer
+                    .as_deref()
+                    .or(self.jwt.issuers.first().map(String::as_str))
+            else {
+                continue;
+            };
+            if *owners.entry(self.jwt_key_guard(key)).or_insert(issuer) != issuer {
+                return Err(section_error(
+                    "JWT keys of different issuers must use different guards",
+                ));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -140,7 +170,8 @@ impl ConfigSection for AuthConfig {
                 stateful.validate()?;
             }
         }
-        self.jwt.validate()
+        self.jwt.validate()?;
+        self.validate_jwt_issuer_guards()
     }
 }
 

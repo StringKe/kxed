@@ -56,6 +56,9 @@ impl Janitor {
         for guard in &mut self.guards {
             if guard.due <= now {
                 let result = guard.sessions.prune(guard.batch).await;
+                if let Err(error) = &result {
+                    tracing::warn!(%error, "auth session cleanup failed");
+                }
                 guard.failed = result.is_err();
                 guard.due = match result {
                     Ok(deleted) if deleted >= guard.batch as u64 => Instant::now(),

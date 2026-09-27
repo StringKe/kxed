@@ -155,23 +155,30 @@ fn inactive_at(info: &AuthSessionInfo, last_seen_at: i64) -> i64 {
 fn decode(row: QueryResult) -> Result<StoredAuthSession, AuthError> {
     let body: String = row.try_get("", "body").map_err(unavailable)?;
     if body.len() > 32_768 {
-        return Err(AuthError::Unavailable);
+        return Err(corrupt("body exceeds 32768 bytes"));
     }
     let mut record: StoredAuthSession =
-        serde_json::from_str(&body).map_err(|_| AuthError::Unavailable)?;
+        serde_json::from_str(&body).map_err(|_| corrupt("body is not a session record"))?;
     let id: String = row.try_get("", "id").map_err(unavailable)?;
     if record.info.id != id
         || record.info.subject != record.principal.subject
         || record.info.tenant != record.principal.tenant
     {
-        return Err(AuthError::Unavailable);
+        return Err(corrupt("body does not match its row"));
     }
     record.info.last_seen_at = row.try_get("", "last_seen_at").map_err(unavailable)?;
     record.cookie_id = row.try_get("", "cookie_id").map_err(unavailable)?;
     Ok(record)
 }
 
-fn unavailable(_: sea_orm::DbErr) -> AuthError {
+fn unavailable(error: sea_orm::DbErr) -> AuthError {
+    tracing::warn!(%error, "auth SQL store query failed");
+    AuthError::Unavailable
+}
+
+// 记录体里有 token 摘要与主体信息，只记录损坏的类别，不输出内容。
+fn corrupt(reason: &'static str) -> AuthError {
+    tracing::warn!(reason, "auth SQL store holds a corrupt session record");
     AuthError::Unavailable
 }
 

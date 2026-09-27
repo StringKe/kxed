@@ -11,7 +11,10 @@ impl TimedAuthStore {
     async fn run<T>(&self, future: AuthFuture<'_, T>) -> Result<T, AuthError> {
         tokio::time::timeout(self.timeout, future)
             .await
-            .map_err(|_| AuthError::Unavailable)?
+            .map_err(|_| {
+                tracing::warn!(timeout = ?self.timeout, "auth store call timed out");
+                AuthError::Unavailable
+            })?
     }
 }
 

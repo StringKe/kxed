@@ -195,6 +195,7 @@ impl AuthSessions {
     ) -> Result<Option<StoredAuthSession>, AuthError> {
         // 两个 guard 误用同一存储 namespace 时，拒绝把另一套用户体系的记录当成本 guard 的身份。
         if record.info.guard != self.guard {
+            tracing::warn!(guard = %self.guard, "auth store returned a record of another guard");
             return Err(AuthError::Unavailable);
         }
         if !self.principal_valid(&record).await? {
@@ -226,8 +227,14 @@ impl AuthSessions {
                 validator.valid(record),
             )
             .await
-            .map_err(|_| AuthError::Unavailable)?,
-            None if record.principal.security_stamp.is_some() => Err(AuthError::Unavailable),
+            .map_err(|_| {
+                tracing::warn!(guard = %self.guard, "auth principal validator timed out");
+                AuthError::Unavailable
+            })?,
+            None if record.principal.security_stamp.is_some() => {
+                tracing::warn!(guard = %self.guard, "auth record carries a security stamp but no validator is installed");
+                Err(AuthError::Unavailable)
+            }
             None => Ok(true),
         }
     }

@@ -36,7 +36,7 @@ impl AuthRuntime {
         Ok(Arc::new(Self {
             policy: PathPolicy::compile(config),
             max_bearer_bytes: config.max_bearer_bytes,
-            jwt: JwtVerifier::compile(&config.jwt, config.jwt_guard().clone(), actor_id)?,
+            jwt: JwtVerifier::compile(config, actor_id)?,
             guards,
             metrics,
         }))

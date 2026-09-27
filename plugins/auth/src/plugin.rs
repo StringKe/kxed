@@ -90,7 +90,7 @@ impl AuthPlugin {
             .guards
             .keys()
             .chain(config.guard_paths.iter().map(|rule| &rule.guard))
-            .chain(std::iter::once(config.jwt_guard()));
+            .chain(config.jwt_guards());
         for name in referenced {
             if !declared.contains_key(name) {
                 return Err(

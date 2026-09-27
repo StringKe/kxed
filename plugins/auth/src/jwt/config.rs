@@ -43,6 +43,9 @@ pub struct JwtKeyConfig {
     /// 这把 key 只能签发的 issuer；`jwt.issuers` 多于一个时必填，否则任一 issuer 的 key 都能冒充其他 issuer。
     #[serde(default)]
     pub issuer: Option<String>,
+    /// 这把 key 签发的身份所属 guard，省略时为 `jwt.guard`；不同 issuer 必须落在不同 guard，同名 `sub` 才不会成为同一身份。
+    #[serde(default)]
+    pub guard: Option<kxed_core::GuardName>,
     pub algorithm: JwtAlgorithm,
     pub material: JwtKeyMaterial,
 }

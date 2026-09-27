@@ -111,15 +111,23 @@ pub(super) fn loader(
 }
 
 pub(super) async fn boot(repository: ConfigRepository) -> (Router, PluginManager) {
+    boot_with(repository, AuthPlugin::new()).await
+}
+
+pub(super) async fn boot_with(
+    repository: ConfigRepository,
+    plugin: AuthPlugin,
+) -> (Router, PluginManager) {
     let pipeline = Arc::new(Mutex::new(None));
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository).unwrap();
     manager.register(SealPipeline(pipeline.clone())).unwrap();
-    manager.register(AuthPlugin::new()).unwrap();
+    manager.register(plugin).unwrap();
     manager.boot().await.unwrap();
     let sealed = pipeline.lock().unwrap().take().unwrap();
     let routes = Router::new()
         .route("/private", get(who))
+        .route("/identities", get(identities))
         .route("/private/login", get(who))
         .route("/private/expiry", get(expiry))
         .route("/files/{name}", get(file));
@@ -221,6 +229,15 @@ async fn expiry(context: RequestContext) -> String {
 
 async fn file(Path(name): Path<String>, context: RequestContext) -> String {
     format!("{name}|{}", who(context).await)
+}
+
+async fn identities(context: RequestContext) -> String {
+    let set = context.identities().into_iter().flat_map(|set| set.iter());
+    let mut entries = set
+        .map(|identity| format!("{}:{}", identity.guard(), identity.subject()))
+        .collect::<Vec<_>>();
+    entries.sort();
+    entries.join(",")
 }
 
 async fn who(context: RequestContext) -> String {

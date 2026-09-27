@@ -36,7 +36,7 @@ let plugin = AuthPlugin::new()
 
 默认 guard 由 `auth.default_guard` 命名，默认 `user`。每个 guard 有自己的 AuthStore、validator 与认证配置。`auth.guards.<guard>.stateful` 整体覆盖 `auth.stateful`，未写的 guard 沿用 `auth.stateful`。多个 guard 共用一个 SQL 数据库时各用不同 namespace；一个 guard 读到另一个 guard 签发的记录时返回 `Unavailable`。
 
-`AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`。`auth.guards`、`auth.guard_paths` 或 `auth.jwt.guard` 引用了代码中没有声明的 guard 时启动失败。
+`AuthGuards` 发布到 `AppState`，`get(guard)` 返回该 guard 的 `AuthSessions`。`auth.guards`、`auth.guard_paths`、`auth.jwt.guard` 或 `auth.jwt.keys[].guard` 引用了代码中没有声明的 guard 时启动失败。
 
 一个请求可以同时携带多个 guard 的身份：
 
@@ -44,7 +44,7 @@ let plugin = AuthPlugin::new()
 | --- | --- |
 | cookie session | 同一个 cookie session 可以同时保存多个 guard 的登录，每个 guard 使用独立 key `kxed.auth.<guard>` |
 | token | 前缀 `kxt2_<guard>_` 选择 guard 的存储；改写前缀不能把 token 换到另一个 guard |
-| JWT | 属于 `auth.jwt.guard`，未设置时属于默认 guard |
+| JWT | 属于验签 key 的 `guard`，其次 `auth.jwt.guard`，都未设置时属于默认 guard；不同 issuer 的 key 必须属于不同 guard |
 
 同一 guard 同时由 cookie 与 bearer 认证时返回 400。
 
@@ -142,7 +142,7 @@ AuthPlugin 启动检查存储可用性。plugin 所有的后台任务每个 `cle
 | `default_guard` | `user` | `with_store`、`with_sessions`、`with_validator` 声明的 guard 名 |
 | `guard_paths` | `[]` | `{ prefix, guard }` 列表，最多 64 条，最长前缀选择 primary guard |
 | `guards.<guard>.stateful` | 无 | 该 guard 的认证配置，整体覆盖 `auth.stateful`；最多 16 个 guard |
-| `jwt.guard` | 无 | JWT 身份所属 guard，未设置时为 `default_guard` |
+| `jwt.guard` | 无 | JWT 身份所属 guard，未设置时为 `default_guard`；`jwt.keys[].guard` 按 key 覆盖 |
 
 以下字段位于 `auth.stateful`，环境变量使用 `KXED__AUTH__STATEFUL__字段名大写`。
 
