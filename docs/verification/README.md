@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-09-27 AWS](2026-09-27-aws.md) | `ef4629c9c6e72a19eebdc052f373fe6dedae7647`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 2026-09-24 逐项对比、Resident R7 失败根因、SQL 领取修复后的恢复幅度、`272b04a` 同机 A/B、dispatch 与 Event 退化定位 |
 | [2026-09-25 领取跳过被锁 root](2026-09-25-claim-contended-root.md) | `3b99e99` 加领取改动，基线同图读取快照对照，另列 binary 摘要 | AWS PostgreSQL 18 上领取在 root 被锁时同页继续取行并整图排除前后的领取超时次数与 MapReduce 吞吐 |
 | [2026-09-25 图读取快照](2026-09-25-graph-read-snapshot.md) | `099b171e` 与 `c6715fcb`，另列 binary 摘要 | AWS PostgreSQL 18 上图进度与结果页改为快照读前后的 root 锁次数与耗时、MapReduce 吞吐、领取超时次数与过期统计下的查询计划 |
 | [2026-09-25 child 统计](2026-09-25-child-stats.md) | `f979a195` 与 `8afb9916`，另列 binary 摘要 | 本机 MySQL 上 SQL 领取 child 统计改为主键聚合前后的 Task 与 MapReduce 吞吐、语句数与读取行数 |
