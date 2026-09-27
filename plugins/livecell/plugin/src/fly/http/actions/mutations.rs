@@ -22,7 +22,7 @@ pub(in crate::fly::http) async fn account_action(
     let viewer = super::super::authenticated(&accounts, &session).await?;
     let limit = accounts.installed()?.config.max_credential_bytes;
     let result: Result<(), Feedback> = match action {
-        "profile" => match fields.field(&fields.display_name, "display_name", limit) {
+        "profile" => match fields.field(&fields.display_name, "profile", "display_name", limit) {
             Ok(name) => accounts
                 .service
                 .update_profile(&viewer, name)
@@ -86,10 +86,16 @@ pub(in crate::fly::http) async fn account_action(
 }
 
 fn password_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), FieldIssue> {
-    let current = fields.field(&fields.current_password, "current_password", limit)?;
-    let password = fields.field(&fields.password, "password", limit)?;
+    let current = fields.field(
+        &fields.current_password,
+        "password",
+        "current_password",
+        limit,
+    )?;
+    let password = fields.field(&fields.password, "password", "password", limit)?;
     if fields.password_confirmation.as_deref() != Some(password) {
         return Err(FieldIssue::new(
+            "password",
             "password_confirmation",
             "The passwords do not match",
         ));

@@ -1,4 +1,7 @@
+use super::forms::FieldIssue;
+use super::pages::Feedback;
 use super::{forms, pages, redirect, Failure, FlyAccounts};
+use axum::http::StatusCode;
 use axum::response::Response;
 use kxed_livecell::Viewer;
 use kxed_livecell::{
@@ -19,19 +22,23 @@ pub(super) async fn action(
 ) -> Result<Response, Failure> {
     match action {
         "totp-start" => {
-            let result = match fields.required(&fields.current_password, limit) {
+            let result = match fields.field(
+                &fields.current_password,
+                "totp-start",
+                "current_password",
+                limit,
+            ) {
                 Ok(password) => accounts
                     .service
                     .begin_totp(viewer, password)
                     .await
-                    .map_err(Failure),
-                Err(error) => Err(error),
+                    .map_err(Feedback::Account),
+                Err(issue) => Err(Feedback::Field(issue)),
             };
             let enrollment = match result {
                 Ok(enrollment) => enrollment,
-                Err(Failure(error)) => {
-                    return pages::profile_response(accounts, session, Some(error.into()), None)
-                        .await
+                Err(feedback) => {
+                    return pages::profile_response(accounts, session, Some(feedback), None).await
                 }
             };
             let page = AccountPage::new("Enable authenticator")
@@ -40,39 +47,45 @@ pub(super) async fn action(
                 .child(HtmlPre::new().child(Html::text(&enrollment.uri)).to_html())
                 .child(HtmlP::new().child(Html::text("Recovery codes")).to_html())
                 .child(HtmlPre::new().child(Html::text(&enrollment.recovery_codes.join("\n"))).to_html())
-                .form(confirmation_form(accounts));
+                .form(confirmation_form(accounts, None));
             pages::render(page, session).await
         }
         "totp-confirm" => {
-            let result = match fields.required(&fields.code, limit) {
+            let result = match fields.field(&fields.code, "totp-confirm", "code", limit) {
                 Ok(code) => accounts
                     .service
                     .confirm_totp(viewer, code)
                     .await
-                    .map_err(Failure),
-                Err(error) => Err(error),
+                    .map_err(Feedback::Account),
+                Err(issue) => Err(Feedback::Field(issue)),
             };
-            if let Err(Failure(error)) = result {
-                return pages::render_error(confirmation(accounts, Some(error)), session, error)
-                    .await;
+            match result {
+                Ok(()) => {}
+                Err(Feedback::Account(error)) => {
+                    let page = confirmation(accounts, None).error(error.to_string());
+                    return pages::render_error(page, session, error).await;
+                }
+                Err(Feedback::Field(issue)) => {
+                    let mut response =
+                        pages::render(confirmation(accounts, Some(issue)), session).await?;
+                    *response.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
+                    return Ok(response);
+                }
             }
             revoke(accounts, session, viewer).await?;
             Ok(redirect(&accounts.path("login")))
         }
         "totp-disable" => {
-            let result = match (
-                fields.required(&fields.current_password, limit),
-                fields.required(&fields.code, limit),
-            ) {
-                (Ok(password), Ok(code)) => accounts
+            let result = match disable_fields(fields, limit) {
+                Ok((password, code)) => accounts
                     .service
                     .disable_totp(viewer, password, code)
                     .await
-                    .map_err(Failure),
-                _ => Err(Failure(AccountError::InvalidCredentials)),
+                    .map_err(Feedback::Account),
+                Err(issue) => Err(Feedback::Field(issue)),
             };
-            if let Err(Failure(error)) = result {
-                return pages::profile_response(accounts, session, Some(error.into()), None).await;
+            if let Err(feedback) = result {
+                return pages::profile_response(accounts, session, Some(feedback), None).await;
             }
             revoke(accounts, session, viewer).await?;
             Ok(redirect(&accounts.path("login")))
@@ -92,19 +105,31 @@ async fn revoke(accounts: &FlyAccounts, session: &Session, viewer: &Viewer) -> R
     Ok(())
 }
 
-fn confirmation(accounts: &FlyAccounts, error: Option<AccountError>) -> AccountPage {
-    let page = AccountPage::new("Enable authenticator").form(confirmation_form(accounts));
-    match error {
-        Some(error) => page.error(error.to_string()),
-        None => page,
-    }
+fn disable_fields(fields: &forms::Fields, limit: usize) -> Result<(&str, &str), FieldIssue> {
+    let password = fields.field(
+        &fields.current_password,
+        "totp-disable",
+        "current_password",
+        limit,
+    )?;
+    let code = fields.field(&fields.code, "totp-disable", "code", limit)?;
+    Ok((password, code))
 }
 
-fn confirmation_form(accounts: &FlyAccounts) -> AccountForm {
+fn confirmation(accounts: &FlyAccounts, issue: Option<FieldIssue>) -> AccountPage {
+    AccountPage::new("Enable authenticator").form(confirmation_form(accounts, issue))
+}
+
+fn confirmation_form(accounts: &FlyAccounts, issue: Option<FieldIssue>) -> AccountForm {
+    let input = AccountInput::text("code", "Authentication code", "").autocomplete("one-time-code");
+    let input = match issue {
+        Some(issue) => input.error(issue.message),
+        None => input,
+    };
     AccountForm::new(
         accounts.path("totp-confirm"),
         "I saved my recovery codes; enable authenticator",
     )
     .primary()
-    .input(AccountInput::text("code", "Authentication code", "").autocomplete("one-time-code"))
+    .input(input)
 }

@@ -7,8 +7,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-pub(crate) const STREAM_TTL: Duration = Duration::from_secs(10);
-
 /// owner 侧大响应暂存表。预算耗尽时拒绝新建 stream，绝不淘汰已被拉取过
 /// 块的条目；条目在全部块取走或 TTL 到期后释放。
 pub(crate) struct StreamStage {

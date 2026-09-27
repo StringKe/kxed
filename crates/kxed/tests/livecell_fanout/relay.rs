@@ -26,7 +26,18 @@ fn morph_relay(seq: u64, html: &str) -> Value {
 }
 
 fn tell_relay(peer: &kxed_fabric::FabricHandle, target: kxed_fabric::NodeId, body: &Value) {
-    let header = r#"{"version":3,"epoch":[0,0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null,"auth_session":null}"#;
+    tell_relay_from(peer, target, 0, body);
+}
+
+fn tell_relay_from(
+    peer: &kxed_fabric::FabricHandle,
+    target: kxed_fabric::NodeId,
+    epoch: u8,
+    body: &Value,
+) {
+    let header = format!(
+        r#"{{"version":3,"epoch":[{epoch},0,0,0,0,0,0,0],"op":"Relay","channel":0,"subject":null,"tenant":null,"auth_session":null}}"#
+    );
     peer.tell_segmented(
         kxed_fabric::Dest::Node(target),
         kxed_fabric::KIND_PLUGIN_SESSION,
@@ -84,6 +95,61 @@ async fn a_relay_sequence_gap_prepends_a_realtime_lagged_event() {
             .unwrap()
             .contains("THIRD-MORPH"),
         "{third}"
+    );
+    running.shutdown().await.unwrap();
+}
+
+/// 同一 NodeId 以新 epoch 重启后序号从 1 重来：新进程的帧虽落后旧记录不足一个
+/// 并发窗口，也必须逐帧投递，不能在追上旧序号前被当作超车旧帧丢弃。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_restarted_sender_is_delivered_from_its_first_sequence() {
+    let handler = ScriptedPeer::new();
+    let peer = boot_peer(0xBEEF + 7, handler).await;
+    let seed = peer.gossip_advertise().unwrap().to_string();
+    let running = start_app(config_with(&clustered(&seed)), plugin()).await;
+    let app_fabric = running
+        .state::<kxed_fabric::FabricHandle>()
+        .expect("app fabric")
+        .as_ref()
+        .clone();
+    wait_convergence(&peer, &app_fabric).await;
+    let target = app_node(&peer);
+    let (mounted, _) = mount_page(running.http).await;
+    let mut socket = connect_ws(running.http, &mounted).await;
+
+    tell_relay_from(&peer, target, 1, &morph_relay(37, "<span>OLD-BOOT</span>"));
+    let old = next_push(&mut socket).await;
+    assert!(
+        old["effects"][0]["html"]
+            .as_str()
+            .unwrap()
+            .contains("OLD-BOOT"),
+        "{old}"
+    );
+
+    tell_relay_from(&peer, target, 2, &morph_relay(1, "<span>NEW-BOOT-1</span>"));
+    let lagged = next_push(&mut socket).await;
+    assert_eq!(
+        lagged["effects"][0]["name"], "livecell:realtime-lagged",
+        "{lagged}"
+    );
+    let first = next_push(&mut socket).await;
+    assert!(
+        first["effects"][0]["html"]
+            .as_str()
+            .unwrap()
+            .contains("NEW-BOOT-1"),
+        "{first}"
+    );
+
+    tell_relay_from(&peer, target, 2, &morph_relay(2, "<span>NEW-BOOT-2</span>"));
+    let second = next_push(&mut socket).await;
+    assert!(
+        second["effects"][0]["html"]
+            .as_str()
+            .unwrap()
+            .contains("NEW-BOOT-2"),
+        "{second}"
     );
     running.shutdown().await.unwrap();
 }

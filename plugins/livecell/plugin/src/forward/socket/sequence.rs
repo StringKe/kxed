@@ -1,5 +1,6 @@
 //! relay 帧序号：relay 是尽力而为的 tell，拥塞时整帧丢弃。发送侧按 target 递增
-//! 序号，接收侧按 (source, target) 记住上一个序号，缺口即证明中间丢过帧。
+//! 序号，接收侧按 (source, target) 记住发送进程 epoch 与上一个序号，缺口即证明
+//! 中间丢过帧。
 
 use crate::mesh::OwnerId;
 use std::collections::HashMap;
@@ -18,7 +19,10 @@ pub(crate) struct RelaySequencer {
 #[derive(Default)]
 struct Sequences {
     outgoing: HashMap<String, u64>,
-    incoming: HashMap<(OwnerId, String), u64>,
+    /// 本进程发出过的最大序号：出站表清空后新条目从这里续号，同一进程内
+    /// 任一 target 的序号因此严格递增，接收侧不会把续号误判成超车旧帧。
+    issued: u64,
+    incoming: HashMap<(OwnerId, String), ([u8; 8], u64)>,
 }
 
 impl RelaySequencer {
@@ -36,14 +40,23 @@ impl RelaySequencer {
         if guard.outgoing.len() >= self.max_keys && !guard.outgoing.contains_key(target) {
             guard.outgoing.clear();
         }
-        let slot = guard.outgoing.entry(target.to_string()).or_insert(0);
-        *slot = slot.wrapping_add(1).max(1);
-        *slot
+        let floor = guard.issued;
+        let slot = guard.outgoing.entry(target.to_string()).or_insert(floor);
+        *slot = slot.saturating_add(1);
+        let seq = *slot;
+        guard.issued = guard.issued.max(seq);
+        seq
     }
 
-    /// 接收侧判定。`window` 是接收侧并发投递上限：落后已投递序号不足一个窗口
-    /// 的帧只可能是被并发超车的旧帧；落后更多说明发送侧序号表被清空重来。
-    pub(crate) fn admit(&self, source: OwnerId, target: &str, seq: u64, window: u64) -> SeqVerdict {
+    /// 接收侧判定。`epoch` 是 relay header 携带的发送进程 epoch：同一 NodeId
+    /// 重启后序号从 1 重来，只有 epoch 不同才能把它与被并发超车的旧帧区分开。
+    pub(crate) fn admit(
+        &self,
+        source: OwnerId,
+        epoch: [u8; 8],
+        target: &str,
+        seq: u64,
+    ) -> SeqVerdict {
         if seq == 0 {
             return SeqVerdict::Next;
         }
@@ -52,15 +65,14 @@ impl RelaySequencer {
         if guard.incoming.len() >= self.max_keys && !guard.incoming.contains_key(&key) {
             guard.incoming.clear();
         }
-        let previous = guard.incoming.get(&key).copied();
-        let verdict = match previous {
+        let verdict = match guard.incoming.get(&key).copied() {
             None => SeqVerdict::Next,
-            Some(previous) if seq == previous.wrapping_add(1) => SeqVerdict::Next,
-            Some(previous) if seq > previous => SeqVerdict::Gap,
-            Some(previous) if previous - seq < window.max(1) => return SeqVerdict::Stale,
-            Some(_) => SeqVerdict::Gap,
+            Some((previous_epoch, _)) if previous_epoch != epoch => SeqVerdict::Gap,
+            Some((_, previous)) if seq == previous.saturating_add(1) => SeqVerdict::Next,
+            Some((_, previous)) if seq > previous => SeqVerdict::Gap,
+            Some(_) => return SeqVerdict::Stale,
         };
-        guard.incoming.insert(key, seq);
+        guard.incoming.insert(key, (epoch, seq));
         verdict
     }
 }
@@ -68,9 +80,9 @@ impl RelaySequencer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SeqVerdict {
     Next,
-    /// 自上一帧以来至少丢了一帧，或发送侧序号重新开始。
+    /// 自上一帧以来至少丢了一帧，或发送进程重启。
     Gap,
-    /// 不晚于已投递的帧：投递会用旧状态覆盖新状态。
+    /// 同一发送进程内不晚于已投递的帧：投递会用旧状态覆盖新状态。
     Stale,
 }
 
@@ -78,18 +90,30 @@ pub(crate) enum SeqVerdict {
 mod tests {
     use super::*;
 
+    const BOOT: [u8; 8] = [1; 8];
+    const REBOOT: [u8; 8] = [2; 8];
+
     #[test]
     fn consecutive_sequences_are_gapless_and_a_skip_is_reported_once() {
         let sequencer = RelaySequencer::new(8);
         assert_eq!(sequencer.next("topic:a"), 1);
         assert_eq!(sequencer.next("topic:a"), 2);
-        assert_eq!(sequencer.next("topic:b"), 1);
+        assert_eq!(sequencer.next("topic:b"), 3);
 
         let source = OwnerId::new(7);
-        assert_eq!(sequencer.admit(source, "topic:a", 1, 8), SeqVerdict::Next);
-        assert_eq!(sequencer.admit(source, "topic:a", 2, 8), SeqVerdict::Next);
-        assert_eq!(sequencer.admit(source, "topic:a", 4, 8), SeqVerdict::Gap);
-        assert_eq!(sequencer.admit(source, "topic:a", 5, 8), SeqVerdict::Next);
+        assert_eq!(
+            sequencer.admit(source, BOOT, "topic:a", 1),
+            SeqVerdict::Next
+        );
+        assert_eq!(
+            sequencer.admit(source, BOOT, "topic:a", 2),
+            SeqVerdict::Next
+        );
+        assert_eq!(sequencer.admit(source, BOOT, "topic:a", 4), SeqVerdict::Gap);
+        assert_eq!(
+            sequencer.admit(source, BOOT, "topic:a", 5),
+            SeqVerdict::Next
+        );
     }
 
     /// 并发投递让 seq=6 先于 seq=5 完成：5 再投递会把 DOM 回退到旧状态，且之后的
@@ -98,27 +122,73 @@ mod tests {
     fn a_frame_overtaken_by_a_newer_one_is_stale_and_does_not_rewind_the_record() {
         let sequencer = RelaySequencer::new(8);
         let source = OwnerId::new(7);
-        assert_eq!(sequencer.admit(source, "topic:a", 4, 8), SeqVerdict::Next);
-        assert_eq!(sequencer.admit(source, "topic:a", 6, 8), SeqVerdict::Gap);
-        assert_eq!(sequencer.admit(source, "topic:a", 5, 8), SeqVerdict::Stale);
-        assert_eq!(sequencer.admit(source, "topic:a", 7, 8), SeqVerdict::Next);
+        assert_eq!(
+            sequencer.admit(source, BOOT, "topic:a", 4),
+            SeqVerdict::Next
+        );
+        assert_eq!(sequencer.admit(source, BOOT, "topic:a", 6), SeqVerdict::Gap);
+        assert_eq!(
+            sequencer.admit(source, BOOT, "topic:a", 5),
+            SeqVerdict::Stale
+        );
+        assert_eq!(
+            sequencer.admit(source, BOOT, "topic:a", 7),
+            SeqVerdict::Next
+        );
     }
 
-    /// 发送侧序号表清空后从 1 重来：落后超过一个窗口的帧按缺口放行，不能被永久丢弃。
+    /// 同一 NodeId 带新 epoch 重启后从 1 重来：即使落后记录不足任何窗口，
+    /// 新进程的每一帧都要投递，不能在追上旧序号之前被当作旧帧丢弃。
     #[test]
-    fn a_sender_restart_beyond_the_window_is_a_gap_not_stale() {
+    fn a_sender_restart_with_a_new_epoch_delivers_from_the_first_frame() {
         let sequencer = RelaySequencer::new(8);
         let source = OwnerId::new(7);
-        assert_eq!(sequencer.admit(source, "topic:a", 500, 8), SeqVerdict::Next);
-        assert_eq!(sequencer.admit(source, "topic:a", 1, 8), SeqVerdict::Gap);
-        assert_eq!(sequencer.admit(source, "topic:a", 2, 8), SeqVerdict::Next);
+        assert_eq!(
+            sequencer.admit(source, BOOT, "topic:a", 37),
+            SeqVerdict::Next
+        );
+        assert_eq!(
+            sequencer.admit(source, REBOOT, "topic:a", 1),
+            SeqVerdict::Gap
+        );
+        for seq in 2..=40 {
+            assert_eq!(
+                sequencer.admit(source, REBOOT, "topic:a", seq),
+                SeqVerdict::Next
+            );
+        }
+    }
+
+    /// 出站表满后整表清空，被清掉的 target 再次发送时序号仍高于它清空前的序号，
+    /// 接收侧据此放行而不是判为超车旧帧。
+    #[test]
+    fn an_evicted_target_keeps_increasing_after_the_outgoing_table_is_cleared() {
+        let sender = RelaySequencer::new(2);
+        let receiver = RelaySequencer::new(8);
+        let source = OwnerId::new(7);
+        let mut last = 0;
+        for _ in 0..37 {
+            last = sender.next("topic:a");
+            assert_ne!(
+                receiver.admit(source, BOOT, "topic:a", last),
+                SeqVerdict::Stale
+            );
+        }
+        sender.next("topic:b");
+        sender.next("topic:c");
+        let resumed = sender.next("topic:a");
+        assert!(resumed > last);
+        assert_ne!(
+            receiver.admit(source, BOOT, "topic:a", resumed),
+            SeqVerdict::Stale
+        );
     }
 
     #[test]
     fn the_key_table_never_grows_past_the_configured_ceiling() {
         let sequencer = RelaySequencer::new(4);
         for index in 0..64u32 {
-            sequencer.admit(OwnerId::new(1), &format!("topic:{index}"), 1, 8);
+            sequencer.admit(OwnerId::new(1), BOOT, &format!("topic:{index}"), 1);
         }
         assert!(sequencer.inner.lock().unwrap().incoming.len() <= 4);
     }

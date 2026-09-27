@@ -30,16 +30,18 @@ impl Fields {
     }
 
     /// 可编辑字段的校验：缺失与超长是输入问题，就近报在该字段旁，不冒充凭据错误。
+    /// `form` 是提交的动作名：同一页的多张表单可能有同名输入。
     pub fn field<'a>(
         &self,
         value: &'a Option<String>,
+        form: &'static str,
         name: &'static str,
         limit: usize,
     ) -> Result<&'a str, FieldIssue> {
         match value.as_deref() {
-            None | Some("") => Err(FieldIssue::new(name, "This field is required")),
+            None | Some("") => Err(FieldIssue::new(form, name, "This field is required")),
             Some(value) if value.len() > limit => {
-                Err(FieldIssue::new(name, "This value is too long"))
+                Err(FieldIssue::new(form, name, "This value is too long"))
             }
             Some(value) => Ok(value),
         }
@@ -48,13 +50,18 @@ impl Fields {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct FieldIssue {
+    pub form: &'static str,
     pub field: &'static str,
     pub message: &'static str,
 }
 
 impl FieldIssue {
-    pub fn new(field: &'static str, message: &'static str) -> Self {
-        Self { field, message }
+    pub fn new(form: &'static str, field: &'static str, message: &'static str) -> Self {
+        Self {
+            form,
+            field,
+            message,
+        }
     }
 }
 

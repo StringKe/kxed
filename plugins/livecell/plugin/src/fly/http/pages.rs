@@ -44,23 +44,28 @@ pub(super) async fn challenge(
     State(accounts): State<Arc<FlyAccounts>>,
     session: Session,
 ) -> Result<Response, Failure> {
-    super::actions::pending(&accounts, &session).await?;
-    challenge_response(&accounts, &session, None).await
+    let verified = super::actions::pending_verified(&accounts, &session).await?;
+    challenge_response(&accounts, &session, verified, None).await
 }
 
+/// 代码已通过的挑战只差写入登录记录：不再要求输入代码，提交即重试。
 pub(super) async fn challenge_response(
     accounts: &FlyAccounts,
     session: &Session,
+    verified: bool,
     error: Option<AccountError>,
 ) -> Result<Response, Failure> {
-    let page = AccountPage::new("Verify your identity").form(
+    let form = if verified {
+        AccountForm::new(accounts.path("challenge"), "Continue signing in").primary()
+    } else {
         AccountForm::new(accounts.path("challenge"), "Verify")
             .primary()
             .input(
                 AccountInput::text("code", "Authentication or recovery code", "")
                     .autocomplete("one-time-code"),
-            ),
-    );
+            )
+    };
+    let page = AccountPage::new("Verify your identity").form(form);
     response(page, session, error).await
 }
 
@@ -94,8 +99,8 @@ pub(super) async fn profile_response(
         Some(Feedback::Field(issue)) => (None, Some(issue)),
         None => (None, None),
     };
-    let mark = |input: AccountInput, name: &str| match issue {
-        Some(issue) if issue.field == name => input.error(issue.message),
+    let mark = |input: AccountInput, form: &str, name: &str| match issue {
+        Some(issue) if issue.form == form && issue.field == name => input.error(issue.message),
         _ => input,
     };
     let viewer = match authenticated(accounts, session).await {
@@ -125,6 +130,7 @@ pub(super) async fn profile_response(
                         "Display name",
                         display_name.unwrap_or(&profile.display_name),
                     ),
+                    "profile",
                     "display_name",
                 )),
         )
@@ -133,14 +139,17 @@ pub(super) async fn profile_response(
                 .heading("Password")
                 .input(mark(
                     AccountInput::password("current_password", "Current password", false),
+                    "password",
                     "current_password",
                 ))
                 .input(mark(
                     AccountInput::password("password", "New password", true),
                     "password",
+                    "password",
                 ))
                 .input(mark(
                     AccountInput::password("password_confirmation", "Confirm new password", true),
+                    "password",
                     "password_confirmation",
                 )),
         );
@@ -148,24 +157,26 @@ pub(super) async fn profile_response(
         page = page.form(
             AccountForm::new(accounts.path("totp-disable"), "Disable authenticator")
                 .heading("Two-factor authentication")
-                .input(AccountInput::password(
+                .input(mark(
+                    AccountInput::password("current_password", "Current password", false),
+                    "totp-disable",
                     "current_password",
-                    "Current password",
-                    false,
                 ))
-                .input(
+                .input(mark(
                     AccountInput::text("code", "Authentication code", "")
                         .autocomplete("one-time-code"),
-                ),
+                    "totp-disable",
+                    "code",
+                )),
         );
     } else {
         page = page.form(
             AccountForm::new(accounts.path("totp-start"), "Set up authenticator")
                 .heading("Two-factor authentication")
-                .input(AccountInput::password(
+                .input(mark(
+                    AccountInput::password("current_password", "Current password", false),
+                    "totp-start",
                     "current_password",
-                    "Current password",
-                    false,
                 )),
         );
     }

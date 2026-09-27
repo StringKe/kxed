@@ -30,10 +30,10 @@ pub(crate) fn spawn_relay_ingress(
                 _ = stop.cancelled() => return Ok(()),
                 Some(()) = running.next(), if !running.is_empty() => {}
                 received = receiver.recv(), if running.len() < limit => {
-                    let Some((source, body)) = received else {
+                    let Some((source, epoch, body)) = received else {
                         return Ok(());
                     };
-                    running.push(deliver_relayed(forward.clone(), order.clone(), source, body));
+                    running.push(deliver_relayed(forward.clone(), order.clone(), source, epoch, body));
                 }
             }
         }
@@ -44,6 +44,7 @@ async fn deliver_relayed(
     forward: Arc<LivecellForward>,
     order: Arc<tokio::sync::Mutex<()>>,
     source: OwnerId,
+    epoch: [u8; 8],
     body: LcRelayBody,
 ) {
     let metrics = forward.metrics();
@@ -77,10 +78,9 @@ async fn deliver_relayed(
     // 拉取并发、序号判定与投递串行：大载荷拉取中的旧帧晚于新帧完成时放弃，
     // 不能覆盖新 DOM；缺口证明中间有帧被丢弃，先补 lagged 让浏览器重取状态。
     let _ordered = order.lock().await;
-    let window = forward.max_inflight() as u64;
     match forward
         .sequencer()
-        .admit(source, &seq_key(&relay.target), relay.seq, window)
+        .admit(source, epoch, &seq_key(&relay.target), relay.seq)
     {
         SeqVerdict::Stale => {
             metrics.record_relay(label, "skipped");

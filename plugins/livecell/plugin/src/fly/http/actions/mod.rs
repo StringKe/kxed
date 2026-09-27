@@ -36,13 +36,14 @@ impl Pending {
     }
 }
 
-pub(super) async fn pending(
+/// 校验待完成挑战仍然有效，并返回代码是否已通过。
+pub(super) async fn pending_verified(
     accounts: &FlyAccounts,
     session: &Session,
-) -> Result<AccountChallenge, Failure> {
+) -> Result<bool, Failure> {
     load_pending(accounts, session)
         .await
-        .map(|pending| pending.challenge())
+        .map(|pending| pending.verified)
 }
 
 async fn load_pending(accounts: &FlyAccounts, session: &Session) -> Result<Pending, Failure> {
@@ -153,7 +154,7 @@ pub(super) async fn challenge(
             Ok(principal) if principal.subject == challenge.principal.subject => principal,
             Ok(_) => return Err(Failure(AccountError::Denied)),
             Err(Failure(error)) => {
-                return pages::challenge_response(&accounts, &session, Some(error)).await
+                return pages::challenge_response(&accounts, &session, false, Some(error)).await
             }
         }
     };
@@ -171,8 +172,10 @@ pub(super) async fn challenge(
         };
         if let Err(error) = kept {
             tracing::warn!(target: "kxed::livecell", %error, "verified Fly challenge could not be kept after a failed login");
+            return Err(failure);
         }
-        return Err(failure);
+        // 通用恢复入口会经账户页绕回登录并新建挑战，已保留的通过结果就用不上了。
+        return Ok(failure.page(Some((accounts.path("challenge"), "Continue signing in"))));
     }
     Ok(redirect(&accounts.home(None)))
 }

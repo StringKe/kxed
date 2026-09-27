@@ -130,7 +130,11 @@ pub(crate) fn on_relay_tell(
         forward.metrics().record_relay("topic", "rejected");
         return Ok(());
     };
-    if forward.relay_tx().try_send((source, body)).is_err() {
+    if forward
+        .relay_tx()
+        .try_send((source, header.epoch, body))
+        .is_err()
+    {
         tracing::warn!(target: "kxed::livecell", %source, "livecell relay ingress queue is full");
         forward.metrics().record_relay("topic", "rejected");
     }

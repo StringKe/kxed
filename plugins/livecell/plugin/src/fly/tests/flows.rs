@@ -205,6 +205,17 @@ async fn a_verified_challenge_survives_a_failed_login_write_without_spending_ano
         )
         .await;
     assert_eq!(full.status, StatusCode::TOO_MANY_REQUESTS);
+    // 恢复入口必须回到保留的挑战：经账户页会绕回登录并新建一个未通过的挑战。
+    assert!(
+        full.html.contains("href=\"/account/challenge\""),
+        "{}",
+        full.html
+    );
+    assert!(
+        !full.html.contains("href=\"/account/profile\""),
+        "{}",
+        full.html
+    );
     let profile = fixture.browser.get("/account/profile").await;
     let logout = fixture
         .browser
@@ -213,6 +224,7 @@ async fn a_verified_challenge_survives_a_failed_login_write_without_spending_ano
     assert_eq!(logout.status, StatusCode::SEE_OTHER);
     let page = second.get("/account/challenge").await;
     assert_eq!(page.status, StatusCode::OK);
+    assert!(!page.html.contains("name=\"code\""), "{}", page.html);
     let retried = second
         .post("/account/challenge", &page.csrf(), &[("code", "")])
         .await;

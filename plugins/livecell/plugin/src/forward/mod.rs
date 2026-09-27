@@ -37,6 +37,9 @@ use tokio::sync::{mpsc, Semaphore};
 
 pub(crate) const RETRY_AFTER: &str = "1";
 
+/// 入站 relay：来源 owner、来源进程 epoch 与载荷。
+pub(crate) type RelayInbound = (OwnerId, [u8; 8], LcRelayBody);
+
 pub(crate) use super::metrics::RemountOutcome;
 
 /// 接入进程侧转发器。host 注入的 mesh 是它对外的唯一投递面，N=1 与 N>1
@@ -59,8 +62,8 @@ pub struct LivecellForward {
     recovery: bool,
     trusted_forwarded: bool,
     max_inflight: usize,
-    relay_tx: mpsc::Sender<(OwnerId, LcRelayBody)>,
-    relay_rx: Mutex<Option<mpsc::Receiver<(OwnerId, LcRelayBody)>>>,
+    relay_tx: mpsc::Sender<RelayInbound>,
+    relay_rx: Mutex<Option<mpsc::Receiver<RelayInbound>>>,
     sequencer: Arc<RelaySequencer>,
 }
 
@@ -87,7 +90,7 @@ impl LivecellForward {
         let placement = MeshPlacement::new(mesh.clone(), gone_grace, metrics.clone());
         let stage = Arc::new(StreamStage::new(
             stream_budget_bytes,
-            stream::stage::STREAM_TTL,
+            stream::stage_ttl(timeout),
         ));
         let epoch = wire::entropy_epoch();
         // 回推面自带配额：泵是每条 attachment 一个，配额是全进程一份，
@@ -134,12 +137,12 @@ impl LivecellForward {
         self.max_inflight
     }
 
-    pub(crate) fn relay_tx(&self) -> mpsc::Sender<(OwnerId, LcRelayBody)> {
+    pub(crate) fn relay_tx(&self) -> mpsc::Sender<RelayInbound> {
         self.relay_tx.clone()
     }
 
     /// 入站泵只在 start 期取一次：receiver 是唯一的，取走后其余调用拿到 None。
-    pub(crate) fn take_relay_rx(&self) -> Option<mpsc::Receiver<(OwnerId, LcRelayBody)>> {
+    pub(crate) fn take_relay_rx(&self) -> Option<mpsc::Receiver<RelayInbound>> {
         self.relay_rx
             .lock()
             .expect("Livecell relay receiver")

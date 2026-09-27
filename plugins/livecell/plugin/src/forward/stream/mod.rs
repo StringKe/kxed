@@ -2,6 +2,8 @@
 //! 单独的总预算约束，超时按 MeshAskError::Timeout 一次收口。
 
 pub(super) mod stage;
+#[cfg(test)]
+mod tests;
 
 use super::wire::{ForwardWireError, LcReply, LC_MAX_STREAM_CHUNKS};
 use super::{ForwardFailure, LcOp, LivecellForward};
@@ -48,10 +50,20 @@ impl LivecellForward {
         let mut buffered =
             futures_util::stream::iter(requests).buffer_unordered(this.stream_window);
         // 单轮 ask 的 timeout 不约束整条多轮拉取：没有总预算时 205 个块可以合法地
-        // 拖过浏览器 8s 命令超时，也拖过 owner 侧暂存条目的 STREAM_TTL。
-        let collected = tokio::time::timeout(self.stream_budget(), async {
+        // 拖过浏览器 8s 命令超时，也拖过 owner 侧暂存条目的寿命。
+        let collected = tokio::time::timeout(fetch_budget(self.timeout), async {
             while let Some((index, result)) = buffered.next().await {
-                let (_, chunk) = result?;
+                // 暂存条目过期时 owner 正常回一条 Busy 加错误 JSON：只有 200 Inline
+                // 才是分块，其余回程拼进去就是一份混入错误文本的损坏响应。
+                let chunk = match result? {
+                    (
+                        LcReply::Inline {
+                            http_status: 200, ..
+                        },
+                        chunk,
+                    ) => chunk,
+                    _ => return Err(ForwardFailure::Ask(MeshAskError::Interrupted)),
+                };
                 slots[index as usize] = Some(chunk);
             }
             Ok::<(), ForwardFailure>(())
@@ -70,10 +82,17 @@ impl LivecellForward {
         }
         Ok((*http_status, session.clone(), body.freeze()))
     }
+}
 
-    /// 整条 fetch_stream 的总预算：owner 侧暂存条目按 STREAM_TTL 淘汰，
-    /// 超过它继续拉只会拿到 StreamGone，不如按 Timeout 一次收口。
-    fn stream_budget(&self) -> Duration {
-        self.timeout.max(stage::STREAM_TTL)
-    }
+/// 整条 fetch_stream 的最低总预算，单轮 ask timeout 更大时取后者。
+const FETCH_BUDGET_FLOOR: Duration = Duration::from_secs(10);
+
+fn fetch_budget(timeout: Duration) -> Duration {
+    timeout.max(FETCH_BUDGET_FLOOR)
+}
+
+/// owner 侧暂存条目的寿命：接入侧收到 Stream 回程后才开始计拉取预算，
+/// 回程本身最多再占一次 ask timeout，寿命短于两者之和就会在预算内过期。
+pub(super) fn stage_ttl(timeout: Duration) -> Duration {
+    fetch_budget(timeout) + timeout
 }
