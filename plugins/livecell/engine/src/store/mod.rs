@@ -3,6 +3,9 @@
 
 mod budget;
 mod collection;
+mod cursor;
+mod date;
+mod duplicate;
 mod merge;
 mod reference;
 pub mod rendered;
@@ -20,9 +23,9 @@ pub(crate) use budget::{json_len, FieldLimit, EMPTY_STORE_BYTES};
 use collection::apply_collection;
 pub use merge::merge_schema;
 pub(crate) use merge::CollectionBase;
-pub use reference::item_key;
 pub(crate) use reference::snapshot;
 use reference::ITEM_REF;
+pub use reference::{item_identity, item_key};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 pub use view::FieldView;
@@ -32,6 +35,9 @@ pub const FIELD_APPEND: &str = "$field.append";
 pub const FIELD_REMOVE: &str = "$field.remove";
 pub const FIELD_REORDER: &str = "$field.reorder";
 pub const FIELD_SELECT: &str = "$field.select";
+pub const FIELD_TOGGLE: &str = "$field.toggle";
+pub const FIELD_DUPLICATE: &str = "$field.duplicate";
+pub const FIELD_DATE: &str = "$field.date";
 pub const FIELD_NEXT: &str = "$field.next";
 pub const FIELD_PREV: &str = "$field.prev";
 pub const FIELD_LOAD_MORE: &str = "$field.loadMore";
@@ -96,10 +102,11 @@ fn write_target(event: &ComponentEvent) -> Option<(Cow<'_, str>, Write)> {
         .and_then(Value::as_str)
         .filter(|name| !name.is_empty())?;
     match event.target.as_str() {
-        FIELD_ADD | FIELD_APPEND | FIELD_REMOVE | FIELD_REORDER => {
-            Some((Cow::Borrowed(name), Write::Collection))
+        FIELD_ADD | FIELD_APPEND | FIELD_REMOVE | FIELD_REORDER | FIELD_TOGGLE
+        | FIELD_DUPLICATE => Some((Cow::Borrowed(name), Write::Collection)),
+        FIELD_SELECT | FIELD_NEXT | FIELD_PREV | FIELD_DATE => {
+            Some((Cow::Borrowed(name), Write::Scoped))
         }
-        FIELD_SELECT | FIELD_NEXT | FIELD_PREV => Some((Cow::Borrowed(name), Write::Scoped)),
         FIELD_LOAD_MORE => Some((Cow::Owned(format!("{name}:page")), Write::Scoped)),
         _ => None,
     }
@@ -157,6 +164,9 @@ fn apply_call(
         FIELD_ADD | FIELD_APPEND | FIELD_REMOVE | FIELD_REORDER => {
             return apply_collection(store, target, path, params, base, meter)
         }
+        FIELD_TOGGLE => return collection::toggle(store, path, params, base, meter),
+        FIELD_DUPLICATE => return duplicate::apply(store, path, params, base, meter),
+        FIELD_DATE => date::pick(store, path, params, base, meter)?,
         FIELD_SELECT => {
             let value = params.get(1).cloned().unwrap_or(Value::Null);
             let Some(value) = rebind(store, path, value, base) else {
@@ -164,8 +174,8 @@ fn apply_call(
             };
             write_path(store, path, value, meter)?
         }
-        FIELD_NEXT => step(store, path, 1, params.get(1), meter)?,
-        FIELD_PREV => step(store, path, -1, params.get(1), meter)?,
+        FIELD_NEXT => cursor::step(store, path, 1, base, meter)?,
+        FIELD_PREV => cursor::step(store, path, -1, base, meter)?,
         FIELD_LOAD_MORE => {
             let page = get_path(store, path).and_then(Value::as_u64).unwrap_or(0);
             write_path(store, path, json!(page.saturating_add(1)), meter)?;
@@ -199,27 +209,6 @@ fn object_mut(store: &mut Value) -> &mut Map<String, Value> {
         *store = json!({});
     }
     store.as_object_mut().expect("field store object")
-}
-
-/// store 没有步进记录时从页面渲染出的当前步起算：组件 state 与声明的 default 只有渲染方知道，
-/// 从 0 起算会让停在第 2 步的向导按 Next 退回第 1 步。
-fn step(
-    store: &mut Value,
-    name: &str,
-    delta: i64,
-    rendered: Option<&Value>,
-    meter: &mut Meter<'_>,
-) -> Result<(), FieldLimit> {
-    let current = get_path(store, name)
-        .and_then(Value::as_i64)
-        .or_else(|| rendered.and_then(Value::as_i64))
-        .unwrap_or(0);
-    write_path(
-        store,
-        name,
-        json!(current.saturating_add(delta).max(0)),
-        meter,
-    )
 }
 
 pub fn get_path<'a>(store: &'a Value, path: &str) -> Option<&'a Value> {

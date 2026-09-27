@@ -79,7 +79,7 @@ fn actions() -> Vec<ResourceAction> {
 }
 ```
 
-`authorize_action(viewer, action, id)` 默认返回 `false`，每次生成动作可见性及执行前重新检查。返回 `false` 隐藏或拒绝该动作，返回错误使本次检查失败；列表行的终局错误按上文只收回该行动作。Page 传入 `None`，Record 和 Bulk 传入具体 ID。列表动作只接受当前页已有的规范化记录 ID；详情和编辑动作只能操作路由绑定的记录。批量最多 100 条，拒绝空集合、重复、页外 ID 和已失效的选择，全部记录授权通过后才执行 service。客户端可见性、`metadata` 和 modal 字段不授予权限。
+`authorize_action(viewer, action, id)` 默认返回 `false`，每次生成动作可见性及执行前重新检查。返回 `false` 隐藏或拒绝该动作，返回错误使本次检查失败；列表行的终局错误按上文只收回该行动作。Page 传入 `None`，Record 和 Bulk 传入具体 ID。列表动作只接受当前页已有的规范化记录 ID；详情和编辑动作只能操作路由绑定的记录。批量动作的调用不带 ID，参数必须为空；执行对象是应用这次调用时表格的选中集合（`TableState::selection`），同一次渲染上先改勾选再点批量按钮时动作落在改过的集合上。批量最多 100 条，选中集合只保留当前页的去重 key，空集合与已失效的选择一律拒绝，全部记录授权通过后才执行 service。客户端可见性、`metadata` 和 modal 字段不授予权限。
 
 `run_action(viewer, action, target, data)` 接收 `ActionTarget::Page`、`Record(Id)` 或 `Bulk(Vec<Id>)`，以及对应 modal 的校验和脱水结果。表单、其他行的 modal 和表格状态不进入此提交面。校验与业务失败保留弹窗和输入；业务错误显示在弹窗内。成功后列表重新取数并清空选择，详情重新加载（重载返回 `Failed` 时只通知并保留当前记录，其他错误清空记录），新建和编辑导航回当前页面并重新装载表单。执行成功会放弃当前新建或编辑页的未保存输入。
 

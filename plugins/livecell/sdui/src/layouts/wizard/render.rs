@@ -112,7 +112,7 @@ impl Wizard {
         progress: &Progress,
     ) -> Html {
         let mut actions = HtmlDiv::new().class(ElementKind::WIZARD_ACTIONS.default_classes());
-        let step = params(&[name.into(), progress.requested.into()]);
+        let step = params(&[name.into()]);
         if progress.active > 0 {
             actions = actions.child(
                 step_button(

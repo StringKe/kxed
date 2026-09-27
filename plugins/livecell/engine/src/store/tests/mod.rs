@@ -206,6 +206,8 @@ fn bounded_steps() -> Vec<ComponentEvent> {
         call(FIELD_ADD, vec![json!("solo"), json!(7)]),
         call(FIELD_REORDER, vec![json!("rows"), json!(0), json!(1)]),
         call(FIELD_REMOVE, vec![json!("rows"), json!(1)]),
+        call(FIELD_TOGGLE, vec![json!("tags"), json!("a")]),
+        call(FIELD_TOGGLE, vec![json!("tags"), json!("a")]),
         call(FIELD_APPEND, vec![json!("rows"), json!([{"a": 1}, "b"])]),
         call(FIELD_APPEND, vec![json!("files"), json!(["x", "y"])]),
         call(FIELD_REMOVE, vec![json!("fresh"), json!(0)]),

@@ -282,6 +282,31 @@ fn every_field_call_scoped_to_an_item_keeps_the_rendered_collection() {
     }
 }
 
+/// 客户端能写入 `u64::MAX` 的 `id`，之后的新增没有可用的整数 id：整条丢弃，store 不变。
+#[test]
+fn an_add_after_the_largest_possible_id_is_dropped_instead_of_overflowing() {
+    for max in [json!(u64::MAX), json!(u64::MAX.to_string())] {
+        let written = json!({"rows": [{"id": max}]});
+        let mut store = written.clone();
+        for param in [None, Some(json!("kind")), Some(json!({"title": "t"}))] {
+            let mut params = vec![json!("rows")];
+            params.extend(param);
+            let event = call(FIELD_ADD, params);
+            assert_eq!(
+                apply_field_operation(&mut store, &event),
+                FieldApply::Dropped
+            );
+            assert_eq!(store, written);
+        }
+        let own = call(FIELD_ADD, vec![json!("rows"), json!({"id": "x"})]);
+        assert_eq!(
+            apply_field_operation(&mut store, &own),
+            FieldApply::Consumed
+        );
+        assert_eq!(store["rows"][1], json!({"id": "x"}));
+    }
+}
+
 #[test]
 fn stale_collection_calls_do_not_pad_a_shorter_parent_array() {
     let mut store =

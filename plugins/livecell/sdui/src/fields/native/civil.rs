@@ -81,6 +81,7 @@ impl CivilMonth {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn iso(self) -> String {
         format!("{:04}-{:02}", self.year, self.month)
     }
@@ -95,10 +96,18 @@ impl CivilMonth {
 
     /// 平移若干个月，越界时停在可表示范围的端点，翻月按钮因此永远指向一个合法月份。
     pub(super) fn shift(self, delta: i32) -> Self {
-        let ordinal = self.year * 12 + self.month as i32 - 1 + delta;
+        Self::from_ordinal(self.ordinal() + i64::from(delta))
+    }
+
+    /// 自公元 0 年 1 月起的月序号，翻月的 `$field.next` / `$field.prev` 在它上面加减。
+    pub(super) fn ordinal(self) -> i64 {
+        i64::from(self.year) * 12 + i64::from(self.month) - 1
+    }
+
+    pub(super) fn from_ordinal(ordinal: i64) -> Self {
         let ordinal = ordinal.clamp(12, 9999 * 12 + 11);
         Self {
-            year: ordinal.div_euclid(12),
+            year: ordinal.div_euclid(12) as i32,
             month: ordinal.rem_euclid(12) as u32 + 1,
         }
     }

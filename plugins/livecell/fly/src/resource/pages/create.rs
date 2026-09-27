@@ -217,7 +217,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             };
             if let Some(success) = self
                 .actions
-                .dispatch(&self.resource, &event, context, true)
+                .dispatch(&self.resource, &event, context, None)
                 .await
             {
                 if success {

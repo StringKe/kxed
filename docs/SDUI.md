@@ -213,9 +213,9 @@ impl RecordSource for Users {
 
 分页模式只由 `with_defaults` 决定，URL 不能把游标表切回页码或反之，与 wire 事件一致。普通查询键等于 `with_defaults` 时不写进 URL；游标模式保留 `<表>_cursor=` 来标识第一页。筛选值按同名默认值的 JSON 形状回解：bool、数字、逗号分隔的数组与 JSON object；没有默认形状时按字符串收下，解不出目标形状时清掉这一维而不是塞进一个错类型。其他表的键与未知键原样保留，重复键取最后一个。
 
-表格控件写在 `field:$table.<表>.<键>` 命名空间下（纯数字表名在 field path 中写成 `_<表>`，例如 `$table._2024`，否则 store 会把 `$table` 建成数组并冲掉同页其他表的状态；URL 键前缀仍用原表名）：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols` 与 `selected`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，`TableState::reorder` 把它解回 `TableReorder`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义。`Table::edit(ctx, event)` 把事件解回 `TableEdit { column, key, value }` 并在服务端复核：列必须是本表声明的可编辑列（`TableColumn::accepts_edit`，默认拒绝）且 `visible` 按表级上下文求值为真（列显隐开关是用户偏好，不参与复核），行必须在当前页，该行的 `disabled` 求值为假，下拉值必须在选项内，开关与勾选框只收布尔值；任一不满足返回 `None`。前端的 disabled 与选项只是展示，handler 只写回 `Table::edit` 放行的编辑，service 仍按可信 `Viewer` 表达租户与行级条件。
+表格控件写在 `field:$table.<表>.<键>` 命名空间下（纯数字表名在 field path 中写成 `_<表>`，例如 `$table._2024`，否则 store 会把 `$table` 建成数组并冲掉同页其他表的状态；URL 键前缀仍用原表名）：`search`、`sort`、`dir`、`page`、`cursor`、`per_page`、`f_<名>`、`s_<列>`、`group`、`group_dir`、`cols` 与 `selected`。`page` 和 `cursor` 事件只在对应分页模式下生效。拖拽重排是动作而不是字段，wire 目标是 `$table.<表>.$reorder`，参数 `[from, to, key]`，`TableState::reorder` 按 key 在应用时的这一页找被拖的行、落点按渲染时的位移平移，解回 `TableReorder`；key 已不在这一页或落点越界时返回 `None`。`field:` 前缀让一条更新既写进 field store 又送到组件 `event`，浏览器的 restore 回放因此带着表格状态一起回来。工具条里的筛选控件用 `TableState::filter_path` 取名字。行内编辑列绑定到 `$table.<表>.$edit.<列>:<行 key>`，列名与行 key 都做转义。`Table::edit(ctx, event)` 把事件解回 `TableEdit { column, key, value }` 并在服务端复核：列必须是本表声明的可编辑列（`TableColumn::accepts_edit`，默认拒绝）且 `visible` 按表级上下文求值为真（列显隐开关是用户偏好，不参与复核），行必须在当前页，该行的 `disabled` 求值为假，下拉值必须在选项内，开关与勾选框只收布尔值；任一不满足返回 `None`。前端的 disabled 与选项只是展示，handler 只写回 `Table::edit` 放行的编辑，service 仍按可信 `Viewer` 表达租户与行级条件。
 
-`selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。`bulk_actions` 的求值根是合成记录 `{"selected": [...], "count": n}`，`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
+`selectable()` 给每行加选择框、给表头加整页选择按钮。选中集合是当前页 key 的数组，只活在 field store 的 `$table.<表>.selected` 里，既不进 URL 也不改变查询，因此一次能选中的上限就是 `MAX_PER_PAGE`（100），跨页全选不在合同内。整页选择按钮写入 `{"$page": true}`，`TableState` 在应用时把它解析成那一刻这一页的 key，再勾选或取消任一行时改回浏览器写入的数组；重挂后未解析的整页选择按空集合读出。`bulk_actions` 的求值根是合成记录 `{"selected": [...], "count": n}`，它是渲染时的集合，只用于决定按钮是否出现；handler 执行批量动作时用 `TableState::selection(context.field_store())` 取应用时的选中集合，不用按钮参数里的 key。`row_actions` 的求值根是整条记录。翻页、排序与筛选都会导航到新地址，旧 page 连同选中集合一起释放。
 
 查询一变，选中集合当场失效：`selection_stale` 置位后 `TableState::selected` 返回空集合，批量动作因此不会作用到已经不在结果集里的记录上。这与 Filament 的 `deselectAllRecordsWhenFiltered` 默认开启一致，需要保留时写 `TableState::keep_selection_on_reload`。组件写不了 runtime 持有的 field store，清空只在服务端表达；用户下一次勾选带回完整数组即自愈。
 
@@ -322,7 +322,7 @@ if !contact::validator().report(&self.form, context) {
 
 选项类字段 `Select`、`ToggleButtons` 与 `CheckboxList` 的已选值经 `Field::bind_values` 取得，遵守 `Field::bind` 的同一合同：合并视图里该字段已有取值（字符串、数字、布尔或它们的数组，空数组表示清空）时以它为准，`value`/`values` 只是 default。标量字段走 `bind`，`Checkbox` 与 `Toggle` 走 `bind_bool`；自定义字段读取声明值时同样只经这三个入口。
 
-`Repeater` 与 `Builder` 的复制按钮经 `$field.add` 新增条目时，payload 只含该条目里页面可见渲染过的子字段（`Builder` 另带 `kind`），装载记录里未渲染的键不写进 HTML，也不复制进新条目。路径在条目的正常渲染中顺带记录，不另做一遍渲染；以预览形态展示的块没有渲染表单字段，复制出的新块只带 `kind`。
+`Repeater` 与 `Builder` 的复制按钮发 `$field.duplicate [name, index, identity]`，按钮不带条目值；runtime 在应用时复制该条目的当前值，只保留渲染时登记的子字段：条目里页面可见渲染过的字段（`Builder` 另带 `kind`），装载记录里未渲染的键不写进 HTML，也不复制进新条目。路径在条目的正常渲染中顺带记录，不另做一遍渲染；以预览形态展示的块没有渲染表单字段，复制出的新块只带 `kind`。自定义新增动作仍收到 `[index, key]`（`Builder` 为 `[index, key, kind]`），由组件自己找回记录。
 
 `format_state_using` 与 `after_state_hydrated` 是水合钩子。取值路径固定为 raw -> `after_state_hydrated` -> state，再 state -> `format_state` -> 渲染文本，无论值来自 field store 还是 `value(...)` 声明的 default 都生效。`bind_bool` 同样跑状态钩子，但 checkbox 没有展示文本，`format_state` 在这条路径上没有落点。
 

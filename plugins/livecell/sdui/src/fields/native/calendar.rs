@@ -1,13 +1,15 @@
-//! 服务端渲染的月历面板。翻月与选日都是 `$field.select` wire action，
-//! 面板结构在每次往返里重新算出，浏览器只负责显隐，不引入任何 JS 日历库。
+//! 服务端渲染的月历面板。翻月是 `$field.prev` / `$field.next`，从展示的月份起算；
+//! 日期字段选日是 `$field.select`，日期时间字段是只换日期的 `$field.date`。面板结构在每次往返里重新算出，浏览器只负责显隐。
 
 use super::civil::{self, CivilDate, CivilMonth};
 use super::temporal::{Temporal, TemporalKind};
-use crate::schema::{Closure, ClosureCtx, ElementKind, PreparedField};
+use crate::schema::{nested::register_rendered, Closure, ClosureCtx, ElementKind, PreparedField};
+use crate::store::rendered::RenderedCollection;
 use crate::{
     Html, HtmlButton, HtmlDiv, HtmlSpan, HtmlTable, HtmlTbody, HtmlTd, HtmlTh, HtmlThead, HtmlTr,
     ToHtml,
 };
+use serde_json::{json, Value};
 
 const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS: [&str; 12] = [
@@ -122,13 +124,26 @@ impl Calendar {
             .default_focused_date
             .as_ref()
             .map(|date| date.get(ctx));
-        let month = ctx
-            .get(&format!("{}:month", prepared.name))
-            .and_then(serde_json::Value::as_str)
-            .and_then(CivilMonth::parse)
+        let path = format!("{}:month", prepared.name);
+        let read = ctx.get(&path);
+        let month = read
+            .and_then(|value| match value {
+                Value::Number(number) => number.as_i64().map(CivilMonth::from_ordinal),
+                Value::String(text) => CivilMonth::parse(text),
+                _ => None,
+            })
             .or_else(|| selected.map(CivilMonth::of))
             .or_else(|| focused.as_deref().and_then(CivilMonth::parse))
             .unwrap_or_else(|| CivilMonth::of(civil::today_utc()));
+        let shown = month.ordinal();
+        register_rendered(
+            ctx,
+            &path,
+            RenderedCollection::Cursor {
+                shown,
+                read: read.cloned(),
+            },
+        );
         let months = labels(options.month_labels.get(ctx), &MONTHS);
         let weekdays = labels(options.weekday_labels.get(ctx), &WEEKDAYS);
         Self {
@@ -175,18 +190,23 @@ impl Calendar {
             .child(self.nav(1, &options.next_label.get(ctx)))
     }
 
-    /// 翻月按钮的可见文案就是目标月份，因此不需要任何箭头字形。
+    /// 翻月按钮的可见文案就是目标月份，因此不需要任何箭头字形。参数只带方向：
+    /// 目标月份由服务端从展示的月份起算，同一次渲染上先后点上一月与下一月会回到原月。
     fn nav(&self, delta: i32, label: &str) -> HtmlButton {
         let target = self.month.shift(delta);
+        let action = if delta < 0 {
+            crate::FIELD_PREV
+        } else {
+            crate::FIELD_NEXT
+        };
+        let params = serde_json::to_string(&[format!("{}:month", self.name)])
+            .expect("calendar params serialize");
         HtmlButton::new()
             .r#type("button")
             .class(ElementKind::CALENDAR_NAV.default_classes())
             .aria("label", label)
-            .data("livecell-click", crate::FIELD_SELECT)
-            .data(
-                "livecell-params",
-                params(&format!("{}:month", self.name), &target.iso()),
-            )
+            .data("livecell-click", action)
+            .data("livecell-params", params)
             .child(Html::text(&self.title(target)))
     }
 
@@ -236,9 +256,10 @@ impl Calendar {
         let blocked = self.min.is_some_and(|min| date < min)
             || self.max.is_some_and(|max| date > max)
             || self.disabled.iter().any(|entry| entry == &iso);
-        let value = match &self.time {
-            Some(time) => format!("{iso}T{time}"),
-            None => iso,
+        // 日期时间字段选日只发日期：时刻由服务端取应用那一刻的值，展示的时刻只在当前值没有时刻时兜底。
+        let (action, params) = match &self.time {
+            Some(time) => (crate::FIELD_DATE, json!([self.name, iso, time])),
+            None => (crate::FIELD_SELECT, json!([self.name, iso])),
         };
         let mut button = HtmlButton::new()
             .r#type("button")
@@ -249,8 +270,8 @@ impl Calendar {
             button = button.disabled();
         } else {
             button = button
-                .data("livecell-click", crate::FIELD_SELECT)
-                .data("livecell-params", params(&self.name, &value));
+                .data("livecell-click", action)
+                .data("livecell-params", params.to_string());
             if self.close_on_select {
                 button = button.attr("x-on:click", "open = false");
             }
@@ -262,15 +283,11 @@ impl Calendar {
     }
 }
 
-fn params(path: &str, value: &str) -> String {
-    serde_json::to_string(&[path, value]).expect("calendar params serialize")
-}
-
 fn bound(value: &Option<Closure<String>>, ctx: &ClosureCtx<'_>) -> Option<CivilDate> {
     CivilDate::parse(&value.as_ref()?.get(ctx))
 }
 
-/// 日期时间字段选日时保留已有时刻，缺失或不成形时落到 00:00。
+/// 页面展示的时刻，缺失或不成形时是 00:00；只作 `$field.date` 在当前值没有时刻时的兜底。
 fn clock(display: &str) -> String {
     display
         .split_once('T')

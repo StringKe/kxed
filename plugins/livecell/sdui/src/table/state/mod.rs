@@ -23,6 +23,10 @@ pub const TABLE_FIELD_ROOT: &str = "$table";
 /// 既不进 URL 也不改变查询，`MAX_PER_PAGE` 因此就是一次能选中的上限。
 pub const KEY_SELECTED: &str = "selected";
 
+/// 全选按钮写进选中路径的意图 `{"$page": true}`：TableState 在应用这次更新时才取当时这一页的 key，
+/// 同一次渲染上先翻页或改筛选再点全选，选中的是新的一页，而不是渲染时写进按钮的那一页。
+pub const SELECT_PAGE: &str = "$page";
+
 /// 拖拽重排的 wire 动作段，完整目标形如 `$table.users.$reorder`。
 pub const REORDER_SEGMENT: &str = "$reorder";
 
@@ -41,6 +45,8 @@ pub struct TableState {
     location_query: String,
     deselect_on_reload: bool,
     selection_stale: bool,
+    /// 全选意图在应用时解析出的 key；选中路径上的下一次更新清掉它。
+    selected_page: Option<Vec<String>>,
 }
 
 impl TableState {
@@ -56,6 +62,7 @@ impl TableState {
             location_query: String::new(),
             deselect_on_reload: true,
             selection_stale: false,
+            selected_page: None,
         }
     }
 
@@ -146,6 +153,10 @@ impl TableState {
     /// store 里的旧 key 在用户下一次勾选时被整份覆盖。
     pub const fn selection_is_stale(&self) -> bool {
         self.selection_stale
+    }
+
+    pub(crate) fn selected_page(&self) -> Option<&[String]> {
+        self.selected_page.as_deref()
     }
 
     /// 主动作废选中集合，产品在自己的批量动作完成之后调用。

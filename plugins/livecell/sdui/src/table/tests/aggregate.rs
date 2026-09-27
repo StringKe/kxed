@@ -125,8 +125,9 @@ async fn reordering_pairs_a_dragged_row_with_keyboard_steps() {
     assert!(html.contains("x-ref=\"kxedReorder\""));
     assert!(html.contains("data-livecell-click=\"$table.users.$reorder\""));
     assert!(html.contains("draggable=\"true\""));
-    assert!(html.contains("x-on:dragstart=\"kxedFrom = 0\""));
-    assert!(html.contains("data-livecell-params=\"[0,1]\""));
+    assert!(html.contains("x-on:dragstart=\"kxedFrom = [0, &quot;1&quot;]\""));
+    assert!(html.contains("JSON.stringify([kxedFrom[0], 0, kxedFrom[1]])"));
+    assert!(html.contains("data-livecell-params=\"[0,1,&quot;1&quot;]\""));
     assert!(html.contains("class=\"kxed-table-reorder-handle\""));
     assert!(html.contains("disabled type=\"button\">Move up</button>"));
 }

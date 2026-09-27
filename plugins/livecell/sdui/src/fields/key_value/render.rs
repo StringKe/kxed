@@ -41,9 +41,18 @@ impl KeyValue {
                 control = control.child(headings(&key, &value));
             }
             for (index, (key, value)) in resolved.iter().enumerate() {
-                let identity = identity_of(stored, index);
-                let entry = (key.as_str(), value.as_str());
-                control = control.child(self.row(&prepared, &ctx, entry, index, &identity, &plan));
+                // 声明值渲染的行在 runtime 物化成同样的 `{key, value}`，身份按同一规则取自这对值。
+                let item = stored
+                    .get(index)
+                    .cloned()
+                    .unwrap_or_else(|| json!({"key": key, "value": value}));
+                let row = Row {
+                    entry: (key.as_str(), value.as_str()),
+                    index,
+                    morph: identity_of(stored, index),
+                    identity: crate::store::item_identity(&item),
+                };
+                control = control.child(self.row(&prepared, &ctx, &row, &plan));
             }
             control
                 .child(
@@ -84,12 +93,11 @@ impl KeyValue {
         &self,
         prepared: &PreparedField<'_>,
         ctx: &ClosureCtx<'_>,
-        entry: (&str, &str),
-        index: usize,
-        identity: &str,
+        row: &Row<'_>,
         plan: &RowPlan,
     ) -> Html {
-        let (key, value) = entry;
+        let (key, value) = row.entry;
+        let index = row.index;
         let name = prepared.name.as_str();
         let mut key_input = HtmlInput::new()
             .with_attributes(prepared.control_attributes_for(format!("field:{name}.{index}.key")))
@@ -100,9 +108,9 @@ impl KeyValue {
         if !plan.editable_keys {
             key_input = key_input.readonly();
         }
-        let mut row = HtmlDiv::new()
+        let mut element = HtmlDiv::new()
             .class(ElementKind::KEY_VALUE_ROW.default_classes())
-            .data("livecell-key", format!("key-value:{name}:{identity}"))
+            .data("livecell-key", format!("key-value:{name}:{}", row.morph))
             .child(key_input)
             .child(
                 HtmlInput::new()
@@ -117,14 +125,33 @@ impl KeyValue {
         if plan.reorderable {
             let reorder = self.reorder_name(ctx);
             if index > 0 {
-                row = row.child(step(&reorder, "Move up", name, index, key, -1));
+                element = element.child(step(&reorder, "Move up", name, row, -1));
             }
             if index + 1 < plan.count {
-                row = row.child(step(&reorder, "Move down", name, index, key, 1));
+                element = element.child(step(&reorder, "Move down", name, row, 1));
             }
         }
-        row.child(delete_button(&self.delete_name(ctx), name, index, key))
+        element
+            .child(delete_button(&self.delete_name(ctx), name, row))
             .to_html()
+    }
+}
+
+/// 一行的渲染输入：展示的键值、位置、morph key，以及随 `$field.*` 按钮发出的条目身份。
+struct Row<'a> {
+    entry: (&'a str, &'a str),
+    index: usize,
+    morph: String,
+    identity: Option<Value>,
+}
+
+impl Row<'_> {
+    /// `[name, index, ...extra, identity?]`：身份让服务端在同一次渲染上的前一次点击移动了行时找回这一行。
+    fn located(&self, name: &str, extra: Option<Value>) -> Value {
+        let mut params = vec![json!(name), json!(self.index)];
+        params.extend(extra);
+        params.extend(self.identity.clone());
+        Value::Array(params)
     }
 }
 
@@ -146,11 +173,11 @@ fn heading(text: &str) -> HtmlSpan {
     heading.child(Html::text(text))
 }
 
-fn step(action: &str, label: &str, name: &str, index: usize, key: &str, direction: i8) -> Html {
+fn step(action: &str, label: &str, name: &str, row: &Row<'_>, direction: i8) -> Html {
     let params = if action.starts_with("$field.") {
-        json!([name, index, direction])
+        row.located(name, Some(json!(direction)))
     } else {
-        json!([index, key, direction])
+        json!([row.index, row.entry.0, direction])
     };
     HtmlButton::new()
         .class(ElementKind::KEY_VALUE_REORDER.default_classes())
@@ -162,11 +189,11 @@ fn step(action: &str, label: &str, name: &str, index: usize, key: &str, directio
         .to_html()
 }
 
-fn delete_button(action: &str, name: &str, index: usize, key: &str) -> Html {
+fn delete_button(action: &str, name: &str, row: &Row<'_>) -> Html {
     let params = if action.starts_with("$field.") {
-        json!([name, index])
+        row.located(name, None)
     } else {
-        json!([index, key])
+        json!([row.index, row.entry.0])
     };
     HtmlButton::new()
         .class(ElementKind::KEY_VALUE_DELETE.default_classes())

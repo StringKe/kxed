@@ -89,9 +89,8 @@ impl SchemaComponent for BoundAction {
                 {
                     return Html::default();
                 }
-                self.action
-                    .bound(None, vec![Value::Array(ids.clone())])
-                    .render_schema(ctx)
+                // 渲染时的选中集合只决定按钮是否出现，执行对象在应用时按表格当前选中解析。
+                self.action.bound(None, Vec::new()).render_schema(ctx)
             }
             ActionScope::Page => Html::default(),
         }

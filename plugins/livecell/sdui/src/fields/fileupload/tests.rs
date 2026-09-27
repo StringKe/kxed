@@ -115,8 +115,9 @@ fn a_tampered_entry_never_reaches_the_wire_payload_of_its_neighbours() {
         ]}),
         linked("docs"),
     );
-    let remaining = json!(["docs", []]);
-    assert!(html.contains(&attribute(&remaining)));
+    let delete = json!(["docs", 1, {"token": "uploads/b.txt"}]);
+    assert!(html.contains(&attribute(&delete)), "{html}");
+    assert!(html.contains(&attribute(&json!(["docs", 0]))), "{html}");
     assert!(!html.contains("passwd&quot;"));
 }
 
@@ -197,17 +198,23 @@ fn panel_layout_only_changes_the_list_container() {
 }
 
 #[test]
-fn delete_and_reorder_write_the_whole_array_back() {
-    let first = file("t/a", "a", "text/plain", 1);
-    let second = file("t/b", "b", "text/plain", 2);
+fn delete_and_reorder_name_the_file_they_act_on() {
     let html = render(
-        json!({"docs": [first.clone(), second.clone()]}),
+        json!({"docs": [file("t/a", "a", "text/plain", 1), file("t/b", "b", "text/plain", 2)]}),
         linked("docs").reorderable(),
     );
-    assert!(html.contains("data-livecell-click=\"$field.select\""));
-    assert!(html.contains(&attribute(&json!(["docs", [second.clone()]]))));
-    assert!(html.contains(&attribute(&json!(["docs", [first.clone()]]))));
-    assert!(html.contains(&attribute(&json!(["docs", [second, first]]))));
+    assert!(
+        !html.contains("data-livecell-click=\"$field.select\""),
+        "{html}"
+    );
+    for params in [
+        json!(["docs", 0, {"token": "t/a"}]),
+        json!(["docs", 1, {"token": "t/b"}]),
+        json!(["docs", 0, 1, {"token": "t/a"}]),
+        json!(["docs", 1, -1, {"token": "t/b"}]),
+    ] {
+        assert!(html.contains(&attribute(&params)), "{params} {html}");
+    }
 }
 
 #[test]

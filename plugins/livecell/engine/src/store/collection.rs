@@ -1,12 +1,12 @@
-//! `$field.add`、`$field.append`、`$field.remove`、`$field.reorder`：集合字段名与 `field:` 路径同构，
-//! 嵌套 Repeater、TagsInput 的名字带作用域前缀，按 `.` 分段定位。
+//! `$field.add`、`$field.append`、`$field.remove`、`$field.reorder`、`$field.toggle`：集合字段名与
+//! `field:` 路径同构，嵌套 Repeater、TagsInput 的名字带作用域前缀，按 `.` 分段定位。
 
 use super::budget::{self, index, FieldLimit, Meter};
-use super::merge::{indices_exist, merged_array, CollectionBase};
+use super::merge::{base_at, indices_exist, merged_array, CollectionBase};
 use super::reference::detach;
 use super::{
     get_path, get_path_mut, path_within_limits, write_path, FieldApply, FIELD_ADD, FIELD_APPEND,
-    FIELD_REMOVE, FIELD_REORDER,
+    FIELD_DATE, FIELD_DUPLICATE, FIELD_REMOVE, FIELD_REORDER, FIELD_TOGGLE,
 };
 use crate::MAX_FIELD_INDEX;
 use serde_json::{json, Value};
@@ -14,17 +14,22 @@ use serde_json::{json, Value};
 /// 参数不成立的调用在建立数组之前整条丢弃。
 pub(super) fn params_valid(target: &str, params: &[Value]) -> bool {
     match target {
-        FIELD_REMOVE => index_param(params.get(1)).is_some(),
+        FIELD_REMOVE | FIELD_DUPLICATE => index_param(params.get(1)).is_some(),
         FIELD_REORDER => {
             index_param(params.get(1)).is_some() && params.get(2).and_then(Value::as_i64).is_some()
         }
         FIELD_APPEND => params.get(1).is_some_and(Value::is_array),
+        FIELD_TOGGLE => params.get(1).and_then(scalar_text).is_some(),
+        FIELD_DATE => params
+            .get(1)
+            .and_then(Value::as_str)
+            .is_some_and(super::date::is_date),
         _ => true,
     }
 }
 
 /// 下标只认非负整数或纯数字串，与路径段同一规则：解析不了的下标不能落到第一个条目上。
-fn index_param(value: Option<&Value>) -> Option<usize> {
+pub(super) fn index_param(value: Option<&Value>) -> Option<usize> {
     match value? {
         Value::Number(number) => usize::try_from(number.as_u64()?).ok(),
         Value::String(text) => index(text),
@@ -60,6 +65,18 @@ pub(super) fn apply_collection(
         return Ok(FieldApply::Consumed);
     };
     let index = index_param(params.get(1)).unwrap_or_default();
+    let expect = match target {
+        FIELD_REMOVE => params.get(2),
+        FIELD_REORDER => params.get(3),
+        _ => None,
+    };
+    let index = match expect {
+        None => index,
+        Some(expect) => match locate(store, name, index, expect, base) {
+            Some(found) => found,
+            None => return Ok(FieldApply::Dropped),
+        },
+    };
     match target {
         FIELD_ADD | FIELD_APPEND => {
             // 引用组件 state 的条目在 store 里只有引用标记，新条目的 id 要避开它们解析后的 id。
@@ -92,35 +109,119 @@ pub(super) fn apply_collection(
     Ok(FieldApply::Consumed)
 }
 
+/// 切换一个标量在集合里的有无。已有取值按应用时的合并视图算，参数只带被点的那一项：
+/// 同一次渲染上先后点两项，第二项落在第一项的结果上。合并视图里的单个标量按一项计。
+pub(super) fn toggle(
+    store: &mut Value,
+    name: &str,
+    params: &[Value],
+    base: &CollectionBase<'_>,
+    meter: &mut Meter<'_>,
+) -> Result<FieldApply, FieldLimit> {
+    let segments: Vec<&str> = name.split('.').collect();
+    if segments.len() > 1 && !path_within_limits(&segments) {
+        return Err(FieldLimit::Path);
+    }
+    let Some(value) = params.get(1) else {
+        return Ok(FieldApply::Dropped);
+    };
+    if !indices_exist(store, &segments) {
+        return Ok(FieldApply::Dropped);
+    }
+    let current = get_path(store, name)
+        .or_else(|| base_at(base.state(), store, &segments))
+        .cloned();
+    let mut items = match current {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(items)) => items,
+        Some(item) if scalar_text(&item).is_some() => vec![item],
+        Some(_) => return Ok(FieldApply::Dropped),
+    };
+    let before = items.len();
+    items.retain(|item| !matches(value, item));
+    if items.len() == before {
+        if before > MAX_FIELD_INDEX {
+            return Err(FieldLimit::Items);
+        }
+        items.push(value.clone());
+    }
+    write_path(store, name, Value::Array(items), meter)?;
+    Ok(FieldApply::Consumed)
+}
+
+/// 带身份参数的 remove 与 reorder 按身份在合并视图里找条目：同一次渲染上的第二次点击，
+/// 下标已随第一次移位而身份不变。下标处的条目仍是它时直接用下标，找不到说明条目已不在。
+pub(super) fn locate(
+    store: &Value,
+    name: &str,
+    hint: usize,
+    expect: &Value,
+    base: &CollectionBase<'_>,
+) -> Option<usize> {
+    let items = merged_array(base.state(), store, name)?;
+    if items.get(hint).is_some_and(|item| matches(expect, item)) {
+        return Some(hint);
+    }
+    items.iter().position(|item| matches(expect, item))
+}
+
+/// 标量按 SDUI 展示的文本比较，`1` 与 `"1"` 是同一项；对象按 `expect` 给出的每个键比较。
+fn matches(expect: &Value, item: &Value) -> bool {
+    match expect {
+        Value::Object(keys) => item.as_object().is_some_and(|fields| {
+            keys.iter()
+                .all(|(key, value)| fields.get(key) == Some(value))
+        }),
+        scalar => scalar_text(scalar).is_some_and(|text| scalar_text(item) == Some(text)),
+    }
+}
+
+fn scalar_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        Value::Bool(flag) => Some(flag.to_string()),
+        _ => None,
+    }
+}
+
 /// 追加到末尾的新元素：add 补一个带 id 的条目，append 原样接上参数数组；append 的参数里有引用时整条不成立。
 fn additions(target: &str, resolved: &[Value], param: Option<Value>) -> Option<Vec<Value>> {
     match (target, param) {
         (FIELD_APPEND, Some(Value::Array(items))) => Some(items),
         (FIELD_APPEND, _) => None,
-        (_, param) => Some(vec![new_item(resolved, param)]),
+        (_, param) => Some(vec![new_item(resolved, param)?]),
     }
 }
 
-fn array_at<'a>(store: &'a mut Value, path: &str) -> &'a mut Vec<Value> {
+pub(super) fn array_at<'a>(store: &'a mut Value, path: &str) -> &'a mut Vec<Value> {
     get_path_mut(store, path)
         .and_then(Value::as_array_mut)
         .expect("collection target was resolved as an array before the write")
 }
 
-fn new_item(items: &[Value], item: Option<Value>) -> Value {
-    let key = next_item_key(items);
-    match item {
-        Some(Value::String(kind)) => json!({"id": key, "kind": kind}),
+/// 需要新 `id` 而已有 `id` 里已经有 `u64::MAX` 时没有可用的整数，返回 None，新增整条丢弃。
+fn new_item(items: &[Value], item: Option<Value>) -> Option<Value> {
+    let item = match item {
+        Some(Value::Object(object)) if object.contains_key("id") => Value::Object(object),
+        Some(Value::String(kind)) => {
+            let key = next_item_key(items)?;
+            json!({"id": key, "kind": kind})
+        }
         Some(Value::Object(mut object)) => {
-            object.entry("id").or_insert_with(|| json!(key));
+            object.insert("id".to_string(), json!(next_item_key(items)?));
             Value::Object(object)
         }
         Some(value) => value,
-        None => json!({"id": key}),
-    }
+        None => {
+            let key = next_item_key(items)?;
+            json!({"id": key})
+        }
+    };
+    Some(item)
 }
 
-fn next_item_key(items: &[Value]) -> String {
+pub(super) fn next_item_key(items: &[Value]) -> Option<String> {
     let mut max = 0_u64;
     for item in items {
         let Some(key) = item.get("id") else {
@@ -135,7 +236,7 @@ fn next_item_key(items: &[Value]) -> String {
             max = n;
         }
     }
-    (max + 1).to_string()
+    max.checked_add(1).map(|key| key.to_string())
 }
 
 fn reorder_item(items: &mut [Value], index: usize, direction: i64) {

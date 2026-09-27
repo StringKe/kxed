@@ -3,8 +3,7 @@
 
 use super::{ClosureCtx, Field};
 use crate::store::rendered::RenderedCollection;
-use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// 在给定上下文里渲染容器自身，结果 HTML 丢弃，只为让子字段经过 `PreparedField::new`。
@@ -79,13 +78,22 @@ pub(crate) fn register_rendered(
     }
 }
 
-/// 一个条目在本次正常渲染里页面可见的子字段路径。复制按钮的 payload 只取这些路径，装载记录里
-/// 未渲染的键（包括预览块里没有出现的表单字段）因此不会经 HTML 属性出现在页面上。
-#[derive(Default)]
-pub(crate) struct RenderedPaths(Option<PathTree>);
+/// 条目 `key` 可以经 `$field.duplicate` 复制，只复制 `fields` 这些相对路径。收集渲染不登记，理由同上。
+pub(crate) fn register_copies(
+    context: &ClosureCtx<'_>,
+    name: &str,
+    key: &str,
+    fields: Vec<String>,
+) {
+    if !collecting(context) {
+        crate::store::rendered::copyable(name, key, fields);
+    }
+}
 
+/// 一个条目在本次正常渲染里页面可见的子字段相对路径。`$field.duplicate` 只复制这些路径，装载记录里
+/// 未渲染的键（包括预览块里没有出现的表单字段）因此不会经复制进入 store 与快照。
 #[derive(Default)]
-struct PathTree(BTreeMap<String, PathTree>);
+pub(crate) struct RenderedPaths(Vec<String>);
 
 impl RenderedPaths {
     /// 渲染条目 `scope`，`enabled` 时顺带记下其中的字段路径；外层条目同样需要这些路径，因此转交给外层。
@@ -101,64 +109,23 @@ impl RenderedPaths {
         let sink = PathSink::default();
         let output = render(&context.recording_into(&sink));
         let names = sink.into_inner().unwrap_or_else(PoisonError::into_inner);
-        let mut tree = None;
-        for name in &names {
-            let relative = match name.strip_prefix(scope) {
-                Some("") => "",
-                Some(rest) => match rest.strip_prefix('.') {
-                    Some(relative) => relative,
-                    None => continue,
-                },
-                None => continue,
-            };
-            let root = tree.get_or_insert_with(PathTree::default);
-            if !relative.is_empty() {
-                root.insert(relative.split('.'));
-            }
-        }
+        let fields = names
+            .iter()
+            .filter_map(|name| match name.strip_prefix(scope)? {
+                "" => Some(String::new()),
+                rest => rest.strip_prefix('.').map(str::to_string),
+            })
+            .collect();
         if let Some(outer) = context.paths() {
             outer
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .extend(names);
         }
-        (output, Self(tree))
+        (output, Self(fields))
     }
 
-    /// 条目只保留渲染过的路径；条目没有任何渲染字段时为 None。
-    pub(crate) fn project(&self, item: Option<&Value>) -> Option<Value> {
-        self.0.as_ref()?.prune(item?)
-    }
-}
-
-impl PathTree {
-    fn insert<'s>(&mut self, segments: impl Iterator<Item = &'s str>) {
-        let mut node = self;
-        for segment in segments {
-            node = node.0.entry(segment.to_string()).or_default();
-        }
-    }
-
-    /// 叶子保留整值；中间节点只保留渲染过的子路径，数组按下标对应。
-    fn prune(&self, value: &Value) -> Option<Value> {
-        if self.0.is_empty() {
-            return Some(value.clone());
-        }
-        match value {
-            Value::Object(entries) => Some(Value::Object(
-                self.0
-                    .iter()
-                    .filter_map(|(key, child)| Some((key.clone(), child.prune(entries.get(key)?)?)))
-                    .collect(),
-            )),
-            Value::Array(items) => Some(Value::Array(
-                items
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(index, item)| self.0.get(&index.to_string())?.prune(item))
-                    .collect(),
-            )),
-            _ => None,
-        }
+    pub(crate) fn fields(self) -> Vec<String> {
+        self.0
     }
 }

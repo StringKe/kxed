@@ -20,6 +20,27 @@ pub fn item_key(item: &Value) -> Option<String> {
     })
 }
 
+/// 集合按钮随 `$field.remove`、`$field.reorder` 与 `$field.duplicate` 发出的条目身份：对象按 `item_key`
+/// 的规则写成 `{"id": …}` 或 `{"key": …}`，字符串、数字与布尔就是它自己；其余没有身份，只能按位置。
+pub fn item_identity(item: &Value) -> Option<Value> {
+    match item {
+        Value::Object(fields) => {
+            let id = identity(item)?;
+            let name = if fields.get("id") == Some(id) {
+                "id"
+            } else {
+                KEY
+            };
+            Some(Value::Object(Map::from_iter([(
+                name.to_string(),
+                id.clone(),
+            )])))
+        }
+        Value::String(_) | Value::Number(_) | Value::Bool(_) => Some(item.clone()),
+        _ => None,
+    }
+}
+
 fn identity(item: &Value) -> Option<&Value> {
     let fields = item.as_object()?;
     ["id", KEY].into_iter().find_map(|name| {

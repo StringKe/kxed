@@ -1,5 +1,9 @@
 //! 读已有值再写新值的 SDUI 字段：点下页面渲染出的按钮（或上传通道发出的调用）之后，
 //! 新值必须接在服务端合并视图里的已有值上，已有值来自组件 state 且 N=1 页面没有 store 快照。
+//! 同一行的多个动作都取自首屏 HTML，即一次往返内在同一次渲染上先后操作。
+
+mod collections;
+mod single;
 
 use super::support::*;
 use kxed_livecell_sdui::*;
@@ -31,11 +35,20 @@ impl LiveComponent for Page {
     }
 }
 
+/// 用户在页面上的一次操作。
+enum Act {
+    /// 点下按钮发出的调用。
+    Click((String, Vec<Value>)),
+    /// 在字段里输入，经 `field:` 更新写回。
+    Type(&'static str, Value),
+}
+
 struct Row {
     name: &'static str,
     page: Page,
-    /// 浏览器在首屏 HTML 上发出的调用。
-    action: fn(&str) -> (String, Vec<Value>),
+    /// 浏览器在首屏 HTML 上依次发出的操作。
+    actions: fn(&str) -> Vec<Act>,
+    /// 按列出的顺序依次出现在最终 HTML 里。
     present: &'static [&'static str],
     absent: &'static [&'static str],
 }
@@ -72,6 +85,14 @@ fn clicked(html: &str, anchor: &str) -> (String, Vec<Value>) {
     (attribute("data-livecell-click"), params)
 }
 
+/// 锚点之后第一个 `aria-label` 为 `label` 的按钮，用来点某一条目里的某个动作。
+fn clicked_in(html: &str, anchor: &str, label: &str) -> (String, Vec<Value>) {
+    let at = html
+        .find(anchor)
+        .unwrap_or_else(|| panic!("{anchor} missing\n{html}"));
+    clicked(&html[at..], &format!("aria-label=\"{label}\""))
+}
+
 fn upload_appends(html: &str) -> (String, Vec<Value>) {
     assert!(
         html.contains("data-livecell-upload=\"field:docs\""),
@@ -87,77 +108,9 @@ fn upload_appends(html: &str) -> (String, Vec<Value>) {
     )
 }
 
-fn rows() -> Vec<Row> {
-    vec![
-        Row {
-            name: "FileUpload append",
-            page: Page {
-                state: json!({"docs": [file("a.txt")]}),
-                render: |context| {
-                    context.render(FileUpload::make("docs").multiple().append_files())
-                },
-            },
-            action: upload_appends,
-            present: &["a.txt", "b.txt"],
-            absent: &[],
-        },
-        Row {
-            name: "Wizard next from a declared step",
-            page: Page {
-                state: json!({}),
-                render: |context| {
-                    context.render(
-                        Wizard::make("flow").active(1_usize).steps([
-                            Step::make("One")
-                                .schema(Schema::new().component(TextInput::make("one"))),
-                            Step::make("Two")
-                                .schema(Schema::new().component(TextInput::make("two"))),
-                            Step::make("Three")
-                                .schema(Schema::new().component(TextInput::make("three"))),
-                        ]),
-                    )
-                },
-            },
-            action: |html| clicked(html, "data-livecell-click=\"$field.next\""),
-            present: &["name=\"three\""],
-            absent: &["name=\"two\""],
-        },
-        Row {
-            name: "Select multiple toggles one option",
-            page: Page {
-                state: json!({"langs": ["rust"]}),
-                render: |context| {
-                    context.render(
-                        Select::make("langs")
-                            .options([
-                                SelectOption::new("rust", "Rust"),
-                                SelectOption::new("go", "Go"),
-                            ])
-                            .multiple()
-                            .searchable(),
-                    )
-                },
-            },
-            action: |html| clicked(html, "data-livecell-key=\"option:langs:go\""),
-            present: &["value=\"rust,go\""],
-            absent: &[],
-        },
-        Row {
-            name: "TagsInput removes the chip it renders",
-            page: Page {
-                state: json!({"tags": ["a", 7, "b"]}),
-                render: |context| context.render(TagsInput::make("tags")),
-            },
-            action: |html| clicked(html, ">b<button"),
-            present: &[">a<button"],
-            absent: &[">b<button"],
-        },
-    ]
-}
-
 #[tokio::test]
 async fn read_then_write_fields_build_on_the_merged_value() {
-    for row in rows() {
+    for row in single::rows().into_iter().chain(collections::rows()) {
         let runtime = LivecellRuntime::default();
         let page = row.page.clone();
         runtime.page("/written", move || page.clone()).unwrap();
@@ -166,19 +119,31 @@ async fn read_then_write_fields_build_on_the_merged_value() {
             .mount("/written", None, viewer.clone())
             .await
             .unwrap();
-        let (method, params) = (row.action)(mounted.html.as_str());
-        let response = runtime
-            .handle(call(&mounted, row.name, &method, params), &viewer)
-            .await
-            .unwrap();
         let name = row.name;
-        assert_eq!(response.error, None, "{name}");
+        let mut revision = mounted.revision;
+        let mut response = None;
+        for (step, act) in (row.actions)(mounted.html.as_str()).into_iter().enumerate() {
+            let id = format!("{name} {step}");
+            let message = match act {
+                Act::Click((method, params)) => {
+                    let mut message = call(&mounted, &id, &method, params);
+                    message.revision = revision;
+                    message
+                }
+                Act::Type(path, value) => patch(&mounted, revision, &id, path, value),
+            };
+            let sent = runtime.handle(message, &viewer).await.unwrap();
+            assert_eq!(sent.error, None, "{name} {step}");
+            revision = sent.revision;
+            response = Some(sent);
+        }
+        let response = response.expect("every row acts at least once");
         let html = morph_html(&response);
+        let mut cursor = 0;
         for expected in row.present {
-            assert!(
-                html.contains(expected),
-                "{name}: {expected} missing\n{html}"
-            );
+            let found = html[cursor..].find(expected);
+            let found = found.unwrap_or_else(|| panic!("{name}: {expected} missing\n{html}"));
+            cursor += found + expected.len();
         }
         for unexpected in row.absent {
             assert!(

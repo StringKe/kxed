@@ -17,8 +17,8 @@ pub struct TableEdit {
     pub value: Value,
 }
 
-/// 一次行重排：把本页第 `from` 行挪到第 `to` 行。`keys` 是挪动之后本页 key 的完整顺序，
-/// handler 直接按它写回持久化顺序即可。
+/// 一次行重排：把本页第 `from` 行挪到第 `to` 行，两者都是应用时这一页里的位置。`keys` 是挪动之后
+/// 本页 key 的完整顺序，handler 直接按它写回持久化顺序即可。
 #[derive(Clone, Debug, PartialEq)]
 pub struct TableReorder {
     from: usize,
@@ -93,8 +93,9 @@ impl TableState {
         format!("{}.{}", self.field_root(), REORDER_SEGMENT)
     }
 
-    /// 从事件里解出这次行重排。下标越界、两端相同或不是本表的重排目标都返回 None，
-    /// 排序结果因此不会因为一次过期的拖拽而错位。
+    /// 从事件 `[from, to, key?]` 里解出这次行重排，按应用时的这一页解析：带 key 时被拖的行按 key 找，
+    /// 落点按渲染时的位移 `to - from` 相对它平移，同一次渲染上的第二次拖动因此不会挪到别的行。
+    /// 找不到 key、落点越界、两端相同或不是本表的重排目标都返回 None。
     pub fn reorder(&self, event: &ComponentEvent) -> Option<TableReorder> {
         let ComponentOperation::Call { params, .. } = &event.operation else {
             return None;
@@ -107,8 +108,14 @@ impl TableState {
             .iter()
             .map(|record| record.key().to_string())
             .collect();
-        let from = index_param(params.first())?;
-        let to = index_param(params.get(1))?;
+        let shown = index_param(params.first())?;
+        let target = index_param(params.get(1))?;
+        let from = match params.get(2).and_then(Value::as_str) {
+            Some(dragged) if keys.get(shown).is_some_and(|key| key == dragged) => shown,
+            Some(dragged) => keys.iter().position(|key| key == dragged)?,
+            None => shown,
+        };
+        let to = usize::try_from(from as i64 + target as i64 - shown as i64).ok()?;
         if from >= keys.len() || to >= keys.len() || from == to {
             return None;
         }
@@ -131,17 +138,31 @@ impl TableState {
         self.field_target(KEY_SELECTED)
     }
 
-    /// 渲染期读回的选中集合：store 里的数组由浏览器写入，只保留当前页记录的 key，
-    /// 去重后最多 `MAX_PER_PAGE` 条，批量动作因此碰不到别页或别的租户的记录。
-    /// 选中集合作废之后一律按空集合处理，store 里的旧 key 在下一次勾选时被整份覆盖。
+    /// 渲染期读回的选中集合，规则见 `current_selection`。
     pub fn selected(&self, ctx: &ClosureCtx<'_>) -> Vec<String> {
+        self.current_selection(ctx.get(&self.selected_path()))
+    }
+
+    /// 事件处理时的选中集合，`field_store` 取自 `EventContext::field_store`。批量动作按它执行，
+    /// 而不是按渲染时写进按钮参数的那一组 key：同一次渲染上先改勾选再点批量动作，动作落在改过的集合上。
+    pub fn selection(&self, field_store: &Value) -> Vec<String> {
+        self.current_selection(crate::store::get_path(field_store, &self.selected_path()))
+    }
+
+    /// store 里的数组由浏览器写入，全选意图在应用时已解析成 key 时以它为准。只保留当前页记录的 key，
+    /// 去重后最多 `MAX_PER_PAGE` 条，批量动作因此碰不到别页或别的租户的记录。选中集合作废之后
+    /// 一律按空集合处理，store 里的旧 key 在下一次勾选时被整份覆盖。
+    fn current_selection(&self, stored: Option<&Value>) -> Vec<String> {
         if self.selection_is_stale() {
             return Vec::new();
         }
         let page: BTreeSet<&str> = self.records().iter().map(Record::key).collect();
         let mut seen = BTreeSet::new();
-        selected_keys(ctx, &self.selected_path())
-            .into_iter()
+        let keys = match self.selected_page() {
+            Some(keys) => keys.to_vec(),
+            None => stored_keys(stored),
+        };
+        keys.into_iter()
             .filter(|key| page.contains(key.as_str()) && seen.insert(key.clone()))
             .take(MAX_PER_PAGE as usize)
             .collect()
@@ -156,7 +177,11 @@ impl TableState {
 
 /// 从渲染上下文按路径读回选中集合。单值按一个元素处理，其余形状按空集合处理。
 pub fn selected_keys(ctx: &ClosureCtx<'_>, path: &str) -> Vec<String> {
-    match ctx.get(path) {
+    stored_keys(ctx.get(path))
+}
+
+fn stored_keys(stored: Option<&Value>) -> Vec<String> {
+    match stored {
         Some(Value::Array(items)) => items.iter().filter_map(key_text).collect(),
         Some(value) => key_text(value).into_iter().collect(),
         None => Vec::new(),

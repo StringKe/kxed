@@ -1,7 +1,7 @@
 //! 表格控件事件到查询的映射。表名不完全相同一律 Ignored：一页多表时，`users` 的翻页
 //! 绝不能落到 `users_archive` 上。
 
-use super::{TableState, KEY_SELECTED, TABLE_FIELD_ROOT};
+use super::{TableState, KEY_SELECTED, SELECT_PAGE, TABLE_FIELD_ROOT};
 use crate::table::query::{SortDirection, TableGroup, TableSort, DEFAULT_PER_PAGE};
 use crate::table::url::{
     decode_filter_value, element_shape, FILTER_PREFIX, KEY_COLUMNS, KEY_CURSOR, KEY_DIRECTION,
@@ -104,7 +104,7 @@ impl TableState {
             KEY_GROUP => self.apply_group(value),
             KEY_GROUP_DIRECTION => self.apply_group_direction(value),
             KEY_COLUMNS => self.query.set_visible_columns(Some(strings(value))),
-            KEY_SELECTED => self.selection_stale = false,
+            KEY_SELECTED => self.apply_selection(value),
             _ => return false,
         }
         true
@@ -127,6 +127,20 @@ impl TableState {
             ),
             other => other.clone(),
         }
+    }
+
+    /// 选中路径上的更新重新启用选中集合。全选意图在这里取应用那一刻这一页的 key，勾选框写回的数组清掉它。
+    fn apply_selection(&mut self, value: &Value) {
+        self.selection_stale = false;
+        let page = value
+            .get(SELECT_PAGE)
+            .is_some_and(|all| *all == Value::Bool(true));
+        self.selected_page = page.then(|| {
+            self.records()
+                .iter()
+                .map(|record| record.key().to_string())
+                .collect()
+        });
     }
 
     /// 列头只回传列名，三态循环在服务端算：浏览器不持有排序状态。

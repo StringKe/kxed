@@ -5,8 +5,9 @@ use super::Frame;
 use crate::schema::{Color, ElementKind, Size, Variant};
 use crate::table::column::Column;
 use crate::table::query::SortDirection;
+use crate::table::state::SELECT_PAGE;
 use crate::{Html, HtmlA, HtmlButton, HtmlInput, HtmlSpan, HtmlTh, HtmlThead, HtmlTr, ToHtml};
-use serde_json::{json, Value};
+use serde_json::json;
 
 pub(super) fn render(frame: &Frame<'_>) -> Html {
     let mut head = HtmlThead::new()
@@ -127,20 +128,18 @@ fn labelled_header(label: &str) -> Html {
         .to_html()
 }
 
-/// 全选需要通知 TableState 解除失效标记，不能使用只写 store 的框架字段动作。
+/// 全选需要通知 TableState 解除失效标记，不能使用只写 store 的框架字段动作。全选发意图 `{"$page": true}`，
+/// TableState 在应用时取那一刻这一页的 key；清空发空数组。
 fn select_all(frame: &Frame<'_>) -> Html {
     let records = frame.state.records();
     let all_selected = !records.is_empty()
         && records
             .iter()
             .all(|record| frame.selected.iter().any(|key| key == record.key()));
-    let next: Vec<Value> = if all_selected {
-        Vec::new()
+    let next = if all_selected {
+        json!([])
     } else {
-        records
-            .iter()
-            .map(|record| Value::from(record.key()))
-            .collect()
+        json!({ SELECT_PAGE: true })
     };
     let label = if all_selected {
         frame.table.rows.clear_selection_label.get(&frame.ctx)

@@ -1,6 +1,6 @@
 //! Wizard：分步表单。`$field.next` / `$field.prev` / `$field.select` 由 runtime 直接消费，
 //! 组件拦不到点击，步骤校验因此改在渲染时把当前步夹回来：store 的目标步越过未通过校验的步
-//! 时向导停在那一步并显示错误，改好之后下一次渲染自动前进，按 Back 则取消这次前进。
+//! 时向导停在那一步并显示错误，改好之后下一次渲染自动前进。Next 与 Back 从展示的这一步起算。
 
 mod render;
 mod step;
@@ -8,9 +8,11 @@ mod step;
 pub use step::Step;
 
 use super::span::{layouts_style, span_declarations, style_attribute, token};
+use crate::schema::nested::register_rendered;
 use crate::schema::{
     field_api::component_asset_builders, Closure, ClosureCtx, ColumnSpan, ElementKind, IntoClosure,
 };
+use crate::store::rendered::RenderedCollection;
 use crate::{Assets, Html, HtmlDiv, ToHtml};
 
 pub struct Wizard {
@@ -26,8 +28,6 @@ pub struct Wizard {
 
 /// 一次渲染里已经定下来的步进状态，供 `render` 子 module 的各段共用。
 pub(super) struct Progress {
-    /// store 或声明 default 给出的目标步。Next 与 Back 带上它，store 还没有步进记录时 runtime 从这里起算。
-    pub requested: usize,
     pub active: usize,
     pub last: usize,
     /// 拦下这次前进的文案。它非空就等于用户按过 Next 而当前步没通过，空集合时不渲染提示，
@@ -91,6 +91,12 @@ impl Wizard {
         let name = self.name.get(ctx);
         let dom = token(&name, "wizard");
         let progress = self.progress(ctx);
+        // runtime 的 Next 与 Back 从这次展示的当前步起算，不从 store 里可能领先的目标步起算。
+        if !self.steps.is_empty() {
+            let read = ctx.get(&name).cloned();
+            let shown = progress.active as i64;
+            register_rendered(ctx, &name, RenderedCollection::Cursor { shown, read });
+        }
         let mut wizard = HtmlDiv::new()
             .class(ElementKind::WIZARD.default_classes())
             .data("livecell-wizard", &name);
@@ -131,7 +137,6 @@ impl Wizard {
             break;
         }
         Progress {
-            requested,
             active,
             last,
             messages,

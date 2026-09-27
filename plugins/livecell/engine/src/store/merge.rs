@@ -4,7 +4,7 @@
 
 use super::budget::{index, FieldLimit, Meter};
 use super::reference::{self, ITEM_REF};
-use super::rendered::{shape, RenderedCollection, RenderedCollections};
+use super::rendered::{shape, RenderedCollection, RenderedCollections, COPIES_SUFFIX};
 use super::{get_path, path_within_limits, write_path};
 use serde_json::{Map, Value};
 use std::cell::OnceCell;
@@ -44,6 +44,21 @@ impl<'a> CollectionBase<'a> {
 
     fn collection(&self, path: &str) -> Option<&RenderedCollection> {
         self.collections?.get(path)
+    }
+
+    pub(super) fn cursor(&self, path: &str) -> Option<(i64, Option<&Value>)> {
+        match self.collection(path)? {
+            RenderedCollection::Cursor { shown, read } => Some((*shown, read.as_ref())),
+            _ => None,
+        }
+    }
+
+    /// 集合 `path` 里身份为 `key` 的条目这次渲染过的相对字段路径；没有登记即不可复制。
+    pub(super) fn copied_fields(&self, path: &str, key: &str) -> Option<&[String]> {
+        match self.collection(&format!("{path}{COPIES_SUFFIX}"))? {
+            RenderedCollection::Copies(items) => items.get(key).map(Vec::as_slice),
+            _ => None,
+        }
     }
 
     /// 客户端写入的引用只能落在页面按合并视图渲染过的集合上，嵌套集合按路径形状比对。

@@ -252,7 +252,7 @@ async fn bulk_action_authorizes_selected_records_within_the_concurrency_bound() 
         update("field:$table.notes.selected", json!(keys)),
         update(&format!("field:{title}"), json!("Renamed")),
     ];
-    let calls = vec![call("$resource.action.rename_selected", vec![json!(keys)])];
+    let calls = vec![call("$resource.action.rename_selected", Vec::new())];
     let reply = runtime
         .handle(
             message(&page, "bulk", page.revision, updates, calls),

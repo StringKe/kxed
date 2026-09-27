@@ -18,7 +18,7 @@ pub(super) fn render(frame: &Frame<'_>, record: &Record, index: usize) -> Html {
         row = row.aria("selected", "true");
     }
     if frame.table.rows.reorderable {
-        row = draggable(row, index).child(reorder_cell(frame, index));
+        row = draggable(row, index, record.key()).child(reorder_cell(frame, index, record.key()));
     }
     if frame.table.rows.selectable {
         row = row.child(select_cell(frame, record, selected));
@@ -97,35 +97,37 @@ fn record_link(frame: &Frame<'_>, ctx: &ClosureCtx<'_>, record: &Record) -> Reco
 
 /// 拖拽落点只有在 drop 那一刻才知道，Alpine 因此先改写隐藏按钮的参数再触发它的点击，
 /// 重排复用同一条 delegated click 通道，不需要浏览器 runtime 认识 drag 事件。
-fn draggable(row: HtmlTr, index: usize) -> HtmlTr {
+/// 参数带上被拖行的 key，服务端按 key 在应用时的这一页里找行。
+fn draggable(row: HtmlTr, index: usize, key: &str) -> HtmlTr {
+    let key = Value::from(key);
     row.attr("draggable", "true")
-        .attr("x-on:dragstart", format!("kxedFrom = {index}"))
+        .attr("x-on:dragstart", format!("kxedFrom = [{index}, {key}]"))
         .attr("x-on:dragover.prevent", "kxedFrom !== null")
         .attr(
             "x-on:drop.prevent",
-            format!("$refs.kxedReorder.dataset.livecellParams = JSON.stringify([kxedFrom, {index}]); $refs.kxedReorder.click()"),
+            format!("$refs.kxedReorder.dataset.livecellParams = JSON.stringify([kxedFrom[0], {index}, kxedFrom[1]]); $refs.kxedReorder.click()"),
         )
 }
 
 /// 拖拽之外还给一对上移下移按钮：只能拖的重排对键盘用户等于没有。
-fn reorder_cell(frame: &Frame<'_>, index: usize) -> Html {
+fn reorder_cell(frame: &Frame<'_>, index: usize, key: &str) -> Html {
     let last = frame.state.records().len().saturating_sub(1);
     let up = frame.table.rows.move_up_label.get(&frame.ctx);
     let down = frame.table.rows.move_down_label.get(&frame.ctx);
+    let moves = |to: usize| json!([index, to, key]);
     HtmlTd::new()
         .class(ElementKind::TABLE_REORDER_HANDLE.default_classes())
-        .child(step(frame, &up, index, index.saturating_sub(1), index > 0))
+        .child(step(frame, &up, moves(index.saturating_sub(1)), index > 0))
         .child(step(
             frame,
             &down,
-            index,
-            index.saturating_add(1),
+            moves(index.saturating_add(1)),
             index < last,
         ))
         .to_html()
 }
 
-fn step(frame: &Frame<'_>, label: &str, from: usize, to: usize, enabled: bool) -> Html {
+fn step(frame: &Frame<'_>, label: &str, params: Value, enabled: bool) -> Html {
     let mut button = HtmlButton::new()
         .class(ElementKind::BUTTON.default_classes())
         .class(Color::Gray.class())
@@ -136,7 +138,7 @@ fn step(frame: &Frame<'_>, label: &str, from: usize, to: usize, enabled: bool) -
     if enabled {
         button = button
             .data("livecell-click", frame.state.reorder_action())
-            .data("livecell-params", json!([from, to]).to_string());
+            .data("livecell-params", params.to_string());
     } else {
         button = button.disabled();
     }

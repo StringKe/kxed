@@ -4,8 +4,10 @@
 use super::choice::OptionText;
 use super::select::{Select, SelectOption};
 use crate::elements::HtmlAttributes;
-use crate::schema::{ClosureCtx, ElementKind};
+use crate::schema::{nested::register_rendered, ClosureCtx, ElementKind};
+use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlInput, HtmlP, ToHtml};
+use serde_json::Value;
 
 /// combobox 渲染所需的已求值状态，从 `Select::render_with_context` 里对 closure
 /// 求值后传入，与 `field`（静态配置）和 `ctx`（求值上下文）职责分开。
@@ -34,6 +36,9 @@ pub(super) fn render_combobox(
     ctx: &ClosureCtx<'_>,
     state: ComboboxState<'_>,
 ) -> Html {
+    if state.multiple && field.field.visible.get(ctx) {
+        register_toggled(ctx, &state);
+    }
     let search = search_input(field, ctx, &state);
     let mut list = HtmlDiv::new()
         .class(ElementKind::SELECT_LIST.default_classes())
@@ -78,6 +83,23 @@ pub(super) fn render_combobox(
         panel = panel.child(load_more_button(field, ctx, state.name, state.search_value));
     }
     panel.to_html()
+}
+
+/// `$field.toggle` 在 store 缺值时按渲染登记建立数组：合并视图里有数组时按视图，
+/// 没有取值时按展示出来的声明值，否则一次切换会丢掉页面上已选的默认项。
+fn register_toggled(ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>) {
+    let collection = match ctx.get(state.name) {
+        Some(Value::Array(_)) => RenderedCollection::View,
+        None | Some(Value::Null) if !state.selected_values.is_empty() => {
+            let items = state
+                .selected_values
+                .iter()
+                .map(|value| Value::from(value.as_str()));
+            RenderedCollection::Declared(items.collect())
+        }
+        _ => return,
+    };
+    register_rendered(ctx, state.name, collection);
 }
 
 fn search_input(field: &Select, ctx: &ClosureCtx<'_>, state: &ComboboxState<'_>) -> HtmlInput {
@@ -189,13 +211,22 @@ fn panel_option(
         .describe(description.as_deref())
         .with_trusted(state.trusted_html)
         .with_wrap(state.wrap_labels);
+    // 多选发 `$field.toggle`：只带被点的这一项，已选值由服务端在应用时按合并视图取，
+    // 同一次渲染上连点两项不会互相覆盖。
+    let action = if state.multiple {
+        crate::FIELD_TOGGLE
+    } else {
+        crate::FIELD_SELECT
+    };
+    let params = serde_json::to_string(&[state.name, value.as_str()])
+        .expect("select option params serialize");
     let mut button = HtmlButton::new()
         .class(ElementKind::SELECT_OPTION.default_classes())
         .r#type("button")
         .role("option")
         .aria("selected", selected.to_string())
-        .data("livecell-click", crate::FIELD_SELECT)
-        .data("livecell-params", select_params(state, &value, selected))
+        .data("livecell-click", action)
+        .data("livecell-params", params)
         .data("livecell-key", format!("option:{}:{value}", state.name))
         .child(text.render());
     if filter {
@@ -209,25 +240,6 @@ fn panel_option(
         label,
         html: button.to_html(),
     }
-}
-
-/// 多选点一项是切换：整组新值按本次渲染的合并视图算好，`$field.select` 只写不读，只带这一项会盖掉其余已选值。
-fn select_params(state: &ComboboxState<'_>, value: &str, selected: bool) -> String {
-    let params = if state.multiple {
-        let mut values: Vec<&str> = state
-            .selected_values
-            .iter()
-            .map(String::as_str)
-            .filter(|item| *item != value)
-            .collect();
-        if !selected {
-            values.push(value);
-        }
-        serde_json::json!([state.name, values])
-    } else {
-        serde_json::json!([state.name, value])
-    };
-    serde_json::to_string(&params).expect("select option params serialize")
 }
 
 /// 本地过滤的 Alpine 表达式。搜索词为空时全部显示，否则任一标签命中即显示，

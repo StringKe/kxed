@@ -33,7 +33,8 @@ pub use records::{
     RecordLoader, RecordPage, RecordSource,
 };
 pub use state::{
-    LoadStatus, TableEvent, TableState, KEY_SELECTED, REORDER_SEGMENT, TABLE_FIELD_ROOT,
+    LoadStatus, TableEvent, TableState, KEY_SELECTED, REORDER_SEGMENT, SELECT_PAGE,
+    TABLE_FIELD_ROOT,
 };
 pub use url::{
     TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DIRECTION, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_PAGE,

@@ -96,10 +96,10 @@ impl View {
         }
     }
 
-    fn list(&self, ctx: &ClosureCtx<'_>, name: &str, multiple: bool) -> FileList {
+    fn list(&self, ctx: &ClosureCtx<'_>, name: &str, listed: bool) -> FileList {
         FileList {
             name: name.to_string(),
-            multiple,
+            listed,
             layout: self.layout,
             avatar: self.avatar,
             reorderable: self.reorderable.get(ctx),
@@ -172,12 +172,13 @@ impl FileUpload {
         let policy = self.limits.resolve(&ctx);
         let current = ctx.get(&prepared.name);
         let entries = descriptor::entries(current, multiple, &policy);
-        // 列表按合并视图渲染：登记后 `$field.append` 才能从组件 state 里的已有文件起算。
-        if matches!(current, Some(serde_json::Value::Array(_))) && self.field.visible.get(&ctx) {
+        // 列表按合并视图渲染：登记后 `$field.append`、`remove`、`reorder` 才能从组件 state 里的已有文件起算。
+        let array = matches!(current, Some(serde_json::Value::Array(_)));
+        if array && self.field.visible.get(&ctx) {
             register_rendered(context, &prepared.name, RenderedCollection::View);
         }
         let target = format!("field:{}", prepared.name);
-        let list = self.view.list(&ctx, &prepared.name, multiple);
+        let list = self.view.list(&ctx, &prepared.name, multiple && array);
         let control = HtmlDiv::new()
             .class(ElementKind::FILE_UPLOAD.default_classes())
             .child(self.input(&prepared, &ctx, &policy, multiple, &target))

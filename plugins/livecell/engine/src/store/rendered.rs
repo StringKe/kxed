@@ -6,14 +6,23 @@ use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-/// 一个集合这次是怎样渲染的。
+/// 一个集合或计数字段这次是怎样渲染的。
 #[derive(Clone, Debug, PartialEq)]
 pub enum RenderedCollection {
     /// 按合并视图里的数组渲染：条目来自组件 state 或 field store。
     View,
     /// 合并视图里没有数组，按声明值渲染；这组值同时是提交面上的取值。
     Declared(Vec<Value>),
+    /// 计数字段展示的当前值（向导的当前步、月历的当前月序号）与它依据的合并视图取值 `read`。
+    /// `$field.next` 与 `$field.prev` 在 `read` 未变时从 `shown` 起算。
+    Cursor { shown: i64, read: Option<Value> },
+    /// 集合里每个可复制条目（按 `item_key`，没有身份时按渲染下标）在页面上渲染过的相对字段路径，
+    /// 登记在 `{集合路径}:copy` 下；`$field.duplicate` 只复制这些路径，`""` 表示整条。
+    Copies(BTreeMap<String, Vec<String>>),
 }
+
+/// `Copies` 登记所在的路径后缀。
+pub(crate) const COPIES_SUFFIX: &str = ":copy";
 
 pub type RenderedCollections = BTreeMap<String, RenderedCollection>;
 
@@ -42,6 +51,25 @@ pub fn show(path: &str) {
 /// 集合按声明值渲染。
 pub fn declare(path: &str, items: Vec<Value>) {
     register(path, RenderedCollection::Declared(items));
+}
+
+/// 计数字段按 `shown` 展示，`read` 是渲染时从合并视图读到的取值。
+pub fn cursor(path: &str, shown: i64, read: Option<Value>) {
+    register(path, RenderedCollection::Cursor { shown, read });
+}
+
+/// 集合 `path` 里身份为 `key` 的条目可以复制，`fields` 是它这次渲染过的相对字段路径。
+pub fn copyable(path: &str, key: &str, fields: Vec<String>) {
+    RENDERED.with(|cell| {
+        if let Some(rendered) = cell.borrow_mut().as_mut() {
+            let entry = rendered
+                .entry(format!("{path}{COPIES_SUFFIX}"))
+                .or_insert_with(|| RenderedCollection::Copies(BTreeMap::new()));
+            if let RenderedCollection::Copies(items) = entry {
+                items.insert(key.to_string(), fields);
+            }
+        }
+    });
 }
 
 pub fn register(path: &str, collection: RenderedCollection) {

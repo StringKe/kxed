@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 const PER_PAGE: u32 = 5;
+const ARCHIVE_SELECTED: &str = "archive_selected";
 const ROLES: &[(&str, &str)] = &[
     ("admin", "Admin"),
     ("editor", "Editor"),
@@ -134,11 +135,7 @@ fn users_table(state: &TableState) -> Table {
         .per_page_options([5, 10, 25])
         .columns_label("Visible columns")
         .selectable()
-        .bulk_actions([Button::make("Archive selected")
-            .action("archive")
-            .arguments_with(|ctx: &ClosureCtx| {
-                vec![ctx.get("selected").cloned().unwrap_or(Value::Null)]
-            })])
+        .bulk_actions([Button::make("Archive selected").action(ARCHIVE_SELECTED)])
         .row_actions([Button::make("Archive").action("archive").arguments_with(
             |ctx: &ClosureCtx| vec![ctx.get("id").cloned().unwrap_or(Value::Null)],
         )])
@@ -173,10 +170,13 @@ impl LiveComponent for UsersPage {
             let ComponentOperation::Call { params, .. } = &event.operation else {
                 return Ok(());
             };
-            if event.target != "archive" {
-                return Err(format!("unknown event {}", event.target));
-            }
-            let archived = self.users.archive(&keys(params));
+            // 批量按钮不带 key：同一次渲染上先改勾选再点按钮时，归档的是应用这一刻的选中集合。
+            let targets = match event.target.as_str() {
+                "archive" => keys(params),
+                ARCHIVE_SELECTED => self.table.selection(context.field_store()),
+                other => return Err(format!("unknown event {other}")),
+            };
+            let archived = self.users.archive(&targets);
             self.table.load().await;
             context.notify("success", format!("Archived {archived} users"));
             Ok(())
@@ -209,15 +209,9 @@ fn summarize(rows: &[&Value]) -> BTreeMap<String, Value> {
     ])
 }
 
-/// 行动作传一个主键，批量动作传一个主键数组，两者都归一成 key 列表。
+/// 行动作传一个主键，归一成 key 列表。
 fn keys(params: &[Value]) -> Vec<String> {
-    params
-        .iter()
-        .flat_map(|param| match param {
-            Value::Array(items) => items.iter().filter_map(key_text).collect::<Vec<_>>(),
-            other => key_text(other).into_iter().collect(),
-        })
-        .collect()
+    params.iter().filter_map(key_text).collect()
 }
 
 fn key_text(value: &Value) -> Option<String> {
@@ -236,9 +230,10 @@ mod tests {
     fn row_and_bulk_archive_remove_exactly_the_selected_rows() {
         let users = Users::seed();
         assert_eq!(users.archive(&keys(&[json!(3)])), 1);
-        let bulk = [json!(["1", 2, "", null, "3"])];
-        assert_eq!(keys(&bulk), ["1", "2", "3"]);
-        assert_eq!(users.archive(&keys(&bulk)), 2);
+        let row = [json!(""), Value::Null, json!(["1"])];
+        assert!(keys(&row).is_empty());
+        let bulk = ["1", "2", "3"].map(String::from);
+        assert_eq!(users.archive(&bulk), 2);
         assert_eq!(users.archive(&keys(&[json!("missing")])), 0);
         let rows = users.0.lock().unwrap();
         assert_eq!(rows.len(), 20);

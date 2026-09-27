@@ -1,0 +1,165 @@
+//! 集合条目与日期时间：按钮发相对操作和条目身份，同一次渲染上的第二次点击仍落在它渲染时的那一条上，
+//! 复制与选日取应用那一刻的权威值。
+
+use super::{clicked, clicked_in, Act, Page, Row};
+use kxed_livecell_sdui::*;
+use serde_json::json;
+
+fn members() -> serde_json::Value {
+    json!({"members": [
+        {"id": "1", "email": "a@x"},
+        {"id": "2", "email": "b@x"},
+        {"id": "3", "email": "c@x"},
+    ]})
+}
+
+fn repeater() -> Repeater {
+    Repeater::make("members").schema(Schema::new().component(TextInput::make("email")))
+}
+
+fn builder() -> Builder {
+    Builder::make("content").types([BuilderType::new("hero", "Hero")
+        .schema(Schema::new().component(TextInput::make("headline")))])
+}
+
+/// 在 `anchor` 所在条目里按下标签为 `label` 的按钮，每个条目各点一次。
+fn each(html: &str, anchors: &[&str], label: &str) -> Vec<Act> {
+    anchors
+        .iter()
+        .map(|anchor| Act::Click(clicked_in(html, anchor, label)))
+        .collect()
+}
+
+pub(super) fn rows() -> Vec<Row> {
+    vec![
+        Row {
+            name: "Repeater removes two items clicked on one render",
+            page: Page {
+                state: members(),
+                render: |context| context.render(repeater()),
+            },
+            actions: |html| {
+                let items = ["repeater:members:1\"", "repeater:members:2\""];
+                each(html, &items, "Remove")
+            },
+            present: &["value=\"c@x\""],
+            absent: &["value=\"a@x\"", "value=\"b@x\""],
+        },
+        Row {
+            name: "Repeater moves two items down on one render, each by one from where it is",
+            page: Page {
+                state: members(),
+                render: |context| context.render(repeater()),
+            },
+            actions: |html| {
+                let items = ["repeater:members:1\"", "repeater:members:2\""];
+                each(html, &items, "Move down")
+            },
+            present: &["value=\"a@x\"", "value=\"b@x\"", "value=\"c@x\""],
+            absent: &[],
+        },
+        Row {
+            name: "Repeater clone after an edit copies the edited value",
+            page: Page {
+                state: json!({"members": [{"id": "1", "email": "a@x"}]}),
+                render: |context| context.render(repeater().cloneable()),
+            },
+            actions: |html| {
+                vec![
+                    Act::Type("field:members.0.email", json!("edited@x")),
+                    Act::Click(clicked_in(html, "repeater:members:1\"", "Clone")),
+                ]
+            },
+            present: &["value=\"edited@x\"", "value=\"edited@x\""],
+            absent: &["value=\"a@x\""],
+        },
+        Row {
+            name: "Builder removes two blocks clicked on one render",
+            page: Page {
+                state: json!({"content": [
+                    {"id": "1", "kind": "hero", "headline": "h1"},
+                    {"id": "2", "kind": "hero", "headline": "h2"},
+                    {"id": "3", "kind": "hero", "headline": "h3"},
+                ]}),
+                render: |context| context.render(builder()),
+            },
+            actions: |html| {
+                let blocks = ["builder:content:1\"", "builder:content:2\""];
+                each(html, &blocks, "Remove")
+            },
+            present: &["value=\"h3\""],
+            absent: &["value=\"h1\"", "value=\"h2\""],
+        },
+        Row {
+            name: "Builder clone after an edit copies the edited block",
+            page: Page {
+                state: json!({"content": [{"id": "9", "kind": "hero", "headline": "Ship"}]}),
+                render: |context| context.render(builder().cloneable()),
+            },
+            actions: |html| {
+                vec![
+                    Act::Type("field:content.0.headline", json!("Shipped")),
+                    Act::Click(clicked_in(html, "builder:content:9\"", "Clone")),
+                ]
+            },
+            present: &["value=\"Shipped\"", "value=\"Shipped\""],
+            absent: &["value=\"Ship\""],
+        },
+        Row {
+            name: "KeyValue removes two rows clicked on one render",
+            page: Page {
+                state: json!({"headers": [
+                    {"key": "ka", "value": "va"},
+                    {"key": "kb", "value": "vb"},
+                    {"key": "kc", "value": "vc"},
+                ]}),
+                render: |context| context.render(KeyValue::make("headers")),
+            },
+            actions: |html| {
+                let rows = ["key-value:headers:0\"", "key-value:headers:1\""];
+                each(html, &rows, "Remove entry")
+            },
+            present: &["value=\"kc\""],
+            absent: &["value=\"ka\"", "value=\"kb\""],
+        },
+        Row {
+            name: "TagsInput removes two chips clicked on one render",
+            page: Page {
+                state: json!({"tags": ["a", "b", "c"]}),
+                render: |context| context.render(TagsInput::make("tags")),
+            },
+            actions: |html| {
+                [">a<button", ">b<button"]
+                    .map(|chip| Act::Click(clicked(html, chip)))
+                    .into()
+            },
+            present: &[">c<button"],
+            absent: &[">a<button", ">b<button"],
+        },
+        Row {
+            name: "TagsInput removes the chip it renders",
+            page: Page {
+                state: json!({"tags": ["a", 7, "b"]}),
+                render: |context| context.render(TagsInput::make("tags")),
+            },
+            actions: |html| vec![Act::Click(clicked(html, ">b<button"))],
+            present: &[">a<button"],
+            absent: &[">b<button"],
+        },
+        Row {
+            name: "DateTime day pick after a time edit keeps the edited time",
+            page: Page {
+                state: json!({"at": "2026-02-11T09:30"}),
+                render: |context| context.render(DateTimePicker::make("at").calendar()),
+            },
+            actions: |html| {
+                vec![
+                    Act::Type("field:at", json!("2026-02-11T14:45")),
+                    Act::Click(clicked(html, "&quot;2026-02-20&quot;")),
+                ]
+            },
+            present: &["2026-02-20T14:45"],
+            absent: &["2026-02-20T09:30", "2026-02-11T14:45"],
+        },
+    ]
+}

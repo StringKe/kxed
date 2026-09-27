@@ -93,7 +93,7 @@ impl Repeater {
         row.children(cells)
             .child(
                 HtmlTd::new().child(
-                    self.item_actions(prepared, ctx, index, key, &rendered)
+                    self.item_actions(prepared, ctx, index, key, rendered, plan)
                         .render(plan, ElementKind::REPEATER_ACTIONS),
                 ),
             )

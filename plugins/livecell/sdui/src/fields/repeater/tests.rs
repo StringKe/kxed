@@ -77,8 +77,9 @@ fn item_count_bounds_are_also_judged_on_the_server() {
     assert_eq!(long, "members 最多 1 项。");
 }
 
+/// 复制按钮只带条目身份：副本由服务端在应用时按身份取条目，按钮上没有渲染时的条目值。
 #[test]
-fn cloning_reuses_the_add_action_without_carrying_the_old_identity() {
+fn cloning_sends_the_item_identity_to_field_duplicate() {
     let html = with_state(
         json!({"members": [{"id": "7", "email": "a@b.c"}]}),
         |ctx: &ClosureCtx<'_>| {
@@ -89,16 +90,13 @@ fn cloning_reuses_the_add_action_without_carrying_the_old_identity() {
                 .into_string()
         },
     );
-    assert!(html.contains("aria-label=\"Clone\""), "{html}");
-    assert!(
-        html.contains("&quot;email&quot;:&quot;a@b.c&quot;"),
-        "{html}"
-    );
-    assert!(!html.contains("&quot;id&quot;:&quot;7&quot;"), "{html}");
+    let clone = "aria-label=\"Clone\" data-livecell-click=\"$field.duplicate\" data-livecell-params=\"[&quot;members&quot;,0,{&quot;id&quot;:&quot;7&quot;}]\"";
+    assert!(html.contains(clone), "{html}");
+    assert!(!html.contains("&quot;email&quot;"), "{html}");
 }
 
 #[test]
-fn cloning_carries_only_the_fields_the_page_rendered() {
+fn cloning_puts_no_unrendered_item_values_on_the_page() {
     let html = with_state(
         json!({"members": [{
             "id": "7",
@@ -119,14 +117,14 @@ fn cloning_carries_only_the_fields_the_page_rendered() {
         },
     );
     assert!(
-        html.contains("[&quot;members&quot;,{&quot;email&quot;:&quot;a@b.c&quot;}]"),
+        html.contains("[&quot;members&quot;,0,{&quot;id&quot;:&quot;7&quot;}]"),
         "{html}"
     );
     assert!(!html.contains("secret-hash"), "{html}");
     assert!(!html.contains("hidden-note"), "{html}");
 }
 
-/// 复制按钮的 payload 取自正常渲染本身：打开 cloneable 不能让条目子字段多渲染一遍。
+/// 可复制字段的路径取自正常渲染本身：打开 cloneable 不能让条目子字段多渲染一遍。
 #[test]
 fn cloneable_items_render_their_fields_once_and_clone_nested_rendered_fields() {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -163,7 +161,7 @@ fn cloneable_items_render_their_fields_once_and_clone_nested_rendered_fields() {
     assert!(plain_calls > 0, "{plain}");
     assert_eq!(calls, plain_calls, "cloneable added a render pass");
     assert!(
-        html.contains("[&quot;members&quot;,{&quot;email&quot;:&quot;a@b.c&quot;,&quot;phones&quot;:[{&quot;number&quot;:&quot;555&quot;}]}]"),
+        html.contains("[&quot;members.0.phones&quot;,0,{&quot;id&quot;:&quot;p&quot;}]"),
         "{html}"
     );
     assert!(!html.contains("0000"), "{html}");

@@ -237,7 +237,7 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
             };
             if let Some(success) = self
                 .actions
-                .dispatch(&self.resource, &event, context, true)
+                .dispatch(&self.resource, &event, context, None)
                 .await
             {
                 let reload = match self.id.clone() {

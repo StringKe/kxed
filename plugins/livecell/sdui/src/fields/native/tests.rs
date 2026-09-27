@@ -75,8 +75,13 @@ fn calendar_mode_replaces_the_native_control_with_a_server_rendered_month() {
     assert!(html.contains("January 2026"));
     assert!(html.contains("March 2026"));
     assert_eq!(html.matches("class=\"kxed-calendar-day\"").count(), 28);
-    assert!(html.contains("data-livecell-params=\"[&quot;born:month&quot;,&quot;2026-01&quot;]\""));
-    assert!(html.contains("data-livecell-params=\"[&quot;born:month&quot;,&quot;2026-03&quot;]\""));
+    assert!(html.contains("data-livecell-click=\"$field.prev\""));
+    assert!(html.contains("data-livecell-click=\"$field.next\""));
+    assert_eq!(
+        html.matches("data-livecell-params=\"[&quot;born:month&quot;]\"")
+            .count(),
+        2
+    );
     assert!(html.contains("data-livecell-params=\"[&quot;born&quot;,&quot;2026-02-11&quot;]\""));
     assert!(html.contains("aria-selected=\"true\""));
     assert!(html.contains("data-livecell-click=\"$field.select\""));
@@ -116,15 +121,18 @@ fn calendar_blocks_dates_outside_the_bounds_and_on_the_disabled_list() {
     assert!(!html.contains("[&quot;born&quot;,&quot;2026-02-21&quot;]"));
 }
 
+/// 日期时间字段的日格只发日期，展示的时刻只作兜底：时刻由服务端取应用那一刻的值。
 #[test]
-fn picking_a_day_on_a_date_time_field_keeps_the_existing_clock() {
+fn picking_a_day_on_a_date_time_field_sends_only_the_date() {
     let html = render(
         json!({"at": "2026-02-11T09:30"}),
         DateTimePicker::make("at").calendar(),
     );
-    assert!(html.contains("[&quot;at&quot;,&quot;2026-02-20T09:30&quot;]"));
+    assert!(html.contains("data-livecell-click=\"$field.date\""));
+    assert!(!html.contains("data-livecell-click=\"$field.select\""));
+    assert!(html.contains("[&quot;at&quot;,&quot;2026-02-20&quot;,&quot;09:30&quot;]"));
     let empty = render(json!({}), DateTimePicker::make("at").calendar());
-    assert!(empty.contains("T00:00&quot;]"));
+    assert!(empty.contains("&quot;,&quot;00:00&quot;]"));
 }
 
 #[test]
@@ -134,8 +142,16 @@ fn the_displayed_month_comes_from_wire_state_before_the_field_value() {
         DatePicker::make("born").calendar(),
     );
     assert!(html.contains("May 2026"));
-    assert!(html.contains("[&quot;born:month&quot;,&quot;2026-04&quot;]"));
+    assert!(html.contains("April 2026"));
     assert_eq!(html.matches("class=\"kxed-calendar-day\"").count(), 31);
+
+    // `$field.next` / `$field.prev` 写回的是月序号，2026-06 即 2026 × 12 + 5。
+    let stepped = render(
+        json!({"born": "2026-02-11", "born:month": 2026 * 12 + 5}),
+        DatePicker::make("born").calendar(),
+    );
+    assert!(stepped.contains("June 2026"), "{stepped}");
+    assert_eq!(stepped.matches("class=\"kxed-calendar-day\"").count(), 30);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! 已上传文件列表的 DOM。有了这张列表，reorder、open、download、preview 与 delete
-//! 才有附着点；重排与删除都把整条数组算好后经 `$field.select` 整体回写，
-//! 因此路径带点号的嵌套字段同样成立，被拒绝的条目也会在这一步被洗掉。
+//! 才有附着点；重排与删除经 `$field.reorder` / `$field.remove` 由服务端在合并视图上执行，
+//! 按钮带文件 token 作身份，同一次渲染上的第二次点击仍落在它指的那个文件上。
 
 use super::descriptor::{FileEntry, UploadedDescriptor};
 use crate::schema::{Closure, ClosureCtx, ElementKind};
@@ -36,7 +36,8 @@ pub(super) struct FileLabels {
 /// 一次渲染里解析好的列表配置。URL 闭包以描述符为求值根，因此列表不需要认识存储布局。
 pub(super) struct FileList {
     pub(super) name: String,
-    pub(super) multiple: bool,
+    /// 字段值是多文件数组，条目位置就是数组下标；否则删除即清空字段。
+    pub(super) listed: bool,
     pub(super) layout: FilePanelLayout,
     pub(super) avatar: bool,
     pub(super) reorderable: bool,
@@ -54,13 +55,6 @@ impl FileList {
         if entries.is_empty() {
             return Html::default();
         }
-        let accepted: Vec<&UploadedDescriptor> = entries
-            .iter()
-            .filter_map(|entry| match entry {
-                FileEntry::Accepted(file) => Some(file),
-                FileEntry::Rejected { .. } => None,
-            })
-            .collect();
         let mut list = HtmlUl::new().class(ElementKind::FILE_LIST.default_classes());
         if let Some(class) = self.layout.class() {
             list = list.class(class);
@@ -68,16 +62,11 @@ impl FileList {
         if self.avatar {
             list = list.class(ElementKind::FILE_AVATAR.default_classes());
         }
-        let mut index = 0;
-        for entry in entries {
-            list = match entry {
-                FileEntry::Accepted(file) => {
-                    let item = self.item(ctx, file, index, &accepted);
-                    index += 1;
-                    list.child(item)
-                }
-                FileEntry::Rejected { name, reason } => list.child(rejected(name, reason)),
-            };
+        for (index, entry) in entries.iter().enumerate() {
+            list = list.child(match entry {
+                FileEntry::Accepted(file) => self.item(ctx, file, index, entries.len()),
+                FileEntry::Rejected { name, reason } => self.rejected(name, reason, index),
+            });
         }
         list.to_html()
     }
@@ -87,7 +76,7 @@ impl FileList {
         ctx: &ClosureCtx<'_>,
         file: &UploadedDescriptor,
         index: usize,
-        accepted: &[&UploadedDescriptor],
+        count: usize,
     ) -> Html {
         let record = file.record();
         let scoped = ctx.for_record(&record);
@@ -112,7 +101,7 @@ impl FileList {
             }
         }
         item = item.child(self.info(file, href.as_deref()));
-        match self.actions(file, index, accepted, href.as_deref()) {
+        match self.actions(file, index, count, href.as_deref()) {
             Some(actions) => item.child(actions).to_html(),
             None => item.to_html(),
         }
@@ -147,17 +136,20 @@ impl FileList {
         &self,
         file: &UploadedDescriptor,
         index: usize,
-        accepted: &[&UploadedDescriptor],
+        count: usize,
         href: Option<&str>,
     ) -> Option<HtmlDiv> {
         let mut children: Vec<Html> = Vec::new();
-        if self.reorderable && self.multiple {
+        let identity = serde_json::json!({"token": file.token()});
+        if self.reorderable && self.listed {
             if index > 0 {
-                let up = self.swap(index, index - 1, &self.labels.move_up, accepted);
+                let params = serde_json::json!([self.name, index, -1, identity]);
+                let up = self.wire(&self.labels.move_up, crate::FIELD_REORDER, params);
                 children.push(up.to_html());
             }
-            if index + 1 < accepted.len() {
-                let down = self.swap(index, index + 1, &self.labels.move_down, accepted);
+            if index + 1 < count {
+                let params = serde_json::json!([self.name, index, 1, identity]);
+                let down = self.wire(&self.labels.move_down, crate::FIELD_REORDER, params);
                 children.push(down.to_html());
             }
         }
@@ -174,7 +166,7 @@ impl FileList {
             }
         }
         if self.deletable {
-            children.push(self.delete(index, accepted).to_html());
+            children.push(self.delete(index, Some(identity)).to_html());
         }
         if children.is_empty() {
             return None;
@@ -186,39 +178,56 @@ impl FileList {
         )
     }
 
-    fn swap(
-        &self,
-        index: usize,
-        target: usize,
-        label: &str,
-        accepted: &[&UploadedDescriptor],
-    ) -> HtmlButton {
-        let mut values = records(accepted);
-        values.swap(index, target);
-        self.wire(label, Value::Array(values))
+    /// 被拒条目不外泄 token，删除按钮只能按位置删。
+    fn delete(&self, index: usize, identity: Option<Value>) -> HtmlButton {
+        let label = &self.labels.delete;
+        if !self.listed {
+            return self.wire(
+                label,
+                crate::FIELD_SELECT,
+                serde_json::json!([self.name, null]),
+            );
+        }
+        let mut params = vec![Value::from(self.name.as_str()), Value::from(index)];
+        params.extend(identity);
+        self.wire(label, crate::FIELD_REMOVE, Value::Array(params))
     }
 
-    fn delete(&self, index: usize, accepted: &[&UploadedDescriptor]) -> HtmlButton {
-        let value = if self.multiple {
-            let mut values = records(accepted);
-            values.remove(index);
-            Value::Array(values)
-        } else {
-            Value::Null
-        };
-        self.wire(&self.labels.delete, value)
-    }
-
-    fn wire(&self, label: &str, value: Value) -> HtmlButton {
-        let params = serde_json::to_string(&(self.name.as_str(), value))
-            .expect("file upload params serialize");
+    fn wire(&self, label: &str, action: &str, params: Value) -> HtmlButton {
         HtmlButton::new()
             .r#type("button")
             .class(ElementKind::FILE_ACTION.default_classes())
             .aria("label", label)
-            .data("livecell-click", crate::FIELD_SELECT)
-            .data("livecell-params", params)
+            .data("livecell-click", action)
+            .data("livecell-params", params.to_string())
             .child(Html::text(label))
+    }
+
+    fn rejected(&self, name: &str, reason: &str, index: usize) -> Html {
+        let mut item = HtmlLi::new()
+            .class(ElementKind::FILE_ITEM.default_classes())
+            .class(ElementKind::FILE_REJECTED.default_classes())
+            .role("alert");
+        if !name.is_empty() {
+            item = item.child(
+                HtmlSpan::new()
+                    .class(ElementKind::FILE_NAME.default_classes())
+                    .child(Html::text(name)),
+            );
+        }
+        item = item.child(
+            HtmlSpan::new()
+                .class(ElementKind::FILE_META.default_classes())
+                .child(Html::text(reason)),
+        );
+        if self.deletable {
+            item = item.child(
+                HtmlDiv::new()
+                    .class(ElementKind::FILE_ACTIONS.default_classes())
+                    .child(self.delete(index, None)),
+            );
+        }
+        item.to_html()
     }
 }
 
@@ -226,30 +235,6 @@ impl FileList {
 fn outbound(url: Option<&Closure<String>>, ctx: &ClosureCtx<'_>) -> Option<String> {
     url.map(|url| url.get(ctx))
         .filter(|url| crate::url::safe_href(url))
-}
-
-fn records(accepted: &[&UploadedDescriptor]) -> Vec<Value> {
-    accepted.iter().map(|file| file.record()).collect()
-}
-
-fn rejected(name: &str, reason: &str) -> Html {
-    let mut item = HtmlLi::new()
-        .class(ElementKind::FILE_ITEM.default_classes())
-        .class(ElementKind::FILE_REJECTED.default_classes())
-        .role("alert");
-    if !name.is_empty() {
-        item = item.child(
-            HtmlSpan::new()
-                .class(ElementKind::FILE_NAME.default_classes())
-                .child(Html::text(name)),
-        );
-    }
-    item.child(
-        HtmlSpan::new()
-            .class(ElementKind::FILE_META.default_classes())
-            .child(Html::text(reason)),
-    )
-    .to_html()
 }
 
 fn meta(file: &UploadedDescriptor) -> String {

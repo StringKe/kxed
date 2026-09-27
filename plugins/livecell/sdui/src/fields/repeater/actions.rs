@@ -4,7 +4,7 @@
 use super::{ItemPlan, RepeaterLayout};
 use crate::schema::{Closure, ClosureCtx, ElementKind};
 use crate::{Html, HtmlButton, HtmlDiv, ToHtml};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 pub(super) fn action_name(
     action: &Option<Closure<String>>,
@@ -17,6 +17,7 @@ pub(super) fn action_name(
 }
 
 /// 一条 item 的全部按钮。上移下移在边界处自动消失，删除受 `min_items` 约束。
+/// `$field.*` 按钮带条目身份，服务端按身份在应用时的合并视图里找条目，同一次渲染上的第二次点击不会落到移了位的别条上。
 pub(super) struct ItemActions<'a> {
     pub reorder: String,
     pub delete: String,
@@ -24,7 +25,7 @@ pub(super) struct ItemActions<'a> {
     pub name: &'a str,
     pub index: usize,
     pub key: &'a str,
-    pub payload: Option<Value>,
+    pub identity: Option<Value>,
 }
 
 impl ItemActions<'_> {
@@ -46,29 +47,39 @@ impl ItemActions<'_> {
     }
 
     fn step(&self, direction: i8, label: &str) -> HtmlButton {
-        item_action(
-            &self.reorder,
-            label,
-            self.name,
-            self.index,
-            self.key,
-            direction,
-        )
+        let params = if self.reorder.starts_with("$field.") {
+            self.located(vec![json!(direction)])
+        } else {
+            json!([self.index, self.key, direction])
+        };
+        button(label, &self.reorder, &params)
     }
 
     fn remove(&self) -> HtmlButton {
-        item_action(&self.delete, "Remove", self.name, self.index, self.key, 0)
+        let params = if self.delete.starts_with("$field.") {
+            self.located(Vec::new())
+        } else {
+            json!([self.index, self.key, 0])
+        };
+        button("Remove", &self.delete, &params)
     }
 
-    /// 复制走的是新增动作：runtime 的 `$field.add` 收到对象会补一个新 `id`，
-    /// 因此必须先剥掉原 `id`，否则两条记录共用一个 morph 键。payload 只含本条渲染过的字段。
+    /// 新增动作是 `$field.*` 时复制交给 `$field.duplicate`：副本取应用那一刻的条目值与渲染登记的字段，
+    /// 而不是渲染时写进按钮的快照。自定义动作仍收到下标与 key，由组件自己找回记录。
     fn clone_button(&self) -> HtmlButton {
-        let params = if self.add.starts_with("$field.") {
-            json!([self.name, without_identity(self.payload.as_ref())])
-        } else {
-            json!([self.index, self.key])
-        };
-        button("Clone", &self.add, &params)
+        if self.add.starts_with("$field.") {
+            let params = self.located(Vec::new());
+            return button("Clone", crate::FIELD_DUPLICATE, &params);
+        }
+        button("Clone", &self.add, &json!([self.index, self.key]))
+    }
+
+    /// `[name, index, ...extra, identity?]`：下标是渲染时的位置，身份让服务端在位置变了时找回条目。
+    fn located(&self, extra: Vec<Value>) -> Value {
+        let mut params = vec![json!(self.name), json!(self.index)];
+        params.extend(extra);
+        params.extend(self.identity.clone());
+        Value::Array(params)
     }
 }
 
@@ -102,22 +113,6 @@ pub(super) fn toggle_button() -> HtmlButton {
         .child(Html::text("Toggle"))
 }
 
-fn item_action(
-    action: &str,
-    label: &str,
-    name: &str,
-    index: usize,
-    key: &str,
-    direction: i8,
-) -> HtmlButton {
-    let params = if action.starts_with("$field.") {
-        json!([name, index, direction])
-    } else {
-        json!([index, key, direction])
-    };
-    button(label, action, &params)
-}
-
 fn button(label: &str, action: &str, params: &Value) -> HtmlButton {
     HtmlButton::new()
         .r#type("button")
@@ -125,19 +120,6 @@ fn button(label: &str, action: &str, params: &Value) -> HtmlButton {
         .data("livecell-click", action)
         .data("livecell-params", encode(params))
         .child(Html::text(label))
-}
-
-fn without_identity(payload: Option<&Value>) -> Value {
-    match payload {
-        Some(Value::Object(entries)) => Value::Object(
-            entries
-                .iter()
-                .filter(|(key, _)| key.as_str() != "id")
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect::<Map<String, Value>>(),
-        ),
-        _ => json!({}),
-    }
 }
 
 fn encode(params: &Value) -> String {

@@ -288,7 +288,7 @@ impl<R: ResourceContract> LiveComponent for EditPage<R> {
             };
             if let Some(success) = self
                 .actions
-                .dispatch(&self.resource, &event, context, true)
+                .dispatch(&self.resource, &event, context, None)
                 .await
             {
                 if success {

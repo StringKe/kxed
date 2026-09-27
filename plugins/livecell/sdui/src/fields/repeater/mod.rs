@@ -304,7 +304,7 @@ pub(super) struct ItemPlan {
     pub addable: bool,
     pub collapsible: bool,
     pub collapsed: bool,
-    /// 复制按钮带条目值时，条目渲染要顺带记下页面可见的字段路径。
+    /// 复制交给 `$field.duplicate` 时，条目渲染要顺带记下页面可见的字段路径登记给 runtime。
     pub clone_payload: bool,
 }
 

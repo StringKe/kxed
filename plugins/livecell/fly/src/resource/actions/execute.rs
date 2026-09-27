@@ -8,12 +8,13 @@ use std::collections::BTreeSet;
 
 impl ActionState {
     /// None 表示不归 Resource action 处理；false 包含授权、校验或业务失败。
+    /// `selection` 是应用这次调用时表格的选中集合，没有表格的页面传 None，批量动作因此一律拒绝。
     pub async fn dispatch<R: ResourceContract>(
         &mut self,
         resource: &R,
         event: &ComponentEvent,
         context: &mut EventContext<'_>,
-        selection_stale: bool,
+        selection: Option<&[String]>,
     ) -> Option<bool> {
         let ComponentOperation::Call { params, .. } = &event.operation else {
             return None;
@@ -23,7 +24,7 @@ impl ActionState {
             .iter()
             .find(|action| event.target == action.method())?;
         let result = self
-            .execute(resource, action, params, context, selection_stale)
+            .execute(resource, action, params, context, selection)
             .await;
         match result {
             Ok(true) => {
@@ -44,9 +45,9 @@ impl ActionState {
         action: &ResourceAction,
         params: &[Value],
         context: &mut EventContext<'_>,
-        selection_stale: bool,
+        selection: Option<&[String]>,
     ) -> Result<bool, ResourceError> {
-        let (target, key) = self.target::<R>(action, params, selection_stale)?;
+        let (target, key) = self.target::<R>(action, params, selection)?;
         let ids: Vec<Option<&R::Id>> = match &target {
             ActionTarget::Page => vec![None],
             ActionTarget::Record(id) => vec![Some(id)],
@@ -81,22 +82,22 @@ impl ActionState {
         &self,
         action: &ResourceAction,
         params: &[Value],
-        selection_stale: bool,
+        selection: Option<&[String]>,
     ) -> Result<(ActionTarget<R::Id>, String), ResourceError> {
-        match (action.scope, params) {
-            (ActionScope::Page, []) => Ok((ActionTarget::Page, action.key(None))),
-            (ActionScope::Record, [Value::String(raw)]) => {
+        match (action.scope, params, selection) {
+            (ActionScope::Page, [], _) => Ok((ActionTarget::Page, action.key(None))),
+            (ActionScope::Record, [Value::String(raw)], _) => {
                 let id = self.record_id::<R>(raw)?;
                 Ok((ActionTarget::Record(id), action.key(Some(raw))))
             }
-            (ActionScope::Bulk, [Value::Array(raw)]) if self.bulk && !selection_stale => {
-                if raw.is_empty() || raw.len() > MAX_PER_PAGE as usize {
+            // 批量按钮只表达对当前选中执行，不带 key：渲染时的选中集合可能已被同一次渲染上的勾选改过。
+            (ActionScope::Bulk, [], Some(selection)) if self.bulk => {
+                if selection.is_empty() || selection.len() > MAX_PER_PAGE as usize {
                     return Err(denied());
                 }
                 let mut seen = BTreeSet::new();
-                let mut ids = Vec::with_capacity(raw.len());
-                for raw in raw {
-                    let raw = raw.as_str().ok_or_else(denied)?;
+                let mut ids = Vec::with_capacity(selection.len());
+                for raw in selection {
                     if !seen.insert(raw) {
                         return Err(denied());
                     }

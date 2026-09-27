@@ -3,6 +3,7 @@
 
 mod block;
 mod render;
+mod target;
 #[cfg(test)]
 mod tests;
 
@@ -207,7 +208,7 @@ pub(super) struct BlockPlan {
     pub collapsible: bool,
     pub collapsed: bool,
     pub previews: bool,
-    /// 复制按钮带块值时，块体渲染要顺带记下页面可见的字段路径。
+    /// 复制交给 `$field.duplicate` 时，块体渲染要顺带记下页面可见的字段路径登记给 runtime。
     pub clone_payload: bool,
 }
 

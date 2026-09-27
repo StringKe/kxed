@@ -83,8 +83,9 @@ fn previews_replace_the_form_and_keep_the_block_scope() {
     assert!(!html.contains("name=\"content.0.headline\""), "{html}");
 }
 
+/// 复制按钮只带块身份，块类型与字段由服务端在应用时从当前块值与渲染登记里取。
 #[test]
-fn cloning_keeps_the_block_kind_and_drops_the_old_identity() {
+fn cloning_sends_the_block_identity_to_field_duplicate() {
     let html = with_state(
         json!({"content": [{"id": "9", "kind": "hero", "headline": "Ship it"}]}),
         |ctx: &ClosureCtx<'_>| {
@@ -95,13 +96,13 @@ fn cloning_keeps_the_block_kind_and_drops_the_old_identity() {
                 .into_string()
         },
     );
-    assert!(html.contains("aria-label=\"Clone\""), "{html}");
-    assert!(html.contains("&quot;kind&quot;:&quot;hero&quot;"), "{html}");
-    assert!(!html.contains("&quot;id&quot;:&quot;9&quot;"), "{html}");
+    let clone = "aria-label=\"Clone\" data-livecell-click=\"$field.duplicate\" data-livecell-params=\"[&quot;content&quot;,0,{&quot;id&quot;:&quot;9&quot;}]\"";
+    assert!(html.contains(clone), "{html}");
+    assert!(!html.contains("&quot;kind&quot;"), "{html}");
 }
 
 #[test]
-fn cloning_a_block_carries_only_its_declared_fields() {
+fn cloning_a_block_puts_no_undeclared_fields_on_the_page() {
     let html = with_state(
         json!({"content": [{"id": "9", "kind": "hero", "headline": "Ship it", "owner_id": "secret-owner"}]}),
         |ctx: &ClosureCtx<'_>| {
@@ -112,10 +113,7 @@ fn cloning_a_block_carries_only_its_declared_fields() {
                 .into_string()
         },
     );
-    assert!(
-        html.contains("&quot;headline&quot;:&quot;Ship it&quot;"),
-        "{html}"
-    );
+    assert!(html.contains("value=\"Ship it\""), "{html}");
     assert!(!html.contains("secret-owner"), "{html}");
 }
 
@@ -150,7 +148,7 @@ fn cloning_a_previewed_block_leaves_out_the_form_the_page_did_not_render() {
         "{html}"
     );
     assert!(
-        html.contains("[&quot;content&quot;,{&quot;kind&quot;:&quot;hero&quot;}]"),
+        html.contains("[&quot;content&quot;,0,{&quot;id&quot;:&quot;9&quot;}]"),
         "{html}"
     );
     assert!(!html.contains("hidden-note"), "{html}");

@@ -222,13 +222,14 @@ impl<R: ResourceContract> ListPage<R> {
         event: &ComponentEvent,
         context: &mut EventContext<'_>,
     ) -> Result<(), String> {
+        let selection = self.table.selection(context.field_store());
         if let Some(success) = self
             .actions
             .dispatch(
                 self.resource.as_ref(),
                 event,
                 context,
-                self.table.selection_is_stale(),
+                Some(selection.as_slice()),
             )
             .await
         {

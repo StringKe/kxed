@@ -171,9 +171,11 @@ impl TagsInput {
     }
 }
 
+/// 删除带上 tag 本身作为身份：同一次渲染上先删了前面的 tag，这个下标已经指向别的 tag。
 fn chip(name: &str, index: usize, value: &str) -> Html {
-    let params = serde_json::to_string(&[Value::from(name), Value::from(index)])
-        .expect("tag remove params serialize");
+    let params =
+        serde_json::to_string(&[Value::from(name), Value::from(index), Value::from(value)])
+            .expect("tag remove params serialize");
     HtmlSpan::new()
         .class(ElementKind::TAG.default_classes())
         .data("livecell-key", format!("tag:{name}:{index}"))

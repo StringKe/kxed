@@ -1,16 +1,17 @@
 //! Builder 的渲染：块外壳、折叠体、只读预览与 block picker。
 
 use super::block::{owned_blocks, stored_blocks};
+use super::target::{encode, BlockTarget};
 use super::{BlockPlan, Builder, BuilderBlock, BuilderType};
 use crate::schema::{
     field::FieldChrome,
-    nested::{register_rendered, RenderedPaths},
+    nested::{register_copies, register_rendered, RenderedPaths},
     prepared::PreparedField,
     Closure, ClosureCtx, ElementKind,
 };
 use crate::store::rendered::RenderedCollection;
 use crate::{Html, HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
-use serde_json::{json, Map, Value};
+use serde_json::json;
 
 impl Builder {
     pub(crate) fn render_with_context(&self, context: &ClosureCtx<'_>) -> Html {
@@ -110,7 +111,7 @@ impl Builder {
             });
         let header = self
             .block_header(block, kind, &block_ctx, plan)
-            .child(self.block_actions(prepared, ctx, identity, index, plan, &rendered));
+            .child(self.block_actions(prepared, ctx, identity, index, plan, rendered));
         shell.child(header).child(body).to_html()
     }
 
@@ -172,14 +173,24 @@ impl Builder {
         identity: &(String, String),
         index: usize,
         plan: &BlockPlan,
-        rendered: &RenderedPaths,
+        rendered: RenderedPaths,
     ) -> HtmlDiv {
-        let stored = rendered.project(stored_blocks(ctx, &prepared.name).get(index));
+        if plan.clone_payload {
+            let mut fields = rendered.fields();
+            fields.push("kind".to_string());
+            register_copies(ctx, &prepared.name, &identity.0, fields);
+        }
+        // 声明值渲染的块在 runtime 物化成 `{"id": key, "kind": kind}`，身份因此就是 key。
+        let located = stored_blocks(ctx, &prepared.name).get(index).map_or_else(
+            || Some(json!({"id": identity.0})),
+            crate::store::item_identity,
+        );
         let target = BlockTarget {
             name: &prepared.name,
             index,
             key: &identity.0,
             kind: &identity.1,
+            identity: located,
         };
         let reorder = self.reorder_name(ctx);
         let mut actions = HtmlDiv::new().class(ElementKind::BUILDER_ACTIONS.default_classes());
@@ -190,9 +201,9 @@ impl Builder {
             actions = actions.child(target.step(&reorder, "Move down", 1));
         }
         if plan.cloneable {
-            actions = actions.child(target.clone_button(&self.add_name(ctx), stored.as_ref()));
+            actions = actions.child(target.clone_button(&self.add_name(ctx)));
         }
-        actions.child(target.step(&self.delete_name(ctx), "Remove", 0))
+        actions.child(target.remove(&self.delete_name(ctx)))
     }
 
     /// picker 是一排平铺按钮。图标先于文字，两者共用同一个按钮，因此没有多列排布可言。
@@ -283,60 +294,4 @@ fn toggle_button() -> HtmlButton {
         .attr(":aria-expanded", "open")
         .aria("label", "Toggle block")
         .child(Html::text("Toggle"))
-}
-
-/// 一块的定位信息。`$field.*` 只认路径与下标，自定义动作则需要 key 与 kind 才能自己找回记录。
-struct BlockTarget<'a> {
-    name: &'a str,
-    index: usize,
-    key: &'a str,
-    kind: &'a str,
-}
-
-impl BlockTarget<'_> {
-    fn step(&self, action: &str, label: &str, direction: i8) -> HtmlButton {
-        let params = if action.starts_with("$field.") {
-            json!([self.name, self.index, direction])
-        } else {
-            json!([self.index, self.key, self.kind, direction])
-        };
-        button(label, action, &params)
-    }
-
-    /// 复制走新增动作：`$field.add` 收到对象会补一个新 `id` 并保留 `kind`，
-    /// 因此只需剥掉原 `id`，块类型自然跟着走。
-    fn clone_button(&self, action: &str, payload: Option<&Value>) -> HtmlButton {
-        let params = if action.starts_with("$field.") {
-            json!([self.name, without_identity(payload, self.kind)])
-        } else {
-            json!([self.index, self.key, self.kind])
-        };
-        button("Clone", action, &params)
-    }
-}
-
-fn button(label: &str, action: &str, params: &Value) -> HtmlButton {
-    HtmlButton::new()
-        .r#type("button")
-        .aria("label", label)
-        .data("livecell-click", action)
-        .data("livecell-params", encode(params))
-        .child(Html::text(label))
-}
-
-fn without_identity(payload: Option<&Value>, kind: &str) -> Value {
-    let mut entries: Map<String, Value> = match payload {
-        Some(Value::Object(entries)) => entries
-            .iter()
-            .filter(|(key, _)| key.as_str() != "id")
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect(),
-        _ => Map::new(),
-    };
-    entries.insert("kind".to_string(), json!(kind));
-    Value::Object(entries)
-}
-
-fn encode(params: &Value) -> String {
-    serde_json::to_string(params).expect("builder action params serialize")
 }

@@ -5,7 +5,7 @@ use super::item::{owned_items, simple_items, stored_items};
 use super::{ItemPlan, Repeater, RepeaterItem, RepeaterLayout};
 use crate::schema::{
     field::FieldChrome,
-    nested::{register_rendered, RenderedPaths},
+    nested::{register_copies, register_rendered, RenderedPaths},
     prepared::PreparedField,
     ClosureCtx, ElementKind, SchemaComponent,
 };
@@ -109,14 +109,25 @@ impl Repeater {
         control.to_html()
     }
 
+    /// 可复制的条目把渲染过的字段登记给 runtime，`$field.duplicate` 只复制这些字段。
     pub(super) fn item_actions<'a>(
         &self,
         prepared: &'a PreparedField<'_>,
         ctx: &ClosureCtx<'_>,
         index: usize,
         key: &'a str,
-        rendered: &RenderedPaths,
+        rendered: RenderedPaths,
+        plan: &ItemPlan,
     ) -> ItemActions<'a> {
+        if plan.clone_payload {
+            register_copies(ctx, &prepared.name, key, rendered.fields());
+        }
+        // 声明值渲染的条目在 runtime 物化成 `{"id": key}`，身份因此就是 key；一维数组的声明条目是 null，没有身份。
+        let identity = match stored_items(ctx, &prepared.name).get(index) {
+            Some(item) => crate::store::item_identity(item),
+            None if self.layout() != RepeaterLayout::Simple => Some(json!({"id": key})),
+            None => None,
+        };
         ItemActions {
             reorder: self.reorder_name(ctx),
             delete: self.delete_name(ctx),
@@ -124,7 +135,7 @@ impl Repeater {
             name: &prepared.name,
             index,
             key,
-            payload: rendered.project(stored_items(ctx, &prepared.name).get(index)),
+            identity,
         }
     }
 
@@ -148,7 +159,7 @@ impl Repeater {
                         item.schema.get(item_ctx).render(item_ctx)
                     });
                 let header = self.item_header(item, &item_ctx, plan).child(
-                    self.item_actions(prepared, ctx, index, key, &rendered)
+                    self.item_actions(prepared, ctx, index, key, rendered, plan)
                         .render(plan, ElementKind::REPEATER_ACTIONS),
                 );
                 item_shell(ElementKind::REPEATER_ITEM, prepared, key, plan)
@@ -201,8 +212,15 @@ impl Repeater {
                 item_shell(ElementKind::REPEATER_SIMPLE_ITEM, prepared, key, plan)
                     .child(build(&item_name).render_schema(&item_ctx))
                     .child(
-                        self.item_actions(prepared, ctx, index, key, &RenderedPaths::default())
-                            .render(plan, ElementKind::REPEATER_ACTIONS),
+                        self.item_actions(
+                            prepared,
+                            ctx,
+                            index,
+                            key,
+                            RenderedPaths::default(),
+                            plan,
+                        )
+                        .render(plan, ElementKind::REPEATER_ACTIONS),
                     )
                     .to_html()
             })

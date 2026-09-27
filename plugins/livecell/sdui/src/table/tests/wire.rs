@@ -1,7 +1,9 @@
-use super::support::{users, Render};
-use crate::table::records::Record;
-use crate::{ComponentEvent, ComponentOperation};
+use super::support::{rows, update, users, Render};
+use crate::table::records::{MemoryRecords, Record};
+use crate::table::{Table, TextColumn};
+use crate::{ComponentEvent, ComponentOperation, SchemaComponent};
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 fn call(target: &str, params: Vec<Value>) -> ComponentEvent {
     ComponentEvent {
@@ -48,6 +50,65 @@ async fn reorder_targets_outside_the_page_are_refused() {
     assert!(table
         .reorder(&call("$table.orders.$reorder", vec![json!(0), json!(1)]))
         .is_none());
+}
+
+/// 同一次渲染上先后点两个重排按钮：第一次重排落地后这一页的顺序变了，第二个按钮按它渲染时的
+/// key 找回自己的行，而不是挪动现在占着那个下标的行；key 已不在这一页时整条拒绝。
+#[tokio::test]
+async fn a_second_reorder_on_one_render_moves_the_row_it_was_rendered_for() {
+    let mut rendered = users(4).await;
+    let context = Render::empty();
+    let html = Table::make(&rendered)
+        .reorderable()
+        .column(TextColumn::make("name"))
+        .render_schema(&context.ctx())
+        .into_string();
+    let second_down = "data-livecell-params=\"[1,2,&quot;2&quot;]\"";
+    assert!(html.contains(second_down), "{html}");
+
+    // 第一个按钮把 `1` 下移之后，数据源按新顺序 2,1,3,4 返回这一页。
+    let mut moved = rows();
+    moved.swap(0, 1);
+    rendered.set_source(Arc::new(MemoryRecords::new(moved)));
+    rendered.load().await;
+    let target = rendered.reorder_action();
+    let second = rendered
+        .reorder(&call(&target, vec![json!(1), json!(2), json!("2")]))
+        .expect("the rendered row is still on the page");
+    assert_eq!((second.from(), second.to(), second.key()), (0, 1, "2"));
+    assert_eq!(second.keys(), ["1", "2", "3", "4"]);
+    assert!(rendered
+        .reorder(&call(&target, vec![json!(1), json!(2), json!("99")]))
+        .is_none());
+}
+
+/// 全选在应用时取这一页：同一次渲染上先翻页再点全选，选中的是翻到的那一页。
+#[tokio::test]
+async fn select_all_resolves_the_page_when_it_is_applied() {
+    let mut table = users(4).await;
+    let context = Render::empty();
+    let html = Table::make(&table)
+        .selectable()
+        .column(TextColumn::make("name"))
+        .render_schema(&context.ctx())
+        .into_string();
+    let start = html.find("request.update(...").expect("select all") + "request.update(...".len();
+    let end = start + html[start..].find(")\"").expect("call end");
+    let sent: Vec<Value> = serde_json::from_str(&html[start..end].replace("&quot;", "\"")).unwrap();
+    let path = sent[0].as_str().expect("target").to_string();
+
+    table
+        .handle_event(&update(&table.field_target("page"), json!(2)))
+        .await;
+    table.apply_event(&update(&path, sent[1].clone()));
+    let store = json!({"$table": {"users": {"selected": sent[1].clone()}}});
+    let applied = Render::new(store.clone());
+    assert_eq!(table.selected(&applied.ctx()), vec!["5", "6", "7"]);
+    assert_eq!(table.selection(&store), vec!["5", "6", "7"]);
+
+    table.apply_event(&update(&path, json!(["6"])));
+    let unchecked = json!({"$table": {"users": {"selected": ["6"]}}});
+    assert_eq!(table.selection(&unchecked), vec!["6"]);
 }
 
 /// 选中集合由浏览器写进 store，批量动作的求值根只能拿到当前页记录的 key：
