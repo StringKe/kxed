@@ -172,7 +172,7 @@ impl LivecellInbound {
             .layout
             .document(mounted.chrome.title_or(path), mounted)
             .to_html()
-            .map_err(|_| InboundFailure::Document)?;
+            .map_err(InboundFailure::Document)?;
         self.runtime
             .check_document_html(&document)
             .map_err(InboundFailure::Runtime)?;

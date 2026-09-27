@@ -5,7 +5,7 @@ use crate::errors;
 use crate::mesh::MeshAskError;
 use crate::metrics::ForwardOutcome;
 use bytes::Bytes;
-use kxed_livecell::{MountError, RuntimeError};
+use kxed_livecell::{DocumentError, MountError, RuntimeError};
 
 /// 转发失败的两个来源：wire 编码越界与 mesh ask 失败。HTTP 状态与 metric
 /// outcome 的映射只在这里发生。
@@ -46,7 +46,7 @@ pub(crate) enum InboundFailure {
     Mount(MountError),
     Runtime(RuntimeError),
     Wire,
-    Document,
+    Document(DocumentError),
     StreamGone,
     Payload,
 }
@@ -74,7 +74,7 @@ impl From<&InboundFailure> for LcReply {
         match error {
             InboundFailure::Mount(mount) => mount_reply(mount),
             InboundFailure::Runtime(runtime) => runtime_reply(runtime),
-            InboundFailure::Document | InboundFailure::Payload => LcReply::Inline {
+            InboundFailure::Document(_) | InboundFailure::Payload => LcReply::Inline {
                 http_status: 500,
                 session: None,
             },
@@ -89,7 +89,7 @@ pub(crate) fn error_body(error: &InboundFailure) -> Bytes {
     let message = match error {
         InboundFailure::Mount(mount) => errors::public_mount_message(mount),
         InboundFailure::Runtime(runtime) => errors::public_runtime_message(runtime),
-        InboundFailure::Document => "livecell document render failed".to_string(),
+        InboundFailure::Document(document) => errors::public_document_message(document),
         InboundFailure::Payload => "livecell payload invalid".to_string(),
         InboundFailure::Wire => ForwardWireError::Payload.message().to_string(),
         InboundFailure::StreamGone => "livecell stream expired".to_string(),
@@ -149,5 +149,54 @@ pub(crate) fn owner_outcome(outcome: &Result<(LcReply, Bytes), InboundFailure>) 
     match outcome {
         Ok((reply, _)) => reply_outcome(reply),
         Err(error) => reply_outcome(&LcReply::from(error)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+    use tracing::field::{Field, Visit};
+    use tracing::span::{Attributes, Id, Record};
+    use tracing::{Event, Metadata, Subscriber};
+
+    #[derive(Clone, Default)]
+    struct Warnings(Arc<Mutex<Vec<String>>>);
+
+    impl Visit for Warnings {
+        fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
+            let entry = format!("{}={value:?}", field.name());
+            self.0.lock().unwrap().push(entry);
+        }
+    }
+
+    impl Subscriber for Warnings {
+        fn enabled(&self, metadata: &Metadata<'_>) -> bool {
+            *metadata.level() == tracing::Level::WARN
+        }
+        fn new_span(&self, _: &Attributes<'_>) -> Id {
+            Id::from_u64(1)
+        }
+        fn record(&self, _: &Id, _: &Record<'_>) {}
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, event: &Event<'_>) {
+            event.record(&mut self.clone());
+        }
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+
+    #[test]
+    fn an_owner_side_document_failure_logs_its_cause_but_answers_with_the_fixed_text() {
+        let warnings = Warnings::default();
+        let body = tracing::subscriber::with_default(warnings.clone(), || {
+            error_body(&InboundFailure::Document(DocumentError::InvalidTag(
+                "bad tag".to_string(),
+            )))
+        });
+        let body = String::from_utf8(body.to_vec()).unwrap();
+        assert_eq!(body, r#"{"error":"livecell document render failed"}"#);
+        let logged = warnings.0.lock().unwrap().join(" ");
+        assert!(logged.contains("bad tag"), "{logged}");
     }
 }

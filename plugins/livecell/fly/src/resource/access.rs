@@ -59,6 +59,17 @@ where
         .await
 }
 
+/// 列表单行的终局裁决只收回这一行，旧快照里刚被删掉或转走的行不能拖垮整页；`Failed` 仍让本次检查失败。
+pub(crate) fn settle_row<T>(
+    decision: Result<T, ResourceError>,
+    withheld: T,
+) -> Result<T, ResourceError> {
+    match decision {
+        Err(error) if !error.is_retryable() => Ok(withheld),
+        decision => decision,
+    }
+}
+
 pub(super) fn authorize<'a, R: ResourceContract>(
     resource: &'a R,
     viewer: &'a Viewer,

@@ -3,11 +3,12 @@
 
 mod presentation;
 
-use crate::resource::access::{authorize, authorize_bounded};
+use crate::resource::access::{authorize, authorize_bounded, settle_row};
 use crate::resource::{
     actions::ActionState, page_message, records::ScopedRecords, ResourceAccess, ResourceContract,
     ResourceError, ResourceOperation, ResourcePage, ResourceRoutes, ACTION_DELETE,
 };
+use futures_util::FutureExt;
 use kxed_livecell_sdui::table::{MemoryRecords, SortDirection, TableEvent, TableQuery, TableState};
 use kxed_livecell_sdui::{
     cell_text, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html,
@@ -205,17 +206,16 @@ impl<R: ResourceContract> ListPage<R> {
             })
             .collect::<Result<Vec<_>, ResourceError>>()?;
         let resource = self.resource.as_ref();
-        let grants =
-            authorize_bounded(rows.iter().map(|(_, id)| resource.access(viewer, Some(id)))).await?;
+        let grants = authorize_bounded(rows.iter().map(|(_, id)| {
+            FutureExt::map(resource.access(viewer, Some(id)), |decision| {
+                settle_row(decision, ResourceAccess::none())
+            })
+        }))
+        .await?;
         let row_access: BTreeMap<String, ResourceAccess> =
             rows.into_iter().map(|(key, _)| key).zip(grants).collect();
         self.actions
-            .refresh(
-                self.resource.as_ref(),
-                viewer,
-                row_access.keys().cloned(),
-                true,
-            )
+            .refresh_rows(self.resource.as_ref(), viewer, row_access.keys().cloned())
             .await?;
         self.row_access = row_access;
         Ok(())

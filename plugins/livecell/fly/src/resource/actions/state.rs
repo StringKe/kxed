@@ -1,6 +1,7 @@
 use super::{ActionScope, ResourceAction};
-use crate::resource::access::authorize_bounded;
+use crate::resource::access::{authorize_bounded, settle_row};
 use crate::{ResourceContract, ResourceError};
+use futures_util::FutureExt;
 use kxed_livecell_sdui::{modal_scope, ComponentEvent, FormState, Viewer};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,6 +30,27 @@ impl ActionState {
         viewer: &Viewer,
         records: impl IntoIterator<Item = String>,
         bulk: bool,
+    ) -> Result<(), ResourceError> {
+        self.decide(resource, viewer, records, bulk, false).await
+    }
+
+    /// 列表页的行来自可能已过期的快照，某行的终局裁决只不授予该行动作，Page 动作的错误照常上抛。
+    pub async fn refresh_rows<R: ResourceContract>(
+        &mut self,
+        resource: &R,
+        viewer: &Viewer,
+        records: impl IntoIterator<Item = String>,
+    ) -> Result<(), ResourceError> {
+        self.decide(resource, viewer, records, true, true).await
+    }
+
+    async fn decide<R: ResourceContract>(
+        &mut self,
+        resource: &R,
+        viewer: &Viewer,
+        records: impl IntoIterator<Item = String>,
+        bulk: bool,
+        settle_rows: bool,
     ) -> Result<(), ResourceError> {
         let mut allowed: BTreeMap<String, BTreeSet<Option<String>>> = BTreeMap::new();
         for action in &self.actions {
@@ -63,7 +85,16 @@ impl ActionState {
         }
         // 各 (动作, 记录) 裁决互相独立，限量并发发起，既不按乘积串行等待，也不一次占满连接池。
         let decisions = authorize_bounded(checks.iter().map(|(action, record)| {
-            resource.authorize_action(viewer, &action.name, record.map(|(_, id)| id))
+            let row = settle_rows && record.is_some();
+            resource
+                .authorize_action(viewer, &action.name, record.map(|(_, id)| id))
+                .map(move |decision| {
+                    if row {
+                        settle_row(decision, false)
+                    } else {
+                        decision
+                    }
+                })
         }))
         .await?;
         let mut keys = BTreeSet::new();

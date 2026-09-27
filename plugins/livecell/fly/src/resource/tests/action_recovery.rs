@@ -144,6 +144,52 @@ async fn a_retryable_reload_failure_after_a_view_action_keeps_the_page_usable() 
         .contains("Again"));
 }
 
+/// 表格快照里的一行被并发删除后，该行的 NotFound 只收回这一行，其余行的 modal 输入与动作照常可用。
+#[tokio::test]
+async fn a_row_deleted_behind_the_list_snapshot_only_withholds_that_row() {
+    let notes = Notes::seed();
+    for id in [1, 2] {
+        notes.allow_action("rename", Some(id), true);
+    }
+    let viewer = Viewer::anonymous();
+    let runtime = runtime_for(&notes);
+    let mounted = runtime.mount("/notes", None, viewer.clone()).await.unwrap();
+    notes.vanish(2);
+    let key = ResourceAction::new("rename", ActionScope::Record).key(Some("1"));
+    let field = format!("field:{}", modal_field(&key, "title"));
+    let typed = runtime
+        .handle(
+            message(
+                &mounted,
+                "typed",
+                mounted.revision,
+                vec![update(&field, json!("Kept"))],
+                vec![],
+            ),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    assert_eq!(typed.error, None);
+    let effects = serde_json::to_string(&typed.effects).unwrap();
+    assert!(!effects.contains("Note not found"), "{effects}");
+    let renamed = runtime
+        .handle(
+            message(
+                &mounted,
+                "renamed",
+                typed.revision,
+                vec![],
+                vec![call("$resource.action.rename", vec![json!("1")])],
+            ),
+            &viewer,
+        )
+        .await
+        .unwrap();
+    assert_eq!(renamed.error, None);
+    assert_eq!(notes.titles(), ["Kept"]);
+}
+
 /// 权限查询暂时失败只拒绝那一次事件，页面不固定成拒绝态，恢复后同一页面照常写入。
 #[tokio::test]
 async fn a_retryable_access_failure_skips_one_event_and_keeps_the_page_usable() {

@@ -18,6 +18,7 @@ pub(crate) struct WsOwner {
     seen: Mutex<Vec<&'static str>>,
     channel: Mutex<Option<u64>>,
     epoch: Mutex<Option<Value>>,
+    connect_delay: Mutex<Duration>,
 }
 
 impl WsOwner {
@@ -26,7 +27,13 @@ impl WsOwner {
             seen: Mutex::new(Vec::new()),
             channel: Mutex::new(None),
             epoch: Mutex::new(None),
+            connect_delay: Mutex::new(Duration::ZERO),
         })
+    }
+
+    /// 模拟负载高的 owner：已登记握手但回复晚于接入节点的 ask 超时。
+    pub(crate) fn delay_connect(&self, delay: Duration) {
+        *self.connect_delay.lock().unwrap() = delay;
     }
 
     fn count(&self, op: &str) -> usize {
@@ -117,7 +124,11 @@ impl MailboxHandler for WsOwner {
                 *self.epoch.lock().unwrap() = Some(header["epoch"].clone());
                 self.seen.lock().unwrap().push("Connect");
                 let body = owner_frame(&payload, 7);
-                Box::pin(async move { Ok(reply(META_OK, body)) })
+                let delay = *self.connect_delay.lock().unwrap();
+                Box::pin(async move {
+                    tokio::time::sleep(delay).await;
+                    Ok(reply(META_OK, body))
+                })
             }
             "Message" => {
                 self.seen.lock().unwrap().push("Message");

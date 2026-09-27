@@ -213,3 +213,31 @@ async fn foreign_websocket_is_proxied_to_the_owner_and_pushes_return() {
     owner.wait_for("Detach", 1).await;
     running.shutdown().await.unwrap();
 }
+
+/// 握手 ask 在接入节点超时时 owner 可能已 attach 并起了推送泵：接入节点放弃握手的同时必须补发 Detach。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_timed_out_proxy_handshake_still_detaches_on_the_owner() {
+    let owner = WsOwner::new();
+    owner.delay_connect(Duration::from_secs(2));
+    let peer = ws_peer_fabric(0xBEEF, owner.clone()).await;
+    let seed = peer.gossip_advertise().unwrap().to_string();
+    let running = support::start_app(
+        config_with(&[
+            ("fabric.seeds", json!([seed])),
+            ("fabric.placement.quorum", json!(2)),
+            ("livecell.forward.timeout", json!("300ms")),
+        ]),
+        plugin(),
+    )
+    .await;
+    wait_convergence(&peer).await;
+    let foreign = format!("{}0123456789abcdef0123456789abcdef", peer_tag(&peer));
+    let (mut socket, _) =
+        tokio_tungstenite::connect_async(format!("ws://{}/_livecell", running.http))
+            .await
+            .expect("WebSocket upgrade");
+    ws_send(&mut socket, &connect_frame(&foreign)).await;
+    owner.wait_for("Connect", 1).await;
+    owner.wait_for("Detach", 1).await;
+    running.shutdown().await.unwrap();
+}

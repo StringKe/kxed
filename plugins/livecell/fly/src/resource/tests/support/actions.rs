@@ -23,7 +23,25 @@ pub(super) fn definitions() -> Vec<ResourceAction> {
     .collect()
 }
 
+impl super::NotesData {
+    pub(super) fn check_present(&self, id: Option<&u64>) -> Result<(), ResourceError> {
+        match id {
+            Some(id) if self.vanished.contains(id) => {
+                Err(ResourceError::not_found("Note not found"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 impl Notes {
+    /// 模拟另一位管理员删除记录：已加载的表格快照仍含这一行，之后对它的裁决返回 NotFound。
+    pub fn vanish(&self, id: u64) {
+        let mut data = self.data();
+        data.rows.retain(|row| Self::record_id(row) != id);
+        data.vanished.insert(id);
+    }
+
     /// 下一次改名动作成功后，接下来的 `count` 次 `access` 以可重试错误失败，模拟写后重载时连接瞬断。
     pub fn fail_access_after_action(&self, count: u32) {
         self.data().access_failures_after_action = count;

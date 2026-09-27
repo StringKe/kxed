@@ -33,6 +33,7 @@ pub struct NotesData {
     pub load_failures: u32,
     pub access_failures: u32,
     pub access_failures_after_action: u32,
+    pub vanished: std::collections::BTreeSet<u64>,
     pub access_load: load::InFlight,
     pub action_load: load::InFlight,
 }
@@ -197,6 +198,7 @@ impl ResourceContract for Notes {
                 data.access_failures -= 1;
                 return Err(ResourceError::failed("Permissions unavailable"));
             }
+            data.check_present(id)?;
             Ok(id
                 .and_then(|id| data.record_access.get(id).copied())
                 .unwrap_or(data.access))
@@ -303,6 +305,7 @@ impl ResourceContract for Notes {
             if self.data().action_authorization_failure {
                 return Err(ResourceError::denied("Action permissions unavailable"));
             }
+            self.data().check_present(id)?;
             Ok(self
                 .data()
                 .action_access

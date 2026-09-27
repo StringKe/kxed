@@ -28,17 +28,12 @@ pub(super) async fn run(
     };
     // 代理会话的限流 key 是本机通道号：不采信任何客户端 header，也不让全节点
     // 的代理会话挤在同一个桶里。
-    let Ok(admission) = forward.admit_session(registration.channel()).await else {
+    let channel = registration.channel();
+    let Ok(admission) = forward.admit_session(channel).await else {
         return Ok(());
     };
     let reply = forward
-        .ask_socket(
-            owner,
-            LcOp::Connect,
-            registration.channel(),
-            &viewer,
-            Bytes::from(raw),
-        )
+        .ask_socket(owner, LcOp::Connect, channel, &viewer, Bytes::from(raw))
         .await;
     drop(admission);
     let echo = TrackedPage {
@@ -53,7 +48,11 @@ pub(super) async fn run(
                 let _ = send_body(&socket, runtime.as_ref(), &body).await;
                 return Ok(());
             }
-            Outcome::Close => return Ok(()),
+            // ask 超时或 Stream 拉取失败时 owner 可能已 attach 并起了推送泵，不能留到 ttl 才回收。
+            Outcome::Close => {
+                detach(&forward, owner, &registration);
+                return Ok(());
+            }
         };
     let mut tracked = echo;
     if let Some(next) = reply_probe(&handshake) {
@@ -64,10 +63,7 @@ pub(super) async fn run(
         .await
         .is_err()
     {
-        // Detach 必须是同步 tell：浏览器 Close 已让连接 terminate，包装层随时
-        // 可能放弃 handler future，await 上的 ask 会被连着 future 一起丢弃；
-        // owner 侧 ttl 回收是 tell 丢失时的兜底。
-        let _ = forward.tell_socket(owner, LcOp::Detach, registration.channel(), Bytes::new());
+        detach(&forward, owner, &registration);
         return Ok(());
     }
     let deps = ProxyDeps {
@@ -258,9 +254,12 @@ async fn proxy_session(deps: ProxyDeps) {
             }
         }
     }
-    // Detach 必须是同步 tell：浏览器 Close 已让连接 terminate，包装层随时
-    // 可能放弃 handler future，await 上的 ask 会被连着 future 一起丢弃；
-    // owner 侧 ttl 回收是 tell 丢失时的兜底。
+    detach(&forward, owner, &registration);
+}
+
+/// Detach 必须是同步 tell：浏览器 Close 已让连接 terminate，包装层随时可能放弃 handler future，
+/// await 上的 ask 会连着 future 一起丢弃。owner 对不存在的 attachment 空操作，ttl 回收兜底 tell 丢失。
+fn detach(forward: &LivecellForward, owner: OwnerId, registration: &ChannelRegistration) {
     let _ = forward.tell_socket(owner, LcOp::Detach, registration.channel(), Bytes::new());
 }
 

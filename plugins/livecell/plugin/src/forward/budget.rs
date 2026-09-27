@@ -1,6 +1,7 @@
 //! 接入节点侧背压：并发闸 try_acquire 失败直接 503 不排队，令牌桶按来源分桶。
 
-use std::hash::{Hash, Hasher};
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
@@ -23,6 +24,8 @@ pub(crate) struct AdmissionGate {
     source_rps: f64,
     source_burst: f64,
     sources: Mutex<Vec<SourceBucket>>,
+    /// 每进程随机密钥：落桶不可离线预测，攻击者无法构造与指定受害者同桶的来源字符串。
+    bucket_hasher: RandomState,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +56,7 @@ impl AdmissionGate {
                 };
                 SOURCE_BUCKETS
             ]),
+            bucket_hasher: RandomState::new(),
         }
     }
 
@@ -111,13 +115,19 @@ impl AdmissionGate {
         Ok(Admission { _permit: permit })
     }
 
+    fn bucket_index(&self, key: &str) -> usize {
+        let bytes = key.as_bytes();
+        let truncated = &bytes[..bytes.len().min(MAX_SOURCE_BYTES)];
+        (self.bucket_hasher.hash_one(truncated) % SOURCE_BUCKETS as u64) as usize
+    }
+
     fn take_token(&self, key: &str) -> Option<()> {
         self.try_token(key).ok()
     }
 
     /// 取不到令牌时返回补足一枚令牌还需的时长，等待方据此一次睡够而不是轮询。
     fn try_token(&self, key: &str) -> Result<(), Duration> {
-        let index = bucket_index(key);
+        let index = self.bucket_index(key);
         let mut sources = self.sources.lock().expect("Livecell source buckets");
         let bucket = &mut sources[index];
         let now = Instant::now();
@@ -137,14 +147,6 @@ impl AdmissionGate {
 /// 连带把同进程的 HTTP 命令面一起压到 503。
 fn session_inflight(max_inflight: usize) -> usize {
     (max_inflight / 2).max(1)
-}
-
-fn bucket_index(key: &str) -> usize {
-    let bytes = key.as_bytes();
-    let truncated = &bytes[..bytes.len().min(MAX_SOURCE_BYTES)];
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    truncated.hash(&mut hasher);
-    (hasher.finish() % SOURCE_BUCKETS as u64) as usize
 }
 
 pub(crate) struct Admission {
@@ -221,5 +223,24 @@ mod tests {
             .admit_wait("session-1", Duration::from_secs(2))
             .await
             .is_ok());
+    }
+
+    #[test]
+    fn a_collision_found_against_one_process_does_not_carry_to_another() {
+        let probe = AdmissionGate::new(1, 1);
+        let victim = probe.bucket_index("198.51.100.7");
+        let colliding: Vec<String> = (0u32..)
+            .map(|index| format!("attacker-{index}"))
+            .filter(|key| probe.bucket_index(key) == victim)
+            .take(8)
+            .collect();
+        let target = AdmissionGate::new(1, 1);
+        let victim = target.bucket_index("198.51.100.7");
+        assert!(
+            colliding
+                .iter()
+                .any(|key| target.bucket_index(key) != victim),
+            "离线算出的同桶来源不应在另一个进程里仍与受害者同桶"
+        );
     }
 }

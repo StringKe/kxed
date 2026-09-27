@@ -12,14 +12,18 @@ pub(super) fn runtime_error_response(error: RuntimeError) -> axum::response::Res
     (status, Json(serde_json::json!({ "error": message }))).into_response()
 }
 
-/// 与 owner 侧 `InboundFailure::Document` 同一段文案，本地与转发首屏失败对浏览器同形。
 pub(super) fn document_error_response(error: &DocumentError) -> axum::response::Response {
-    let message = redact("livecell document render failed", error);
+    let message = public_document_message(error);
     (
         StatusCode::INTERNAL_SERVER_ERROR,
         Json(serde_json::json!({ "error": message })),
     )
         .into_response()
+}
+
+/// 本地首屏与 owner 侧转发首屏共用：浏览器文案同形，原因都进渲染所在进程的日志。
+pub(crate) fn public_document_message(error: &DocumentError) -> String {
+    redact("livecell document render failed", error)
 }
 
 pub(super) fn mount_error_response(error: MountError) -> axum::response::Response {
