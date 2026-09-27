@@ -1,4 +1,6 @@
-use crate::connections::{abort_and_join, await_connected, close_pool, ConnectionTasks, Reclaimed};
+use crate::connections::{
+    abort_and_join, abort_on_shutdown, await_connected, close_pool, ConnectionTasks, Reclaimed,
+};
 use crate::health::{probe, HealthGate, HealthWatch};
 use crate::RedisConfig;
 use fred::clients::Pool;
@@ -113,12 +115,7 @@ impl Plugin for RedisPlugin {
                 Some(pool) if pool.clients().iter().all(|client| client.is_connected()) => {
                     close_pool(pool.quit(), tasks, limit).await
                 }
-                _ => abort_and_join(tasks)
-                    .await
-                    .errors
-                    .into_iter()
-                    .next()
-                    .map_or(Ok(()), Err),
+                _ => abort_on_shutdown(tasks).await,
             }
         })
     }
@@ -127,7 +124,7 @@ impl Plugin for RedisPlugin {
 #[cfg(test)]
 mod tests {
     use super::RedisPlugin;
-    use crate::connections::{await_connected, close_pool, ConnectionTasks};
+    use crate::connections::{abort_on_shutdown, await_connected, close_pool, ConnectionTasks};
     use fred::types::ConnectHandle;
     use kxed_core::plugin::PluginError;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -229,6 +226,28 @@ mod tests {
             other => panic!("expected the quit timeout with the task panic attached, got {other}"),
         };
         assert_eq!(primary.to_string(), "redis shutdown timed out");
+        assert_eq!(errors.len(), 1);
+        assert!(errors[0].to_string().contains("panicked"), "{}", errors[0]);
+        assert!(aborted.load(Ordering::Acquire), "the live task is aborted");
+    }
+
+    #[tokio::test]
+    async fn an_abort_shutdown_reports_every_panicked_connection_task() {
+        let aborted = Arc::new(AtomicBool::new(false));
+        let mut tasks = vec![pending_task(&aborted).await];
+        for _ in 0..2 {
+            let panicked: ConnectHandle = tokio::spawn(async { panic!("router task crashed") });
+            while !panicked.is_finished() {
+                tokio::task::yield_now().await;
+            }
+            tasks.push(panicked);
+        }
+        let error = abort_on_shutdown(tasks).await.unwrap_err();
+        let (primary, errors) = match error {
+            PluginError::Rollback { primary, errors } => (primary, errors),
+            other => panic!("expected both task panics, got only {other}"),
+        };
+        assert!(primary.to_string().contains("panicked"), "{primary}");
         assert_eq!(errors.len(), 1);
         assert!(errors[0].to_string().contains("panicked"), "{}", errors[0]);
         assert!(aborted.load(Ordering::Acquire), "the live task is aborted");

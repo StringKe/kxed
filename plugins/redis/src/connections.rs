@@ -87,6 +87,23 @@ pub(crate) async fn abort_and_join(tasks: Vec<ConnectHandle>) -> Reclaimed {
     reclaimed
 }
 
+/// 跳过 QUIT 的停机路径：首个 panic 作首因，其余 panic 附带在 `Rollback` 里，不丢弃。
+pub(crate) async fn abort_on_shutdown(tasks: Vec<ConnectHandle>) -> PluginResult {
+    let mut errors = abort_and_join(tasks).await.errors.into_iter();
+    let Some(primary) = errors.next() else {
+        return Ok(());
+    };
+    let errors: Vec<PluginError> = errors.collect();
+    Err(if errors.is_empty() {
+        primary
+    } else {
+        PluginError::Rollback {
+            primary: Box::new(primary),
+            errors,
+        }
+    })
+}
+
 /// `quit` 由调用方传入 `Pool::quit()`；quit 失败时首因是 quit 错误，abort 后回收到的 task panic 作附带错误。
 pub(crate) async fn close_pool(
     quit: impl Future<Output = Result<(), Error>>,
