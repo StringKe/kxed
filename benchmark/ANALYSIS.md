@@ -95,8 +95,9 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 | --- | --- |
 | `1ce46acf`，10 台分机矩阵 | 212,792（3 轮 209,915 至 217,869） |
 | `1ce46acf`，test-01 本机放置 | 221,685、213,720 |
+| `4ce8a5ab`，10 台分机矩阵 | 220,007 |
 
-吞吐为 `ef4629c9` 的 1.11 倍，仍只有 `8c025604^` 的约 0.47 倍，每次调用 CPU 约 4.4us，同轮 Tokio 对照约 2.0us。剩余成本在编解码、`run_local_until` 的期限与 panic 收口、操作者作用域之间如何分配没有测量，为 UNKNOWN。
+吞吐为 `ef4629c9` 的 1.11 至 1.15 倍，仍只有 `8c025604^` 的约 0.47 至 0.49 倍，每次调用 CPU 约 4.3 至 4.4us，同轮 Tokio 对照约 2.0us。`4ce8a5ab` 的结果见 [2026-09-27 `4ce8a5ab` 记录](../docs/verification/2026-09-27-aws-4ce8a5a.md#b585本机-dispatch-轻量调用)。剩余成本在编解码、`run_local_until` 的期限与 panic 收口、操作者作用域之间如何分配没有测量，为 UNKNOWN。
 
 本机有负载时仍走完整选路。每 App 2 或 4 线程时 N=2 没有下降，单核上任何额外工作都会直接降低吞吐。
 
@@ -229,7 +230,7 @@ test-01 上本机放置、每个版本 3 次 `kxed-gates --single-process`，每
 
 - F2 接纳在 `dc39ec3a` 下降 6.2%。该提交让 Task 与 Cron 按提交者身份执行，Task 存储增加审计列，每次接纳多写这些列。
 - F1d 的下降分三段：`dc39ec3a` 约 2.3%，`dc39ec3a` 之后到 `dbc1ffc7` 之间约 2.2%，`1d3c0249` 约 2.4%。中间一段的提交没有定位，为 UNKNOWN。
-- F3 在 `1d3c0249` 下降 14%。该提交恢复 lease 索引，并让领取按 ordinal 分段读取图。SQLite 上哪一部分造成下降没有拆分，为 UNKNOWN。
+- F3 在 `1d3c0249` 下降 14%。该提交恢复 lease 索引，并让领取按 ordinal 分段读取图。`4ce8a5ab` 把 SQLite 的分段读取改为一条带 ordinal 范围的聚合语句后，10 台 `--single-process` 的 F3 均值从 410.1 升到 499.4 child/s，见 [2026-09-27 `4ce8a5ab` 记录](../docs/verification/2026-09-27-aws-4ce8a5a.md#sqlite-f3)。该次没有在 test-01 上做同机 A/B，相对 `272b04a` 的差异是否消除为 UNKNOWN。
 - B1 到 `dbc1ffc7` 为止都在 2.37M 以上，`6833a6ea` 及之后的 4 个版本为 2.30M 至 2.35M。下降约 2% 至 4%，发生在 `dbc1ffc7` 之后、`6833a6ea` 及之前的 80 个提交里，具体提交为 UNKNOWN。`6833a6ea` 之后各版本的差异在 3 次测量的范围内。
 
 二分共 6 个测量点，序号为 `272b04a..0bcf2b0d` 中的位置。受步数限制，F1d 中间段与 B1 的范围没有继续缩小。
@@ -315,6 +316,23 @@ AWS 复测见 [2026-09-27 记录](../docs/verification/2026-09-27-aws.md#b11sql-
 - slow log（`long_query_time=0.2`）在一次失败运行中记录 25 条语句，都是按主键的单行写入或 `SELECT … FOR UPDATE`：结果结算的 `UPDATE … SET state = 6`、map 完成的 `SET state = 2` 与租约核对。`Rows_examined` 都是 1，`Lock_time` 为 0.20 至 0.49s，几乎等于 `Query_time`，时间花在等待行锁。领取语句本身没有超过 0.2s。持锁的事务与超过期限的领取由哪些语句组成为 UNKNOWN，需要在 MySQL 上对领取事务逐语句计时或采集 `performance_schema.data_lock_waits`。
 
 去掉 `1d3c0249` 后 MapReduce N=4 与 N=10 仍只有领取修复前较早 binary 的 0.515 与 0.671 倍，这部分 B586 没有修复。
+
+`4ce8a5ab` 保留 ordinal 分段，但 MySQL 与 SQLite 每段改用一条带 ordinal 范围的聚合语句：child 链接左连接任务记录后按图分组，每张图每段只返回一行，用条数与首尾 ordinal 核对范围内没有缺失；PostgreSQL 仍读两条单表结果。同一 AWS 环境、新建的 MySQL 实例上连续运行 3 次完整矩阵，见 [2026-09-27 `4ce8a5ab` 记录](../docs/verification/2026-09-27-aws-4ce8a5a.md#b589mysql-领取分段聚合)：
+
+| 测量 | `0bcf2b0d` | `0bcf2b0d` 去掉 `1d3c0249` | `4ce8a5ab`，3 次 |
+| --- | ---: | ---: | ---: |
+| 矩阵结果 | 3 次 FAIL | PASS | 3 次 PASS，存储错误 0 |
+| Normal N=1，Task/s | 104.98 至 106.39 | 93.74 | 115.37 至 117.17 |
+| Normal N=10，Task/s | 无结果 | 641.71 | 574.63 至 611.50 |
+| MapReduce N=1，child/s | 35.80 至 42.50 | 104.91 | 107.17 至 111.07 |
+| MapReduce N=4，child/s | 60.99（1 次） | 191.55 | 169.74 至 180.10 |
+| MapReduce N=10，child/s | 无结果 | 258.71 | 246.11 至 293.62 |
+| MapReduce N=1 children 阶段，ms | 10,874.25 至 12,860.81 | 4,630.87 | 4,381.20 至 4,577.70 |
+| 稳态 MapReduce N=1 的 App CPU，% | 23.2 | 无同口径结果 | 81.3 至 84.2 |
+
+- `1d3c0249` 在 MySQL 上引入的领取存储错误与 N=1 回退没有复现，MapReduce N=1 为 `0bcf2b0d` 的约 3.1 倍，prepare、map、reduce 阶段回到 PostgreSQL 同一 N 的水平。
+- `0bcf2b0d` 的 App 在 MapReduce N=1 只用 23% CPU，slow log 显示结算与状态写入在等待行锁；`4ce8a5ab` 的 App CPU 升到 81% 以上。本次没有开启 slow log，聚合语句如何缩短这些行锁等待没有直接测量，为 UNKNOWN。
+- MapReduce N=4 与 N=10 仍只有领取修复前较早 binary 的 0.46 至 0.48 与 0.64 至 0.76 倍，N=4 只有 N=1 的 1.53 至 1.64 倍；N=10 的 map 阶段为 158.62ms，是 PostgreSQL 同 N 的 3.0 倍，稳态 App CPU 在 N=4 只有 174.7%。B586 的 N≥4 部分仍未修复，锁与语句的分项为 UNKNOWN。
 
 ## PostgreSQL 的双峰吞吐与 root 锁
 

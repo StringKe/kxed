@@ -6,6 +6,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-09-27 AWS 4ce8a5a](2026-09-27-aws-4ce8a5a.md) | `4ce8a5abc3cc09f9df7be3cdecc23f9e4672854a`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 `0bcf2b0d` 逐项对比、MySQL 领取分段聚合（B589）后 3 次矩阵、SQLite F3 恢复、Resident、dispatch 与 HTTP 复测 |
 | [2026-09-27 AWS 0bcf2b0](2026-09-27-aws-0bcf2b0.md) | `1ce46acfc5f27bc4e969cc2ddefd668aafff76a4`，binary 在 `0bcf2b0d` 构建且逐字节一致，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 `ef4629c9` 逐项对比、MySQL 领取错误复现与 `1d3c0249` 归因、PostgreSQL 20 次矩阵、Resident R7 复测、`272b04a` 同机 A/B 与二分、dispatch、HTTP 与 Presence drain 复测 |
 | [2026-09-27 AWS](2026-09-27-aws.md) | `ef4629c9c6e72a19eebdc052f373fe6dedae7647`，另列 binary 摘要 | AWS 10 台 1 vCPU 测试机的完整 release 矩阵与 2026-09-24 逐项对比、Resident R7 失败根因、SQL 领取修复后的恢复幅度、`272b04a` 同机 A/B、dispatch 与 Event 退化定位 |
 | [2026-09-25 领取跳过被锁 root](2026-09-25-claim-contended-root.md) | `3b99e99` 加领取改动，基线同图读取快照对照，另列 binary 摘要 | AWS PostgreSQL 18 上领取在 root 被锁时同页继续取行并整图排除前后的领取超时次数与 MapReduce 吞吐 |
