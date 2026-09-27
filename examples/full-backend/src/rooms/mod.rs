@@ -231,11 +231,13 @@ fn bad_request(message: String) -> AppErr {
 }
 
 /// 到这里的 `Unavailable` 与 `Busy` 已经过框架的有界重试，是「当前确实没有可用
-/// owner」而不是一次瞬时抖动，按 503 交给调用方退避，不在 handler 里再套一层循环。
+/// owner」而不是一次瞬时抖动；`Superseded` 表示本调用未执行完成，合同标为可重试。
+/// 三者都按 503 交给调用方退避，不在 handler 里再套一层循环。
 fn call_error(error: ResidentCallError<String>) -> AppErr {
     let status = match error {
         ResidentCallError::Unavailable
         | ResidentCallError::Busy
+        | ResidentCallError::Superseded
         | ResidentCallError::Timeout
         | ResidentCallError::Interrupted
         | ResidentCallError::Closed => StatusCode::SERVICE_UNAVAILABLE,
@@ -247,4 +249,15 @@ fn call_error(error: ResidentCallError<String>) -> AppErr {
 
 fn text(error: impl std::fmt::Display) -> String {
     error.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_superseded_call_is_a_retryable_503() {
+        let error = call_error(ResidentCallError::Superseded);
+        assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
 }

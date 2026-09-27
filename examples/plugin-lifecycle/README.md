@@ -44,7 +44,7 @@ done
 wait
 ```
 
-接纳返回 `202 Accepted`，业务容量已满返回可见的 `429 Too Many Requests`，生命周期已经关门则返回 `503 Service Unavailable`。已接纳 work 是最长 3 秒的有限 future，退出时由同一个 Plugin task registry 在全局 shutdown deadline 内等待。普通 HTTP 请求不会被转换成 Plugin task。
+接纳返回 `202 Accepted`，业务容量已满返回可见的 `429 Too Many Requests`，生命周期已经关门则返回 `503 Service Unavailable`。已接纳 work 是最长 3 秒的有限 future，同时等待 `PluginStopToken`：drain 取消 stop token 后，未完成的 work 立即结束并计入 `/` 返回的 `work_cancelled`，不占用 shutdown deadline；同一个 Plugin task registry 负责等它退出。普通 HTTP 请求不会被转换成 Plugin task。
 
 向进程发送 SIGTERM 后，stdout 的 custom lifecycle 后缀应为：
 
@@ -66,4 +66,4 @@ cargo clippy --locked -p kxed-example-plugin-lifecycle --all-targets -- -D warni
 cargo xtask code-shape
 ```
 
-单元测试通过 facade 的 `kxed::testing::PluginHarness` 启动同一组三个 Plugin，验证 ready 状态、managed work 完成、反向 drain/shutdown 顺序和最终 `Stopped` lifecycle。它断言运行行为，不读取或匹配源代码内容。
+单元测试通过 facade 的 `kxed::testing::PluginHarness` 启动同一组三个 Plugin，验证 ready 状态、managed work 完成、在途 work 响应 stop token 后在 shutdown 预算内结束、反向 drain/shutdown 顺序和最终 `Stopped` lifecycle。它断言运行行为，不读取或匹配源代码内容。

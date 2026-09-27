@@ -855,11 +855,13 @@ fn room_ref(room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
 }
 
 /// 到这里的 `Unavailable` 与 `Busy` 已经过框架的有界重试，是「当前确实没有
-/// 可用 owner」，按 503 交给调用方退避，不在 handler 里再套一层循环。
+/// 可用 owner」；`Superseded` 表示本调用未执行完成，合同标为可重试。
+/// 三者都按 503 交给调用方退避，不在 handler 里再套一层循环。
 fn call_error(error: ResidentCallError<String>) -> AppErr {
     let status = match error {
         ResidentCallError::Unavailable
         | ResidentCallError::Busy
+        | ResidentCallError::Superseded
         | ResidentCallError::Timeout
         | ResidentCallError::Interrupted
         | ResidentCallError::Closed => StatusCode::SERVICE_UNAVAILABLE,

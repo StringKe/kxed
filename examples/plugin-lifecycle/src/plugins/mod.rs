@@ -1,6 +1,6 @@
 use kxed::plugin::{
     Plugin, PluginBuild, PluginDependencies, PluginDrain, PluginFuture, PluginReady, PluginResult,
-    PluginShutdown, PluginStart, PluginTasks,
+    PluginShutdown, PluginStart, PluginStopToken, PluginTasks,
 };
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -14,6 +14,7 @@ pub struct LifecycleState {
     service_ticks: AtomicU64,
     work_started: AtomicU64,
     work_completed: AtomicU64,
+    work_cancelled: AtomicU64,
     active_work: AtomicUsize,
     lifecycle: Mutex<Vec<&'static str>>,
 }
@@ -25,6 +26,7 @@ pub struct StatusSnapshot {
     service_ticks: u64,
     work_started: u64,
     work_completed: u64,
+    work_cancelled: u64,
     active_work: usize,
     lifecycle: Vec<&'static str>,
 }
@@ -36,6 +38,7 @@ impl LifecycleState {
             service_ticks: self.service_ticks.load(Ordering::Relaxed),
             work_started: self.work_started.load(Ordering::Relaxed),
             work_completed: self.work_completed.load(Ordering::Relaxed),
+            work_cancelled: self.work_cancelled.load(Ordering::Relaxed),
             active_work: self.active_work.load(Ordering::Acquire),
             lifecycle: self
                 .lifecycle
@@ -74,6 +77,7 @@ impl Drop for ActiveWork {
 
 pub struct WorkControl {
     tasks: PluginTasks,
+    stop: PluginStopToken,
     capacity: Arc<kxed::tokio::sync::Semaphore>,
     next_id: AtomicU64,
 }
@@ -85,9 +89,10 @@ pub enum WorkAdmission {
 }
 
 impl WorkControl {
-    fn new(tasks: PluginTasks) -> Self {
+    fn new(tasks: PluginTasks, stop: PluginStopToken) -> Self {
         Self {
             tasks,
+            stop,
             capacity: Arc::new(kxed::tokio::sync::Semaphore::new(WORK_CAPACITY)),
             next_id: AtomicU64::new(1),
         }
@@ -98,11 +103,19 @@ impl WorkControl {
             return WorkAdmission::Full;
         };
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let stop = self.stop.clone();
         let result = self.tasks.spawn(format!("manual-work-{id}"), async move {
             let _permit = permit;
             let _active = state.begin_work();
-            kxed::tokio::time::sleep(Duration::from_millis(millis)).await;
-            state.work_completed.fetch_add(1, Ordering::Relaxed);
+            // WHY: drain 先 request_stop 再等 work，不响应 stop 的 work 会占满停机期限直到被 abort
+            kxed::tokio::select! {
+                _ = stop.cancelled() => {
+                    state.work_cancelled.fetch_add(1, Ordering::Relaxed);
+                }
+                _ = kxed::tokio::time::sleep(Duration::from_millis(millis)) => {
+                    state.work_completed.fetch_add(1, Ordering::Relaxed);
+                }
+            }
             Ok(())
         });
         match result {
@@ -207,7 +220,7 @@ impl Plugin for WorkPlugin {
         Box::pin(async move {
             let state = ctx.state::<LifecycleState>()?;
             state.record("work:start");
-            ctx.provide(WorkControl::new(ctx.tasks()?))?;
+            ctx.provide(WorkControl::new(ctx.tasks()?, ctx.stop_token()))?;
             let service_state = state.clone();
             let stop = ctx.stop_token();
             ctx.spawn("heartbeat-service", async move {
@@ -254,76 +267,4 @@ impl Plugin for WorkPlugin {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use kxed::plugin::LifecyclePhase;
-    use kxed::testing::PluginHarness;
-
-    #[test]
-    fn harness_observes_lifecycle_work_and_reverse_shutdown() {
-        kxed::tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(harness_behavior());
-    }
-
-    async fn harness_behavior() {
-        let mut running = PluginHarness::new()
-            .plugin(StatePlugin)
-            .plugin(AuditPlugin)
-            .plugin(WorkPlugin)
-            .boot()
-            .await
-            .unwrap();
-
-        assert_eq!(running.lifecycle_phase(), LifecyclePhase::Ready);
-        assert!(running.readiness().is_ready());
-        assert!(running.status::<WorkPlugin>().unwrap().ready);
-
-        let state = running.require_state::<LifecycleState>().unwrap();
-        let work = running.require_state::<WorkControl>().unwrap();
-        assert!(matches!(
-            work.submit(state.clone(), 1),
-            WorkAdmission::Accepted(1)
-        ));
-        // work 跑在独立 task 上，满载时的调度延迟没有上界，只能轮询完成条件。
-        let deadline = kxed::tokio::time::Instant::now() + Duration::from_secs(5);
-        let snapshot = loop {
-            let snapshot = state.snapshot();
-            if snapshot.work_completed == 1 && snapshot.active_work == 0 {
-                break snapshot;
-            }
-            assert!(
-                kxed::tokio::time::Instant::now() < deadline,
-                "work did not finish within 5s"
-            );
-            kxed::tokio::time::sleep(Duration::from_millis(5)).await;
-        };
-        assert_eq!(snapshot.work_started, 1);
-
-        running.shutdown().await.unwrap();
-        assert!(running.is_shutdown());
-        assert_eq!(running.lifecycle_phase(), LifecyclePhase::Stopped);
-        assert_eq!(
-            state.snapshot().lifecycle,
-            [
-                "state:build",
-                "audit:build",
-                "work:build",
-                "state:start",
-                "audit:start",
-                "work:start",
-                "state:ready",
-                "audit:ready",
-                "work:ready",
-                "work:drain",
-                "audit:drain",
-                "state:drain",
-                "work:shutdown",
-                "audit:shutdown",
-                "state:shutdown",
-            ]
-        );
-    }
-}
+mod tests;
